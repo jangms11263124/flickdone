@@ -1,7 +1,7 @@
 # ERD 설계서 v1.0
 
 - 버전: **v1.0** (2026-10-19 확정, 개발 기준선. 같은 날 회사 피드백 32개를 반영하고 정의서 우선 원칙으로 재정렬). 이후 변경은 v1.x로 올리고, 구조가 바뀌면 v2.0 / 팀이 정해 회사에 공유할 항목(마진 비노출·C12 세부·B5·B1 해석)은 0장 표와 해당 절에 표시
-- 근거: 요구사항 정의서 v1.0, 더미 데이터 v1, 팀 결정표(2026-10-14), 결정 기록([모듈 1](./module-1-order-intake.md) · [모듈 2](./module-2-quote.md) · [모듈 3](./module-3-order.md) · [모듈 4](./module-4-backoffice.md))
+- 근거: 요구사항 정의서 v1.0, 더미 데이터 v1, 팀 결정표(2026-10-14), 결정 이력([모듈 1](./history/module-1-order-intake.md) · [모듈 2](./history/module-2-quote.md) · [모듈 3](./history/module-3-order.md) · [모듈 4](./history/module-4-backoffice.md), 본문은 지금 설계와 다를 수 있음)
 - 공통 규칙
   - PK는 `id uuid` (UUIDv7), 외부 노출 금지. 외부에는 `quote_no`, `order_no`, `item_no` 같은 업무 번호나 `public_id`만 노출
   - 테이블명 snake_case 복수형, enum 값 UPPER_SNAKE_CASE
@@ -569,7 +569,7 @@ erDiagram
 | `DUE_DATE_TOO_SHORT` | 견적서 | 희망 납기 < 예상 납기(품목 중 최대) |
 | `UNKNOWN_MATERIAL_OR_FINISH` | 품목 | 마스터에 없는 재질·후공정 요청 |
 | `AI_UNRESOLVED` | 견적서 | AI 해석 2회 후 필수 필드 미확정 또는 스키마 검증 반복 실패 |
-| `RAG_BOUNDARY` | 품목 | RAG 보정계수가 허용 범위 경계(0.8·1.5)에 걸림 |
+| `RAG_BOUNDARY` | 품목 | 자르기·반올림 전 RAG 보정계수(시간·재료 중 하나라도)가 0.8 이하 또는 1.5 이상 ([계산 공식](./pricing-formula.md) 5번) |
 | `RAG_UNAVAILABLE` | 품목 | 대상 메시의 임베딩 생성 실패, 또는 같은 재질 이력이 있는데 활성 버전 이력 임베딩이 없어 보정 불가 |
 | `KEYWORD` | 견적서 | 주의 키워드(의료·식품·인증 등). 견적 받기 때 요청 글·사양서 해석 결과를 검사, 사양서가 붙었는데 해석 결과가 없으면 사양서 미확인으로 포함 |
 | `PROHIBITED_KEYWORD` | 견적서 | 금지 키워드(총기·무기 등) → 운영자가 반려 (회사 피드백 A2) |
@@ -580,7 +580,7 @@ erDiagram
   - 대상: 고객이 쓴 글(`request_text`·`customer_note`·되물음 답변·품목의 마스터에 없는 재질·후공정 요청 원문)과 사양서 해석 결과. AI는 같은 키워드 목록을 입력으로 받아 글·답변·사양서에서 찾은 것을 `flaggedKeywords`로 돌려주고(JSON Schema에서 목록 값만 허용), 서버는 **현재 `spec_file_id`와 `input_file_id`가 같은 성공한 `INTERPRET` 결과 전부**의 `flaggedKeywords`를 합쳐 사유로 씀(`input_file_id`는 모델에 실제로 넘긴 파일만 기록하므로, 백업 AI로 글만 해석한 회차는 사양서를 확인한 것으로 치지 않음)(회차마다 결과가 달라도 한 번 걸린 키워드는 남음). 사양서를 바꾸거나 빼면 이전 사양서에 대한 결과는 판정에서 제외
   - 사양서 파일이 붙어 있는데 **현재 사양서에 대한** 성공한 해석 결과가 없으면(해석하지 않았거나 실패했거나 해석 뒤 사양서를 바꿈) 내용을 확인할 수 없으므로 `KEYWORD`(상세: 사양서 미확인)로 검토. 회차 상한에 걸려 더 해석할 수 없어도 같음(안전한 쪽)
   - 금지 키워드는 `PROHIBITED_KEYWORD` → 운영자가 반려
-- **유효기간**: 견적이 `QUOTED`가 될 때마다(최초 확정·검토 승인·옵션 변경) 그 시점부터 14일. 만료 작업은 `UPDATE quotes SET status = 'EXPIRED' WHERE status = 'QUOTED' AND expires_at < now()` 한 문장(1시간마다, 다른 요청이 잠근 견적은 `FOR UPDATE SKIP LOCKED`로 건너뛰고 다음 실행에서 처리). 또 **모든 요청이 `expires_at`을 직접 확인**해서, 아직 만료 작업이 돌지 않았어도 만료된 견적의 미리보기·옵션 변경·구매를 막음(상태가 `EXPIRED`이거나, `QUOTED`인데 기한이 지났으면 다른 상태 검사보다 먼저 `410 QUOTE_EXPIRED`. `IN_REVIEW`·`ACCEPTED` 등 다른 상태에서는 `expires_at`을 보지 않음). 만료된 견적은 현재 정책으로 새 견적을 받음(회사 피드백 C7)
+- **유효기간**: 견적이 `QUOTED`가 될 때마다(최초 확정·검토 승인·옵션 변경) `expires_at` = 그 시각 + 14 × 24시간(날짜 단위로 올리거나 자정에 맞추지 않음. 예: 2026-10-20 14:30 KST 확정 → 2026-11-03 14:30 KST). 만료 작업은 `UPDATE quotes SET status = 'EXPIRED' WHERE status = 'QUOTED' AND expires_at < now()` 한 문장(1시간마다, 다른 요청이 잠근 견적은 `FOR UPDATE SKIP LOCKED`로 건너뛰고 다음 실행에서 처리). 또 **모든 요청이 `expires_at`을 직접 확인**해서, 아직 만료 작업이 돌지 않았어도 만료된 견적의 미리보기·옵션 변경·구매를 막음(상태가 `EXPIRED`이거나, `QUOTED`인데 기한이 지났으면 다른 상태 검사보다 먼저 `410 QUOTE_EXPIRED`. `IN_REVIEW`·`ACCEPTED` 등 다른 상태에서는 `expires_at`을 보지 않음). 만료된 견적은 현재 정책으로 새 견적을 받음(회사 피드백 C7)
 - **옵션 변경 (R2, 정의서 8.1 "옵션 변경 시 새 리비전")**: `QUOTED` 견적의 품목 옵션을 바꾸면 같은 견적의 새 리비전, 이전 리비전 보존. 요청은 **원하는 품목 목록 전체**(`items[]`: 기존 품목은 `itemNo`, 새 품목은 `fileId`)를 보내고 목록에 없는 기존 품목은 빠짐(`removed_at`) → 품목 추가·빼기도 리비전으로 처리되며 상태를 추가하지 않음. 현재 정책으로 재계산·검토 조건 재평가, 유효기간 새로 시작. 요청에 `baseRevisionNo` 필수(오래된 화면에서의 변경 차단). 어느 품목의 파일이든 `INVALID`이거나 원본이 삭제됐으면 불가(`422 FILE_INVALID` / `410 FILE_DELETED`, `details.itemNo`)
   - **다시 평가하는 사유**: 옵션·가격에 따라 달라지는 사유만 — `DFM_FAIL`·`HIGH_AMOUNT`·`QUANTITY_LIMIT`·`DUE_DATE_TOO_SHORT`·`RAG_BOUNDARY`·`RAG_UNAVAILABLE`·`ANALYSIS_FAILED`·`MANUAL_PRICE_CHANGE`. 옵션 변경은 마스터 재질·후공정만 받으므로 새 리비전 품목은 `requested_material_text`·`requested_finish_text`를 **복사하지 않음**(`UNKNOWN_MATERIAL_OR_FINISH`는 견적 받기에서만). 요청 글에 대한 판정(`AI_UNRESOLVED`·`KEYWORD`·`PROHIBITED_KEYWORD`)과 `needs_review`는 견적 받기(`DRAFT` → 확정) 때만 보고 옵션 변경에서는 다시 보지 않음 → 한 번 검토·확정된 견적이 옵션 변경만으로 다시 걸리지 않음. 미리보기도 견적 상태에 맞는 목록으로 판정(`DRAFT`면 견적 받기 목록, `QUOTED`면 이 목록)
   - **검토 확인**: 변경 결과가 `IN_REVIEW`인데 요청에 `acceptReview = true`가 없으면 저장하지 않고 `409 REVIEW_CONFIRMATION_REQUIRED`

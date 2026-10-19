@@ -167,7 +167,6 @@
           "SANDING"
         ],
         "quoteDate": "2026-10-20",
-        "requestedDueDate": "2026-10-30",
         "ragMatches": [
           {
             "historyId": "PH-0374",
@@ -501,7 +500,7 @@
     {
       "input": {
         "id": "P07",
-        "title": "희망 납기가 너무 짧음",
+        "title": "도색 포함 납기 7영업일 (희망 납기 비교는 견적 Q05)",
         "geometry": {
           "shapeId": "SHP-008",
           "bboxX": 25.0,
@@ -518,7 +517,6 @@
           "PAINTING"
         ],
         "quoteDate": "2026-10-20",
-        "requestedDueDate": "2026-10-26",
         "ragMatches": [
           {
             "historyId": "PH-0390",
@@ -628,9 +626,7 @@
         "totalWithVat": 154979,
         "leadTimeBusinessDays": 7,
         "expectedDueDate": "2026-10-29",
-        "reviewReasons": [
-          "DUE_DATE_TOO_SHORT"
-        ]
+        "reviewReasons": []
       }
     },
     {
@@ -889,6 +885,7 @@
     {
       "id": "Q01",
       "title": "최소 주문 금액 미달 (부족 금액 안내)",
+      "requestedDueDate": null,
       "result": {
         "lineIds": [
           "P01"
@@ -908,6 +905,7 @@
     {
       "id": "Q02",
       "title": "품목 3개 합산 (100원 반올림 1번)",
+      "requestedDueDate": "2026-10-30",
       "result": {
         "lineIds": [
           "P02",
@@ -929,6 +927,7 @@
     {
       "id": "Q03",
       "title": "합산 300만 원 이상 → HIGH_AMOUNT",
+      "requestedDueDate": null,
       "result": {
         "lineIds": [
           "P03",
@@ -957,6 +956,7 @@
     {
       "id": "Q04",
       "title": "품목 1개가 단독으로 300만 원 이상 → HIGH_AMOUNT",
+      "requestedDueDate": null,
       "result": {
         "lineIds": [
           "P05"
@@ -976,6 +976,77 @@
           }
         ],
         "reviewReasonCodes": [
+          "HIGH_AMOUNT"
+        ]
+      }
+    },
+    {
+      "id": "Q05",
+      "title": "품목 사유 + 견적 희망 납기 부족 (예상 납기는 품목 최대)",
+      "requestedDueDate": "2026-10-26",
+      "result": {
+        "lineIds": [
+          "P06",
+          "P07"
+        ],
+        "itemsTotal": 191085,
+        "total": 191100,
+        "minimumOrderMet": true,
+        "shortfallKrw": 0,
+        "vat": 19110,
+        "totalWithVat": 210210,
+        "leadTimeBusinessDays": 7,
+        "expectedDueDate": "2026-10-29",
+        "reviewReasons": [
+          {
+            "code": "QUANTITY_LIMIT",
+            "lineId": "P06"
+          },
+          {
+            "code": "DUE_DATE_TOO_SHORT",
+            "lineId": null
+          }
+        ],
+        "reviewReasonCodes": [
+          "QUANTITY_LIMIT",
+          "DUE_DATE_TOO_SHORT"
+        ]
+      }
+    },
+    {
+      "id": "Q06",
+      "title": "여러 품목의 같은 사유 합치기 + HIGH_AMOUNT",
+      "requestedDueDate": null,
+      "result": {
+        "lineIds": [
+          "P05",
+          "P06",
+          "P10"
+        ],
+        "itemsTotal": 5959526,
+        "total": 5959500,
+        "minimumOrderMet": true,
+        "shortfallKrw": 0,
+        "vat": 595950,
+        "totalWithVat": 6555450,
+        "leadTimeBusinessDays": 6,
+        "expectedDueDate": "2026-10-28",
+        "reviewReasons": [
+          {
+            "code": "QUANTITY_LIMIT",
+            "lineId": "P06"
+          },
+          {
+            "code": "QUANTITY_LIMIT",
+            "lineId": "P10"
+          },
+          {
+            "code": "HIGH_AMOUNT",
+            "lineId": null
+          }
+        ],
+        "reviewReasonCodes": [
+          "QUANTITY_LIMIT",
           "HIGH_AMOUNT"
         ]
       }

@@ -216,7 +216,7 @@ GET /files/fil_8Kd2xQ/analysis
 3. 결과가 `IN_REVIEW`이면
    - 비회원 → `401 LOGIN_REQUIRED` (이 판정이 먼저)
    - `acceptReview = true`가 없으면 → 저장하지 않고 `409 REVIEW_CONFIRMATION_REQUIRED`(`details.reviewNotice`·`details.reviewItemNos` 포함)
-4. 작업 중 품목(`quote_items`)을 요청 목록대로 갱신(빠진 품목은 `removedAt`, 새 품목은 새 `itemNo`)하고 새 리비전 + 품목 스냅샷 저장, 이전 리비전 보존. `QUOTED`면 유효기간 새로 시작(견적이 `QUOTED`가 될 때마다 14일)
+4. 작업 중 품목(`quote_items`)을 요청 목록대로 갱신(빠진 품목은 `removedAt`, 새 품목은 새 `itemNo`)하고 새 리비전 + 품목 스냅샷 저장, 이전 리비전 보존. `QUOTED`면 유효기간 새로 시작(견적이 `QUOTED`가 된 시각 + 14 × 24시간, ERD 3.2 유효기간)
 5. 희망 납기를 바꾸면 견적의 희망 납기를 갱신하고, 평가에 쓴 값은 리비전에 기록
 
 - 검토가 반려되면 견적은 `REJECTED`로 끝나고 직전 리비전으로 되돌리지 않음. 원래 견적을 지키고 싶으면 같은 파일로 새 견적을 받음
@@ -400,7 +400,7 @@ Idempotency-Key: 7b1c9e2a-...
   "requestText": "회색 레진 블록 10개, 오버행 부품 20개는 표면 매끄럽게, 투명 구 30개는 코팅. 다음 주 금요일까지",
   "customerNote": "",
   "requestedDueDate": "2026-10-30",
-  "expiresAt": "2026-11-03T15:00:00Z",
+  "expiresAt": "2026-11-03T05:30:00Z",
   "revisionNo": 1,
   "items": [
     {
