@@ -35,7 +35,8 @@ export type Db = NodePgDatabase<typeof schema>;
     {
       provide: DRIZZLE,
       inject: [PG_POOL],
-      useFactory: (pool: Pool): Db => drizzle(pool, { schema }),
+      useFactory: (pool: Pool): Db =>
+        drizzle(pool, { schema, casing: 'snake_case' }),
     },
   ],
   exports: [DRIZZLE, PG_POOL],
