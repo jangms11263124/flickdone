@@ -10,7 +10,7 @@
       "2026-12-25"
     ]
   },
-  "quoteCases": [
+  "lineCases": [
     {
       "input": {
         "id": "P01",
@@ -36,7 +36,7 @@
         "rotatedWarn": false,
         "layers": 100.0,
         "plateSeconds": 1000.0,
-        "perPlate": 104,
+        "perPlate": 111,
         "plates": 1,
         "resinPerUnitMm3": 1150.0,
         "resinTotalMm3": 1150.0,
@@ -104,7 +104,7 @@
         "rotatedWarn": false,
         "layers": 100.0,
         "plateSeconds": 1000.0,
-        "perPlate": 104,
+        "perPlate": 111,
         "plates": 1,
         "resinPerUnitMm3": 1150.0,
         "resinTotalMm3": 11500.0,
@@ -197,8 +197,8 @@
         "rotatedWarn": false,
         "layers": 190.0,
         "plateSeconds": 1360.0,
-        "perPlate": 6,
-        "plates": 4,
+        "perPlate": 8,
+        "plates": 3,
         "resinPerUnitMm3": 11838.1,
         "resinTotalMm3": 236762.0,
         "rag": {
@@ -246,9 +246,9 @@
           "boundary": false
         },
         "materialCostBeforeRag": 4143.335,
-        "machineCostBeforeRag": 906.6667,
+        "machineCostBeforeRag": 680.0,
         "materialCost": 5318,
-        "machineCost": 1092,
+        "machineCost": 819,
         "finishes": [
           {
             "code": "SUPPORT_REMOVAL",
@@ -267,14 +267,14 @@
           }
         ],
         "lineFixedCost": 2000,
-        "cost": 10101,
+        "cost": 9828,
         "marginRate": 0.35,
-        "margin": 3535,
-        "unitPrice": 13636,
+        "margin": 3440,
+        "unitPrice": 13268,
         "quantityDiscountRate": 0.95,
-        "lineTotal": 261084,
-        "vat": 26108,
-        "totalWithVat": 287192,
+        "lineTotal": 254092,
+        "vat": 25409,
+        "totalWithVat": 279501,
         "leadTimeBusinessDays": 6,
         "expectedDueDate": "2026-10-28",
         "reviewReasons": []
@@ -307,8 +307,8 @@
         "rotatedWarn": false,
         "layers": 1000.0,
         "plateSeconds": 4400.0,
-        "perPlate": 6,
-        "plates": 5,
+        "perPlate": 8,
+        "plates": 4,
         "resinPerUnitMm3": 75104.2,
         "resinTotalMm3": 2253126.0,
         "rag": {
@@ -320,9 +320,9 @@
           "boundary": false
         },
         "materialCostBeforeRag": 30041.68,
-        "machineCostBeforeRag": 2444.4444,
+        "machineCostBeforeRag": 1955.5556,
         "materialCost": 30042,
-        "machineCost": 2444,
+        "machineCost": 1956,
         "finishes": [
           {
             "code": "SUPPORT_REMOVAL",
@@ -341,14 +341,14 @@
           }
         ],
         "lineFixedCost": 2000,
-        "cost": 38538,
+        "cost": 38050,
         "marginRate": 0.35,
-        "margin": 13488,
-        "unitPrice": 52026,
+        "margin": 13318,
+        "unitPrice": 51368,
         "quantityDiscountRate": 0.9,
-        "lineTotal": 1406702,
-        "vat": 140670,
-        "totalWithVat": 1547372,
+        "lineTotal": 1388936,
+        "vat": 138894,
+        "totalWithVat": 1527830,
         "leadTimeBusinessDays": 6,
         "expectedDueDate": "2026-10-28",
         "reviewReasons": []
@@ -357,7 +357,7 @@
     {
       "input": {
         "id": "P05",
-        "title": "고액 검토 (300만 원 이상)",
+        "title": "고액 품목 (단독 300만 원 이상, HIGH_AMOUNT는 견적 합계에서 판정)",
         "geometry": {
           "shapeId": "SHP-046",
           "bboxX": 120.0,
@@ -425,9 +425,7 @@
         "totalWithVat": 4026130,
         "leadTimeBusinessDays": 6,
         "expectedDueDate": "2026-10-28",
-        "reviewReasons": [
-          "HIGH_AMOUNT"
-        ]
+        "reviewReasons": []
       }
     },
     {
@@ -455,7 +453,7 @@
         "rotatedWarn": false,
         "layers": 100.0,
         "plateSeconds": 1000.0,
-        "perPlate": 104,
+        "perPlate": 111,
         "plates": 1,
         "resinPerUnitMm3": 901.6,
         "resinTotalMm3": 90160.0,
@@ -550,7 +548,7 @@
         "rotatedWarn": false,
         "layers": 500.0,
         "plateSeconds": 2600.0,
-        "perPlate": 24,
+        "perPlate": 27,
         "plates": 1,
         "resinPerUnitMm3": 35937.5,
         "resinTotalMm3": 179687.5,
@@ -681,7 +679,7 @@
         "rotatedWarn": false,
         "layers": 240.0,
         "plateSeconds": 1560.0,
-        "perPlate": 8,
+        "perPlate": 12,
         "plates": 1,
         "resinPerUnitMm3": 8008.6,
         "resinTotalMm3": 16017.2,
@@ -773,7 +771,7 @@
         "rotatedWarn": true,
         "layers": 1300.0,
         "plateSeconds": 5800.0,
-        "perPlate": 5,
+        "perPlate": 6,
         "plates": 1,
         "resinPerUnitMm3": 138000.0,
         "resinTotalMm3": 138000.0,
@@ -841,8 +839,8 @@
         "rotatedWarn": false,
         "layers": 600.0,
         "plateSeconds": 3000.0,
-        "perPlate": 8,
-        "plates": 8,
+        "perPlate": 12,
+        "plates": 5,
         "resinPerUnitMm3": 86568.55,
         "resinTotalMm3": 5194113.0,
         "rag": {
@@ -854,9 +852,9 @@
           "boundary": false
         },
         "materialCostBeforeRag": 30298.9925,
-        "machineCostBeforeRag": 1333.3333,
+        "machineCostBeforeRag": 833.3333,
         "materialCost": 30299,
-        "machineCost": 1333,
+        "machineCost": 833,
         "finishes": [
           {
             "code": "SUPPORT_REMOVAL",
@@ -871,14 +869,14 @@
           }
         ],
         "lineFixedCost": 2000,
-        "cost": 33139,
+        "cost": 32639,
         "marginRate": 0.35,
-        "margin": 11599,
-        "unitPrice": 44738,
+        "margin": 11424,
+        "unitPrice": 44063,
         "quantityDiscountRate": 0.85,
-        "lineTotal": 2283638,
-        "vat": 228364,
-        "totalWithVat": 2512002,
+        "lineTotal": 2249213,
+        "vat": 224921,
+        "totalWithVat": 2474134,
         "leadTimeBusinessDays": 5,
         "expectedDueDate": "2026-10-27",
         "reviewReasons": [
@@ -887,57 +885,99 @@
       }
     }
   ],
-  "orderCases": [
+  "quoteCases": [
     {
-      "id": "O01",
-      "title": "최소 주문 금액 미달",
+      "id": "Q01",
+      "title": "최소 주문 금액 미달 (부족 금액 안내)",
       "result": {
-        "quoteIds": [
+        "lineIds": [
           "P01"
         ],
         "itemsTotal": 7165,
         "total": 7200,
         "minimumOrderMet": false,
-        "highAmount": false,
+        "shortfallKrw": 12800,
         "vat": 720,
         "totalWithVat": 7920,
-        "chargeAmount": 7920
+        "leadTimeBusinessDays": 5,
+        "expectedDueDate": "2026-10-27",
+        "reviewReasons": [],
+        "reviewReasonCodes": []
       }
     },
     {
-      "id": "O02",
-      "title": "장바구니 합산 (100원 반올림)",
+      "id": "Q02",
+      "title": "품목 3개 합산 (100원 반올림 1번)",
       "result": {
-        "quoteIds": [
+        "lineIds": [
           "P02",
           "P03",
           "P04"
         ],
-        "itemsTotal": 1680379,
-        "total": 1680400,
+        "itemsTotal": 1655621,
+        "total": 1655600,
         "minimumOrderMet": true,
-        "highAmount": false,
-        "vat": 168040,
-        "totalWithVat": 1848440,
-        "chargeAmount": 1848440
+        "shortfallKrw": 0,
+        "vat": 165560,
+        "totalWithVat": 1821160,
+        "leadTimeBusinessDays": 6,
+        "expectedDueDate": "2026-10-28",
+        "reviewReasons": [],
+        "reviewReasonCodes": []
       }
     },
     {
-      "id": "O03",
-      "title": "합산 300만 원 이상 (R3 주문 검토)",
+      "id": "Q03",
+      "title": "합산 300만 원 이상 → HIGH_AMOUNT",
       "result": {
-        "quoteIds": [
+        "lineIds": [
           "P03",
           "P04",
           "P05"
         ],
-        "itemsTotal": 5327904,
-        "total": 5327900,
+        "itemsTotal": 5303146,
+        "total": 5303100,
         "minimumOrderMet": true,
-        "highAmount": true,
-        "vat": 532790,
-        "totalWithVat": 5860690,
-        "chargeAmount": 5860690
+        "shortfallKrw": 0,
+        "vat": 530310,
+        "totalWithVat": 5833410,
+        "leadTimeBusinessDays": 6,
+        "expectedDueDate": "2026-10-28",
+        "reviewReasons": [
+          {
+            "code": "HIGH_AMOUNT",
+            "lineId": null
+          }
+        ],
+        "reviewReasonCodes": [
+          "HIGH_AMOUNT"
+        ]
+      }
+    },
+    {
+      "id": "Q04",
+      "title": "품목 1개가 단독으로 300만 원 이상 → HIGH_AMOUNT",
+      "result": {
+        "lineIds": [
+          "P05"
+        ],
+        "itemsTotal": 3660118,
+        "total": 3660100,
+        "minimumOrderMet": true,
+        "shortfallKrw": 0,
+        "vat": 366010,
+        "totalWithVat": 4026110,
+        "leadTimeBusinessDays": 6,
+        "expectedDueDate": "2026-10-28",
+        "reviewReasons": [
+          {
+            "code": "HIGH_AMOUNT",
+            "lineId": null
+          }
+        ],
+        "reviewReasonCodes": [
+          "HIGH_AMOUNT"
+        ]
       }
     }
   ]
