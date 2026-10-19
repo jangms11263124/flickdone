@@ -1,0 +1,1055 @@
+{
+  "policyVersion": "2026.10-dummy-v1",
+  "assumptions": {
+    "nestingGapMm": 5,
+    "resinTankMm3": 5000000,
+    "holidays": [
+      "2026-10-03",
+      "2026-10-05",
+      "2026-10-09",
+      "2026-12-25"
+    ]
+  },
+  "lineCases": [
+    {
+      "input": {
+        "id": "P01",
+        "title": "기본 (작은 블록 1개)",
+        "geometry": {
+          "shapeId": "SHP-001",
+          "bboxX": 10.0,
+          "bboxY": 10.0,
+          "bboxZ": 10.0,
+          "volumeCm3": 1.0,
+          "surfaceAreaCm2": 6.0,
+          "overhangRatio": 0.0
+        },
+        "materialCode": "STD_GREY",
+        "layerHeightMm": 0.1,
+        "quantity": 1,
+        "finishCodes": [],
+        "quoteDate": "2026-10-20"
+      },
+      "expected": {
+        "orientation": "ORIGINAL",
+        "printZMm": 10.0,
+        "rotatedWarn": false,
+        "layers": 100.0,
+        "plateSeconds": 1000.0,
+        "perPlate": 111,
+        "plates": 1,
+        "resinPerUnitMm3": 1150.0,
+        "resinTotalMm3": 1150.0,
+        "rag": {
+          "matches": [],
+          "timeFactorRaw": null,
+          "materialFactorRaw": null,
+          "timeFactor": 1.0,
+          "materialFactor": 1.0,
+          "boundary": false
+        },
+        "materialCostBeforeRag": 402.5,
+        "machineCostBeforeRag": 3333.3333,
+        "materialCost": 403,
+        "machineCost": 3333,
+        "finishes": [
+          {
+            "code": "SUPPORT_REMOVAL",
+            "amount": 90
+          }
+        ],
+        "finishCost": 90,
+        "lineFinishes": [
+          {
+            "code": "BASIC",
+            "amount": 2000
+          }
+        ],
+        "lineFixedCost": 2000,
+        "cost": 3826,
+        "marginRate": 0.35,
+        "margin": 1339,
+        "unitPrice": 5165,
+        "quantityDiscountRate": 1.0,
+        "lineTotal": 7165,
+        "vat": 717,
+        "totalWithVat": 7882,
+        "leadTimeBusinessDays": 5,
+        "expectedDueDate": "2026-10-27",
+        "reviewReasons": []
+      }
+    },
+    {
+      "input": {
+        "id": "P02",
+        "title": "같은 블록 10개 (한 판 적재 + 수량 할인)",
+        "geometry": {
+          "shapeId": "SHP-001",
+          "bboxX": 10.0,
+          "bboxY": 10.0,
+          "bboxZ": 10.0,
+          "volumeCm3": 1.0,
+          "surfaceAreaCm2": 6.0,
+          "overhangRatio": 0.0
+        },
+        "materialCode": "STD_GREY",
+        "layerHeightMm": 0.1,
+        "quantity": 10,
+        "finishCodes": [],
+        "quoteDate": "2026-10-20"
+      },
+      "expected": {
+        "orientation": "ORIGINAL",
+        "printZMm": 10.0,
+        "rotatedWarn": false,
+        "layers": 100.0,
+        "plateSeconds": 1000.0,
+        "perPlate": 111,
+        "plates": 1,
+        "resinPerUnitMm3": 1150.0,
+        "resinTotalMm3": 11500.0,
+        "rag": {
+          "matches": [],
+          "timeFactorRaw": null,
+          "materialFactorRaw": null,
+          "timeFactor": 1.0,
+          "materialFactor": 1.0,
+          "boundary": false
+        },
+        "materialCostBeforeRag": 402.5,
+        "machineCostBeforeRag": 333.3333,
+        "materialCost": 403,
+        "machineCost": 333,
+        "finishes": [
+          {
+            "code": "SUPPORT_REMOVAL",
+            "amount": 90
+          }
+        ],
+        "finishCost": 90,
+        "lineFinishes": [
+          {
+            "code": "BASIC",
+            "amount": 2000
+          }
+        ],
+        "lineFixedCost": 2000,
+        "cost": 826,
+        "marginRate": 0.35,
+        "margin": 289,
+        "unitPrice": 1115,
+        "quantityDiscountRate": 0.95,
+        "lineTotal": 12593,
+        "vat": 1259,
+        "totalWithVat": 13852,
+        "leadTimeBusinessDays": 5,
+        "expectedDueDate": "2026-10-27",
+        "reviewReasons": []
+      }
+    },
+    {
+      "input": {
+        "id": "P03",
+        "title": "RAG 보정 + 불량 이력 제외 + 연마",
+        "geometry": {
+          "shapeId": "SHP-095",
+          "bboxX": 50.0,
+          "bboxY": 50.0,
+          "bboxZ": 19.0,
+          "volumeCm3": 10.294,
+          "surfaceAreaCm2": 60.355,
+          "overhangRatio": 0.411
+        },
+        "materialCode": "STD_GREY",
+        "layerHeightMm": 0.1,
+        "quantity": 20,
+        "finishCodes": [
+          "SANDING"
+        ],
+        "quoteDate": "2026-10-20",
+        "ragMatches": [
+          {
+            "historyId": "PH-0374",
+            "similarity": 1.0
+          },
+          {
+            "historyId": "PH-0349",
+            "similarity": 1.0
+          },
+          {
+            "historyId": "PH-0345",
+            "similarity": 1.0
+          },
+          {
+            "historyId": "PH-0279",
+            "similarity": 1.0
+          },
+          {
+            "historyId": "PH-0183",
+            "similarity": 1.0
+          }
+        ]
+      },
+      "expected": {
+        "orientation": "ORIGINAL",
+        "printZMm": 19.0,
+        "rotatedWarn": false,
+        "layers": 190.0,
+        "plateSeconds": 1360.0,
+        "perPlate": 8,
+        "plates": 3,
+        "resinPerUnitMm3": 11838.1,
+        "resinTotalMm3": 236762.0,
+        "rag": {
+          "matches": [
+            {
+              "historyId": "PH-0374",
+              "similarity": 1.0,
+              "timeRatio": 1.2423,
+              "materialRatio": 1.3036,
+              "excluded": false
+            },
+            {
+              "historyId": "PH-0349",
+              "similarity": 1.0,
+              "timeRatio": 1.1498,
+              "materialRatio": 1.2979,
+              "excluded": true
+            },
+            {
+              "historyId": "PH-0345",
+              "similarity": 1.0,
+              "timeRatio": 1.1542,
+              "materialRatio": 1.2162,
+              "excluded": false
+            },
+            {
+              "historyId": "PH-0279",
+              "similarity": 1.0,
+              "timeRatio": 1.1894,
+              "materialRatio": 1.2696,
+              "excluded": false
+            },
+            {
+              "historyId": "PH-0183",
+              "similarity": 1.0,
+              "timeRatio": 1.2335,
+              "materialRatio": 1.3449,
+              "excluded": false
+            }
+          ],
+          "timeFactorRaw": 1.2048,
+          "materialFactorRaw": 1.2836,
+          "timeFactor": 1.2048,
+          "materialFactor": 1.2836,
+          "boundary": false
+        },
+        "materialCostBeforeRag": 4143.335,
+        "machineCostBeforeRag": 680.0,
+        "materialCost": 5318,
+        "machineCost": 819,
+        "finishes": [
+          {
+            "code": "SUPPORT_REMOVAL",
+            "amount": 1277
+          },
+          {
+            "code": "SANDING",
+            "amount": 2414
+          }
+        ],
+        "finishCost": 3691,
+        "lineFinishes": [
+          {
+            "code": "BASIC",
+            "amount": 2000
+          }
+        ],
+        "lineFixedCost": 2000,
+        "cost": 9828,
+        "marginRate": 0.35,
+        "margin": 3440,
+        "unitPrice": 13268,
+        "quantityDiscountRate": 0.95,
+        "lineTotal": 254092,
+        "vat": 25409,
+        "totalWithVat": 279501,
+        "leadTimeBusinessDays": 6,
+        "expectedDueDate": "2026-10-28",
+        "reviewReasons": []
+      }
+    },
+    {
+      "input": {
+        "id": "P04",
+        "title": "투명 + 0.05mm 레이어 + 코팅, 30개",
+        "geometry": {
+          "shapeId": "SHP-022",
+          "bboxX": 50.0,
+          "bboxY": 50.0,
+          "bboxZ": 50.0,
+          "volumeCm3": 65.308,
+          "surfaceAreaCm2": 78.446,
+          "overhangRatio": 0.143
+        },
+        "materialCode": "CLEAR",
+        "layerHeightMm": 0.05,
+        "quantity": 30,
+        "finishCodes": [
+          "CLEAR_COAT"
+        ],
+        "quoteDate": "2026-10-20"
+      },
+      "expected": {
+        "orientation": "ORIGINAL",
+        "printZMm": 50.0,
+        "rotatedWarn": false,
+        "layers": 1000.0,
+        "plateSeconds": 4400.0,
+        "perPlate": 8,
+        "plates": 4,
+        "resinPerUnitMm3": 75104.2,
+        "resinTotalMm3": 2253126.0,
+        "rag": {
+          "matches": [],
+          "timeFactorRaw": null,
+          "materialFactorRaw": null,
+          "timeFactor": 1.0,
+          "materialFactor": 1.0,
+          "boundary": false
+        },
+        "materialCostBeforeRag": 30041.68,
+        "machineCostBeforeRag": 1955.5556,
+        "materialCost": 30042,
+        "machineCost": 1956,
+        "finishes": [
+          {
+            "code": "SUPPORT_REMOVAL",
+            "amount": 1345
+          },
+          {
+            "code": "CLEAR_COAT",
+            "amount": 4707
+          }
+        ],
+        "finishCost": 6052,
+        "lineFinishes": [
+          {
+            "code": "BASIC",
+            "amount": 2000
+          }
+        ],
+        "lineFixedCost": 2000,
+        "cost": 38050,
+        "marginRate": 0.35,
+        "margin": 13318,
+        "unitPrice": 51368,
+        "quantityDiscountRate": 0.9,
+        "lineTotal": 1388936,
+        "vat": 138894,
+        "totalWithVat": 1527830,
+        "leadTimeBusinessDays": 6,
+        "expectedDueDate": "2026-10-28",
+        "reviewReasons": []
+      }
+    },
+    {
+      "input": {
+        "id": "P05",
+        "title": "고액 품목 (단독 300만 원 이상, HIGH_AMOUNT는 견적 합계에서 판정)",
+        "geometry": {
+          "shapeId": "SHP-046",
+          "bboxX": 120.0,
+          "bboxY": 90.0,
+          "bboxZ": 40.0,
+          "volumeCm3": 77.688,
+          "surfaceAreaCm2": 530.52,
+          "overhangRatio": 0.0
+        },
+        "materialCode": "HIGH_TEMP",
+        "layerHeightMm": 0.1,
+        "quantity": 25,
+        "finishCodes": [
+          "SANDING"
+        ],
+        "quoteDate": "2026-10-20"
+      },
+      "expected": {
+        "orientation": "ORIGINAL",
+        "printZMm": 40.0,
+        "rotatedWarn": false,
+        "layers": 400.0,
+        "plateSeconds": 2600.0,
+        "perPlate": 2,
+        "plates": 13,
+        "resinPerUnitMm3": 89341.2,
+        "resinTotalMm3": 2233530.0,
+        "rag": {
+          "matches": [],
+          "timeFactorRaw": null,
+          "materialFactorRaw": null,
+          "timeFactor": 1.0,
+          "materialFactor": 1.0,
+          "boundary": false
+        },
+        "materialCostBeforeRag": 80407.08,
+        "machineCostBeforeRag": 4506.6667,
+        "materialCost": 80407,
+        "machineCost": 4507,
+        "finishes": [
+          {
+            "code": "SUPPORT_REMOVAL",
+            "amount": 7958
+          },
+          {
+            "code": "SANDING",
+            "amount": 21221
+          }
+        ],
+        "finishCost": 29179,
+        "lineFinishes": [
+          {
+            "code": "BASIC",
+            "amount": 2000
+          }
+        ],
+        "lineFixedCost": 2000,
+        "cost": 114093,
+        "marginRate": 0.35,
+        "margin": 39933,
+        "unitPrice": 154026,
+        "quantityDiscountRate": 0.95,
+        "lineTotal": 3660118,
+        "vat": 366012,
+        "totalWithVat": 4026130,
+        "leadTimeBusinessDays": 6,
+        "expectedDueDate": "2026-10-28",
+        "reviewReasons": []
+      }
+    },
+    {
+      "input": {
+        "id": "P06",
+        "title": "수량 100개 검토 + 최대 할인",
+        "geometry": {
+          "shapeId": "SHP-012",
+          "bboxX": 10.0,
+          "bboxY": 10.0,
+          "bboxZ": 10.0,
+          "volumeCm3": 0.784,
+          "surfaceAreaCm2": 4.709,
+          "overhangRatio": 0.0
+        },
+        "materialCode": "STD_GREY",
+        "layerHeightMm": 0.1,
+        "quantity": 100,
+        "finishCodes": [],
+        "quoteDate": "2026-10-20"
+      },
+      "expected": {
+        "orientation": "ORIGINAL",
+        "printZMm": 10.0,
+        "rotatedWarn": false,
+        "layers": 100.0,
+        "plateSeconds": 1000.0,
+        "perPlate": 111,
+        "plates": 1,
+        "resinPerUnitMm3": 901.6,
+        "resinTotalMm3": 90160.0,
+        "rag": {
+          "matches": [],
+          "timeFactorRaw": null,
+          "materialFactorRaw": null,
+          "timeFactor": 1.0,
+          "materialFactor": 1.0,
+          "boundary": false
+        },
+        "materialCostBeforeRag": 315.56,
+        "machineCostBeforeRag": 33.3333,
+        "materialCost": 316,
+        "machineCost": 33,
+        "finishes": [
+          {
+            "code": "SUPPORT_REMOVAL",
+            "amount": 71
+          }
+        ],
+        "finishCost": 71,
+        "lineFinishes": [
+          {
+            "code": "BASIC",
+            "amount": 2000
+          }
+        ],
+        "lineFixedCost": 2000,
+        "cost": 420,
+        "marginRate": 0.35,
+        "margin": 147,
+        "unitPrice": 567,
+        "quantityDiscountRate": 0.85,
+        "lineTotal": 50195,
+        "vat": 5020,
+        "totalWithVat": 55215,
+        "leadTimeBusinessDays": 5,
+        "expectedDueDate": "2026-10-27",
+        "reviewReasons": [
+          "QUANTITY_LIMIT"
+        ]
+      }
+    },
+    {
+      "input": {
+        "id": "P07",
+        "title": "도색 포함 납기 7영업일 (희망 납기 비교는 견적 Q05)",
+        "geometry": {
+          "shapeId": "SHP-008",
+          "bboxX": 25.0,
+          "bboxY": 25.0,
+          "bboxZ": 50.0,
+          "volumeCm3": 31.25,
+          "surfaceAreaCm2": 62.5,
+          "overhangRatio": 0.0
+        },
+        "materialCode": "STD_GREY",
+        "layerHeightMm": 0.1,
+        "quantity": 5,
+        "finishCodes": [
+          "PAINTING"
+        ],
+        "quoteDate": "2026-10-20",
+        "ragMatches": [
+          {
+            "historyId": "PH-0390",
+            "similarity": 1.0
+          },
+          {
+            "historyId": "PH-0269",
+            "similarity": 1.0
+          },
+          {
+            "historyId": "PH-0148",
+            "similarity": 1.0
+          },
+          {
+            "historyId": "PH-0140",
+            "similarity": 1.0
+          },
+          {
+            "historyId": "PH-0060",
+            "similarity": 1.0
+          }
+        ]
+      },
+      "expected": {
+        "orientation": "ORIGINAL",
+        "printZMm": 50.0,
+        "rotatedWarn": false,
+        "layers": 500.0,
+        "plateSeconds": 2600.0,
+        "perPlate": 27,
+        "plates": 1,
+        "resinPerUnitMm3": 35937.5,
+        "resinTotalMm3": 179687.5,
+        "rag": {
+          "matches": [
+            {
+              "historyId": "PH-0390",
+              "similarity": 1.0,
+              "timeRatio": 1.0439,
+              "materialRatio": 0.9921,
+              "excluded": false
+            },
+            {
+              "historyId": "PH-0269",
+              "similarity": 1.0,
+              "timeRatio": 1.0069,
+              "materialRatio": 1.0654,
+              "excluded": false
+            },
+            {
+              "historyId": "PH-0148",
+              "similarity": 1.0,
+              "timeRatio": 1.067,
+              "materialRatio": 1.1048,
+              "excluded": false
+            },
+            {
+              "historyId": "PH-0140",
+              "similarity": 1.0,
+              "timeRatio": 1.0231,
+              "materialRatio": 0.9701,
+              "excluded": false
+            },
+            {
+              "historyId": "PH-0060",
+              "similarity": 1.0,
+              "timeRatio": 1.0254,
+              "materialRatio": 0.9747,
+              "excluded": false
+            }
+          ],
+          "timeFactorRaw": 1.0333,
+          "materialFactorRaw": 1.0214,
+          "timeFactor": 1.0333,
+          "materialFactor": 1.0214,
+          "boundary": false
+        },
+        "materialCostBeforeRag": 12578.125,
+        "machineCostBeforeRag": 1733.3333,
+        "materialCost": 12847,
+        "machineCost": 1791,
+        "finishes": [
+          {
+            "code": "SUPPORT_REMOVAL",
+            "amount": 938
+          },
+          {
+            "code": "PAINTING",
+            "amount": 5000
+          }
+        ],
+        "finishCost": 5938,
+        "lineFinishes": [
+          {
+            "code": "BASIC",
+            "amount": 2000
+          }
+        ],
+        "lineFixedCost": 2000,
+        "cost": 20576,
+        "marginRate": 0.35,
+        "margin": 7202,
+        "unitPrice": 27778,
+        "quantityDiscountRate": 1.0,
+        "lineTotal": 140890,
+        "vat": 14089,
+        "totalWithVat": 154979,
+        "leadTimeBusinessDays": 7,
+        "expectedDueDate": "2026-10-29",
+        "reviewReasons": []
+      }
+    },
+    {
+      "input": {
+        "id": "P08",
+        "title": "RAG 계수가 경계(1.5)에 걸림 [합성 이력]",
+        "geometry": {
+          "shapeId": "SHP-093",
+          "bboxX": 40.0,
+          "bboxY": 40.0,
+          "bboxZ": 24.0,
+          "volumeCm3": 6.964,
+          "surfaceAreaCm2": 42.167,
+          "overhangRatio": 0.373
+        },
+        "materialCode": "STD_GREY",
+        "layerHeightMm": 0.1,
+        "quantity": 2,
+        "finishCodes": [],
+        "quoteDate": "2026-10-20",
+        "ragMatches": [
+          {
+            "historyId": "SYN-01",
+            "similarity": 0.95,
+            "timeRatio": 1.62,
+            "materialRatio": 1.1
+          },
+          {
+            "historyId": "SYN-02",
+            "similarity": 0.9,
+            "timeRatio": 1.58,
+            "materialRatio": 1.05
+          },
+          {
+            "historyId": "SYN-03",
+            "similarity": 0.85,
+            "timeRatio": 1.4,
+            "materialRatio": 1.2,
+            "defect": true
+          }
+        ]
+      },
+      "expected": {
+        "orientation": "ORIGINAL",
+        "printZMm": 24.0,
+        "rotatedWarn": false,
+        "layers": 240.0,
+        "plateSeconds": 1560.0,
+        "perPlate": 12,
+        "plates": 1,
+        "resinPerUnitMm3": 8008.6,
+        "resinTotalMm3": 16017.2,
+        "rag": {
+          "matches": [
+            {
+              "historyId": "SYN-01",
+              "similarity": 0.95,
+              "timeRatio": 1.62,
+              "materialRatio": 1.1,
+              "excluded": false
+            },
+            {
+              "historyId": "SYN-02",
+              "similarity": 0.9,
+              "timeRatio": 1.58,
+              "materialRatio": 1.05,
+              "excluded": false
+            },
+            {
+              "historyId": "SYN-03",
+              "similarity": 0.85,
+              "timeRatio": 1.4,
+              "materialRatio": 1.2,
+              "excluded": true
+            }
+          ],
+          "timeFactorRaw": 1.6005,
+          "materialFactorRaw": 1.0757,
+          "timeFactor": 1.5,
+          "materialFactor": 1.0757,
+          "boundary": true
+        },
+        "materialCostBeforeRag": 2803.01,
+        "machineCostBeforeRag": 2600.0,
+        "materialCost": 3015,
+        "machineCost": 3900,
+        "finishes": [
+          {
+            "code": "SUPPORT_REMOVAL",
+            "amount": 868
+          }
+        ],
+        "finishCost": 868,
+        "lineFinishes": [
+          {
+            "code": "BASIC",
+            "amount": 2000
+          }
+        ],
+        "lineFixedCost": 2000,
+        "cost": 7783,
+        "marginRate": 0.35,
+        "margin": 2724,
+        "unitPrice": 10507,
+        "quantityDiscountRate": 1.0,
+        "lineTotal": 23014,
+        "vat": 2301,
+        "totalWithVat": 25315,
+        "leadTimeBusinessDays": 5,
+        "expectedDueDate": "2026-10-27",
+        "reviewReasons": [
+          "RAG_BOUNDARY"
+        ]
+      }
+    },
+    {
+      "input": {
+        "id": "P09",
+        "title": "원본 방향으로 안 들어가 세워서 출력 [합성 형상]",
+        "geometry": {
+          "shapeId": "SYN-ROT",
+          "bboxX": 150.0,
+          "bboxY": 130.0,
+          "bboxZ": 20.0,
+          "volumeCm3": 120.0,
+          "surfaceAreaCm2": 480.0,
+          "overhangRatio": 0.0
+        },
+        "materialCode": "STD_GREY",
+        "layerHeightMm": 0.1,
+        "quantity": 1,
+        "finishCodes": [],
+        "quoteDate": "2026-10-20"
+      },
+      "expected": {
+        "orientation": "Y_UP",
+        "printZMm": 130.0,
+        "rotatedWarn": true,
+        "layers": 1300.0,
+        "plateSeconds": 5800.0,
+        "perPlate": 6,
+        "plates": 1,
+        "resinPerUnitMm3": 138000.0,
+        "resinTotalMm3": 138000.0,
+        "rag": {
+          "matches": [],
+          "timeFactorRaw": null,
+          "materialFactorRaw": null,
+          "timeFactor": 1.0,
+          "materialFactor": 1.0,
+          "boundary": false
+        },
+        "materialCostBeforeRag": 48300.0,
+        "machineCostBeforeRag": 19333.3333,
+        "materialCost": 48300,
+        "machineCost": 19333,
+        "finishes": [
+          {
+            "code": "SUPPORT_REMOVAL",
+            "amount": 7200
+          }
+        ],
+        "finishCost": 7200,
+        "lineFinishes": [
+          {
+            "code": "BASIC",
+            "amount": 2000
+          }
+        ],
+        "lineFixedCost": 2000,
+        "cost": 74833,
+        "marginRate": 0.35,
+        "margin": 26192,
+        "unitPrice": 101025,
+        "quantityDiscountRate": 1.0,
+        "lineTotal": 103025,
+        "vat": 10303,
+        "totalWithVat": 113328,
+        "leadTimeBusinessDays": 5,
+        "expectedDueDate": "2026-10-27",
+        "reviewReasons": []
+      }
+    },
+    {
+      "input": {
+        "id": "P10",
+        "title": "수량 100개 미만이지만 레진 5L 초과",
+        "geometry": {
+          "shapeId": "SHP-016",
+          "bboxX": 40.0,
+          "bboxY": 40.0,
+          "bboxZ": 60.0,
+          "volumeCm3": 75.277,
+          "surfaceAreaCm2": 100.46,
+          "overhangRatio": 0.0
+        },
+        "materialCode": "STD_GREY",
+        "layerHeightMm": 0.1,
+        "quantity": 60,
+        "finishCodes": [],
+        "quoteDate": "2026-10-20"
+      },
+      "expected": {
+        "orientation": "ORIGINAL",
+        "printZMm": 60.0,
+        "rotatedWarn": false,
+        "layers": 600.0,
+        "plateSeconds": 3000.0,
+        "perPlate": 12,
+        "plates": 5,
+        "resinPerUnitMm3": 86568.55,
+        "resinTotalMm3": 5194113.0,
+        "rag": {
+          "matches": [],
+          "timeFactorRaw": null,
+          "materialFactorRaw": null,
+          "timeFactor": 1.0,
+          "materialFactor": 1.0,
+          "boundary": false
+        },
+        "materialCostBeforeRag": 30298.9925,
+        "machineCostBeforeRag": 833.3333,
+        "materialCost": 30299,
+        "machineCost": 833,
+        "finishes": [
+          {
+            "code": "SUPPORT_REMOVAL",
+            "amount": 1507
+          }
+        ],
+        "finishCost": 1507,
+        "lineFinishes": [
+          {
+            "code": "BASIC",
+            "amount": 2000
+          }
+        ],
+        "lineFixedCost": 2000,
+        "cost": 32639,
+        "marginRate": 0.35,
+        "margin": 11424,
+        "unitPrice": 44063,
+        "quantityDiscountRate": 0.85,
+        "lineTotal": 2249213,
+        "vat": 224921,
+        "totalWithVat": 2474134,
+        "leadTimeBusinessDays": 5,
+        "expectedDueDate": "2026-10-27",
+        "reviewReasons": [
+          "QUANTITY_LIMIT"
+        ]
+      }
+    }
+  ],
+  "quoteCases": [
+    {
+      "id": "Q01",
+      "title": "최소 주문 금액 미달 (부족 금액 안내)",
+      "requestedDueDate": null,
+      "result": {
+        "lineIds": [
+          "P01"
+        ],
+        "itemsTotal": 7165,
+        "total": 7200,
+        "minimumOrderMet": false,
+        "shortfallKrw": 12800,
+        "vat": 720,
+        "totalWithVat": 7920,
+        "leadTimeBusinessDays": 5,
+        "expectedDueDate": "2026-10-27",
+        "reviewReasons": [],
+        "reviewReasonCodes": []
+      }
+    },
+    {
+      "id": "Q02",
+      "title": "품목 3개 합산 (100원 반올림 1번)",
+      "requestedDueDate": "2026-10-30",
+      "result": {
+        "lineIds": [
+          "P02",
+          "P03",
+          "P04"
+        ],
+        "itemsTotal": 1655621,
+        "total": 1655600,
+        "minimumOrderMet": true,
+        "shortfallKrw": 0,
+        "vat": 165560,
+        "totalWithVat": 1821160,
+        "leadTimeBusinessDays": 6,
+        "expectedDueDate": "2026-10-28",
+        "reviewReasons": [],
+        "reviewReasonCodes": []
+      }
+    },
+    {
+      "id": "Q03",
+      "title": "합산 300만 원 이상 → HIGH_AMOUNT",
+      "requestedDueDate": null,
+      "result": {
+        "lineIds": [
+          "P03",
+          "P04",
+          "P05"
+        ],
+        "itemsTotal": 5303146,
+        "total": 5303100,
+        "minimumOrderMet": true,
+        "shortfallKrw": 0,
+        "vat": 530310,
+        "totalWithVat": 5833410,
+        "leadTimeBusinessDays": 6,
+        "expectedDueDate": "2026-10-28",
+        "reviewReasons": [
+          {
+            "code": "HIGH_AMOUNT",
+            "lineId": null
+          }
+        ],
+        "reviewReasonCodes": [
+          "HIGH_AMOUNT"
+        ]
+      }
+    },
+    {
+      "id": "Q04",
+      "title": "품목 1개가 단독으로 300만 원 이상 → HIGH_AMOUNT",
+      "requestedDueDate": null,
+      "result": {
+        "lineIds": [
+          "P05"
+        ],
+        "itemsTotal": 3660118,
+        "total": 3660100,
+        "minimumOrderMet": true,
+        "shortfallKrw": 0,
+        "vat": 366010,
+        "totalWithVat": 4026110,
+        "leadTimeBusinessDays": 6,
+        "expectedDueDate": "2026-10-28",
+        "reviewReasons": [
+          {
+            "code": "HIGH_AMOUNT",
+            "lineId": null
+          }
+        ],
+        "reviewReasonCodes": [
+          "HIGH_AMOUNT"
+        ]
+      }
+    },
+    {
+      "id": "Q05",
+      "title": "품목 사유 + 견적 희망 납기 부족 (예상 납기는 품목 최대)",
+      "requestedDueDate": "2026-10-26",
+      "result": {
+        "lineIds": [
+          "P06",
+          "P07"
+        ],
+        "itemsTotal": 191085,
+        "total": 191100,
+        "minimumOrderMet": true,
+        "shortfallKrw": 0,
+        "vat": 19110,
+        "totalWithVat": 210210,
+        "leadTimeBusinessDays": 7,
+        "expectedDueDate": "2026-10-29",
+        "reviewReasons": [
+          {
+            "code": "QUANTITY_LIMIT",
+            "lineId": "P06"
+          },
+          {
+            "code": "DUE_DATE_TOO_SHORT",
+            "lineId": null
+          }
+        ],
+        "reviewReasonCodes": [
+          "QUANTITY_LIMIT",
+          "DUE_DATE_TOO_SHORT"
+        ]
+      }
+    },
+    {
+      "id": "Q06",
+      "title": "여러 품목의 같은 사유 합치기 + HIGH_AMOUNT",
+      "requestedDueDate": null,
+      "result": {
+        "lineIds": [
+          "P05",
+          "P06",
+          "P10"
+        ],
+        "itemsTotal": 5959526,
+        "total": 5959500,
+        "minimumOrderMet": true,
+        "shortfallKrw": 0,
+        "vat": 595950,
+        "totalWithVat": 6555450,
+        "leadTimeBusinessDays": 6,
+        "expectedDueDate": "2026-10-28",
+        "reviewReasons": [
+          {
+            "code": "QUANTITY_LIMIT",
+            "lineId": "P06"
+          },
+          {
+            "code": "QUANTITY_LIMIT",
+            "lineId": "P10"
+          },
+          {
+            "code": "HIGH_AMOUNT",
+            "lineId": null
+          }
+        ],
+        "reviewReasonCodes": [
+          "QUANTITY_LIMIT",
+          "HIGH_AMOUNT"
+        ]
+      }
+    }
+  ]
+}
