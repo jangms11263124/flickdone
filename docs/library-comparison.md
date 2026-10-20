@@ -30,3 +30,30 @@
 - JWT: `@nestjs/jwt`(MIT, 내부적으로 `jsonwebtoken`). 후보 `jose`는 v6부터 ESM 전용이라 CommonJS 백엔드·Jest와 맞추기 번거로움. NestJS 모듈로 바로 붙고 HS256만 허용하도록 설정
 - 비밀번호 해시: 새 라이브러리 없이 Node 내장 `crypto.scrypt`. `bcrypt`·`argon2`는 네이티브 빌드가 필요해 pnpm 빌드 스크립트 허용·도커 이미지가 번거로움
 - 쿠키: `cookie-parser` 없이 Cookie 헤더를 직접 읽음(쿠키 2개뿐). 쿠키 쓰기는 Express 내장 `res.cookie`
+
+## UI 컴포넌트 — shadcn/ui 선정 (2026-10-20, FE)
+
+| 기준 | shadcn/ui (Radix + Tailwind) | Radix Primitives만 | MUI |
+|---|---|---|---|
+| 들여오는 방식 | CLI로 컴포넌트 코드를 레포에 복사. 우리 코드라 바로 수정 | 동작만 있는 부품. 모양은 전부 직접 작성 | npm 패키지. 테마를 덮어써서 바꿈 |
+| 디자인 맞추기 | Tailwind 클래스·CSS 변수라 디자인 토큰(`--sf-*`)을 그대로 연결 | 같음. 대신 스타일을 처음부터 작성 | Material 디자인이 기본. 알약 버튼·상태 배지로 바꾸려면 덮어쓰기가 많음 |
+| 접근성 | Radix 기반(키보드·포커스·ARIA) | 같음 | 좋음 |
+| 프로젝트 설정과 궁합 | Tailwind v4 · React 19 지원 | 같음 | Tailwind와 스타일 방식이 두 갈래로 갈림 |
+| 아이콘 | lucide-react (디자인 시스템과 같은 Lucide) | 별도 선택 | 자체 아이콘 |
+| 라이선스 | MIT | MIT | MIT |
+
+**선정 이유**: 화면 모양은 디자인 시스템(design-system-samsung) 토큰으로 직접 맞춰야 하고, 접근성(정의서 11장 P1)은 기본으로 챙기고 싶다. shadcn/ui는 Radix의 동작·접근성 위에 Tailwind 스타일을 얹은 코드를 레포에 복사해 오는 방식이라 두 가지를 다 만족한다. MUI는 Material 디자인을 걷어내는 비용이 크다.
+
+- 설정: shadcn CLI 4.22.1, `--base radix --preset nova`(`frontend/components.json`). 색·모서리·글꼴은 `src/styles/globals.css`에서 shadcn 이름을 디자인 토큰에 연결해 프리셋 기본값을 쓰지 않는다
+- 쓰는 패키지: `radix-ui`(MIT), `class-variance-authority`(Apache-2.0), `cn`(MIT, shadcn 팀의 `clsx`+`tailwind-merge` 대체), `lucide-react`(ISC), `tw-animate-css`(MIT), `shadcn`(MIT, 공용 variant·애니메이션 CSS `shadcn/tailwind.css`를 쓰기 위해 의존성으로 둠)
+
+## 글꼴 — Pretendard 선정 (2026-10-20, FE)
+
+- 후보: Pretendard Variable(디자인 시스템에 포함), Noto Sans KR(Google Fonts)
+- 선정: Pretendard Variable v1.3.9 (SIL OFL 1.1). 디자인 시스템의 unicode-range 서브셋 3개(라틴 120KB · 자주 쓰는 한글 400KB · 나머지 한글 1.3MB)를 `frontend/src/assets/fonts/`에 두고 우리 서버에서 제공한다. 화면에 쓰인 글자가 있는 조각만 받는다. 외부 CDN에 의존하지 않고, 한글·영문·숫자를 같은 글꼴로 맞춘다. 라이선스 파일을 함께 둔다
+- `next/font/local`은 파일마다 다른 `unicode-range`를 줄 수 없어서, 디자인 시스템의 `@font-face`(`pretendard.css`)를 전역 CSS에서 불러온다
+
+## 화면 표시 규칙 (2026-10-20, FE)
+
+- 금액: `84,000원`(천 단위 쉼표 + 원). `₩`·`KRW` 표기는 쓰지 않는다. 데이터는 정수 + `currency`(정의서 9.2)로 두고, 화면 표시는 공통 함수 하나로만 만든다(영문 지원 P2 때 여기만 바꾼다). 금액·수량에는 `tabular-nums`.
+- 견적 단계 표시: 02~05 화면 위에 단계 표시(1 파일 업로드·요청 ~ 5 주문 확정)를 두고, 금액 옆 상태 배지도 함께 쓴다. 화면 주소를 02~05로 나눴기 때문(docs/screens.md). 디자인 시스템 v1.2.1의 "단계 표시 없음"에서 바꿨다.
