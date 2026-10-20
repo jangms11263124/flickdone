@@ -24,6 +24,8 @@ SSAFY 15기 자율 프로젝트(기업연계: 오리누 주식회사) · 구미 
 
 ## 문서
 
+- [로컬 개발 환경 실행](infra/README.md)
 - 요구사항 정의서 v1.0 (2026-10-12)
 - `docs/GIT_CONVENTION.md` 브랜치·커밋·MR 규칙
 - `docs/JIRA_CONVENTION.md` Jira 이슈·스프린트 규칙
+- `docs/screens.md` 화면 목록 · 라우트 · 담당, 와이어프레임 링크
