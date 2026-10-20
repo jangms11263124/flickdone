@@ -56,7 +56,7 @@
 | 금액 정수화 | 단계마다 원 단위 반올림(0.5 이상 올림), 다음 단계는 저장된 정수로 계산. 품목당 후공정비(B5)는 개당 계산 뒤 품목 합계에 더함. 100원 단위는 견적서 합계(공급가)에서 1번(회사 피드백 A6), 부가세는 그 뒤 원 단위 (3.2) |
 | 정책(마스터) 금액의 통화 | KRW 고정이라 `currency` 컬럼을 두지 않음. 거래 금액(리비전·주문·품목·결제)에만 `currency` (정의서 9.2) |
 | STL/OBJ 파싱 실패 | 고객 입력 오류(F1-01 "형식·파싱 검증")로 보고 검토 큐로 보내지 않고 재업로드 안내 (정의서 11장 "실패 시 검토 큐"의 예외. 워커 장애·기한 초과·수리 실패는 검토 큐) |
-| 재제작의 귀책·비용 (회사 피드백 C12 "귀책에 따라 비용 부담 구분", 세부는 팀 결정 2026-10-19) | 되돌림 때 운영자가 귀책을 반드시 고름(`fault`: `COMPANY` / `CUSTOMER`). 회사 귀책이면 추가 비용·납기 없음. 고객 귀책(고객이 올린 파일·요청 사양의 문제)이면 운영자가 재제작 추가 청구액(공급가)을 입력 → 부가세를 더해 고객에게 안내하고, **입금 확인 전에는 다시 출력(`QUEUED → PRINTING`)하지 않음**. 납기는 재계산하지 않음(운영자가 안내) |
+| 재제작의 귀책·비용 (정의서 v1.1 8.3·회사 검토 의견 C12, 세부는 팀 결정 2026-10-19·20) | 되돌림 때 운영자가 귀책을 반드시 고름(`fault`: `COMPANY` / `CUSTOMER`). 회사 귀책이면 추가 비용·납기 전가 없음. 고객 귀책(DFM WARN을 확인하고 주문했고 그 항목이 실패 원인)이면 **재견적**: 청구액 기본값 = 재제작 품목의 품목 합계(공급가, 운영자 조정 가능), 예상 납기는 되돌림 일자부터 다시 계산 → 부가세를 더해 고객에게 안내하고, **입금 확인 전에는 다시 출력(`QUEUED → PRINTING`)하지 않음** |
 
 **회사 답변 (2026-10-19) 반영**
 
@@ -97,7 +97,7 @@
 | C9 | 견적서(장바구니) 품목 중 하나만 걸려도 견적 전체 `IN_REVIEW`, 300만 원은 견적서 합계 기준 | 동의 (고객 화면에 검토 대상 품목 표시) | 2장 품목 구조, 3.2 `review_tasks.reasons[].itemNo`, `HIGH_AMOUNT` |
 | C10 | 스키마 검증 반복 실패는 수동 입력 먼저, 그래도 미확정이면 검토 큐 | 동의 | 2장 AI 해석 |
 | C11 | 비회원 견적이 검토 큐로 갈 때 로그인 요구 | 동의 | R4, `401 LOGIN_REQUIRED` |
-| C12 | 재제작 횟수는 품목 단위 기록, 고객에게 비용·납기 전가 없음 | **수정**: 귀책에 따라 비용 부담 구분 (상세 의견은 받은 PDF에 없음 → 팀이 세부 규칙을 정함: 4.1 고객 귀책 재제작의 추가 청구) | `order_items.remake_count`, 되돌림 이벤트 `fault`, 주문 시 WARN 확인 동의 `order_items.acknowledged_warn_rules`(정의서 v1.1 8.3) |
+| C12 | 재제작 횟수는 품목 단위 기록, 고객에게 비용·납기 전가 없음 | **수정**: 귀책에 따라 비용 부담 구분 (회사 검토 의견: 고객 귀책 = WARN 확인 후 주문 + 그 항목이 실패 원인 → 비용·납기 고객 부담(재견적). 계산 방식은 팀 결정: 4.1 고객 귀책 재제작의 재견적) | `order_items.remake_count`, 되돌림 이벤트 `fault`·`remake_charge_krw`·`remake_due_date`, 주문 시 WARN 확인 동의 `order_items.acknowledged_warn_rules`(정의서 v1.1 8.3) |
 | D1 | 30초·3초 목표는 10MB 이하 기준, 초과 파일은 서버가 간략화한 메시로 미리보기 | 동의 | 3.1 `preview_storage_key` |
 | D2 | MVP 알림은 이메일만 | 동의 | 4.2 알림 |
 | D3 | 사양서 추출 근거 = 페이지 번호 + 원문 인용 | 동의 | API 5.2 `evidence` |
@@ -735,7 +735,8 @@ erDiagram
         bool is_rollback
         jsonb rollback_item_nos "되돌림 때 재제작하는 품목 번호(전체 문자열) 목록 (생략하면 전 품목)"
         varchar fault "되돌림의 귀책 COMPANY | CUSTOMER (되돌림 필수, 회사 피드백 C12)"
-        bigint remake_charge_krw "고객 귀책 재제작 추가 청구액 (공급가, 0 가능). 회사 귀책은 null"
+        bigint remake_charge_krw "고객 귀책 재제작 추가 청구액 (공급가, 0 가능, 기본 = 재제작 품목 합계). 회사 귀책은 null"
+        date remake_due_date "고객 귀책 재제작의 다시 계산한 예상 납기. 회사 귀책은 null (CHECK: 고객 귀책이면 청구액·납기 둘 다 필수)"
         text reason
         varchar actor_type "CUSTOMER | OPERATOR | SYSTEM | EXTERNAL"
         uuid actor_user_id FK
@@ -789,7 +790,10 @@ erDiagram
   - `REVIEWING → QUEUED`는 `PAID`일 때만(회사 피드백 C2). 반려(`REJECTED`)는 `REVIEWING`에서만, 사유 필수
   - 처음 `PRINTING`이 될 때 `orders.printing_started_at` 기록 → **이후 운영자 취소 불가**(재제작으로 `QUEUED`로 돌아가도 마찬가지 — 회사 피드백 C4). 고객 취소는 `RECEIVED`·`REVIEWING`에서만(F3-05)
   - **되돌림** (정의서 8.3): 운영자만 `PRINTING → QUEUED`(출력 실패), `COMPLETED → QUEUED`(품질 불량). 사유·귀책(`fault`: `COMPANY` / `CUSTOMER`) 필수, `orders.remake_count` +1, 요청의 `itemNos`(생략하면 전 품목)에 해당하는 `order_items.remake_count` +1(회사 피드백 C12). 귀책 판단 근거(정의서 8.3): 실패 원인이 그 품목의 `acknowledged_warn_rules`에 있으면 `CUSTOMER`, 그 외는 `COMPANY` — 판단은 운영자가 하고 서버는 강제하지 않음
-  - **고객 귀책 재제작의 추가 청구** (C12 "귀책에 따라 비용 부담", 팀 결정 2026-10-19): `fault = CUSTOMER`면 운영자가 추가 청구액(`remakeChargeKrw`, 공급가, 0 가능)을 함께 보냄 → 이벤트에 기록하고 `orders.remake_charge_krw`·`remake_charge_vat_krw`(원(청구액 × `vat_rate`))에 누적, 고객에게 추가 청구 안내 이메일. 입금은 운영자가 `payments`에 `kind = PAYMENT, purpose = REMAKE` 행으로 확인(금액 = 미납 추가 청구 공급가 + 부가세). **미납 추가 청구가 있으면 `QUEUED → PRINTING` 불가**(`409 PAYMENT_REQUIRED`, `details.reason: REMAKE_CHARGE`, 운영자·MES 모두) → 입금 확인 전에 재출력하지 않음. 미납 = `remake_charge_krw + remake_charge_vat_krw` − `purpose = REMAKE`인 성공 결제 합. 회사 귀책(`COMPANY`)은 추가 비용·납기 없음. 납기는 어느 경우에도 재계산하지 않고 운영자가 안내. 고객이 추가 청구를 거부할 때의 처리(취소·환불 범위)는 회사 의견을 받아 정함
+  - **고객 귀책 재제작의 재견적** (정의서 v1.1 8.3 "재제작 비용·납기 고객 부담(재견적)", 팀 결정 2026-10-20): `fault = CUSTOMER`면 서버가 재견적을 계산해 이벤트에 기록
+    - **금액**: 기본값 = 재제작 품목(`itemNos`, 생략하면 전 품목)의 `order_items.line_total_krw` 합(공급가, 구매 당시 단가 그대로). 운영자가 `remakeChargeKrw`(0 가능)를 보내면 그 값을 쓰고, 조정 사유는 되돌림 사유(`reason`)에 적음
+    - **납기**: 되돌림 일자(KST) 다음 영업일부터 재제작 품목의 리비전 품목 `lead_time_business_days` 중 최대만큼 센 날짜(계산 공식 13번과 같은 규칙) → `remake_due_date`. 고객 안내 메일에 금액과 함께 표시
+    - 청구액은 `orders.remake_charge_krw`·`remake_charge_vat_krw`(원(청구액 × `vat_rate`))에 누적, 고객에게 재견적 안내 이메일(청구액·부가세·새 예상 납기). 입금은 운영자가 `payments`에 `kind = PAYMENT, purpose = REMAKE` 행으로 확인(금액 = 미납 추가 청구 공급가 + 부가세). **미납 추가 청구가 있으면 `QUEUED → PRINTING` 불가**(`409 PAYMENT_REQUIRED`, `details.reason: REMAKE_CHARGE`, 운영자·MES 모두) → 입금 확인 전에 재출력하지 않음. 미납 = `remake_charge_krw + remake_charge_vat_krw` − `purpose = REMAKE`인 성공 결제 합. 회사 귀책(`COMPANY`)은 추가 비용 없음, 납기도 다시 계산하지 않음(고객에게 전가 없음, 지연 안내는 운영자). 고객이 재견적을 거부할 때의 처리(취소·환불 범위)는 정의서에 없어 회사 의견을 받아 정함
   - 출력 파일 요청은 주문이 제작 단계(`QUEUED`·`PRINTING`·`COMPLETED`)일 때만. 취소·반려·출고되면 `409 ORDER_NOT_IN_PRODUCTION`(`details.orderStatus`)
 - **이벤트 적용 판단** (도착 순서 뒤바뀜·중복 보고·시계 차이에 안전하게 — 회사 피드백 C5·C6). 처리 순서는 **인증·허용 범위 → 소유·관계(남의 것·범위 밖은 404) → 멱등성 조회 → 요청 검증 → 상태 검사** (API 공통 규칙과 같음). 요청할 수 있는 `toStatus`인지(고객은 `CANCELLED`만, 외부 시스템은 `PRINTING`·`COMPLETED`·`SHIPPED`만 → 외부 시스템의 `QUEUED` 요청은 여기서 걸림)는 **인증·허용 범위 단계에서** 확인해 기록 없이 `403 FORBIDDEN`
   1. 상태 검사: 현재 `REVIEWING`인데 `QUEUED` 요청이고 `UNPAID`면 `409 PAYMENT_REQUIRED`. 현재 `QUEUED`인데 `PRINTING` 요청이고 미납 재제작 추가 청구가 있으면 `409 PAYMENT_REQUIRED`(`details.reason: REMAKE_CHARGE`). 외부 시스템의 뒤로 가는 전이(진행 순서 `RECEIVED < REVIEWING < QUEUED < PRINTING < COMPLETED < SHIPPED`에서 현재보다 앞 상태 요청, 예: 현재 `COMPLETED`인데 `PRINTING`)는 시각과 상관없이 기록 없이 `409 INVALID_STATUS_TRANSITION`(C5: 되돌림은 운영자만). 끝난 상태(`SHIPPED`·`CANCELLED`·`REJECTED`)에서 다른 상태 요청도 `409` → 권한 밖 요청이 `DUPLICATE`·`LATE` 이력으로 쌓이지 않음

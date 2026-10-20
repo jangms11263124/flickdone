@@ -251,9 +251,9 @@ GET /files/fil_8Kd2xQ/analysis
 |---|---|---|---|---|
 | POST | `/orders` | `{ quoteNo, revisionNo, acknowledgeDfmWarnings? }` + `Idempotency-Key` → 견적서 1장을 주문 1건으로 (견적 품목 = 주문 품목) | C | F3-02 |
 | GET | `/orders` | 고객: 내 주문 / 운영자: 전체 (`status`, `paymentStatus`, `from`, `to`, `q` 필터. **환불 대기 목록** = `paymentStatus=REFUND_REQUESTED`) / 외부 시스템: 2.7 | C O A S | F3-06 |
-| GET | `/orders/{orderNo}` | 주문 상세: 상태·`remakeCount`·재제작 추가 청구(`remakeCharge: { totalKrw, vatKrw, paidKrw, pending }`) + 품목별 제작 지시(재질·수량·레이어 두께·후공정·출력 방향·희망 납기·품목 `remakeCount`·확인한 WARN `acknowledgedWarnRules`, 단위 mm) | C O A S | F3-03 |
+| GET | `/orders/{orderNo}` | 주문 상세: 상태·`remakeCount`·재제작 추가 청구(`remakeCharge: { totalKrw, vatKrw, paidKrw, pending, dueDate }`, `dueDate`는 마지막 고객 귀책 되돌림의 새 예상 납기) + 품목별 제작 지시(재질·수량·레이어 두께·후공정·출력 방향·희망 납기·품목 `remakeCount`·확인한 WARN `acknowledgedWarnRules`, 단위 mm) | C O A S | F3-03 |
 | GET | `/orders/{orderNo}/status-events` | 상태 이력 타임라인 (반영 안 된 이벤트는 사유와 함께). 외부 시스템에는 제작 단계 이후 이벤트만, 사유 마스킹 | C O A S | F3-03 |
-| POST | `/orders/{orderNo}/status-events` | **주문 단위** 전이 전부 (검토 시작, 제작 투입, 출력 시작, 완료, 되돌림, 출고, 취소, 반려). 본문 `{ toStatus, reason?, occurredAt?, source?, itemNos?, fault?, remakeChargeKrw? }` — 정의서 9.4 형식. `itemNos`(전체 품목 번호 문자열 배열)·`fault`(필수)·`remakeChargeKrw`(고객 귀책이면 필수)는 운영자 되돌림에서만 | C O A S | F3-04, F3-05, F4-03 |
+| POST | `/orders/{orderNo}/status-events` | **주문 단위** 전이 전부 (검토 시작, 제작 투입, 출력 시작, 완료, 되돌림, 출고, 취소, 반려). 본문 `{ toStatus, reason?, occurredAt?, source?, itemNos?, fault?, remakeChargeKrw? }` — 정의서 9.4 형식. `itemNos`(전체 품목 번호 문자열 배열)·`fault`(필수)·`remakeChargeKrw`(고객 귀책일 때 선택, 생략하면 재제작 품목 합계)는 운영자 되돌림에서만 | C O A S | F3-04, F3-05, F4-03 |
 | GET | `/orders/{orderNo}/items/{itemNo}/production-file` | 출력용 파일의 서명 GET URL (5분) + `unit: "MM"`. 품목에 기록된 분석 결과의 mm 출력용 파일이 있으면 그것, 없으면 불변 원본(파일 단위가 MM일 때만). 주문이 제작 단계일 때만 | O A S | — |
 | POST | `/orders/{orderNo}/reorder` | `{ itemNos? }` 고른 품목을 같은 파일로 **새 `DRAFT` 견적 1장의 품목들**로 만들고, 원래 옵션을 미리 채워(`draftOptions`) 응답에 돌려줌. 가격은 견적 받기 때 현재 정책으로 계산. `DRAFT` 상한 대신 하루 생성 한도만 적용 | C | F3-06 (P1) |
 | GET | `/orders/{orderNo}/pdf` | 주문서 PDF | C O A | F3-07 (P1) |
@@ -279,7 +279,7 @@ GET /files/fil_8Kd2xQ/analysis
 |---|---|
 | 고객 | `RECEIVED/REVIEWING → CANCELLED` (F3-05) |
 | 운영자 | `RECEIVED → REVIEWING → QUEUED`(`PAID`일 때만 — C2. `production_started_at` 기록), `REVIEWING → REJECTED`(사유 필수), `RECEIVED/REVIEWING/QUEUED → CANCELLED`(출력을 한 번도 시작하지 않은 주문만, 즉 `printing_started_at` 없음 — C4), `QUEUED → PRINTING → COMPLETED → SHIPPED` |
-| 운영자 (되돌림, 8.3) | `PRINTING → QUEUED`(출력 실패), `COMPLETED → QUEUED`(품질 불량). 사유·`fault`(`COMPANY` / `CUSTOMER`) 필수, `itemNos`(생략하면 전 품목). 귀책 판단 근거로 운영자 화면에 품목별 `acknowledgedWarnRules`를 보여 줌(그 경고가 실패 원인이면 `CUSTOMER`, 서버는 강제하지 않음). `fault = CUSTOMER`면 `remakeChargeKrw`(공급가, 0 가능) 필수 → 추가 청구 안내 메일, 입금 확인(`payments/confirm`, `purpose: REMAKE`) 전에는 `QUEUED → PRINTING` 불가(`409 PAYMENT_REQUIRED`, `details.reason: REMAKE_CHARGE`). 주문 `remakeCount` +1, 해당 품목 `remakeCount` +1 (C12, 팀 결정 2026-10-19) |
+| 운영자 (되돌림, 8.3) | `PRINTING → QUEUED`(출력 실패), `COMPLETED → QUEUED`(품질 불량). 사유·`fault`(`COMPANY` / `CUSTOMER`) 필수, `itemNos`(생략하면 전 품목). 귀책 판단 근거로 운영자 화면에 품목별 `acknowledgedWarnRules`를 보여 줌(그 경고가 실패 원인이면 `CUSTOMER`, 서버는 강제하지 않음). `fault = CUSTOMER`면 재견적(정의서 v1.1 8.3): 청구액 = `remakeChargeKrw`(공급가, 0 가능), 생략하면 재제작 품목의 품목 합계 합 + 새 예상 납기(되돌림 일자 기준 재계산, ERD 4.1) → 재견적 안내 메일, 입금 확인(`payments/confirm`, `purpose: REMAKE`) 전에는 `QUEUED → PRINTING` 불가(`409 PAYMENT_REQUIRED`, `details.reason: REMAKE_CHARGE`). 주문 `remakeCount` +1, 해당 품목 `remakeCount` +1 (C12, 팀 결정 2026-10-19·20) |
 | 외부 서비스 | `QUEUED → PRINTING → COMPLETED`, `COMPLETED → SHIPPED` (허용 범위 `scopes`에 따라). 되돌림 불가 (C5) |
 | 시스템 | P1 `auto_queue_on_paid`의 `REVIEWING → QUEUED` |
 | 끝난 상태 | `SHIPPED`, `CANCELLED`, `REJECTED` 이후 다른 상태로의 전이는 `409 INVALID_STATUS_TRANSITION`. 같은 상태를 다시 요청하면 `200`(`DUPLICATE`, 반영 안 함) |
@@ -294,11 +294,11 @@ GET /files/fil_8Kd2xQ/analysis
 1. **인증·허용 범위**: 외부 시스템의 `scopes`, 고객·운영자 역할, **`toStatus`가 호출자가 요청할 수 있는 목표 상태인지**(고객은 `CANCELLED`만, 외부 시스템은 `PRINTING`·`COMPLETED`·`SHIPPED`만 → `QUEUED` 요청은 `403`). 실패하면 기록 없이 `401`·`403`
 2. **소유·관계**: 주문이 범위 밖이면 `404`. 되돌림의 `itemNos`가 그 주문의 품목이 아니면 `400 VALIDATION_FAILED`
 3. **멱등성 키 확인** (외부 시스템은 필수) → 같은 키의 재전송은 그 사이 상태가 바뀌어도 처음 응답을 받음 (C6)
-4. 요청 검증 (`occurredAt` 미래 여부, 되돌림·반려의 `reason` 필수, 되돌림의 `fault` 필수와 고객 귀책 시 `remakeChargeKrw` 필수 등)
+4. 요청 검증 (`occurredAt` 미래 여부, 되돌림·반려의 `reason` 필수, 되돌림의 `fault` 필수, `remakeChargeKrw`는 0 이상 정수이고 고객 귀책에서만 등)
 5. 주문 행 잠금 → 상태 검사: 현재 `REVIEWING`인 주문의 `QUEUED` 요청인데 `UNPAID`면 `409 PAYMENT_REQUIRED`(그 밖의 상태에서 온 `QUEUED`는 아래 전이 판정대로 `409 INVALID_STATUS_TRANSITION`), 현재 `QUEUED`인 주문의 `PRINTING` 요청인데 미납 재제작 추가 청구가 있으면 `409 PAYMENT_REQUIRED`(`details.reason: REMAKE_CHARGE`, 운영자·MES 모두), 외부 시스템의 뒤로 가는 전이(진행 순서 `RECEIVED < REVIEWING < QUEUED < PRINTING < COMPLETED < SHIPPED`에서 현재보다 앞 상태 요청)와 끝난 상태(`SHIPPED`·`CANCELLED`·`REJECTED`)에서의 다른 상태 요청은 시각과 상관없이 기록 없이 `409 INVALID_STATUS_TRANSITION` → 권한 밖 요청이 `DUPLICATE`·`LATE` 이력으로 쌓이지 않음
 6. 현재 상태가 이미 `toStatus`와 같으면 → 이력에만 기록(`applied: false`, `DUPLICATE`), `200` (운영자·MES 이중 보고, 끝난 상태 재요청 포함)
 7. (외부 시스템만) `occurredAt`이 마지막 적용 이벤트 시각보다 이르면 → **전이 허용 여부와 무관하게** 이력에만 기록(`applied: false`, `LATE`), `200` (C6: 과거 이벤트는 기록하되 상태는 바꾸지 않음)
-8. 현재 상태에서 허용된 전이면 → 이벤트 추가 + 상태 갱신(되돌림이면 `remakeCount`·`fault`·`remakeChargeKrw` 기록, 고객 귀책이면 주문 추가 청구 누계 갱신 + 안내 알림), `201`
+8. 현재 상태에서 허용된 전이면 → 이벤트 추가 + 상태 갱신(되돌림이면 `remakeCount`·`fault` 기록, 고객 귀책이면 청구액(기본값 또는 요청값)·`remakeDueDate` 기록 + 주문 추가 청구 누계 갱신 + 재견적 안내 알림), `201`
 9. 그 외 → `409 INVALID_STATUS_TRANSITION`
 
 - 외부 시스템 본문에 `source`가 있어도 무시(검증 오류로 보지 않음). 출처는 서버가 서비스 토큰으로 정함(`MES`) — 정의서 9.4 본문 형식과 호환
@@ -719,5 +719,6 @@ evaluateReviewRules(policy, quote, context): ReviewReason[]
 | 10 | `PAID` 주문을 고객이 `REVIEWING`에서 취소 → 운영자가 `refund-complete` | 취소 트랜잭션에서 `paymentStatus: REFUND_REQUESTED`, 환불 대기 목록에 표시, 완료 뒤 `REFUNDED` + `payments`에 `REFUND` 행 + 환불 완료 알림. 금액이 다르면 `400` |
 | 11 | 품목 3개 견적서에서 한 품목만 수량 100개(`QUANTITY_LIMIT`) | 견적 전체 `IN_REVIEW`, `review.reviewItemNos = [그 품목]`, 검토 건 `reasons`에 `itemNo` 포함, 운영자 승인 후 `QUOTED`·유효기간 새로 시작 (C9) |
 | 12 | 견적서 합계 7,200원(샘플 Q01)으로 `POST /orders` | `409 MINIMUM_ORDER_NOT_MET`, `details.shortfallKrw = 12800`, 견적은 `QUOTED` 유지 (B7) |
-| 13 | 운영자가 `fault: CUSTOMER`, `remakeChargeKrw: 30000`으로 되돌림 → MES가 `PRINTING` 요청 → 운영자가 `purpose: REMAKE`, 33,000원 입금 확인 → MES가 다시 `PRINTING` | 되돌림 `201` + 추가 청구 안내 알림, 첫 `PRINTING`은 `409 PAYMENT_REQUIRED`(`REMAKE_CHARGE`), 입금 확인 뒤 `PRINTING` `201`, `remakeCharge.pending = false` (C12) |
+| 13 | 운영자가 `fault: CUSTOMER`, `remakeChargeKrw: 30000`으로 되돌림 → MES가 `PRINTING` 요청 → 운영자가 `purpose: REMAKE`, 33,000원 입금 확인 → MES가 다시 `PRINTING` | 되돌림 `201` + 재견적 안내 알림(새 예상 납기 포함), 첫 `PRINTING`은 `409 PAYMENT_REQUIRED`(`REMAKE_CHARGE`), 입금 확인 뒤 `PRINTING` `201`, `remakeCharge.pending = false` (C12) |
 | 14 | DFM WARN 품목(샘플 P09, `BUILD_VOLUME` 회전 권고)이 있는 견적서를 `acknowledgeDfmWarnings` 없이 `POST /orders` → 새 키로 `true`를 보내 다시 구매 | 첫 요청 `422 DFM_WARN_NOT_ACKNOWLEDGED`(`details.items`에 그 품목과 `BUILD_VOLUME`), 견적은 `QUOTED` 유지. 두 번째 `201`, 그 품목 `acknowledgedWarnRules = [BUILD_VOLUME]`, 나머지 품목은 빈 배열 (정의서 v1.1 8.3) |
+| 15 | 품목 2개 주문(품목 합계 12,593·254,092)에서 `fault: CUSTOMER`, `itemNos: [두 번째 품목]`, `remakeChargeKrw` 생략으로 되돌림 / `remakeChargeKrw`를 `fault: COMPANY`에 보냄 | 첫째 `201`, 청구액 254,092(부가세 25,409), `remakeCharge.dueDate` = 되돌림 일자 기준 그 품목 납기. 둘째 `400 VALIDATION_FAILED` (정의서 v1.1 8.3) |

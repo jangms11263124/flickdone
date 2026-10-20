@@ -174,6 +174,22 @@ describeIfDb('DB 제약 (ERD 4.3)', () => {
        VALUES (gen_random_uuid(), '${ids.order}', 2, 'PRINTING', 'QUEUED', true, true, 'OPERATOR', 'WEB', now())`,
       PG_CHECK_VIOLATION,
     );
+    // 고객 귀책 되돌림은 추가 청구액·재제작 납기 필수, 회사 귀책은 둘 다 없음
+    const rollback = (seq: number, fault: string, extra: string) =>
+      `INSERT INTO order_status_events (id, order_id, seq, from_status, to_status, applied, is_rollback, fault, remake_charge_krw, remake_due_date, actor_type, source, occurred_at)
+       VALUES (gen_random_uuid(), '${ids.order}', ${seq}, 'PRINTING', 'QUEUED', true, true, '${fault}', ${extra}, 'OPERATOR', 'WEB', now())`;
+    await expectPgError(
+      client,
+      rollback(2, 'CUSTOMER', 'NULL, NULL'),
+      PG_CHECK_VIOLATION,
+    );
+    await expectPgError(
+      client,
+      rollback(2, 'COMPANY', "30000, '2026-10-28'"),
+      PG_CHECK_VIOLATION,
+    );
+    await client.query(rollback(2, 'CUSTOMER', "30000, '2026-10-28'"));
+    await client.query(rollback(3, 'COMPANY', 'NULL, NULL'));
   });
 
   it('활성 정책은 최대 1개 (부분 unique)', async () => {

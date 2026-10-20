@@ -133,7 +133,8 @@ export const orderStatusEvents = pgTable(
     isRollback: boolean().notNull().default(false),
     rollbackItemNos: jsonb().$type<string[]>(), // 재제작 품목 번호(전체 문자열). 생략하면 전 품목
     fault: remakeFault(), // 되돌림의 귀책 (되돌림 필수, C12)
-    remakeChargeKrw: bigint({ mode: 'number' }), // 고객 귀책 추가 청구액 (공급가). 회사 귀책은 null
+    remakeChargeKrw: bigint({ mode: 'number' }), // 고객 귀책 추가 청구액 (공급가, 기본 = 재제작 품목 합계). 회사 귀책은 null
+    remakeDueDate: date({ mode: 'date' }), // 고객 귀책 재제작의 다시 계산한 예상 납기 (정의서 8.3 "납기 고객 부담")
     reason: text(),
     actorType: actorType().notNull(),
     actorUserId: uuid().references(() => users.id),
@@ -147,6 +148,12 @@ export const orderStatusEvents = pgTable(
     check(
       'order_status_events_rollback_fault',
       sql`NOT ${t.isRollback} OR ${t.fault} IS NOT NULL`,
+    ),
+    // 추가 청구액·재제작 납기는 고객 귀책 되돌림에만, 그때는 둘 다 필수
+    check(
+      'order_status_events_customer_fault_charge',
+      sql`coalesce(${t.fault} = 'CUSTOMER', false) = (${t.remakeChargeKrw} IS NOT NULL)
+        AND coalesce(${t.fault} = 'CUSTOMER', false) = (${t.remakeDueDate} IS NOT NULL)`,
     ),
   ],
 );

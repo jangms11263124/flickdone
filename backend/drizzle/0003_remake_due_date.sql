@@ -1,0 +1,3 @@
+ALTER TABLE "order_status_events" ADD COLUMN "remake_due_date" date;--> statement-breakpoint
+ALTER TABLE "order_status_events" ADD CONSTRAINT "order_status_events_customer_fault_charge" CHECK (coalesce("order_status_events"."fault" = 'CUSTOMER', false) = ("order_status_events"."remake_charge_krw" IS NOT NULL)
+        AND coalesce("order_status_events"."fault" = 'CUSTOMER', false) = ("order_status_events"."remake_due_date" IS NOT NULL));
