@@ -18,13 +18,14 @@ SSAFY 15기 자율 프로젝트(기업연계: 오리누 주식회사) · 구미 
 ## 구조
 
 - `frontend/` 고객 화면·운영자 백오피스 (Next.js)
-- `backend/` REST API (NestJS)
+- `backend/` REST API (NestJS + Drizzle + PostgreSQL)
 - `infra/` Docker, CI, 배포 구성
 - `docs/` 컨벤션, 설계 문서, 회의 기록
 
 ## 문서
 
-- 요구사항 정의서 v1.0 (2026-10-12)
-- `docs/GIT_CONVENTION.md` 브랜치·커밋·MR 규칙
+- 요구사항 정의서 v1.1 (2026-10-19 개정, 노션)
+- `docs/GIT_CONVENTION.md` 브랜치·커밋·MR·리뷰·코드 스타일 규칙
+- `docs/RELEASE.md` 버전·배포·hotfix 규칙
 - `docs/JIRA_CONVENTION.md` Jira 이슈·스프린트 규칙
 - `docs/screens.md` 화면 목록 · 라우트 · 담당, 와이어프레임 링크
