@@ -1,36 +1,29 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# frontend
 
-## Getting Started
+고객 화면·운영자 백오피스. Next.js(App Router) + React 19 + TypeScript + Tailwind CSS v4
 
-First, run the development server:
+## 실행
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+    pnpm install                  # 저장소 루트에서 한 번
+    pnpm --filter frontend dev
+    pnpm --filter frontend lint
+    pnpm --filter frontend build
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## 폴더 구조
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+노션 팀 컨벤션 "폴더 구조 규칙 → FE"를 따른다. 소스는 모두 `src/` 아래에 두고 `@/`로 가져온다(예: `@/lib/...`).
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+    src/
+    ├── app/             라우팅·페이지·레이아웃만
+    │   ├── (customer)/    고객 화면 01~08
+    │   └── (backoffice)/  운영자 화면 09~13 (/ops, /admin)
+    ├── assets/          폰트·아이콘 원본
+    ├── components/      공통 컴포넌트 (layout/, ui/)
+    ├── features/        기능별 api·components·hooks·stores·types
+    ├── lib/             도메인과 무관한 유틸·라이브러리 설정
+    ├── shared/          여러 기능이 함께 쓰는 constants·hooks·types
+    └── styles/          전역 스타일·디자인 토큰·글꼴 설정
 
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- `(customer)`, `(backoffice)`는 주소에 나타나지 않는 라우트 그룹이다. 그룹마다 레이아웃(고객 헤더, 백오피스 사이드바)을 따로 둔다.
+- 화면별 라우트·담당은 [docs/screens.md](../docs/screens.md).
+- 아직 파일이 없는 폴더는 처음 쓰는 작업에서 만든다. 정적 파일은 `src/` 밖의 `public/`에 둔다.
