@@ -24,3 +24,9 @@
 
 - 후보: `class-validator`(Nest 기본 예제), `joi`, `zod`
 - 선정: `zod`(MIT). 스키마에서 타입이 바로 나오고(`z.infer`) API 요청 검증에도 같은 라이브러리를 쓸 수 있음. `class-validator`는 DTO 클래스·데코레이터가 필요해 환경변수에는 과함
+
+## 인증 토큰·비밀번호 해시 (2026-10-20, BE)
+
+- JWT: `@nestjs/jwt`(MIT, 내부적으로 `jsonwebtoken`). 후보 `jose`는 v6부터 ESM 전용이라 CommonJS 백엔드·Jest와 맞추기 번거로움. NestJS 모듈로 바로 붙고 HS256만 허용하도록 설정
+- 비밀번호 해시: 새 라이브러리 없이 Node 내장 `crypto.scrypt`. `bcrypt`·`argon2`는 네이티브 빌드가 필요해 pnpm 빌드 스크립트 허용·도커 이미지가 번거로움
+- 쿠키: `cookie-parser` 없이 Cookie 헤더를 직접 읽음(쿠키 2개뿐). 쿠키 쓰기는 Express 내장 `res.cookie`
