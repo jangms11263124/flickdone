@@ -5,6 +5,11 @@ import { Pool } from 'pg';
 import request, { type Response } from 'supertest';
 import { App } from 'supertest/types';
 import { AuthKeys } from '../src/auth/auth-crypto';
+import {
+  meResponseSchema,
+  refreshResponseSchema,
+  sessionResponseSchema,
+} from '../src/auth/auth.controller';
 import type { ErrorBody } from '../src/common/api-error';
 
 /**
@@ -92,6 +97,7 @@ describeIfDb('인증 API (e2e)', () => {
 
   it('가입하면 바로 로그인 상태: accessToken + refresh·신뢰 기기 쿠키, 역할은 CUSTOMER', async () => {
     const res = await signup(`  ${email('Signup').toUpperCase()} `).expect(201);
+    sessionResponseSchema.parse(res.body); // 문서(OpenAPI)에 적은 응답 형식과 같은지
     const body = res.body as SessionBody;
     expect(body.expiresIn).toBe(900);
     expect(body.user.email).toBe(email('signup')); // 정규화
@@ -147,6 +153,7 @@ describeIfDb('인증 API (e2e)', () => {
       name: '테스트',
     });
     expect(me.body).not.toHaveProperty('id');
+    meResponseSchema.strict().parse(me.body); // 문서에 없는 필드가 새지 않음
   });
 
   it('/me: 토큰 없으면 LOGIN_REQUIRED, 깨진 토큰·tokenVersion 불일치는 UNAUTHORIZED', async () => {
@@ -177,6 +184,7 @@ describeIfDb('인증 API (e2e)', () => {
       'refresh_token',
     )!;
     const rotated = await refresh(first).expect(200);
+    refreshResponseSchema.parse(rotated.body);
     const second = cookieValue(rotated, 'refresh_token')!;
     expect(second).not.toBe(first);
     expect((rotated.body as { accessToken: string }).accessToken).toBeTruthy();

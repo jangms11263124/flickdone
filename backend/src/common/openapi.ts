@@ -1,0 +1,69 @@
+import { applyDecorators, type INestApplication } from '@nestjs/common';
+import {
+  ApiResponse,
+  DocumentBuilder,
+  SwaggerModule,
+  type OpenAPIObject,
+} from '@nestjs/swagger';
+import { z } from 'zod';
+
+// @nestjs/swagger가 SchemaObject 타입을 내보내지 않아 ApiResponse 옵션에서 꺼낸다
+type SchemaObject = Extract<
+  NonNullable<Parameters<typeof ApiResponse>[0]>,
+  { schema?: unknown }
+>['schema'];
+
+/**
+ * zod 스키마 → OpenAPI 3.0 스키마. 요청 검증에 쓰는 스키마를 그대로 문서에 넘겨 두 번 적지 않는다.
+ * 요청은 변환 전(input) 모양, 응답은 변환 후(output) 모양.
+ */
+export function openApiSchema(
+  schema: z.ZodType,
+  io: 'input' | 'output' = 'input',
+): NonNullable<SchemaObject> {
+  return z.toJSONSchema(schema, {
+    target: 'openapi-3.0',
+    io,
+  }) as NonNullable<SchemaObject>;
+}
+
+/** docs/api.md 0장 에러 형식 */
+export const errorResponseSchema = z.object({
+  error: z.object({
+    code: z.string(),
+    message: z.string(),
+    details: z.record(z.string(), z.unknown()),
+  }),
+});
+
+/** 실패 응답 설명: `@ApiErrors({ 409: 'EMAIL_ALREADY_EXISTS', 429: 'RATE_LIMITED' })` */
+export const ApiErrors = (codes: Record<number, string>) =>
+  applyDecorators(
+    ...Object.entries(codes).map(([status, description]) =>
+      ApiResponse({
+        status: Number(status),
+        description,
+        schema: openApiSchema(errorResponseSchema, 'output'),
+      }),
+    ),
+  );
+
+export function buildOpenApiDocument(app: INestApplication): OpenAPIObject {
+  const config = new DocumentBuilder()
+    .setTitle('오리누 API')
+    .setDescription(
+      '규칙·처리 순서는 docs/api.md, 이 문서는 구현된 API의 요청·응답 형식 (코드에서 자동 생성)',
+    )
+    .setVersion('v1')
+    .addBearerAuth()
+    .addCookieAuth('refresh_token')
+    .build();
+  return SwaggerModule.createDocument(app, config);
+}
+
+/** `/api/docs` 화면과 `/api/docs-json` 원본. 전역 prefix(`api/v1`)를 정한 뒤에 부른다 */
+export function setupOpenApi(app: INestApplication): void {
+  SwaggerModule.setup('api/docs', app, () => buildOpenApiDocument(app), {
+    jsonDocumentUrl: 'api/docs-json',
+  });
+}

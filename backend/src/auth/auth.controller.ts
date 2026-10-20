@@ -8,8 +8,18 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common';
+import {
+  ApiBearerAuth,
+  ApiBody,
+  ApiCookieAuth,
+  ApiNoContentResponse,
+  ApiOkResponse,
+  ApiCreatedResponse,
+  ApiTags,
+} from '@nestjs/swagger';
 import type { CookieOptions, Request, Response } from 'express';
 import { z } from 'zod';
+import { ApiErrors, openApiSchema } from '../common/openapi';
 import { ZodBody } from '../common/validation';
 import { normalizeEmail } from './auth-crypto';
 import {
@@ -36,6 +46,31 @@ const loginSchema = z.object({
   password: z.string().min(1).max(PASSWORD_MAX),
 });
 
+// 응답 형식 (문서용이자 e2e에서 실제 응답을 이 스키마로 확인)
+const roleSchema = z.enum(['CUSTOMER', 'OPERATOR', 'ADMIN']);
+export const sessionResponseSchema = z.object({
+  accessToken: z.string(),
+  expiresIn: z.int().describe('초'),
+  user: z.object({
+    publicId: z.string(),
+    email: z.string(),
+    role: roleSchema,
+    name: z.string().nullable(),
+  }),
+});
+export const refreshResponseSchema = sessionResponseSchema.pick({
+  accessToken: true,
+  expiresIn: true,
+});
+export const meResponseSchema = z.object({
+  publicId: z.string(),
+  email: z.string(),
+  role: roleSchema,
+  name: z.string().nullable(),
+  companyName: z.string().nullable(),
+  phone: z.string().nullable(),
+});
+
 // httpOnly·Secure·SameSite=Strict (docs/api.md 0장 인증). localhost도 보안 컨텍스트라 Secure 쿠키가 동작한다
 const baseCookie: CookieOptions = {
   httpOnly: true,
@@ -48,11 +83,22 @@ const refreshCookie: CookieOptions = {
 };
 
 /** 가입·로그인·토큰 갱신·로그아웃·내 정보 (docs/api.md 2장) */
+@ApiTags('인증·회원')
 @Controller()
 export class AuthController {
   constructor(private readonly auth: AuthService) {}
 
   @Post('auth/signup')
+  @ApiBody({ schema: openApiSchema(signupSchema) })
+  @ApiCreatedResponse({
+    description: '가입 후 바로 로그인 상태. refresh·신뢰 기기 쿠키 발급',
+    schema: openApiSchema(sessionResponseSchema, 'output'),
+  })
+  @ApiErrors({
+    400: 'VALIDATION_FAILED',
+    409: 'EMAIL_ALREADY_EXISTS',
+    429: 'RATE_LIMITED (reason: RATE_LIMIT)',
+  })
   async signup(
     @Body(new ZodBody(signupSchema)) body: z.infer<typeof signupSchema>,
     @Req() req: Request,
@@ -64,6 +110,16 @@ export class AuthController {
 
   @Post('auth/login')
   @HttpCode(200)
+  @ApiBody({ schema: openApiSchema(loginSchema) })
+  @ApiOkResponse({
+    description: 'refresh·신뢰 기기 쿠키 발급',
+    schema: openApiSchema(sessionResponseSchema, 'output'),
+  })
+  @ApiErrors({
+    400: 'VALIDATION_FAILED',
+    401: 'INVALID_CREDENTIALS',
+    429: 'RATE_LIMITED (reason: LOGIN_THROTTLED)',
+  })
   async login(
     @Body(new ZodBody(loginSchema)) body: z.infer<typeof loginSchema>,
     @Req() req: Request,
@@ -75,6 +131,12 @@ export class AuthController {
 
   @Post('auth/refresh')
   @HttpCode(200)
+  @ApiCookieAuth('refresh_token')
+  @ApiOkResponse({
+    description: '새 refresh 쿠키 발급',
+    schema: openApiSchema(refreshResponseSchema, 'output'),
+  })
+  @ApiErrors({ 401: 'UNAUTHORIZED · REFRESH_TOKEN_ROTATED (한 번 다시 시도)' })
   async refresh(
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
@@ -89,6 +151,10 @@ export class AuthController {
 
   @Post('auth/logout')
   @HttpCode(204)
+  @ApiCookieAuth('refresh_token')
+  @ApiNoContentResponse({
+    description: '로그인 묶음 폐기, 쿠키 삭제. 쿠키가 없어도 204',
+  })
   async logout(
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
@@ -99,6 +165,9 @@ export class AuthController {
 
   @Get('me')
   @UseGuards(AuthGuard)
+  @ApiBearerAuth()
+  @ApiOkResponse({ schema: openApiSchema(meResponseSchema, 'output') })
+  @ApiErrors({ 401: 'LOGIN_REQUIRED · UNAUTHORIZED' })
   me(@CurrentUser() user: AuthUser) {
     return this.auth.me(user.id);
   }
