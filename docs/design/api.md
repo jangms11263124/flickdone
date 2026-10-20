@@ -249,9 +249,9 @@ GET /files/fil_8Kd2xQ/analysis
 
 | 메서드 | 경로 | 설명 | 권한 | F-ID |
 |---|---|---|---|---|
-| POST | `/orders` | `{ quoteNo, revisionNo }` + `Idempotency-Key` → 견적서 1장을 주문 1건으로 (견적 품목 = 주문 품목) | C | F3-02 |
+| POST | `/orders` | `{ quoteNo, revisionNo, acknowledgeDfmWarnings? }` + `Idempotency-Key` → 견적서 1장을 주문 1건으로 (견적 품목 = 주문 품목) | C | F3-02 |
 | GET | `/orders` | 고객: 내 주문 / 운영자: 전체 (`status`, `paymentStatus`, `from`, `to`, `q` 필터. **환불 대기 목록** = `paymentStatus=REFUND_REQUESTED`) / 외부 시스템: 2.7 | C O A S | F3-06 |
-| GET | `/orders/{orderNo}` | 주문 상세: 상태·`remakeCount`·재제작 추가 청구(`remakeCharge: { totalKrw, vatKrw, paidKrw, pending }`) + 품목별 제작 지시(재질·수량·레이어 두께·후공정·출력 방향·희망 납기·품목 `remakeCount`, 단위 mm) | C O A S | F3-03 |
+| GET | `/orders/{orderNo}` | 주문 상세: 상태·`remakeCount`·재제작 추가 청구(`remakeCharge: { totalKrw, vatKrw, paidKrw, pending }`) + 품목별 제작 지시(재질·수량·레이어 두께·후공정·출력 방향·희망 납기·품목 `remakeCount`·확인한 WARN `acknowledgedWarnRules`, 단위 mm) | C O A S | F3-03 |
 | GET | `/orders/{orderNo}/status-events` | 상태 이력 타임라인 (반영 안 된 이벤트는 사유와 함께). 외부 시스템에는 제작 단계 이후 이벤트만, 사유 마스킹 | C O A S | F3-03 |
 | POST | `/orders/{orderNo}/status-events` | **주문 단위** 전이 전부 (검토 시작, 제작 투입, 출력 시작, 완료, 되돌림, 출고, 취소, 반려). 본문 `{ toStatus, reason?, occurredAt?, source?, itemNos?, fault?, remakeChargeKrw? }` — 정의서 9.4 형식. `itemNos`(전체 품목 번호 문자열 배열)·`fault`(필수)·`remakeChargeKrw`(고객 귀책이면 필수)는 운영자 되돌림에서만 | C O A S | F3-04, F3-05, F4-03 |
 | GET | `/orders/{orderNo}/items/{itemNo}/production-file` | 출력용 파일의 서명 GET URL (5분) + `unit: "MM"`. 품목에 기록된 분석 결과의 mm 출력용 파일이 있으면 그것, 없으면 불변 원본(파일 단위가 MM일 때만). 주문이 제작 단계일 때만 | O A S | — |
@@ -261,12 +261,13 @@ GET /files/fil_8Kd2xQ/analysis
 **`POST /orders` 처리**
 1. 소유 확인: 남의 견적이거나 없으면 `404 NOT_FOUND`
 2. 멱등성 키 확인: 같은 키 + 같은 메서드·경로·본문이면 처음 만든 주문을 그대로 반환
-3. 요청 검증: `quoteNo`·`revisionNo` 형식 (`400 VALIDATION_FAILED`)
+3. 요청 검증: `quoteNo`·`revisionNo` 형식, `acknowledgeDfmWarnings`는 boolean (`400 VALIDATION_FAILED`)
 4. (업무 트랜잭션) 사용자 행 공유 잠금 + 계정 상태 재확인 → 견적 행 잠금 → `QUOTED`·미만료, 요청한 `revisionNo`가 현재 리비전인지, 모든 품목의 파일이 `INVALID`가 아니고 원본이 있는지, INCH 파일이면 mm 출력용 파일이 있는지 (`409 QUOTE_NOT_PURCHASABLE` / `410 QUOTE_EXPIRED` / `409 QUOTE_REVISION_CHANGED` / `422 FILE_INVALID` / `410 FILE_DELETED` / `409 UNIT_CONVERSION_REQUIRED` — 품목 오류는 `details.itemNo`)
 5. 금액은 리비전의 `itemsTotal`·`total`·`vat`·`vatRate`를 **그대로 복사**(다시 계산하지 않음, 견적서 = 주문서). `total`(공급가)이 최소 주문 금액(2만 원) 미만이면 `409 MINIMUM_ORDER_NOT_MET` + `details.shortfallKrw` (회사 피드백 B7)
-6. `review_flags` 계산: 지금 기준 예상 납기가 희망 납기를 넘기면 `DUE_DATE_AT_RISK` (300만 원은 견적 단계에서 이미 검토 — C9)
-7. 주문·품목(리비전 품목에서 제작 지시 값 복사)·첫 상태 이벤트(`RECEIVED`)·주문 접수 알림(`PENDING`) 저장, 견적을 `ACCEPTED`로, 멱등성 응답 기록 → 커밋
-8. `orders.quote_id` unique라 같은 견적의 중복 구매는 DB에서도 막힘
+6. DFM WARN 확인 동의(정의서 v1.1 8.3): 리비전 품목에 WARN 판정이 있는데 `acknowledgeDfmWarnings`가 `true`가 아니면 `422 DFM_WARN_NOT_ACKNOWLEDGED`(`details.items: [{ itemNo, ruleCodes }]`). 통과하면 품목마다 WARN 규칙 코드를 `acknowledgedWarnRules`로, 주문에 확인 시각을 저장
+7. `review_flags` 계산: 지금 기준 예상 납기가 희망 납기를 넘기면 `DUE_DATE_AT_RISK` (300만 원은 견적 단계에서 이미 검토 — C9)
+8. 주문·품목(리비전 품목에서 제작 지시 값 복사)·첫 상태 이벤트(`RECEIVED`)·주문 접수 알림(`PENDING`) 저장, 견적을 `ACCEPTED`로, 멱등성 응답 기록 → 커밋
+9. `orders.quote_id` unique라 같은 견적의 중복 구매는 DB에서도 막힘
 
 - **결제**: 주문은 `paymentStatus = UNPAID`로 생성. 운영자가 결제를 확인하면 `PAID` (아래 2.7)
 - **환불 (회사 답변 C3)**: 취소·반려 시점에 `PAID`면 같은 트랜잭션에서 `paymentStatus = REFUND_REQUESTED`(`UNPAID`면 그대로). 운영자가 외부로 돌려준 뒤 `POST /orders/{orderNo}/payments/refund-complete`로 기록 → `REFUNDED` + 환불 완료 알림. MVP는 전액 환불만
@@ -278,7 +279,7 @@ GET /files/fil_8Kd2xQ/analysis
 |---|---|
 | 고객 | `RECEIVED/REVIEWING → CANCELLED` (F3-05) |
 | 운영자 | `RECEIVED → REVIEWING → QUEUED`(`PAID`일 때만 — C2. `production_started_at` 기록), `REVIEWING → REJECTED`(사유 필수), `RECEIVED/REVIEWING/QUEUED → CANCELLED`(출력을 한 번도 시작하지 않은 주문만, 즉 `printing_started_at` 없음 — C4), `QUEUED → PRINTING → COMPLETED → SHIPPED` |
-| 운영자 (되돌림, 8.3) | `PRINTING → QUEUED`(출력 실패), `COMPLETED → QUEUED`(품질 불량). 사유·`fault`(`COMPANY` / `CUSTOMER`) 필수, `itemNos`(생략하면 전 품목). `fault = CUSTOMER`면 `remakeChargeKrw`(공급가, 0 가능) 필수 → 추가 청구 안내 메일, 입금 확인(`payments/confirm`, `purpose: REMAKE`) 전에는 `QUEUED → PRINTING` 불가(`409 PAYMENT_REQUIRED`, `details.reason: REMAKE_CHARGE`). 주문 `remakeCount` +1, 해당 품목 `remakeCount` +1 (C12, 팀 결정 2026-10-19) |
+| 운영자 (되돌림, 8.3) | `PRINTING → QUEUED`(출력 실패), `COMPLETED → QUEUED`(품질 불량). 사유·`fault`(`COMPANY` / `CUSTOMER`) 필수, `itemNos`(생략하면 전 품목). 귀책 판단 근거로 운영자 화면에 품목별 `acknowledgedWarnRules`를 보여 줌(그 경고가 실패 원인이면 `CUSTOMER`, 서버는 강제하지 않음). `fault = CUSTOMER`면 `remakeChargeKrw`(공급가, 0 가능) 필수 → 추가 청구 안내 메일, 입금 확인(`payments/confirm`, `purpose: REMAKE`) 전에는 `QUEUED → PRINTING` 불가(`409 PAYMENT_REQUIRED`, `details.reason: REMAKE_CHARGE`). 주문 `remakeCount` +1, 해당 품목 `remakeCount` +1 (C12, 팀 결정 2026-10-19) |
 | 외부 서비스 | `QUEUED → PRINTING → COMPLETED`, `COMPLETED → SHIPPED` (허용 범위 `scopes`에 따라). 되돌림 불가 (C5) |
 | 시스템 | P1 `auto_queue_on_paid`의 `REVIEWING → QUEUED` |
 | 끝난 상태 | `SHIPPED`, `CANCELLED`, `REJECTED` 이후 다른 상태로의 전이는 `409 INVALID_STATUS_TRANSITION`. 같은 상태를 다시 요청하면 `200`(`DUPLICATE`, 반영 안 함) |
@@ -552,6 +553,7 @@ Idempotency-Key: 7b1c9e2a-...
 | 410 | `QUOTE_EXPIRED` | 유효기간 지난 견적의 미리보기·옵션 변경·구매 |
 | 410 | `FILE_DELETED` | 원본 파일이 정리돼 없음 (파일 오류 중 가장 먼저 판단) |
 | 413 | `FILE_TOO_LARGE` | 100MB 초과 |
+| 422 | `DFM_WARN_NOT_ACKNOWLEDGED` | DFM WARN이 있는 견적서를 `acknowledgeDfmWarnings: true` 없이 구매 (`details.items: [{ itemNo, ruleCodes }]`, 정의서 v1.1 8.3) |
 | 422 | `FILE_INVALID` | STL/OBJ를 해석할 수 없는(`INVALID`) 파일로 품목 추가·미리보기·확정·옵션 변경·구매, 검토 승인·조정 (`details.itemNo`) |
 | 429 | `RATE_LIMITED` | 호출 한도·하루 생성 한도·`DRAFT`·비회원 상한·재분석 횟수 초과, 로그인 실패가 많아 잠시 거부(그 IP, 또는 이메일 단위 한도 초과 시 신뢰 기기가 아닌 시도). `details.reason`으로 구분: `RATE_LIMIT`·`LOGIN_THROTTLED`(잠시 후 다시) / `GUEST_FILE_LIMIT`·`GUEST_DRAFT_LIMIT`(로그인 안내) / `DRAFT_LIMIT`·`DAILY_QUOTE_LIMIT`·`REANALYZE_LIMIT` |
 | 503 | `STORAGE_UNAVAILABLE` | `complete`의 저장소 호출(HEAD 5초·복사 30초)이 시간 초과되거나 저장소 오류(5xx·연결 실패). 롤백했으므로 `Retry-After` 뒤 같은 `complete`를 다시 호출 |
@@ -718,3 +720,4 @@ evaluateReviewRules(policy, quote, context): ReviewReason[]
 | 11 | 품목 3개 견적서에서 한 품목만 수량 100개(`QUANTITY_LIMIT`) | 견적 전체 `IN_REVIEW`, `review.reviewItemNos = [그 품목]`, 검토 건 `reasons`에 `itemNo` 포함, 운영자 승인 후 `QUOTED`·유효기간 새로 시작 (C9) |
 | 12 | 견적서 합계 7,200원(샘플 Q01)으로 `POST /orders` | `409 MINIMUM_ORDER_NOT_MET`, `details.shortfallKrw = 12800`, 견적은 `QUOTED` 유지 (B7) |
 | 13 | 운영자가 `fault: CUSTOMER`, `remakeChargeKrw: 30000`으로 되돌림 → MES가 `PRINTING` 요청 → 운영자가 `purpose: REMAKE`, 33,000원 입금 확인 → MES가 다시 `PRINTING` | 되돌림 `201` + 추가 청구 안내 알림, 첫 `PRINTING`은 `409 PAYMENT_REQUIRED`(`REMAKE_CHARGE`), 입금 확인 뒤 `PRINTING` `201`, `remakeCharge.pending = false` (C12) |
+| 14 | DFM WARN 품목(샘플 P09, `BUILD_VOLUME` 회전 권고)이 있는 견적서를 `acknowledgeDfmWarnings` 없이 `POST /orders` → 새 키로 `true`를 보내 다시 구매 | 첫 요청 `422 DFM_WARN_NOT_ACKNOWLEDGED`(`details.items`에 그 품목과 `BUILD_VOLUME`), 견적은 `QUOTED` 유지. 두 번째 `201`, 그 품목 `acknowledgedWarnRules = [BUILD_VOLUME]`, 나머지 품목은 빈 배열 (정의서 v1.1 8.3) |

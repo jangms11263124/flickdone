@@ -97,7 +97,7 @@
 | C9 | 견적서(장바구니) 품목 중 하나만 걸려도 견적 전체 `IN_REVIEW`, 300만 원은 견적서 합계 기준 | 동의 (고객 화면에 검토 대상 품목 표시) | 2장 품목 구조, 3.2 `review_tasks.reasons[].itemNo`, `HIGH_AMOUNT` |
 | C10 | 스키마 검증 반복 실패는 수동 입력 먼저, 그래도 미확정이면 검토 큐 | 동의 | 2장 AI 해석 |
 | C11 | 비회원 견적이 검토 큐로 갈 때 로그인 요구 | 동의 | R4, `401 LOGIN_REQUIRED` |
-| C12 | 재제작 횟수는 품목 단위 기록, 고객에게 비용·납기 전가 없음 | **수정**: 귀책에 따라 비용 부담 구분 (상세 의견은 받은 PDF에 없음 → 팀이 세부 규칙을 정함: 4.1 고객 귀책 재제작의 추가 청구) | `order_items.remake_count`, 되돌림 이벤트 `fault` |
+| C12 | 재제작 횟수는 품목 단위 기록, 고객에게 비용·납기 전가 없음 | **수정**: 귀책에 따라 비용 부담 구분 (상세 의견은 받은 PDF에 없음 → 팀이 세부 규칙을 정함: 4.1 고객 귀책 재제작의 추가 청구) | `order_items.remake_count`, 되돌림 이벤트 `fault`, 주문 시 WARN 확인 동의 `order_items.acknowledged_warn_rules`(정의서 v1.1 8.3) |
 | D1 | 30초·3초 목표는 10MB 이하 기준, 초과 파일은 서버가 간략화한 메시로 미리보기 | 동의 | 3.1 `preview_storage_key` |
 | D2 | MVP 알림은 이메일만 | 동의 | 4.2 알림 |
 | D3 | 사양서 추출 근거 = 페이지 번호 + 원문 인용 | 동의 | API 5.2 `evidence` |
@@ -697,6 +697,7 @@ erDiagram
         varchar currency
         jsonb review_flags "DUE_DATE_AT_RISK"
         int lead_time_business_days
+        timestamptz dfm_warn_acknowledged_at "고객이 DFM WARN을 확인하고 주문한 시각 (WARN 없으면 null, 정의서 8.3)"
         timestamptz created_at
         timestamptz updated_at
     }
@@ -720,6 +721,7 @@ erDiagram
         bigint line_total_krw "= 원(단가 × 수량 × 할인율) + 품목당 후공정비"
         varchar currency
         int remake_count "이 품목이 재제작된 횟수 (회사 피드백 C12)"
+        varchar_arr acknowledged_warn_rules "고객이 확인한 DFM WARN 규칙 코드 (주문 시 리비전 품목의 WARN에서 복사, 정의서 8.3)"
         varchar external_ref "사내 파트넘버 예비"
     }
     order_status_events {
@@ -777,6 +779,7 @@ erDiagram
   - **환불 (회사 답변 C3, MVP)**: 고객 취소(`RECEIVED`·`REVIEWING`)·운영자 취소·반려 시점에 `payment_status = PAID`면 **같은 트랜잭션에서** `REFUND_REQUESTED`로(`UNPAID`면 그대로). 운영자가 외부(계좌 이체 등)로 돌려준 뒤 "환불 완료"를 기록하면 `payments`에 `REFUND` 행(전액, `provider = MANUAL`) 추가 + `REFUNDED` + 환불 완료 알림. MVP는 **전액 환불만**(부분 환불·PG 자동 환불은 P2). 환불 대기 목록은 `payment_status = REFUND_REQUESTED`인 주문 조회
 - **한 견적서는 한 번만 구매**: `orders.quote_id` unique + 구매 시 견적을 `ACCEPTED`로 바꿈. 주문이 반려·취소돼도 견적은 되살리지 않음(회사 피드백 C7: 취소 후 새 견적)
 - **구매 시 규칙** (`POST /orders { quoteNo, revisionNo }`): 견적 행을 잠그고 `QUOTED`·미만료, 요청한 `revisionNo`가 현재 리비전인지, 모든 품목의 파일이 `INVALID`가 아니고 원본이 있는지, INCH 파일이면 mm 출력용 파일이 있는지 확인. 금액은 **리비전의 `items_total_krw`·`total_krw`·`vat_krw`·`vat_rate`를 그대로 복사**하고 다시 계산하지 않음(견적서 = 주문서). `total_krw`가 최소 주문 금액(2만 원) 미만이면 `409 MINIMUM_ORDER_NOT_MET` + `details.shortfallKrw`(회사 피드백 B7). 300만 원은 견적 단계에서 이미 검토했으므로 주문에서 다시 보지 않음
+  - **DFM WARN 확인 동의** (정의서 v1.1 8.3): 리비전 품목 중 `dfm_results.verdict = WARN`이 하나라도 있으면 요청의 `acknowledgeDfmWarnings`가 `true`여야 함(아니면 `422 DFM_WARN_NOT_ACKNOWLEDGED`, `details.items: [{ itemNo, ruleCodes }]`). 저장은 품목마다 그 리비전 품목의 WARN 규칙 코드를 `order_items.acknowledged_warn_rules`로 복사하고 `orders.dfm_warn_acknowledged_at`에 시각 기록(WARN이 없으면 빈 배열·null). 리비전은 수정되지 않으므로 고객이 본 경고와 저장한 목록이 같음
   - **납기 재평가**: 구매 시점에 예상 납기가 희망 납기를 넘기면 `review_flags`에 `DUE_DATE_AT_RISK` 표시. 희망 납기는 `order_items`에 복사해 운영자·MES가 볼 수 있음
 - **제작 지시**: `order_items`는 구매한 리비전 품목에서 재질·수량·레이어 두께·후공정·출력 방향·희망 납기·단가·할인율·품목당 후공정비·품목 합계·출력 파일 결정 결과(`output_mesh_analysis_id`)를 복사 → "단가 × 수량 × 할인율 + 품목당 후공정비 = 품목 합계"가 이 테이블만으로 성립. 통계와 제작 지시는 이 테이블 기준
   - **출력 파일**: 품목의 `output_mesh_analysis_id`에 mm 출력용 파일(`output_storage_key`)이 있으면 그것, 없으면 불변 원본. **원본을 그대로 내보내는 것은 파일 단위가 `MM`일 때만**. INCH인데 mm 출력용 파일이 없으면 운영자 조정과 구매 단계에서 모두 거부(`409 UNIT_CONVERSION_REQUIRED`) → 단위는 항상 mm
@@ -785,7 +788,7 @@ erDiagram
   - **모든 주문은 주문 검토(`REVIEWING`)를 거침**(회사 답변 C1: 견적 재검토가 아니라 결제 확인과 파일 최종 점검 단계). **P1 `ORDER.auto_queue_on_paid`**(기본 false): 켜져 있고 주문에 `review_flags`가 없고 견적이 검토(`review_tasks`)를 거치지 않은 자동 견적이면, 결제 확인 트랜잭션에서 (`RECEIVED`면 `REVIEWING` 이벤트를 먼저 추가하고) `QUEUED` 전이를 `actor_type = SYSTEM`으로 기록(`production_started_at` 기록) → 운영자 점검 없이 제작 대기. 그 외 주문은 운영자가 직접 `QUEUED`로
   - `REVIEWING → QUEUED`는 `PAID`일 때만(회사 피드백 C2). 반려(`REJECTED`)는 `REVIEWING`에서만, 사유 필수
   - 처음 `PRINTING`이 될 때 `orders.printing_started_at` 기록 → **이후 운영자 취소 불가**(재제작으로 `QUEUED`로 돌아가도 마찬가지 — 회사 피드백 C4). 고객 취소는 `RECEIVED`·`REVIEWING`에서만(F3-05)
-  - **되돌림** (정의서 8.3): 운영자만 `PRINTING → QUEUED`(출력 실패), `COMPLETED → QUEUED`(품질 불량). 사유·귀책(`fault`: `COMPANY` / `CUSTOMER`) 필수, `orders.remake_count` +1, 요청의 `itemNos`(생략하면 전 품목)에 해당하는 `order_items.remake_count` +1(회사 피드백 C12)
+  - **되돌림** (정의서 8.3): 운영자만 `PRINTING → QUEUED`(출력 실패), `COMPLETED → QUEUED`(품질 불량). 사유·귀책(`fault`: `COMPANY` / `CUSTOMER`) 필수, `orders.remake_count` +1, 요청의 `itemNos`(생략하면 전 품목)에 해당하는 `order_items.remake_count` +1(회사 피드백 C12). 귀책 판단 근거(정의서 8.3): 실패 원인이 그 품목의 `acknowledged_warn_rules`에 있으면 `CUSTOMER`, 그 외는 `COMPANY` — 판단은 운영자가 하고 서버는 강제하지 않음
   - **고객 귀책 재제작의 추가 청구** (C12 "귀책에 따라 비용 부담", 팀 결정 2026-10-19): `fault = CUSTOMER`면 운영자가 추가 청구액(`remakeChargeKrw`, 공급가, 0 가능)을 함께 보냄 → 이벤트에 기록하고 `orders.remake_charge_krw`·`remake_charge_vat_krw`(원(청구액 × `vat_rate`))에 누적, 고객에게 추가 청구 안내 이메일. 입금은 운영자가 `payments`에 `kind = PAYMENT, purpose = REMAKE` 행으로 확인(금액 = 미납 추가 청구 공급가 + 부가세). **미납 추가 청구가 있으면 `QUEUED → PRINTING` 불가**(`409 PAYMENT_REQUIRED`, `details.reason: REMAKE_CHARGE`, 운영자·MES 모두) → 입금 확인 전에 재출력하지 않음. 미납 = `remake_charge_krw + remake_charge_vat_krw` − `purpose = REMAKE`인 성공 결제 합. 회사 귀책(`COMPANY`)은 추가 비용·납기 없음. 납기는 어느 경우에도 재계산하지 않고 운영자가 안내. 고객이 추가 청구를 거부할 때의 처리(취소·환불 범위)는 회사 의견을 받아 정함
   - 출력 파일 요청은 주문이 제작 단계(`QUEUED`·`PRINTING`·`COMPLETED`)일 때만. 취소·반려·출고되면 `409 ORDER_NOT_IN_PRODUCTION`(`details.orderStatus`)
 - **이벤트 적용 판단** (도착 순서 뒤바뀜·중복 보고·시계 차이에 안전하게 — 회사 피드백 C5·C6). 처리 순서는 **인증·허용 범위 → 소유·관계(남의 것·범위 밖은 404) → 멱등성 조회 → 요청 검증 → 상태 검사** (API 공통 규칙과 같음). 요청할 수 있는 `toStatus`인지(고객은 `CANCELLED`만, 외부 시스템은 `PRINTING`·`COMPLETED`·`SHIPPED`만 → 외부 시스템의 `QUEUED` 요청은 여기서 걸림)는 **인증·허용 범위 단계에서** 확인해 기록 없이 `403 FORBIDDEN`

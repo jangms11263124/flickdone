@@ -33,6 +33,7 @@ import {
   paymentPurpose,
   paymentResult,
   paymentStatus,
+  dfmRuleCode,
   pricingSource,
   remakeFault,
 } from './enums';
@@ -69,6 +70,7 @@ export const orders = pgTable(
     currency: varchar({ length: 3 }).notNull().default('KRW'),
     reviewFlags: jsonb().$type<string[]>().notNull().default([]), // DUE_DATE_AT_RISK
     leadTimeBusinessDays: integer(),
+    dfmWarnAcknowledgedAt: ts(), // 고객이 DFM WARN을 확인하고 주문한 시각. WARN이 없으면 null (정의서 8.3)
     createdAt: createdAt(),
     updatedAt: ts().notNull().defaultNow(),
   },
@@ -108,6 +110,7 @@ export const orderItems = pgTable('order_items', {
   lineTotalKrw: bigint({ mode: 'number' }).notNull(),
   currency: varchar({ length: 3 }).notNull().default('KRW'),
   remakeCount: integer().notNull().default(0), // 이 품목이 재제작된 횟수 (C12)
+  acknowledgedWarnRules: dfmRuleCode().array().notNull().default([]), // 고객이 확인한 WARN 항목 (재제작 귀책 판단 근거, 정의서 8.3)
   externalRef: varchar({ length: 64 }), // 사내 파트넘버 예비 (정의서 9.1)
 });
 

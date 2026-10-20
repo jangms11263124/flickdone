@@ -15,6 +15,13 @@
       "when": 1792396693326,
       "tag": "0001_order_status_events_append_only",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1792414434556,
+      "tag": "0002_dfm_warn_acknowledgement",
+      "breakpoints": true
     }
   ]
 }
