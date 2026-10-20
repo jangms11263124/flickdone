@@ -14,11 +14,11 @@ async function main(): Promise<void> {
   /* eslint-disable @typescript-eslint/no-require-imports */
   const { AppModule } =
     require('./app.module') as typeof import('./app.module');
-  const { buildOpenApiDocument } =
+  const { buildOpenApiDocument, configureHttp } =
     require('./common/openapi') as typeof import('./common/openapi');
   /* eslint-enable @typescript-eslint/no-require-imports */
   const app = await NestFactory.create(AppModule, { logger: false });
-  app.setGlobalPrefix('api/v1');
+  configureHttp(app); // main과 같은 prefix·문서 설정
   const out = resolve(process.argv[2] ?? '../docs/openapi.json');
   writeFileSync(out, `${JSON.stringify(buildOpenApiDocument(app), null, 2)}\n`);
   await app.close();

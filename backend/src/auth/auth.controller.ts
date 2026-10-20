@@ -33,7 +33,11 @@ import {
 import { AuthGuard, CurrentUser, type AuthUser } from './auth.guard';
 import { AuthService, type Cookie, type SessionResult } from './auth.service';
 
-const email = z.string().transform(normalizeEmail).pipe(z.email().max(255));
+const email = z
+  .string()
+  .transform(normalizeEmail)
+  .pipe(z.email().max(255))
+  .meta({ format: 'email', maxLength: 255 }); // 변환이 있어 문서(input)에 이메일 제약이 빠지지 않게
 const signupSchema = z.object({
   email,
   password: z.string().min(PASSWORD_MIN).max(PASSWORD_MAX),
@@ -46,12 +50,12 @@ const loginSchema = z.object({
   password: z.string().min(1).max(PASSWORD_MAX),
 });
 
-// 응답 형식 (문서용이자 e2e에서 실제 응답을 이 스키마로 확인)
+// 응답 형식 (문서용이자 e2e에서 실제 응답을 이 스키마로 확인). strict라 문서에 없는 필드가 새면 테스트가 실패
 const roleSchema = z.enum(['CUSTOMER', 'OPERATOR', 'ADMIN']);
-export const sessionResponseSchema = z.object({
+export const sessionResponseSchema = z.strictObject({
   accessToken: z.string(),
   expiresIn: z.int().describe('초'),
-  user: z.object({
+  user: z.strictObject({
     publicId: z.string(),
     email: z.string(),
     role: roleSchema,
@@ -62,7 +66,7 @@ export const refreshResponseSchema = sessionResponseSchema.pick({
   accessToken: true,
   expiresIn: true,
 });
-export const meResponseSchema = z.object({
+export const meResponseSchema = z.strictObject({
   publicId: z.string(),
   email: z.string(),
   role: roleSchema,

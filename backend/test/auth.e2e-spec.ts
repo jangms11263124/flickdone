@@ -143,6 +143,7 @@ describeIfDb('인증 API (e2e)', () => {
     expect(missing.body).toEqual(wrong.body);
 
     const ok = await login(email('login')).expect(200);
+    sessionResponseSchema.parse(ok.body);
     const me = await request(app.getHttpServer())
       .get('/api/v1/me')
       .set('Authorization', `Bearer ${(ok.body as SessionBody).accessToken}`)
@@ -153,7 +154,7 @@ describeIfDb('인증 API (e2e)', () => {
       name: '테스트',
     });
     expect(me.body).not.toHaveProperty('id');
-    meResponseSchema.strict().parse(me.body); // 문서에 없는 필드가 새지 않음
+    meResponseSchema.parse(me.body); // strict: 문서에 없는 필드가 새지 않음
   });
 
   it('/me: 토큰 없으면 LOGIN_REQUIRED, 깨진 토큰·tokenVersion 불일치는 UNAUTHORIZED', async () => {

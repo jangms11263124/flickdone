@@ -13,12 +13,15 @@ import {
 } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { sql } from 'drizzle-orm';
+import { z } from 'zod';
+import { openApiSchema } from '../common/openapi';
 import { DRIZZLE, type Db } from '../db/drizzle.module';
 
-export type HealthReport = {
-  status: 'ok' | 'degraded';
-  checks: { db: 'ok' | 'error' };
-};
+export const healthReportSchema = z.strictObject({
+  status: z.enum(['ok', 'degraded']),
+  checks: z.strictObject({ db: z.enum(['ok', 'error']) }),
+});
+export type HealthReport = z.infer<typeof healthReportSchema>;
 
 const DB_CHECK_TIMEOUT_MS = 2000;
 
@@ -31,9 +34,10 @@ export class HealthController {
   constructor(@Inject(DRIZZLE) private readonly db: Db) {}
 
   @Get()
-  @ApiOkResponse({ description: '{ status: "ok", checks: { db: "ok" } }' })
+  @ApiOkResponse({ schema: openApiSchema(healthReportSchema, 'output') })
   @ApiServiceUnavailableResponse({
     description: 'DB 연결 실패 → status: "degraded"',
+    schema: openApiSchema(healthReportSchema, 'output'),
   })
   async check(@Res() res: Response): Promise<void> {
     const report = await this.report();

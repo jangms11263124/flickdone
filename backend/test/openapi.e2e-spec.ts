@@ -2,7 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { App } from 'supertest/types';
-import { setupOpenApi } from '../src/common/openapi';
+import { configureHttp } from '../src/common/openapi';
 
 /**
  * 코드에서 만든 OpenAPI 문서가 `/api/docs-json`으로 나오고, zod 스키마가 요청·응답·에러 형식에 들어가는지 확인한다.
@@ -10,6 +10,7 @@ import { setupOpenApi } from '../src/common/openapi';
  */
 type Doc = {
   openapi: string;
+  components: { securitySchemes: Record<string, unknown> };
   paths: Record<string, Record<string, OperationDoc>>;
 };
 type OperationDoc = {
@@ -17,6 +18,7 @@ type OperationDoc = {
     content: Record<string, { schema: { required?: string[] } }>;
   };
   responses: Record<string, { content?: Record<string, { schema: unknown }> }>;
+  security?: Record<string, unknown>[];
 };
 
 describe('OpenAPI 문서 (e2e)', () => {
@@ -34,8 +36,7 @@ describe('OpenAPI 문서 (e2e)', () => {
       imports: [AppModule],
     }).compile();
     app = moduleFixture.createNestApplication();
-    app.setGlobalPrefix('api/v1');
-    setupOpenApi(app);
+    configureHttp(app); // main.ts와 같은 설정
     await app.init();
     const res = await request(app.getHttpServer())
       .get('/api/docs-json')
@@ -84,5 +85,45 @@ describe('OpenAPI 문서 (e2e)', () => {
         error: { required: ['code', 'message', 'details'] },
       },
     });
+  });
+
+  it('모든 API의 성공 응답(204 제외)에 본문 스키마가 있다 (새 라우트도 자동 검사)', () => {
+    const missing: string[] = [];
+    for (const [path, ops] of Object.entries(doc.paths)) {
+      for (const [method, op] of Object.entries(ops)) {
+        const success = Object.keys(op.responses).filter((s) =>
+          s.startsWith('2'),
+        );
+        if (success.length === 0) {
+          missing.push(`${method} ${path} (성공 응답 없음)`);
+        }
+        for (const status of success.filter((s) => s !== '204')) {
+          if (!op.responses[status]?.content?.['application/json']?.schema) {
+            missing.push(`${method} ${path} ${status}`);
+          }
+        }
+      }
+    }
+    expect(missing).toEqual([]);
+  });
+
+  it('본문을 받는 API에는 요청 스키마가 있다', () => {
+    for (const path of [
+      '/api/v1/auth/signup',
+      '/api/v1/auth/login',
+      '/api/v1/orders/{orderNo}/status-events',
+    ]) {
+      expect(doc.paths[path]?.post?.requestBody).toBeDefined();
+    }
+  });
+
+  it('API가 가리키는 인증 방식은 모두 문서에 선언돼 있다', () => {
+    const declared = Object.keys(doc.components.securitySchemes);
+    const used = Object.values(doc.paths)
+      .flatMap((ops) => Object.values(ops))
+      .flatMap((op) => op.security ?? [])
+      .flatMap((requirement) => Object.keys(requirement));
+    expect(used.length).toBeGreaterThan(0);
+    for (const name of used) expect(declared).toContain(name);
   });
 });

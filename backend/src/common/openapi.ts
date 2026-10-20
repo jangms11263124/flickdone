@@ -56,13 +56,23 @@ export function buildOpenApiDocument(app: INestApplication): OpenAPIObject {
     )
     .setVersion('v1')
     .addBearerAuth()
-    .addCookieAuth('refresh_token')
+    // 스킴 이름도 refresh_token으로 맞춤 (@ApiCookieAuth('refresh_token')가 이 이름을 가리킴)
+    .addCookieAuth(
+      'refresh_token',
+      { type: 'apiKey', in: 'cookie' },
+      'refresh_token',
+    )
     .build();
   return SwaggerModule.createDocument(app, config);
 }
 
-/** `/api/docs` 화면과 `/api/docs-json` 원본. 전역 prefix(`api/v1`)를 정한 뒤에 부른다 */
-export function setupOpenApi(app: INestApplication): void {
+/** 앱 공통 HTTP 설정: 전역 prefix + `/api/docs`(화면)·`/api/docs-json`(원본). main·문서 내보내기·테스트가 같이 씀 */
+export function configureHttp(app: INestApplication): void {
+  app.setGlobalPrefix('api/v1');
+  setupOpenApi(app);
+}
+
+function setupOpenApi(app: INestApplication): void {
   SwaggerModule.setup('api/docs', app, () => buildOpenApiDocument(app), {
     jsonDocumentUrl: 'api/docs-json',
   });
