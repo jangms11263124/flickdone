@@ -32,3 +32,10 @@
 - 적용 범위: `AI/ai_mvp` 평가 패키지. 실제 NestJS 모듈 연결은 별도 합의한다.
 - 개발 의존성: TypeScript 7.0.2 (Apache-2.0), `@types/node` 24.19.2 (MIT), Prettier 3.4.2 (MIT). 컴파일·Node 기본 테스트 러너·루트 포맷 설정을 사용한다. SQLite와 HTTP는 Node 24 기본 모듈이다.
 - 기존 Python 채점 규칙은 TypeScript로 이식하고 과거 응답의 사례별 전체 성적 동일성을 확인한다. 새 Python 런타임 의존성은 추가하지 않는다.
+=======
+## 인증 토큰·비밀번호 해시 (2026-10-20, BE)
+
+- JWT: `@nestjs/jwt`(MIT, 내부적으로 `jsonwebtoken`). 후보 `jose`는 v6부터 ESM 전용이라 CommonJS 백엔드·Jest와 맞추기 번거로움. NestJS 모듈로 바로 붙고 HS256만 허용하도록 설정
+- 비밀번호 해시: 새 라이브러리 없이 Node 내장 `crypto.scrypt`. `bcrypt`·`argon2`는 네이티브 빌드가 필요해 pnpm 빌드 스크립트 허용·도커 이미지가 번거로움
+- 쿠키: `cookie-parser` 없이 Cookie 헤더를 직접 읽음(쿠키 2개뿐). 쿠키 쓰기는 Express 내장 `res.cookie`
+

@@ -1187,6 +1187,8 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 
 ### 5.4 로그인
 
+- 비밀번호는 Node 내장 scrypt(N=2^15, r=8, p=1)로 해시한다. 8~128자
+
 - `ACTIVE`만 로그인할 수 있다
 - 아래는 모두 같은 `401 INVALID_CREDENTIALS`이고 실패로 센다. 계정 존재 여부와 상관없다
   - 비밀번호가 틀림
@@ -1194,6 +1196,12 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 - 계정이 없어도 같은 시간이 걸리도록 더미 해시와 비교한다
 
 ### 5.5 로그인 실패 제한 (`login_attempts`)
+
+**한도** (15분 창): IP 30회 · (이메일, IP) 5회 · 이메일 10회 · 기기 10회
+- 한도에 닿는 시도는 비밀번호를 확인하되, 같은 문장에서 거부 시간 30초를 미리 건다 → 동시에 온 다른 시도는 확인 없이 `429`
+- 거부 중에 온 시도는 세지 않는다 (실패 수·거부 시간을 늘리지 않음). 단위 행들을 키 순서로 잠가 판단한다
+- 거부 시간이 끝난 뒤 첫 시도는 다시 확인한다. 또 실패하면 거부 시간을 두 배씩(최대 5분)
+- 성공하면 이 시도가 건 거부 시간도 되돌린다
 
 계정을 잠그지 않는다. 단위별로 실패를 센다.
 
@@ -1227,7 +1235,7 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 
 - 모든 호출 제한은 API 인스턴스가 함께 보는 `rate_limit_counters`에 upsert로 원자적으로 센다. 로그인 실패만 `login_attempts`에 센다
 - 인스턴스 수만큼 한도가 늘지 않는다
-- 가입·초대 수락은 IP 기준으로 제한한다
+- 가입·초대 수락은 IP 기준으로 제한한다 (가입: IP당 1시간 10회)
 - 비밀번호 재설정 요청 제한은 5.3
 - 창이 지난 `rate_limit_counters`·`login_attempts` 행은 매일 삭제한다
 - 인프라가 Redis를 두면 옮길 수 있다
