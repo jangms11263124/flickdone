@@ -1,7 +1,7 @@
 import { Pool, type PoolClient } from 'pg';
 
 /**
- * ERD 4.3 DB 제약이 실제 PostgreSQL에서 동작하는지 확인한다 (마이그레이션 적용 후).
+ * ERD 9장 DB 제약이 실제 PostgreSQL에서 동작하는지 확인한다 (마이그레이션 적용 후).
  * 모든 쓰기는 한 트랜잭션 안에서 하고 끝에 롤백하므로 DB에 남는 것이 없다.
  */
 const hasDb = Boolean(process.env.DATABASE_URL);
@@ -27,7 +27,7 @@ async function expectPgError(
   expect((caught as { code?: string } | undefined)?.code).toBe(code);
 }
 
-describeIfDb('DB 제약 (ERD 4.3)', () => {
+describeIfDb('DB 제약 (ERD 9장)', () => {
   let pool: Pool;
   let client: PoolClient;
   const ids = {

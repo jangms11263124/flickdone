@@ -34,7 +34,7 @@ import { pricingPolicies } from './master';
 import { orders } from './orders';
 import { guestSessions, users } from './users';
 
-/** ERD 2장 견적서. 1장 = 품목 여러 개 (정의서 F1-06, 회사 피드백 C9). 상태는 정의서 8.1의 6개 */
+/** ERD 4장 견적서. 1장 = 품목 여러 개 (정의서 F1-06, 회사 피드백 C9). 상태는 정의서 8.1의 6개 */
 export const quotes = pgTable(
   'quotes',
   {
@@ -66,7 +66,7 @@ export const quotes = pgTable(
   ],
 );
 
-/** ERD 2장 작업 중 품목 (= 장바구니 줄). item_no는 1부터 발급 순서대로, 99까지, 재사용 없음 */
+/** ERD 4장 작업 중 품목 (= 장바구니 줄). item_no는 1부터 발급 순서대로, 99까지, 재사용 없음 */
 export const quoteItems = pgTable(
   'quote_items',
   {
@@ -99,7 +99,7 @@ export const quoteItems = pgTable(
   ],
 );
 
-/** ERD 2장 AI 호출 로그 (사양서 해석·DFM 설명·임베딩). 입력·원출력은 마스킹 후 저장 */
+/** ERD 4장 AI 호출 로그 (사양서 해석·DFM 설명·임베딩). 입력·원출력은 마스킹 후 저장 */
 export const aiCallLogs = pgTable('ai_call_logs', {
   id: id(),
   kind: aiCallKind().notNull(),
@@ -121,7 +121,7 @@ export const aiCallLogs = pgTable('ai_call_logs', {
   createdAt: createdAt(),
 });
 
-/** ERD 3.2 리비전 = 견적서 전체 스냅샷. 저장 후 수정하지 않음 */
+/** ERD 4장 리비전 = 견적서 전체 스냅샷. 저장 후 수정하지 않음 */
 export const quoteRevisions = pgTable(
   'quote_revisions',
   {
@@ -154,7 +154,7 @@ export const quoteRevisions = pgTable(
   ],
 );
 
-/** ERD 3.2 리비전 안 품목 스냅샷. 가격·DFM·출력 파일 결정은 여기 */
+/** ERD 4장 리비전 안 품목 스냅샷. 가격·DFM·출력 파일 결정은 여기 */
 export const quoteRevisionItems = pgTable(
   'quote_revision_items',
   {
@@ -212,7 +212,7 @@ export const quoteRevisionItems = pgTable(
   ],
 );
 
-/** ERD 3.2 DFM 판정 (정의서 9.3 dfm_results). AI 설명은 커밋 후 비동기로 채움 */
+/** ERD 4장 DFM 판정 (정의서 9.3 dfm_results). AI 설명은 커밋 후 비동기로 채움 */
 export const dfmResults = pgTable('dfm_results', {
   id: id(),
   quoteRevisionItemId: uuid()
@@ -228,7 +228,7 @@ export const dfmResults = pgTable('dfm_results', {
   explanationPromptVersion: varchar({ length: 32 }),
 });
 
-/** ERD 3.2 RAG 보정 근거 (운영자 화면 표시, 불량 이력은 제외 표시 — B3) */
+/** ERD 4장 RAG 보정 근거 (운영자 화면 표시, 불량 이력은 제외 표시 — B3) */
 export const ragMatches = pgTable('rag_matches', {
   id: id(),
   quoteRevisionItemId: uuid()
@@ -244,7 +244,7 @@ export const ragMatches = pgTable('rag_matches', {
   excluded: boolean().notNull().default(false),
 });
 
-/** ERD 3.2 검토 건. 한 견적에 열린 검토는 1건 */
+/** ERD 4장 검토 건. 한 견적에 열린 검토는 1건 */
 export const reviewTasks = pgTable(
   'review_tasks',
   {

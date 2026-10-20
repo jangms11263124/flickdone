@@ -1,6 +1,6 @@
 import { pgEnum } from 'drizzle-orm/pg-core';
 
-// ---- 파일·분석 (ERD 2장, 3.1)
+// ---- 파일·분석 (ERD 3장)
 export const fileKind = pgEnum('file_kind', ['MODEL', 'SPEC_DOC']);
 export const fileFormat = pgEnum('file_format', [
   'STL',
@@ -46,7 +46,7 @@ export const repairStatus = pgEnum('repair_status', [
 ]);
 export const outboxStatus = pgEnum('outbox_status', ['PENDING', 'PUBLISHED']);
 
-// ---- 견적 (ERD 2장, 3.2)
+// ---- 견적 (ERD 4장)
 export const quoteStatus = pgEnum('quote_status', [
   'DRAFT',
   'IN_REVIEW',
@@ -87,7 +87,7 @@ export const revisionCreatedByType = pgEnum('revision_created_by_type', [
   'OPERATOR',
 ]);
 
-// ---- 회원·인증 (ERD 4.1)
+// ---- 회원·인증 (ERD 5장)
 export const userRole = pgEnum('user_role', ['CUSTOMER', 'OPERATOR', 'ADMIN']);
 export const userStatus = pgEnum('user_status', [
   'INVITED',
@@ -104,7 +104,7 @@ export const serviceScope = pgEnum('service_scope', [
   'SHIPMENT_WRITE',
 ]);
 
-// ---- 주문·결제·알림 (ERD 4.1, 4.2)
+// ---- 주문·결제·알림 (ERD 6·7장)
 export const orderStatus = pgEnum('order_status', [
   'RECEIVED',
   'REVIEWING',
@@ -155,7 +155,7 @@ export const idempotencyStatus = pgEnum('idempotency_status', [
   'COMPLETED',
 ]);
 
-// ---- 마스터·정책 (ERD 5장)
+// ---- 마스터·정책 (ERD 8장)
 export const finishPricingType = pgEnum('finish_pricing_type', [
   'PER_ITEM',
   'PER_SURFACE',

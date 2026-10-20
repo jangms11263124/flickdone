@@ -1,5 +1,5 @@
 /**
- * 더미 정책 파일을 첫 정책 버전으로 넣는다 (ERD 5장: 마스터 테이블 + policy_settings + pricing_policies ACTIVE 1개).
+ * 더미 정책 파일을 첫 정책 버전으로 넣는다 (ERD 8장: 마스터 테이블 + policy_settings + pricing_policies ACTIVE 1개).
  *
  *   pnpm --filter backend db:seed <pricing_policy.json 경로>
  *

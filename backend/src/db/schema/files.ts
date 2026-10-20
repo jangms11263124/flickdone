@@ -31,7 +31,7 @@ import {
 } from './enums';
 import { guestSessions, users } from './users';
 
-/** ERD 2장 업로드 파일. 회원 또는 비회원 세션 중 정확히 하나가 소유 */
+/** ERD 3장 업로드 파일. 회원 또는 비회원 세션 중 정확히 하나가 소유 */
 export const uploadedFiles = pgTable(
   'uploaded_files',
   {
@@ -62,7 +62,7 @@ export const uploadedFiles = pgTable(
   ],
 );
 
-/** ERD 3.1 분석 작업. DB가 작업 상태의 기준, Pub/Sub 메시지는 깨우는 신호 */
+/** ERD 3장 분석 작업. DB가 작업 상태의 기준, Pub/Sub 메시지는 깨우는 신호 */
 export const analysisJobs = pgTable(
   'analysis_jobs',
   {
@@ -95,14 +95,14 @@ export const analysisJobs = pgTable(
     finishedAt: ts(),
   },
   (t) => [
-    // 파일당 진행 중 작업 1개 (ERD 4.3)
+    // 파일당 진행 중 작업 1개 (ERD 9장)
     uniqueIndex('analysis_jobs_active_file_uq')
       .on(t.fileId)
       .where(sql`${t.status} IN ('QUEUED', 'RUNNING')`),
   ],
 );
 
-/** ERD 3.1 형상 분석 결과. analysis_key가 같으면 재사용 */
+/** ERD 3장 형상 분석 결과. analysis_key가 같으면 재사용 */
 export const meshAnalyses = pgTable('mesh_analyses', {
   id: id(),
   analysisKey: varchar({ length: 128 }).notNull().unique(), // sha256 + unit + analyzer_version + settings_hash
@@ -139,7 +139,7 @@ export const meshAnalyses = pgTable('mesh_analyses', {
   createdAt: createdAt(),
 });
 
-/** ERD 3.1 outbox: 분석 요청을 커밋 후 Pub/Sub에 발행 */
+/** ERD 3장 outbox: 분석 요청을 커밋 후 Pub/Sub에 발행 */
 export const outboxEvents = pgTable('outbox_events', {
   id: id(),
   eventType: varchar({ length: 40 }).notNull(), // ANALYSIS_REQUESTED
@@ -153,7 +153,7 @@ export const outboxEvents = pgTable('outbox_events', {
   publishedAt: ts(),
 });
 
-/** ERD 3.1 출력 이력(더미). 정의서 9.3: embedding vector 컬럼 */
+/** ERD 3장 출력 이력(더미). 정의서 9.3: embedding vector 컬럼 */
 export const printHistory = pgTable('print_history', {
   id: id(),
   historyNo: varchar({ length: 20 }).notNull().unique(), // PH-0001

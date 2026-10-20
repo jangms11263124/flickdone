@@ -9,7 +9,7 @@ import {
 import { createdAt, id, ts } from './common';
 import { serviceScope, userRole, userStatus, userTokenPurpose } from './enums';
 
-/** ERD 4.1 회원. 탈퇴 시 개인정보 익명화(물리 삭제 없음) */
+/** ERD 5장 회원. 탈퇴 시 개인정보 익명화(물리 삭제 없음) */
 export const users = pgTable('users', {
   id: id(),
   publicId: varchar({ length: 24 }).notNull().unique(),
@@ -80,7 +80,7 @@ export const loginAttempts = pgTable('login_attempts', {
   delayUntil: ts(), // 이 시각 전 시도는 비밀번호 확인 없이 거부
 });
 
-/** ERD 2장 비회원 세션 (R4). 쿠키 토큰은 해시만 저장 */
+/** ERD 5장 비회원 세션 (R4). 쿠키 토큰은 해시만 저장 */
 export const guestSessions = pgTable('guest_sessions', {
   id: id(),
   tokenHash: char({ length: 64 }).notNull().unique(),
@@ -91,7 +91,7 @@ export const guestSessions = pgTable('guest_sessions', {
   closedAt: ts(), // 남은 파일·견적이 없어 닫힘
 });
 
-/** ERD 4.2 외부 시스템(MES) 서비스 토큰 */
+/** ERD 7장 외부 시스템(MES) 서비스 토큰 */
 export const serviceClients = pgTable('service_clients', {
   id: id(),
   publicId: varchar({ length: 24 }).notNull().unique(),

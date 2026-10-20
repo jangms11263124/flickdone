@@ -1,6 +1,6 @@
 # backend — 오리누 REST API
 
-NestJS 11 + Drizzle ORM + PostgreSQL 17(pgvector). 설계는 [docs/design/erd.md](../docs/design/erd.md), [docs/design/api.md](../docs/design/api.md).
+NestJS 11 + Drizzle ORM + PostgreSQL 17(pgvector). 설계는 [docs/erd.md](../docs/erd.md), [docs/api.md](../docs/api.md).
 
 ## 처음 실행
 

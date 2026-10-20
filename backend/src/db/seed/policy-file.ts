@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 /**
  * 더미 정책 파일(`pricing_policy.json`, 회사 제공) 형식. 단위·이름이 테이블과 달라(분·소문자 enum·중첩 객체)
- * 여기서 검증한 뒤 `import-policy.ts`가 테이블 형식(초·대문자 enum)으로 바꾼다 (ERD 5장 스냅샷 형식).
+ * 여기서 검증한 뒤 `import-policy.ts`가 테이블 형식(초·대문자 enum)으로 바꾼다 (ERD 8장 스냅샷 형식).
  */
 export const policyFileSchema = z.object({
   policy_version: z.string().min(1),
@@ -91,7 +91,7 @@ export const policyFileSchema = z.object({
 
 export type PolicyFile = z.infer<typeof policyFileSchema>;
 
-/** 더미 파일에 없어 설계에서 정한 값 (ERD 5장 정책 설정 키, pricing-formula 0장) */
+/** 더미 파일에 없어 설계에서 정한 값 (ERD 8장 정책 설정 키, pricing-formula 0장) */
 export const DESIGN_DEFAULTS = {
   nestingGapMm: 5, // 회사 피드백 B1 "여유 간격" 해석 (변마다 5mm)
   resinTankMm3: 5_000_000, // 레진 탱크 5L (A4)
@@ -101,7 +101,7 @@ export const DESIGN_DEFAULTS = {
   autoQueueOnPaid: false, // ORDER.auto_queue_on_paid (회사 답변 C1, P1)
 } as const;
 
-/** policy_settings 6개 키의 값을 더미 파일에서 만든다 (ERD 5장) */
+/** policy_settings 6개 키의 값을 더미 파일에서 만든다 (ERD 8장) */
 export function buildPolicySettings(
   file: PolicyFile,
 ): Record<

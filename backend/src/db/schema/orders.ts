@@ -41,7 +41,7 @@ import { meshAnalyses, uploadedFiles } from './files';
 import { quoteRevisionItems, quoteRevisions, quotes } from './quotes';
 import { serviceClients, users } from './users';
 
-/** ERD 4.1 주문 = 견적서 1장. 상태는 주문 단위(정의서 8.2). 금액은 리비전에서 복사 */
+/** ERD 6장 주문 = 견적서 1장. 상태는 주문 단위(정의서 8.2). 금액은 리비전에서 복사 */
 export const orders = pgTable(
   'orders',
   {
@@ -83,7 +83,7 @@ export const orders = pgTable(
   ],
 );
 
-/** ERD 4.1 주문 품목 = 제작 지시 (리비전 품목에서 복사). 상태 없음, 재제작 횟수만 */
+/** ERD 6장 주문 품목 = 제작 지시 (리비전 품목에서 복사). 상태 없음, 재제작 횟수만 */
 export const orderItems = pgTable('order_items', {
   id: id(),
   itemNo: varchar({ length: 28 }).notNull().unique(), // ORD-261020-0003-01 (전체 번호)
@@ -115,7 +115,7 @@ export const orderItems = pgTable('order_items', {
 });
 
 /**
- * ERD 4.1 주문 상태 이력 (append-only, 정의서 8.3). UPDATE·DELETE는 트리거로 차단 (마이그레이션 SQL).
+ * ERD 6장 주문 상태 이력 (append-only, 정의서 8.3). UPDATE·DELETE는 트리거로 차단 (마이그레이션 SQL).
  * 외부 시스템 경로는 정의서 9.4 하나뿐이며 품목 이벤트는 없다.
  */
 export const orderStatusEvents = pgTable(
@@ -158,7 +158,7 @@ export const orderStatusEvents = pgTable(
   ],
 );
 
-/** ERD 4.2 결제·환불 기록 (행 추가만). MVP는 운영자 수동 확인 */
+/** ERD 7장 결제·환불 기록 (행 추가만). MVP는 운영자 수동 확인 */
 export const payments = pgTable('payments', {
   id: id(),
   orderId: uuid()
@@ -178,7 +178,7 @@ export const payments = pgTable('payments', {
   createdAt: createdAt(),
 });
 
-/** ERD 4.2 멱등성 키. 업무 트랜잭션 안에서 응답을 저장 (owner_token 조건부 갱신) */
+/** ERD 7장 멱등성 키. 업무 트랜잭션 안에서 응답을 저장 (owner_token 조건부 갱신) */
 export const idempotencyKeys = pgTable(
   'idempotency_keys',
   {
@@ -197,7 +197,7 @@ export const idempotencyKeys = pgTable(
   (t) => [primaryKey({ columns: [t.scopeType, t.scopeId, t.key] })],
 );
 
-/** ERD 4.2 이메일 알림. 업무 트랜잭션 안에서 PENDING으로 생성, 발송기가 점유(send_token) */
+/** ERD 7장 이메일 알림. 업무 트랜잭션 안에서 PENDING으로 생성, 발송기가 점유(send_token) */
 export const notifications = pgTable('notifications', {
   id: id(),
   userId: uuid()
@@ -219,7 +219,7 @@ export const notifications = pgTable('notifications', {
   sentAt: ts(),
 });
 
-/** ERD 4.2 발번: KST 업무일자별 카운터 (upsert … RETURNING) */
+/** ERD 7장 발번: KST 업무일자별 카운터 (upsert … RETURNING) */
 export const dailySequences = pgTable(
   'daily_sequences',
   {

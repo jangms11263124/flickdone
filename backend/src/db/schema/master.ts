@@ -15,7 +15,7 @@ import { id, ts } from './common';
 import { finishPricingType, policySettingKey, policyStatus } from './enums';
 import { users } from './users';
 
-/** ERD 5장 장비. MVP는 활성 1대 (PRICING.default_machine_code) */
+/** ERD 8장 장비. MVP는 활성 1대 (PRICING.default_machine_code) */
 export const machineProfiles = pgTable('machine_profiles', {
   id: id(),
   code: varchar({ length: 32 }).notNull().unique(), // SLA_F4
@@ -30,7 +30,7 @@ export const machineProfiles = pgTable('machine_profiles', {
   active: boolean().notNull().default(true),
 });
 
-/** ERD 5장 재질. min_wall_mm은 재질별 WARN 기준 (회사 답변 A1) */
+/** ERD 8장 재질. min_wall_mm은 재질별 WARN 기준 (회사 답변 A1) */
 export const materials = pgTable('materials', {
   id: id(),
   code: varchar({ length: 32 }).notNull().unique(), // STD_GREY
@@ -43,7 +43,7 @@ export const materials = pgTable('materials', {
   active: boolean().notNull().default(true),
 });
 
-/** ERD 5장 후공정. PER_ITEM은 품목당 1회(B5), PER_SURFACE는 개당 표면적 기준 */
+/** ERD 8장 후공정. PER_ITEM은 품목당 1회(B5), PER_SURFACE는 개당 표면적 기준 */
 export const finishes = pgTable('finishes', {
   id: id(),
   code: varchar({ length: 32 }).notNull().unique(), // SANDING
@@ -72,7 +72,7 @@ export const materialFinishes = pgTable(
   (t) => [primaryKey({ columns: [t.materialId, t.finishId] })],
 );
 
-/** ERD 5장 정책 설정 (PRICING | RAG | DFM | REVIEW | CALENDAR | ORDER). 값은 jsonb */
+/** ERD 8장 정책 설정 (PRICING | RAG | DFM | REVIEW | CALENDAR | ORDER). 값은 jsonb */
 export const policySettings = pgTable('policy_settings', {
   key: policySettingKey().primaryKey(),
   value: jsonb().$type<Record<string, unknown>>().notNull(),
@@ -80,7 +80,7 @@ export const policySettings = pgTable('policy_settings', {
   updatedAt: ts().notNull().defaultNow(),
 });
 
-/** ERD 5장 정책 버전. 저장 요청 1번 = 버전 1개, 활성은 최대 1개 */
+/** ERD 8장 정책 버전. 저장 요청 1번 = 버전 1개, 활성은 최대 1개 */
 export const pricingPolicies = pgTable(
   'pricing_policies',
   {

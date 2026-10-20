@@ -2,7 +2,7 @@ import { customType, timestamp, uuid } from 'drizzle-orm/pg-core';
 
 /**
  * pgvector `vector` 컬럼. 차원은 AI 담당 확인 전까지 고정하지 않는다(정확 검색은 차원 없이 동작).
- * 근사 인덱스를 만들 때 차원을 정해 ALTER TYPE으로 올린다 (ERD 3.1 임베딩).
+ * 근사 인덱스를 만들 때 차원을 정해 ALTER TYPE으로 올린다 (ERD 3장 임베딩).
  */
 export const vector = customType<{ data: number[]; driverData: string }>({
   dataType: () => 'vector',
