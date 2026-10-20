@@ -159,6 +159,7 @@ export async function importPolicy(
       .select({ id: schema.materials.id })
       .from(schema.materials)
       .where(eq(schema.materials.code, m.code));
+    if (!material) throw new Error(`재질 ${m.code}를 저장하지 못함`); // 바로 위 upsert 직후라 항상 있음
     await tx
       .delete(schema.materialFinishes)
       .where(eq(schema.materialFinishes.materialId, material.id));
