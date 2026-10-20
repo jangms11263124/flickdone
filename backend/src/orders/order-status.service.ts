@@ -11,6 +11,7 @@ import type { Db } from '../db/drizzle.module';
 import { orders, orderStatusEvents, users } from '../db/schema';
 import { OrderAuthentication } from './order-authentication';
 import type { OrderActor } from './order-authentication';
+import { assertInitialQueueTransition } from './order-queue.policy';
 import { orderStatusSchema } from './order-status.schema';
 import type { OrderStatusCommand } from './order-status.schema';
 
@@ -79,7 +80,7 @@ export class OrderStatusService {
       throw new ApiError(
         HttpStatus.FORBIDDEN,
         'FORBIDDEN',
-        '주문 검토 권한이 없습니다',
+        '주문 상태 변경 권한이 없습니다',
       );
     }
     const [order] = await this.db
@@ -122,22 +123,34 @@ export class OrderStatusService {
             'NOT_FOUND',
             '주문을 찾을 수 없습니다',
           );
-        if (command.toStatus !== 'REVIEWING') {
-          // 31번·취소·출력 담당 분기를 이 지점에 연결한다. 업무상 금지된 전이로 오인하지 않는다.
+        if (
+          (command.toStatus !== 'REVIEWING' && command.toStatus !== 'QUEUED') ||
+          (command.toStatus === 'QUEUED' &&
+            ['PRINTING', 'COMPLETED'].includes(lockedOrder.status))
+        ) {
+          // 취소·출력·재제작 담당 분기를 이 지점에 연결한다. 유효한 재제작을 금지 전이로 바꾸지 않는다.
           throw new Error('해당 주문 상태 전이 담당의 연결이 필요합니다.');
         }
-        return this.review(tx, lockedOrder, actor, command);
+        return this.recordTransition(
+          tx,
+          lockedOrder,
+          actor,
+          command,
+          command.toStatus,
+        );
       },
     );
   }
 
-  private async review(
+  private async recordTransition(
     tx: Tx,
     order: Order,
     actor: OrderActor,
     command: OrderStatusCommand,
+    toStatus: 'REVIEWING' | 'QUEUED',
   ) {
-    assertReviewTransition(order.status);
+    if (toStatus === 'REVIEWING') assertReviewTransition(order.status);
+    else assertInitialQueueTransition(order);
     const [clock] = (
       await tx.execute(sql`SELECT clock_timestamp()::text AS now`)
     ).rows as { now: string }[];
@@ -147,7 +160,7 @@ export class OrderStatusService {
       .select({ latest: max(orderStatusEvents.seq) })
       .from(orderStatusEvents)
       .where(eq(orderStatusEvents.orderId, order.id));
-    const duplicate = order.status === 'REVIEWING';
+    const duplicate = order.status === toStatus;
     const [event] = await tx
       .insert(orderStatusEvents)
       .values({
@@ -155,7 +168,7 @@ export class OrderStatusService {
         orderId: order.id,
         seq: (sequence?.latest ?? 0) + 1,
         fromStatus: order.status,
-        toStatus: 'REVIEWING',
+        toStatus,
         applied: !duplicate,
         notAppliedReason: duplicate ? 'DUPLICATE' : null,
         actorType: 'OPERATOR',
@@ -170,7 +183,14 @@ export class OrderStatusService {
     if (!duplicate) {
       await tx
         .update(orders)
-        .set({ status: 'REVIEWING', statusOccurredAt: now, updatedAt: now })
+        .set({
+          status: toStatus,
+          statusOccurredAt: now,
+          updatedAt: now,
+          ...(toStatus === 'QUEUED' && order.productionStartedAt === null
+            ? { productionStartedAt: now }
+            : {}),
+        })
         .where(eq(orders.id, order.id));
     }
     return {
@@ -178,7 +198,7 @@ export class OrderStatusService {
       body: {
         seq: event.seq,
         fromStatus: order.status,
-        toStatus: 'REVIEWING',
+        toStatus,
         applied: !duplicate,
         recordedAt: event.recordedAt.toISOString(),
         ...(duplicate ? { notAppliedReason: 'DUPLICATE' } : {}),
