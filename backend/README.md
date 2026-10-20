@@ -6,11 +6,16 @@ NestJS 11 + Drizzle ORM + PostgreSQL 17(pgvector). 설계는 [docs/erd.md](../do
 
 ```bash
 pnpm install                                   # 루트에서. 워크스페이스 전체 설치
-cp .env.example .env                           # 루트. DATABASE_URL 등 채움 (값은 팀 채널)
-docker compose -f infra/docker-compose.yml up -d   # PostgreSQL 17 + pgvector (호스트 포트 5433)
+docker compose --env-file .env -f infra/docker-compose.yml up -d --wait
 pnpm --filter backend db:migrate               # 마이그레이션 적용
 pnpm --filter backend start:dev                # http://localhost:3000/api/v1/health
 ```
+
+최초 실행 전에 루트 `.env.example`을 `.env`로 복사하고
+`POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `DATABASE_URL`을 설정합니다.
+기존 `.env`가 있으면 덮어쓰지 않습니다.
+DB 구성과 종료 방법은 [로컬 환경 안내](../infra/README.md)를 따릅니다.
+Drizzle 명령도 Nest와 같이 `backend/.env`, 루트 `.env` 순서로 값을 읽습니다.
 
 ## 자주 쓰는 명령
 
