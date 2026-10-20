@@ -1,4 +1,4 @@
-// 디자인 토큰 원본(src/styles/tokens.json)으로 tokens.css를 만들고, 지정한 색 조합의 대비를 테마마다 검사한다.
+// 디자인 토큰 원본(src/styles/tokens.json)의 색 조합 대비를 테마마다 검사하고, 통과하면 tokens.css를 쓴다.
 // 디자인 시스템 패키지(design-system-samsung)의 tools/build_tokens.py를 옮긴 것. 실행: pnpm --filter frontend tokens
 import { readFileSync, writeFileSync } from 'node:fs';
 import process from 'node:process';
@@ -58,10 +58,16 @@ for (const [name, value] of Object.entries(data.color)) {
   css.push(`  --sf-color-${name}: ${cssValue('color', value)};`);
 }
 css.push('} }');
-writeFileSync(new URL('tokens.css', STYLES), `${css.join('\n')}\n`);
 
 // WCAG 상대 휘도. 8자리 색(#RRGGBBAA)은 알파를 무시한다
-const luminance = (hex) => {
+const HEX = /^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$/;
+const luminance = (hex, name) => {
+  // 다른 형식(#fff, rgb() 등)은 NaN이 되어 검사를 그냥 통과하므로 막는다
+  if (!HEX.test(hex)) {
+    throw new Error(
+      `${name}: 대비 검사는 #RRGGBB(AA) 색만 읽는다 (받은 값: ${hex})`,
+    );
+  }
   const [r, g, b] = [1, 3, 5]
     .map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
     .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
@@ -90,7 +96,7 @@ let checked = 0;
 for (const [theme, colors] of Object.entries(themes)) {
   for (const pair of data.contrastPairs) {
     const [hi, lo] = [pair.foreground, pair.background]
-      .map((name) => luminance(resolve(colors, name)))
+      .map((name) => luminance(resolve(colors, name), `${theme}.${name}`))
       .sort((a, b) => b - a);
     const ratio = (hi + 0.05) / (lo + 0.05);
     checked += 1;
@@ -104,5 +110,7 @@ console.log(
 );
 if (failed.length > 0) {
   console.table(failed);
+  console.error('대비 검사에 실패해 tokens.css를 쓰지 않았다');
   process.exit(1);
 }
+writeFileSync(new URL('tokens.css', STYLES), `${css.join('\n')}\n`);
