@@ -24,8 +24,8 @@
 | 13 | 검토 조건 · DFM 기준값 | `/admin/review-rules` | ADMIN | 치형 | F4-06 | P1 |
 
 - 번호는 와이어프레임 화면 번호와 같습니다(00은 화면 맵이라 뺐음).
-- 라우트의 `[quoteNo]`는 Next.js App Router 폴더 이름 그대로(`app/quotes/[quoteNo]/page.tsx`).
-- 03·04·05는 모두 `app/quotes/[quoteNo]/` 아래에 둡니다. 02에서 파일을 올리고 다음으로 넘어갈 때 `POST /quotes`로 `DRAFT` 견적을 만들고 받은 번호의 03으로 이동합니다. 새로고침·새 탭·08 이력에서 이어 하기가 주소만으로 됩니다(와이어프레임 v0.3까지의 `/quote/new/confirm`·`/quote/new/items`에서 바꿈, 2026-10-20).
+- 라우트의 `[quoteNo]`는 Next.js App Router 폴더 이름 그대로(`frontend/src/app/(customer)/quotes/[quoteNo]/page.tsx`). 01은 고객·운영자 공용이라 `(auth)`, 02~08은 `(customer)`, 09~13은 `(backoffice)` 라우트 그룹 아래에 있고, 그룹 이름은 주소에 나타나지 않습니다.
+- 03·04·05는 모두 `src/app/(customer)/quotes/[quoteNo]/` 아래에 둡니다. 02에서 파일을 올리고 다음으로 넘어갈 때 `POST /quotes`로 `DRAFT` 견적을 만들고 받은 번호의 03으로 이동합니다. 새로고침·새 탭·08 이력에서 이어 하기가 주소만으로 됩니다(와이어프레임 v0.3까지의 `/quote/new/confirm`·`/quote/new/items`에서 바꿈, 2026-10-20).
 - 02는 페이지를 민석이 만들고, 안에 들어가는 3D 뷰어 컴포넌트는 치형이 만들어 넘깁니다.
 - 05·06은 같은 라우트입니다. 견적 상태가 `IN_REVIEW`·`REJECTED`면 06, 나머지는 05를 보여 줍니다.
 - 비회원은 견적서(05)까지 볼 수 있습니다. 검토 큐로 넘어갈 때(06)와 주문 확정은 로그인이 필요합니다(정의서 3장, API 0장 "요청 주체·로그인").
