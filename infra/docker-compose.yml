@@ -1,24 +1,27 @@
-# 로컬 개발용. 루트에서: docker compose -f infra/docker-compose.yml up -d
+# 로컬 개발용. 루트에서: docker compose --env-file .env -f infra/docker-compose.yml up -d --wait
 # 정의서 11장의 "1회 명령 구동" 전체 구성(MinIO·Pub/Sub 에뮬레이터·워커·메일 캐처)은 인프라 담당이 이어서 채운다.
 services:
   db:
-    image: pgvector/pgvector:pg17
+    image: pgvector/pgvector:0.8.7-pg17
     container_name: orinu-db
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-orinu}
-      POSTGRES_USER: ${POSTGRES_USER:-orinu}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-orinu}
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is required}
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is required}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
     ports:
       # 로컬에 PostgreSQL이 이미 5432를 쓰는 경우가 많아 기본 5433
-      - '${POSTGRES_PORT:-5433}:5432'
+      - '127.0.0.1:${POSTGRES_PORT:-5433}:5432'
     volumes:
       - orinu-db-data:/var/lib/postgresql/data
       - ./db/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-orinu} -d ${POSTGRES_DB:-orinu}']
+      test:
+        - CMD-SHELL
+        - pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"
       interval: 5s
       timeout: 3s
       retries: 10
+      start_period: 10s
 
 volumes:
   orinu-db-data:

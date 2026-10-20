@@ -27,6 +27,12 @@ async function expectPgError(
   expect((caught as { code?: string } | undefined)?.code).toBe(code);
 }
 
+function firstRow<T>(rows: T[]): T {
+  const [row] = rows;
+  if (!row) throw new Error('RETURNING 결과가 없음');
+  return row;
+}
+
 describeIfDb('DB 제약 (ERD 9장)', () => {
   let pool: Pool;
   let client: PoolClient;
@@ -49,13 +55,13 @@ describeIfDb('DB 제약 (ERD 9장)', () => {
        VALUES (gen_random_uuid(), 'usr_test01', 'schema-test@example.com', 'CUSTOMER', 'ACTIVE')
        RETURNING id`,
     );
-    ids.user = user.rows[0].id;
+    ids.user = firstRow(user.rows).id;
 
     const policy = await client.query<{ id: string }>(
       `INSERT INTO pricing_policies (id, version, status, snapshot)
        VALUES (gen_random_uuid(), 'test-v1', 'RETIRED', '{}') RETURNING id`, // 시드된 ACTIVE 정책과 부딪히지 않게
     );
-    ids.policy = policy.rows[0].id;
+    ids.policy = firstRow(policy.rows).id;
 
     const file = await client.query<{ id: string }>(
       `INSERT INTO uploaded_files (id, public_id, owner_id, kind, format, upload_key, unit, status)
@@ -63,21 +69,21 @@ describeIfDb('DB 제약 (ERD 9장)', () => {
        RETURNING id`,
       [ids.user],
     );
-    ids.file = file.rows[0].id;
+    ids.file = firstRow(file.rows).id;
 
     const quote = await client.query<{ id: string }>(
       `INSERT INTO quotes (id, quote_no, customer_id, status)
        VALUES (gen_random_uuid(), 'Q-TEST-0001', $1, 'QUOTED') RETURNING id`,
       [ids.user],
     );
-    ids.quote = quote.rows[0].id;
+    ids.quote = firstRow(quote.rows).id;
 
     const revision = await client.query<{ id: string }>(
       `INSERT INTO quote_revisions (id, quote_id, revision_no, pricing_policy_id, machine_profile_code, created_by_type, vat_rate)
        VALUES (gen_random_uuid(), $1, 1, $2, 'SLA_F4', 'CUSTOMER', 0.1) RETURNING id`,
       [ids.quote, ids.policy],
     );
-    ids.revision = revision.rows[0].id;
+    ids.revision = firstRow(revision.rows).id;
   });
 
   afterAll(async () => {
@@ -146,7 +152,7 @@ describeIfDb('DB 제약 (ERD 9장)', () => {
     const order = await client.query<{ id: string }>(
       insertOrder('ORD-TEST-0001'),
     );
-    ids.order = order.rows[0].id;
+    ids.order = firstRow(order.rows).id;
     await expectPgError(
       client,
       insertOrder('ORD-TEST-0002'),

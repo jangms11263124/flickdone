@@ -108,6 +108,8 @@ export function buildPolicySettings(
   'PRICING' | 'RAG' | 'DFM' | 'REVIEW' | 'CALENDAR' | 'ORDER',
   Record<string, unknown>
 > {
+  const [defaultMachine] = file.machine_profiles;
+  if (!defaultMachine) throw new Error('machine_profiles가 비어 있음'); // 스키마의 min(1)로 이미 막힘
   return {
     PRICING: {
       margin_rate: file.pricing.margin_rate,
@@ -119,7 +121,7 @@ export function buildPolicySettings(
         file.pricing.standard_lead_time_business_days,
       vat_rate: file.pricing.vat_rate,
       nesting_gap_mm: DESIGN_DEFAULTS.nestingGapMm,
-      default_machine_code: file.machine_profiles[0].code,
+      default_machine_code: defaultMachine.code,
     },
     RAG: { ...file.rag_correction },
     DFM: {
