@@ -1,0 +1,2 @@
+ALTER TABLE "order_items" ADD COLUMN "acknowledged_warn_rules" "dfm_rule_code"[] DEFAULT '{}' NOT NULL;--> statement-breakpoint
+ALTER TABLE "orders" ADD COLUMN "dfm_warn_acknowledged_at" timestamp with time zone;
