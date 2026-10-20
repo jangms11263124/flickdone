@@ -26,9 +26,8 @@ export default tseslint.config(
   },
   {
     rules: {
-      '@typescript-eslint/no-explicit-any': 'off',
-      '@typescript-eslint/no-floating-promises': 'warn',
-      '@typescript-eslint/no-unsafe-argument': 'warn',
+      // 팀 컨벤션: any 금지. 외부 입력은 unknown으로 받아 zod로 파싱
+      '@typescript-eslint/no-explicit-any': 'error',
       "prettier/prettier": ["error", { endOfLine: "auto" }],
     },
   },

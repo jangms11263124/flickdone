@@ -77,18 +77,21 @@ const sample = policyFileSchema.parse({
 describe('더미 정책 파일 → 테이블 형식', () => {
   it('장비 셋업은 분→초, 후공정 가격 형식은 대문자 enum으로 바꾼다', () => {
     const snap = toSnapshot(sample);
-    expect(snap.machineProfiles[0].setupSeconds).toBe(600);
+    expect(snap.machineProfiles[0]?.setupSeconds).toBe(600);
     expect(snap.finishes.map((f) => f.pricingType)).toEqual([
       'PER_ITEM',
       'PER_SURFACE',
     ]);
-    expect(snap.finishes[1].overhangMultiplier).toBe(2.0);
-    expect(snap.finishes[0].krwPerCm2).toBe(0);
+    expect(snap.finishes[1]?.overhangMultiplier).toBe(2.0);
+    expect(snap.finishes[0]?.krwPerCm2).toBe(0);
   });
 
   it('레이어당 시간 키는 DB 레이어 두께 형식(소수 2자리)으로 바꾼다', () => {
     const snap = toSnapshot(sample);
-    expect(snap.materials[0].secPerLayer).toEqual({ '0.05': 3.5, '0.10': 4.0 });
+    expect(snap.materials[0]?.secPerLayer).toEqual({
+      '0.05': 3.5,
+      '0.10': 4.0,
+    });
   });
 
   it('정책 설정 6개 키를 만들고 설계 기본값(적재 간격·레진 탱크·검토 기준)을 채운다', () => {
