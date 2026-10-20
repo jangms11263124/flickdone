@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { CommonModule } from './common/common.module';
 import { validateEnv } from './config/env';
 import { DrizzleModule } from './db/drizzle.module';
 import { HealthModule } from './health/health.module';
@@ -13,6 +14,7 @@ import { HealthModule } from './health/health.module';
       validate: validateEnv,
     }),
     DrizzleModule,
+    CommonModule,
     HealthModule,
   ],
 })

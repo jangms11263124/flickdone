@@ -66,6 +66,9 @@ GET /api/v1/quotes?page=1&size=20
 { "error": { "code": "VALIDATION_FAILED", "message": "...", "details": { } } }
 ```
 
+- `400 VALIDATION_FAILED`의 필드별 사유: `details.fields: [{ "path": "items.0.quantity", "reason": "..." }]`
+- 서버 내부 오류는 내용을 숨기고 `500 INTERNAL_ERROR`
+
 코드 목록은 [11. 에러 코드](#11-에러-코드).
 
 ### 처리 순서
@@ -1072,6 +1075,7 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 | `422 DFM_WARN_NOT_ACKNOWLEDGED` | DFM WARN이 있는 견적서를 `acknowledgeDfmWarnings: true` 없이 구매 | `items: [{ itemNo, ruleCodes }]` |
 | `422 FILE_INVALID` | 해석할 수 없는(`INVALID`) STL/OBJ로 품목 추가·미리보기·확정·옵션 변경·구매, 검토 승인·조정 | `itemNo` |
 | `429 RATE_LIMITED` | 호출 한도·하루 생성 한도·`DRAFT`·비회원 상한·재분석 횟수 초과. 로그인 실패가 많아 잠시 거부 (그 IP, 또는 이메일 단위 한도 초과 시 신뢰 기기가 아닌 시도) | `reason`으로 구분. `RATE_LIMIT`·`LOGIN_THROTTLED`: 잠시 후 다시 / `GUEST_FILE_LIMIT`·`GUEST_DRAFT_LIMIT`: 로그인 안내 / `DRAFT_LIMIT`·`DAILY_QUOTE_LIMIT`·`REANALYZE_LIMIT` |
+| `500 INTERNAL_ERROR` | 예상하지 못한 서버 오류. 내부 내용은 응답에 담지 않음 | 재시도 |
 | `503 STORAGE_UNAVAILABLE` | `complete`의 저장소 호출(HEAD 5초·복사 30초) 시간 초과 또는 저장소 오류(5xx·연결 실패) | 롤백했으므로 `Retry-After` 뒤 같은 `complete`를 다시 호출 |
 
 ## 12. 내부 계약
