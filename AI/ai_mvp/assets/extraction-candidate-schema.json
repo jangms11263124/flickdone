@@ -1,0 +1,298 @@
+{
+  "title": "intake_extraction_v1_1_candidate",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "intent",
+    "items",
+    "issues",
+    "clarification_questions"
+  ],
+  "properties": {
+    "intent": {
+      "type": "string",
+      "enum": [
+        "ORDER_REQUEST",
+        "NON_ORDER"
+      ],
+      "description": "3D 프린팅 주문·견적 요청이면 ORDER_REQUEST, 주문과 무관한 대화면 NON_ORDER"
+    },
+    "items": {
+      "type": "array",
+      "description": "One or more order lines per attached file; file_ref must reference an attached file. line_ref is a response-local candidate label, not a database ID.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "material",
+          "quantity",
+          "finishes",
+          "due",
+          "raw_fields",
+          "file_ref",
+          "line_ref",
+          "layer_height_mm"
+        ],
+        "properties": {
+          "material": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "STD_GREY",
+              "STD_WHITE",
+              "CLEAR",
+              "TOUGH_2000",
+              "DURABLE",
+              "FLEXIBLE_80A",
+              "HIGH_TEMP",
+              null
+            ],
+            "description": "지원 재질 코드. 고객이 지정하지 않았거나 확정할 수 없거나 지원하지 않는 재질이면 null"
+          },
+          "quantity": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "양의 정수 수량. 0·음수·소수·범위·모호한 표현이거나 확정할 수 없으면 null",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "finishes": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "mode",
+              "codes"
+            ],
+            "description": "고객이 선택한 추가 후처리. 필수 공정(BASIC, SUPPORT_REMOVAL)은 넣지 않는다",
+            "properties": {
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "unspecified",
+                  "explicit_none",
+                  "specified",
+                  "needs_confirmation"
+                ],
+                "description": "unspecified=언급 없음, explicit_none=추가 후처리 없음을 명시, specified=추가 후처리 요청, needs_confirmation=요청이 모순되거나 불명확"
+              },
+              "codes": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "SANDING",
+                    "PAINTING",
+                    "CLEAR_COAT"
+                  ]
+                },
+                "description": "요청된 선택 후처리 코드. 목록에 없는 후처리는 넣지 않고 raw_fields와 issues에 남긴다",
+                "uniqueItems": true
+              }
+            }
+          },
+          "due": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "mode",
+              "date"
+            ],
+            "description": "희망 납기(선택 입력). 말하지 않았으면 UNSPECIFIED, 질문하지 않음",
+            "properties": {
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "DATE",
+                  "FLEXIBLE",
+                  "UNSPECIFIED",
+                  "NEEDS_CONFIRMATION"
+                ],
+                "description": "DATE=날짜 확정, FLEXIBLE=납기 자유 의사 명시, UNSPECIFIED=언급 없음, NEEDS_CONFIRMATION=모호·지난 날짜 등 확인 필요"
+              },
+              "date": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "mode가 DATE일 때만 YYYY-MM-DD, 그 외에는 null"
+              }
+            }
+          },
+          "raw_fields": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "material",
+              "quantity",
+              "finishes",
+              "due"
+            ],
+            "description": "각 필드에 해당하는 고객 원문 표현. 언급이 없으면 null",
+            "properties": {
+              "material": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "quantity": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "finishes": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "due": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "file_ref": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "연결 파일 목록의 file_ref. 대상 파일이 확정되지 않았거나 파일이 없으면 null"
+          },
+          "line_ref": {
+            "type": "string",
+            "minLength": 1,
+            "description": "응답 안에서만 쓰는 주문 라인 라벨(LINE-1 등). DB ID가 아니다"
+          },
+          "layer_height_mm": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "고객이 말한 적층 높이(mm). 말하지 않았으면 null(서버가 지원 재질에 0.1mm 기본 적용). 미지원 요청값도 그대로 기록"
+          }
+        }
+      }
+    },
+    "issues": {
+      "type": "array",
+      "description": "자동 접수를 완료할 수 없게 하는 문제. 문제가 없으면 빈 배열",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "field",
+          "type",
+          "evidence",
+          "line_ref",
+          "file_ref"
+        ],
+        "properties": {
+          "field": {
+            "type": "string",
+            "enum": [
+              "material",
+              "quantity",
+              "finishes",
+              "due",
+              "item",
+              "layer_height_mm"
+            ],
+            "description": "item은 파일 미연결·대상 품목 불명확"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "missing",
+              "invalid",
+              "ambiguous",
+              "conflict",
+              "unsupported"
+            ]
+          },
+          "evidence": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "근거가 된 고객 원문. 누락이면 null"
+          },
+          "line_ref": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "문제가 있는 주문 라인의 line_ref(없으면 null)"
+          },
+          "file_ref": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "문제가 있는 파일의 file_ref(없으면 null)"
+          }
+        }
+      }
+    },
+    "clarification_questions": {
+      "type": "array",
+      "description": "고객에게 확인할 질문. 확인할 것이 없으면 빈 배열",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "fields",
+          "question",
+          "line_refs",
+          "file_refs"
+        ],
+        "properties": {
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "material",
+                "quantity",
+                "finishes",
+                "due",
+                "item",
+                "layer_height_mm"
+              ]
+            },
+            "description": "이 질문으로 실제로 확인하려는 필드. 이미 확정된 값을 다시 묻지 않는다. 주문 전체를 최종 확인하는 안내 문장이면 빈 배열",
+            "uniqueItems": true
+          },
+          "question": {
+            "type": "string",
+            "description": "고객에게 보낼 한국어 질문 문장",
+            "minLength": 1
+          },
+          "line_refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "uniqueItems": true,
+            "description": "질문 대상 주문 라인의 line_ref 목록"
+          },
+          "file_refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "uniqueItems": true,
+            "description": "질문 대상 파일의 file_ref 목록"
+          }
+        }
+      }
+    }
+  }
+}

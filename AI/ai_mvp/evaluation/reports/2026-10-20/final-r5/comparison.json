@@ -1,0 +1,165 @@
+{
+  "baseline_run": "live-2026-10-20T01-41-08-099Z-12758d",
+  "final_run": "live-2026-10-20T03-08-37-406Z-45e799",
+  "same_case_ids": true,
+  "before": {
+    "cases": 36,
+    "results": {
+      "PASS": 29,
+      "FAIL": 7
+    },
+    "core_field_correct": 150,
+    "core_field_total": 168,
+    "core_field_accuracy": 0.8928571428571429,
+    "schema_valid": 36,
+    "false_ready": 0,
+    "human_dataset_reviews": 0,
+    "independent_holdout_cases": 0,
+    "note": "개발 데이터의 실제 호출 결과. 정답 독립 검수·holdout 검증 전이며 운영 품질 확정 수치가 아님."
+  },
+  "after": {
+    "cases": 36,
+    "results": {
+      "PASS": 36
+    },
+    "core_field_correct": 168,
+    "core_field_total": 168,
+    "core_field_accuracy": 1.0,
+    "schema_valid": 36,
+    "normalizer_accepted_cases": 36,
+    "all_core_fields_correct_cases": 36,
+    "critical_counts": {},
+    "pending_questions": 0,
+    "false_ready": 0,
+    "human_dataset_reviews": 0,
+    "independent_holdout_cases": 0,
+    "by_field": {
+      "material": {
+        "correct": 42,
+        "total": 42
+      },
+      "quantity": {
+        "correct": 42,
+        "total": 42
+      },
+      "finishes": {
+        "correct": 42,
+        "total": 42
+      },
+      "due": {
+        "correct": 42,
+        "total": 42
+      }
+    },
+    "case_latency_ms": {
+      "median": 7664.0,
+      "p95_nearest_rank": 15966,
+      "max": 22251
+    },
+    "note": "개발 데이터의 실제 호출 결과. 정답 독립 검수·holdout 검증 전이며 운영 품질 확정 수치가 아님.",
+    "first_attempt": {
+      "cases": 36,
+      "results": {
+        "PASS": 35,
+        "FAIL": 1
+      },
+      "schema_valid": 35,
+      "core_field_correct": 160,
+      "core_field_total": 168,
+      "core_field_accuracy": 0.9523809523809523
+    },
+    "retried_cases": 1
+  },
+  "case_transitions": [
+    {
+      "case_id": "NEW-S-T05",
+      "before": "FAIL",
+      "after": "PASS",
+      "before_wrong_fields": [
+        "material",
+        "quantity",
+        "finishes",
+        "due",
+        "material",
+        "quantity",
+        "finishes",
+        "due"
+      ],
+      "after_wrong_fields": [],
+      "remaining_fail_reasons": [],
+      "pending": []
+    },
+    {
+      "case_id": "NEW-S-T11",
+      "before": "FAIL",
+      "after": "PASS",
+      "before_wrong_fields": [],
+      "after_wrong_fields": [],
+      "remaining_fail_reasons": [],
+      "pending": []
+    },
+    {
+      "case_id": "NEW-D-T02a",
+      "before": "FAIL",
+      "after": "PASS",
+      "before_wrong_fields": [
+        "finishes"
+      ],
+      "after_wrong_fields": [],
+      "remaining_fail_reasons": [],
+      "pending": []
+    },
+    {
+      "case_id": "NEW-D-T03a",
+      "before": "FAIL",
+      "after": "PASS",
+      "before_wrong_fields": [
+        "quantity"
+      ],
+      "after_wrong_fields": [],
+      "remaining_fail_reasons": [],
+      "pending": []
+    },
+    {
+      "case_id": "NEW-D-T05b",
+      "before": "FAIL",
+      "after": "PASS",
+      "before_wrong_fields": [
+        "material",
+        "quantity",
+        "finishes",
+        "due",
+        "material",
+        "quantity",
+        "finishes",
+        "due"
+      ],
+      "after_wrong_fields": [],
+      "remaining_fail_reasons": [],
+      "pending": []
+    },
+    {
+      "case_id": "NEW-D-T06b",
+      "before": "FAIL",
+      "after": "PASS",
+      "before_wrong_fields": [],
+      "after_wrong_fields": [],
+      "remaining_fail_reasons": [],
+      "pending": []
+    },
+    {
+      "case_id": "NEW-D-T11b",
+      "before": "FAIL",
+      "after": "PASS",
+      "before_wrong_fields": [],
+      "after_wrong_fields": [],
+      "remaining_fail_reasons": [],
+      "pending": []
+    }
+  ],
+  "scoring_sha256": {
+    "ai_mvp\\tools\\score_live.py": "a743b01f464b507621a8cd822f14ebb3ba69ed17b19c60d3c01f90260d1428b1",
+    "인계자료_20261019\\experience\\order_intake_db_eval\\intake_score.py": "a9ad598a40b73f4f61ade9f79ca6e448c61ffc53ab617b655f425cc1f26619dd"
+  },
+  "note": "관찰된 개발 사례의 개선이며 독립 holdout 성능 향상으로 해석하지 않음."
+}

@@ -1,0 +1,30 @@
+{
+  "name": "ai-intake-mvp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "tsc -p tsconfig.json && node --disable-warning=ExperimentalWarning --test dist/tests/*.test.js",
+    "start": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning dist/src/server.js",
+    "evaluate": "tsc -p tsconfig.json && node --env-file-if-exists=.env --disable-warning=ExperimentalWarning dist/tools/evaluate.js",
+    "score": "node --disable-warning=ExperimentalWarning dist/tools/score.js",
+    "compare": "node --disable-warning=ExperimentalWarning dist/tools/compare.js",
+    "verify:archive": "tsc -p tsconfig.json && node --disable-warning=ExperimentalWarning dist/tools/verify-archive.js",
+    "report:metrics": "tsc -p tsconfig.json && node --disable-warning=ExperimentalWarning dist/tools/report-metrics.js --check",
+    "format:check": "prettier --check src tools tests web package.json tsconfig.json"
+  },
+  "dependencies": {
+    "ajv": "8.20.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "typescript": "7.0.2",
+    "prettier": "3.4.2"
+  },
+  "license": "UNLICENSED"
+}
