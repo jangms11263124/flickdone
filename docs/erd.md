@@ -1100,8 +1100,8 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 | `name` | varchar | |
 | `company_name` | varchar | |
 | `phone` | varchar | |
-| `role` | varchar | `CUSTOMER` `OPERATOR` `ADMIN` |
-| `status` | varchar | `INVITED` `ACTIVE` `DISABLED` |
+| `role` | user_role | `CUSTOMER` `OPERATOR` `ADMIN` |
+| `status` | user_status | `INVITED` `ACTIVE` `DISABLED` |
 | `token_version` | int | 역할·상태·비밀번호 변경, 탈퇴 때 +1 |
 | `created_at` | timestamptz | |
 | `deleted_at` | timestamptz | 탈퇴 시각. 탈퇴 시 개인정보 익명화 |
@@ -1137,7 +1137,7 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 |---|---|---|
 | `id` | uuid PK | |
 | `user_id` | uuid FK → users | |
-| `purpose` | varchar | `INVITE` `PASSWORD_RESET` |
+| `purpose` | user_token_purpose | `INVITE` `PASSWORD_RESET` |
 | `token_hash` | char UK | |
 | `expires_at` | timestamptz | |
 | `created_at` | timestamptz | 재설정 메일 시간당 횟수를 셀 때 씀 |
@@ -1494,7 +1494,7 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 | `seq` | int | 주문별 순번. (`order_id`, `seq`) UK |
 | `from_status` `to_status` | order_status | |
 | `applied` | bool | false = 기록만 하고 상태는 안 바꿈 |
-| `not_applied_reason` | enum | `LATE` `DUPLICATE` |
+| `not_applied_reason` | not_applied_reason | `LATE` `DUPLICATE` |
 | `is_rollback` | bool | 재제작 되돌림 여부 |
 | `rollback_item_nos` | jsonb | 재제작할 품목 번호(`ORD-…-NN` 전체 문자열) 목록. null = 전 품목 |
 | `fault` | remake_fault | `COMPANY` `CUSTOMER`. 되돌림이면 필수 |
@@ -1641,11 +1641,11 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 |---|---|---|
 | `id` | uuid PK | |
 | `order_id` | uuid FK → orders | |
-| `kind` | varchar | `PAYMENT` `REFUND` |
-| `purpose` | varchar | `ORDER`(주문 대금) `REMAKE`(고객 귀책 재제작 추가 청구) |
-| `provider` | varchar | `MANUAL`(운영자 확인) `PG`(P2) |
+| `kind` | payment_kind | `PAYMENT` `REFUND` |
+| `purpose` | payment_purpose | `ORDER`(주문 대금) `REMAKE`(고객 귀책 재제작 추가 청구) |
+| `provider` | payment_provider | `MANUAL`(운영자 확인) `PG`(P2) |
 | `method` | varchar | 결제 수단 (계좌이체 등) |
-| `status` | varchar | `SUCCEEDED` `FAILED` |
+| `status` | payment_result | `SUCCEEDED` `FAILED` |
 | `amount_krw` | bigint | |
 | `currency` | varchar | |
 | `provider_ref` | varchar | |
@@ -1662,18 +1662,18 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 | `public_id` | varchar UK | |
 | `name` | varchar | `MES` |
 | `token_hash` | char UK | |
-| `scopes` | varchar[] | `PRODUCTION_READ` `PRODUCTION_EVENT_WRITE`(`PRINTING`·`COMPLETED`) `SHIPMENT_WRITE`(`SHIPPED`) |
+| `scopes` | service_scope[] | `PRODUCTION_READ` `PRODUCTION_EVENT_WRITE`(`PRINTING`·`COMPLETED`) `SHIPMENT_WRITE`(`SHIPPED`) |
 | `revoked_at` | timestamptz | 폐기 시각. null이면 사용 가능 |
 
 #### `idempotency_keys` — 멱등성 키
 
 | 컬럼 | 타입 | 설명 |
 |---|---|---|
-| `scope_type` | varchar PK | `USER` `GUEST` `SERVICE` |
+| `scope_type` | idempotency_scope PK | `USER` `GUEST` `SERVICE` |
 | `scope_id` | uuid PK | `users.id`, `guest_sessions.id`, `service_clients.id` |
 | `key` | varchar PK | |
 | `request_hash` | char | 메서드 + 경로 + 본문의 해시 |
-| `status` | varchar | `IN_PROGRESS` `COMPLETED` |
+| `status` | idempotency_status | `IN_PROGRESS` `COMPLETED` |
 | `owner_token` | uuid | 처리 중인 요청의 식별자 |
 | `locked_until` | timestamptz | `IN_PROGRESS` 점유 만료. 요청 처리 시간 제한보다 김 |
 | `response_status` | int | |
@@ -1692,11 +1692,11 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 | `user_id` | uuid FK → users | |
 | `order_id` | uuid FK → orders | 주문 알림 |
 | `quote_id` | uuid FK → quotes | 견적 검토 결과 알림 |
-| `channel` | varchar | `EMAIL` |
+| `channel` | notification_channel | `EMAIL` |
 | `template` | varchar | |
 | `recipient_email` | varchar | 발송 당시 주소. 탈퇴 시 익명화 |
 | `dedupe_key` | varchar UK | 같은 알림 중복 방지 |
-| `status` | varchar | `PENDING` `SENDING` `SENT` `FAILED` `CANCELLED`(탈퇴) |
+| `status` | notification_status | `PENDING` `SENDING` `SENT` `FAILED` `CANCELLED`(탈퇴) |
 | `lease_until` | timestamptz | 발송기 점유 만료 |
 | `send_token` | uuid | 이번 발송 점유 식별자. 집을 때마다 새로 발급 |
 | `attempts` | int | 최대 5번 |
@@ -1853,7 +1853,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 | `density_g_cm3` | numeric | |
 | `support_factor` | numeric | |
 | `min_wall_mm` | numeric | 두께 DFM WARN 기준 |
-| `sec_per_layer` | jsonb | 키 = 이 재질이 지원하는 레이어 두께 |
+| `sec_per_layer` | jsonb | 키 = 이 재질이 지원하는 레이어 두께, 소수 2자리 문자열(`"0.05"`, `"0.10"` — `layer_height_mm` 값과 같은 형식) → 레이어당 초 |
 | `active` | bool | |
 
 #### `finishes` — 후공정
@@ -1864,7 +1864,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 | `code` | varchar UK | `SANDING` |
 | `name` | varchar | |
 | `required` | bool | 필수 후공정 |
-| `pricing_type` | varchar | `PER_ITEM`(품목당 1회, 수량 무관) `PER_SURFACE`(개당, 표면적 기준) |
+| `pricing_type` | finish_pricing_type | `PER_ITEM`(품목당 1회, 수량 무관) `PER_SURFACE`(개당, 표면적 기준) |
 | `base_krw` | int | |
 | `krw_per_cm2` | int | |
 | `overhang_multiplier` | numeric | |
@@ -1885,7 +1885,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 
 | 컬럼 | 타입 | 설명 |
 |---|---|---|
-| `key` | varchar PK | `PRICING` `RAG` `DFM` `REVIEW` `CALENDAR` `ORDER` (8.3) |
+| `key` | policy_setting_key PK | `PRICING` `RAG` `DFM` `REVIEW` `CALENDAR` `ORDER` (8.3) |
 | `value` | jsonb | |
 | `updated_by` | uuid FK → users | |
 | `updated_at` | timestamptz | |
@@ -1896,7 +1896,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 |---|---|---|
 | `id` | uuid PK | |
 | `version` | varchar UK | |
-| `status` | varchar | `ACTIVE` `RETIRED` |
+| `status` | policy_status | `ACTIVE` `RETIRED` |
 | `snapshot` | jsonb | 편집용 테이블 전체 사본. 테이블과 같은 단위·형식 |
 | `change_note` | text | |
 | `published_by` | uuid FK → users | |
@@ -1994,6 +1994,9 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 | `quote_items (quote_id, id)` unique + `quote_revision_items`의 `(quote_id, quote_item_id)` → `quote_items (quote_id, id)` 복합 FK. `quote_id`가 리비전의 견적과 같은지는 리비전 생성 트랜잭션에서 확인 | 리비전 품목이 다른 견적의 품목을 가리키지 않음 |
 | `uploaded_files`, `quotes`의 소유자 CHECK | 회원 또는 비회원 세션 중 정확히 하나 |
 | `quote_items.quantity`, `quote_revision_items.quantity` CHECK (1 ~ 10,000) | 수량 범위 |
+| `quote_items.item_no` CHECK (1 ~ 99) | 품목 번호 범위 (주문 품목 번호 2자리) |
+| `order_status_events`: 되돌림(`is_rollback`)이면 `fault` NOT NULL | 되돌림은 귀책 필수 |
+| `order_status_events`: `fault = CUSTOMER`면 `remake_charge_krw`·`remake_due_date` 둘 다 NOT NULL, 그 밖이면 둘 다 NULL | 고객 귀책 재견적만 청구액·새 납기를 가짐 |
 | `quotes (spec_file_id)` unique (null 제외) | 사양서 파일은 견적 1건 전용 |
 | 견적 생성·품목 추가·가져오기 시 견적·품목 파일·사양서 소유자 일치 검증 | 소유가 갈리지 않음 |
 | `order_status_events` UPDATE·DELETE 차단 트리거 | append-only |

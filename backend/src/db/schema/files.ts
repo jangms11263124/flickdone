@@ -130,7 +130,10 @@ export const meshAnalyses = pgTable('mesh_analyses', {
   isManifold: boolean(),
   hasSelfIntersection: boolean(),
   triangleCount: integer(),
-  wallThicknessP01Mm: numeric({ precision: 8, scale: 3 }), // 벽 두께 분포 하위 1%
+  wallThicknessP01Mm: numeric('wall_thickness_p01_mm', {
+    precision: 8,
+    scale: 3,
+  }), // 벽 두께 분포 하위 1%
   minFeatureMm: numeric({ precision: 8, scale: 3 }),
   hasEnclosedCavity: boolean(),
   features: jsonb().$type<Record<string, number>>(), // RAG용 특징값 원본

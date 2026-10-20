@@ -39,7 +39,7 @@ export const materials = pgTable('materials', {
   densityGCm3: numeric({ precision: 6, scale: 3 }).notNull(),
   supportFactor: numeric({ precision: 5, scale: 3 }).notNull(),
   minWallMm: numeric({ precision: 4, scale: 2 }).notNull(),
-  secPerLayer: jsonb().$type<Record<string, number>>().notNull(), // 레이어 두께(문자열 키) → 초
+  secPerLayer: jsonb().$type<Record<string, number>>().notNull(), // 레이어 두께 소수 2자리 문자열('0.05', '0.10') → 초
   active: boolean().notNull().default(true),
 });
 

@@ -86,6 +86,11 @@ describe('더미 정책 파일 → 테이블 형식', () => {
     expect(snap.finishes[0].krwPerCm2).toBe(0);
   });
 
+  it('레이어당 시간 키는 DB 레이어 두께 형식(소수 2자리)으로 바꾼다', () => {
+    const snap = toSnapshot(sample);
+    expect(snap.materials[0].secPerLayer).toEqual({ '0.05': 3.5, '0.10': 4.0 });
+  });
+
   it('정책 설정 6개 키를 만들고 설계 기본값(적재 간격·레진 탱크·검토 기준)을 채운다', () => {
     const settings = buildPolicySettings(sample);
     expect(Object.keys(settings).sort()).toEqual(

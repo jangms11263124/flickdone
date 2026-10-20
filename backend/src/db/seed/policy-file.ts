@@ -32,7 +32,7 @@ export const policyFileSchema = z.object({
         name: z.string(),
         price_per_cm3_krw: z.number().int(),
         density_g_cm3: z.number(),
-        sec_per_layer: z.record(z.string(), z.number()),
+        sec_per_layer: z.record(z.string().regex(/^\d+(\.\d+)?$/), z.number()), // 키 = 레이어 두께(mm)
         support_factor: z.number(),
         min_wall_mm: z.number(),
         finishes_allowed: z.array(z.string()),

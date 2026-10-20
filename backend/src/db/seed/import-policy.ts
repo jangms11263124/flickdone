@@ -56,7 +56,13 @@ export function toSnapshot(file: PolicyFile) {
       densityGCm3: m.density_g_cm3,
       supportFactor: m.support_factor,
       minWallMm: m.min_wall_mm,
-      secPerLayer: m.sec_per_layer,
+      // 키를 DB numeric(4,2)가 돌려주는 문자열('0.10')과 같게 → layer_height_mm 값으로 바로 찾음
+      secPerLayer: Object.fromEntries(
+        Object.entries(m.sec_per_layer).map(([k, v]) => [
+          Number(k).toFixed(2),
+          v,
+        ]),
+      ),
       finishesAllowed: m.finishes_allowed,
       active: m.active,
     })),
