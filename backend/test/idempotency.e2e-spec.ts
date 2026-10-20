@@ -41,15 +41,13 @@ describeIfDb('멱등성 키 (ERD 7.3)', () => {
     await tx.execute(sql`INSERT INTO idem_test_effects (key) VALUES (${key})`);
     return { status: 201, body: { ok: key } };
   };
-  const effects = async (key: string) =>
-    Number(
-      (
-        await pool.query<{ n: string }>(
-          'SELECT count(*) AS n FROM idem_test_effects WHERE key = $1',
-          [key],
-        )
-      ).rows[0].n,
+  const effects = async (key: string) => {
+    const { rows } = await pool.query<{ n: string }>(
+      'SELECT count(*) AS n FROM idem_test_effects WHERE key = $1',
+      [key],
     );
+    return Number(rows[0]?.n);
+  };
   // 키 행이 커밋될 때까지 기다린다 (고정 대기 대신)
   const keyClaimed = async (key: string) => {
     for (let i = 0; i < 100; i++) {
