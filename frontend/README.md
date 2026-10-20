@@ -15,7 +15,8 @@
 
     src/
     ├── app/             라우팅·페이지·레이아웃만
-    │   ├── (customer)/    고객 화면 01~08
+    │   ├── (auth)/        로그인·가입 01 (고객·운영자 공용)
+    │   ├── (customer)/    고객 화면 02~08
     │   └── (backoffice)/  운영자 화면 09~13 (/ops, /admin)
     ├── assets/          폰트·아이콘 원본
     ├── components/      공통 컴포넌트 (layout/, ui/)
@@ -24,6 +25,6 @@
     ├── shared/          여러 기능이 함께 쓰는 constants·hooks·types
     └── styles/          전역 스타일·디자인 토큰·글꼴 설정
 
-- `(customer)`, `(backoffice)`는 주소에 나타나지 않는 라우트 그룹이다. 그룹마다 레이아웃(고객 헤더, 백오피스 사이드바)을 따로 둔다.
+- `(auth)`, `(customer)`, `(backoffice)`는 주소에 나타나지 않는 라우트 그룹이다. 그룹마다 레이아웃(고객 헤더, 백오피스 사이드바 등)을 따로 둔다.
 - 화면별 라우트·담당은 [docs/screens.md](../docs/screens.md).
 - 아직 파일이 없는 폴더는 처음 쓰는 작업에서 만든다. 정적 파일은 `src/` 밖의 `public/`에 둔다.
