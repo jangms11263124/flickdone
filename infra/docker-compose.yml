@@ -9,7 +9,8 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-orinu}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-orinu}
     ports:
-      - '${POSTGRES_PORT:-5432}:5432'
+      # 로컬에 PostgreSQL이 이미 5432를 쓰는 경우가 많아 기본 5433
+      - '${POSTGRES_PORT:-5433}:5432'
     volumes:
       - orinu-db-data:/var/lib/postgresql/data
       - ./db/init:/docker-entrypoint-initdb.d:ro

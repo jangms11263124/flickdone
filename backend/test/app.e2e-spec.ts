@@ -5,7 +5,7 @@ import request from 'supertest';
 
 /**
  * 실제 PostgreSQL이 필요하다 (infra/docker-compose.yml).
- * DATABASE_URL이 없으면 건너뛴다. AppModule은 import 시점에 환경변수를 검증하므로 안에서 불러온다.
+ * DATABASE_URL이 없으면 건너뛴다. AppModule은 import 시점에 환경변수를 검증하므로 안에서 불러온다(jest CJS라 require).
  */
 const hasDb = Boolean(process.env.DATABASE_URL);
 const describeIfDb = hasDb ? describe : describe.skip;
@@ -14,8 +14,10 @@ describeIfDb('GET /api/v1/health (e2e)', () => {
   let app: INestApplication<App>;
 
   beforeAll(async () => {
+    /* eslint-disable @typescript-eslint/no-require-imports */
     const { AppModule } =
-      (await import('../src/app.module')) as typeof import('../src/app.module');
+      require('../src/app.module.js') as typeof import('../src/app.module.js');
+    /* eslint-enable @typescript-eslint/no-require-imports */
     const moduleFixture = await Test.createTestingModule({
       imports: [AppModule],
     }).compile();

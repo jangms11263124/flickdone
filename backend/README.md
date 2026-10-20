@@ -1,13 +1,13 @@
 # backend — 오리누 REST API
 
-NestJS 11 + Drizzle ORM + PostgreSQL 17(pgvector). 설계는 [docs/design/erd.md](../docs/design/erd.md), [docs/design/api.md](../docs/design/api.md).
+NestJS 11 + Drizzle ORM + PostgreSQL 17(pgvector). 설계는 [docs/erd.md](../docs/erd.md), [docs/api.md](../docs/api.md).
 
 ## 처음 실행
 
 ```bash
 pnpm install                                   # 루트에서. 워크스페이스 전체 설치
 cp .env.example .env                           # 루트. DATABASE_URL 등 채움 (값은 팀 채널)
-docker compose -f infra/docker-compose.yml up -d   # PostgreSQL 17 + pgvector
+docker compose -f infra/docker-compose.yml up -d   # PostgreSQL 17 + pgvector (호스트 포트 5433)
 pnpm --filter backend db:migrate               # 마이그레이션 적용
 pnpm --filter backend start:dev                # http://localhost:3000/api/v1/health
 ```
@@ -21,13 +21,14 @@ pnpm --filter backend start:dev                # http://localhost:3000/api/v1/he
 | `pnpm --filter backend test:e2e` | 통합 테스트. `DATABASE_URL`이 있을 때만 실행 |
 | `pnpm --filter backend db:generate` | 스키마(`src/db/schema`) 변경 → `drizzle/` 마이그레이션 생성 |
 | `pnpm --filter backend db:migrate` | 마이그레이션 적용 |
+| `pnpm --filter backend db:seed <pricing_policy.json>` | 더미 정책 파일을 첫 정책 버전으로 가져오기(마스터·정책 설정·`pricing_policies`). 같은 버전이 있으면 건너뜀 |
 
 ## 구조
 
 ```
 src/
   config/   환경변수 스키마(zod)
-  db/       Drizzle 연결 모듈, schema/ 테이블 정의(ERD 장 단위)
+  db/       Drizzle 연결 모듈, schema/ 테이블 정의(ERD 장 단위), seed/ 더미 정책 가져오기
   health/   GET /api/v1/health
 drizzle/    생성된 마이그레이션 (커밋)
 ```

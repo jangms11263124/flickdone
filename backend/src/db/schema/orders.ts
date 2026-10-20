@@ -1,0 +1,231 @@
+import { sql } from 'drizzle-orm';
+import {
+  bigint,
+  boolean,
+  char,
+  check,
+  date,
+  foreignKey,
+  integer,
+  jsonb,
+  numeric,
+  pgTable,
+  primaryKey,
+  text,
+  unique,
+  uuid,
+  varchar,
+  type AnyPgColumn,
+} from 'drizzle-orm/pg-core';
+import { createdAt, id, ts } from './common';
+import {
+  actorType,
+  eventSource,
+  idempotencyScope,
+  idempotencyStatus,
+  notAppliedReason,
+  notificationChannel,
+  notificationStatus,
+  orderStatus,
+  orientation,
+  paymentKind,
+  paymentProvider,
+  paymentPurpose,
+  paymentResult,
+  paymentStatus,
+  dfmRuleCode,
+  pricingSource,
+  remakeFault,
+} from './enums';
+import { meshAnalyses, uploadedFiles } from './files';
+import { quoteRevisionItems, quoteRevisions, quotes } from './quotes';
+import { serviceClients, users } from './users';
+
+/** ERD 6장 주문 = 견적서 1장. 상태는 주문 단위(정의서 8.2). 금액은 리비전에서 복사 */
+export const orders = pgTable(
+  'orders',
+  {
+    id: id(),
+    orderNo: varchar({ length: 24 }).notNull().unique(), // ORD-261020-0003 (4자리 이상)
+    customerId: uuid()
+      .notNull()
+      .references(() => users.id),
+    quoteId: uuid()
+      .notNull()
+      .references((): AnyPgColumn => quotes.id)
+      .unique(), // 견적서 1장은 주문 1번만
+    quoteRevisionId: uuid().notNull(), // 구매한 리비전 (복합 FK)
+    status: orderStatus().notNull().default('RECEIVED'),
+    statusOccurredAt: ts().notNull().defaultNow(), // 마지막 적용 이벤트 시각
+    productionStartedAt: ts(), // 처음 QUEUED가 된 시각 (외부 시스템 조회 범위)
+    printingStartedAt: ts(), // 처음 출력이 시작된 시각 (이후 취소 불가 — C4)
+    remakeCount: integer().notNull().default(0), // 되돌림 횟수 (정의서 8.3)
+    remakeChargeKrw: bigint({ mode: 'number' }).notNull().default(0), // 고객 귀책 추가 청구 누계 (공급가, C12)
+    remakeChargeVatKrw: bigint({ mode: 'number' }).notNull().default(0),
+    paymentStatus: paymentStatus().notNull().default('UNPAID'),
+    itemsTotalKrw: bigint({ mode: 'number' }).notNull(),
+    totalKrw: bigint({ mode: 'number' }).notNull(), // 공급가, 100원 반올림
+    vatKrw: bigint({ mode: 'number' }).notNull(), // 청구 금액 = total + vat
+    vatRate: numeric({ precision: 5, scale: 4 }).notNull(),
+    currency: varchar({ length: 3 }).notNull().default('KRW'),
+    reviewFlags: jsonb().$type<string[]>().notNull().default([]), // DUE_DATE_AT_RISK
+    leadTimeBusinessDays: integer(),
+    dfmWarnAcknowledgedAt: ts(), // 고객이 DFM WARN을 확인하고 주문한 시각. WARN이 없으면 null (정의서 8.3)
+    createdAt: createdAt(),
+    updatedAt: ts().notNull().defaultNow(),
+  },
+  (t) => [
+    foreignKey({
+      name: 'orders_quote_revision_fk',
+      columns: [t.quoteId, t.quoteRevisionId],
+      foreignColumns: [quoteRevisions.quoteId, quoteRevisions.id],
+    }),
+  ],
+);
+
+/** ERD 6장 주문 품목 = 제작 지시 (리비전 품목에서 복사). 상태 없음, 재제작 횟수만 */
+export const orderItems = pgTable('order_items', {
+  id: id(),
+  itemNo: varchar({ length: 28 }).notNull().unique(), // ORD-261020-0003-01 (전체 번호)
+  orderId: uuid()
+    .notNull()
+    .references(() => orders.id),
+  quoteRevisionItemId: uuid()
+    .notNull()
+    .references(() => quoteRevisionItems.id),
+  fileId: uuid()
+    .notNull()
+    .references(() => uploadedFiles.id),
+  outputMeshAnalysisId: uuid().references(() => meshAnalyses.id), // 출력 파일을 정하는 결과
+  materialCode: varchar({ length: 32 }).notNull(),
+  quantity: integer().notNull(),
+  layerHeightMm: numeric({ precision: 4, scale: 2 }).notNull(),
+  finishCodes: varchar({ length: 32 }).array().notNull(),
+  orientation: orientation().notNull(),
+  requestedDueDate: date({ mode: 'date' }),
+  unitPriceKrw: integer().notNull(),
+  quantityDiscountRate: numeric({ precision: 5, scale: 4 }).notNull(),
+  pricingSource: pricingSource().notNull(),
+  lineFixedCostKrw: integer().notNull(),
+  lineTotalKrw: bigint({ mode: 'number' }).notNull(),
+  currency: varchar({ length: 3 }).notNull().default('KRW'),
+  remakeCount: integer().notNull().default(0), // 이 품목이 재제작된 횟수 (C12)
+  acknowledgedWarnRules: dfmRuleCode().array().notNull().default([]), // 고객이 확인한 WARN 항목 (재제작 귀책 판단 근거, 정의서 8.3)
+  externalRef: varchar({ length: 64 }), // 사내 파트넘버 예비 (정의서 9.1)
+});
+
+/**
+ * ERD 6장 주문 상태 이력 (append-only, 정의서 8.3). UPDATE·DELETE는 트리거로 차단 (마이그레이션 SQL).
+ * 외부 시스템 경로는 정의서 9.4 하나뿐이며 품목 이벤트는 없다.
+ */
+export const orderStatusEvents = pgTable(
+  'order_status_events',
+  {
+    id: id(),
+    orderId: uuid()
+      .notNull()
+      .references(() => orders.id),
+    seq: integer().notNull(), // 주문별 순번
+    fromStatus: orderStatus(),
+    toStatus: orderStatus().notNull(),
+    applied: boolean().notNull(), // false면 반영 안 함 (늦은·중복 보고)
+    notAppliedReason: notAppliedReason(),
+    isRollback: boolean().notNull().default(false),
+    rollbackItemNos: jsonb().$type<string[]>(), // 재제작 품목 번호(전체 문자열). 생략하면 전 품목
+    fault: remakeFault(), // 되돌림의 귀책 (되돌림 필수, C12)
+    remakeChargeKrw: bigint({ mode: 'number' }), // 고객 귀책 추가 청구액 (공급가, 기본 = 재제작 품목 합계). 회사 귀책은 null
+    remakeDueDate: date({ mode: 'date' }), // 고객 귀책 재제작의 다시 계산한 예상 납기 (정의서 8.3 "납기 고객 부담")
+    reason: text(),
+    actorType: actorType().notNull(),
+    actorUserId: uuid().references(() => users.id),
+    serviceClientId: uuid().references(() => serviceClients.id),
+    source: eventSource().notNull(), // 서버가 요청 주체로 정함
+    occurredAt: ts().notNull(), // 외부 시스템만 직접 보냄, 그 외는 서버 시각
+    recordedAt: createdAt(),
+  },
+  (t) => [
+    unique('order_status_events_order_seq_uq').on(t.orderId, t.seq),
+    check(
+      'order_status_events_rollback_fault',
+      sql`NOT ${t.isRollback} OR ${t.fault} IS NOT NULL`,
+    ),
+    // 추가 청구액·재제작 납기는 고객 귀책 되돌림에만, 그때는 둘 다 필수
+    check(
+      'order_status_events_customer_fault_charge',
+      sql`coalesce(${t.fault} = 'CUSTOMER', false) = (${t.remakeChargeKrw} IS NOT NULL)
+        AND coalesce(${t.fault} = 'CUSTOMER', false) = (${t.remakeDueDate} IS NOT NULL)`,
+    ),
+  ],
+);
+
+/** ERD 7장 결제·환불 기록 (행 추가만). MVP는 운영자 수동 확인 */
+export const payments = pgTable('payments', {
+  id: id(),
+  orderId: uuid()
+    .notNull()
+    .references(() => orders.id),
+  kind: paymentKind().notNull(),
+  purpose: paymentPurpose().notNull().default('ORDER'), // REMAKE = 고객 귀책 재제작 추가 청구 (C12)
+  provider: paymentProvider().notNull().default('MANUAL'),
+  method: varchar({ length: 40 }), // 계좌이체 등
+  status: paymentResult().notNull(),
+  amountKrw: bigint({ mode: 'number' }).notNull(), // 부가세 포함 청구 금액
+  currency: varchar({ length: 3 }).notNull().default('KRW'),
+  providerRef: varchar({ length: 128 }),
+  memo: text(),
+  confirmedBy: uuid().references(() => users.id), // 운영자 확인 시
+  occurredAt: ts().notNull(),
+  createdAt: createdAt(),
+});
+
+/** ERD 7장 멱등성 키. 업무 트랜잭션 안에서 응답을 저장 (owner_token 조건부 갱신) */
+export const idempotencyKeys = pgTable(
+  'idempotency_keys',
+  {
+    scopeType: idempotencyScope().notNull(),
+    scopeId: uuid().notNull(), // users.id | guest_sessions.id | service_clients.id
+    key: varchar({ length: 128 }).notNull(),
+    requestHash: char({ length: 64 }).notNull(), // 메서드 + 경로 + 본문의 해시
+    status: idempotencyStatus().notNull().default('IN_PROGRESS'),
+    ownerToken: uuid().notNull(), // 처리 중인 요청의 식별자
+    lockedUntil: ts().notNull(), // IN_PROGRESS 점유 만료
+    responseStatus: integer(),
+    responseBody: jsonb().$type<unknown>(),
+    createdAt: createdAt(),
+    expiresAt: ts().notNull(), // 생성 + 24시간
+  },
+  (t) => [primaryKey({ columns: [t.scopeType, t.scopeId, t.key] })],
+);
+
+/** ERD 7장 이메일 알림. 업무 트랜잭션 안에서 PENDING으로 생성, 발송기가 점유(send_token) */
+export const notifications = pgTable('notifications', {
+  id: id(),
+  userId: uuid()
+    .notNull()
+    .references(() => users.id),
+  orderId: uuid().references(() => orders.id),
+  quoteId: uuid().references(() => quotes.id),
+  channel: notificationChannel().notNull().default('EMAIL'),
+  template: varchar({ length: 40 }).notNull(),
+  recipientEmail: varchar({ length: 255 }).notNull(), // 발송 당시 주소 (탈퇴 시 익명화)
+  dedupeKey: varchar({ length: 160 }).notNull().unique(),
+  status: notificationStatus().notNull().default('PENDING'),
+  leaseUntil: ts(),
+  sendToken: uuid(),
+  attempts: integer().notNull().default(0), // 최대 5번
+  lastError: text(),
+  nextAttemptAt: ts(),
+  createdAt: createdAt(),
+  sentAt: ts(),
+});
+
+/** ERD 7장 발번: KST 업무일자별 카운터 (upsert … RETURNING) */
+export const dailySequences = pgTable(
+  'daily_sequences',
+  {
+    prefix: varchar({ length: 8 }).notNull(), // Q | ORD
+    bizDate: date({ mode: 'date' }).notNull(),
+    lastValue: integer().notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.prefix, t.bizDate] })],
+);

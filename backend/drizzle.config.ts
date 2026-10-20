@@ -10,6 +10,7 @@ if (!url) {
 
 export default defineConfig({
   dialect: 'postgresql',
+  casing: 'snake_case',
   schema: './src/db/schema/index.ts',
   out: './drizzle',
   dbCredentials: { url },
