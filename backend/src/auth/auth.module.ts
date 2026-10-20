@@ -1,0 +1,44 @@
+import { Module } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { JwtModule } from '@nestjs/jwt';
+import type { Env } from '../config/env';
+import { AuthKeys } from './auth-crypto';
+import { ACCESS_TOKEN_TTL_SECONDS } from './auth.constants';
+import { AuthController } from './auth.controller';
+import { AuthGuard } from './auth.guard';
+import { AuthService } from './auth.service';
+import { LoginThrottleService } from './login-throttle.service';
+import { RateLimitService } from './rate-limit.service';
+
+const authKeys = {
+  provide: AuthKeys,
+  inject: [ConfigService],
+  useFactory: (config: ConfigService<Env, true>) =>
+    new AuthKeys(config.get('JWT_SECRET', { infer: true })),
+};
+
+@Module({
+  imports: [
+    JwtModule.registerAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService<Env, true>) => ({
+        secret: new AuthKeys(config.get('JWT_SECRET', { infer: true })).jwt,
+        signOptions: {
+          algorithm: 'HS256',
+          expiresIn: ACCESS_TOKEN_TTL_SECONDS,
+        },
+        verifyOptions: { algorithms: ['HS256'] },
+      }),
+    }),
+  ],
+  controllers: [AuthController],
+  providers: [
+    authKeys,
+    AuthService,
+    AuthGuard,
+    LoginThrottleService,
+    RateLimitService,
+  ],
+  exports: [AuthGuard, JwtModule, RateLimitService],
+})
+export class AuthModule {}

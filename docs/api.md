@@ -168,7 +168,7 @@ sequenceDiagram
 | POST | `/auth/signup` | 가입 | 공개 |
 | POST | `/auth/login` | 로그인 | 공개 |
 | POST | `/auth/refresh` | accessToken 재발급 | 공개 |
-| POST | `/auth/logout` | 로그아웃 | C O A |
+| POST | `/auth/logout` | 로그아웃 | 공개 (refresh 쿠키) |
 | POST | `/auth/accept-invite` | 운영자 초대 수락 | 공개 |
 | POST | `/auth/password-reset` | 비밀번호 재설정 (P1) | 공개 |
 | GET | `/me` | 내 정보 | C O A |
@@ -180,15 +180,33 @@ sequenceDiagram
 
 ### `POST /auth/signup` — 가입
 
-이메일·비밀번호로 가입한다. 역할은 `CUSTOMER` 고정. 이메일은 공백을 지우고 소문자로 정규화한다. 응답에 비회원 세션의 가져올 수 있는 파일 수를 넣는다.
+이메일·비밀번호로 가입한다. 역할은 `CUSTOMER` 고정. 이메일은 공백을 지우고 소문자로 정규화한다. 가입하면 바로 로그인 상태가 되고 응답·쿠키는 로그인과 같다. 응답에 비회원 세션의 가져올 수 있는 파일 수를 넣는다 (비회원 세션 구현 때 추가).
+
+| 요청 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `email` | string | O | 255자 이하 |
+| `password` | string | O | 8~128자 |
+| `name` | string | | 100자 이하 |
+| `companyName` | string | | 100자 이하 |
+| `phone` | string | | 30자 이하 |
+
+- 호출 제한: IP당 1시간 10회
 
 **에러**: `409 EMAIL_ALREADY_EXISTS` · `429 RATE_LIMITED`
 
 ### `POST /auth/login` — 로그인
 
-`ACTIVE` 계정만 로그인된다. 성공하면 accessToken + refresh 쿠키 + 신뢰 기기 쿠키를 주고, 비회원 세션의 가져올 수 있는 파일 수도 넣는다.
+`ACTIVE` 계정만 로그인된다. 성공하면 accessToken + refresh 쿠키 + 신뢰 기기 쿠키를 주고, 비회원 세션의 가져올 수 있는 파일 수도 넣는다 (비회원 세션 구현 때 추가). 요청 `{ email, password }`.
+
+```json
+200 OK
+{ "accessToken": "eyJ…", "expiresIn": 900, "user": { "publicId": "usr_8Kd2xQ0aZp", "email": "kim@example.com", "role": "CUSTOMER", "name": "김오리" } }
+```
+
+- 쿠키: `refresh_token`(14일, `Path=/api/v1/auth`), `trusted_device_{이메일 해시}`(90일, 같은 경로). 둘 다 httpOnly·Secure·SameSite=Strict
 
 **실패 제한** (계정은 잠그지 않음)
+- 한도(15분 창): IP 30회 · (이메일, IP) 5회 · 이메일 10회 · 신뢰 기기 10회. 한도에 닿는 시도부터 다음 시도를 30초 거부하고, 거부가 끝난 뒤 첫 시도는 다시 확인한다. 또 실패하면 거부 시간을 두 배씩(최대 5분)
 - IP·(이메일, IP) 단위 한도를 넘으면 최대 5분 동안 `429 RATE_LIMITED`. 이메일 단위 한도를 넘으면 **신뢰 기기 쿠키**가 없는 시도만 `429` (신뢰 기기 = 전에 이 계정으로 로그인에 성공한 브라우저. 계정 `publicId`·`tokenVersion`에 묶인다)
 - 실패 수는 비밀번호 확인 전에 먼저 올린다 → 동시 요청으로 한도를 넘기지 못한다
 
@@ -196,7 +214,7 @@ sequenceDiagram
 
 ### `POST /auth/refresh` — accessToken 재발급
 
-accessToken을 다시 발급하고 refresh 토큰을 교체한다.
+accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이 `refresh_token` 쿠키로 보낸다. 응답 `{ accessToken, expiresIn }` + 새 `refresh_token` 쿠키.
 
 - 로그인 묶음 행을 잠근다. 묶음이 폐기됐으면 `401 UNAUTHORIZED`. 토큰의 발급 시점 `tokenVersion`이 현재 값과 다르면(비밀번호 재설정·역할 변경 등과 동시에 발급된 토큰 포함) 그 묶음을 폐기하고 `401 UNAUTHORIZED`
 - 이미 교체에 쓴 토큰이 30초 안에 다시 오면(탭 동시 갱신) 폐기하지 않고 `401 REFRESH_TOKEN_ROTATED` → 프론트가 한 번 다시 시도. 이 유예는 **토큰당 1번**. 또 오거나 30초가 지나 다시 오면 탈취로 보고 그 로그인 묶음 전체를 폐기 → `401 UNAUTHORIZED`
@@ -207,6 +225,8 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다.
 ### `POST /auth/logout` — 로그아웃
 
 현재 refresh 토큰의 로그인 묶음(`family_id`) 전체를 폐기한다. 묶음 행을 잠가 동시 교체로 새로 생긴 토큰까지 막는다. 이미 교체에 쓴 토큰으로 와도 같은 묶음을 끊으므로, 탈취한 쪽이 먼저 교체했어도 함께 끊긴다.
+
+- 응답 `204`, `refresh_token` 쿠키를 지운다. 쿠키가 없거나 모르는 토큰이어도 `204`
 
 ### `POST /auth/accept-invite` — 초대 수락
 
@@ -220,6 +240,9 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다.
 ### `GET /me` · `PATCH /me` — 내 정보
 
 `PATCH`(P1)는 이름·회사명·연락처만 수정한다.
+
+- `GET /me` 응답: `{ publicId, email, role, name, companyName, phone }`
+- Authorization 헤더가 없으면 `401 LOGIN_REQUIRED`, 토큰이 만료·무효이거나 `tokenVersion`이 다르면 `401 UNAUTHORIZED`
 
 ### `DELETE /me` — 탈퇴 (P1)
 
