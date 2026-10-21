@@ -10,16 +10,17 @@ import { randomUUID } from 'node:crypto';
 import { eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
+import type { Tx } from '../../common/idempotency.service';
+import {
+  policySnapshotSchema,
+  type PolicySnapshot,
+} from '../../policy/policy.schema';
 import * as schema from '../schema';
 import {
   buildPolicySettings,
   policyFileSchema,
   type PolicyFile,
 } from './policy-file';
-
-type Tx = Parameters<
-  Parameters<ReturnType<typeof drizzle>['transaction']>[0]
->[0];
 
 type FinishSnapshot = {
   code: string;
@@ -94,103 +95,100 @@ export async function importPolicy(
     .where(eq(schema.pricingPolicies.version, file.policy_version));
   if (existing.length > 0) return 'skipped';
 
-  const snap = toSnapshot(file);
+  // 관리 API가 저장하는 형식과 같은 규칙으로 검증한 뒤 넣는다
+  const snap = policySnapshotSchema.parse(toSnapshot(file));
+  await writePolicySnapshot(tx, snap, {
+    changeNote: '더미 정책 파일 가져오기',
+    effectiveFrom: file.effective_from
+      ? new Date(file.effective_from)
+      : undefined,
+  });
+  return 'inserted';
+}
 
+/**
+ * 스냅샷 전체를 편집용 테이블에 반영하고 새 버전을 ACTIVE로 추가한다 (docs/erd.md 8.2). 시드와 정책 관리 API가 함께 쓴다.
+ * 호출하는 쪽이 같은 트랜잭션에서 이전 ACTIVE 행을 잠가 두어야 한다 (시드는 한 번만 돌아 잠그지 않음)
+ */
+export async function writePolicySnapshot(
+  tx: Tx,
+  snap: PolicySnapshot,
+  meta: {
+    changeNote?: string | undefined;
+    publishedBy?: string | undefined;
+    effectiveFrom?: Date | undefined;
+  },
+): Promise<{ version: string; effectiveFrom: Date }> {
   // 마스터: code 기준 upsert (정책을 다시 넣어도 id가 바뀌지 않음)
   for (const m of snap.machineProfiles) {
+    const row = {
+      ...m,
+      layerHeightsMm: m.layerHeightsMm.map(String),
+      defaultLayerHeightMm: String(m.defaultLayerHeightMm),
+    };
     await tx
       .insert(schema.machineProfiles)
-      .values({
-        id: randomUUID(),
-        ...m,
-        layerHeightsMm: m.layerHeightsMm.map(String),
-        defaultLayerHeightMm: String(m.defaultLayerHeightMm),
-      })
-      .onConflictDoUpdate({
-        target: schema.machineProfiles.code,
-        set: {
-          name: m.name,
-          buildXMm: m.buildXMm,
-          buildYMm: m.buildYMm,
-          buildZMm: m.buildZMm,
-          setupSeconds: m.setupSeconds,
-          hourlyRateKrw: m.hourlyRateKrw,
-          layerHeightsMm: m.layerHeightsMm.map(String),
-          defaultLayerHeightMm: String(m.defaultLayerHeightMm),
-          active: m.active,
-        },
-      });
+      .values({ id: randomUUID(), ...row })
+      .onConflictDoUpdate({ target: schema.machineProfiles.code, set: row });
   }
   for (const f of snap.finishes) {
+    const row = { ...f, overhangMultiplier: String(f.overhangMultiplier) };
     await tx
       .insert(schema.finishes)
-      .values({
-        id: randomUUID(),
-        ...f,
-        overhangMultiplier: String(f.overhangMultiplier),
-      })
-      .onConflictDoUpdate({
-        target: schema.finishes.code,
-        set: { ...f, overhangMultiplier: String(f.overhangMultiplier) },
-      });
+      .values({ id: randomUUID(), ...row })
+      .onConflictDoUpdate({ target: schema.finishes.code, set: row });
   }
+  const finishIds = new Map(
+    (
+      await tx
+        .select({ id: schema.finishes.id, code: schema.finishes.code })
+        .from(schema.finishes)
+    ).map((r) => [r.code, r.id]),
+  );
   for (const m of snap.materials) {
-    const { finishesAllowed, ...row } = m;
-    await tx
-      .insert(schema.materials)
-      .values({
-        id: randomUUID(),
-        ...row,
-        densityGCm3: String(row.densityGCm3),
-        supportFactor: String(row.supportFactor),
-        minWallMm: String(row.minWallMm),
-      })
-      .onConflictDoUpdate({
-        target: schema.materials.code,
-        set: {
-          ...row,
-          densityGCm3: String(row.densityGCm3),
-          supportFactor: String(row.supportFactor),
-          minWallMm: String(row.minWallMm),
-        },
-      });
-    // 허용 후공정은 파일 내용으로 교체
+    const { finishesAllowed, ...rest } = m;
+    const row = {
+      ...rest,
+      densityGCm3: String(rest.densityGCm3),
+      supportFactor: String(rest.supportFactor),
+      minWallMm: String(rest.minWallMm),
+    };
     const [material] = await tx
-      .select({ id: schema.materials.id })
-      .from(schema.materials)
-      .where(eq(schema.materials.code, m.code));
-    if (!material) throw new Error(`재질 ${m.code}를 저장하지 못함`); // 바로 위 upsert 직후라 항상 있음
+      .insert(schema.materials)
+      .values({ id: randomUUID(), ...row })
+      .onConflictDoUpdate({ target: schema.materials.code, set: row })
+      .returning({ id: schema.materials.id });
+    if (!material) throw new Error(`재질 ${m.code}를 저장하지 못함`); // upsert는 항상 1행을 돌려줌
+    // 허용 후공정은 스냅샷 내용으로 교체
     await tx
       .delete(schema.materialFinishes)
       .where(eq(schema.materialFinishes.materialId, material.id));
+    const missing = finishesAllowed.filter((c) => !finishIds.has(c));
+    if (missing.length > 0) {
+      throw new Error(
+        `재질 ${m.code}의 허용 후공정에 없는 코드: ${missing.join(', ')}`,
+      );
+    }
     if (finishesAllowed.length > 0) {
-      const finishRows = await tx
-        .select({ id: schema.finishes.id, code: schema.finishes.code })
-        .from(schema.finishes);
-      const byCode = new Map(finishRows.map((r) => [r.code, r.id]));
-      const missing = finishesAllowed.filter((c) => !byCode.has(c));
-      if (missing.length > 0) {
-        throw new Error(
-          `재질 ${m.code}의 허용 후공정에 없는 코드: ${missing.join(', ')}`,
-        );
-      }
       await tx.insert(schema.materialFinishes).values(
         finishesAllowed.map((code) => ({
           materialId: material.id,
-          finishId: byCode.get(code)!,
+          finishId: finishIds.get(code)!,
         })),
       );
     }
   }
 
   for (const [key, value] of Object.entries(snap.settings)) {
+    const set = {
+      value,
+      updatedBy: meta.publishedBy ?? null,
+      updatedAt: sql`now()`,
+    };
     await tx
       .insert(schema.policySettings)
-      .values({ key: key as keyof typeof snap.settings, value })
-      .onConflictDoUpdate({
-        target: schema.policySettings.key,
-        set: { value, updatedAt: sql`now()` },
-      });
+      .values({ key: key as keyof typeof snap.settings, ...set })
+      .onConflictDoUpdate({ target: schema.policySettings.key, set });
   }
 
   // 활성 정책은 최대 1개: 이전 ACTIVE를 RETIRED로 바꾸고 새 버전을 ACTIVE로 (같은 트랜잭션)
@@ -198,17 +196,23 @@ export async function importPolicy(
     .update(schema.pricingPolicies)
     .set({ status: 'RETIRED' })
     .where(eq(schema.pricingPolicies.status, 'ACTIVE'));
-  await tx.insert(schema.pricingPolicies).values({
-    id: randomUUID(),
-    version: file.policy_version,
-    status: 'ACTIVE',
-    snapshot: snap,
-    changeNote: '더미 정책 파일 가져오기',
-    effectiveFrom: file.effective_from
-      ? new Date(file.effective_from)
-      : new Date(),
-  });
-  return 'inserted';
+  const [inserted] = await tx
+    .insert(schema.pricingPolicies)
+    .values({
+      id: randomUUID(),
+      version: snap.version,
+      status: 'ACTIVE',
+      snapshot: snap,
+      changeNote: meta.changeNote ?? null,
+      publishedBy: meta.publishedBy ?? null,
+      ...(meta.effectiveFrom && { effectiveFrom: meta.effectiveFrom }),
+    })
+    .returning({
+      version: schema.pricingPolicies.version,
+      effectiveFrom: schema.pricingPolicies.effectiveFrom,
+    });
+  if (!inserted) throw new Error('정책 버전을 저장하지 못함');
+  return inserted;
 }
 
 async function main(): Promise<void> {
