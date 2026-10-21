@@ -1,3 +1,4 @@
+import 'client-only'; // 로그인 토큰을 쓰는 요청이라 브라우저에서만 (access-token.ts 참고)
 import { isApiError } from './api-error';
 import { getAccessToken, refreshAccessToken } from './access-token';
 import { readBody, send } from './http';
