@@ -96,9 +96,14 @@ describe('더미 정책 파일 → 테이블 형식', () => {
 
   it('정책 설정 6개 키를 만들고 설계 기본값(적재 간격·레진 탱크·검토 기준)을 채운다', () => {
     const settings = buildPolicySettings(sample);
-    expect(Object.keys(settings).sort()).toEqual(
-      ['CALENDAR', 'DFM', 'ORDER', 'PRICING', 'RAG', 'REVIEW'].sort(),
-    );
+    expect(Object.keys(settings).sort((a, b) => a.localeCompare(b))).toEqual([
+      'CALENDAR',
+      'DFM',
+      'ORDER',
+      'PRICING',
+      'RAG',
+      'REVIEW',
+    ]);
     expect(settings.PRICING).toMatchObject({
       nesting_gap_mm: 5,
       default_machine_code: 'SLA_F4',
