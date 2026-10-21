@@ -7,6 +7,7 @@ import { DrizzleModule } from './db/drizzle.module';
 import { HealthModule } from './health/health.module';
 import { OrdersModule } from './orders/orders.module';
 import { PolicyModule } from './policy/policy.module';
+import { ReviewModule } from './review/review.module';
 
 @Module({
   imports: [
@@ -22,6 +23,7 @@ import { PolicyModule } from './policy/policy.module';
     HealthModule,
     OrdersModule.withAuth(),
     PolicyModule,
+    ReviewModule,
   ],
 })
 export class AppModule {}
