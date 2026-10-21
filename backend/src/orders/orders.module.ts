@@ -10,6 +10,7 @@ import { OrderCreationService } from './order-creation.service';
 import { OrdersController } from './orders.controller';
 import { OrderPaymentService } from './order-payment.service';
 import { OrderPaymentsController } from './order-payments.controller';
+import { OrderPaymentHistoryService } from './order-payment-history.service';
 
 @Module({
   controllers: [OrdersController, OrderPaymentsController],
@@ -17,6 +18,7 @@ import { OrderPaymentsController } from './order-payments.controller';
     OrderStatusService,
     OrderCreationService,
     OrderPaymentService,
+    OrderPaymentHistoryService,
     { provide: OrderAuthentication, useClass: UnconfiguredOrderAuthentication },
   ],
 })
