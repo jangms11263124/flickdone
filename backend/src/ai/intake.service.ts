@@ -6,7 +6,7 @@ import {
   type Attempt,
   type IntakeInput,
 } from './intake.types';
-import { toProposal } from './intake-adapter';
+import { toProposal } from './intake-diagnostics';
 import { validateExtraction } from './intake-validation';
 
 @Injectable()
@@ -36,12 +36,11 @@ export class AiIntakeService {
           schemaValid: true,
           error: null,
         });
-        const converted = toProposal(raw, input);
         return {
-          ...converted.proposal,
+          ...toProposal(raw, input),
           rawOutput,
           attempts,
-          manualInputRequired: converted.requiresConfirmation,
+          manualInputRequired: false,
         };
       } catch {
         // 외부 예외의 message·응답 본문은 URL·키를 포함할 수 있어 저장하지 않는다.

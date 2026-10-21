@@ -242,6 +242,209 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
     });
   });
 
+  it('재질만 변경해 충돌하면 보류하고 유효 대안을 고객 PATCH로 적용한다', async () => {
+    const f = await fixture({
+      current: {
+        materialCode: 'STD_GREY',
+        quantity: 1,
+        finishCodes: ['PAINTING'],
+      },
+    });
+    const response = await interpret(f.token, f.quote.quoteNo).expect(200);
+    const proposal = response.body as Reply;
+    expect(proposal.items[0]?.fields).toEqual({ quantity: 2 });
+    const choice = proposal.conflicts
+      .flatMap((conflict) => conflict.choices)
+      .find(
+        (choice) =>
+          choice.fields.materialCode === 'CLEAR' &&
+          choice.fields.finishCodes?.length === 0,
+      );
+    expect(choice).toBeDefined();
+    await request(app.getHttpServer())
+      .patch(`/api/v1/quotes/${f.quote.quoteNo}/items/1`)
+      .auth(f.token, { type: 'bearer' })
+      .send({ materialCode: 'CLEAR' })
+      .expect(400);
+    const applied = await request(app.getHttpServer())
+      .patch(`/api/v1/quotes/${f.quote.quoteNo}/items/1`)
+      .auth(f.token, { type: 'bearer' })
+      .send(choice!.fields)
+      .expect(200);
+    expect((applied.body as QuoteReply).items[0]?.options).toMatchObject({
+      materialCode: 'CLEAR',
+      finishCodes: [],
+    });
+  });
+
+  it('되물음의 질문·이번 답변·최신 고객 옵션을 다음 해석 입력으로 전달한다', async () => {
+    const f = await fixture();
+    complete.mockImplementationOnce((input) => {
+      calls.push(structuredClone(input));
+      const raw = extract(input);
+      raw.items[0]!.quantity = null;
+      raw.items[0]!.raw_fields.quantity = null;
+      return Promise.resolve(output(raw));
+    });
+    const first = await interpret(f.token, f.quote.quoteNo).expect(200);
+    expect((first.body as Reply).missing).toContainEqual({
+      itemNo: 1,
+      field: 'quantity',
+    });
+    await request(app.getHttpServer())
+      .patch(`/api/v1/quotes/${f.quote.quoteNo}/items/1`)
+      .auth(f.token, { type: 'bearer' })
+      .send({ materialCode: 'STD_GREY', quantity: 7, finishCodes: ['SANDING'] })
+      .expect(200);
+    complete.mockImplementationOnce((input) => {
+      calls.push(structuredClone(input));
+      return Promise.resolve(
+        output({
+          intent: 'ORDER_REQUEST',
+          items: input.items.map(
+            (item) =>
+              intakeExtraction({
+                file_ref: item.fileRef,
+                material: null,
+                quantity: null,
+                raw_fields: {
+                  material: null,
+                  quantity: null,
+                  finishes: null,
+                  due: null,
+                },
+              }).items[0]!,
+          ),
+          issues: [],
+          clarification_questions: [],
+        }),
+      );
+    });
+    const second = await interpret(
+      f.token,
+      f.quote.quoteNo,
+      '수량은 직접 수정했습니다',
+    ).expect(200);
+    expect(calls[1]?.items[0]?.current).toMatchObject({
+      materialCode: 'STD_GREY',
+      quantity: 7,
+      finishCodes: ['SANDING'],
+    });
+    expect(calls[1]?.history.find((entry) => entry.round === 1)).toMatchObject({
+      round: 1,
+      answer: '수량은 직접 수정했습니다',
+    });
+    expect(
+      calls[1]?.history
+        .find((entry) => entry.round === 1)
+        ?.questions.some((question) => question.includes('수량')),
+    ).toBe(true);
+    expect((second.body as Reply).missing).toEqual([]);
+  });
+
+  it('두 번 미해결이면 DRAFT를 유지하면서 needsReview를 저장하고 자동 호출을 멈춘다', async () => {
+    const f = await fixture();
+    complete.mockImplementation((input) =>
+      Promise.resolve(
+        output({
+          ...extract(input),
+          items: extract(input).items.map((item) => ({
+            ...item,
+            material: null,
+            quantity: null,
+            raw_fields: {
+              material: null,
+              quantity: null,
+              finishes: null,
+              due: null,
+            },
+          })),
+        }),
+      ),
+    );
+    const first = await interpret(f.token, f.quote.quoteNo).expect(200);
+    expect((first.body as Reply).needsReview).toBe(false);
+    const second = await interpret(
+      f.token,
+      f.quote.quoteNo,
+      '아직 모르겠습니다',
+    ).expect(200);
+    expect((second.body as Reply).needsReview).toBe(true);
+    const third = await interpret(f.token, f.quote.quoteNo, '모릅니다').expect(
+      200,
+    );
+    expect((third.body as Reply).roundLimitReached).toBe(true);
+    expect(complete).toHaveBeenCalledTimes(2);
+    const saved = await request(app.getHttpServer())
+      .get(`/api/v1/quotes/${f.quote.quoteNo}`)
+      .auth(f.token, { type: 'bearer' })
+      .expect(200);
+    expect(saved.body as QuoteReply).toMatchObject({
+      status: 'DRAFT',
+      needsReview: true,
+    });
+  });
+
+  it('재시도 실패를 회차와 구분해 기록하고 실패 2회차에 검토 표시한다', async () => {
+    const f = await fixture();
+    complete.mockRejectedValue(new Error('private transport detail'));
+    const first = await interpret(f.token, f.quote.quoteNo).expect(200);
+    expect(first.body as Reply).toMatchObject({
+      round: 1,
+      manualInputRequired: true,
+      needsReview: false,
+    });
+    const second = await interpret(f.token, f.quote.quoteNo).expect(200);
+    expect(second.body as Reply).toMatchObject({
+      round: 2,
+      manualInputRequired: true,
+      needsReview: true,
+    });
+    const [quote] = await context.db
+      .select()
+      .from(s.quotes)
+      .where(eq(s.quotes.quoteNo, f.quote.quoteNo));
+    const logs = await context.db
+      .select()
+      .from(s.aiCallLogs)
+      .where(eq(s.aiCallLogs.quoteId, quote!.id));
+    expect(logs.map((log) => `${log.round}:${log.attemptNo}`).sort()).toEqual([
+      '1:1',
+      '1:2',
+      '2:1',
+      '2:2',
+    ]);
+    expect(logs.every((log) => log.schemaValid === false)).toBe(true);
+  });
+
+  it('정책 키워드로 검토 표시하고 입력·출력 개인정보를 가린다', async () => {
+    const f = await fixture();
+    complete.mockImplementation((input) => {
+      const raw = extract(input);
+      raw.items[0]!.raw_fields.quantity = '2개 010-1234-5678';
+      return Promise.resolve(output(raw));
+    });
+    const response = await interpret(
+      f.token,
+      f.quote.quoteNo,
+      '의료 인증용 2개 010-1234-5678 a@example.invalid',
+    ).expect(200);
+    expect((response.body as Reply).needsReview).toBe(true);
+    expect((response.body as Reply).flaggedKeywords).toEqual(
+      expect.arrayContaining(['의료', '인증']),
+    );
+    const [quote] = await context.db
+      .select()
+      .from(s.quotes)
+      .where(eq(s.quotes.quoteNo, f.quote.quoteNo));
+    const [log] = await context.db
+      .select()
+      .from(s.aiCallLogs)
+      .where(eq(s.aiCallLogs.quoteId, quote!.id));
+    expect(log?.inputText).not.toMatch(/010-1234|a@example/);
+    expect(log?.rawOutput).not.toContain('010-1234');
+  });
+
   it('여러 품목의 번호·파일 대응을 서버 조회값으로 제한한다', async () => {
     const f = await fixture({ files: 2 });
     const response = await interpret(f.token, f.quote.quoteNo).expect(200);
