@@ -424,6 +424,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 
 - `GET /materials`: 재질마다 허용 후공정, 선택 가능한 레이어 두께(`layerHeightsMm`), 최소 벽 두께(`minWallMm`). 레이어 두께 기본 0.1, 0.05를 지원하는 재질만 "고정밀"로 노출한다
 - `GET /finishes`: 필수 여부 포함
+- 둘 다 ACTIVE 정책 버전 기준이고 원가 값(단가·밀도·서포트 계수 등)은 내보내지 않는다. 형식: `{ "items": [...] }`
 
 ## 5. 견적·품목
 
@@ -997,6 +998,14 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 
 저장 요청 1번 = 정책 버전 1개. 모든 수정 요청에 `baseVersion` 필수, 현재 버전과 다르면 `409 POLICY_VERSION_CONFLICT`. 삭제 API는 두지 않고 재질·후공정·장비는 `active: false`로 비활성화만 한다.
 
+- 본문: `{ baseVersion, changeNote?, ... }`. 항목은 `code`로 찾는다
+  - `POST`(추가)는 전체 필드, 이미 있는 `code`면 400. `active`를 생략하면 `true`
+  - `PATCH`(수정)는 `code` + 바꿀 필드만, 없는 `code`면 400. `PATCH /admin/policy`도 수정만 한다
+  - 같은 요청 안에 같은 `code`가 두 번 나오면 400
+- 응답: 저장된 새 정책 전체 (`GET /admin/policy`와 같은 형식). 응답의 `version`이 다음 수정의 `baseVersion`
+- 버전 이름은 저장 시각(UTC ISO 8601, 예 `2026-10-21T05:12:33.123Z`)
+- 멱등성 키는 쓰지 않는다. 같은 저장을 다시 보내면 `baseVersion`이 달라져 409
+
 **저장 시 검증** (어기면 `400 VALIDATION_FAILED`)
 - 모든 활성 재질의 허용 후공정에 필수 후공정이 들어 있는지
 - 필수 후공정이 활성인지 (필수 후공정은 비활성화 불가)
@@ -1007,7 +1016,7 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 
 ### `PATCH /admin/settings/{key}` — 설정 수정
 
-`key`: `PRICING` `RAG` `DFM` `REVIEW` `CALENDAR` `ORDER`. 키별 항목은 [ERD 설계서](./erd.md) 8 마스터·정책. `REVIEW`(검토 조건 설정)는 P1, 나머지는 P0.
+본문 `{ baseVersion, changeNote?, value }`. `value`는 그 키의 값 **전체**로 교체한다(부분 병합 없음). `key`: `PRICING` `RAG` `DFM` `REVIEW` `CALENDAR` `ORDER`. 키별 항목은 [ERD 설계서](./erd.md) 8 마스터·정책. `REVIEW`(검토 조건 설정)는 P1, 나머지는 P0.
 
 ### 통계 — `/admin/stats/summary`, `/admin/stats/timeseries` (P1)
 
