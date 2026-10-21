@@ -1,0 +1,206 @@
+import { HttpStatus, Inject, Injectable } from '@nestjs/common';
+import { eq, sql } from 'drizzle-orm';
+import type { Request } from 'express';
+import { ApiError } from '../common/api-error';
+import { IdempotencyService } from '../common/idempotency.service';
+import type { IdempotentResponse, Tx } from '../common/idempotency.service';
+import { uuidv7 } from '../common/uuid';
+import { parseBody } from '../common/validation';
+import { DRIZZLE } from '../db/drizzle.module';
+import type { Db } from '../db/drizzle.module';
+import { notifications, orders, payments, users } from '../db/schema';
+import { OrderAuthentication } from './order-authentication';
+import type { OrderActor } from './order-authentication';
+import { orderPaymentSchema } from './order-payment.schema';
+import type {
+  ConfirmOrderPayment,
+  OrderPaymentConfirmed,
+} from './order-payment.schema';
+
+type Account = typeof users.$inferSelect;
+type Order = typeof orders.$inferSelect;
+
+function assertActiveActor(account: Account | undefined, actor: OrderActor) {
+  if (
+    account?.status !== 'ACTIVE' ||
+    account.deletedAt ||
+    account.role !== actor.role ||
+    account.tokenVersion !== actor.tokenVersion
+  ) {
+    throw new ApiError(
+      HttpStatus.UNAUTHORIZED,
+      'UNAUTHORIZED',
+      '인증이 필요합니다',
+    );
+  }
+}
+
+export function assertOrderPaymentAllowed(
+  order: Pick<Order, 'status' | 'paymentStatus' | 'totalKrw' | 'vatKrw'>,
+  amountKrw: number,
+) {
+  if (order.status === 'CANCELLED' || order.status === 'REJECTED') {
+    throw new ApiError(
+      HttpStatus.CONFLICT,
+      'INVALID_STATUS_TRANSITION',
+      '취소·반려된 주문의 입금을 확인할 수 없습니다',
+    );
+  }
+  if (order.paymentStatus !== 'UNPAID') {
+    throw new ApiError(
+      HttpStatus.CONFLICT,
+      'PAYMENT_ALREADY_CONFIRMED',
+      '이미 결제가 확인된 주문입니다',
+    );
+  }
+  const chargeAmount = order.totalKrw + order.vatKrw;
+  if (
+    !Number.isSafeInteger(order.totalKrw) ||
+    !Number.isSafeInteger(order.vatKrw) ||
+    !Number.isSafeInteger(chargeAmount)
+  ) {
+    throw new TypeError('주문의 청구 금액을 안전하게 처리할 수 없습니다.');
+  }
+  if (amountKrw !== chargeAmount) {
+    // 주문 데이터에 따라 달라지는 오류이므로 멱등성 응답으로 저장하지 않는다.
+    throw new ApiError(
+      HttpStatus.BAD_REQUEST,
+      'PAYMENT_AMOUNT_MISMATCH',
+      '입금액이 주문의 부가세 포함 청구 금액과 다릅니다',
+    );
+  }
+}
+
+@Injectable()
+export class OrderPaymentService {
+  constructor(
+    @Inject(DRIZZLE) private readonly db: Db,
+    private readonly authentication: OrderAuthentication,
+    private readonly idempotency: IdempotencyService,
+  ) {}
+
+  async confirm(
+    request: Request,
+    orderNo: string,
+    body: unknown,
+  ): Promise<IdempotentResponse> {
+    const actor = await this.authentication.authenticate(request);
+    const [account] = await this.db
+      .select()
+      .from(users)
+      .where(eq(users.id, actor.userId));
+    // 이미 저장된 응답을 재생할 때도 현재 계정·권한을 확인한다.
+    assertActiveActor(account, actor);
+    if (actor.role !== 'OPERATOR' && actor.role !== 'ADMIN') {
+      throw new ApiError(
+        HttpStatus.FORBIDDEN,
+        'FORBIDDEN',
+        '결제 확인 권한이 없습니다',
+      );
+    }
+    const [target] = await this.db
+      .select({ id: orders.id })
+      .from(orders)
+      .where(eq(orders.orderNo, orderNo));
+    if (!target) throw notFound();
+
+    return this.idempotency.execute(
+      {
+        scope: { type: 'USER', id: actor.userId },
+        key: request.get('Idempotency-Key'),
+        required: false,
+        method: request.method,
+        path: request.path,
+        body,
+      },
+      async (tx) => {
+        const command = parseBody(orderPaymentSchema, body);
+        const [lockedAccount] = await tx
+          .select()
+          .from(users)
+          .where(eq(users.id, actor.userId))
+          .for('share');
+        assertActiveActor(lockedAccount, actor);
+        const [order] = await tx
+          .select()
+          .from(orders)
+          .where(eq(orders.id, target.id))
+          .for('update');
+        if (!order) throw notFound();
+        assertOrderPaymentAllowed(order, command.amountKrw);
+        return {
+          status: HttpStatus.CREATED,
+          body: await this.recordPayment(tx, order, actor, command),
+        };
+      },
+    );
+  }
+
+  private async recordPayment(
+    tx: Tx,
+    order: Order,
+    actor: OrderActor,
+    command: ConfirmOrderPayment,
+  ): Promise<OrderPaymentConfirmed> {
+    const [customer] = await tx
+      .select({ email: users.email })
+      .from(users)
+      .where(eq(users.id, order.customerId));
+    if (!customer) throw new Error('주문의 고객 정보를 찾을 수 없습니다.');
+    const clock = await tx.execute<{ now: string }>(
+      sql`SELECT clock_timestamp()::text AS now`,
+    );
+    const timestamp = clock.rows[0]?.now;
+    if (!timestamp) throw new Error('DB 시각을 확인할 수 없습니다.');
+    const now = new Date(timestamp);
+    const paymentId = uuidv7();
+    const paidAt = new Date(command.paidAt);
+    await tx.insert(payments).values({
+      id: paymentId,
+      orderId: order.id,
+      kind: 'PAYMENT',
+      purpose: 'ORDER',
+      provider: 'MANUAL',
+      status: 'SUCCEEDED',
+      amountKrw: command.amountKrw,
+      currency: order.currency,
+      method: command.method,
+      memo: command.memo ?? null,
+      confirmedBy: actor.userId,
+      occurredAt: paidAt,
+      createdAt: now,
+    });
+    await tx
+      .update(orders)
+      .set({ paymentStatus: 'PAID', updatedAt: now })
+      .where(eq(orders.id, order.id));
+    await tx.insert(notifications).values({
+      id: uuidv7(),
+      userId: order.customerId,
+      orderId: order.id,
+      channel: 'EMAIL',
+      template: 'PAYMENT_CONFIRMED',
+      recipientEmail: customer.email,
+      dedupeKey: `PAYMENT:${paymentId}`,
+      status: 'PENDING',
+    });
+    return {
+      orderNo: order.orderNo,
+      status: order.status,
+      paymentStatus: 'PAID',
+      currency: order.currency,
+      amountKrw: command.amountKrw,
+      method: command.method,
+      paidAt: paidAt.toISOString(),
+      confirmedAt: now.toISOString(),
+    };
+  }
+}
+
+function notFound() {
+  return new ApiError(
+    HttpStatus.NOT_FOUND,
+    'NOT_FOUND',
+    '주문을 찾을 수 없습니다',
+  );
+}
