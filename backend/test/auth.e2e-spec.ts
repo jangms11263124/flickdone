@@ -10,6 +10,7 @@ import {
   refreshResponseSchema,
   sessionResponseSchema,
 } from '../src/auth/auth.controller';
+import { CSRF_HEADER } from '../src/auth/csrf.guard';
 import type { ErrorBody } from '../src/common/api-error';
 
 /**
@@ -54,10 +55,16 @@ describeIfDb('인증 API (e2e)', () => {
       .send({ email: address, password: pw });
     return cookie ? req.set('Cookie', cookie) : req;
   };
+  // 쿠키로 인증하는 API는 CSRF 헤더가 필요 (docs/api.md 2장 CSRF)
   const refresh = (token: string) =>
     request(app.getHttpServer())
       .post('/api/v1/auth/refresh')
+      .set(CSRF_HEADER, 'XMLHttpRequest')
       .set('Cookie', `refresh_token=${token}`);
+  const logout = () =>
+    request(app.getHttpServer())
+      .post('/api/v1/auth/logout')
+      .set(CSRF_HEADER, 'XMLHttpRequest');
 
   beforeAll(async () => {
     /* eslint-disable @typescript-eslint/no-require-imports */
@@ -232,13 +239,36 @@ describeIfDb('인증 API (e2e)', () => {
       await signup(email('logout')).expect(201),
       'refresh_token',
     )!;
-    const res = await request(app.getHttpServer())
-      .post('/api/v1/auth/logout')
+    const res = await logout()
       .set('Cookie', `refresh_token=${token}`)
       .expect(204);
     expect(cookieValue(res, 'refresh_token')).toBe('');
     expect(code(await refresh(token).expect(401))).toBe('UNAUTHORIZED');
-    await request(app.getHttpServer()).post('/api/v1/auth/logout').expect(204); // 쿠키 없어도 204
+    await logout().expect(204); // 쿠키 없어도 204
+  });
+
+  it('CSRF 헤더가 없거나 비면 refresh·logout은 403 FORBIDDEN이고 토큰은 그대로 쓸 수 있다', async () => {
+    const token = cookieValue(
+      await signup(email('csrf')).expect(201),
+      'refresh_token',
+    )!;
+    const server = app.getHttpServer();
+    const cookie = `refresh_token=${token}`;
+    for (const path of ['/api/v1/auth/refresh', '/api/v1/auth/logout']) {
+      const missing = await request(server)
+        .post(path)
+        .set('Cookie', cookie)
+        .expect(403);
+      expect(code(missing)).toBe('FORBIDDEN');
+      expect(setCookieNames(missing)).toEqual([]);
+      await request(server)
+        .post(path)
+        .set(CSRF_HEADER, '')
+        .set('Cookie', cookie)
+        .expect(403);
+    }
+    // 막힌 요청은 토큰을 교체·폐기하지 않았다
+    await refresh(token).expect(200);
   });
 
   it('(이메일, IP) 단위 5번 실패 뒤에는 비밀번호를 확인하지 않고 429 LOGIN_THROTTLED', async () => {

@@ -32,6 +32,7 @@ import {
 } from './auth.constants';
 import { AuthGuard, CurrentUser, type AuthUser } from './auth.guard';
 import { AuthService, type Cookie, type SessionResult } from './auth.service';
+import { RequireCsrfHeader } from './csrf.guard';
 
 const email = z
   .string()
@@ -136,6 +137,7 @@ export class AuthController {
   @Post('auth/refresh')
   @HttpCode(200)
   @ApiCookieAuth('refresh_token')
+  @RequireCsrfHeader()
   @ApiOkResponse({
     description: '새 refresh 쿠키 발급',
     schema: openApiSchema(refreshResponseSchema, 'output'),
@@ -156,6 +158,7 @@ export class AuthController {
   @Post('auth/logout')
   @HttpCode(204)
   @ApiCookieAuth('refresh_token')
+  @RequireCsrfHeader()
   @ApiNoContentResponse({
     description: '로그인 묶음 폐기, 쿠키 삭제. 쿠키가 없어도 204',
   })

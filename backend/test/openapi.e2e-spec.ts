@@ -19,6 +19,7 @@ type OperationDoc = {
   };
   responses: Record<string, { content?: Record<string, { schema: unknown }> }>;
   security?: Record<string, unknown>[];
+  parameters?: { name: string; in: string; required?: boolean }[];
 };
 
 describe('OpenAPI 문서 (e2e)', () => {
@@ -114,6 +115,20 @@ describe('OpenAPI 문서 (e2e)', () => {
       '/api/v1/orders/{orderNo}/status-events',
     ]) {
       expect(doc.paths[path]?.post?.requestBody).toBeDefined();
+    }
+  });
+
+  it('쿠키로 인증하는 API는 CSRF 헤더(필수)와 403이 문서에 있다', () => {
+    for (const path of ['/api/v1/auth/refresh', '/api/v1/auth/logout']) {
+      const op = doc.paths[path]?.post;
+      expect(op?.parameters).toContainEqual(
+        expect.objectContaining({
+          name: 'X-Requested-With',
+          in: 'header',
+          required: true,
+        }),
+      );
+      expect(op?.responses['403']).toBeDefined();
     }
   });
 

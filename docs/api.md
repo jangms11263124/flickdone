@@ -222,13 +222,14 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 - 이미 교체에 쓴 토큰이 30초 안에 다시 오면(탭 동시 갱신) 폐기하지 않고 `401 REFRESH_TOKEN_ROTATED` → 프론트가 한 번 다시 시도. 이 유예는 **토큰당 1번**. 또 오거나 30초가 지나 다시 오면 탈취로 보고 그 로그인 묶음 전체를 폐기 → `401 UNAUTHORIZED`
 - 유예 안에서도 새 토큰은 주지 않는다. 첫 응답이 유실돼 쿠키가 바뀌지 않았다면 다시 로그인해야 한다(보안 우선)
 
-**에러**: `401 UNAUTHORIZED` · `401 REFRESH_TOKEN_ROTATED`
+**에러**: `401 UNAUTHORIZED` · `401 REFRESH_TOKEN_ROTATED` · `403 FORBIDDEN` (`X-Requested-With` 헤더 없음, [CSRF](#비회원-세션))
 
 ### `POST /auth/logout` — 로그아웃
 
 현재 refresh 토큰의 로그인 묶음(`family_id`) 전체를 폐기한다. 묶음 행을 잠가 동시 교체로 새로 생긴 토큰까지 막는다. 이미 교체에 쓴 토큰으로 와도 같은 묶음을 끊으므로, 탈취한 쪽이 먼저 교체했어도 함께 끊긴다.
 
 - 응답 `204`, `refresh_token` 쿠키를 지운다. 쿠키가 없거나 모르는 토큰이어도 `204`
+- `X-Requested-With` 헤더가 없으면 `403 FORBIDDEN` ([CSRF](#비회원-세션))
 
 ### `POST /auth/accept-invite` — 초대 수락
 
@@ -1075,7 +1076,7 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 | `401 LOGIN_REQUIRED` | Authorization 헤더 없이(비회원 포함) 회원 전용 API·로그인 필요 행위 요청. 예: 구매, 검토 대상 견적 받기·옵션 변경 | 프론트는 로그인 안내 |
 | `401 GUEST_SESSION_REQUIRED` | 로그인도 유효한 비회원 세션도 없이 비회원 가능 API(업로드 URL 발급 등) 요청 | `POST /guest-session` 후 다시 요청 |
 | `402 PAYMENT_FAILED` | 결제 실패 (실제 PG 연동 때, P2) | |
-| `403 FORBIDDEN` | 역할 권한 없음, 외부 시스템 허용 범위(`scopes`) 밖 | |
+| `403 FORBIDDEN` | 역할 권한 없음, 외부 시스템 허용 범위(`scopes`) 밖, 쿠키로 인증하는 요청에 `X-Requested-With` 헤더 없음 | |
 | `404 NOT_FOUND` | 리소스 없음. 남의 리소스, 외부 시스템 조회 범위 밖도 항상 `404` | |
 | `409 EMAIL_ALREADY_EXISTS` | 이미 가입된 이메일 | |
 | `409 GUEST_SESSION_NOT_CLAIMABLE` | 만료됐거나 닫힌 비회원 세션에서 가져오기 | |
