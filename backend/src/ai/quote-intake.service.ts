@@ -1,0 +1,796 @@
+import { createHash } from 'node:crypto';
+import { Inject, Injectable } from '@nestjs/common';
+import { and, asc, eq, gt, isNull, sql } from 'drizzle-orm';
+import type { Request } from 'express';
+import { z } from 'zod';
+import { RateLimitService } from '../auth/rate-limit.service';
+import { ApiError } from '../common/api-error';
+import { uuidv7 } from '../common/uuid';
+import { parseBody } from '../common/validation';
+import { DRIZZLE, type Db } from '../db/drizzle.module';
+import * as s from '../db/schema';
+import {
+  IntakeAuthentication,
+  type IntakeActor,
+} from './intake-authentication';
+import { maskIntakeLog } from './intake-log';
+import { AiIntakeService } from './intake.service';
+import {
+  emptyProposal,
+  validOptions,
+  PROMPT_VERSION,
+  type IntakeInput,
+  type Options,
+} from './intake.types';
+import {
+  commonPatchSchema,
+  interpretSchema,
+  itemCreateSchema,
+  optionPatchSchema,
+  quoteCreateSchema,
+} from './quote-intake.schema';
+
+type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+type Quote = typeof s.quotes.$inferSelect;
+type File = typeof s.uploadedFiles.$inferSelect;
+const reviewSchema = z.object({
+  keywords: z.array(z.string()),
+  prohibited_keywords: z.array(z.string()),
+  ai_clarification_max_rounds: z.number().int().min(1).max(10).default(2),
+});
+const logStateSchema = z.object({ questions: z.array(z.string()).default([]) });
+const kstDate = () =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(
+    new Date(),
+  );
+const notFound = () =>
+  new ApiError(404, 'NOT_FOUND', '견적 또는 파일을 찾을 수 없습니다');
+
+@Injectable()
+export class QuoteIntakeService {
+  constructor(
+    @Inject(DRIZZLE) private readonly db: Db,
+    private readonly auth: IntakeAuthentication,
+    private readonly ai: AiIntakeService,
+    private readonly rate: RateLimitService,
+  ) {}
+
+  private owner(actor: IntakeActor) {
+    return actor.kind === 'USER'
+      ? eq(s.quotes.customerId, actor.id)
+      : eq(s.quotes.guestSessionId, actor.id);
+  }
+  /** 공통 잠금 순서: 주체 → 파일 → 견적 → 품목. AI 네트워크 호출 때는 잠금이 없다. */
+  private async lockActor(tx: Tx, actor: IntakeActor, exclusive = false) {
+    if (actor.kind === 'USER') {
+      const [user] = await tx
+        .select()
+        .from(s.users)
+        .where(eq(s.users.id, actor.id))
+        .for(exclusive ? 'update' : 'share');
+      if (
+        !user ||
+        user.status !== 'ACTIVE' ||
+        user.deletedAt ||
+        user.role !== 'CUSTOMER' ||
+        user.tokenVersion !== actor.tokenVersion
+      )
+        throw new ApiError(401, 'UNAUTHORIZED', '다시 로그인하세요');
+    } else {
+      const [session] = await tx
+        .select()
+        .from(s.guestSessions)
+        .where(
+          and(
+            eq(s.guestSessions.id, actor.id),
+            gt(s.guestSessions.expiresAt, new Date()),
+            isNull(s.guestSessions.closedAt),
+          ),
+        )
+        .for(exclusive ? 'update' : 'share');
+      if (!session)
+        throw new ApiError(401, 'UNAUTHORIZED', '비회원 세션이 만료되었습니다');
+    }
+  }
+  private async ownedQuote(
+    tx: Tx,
+    actor: IntakeActor,
+    quoteNo: string,
+    lock = false,
+  ) {
+    const query = tx
+      .select()
+      .from(s.quotes)
+      .where(
+        and(
+          eq(s.quotes.quoteNo, quoteNo),
+          this.owner(actor),
+          isNull(s.quotes.deletedAt),
+        ),
+      );
+    const [quote] = lock ? await query.for('update') : await query;
+    if (!quote) throw notFound();
+    return quote;
+  }
+  private editable(quote: Quote) {
+    if (quote.status !== 'DRAFT')
+      throw new ApiError(
+        409,
+        'QUOTE_NOT_EDITABLE',
+        '작성 중인 견적만 수정할 수 있습니다',
+      );
+  }
+  private async files(
+    tx: Tx,
+    actor: IntakeActor,
+    ids: string[],
+    kind: 'MODEL' | 'SPEC_DOC',
+  ) {
+    const result = new Map<string, File>();
+    // 파일을 UUID 순으로 잠근다. 외부 ID를 SQL 값으로만 사용한다.
+    const rows = await tx
+      .select()
+      .from(s.uploadedFiles)
+      .where(
+        sql`${s.uploadedFiles.publicId} IN (${
+          ids.length
+            ? sql.join(
+                ids.map((id) => sql`${id}`),
+                sql`, `,
+              )
+            : sql`NULL`
+        })`,
+      )
+      .orderBy(asc(s.uploadedFiles.id))
+      .for('share');
+    for (const id of ids) {
+      const row = rows.find((file) => file.publicId === id);
+      if (
+        !row ||
+        (actor.kind === 'USER'
+          ? row.ownerId !== actor.id
+          : row.guestSessionId !== actor.id)
+      )
+        throw notFound();
+      if (row.deletedAt || row.purgedAt)
+        throw new ApiError(410, 'FILE_DELETED', '삭제된 파일입니다');
+      if (row.kind !== kind)
+        throw new ApiError(
+          400,
+          'VALIDATION_FAILED',
+          '파일 종류가 맞지 않습니다',
+        );
+      if (row.status === 'INVALID')
+        throw new ApiError(422, 'FILE_INVALID', '사용할 수 없는 파일입니다');
+      if (row.status !== 'UPLOADED')
+        throw new ApiError(
+          409,
+          'FILE_NOT_READY',
+          '파일 업로드를 완료해 주세요',
+        );
+      result.set(id, row);
+    }
+    return result;
+  }
+  private async policy(tx: Tx) {
+    // 하나의 트랜잭션 연결에서 쿼리를 동시에 실행하지 않는다 (pg 9 호환).
+    const materials = await tx
+      .select()
+      .from(s.materials)
+      .where(eq(s.materials.active, true));
+    const finishes = await tx
+      .select()
+      .from(s.finishes)
+      .where(and(eq(s.finishes.active, true), eq(s.finishes.required, false)));
+    const relations = await tx.select().from(s.materialFinishes);
+    const settings = await tx
+      .select()
+      .from(s.policySettings)
+      .where(eq(s.policySettings.key, 'REVIEW'));
+    const machines = await tx
+      .select()
+      .from(s.machineProfiles)
+      .where(eq(s.machineProfiles.active, true));
+    const pricing = await tx
+      .select()
+      .from(s.policySettings)
+      .where(eq(s.policySettings.key, 'PRICING'));
+    const review = reviewSchema.safeParse(settings[0]?.value);
+    const machine = machines.find(
+      (row) => row.code === pricing[0]?.value.default_machine_code,
+    );
+    if (!review.success || !machine || !materials.length)
+      throw new ApiError(
+        503,
+        'AI_POLICY_NOT_CONFIGURED',
+        'AI 해석 정책을 먼저 설정해 주세요',
+      );
+    return {
+      materials: materials.map((material) => ({
+        code: material.code,
+        name: material.name,
+        layerHeightsMm: Object.keys(material.secPerLayer)
+          .map(Number)
+          .filter((height) =>
+            machine.layerHeightsMm.map(Number).includes(height),
+          ),
+        allowedFinishCodes: relations
+          .filter((relation) => relation.materialId === material.id)
+          .flatMap((relation) =>
+            finishes
+              .filter((finish) => finish.id === relation.finishId)
+              .map((finish) => finish.code),
+          ),
+      })),
+      finishes: finishes.map(({ code, name }) => ({ code, name })),
+      keywords: {
+        caution: review.data.keywords,
+        prohibited: review.data.prohibited_keywords,
+      },
+      maxRounds: review.data.ai_clarification_max_rounds,
+    };
+  }
+  private async snapshot(tx: Tx, quote: Quote) {
+    const rows = await tx
+      .select({
+        item: s.quoteItems,
+        file: s.uploadedFiles,
+        job: s.analysisJobs,
+        mesh: s.meshAnalyses,
+      })
+      .from(s.quoteItems)
+      .innerJoin(s.uploadedFiles, eq(s.uploadedFiles.id, s.quoteItems.fileId))
+      .leftJoin(
+        s.analysisJobs,
+        eq(s.analysisJobs.id, s.uploadedFiles.currentAnalysisJobId),
+      )
+      .leftJoin(
+        s.meshAnalyses,
+        eq(s.meshAnalyses.id, s.analysisJobs.meshAnalysisId),
+      )
+      .where(
+        and(eq(s.quoteItems.quoteId, quote.id), isNull(s.quoteItems.removedAt)),
+      )
+      .orderBy(asc(s.quoteItems.itemNo));
+    const items = rows.map(({ item, file, job, mesh }) => ({
+      itemNo: item.itemNo,
+      fileName: file.originalName ?? file.publicId,
+      fileRef: file.publicId,
+      ...(job?.status === 'SUCCEEDED' &&
+      mesh?.bboxXMm &&
+      mesh.bboxYMm &&
+      mesh.bboxZMm
+        ? {
+            bboxMm: {
+              x: Number(mesh.bboxXMm),
+              y: Number(mesh.bboxYMm),
+              z: Number(mesh.bboxZMm),
+            },
+          }
+        : {}),
+      current: {
+        materialCode: item.materialCode,
+        quantity: item.quantity,
+        finishCodes: item.finishCodes,
+        layerHeightMm:
+          item.layerHeightMm === null ? null : Number(item.layerHeightMm),
+      },
+    }));
+    const baseVersion = createHash('sha256')
+      .update(JSON.stringify({ updatedAt: quote.updatedAt, items }))
+      .digest('hex');
+    const keywordTexts = rows
+      .flatMap(({ item }) => [
+        item.requestedMaterialText,
+        item.requestedFinishText,
+      ])
+      .filter((text): text is string => text !== null);
+    return { items, baseVersion, keywordTexts };
+  }
+  private async response(tx: Tx, quote: Quote) {
+    const snapshot = await this.snapshot(tx, quote);
+    return {
+      quoteNo: quote.quoteNo,
+      status: quote.status,
+      requestText: quote.requestText,
+      customerNote: quote.customerNote,
+      requestedDueDate:
+        quote.requestedDueDate?.toISOString().slice(0, 10) ?? null,
+      needsReview: quote.needsReview,
+      baseVersion: snapshot.baseVersion,
+      items: snapshot.items.map((item) => ({
+        itemNo: item.itemNo,
+        file: { fileId: item.fileRef, name: item.fileName },
+        options: item.current,
+      })),
+    };
+  }
+  private options(
+    patch: z.infer<typeof optionPatchSchema>,
+    current: Options = {
+      materialCode: null,
+      quantity: null,
+      finishCodes: [],
+      layerHeightMm: null,
+    },
+  ): Options {
+    return {
+      materialCode:
+        patch.materialCode !== undefined
+          ? patch.materialCode
+          : current.materialCode,
+      quantity:
+        patch.quantity !== undefined ? patch.quantity : current.quantity,
+      finishCodes: patch.finishCodes ?? current.finishCodes,
+      layerHeightMm:
+        patch.layerHeightMm !== undefined
+          ? patch.layerHeightMm
+          : current.layerHeightMm,
+    };
+  }
+  private validateOptions(
+    options: Options,
+    policy: Awaited<ReturnType<QuoteIntakeService['policy']>>,
+    itemNo: number,
+  ) {
+    const input: IntakeInput = {
+      text: '',
+      today: kstDate(),
+      items: [],
+      history: [],
+      ...policy,
+    };
+    if (
+      !validOptions(options, input) ||
+      new Set(options.finishCodes).size !== options.finishCodes.length
+    )
+      throw new ApiError(
+        400,
+        input.materials.some(
+          (material) =>
+            material.code === options.materialCode &&
+            options.finishCodes.some(
+              (code) => !material.allowedFinishCodes.includes(code),
+            ),
+        )
+          ? 'MATERIAL_FINISH_INCOMPATIBLE'
+          : 'VALIDATION_FAILED',
+        '현재 정책에서 가능한 재질·수량·후공정·적층 높이 조합을 선택해 주세요',
+        { itemNo },
+      );
+  }
+
+  async get(request: Request, quoteNo: string) {
+    const actor = await this.auth.authenticate(request);
+    return this.db.transaction(async (tx) => {
+      await this.lockActor(tx, actor);
+      return this.response(tx, await this.ownedQuote(tx, actor, quoteNo));
+    });
+  }
+  async create(request: Request, body: unknown) {
+    const actor = await this.auth.authenticate(request);
+    const input = parseBody(quoteCreateSchema, body);
+    await this.rate.consume(
+      `quote-create:${actor.kind}:${actor.id}`,
+      actor.kind === 'USER' ? 100 : 50,
+      86400,
+    );
+    return this.db.transaction(async (tx) => {
+      await this.lockActor(tx, actor, true);
+      const [drafts] = await tx
+        .select({ count: sql<number>`count(*)::int` })
+        .from(s.quotes)
+        .where(
+          and(
+            this.owner(actor),
+            eq(s.quotes.status, 'DRAFT'),
+            isNull(s.quotes.deletedAt),
+          ),
+        );
+      if ((drafts?.count ?? 0) >= (actor.kind === 'USER' ? 50 : 20))
+        throw new ApiError(
+          429,
+          'RATE_LIMITED',
+          '작성 중인 견적 수를 초과했습니다',
+          {
+            reason: actor.kind === 'USER' ? 'DRAFT_LIMIT' : 'GUEST_DRAFT_LIMIT',
+          },
+        );
+      // 사양서의 독점 연결은 배타 잠금으로 직렬화한다.
+      let spec: File | undefined;
+      const fileIds = [
+        ...input.items.map((item) => item.fileId),
+        ...(input.specFileId ? [input.specFileId] : []),
+      ];
+      await tx
+        .select()
+        .from(s.uploadedFiles)
+        .where(
+          sql`${s.uploadedFiles.publicId} IN (${
+            fileIds.length
+              ? sql.join(
+                  fileIds.map((id) => sql`${id}`),
+                  sql`, `,
+                )
+              : sql`NULL`
+          })`,
+        )
+        .orderBy(asc(s.uploadedFiles.id))
+        .for('update');
+      const files = await this.files(
+        tx,
+        actor,
+        input.items.map((item) => item.fileId),
+        'MODEL',
+      );
+      if (input.specFileId) {
+        spec = (
+          await this.files(tx, actor, [input.specFileId], 'SPEC_DOC')
+        ).get(input.specFileId);
+        const used = await tx
+          .select({ id: s.quotes.id })
+          .from(s.quotes)
+          .where(eq(s.quotes.specFileId, spec!.id));
+        if (used.length)
+          throw new ApiError(
+            400,
+            'VALIDATION_FAILED',
+            '다른 견적에 연결된 사양서입니다',
+          );
+      }
+      const policy = await this.policy(tx);
+      for (const [index, item] of input.items.entries())
+        this.validateOptions(this.options(item), policy, index + 1);
+      const today = kstDate();
+      const [sequence] = await tx
+        .insert(s.dailySequences)
+        .values({ prefix: 'Q', bizDate: new Date(today), lastValue: 1 })
+        .onConflictDoUpdate({
+          target: [s.dailySequences.prefix, s.dailySequences.bizDate],
+          set: { lastValue: sql`${s.dailySequences.lastValue} + 1` },
+        })
+        .returning();
+      const quoteNo = `Q-${today.slice(2).replaceAll('-', '')}-${String(sequence!.lastValue).padStart(4, '0')}`;
+      const [quote] = await tx
+        .insert(s.quotes)
+        .values({
+          id: uuidv7(),
+          quoteNo,
+          ...(actor.kind === 'USER'
+            ? { customerId: actor.id }
+            : { guestSessionId: actor.id }),
+          requestText: input.requestText ?? null,
+          customerNote: input.customerNote ?? null,
+          requestedDueDate: input.requestedDueDate
+            ? new Date(input.requestedDueDate)
+            : null,
+          specFileId: spec?.id ?? null,
+        })
+        .returning();
+      if (!quote) throw new Error('QUOTE_CREATE_FAILED');
+      if (input.items.length)
+        await tx.insert(s.quoteItems).values(
+          input.items.map((item, index) => ({
+            id: uuidv7(),
+            quoteId: quote.id,
+            itemNo: index + 1,
+            fileId: files.get(item.fileId)!.id,
+            ...this.options(item),
+            layerHeightMm: item.layerHeightMm?.toFixed(2) ?? null,
+            requestedMaterialText: item.requestedMaterialText ?? null,
+            requestedFinishText: item.requestedFinishText ?? null,
+          })),
+        );
+      return this.response(tx, quote);
+    });
+  }
+  async addItem(request: Request, quoteNo: string, body: unknown) {
+    const actor = await this.auth.authenticate(request);
+    // 다른 소유자의 요청에는 본문 검증 결과를 노출하지 않는다.
+    await this.db.transaction((tx) => this.ownedQuote(tx, actor, quoteNo));
+    const patch = parseBody(itemCreateSchema, body);
+    return this.db.transaction(async (tx) => {
+      await this.lockActor(tx, actor);
+      const files = await this.files(tx, actor, [patch.fileId], 'MODEL');
+      const quote = await this.ownedQuote(tx, actor, quoteNo, true);
+      this.editable(quote);
+      const policy = await this.policy(tx);
+      const [last] = await tx
+        .select({
+          max: sql<number>`coalesce(max(${s.quoteItems.itemNo}), 0)::int`,
+        })
+        .from(s.quoteItems)
+        .where(eq(s.quoteItems.quoteId, quote.id));
+      const itemNo = (last?.max ?? 0) + 1;
+      if (itemNo > 99)
+        throw new ApiError(
+          400,
+          'VALIDATION_FAILED',
+          '품목 번호는 99까지입니다',
+        );
+      const options = this.options(patch);
+      this.validateOptions(options, policy, itemNo);
+      await tx.insert(s.quoteItems).values({
+        id: uuidv7(),
+        quoteId: quote.id,
+        itemNo,
+        fileId: files.get(patch.fileId)!.id,
+        ...options,
+        layerHeightMm: options.layerHeightMm?.toFixed(2) ?? null,
+        requestedMaterialText: patch.requestedMaterialText ?? null,
+        requestedFinishText: patch.requestedFinishText ?? null,
+      });
+      await tx
+        .update(s.quotes)
+        .set({ updatedAt: new Date() })
+        .where(eq(s.quotes.id, quote.id));
+      return { itemNo };
+    });
+  }
+  async patchItem(
+    request: Request,
+    quoteNo: string,
+    itemNo: number,
+    body: unknown,
+  ) {
+    const actor = await this.auth.authenticate(request);
+    return this.db.transaction(async (tx) => {
+      await this.lockActor(tx, actor);
+      const quote = await this.ownedQuote(tx, actor, quoteNo, true);
+      this.editable(quote);
+      const [item] = await tx
+        .select()
+        .from(s.quoteItems)
+        .where(
+          and(
+            eq(s.quoteItems.quoteId, quote.id),
+            eq(s.quoteItems.itemNo, itemNo),
+            isNull(s.quoteItems.removedAt),
+          ),
+        )
+        .for('update');
+      if (!item) throw notFound();
+      const patch = parseBody(optionPatchSchema, body);
+      const options = this.options(patch, {
+        materialCode: item.materialCode,
+        quantity: item.quantity,
+        finishCodes: item.finishCodes,
+        layerHeightMm:
+          item.layerHeightMm === null ? null : Number(item.layerHeightMm),
+      });
+      this.validateOptions(options, await this.policy(tx), itemNo);
+      await tx
+        .update(s.quoteItems)
+        .set({
+          ...options,
+          layerHeightMm: options.layerHeightMm?.toFixed(2) ?? null,
+          ...(patch.requestedMaterialText !== undefined
+            ? { requestedMaterialText: patch.requestedMaterialText }
+            : {}),
+          ...(patch.requestedFinishText !== undefined
+            ? { requestedFinishText: patch.requestedFinishText }
+            : {}),
+        })
+        .where(eq(s.quoteItems.id, item.id));
+      const [updated] = await tx
+        .update(s.quotes)
+        .set({ updatedAt: new Date() })
+        .where(eq(s.quotes.id, quote.id))
+        .returning();
+      return this.response(tx, updated!);
+    });
+  }
+  async patchCommon(request: Request, quoteNo: string, body: unknown) {
+    const actor = await this.auth.authenticate(request);
+    return this.db.transaction(async (tx) => {
+      await this.lockActor(tx, actor);
+      const quote = await this.ownedQuote(tx, actor, quoteNo, true);
+      this.editable(quote);
+      const patch = parseBody(commonPatchSchema, body);
+      const [updated] = await tx
+        .update(s.quotes)
+        .set({
+          ...(patch.customerNote !== undefined
+            ? { customerNote: patch.customerNote }
+            : {}),
+          ...(patch.requestedDueDate !== undefined
+            ? {
+                requestedDueDate: patch.requestedDueDate
+                  ? new Date(patch.requestedDueDate)
+                  : null,
+              }
+            : {}),
+          updatedAt: new Date(),
+        })
+        .where(eq(s.quotes.id, quote.id))
+        .returning();
+      return this.response(tx, updated!);
+    });
+  }
+
+  async interpret(request: Request, quoteNo: string, body: unknown) {
+    const actor = await this.auth.authenticate(request);
+    await this.db.transaction((tx) => this.ownedQuote(tx, actor, quoteNo));
+    const { text } = parseBody(interpretSchema, body);
+    await this.rate.consume(`interpret:${actor.kind}:${actor.id}`, 20, 60);
+    const reserved = await this.db.transaction(async (tx) => {
+      await this.lockActor(tx, actor);
+      const quote = await this.ownedQuote(tx, actor, quoteNo, true);
+      this.editable(quote);
+      const policy = await this.policy(tx);
+      const snapshot = await this.snapshot(tx, quote);
+      const logs = await tx
+        .select()
+        .from(s.aiCallLogs)
+        .where(
+          and(
+            eq(s.aiCallLogs.quoteId, quote.id),
+            eq(s.aiCallLogs.kind, 'INTERPRET'),
+          ),
+        )
+        .orderBy(asc(s.aiCallLogs.round), asc(s.aiCallLogs.attemptNo));
+      const pending = logs.filter((log) => log.error === 'IN_PROGRESS');
+      if (pending.some((log) => log.createdAt.getTime() > Date.now() - 300000))
+        throw new ApiError(
+          409,
+          'INTERPRET_IN_PROGRESS',
+          '이 견적의 해석을 진행 중입니다',
+        );
+      for (const log of pending)
+        await tx
+          .update(s.aiCallLogs)
+          .set({ error: 'ABANDONED', schemaValid: false })
+          .where(eq(s.aiCallLogs.id, log.id));
+      const lastRound = Math.max(0, ...logs.map((log) => log.round ?? 0));
+      const history: IntakeInput['history'] = [
+        ...new Map(logs.map((log) => [log.round, log])).values(),
+      ].map((log, index, rounds) => ({
+        round: log.round ?? 0,
+        questions: logStateSchema.safeParse(log.result).data?.questions ?? [],
+        answer: rounds[index + 1]?.inputText ?? text,
+      }));
+      const input: IntakeInput = {
+        // 최신 답변을 과거 요청과 섞지 않는다. 최초 글은 별도 대화로 보존한다.
+        text,
+        today: kstDate(),
+        items: snapshot.items,
+        history: [
+          ...([quote.requestText, logs[0]?.inputText].some(Boolean)
+            ? [
+                {
+                  round: 0,
+                  questions: [],
+                  answer: [
+                    ...new Set(
+                      [quote.requestText, logs[0]?.inputText].filter(
+                        (value): value is string =>
+                          typeof value === 'string' && value.length > 0,
+                      ),
+                    ),
+                  ].join('\n'),
+                },
+              ]
+            : []),
+          ...history,
+        ],
+        ...policy,
+        keywordTexts: [
+          quote.requestText,
+          quote.customerNote,
+          ...snapshot.keywordTexts,
+        ].filter((value): value is string => value !== null),
+      };
+      if (lastRound >= policy.maxRounds) {
+        const needsReview = quote.needsReview || quote.specFileId !== null;
+        await tx
+          .update(s.quotes)
+          .set({ needsReview })
+          .where(eq(s.quotes.id, quote.id));
+        return {
+          quote: { ...quote, needsReview },
+          input,
+          ...snapshot,
+          maxRounds: policy.maxRounds,
+          round: lastRound,
+          logId: null,
+        };
+      }
+      const logId = uuidv7();
+      await tx.insert(s.aiCallLogs).values({
+        id: logId,
+        quoteId: quote.id,
+        kind: 'INTERPRET',
+        round: lastRound + 1,
+        attemptNo: 1,
+        inputText: maskIntakeLog(text),
+        inputFileId: null,
+        promptVersion: PROMPT_VERSION,
+        error: 'IN_PROGRESS',
+      });
+      return {
+        quote,
+        input,
+        ...snapshot,
+        maxRounds: policy.maxRounds,
+        round: lastRound + 1,
+        logId,
+      };
+    });
+    if (!reserved.logId)
+      return {
+        ...emptyProposal(reserved.input),
+        manualInputRequired: true,
+        needsReview: reserved.quote.needsReview,
+        needs_review: reserved.quote.needsReview,
+        round: reserved.round,
+        baseVersion: reserved.baseVersion,
+        roundLimitReached: true,
+        specUnreviewed: reserved.quote.specFileId !== null,
+      };
+    // 이 await 동안 DB 트랜잭션·견적 잠금을 유지하지 않는다.
+    const result = await this.ai.parseOrderRequest(reserved.input);
+    return this.db.transaction(async (tx) => {
+      await this.lockActor(tx, actor);
+      const quote = await this.ownedQuote(tx, actor, quoteNo, true);
+      this.editable(quote);
+      const latest = await this.snapshot(tx, quote);
+      const stale = latest.baseVersion !== reserved.baseVersion;
+      // 105: 첨부 미확인 표시 보존. 누락·키워드·회차별 검토 판정은 106에서 추가한다.
+      const needsReview = quote.needsReview || quote.specFileId !== null;
+      const publicResult = stale
+        ? emptyProposal({ ...reserved.input, items: latest.items })
+        : result;
+      const questions = publicResult.questions.map(maskIntakeLog);
+      for (const attempt of result.attempts) {
+        const record = {
+          quoteId: quote.id,
+          kind: 'INTERPRET' as const,
+          round: reserved.round,
+          attemptNo: attempt.attemptNo,
+          inputText: maskIntakeLog(text),
+          rawOutput: maskIntakeLog(attempt.rawOutput),
+          inputFileId: null,
+          result: {
+            questions,
+            flaggedKeywords: result.flaggedKeywords,
+            manualInputRequired: result.manualInputRequired || stale,
+            stale,
+            specUnreviewed: quote.specFileId !== null,
+          },
+          schemaValid: attempt.schemaValid,
+          model: attempt.model,
+          promptVersion: PROMPT_VERSION,
+          latencyMs: attempt.latencyMs,
+          error: attempt.error,
+        };
+        if (attempt.attemptNo === 1)
+          await tx
+            .update(s.aiCallLogs)
+            .set(record)
+            .where(eq(s.aiCallLogs.id, reserved.logId));
+        else await tx.insert(s.aiCallLogs).values({ id: uuidv7(), ...record });
+      }
+      await tx
+        .update(s.quotes)
+        .set({ needsReview })
+        .where(eq(s.quotes.id, quote.id));
+      // rawOutput·내부 UUID·호출 세부 정보는 고객 응답에 내보내지 않는다.
+      return {
+        items: publicResult.items,
+        common: publicResult.common,
+        missing: publicResult.missing,
+        conflicts: publicResult.conflicts,
+        questions: publicResult.questions,
+        flaggedKeywords: result.flaggedKeywords,
+        unboundCandidates: publicResult.unboundCandidates,
+        manualInputRequired: result.manualInputRequired || stale,
+        needsReview,
+        needs_review: needsReview,
+        round: reserved.round,
+        baseVersion: latest.baseVersion,
+        stale,
+        specUnreviewed: quote.specFileId !== null,
+      };
+    });
+  }
+}
