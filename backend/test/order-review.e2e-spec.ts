@@ -15,6 +15,7 @@ import { OrderAuthentication } from '../src/orders/order-authentication';
 import type { OrderActor } from '../src/orders/order-authentication';
 import { OrdersModule } from '../src/orders/orders.module';
 import { createLocalTestDatabase } from './support/local-test-database';
+import { accountChangePatch } from './support/order-account-change';
 
 type Database = Awaited<ReturnType<typeof createLocalTestDatabase>>;
 type Fixture = Awaited<ReturnType<typeof fixture>>;
@@ -121,15 +122,16 @@ async function fixture(
 const url = (f: Fixture) => `/api/v1/orders/${f.order.orderNo}/status-events`;
 function send(
   f: Fixture,
-  body: unknown = { toStatus: 'REVIEWING' },
+  body?: unknown,
   key?: string,
   token = f.operator.token,
 ) {
+  const requestBody = body === undefined ? { toStatus: 'REVIEWING' } : body;
   const pending = request(app.getHttpServer())
     .post(url(f))
     .set('Authorization', `Bearer ${token}`)
     .set('Content-Type', 'application/json')
-    .send(JSON.stringify(body) ?? '');
+    .send(JSON.stringify(requestBody) ?? '');
   return key === undefined ? pending : pending.set('Idempotency-Key', key);
 }
 async function current(f: Fixture) {
@@ -245,6 +247,17 @@ describe('Jira 30 주문 검토 — 실제 공통 모듈·PostgreSQL·HTTP', () 
     expect((await send(f)).status).toBe(201);
   });
 
+  it.each([null, false, 0, ''])(
+    '명시한 잘못된 본문 %j를 기본 검토 요청으로 바꾸지 않는다',
+    async (body) => {
+      const f = await fixture();
+      const before = await current(f);
+      expectError(await send(f, body), 400, 'VALIDATION_FAILED');
+      expect(await current(f)).toEqual(before);
+      expect(await events(f)).toHaveLength(1);
+    },
+  );
+
   it.each(s.paymentStatus.enumValues)(
     '검토 진입에 %s 결제 상태 제한을 추가하지 않는다',
     async (payment) => {
@@ -348,7 +361,6 @@ describe('Jira 30 주문 검토 — 실제 공통 모듈·PostgreSQL·HTTP', () 
   ])('잘못된 본문 %j의 필드 오류를 공통 모듈로 보관·재생한다', async (body) => {
     const f = await fixture();
     const key = randomUUID();
-    // JSON null은 supertest에서 빈 본문이 될 수 있어 그대로 형식 실패를 확인한다.
     const first = await send(f, body, key);
     expectError(first, 400, 'VALIDATION_FAILED');
     expect(first.body as unknown).toMatchObject({
@@ -426,14 +438,7 @@ describe('Jira 30 주문 검토 — 실제 공통 모듈·PostgreSQL·HTTP', () 
       const f = await fixture();
       const key = randomUUID();
       await send(f, { toStatus: 'REVIEWING' }, key).expect(201);
-      const patch =
-        change === 'DELETED'
-          ? { deletedAt: new Date() }
-          : change === 'TOKEN_CHANGED'
-            ? { tokenVersion: 1 }
-            : change === 'ROLE_CHANGED'
-              ? { role: 'CUSTOMER' as const }
-              : { status: change };
+      const patch = accountChangePatch(change, 'CUSTOMER');
       await context.db
         .update(s.users)
         .set(patch)
@@ -456,12 +461,7 @@ describe('Jira 30 주문 검토 — 실제 공통 모듈·PostgreSQL·HTTP', () 
       const spy = jest
         .spyOn(idempotency, 'execute')
         .mockImplementationOnce(async (req, work) => {
-          const patch =
-            change === 'TOKEN_CHANGED'
-              ? { tokenVersion: 1 }
-              : change === 'ROLE_CHANGED'
-                ? { role: 'CUSTOMER' as const }
-                : { status: change };
+          const patch = accountChangePatch(change, 'CUSTOMER');
           await context.db
             .update(s.users)
             .set(patch)
@@ -549,12 +549,12 @@ describe('Jira 30 주문 검토 — 실제 공통 모듈·PostgreSQL·HTTP', () 
       const f = await fixture();
       const key = randomUUID();
       const before = await current(f);
-      const column =
-        table === 'orders'
-          ? 'id'
-          : table === 'order_status_events'
-            ? 'order_id'
-            : 'key';
+      const columns = {
+        orders: 'id',
+        order_status_events: 'order_id',
+        idempotency_keys: 'key',
+      } as const;
+      const column = columns[table];
       const value = table === 'idempotency_keys' ? key : f.order.id;
       // 테이블·컬럼은 위 고정 enum뿐이며 값은 DB 파라미터 대신 trigger argument로 안전하게 인용한다.
       await context.pool.query(

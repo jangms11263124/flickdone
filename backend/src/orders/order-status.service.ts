@@ -33,8 +33,7 @@ function assertActiveActor(
   actor: OrderActor,
 ): void {
   if (
-    !account ||
-    account.status !== 'ACTIVE' ||
+    account?.status !== 'ACTIVE' ||
     account.deletedAt ||
     account.role !== actor.role ||
     account.tokenVersion !== actor.tokenVersion

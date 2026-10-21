@@ -13,6 +13,10 @@ import { ApiErrors, openApiSchema } from '../common/openapi';
 import { orderStatusSchema } from './order-status.schema';
 import { OrderStatusService } from './order-status.service';
 import { OrderCreationService } from './order-creation.service';
+import {
+  orderCreatedResponseSchema,
+  orderCreationSchema,
+} from './order-creation.schema';
 
 // 응답 형식 (order-status.service.ts가 돌려주는 본문)
 export const statusEventResponseSchema = z.strictObject({
@@ -41,6 +45,23 @@ export class OrdersController {
   ) {}
 
   @Post()
+  @ApiBody({ schema: openApiSchema(orderCreationSchema) })
+  @ApiHeader({ name: 'Idempotency-Key', required: true })
+  @ApiResponse({
+    status: 201,
+    description: '확정 견적을 주문으로 생성. 같은 키 재요청은 최초 응답 재생',
+    schema: openApiSchema(orderCreatedResponseSchema, 'output'),
+    headers: replayedHeader,
+  })
+  @ApiErrors({
+    400: 'VALIDATION_FAILED',
+    401: 'LOGIN_REQUIRED · UNAUTHORIZED',
+    403: 'FORBIDDEN',
+    404: 'NOT_FOUND',
+    409: 'QUOTE_NOT_PURCHASABLE · QUOTE_REVISION_CHANGED · MINIMUM_ORDER_NOT_MET · UNIT_CONVERSION_REQUIRED · IDEMPOTENCY_KEY_REUSED · IDEMPOTENCY_KEY_IN_PROGRESS',
+    410: 'QUOTE_EXPIRED · FILE_DELETED',
+    422: 'FILE_INVALID · DFM_WARN_NOT_ACKNOWLEDGED',
+  })
   async createOrder(
     @Req() request: Request,
     @Body() body: unknown,
