@@ -1,7 +1,14 @@
 import type { NextConfig } from 'next';
 
-// /api/v1 요청을 넘길 백엔드 주소. 빌드할 때 읽힌다 (frontend/README.md)
-const API_ORIGIN = process.env.API_ORIGIN || 'http://localhost:3000';
+/**
+ * `/api/v1` 요청을 넘길 백엔드 주소. 빌드할 때 읽힌다 (frontend/README.md "API 요청·로그인 상태").
+ * - 개발 서버: 기본 http://localhost:3000. 백엔드에 CORS가 없고 refresh 쿠키가 SameSite=Strict라 같은 출처로 부른다
+ * - 운영 빌드: 기본은 넘기지 않는다. 앞단(nginx)이 /api/v1을 백엔드로 바로 보내야 백엔드가 실제 사용자 IP를 본다.
+ *   Next 프록시는 X-Forwarded-For를 붙이지 않아, 거치면 IP별 가입·로그인 제한이 서비스 전체에 걸린다
+ */
+const API_ORIGIN =
+  process.env.API_ORIGIN ||
+  (process.env.NODE_ENV === 'production' ? '' : 'http://localhost:3000');
 
 const nextConfig: NextConfig = {
   cacheComponents: true,
@@ -14,8 +21,8 @@ const nextConfig: NextConfig = {
       },
     },
   },
-  // 같은 출처로 백엔드를 부른다. refresh·비회원 쿠키가 SameSite=Strict이고 백엔드에 CORS가 없다
   rewrites() {
+    if (!API_ORIGIN) return [];
     return [
       { source: '/api/v1/:path*', destination: `${API_ORIGIN}/api/v1/:path*` },
     ];
