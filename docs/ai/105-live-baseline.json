@@ -1,0 +1,52 @@
+{
+  "implementation": "105 NestJS core",
+  "maxModelCallsIncludingRetries": 4,
+  "planned": 2,
+  "executed": 2,
+  "passed": 2,
+  "complete": true,
+  "cases": [
+    {
+      "id": "basic-clear",
+      "text": "투명 레진 2개",
+      "expected": {
+        "materialCode": "CLEAR",
+        "quantity": 2
+      },
+      "fields": {
+        "materialCode": "CLEAR",
+        "quantity": 2
+      },
+      "pass": true,
+      "attempts": [
+        {
+          "attemptNo": 1,
+          "schemaValid": true,
+          "error": null,
+          "latencyMs": 4868
+        }
+      ]
+    },
+    {
+      "id": "basic-grey",
+      "text": "회색 재질 3개",
+      "expected": {
+        "materialCode": "STD_GREY",
+        "quantity": 3
+      },
+      "fields": {
+        "materialCode": "STD_GREY",
+        "quantity": 3
+      },
+      "pass": true,
+      "attempts": [
+        {
+          "attemptNo": 1,
+          "schemaValid": true,
+          "error": null,
+          "latencyMs": 4158
+        }
+      ]
+    }
+  ]
+}
