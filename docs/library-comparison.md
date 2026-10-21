@@ -4,16 +4,16 @@
 
 ## DB 접근 (ORM) — Drizzle 선정 (2026-10-19, BE)
 
-| 기준 | Drizzle ORM | Prisma |
-|---|---|---|
-| 스키마 정의 | TypeScript 코드. 마이그레이션 SQL을 생성하고 손으로 고칠 수 있음 | `schema.prisma` 전용 문법. 마이그레이션 SQL 생성·수정 가능 |
-| 설계서의 DB 규칙 (행 잠금 `FOR UPDATE SKIP LOCKED`, 부분 unique 인덱스, `INSERT … ON CONFLICT … RETURNING`, `clock_timestamp()`, 트리거) | 쿼리 빌더와 같은 자리에서 타입 안전하게 그대로 씀 | 대부분 `$queryRaw`로 따로 써야 함 → ORM 호출과 raw SQL이 두 갈래로 갈림 |
-| pgvector | `vector` 컬럼 타입·거리 연산 공식 지원 | `Unsupported("vector")` 선언, 검색은 raw SQL |
-| 트랜잭션 | `db.transaction(tx => …)` 안에서 잠금·조건부 갱신을 순서대로 호출 | 대화형 트랜잭션 지원. raw와 ORM 호출을 섞게 됨 |
-| 실행 모델 | 얇은 라이브러리(엔진 없음). NestJS provider 하나로 붙임 | 별도 쿼리 엔진 바이너리. 빌드·도커 이미지에 포함 |
-| 타입 안전·생산성 | 좋음. 조인 결과 타입이 코드에서 따라옴 | 매우 좋음. 관계 조회(`include`)·Studio·문서가 풍부 |
-| 학습·자료 | SQL을 알면 바로 읽힘. 국내 자료는 적음 | 자료 많고 처음 맞추기 쉬움 |
-| 라이선스 | Apache-2.0 | Apache-2.0 |
+| 기준                                                                                                                                     | Drizzle ORM                                                       | Prisma                                                                  |
+| ---------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| 스키마 정의                                                                                                                              | TypeScript 코드. 마이그레이션 SQL을 생성하고 손으로 고칠 수 있음  | `schema.prisma` 전용 문법. 마이그레이션 SQL 생성·수정 가능              |
+| 설계서의 DB 규칙 (행 잠금 `FOR UPDATE SKIP LOCKED`, 부분 unique 인덱스, `INSERT … ON CONFLICT … RETURNING`, `clock_timestamp()`, 트리거) | 쿼리 빌더와 같은 자리에서 타입 안전하게 그대로 씀                 | 대부분 `$queryRaw`로 따로 써야 함 → ORM 호출과 raw SQL이 두 갈래로 갈림 |
+| pgvector                                                                                                                                 | `vector` 컬럼 타입·거리 연산 공식 지원                            | `Unsupported("vector")` 선언, 검색은 raw SQL                            |
+| 트랜잭션                                                                                                                                 | `db.transaction(tx => …)` 안에서 잠금·조건부 갱신을 순서대로 호출 | 대화형 트랜잭션 지원. raw와 ORM 호출을 섞게 됨                          |
+| 실행 모델                                                                                                                                | 얇은 라이브러리(엔진 없음). NestJS provider 하나로 붙임           | 별도 쿼리 엔진 바이너리. 빌드·도커 이미지에 포함                        |
+| 타입 안전·생산성                                                                                                                         | 좋음. 조인 결과 타입이 코드에서 따라옴                            | 매우 좋음. 관계 조회(`include`)·Studio·문서가 풍부                      |
+| 학습·자료                                                                                                                                | SQL을 알면 바로 읽힘. 국내 자료는 적음                            | 자료 많고 처음 맞추기 쉬움                                              |
+| 라이선스                                                                                                                                 | Apache-2.0                                                        | Apache-2.0                                                              |
 
 **선정 이유**: ERD·API 설계서(docs/erd.md·api.md)가 동시성 규칙을 DB 문장 수준(잠금 순서, 조건부 한 문장 갱신, 점유 만료 판정, 부분 unique)으로 정해 두었다. Prisma는 그 대부분을 raw SQL로 우회해야 해서 ORM의 이점이 줄고 코드가 두 갈래로 갈린다. Drizzle은 그 규칙을 타입 안전하게 그대로 옮길 수 있다. Prisma의 장점(자료·관계 조회 편의)은 이 프로젝트의 쿼리 수(설계서 기준 수십 개)에서는 결정적이지 않다.
 
@@ -32,10 +32,36 @@
 - 적용 범위: `AI/ai_mvp` 평가 패키지. 실제 NestJS 모듈 연결은 별도 합의한다.
 - 개발 의존성: TypeScript 7.0.2 (Apache-2.0), `@types/node` 24.19.2 (MIT), Prettier 3.4.2 (MIT). 컴파일·Node 기본 테스트 러너·루트 포맷 설정을 사용한다. SQLite와 HTTP는 Node 24 기본 모듈이다.
 - 기존 Python 채점 규칙은 TypeScript로 이식하고 과거 응답의 사례별 전체 성적 동일성을 확인한다. 새 Python 런타임 의존성은 추가하지 않는다.
-=======
+
 ## 인증 토큰·비밀번호 해시 (2026-10-20, BE)
 
 - JWT: `@nestjs/jwt`(MIT, 내부적으로 `jsonwebtoken`). 후보 `jose`는 v6부터 ESM 전용이라 CommonJS 백엔드·Jest와 맞추기 번거로움. NestJS 모듈로 바로 붙고 HS256만 허용하도록 설정
 - 비밀번호 해시: 새 라이브러리 없이 Node 내장 `crypto.scrypt`. `bcrypt`·`argon2`는 네이티브 빌드가 필요해 pnpm 빌드 스크립트 허용·도커 이미지가 번거로움
 - 쿠키: `cookie-parser` 없이 Cookie 헤더를 직접 읽음(쿠키 2개뿐). 쿠키 쓰기는 Express 내장 `res.cookie`
 
+## UI 컴포넌트 — shadcn/ui 선정 (2026-10-20, FE)
+
+| 기준                 | shadcn/ui (Radix + Tailwind)                                   | Radix Primitives만                      | MUI                                                                    |
+| -------------------- | -------------------------------------------------------------- | --------------------------------------- | ---------------------------------------------------------------------- |
+| 들여오는 방식        | CLI로 컴포넌트 코드를 레포에 복사. 우리 코드라 바로 수정       | 동작만 있는 부품. 모양은 전부 직접 작성 | npm 패키지. 테마를 덮어써서 바꿈                                       |
+| 디자인 맞추기        | Tailwind 클래스·CSS 변수라 디자인 토큰(`--sf-*`)을 그대로 연결 | 같음. 대신 스타일을 처음부터 작성       | Material 디자인이 기본. 알약 버튼·상태 배지로 바꾸려면 덮어쓰기가 많음 |
+| 접근성               | Radix 기반(키보드·포커스·ARIA)                                 | 같음                                    | 좋음                                                                   |
+| 프로젝트 설정과 궁합 | Tailwind v4 · React 19 지원                                    | 같음                                    | Tailwind와 스타일 방식이 두 갈래로 갈림                                |
+| 아이콘               | lucide-react (디자인 시스템과 같은 Lucide)                     | 별도 선택                               | 자체 아이콘                                                            |
+| 라이선스             | MIT                                                            | MIT                                     | MIT                                                                    |
+
+**선정 이유**: 화면 모양은 디자인 시스템(design-system-samsung) 토큰으로 직접 맞춰야 하고, 접근성(정의서 11장 P1)은 기본으로 챙기고 싶다. shadcn/ui는 Radix의 동작·접근성 위에 Tailwind 스타일을 얹은 코드를 레포에 복사해 오는 방식이라 두 가지를 다 만족한다. MUI는 Material 디자인을 걷어내는 비용이 크다.
+
+- 설정: shadcn CLI 4.22.1, `--base radix --preset nova`(`frontend/components.json`). 색·모서리·글꼴은 `src/styles/globals.css`에서 shadcn 이름을 디자인 토큰에 연결해 프리셋 기본값을 쓰지 않는다
+- 쓰는 패키지: `radix-ui`(MIT), `class-variance-authority`(Apache-2.0), `cn`(MIT, shadcn 팀의 `clsx`+`tailwind-merge` 대체), `lucide-react`(ISC), `tw-animate-css`(MIT), `shadcn`(MIT, 공용 variant·애니메이션 CSS `shadcn/tailwind.css`를 쓰기 위해 의존성으로 둠)
+
+## 글꼴 — Pretendard 선정 (2026-10-20, FE)
+
+- 후보: Pretendard Variable(디자인 시스템에 포함), Noto Sans KR(Google Fonts)
+- 선정: Pretendard Variable v1.3.9 (SIL OFL 1.1). 디자인 시스템의 unicode-range 서브셋 3개(라틴 120KB · 자주 쓰는 한글 400KB · 나머지 한글 1.3MB)를 `frontend/src/assets/fonts/`에 두고 우리 서버에서 제공한다. 화면에 쓰인 글자가 있는 조각만 받는다. 외부 CDN에 의존하지 않고, 한글·영문·숫자를 같은 글꼴로 맞춘다. 라이선스 파일을 함께 둔다
+- `next/font/local`은 파일마다 다른 `unicode-range`를 줄 수 없어서, 디자인 시스템의 `@font-face`(`pretendard.css`)를 전역 CSS에서 불러온다
+
+## 화면 표시 규칙 (2026-10-20, FE)
+
+- 금액: `84,000원`(천 단위 쉼표 + 원). `₩`·`KRW` 표기는 쓰지 않는다. 데이터는 정수 + `currency`(정의서 9.2)로 두고, 화면 표시는 공통 함수 하나로만 만든다(영문 지원 P2 때 여기만 바꾼다). 금액·수량에는 `tabular-nums`.
+- 견적 단계 표시: 02~05 화면 위에 단계 표시(1 파일 업로드·요청 ~ 5 주문 확정)를 두고, 금액 옆 상태 배지도 함께 쓴다. 화면 주소를 02~05로 나눴기 때문(docs/screens.md). 디자인 시스템 v1.2.1의 "단계 표시 없음"에서 바꿨다.

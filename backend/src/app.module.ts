@@ -19,7 +19,7 @@ import { OrdersModule } from './orders/orders.module';
     CommonModule,
     AuthModule,
     HealthModule,
-    OrdersModule,
+    OrdersModule.withAuth(),
   ],
 })
 export class AppModule {}

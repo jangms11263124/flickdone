@@ -5,7 +5,13 @@ import type { Env } from '../config/env';
 import { AuthKeys } from './auth-crypto';
 import { ACCESS_TOKEN_TTL_SECONDS } from './auth.constants';
 import { AuthController } from './auth.controller';
-import { AuthGuard } from './auth.guard';
+import {
+  AccessTokenAuthenticator,
+  AuthGuard,
+  RolesGuard,
+  ServiceScopeGuard,
+  ServiceTokenAuthenticator,
+} from './auth.guard';
 import { AuthService } from './auth.service';
 import { LoginThrottleService } from './login-throttle.service';
 import { RateLimitService } from './rate-limit.service';
@@ -35,10 +41,23 @@ const authKeys = {
   providers: [
     authKeys,
     AuthService,
+    AccessTokenAuthenticator,
     AuthGuard,
+    RolesGuard,
+    ServiceTokenAuthenticator,
+    ServiceScopeGuard,
     LoginThrottleService,
     RateLimitService,
   ],
-  exports: [AuthGuard, JwtModule, RateLimitService],
+  // 다른 모듈의 컨트롤러가 @UseGuards(AuthGuard)·@RequireRoles·@RequireScopes를 쓰려면 이 모듈을 import
+  exports: [
+    AccessTokenAuthenticator,
+    AuthGuard,
+    RolesGuard,
+    ServiceTokenAuthenticator,
+    ServiceScopeGuard,
+    JwtModule,
+    RateLimitService,
+  ],
 })
 export class AuthModule {}

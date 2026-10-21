@@ -1,1 +1,145 @@
 @import 'tailwindcss';
+@import 'tw-animate-css';
+@import 'shadcn/tailwind.css';
+@import '../assets/fonts/pretendard.css';
+@import './tokens.css';
+
+/* 다크 모드는 디자인 시스템처럼 <html data-theme="dark">로 켠다 (tokens.css) */
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+/*
+ * 디자인 토큰(--sf-*) → Tailwind 테마. 값은 tokens.css에만 있고 여기서는 이름만 잇는다.
+ * shadcn/ui가 쓰는 이름(background, primary …)도 같은 토큰을 가리키게 해서
+ * `shadcn add`로 받은 컴포넌트도 디자인 시스템 색·모서리로 보이게 한다.
+ */
+@theme inline {
+  --font-sans: var(--sf-font-body);
+  --font-heading: var(--sf-font-body);
+  --font-mono: var(--sf-font-mono);
+
+  /* shadcn/ui 색 이름 */
+  --color-background: var(--sf-color-surface);
+  --color-foreground: var(--sf-color-text);
+  --color-card: var(--sf-color-surface);
+  --color-card-foreground: var(--sf-color-text);
+  --color-popover: var(--sf-color-surface);
+  --color-popover-foreground: var(--sf-color-text);
+  --color-primary: var(--sf-color-primary);
+  --color-primary-foreground: var(--sf-color-on-primary);
+  --color-secondary: var(--sf-color-surface-soft);
+  --color-secondary-foreground: var(--sf-color-text);
+  --color-muted: var(--sf-color-surface-soft);
+  --color-muted-foreground: var(--sf-color-text-secondary);
+  --color-accent: var(--sf-color-surface-selected);
+  --color-accent-foreground: var(--sf-color-accent-text);
+  --color-destructive: var(--sf-color-danger);
+  --color-border: var(--sf-color-border);
+  --color-input: var(--sf-color-control-border);
+  --color-ring: var(--sf-color-focus);
+  --color-sidebar: var(--sf-color-surface);
+  --color-sidebar-foreground: var(--sf-color-text);
+  --color-sidebar-primary: var(--sf-color-primary);
+  --color-sidebar-primary-foreground: var(--sf-color-on-primary);
+  --color-sidebar-accent: var(--sf-color-surface-selected);
+  --color-sidebar-accent-foreground: var(--sf-color-accent-text);
+  --color-sidebar-border: var(--sf-color-border);
+  --color-sidebar-ring: var(--sf-color-focus);
+
+  /* 디자인 시스템 색 이름 (앱 바탕·뷰어·상태 배지·알림) */
+  --color-canvas: var(--sf-color-canvas);
+  --color-stage: var(--sf-color-stage);
+  --color-primary-hover: var(--sf-color-primary-hover);
+  --color-primary-active: var(--sf-color-primary-active);
+  --color-success: var(--sf-color-success);
+  --color-success-bg: var(--sf-color-success-bg);
+  --color-warning: var(--sf-color-warning);
+  --color-warning-bg: var(--sf-color-warning-bg);
+  --color-danger: var(--sf-color-danger);
+  --color-danger-bg: var(--sf-color-danger-bg);
+  --color-info: var(--sf-color-info);
+  --color-info-bg: var(--sf-color-info-bg);
+  --color-lavender: var(--sf-color-lavender);
+  --color-lavender-text: var(--sf-color-lavender-text);
+  --color-disabled: var(--sf-color-disabled);
+  --color-disabled-text: var(--sf-color-disabled-text);
+  --color-glass: var(--sf-color-glass);
+  --color-glass-hover: var(--sf-color-glass-hover);
+  --color-scrim: var(--sf-color-scrim);
+
+  /* 모서리는 토큰 7개만 쓴다. shadcn이 쓰는 sm~4xl도 이 값에 맞춘다 */
+  --radius-badge: var(--sf-radius-badge);
+  --radius-field: var(--sf-radius-field);
+  --radius-card: var(--sf-radius-card);
+  --radius-stage: var(--sf-radius-stage);
+  --radius-dialog: var(--sf-radius-dialog);
+  --radius-board: var(--sf-radius-board);
+  --radius-button: var(--sf-radius-button);
+  --radius-sm: var(--sf-radius-badge);
+  --radius-md: var(--sf-radius-field);
+  --radius-lg: var(--sf-radius-field);
+  --radius-xl: var(--sf-radius-card);
+  --radius-2xl: var(--sf-radius-dialog);
+  --radius-3xl: var(--sf-radius-board);
+  --radius-4xl: var(--sf-radius-board);
+
+  /* 글자 크기: text-display · text-page · text-section · text-title · text-body · text-label · text-caption · text-price */
+  --text-display: var(--sf-type-display);
+  --text-display--line-height: var(--sf-line-display);
+  --text-display--font-weight: var(--sf-weight-display);
+  --text-page: var(--sf-type-page);
+  --text-page--line-height: var(--sf-line-heading);
+  --text-page--font-weight: var(--sf-weight-display);
+  --text-section: var(--sf-type-section);
+  --text-section--line-height: var(--sf-line-heading);
+  --text-section--font-weight: var(--sf-weight-bold);
+  --text-title: var(--sf-type-title);
+  --text-title--line-height: var(--sf-line-heading);
+  --text-body: var(--sf-type-body);
+  --text-body--line-height: var(--sf-line-body);
+  --text-label: var(--sf-type-label);
+  --text-label--line-height: var(--sf-line-label);
+  --text-caption: var(--sf-type-caption);
+  --text-caption--line-height: var(--sf-line-label);
+  --text-price: var(--sf-type-price);
+  --text-price--line-height: var(--sf-line-heading);
+  --text-price--font-weight: var(--sf-weight-display);
+
+  --shadow-surface: var(--sf-shadow-surface);
+  --shadow-dialog: var(--sf-shadow-dialog);
+  --container-content: var(--sf-size-content);
+  --default-transition-duration: var(--sf-motion-fast);
+}
+
+/* shadcn 컴포넌트 일부가 --radius를 직접 쓴다 */
+:root {
+  --radius: var(--sf-radius-field);
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  html {
+    @apply font-sans;
+    color-scheme: light;
+  }
+  html[data-theme='dark'] {
+    color-scheme: dark;
+  }
+  body {
+    @apply bg-canvas text-body text-foreground;
+  }
+  :focus-visible {
+    outline: 3px solid var(--sf-color-focus);
+    outline-offset: 3px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation: none !important;
+      transition: none !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
