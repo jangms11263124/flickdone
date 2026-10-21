@@ -6,6 +6,7 @@ import { validateEnv } from './config/env';
 import { DrizzleModule } from './db/drizzle.module';
 import { HealthModule } from './health/health.module';
 import { OrdersModule } from './orders/orders.module';
+import { PolicyModule } from './policy/policy.module';
 
 @Module({
   imports: [
@@ -20,6 +21,7 @@ import { OrdersModule } from './orders/orders.module';
     AuthModule,
     HealthModule,
     OrdersModule.withAuth(),
+    PolicyModule,
   ],
 })
 export class AppModule {}

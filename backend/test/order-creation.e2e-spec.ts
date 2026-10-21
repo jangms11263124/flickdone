@@ -17,6 +17,7 @@ import type { OrderCreated } from '../src/orders/order-creation.service';
 import { OrdersModule } from '../src/orders/orders.module';
 import { createLocalTestDatabase } from './support/local-test-database';
 import { createOrderFixture } from './support/order-creation.fixture';
+import { accountChangePatch } from './support/order-account-change';
 
 type Fixture = Awaited<ReturnType<typeof createOrderFixture>>;
 let context: Awaited<ReturnType<typeof createLocalTestDatabase>>;
@@ -58,7 +59,8 @@ function send(
   const pending = request(app.getHttpServer())
     .post('/api/v1/orders')
     .set('Authorization', `Bearer ${subject}`)
-    .send(body as object);
+    .set('Content-Type', 'application/json')
+    .send(JSON.stringify(body) ?? '');
   return key === '' ? pending : pending.set('Idempotency-Key', key ?? '');
 }
 
@@ -303,14 +305,7 @@ describe('Jira 29 견적 기반 주문 생성 — 실제 공통 모듈·PostgreS
     const f = await fixture();
     const key = randomUUID();
     await send(f, f.command, key).expect(201);
-    const patch =
-      change === 'DELETED'
-        ? { deletedAt: new Date() }
-        : change === 'TOKEN_CHANGED'
-          ? { tokenVersion: 1 }
-          : change === 'ROLE_CHANGED'
-            ? { role: 'OPERATOR' as const }
-            : { status: change };
+    const patch = accountChangePatch(change, 'OPERATOR');
     await context.db
       .update(s.users)
       .set(patch)
@@ -552,12 +547,10 @@ describe('Jira 29 견적 기반 주문 생성 — 실제 공통 모듈·PostgreS
     '두 번째 파일의 %s 오류도 주문 전체를 막는다',
     async (mode) => {
       const f = await fixture();
-      const patch =
-        mode === 'DELETED'
-          ? { deletedAt: new Date() }
-          : mode === 'STORAGE_MISSING'
-            ? { storageKey: null }
-            : { status: mode };
+      let patch: Partial<typeof s.uploadedFiles.$inferInsert>;
+      if (mode === 'DELETED') patch = { deletedAt: new Date() };
+      else if (mode === 'STORAGE_MISSING') patch = { storageKey: null };
+      else patch = { status: mode };
       await context.db
         .update(s.uploadedFiles)
         .set(patch)
@@ -754,12 +747,11 @@ describe('Jira 29 견적 기반 주문 생성 — 실제 공통 모듈·PostgreS
       const f = await fixture();
       const key = randomUUID();
       const before = await state(f);
-      const condition =
-        table === 'idempotency_keys'
-          ? "NEW.key = TG_ARGV[0] AND NEW.status = 'COMPLETED'"
-          : table === 'quotes'
-            ? "NEW.id::text = TG_ARGV[0] AND NEW.status = 'ACCEPTED'"
-            : 'true';
+      let condition = 'true';
+      if (table === 'idempotency_keys')
+        condition = "NEW.key = TG_ARGV[0] AND NEW.status = 'COMPLETED'";
+      else if (table === 'quotes')
+        condition = "NEW.id::text = TG_ARGV[0] AND NEW.status = 'ACCEPTED'";
       const argument = table === 'idempotency_keys' ? key : f.quote.id;
       await context.pool.query(
         `CREATE FUNCTION creation_test_fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF ${condition} THEN RAISE EXCEPTION 'test write failure'; END IF; RETURN NEW; END $$`,

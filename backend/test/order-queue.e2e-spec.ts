@@ -15,6 +15,7 @@ import { OrderAuthentication } from '../src/orders/order-authentication';
 import type { OrderActor } from '../src/orders/order-authentication';
 import { OrdersModule } from '../src/orders/orders.module';
 import { createLocalTestDatabase } from './support/local-test-database';
+import { accountChangePatch } from './support/order-account-change';
 
 type Database = Awaited<ReturnType<typeof createLocalTestDatabase>>;
 type Fixture = Awaited<ReturnType<typeof fixture>>;
@@ -135,15 +136,16 @@ async function fixture(
 const url = (f: Fixture) => `/api/v1/orders/${f.order.orderNo}/status-events`;
 function send(
   f: Fixture,
-  body: unknown = { toStatus: 'QUEUED' },
+  body?: unknown,
   key?: string,
   token = f.operator.token,
 ) {
+  const requestBody = body === undefined ? { toStatus: 'QUEUED' } : body;
   const pending = request(app.getHttpServer())
     .post(url(f))
     .set('Authorization', `Bearer ${token}`)
     .set('Content-Type', 'application/json')
-    .send(JSON.stringify(body) ?? '');
+    .send(JSON.stringify(requestBody) ?? '');
   return key === undefined ? pending : pending.set('Idempotency-Key', key);
 }
 async function current(f: Fixture) {
@@ -310,6 +312,17 @@ describe('Jira 31 제작 대기 — 실제 공통 모듈·PostgreSQL·HTTP', () 
     );
     expect((await current(f)).paymentStatus).toBe('UNPAID');
   });
+
+  it.each([null, false, 0, ''])(
+    '명시한 잘못된 본문 %j를 기본 제작 대기 요청으로 바꾸지 않는다',
+    async (body) => {
+      const f = await fixture();
+      const before = await current(f);
+      expectError(await send(f, body), 400, 'VALIDATION_FAILED');
+      expect(await current(f)).toEqual(before);
+      expect(await events(f)).toHaveLength(2);
+    },
+  );
 
   it.each(['RECEIVED', 'SHIPPED', 'CANCELLED', 'REJECTED'] as const)(
     '%s에서 검토를 생략하거나 끝난 주문을 투입하지 않는다',
@@ -514,12 +527,7 @@ describe('Jira 31 제작 대기 — 실제 공통 모듈·PostgreSQL·HTTP', () 
       const f = await fixture();
       const key = randomUUID();
       await send(f, { toStatus: 'QUEUED' }, key).expect(201);
-      const patch =
-        change === 'ROLE_CHANGED'
-          ? { role: 'CUSTOMER' as const }
-          : change === 'TOKEN_CHANGED'
-            ? { tokenVersion: 1 }
-            : { status: change };
+      const patch = accountChangePatch(change, 'CUSTOMER');
       await context.db
         .update(s.users)
         .set(patch)
@@ -618,12 +626,12 @@ describe('Jira 31 제작 대기 — 실제 공통 모듈·PostgreSQL·HTTP', () 
       const key = randomUUID();
       const before = await current(f);
       const history = await events(f);
-      const column =
-        table === 'orders'
-          ? 'id'
-          : table === 'order_status_events'
-            ? 'order_id'
-            : 'key';
+      const columns = {
+        orders: 'id',
+        order_status_events: 'order_id',
+        idempotency_keys: 'key',
+      } as const;
+      const column = columns[table];
       const value = table === 'idempotency_keys' ? key : f.order.id;
       await context.pool.query(
         `CREATE FUNCTION queue_test_fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.${column}::text = TG_ARGV[0] AND ${table === 'idempotency_keys' ? "NEW.status = 'COMPLETED'" : 'true'} THEN RAISE EXCEPTION 'test write failure'; END IF; RETURN NEW; END $$`,

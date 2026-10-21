@@ -15,6 +15,7 @@ import { and, eq, isNull } from 'drizzle-orm';
 import type { Request } from 'express';
 import { z } from 'zod';
 import { ApiError } from '../common/api-error';
+import type { Tx } from '../common/idempotency.service';
 import { DRIZZLE, type Db } from '../db/drizzle.module';
 import { serviceClients, users } from '../db/schema';
 import { sha256Hex } from './auth-crypto';
@@ -111,6 +112,32 @@ export class AccessTokenAuthenticator {
       role: user.role,
       tokenVersion: user.tokenVersion,
     };
+  }
+}
+
+/**
+ * 쓰기 트랜잭션의 첫 단계: 요청자 행을 공유 잠금으로 잡고, 가드 통과 뒤 비활성·탈퇴·강등·토큰 무효화가 있었으면 401
+ * (docs/api.md 0장 동시성). 잠금을 쥔 동안에는 계정 변경이 끝나기를 기다리게 된다
+ */
+export async function lockActor(tx: Tx, user: AuthUser): Promise<void> {
+  const [row] = await tx
+    .select({
+      role: users.role,
+      status: users.status,
+      tokenVersion: users.tokenVersion,
+      deletedAt: users.deletedAt,
+    })
+    .from(users)
+    .where(eq(users.id, user.id))
+    .for('share');
+  if (
+    !row ||
+    row.status !== 'ACTIVE' ||
+    row.deletedAt ||
+    row.tokenVersion !== user.tokenVersion ||
+    row.role !== user.role
+  ) {
+    throw unauthorized();
   }
 }
 

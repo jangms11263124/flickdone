@@ -250,7 +250,8 @@ function canonicalJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
   if (value && typeof value === 'object') {
     return `{${Object.keys(value)
-      .sort()
+      // 기본 sort와 같은 코드 단위 순서 (localeCompare는 실행 환경마다 달라 같은 요청의 해시가 바뀔 수 있음). 키는 중복이 없어 0이 필요 없음
+      .sort((a, b) => (a < b ? -1 : 1))
       .map(
         (k) =>
           `${JSON.stringify(k)}:${canonicalJson((value as Record<string, unknown>)[k])}`,

@@ -14,7 +14,7 @@ import {
   orderCreationSchema,
   orderQuoteTargetSchema,
 } from './order-creation.schema';
-import type { CreateOrderCommand } from './order-creation.schema';
+import type { CreateOrderCommand, OrderCreated } from './order-creation.schema';
 import {
   dailySequences,
   dfmResults,
@@ -31,26 +31,54 @@ import {
   users,
 } from '../db/schema';
 
-export type OrderCreated = {
-  orderNo: string;
-  status: 'RECEIVED';
-  paymentStatus: 'UNPAID';
-  currency: string;
-  quote: { quoteNo: string; revisionNo: number };
-  items: {
-    itemNo: string;
-    fileName: string | null;
-    materialCode: string;
-    quantity: number;
-    lineTotal: number;
-  }[];
-  itemsTotal: number;
-  total: number;
-  vat: number;
-  chargeAmount: number;
-  reviewFlags: string[];
-  leadTimeBusinessDays: number;
-};
+export type { OrderCreated } from './order-creation.schema';
+
+type Account = typeof users.$inferSelect;
+type Revision = typeof quoteRevisions.$inferSelect;
+type RevisionItem = typeof quoteRevisionItems.$inferSelect;
+type UploadedFile = typeof uploadedFiles.$inferSelect;
+type MeshAnalysis = typeof meshAnalyses.$inferSelect;
+
+function assertActiveActor(
+  account: Account | undefined,
+  actor: OrderActor,
+): asserts account is Account {
+  if (
+    account?.status !== 'ACTIVE' ||
+    account.deletedAt ||
+    account.role !== actor.role ||
+    account.tokenVersion !== actor.tokenVersion
+  ) {
+    fail(HttpStatus.UNAUTHORIZED, 'UNAUTHORIZED');
+  }
+}
+
+// 기존 문자열 정렬 순서를 보존하고 실행 환경의 로케일에 의존하지 않는다.
+function compareText(left: string, right: string): number {
+  if (left === right) return 0;
+  return left < right ? -1 : 1;
+}
+
+function assertFileCanBeOrdered(
+  item: RevisionItem,
+  file: UploadedFile | undefined,
+  outputs: Map<string, MeshAnalysis>,
+  customerId: string,
+): void {
+  if (file?.ownerId !== customerId || file.kind !== 'MODEL')
+    fail(404, 'NOT_FOUND');
+  if (file.deletedAt) fail(410, 'FILE_DELETED', { itemNo: item.itemNo });
+  if (file.status !== 'UPLOADED')
+    fail(422, 'FILE_INVALID', { itemNo: item.itemNo });
+  if (!file.storageKey) fail(410, 'FILE_DELETED', { itemNo: item.itemNo });
+  if (
+    file.unit === 'INCH' &&
+    (!item.outputMeshAnalysisId ||
+      !outputs.get(item.outputMeshAnalysisId)?.outputStorageKey)
+  ) {
+    fail(409, 'UNIT_CONVERSION_REQUIRED', { itemNo: item.itemNo });
+  }
+}
 
 function fail(
   status: HttpStatus,
@@ -156,15 +184,7 @@ export class OrderCreationService {
       .select()
       .from(users)
       .where(eq(users.id, actor.userId));
-    if (
-      !account ||
-      account.status !== 'ACTIVE' ||
-      account.deletedAt ||
-      account.role !== actor.role ||
-      account.tokenVersion !== actor.tokenVersion
-    ) {
-      fail(HttpStatus.UNAUTHORIZED, 'UNAUTHORIZED');
-    }
+    assertActiveActor(account, actor);
     if (actor.role !== 'CUSTOMER') fail(HttpStatus.FORBIDDEN, 'FORBIDDEN');
     const { quoteNo } = parseBody(orderQuoteTargetSchema, body);
     const [owned] = await this.db
@@ -213,15 +233,7 @@ export class OrderCreationService {
       .from(users)
       .where(eq(users.id, actor.userId))
       .for('share');
-    if (
-      !account ||
-      account.status !== 'ACTIVE' ||
-      account.deletedAt ||
-      account.tokenVersion !== actor.tokenVersion ||
-      account.role !== actor.role
-    ) {
-      fail(401, 'UNAUTHORIZED');
-    }
+    assertActiveActor(account, actor);
 
     const [initial] = await tx
       .select()
@@ -248,9 +260,9 @@ export class OrderCreationService {
           eq(quoteRevisions.revisionNo, command.revisionNo),
         ),
       );
-    const fileIds = [
-      ...new Set(initialItems.map((item) => item.fileId)),
-    ].sort();
+    const fileIds = [...new Set(initialItems.map((item) => item.fileId))].sort(
+      compareText,
+    );
     const files = fileIds.length
       ? await tx
           .select()
@@ -295,36 +307,7 @@ export class OrderCreationService {
     if (items.some((item) => item.quoteId !== quote.id))
       throw new Error('확정 리비전의 품목 관계가 견적과 일치하지 않습니다.');
     const fileMap = new Map(files.map((file) => [file.id, file]));
-    const outputIds = [
-      ...new Set(
-        items.flatMap((item) =>
-          item.outputMeshAnalysisId ? [item.outputMeshAnalysisId] : [],
-        ),
-      ),
-    ];
-    const outputs = outputIds.length
-      ? await tx
-          .select()
-          .from(meshAnalyses)
-          .where(inArray(meshAnalyses.id, outputIds))
-      : [];
-    const outputMap = new Map(outputs.map((output) => [output.id, output]));
-    for (const item of items) {
-      const file = fileMap.get(item.fileId);
-      if (!file || file.ownerId !== account.id || file.kind !== 'MODEL')
-        fail(404, 'NOT_FOUND');
-      if (file.deletedAt) fail(410, 'FILE_DELETED', { itemNo: item.itemNo });
-      if (file.status !== 'UPLOADED')
-        fail(422, 'FILE_INVALID', { itemNo: item.itemNo });
-      if (!file.storageKey) fail(410, 'FILE_DELETED', { itemNo: item.itemNo });
-      if (
-        file.unit === 'INCH' &&
-        (!item.outputMeshAnalysisId ||
-          !outputMap.get(item.outputMeshAnalysisId)?.outputStorageKey)
-      ) {
-        fail(409, 'UNIT_CONVERSION_REQUIRED', { itemNo: item.itemNo });
-      }
-    }
+    await this.verifyFiles(tx, items, fileMap, account.id);
 
     const total = money(revision.totalKrw);
     if (total < 20000)
@@ -353,7 +336,7 @@ export class OrderCreationService {
               .filter((warning) => warning.quoteRevisionItemId === item.id)
               .map((warning) => warning.ruleCode),
           ),
-        ].sort(),
+        ].sort(compareText),
       }))
       .filter((item) => item.ruleCodes.length > 0);
     if (warningItems.length && command.acknowledgeDfmWarnings !== true)
@@ -362,27 +345,11 @@ export class OrderCreationService {
     const itemsTotal = money(revision.itemsTotalKrw);
     const vat = money(revision.vatKrw);
     const chargeAmount = money(total + vat);
-    const days = present(revision.leadTimeBusinessDays);
-    if (!Number.isInteger(days) || days < 0 || days > 36600)
-      throw new Error('확정 납기 데이터가 올바르지 않습니다.');
-    const reviewFlags: string[] = [];
-    if (revision.requestedDueDate) {
-      const [calendar] = await tx
-        .select()
-        .from(policySettings)
-        .where(eq(policySettings.key, 'CALENDAR'));
-      const holidays = calendar?.value.holidays;
-      if (
-        !Array.isArray(holidays) ||
-        !holidays.every((h) => typeof h === 'string')
-      )
-        throw new Error('영업일 달력 설정이 없습니다.');
-      if (
-        expectedDueDate(bizDate, days, holidays) >
-        dateOnly(revision.requestedDueDate)
-      )
-        reviewFlags.push('DUE_DATE_AT_RISK');
-    }
+    const { days, reviewFlags } = await this.reviewDeadline(
+      tx,
+      revision,
+      bizDate,
+    );
     const [counter] = await tx
       .insert(dailySequences)
       .values({
@@ -492,5 +459,60 @@ export class OrderCreationService {
       leadTimeBusinessDays: days,
     };
     return response;
+  }
+
+  private async verifyFiles(
+    tx: Tx,
+    items: RevisionItem[],
+    files: Map<string, UploadedFile>,
+    customerId: string,
+  ): Promise<void> {
+    const outputIds = [
+      ...new Set(
+        items.flatMap((item) =>
+          item.outputMeshAnalysisId ? [item.outputMeshAnalysisId] : [],
+        ),
+      ),
+    ];
+    const outputs = outputIds.length
+      ? await tx
+          .select()
+          .from(meshAnalyses)
+          .where(inArray(meshAnalyses.id, outputIds))
+      : [];
+    const outputMap = new Map(outputs.map((output) => [output.id, output]));
+    for (const item of items) {
+      assertFileCanBeOrdered(
+        item,
+        files.get(item.fileId),
+        outputMap,
+        customerId,
+      );
+    }
+  }
+
+  private async reviewDeadline(tx: Tx, revision: Revision, bizDate: string) {
+    const days = present(revision.leadTimeBusinessDays);
+    if (!Number.isInteger(days) || days < 0 || days > 36600)
+      throw new Error('확정 납기 데이터가 올바르지 않습니다.');
+    const reviewFlags: string[] = [];
+    if (revision.requestedDueDate) {
+      const [calendar] = await tx
+        .select()
+        .from(policySettings)
+        .where(eq(policySettings.key, 'CALENDAR'));
+      const holidays = calendar?.value.holidays;
+      if (
+        !Array.isArray(holidays) ||
+        !holidays.every((h) => typeof h === 'string')
+      )
+        throw new Error('영업일 달력 설정이 없습니다.');
+      if (
+        expectedDueDate(bizDate, days, holidays) >
+        dateOnly(revision.requestedDueDate)
+      )
+        reviewFlags.push('DUE_DATE_AT_RISK');
+    }
+    return { days, reviewFlags };
   }
 }

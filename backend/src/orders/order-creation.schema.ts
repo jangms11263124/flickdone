@@ -14,3 +14,28 @@ export const orderCreationSchema = orderQuoteTargetSchema.extend({
 });
 
 export type CreateOrderCommand = z.infer<typeof orderCreationSchema>;
+
+export const orderCreatedResponseSchema = z.strictObject({
+  orderNo: z.string(),
+  status: z.literal('RECEIVED'),
+  paymentStatus: z.literal('UNPAID'),
+  currency: z.string(),
+  quote: z.strictObject({ quoteNo: z.string(), revisionNo: z.int() }),
+  items: z.array(
+    z.strictObject({
+      itemNo: z.string(),
+      fileName: z.string().nullable(),
+      materialCode: z.string(),
+      quantity: z.int(),
+      lineTotal: z.int(),
+    }),
+  ),
+  itemsTotal: z.int(),
+  total: z.int(),
+  vat: z.int(),
+  chargeAmount: z.int(),
+  reviewFlags: z.array(z.string()),
+  leadTimeBusinessDays: z.int(),
+});
+
+export type OrderCreated = z.infer<typeof orderCreatedResponseSchema>;

@@ -5,6 +5,75 @@ import * as s from '../../src/db/schema';
 
 let fixtureIndex = 0;
 
+async function createFixtureItem(
+  db: Db,
+  context: {
+    userId: string;
+    tag: string;
+    quoteId: string;
+    revisionId: string;
+    warn: boolean;
+  },
+  index: number,
+  itemNo: number,
+) {
+  const { userId, tag, quoteId, revisionId, warn } = context;
+  const [file] = await db
+    .insert(s.uploadedFiles)
+    .values({
+      id: randomUUID(),
+      publicId: `fil_${tag}_${index}`,
+      ownerId: userId,
+      kind: 'MODEL',
+      format: index ? 'OBJ' : 'STL',
+      originalName: `fixture-${index}.${index ? 'obj' : 'stl'}`,
+      uploadKey: `test-upload/${tag}/${index}`,
+      storageKey: `test-files/${tag}/${index}`,
+      unit: 'MM',
+      status: 'UPLOADED',
+    })
+    .returning();
+  if (!file) throw new Error('fixture file missing');
+  const [item] = await db
+    .insert(s.quoteItems)
+    .values({
+      id: randomUUID(),
+      quoteId,
+      itemNo,
+      fileId: file.id,
+      materialCode: 'STD_GREY',
+      quantity: 99,
+    })
+    .returning();
+  if (!item) throw new Error('fixture item missing');
+  const [snapshot] = await db
+    .insert(s.quoteRevisionItems)
+    .values({
+      id: randomUUID(),
+      quoteRevisionId: revisionId,
+      quoteId,
+      quoteItemId: item.id,
+      itemNo,
+      fileId: file.id,
+      calcStatus: 'COMPUTED',
+      pricingSource: 'ENGINE',
+      materialCode: 'STD_GREY',
+      quantity: 10,
+      finishCodes: ['BASIC_POST'],
+      layerHeightMm: '0.10',
+      orientation: 'ORIGINAL',
+      unitPriceKrw: index ? 1300 : 1000,
+      quantityDiscountRate: '1.0000',
+      lineFixedCostKrw: 2000,
+      lineTotalKrw: index ? 15000 : 12000,
+      leadTimeBusinessDays: 5,
+      dfmVerdict: warn && !index ? 'WARN' : 'PASS',
+    })
+    .returning();
+  if (!snapshot) throw new Error('fixture snapshot missing');
+  return { file, snapshot };
+}
+
 export async function createOrderFixture(
   db: Db,
   options: {
@@ -74,61 +143,21 @@ export async function createOrderFixture(
   if (!revision) throw new Error('fixture revision missing');
   const files: (typeof s.uploadedFiles.$inferSelect)[] = [];
   const revisionItems: (typeof s.quoteRevisionItems.$inferSelect)[] = [];
+  const itemContext = {
+    userId,
+    tag,
+    quoteId: quote.id,
+    revisionId: revision.id,
+    warn: options.warn ?? false,
+  };
   for (const [index, itemNo] of [1, 3].entries()) {
-    const [file] = await db
-      .insert(s.uploadedFiles)
-      .values({
-        id: randomUUID(),
-        publicId: `fil_${tag}_${index}`,
-        ownerId: userId,
-        kind: 'MODEL',
-        format: index ? 'OBJ' : 'STL',
-        originalName: `fixture-${index}.${index ? 'obj' : 'stl'}`,
-        uploadKey: `test-upload/${tag}/${index}`,
-        storageKey: `test-files/${tag}/${index}`,
-        unit: 'MM',
-        status: 'UPLOADED',
-      })
-      .returning();
-    if (!file) throw new Error('fixture file missing');
+    const { file, snapshot } = await createFixtureItem(
+      db,
+      itemContext,
+      index,
+      itemNo,
+    );
     files.push(file);
-    const [item] = await db
-      .insert(s.quoteItems)
-      .values({
-        id: randomUUID(),
-        quoteId: quote.id,
-        itemNo,
-        fileId: file.id,
-        materialCode: 'STD_GREY',
-        quantity: 99,
-      })
-      .returning();
-    if (!item) throw new Error('fixture item missing');
-    const [snapshot] = await db
-      .insert(s.quoteRevisionItems)
-      .values({
-        id: randomUUID(),
-        quoteRevisionId: revision.id,
-        quoteId: quote.id,
-        quoteItemId: item.id,
-        itemNo,
-        fileId: file.id,
-        calcStatus: 'COMPUTED',
-        pricingSource: 'ENGINE',
-        materialCode: 'STD_GREY',
-        quantity: 10,
-        finishCodes: ['BASIC_POST'],
-        layerHeightMm: '0.10',
-        orientation: 'ORIGINAL',
-        unitPriceKrw: index ? 1300 : 1000,
-        quantityDiscountRate: '1.0000',
-        lineFixedCostKrw: 2000,
-        lineTotalKrw: index ? 15000 : 12000,
-        leadTimeBusinessDays: 5,
-        dfmVerdict: options.warn && !index ? 'WARN' : 'PASS',
-      })
-      .returning();
-    if (!snapshot) throw new Error('fixture snapshot missing');
     revisionItems.push(snapshot);
   }
   if (options.warn) {

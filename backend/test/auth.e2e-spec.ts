@@ -42,7 +42,7 @@ describeIfDb('인증 API (e2e)', () => {
   let pool: Pool;
   const run = randomBytes(4).toString('hex');
   const email = (n: string) => `${n}-${run}@e2e.test`;
-  const password = 'correct-horse-battery';
+  const password = randomBytes(12).toString('base64url'); // 실행마다 새로 만듦 (고정 비밀번호를 코드에 두지 않음)
 
   const signup = (address: string) =>
     request(app.getHttpServer())
@@ -223,7 +223,7 @@ describeIfDb('인증 API (e2e)', () => {
       results
         .filter((r) => r.status === 401)
         .map(code)
-        .sort(),
+        .sort((a, b) => a.localeCompare(b)),
     ).toEqual(['REFRESH_TOKEN_ROTATED', 'UNAUTHORIZED']);
   });
 
@@ -326,7 +326,7 @@ describeIfDb('인증 API (e2e)', () => {
     await new Promise((r) => setTimeout(r, 300));
     await holder.query('COMMIT');
     holder.release();
-    const statuses = (await pending).map((r) => r.status).sort();
+    const statuses = (await pending).map((r) => r.status).sort((a, b) => a - b);
     expect(statuses).toEqual([401, 429, 429]);
   });
 

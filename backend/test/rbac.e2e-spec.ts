@@ -72,6 +72,7 @@ describeIfDb('역할별 접근 제어 (e2e)', () => {
   let pool: Pool;
   const run = randomBytes(4).toString('hex');
   const serviceToken = `svc_${randomBytes(24).toString('base64url')}`;
+  const password = randomBytes(12).toString('base64url'); // 실행마다 새로 만듦
   let customerToken = '';
   let operatorToken = '';
 
@@ -84,7 +85,7 @@ describeIfDb('역할별 접근 제어 (e2e)', () => {
       .post('/api/v1/auth/signup')
       .send({
         email: `${name}-${run}@e2e.test`,
-        password: 'correct-horse-battery',
+        password,
       })
       .expect(201);
     return (res.body as { accessToken: string }).accessToken;
