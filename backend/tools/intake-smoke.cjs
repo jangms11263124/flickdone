@@ -23,8 +23,8 @@ const { intakeInput } = require(
 );
 const report = {
   implementation: '105 NestJS core',
-  maxModelCallsIncludingRetries: 4,
-  planned: 2,
+  maxModelCallsIncludingRetries: 6,
+  planned: 3,
   executed: 0,
   passed: 0,
   complete: false,
@@ -34,22 +34,40 @@ const provider = new QwenIntakeProvider(
   new ConfigService({
     ...validateEnv(process.env),
     AI_MVP_ENABLE_MODEL: '1',
-    AI_MVP_MAX_MODEL_CALLS: 4,
+    AI_MVP_MAX_MODEL_CALLS: 6,
   }),
 );
 const service = new AiIntakeService(provider);
 (async () => {
   for (const [id, text, expected] of [
+    [
+      'current-options',
+      '직접 수정한 옵션 그대로 진행해 주세요.',
+      { materialCode: 'STD_GREY', quantity: 7, finishCodes: ['SANDING'] },
+    ],
     ['basic-clear', '투명 레진 2개', { materialCode: 'CLEAR', quantity: 2 }],
     ['basic-grey', '회색 재질 3개', { materialCode: 'STD_GREY', quantity: 3 }],
   ]) {
     const input = intakeInput();
     input.text = text;
+    if (id === 'current-options') {
+      input.items[0].current = {
+        materialCode: 'STD_GREY',
+        quantity: 7,
+        finishCodes: ['SANDING'],
+        layerHeightMm: null,
+      };
+      input.history = [{ round: 0, questions: [], answer: '투명 레진 2개' }];
+    }
     const result = await service.parseOrderRequest(input);
     const fields = result.items[0]?.fields;
     const pass =
       !result.manualInputRequired &&
-      Object.entries(expected).every(([key, value]) => fields?.[key] === value);
+      Object.entries(expected).every(
+        ([key, value]) =>
+          JSON.stringify({ ...input.items[0].current, ...fields }[key]) ===
+          JSON.stringify(value),
+      );
     report.executed++;
     if (pass) report.passed++;
     report.cases.push({

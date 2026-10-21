@@ -13,6 +13,26 @@ import { extractionSchema } from './intake.types';
 import { ModelQueue } from './qwen-intake.provider';
 
 describe('팀 AI 계약 어댑터', () => {
+  it('현재 확정 후공정을 그대로 유지할 때 새 원문을 요구하지 않는다', () => {
+    const input = intakeInput();
+    input.text = '직접 수정한 옵션 그대로 진행해 주세요.';
+    input.items[0]!.current = {
+      materialCode: 'STD_GREY',
+      quantity: 7,
+      finishCodes: ['SANDING'],
+      layerHeightMm: null,
+    };
+    const raw = intakeExtraction({
+      material: 'STD_GREY',
+      quantity: 7,
+      finishes: { mode: 'specified', codes: ['SANDING'] },
+      raw_fields: { material: null, quantity: null, finishes: null, due: null },
+    });
+    expect(validateExtraction(raw, input)).toEqual([]);
+    raw.items[0]!.finishes.codes = ['PAINTING'];
+    expect(validateExtraction(raw, input)).toContain('FINISH_WITHOUT_EVIDENCE');
+    expect(validateExtraction(raw, input)).toContain('STALE_FINISH_OVERRIDE');
+  });
   it('r5 프롬프트와 별칭 원본을 변경 없이 포함한다', () => {
     expect(
       createHash('sha256')

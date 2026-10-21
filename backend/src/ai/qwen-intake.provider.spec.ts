@@ -49,6 +49,7 @@ describe('Qwen HTTP 계약 (fetch 대체, 실제 서버 호출 없음)', () => {
     const body: unknown = JSON.parse(init.body);
     expect(JSON.stringify(body)).toContain('NEW_RESIN');
     expect(JSON.stringify(body)).toContain('ITEM-1');
+    expect(JSON.stringify(body)).toContain('현재 저장 옵션을 우선한다');
     expect(JSON.stringify(body)).toContain('2026-10-26');
     expect(body).toMatchObject({
       temperature: 0,

@@ -83,7 +83,13 @@ export function validateExtraction(
       !/(정밀|적층|레이어|\d+(?:\.\d+)?\s*mm)/i.test(input.text)
     )
       errors.push('LAYER_WITHOUT_REQUEST');
-    if (line.finishes.mode === 'specified' && !line.raw_fields.finishes)
+    if (
+      line.finishes.mode === 'specified' &&
+      !line.raw_fields.finishes &&
+      (!current ||
+        JSON.stringify([...line.finishes.codes].sort()) !==
+          JSON.stringify([...current.current.finishCodes].sort()))
+    )
       errors.push('FINISH_WITHOUT_EVIDENCE');
     if (
       line.due.mode === 'DATE' &&

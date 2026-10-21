@@ -15,3 +15,7 @@ export const intakePrompt = readFileSync(
   join(__dirname, 'assets/service-prompt-r5.md'),
   'utf8',
 );
+export const currentOptionsPrompt = readFileSync(
+  join(__dirname, 'assets/current-options-r1.md'),
+  'utf8',
+);

@@ -44,8 +44,10 @@ pnpm --dir backend build
 
 ## 이번 분리의 검증 결과
 
-- 최신 develop `0c7b0b5` 기준 전체 단위 시험 141/141, AI PostgreSQL 통합 시험 10/10 통과.
+- 최신 develop `0c7b0b5` 기준 분리 시 단위 시험 141/141, AI PostgreSQL 통합 시험 10/10 통과. 현재 옵션 회귀 사례 추가 후 단위 시험은 142건이다.
 - 타입 검사·변경 코드 ESLint·Nest 빌드 통과.
-- 실제 Qwen 기본 요청 2/2 통과, 재시도 없이 총 2회 호출. 상세는 `105-live-results.json`.
-- 실제 호출 재현: backend 폴더에서 `node --env-file=../.env tools/intake-smoke.cjs --live`. 합성 요청 2건, 재시도 포함 최대 4회이며 명시적인 `--live` 없이는 호출하지 않는다.
-- 두 기본 요청은 연결 확인이며 전체 정확도·반복 안정성 근거가 아니다. 검수·계약 합의·리뷰 승인은 대기 중이다.
+- 최초 실제 Qwen 기본 요청 2/2 통과 (`105-live-baseline.json`). 고객 수정값 사례를 확장했을 때 2/3 통과한 결과도 보존했다 (`105-live-context-before.json`).
+- 후공정을 현재값 그대로 유지할 때 새 인용문을 요구하던 검증과, 과거 대화보다 현재 저장 옵션을 우선하는 지침을 보완했다. r5 원본은 유지하고 `current-options-r1.md`를 별도로 덧붙인다.
+- 최종 실제 Qwen 기본·고객 수정값 3/3 통과, 재시도 없이 총 3회 호출 (`105-live-results.json`). 개발 중 보완에 사용한 사례이므로 독립 정확도 평가가 아니다.
+- 실제 호출 재현: backend 폴더에서 `node --env-file=../.env tools/intake-smoke.cjs --live`. 합성 요청 3건, 재시도 포함 최대 6회이며 명시적인 `--live` 없이는 호출하지 않는다.
+- 검수·계약 합의·리뷰 승인은 대기 중이다.

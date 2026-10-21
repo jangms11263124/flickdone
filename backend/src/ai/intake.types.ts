@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const PROMPT_VERSION = 'intake-be-r5-core-v2';
+export const PROMPT_VERSION = 'intake-be-r5-core-context-r1';
 export type Fields = {
   materialCode?: string;
   quantity?: number;

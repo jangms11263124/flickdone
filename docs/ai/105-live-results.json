@@ -1,11 +1,30 @@
 {
   "implementation": "105 NestJS core",
-  "maxModelCallsIncludingRetries": 4,
-  "planned": 2,
-  "executed": 2,
-  "passed": 2,
+  "maxModelCallsIncludingRetries": 6,
+  "planned": 3,
+  "executed": 3,
+  "passed": 3,
   "complete": true,
   "cases": [
+    {
+      "id": "current-options",
+      "text": "직접 수정한 옵션 그대로 진행해 주세요.",
+      "expected": {
+        "materialCode": "STD_GREY",
+        "quantity": 7,
+        "finishCodes": ["SANDING"]
+      },
+      "fields": {},
+      "pass": true,
+      "attempts": [
+        {
+          "attemptNo": 1,
+          "schemaValid": true,
+          "error": null,
+          "latencyMs": 3884
+        }
+      ]
+    },
     {
       "id": "basic-clear",
       "text": "투명 레진 2개",
@@ -23,7 +42,7 @@
           "attemptNo": 1,
           "schemaValid": true,
           "error": null,
-          "latencyMs": 4868
+          "latencyMs": 4145
         }
       ]
     },
@@ -44,7 +63,7 @@
           "attemptNo": 1,
           "schemaValid": true,
           "error": null,
-          "latencyMs": 4158
+          "latencyMs": 4049
         }
       ]
     }
