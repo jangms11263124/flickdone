@@ -5,9 +5,12 @@
 ## 실행
 
     pnpm install                  # 저장소 루트에서 한 번
-    pnpm --filter frontend dev
+    pnpm --filter frontend dev    # http://localhost:3001 (백엔드가 3000을 씀)
     pnpm --filter frontend lint
     pnpm --filter frontend build
+
+- `/api/v1` 요청은 `next.config.ts`의 rewrites로 백엔드(`API_ORIGIN`, 기본 `http://localhost:3000`)에 넘긴다. refresh 쿠키가 SameSite=Strict라 브라우저는 항상 같은 출처로 부른다.
+- `API_ORIGIN`은 빌드할 때 읽힌다. 바꾸려면 `frontend/.env.local`에 적거나 빌드 환경변수로 준다.
 
 ## 폴더 구조
 
@@ -42,3 +45,15 @@
 - 다크 모드는 `<html data-theme="dark">`로 켠다(`dark:` 접두사).
 - 글꼴은 Pretendard 서브셋 3개(`src/assets/fonts/`)를 우리 서버에서 준다.
 - 컴포넌트는 `pnpm --filter frontend exec shadcn add <이름>`으로 `src/components/ui/`에 받은 뒤, 디자인 시스템의 컴포넌트 계약(버튼은 알약형·48px 등)에 맞게 고쳐 쓴다.
+
+## API 요청·로그인 상태
+
+- 요청은 `@/lib/api`의 `apiRequest`로 한다. 성공이면 응답 본문 그대로, 실패면 `ApiError`(`status`·`code`·`message`·`details`)를 던진다(`docs/api.md` 0장·11장).
+
+      const quote = await apiRequest<Quote>(`/quotes/${quoteNo}`);
+      await apiRequest('/orders', { method: 'POST', body, idempotencyKey });
+      if (isApiError(error, 'QUOTE_EXPIRED')) { … }
+
+- 로그인 토큰은 자동으로 붙고, 만료되면 refresh를 한 번만 부른 뒤 다시 보낸다. 공개 API는 `auth: false`.
+- 로그인 상태는 `@/features/auth/hooks/use-session`의 `useSession()`(`status`: `loading`·`authenticated`·`guest`, `user.role`)으로 읽는다. 앱을 열 때 루트 레이아웃이 refresh 쿠키로 되살린다.
+- 로그인이 필요한 화면은 `@/features/auth/components/require-auth`의 `<RequireAuth>`로 감싼다. 비회원이면 `/login?next=<지금 주소>`로 보낸다. 로그인 후 이동은 `safeNextPath()`로 우리 사이트 경로만 허용한다.
