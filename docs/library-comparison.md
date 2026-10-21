@@ -65,3 +65,10 @@
 
 - 금액: `84,000원`(천 단위 쉼표 + 원). `₩`·`KRW` 표기는 쓰지 않는다. 데이터는 정수 + `currency`(정의서 9.2)로 두고, 화면 표시는 공통 함수 하나로만 만든다(영문 지원 P2 때 여기만 바꾼다). 금액·수량에는 `tabular-nums`.
 - 견적 단계 표시: 02~05 화면 위에 단계 표시(1 파일 업로드·요청 ~ 5 주문 확정)를 두고, 금액 옆 상태 배지도 함께 쓴다. 화면 주소를 02~05로 나눴기 때문(docs/screens.md). 디자인 시스템 v1.2.1의 "단계 표시 없음"에서 바꿨다.
+
+## OpenAPI 문서 — @nestjs/swagger (2026-10-20, BE)
+
+- 방식: 명세 파일을 따로 쓰지 않고 **코드에서 자동 생성**(팀 결정). 수정할 곳이 코드 하나라 명세와 어긋나지 않음
+- `@nestjs/swagger`(MIT): NestJS 컨트롤러·라우트에서 문서를 만들고 `/api/docs` 화면 제공
+- DTO 클래스 대신 요청 검증에 쓰는 **zod 스키마**를 `z.toJSONSchema()`(zod 4 내장)로 바꿔 넘김 → class-validator·class-transformer 불필요
+- 딸려 오는 `@scarf/scarf`(swagger-ui-dist의 사용 통계 전송) 설치 스크립트는 `pnpm-workspace.yaml`에서 막음

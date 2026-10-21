@@ -6,18 +6,27 @@ import {
   Res,
   Logger,
 } from '@nestjs/common';
+import {
+  ApiOkResponse,
+  ApiServiceUnavailableResponse,
+  ApiTags,
+} from '@nestjs/swagger';
 import type { Response } from 'express';
 import { sql } from 'drizzle-orm';
+import { z } from 'zod';
+import { openApiSchema } from '../common/openapi';
 import { DRIZZLE, type Db } from '../db/drizzle.module';
 
-export type HealthReport = {
-  status: 'ok' | 'degraded';
-  checks: { db: 'ok' | 'error' };
-};
+export const healthReportSchema = z.strictObject({
+  status: z.enum(['ok', 'degraded']),
+  checks: z.strictObject({ db: z.enum(['ok', 'error']) }),
+});
+export type HealthReport = z.infer<typeof healthReportSchema>;
 
 const DB_CHECK_TIMEOUT_MS = 2000;
 
 /** GET /api/v1/health — api.md 2.9. 지금은 DB만 확인하고 Object Storage·Pub/Sub는 연동 시 추가 */
+@ApiTags('기타')
 @Controller('health')
 export class HealthController {
   private readonly logger = new Logger(HealthController.name);
@@ -25,6 +34,11 @@ export class HealthController {
   constructor(@Inject(DRIZZLE) private readonly db: Db) {}
 
   @Get()
+  @ApiOkResponse({ schema: openApiSchema(healthReportSchema, 'output') })
+  @ApiServiceUnavailableResponse({
+    description: 'DB 연결 실패 → status: "degraded"',
+    schema: openApiSchema(healthReportSchema, 'output'),
+  })
   async check(@Res() res: Response): Promise<void> {
     const report = await this.report();
     res

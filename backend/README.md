@@ -26,6 +26,7 @@ Drizzle 명령도 Nest와 같이 `backend/.env`, 루트 `.env` 순서로 값을 
 | `pnpm --filter backend test:e2e` | 통합 테스트. `DATABASE_URL`이 있을 때만 실행 |
 | `pnpm --filter backend db:generate` | 스키마(`src/db/schema`) 변경 → `drizzle/` 마이그레이션 생성 |
 | `pnpm --filter backend db:migrate` | 마이그레이션 적용 |
+| `pnpm --filter backend openapi:export` | OpenAPI 문서를 `docs/openapi.json`으로 내보내기 (서버 실행 중엔 `/api/docs`에서 바로 봄) |
 | `pnpm --filter backend db:seed <pricing_policy.json>` | 더미 정책 파일을 첫 정책 버전으로 가져오기(마스터·정책 설정·`pricing_policies`). 같은 버전이 있으면 건너뜀 |
 
 ## 구조

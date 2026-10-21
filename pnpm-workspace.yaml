@@ -9,3 +9,4 @@ allowBuilds:
   esbuild: true
   unrs-resolver: true
   sharp: false
+  '@scarf/scarf': false # swagger-ui-dist의 사용 통계 전송 — 막음
