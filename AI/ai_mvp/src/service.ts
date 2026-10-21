@@ -157,6 +157,7 @@ export class IntakeService {
               policy,
             });
             result = this.toSuggestion(draft, extraction, text, response.model);
+            this.retainUnresolvedConflicts(draft, result);
             valid = true;
           } finally {
             this.store.log({
@@ -744,6 +745,7 @@ export class IntakeService {
     if (!draft.reviewReasons.includes(reason)) draft.reviewReasons.push(reason);
   }
   private refresh(draft: Draft): void {
+    this.clearFilledMissing(draft);
     const complete =
       draft.items.length > 0 &&
       draft.items.every((i) => optionErrors(i, false).length === 0);
@@ -768,11 +770,7 @@ export class IntakeService {
       (entry) => entry.fileId === null,
     )) {
       const previous = draft.unboundCandidates.find(
-        (entry) =>
-          entry.lineRef === suggestion.lineRef &&
-          JSON.stringify(entry.fields) === JSON.stringify(suggestion.fields) &&
-          JSON.stringify(entry.evidence) ===
-            JSON.stringify(suggestion.evidence),
+        (entry) => entry.lineRef === suggestion.lineRef,
       );
       const candidateId = previous?.candidateId ?? randomUUID();
       suggestion.candidateId = candidateId;
@@ -789,6 +787,14 @@ export class IntakeService {
         entry.candidateId = candidateId;
       const candidate: UnboundCandidate = {
         ...suggestion,
+        fields: { ...previous?.fields, ...suggestion.fields },
+        evidence: [
+          ...(previous?.evidence ?? []).filter(
+            (old) =>
+              !suggestion.evidence.some((next) => next.field === old.field),
+          ),
+          ...suggestion.evidence,
+        ],
         candidateId,
         fileId: null,
         questions,
@@ -852,6 +858,93 @@ export class IntakeService {
     }
   }
 
+  /** A later response does not resolve an accepted option conflict by omission. */
+  private retainUnresolvedConflicts(
+    draft: Draft,
+    result: Interpretation,
+  ): void {
+    for (const conflict of draft.conflicts) {
+      const hasTarget = conflict.candidateId
+        ? draft.unboundCandidates.some(
+            (candidate) => candidate.candidateId === conflict.candidateId,
+          )
+        : draft.items.some((item) => item.itemNo === conflict.itemNo);
+      const replaced = result.conflicts.some((next) =>
+        conflict.candidateId
+          ? next.itemNo === null && next.lineRef === conflict.lineRef
+          : next.itemNo === conflict.itemNo,
+      );
+      if (!hasTarget || replaced) continue;
+      result.conflicts.push(structuredClone(conflict));
+      result.questions.push(
+        ...structuredClone(
+          draft.questions.filter(
+            (question) =>
+              question.conflictId === conflict.conflictId &&
+              !result.questions.some(
+                (next) => next.questionId === question.questionId,
+              ),
+          ),
+        ),
+      );
+      result.issues.push(
+        ...structuredClone(
+          draft.issues.filter(
+            (issue) =>
+              issue.conflictId === conflict.conflictId &&
+              !result.issues.some(
+                (next) =>
+                  next.conflictId === issue.conflictId &&
+                  next.field === issue.field &&
+                  next.code === issue.code,
+              ),
+          ),
+        ),
+      );
+    }
+  }
+
+  /** Remove only fulfilled missing-value checks, not ambiguity or conflicts. */
+  private clearFilledMissing(draft: Draft): void {
+    for (const item of draft.items) {
+      const filled = new Set<Question['field']>();
+      if (item.materialCode !== null) filled.add('material');
+      if (item.quantity !== null) filled.add('quantity');
+      const resolved = new Set(
+        draft.issues
+          .filter(
+            (issue) =>
+              issue.itemNo === item.itemNo &&
+              !issue.conflictId &&
+              issue.code.toUpperCase() === 'MISSING' &&
+              filled.has(issue.field),
+          )
+          .map((issue) => issue.field),
+      );
+      draft.issues = draft.issues.filter(
+        (issue) =>
+          !(
+            issue.itemNo === item.itemNo &&
+            !issue.conflictId &&
+            issue.code.toUpperCase() === 'MISSING' &&
+            resolved.has(issue.field)
+          ),
+      );
+      draft.questions = draft.questions.filter(
+        (question) =>
+          !(
+            question.itemNo === item.itemNo &&
+            !question.conflictId &&
+            resolved.has(question.field) &&
+            !draft.issues.some(
+              (issue) =>
+                issue.itemNo === item.itemNo && issue.field === question.field,
+            )
+          ),
+      );
+    }
+  }
+
   private toSuggestion(
     draft: Draft,
     extracted: Extraction,
@@ -882,7 +975,13 @@ export class IntakeService {
       model,
       promptVersion: PROMPT_VERSION,
     };
-    if (extracted.intent === 'NON_ORDER') return result;
+    if (extracted.intent === 'NON_ORDER') {
+      // Conversation alone supplies no answer or cancellation of an open check.
+      result.questions = structuredClone(draft.questions);
+      result.issues = structuredClone(draft.issues);
+      result.conflicts = structuredClone(draft.conflicts);
+      return result;
+    }
     const mappings = new Map<string, Suggestion>();
     const assigned = new Set<number>();
     const addQuestion = (
@@ -941,6 +1040,13 @@ export class IntakeService {
           existing = possible[0];
       }
       if (existing) assigned.add(existing.itemNo);
+      const current =
+        existing ??
+        (raw.file_ref === null
+          ? draft.unboundCandidates.find(
+              (candidate) => candidate.lineRef === raw.line_ref,
+            )?.fields
+          : undefined);
       if (!raw.file_ref) {
         addQuestion(
           existing?.itemNo ?? null,
@@ -989,7 +1095,8 @@ export class IntakeService {
       if (raw.layer_height_mm !== null && !blocked.has('layer_height_mm'))
         suggestion.fields.layerHeightMm = raw.layer_height_mm;
       const combined = {
-        ...(existing ?? emptyOptions()),
+        ...emptyOptions(),
+        ...current,
         ...suggestion.fields,
       };
       const material = combined.materialCode
@@ -1005,10 +1112,10 @@ export class IntakeService {
           suggestion.lineRef,
         );
       }
-      const conflict = holdConflictingOptions(
-        suggestion,
-        existing ?? emptyOptions(),
-      );
+      const conflict = holdConflictingOptions(suggestion, {
+        ...emptyOptions(),
+        ...current,
+      });
       if (conflict) {
         result.conflicts.push(conflict);
         for (const field of conflict.fields)
@@ -1035,7 +1142,8 @@ export class IntakeService {
           suggestion.lineRef,
         );
       const effective = {
-        ...(existing ?? emptyOptions()),
+        ...emptyOptions(),
+        ...current,
         ...suggestion.fields,
       };
       if (effective.materialCode === null && !conflict)
