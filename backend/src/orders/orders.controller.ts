@@ -12,6 +12,7 @@ import { orderStatus } from '../db/schema';
 import { ApiErrors, openApiSchema } from '../common/openapi';
 import { orderStatusSchema } from './order-status.schema';
 import { OrderStatusService } from './order-status.service';
+import { OrderCreationService } from './order-creation.service';
 
 // 응답 형식 (order-status.service.ts가 돌려주는 본문)
 export const statusEventResponseSchema = z.strictObject({
@@ -34,7 +35,22 @@ const replayedHeader = {
 @ApiBearerAuth()
 @Controller('orders')
 export class OrdersController {
-  constructor(private readonly status: OrderStatusService) {}
+  constructor(
+    private readonly status: OrderStatusService,
+    private readonly creation: OrderCreationService,
+  ) {}
+
+  @Post()
+  async createOrder(
+    @Req() request: Request,
+    @Body() body: unknown,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const result = await this.creation.create(request, body);
+    response.status(result.status);
+    if (result.replayed) response.setHeader('Idempotent-Replayed', 'true');
+    return result.body;
+  }
 
   @Post(':orderNo/status-events')
   @ApiBody({ schema: openApiSchema(orderStatusSchema) })

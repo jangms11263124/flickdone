@@ -6,12 +6,14 @@ import {
   UnconfiguredOrderAuthentication,
 } from './order-authentication';
 import { OrderStatusService } from './order-status.service';
+import { OrderCreationService } from './order-creation.service';
 import { OrdersController } from './orders.controller';
 
 @Module({
   controllers: [OrdersController],
   providers: [
     OrderStatusService,
+    OrderCreationService,
     { provide: OrderAuthentication, useClass: UnconfiguredOrderAuthentication },
   ],
 })
