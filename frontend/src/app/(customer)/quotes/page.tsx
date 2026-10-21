@@ -3,10 +3,10 @@ import { RequireAuth } from '@/features/auth/components/require-auth';
 
 export const metadata: Metadata = { title: '내 견적' };
 
-// 08 견적 이력 (F3-06, F2-08). 로그인 필요 (견적 상세 /quotes/[quoteNo]는 비회원도 봄)
+// 08 견적 이력 (F3-06, F2-08). 고객 로그인 필요 (견적 상세 /quotes/[quoteNo]는 비회원도 봄)
 export default function QuotesPage() {
   return (
-    <RequireAuth>
+    <RequireAuth roles={['CUSTOMER']}>
       <h1>내 견적</h1>
     </RequireAuth>
   );
