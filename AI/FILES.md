@@ -27,7 +27,7 @@
 | `evaluation/reports/2026-10-20/report.md` | 문제별 개선 내용·수치·해석 한계 |
 | `evaluation/provenance.json` | 데이터 4개와 인계 기준 코드 3개의 원본 해시, 데이터의 LF 정규화 해시 |
 | `README.md`, `CONTRACT.md`, `package.json`, `tsconfig.json` | 실행 안내·시제품 계약·의존성·빌드 설정 |
-| `.env.example`, `.gitignore` | 빈 연결 설정 예시와 생성물/시크릿 제외 규칙 |
+| `.gitignore` | 생성물/시크릿 제외 규칙. 환경변수 예시는 저장소 루트 `.env.example`로 통합 |
 
 이관하면서 외부 인계 폴더 경로·키 파일 자동 읽기를 제거했고, 평가/채점을 저장소 안에서 재현하도록 변경했다. 명시적 `any`를 타입으로 교체하고 저장소 루트 Prettier 설정을 적용했다. 프롬프트·정답 데이터는 변경하지 않았다.
 

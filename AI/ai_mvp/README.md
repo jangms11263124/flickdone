@@ -33,13 +33,15 @@ pnpm --filter ai-intake-mvp start
 
 기본 주소는 `http://127.0.0.1:4317`이다. 기본 설정에서는 Qwen 호출이 꺼져 있고 직접 입력·저장을 확인할 수 있다. 예제 파일 ID는 텍스트 해석용 참조이며, 실제 STL 업로드·형상 측정 결과가 아니다. 로컬 SQLite는 `data/`에 생성된다.
 
-실제 해석을 사용하려면 아래 예시 파일을 복사하고 로컬 환경에서 값을 설정한다. Node 실행 명령이 패키지 폴더의 `.env`를 읽으며, 기존 환경변수가 우선한다.
+백엔드와 AI는 저장소 루트의 `.env` 하나를 함께 사용한다. 실제 해석을 사용하려면 루트에 `.env`가 없을 때만 [루트 예시 파일](../../.env.example)을 복사하고 Qwen 연결 설정을 입력한다. 아래 명령도 저장소 루트에서 실행한다.
 
 ```powershell
-Copy-Item AI/ai_mvp/.env.example AI/ai_mvp/.env
+if (-not (Test-Path .env)) {
+  Copy-Item .env.example .env
+}
 ```
 
-`QWEN_BASE_URL`은 OpenAI 호환 API의 기준 경로, `QWEN_API_KEY`는 인증 키다. 실제 값은 팀에서 전달받아 로컬에만 설정한다. `AI_MVP_ENABLE_MODEL=1`일 때만 실제 호출한다. 다른 폴더의 Python 클라이언트나 키 파일을 읽지 않는다.
+`start`와 `evaluate`는 패키지 폴더를 기준으로 `../../.env`, 즉 저장소 루트의 `.env`를 읽으며, 기존 환경변수가 우선한다. `AI/ai_mvp/.env`는 사용하지 않는다. `QWEN_BASE_URL`은 OpenAI 호환 API의 기준 경로, `QWEN_API_KEY`는 인증 키다. 실제 값은 팀에서 전달받아 루트 `.env`에만 설정한다. 현재 AI 코드는 `LLM_*`가 아닌 `QWEN_*`를 읽는다. `AI_MVP_ENABLE_MODEL=1`일 때만 실제 호출한다. 다른 폴더의 Python 클라이언트나 키 파일을 읽지 않는다.
 
 ## 실제 Qwen 평가
 
