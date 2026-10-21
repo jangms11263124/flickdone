@@ -8,12 +8,15 @@ import {
 import { OrderStatusService } from './order-status.service';
 import { OrderCreationService } from './order-creation.service';
 import { OrdersController } from './orders.controller';
+import { OrderPaymentService } from './order-payment.service';
+import { OrderPaymentsController } from './order-payments.controller';
 
 @Module({
-  controllers: [OrdersController],
+  controllers: [OrdersController, OrderPaymentsController],
   providers: [
     OrderStatusService,
     OrderCreationService,
+    OrderPaymentService,
     { provide: OrderAuthentication, useClass: UnconfiguredOrderAuthentication },
   ],
 })
