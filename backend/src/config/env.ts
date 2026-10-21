@@ -14,6 +14,17 @@ export const envSchema = z.object({
   JWT_SECRET: z.string().min(32),
   // 리버스 프록시 홉 수. 0이면 X-Forwarded-For를 믿지 않음(직접 접속 IP). 배포 구성에 맞춰 인프라가 정함
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(0),
+  QWEN_BASE_URL: z.url().optional(),
+  QWEN_API_KEY: z.string().optional(),
+  QWEN_MODEL: z.string().min(1).max(100).default('qwen3.8-27b'),
+  AI_MVP_ENABLE_MODEL: z.enum(['0', '1']).default('0'),
+  AI_MVP_MAX_MODEL_CALLS: z.coerce.number().int().positive().default(80),
+  AI_MVP_MODEL_TIMEOUT_MS: z.coerce
+    .number()
+    .int()
+    .min(100)
+    .max(60000)
+    .default(25000),
 });
 
 export type Env = z.infer<typeof envSchema>;
