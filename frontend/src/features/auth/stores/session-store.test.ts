@@ -1,0 +1,89 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  apiError,
+  countCalls,
+  fakeBackend,
+  json,
+} from '@/lib/api/test-backend';
+
+const me = {
+  publicId: 'usr_1',
+  email: 'test@example.com',
+  role: 'CUSTOMER',
+  name: null,
+  companyName: null,
+  phone: null,
+};
+
+// 모듈에 상태(토큰·복원 중 여부)가 있어 테스트마다 새로 불러온다
+async function load() {
+  const store = await import('./session-store');
+  const api = await import('@/lib/api');
+  return {
+    ...store,
+    ...api,
+    status: () => store.useSessionStore.getState().status,
+  };
+}
+
+beforeEach(() => vi.resetModules());
+afterEach(() => vi.unstubAllGlobals());
+
+describe('restoreSession', () => {
+  it('refresh 401(비회원)이면 guest', async () => {
+    fakeBackend({
+      'POST /api/v1/auth/refresh': () => apiError(401, 'UNAUTHORIZED'),
+    });
+    const { restoreSession, status } = await load();
+    await restoreSession();
+    expect(status()).toBe('guest');
+  });
+
+  it('네트워크·서버 오류면 loading으로 두고, 다시 부르면 다시 시도한다', async () => {
+    let up = false;
+    const calls = fakeBackend({
+      'POST /api/v1/auth/refresh': () =>
+        up
+          ? json(200, { accessToken: 'token', expiresIn: 900 })
+          : apiError(503, 'INTERNAL_ERROR'),
+      'GET /api/v1/me': () => json(200, me),
+    });
+    const { restoreSession, status, useSessionStore } = await load();
+    await expect(restoreSession()).rejects.toMatchObject({ status: 503 });
+    expect(status()).toBe('loading');
+
+    up = true;
+    await restoreSession();
+    expect(status()).toBe('authenticated');
+    expect(useSessionStore.getState().user?.role).toBe('CUSTOMER');
+    expect(countCalls(calls, 'POST /api/v1/auth/refresh')).toBe(2);
+  });
+});
+
+describe('signOut', () => {
+  async function signedIn(logout: () => Response) {
+    fakeBackend({
+      'GET /api/v1/me': () => json(200, me),
+      'POST /api/v1/auth/logout': logout,
+    });
+    const loaded = await load();
+    await loaded.startSession('token');
+    return loaded;
+  }
+
+  it('서버가 쿠키를 지우면 guest, 토큰도 지운다', async () => {
+    const { signOut, status, getAccessToken } = await signedIn(() => json(204));
+    await signOut();
+    expect(status()).toBe('guest');
+    expect(getAccessToken()).toBeNull();
+  });
+
+  it('서버 요청이 실패하면 로그인 상태를 그대로 두고 오류를 던진다', async () => {
+    const { signOut, status, getAccessToken } = await signedIn(() =>
+      apiError(500, 'INTERNAL_ERROR'),
+    );
+    await expect(signOut()).rejects.toMatchObject({ code: 'INTERNAL_ERROR' });
+    expect(status()).toBe('authenticated');
+    expect(getAccessToken()).toBe('token');
+  });
+});
