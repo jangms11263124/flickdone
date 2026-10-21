@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { ROOT, DATASET } from '../src/assets.js';
 import { scoreRun } from './score.js';
+import { LEGACY_RUBRIC } from './rubric.js';
 import type { Score } from './eval-types.js';
 import type { Extraction, Item } from '../src/contracts.js';
 import { parseExtraction } from '../src/validation.js';
@@ -27,7 +28,7 @@ for (const [name, expected] of Object.entries(
   );
 for (const name of ['baseline', 'final-r5']) {
   const directory = resolve(ROOT, 'evaluation/reports/2026-10-20', name);
-  const actual = scoreRun(directory);
+  const actual = scoreRun(directory, false, LEGACY_RUBRIC);
   const expectedScores = JSON.parse(
     readFileSync(resolve(directory, 'scores.json'), 'utf8'),
   ) as Score[];

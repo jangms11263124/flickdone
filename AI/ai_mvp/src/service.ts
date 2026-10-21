@@ -18,7 +18,9 @@ import {
   type SpecImage,
   type SpecPage,
   type Suggestion,
+  type UnboundCandidate,
 } from './contracts.js';
+import { holdConflictingOptions } from './proposal-conflicts.js';
 import {
   getMaterial,
   optionErrors,
@@ -85,6 +87,9 @@ export class IntakeService {
       reviewReasons: [],
       intakeStatus: 'NEEDS_INPUT',
       questions: [],
+      issues: [],
+      conflicts: [],
+      unboundCandidates: [],
       pending: null,
       messages: [],
       specFileId: null,
@@ -217,7 +222,11 @@ export class IntakeService {
         draft.intakeStatus = 'MANUAL_INPUT_REQUIRED';
       } else {
         draft.pending = result;
+        this.rememberUnbound(draft, result);
         draft.questions = result.questions;
+        draft.issues = result.issues;
+        draft.conflicts = result.conflicts;
+        this.includeCandidateTargets(draft);
         for (const question of result.questions)
           draft.messages.push({
             role: 'assistant',
@@ -245,11 +254,14 @@ export class IntakeService {
     const result = draft.pending;
     if (
       !result ||
+      result.contractVersion !== CONTRACT_VERSION ||
       result.interpretationId !== interpretationId ||
       result.baseDraftVersion !== baseVersion - 1
     )
       throw new AppError(409, 'SUGGESTION_STALE', '최신 제안을 확인해주세요.');
+    const itemNumbers = new Map<string, number>();
     for (const suggestion of result.itemSuggestions) {
+      if (suggestion.fileId === null) continue;
       let item =
         suggestion.itemNo === null
           ? null
@@ -275,12 +287,219 @@ export class IntakeService {
       if (next.materialCode && next.layerHeightMm === null)
         next.layerHeightMm = 0.1;
       Object.assign(item, next);
+      itemNumbers.set(suggestion.lineRef, item.itemNo);
     }
+    const bindTarget = <
+      T extends {
+        itemNo: number | null;
+        lineRef?: string | null;
+        candidateId?: string;
+      },
+    >(
+      target: T,
+    ): T => ({
+      ...target,
+      itemNo:
+        target.itemNo ??
+        (!target.candidateId && target.lineRef
+          ? itemNumbers.get(target.lineRef)
+          : undefined) ??
+        null,
+    });
+    draft.questions = result.questions.map(bindTarget);
+    draft.issues = result.issues.map(bindTarget);
+    draft.conflicts = result.conflicts.map(bindTarget);
+    this.includeCandidateTargets(draft);
     if ('requestedDueDate' in result.commonSuggestion)
       draft.requestedDueDate = result.commonSuggestion.requestedDueDate ?? null;
     draft.pending = null;
     this.refresh(draft);
     return this.store.save(draft, baseVersion, 'CUSTOMER_ACCEPT_SUGGESTION');
+  }
+
+  /** The file and optional existing item are explicitly chosen by the customer. */
+  bindCandidate(
+    quoteNo: string,
+    baseVersion: number,
+    candidateId: string,
+    file: FileRef,
+    targetItemNo?: number,
+  ): Draft {
+    const draft = this.current(quoteNo, baseVersion);
+    if (draft.pending)
+      throw new AppError(
+        409,
+        'ACCEPT_SUGGESTION_FIRST',
+        '먼저 제안을 폼에 반영해주세요.',
+      );
+    const candidate = draft.unboundCandidates.find(
+      (entry) => entry.candidateId === candidateId,
+    );
+    if (!candidate)
+      throw new AppError(404, 'NOT_FOUND', '임시 후보를 찾을 수 없습니다.');
+    if (!file.fileId || !file.fileName || !['MM', 'INCH'].includes(file.unit))
+      throw new AppError(
+        400,
+        'FILE_NOT_ATTACHED',
+        '선택한 파일을 확인해주세요.',
+      );
+    const attached = draft.files.find((entry) => entry.fileId === file.fileId);
+    if (
+      attached &&
+      (attached.fileName !== file.fileName || attached.unit !== file.unit)
+    )
+      throw new AppError(
+        400,
+        'FILE_NOT_ATTACHED',
+        '파일 정보가 일치하지 않습니다.',
+      );
+    let item =
+      targetItemNo === undefined
+        ? undefined
+        : draft.items.find((entry) => entry.itemNo === targetItemNo);
+    if (targetItemNo !== undefined && (!item || item.fileId !== file.fileId))
+      throw new AppError(
+        400,
+        'REFERENCE_INVALID',
+        '선택한 품목과 파일이 일치하지 않습니다.',
+      );
+    const next = { ...(item ?? emptyOptions()), ...candidate.fields };
+    const errors = optionErrors(next);
+    if (errors.length)
+      throw new AppError(400, 'OPTIONS_INVALID', errors.join(' '));
+    if (!attached && draft.files.length >= 99)
+      throw new AppError(400, 'ITEM_LIMIT', '연결 파일은 최대 99개입니다.');
+    if (!item) {
+      if (draft.nextItemNo > 99)
+        throw new AppError(
+          400,
+          'ITEM_LIMIT',
+          '품목 번호는 99까지 사용할 수 있습니다.',
+        );
+      item = {
+        itemNo: draft.nextItemNo++,
+        fileId: file.fileId,
+        ...emptyOptions(),
+      };
+      draft.items.push(item);
+    }
+    if (!attached) draft.files.push(file);
+    if (next.materialCode && next.layerHeightMm === null)
+      next.layerHeightMm = 0.1;
+    Object.assign(item, next);
+    draft.unboundCandidates = draft.unboundCandidates.filter(
+      (entry) => entry.candidateId !== candidateId,
+    );
+    draft.questions = draft.questions.filter(
+      (entry) => entry.candidateId !== candidateId,
+    );
+    draft.issues = draft.issues.filter(
+      (entry) => entry.candidateId !== candidateId,
+    );
+    draft.conflicts = draft.conflicts.filter(
+      (entry) => entry.candidateId !== candidateId,
+    );
+    draft.conflicts.push(
+      ...candidate.conflicts.map((entry) => ({
+        ...entry,
+        itemNo: item.itemNo,
+      })),
+    );
+    for (const question of candidate.questions.filter(
+      (entry) => entry.field !== 'item',
+    ))
+      draft.questions.push({ ...question, itemNo: item.itemNo });
+    for (const issue of candidate.issues.filter(
+      (entry) => entry.field !== 'item',
+    ))
+      draft.issues.push({ ...issue, itemNo: item.itemNo });
+    this.refresh(draft);
+    return this.store.save(draft, baseVersion, 'CUSTOMER_BIND_CANDIDATE');
+  }
+
+  resolveConflict(
+    quoteNo: string,
+    baseVersion: number,
+    conflictId: string,
+    optionId: string,
+  ): Draft {
+    const draft = this.current(quoteNo, baseVersion);
+    const conflict = draft.conflicts.find(
+      (entry) => entry.conflictId === conflictId,
+    );
+    const option = conflict?.options.find(
+      (entry) => entry.optionId === optionId,
+    );
+    if (!conflict || !option)
+      throw new AppError(
+        400,
+        'OPTION_INVALID',
+        '서버가 제시한 충돌 대안을 선택해주세요.',
+      );
+    const candidate = draft.unboundCandidates.find(
+      (entry) => entry.candidateId === conflict.candidateId,
+    );
+    const proposal = draft.pending?.itemSuggestions.find(
+      (entry) =>
+        entry.lineRef === conflict.lineRef &&
+        entry.candidateId === conflict.candidateId,
+    );
+    const item = draft.items.find((entry) => entry.itemNo === conflict.itemNo);
+    const next = {
+      ...(item ?? emptyOptions()),
+      ...(proposal?.fields ?? candidate?.fields),
+      ...option.fields,
+    };
+    const errors = optionErrors(next);
+    if (errors.length)
+      throw new AppError(400, 'OPTIONS_INVALID', errors.join(' '));
+    if (draft.pending && proposal) {
+      Object.assign(proposal.fields, option.fields);
+      draft.pending.questions = draft.pending.questions.filter(
+        (entry) => entry.conflictId !== conflictId,
+      );
+      draft.pending.issues = draft.pending.issues.filter(
+        (entry) => entry.conflictId !== conflictId,
+      );
+      draft.pending.conflicts = draft.pending.conflicts.filter(
+        (entry) => entry.conflictId !== conflictId,
+      );
+      draft.pending.baseDraftVersion = baseVersion;
+    } else if (candidate) Object.assign(candidate.fields, option.fields);
+    else if (item) Object.assign(item, next);
+    else
+      throw new AppError(409, 'SUGGESTION_STALE', '최신 제안을 확인해주세요.');
+    if (candidate) {
+      Object.assign(candidate.fields, option.fields);
+      candidate.questions = candidate.questions.filter(
+        (entry) => entry.conflictId !== conflictId,
+      );
+      candidate.issues = candidate.issues.filter(
+        (entry) => entry.conflictId !== conflictId,
+      );
+      candidate.conflicts = candidate.conflicts.filter(
+        (entry) => entry.conflictId !== conflictId,
+      );
+    }
+    draft.questions = draft.questions.filter(
+      (entry) => entry.conflictId !== conflictId,
+    );
+    draft.issues = draft.issues.filter(
+      (entry) => entry.conflictId !== conflictId,
+    );
+    draft.conflicts = draft.conflicts.filter(
+      (entry) => entry.conflictId !== conflictId,
+    );
+    this.refresh(draft);
+    if (draft.pending) {
+      draft.pending.baseDraftVersion = baseVersion;
+      draft.intakeStatus = 'NEEDS_INPUT';
+    }
+    return this.store.save(
+      draft,
+      baseVersion,
+      'CUSTOMER_CHOOSE_CONFLICT_OPTION',
+    );
   }
 
   patchItem(
@@ -347,7 +566,21 @@ export class IntakeService {
     if (next.materialCode && next.layerHeightMm === null)
       next.layerHeightMm = 0.1;
     Object.assign(item, next);
-    draft.pending = null;
+    this.discardPending(draft);
+    const resolved = new Set(
+      draft.conflicts
+        .filter(
+          (entry) =>
+            entry.itemNo === itemNo &&
+            ['materialCode', 'finishCodes', 'layerHeightMm'].some(
+              (key) => key in patch,
+            ),
+        )
+        .map((entry) => entry.conflictId),
+    );
+    draft.conflicts = draft.conflicts.filter(
+      (entry) => !resolved.has(entry.conflictId),
+    );
     // Resolve only this item's explicit fields. Never erase unrelated due/spec conflicts.
     const changed: Record<string, string> = {
       materialCode: 'material',
@@ -358,8 +591,17 @@ export class IntakeService {
     draft.questions = draft.questions.filter(
       (q) =>
         !(
-          q.itemNo === itemNo &&
-          Object.keys(patch).some((k) => changed[k] === q.field)
+          (q.conflictId && resolved.has(q.conflictId)) ||
+          (q.itemNo === itemNo &&
+            Object.keys(patch).some((k) => changed[k] === q.field))
+        ),
+    );
+    draft.issues = draft.issues.filter(
+      (issue) =>
+        !(
+          (issue.conflictId && resolved.has(issue.conflictId)) ||
+          (issue.itemNo === itemNo &&
+            Object.keys(patch).some((k) => changed[k] === issue.field))
         ),
     );
     this.refresh(draft);
@@ -381,7 +623,7 @@ export class IntakeService {
         '품목 번호는 99까지 사용할 수 있습니다.',
       );
     draft.items.push({ itemNo: draft.nextItemNo++, fileId, ...emptyOptions() });
-    draft.pending = null;
+    this.discardPending(draft);
     this.refresh(draft);
     return this.store.save(draft, baseVersion, 'CUSTOMER_ADD_ITEM');
   }
@@ -392,7 +634,11 @@ export class IntakeService {
       throw new AppError(404, 'NOT_FOUND', '품목을 찾을 수 없습니다.');
     draft.items = draft.items.filter((i) => i.itemNo !== itemNo);
     draft.questions = draft.questions.filter((q) => q.itemNo !== itemNo);
-    draft.pending = null;
+    draft.issues = draft.issues.filter((issue) => issue.itemNo !== itemNo);
+    draft.conflicts = draft.conflicts.filter(
+      (entry) => entry.itemNo !== itemNo,
+    );
+    this.discardPending(draft);
     this.refresh(draft);
     return this.store.save(draft, baseVersion, 'CUSTOMER_REMOVE_ITEM');
   }
@@ -407,7 +653,8 @@ export class IntakeService {
       );
     draft.requestedDueDate = due;
     draft.questions = draft.questions.filter((q) => q.field !== 'due');
-    draft.pending = null;
+    draft.issues = draft.issues.filter((issue) => issue.field !== 'due');
+    this.discardPending(draft);
     this.refresh(draft);
     return this.store.save(draft, baseVersion, 'CUSTOMER_DUE_EDIT');
   }
@@ -468,7 +715,7 @@ export class IntakeService {
     this.current(quoteNo, baseVersion);
     draft.specFileId = specFileId;
     draft.specPages = pages;
-    draft.pending = null;
+    this.discardPending(draft);
     if (!pages.length) this.addReason(draft, 'SPEC_UNREVIEWED');
     else
       draft.reviewReasons = draft.reviewReasons.filter(
@@ -501,7 +748,10 @@ export class IntakeService {
       draft.items.length > 0 &&
       draft.items.every((i) => optionErrors(i, false).length === 0);
     draft.intakeStatus =
-      complete && draft.questions.length === 0
+      complete &&
+      draft.questions.length === 0 &&
+      draft.conflicts.length === 0 &&
+      draft.unboundCandidates.length === 0
         ? 'READY_FOR_ESTIMATE'
         : 'NEEDS_INPUT';
     draft.reviewReasons = draft.reviewReasons.filter(
@@ -511,6 +761,95 @@ export class IntakeService {
       this.addReason(draft, 'QUANTITY_LIMIT');
     if (draft.clarificationRounds >= 2 && !complete)
       this.addReason(draft, 'AI_UNRESOLVED');
+  }
+
+  private rememberUnbound(draft: Draft, result: Interpretation): void {
+    for (const suggestion of result.itemSuggestions.filter(
+      (entry) => entry.fileId === null,
+    )) {
+      const previous = draft.unboundCandidates.find(
+        (entry) =>
+          entry.lineRef === suggestion.lineRef &&
+          JSON.stringify(entry.fields) === JSON.stringify(suggestion.fields) &&
+          JSON.stringify(entry.evidence) ===
+            JSON.stringify(suggestion.evidence),
+      );
+      const candidateId = previous?.candidateId ?? randomUUID();
+      suggestion.candidateId = candidateId;
+      const questions = result.questions.filter(
+        (entry) => entry.lineRef === suggestion.lineRef,
+      );
+      const issues = result.issues.filter(
+        (entry) => entry.lineRef === suggestion.lineRef,
+      );
+      const conflicts = result.conflicts.filter(
+        (entry) => entry.lineRef === suggestion.lineRef,
+      );
+      for (const entry of [...questions, ...issues, ...conflicts])
+        entry.candidateId = candidateId;
+      const candidate: UnboundCandidate = {
+        ...suggestion,
+        candidateId,
+        fileId: null,
+        questions,
+        issues,
+        conflicts,
+      };
+      draft.unboundCandidates = draft.unboundCandidates.filter(
+        (entry) => entry.candidateId !== candidateId,
+      );
+      draft.unboundCandidates.push(candidate);
+    }
+  }
+
+  private discardPending(draft: Draft): void {
+    const unaccepted = new Set(
+      draft.pending?.itemSuggestions
+        .filter((entry) => entry.itemNo === null && entry.fileId !== null)
+        .map((entry) => entry.lineRef),
+    );
+    const keep = (entry: {
+      itemNo: number | null;
+      lineRef?: string | null;
+      candidateId?: string;
+    }) =>
+      entry.itemNo !== null ||
+      Boolean(entry.candidateId) ||
+      !entry.lineRef ||
+      !unaccepted.has(entry.lineRef);
+    draft.questions = draft.questions.filter(keep);
+    draft.issues = draft.issues.filter(keep);
+    draft.conflicts = draft.conflicts.filter(keep);
+    draft.pending = null;
+  }
+
+  private includeCandidateTargets(draft: Draft): void {
+    for (const candidate of draft.unboundCandidates) {
+      for (const question of candidate.questions)
+        if (
+          !draft.questions.some(
+            (entry) => entry.questionId === question.questionId,
+          )
+        )
+          draft.questions.push(question);
+      for (const issue of candidate.issues)
+        if (
+          !draft.issues.some(
+            (entry) =>
+              entry.candidateId === issue.candidateId &&
+              entry.field === issue.field &&
+              entry.code === issue.code,
+          )
+        )
+          draft.issues.push(issue);
+      for (const conflict of candidate.conflicts)
+        if (
+          !draft.conflicts.some(
+            (entry) => entry.conflictId === conflict.conflictId,
+          )
+        )
+          draft.conflicts.push(conflict);
+    }
   }
 
   private toSuggestion(
@@ -537,6 +876,7 @@ export class IntakeService {
       commonSuggestion: {},
       questions: [],
       issues: [],
+      conflicts: [],
       manualInputRequired: false,
       specReviewed: !draft.specFileId || draft.specPages.length > 0,
       model,
@@ -550,17 +890,24 @@ export class IntakeService {
       field: Question['field'],
       code: string,
       message: string,
+      lineRef: string | null = null,
     ) => {
       if (
-        !result.questions.some((q) => q.itemNo === itemNo && q.field === field)
+        !result.questions.some(
+          (q) =>
+            q.itemNo === itemNo &&
+            q.field === field &&
+            (itemNo !== null || (q.lineRef ?? null) === lineRef),
+        )
       )
         result.questions.push({
           questionId: randomUUID(),
           itemNo,
+          lineRef,
           field,
           message,
         });
-      result.issues.push({ itemNo, field, code, message });
+      result.issues.push({ itemNo, lineRef, field, code, message });
     };
     for (const raw of extracted.items) {
       if (
@@ -600,8 +947,8 @@ export class IntakeService {
           'item',
           'FILE_UNRESOLVED',
           '어떤 연결 파일의 제작 조건인지 알려주세요.',
+          raw.line_ref,
         );
-        continue;
       }
       const suggestion: Suggestion = {
         itemNo: existing?.itemNo ?? null,
@@ -622,6 +969,7 @@ export class IntakeService {
         raw.quantity !== null &&
         !blocked.has('quantity') &&
         Number.isSafeInteger(raw.quantity) &&
+        raw.quantity >= 1 &&
         raw.quantity <= 10000
       )
         suggestion.fields.quantity = raw.quantity;
@@ -631,6 +979,7 @@ export class IntakeService {
           'quantity',
           'QUANTITY_INVALID',
           '수량은 1~10,000개 중 몇 개인가요?',
+          suggestion.lineRef,
         );
       if (
         ['specified', 'explicit_none'].includes(raw.finishes.mode) &&
@@ -653,52 +1002,49 @@ export class IntakeService {
           'material',
           'UNSUPPORTED',
           '지원하는 재질을 선택해주세요.',
+          suggestion.lineRef,
         );
       }
-      if (
-        material &&
-        combined.layerHeightMm !== null &&
-        !Object.keys(material.sec_per_layer).some(
-          (v) => Number(v) === combined.layerHeightMm,
-        )
-      ) {
-        delete suggestion.fields.layerHeightMm;
-        addQuestion(
-          suggestion.itemNo,
-          'layer_height_mm',
-          'UNSUPPORTED',
-          `${material.name}에서 지원하는 레이어 두께를 선택해주세요.`,
-        );
-      }
-      if (
-        material &&
-        combined.finishCodes.some((c) => !material.finishes_allowed.includes(c))
-      ) {
-        delete suggestion.fields.finishCodes;
-        addQuestion(
-          suggestion.itemNo,
-          'finishes',
-          'INCOMPATIBLE',
-          `${material.name}에서 사용할 수 있는 후공정을 선택해주세요.`,
-        );
+      const conflict = holdConflictingOptions(
+        suggestion,
+        existing ?? emptyOptions(),
+      );
+      if (conflict) {
+        result.conflicts.push(conflict);
+        for (const field of conflict.fields)
+          addQuestion(
+            suggestion.itemNo,
+            field,
+            'INCOMPATIBLE',
+            conflict.message,
+            suggestion.lineRef,
+          );
+        for (const entry of [...result.questions, ...result.issues])
+          if (
+            entry.lineRef === suggestion.lineRef &&
+            conflict.fields.includes(entry.field)
+          )
+            entry.conflictId = conflict.conflictId;
       }
       for (const issue of localIssues)
         addQuestion(
           suggestion.itemNo,
           issue.field,
           issue.type,
-          `${draft.files.find((f) => f.fileId === raw.file_ref)?.fileName}: ${issue.evidence ?? issue.field} 조건을 확인해주세요.`,
+          `${draft.files.find((f) => f.fileId === raw.file_ref)?.fileName ?? '파일 미연결 후보'}: ${issue.evidence ?? issue.field} 조건을 확인해주세요.`,
+          suggestion.lineRef,
         );
       const effective = {
         ...(existing ?? emptyOptions()),
         ...suggestion.fields,
       };
-      if (effective.materialCode === null)
+      if (effective.materialCode === null && !conflict)
         addQuestion(
           suggestion.itemNo,
           'material',
           'MISSING',
           '어떤 재질로 제작할까요?',
+          suggestion.lineRef,
         );
       if (effective.quantity === null)
         addQuestion(
@@ -706,6 +1052,7 @@ export class IntakeService {
           'quantity',
           'MISSING',
           '몇 개 제작할까요?',
+          suggestion.lineRef,
         );
       for (const [field, quote] of Object.entries(raw.raw_fields)) {
         if (!quote) continue;
@@ -755,16 +1102,22 @@ export class IntakeService {
           '질문 대상 참조가 올바르지 않습니다.',
         );
       const targets = q.line_refs.length
-        ? q.line_refs.map((ref) => mappings.get(ref)?.itemNo ?? null)
-        : [null];
-      for (const itemNo of targets)
+        ? q.line_refs.map((lineRef) => ({
+            itemNo: mappings.get(lineRef)?.itemNo ?? null,
+            lineRef,
+          }))
+        : [{ itemNo: null, lineRef: null }];
+      for (const { itemNo, lineRef } of targets)
         for (const field of q.fields) {
           const existing = result.questions.find(
             (question) =>
-              question.itemNo === itemNo && question.field === field,
+              question.itemNo === itemNo &&
+              question.field === field &&
+              (itemNo !== null || (question.lineRef ?? null) === lineRef),
           );
           if (existing) existing.message = q.question;
-          else addQuestion(itemNo, field, 'MODEL_QUESTION', q.question);
+          else
+            addQuestion(itemNo, field, 'MODEL_QUESTION', q.question, lineRef);
         }
     }
     const dates = [

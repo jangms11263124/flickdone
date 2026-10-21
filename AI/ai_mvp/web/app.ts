@@ -106,6 +106,97 @@ function render(): void {
       });
     suggestions.append(apply);
   }
+  if (draft.unboundCandidates.length) {
+    suggestions.append(text('h3', '파일 연결을 기다리는 제작 조건'));
+    suggestions.append(
+      text('p', '제안을 폼에 반영한 뒤 파일과 품목을 직접 선택해주세요.'),
+    );
+    for (const candidate of draft.unboundCandidates) {
+      const materialName =
+        meta.materials.find(
+          (entry) => entry.code === candidate.fields.materialCode,
+        )?.name ?? '재질 확인 필요';
+      suggestions.append(
+        text(
+          'p',
+          `${materialName} · 수량 ${candidate.fields.quantity ?? '확인 필요'}`,
+        ),
+      );
+      const target = document.createElement('select');
+      target.setAttribute('aria-label', `${candidate.lineRef} 파일·품목 선택`);
+      target.append(new Option('연결할 파일·품목 선택', ''));
+      for (const file of meta.demoFiles) {
+        target.append(
+          new Option(
+            `${file.fileName} · 새 품목으로 연결`,
+            JSON.stringify({ fileId: file.fileId }),
+          ),
+        );
+        for (const item of draft.items.filter(
+          (entry) => entry.fileId === file.fileId,
+        ))
+          target.append(
+            new Option(
+              `${file.fileName} · 품목 ${item.itemNo}에 연결`,
+              JSON.stringify({
+                fileId: file.fileId,
+                targetItemNo: item.itemNo,
+              }),
+            ),
+          );
+      }
+      const bind = text('button', '선택한 파일·품목에 연결');
+      bind.onclick = () =>
+        act(async () => {
+          if (!target.value)
+            throw new Error('연결할 파일·품목을 직접 선택해주세요.');
+          draft = await api(
+            url(`candidates/${candidate.candidateId}/bind`),
+            'POST',
+            {
+              baseDraftVersion: draft.draftVersion,
+              ...(JSON.parse(target.value) as {
+                fileId: string;
+                targetItemNo?: number;
+              }),
+            },
+          );
+        });
+      suggestions.append(target, bind);
+    }
+  }
+  if (draft.conflicts.length) {
+    suggestions.append(text('h3', '충돌하는 조건의 대안 선택'));
+    if (draft.pending)
+      suggestions.append(
+        text('p', '대안을 선택한 뒤 제안을 폼에 반영해주세요.'),
+      );
+    for (const conflict of draft.conflicts) {
+      suggestions.append(text('p', conflict.message));
+      for (const option of conflict.options) {
+        const choose = text('button', option.label);
+        choose.onclick = () =>
+          act(async () => {
+            draft = await api(
+              url(`conflicts/${conflict.conflictId}/resolve`),
+              'POST',
+              {
+                baseDraftVersion: draft.draftVersion,
+                optionId: option.optionId,
+              },
+            );
+          });
+        suggestions.append(choose);
+      }
+      if (!conflict.options.length)
+        suggestions.append(
+          text(
+            'p',
+            '현재 제시할 수 있는 대안이 없습니다. 옵션을 직접 수정해주세요.',
+          ),
+        );
+    }
+  }
   const items = el('items');
   items.replaceChildren();
   for (const item of draft.items) {
@@ -146,14 +237,29 @@ function render(): void {
     }
     panel.append(grid);
     const finishes = text('div', '');
+    let choicesInitialized = false;
     const refreshChoices = () => {
       const selected = meta.materials.find((m) => m.code === material.value);
+      const previousLayer = choicesInitialized
+        ? layer.value
+        : String(item.layerHeightMm ?? '');
+      const selectedFinishes = choicesInitialized
+        ? [...finishes.querySelectorAll<HTMLInputElement>('input:checked')].map(
+            (entry) => entry.value,
+          )
+        : item.finishCodes;
       layer.replaceChildren();
       layer.append(new Option('기본 0.1mm', ''));
       for (const height of Object.keys(selected?.sec_per_layer ?? {}))
         layer.append(new Option(height + 'mm', height));
-      layer.value = String(item.layerHeightMm ?? '');
-      if (layer.selectedIndex < 0) layer.value = '';
+      if (
+        previousLayer &&
+        !Object.keys(selected?.sec_per_layer ?? {}).includes(previousLayer)
+      )
+        layer.append(
+          new Option(previousLayer + 'mm · 조합 확인 필요', previousLayer),
+        );
+      layer.value = previousLayer;
       finishes.replaceChildren();
       for (const finish of meta.finishes) {
         const label = text('label', finish.name, 'inline');
@@ -161,14 +267,20 @@ function render(): void {
         checkbox.type = 'checkbox';
         checkbox.name = 'finish';
         checkbox.value = finish.code;
-        checkbox.checked = item.finishCodes.includes(finish.code);
-        checkbox.disabled = Boolean(
+        checkbox.checked = selectedFinishes.includes(finish.code);
+        const unsupported = Boolean(
           selected && !selected.finishes_allowed.includes(finish.code),
         );
-        if (checkbox.disabled) checkbox.checked = false;
+        checkbox.disabled = unsupported && !checkbox.checked;
+        if (unsupported && checkbox.checked)
+          label.append(' · 현재 재질에서 해제 필요');
+        checkbox.onchange = () => {
+          checkbox.disabled = unsupported && !checkbox.checked;
+        };
         label.prepend(checkbox);
         finishes.append(label);
       }
+      choicesInitialized = true;
     };
     material.onchange = refreshChoices;
     refreshChoices();
@@ -249,6 +361,8 @@ el('save').onclick = () =>
 el('add').onclick = () =>
   act(async () => {
     requireDraft();
+    if (!draft.files.length)
+      throw new Error('파일 미연결 후보에서 연결할 파일을 선택해주세요.');
     draft = await api(url('items'), 'POST', {
       baseDraftVersion: draft.draftVersion,
       fileId: draft.files[0].fileId,

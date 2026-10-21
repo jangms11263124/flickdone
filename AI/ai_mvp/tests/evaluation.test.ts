@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 import { ROOT, policy } from '../src/assets.js';
 import { scoreRun } from '../tools/score.js';
 import { normalize, goldServerView } from '../tools/normalize.js';
-import { scoreRequest } from '../tools/rubric.js';
+import { LEGACY_RUBRIC, scoreRequest } from '../tools/rubric.js';
 import { loadDataset } from '../tools/dataset.js';
 import { QwenProvider } from '../src/model.js';
 import { IntakeService } from '../src/service.js';
@@ -16,7 +16,7 @@ for (const name of ['baseline', 'final-r5']) {
   test(`TypeScript rubric reproduces every archived ${name} case`, () => {
     const directory = resolve(ROOT, 'evaluation/reports/2026-10-20', name);
     assert.deepEqual(
-      scoreRun(directory).scores,
+      scoreRun(directory, false, LEGACY_RUBRIC).scores,
       JSON.parse(readFileSync(resolve(directory, 'scores.json'), 'utf8')),
     );
   });

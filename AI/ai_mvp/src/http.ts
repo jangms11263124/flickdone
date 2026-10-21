@@ -108,7 +108,6 @@ export function makeServer(service: IntakeService) {
         const input = await body(request);
         if (
           !Array.isArray(input.items) ||
-          !input.items.length ||
           input.items.some(
             (i: unknown) =>
               !i ||
@@ -180,6 +179,46 @@ export function makeServer(service: IntakeService) {
         if (typeof input.interpretationId !== 'string')
           throw new AppError(400, 'VALIDATION_FAILED', '제안 ID가 필요합니다.');
         draft = service.apply(quoteNo, version, input.interpretationId);
+      } else if (
+        request.method === 'POST' &&
+        /^candidates\/[^/]+\/bind$/.test(action)
+      ) {
+        const file = demoFiles.find((entry) => entry.fileId === input.fileId);
+        if (
+          !file ||
+          (input.targetItemNo !== undefined &&
+            (typeof input.targetItemNo !== 'number' ||
+              !Number.isSafeInteger(input.targetItemNo) ||
+              input.targetItemNo < 1))
+        )
+          throw new AppError(
+            400,
+            'FILE_NOT_ATTACHED',
+            '등록된 파일과 연결할 품목을 선택해주세요.',
+          );
+        draft = service.bindCandidate(
+          quoteNo,
+          version,
+          action.split('/')[1],
+          file,
+          input.targetItemNo as number | undefined,
+        );
+      } else if (
+        request.method === 'POST' &&
+        /^conflicts\/[^/]+\/resolve$/.test(action)
+      ) {
+        if (typeof input.optionId !== 'string')
+          throw new AppError(
+            400,
+            'OPTION_INVALID',
+            '제시된 대안을 선택해주세요.',
+          );
+        draft = service.resolveConflict(
+          quoteNo,
+          version,
+          action.split('/')[1],
+          input.optionId,
+        );
       } else if (request.method === 'PATCH' && /^items\/\d+$/.test(action)) {
         if (
           !input.options ||

@@ -39,7 +39,12 @@ export class Store {
       .get(quoteNo) as { snapshot: string } | undefined;
     if (!row)
       throw new AppError(404, 'NOT_FOUND', '견적 초안을 찾을 수 없습니다.');
-    return JSON.parse(row.snapshot);
+    const draft = JSON.parse(row.snapshot) as Draft;
+    // Older local snapshots predate the current-issue list.
+    draft.issues ??= [];
+    draft.conflicts ??= [];
+    draft.unboundCandidates ??= [];
+    return draft;
   }
   save(draft: Draft, expectedVersion: number, source: string): Draft {
     draft.draftVersion = expectedVersion + 1;

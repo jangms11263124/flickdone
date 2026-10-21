@@ -5,17 +5,37 @@ import { pathToFileURL } from 'node:url';
 import { ROOT } from '../src/assets.js';
 import { loadDataset, readJsonl } from './dataset.js';
 import { normalize, goldServerView } from './normalize.js';
-import { CORE_FIELDS, scoreRequest } from './rubric.js';
+import {
+  CORE_FIELDS,
+  CURRENT_RUBRIC,
+  scoreRequest,
+  type RubricVersion,
+} from './rubric.js';
 import type { ResponseRow, Score } from './eval-types.js';
+import { executionSummary } from './execution-summary.js';
 
 export const counts = (items: string[]): Record<string, number> =>
   items.reduce<Record<string, number>>((out, item) => {
     out[item] = (out[item] ?? 0) + 1;
     return out;
   }, {});
-export function scoreRun(directory: string, write = false) {
+export function scoreRun(
+  directory: string,
+  write = false,
+  rubric: RubricVersion = CURRENT_RUBRIC,
+) {
+  if (
+    write &&
+    resolve(directory).startsWith(resolve(ROOT, 'evaluation/reports'))
+  )
+    throw new Error(
+      'Historical reports are immutable; use a new run directory',
+    );
   const ds = loadDataset();
-  const rows = readJsonl<ResponseRow>(resolve(directory, 'responses.jsonl'));
+  const responsePath = resolve(directory, 'responses.jsonl');
+  const rows = existsSync(responsePath)
+    ? readJsonl<ResponseRow>(responsePath)
+    : [];
   if (new Set(rows.map((r) => r.case_id)).size !== rows.length)
     throw new Error('Duplicate response case IDs');
   const scoreRow = (row: ResponseRow): Score => {
@@ -32,6 +52,7 @@ export function scoreRun(directory: string, write = false) {
         input,
         goldServerView(gold, input),
         row.case_id,
+        rubric,
       ),
     };
   };
@@ -85,6 +106,33 @@ export function scoreRun(directory: string, write = false) {
       : null,
     note: '개발 데이터의 실제 호출 결과. 정답 독립 검수·holdout 검증 전이며 운영 품질 확정 수치가 아님.',
   };
+  if (rubric === CURRENT_RUBRIC) {
+    const execution = executionSummary(
+      directory,
+      [...ds.inputs.keys()],
+      rows.map((row) => row.case_id),
+    );
+    Object.assign(summary, execution);
+    summary.summary_version = 'intake-run-summary-v2';
+    summary.executed_core_field_accuracy = summary.core_field_accuracy;
+    summary.core_field_accuracy =
+      execution.completion_status === 'COMPLETED'
+        ? summary.core_field_accuracy
+        : null;
+    summary.partial_result = execution.completion_status !== 'COMPLETED';
+    summary.note =
+      execution.completion_status === 'COMPLETED'
+        ? `${execution.evaluation_scope === 'SELECTED_CASES' ? '선택한 사례만 완료한 부분 범위 평가.' : '예정 사례 전체 실행 완료.'} 자동 판정 결과이며 정답·질문 의미 검수와 독립 평가가 필요함.`
+        : '미완료 실행의 부분 결과. 최종 전체 정확도는 제공하지 않으며 executed_core_field_accuracy는 실행한 사례만의 관찰값임.';
+    const questions = scores.flatMap((s) => s.questions);
+    summary.rubric = rubric;
+    summary.automatic_question_results = counts(questions.map((q) => q.status));
+    summary.human_question_reviews = {
+      reviewed: 0,
+      not_reviewed: questions.length,
+      note: 'RULE_PASS는 자동 규칙 통과이며 사람의 의미 검수가 아님. 사람 질문 검수 기록은 아직 연결하지 않음.',
+    };
+  }
   let firstScores: Score[] = [];
   if (existsSync(resolve(directory, 'attempts.jsonl'))) {
     const attempts = readJsonl<ResponseRow>(
@@ -93,6 +141,13 @@ export function scoreRun(directory: string, write = false) {
     if (new Set(attempts.map((r) => r.case_id)).size !== attempts.length)
       throw new Error('Duplicate first attempts');
     firstScores = attempts.map(scoreRow);
+    if (
+      rubric === CURRENT_RUBRIC &&
+      attempts.some(
+        (row) => !(summary.planned_case_ids as string[]).includes(row.case_id),
+      )
+    )
+      throw new Error('Attempt case ID is outside the evaluation plan');
     const firstFields = firstScores.flatMap((s) => s.core_fields);
     summary.first_attempt = {
       cases: attempts.length,
@@ -105,6 +160,21 @@ export function scoreRun(directory: string, write = false) {
         : null,
     };
     summary.retried_cases = rows.filter((r) => (r.attempts ?? 1) > 1).length;
+    if (rubric === CURRENT_RUBRIC) {
+      const first = summary.first_attempt as Record<string, unknown>;
+      first.executed_core_field_accuracy = first.core_field_accuracy;
+      first.planned_cases = summary.planned_cases;
+      first.not_executed_cases = (summary.planned_case_ids as string[]).filter(
+        (id) => !attempts.some((row) => row.case_id === id),
+      ).length;
+      first.partial_result =
+        summary.partial_result || attempts.length !== summary.planned_cases;
+      if (first.partial_result) first.core_field_accuracy = null;
+      summary.attempted_cases = attempts.length;
+      summary.attempted_without_final_response_cases = attempts.filter(
+        (attempt) => !rows.some((row) => row.case_id === attempt.case_id),
+      ).length;
+    }
   }
   if (write) {
     const save = (name: string, value: unknown) =>

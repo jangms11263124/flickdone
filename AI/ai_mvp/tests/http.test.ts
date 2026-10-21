@@ -73,3 +73,125 @@ test('HTTP flow: create → interpret → accept → manual edit → reload', as
   assert.equal(invalid.status, 400);
   assert.equal((await fetch(base + '/')).status, 200);
 });
+
+test('HTTP: fileless proposal → explicit file binding → conflict choice → customer acceptance → reload', async (t) => {
+  const store = new Store(':memory:');
+  const provider = new FakeProvider([
+    JSON.stringify(
+      extraction([
+        rawItem({
+          line_ref: 'NEW-1',
+          file_ref: null,
+          quantity: 2,
+          raw_fields: {
+            material: '회색',
+            quantity: '2개',
+            finishes: null,
+            due: null,
+          },
+        }),
+      ]),
+    ),
+    JSON.stringify(
+      extraction([
+        rawItem({
+          file_ref: demoFiles[1].fileId,
+          material: 'CLEAR',
+          quantity: null,
+          raw_fields: {
+            material: '투명',
+            quantity: null,
+            finishes: null,
+            due: null,
+          },
+        }),
+      ]),
+    ),
+  ]);
+  const server = makeServer(new IntakeService(store, provider));
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  t.after(async () => {
+    await new Promise<void>((done) => server.close(() => done()));
+    store.close();
+  });
+  const address = server.address();
+  assert.ok(address && typeof address !== 'string');
+  const root = `http://127.0.0.1:${address.port}/api/v1`;
+  async function request(
+    path: string,
+    data?: Record<string, unknown>,
+    method = data ? 'POST' : 'GET',
+  ) {
+    return fetch(root + path, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: data ? JSON.stringify(data) : undefined,
+    });
+  }
+  let response = await request('/quotes', { items: [] });
+  assert.equal(response.status, 201);
+  let draft = (await response.json()) as Draft;
+  const path = `/quotes/${draft.quoteNo}`;
+  draft = (await (
+    await request(path + '/interpret', {
+      baseDraftVersion: draft.draftVersion,
+      text: '회색 2개',
+    })
+  ).json()) as Draft;
+  draft = (await (
+    await request(path + '/apply-suggestion', {
+      baseDraftVersion: draft.draftVersion,
+      interpretationId: draft.pending!.interpretationId,
+    })
+  ).json()) as Draft;
+  const candidateId = draft.unboundCandidates[0].candidateId;
+  response = await request(path + `/candidates/${candidateId}/bind`, {
+    baseDraftVersion: draft.draftVersion,
+    fileId: 'unowned-file',
+  });
+  assert.equal(response.status, 400);
+  response = await request(path + `/candidates/${candidateId}/bind`, {
+    baseDraftVersion: draft.draftVersion,
+    fileId: demoFiles[1].fileId,
+  });
+  assert.equal(response.status, 200);
+  draft = (await response.json()) as Draft;
+  assert.equal(draft.items[0].quantity, 2);
+  assert.equal(draft.items[0].fileId, demoFiles[1].fileId);
+  draft = (await (
+    await request(
+      path + '/items/1',
+      {
+        baseDraftVersion: draft.draftVersion,
+        options: { finishCodes: ['PAINTING'] },
+      },
+      'PATCH',
+    )
+  ).json()) as Draft;
+  draft = (await (
+    await request(path + '/interpret', {
+      baseDraftVersion: draft.draftVersion,
+      text: '투명으로 변경',
+    })
+  ).json()) as Draft;
+  const conflictId = draft.conflicts[0].conflictId;
+  draft = (await (
+    await request(path + `/conflicts/${conflictId}/resolve`, {
+      baseDraftVersion: draft.draftVersion,
+      optionId: 'USE_REQUESTED_MATERIAL',
+    })
+  ).json()) as Draft;
+  assert.equal(draft.items[0].materialCode, 'STD_GREY');
+  draft = (await (
+    await request(path + '/apply-suggestion', {
+      baseDraftVersion: draft.draftVersion,
+      interpretationId: draft.pending!.interpretationId,
+    })
+  ).json()) as Draft;
+  const loaded = (await (await request(path)).json()) as Draft;
+  assert.equal(loaded.items[0].materialCode, 'CLEAR');
+  assert.deepEqual(loaded.items[0].finishCodes, []);
+  assert.equal(loaded.items[0].quantity, 2);
+  assert.equal(loaded.intakeStatus, 'READY_FOR_ESTIMATE');
+  assert.equal(provider.calls, 2);
+});

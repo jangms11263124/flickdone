@@ -1,5 +1,6 @@
-/** Port of the frozen intake-semantic-v2-candidate rubric, including pending questions. */
+/** Versioned automatic rubric. The legacy path only reproduces frozen evidence. */
 import type { Field } from '../src/contracts.js';
+import { checkQuestion, type QuestionCheck } from './question-check.js';
 import type {
   CaseInput,
   Gold,
@@ -10,6 +11,11 @@ import type {
 } from './eval-types.js';
 
 export const CORE_FIELDS = ['material', 'quantity', 'finishes', 'due'] as const;
+export const LEGACY_RUBRIC = 'intake-semantic-v2-candidate';
+export const CURRENT_RUBRIC = 'intake-semantic-v3-question-rules';
+export type RubricVersion = typeof LEGACY_RUBRIC | typeof CURRENT_RUBRIC;
+export const isRubricVersion = (value: unknown): value is RubricVersion =>
+  value === LEGACY_RUBRIC || value === CURRENT_RUBRIC;
 const FIELD_KEYWORDS: Record<Field, string[]> = {
   material: [
     '재질',
@@ -162,12 +168,13 @@ export function scoreRequest(
   input: CaseInput,
   goldServer: Normalized,
   key: string,
+  version: RubricVersion = CURRENT_RUBRIC,
 ): Score {
   const files = new Map(input.files.map((f) => [f.file_ref, f.file_name]));
   const lines = gold.lines,
     labels = lines.map((g) => g.label);
   const out: Score = {
-    rubric: 'intake-semantic-v2-candidate',
+    rubric: version,
     key,
     fail_reasons: [],
     critical: [],
@@ -308,6 +315,7 @@ export function scoreRequest(
     field: Field;
     textOk: boolean;
     targetOk: boolean;
+    check: QuestionCheck;
   }[] = [];
   for (const [qi, question] of payload.questions.entries()) {
     let labs: (string | null)[],
@@ -353,6 +361,7 @@ export function scoreRequest(
           field,
           textOk: mentions(question.question, FIELD_KEYWORDS[field] ?? []),
           targetOk,
+          check: checkQuestion(question.question, field, FIELD_KEYWORDS[field]),
         });
   }
   const required = new Set<string>();
@@ -372,14 +381,62 @@ export function scoreRequest(
           (!gq.must_mention_any?.length ||
             mentions(payload.questions[c.qi].question, gq.must_mention_any)),
       );
-      return good.length ? 'VERIFIED' : 'PENDING';
+      if (version === LEGACY_RUBRIC)
+        return good.length ? 'VERIFIED' : 'PENDING';
+      if (candidates.some((c) => c.check.status === 'INVALID'))
+        return 'INVALID';
+      return good.length === candidates.length &&
+        good.every((c) => c.check.status === 'RULE_PASS')
+        ? 'RULE_PASS'
+        : 'PENDING';
     });
-    const status = statuses.includes('MISSED')
-      ? 'MISSED'
-      : statuses.includes('PENDING')
-        ? 'PENDING'
-        : 'VERIFIED';
-    out.questions.push({ index: n, targets: gq.targets, status, review: null });
+    const status = statuses.includes('INVALID')
+      ? 'INVALID'
+      : statuses.includes('MISSED')
+        ? 'MISSED'
+        : statuses.includes('PENDING')
+          ? 'PENDING'
+          : version === LEGACY_RUBRIC
+            ? 'VERIFIED'
+            : 'RULE_PASS';
+    out.questions.push({
+      index: n,
+      targets: gq.targets,
+      status,
+      review: null,
+      ...(version === CURRENT_RUBRIC
+        ? {
+            automatic_reasons: [
+              ...new Set(
+                covered
+                  .filter((c) =>
+                    gq.targets.some(
+                      ([lb, field]) => c.label === lb && c.field === field,
+                    ),
+                  )
+                  .flatMap((c) => [
+                    ...c.check.reasons,
+                    ...(!c.targetOk ? ['target_unclear'] : []),
+                    ...(gq.must_mention_any?.length &&
+                    !mentions(
+                      payload.questions[c.qi].question,
+                      gq.must_mention_any,
+                    )
+                      ? ['required_context_missing']
+                      : []),
+                  ]),
+              ),
+            ],
+          }
+        : {}),
+    });
+  }
+  if (
+    version === CURRENT_RUBRIC &&
+    covered.some((c) => c.check.status === 'INVALID')
+  ) {
+    out.fail_reasons.push('question_invalid_assertion');
+    out.critical.push('question_invalid_assertion');
   }
   if (out.questions.some((q) => q.status === 'MISSED'))
     out.fail_reasons.push('question_missed');

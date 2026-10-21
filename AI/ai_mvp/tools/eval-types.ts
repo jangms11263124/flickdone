@@ -82,6 +82,7 @@ export type QuestionScore = {
   targets: [string, Field][];
   status: string;
   review?: null;
+  automatic_reasons?: string[];
 };
 export type Score = {
   case_id?: string;

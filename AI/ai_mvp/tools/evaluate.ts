@@ -31,12 +31,14 @@ const sourceFiles = [
   'src/assets.ts',
   'src/contracts.ts',
   'src/validation.ts',
+  'src/proposal-conflicts.ts',
   'assets/service-prompt-r5.md',
   'assets/extraction-candidate-schema.json',
   'assets/aliases.json',
   'assets/pricing-policy.json',
   'tools/evaluate.ts',
   'dist/tools/evaluate.js',
+  'dist/src/proposal-conflicts.js',
   ...['model', 'service', 'assets', 'contracts', 'validation'].map(
     (name) => `dist/src/${name}.js`,
   ),
@@ -148,8 +150,14 @@ const saveManifest = () =>
     JSON.stringify(manifest, null, 2),
   );
 saveManifest();
+writeFileSync(resolve(out, 'responses.jsonl'), '');
 try {
   for (const row of inputs) {
+    if (provider.calls >= maxCalls) {
+      manifest.stopReason = 'MODEL_CALL_LIMIT';
+      break;
+    }
+    const callsBefore = provider.calls;
     const inp = row.input;
     const draft = service.create(
       (inp.files ?? []).map((file) => ({
@@ -233,7 +241,7 @@ try {
       attempts,
       error,
       schema_valid: !!parsed,
-      real_model_call: true,
+      real_model_call: provider.calls > callsBefore,
     });
     writeFileSync(
       resolve(out, 'responses.jsonl'),
@@ -254,6 +262,11 @@ try {
     }
   }
   manifest.status = rows.length === inputs.length ? 'COMPLETED' : 'INCOMPLETE';
+} catch (failure) {
+  manifest.status = 'INCOMPLETE';
+  manifest.stopReason =
+    failure instanceof AppError ? failure.code : 'EVALUATION_INTERRUPTED';
+  throw failure;
 } finally {
   manifest.finishedAt = new Date().toISOString();
   manifest.caseCount = rows.length;
@@ -266,8 +279,14 @@ try {
   );
   saveManifest();
   store.close();
+  writeFileSync(
+    resolve(ROOT, 'evaluation/latest-run.txt'),
+    relative(ROOT, out),
+  );
+  // Gold is loaded only after generation has ended, including interrupted runs.
+  const { scoreRun } = await import('./score.js');
+  scoreRun(out, true);
 }
-writeFileSync(resolve(ROOT, 'evaluation/latest-run.txt'), relative(ROOT, out));
 console.log(
   JSON.stringify({
     output: out,

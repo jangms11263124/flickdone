@@ -1,6 +1,6 @@
 import type { Policy } from './policy-types.js';
 
-export const CONTRACT_VERSION = 'ai-intake-service-0.1.0';
+export const CONTRACT_VERSION = 'ai-intake-service-0.1.2';
 export const PROMPT_VERSION = 'intake-service-v1.1-20261020-r5';
 export const SPEC_PROMPT_VERSION = 'spec-ocr-v1-20261020';
 export type Field =
@@ -67,21 +67,51 @@ export type Evidence = {
 export type Question = {
   questionId: string;
   itemNo: number | null;
+  lineRef?: string | null;
+  candidateId?: string;
+  conflictId?: string;
   field: Field;
   message: string;
 };
 export type Issue = {
   itemNo: number | null;
+  lineRef?: string | null;
+  candidateId?: string;
+  conflictId?: string;
   field: Field;
   code: string;
   message: string;
 };
 export type Suggestion = {
   itemNo: number | null;
-  fileId: string;
+  fileId: string | null;
+  candidateId?: string;
   lineRef: string;
   fields: Partial<Options>;
   evidence: Evidence[];
+};
+export type ConflictOption = {
+  optionId: string;
+  label: string;
+  fields: Partial<Options>;
+};
+export type Conflict = {
+  conflictId: string;
+  itemNo: number | null;
+  lineRef: string;
+  candidateId?: string;
+  fields: Field[];
+  code: 'OPTIONS_INCOMPATIBLE';
+  message: string;
+  proposedFields: Partial<Options>;
+  options: ConflictOption[];
+};
+export type UnboundCandidate = Suggestion & {
+  candidateId: string;
+  fileId: null;
+  questions: Question[];
+  issues: Issue[];
+  conflicts: Conflict[];
 };
 export type Interpretation = {
   interpretationId: string;
@@ -91,6 +121,7 @@ export type Interpretation = {
   commonSuggestion: { requestedDueDate?: string | null };
   questions: Question[];
   issues: Issue[];
+  conflicts: Conflict[];
   manualInputRequired: boolean;
   specReviewed: boolean;
   model: string;
@@ -114,6 +145,9 @@ export type Draft = {
   intakeStatus: 'NEEDS_INPUT' | 'READY_FOR_ESTIMATE' | 'MANUAL_INPUT_REQUIRED';
   questions: Question[];
   pending: Interpretation | null;
+  issues: Issue[];
+  conflicts: Conflict[];
+  unboundCandidates: UnboundCandidate[];
   messages: { role: 'customer' | 'assistant'; text: string; at: string }[];
   specFileId: string | null;
   specPages: SpecPage[];
