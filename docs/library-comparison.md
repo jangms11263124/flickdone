@@ -64,3 +64,9 @@
 - `@nestjs/swagger`(MIT): NestJS 컨트롤러·라우트에서 문서를 만들고 `/api/docs` 화면 제공
 - DTO 클래스 대신 요청 검증에 쓰는 **zod 스키마**를 `z.toJSONSchema()`(zod 4 내장)로 바꿔 넘김 → class-validator·class-transformer 불필요
 - 딸려 오는 `@scarf/scarf`(swagger-ui-dist의 사용 통계 전송) 설치 스크립트는 `pnpm-workspace.yaml`에서 막음
+
+## 금액 계산 — decimal.js (2026-10-21, BE)
+
+- 후보: `decimal.js`, `big.js`, JS 기본 `number`
+- 선정: `decimal.js`(MIT). 계산 공식 문서 2장이 금액을 Decimal로 계산하도록 정함. `number`는 소수 오차로 402.5원이 402.4999…가 되어 1원이 틀림
+- 반올림 방식(0.5 이상 올림)·올림·내림·나눗셈을 지원하고 타입 정의가 포함됨. `big.js`는 더 작지만 공식 문서가 예시로 정한 decimal.js를 따름
