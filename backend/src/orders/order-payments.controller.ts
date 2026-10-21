@@ -1,8 +1,18 @@
-import { Body, Controller, Param, Post, Req, Res } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Post,
+  Query,
+  Req,
+  Res,
+} from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiBody,
   ApiHeader,
+  ApiQuery,
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
@@ -13,12 +23,48 @@ import {
   orderPaymentSchema,
 } from './order-payment.schema';
 import { OrderPaymentService } from './order-payment.service';
+import { OrderPaymentHistoryService } from './order-payment-history.service';
+import { orderPaymentHistoryResponseSchema } from './order-payment-history.schema';
 
 @ApiTags('주문 결제')
 @ApiBearerAuth()
 @Controller('orders/:orderNo/payments')
 export class OrderPaymentsController {
-  constructor(private readonly payments: OrderPaymentService) {}
+  constructor(
+    private readonly payments: OrderPaymentService,
+    private readonly history: OrderPaymentHistoryService,
+  ) {}
+
+  @Get()
+  @ApiQuery({
+    name: 'page',
+    required: false,
+    schema: { type: 'integer', minimum: 1, default: 1 },
+  })
+  @ApiQuery({
+    name: 'size',
+    required: false,
+    schema: { type: 'integer', minimum: 1, maximum: 100, default: 20 },
+  })
+  @ApiResponse({
+    status: 200,
+    description:
+      '결제·환불 발생 시각 최신순. 같은 시각은 기록 시각·내부 ID 순. memo는 운영자·관리자에게만 제공',
+    schema: openApiSchema(orderPaymentHistoryResponseSchema, 'output'),
+  })
+  @ApiErrors({
+    400: 'VALIDATION_FAILED',
+    401: 'LOGIN_REQUIRED · UNAUTHORIZED',
+    403: 'FORBIDDEN',
+    404: 'NOT_FOUND',
+  })
+  list(
+    @Req() request: Request,
+    @Param('orderNo') orderNo: string,
+    @Query() query: unknown,
+  ) {
+    return this.history.list(request, orderNo, query);
+  }
 
   @Post('confirm')
   @ApiBody({
