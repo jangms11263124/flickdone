@@ -1,12 +1,64 @@
 import { Body, Controller, Param, Post, Req, Res } from '@nestjs/common';
+import {
+  ApiBearerAuth,
+  ApiBody,
+  ApiHeader,
+  ApiResponse,
+  ApiTags,
+} from '@nestjs/swagger';
 import type { Request, Response } from 'express';
+import { z } from 'zod';
+import { orderStatus } from '../db/schema';
+import { ApiErrors, openApiSchema } from '../common/openapi';
+import { orderStatusSchema } from './order-status.schema';
 import { OrderStatusService } from './order-status.service';
 
+// 응답 형식 (order-status.service.ts가 돌려주는 본문)
+export const statusEventResponseSchema = z.strictObject({
+  seq: z.int(),
+  fromStatus: z.enum(orderStatus.enumValues),
+  toStatus: z.enum(orderStatus.enumValues),
+  applied: z.boolean(),
+  recordedAt: z.iso.datetime(),
+  notAppliedReason: z.enum(['DUPLICATE']).optional(), // MES 경로가 생기면 LATE 추가
+});
+const replayedHeader = {
+  'Idempotent-Replayed': {
+    description:
+      '같은 Idempotency-Key 재요청이면 true (처음 응답을 그대로 돌려줌)',
+    schema: { type: 'string' as const },
+  },
+};
+
+@ApiTags('주문')
+@ApiBearerAuth()
 @Controller('orders')
 export class OrdersController {
   constructor(private readonly status: OrderStatusService) {}
 
   @Post(':orderNo/status-events')
+  @ApiBody({ schema: openApiSchema(orderStatusSchema) })
+  @ApiHeader({ name: 'Idempotency-Key', required: false })
+  @ApiResponse({
+    status: 201,
+    description:
+      '적용됨. 지금 구현된 전이는 toStatus REVIEWING·QUEUED뿐 (나머지는 주문 담당 이슈에서 추가)',
+    schema: openApiSchema(statusEventResponseSchema, 'output'),
+    headers: replayedHeader,
+  })
+  @ApiResponse({
+    status: 200,
+    description: '이미 그 상태 → 기록만 (applied: false, notAppliedReason)',
+    schema: openApiSchema(statusEventResponseSchema, 'output'),
+    headers: replayedHeader,
+  })
+  @ApiErrors({
+    400: 'VALIDATION_FAILED',
+    401: 'LOGIN_REQUIRED · UNAUTHORIZED',
+    403: 'FORBIDDEN',
+    404: 'NOT_FOUND',
+    409: 'PAYMENT_REQUIRED · INVALID_STATUS_TRANSITION · IDEMPOTENCY_KEY_REUSED · IDEMPOTENCY_KEY_IN_PROGRESS',
+  })
   async changeStatus(
     @Req() request: Request,
     @Param('orderNo') orderNo: string,
