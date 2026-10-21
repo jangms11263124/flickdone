@@ -33,7 +33,8 @@
 ### 인증
 
 - 사용자: `Authorization: Bearer <accessToken>`. accessToken은 JWT 15분(`sub`는 사용자 `publicId`, `tokenVersion` 포함). refresh 토큰은 httpOnly·Secure·SameSite=Strict 쿠키, `/api/v1/auth` 경로 한정, 14일, 교체형. 신뢰 기기 쿠키는 같은 속성, 90일, 로그인 실패 제한에 쓴다
-- 외부 시스템: `Authorization: Bearer <serviceToken>` + 허용 범위(`scopes`)
+- 외부 시스템: `Authorization: Bearer <serviceToken>` + 허용 범위(`scopes`). 서비스 토큰은 `svc_`로 시작하고 DB에는 해시만 저장. 헤더가 없거나 폐기된 토큰·모르는 토큰은 `401 UNAUTHORIZED`, 허용 범위 밖은 `403 FORBIDDEN`
+- 역할 검사: 표의 권한(C 고객 · O 운영자 · A 관리자) 밖이면 `403 FORBIDDEN`. 역할은 토큰이 아니라 요청마다 DB에서 읽는다 → 강등이 바로 반영
 - 인증 가드는 요청마다 사용자의 `status`(=`ACTIVE`)·`deleted_at`·`tokenVersion`을 확인한다(짧은 캐시) → 비활성·강등·탈퇴가 즉시 반영. 쓰기 요청은 업무 트랜잭션 안에서 한 번 더 확인한다 ([동시성](#동시성))
 
 ### 요청 주체·로그인
