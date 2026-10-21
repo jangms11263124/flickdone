@@ -206,7 +206,9 @@ liveDescribe('실제 Qwen → NestJS → 고객 확인 → 일회용 PostgreSQL'
         .digest('hex'),
       cases: results,
     };
-    const directory = resolve(__dirname, '../../docs/ai');
+    const directory = process.env.AI_INTAKE_REPORT_DIR
+      ? resolve(__dirname, '../..', process.env.AI_INTAKE_REPORT_DIR)
+      : resolve(__dirname, '../../docs/ai');
     mkdirSync(directory, { recursive: true });
     writeFileSync(
       resolve(directory, '106-live-results.json'),
