@@ -1,0 +1,266 @@
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import {
+  intakeExtraction,
+  intakeInput,
+} from '../../test/support/intake.fixture';
+import { toProposal } from './intake-adapter';
+import { validateExtraction } from './intake-validation';
+import { maskIntakeLog } from './intake-log';
+import { AiIntakeService } from './intake.service';
+import { extractionSchema } from './intake.types';
+import { ModelQueue } from './qwen-intake.provider';
+
+describe('팀 AI 계약 어댑터', () => {
+  it('r5 프롬프트와 별칭 원본을 변경 없이 포함한다', () => {
+    expect(
+      createHash('sha256')
+        .update(
+          readFileSync(
+            join(__dirname, 'assets', 'service-prompt-r5.md'),
+            'utf8',
+          ).replace(/\r\n/g, '\n'),
+        )
+        .digest('hex'),
+    ).toBe('3db2af85a581b45f2157114a09aec4100ef01c0fbaae64318d5517eaae70294c');
+    expect(
+      createHash('sha256')
+        .update(
+          readFileSync(
+            join(__dirname, 'assets', 'aliases.json'),
+            'utf8',
+          ).replace(/\r\n/g, '\n'),
+        )
+        .digest('hex'),
+    ).toBe('fb8dcaa453aba17f8204e4a8f3a2e184a65463a6fe2ee6592adb10960d6b11fe');
+  });
+  it('타입 검증 후 팀 fields·missing·evidence를 반환한다', () => {
+    const input = intakeInput();
+    const raw = extractionSchema.parse(intakeExtraction());
+    expect(validateExtraction(raw, input)).toEqual([]);
+    const result = toProposal(raw, input).proposal;
+    expect(result.items[0]?.fields).toEqual({
+      materialCode: 'CLEAR',
+      quantity: 2,
+    });
+    expect(result.missing).toEqual([]);
+    expect(result.items[0]?.evidence.materialCode?.quote).toBe('투명 레진');
+  });
+  it('새 답변에 없는 고객 수정값을 유지하고 합친 뒤 누락을 판단한다', () => {
+    const input = intakeInput();
+    input.items[0]!.current = {
+      materialCode: 'STD_GREY',
+      quantity: 7,
+      finishCodes: ['SANDING'],
+      layerHeightMm: 0.05,
+    };
+    const raw = intakeExtraction({
+      material: null,
+      quantity: null,
+      raw_fields: { material: null, quantity: null, finishes: null, due: null },
+    });
+    const result = toProposal(raw, input).proposal;
+    expect(result.items[0]?.fields).toEqual({});
+    expect(result.missing).toEqual([]);
+    expect(result.conflicts).toEqual([]);
+  });
+  it('파일 없는 정상 조건은 임시 후보로 보존한다', () => {
+    const input = intakeInput();
+    input.items = [];
+    const raw = intakeExtraction({ line_ref: 'NEW-1', file_ref: null });
+    expect(validateExtraction(raw, input)).toEqual([]);
+    const result = toProposal(raw, input).proposal;
+    expect(result.items).toEqual([]);
+    expect(result.unboundCandidates[0]?.fields).toEqual({
+      materialCode: 'CLEAR',
+      quantity: 2,
+    });
+  });
+  it('새로운 같은 파일 조건도 기존 품목 번호에 임의로 배정하지 않는다', () => {
+    const input = intakeInput();
+    const raw = intakeExtraction();
+    raw.items.push({ ...structuredClone(raw.items[0]!), line_ref: 'NEW-1' });
+    expect(toProposal(raw, input).proposal.unboundCandidates).toHaveLength(1);
+  });
+  it('마스터에 없는 코드·가짜 파일·모순·출처 없는 근거를 재시도 대상으로 잡는다', () => {
+    const raw = intakeExtraction({
+      material: 'NOT_ALLOWED',
+      file_ref: 'fil_foreign',
+    });
+    raw.items[0]!.raw_fields.quantity = '9999개';
+    raw.issues.push({
+      field: 'quantity',
+      type: 'ambiguous',
+      line_ref: 'ITEM-1',
+      file_ref: 'fil_foreign',
+      evidence: null,
+    });
+    expect(validateExtraction(raw, intakeInput())).toEqual(
+      expect.arrayContaining([
+        'UNKNOWN_MATERIAL',
+        'FILE_REASSIGNMENT',
+        'UNKNOWN_FILE',
+        'UNSUPPORTED_EVIDENCE',
+        'QUANTITY_CONTRADICTION',
+      ]),
+    );
+  });
+  it('과거 날짜와 알 수 없는 품목 번호를 차단한다', () => {
+    const raw = intakeExtraction({
+      line_ref: 'ITEM-99',
+      due: { mode: 'DATE', date: '2020-01-01' },
+    });
+    expect(validateExtraction(raw, intakeInput())).toEqual(
+      expect.arrayContaining([
+        'UNKNOWN_ITEM',
+        'INVALID_DUE',
+        'OMITTED_CURRENT_ITEM',
+      ]),
+    );
+  });
+  it('파일 미연결 때문에 명확한 재질을 버리거나 요청 후공정 코드를 지우면 재시도한다', () => {
+    const input = intakeInput();
+    input.items = [];
+    input.text = '투명 레진 2개 샌딩';
+    const raw = intakeExtraction({
+      line_ref: 'NEW-1',
+      file_ref: null,
+      material: null,
+      finishes: { mode: 'specified', codes: [] },
+      raw_fields: {
+        material: '투명 레진',
+        quantity: '2개',
+        finishes: '샌딩',
+        due: null,
+      },
+    });
+    expect(validateExtraction(raw, input)).toEqual(
+      expect.arrayContaining([
+        'DROPPED_EXPLICIT_MATERIAL',
+        'DROPPED_REQUESTED_FINISH',
+      ]),
+    );
+  });
+  it('후공정 모순과 질문의 다른 파일 참조를 차단한다', () => {
+    const input = intakeInput();
+    input.items.push({
+      ...structuredClone(input.items[0]!),
+      itemNo: 2,
+      fileRef: 'fil_second',
+    });
+    const raw = intakeExtraction();
+    raw.items.push({
+      ...structuredClone(raw.items[0]!),
+      line_ref: 'ITEM-2',
+      file_ref: 'fil_second',
+    });
+    raw.issues.push({
+      field: 'finishes',
+      type: 'conflict',
+      evidence: null,
+      line_ref: 'ITEM-1',
+      file_ref: 'fil_case',
+    });
+    raw.clarification_questions.push({
+      fields: ['finishes'],
+      line_refs: ['ITEM-1'],
+      file_refs: ['fil_second'],
+      question: '후공정을 선택해 주세요.',
+    });
+    expect(validateExtraction(raw, input)).toEqual(
+      expect.arrayContaining([
+        'FINISH_CONTRADICTION',
+        'QUESTION_FILE_MISMATCH',
+      ]),
+    );
+  });
+  it('개인정보·연락처·URL·토큰을 입력과 출력에서 같은 방식으로 가린다', () => {
+    const masked = maskIntakeLog(
+      '이름: 홍길동, a@example.invalid 010-1234-5678 https://private.invalid/token Bearer secret',
+    );
+    expect(masked).not.toMatch(
+      /홍길동|a@example|010-1234|private.invalid|secret/,
+    );
+  });
+  it('과거 요청의 값으로 고객이 직접 수정한 값을 되돌리는 제안을 차단한다', () => {
+    const input = intakeInput();
+    input.text = '수정한 값 그대로 진행해 주세요';
+    input.history = [{ round: 0, questions: [], answer: '투명 레진 2개' }];
+    input.items[0]!.current = {
+      materialCode: 'STD_GREY',
+      quantity: 7,
+      finishCodes: [],
+      layerHeightMm: null,
+    };
+    expect(validateExtraction(intakeExtraction(), input)).toEqual(
+      expect.arrayContaining([
+        'STALE_MATERIAL_OVERRIDE',
+        'STALE_QUANTITY_OVERRIDE',
+      ]),
+    );
+  });
+  it('스키마 실패만 한 번 재시도하고 각각 기록한다', async () => {
+    const complete = jest
+      .fn()
+      .mockResolvedValueOnce({ rawOutput: '{}', model: 'fake', latencyMs: 1 })
+      .mockResolvedValueOnce({
+        rawOutput: JSON.stringify(intakeExtraction()),
+        model: 'fake',
+        latencyMs: 2,
+      });
+    const service = new AiIntakeService({ complete });
+    const result = await service.parseOrderRequest(intakeInput());
+    expect(result.manualInputRequired).toBe(false);
+    expect(result.attempts.map((attempt) => attempt.schemaValid)).toEqual([
+      false,
+      true,
+    ]);
+    expect(complete).toHaveBeenCalledTimes(2);
+  });
+  it('호출 실패·두 번째 실패는 원 예외의 비밀값을 숨기고 수동 입력을 반환한다', async () => {
+    const complete = jest
+      .fn()
+      .mockRejectedValue(new Error('Bearer PRIVATE_SECRET'));
+    const result = await new AiIntakeService({
+      complete,
+    }).parseOrderRequest(intakeInput());
+    expect(result.manualInputRequired).toBe(true);
+    expect(result.attempts).toHaveLength(2);
+    expect(JSON.stringify(result)).not.toContain('PRIVATE_SECRET');
+  });
+  it('동시 호출 상한 초과 요청을 버리지 않고 기다린다', async () => {
+    const queue = new ModelQueue(1, 1000);
+    let release: () => void = () => {};
+    const blocker = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const order: number[] = [];
+    const first = queue.run(async () => {
+      order.push(1);
+      await blocker;
+      order.push(2);
+    });
+    const second = queue.run(() => {
+      order.push(3);
+      return Promise.resolve();
+    });
+    await Promise.resolve();
+    expect(order).toEqual([1]);
+    release();
+    await Promise.all([first, second]);
+    expect(order).toEqual([1, 2, 3]);
+  });
+  it('충돌하는 변경은 직접 입력으로 복구하고 독립적인 수량만 제안한다', () => {
+    const input = intakeInput();
+    input.items[0]!.current = {
+      materialCode: 'STD_GREY',
+      quantity: 1,
+      finishCodes: ['PAINTING'],
+      layerHeightMm: null,
+    };
+    const result = toProposal(intakeExtraction(), input);
+    expect(result.requiresConfirmation).toBe(true);
+    expect(result.proposal.items[0]?.fields).toEqual({ quantity: 2 });
+  });
+});

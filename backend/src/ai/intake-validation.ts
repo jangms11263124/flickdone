@@ -1,0 +1,194 @@
+import type { Extraction, IntakeInput } from './intake.types';
+import { aliases } from './intake-assets';
+
+/** 참조·근거 모순은 재시도한다. 업무상 누락·미지원 조건은 보류하고 질문한다. */
+export function validateExtraction(
+  raw: Extraction,
+  input: IntakeInput,
+): string[] {
+  const errors: string[] = [];
+  const refs = new Set<string>();
+  const source = [input.text, ...input.history.map((h) => h.answer)].join('\n');
+  for (const line of raw.items) {
+    if (refs.has(line.line_ref)) errors.push('DUPLICATE_LINE');
+    refs.add(line.line_ref);
+    const current = input.items.find(
+      (item) => `ITEM-${item.itemNo}` === line.line_ref,
+    );
+    const localIssues = raw.issues.filter(
+      (issue) =>
+        issue.line_ref === line.line_ref ||
+        (!issue.line_ref && issue.file_ref === line.file_ref),
+    );
+    if (line.line_ref.startsWith('ITEM-') && !current)
+      errors.push('UNKNOWN_ITEM');
+    if (current && current.fileRef !== line.file_ref)
+      errors.push('FILE_REASSIGNMENT');
+    if (
+      line.file_ref &&
+      !input.items.some((item) => item.fileRef === line.file_ref)
+    )
+      errors.push('UNKNOWN_FILE');
+    if (line.material && !input.materials.some((m) => m.code === line.material))
+      errors.push('UNKNOWN_MATERIAL');
+    if (
+      line.finishes.codes.some(
+        (code) => !input.finishes.some((f) => f.code === code),
+      )
+    )
+      errors.push('UNKNOWN_FINISH');
+    if (new Set(line.finishes.codes).size !== line.finishes.codes.length)
+      errors.push('DUPLICATE_FINISH');
+    for (const evidence of Object.values(line.raw_fields)) {
+      if (evidence && !source.includes(evidence))
+        errors.push('UNSUPPORTED_EVIDENCE');
+    }
+    if (
+      line.material &&
+      line.material !== current?.current.materialCode &&
+      !line.raw_fields.material
+    )
+      errors.push('MATERIAL_WITHOUT_EVIDENCE');
+    if (
+      line.quantity &&
+      line.quantity !== current?.current.quantity &&
+      !line.raw_fields.quantity
+    )
+      errors.push('QUANTITY_WITHOUT_EVIDENCE');
+    if (
+      current?.current.materialCode &&
+      line.material &&
+      line.material !== current.current.materialCode &&
+      !input.text.includes(line.raw_fields.material ?? '\u0000')
+    )
+      errors.push('STALE_MATERIAL_OVERRIDE');
+    if (
+      current?.current.quantity &&
+      line.quantity &&
+      line.quantity !== current.current.quantity &&
+      !input.text.includes(line.raw_fields.quantity ?? '\u0000')
+    )
+      errors.push('STALE_QUANTITY_OVERRIDE');
+    if (
+      current &&
+      ['specified', 'explicit_none'].includes(line.finishes.mode) &&
+      JSON.stringify(line.finishes.codes) !==
+        JSON.stringify(current.current.finishCodes) &&
+      !input.text.includes(line.raw_fields.finishes ?? '\u0000')
+    )
+      errors.push('STALE_FINISH_OVERRIDE');
+    if (
+      line.layer_height_mm !== null &&
+      line.layer_height_mm !== current?.current.layerHeightMm &&
+      !/(정밀|적층|레이어|\d+(?:\.\d+)?\s*mm)/i.test(input.text)
+    )
+      errors.push('LAYER_WITHOUT_REQUEST');
+    if (line.finishes.mode === 'specified' && !line.raw_fields.finishes)
+      errors.push('FINISH_WITHOUT_EVIDENCE');
+    if (
+      line.due.mode === 'DATE' &&
+      (!line.due.date || line.due.date < input.today || !line.raw_fields.due)
+    )
+      errors.push('INVALID_DUE');
+    if (line.due.mode !== 'DATE' && line.due.date !== null)
+      errors.push('INCONSISTENT_DUE');
+    if (line.finishes.mode !== 'specified' && line.finishes.codes.length > 0)
+      errors.push('INCONSISTENT_FINISH');
+    const compact = (text: string) =>
+      text.normalize('NFKC').toLocaleLowerCase().replace(/\s/g, '');
+    const materialQuote = compact(line.raw_fields.material ?? '');
+    const explicitMaterial = Object.entries(aliases.materials).find(
+      ([code, names]) =>
+        [code, ...names].some((name) => compact(name) === materialQuote),
+    );
+    if (
+      line.material === null &&
+      explicitMaterial &&
+      input.materials.some(
+        (material) => material.code === explicitMaterial[0],
+      ) &&
+      !localIssues.some((issue) => issue.field === 'material')
+    )
+      errors.push('DROPPED_EXPLICIT_MATERIAL');
+    if (
+      line.finishes.mode === 'specified' &&
+      line.finishes.codes.length === 0 &&
+      Object.values(aliases.finishes)
+        .flat()
+        .some((name) =>
+          compact(line.raw_fields.finishes ?? '').includes(compact(name)),
+        )
+    )
+      errors.push('DROPPED_REQUESTED_FINISH');
+    if (line.finishes.mode === 'explicit_none' && !line.raw_fields.finishes)
+      errors.push('FINISH_CLEAR_WITHOUT_EVIDENCE');
+    if (
+      line.finishes.mode === 'needs_confirmation' &&
+      !localIssues.some((issue) => issue.field === 'finishes')
+    )
+      errors.push('MISSING_FINISH_ISSUE');
+    if (
+      line.due.mode === 'NEEDS_CONFIRMATION' &&
+      !localIssues.some((issue) => issue.field === 'due')
+    )
+      errors.push('MISSING_DUE_ISSUE');
+    for (const issue of localIssues) {
+      if (
+        issue.field === 'finishes' &&
+        issue.type === 'conflict' &&
+        (line.finishes.mode !== 'needs_confirmation' ||
+          line.finishes.codes.length > 0)
+      )
+        errors.push('FINISH_CONTRADICTION');
+      if (
+        ['missing', 'invalid', 'ambiguous', 'conflict'].includes(issue.type)
+      ) {
+        if (issue.field === 'material' && line.material !== null)
+          errors.push('MATERIAL_CONTRADICTION');
+        if (issue.field === 'quantity' && line.quantity !== null)
+          errors.push('QUANTITY_CONTRADICTION');
+        if (issue.field === 'due' && line.due.mode === 'DATE')
+          errors.push('DUE_CONTRADICTION');
+      }
+    }
+  }
+  for (const issue of raw.issues) {
+    if (issue.line_ref && !refs.has(issue.line_ref))
+      errors.push('UNKNOWN_ISSUE_LINE');
+  }
+  for (const question of raw.clarification_questions) {
+    if (question.line_refs.some((ref) => !refs.has(ref)))
+      errors.push('UNKNOWN_QUESTION_LINE');
+    if (
+      question.file_refs.some(
+        (ref) => !input.items.some((item) => item.fileRef === ref),
+      )
+    )
+      errors.push('UNKNOWN_QUESTION_FILE');
+    if (
+      question.line_refs.length > 0 &&
+      question.file_refs.some(
+        (ref) =>
+          !raw.items.some(
+            (line) =>
+              question.line_refs.includes(line.line_ref) &&
+              line.file_ref === ref,
+          ),
+      )
+    )
+      errors.push('QUESTION_FILE_MISMATCH');
+  }
+  if (
+    raw.intent === 'NON_ORDER' &&
+    (raw.items.length ||
+      raw.issues.length ||
+      raw.clarification_questions.length)
+  )
+    errors.push('NON_ORDER_CONTRADICTION');
+  if (
+    raw.intent === 'ORDER_REQUEST' &&
+    input.items.some((item) => !refs.has(`ITEM-${item.itemNo}`))
+  )
+    errors.push('OMITTED_CURRENT_ITEM');
+  return [...new Set(errors)];
+}

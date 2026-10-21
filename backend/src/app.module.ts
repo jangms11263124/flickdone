@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { AiIntakeModule } from './ai/ai-intake.module';
 import { AuthModule } from './auth/auth.module';
 import { CommonModule } from './common/common.module';
 import { validateEnv } from './config/env';
@@ -22,6 +23,7 @@ import { PolicyModule } from './policy/policy.module';
     HealthModule,
     OrdersModule.withAuth(),
     PolicyModule,
+    AiIntakeModule,
   ],
 })
 export class AppModule {}
