@@ -1106,6 +1106,8 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 | `created_at` | timestamptz | |
 | `deleted_at` | timestamptz | 탈퇴 시각. 탈퇴 시 개인정보 익명화 |
 
+**이메일 검색 인덱스**: `users_email_prefix_idx`는 `email varchar_pattern_ops`의 비고유 B-tree 인덱스다. 직원용 주문 목록의 이메일 접두어 검색에 사용하며 `0006_email_prefix_index` 마이그레이션으로 추가한다. 기존 `email` UNIQUE 제약은 유지하고 고객 이름으로 검색하거나 주문에 이메일을 복제하지 않는다.
+
 #### `refresh_families` — 로그인 묶음
 
 로그인 1번 = 묶음 1개. 같은 로그인에서 이어진 refresh 토큰을 묶는다.
@@ -1465,6 +1467,8 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 
 > 금액 컬럼은 모두 구매한 리비전에서 복사한다 (주문에서 다시 계산하지 않음).
 
+조회 인덱스: `orders_customer_id_idx`는 `customer_id`의 비고유 B-tree 인덱스다. 고객별 주문 조회와 회원·주문 JOIN에 사용하며, 같은 고객의 여러 주문을 허용한다.
+
 #### `order_items` — 주문 품목 (제작 지시서)
 
 | 컬럼 | 타입 | 설명 |
@@ -1490,6 +1494,8 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 | `remake_count` | int | 이 품목의 재제작 횟수 |
 | `acknowledged_warn_rules` | dfm_rule_code[] | 고객이 확인한 DFM 경고 규칙. 경고가 없으면 빈 배열 |
 | `external_ref` | varchar | 사내 파트넘버 (예비) |
+
+조회 인덱스: `order_items_order_id_idx`는 `order_id`의 비고유 B-tree 인덱스다. 주문별 품목 조회와 목록의 품목 수 계산에 사용하며, 한 주문의 여러 품목을 허용한다. 두 조회 인덱스는 `0005_order_query_indexes` 마이그레이션으로 추가한다.
 
 #### `order_status_events` — 상태 이력
 

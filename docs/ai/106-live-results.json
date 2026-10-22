@@ -1,0 +1,221 @@
+{
+  "suite": "106-live-integration-r2",
+  "runAt": "2026-10-21T07:14:28.282Z",
+  "promptTunedOnTheseCases": true,
+  "codeTunedOnTheseCases": true,
+  "teamReviewed": false,
+  "planned": 9,
+  "executed": 9,
+  "passed": 9,
+  "failed": 0,
+  "unexecuted": 0,
+  "completion": "COMPLETE",
+  "finalPassRate": 1,
+  "observedPassRate": 1,
+  "maxModelCallsIncludingRetries": 30,
+  "actualModelCalls": 12,
+  "latencyMs": {
+    "median": 7164,
+    "p95": 8239,
+    "max": 8239
+  },
+  "datasetSha256": "81bdc090dec43025b7c9ba5f0358840f2f3035ac20059357460aca380b9b902d",
+  "cases": [
+    {
+      "id": "missing-followup",
+      "pass": true,
+      "modelCalls": 2,
+      "observed": {
+        "first": {
+          "missing": [
+            {
+              "itemNo": 1,
+              "field": "quantity"
+            }
+          ],
+          "questions": [
+            "1번 품목의 수량을 알려 주세요.",
+            "case-0.stl의 수량은 몇 개로 진행할까요?"
+          ]
+        },
+        "second": {
+          "fields": {
+            "materialCode": "STD_GREY",
+            "quantity": 3
+          },
+          "round": 2
+        }
+      }
+    },
+    {
+      "id": "conflict-choice",
+      "pass": true,
+      "modelCalls": 1,
+      "observed": {
+        "conflicts": [
+          {
+            "itemNo": 1,
+            "field": "options",
+            "message": "변경 후 재질·후공정·적층 높이 조합을 확인해 주세요.",
+            "options": [
+              "투명 재질과 호환 후공정 사용",
+              "스탠다드 그레이 재질로 요청 후공정 유지",
+              "스탠다드 화이트 재질로 요청 후공정 유지",
+              "기존 재질·후공정·적층 높이 유지"
+            ],
+            "choices": [
+              {
+                "label": "투명 재질과 호환 후공정 사용",
+                "fields": {
+                  "materialCode": "CLEAR",
+                  "finishCodes": [],
+                  "layerHeightMm": null
+                }
+              },
+              {
+                "label": "스탠다드 그레이 재질로 요청 후공정 유지",
+                "fields": {
+                  "materialCode": "STD_GREY",
+                  "finishCodes": ["PAINTING"]
+                }
+              },
+              {
+                "label": "스탠다드 화이트 재질로 요청 후공정 유지",
+                "fields": {
+                  "materialCode": "STD_WHITE",
+                  "finishCodes": ["PAINTING"]
+                }
+              },
+              {
+                "label": "기존 재질·후공정·적층 높이 유지",
+                "fields": {
+                  "materialCode": "STD_GREY",
+                  "finishCodes": ["PAINTING"],
+                  "layerHeightMm": null
+                }
+              }
+            ]
+          }
+        ],
+        "selected": {
+          "materialCode": "CLEAR",
+          "finishCodes": [],
+          "layerHeightMm": null
+        }
+      }
+    },
+    {
+      "id": "unresolved-limit",
+      "pass": true,
+      "modelCalls": 2,
+      "observed": {
+        "round": 2,
+        "missing": [
+          {
+            "itemNo": 1,
+            "field": "quantity"
+          }
+        ],
+        "needsReview": true,
+        "roundLimitReached": true
+      }
+    },
+    {
+      "id": "manual-edit",
+      "pass": true,
+      "modelCalls": 2,
+      "observed": {
+        "fields": {},
+        "saved": {
+          "materialCode": "STD_GREY",
+          "quantity": 7,
+          "finishCodes": ["SANDING"],
+          "layerHeightMm": null
+        }
+      }
+    },
+    {
+      "id": "policy-keywords",
+      "pass": true,
+      "modelCalls": 1,
+      "observed": {
+        "flaggedKeywords": ["의료", "인증"],
+        "needsReview": true
+      }
+    },
+    {
+      "id": "file-later",
+      "pass": true,
+      "modelCalls": 1,
+      "observed": {
+        "candidate": {
+          "materialCode": "STD_GREY",
+          "quantity": 2
+        }
+      }
+    },
+    {
+      "id": "multi-file",
+      "pass": true,
+      "modelCalls": 1,
+      "observed": {
+        "items": [
+          {
+            "itemNo": 1,
+            "fields": {
+              "materialCode": "STD_GREY",
+              "quantity": 2
+            },
+            "evidence": {
+              "materialCode": {
+                "quote": "회색 재질"
+              },
+              "quantity": {
+                "quote": "2개"
+              }
+            }
+          },
+          {
+            "itemNo": 2,
+            "fields": {
+              "materialCode": "CLEAR",
+              "quantity": 4
+            },
+            "evidence": {
+              "materialCode": {
+                "quote": "투명 레진"
+              },
+              "quantity": {
+                "quote": "4개"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "english-mixed",
+      "pass": true,
+      "modelCalls": 1,
+      "observed": {
+        "fields": {
+          "materialCode": "STD_GREY",
+          "quantity": 3,
+          "finishCodes": ["SANDING"]
+        }
+      }
+    },
+    {
+      "id": "large-quantity",
+      "pass": true,
+      "modelCalls": 1,
+      "observed": {
+        "fields": {
+          "materialCode": "STD_GREY",
+          "quantity": 120
+        },
+        "note": "수량 임계값 검토는 견적 정책 담당 범위"
+      }
+    }
+  ]
+}

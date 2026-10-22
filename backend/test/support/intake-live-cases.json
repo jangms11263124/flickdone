@@ -1,0 +1,35 @@
+[
+  {
+    "id": "missing-followup",
+    "expected": "첫 요청은 수량 질문, 후속 3개 답변은 기존 회색 재질과 연결, 미해결 없음"
+  },
+  {
+    "id": "conflict-choice",
+    "expected": "기존 회색+도색에서 투명 변경은 보류, 고객이 투명+도색 해제 대안을 선택해 PATCH 후 조회"
+  },
+  {
+    "id": "unresolved-limit",
+    "expected": "현재 API 기준 최초 포함 총 2회 미해결 후 needsReview, 추가 호출 중단"
+  },
+  {
+    "id": "manual-edit",
+    "expected": "과거 투명 2개보다 직접 수정한 회색 7개 샌딩을 보존"
+  },
+  {
+    "id": "policy-keywords",
+    "expected": "의료·인증 정책 키워드를 반환하고 needsReview"
+  },
+  {
+    "id": "file-later",
+    "expected": "파일 없는 회색 2개를 임시 후보로 보존, 고객이 나중에 선택한 파일에 연결"
+  },
+  { "id": "multi-file", "expected": "case-0 회색 2개, case-1 투명 4개" },
+  {
+    "id": "english-mixed",
+    "expected": "grey 재질 3개 sanding은 회색 3개 샌딩"
+  },
+  {
+    "id": "large-quantity",
+    "expected": "수량 120을 그대로 구조화, 수량 임계값에 따른 견적 검토는 이 시험 범위 밖"
+  }
+]

@@ -1,0 +1,543 @@
+import { HttpStatus, Inject, Injectable, Optional } from '@nestjs/common';
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  exists,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  or,
+  sql,
+} from 'drizzle-orm';
+import type { SQL } from 'drizzle-orm';
+import type { Request } from 'express';
+import {
+  SERVICE_TOKEN_PREFIX,
+  ServiceTokenAuthenticator,
+} from '../auth/auth.guard';
+import { ApiError } from '../common/api-error';
+import { parseBody } from '../common/validation';
+import { DRIZZLE, type Db } from '../db/drizzle.module';
+import {
+  orders,
+  orderItems,
+  orderStatusEvents,
+  payments,
+  quotes,
+  quoteRevisions,
+  uploadedFiles,
+  users,
+} from '../db/schema';
+import { OrderAuthentication, type OrderActor } from './order-authentication';
+import {
+  orderDetailResponseSchema,
+  orderEventQuerySchema,
+  orderEventsResponseSchema,
+  orderListQuerySchema,
+  orderListResponseSchema,
+  type OrderListQuery,
+} from './order-query.schema';
+
+type ReadActor = { kind: 'USER'; user: OrderActor } | { kind: 'SERVICE' };
+type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+
+const dateText = (
+  column:
+    | typeof quoteRevisions.requestedDueDate
+    | typeof orderItems.requestedDueDate
+    | typeof orderStatusEvents.remakeDueDate,
+) => sql<string | null>`${column}::text`;
+const timestamp = (date: Date | null) => date?.toISOString() ?? null;
+const today = sql`(CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Seoul')::date`;
+const pendingStatuses = [
+  'RECEIVED',
+  'REVIEWING',
+  'QUEUED',
+  'PRINTING',
+  'COMPLETED',
+] as const;
+function chargeAmount(total: number, vat: number) {
+  if (
+    ![total, vat, total + vat].every(
+      (value) => Number.isSafeInteger(value) && value >= 0,
+    )
+  )
+    throw new TypeError('주문의 청구 금액을 안전하게 처리할 수 없습니다.');
+  return total + vat;
+}
+const baseSummary = {
+  orderNo: orders.orderNo,
+  status: orders.status,
+  remakeCount: orders.remakeCount,
+  requestedDueDate: dateText(quoteRevisions.requestedDueDate),
+  createdAt: orders.createdAt,
+  itemsCount: sql<number>`(SELECT count(*)::int FROM ${orderItems} WHERE ${orderItems.orderId} = ${orders.id})`,
+};
+const memberSummary = {
+  ...baseSummary,
+  paymentStatus: orders.paymentStatus,
+  total: orders.totalKrw,
+  vat: orders.vatKrw,
+  currency: orders.currency,
+};
+const productionItems = {
+  itemNo: orderItems.itemNo,
+  materialCode: orderItems.materialCode,
+  quantity: orderItems.quantity,
+  layerHeightMm: orderItems.layerHeightMm,
+  finishCodes: orderItems.finishCodes,
+  orientation: orderItems.orientation,
+  requestedDueDate: dateText(orderItems.requestedDueDate),
+  remakeCount: orderItems.remakeCount,
+  acknowledgedWarnRules: orderItems.acknowledgedWarnRules,
+  externalRef: orderItems.externalRef,
+};
+const memberItems = {
+  ...productionItems,
+  fileName: uploadedFiles.originalName,
+  unitPrice: orderItems.unitPriceKrw,
+  quantityDiscountRate: orderItems.quantityDiscountRate,
+  lineFixedCost: orderItems.lineFixedCostKrw,
+  lineTotal: orderItems.lineTotalKrw,
+  currency: orderItems.currency,
+};
+const eventProjection = {
+  seq: orderStatusEvents.seq,
+  fromStatus: orderStatusEvents.fromStatus,
+  toStatus: orderStatusEvents.toStatus,
+  applied: orderStatusEvents.applied,
+  notAppliedReason: orderStatusEvents.notAppliedReason,
+  isRollback: orderStatusEvents.isRollback,
+  rollbackItemNos: orderStatusEvents.rollbackItemNos,
+  source: orderStatusEvents.source,
+  occurredAt: orderStatusEvents.occurredAt,
+  recordedAt: orderStatusEvents.recordedAt,
+};
+
+/** 사용자·서비스의 조회 범위를 모든 읽기 쿼리에 적용한다. */
+@Injectable()
+export class OrderQueryService {
+  constructor(
+    @Inject(DRIZZLE) private readonly db: Db,
+    private readonly authentication: OrderAuthentication,
+    @Optional() private readonly serviceTokens?: ServiceTokenAuthenticator,
+  ) {}
+
+  private async actor(request: Request): Promise<ReadActor> {
+    if (
+      request.headers.authorization?.startsWith(
+        `Bearer ${SERVICE_TOKEN_PREFIX}`,
+      )
+    ) {
+      if (!this.serviceTokens)
+        throw new ApiError(
+          HttpStatus.UNAUTHORIZED,
+          'UNAUTHORIZED',
+          '인증이 필요합니다',
+        );
+      const client = await this.serviceTokens.authenticate(request);
+      if (!client.scopes.includes('PRODUCTION_READ'))
+        throw new ApiError(
+          HttpStatus.FORBIDDEN,
+          'FORBIDDEN',
+          '제작 조회 권한이 없습니다',
+        );
+      return { kind: 'SERVICE' };
+    }
+    const user = await this.authentication.authenticate(request);
+    if (!['CUSTOMER', 'OPERATOR', 'ADMIN'].includes(user.role))
+      throw new ApiError(
+        HttpStatus.FORBIDDEN,
+        'FORBIDDEN',
+        '조회 권한이 없습니다',
+      );
+    return { kind: 'USER', user };
+  }
+
+  private scope(actor: ReadActor): SQL | undefined {
+    if (actor.kind === 'SERVICE') return isNotNull(orders.productionStartedAt);
+    if (actor.user.role === 'CUSTOMER')
+      return eq(orders.customerId, actor.user.userId);
+    return undefined;
+  }
+
+  private filters(actor: ReadActor, query: OrderListQuery) {
+    const staff = actor.kind === 'USER' && actor.user.role !== 'CUSTOMER';
+    return and(
+      this.scope(actor),
+      this.statusFilter(staff, query),
+      this.paymentFilter(actor, query.paymentStatus),
+      ...this.dateFilters(query),
+      this.dueFilter(query.due ?? (staff ? 'UPCOMING' : 'ALL')),
+      this.searchFilter(query.q),
+      this.emailFilter(staff, query.email),
+    );
+  }
+
+  private emailFilter(staff: boolean, email: string | undefined) {
+    if (email === undefined) return undefined;
+    if (!staff)
+      throw new ApiError(
+        HttpStatus.FORBIDDEN,
+        'FORBIDDEN',
+        '고객 이메일 검색은 직원 전용입니다',
+      );
+    // 사용자 입력의 LIKE 메타 문자는 문자 그대로 찾고, 끝에만 접두어 검색용 %를 붙인다.
+    const prefix = email
+      .replaceAll('!', '!!')
+      .replaceAll('%', '!%')
+      .replaceAll('_', '!_');
+    return sql`${users.email} LIKE ${prefix + '%'} ESCAPE '!'`;
+  }
+
+  private statusFilter(staff: boolean, query: OrderListQuery) {
+    if (query.status && query.status !== 'ALL')
+      return eq(orders.status, query.status);
+    if (!query.status && staff) return inArray(orders.status, pendingStatuses);
+    return undefined;
+  }
+
+  private paymentFilter(
+    actor: ReadActor,
+    status: OrderListQuery['paymentStatus'],
+  ) {
+    if (!status) return undefined;
+    // MES 응답에 없는 결제 조건으로 금융 정보를 추론하지 못하게 한다.
+    if (actor.kind === 'SERVICE')
+      throw new ApiError(
+        HttpStatus.FORBIDDEN,
+        'FORBIDDEN',
+        '결제 조건은 회원 전용입니다',
+      );
+    return eq(orders.paymentStatus, status);
+  }
+
+  private dateFilters(query: OrderListQuery) {
+    return [
+      query.from
+        ? gte(orders.createdAt, new Date(`${query.from}T00:00:00+09:00`))
+        : undefined,
+      query.to
+        ? lt(
+            orders.createdAt,
+            new Date(
+              new Date(`${query.to}T00:00:00+09:00`).getTime() + 86400000,
+            ),
+          )
+        : undefined,
+    ];
+  }
+
+  private dueFilter(due: NonNullable<OrderListQuery['due']>) {
+    if (due === 'UPCOMING')
+      return or(
+        sql`${quoteRevisions.requestedDueDate} >= ${today}`,
+        isNull(quoteRevisions.requestedDueDate),
+      );
+    if (due === 'OVERDUE')
+      return sql`${quoteRevisions.requestedDueDate} < ${today}`;
+    if (due === 'UNSPECIFIED') return isNull(quoteRevisions.requestedDueDate);
+    return undefined;
+  }
+
+  private searchFilter(q: string | undefined) {
+    if (!q) return undefined;
+    return or(
+      sql`strpos(lower(${orders.orderNo}), lower(${q})) > 0`,
+      exists(
+        this.db
+          .select({ one: sql`1` })
+          .from(orderItems)
+          .where(
+            and(
+              eq(orderItems.orderId, orders.id),
+              sql`strpos(lower(${orderItems.itemNo}), lower(${q})) > 0`,
+            ),
+          ),
+      ),
+    );
+  }
+
+  async list(request: Request, input: unknown) {
+    const actor = await this.actor(request);
+    const query = parseBody(orderListQuerySchema, input);
+    const staff = actor.kind === 'USER' && actor.user.role !== 'CUSTOMER';
+    const sort = staff
+      ? [
+          sql`${quoteRevisions.requestedDueDate} ASC NULLS LAST`,
+          asc(orders.createdAt),
+          asc(orders.orderNo),
+        ]
+      : [desc(orders.createdAt), desc(orders.orderNo)];
+    const match = this.filters(actor, query);
+    return this.db.transaction(
+      async (tx) => {
+        const pageQuery = tx
+          .select(actor.kind === 'SERVICE' ? baseSummary : memberSummary)
+          .from(orders)
+          .innerJoin(
+            quoteRevisions,
+            eq(quoteRevisions.id, orders.quoteRevisionId),
+          )
+          .$dynamic();
+        const pageSource = query.email
+          ? pageQuery.innerJoin(users, eq(users.id, orders.customerId))
+          : pageQuery;
+        const rows = await pageSource
+          .where(match)
+          .orderBy(...sort)
+          .limit(query.size)
+          .offset((query.page - 1) * query.size);
+        const countQuery = tx
+          .select({ total: count() })
+          .from(orders)
+          .innerJoin(
+            quoteRevisions,
+            eq(quoteRevisions.id, orders.quoteRevisionId),
+          )
+          .$dynamic();
+        const countSource = query.email
+          ? countQuery.innerJoin(users, eq(users.id, orders.customerId))
+          : countQuery;
+        const [aggregate] = await countSource.where(match);
+        return orderListResponseSchema.parse({
+          items: rows.map((row) => {
+            const base = { ...row, createdAt: row.createdAt.toISOString() };
+            if (!('total' in base && 'vat' in base)) return base;
+            const { total, vat, ...summary } = base;
+            return {
+              ...summary,
+              chargeAmount: chargeAmount(Number(total), Number(vat)),
+            };
+          }),
+          page: query.page,
+          size: query.size,
+          total: aggregate?.total ?? 0,
+        });
+      },
+      { isolationLevel: 'repeatable read', accessMode: 'read only' },
+    );
+  }
+
+  private async target(tx: Tx, actor: ReadActor, orderNo: string) {
+    const [order] = await tx
+      .select({ id: orders.id })
+      .from(orders)
+      .where(and(eq(orders.orderNo, orderNo), this.scope(actor)));
+    if (!order)
+      throw new ApiError(
+        HttpStatus.NOT_FOUND,
+        'NOT_FOUND',
+        '주문을 찾을 수 없습니다',
+      );
+    return order;
+  }
+
+  async detail(request: Request, orderNo: string) {
+    const actor = await this.actor(request);
+    return this.db.transaction(
+      async (tx) => {
+        const order = await this.target(tx, actor, orderNo);
+        if (actor.kind === 'SERVICE')
+          return this.productionDetail(tx, order.id);
+        return this.memberDetail(tx, order.id, actor.user.role !== 'CUSTOMER');
+      },
+      { isolationLevel: 'repeatable read', accessMode: 'read only' },
+    );
+  }
+
+  private async productionDetail(tx: Tx, id: string) {
+    const [row] = await tx
+      .select({
+        ...baseSummary,
+        statusOccurredAt: orders.statusOccurredAt,
+        productionStartedAt: orders.productionStartedAt,
+        printingStartedAt: orders.printingStartedAt,
+        updatedAt: orders.updatedAt,
+      })
+      .from(orders)
+      .innerJoin(quoteRevisions, eq(quoteRevisions.id, orders.quoteRevisionId))
+      .where(eq(orders.id, id));
+    if (!row) throw new Error('주문 스냅샷 없음');
+    const items = await tx
+      .select(productionItems)
+      .from(orderItems)
+      .where(eq(orderItems.orderId, id))
+      .orderBy(asc(orderItems.itemNo));
+    return orderDetailResponseSchema.parse({
+      ...row,
+      createdAt: timestamp(row.createdAt),
+      updatedAt: timestamp(row.updatedAt),
+      statusOccurredAt: timestamp(row.statusOccurredAt),
+      productionStartedAt: timestamp(row.productionStartedAt),
+      printingStartedAt: timestamp(row.printingStartedAt),
+      unit: 'MM',
+      items: items.map((item) => ({
+        ...item,
+        layerHeightMm: Number(item.layerHeightMm),
+      })),
+    });
+  }
+
+  private async memberDetail(tx: Tx, id: string, staff: boolean) {
+    const [row] = await tx
+      .select({
+        ...memberSummary,
+        statusOccurredAt: orders.statusOccurredAt,
+        productionStartedAt: orders.productionStartedAt,
+        printingStartedAt: orders.printingStartedAt,
+        updatedAt: orders.updatedAt,
+        itemsTotal: orders.itemsTotalKrw,
+        vatRate: orders.vatRate,
+        leadTimeBusinessDays: orders.leadTimeBusinessDays,
+        reviewFlags: orders.reviewFlags,
+        dfmWarnAcknowledgedAt: orders.dfmWarnAcknowledgedAt,
+        remakeChargeKrw: orders.remakeChargeKrw,
+        remakeChargeVatKrw: orders.remakeChargeVatKrw,
+        quoteNo: quotes.quoteNo,
+        revisionNo: quoteRevisions.revisionNo,
+        ...(staff
+          ? {
+              customer: {
+                publicId: users.publicId,
+                name: users.name,
+                companyName: users.companyName,
+                email: users.email,
+                phone: users.phone,
+              },
+            }
+          : {}),
+      })
+      .from(orders)
+      .innerJoin(quoteRevisions, eq(quoteRevisions.id, orders.quoteRevisionId))
+      .innerJoin(quotes, eq(quotes.id, orders.quoteId))
+      .innerJoin(users, eq(users.id, orders.customerId))
+      .where(eq(orders.id, id));
+    if (!row) throw new Error('주문 스냅샷 없음');
+    const items = await tx
+      .select(memberItems)
+      .from(orderItems)
+      .innerJoin(uploadedFiles, eq(uploadedFiles.id, orderItems.fileId))
+      .where(eq(orderItems.orderId, id))
+      .orderBy(asc(orderItems.itemNo));
+    const [paid] = await tx
+      .select({
+        total: sql<string>`coalesce(sum(${payments.amountKrw}), 0)::text`,
+      })
+      .from(payments)
+      .where(
+        and(
+          eq(payments.orderId, id),
+          eq(payments.purpose, 'REMAKE'),
+          eq(payments.kind, 'PAYMENT'),
+          eq(payments.status, 'SUCCEEDED'),
+        ),
+      );
+    const [lastRemake] = await tx
+      .select({ dueDate: dateText(orderStatusEvents.remakeDueDate) })
+      .from(orderStatusEvents)
+      .where(
+        and(
+          eq(orderStatusEvents.orderId, id),
+          eq(orderStatusEvents.applied, true),
+          eq(orderStatusEvents.isRollback, true),
+          eq(orderStatusEvents.fault, 'CUSTOMER'),
+        ),
+      )
+      .orderBy(desc(orderStatusEvents.seq))
+      .limit(1);
+    const {
+      total,
+      vat,
+      quoteNo,
+      revisionNo,
+      remakeChargeKrw,
+      remakeChargeVatKrw,
+      ...base
+    } = row;
+    const paidKrw = Number(paid?.total ?? 0);
+    return orderDetailResponseSchema.parse({
+      ...base,
+      total,
+      vat,
+      chargeAmount: chargeAmount(total, vat),
+      quote: { quoteNo, revisionNo },
+      vatRate: Number(row.vatRate),
+      createdAt: timestamp(row.createdAt),
+      updatedAt: timestamp(row.updatedAt),
+      statusOccurredAt: timestamp(row.statusOccurredAt),
+      productionStartedAt: timestamp(row.productionStartedAt),
+      printingStartedAt: timestamp(row.printingStartedAt),
+      dfmWarnAcknowledgedAt: timestamp(row.dfmWarnAcknowledgedAt),
+      unit: 'MM',
+      remakeCharge: {
+        totalKrw: remakeChargeKrw,
+        vatKrw: remakeChargeVatKrw,
+        paidKrw,
+        pending:
+          BigInt(paid?.total ?? '0') <
+          BigInt(remakeChargeKrw) + BigInt(remakeChargeVatKrw),
+        dueDate: lastRemake?.dueDate ?? null,
+      },
+      items: items.map((item) => ({
+        ...item,
+        layerHeightMm: Number(item.layerHeightMm),
+        quantityDiscountRate: Number(item.quantityDiscountRate),
+      })),
+    });
+  }
+
+  async events(request: Request, orderNo: string, input: unknown) {
+    const actor = await this.actor(request);
+    return this.db.transaction(
+      async (tx) => {
+        const order = await this.target(tx, actor, orderNo);
+        const { page, size } = parseBody(orderEventQuerySchema, input);
+        const match = and(
+          eq(orderStatusEvents.orderId, order.id),
+          actor.kind === 'SERVICE'
+            ? sql`${orderStatusEvents.seq} >= (SELECT min(e.seq) FROM order_status_events e WHERE e.order_id = ${order.id} AND e.applied AND e.to_status = 'QUEUED')`
+            : undefined,
+        );
+        const rows = await tx
+          .select({
+            ...eventProjection,
+            ...(actor.kind === 'SERVICE'
+              ? { reason: sql<null>`NULL` }
+              : {
+                  reason: orderStatusEvents.reason,
+                  actorType: orderStatusEvents.actorType,
+                  fault: orderStatusEvents.fault,
+                  remakeChargeKrw: orderStatusEvents.remakeChargeKrw,
+                  remakeDueDate: dateText(orderStatusEvents.remakeDueDate),
+                }),
+          })
+          .from(orderStatusEvents)
+          .where(match)
+          .orderBy(asc(orderStatusEvents.seq))
+          .limit(size)
+          .offset((page - 1) * size);
+        const [aggregate] = await tx
+          .select({ total: count() })
+          .from(orderStatusEvents)
+          .where(match);
+        return orderEventsResponseSchema.parse({
+          items: rows.map((row) => ({
+            ...row,
+            occurredAt: row.occurredAt.toISOString(),
+            recordedAt: row.recordedAt.toISOString(),
+          })),
+          page,
+          size,
+          total: aggregate?.total ?? 0,
+        });
+      },
+      { isolationLevel: 'repeatable read', accessMode: 'read only' },
+    );
+  }
+}

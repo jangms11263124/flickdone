@@ -79,7 +79,7 @@ export class OrdersController {
   @ApiResponse({
     status: 201,
     description:
-      '적용됨. 지금 구현된 전이는 toStatus REVIEWING·QUEUED뿐 (나머지는 주문 담당 이슈에서 추가)',
+      '적용됨. 고객은 RECEIVED·REVIEWING → CANCELLED, 운영자는 검토·제작 진행·반려(사유 필수)·취소(출력 전). 재제작 되돌림과 MES 경로는 아직 없음',
     schema: openApiSchema(statusEventResponseSchema, 'output'),
     headers: replayedHeader,
   })
@@ -90,10 +90,10 @@ export class OrdersController {
     headers: replayedHeader,
   })
   @ApiErrors({
-    400: 'VALIDATION_FAILED',
+    400: 'VALIDATION_FAILED (반려 사유 없음 포함)',
     401: 'LOGIN_REQUIRED · UNAUTHORIZED',
-    403: 'FORBIDDEN',
-    404: 'NOT_FOUND',
+    403: 'FORBIDDEN (고객이 CANCELLED 외 요청)',
+    404: 'NOT_FOUND (고객은 내 주문만)',
     409: 'PAYMENT_REQUIRED · INVALID_STATUS_TRANSITION · IDEMPOTENCY_KEY_REUSED · IDEMPOTENCY_KEY_IN_PROGRESS',
   })
   async changeStatus(

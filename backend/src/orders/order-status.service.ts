@@ -1,14 +1,14 @@
-import { randomBytes } from 'node:crypto';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { eq, max, sql } from 'drizzle-orm';
 import type { Request } from 'express';
 import { ApiError } from '../common/api-error';
 import { IdempotencyService } from '../common/idempotency.service';
 import type { IdempotentResponse, Tx } from '../common/idempotency.service';
+import { uuidv7 } from '../common/uuid';
 import { parseBody } from '../common/validation';
 import { DRIZZLE } from '../db/drizzle.module';
 import type { Db } from '../db/drizzle.module';
-import { orders, orderStatusEvents, users } from '../db/schema';
+import { notifications, orders, orderStatusEvents, users } from '../db/schema';
 import { OrderAuthentication } from './order-authentication';
 import type { OrderActor } from './order-authentication';
 import { assertInitialQueueTransition } from './order-queue.policy';
@@ -17,6 +17,37 @@ import type { OrderStatusCommand } from './order-status.schema';
 
 type Order = typeof orders.$inferSelect;
 type Account = typeof users.$inferSelect;
+type Status = Order['status'];
+
+const FINAL = new Set<Status>(['SHIPPED', 'CANCELLED', 'REJECTED']);
+/** 운영자 제작 진행·반려: 바꿀 상태 → 지금 있어야 하는 상태 */
+const FROM: Partial<Record<Status, Status>> = {
+  PRINTING: 'QUEUED',
+  COMPLETED: 'PRINTING',
+  SHIPPED: 'COMPLETED',
+  REJECTED: 'REVIEWING',
+};
+const CANCELLABLE: Record<OrderActor['role'], readonly Status[]> = {
+  CUSTOMER: ['RECEIVED', 'REVIEWING'],
+  OPERATOR: ['RECEIVED', 'REVIEWING', 'QUEUED'],
+  ADMIN: ['RECEIVED', 'REVIEWING', 'QUEUED'],
+};
+/** 고객에게 메일을 보내는 전이 (api.md 7장 알림) */
+const TEMPLATES: Partial<Record<Status, string>> = {
+  PRINTING: 'ORDER_PRINTING',
+  COMPLETED: 'ORDER_COMPLETED',
+  SHIPPED: 'ORDER_SHIPPED',
+  CANCELLED: 'ORDER_CANCELLED',
+  REJECTED: 'ORDER_REJECTED',
+};
+
+function invalidTransition(): ApiError {
+  return new ApiError(
+    HttpStatus.CONFLICT,
+    'INVALID_STATUS_TRANSITION',
+    '현재 상태에서 요청한 상태로 바꿀 수 없습니다',
+  );
+}
 
 export function assertReviewTransition(status: Order['status']): void {
   if (status !== 'RECEIVED' && status !== 'REVIEWING') {
@@ -26,6 +57,56 @@ export function assertReviewTransition(status: Order['status']): void {
       '현재 상태에서 주문 검토로 전환할 수 없습니다',
     );
   }
+}
+
+/** 사람 사용자의 전이 규칙 (ERD 6.2). 같은 상태면 통과시켜 DUPLICATE로 기록한다 */
+function assertStatusTransition(
+  order: Pick<Order, 'status' | 'paymentStatus' | 'printingStartedAt'>,
+  role: OrderActor['role'],
+  toStatus: Status,
+): void {
+  if (order.status === toStatus) return;
+  if (FINAL.has(order.status)) throw invalidTransition();
+  if (toStatus === 'REVIEWING') return assertReviewTransition(order.status);
+  if (toStatus === 'QUEUED') return assertInitialQueueTransition(order);
+  const allowed =
+    toStatus === 'CANCELLED'
+      ? order.printingStartedAt === null &&
+        CANCELLABLE[role].includes(order.status)
+      : FROM[toStatus] === order.status;
+  if (!allowed) throw invalidTransition();
+}
+
+/** 적용된 전이가 주문 행에 남기는 값 */
+function appliedChanges(order: Order, toStatus: Status, now: Date) {
+  const ended = toStatus === 'CANCELLED' || toStatus === 'REJECTED';
+  return {
+    status: toStatus,
+    statusOccurredAt: now,
+    updatedAt: now,
+    ...(toStatus === 'QUEUED' && order.productionStartedAt === null
+      ? { productionStartedAt: now }
+      : {}),
+    ...(toStatus === 'PRINTING' && order.printingStartedAt === null
+      ? { printingStartedAt: now }
+      : {}),
+    ...(ended && order.paymentStatus === 'PAID'
+      ? { paymentStatus: 'REFUND_REQUESTED' as const }
+      : {}),
+  };
+}
+
+// shortcut: 재제작 뒤 두 번째 COMPLETED도 알림을 만든다, 되돌림(Jira 128)을 붙일 때 "첫 COMPLETED"만 남긴다
+function notificationTemplate(order: Order, toStatus: Status) {
+  if (toStatus === 'PRINTING' && order.printingStartedAt !== null)
+    return undefined;
+  return TEMPLATES[toStatus];
+}
+
+function requestedStatus(body: unknown): unknown {
+  return typeof body === 'object' && body !== null && 'toStatus' in body
+    ? body.toStatus
+    : undefined;
 }
 
 function assertActiveActor(
@@ -46,13 +127,21 @@ function assertActiveActor(
   }
 }
 
-function eventId(): string {
-  const bytes = randomBytes(16);
-  bytes.writeUIntBE(Date.now(), 0, 6);
-  bytes[6] = 0x70 | ((bytes[6] ?? 0) & 0x0f);
-  bytes[8] = 0x80 | ((bytes[8] ?? 0) & 0x3f);
-  const hex = bytes.toString('hex');
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+/** 고객은 내 주문만 찾을 수 있다. 잠그기 전과 잠근 뒤 모두 확인한다 (api.md 0장 동시성) */
+function assertVisible<T extends Pick<Order, 'customerId'>>(
+  order: T | undefined,
+  actor: OrderActor,
+): asserts order is T {
+  if (
+    !order ||
+    (actor.role === 'CUSTOMER' && order.customerId !== actor.userId)
+  ) {
+    throw new ApiError(
+      HttpStatus.NOT_FOUND,
+      'NOT_FOUND',
+      '주문을 찾을 수 없습니다',
+    );
+  }
 }
 
 @Injectable()
@@ -75,7 +164,8 @@ export class OrderStatusService {
       .from(users)
       .where(eq(users.id, actor.userId));
     assertActiveActor(account, actor);
-    if (actor.role !== 'OPERATOR' && actor.role !== 'ADMIN') {
+    // 고객은 취소만 보낼 수 있다. 소유·멱등성·본문 검사보다 먼저 거른다.
+    if (actor.role === 'CUSTOMER' && requestedStatus(body) !== 'CANCELLED') {
       throw new ApiError(
         HttpStatus.FORBIDDEN,
         'FORBIDDEN',
@@ -83,21 +173,16 @@ export class OrderStatusService {
       );
     }
     const [order] = await this.db
-      .select({ id: orders.id })
+      .select({ customerId: orders.customerId })
       .from(orders)
       .where(eq(orders.orderNo, orderNo));
-    if (!order)
-      throw new ApiError(
-        HttpStatus.NOT_FOUND,
-        'NOT_FOUND',
-        '주문을 찾을 수 없습니다',
-      );
+    assertVisible(order, actor);
 
     return this.idempotency.execute(
       {
         scope: { type: 'USER', id: actor.userId },
         key: request.get('Idempotency-Key'),
-        required: false, // 운영자·관리자 요청은 선택. MES 경로는 이 이슈 범위가 아니다.
+        required: false, // 사람 사용자 요청은 선택. MES 경로(필수)는 Jira 130에서 연결한다.
         method: request.method,
         path: request.path,
         body,
@@ -116,27 +201,15 @@ export class OrderStatusService {
           .from(orders)
           .where(eq(orders.orderNo, orderNo))
           .for('update');
-        if (!lockedOrder)
-          throw new ApiError(
-            HttpStatus.NOT_FOUND,
-            'NOT_FOUND',
-            '주문을 찾을 수 없습니다',
-          );
+        assertVisible(lockedOrder, actor);
         if (
-          (command.toStatus !== 'REVIEWING' && command.toStatus !== 'QUEUED') ||
-          (command.toStatus === 'QUEUED' &&
-            ['PRINTING', 'COMPLETED'].includes(lockedOrder.status))
+          command.toStatus === 'QUEUED' &&
+          ['PRINTING', 'COMPLETED'].includes(lockedOrder.status)
         ) {
-          // 취소·출력·재제작 담당 분기를 이 지점에 연결한다. 유효한 재제작을 금지 전이로 바꾸지 않는다.
-          throw new Error('해당 주문 상태 전이 담당의 연결이 필요합니다.');
+          // 재제작 되돌림(Jira 128)을 이 지점에 연결한다. 유효한 재제작을 금지 전이로 바꾸지 않는다.
+          throw new Error('재제작 되돌림 담당의 연결이 필요합니다.');
         }
-        return this.recordTransition(
-          tx,
-          lockedOrder,
-          actor,
-          command,
-          command.toStatus,
-        );
+        return this.recordTransition(tx, lockedOrder, actor, command);
       },
     );
   }
@@ -146,10 +219,9 @@ export class OrderStatusService {
     order: Order,
     actor: OrderActor,
     command: OrderStatusCommand,
-    toStatus: 'REVIEWING' | 'QUEUED',
   ) {
-    if (toStatus === 'REVIEWING') assertReviewTransition(order.status);
-    else assertInitialQueueTransition(order);
+    const { toStatus } = command;
+    assertStatusTransition(order, actor.role, toStatus);
     const [clock] = (
       await tx.execute(sql`SELECT clock_timestamp()::text AS now`)
     ).rows as { now: string }[];
@@ -163,17 +235,17 @@ export class OrderStatusService {
     const [event] = await tx
       .insert(orderStatusEvents)
       .values({
-        id: eventId(),
+        id: uuidv7(),
         orderId: order.id,
         seq: (sequence?.latest ?? 0) + 1,
         fromStatus: order.status,
         toStatus,
         applied: !duplicate,
         notAppliedReason: duplicate ? 'DUPLICATE' : null,
-        actorType: 'OPERATOR',
+        actorType: actor.role === 'CUSTOMER' ? 'CUSTOMER' : 'OPERATOR',
         actorUserId: actor.userId,
         source: 'WEB',
-        reason: command.reason ?? null,
+        reason: command.reason || null,
         occurredAt: now,
         recordedAt: now,
       })
@@ -182,15 +254,10 @@ export class OrderStatusService {
     if (!duplicate) {
       await tx
         .update(orders)
-        .set({
-          status: toStatus,
-          statusOccurredAt: now,
-          updatedAt: now,
-          ...(toStatus === 'QUEUED' && order.productionStartedAt === null
-            ? { productionStartedAt: now }
-            : {}),
-        })
+        .set(appliedChanges(order, toStatus, now))
         .where(eq(orders.id, order.id));
+      const template = notificationTemplate(order, toStatus);
+      if (template) await this.notifyCustomer(tx, order, event.seq, template);
     }
     return {
       status: duplicate ? 200 : 201,
@@ -203,5 +270,29 @@ export class OrderStatusService {
         ...(duplicate ? { notAppliedReason: 'DUPLICATE' } : {}),
       },
     };
+  }
+
+  /** 발송은 알림 담당(Jira 131)이 한다. 여기서는 같은 트랜잭션에 PENDING 행만 만든다 */
+  private async notifyCustomer(
+    tx: Tx,
+    order: Order,
+    seq: number,
+    template: string,
+  ) {
+    const [customer] = await tx
+      .select({ email: users.email })
+      .from(users)
+      .where(eq(users.id, order.customerId));
+    if (!customer) throw new Error('주문의 고객 정보를 찾을 수 없습니다.');
+    await tx.insert(notifications).values({
+      id: uuidv7(),
+      userId: order.customerId,
+      orderId: order.id,
+      channel: 'EMAIL',
+      template,
+      recipientEmail: customer.email,
+      dedupeKey: `ORDER:${order.id}:${seq}`,
+      status: 'PENDING',
+    });
   }
 }
