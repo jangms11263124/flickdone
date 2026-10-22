@@ -4145,7 +4145,7 @@ export interface operations {
         size?: number;
         page?: number;
         /** @description 분기 사유 코드 (예: HIGH_AMOUNT) */
-        reason?: unknown;
+        reason?: string;
         /** @description 기본 OPEN */
         status?: 'OPEN' | 'APPROVED' | 'ADJUSTED' | 'REJECTED';
       };

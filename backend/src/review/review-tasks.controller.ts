@@ -57,6 +57,7 @@ export class ReviewTasksController {
   @ApiQuery({
     name: 'reason',
     required: false,
+    type: String,
     description: '분기 사유 코드 (예: HIGH_AMOUNT)',
   })
   @ApiQuery({ name: 'page', required: false, type: Number, example: 1 })
