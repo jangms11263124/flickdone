@@ -1,3 +1,4 @@
+import { shouldReviewIntake } from './intake-review';
 import { createHash } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { and, asc, eq, gt, isNull, sql } from 'drizzle-orm';
@@ -681,7 +682,10 @@ export class QuoteIntakeService {
         ].filter((value): value is string => value !== null),
       };
       if (lastRound >= policy.maxRounds) {
-        const needsReview = quote.needsReview || quote.specFileId !== null;
+        const needsReview =
+          quote.needsReview ||
+          emptyProposal(input).flaggedKeywords.length > 0 ||
+          quote.specFileId !== null;
         await tx
           .update(s.quotes)
           .set({ needsReview })
@@ -735,8 +739,15 @@ export class QuoteIntakeService {
       this.editable(quote);
       const latest = await this.snapshot(tx, quote);
       const stale = latest.baseVersion !== reserved.baseVersion;
-      // 105: 첨부 미확인 표시 보존. 누락·키워드·회차별 검토 판정은 106에서 추가한다.
-      const needsReview = quote.needsReview || quote.specFileId !== null;
+      const needsReview = shouldReviewIntake({
+        alreadyNeedsReview: quote.needsReview,
+        specUnreviewed: quote.specFileId !== null,
+        round: reserved.round,
+        maxRounds: reserved.maxRounds,
+        proposal: result,
+        manualInputRequired: result.manualInputRequired,
+        stale,
+      });
       const publicResult = stale
         ? emptyProposal({ ...reserved.input, items: latest.items })
         : result;
