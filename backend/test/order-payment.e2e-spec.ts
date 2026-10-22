@@ -223,7 +223,7 @@ describe('Jira 99 수동 결제 확인 — 실제 JWT·PostgreSQL·HTTP', () => 
     { ...body(), paidAt: '2026-02-30T01:30:00Z' },
     { ...body(), paidAt: '2026-10-20T01:30:00' },
     { ...body(), paidAt: null },
-    { ...body(), purpose: 'REMAKE' },
+    { ...body(), purpose: 'OTHER' },
     { ...body(), purpose: null },
     { ...body(), memo: 123 },
   ])(

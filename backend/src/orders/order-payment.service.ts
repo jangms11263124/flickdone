@@ -12,6 +12,7 @@ import { notifications, orders, payments, users } from '../db/schema';
 import { OrderAuthentication } from './order-authentication';
 import type { OrderActor } from './order-authentication';
 import { orderPaymentSchema } from './order-payment.schema';
+import { unpaidRemakeKrw } from './order-remake';
 import type {
   ConfirmOrderPayment,
   OrderPaymentConfirmed,
@@ -35,10 +36,7 @@ function assertActiveActor(account: Account | undefined, actor: OrderActor) {
   }
 }
 
-export function assertOrderPaymentAllowed(
-  order: Pick<Order, 'status' | 'paymentStatus' | 'totalKrw' | 'vatKrw'>,
-  amountKrw: number,
-) {
+function assertNotEnded(order: Pick<Order, 'status'>) {
   if (order.status === 'CANCELLED' || order.status === 'REJECTED') {
     throw new ApiError(
       HttpStatus.CONFLICT,
@@ -46,6 +44,36 @@ export function assertOrderPaymentAllowed(
       '취소·반려된 주문의 입금을 확인할 수 없습니다',
     );
   }
+}
+
+/** 재제작 추가 청구 입금: 금액은 미납 추가 청구(공급가 + 부가세)와 같아야 한다 (api.md 8장) */
+function assertRemakePaymentAllowed(
+  order: Pick<Order, 'status'>,
+  amountKrw: number,
+  unpaidKrw: number,
+) {
+  assertNotEnded(order);
+  if (unpaidKrw <= 0) {
+    throw new ApiError(
+      HttpStatus.CONFLICT,
+      'PAYMENT_ALREADY_CONFIRMED',
+      '미납 재제작 청구가 없습니다',
+    );
+  }
+  if (amountKrw !== unpaidKrw) {
+    throw new ApiError(
+      HttpStatus.BAD_REQUEST,
+      'PAYMENT_AMOUNT_MISMATCH',
+      '입금액이 미납 재제작 청구와 다릅니다',
+    );
+  }
+}
+
+export function assertOrderPaymentAllowed(
+  order: Pick<Order, 'status' | 'paymentStatus' | 'totalKrw' | 'vatKrw'>,
+  amountKrw: number,
+) {
+  assertNotEnded(order);
   if (order.paymentStatus !== 'UNPAID') {
     throw new ApiError(
       HttpStatus.CONFLICT,
@@ -127,7 +155,13 @@ export class OrderPaymentService {
           .where(eq(orders.id, target.id))
           .for('update');
         if (!order) throw notFound();
-        assertOrderPaymentAllowed(order, command.amountKrw);
+        if (command.purpose === 'REMAKE')
+          assertRemakePaymentAllowed(
+            order,
+            command.amountKrw,
+            await unpaidRemakeKrw(tx, order),
+          );
+        else assertOrderPaymentAllowed(order, command.amountKrw);
         return {
           status: HttpStatus.CREATED,
           body: await this.recordPayment(tx, order, actor, command),
@@ -159,7 +193,7 @@ export class OrderPaymentService {
       id: paymentId,
       orderId: order.id,
       kind: 'PAYMENT',
-      purpose: 'ORDER',
+      purpose: command.purpose,
       provider: 'MANUAL',
       status: 'SUCCEEDED',
       amountKrw: command.amountKrw,
@@ -170,16 +204,21 @@ export class OrderPaymentService {
       occurredAt: paidAt,
       createdAt: now,
     });
+    const remake = command.purpose === 'REMAKE';
+    // 재제작 입금은 주문 대금 결제 상태(이미 PAID)를 바꾸지 않는다.
     await tx
       .update(orders)
-      .set({ paymentStatus: 'PAID', updatedAt: now })
+      .set({
+        ...(remake ? {} : { paymentStatus: 'PAID' as const }),
+        updatedAt: now,
+      })
       .where(eq(orders.id, order.id));
     await tx.insert(notifications).values({
       id: uuidv7(),
       userId: order.customerId,
       orderId: order.id,
       channel: 'EMAIL',
-      template: 'PAYMENT_CONFIRMED',
+      template: remake ? 'REMAKE_PAYMENT_CONFIRMED' : 'PAYMENT_CONFIRMED',
       recipientEmail: customer.email,
       dedupeKey: `PAYMENT:${paymentId}`,
       status: 'PENDING',

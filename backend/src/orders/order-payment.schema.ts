@@ -1,12 +1,12 @@
 import { z } from 'zod';
-import { orderStatus } from '../db/schema';
+import { orderStatus, paymentPurpose } from '../db/schema';
 
 export const orderPaymentSchema = z.object({
   amountKrw: z.int().positive(),
   method: z.string().trim().min(1).max(40),
   paidAt: z.iso.datetime(),
-  // 재제작 추가 청구는 해당 업무에서 이 경로에 연결한다.
-  purpose: z.literal('ORDER').default('ORDER'),
+  // REMAKE = 고객 귀책 재제작 추가 청구 입금 (api.md 8장)
+  purpose: z.enum(paymentPurpose.enumValues).default('ORDER'),
   memo: z.string().optional(),
 });
 

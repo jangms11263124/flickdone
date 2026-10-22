@@ -68,13 +68,15 @@ export class OrderPaymentsController {
 
   @Post('confirm')
   @ApiBody({
-    description: '운영자가 확인한 주문 대금. 현재 purpose ORDER만 구현',
+    description:
+      '운영자가 확인한 입금. purpose ORDER = 주문 대금(chargeAmount), REMAKE = 미납 재제작 추가 청구(공급가 + 부가세)',
     schema: openApiSchema(orderPaymentSchema),
   })
   @ApiHeader({ name: 'Idempotency-Key', required: false })
   @ApiResponse({
     status: 201,
-    description: '결제 확인 기록. 주문 상태는 유지하고 결제 상태만 PAID로 변경',
+    description:
+      '결제 확인 기록. 주문 상태는 유지. ORDER는 결제 상태를 PAID로 바꾸고, REMAKE는 결제 상태를 바꾸지 않고 다음 PRINTING을 허용',
     schema: openApiSchema(orderPaymentResponseSchema, 'output'),
     headers: {
       'Idempotent-Replayed': {

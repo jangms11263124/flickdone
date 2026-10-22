@@ -1,5 +1,5 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
-import { eq, max, sql } from 'drizzle-orm';
+import { and, eq, inArray, lt, max, sql } from 'drizzle-orm';
 import type { Request } from 'express';
 import { ApiError } from '../common/api-error';
 import { IdempotencyService } from '../common/idempotency.service';
@@ -8,10 +8,20 @@ import { uuidv7 } from '../common/uuid';
 import { parseBody } from '../common/validation';
 import { DRIZZLE } from '../db/drizzle.module';
 import type { Db } from '../db/drizzle.module';
-import { notifications, orders, orderStatusEvents, users } from '../db/schema';
+import {
+  notifications,
+  orderItems,
+  orders,
+  orderStatusEvents,
+  policySettings,
+  quoteRevisionItems,
+  users,
+} from '../db/schema';
 import { OrderAuthentication } from './order-authentication';
 import type { OrderActor } from './order-authentication';
+import { expectedDueDate } from './order-creation.service';
 import { assertInitialQueueTransition } from './order-queue.policy';
+import { remakeVatKrw, unpaidRemakeKrw } from './order-remake';
 import { orderStatusSchema } from './order-status.schema';
 import type { OrderStatusCommand } from './order-status.schema';
 
@@ -84,7 +94,10 @@ function appliedChanges(order: Order, toStatus: Status, now: Date) {
     status: toStatus,
     statusOccurredAt: now,
     updatedAt: now,
-    ...(toStatus === 'QUEUED' && order.productionStartedAt === null
+    // 최초 제작 투입만 기록한다. 재제작 되돌림은 이 시각을 다시 쓰지 않는다.
+    ...(toStatus === 'QUEUED' &&
+    !isRollback(order, toStatus) &&
+    order.productionStartedAt === null
       ? { productionStartedAt: now }
       : {}),
     ...(toStatus === 'PRINTING' && order.printingStartedAt === null
@@ -96,17 +109,143 @@ function appliedChanges(order: Order, toStatus: Status, now: Date) {
   };
 }
 
-// shortcut: 재제작 뒤 두 번째 COMPLETED도 알림을 만든다, 되돌림(Jira 128)을 붙일 때 "첫 COMPLETED"만 남긴다
-function notificationTemplate(order: Order, toStatus: Status) {
+/** 첫 출력·첫 완료만 알린다. 재제작으로 다시 거치는 PRINTING·COMPLETED는 알리지 않는다 */
+async function notificationTemplate(
+  tx: Tx,
+  order: Order,
+  toStatus: Status,
+  seq: number,
+) {
   if (toStatus === 'PRINTING' && order.printingStartedAt !== null)
     return undefined;
+  if (toStatus === 'COMPLETED' && order.remakeCount > 0) {
+    const [completed] = await tx
+      .select({ seq: orderStatusEvents.seq })
+      .from(orderStatusEvents)
+      .where(
+        and(
+          eq(orderStatusEvents.orderId, order.id),
+          eq(orderStatusEvents.toStatus, 'COMPLETED'),
+          eq(orderStatusEvents.applied, true),
+          lt(orderStatusEvents.seq, seq),
+        ),
+      )
+      .limit(1);
+    if (completed) return undefined;
+  }
   return TEMPLATES[toStatus];
 }
 
-function requestedStatus(body: unknown): unknown {
-  return typeof body === 'object' && body !== null && 'toStatus' in body
-    ? body.toStatus
+function bodyField(body: unknown, name: string): unknown {
+  return typeof body === 'object' && body !== null && name in body
+    ? (body as Record<string, unknown>)[name]
     : undefined;
+}
+
+function invalidField(path: string, reason: string): ApiError {
+  return new ApiError(
+    HttpStatus.BAD_REQUEST,
+    'VALIDATION_FAILED',
+    '요청 형식이 올바르지 않습니다',
+    { fields: [{ path, reason }] },
+  );
+}
+
+const isRollback = (order: Order, toStatus: Status) =>
+  toStatus === 'QUEUED' &&
+  (order.status === 'PRINTING' || order.status === 'COMPLETED');
+
+const kstDate = (at: Date) =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(at);
+
+async function calendarHolidays(tx: Tx): Promise<string[]> {
+  const [calendar] = await tx
+    .select()
+    .from(policySettings)
+    .where(eq(policySettings.key, 'CALENDAR'));
+  const holidays = calendar?.value.holidays;
+  if (!Array.isArray(holidays) || !holidays.every((h) => typeof h === 'string'))
+    throw new Error('영업일 달력 설정이 없습니다.');
+  return holidays;
+}
+
+/** 미납 재제작 청구가 있으면 귀책과 상관없이 다시 출력하지 못한다 (ERD 6.6) */
+async function assertRemakePaid(tx: Tx, order: Order) {
+  if ((await unpaidRemakeKrw(tx, order)) > 0) {
+    throw new ApiError(
+      HttpStatus.CONFLICT,
+      'PAYMENT_REQUIRED',
+      '재제작 추가 청구의 입금이 확인된 뒤 출력할 수 있습니다',
+      { reason: 'REMAKE_CHARGE' },
+    );
+  }
+}
+
+/**
+ * 재제작 되돌림이 이력·주문에 남기는 값 (api.md 7장 되돌림, ERD 6.6).
+ * 사유·귀책은 되돌림인지(현재 상태) 알아야 검사할 수 있어 주문을 잠근 뒤 본다.
+ */
+async function remakePlan(
+  tx: Tx,
+  order: Order,
+  command: OrderStatusCommand,
+  now: Date,
+) {
+  if (!command.reason)
+    throw invalidField('reason', '되돌림에는 사유가 필요합니다');
+  if (!command.fault)
+    throw invalidField('fault', '되돌림에는 귀책이 필요합니다');
+  const rollback = {
+    isRollback: true,
+    rollbackItemNos: command.itemNos ?? null,
+    fault: command.fault,
+  };
+  const remakeCount = order.remakeCount + 1;
+  if (command.fault === 'COMPANY')
+    return { event: rollback, order: { remakeCount } };
+  const lines = await tx
+    .select({
+      lineTotalKrw: orderItems.lineTotalKrw,
+      days: quoteRevisionItems.leadTimeBusinessDays,
+    })
+    .from(orderItems)
+    .innerJoin(
+      quoteRevisionItems,
+      eq(quoteRevisionItems.id, orderItems.quoteRevisionItemId),
+    )
+    .where(remadeItems(order, command));
+  const charge =
+    command.remakeChargeKrw ??
+    lines.reduce((sum, line) => sum + line.lineTotalKrw, 0);
+  // 품목이 없거나 납기 일수가 비면 expectedDueDate가 데이터 오류로 거부한다.
+  const days = Math.max(...lines.map((line) => line.days ?? Number.NaN));
+  const dueDate = expectedDueDate(
+    kstDate(now),
+    days,
+    await calendarHolidays(tx),
+  );
+  const remakeChargeKrw = order.remakeChargeKrw + charge;
+  const remakeChargeVatKrw =
+    order.remakeChargeVatKrw + remakeVatKrw(charge, order.vatRate);
+  // 입금액(안전 정수)과 맞출 수 없는 청구는 쓰기 전에 막는다. 주문 대금 경로와 같은 검사.
+  if (!Number.isSafeInteger(remakeChargeKrw + remakeChargeVatKrw))
+    throw new TypeError('재제작 청구 금액을 안전하게 처리할 수 없습니다.');
+  return {
+    event: {
+      ...rollback,
+      remakeChargeKrw: charge,
+      remakeDueDate: new Date(`${dueDate}T00:00:00Z`),
+    },
+    order: { remakeCount, remakeChargeKrw, remakeChargeVatKrw },
+  };
+}
+
+/** 재제작할 품목. itemNos를 생략하면 전 품목 */
+function remadeItems(order: Order, command: OrderStatusCommand) {
+  return and(
+    eq(orderItems.orderId, order.id),
+    command.itemNos ? inArray(orderItems.itemNo, command.itemNos) : undefined,
+  );
 }
 
 function assertActiveActor(
@@ -165,7 +304,10 @@ export class OrderStatusService {
       .where(eq(users.id, actor.userId));
     assertActiveActor(account, actor);
     // 고객은 취소만 보낼 수 있다. 소유·멱등성·본문 검사보다 먼저 거른다.
-    if (actor.role === 'CUSTOMER' && requestedStatus(body) !== 'CANCELLED') {
+    if (
+      actor.role === 'CUSTOMER' &&
+      bodyField(body, 'toStatus') !== 'CANCELLED'
+    ) {
       throw new ApiError(
         HttpStatus.FORBIDDEN,
         'FORBIDDEN',
@@ -173,10 +315,11 @@ export class OrderStatusService {
       );
     }
     const [order] = await this.db
-      .select({ customerId: orders.customerId })
+      .select({ id: orders.id, customerId: orders.customerId })
       .from(orders)
       .where(eq(orders.orderNo, orderNo));
     assertVisible(order, actor);
+    await this.assertOwnItems(order.id, bodyField(body, 'itemNos'));
 
     return this.idempotency.execute(
       {
@@ -202,16 +345,22 @@ export class OrderStatusService {
           .where(eq(orders.orderNo, orderNo))
           .for('update');
         assertVisible(lockedOrder, actor);
-        if (
-          command.toStatus === 'QUEUED' &&
-          ['PRINTING', 'COMPLETED'].includes(lockedOrder.status)
-        ) {
-          // 재제작 되돌림(Jira 128)을 이 지점에 연결한다. 유효한 재제작을 금지 전이로 바꾸지 않는다.
-          throw new Error('재제작 되돌림 담당의 연결이 필요합니다.');
-        }
         return this.recordTransition(tx, lockedOrder, actor, command);
       },
     );
+  }
+
+  /** 명세 처리 순서 2단계(소유·관계): 이 주문의 품목이 아닌 번호는 멱등성·본문 검사 전에 400 */
+  private async assertOwnItems(orderId: string, itemNos: unknown) {
+    if (!Array.isArray(itemNos)) return; // 형식 오류는 본문 검사에서 거른다.
+    const requested: unknown[] = itemNos;
+    const own = await this.db
+      .select({ itemNo: orderItems.itemNo })
+      .from(orderItems)
+      .where(eq(orderItems.orderId, orderId));
+    const known = new Set<unknown>(own.map((item) => item.itemNo));
+    if (requested.some((no) => typeof no === 'string' && !known.has(no)))
+      throw invalidField('itemNos', '이 주문의 품목 번호가 아닙니다');
   }
 
   private async recordTransition(
@@ -221,12 +370,18 @@ export class OrderStatusService {
     command: OrderStatusCommand,
   ) {
     const { toStatus } = command;
-    assertStatusTransition(order, actor.role, toStatus);
+    const rollback = isRollback(order, toStatus);
+    if (!rollback) assertStatusTransition(order, actor.role, toStatus);
+    if (toStatus === 'PRINTING' && order.status === 'QUEUED')
+      await assertRemakePaid(tx, order);
     const [clock] = (
       await tx.execute(sql`SELECT clock_timestamp()::text AS now`)
     ).rows as { now: string }[];
     if (!clock) throw new Error('DB 시각을 확인할 수 없습니다.');
     const now = new Date(clock.now);
+    const remake = rollback
+      ? await remakePlan(tx, order, command, now)
+      : undefined;
     const [sequence] = await tx
       .select({ latest: max(orderStatusEvents.seq) })
       .from(orderStatusEvents)
@@ -248,16 +403,29 @@ export class OrderStatusService {
         reason: command.reason || null,
         occurredAt: now,
         recordedAt: now,
+        ...remake?.event,
       })
       .returning();
     if (!event) throw new Error('주문 상태 이력을 저장하지 못했습니다.');
     if (!duplicate) {
       await tx
         .update(orders)
-        .set(appliedChanges(order, toStatus, now))
+        .set({ ...appliedChanges(order, toStatus, now), ...remake?.order })
         .where(eq(orders.id, order.id));
-      const template = notificationTemplate(order, toStatus);
-      if (template) await this.notifyCustomer(tx, order, event.seq, template);
+      if (remake) await this.applyRemake(tx, order, command, event.seq);
+      const template = await notificationTemplate(
+        tx,
+        order,
+        toStatus,
+        event.seq,
+      );
+      if (template)
+        await this.notifyCustomer(
+          tx,
+          order,
+          template,
+          `ORDER:${order.id}:${event.seq}`,
+        );
     }
     return {
       status: duplicate ? 200 : 201,
@@ -272,12 +440,32 @@ export class OrderStatusService {
     };
   }
 
+  /** 품목 재제작 횟수 +1, 고객 귀책이면 청구액·부가세·새 납기 안내 (api.md 7장 되돌림 표) */
+  private async applyRemake(
+    tx: Tx,
+    order: Order,
+    command: OrderStatusCommand,
+    seq: number,
+  ) {
+    await tx
+      .update(orderItems)
+      .set({ remakeCount: sql`${orderItems.remakeCount} + 1` })
+      .where(remadeItems(order, command));
+    if (command.fault === 'CUSTOMER')
+      await this.notifyCustomer(
+        tx,
+        order,
+        'ORDER_REMAKE_CHARGE',
+        `REMAKE_CHARGE:${order.id}:${seq}`,
+      );
+  }
+
   /** 발송은 알림 담당(Jira 131)이 한다. 여기서는 같은 트랜잭션에 PENDING 행만 만든다 */
   private async notifyCustomer(
     tx: Tx,
     order: Order,
-    seq: number,
     template: string,
+    dedupeKey: string,
   ) {
     const [customer] = await tx
       .select({ email: users.email })
@@ -291,7 +479,7 @@ export class OrderStatusService {
       channel: 'EMAIL',
       template,
       recipientEmail: customer.email,
-      dedupeKey: `ORDER:${order.id}:${seq}`,
+      dedupeKey,
       status: 'PENDING',
     });
   }
