@@ -48,6 +48,33 @@
 - 다크 모드는 `<html data-theme="dark">`로 켠다(`dark:` 접두사).
 - 글꼴은 Pretendard 서브셋 3개(`src/assets/fonts/`)를 우리 서버에서 준다.
 - 컴포넌트는 `pnpm --filter frontend exec shadcn add <이름>`으로 `src/components/ui/`에 받은 뒤, 디자인 시스템의 컴포넌트 계약(버튼은 알약형·48px 등)에 맞게 고쳐 쓴다.
+  - 받은 파일의 `import { cn } from 'cn'`은 `@/lib/utils`로 바꾼다(안 바꾸면 lint 오류). 이 `cn`은 디자인 토큰 이름을 알고 있어서 `text-label`(글자 크기)과 `text-foreground`(색)를 함께 남긴다. `globals.css`에 토큰 이름을 더하면 `src/lib/utils.ts`에도 더한다(`utils.test.ts`가 확인).
+
+## 공통 컴포넌트
+
+`src/components/ui/`. 화면에서 버튼·입력·배지를 직접 만들지 말고 이것을 쓴다.
+
+    <form onSubmit={…}>
+      <Field label="이메일" description="가입할 때 쓴 이메일" error={errors.email}>
+        <Input name="email" type="email" autoComplete="email" />
+      </Field>
+      <Button type="submit" variant="primary" loading={pending} loadingText="로그인 중">
+        로그인
+      </Button>
+    </form>
+
+- **Button**: `variant`는 `primary`(한 행동 그룹에 하나만)·`secondary`(기본)·`quiet`·`danger`. `size="icon"`은 아이콘만 있는 44px 버튼이라 `aria-label`을 꼭 준다.
+  - 폼을 실수로 제출하지 않도록 `type` 기본값이 `button`이다. 제출 버튼은 `type="submit"`.
+  - 요청 중에는 `loading`(+ `loadingText`)을 준다. 누를 수 없게 되어 두 번 제출되지 않고, `aria-busy`와 처리 중 문구가 붙는다.
+  - 링크를 버튼 모양으로: `<Link href="/quote/new" className={buttonVariants({ variant: 'primary' })}>`.
+- **Field**: `label`·`description`·`error`를 주면 안의 입력(`Input`·`Textarea`·`NativeSelect`)에 `id`·`aria-describedby`·`aria-invalid`가 자동으로 붙는다. Field 하나에 입력 하나를 넣고, `id`가 필요하면 입력에 준다(없으면 자동).
+  - 오류가 나도 사용자가 입력한 값은 지우지 않는다. `disabled`·`readOnly`는 입력에 그대로 준다.
+  - 오류 문구는 입력에 연결돼 읽히고 바로 소리 내 알리지는 않는다(`role="alert"` 없음). 제출할 때 첫 오류 입력으로 포커스를 옮긴다.
+  - 선택 상자는 휴대폰 기본 선택 화면이 열리는 `NativeSelect`·`NativeSelectOption`을 쓴다.
+- **Badge**: `tone`은 `neutral`(기본)·`success`·`info`·`warning`·`danger`·`lavender`. 상태는 색만으로 구분하지 않고 항상 문구로 쓴다(예: `PASS · 제작 가능`).
+  - `success`·`warning`·`danger`에는 아이콘이 기본으로 붙는다. `icon`으로 바꾸거나 `icon={null}`로 뺀다.
+  - `lavender`는 `AI 제안` 배지에만 쓴다.
+  - 견적·주문·결제 상태값을 어떤 문구·톤으로 보일지는 상태 배지 이슈(S15P31D110-121)에서 정한다.
 
 ## API 요청·로그인 상태
 
