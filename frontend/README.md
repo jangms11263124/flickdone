@@ -93,7 +93,7 @@
 ## API 타입
 
 - 요청·응답 타입은 백엔드 OpenAPI 명세(코드에서 자동 생성)에서 만든다. 손으로 옮겨 적지 않는다.
-- `src/shared/types/api-schema.ts`는 생성 파일이라 직접 고치지 않는다. 백엔드 API가 바뀌면(백엔드 MR이 머지되면) 아래로 다시 만들고 커밋한다. 백엔드 서버·DB 없이 돌아가고, 생성·정리가 모두 성공했을 때만 파일을 바꾼다.
+- `src/shared/types/api-schema.ts`는 생성 파일이라 직접 고치지 않는다. 백엔드 API(OpenAPI)를 바꾸는 MR은 BE MR이라도 그 MR 안에서 아래로 다시 만들어 커밋한다(MR 양식 체크리스트 "API 계약을 바꿨다면 FE · BE · OpenAPI를 같은 MR에서 맞췄다"). 머지된 뒤에 FE가 따로 만들지 않는다. 백엔드 서버·DB 없이 돌아가고, 생성·정리가 모두 성공했을 때만 파일을 바꾼다.
 
       pnpm --filter frontend api:types         # 다시 만든다
       pnpm --filter frontend api:types:check   # 커밋된 파일이 지금 명세와 같은지만 확인 (다르면 실패, 파일은 안 바꿈)
