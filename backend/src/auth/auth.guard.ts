@@ -99,8 +99,7 @@ export class AccessTokenAuthenticator {
       .from(users)
       .where(eq(users.publicId, payload.data.sub));
     if (
-      !user ||
-      user.status !== 'ACTIVE' ||
+      user?.status !== 'ACTIVE' ||
       user.deletedAt ||
       user.tokenVersion !== payload.data.tv
     ) {
@@ -131,8 +130,7 @@ export async function lockActor(tx: Tx, user: AuthUser): Promise<void> {
     .where(eq(users.id, user.id))
     .for('share');
   if (
-    !row ||
-    row.status !== 'ACTIVE' ||
+    row?.status !== 'ACTIVE' ||
     row.deletedAt ||
     row.tokenVersion !== user.tokenVersion ||
     row.role !== user.role

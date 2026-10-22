@@ -25,6 +25,7 @@ SSAFY 15기 자율 프로젝트(기업연계: 오리누 주식회사) · 구미 
 ## 문서
 
 - [로컬 개발 환경 실행](infra/README.md)
+- [개발 DB 초기 정책 등록·검증](docs/ai/139-local-policy.md)
 - 요구사항 정의서 v1.1 (2026-10-19 개정, 노션)
 - `docs/GIT_CONVENTION.md` 브랜치·커밋·MR·리뷰·코드 스타일 규칙
 - `docs/RELEASE.md` 버전·배포·hotfix 규칙

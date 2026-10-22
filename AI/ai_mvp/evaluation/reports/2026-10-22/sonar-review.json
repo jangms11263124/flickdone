@@ -1,0 +1,1605 @@
+{
+  "date": "2026-10-22",
+  "timezone": "Asia/Seoul",
+  "projectKey": "S15P31D110",
+  "localBaseCommit": "6c96abb0",
+  "localChangesCommittedAtAnalysis": false,
+  "analysisMethod": "SonarQube MCP analyze_code_snippet, TypeScript, MAIN scope",
+  "archivedMainAnalysis": {
+    "branch": "main",
+    "revision": "e5c84c7c5130da4aaa0dc50cd4851a9959323213",
+    "analyzedAt": "2026-10-22T01:07:59+09:00",
+    "qualityGate": "ERROR",
+    "notCurrentMergeRequest": true,
+    "issueCount": 51,
+    "hotspotCount": 3
+  },
+  "mrAnalysisAvailable": false,
+  "mrAnalysisLookupHttpStatus": 404,
+  "scope": {
+    "initialFileCount": 23,
+    "finalFileCount": 24,
+    "reanalyzedChangedFiles": 15,
+    "reusedUnchangedFiles": 9,
+    "testsExcludedFromSonarFileScan": true
+  },
+  "counts": {
+    "before": 80,
+    "after": 46,
+    "reduction": 34,
+    "byRuleBefore": {
+      "typescript:S3776": 15,
+      "typescript:S3358": 18,
+      "typescript:S6594": 1,
+      "typescript:S4325": 7,
+      "typescript:S2933": 3,
+      "typescript:S7780": 1,
+      "typescript:S7776": 2,
+      "typescript:S1128": 1,
+      "typescript:S6353": 1,
+      "typescript:S7735": 6,
+      "typescript:S6551": 3,
+      "typescript:S2871": 10,
+      "typescript:S7718": 2,
+      "typescript:S6534": 1,
+      "typescript:S4043": 1,
+      "typescript:S5843": 3,
+      "typescript:S6035": 3,
+      "typescript:S7781": 1,
+      "typescript:S7764": 1
+    },
+    "byRuleAfter": {
+      "typescript:S7718": 2,
+      "typescript:S5843": 3,
+      "typescript:S3358": 11,
+      "typescript:S6035": 3,
+      "typescript:S3776": 12,
+      "typescript:S4325": 7,
+      "typescript:S7735": 6,
+      "typescript:S6534": 1,
+      "typescript:S7776": 1
+    }
+  },
+  "verification": {
+    "typescript": "5.9.3",
+    "regressionTests": {
+      "passed": 85,
+      "total": 85
+    },
+    "archivedCases": {
+      "baseline": 36,
+      "finalR5": 36,
+      "caseByCaseIdentical": true
+    },
+    "reportMetricsMatch": true,
+    "newModelCalls": 0,
+    "feBeDependencyImportersUnchanged": true
+  },
+  "limits": [
+    "Single-file analysis is deprecated and is not a full repository or MR Quality Gate analysis.",
+    "No server findings or security hotspots were marked resolved or reviewed.",
+    "Remaining diagnostics include large-function complexity, question regex complexity, the legacy int64 numeric boundary, and type-context-sensitive assertions.",
+    "Original evaluation data, archived model responses, scores and provenance hashes remain unchanged."
+  ],
+  "sourceHashes": [
+    {
+      "path": "AI/ai_mvp/src/assets.ts",
+      "beforeCanonicalLfSha256": "5ca46de6acb2bd49562edeed84207b38d46268101b8b49b36ac5f36b4f159ee3",
+      "afterCanonicalLfSha256": "5ca46de6acb2bd49562edeed84207b38d46268101b8b49b36ac5f36b4f159ee3"
+    },
+    {
+      "path": "AI/ai_mvp/src/contracts.ts",
+      "beforeCanonicalLfSha256": "04e4c0d76e8ecaa6377a7b8f259641328a6f406ba3921407f4343abfab88fd38",
+      "afterCanonicalLfSha256": "04e4c0d76e8ecaa6377a7b8f259641328a6f406ba3921407f4343abfab88fd38"
+    },
+    {
+      "path": "AI/ai_mvp/src/http.ts",
+      "beforeCanonicalLfSha256": "695e39572de639ab4dcd2c2230333d5a820943421478e55b51a64bf021f387ba",
+      "afterCanonicalLfSha256": "14357ff31ff0ee32902885c95d3da23bf3eb850f81ce2e6cb1046ee26a06a264"
+    },
+    {
+      "path": "AI/ai_mvp/src/model.ts",
+      "beforeCanonicalLfSha256": "311b8cb9673f0a0c80e072101949cd206c1314fbc18af8b58ec74e08150c10d1",
+      "afterCanonicalLfSha256": "e477fc1db4093783348878344c489c07f390408deff3b2ebd40130f1247ea427"
+    },
+    {
+      "path": "AI/ai_mvp/src/policy-types.ts",
+      "beforeCanonicalLfSha256": "78b618f22e43f78af3d6228ac45b25c9947db4fc6f1e7b7a6028f965bdad42c0",
+      "afterCanonicalLfSha256": "78b618f22e43f78af3d6228ac45b25c9947db4fc6f1e7b7a6028f965bdad42c0"
+    },
+    {
+      "path": "AI/ai_mvp/src/proposal-conflicts.ts",
+      "beforeCanonicalLfSha256": "80ed35f81c54d7d0d6950a1db275bf4b98650b2c22ec60cfb6e2ade0f2f64a7e",
+      "afterCanonicalLfSha256": "b6386be0d90464ade2f29b492a8b87038fc761b1b8b1d0b9bddb7cbceaeb926a"
+    },
+    {
+      "path": "AI/ai_mvp/src/server.ts",
+      "beforeCanonicalLfSha256": "330d2493afff263edccd7a246dfb4088976ff0cd9fa3fbb443270308dbdd1f6f",
+      "afterCanonicalLfSha256": "330d2493afff263edccd7a246dfb4088976ff0cd9fa3fbb443270308dbdd1f6f"
+    },
+    {
+      "path": "AI/ai_mvp/src/service.ts",
+      "beforeCanonicalLfSha256": "3b8a4f762bd45e6e3fbb1766170f2b39215202ebf3e4bb1ed35e920769e50d64",
+      "afterCanonicalLfSha256": "69a9549b80d4afce2290979eebc7ea7b7f17fdf91642135e1ea2bba0e5d1bc55"
+    },
+    {
+      "path": "AI/ai_mvp/src/spec-files.ts",
+      "beforeCanonicalLfSha256": "d7a34e0a9c6d3badf9022e031756aa7d4d64f5bfd320205ada8cb7821932b9e0",
+      "afterCanonicalLfSha256": "4bc7f9354f10b1e54494e1e31f29dda2fa7dcd220f1d68cc27b6d6526f9cb537"
+    },
+    {
+      "path": "AI/ai_mvp/src/store.ts",
+      "beforeCanonicalLfSha256": "2d25b765a9cb28c442a825ee3ccd78f179866dd8b4ee434fd85f62b8d2758ca2",
+      "afterCanonicalLfSha256": "2b0368ea06e690952a71c607fe4feb7cc1dfd465e89900fb2d725a6a99e13a4d"
+    },
+    {
+      "path": "AI/ai_mvp/src/validation.ts",
+      "beforeCanonicalLfSha256": "65bd99cc7f1a6edd8e8053dcdafb5b4597c2a4ad437d6e45a12daa47b2d7e9c9",
+      "afterCanonicalLfSha256": "56013966845320f9732f66a1d4cbee66fceec81587caaa7f975f424e0ee180bb"
+    },
+    {
+      "path": "AI/ai_mvp/tools/compare.ts",
+      "beforeCanonicalLfSha256": "908271d6f3458c5d2b71359fe5006856babd46de574af832af67c0c7b99f2204",
+      "afterCanonicalLfSha256": "523a7ddc39e3f23cf4c3125ebd70b87f9ec46b50cc0c234104131d5e928657c3"
+    },
+    {
+      "path": "AI/ai_mvp/tools/dataset.ts",
+      "beforeCanonicalLfSha256": "745652c3579692ee541a81d78d4faffd1b228619733b2dad836cc60b406f4b49",
+      "afterCanonicalLfSha256": "745652c3579692ee541a81d78d4faffd1b228619733b2dad836cc60b406f4b49"
+    },
+    {
+      "path": "AI/ai_mvp/tools/eval-types.ts",
+      "beforeCanonicalLfSha256": "68512eebb3751f736f1bcfa417b55a401ed72e5790410e42b19761ce335f7d05",
+      "afterCanonicalLfSha256": "68512eebb3751f736f1bcfa417b55a401ed72e5790410e42b19761ce335f7d05"
+    },
+    {
+      "path": "AI/ai_mvp/tools/evaluate.ts",
+      "beforeCanonicalLfSha256": "54a39c700c820d25265e9dfbf6526c06496f7723b403a2dc59a434ab51b0e0ec",
+      "afterCanonicalLfSha256": "54a39c700c820d25265e9dfbf6526c06496f7723b403a2dc59a434ab51b0e0ec"
+    },
+    {
+      "path": "AI/ai_mvp/tools/execution-summary.ts",
+      "beforeCanonicalLfSha256": "105ce0b35e4594fc2204373b6abf06a75622fa240b555d5fac5961b712b60804",
+      "afterCanonicalLfSha256": "6aef6972e0c2f3875746b468bb1b7c69d82529da43a5b1f7668954cf5e227d2b"
+    },
+    {
+      "path": "AI/ai_mvp/tools/normalize.ts",
+      "beforeCanonicalLfSha256": "4158e426a876dd4efaff7b6ecc78e6686155b49aa1bddf9a287450ad8007b3ca",
+      "afterCanonicalLfSha256": "205ff072da91bf12751aec5967cdd0371c54dae5c951e277e5e2c42a8e49c55e"
+    },
+    {
+      "path": "AI/ai_mvp/tools/ordering.ts",
+      "beforeCanonicalLfSha256": null,
+      "afterCanonicalLfSha256": "dd9e2187a56e36ab711966443f65b03c56a5394aa4911d8fb02bbb61dce27477"
+    },
+    {
+      "path": "AI/ai_mvp/tools/question-check.ts",
+      "beforeCanonicalLfSha256": "93186b4ec73a8b3c15fc1a71820deea6a8f3a43d161656ee260b0c1617e6c1a2",
+      "afterCanonicalLfSha256": "93186b4ec73a8b3c15fc1a71820deea6a8f3a43d161656ee260b0c1617e6c1a2"
+    },
+    {
+      "path": "AI/ai_mvp/tools/report-metrics.ts",
+      "beforeCanonicalLfSha256": "8683e2b4ea23f1b922a9313f35713bdce34b17298958abdd44b45c259edeaa44",
+      "afterCanonicalLfSha256": "2f04efdf1a52d0a85b0bd7523071d87deaff135ff948a039a5b3c3299e7e4c9e"
+    },
+    {
+      "path": "AI/ai_mvp/tools/rubric.ts",
+      "beforeCanonicalLfSha256": "2e5454ea46391718b0361843865899df752acbef6517fc17cd7b6c6dba8a53e8",
+      "afterCanonicalLfSha256": "307deb90e003415e071cfaf15591acf71d488cfe7e071ee21e2c10de94543b38"
+    },
+    {
+      "path": "AI/ai_mvp/tools/score.ts",
+      "beforeCanonicalLfSha256": "e043f5b474ead896df21394a9d8002368b096256fabfcd802ccf31a27246ca3e",
+      "afterCanonicalLfSha256": "e043f5b474ead896df21394a9d8002368b096256fabfcd802ccf31a27246ca3e"
+    },
+    {
+      "path": "AI/ai_mvp/tools/verify-archive.ts",
+      "beforeCanonicalLfSha256": "d60f7647981491b6511c9c07398bc1e6574eef5334184c47166be59811e1280d",
+      "afterCanonicalLfSha256": "f96c6a5a9b9be24c604841d69462da81f3b58dfbc4e9636e8c442050d637c570"
+    },
+    {
+      "path": "AI/ai_mvp/web/app.ts",
+      "beforeCanonicalLfSha256": "0c6e7a26d6d914274b4cd36f00ce03f71e640c719fc493f567ba69c3f146114d",
+      "afterCanonicalLfSha256": "3cf4fa937ba115bd0788ebd3784de49b692b7207c92f4e05c5c585c2e47230fd"
+    }
+  ],
+  "before": [
+    {
+      "path": "AI/ai_mvp/src/assets.ts",
+      "reusedUnchangedSource": false,
+      "issues": []
+    },
+    {
+      "path": "AI/ai_mvp/src/contracts.ts",
+      "reusedUnchangedSource": false,
+      "issues": []
+    },
+    {
+      "path": "AI/ai_mvp/src/http.ts",
+      "reusedUnchangedSource": false,
+      "issues": [
+        {
+          "rule": "typescript:S3776",
+          "message": "Refactor this function to reduce its Cognitive Complexity from 75 to the 15 allowed.",
+          "severity": "CRITICAL",
+          "textRange": {
+            "startLine": 54,
+            "endLine": 54
+          }
+        },
+        {
+          "rule": "typescript:S3358",
+          "message": "Extract this nested ternary operation into an independent statement.",
+          "severity": "MAJOR",
+          "textRange": {
+            "startLine": 74,
+            "endLine": 76
+          }
+        },
+        {
+          "rule": "typescript:S3358",
+          "message": "Extract this nested ternary operation into an independent statement.",
+          "severity": "MAJOR",
+          "textRange": {
+            "startLine": 82,
+            "endLine": 84
+          }
+        },
+        {
+          "rule": "typescript:S6594",
+          "message": "Use the \"RegExp.exec()\" method instead.",
+          "severity": "MINOR",
+          "textRange": {
+            "startLine": 139,
+            "endLine": 139
+          }
+        },
+        {
+          "rule": "typescript:S4325",
+          "message": "This assertion is unnecessary since the receiver accepts the original type of the expression.",
+          "severity": "MINOR",
+          "textRange": {
+            "startLine": 176,
+            "endLine": 176
+          }
+        },
+        {
+          "rule": "typescript:S4325",
+          "message": "This assertion is unnecessary since the receiver accepts the original type of the expression.",
+          "severity": "MINOR",
+          "textRange": {
+            "startLine": 204,
+            "endLine": 204
+          }
+        }
+      ]
+    },
+    {
+      "path": "AI/ai_mvp/src/model.ts",
+      "reusedUnchangedSource": false,
+      "issues": [
+        {
+          "rule": "typescript:S2933",
+          "message": "Member 'config' is never reassigned; mark it as `readonly`.",
+          "severity": "MAJOR",
+          "textRange": {
+            "startLine": 78,
+            "endLine": 78
+          }
+        },
+        {
+          "rule": "typescript:S2933",
+          "message": "Member 'maxCalls' is never reassigned; mark it as `readonly`.",
+          "severity": "MAJOR",
+          "textRange": {
+            "startLine": 80,
+            "endLine": 80
+          }
+        },
+        {
+          "rule": "typescript:S3358",
+          "message": "Extract this nested ternary operation into an independent statement.",
+          "severity": "MAJOR",
+          "textRange": {
+            "startLine": 180,
+            "endLine": 182
+          }
+        },
+        {
+          "rule": "typescript:S7780",
+          "message": "`String.raw` should be used to avoid escaping `\\`.",
+          "severity": "MINOR",
+          "textRange": {
+            "startLine": 186,
+            "endLine": 186
+          }
+        }
+      ]
+    },
+    {
+      "path": "AI/ai_mvp/src/policy-types.ts",
+      "reusedUnchangedSource": false,
+      "issues": []
+    },
+    {
+      "path": "AI/ai_mvp/src/proposal-conflicts.ts",
+      "reusedUnchangedSource": false,
+      "issues": [
+        {
+          "rule": "typescript:S3776",
+          "message": "Refactor this function to reduce its Cognitive Complexity from 21 to the 15 allowed.",
+          "severity": "CRITICAL",
+          "textRange": {
+            "startLine": 12,
+            "endLine": 12
+          }
+        },
+        {
+          "rule": "typescript:S7776",
+          "message": "`supported` should be a `Set`, and use `supported.has()` to check existence or non-existence.",
+          "severity": "MINOR",
+          "textRange": {
+            "startLine": 59,
+            "endLine": 59
+          }
+        },
+        {
+          "rule": "typescript:S3358",
+          "message": "Extract this nested ternary operation into an independent statement.",
+          "severity": "MAJOR",
+          "textRange": {
+            "startLine": 72,
+            "endLine": 74
+          }
+        }
+      ]
+    },
+    {
+      "path": "AI/ai_mvp/src/server.ts",
+      "reusedUnchangedSource": false,
+      "issues": []
+    },
+    {
+      "path": "AI/ai_mvp/src/service.ts",
+      "reusedUnchangedSource": false,
+      "issues": [
+        {
+          "rule": "typescript:S1128",
+          "message": "Remove this unused import of 'Item'.",
+          "severity": "MINOR",
+          "textRange": {
+            "startLine": 14,
+            "endLine": 14
+          }
+        },
+        {
+          "rule": "typescript:S2933",
+          "message": "Member 'busy' is never reassigned; mark it as `readonly`.",
+          "severity": "MAJOR",
+          "textRange": {
+            "startLine": 36,
+            "endLine": 36
+          }
+        },
+        {
+          "rule": "typescript:S6353",
+          "message": "Use concise character class syntax '\\D' instead of '[^0-9]'.",
+          "severity": "MINOR",
+          "textRange": {
+            "startLine": 68,
+            "endLine": 68
+          }
+        },
+        {
+          "rule": "typescript:S3776",
+          "message": "Refactor this function to reduce its Cognitive Complexity from 35 to the 15 allowed.",
+          "severity": "CRITICAL",
+          "textRange": {
+            "startLine": 102,
+            "endLine": 102
+          }
+        },
+        {
+          "rule": "typescript:S7735",
+          "message": "Unexpected negated condition.",
+          "severity": "MINOR",
+          "textRange": {
+            "startLine": 218,
+            "endLine": 218
+          }
+        },
+        {
+          "rule": "typescript:S3776",
+          "message": "Refactor this function to reduce its Cognitive Complexity from 17 to the 15 allowed.",
+          "severity": "CRITICAL",
+          "textRange": {
+            "startLine": 253,
+            "endLine": 253
+          }
+        },
+        {
+          "rule": "typescript:S3776",
+          "message": "Refactor this function to reduce its Cognitive Complexity from 19 to the 15 allowed.",
+          "severity": "CRITICAL",
+          "textRange": {
+            "startLine": 322,
+            "endLine": 322
+          }
+        },
+        {
+          "rule": "typescript:S7735",
+          "message": "Unexpected negated condition.",
+          "severity": "MINOR",
+          "textRange": {
+            "startLine": 720,
+            "endLine": 720
+          }
+        },
+        {
+          "rule": "typescript:S3776",
+          "message": "Refactor this function to reduce its Cognitive Complexity from 16 to the 15 allowed.",
+          "severity": "CRITICAL",
+          "textRange": {
+            "startLine": 832,
+            "endLine": 832
+          }
+        },
+        {
+          "rule": "typescript:S3776",
+          "message": "Refactor this function to reduce its Cognitive Complexity from 91 to the 15 allowed.",
+          "severity": "CRITICAL",
+          "textRange": {
+            "startLine": 948,
+            "endLine": 948
+          }
+        }
+      ]
+    },
+    {
+      "path": "AI/ai_mvp/src/spec-files.ts",
+      "reusedUnchangedSource": false,
+      "issues": [
+        {
+          "rule": "typescript:S3776",
+          "message": "Refactor this function to reduce its Cognitive Complexity from 16 to the 15 allowed.",
+          "severity": "CRITICAL",
+          "textRange": {
+            "startLine": 10,
+            "endLine": 10
+          }
+        },
+        {
+          "rule": "typescript:S3358",
+          "message": "Extract this nested ternary operation into an independent statement.",
+          "severity": "MAJOR",
+          "textRange": {
+            "startLine": 47,
+            "endLine": 47
+          }
+        }
+      ]
+    },
+    {
+      "path": "AI/ai_mvp/src/store.ts",
+      "reusedUnchangedSource": false,
+      "issues": [
+        {
+          "rule": "typescript:S6551",
+          "message": "'value ?? ''' will use Object's default stringification format ('[object Object]') when stringified.",
+          "severity": "MINOR",
+          "textRange": {
+            "startLine": 5,
+            "endLine": 5
+          }
+        }
+      ]
+    },
+    {
+      "path": "AI/ai_mvp/src/validation.ts",
+      "reusedUnchangedSource": false,
+      "issues": [
+        {
+          "rule": "typescript:S3776",
+          "message": "Refactor this function to reduce its Cognitive Complexity from 45 to the 15 allowed.",
+          "severity": "CRITICAL",
+          "textRange": {
+            "startLine": 55,
+            "endLine": 55
+          }
+        },
+        {
+          "rule": "typescript:S6551",
+          "message": "'name' will use Object's default stringification format ('[object Object]') when stringified.",
+          "severity": "MINOR",
+          "textRange": {
+            "startLine": 171,
+            "endLine": 171
+          }
+        },
+        {
+          "rule": "typescript:S3776",
+          "message": "Refactor this function to reduce its Cognitive Complexity from 18 to the 15 allowed.",
+          "severity": "CRITICAL",
+          "textRange": {
+            "startLine": 282,
+            "endLine": 282
+          }
+        }
+      ]
+    },
+    {
+      "path": "AI/ai_mvp/tools/compare.ts",
+      "reusedUnchangedSource": false,
+      "issues": [
+        {
+          "rule": "typescript:S2871",
+          "message": "Provide a compare function to avoid sorting elements alphabetically.",
+          "severity": "CRITICAL",
+          "textRange": {
+            "startLine": 27,
+            "endLine": 27
+          }
+        }
+      ]
+    },
+    {
+      "path": "AI/ai_mvp/tools/dataset.ts",
+      "reusedUnchangedSource": false,
+      "issues": []
+    },
+    {
+      "path": "AI/ai_mvp/tools/eval-types.ts",
+      "reusedUnchangedSource": false,
+      "issues": []
+    },
+    {
+      "path": "AI/ai_mvp/tools/evaluate.ts",
+      "reusedUnchangedSource": false,
+      "issues": [
+        {
+          "rule": "typescript:S7718",
+          "message": "The catch parameter `failure` should be named `error_`.",
+          "severity": "MINOR",
+          "textRange": {
+            "startLine": 191,
+            "endLine": 191
+          }
+        },
+        {
+          "rule": "typescript:S7718",
+          "message": "The catch parameter `failure` should be named `error_`.",
+          "severity": "MINOR",
+          "textRange": {
+            "startLine": 265,
+            "endLine": 265
+          }
+        }
+      ]
+    },
+    {
+      "path": "AI/ai_mvp/tools/execution-summary.ts",
+      "reusedUnchangedSource": false,
+      "issues": [
+        {
+          "rule": "typescript:S3776",
+          "message": "Refactor this function to reduce its Cognitive Complexity from 18 to the 15 allowed.",
+          "severity": "CRITICAL",
+          "textRange": {
+            "startLine": 4,
+            "endLine": 4
+          }
+        },
+        {
+          "rule": "typescript:S3358",
+          "message": "Extract this nested ternary operation into an independent statement.",
+          "severity": "MAJOR",
+          "textRange": {
+            "startLine": 49,
+            "endLine": 53
+          }
+        },
+        {
+          "rule": "typescript:S3358",
+          "message": "Extract this nested ternary operation into an independent statement.",
+          "severity": "MAJOR",
+          "textRange": {
+            "startLine": 51,
+            "endLine": 53
+          }
+        }
+      ]
+    },
+    {
+      "path": "AI/ai_mvp/tools/normalize.ts",
+      "reusedUnchangedSource": false,
+      "issues": [
+        {
+          "rule": "typescript:S6534",
+          "message": "This number literal will lose precision at runtime.",
+          "severity": "MAJOR",
+          "textRange": {
+            "startLine": 10,
+            "endLine": 10
+          }
+        },
+        {
+          "rule": "typescript:S3776",
+          "message": "Refactor this function to reduce its Cognitive Complexity from 61 to the 15 allowed.",
+          "severity": "CRITICAL",
+          "textRange": {
+            "startLine": 15,
+            "endLine": 15
+          }
+        },
+        {
+          "rule": "typescript:S7735",
+          "message": "Unexpected negated condition.",
+          "severity": "MINOR",
+          "textRange": {
+            "startLine": 119,
+            "endLine": 119
+          }
+        },
+        {
+          "rule": "typescript:S2871",
+          "message": "Provide a compare function to avoid sorting elements alphabetically.",
+          "severity": "CRITICAL",
+          "textRange": {
+            "startLine": 140,
+            "endLine": 140
+          }
+        },
+        {
+          "rule": "typescript:S4043",
+          "message": "Move this array \"sort\" operation to a separate statement or replace it with \"toSorted\".",
+          "severity": "MAJOR",
+          "textRange": {
+            "startLine": 141,
+            "endLine": 141
+          }
+        },
+        {
+          "rule": "typescript:S2871",
+          "message": "Provide a compare function that depends on \"String.localeCompare\", to reliably sort elements alphabetically.",
+          "severity": "CRITICAL",
+          "textRange": {
+            "startLine": 141,
+            "endLine": 141
+          }
+        },
+        {
+          "rule": "typescript:S3358",
+          "message": "Extract this nested ternary operation into an independent statement.",
+          "severity": "MAJOR",
+          "textRange": {
+            "startLine": 153,
+            "endLine": 155
+          }
+        }
+      ]
+    },
+    {
+      "path": "AI/ai_mvp/tools/question-check.ts",
+      "reusedUnchangedSource": false,
+      "issues": [
+        {
+          "rule": "typescript:S5843",
+          "message": "Simplify this regular expression to reduce its complexity from 31 to the 20 allowed.",
+          "severity": "MAJOR",
+          "textRange": {
+            "startLine": 32,
+            "endLine": 32
+          }
+        },
+        {
+          "rule": "typescript:S3358",
+          "message": "Extract this nested ternary operation into an independent statement.",
+          "severity": "MAJOR",
+          "textRange": {
+            "startLine": 33,
+            "endLine": 35
+          }
+        },
+        {
+          "rule": "typescript:S5843",
+          "message": "Simplify this regular expression to reduce its complexity from 37 to the 20 allowed.",
+          "severity": "MAJOR",
+          "textRange": {
+            "startLine": 37,
+            "endLine": 37
+          }
+        },
+        {
+          "rule": "typescript:S6035",
+          "message": "Replace this alternation with a character class.",
+          "severity": "MAJOR",
+          "textRange": {
+            "startLine": 37,
+            "endLine": 37
+          }
+        },
+        {
+          "rule": "typescript:S6035",
+          "message": "Replace this alternation with a character class.",
+          "severity": "MAJOR",
+          "textRange": {
+            "startLine": 37,
+            "endLine": 37
+          }
+        },
+        {
+          "rule": "typescript:S6035",
+          "message": "Replace this alternation with a character class.",
+          "severity": "MAJOR",
+          "textRange": {
+            "startLine": 37,
+            "endLine": 37
+          }
+        },
+        {
+          "rule": "typescript:S5843",
+          "message": "Simplify this regular expression to reduce its complexity from 21 to the 20 allowed.",
+          "severity": "MAJOR",
+          "textRange": {
+            "startLine": 46,
+            "endLine": 46
+          }
+        }
+      ]
+    },
+    {
+      "path": "AI/ai_mvp/tools/report-metrics.ts",
+      "reusedUnchangedSource": false,
+      "issues": [
+        {
+          "rule": "typescript:S2871",
+          "message": "Provide a compare function to avoid sorting elements alphabetically.",
+          "severity": "CRITICAL",
+          "textRange": {
+            "startLine": 24,
+            "endLine": 24
+          }
+        }
+      ]
+    },
+    {
+      "path": "AI/ai_mvp/tools/rubric.ts",
+      "reusedUnchangedSource": false,
+      "issues": [
+        {
+          "rule": "typescript:S2871",
+          "message": "Provide a compare function to avoid sorting elements alphabetically.",
+          "severity": "CRITICAL",
+          "textRange": {
+            "startLine": 62,
+            "endLine": 62
+          }
+        },
+        {
+          "rule": "typescript:S2871",
+          "message": "Provide a compare function to avoid sorting elements alphabetically.",
+          "severity": "CRITICAL",
+          "textRange": {
+            "startLine": 70,
+            "endLine": 70
+          }
+        },
+        {
+          "rule": "typescript:S3358",
+          "message": "Extract this nested ternary operation into an independent statement.",
+          "severity": "MAJOR",
+          "textRange": {
+            "startLine": 97,
+            "endLine": 97
+          }
+        },
+        {
+          "rule": "typescript:S3776",
+          "message": "Refactor this function to reduce its Cognitive Complexity from 93 to the 15 allowed.",
+          "severity": "CRITICAL",
+          "textRange": {
+            "startLine": 165,
+            "endLine": 165
+          }
+        },
+        {
+          "rule": "typescript:S2871",
+          "message": "Provide a compare function to avoid sorting elements alphabetically.",
+          "severity": "CRITICAL",
+          "textRange": {
+            "startLine": 261,
+            "endLine": 261
+          }
+        },
+        {
+          "rule": "typescript:S2871",
+          "message": "Provide a compare function to avoid sorting elements alphabetically.",
+          "severity": "CRITICAL",
+          "textRange": {
+            "startLine": 261,
+            "endLine": 261
+          }
+        },
+        {
+          "rule": "typescript:S3358",
+          "message": "Extract this nested ternary operation into an independent statement.",
+          "severity": "MAJOR",
+          "textRange": {
+            "startLine": 351,
+            "endLine": 355
+          }
+        },
+        {
+          "rule": "typescript:S3358",
+          "message": "Extract this nested ternary operation into an independent statement.",
+          "severity": "MAJOR",
+          "textRange": {
+            "startLine": 353,
+            "endLine": 355
+          }
+        },
+        {
+          "rule": "typescript:S7776",
+          "message": "`statuses` should be a `Set`, and use `statuses.has()` to check existence or non-existence.",
+          "severity": "MINOR",
+          "textRange": {
+            "startLine": 371,
+            "endLine": 371
+          }
+        },
+        {
+          "rule": "typescript:S3358",
+          "message": "Extract this nested ternary operation into an independent statement.",
+          "severity": "MAJOR",
+          "textRange": {
+            "startLine": 395,
+            "endLine": 401
+          }
+        },
+        {
+          "rule": "typescript:S3358",
+          "message": "Extract this nested ternary operation into an independent statement.",
+          "severity": "MAJOR",
+          "textRange": {
+            "startLine": 397,
+            "endLine": 401
+          }
+        },
+        {
+          "rule": "typescript:S3358",
+          "message": "Extract this nested ternary operation into an independent statement.",
+          "severity": "MAJOR",
+          "textRange": {
+            "startLine": 399,
+            "endLine": 401
+          }
+        },
+        {
+          "rule": "typescript:S7735",
+          "message": "Unexpected negated condition.",
+          "severity": "MINOR",
+          "textRange": {
+            "startLine": 419,
+            "endLine": 419
+          }
+        },
+        {
+          "rule": "typescript:S7735",
+          "message": "Unexpected negated condition.",
+          "severity": "MINOR",
+          "textRange": {
+            "startLine": 453,
+            "endLine": 453
+          }
+        },
+        {
+          "rule": "typescript:S7735",
+          "message": "Unexpected negated condition.",
+          "severity": "MINOR",
+          "textRange": {
+            "startLine": 458,
+            "endLine": 458
+          }
+        },
+        {
+          "rule": "typescript:S3358",
+          "message": "Extract this nested ternary operation into an independent statement.",
+          "severity": "MAJOR",
+          "textRange": {
+            "startLine": 460,
+            "endLine": 462
+          }
+        },
+        {
+          "rule": "typescript:S2871",
+          "message": "Provide a compare function to avoid sorting elements alphabetically.",
+          "severity": "CRITICAL",
+          "textRange": {
+            "startLine": 466,
+            "endLine": 466
+          }
+        },
+        {
+          "rule": "typescript:S2871",
+          "message": "Provide a compare function to avoid sorting elements alphabetically.",
+          "severity": "CRITICAL",
+          "textRange": {
+            "startLine": 467,
+            "endLine": 467
+          }
+        },
+        {
+          "rule": "typescript:S3358",
+          "message": "Extract this nested ternary operation into an independent statement.",
+          "severity": "MAJOR",
+          "textRange": {
+            "startLine": 470,
+            "endLine": 472
+          }
+        }
+      ]
+    },
+    {
+      "path": "AI/ai_mvp/tools/score.ts",
+      "reusedUnchangedSource": false,
+      "issues": [
+        {
+          "rule": "typescript:S3776",
+          "message": "Refactor this function to reduce its Cognitive Complexity from 30 to the 15 allowed.",
+          "severity": "CRITICAL",
+          "textRange": {
+            "startLine": 22,
+            "endLine": 22
+          }
+        },
+        {
+          "rule": "typescript:S3358",
+          "message": "Extract this nested ternary operation into an independent statement.",
+          "severity": "MAJOR",
+          "textRange": {
+            "startLine": 125,
+            "endLine": 125
+          }
+        }
+      ]
+    },
+    {
+      "path": "AI/ai_mvp/tools/verify-archive.ts",
+      "reusedUnchangedSource": false,
+      "issues": [
+        {
+          "rule": "typescript:S7781",
+          "message": "Prefer `String#replaceAll()` over `String#replace()`.",
+          "severity": "MINOR",
+          "textRange": {
+            "startLine": 15,
+            "endLine": 15
+          }
+        }
+      ]
+    },
+    {
+      "path": "AI/ai_mvp/web/app.ts",
+      "reusedUnchangedSource": false,
+      "issues": [
+        {
+          "rule": "typescript:S3776",
+          "message": "Refactor this function to reduce its Cognitive Complexity from 46 to the 15 allowed.",
+          "severity": "CRITICAL",
+          "textRange": {
+            "startLine": 63,
+            "endLine": 63
+          }
+        },
+        {
+          "rule": "typescript:S4325",
+          "message": "This assertion is unnecessary since it does not change the type of the expression.",
+          "severity": "MINOR",
+          "textRange": {
+            "startLine": 333,
+            "endLine": 333
+          }
+        },
+        {
+          "rule": "typescript:S4325",
+          "message": "This assertion is unnecessary since it does not change the type of the expression.",
+          "severity": "MINOR",
+          "textRange": {
+            "startLine": 335,
+            "endLine": 335
+          }
+        },
+        {
+          "rule": "typescript:S4325",
+          "message": "This assertion is unnecessary since it does not change the type of the expression.",
+          "severity": "MINOR",
+          "textRange": {
+            "startLine": 338,
+            "endLine": 338
+          }
+        },
+        {
+          "rule": "typescript:S4325",
+          "message": "This assertion is unnecessary since it does not change the type of the expression.",
+          "severity": "MINOR",
+          "textRange": {
+            "startLine": 341,
+            "endLine": 341
+          }
+        },
+        {
+          "rule": "typescript:S4325",
+          "message": "This assertion is unnecessary since it does not change the type of the expression.",
+          "severity": "MINOR",
+          "textRange": {
+            "startLine": 344,
+            "endLine": 344
+          }
+        },
+        {
+          "rule": "typescript:S6551",
+          "message": "'reader.result' may use Object's default stringification format ('[object Object]') when stringified.",
+          "severity": "MINOR",
+          "textRange": {
+            "startLine": 388,
+            "endLine": 388
+          }
+        },
+        {
+          "rule": "typescript:S7764",
+          "message": "Prefer `globalThis` over `window`.",
+          "severity": "MINOR",
+          "textRange": {
+            "startLine": 412,
+            "endLine": 412
+          }
+        }
+      ]
+    }
+  ],
+  "after": [
+    {
+      "path": "AI/ai_mvp/src/assets.ts",
+      "reusedUnchangedSource": true,
+      "issues": []
+    },
+    {
+      "path": "AI/ai_mvp/src/contracts.ts",
+      "reusedUnchangedSource": true,
+      "issues": []
+    },
+    {
+      "path": "AI/ai_mvp/src/http.ts",
+      "reusedUnchangedSource": false,
+      "issues": [
+        {
+          "rule": "typescript:S3776",
+          "message": "Refactor this function to reduce its Cognitive Complexity from 65 to the 15 allowed.",
+          "severity": "CRITICAL",
+          "textRange": {
+            "startLine": 65,
+            "endLine": 65
+          }
+        },
+        {
+          "rule": "typescript:S4325",
+          "message": "This assertion is unnecessary since the receiver accepts the original type of the expression.",
+          "severity": "MINOR",
+          "textRange": {
+            "startLine": 174,
+            "endLine": 174
+          }
+        },
+        {
+          "rule": "typescript:S4325",
+          "message": "This assertion is unnecessary since the receiver accepts the original type of the expression.",
+          "severity": "MINOR",
+          "textRange": {
+            "startLine": 202,
+            "endLine": 202
+          }
+        }
+      ]
+    },
+    {
+      "path": "AI/ai_mvp/src/model.ts",
+      "reusedUnchangedSource": false,
+      "issues": []
+    },
+    {
+      "path": "AI/ai_mvp/src/policy-types.ts",
+      "reusedUnchangedSource": true,
+      "issues": []
+    },
+    {
+      "path": "AI/ai_mvp/src/proposal-conflicts.ts",
+      "reusedUnchangedSource": false,
+      "issues": []
+    },
+    {
+      "path": "AI/ai_mvp/src/server.ts",
+      "reusedUnchangedSource": true,
+      "issues": []
+    },
+    {
+      "path": "AI/ai_mvp/src/service.ts",
+      "reusedUnchangedSource": false,
+      "issues": [
+        {
+          "rule": "typescript:S3776",
+          "message": "Refactor this function to reduce its Cognitive Complexity from 35 to the 15 allowed.",
+          "severity": "CRITICAL",
+          "textRange": {
+            "startLine": 101,
+            "endLine": 101
+          }
+        },
+        {
+          "rule": "typescript:S7735",
+          "message": "Unexpected negated condition.",
+          "severity": "MINOR",
+          "textRange": {
+            "startLine": 217,
+            "endLine": 217
+          }
+        },
+        {
+          "rule": "typescript:S3776",
+          "message": "Refactor this function to reduce its Cognitive Complexity from 17 to the 15 allowed.",
+          "severity": "CRITICAL",
+          "textRange": {
+            "startLine": 252,
+            "endLine": 252
+          }
+        },
+        {
+          "rule": "typescript:S3776",
+          "message": "Refactor this function to reduce its Cognitive Complexity from 19 to the 15 allowed.",
+          "severity": "CRITICAL",
+          "textRange": {
+            "startLine": 321,
+            "endLine": 321
+          }
+        },
+        {
+          "rule": "typescript:S7735",
+          "message": "Unexpected negated condition.",
+          "severity": "MINOR",
+          "textRange": {
+            "startLine": 719,
+            "endLine": 719
+          }
+        },
+        {
+          "rule": "typescript:S3776",
+          "message": "Refactor this function to reduce its Cognitive Complexity from 16 to the 15 allowed.",
+          "severity": "CRITICAL",
+          "textRange": {
+            "startLine": 831,
+            "endLine": 831
+          }
+        },
+        {
+          "rule": "typescript:S3776",
+          "message": "Refactor this function to reduce its Cognitive Complexity from 91 to the 15 allowed.",
+          "severity": "CRITICAL",
+          "textRange": {
+            "startLine": 947,
+            "endLine": 947
+          }
+        }
+      ]
+    },
+    {
+      "path": "AI/ai_mvp/src/spec-files.ts",
+      "reusedUnchangedSource": false,
+      "issues": []
+    },
+    {
+      "path": "AI/ai_mvp/src/store.ts",
+      "reusedUnchangedSource": false,
+      "issues": []
+    },
+    {
+      "path": "AI/ai_mvp/src/validation.ts",
+      "reusedUnchangedSource": false,
+      "issues": [
+        {
+          "rule": "typescript:S3776",
+          "message": "Refactor this function to reduce its Cognitive Complexity from 45 to the 15 allowed.",
+          "severity": "CRITICAL",
+          "textRange": {
+            "startLine": 55,
+            "endLine": 55
+          }
+        },
+        {
+          "rule": "typescript:S3776",
+          "message": "Refactor this function to reduce its Cognitive Complexity from 18 to the 15 allowed.",
+          "severity": "CRITICAL",
+          "textRange": {
+            "startLine": 282,
+            "endLine": 282
+          }
+        }
+      ]
+    },
+    {
+      "path": "AI/ai_mvp/tools/compare.ts",
+      "reusedUnchangedSource": false,
+      "issues": []
+    },
+    {
+      "path": "AI/ai_mvp/tools/dataset.ts",
+      "reusedUnchangedSource": true,
+      "issues": []
+    },
+    {
+      "path": "AI/ai_mvp/tools/eval-types.ts",
+      "reusedUnchangedSource": true,
+      "issues": []
+    },
+    {
+      "path": "AI/ai_mvp/tools/evaluate.ts",
+      "reusedUnchangedSource": true,
+      "issues": [
+        {
+          "rule": "typescript:S7718",
+          "message": "The catch parameter `failure` should be named `error_`.",
+          "severity": "MINOR",
+          "textRange": {
+            "startLine": 191,
+            "endLine": 191
+          }
+        },
+        {
+          "rule": "typescript:S7718",
+          "message": "The catch parameter `failure` should be named `error_`.",
+          "severity": "MINOR",
+          "textRange": {
+            "startLine": 265,
+            "endLine": 265
+          }
+        }
+      ]
+    },
+    {
+      "path": "AI/ai_mvp/tools/execution-summary.ts",
+      "reusedUnchangedSource": false,
+      "issues": []
+    },
+    {
+      "path": "AI/ai_mvp/tools/normalize.ts",
+      "reusedUnchangedSource": false,
+      "issues": [
+        {
+          "rule": "typescript:S6534",
+          "message": "This number literal will lose precision at runtime.",
+          "severity": "MAJOR",
+          "textRange": {
+            "startLine": 11,
+            "endLine": 11
+          }
+        },
+        {
+          "rule": "typescript:S3776",
+          "message": "Refactor this function to reduce its Cognitive Complexity from 61 to the 15 allowed.",
+          "severity": "CRITICAL",
+          "textRange": {
+            "startLine": 16,
+            "endLine": 16
+          }
+        },
+        {
+          "rule": "typescript:S7735",
+          "message": "Unexpected negated condition.",
+          "severity": "MINOR",
+          "textRange": {
+            "startLine": 120,
+            "endLine": 120
+          }
+        },
+        {
+          "rule": "typescript:S3358",
+          "message": "Extract this nested ternary operation into an independent statement.",
+          "severity": "MAJOR",
+          "textRange": {
+            "startLine": 154,
+            "endLine": 156
+          }
+        }
+      ]
+    },
+    {
+      "path": "AI/ai_mvp/tools/ordering.ts",
+      "reusedUnchangedSource": false,
+      "issues": []
+    },
+    {
+      "path": "AI/ai_mvp/tools/question-check.ts",
+      "reusedUnchangedSource": true,
+      "issues": [
+        {
+          "rule": "typescript:S5843",
+          "message": "Simplify this regular expression to reduce its complexity from 31 to the 20 allowed.",
+          "severity": "MAJOR",
+          "textRange": {
+            "startLine": 32,
+            "endLine": 32
+          }
+        },
+        {
+          "rule": "typescript:S3358",
+          "message": "Extract this nested ternary operation into an independent statement.",
+          "severity": "MAJOR",
+          "textRange": {
+            "startLine": 33,
+            "endLine": 35
+          }
+        },
+        {
+          "rule": "typescript:S5843",
+          "message": "Simplify this regular expression to reduce its complexity from 37 to the 20 allowed.",
+          "severity": "MAJOR",
+          "textRange": {
+            "startLine": 37,
+            "endLine": 37
+          }
+        },
+        {
+          "rule": "typescript:S6035",
+          "message": "Replace this alternation with a character class.",
+          "severity": "MAJOR",
+          "textRange": {
+            "startLine": 37,
+            "endLine": 37
+          }
+        },
+        {
+          "rule": "typescript:S6035",
+          "message": "Replace this alternation with a character class.",
+          "severity": "MAJOR",
+          "textRange": {
+            "startLine": 37,
+            "endLine": 37
+          }
+        },
+        {
+          "rule": "typescript:S6035",
+          "message": "Replace this alternation with a character class.",
+          "severity": "MAJOR",
+          "textRange": {
+            "startLine": 37,
+            "endLine": 37
+          }
+        },
+        {
+          "rule": "typescript:S5843",
+          "message": "Simplify this regular expression to reduce its complexity from 21 to the 20 allowed.",
+          "severity": "MAJOR",
+          "textRange": {
+            "startLine": 46,
+            "endLine": 46
+          }
+        }
+      ]
+    },
+    {
+      "path": "AI/ai_mvp/tools/report-metrics.ts",
+      "reusedUnchangedSource": false,
+      "issues": []
+    },
+    {
+      "path": "AI/ai_mvp/tools/rubric.ts",
+      "reusedUnchangedSource": false,
+      "issues": [
+        {
+          "rule": "typescript:S3358",
+          "message": "Extract this nested ternary operation into an independent statement.",
+          "severity": "MAJOR",
+          "textRange": {
+            "startLine": 98,
+            "endLine": 98
+          }
+        },
+        {
+          "rule": "typescript:S3776",
+          "message": "Refactor this function to reduce its Cognitive Complexity from 93 to the 15 allowed.",
+          "severity": "CRITICAL",
+          "textRange": {
+            "startLine": 166,
+            "endLine": 166
+          }
+        },
+        {
+          "rule": "typescript:S3358",
+          "message": "Extract this nested ternary operation into an independent statement.",
+          "severity": "MAJOR",
+          "textRange": {
+            "startLine": 355,
+            "endLine": 359
+          }
+        },
+        {
+          "rule": "typescript:S3358",
+          "message": "Extract this nested ternary operation into an independent statement.",
+          "severity": "MAJOR",
+          "textRange": {
+            "startLine": 357,
+            "endLine": 359
+          }
+        },
+        {
+          "rule": "typescript:S7776",
+          "message": "`statuses` should be a `Set`, and use `statuses.has()` to check existence or non-existence.",
+          "severity": "MINOR",
+          "textRange": {
+            "startLine": 375,
+            "endLine": 375
+          }
+        },
+        {
+          "rule": "typescript:S3358",
+          "message": "Extract this nested ternary operation into an independent statement.",
+          "severity": "MAJOR",
+          "textRange": {
+            "startLine": 399,
+            "endLine": 405
+          }
+        },
+        {
+          "rule": "typescript:S3358",
+          "message": "Extract this nested ternary operation into an independent statement.",
+          "severity": "MAJOR",
+          "textRange": {
+            "startLine": 401,
+            "endLine": 405
+          }
+        },
+        {
+          "rule": "typescript:S3358",
+          "message": "Extract this nested ternary operation into an independent statement.",
+          "severity": "MAJOR",
+          "textRange": {
+            "startLine": 403,
+            "endLine": 405
+          }
+        },
+        {
+          "rule": "typescript:S7735",
+          "message": "Unexpected negated condition.",
+          "severity": "MINOR",
+          "textRange": {
+            "startLine": 423,
+            "endLine": 423
+          }
+        },
+        {
+          "rule": "typescript:S7735",
+          "message": "Unexpected negated condition.",
+          "severity": "MINOR",
+          "textRange": {
+            "startLine": 457,
+            "endLine": 457
+          }
+        },
+        {
+          "rule": "typescript:S7735",
+          "message": "Unexpected negated condition.",
+          "severity": "MINOR",
+          "textRange": {
+            "startLine": 462,
+            "endLine": 462
+          }
+        },
+        {
+          "rule": "typescript:S3358",
+          "message": "Extract this nested ternary operation into an independent statement.",
+          "severity": "MAJOR",
+          "textRange": {
+            "startLine": 464,
+            "endLine": 466
+          }
+        },
+        {
+          "rule": "typescript:S3358",
+          "message": "Extract this nested ternary operation into an independent statement.",
+          "severity": "MAJOR",
+          "textRange": {
+            "startLine": 474,
+            "endLine": 476
+          }
+        }
+      ]
+    },
+    {
+      "path": "AI/ai_mvp/tools/score.ts",
+      "reusedUnchangedSource": true,
+      "issues": [
+        {
+          "rule": "typescript:S3776",
+          "message": "Refactor this function to reduce its Cognitive Complexity from 30 to the 15 allowed.",
+          "severity": "CRITICAL",
+          "textRange": {
+            "startLine": 22,
+            "endLine": 22
+          }
+        },
+        {
+          "rule": "typescript:S3358",
+          "message": "Extract this nested ternary operation into an independent statement.",
+          "severity": "MAJOR",
+          "textRange": {
+            "startLine": 125,
+            "endLine": 125
+          }
+        }
+      ]
+    },
+    {
+      "path": "AI/ai_mvp/tools/verify-archive.ts",
+      "reusedUnchangedSource": false,
+      "issues": []
+    },
+    {
+      "path": "AI/ai_mvp/web/app.ts",
+      "reusedUnchangedSource": false,
+      "issues": [
+        {
+          "rule": "typescript:S3776",
+          "message": "Refactor this function to reduce its Cognitive Complexity from 46 to the 15 allowed.",
+          "severity": "CRITICAL",
+          "textRange": {
+            "startLine": 63,
+            "endLine": 63
+          }
+        },
+        {
+          "rule": "typescript:S4325",
+          "message": "This assertion is unnecessary since it does not change the type of the expression.",
+          "severity": "MINOR",
+          "textRange": {
+            "startLine": 333,
+            "endLine": 333
+          }
+        },
+        {
+          "rule": "typescript:S4325",
+          "message": "This assertion is unnecessary since it does not change the type of the expression.",
+          "severity": "MINOR",
+          "textRange": {
+            "startLine": 335,
+            "endLine": 335
+          }
+        },
+        {
+          "rule": "typescript:S4325",
+          "message": "This assertion is unnecessary since it does not change the type of the expression.",
+          "severity": "MINOR",
+          "textRange": {
+            "startLine": 338,
+            "endLine": 338
+          }
+        },
+        {
+          "rule": "typescript:S4325",
+          "message": "This assertion is unnecessary since it does not change the type of the expression.",
+          "severity": "MINOR",
+          "textRange": {
+            "startLine": 341,
+            "endLine": 341
+          }
+        },
+        {
+          "rule": "typescript:S4325",
+          "message": "This assertion is unnecessary since it does not change the type of the expression.",
+          "severity": "MINOR",
+          "textRange": {
+            "startLine": 344,
+            "endLine": 344
+          }
+        }
+      ]
+    }
+  ]
+}

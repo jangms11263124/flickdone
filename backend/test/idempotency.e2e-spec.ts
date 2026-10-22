@@ -24,10 +24,11 @@ describeIfDb('멱등성 키 (ERD 7.3)', () => {
   let db: Db;
   let idem: IdempotencyService;
   const scopeId = randomUUID();
+  const defaultBody = { a: 1 };
 
   const request = (
     key: string,
-    body: unknown = { a: 1 },
+    body: unknown = defaultBody,
   ): IdempotentRequest => ({
     scope: { type: 'USER', id: scopeId },
     key,

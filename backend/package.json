@@ -22,6 +22,8 @@
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio",
     "db:seed": "ts-node -r tsconfig-paths/register src/db/seed/import-policy.ts",
+    "db:seed:local": "node --env-file=../.env -r ts-node/register tools/local-policy.ts apply",
+    "db:check:local-policy": "node --env-file=../.env -r ts-node/register tools/local-policy.ts check",
     "openapi:export": "ts-node -r tsconfig-paths/register src/openapi-export.ts",
     "test:ai": "jest --runInBand --runTestsByPath src/ai/intake.spec.ts src/ai/intake-diagnostics.spec.ts src/ai/qwen-intake.provider.spec.ts",
     "test:ai-integration": "node --env-file=../.env node_modules/jest/bin/jest.js --config ./test/jest-e2e.json --runInBand --runTestsByPath test/ai-intake.e2e-spec.ts"

@@ -10,6 +10,7 @@ import {
   refreshResponseSchema,
   sessionResponseSchema,
 } from '../src/auth/auth.controller';
+import { CSRF_HEADER } from '../src/auth/csrf.guard';
 import type { ErrorBody } from '../src/common/api-error';
 
 /**
@@ -44,20 +45,28 @@ describeIfDb('인증 API (e2e)', () => {
   const email = (n: string) => `${n}-${run}@e2e.test`;
   const password = randomBytes(12).toString('base64url'); // 실행마다 새로 만듦 (고정 비밀번호를 코드에 두지 않음)
 
+  // 가입·로그인·refresh·logout은 CSRF 헤더가 필요 (docs/api.md 0장 인증)
   const signup = (address: string) =>
     request(app.getHttpServer())
       .post('/api/v1/auth/signup')
+      .set(CSRF_HEADER, 'XMLHttpRequest')
       .send({ email: address, password, name: '테스트' });
   const login = (address: string, pw = password, cookie?: string) => {
     const req = request(app.getHttpServer())
       .post('/api/v1/auth/login')
+      .set(CSRF_HEADER, 'XMLHttpRequest')
       .send({ email: address, password: pw });
     return cookie ? req.set('Cookie', cookie) : req;
   };
   const refresh = (token: string) =>
     request(app.getHttpServer())
       .post('/api/v1/auth/refresh')
+      .set(CSRF_HEADER, 'XMLHttpRequest')
       .set('Cookie', `refresh_token=${token}`);
+  const logout = () =>
+    request(app.getHttpServer())
+      .post('/api/v1/auth/logout')
+      .set(CSRF_HEADER, 'XMLHttpRequest');
 
   beforeAll(async () => {
     /* eslint-disable @typescript-eslint/no-require-imports */
@@ -122,6 +131,7 @@ describeIfDb('인증 API (e2e)', () => {
     expect(code(dup)).toBe('EMAIL_ALREADY_EXISTS');
     const bad = await request(app.getHttpServer())
       .post('/api/v1/auth/signup')
+      .set(CSRF_HEADER, 'XMLHttpRequest')
       .send({ email: 'not-an-email', password: 'short' })
       .expect(400);
     expect(code(bad)).toBe('VALIDATION_FAILED');
@@ -232,13 +242,39 @@ describeIfDb('인증 API (e2e)', () => {
       await signup(email('logout')).expect(201),
       'refresh_token',
     )!;
-    const res = await request(app.getHttpServer())
-      .post('/api/v1/auth/logout')
+    const res = await logout()
       .set('Cookie', `refresh_token=${token}`)
       .expect(204);
     expect(cookieValue(res, 'refresh_token')).toBe('');
     expect(code(await refresh(token).expect(401))).toBe('UNAUTHORIZED');
-    await request(app.getHttpServer()).post('/api/v1/auth/logout').expect(204); // 쿠키 없어도 204
+    await logout().expect(204); // 쿠키 없어도 204
+  });
+
+  it('CSRF 헤더가 없거나 비면 가입·로그인·refresh·logout은 403 FORBIDDEN, 쿠키를 주지 않고 토큰도 그대로', async () => {
+    const address = email('csrf');
+    const token = cookieValue(
+      await signup(address).expect(201),
+      'refresh_token',
+    )!;
+    const cookie = `refresh_token=${token}`;
+    for (const path of ['signup', 'login', 'refresh', 'logout']) {
+      for (const header of [undefined, '']) {
+        const req = request(app.getHttpServer())
+          .post(`/api/v1/auth/${path}`)
+          .set('Cookie', cookie);
+        // 다른 사이트의 HTML 폼처럼 form-urlencoded로 보내도 막힌다 (login CSRF)
+        const res = await (
+          header === undefined ? req : req.set(CSRF_HEADER, header)
+        )
+          .type('form')
+          .send({ email: address, password })
+          .expect(403);
+        expect(code(res)).toBe('FORBIDDEN');
+        expect(setCookieNames(res)).toEqual([]);
+      }
+    }
+    // 막힌 요청은 토큰을 교체·폐기하지 않았다
+    await refresh(token).expect(200);
   });
 
   it('(이메일, IP) 단위 5번 실패 뒤에는 비밀번호를 확인하지 않고 429 LOGIN_THROTTLED', async () => {
@@ -355,7 +391,7 @@ describeIfDb('인증 API (e2e)', () => {
   it('성공한 시도가 건 거부 시간은 되돌린다 (이메일 단위)', async () => {
     await signup(email('armed')).expect(201);
     await pool.query('DELETE FROM login_attempts');
-    const emailKey = `EMAIL:${new AuthKeys(process.env.JWT_SECRET!).subjectHash(email('armed'))}`;
+    const emailKey = `EMAIL:${new AuthKeys(process.env.JWT_SECRET ?? '').subjectHash(email('armed'))}`;
     await pool.query(
       'INSERT INTO login_attempts (subject_key, failed_count, window_started_at) VALUES ($1, 9, now())',
       [emailKey],
@@ -379,7 +415,7 @@ describeIfDb('인증 API (e2e)', () => {
     const device = `${name}=${cookieValue(res, name)}`;
     await pool.query('DELETE FROM login_attempts');
     // 다른 IP들에서 이 계정을 노려 이메일 단위가 거부 중인 상태
-    const emailKey = `EMAIL:${new AuthKeys(process.env.JWT_SECRET!).subjectHash(email('device'))}`;
+    const emailKey = `EMAIL:${new AuthKeys(process.env.JWT_SECRET ?? '').subjectHash(email('device'))}`;
     await pool.query(
       `INSERT INTO login_attempts (subject_key, failed_count, window_started_at, delay_until)
        VALUES ($1, 50, now(), now() + interval '5 minutes')`,

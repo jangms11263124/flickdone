@@ -216,7 +216,7 @@ export async function writePolicySnapshot(
 }
 
 async function main(): Promise<void> {
-  const [path] = process.argv.slice(2).filter((a) => a !== '--'); // pnpm이 '--'를 그대로 넘기는 경우
+  const path = process.argv.slice(2).find((a) => a !== '--'); // pnpm이 '--'를 그대로 넘기는 경우
   const url = process.env.DATABASE_URL;
   if (!path || !url) {
     console.error(

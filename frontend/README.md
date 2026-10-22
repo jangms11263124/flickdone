@@ -5,9 +5,15 @@
 ## 실행
 
     pnpm install                  # 저장소 루트에서 한 번
-    pnpm --filter frontend dev
+    pnpm --filter frontend dev    # http://localhost:3001 (백엔드가 3000을 씀)
     pnpm --filter frontend lint
+    pnpm --filter frontend test   # vitest
     pnpm --filter frontend build
+
+- 브라우저는 `/api/v1`을 항상 같은 출처로 부른다(백엔드에 CORS가 없고 refresh 쿠키가 SameSite=Strict).
+- **개발**: `next dev`가 `next.config.ts` rewrites로 백엔드(`API_ORIGIN`, 기본 `http://localhost:3000`)에 넘긴다.
+- **운영**: 앞단(nginx)이 `/api/v1`을 백엔드로 바로 보내고 `X-Forwarded-For`를 붙인다(백엔드 `TRUST_PROXY_HOPS`를 그에 맞춤). 운영 빌드는 기본으로 Next가 넘기지 않는다. Next 프록시는 `X-Forwarded-For`를 붙이지 않아, 거치면 백엔드가 모든 사용자를 같은 IP로 보고 IP별 가입·로그인 제한이 서비스 전체에 걸린다.
+- `API_ORIGIN`은 빌드할 때 읽힌다. 로컬에서 바꾸려면 `frontend/.env.local`에 적는다. 운영 빌드에 값을 주면 Next가 넘긴다(위 IP 문제 주의).
 
 ## 폴더 구조
 
@@ -42,3 +48,17 @@
 - 다크 모드는 `<html data-theme="dark">`로 켠다(`dark:` 접두사).
 - 글꼴은 Pretendard 서브셋 3개(`src/assets/fonts/`)를 우리 서버에서 준다.
 - 컴포넌트는 `pnpm --filter frontend exec shadcn add <이름>`으로 `src/components/ui/`에 받은 뒤, 디자인 시스템의 컴포넌트 계약(버튼은 알약형·48px 등)에 맞게 고쳐 쓴다.
+
+## API 요청·로그인 상태
+
+- 요청은 `@/lib/api`의 `apiRequest`로 한다. 성공이면 응답 본문 그대로, 실패면 `ApiError`(`status`·`code`·`message`·`details`)를 던진다(`docs/api.md` 0장·11장).
+
+      const quote = await apiRequest<Quote>(`/quotes/${quoteNo}`);
+      await apiRequest('/orders', { method: 'POST', body, idempotencyKey });
+      if (isApiError(error, 'QUOTE_EXPIRED')) { … }
+
+- 로그인 토큰은 자동으로 붙고, 만료되면 refresh를 한 번만 부른 뒤 다시 보낸다. 공개 API는 `auth: false`.
+- 로그인 상태는 `@/features/auth/hooks/use-session`의 `useSession()`(`status`: `loading`·`authenticated`·`guest`, `user.role`)으로 읽는다. 앱을 열 때 루트 레이아웃이 refresh 쿠키로 되살린다.
+- 로그인이 필요한 화면은 `@/features/auth/components/require-auth`의 `<RequireAuth roles={['CUSTOMER']}>`처럼 감싼다. 비회원이면 `/login?next=<지금 주소>`로, 역할이 맞지 않으면 그 역할의 기본 화면(`homePathFor`)으로 보낸다.
+- 로그인 후 이동은 `safeNextPath()`로 우리 사이트(같은 출처) 경로만 허용한다. 문자열로 검사하지 말고 이 함수를 쓴다(탭·줄바꿈·`\` 우회).
+- 로그아웃(`signOut`)은 서버가 refresh 쿠키를 지워야 끝난다. 실패하면 로그인 상태가 그대로이고 오류를 던지므로 화면에서 다시 시도를 안내한다. 성공하면 다른 탭도 함께 로그아웃된다.
