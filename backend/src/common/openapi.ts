@@ -21,10 +21,9 @@ export function openApiSchema(
   schema: z.ZodType,
   io: 'input' | 'output' = 'input',
 ): NonNullable<SchemaObject> {
-  return z.toJSONSchema(schema, {
-    target: 'openapi-3.0',
-    io,
-  }) as NonNullable<SchemaObject>;
+  const json = z.toJSONSchema(schema, { target: 'openapi-3.0', io });
+  // Sonar는 불필요한 단언으로 보지만, 빼면 exactOptionalPropertyTypes에서 TS2375 컴파일 오류
+  return json as NonNullable<SchemaObject>; // NOSONAR
 }
 
 /** docs/api.md 0장 에러 형식 */

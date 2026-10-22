@@ -391,7 +391,7 @@ describeIfDb('인증 API (e2e)', () => {
   it('성공한 시도가 건 거부 시간은 되돌린다 (이메일 단위)', async () => {
     await signup(email('armed')).expect(201);
     await pool.query('DELETE FROM login_attempts');
-    const emailKey = `EMAIL:${new AuthKeys(process.env.JWT_SECRET!).subjectHash(email('armed'))}`;
+    const emailKey = `EMAIL:${new AuthKeys(process.env.JWT_SECRET ?? '').subjectHash(email('armed'))}`;
     await pool.query(
       'INSERT INTO login_attempts (subject_key, failed_count, window_started_at) VALUES ($1, 9, now())',
       [emailKey],
@@ -415,7 +415,7 @@ describeIfDb('인증 API (e2e)', () => {
     const device = `${name}=${cookieValue(res, name)}`;
     await pool.query('DELETE FROM login_attempts');
     // 다른 IP들에서 이 계정을 노려 이메일 단위가 거부 중인 상태
-    const emailKey = `EMAIL:${new AuthKeys(process.env.JWT_SECRET!).subjectHash(email('device'))}`;
+    const emailKey = `EMAIL:${new AuthKeys(process.env.JWT_SECRET ?? '').subjectHash(email('device'))}`;
     await pool.query(
       `INSERT INTO login_attempts (subject_key, failed_count, window_started_at, delay_until)
        VALUES ($1, 50, now(), now() + interval '5 minutes')`,

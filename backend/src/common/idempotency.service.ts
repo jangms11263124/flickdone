@@ -178,7 +178,7 @@ export class IdempotencyService {
 
   /** 응답을 저장한다. 다른 요청이 키를 넘겨받았으면(0행) 실패 → 업무 트랜잭션 롤백 */
   private async complete(
-    db: Db | Tx,
+    db: Pick<Db, 'update'>, // 업무 트랜잭션(tx) 또는 롤백 뒤 일반 연결
     scope: IdempotencyScope,
     key: string,
     owner: string,

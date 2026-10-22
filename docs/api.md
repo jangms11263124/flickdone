@@ -692,14 +692,13 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 |---|---|---|---|
 | GET | `/admin/review-tasks` | 검토 대기 목록 | O A |
 | GET | `/admin/review-tasks/{taskId}` | 검토 건 상세 | O A |
-| POST | `/admin/review-tasks/{taskId}/assign` | 담당자 지정 | O A |
 | POST | `/admin/review-tasks/{taskId}/approve` | 승인 → `QUOTED` | O A |
 | POST | `/admin/review-tasks/{taskId}/adjust` | 품목 조정 → `QUOTED` | O A |
 | POST | `/admin/review-tasks/{taskId}/reject` | 반려 → `REJECTED` | O A |
 
 ### `GET /admin/review-tasks` — 검토 대기 목록
 
-필터: `status`, 분기 사유 코드.
+필터: `status`(생략하면 `OPEN`), `reason`(분기 사유 코드). 먼저 들어온 순. 담당자 지정 없이 운영자가 목록에서 바로 열어 처리한다(정의서 F4-01).
 
 ### `GET /admin/review-tasks/{taskId}` — 검토 건 상세
 

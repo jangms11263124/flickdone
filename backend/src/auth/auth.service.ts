@@ -149,7 +149,7 @@ export class AuthService {
       { unit: 'IP', key: `IP:${ipHash}` },
       {
         unit: 'EMAIL_IP',
-        key: `EMAIL_IP:${this.keys.subjectHash(`${email}|${ip}`)}`,
+        key: `EMAIL_IP:${this.keys.subjectHash([email, ip].join('|'))}`,
       },
       // 신뢰 기기는 이메일 단위로 막지 않고, 대신 기기 단위로 센다
       deviceId
@@ -163,8 +163,7 @@ export class AuthService {
       found?.passwordHash ?? (await dummyPasswordHash()),
     );
     if (
-      !found ||
-      !found.passwordHash ||
+      !found?.passwordHash ||
       !matched ||
       found.status !== 'ACTIVE' ||
       found.deletedAt
@@ -249,8 +248,7 @@ export class AuthService {
         .from(users)
         .where(eq(users.id, token.userId));
       if (
-        !user ||
-        user.status !== 'ACTIVE' ||
+        user?.status !== 'ACTIVE' ||
         user.deletedAt ||
         user.tokenVersion !== token.tokenVersion
       ) {
