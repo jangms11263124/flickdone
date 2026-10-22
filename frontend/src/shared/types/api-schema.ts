@@ -107,7 +107,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    get?: never;
+    get: operations['OrderQueriesController_list'];
     put?: never;
     post: operations['OrdersController_createOrder'];
     delete?: never;
@@ -123,7 +123,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    get?: never;
+    get: operations['OrderQueriesController_events'];
     put?: never;
     post: operations['OrdersController_changeStatus'];
     delete?: never;
@@ -158,6 +158,22 @@ export interface paths {
     get?: never;
     put?: never;
     post: operations['OrderPaymentsController_confirm'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/orders/{orderNo}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['OrderQueriesController_detail'];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -892,6 +908,159 @@ export interface operations {
       };
     };
   };
+  OrderQueriesController_list: {
+    parameters: {
+      query?: {
+        /** @description 직원 기본 UPCOMING(한국 날짜 오늘·이후 + 미입력), 고객/MES 기본 ALL. OVERDUE는 오늘 전, UNSPECIFIED는 미입력. 직원은 희망 납기순·미입력 마지막·동일 납기는 먼저 접수순, 고객/MES는 최신 주문순 */
+        due?: 'UPCOMING' | 'OVERDUE' | 'UNSPECIFIED' | 'ALL';
+        /** @description 직원 전용 고객 이메일 접두어 검색(예: a→ap→appr). 앞뒤 공백 제거·소문자 변환 후 해당 문자열로 시작하는 이메일을 찾음. 완성된 이메일이 아니어도 가능. %·_·!도 문자 그대로 검색. 고객/MES는 403, 빈 값·내부 공백·255자 초과는 400. 상태·납기 등 다른 필터 유지 */
+        email?: string;
+        /** @description 주문·품목 번호의 대소문자 무시 부분 검색. 공백 제거, 빈 값은 검색 안 함. %·_도 문자 그대로 */
+        q?: string;
+        /** @description 주문 생성일, 한국 시간 종료일 하루 전체 포함. 단독 지정 가능 */
+        to?: string;
+        /** @description 주문 생성일, 한국 시간 시작일 포함. 단독 지정 가능 */
+        from?: string;
+        /** @description 회원 전용. MES 요청은 403 */
+        paymentStatus?: 'UNPAID' | 'PAID' | 'REFUND_REQUESTED' | 'REFUNDED';
+        /** @description 직원 기본: RECEIVED·REVIEWING·QUEUED·PRINTING·COMPLETED. 고객/MES 기본: 전체. ALL로 상태 조건 해제 */
+        status?:
+          | 'RECEIVED'
+          | 'REVIEWING'
+          | 'QUEUED'
+          | 'PRINTING'
+          | 'COMPLETED'
+          | 'SHIPPED'
+          | 'CANCELLED'
+          | 'REJECTED'
+          | 'ALL';
+        size?: number;
+        page?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description 고객 본인/직원 전체/MES 제작 대기 진입 이력 있는 주문. 목록은 요약만, 개인정보 없음 */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json':
+            | {
+                items: {
+                  orderNo: string;
+                  /** @enum {string} */
+                  status:
+                    | 'RECEIVED'
+                    | 'REVIEWING'
+                    | 'QUEUED'
+                    | 'PRINTING'
+                    | 'COMPLETED'
+                    | 'SHIPPED'
+                    | 'CANCELLED'
+                    | 'REJECTED';
+                  remakeCount: number;
+                  /** Format: date */
+                  requestedDueDate: string | null;
+                  itemsCount: number;
+                  /** Format: date-time */
+                  createdAt: string;
+                  /** @enum {string} */
+                  paymentStatus:
+                    | 'UNPAID'
+                    | 'PAID'
+                    | 'REFUND_REQUESTED'
+                    | 'REFUNDED';
+                  chargeAmount: number;
+                  currency: string;
+                }[];
+                page: number;
+                size: number;
+                total: number;
+              }
+            | {
+                items: {
+                  orderNo: string;
+                  /** @enum {string} */
+                  status:
+                    | 'RECEIVED'
+                    | 'REVIEWING'
+                    | 'QUEUED'
+                    | 'PRINTING'
+                    | 'COMPLETED'
+                    | 'SHIPPED'
+                    | 'CANCELLED'
+                    | 'REJECTED';
+                  remakeCount: number;
+                  /** Format: date */
+                  requestedDueDate: string | null;
+                  itemsCount: number;
+                  /** Format: date-time */
+                  createdAt: string;
+                }[];
+                page: number;
+                size: number;
+                total: number;
+              };
+        };
+      };
+      /** @description VALIDATION_FAILED */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
   OrdersController_createOrder: {
     parameters: {
       query?: never;
@@ -1067,6 +1236,188 @@ export interface operations {
       };
     };
   };
+  OrderQueriesController_events: {
+    parameters: {
+      query?: {
+        size?: number;
+        page?: number;
+      };
+      header?: never;
+      path: {
+        orderNo: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description seq 오름차순, 미반영 이력도 포함. MES에는 최초 적용 QUEUED 이후만 제공하고 사유·귀책·작업자 식별자 제외 */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json':
+            | {
+                items: {
+                  seq: number;
+                  /** @enum {string|null} */
+                  fromStatus:
+                    | 'RECEIVED'
+                    | 'REVIEWING'
+                    | 'QUEUED'
+                    | 'PRINTING'
+                    | 'COMPLETED'
+                    | 'SHIPPED'
+                    | 'CANCELLED'
+                    | 'REJECTED'
+                    | null;
+                  /** @enum {string} */
+                  toStatus:
+                    | 'RECEIVED'
+                    | 'REVIEWING'
+                    | 'QUEUED'
+                    | 'PRINTING'
+                    | 'COMPLETED'
+                    | 'SHIPPED'
+                    | 'CANCELLED'
+                    | 'REJECTED';
+                  applied: boolean;
+                  /** @enum {string|null} */
+                  notAppliedReason: 'LATE' | 'DUPLICATE' | null;
+                  isRollback: boolean;
+                  rollbackItemNos: string[] | null;
+                  reason: string | null;
+                  /** @enum {string} */
+                  source: 'WEB' | 'MES';
+                  /** Format: date-time */
+                  occurredAt: string;
+                  /** Format: date-time */
+                  recordedAt: string;
+                  /** @enum {string} */
+                  actorType: 'CUSTOMER' | 'OPERATOR' | 'SYSTEM' | 'EXTERNAL';
+                  /** @enum {string|null} */
+                  fault: 'COMPANY' | 'CUSTOMER' | null;
+                  remakeChargeKrw: number | null;
+                  /** Format: date */
+                  remakeDueDate: string | null;
+                }[];
+                page: number;
+                size: number;
+                total: number;
+              }
+            | {
+                items: {
+                  seq: number;
+                  /** @enum {string|null} */
+                  fromStatus:
+                    | 'RECEIVED'
+                    | 'REVIEWING'
+                    | 'QUEUED'
+                    | 'PRINTING'
+                    | 'COMPLETED'
+                    | 'SHIPPED'
+                    | 'CANCELLED'
+                    | 'REJECTED'
+                    | null;
+                  /** @enum {string} */
+                  toStatus:
+                    | 'RECEIVED'
+                    | 'REVIEWING'
+                    | 'QUEUED'
+                    | 'PRINTING'
+                    | 'COMPLETED'
+                    | 'SHIPPED'
+                    | 'CANCELLED'
+                    | 'REJECTED';
+                  applied: boolean;
+                  /** @enum {string|null} */
+                  notAppliedReason: 'LATE' | 'DUPLICATE' | null;
+                  isRollback: boolean;
+                  rollbackItemNos: string[] | null;
+                  reason: string | null;
+                  /** @enum {string} */
+                  source: 'WEB' | 'MES';
+                  /** Format: date-time */
+                  occurredAt: string;
+                  /** Format: date-time */
+                  recordedAt: string;
+                }[];
+                page: number;
+                size: number;
+                total: number;
+              };
+        };
+      };
+      /** @description VALIDATION_FAILED */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
   OrdersController_changeStatus: {
     parameters: {
       query?: never;
@@ -1136,7 +1487,7 @@ export interface operations {
           };
         };
       };
-      /** @description 적용됨. 지금 구현된 전이는 toStatus REVIEWING·QUEUED뿐 (나머지는 주문 담당 이슈에서 추가) */
+      /** @description 적용됨. 고객은 RECEIVED·REVIEWING → CANCELLED, 운영자는 검토·제작 진행·반려(사유 필수)·취소(출력 전). 재제작 되돌림과 MES 경로는 아직 없음 */
       201: {
         headers: {
           /** @description 같은 Idempotency-Key 재요청이면 true (처음 응답을 그대로 돌려줌) */
@@ -1174,7 +1525,7 @@ export interface operations {
           };
         };
       };
-      /** @description VALIDATION_FAILED */
+      /** @description VALIDATION_FAILED (반려 사유 없음 포함) */
       400: {
         headers: {
           [name: string]: unknown;
@@ -1208,7 +1559,7 @@ export interface operations {
           };
         };
       };
-      /** @description FORBIDDEN */
+      /** @description FORBIDDEN (고객이 CANCELLED 외 요청) */
       403: {
         headers: {
           [name: string]: unknown;
@@ -1225,7 +1576,7 @@ export interface operations {
           };
         };
       };
-      /** @description NOT_FOUND */
+      /** @description NOT_FOUND (고객은 내 주문만) */
       404: {
         headers: {
           [name: string]: unknown;
@@ -1505,6 +1856,220 @@ export interface operations {
       };
       /** @description PAYMENT_ALREADY_CONFIRMED · INVALID_STATUS_TRANSITION · IDEMPOTENCY_KEY_REUSED · IDEMPOTENCY_KEY_IN_PROGRESS */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  OrderQueriesController_detail: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        orderNo: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description 품목은 구매한 제작 지시 스냅샷. 고객정보는 직원 상세에만 포함. MES는 제작 지시만 제공하며 가격·고객·내부 식별자 제외 */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json':
+            | {
+                orderNo: string;
+                /** @enum {string} */
+                status:
+                  | 'RECEIVED'
+                  | 'REVIEWING'
+                  | 'QUEUED'
+                  | 'PRINTING'
+                  | 'COMPLETED'
+                  | 'SHIPPED'
+                  | 'CANCELLED'
+                  | 'REJECTED';
+                remakeCount: number;
+                /** Format: date */
+                requestedDueDate: string | null;
+                itemsCount: number;
+                /** Format: date-time */
+                createdAt: string;
+                /** Format: date-time */
+                statusOccurredAt: string;
+                /** Format: date-time */
+                productionStartedAt: string | null;
+                /** Format: date-time */
+                printingStartedAt: string | null;
+                /** Format: date-time */
+                updatedAt: string;
+                /** @enum {string} */
+                unit: 'MM';
+                /** @enum {string} */
+                paymentStatus:
+                  | 'UNPAID'
+                  | 'PAID'
+                  | 'REFUND_REQUESTED'
+                  | 'REFUNDED';
+                chargeAmount: number;
+                currency: string;
+                quote: {
+                  quoteNo: string;
+                  revisionNo: number;
+                };
+                itemsTotal: number;
+                total: number;
+                vat: number;
+                vatRate: number;
+                leadTimeBusinessDays: number | null;
+                reviewFlags: string[];
+                /** Format: date-time */
+                dfmWarnAcknowledgedAt: string | null;
+                remakeCharge: {
+                  totalKrw: number;
+                  vatKrw: number;
+                  paidKrw: number;
+                  pending: boolean;
+                  /** Format: date */
+                  dueDate: string | null;
+                };
+                customer?: {
+                  publicId: string;
+                  name: string | null;
+                  companyName: string | null;
+                  email: string;
+                  phone: string | null;
+                };
+                items: {
+                  itemNo: string;
+                  materialCode: string;
+                  quantity: number;
+                  layerHeightMm: number;
+                  finishCodes: string[];
+                  /** @enum {string} */
+                  orientation: 'ORIGINAL' | 'X_UP' | 'Y_UP';
+                  /** Format: date */
+                  requestedDueDate: string | null;
+                  remakeCount: number;
+                  acknowledgedWarnRules: (
+                    | 'BUILD_VOLUME'
+                    | 'MESH_ERROR'
+                    | 'MIN_WALL'
+                    | 'MIN_FEATURE'
+                    | 'OVERHANG'
+                    | 'ENCLOSED_CAVITY'
+                  )[];
+                  externalRef: string | null;
+                  fileName: string | null;
+                  unitPrice: number;
+                  quantityDiscountRate: number;
+                  lineFixedCost: number;
+                  lineTotal: number;
+                  currency: string;
+                }[];
+              }
+            | {
+                orderNo: string;
+                /** @enum {string} */
+                status:
+                  | 'RECEIVED'
+                  | 'REVIEWING'
+                  | 'QUEUED'
+                  | 'PRINTING'
+                  | 'COMPLETED'
+                  | 'SHIPPED'
+                  | 'CANCELLED'
+                  | 'REJECTED';
+                remakeCount: number;
+                /** Format: date */
+                requestedDueDate: string | null;
+                itemsCount: number;
+                /** Format: date-time */
+                createdAt: string;
+                /** Format: date-time */
+                statusOccurredAt: string;
+                /** Format: date-time */
+                productionStartedAt: string | null;
+                /** Format: date-time */
+                printingStartedAt: string | null;
+                /** Format: date-time */
+                updatedAt: string;
+                /** @enum {string} */
+                unit: 'MM';
+                items: {
+                  itemNo: string;
+                  materialCode: string;
+                  quantity: number;
+                  layerHeightMm: number;
+                  finishCodes: string[];
+                  /** @enum {string} */
+                  orientation: 'ORIGINAL' | 'X_UP' | 'Y_UP';
+                  /** Format: date */
+                  requestedDueDate: string | null;
+                  remakeCount: number;
+                  acknowledgedWarnRules: (
+                    | 'BUILD_VOLUME'
+                    | 'MESH_ERROR'
+                    | 'MIN_WALL'
+                    | 'MIN_FEATURE'
+                    | 'OVERHANG'
+                    | 'ENCLOSED_CAVITY'
+                  )[];
+                  externalRef: string | null;
+                }[];
+              };
+        };
+      };
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
         headers: {
           [name: string]: unknown;
         };
