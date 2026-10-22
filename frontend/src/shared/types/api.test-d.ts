@@ -103,4 +103,12 @@ describe('API 타입 도우미', () => {
     expectTypeOf<ApiRequestBody<'/me', 'get'>>().toBeNever();
     expectTypeOf<ApiQuery<'/me', 'get'>>().toBeNever();
   });
+
+  it('쿼리: 견적 검토 큐 목록은 page·status를 받는다', () => {
+    type ReviewTaskQuery = ApiQuery<'/admin/review-tasks', 'get'>;
+    expectTypeOf<ReviewTaskQuery['page']>().toEqualTypeOf<number | undefined>();
+    expectTypeOf<ReviewTaskQuery['status']>().toEqualTypeOf<
+      'OPEN' | 'APPROVED' | 'ADJUSTED' | 'REJECTED' | undefined
+    >();
+  });
 });
