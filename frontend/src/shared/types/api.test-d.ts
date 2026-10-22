@@ -1,0 +1,106 @@
+import { describe, expectTypeOf, it } from 'vitest';
+import type {
+  ApiMethodOf,
+  ApiPath,
+  ApiQuery,
+  ApiRequestBody,
+  ApiResponse,
+  OperationResponse,
+  UnsupportedResponse,
+} from './api';
+import type { operations } from './api-schema';
+
+type ChangeStatusResponses =
+  operations['OrdersController_changeStatus']['responses'];
+
+// 지금 명세에는 202·본문 없는 성공 응답·JSON이 아닌 응답이 없어 가상의 연산으로 확인한다
+type Json<T> = {
+  headers: Record<string, unknown>;
+  content: { 'application/json': T };
+};
+type NoBody = { headers: Record<string, unknown>; content?: never };
+type FakeOperation = {
+  responses: {
+    200: Json<{ updated: true }>;
+    201: Json<{ created: true }>;
+    202: NoBody;
+    204: NoBody;
+    400: Json<{ error: { code: string } }>;
+  };
+};
+type FakePdfOperation = {
+  responses: {
+    200: {
+      headers: Record<string, unknown>;
+      content: { 'application/pdf': string };
+    };
+  };
+};
+
+// pnpm test가 실행하지 않고 TypeScript 타입 검사로 확인한다 (vitest typecheck).
+// 백엔드 명세가 바뀌어 FE가 기대하는 모양과 어긋나면 테스트가 실패한다
+describe('API 타입 도우미', () => {
+  it('경로는 /api/v1을 뺀 명세 경로', () => {
+    expectTypeOf<'/me'>().toExtend<ApiPath>();
+    expectTypeOf<'/quotes/{quoteNo}'>().toExtend<ApiPath>();
+    expectTypeOf<'/api/v1/me'>().not.toExtend<ApiPath>();
+  });
+
+  it('메서드는 그 경로에 명세가 있는 것만 쓸 수 있다', () => {
+    expectTypeOf<ApiMethodOf<'/me'>>().toEqualTypeOf<'get'>();
+    expectTypeOf<ApiMethodOf<'/quotes/{quoteNo}'>>().toEqualTypeOf<
+      'get' | 'patch'
+    >();
+
+    // @ts-expect-error /me에는 POST가 없다
+    type NoPostOnMe = ApiResponse<'/me', 'post'>;
+    // @ts-expect-error /quotes/{quoteNo}에는 POST가 없다
+    type NoPostOnQuote = ApiRequestBody<'/quotes/{quoteNo}', 'post'>;
+    // @ts-expect-error /me에는 DELETE가 없다
+    type NoDeleteOnMe = ApiQuery<'/me', 'delete'>;
+    expectTypeOf<NoPostOnMe | NoPostOnQuote | NoDeleteOnMe>().toBeNever();
+  });
+
+  it('성공 응답 본문: JSON 본문, 204는 void', () => {
+    expectTypeOf<ApiResponse<'/me', 'get'>['role']>().toEqualTypeOf<
+      'CUSTOMER' | 'OPERATOR' | 'ADMIN'
+    >();
+    expectTypeOf<ApiResponse<'/me', 'get'>['name']>().toEqualTypeOf<
+      string | null
+    >();
+    expectTypeOf<ApiResponse<'/auth/refresh', 'post'>>().toEqualTypeOf<{
+      accessToken: string;
+      expiresIn: number;
+    }>();
+    expectTypeOf<ApiResponse<'/auth/logout', 'post'>>().toEqualTypeOf<void>();
+  });
+
+  it('2xx를 모두 합친다: JSON은 그 타입, 204는 void, 그 밖은 UnsupportedResponse', () => {
+    expectTypeOf<OperationResponse<FakeOperation>>().toEqualTypeOf<
+      { updated: true } | { created: true } | UnsupportedResponse | void
+    >();
+    expectTypeOf<
+      OperationResponse<FakePdfOperation>
+    >().toEqualTypeOf<UnsupportedResponse>();
+    expectTypeOf<OperationResponse<never>>().toBeNever();
+  });
+
+  // 지금은 200(기록만)·201(적용) 본문 스키마가 같아 하나로 보이지만, 달라지면 두 타입이 합쳐진다
+  it('실제 명세: status-events POST는 200·201 본문을 합친다', () => {
+    expectTypeOf<
+      ApiResponse<'/orders/{orderNo}/status-events', 'post'>
+    >().toEqualTypeOf<
+      | ChangeStatusResponses[200]['content']['application/json']
+      | ChangeStatusResponses[201]['content']['application/json']
+    >();
+  });
+
+  it('요청 본문·쿼리 (없으면 never)', () => {
+    expectTypeOf<ApiRequestBody<'/auth/login', 'post'>>().toEqualTypeOf<{
+      email: string;
+      password: string;
+    }>();
+    expectTypeOf<ApiRequestBody<'/me', 'get'>>().toBeNever();
+    expectTypeOf<ApiQuery<'/me', 'get'>>().toBeNever();
+  });
+});
