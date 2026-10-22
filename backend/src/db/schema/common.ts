@@ -7,11 +7,7 @@ import { customType, timestamp, uuid } from 'drizzle-orm/pg-core';
 export const vector = customType<{ data: number[]; driverData: string }>({
   dataType: () => 'vector',
   toDriver: (value) => `[${value.join(',')}]`,
-  fromDriver: (value) =>
-    value
-      .slice(1, -1)
-      .split(',')
-      .map((v) => Number(v)),
+  fromDriver: (value) => value.slice(1, -1).split(',').map(Number),
 });
 
 /** 내부 PK. 값은 애플리케이션에서 UUIDv7로 생성한다 (정의서 9.1, docs/library-comparison.md) */

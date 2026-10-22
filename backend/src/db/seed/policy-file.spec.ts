@@ -10,7 +10,7 @@ describe('더미 정책 파일 → 테이블 형식', () => {
       'PER_ITEM',
       'PER_SURFACE',
     ]);
-    expect(snap.finishes[1]?.overhangMultiplier).toBe(2.0);
+    expect(snap.finishes[1]?.overhangMultiplier).toBe(2);
     expect(snap.finishes[0]?.krwPerCm2).toBe(0);
   });
 
@@ -18,7 +18,7 @@ describe('더미 정책 파일 → 테이블 형식', () => {
     const snap = toSnapshot(sample);
     expect(snap.materials[0]?.secPerLayer).toEqual({
       '0.05': 3.5,
-      '0.10': 4.0,
+      '0.10': 4,
     });
   });
 
