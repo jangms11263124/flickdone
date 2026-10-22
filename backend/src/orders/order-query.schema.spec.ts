@@ -29,6 +29,12 @@ describe('주문 조회 계약 경계', () => {
     { paymentStatus: 'UNKNOWN' },
     { due: 'PAST' },
     { q: 'a'.repeat(129) },
+    { email: '' },
+    { email: '   ' },
+    { email: 'buyer' },
+    { email: 'buyer@%example.invalid' },
+    { email: 'a'.repeat(240) + '@example.invalid' },
+    { email: ['first@example.invalid', 'second@example.invalid'] },
   ])('잘못된 조회 조건을 거절한다: %j', (input) => {
     expect(orderListQuerySchema.safeParse(input).success).toBe(false);
   });
@@ -42,6 +48,13 @@ describe('주문 조회 계약 경계', () => {
     expect(orderListQuerySchema.safeParse({ to: '2026-10-22' }).success).toBe(
       true,
     );
+  });
+  it('이메일은 가입과 같은 공백 제거·소문자 정규화를 하고 +와 _는 보존한다', () => {
+    expect(
+      orderListQuerySchema.parse({
+        email: '  Buyer+First_01@Example.INVALID  ',
+      }),
+    ).toMatchObject({ email: 'buyer+first_01@example.invalid' });
   });
   it('이력 페이지 한도도 동일하게 적용한다', () => {
     expect(orderEventQuerySchema.parse({ size: '100' })).toEqual({

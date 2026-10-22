@@ -1465,6 +1465,8 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 
 > 금액 컬럼은 모두 구매한 리비전에서 복사한다 (주문에서 다시 계산하지 않음).
 
+조회 인덱스: `orders_customer_id_idx`는 `customer_id`의 비고유 B-tree 인덱스다. 고객별 주문 조회와 회원·주문 JOIN에 사용하며, 같은 고객의 여러 주문을 허용한다.
+
 #### `order_items` — 주문 품목 (제작 지시서)
 
 | 컬럼 | 타입 | 설명 |
@@ -1490,6 +1492,8 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 | `remake_count` | int | 이 품목의 재제작 횟수 |
 | `acknowledged_warn_rules` | dfm_rule_code[] | 고객이 확인한 DFM 경고 규칙. 경고가 없으면 빈 배열 |
 | `external_ref` | varchar | 사내 파트넘버 (예비) |
+
+조회 인덱스: `order_items_order_id_idx`는 `order_id`의 비고유 B-tree 인덱스다. 주문별 품목 조회와 목록의 품목 수 계산에 사용하며, 한 주문의 여러 품목을 허용한다. 두 조회 인덱스는 `0005_order_query_indexes` 마이그레이션으로 추가한다.
 
 #### `order_status_events` — 상태 이력
 

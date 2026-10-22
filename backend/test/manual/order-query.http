@@ -5,6 +5,8 @@
 @staffToken = REPLACE_WITH_STAFF_ACCESS_TOKEN
 @serviceToken = REPLACE_WITH_PRODUCTION_READ_SERVICE_TOKEN
 @orderNo = REPLACE_WITH_ORDER_NO
+# 준비한 고객 이메일을 URL 인코딩한 값으로 교체한다(+는 %2B, @는 %40).
+@customerEmailQuery = buyer%40example.invalid
 
 ### 고객 목록: 본인 주문, 전체 상태·납기, 최신순, 요약만
 GET {{baseUrl}}/orders?page=1&size=20
@@ -35,6 +37,22 @@ Authorization: Bearer {{staffToken}}
 GET {{baseUrl}}/orders?status=ALL&due=ALL&paymentStatus=PAID
 Authorization: Bearer {{staffToken}}
 
+### 직원 고객 이메일 정확 일치: 지난 납기·종료 주문까지 포함
+GET {{baseUrl}}/orders?email={{customerEmailQuery}}&status=ALL&due=ALL
+Authorization: Bearer {{staffToken}}
+
+### 직원 이메일+번호 조합: 두 조건 모두 충족하는 주문만
+GET {{baseUrl}}/orders?email={{customerEmailQuery}}&q={{orderNo}}&status=ALL&due=ALL
+Authorization: Bearer {{staffToken}}
+
+### 고객의 이메일 필터는 본인 이메일이라도 403
+GET {{baseUrl}}/orders?email={{customerEmailQuery}}
+Authorization: Bearer {{customerToken}}
+
+### MES도 이메일 필터는 403
+GET {{baseUrl}}/orders?email={{customerEmailQuery}}
+Authorization: Bearer {{serviceToken}}
+
 ### 환불 대기 목록 (P0): 취소·반려와 과거 납기를 포함하도록 두 기본 조건 해제
 GET {{baseUrl}}/orders?status=ALL&due=ALL&paymentStatus=REFUND_REQUESTED
 Authorization: Bearer {{staffToken}}
@@ -64,6 +82,6 @@ GET {{baseUrl}}/orders/{{orderNo}}/status-events?page=1&size=20
 Authorization: Bearer {{serviceToken}}
 
 # 목록·상태 이력: 200 {items,page,size,total}, size 최대 100. 상세는 단일 객체다.
-# 상태/결제/날짜/검색/납기 조건은 AND로 조합한다. status=ALL은 납기 조건을 해제하지 않는다.
+# 상태/결제/날짜/번호 검색/이메일/납기 조건은 AND로 조합한다. status=ALL은 납기 조건을 해제하지 않는다.
 # 타인 주문·MES 범위 밖·없는 주문은 동일한 404 NOT_FOUND.
 # 쓰기 성공 뒤 상세·이력·결제 내역을 재조회한다. 과거 멱등성 응답으로 최신 상태를 덮어쓰지 않는다.

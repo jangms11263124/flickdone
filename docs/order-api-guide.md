@@ -44,9 +44,27 @@
 | paymentStatus | UNPAID / PAID / REFUND_REQUESTED / REFUNDED | 회원 전용. MES는 403                                    |
 | from / to     | YYYY-MM-DD                                  | 주문 생성일의 KST 양 끝 날짜 포함. 한쪽만 지정 가능     |
 | q             | 최대 128자                                  | 주문·품목 번호 부분 검색. 대소문자 무시, 앞뒤 공백 제거 |
+| email         | 유효한 전체 이메일, 정규화 후 최대 255자    | 직원 전용 정확 일치. 고객·MES는 403                     |
 | due           | UPCOMING / OVERDUE / UNSPECIFIED / ALL      | 납기 구분                                               |
 
 `q`의 `%`·`_`는 SQL 와일드카드가 아니라 일반 문자다. 여러 품목이 일치해도 주문은 한 번만 반환한다. 파일명·고객 이름 검색은 제공하지 않는다.
+
+`email`은 현재 회원정보의 이메일을 기준으로 해당 고객의 주문을 찾는다. 앞뒤 공백과 영문 대소문자를 무시하고, 부분 일치는 허용하지 않는다. 이름이 같아도 이메일이 다르면 구분된다. 목록 응답에는 고객 개인정보를 추가하지 않는다.
+
+- 검색어가 비어 있으면 `email` 매개변수를 생략한다. `email=`·잘못된 형식·255자 초과·같은 매개변수의 반복 전송은 400이다.
+- 조회 권한이 있는 직원이 존재하지 않는 이메일로 검색하면 200의 빈 목록을 받는다. 고객·MES는 유효한 이메일의 존재 여부와 관계없이 403이다.
+- 이메일도 나머지 필터와 AND로 적용된다. 지난 납기·취소·출고 주문까지 찾으려면 `status=ALL&due=ALL`을 함께 보낸다.
+- `+` 등의 문자가 변형되지 않도록 `URLSearchParams`로 인코딩한다.
+
+```ts
+// 직원 화면: 특정 고객의 전체 주문 이력
+const query = new URLSearchParams({
+  email: customerEmail.trim(),
+  status: 'ALL',
+  due: 'ALL',
+});
+// 기존 apiRequest를 이용해 `/orders?${query.toString()}` 호출
+```
 
 ### 역할별 기본 목록
 
@@ -74,6 +92,7 @@
 직원 미입력 납기    GET /orders?due=UNSPECIFIED
 직원 출고 이력 전체 GET /orders?status=SHIPPED&due=ALL
 직원 전체 이력      GET /orders?status=ALL&due=ALL
+직원 고객별 전체 이력 GET /orders?email=buyer%40example.invalid&status=ALL&due=ALL
 직원 환불 대기      GET /orders?status=ALL&due=ALL&paymentStatus=REFUND_REQUESTED
 직원 결제 완료 전체 GET /orders?status=ALL&due=ALL&paymentStatus=PAID
 기간·검색 조합      GET /orders?from=2026-10-22&to=2026-10-24&q=0003
@@ -156,7 +175,7 @@ PRODUCTION_READ 서비스 토큰이 필요하다. 최초 제작 대기 진입 �
 
 ## 7. 오류·검증·호출 자료
 
-- 400 VALIDATION_FAILED: 날짜 역전·존재하지 않는 날짜·페이지 범위·잘못된 enum. details.fields로 항목별 안내.
+- 400 VALIDATION_FAILED: 날짜 역전·존재하지 않는 날짜·페이지 범위·잘못된 enum·이메일 형식. details.fields로 항목별 안내.
 - 401 LOGIN_REQUIRED / UNAUTHORIZED: 공통 로그인·토큰 갱신 처리.
 - 403 FORBIDDEN: 역할·scope 등 권한 부족.
 - 404 NOT_FOUND: 없음·타인 주문·MES 범위 밖을 구분하지 않음.
@@ -165,3 +184,5 @@ PRODUCTION_READ 서비스 토큰이 필요하다. 최초 제작 대기 진입 �
 [조회 호출 예시](../backend/test/manual/order-query.http) · [주문·결제 전체 호출 예시](../backend/test/manual/order-payment-flow.http)
 
 조회 API는 실제 JWT·HTTP·일회용 PostgreSQL에서 검증했다. 확정 견적·일부 특수 상태는 fixture를 사용하므로 실제 업로드→DFM→견적 확정·브라우저 화면 전체가 검증됐다는 뜻은 아니다. 실제 요청·응답 필드와 역할별 형태는 해당 빌드의 OpenAPI를 확인한다.
+
+개발 DB의 조회 인덱스는 백엔드 담당자가 `0005_order_query_indexes` 마이그레이션을 적용한다. [적용·확인 절차](../backend/README.md#주문-조회-인덱스-적용)를 참고한다.

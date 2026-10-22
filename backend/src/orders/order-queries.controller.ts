@@ -60,6 +60,13 @@ export class OrderQueriesController {
       '주문·품목 번호의 대소문자 무시 부분 검색. 공백 제거, 빈 값은 검색 안 함. %·_도 문자 그대로',
   })
   @ApiQuery({
+    name: 'email',
+    required: false,
+    schema: { type: 'string', format: 'email', maxLength: 255 },
+    description:
+      '직원 전용 고객 이메일 정확 일치. 앞뒤 공백 제거·소문자 변환. 고객/MES는 403, 빈 값·잘못된 형식은 400. 상태·납기 등 다른 필터는 유지',
+  })
+  @ApiQuery({
     name: 'due',
     required: false,
     enum: ['UPCOMING', 'OVERDUE', 'UNSPECIFIED', 'ALL'],

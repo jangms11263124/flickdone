@@ -175,7 +175,20 @@ export class OrderQueryService {
       ...this.dateFilters(query),
       this.dueFilter(query.due ?? (staff ? 'UPCOMING' : 'ALL')),
       this.searchFilter(query.q),
+      this.emailFilter(staff, query.email),
     );
+  }
+
+  private emailFilter(staff: boolean, email: string | undefined) {
+    if (email === undefined) return undefined;
+    if (!staff)
+      throw new ApiError(
+        HttpStatus.FORBIDDEN,
+        'FORBIDDEN',
+        '고객 이메일 검색은 직원 전용입니다',
+      );
+    // 입력만 정규화하고 컬럼은 그대로 비교해 기존 UNIQUE 인덱스를 사용한다.
+    return eq(users.email, email);
   }
 
   private statusFilter(staff: boolean, query: OrderListQuery) {
@@ -260,25 +273,34 @@ export class OrderQueryService {
     const match = this.filters(actor, query);
     return this.db.transaction(
       async (tx) => {
-        const rows = await tx
+        const pageQuery = tx
           .select(actor.kind === 'SERVICE' ? baseSummary : memberSummary)
           .from(orders)
           .innerJoin(
             quoteRevisions,
             eq(quoteRevisions.id, orders.quoteRevisionId),
           )
+          .$dynamic();
+        const pageSource = query.email
+          ? pageQuery.innerJoin(users, eq(users.id, orders.customerId))
+          : pageQuery;
+        const rows = await pageSource
           .where(match)
           .orderBy(...sort)
           .limit(query.size)
           .offset((query.page - 1) * query.size);
-        const [aggregate] = await tx
+        const countQuery = tx
           .select({ total: count() })
           .from(orders)
           .innerJoin(
             quoteRevisions,
             eq(quoteRevisions.id, orders.quoteRevisionId),
           )
-          .where(match);
+          .$dynamic();
+        const countSource = query.email
+          ? countQuery.innerJoin(users, eq(users.id, orders.customerId))
+          : countQuery;
+        const [aggregate] = await countSource.where(match);
         return orderListResponseSchema.parse({
           items: rows.map((row) => {
             const base = { ...row, createdAt: row.createdAt.toISOString() };

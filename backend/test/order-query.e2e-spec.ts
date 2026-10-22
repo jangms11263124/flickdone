@@ -343,6 +343,151 @@ describe('Jira 42 주문 목록·상세·상태 이력 실제 인증·DB 조회'
     ).toBe(2);
   });
 
+  it.each(['OPERATOR', 'ADMIN'] as const)(
+    '%s는 동명이인과 관계없이 정규화한 이메일로 정확히 검색하고 다른 필터와 함께 적용한다',
+    async (role) => {
+      const staff = await registerAndLogin(context, role);
+      const first = await fixture();
+      const second = await fixture(first.customer);
+      const other = await fixture();
+      const email = 'buyer+first_01@example.invalid';
+      await context.db
+        .update(s.users)
+        .set({ name: '홍길동', email })
+        .where(eq(s.users.id, first.customer.user.id));
+      await context.db
+        .update(s.users)
+        .set({ name: '홍길동', email: 'buyer+firsta01@example.invalid' })
+        .where(eq(s.users.id, other.customer.user.id));
+      const query = `?email=${encodeURIComponent('  ' + email.toUpperCase() + '  ')}`;
+      const filtered = orderListResponseSchema.parse(
+        (await get(query, staff.authorization).expect(200)).body,
+      );
+      expect(filtered.items.map((item) => item.orderNo)).toEqual([
+        first.order.orderNo,
+        second.order.orderNo,
+      ]);
+      expect(filtered.total).toBe(2);
+      expect(filtered.items[0]).not.toHaveProperty('customer');
+      expect(JSON.stringify(filtered)).not.toContain(email);
+      const page = orderListResponseSchema.parse(
+        (await get(query + '&page=2&size=1', staff.authorization).expect(200))
+          .body,
+      );
+      expect(page.total).toBe(2);
+      expect(page.items.map((item) => item.orderNo)).toEqual([
+        second.order.orderNo,
+      ]);
+      const byNumber = orderListResponseSchema.parse(
+        (
+          await get(
+            query + `&q=${encodeURIComponent(first.order.orderNo)}`,
+            staff.authorization,
+          ).expect(200)
+        ).body,
+      );
+      expect(byNumber.items.map((item) => item.orderNo)).toEqual([
+        first.order.orderNo,
+      ]);
+      for (const extra of [
+        `&q=${other.order.orderNo}`,
+        '&paymentStatus=PAID',
+        '&from=2999-01-01',
+      ])
+        expect(
+          orderListResponseSchema.parse(
+            (await get(query + extra, staff.authorization).expect(200)).body,
+          ).total,
+        ).toBe(0);
+      for (const input of [
+        'missing@example.invalid',
+        'first_01@example.invalid',
+      ])
+        expect(
+          orderListResponseSchema.parse(
+            (
+              await get(
+                `?email=${encodeURIComponent(input)}`,
+                staff.authorization,
+              ).expect(200)
+            ).body,
+          ),
+        ).toMatchObject({ items: [], total: 0 });
+      expect(
+        orderListResponseSchema.parse(
+          (
+            await get(
+              `?q=${encodeURIComponent('홍길동')}`,
+              staff.authorization,
+            ).expect(200)
+          ).body,
+        ).total,
+      ).toBe(0);
+      await context.db
+        .update(s.orders)
+        .set({ status: 'CANCELLED' })
+        .where(eq(s.orders.id, second.order.id));
+      await pool().query(
+        'UPDATE quote_revisions SET requested_due_date=$1::date WHERE id=$2',
+        [await koreanDay(-1), second.quote.revision.id],
+      );
+      expect(
+        orderListResponseSchema.parse(
+          (await get(query, staff.authorization).expect(200)).body,
+        ).total,
+      ).toBe(1);
+      expect(
+        orderListResponseSchema.parse(
+          (
+            await get(
+              query + '&status=ALL&due=ALL',
+              staff.authorization,
+            ).expect(200)
+          ).body,
+        ).total,
+      ).toBe(2);
+    },
+  );
+
+  it('고객과 MES는 존재하는 이메일과 없는 이메일 모두 검색할 수 없다', async () => {
+    const f = await fixture();
+    const client = await service();
+    for (const authorization of [
+      f.customer.authorization,
+      client.authorization,
+    ])
+      for (const email of [f.customer.user.email, 'missing@example.invalid'])
+        expectError(
+          await get(`?email=${encodeURIComponent(email)}`, authorization),
+          403,
+          'FORBIDDEN',
+        );
+    expectError(
+      await get(`?email=${encodeURIComponent(f.customer.user.email)}`),
+      401,
+      'LOGIN_REQUIRED',
+    );
+  });
+
+  it('잘못된 이메일·빈 값·중복 이메일 매개변수는 조회 범위를 넓히지 않고 거절한다', async () => {
+    const staff = await registerAndLogin(context, 'OPERATOR');
+    await fixture();
+    for (const query of [
+      '?email=',
+      '?email=%20%20',
+      '?email=buyer',
+      '?email=buyer%40%25example.invalid',
+      '?email=buyer%2Bfirst%2501%40example.invalid',
+      `?email=${'a'.repeat(240)}%40example.invalid`,
+      '?email=first%40example.invalid&email=second%40example.invalid',
+    ])
+      expectError(
+        await get(query, staff.authorization),
+        400,
+        'VALIDATION_FAILED',
+      );
+  });
+
   it('상태와 결제 상태 필터를 함께 적용한다', async () => {
     const f = await fixture();
     const staff = await registerAndLogin(context, 'OPERATOR');
@@ -782,6 +927,7 @@ describe('Jira 42 주문 목록·상세·상태 이력 실제 인증·DB 조회'
         'from',
         'to',
         'q',
+        'email',
         'due',
       ]),
     );

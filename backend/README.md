@@ -17,16 +17,38 @@ pnpm --filter backend start:dev                # http://localhost:3000/api/v1/he
 DB 구성과 종료 방법은 [로컬 환경 안내](../infra/README.md)를 따릅니다.
 Drizzle 명령도 Nest와 같이 `backend/.env`, 루트 `.env` 순서로 값을 읽습니다.
 
+## 주문 조회 인덱스 적용
+
+`0005_order_query_indexes`는 `orders(customer_id)`와 `order_items(order_id)`에 비고유 B-tree 인덱스를 추가합니다. 기존 데이터를 유지하며, 같은 고객의 여러 주문과 한 주문의 여러 품목을 허용합니다. 이메일의 UNIQUE 인덱스는 기존 것을 사용합니다.
+
+실제 개발 DB의 `DATABASE_URL`을 설정한 환경에서, 저장소 루트의 아래 명령으로 적용합니다. 명령은 해당 환경변수가 가리키는 DB에 적용되므로 대상 환경을 먼저 확인합니다. 이미 전달된 환경변수가 우선하고, 파일은 `backend/.env`·루트 `.env` 순서입니다. Docker 안에서 실행한다면 마이그레이션을 실행하는 컨테이너에 연결 설정을 전달합니다.
+
+```bash
+pnpm --filter backend db:migrate
+```
+
+Drizzle은 적용 이력을 기록하므로 같은 명령을 다시 실행해도 이 마이그레이션을 중복 적용하지 않습니다. DB에 연결한 SQL 도구에서 다음 두 인덱스를 확인합니다.
+
+```sql
+SELECT tablename, indexname, indexdef
+FROM pg_indexes
+WHERE schemaname = 'public'
+  AND indexname IN ('orders_customer_id_idx', 'order_items_order_id_idx')
+ORDER BY indexname;
+```
+
+이메일 검색은 직원 권한으로 `GET /api/v1/orders?email=buyer%40example.invalid&status=ALL&due=ALL`을 호출합니다. 실제 등록된 테스트 고객의 이메일로 바꾸고 URL 인코딩합니다. 개발 환경 구성은 [로컬 환경 안내](../infra/README.md), 조회 계약은 [프론트 연동 가이드](../docs/order-api-guide.md)를 따릅니다.
+
 ## 자주 쓰는 명령
 
-| 명령 | 설명 |
-|---|---|
-| `pnpm --filter backend lint` | ESLint(+Prettier) |
-| `pnpm --filter backend test` | 단위 테스트 (DB 불필요) |
-| `pnpm --filter backend test:e2e` | 통합 테스트. `DATABASE_URL`이 있을 때만 실행 |
-| `pnpm --filter backend db:generate` | 스키마(`src/db/schema`) 변경 → `drizzle/` 마이그레이션 생성 |
-| `pnpm --filter backend db:migrate` | 마이그레이션 적용 |
-| `pnpm --filter backend openapi:export` | OpenAPI 문서를 `docs/openapi.json`으로 내보내기 (서버 실행 중엔 `/api/docs`에서 바로 봄) |
+| 명령                                                  | 설명                                                                                                       |
+| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `pnpm --filter backend lint`                          | ESLint(+Prettier)                                                                                          |
+| `pnpm --filter backend test`                          | 단위 테스트 (DB 불필요)                                                                                    |
+| `pnpm --filter backend test:e2e`                      | 통합 테스트. `DATABASE_URL`이 있을 때만 실행                                                               |
+| `pnpm --filter backend db:generate`                   | 스키마(`src/db/schema`) 변경 → `drizzle/` 마이그레이션 생성                                                |
+| `pnpm --filter backend db:migrate`                    | 마이그레이션 적용                                                                                          |
+| `pnpm --filter backend openapi:export`                | OpenAPI 문서를 `docs/openapi.json`으로 내보내기 (서버 실행 중엔 `/api/docs`에서 바로 봄)                   |
 | `pnpm --filter backend db:seed <pricing_policy.json>` | 더미 정책 파일을 첫 정책 버전으로 가져오기(마스터·정책 설정·`pricing_policies`). 같은 버전이 있으면 건너뜀 |
 
 ## 구조

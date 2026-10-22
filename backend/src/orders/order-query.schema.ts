@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { normalizeEmail } from '../auth/auth-crypto';
 import {
   actorType,
   dfmRuleCode,
@@ -12,7 +13,7 @@ import {
 
 const pageInteger = z
   .string()
-  .regex(/^[1-9][0-9]{0,15}$/)
+  .regex(/^[1-9]\d{0,15}$/)
   .transform(Number)
   .pipe(z.int().positive());
 const paging = {
@@ -33,6 +34,11 @@ export const orderListQuerySchema = z
     from: calendarDate.optional(),
     to: calendarDate.optional(),
     q: z.string().trim().max(128).optional(),
+    email: z
+      .string()
+      .transform(normalizeEmail)
+      .pipe(z.email().max(255))
+      .optional(),
     due: z.enum(['UPCOMING', 'OVERDUE', 'UNSPECIFIED', 'ALL']).optional(),
   })
   .superRefine((value, context) => {
