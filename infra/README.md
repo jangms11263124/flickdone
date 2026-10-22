@@ -43,6 +43,59 @@ pnpm --filter backend start:dev
 
 테이블·관계·인덱스 설계는 [ERD 설계서](../docs/erd.md), 주문 조회·이메일 접두어 인덱스(`0005_order_query_indexes`·`0006_email_prefix_index`)의 적용·확인은 [백엔드 마이그레이션 안내](../backend/README.md#주문-조회-인덱스-적용)를 따릅니다.
 
+## AI·주문 통합 테스트의 DB 분리
+
+일반 개발과 AI 연동은 위의 공통 PostgreSQL을 사용합니다.
+AI 전용 Compose 파일이나 별도 컨테이너를 추가하지 않습니다.
+테스트 데이터는 같은 인스턴스 안의 일회용 DB로 분리합니다.
+
+```text
+공통 PostgreSQL
+├─ 개발 DB: 일반 개발·연동용
+└─ order_review_test_<무작위 ID>: 통합 테스트용, 종료 후 삭제
+```
+
+### 실행 전 확인
+
+- 루트 `.env`의 `DATABASE_URL`은 공통 컨테이너를 가리켜야 합니다.
+  DB 이름·계정·비밀번호는 `POSTGRES_DB`·`POSTGRES_USER`·`POSTGRES_PASSWORD`와,
+  포트는 `POSTGRES_PORT`와 맞춥니다. Qwen 설정은 변경하지 않습니다.
+- 테스트 도우미는 `localhost`·`127.0.0.1`·`[::1]`만 허용합니다.
+  운영·공유 원격 DB에 실행하지 않습니다.
+- 접속 계정에는 테스트 DB 생성 권한(`CREATEDB` 또는 관리자 권한)이 필요합니다.
+  도우미가 만든 DB에서 vector 확장과 테이블 마이그레이션을 적용할 수 있어야 합니다.
+- 기존 볼륨의 계정·비밀번호는 `.env`만 수정해도 바뀌지 않습니다.
+  접속이 실패하면 최초 생성 때 사용한 설정과 실제 DB 계정을 확인합니다.
+  이를 해결하려고 기존 볼륨을 삭제하거나 `down -v`를 실행하지 않습니다.
+
+### 실행 방법
+
+공통 DB를 실행한 뒤 프로젝트 루트에서 아래 명령을 각각 실행합니다.
+
+```powershell
+pnpm --dir backend test:ai-integration
+pnpm --dir backend exec node --env-file=../.env node_modules/jest/bin/jest.js --config ./test/jest-e2e.json --runInBand --runTestsByPath test/order-workflow.e2e-spec.ts
+```
+
+첫 명령은 AI 제안 → 고객 옵션 반영 → PostgreSQL 저장 흐름을 검증합니다.
+실제 PostgreSQL을 사용하지만 모델 응답은 테스트 대역이므로 Qwen 호출·해석 정확도 평가는 포함하지 않습니다.
+두 번째 명령은 같은 테스트 DB 도우미를 사용하는 주문·결제·제작 대기 흐름을 검증합니다.
+전체 E2E 테스트가 모두 같은 격리 방식을 쓴다는 뜻은 아닙니다.
+
+### 생성·마이그레이션·정리 과정
+
+`backend/test/support/local-test-database.ts`의 `createLocalTestDatabase()`가
+매번 새 이름으로 DB를 만들고 vector 확장과 `backend/drizzle/*.sql`을 적용합니다.
+AI 테스트는 이 DB를 Drizzle provider에 연결해 개발 DB와 데이터를 구분합니다.
+테스트의 종료 처리에서 연결을 닫고 자신이 만든 DB를 삭제합니다.
+따라서 테스트를 위해 개발 DB에 수동 마이그레이션하거나 테스트 테이블을 비울 필요가 없습니다.
+
+프로세스를 강제 종료하면 종료 처리가 실행되지 않아 테스트 DB가 남을 수 있습니다.
+이 경우 공통 DB에 접속해 `pg_database`에서 `order_review_test_` 접두사의 DB를 조회하고,
+실행 중인 테스트가 없는지·본인이 만든 DB인지 확인한 뒤 해당 DB만 정리합니다.
+접두사만 보고 일괄 삭제하거나 개발 DB·볼륨을 초기화하지 않습니다.
+
+
 ## 종료
 
 ```powershell
