@@ -75,9 +75,9 @@ function credentials(): { baseUrl: string; key: string; model: string } {
 export class QwenProvider implements ModelProvider {
   readonly enabled: boolean;
   calls = 0;
-  private config: ReturnType<typeof credentials> | null;
+  private readonly config: ReturnType<typeof credentials> | null;
   private active = 0;
-  private maxCalls: number;
+  private readonly maxCalls: number;
   constructor(
     enabled = process.env.AI_MVP_ENABLE_MODEL === '1',
     maxCalls = Number(process.env.AI_MVP_MAX_MODEL_CALLS ?? 80),
@@ -167,23 +167,27 @@ export class QwenProvider implements ModelProvider {
       4000,
     );
     const matches = [...result.rawOutput.matchAll(/===PAGE_(\d+)===/g)];
-    const pages = matches.length
-      ? matches.map((match, index) => ({
-          page: Number(match[1]),
-          text: result.rawOutput
-            .slice(
-              (match.index ?? 0) + match[0].length,
-              matches[index + 1]?.index ?? result.rawOutput.length,
-            )
-            .trim(),
-        }))
-      : images.length === 1
-        ? [{ page: images[0].page, text: result.rawOutput.trim() }]
-        : [];
+    let pages: { page: number; text: string }[] = [];
+    if (matches.length) {
+      pages = matches.map((match, index) => ({
+        page: Number(match[1]),
+        text: result.rawOutput
+          .slice(
+            (match.index ?? 0) + match[0].length,
+            matches[index + 1]?.index ?? result.rawOutput.length,
+          )
+          .trim(),
+      }));
+    } else if (images.length === 1) {
+      pages = [{ page: images[0].page, text: result.rawOutput.trim() }];
+    }
     const enriched = pages.map((page) => {
       const axes = ['X', 'Y', 'Z'].map((axis) => [
         ...page.text.matchAll(
-          new RegExp(`\\b${axis}\\s*[:=]?\\s*(\\d+(?:\\.\\d+)?)\\s*mm`, 'gi'),
+          new RegExp(
+            String.raw`\b${axis}\s*[:=]?\s*(\d+(?:\.\d+)?)\s*mm`,
+            'gi',
+          ),
         ),
       ]);
       if (axes.some((axis) => axis.length !== 1))

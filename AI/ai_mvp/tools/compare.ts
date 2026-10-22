@@ -5,6 +5,7 @@ import { ROOT } from '../src/assets.js';
 import { defaultRun, scoreRun } from './score.js';
 import { isRubricVersion } from './rubric.js';
 import type { Score } from './eval-types.js';
+import { compareText } from './ordering.js';
 
 const baseline = resolve(ROOT, 'evaluation/reports/2026-10-20/baseline');
 const out = process.argv[2] ? resolve(process.argv[2]) : defaultRun();
@@ -23,8 +24,8 @@ const { scores: before, summary: beforeSummary } = scoreRun(
   rubric,
 );
 assert.deepEqual(
-  before.map((s) => s.case_id).sort(),
-  after.map((s) => s.case_id).sort(),
+  before.map((s) => s.case_id).sort(compareText),
+  after.map((s) => s.case_id).sort(compareText),
   '전체 동일 사례만 비교할 수 있습니다.',
 );
 const manifest = load<{ status: string; sourcesUnchanged: boolean }>(

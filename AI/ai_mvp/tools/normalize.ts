@@ -4,6 +4,7 @@ import { rawSchema, policy } from '../src/assets.js';
 import { validDate } from '../src/validation.js';
 import type { Extraction } from '../src/contracts.js';
 import type { CaseInput, Gold, Normalized } from './eval-types.js';
+import { compareText } from './ordering.js';
 
 // Historical normalization used int64, unlike the runtime's quantity cap.
 const historicalSchema = structuredClone(rawSchema);
@@ -137,8 +138,8 @@ export function normalize(raw: string, input: CaseInput): Normalized {
       material: item.material,
       quantity: item.quantity,
       finishes_mode: f.mode,
-      requested_finishes: [...f.codes].sort(),
-      applied_finishes: applied.sort(),
+      requested_finishes: f.codes.toSorted(compareText),
+      applied_finishes: applied.toSorted(compareText),
       requested_layer_height_mm: requested,
       effective_layer_height_mm: effective,
       layer_height_source: source,

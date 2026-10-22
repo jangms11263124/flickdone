@@ -166,10 +166,10 @@ export function parseExtraction(
       !item.finishes.codes.length &&
       Object.values(aliases.finishes)
         .flat()
-        .some((name) =>
-          compact(item.raw_fields.finishes ?? '').includes(
-            compact(String(name)),
-          ),
+        .some(
+          (name) =>
+            typeof name === 'string' &&
+            compact(item.raw_fields.finishes ?? '').includes(compact(name)),
         )
     )
       throw new AppError(

@@ -385,7 +385,13 @@ el('read-spec').onclick = () =>
       throw new Error('사양서는 20MB 이하로 선택해주세요.');
     const base64 = await new Promise<string>((resolve, reject) => {
       const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result).split(',')[1]);
+      reader.onload = () => {
+        if (typeof reader.result !== 'string') {
+          reject(new Error('파일을 읽을 수 없습니다.'));
+          return;
+        }
+        resolve(reader.result.split(',')[1]);
+      };
       reader.onerror = () => reject(new Error('파일을 읽을 수 없습니다.'));
       reader.readAsDataURL(file);
     });
@@ -409,7 +415,7 @@ await act(async () => {
     label.prepend(checkbox);
     el('files').append(label);
   }
-  const linked = new URL(window.location.href).searchParams.get('quoteNo');
+  const linked = new URL(globalThis.location.href).searchParams.get('quoteNo');
   const previous =
     linked && /^Q-\d{6}-\d{4,}$/.test(linked)
       ? linked

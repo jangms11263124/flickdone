@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { ROOT, DATASET } from '../src/assets.js';
 import { readJsonl } from './dataset.js';
 import type { GoldRow, ResponseRow, Score } from './eval-types.js';
+import { compareText } from './ordering.js';
 
 const reports = resolve(ROOT, 'evaluation/reports/2026-10-20');
 const readJson = <T>(path: string): T =>
@@ -21,13 +22,13 @@ export function archiveMetrics() {
         resolve(reports, name, 'responses.jsonl'),
       );
       assert.deepEqual(
-        scores.map((s) => s.case_id).sort(),
-        gold.map((g) => g.case_id).sort(),
+        scores.map((s) => s.case_id).sort(compareText),
+        gold.map((g) => g.case_id).sort(compareText),
         'Metrics require the complete gold case set',
       );
       assert.deepEqual(
-        rows.map((r) => r.case_id).sort(),
-        gold.map((g) => g.case_id).sort(),
+        rows.map((r) => r.case_id).sort(compareText),
+        gold.map((g) => g.case_id).sort(compareText),
         'Latency records must cover the same cases',
       );
       const byId = new Map(scores.map((score) => [score.case_id, score]));

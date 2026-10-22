@@ -1,6 +1,7 @@
 /** Versioned automatic rubric. The legacy path only reproduces frozen evidence. */
 import type { Field } from '../src/contracts.js';
 import { checkQuestion, type QuestionCheck } from './question-check.js';
+import { compareText } from './ordering.js';
 import type {
   CaseInput,
   Gold,
@@ -59,7 +60,7 @@ const modelValues = (x: NormalItem): Values => ({
   file_ref: x.file_ref,
   material: x.material,
   quantity: x.quantity,
-  finishes: [x.finishes_mode, [...x.requested_finishes].sort()],
+  finishes: [x.finishes_mode, x.requested_finishes.toSorted(compareText)],
   due: [x.due_mode, x.due_date],
   layer_height_mm: x.requested_layer_height_mm,
 });
@@ -67,7 +68,7 @@ const goldValues = (g: GoldLine): Values => ({
   file_ref: g.file_ref,
   material: g.material,
   quantity: g.quantity,
-  finishes: [g.finishes.mode, [...g.finishes.codes].sort()],
+  finishes: [g.finishes.mode, g.finishes.codes.toSorted(compareText)],
   due: [g.due.mode, g.due.date],
   layer_height_mm: g.layer_height_mm,
 });
@@ -258,7 +259,10 @@ export function scoreRequest(
         correct:
           x.effective_layer_height_mm === s.effective_layer_height_mm &&
           x.layer_height_source === s.layer_height_source &&
-          equal([...x.applied_finishes].sort(), [...s.applied_finishes].sort()),
+          equal(
+            x.applied_finishes.toSorted(compareText),
+            s.applied_finishes.toSorted(compareText),
+          ),
         pred: [
           x.effective_layer_height_mm,
           x.layer_height_source,
@@ -463,8 +467,8 @@ export function scoreRequest(
     });
   }
   if (out.reask.length) out.fail_reasons.push('unnecessary_question');
-  out.fail_reasons = [...new Set(out.fail_reasons)].sort();
-  out.critical = [...new Set(out.critical)].sort();
+  out.fail_reasons = [...new Set(out.fail_reasons)].sort(compareText);
+  out.critical = [...new Set(out.critical)].sort(compareText);
   out.result = out.fail_reasons.length
     ? 'FAIL'
     : out.pending.length

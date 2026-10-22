@@ -11,7 +11,6 @@ import {
   type RawItem,
   type FileRef,
   type Interpretation,
-  type Item,
   type ModelProvider,
   type Options,
   type Question,
@@ -33,7 +32,7 @@ import { Store } from './store.js';
 export class IntakeService {
   readonly store: Store;
   readonly provider: ModelProvider;
-  private busy = new Set<string>();
+  private readonly busy = new Set<string>();
   constructor(store: Store, provider: ModelProvider) {
     this.store = store;
     this.provider = provider;
@@ -65,7 +64,7 @@ export class IntakeService {
       day: '2-digit',
     })
       .format(new Date())
-      .replace(/[^0-9]/g, '');
+      .replace(/\D/g, '');
     const draft: Draft = {
       quoteNo: this.store.nextNo(day),
       draftVersion: 1,

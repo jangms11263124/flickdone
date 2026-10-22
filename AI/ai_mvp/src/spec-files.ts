@@ -42,10 +42,10 @@ export async function prepareSpec(
   const fileId = 'fil_spec_' + randomUUID();
   const dir = resolve(ROOT, 'data/specs', fileId);
   await mkdir(dir, { recursive: true });
-  const path = resolve(
-    dir,
-    isPdf ? 'source.pdf' : isPng ? 'source.png' : 'source.jpg',
-  );
+  let sourceName = 'source.jpg';
+  if (isPdf) sourceName = 'source.pdf';
+  else if (isPng) sourceName = 'source.png';
+  const path = resolve(dir, sourceName);
   await writeFile(path, bytes);
   if (!isPdf)
     return {

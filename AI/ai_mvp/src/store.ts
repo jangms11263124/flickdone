@@ -1,8 +1,8 @@
 import { DatabaseSync } from 'node:sqlite';
 import { AppError, type Draft } from './contracts.js';
 
-export function mask(value: unknown): string {
-  return String(value ?? '')
+export function mask(value: string | null | undefined): string {
+  return (value ?? '')
     .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[EMAIL]')
     .replace(/(?:\+82[- .]?)?0?1[016789][- .]?\d{3,4}[- .]?\d{4}/g, '[PHONE]')
     .replace(/https?:\/\/[^\s"<>]+/g, '[URL]')

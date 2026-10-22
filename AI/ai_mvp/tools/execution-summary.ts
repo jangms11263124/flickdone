@@ -1,15 +1,10 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-export function executionSummary(
-  directory: string,
+function plannedCaseIds(
+  manifest: Record<string, unknown>,
   datasetIds: string[],
-  executedIds: string[],
-) {
-  const path = resolve(directory, 'manifest.json');
-  const manifest: Record<string, unknown> = existsSync(path)
-    ? (JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>)
-    : {};
+): string[] {
   const ids = manifest.caseIds;
   if (
     ids !== undefined &&
@@ -28,6 +23,30 @@ export function executionSummary(
     manifest.expectedCases !== plannedIds.length
   )
     throw new Error('Manifest expectedCases and caseIds do not agree');
+  return plannedIds;
+}
+
+function completionStatus(
+  sourceChanged: boolean,
+  complete: boolean,
+  status: string | null,
+): string {
+  if (sourceChanged) return 'INVALID_SOURCE_CHANGED';
+  if (complete) return 'COMPLETED';
+  if (status === 'RUNNING') return 'RUNNING';
+  return 'INCOMPLETE';
+}
+
+export function executionSummary(
+  directory: string,
+  datasetIds: string[],
+  executedIds: string[],
+) {
+  const path = resolve(directory, 'manifest.json');
+  const manifest: Record<string, unknown> = existsSync(path)
+    ? (JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>)
+    : {};
+  const plannedIds = plannedCaseIds(manifest, datasetIds);
   if (executedIds.some((id) => !plannedIds.includes(id)))
     throw new Error('Response case ID is outside the evaluation plan');
   const missing = plannedIds.filter((id) => !executedIds.includes(id));
@@ -44,13 +63,7 @@ export function executionSummary(
     not_executed_cases: missing.length,
     planned_case_ids: plannedIds,
     not_executed_case_ids: missing,
-    completion_status: sourceChanged
-      ? 'INVALID_SOURCE_CHANGED'
-      : complete
-        ? 'COMPLETED'
-        : status === 'RUNNING'
-          ? 'RUNNING'
-          : 'INCOMPLETE',
+    completion_status: completionStatus(sourceChanged, complete, status),
     manifest_status: status,
     stop_reason:
       typeof manifest.stopReason === 'string' ? manifest.stopReason : null,
@@ -59,6 +72,6 @@ export function executionSummary(
         ? 'FULL_DATASET'
         : 'SELECTED_CASES',
     full_dataset_cases: datasetIds.length,
-    plan_source: ids === undefined ? 'DATASET' : 'MANIFEST',
+    plan_source: manifest.caseIds === undefined ? 'DATASET' : 'MANIFEST',
   };
 }

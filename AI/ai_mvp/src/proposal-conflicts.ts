@@ -8,6 +8,29 @@ const optionGroup = (value: Options): Partial<Options> => ({
   finishCodes: [...value.finishCodes],
   layerHeightMm: value.layerHeightMm,
 });
+
+function hasUnsupportedLayerHeight(
+  options: Options,
+  material: ReturnType<typeof getMaterial> | null,
+): boolean {
+  const height = options.layerHeightMm;
+  if (height === null) return false;
+  if (!Number.isFinite(height) || height <= 0) return true;
+  return material
+    ? !Object.keys(material.sec_per_layer).some(
+        (value) => Number(value) === height,
+      )
+    : false;
+}
+
+function supportedLayerHeight(
+  current: number | null,
+  heights: number[],
+): number {
+  if (current !== null && heights.includes(current)) return current;
+  if (heights.includes(0.1)) return 0.1;
+  return heights[0];
+}
 /** Hold the entire coupled change; each alternative is validated as a whole. */
 export function holdConflictingOptions(
   suggestion: Suggestion,
@@ -43,35 +66,21 @@ export function holdConflictingOptions(
     )
   )
     conflict.fields.push('finishes');
-  if (
-    combined.layerHeightMm !== null &&
-    (!Number.isFinite(combined.layerHeightMm) ||
-      combined.layerHeightMm <= 0 ||
-      (material &&
-        !Object.keys(material.sec_per_layer).some(
-          (height) => Number(height) === combined.layerHeightMm,
-        )))
-  )
+  if (hasUnsupportedLayerHeight(combined, material))
     conflict.fields.push('layer_height_mm');
   if (!conflict.fields.length) conflict.fields.push('finishes');
   if (material) {
     const heights = Object.keys(material.sec_per_layer).map(Number);
-    const supported = policy.finishes.map((finish) => finish.code);
+    const supported = new Set(policy.finishes.map((finish) => finish.code));
     const adjusted: Options = {
       ...combined,
       finishCodes: [...new Set(combined.finishCodes)].filter(
         (code) =>
-          supported.includes(code) &&
+          supported.has(code) &&
           ['SANDING', 'PAINTING', 'CLEAR_COAT'].includes(code) &&
           material.finishes_allowed.includes(code),
       ),
-      layerHeightMm:
-        combined.layerHeightMm !== null &&
-        heights.includes(combined.layerHeightMm)
-          ? combined.layerHeightMm
-          : heights.includes(0.1)
-            ? 0.1
-            : heights[0],
+      layerHeightMm: supportedLayerHeight(combined.layerHeightMm, heights),
     };
     if (!optionErrors(adjusted).length) {
       const finishes =

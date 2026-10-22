@@ -12,7 +12,7 @@ import { verifyReportMetrics } from './report-metrics.js';
 
 const canonicalLfHash = (path: string): string =>
   createHash('sha256')
-    .update(readFileSync(path, 'utf8').replace(/\r\n/g, '\n'))
+    .update(readFileSync(path, 'utf8').replaceAll('\r\n', '\n'))
     .digest('hex');
 
 const provenance = JSON.parse(

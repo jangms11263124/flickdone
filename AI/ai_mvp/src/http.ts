@@ -19,6 +19,17 @@ export const demoFiles: FileRef[] = [
   { fileId: 'fil_sample_002', fileName: 'SHP-002_block.stl', unit: 'MM' },
   { fileId: 'fil_sample_003', fileName: 'SHP-003_block.stl', unit: 'MM' },
 ];
+const staticAssets = new Map([
+  ['/', { file: 'web/index.html', contentType: 'text/html; charset=utf-8' }],
+  [
+    '/app.js',
+    { file: 'dist/web/app.js', contentType: 'text/javascript; charset=utf-8' },
+  ],
+  [
+    '/style.css',
+    { file: 'web/style.css', contentType: 'text/css; charset=utf-8' },
+  ],
+]);
 async function body(
   request: IncomingMessage,
 ): Promise<Record<string, unknown>> {
@@ -64,24 +75,11 @@ export function makeServer(service: IntakeService) {
           '이 화면에서 시작한 요청만 허용합니다.',
         );
       const path = new URL(request.url ?? '/', 'http://localhost').pathname;
-      if (
-        request.method === 'GET' &&
-        ['/', '/app.js', '/style.css'].includes(path)
-      ) {
-        const file =
-          path === '/'
-            ? resolve(ROOT, 'web/index.html')
-            : path === '/app.js'
-              ? resolve(ROOT, 'dist/web/app.js')
-              : resolve(ROOT, 'web/style.css');
-        const content = await readFile(file);
+      const asset = staticAssets.get(path);
+      if (request.method === 'GET' && asset) {
+        const content = await readFile(resolve(ROOT, asset.file));
         response.writeHead(200, {
-          'Content-Type':
-            path === '/'
-              ? 'text/html; charset=utf-8'
-              : path.endsWith('.js')
-                ? 'text/javascript; charset=utf-8'
-                : 'text/css; charset=utf-8',
+          'Content-Type': asset.contentType,
           'Cache-Control': 'no-store',
           'X-Content-Type-Options': 'nosniff',
           'Content-Security-Policy':
@@ -136,8 +134,8 @@ export function makeServer(service: IntakeService) {
         send(response, 201, service.create(refs, input.referenceDateTime));
         return;
       }
-      const route = path.match(
-        /^\/api\/v1\/quotes\/(Q-\d{6}-\d{4,})(?:\/(.*))?$/,
+      const route = /^\/api\/v1\/quotes\/(Q-\d{6}-\d{4,})(?:\/(.*))?$/.exec(
+        path,
       );
       if (!route)
         throw new AppError(404, 'NOT_FOUND', '경로를 찾을 수 없습니다.');
