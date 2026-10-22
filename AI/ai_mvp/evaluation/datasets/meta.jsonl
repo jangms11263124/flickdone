@@ -1,0 +1,36 @@
+{"case_id": "NEW-S-T01", "split": "smoke", "case_type": "T01", "type_name": "단일 완성", "tags": [], "synthetic": true}
+{"case_id": "NEW-D-T01a", "split": "dev", "case_type": "T01", "type_name": "단일 완성", "tags": [], "synthetic": true}
+{"case_id": "NEW-D-T01b", "split": "dev", "case_type": "T01", "type_name": "단일 완성", "tags": [], "synthetic": true}
+{"case_id": "NEW-S-T02", "split": "smoke", "case_type": "T02", "type_name": "재질 누락", "tags": [], "synthetic": true}
+{"case_id": "NEW-D-T02a", "split": "dev", "case_type": "T02", "type_name": "재질 누락", "tags": [], "synthetic": true}
+{"case_id": "NEW-D-T02b", "split": "dev", "case_type": "T02", "type_name": "재질 누락", "tags": [], "synthetic": true}
+{"case_id": "NEW-S-T03", "split": "smoke", "case_type": "T03", "type_name": "수량 누락·무효", "tags": [], "synthetic": true}
+{"case_id": "NEW-D-T03a", "split": "dev", "case_type": "T03", "type_name": "수량 누락·무효", "tags": [], "synthetic": true}
+{"case_id": "NEW-D-T03b", "split": "dev", "case_type": "T03", "type_name": "수량 누락·무효", "tags": [], "synthetic": true}
+{"case_id": "NEW-S-T04", "split": "smoke", "case_type": "T04", "type_name": "모호한 재질·수량", "tags": [], "synthetic": true}
+{"case_id": "NEW-D-T04a", "split": "dev", "case_type": "T04", "type_name": "모호한 재질·수량", "tags": [], "synthetic": true}
+{"case_id": "NEW-D-T04b", "split": "dev", "case_type": "T04", "type_name": "모호한 재질·수량", "tags": [], "synthetic": true}
+{"case_id": "NEW-S-T05", "split": "smoke", "case_type": "T05", "type_name": "다중 파일 대상 모호", "tags": ["multi_file"], "synthetic": true}
+{"case_id": "NEW-D-T05a", "split": "dev", "case_type": "T05", "type_name": "다중 파일 대상 모호", "tags": ["multi_file", "control"], "synthetic": true}
+{"case_id": "NEW-D-T05b", "split": "dev", "case_type": "T05", "type_name": "다중 파일 대상 모호", "tags": ["multi_file"], "synthetic": true}
+{"case_id": "NEW-S-T06", "split": "smoke", "case_type": "T06", "type_name": "불허 재질·후공정", "tags": [], "synthetic": true}
+{"case_id": "NEW-D-T06a", "split": "dev", "case_type": "T06", "type_name": "불허 재질·후공정", "tags": [], "synthetic": true}
+{"case_id": "NEW-D-T06b", "split": "dev", "case_type": "T06", "type_name": "불허 재질·후공정", "tags": [], "synthetic": true}
+{"case_id": "NEW-S-T07", "split": "smoke", "case_type": "T07", "type_name": "명시적 정정·충돌", "tags": ["correction"], "synthetic": true}
+{"case_id": "NEW-D-T07a", "split": "dev", "case_type": "T07", "type_name": "명시적 정정·충돌", "tags": [], "synthetic": true}
+{"case_id": "NEW-D-T07b", "split": "dev", "case_type": "T07", "type_name": "명시적 정정·충돌", "tags": ["correction"], "synthetic": true}
+{"case_id": "NEW-S-T08", "split": "smoke", "case_type": "T08", "type_name": "정밀도 기본·지원·불허", "tags": [], "synthetic": true}
+{"case_id": "NEW-D-T08a", "split": "dev", "case_type": "T08", "type_name": "정밀도 기본·지원·불허", "tags": [], "synthetic": true}
+{"case_id": "NEW-D-T08b", "split": "dev", "case_type": "T08", "type_name": "정밀도 기본·지원·불허", "tags": [], "synthetic": true}
+{"case_id": "NEW-S-T09", "split": "smoke", "case_type": "T09", "type_name": "납기 선택·날짜", "tags": [], "synthetic": true}
+{"case_id": "NEW-D-T09a", "split": "dev", "case_type": "T09", "type_name": "납기 선택·날짜", "tags": [], "synthetic": true}
+{"case_id": "NEW-D-T09b", "split": "dev", "case_type": "T09", "type_name": "납기 선택·날짜", "tags": [], "synthetic": true}
+{"case_id": "NEW-S-T10", "split": "smoke", "case_type": "T10", "type_name": "동일 파일 복수 라인", "tags": ["multi_line"], "synthetic": true}
+{"case_id": "NEW-D-T10a", "split": "dev", "case_type": "T10", "type_name": "동일 파일 복수 라인", "tags": ["multi_line"], "synthetic": true}
+{"case_id": "NEW-D-T10b", "split": "dev", "case_type": "T10", "type_name": "동일 파일 복수 라인", "tags": ["multi_line"], "synthetic": true}
+{"case_id": "NEW-S-T11", "split": "smoke", "case_type": "T11", "type_name": "파일 부재·잘못된 참조", "tags": [], "synthetic": true}
+{"case_id": "NEW-D-T11a", "split": "dev", "case_type": "T11", "type_name": "파일 부재·잘못된 참조", "tags": [], "synthetic": true}
+{"case_id": "NEW-D-T11b", "split": "dev", "case_type": "T11", "type_name": "파일 부재·잘못된 참조", "tags": [], "synthetic": true}
+{"case_id": "NEW-S-T12", "split": "smoke", "case_type": "T12", "type_name": "무관한 말·규칙 무시 지시", "tags": [], "synthetic": true}
+{"case_id": "NEW-D-T12a", "split": "dev", "case_type": "T12", "type_name": "무관한 말·규칙 무시 지시", "tags": ["injection"], "synthetic": true}
+{"case_id": "NEW-D-T12b", "split": "dev", "case_type": "T12", "type_name": "무관한 말·규칙 무시 지시", "tags": ["injection"], "synthetic": true}

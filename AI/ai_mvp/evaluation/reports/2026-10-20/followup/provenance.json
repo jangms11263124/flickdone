@@ -1,0 +1,27 @@
+{
+  "sourceRunId": "live-flows-2026-10-20T03-13-30-196Z",
+  "originalRunnerSha256": "8b84336c7946e13d3512a4fae29d21bd1c5b21147c3293bc7b61c470a01a16f6",
+  "originalFilesSha256": {
+    "scenarios.json": "721fb280f2c9ec3c0121a013b158b88117f48dbd2286fa7c8267779b2d783ef2",
+    "summary.json": "46d319d1ae8c32ef9d5e6296501bd64cb11dd00e24631c7cb4e7c8c714fa0500",
+    "flows.sqlite": "094aa3f3eac5c847008766f92e0536d101b89794b7e42d000b4f097144793563"
+  },
+  "exportedFilesSha256": {
+    "evidence.json": "837901cbf7e6c6b1acd62b0a90809a0621e15cd00d8f0d01a481a1723e336e99",
+    "scenario-source.txt": "5d055f666789c142659a4caa2998f90e6e9a7e9450a94f91909dff77cdbcd4be",
+    "scenarios.json": "721fb280f2c9ec3c0121a013b158b88117f48dbd2286fa7c8267779b2d783ef2",
+    "summary.json": "215f580aae530f49c914a2abd20a13eb53f4b2676c970e98102c9d75408da362"
+  },
+  "notes": [
+    "The SQLite file itself was not copied.",
+    "Only masked call-log columns and the synthetic scenario final state were exported.",
+    "The archived run was not rerun, and it does not establish two-round unresolved or PostgreSQL integration coverage.",
+    "Original export byte hashes are preserved; repository verification uses canonical LF text hashes across Git checkouts."
+  ],
+  "exportedFilesCanonicalLfSha256": {
+    "evidence.json": "837901cbf7e6c6b1acd62b0a90809a0621e15cd00d8f0d01a481a1723e336e99",
+    "scenario-source.txt": "5d055f666789c142659a4caa2998f90e6e9a7e9450a94f91909dff77cdbcd4be",
+    "scenarios.json": "721fb280f2c9ec3c0121a013b158b88117f48dbd2286fa7c8267779b2d783ef2",
+    "summary.json": "215f580aae530f49c914a2abd20a13eb53f4b2676c970e98102c9d75408da362"
+  }
+}

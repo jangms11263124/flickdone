@@ -1,0 +1,66 @@
+{
+  "historicalRunId": "live-flows-2026-10-20T03-13-30-196Z",
+  "newModelCallsDuringExport": 0,
+  "calls": [
+    {
+      "kind": "INTERPRET",
+      "round": 0,
+      "attempt_no": 1,
+      "prompt_version": "intake-service-v1.1-20261020-r5",
+      "model": "qwen3.8-27b",
+      "latency_ms": 7488,
+      "input_text": "회색으로 제작해주세요.",
+      "raw_output": "{\n  \"intent\": \"ORDER_REQUEST\",\n  \"items\": [\n    {\n      \"material\": \"STD_GREY\",\n      \"quantity\": null,\n      \"finishes\": {\n        \"mode\": \"unspecified\",\n        \"codes\": []\n      },\n      \"due\": {\n        \"mode\": \"UNSPECIFIED\",\n        \"date\": null\n      },\n      \"raw_fields\": {\n        \"material\": \"회색\",\n        \"quantity\": null,\n        \"finishes\": null,\n        \"due\": null\n      },\n      \"file_ref\": \"fil_sample_002\",\n      \"line_ref\": \"ITEM-1\"\n    ,\n      \"layer_height_mm\": null\n    }\n  ],\n  \"issues\": [\n    {\n      \"field\": \"quantity\",\n      \"type\": \"missing\",\n      \"evidence\": \"고객 메시지에 수량 언급 없음\",\n      \"line_ref\": \"ITEM-1\"\n    ,\n      \"file_ref\": \"fil_sample_002\"\n    }\n  ],\n  \"clarification_questions\": [\n    {\n      \"fields\": [\n        \"quantity\"\n      ],\n      \"question\": \"SHP-002_block.stl 파일의 수량은 몇 개로 제작할까요?\",\n      \"line_refs\": [\n        \"ITEM-1\"\n      ],\n      \"file_refs\": [\n        \"fil_sample_002\"\n      ]\n    }\n  ]\n}",
+      "schema_valid": 1,
+      "error_code": null,
+      "created_at": "2026-10-20T03:13:37.760Z"
+    },
+    {
+      "kind": "INTERPRET",
+      "round": 1,
+      "attempt_no": 1,
+      "prompt_version": "intake-service-v1.1-20261020-r5",
+      "model": "qwen3.8-27b",
+      "latency_ms": 4301,
+      "input_text": "5개요.",
+      "raw_output": "{\n  \"intent\": \"ORDER_REQUEST\",\n  \"items\": [\n    {\n      \"material\": \"STD_GREY\",\n      \"quantity\": 5,\n      \"finishes\": {\n        \"mode\": \"unspecified\",\n        \"codes\": []\n      },\n      \"due\": {\n        \"mode\": \"UNSPECIFIED\",\n        \"date\": null\n      },\n      \"raw_fields\": {\n        \"material\": \"회색\",\n        \"quantity\": \"5개요.\",\n        \"finishes\": null,\n        \"due\": null\n      },\n      \"file_ref\": \"fil_sample_002\",\n      \"line_ref\": \"ITEM-1\"\n    ,\n      \"layer_height_mm\": null\n    }\n  ],\n  \"issues\": [],\n  \"clarification_questions\": []\n}",
+      "schema_valid": 1,
+      "error_code": null,
+      "created_at": "2026-10-20T03:13:42.071Z"
+    }
+  ],
+  "finalState": {
+    "items": [
+      {
+        "itemNo": 1,
+        "fileId": "fil_sample_002",
+        "materialCode": "STD_GREY",
+        "quantity": 5,
+        "finishCodes": [],
+        "layerHeightMm": 0.1
+      }
+    ],
+    "messages": [
+      {
+        "role": "customer",
+        "text": "회색으로 제작해주세요.",
+        "at": "2026-10-20T03:13:37.763Z"
+      },
+      {
+        "role": "assistant",
+        "text": "SHP-002_block.stl 파일의 수량은 몇 개로 제작할까요?",
+        "at": "2026-10-20T03:13:37.763Z"
+      },
+      {
+        "role": "customer",
+        "text": "5개요.",
+        "at": "2026-10-20T03:13:42.086Z"
+      }
+    ],
+    "questions": [],
+    "clarificationRounds": 1,
+    "reviewReasons": [],
+    "intakeStatus": "READY_FOR_ESTIMATE"
+  },
+  "storage": "local SQLite, not PostgreSQL"
+}

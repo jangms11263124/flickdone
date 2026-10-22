@@ -1,0 +1,8 @@
+{
+  "scenarios": 1,
+  "passed": 1,
+  "calls": 2,
+  "realModel": true,
+  "storage": "local SQLite, not PostgreSQL",
+  "archiveNote": "Historical run, exported without its absolute output path. No new model calls."
+}
