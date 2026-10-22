@@ -78,3 +78,15 @@
 - 후보: `decimal.js`, `big.js`, JS 기본 `number`
 - 선정: `decimal.js`(MIT). 계산 공식 문서 2장이 금액을 Decimal로 계산하도록 정함. `number`는 소수 오차로 402.5원이 402.4999…가 되어 1원이 틀림
 - 반올림 방식(0.5 이상 올림)·올림·내림·나눗셈을 지원하고 타입 정의가 포함됨. `big.js`는 더 작지만 공식 문서가 예시로 정한 decimal.js를 따름
+
+## 전역 상태 — Zustand 선정 (2026-10-21, FE)
+
+- 후보: React Context, Zustand(노션 기술 스택), Redux Toolkit
+- 선정: `zustand` 5.0.15 (MIT). 로그인 상태처럼 여러 화면(고객 헤더·백오피스·로그인 필요 화면)이 같이 보는 값만 담는다. Provider 없이 쓰고, React 밖(토큰 갱신 실패 알림 등)에서도 `setState`로 바꿀 수 있다. Context는 값이 바뀌면 그 아래 전체가 다시 그려지고, Redux Toolkit은 이 정도 상태에 설정이 많다
+- 서버 데이터(견적·주문 목록)는 여기에 담지 않는다
+
+## 테스트 — Vitest 선정 (2026-10-21, FE)
+
+- 후보: Vitest, Jest(백엔드가 사용)
+- 선정: `vitest` 4.1.12 (MIT, 개발 의존성). TypeScript·ESM·`@/` 경로를 설정 몇 줄(`frontend/vitest.config.mts`)로 그대로 읽는다. Jest는 ESM인 Next.js 프론트에서 변환기(ts-jest·babel)와 경로 설정이 따로 필요하다. 5.x는 막 나와서 오래 쓰인 4.x 최신 패치를 쓴다
+- `client-only`(MIT): 로그인 토큰을 다루는 모듈(`src/lib/api`)을 서버 컴포넌트에서 import하면 빌드를 실패시키는 표시. Next.js가 타입을 갖고 있어 설치는 선택이지만, vitest처럼 Next 밖에서 모듈을 불러올 때 필요해 설치

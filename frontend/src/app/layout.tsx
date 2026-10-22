@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { SessionBootstrap } from '@/features/auth/components/session-bootstrap';
 import '@/styles/globals.css';
 
 export const metadata: Metadata = {
@@ -14,7 +15,10 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
   // sf-app: 디자인 시스템 루트 클래스. 다크 모드여도 인쇄는 라이트 색으로 나온다 (tokens.css의 @media print)
   return (
     <html lang="ko" className="h-full antialiased">
-      <body className="sf-app flex min-h-full flex-col">{children}</body>
+      <body className="sf-app flex min-h-full flex-col">
+        <SessionBootstrap />
+        {children}
+      </body>
     </html>
   );
 }
