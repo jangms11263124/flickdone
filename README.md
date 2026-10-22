@@ -31,3 +31,8 @@ SSAFY 15기 자율 프로젝트(기업연계: 오리누 주식회사) · 구미 
 - `docs/RELEASE.md` 버전·배포·hotfix 규칙
 - `docs/JIRA_CONVENTION.md` Jira 이슈·스프린트 규칙
 - `docs/screens.md` 화면 목록 · 라우트 · 담당, 와이어프레임 링크
+
+## DB 설계·마이그레이션
+
+- [DB 테이블 구조·관계·데이터 규칙](docs/erd.md)
+- [백엔드 실행·DB 마이그레이션 적용](backend/README.md)
