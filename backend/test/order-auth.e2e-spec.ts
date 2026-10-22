@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import request from 'supertest';
 import { refreshResponseSchema } from '../src/auth/auth.controller';
+import { CSRF_HEADER } from '../src/auth/csrf.guard';
 import { errorResponseSchema } from '../src/common/openapi';
 import { IdempotencyService } from '../src/common/idempotency.service';
 import * as s from '../src/db/schema';
@@ -109,6 +110,7 @@ describe('Jira 45 실제 로그인 JWT → 주문 검토·제작 대기 연동',
       });
       const refresh = await request(harness.app.getHttpServer())
         .post('/api/v1/auth/refresh')
+        .set(CSRF_HEADER, 'XMLHttpRequest')
         .set('Cookie', fixture.staff.refreshCookie)
         .expect(200);
       const renewed = refreshResponseSchema.parse(refresh.body);
