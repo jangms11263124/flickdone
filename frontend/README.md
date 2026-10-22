@@ -100,6 +100,8 @@
 
   `develop`을 병합한 뒤나 MR 올리기 전에 `api:types:check`로 확인한다. 실패하면 `api:types`로 다시 만들어 커밋한다.
 
+- 같은 MR에서 할 일은 타입 파일을 다시 만드는 데까지다. 새 API·필드를 쓰는 화면 코드는 FE 담당이 자기 이슈에서 고친다. 다만 FE가 이미 쓰는 필드를 바꾸거나 지워 타입 오류가 나면 그 MR에서 맞춘다(확인: `pnpm --filter frontend exec next typegen`으로 라우트 타입을 만든 뒤 `pnpm --filter frontend exec tsc --noEmit`). 간단하면 직접 고치고, 아니면 MR 본문에서 FE 담당을 멘션해 같은 브랜치에서 함께 고친다.
+
 - `@/shared/types/api`의 도우미로 꺼내 쓴다. 경로는 `/api/v1`을 뺀 명세 경로이고 경로 변수는 `{quoteNo}` 그대로.
 
       const me = await apiRequest<ApiResponse<'/me', 'get'>>('/me');
