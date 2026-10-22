@@ -1,0 +1,25 @@
+{
+  "issue": "S15P31D110-15",
+  "datasetSha256": {
+    "inputs.jsonl": "70accd68fa9793a4c340f18137ffac6b741ff395115a7d8dfff7c7b2c16445fa",
+    "gold.jsonl": "19025322e282e1212200a746f2bca5651926487de02b775ae9065585717936a8",
+    "meta.jsonl": "1a8ce1570c0c674e6523de9c3c85f89f1efcae2400ce80cfe7151492ba0f6346",
+    "reviews.csv": "4e48e7bcd1d20b9ded18eb03edb0c05e8c67c2f0c1fbe22a757ecf9a0e0dd46f"
+  },
+  "originalReferenceSha256": {
+    "intake_db.py": "4a22f2ee48dd3a8b9fda1cad1456c4e63fd4c589b5ffd370689729434bc77823",
+    "intake_data.py": "d29e88f2342610c77222f79541842e0b85ec268adefab4a7d3cb2bccf6878ec7",
+    "intake_score.py": "a9ad598a40b73f4f61ade9f79ca6e448c61ffc53ab617b655f425cc1f26619dd"
+  },
+  "notes": [
+    "Original source remains outside the repository, unchanged.",
+    "No credentials, database files, virtual environments or generated builds copied.",
+    "Original byte hashes are preserved; repository verification uses canonical LF text hashes to tolerate Git newline conversion."
+  ],
+  "datasetCanonicalLfSha256": {
+    "inputs.jsonl": "6f957d5fce1eb2a0b9835433ef831d805a5173cfd0e92ef31294134e203442bc",
+    "gold.jsonl": "b2f132d4d72ef851bdf3fe81bd5291ca8fb889986250d63166dafae525129b4e",
+    "meta.jsonl": "58012bff9b253abc055784f066cbbd7246d001bf3b4283b13249ee850066dbc1",
+    "reviews.csv": "2fcdd103413d89c21fc4f9b66267e6f6f22c4939079b4060b67c12e2cd0767d0"
+  }
+}

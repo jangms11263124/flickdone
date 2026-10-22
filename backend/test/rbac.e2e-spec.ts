@@ -12,6 +12,7 @@ import {
   RolesGuard,
   ServiceScopeGuard,
 } from '../src/auth/auth.guard';
+import { CSRF_HEADER } from '../src/auth/csrf.guard';
 import type { ErrorBody } from '../src/common/api-error';
 
 /**
@@ -83,6 +84,7 @@ describeIfDb('역할별 접근 제어 (e2e)', () => {
   const signup = async (name: string) => {
     const res = await request(app.getHttpServer())
       .post('/api/v1/auth/signup')
+      .set(CSRF_HEADER, 'XMLHttpRequest')
       .send({
         email: `${name}-${run}@e2e.test`,
         password,

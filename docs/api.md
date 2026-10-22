@@ -36,6 +36,7 @@
 - 외부 시스템: `Authorization: Bearer <serviceToken>` + 허용 범위(`scopes`). 서비스 토큰은 `svc_`로 시작하고 DB에는 해시만 저장. 헤더가 없거나 폐기된 토큰·모르는 토큰은 `401 UNAUTHORIZED`, 허용 범위 밖은 `403 FORBIDDEN`
 - 역할 검사: 표의 권한(C 고객 · O 운영자 · A 관리자) 밖이면 `403 FORBIDDEN`. 역할은 토큰이 아니라 요청마다 DB에서 읽는다 → 강등이 바로 반영
 - 인증 가드는 요청마다 사용자의 `status`(=`ACTIVE`)·`deleted_at`·`tokenVersion`을 확인한다(짧은 캐시) → 비활성·강등·탈퇴가 즉시 반영. 쓰기 요청은 업무 트랜잭션 안에서 한 번 더 확인한다 ([동시성](#동시성))
+- CSRF: 쿠키를 받거나 쓰는 요청은 SameSite=Strict 쿠키에 더해 `X-Requested-With` 헤더 필수(비어 있지 않은 값, 프론트는 `XMLHttpRequest`). 없으면 `403 FORBIDDEN`. 대상은 가입·로그인·`/auth/refresh`·`/auth/logout`, 그리고 Authorization 없이 비회원 쿠키로 보내는 요청(회원·비회원 겸용 API는 Authorization이 없을 때만 검사)
 
 ### 요청 주체·로그인
 
@@ -194,7 +195,7 @@ sequenceDiagram
 
 - 호출 제한: IP당 1시간 10회
 
-**에러**: `409 EMAIL_ALREADY_EXISTS` · `429 RATE_LIMITED`
+**에러**: `403 FORBIDDEN` (`X-Requested-With` 헤더 없음, [CSRF](#인증)) · `409 EMAIL_ALREADY_EXISTS` · `429 RATE_LIMITED`
 
 ### `POST /auth/login` — 로그인
 
@@ -212,7 +213,7 @@ sequenceDiagram
 - IP·(이메일, IP) 단위 한도를 넘으면 최대 5분 동안 `429 RATE_LIMITED`. 이메일 단위 한도를 넘으면 **신뢰 기기 쿠키**가 없는 시도만 `429` (신뢰 기기 = 전에 이 계정으로 로그인에 성공한 브라우저. 계정 `publicId`·`tokenVersion`에 묶인다)
 - 실패 수는 비밀번호 확인 전에 먼저 올린다 → 동시 요청으로 한도를 넘기지 못한다
 
-**에러**: `401 INVALID_CREDENTIALS` (비밀번호가 틀림, 계정이 `ACTIVE`가 아님. 계정이 있든 없든 같은 응답이고 실패로 센다) · `429 RATE_LIMITED` (`details.reason: LOGIN_THROTTLED`)
+**에러**: `401 INVALID_CREDENTIALS` (비밀번호가 틀림, 계정이 `ACTIVE`가 아님. 계정이 있든 없든 같은 응답이고 실패로 센다) · `403 FORBIDDEN` (`X-Requested-With` 헤더 없음, [CSRF](#인증)) · `429 RATE_LIMITED` (`details.reason: LOGIN_THROTTLED`)
 
 ### `POST /auth/refresh` — accessToken 재발급
 
@@ -222,13 +223,14 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 - 이미 교체에 쓴 토큰이 30초 안에 다시 오면(탭 동시 갱신) 폐기하지 않고 `401 REFRESH_TOKEN_ROTATED` → 프론트가 한 번 다시 시도. 이 유예는 **토큰당 1번**. 또 오거나 30초가 지나 다시 오면 탈취로 보고 그 로그인 묶음 전체를 폐기 → `401 UNAUTHORIZED`
 - 유예 안에서도 새 토큰은 주지 않는다. 첫 응답이 유실돼 쿠키가 바뀌지 않았다면 다시 로그인해야 한다(보안 우선)
 
-**에러**: `401 UNAUTHORIZED` · `401 REFRESH_TOKEN_ROTATED`
+**에러**: `401 UNAUTHORIZED` · `401 REFRESH_TOKEN_ROTATED` · `403 FORBIDDEN` (`X-Requested-With` 헤더 없음, [CSRF](#인증))
 
 ### `POST /auth/logout` — 로그아웃
 
 현재 refresh 토큰의 로그인 묶음(`family_id`) 전체를 폐기한다. 묶음 행을 잠가 동시 교체로 새로 생긴 토큰까지 막는다. 이미 교체에 쓴 토큰으로 와도 같은 묶음을 끊으므로, 탈취한 쪽이 먼저 교체했어도 함께 끊긴다.
 
 - 응답 `204`, `refresh_token` 쿠키를 지운다. 쿠키가 없거나 모르는 토큰이어도 `204`
+- `X-Requested-With` 헤더가 없으면 `403 FORBIDDEN` ([CSRF](#인증))
 
 ### `POST /auth/accept-invite` — 초대 수락
 
@@ -281,7 +283,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 
 **소유 확인**: 비회원 요청은 쿠키의 세션과 파일·견적의 `guest_session_id`가 같을 때만 허용한다(다르면 `404`). 로그인한 요청(Authorization 있음)에서는 쿠키를 소유 판정에 쓰지 않는다.
 
-**CSRF**: 쿠키로 인증하는 요청은 SameSite=Strict + 사용자 지정 헤더(예: `X-Requested-With`) 필수.
+**CSRF**: [인증](#인증)의 CSRF 규칙을 따른다 (Authorization 없이 보내는 비회원 요청은 `X-Requested-With` 필수).
 
 **남용 방지**
 - 세션당 파일 20개(업로드 중 파일 포함). 업로드 URL 발급 때 자리를 차지하고 1시간 정리·삭제 때 풀린다. 크기·형식으로 거절된 파일은 바로 삭제 처리돼 빠진다. 넘으면 `429`(`GUEST_FILE_LIMIT`) + 로그인 안내
@@ -1075,7 +1077,7 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 | `401 LOGIN_REQUIRED` | Authorization 헤더 없이(비회원 포함) 회원 전용 API·로그인 필요 행위 요청. 예: 구매, 검토 대상 견적 받기·옵션 변경 | 프론트는 로그인 안내 |
 | `401 GUEST_SESSION_REQUIRED` | 로그인도 유효한 비회원 세션도 없이 비회원 가능 API(업로드 URL 발급 등) 요청 | `POST /guest-session` 후 다시 요청 |
 | `402 PAYMENT_FAILED` | 결제 실패 (실제 PG 연동 때, P2) | |
-| `403 FORBIDDEN` | 역할 권한 없음, 외부 시스템 허용 범위(`scopes`) 밖 | |
+| `403 FORBIDDEN` | 역할 권한 없음, 외부 시스템 허용 범위(`scopes`) 밖, `X-Requested-With` 헤더 없음 ([CSRF](#인증)) | |
 | `404 NOT_FOUND` | 리소스 없음. 남의 리소스, 외부 시스템 조회 범위 밖도 항상 `404` | |
 | `409 EMAIL_ALREADY_EXISTS` | 이미 가입된 이메일 | |
 | `409 GUEST_SESSION_NOT_CLAIMABLE` | 만료됐거나 닫힌 비회원 세션에서 가져오기 | |
