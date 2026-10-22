@@ -62,9 +62,9 @@ export class OrderQueriesController {
   @ApiQuery({
     name: 'email',
     required: false,
-    schema: { type: 'string', format: 'email', maxLength: 255 },
+    schema: { type: 'string', minLength: 1, maxLength: 255 },
     description:
-      '직원 전용 고객 이메일 정확 일치. 앞뒤 공백 제거·소문자 변환. 고객/MES는 403, 빈 값·잘못된 형식은 400. 상태·납기 등 다른 필터는 유지',
+      '직원 전용 고객 이메일 접두어 검색(예: a→ap→appr). 앞뒤 공백 제거·소문자 변환 후 해당 문자열로 시작하는 이메일을 찾음. 완성된 이메일이 아니어도 가능. %·_·!도 문자 그대로 검색. 고객/MES는 403, 빈 값·내부 공백·255자 초과는 400. 상태·납기 등 다른 필터 유지',
   })
   @ApiQuery({
     name: 'due',

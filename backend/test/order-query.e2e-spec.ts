@@ -344,7 +344,7 @@ describe('Jira 42 주문 목록·상세·상태 이력 실제 인증·DB 조회'
   });
 
   it.each(['OPERATOR', 'ADMIN'] as const)(
-    '%s는 동명이인과 관계없이 정규화한 이메일로 정확히 검색하고 다른 필터와 함께 적용한다',
+    '%s는 동명이인과 관계없이 정규화한 이메일 접두어로 검색하고 다른 필터와 함께 적용한다',
     async (role) => {
       const staff = await registerAndLogin(context, role);
       const first = await fixture();
@@ -449,14 +449,104 @@ describe('Jira 42 주문 목록·상세·상태 이력 실제 인증·DB 조회'
     },
   );
 
-  it('고객과 MES는 존재하는 이메일과 없는 이메일 모두 검색할 수 없다', async () => {
+  it('입력 접두어 a → ap → appr 순서로 이메일이 시작하는 주문만 좁혀진다', async () => {
+    const staff = await registerAndLogin(context, 'OPERATOR');
+    const words = ['a', 'apple', 'appreciate', 'b'];
+    const ordersByWord = new Map<string, string>();
+    for (const word of words) {
+      const f = await fixture();
+      await context.db
+        .update(s.users)
+        .set({ email: `${word}@example.invalid` })
+        .where(eq(s.users.id, f.customer.user.id));
+      ordersByWord.set(word, f.order.orderNo);
+    }
+    for (const [prefix, matches] of [
+      ['a', ['a', 'apple', 'appreciate']],
+      ['ap', ['apple', 'appreciate']],
+      ['appr', ['appreciate']],
+      ['  APPLE@EXAMPLE.  ', ['apple']],
+      ['b', ['b']],
+      ['ppl', []],
+      ['missing', []],
+    ] as const) {
+      const result = orderListResponseSchema.parse(
+        (
+          await get(
+            `?email=${encodeURIComponent(prefix)}`,
+            staff.authorization,
+          ).expect(200)
+        ).body,
+      );
+      expect(result.items.map((row) => row.orderNo)).toEqual(
+        matches.map((word) => ordersByWord.get(word)),
+      );
+      expect(result.total).toBe(matches.length);
+    }
+    const page = orderListResponseSchema.parse(
+      (await get('?email=ap&page=2&size=1', staff.authorization).expect(200))
+        .body,
+    );
+    expect(page.total).toBe(2);
+    expect(page.items.map((row) => row.orderNo)).toEqual([
+      ordersByWord.get('appreciate'),
+    ]);
+  });
+
+  it('접두어의 LIKE 메타 문자 %, _, !와 역슬래시는 검색 범위를 확장하지 않는다', async () => {
+    const staff = await registerAndLogin(context, 'OPERATOR');
+    const records = [];
+    // DB 스키마가 허용하는 문자열로 LIKE 이스케이프를 검증한다. 가입 형식 정책을 넓히지 않는다.
+    for (const email of [
+      'buyer_01@example.invalid',
+      'buyera01@example.invalid',
+      'buyer!01@example.invalid',
+      'buyer%01@example.invalid',
+    ]) {
+      const f = await fixture();
+      await context.db
+        .update(s.users)
+        .set({ email })
+        .where(eq(s.users.id, f.customer.user.id));
+      records.push(f.order.orderNo);
+    }
+    for (const [prefix, index] of [
+      ['buyer_', 0],
+      ['buyer!', 2],
+      ['buyer%', 3],
+    ] as const) {
+      const result = orderListResponseSchema.parse(
+        (
+          await get(
+            `?email=${encodeURIComponent(prefix)}`,
+            staff.authorization,
+          ).expect(200)
+        ).body,
+      );
+      expect(result.items.map((row) => row.orderNo)).toEqual([records[index]]);
+      expect(result.total).toBe(1);
+    }
+    for (const prefix of ['%', '_', '!', '\\', 'buyer\\', "'OR1=1--"])
+      expect(
+        orderListResponseSchema.parse(
+          (
+            await get(
+              `?email=${encodeURIComponent(prefix)}`,
+              staff.authorization,
+            ).expect(200)
+          ).body,
+        ),
+      ).toMatchObject({ items: [], total: 0 });
+  });
+
+  it('고객과 MES는 존재하는 이메일·미완성 접두어·없는 이메일 모두 검색할 수 없다', async () => {
     const f = await fixture();
     const client = await service();
     for (const authorization of [
       f.customer.authorization,
       client.authorization,
     ])
-      for (const email of [f.customer.user.email, 'missing@example.invalid'])
+      for (const email of [f.customer.user.email, 'a', '%', 'missing'])
         expectError(
           await get(`?email=${encodeURIComponent(email)}`, authorization),
           403,
@@ -469,15 +559,14 @@ describe('Jira 42 주문 목록·상세·상태 이력 실제 인증·DB 조회'
     );
   });
 
-  it('잘못된 이메일·빈 값·중복 이메일 매개변수는 조회 범위를 넓히지 않고 거절한다', async () => {
+  it('빈 접두어·내부 공백·길이 초과·중복 매개변수는 조회 범위를 넓히지 않고 거절한다', async () => {
     const staff = await registerAndLogin(context, 'OPERATOR');
     await fixture();
     for (const query of [
       '?email=',
       '?email=%20%20',
-      '?email=buyer',
-      '?email=buyer%40%25example.invalid',
-      '?email=buyer%2Bfirst%2501%40example.invalid',
+      '?email=buy%20er',
+      '?email=buy%0Aer',
       `?email=${'a'.repeat(240)}%40example.invalid`,
       '?email=first%40example.invalid&email=second%40example.invalid',
     ])

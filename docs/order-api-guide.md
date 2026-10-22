@@ -44,27 +44,62 @@
 | paymentStatus | UNPAID / PAID / REFUND_REQUESTED / REFUNDED | 회원 전용. MES는 403                                    |
 | from / to     | YYYY-MM-DD                                  | 주문 생성일의 KST 양 끝 날짜 포함. 한쪽만 지정 가능     |
 | q             | 최대 128자                                  | 주문·품목 번호 부분 검색. 대소문자 무시, 앞뒤 공백 제거 |
-| email         | 유효한 전체 이메일, 정규화 후 최대 255자    | 직원 전용 정확 일치. 고객·MES는 403                     |
+| email         | 정규화 후 1~255자, 내부 공백 불가           | 직원 전용 이메일 접두어 검색. 고객·MES는 403            |
 | due           | UPCOMING / OVERDUE / UNSPECIFIED / ALL      | 납기 구분                                               |
 
 `q`의 `%`·`_`는 SQL 와일드카드가 아니라 일반 문자다. 여러 품목이 일치해도 주문은 한 번만 반환한다. 파일명·고객 이름 검색은 제공하지 않는다.
 
-`email`은 현재 회원정보의 이메일을 기준으로 해당 고객의 주문을 찾는다. 앞뒤 공백과 영문 대소문자를 무시하고, 부분 일치는 허용하지 않는다. 이름이 같아도 이메일이 다르면 구분된다. 목록 응답에는 고객 개인정보를 추가하지 않는다.
+`email`은 현재 회원정보에서 입력 문자열로 **시작하는 이메일**을 가진 고객의 주문을 찾는다. 앞뒤 공백과 영문 대소문자를 무시하며 미완성 주소도 허용한다. 여러 고객의 주문이 함께 나올 수 있고, 완성된 이메일도 접두어로 취급한다. 목록 응답에 고객 개인정보를 추가하지 않으며, 고객 후보 자동완성 API를 별도로 제공하는 것은 아니다.
 
-- 검색어가 비어 있으면 `email` 매개변수를 생략한다. `email=`·잘못된 형식·255자 초과·같은 매개변수의 반복 전송은 400이다.
-- 조회 권한이 있는 직원이 존재하지 않는 이메일로 검색하면 200의 빈 목록을 받는다. 고객·MES는 유효한 이메일의 존재 여부와 관계없이 403이다.
+예를 들어 `a@example.invalid`, `apple@example.invalid`, `appreciate@example.invalid`, `b@example.invalid` 고객에게 주문이 하나씩 있다면 다음과 같다. 이 예시는 상태·납기 조건을 `ALL`로 해제한 결과다.
+
+| email 입력 | 일치하는 고객의 이메일                                               | 주문 수 |
+| ---------- | -------------------------------------------------------------------- | ------- |
+| a          | a@example.invalid, apple@example.invalid, appreciate@example.invalid | 3       |
+| ap         | apple@example.invalid, appreciate@example.invalid                    | 2       |
+| appr       | appreciate@example.invalid                                           | 1       |
+| ppl        | 없음: 문자열 중간 일치는 아님                                        | 0       |
+
+- 검색어가 비어 있으면 `email` 매개변수를 생략한다. `email=`·공백뿐인 값·내부 공백·255자 초과·같은 매개변수 반복 전송은 400이다.
+- `%`·`_`·`!`는 SQL 와일드카드가 아닌 일반 문자로 검색한다. 검색어를 SQL에 직접 연결하지 않는다.
+- 직원이 일치하는 주문 없이 검색하면 200의 빈 목록을 받는다. 고객·MES는 유효한 검색 문자열의 존재 여부와 관계없이 403이다.
 - 이메일도 나머지 필터와 AND로 적용된다. 지난 납기·취소·출고 주문까지 찾으려면 `status=ALL&due=ALL`을 함께 보낸다.
-- `+` 등의 문자가 변형되지 않도록 `URLSearchParams`로 인코딩한다.
+- `+` 등이 변형되지 않도록 기존 `apiRequest`의 `query`를 사용한다. 내부에서 `URLSearchParams`로 인코딩하므로 직접 이중 인코딩하지 않는다.
+
+### 입력하면서 검색하는 FE 연동
+
+이번 범위는 백엔드와 연동 가이드이며 주문 화면은 별도 구현한다. 화면에서는 아래 순서로 연결한다.
+
+1. 검색창은 미완성 주소를 허용하는 일반 텍스트 입력을 사용한다. 완성된 이메일 형식 검사로 `a`·`ap` 요청을 막지 않는다.
+2. 입력이 바뀔 때마다 요청 순번을 즉시 증가시키고, 이전 타이머와 `AbortController` 요청을 취소한다. 페이지는 1로 되돌린다.
+3. 마지막 입력 후 **300ms** 동안 새 입력이 없으면 조회한다(debounce). 빈 값이면 이메일 조건을 생략해 목록을 다시 조회한다. 내부 공백·255자 초과는 입력 오류로 안내한다.
+4. 요청에 부여한 순번이 현재 순번과 같을 때만 결과·오류·로딩 상태를 화면에 반영한다. 취소만으로 이미 완료된 이전 응답이 덮어쓰는 상황을 모두 막을 수는 없다.
+5. 상태·납기·기간 등 현재 화면 필터를 함께 유지한다. 아래 예시는 전체 이력 화면이므로 `ALL`이며, 기본 업무 화면에서 임의로 `ALL`로 바꾸지 않는다. 필터 변경 시에도 이전 요청을 무효화한다.
+6. 화면이 닫히면 타이머와 요청을 정리한다. 취소 오류는 사용자 오류 메시지로 표시하지 않는다.
+
+기존 공통 클라이언트를 사용하는 요청 함수 예시다. `OrderListResponse`는 해당 화면에서 OpenAPI 응답에 맞춰 정의하거나 생성한 타입으로 대체한다. debounce와 순번 검사는 이 함수를 호출하는 화면에서 처리한다.
 
 ```ts
-// 직원 화면: 특정 고객의 전체 주문 이력
-const query = new URLSearchParams({
-  email: customerEmail.trim(),
-  status: 'ALL',
-  due: 'ALL',
-});
-// 기존 apiRequest를 이용해 `/orders?${query.toString()}` 호출
+import { apiRequest } from '@/lib/api';
+
+async function fetchOrdersByEmailPrefix<OrderListResponse>(
+  value: string,
+  signal: AbortSignal,
+): Promise<OrderListResponse> {
+  return apiRequest<OrderListResponse>('/orders', {
+    query: {
+      email: value.trim() || undefined,
+      page: 1,
+      size: 20,
+      status: 'ALL',
+      due: 'ALL',
+    },
+    signal,
+  });
+}
 ```
+
+`a`처럼 넓은 접두어는 여러 고객과 많은 주문을 찾을 수 있다. 20건 페이지와 전체 건수를 사용하며, 인덱스가 있어도 모든 검색의 응답 시간이 같다고 가정하지 않는다.
 
 ### 역할별 기본 목록
 
@@ -92,7 +127,7 @@ const query = new URLSearchParams({
 직원 미입력 납기    GET /orders?due=UNSPECIFIED
 직원 출고 이력 전체 GET /orders?status=SHIPPED&due=ALL
 직원 전체 이력      GET /orders?status=ALL&due=ALL
-직원 고객별 전체 이력 GET /orders?email=buyer%40example.invalid&status=ALL&due=ALL
+직원 이메일 접두어 GET /orders?email=ap&status=ALL&due=ALL
 직원 환불 대기      GET /orders?status=ALL&due=ALL&paymentStatus=REFUND_REQUESTED
 직원 결제 완료 전체 GET /orders?status=ALL&due=ALL&paymentStatus=PAID
 기간·검색 조합      GET /orders?from=2026-10-22&to=2026-10-24&q=0003
@@ -175,7 +210,7 @@ PRODUCTION_READ 서비스 토큰이 필요하다. 최초 제작 대기 진입 �
 
 ## 7. 오류·검증·호출 자료
 
-- 400 VALIDATION_FAILED: 날짜 역전·존재하지 않는 날짜·페이지 범위·잘못된 enum·이메일 형식. details.fields로 항목별 안내.
+- 400 VALIDATION_FAILED: 날짜 역전·존재하지 않는 날짜·페이지 범위·잘못된 enum·이메일 검색어의 빈 값/내부 공백/길이 초과/중복 전송. details.fields로 항목별 안내.
 - 401 LOGIN_REQUIRED / UNAUTHORIZED: 공통 로그인·토큰 갱신 처리.
 - 403 FORBIDDEN: 역할·scope 등 권한 부족.
 - 404 NOT_FOUND: 없음·타인 주문·MES 범위 밖을 구분하지 않음.
@@ -185,4 +220,4 @@ PRODUCTION_READ 서비스 토큰이 필요하다. 최초 제작 대기 진입 �
 
 조회 API는 실제 JWT·HTTP·일회용 PostgreSQL에서 검증했다. 확정 견적·일부 특수 상태는 fixture를 사용하므로 실제 업로드→DFM→견적 확정·브라우저 화면 전체가 검증됐다는 뜻은 아니다. 실제 요청·응답 필드와 역할별 형태는 해당 빌드의 OpenAPI를 확인한다.
 
-개발 DB의 조회 인덱스는 백엔드 담당자가 `0005_order_query_indexes` 마이그레이션을 적용한다. [적용·확인 절차](../backend/README.md#주문-조회-인덱스-적용)를 참고한다.
+개발 DB의 조회 인덱스는 백엔드 담당자가 `0005_order_query_indexes`와 `0006_email_prefix_index` 마이그레이션을 적용한다. 기존 이메일 UNIQUE 제약은 유지한다. [적용·확인 절차](../backend/README.md#주문-조회-인덱스-적용)를 참고한다.

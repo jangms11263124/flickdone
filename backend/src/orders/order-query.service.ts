@@ -187,8 +187,12 @@ export class OrderQueryService {
         'FORBIDDEN',
         '고객 이메일 검색은 직원 전용입니다',
       );
-    // 입력만 정규화하고 컬럼은 그대로 비교해 기존 UNIQUE 인덱스를 사용한다.
-    return eq(users.email, email);
+    // 사용자 입력의 LIKE 메타 문자는 문자 그대로 찾고, 끝에만 접두어 검색용 %를 붙인다.
+    const prefix = email
+      .replaceAll('!', '!!')
+      .replaceAll('%', '!%')
+      .replaceAll('_', '!_');
+    return sql`${users.email} LIKE ${prefix + '%'} ESCAPE '!'`;
   }
 
   private statusFilter(staff: boolean, query: OrderListQuery) {

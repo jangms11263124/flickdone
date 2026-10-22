@@ -37,7 +37,13 @@ export const orderListQuerySchema = z
     email: z
       .string()
       .transform(normalizeEmail)
-      .pipe(z.email().max(255))
+      .pipe(
+        z
+          .string()
+          .min(1)
+          .max(255)
+          .regex(/^\S+$/, '검색어에 공백을 포함할 수 없습니다'),
+      )
       .optional(),
     due: z.enum(['UPCOMING', 'OVERDUE', 'UNSPECIFIED', 'ALL']).optional(),
   })

@@ -31,8 +31,8 @@ describe('주문 조회 계약 경계', () => {
     { q: 'a'.repeat(129) },
     { email: '' },
     { email: '   ' },
-    { email: 'buyer' },
-    { email: 'buyer@%example.invalid' },
+    { email: 'buy er' },
+    { email: 'buy\ner' },
     { email: 'a'.repeat(240) + '@example.invalid' },
     { email: ['first@example.invalid', 'second@example.invalid'] },
   ])('잘못된 조회 조건을 거절한다: %j', (input) => {
@@ -56,6 +56,12 @@ describe('주문 조회 계약 경계', () => {
       }),
     ).toMatchObject({ email: 'buyer+first_01@example.invalid' });
   });
+  it.each(['a', 'ap', 'appr', 'buyer@', 'buyer@example.', '%', '_', '!'])(
+    '입력 중인 이메일 접두어 %s는 완성된 주소가 아니어도 허용한다',
+    (email) => {
+      expect(orderListQuerySchema.parse({ email })).toMatchObject({ email });
+    },
+  );
   it('이력 페이지 한도도 동일하게 적용한다', () => {
     expect(orderEventQuerySchema.parse({ size: '100' })).toEqual({
       page: 1,

@@ -41,7 +41,7 @@ pnpm --filter backend start:dev
 확장 초기화는 `infra/db/init/001-extensions.sql`,
 테이블 변경은 `backend/drizzle/`의 마이그레이션으로 관리합니다.
 
-테이블·관계·인덱스 설계는 [ERD 설계서](../docs/erd.md), 주문 조회 인덱스(`0005_order_query_indexes`)의 적용·확인은 [백엔드 마이그레이션 안내](../backend/README.md#주문-조회-인덱스-적용)를 따릅니다.
+테이블·관계·인덱스 설계는 [ERD 설계서](../docs/erd.md), 주문 조회·이메일 접두어 인덱스(`0005_order_query_indexes`·`0006_email_prefix_index`)의 적용·확인은 [백엔드 마이그레이션 안내](../backend/README.md#주문-조회-인덱스-적용)를 따릅니다.
 
 ## 종료
 

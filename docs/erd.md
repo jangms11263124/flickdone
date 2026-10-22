@@ -1106,6 +1106,8 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 | `created_at` | timestamptz | |
 | `deleted_at` | timestamptz | 탈퇴 시각. 탈퇴 시 개인정보 익명화 |
 
+**이메일 검색 인덱스**: `users_email_prefix_idx`는 `email varchar_pattern_ops`의 비고유 B-tree 인덱스다. 직원용 주문 목록의 이메일 접두어 검색에 사용하며 `0006_email_prefix_index` 마이그레이션으로 추가한다. 기존 `email` UNIQUE 제약은 유지하고 고객 이름으로 검색하거나 주문에 이메일을 복제하지 않는다.
+
 #### `refresh_families` — 로그인 묶음
 
 로그인 1번 = 묶음 1개. 같은 로그인에서 이어진 refresh 토큰을 묶는다.

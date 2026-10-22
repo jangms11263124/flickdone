@@ -1,5 +1,6 @@
 import {
   char,
+  index,
   integer,
   pgTable,
   uuid,
@@ -10,20 +11,26 @@ import { createdAt, id, ts } from './common';
 import { serviceScope, userRole, userStatus, userTokenPurpose } from './enums';
 
 /** ERD 5장 회원. 탈퇴 시 개인정보 익명화(물리 삭제 없음) */
-export const users = pgTable('users', {
-  id: id(),
-  publicId: varchar({ length: 24 }).notNull().unique(),
-  email: varchar({ length: 255 }).notNull().unique(), // 정규화(소문자·trim) 후 저장
-  passwordHash: varchar({ length: 255 }), // 초대 수락 전 null
-  name: varchar({ length: 100 }),
-  companyName: varchar({ length: 100 }),
-  phone: varchar({ length: 30 }),
-  role: userRole().notNull(),
-  status: userStatus().notNull(),
-  tokenVersion: integer().notNull().default(0), // 역할·상태·비밀번호 변경, 탈퇴 시 +1
-  createdAt: createdAt(),
-  deletedAt: ts(),
-});
+export const users = pgTable(
+  'users',
+  {
+    id: id(),
+    publicId: varchar({ length: 24 }).notNull().unique(),
+    email: varchar({ length: 255 }).notNull().unique(), // 정규화(소문자·trim) 후 저장
+    passwordHash: varchar({ length: 255 }), // 초대 수락 전 null
+    name: varchar({ length: 100 }),
+    companyName: varchar({ length: 100 }),
+    phone: varchar({ length: 30 }),
+    role: userRole().notNull(),
+    status: userStatus().notNull(),
+    tokenVersion: integer().notNull().default(0), // 역할·상태·비밀번호 변경, 탈퇴 시 +1
+    createdAt: createdAt(),
+    deletedAt: ts(),
+  },
+  (t) => [
+    index('users_email_prefix_idx').on(t.email.op('varchar_pattern_ops')),
+  ],
+);
 
 /** 로그인 1번 = refresh 토큰 묶음 1개 (교체 순서 보장용 잠금 행) */
 export const refreshFamilies = pgTable('refresh_families', {

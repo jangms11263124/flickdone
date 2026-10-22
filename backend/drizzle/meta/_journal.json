@@ -43,6 +43,13 @@
       "when": 1792645502951,
       "tag": "0005_order_query_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1792647258168,
+      "tag": "0006_email_prefix_index",
+      "breakpoints": true
     }
   ]
 }
