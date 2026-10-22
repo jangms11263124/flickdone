@@ -3,6 +3,7 @@ import { and, eq, gt, isNull } from 'drizzle-orm';
 import type { Request } from 'express';
 import { AccessTokenAuthenticator } from '../auth/auth.guard';
 import { sha256Hex } from '../auth/auth-crypto';
+import { assertCsrfHeader } from '../auth/csrf.guard';
 import { ApiError } from '../common/api-error';
 import { DRIZZLE, type Db } from '../db/drizzle.module';
 import { guestSessions } from '../db/schema';
@@ -27,12 +28,7 @@ export class IntakeAuthentication {
         throw new ApiError(403, 'FORBIDDEN', '고객만 요청할 수 있습니다');
       return { kind: 'USER', id: user.id, tokenVersion: user.tokenVersion };
     }
-    if (request.get('X-Requested-With') !== 'XMLHttpRequest')
-      throw new ApiError(
-        403,
-        'FORBIDDEN',
-        '비회원 요청 확인 헤더가 필요합니다',
-      );
+    assertCsrfHeader(request);
     const token = (request.headers.cookie ?? '')
       .split(';')
       .map((part) => part.trim())

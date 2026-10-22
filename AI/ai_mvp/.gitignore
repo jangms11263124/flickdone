@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.venv/
+data/
+.env
+.env.*
+!.env.example
+*.sqlite*
+api_key*.txt
+evaluation/runs/
+evaluation/latest-run.txt

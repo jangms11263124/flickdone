@@ -1,0 +1,8 @@
+await scenario('F1-05 실제 수량 되물음과 추가 답변', async () => {
+  let draft = service.create([demoFiles[0]], reference);
+  draft = accept(await service.interpret(draft.quoteNo, draft.draftVersion, '회색으로 제작해주세요.'));
+  assert.ok(draft.questions.some(q => q.field === 'quantity'));
+  draft = accept(await service.interpret(draft.quoteNo, draft.draftVersion, '5개요.', draft.questions.map(q => q.questionId)));
+  assert.equal(draft.items[0].materialCode, 'STD_GREY'); assert.equal(draft.items[0].quantity, 5); assert.equal(draft.clarificationRounds, 1);
+  return { quoteNo: draft.quoteNo, item: draft.items[0], remainingQuestions: draft.questions };
+});

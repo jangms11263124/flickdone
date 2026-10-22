@@ -1,0 +1,286 @@
+{
+  "policy_version": "2026.10-dummy-v1",
+  "effective_from": "2026-10-12T00:00:00+09:00",
+  "currency": "KRW",
+  "notice": "교육용 더미 단가입니다. 실제 오리누 판매 단가가 아닙니다.",
+  "machine_profiles": [
+    {
+      "code": "SLA_F4",
+      "name": "SLA 레진 프린터 (Form 4급)",
+      "build_volume_mm": {
+        "x": 200,
+        "y": 125,
+        "z": 210
+      },
+      "setup_minutes": 10,
+      "hourly_rate_krw": 12000,
+      "layer_heights_mm": [
+        0.05,
+        0.1
+      ],
+      "default_layer_height_mm": 0.1
+    }
+  ],
+  "materials": [
+    {
+      "code": "STD_GREY",
+      "name": "스탠다드 그레이",
+      "price_per_cm3_krw": 350,
+      "density_g_cm3": 1.18,
+      "sec_per_layer": {
+        "0.05": 3.5,
+        "0.1": 4.0
+      },
+      "support_factor": 0.15,
+      "min_wall_mm": 0.6,
+      "finishes_allowed": [
+        "BASIC",
+        "SUPPORT_REMOVAL",
+        "SANDING",
+        "PAINTING"
+      ],
+      "active": true
+    },
+    {
+      "code": "STD_WHITE",
+      "name": "스탠다드 화이트",
+      "price_per_cm3_krw": 350,
+      "density_g_cm3": 1.18,
+      "sec_per_layer": {
+        "0.05": 3.5,
+        "0.1": 4.0
+      },
+      "support_factor": 0.15,
+      "min_wall_mm": 0.6,
+      "finishes_allowed": [
+        "BASIC",
+        "SUPPORT_REMOVAL",
+        "SANDING",
+        "PAINTING"
+      ],
+      "active": true
+    },
+    {
+      "code": "CLEAR",
+      "name": "투명",
+      "price_per_cm3_krw": 400,
+      "density_g_cm3": 1.18,
+      "sec_per_layer": {
+        "0.05": 3.8,
+        "0.1": 4.3
+      },
+      "support_factor": 0.15,
+      "min_wall_mm": 0.6,
+      "finishes_allowed": [
+        "BASIC",
+        "SUPPORT_REMOVAL",
+        "SANDING",
+        "CLEAR_COAT"
+      ],
+      "active": true
+    },
+    {
+      "code": "TOUGH_2000",
+      "name": "고강도(Tough)",
+      "price_per_cm3_krw": 600,
+      "density_g_cm3": 1.14,
+      "sec_per_layer": {
+        "0.1": 5.0
+      },
+      "support_factor": 0.18,
+      "min_wall_mm": 0.8,
+      "finishes_allowed": [
+        "BASIC",
+        "SUPPORT_REMOVAL",
+        "SANDING"
+      ],
+      "active": true
+    },
+    {
+      "code": "DURABLE",
+      "name": "내마모·연성(Durable)",
+      "price_per_cm3_krw": 650,
+      "density_g_cm3": 1.13,
+      "sec_per_layer": {
+        "0.1": 5.2
+      },
+      "support_factor": 0.18,
+      "min_wall_mm": 0.8,
+      "finishes_allowed": [
+        "BASIC",
+        "SUPPORT_REMOVAL"
+      ],
+      "active": true
+    },
+    {
+      "code": "FLEXIBLE_80A",
+      "name": "연질(Flexible 80A)",
+      "price_per_cm3_krw": 750,
+      "density_g_cm3": 1.12,
+      "sec_per_layer": {
+        "0.1": 6.0
+      },
+      "support_factor": 0.25,
+      "min_wall_mm": 1.0,
+      "finishes_allowed": [
+        "BASIC",
+        "SUPPORT_REMOVAL"
+      ],
+      "active": true
+    },
+    {
+      "code": "HIGH_TEMP",
+      "name": "내열(High Temp)",
+      "price_per_cm3_krw": 900,
+      "density_g_cm3": 1.2,
+      "sec_per_layer": {
+        "0.05": 4.5,
+        "0.1": 5.0
+      },
+      "support_factor": 0.15,
+      "min_wall_mm": 0.8,
+      "finishes_allowed": [
+        "BASIC",
+        "SUPPORT_REMOVAL",
+        "SANDING"
+      ],
+      "active": true
+    }
+  ],
+  "finishes": [
+    {
+      "code": "BASIC",
+      "name": "기본 후처리(세척·건조·경화)",
+      "required": true,
+      "pricing": {
+        "type": "per_item",
+        "base_krw": 2000
+      }
+    },
+    {
+      "code": "SUPPORT_REMOVAL",
+      "name": "서포트 제거",
+      "required": true,
+      "pricing": {
+        "type": "per_surface",
+        "krw_per_cm2": 15,
+        "overhang_multiplier": 2.0
+      }
+    },
+    {
+      "code": "SANDING",
+      "name": "표면 연마",
+      "required": false,
+      "pricing": {
+        "type": "per_surface",
+        "krw_per_cm2": 40
+      },
+      "lead_time_add_days": 1
+    },
+    {
+      "code": "PAINTING",
+      "name": "도색(단색)",
+      "required": false,
+      "pricing": {
+        "type": "per_surface",
+        "krw_per_cm2": 80
+      },
+      "lead_time_add_days": 2
+    },
+    {
+      "code": "CLEAR_COAT",
+      "name": "투명 코팅",
+      "required": false,
+      "pricing": {
+        "type": "per_surface",
+        "krw_per_cm2": 60
+      },
+      "lead_time_add_days": 1
+    }
+  ],
+  "pricing": {
+    "margin_rate": 0.35,
+    "minimum_order_krw": 20000,
+    "rounding_unit_krw": 100,
+    "quantity_discounts": [
+      {
+        "min_qty": 1,
+        "rate": 1.0
+      },
+      {
+        "min_qty": 10,
+        "rate": 0.95
+      },
+      {
+        "min_qty": 30,
+        "rate": 0.9
+      },
+      {
+        "min_qty": 50,
+        "rate": 0.85
+      }
+    ],
+    "concurrent_load_count_mvp": 1,
+    "quote_validity_days": 14,
+    "standard_lead_time_business_days": 5,
+    "vat_rate": 0.1,
+    "vat_included_in_quote": false
+  },
+  "rag_correction": {
+    "top_k": 5,
+    "clamp_min": 0.8,
+    "clamp_max": 1.5,
+    "default_when_no_match": 1.0
+  },
+  "dfm_rules": {
+    "build_volume_check": {
+      "allow_rotation": true,
+      "result": "FAIL"
+    },
+    "min_wall_mm": {
+      "fail_below": 0.4,
+      "warn_below": 0.6
+    },
+    "min_feature_mm": {
+      "warn_below": 0.3
+    },
+    "overhang_ratio": {
+      "warn_above": 0.3
+    },
+    "enclosed_cavity": {
+      "result": "WARN"
+    },
+    "mesh_errors": {
+      "repair_success": "WARN",
+      "repair_fail": "FAIL"
+    }
+  },
+  "review_rules": {
+    "order_amount_krw_gte": 3000000,
+    "item_quantity_gte": 100,
+    "lead_time_business_days_lt": 5,
+    "unknown_material_or_finish": true,
+    "ai_clarification_max_rounds": 2,
+    "rag_factor_at_clamp": true,
+    "keywords": [
+      "의료",
+      "인체",
+      "임플란트",
+      "식품",
+      "식기",
+      "인증",
+      "성적서",
+      "KC",
+      "하중 보증",
+      "내열 보증",
+      "캐릭터",
+      "로고 복제"
+    ],
+    "prohibited_keywords": [
+      "총기",
+      "총열",
+      "무기",
+      "탄창"
+    ]
+  }
+}

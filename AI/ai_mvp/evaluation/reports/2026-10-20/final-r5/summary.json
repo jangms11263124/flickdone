@@ -1,0 +1,53 @@
+{
+  "cases": 36,
+  "results": {
+    "PASS": 36
+  },
+  "core_field_correct": 168,
+  "core_field_total": 168,
+  "core_field_accuracy": 1.0,
+  "schema_valid": 36,
+  "normalizer_accepted_cases": 36,
+  "all_core_fields_correct_cases": 36,
+  "critical_counts": {},
+  "pending_questions": 0,
+  "false_ready": 0,
+  "human_dataset_reviews": 0,
+  "independent_holdout_cases": 0,
+  "by_field": {
+    "material": {
+      "correct": 42,
+      "total": 42
+    },
+    "quantity": {
+      "correct": 42,
+      "total": 42
+    },
+    "finishes": {
+      "correct": 42,
+      "total": 42
+    },
+    "due": {
+      "correct": 42,
+      "total": 42
+    }
+  },
+  "case_latency_ms": {
+    "median": 7664.0,
+    "p95_nearest_rank": 15966,
+    "max": 22251
+  },
+  "note": "개발 데이터의 실제 호출 결과. 정답 독립 검수·holdout 검증 전이며 운영 품질 확정 수치가 아님.",
+  "first_attempt": {
+    "cases": 36,
+    "results": {
+      "PASS": 35,
+      "FAIL": 1
+    },
+    "schema_valid": 35,
+    "core_field_correct": 160,
+    "core_field_total": 168,
+    "core_field_accuracy": 0.9523809523809523
+  },
+  "retried_cases": 1
+}
