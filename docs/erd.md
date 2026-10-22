@@ -786,7 +786,7 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 | `quote_revision_id` | uuid FK → quote_revisions | 검토 대상 리비전 |
 | `status` | review_task_status | `OPEN` `APPROVED` `ADJUSTED` `REJECTED` |
 | `reasons` | jsonb | `[{code, detail, itemNo?}]`. 코드는 4.13. 품목 사유는 `itemNo` 포함 |
-| `assignee_id` | uuid FK → users | |
+| `assignee_id` | uuid FK → users | 미사용 (담당자 지정 없음, 운영자가 목록에서 바로 처리) |
 | `resolution_note` | text | 운영자 메모 (승인·조정·반려 시) |
 | `rejection_reason` | text | 반려 시 필수 |
 | `expected_reply_at` | timestamptz | 정책의 검토 회신 목표 시간으로 계산 |
