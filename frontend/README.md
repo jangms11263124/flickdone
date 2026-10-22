@@ -62,3 +62,25 @@
 - 로그인이 필요한 화면은 `@/features/auth/components/require-auth`의 `<RequireAuth roles={['CUSTOMER']}>`처럼 감싼다. 비회원이면 `/login?next=<지금 주소>`로, 역할이 맞지 않으면 그 역할의 기본 화면(`homePathFor`)으로 보낸다.
 - 로그인 후 이동은 `safeNextPath()`로 우리 사이트(같은 출처) 경로만 허용한다. 문자열로 검사하지 말고 이 함수를 쓴다(탭·줄바꿈·`\` 우회).
 - 로그아웃(`signOut`)은 서버가 refresh 쿠키를 지워야 끝난다. 실패하면 로그인 상태가 그대로이고 오류를 던지므로 화면에서 다시 시도를 안내한다. 성공하면 다른 탭도 함께 로그아웃된다.
+
+## API 타입
+
+- 요청·응답 타입은 백엔드 OpenAPI 명세(코드에서 자동 생성)에서 만든다. 손으로 옮겨 적지 않는다.
+- `src/shared/types/api-schema.ts`는 생성 파일이라 직접 고치지 않는다. 백엔드 API가 바뀌면(백엔드 MR이 머지되면) 아래로 다시 만들고 커밋한다. 백엔드 서버·DB 없이 돌아가고, 생성·정리가 모두 성공했을 때만 파일을 바꾼다.
+
+      pnpm --filter frontend api:types         # 다시 만든다
+      pnpm --filter frontend api:types:check   # 커밋된 파일이 지금 명세와 같은지만 확인 (다르면 실패, 파일은 안 바꿈)
+
+  `develop`을 병합한 뒤나 MR 올리기 전에 `api:types:check`로 확인한다. 실패하면 `api:types`로 다시 만들어 커밋한다.
+
+- `@/shared/types/api`의 도우미로 꺼내 쓴다. 경로는 `/api/v1`을 뺀 명세 경로이고 경로 변수는 `{quoteNo}` 그대로.
+
+      const me = await apiRequest<ApiResponse<'/me', 'get'>>('/me');
+      const body: ApiRequestBody<'/orders', 'post'> = { … };
+
+  쿼리 매개변수는 `ApiQuery<경로, 'get'>`. 명세에 쿼리가 아직 없으면 `never`라 백엔드에 명세 추가를 요청한다.
+  메서드는 그 경로에 명세가 있는 것만 쓸 수 있다(`ApiMethodOf<경로>`, 없으면 컴파일 오류). 응답은 2xx를 모두 합친 타입이고, 204는 `void`, JSON 본문이 없는 성공 응답은 `UnsupportedResponse`로 표시된다.
+
+- 도우미 타입의 테스트는 `src/shared/types/api.test-d.ts`다. 실행하지 않고 `pnpm --filter frontend test`가 TypeScript 타입 검사로 확인한다(vitest typecheck, `*.test-d.ts`). 다시 만든 명세가 FE가 기대하는 모양과 달라지면 여기서 실패하니, 백엔드 변경을 확인하고 테스트 기대값을 고친다.
+
+- 백엔드를 띄우면 `/api/docs`에서 명세를 화면으로 볼 수 있다.
