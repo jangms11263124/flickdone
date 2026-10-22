@@ -30,7 +30,7 @@
 - 후보: Ajv, 기존 zod로 계약 재작성
 - 선정: `ajv` 8.20.0 (MIT). 인계 JSON Schema를 읽어 검증하고, 모델 전송용 스키마와 내부 검증을 구분하는 기존 시제품을 보존한다. zod로 계약을 다시 정의할 경우 별도 정의 사이의 동기화 검증이 필요하다. 백엔드의 환경변수용 zod 선정은 유지한다.
 - 적용 범위: `AI/ai_mvp` 평가 패키지. 실제 NestJS 모듈 연결은 별도 합의한다.
-- 개발 의존성: TypeScript 7.0.2 (Apache-2.0), `@types/node` 24.19.2 (MIT), Prettier 3.4.2 (MIT). 컴파일·Node 기본 테스트 러너·루트 포맷 설정을 사용한다. SQLite와 HTTP는 Node 24 기본 모듈이다.
+- 개발 의존성: TypeScript 5.9.3 (Apache-2.0), `@types/node` 24.19.2 (MIT), Prettier 3.4.2 (MIT). FE·BE의 현재 해석 버전과 같은 TypeScript 5.9.3을 고정한다. 컴파일·Node 기본 테스트 러너·루트 포맷 설정을 사용한다. SQLite와 HTTP는 Node 24 기본 모듈이다.
 - 기존 Python 채점 규칙은 TypeScript로 이식하고 과거 응답의 사례별 전체 성적 동일성을 확인한다. 새 Python 런타임 의존성은 추가하지 않는다.
 
 ## 인증 토큰·비밀번호 해시 (2026-10-20, BE)
