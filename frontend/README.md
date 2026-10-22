@@ -10,6 +10,7 @@
     pnpm --filter frontend test   # vitest
     pnpm --filter frontend build
 
+- `test`는 먼저 `next typegen`으로 Next 라우트 타입(`LayoutProps`·`PageProps`, `.next/types/`)을 만든다. 이 타입은 `next dev`·`build` 때 생겨서, `.next`가 없는 새 저장소에서는 vitest 타입 검사가 "Cannot find name 'LayoutProps'"로 실패하기 때문이다. `tsc`를 직접 돌릴 때도 먼저 `pnpm --filter frontend exec next typegen`을 실행한다.
 - 브라우저는 `/api/v1`을 항상 같은 출처로 부른다(백엔드에 CORS가 없고 refresh 쿠키가 SameSite=Strict).
 - **개발**: `next dev`가 `next.config.ts` rewrites로 백엔드(`API_ORIGIN`, 기본 `http://localhost:3000`)에 넘긴다.
 - **운영**: 앞단(nginx)이 `/api/v1`을 백엔드로 바로 보내고 `X-Forwarded-For`를 붙인다(백엔드 `TRUST_PROXY_HOPS`를 그에 맞춤). 운영 빌드는 기본으로 Next가 넘기지 않는다. Next 프록시는 `X-Forwarded-For`를 붙이지 않아, 거치면 백엔드가 모든 사용자를 같은 IP로 보고 IP별 가입·로그인 제한이 서비스 전체에 걸린다.
