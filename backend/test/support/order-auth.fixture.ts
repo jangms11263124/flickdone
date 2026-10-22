@@ -9,6 +9,7 @@ import type { App } from 'supertest/types';
 import { z } from 'zod';
 import { sessionResponseSchema } from '../../src/auth/auth.controller';
 import type { Role } from '../../src/auth/auth.guard';
+import { CSRF_HEADER } from '../../src/auth/csrf.guard';
 import { configureHttp } from '../../src/common/openapi';
 import * as s from '../../src/db/schema';
 import { PG_POOL } from '../../src/db/drizzle.module';
@@ -80,6 +81,7 @@ export async function registerAndLogin(
   const password = randomBytes(18).toString('base64url');
   await request(harness.app.getHttpServer())
     .post('/api/v1/auth/signup')
+    .set(CSRF_HEADER, 'XMLHttpRequest')
     .send({ email, password })
     .expect(201);
   const [user] = await harness.db
@@ -90,6 +92,7 @@ export async function registerAndLogin(
   if (!user) throw new Error('인증 연동 테스트 계정 준비 실패');
   const response = await request(harness.app.getHttpServer())
     .post('/api/v1/auth/login')
+    .set(CSRF_HEADER, 'XMLHttpRequest')
     .send({ email, password })
     .expect(200);
   const session = sessionResponseSchema.parse(response.body);

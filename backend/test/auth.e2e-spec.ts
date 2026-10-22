@@ -45,17 +45,19 @@ describeIfDb('인증 API (e2e)', () => {
   const email = (n: string) => `${n}-${run}@e2e.test`;
   const password = randomBytes(12).toString('base64url'); // 실행마다 새로 만듦 (고정 비밀번호를 코드에 두지 않음)
 
+  // 가입·로그인·refresh·logout은 CSRF 헤더가 필요 (docs/api.md 0장 인증)
   const signup = (address: string) =>
     request(app.getHttpServer())
       .post('/api/v1/auth/signup')
+      .set(CSRF_HEADER, 'XMLHttpRequest')
       .send({ email: address, password, name: '테스트' });
   const login = (address: string, pw = password, cookie?: string) => {
     const req = request(app.getHttpServer())
       .post('/api/v1/auth/login')
+      .set(CSRF_HEADER, 'XMLHttpRequest')
       .send({ email: address, password: pw });
     return cookie ? req.set('Cookie', cookie) : req;
   };
-  // 쿠키로 인증하는 API는 CSRF 헤더가 필요 (docs/api.md 2장 CSRF)
   const refresh = (token: string) =>
     request(app.getHttpServer())
       .post('/api/v1/auth/refresh')
@@ -129,6 +131,7 @@ describeIfDb('인증 API (e2e)', () => {
     expect(code(dup)).toBe('EMAIL_ALREADY_EXISTS');
     const bad = await request(app.getHttpServer())
       .post('/api/v1/auth/signup')
+      .set(CSRF_HEADER, 'XMLHttpRequest')
       .send({ email: 'not-an-email', password: 'short' })
       .expect(400);
     expect(code(bad)).toBe('VALIDATION_FAILED');
@@ -247,25 +250,28 @@ describeIfDb('인증 API (e2e)', () => {
     await logout().expect(204); // 쿠키 없어도 204
   });
 
-  it('CSRF 헤더가 없거나 비면 refresh·logout은 403 FORBIDDEN이고 토큰은 그대로 쓸 수 있다', async () => {
+  it('CSRF 헤더가 없거나 비면 가입·로그인·refresh·logout은 403 FORBIDDEN, 쿠키를 주지 않고 토큰도 그대로', async () => {
+    const address = email('csrf');
     const token = cookieValue(
-      await signup(email('csrf')).expect(201),
+      await signup(address).expect(201),
       'refresh_token',
     )!;
-    const server = app.getHttpServer();
     const cookie = `refresh_token=${token}`;
-    for (const path of ['/api/v1/auth/refresh', '/api/v1/auth/logout']) {
-      const missing = await request(server)
-        .post(path)
-        .set('Cookie', cookie)
-        .expect(403);
-      expect(code(missing)).toBe('FORBIDDEN');
-      expect(setCookieNames(missing)).toEqual([]);
-      await request(server)
-        .post(path)
-        .set(CSRF_HEADER, '')
-        .set('Cookie', cookie)
-        .expect(403);
+    for (const path of ['signup', 'login', 'refresh', 'logout']) {
+      for (const header of [undefined, '']) {
+        const req = request(app.getHttpServer())
+          .post(`/api/v1/auth/${path}`)
+          .set('Cookie', cookie);
+        // 다른 사이트의 HTML 폼처럼 form-urlencoded로 보내도 막힌다 (login CSRF)
+        const res = await (
+          header === undefined ? req : req.set(CSRF_HEADER, header)
+        )
+          .type('form')
+          .send({ email: address, password })
+          .expect(403);
+        expect(code(res)).toBe('FORBIDDEN');
+        expect(setCookieNames(res)).toEqual([]);
+      }
     }
     // 막힌 요청은 토큰을 교체·폐기하지 않았다
     await refresh(token).expect(200);

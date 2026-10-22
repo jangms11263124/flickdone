@@ -94,6 +94,7 @@ export class AuthController {
   constructor(private readonly auth: AuthService) {}
 
   @Post('auth/signup')
+  @RequireCsrfHeader()
   @ApiBody({ schema: openApiSchema(signupSchema) })
   @ApiCreatedResponse({
     description: '가입 후 바로 로그인 상태. refresh·신뢰 기기 쿠키 발급',
@@ -115,6 +116,7 @@ export class AuthController {
 
   @Post('auth/login')
   @HttpCode(200)
+  @RequireCsrfHeader()
   @ApiBody({ schema: openApiSchema(loginSchema) })
   @ApiOkResponse({
     description: 'refresh·신뢰 기기 쿠키 발급',

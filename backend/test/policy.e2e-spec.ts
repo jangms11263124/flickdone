@@ -4,6 +4,7 @@ import { Test } from '@nestjs/testing';
 import { eq } from 'drizzle-orm';
 import request, { type Response } from 'supertest';
 import { App } from 'supertest/types';
+import { CSRF_HEADER } from '../src/auth/csrf.guard';
 import type { ErrorBody } from '../src/common/api-error';
 import { DRIZZLE } from '../src/db/drizzle.module';
 import * as s from '../src/db/schema';
@@ -67,6 +68,7 @@ describeIfDb('정책 관리 API (e2e)', () => {
       const email = `${role}@e2e.test`;
       const res = await http()
         .post('/api/v1/auth/signup')
+        .set(CSRF_HEADER, 'XMLHttpRequest')
         .send({ email, password })
         .expect(201);
       tokens[role] = (res.body as { accessToken: string }).accessToken;
