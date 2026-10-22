@@ -90,3 +90,9 @@
 - 후보: Vitest, Jest(백엔드가 사용)
 - 선정: `vitest` 4.1.12 (MIT, 개발 의존성). TypeScript·ESM·`@/` 경로를 설정 몇 줄(`frontend/vitest.config.mts`)로 그대로 읽는다. Jest는 ESM인 Next.js 프론트에서 변환기(ts-jest·babel)와 경로 설정이 따로 필요하다. 5.x는 막 나와서 오래 쓰인 4.x 최신 패치를 쓴다
 - `client-only`(MIT): 로그인 토큰을 다루는 모듈(`src/lib/api`)을 서버 컴포넌트에서 import하면 빌드를 실패시키는 표시. Next.js가 타입을 갖고 있어 설치는 선택이지만, vitest처럼 Next 밖에서 모듈을 불러올 때 필요해 설치
+
+## API 타입 생성 — openapi-typescript 선정 (2026-10-22, FE)
+
+- 후보: openapi-typescript, orval, openapi-generator
+- 선정: `openapi-typescript` 7.13.0 (MIT). 백엔드 OpenAPI 명세에서 **타입만** 만들고 실행 코드는 만들지 않아, 토큰 갱신·재시도를 처리하는 기존 `apiRequest`를 그대로 쓴다. orval·openapi-generator는 요청 함수까지 만들어 우리 요청 모듈과 겹친다
+- 설치하지 않고 `pnpm dlx`로 버전을 고정해 실행한다(`frontend/scripts/generate-api-types.mjs`). 설치하면 워크스페이스 lockfile에서 백엔드 의존성(supports-color peer)까지 바뀌기 때문. 생성 파일은 `prettier@3.6.2`(pnpm dlx)로 저장소 `.prettierrc` 형식에 맞춘다

@@ -79,9 +79,17 @@ Authorization: Bearer {{customerToken}}
 GET {{baseUrl}}/orders/{{orderNo}}/payments?page=1&size=20
 Authorization: Bearer {{staffToken}}
 
+### 7. 쓰기 후 최신 주문 상태 재조회: QUEUED / PAID
+GET {{baseUrl}}/orders/{{orderNo}}
+Authorization: Bearer {{customerToken}}
+
+### 8. 주문 상태 이력 조회: 접수 → 검토 → 제작 대기
+GET {{baseUrl}}/orders/{{orderNo}}/status-events?page=1&size=20
+Authorization: Bearer {{customerToken}}
+
 # 성공한 POST를 같은 키·본문으로 다시 보내면 최초 상태 코드/본문과
 # Idempotent-Replayed: true가 반환되며 주문·결제·이력이 추가되지 않는다.
 # 최초 응답은 당시의 결과다. 과거 응답을 재생받아 현재 주문 상태로 덮어쓰지 않는다.
-# 주문 상세 조회는 별도 작업(42)이다. 이 템플릿은 해당 API/화면의 구현 완료를 전제하지 않는다.
+# 목록·상세·상태 이력의 추가 조회 예시는 order-query.http를 참고한다. 화면 연동은 별도다.
 # 새 키로 같은 상태를 보고하면 200 + applied=false + DUPLICATE 이력이 남는다.
 # 새 키로 같은 견적을 재주문하거나 같은 입금을 재확인하면 409다.

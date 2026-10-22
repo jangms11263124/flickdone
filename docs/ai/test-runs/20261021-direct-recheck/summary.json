@@ -1,0 +1,89 @@
+{
+  "runDate": "2026-10-21",
+  "timezone": "Asia/Seoul",
+  "sourceRevision": "e275a19f848e36d9c8b4cbe43822fe34425318c2",
+  "envSource": "S15P31D110/.env (primary root)",
+  "modelEnabledOnlyInTestProcesses": true,
+  "productionCodeChanged": false,
+  "checks": {
+    "backendUnit": {
+      "passed": 148,
+      "total": 148,
+      "qwen": "stub"
+    },
+    "prototype": {
+      "passed": 76,
+      "total": 76,
+      "qwen": "stub"
+    },
+    "aiPgIntegration": {
+      "passed": 15,
+      "total": 15,
+      "qwen": "stub"
+    },
+    "orderAndOpenApi": {
+      "passed": 77,
+      "total": 77,
+      "qwen": "none"
+    },
+    "realQwenIntegration": {
+      "passed": 9,
+      "total": 9,
+      "calls": 12
+    },
+    "compiledDirectHttp": {
+      "passed": 4,
+      "total": 4,
+      "realQwenScenarios": 3,
+      "simulatedFailureScenarios": 1,
+      "calls": 4
+    },
+    "archivedResponses": {
+      "baselineCases": 36,
+      "finalCases": 36,
+      "identical": true
+    },
+    "typecheck": true,
+    "lint": true,
+    "build": true
+  },
+  "actualQwenCalls": 16,
+  "latencyMs": {
+    "median": 6973,
+    "p95": 8270,
+    "max": 8270
+  },
+  "sameDatasetAsPrevious": true,
+  "qualityObservations": [
+    {
+      "id": "DUPLICATE_QUANTITY_QUESTION",
+      "status": "needs-improvement",
+      "observed": [
+        "1번 품목의 수량을 알려 주세요.",
+        "case-0.stl의 수량은 몇 개로 진행할까요?"
+      ]
+    },
+    {
+      "id": "DUPLICATE_EFFECTIVE_CHOICES",
+      "status": "needs-improvement",
+      "observed": [
+        [
+          "스탠다드 그레이 재질로 요청 후공정 유지",
+          "기존 재질·후공정·적층 높이 유지"
+        ]
+      ]
+    }
+  ],
+  "limits": [
+    "development regression set, not independent holdout",
+    "frontend, real file upload, geometry and DFM not tested",
+    "review queue generation not implemented",
+    "round meaning and extra API fields await team agreement"
+  ],
+  "cleanup": {
+    "remainingTemporaryDatabases": 0,
+    "developmentAiLogs": 0,
+    "serversStopped": true,
+    "temporaryDatabaseRemoved": true
+  }
+}

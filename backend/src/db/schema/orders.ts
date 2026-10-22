@@ -6,6 +6,7 @@ import {
   check,
   date,
   foreignKey,
+  index,
   integer,
   jsonb,
   numeric,
@@ -75,6 +76,7 @@ export const orders = pgTable(
     updatedAt: ts().notNull().defaultNow(),
   },
   (t) => [
+    index('orders_customer_id_idx').on(t.customerId),
     foreignKey({
       name: 'orders_quote_revision_fk',
       columns: [t.quoteId, t.quoteRevisionId],
@@ -84,35 +86,39 @@ export const orders = pgTable(
 );
 
 /** ERD 6장 주문 품목 = 제작 지시 (리비전 품목에서 복사). 상태 없음, 재제작 횟수만 */
-export const orderItems = pgTable('order_items', {
-  id: id(),
-  itemNo: varchar({ length: 28 }).notNull().unique(), // ORD-261020-0003-01 (전체 번호)
-  orderId: uuid()
-    .notNull()
-    .references(() => orders.id),
-  quoteRevisionItemId: uuid()
-    .notNull()
-    .references(() => quoteRevisionItems.id),
-  fileId: uuid()
-    .notNull()
-    .references(() => uploadedFiles.id),
-  outputMeshAnalysisId: uuid().references(() => meshAnalyses.id), // 출력 파일을 정하는 결과
-  materialCode: varchar({ length: 32 }).notNull(),
-  quantity: integer().notNull(),
-  layerHeightMm: numeric({ precision: 4, scale: 2 }).notNull(),
-  finishCodes: varchar({ length: 32 }).array().notNull(),
-  orientation: orientation().notNull(),
-  requestedDueDate: date({ mode: 'date' }),
-  unitPriceKrw: integer().notNull(),
-  quantityDiscountRate: numeric({ precision: 5, scale: 4 }).notNull(),
-  pricingSource: pricingSource().notNull(),
-  lineFixedCostKrw: integer().notNull(),
-  lineTotalKrw: bigint({ mode: 'number' }).notNull(),
-  currency: varchar({ length: 3 }).notNull().default('KRW'),
-  remakeCount: integer().notNull().default(0), // 이 품목이 재제작된 횟수 (C12)
-  acknowledgedWarnRules: dfmRuleCode().array().notNull().default([]), // 고객이 확인한 WARN 항목 (재제작 귀책 판단 근거, 정의서 8.3)
-  externalRef: varchar({ length: 64 }), // 사내 파트넘버 예비 (정의서 9.1)
-});
+export const orderItems = pgTable(
+  'order_items',
+  {
+    id: id(),
+    itemNo: varchar({ length: 28 }).notNull().unique(), // ORD-261020-0003-01 (전체 번호)
+    orderId: uuid()
+      .notNull()
+      .references(() => orders.id),
+    quoteRevisionItemId: uuid()
+      .notNull()
+      .references(() => quoteRevisionItems.id),
+    fileId: uuid()
+      .notNull()
+      .references(() => uploadedFiles.id),
+    outputMeshAnalysisId: uuid().references(() => meshAnalyses.id), // 출력 파일을 정하는 결과
+    materialCode: varchar({ length: 32 }).notNull(),
+    quantity: integer().notNull(),
+    layerHeightMm: numeric({ precision: 4, scale: 2 }).notNull(),
+    finishCodes: varchar({ length: 32 }).array().notNull(),
+    orientation: orientation().notNull(),
+    requestedDueDate: date({ mode: 'date' }),
+    unitPriceKrw: integer().notNull(),
+    quantityDiscountRate: numeric({ precision: 5, scale: 4 }).notNull(),
+    pricingSource: pricingSource().notNull(),
+    lineFixedCostKrw: integer().notNull(),
+    lineTotalKrw: bigint({ mode: 'number' }).notNull(),
+    currency: varchar({ length: 3 }).notNull().default('KRW'),
+    remakeCount: integer().notNull().default(0), // 이 품목이 재제작된 횟수 (C12)
+    acknowledgedWarnRules: dfmRuleCode().array().notNull().default([]), // 고객이 확인한 WARN 항목 (재제작 귀책 판단 근거, 정의서 8.3)
+    externalRef: varchar({ length: 64 }), // 사내 파트넘버 예비 (정의서 9.1)
+  },
+  (t) => [index('order_items_order_id_idx').on(t.orderId)],
+);
 
 /**
  * ERD 6장 주문 상태 이력 (append-only, 정의서 8.3). UPDATE·DELETE는 트리거로 차단 (마이그레이션 SQL).

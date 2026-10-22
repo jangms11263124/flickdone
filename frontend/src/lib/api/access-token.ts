@@ -1,9 +1,10 @@
 // accessToken을 모듈 변수에 두므로 서버(Server Component)에서 import하면 모든 사용자가 공유하게 된다 → 빌드에서 막는다
 import 'client-only';
+import type { ApiResponse } from '@/shared/types/api';
 import { isApiError } from './api-error';
 import { readBody, send } from './http';
 
-type RefreshResponse = { accessToken: string; expiresIn: number };
+type RefreshResponse = ApiResponse<'/auth/refresh', 'post'>;
 
 // accessToken은 메모리에만 둔다(새로고침하면 refresh 쿠키로 다시 받음, docs/api.md 0장 인증)
 let accessToken: string | null = null;

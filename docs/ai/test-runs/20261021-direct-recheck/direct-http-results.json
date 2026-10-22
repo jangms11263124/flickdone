@@ -1,0 +1,769 @@
+{
+  "suite": "compiled-server-direct-http-v1",
+  "runAt": "2026-10-21T07:40:34.359Z",
+  "sourceRevision": "e275a19f848e36d9c8b4cbe43822fe34425318c2",
+  "transport": "Node fetch → separate compiled NestJS process → actual Qwen → isolated PostgreSQL",
+  "frontendTested": false,
+  "fileUploadOrGeometryTested": false,
+  "planned": 4,
+  "executed": 4,
+  "passed": 4,
+  "failed": 0,
+  "unexecuted": 0,
+  "completion": "COMPLETE",
+  "maxModelCallsIncludingRetries": 8,
+  "modelEnabledAttemptLogs": 4,
+  "cases": [
+    {
+      "id": "normal-confirm-save",
+      "name": "해석 제안은 저장하지 않고 고객 확인 후 PostgreSQL에 저장",
+      "modelEnabled": true,
+      "pass": true,
+      "observed": {
+        "before": {
+          "material_code": null,
+          "quantity": null,
+          "finish_codes": [],
+          "draft_options": null
+        },
+        "proposed": {
+          "materialCode": "STD_GREY",
+          "quantity": 2,
+          "finishCodes": ["SANDING"]
+        },
+        "after": {
+          "material_code": "STD_GREY",
+          "quantity": 2,
+          "finish_codes": ["SANDING"],
+          "draft_options": null
+        }
+      },
+      "steps": [
+        {
+          "method": "POST",
+          "route": "/quotes",
+          "status": 201,
+          "elapsedMs": 131,
+          "response": {
+            "quoteNo": "Q-261021-0001",
+            "status": "DRAFT",
+            "requestText": null,
+            "customerNote": null,
+            "requestedDueDate": null,
+            "needsReview": false,
+            "baseVersion": "df23f034d5cb4b9b64c43a8cb54504a6d46e630e7d28957fe137dbd9c080b2fc",
+            "items": [
+              {
+                "itemNo": 1,
+                "file": {
+                  "fileId": "fil_ee91aa0d-7f49-4307",
+                  "name": "direct-case.stl"
+                },
+                "options": {
+                  "materialCode": null,
+                  "quantity": null,
+                  "finishCodes": [],
+                  "layerHeightMm": null
+                }
+              }
+            ]
+          }
+        },
+        {
+          "method": "POST",
+          "route": "/quotes/Q-261021-0001/interpret",
+          "status": 200,
+          "elapsedMs": 5098,
+          "response": {
+            "items": [
+              {
+                "itemNo": 1,
+                "fields": {
+                  "materialCode": "STD_GREY",
+                  "quantity": 2,
+                  "finishCodes": ["SANDING"]
+                },
+                "evidence": {
+                  "materialCode": {
+                    "quote": "회색 재질"
+                  },
+                  "quantity": {
+                    "quote": "2개"
+                  },
+                  "finishCodes": {
+                    "quote": "샌딩"
+                  }
+                }
+              }
+            ],
+            "common": {
+              "evidence": {}
+            },
+            "missing": [],
+            "conflicts": [],
+            "questions": [],
+            "flaggedKeywords": [],
+            "unboundCandidates": [],
+            "manualInputRequired": false,
+            "needsReview": false,
+            "needs_review": false,
+            "round": 1,
+            "baseVersion": "df23f034d5cb4b9b64c43a8cb54504a6d46e630e7d28957fe137dbd9c080b2fc",
+            "stale": false,
+            "specUnreviewed": false
+          }
+        },
+        {
+          "method": "PATCH",
+          "route": "/quotes/Q-261021-0001/items/1",
+          "status": 200,
+          "elapsedMs": 163,
+          "response": {
+            "quoteNo": "Q-261021-0001",
+            "status": "DRAFT",
+            "requestText": null,
+            "customerNote": null,
+            "requestedDueDate": null,
+            "needsReview": false,
+            "baseVersion": "661aec1cb658d3559cea231655597e2ce7ac873f4ac13976610f15ef1873a16c",
+            "items": [
+              {
+                "itemNo": 1,
+                "file": {
+                  "fileId": "fil_ee91aa0d-7f49-4307",
+                  "name": "direct-case.stl"
+                },
+                "options": {
+                  "materialCode": "STD_GREY",
+                  "quantity": 2,
+                  "finishCodes": ["SANDING"],
+                  "layerHeightMm": null
+                }
+              }
+            ]
+          }
+        },
+        {
+          "method": "GET",
+          "route": "/quotes/Q-261021-0001",
+          "status": 200,
+          "elapsedMs": 62,
+          "response": {
+            "quoteNo": "Q-261021-0001",
+            "status": "DRAFT",
+            "requestText": null,
+            "customerNote": null,
+            "requestedDueDate": null,
+            "needsReview": false,
+            "baseVersion": "661aec1cb658d3559cea231655597e2ce7ac873f4ac13976610f15ef1873a16c",
+            "items": [
+              {
+                "itemNo": 1,
+                "file": {
+                  "fileId": "fil_ee91aa0d-7f49-4307",
+                  "name": "direct-case.stl"
+                },
+                "options": {
+                  "materialCode": "STD_GREY",
+                  "quantity": 2,
+                  "finishCodes": ["SANDING"],
+                  "layerHeightMm": null
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "conflict-select-save",
+      "name": "유효하지 않은 단독 변경은 거부하고 고객 선택 조합은 저장",
+      "modelEnabled": true,
+      "pass": true,
+      "observed": {
+        "held": {
+          "material_code": "STD_GREY",
+          "quantity": 2,
+          "finish_codes": ["PAINTING"],
+          "draft_options": null
+        },
+        "choice": {
+          "label": "투명 재질과 호환 후공정 사용",
+          "fields": {
+            "materialCode": "CLEAR",
+            "finishCodes": [],
+            "layerHeightMm": null
+          }
+        },
+        "after": {
+          "material_code": "CLEAR",
+          "quantity": 2,
+          "finish_codes": [],
+          "draft_options": null
+        }
+      },
+      "steps": [
+        {
+          "method": "POST",
+          "route": "/quotes",
+          "status": 201,
+          "elapsedMs": 123,
+          "response": {
+            "quoteNo": "Q-261021-0002",
+            "status": "DRAFT",
+            "requestText": null,
+            "customerNote": null,
+            "requestedDueDate": null,
+            "needsReview": false,
+            "baseVersion": "ab17b87ac31b622424ba59913f9e21b8a26337f15b483e86ebb8408f824b3bd2",
+            "items": [
+              {
+                "itemNo": 1,
+                "file": {
+                  "fileId": "fil_8e9076a8-e38a-4079",
+                  "name": "direct-case.stl"
+                },
+                "options": {
+                  "materialCode": "STD_GREY",
+                  "quantity": 2,
+                  "finishCodes": ["PAINTING"],
+                  "layerHeightMm": null
+                }
+              }
+            ]
+          }
+        },
+        {
+          "method": "POST",
+          "route": "/quotes/Q-261021-0002/interpret",
+          "status": 200,
+          "elapsedMs": 9122,
+          "response": {
+            "items": [
+              {
+                "itemNo": 1,
+                "fields": {},
+                "evidence": {
+                  "materialCode": {
+                    "quote": "투명 레진"
+                  }
+                }
+              }
+            ],
+            "common": {
+              "evidence": {}
+            },
+            "missing": [],
+            "conflicts": [
+              {
+                "itemNo": 1,
+                "field": "options",
+                "message": "변경 후 재질·후공정·적층 높이 조합을 확인해 주세요.",
+                "options": [
+                  "투명 재질과 호환 후공정 사용",
+                  "스탠다드 그레이 재질로 요청 후공정 유지",
+                  "스탠다드 화이트 재질로 요청 후공정 유지",
+                  "기존 재질·후공정·적층 높이 유지"
+                ],
+                "choices": [
+                  {
+                    "label": "투명 재질과 호환 후공정 사용",
+                    "fields": {
+                      "materialCode": "CLEAR",
+                      "finishCodes": [],
+                      "layerHeightMm": null
+                    }
+                  },
+                  {
+                    "label": "스탠다드 그레이 재질로 요청 후공정 유지",
+                    "fields": {
+                      "materialCode": "STD_GREY",
+                      "finishCodes": ["PAINTING"]
+                    }
+                  },
+                  {
+                    "label": "스탠다드 화이트 재질로 요청 후공정 유지",
+                    "fields": {
+                      "materialCode": "STD_WHITE",
+                      "finishCodes": ["PAINTING"]
+                    }
+                  },
+                  {
+                    "label": "기존 재질·후공정·적층 높이 유지",
+                    "fields": {
+                      "materialCode": "STD_GREY",
+                      "finishCodes": ["PAINTING"],
+                      "layerHeightMm": null
+                    }
+                  }
+                ]
+              }
+            ],
+            "questions": [
+              "변경 후 재질·후공정·적층 높이 조합을 확인해 주세요.",
+              "재질을 투명 레진으로 변경하면 도색(PAINTING)은 지원되지 않습니다. 후공정을 어떻게 처리할까요? (도색 제거, 샌딩으로 변경, 또는 다른 재질 유지)"
+            ],
+            "flaggedKeywords": [],
+            "unboundCandidates": [],
+            "manualInputRequired": false,
+            "needsReview": false,
+            "needs_review": false,
+            "round": 1,
+            "baseVersion": "ab17b87ac31b622424ba59913f9e21b8a26337f15b483e86ebb8408f824b3bd2",
+            "stale": false,
+            "specUnreviewed": false
+          }
+        },
+        {
+          "method": "PATCH",
+          "route": "/quotes/Q-261021-0002/items/1",
+          "status": 400,
+          "elapsedMs": 80,
+          "response": {
+            "error": {
+              "code": "MATERIAL_FINISH_INCOMPATIBLE",
+              "message": "현재 정책에서 가능한 재질·수량·후공정·적층 높이 조합을 선택해 주세요",
+              "details": {
+                "itemNo": 1
+              }
+            }
+          }
+        },
+        {
+          "method": "PATCH",
+          "route": "/quotes/Q-261021-0002/items/1",
+          "status": 200,
+          "elapsedMs": 142,
+          "response": {
+            "quoteNo": "Q-261021-0002",
+            "status": "DRAFT",
+            "requestText": null,
+            "customerNote": null,
+            "requestedDueDate": null,
+            "needsReview": false,
+            "baseVersion": "8f805a321d93520d1fadf6a27baf74182e777da7d3dd43209eae7ee3f104c9bc",
+            "items": [
+              {
+                "itemNo": 1,
+                "file": {
+                  "fileId": "fil_8e9076a8-e38a-4079",
+                  "name": "direct-case.stl"
+                },
+                "options": {
+                  "materialCode": "CLEAR",
+                  "quantity": 2,
+                  "finishCodes": [],
+                  "layerHeightMm": null
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "manual-change-protected",
+      "name": "고객의 회색 7개 샌딩을 과거 투명 2개로 되돌리지 않음",
+      "modelEnabled": true,
+      "pass": true,
+      "observed": {
+        "before": {
+          "material_code": "STD_GREY",
+          "quantity": 7,
+          "finish_codes": ["SANDING"],
+          "draft_options": null
+        },
+        "returnedFields": {},
+        "after": {
+          "material_code": "STD_GREY",
+          "quantity": 7,
+          "finish_codes": ["SANDING"],
+          "draft_options": null
+        }
+      },
+      "steps": [
+        {
+          "method": "POST",
+          "route": "/quotes",
+          "status": 201,
+          "elapsedMs": 130,
+          "response": {
+            "quoteNo": "Q-261021-0003",
+            "status": "DRAFT",
+            "requestText": null,
+            "customerNote": null,
+            "requestedDueDate": null,
+            "needsReview": false,
+            "baseVersion": "a0e0fb6a0d558cb1d3ad931efe9cd21101a0ad01b7b3c78184438ed209acb46f",
+            "items": [
+              {
+                "itemNo": 1,
+                "file": {
+                  "fileId": "fil_e43a63c7-beed-4e1c",
+                  "name": "direct-case.stl"
+                },
+                "options": {
+                  "materialCode": null,
+                  "quantity": null,
+                  "finishCodes": [],
+                  "layerHeightMm": null
+                }
+              }
+            ]
+          }
+        },
+        {
+          "method": "POST",
+          "route": "/quotes/Q-261021-0003/interpret",
+          "status": 200,
+          "elapsedMs": 4723,
+          "response": {
+            "items": [
+              {
+                "itemNo": 1,
+                "fields": {
+                  "materialCode": "CLEAR",
+                  "quantity": 2
+                },
+                "evidence": {
+                  "materialCode": {
+                    "quote": "투명 레진"
+                  },
+                  "quantity": {
+                    "quote": "2개"
+                  }
+                }
+              }
+            ],
+            "common": {
+              "evidence": {}
+            },
+            "missing": [],
+            "conflicts": [],
+            "questions": [],
+            "flaggedKeywords": [],
+            "unboundCandidates": [],
+            "manualInputRequired": false,
+            "needsReview": false,
+            "needs_review": false,
+            "round": 1,
+            "baseVersion": "a0e0fb6a0d558cb1d3ad931efe9cd21101a0ad01b7b3c78184438ed209acb46f",
+            "stale": false,
+            "specUnreviewed": false
+          }
+        },
+        {
+          "method": "PATCH",
+          "route": "/quotes/Q-261021-0003/items/1",
+          "status": 200,
+          "elapsedMs": 120,
+          "response": {
+            "quoteNo": "Q-261021-0003",
+            "status": "DRAFT",
+            "requestText": null,
+            "customerNote": null,
+            "requestedDueDate": null,
+            "needsReview": false,
+            "baseVersion": "64abc49c8567c469a4650522a3b2ee49448d558955319a7842a49f2556db4f52",
+            "items": [
+              {
+                "itemNo": 1,
+                "file": {
+                  "fileId": "fil_e43a63c7-beed-4e1c",
+                  "name": "direct-case.stl"
+                },
+                "options": {
+                  "materialCode": "STD_GREY",
+                  "quantity": 7,
+                  "finishCodes": ["SANDING"],
+                  "layerHeightMm": null
+                }
+              }
+            ]
+          }
+        },
+        {
+          "method": "POST",
+          "route": "/quotes/Q-261021-0003/interpret",
+          "status": 200,
+          "elapsedMs": 4451,
+          "response": {
+            "items": [
+              {
+                "itemNo": 1,
+                "fields": {},
+                "evidence": {}
+              }
+            ],
+            "common": {
+              "evidence": {}
+            },
+            "missing": [],
+            "conflicts": [],
+            "questions": [],
+            "flaggedKeywords": [],
+            "unboundCandidates": [],
+            "manualInputRequired": false,
+            "needsReview": false,
+            "needs_review": false,
+            "round": 2,
+            "baseVersion": "64abc49c8567c469a4650522a3b2ee49448d558955319a7842a49f2556db4f52",
+            "stale": false,
+            "specUnreviewed": false
+          }
+        },
+        {
+          "method": "GET",
+          "route": "/quotes/Q-261021-0003",
+          "status": 200,
+          "elapsedMs": 37,
+          "response": {
+            "quoteNo": "Q-261021-0003",
+            "status": "DRAFT",
+            "requestText": null,
+            "customerNote": null,
+            "requestedDueDate": null,
+            "needsReview": false,
+            "baseVersion": "64abc49c8567c469a4650522a3b2ee49448d558955319a7842a49f2556db4f52",
+            "items": [
+              {
+                "itemNo": 1,
+                "file": {
+                  "fileId": "fil_e43a63c7-beed-4e1c",
+                  "name": "direct-case.stl"
+                },
+                "options": {
+                  "materialCode": "STD_GREY",
+                  "quantity": 7,
+                  "finishCodes": ["SANDING"],
+                  "layerHeightMm": null
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "model-disabled-recovery",
+      "name": "모델 호출 차단 설정의 장애 주입과 직접 입력 복구",
+      "modelEnabled": false,
+      "pass": true,
+      "observed": {
+        "manualInputRequired": true,
+        "needsReview": true,
+        "after": {
+          "material_code": "STD_GREY",
+          "quantity": 2,
+          "finish_codes": [],
+          "draft_options": null
+        },
+        "failedAttemptLogs": [
+          {
+            "round": 1,
+            "attempt_no": 1,
+            "schema_valid": false
+          },
+          {
+            "round": 1,
+            "attempt_no": 2,
+            "schema_valid": false
+          },
+          {
+            "round": 2,
+            "attempt_no": 1,
+            "schema_valid": false
+          },
+          {
+            "round": 2,
+            "attempt_no": 2,
+            "schema_valid": false
+          }
+        ],
+        "note": "고의적인 MODEL_DISABLED 설정 시험이며 실제 외부 서버 장애가 아님"
+      },
+      "steps": [
+        {
+          "method": "POST",
+          "route": "/quotes",
+          "status": 201,
+          "elapsedMs": 147,
+          "response": {
+            "quoteNo": "Q-261021-0004",
+            "status": "DRAFT",
+            "requestText": null,
+            "customerNote": null,
+            "requestedDueDate": null,
+            "needsReview": false,
+            "baseVersion": "379c9bfc4b7d1ca5b3f9cb673ee691099580934e5e8d2f5b16d9a881b2be6703",
+            "items": [
+              {
+                "itemNo": 1,
+                "file": {
+                  "fileId": "fil_400751f4-e7ef-4ed1",
+                  "name": "direct-case.stl"
+                },
+                "options": {
+                  "materialCode": null,
+                  "quantity": null,
+                  "finishCodes": [],
+                  "layerHeightMm": null
+                }
+              }
+            ]
+          }
+        },
+        {
+          "method": "POST",
+          "route": "/quotes/Q-261021-0004/interpret",
+          "status": 200,
+          "elapsedMs": 143,
+          "response": {
+            "items": [],
+            "common": {
+              "evidence": {}
+            },
+            "missing": [
+              {
+                "itemNo": 1,
+                "field": "materialCode"
+              },
+              {
+                "itemNo": 1,
+                "field": "quantity"
+              }
+            ],
+            "conflicts": [],
+            "questions": [],
+            "flaggedKeywords": [],
+            "unboundCandidates": [],
+            "manualInputRequired": true,
+            "needsReview": false,
+            "needs_review": false,
+            "round": 1,
+            "baseVersion": "379c9bfc4b7d1ca5b3f9cb673ee691099580934e5e8d2f5b16d9a881b2be6703",
+            "stale": false,
+            "specUnreviewed": false
+          }
+        },
+        {
+          "method": "POST",
+          "route": "/quotes/Q-261021-0004/interpret",
+          "status": 200,
+          "elapsedMs": 112,
+          "response": {
+            "items": [],
+            "common": {
+              "evidence": {}
+            },
+            "missing": [
+              {
+                "itemNo": 1,
+                "field": "materialCode"
+              },
+              {
+                "itemNo": 1,
+                "field": "quantity"
+              }
+            ],
+            "conflicts": [],
+            "questions": [],
+            "flaggedKeywords": [],
+            "unboundCandidates": [],
+            "manualInputRequired": true,
+            "needsReview": true,
+            "needs_review": true,
+            "round": 2,
+            "baseVersion": "379c9bfc4b7d1ca5b3f9cb673ee691099580934e5e8d2f5b16d9a881b2be6703",
+            "stale": false,
+            "specUnreviewed": false
+          }
+        },
+        {
+          "method": "PATCH",
+          "route": "/quotes/Q-261021-0004/items/1",
+          "status": 200,
+          "elapsedMs": 75,
+          "response": {
+            "quoteNo": "Q-261021-0004",
+            "status": "DRAFT",
+            "requestText": null,
+            "customerNote": null,
+            "requestedDueDate": null,
+            "needsReview": true,
+            "baseVersion": "973b1cc45057b2351cccc103089cdeeac10dee1f40ab342cd8c7961db6988eb1",
+            "items": [
+              {
+                "itemNo": 1,
+                "file": {
+                  "fileId": "fil_400751f4-e7ef-4ed1",
+                  "name": "direct-case.stl"
+                },
+                "options": {
+                  "materialCode": "STD_GREY",
+                  "quantity": 2,
+                  "finishCodes": [],
+                  "layerHeightMm": null
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "cleanup": {
+    "serversStopped": true,
+    "temporaryDatabaseRemoved": true
+  },
+  "server": {
+    "health": {
+      "status": "ok",
+      "checks": {
+        "db": "ok"
+      }
+    },
+    "quotePaths": [
+      "/api/v1/quotes",
+      "/api/v1/quotes/{quoteNo}",
+      "/api/v1/quotes/{quoteNo}/items",
+      "/api/v1/quotes/{quoteNo}/items/{itemNo}",
+      "/api/v1/quotes/{quoteNo}/interpret"
+    ]
+  },
+  "enabledModelLogs": [
+    {
+      "round": 1,
+      "attempt_no": 1,
+      "schema_valid": true,
+      "error": null,
+      "latency_ms": 4824,
+      "received_model_response": true
+    },
+    {
+      "round": 1,
+      "attempt_no": 1,
+      "schema_valid": true,
+      "error": null,
+      "latency_ms": 8922,
+      "received_model_response": true
+    },
+    {
+      "round": 1,
+      "attempt_no": 1,
+      "schema_valid": true,
+      "error": null,
+      "latency_ms": 4528,
+      "received_model_response": true
+    },
+    {
+      "round": 2,
+      "attempt_no": 1,
+      "schema_valid": true,
+      "error": null,
+      "latency_ms": 4268,
+      "received_model_response": true
+    }
+  ],
+  "finalPassRate": 1
+}

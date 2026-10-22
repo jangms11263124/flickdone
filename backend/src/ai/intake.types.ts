@@ -1,6 +1,7 @@
+import { findKeywords } from './intake-keywords';
 import { z } from 'zod';
 
-export const PROMPT_VERSION = 'intake-be-r5-core-context-r1';
+export const PROMPT_VERSION = 'intake-r5-be-diag-ctx-r1';
 export type Fields = {
   materialCode?: string;
   quantity?: number;
@@ -166,7 +167,7 @@ export function emptyProposal(input: IntakeInput): Proposal {
         ? [{ itemNo: item.itemNo, field: 'quantity' as const }]
         : []),
     ]),
-    flaggedKeywords: [],
+    flaggedKeywords: findKeywords(input),
     unboundCandidates: [],
   };
 }
