@@ -324,6 +324,70 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/admin/review-tasks': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['ReviewTasksController_list'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/review-tasks/{taskId}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['ReviewTasksController_detail'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/review-tasks/{taskId}/approve': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['ReviewTasksController_approve'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/review-tasks/{taskId}/reject': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['ReviewTasksController_reject'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/quotes': {
     parameters: {
       query?: never;
@@ -3493,6 +3557,631 @@ export interface operations {
       };
       /** @description NOT_FOUND */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  ReviewTasksController_list: {
+    parameters: {
+      query?: {
+        size?: number;
+        page?: number;
+        /** @description 분기 사유 코드 (예: HIGH_AMOUNT) */
+        reason?: unknown;
+        /** @description 기본 OPEN */
+        status?: 'OPEN' | 'APPROVED' | 'ADJUSTED' | 'REJECTED';
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description 검토 목록 (먼저 들어온 순) */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            items: {
+              taskId: string;
+              quoteNo: string;
+              /** @enum {string} */
+              status: 'OPEN' | 'APPROVED' | 'ADJUSTED' | 'REJECTED';
+              reasonCodes: string[];
+              reviewItemNos: number[];
+              /** @description 견적서 합계 (공급가) */
+              total: number | null;
+              /** Format: date-time */
+              expectedReplyAt: string | null;
+              /** Format: date-time */
+              createdAt: string;
+            }[];
+            page: number;
+            size: number;
+            total: number;
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  ReviewTasksController_detail: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        taskId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description 검토 건 상세 (원가·마진·RAG·DFM·분석 오류·AI 호출 포함) */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            taskId: string;
+            /** @enum {string} */
+            status: 'OPEN' | 'APPROVED' | 'ADJUSTED' | 'REJECTED';
+            reasons: {
+              code: string;
+              detail?: string;
+              /** @description 품목 사유만 */
+              itemNo?: number;
+            }[];
+            /** Format: date-time */
+            expectedReplyAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            resolvedAt: string | null;
+            resolutionNote: string | null;
+            rejectionReason: string | null;
+            quote: {
+              quoteNo: string;
+              /** @enum {string} */
+              status:
+                | 'DRAFT'
+                | 'IN_REVIEW'
+                | 'QUOTED'
+                | 'ACCEPTED'
+                | 'REJECTED'
+                | 'EXPIRED';
+              /** @description 비회원 견적이면 null */
+              customer: {
+                userId: string;
+                name: string | null;
+                email: string;
+                companyName: string | null;
+              } | null;
+              requestText: string | null;
+              customerNote: string | null;
+              needsReview: boolean;
+            };
+            revision: {
+              revisionNo: number;
+              /** @enum {string} */
+              createdByType: 'CUSTOMER' | 'OPERATOR';
+              /** Format: date */
+              requestedDueDate: string | null;
+            };
+            items: {
+              itemNo: number;
+              file: {
+                fileId: string;
+                name: string | null;
+                /** @enum {string} */
+                unit: 'MM' | 'INCH';
+                /** @enum {string} */
+                status: 'UPLOADING' | 'UPLOADED' | 'INVALID';
+                /** @description 원본 삭제됨 → 승인 불가 */
+                deleted: boolean;
+              };
+              /** @description 파일의 가장 최근 분석 작업 */
+              analysis: {
+                /** @enum {string} */
+                status: 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED';
+                /** @enum {string|null} */
+                failureReason:
+                  | 'PARSE_ERROR'
+                  | 'WORKER_ERROR'
+                  | 'QUEUE_TIMEOUT'
+                  | null;
+                error: string | null;
+              } | null;
+              /** @enum {string} */
+              calcStatus: 'COMPUTED' | 'NOT_COMPUTED';
+              /** @enum {string|null} */
+              pricingSource: 'ENGINE' | 'MANUAL' | null;
+              options: {
+                materialCode: string | null;
+                layerHeightMm: number | null;
+                quantity: number | null;
+                finishCodes: string[];
+                /** @enum {string|null} */
+                orientation: 'ORIGINAL' | 'X_UP' | 'Y_UP' | null;
+              };
+              requestedMaterialText: string | null;
+              requestedFinishText: string | null;
+              /** @description 가격 없는 품목은 null */
+              price: {
+                unitPrice: number;
+                quantityDiscountRate: number | null;
+                lineFixedCost: number | null;
+                lineTotal: number;
+                materialCost: number | null;
+                machineCost: number | null;
+                finishCost: number | null;
+                ragTimeFactor: number | null;
+                ragMaterialFactor: number | null;
+                cost: number | null;
+                marginRate: number | null;
+                margin: number | null;
+              } | null;
+              leadTimeBusinessDays: number | null;
+              dfm: {
+                /** @enum {string|null} */
+                verdict: 'PASS' | 'WARN' | 'FAIL' | null;
+                checks: {
+                  /** @enum {string} */
+                  ruleCode:
+                    | 'BUILD_VOLUME'
+                    | 'MESH_ERROR'
+                    | 'MIN_WALL'
+                    | 'MIN_FEATURE'
+                    | 'OVERHANG'
+                    | 'ENCLOSED_CAVITY';
+                  /** @enum {string} */
+                  verdict: 'PASS' | 'WARN' | 'FAIL';
+                  measured: number | null;
+                  threshold: number | null;
+                  explanation: string | null;
+                }[];
+              };
+              ragMatches: {
+                historyNo: string;
+                rank: number;
+                similarity: number;
+                timeRatio: number;
+                materialRatio: number;
+                /** @description 불량 이력이라 계수에서 뺌 */
+                excluded: boolean;
+              }[];
+            }[];
+            summary: {
+              itemsTotal: number | null;
+              total: number | null;
+              vat: number | null;
+              totalWithVat: number | null;
+              leadTimeBusinessDays: number | null;
+              /** @enum {string|null} */
+              dfmVerdict: 'PASS' | 'WARN' | 'FAIL' | null;
+            };
+            aiCalls: {
+              /** @enum {string} */
+              kind: 'INTERPRET' | 'DFM_EXPLAIN' | 'EMBED';
+              round: number | null;
+              attemptNo: number | null;
+              model: string | null;
+              promptVersion: string | null;
+              schemaValid: boolean | null;
+              latencyMs: number | null;
+              error: string | null;
+              result: {
+                [key: string]: unknown;
+              } | null;
+              /** Format: date-time */
+              createdAt: string;
+            }[];
+          };
+        };
+      };
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  ReviewTasksController_approve: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        taskId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          note?: string;
+        };
+      };
+    };
+    responses: {
+      /** @description 승인 → 견적 QUOTED, 유효기간 새로 시작 */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            taskId: string;
+            /** @enum {string} */
+            status: 'OPEN' | 'APPROVED' | 'ADJUSTED' | 'REJECTED';
+            quote: {
+              quoteNo: string;
+              /** @enum {string} */
+              status:
+                | 'DRAFT'
+                | 'IN_REVIEW'
+                | 'QUOTED'
+                | 'ACCEPTED'
+                | 'REJECTED'
+                | 'EXPIRED';
+              /**
+               * Format: date-time
+               * @description 승인이면 지금 + 유효기간
+               */
+              expiresAt: string | null;
+            };
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED (비활성화된 재질·후공정 품목, details.itemNos) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description QUOTE_PRICE_REQUIRED (details.itemNos) · REVIEW_ALREADY_RESOLVED */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FILE_DELETED (details.itemNo) */
+      410: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FILE_INVALID (details.itemNo) */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  ReviewTasksController_reject: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        taskId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @description 반려 사유 */
+          reason: string;
+          note?: string;
+        };
+      };
+    };
+    responses: {
+      /** @description 반려 → 견적 REJECTED (사유 필수) */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            taskId: string;
+            /** @enum {string} */
+            status: 'OPEN' | 'APPROVED' | 'ADJUSTED' | 'REJECTED';
+            quote: {
+              quoteNo: string;
+              /** @enum {string} */
+              status:
+                | 'DRAFT'
+                | 'IN_REVIEW'
+                | 'QUOTED'
+                | 'ACCEPTED'
+                | 'REJECTED'
+                | 'EXPIRED';
+              /**
+               * Format: date-time
+               * @description 승인이면 지금 + 유효기간
+               */
+              expiresAt: string | null;
+            };
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description REVIEW_ALREADY_RESOLVED */
+      409: {
         headers: {
           [name: string]: unknown;
         };
