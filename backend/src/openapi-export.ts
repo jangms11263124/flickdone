@@ -9,7 +9,7 @@ import { NestFactory } from '@nestjs/core';
 
 async function main(): Promise<void> {
   // 문서만 만들고 DB에 접속하지 않으므로 필수 환경변수가 비어 있으면 자리만 채운다
-  process.env.DATABASE_URL ||= 'postgres://openapi:openapi@127.0.0.1:1/openapi';
+  process.env.DATABASE_URL ||= 'postgres://127.0.0.1:1/openapi';
   process.env.JWT_SECRET ||= 'openapi-export-only-not-a-real-secret';
   /* eslint-disable @typescript-eslint/no-require-imports */
   const { AppModule } =

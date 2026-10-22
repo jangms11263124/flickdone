@@ -55,7 +55,7 @@ const P03_HISTORY: Record<string, [number, number, number, number]> = {
   'PH-0374': [22.7, 28.2, 35.51, 46.29],
   'PH-0345': [22.7, 26.2, 11.84, 14.4],
   'PH-0279': [32.2, 38.3, 118.38, 150.3],
-  'PH-0183': [22.7, 28.0, 355.14, 477.62],
+  'PH-0183': [22.7, 28, 355.14, 477.62],
 };
 const history = (m: RagMatch): RagHistory => {
   const [pt, at, pm, am] = P03_HISTORY[m.historyId] ?? [

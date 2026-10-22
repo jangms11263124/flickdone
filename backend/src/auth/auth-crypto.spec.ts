@@ -45,8 +45,8 @@ describe('용도별 키 (AuthKeys)', () => {
   const keys = new AuthKeys('x'.repeat(32));
 
   it('같은 비밀 키에서도 용도마다 다른 값', () => {
-    expect(keys.subjectHash('1.2.3.4')).not.toBe(keys.jwt);
-    expect(keys.subjectHash('1.2.3.4')).toBe(keys.subjectHash('1.2.3.4'));
+    expect(keys.subjectHash('192.0.2.1')).not.toBe(keys.jwt);
+    expect(keys.subjectHash('192.0.2.1')).toBe(keys.subjectHash('192.0.2.1'));
   });
 
   it('신뢰 기기 서명은 계정·tokenVersion이 바뀌면 달라진다', () => {

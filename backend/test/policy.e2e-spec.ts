@@ -248,9 +248,9 @@ describeIfDb('정책 관리 API (e2e)', () => {
       baseVersion: version,
       value: { auto_queue_on_paid: 'yes' },
     }).expect(400);
-    expect(
-      (bad.body as ErrorBody).error.details.fields as { path: string }[],
-    ).toEqual([expect.objectContaining({ path: 'value.auto_queue_on_paid' })]);
+    expect((bad.body as ErrorBody).error.details.fields).toEqual([
+      expect.objectContaining({ path: 'value.auto_queue_on_paid' }),
+    ]);
 
     const res = await patch('settings/ORDER', {
       baseVersion: version,

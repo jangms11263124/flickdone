@@ -162,8 +162,8 @@ describe('정책 수정 적용·저장 시 검증 (docs/erd.md 8.2)', () => {
 
 describe('고를 수 있는 레이어 두께 (docs/erd.md 8.5)', () => {
   it('재질이 지원하는 두께 ∩ 기본 장비 두께, 오름차순', () => {
-    const [grey] = base.materials;
-    expect(selectableLayerHeights(base, grey!)).toEqual([0.05, 0.1]);
+    const both = material({ secPerLayer: { '0.10': 4, '0.05': 3.5 } });
+    expect(selectableLayerHeights(base, both)).toEqual([0.05, 0.1]);
     expect(selectableLayerHeights(base, material())).toEqual([0.1]);
   });
 });
