@@ -367,7 +367,7 @@ describeIfDb('견적 검토 큐 API (e2e)', () => {
     ).toBe('REVIEW_ALREADY_RESOLVED');
   });
 
-  it('승인 불가: 파일 깨짐 422, 원본 삭제 410, 가격 없음 409, 비활성 재질·후공정 400 → 견적·검토 건은 그대로, 반려는 됨', async () => {
+  it('승인 불가: 파일 깨짐 422, 원본 삭제 410(깨짐과 겹쳐도 410), 가격 없음 409, 비활성 재질·후공정 400 → 견적·검토 건은 그대로, 반려는 됨', async () => {
     const invalid = await createTask();
     await db()
       .update(s.uploadedFiles)
@@ -378,6 +378,11 @@ describeIfDb('견적 검토 큐 API (e2e)', () => {
       .update(s.uploadedFiles)
       .set({ deletedAt: new Date() })
       .where(eq(s.uploadedFiles.id, deleted.files[0]!.id));
+    const invalidDeleted = await createTask();
+    await db()
+      .update(s.uploadedFiles)
+      .set({ status: 'INVALID', deletedAt: new Date() })
+      .where(eq(s.uploadedFiles.id, invalidDeleted.files[0]!.id));
     const unpriced = await createTask();
     await db()
       .update(s.quoteRevisionItems)
@@ -396,6 +401,7 @@ describeIfDb('견적 검토 큐 API (e2e)', () => {
     const cases = [
       [invalid, 422, 'FILE_INVALID', { itemNo: 3 }],
       [deleted, 410, 'FILE_DELETED', { itemNo: 1 }],
+      [invalidDeleted, 410, 'FILE_DELETED', { itemNo: 1 }],
       [unpriced, 409, 'QUOTE_PRICE_REQUIRED', { itemNos: [3] }],
       [inactive, 400, 'VALIDATION_FAILED', { itemNos: [1] }],
     ] as const;

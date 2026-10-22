@@ -299,20 +299,20 @@ export class ReviewTaskService {
         )
         .where(eq(quoteRevisionItems.quoteRevisionId, task.quoteRevisionId))
         .orderBy(asc(quoteRevisionItems.itemNo));
-      // 구매할 수 없는 확정 견적을 만들지 않는다 → 반려만 가능 (erd 4.14)
+      // 구매할 수 없는 확정 견적을 만들지 않는다 → 반려만 가능 (erd 4.14). 삭제를 먼저 본다 (erd 1.9)
       for (const i of items) {
-        if (i.fileStatus === 'INVALID')
-          throw new ApiError(
-            HttpStatus.UNPROCESSABLE_ENTITY,
-            'FILE_INVALID',
-            '읽을 수 없는 파일이 있어 승인할 수 없습니다',
-            { itemNo: i.itemNo },
-          );
         if (i.fileDeletedAt)
           throw new ApiError(
             HttpStatus.GONE,
             'FILE_DELETED',
             '원본이 삭제된 파일이 있어 승인할 수 없습니다',
+            { itemNo: i.itemNo },
+          );
+        if (i.fileStatus === 'INVALID')
+          throw new ApiError(
+            HttpStatus.UNPROCESSABLE_ENTITY,
+            'FILE_INVALID',
+            '읽을 수 없는 파일이 있어 승인할 수 없습니다',
             { itemNo: i.itemNo },
           );
       }
