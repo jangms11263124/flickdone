@@ -4,6 +4,8 @@
 현재 구성은 PostgreSQL 17 + pgvector 0.8.7이며, DB 접속 기본 포트는 5433입니다.
 기업 DB 버전이 확인되면 호환성을 검토합니다.
 
+테이블·관계·인덱스 설계는 [ERD 설계서](../docs/erd.md), 주문 조회·이메일 접두어 인덱스(`0005_order_query_indexes`·`0006_email_prefix_index`)의 적용·확인은 [백엔드 마이그레이션 안내](../backend/README.md#주문-조회-인덱스-적용)를 따릅니다.
+
 ## 최초 설정
 
 1. Docker 엔진을 실행합니다.
@@ -40,8 +42,6 @@ pnpm --filter backend start:dev
 
 확장 초기화는 `infra/db/init/001-extensions.sql`,
 테이블 변경은 `backend/drizzle/`의 마이그레이션으로 관리합니다.
-
-테이블·관계·인덱스 설계는 [ERD 설계서](../docs/erd.md), 주문 조회·이메일 접두어 인덱스(`0005_order_query_indexes`·`0006_email_prefix_index`)의 적용·확인은 [백엔드 마이그레이션 안내](../backend/README.md#주문-조회-인덱스-적용)를 따릅니다.
 
 ## AI·주문 통합 테스트의 DB 분리
 
@@ -94,7 +94,6 @@ AI 테스트는 이 DB를 Drizzle provider에 연결해 개발 DB와 데이터�
 이 경우 공통 DB에 접속해 `pg_database`에서 `order_review_test_` 접두사의 DB를 조회하고,
 실행 중인 테스트가 없는지·본인이 만든 DB인지 확인한 뒤 해당 DB만 정리합니다.
 접두사만 보고 일괄 삭제하거나 개발 DB·볼륨을 초기화하지 않습니다.
-
 
 ## 종료
 
