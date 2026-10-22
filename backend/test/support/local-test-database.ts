@@ -28,7 +28,17 @@ export async function createLocalTestDatabase() {
     await pool.query('CREATE EXTENSION IF NOT EXISTS vector');
     const directory = resolve(__dirname, '../../drizzle');
     for (const file of readdirSync(directory)
-      .filter((file) => /^\d+.*\.sql$/.test(file))
+      .filter((file) => {
+        const first = file.charAt(0);
+        return (
+          first >= '0' &&
+          first <= '9' &&
+          file.endsWith('.sql') &&
+          !['\n', '\r', '\u2028', '\u2029'].some((lineBreak) =>
+            file.includes(lineBreak),
+          )
+        );
+      })
       .sort()) {
       await pool.query(readFileSync(resolve(directory, file), 'utf8'));
     }
