@@ -30,11 +30,11 @@ export function SessionBootstrap() {
     };
 
     attempt();
-    window.addEventListener('online', retryNow);
+    globalThis.addEventListener('online', retryNow);
     return () => {
       cancelled = true;
       clearTimeout(timer);
-      window.removeEventListener('online', retryNow);
+      globalThis.removeEventListener('online', retryNow);
     };
   }, []);
   return null;
