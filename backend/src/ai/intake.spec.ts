@@ -13,6 +13,11 @@ import { AiIntakeService } from './intake.service';
 import { extractionSchema } from './intake.types';
 import { ModelQueue } from './qwen-intake.provider';
 
+function fixtureItem<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error('테스트의 첫 품목이 없습니다.');
+  return value;
+}
+
 describe('팀 AI 계약 어댑터', () => {
   it('이메일 부분 문자열·여러 @와 기존 개인정보 마스킹을 유지한다', () => {
     for (const [input, expected] of [
@@ -163,7 +168,10 @@ describe('팀 AI 계약 어댑터', () => {
   it('새로운 같은 파일 조건도 기존 품목 번호에 임의로 배정하지 않는다', () => {
     const input = intakeInput();
     const raw = intakeExtraction();
-    raw.items.push({ ...structuredClone(raw.items[0]!), line_ref: 'NEW-1' });
+    raw.items.push({
+      ...structuredClone(fixtureItem(raw.items[0])),
+      line_ref: 'NEW-1',
+    });
     expect(toProposal(raw, input).proposal.unboundCandidates).toHaveLength(1);
   });
   it('마스터에 없는 코드·가짜 파일·모순·출처 없는 근거를 재시도 대상으로 잡는다', () => {
@@ -228,13 +236,13 @@ describe('팀 AI 계약 어댑터', () => {
   it('후공정 모순과 질문의 다른 파일 참조를 차단한다', () => {
     const input = intakeInput();
     input.items.push({
-      ...structuredClone(input.items[0]!),
+      ...structuredClone(fixtureItem(input.items[0])),
       itemNo: 2,
       fileRef: 'fil_second',
     });
     const raw = intakeExtraction();
     raw.items.push({
-      ...structuredClone(raw.items[0]!),
+      ...structuredClone(fixtureItem(raw.items[0])),
       line_ref: 'ITEM-2',
       file_ref: 'fil_second',
     });

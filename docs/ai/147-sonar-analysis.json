@@ -183,10 +183,7 @@
       "initializationRetryAttempted": true
     }
   ],
-  "remaining": [
-    "Full changed-file reanalysis after engine initialization is healthy",
-    "Current branch analysis and hotspot review"
-  ],
+  "remaining": ["Current branch analysis and hotspot review"],
   "differential": {
     "emailComparisons": 50000,
     "questionComparisons": 30000,
@@ -227,5 +224,455 @@
       ]
     },
     "developHotspots": "HTTP 404"
+  },
+  "reviewFollowup": {
+    "recordedAt": "2026-10-23T07:31:22.501768+00:00",
+    "implementationBase": "88064e6",
+    "fetchedDevelop": "238582b",
+    "developIntegrated": false,
+    "sourceSha256": {
+      "AI/ai_mvp/src/email-mask.ts": "b003e7a087ce6ab2ca9ab4dce7cf62f86185a87dc9a6eb4f8c28e9b46328d3fc",
+      "AI/ai_mvp/tests/security-hotspots.test.ts": "8b3ff4b00ad7b8dbf3ba87812a81e93ce6922447479d6c9b4848b64073db0bfb",
+      "backend/src/ai/email-mask.ts": "b003e7a087ce6ab2ca9ab4dce7cf62f86185a87dc9a6eb4f8c28e9b46328d3fc",
+      "backend/src/ai/intake-validation.ts": "8c1c0dfca7776a3d2249a236269d81363af36c0de36bd3b83a041f117049b34f",
+      "backend/tools/source-revision.cjs": "422c1c86c8a4960bfd4e76f22525673da744281ac0487022162840a0efecc2be",
+      "backend/tools/source-revision.test.cjs": "2b9d8024cc3adf5e24f0102f027c5fae7ed111146d2712fae25885a0c2710cf8"
+    },
+    "changes": [
+      "Replace for loop variable reassignment with while traversal",
+      "Add identical mirror notices and source equality regression test",
+      "Use local SHA fallback for empty CI_COMMIT_SHA; preserve invalid nonempty CI failure"
+    ],
+    "tests": {
+      "aiPassed": 91,
+      "backendAiPassed": 29,
+      "postgresIntegrationPassed": 15,
+      "sourceRevisionPassed": 2,
+      "typecheck": "PASS",
+      "format": "PASS",
+      "backendChangedTypeScriptLint": "PASS",
+      "archiveBaselineCases": 36,
+      "archiveFinalCases": 36,
+      "archiveScoresIdentical": true,
+      "reportMetricsMatch": true,
+      "newQwenCalls": 0
+    },
+    "differential": {
+      "emailComparisons": 50000,
+      "questionComparisons": 30000,
+      "layerComparisons": 60000,
+      "differences": 0,
+      "mirroredEmailSha256": "b003e7a087ce6ab2ca9ab4dce7cf62f86185a87dc9a6eb4f8c28e9b46328d3fc",
+      "timings": [
+        {
+          "length": 10000,
+          "medianMs": 0.319
+        },
+        {
+          "length": 100000,
+          "medianMs": 3.134
+        },
+        {
+          "length": 1000000,
+          "medianMs": 31.757
+        }
+      ],
+      "timingNote": "Local five-run median; environment dependent, not a production latency guarantee"
+    },
+    "mcpResults": [
+      {
+        "fileOrQuery": "branches",
+        "isError": false,
+        "initializationRetryAttempted": false,
+        "response": [
+          {
+            "projectKey": "S15P31D110",
+            "totalBranches": 1,
+            "branches": [
+              {
+                "name": "main",
+                "isMain": true,
+                "qualityGateStatus": "ERROR",
+                "analysisDate": "2026-10-22T16:07:57+0000",
+                "branchId": "ef627a4f-3c60-44b8-a233-5657eeac2f3a"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "fileOrQuery": "backend/src/ai/intake-validation.ts",
+        "isError": true,
+        "initializationRetryAttempted": true,
+        "response": [
+          "Server initialization is taking longer than expected. Please try again in a moment."
+        ]
+      },
+      {
+        "fileOrQuery": "backend/tools/source-revision.cjs",
+        "isError": true,
+        "initializationRetryAttempted": true,
+        "response": [
+          "Server initialization is taking longer than expected. Please try again in a moment."
+        ]
+      }
+    ],
+    "mcpScope": "Two behavior-changing implementation files; not a full branch scan",
+    "fullBranchAnalysis": false,
+    "serverHotspotStatusesChanged": false,
+    "s2310ServerResolutionConfirmed": false
+  },
+  "cacheRecoveryReanalysis": {
+    "recordedAt": "2026-10-23T07:49:39.515622+00:00",
+    "tool": "SonarQube MCP analyze_code_snippet",
+    "scope": "8 complete implementation file snippets, not full branch, MR Quality Gate or server hotspot review",
+    "allCallsSucceeded": true,
+    "secondContainerPluginDownloads": 0,
+    "secondContainerInitializationTimeouts": 0,
+    "serverHotspotStatusesChanged": false,
+    "s2310AbsentFromCurrentValidationSnippet": true,
+    "results": [
+      {
+        "file": "AI/ai_mvp/src/email-mask.ts",
+        "sourceSha256": "b003e7a087ce6ab2ca9ab4dce7cf62f86185a87dc9a6eb4f8c28e9b46328d3fc",
+        "issueCount": 0,
+        "issues": [],
+        "deprecationNotice": "analyze_code_snippet is deprecated and will be removed in a future release. Connect SonarQube for IDE for analyze_file_list, or enable Vortex analysis for run_advanced_code_analysis, for more accurate, cross-file results."
+      },
+      {
+        "file": "AI/ai_mvp/src/store.ts",
+        "sourceSha256": "6644ce2556c76b77e0136a4b06ac46bc40a2a6c49c5b284659d28f6ff12b8167",
+        "issueCount": 0,
+        "issues": [],
+        "deprecationNotice": "analyze_code_snippet is deprecated and will be removed in a future release. Connect SonarQube for IDE for analyze_file_list, or enable Vortex analysis for run_advanced_code_analysis, for more accurate, cross-file results."
+      },
+      {
+        "file": "AI/ai_mvp/tools/question-check.ts",
+        "sourceSha256": "a63ca8869a58552047eb56d672816e94a122e90ec9f325da19ced00555643a52",
+        "issueCount": 0,
+        "issues": [],
+        "deprecationNotice": "analyze_code_snippet is deprecated and will be removed in a future release. Connect SonarQube for IDE for analyze_file_list, or enable Vortex analysis for run_advanced_code_analysis, for more accurate, cross-file results."
+      },
+      {
+        "file": "backend/src/ai/email-mask.ts",
+        "sourceSha256": "b003e7a087ce6ab2ca9ab4dce7cf62f86185a87dc9a6eb4f8c28e9b46328d3fc",
+        "issueCount": 0,
+        "issues": [],
+        "deprecationNotice": "analyze_code_snippet is deprecated and will be removed in a future release. Connect SonarQube for IDE for analyze_file_list, or enable Vortex analysis for run_advanced_code_analysis, for more accurate, cross-file results."
+      },
+      {
+        "file": "backend/src/ai/intake-log.ts",
+        "sourceSha256": "3500d9620fd270ff3086a4de8d28af1a096a2859bc302331c2be54418841d168",
+        "issueCount": 0,
+        "issues": [],
+        "deprecationNotice": "analyze_code_snippet is deprecated and will be removed in a future release. Connect SonarQube for IDE for analyze_file_list, or enable Vortex analysis for run_advanced_code_analysis, for more accurate, cross-file results."
+      },
+      {
+        "file": "backend/src/ai/intake-validation.ts",
+        "sourceSha256": "8c1c0dfca7776a3d2249a236269d81363af36c0de36bd3b83a041f117049b34f",
+        "issueCount": 0,
+        "issues": [],
+        "deprecationNotice": "analyze_code_snippet is deprecated and will be removed in a future release. Connect SonarQube for IDE for analyze_file_list, or enable Vortex analysis for run_advanced_code_analysis, for more accurate, cross-file results."
+      },
+      {
+        "file": "backend/tools/source-revision.cjs",
+        "sourceSha256": "422c1c86c8a4960bfd4e76f22525673da744281ac0487022162840a0efecc2be",
+        "issueCount": 0,
+        "issues": [],
+        "deprecationNotice": "analyze_code_snippet is deprecated and will be removed in a future release. Connect SonarQube for IDE for analyze_file_list, or enable Vortex analysis for run_advanced_code_analysis, for more accurate, cross-file results."
+      },
+      {
+        "file": "backend/tools/intake-direct-check.cjs",
+        "sourceSha256": "916ae6574dc762d3ee86df2ed4bc9b4c0d4a2f4541de7ccb690621e2d619741e",
+        "issueCount": 2,
+        "issues": [
+          {
+            "ruleKey": "javascript:S6582",
+            "primaryMessage": "Prefer using an optional chain expression instead, as it's more concise and easier to read.",
+            "severity": "MAJOR",
+            "cleanCodeAttribute": "CLEAR",
+            "impacts": "{MAINTAINABILITY=MEDIUM}",
+            "hasQuickFixes": true,
+            "textRange": {
+              "startLine": 74,
+              "endLine": 74
+            }
+          },
+          {
+            "ruleKey": "javascript:S7785",
+            "primaryMessage": "Prefer top-level await over using a promise chain.",
+            "severity": "MAJOR",
+            "cleanCodeAttribute": "CONVENTIONAL",
+            "impacts": "{MAINTAINABILITY=MEDIUM}",
+            "hasQuickFixes": false,
+            "textRange": {
+              "startLine": 395,
+              "endLine": 395
+            }
+          }
+        ],
+        "deprecationNotice": "analyze_code_snippet is deprecated and will be removed in a future release. Connect SonarQube for IDE for analyze_file_list, or enable Vortex analysis for run_advanced_code_analysis, for more accurate, cross-file results."
+      }
+    ]
+  },
+  "fullFileReview": {
+    "recordedAt": "2026-10-23T08:16:16.559567+00:00",
+    "branch": "feature/147-ai-security-hotspots",
+    "headCommit": "88064e6",
+    "includesUncommittedChanges": true,
+    "fetchedDevelop": "238582b",
+    "developIntegrated": false,
+    "tool": "SonarQube MCP analyze_code_snippet",
+    "fileAnalysisComplete": true,
+    "issueFree": false,
+    "qualityGateConfirmed": false,
+    "serverHotspotStatusesChanged": false,
+    "serverPullRequestQuery": "HTTP 404; no confirmed MR analysis",
+    "serverDevelopGateQuery": "HTTP 404; no confirmed develop quality gate",
+    "scopeNote": "Before uses MAIN for all 11; final uses MAIN for 8 implementations and TEST for 3 actual tests. Same-scope intermediate analysis also retained S7785.",
+    "beforeTotalIssues": 5,
+    "afterTotalIssues": 1,
+    "before": [
+      {
+        "file": "AI/ai_mvp/src/email-mask.ts",
+        "scope": "MAIN",
+        "issueCount": 0,
+        "issues": []
+      },
+      {
+        "file": "AI/ai_mvp/src/store.ts",
+        "scope": "MAIN",
+        "issueCount": 0,
+        "issues": []
+      },
+      {
+        "file": "AI/ai_mvp/tools/question-check.ts",
+        "scope": "MAIN",
+        "issueCount": 0,
+        "issues": []
+      },
+      {
+        "file": "AI/ai_mvp/tests/security-hotspots.test.ts",
+        "scope": "MAIN",
+        "issueCount": 0,
+        "issues": []
+      },
+      {
+        "file": "backend/src/ai/email-mask.ts",
+        "scope": "MAIN",
+        "issueCount": 0,
+        "issues": []
+      },
+      {
+        "file": "backend/src/ai/intake-log.ts",
+        "scope": "MAIN",
+        "issueCount": 0,
+        "issues": []
+      },
+      {
+        "file": "backend/src/ai/intake-validation.ts",
+        "scope": "MAIN",
+        "issueCount": 0,
+        "issues": []
+      },
+      {
+        "file": "backend/src/ai/intake.spec.ts",
+        "scope": "MAIN",
+        "issueCount": 3,
+        "issues": [
+          {
+            "ruleKey": "typescript:S4325",
+            "primaryMessage": "This assertion is unnecessary since the receiver accepts the original type of the expression.",
+            "severity": "MINOR",
+            "cleanCodeAttribute": "CLEAR",
+            "impacts": "{MAINTAINABILITY=LOW}",
+            "hasQuickFixes": true,
+            "textRange": {
+              "startLine": 166,
+              "endLine": 166
+            }
+          },
+          {
+            "ruleKey": "typescript:S4325",
+            "primaryMessage": "This assertion is unnecessary since the receiver accepts the original type of the expression.",
+            "severity": "MINOR",
+            "cleanCodeAttribute": "CLEAR",
+            "impacts": "{MAINTAINABILITY=LOW}",
+            "hasQuickFixes": true,
+            "textRange": {
+              "startLine": 231,
+              "endLine": 231
+            }
+          },
+          {
+            "ruleKey": "typescript:S4325",
+            "primaryMessage": "This assertion is unnecessary since the receiver accepts the original type of the expression.",
+            "severity": "MINOR",
+            "cleanCodeAttribute": "CLEAR",
+            "impacts": "{MAINTAINABILITY=LOW}",
+            "hasQuickFixes": true,
+            "textRange": {
+              "startLine": 237,
+              "endLine": 237
+            }
+          }
+        ]
+      },
+      {
+        "file": "backend/tools/source-revision.cjs",
+        "scope": "MAIN",
+        "issueCount": 0,
+        "issues": []
+      },
+      {
+        "file": "backend/tools/source-revision.test.cjs",
+        "scope": "MAIN",
+        "issueCount": 0,
+        "issues": []
+      },
+      {
+        "file": "backend/tools/intake-direct-check.cjs",
+        "scope": "MAIN",
+        "issueCount": 2,
+        "issues": [
+          {
+            "ruleKey": "javascript:S6582",
+            "primaryMessage": "Prefer using an optional chain expression instead, as it's more concise and easier to read.",
+            "severity": "MAJOR",
+            "cleanCodeAttribute": "CLEAR",
+            "impacts": "{MAINTAINABILITY=MEDIUM}",
+            "hasQuickFixes": true,
+            "textRange": {
+              "startLine": 74,
+              "endLine": 74
+            }
+          },
+          {
+            "ruleKey": "javascript:S7785",
+            "primaryMessage": "Prefer top-level await over using a promise chain.",
+            "severity": "MAJOR",
+            "cleanCodeAttribute": "CONVENTIONAL",
+            "impacts": "{MAINTAINABILITY=MEDIUM}",
+            "hasQuickFixes": false,
+            "textRange": {
+              "startLine": 395,
+              "endLine": 395
+            }
+          }
+        ]
+      }
+    ],
+    "after": [
+      {
+        "file": "AI/ai_mvp/src/email-mask.ts",
+        "scope": "MAIN",
+        "sourceSha256": "b003e7a087ce6ab2ca9ab4dce7cf62f86185a87dc9a6eb4f8c28e9b46328d3fc",
+        "issueCount": 0,
+        "issues": []
+      },
+      {
+        "file": "AI/ai_mvp/src/store.ts",
+        "scope": "MAIN",
+        "sourceSha256": "6644ce2556c76b77e0136a4b06ac46bc40a2a6c49c5b284659d28f6ff12b8167",
+        "issueCount": 0,
+        "issues": []
+      },
+      {
+        "file": "AI/ai_mvp/tools/question-check.ts",
+        "scope": "MAIN",
+        "sourceSha256": "a63ca8869a58552047eb56d672816e94a122e90ec9f325da19ced00555643a52",
+        "issueCount": 0,
+        "issues": []
+      },
+      {
+        "file": "AI/ai_mvp/tests/security-hotspots.test.ts",
+        "scope": "TEST",
+        "sourceSha256": "8b3ff4b00ad7b8dbf3ba87812a81e93ce6922447479d6c9b4848b64073db0bfb",
+        "issueCount": 0,
+        "issues": []
+      },
+      {
+        "file": "backend/src/ai/email-mask.ts",
+        "scope": "MAIN",
+        "sourceSha256": "b003e7a087ce6ab2ca9ab4dce7cf62f86185a87dc9a6eb4f8c28e9b46328d3fc",
+        "issueCount": 0,
+        "issues": []
+      },
+      {
+        "file": "backend/src/ai/intake-log.ts",
+        "scope": "MAIN",
+        "sourceSha256": "3500d9620fd270ff3086a4de8d28af1a096a2859bc302331c2be54418841d168",
+        "issueCount": 0,
+        "issues": []
+      },
+      {
+        "file": "backend/src/ai/intake-validation.ts",
+        "scope": "MAIN",
+        "sourceSha256": "8c1c0dfca7776a3d2249a236269d81363af36c0de36bd3b83a041f117049b34f",
+        "issueCount": 0,
+        "issues": []
+      },
+      {
+        "file": "backend/src/ai/intake.spec.ts",
+        "scope": "TEST",
+        "sourceSha256": "17f9fb427d974c8c3942a0799fd85faf2d7efeaf5d4c29113be8657040615589",
+        "issueCount": 0,
+        "issues": []
+      },
+      {
+        "file": "backend/tools/source-revision.cjs",
+        "scope": "MAIN",
+        "sourceSha256": "422c1c86c8a4960bfd4e76f22525673da744281ac0487022162840a0efecc2be",
+        "issueCount": 0,
+        "issues": []
+      },
+      {
+        "file": "backend/tools/source-revision.test.cjs",
+        "scope": "TEST",
+        "sourceSha256": "2b9d8024cc3adf5e24f0102f027c5fae7ed111146d2712fae25885a0c2710cf8",
+        "issueCount": 0,
+        "issues": []
+      },
+      {
+        "file": "backend/tools/intake-direct-check.cjs",
+        "scope": "MAIN",
+        "sourceSha256": "671e481334685ac5982030b1de208f573c5fedd140721dffa42f1aaec91590b2",
+        "issueCount": 1,
+        "issues": [
+          {
+            "ruleKey": "javascript:S7785",
+            "primaryMessage": "Prefer top-level await over using a promise chain.",
+            "severity": "MAJOR",
+            "cleanCodeAttribute": "CONVENTIONAL",
+            "impacts": "{MAINTAINABILITY=MEDIUM}",
+            "hasQuickFixes": false,
+            "textRange": {
+              "startLine": 395,
+              "endLine": 395
+            }
+          }
+        ]
+      }
+    ],
+    "stopServerRegression": {
+      "scenarios": 5,
+      "terminationAndFailureBehaviorIdentical": true,
+      "newModelCalls": 0
+    },
+    "validation": {
+      "backendTypecheck": "PASS",
+      "backendChangedTestLint": "PASS",
+      "backendAiTestsPassed": 29,
+      "postgresIntegrationTestsPassed": 15,
+      "sourceRevisionTestsPassed": 2,
+      "format": "PASS",
+      "newQwenCalls": 0
+    },
+    "remaining": {
+      "rule": "javascript:S7785",
+      "reason": "CommonJS .cjs does not support top-level await; snippet MCP emits a temporary .js and does not accept original .cjs path or module-kind. Context-related false positive remains possible, not confirmed.",
+      "source": "https://raw.githubusercontent.com/SonarSource/sonarqube-mcp-server/master/src/main/java/org/sonarsource/sonarqube/mcp/tools/analysis/AnalyzeCodeSnippetTool.java",
+      "decision": "Keep CommonJS entrypoint and original catch/finally behavior; do not rename, suppress or mark accepted solely to silence the rule. Full MR/branch analysis is still required."
+    }
   }
 }

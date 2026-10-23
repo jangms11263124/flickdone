@@ -1,4 +1,5 @@
-/** Scan email-shaped substrings without retrying an unbounded regex at each offset. */
+/** AI/ai_mvp/src/email-mask.ts와 backend/src/ai/email-mask.ts는 동일한 복사본이므로 함께 수정한다. */
+/** 이메일 형태의 부분 문자열을 순차 검사해 시작 위치마다 무제한 정규식을 재시도하지 않는다. */
 export function maskEmails(text: string): string {
   const parts: string[] = [];
   let cursor = 0;

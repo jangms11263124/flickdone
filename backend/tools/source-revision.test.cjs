@@ -33,3 +33,22 @@ test('revision metadata accepts full SHA values and never needs PATH or Git', ()
   }
   assert.equal(sourceRevision({}), 'unknown');
 });
+
+test('empty CI SHA uses the local fallback while nonempty invalid CI SHA stays unknown', () => {
+  const localSha = 'b'.repeat(40);
+  assert.equal(
+    sourceRevision({ CI_COMMIT_SHA: '', AI_INTAKE_SOURCE_REVISION: localSha }),
+    localSha,
+  );
+  assert.equal(
+    sourceRevision({ CI_COMMIT_SHA: '', AI_INTAKE_SOURCE_REVISION: '' }),
+    'unknown',
+  );
+  assert.equal(
+    sourceRevision({
+      CI_COMMIT_SHA: 'invalid',
+      AI_INTAKE_SOURCE_REVISION: localSha,
+    }),
+    'unknown',
+  );
+});

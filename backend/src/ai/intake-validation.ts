@@ -157,15 +157,19 @@ function layerAndFinishes(context: LineContext, errors: string[]): void {
     errors.push('FINISH_WITHOUT_EVIDENCE');
 }
 
-/** The old numeric presence test needs only the last digit before whitespace + mm. */
+/** 정밀·적층·레이어 또는 숫자 뒤 공백(선택)과 mm가 있으면 두께 요청으로 본다. */
 function mentionsRequestedLayer(text: string): boolean {
   if (/정밀|적층|레이어/.test(text)) return true;
-  for (let cursor = 0; cursor < text.length; cursor++) {
-    if (!/\d/.test(text.charAt(cursor))) continue;
+  let cursor = 0;
+  while (cursor < text.length) {
+    if (!/\d/.test(text.charAt(cursor))) {
+      cursor++;
+      continue;
+    }
     let unit = cursor + 1;
     while (unit < text.length && /\s/.test(text.charAt(unit))) unit++;
     if (text.slice(unit, unit + 2).toLowerCase() === 'mm') return true;
-    cursor = unit - 1;
+    cursor = unit;
   }
   return false;
 }

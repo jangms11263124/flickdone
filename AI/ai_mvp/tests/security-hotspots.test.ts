@@ -1,9 +1,19 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { maskEmails } from '../src/email-mask.js';
 import { mask } from '../src/store.js';
 import { checkQuestion } from '../tools/question-check.js';
+
+test('prototype and backend email masking source copies stay identical', () => {
+  const root = new URL('../../../../', import.meta.url);
+  assert.deepEqual(
+    readFileSync(new URL('AI/ai_mvp/src/email-mask.ts', root)),
+    readFileSync(new URL('backend/src/ai/email-mask.ts', root)),
+    '두 email-mask.ts 복사본을 함께 수정해야 합니다.',
+  );
+});
 
 test('email scanning preserves substring masking, suffixes, multiple @ and other log masks', () => {
   for (const [input, expected] of [
