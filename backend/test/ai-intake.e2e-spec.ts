@@ -147,7 +147,6 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
     const path = `/api/v1/quotes/${f.quote.quoteNo}`;
     const response = await interpret(f.token, f.quote.quoteNo).expect(200);
     const proposal = interpretResponseSchema.parse(response.body);
-    expect(() => interpretResponseSchema.parse(response.body)).not.toThrow();
     expect(proposal.items[0]?.fields).toEqual({
       materialCode: 'CLEAR',
       quantity: 2,
@@ -175,7 +174,6 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
       materialCode: 'CLEAR',
       quantity: 2,
     });
-    expect(() => quoteResponseSchema.parse(after.body)).not.toThrow();
     const logs = await context.db.select().from(s.aiCallLogs);
     const log = logs.find((row) => row.model === 'fake-qwen-integration');
     expect(log?.schemaValid).toBe(true);

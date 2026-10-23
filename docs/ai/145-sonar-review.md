@@ -1,7 +1,7 @@
 # 145: 평가 채점·타입 문맥 Sonar 이슈 수정
 
 2026-10-23. Jira: [S15P31D110-145](https://ssafy.atlassian.net/browse/S15P31D110-145).
-기준: `origin/develop`의 `895a835`. 브랜치: `feature/145-ai-evaluation-sonar`.
+현재 MR 기준: `origin/develop`의 `94dac7f`. 브랜치: `feature/145-ai-evaluation-sonar`.
 
 ## 결과와 작업 범위
 
@@ -72,7 +72,7 @@ node --check tools/intake-direct-check.cjs
 
 ## 남은 세 지적의 판단
 
-1. `quote-intake.service.ts`의 `updated!` 두 곳: 실제 프로젝트 TypeScript 문맥에서 단언을 제거하는 메모리 소스 변형 검사를 수행했다. 각각 **TS2345**가 발생했다. `returning()` 결과의 첫 값이 undefined일 수 있어, 현재 단언을 불필요하다고 확정할 수 없다. 이번에는 운영 코드의 오류 처리·계약을 바꾸지 않고 소스를 유지했다. 서버에서 오탐·accepted로 처리하지 않았다.
+1. `quote-intake.service.ts`의 `updated!` 두 곳: 실제 프로젝트 TypeScript 문맥에서 조건문 없이 단언만 제거하는 메모리 소스 변형 검사를 수행했다. 각각 **TS2345**가 발생했다. `returning()` 결과의 첫 값이 undefined일 수 있어, 단언만 삭제할 수는 없다. 명시적 존재 검사 후 오류를 반환하면 타입을 좁히고 단언을 제거할 수 있다는 P4 리뷰 제안은 타당하다. 다만 빈 수정 결과의 오류 응답 기준과 회귀 시험이 필요한 운영 코드 변경이므로 후속 검토 대상으로 남겼다. 이번에는 소스를 유지했고 서버에서 오탐·accepted로 처리하지 않았다.
 2. `intake-direct-check.cjs`의 top-level await 권고 한 곳: 이 파일은 `require` 기반 CommonJS 실행 도구다. top-level await를 그대로 넣을 수 없으며 ESM 전환은 실행 방식과 모듈 로딩 변경을 수반한다. 이번에는 async IIFE의 catch/finally와 서버·테스트 DB 정리 순서를 유지했다. 규칙은 비활성화하지 않았다.
 
 테스트에서 `fixtureValue(raw.items[0])`를 단순 인덱스 접근으로 바꾸면 **TS2322**가 발생하는 것도 메모리 소스 변형으로 확인했다. 따라서 non-null 단언을 무조건 삭제하는 대신 실제 존재 검사로 교체했다. 원본 파일·tsconfig는 이 검증을 위해 변경하지 않았다.
@@ -84,3 +84,9 @@ node --check tools/intake-direct-check.cjs
 전체 브랜치·MR 분석 실행 도구가 노출되지 않아 같은 MAIN scope의 전체 파일 소스로 비교했다. 단일 파일 도구는 deprecated 안내를 반환하며 교차 파일 타입 문맥을 대신하지 못한다. 필요한 타입 단언은 실제 프로젝트 컴파일러로 따로 검증했다. 서버 이슈 상태·Quality Gate·임계값·보안 검토 상태는 변경하지 않았다.
 
 커밋·push·MR 상태는 GitLab 기록으로 확인한다. 리뷰 승인과 병합은 별도 절차로 진행한다.
+
+## P5 리뷰 반영
+
+응답 스키마를 이미 파싱한 직후 같은 입력을 다시 검사하던 `not.toThrow()` 두 줄을 제거했다. 앞선 `parse()`와 저장값 검증은 유지해 잘못된 응답은 계속 테스트를 실패시킨다. 현재 MR 기준 표기는 `94dac7f`로 맞췄고, 과거 함수 비교에 실제 사용한 `895a835` 기록은 보존했다. 운영 `updated!` 개선 제안은 위와 같이 후속 검토로 남겼다.
+
+수정 후 BE 타입 검사·변경 시험 ESLint·PostgreSQL 통합 15/15·포맷 검사를 통과했다. 채점기·AI 시제품 코드는 이번 리뷰 반영에서 변경하지 않았다. 실제 Qwen 신규 호출은 0회다. MCP로 변경 시험 파일을 재분석했지만 초기화 오류가 한 번 재시도 후에도 남았다. 과거 분석 결과와 이번 실패 기록·수정본 소스 해시를 분석 JSON에서 구분하며, 서버 품질 게이트 통과나 이번 수정본의 이슈 0건으로 보고하지 않는다.
