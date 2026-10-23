@@ -188,11 +188,11 @@ try {
         valid = true;
         error = null;
         validationErrors = [];
-      } catch (failure) {
-        error = failure instanceof AppError ? failure.code : 'MODEL_ERROR';
+      } catch (error_) {
+        error = error_ instanceof AppError ? error_.code : 'MODEL_ERROR';
         validationErrors = [
-          failure instanceof AppError
-            ? failure.message
+          error_ instanceof AppError
+            ? error_.message
             : '응답을 검증할 수 없습니다.',
         ];
       }
@@ -262,11 +262,11 @@ try {
     }
   }
   manifest.status = rows.length === inputs.length ? 'COMPLETED' : 'INCOMPLETE';
-} catch (failure) {
+} catch (error_) {
   manifest.status = 'INCOMPLETE';
   manifest.stopReason =
-    failure instanceof AppError ? failure.code : 'EVALUATION_INTERRUPTED';
-  throw failure;
+    error_ instanceof AppError ? error_.code : 'EVALUATION_INTERRUPTED';
+  throw error_;
 } finally {
   manifest.finishedAt = new Date().toISOString();
   manifest.caseCount = rows.length;

@@ -13,7 +13,7 @@ function setup(t: TestContext, outputs: unknown[] = []) {
   t.after(() => store.close());
   const provider = new FakeProvider(
     outputs.map((o) =>
-      o instanceof Error ? o : typeof o === 'string' ? o : JSON.stringify(o),
+      o instanceof Error || typeof o === 'string' ? o : JSON.stringify(o),
     ),
   );
   const service = new IntakeService(store, provider);
