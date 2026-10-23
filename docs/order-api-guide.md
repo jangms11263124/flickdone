@@ -1,12 +1,12 @@
 # 프론트 주문 API 연동 가이드
 
-적용 범위: Jira `S15P31D110-42`를 포함한 백엔드 빌드. 머지 전에는 해당 feature 브랜치로 실행한 서버에서 신규 조회 API를 사용할 수 있다. 배포 환경의 실제 반영 여부는 별도로 확인한다.
+적용 범위: 조회는 Jira `S15P31D110-42`, 수동 환불 완료는 `S15P31D110-148`을 포함한 백엔드 빌드. 머지 전 신규 기능은 해당 feature 브랜치의 서버에서 사용할 수 있다. 배포 환경의 실제 반영 여부는 별도로 확인한다.
 
 기업 요구사항 정의서 v1.1이 최우선이다. 전체 설계는 [API 설계서](./api.md), 실제 요청·응답 스키마는 서버의 `/api/docs`·`/api/docs-json`이 기준이다. 정렬·페이지·검색·납기 필터의 세부 방식은 이번에 협의한 구현 계약이며 기업이 직접 지정한 방식은 아니다.
 
 자동 생성된 OpenAPI가 상위 요구사항을 바꾸는 근거는 아니다. 불일치가 발견되면 기업 요구사항·합의 명세에 맞춰 코드를 수정한다.
 
-## 1. 이번 MR에서 사용할 수 있는 범위
+## 1. 이 문서에서 다루는 API
 
 기본 경로는 `/api/v1`이다.
 
@@ -16,11 +16,12 @@
 | 주문 검토·제작 대기 | `POST /orders/{orderNo}/status-events`    | 기존 구현. 직원의 REVIEWING·최초 QUEUED 전이 |
 | 수동 입금 확인      | `POST /orders/{orderNo}/payments/confirm` | 기존 구현. ORDER 대금 확인                   |
 | 결제·환불 기록 조회 | `GET /orders/{orderNo}/payments`          | 기존 구현. DB에 기록된 내역 조회             |
-| 주문 목록           | `GET /orders`                             | **이번 MR 추가**                             |
-| 주문 상세           | `GET /orders/{orderNo}`                   | **이번 MR 추가**                             |
-| 상태 이력           | `GET /orders/{orderNo}/status-events`     | **이번 MR 추가**                             |
+| 수동 환불 완료      | `POST /orders/{orderNo}/payments/refund-complete` | Jira 148 추가. 외부 전액 환불 기록 |
+| 주문 목록           | `GET /orders`                             | Jira 42 구현                                 |
+| 주문 상세           | `GET /orders/{orderNo}`                   | Jira 42 구현                                 |
+| 상태 이력           | `GET /orders/{orderNo}/status-events`     | Jira 42 구현                                 |
 
-설계서에 경로가 있어도 고객 취소·반려·PRINTING 이후 전이·재제작·환불 완료·출력 파일 다운로드·재주문·PDF는 이 MR에서 구현한 기능이 아니다. 환불 대기 **조회**와 실제 환불 **처리**는 구분한다. 재제작 정보 조회는 기존 DB 기록을 읽는 것이며 재제작 처리를 추가한 것은 아니다.
+고객 취소·반려·제작·재제작 전이의 상세 규칙은 [API 설계서 7장](./api.md)을 참고한다. 환불 대기 **조회**, 외부에서 실제 송금하는 **환불 실행**, 서버의 **완료 기록**은 구분한다. 이 문서의 환불 API는 마지막 완료 기록을 담당한다.
 
 ## 2. 공통 호출·인증
 
@@ -197,6 +198,7 @@ itemsCount는 품목 줄 개수다. 수량의 합계가 아니다. 페이지가 
 | 주문 생성      | 반환 orderNo로 상세, 고객 목록 |
 | 검토·제작 대기 | 상세·상태 이력·직원 목록       |
 | 수동 입금 확인 | 상세·결제 내역·직원 목록       |
+| 수동 환불 완료 | 상세·결제 내역·환불 대기 목록 |
 
 과거 멱등성 응답은 당시 결과다. 최신 상태를 덮어쓰지 말고 상세를 다시 조회한다. POST /orders에는 Idempotency-Key가 필수이며, 직원 상태·결제 변경에도 동작별 키를 생성해 같은 요청 재시도까지 유지하는 것을 권장한다. 같은 키로 다른 본문을 보내면 409 IDEMPOTENCY_KEY_REUSED다.
 
@@ -221,3 +223,35 @@ PRODUCTION_READ 서비스 토큰이 필요하다. 최초 제작 대기 진입 �
 조회 API는 실제 JWT·HTTP·일회용 PostgreSQL에서 검증했다. 확정 견적·일부 특수 상태는 fixture를 사용하므로 실제 업로드→DFM→견적 확정·브라우저 화면 전체가 검증됐다는 뜻은 아니다. 실제 요청·응답 필드와 역할별 형태는 해당 빌드의 OpenAPI를 확인한다.
 
 개발 DB의 조회 인덱스는 백엔드 담당자가 `0005_order_query_indexes`와 `0006_email_prefix_index` 마이그레이션을 적용한다. 기존 이메일 UNIQUE 제약은 유지한다. [적용·확인 절차](../backend/README.md#주문-조회-인덱스-적용)를 참고한다.
+
+## 8. 수동 환불 완료 기록 (Jira 148)
+
+1. 직원은 `GET /orders?status=ALL&due=ALL&paymentStatus=REFUND_REQUESTED`로 환불 대기를 조회한다.
+2. 외부에서 전액 환불한 뒤 아래 API로 금액·수단·시각을 기록한다. 실제 결제액은 성공한 `ORDER` 결제 내역에서 확인하며 부분 환불은 지원하지 않는다.
+3. 성공하면 주문 상세·결제 내역·환불 대기 목록을 다시 조회한다. 주문은 `CANCELLED` 또는 `REJECTED`를 유지하고 결제 상태만 `REFUNDED`가 된다.
+
+```ts
+import { apiRequest, createIdempotencyKey } from '@/lib/api';
+import type { ApiRequestBody, ApiResponse } from '@/shared/types/api';
+
+type RefundPath = '/orders/{orderNo}/payments/refund-complete';
+const refundKey = createIdempotencyKey(); // 한 작업에 한 번 생성, 같은 본문 재시도까지 유지
+const body: ApiRequestBody<RefundPath, 'post'> = {
+  amountKrw: 29700,
+  method: 'BANK_TRANSFER',
+  refundedAt: '2026-10-23T02:30:00Z',
+  memo: '외부 환불 확인',
+};
+const result = await apiRequest<ApiResponse<RefundPath, 'post'>>(
+  `/orders/${encodeURIComponent(orderNo)}/payments/refund-complete`,
+  { method: 'POST', body, idempotencyKey: refundKey },
+);
+```
+
+예시는 실제 화면에서 받은 `orderNo`·금액·환불 시각으로 교체한다. `refundedAt`은 실제 환불 시각, 응답의 `confirmedAt`은 서버에 기록한 시각이다. 수단은 공백 제거 후 1~40자, 금액은 양의 안전한 정수, 메모는 선택 문자열이다.
+
+- 운영자·관리자만 기록 가능하다. 고객·MES는 사용할 수 없다.
+- 금액 불일치는 `400 PAYMENT_AMOUNT_MISMATCH`, 환불 대기가 아니면 `409 REFUND_NOT_PENDING`이다. 최신 상세·내역을 다시 조회한다.
+- 같은 키의 다른 내용은 `409 IDEMPOTENCY_KEY_REUSED`, 처리 중이면 `409 IDEMPOTENCY_KEY_IN_PROGRESS`다. 전송 결과가 불확실하면 기존 키·본문으로 재시도하며, 외부 송금을 다시 실행하지 않는다.
+- 환불 기록·상태·알림 대기는 함께 저장되거나 함께 취소된다. 이메일은 알림 발송기의 별도 작업이다. 템플릿은 `REFUND_COMPLETED`, 중복 방지 키는 ERD대로 `PAYMENT:<환불 행 ID>`다.
+- 실제 JWT·PostgreSQL 통합 테스트는 외부 은행 송금이나 SMTP 발송을 검증한 것이 아니다.

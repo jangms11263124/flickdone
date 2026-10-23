@@ -968,6 +968,14 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 
 처리: `payments`에 `REFUND` 행 추가, `paymentStatus`를 `REFUNDED`로, 환불 완료 알림.
 
+**구현 계약 (S15P31D110-148)**: OPERATOR·ADMIN만 기록한다. 실제 성공한 `ORDER` 대금(부가세 포함)과 비교하며, `payments`의 `REFUND / ORDER / MANUAL / SUCCEEDED` 행·주문의 결제 상태·알림 대기를 한 트랜잭션으로 저장한다. 주문의 취소·반려 상태와 상태 이력은 유지한다. 실제 계좌 환불이나 이메일 발송을 이 요청에서 수행하지 않는다.
+
+`method`는 앞뒤 공백 제거 후 1~40자, `amountKrw`는 양의 안전한 정수, `refundedAt`은 UTC ISO 시각이다. `memo`는 선택 문자열이다. 결제 기록이 없거나 중복·통화 불일치·안전하지 않은 금액 등으로 실제 결제액을 확인할 수 없으면 변경 없이 `500 INTERNAL_ERROR`로 중단한다.
+
+**응답 `201`**: `orderNo`, `status`(기존 주문 상태), `paymentStatus: REFUNDED`, `currency`, `amountKrw`, `method`, `refundedAt`(운영자 입력 환불 시각), `confirmedAt`(서버 기록 시각).
+
+`Idempotency-Key`는 선택이지만 재시도에 권장한다. 같은 사용자·키·본문은 최초 응답을 재생하고 `Idempotent-Replayed: true`를 반환한다. 같은 키의 다른 본문은 `409 IDEMPOTENCY_KEY_REUSED`다. 다른 키·다른 운영자·키 생략 요청도 주문 행 잠금과 최신 결제 상태 검사로 중복 환불 기록을 방지한다. 저장 중 실패하면 환불 기록·결제 상태·알림을 함께 롤백한다.
+
 **에러**: `409 REFUND_NOT_PENDING` (`REFUND_REQUESTED`가 아님) · `400 PAYMENT_AMOUNT_MISMATCH` (결제 금액과 다름)
 
 ### 외부 시스템 토큰 — `/admin/service-clients`

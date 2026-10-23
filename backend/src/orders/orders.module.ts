@@ -13,6 +13,7 @@ import { OrderPaymentsController } from './order-payments.controller';
 import { OrderPaymentHistoryService } from './order-payment-history.service';
 import { OrderQueriesController } from './order-queries.controller';
 import { OrderQueryService } from './order-query.service';
+import { OrderRefundService } from './order-refund.service';
 
 @Module({
   controllers: [
@@ -25,6 +26,7 @@ import { OrderQueryService } from './order-query.service';
     OrderCreationService,
     OrderPaymentService,
     OrderPaymentHistoryService,
+    OrderRefundService,
     OrderQueryService,
     { provide: OrderAuthentication, useClass: UnconfiguredOrderAuthentication },
   ],
