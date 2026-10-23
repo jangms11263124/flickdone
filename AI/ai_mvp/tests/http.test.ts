@@ -256,13 +256,14 @@ test('HTTP: fileless proposal → explicit file binding → conflict choice → 
     })
   ).json()) as Draft;
   assert.equal(draft.items[0].materialCode, 'STD_GREY');
-  draft = (await (
+  const accepted = (await (
     await request(path + '/apply-suggestion', {
       baseDraftVersion: draft.draftVersion,
       interpretationId: draft.pending!.interpretationId,
     })
   ).json()) as Draft;
   const loaded = (await (await request(path)).json()) as Draft;
+  assert.deepEqual(loaded, accepted);
   assert.equal(loaded.items[0].materialCode, 'CLEAR');
   assert.deepEqual(loaded.items[0].finishCodes, []);
   assert.equal(loaded.items[0].quantity, 2);
