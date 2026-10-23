@@ -10,7 +10,6 @@ import type {
   Normalized,
   Score,
 } from './eval-types.js';
-
 export const CORE_FIELDS = ['material', 'quantity', 'finishes', 'due'] as const;
 export const LEGACY_RUBRIC = 'intake-semantic-v2-candidate';
 export const CURRENT_RUBRIC = 'intake-semantic-v3-question-rules';
@@ -162,7 +161,6 @@ function matchLines(pred: NormalItem[], gold: GoldLine[]) {
     missing: gv.map((_, i) => i).filter((i) => ![...best.values()].includes(i)),
   };
 }
-
 export function scoreRequest(
   payload: Normalized,
   gold: Gold,
@@ -372,33 +370,35 @@ export function scoreRequest(
   const pairKey = (label: string | null, field: Field) =>
     JSON.stringify([label, field]);
   for (const [n, gq] of gold.questions.entries()) {
-    const statuses = gq.targets.map(([label, field]) => {
-      required.add(pairKey(label, field));
-      const candidates = covered.filter(
-        (c) => c.label === label && c.field === field,
-      );
-      if (!candidates.length) return 'MISSED';
-      const good = candidates.filter(
-        (c) =>
-          c.textOk &&
-          c.targetOk &&
-          (!gq.must_mention_any?.length ||
-            mentions(payload.questions[c.qi].question, gq.must_mention_any)),
-      );
-      if (version === LEGACY_RUBRIC)
-        return good.length ? 'VERIFIED' : 'PENDING';
-      if (candidates.some((c) => c.check.status === 'INVALID'))
-        return 'INVALID';
-      return good.length === candidates.length &&
-        good.every((c) => c.check.status === 'RULE_PASS')
-        ? 'RULE_PASS'
-        : 'PENDING';
-    });
-    const status = statuses.includes('INVALID')
+    const statuses = new Set(
+      gq.targets.map(([label, field]) => {
+        required.add(pairKey(label, field));
+        const candidates = covered.filter(
+          (c) => c.label === label && c.field === field,
+        );
+        if (!candidates.length) return 'MISSED';
+        const good = candidates.filter(
+          (c) =>
+            c.textOk &&
+            c.targetOk &&
+            (!gq.must_mention_any?.length ||
+              mentions(payload.questions[c.qi].question, gq.must_mention_any)),
+        );
+        if (version === LEGACY_RUBRIC)
+          return good.length ? 'VERIFIED' : 'PENDING';
+        if (candidates.some((c) => c.check.status === 'INVALID'))
+          return 'INVALID';
+        return good.length === candidates.length &&
+          good.every((c) => c.check.status === 'RULE_PASS')
+          ? 'RULE_PASS'
+          : 'PENDING';
+      }),
+    );
+    const status = statuses.has('INVALID')
       ? 'INVALID'
-      : statuses.includes('MISSED')
+      : statuses.has('MISSED')
         ? 'MISSED'
-        : statuses.includes('PENDING')
+        : statuses.has('PENDING')
           ? 'PENDING'
           : version === LEGACY_RUBRIC
             ? 'VERIFIED'
@@ -420,7 +420,7 @@ export function scoreRequest(
                   )
                   .flatMap((c) => [
                     ...c.check.reasons,
-                    ...(!c.targetOk ? ['target_unclear'] : []),
+                    ...(c.targetOk ? [] : ['target_unclear']),
                     ...(gq.must_mention_any?.length &&
                     !mentions(
                       payload.questions[c.qi].question,
@@ -454,16 +454,16 @@ export function scoreRequest(
         gold.allowed_question_fields?.[c.label]?.includes(c.field))
     )
       continue;
-    const gl = c.label !== null ? goldByLabel.get(c.label) : undefined;
+    const gl = c.label === null ? undefined : goldByLabel.get(c.label);
     out.reask.push({
       question_index: c.qi,
       label: c.label,
       field: c.field,
-      reason: !gl
-        ? 'unmapped_target'
-        : c.field === 'due' && gl.due.mode === 'UNSPECIFIED'
+      reason: gl
+        ? c.field === 'due' && gl.due.mode === 'UNSPECIFIED'
           ? 'optional_due_not_given'
-          : 'already_determined',
+          : 'already_determined'
+        : 'unmapped_target',
     });
   }
   if (out.reask.length) out.fail_reasons.push('unnecessary_question');

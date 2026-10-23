@@ -318,7 +318,7 @@ test('manual quantity entry keeps a common due conflict until explicitly resolve
 test('older stored drafts without an issue list can still be loaded', (t) => {
   const { service, store } = makeService(t, extraction());
   const draft = service.create([files[0]]);
-  const snapshot = JSON.parse(JSON.stringify(draft)) as Record<string, unknown>;
+  const snapshot = structuredClone(draft) as Record<string, unknown>;
   delete snapshot.issues;
   store.db
     .prepare('UPDATE drafts SET snapshot=? WHERE quote_no=?')

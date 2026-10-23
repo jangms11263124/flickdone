@@ -10,7 +10,29 @@ import { loadDataset } from '../tools/dataset.js';
 import { QwenProvider } from '../src/model.js';
 import { IntakeService } from '../src/service.js';
 import { Store } from '../src/store.js';
-import { FakeProvider, files, extraction } from './helpers.js';
+import { FakeProvider, files, extraction, rawItem } from './helpers.js';
+
+test('evaluation rejects unsafe quantities instead of scoring rounded int64 values', () => {
+  const input = [...loadDataset().inputs.values()][0]!;
+  const fileRef = input.files[0]!.file_ref;
+  const raw = (quantity: number) =>
+    JSON.stringify(extraction([rawItem({ file_ref: fileRef, quantity })]));
+  const safe = normalize(raw(Number.MAX_SAFE_INTEGER), input);
+  assert.deepEqual(safe.validation_errors, []);
+  assert.equal(safe.items[0]?.quantity, Number.MAX_SAFE_INTEGER);
+  for (const literal of [
+    '9007199254740992',
+    '9007199254740993',
+    '9223372036854775807',
+    '9223372036854775808',
+  ]) {
+    const text = raw(1).replace('"quantity":1', '"quantity":' + literal);
+    const result = normalize(text, input);
+    assert.equal(result.order_info, 'REJECTED');
+    assert.deepEqual(result.validation_errors, ['invalid_response']);
+    assert.deepEqual(result.items, []);
+  }
+});
 
 for (const name of ['baseline', 'final-r5']) {
   test(`TypeScript rubric reproduces every archived ${name} case`, () => {
@@ -68,7 +90,8 @@ test('Qwen input is assembled from customer context only and configured via envi
     globalThis,
     'fetch',
     async (_input: unknown, init: RequestInit) => {
-      payload = JSON.parse(String(init.body)) as typeof payload;
+      assert.ok(typeof init.body === 'string');
+      payload = JSON.parse(init.body) as typeof payload;
       return new Response(
         JSON.stringify({
           model: 'test-double',

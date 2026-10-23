@@ -30,7 +30,6 @@ import {
   optionPatchSchema,
   quoteCreateSchema,
 } from './quote-intake.schema';
-
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 type Quote = typeof s.quotes.$inferSelect;
 type File = typeof s.uploadedFiles.$inferSelect;
@@ -46,16 +45,15 @@ const kstDate = () =>
   );
 const notFound = () =>
   new ApiError(404, 'NOT_FOUND', '견적 또는 파일을 찾을 수 없습니다');
-
 @Injectable()
 export class QuoteIntakeService {
   constructor(
-    @Inject(DRIZZLE) private readonly db: Db,
+    @Inject(DRIZZLE)
+    private readonly db: Db,
     private readonly auth: IntakeAuthentication,
     private readonly ai: AiIntakeService,
     private readonly rate: RateLimitService,
   ) {}
-
   private owner(actor: IntakeActor) {
     return actor.kind === 'USER'
       ? eq(s.quotes.customerId, actor.id)
@@ -70,8 +68,7 @@ export class QuoteIntakeService {
         .where(eq(s.users.id, actor.id))
         .for(exclusive ? 'update' : 'share');
       if (
-        !user ||
-        user.status !== 'ACTIVE' ||
+        user?.status !== 'ACTIVE' ||
         user.deletedAt ||
         user.role !== 'CUSTOMER' ||
         user.tokenVersion !== actor.tokenVersion
@@ -308,25 +305,20 @@ export class QuoteIntakeService {
   }
   private options(
     patch: z.infer<typeof optionPatchSchema>,
-    current: Options = {
-      materialCode: null,
-      quantity: null,
-      finishCodes: [],
-      layerHeightMm: null,
-    },
+    current: Options = newOptions(),
   ): Options {
     return {
       materialCode:
-        patch.materialCode !== undefined
-          ? patch.materialCode
-          : current.materialCode,
+        patch.materialCode === undefined
+          ? current.materialCode
+          : patch.materialCode,
       quantity:
-        patch.quantity !== undefined ? patch.quantity : current.quantity,
+        patch.quantity === undefined ? current.quantity : patch.quantity,
       finishCodes: patch.finishCodes ?? current.finishCodes,
       layerHeightMm:
-        patch.layerHeightMm !== undefined
-          ? patch.layerHeightMm
-          : current.layerHeightMm,
+        patch.layerHeightMm === undefined
+          ? current.layerHeightMm
+          : patch.layerHeightMm,
     };
   }
   private validateOptions(
@@ -360,7 +352,6 @@ export class QuoteIntakeService {
         { itemNo },
       );
   }
-
   async get(request: Request, quoteNo: string) {
     const actor = await this.auth.authenticate(request);
     return this.db.transaction(async (tx) => {
@@ -565,12 +556,12 @@ export class QuoteIntakeService {
         .set({
           ...options,
           layerHeightMm: options.layerHeightMm?.toFixed(2) ?? null,
-          ...(patch.requestedMaterialText !== undefined
-            ? { requestedMaterialText: patch.requestedMaterialText }
-            : {}),
-          ...(patch.requestedFinishText !== undefined
-            ? { requestedFinishText: patch.requestedFinishText }
-            : {}),
+          ...(patch.requestedMaterialText === undefined
+            ? {}
+            : { requestedMaterialText: patch.requestedMaterialText }),
+          ...(patch.requestedFinishText === undefined
+            ? {}
+            : { requestedFinishText: patch.requestedFinishText }),
         })
         .where(eq(s.quoteItems.id, item.id));
       const [updated] = await tx
@@ -591,16 +582,16 @@ export class QuoteIntakeService {
       const [updated] = await tx
         .update(s.quotes)
         .set({
-          ...(patch.customerNote !== undefined
-            ? { customerNote: patch.customerNote }
-            : {}),
-          ...(patch.requestedDueDate !== undefined
-            ? {
+          ...(patch.customerNote === undefined
+            ? {}
+            : { customerNote: patch.customerNote }),
+          ...(patch.requestedDueDate === undefined
+            ? {}
+            : {
                 requestedDueDate: patch.requestedDueDate
                   ? new Date(patch.requestedDueDate)
                   : null,
-              }
-            : {}),
+              }),
           updatedAt: new Date(),
         })
         .where(eq(s.quotes.id, quote.id))
@@ -608,7 +599,6 @@ export class QuoteIntakeService {
       return this.response(tx, updated!);
     });
   }
-
   async interpret(request: Request, quoteNo: string, body: unknown) {
     const actor = await this.auth.authenticate(request);
     await this.db.transaction((tx) => this.ownedQuote(tx, actor, quoteNo));
@@ -804,4 +794,13 @@ export class QuoteIntakeService {
       };
     });
   }
+}
+
+function newOptions(): Options {
+  return {
+    materialCode: null,
+    quantity: null,
+    finishCodes: [],
+    layerHeightMm: null,
+  };
 }

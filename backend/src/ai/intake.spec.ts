@@ -13,6 +13,29 @@ import { extractionSchema } from './intake.types';
 import { ModelQueue } from './qwen-intake.provider';
 
 describe('팀 AI 계약 어댑터', () => {
+  it('후공정 근거 검사는 순서와 무관하게 같은 코드를 비교하고 원본을 보존한다', () => {
+    const input = intakeInput();
+    input.text = '현재 옵션 그대로 진행해 주세요.';
+    input.items[0]!.current = {
+      materialCode: 'STD_GREY',
+      quantity: 2,
+      finishCodes: ['SANDING', 'PAINTING'],
+      layerHeightMm: null,
+    };
+    const raw = intakeExtraction({
+      material: 'STD_GREY',
+      finishes: { mode: 'specified', codes: ['PAINTING', 'SANDING'] },
+      raw_fields: { material: null, quantity: null, finishes: null, due: null },
+    });
+    const before = structuredClone({ input, raw });
+    expect(validateExtraction(raw, input)).not.toContain(
+      'FINISH_WITHOUT_EVIDENCE',
+    );
+    expect({ input, raw }).toEqual(before);
+    raw.items[0]!.finishes.codes = ['SANDING', 'CLEAR_COAT'];
+    expect(validateExtraction(raw, input)).toContain('FINISH_WITHOUT_EVIDENCE');
+  });
+
   it('현재 확정 후공정을 그대로 유지할 때 새 원문을 요구하지 않는다', () => {
     const input = intakeInput();
     input.text = '직접 수정한 옵션 그대로 진행해 주세요.';
@@ -40,7 +63,7 @@ describe('팀 AI 계약 어댑터', () => {
           readFileSync(
             join(__dirname, 'assets', 'service-prompt-r5.md'),
             'utf8',
-          ).replace(/\r\n/g, '\n'),
+          ).replaceAll('\r\n', '\n'),
         )
         .digest('hex'),
     ).toBe('3db2af85a581b45f2157114a09aec4100ef01c0fbaae64318d5517eaae70294c');
@@ -50,7 +73,7 @@ describe('팀 AI 계약 어댑터', () => {
           readFileSync(
             join(__dirname, 'assets', 'aliases.json'),
             'utf8',
-          ).replace(/\r\n/g, '\n'),
+          ).replaceAll('\r\n', '\n'),
         )
         .digest('hex'),
     ).toBe('fb8dcaa453aba17f8204e4a8f3a2e184a65463a6fe2ee6592adb10960d6b11fe');
