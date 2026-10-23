@@ -1,12 +1,18 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, gt, isNull, sql } from 'drizzle-orm';
 import { randomBytes } from 'node:crypto';
 import { ApiError } from '../common/api-error';
 import type { Tx } from '../common/idempotency.service';
 import { uuidv7 } from '../common/uuid';
 import { DRIZZLE, type Db } from '../db/drizzle.module';
-import { refreshFamilies, refreshTokens, users } from '../db/schema';
+import {
+  refreshFamilies,
+  refreshTokens,
+  userTokens,
+  users,
+} from '../db/schema';
+import { revokeUserTokens } from './account-tokens';
 import {
   AuthKeys,
   dummyPasswordHash,
@@ -19,6 +25,7 @@ import {
   verifyPassword,
 } from './auth-crypto';
 import {
+  ACCEPT_INVITE_LIMIT,
   ACCESS_TOKEN_TTL_SECONDS,
   REFRESH_GRACE_SECONDS,
   REFRESH_TOKEN_TTL_SECONDS,
@@ -298,6 +305,71 @@ export class AuthService {
         .for('update');
       await this.revokeFamily(tx, token.familyId);
     });
+  }
+
+  /**
+   * 초대 수락 (docs/api.md 2장, ERD 5.3): 비밀번호를 정하면 INVITED → ACTIVE. 로그인은 따로 한다.
+   * 토큰이 무효·만료·사용됨이거나 계정이 INVITED가 아니면 모두 같은 `400 TOKEN_INVALID`
+   */
+  async acceptInvite(
+    input: { token: string; password: string },
+    ip: string,
+  ): Promise<void> {
+    await this.rateLimit.consume(
+      `ACCEPT_INVITE:IP:${this.keys.subjectHash(ip)}`,
+      ACCEPT_INVITE_LIMIT.count,
+      ACCEPT_INVITE_LIMIT.windowSeconds,
+    );
+    const passwordHash = await hashPassword(input.password); // 잠금을 쥐기 전에 (scrypt는 느림)
+    const accepted = await this.db.transaction(async (tx) => {
+      const [token] = await tx
+        .select({ id: userTokens.id, userId: userTokens.userId })
+        .from(userTokens)
+        .where(
+          and(
+            eq(userTokens.tokenHash, sha256Hex(input.token)),
+            eq(userTokens.purpose, 'INVITE'),
+          ),
+        );
+      if (!token) return false;
+      // 사용자 → 토큰 순서로 잠근다 (비활성화·재초대와 같은 순서) → 동시에 오면 차례로 처리
+      const [user] = await tx
+        .select({ status: users.status, deletedAt: users.deletedAt })
+        .from(users)
+        .where(eq(users.id, token.userId))
+        .for('no key update');
+      if (user?.status !== 'INVITED' || user.deletedAt) return false;
+      const [used] = await tx
+        .update(userTokens)
+        .set({ usedAt: sql`now()` })
+        .where(
+          and(
+            eq(userTokens.id, token.id),
+            isNull(userTokens.usedAt),
+            isNull(userTokens.revokedAt),
+            gt(userTokens.expiresAt, sql`now()`),
+          ),
+        )
+        .returning({ id: userTokens.id });
+      if (!used) return false;
+      await tx
+        .update(users)
+        .set({
+          passwordHash,
+          status: 'ACTIVE',
+          tokenVersion: sql`${users.tokenVersion} + 1`,
+        })
+        .where(eq(users.id, token.userId));
+      await revokeUserTokens(tx, token.userId);
+      return true;
+    });
+    if (!accepted) {
+      throw new ApiError(
+        HttpStatus.BAD_REQUEST,
+        'TOKEN_INVALID',
+        '초대 링크가 올바르지 않거나 만료되었습니다. 관리자에게 다시 요청하세요',
+      );
+    }
   }
 
   async me(userId: string) {

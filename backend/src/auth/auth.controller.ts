@@ -34,21 +34,26 @@ import { AuthGuard, CurrentUser, type AuthUser } from './auth.guard';
 import { AuthService, type Cookie, type SessionResult } from './auth.service';
 import { RequireCsrfHeader } from './csrf.guard';
 
-const email = z
+export const emailSchema = z
   .string()
   .transform(normalizeEmail)
   .pipe(z.email().max(255))
   .meta({ format: 'email', maxLength: 255 }); // 변환이 있어 문서(input)에 이메일 제약이 빠지지 않게
+const password = z.string().min(PASSWORD_MIN).max(PASSWORD_MAX);
 const signupSchema = z.object({
-  email,
-  password: z.string().min(PASSWORD_MIN).max(PASSWORD_MAX),
+  email: emailSchema,
+  password,
   name: z.string().trim().min(1).max(100).optional(),
   companyName: z.string().trim().min(1).max(100).optional(),
   phone: z.string().trim().min(1).max(30).optional(),
 });
 const loginSchema = z.object({
-  email,
+  email: emailSchema,
   password: z.string().min(1).max(PASSWORD_MAX),
+});
+const acceptInviteSchema = z.object({
+  token: z.string().min(1).max(200).describe('초대 메일 링크의 token'),
+  password,
 });
 
 // 응답 형식 (문서용이자 e2e에서 실제 응답을 이 스키마로 확인). strict라 문서에 없는 필드가 새면 테스트가 실패
@@ -87,7 +92,7 @@ const refreshCookie: CookieOptions = {
   path: REFRESH_COOKIE_PATH,
 };
 
-/** 가입·로그인·토큰 갱신·로그아웃·내 정보 (docs/api.md 2장) */
+/** 가입·로그인·토큰 갱신·로그아웃·초대 수락·내 정보 (docs/api.md 2장) */
 @ApiTags('인증·회원')
 @Controller()
 export class AuthController {
@@ -170,6 +175,25 @@ export class AuthController {
   ): Promise<void> {
     await this.auth.logout(readCookies(req)[REFRESH_COOKIE]);
     res.clearCookie(REFRESH_COOKIE, refreshCookie);
+  }
+
+  // 쿠키를 받지도 쓰지도 않아 CSRF 헤더 검사 대상이 아니다 (docs/api.md 0장 인증)
+  @Post('auth/accept-invite')
+  @HttpCode(204)
+  @ApiBody({ schema: openApiSchema(acceptInviteSchema) })
+  @ApiNoContentResponse({
+    description: '계정 활성화. 로그인은 따로 (/auth/login)',
+  })
+  @ApiErrors({
+    400: 'VALIDATION_FAILED · TOKEN_INVALID (무효·만료·사용된 링크)',
+    429: 'RATE_LIMITED (reason: RATE_LIMIT)',
+  })
+  async acceptInvite(
+    @Body(new ZodBody(acceptInviteSchema))
+    body: z.infer<typeof acceptInviteSchema>,
+    @Req() req: Request,
+  ): Promise<void> {
+    await this.auth.acceptInvite(body, clientIp(req));
   }
 
   @Get('me')

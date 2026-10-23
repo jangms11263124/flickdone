@@ -22,6 +22,11 @@ export const LOGIN_DELAY_MAX_SECONDS = 5 * 60;
 
 /** 가입 호출 제한 (ERD 5.6): IP당 1시간 10회 */
 export const SIGNUP_LIMIT = { count: 10, windowSeconds: 60 * 60 };
+/** 초대 수락도 가입과 같게 IP당 1시간 10회 (ERD 5.6) */
+export const ACCEPT_INVITE_LIMIT = SIGNUP_LIMIT;
+
+/** 초대 링크 유효기간 (설계서에 수치 없음, 2026-10-23 팀 결정) */
+export const INVITE_TOKEN_TTL_SECONDS = 7 * 24 * 60 * 60;
 
 export const PASSWORD_MIN = 8;
 export const PASSWORD_MAX = 128;
