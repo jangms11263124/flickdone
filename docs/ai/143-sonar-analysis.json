@@ -1,0 +1,1746 @@
+{
+  "date": "2026-10-23",
+  "project": "S15P31D110",
+  "baseCommit": "9f8af67bd09d035f12b9157f28fe28440bb376f8",
+  "branch": "feature/143-ai-sonar-quality",
+  "scope": "15 files via single-file MCP analysis; not a branch quality gate",
+  "serverIssuesCount": 77,
+  "beforeCount": 56,
+  "afterCount": 14,
+  "newModelCalls": 0,
+  "verification": {
+    "backendTypecheck": "PASS",
+    "backendAiTests": 27,
+    "postgresAiIntegrationTests": 15,
+    "aiTests": 86,
+    "archiveBaselineCases": 36,
+    "archiveFinalCases": 36,
+    "archiveScoresIdentical": true,
+    "reportMetricsMatch": true,
+    "differential": {
+      "validationCases": 1323,
+      "diagnosticsCases": 1323,
+      "questionCases": 6013,
+      "identical": true
+    }
+  },
+  "comparisons": [
+    {
+      "file": "AI/ai_mvp/src/service.ts",
+      "before": {
+        "sourceSha256Utf8LF": "69a9549b80d4afce2290979eebc7ea7b7f17fdf91642135e1ea2bba0e5d1bc55",
+        "issues": [
+          {
+            "ruleKey": "typescript:S3776",
+            "primaryMessage": "Refactor this function to reduce its Cognitive Complexity from 35 to the 15 allowed.",
+            "severity": "CRITICAL",
+            "cleanCodeAttribute": "FOCUSED",
+            "impacts": "{MAINTAINABILITY=HIGH}",
+            "hasQuickFixes": false,
+            "textRange": {
+              "startLine": 101,
+              "endLine": 101
+            }
+          },
+          {
+            "ruleKey": "typescript:S7735",
+            "primaryMessage": "Unexpected negated condition.",
+            "severity": "MINOR",
+            "cleanCodeAttribute": "CLEAR",
+            "impacts": "{MAINTAINABILITY=LOW}",
+            "hasQuickFixes": true,
+            "textRange": {
+              "startLine": 217,
+              "endLine": 217
+            }
+          },
+          {
+            "ruleKey": "typescript:S3776",
+            "primaryMessage": "Refactor this function to reduce its Cognitive Complexity from 17 to the 15 allowed.",
+            "severity": "CRITICAL",
+            "cleanCodeAttribute": "FOCUSED",
+            "impacts": "{MAINTAINABILITY=HIGH}",
+            "hasQuickFixes": false,
+            "textRange": {
+              "startLine": 252,
+              "endLine": 252
+            }
+          },
+          {
+            "ruleKey": "typescript:S3776",
+            "primaryMessage": "Refactor this function to reduce its Cognitive Complexity from 19 to the 15 allowed.",
+            "severity": "CRITICAL",
+            "cleanCodeAttribute": "FOCUSED",
+            "impacts": "{MAINTAINABILITY=HIGH}",
+            "hasQuickFixes": false,
+            "textRange": {
+              "startLine": 321,
+              "endLine": 321
+            }
+          },
+          {
+            "ruleKey": "typescript:S7735",
+            "primaryMessage": "Unexpected negated condition.",
+            "severity": "MINOR",
+            "cleanCodeAttribute": "CLEAR",
+            "impacts": "{MAINTAINABILITY=LOW}",
+            "hasQuickFixes": true,
+            "textRange": {
+              "startLine": 719,
+              "endLine": 719
+            }
+          },
+          {
+            "ruleKey": "typescript:S3776",
+            "primaryMessage": "Refactor this function to reduce its Cognitive Complexity from 16 to the 15 allowed.",
+            "severity": "CRITICAL",
+            "cleanCodeAttribute": "FOCUSED",
+            "impacts": "{MAINTAINABILITY=HIGH}",
+            "hasQuickFixes": false,
+            "textRange": {
+              "startLine": 831,
+              "endLine": 831
+            }
+          },
+          {
+            "ruleKey": "typescript:S3776",
+            "primaryMessage": "Refactor this function to reduce its Cognitive Complexity from 91 to the 15 allowed.",
+            "severity": "CRITICAL",
+            "cleanCodeAttribute": "FOCUSED",
+            "impacts": "{MAINTAINABILITY=HIGH}",
+            "hasQuickFixes": false,
+            "textRange": {
+              "startLine": 947,
+              "endLine": 947
+            }
+          }
+        ]
+      },
+      "after": {
+        "sourceSha256Utf8LF": "7c8919e597409393fd46d6980f9c108a444254e26cebaf4dc3842b7cca1a366a",
+        "issues": [
+          {
+            "ruleKey": "typescript:S3776",
+            "primaryMessage": "Refactor this function to reduce its Cognitive Complexity from 35 to the 15 allowed.",
+            "severity": "CRITICAL",
+            "cleanCodeAttribute": "FOCUSED",
+            "impacts": "{MAINTAINABILITY=HIGH}",
+            "hasQuickFixes": false,
+            "textRange": {
+              "startLine": 98,
+              "endLine": 98
+            }
+          },
+          {
+            "ruleKey": "typescript:S3776",
+            "primaryMessage": "Refactor this function to reduce its Cognitive Complexity from 19 to the 15 allowed.",
+            "severity": "CRITICAL",
+            "cleanCodeAttribute": "FOCUSED",
+            "impacts": "{MAINTAINABILITY=HIGH}",
+            "hasQuickFixes": false,
+            "textRange": {
+              "startLine": 296,
+              "endLine": 296
+            }
+          },
+          {
+            "ruleKey": "typescript:S3776",
+            "primaryMessage": "Refactor this function to reduce its Cognitive Complexity from 91 to the 15 allowed.",
+            "severity": "CRITICAL",
+            "cleanCodeAttribute": "FOCUSED",
+            "impacts": "{MAINTAINABILITY=HIGH}",
+            "hasQuickFixes": false,
+            "textRange": {
+              "startLine": 936,
+              "endLine": 936
+            }
+          }
+        ]
+      }
+    },
+    {
+      "file": "AI/ai_mvp/tests/core.test.ts",
+      "before": {
+        "sourceSha256Utf8LF": "cc6fe613a099beae586a75d162d7ac1b9e8e0ddbadbaf5e04f810fa5cbdf9377",
+        "issues": []
+      },
+      "after": {
+        "sourceSha256Utf8LF": "64f739a04ae9c437fd730d47f87ee198c0cc41ca60451f0cda6d7bc06a0f8aef",
+        "issues": []
+      }
+    },
+    {
+      "file": "AI/ai_mvp/tests/evaluation.test.ts",
+      "before": {
+        "sourceSha256Utf8LF": "c490a7d9c20673f230dc8fd93ae2a38cc7c921b6667a86cb46f7dea11dc0b6ae",
+        "issues": []
+      },
+      "after": {
+        "sourceSha256Utf8LF": "2a62c04cb1a32454f6e8e4764cb5acc3aa001d38de44bc52aa8505ef80ce3b28",
+        "issues": []
+      }
+    },
+    {
+      "file": "AI/ai_mvp/tests/review-regressions.test.ts",
+      "before": {
+        "sourceSha256Utf8LF": "0cf2bf37c8cd602455aed46f61c3bd0f0a3a4c2dd8b56d89073e05d718f6d343",
+        "issues": []
+      },
+      "after": {
+        "sourceSha256Utf8LF": "e6b42af31ce4f5beee755884abd90cbe3b9cda76396a9f9d8e3715a3a85fc179",
+        "issues": []
+      }
+    },
+    {
+      "file": "AI/ai_mvp/tools/evaluate.ts",
+      "before": {
+        "sourceSha256Utf8LF": "54a39c700c820d25265e9dfbf6526c06496f7723b403a2dc59a434ab51b0e0ec",
+        "issues": [
+          {
+            "ruleKey": "typescript:S7718",
+            "primaryMessage": "The catch parameter `failure` should be named `error_`.",
+            "severity": "MINOR",
+            "cleanCodeAttribute": "CONVENTIONAL",
+            "impacts": "{MAINTAINABILITY=LOW}",
+            "hasQuickFixes": true,
+            "textRange": {
+              "startLine": 191,
+              "endLine": 191
+            }
+          },
+          {
+            "ruleKey": "typescript:S7718",
+            "primaryMessage": "The catch parameter `failure` should be named `error_`.",
+            "severity": "MINOR",
+            "cleanCodeAttribute": "CONVENTIONAL",
+            "impacts": "{MAINTAINABILITY=LOW}",
+            "hasQuickFixes": true,
+            "textRange": {
+              "startLine": 265,
+              "endLine": 265
+            }
+          }
+        ]
+      },
+      "after": {
+        "sourceSha256Utf8LF": "51f75be9c680566afd9e5dd800c06012024b736d26ea006d6ece3b679b3b5d38",
+        "issues": []
+      }
+    },
+    {
+      "file": "AI/ai_mvp/tools/normalize.ts",
+      "before": {
+        "sourceSha256Utf8LF": "205ff072da91bf12751aec5967cdd0371c54dae5c951e277e5e2c42a8e49c55e",
+        "issues": [
+          {
+            "ruleKey": "typescript:S6534",
+            "primaryMessage": "This number literal will lose precision at runtime.",
+            "severity": "MAJOR",
+            "cleanCodeAttribute": "LOGICAL",
+            "impacts": "{RELIABILITY=MEDIUM}",
+            "hasQuickFixes": false,
+            "textRange": {
+              "startLine": 11,
+              "endLine": 11
+            }
+          },
+          {
+            "ruleKey": "typescript:S3776",
+            "primaryMessage": "Refactor this function to reduce its Cognitive Complexity from 61 to the 15 allowed.",
+            "severity": "CRITICAL",
+            "cleanCodeAttribute": "FOCUSED",
+            "impacts": "{MAINTAINABILITY=HIGH}",
+            "hasQuickFixes": false,
+            "textRange": {
+              "startLine": 16,
+              "endLine": 16
+            }
+          },
+          {
+            "ruleKey": "typescript:S7735",
+            "primaryMessage": "Unexpected negated condition.",
+            "severity": "MINOR",
+            "cleanCodeAttribute": "CLEAR",
+            "impacts": "{MAINTAINABILITY=LOW}",
+            "hasQuickFixes": true,
+            "textRange": {
+              "startLine": 120,
+              "endLine": 120
+            }
+          },
+          {
+            "ruleKey": "typescript:S3358",
+            "primaryMessage": "Extract this nested ternary operation into an independent statement.",
+            "severity": "MAJOR",
+            "cleanCodeAttribute": "CLEAR",
+            "impacts": "{MAINTAINABILITY=MEDIUM}",
+            "hasQuickFixes": false,
+            "textRange": {
+              "startLine": 154,
+              "endLine": 156
+            }
+          }
+        ]
+      },
+      "after": {
+        "sourceSha256Utf8LF": "2921026b9dc54d704eb5b9a853e23d40e4546626be7fdece24094caa01eac4bc",
+        "issues": []
+      }
+    },
+    {
+      "file": "AI/ai_mvp/tools/question-check.ts",
+      "before": {
+        "sourceSha256Utf8LF": "93186b4ec73a8b3c15fc1a71820deea6a8f3a43d161656ee260b0c1617e6c1a2",
+        "issues": [
+          {
+            "ruleKey": "typescript:S5843",
+            "primaryMessage": "Simplify this regular expression to reduce its complexity from 31 to the 20 allowed.",
+            "severity": "MAJOR",
+            "cleanCodeAttribute": "CLEAR",
+            "impacts": "{MAINTAINABILITY=MEDIUM}",
+            "hasQuickFixes": false,
+            "textRange": {
+              "startLine": 32,
+              "endLine": 32
+            }
+          },
+          {
+            "ruleKey": "typescript:S3358",
+            "primaryMessage": "Extract this nested ternary operation into an independent statement.",
+            "severity": "MAJOR",
+            "cleanCodeAttribute": "CLEAR",
+            "impacts": "{MAINTAINABILITY=MEDIUM}",
+            "hasQuickFixes": false,
+            "textRange": {
+              "startLine": 33,
+              "endLine": 35
+            }
+          },
+          {
+            "ruleKey": "typescript:S5843",
+            "primaryMessage": "Simplify this regular expression to reduce its complexity from 37 to the 20 allowed.",
+            "severity": "MAJOR",
+            "cleanCodeAttribute": "CLEAR",
+            "impacts": "{MAINTAINABILITY=MEDIUM}",
+            "hasQuickFixes": false,
+            "textRange": {
+              "startLine": 37,
+              "endLine": 37
+            }
+          },
+          {
+            "ruleKey": "typescript:S6035",
+            "primaryMessage": "Replace this alternation with a character class.",
+            "severity": "MAJOR",
+            "cleanCodeAttribute": "EFFICIENT",
+            "impacts": "{MAINTAINABILITY=MEDIUM}",
+            "hasQuickFixes": false,
+            "textRange": {
+              "startLine": 37,
+              "endLine": 37
+            }
+          },
+          {
+            "ruleKey": "typescript:S6035",
+            "primaryMessage": "Replace this alternation with a character class.",
+            "severity": "MAJOR",
+            "cleanCodeAttribute": "EFFICIENT",
+            "impacts": "{MAINTAINABILITY=MEDIUM}",
+            "hasQuickFixes": false,
+            "textRange": {
+              "startLine": 37,
+              "endLine": 37
+            }
+          },
+          {
+            "ruleKey": "typescript:S6035",
+            "primaryMessage": "Replace this alternation with a character class.",
+            "severity": "MAJOR",
+            "cleanCodeAttribute": "EFFICIENT",
+            "impacts": "{MAINTAINABILITY=MEDIUM}",
+            "hasQuickFixes": false,
+            "textRange": {
+              "startLine": 37,
+              "endLine": 37
+            }
+          },
+          {
+            "ruleKey": "typescript:S5843",
+            "primaryMessage": "Simplify this regular expression to reduce its complexity from 21 to the 20 allowed.",
+            "severity": "MAJOR",
+            "cleanCodeAttribute": "CLEAR",
+            "impacts": "{MAINTAINABILITY=MEDIUM}",
+            "hasQuickFixes": false,
+            "textRange": {
+              "startLine": 46,
+              "endLine": 46
+            }
+          }
+        ]
+      },
+      "after": {
+        "sourceSha256Utf8LF": "619fc6bfa3ada246b9d25cabc15d6de4174fd3791730e7f28eb89c3172252ce2",
+        "issues": []
+      }
+    },
+    {
+      "file": "AI/ai_mvp/tools/rubric.ts",
+      "before": {
+        "sourceSha256Utf8LF": "307deb90e003415e071cfaf15591acf71d488cfe7e071ee21e2c10de94543b38",
+        "issues": [
+          {
+            "ruleKey": "typescript:S3358",
+            "primaryMessage": "Extract this nested ternary operation into an independent statement.",
+            "severity": "MAJOR",
+            "cleanCodeAttribute": "CLEAR",
+            "impacts": "{MAINTAINABILITY=MEDIUM}",
+            "hasQuickFixes": false,
+            "textRange": {
+              "startLine": 98,
+              "endLine": 98
+            }
+          },
+          {
+            "ruleKey": "typescript:S3776",
+            "primaryMessage": "Refactor this function to reduce its Cognitive Complexity from 93 to the 15 allowed.",
+            "severity": "CRITICAL",
+            "cleanCodeAttribute": "FOCUSED",
+            "impacts": "{MAINTAINABILITY=HIGH}",
+            "hasQuickFixes": false,
+            "textRange": {
+              "startLine": 166,
+              "endLine": 166
+            }
+          },
+          {
+            "ruleKey": "typescript:S3358",
+            "primaryMessage": "Extract this nested ternary operation into an independent statement.",
+            "severity": "MAJOR",
+            "cleanCodeAttribute": "CLEAR",
+            "impacts": "{MAINTAINABILITY=MEDIUM}",
+            "hasQuickFixes": false,
+            "textRange": {
+              "startLine": 355,
+              "endLine": 359
+            }
+          },
+          {
+            "ruleKey": "typescript:S3358",
+            "primaryMessage": "Extract this nested ternary operation into an independent statement.",
+            "severity": "MAJOR",
+            "cleanCodeAttribute": "CLEAR",
+            "impacts": "{MAINTAINABILITY=MEDIUM}",
+            "hasQuickFixes": false,
+            "textRange": {
+              "startLine": 357,
+              "endLine": 359
+            }
+          },
+          {
+            "ruleKey": "typescript:S7776",
+            "primaryMessage": "`statuses` should be a `Set`, and use `statuses.has()` to check existence or non-existence.",
+            "severity": "MINOR",
+            "cleanCodeAttribute": "EFFICIENT",
+            "impacts": "{MAINTAINABILITY=MEDIUM}",
+            "hasQuickFixes": true,
+            "textRange": {
+              "startLine": 375,
+              "endLine": 375
+            }
+          },
+          {
+            "ruleKey": "typescript:S3358",
+            "primaryMessage": "Extract this nested ternary operation into an independent statement.",
+            "severity": "MAJOR",
+            "cleanCodeAttribute": "CLEAR",
+            "impacts": "{MAINTAINABILITY=MEDIUM}",
+            "hasQuickFixes": false,
+            "textRange": {
+              "startLine": 399,
+              "endLine": 405
+            }
+          },
+          {
+            "ruleKey": "typescript:S3358",
+            "primaryMessage": "Extract this nested ternary operation into an independent statement.",
+            "severity": "MAJOR",
+            "cleanCodeAttribute": "CLEAR",
+            "impacts": "{MAINTAINABILITY=MEDIUM}",
+            "hasQuickFixes": false,
+            "textRange": {
+              "startLine": 401,
+              "endLine": 405
+            }
+          },
+          {
+            "ruleKey": "typescript:S3358",
+            "primaryMessage": "Extract this nested ternary operation into an independent statement.",
+            "severity": "MAJOR",
+            "cleanCodeAttribute": "CLEAR",
+            "impacts": "{MAINTAINABILITY=MEDIUM}",
+            "hasQuickFixes": false,
+            "textRange": {
+              "startLine": 403,
+              "endLine": 405
+            }
+          },
+          {
+            "ruleKey": "typescript:S7735",
+            "primaryMessage": "Unexpected negated condition.",
+            "severity": "MINOR",
+            "cleanCodeAttribute": "CLEAR",
+            "impacts": "{MAINTAINABILITY=LOW}",
+            "hasQuickFixes": true,
+            "textRange": {
+              "startLine": 423,
+              "endLine": 423
+            }
+          },
+          {
+            "ruleKey": "typescript:S7735",
+            "primaryMessage": "Unexpected negated condition.",
+            "severity": "MINOR",
+            "cleanCodeAttribute": "CLEAR",
+            "impacts": "{MAINTAINABILITY=LOW}",
+            "hasQuickFixes": true,
+            "textRange": {
+              "startLine": 457,
+              "endLine": 457
+            }
+          },
+          {
+            "ruleKey": "typescript:S7735",
+            "primaryMessage": "Unexpected negated condition.",
+            "severity": "MINOR",
+            "cleanCodeAttribute": "CLEAR",
+            "impacts": "{MAINTAINABILITY=LOW}",
+            "hasQuickFixes": true,
+            "textRange": {
+              "startLine": 462,
+              "endLine": 462
+            }
+          },
+          {
+            "ruleKey": "typescript:S3358",
+            "primaryMessage": "Extract this nested ternary operation into an independent statement.",
+            "severity": "MAJOR",
+            "cleanCodeAttribute": "CLEAR",
+            "impacts": "{MAINTAINABILITY=MEDIUM}",
+            "hasQuickFixes": false,
+            "textRange": {
+              "startLine": 464,
+              "endLine": 466
+            }
+          },
+          {
+            "ruleKey": "typescript:S3358",
+            "primaryMessage": "Extract this nested ternary operation into an independent statement.",
+            "severity": "MAJOR",
+            "cleanCodeAttribute": "CLEAR",
+            "impacts": "{MAINTAINABILITY=MEDIUM}",
+            "hasQuickFixes": false,
+            "textRange": {
+              "startLine": 474,
+              "endLine": 476
+            }
+          }
+        ]
+      },
+      "after": {
+        "sourceSha256Utf8LF": "acb8d485a84f8a8ffeabdb43d65115e7940615246a7f43ac39e33b1f8195d3e4",
+        "issues": [
+          {
+            "ruleKey": "typescript:S3358",
+            "primaryMessage": "Extract this nested ternary operation into an independent statement.",
+            "severity": "MAJOR",
+            "cleanCodeAttribute": "CLEAR",
+            "impacts": "{MAINTAINABILITY=MEDIUM}",
+            "hasQuickFixes": false,
+            "textRange": {
+              "startLine": 97,
+              "endLine": 97
+            }
+          },
+          {
+            "ruleKey": "typescript:S3776",
+            "primaryMessage": "Refactor this function to reduce its Cognitive Complexity from 93 to the 15 allowed.",
+            "severity": "CRITICAL",
+            "cleanCodeAttribute": "FOCUSED",
+            "impacts": "{MAINTAINABILITY=HIGH}",
+            "hasQuickFixes": false,
+            "textRange": {
+              "startLine": 164,
+              "endLine": 164
+            }
+          },
+          {
+            "ruleKey": "typescript:S3358",
+            "primaryMessage": "Extract this nested ternary operation into an independent statement.",
+            "severity": "MAJOR",
+            "cleanCodeAttribute": "CLEAR",
+            "impacts": "{MAINTAINABILITY=MEDIUM}",
+            "hasQuickFixes": false,
+            "textRange": {
+              "startLine": 353,
+              "endLine": 357
+            }
+          },
+          {
+            "ruleKey": "typescript:S3358",
+            "primaryMessage": "Extract this nested ternary operation into an independent statement.",
+            "severity": "MAJOR",
+            "cleanCodeAttribute": "CLEAR",
+            "impacts": "{MAINTAINABILITY=MEDIUM}",
+            "hasQuickFixes": false,
+            "textRange": {
+              "startLine": 355,
+              "endLine": 357
+            }
+          },
+          {
+            "ruleKey": "typescript:S3358",
+            "primaryMessage": "Extract this nested ternary operation into an independent statement.",
+            "severity": "MAJOR",
+            "cleanCodeAttribute": "CLEAR",
+            "impacts": "{MAINTAINABILITY=MEDIUM}",
+            "hasQuickFixes": false,
+            "textRange": {
+              "startLine": 399,
+              "endLine": 405
+            }
+          },
+          {
+            "ruleKey": "typescript:S3358",
+            "primaryMessage": "Extract this nested ternary operation into an independent statement.",
+            "severity": "MAJOR",
+            "cleanCodeAttribute": "CLEAR",
+            "impacts": "{MAINTAINABILITY=MEDIUM}",
+            "hasQuickFixes": false,
+            "textRange": {
+              "startLine": 401,
+              "endLine": 405
+            }
+          },
+          {
+            "ruleKey": "typescript:S3358",
+            "primaryMessage": "Extract this nested ternary operation into an independent statement.",
+            "severity": "MAJOR",
+            "cleanCodeAttribute": "CLEAR",
+            "impacts": "{MAINTAINABILITY=MEDIUM}",
+            "hasQuickFixes": false,
+            "textRange": {
+              "startLine": 403,
+              "endLine": 405
+            }
+          },
+          {
+            "ruleKey": "typescript:S3358",
+            "primaryMessage": "Extract this nested ternary operation into an independent statement.",
+            "severity": "MAJOR",
+            "cleanCodeAttribute": "CLEAR",
+            "impacts": "{MAINTAINABILITY=MEDIUM}",
+            "hasQuickFixes": false,
+            "textRange": {
+              "startLine": 463,
+              "endLine": 465
+            }
+          },
+          {
+            "ruleKey": "typescript:S3358",
+            "primaryMessage": "Extract this nested ternary operation into an independent statement.",
+            "severity": "MAJOR",
+            "cleanCodeAttribute": "CLEAR",
+            "impacts": "{MAINTAINABILITY=MEDIUM}",
+            "hasQuickFixes": false,
+            "textRange": {
+              "startLine": 474,
+              "endLine": 476
+            }
+          }
+        ]
+      }
+    },
+    {
+      "file": "AI/ai_mvp/web/index.html",
+      "before": {
+        "sourceSha256Utf8LF": "9803eb98995fc95ebec4426bedead0db322920e98968785acc21abffa1ee46a0",
+        "issues": [
+          {
+            "ruleKey": "Web:S6819",
+            "primaryMessage": "Use <output> instead of the status role to ensure accessibility across all devices.",
+            "severity": "MAJOR",
+            "cleanCodeAttribute": "CONVENTIONAL",
+            "impacts": "{MAINTAINABILITY=MEDIUM}",
+            "hasQuickFixes": false,
+            "textRange": {
+              "startLine": 69,
+              "endLine": 69
+            }
+          }
+        ]
+      },
+      "after": {
+        "sourceSha256Utf8LF": "16e58fc653bb6fff917bda2c9c25505045e26a5b3f2ea45382d527ded13ca9da",
+        "issues": []
+      }
+    },
+    {
+      "file": "backend/src/ai/intake-adapter.ts",
+      "before": {
+        "sourceSha256Utf8LF": "db9a18620f01f8dea5959249e1ed39c08b72d19c0aeb2e6714e1c2d1a67776cb",
+        "issues": [
+          {
+            "ruleKey": "typescript:S7735",
+            "primaryMessage": "Unexpected negated condition.",
+            "severity": "MINOR",
+            "cleanCodeAttribute": "CLEAR",
+            "impacts": "{MAINTAINABILITY=LOW}",
+            "hasQuickFixes": true,
+            "textRange": {
+              "startLine": 13,
+              "endLine": 13
+            }
+          },
+          {
+            "ruleKey": "typescript:S7735",
+            "primaryMessage": "Unexpected negated condition.",
+            "severity": "MINOR",
+            "cleanCodeAttribute": "CLEAR",
+            "impacts": "{MAINTAINABILITY=LOW}",
+            "hasQuickFixes": true,
+            "textRange": {
+              "startLine": 17,
+              "endLine": 17
+            }
+          },
+          {
+            "ruleKey": "typescript:S7735",
+            "primaryMessage": "Unexpected negated condition.",
+            "severity": "MINOR",
+            "cleanCodeAttribute": "CLEAR",
+            "impacts": "{MAINTAINABILITY=LOW}",
+            "hasQuickFixes": true,
+            "textRange": {
+              "startLine": 66,
+              "endLine": 66
+            }
+          },
+          {
+            "ruleKey": "typescript:S7735",
+            "primaryMessage": "Unexpected negated condition.",
+            "severity": "MINOR",
+            "cleanCodeAttribute": "CLEAR",
+            "impacts": "{MAINTAINABILITY=LOW}",
+            "hasQuickFixes": true,
+            "textRange": {
+              "startLine": 69,
+              "endLine": 69
+            }
+          }
+        ]
+      },
+      "after": {
+        "sourceSha256Utf8LF": "596f8cd06c1a7f5045bfd20cc46a21328d7ad5ae43d67466f979bbb5e1d39272",
+        "issues": []
+      }
+    },
+    {
+      "file": "backend/src/ai/intake-diagnostics.ts",
+      "before": {
+        "sourceSha256Utf8LF": "7756e3f56fdc98c281e20667ae27254189e2928fc128b31f8171332381cf4491",
+        "issues": [
+          {
+            "ruleKey": "typescript:S3776",
+            "primaryMessage": "Refactor this function to reduce its Cognitive Complexity from 56 to the 15 allowed.",
+            "severity": "CRITICAL",
+            "cleanCodeAttribute": "FOCUSED",
+            "impacts": "{MAINTAINABILITY=HIGH}",
+            "hasQuickFixes": false,
+            "textRange": {
+              "startLine": 12,
+              "endLine": 12
+            }
+          }
+        ]
+      },
+      "after": {
+        "sourceSha256Utf8LF": "026bec1785892dc2d00e4f4f767f5708c137da19bc1cea9ca9fec8a952d45f1b",
+        "issues": []
+      }
+    },
+    {
+      "file": "backend/src/ai/intake-validation.ts",
+      "before": {
+        "sourceSha256Utf8LF": "091091ec865446db9c4eadaa20c89d488a5ef22bae2ef34c58bf88508656af2e",
+        "issues": [
+          {
+            "ruleKey": "typescript:S3776",
+            "primaryMessage": "Refactor this function to reduce its Cognitive Complexity from 110 to the 15 allowed.",
+            "severity": "CRITICAL",
+            "cleanCodeAttribute": "FOCUSED",
+            "impacts": "{MAINTAINABILITY=HIGH}",
+            "hasQuickFixes": false,
+            "textRange": {
+              "startLine": 5,
+              "endLine": 5
+            }
+          },
+          {
+            "ruleKey": "typescript:S2871",
+            "primaryMessage": "Provide a compare function to avoid sorting elements alphabetically.",
+            "severity": "CRITICAL",
+            "cleanCodeAttribute": "CLEAR",
+            "impacts": "{RELIABILITY=HIGH}",
+            "hasQuickFixes": false,
+            "textRange": {
+              "startLine": 90,
+              "endLine": 90
+            }
+          },
+          {
+            "ruleKey": "typescript:S2871",
+            "primaryMessage": "Provide a compare function to avoid sorting elements alphabetically.",
+            "severity": "CRITICAL",
+            "cleanCodeAttribute": "CLEAR",
+            "impacts": "{RELIABILITY=HIGH}",
+            "hasQuickFixes": false,
+            "textRange": {
+              "startLine": 91,
+              "endLine": 91
+            }
+          }
+        ]
+      },
+      "after": {
+        "sourceSha256Utf8LF": "49cdce14b5f0d1ea1278c25c7c9993a629aea8bf6b78dfc2c8a61bd7e4de3f52",
+        "issues": []
+      }
+    },
+    {
+      "file": "backend/src/ai/intake.spec.ts",
+      "before": {
+        "sourceSha256Utf8LF": "4a91044f9cd8311c51ab57078b5154bfdc487bc965b44778cbf4ba1a8af6a7f4",
+        "issues": []
+      },
+      "after": {
+        "sourceSha256Utf8LF": "adde278e3cfe184b71a20538e17abc3e64c74985dc3b219e005b324ede520a56",
+        "issues": []
+      }
+    },
+    {
+      "file": "backend/src/ai/intake.types.ts",
+      "before": {
+        "sourceSha256Utf8LF": "84dd576968ac9d734392c2e290a807e934d4903aa55323998d0b973da466d568",
+        "issues": [
+          {
+            "ruleKey": "typescript:S7735",
+            "primaryMessage": "Unexpected negated condition.",
+            "severity": "MINOR",
+            "cleanCodeAttribute": "CLEAR",
+            "impacts": "{MAINTAINABILITY=LOW}",
+            "hasQuickFixes": true,
+            "textRange": {
+              "startLine": 163,
+              "endLine": 163
+            }
+          },
+          {
+            "ruleKey": "typescript:S7735",
+            "primaryMessage": "Unexpected negated condition.",
+            "severity": "MINOR",
+            "cleanCodeAttribute": "CLEAR",
+            "impacts": "{MAINTAINABILITY=LOW}",
+            "hasQuickFixes": true,
+            "textRange": {
+              "startLine": 166,
+              "endLine": 166
+            }
+          },
+          {
+            "ruleKey": "typescript:S6582",
+            "primaryMessage": "Prefer using an optional chain expression instead, as it's more concise and easier to read.",
+            "severity": "MAJOR",
+            "cleanCodeAttribute": "CLEAR",
+            "impacts": "{MAINTAINABILITY=MEDIUM}",
+            "hasQuickFixes": true,
+            "textRange": {
+              "startLine": 201,
+              "endLine": 201
+            }
+          }
+        ]
+      },
+      "after": {
+        "sourceSha256Utf8LF": "65dc20c011383aba7ea0ee2d0bc27d91c6e29c2df39f4003c32d12ca035adc6f",
+        "issues": []
+      }
+    },
+    {
+      "file": "backend/src/ai/quote-intake.service.ts",
+      "before": {
+        "sourceSha256Utf8LF": "cce96b399f4559d8fa0c310f964fef0ca2d6dc2e0c0639166cb551cbf0fc2ccb",
+        "issues": [
+          {
+            "ruleKey": "typescript:S6582",
+            "primaryMessage": "Prefer using an optional chain expression instead, as it's more concise and easier to read.",
+            "severity": "MAJOR",
+            "cleanCodeAttribute": "CLEAR",
+            "impacts": "{MAINTAINABILITY=MEDIUM}",
+            "hasQuickFixes": true,
+            "textRange": {
+              "startLine": 73,
+              "endLine": 74
+            }
+          },
+          {
+            "ruleKey": "typescript:S7737",
+            "primaryMessage": "Do not use an object literal as default for parameter `current`.",
+            "severity": "MINOR",
+            "cleanCodeAttribute": "CLEAR",
+            "impacts": "{RELIABILITY=MEDIUM, MAINTAINABILITY=MEDIUM}",
+            "hasQuickFixes": false,
+            "textRange": {
+              "startLine": 311,
+              "endLine": 311
+            }
+          },
+          {
+            "ruleKey": "typescript:S7735",
+            "primaryMessage": "Unexpected negated condition.",
+            "severity": "MINOR",
+            "cleanCodeAttribute": "CLEAR",
+            "impacts": "{MAINTAINABILITY=LOW}",
+            "hasQuickFixes": true,
+            "textRange": {
+              "startLine": 320,
+              "endLine": 320
+            }
+          },
+          {
+            "ruleKey": "typescript:S7735",
+            "primaryMessage": "Unexpected negated condition.",
+            "severity": "MINOR",
+            "cleanCodeAttribute": "CLEAR",
+            "impacts": "{MAINTAINABILITY=LOW}",
+            "hasQuickFixes": true,
+            "textRange": {
+              "startLine": 324,
+              "endLine": 324
+            }
+          },
+          {
+            "ruleKey": "typescript:S7735",
+            "primaryMessage": "Unexpected negated condition.",
+            "severity": "MINOR",
+            "cleanCodeAttribute": "CLEAR",
+            "impacts": "{MAINTAINABILITY=LOW}",
+            "hasQuickFixes": true,
+            "textRange": {
+              "startLine": 327,
+              "endLine": 327
+            }
+          },
+          {
+            "ruleKey": "typescript:S7735",
+            "primaryMessage": "Unexpected negated condition.",
+            "severity": "MINOR",
+            "cleanCodeAttribute": "CLEAR",
+            "impacts": "{MAINTAINABILITY=LOW}",
+            "hasQuickFixes": true,
+            "textRange": {
+              "startLine": 568,
+              "endLine": 568
+            }
+          },
+          {
+            "ruleKey": "typescript:S7735",
+            "primaryMessage": "Unexpected negated condition.",
+            "severity": "MINOR",
+            "cleanCodeAttribute": "CLEAR",
+            "impacts": "{MAINTAINABILITY=LOW}",
+            "hasQuickFixes": true,
+            "textRange": {
+              "startLine": 571,
+              "endLine": 571
+            }
+          },
+          {
+            "ruleKey": "typescript:S4325",
+            "primaryMessage": "This assertion is unnecessary since the receiver accepts the original type of the expression.",
+            "severity": "MINOR",
+            "cleanCodeAttribute": "CLEAR",
+            "impacts": "{MAINTAINABILITY=LOW}",
+            "hasQuickFixes": true,
+            "textRange": {
+              "startLine": 581,
+              "endLine": 581
+            }
+          },
+          {
+            "ruleKey": "typescript:S7735",
+            "primaryMessage": "Unexpected negated condition.",
+            "severity": "MINOR",
+            "cleanCodeAttribute": "CLEAR",
+            "impacts": "{MAINTAINABILITY=LOW}",
+            "hasQuickFixes": true,
+            "textRange": {
+              "startLine": 594,
+              "endLine": 594
+            }
+          },
+          {
+            "ruleKey": "typescript:S7735",
+            "primaryMessage": "Unexpected negated condition.",
+            "severity": "MINOR",
+            "cleanCodeAttribute": "CLEAR",
+            "impacts": "{MAINTAINABILITY=LOW}",
+            "hasQuickFixes": true,
+            "textRange": {
+              "startLine": 597,
+              "endLine": 597
+            }
+          },
+          {
+            "ruleKey": "typescript:S4325",
+            "primaryMessage": "This assertion is unnecessary since the receiver accepts the original type of the expression.",
+            "severity": "MINOR",
+            "cleanCodeAttribute": "CLEAR",
+            "impacts": "{MAINTAINABILITY=LOW}",
+            "hasQuickFixes": true,
+            "textRange": {
+              "startLine": 608,
+              "endLine": 608
+            }
+          }
+        ]
+      },
+      "after": {
+        "sourceSha256Utf8LF": "00097edfbba6978a99300133054749437a92d451334b14b8aee489dd759fb45d",
+        "issues": [
+          {
+            "ruleKey": "typescript:S4325",
+            "primaryMessage": "This assertion is unnecessary since the receiver accepts the original type of the expression.",
+            "severity": "MINOR",
+            "cleanCodeAttribute": "CLEAR",
+            "impacts": "{MAINTAINABILITY=LOW}",
+            "hasQuickFixes": true,
+            "textRange": {
+              "startLine": 572,
+              "endLine": 572
+            }
+          },
+          {
+            "ruleKey": "typescript:S4325",
+            "primaryMessage": "This assertion is unnecessary since the receiver accepts the original type of the expression.",
+            "severity": "MINOR",
+            "cleanCodeAttribute": "CLEAR",
+            "impacts": "{MAINTAINABILITY=LOW}",
+            "hasQuickFixes": true,
+            "textRange": {
+              "startLine": 599,
+              "endLine": 599
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "serverIssues": [
+    {
+      "key": "5daf17f8-c9c6-48e4-875a-fe1330fa5243",
+      "file": "AI/ai_mvp/src/http.ts",
+      "line": 65,
+      "rule": "typescript:S3776",
+      "severity": "CRITICAL",
+      "message": "Refactor this function to reduce its Cognitive Complexity from 65 to the 15 allowed.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "2a98b27a-0977-444a-a05f-f1b82301bfb5",
+      "file": "AI/ai_mvp/src/service.ts",
+      "line": 947,
+      "rule": "typescript:S3776",
+      "severity": "CRITICAL",
+      "message": "Refactor this function to reduce its Cognitive Complexity from 91 to the 15 allowed.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "852bb467-af19-45d2-a02c-6c037801c1b3",
+      "file": "backend/tools/intake-direct-check.cjs",
+      "line": 76,
+      "rule": "javascript:S6582",
+      "severity": "MAJOR",
+      "message": "Prefer using an optional chain expression instead, as it's more concise and easier to read.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "8206b10d-eaf5-4492-8bb6-a30029d77377",
+      "file": "backend/src/ai/intake-diagnostics.ts",
+      "line": 12,
+      "rule": "typescript:S3776",
+      "severity": "CRITICAL",
+      "message": "Refactor this function to reduce its Cognitive Complexity from 56 to the 15 allowed.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "30df90e8-fe73-48ed-98d7-2fd640e7df33",
+      "file": "backend/src/ai/intake-validation.ts",
+      "line": 5,
+      "rule": "typescript:S3776",
+      "severity": "CRITICAL",
+      "message": "Refactor this function to reduce its Cognitive Complexity from 110 to the 15 allowed.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "2aa88b62-b41d-4eee-a40f-b1b411a637b9",
+      "file": "backend/src/ai/intake-validation.ts",
+      "line": 90,
+      "rule": "typescript:S2871",
+      "severity": "CRITICAL",
+      "message": "Provide a compare function to avoid sorting elements alphabetically.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "aabf6456-17d9-4524-8643-ae21ea364ce1",
+      "file": "backend/src/ai/intake-validation.ts",
+      "line": 91,
+      "rule": "typescript:S2871",
+      "severity": "CRITICAL",
+      "message": "Provide a compare function that depends on \"String.localeCompare\", to reliably sort elements alphabetically.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "9e722545-650b-41f6-aa71-3110684c1dcb",
+      "file": "backend/src/ai/intake-adapter.ts",
+      "line": 13,
+      "rule": "typescript:S7735",
+      "severity": "MINOR",
+      "message": "Unexpected negated condition.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "e5675aab-0c4b-495a-bea4-35538d1f3fd2",
+      "file": "backend/src/ai/intake-adapter.ts",
+      "line": 17,
+      "rule": "typescript:S7735",
+      "severity": "MINOR",
+      "message": "Unexpected negated condition.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "5bc2ea3b-6b82-4bf2-a378-abb5599a4eda",
+      "file": "backend/src/ai/intake-adapter.ts",
+      "line": 66,
+      "rule": "typescript:S7735",
+      "severity": "MINOR",
+      "message": "Unexpected negated condition.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "4c189313-9ce2-4c13-bc9b-de76faeae6c2",
+      "file": "backend/src/ai/intake-adapter.ts",
+      "line": 69,
+      "rule": "typescript:S7735",
+      "severity": "MINOR",
+      "message": "Unexpected negated condition.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "ef4e8e31-038d-4ef0-aa2f-003b86762cbe",
+      "file": "backend/src/ai/intake.spec.ts",
+      "line": 43,
+      "rule": "typescript:S7781",
+      "severity": "MINOR",
+      "message": "Prefer `String#replaceAll()` over `String#replace()`.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "62d98a4b-c0b5-4b06-9623-1ccd315e21a0",
+      "file": "backend/src/ai/intake.spec.ts",
+      "line": 53,
+      "rule": "typescript:S7781",
+      "severity": "MINOR",
+      "message": "Prefer `String#replaceAll()` over `String#replace()`.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "f51ee73e-6a00-4b23-9177-f2e60690b6ff",
+      "file": "backend/src/ai/intake.spec.ts",
+      "line": 103,
+      "rule": "typescript:S4325",
+      "severity": "MINOR",
+      "message": "This assertion is unnecessary since the receiver accepts the original type of the expression.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "d74fd88b-b74f-4eee-bcb9-e8a2776ab6f4",
+      "file": "backend/src/ai/intake.spec.ts",
+      "line": 174,
+      "rule": "typescript:S4325",
+      "severity": "MINOR",
+      "message": "This assertion is unnecessary since the receiver accepts the original type of the expression.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "a6d8533a-d7fb-4e41-b50f-dc1692c4853e",
+      "file": "backend/src/ai/intake.types.ts",
+      "line": 163,
+      "rule": "typescript:S7735",
+      "severity": "MINOR",
+      "message": "Unexpected negated condition.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "0a8589d4-bf70-4a93-be66-e8280f94a19e",
+      "file": "backend/src/ai/intake.types.ts",
+      "line": 166,
+      "rule": "typescript:S7735",
+      "severity": "MINOR",
+      "message": "Unexpected negated condition.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "978f2479-2f8f-463e-9d3a-2d99bf62f625",
+      "file": "backend/src/ai/intake.types.ts",
+      "line": 201,
+      "rule": "typescript:S6582",
+      "severity": "MAJOR",
+      "message": "Prefer using an optional chain expression instead, as it's more concise and easier to read.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "60997ecb-656e-45b4-8e53-6ae3f8f67502",
+      "file": "backend/src/ai/quote-intake.service.ts",
+      "line": 73,
+      "rule": "typescript:S6582",
+      "severity": "MAJOR",
+      "message": "Prefer using an optional chain expression instead, as it's more concise and easier to read.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "3e88c8af-a565-49ed-a30a-2759e5973262",
+      "file": "backend/src/ai/quote-intake.service.ts",
+      "line": 311,
+      "rule": "typescript:S7737",
+      "severity": "MINOR",
+      "message": "Do not use an object literal as default for parameter `current`.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "f88e9e2b-7f5e-483c-a36b-b8900659fc95",
+      "file": "backend/src/ai/quote-intake.service.ts",
+      "line": 320,
+      "rule": "typescript:S7735",
+      "severity": "MINOR",
+      "message": "Unexpected negated condition.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "907cb0ff-1a6a-4859-a1ca-75bccd0dd990",
+      "file": "backend/src/ai/quote-intake.service.ts",
+      "line": 324,
+      "rule": "typescript:S7735",
+      "severity": "MINOR",
+      "message": "Unexpected negated condition.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "2ed2771d-8985-4d4f-8200-3291e3ee0315",
+      "file": "backend/src/ai/quote-intake.service.ts",
+      "line": 327,
+      "rule": "typescript:S7735",
+      "severity": "MINOR",
+      "message": "Unexpected negated condition.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "a585a4f6-0c8c-4f40-b021-9807b4f2e600",
+      "file": "backend/src/ai/quote-intake.service.ts",
+      "line": 568,
+      "rule": "typescript:S7735",
+      "severity": "MINOR",
+      "message": "Unexpected negated condition.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "1c640bc4-c734-4655-b57c-1c2aa2f86c0f",
+      "file": "backend/src/ai/quote-intake.service.ts",
+      "line": 571,
+      "rule": "typescript:S7735",
+      "severity": "MINOR",
+      "message": "Unexpected negated condition.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "fb05325f-169f-444b-a96b-ba50e93a8048",
+      "file": "backend/src/ai/quote-intake.service.ts",
+      "line": 581,
+      "rule": "typescript:S4325",
+      "severity": "MINOR",
+      "message": "This assertion is unnecessary since the receiver accepts the original type of the expression.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "219b0b45-fd96-4a57-9813-473eb254082b",
+      "file": "backend/src/ai/quote-intake.service.ts",
+      "line": 594,
+      "rule": "typescript:S7735",
+      "severity": "MINOR",
+      "message": "Unexpected negated condition.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "4c1814fa-ddcf-4cce-85c8-6a788b9e9f34",
+      "file": "backend/src/ai/quote-intake.service.ts",
+      "line": 597,
+      "rule": "typescript:S7735",
+      "severity": "MINOR",
+      "message": "Unexpected negated condition.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "10711f87-e8dd-44d5-a89b-d4f023ecb6cd",
+      "file": "backend/src/ai/quote-intake.service.ts",
+      "line": 608,
+      "rule": "typescript:S4325",
+      "severity": "MINOR",
+      "message": "This assertion is unnecessary since the receiver accepts the original type of the expression.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "048108b5-aaf6-4816-a0c2-1f5112e54e93",
+      "file": "backend/test/ai-intake.e2e-spec.ts",
+      "line": 70,
+      "rule": "typescript:S4325",
+      "severity": "MINOR",
+      "message": "This assertion is unnecessary since the receiver accepts the original type of the expression.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "7bc381b7-7bf5-4b84-ba6d-eca41ee1d768",
+      "file": "AI/ai_mvp/src/http.ts",
+      "line": 202,
+      "rule": "typescript:S4325",
+      "severity": "MINOR",
+      "message": "This assertion is unnecessary since it does not change the type of the expression.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "cc4e719b-8bd4-4338-a447-e8e0fad661ca",
+      "file": "AI/ai_mvp/src/service.ts",
+      "line": 252,
+      "rule": "typescript:S3776",
+      "severity": "CRITICAL",
+      "message": "Refactor this function to reduce its Cognitive Complexity from 17 to the 15 allowed.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "80c22d27-3b69-49d3-9d74-cd84c6990d55",
+      "file": "AI/ai_mvp/src/service.ts",
+      "line": 256,
+      "rule": "typescript:S6582",
+      "severity": "MAJOR",
+      "message": "Prefer using an optional chain expression instead, as it's more concise and easier to read.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "7d0b4f03-1128-461c-8afe-3ae15dde8024",
+      "file": "AI/ai_mvp/src/service.ts",
+      "line": 321,
+      "rule": "typescript:S3776",
+      "severity": "CRITICAL",
+      "message": "Refactor this function to reduce its Cognitive Complexity from 19 to the 15 allowed.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "d7c8227f-e053-436c-8f18-1000e21bf0c7",
+      "file": "AI/ai_mvp/src/service.ts",
+      "line": 360,
+      "rule": "typescript:S6582",
+      "severity": "MAJOR",
+      "message": "Prefer using an optional chain expression instead, as it's more concise and easier to read.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "bea61211-737c-416a-baa4-76d29b7e26c8",
+      "file": "AI/ai_mvp/src/service.ts",
+      "line": 831,
+      "rule": "typescript:S3776",
+      "severity": "CRITICAL",
+      "message": "Refactor this function to reduce its Cognitive Complexity from 16 to the 15 allowed.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "994d7178-60ea-45e8-b272-f4acb8299770",
+      "file": "AI/ai_mvp/tests/http.test.ts",
+      "line": 185,
+      "rule": "typescript:S1854",
+      "severity": "MAJOR",
+      "message": "Remove this useless assignment to variable \"draft\".",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "b4ecdb3c-40ef-4bbd-bb3b-513f0891d292",
+      "file": "AI/ai_mvp/tests/review-regressions.test.ts",
+      "line": 321,
+      "rule": "typescript:S7784",
+      "severity": "MINOR",
+      "message": "Prefer `structuredClone(���)` over `JSON.parse(JSON.stringify(���))` to create a deep clone.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "541b14eb-99b7-4835-8813-4bd02e6353c9",
+      "file": "AI/ai_mvp/tools/evaluate.ts",
+      "line": 265,
+      "rule": "typescript:S7718",
+      "severity": "MINOR",
+      "message": "The catch parameter `failure` should be named `error_`.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "37ff8f5c-5a8c-4a3a-94cb-12f6293a0368",
+      "file": "AI/ai_mvp/tools/question-check.ts",
+      "line": 32,
+      "rule": "typescript:S5843",
+      "severity": "MAJOR",
+      "message": "Simplify this regular expression to reduce its complexity from 31 to the 20 allowed.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "aa223b8a-d59f-410e-b958-f386f4c6fa7f",
+      "file": "AI/ai_mvp/tools/question-check.ts",
+      "line": 33,
+      "rule": "typescript:S3358",
+      "severity": "MAJOR",
+      "message": "Extract this nested ternary operation into an independent statement.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "0e145c92-2b53-4411-aab2-822c7daed954",
+      "file": "AI/ai_mvp/tools/question-check.ts",
+      "line": 37,
+      "rule": "typescript:S6035",
+      "severity": "MAJOR",
+      "message": "Replace this alternation with a character class.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "199c137f-eeb1-4f10-8808-9822b7c96a31",
+      "file": "AI/ai_mvp/tools/question-check.ts",
+      "line": 37,
+      "rule": "typescript:S6035",
+      "severity": "MAJOR",
+      "message": "Replace this alternation with a character class.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "3330d358-ef5b-432f-905b-ac0ee775d0bc",
+      "file": "AI/ai_mvp/tools/question-check.ts",
+      "line": 37,
+      "rule": "typescript:S5843",
+      "severity": "MAJOR",
+      "message": "Simplify this regular expression to reduce its complexity from 37 to the 20 allowed.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "942d3935-be2e-4bb1-b669-b58c0f2b301b",
+      "file": "AI/ai_mvp/tools/question-check.ts",
+      "line": 37,
+      "rule": "typescript:S6035",
+      "severity": "MAJOR",
+      "message": "Replace this alternation with a character class.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "cc7f7adb-42f6-4497-af48-5bac9edcd16f",
+      "file": "AI/ai_mvp/tools/question-check.ts",
+      "line": 46,
+      "rule": "typescript:S5843",
+      "severity": "MAJOR",
+      "message": "Simplify this regular expression to reduce its complexity from 21 to the 20 allowed.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "546635bb-d36a-4c97-bec0-f6bb2b91363f",
+      "file": "AI/ai_mvp/tools/rubric.ts",
+      "line": 166,
+      "rule": "typescript:S3776",
+      "severity": "CRITICAL",
+      "message": "Refactor this function to reduce its Cognitive Complexity from 93 to the 15 allowed.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "e8d85b7e-e5a9-43f9-884f-a66698d76a35",
+      "file": "AI/ai_mvp/tools/rubric.ts",
+      "line": 399,
+      "rule": "typescript:S3358",
+      "severity": "MAJOR",
+      "message": "Extract this nested ternary operation into an independent statement.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "7d033b55-da87-4f6d-8095-eba604057c22",
+      "file": "AI/ai_mvp/tools/rubric.ts",
+      "line": 401,
+      "rule": "typescript:S3358",
+      "severity": "MAJOR",
+      "message": "Extract this nested ternary operation into an independent statement.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "7bd56ee6-192b-484e-8aaa-d46341cd2e20",
+      "file": "AI/ai_mvp/tools/rubric.ts",
+      "line": 403,
+      "rule": "typescript:S3358",
+      "severity": "MAJOR",
+      "message": "Extract this nested ternary operation into an independent statement.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "e9c7e7bb-273d-401d-beb0-75f617ced0ed",
+      "file": "AI/ai_mvp/tools/rubric.ts",
+      "line": 423,
+      "rule": "typescript:S7735",
+      "severity": "MINOR",
+      "message": "Unexpected negated condition.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "6243c373-bbd1-4e0d-a168-2fb0600362f8",
+      "file": "AI/ai_mvp/tools/score.ts",
+      "line": 22,
+      "rule": "typescript:S3776",
+      "severity": "CRITICAL",
+      "message": "Refactor this function to reduce its Cognitive Complexity from 30 to the 15 allowed.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "ca56d798-e4d1-4fe1-8b61-7a40ba677843",
+      "file": "AI/ai_mvp/tools/score.ts",
+      "line": 125,
+      "rule": "typescript:S3358",
+      "severity": "MAJOR",
+      "message": "Extract this nested ternary operation into an independent statement.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "077d5f92-2f38-4869-892f-d3291d866317",
+      "file": "AI/ai_mvp/web/app.ts",
+      "line": 63,
+      "rule": "typescript:S3776",
+      "severity": "CRITICAL",
+      "message": "Refactor this function to reduce its Cognitive Complexity from 46 to the 15 allowed.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "84394ec6-b4b2-499d-8f61-b809779a570e",
+      "file": "AI/ai_mvp/src/http.ts",
+      "line": 235,
+      "rule": "typescript:S4325",
+      "severity": "MINOR",
+      "message": "This assertion is unnecessary since the receiver accepts the original type of the expression.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "2aa7da03-bb06-49e9-bb2e-7b401d1cc5ba",
+      "file": "AI/ai_mvp/src/service.ts",
+      "line": 101,
+      "rule": "typescript:S3776",
+      "severity": "CRITICAL",
+      "message": "Refactor this function to reduce its Cognitive Complexity from 35 to the 15 allowed.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "395c8e18-9e97-4a57-aac1-5c8b7cc4a4bf",
+      "file": "AI/ai_mvp/src/service.ts",
+      "line": 217,
+      "rule": "typescript:S7735",
+      "severity": "MINOR",
+      "message": "Unexpected negated condition.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "3a0dc3ab-997e-4282-b01b-bdd02c04db30",
+      "file": "AI/ai_mvp/src/service.ts",
+      "line": 719,
+      "rule": "typescript:S7735",
+      "severity": "MINOR",
+      "message": "Unexpected negated condition.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "68f896d6-0715-4ca4-ad5b-e27522a90a8e",
+      "file": "AI/ai_mvp/src/validation.ts",
+      "line": 55,
+      "rule": "typescript:S3776",
+      "severity": "CRITICAL",
+      "message": "Refactor this function to reduce its Cognitive Complexity from 45 to the 15 allowed.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "db73ba97-160a-4088-b492-3a86dcb2ed5a",
+      "file": "AI/ai_mvp/src/validation.ts",
+      "line": 150,
+      "rule": "typescript:S4325",
+      "severity": "MINOR",
+      "message": "This assertion is unnecessary since it does not change the type of the expression.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "fe43087e-5e32-45c0-ae3f-bd2c732ca081",
+      "file": "AI/ai_mvp/src/validation.ts",
+      "line": 282,
+      "rule": "typescript:S3776",
+      "severity": "CRITICAL",
+      "message": "Refactor this function to reduce its Cognitive Complexity from 18 to the 15 allowed.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "902ce1e8-3eb8-4b67-8a95-88d687d15586",
+      "file": "AI/ai_mvp/tests/core.test.ts",
+      "line": 16,
+      "rule": "typescript:S3358",
+      "severity": "MAJOR",
+      "message": "Extract this nested ternary operation into an independent statement.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "be90a88b-0dd3-4fcb-829a-275470d1ebf4",
+      "file": "AI/ai_mvp/tests/evaluation.test.ts",
+      "line": 71,
+      "rule": "typescript:S6551",
+      "severity": "MINOR",
+      "message": "'init.body' may use Object's default stringification format ('[object Object]') when stringified.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "c5d27ea2-c771-4b97-9c2d-cbc6fe89f14f",
+      "file": "AI/ai_mvp/tools/evaluate.ts",
+      "line": 191,
+      "rule": "typescript:S7718",
+      "severity": "MINOR",
+      "message": "The catch parameter `failure` should be named `error_`.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "2bc3c9ca-8851-4574-9e7b-dfa33a41e3bf",
+      "file": "AI/ai_mvp/tools/normalize.ts",
+      "line": 11,
+      "rule": "typescript:S6534",
+      "severity": "MAJOR",
+      "message": "This number literal will lose precision at runtime.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "73183663-6556-407b-b6ba-71777ff68e60",
+      "file": "AI/ai_mvp/tools/normalize.ts",
+      "line": 16,
+      "rule": "typescript:S3776",
+      "severity": "CRITICAL",
+      "message": "Refactor this function to reduce its Cognitive Complexity from 61 to the 15 allowed.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "ae38c2a9-63c9-4841-987e-f19d1c72a27f",
+      "file": "AI/ai_mvp/tools/normalize.ts",
+      "line": 120,
+      "rule": "typescript:S7735",
+      "severity": "MINOR",
+      "message": "Unexpected negated condition.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "e6e9b758-40c7-4eeb-ae1b-1a5fefff2e83",
+      "file": "AI/ai_mvp/tools/normalize.ts",
+      "line": 154,
+      "rule": "typescript:S3358",
+      "severity": "MAJOR",
+      "message": "Extract this nested ternary operation into an independent statement.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "6f493c9d-7e35-4ff4-8aef-ce9f0e7ee0d2",
+      "file": "AI/ai_mvp/tools/rubric.ts",
+      "line": 98,
+      "rule": "typescript:S3358",
+      "severity": "MAJOR",
+      "message": "Extract this nested ternary operation into an independent statement.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "cdf8553c-07fc-42bb-8ef6-cba028d9395d",
+      "file": "AI/ai_mvp/tools/rubric.ts",
+      "line": 355,
+      "rule": "typescript:S3358",
+      "severity": "MAJOR",
+      "message": "Extract this nested ternary operation into an independent statement.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "1d685ff1-3c8a-43f6-b701-7cc85ec4f4a0",
+      "file": "AI/ai_mvp/tools/rubric.ts",
+      "line": 357,
+      "rule": "typescript:S3358",
+      "severity": "MAJOR",
+      "message": "Extract this nested ternary operation into an independent statement.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "b5176673-d2d7-4d24-9b7f-6bc4f3297ed0",
+      "file": "AI/ai_mvp/tools/rubric.ts",
+      "line": 375,
+      "rule": "typescript:S7776",
+      "severity": "MINOR",
+      "message": "`statuses` should be a `Set`, and use `statuses.has()` to check existence or non-existence.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "abf05a2a-01dd-4909-a299-82463a305a6c",
+      "file": "AI/ai_mvp/tools/rubric.ts",
+      "line": 457,
+      "rule": "typescript:S7735",
+      "severity": "MINOR",
+      "message": "Unexpected negated condition.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "ed0ba989-cc6f-4253-9036-757b81b5ebbe",
+      "file": "AI/ai_mvp/tools/rubric.ts",
+      "line": 462,
+      "rule": "typescript:S7735",
+      "severity": "MINOR",
+      "message": "Unexpected negated condition.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "7cac9373-a6b9-470a-8b26-f9fac451e1d6",
+      "file": "AI/ai_mvp/tools/rubric.ts",
+      "line": 464,
+      "rule": "typescript:S3358",
+      "severity": "MAJOR",
+      "message": "Extract this nested ternary operation into an independent statement.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "5e38d32a-32f2-4659-89df-4d4449f54d7e",
+      "file": "AI/ai_mvp/tools/rubric.ts",
+      "line": 474,
+      "rule": "typescript:S3358",
+      "severity": "MAJOR",
+      "message": "Extract this nested ternary operation into an independent statement.",
+      "serverStatus": "OPEN"
+    },
+    {
+      "key": "9c496923-592a-46f3-9923-dbbbae02fc71",
+      "file": "AI/ai_mvp/web/index.html",
+      "line": 69,
+      "rule": "Web:S6819",
+      "severity": "MAJOR",
+      "message": "Use <output> instead of the status role to ensure accessibility across all devices.",
+      "serverStatus": "OPEN"
+    }
+  ],
+  "deferredIssues": ["S15P31D110-144", "S15P31D110-145"],
+  "originalComparisonCommit": "0a48904",
+  "baseSourcesUnchangedAfterDevelopSync": true
+}
