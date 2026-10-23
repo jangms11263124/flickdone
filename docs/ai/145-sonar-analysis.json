@@ -1,0 +1,676 @@
+{
+  "issue": "S15P31D110-145",
+  "date": "2026-10-23",
+  "baseCommit": "94dac7f07b396893d8926ce895be4c7efb5e597a",
+  "branch": "feature/145-ai-evaluation-sonar",
+  "analysisTool": "SonarQube MCP analyze_code_snippet via existing read-only stdio server",
+  "scope": "7 inspected complete files, MAIN scope; 6 files modified; not full-branch or Quality Gate analysis",
+  "serverBranchMetadata": {
+    "projectKey": "S15P31D110",
+    "totalBranches": 1,
+    "branches": [
+      {
+        "name": "main",
+        "isMain": true,
+        "qualityGateStatus": "ERROR",
+        "analysisDate": "2026-10-22T16:07:57+0000",
+        "branchId": "ef627a4f-3c60-44b8-a233-5657eeac2f3a"
+      }
+    ]
+  },
+  "serverDevelopIssues": {
+    "issues": [],
+    "paging": {
+      "pageIndex": 1,
+      "pageSize": 100,
+      "total": 0
+    }
+  },
+  "serverIssueInterpretation": "Empty develop issue response does not prove a develop analysis exists. Actual server Git revision is unknown. No fallback main issue query.",
+  "comparisons": [
+    {
+      "file": "AI/ai_mvp/tools/rubric.ts",
+      "modified": true,
+      "beforeSha256": "acb8d485a84f8a8ffeabdb43d65115e7940615246a7f43ac39e33b1f8195d3e4",
+      "afterSha256": "c0f0fd1d9e1f84b0056101c2d35669f80b923799680e15e847d645573307e06e",
+      "beforeIssueCount": 9,
+      "afterIssueCount": 0,
+      "beforeIssues": [
+        {
+          "ruleKey": "typescript:S3358",
+          "primaryMessage": "Extract this nested ternary operation into an independent statement.",
+          "severity": "MAJOR",
+          "cleanCodeAttribute": "CLEAR",
+          "impacts": "{MAINTAINABILITY=MEDIUM}",
+          "hasQuickFixes": false,
+          "textRange": {
+            "startLine": 97,
+            "endLine": 97
+          }
+        },
+        {
+          "ruleKey": "typescript:S3776",
+          "primaryMessage": "Refactor this function to reduce its Cognitive Complexity from 93 to the 15 allowed.",
+          "severity": "CRITICAL",
+          "cleanCodeAttribute": "FOCUSED",
+          "impacts": "{MAINTAINABILITY=HIGH}",
+          "hasQuickFixes": false,
+          "textRange": {
+            "startLine": 164,
+            "endLine": 164
+          }
+        },
+        {
+          "ruleKey": "typescript:S3358",
+          "primaryMessage": "Extract this nested ternary operation into an independent statement.",
+          "severity": "MAJOR",
+          "cleanCodeAttribute": "CLEAR",
+          "impacts": "{MAINTAINABILITY=MEDIUM}",
+          "hasQuickFixes": false,
+          "textRange": {
+            "startLine": 353,
+            "endLine": 357
+          }
+        },
+        {
+          "ruleKey": "typescript:S3358",
+          "primaryMessage": "Extract this nested ternary operation into an independent statement.",
+          "severity": "MAJOR",
+          "cleanCodeAttribute": "CLEAR",
+          "impacts": "{MAINTAINABILITY=MEDIUM}",
+          "hasQuickFixes": false,
+          "textRange": {
+            "startLine": 355,
+            "endLine": 357
+          }
+        },
+        {
+          "ruleKey": "typescript:S3358",
+          "primaryMessage": "Extract this nested ternary operation into an independent statement.",
+          "severity": "MAJOR",
+          "cleanCodeAttribute": "CLEAR",
+          "impacts": "{MAINTAINABILITY=MEDIUM}",
+          "hasQuickFixes": false,
+          "textRange": {
+            "startLine": 399,
+            "endLine": 405
+          }
+        },
+        {
+          "ruleKey": "typescript:S3358",
+          "primaryMessage": "Extract this nested ternary operation into an independent statement.",
+          "severity": "MAJOR",
+          "cleanCodeAttribute": "CLEAR",
+          "impacts": "{MAINTAINABILITY=MEDIUM}",
+          "hasQuickFixes": false,
+          "textRange": {
+            "startLine": 401,
+            "endLine": 405
+          }
+        },
+        {
+          "ruleKey": "typescript:S3358",
+          "primaryMessage": "Extract this nested ternary operation into an independent statement.",
+          "severity": "MAJOR",
+          "cleanCodeAttribute": "CLEAR",
+          "impacts": "{MAINTAINABILITY=MEDIUM}",
+          "hasQuickFixes": false,
+          "textRange": {
+            "startLine": 403,
+            "endLine": 405
+          }
+        },
+        {
+          "ruleKey": "typescript:S3358",
+          "primaryMessage": "Extract this nested ternary operation into an independent statement.",
+          "severity": "MAJOR",
+          "cleanCodeAttribute": "CLEAR",
+          "impacts": "{MAINTAINABILITY=MEDIUM}",
+          "hasQuickFixes": false,
+          "textRange": {
+            "startLine": 463,
+            "endLine": 465
+          }
+        },
+        {
+          "ruleKey": "typescript:S3358",
+          "primaryMessage": "Extract this nested ternary operation into an independent statement.",
+          "severity": "MAJOR",
+          "cleanCodeAttribute": "CLEAR",
+          "impacts": "{MAINTAINABILITY=MEDIUM}",
+          "hasQuickFixes": false,
+          "textRange": {
+            "startLine": 474,
+            "endLine": 476
+          }
+        }
+      ],
+      "afterIssues": []
+    },
+    {
+      "file": "AI/ai_mvp/tools/score.ts",
+      "modified": true,
+      "beforeSha256": "e043f5b474ead896df21394a9d8002368b096256fabfcd802ccf31a27246ca3e",
+      "afterSha256": "b4bad1d548f054bce387590576282d1a399df34428a65235db4a8af45205d49c",
+      "beforeIssueCount": 2,
+      "afterIssueCount": 0,
+      "beforeIssues": [
+        {
+          "ruleKey": "typescript:S3776",
+          "primaryMessage": "Refactor this function to reduce its Cognitive Complexity from 30 to the 15 allowed.",
+          "severity": "CRITICAL",
+          "cleanCodeAttribute": "FOCUSED",
+          "impacts": "{MAINTAINABILITY=HIGH}",
+          "hasQuickFixes": false,
+          "textRange": {
+            "startLine": 22,
+            "endLine": 22
+          }
+        },
+        {
+          "ruleKey": "typescript:S3358",
+          "primaryMessage": "Extract this nested ternary operation into an independent statement.",
+          "severity": "MAJOR",
+          "cleanCodeAttribute": "CLEAR",
+          "impacts": "{MAINTAINABILITY=MEDIUM}",
+          "hasQuickFixes": false,
+          "textRange": {
+            "startLine": 125,
+            "endLine": 125
+          }
+        }
+      ],
+      "afterIssues": []
+    },
+    {
+      "file": "AI/ai_mvp/tests/http.test.ts",
+      "modified": true,
+      "beforeSha256": "2ebfdd689d618a0bbd222b62d19c544a45ab6f29b5ada3f25e6e89da512c0ad7",
+      "afterSha256": "86999388ce5245158ffeb2e2ac2525aa73acecbbb6636edcbb02365c2ed7b402",
+      "beforeIssueCount": 1,
+      "afterIssueCount": 0,
+      "beforeIssues": [
+        {
+          "ruleKey": "typescript:S1854",
+          "primaryMessage": "Remove this useless assignment to variable \"draft\".",
+          "severity": "MAJOR",
+          "cleanCodeAttribute": "LOGICAL",
+          "impacts": "{MAINTAINABILITY=MEDIUM}",
+          "hasQuickFixes": false,
+          "textRange": {
+            "startLine": 259,
+            "endLine": 259
+          }
+        }
+      ],
+      "afterIssues": []
+    },
+    {
+      "file": "AI/ai_mvp/tests/evaluation.test.ts",
+      "modified": true,
+      "beforeSha256": "2a62c04cb1a32454f6e8e4764cb5acc3aa001d38de44bc52aa8505ef80ce3b28",
+      "afterSha256": "6c5f6eef2668ab6f3cb8577e56faa96f2cc7a9c395540a343ac23a8b6a0cbcb3",
+      "beforeIssueCount": 0,
+      "afterIssueCount": 0,
+      "beforeIssues": [],
+      "afterIssues": []
+    },
+    {
+      "file": "backend/test/ai-intake.e2e-spec.ts",
+      "modified": true,
+      "beforeSha256": "4ac1402b2ee6598fe6c3692ae797881b28d9749ec8e2796489c23ea91af00355",
+      "afterSha256": "997e3109b7657587de1d51c7d5b969c6d4850c1b03eb507fb696a2c4b6feb8ff",
+      "beforeIssueCount": 21,
+      "afterIssueCount": 0,
+      "beforeIssues": [
+        {
+          "ruleKey": "typescript:S4325",
+          "primaryMessage": "This assertion is unnecessary since the receiver accepts the original type of the expression.",
+          "severity": "MINOR",
+          "cleanCodeAttribute": "CLEAR",
+          "impacts": "{MAINTAINABILITY=LOW}",
+          "hasQuickFixes": true,
+          "textRange": {
+            "startLine": 70,
+            "endLine": 70
+          }
+        },
+        {
+          "ruleKey": "typescript:S4325",
+          "primaryMessage": "This assertion is unnecessary since it does not change the type of the expression.",
+          "severity": "MINOR",
+          "cleanCodeAttribute": "CLEAR",
+          "impacts": "{MAINTAINABILITY=LOW}",
+          "hasQuickFixes": true,
+          "textRange": {
+            "startLine": 171,
+            "endLine": 171
+          }
+        },
+        {
+          "ruleKey": "typescript:S4325",
+          "primaryMessage": "This assertion is unnecessary since it does not change the type of the expression.",
+          "severity": "MINOR",
+          "cleanCodeAttribute": "CLEAR",
+          "impacts": "{MAINTAINABILITY=LOW}",
+          "hasQuickFixes": true,
+          "textRange": {
+            "startLine": 215,
+            "endLine": 215
+          }
+        },
+        {
+          "ruleKey": "typescript:S4325",
+          "primaryMessage": "This assertion is unnecessary since it does not change the type of the expression.",
+          "severity": "MINOR",
+          "cleanCodeAttribute": "CLEAR",
+          "impacts": "{MAINTAINABILITY=LOW}",
+          "hasQuickFixes": true,
+          "textRange": {
+            "startLine": 254,
+            "endLine": 254
+          }
+        },
+        {
+          "ruleKey": "typescript:S4325",
+          "primaryMessage": "This assertion is unnecessary since it does not change the type of the expression.",
+          "severity": "MINOR",
+          "cleanCodeAttribute": "CLEAR",
+          "impacts": "{MAINTAINABILITY=LOW}",
+          "hasQuickFixes": true,
+          "textRange": {
+            "startLine": 290,
+            "endLine": 290
+          }
+        },
+        {
+          "ruleKey": "typescript:S4325",
+          "primaryMessage": "This assertion is unnecessary since it does not change the type of the expression.",
+          "severity": "MINOR",
+          "cleanCodeAttribute": "CLEAR",
+          "impacts": "{MAINTAINABILITY=LOW}",
+          "hasQuickFixes": true,
+          "textRange": {
+            "startLine": 342,
+            "endLine": 342
+          }
+        },
+        {
+          "ruleKey": "typescript:S4325",
+          "primaryMessage": "This assertion is unnecessary since it does not change the type of the expression.",
+          "severity": "MINOR",
+          "cleanCodeAttribute": "CLEAR",
+          "impacts": "{MAINTAINABILITY=LOW}",
+          "hasQuickFixes": true,
+          "textRange": {
+            "startLine": 366,
+            "endLine": 366
+          }
+        },
+        {
+          "ruleKey": "typescript:S4325",
+          "primaryMessage": "This assertion is unnecessary since it does not change the type of the expression.",
+          "severity": "MINOR",
+          "cleanCodeAttribute": "CLEAR",
+          "impacts": "{MAINTAINABILITY=LOW}",
+          "hasQuickFixes": true,
+          "textRange": {
+            "startLine": 372,
+            "endLine": 372
+          }
+        },
+        {
+          "ruleKey": "typescript:S4325",
+          "primaryMessage": "This assertion is unnecessary since it does not change the type of the expression.",
+          "severity": "MINOR",
+          "cleanCodeAttribute": "CLEAR",
+          "impacts": "{MAINTAINABILITY=LOW}",
+          "hasQuickFixes": true,
+          "textRange": {
+            "startLine": 376,
+            "endLine": 376
+          }
+        },
+        {
+          "ruleKey": "typescript:S4325",
+          "primaryMessage": "This assertion is unnecessary since it does not change the type of the expression.",
+          "severity": "MINOR",
+          "cleanCodeAttribute": "CLEAR",
+          "impacts": "{MAINTAINABILITY=LOW}",
+          "hasQuickFixes": true,
+          "textRange": {
+            "startLine": 392,
+            "endLine": 392
+          }
+        },
+        {
+          "ruleKey": "typescript:S4325",
+          "primaryMessage": "This assertion is unnecessary since it does not change the type of the expression.",
+          "severity": "MINOR",
+          "cleanCodeAttribute": "CLEAR",
+          "impacts": "{MAINTAINABILITY=LOW}",
+          "hasQuickFixes": true,
+          "textRange": {
+            "startLine": 398,
+            "endLine": 398
+          }
+        },
+        {
+          "ruleKey": "typescript:S4325",
+          "primaryMessage": "This assertion is unnecessary since it does not change the type of the expression.",
+          "severity": "MINOR",
+          "cleanCodeAttribute": "CLEAR",
+          "impacts": "{MAINTAINABILITY=LOW}",
+          "hasQuickFixes": true,
+          "textRange": {
+            "startLine": 432,
+            "endLine": 432
+          }
+        },
+        {
+          "ruleKey": "typescript:S4325",
+          "primaryMessage": "This assertion is unnecessary since it does not change the type of the expression.",
+          "severity": "MINOR",
+          "cleanCodeAttribute": "CLEAR",
+          "impacts": "{MAINTAINABILITY=LOW}",
+          "hasQuickFixes": true,
+          "textRange": {
+            "startLine": 433,
+            "endLine": 433
+          }
+        },
+        {
+          "ruleKey": "typescript:S4325",
+          "primaryMessage": "This assertion is unnecessary since it does not change the type of the expression.",
+          "severity": "MINOR",
+          "cleanCodeAttribute": "CLEAR",
+          "impacts": "{MAINTAINABILITY=LOW}",
+          "hasQuickFixes": true,
+          "textRange": {
+            "startLine": 451,
+            "endLine": 451
+          }
+        },
+        {
+          "ruleKey": "typescript:S4325",
+          "primaryMessage": "This assertion is unnecessary since it does not change the type of the expression.",
+          "severity": "MINOR",
+          "cleanCodeAttribute": "CLEAR",
+          "impacts": "{MAINTAINABILITY=LOW}",
+          "hasQuickFixes": true,
+          "textRange": {
+            "startLine": 476,
+            "endLine": 476
+          }
+        },
+        {
+          "ruleKey": "typescript:S4325",
+          "primaryMessage": "This assertion is unnecessary since it does not change the type of the expression.",
+          "severity": "MINOR",
+          "cleanCodeAttribute": "CLEAR",
+          "impacts": "{MAINTAINABILITY=LOW}",
+          "hasQuickFixes": true,
+          "textRange": {
+            "startLine": 487,
+            "endLine": 487
+          }
+        },
+        {
+          "ruleKey": "typescript:S4325",
+          "primaryMessage": "This assertion is unnecessary since it does not change the type of the expression.",
+          "severity": "MINOR",
+          "cleanCodeAttribute": "CLEAR",
+          "impacts": "{MAINTAINABILITY=LOW}",
+          "hasQuickFixes": true,
+          "textRange": {
+            "startLine": 502,
+            "endLine": 502
+          }
+        },
+        {
+          "ruleKey": "typescript:S4325",
+          "primaryMessage": "This assertion is unnecessary since it does not change the type of the expression.",
+          "severity": "MINOR",
+          "cleanCodeAttribute": "CLEAR",
+          "impacts": "{MAINTAINABILITY=LOW}",
+          "hasQuickFixes": true,
+          "textRange": {
+            "startLine": 546,
+            "endLine": 546
+          }
+        },
+        {
+          "ruleKey": "typescript:S4325",
+          "primaryMessage": "This assertion is unnecessary since it does not change the type of the expression.",
+          "severity": "MINOR",
+          "cleanCodeAttribute": "CLEAR",
+          "impacts": "{MAINTAINABILITY=LOW}",
+          "hasQuickFixes": true,
+          "textRange": {
+            "startLine": 568,
+            "endLine": 568
+          }
+        },
+        {
+          "ruleKey": "typescript:S4325",
+          "primaryMessage": "This assertion is unnecessary since it does not change the type of the expression.",
+          "severity": "MINOR",
+          "cleanCodeAttribute": "CLEAR",
+          "impacts": "{MAINTAINABILITY=LOW}",
+          "hasQuickFixes": true,
+          "textRange": {
+            "startLine": 646,
+            "endLine": 646
+          }
+        },
+        {
+          "ruleKey": "typescript:S4325",
+          "primaryMessage": "This assertion is unnecessary since it does not change the type of the expression.",
+          "severity": "MINOR",
+          "cleanCodeAttribute": "CLEAR",
+          "impacts": "{MAINTAINABILITY=LOW}",
+          "hasQuickFixes": true,
+          "textRange": {
+            "startLine": 655,
+            "endLine": 655
+          }
+        }
+      ],
+      "afterIssues": []
+    },
+    {
+      "file": "backend/tools/intake-direct-check.cjs",
+      "modified": true,
+      "beforeSha256": "edad22a6ba6fdb66ae599b82ccc3c50e6d532c182fe1cf9b6090cd2f823bd9f8",
+      "afterSha256": "dd0f56e39c7b2b9bfca07b8d5a7de6e930b4713e5908190ef5e7fd753b23e491",
+      "beforeIssueCount": 2,
+      "afterIssueCount": 1,
+      "beforeIssues": [
+        {
+          "ruleKey": "javascript:S6582",
+          "primaryMessage": "Prefer using an optional chain expression instead, as it's more concise and easier to read.",
+          "severity": "MAJOR",
+          "cleanCodeAttribute": "CLEAR",
+          "impacts": "{MAINTAINABILITY=MEDIUM}",
+          "hasQuickFixes": true,
+          "textRange": {
+            "startLine": 76,
+            "endLine": 76
+          }
+        },
+        {
+          "ruleKey": "javascript:S7785",
+          "primaryMessage": "Prefer top-level await over using a promise chain.",
+          "severity": "MAJOR",
+          "cleanCodeAttribute": "CONVENTIONAL",
+          "impacts": "{MAINTAINABILITY=MEDIUM}",
+          "hasQuickFixes": false,
+          "textRange": {
+            "startLine": 397,
+            "endLine": 397
+          }
+        }
+      ],
+      "afterIssues": [
+        {
+          "ruleKey": "javascript:S7785",
+          "primaryMessage": "Prefer top-level await over using a promise chain.",
+          "severity": "MAJOR",
+          "cleanCodeAttribute": "CONVENTIONAL",
+          "impacts": "{MAINTAINABILITY=MEDIUM}",
+          "hasQuickFixes": false,
+          "textRange": {
+            "startLine": 397,
+            "endLine": 397
+          }
+        }
+      ]
+    },
+    {
+      "file": "backend/src/ai/quote-intake.service.ts",
+      "modified": false,
+      "beforeSha256": "00097edfbba6978a99300133054749437a92d451334b14b8aee489dd759fb45d",
+      "afterSha256": "00097edfbba6978a99300133054749437a92d451334b14b8aee489dd759fb45d",
+      "beforeIssueCount": 2,
+      "afterIssueCount": 2,
+      "beforeIssues": [
+        {
+          "ruleKey": "typescript:S4325",
+          "primaryMessage": "This assertion is unnecessary since the receiver accepts the original type of the expression.",
+          "severity": "MINOR",
+          "cleanCodeAttribute": "CLEAR",
+          "impacts": "{MAINTAINABILITY=LOW}",
+          "hasQuickFixes": true,
+          "textRange": {
+            "startLine": 572,
+            "endLine": 572
+          }
+        },
+        {
+          "ruleKey": "typescript:S4325",
+          "primaryMessage": "This assertion is unnecessary since the receiver accepts the original type of the expression.",
+          "severity": "MINOR",
+          "cleanCodeAttribute": "CLEAR",
+          "impacts": "{MAINTAINABILITY=LOW}",
+          "hasQuickFixes": true,
+          "textRange": {
+            "startLine": 599,
+            "endLine": 599
+          }
+        }
+      ],
+      "afterIssues": [
+        {
+          "ruleKey": "typescript:S4325",
+          "primaryMessage": "This assertion is unnecessary since the receiver accepts the original type of the expression.",
+          "severity": "MINOR",
+          "cleanCodeAttribute": "CLEAR",
+          "impacts": "{MAINTAINABILITY=LOW}",
+          "hasQuickFixes": true,
+          "textRange": {
+            "startLine": 572,
+            "endLine": 572
+          }
+        },
+        {
+          "ruleKey": "typescript:S4325",
+          "primaryMessage": "This assertion is unnecessary since the receiver accepts the original type of the expression.",
+          "severity": "MINOR",
+          "cleanCodeAttribute": "CLEAR",
+          "impacts": "{MAINTAINABILITY=LOW}",
+          "hasQuickFixes": true,
+          "textRange": {
+            "startLine": 599,
+            "endLine": 599
+          }
+        }
+      ]
+    }
+  ],
+  "beforeIssueCount": 37,
+  "afterIssueCount": 3,
+  "verification": {
+    "aiTests": {
+      "passed": 91,
+      "failed": 0
+    },
+    "newQuestionStatusTests": 4,
+    "beAiTests": {
+      "passed": 27,
+      "failed": 0
+    },
+    "postgresIntegrationTests": {
+      "passed": 15,
+      "failed": 0
+    },
+    "typecheck": {
+      "ai": true,
+      "be": true,
+      "aiNoUnusedParameters": true
+    },
+    "beChangedTestEslint": true,
+    "aiFormat": true,
+    "commonJsSyntax": true,
+    "archive": {
+      "baselineCases": 36,
+      "finalR5Cases": 36,
+      "identicalScores": true,
+      "historicalFollowupVerified": true
+    },
+    "reportMetricsMatch": true,
+    "differential": {
+      "base": "895a835",
+      "rubricCases": 2592,
+      "summaryCases": 84,
+      "allEqual": true,
+      "inputUnchanged": true
+    },
+    "newQwenCalls": 0,
+    "directQwenHarnessExecuted": false
+  },
+  "typeContextChecks": [
+    {
+      "file": "backend/src/ai/quote-intake.service.ts",
+      "change": "this.response(tx, updated!) -> this.response(tx, updated)",
+      "diagnostics": [
+        {
+          "code": 2345,
+          "line": 572
+        },
+        {
+          "code": 2345,
+          "line": 599
+        }
+      ]
+    },
+    {
+      "file": "backend/test/ai-intake.e2e-spec.ts",
+      "change": "structuredClone(fixtureValue(raw.items[0])) -> structuredClone(raw.items[0])",
+      "diagnostics": [
+        {
+          "code": 2322,
+          "line": 47
+        }
+      ]
+    }
+  ],
+  "remainingDecisions": [
+    {
+      "file": "backend/src/ai/quote-intake.service.ts",
+      "count": 2,
+      "reason": "Removing updated! produces actual project TS2345 at both response calls. Source retained."
+    },
+    {
+      "file": "backend/tools/intake-direct-check.cjs",
+      "count": 1,
+      "reason": "CommonJS require-based tool cannot directly use top-level await. ESM conversion and cleanup order changes deferred; no rule suppression."
+    }
+  ],
+  "limitations": [
+    "Single-file analysis is deprecated and lacks project type context.",
+    "No full branch/MR scan tool exposed; server statuses were not changed.",
+    "Differential comparisons are bounded examples, not universal equivalence proof."
+  ],
+  "originalComparisonCommit": "895a8352f886f7d51e1e6f6f14d8356aff0e75c9",
+  "developSync": "144 merged into develop; HTTP test baseline and final source reanalyzed"
+}
