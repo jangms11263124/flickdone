@@ -114,11 +114,36 @@ export class AccessTokenAuthenticator {
   }
 }
 
+type ActorAccount = Pick<
+  typeof users.$inferSelect,
+  'role' | 'status' | 'tokenVersion' | 'deletedAt'
+>;
+
+/** 멱등성 재생 전 조회와 쓰기 잠금 후 재검사에 같은 계정 기준을 사용한다. */
+export function assertActiveActor<T extends ActorAccount>(
+  account: T | undefined,
+  actor: Pick<AuthUser, 'role' | 'tokenVersion'>,
+  message = '인증이 필요합니다',
+): asserts account is T {
+  if (
+    account?.status !== 'ACTIVE' ||
+    account.deletedAt ||
+    account.role !== actor.role ||
+    account.tokenVersion !== actor.tokenVersion
+  ) {
+    throw new ApiError(HttpStatus.UNAUTHORIZED, 'UNAUTHORIZED', message);
+  }
+}
+
 /**
  * 쓰기 트랜잭션의 첫 단계: 요청자 행을 공유 잠금으로 잡고, 가드 통과 뒤 비활성·탈퇴·강등·토큰 무효화가 있었으면 401
  * (docs/api.md 0장 동시성). 잠금을 쥔 동안에는 계정 변경이 끝나기를 기다리게 된다
  */
-export async function lockActor(tx: Tx, user: AuthUser): Promise<void> {
+export async function lockActor(
+  tx: Tx,
+  user: Pick<AuthUser, 'id' | 'role' | 'tokenVersion'>,
+  message = '다시 로그인하세요',
+): Promise<void> {
   const [row] = await tx
     .select({
       role: users.role,
@@ -129,14 +154,7 @@ export async function lockActor(tx: Tx, user: AuthUser): Promise<void> {
     .from(users)
     .where(eq(users.id, user.id))
     .for('share');
-  if (
-    row?.status !== 'ACTIVE' ||
-    row.deletedAt ||
-    row.tokenVersion !== user.tokenVersion ||
-    row.role !== user.role
-  ) {
-    throw unauthorized();
-  }
+  assertActiveActor(row, user, message);
 }
 
 /** 로그인 확인. 통과하면 `@CurrentUser()`로 사용자를 받는다 */

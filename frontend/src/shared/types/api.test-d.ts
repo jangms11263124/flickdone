@@ -104,6 +104,21 @@ describe('API 타입 도우미', () => {
     expectTypeOf<ApiQuery<'/me', 'get'>>().toBeNever();
   });
 
+  it('전액 수동 환불의 요청·응답을 생성 타입으로 사용한다', () => {
+    type RefundPath = '/orders/{orderNo}/payments/refund-complete';
+    type RefundRequest = ApiRequestBody<RefundPath, 'post'>;
+    type RefundResponse = ApiResponse<RefundPath, 'post'>;
+    expectTypeOf<RefundRequest>().toEqualTypeOf<{
+      amountKrw: number;
+      method: string;
+      refundedAt: string;
+      memo?: string;
+    }>();
+    expectTypeOf<RefundResponse['paymentStatus']>().toEqualTypeOf<'REFUNDED'>();
+    expectTypeOf<RefundResponse['refundedAt']>().toEqualTypeOf<string>();
+    expectTypeOf<RefundResponse['confirmedAt']>().toEqualTypeOf<string>();
+  });
+
   it('쿼리: 견적 검토 큐 목록은 page·status·문자열 reason을 받는다', () => {
     type ReviewTaskQuery = ApiQuery<'/admin/review-tasks', 'get'>;
     expectTypeOf<ReviewTaskQuery['page']>().toEqualTypeOf<number | undefined>();

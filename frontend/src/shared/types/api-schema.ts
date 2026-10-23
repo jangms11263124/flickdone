@@ -164,6 +164,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/orders/{orderNo}/payments/refund-complete': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['OrderPaymentsController_completeRefund'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/orders/{orderNo}/payments/confirm': {
     parameters: {
       query?: never;
@@ -1852,6 +1868,149 @@ export interface operations {
       };
       /** @description NOT_FOUND */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  OrderPaymentsController_completeRefund: {
+    parameters: {
+      query?: never;
+      header?: {
+        'Idempotency-Key'?: string;
+      };
+      path: {
+        orderNo: string;
+      };
+      cookie?: never;
+    };
+    /** @description 외부에서 완료한 전액 환불 기록. 환불 대기 주문의 실제 결제 금액과 같아야 함 */
+    requestBody: {
+      content: {
+        'application/json': {
+          amountKrw: number;
+          method: string;
+          /** Format: date-time */
+          refundedAt: string;
+          memo?: string;
+        };
+      };
+    };
+    responses: {
+      /** @description 환불 기록·REFUNDED·알림 대기를 함께 저장. 주문 상태는 유지 */
+      201: {
+        headers: {
+          /** @description 같은 키·요청의 최초 성공 응답을 재생하면 true */
+          'Idempotent-Replayed'?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            orderNo: string;
+            /** @enum {string} */
+            status:
+              | 'RECEIVED'
+              | 'REVIEWING'
+              | 'QUEUED'
+              | 'PRINTING'
+              | 'COMPLETED'
+              | 'SHIPPED'
+              | 'CANCELLED'
+              | 'REJECTED';
+            /** @enum {string} */
+            paymentStatus: 'REFUNDED';
+            currency: string;
+            amountKrw: number;
+            method: string;
+            /** Format: date-time */
+            refundedAt: string;
+            /** Format: date-time */
+            confirmedAt: string;
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED · PAYMENT_AMOUNT_MISMATCH */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description REFUND_NOT_PENDING · IDEMPOTENCY_KEY_REUSED · IDEMPOTENCY_KEY_IN_PROGRESS */
+      409: {
         headers: {
           [name: string]: unknown;
         };
