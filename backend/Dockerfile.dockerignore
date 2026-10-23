@@ -1,0 +1,20 @@
+# Allow dependency manifests and BE source files.
+**
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!backend/
+!backend/package.json
+!backend/nest-cli.json
+!backend/tsconfig.json
+!backend/tsconfig.build.json
+!backend/src/
+!backend/src/**
+
+# Keep secrets excluded even inside an allowed directory.
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
