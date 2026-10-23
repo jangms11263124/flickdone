@@ -1443,6 +1443,10 @@ export interface operations {
             | 'CANCELLED'
             | 'REJECTED';
           reason?: string;
+          itemNos?: string[];
+          /** @enum {string} */
+          fault?: 'COMPANY' | 'CUSTOMER';
+          remakeChargeKrw?: number;
           occurredAt?: unknown;
           source?: unknown;
         };
@@ -1487,7 +1491,7 @@ export interface operations {
           };
         };
       };
-      /** @description 적용됨. 고객은 RECEIVED·REVIEWING → CANCELLED, 운영자는 검토·제작 진행·반려(사유 필수)·취소(출력 전). 재제작 되돌림과 MES 경로는 아직 없음 */
+      /** @description 적용됨. 고객은 RECEIVED·REVIEWING → CANCELLED, 운영자는 검토·제작 진행·반려(사유 필수)·취소(출력 전)·재제작 되돌림(PRINTING·COMPLETED → QUEUED, 사유·fault 필수, itemNos 생략 = 전 품목, remakeChargeKrw는 CUSTOMER만). MES 경로는 아직 없음 */
       201: {
         headers: {
           /** @description 같은 Idempotency-Key 재요청이면 true (처음 응답을 그대로 돌려줌) */
@@ -1525,7 +1529,7 @@ export interface operations {
           };
         };
       };
-      /** @description VALIDATION_FAILED (반려 사유 없음 포함) */
+      /** @description VALIDATION_FAILED (반려·되돌림 사유, 되돌림 귀책 없음, 이 주문이 아닌 itemNos 포함) */
       400: {
         headers: {
           [name: string]: unknown;
@@ -1736,7 +1740,7 @@ export interface operations {
       };
       cookie?: never;
     };
-    /** @description 운영자가 확인한 주문 대금. 현재 purpose ORDER만 구현 */
+    /** @description 운영자가 확인한 입금. purpose ORDER = 주문 대금(chargeAmount), REMAKE = 미납 재제작 추가 청구(공급가 + 부가세) */
     requestBody: {
       content: {
         'application/json': {
@@ -1748,13 +1752,13 @@ export interface operations {
            * @default ORDER
            * @enum {string}
            */
-          purpose?: 'ORDER';
+          purpose?: 'ORDER' | 'REMAKE';
           memo?: string;
         };
       };
     };
     responses: {
-      /** @description 결제 확인 기록. 주문 상태는 유지하고 결제 상태만 PAID로 변경 */
+      /** @description 결제 확인 기록. 주문 상태는 유지. ORDER는 결제 상태를 PAID로 바꾸고, REMAKE는 결제 상태를 바꾸지 않고 다음 PRINTING을 허용 */
       201: {
         headers: {
           /** @description 같은 키·요청의 최초 성공 응답을 재생하면 true */

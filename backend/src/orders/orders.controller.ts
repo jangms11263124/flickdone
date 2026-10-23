@@ -79,7 +79,7 @@ export class OrdersController {
   @ApiResponse({
     status: 201,
     description:
-      '적용됨. 고객은 RECEIVED·REVIEWING → CANCELLED, 운영자는 검토·제작 진행·반려(사유 필수)·취소(출력 전). 재제작 되돌림과 MES 경로는 아직 없음',
+      '적용됨. 고객은 RECEIVED·REVIEWING → CANCELLED, 운영자는 검토·제작 진행·반려(사유 필수)·취소(출력 전)·재제작 되돌림(PRINTING·COMPLETED → QUEUED, 사유·fault 필수, itemNos 생략 = 전 품목, remakeChargeKrw는 CUSTOMER만). MES 경로는 아직 없음',
     schema: openApiSchema(statusEventResponseSchema, 'output'),
     headers: replayedHeader,
   })
@@ -90,7 +90,7 @@ export class OrdersController {
     headers: replayedHeader,
   })
   @ApiErrors({
-    400: 'VALIDATION_FAILED (반려 사유 없음 포함)',
+    400: 'VALIDATION_FAILED (반려·되돌림 사유, 되돌림 귀책 없음, 이 주문이 아닌 itemNos 포함)',
     401: 'LOGIN_REQUIRED · UNAUTHORIZED',
     403: 'FORBIDDEN (고객이 CANCELLED 외 요청)',
     404: 'NOT_FOUND (고객은 내 주문만)',
