@@ -20,7 +20,7 @@ export function loginHref(next: string): string {
 export function safeNextPath(
   next: string | null | undefined,
   fallback: string,
-  origin: string = window.location.origin,
+  origin: string = globalThis.location.origin,
 ): string {
   if (!next) return fallback;
   const base = new URL(origin);
