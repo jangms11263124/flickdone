@@ -5,12 +5,70 @@ import { resolve } from 'node:path';
 import { ROOT, policy } from '../src/assets.js';
 import { scoreRun } from '../tools/score.js';
 import { normalize, goldServerView } from '../tools/normalize.js';
-import { LEGACY_RUBRIC, scoreRequest } from '../tools/rubric.js';
+import {
+  CURRENT_RUBRIC,
+  LEGACY_RUBRIC,
+  scoreRequest,
+} from '../tools/rubric.js';
 import { loadDataset } from '../tools/dataset.js';
 import { QwenProvider } from '../src/model.js';
 import { IntakeService } from '../src/service.js';
 import { Store } from '../src/store.js';
 import { FakeProvider, files, extraction, rawItem } from './helpers.js';
+
+for (const [quantityQuestion, materialQuestion, expected] of [
+  ['수량은 3개입니다.', null, 'INVALID'],
+  ['수량은?', null, 'MISSED'],
+  ['수량은 몇 개인가요?', '재질은?', 'PENDING'],
+  ['수량은 몇 개인가요?', '재질을 알려주세요.', 'RULE_PASS'],
+] as const) {
+  test(`combined required-question status preserves precedence: ${expected}`, () => {
+    const dataset = loadDataset();
+    const [key, original] = [...dataset.gold][0]!;
+    const input = dataset.inputs.get(key)!;
+    const line = original.lines[0]!;
+    const gold = {
+      ...original,
+      lines: [line],
+      questions: [
+        {
+          targets: [
+            [line.label, 'quantity'],
+            [line.label, 'material'],
+          ] as [string, 'quantity' | 'material'][],
+        },
+      ],
+    };
+    const payload = goldServerView(gold, input);
+    payload.questions = [
+      {
+        line_refs: [line.label],
+        file_refs: [],
+        fields: ['quantity'],
+        question: quantityQuestion,
+      },
+    ];
+    if (materialQuestion !== null)
+      payload.questions.push({
+        line_refs: [line.label],
+        file_refs: [],
+        fields: ['material'],
+        question: materialQuestion,
+      });
+    const score = scoreRequest(
+      payload,
+      gold,
+      input,
+      goldServerView(gold, input),
+      key,
+      CURRENT_RUBRIC,
+    );
+    assert.equal(score.questions[0]?.status, expected);
+    assert.equal(score.questions[0]?.review, null);
+    if (expected === 'INVALID')
+      assert.ok(score.critical.includes('question_invalid_assertion'));
+  });
+}
 
 test('evaluation rejects unsafe quantities instead of scoring rounded int64 values', () => {
   const input = [...loadDataset().inputs.values()][0]!;

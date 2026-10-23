@@ -38,7 +38,53 @@ export function scoreRun(
     : [];
   if (new Set(rows.map((r) => r.case_id)).size !== rows.length)
     throw new Error('Duplicate response case IDs');
-  const scoreRow = (row: ResponseRow): Score => {
+  const scoreRow = makeRowScorer(ds, rubric);
+  const scores = rows.map(scoreRow);
+  const summary = summarizeScores(rows, scores, ds);
+  if (rubric === CURRENT_RUBRIC)
+    applyCurrentSummary(summary, directory, ds, scores, rows, rubric);
+  const firstScores = scoreFirstAttempts(
+    directory,
+    rows,
+    scoreRow,
+    summary,
+    rubric,
+  );
+  if (write) {
+    const save = (name: string, value: unknown) =>
+      writeFileSync(
+        resolve(directory, name),
+        JSON.stringify(value, null, 2) + '\n',
+      );
+    save('scores.json', scores);
+    save('summary.json', summary);
+    if (firstScores.length) save('first-attempt-scores.json', firstScores);
+  }
+  return { scores, summary, firstScores };
+}
+export const defaultRun = () =>
+  resolve(
+    ROOT,
+    readFileSync(resolve(ROOT, 'evaluation/latest-run.txt'), 'utf8').trim(),
+  );
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(resolve(process.argv[1])).href
+) {
+  const out = process.argv[2] ? resolve(process.argv[2]) : defaultRun();
+  // Historical evidence is immutable: use verify:archive to replay without writing.
+  if (out.startsWith(resolve(ROOT, 'evaluation/reports')))
+    throw new Error(
+      'Use verify:archive for archived reports; score writes new run results only',
+    );
+  console.log(JSON.stringify(scoreRun(out, true).summary, null, 2));
+}
+
+function makeRowScorer(
+  ds: ReturnType<typeof loadDataset>,
+  rubric: RubricVersion,
+): (row: ResponseRow) => Score {
+  return (row: ResponseRow): Score => {
     const input = ds.inputs.get(row.case_id),
       gold = ds.gold.get(row.case_id);
     if (!input || !gold) throw new Error('Unknown evaluation case ID');
@@ -56,8 +102,14 @@ export function scoreRun(
       ),
     };
   };
-  const scores = rows.map(scoreRow),
-    fields = scores.flatMap((s) => s.core_fields);
+}
+
+function summarizeScores(
+  rows: ResponseRow[],
+  scores: Score[],
+  ds: ReturnType<typeof loadDataset>,
+): Record<string, unknown> {
+  const fields = scores.flatMap((s) => s.core_fields);
   const latencies = rows
     .map((r) => r.total_latency_ms ?? r.latency_ms)
     .filter((n): n is number => n !== null && n !== undefined)
@@ -106,33 +158,80 @@ export function scoreRun(
       : null,
     note: '개발 데이터의 실제 호출 결과. 정답 독립 검수·holdout 검증 전이며 운영 품질 확정 수치가 아님.',
   };
-  if (rubric === CURRENT_RUBRIC) {
-    const execution = executionSummary(
-      directory,
-      [...ds.inputs.keys()],
-      rows.map((row) => row.case_id),
-    );
-    Object.assign(summary, execution);
-    summary.summary_version = 'intake-run-summary-v2';
-    summary.executed_core_field_accuracy = summary.core_field_accuracy;
-    summary.core_field_accuracy =
-      execution.completion_status === 'COMPLETED'
-        ? summary.core_field_accuracy
-        : null;
-    summary.partial_result = execution.completion_status !== 'COMPLETED';
-    summary.note =
-      execution.completion_status === 'COMPLETED'
-        ? `${execution.evaluation_scope === 'SELECTED_CASES' ? '선택한 사례만 완료한 부분 범위 평가.' : '예정 사례 전체 실행 완료.'} 자동 판정 결과이며 정답·질문 의미 검수와 독립 평가가 필요함.`
-        : '미완료 실행의 부분 결과. 최종 전체 정확도는 제공하지 않으며 executed_core_field_accuracy는 실행한 사례만의 관찰값임.';
-    const questions = scores.flatMap((s) => s.questions);
-    summary.rubric = rubric;
-    summary.automatic_question_results = counts(questions.map((q) => q.status));
-    summary.human_question_reviews = {
-      reviewed: 0,
-      not_reviewed: questions.length,
-      note: 'RULE_PASS는 자동 규칙 통과이며 사람의 의미 검수가 아님. 사람 질문 검수 기록은 아직 연결하지 않음.',
-    };
-  }
+  return summary;
+}
+
+function executionNote(execution: ReturnType<typeof executionSummary>): string {
+  if (execution.completion_status !== 'COMPLETED')
+    return '미완료 실행의 부분 결과. 최종 전체 정확도는 제공하지 않으며 executed_core_field_accuracy는 실행한 사례만의 관찰값임.';
+  const scope =
+    execution.evaluation_scope === 'SELECTED_CASES'
+      ? '선택한 사례만 완료한 부분 범위 평가.'
+      : '예정 사례 전체 실행 완료.';
+  return (
+    scope + ' 자동 판정 결과이며 정답·질문 의미 검수와 독립 평가가 필요함.'
+  );
+}
+
+function applyCurrentSummary(
+  summary: Record<string, unknown>,
+  directory: string,
+  ds: ReturnType<typeof loadDataset>,
+  scores: Score[],
+  rows: ResponseRow[],
+  rubric: RubricVersion,
+): void {
+  const execution = executionSummary(
+    directory,
+    [...ds.inputs.keys()],
+    rows.map((row) => row.case_id),
+  );
+  Object.assign(summary, execution);
+  summary.summary_version = 'intake-run-summary-v2';
+  summary.executed_core_field_accuracy = summary.core_field_accuracy;
+  summary.core_field_accuracy =
+    execution.completion_status === 'COMPLETED'
+      ? summary.core_field_accuracy
+      : null;
+  summary.partial_result = execution.completion_status !== 'COMPLETED';
+  summary.note = executionNote(execution);
+  const questions = scores.flatMap((s) => s.questions);
+  summary.rubric = rubric;
+  summary.automatic_question_results = counts(questions.map((q) => q.status));
+  summary.human_question_reviews = {
+    reviewed: 0,
+    not_reviewed: questions.length,
+    note: 'RULE_PASS는 자동 규칙 통과이며 사람의 의미 검수가 아님. 사람 질문 검수 기록은 아직 연결하지 않음.',
+  };
+}
+
+function applyFirstAttemptExecution(
+  summary: Record<string, unknown>,
+  attempts: ResponseRow[],
+  rows: ResponseRow[],
+): void {
+  const first = summary.first_attempt as Record<string, unknown>;
+  first.executed_core_field_accuracy = first.core_field_accuracy;
+  first.planned_cases = summary.planned_cases;
+  first.not_executed_cases = (summary.planned_case_ids as string[]).filter(
+    (id) => !attempts.some((row) => row.case_id === id),
+  ).length;
+  first.partial_result =
+    summary.partial_result || attempts.length !== summary.planned_cases;
+  if (first.partial_result) first.core_field_accuracy = null;
+  summary.attempted_cases = attempts.length;
+  summary.attempted_without_final_response_cases = attempts.filter(
+    (attempt) => !rows.some((row) => row.case_id === attempt.case_id),
+  ).length;
+}
+
+function scoreFirstAttempts(
+  directory: string,
+  rows: ResponseRow[],
+  scoreRow: (row: ResponseRow) => Score,
+  summary: Record<string, unknown>,
+  rubric: RubricVersion,
+): Score[] {
   let firstScores: Score[] = [];
   if (existsSync(resolve(directory, 'attempts.jsonl'))) {
     const attempts = readJsonl<ResponseRow>(
@@ -160,48 +259,8 @@ export function scoreRun(
         : null,
     };
     summary.retried_cases = rows.filter((r) => (r.attempts ?? 1) > 1).length;
-    if (rubric === CURRENT_RUBRIC) {
-      const first = summary.first_attempt as Record<string, unknown>;
-      first.executed_core_field_accuracy = first.core_field_accuracy;
-      first.planned_cases = summary.planned_cases;
-      first.not_executed_cases = (summary.planned_case_ids as string[]).filter(
-        (id) => !attempts.some((row) => row.case_id === id),
-      ).length;
-      first.partial_result =
-        summary.partial_result || attempts.length !== summary.planned_cases;
-      if (first.partial_result) first.core_field_accuracy = null;
-      summary.attempted_cases = attempts.length;
-      summary.attempted_without_final_response_cases = attempts.filter(
-        (attempt) => !rows.some((row) => row.case_id === attempt.case_id),
-      ).length;
-    }
+    if (rubric === CURRENT_RUBRIC)
+      applyFirstAttemptExecution(summary, attempts, rows);
   }
-  if (write) {
-    const save = (name: string, value: unknown) =>
-      writeFileSync(
-        resolve(directory, name),
-        JSON.stringify(value, null, 2) + '\n',
-      );
-    save('scores.json', scores);
-    save('summary.json', summary);
-    if (firstScores.length) save('first-attempt-scores.json', firstScores);
-  }
-  return { scores, summary, firstScores };
-}
-export const defaultRun = () =>
-  resolve(
-    ROOT,
-    readFileSync(resolve(ROOT, 'evaluation/latest-run.txt'), 'utf8').trim(),
-  );
-if (
-  process.argv[1] &&
-  import.meta.url === pathToFileURL(resolve(process.argv[1])).href
-) {
-  const out = process.argv[2] ? resolve(process.argv[2]) : defaultRun();
-  // Historical evidence is immutable: use verify:archive to replay without writing.
-  if (out.startsWith(resolve(ROOT, 'evaluation/reports')))
-    throw new Error(
-      'Use verify:archive for archived reports; score writes new run results only',
-    );
-  console.log(JSON.stringify(scoreRun(out, true).summary, null, 2));
+  return firstScores;
 }

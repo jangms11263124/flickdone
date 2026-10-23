@@ -13,7 +13,6 @@ import {
   IntakeProvider,
   type Extraction,
   type IntakeInput,
-  type Proposal,
 } from '../src/ai/intake.types';
 import { GUEST_COOKIE } from '../src/ai/intake-authentication';
 import {
@@ -29,28 +28,7 @@ import { createLocalTestDatabase } from './support/local-test-database';
 import { intakeExtraction } from './support/intake.fixture';
 
 type Database = Awaited<ReturnType<typeof createLocalTestDatabase>>;
-type Reply = Proposal & {
-  round: number;
-  needsReview: boolean;
-  manualInputRequired: boolean;
-  stale: boolean;
-  specUnreviewed: boolean;
-  roundLimitReached?: boolean;
-};
-type QuoteReply = {
-  quoteNo: string;
-  status: string;
-  needsReview: boolean;
-  items: {
-    itemNo: number;
-    options: {
-      materialCode: string | null;
-      quantity: number | null;
-      finishCodes: string[];
-      layerHeightMm: number | null;
-    };
-  }[];
-};
+
 let context: Database;
 let app: INestApplication<App>;
 let jwt: JwtService;
@@ -67,7 +45,7 @@ const output = (raw: Extraction) => ({
 const extract = (input: IntakeInput): Extraction => {
   const raw = intakeExtraction();
   raw.items = input.items.map((item) => ({
-    ...structuredClone(raw.items[0]!),
+    ...structuredClone(fixtureValue(raw.items[0])),
     line_ref: `ITEM-${item.itemNo}`,
     file_ref: item.fileRef,
   }));
@@ -119,7 +97,7 @@ async function fixture(
       })),
     })
     .expect(201);
-  return { id, token, files, quote: created.body as QuoteReply };
+  return { id, token, files, quote: quoteResponseSchema.parse(created.body) };
 }
 function interpret(token: string, quoteNo: string, text = '투명 레진 2개') {
   return request(app.getHttpServer())
@@ -168,10 +146,7 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
     const f = await fixture();
     const path = `/api/v1/quotes/${f.quote.quoteNo}`;
     const response = await interpret(f.token, f.quote.quoteNo).expect(200);
-    const proposal = response.body as Reply;
-    expect(() =>
-      interpretResponseSchema.parse(response.body as unknown),
-    ).not.toThrow();
+    const proposal = interpretResponseSchema.parse(response.body);
     expect(proposal.items[0]?.fields).toEqual({
       materialCode: 'CLEAR',
       quantity: 2,
@@ -182,7 +157,7 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
       .auth(f.token, { type: 'bearer' })
       .expect(200);
     expect(
-      (before.body as QuoteReply).items[0]?.options.materialCode,
+      quoteResponseSchema.parse(before.body).items[0]?.options.materialCode,
     ).toBeNull();
     await request(app.getHttpServer())
       .patch(`${path}/items/1`)
@@ -193,26 +168,26 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
       .get(path)
       .auth(f.token, { type: 'bearer' })
       .expect(200);
-    expect((after.body as QuoteReply).items[0]?.options).toMatchObject({
+    expect(
+      quoteResponseSchema.parse(after.body).items[0]?.options,
+    ).toMatchObject({
       materialCode: 'CLEAR',
       quantity: 2,
     });
-    expect(() =>
-      quoteResponseSchema.parse(after.body as unknown),
-    ).not.toThrow();
     const logs = await context.db.select().from(s.aiCallLogs);
     const log = logs.find((row) => row.model === 'fake-qwen-integration');
     expect(log?.schemaValid).toBe(true);
     expect(log?.attemptNo).toBe(1);
     expect(log?.round).toBe(1);
     expect(log?.result).not.toHaveProperty('items');
-    expect(response.body as object).not.toHaveProperty('rawOutput');
+    expect(response.body).not.toHaveProperty('rawOutput');
   });
 
   it('파일 없는 임시 후보를 고객이 파일을 선택한 뒤 추가할 수 있다', async () => {
     const f = await fixture({ files: 0 });
     const response = await interpret(f.token, f.quote.quoteNo).expect(200);
-    const candidate = (response.body as Reply).unboundCandidates[0]!;
+    const candidate = interpretResponseSchema.parse(response.body)
+      .unboundCandidates[0]!;
     expect(candidate.fields).toEqual({ materialCode: 'CLEAR', quantity: 2 });
     expect(candidate.fileRef).toBeNull();
     const fileId = randomUUID();
@@ -236,7 +211,9 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
       .get(`/api/v1/quotes/${f.quote.quoteNo}`)
       .auth(f.token, { type: 'bearer' })
       .expect(200);
-    expect((saved.body as QuoteReply).items[0]?.options).toMatchObject({
+    expect(
+      quoteResponseSchema.parse(saved.body).items[0]?.options,
+    ).toMatchObject({
       materialCode: 'CLEAR',
       quantity: 2,
     });
@@ -251,7 +228,7 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
       },
     });
     const response = await interpret(f.token, f.quote.quoteNo).expect(200);
-    const proposal = response.body as Reply;
+    const proposal = interpretResponseSchema.parse(response.body);
     expect(proposal.items[0]?.fields).toEqual({ quantity: 2 });
     const choice = proposal.conflicts
       .flatMap((conflict) => conflict.choices)
@@ -271,7 +248,9 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
       .auth(f.token, { type: 'bearer' })
       .send(choice!.fields)
       .expect(200);
-    expect((applied.body as QuoteReply).items[0]?.options).toMatchObject({
+    expect(
+      quoteResponseSchema.parse(applied.body).items[0]?.options,
+    ).toMatchObject({
       materialCode: 'CLEAR',
       finishCodes: [],
     });
@@ -287,7 +266,7 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
       return Promise.resolve(output(raw));
     });
     const first = await interpret(f.token, f.quote.quoteNo).expect(200);
-    expect((first.body as Reply).missing).toContainEqual({
+    expect(interpretResponseSchema.parse(first.body).missing).toContainEqual({
       itemNo: 1,
       field: 'quantity',
     });
@@ -339,7 +318,7 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
         .find((entry) => entry.round === 1)
         ?.questions.some((question) => question.includes('수량')),
     ).toBe(true);
-    expect((second.body as Reply).missing).toEqual([]);
+    expect(interpretResponseSchema.parse(second.body).missing).toEqual([]);
   });
 
   it('두 번 미해결이면 DRAFT를 유지하면서 needsReview를 저장하고 자동 호출을 멈춘다', async () => {
@@ -363,23 +342,25 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
       ),
     );
     const first = await interpret(f.token, f.quote.quoteNo).expect(200);
-    expect((first.body as Reply).needsReview).toBe(false);
+    expect(interpretResponseSchema.parse(first.body).needsReview).toBe(false);
     const second = await interpret(
       f.token,
       f.quote.quoteNo,
       '아직 모르겠습니다',
     ).expect(200);
-    expect((second.body as Reply).needsReview).toBe(true);
+    expect(interpretResponseSchema.parse(second.body).needsReview).toBe(true);
     const third = await interpret(f.token, f.quote.quoteNo, '모릅니다').expect(
       200,
     );
-    expect((third.body as Reply).roundLimitReached).toBe(true);
+    expect(interpretResponseSchema.parse(third.body).roundLimitReached).toBe(
+      true,
+    );
     expect(complete).toHaveBeenCalledTimes(2);
     const saved = await request(app.getHttpServer())
       .get(`/api/v1/quotes/${f.quote.quoteNo}`)
       .auth(f.token, { type: 'bearer' })
       .expect(200);
-    expect(saved.body as QuoteReply).toMatchObject({
+    expect(quoteResponseSchema.parse(saved.body)).toMatchObject({
       status: 'DRAFT',
       needsReview: true,
     });
@@ -389,13 +370,13 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
     const f = await fixture();
     complete.mockRejectedValue(new Error('private transport detail'));
     const first = await interpret(f.token, f.quote.quoteNo).expect(200);
-    expect(first.body as Reply).toMatchObject({
+    expect(interpretResponseSchema.parse(first.body)).toMatchObject({
       round: 1,
       manualInputRequired: true,
       needsReview: false,
     });
     const second = await interpret(f.token, f.quote.quoteNo).expect(200);
-    expect(second.body as Reply).toMatchObject({
+    expect(interpretResponseSchema.parse(second.body)).toMatchObject({
       round: 2,
       manualInputRequired: true,
       needsReview: true,
@@ -429,10 +410,10 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
       f.quote.quoteNo,
       '의료 인증용 2개 010-1234-5678 a@example.invalid',
     ).expect(200);
-    expect((response.body as Reply).needsReview).toBe(true);
-    expect((response.body as Reply).flaggedKeywords).toEqual(
-      expect.arrayContaining(['의료', '인증']),
-    );
+    expect(interpretResponseSchema.parse(response.body).needsReview).toBe(true);
+    expect(
+      interpretResponseSchema.parse(response.body).flaggedKeywords,
+    ).toEqual(expect.arrayContaining(['의료', '인증']));
     const [quote] = await context.db
       .select()
       .from(s.quotes)
@@ -448,9 +429,11 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
   it('여러 품목의 번호·파일 대응을 서버 조회값으로 제한한다', async () => {
     const f = await fixture({ files: 2 });
     const response = await interpret(f.token, f.quote.quoteNo).expect(200);
-    expect((response.body as Reply).items.map((item) => item.itemNo)).toEqual([
-      1, 2,
-    ]);
+    expect(
+      interpretResponseSchema
+        .parse(response.body)
+        .items.map((item) => item.itemNo),
+    ).toEqual([1, 2]);
     expect(calls[0]?.items.map((item) => item.fileRef)).toEqual(
       f.files.map((file) => file.publicId),
     );
@@ -473,7 +456,7 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
     });
     await context.db.insert(s.analysisJobs).values({
       id: jobId,
-      fileId: f.files[0]!.id,
+      fileId: fixtureValue(f.files[0]).id,
       trigger: 'UPLOAD',
       analyzerVersion: 'test-v1',
       status: 'SUCCEEDED',
@@ -484,7 +467,7 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
     await context.db
       .update(s.uploadedFiles)
       .set({ currentAnalysisJobId: jobId })
-      .where(eq(s.uploadedFiles.id, f.files[0]!.id));
+      .where(eq(s.uploadedFiles.id, fixtureValue(f.files[0]).id));
     await interpret(f.token, f.quote.quoteNo).expect(200);
     expect(calls[0]?.items[0]?.bboxMm).toEqual({ x: 12.5, y: 20, z: 30.125 });
   });
@@ -499,9 +482,9 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
       const rejected = await request(app.getHttpServer())
         .patch(`/api/v1/quotes/${f.quote.quoteNo}/items/1`)
         .auth(f.token, { type: 'bearer' })
-        .send((proposed.body as Reply).items[0]!.fields)
+        .send(interpretResponseSchema.parse(proposed.body).items[0]!.fields)
         .expect(400);
-      expect(rejected.body as unknown).toMatchObject({
+      expect(rejected.body).toMatchObject({
         error: { code: 'VALIDATION_FAILED' },
       });
     } finally {
@@ -543,7 +526,7 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
     }
     const done = await pending;
     expect(done.status).toBe(200);
-    expect(done.body as Reply).toMatchObject({
+    expect(interpretResponseSchema.parse(done.body)).toMatchObject({
       stale: true,
       manualInputRequired: true,
       items: [],
@@ -552,7 +535,9 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
       .get(`/api/v1/quotes/${f.quote.quoteNo}`)
       .auth(f.token, { type: 'bearer' })
       .expect(200);
-    expect((saved.body as QuoteReply).items[0]?.options).toMatchObject({
+    expect(
+      quoteResponseSchema.parse(saved.body).items[0]?.options,
+    ).toMatchObject({
       materialCode: 'STD_GREY',
       quantity: 7,
     });
@@ -565,7 +550,7 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
     await request(app.getHttpServer())
       .post(`/api/v1/quotes/${f.quote.quoteNo}/items`)
       .auth(f.token, { type: 'bearer' })
-      .send({ fileId: other.files[0]!.publicId })
+      .send({ fileId: fixtureValue(other.files[0]).publicId })
       .expect(404);
     await context.db
       .update(s.quotes)
@@ -612,7 +597,7 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
       .send({ requestText: '투명 레진 2개' })
       .expect(201);
     expect(created.headers['set-cookie']).toBeDefined();
-    const quote = created.body as QuoteReply;
+    const quote = quoteResponseSchema.parse(created.body);
     await request(app.getHttpServer())
       .post(`/api/v1/quotes/${quote.quoteNo}/interpret`)
       .set('Cookie', cookie)
@@ -643,16 +628,16 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
     const payload = {
       requestText: '투명 레진 2개',
       specFileId: publicId,
-      items: [{ fileId: f.files[0]!.publicId }],
+      items: [{ fileId: fixtureValue(f.files[0]).publicId }],
     };
     const created = await request(app.getHttpServer())
       .post('/api/v1/quotes')
       .auth(f.token, { type: 'bearer' })
       .send(payload)
       .expect(201);
-    const quoteNo = (created.body as QuoteReply).quoteNo;
+    const quoteNo = quoteResponseSchema.parse(created.body).quoteNo;
     const response = await interpret(f.token, quoteNo).expect(200);
-    expect(response.body as Reply).toMatchObject({
+    expect(interpretResponseSchema.parse(response.body)).toMatchObject({
       specUnreviewed: true,
       needsReview: true,
     });
@@ -672,3 +657,9 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
       .expect(400);
   });
 });
+
+function fixtureValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null)
+    throw new Error('필수 테스트 데이터가 없습니다');
+  return value;
+}
