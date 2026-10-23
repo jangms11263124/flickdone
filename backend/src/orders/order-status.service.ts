@@ -1,3 +1,4 @@
+import { assertActiveActor } from '../auth/auth.guard';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { and, eq, inArray, lt, max, sql } from 'drizzle-orm';
 import type { Request } from 'express';
@@ -26,7 +27,6 @@ import { orderStatusSchema } from './order-status.schema';
 import type { OrderStatusCommand } from './order-status.schema';
 
 type Order = typeof orders.$inferSelect;
-type Account = typeof users.$inferSelect;
 type Status = Order['status'];
 
 const FINAL = new Set<Status>(['SHIPPED', 'CANCELLED', 'REJECTED']);
@@ -246,24 +246,6 @@ function remadeItems(order: Order, command: OrderStatusCommand) {
     eq(orderItems.orderId, order.id),
     command.itemNos ? inArray(orderItems.itemNo, command.itemNos) : undefined,
   );
-}
-
-function assertActiveActor(
-  account: Account | undefined,
-  actor: OrderActor,
-): void {
-  if (
-    account?.status !== 'ACTIVE' ||
-    account.deletedAt ||
-    account.role !== actor.role ||
-    account.tokenVersion !== actor.tokenVersion
-  ) {
-    throw new ApiError(
-      HttpStatus.UNAUTHORIZED,
-      'UNAUTHORIZED',
-      '인증이 필요합니다',
-    );
-  }
 }
 
 /** 고객은 내 주문만 찾을 수 있다. 잠그기 전과 잠근 뒤 모두 확인한다 (api.md 0장 동시성) */

@@ -1,38 +1,34 @@
+import {
+  createOrderPaymentTestTools,
+  expectPaymentError as expectError,
+  orderPaymentMutationContractTests,
+} from './support/order-payment-test';
 import { randomUUID } from 'node:crypto';
-import { and, eq } from 'drizzle-orm';
-import type { Pool } from 'pg';
+import { eq } from 'drizzle-orm';
 import request from 'supertest';
 import { IdempotencyService } from '../src/common/idempotency.service';
 import {
   buildOpenApiDocument,
   errorResponseSchema,
 } from '../src/common/openapi';
-import { PG_POOL } from '../src/db/drizzle.module';
 import * as s from '../src/db/schema';
 import { orderRefundResponseSchema } from '../src/orders/order-refund.schema';
 import { orderPaymentHistoryResponseSchema } from '../src/orders/order-payment-history.schema';
-import { accountChangePatch } from './support/order-account-change';
 import {
   authenticatedOrder,
   createOrderAuthHarness,
   registerAndLogin,
   transition,
 } from './support/order-auth.fixture';
-import type {
-  AuthenticatedOrder,
-  OrderAuthHarness,
-} from './support/order-auth.fixture';
+import type { OrderAuthHarness } from './support/order-auth.fixture';
 
 let context: OrderAuthHarness;
-let pool: Pool;
 
 const body = () => ({
   amountKrw: 29700,
   method: 'BANK_TRANSFER',
   refundedAt: '2026-10-23T02:30:00Z',
 });
-const url = (f: AuthenticatedOrder) =>
-  `/api/v1/orders/${f.orderNo}/payments/refund-complete`;
 
 async function fixture(
   status: 'CANCELLED' | 'REJECTED' = 'CANCELLED',
@@ -60,66 +56,13 @@ async function fixture(
   return f;
 }
 
-function send(
-  f: AuthenticatedOrder,
-  command: unknown,
-  key?: string,
-  authorization = f.staff.authorization,
-) {
-  const pending = request(context.app.getHttpServer())
-    .post(url(f))
-    .set('Authorization', authorization)
-    .set('Content-Type', 'application/json')
-    .send(JSON.stringify(command) ?? '');
-  if (key !== undefined) pending.set('Idempotency-Key', key);
-  return pending;
-}
-
-function expectError(response: request.Response, status: number, code: string) {
-  expect(response.status).toBe(status);
-  expect(errorResponseSchema.parse(response.body).error.code).toBe(code);
-}
-
-async function state(f: AuthenticatedOrder) {
-  const [order] = await context.db
-    .select()
-    .from(s.orders)
-    .where(eq(s.orders.id, f.orderId));
-  const payments = await context.db
-    .select()
-    .from(s.payments)
-    .where(eq(s.payments.orderId, f.orderId))
-    .orderBy(s.payments.id);
-  const notifications = await context.db
-    .select()
-    .from(s.notifications)
-    .where(eq(s.notifications.orderId, f.orderId))
-    .orderBy(s.notifications.id);
-  const events = await context.db
-    .select()
-    .from(s.orderStatusEvents)
-    .where(eq(s.orderStatusEvents.orderId, f.orderId))
-    .orderBy(s.orderStatusEvents.seq);
-  return { order, payments, notifications, events };
-}
-
-async function keyRows(f: AuthenticatedOrder, key: string) {
-  return context.db
-    .select()
-    .from(s.idempotencyKeys)
-    .where(
-      and(
-        eq(s.idempotencyKeys.scopeId, f.staff.user.id),
-        eq(s.idempotencyKeys.key, key),
-      ),
-    );
-}
+const tools = createOrderPaymentTestTools(() => context, 'refund-complete');
+const { url, send, state, keyRows } = tools;
 
 describe('Jira 148 전액 수동 환불 — 실제 JWT·결제·취소·PostgreSQL', () => {
   beforeAll(async () => {
     context = await createOrderAuthHarness();
     context.app.useLogger(false);
-    pool = context.app.get<Pool>(PG_POOL);
   }, 30000);
   beforeEach(async () => {
     await context.db.delete(s.rateLimitCounters);
@@ -434,29 +377,6 @@ describe('Jira 148 전액 수동 환불 — 실제 JWT·결제·취소·PostgreS
     },
   );
 
-  it.each([
-    'DISABLED',
-    'INVITED',
-    'DELETED',
-    'TOKEN_CHANGED',
-    'ROLE_CHANGED',
-  ] as const)('계정 %s 변경 후 성공 응답도 재생하지 않는다', async (change) => {
-    const f = await fixture();
-    const key = randomUUID();
-    await send(f, body(), key).expect(201);
-    const before = await state(f);
-    await context.db
-      .update(s.users)
-      .set(accountChangePatch(change, 'CUSTOMER'))
-      .where(eq(s.users.id, f.staff.user.id));
-    expectError(
-      await send(f, body(), key),
-      change === 'ROLE_CHANGED' ? 403 : 401,
-      change === 'ROLE_CHANGED' ? 'FORBIDDEN' : 'UNAUTHORIZED',
-    );
-    expect(await state(f)).toEqual(before);
-  });
-
   it.each(['ACCOUNT', 'ORDER'] as const)(
     '최초 조회와 저장 사이 %s 변경도 다시 검사한다',
     async (change) => {
@@ -494,43 +414,13 @@ describe('Jira 148 전액 수동 환불 — 실제 JWT·결제·취소·PostgreS
     },
   );
 
-  it.each(['payments', 'orders', 'notifications', 'idempotency_keys'] as const)(
-    '%s 저장 실패는 전부 롤백하고 같은 키로 재시도할 수 있다',
-    async (table) => {
-      const f = await fixture();
-      const before = await state(f);
-      const key = randomUUID();
-      const column = table === 'orders' ? 'id' : 'order_id';
-      const condition =
-        table === 'idempotency_keys'
-          ? "NEW.key = TG_ARGV[0] AND NEW.status = 'COMPLETED'"
-          : `NEW.${column}::text = TG_ARGV[0]`;
-      const event =
-        table === 'orders' || table === 'idempotency_keys'
-          ? 'UPDATE'
-          : 'INSERT';
-      const value = table === 'idempotency_keys' ? key : f.orderId;
-      // 식별자는 고정된 테이블 집합, 인수는 테스트가 생성한 UUID만 사용한다.
-      await pool.query(
-        `CREATE FUNCTION refund_test_fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF ${condition} THEN RAISE EXCEPTION 'test write failure'; END IF; RETURN NEW; END $$`,
-      );
-      await pool.query(
-        `CREATE TRIGGER refund_test_fail BEFORE ${event} ON ${table} FOR EACH ROW EXECUTE FUNCTION refund_test_fail('${value}')`,
-      );
-      try {
-        expectError(await send(f, body(), key), 500, 'INTERNAL_ERROR');
-        expect(await state(f)).toEqual(before);
-        expect(await keyRows(f, key)).toEqual([]);
-      } finally {
-        await pool.query(`DROP TRIGGER refund_test_fail ON ${table}`);
-        await pool.query('DROP FUNCTION refund_test_fail()');
-      }
-      await send(f, body(), key).expect(201);
-      expect(
-        (await state(f)).payments.filter((p) => p.kind === 'REFUND'),
-      ).toHaveLength(1);
-    },
-  );
+  orderPaymentMutationContractTests({
+    context: () => context,
+    fixture,
+    body,
+    tools,
+    kind: 'REFUND',
+  });
 
   it('OpenAPI 요청·성공·오류·멱등성 계약을 노출한다', () => {
     const operation = buildOpenApiDocument(context.app).paths[

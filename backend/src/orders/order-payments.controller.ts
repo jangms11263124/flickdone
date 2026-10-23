@@ -25,7 +25,6 @@ import {
 import { OrderPaymentService } from './order-payment.service';
 import { OrderPaymentHistoryService } from './order-payment-history.service';
 import { orderPaymentHistoryResponseSchema } from './order-payment-history.schema';
-import { OrderRefundService } from './order-refund.service';
 import {
   orderRefundResponseSchema,
   orderRefundSchema,
@@ -38,7 +37,6 @@ export class OrderPaymentsController {
   constructor(
     private readonly payments: OrderPaymentService,
     private readonly history: OrderPaymentHistoryService,
-    private readonly refunds: OrderRefundService,
   ) {}
 
   @Get()
@@ -103,7 +101,7 @@ export class OrderPaymentsController {
     @Body() body: unknown,
     @Res({ passthrough: true }) response: Response,
   ) {
-    const result = await this.refunds.complete(request, orderNo, body);
+    const result = await this.payments.completeRefund(request, orderNo, body);
     response.status(result.status);
     if (result.replayed) response.setHeader('Idempotent-Replayed', 'true');
     return result.body;
