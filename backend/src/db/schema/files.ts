@@ -113,9 +113,10 @@ export const meshAnalyses = pgTable('mesh_analyses', {
   repairStatus: repairStatus().notNull(),
   outputStorageKey: varchar({ length: 255 }), // mm 기준 출력용 파일. 원본이 mm이고 수리 불필요면 null
   previewStorageKey: varchar({ length: 255 }), // 원본 10MB 초과 시 간략화한 미리보기 메시 (D1)
-  bboxXMm: numeric({ precision: 10, scale: 3 }), // 원본 방향 기준
-  bboxYMm: numeric({ precision: 10, scale: 3 }),
-  bboxZMm: numeric({ precision: 10, scale: 3 }),
+  // DFM은 반올림 전 측정으로 비교한다. worker JSON의 임계값 근처 정밀도를 보존한다.
+  bboxXMm: numeric({ precision: 30, scale: 18 }), // 원본 방향 기준
+  bboxYMm: numeric({ precision: 30, scale: 18 }),
+  bboxZMm: numeric({ precision: 30, scale: 18 }),
   orientations: jsonb().$type<
     {
       code: string;
@@ -125,16 +126,16 @@ export const meshAnalyses = pgTable('mesh_analyses', {
   >(), // 축 정렬 6방향별 bbox·overhang_ratio
   volumeMm3: numeric({ precision: 14, scale: 3 }), // 수리 실패면 null
   surfaceAreaMm2: numeric({ precision: 14, scale: 3 }),
-  overhangRatio: numeric({ precision: 6, scale: 4 }), // 원본 방향 기준
+  overhangRatio: numeric({ precision: 30, scale: 18 }), // 원본 방향 기준
   isWatertight: boolean(),
   isManifold: boolean(),
   hasSelfIntersection: boolean(),
   triangleCount: integer(),
   wallThicknessP01Mm: numeric('wall_thickness_p01_mm', {
-    precision: 8,
-    scale: 3,
+    precision: 30,
+    scale: 18,
   }), // 벽 두께 분포 하위 1%
-  minFeatureMm: numeric({ precision: 8, scale: 3 }),
+  minFeatureMm: numeric({ precision: 30, scale: 18 }),
   hasEnclosedCavity: boolean(),
   features: jsonb().$type<Record<string, number>>(), // RAG용 특징값 원본
   embedding: vector(), // 활성 버전으로 생성

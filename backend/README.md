@@ -45,6 +45,24 @@ ORDER BY indexname;
 
 이메일 접두어 검색은 직원 권한으로 `GET /api/v1/orders?email=ap&status=ALL&due=ALL`을 호출합니다. 실제 등록된 테스트 고객의 이메일 시작 문자열로 바꾸고 URL 인코딩합니다. `a`·`ap`·`appr`처럼 입력을 늘리면 일치하는 고객의 범위가 좁아집니다. 빈 검색어는 `email` 매개변수를 생략합니다. 개발 환경 구성은 [로컬 환경 안내](../infra/README.md), 조회 계약은 [프론트 연동 가이드](../docs/order-api-guide.md)를 따릅니다.
 
+## DFM 측정·판정 정밀도 적용
+
+`0007_dfm_measurement_precision`은 `mesh_analyses`의 bbox 3축·오버행 비율·벽 두께 하위 1%·최소 피처와 `dfm_results`의 측정값·기준값을 `numeric(30,18)`로 확장합니다. 예를 들어 기존 `numeric(8,3)`은 `0.3999mm`를 `0.400mm`로 저장하여 DFM 경계를 넘길 수 있습니다. 측정값은 표시용으로 반올림하기 전에 판정해야 합니다.
+
+적용은 위와 같이 저장소 루트에서 `pnpm --filter backend db:migrate`로 진행합니다. 이번 구현 검증은 일회용 테스트 DB에서 수행했으며 개발·QA DB에는 별도로 적용해야 합니다. 변경 대상은 다음 쿼리로 확인합니다.
+
+```sql
+SELECT table_name, column_name, numeric_precision, numeric_scale
+FROM information_schema.columns
+WHERE table_schema = 'public'
+  AND ((table_name = 'mesh_analyses' AND column_name IN
+    ('bbox_x_mm', 'bbox_y_mm', 'bbox_z_mm', 'overhang_ratio', 'wall_thickness_p01_mm', 'min_feature_mm'))
+    OR (table_name = 'dfm_results' AND column_name IN ('measured_value', 'threshold')))
+ORDER BY table_name, column_name;
+```
+
+8개 열의 precision=30·scale=18을 확인합니다. **이미 반올림되어 저장된 값은 타입 확장으로 복원되지 않습니다.** 그 결과를 새 견적에 재사용하려면 새 분석 결과로 확인해야 합니다. 기존 확정 리비전·주문 스냅샷을 재계산하거나 덮어쓰는 마이그레이션은 포함하지 않습니다.
+
 ## 자주 쓰는 명령
 
 | 명령                                                  | 설명                                                                                                       |
