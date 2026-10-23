@@ -26,6 +26,17 @@ async function load() {
   };
 }
 
+// 로그인된 상태로 시작한다. logout은 POST /auth/logout 응답
+async function signedIn(logout: () => Response) {
+  fakeBackend({
+    'GET /api/v1/me': () => json(200, me),
+    'POST /api/v1/auth/logout': logout,
+  });
+  const loaded = await load();
+  await loaded.startSession('token');
+  return loaded;
+}
+
 beforeEach(() => vi.resetModules());
 afterEach(() => vi.unstubAllGlobals());
 
@@ -61,16 +72,6 @@ describe('restoreSession', () => {
 });
 
 describe('signOut', () => {
-  async function signedIn(logout: () => Response) {
-    fakeBackend({
-      'GET /api/v1/me': () => json(200, me),
-      'POST /api/v1/auth/logout': logout,
-    });
-    const loaded = await load();
-    await loaded.startSession('token');
-    return loaded;
-  }
-
   it('서버가 쿠키를 지우면 guest, 토큰도 지운다', async () => {
     const { signOut, status, getAccessToken } = await signedIn(() => json(204));
     await signOut();
