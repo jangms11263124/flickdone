@@ -142,7 +142,7 @@ function layerAndFinishes(context: LineContext, errors: string[]): void {
   if (
     line.layer_height_mm !== null &&
     line.layer_height_mm !== current?.current.layerHeightMm &&
-    !/(정밀|적층|레이어|\d+(?:\.\d+)?\s*mm)/i.test(input.text)
+    !mentionsRequestedLayer(input.text)
   )
     errors.push('LAYER_WITHOUT_REQUEST');
   if (
@@ -155,6 +155,19 @@ function layerAndFinishes(context: LineContext, errors: string[]): void {
         ))
   )
     errors.push('FINISH_WITHOUT_EVIDENCE');
+}
+
+/** The old numeric presence test needs only the last digit before whitespace + mm. */
+function mentionsRequestedLayer(text: string): boolean {
+  if (/정밀|적층|레이어/.test(text)) return true;
+  for (let cursor = 0; cursor < text.length; cursor++) {
+    if (!/\d/.test(text.charAt(cursor))) continue;
+    let unit = cursor + 1;
+    while (unit < text.length && /\s/.test(text.charAt(unit))) unit++;
+    if (text.slice(unit, unit + 2).toLowerCase() === 'mm') return true;
+    cursor = unit - 1;
+  }
+  return false;
 }
 
 function due(context: LineContext, errors: string[]): void {

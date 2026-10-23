@@ -8,11 +8,51 @@ import {
 import { toProposal } from './intake-adapter';
 import { validateExtraction } from './intake-validation';
 import { maskIntakeLog } from './intake-log';
+import { maskEmails } from './email-mask';
 import { AiIntakeService } from './intake.service';
 import { extractionSchema } from './intake.types';
 import { ModelQueue } from './qwen-intake.provider';
 
 describe('팀 AI 계약 어댑터', () => {
+  it('이메일 부분 문자열·여러 @와 기존 개인정보 마스킹을 유지한다', () => {
+    for (const [input, expected] of [
+      ['a+b@sub.example.com', '[EMAIL]'],
+      ['a@b.com123', '[EMAIL]123'],
+      ['a@b@c.com', 'a@[EMAIL]'],
+      ['a@.com', 'a@.com'],
+      ['a@..com', '[EMAIL]'],
+      ['a@b.c1', 'a@b.c1'],
+    ] as const)
+      expect(maskEmails(input)).toBe(expected);
+    const result = maskIntakeLog(
+      'a@b.com 010-1234-5678 https://example.invalid Bearer abc 이름: 홍길동',
+    );
+    expect(result).toBe(
+      '[EMAIL] [PHONE] [URL] Bearer [MASKED] 이름: [PERSONAL]',
+    );
+  });
+  it('두께의 마지막 숫자·공백·대문자 단위와 기존 오류 판정을 유지한다', () => {
+    for (const [suffix, expected] of [
+      ['회색 3개', true],
+      ['레이어 변경', false],
+      ['정밀도 변경', false],
+      ['적층 변경', false],
+      ['0.05mm', false],
+      ['0.05 \t MM', false],
+      ['1 2mm', false],
+      ['mm', true],
+      ['9'.repeat(20000) + ' '.repeat(20000), true],
+    ] as const) {
+      const input = intakeInput();
+      input.text += ' ' + suffix;
+      expect(
+        validateExtraction(
+          intakeExtraction({ layer_height_mm: 0.05 }),
+          input,
+        ).includes('LAYER_WITHOUT_REQUEST'),
+      ).toBe(expected);
+    }
+  });
   it('후공정 근거 검사는 순서와 무관하게 같은 코드를 비교하고 원본을 보존한다', () => {
     const input = intakeInput();
     input.text = '현재 옵션 그대로 진행해 주세요.';

@@ -67,14 +67,13 @@ export function checkQuestion(
 function hasNumericValue(field: Field, value: string): boolean {
   if (field === 'quantity')
     return (
-      /\d+(?:[,.]\d+)*(?:[개장]|세트)/.test(value) ||
+      // Presence only: every previous numeric match ends with a digit + unit.
+      /\d(?:[개장]|세트)/.test(value) ||
       /(?:[한두세네열백천만쉰]|[다여]섯|일곱|여덟|아홉|스무|서른|[마일아]흔|예순|여든)(?:[개장]|세트)/.test(
         value,
       )
     );
-  return (
-    field === 'layer_height_mm' && /\d+(?:\.\d+)?(?:mm|밀리미터)/.test(value)
-  );
+  return field === 'layer_height_mm' && /\d(?:mm|밀리미터)/.test(value);
 }
 
 function declaresDecision(clause: string): boolean {

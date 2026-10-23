@@ -1,0 +1,231 @@
+{
+  "issue": "S15P31D110-147",
+  "recordedAt": "2026-10-23T05:28:28.458034+00:00",
+  "branch": "feature/147-ai-security-hotspots",
+  "implementationBase": "94dac7f",
+  "fetchedDevelop": "3f35869",
+  "scope": "MCP snippet analysis only; not a branch, MR, hotspot review or quality gate scan",
+  "complete": false,
+  "serverHotspotStatusesChanged": false,
+  "sourceSha256": {
+    "AI/ai_mvp/src/email-mask.ts": "37141b9e5d5e0d266cd3dc10e6663bce43ea8d2befd14389fd93701f8959d2ab",
+    "AI/ai_mvp/src/store.ts": "6644ce2556c76b77e0136a4b06ac46bc40a2a6c49c5b284659d28f6ff12b8167",
+    "AI/ai_mvp/tools/question-check.ts": "a63ca8869a58552047eb56d672816e94a122e90ec9f325da19ced00555643a52",
+    "backend/src/ai/email-mask.ts": "37141b9e5d5e0d266cd3dc10e6663bce43ea8d2befd14389fd93701f8959d2ab",
+    "backend/src/ai/intake-log.ts": "3500d9620fd270ff3086a4de8d28af1a096a2859bc302331c2be54418841d168",
+    "backend/src/ai/intake-validation.ts": "c433e729e3bcff3b4558f70cce7ed1b6086b744a3c5fc29c4011983228810f0e",
+    "backend/tools/source-revision.cjs": "d3f48703a28bc0ea1cf63e3c4510fcc172af4c5826e41589665cefda81a13f84",
+    "backend/tools/intake-direct-check.cjs": "916ae6574dc762d3ee86df2ed4bc9b4c0d4a2f4541de7ccb690621e2d619741e"
+  },
+  "beforeSourceSha256": {
+    "AI/ai_mvp/src/store.ts": "2b0368ea06e690952a71c607fe4feb7cc1dfd465e89900fb2d725a6a99e13a4d",
+    "AI/ai_mvp/tools/question-check.ts": "619fc6bfa3ada246b9d25cabc15d6de4174fd3791730e7f28eb89c3172252ce2",
+    "backend/src/ai/intake-log.ts": "066b500ea9f9aff7e2b990a6752f2e29f5bc0a27c6de2e2d67173ffc51dd2c14",
+    "backend/src/ai/intake-validation.ts": "49cdce14b5f0d1ea1278c25c7c9993a629aea8bf6b78dfc2c8a61bd7e4de3f52",
+    "backend/tools/intake-direct-check.cjs": "edad22a6ba6fdb66ae599b82ccc3c50e6d532c182fe1cf9b6090cd2f823bd9f8"
+  },
+  "before": [
+    {
+      "fileOrQuery": "branches",
+      "isError": false,
+      "response": [
+        {
+          "projectKey": "S15P31D110",
+          "totalBranches": 1,
+          "branches": [
+            {
+              "name": "main",
+              "isMain": true,
+              "qualityGateStatus": "ERROR",
+              "analysisDate": "2026-10-22T16:07:57+0000",
+              "branchId": "ef627a4f-3c60-44b8-a233-5657eeac2f3a"
+            }
+          ]
+        }
+      ],
+      "initializationRetryAttempted": false
+    },
+    {
+      "fileOrQuery": "developHotspots",
+      "isError": true,
+      "response": ["develop hotspot search returned HTTP 404"],
+      "initializationRetryAttempted": false
+    },
+    {
+      "fileOrQuery": "AI/ai_mvp/src/store.ts",
+      "isError": true,
+      "response": [
+        "Server initialization is taking longer than expected. Please try again in a moment."
+      ],
+      "initializationRetryAttempted": true
+    },
+    {
+      "fileOrQuery": "AI/ai_mvp/tools/question-check.ts",
+      "isError": true,
+      "response": [
+        "Server initialization is taking longer than expected. Please try again in a moment."
+      ],
+      "initializationRetryAttempted": true
+    },
+    {
+      "fileOrQuery": "backend/src/ai/intake-log.ts",
+      "isError": true,
+      "response": [
+        "Server initialization is taking longer than expected. Please try again in a moment."
+      ],
+      "initializationRetryAttempted": true
+    },
+    {
+      "fileOrQuery": "backend/src/ai/intake-validation.ts",
+      "isError": true,
+      "response": [
+        "Server initialization is taking longer than expected. Please try again in a moment."
+      ],
+      "initializationRetryAttempted": true
+    },
+    {
+      "fileOrQuery": "backend/tools/intake-direct-check.cjs",
+      "isError": false,
+      "response": [
+        {
+          "issues": [
+            {
+              "ruleKey": "javascript:S6582",
+              "primaryMessage": "Prefer using an optional chain expression instead, as it's more concise and easier to read.",
+              "severity": "MAJOR",
+              "cleanCodeAttribute": "CLEAR",
+              "impacts": "{MAINTAINABILITY=MEDIUM}",
+              "hasQuickFixes": true,
+              "textRange": {
+                "startLine": 76,
+                "endLine": 76
+              }
+            },
+            {
+              "ruleKey": "javascript:S7785",
+              "primaryMessage": "Prefer top-level await over using a promise chain.",
+              "severity": "MAJOR",
+              "cleanCodeAttribute": "CONVENTIONAL",
+              "impacts": "{MAINTAINABILITY=MEDIUM}",
+              "hasQuickFixes": false,
+              "textRange": {
+                "startLine": 397,
+                "endLine": 397
+              }
+            }
+          ],
+          "issueCount": 2,
+          "deprecationNotice": "analyze_code_snippet is deprecated and will be removed in a future release. Connect SonarQube for IDE for analyze_file_list, or enable Vortex analysis for run_advanced_code_analysis, for more accurate, cross-file results."
+        }
+      ],
+      "initializationRetryAttempted": false
+    }
+  ],
+  "after": [
+    {
+      "file": "AI/ai_mvp/src/email-mask.ts",
+      "isError": true,
+      "response": [
+        "Server initialization is taking longer than expected. Please try again in a moment."
+      ],
+      "initializationRetryAttempted": true
+    },
+    {
+      "file": "AI/ai_mvp/src/store.ts",
+      "isError": true,
+      "response": [
+        "Server initialization is taking longer than expected. Please try again in a moment."
+      ],
+      "initializationRetryAttempted": true
+    },
+    {
+      "file": "AI/ai_mvp/tools/question-check.ts",
+      "isError": false,
+      "response": [
+        {
+          "issues": [],
+          "issueCount": 0,
+          "deprecationNotice": "analyze_code_snippet is deprecated and will be removed in a future release. Connect SonarQube for IDE for analyze_file_list, or enable Vortex analysis for run_advanced_code_analysis, for more accurate, cross-file results."
+        }
+      ],
+      "initializationRetryAttempted": false
+    },
+    {
+      "file": "AI/ai_mvp/src/email-mask.ts",
+      "isError": true,
+      "response": [
+        "Server initialization is taking longer than expected. Please try again in a moment."
+      ],
+      "initializationRetryAttempted": true
+    },
+    {
+      "file": "AI/ai_mvp/src/store.ts",
+      "isError": true,
+      "response": [
+        "Server initialization is taking longer than expected. Please try again in a moment."
+      ],
+      "initializationRetryAttempted": true
+    },
+    {
+      "file": "backend/tools/source-revision.cjs",
+      "isError": true,
+      "response": [
+        "Server initialization is taking longer than expected. Please try again in a moment."
+      ],
+      "initializationRetryAttempted": true
+    },
+    {
+      "file": "backend/tools/intake-direct-check.cjs",
+      "isError": true,
+      "response": [
+        "Server initialization is taking longer than expected. Please try again in a moment."
+      ],
+      "initializationRetryAttempted": true
+    }
+  ],
+  "remaining": [
+    "Full changed-file reanalysis after engine initialization is healthy",
+    "Current branch analysis and hotspot review"
+  ],
+  "differential": {
+    "emailComparisons": 50000,
+    "questionComparisons": 30000,
+    "layerComparisons": 60000,
+    "differences": 0,
+    "mirroredEmailSha256": "37141b9e5d5e0d266cd3dc10e6663bce43ea8d2befd14389fd93701f8959d2ab",
+    "timings": [
+      {
+        "length": 10000,
+        "medianMs": 0.224
+      },
+      {
+        "length": 100000,
+        "medianMs": 2.471
+      },
+      {
+        "length": 1000000,
+        "medianMs": 24.035
+      }
+    ],
+    "timingNote": "Local five-run median; environment dependent, not a production latency guarantee"
+  },
+  "validatedBase": "3f35869",
+  "developIntegrated": true,
+  "mrPreparationQuery": {
+    "recordedAt": "2026-10-23T05:35:12.023918+00:00",
+    "branches": {
+      "projectKey": "S15P31D110",
+      "totalBranches": 1,
+      "branches": [
+        {
+          "name": "main",
+          "isMain": true,
+          "qualityGateStatus": "ERROR",
+          "analysisDate": "2026-10-22T16:07:57+0000",
+          "branchId": "ef627a4f-3c60-44b8-a233-5657eeac2f3a"
+        }
+      ]
+    },
+    "developHotspots": "HTTP 404"
+  }
+}
