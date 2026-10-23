@@ -96,3 +96,9 @@
 - 후보: openapi-typescript, orval, openapi-generator
 - 선정: `openapi-typescript` 7.13.0 (MIT). 백엔드 OpenAPI 명세에서 **타입만** 만들고 실행 코드는 만들지 않아, 토큰 갱신·재시도를 처리하는 기존 `apiRequest`를 그대로 쓴다. orval·openapi-generator는 요청 함수까지 만들어 우리 요청 모듈과 겹친다
 - 설치하지 않고 `pnpm dlx`로 버전을 고정해 실행한다(`frontend/scripts/generate-api-types.mjs`). 설치하면 워크스페이스 lockfile에서 백엔드 의존성(supports-color peer)까지 바뀌기 때문. 생성 파일은 `prettier@3.6.2`(pnpm dlx)로 저장소 `.prettierrc` 형식에 맞춘다
+
+## 메일 발송 — nodemailer, 로컬 수집기 Mailpit (2026-10-23, BE)
+
+- 후보: `nodemailer`, 메일 서비스 SDK(SES·SendGrid 등), 직접 SMTP 구현
+- 선정: `nodemailer` 10.0.16 (MIT-0, 의존성 없음, 타입 포함). 정의서가 알림을 이메일로 정했고 발송처가 아직 정해지지 않아, 어느 메일 서버든 `SMTP_URL` 하나로 붙는 SMTP 방식을 쓴다. 서비스 SDK는 그 서비스에 묶인다
+- 로컬은 `axllent/mailpit` v1.31.4 컨테이너(MIT)가 SMTP로 받아 웹 화면(http://localhost:8025)에 보여 준다. 실제 주소로 나가지 않아 개발 중 초대 메일을 안전하게 확인할 수 있다
