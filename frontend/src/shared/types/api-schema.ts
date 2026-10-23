@@ -68,6 +68,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/auth/accept-invite': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['AuthController_acceptInvite'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/me': {
     parameters: {
       query?: never;
@@ -142,6 +158,22 @@ export interface paths {
     get: operations['OrderPaymentsController_list'];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/orders/{orderNo}/payments/refund-complete': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['OrderPaymentsController_completeRefund'];
     delete?: never;
     options?: never;
     head?: never;
@@ -402,6 +434,70 @@ export interface paths {
     options?: never;
     head?: never;
     patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/users': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['AdminUsersController_list'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/users/invite': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['AdminUsersController_invite'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/users/{userId}/reinvite': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['AdminUsersController_reinvite'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/users/{userId}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch: operations['AdminUsersController_update'];
     trace?: never;
   };
   '/api/v1/quotes': {
@@ -805,6 +901,66 @@ export interface operations {
       };
       /** @description FORBIDDEN (X-Requested-With 헤더 없음) */
       403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  AuthController_acceptInvite: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @description 초대 메일 링크의 token */
+          token: string;
+          password: string;
+        };
+      };
+    };
+    responses: {
+      /** @description 계정 활성화. 로그인은 따로 (/auth/login) */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description VALIDATION_FAILED · TOKEN_INVALID (무효·만료·사용된 링크) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description RATE_LIMITED (reason: RATE_LIMIT) */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -1443,6 +1599,10 @@ export interface operations {
             | 'CANCELLED'
             | 'REJECTED';
           reason?: string;
+          itemNos?: string[];
+          /** @enum {string} */
+          fault?: 'COMPANY' | 'CUSTOMER';
+          remakeChargeKrw?: number;
           occurredAt?: unknown;
           source?: unknown;
         };
@@ -1487,7 +1647,7 @@ export interface operations {
           };
         };
       };
-      /** @description 적용됨. 고객은 RECEIVED·REVIEWING → CANCELLED, 운영자는 검토·제작 진행·반려(사유 필수)·취소(출력 전). 재제작 되돌림과 MES 경로는 아직 없음 */
+      /** @description 적용됨. 고객은 RECEIVED·REVIEWING → CANCELLED, 운영자는 검토·제작 진행·반려(사유 필수)·취소(출력 전)·재제작 되돌림(PRINTING·COMPLETED → QUEUED, 사유·fault 필수, itemNos 생략 = 전 품목, remakeChargeKrw는 CUSTOMER만). MES 경로는 아직 없음 */
       201: {
         headers: {
           /** @description 같은 Idempotency-Key 재요청이면 true (처음 응답을 그대로 돌려줌) */
@@ -1525,7 +1685,7 @@ export interface operations {
           };
         };
       };
-      /** @description VALIDATION_FAILED (반려 사유 없음 포함) */
+      /** @description VALIDATION_FAILED (반려·되돌림 사유, 되돌림 귀책 없음, 이 주문이 아닌 itemNos 포함) */
       400: {
         headers: {
           [name: string]: unknown;
@@ -1725,6 +1885,149 @@ export interface operations {
       };
     };
   };
+  OrderPaymentsController_completeRefund: {
+    parameters: {
+      query?: never;
+      header?: {
+        'Idempotency-Key'?: string;
+      };
+      path: {
+        orderNo: string;
+      };
+      cookie?: never;
+    };
+    /** @description 외부에서 완료한 전액 환불 기록. 환불 대기 주문의 실제 결제 금액과 같아야 함 */
+    requestBody: {
+      content: {
+        'application/json': {
+          amountKrw: number;
+          method: string;
+          /** Format: date-time */
+          refundedAt: string;
+          memo?: string;
+        };
+      };
+    };
+    responses: {
+      /** @description 환불 기록·REFUNDED·알림 대기를 함께 저장. 주문 상태는 유지 */
+      201: {
+        headers: {
+          /** @description 같은 키·요청의 최초 성공 응답을 재생하면 true */
+          'Idempotent-Replayed'?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            orderNo: string;
+            /** @enum {string} */
+            status:
+              | 'RECEIVED'
+              | 'REVIEWING'
+              | 'QUEUED'
+              | 'PRINTING'
+              | 'COMPLETED'
+              | 'SHIPPED'
+              | 'CANCELLED'
+              | 'REJECTED';
+            /** @enum {string} */
+            paymentStatus: 'REFUNDED';
+            currency: string;
+            amountKrw: number;
+            method: string;
+            /** Format: date-time */
+            refundedAt: string;
+            /** Format: date-time */
+            confirmedAt: string;
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED · PAYMENT_AMOUNT_MISMATCH */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description REFUND_NOT_PENDING · IDEMPOTENCY_KEY_REUSED · IDEMPOTENCY_KEY_IN_PROGRESS */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
   OrderPaymentsController_confirm: {
     parameters: {
       query?: never;
@@ -1736,7 +2039,7 @@ export interface operations {
       };
       cookie?: never;
     };
-    /** @description 운영자가 확인한 주문 대금. 현재 purpose ORDER만 구현 */
+    /** @description 운영자가 확인한 입금. purpose ORDER = 주문 대금(chargeAmount), REMAKE = 미납 재제작 추가 청구(공급가 + 부가세) */
     requestBody: {
       content: {
         'application/json': {
@@ -1748,13 +2051,13 @@ export interface operations {
            * @default ORDER
            * @enum {string}
            */
-          purpose?: 'ORDER';
+          purpose?: 'ORDER' | 'REMAKE';
           memo?: string;
         };
       };
     };
     responses: {
-      /** @description 결제 확인 기록. 주문 상태는 유지하고 결제 상태만 PAID로 변경 */
+      /** @description 결제 확인 기록. 주문 상태는 유지. ORDER는 결제 상태를 PAID로 바꾸고, REMAKE는 결제 상태를 바꾸지 않고 다음 PRINTING을 허용 */
       201: {
         headers: {
           /** @description 같은 키·요청의 최초 성공 응답을 재생하면 true */
@@ -4746,6 +5049,428 @@ export interface operations {
         };
       };
       /** @description REVIEW_ALREADY_RESOLVED */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  AdminUsersController_list: {
+    parameters: {
+      query?: {
+        size?: number;
+        page?: number;
+        status?: 'INVITED' | 'ACTIVE' | 'DISABLED';
+        role?: 'CUSTOMER' | 'OPERATOR' | 'ADMIN';
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description 사용자 목록 (탈퇴 계정 제외, 최신순) */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            items: {
+              publicId: string;
+              email: string;
+              name: string | null;
+              /** @enum {string} */
+              role: 'CUSTOMER' | 'OPERATOR' | 'ADMIN';
+              /** @enum {string} */
+              status: 'INVITED' | 'ACTIVE' | 'DISABLED';
+              /** Format: date-time */
+              createdAt: string;
+            }[];
+            page: number;
+            size: number;
+            total: number;
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  AdminUsersController_invite: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** Format: email */
+          email: string;
+          name?: string;
+          /**
+           * @default OPERATOR
+           * @enum {string}
+           */
+          role?: 'OPERATOR' | 'ADMIN';
+        };
+      };
+    };
+    responses: {
+      /** @description INVITED 계정 생성 + 초대 메일 (링크 7일). 메일 발송이 실패해도 201 → 재초대 */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            publicId: string;
+            email: string;
+            name: string | null;
+            /** @enum {string} */
+            role: 'CUSTOMER' | 'OPERATOR' | 'ADMIN';
+            /** @enum {string} */
+            status: 'INVITED' | 'ACTIVE' | 'DISABLED';
+            /** Format: date-time */
+            createdAt: string;
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description EMAIL_ALREADY_EXISTS */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  AdminUsersController_reinvite: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        userId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description 이전 링크 폐기 + 새 초대 메일 */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description INVALID_STATUS_TRANSITION */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  AdminUsersController_update: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        userId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /**
+           * @description OPERATOR ↔ ADMIN만. 고객 ↔ 직원은 409
+           * @enum {string}
+           */
+          role?: 'CUSTOMER' | 'OPERATOR' | 'ADMIN';
+          /**
+           * @description ACTIVE = 재활성화 (비밀번호 없는 초대 계정은 INVITED로)
+           * @enum {string}
+           */
+          status?: 'ACTIVE' | 'DISABLED';
+        };
+      };
+    };
+    responses: {
+      /** @description 바뀌면 대상의 토큰이 모두 무효 → 다음 요청부터 반영 (수락 전 계정의 역할만 바꾸면 초대 링크는 유지). 같은 값이면 그대로 */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            publicId: string;
+            email: string;
+            name: string | null;
+            /** @enum {string} */
+            role: 'CUSTOMER' | 'OPERATOR' | 'ADMIN';
+            /** @enum {string} */
+            status: 'INVITED' | 'ACTIVE' | 'DISABLED';
+            /** Format: date-time */
+            createdAt: string;
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description ROLE_CHANGE_NOT_ALLOWED · INVALID_STATUS_TRANSITION · LAST_ADMIN (자기 자신) */
       409: {
         headers: {
           [name: string]: unknown;

@@ -1,0 +1,42 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { createTransport, type Transporter } from 'nodemailer';
+import type { Env } from '../config/env';
+
+export type Mail = { to: string; subject: string; text: string };
+
+/** 메일 발송 (docs/api.md 8장 알림, docs/erd.md 5.3). 테스트는 이 클래스를 가짜로 바꿔 보낸 메일을 본다 */
+export abstract class Mailer {
+  abstract send(mail: Mail): Promise<void>;
+}
+
+@Injectable()
+export class SmtpMailer extends Mailer {
+  private readonly logger = new Logger(SmtpMailer.name);
+  private readonly transport: Transporter | null;
+  private readonly from: string;
+
+  constructor(config: ConfigService<Env, true>) {
+    super();
+    const url = config.get('SMTP_URL', { infer: true });
+    // 기본 시간 제한(연결 2분·무응답 10분)이면 SMTP가 막혔을 때 초대 요청이 그만큼 멈춘다
+    this.transport = url
+      ? createTransport({
+          url,
+          connectionTimeout: 10_000,
+          greetingTimeout: 10_000,
+          socketTimeout: 20_000,
+        })
+      : null;
+    this.from = config.get('MAIL_FROM', { infer: true });
+  }
+
+  async send(mail: Mail): Promise<void> {
+    if (!this.transport) {
+      // 링크에 토큰이 들어 있으므로 본문·수신자는 로그에 남기지 않는다
+      this.logger.warn(`SMTP_URL이 없어 메일을 보내지 않음: ${mail.subject}`);
+      return;
+    }
+    await this.transport.sendMail({ from: this.from, ...mail });
+  }
+}

@@ -14,6 +14,11 @@ export const envSchema = z.object({
   JWT_SECRET: z.string().min(32),
   // 리버스 프록시 홉 수. 0이면 X-Forwarded-For를 믿지 않음(직접 접속 IP). 배포 구성에 맞춰 인프라가 정함
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(0),
+  // 메일 링크에 넣을 프론트 주소. 운영은 인프라가 실제 도메인으로 정함
+  APP_ORIGIN: z.url().default('http://localhost:3001'),
+  // 예: smtp://127.0.0.1:1025 (로컬 Mailpit). 없으면 메일을 보내지 않고 경고만 남김
+  SMTP_URL: z.url().optional(),
+  MAIL_FROM: z.string().min(1).default('오리누 <no-reply@orinu.local>'),
   QWEN_BASE_URL: z.url().optional(),
   QWEN_API_KEY: z.string().optional(),
   QWEN_MODEL: z.string().min(1).max(100).default('qwen3.8-27b'),

@@ -24,7 +24,7 @@ export function RequireAuth({ children, roles }: RequireAuthProps) {
 
   useEffect(() => {
     if (status === 'guest') {
-      const { pathname, search } = window.location;
+      const { pathname, search } = globalThis.location;
       router.replace(loginHref(`${pathname}${search}`));
     } else if (status === 'authenticated' && user && !roleAllowed) {
       router.replace(homePathFor(user.role));

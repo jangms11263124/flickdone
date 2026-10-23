@@ -9,6 +9,7 @@ import { HealthModule } from './health/health.module';
 import { OrdersModule } from './orders/orders.module';
 import { PolicyModule } from './policy/policy.module';
 import { ReviewModule } from './review/review.module';
+import { UsersModule } from './users/users.module';
 
 @Module({
   imports: [
@@ -25,6 +26,7 @@ import { ReviewModule } from './review/review.module';
     OrdersModule.withAuth(),
     PolicyModule,
     ReviewModule,
+    UsersModule,
     AiIntakeModule,
   ],
 })

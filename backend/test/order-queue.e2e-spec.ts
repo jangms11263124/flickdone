@@ -690,19 +690,21 @@ describe('Jira 31 제작 대기 — 실제 공통 모듈·PostgreSQL·HTTP', () 
     async (status) => {
       const f = await fixture({ status });
       const before = await current(f);
-      const history = await events(f);
-      // 재제작 구현 전에는 담당 연결 지점에서 중단한다. 유효한 되돌림을 INVALID_STATUS_TRANSITION으로 확정하지 않는다.
-      expectError(
-        await send(f, {
-          toStatus: 'QUEUED',
-          reason: '재제작',
-          fault: 'COMPANY',
-        }),
-        500,
-        'INTERNAL_ERROR',
-      );
-      expect(await current(f)).toEqual(before);
-      expect(await events(f)).toEqual(history);
+      // 재제작 되돌림(Jira 128)은 최초 제작 시각을 다시 쓰지 않는다.
+      await send(f, {
+        toStatus: 'QUEUED',
+        reason: '재제작',
+        fault: 'COMPANY',
+      }).expect(201);
+      expect(await current(f)).toMatchObject({
+        status: 'QUEUED',
+        productionStartedAt: before.productionStartedAt,
+        remakeCount: before.remakeCount + 1,
+      });
+      expect((await events(f)).at(-1)).toMatchObject({
+        isRollback: true,
+        fault: 'COMPANY',
+      });
     },
   );
 });

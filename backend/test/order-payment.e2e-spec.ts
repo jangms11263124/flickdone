@@ -1,6 +1,10 @@
+import {
+  createOrderPaymentTestTools,
+  expectPaymentError as expectError,
+  orderPaymentMutationContractTests,
+} from './support/order-payment-test';
 import { randomUUID } from 'node:crypto';
-import { and, eq } from 'drizzle-orm';
-import type { Pool } from 'pg';
+import { eq } from 'drizzle-orm';
 import request from 'supertest';
 import {
   AccessTokenOrderAuthentication,
@@ -11,93 +15,34 @@ import {
   buildOpenApiDocument,
   errorResponseSchema,
 } from '../src/common/openapi';
-import { PG_POOL } from '../src/db/drizzle.module';
 import * as s from '../src/db/schema';
 import { orderPaymentResponseSchema } from '../src/orders/order-payment.schema';
-import { accountChangePatch } from './support/order-account-change';
 import {
   authenticatedOrder,
   createOrderAuthHarness,
   registerAndLogin,
   transition,
 } from './support/order-auth.fixture';
-import type {
-  AuthenticatedOrder,
-  OrderAuthHarness,
-} from './support/order-auth.fixture';
+import type { OrderAuthHarness } from './support/order-auth.fixture';
 
 let context: OrderAuthHarness;
-let pool: Pool;
 
 const body = () => ({
   amountKrw: 29700,
   method: 'BANK_TRANSFER',
   paidAt: '2026-10-20T01:30:00Z',
 });
-const url = (f: AuthenticatedOrder) =>
-  `/api/v1/orders/${f.orderNo}/payments/confirm`;
+
 const fixture = (role: 'OPERATOR' | 'ADMIN' = 'OPERATOR') =>
   authenticatedOrder(context, 'REVIEWING', role);
 
-function send(
-  f: AuthenticatedOrder,
-  command: unknown,
-  key?: string,
-  authorization = f.staff.authorization,
-) {
-  const pending = request(context.app.getHttpServer())
-    .post(url(f))
-    .set('Authorization', authorization)
-    .set('Content-Type', 'application/json')
-    .send(JSON.stringify(command) ?? '');
-  if (key !== undefined) pending.set('Idempotency-Key', key);
-  return pending;
-}
-
-function expectError(response: request.Response, status: number, code: string) {
-  expect(response.status).toBe(status);
-  expect(errorResponseSchema.parse(response.body).error.code).toBe(code);
-}
-
-async function state(f: AuthenticatedOrder) {
-  const [order] = await context.db
-    .select()
-    .from(s.orders)
-    .where(eq(s.orders.id, f.orderId));
-  const payments = await context.db
-    .select()
-    .from(s.payments)
-    .where(eq(s.payments.orderId, f.orderId));
-  const notifications = await context.db
-    .select()
-    .from(s.notifications)
-    .where(eq(s.notifications.orderId, f.orderId))
-    .orderBy(s.notifications.id);
-  const events = await context.db
-    .select()
-    .from(s.orderStatusEvents)
-    .where(eq(s.orderStatusEvents.orderId, f.orderId))
-    .orderBy(s.orderStatusEvents.seq);
-  return { order, payments, notifications, events };
-}
-
-async function keyRow(f: AuthenticatedOrder, key: string) {
-  return context.db
-    .select()
-    .from(s.idempotencyKeys)
-    .where(
-      and(
-        eq(s.idempotencyKeys.scopeId, f.staff.user.id),
-        eq(s.idempotencyKeys.key, key),
-      ),
-    );
-}
+const tools = createOrderPaymentTestTools(() => context, 'confirm');
+const { url, send, state, keyRows: keyRow } = tools;
 
 describe('Jira 99 수동 결제 확인 — 실제 JWT·PostgreSQL·HTTP', () => {
   beforeAll(async () => {
     context = await createOrderAuthHarness();
     context.app.useLogger(false);
-    pool = context.app.get<Pool>(PG_POOL);
   }, 30000);
 
   beforeEach(async () => {
@@ -223,7 +168,7 @@ describe('Jira 99 수동 결제 확인 — 실제 JWT·PostgreSQL·HTTP', () => 
     { ...body(), paidAt: '2026-02-30T01:30:00Z' },
     { ...body(), paidAt: '2026-10-20T01:30:00' },
     { ...body(), paidAt: null },
-    { ...body(), purpose: 'REMAKE' },
+    { ...body(), purpose: 'OTHER' },
     { ...body(), purpose: null },
     { ...body(), memo: 123 },
   ])(
@@ -452,33 +397,6 @@ describe('Jira 99 수동 결제 확인 — 실제 JWT·PostgreSQL·HTTP', () => 
     },
   );
 
-  it.each([
-    'DISABLED',
-    'INVITED',
-    'DELETED',
-    'TOKEN_CHANGED',
-    'ROLE_CHANGED',
-  ] as const)(
-    '계정 %s 변경 후 저장된 성공 응답도 재생하지 않는다',
-    async (change) => {
-      const f = await fixture();
-      const key = randomUUID();
-      await send(f, body(), key).expect(201);
-      const before = await state(f);
-      await context.db
-        .update(s.users)
-        .set(accountChangePatch(change, 'CUSTOMER'))
-        .where(eq(s.users.id, f.staff.user.id));
-      const response = await send(f, body(), key);
-      expectError(
-        response,
-        change === 'ROLE_CHANGED' ? 403 : 401,
-        change === 'ROLE_CHANGED' ? 'FORBIDDEN' : 'UNAUTHORIZED',
-      );
-      expect(await state(f)).toEqual(before);
-    },
-  );
-
   it('인증 후 쓰기 직전 강등되면 트랜잭션 안에서 차단한다', async () => {
     const f = await fixture();
     const before = await state(f);
@@ -501,42 +419,13 @@ describe('Jira 99 수동 결제 확인 — 실제 JWT·PostgreSQL·HTTP', () => 
     }
   });
 
-  it.each(['payments', 'orders', 'notifications', 'idempotency_keys'] as const)(
-    '%s 저장 실패는 결제·상태·알림을 롤백하고 동일 키 재시도를 허용한다',
-    async (table) => {
-      const f = await fixture();
-      const before = await state(f);
-      const key = randomUUID();
-      // 식별자는 위 고정 enum에서만 고른다. 비교 값은 트리거 인수로 전달한다.
-      const column = table === 'orders' ? 'id' : 'order_id';
-      const condition =
-        table === 'idempotency_keys'
-          ? "NEW.key = TG_ARGV[0] AND NEW.status = 'COMPLETED'"
-          : `NEW.${column}::text = TG_ARGV[0]`;
-      const event =
-        table === 'orders' || table === 'idempotency_keys'
-          ? 'UPDATE'
-          : 'INSERT';
-      const value = table === 'idempotency_keys' ? key : f.orderId;
-      await pool.query(
-        `CREATE FUNCTION payment_test_fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF ${condition} THEN RAISE EXCEPTION 'test write failure'; END IF; RETURN NEW; END $$`,
-      );
-      // orderId와 key는 테스트가 생성한 UUID 문자열만 사용한다.
-      await pool.query(
-        `CREATE TRIGGER payment_test_fail BEFORE ${event} ON ${table} FOR EACH ROW EXECUTE FUNCTION payment_test_fail('${value}')`,
-      );
-      try {
-        expectError(await send(f, body(), key), 500, 'INTERNAL_ERROR');
-        expect(await state(f)).toEqual(before);
-        expect(await keyRow(f, key)).toEqual([]);
-      } finally {
-        await pool.query(`DROP TRIGGER payment_test_fail ON ${table}`);
-        await pool.query('DROP FUNCTION payment_test_fail()');
-      }
-      await send(f, body(), key).expect(201);
-      expect((await state(f)).payments).toHaveLength(1);
-    },
-  );
+  orderPaymentMutationContractTests({
+    context: () => context,
+    fixture,
+    body,
+    tools,
+    kind: 'PAYMENT',
+  });
 
   it('실제 인증 어댑터와 OpenAPI 요청·응답·오류를 연결한다', () => {
     expect(context.app.get(OrderAuthentication)).toBeInstanceOf(

@@ -73,7 +73,7 @@ async function freePort() {
   return port;
 }
 async function stopServer() {
-  if (!child || child.exitCode !== null) {
+  if (child?.exitCode !== null) {
     child = undefined;
     return;
   }

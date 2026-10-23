@@ -15,6 +15,7 @@ import {
 } from '../src/orders/order-authentication';
 import type { OrderActor } from '../src/orders/order-authentication';
 import { orderCreatedResponseSchema } from '../src/orders/order-creation.schema';
+import { expectedDueDate } from '../src/orders/order-creation.service';
 import { OrdersModule } from '../src/orders/orders.module';
 import { createLocalTestDatabase } from './support/local-test-database';
 import { createOrderFixture } from './support/order-creation.fixture';
@@ -25,6 +26,10 @@ let context: Awaited<ReturnType<typeof createLocalTestDatabase>>;
 let app: INestApplication<App>;
 const sessions = new Map<string, OrderActor>();
 const unknownToken = new UnconfiguredOrderAuthentication();
+const kstDate = (at: Date) =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(at);
+// 재제작 납기가 휴일을 건너뛰는지 보려고 다음 날을 휴일로 둔다.
+const HOLIDAY = kstDate(new Date(Date.now() + 86400000));
 
 @Global()
 @Module({
@@ -106,6 +111,18 @@ function send(
   return key === undefined ? pending : pending.set('Idempotency-Key', key);
 }
 
+function confirmPayment(f: Fixture, body: Record<string, unknown> = {}) {
+  return request(app.getHttpServer())
+    .post(`/api/v1/orders/${f.order.orderNo}/payments/confirm`)
+    .set('Authorization', `Bearer ${f.operator.token}`)
+    .send({
+      amountKrw: f.order.totalKrw + f.order.vatKrw,
+      method: 'BANK_TRANSFER',
+      paidAt: '2026-10-03T02:00:00Z',
+      ...body,
+    });
+}
+
 /** 주문 행, 상태 이력, 이 시험이 만든 알림 */
 async function state(f: Fixture) {
   const { db } = context;
@@ -145,6 +162,9 @@ async function expectUnchanged(f: Fixture, run: () => Promise<void>) {
 describe('Jira 127 주문 제작·출고·취소·반려 전이', () => {
   beforeAll(async () => {
     context = await createLocalTestDatabase();
+    await context.db
+      .insert(s.policySettings)
+      .values({ key: 'CALENDAR', value: { holidays: [HOLIDAY] } });
     const module = await Test.createTestingModule({
       imports: [TestDatabaseModule, CommonModule, OrdersModule],
     })
@@ -180,19 +200,21 @@ describe('Jira 127 주문 제작·출고·취소·반려 전이', () => {
       });
     });
 
-    it.each([{ toStatus: 'REVIEWING' }, { toStatus: 'PRINTING' }, {}])(
-      '고객의 취소 외 요청 %j은 키·본문 검사보다 먼저 403',
-      async (body) => {
-        const f = await fixture();
-        await expectUnchanged(f, async () => {
-          expectError(
-            await send(f, body, f.customer.token, 'x'.repeat(129)),
-            403,
-            'FORBIDDEN',
-          );
-        });
-      },
-    );
+    it.each([
+      { toStatus: 'REVIEWING' },
+      { toStatus: 'PRINTING' },
+      { toStatus: 'QUEUED', reason: '재제작', fault: 'COMPANY' },
+      {},
+    ])('고객의 취소 외 요청 %j은 키·본문 검사보다 먼저 403', async (body) => {
+      const f = await fixture();
+      await expectUnchanged(f, async () => {
+        expectError(
+          await send(f, body, f.customer.token, 'x'.repeat(129)),
+          403,
+          'FORBIDDEN',
+        );
+      });
+    });
 
     it('고객이 남의 주문을 취소하면 404', async () => {
       const f = await fixture();
@@ -455,14 +477,7 @@ describe('Jira 127 주문 제작·출고·취소·반려 전이', () => {
         const f = await fixture({ status: 'REVIEWING', payment: 'UNPAID' });
         const [cancel, payment] = await Promise.all([
           send(f, { toStatus: 'CANCELLED' }),
-          request(app.getHttpServer())
-            .post(`/api/v1/orders/${f.order.orderNo}/payments/confirm`)
-            .set('Authorization', `Bearer ${f.operator.token}`)
-            .send({
-              amountKrw: f.order.totalKrw + f.order.vatKrw,
-              method: 'BANK_TRANSFER',
-              paidAt: '2026-10-03T02:00:00Z',
-            }),
+          confirmPayment(f),
         ]);
         expect(cancel.status).toBe(201);
         const payments = await context.db
@@ -546,6 +561,431 @@ describe('Jira 127 주문 제작·출고·취소·반려 전이', () => {
       await send(f, { toStatus: 'QUEUED' }).expect(201);
       await send(f, { toStatus: 'PRINTING' }, undefined, key).expect(201);
       expect((await state(f)).order?.status).toBe('PRINTING');
+    });
+  });
+
+  describe('Jira 128 되돌림·재제작', () => {
+    async function items(f: Fixture) {
+      return context.db
+        .select()
+        .from(s.orderItems)
+        .where(eq(s.orderItems.orderId, f.order.id))
+        .orderBy(s.orderItems.itemNo);
+    }
+    async function bothItems(f: Fixture) {
+      const [first, second] = await items(f);
+      if (!first || !second) throw new Error('fixture 품목 2개가 필요합니다');
+      return [first, second] as const;
+    }
+    function rollback(f: Fixture, body: Record<string, unknown>, key?: string) {
+      return send(
+        f,
+        { toStatus: 'QUEUED', reason: '출력 실패', ...body },
+        undefined,
+        key,
+      );
+    }
+    const remakeDueDate = (days: number) =>
+      expectedDueDate(kstDate(new Date()), days, [HOLIDAY]);
+    const dateOf = (value: Date | null | undefined) =>
+      value?.toISOString().slice(0, 10);
+    const templates = async (f: Fixture) =>
+      (await state(f)).mails.map((mail) => mail.template).sort();
+
+    describe('검사', () => {
+      it.each(['other', 'missing'] as const)(
+        'itemNos에 이 주문의 품목이 아닌 번호(%s)가 있으면 키·본문 검사보다 먼저 400',
+        async (kind) => {
+          const f = await fixture({ status: 'PRINTING' });
+          const [own] = await bothItems(f);
+          const foreign =
+            kind === 'other'
+              ? (await bothItems(await fixture()))[0].itemNo
+              : 'ORD-000000-0000-01';
+          await expectUnchanged(f, async () => {
+            const response = await rollback(
+              f,
+              { fault: 'COMPANY', itemNos: [own.itemNo, foreign] },
+              'x'.repeat(129),
+            );
+            expectError(response, 400, 'VALIDATION_FAILED');
+            expect(response.body as unknown).toMatchObject({
+              error: { details: { fields: [{ path: 'itemNos' }] } },
+            });
+          });
+        },
+      );
+
+      it.each([
+        [{ fault: 'COMPANY', remakeChargeKrw: 1000 }, 'remakeChargeKrw'],
+        [{ fault: 'CUSTOMER', remakeChargeKrw: -1 }, 'remakeChargeKrw'],
+        [{ fault: 'CUSTOMER', remakeChargeKrw: 10.5 }, 'remakeChargeKrw'],
+        [{ fault: 'COMPANY', itemNos: [] }, 'itemNos'],
+        [{ fault: 'OTHER' }, 'fault'],
+        [{ fault: 'COMPANY', reason: '  ' }, 'reason'],
+        [{ reason: '출력 실패' }, 'fault'],
+      ] as const)('되돌림 요청 %j는 400 (%s)', async (body, path) => {
+        const f = await fixture({ status: 'PRINTING' });
+        await expectUnchanged(f, async () => {
+          const response = await rollback(f, body);
+          expectError(response, 400, 'VALIDATION_FAILED');
+          expect(response.body as unknown).toMatchObject({
+            error: {
+              details: {
+                fields: expect.arrayContaining([
+                  expect.objectContaining({ path }),
+                ]) as unknown,
+              },
+            },
+          });
+        });
+      });
+
+      it('되돌림 품목 번호가 겹치면 400', async () => {
+        const f = await fixture({ status: 'PRINTING' });
+        const [first] = await bothItems(f);
+        await expectUnchanged(f, async () => {
+          expectError(
+            await rollback(f, {
+              fault: 'COMPANY',
+              itemNos: [first.itemNo, first.itemNo],
+            }),
+            400,
+            'VALIDATION_FAILED',
+          );
+        });
+      });
+    });
+
+    describe('회사 귀책', () => {
+      it.each([
+        ['PRINTING', 'OPERATOR'],
+        ['COMPLETED', 'ADMIN'],
+      ] as const)(
+        '%s → QUEUED(%s)는 재제작 횟수만 늘리고 청구·납기·알림이 없다',
+        async (status, role) => {
+          const f = await fixture({ status, role });
+          const response = await rollback(f, {
+            fault: 'COMPANY',
+            reason: '  레진 오염  ',
+          });
+          expect(response.status).toBe(201);
+          expect(response.body as unknown).toMatchObject({
+            fromStatus: status,
+            toStatus: 'QUEUED',
+            applied: true,
+          });
+          const { order, history, mails } = await state(f);
+          expect(order).toMatchObject({
+            status: 'QUEUED',
+            remakeCount: 1,
+            remakeChargeKrw: 0,
+            remakeChargeVatKrw: 0,
+            printingStartedAt: f.order.printingStartedAt,
+            productionStartedAt: f.order.productionStartedAt,
+          });
+          expect(history.at(-1)).toMatchObject({
+            isRollback: true,
+            fault: 'COMPANY',
+            reason: '레진 오염',
+            rollbackItemNos: null,
+            remakeChargeKrw: null,
+            remakeDueDate: null,
+            actorType: 'OPERATOR',
+          });
+          expect((await items(f)).map((item) => item.remakeCount)).toEqual([
+            1, 1,
+          ]);
+          expect(mails).toHaveLength(0);
+        },
+      );
+
+      it('itemNos를 주면 그 품목만 재제작 횟수가 늘어난다', async () => {
+        const f = await fixture({ status: 'COMPLETED' });
+        const [, second] = await bothItems(f);
+        await rollback(f, {
+          fault: 'COMPANY',
+          itemNos: [second.itemNo],
+        }).expect(201);
+        expect((await items(f)).map((item) => item.remakeCount)).toEqual([
+          0, 1,
+        ]);
+        expect((await state(f)).history.at(-1)?.rollbackItemNos).toEqual([
+          second.itemNo,
+        ]);
+      });
+
+      it('이전 고객 귀책 청구가 미납이면 회사 귀책으로 되돌려도 출력할 수 없다', async () => {
+        const f = await fixture({ status: 'PRINTING' });
+        await context.db
+          .update(s.orders)
+          .set({ remakeChargeKrw: 1000, remakeChargeVatKrw: 100 })
+          .where(eq(s.orders.id, f.order.id));
+        await rollback(f, { fault: 'COMPANY' }).expect(201);
+        const response = await send(f, { toStatus: 'PRINTING' });
+        expectError(response, 409, 'PAYMENT_REQUIRED');
+        expect(response.body as unknown).toMatchObject({
+          error: { details: { reason: 'REMAKE_CHARGE' } },
+        });
+      });
+    });
+
+    describe('고객 귀책', () => {
+      it('청구액을 생략하면 재제작 품목 합계로 청구하고 부가세·새 납기·안내 알림을 남긴다', async () => {
+        const f = await fixture({ status: 'PRINTING' });
+        const charge = (await items(f)).reduce(
+          (sum, item) => sum + item.lineTotalKrw,
+          0,
+        );
+        await rollback(f, { fault: 'CUSTOMER' }).expect(201);
+        const { order, history, mails } = await state(f);
+        const event = history.at(-1);
+        expect(order).toMatchObject({
+          status: 'QUEUED',
+          remakeCount: 1,
+          remakeChargeKrw: charge,
+          remakeChargeVatKrw: Math.round(charge * 0.1),
+        });
+        expect(event).toMatchObject({
+          isRollback: true,
+          fault: 'CUSTOMER',
+          remakeChargeKrw: charge,
+        });
+        expect(dateOf(event?.remakeDueDate)).toBe(remakeDueDate(5));
+        expect(mails).toEqual([
+          expect.objectContaining({
+            template: 'ORDER_REMAKE_CHARGE',
+            recipientEmail: f.customer.email,
+            dedupeKey: `REMAKE_CHARGE:${f.order.id}:${event?.seq}`,
+            status: 'PENDING',
+          }),
+        ]);
+      });
+
+      it.each([
+        [12345, 1235],
+        [0, 0],
+      ])(
+        '청구액 %d원이면 부가세는 %d원(원 단위 반올림), 미납이 없을 때만 바로 출력',
+        async (charge, vat) => {
+          const f = await fixture({ status: 'PRINTING' });
+          await rollback(f, {
+            fault: 'CUSTOMER',
+            remakeChargeKrw: charge,
+          }).expect(201);
+          expect((await state(f)).order).toMatchObject({
+            remakeChargeKrw: charge,
+            remakeChargeVatKrw: vat,
+          });
+          await send(f, { toStatus: 'PRINTING' }).expect(charge ? 409 : 201);
+        },
+      );
+
+      it.each([
+        ['한 품목', 5],
+        ['전 품목', 8],
+      ] as const)(
+        '%s 재제작의 새 납기는 그 품목들의 납기 일수 중 최대(%d영업일)로 휴일을 건너뛴다',
+        async (scope, days) => {
+          const f = await fixture({ status: 'PRINTING' });
+          const [first, second] = await bothItems(f);
+          await context.db
+            .update(s.quoteRevisionItems)
+            .set({ leadTimeBusinessDays: 8 })
+            .where(eq(s.quoteRevisionItems.id, second.quoteRevisionItemId));
+          await rollback(f, {
+            fault: 'CUSTOMER',
+            ...(scope === '한 품목' ? { itemNos: [first.itemNo] } : {}),
+          }).expect(201);
+          expect(dateOf((await state(f)).history.at(-1)?.remakeDueDate)).toBe(
+            remakeDueDate(days),
+          );
+        },
+      );
+
+      it('입금 확인 전에는 출력을 막고, 두 번째 청구는 누계에 더한다', async () => {
+        const f = await fixture({ status: 'PRINTING' });
+        await rollback(f, { fault: 'CUSTOMER', remakeChargeKrw: 1000 }).expect(
+          201,
+        );
+        expectError(
+          await send(f, { toStatus: 'PRINTING' }),
+          409,
+          'PAYMENT_REQUIRED',
+        );
+        expectError(
+          await confirmPayment(f, { purpose: 'REMAKE', amountKrw: 1000 }),
+          400,
+          'PAYMENT_AMOUNT_MISMATCH',
+        );
+        await confirmPayment(f, { purpose: 'REMAKE', amountKrw: 1100 }).expect(
+          201,
+        );
+        await send(f, { toStatus: 'PRINTING' }).expect(201);
+        const paid = await state(f);
+        expect(paid.order).toMatchObject({
+          status: 'PRINTING',
+          paymentStatus: 'PAID',
+          printingStartedAt: f.order.printingStartedAt,
+        });
+        // 재출력은 첫 PRINTING이 아니므로 알리지 않는다.
+        expect(await templates(f)).toEqual([
+          'ORDER_REMAKE_CHARGE',
+          'REMAKE_PAYMENT_CONFIRMED',
+        ]);
+        const remakePayments = await context.db
+          .select()
+          .from(s.payments)
+          .where(eq(s.payments.orderId, f.order.id));
+        expect(remakePayments).toEqual([
+          expect.objectContaining({
+            kind: 'PAYMENT',
+            purpose: 'REMAKE',
+            status: 'SUCCEEDED',
+            amountKrw: 1100,
+          }),
+        ]);
+
+        await rollback(f, { fault: 'CUSTOMER', remakeChargeKrw: 2000 }).expect(
+          201,
+        );
+        expect((await state(f)).order).toMatchObject({
+          remakeCount: 2,
+          remakeChargeKrw: 3000,
+          remakeChargeVatKrw: 300,
+        });
+        await confirmPayment(f, { purpose: 'REMAKE', amountKrw: 2200 }).expect(
+          201,
+        );
+        expectError(
+          await confirmPayment(f, { purpose: 'REMAKE', amountKrw: 2200 }),
+          409,
+          'PAYMENT_ALREADY_CONFIRMED',
+        );
+        await send(f, { toStatus: 'PRINTING' }).expect(201);
+      });
+
+      it('미납 청구가 없는 주문의 재제작 입금 확인은 409', async () => {
+        const f = await fixture({ status: 'QUEUED' });
+        expectError(
+          await confirmPayment(f, { purpose: 'REMAKE', amountKrw: 1100 }),
+          409,
+          'PAYMENT_ALREADY_CONFIRMED',
+        );
+      });
+
+      it('취소된 주문은 미납 청구가 남아 있어도 재제작 입금을 확인하지 않는다', async () => {
+        const f = await fixture({ status: 'CANCELLED' });
+        await context.db
+          .update(s.orders)
+          .set({ remakeChargeKrw: 1000, remakeChargeVatKrw: 100 })
+          .where(eq(s.orders.id, f.order.id));
+        expectError(
+          await confirmPayment(f, { purpose: 'REMAKE', amountKrw: 1100 }),
+          409,
+          'INVALID_STATUS_TRANSITION',
+        );
+      });
+    });
+
+    describe('완료 알림', () => {
+      it('완료 뒤 재제작한 주문은 다시 완료해도 알리지 않는다', async () => {
+        const f = await fixture({ status: 'QUEUED' });
+        for (const toStatus of ['PRINTING', 'COMPLETED'] as const)
+          await send(f, { toStatus }).expect(201);
+        await rollback(f, { fault: 'COMPANY' }).expect(201);
+        for (const toStatus of ['PRINTING', 'COMPLETED'] as const)
+          await send(f, { toStatus }).expect(201);
+        expect(await templates(f)).toEqual([
+          'ORDER_COMPLETED',
+          'ORDER_PRINTING',
+        ]);
+      });
+
+      it('완료 전에 되돌린 주문의 첫 완료는 알린다', async () => {
+        const f = await fixture({ status: 'QUEUED' });
+        await send(f, { toStatus: 'PRINTING' }).expect(201);
+        await rollback(f, { fault: 'COMPANY' }).expect(201);
+        for (const toStatus of ['PRINTING', 'COMPLETED'] as const)
+          await send(f, { toStatus }).expect(201);
+        expect(await templates(f)).toEqual([
+          'ORDER_COMPLETED',
+          'ORDER_PRINTING',
+        ]);
+      });
+    });
+
+    describe('멱등성·동시성', () => {
+      it('사유·귀책 누락 400은 키에 저장하지 않아 같은 키로 고쳐 보낼 수 있다', async () => {
+        const f = await fixture({ status: 'PRINTING' });
+        const key = randomUUID();
+        expectError(
+          await rollback(f, { reason: '출력 실패' }, key),
+          400,
+          'VALIDATION_FAILED',
+        );
+        await rollback(f, { fault: 'COMPANY' }, key).expect(201);
+      });
+
+      it('같은 키로 다시 보낸 되돌림은 횟수·청구를 두 번 늘리지 않는다', async () => {
+        const f = await fixture({ status: 'PRINTING' });
+        const key = randomUUID();
+        const body = { fault: 'CUSTOMER', remakeChargeKrw: 500 };
+        const first = await rollback(f, body, key);
+        expect(first.status).toBe(201);
+        const again = await rollback(f, body, key);
+        expect(again.headers['idempotent-replayed']).toBe('true');
+        expect(again.body).toEqual(first.body);
+        expect((await state(f)).order).toMatchObject({
+          remakeCount: 1,
+          remakeChargeKrw: 500,
+        });
+        expect((await items(f)).map((item) => item.remakeCount)).toEqual([
+          1, 1,
+        ]);
+      });
+
+      it('동시에 온 되돌림 두 건은 한 번만 적용한다', async () => {
+        const f = await fixture({ status: 'PRINTING' });
+        const responses = await Promise.all([
+          rollback(f, { fault: 'CUSTOMER', remakeChargeKrw: 500 }),
+          rollback(f, { fault: 'CUSTOMER', remakeChargeKrw: 500 }),
+        ]);
+        expect(responses.map((r) => r.status).sort()).toEqual([200, 201]);
+        expect((await state(f)).order).toMatchObject({
+          remakeCount: 1,
+          remakeChargeKrw: 500,
+        });
+      });
+
+      it('재제작 입금 확인과 출력 시작이 동시에 와도 입금 전에 출력하지 않는다', async () => {
+        for (let round = 0; round < 3; round++) {
+          const f = await fixture({ status: 'PRINTING' });
+          await rollback(f, {
+            fault: 'CUSTOMER',
+            remakeChargeKrw: 1000,
+          }).expect(201);
+          const [payment, printing] = await Promise.all([
+            confirmPayment(f, { purpose: 'REMAKE', amountKrw: 1100 }),
+            send(f, { toStatus: 'PRINTING' }),
+          ]);
+          expect(payment.status).toBe(201);
+          const { order, history } = await state(f);
+          if (printing.status === 201) {
+            const [paidRow] = await context.db
+              .select()
+              .from(s.payments)
+              .where(eq(s.payments.orderId, f.order.id));
+            expect(paidRow?.createdAt.getTime()).toBeLessThanOrEqual(
+              history.at(-1)?.recordedAt.getTime() ?? 0,
+            );
+            expect(order?.status).toBe('PRINTING');
+          } else {
+            expectError(printing, 409, 'PAYMENT_REQUIRED');
+            expect(order?.status).toBe('QUEUED');
+          }
+        }
+      });
     });
   });
 });

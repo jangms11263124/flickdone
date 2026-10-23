@@ -236,6 +236,9 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 
 초대 토큰 + 비밀번호 → `INVITED` 계정만 `ACTIVE`가 된다. 토큰이 무효·만료·사용됨이거나 계정이 `INVITED`가 아니면 `400 TOKEN_INVALID`.
 
+- 요청 `{ token, password }` (비밀번호 8~128자). 응답 `204`. 로그인은 따로 한다(쿠키를 쓰지 않아 CSRF 헤더 불필요)
+- 호출 제한: IP당 1시간 10회
+
 ### `POST /auth/password-reset` — 비밀번호 재설정 (P1)
 
 - **재설정 메일 요청**: 이메일이 있든 없든 같은 `202`. 실제 발송은 `ACTIVE` 계정에만, 이메일당 시간당 3번까지
@@ -965,6 +968,14 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 
 처리: `payments`에 `REFUND` 행 추가, `paymentStatus`를 `REFUNDED`로, 환불 완료 알림.
 
+**구현 계약 (S15P31D110-148)**: OPERATOR·ADMIN만 기록한다. 실제 성공한 `ORDER` 대금(부가세 포함)과 비교하며, `payments`의 `REFUND / ORDER / MANUAL / SUCCEEDED` 행·주문의 결제 상태·알림 대기를 한 트랜잭션으로 저장한다. 주문의 취소·반려 상태와 상태 이력은 유지한다. 실제 계좌 환불이나 이메일 발송을 이 요청에서 수행하지 않는다.
+
+`method`는 앞뒤 공백 제거 후 1~40자, `amountKrw`는 양의 안전한 정수, `refundedAt`은 UTC ISO 시각이다. `memo`는 선택 문자열이다. 결제 기록이 없거나 중복·통화 불일치·안전하지 않은 금액 등으로 실제 결제액을 확인할 수 없으면 변경 없이 `500 INTERNAL_ERROR`로 중단한다.
+
+**응답 `201`**: `orderNo`, `status`(기존 주문 상태), `paymentStatus: REFUNDED`, `currency`, `amountKrw`, `method`, `refundedAt`(운영자 입력 환불 시각), `confirmedAt`(서버 기록 시각).
+
+`Idempotency-Key`는 선택이지만 재시도에 권장한다. 같은 사용자·키·본문은 최초 응답을 재생하고 `Idempotent-Replayed: true`를 반환한다. 같은 키의 다른 본문은 `409 IDEMPOTENCY_KEY_REUSED`다. 다른 키·다른 운영자·키 생략 요청도 주문 행 잠금과 최신 결제 상태 검사로 중복 환불 기록을 방지한다. 저장 중 실패하면 환불 기록·결제 상태·알림을 함께 롤백한다.
+
 **에러**: `409 REFUND_NOT_PENDING` (`REFUND_REQUESTED`가 아님) · `400 PAYMENT_AMOUNT_MISMATCH` (결제 금액과 다름)
 
 ### 외부 시스템 토큰 — `/admin/service-clients`
@@ -1056,9 +1067,17 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 
 초대 메일을 보내고 계정을 `INVITED`로 만든다. 이미 있는 이메일이면 `409 EMAIL_ALREADY_EXISTS`.
 
+- 요청 `{ email, name?, role? }`. `role`은 `OPERATOR`(기본)·`ADMIN`. 응답 `201` + 사용자
+- 메일 링크 `{프론트}/accept-invite?token=…`, 7일 동안 유효. 발송이 실패해도 `201`이고 관리자가 재초대한다
+- 첫 관리자는 서버에서 `admin:invite` 스크립트로 초대한다 (backend/README.md)
+
+### `GET /admin/users` — 사용자 목록
+
+`role`·`status`로 거를 수 있다. 탈퇴 계정은 빼고 최신순. 항목 `{ publicId, email, name, role, status, createdAt }`.
+
 ### `POST /admin/users/{userId}/reinvite` — 초대 재발송
 
-`INVITED`일 때만, 아니면 `409 INVALID_STATUS_TRANSITION`. 기존 초대 토큰을 폐기하고 새로 발급해 커밋 후 바로 메일을 보낸다.
+`INVITED`일 때만, 아니면 `409 INVALID_STATUS_TRANSITION`. 기존 초대 토큰을 폐기하고 새로 발급해 커밋 후 바로 메일을 보낸다. 응답 `204`.
 
 ### `PATCH /admin/users/{userId}` — 역할·상태 변경
 
@@ -1070,6 +1089,8 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 
 - 바뀌면 `tokenVersion` +1, refresh 토큰과 쓰지 않은 초대·재설정 토큰을 전부 폐기. 예외: 수락 전 `INVITED` 계정의 역할만 바꿀 때는 초대 토큰 유지
 - 자기 자신이나 마지막 활성 관리자는 바꿀 수 없다 (`409 LAST_ADMIN`). 확인 전에 활성 관리자 행 전체를 잠가 두 관리자의 동시 변경도 막는다
+- 요청 `{ role?, status? }` (하나 이상, `status`는 `ACTIVE`·`DISABLED`). 응답 `200` + 사용자. 지금과 같은 값이면 아무것도 바꾸지 않는다
+- `INVITED` 계정을 `ACTIVE`로 바로 바꿀 수 없다 (`409 INVALID_STATUS_TRANSITION`, 초대 수락으로만)
 
 ## 10. 기타
 

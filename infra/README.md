@@ -3,6 +3,7 @@
 프로젝트 루트의 `.env`와 `infra/docker-compose.yml`을 공통으로 사용합니다.
 현재 구성은 PostgreSQL 17 + pgvector 0.8.7이며, DB 접속 기본 포트는 5433입니다.
 기업 DB 버전이 확인되면 호환성을 검토합니다.
+메일 수집기 Mailpit(SMTP 1025)도 함께 뜹니다. 백엔드가 보낸 메일(초대 등)은 http://localhost:8025 에서 봅니다.
 
 테이블·관계·인덱스 설계는 [ERD 설계서](../docs/erd.md), 주문 조회·이메일 접두어 인덱스(`0005_order_query_indexes`·`0006_email_prefix_index`)의 적용·확인은 [백엔드 마이그레이션 안내](../backend/README.md#주문-조회-인덱스-적용)를 따릅니다.
 

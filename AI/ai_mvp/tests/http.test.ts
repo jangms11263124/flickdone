@@ -6,6 +6,80 @@ import { IntakeService } from '../src/service.js';
 import { Store } from '../src/store.js';
 import { FakeProvider, extraction, rawItem } from './helpers.js';
 
+test('HTTP dispatch keeps validation precedence and rejects invalid requests without changing a draft', async (t) => {
+  const store = new Store(':memory:');
+  const provider = new FakeProvider();
+  const service = new IntakeService(store, provider);
+  const draft = service.create([demoFiles[0]]);
+  const server = makeServer(service);
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  t.after(async () => {
+    await new Promise<void>((done) => server.close(() => done()));
+    store.close();
+  });
+  const address = server.address();
+  assert.ok(address && typeof address !== 'string');
+  const root = `http://127.0.0.1:${address.port}/api/v1/quotes/${draft.quoteNo}`;
+  const cases = [
+    [
+      'POST',
+      'interpret',
+      { text: '회색', answerQuestionIds: [1] },
+      400,
+      'VALIDATION_FAILED',
+    ],
+    ['POST', 'apply-suggestion', {}, 400, 'VALIDATION_FAILED'],
+    [
+      'POST',
+      'apply-suggestion',
+      { interpretationId: 'old' },
+      409,
+      'SUGGESTION_STALE',
+    ],
+    [
+      'POST',
+      'candidates/missing/bind',
+      { fileId: 'unknown' },
+      400,
+      'FILE_NOT_ATTACHED',
+    ],
+    [
+      'POST',
+      'candidates/missing/bind',
+      { fileId: demoFiles[0].fileId, targetItemNo: 0 },
+      400,
+      'FILE_NOT_ATTACHED',
+    ],
+    ['POST', 'conflicts/missing/resolve', {}, 400, 'OPTION_INVALID'],
+    ['PATCH', 'items/1', { options: [] }, 400, 'VALIDATION_FAILED'],
+    ['POST', 'items', {}, 400, 'VALIDATION_FAILED'],
+    ['DELETE', 'items/99', {}, 404, 'NOT_FOUND'],
+    ['PATCH', '', { requestedDueDate: 1 }, 400, 'VALIDATION_FAILED'],
+    ['POST', 'spec', {}, 400, 'VALIDATION_FAILED'],
+    // A stale upload must be rejected before attempting to parse invalid PDF data.
+    [
+      'POST',
+      'spec',
+      { baseDraftVersion: 2, fileName: 'broken.pdf', dataBase64: 'invalid' },
+      409,
+      'DRAFT_VERSION_CHANGED',
+    ],
+    ['POST', 'unknown', {}, 404, 'NOT_FOUND'],
+    ['POST', 'unknown', { baseDraftVersion: 0 }, 400, 'VALIDATION_FAILED'],
+  ] as const;
+  for (const [method, action, input, status, code] of cases) {
+    const response = await fetch(root + (action ? `/${action}` : ''), {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ baseDraftVersion: 1, ...input }),
+    });
+    assert.equal(response.status, status, `${method} ${action}`);
+    assert.deepEqual((await response.json()).error.code, code);
+    assert.deepEqual(store.get(draft.quoteNo), draft);
+  }
+  assert.equal(provider.calls, 0);
+});
+
 test('HTTP flow: create → interpret → accept → manual edit → reload', async (t) => {
   const store = new Store(':memory:');
   const provider = new FakeProvider([
@@ -182,13 +256,14 @@ test('HTTP: fileless proposal → explicit file binding → conflict choice → 
     })
   ).json()) as Draft;
   assert.equal(draft.items[0].materialCode, 'STD_GREY');
-  draft = (await (
+  const accepted = (await (
     await request(path + '/apply-suggestion', {
       baseDraftVersion: draft.draftVersion,
       interpretationId: draft.pending!.interpretationId,
     })
   ).json()) as Draft;
   const loaded = (await (await request(path)).json()) as Draft;
+  assert.deepEqual(loaded, accepted);
   assert.equal(loaded.items[0].materialCode, 'CLEAR');
   assert.deepEqual(loaded.items[0].finishCodes, []);
   assert.equal(loaded.items[0].quantity, 2);

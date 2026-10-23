@@ -1,3 +1,4 @@
+import { assertActiveActor } from '../auth/auth.guard';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { Db } from '../db/drizzle.module';
@@ -33,25 +34,10 @@ import {
 
 export type { OrderCreated } from './order-creation.schema';
 
-type Account = typeof users.$inferSelect;
 type Revision = typeof quoteRevisions.$inferSelect;
 type RevisionItem = typeof quoteRevisionItems.$inferSelect;
 type UploadedFile = typeof uploadedFiles.$inferSelect;
 type MeshAnalysis = typeof meshAnalyses.$inferSelect;
-
-function assertActiveActor(
-  account: Account | undefined,
-  actor: OrderActor,
-): asserts account is Account {
-  if (
-    account?.status !== 'ACTIVE' ||
-    account.deletedAt ||
-    account.role !== actor.role ||
-    account.tokenVersion !== actor.tokenVersion
-  ) {
-    fail(HttpStatus.UNAUTHORIZED, 'UNAUTHORIZED');
-  }
-}
 
 // 기존 문자열 정렬 순서를 보존하고 실행 환경의 로케일에 의존하지 않는다.
 function compareText(left: string, right: string): number {

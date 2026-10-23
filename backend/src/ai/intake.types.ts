@@ -1,6 +1,5 @@
 import { findKeywords } from './intake-keywords';
 import { z } from 'zod';
-
 export const PROMPT_VERSION = 'intake-r5-be-diag-ctx-r1';
 export type Fields = {
   materialCode?: string;
@@ -21,21 +20,38 @@ export type IntakeInput = {
     itemNo: number;
     fileName: string;
     fileRef: string; // 서버가 조회한 public ID. 모델이 발급하지 않는다.
-    bboxMm?: { x: number; y: number; z: number };
+    bboxMm?: {
+      x: number;
+      y: number;
+      z: number;
+    };
     current: Options;
   }[];
-  history: { round: number; questions: string[]; answer: string }[];
+  history: {
+    round: number;
+    questions: string[];
+    answer: string;
+  }[];
   materials: {
     code: string;
     name: string;
     layerHeightsMm: number[];
     allowedFinishCodes: string[]; // 12.2에 추가: DB의 허용 관계
   }[];
-  finishes: { code: string; name: string }[];
-  keywords: { caution: string[]; prohibited: string[] };
+  finishes: {
+    code: string;
+    name: string;
+  }[];
+  keywords: {
+    caution: string[];
+    prohibited: string[];
+  };
   keywordTexts?: string[]; // 백엔드 메모·미지원 옵션 원문. 키워드 재검사용이며 모델 지시가 아니다.
 };
-export type Choice = { label: string; fields: Partial<Options> };
+export type Choice = {
+  label: string;
+  fields: Partial<Options>;
+};
 export type Conflict = {
   itemNo?: number;
   field: string;
@@ -43,11 +59,27 @@ export type Conflict = {
   options: string[]; // 팀 12.2 계약 유지
   choices: Choice[]; // 추가: 버튼 선택 후 고객 PATCH에 보낼 값
 };
-export type Evidence = Record<string, { quote: string; page?: number }>;
+export type Evidence = Record<
+  string,
+  {
+    quote: string;
+    page?: number;
+  }
+>;
 export type Proposal = {
-  items: { itemNo: number; fields: Fields; evidence: Evidence }[];
-  common: { requestedDueDate?: string; evidence: Evidence };
-  missing: { itemNo: number; field: 'quantity' | 'materialCode' }[];
+  items: {
+    itemNo: number;
+    fields: Fields;
+    evidence: Evidence;
+  }[];
+  common: {
+    requestedDueDate?: string;
+    evidence: Evidence;
+  };
+  missing: {
+    itemNo: number;
+    field: 'quantity' | 'materialCode';
+  }[];
   conflicts: Conflict[];
   questions: string[];
   flaggedKeywords: string[];
@@ -58,7 +90,6 @@ export type Proposal = {
     evidence: Evidence;
   }[];
 };
-
 const nullableText = z.string().max(4000).nullable();
 const field = z.enum([
   'material',
@@ -152,7 +183,6 @@ export abstract class IntakeProvider {
     latencyMs: number;
   }>;
 }
-
 export function emptyProposal(input: IntakeInput): Proposal {
   return {
     items: [],
@@ -160,12 +190,12 @@ export function emptyProposal(input: IntakeInput): Proposal {
     conflicts: [],
     questions: [],
     missing: input.items.flatMap((item) => [
-      ...(!item.current.materialCode
-        ? [{ itemNo: item.itemNo, field: 'materialCode' as const }]
-        : []),
-      ...(!item.current.quantity
-        ? [{ itemNo: item.itemNo, field: 'quantity' as const }]
-        : []),
+      ...(item.current.materialCode
+        ? []
+        : [{ itemNo: item.itemNo, field: 'materialCode' as const }]),
+      ...(item.current.quantity
+        ? []
+        : [{ itemNo: item.itemNo, field: 'quantity' as const }]),
     ]),
     flaggedKeywords: findKeywords(input),
     unboundCandidates: [],
@@ -198,7 +228,7 @@ export function validOptions(options: Options, input: IntakeInput): boolean {
     return false;
   if (
     options.layerHeightMm !== null &&
-    (!material || !material.layerHeightsMm.includes(options.layerHeightMm))
+    !material?.layerHeightsMm.includes(options.layerHeightMm)
   )
     return false;
   return true;

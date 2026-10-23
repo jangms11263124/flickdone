@@ -27,7 +27,7 @@ onSessionExpired(endLocalSession);
 // 한 탭에서 로그아웃하면 다른 탭도 메모리의 accessToken을 바로 지운다 (그대로 두면 최대 15분 더 요청 가능)
 const SIGNED_OUT = 'signed-out';
 const authChannel =
-  typeof window === 'undefined' ? null : new BroadcastChannel('auth');
+  globalThis.window === undefined ? null : new BroadcastChannel('auth');
 authChannel?.addEventListener('message', (event: MessageEvent) => {
   if (event.data === SIGNED_OUT) endLocalSession();
 });
