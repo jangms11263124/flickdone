@@ -22,9 +22,11 @@ export function loggableError(exception: unknown): string {
     const head = `Failed query (값 생략) [${typeof code === 'string' ? code : 'NO_CODE'}]: ${exception.query}`;
     return head + frames;
   }
-  return exception instanceof Error
-    ? (exception.stack ?? exception.message)
-    : String(exception);
+  if (exception instanceof Error) return exception.stack ?? exception.message;
+  // Error가 아닌 값: 문자열은 그대로, 객체는 내용(개인정보일 수 있음) 대신 종류만
+  return typeof exception === 'string'
+    ? exception
+    : `Error가 아닌 값(${Object.prototype.toString.call(exception)})`;
 }
 
 /** 모든 실패를 docs/api.md 0장 에러 형식으로 응답한다 */

@@ -62,6 +62,10 @@ describe('에러 응답 형식', () => {
     expect(logged).toContain('sendQueryFromService'); // 어느 코드가 보낸 쿼리인지
     expect(logged).not.toContain('buyer@example.com'); // 바인딩 값, 원인 메시지 속 값 모두
     expect(loggableError(new Error('그 외 오류'))).toContain('그 외 오류');
+    expect(loggableError({ email: 'buyer@example.com' })).toBe(
+      'Error가 아닌 값([object Object])',
+    ); // 객체 내용은 남기지 않음
+    expect(loggableError('문자열 오류')).toBe('문자열 오류');
   });
 });
 
