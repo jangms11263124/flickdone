@@ -1,6 +1,8 @@
 import { HttpStatus, NotFoundException } from '@nestjs/common';
 import { z } from 'zod';
+import { DrizzleQueryError } from 'drizzle-orm';
 import { ApiError, toErrorResponse } from './api-error';
+import { loggableError } from './api-exception.filter';
 import { requestHash } from './idempotency.service';
 import { parseBody } from './validation';
 
@@ -40,6 +42,26 @@ describe('에러 응답 형식', () => {
       message: '서버 오류가 발생했습니다',
       details: {},
     });
+  });
+
+  it('500 로그: DB 쿼리 오류는 SQL·pg 코드·호출 위치만 남기고 바인딩 값·원인 메시지의 값은 뺀다', () => {
+    const cause = Object.assign(
+      new Error('invalid input syntax for type uuid: "buyer@example.com"'),
+      { code: '22P02' },
+    );
+    function sendQueryFromService() {
+      return new DrizzleQueryError(
+        'insert into "notifications" ("recipient_email") values ($1)',
+        ['buyer@example.com'],
+        cause,
+      );
+    }
+    const logged = loggableError(sendQueryFromService());
+    expect(logged).toContain('insert into "notifications"');
+    expect(logged).toContain('[22P02]');
+    expect(logged).toContain('sendQueryFromService'); // 어느 코드가 보낸 쿼리인지
+    expect(logged).not.toContain('buyer@example.com'); // 바인딩 값, 원인 메시지 속 값 모두
+    expect(loggableError(new Error('그 외 오류'))).toContain('그 외 오류');
   });
 });
 
