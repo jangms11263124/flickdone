@@ -23,6 +23,7 @@ import {
   registerAndLogin,
   transition,
 } from './support/order-auth.fixture';
+import { expectMailable } from './support/notification-render';
 import type { OrderAuthHarness } from './support/order-auth.fixture';
 
 let context: OrderAuthHarness;
@@ -109,6 +110,7 @@ describe('Jira 99 수동 결제 확인 — 실제 JWT·PostgreSQL·HTTP', () => 
         status: 'PENDING',
         dedupeKey: `PAYMENT:${after.payments[0]?.id}`,
       });
+      await expectMailable(context.db, after.notifications); // Jira 131
     },
   );
 

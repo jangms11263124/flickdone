@@ -50,6 +50,13 @@
       "when": 1792647258168,
       "tag": "0006_email_prefix_index",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1792741230949,
+      "tag": "0007_notifications_due_index",
+      "breakpoints": true
     }
   ]
 }
