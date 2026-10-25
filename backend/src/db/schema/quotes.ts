@@ -220,8 +220,8 @@ export const dfmResults = pgTable('dfm_results', {
     .references(() => quoteRevisionItems.id),
   ruleCode: dfmRuleCode().notNull(),
   verdict: dfmVerdict().notNull(),
-  measuredValue: numeric({ precision: 12, scale: 4 }),
-  threshold: numeric({ precision: 12, scale: 4 }),
+  measuredValue: numeric({ precision: 30, scale: 18 }),
+  threshold: numeric({ precision: 30, scale: 18 }),
   explanation: text(), // 고객용 설명
   explanationSource: explanationSource().notNull().default('DEFAULT'),
   explanationModel: varchar({ length: 100 }),
