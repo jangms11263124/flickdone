@@ -1,0 +1,239 @@
+{
+  "checkedDate": "2026-10-25",
+  "source": "Provided handoff: orinu_ssafy_dummy_data_v1/shapes (outside repository)",
+  "inspection": "File names, byte sizes and SHA-256 only; no mesh parsing, geometry measurement or DFM scoring",
+  "fileCount": 39,
+  "extensions": {
+    ".stl": 39
+  },
+  "categories": {
+    "block": 6,
+    "cylinder": 3,
+    "gear": 5,
+    "hook": 4,
+    "housing": 5,
+    "knob_cap": 5,
+    "l_bracket": 3,
+    "mount_plate": 3,
+    "sphere": 2,
+    "tube": 3
+  },
+  "metadataFoundInInspectedWorkspace": false,
+  "otherHandoffCopyMatches": true,
+  "files": [
+    {
+      "name": "SHP-001_block.stl",
+      "bytes": 684,
+      "sha256": "aada5b79e87461c6f74afe4e16a5f651aed47fd6638a50a225e35760a8010c3b"
+    },
+    {
+      "name": "SHP-002_block.stl",
+      "bytes": 684,
+      "sha256": "72ef5eb6fa71aa76c48c77c0043aa534fe14adba8507c81b76c2e684be789783"
+    },
+    {
+      "name": "SHP-003_block.stl",
+      "bytes": 684,
+      "sha256": "facab9f50c4395c8d41f19b824fba96dc8bae823efb5b3f708fae53fae69f5f5"
+    },
+    {
+      "name": "SHP-004_block.stl",
+      "bytes": 684,
+      "sha256": "10936db1fe055eb1c2b2c8a06e255862f8d1fd7319b1e7ae094d68b93fac8f76"
+    },
+    {
+      "name": "SHP-005_block.stl",
+      "bytes": 684,
+      "sha256": "1d8281f5fd6b13404b154374caedea53b313788ec7eaadde1ba28cbcfd940095"
+    },
+    {
+      "name": "SHP-006_block.stl",
+      "bytes": 684,
+      "sha256": "f852caf06cb1ecfa34289e576ddb00445d5d28dfb9c8c00a347b4587c95b06a8"
+    },
+    {
+      "name": "SHP-010_cylinder.stl",
+      "bytes": 12884,
+      "sha256": "e37f787092f321a64c1862f70f9006c6bff1d72cddc0fb7646f8357385d4df8b"
+    },
+    {
+      "name": "SHP-011_cylinder.stl",
+      "bytes": 12884,
+      "sha256": "7cb809690eb86c413dedc38a1a629d5fc3b84e968ea2c6aed7ed54e422d7d45e"
+    },
+    {
+      "name": "SHP-012_cylinder.stl",
+      "bytes": 12884,
+      "sha256": "53841f35d171e955e81356e20470fb318be510d26551333ab276856763dbcaf9"
+    },
+    {
+      "name": "SHP-019_sphere.stl",
+      "bytes": 256084,
+      "sha256": "fd403f85c55a93bc1e69b8dd0e5d24e752ccf1277655367d0cfc51a5a7756a05"
+    },
+    {
+      "name": "SHP-020_sphere.stl",
+      "bytes": 256084,
+      "sha256": "e9d7178eda2f755e315e1fc88e74dff950b9e98d55efd8c82f3d1cdbd2adb48b"
+    },
+    {
+      "name": "SHP-024_mount_plate.stl",
+      "bytes": 39884,
+      "sha256": "0733171079ca48f9c08f6024f19f275ce938d24753d4b895b314d40dadee23ae"
+    },
+    {
+      "name": "SHP-025_mount_plate.stl",
+      "bytes": 39884,
+      "sha256": "548f236977ccfef9f3b2b5b9a40ded8a209d93a08daa2affe3b1d09aae08f291"
+    },
+    {
+      "name": "SHP-026_mount_plate.stl",
+      "bytes": 39884,
+      "sha256": "218c268dd3b2c0b4910412085730142c4fffea361d78c0d4b7951d158bee267b"
+    },
+    {
+      "name": "SHP-033_l_bracket.stl",
+      "bytes": 14684,
+      "sha256": "5690d18d7745f23a89eab4d8c1930c37468381a66551d7182f8bdc513b85b519"
+    },
+    {
+      "name": "SHP-034_l_bracket.stl",
+      "bytes": 14584,
+      "sha256": "d72ee102d0801f5537b06933c9ed97f1c057cfe4699d892f5bc4416f00ad5676"
+    },
+    {
+      "name": "SHP-035_l_bracket.stl",
+      "bytes": 14684,
+      "sha256": "3760c1422494ebae1fd038766fb668f55d5a5dfeec8b6fa2fa61764c6fa2022a"
+    },
+    {
+      "name": "SHP-040_housing.stl",
+      "bytes": 1484,
+      "sha256": "7c4d635d362fddd21d4f31aced15c7aebc6426e44220ee79c672c1c7e3142413"
+    },
+    {
+      "name": "SHP-041_housing.stl",
+      "bytes": 1484,
+      "sha256": "6f9af69d2c41e315e622b3d6728a8081bd643993592f9e8a0ec021e5064c60c5"
+    },
+    {
+      "name": "SHP-043_housing.stl",
+      "bytes": 1484,
+      "sha256": "86b1540f25e2edf3c0ae9d4f9d0a0c5bb14419336edd11f01d4e649981ce6a35"
+    },
+    {
+      "name": "SHP-044_housing.stl",
+      "bytes": 1484,
+      "sha256": "d078d6589ea02a3ffbf0768ba63ca1400f5f5a4612df8edc6ca8105d9501b34b"
+    },
+    {
+      "name": "SHP-045_housing.stl",
+      "bytes": 1484,
+      "sha256": "07d80be2260297a3e82823eb220125039cb20c4ddcbb9c73e2374ceecd375ee4"
+    },
+    {
+      "name": "SHP-048_knob_cap.stl",
+      "bytes": 25684,
+      "sha256": "a5744f726d44f7cb41475388b36806b20510fa2ecae17337996fbd226dec6f11"
+    },
+    {
+      "name": "SHP-049_knob_cap.stl",
+      "bytes": 25684,
+      "sha256": "3537c0eac2bcc9d4ff60eeaa613f3121617fbde63c4d5a84ae56f85f7f2ca517"
+    },
+    {
+      "name": "SHP-050_knob_cap.stl",
+      "bytes": 25684,
+      "sha256": "c60d776c3a693877f0933c6408d67e758e3674704c922a7745ef4ec17543b8d3"
+    },
+    {
+      "name": "SHP-051_knob_cap.stl",
+      "bytes": 25684,
+      "sha256": "a96f0905db0db53fddf2d57c319fba299df943bf6527adfc6ae283e6f3a8a1bc"
+    },
+    {
+      "name": "SHP-052_knob_cap.stl",
+      "bytes": 25684,
+      "sha256": "2781e46f07a39f9eed60212237085e100a20008be99b11519986bb92cc9e7524"
+    },
+    {
+      "name": "SHP-055_gear.stl",
+      "bytes": 38484,
+      "sha256": "b41b11f4d49cb27287ae2e77b3ba28e2c7d08ada93c5833b5bf48b144ccb205a"
+    },
+    {
+      "name": "SHP-056_gear.stl",
+      "bytes": 41684,
+      "sha256": "99000a93346602d4b71abb0ba5fa825af3abbce13b8ce91c21eb38d13afaca01"
+    },
+    {
+      "name": "SHP-057_gear.stl",
+      "bytes": 44884,
+      "sha256": "485e8c5b6155aeee460e6af1507ee18cf895387c191b45bf6a4401caa432abe5"
+    },
+    {
+      "name": "SHP-058_gear.stl",
+      "bytes": 33684,
+      "sha256": "0f5256957a1f3f19f2dfadc2e61f10df932cc1a147aca40a5f9f8927016478bd"
+    },
+    {
+      "name": "SHP-059_gear.stl",
+      "bytes": 49684,
+      "sha256": "834ddd44f9dc24c0439746d2d32e70e22a5252db6513bc080a87bde002daf460"
+    },
+    {
+      "name": "SHP-063_tube.stl",
+      "bytes": 25684,
+      "sha256": "37d0696a76d25851f2d8fb5c546b3ed39daa5daacbcdbafd500a60c33ae7e3b6"
+    },
+    {
+      "name": "SHP-064_tube.stl",
+      "bytes": 25684,
+      "sha256": "3913dd90144664d0324e5f1b111fc0329bec9992fac48cb0be64a54f2a243184"
+    },
+    {
+      "name": "SHP-065_tube.stl",
+      "bytes": 25684,
+      "sha256": "f2a913b90cb7981f04ef99fc47b1645331b024081c940c96f0a9ee5ce5006a52"
+    },
+    {
+      "name": "SHP-069_hook.stl",
+      "bytes": 1484,
+      "sha256": "9e878278a0b50ef9b1dba9602e8add799b34a55061afd24b2fec535877926db3"
+    },
+    {
+      "name": "SHP-070_hook.stl",
+      "bytes": 1484,
+      "sha256": "715d0e6f57278f46f16155a63221a25289329de9019ca34e88569c8ba7cf66ff"
+    },
+    {
+      "name": "SHP-071_hook.stl",
+      "bytes": 1484,
+      "sha256": "c7f3ac9673878b5ce909c7fb2309519581014496d5b974ebd1213662fac54fb2"
+    },
+    {
+      "name": "SHP-072_hook.stl",
+      "bytes": 1484,
+      "sha256": "0ad3df6da75e22c88ccd3f874170d2275c623c1d321ac5bbd4b32cfe824c387b"
+    }
+  ],
+  "initialCheckedDate": "2026-10-22",
+  "recheck": {
+    "date": "2026-10-25",
+    "baselineCommit": "279b2c7ae879cc5ce9340460c49cdeea80d5e28f",
+    "scope": "Current project workspace and the two provided handoff shapes directories; not the entire PC or unextracted archives",
+    "copyCount": 2,
+    "filesPerCopy": 39,
+    "independentShapeFiles": 39,
+    "bothCopiesMatchRecordedNamesSizesAndSha256": true,
+    "objFilesFound": 0,
+    "shapesMetadataCsvFound": false,
+    "meshParsingPerformed": false,
+    "libraryExampleExecuted": false,
+    "sourceDocumentSha256": {
+      "docs/api.md": "32143ed81a97cd77885828fd4fc9e12aaee492b3a7eba50bf67f8b957ca90374",
+      "docs/erd.md": "8af8b81762f0ed234242ce14fdabb6761f0f0c7d5cec5b579d23482263ef0b54",
+      "docs/pricing-formula.md": "4fcf84030c737d98fdf6c4eac3669f885ee39b9b63ac6939acfbd03fb3958b8e"
+    }
+  }
+}
