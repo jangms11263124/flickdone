@@ -1,7 +1,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const net = require('node:net');
-const { spawn, execFileSync } = require('node:child_process');
+const { spawn } = require('node:child_process');
+const { sourceRevision } = require('./source-revision.cjs');
 const { randomUUID } = require('node:crypto');
 const assert = require('node:assert/strict');
 
@@ -33,10 +34,7 @@ const reportDir = path.resolve(
 const report = {
   suite: 'compiled-server-direct-http-v1',
   runAt: new Date().toISOString(),
-  sourceRevision: execFileSync('git', ['rev-parse', 'HEAD'], {
-    cwd: repo,
-    encoding: 'utf8',
-  }).trim(),
+  sourceRevision: sourceRevision(),
   transport:
     'Node fetch → separate compiled NestJS process → actual Qwen → isolated PostgreSQL',
   frontendTested: false,

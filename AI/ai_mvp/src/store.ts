@@ -1,9 +1,9 @@
 import { DatabaseSync } from 'node:sqlite';
 import { AppError, type Draft } from './contracts.js';
+import { maskEmails } from './email-mask.js';
 
 export function mask(value: string | null | undefined): string {
-  return (value ?? '')
-    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[EMAIL]')
+  return maskEmails(value ?? '')
     .replace(/(?:\+82[- .]?)?0?1[016789][- .]?\d{3,4}[- .]?\d{4}/g, '[PHONE]')
     .replace(/https?:\/\/[^\s"<>]+/g, '[URL]')
     .replace(/Bearer\s+\S+/gi, 'Bearer [MASKED]');
