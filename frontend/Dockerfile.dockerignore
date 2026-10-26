@@ -1,0 +1,19 @@
+# Allow dependency manifests, FE source files, and build configuration.
+**
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!frontend/
+!frontend/package.json
+!frontend/next.config.ts
+!frontend/tsconfig.json
+!frontend/src/
+!frontend/src/**
+
+# Keep secrets excluded even inside an allowed directory.
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
