@@ -118,3 +118,9 @@
 - 기본 측정은 CPU에서 시작한다. 광선 가속기나 Open3D는 필요성·배포 호환성을 확인한 뒤 별도 도입한다. 조사 단계에서는 Python 환경·기존 pnpm 의존성을 변경하지 않는다.
 - 문서 표기: trimesh 5.2.0, Open3D release 문서 0.19.0/공식 최신 릴리스 0.20.0. 설치한 버전이 아니라 2026-10-25에 열람한 자료의 표기다. 104/107에서 실행 버전을 고정한 후 예제를 재확인한다.
 - 라이선스: [trimesh MIT](https://pypi.org/project/trimesh/), [Open3D MIT](https://raw.githubusercontent.com/isl-org/Open3D/v0.20.0/LICENSE), [NumPy BSD-3-Clause](https://numpy.org/doc/stable/license.html). 선택 의존성은 도입 시 따로 확인한다.
+
+## 기본 기하 측정 — 104번 실행 버전 (2026-10-26, AI)
+
+- 설치·검증: Python 3.12.12, trimesh 5.2.0(MIT), NumPy 2.3.4(BSD-3-Clause). 개발 검사만 Ruff 0.14.2(MIT)를 사용하며 Python requirements에 버전을 고정한다. 기존 24번 조사의 후보 버전 표기와 실제 실행 버전을 구분한다.
+- 공식 STL 100개를 CSV 반올림 기준과 대조하고 합성 OBJ·단위·오류 입력을 시험했다. 기본 수치의 조건부 유효성을 검사하며 DFM·두께·공동 정확도나 Open3D와의 성능 비교 결과는 아니다. Open3D·광선 가속기·새 pnpm 의존성은 추가하지 않았다.
+- 재현·한계·데이터 사용 조건: [104번 README](../AI/mesh_measurement/README.md), [검증 기록](ai/104-basic-measurement.md).

@@ -1,0 +1,605 @@
+{
+  "suite": "basic-measurement-input-smoke-v1",
+  "runAt": "2026-10-25T10:42:38.449386+00:00",
+  "analyzerVersion": "basic-0.1.0",
+  "accuracyEvaluated": false,
+  "dfmEvaluated": false,
+  "planned": 39,
+  "executed": 39,
+  "parsed": 39,
+  "invalid": 0,
+  "results": [
+    {
+      "sourceSha256": "aada5b79e87461c6f74afe4e16a5f651aed47fd6638a50a225e35760a8010c3b",
+      "bboxMm": {
+        "x": 10.0,
+        "y": 10.0,
+        "z": 10.0
+      },
+      "surfaceAreaMm2": 600.0,
+      "triangleCount": 12,
+      "isWatertight": true,
+      "volumeMm3": 1000.0,
+      "volumeStatus": "BASIC_CHECKS_ONLY",
+      "file": "SHP-001_block.stl",
+      "elapsedMs": 23.977
+    },
+    {
+      "sourceSha256": "72ef5eb6fa71aa76c48c77c0043aa534fe14adba8507c81b76c2e684be789783",
+      "bboxMm": {
+        "x": 20.0,
+        "y": 20.0,
+        "z": 20.0
+      },
+      "surfaceAreaMm2": 2400.0,
+      "triangleCount": 12,
+      "isWatertight": true,
+      "volumeMm3": 8000.0,
+      "volumeStatus": "BASIC_CHECKS_ONLY",
+      "file": "SHP-002_block.stl",
+      "elapsedMs": 24.393
+    },
+    {
+      "sourceSha256": "facab9f50c4395c8d41f19b824fba96dc8bae823efb5b3f708fae53fae69f5f5",
+      "bboxMm": {
+        "x": 30.0,
+        "y": 20.0,
+        "z": 10.0
+      },
+      "surfaceAreaMm2": 2200.0,
+      "triangleCount": 12,
+      "isWatertight": true,
+      "volumeMm3": 6000.0,
+      "volumeStatus": "BASIC_CHECKS_ONLY",
+      "file": "SHP-003_block.stl",
+      "elapsedMs": 20.666
+    },
+    {
+      "sourceSha256": "10936db1fe055eb1c2b2c8a06e255862f8d1fd7319b1e7ae094d68b93fac8f76",
+      "bboxMm": {
+        "x": 40.0,
+        "y": 30.0,
+        "z": 15.0
+      },
+      "surfaceAreaMm2": 4500.0,
+      "triangleCount": 12,
+      "isWatertight": true,
+      "volumeMm3": 18000.0,
+      "volumeStatus": "BASIC_CHECKS_ONLY",
+      "file": "SHP-004_block.stl",
+      "elapsedMs": 20.933
+    },
+    {
+      "sourceSha256": "1d8281f5fd6b13404b154374caedea53b313788ec7eaadde1ba28cbcfd940095",
+      "bboxMm": {
+        "x": 50.0,
+        "y": 50.0,
+        "z": 5.0
+      },
+      "surfaceAreaMm2": 6000.0,
+      "triangleCount": 12,
+      "isWatertight": true,
+      "volumeMm3": 12500.0,
+      "volumeStatus": "BASIC_CHECKS_ONLY",
+      "file": "SHP-005_block.stl",
+      "elapsedMs": 20.045
+    },
+    {
+      "sourceSha256": "f852caf06cb1ecfa34289e576ddb00445d5d28dfb9c8c00a347b4587c95b06a8",
+      "bboxMm": {
+        "x": 60.0,
+        "y": 20.0,
+        "z": 20.0
+      },
+      "surfaceAreaMm2": 5600.0,
+      "triangleCount": 12,
+      "isWatertight": true,
+      "volumeMm3": 24000.0,
+      "volumeStatus": "BASIC_CHECKS_ONLY",
+      "file": "SHP-006_block.stl",
+      "elapsedMs": 20.55
+    },
+    {
+      "sourceSha256": "e37f787092f321a64c1862f70f9006c6bff1d72cddc0fb7646f8357385d4df8b",
+      "bboxMm": {
+        "x": 5.0,
+        "y": 5.0,
+        "z": 20.0
+      },
+      "surfaceAreaMm2": 353.23997251004323,
+      "triangleCount": 256,
+      "isWatertight": true,
+      "volumeMm3": 392.06856268239534,
+      "volumeStatus": "BASIC_CHECKS_ONLY",
+      "file": "SHP-010_cylinder.stl",
+      "elapsedMs": 25.536
+    },
+    {
+      "sourceSha256": "7cb809690eb86c413dedc38a1a629d5fc3b84e968ea2c6aed7ed54e422d7d45e",
+      "bboxMm": {
+        "x": 8.0,
+        "y": 8.0,
+        "z": 30.0
+      },
+      "surfaceAreaMm2": 854.0490219021235,
+      "triangleCount": 256,
+      "isWatertight": true,
+      "volumeMm3": 1505.543251912277,
+      "volumeStatus": "BASIC_CHECKS_ONLY",
+      "file": "SHP-011_cylinder.stl",
+      "elapsedMs": 22.716
+    },
+    {
+      "sourceSha256": "53841f35d171e955e81356e20470fb318be510d26551333ab276856763dbcaf9",
+      "bboxMm": {
+        "x": 10.0,
+        "y": 10.0,
+        "z": 10.0
+      },
+      "surfaceAreaMm2": 470.8605413147618,
+      "triangleCount": 256,
+      "isWatertight": true,
+      "volumeMm3": 784.1371253647907,
+      "volumeStatus": "BASIC_CHECKS_ONLY",
+      "file": "SHP-012_cylinder.stl",
+      "elapsedMs": 23.948
+    },
+    {
+      "sourceSha256": "fd403f85c55a93bc1e69b8dd0e5d24e752ccf1277655367d0cfc51a5a7756a05",
+      "bboxMm": {
+        "x": 10.0,
+        "y": 10.0,
+        "z": 10.0
+      },
+      "surfaceAreaMm2": 313.78384642884646,
+      "triangleCount": 5120,
+      "isWatertight": true,
+      "volumeMm3": 522.46736707365,
+      "volumeStatus": "BASIC_CHECKS_ONLY",
+      "file": "SHP-019_sphere.stl",
+      "elapsedMs": 71.045
+    },
+    {
+      "sourceSha256": "e9d7178eda2f755e315e1fc88e74dff950b9e98d55efd8c82f3d1cdbd2adb48b",
+      "bboxMm": {
+        "x": 20.0,
+        "y": 20.0,
+        "z": 20.0
+      },
+      "surfaceAreaMm2": 1255.1353857153858,
+      "triangleCount": 5120,
+      "isWatertight": true,
+      "volumeMm3": 4179.7389365892,
+      "volumeStatus": "BASIC_CHECKS_ONLY",
+      "file": "SHP-020_sphere.stl",
+      "elapsedMs": 79.385
+    },
+    {
+      "sourceSha256": "0733171079ca48f9c08f6024f19f275ce938d24753d4b895b314d40dadee23ae",
+      "bboxMm": {
+        "x": 40.0,
+        "y": 30.0,
+        "z": 3.0
+      },
+      "surfaceAreaMm2": 2876.3948139046597,
+      "triangleCount": 796,
+      "isWatertight": true,
+      "volumeMm3": 3503.7656516675356,
+      "volumeStatus": "BASIC_CHECKS_ONLY",
+      "file": "SHP-024_mount_plate.stl",
+      "elapsedMs": 29.949
+    },
+    {
+      "sourceSha256": "548f236977ccfef9f3b2b5b9a40ded8a209d93a08daa2affe3b1d09aae08f291",
+      "bboxMm": {
+        "x": 60.0,
+        "y": 40.0,
+        "z": 4.0
+      },
+      "surfaceAreaMm2": 5696.578497066634,
+      "triangleCount": 796,
+      "isWatertight": true,
+      "volumeMm3": 9471.687526696871,
+      "volumeStatus": "BASIC_CHECKS_ONLY",
+      "file": "SHP-025_mount_plate.stl",
+      "elapsedMs": 27.916
+    },
+    {
+      "sourceSha256": "218c268dd3b2c0b4910412085730142c4fffea361d78c0d4b7951d158bee267b",
+      "bboxMm": {
+        "x": 80.0,
+        "y": 50.0,
+        "z": 5.0
+      },
+      "surfaceAreaMm2": 9453.186277394929,
+      "triangleCount": 796,
+      "isWatertight": true,
+      "volumeMm3": 19723.70218461583,
+      "volumeStatus": "BASIC_CHECKS_ONLY",
+      "file": "SHP-026_mount_plate.stl",
+      "elapsedMs": 26.247
+    },
+    {
+      "sourceSha256": "5690d18d7745f23a89eab4d8c1930c37468381a66551d7182f8bdc513b85b519",
+      "bboxMm": {
+        "x": 25.0,
+        "y": 40.0,
+        "z": 40.0
+      },
+      "surfaceAreaMm2": 4658.426429261289,
+      "triangleCount": 292,
+      "isWatertight": true,
+      "volumeMm3": 7500.11375515672,
+      "volumeStatus": "BASIC_CHECKS_ONLY",
+      "file": "SHP-033_l_bracket.stl",
+      "elapsedMs": 21.16
+    },
+    {
+      "sourceSha256": "d72ee102d0801f5537b06933c9ed97f1c057cfe4699d892f5bc4416f00ad5676",
+      "bboxMm": {
+        "x": 30.0,
+        "y": 30.0,
+        "z": 30.0
+      },
+      "surfaceAreaMm2": 3967.3340411407416,
+      "triangleCount": 290,
+      "isWatertight": true,
+      "volumeMm3": 5055.085315150991,
+      "volumeStatus": "BASIC_CHECKS_ONLY",
+      "file": "SHP-034_l_bracket.stl",
+      "elapsedMs": 26.507
+    },
+    {
+      "sourceSha256": "3760c1422494ebae1fd038766fb668f55d5a5dfeec8b6fa2fa61764c6fa2022a",
+      "bboxMm": {
+        "x": 15.0,
+        "y": 25.0,
+        "z": 25.0
+      },
+      "surfaceAreaMm2": 1692.2416535910131,
+      "triangleCount": 292,
+      "isWatertight": true,
+      "volumeMm3": 1390.0568779224043,
+      "volumeStatus": "BASIC_CHECKS_ONLY",
+      "file": "SHP-035_l_bracket.stl",
+      "elapsedMs": 22.571
+    },
+    {
+      "sourceSha256": "7c4d635d362fddd21d4f31aced15c7aebc6426e44220ee79c672c1c7e3142413",
+      "bboxMm": {
+        "x": 40.0,
+        "y": 30.0,
+        "z": 20.0
+      },
+      "surfaceAreaMm2": 7432.0,
+      "triangleCount": 28,
+      "isWatertight": true,
+      "volumeMm3": 7152.0,
+      "volumeStatus": "BASIC_CHECKS_ONLY",
+      "file": "SHP-040_housing.stl",
+      "elapsedMs": 20.272
+    },
+    {
+      "sourceSha256": "6f9af69d2c41e315e622b3d6728a8081bd643993592f9e8a0ec021e5064c60c5",
+      "bboxMm": {
+        "x": 60.0,
+        "y": 40.0,
+        "z": 25.0
+      },
+      "surfaceAreaMm2": 14032.0,
+      "triangleCount": 28,
+      "isWatertight": true,
+      "volumeMm3": 13632.0,
+      "volumeStatus": "BASIC_CHECKS_ONLY",
+      "file": "SHP-041_housing.stl",
+      "elapsedMs": 21.669
+    },
+    {
+      "sourceSha256": "86b1540f25e2edf3c0ae9d4f9d0a0c5bb14419336edd11f01d4e649981ce6a35",
+      "bboxMm": {
+        "x": 50.0,
+        "y": 50.0,
+        "z": 40.0
+      },
+      "surfaceAreaMm2": 19512.0,
+      "triangleCount": 28,
+      "isWatertight": true,
+      "volumeMm3": 28368.0,
+      "volumeStatus": "BASIC_CHECKS_ONLY",
+      "file": "SHP-043_housing.stl",
+      "elapsedMs": 21.88
+    },
+    {
+      "sourceSha256": "d078d6589ea02a3ffbf0768ba63ca1400f5f5a4612df8edc6ca8105d9501b34b",
+      "bboxMm": {
+        "x": 100.0,
+        "y": 70.0,
+        "z": 35.0
+      },
+      "surfaceAreaMm2": 36012.0,
+      "triangleCount": 28,
+      "isWatertight": true,
+      "volumeMm3": 52488.0,
+      "volumeStatus": "BASIC_CHECKS_ONLY",
+      "file": "SHP-044_housing.stl",
+      "elapsedMs": 25.295
+    },
+    {
+      "sourceSha256": "07d80be2260297a3e82823eb220125039cb20c4ddcbb9c73e2374ceecd375ee4",
+      "bboxMm": {
+        "x": 70.0,
+        "y": 30.0,
+        "z": 20.0
+      },
+      "surfaceAreaMm2": 11678.0,
+      "triangleCount": 28,
+      "isWatertight": true,
+      "volumeMm3": 8533.5,
+      "volumeStatus": "BASIC_CHECKS_ONLY",
+      "file": "SHP-045_housing.stl",
+      "elapsedMs": 21.389
+    },
+    {
+      "sourceSha256": "a5744f726d44f7cb41475388b36806b20510fa2ecae17337996fbd226dec6f11",
+      "bboxMm": {
+        "x": 20.0,
+        "y": 20.0,
+        "z": 15.0
+      },
+      "surfaceAreaMm2": 2222.5979245552635,
+      "triangleCount": 512,
+      "isWatertight": true,
+      "volumeMm3": 2095.214448874131,
+      "volumeStatus": "BASIC_CHECKS_ONLY",
+      "file": "SHP-048_knob_cap.stl",
+      "elapsedMs": 23.463
+    },
+    {
+      "sourceSha256": "3537c0eac2bcc9d4ff60eeaa613f3121617fbde63c4d5a84ae56f85f7f2ca517",
+      "bboxMm": {
+        "x": 25.0,
+        "y": 25.0,
+        "z": 20.0
+      },
+      "surfaceAreaMm2": 3737.3821523831566,
+      "triangleCount": 512,
+      "isWatertight": true,
+      "volumeMm3": 3577.2336498160785,
+      "volumeStatus": "BASIC_CHECKS_ONLY",
+      "file": "SHP-049_knob_cap.stl",
+      "elapsedMs": 23.727
+    },
+    {
+      "sourceSha256": "c60d776c3a693877f0933c6408d67e758e3674704c922a7745ef4ec17543b8d3",
+      "bboxMm": {
+        "x": 30.0,
+        "y": 30.0,
+        "z": 12.0
+      },
+      "surfaceAreaMm2": 3287.7946944374653,
+      "triangleCount": 512,
+      "isWatertight": true,
+      "volumeMm3": 3812.866784854432,
+      "volumeStatus": "BASIC_CHECKS_ONLY",
+      "file": "SHP-050_knob_cap.stl",
+      "elapsedMs": 23.565
+    },
+    {
+      "sourceSha256": "a96f0905db0db53fddf2d57c319fba299df943bf6527adfc6ae283e6f3a8a1bc",
+      "bboxMm": {
+        "x": 35.0,
+        "y": 35.0,
+        "z": 25.0
+      },
+      "surfaceAreaMm2": 6672.45709037331,
+      "triangleCount": 512,
+      "isWatertight": true,
+      "volumeMm3": 9506.094804349548,
+      "volumeStatus": "BASIC_CHECKS_ONLY",
+      "file": "SHP-051_knob_cap.stl",
+      "elapsedMs": 25.662
+    },
+    {
+      "sourceSha256": "2781e46f07a39f9eed60212237085e100a20008be99b11519986bb92cc9e7524",
+      "bboxMm": {
+        "x": 40.0,
+        "y": 40.0,
+        "z": 18.0
+      },
+      "surfaceAreaMm2": 6579.10795972189,
+      "triangleCount": 512,
+      "isWatertight": true,
+      "volumeMm3": 6323.282281241799,
+      "volumeStatus": "BASIC_CHECKS_ONLY",
+      "file": "SHP-052_knob_cap.stl",
+      "elapsedMs": 22.705
+    },
+    {
+      "sourceSha256": "b41b11f4d49cb27287ae2e77b3ba28e2c7d08ada93c5833b5bf48b144ccb205a",
+      "bboxMm": {
+        "x": 30.0,
+        "y": 30.0,
+        "z": 6.0
+      },
+      "surfaceAreaMm2": 2011.827815849278,
+      "triangleCount": 768,
+      "isWatertight": true,
+      "volumeMm3": 3593.1935255512703,
+      "volumeStatus": "BASIC_CHECKS_ONLY",
+      "file": "SHP-055_gear.stl",
+      "elapsedMs": 25.576
+    },
+    {
+      "sourceSha256": "99000a93346602d4b71abb0ba5fa825af3abbce13b8ce91c21eb38d13afaca01",
+      "bboxMm": {
+        "x": 40.0,
+        "y": 40.0,
+        "z": 8.0
+      },
+      "surfaceAreaMm2": 3635.600214821555,
+      "triangleCount": 832,
+      "isWatertight": true,
+      "volumeMm3": 8837.4910065926,
+      "volumeStatus": "BASIC_CHECKS_ONLY",
+      "file": "SHP-056_gear.stl",
+      "elapsedMs": 25.747
+    },
+    {
+      "sourceSha256": "485e8c5b6155aeee460e6af1507ee18cf895387c191b45bf6a4401caa432abe5",
+      "bboxMm": {
+        "x": 50.0,
+        "y": 50.0,
+        "z": 8.0
+      },
+      "surfaceAreaMm2": 5368.476804752574,
+      "triangleCount": 896,
+      "isWatertight": true,
+      "volumeMm3": 13813.030305982562,
+      "volumeStatus": "BASIC_CHECKS_ONLY",
+      "file": "SHP-057_gear.stl",
+      "elapsedMs": 31.449
+    },
+    {
+      "sourceSha256": "0f5256957a1f3f19f2dfadc2e61f10df932cc1a147aca40a5f9f8927016478bd",
+      "bboxMm": {
+        "x": 16.0,
+        "y": 15.803013801574707,
+        "z": 4.0
+      },
+      "surfaceAreaMm2": 590.0366017580294,
+      "triangleCount": 672,
+      "isWatertight": true,
+      "volumeMm3": 667.2198166346242,
+      "volumeStatus": "BASIC_CHECKS_ONLY",
+      "file": "SHP-058_gear.stl",
+      "elapsedMs": 26.24
+    },
+    {
+      "sourceSha256": "834ddd44f9dc24c0439746d2d32e70e22a5252db6513bc080a87bde002daf460",
+      "bboxMm": {
+        "x": 60.0,
+        "y": 59.91777038574219,
+        "z": 10.0
+      },
+      "surfaceAreaMm2": 8161.758588191776,
+      "triangleCount": 992,
+      "isWatertight": true,
+      "volumeMm3": 24870.011109008366,
+      "volumeStatus": "BASIC_CHECKS_ONLY",
+      "file": "SHP-059_gear.stl",
+      "elapsedMs": 29.042
+    },
+    {
+      "sourceSha256": "37d0696a76d25851f2d8fb5c546b3ed39daa5daacbcdbafd500a60c33ae7e3b6",
+      "bboxMm": {
+        "x": 16.0,
+        "y": 16.0,
+        "z": 40.0
+      },
+      "surfaceAreaMm2": 3692.8175984882782,
+      "triangleCount": 512,
+      "isWatertight": true,
+      "volumeMm3": 3512.934104860833,
+      "volumeStatus": "BASIC_CHECKS_ONLY",
+      "file": "SHP-063_tube.stl",
+      "elapsedMs": 24.152
+    },
+    {
+      "sourceSha256": "3913dd90144664d0324e5f1b111fc0329bec9992fac48cb0be64a54f2a243184",
+      "bboxMm": {
+        "x": 20.0,
+        "y": 20.0,
+        "z": 20.0
+      },
+      "surfaceAreaMm2": 2486.869927115291,
+      "triangleCount": 512,
+      "isWatertight": true,
+      "volumeMm3": 2258.3149978189203,
+      "volumeStatus": "BASIC_CHECKS_ONLY",
+      "file": "SHP-064_tube.stl",
+      "elapsedMs": 23.896
+    },
+    {
+      "sourceSha256": "f2a913b90cb7981f04ef99fc47b1645331b024081c940c96f0a9ee5ce5006a52",
+      "bboxMm": {
+        "x": 30.0,
+        "y": 30.0,
+        "z": 50.0
+      },
+      "surfaceAreaMm2": 8987.01500986535,
+      "triangleCount": 512,
+      "isWatertight": true,
+      "volumeMm3": 12703.021118164068,
+      "volumeStatus": "BASIC_CHECKS_ONLY",
+      "file": "SHP-065_tube.stl",
+      "elapsedMs": 28.293
+    },
+    {
+      "sourceSha256": "9e878278a0b50ef9b1dba9602e8add799b34a55061afd24b2fec535877926db3",
+      "bboxMm": {
+        "x": 18.200000762939453,
+        "y": 31.200000762939453,
+        "z": 6.5
+      },
+      "surfaceAreaMm2": 1284.4000681877146,
+      "triangleCount": 28,
+      "isWatertight": true,
+      "volumeMm3": 1757.6001692295106,
+      "volumeStatus": "BASIC_CHECKS_ONLY",
+      "file": "SHP-069_hook.stl",
+      "elapsedMs": 26.318
+    },
+    {
+      "sourceSha256": "715d0e6f57278f46f16155a63221a25289329de9019ca34e88569c8ba7cf66ff",
+      "bboxMm": {
+        "x": 22.399999618530273,
+        "y": 38.400001525878906,
+        "z": 8.0
+      },
+      "surfaceAreaMm2": 1945.6000236511218,
+      "triangleCount": 28,
+      "isWatertight": true,
+      "volumeMm3": 3276.800012207026,
+      "volumeStatus": "BASIC_CHECKS_ONLY",
+      "file": "SHP-070_hook.stl",
+      "elapsedMs": 21.79
+    },
+    {
+      "sourceSha256": "c7f3ac9673878b5ce909c7fb2309519581014496d5b974ebd1213662fac54fb2",
+      "bboxMm": {
+        "x": 28.0,
+        "y": 48.0,
+        "z": 10.0
+      },
+      "surfaceAreaMm2": 3040.0,
+      "triangleCount": 28,
+      "isWatertight": true,
+      "volumeMm3": 6400.0,
+      "volumeStatus": "BASIC_CHECKS_ONLY",
+      "file": "SHP-071_hook.stl",
+      "elapsedMs": 25.607
+    },
+    {
+      "sourceSha256": "0ad3df6da75e22c88ccd3f874170d2275c623c1d321ac5bbd4b32cfe824c387b",
+      "bboxMm": {
+        "x": 35.0,
+        "y": 60.0,
+        "z": 12.5
+      },
+      "surfaceAreaMm2": 4750.0,
+      "triangleCount": 28,
+      "isWatertight": true,
+      "volumeMm3": 12500.0,
+      "volumeStatus": "BASIC_CHECKS_ONLY",
+      "file": "SHP-072_hook.stl",
+      "elapsedMs": 19.452
+    }
+  ],
+  "sourceHashes": {
+    "mesh_measurement/__init__.py": "57e260c0fa5a7e094e32b29d502f9fce5e178ea8c131b50ff5f6791421622c75",
+    "mesh_measurement/__main__.py": "18914491036a137288d1d9d9d2fbcc68cc31a05f1641dd79aa2212f5f1be0355",
+    "mesh_measurement/measurement.py": "abea83f5c99de995b549d9b8538ca85d0749e3d5d8a073d81a387de2a5076e21"
+  },
+  "unexecuted": 0,
+  "completion": "COMPLETE"
+}

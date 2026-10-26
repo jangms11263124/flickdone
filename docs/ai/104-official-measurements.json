@@ -1,0 +1,5832 @@
+{
+  "suite": "official-basic-reference-v1",
+  "planned": 100,
+  "results": [
+    {
+      "file": "SHP-001_block.stl",
+      "shapeId": "SHP-001",
+      "sourceSha256": "aada5b79e87461c6f74afe4e16a5f651aed47fd6638a50a225e35760a8010c3b",
+      "checks": {
+        "area": {
+          "actual": 600.0,
+          "expected": 600.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 12,
+          "expected": 12,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 10.0,
+          "expected": 10.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 10.0,
+          "expected": 10.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 10.0,
+          "expected": 10.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 1000.0,
+          "expected": 1000.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-002_block.stl",
+      "shapeId": "SHP-002",
+      "sourceSha256": "72ef5eb6fa71aa76c48c77c0043aa534fe14adba8507c81b76c2e684be789783",
+      "checks": {
+        "area": {
+          "actual": 2400.0,
+          "expected": 2400.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 12,
+          "expected": 12,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 8000.0,
+          "expected": 8000.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-003_block.stl",
+      "shapeId": "SHP-003",
+      "sourceSha256": "facab9f50c4395c8d41f19b824fba96dc8bae823efb5b3f708fae53fae69f5f5",
+      "checks": {
+        "area": {
+          "actual": 2200.0,
+          "expected": 2200.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 12,
+          "expected": 12,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 10.0,
+          "expected": 10.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 6000.0,
+          "expected": 6000.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-004_block.stl",
+      "shapeId": "SHP-004",
+      "sourceSha256": "10936db1fe055eb1c2b2c8a06e255862f8d1fd7319b1e7ae094d68b93fac8f76",
+      "checks": {
+        "area": {
+          "actual": 4500.0,
+          "expected": 4500.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 12,
+          "expected": 12,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 15.0,
+          "expected": 15.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 18000.0,
+          "expected": 18000.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-005_block.stl",
+      "shapeId": "SHP-005",
+      "sourceSha256": "1d8281f5fd6b13404b154374caedea53b313788ec7eaadde1ba28cbcfd940095",
+      "checks": {
+        "area": {
+          "actual": 6000.0,
+          "expected": 6000.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 12,
+          "expected": 12,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 50.0,
+          "expected": 50.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 50.0,
+          "expected": 50.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 5.0,
+          "expected": 5.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 12500.0,
+          "expected": 12500.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-006_block.stl",
+      "shapeId": "SHP-006",
+      "sourceSha256": "f852caf06cb1ecfa34289e576ddb00445d5d28dfb9c8c00a347b4587c95b06a8",
+      "checks": {
+        "area": {
+          "actual": 5600.0,
+          "expected": 5600.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 12,
+          "expected": 12,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 60.0,
+          "expected": 60.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 24000.0,
+          "expected": 24000.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-007_block.stl",
+      "shapeId": "SHP-007",
+      "sourceSha256": "e62d52577aa71272869bea9c921cc2f8c76374704e3fe31dd047f9cb5d36b59c",
+      "checks": {
+        "area": {
+          "actual": 8800.0,
+          "expected": 8800.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 12,
+          "expected": 12,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 80.0,
+          "expected": 80.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 10.0,
+          "expected": 10.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 32000.0,
+          "expected": 32000.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-008_block.stl",
+      "shapeId": "SHP-008",
+      "sourceSha256": "e6c650830f37a2544c7775f19a3a0acdc3fbfee6954ac2fa512912f4bb3a5949",
+      "checks": {
+        "area": {
+          "actual": 6250.0,
+          "expected": 6250.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 12,
+          "expected": 12,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 25.0,
+          "expected": 25.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 25.0,
+          "expected": 25.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 50.0,
+          "expected": 50.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 31250.0,
+          "expected": 31250.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-009_block.stl",
+      "shapeId": "SHP-009",
+      "sourceSha256": "8898f5f2e59b35568ac4b7d85f72c9981c39cd5d8eb2e96265dc366f15e51666",
+      "checks": {
+        "area": {
+          "actual": 14560.0,
+          "expected": 14560.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 12,
+          "expected": 12,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 100.0,
+          "expected": 100.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 60.0,
+          "expected": 60.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 8.0,
+          "expected": 8.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 48000.0,
+          "expected": 48000.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-010_cylinder.stl",
+      "shapeId": "SHP-010",
+      "sourceSha256": "e37f787092f321a64c1862f70f9006c6bff1d72cddc0fb7646f8357385d4df8b",
+      "checks": {
+        "area": {
+          "actual": 353.23997251004323,
+          "expected": 353.2,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 256,
+          "expected": 256,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 5.0,
+          "expected": 5.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 5.0,
+          "expected": 5.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 392.06856268239534,
+          "expected": 392.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-011_cylinder.stl",
+      "shapeId": "SHP-011",
+      "sourceSha256": "7cb809690eb86c413dedc38a1a629d5fc3b84e968ea2c6aed7ed54e422d7d45e",
+      "checks": {
+        "area": {
+          "actual": 854.0490219021235,
+          "expected": 853.9999999999999,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 256,
+          "expected": 256,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 8.0,
+          "expected": 8.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 8.0,
+          "expected": 8.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 1505.543251912277,
+          "expected": 1506.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-012_cylinder.stl",
+      "shapeId": "SHP-012",
+      "sourceSha256": "53841f35d171e955e81356e20470fb318be510d26551333ab276856763dbcaf9",
+      "checks": {
+        "area": {
+          "actual": 470.8605413147618,
+          "expected": 470.9,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 256,
+          "expected": 256,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 10.0,
+          "expected": 10.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 10.0,
+          "expected": 10.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 10.0,
+          "expected": 10.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 784.1371253647907,
+          "expected": 784.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-013_cylinder.stl",
+      "shapeId": "SHP-013",
+      "sourceSha256": "e88b9b5f9a546f4f3cc6e15d533ce194ac0d3b88ac171570f06411ea8dbd9f49",
+      "checks": {
+        "area": {
+          "actual": 2237.060403991187,
+          "expected": 2237.1,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 256,
+          "expected": 256,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 15.0,
+          "expected": 15.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 15.0,
+          "expected": 15.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 7057.23412897079,
+          "expected": 7057.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-014_cylinder.stl",
+      "shapeId": "SHP-014",
+      "sourceSha256": "d158b96a1b39e8e2ea97d7419e8b5d37ec469b9a09fe28d19c19444791ec7ee6",
+      "checks": {
+        "area": {
+          "actual": 1883.4421652590472,
+          "expected": 1883.3999999999999,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 256,
+          "expected": 256,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 6273.097002918325,
+          "expected": 6273.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-015_cylinder.stl",
+      "shapeId": "SHP-015",
+      "sourceSha256": "ce9a28bf254b9cfc224fdd17692e6520b4af033a65009a1025e8722176f7d2c2",
+      "checks": {
+        "area": {
+          "actual": 2353.5461745654816,
+          "expected": 2353.5,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 256,
+          "expected": 256,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 10.0,
+          "expected": 10.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 7057.23412897079,
+          "expected": 7057.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-016_cylinder.stl",
+      "shapeId": "SHP-016",
+      "sourceSha256": "dd8c4de7dfb3a4837b8fa424166d87d511c82f89dccae2700ec72702976e9e27",
+      "checks": {
+        "area": {
+          "actual": 10046.033590970615,
+          "expected": 10046.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 256,
+          "expected": 256,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 60.0,
+          "expected": 60.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 75277.16403501992,
+          "expected": 75277.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-017_cylinder.stl",
+      "shapeId": "SHP-017",
+      "sourceSha256": "8d76721a9ad58af72708d80429aa77c4d216d78a25fc66d8b7dc4cb91fa9ac92",
+      "checks": {
+        "area": {
+          "actual": 3240.549432292635,
+          "expected": 3240.5,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 256,
+          "expected": 256,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 12.0,
+          "expected": 12.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 12.0,
+          "expected": 12.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 80.0,
+          "expected": 80.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 9033.259810675954,
+          "expected": 9033.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-018_cylinder.stl",
+      "shapeId": "SHP-018",
+      "sourceSha256": "b5be1438fb94726e3390b2c875fcdd0fd1393bf61cdcd5b01a3752bf54365269",
+      "checks": {
+        "area": {
+          "actual": 7846.099564754746,
+          "expected": 7846.099999999999,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 256,
+          "expected": 256,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 50.0,
+          "expected": 50.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 50.0,
+          "expected": 50.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 25.0,
+          "expected": 25.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 49008.57020958437,
+          "expected": 49009.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-019_sphere.stl",
+      "shapeId": "SHP-019",
+      "sourceSha256": "fd403f85c55a93bc1e69b8dd0e5d24e752ccf1277655367d0cfc51a5a7756a05",
+      "checks": {
+        "area": {
+          "actual": 313.78384642884646,
+          "expected": 313.8,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 5120,
+          "expected": 5120,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 10.0,
+          "expected": 10.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 10.0,
+          "expected": 10.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 10.0,
+          "expected": 10.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 522.46736707365,
+          "expected": 522.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-020_sphere.stl",
+      "shapeId": "SHP-020",
+      "sourceSha256": "e9d7178eda2f755e315e1fc88e74dff950b9e98d55efd8c82f3d1cdbd2adb48b",
+      "checks": {
+        "area": {
+          "actual": 1255.1353857153858,
+          "expected": 1255.1,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 5120,
+          "expected": 5120,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 4179.7389365892,
+          "expected": 4180.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-021_sphere.stl",
+      "shapeId": "SHP-021",
+      "sourceSha256": "4a1359bca3b44699d5d3dd84218cdd4040fdaece44939077ddc48410b036d062",
+      "checks": {
+        "area": {
+          "actual": 2824.0546205466912,
+          "expected": 2824.1,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 5120,
+          "expected": 5120,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 14106.618931163282,
+          "expected": 14107.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-022_sphere.stl",
+      "shapeId": "SHP-022",
+      "sourceSha256": "b424bcee985a7fbc3fa4b53f0a5d5907f5b53880893b71dddbbaaaf0708c9595",
+      "checks": {
+        "area": {
+          "actual": 7844.596177786416,
+          "expected": 7844.599999999999,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 5120,
+          "expected": 5120,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 50.0,
+          "expected": 50.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 50.0,
+          "expected": 50.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 50.0,
+          "expected": 50.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 65308.42109814738,
+          "expected": 65308.00000000001,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-023_sphere.stl",
+      "shapeId": "SHP-023",
+      "sourceSha256": "709dbfbc82537d31acca42c0e42628a78de1001f34d0e53c5c436de8b9180f0d",
+      "checks": {
+        "area": {
+          "actual": 3765.3087182383333,
+          "expected": 3765.2999999999997,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 2686,
+          "expected": 2686,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 16718.955808670627,
+          "expected": 16719.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-024_mount_plate.stl",
+      "shapeId": "SHP-024",
+      "sourceSha256": "0733171079ca48f9c08f6024f19f275ce938d24753d4b895b314d40dadee23ae",
+      "checks": {
+        "area": {
+          "actual": 2876.3948139046597,
+          "expected": 2876.4,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 796,
+          "expected": 796,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 3.0,
+          "expected": 3.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 3503.7656516675356,
+          "expected": 3504.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-025_mount_plate.stl",
+      "shapeId": "SHP-025",
+      "sourceSha256": "548f236977ccfef9f3b2b5b9a40ded8a209d93a08daa2affe3b1d09aae08f291",
+      "checks": {
+        "area": {
+          "actual": 5696.578497066634,
+          "expected": 5696.6,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 796,
+          "expected": 796,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 60.0,
+          "expected": 60.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 4.0,
+          "expected": 4.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 9471.687526696871,
+          "expected": 9472.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-026_mount_plate.stl",
+      "shapeId": "SHP-026",
+      "sourceSha256": "218c268dd3b2c0b4910412085730142c4fffea361d78c0d4b7951d158bee267b",
+      "checks": {
+        "area": {
+          "actual": 9453.186277394929,
+          "expected": 9453.199999999999,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 796,
+          "expected": 796,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 80.0,
+          "expected": 80.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 50.0,
+          "expected": 50.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 5.0,
+          "expected": 5.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 19723.70218461583,
+          "expected": 19724.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-027_mount_plate.stl",
+      "shapeId": "SHP-027",
+      "sourceSha256": "d1643be77e827b26b20691f285552280b96cc5791886652e815812b1d7cc2419",
+      "checks": {
+        "area": {
+          "actual": 12977.67309972176,
+          "expected": 12977.699999999999,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 796,
+          "expected": 796,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 100.0,
+          "expected": 100.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 60.0,
+          "expected": 60.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 3.0,
+          "expected": 3.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 17715.71401099098,
+          "expected": 17716.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-028_mount_plate.stl",
+      "shapeId": "SHP-028",
+      "sourceSha256": "b695e9ab1a6a505cd799c32f13ce7078418ddc555143b76e662d2315b01c2225",
+      "checks": {
+        "area": {
+          "actual": 5416.211129091422,
+          "expected": 5416.2,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 796,
+          "expected": 796,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 50.0,
+          "expected": 50.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 50.0,
+          "expected": 50.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 2.0,
+          "expected": 2.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 4935.843760360789,
+          "expected": 4936.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-029_mount_plate.stl",
+      "shapeId": "SHP-029",
+      "sourceSha256": "2f028fed41409251dceb281b561c63e1e8d568e1a3a970075c8804be15ae1d18",
+      "checks": {
+        "area": {
+          "actual": 21825.0315113624,
+          "expected": 21825.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 796,
+          "expected": 796,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 120.0,
+          "expected": 120.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 80.0,
+          "expected": 80.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 6.0,
+          "expected": 6.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 56805.87854677113,
+          "expected": 56806.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-030_mount_plate.stl",
+      "shapeId": "SHP-030",
+      "sourceSha256": "14ae3cdb0e227f1690420e5e84f3c6c166632d0471e3d8dcc6dd54d50ede7753",
+      "checks": {
+        "area": {
+          "actual": 5100.44519597046,
+          "expected": 5100.4,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 796,
+          "expected": 796,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 70.0,
+          "expected": 70.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 4.0,
+          "expected": 4.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 8178.961716345933,
+          "expected": 8179.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-031_mount_plate.stl",
+      "shapeId": "SHP-031",
+      "sourceSha256": "2294dc7e8ecf2e42d34ba96b6e8d88ce6922922ed05e0d192a9cf3e1d03ade32",
+      "checks": {
+        "area": {
+          "actual": 17336.394811677725,
+          "expected": 17336.4,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 796,
+          "expected": 796,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 90.0,
+          "expected": 90.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 90.0,
+          "expected": 90.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 3.0,
+          "expected": 3.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 24203.765596367768,
+          "expected": 24204.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-032_l_bracket.stl",
+      "shapeId": "SHP-032",
+      "sourceSha256": "0845a8b61b22bb3ae509fb893c7bc3d73747c3e910da455abdafe29fff6df32c",
+      "checks": {
+        "area": {
+          "actual": 2767.334041140742,
+          "expected": 2767.2999999999997,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 292,
+          "expected": 292,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 3345.085315150991,
+          "expected": 3345.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-033_l_bracket.stl",
+      "shapeId": "SHP-033",
+      "sourceSha256": "5690d18d7745f23a89eab4d8c1930c37468381a66551d7182f8bdc513b85b519",
+      "checks": {
+        "area": {
+          "actual": 4658.426429261289,
+          "expected": 4658.400000000001,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 292,
+          "expected": 292,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 25.0,
+          "expected": 25.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 7500.11375515672,
+          "expected": 7500.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-034_l_bracket.stl",
+      "shapeId": "SHP-034",
+      "sourceSha256": "d72ee102d0801f5537b06933c9ed97f1c057cfe4699d892f5bc4416f00ad5676",
+      "checks": {
+        "area": {
+          "actual": 3967.3340411407416,
+          "expected": 3967.3,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 290,
+          "expected": 290,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 5055.085315150991,
+          "expected": 5055.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-035_l_bracket.stl",
+      "shapeId": "SHP-035",
+      "sourceSha256": "3760c1422494ebae1fd038766fb668f55d5a5dfeec8b6fa2fa61764c6fa2022a",
+      "checks": {
+        "area": {
+          "actual": 1692.2416535910131,
+          "expected": 1692.2,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 292,
+          "expected": 292,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 15.0,
+          "expected": 15.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 25.0,
+          "expected": 25.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 25.0,
+          "expected": 25.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 1390.0568779224043,
+          "expected": 1390.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-036_l_bracket.stl",
+      "shapeId": "SHP-036",
+      "sourceSha256": "cf52d0e06683377d9aa60429aa4a156ecf768ff5ab6687c71a33bdda46519b86",
+      "checks": {
+        "area": {
+          "actual": 10825.518819453328,
+          "expected": 10825.5,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 290,
+          "expected": 290,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 60.0,
+          "expected": 60.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 60.0,
+          "expected": 60.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 22875.142171770276,
+          "expected": 22875.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-037_l_bracket.stl",
+      "shapeId": "SHP-037",
+      "sourceSha256": "05916aa8f09801c1c7ebd3b33bec2dc87cf4dca785575a57b6aac86c2c59db6f",
+      "checks": {
+        "area": {
+          "actual": 4607.334041340557,
+          "expected": 4607.3,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 292,
+          "expected": 292,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 50.0,
+          "expected": 50.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 50.0,
+          "expected": 50.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 5745.085316367541,
+          "expected": 5745.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-038_l_bracket.stl",
+      "shapeId": "SHP-038",
+      "sourceSha256": "faffe74c52101876e89cbdb7901e2b4666c666cb02711d52bca1d123cc12dede",
+      "checks": {
+        "area": {
+          "actual": 5478.426429265213,
+          "expected": 5478.4,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 290,
+          "expected": 290,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 35.0,
+          "expected": 35.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 35.0,
+          "expected": 35.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 35.0,
+          "expected": 35.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 9140.113753534655,
+          "expected": 9140.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-039_l_bracket.stl",
+      "shapeId": "SHP-039",
+      "sourceSha256": "0a7dce105c0acffd27d1e7fac76c64100a7fedcdf599e2275c25f90303bb1be6",
+      "checks": {
+        "area": {
+          "actual": 11548.611210599702,
+          "expected": 11548.6,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 292,
+          "expected": 292,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 80.0,
+          "expected": 80.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 80.0,
+          "expected": 80.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 27570.170600226003,
+          "expected": 27570.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-040_housing.stl",
+      "shapeId": "SHP-040",
+      "sourceSha256": "7c4d635d362fddd21d4f31aced15c7aebc6426e44220ee79c672c1c7e3142413",
+      "checks": {
+        "area": {
+          "actual": 7432.0,
+          "expected": 7431.999999999999,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 28,
+          "expected": 28,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 7152.0,
+          "expected": 7152.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-041_housing.stl",
+      "shapeId": "SHP-041",
+      "sourceSha256": "6f9af69d2c41e315e622b3d6728a8081bd643993592f9e8a0ec021e5064c60c5",
+      "checks": {
+        "area": {
+          "actual": 14032.0,
+          "expected": 14032.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 28,
+          "expected": 28,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 60.0,
+          "expected": 60.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 25.0,
+          "expected": 25.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 13632.0,
+          "expected": 13632.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-042_housing.stl",
+      "shapeId": "SHP-042",
+      "sourceSha256": "e81b0503d8d17e6b2a720d4e8f220698d4570337f14ee38e5c328a472b0dc8e0",
+      "checks": {
+        "area": {
+          "actual": 25150.0,
+          "expected": 25150.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 28,
+          "expected": 28,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 80.0,
+          "expected": 80.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 60.0,
+          "expected": 60.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 30562.5,
+          "expected": 30562.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-043_housing.stl",
+      "shapeId": "SHP-043",
+      "sourceSha256": "86b1540f25e2edf3c0ae9d4f9d0a0c5bb14419336edd11f01d4e649981ce6a35",
+      "checks": {
+        "area": {
+          "actual": 19512.0,
+          "expected": 19512.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 28,
+          "expected": 28,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 50.0,
+          "expected": 50.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 50.0,
+          "expected": 50.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 28368.0,
+          "expected": 28368.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-044_housing.stl",
+      "shapeId": "SHP-044",
+      "sourceSha256": "d078d6589ea02a3ffbf0768ba63ca1400f5f5a4612df8edc6ca8105d9501b34b",
+      "checks": {
+        "area": {
+          "actual": 36012.0,
+          "expected": 36012.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 28,
+          "expected": 28,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 100.0,
+          "expected": 100.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 70.0,
+          "expected": 70.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 35.0,
+          "expected": 35.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 52488.0,
+          "expected": 52488.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-045_housing.stl",
+      "shapeId": "SHP-045",
+      "sourceSha256": "07d80be2260297a3e82823eb220125039cb20c4ddcbb9c73e2374ceecd375ee4",
+      "checks": {
+        "area": {
+          "actual": 11678.0,
+          "expected": 11678.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 28,
+          "expected": 28,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 70.0,
+          "expected": 70.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 8533.5,
+          "expected": 8534.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-046_housing.stl",
+      "shapeId": "SHP-046",
+      "sourceSha256": "e3faa21b88cfabeae32325e9ba07e12e034e18716769147cea1dc690f13fd765",
+      "checks": {
+        "area": {
+          "actual": 53052.0,
+          "expected": 53052.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 28,
+          "expected": 28,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 120.0,
+          "expected": 120.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 90.0,
+          "expected": 90.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 77688.0,
+          "expected": 77688.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-047_housing.stl",
+      "shapeId": "SHP-047",
+      "sourceSha256": "588fb29211e7982e96971bedb45c5fe0060f8a9a88f70be4cfeae31c16c6ccf6",
+      "checks": {
+        "area": {
+          "actual": 8882.0,
+          "expected": 8882.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 28,
+          "expected": 28,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 45.0,
+          "expected": 45.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 45.0,
+          "expected": 45.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 15.0,
+          "expected": 15.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 8522.0,
+          "expected": 8522.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-048_knob_cap.stl",
+      "shapeId": "SHP-048",
+      "sourceSha256": "a5744f726d44f7cb41475388b36806b20510fa2ecae17337996fbd226dec6f11",
+      "checks": {
+        "area": {
+          "actual": 2222.5979245552635,
+          "expected": 2222.6,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 512,
+          "expected": 512,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 15.0,
+          "expected": 15.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 2095.214448874131,
+          "expected": 2095.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-049_knob_cap.stl",
+      "shapeId": "SHP-049",
+      "sourceSha256": "3537c0eac2bcc9d4ff60eeaa613f3121617fbde63c4d5a84ae56f85f7f2ca517",
+      "checks": {
+        "area": {
+          "actual": 3737.3821523831566,
+          "expected": 3737.4,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 512,
+          "expected": 512,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 25.0,
+          "expected": 25.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 25.0,
+          "expected": 25.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 3577.2336498160785,
+          "expected": 3577.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-050_knob_cap.stl",
+      "shapeId": "SHP-050",
+      "sourceSha256": "c60d776c3a693877f0933c6408d67e758e3674704c922a7745ef4ec17543b8d3",
+      "checks": {
+        "area": {
+          "actual": 3287.7946944374653,
+          "expected": 3287.8,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 512,
+          "expected": 512,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 12.0,
+          "expected": 12.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 3812.866784854432,
+          "expected": 3813.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-051_knob_cap.stl",
+      "shapeId": "SHP-051",
+      "sourceSha256": "a96f0905db0db53fddf2d57c319fba299df943bf6527adfc6ae283e6f3a8a1bc",
+      "checks": {
+        "area": {
+          "actual": 6672.45709037331,
+          "expected": 6672.499999999999,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 512,
+          "expected": 512,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 35.0,
+          "expected": 35.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 35.0,
+          "expected": 35.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 25.0,
+          "expected": 25.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 9506.094804349548,
+          "expected": 9506.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-052_knob_cap.stl",
+      "shapeId": "SHP-052",
+      "sourceSha256": "2781e46f07a39f9eed60212237085e100a20008be99b11519986bb92cc9e7524",
+      "checks": {
+        "area": {
+          "actual": 6579.10795972189,
+          "expected": 6579.099999999999,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 512,
+          "expected": 512,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 18.0,
+          "expected": 18.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 6323.282281241799,
+          "expected": 6323.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-053_knob_cap.stl",
+      "shapeId": "SHP-053",
+      "sourceSha256": "8f6e59eac455af563b704575373d1c13511bbb1f25cf79a98fb81f3b4cbd6fab",
+      "checks": {
+        "area": {
+          "actual": 1144.2251616431859,
+          "expected": 1144.2,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 512,
+          "expected": 512,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 15.0,
+          "expected": 15.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 15.0,
+          "expected": 15.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 10.0,
+          "expected": 10.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 804.5246773583773,
+          "expected": 805.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-054_gear.stl",
+      "shapeId": "SHP-054",
+      "sourceSha256": "f8d4a0ef1d9e5f23d6b2bd501b7660070bf4df94a5df6ff87a345b29c4ec7907",
+      "checks": {
+        "area": {
+          "actual": 945.2146952609974,
+          "expected": 945.2,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 704,
+          "expected": 704,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 5.0,
+          "expected": 5.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 1304.848941377277,
+          "expected": 1305.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-055_gear.stl",
+      "shapeId": "SHP-055",
+      "sourceSha256": "b41b11f4d49cb27287ae2e77b3ba28e2c7d08ada93c5833b5bf48b144ccb205a",
+      "checks": {
+        "area": {
+          "actual": 2011.827815849278,
+          "expected": 2011.8,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 768,
+          "expected": 768,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 6.0,
+          "expected": 6.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 3593.1935255512703,
+          "expected": 3593.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-056_gear.stl",
+      "shapeId": "SHP-056",
+      "sourceSha256": "99000a93346602d4b71abb0ba5fa825af3abbce13b8ce91c21eb38d13afaca01",
+      "checks": {
+        "area": {
+          "actual": 3635.600214821555,
+          "expected": 3635.6000000000004,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 832,
+          "expected": 832,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 8.0,
+          "expected": 8.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 8837.4910065926,
+          "expected": 8837.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-057_gear.stl",
+      "shapeId": "SHP-057",
+      "sourceSha256": "485e8c5b6155aeee460e6af1507ee18cf895387c191b45bf6a4401caa432abe5",
+      "checks": {
+        "area": {
+          "actual": 5368.476804752574,
+          "expected": 5368.5,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 896,
+          "expected": 896,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 50.0,
+          "expected": 50.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 50.0,
+          "expected": 50.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 8.0,
+          "expected": 8.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 13813.030305982562,
+          "expected": 13813.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-058_gear.stl",
+      "shapeId": "SHP-058",
+      "sourceSha256": "0f5256957a1f3f19f2dfadc2e61f10df932cc1a147aca40a5f9f8927016478bd",
+      "checks": {
+        "area": {
+          "actual": 590.0366017580294,
+          "expected": 590.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 672,
+          "expected": 672,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 16.0,
+          "expected": 16.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 15.803013801574707,
+          "expected": 15.8,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 4.0,
+          "expected": 4.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 667.2198166346242,
+          "expected": 667.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-059_gear.stl",
+      "shapeId": "SHP-059",
+      "sourceSha256": "834ddd44f9dc24c0439746d2d32e70e22a5252db6513bc080a87bde002daf460",
+      "checks": {
+        "area": {
+          "actual": 8161.758588191776,
+          "expected": 8161.799999999999,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 992,
+          "expected": 992,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 60.0,
+          "expected": 60.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 59.91777038574219,
+          "expected": 59.92,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 10.0,
+          "expected": 10.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 24870.011109008366,
+          "expected": 24870.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-060_gear.stl",
+      "shapeId": "SHP-060",
+      "sourceSha256": "5051e0c1f9e2f442d2c8abb1b7412b24b92a2c8cc3971cf6ef3fbfb6272fef1a",
+      "checks": {
+        "area": {
+          "actual": 3686.951456879699,
+          "expected": 3686.9999999999995,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 800,
+          "expected": 800,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 36.0,
+          "expected": 36.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 35.86301040649414,
+          "expected": 35.86,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 12.0,
+          "expected": 12.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 10606.504073740498,
+          "expected": 10607.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-061_gear.stl",
+      "shapeId": "SHP-061",
+      "sourceSha256": "344321351b92977f1e8ab1ec732d318c525e99782f696ac2b0b549fe10be9d71",
+      "checks": {
+        "area": {
+          "actual": 1381.9733201173617,
+          "expected": 1382.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 736,
+          "expected": 736,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 24.0,
+          "expected": 24.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 23.849092483520508,
+          "expected": 23.85,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 6.0,
+          "expected": 6.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 2319.596605779202,
+          "expected": 2320.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-062_tube.stl",
+      "shapeId": "SHP-062",
+      "sourceSha256": "f4e2bca9e549f4c850a9939c15a5e98764b8f7302a7aac57e641a488c6839069",
+      "checks": {
+        "area": {
+          "actual": 1752.236695445522,
+          "expected": 1752.1999999999998,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 512,
+          "expected": 512,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 10.0,
+          "expected": 10.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 10.0,
+          "expected": 10.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 846.8681241820951,
+          "expected": 847.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-063_tube.stl",
+      "shapeId": "SHP-063",
+      "sourceSha256": "37d0696a76d25851f2d8fb5c546b3ed39daa5daacbcdbafd500a60c33ae7e3b6",
+      "checks": {
+        "area": {
+          "actual": 3692.8175984882782,
+          "expected": 3692.7999999999997,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 512,
+          "expected": 512,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 16.0,
+          "expected": 16.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 16.0,
+          "expected": 16.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 3512.934104860833,
+          "expected": 3513.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-064_tube.stl",
+      "shapeId": "SHP-064",
+      "sourceSha256": "3913dd90144664d0324e5f1b111fc0329bec9992fac48cb0be64a54f2a243184",
+      "checks": {
+        "area": {
+          "actual": 2486.869927115291,
+          "expected": 2486.9,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 512,
+          "expected": 512,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 2258.3149978189203,
+          "expected": 2258.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-065_tube.stl",
+      "shapeId": "SHP-065",
+      "sourceSha256": "f2a913b90cb7981f04ef99fc47b1645331b024081c940c96f0a9ee5ce5006a52",
+      "checks": {
+        "area": {
+          "actual": 8987.01500986535,
+          "expected": 8987.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 512,
+          "expected": 512,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 50.0,
+          "expected": 50.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 12703.021118164068,
+          "expected": 12703.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-066_tube.stl",
+      "shapeId": "SHP-066",
+      "sourceSha256": "5d41484525b542372fd1826e0f39195364f8117b1905ea821bad61d1ce01fc6f",
+      "checks": {
+        "area": {
+          "actual": 7667.848949662403,
+          "expected": 7667.799999999999,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 512,
+          "expected": 512,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 10444.706737621871,
+          "expected": 10445.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-067_tube.stl",
+      "shapeId": "SHP-067",
+      "sourceSha256": "9c364ed74462debaccd7de999c38a1b77db04e144b391a5ff8f05b8ff4a4cc30",
+      "checks": {
+        "area": {
+          "actual": 14093.473448176177,
+          "expected": 14093.5,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 512,
+          "expected": 512,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 24.0,
+          "expected": 24.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 24.0,
+          "expected": 24.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 100.0,
+          "expected": 100.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 13800.814038788138,
+          "expected": 13801.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-068_hook.stl",
+      "shapeId": "SHP-068",
+      "sourceSha256": "d37f01e1003154fdf3df8c37ee8e791aa98a58e6a532bc256e2d095e1e787dd5",
+      "checks": {
+        "area": {
+          "actual": 760.0,
+          "expected": 760.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 28,
+          "expected": 28,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 14.0,
+          "expected": 14.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 24.0,
+          "expected": 24.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 5.0,
+          "expected": 5.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 800.0,
+          "expected": 800.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-069_hook.stl",
+      "shapeId": "SHP-069",
+      "sourceSha256": "9e878278a0b50ef9b1dba9602e8add799b34a55061afd24b2fec535877926db3",
+      "checks": {
+        "area": {
+          "actual": 1284.4000681877146,
+          "expected": 1284.3999999999999,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 28,
+          "expected": 28,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 18.200000762939453,
+          "expected": 18.2,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 31.200000762939453,
+          "expected": 31.2,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 6.5,
+          "expected": 6.5,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 1757.6001692295106,
+          "expected": 1758.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-070_hook.stl",
+      "shapeId": "SHP-070",
+      "sourceSha256": "715d0e6f57278f46f16155a63221a25289329de9019ca34e88569c8ba7cf66ff",
+      "checks": {
+        "area": {
+          "actual": 1945.6000236511218,
+          "expected": 1945.6,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 28,
+          "expected": 28,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 22.399999618530273,
+          "expected": 22.4,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 38.400001525878906,
+          "expected": 38.4,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 8.0,
+          "expected": 8.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 3276.800012207026,
+          "expected": 3277.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-071_hook.stl",
+      "shapeId": "SHP-071",
+      "sourceSha256": "c7f3ac9673878b5ce909c7fb2309519581014496d5b974ebd1213662fac54fb2",
+      "checks": {
+        "area": {
+          "actual": 3040.0,
+          "expected": 3040.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 28,
+          "expected": 28,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 28.0,
+          "expected": 28.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 48.0,
+          "expected": 48.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 10.0,
+          "expected": 10.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 6400.0,
+          "expected": 6400.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-072_hook.stl",
+      "shapeId": "SHP-072",
+      "sourceSha256": "0ad3df6da75e22c88ccd3f874170d2275c623c1d321ac5bbd4b32cfe824c387b",
+      "checks": {
+        "area": {
+          "actual": 4750.0,
+          "expected": 4750.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 28,
+          "expected": 28,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 35.0,
+          "expected": 35.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 60.0,
+          "expected": 60.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 12.5,
+          "expected": 12.5,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 12500.0,
+          "expected": 12500.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-073_dfm_thin_wall.stl",
+      "shapeId": "SHP-073",
+      "sourceSha256": "f0f31afed28be0381b6181c38d70239ed1defecb7cd33ce1c3ac95097d5aa4d4",
+      "checks": {
+        "area": {
+          "actual": 7676.8000411987305,
+          "expected": 7676.8,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 28,
+          "expected": 28,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 3149.5194630432234,
+          "expected": 3150.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-074_dfm_thin_wall.stl",
+      "shapeId": "SHP-074",
+      "sourceSha256": "f5e513f1603ec281073c234000075b9a6c48e426cfe21821639eccc27686ab5b",
+      "checks": {
+        "area": {
+          "actual": 14344.80014038086,
+          "expected": 14344.800000000001,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 28,
+          "expected": 28,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 60.0,
+          "expected": 60.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 25.0,
+          "expected": 25.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 6171.71653259272,
+          "expected": 6172.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-075_dfm_thin_wall.stl",
+      "shapeId": "SHP-075",
+      "sourceSha256": "24e7e0f2d44a0094e6696de1e4b0e16462ba181e32e117ce1337defcd5a53eb1",
+      "checks": {
+        "area": {
+          "actual": 16532.800170898438,
+          "expected": 16532.8,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 28,
+          "expected": 28,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 50.0,
+          "expected": 50.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 50.0,
+          "expected": 50.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 6669.915778808529,
+          "expected": 6670.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-076_dfm_thin_wall.stl",
+      "shapeId": "SHP-076",
+      "sourceSha256": "3628aae030ee5c29b3822330ea9c4bfc997a61392e0e3ddd799dbc5abcda65ab",
+      "checks": {
+        "area": {
+          "actual": 5128.799980163574,
+          "expected": 5128.799999999999,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 28,
+          "expected": 28,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 15.0,
+          "expected": 15.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 2263.3202915954557,
+          "expected": 2263.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-077_dfm_thin_wall.stl",
+      "shapeId": "SHP-077",
+      "sourceSha256": "40a1ff14314c1221977ff8abe9611524c80bf2aeed94193a4d5bc0fc8a5f8cba",
+      "checks": {
+        "area": {
+          "actual": 7648.0,
+          "expected": 7648.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 28,
+          "expected": 28,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 3642.0,
+          "expected": 3642.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-078_dfm_thin_wall.stl",
+      "shapeId": "SHP-078",
+      "sourceSha256": "46fc47faf9fdb2675f0e78a353d8abc0b676216b7de93a3a737d00839d9bec5f",
+      "checks": {
+        "area": {
+          "actual": 14308.0,
+          "expected": 14308.000000000002,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 28,
+          "expected": 28,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 60.0,
+          "expected": 60.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 25.0,
+          "expected": 25.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 7077.0,
+          "expected": 7077.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-079_dfm_thin_wall.stl",
+      "shapeId": "SHP-079",
+      "sourceSha256": "d49da13bd1b6aa7977ecd6ee9300c1c71102c6a0bf823c923eac6f7aa13a5e0a",
+      "checks": {
+        "area": {
+          "actual": 16488.0,
+          "expected": 16488.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 28,
+          "expected": 28,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 50.0,
+          "expected": 50.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 50.0,
+          "expected": 50.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 7772.0,
+          "expected": 7772.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-080_dfm_thin_wall.stl",
+      "shapeId": "SHP-080",
+      "sourceSha256": "2bf5326a69ad64cf869315b2a3fa9826943532d05985f9a9287e5db8e9d8932e",
+      "checks": {
+        "area": {
+          "actual": 5108.0,
+          "expected": 5108.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 28,
+          "expected": 28,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 15.0,
+          "expected": 15.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 2567.0,
+          "expected": 2567.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-081_dfm_fine_feature.stl",
+      "shapeId": "SHP-081",
+      "sourceSha256": "ae3eb7ef174cb805dbc2424e835cdc23a67675794f071823b09aeec16baaa6c4",
+      "checks": {
+        "area": {
+          "actual": 2194.241756737374,
+          "expected": 2194.2,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 2462,
+          "expected": 2462,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 4.5,
+          "expected": 4.5,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 2701.2403122877204,
+          "expected": 2701.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-082_dfm_fine_feature.stl",
+      "shapeId": "SHP-082",
+      "sourceSha256": "27cbb87d672988356de08dc9af66d32a7f3cf1ef375b5c3b2708ef1fe774613e",
+      "checks": {
+        "area": {
+          "actual": 2205.65568837525,
+          "expected": 2205.7,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 2462,
+          "expected": 2462,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 4.5,
+          "expected": 4.5,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 2702.205000851742,
+          "expected": 2702.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-083_dfm_fine_feature.stl",
+      "shapeId": "SHP-083",
+      "sourceSha256": "956182691d45190ac848b7de51f6e944719aada3e2a763b42e3b6e6634834596",
+      "checks": {
+        "area": {
+          "actual": 2217.0696230614435,
+          "expected": 2217.1,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 2462,
+          "expected": 2462,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 4.5,
+          "expected": 4.5,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 2703.4453153514187,
+          "expected": 2703.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-084_dfm_fine_feature.stl",
+      "shapeId": "SHP-084",
+      "sourceSha256": "0dcbdc56d4eb2d61ec494ca2dbeb66a74212d2fe160711910a106dffd4e9b8ba",
+      "checks": {
+        "area": {
+          "actual": 2223.9179384622357,
+          "expected": 2223.9,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 2462,
+          "expected": 2462,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 4.5,
+          "expected": 4.5,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 2704.321798253273,
+          "expected": 2704.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-085_dfm_oversize.stl",
+      "shapeId": "SHP-085",
+      "sourceSha256": "67663ce40080138e18bba7b687dd418d17b8186d9189f1506dd7626697e29648",
+      "checks": {
+        "area": {
+          "actual": 15400.0,
+          "expected": 15400.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 12,
+          "expected": 12,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 250.0,
+          "expected": 250.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 10.0,
+          "expected": 10.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 50000.0,
+          "expected": 50000.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-086_dfm_oversize.stl",
+      "shapeId": "SHP-086",
+      "sourceSha256": "f8a572e39501d9cbbfb575cdc7da4398b07e4a1e26081cbe81317a53b6565fbc",
+      "checks": {
+        "area": {
+          "actual": 71800.0,
+          "expected": 71800.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 12,
+          "expected": 12,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 230.0,
+          "expected": 230.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 140.0,
+          "expected": 140.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 10.0,
+          "expected": 10.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 322000.0,
+          "expected": 322000.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-087_dfm_oversize.stl",
+      "shapeId": "SHP-087",
+      "sourceSha256": "18974446a653c063df0ad8ceba9b5abbc19a5879f60f46498c1651b9b8f2da9f",
+      "checks": {
+        "area": {
+          "actual": 177000.0,
+          "expected": 177000.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 12,
+          "expected": 12,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 150.0,
+          "expected": 150.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 150.0,
+          "expected": 150.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 220.0,
+          "expected": 220.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 4950000.0,
+          "expected": 4950000.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-088_dfm_oversize.stl",
+      "shapeId": "SHP-088",
+      "sourceSha256": "1aa73b476d61b8c9f22685909f1fabb0cdde6aa0e8e5c8418408ba83d97b1378",
+      "checks": {
+        "area": {
+          "actual": 37800.0,
+          "expected": 37800.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 12,
+          "expected": 12,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 300.0,
+          "expected": 300.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 270000.0,
+          "expected": 270000.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-089_dfm_sealed_cavity.stl",
+      "shapeId": "SHP-089",
+      "sourceSha256": "d542e9a74753ce4f2043791270133210b0d934adee8442d465fa186b49b52c9e",
+      "checks": {
+        "area": {
+          "actual": 2058.4220318354787,
+          "expected": 2058.4,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 10240,
+          "expected": 10240,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "MULTIPLE_SHELLS_UNVERIFIED",
+          "expected": "MULTIPLE_SHELLS_UNVERIFIED",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volumeWithheld": {
+          "actual": null,
+          "expected": null,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-090_dfm_sealed_cavity.stl",
+      "shapeId": "SHP-090",
+      "sourceSha256": "8fcb4bc3f84bcb317a256d0f4dc15131814c5a962a7283d96da235c61f79ad61",
+      "checks": {
+        "area": {
+          "actual": 4945.2334169947135,
+          "expected": 4945.2,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 10240,
+          "expected": 10240,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "MULTIPLE_SHELLS_UNVERIFIED",
+          "expected": "MULTIPLE_SHELLS_UNVERIFIED",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volumeWithheld": {
+          "actual": null,
+          "expected": null,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-091_dfm_sealed_cavity.stl",
+      "shapeId": "SHP-091",
+      "sourceSha256": "36f8e1e05c3e46342641a58676814531a3a4297669f9b53421ecccc080bd844a",
+      "checks": {
+        "area": {
+          "actual": 9087.180223854903,
+          "expected": 9087.2,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 10240,
+          "expected": 10240,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "MULTIPLE_SHELLS_UNVERIFIED",
+          "expected": "MULTIPLE_SHELLS_UNVERIFIED",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volumeWithheld": {
+          "actual": null,
+          "expected": null,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-092_dfm_sealed_cavity.stl",
+      "shapeId": "SHP-092",
+      "sourceSha256": "185c33582e62c0585fc99788cfe56d4ccdf1045fd9b5f6c0ce1b8880d303aa67",
+      "checks": {
+        "area": {
+          "actual": 17376.0,
+          "expected": 17376.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 24,
+          "expected": 24,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "MULTIPLE_SHELLS_UNVERIFIED",
+          "expected": "MULTIPLE_SHELLS_UNVERIFIED",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volumeWithheld": {
+          "actual": null,
+          "expected": null,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-093_dfm_overhang.stl",
+      "shapeId": "SHP-093",
+      "sourceSha256": "dcd8b9f5611b786b152c5980183e10b871ae9a7f8c712e8a1d6e01378e1cd20f",
+      "checks": {
+        "area": {
+          "actual": 4216.722020142024,
+          "expected": 4216.7,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 206,
+          "expected": 206,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 24.0,
+          "expected": 24.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 6963.873137746906,
+          "expected": 6964.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-094_dfm_overhang.stl",
+      "shapeId": "SHP-094",
+      "sourceSha256": "f40948f4ea95dc118b64cede74e4da32a2f8ad339538d0d4095bec4c4693bd4d",
+      "checks": {
+        "area": {
+          "actual": 8913.444041559564,
+          "expected": 8913.4,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 206,
+          "expected": 206,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 60.0,
+          "expected": 60.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 60.0,
+          "expected": 60.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 34.0,
+          "expected": 34.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 15903.66170574964,
+          "expected": 15904.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-095_dfm_overhang.stl",
+      "shapeId": "SHP-095",
+      "sourceSha256": "5c4303c2a0e05bfc9d2329e6a2e9ee367eda95d501338e4e4c2d49d8a58dbeee",
+      "checks": {
+        "area": {
+          "actual": 6035.451264721761,
+          "expected": 6035.5,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 206,
+          "expected": 206,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 50.0,
+          "expected": 50.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 50.0,
+          "expected": 50.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 19.0,
+          "expected": 19.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 10293.683931230911,
+          "expected": 10294.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-096_dfm_overhang.stl",
+      "shapeId": "SHP-096",
+      "sourceSha256": "2bc216b9c0bcf8bdb43c1fcbd4e0496b089662c4faeed4538c83f9116219b7d7",
+      "checks": {
+        "area": {
+          "actual": 14864.837549072534,
+          "expected": 14864.8,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 206,
+          "expected": 206,
+          "passed": true
+        },
+        "watertight": {
+          "actual": true,
+          "expected": true,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "BASIC_CHECKS_ONLY",
+          "expected": "BASIC_CHECKS_ONLY",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 80.0,
+          "expected": 80.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 80.0,
+          "expected": 80.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 29.0,
+          "expected": 29.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volume": {
+          "actual": 27557.892874872745,
+          "expected": 27558.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-097_dfm_broken_mesh.stl",
+      "shapeId": "SHP-097",
+      "sourceSha256": "af8b426c5e3d56ea997986ae24b8c25f4f92b280642b7cb68f6664118f2adcaa",
+      "checks": {
+        "area": {
+          "actual": 2300.0,
+          "expected": 2300.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 46,
+          "expected": 46,
+          "passed": true
+        },
+        "watertight": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "OPEN_MESH",
+          "expected": "OPEN_MESH",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volumeWithheld": {
+          "actual": null,
+          "expected": null,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-098_dfm_broken_mesh.stl",
+      "shapeId": "SHP-098",
+      "sourceSha256": "67c75397d687f592aa7787c08966a51eccb8b7286ec9ef3e6041097cd997addb",
+      "checks": {
+        "area": {
+          "actual": 3725.0,
+          "expected": 3725.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 46,
+          "expected": 46,
+          "passed": true
+        },
+        "watertight": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "OPEN_MESH",
+          "expected": "OPEN_MESH",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 10.0,
+          "expected": 10.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volumeWithheld": {
+          "actual": null,
+          "expected": null,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-099_dfm_broken_mesh.stl",
+      "shapeId": "SHP-099",
+      "sourceSha256": "2dcf3744acf57fcdad7b173b61c7a4adf034ba13bab1bddeb7d167258a962f53",
+      "checks": {
+        "area": {
+          "actual": 5175.0,
+          "expected": 5175.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 46,
+          "expected": 46,
+          "passed": true
+        },
+        "watertight": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "OPEN_MESH",
+          "expected": "OPEN_MESH",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volumeWithheld": {
+          "actual": null,
+          "expected": null,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-100_dfm_broken_mesh.stl",
+      "shapeId": "SHP-100",
+      "sourceSha256": "6b34b0cc4103c9bc6d3e19c94915ea30345b7f11cd5edd9de26d498d9e9bfdee",
+      "checks": {
+        "area": {
+          "actual": 4025.0,
+          "expected": 4025.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "triangles": {
+          "actual": 46,
+          "expected": 46,
+          "passed": true
+        },
+        "watertight": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        },
+        "volumeStatus": {
+          "actual": "OPEN_MESH",
+          "expected": "OPEN_MESH",
+          "passed": true
+        },
+        "bbox_x": {
+          "actual": 50.0,
+          "expected": 50.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_y": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bbox_z": {
+          "actual": 15.0,
+          "expected": 15.0,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "volumeWithheld": {
+          "actual": null,
+          "expected": null,
+          "passed": true
+        },
+        "quoteReady": {
+          "actual": false,
+          "expected": false,
+          "passed": true
+        }
+      },
+      "passed": true
+    }
+  ],
+  "analyzerVersion": "basic-0.1.0",
+  "runAt": "2026-10-26T04:57:41.784844+00:00",
+  "dependencyVersions": {
+    "trimesh": "5.2.0",
+    "numpy": "2.3.4"
+  },
+  "sourceHashes": {
+    "__init__.py": "57e260c0fa5a7e094e32b29d502f9fce5e178ea8c131b50ff5f6791421622c75",
+    "__main__.py": "18914491036a137288d1d9d9d2fbcc68cc31a05f1641dd79aa2212f5f1be0355",
+    "dataset_evaluation.py": "aa3b5269fe51a02084cb5ba6d1c0184a23c326042b49627aab835a3aaedbaa1d",
+    "measurement.py": "abea83f5c99de995b549d9b8538ca85d0749e3d5d8a073d81a387de2a5076e21"
+  },
+  "archiveSha256": "a0dc87cdac2c5e9723fa3c44324c65b4ccdc8561b37dbda92168092f9e840d4e",
+  "manifestSha256": "c77d834328fd3b9ea024906725552535bd9e82b203ab4552bf1f55775f94eb3f",
+  "tolerancePolicy": {
+    "version": "csv-rounding-capped-v1-provisional",
+    "rule": "half the displayed CSV decimal place, capped at bbox 0.01 mm / area 0.001 cm^2 / volume 0.001 cm^3 steps before unit conversion, plus 0.0001 in the measured unit",
+    "teamApproved": false,
+    "manufacturingTolerance": false,
+    "maximumAbsoluteDifference": {
+      "bboxMm": 0.0051,
+      "surfaceAreaMm2": 0.0501,
+      "volumeMm3": 0.5001
+    }
+  },
+  "dfmEvaluated": false,
+  "manufacturingAccuracyEvaluated": false,
+  "teamAcceptanceCriteriaAgreed": false,
+  "executed": 100,
+  "passed": 100,
+  "failed": 0,
+  "unexecuted": 0,
+  "completion": "COMPLETE",
+  "referenceAgreementRate": 1.0
+}
