@@ -142,7 +142,7 @@ function layerAndFinishes(context: LineContext, errors: string[]): void {
   if (
     line.layer_height_mm !== null &&
     line.layer_height_mm !== current?.current.layerHeightMm &&
-    !/(정밀|적층|레이어|\d+(?:\.\d+)?\s*mm)/i.test(input.text)
+    !mentionsRequestedLayer(input.text)
   )
     errors.push('LAYER_WITHOUT_REQUEST');
   if (
@@ -155,6 +155,23 @@ function layerAndFinishes(context: LineContext, errors: string[]): void {
         ))
   )
     errors.push('FINISH_WITHOUT_EVIDENCE');
+}
+
+/** 정밀·적층·레이어 또는 숫자 뒤 공백(선택)과 mm가 있으면 두께 요청으로 본다. */
+function mentionsRequestedLayer(text: string): boolean {
+  if (/정밀|적층|레이어/.test(text)) return true;
+  let cursor = 0;
+  while (cursor < text.length) {
+    if (!/\d/.test(text.charAt(cursor))) {
+      cursor++;
+      continue;
+    }
+    let unit = cursor + 1;
+    while (unit < text.length && /\s/.test(text.charAt(unit))) unit++;
+    if (text.slice(unit, unit + 2).toLowerCase() === 'mm') return true;
+    cursor = unit;
+  }
+  return false;
 }
 
 function due(context: LineContext, errors: string[]): void {

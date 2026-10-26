@@ -1,3 +1,5 @@
+import { chooseBuildOrientation } from '../dfm/build-orientation';
+import type { MeasuredOrientation } from '../dfm/dfm.schema';
 import { HttpStatus } from '@nestjs/common';
 import Decimal from 'decimal.js';
 import { ApiError } from '../common/api-error';
@@ -35,6 +37,7 @@ export type LineInput = {
     volumeMm3: Num;
     surfaceAreaMm2: Num;
     overhangRatio: Num;
+    orientations?: readonly MeasuredOrientation[]; // 실제 6방향 측정이 있으면 선택 방향의 오버행도 적용
   };
   materialCode: string;
   layerHeightMm?: Num; // 생략 시 장비 기본값
@@ -61,35 +64,6 @@ const worst = (a: DfmVerdict, b: DfmVerdict) =>
 
 function invalid(itemNo: number, message: string, code = 'VALIDATION_FAILED') {
   return new ApiError(HttpStatus.BAD_REQUEST, code, message, { itemNo });
-}
-
-/** 1번 출력 방향: 원본 → 안 들어가면 X·Y를 세운 방향 중 Z가 가장 낮은 것(WARN) → 다 안 되면 원본(FAIL) */
-function chooseOrientation(
-  bbox: { x: Decimal; y: Decimal; z: Decimal },
-  build: PolicySnapshot['machineProfiles'][number],
-) {
-  // 바닥 평면 안 90° 회전은 회전으로 보지 않는다
-  const fits = (w: Decimal, d: Decimal, h: Decimal) =>
-    h.lte(build.buildZMm) &&
-    ((w.lte(build.buildXMm) && d.lte(build.buildYMm)) ||
-      (d.lte(build.buildXMm) && w.lte(build.buildYMm)));
-  const original = {
-    code: 'ORIGINAL' as const,
-    w: bbox.x,
-    d: bbox.y,
-    h: bbox.z,
-  };
-  if (fits(original.w, original.d, original.h))
-    return { ...original, buildVolume: 'PASS' as const };
-  const rotated = [
-    { code: 'X_UP' as const, w: bbox.y, d: bbox.z, h: bbox.x },
-    { code: 'Y_UP' as const, w: bbox.x, d: bbox.z, h: bbox.y },
-  ]
-    .filter((o) => fits(o.w, o.d, o.h))
-    .sort((a, b) => a.h.comparedTo(b.h));
-  return rotated[0]
-    ? { ...rotated[0], buildVolume: 'WARN' as const }
-    : { ...original, buildVolume: 'FAIL' as const };
 }
 
 /** 5번 RAG 계수: 불량을 뺀 유사도 가중 평균 → [min, max]로 자르고 소수 4자리 */
@@ -176,9 +150,10 @@ export function calculateLine(
   );
 
   // 1~4 방향·출력시간·적재·판 수
-  const o = chooseOrientation(
+  const o = chooseBuildOrientation(
     { x: new D(g.bboxXMm), y: new D(g.bboxYMm), z: new D(g.bboxZMm) },
     machine,
+    g.orientations,
   );
   const layers = o.h.div(layerHeight); // 올림하지 않음 (0장 15번)
   const plateSeconds = layers.times(secPerLayer).plus(machine.setupSeconds);
@@ -215,7 +190,9 @@ export function calculateLine(
         surfaceCm2
           .times(f.krwPerCm2)
           .times(
-            new D(g.overhangRatio).times(f.overhangMultiplier - 1).plus(1),
+            new D(o.overhangRatio ?? g.overhangRatio)
+              .times(f.overhangMultiplier - 1)
+              .plus(1),
           ),
       ),
     }));
