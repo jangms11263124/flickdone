@@ -47,7 +47,7 @@ ORDER BY indexname;
 
 ## DFM 측정·판정 정밀도 적용
 
-`0007_dfm_measurement_precision`은 `mesh_analyses`의 bbox 3축·오버행 비율·벽 두께 하위 1%·최소 피처와 `dfm_results`의 측정값·기준값을 `numeric(30,18)`로 확장합니다. 예를 들어 기존 `numeric(8,3)`은 `0.3999mm`를 `0.400mm`로 저장하여 DFM 경계를 넘길 수 있습니다. 측정값은 표시용으로 반올림하기 전에 판정해야 합니다.
+`0007_dfm_measurement_precision`은 측정·판정 근거 8개 열을 `numeric(30,18)`로 확장했고, 후속 `0009_dfm_unconstrained_numeric`은 동일한 열을 **precision·scale 제한이 없는 `numeric`**으로 변경합니다. 소수 18자리도 워커의 `0.0031415926535897933`을 반올림하여 `orientations` JSON의 원본 값과 달라질 수 있기 때문입니다. 측정값은 표시용으로 반올림하기 전에 판정해야 합니다. 기존 `0007`과 알림 인덱스 `0008_notifications_due_index`는 수정하지 않으며 이미 적용한 환경도 `0009`를 적용합니다.
 
 적용은 위와 같이 저장소 루트에서 `pnpm --filter backend db:migrate`로 진행합니다. 이번 구현 검증은 일회용 테스트 DB에서 수행했으며 개발·QA DB에는 별도로 적용해야 합니다. 변경 대상은 다음 쿼리로 확인합니다.
 
@@ -61,7 +61,7 @@ WHERE table_schema = 'public'
 ORDER BY table_name, column_name;
 ```
 
-8개 열의 precision=30·scale=18을 확인합니다. **이미 반올림되어 저장된 값은 타입 확장으로 복원되지 않습니다.** 그 결과를 새 견적에 재사용하려면 새 분석 결과로 확인해야 합니다. 기존 확정 리비전·주문 스냅샷을 재계산하거나 덮어쓰는 마이그레이션은 포함하지 않습니다.
+`0009` 적용 후 8개 열의 `numeric_precision`·`numeric_scale`이 모두 NULL인지 확인합니다. 이는 열 값이 NULL이라는 뜻이 아니라 자릿수 제한이 없다는 뜻입니다. **이미 반올림되어 저장된 값은 타입 확장으로 복원되지 않습니다.** 그 결과를 새 견적에 재사용하려면 새 분석 결과로 확인해야 합니다. 기존 확정 리비전·주문 스냅샷을 재계산하거나 덮어쓰는 마이그레이션은 포함하지 않습니다.
 
 ## 자주 쓰는 명령
 
