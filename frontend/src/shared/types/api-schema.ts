@@ -1042,11 +1042,13 @@ export interface operations {
             checks: {
               /** @enum {string} */
               db: 'ok' | 'error';
+              /** @enum {string} */
+              storage: 'ok' | 'error' | 'not_configured';
             };
           };
         };
       };
-      /** @description DB 연결 실패 → status: "degraded" */
+      /** @description DB·저장소 연결 실패 → status: "degraded" */
       503: {
         headers: {
           [name: string]: unknown;
@@ -1058,6 +1060,8 @@ export interface operations {
             checks: {
               /** @enum {string} */
               db: 'ok' | 'error';
+              /** @enum {string} */
+              storage: 'ok' | 'error' | 'not_configured';
             };
           };
         };

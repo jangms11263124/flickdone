@@ -16,27 +16,36 @@ import { sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { openApiSchema } from '../common/openapi';
 import { DRIZZLE, type Db } from '../db/drizzle.module';
+import { describeStorageError, ObjectStorage } from '../storage/object-storage';
 
 export const healthReportSchema = z.strictObject({
   status: z.enum(['ok', 'degraded']),
-  checks: z.strictObject({ db: z.enum(['ok', 'error']) }),
+  checks: z.strictObject({
+    db: z.enum(['ok', 'error']),
+    // not_configured: STORAGE_* 없이 띄운 로컬 등. 상태는 ok로 본다
+    storage: z.enum(['ok', 'error', 'not_configured']),
+  }),
 });
 export type HealthReport = z.infer<typeof healthReportSchema>;
 
 const DB_CHECK_TIMEOUT_MS = 2000;
+const STORAGE_CHECK_TIMEOUT_MS = 2000;
 
-/** GET /api/v1/health — api.md 2.9. 지금은 DB만 확인하고 Object Storage·Pub/Sub는 연동 시 추가 */
+/** GET /api/v1/health — api.md 2.9. DB·Object Storage를 확인하고 Pub/Sub는 연동 시 추가 */
 @ApiTags('기타')
 @Controller('health')
 export class HealthController {
   private readonly logger = new Logger(HealthController.name);
 
-  constructor(@Inject(DRIZZLE) private readonly db: Db) {}
+  constructor(
+    @Inject(DRIZZLE) private readonly db: Db,
+    private readonly storage: ObjectStorage,
+  ) {}
 
   @Get()
   @ApiOkResponse({ schema: openApiSchema(healthReportSchema, 'output') })
   @ApiServiceUnavailableResponse({
-    description: 'DB 연결 실패 → status: "degraded"',
+    description: 'DB·저장소 연결 실패 → status: "degraded"',
     schema: openApiSchema(healthReportSchema, 'output'),
   })
   async check(@Res() res: Response): Promise<void> {
@@ -49,8 +58,25 @@ export class HealthController {
   }
 
   async report(): Promise<HealthReport> {
-    const db = await this.checkDb();
-    return { status: db === 'ok' ? 'ok' : 'degraded', checks: { db } };
+    const [db, storage] = await Promise.all([
+      this.checkDb(),
+      this.checkStorage(),
+    ]);
+    return {
+      status: db === 'ok' && storage !== 'error' ? 'ok' : 'degraded',
+      checks: { db, storage },
+    };
+  }
+
+  private async checkStorage(): Promise<HealthReport['checks']['storage']> {
+    if (!this.storage.configured) return 'not_configured';
+    try {
+      await this.storage.ping(STORAGE_CHECK_TIMEOUT_MS);
+      return 'ok';
+    } catch (err) {
+      this.logger.warn(`저장소 헬스체크 실패: ${describeStorageError(err)}`);
+      return 'error';
+    }
   }
 
   private async checkDb(): Promise<'ok' | 'error'> {

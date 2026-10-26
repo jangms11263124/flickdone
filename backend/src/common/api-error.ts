@@ -5,6 +5,9 @@ import { HttpException, HttpStatus } from '@nestjs/common';
  * 던지면 전역 필터가 `{ error: { code, message, details } }`로 바꾼다.
  */
 export class ApiError extends Error {
+  /** 있으면 응답에 `Retry-After`(초)를 붙인다 (예: 503 STORAGE_UNAVAILABLE) */
+  readonly retryAfterSeconds?: number;
+
   constructor(
     readonly status: HttpStatus,
     readonly code: string,
