@@ -1,0 +1,1706 @@
+{
+  "source": "orinu_ssafy_dummy_data_v1/shapes_metadata.csv",
+  "basis": "DESIGN_METADATA_NOT_MEASURED_STL",
+  "cases": [
+    {
+      "shapeId": "SHP-001",
+      "category": "block",
+      "materialCode": "STD_GREY",
+      "expected": "PASS",
+      "bbox": {
+        "x": 10.0,
+        "y": 10.0,
+        "z": 10.0
+      },
+      "volumeMm3": 1000.0,
+      "surfaceAreaMm2": 600.0,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": null,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-002",
+      "category": "block",
+      "materialCode": "STD_GREY",
+      "expected": "PASS",
+      "bbox": {
+        "x": 20.0,
+        "y": 20.0,
+        "z": 20.0
+      },
+      "volumeMm3": 8000.0,
+      "surfaceAreaMm2": 2400.0,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": null,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-003",
+      "category": "block",
+      "materialCode": "STD_GREY",
+      "expected": "PASS",
+      "bbox": {
+        "x": 30.0,
+        "y": 20.0,
+        "z": 10.0
+      },
+      "volumeMm3": 6000.0,
+      "surfaceAreaMm2": 2200.0,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": null,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-004",
+      "category": "block",
+      "materialCode": "STD_GREY",
+      "expected": "PASS",
+      "bbox": {
+        "x": 40.0,
+        "y": 30.0,
+        "z": 15.0
+      },
+      "volumeMm3": 18000.0,
+      "surfaceAreaMm2": 4500.0,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": null,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-005",
+      "category": "block",
+      "materialCode": "STD_GREY",
+      "expected": "PASS",
+      "bbox": {
+        "x": 50.0,
+        "y": 50.0,
+        "z": 5.0
+      },
+      "volumeMm3": 12500.0,
+      "surfaceAreaMm2": 6000.0,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": null,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-006",
+      "category": "block",
+      "materialCode": "STD_GREY",
+      "expected": "PASS",
+      "bbox": {
+        "x": 60.0,
+        "y": 20.0,
+        "z": 20.0
+      },
+      "volumeMm3": 24000.0,
+      "surfaceAreaMm2": 5600.0,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": null,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-007",
+      "category": "block",
+      "materialCode": "STD_GREY",
+      "expected": "PASS",
+      "bbox": {
+        "x": 80.0,
+        "y": 40.0,
+        "z": 10.0
+      },
+      "volumeMm3": 32000.0,
+      "surfaceAreaMm2": 8800.0,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": null,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-008",
+      "category": "block",
+      "materialCode": "STD_GREY",
+      "expected": "PASS",
+      "bbox": {
+        "x": 25.0,
+        "y": 25.0,
+        "z": 50.0
+      },
+      "volumeMm3": 31250.0,
+      "surfaceAreaMm2": 6250.0,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": null,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-009",
+      "category": "block",
+      "materialCode": "STD_GREY",
+      "expected": "PASS",
+      "bbox": {
+        "x": 100.0,
+        "y": 60.0,
+        "z": 8.0
+      },
+      "volumeMm3": 48000.0,
+      "surfaceAreaMm2": 14560.0,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": null,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-010",
+      "category": "cylinder",
+      "materialCode": "STD_GREY",
+      "expected": "PASS",
+      "bbox": {
+        "x": 5.0,
+        "y": 5.0,
+        "z": 20.0
+      },
+      "volumeMm3": 392.0,
+      "surfaceAreaMm2": 353.2,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": null,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-011",
+      "category": "cylinder",
+      "materialCode": "STD_GREY",
+      "expected": "PASS",
+      "bbox": {
+        "x": 8.0,
+        "y": 8.0,
+        "z": 30.0
+      },
+      "volumeMm3": 1506.0,
+      "surfaceAreaMm2": 853.9999999999999,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": null,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-012",
+      "category": "cylinder",
+      "materialCode": "STD_GREY",
+      "expected": "PASS",
+      "bbox": {
+        "x": 10.0,
+        "y": 10.0,
+        "z": 10.0
+      },
+      "volumeMm3": 784.0,
+      "surfaceAreaMm2": 470.9,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": null,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-013",
+      "category": "cylinder",
+      "materialCode": "STD_GREY",
+      "expected": "PASS",
+      "bbox": {
+        "x": 15.0,
+        "y": 15.0,
+        "z": 40.0
+      },
+      "volumeMm3": 7057.0,
+      "surfaceAreaMm2": 2237.1,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": null,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-014",
+      "category": "cylinder",
+      "materialCode": "STD_GREY",
+      "expected": "PASS",
+      "bbox": {
+        "x": 20.0,
+        "y": 20.0,
+        "z": 20.0
+      },
+      "volumeMm3": 6273.0,
+      "surfaceAreaMm2": 1883.3999999999999,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": null,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-015",
+      "category": "cylinder",
+      "materialCode": "STD_GREY",
+      "expected": "PASS",
+      "bbox": {
+        "x": 30.0,
+        "y": 30.0,
+        "z": 10.0
+      },
+      "volumeMm3": 7057.0,
+      "surfaceAreaMm2": 2353.5,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": null,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-016",
+      "category": "cylinder",
+      "materialCode": "STD_GREY",
+      "expected": "PASS",
+      "bbox": {
+        "x": 40.0,
+        "y": 40.0,
+        "z": 60.0
+      },
+      "volumeMm3": 75277.0,
+      "surfaceAreaMm2": 10046.0,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": null,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-017",
+      "category": "cylinder",
+      "materialCode": "STD_GREY",
+      "expected": "PASS",
+      "bbox": {
+        "x": 12.0,
+        "y": 12.0,
+        "z": 80.0
+      },
+      "volumeMm3": 9033.0,
+      "surfaceAreaMm2": 3240.5,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": null,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-018",
+      "category": "cylinder",
+      "materialCode": "STD_GREY",
+      "expected": "PASS",
+      "bbox": {
+        "x": 50.0,
+        "y": 50.0,
+        "z": 25.0
+      },
+      "volumeMm3": 49009.0,
+      "surfaceAreaMm2": 7846.099999999999,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": null,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-019",
+      "category": "sphere",
+      "materialCode": "CLEAR",
+      "expected": "PASS",
+      "bbox": {
+        "x": 10.0,
+        "y": 10.0,
+        "z": 10.0
+      },
+      "volumeMm3": 522.0,
+      "surfaceAreaMm2": 313.8,
+      "overhangRatio": 0.127,
+      "isWatertight": true,
+      "wallMm": null,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-020",
+      "category": "sphere",
+      "materialCode": "CLEAR",
+      "expected": "PASS",
+      "bbox": {
+        "x": 20.0,
+        "y": 20.0,
+        "z": 20.0
+      },
+      "volumeMm3": 4180.0,
+      "surfaceAreaMm2": 1255.1,
+      "overhangRatio": 0.138,
+      "isWatertight": true,
+      "wallMm": null,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-021",
+      "category": "sphere",
+      "materialCode": "CLEAR",
+      "expected": "PASS",
+      "bbox": {
+        "x": 30.0,
+        "y": 30.0,
+        "z": 30.0
+      },
+      "volumeMm3": 14107.0,
+      "surfaceAreaMm2": 2824.1,
+      "overhangRatio": 0.142,
+      "isWatertight": true,
+      "wallMm": null,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-022",
+      "category": "sphere",
+      "materialCode": "CLEAR",
+      "expected": "PASS",
+      "bbox": {
+        "x": 50.0,
+        "y": 50.0,
+        "z": 50.0
+      },
+      "volumeMm3": 65308.00000000001,
+      "surfaceAreaMm2": 7844.599999999999,
+      "overhangRatio": 0.143,
+      "isWatertight": true,
+      "wallMm": null,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-023",
+      "category": "sphere",
+      "materialCode": "CLEAR",
+      "expected": "PASS",
+      "bbox": {
+        "x": 40.0,
+        "y": 40.0,
+        "z": 20.0
+      },
+      "volumeMm3": 16719.0,
+      "surfaceAreaMm2": 3765.2999999999997,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": null,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-024",
+      "category": "mount_plate",
+      "materialCode": "STD_GREY",
+      "expected": "PASS",
+      "bbox": {
+        "x": 40.0,
+        "y": 30.0,
+        "z": 3.0
+      },
+      "volumeMm3": 3504.0,
+      "surfaceAreaMm2": 2876.4,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": 3.0,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-025",
+      "category": "mount_plate",
+      "materialCode": "STD_GREY",
+      "expected": "PASS",
+      "bbox": {
+        "x": 60.0,
+        "y": 40.0,
+        "z": 4.0
+      },
+      "volumeMm3": 9472.0,
+      "surfaceAreaMm2": 5696.6,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": 4.0,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-026",
+      "category": "mount_plate",
+      "materialCode": "STD_GREY",
+      "expected": "PASS",
+      "bbox": {
+        "x": 80.0,
+        "y": 50.0,
+        "z": 5.0
+      },
+      "volumeMm3": 19724.0,
+      "surfaceAreaMm2": 9453.199999999999,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": 5.0,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-027",
+      "category": "mount_plate",
+      "materialCode": "STD_GREY",
+      "expected": "PASS",
+      "bbox": {
+        "x": 100.0,
+        "y": 60.0,
+        "z": 3.0
+      },
+      "volumeMm3": 17716.0,
+      "surfaceAreaMm2": 12977.699999999999,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": 3.0,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-028",
+      "category": "mount_plate",
+      "materialCode": "STD_GREY",
+      "expected": "PASS",
+      "bbox": {
+        "x": 50.0,
+        "y": 50.0,
+        "z": 2.0
+      },
+      "volumeMm3": 4936.0,
+      "surfaceAreaMm2": 5416.2,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": 2.0,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-029",
+      "category": "mount_plate",
+      "materialCode": "STD_GREY",
+      "expected": "PASS",
+      "bbox": {
+        "x": 120.0,
+        "y": 80.0,
+        "z": 6.0
+      },
+      "volumeMm3": 56806.0,
+      "surfaceAreaMm2": 21825.0,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": 6.0,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-030",
+      "category": "mount_plate",
+      "materialCode": "STD_GREY",
+      "expected": "PASS",
+      "bbox": {
+        "x": 70.0,
+        "y": 30.0,
+        "z": 4.0
+      },
+      "volumeMm3": 8179.0,
+      "surfaceAreaMm2": 5100.4,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": 4.0,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-031",
+      "category": "mount_plate",
+      "materialCode": "STD_GREY",
+      "expected": "PASS",
+      "bbox": {
+        "x": 90.0,
+        "y": 90.0,
+        "z": 3.0
+      },
+      "volumeMm3": 24204.0,
+      "surfaceAreaMm2": 17336.4,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": 3.0,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-032",
+      "category": "l_bracket",
+      "materialCode": "TOUGH_2000",
+      "expected": "PASS",
+      "bbox": {
+        "x": 20.0,
+        "y": 30.0,
+        "z": 30.0
+      },
+      "volumeMm3": 3345.0,
+      "surfaceAreaMm2": 2767.2999999999997,
+      "overhangRatio": 0.003,
+      "isWatertight": true,
+      "wallMm": 3.0,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-033",
+      "category": "l_bracket",
+      "materialCode": "TOUGH_2000",
+      "expected": "PASS",
+      "bbox": {
+        "x": 25.0,
+        "y": 40.0,
+        "z": 40.0
+      },
+      "volumeMm3": 7500.0,
+      "surfaceAreaMm2": 4658.400000000001,
+      "overhangRatio": 0.003,
+      "isWatertight": true,
+      "wallMm": 4.0,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-034",
+      "category": "l_bracket",
+      "materialCode": "TOUGH_2000",
+      "expected": "PASS",
+      "bbox": {
+        "x": 30.0,
+        "y": 30.0,
+        "z": 30.0
+      },
+      "volumeMm3": 5055.0,
+      "surfaceAreaMm2": 3967.3,
+      "overhangRatio": 0.002,
+      "isWatertight": true,
+      "wallMm": 3.0,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-035",
+      "category": "l_bracket",
+      "materialCode": "TOUGH_2000",
+      "expected": "PASS",
+      "bbox": {
+        "x": 15.0,
+        "y": 25.0,
+        "z": 25.0
+      },
+      "volumeMm3": 1390.0,
+      "surfaceAreaMm2": 1692.2,
+      "overhangRatio": 0.004,
+      "isWatertight": true,
+      "wallMm": 2.0,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-036",
+      "category": "l_bracket",
+      "materialCode": "TOUGH_2000",
+      "expected": "PASS",
+      "bbox": {
+        "x": 40.0,
+        "y": 60.0,
+        "z": 60.0
+      },
+      "volumeMm3": 22875.0,
+      "surfaceAreaMm2": 10825.5,
+      "overhangRatio": 0.001,
+      "isWatertight": true,
+      "wallMm": 5.0,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-037",
+      "category": "l_bracket",
+      "materialCode": "TOUGH_2000",
+      "expected": "PASS",
+      "bbox": {
+        "x": 20.0,
+        "y": 50.0,
+        "z": 50.0
+      },
+      "volumeMm3": 5745.0,
+      "surfaceAreaMm2": 4607.3,
+      "overhangRatio": 0.002,
+      "isWatertight": true,
+      "wallMm": 3.0,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-038",
+      "category": "l_bracket",
+      "materialCode": "TOUGH_2000",
+      "expected": "PASS",
+      "bbox": {
+        "x": 35.0,
+        "y": 35.0,
+        "z": 35.0
+      },
+      "volumeMm3": 9140.0,
+      "surfaceAreaMm2": 5478.4,
+      "overhangRatio": 0.002,
+      "isWatertight": true,
+      "wallMm": 4.0,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-039",
+      "category": "l_bracket",
+      "materialCode": "TOUGH_2000",
+      "expected": "PASS",
+      "bbox": {
+        "x": 30.0,
+        "y": 80.0,
+        "z": 80.0
+      },
+      "volumeMm3": 27570.0,
+      "surfaceAreaMm2": 11548.6,
+      "overhangRatio": 0.002,
+      "isWatertight": true,
+      "wallMm": 6.0,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-040",
+      "category": "housing",
+      "materialCode": "STD_GREY",
+      "expected": "PASS",
+      "bbox": {
+        "x": 40.0,
+        "y": 30.0,
+        "z": 20.0
+      },
+      "volumeMm3": 7152.0,
+      "surfaceAreaMm2": 7431.999999999999,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": 2.0,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-041",
+      "category": "housing",
+      "materialCode": "STD_GREY",
+      "expected": "PASS",
+      "bbox": {
+        "x": 60.0,
+        "y": 40.0,
+        "z": 25.0
+      },
+      "volumeMm3": 13632.0,
+      "surfaceAreaMm2": 14032.0,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": 2.0,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-042",
+      "category": "housing",
+      "materialCode": "STD_GREY",
+      "expected": "PASS",
+      "bbox": {
+        "x": 80.0,
+        "y": 60.0,
+        "z": 30.0
+      },
+      "volumeMm3": 30562.0,
+      "surfaceAreaMm2": 25150.0,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": 2.5,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-043",
+      "category": "housing",
+      "materialCode": "STD_GREY",
+      "expected": "PASS",
+      "bbox": {
+        "x": 50.0,
+        "y": 50.0,
+        "z": 40.0
+      },
+      "volumeMm3": 28368.0,
+      "surfaceAreaMm2": 19512.0,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": 3.0,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-044",
+      "category": "housing",
+      "materialCode": "STD_GREY",
+      "expected": "PASS",
+      "bbox": {
+        "x": 100.0,
+        "y": 70.0,
+        "z": 35.0
+      },
+      "volumeMm3": 52488.0,
+      "surfaceAreaMm2": 36012.0,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": 3.0,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-045",
+      "category": "housing",
+      "materialCode": "STD_GREY",
+      "expected": "PASS",
+      "bbox": {
+        "x": 70.0,
+        "y": 30.0,
+        "z": 20.0
+      },
+      "volumeMm3": 8534.0,
+      "surfaceAreaMm2": 11678.0,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": 1.5,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-046",
+      "category": "housing",
+      "materialCode": "STD_GREY",
+      "expected": "PASS",
+      "bbox": {
+        "x": 120.0,
+        "y": 90.0,
+        "z": 40.0
+      },
+      "volumeMm3": 77688.0,
+      "surfaceAreaMm2": 53052.0,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": 3.0,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-047",
+      "category": "housing",
+      "materialCode": "STD_GREY",
+      "expected": "PASS",
+      "bbox": {
+        "x": 45.0,
+        "y": 45.0,
+        "z": 15.0
+      },
+      "volumeMm3": 8522.0,
+      "surfaceAreaMm2": 8882.0,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": 2.0,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-048",
+      "category": "knob_cap",
+      "materialCode": "STD_GREY",
+      "expected": "PASS",
+      "bbox": {
+        "x": 20.0,
+        "y": 20.0,
+        "z": 15.0
+      },
+      "volumeMm3": 2095.0,
+      "surfaceAreaMm2": 2222.6,
+      "overhangRatio": 0.09,
+      "isWatertight": true,
+      "wallMm": 2.0,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-049",
+      "category": "knob_cap",
+      "materialCode": "STD_GREY",
+      "expected": "PASS",
+      "bbox": {
+        "x": 25.0,
+        "y": 25.0,
+        "z": 20.0
+      },
+      "volumeMm3": 3577.0,
+      "surfaceAreaMm2": 3737.4,
+      "overhangRatio": 0.093,
+      "isWatertight": true,
+      "wallMm": 2.0,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-050",
+      "category": "knob_cap",
+      "materialCode": "STD_GREY",
+      "expected": "PASS",
+      "bbox": {
+        "x": 30.0,
+        "y": 30.0,
+        "z": 12.0
+      },
+      "volumeMm3": 3813.0,
+      "surfaceAreaMm2": 3287.8,
+      "overhangRatio": 0.149,
+      "isWatertight": true,
+      "wallMm": 2.5,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-051",
+      "category": "knob_cap",
+      "materialCode": "STD_GREY",
+      "expected": "PASS",
+      "bbox": {
+        "x": 35.0,
+        "y": 35.0,
+        "z": 25.0
+      },
+      "volumeMm3": 9506.0,
+      "surfaceAreaMm2": 6672.499999999999,
+      "overhangRatio": 0.099,
+      "isWatertight": true,
+      "wallMm": 3.0,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-052",
+      "category": "knob_cap",
+      "materialCode": "STD_GREY",
+      "expected": "PASS",
+      "bbox": {
+        "x": 40.0,
+        "y": 40.0,
+        "z": 18.0
+      },
+      "volumeMm3": 6323.0,
+      "surfaceAreaMm2": 6579.099999999999,
+      "overhangRatio": 0.154,
+      "isWatertight": true,
+      "wallMm": 2.0,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-053",
+      "category": "knob_cap",
+      "materialCode": "STD_GREY",
+      "expected": "PASS",
+      "bbox": {
+        "x": 15.0,
+        "y": 15.0,
+        "z": 10.0
+      },
+      "volumeMm3": 805.0,
+      "surfaceAreaMm2": 1144.2,
+      "overhangRatio": 0.099,
+      "isWatertight": true,
+      "wallMm": 1.5,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-054",
+      "category": "gear",
+      "materialCode": "TOUGH_2000",
+      "expected": "PASS",
+      "bbox": {
+        "x": 20.0,
+        "y": 20.0,
+        "z": 5.0
+      },
+      "volumeMm3": 1305.0,
+      "surfaceAreaMm2": 945.2,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": null,
+      "featureMm": 1.5
+    },
+    {
+      "shapeId": "SHP-055",
+      "category": "gear",
+      "materialCode": "TOUGH_2000",
+      "expected": "PASS",
+      "bbox": {
+        "x": 30.0,
+        "y": 30.0,
+        "z": 6.0
+      },
+      "volumeMm3": 3593.0,
+      "surfaceAreaMm2": 2011.8,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": null,
+      "featureMm": 2.0
+    },
+    {
+      "shapeId": "SHP-056",
+      "category": "gear",
+      "materialCode": "TOUGH_2000",
+      "expected": "PASS",
+      "bbox": {
+        "x": 40.0,
+        "y": 40.0,
+        "z": 8.0
+      },
+      "volumeMm3": 8837.0,
+      "surfaceAreaMm2": 3635.6000000000004,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": null,
+      "featureMm": 2.0
+    },
+    {
+      "shapeId": "SHP-057",
+      "category": "gear",
+      "materialCode": "TOUGH_2000",
+      "expected": "PASS",
+      "bbox": {
+        "x": 50.0,
+        "y": 50.0,
+        "z": 8.0
+      },
+      "volumeMm3": 13813.0,
+      "surfaceAreaMm2": 5368.5,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": null,
+      "featureMm": 2.5
+    },
+    {
+      "shapeId": "SHP-058",
+      "category": "gear",
+      "materialCode": "TOUGH_2000",
+      "expected": "PASS",
+      "bbox": {
+        "x": 16.0,
+        "y": 15.8,
+        "z": 4.0
+      },
+      "volumeMm3": 667.0,
+      "surfaceAreaMm2": 590.0,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": null,
+      "featureMm": 1.2
+    },
+    {
+      "shapeId": "SHP-059",
+      "category": "gear",
+      "materialCode": "TOUGH_2000",
+      "expected": "PASS",
+      "bbox": {
+        "x": 60.0,
+        "y": 59.92,
+        "z": 10.0
+      },
+      "volumeMm3": 24870.0,
+      "surfaceAreaMm2": 8161.799999999999,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": null,
+      "featureMm": 3.0
+    },
+    {
+      "shapeId": "SHP-060",
+      "category": "gear",
+      "materialCode": "TOUGH_2000",
+      "expected": "PASS",
+      "bbox": {
+        "x": 36.0,
+        "y": 35.86,
+        "z": 12.0
+      },
+      "volumeMm3": 10607.0,
+      "surfaceAreaMm2": 3686.9999999999995,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": null,
+      "featureMm": 2.0
+    },
+    {
+      "shapeId": "SHP-061",
+      "category": "gear",
+      "materialCode": "TOUGH_2000",
+      "expected": "PASS",
+      "bbox": {
+        "x": 24.0,
+        "y": 23.85,
+        "z": 6.0
+      },
+      "volumeMm3": 2320.0,
+      "surfaceAreaMm2": 1382.0,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": null,
+      "featureMm": 1.5
+    },
+    {
+      "shapeId": "SHP-062",
+      "category": "tube",
+      "materialCode": "CLEAR",
+      "expected": "PASS",
+      "bbox": {
+        "x": 10.0,
+        "y": 10.0,
+        "z": 30.0
+      },
+      "volumeMm3": 847.0,
+      "surfaceAreaMm2": 1752.1999999999998,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": 1.0,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-063",
+      "category": "tube",
+      "materialCode": "CLEAR",
+      "expected": "PASS",
+      "bbox": {
+        "x": 16.0,
+        "y": 16.0,
+        "z": 40.0
+      },
+      "volumeMm3": 3513.0,
+      "surfaceAreaMm2": 3692.7999999999997,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": 2.0,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-064",
+      "category": "tube",
+      "materialCode": "CLEAR",
+      "expected": "PASS",
+      "bbox": {
+        "x": 20.0,
+        "y": 20.0,
+        "z": 20.0
+      },
+      "volumeMm3": 2258.0,
+      "surfaceAreaMm2": 2486.9,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": 2.0,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-065",
+      "category": "tube",
+      "materialCode": "CLEAR",
+      "expected": "PASS",
+      "bbox": {
+        "x": 30.0,
+        "y": 30.0,
+        "z": 50.0
+      },
+      "volumeMm3": 12703.0,
+      "surfaceAreaMm2": 8987.0,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": 3.0,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-066",
+      "category": "tube",
+      "materialCode": "CLEAR",
+      "expected": "PASS",
+      "bbox": {
+        "x": 40.0,
+        "y": 40.0,
+        "z": 30.0
+      },
+      "volumeMm3": 10445.0,
+      "surfaceAreaMm2": 7667.799999999999,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": 3.0,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-067",
+      "category": "tube",
+      "materialCode": "CLEAR",
+      "expected": "PASS",
+      "bbox": {
+        "x": 24.0,
+        "y": 24.0,
+        "z": 100.0
+      },
+      "volumeMm3": 13801.0,
+      "surfaceAreaMm2": 14093.5,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": 2.0,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-068",
+      "category": "hook",
+      "materialCode": "DURABLE",
+      "expected": "PASS",
+      "bbox": {
+        "x": 14.0,
+        "y": 24.0,
+        "z": 5.0
+      },
+      "volumeMm3": 800.0,
+      "surfaceAreaMm2": 760.0,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": 4.0,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-069",
+      "category": "hook",
+      "materialCode": "DURABLE",
+      "expected": "PASS",
+      "bbox": {
+        "x": 18.2,
+        "y": 31.2,
+        "z": 6.5
+      },
+      "volumeMm3": 1758.0,
+      "surfaceAreaMm2": 1284.3999999999999,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": 5.2,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-070",
+      "category": "hook",
+      "materialCode": "DURABLE",
+      "expected": "PASS",
+      "bbox": {
+        "x": 22.4,
+        "y": 38.4,
+        "z": 8.0
+      },
+      "volumeMm3": 3277.0,
+      "surfaceAreaMm2": 1945.6,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": 6.4,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-071",
+      "category": "hook",
+      "materialCode": "DURABLE",
+      "expected": "PASS",
+      "bbox": {
+        "x": 28.0,
+        "y": 48.0,
+        "z": 10.0
+      },
+      "volumeMm3": 6400.0,
+      "surfaceAreaMm2": 3040.0,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": 8.0,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-072",
+      "category": "hook",
+      "materialCode": "DURABLE",
+      "expected": "PASS",
+      "bbox": {
+        "x": 35.0,
+        "y": 60.0,
+        "z": 12.5
+      },
+      "volumeMm3": 12500.0,
+      "surfaceAreaMm2": 4750.0,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": 10.0,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-073",
+      "category": "dfm_thin_wall",
+      "materialCode": "STD_GREY",
+      "expected": "FAIL",
+      "bbox": {
+        "x": 40.0,
+        "y": 30.0,
+        "z": 20.0
+      },
+      "volumeMm3": 3150.0,
+      "surfaceAreaMm2": 7676.8,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": 0.3,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-074",
+      "category": "dfm_thin_wall",
+      "materialCode": "STD_GREY",
+      "expected": "FAIL",
+      "bbox": {
+        "x": 60.0,
+        "y": 40.0,
+        "z": 25.0
+      },
+      "volumeMm3": 6172.0,
+      "surfaceAreaMm2": 14344.800000000001,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": 0.3,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-075",
+      "category": "dfm_thin_wall",
+      "materialCode": "STD_GREY",
+      "expected": "FAIL",
+      "bbox": {
+        "x": 50.0,
+        "y": 50.0,
+        "z": 30.0
+      },
+      "volumeMm3": 6670.0,
+      "surfaceAreaMm2": 16532.8,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": 0.3,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-076",
+      "category": "dfm_thin_wall",
+      "materialCode": "STD_GREY",
+      "expected": "FAIL",
+      "bbox": {
+        "x": 30.0,
+        "y": 30.0,
+        "z": 15.0
+      },
+      "volumeMm3": 2263.0,
+      "surfaceAreaMm2": 5128.799999999999,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": 0.3,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-077",
+      "category": "dfm_thin_wall",
+      "materialCode": "STD_GREY",
+      "expected": "WARN",
+      "bbox": {
+        "x": 40.0,
+        "y": 30.0,
+        "z": 20.0
+      },
+      "volumeMm3": 3642.0,
+      "surfaceAreaMm2": 7648.0,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": 0.5,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-078",
+      "category": "dfm_thin_wall",
+      "materialCode": "STD_GREY",
+      "expected": "WARN",
+      "bbox": {
+        "x": 60.0,
+        "y": 40.0,
+        "z": 25.0
+      },
+      "volumeMm3": 7077.0,
+      "surfaceAreaMm2": 14308.000000000002,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": 0.5,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-079",
+      "category": "dfm_thin_wall",
+      "materialCode": "STD_GREY",
+      "expected": "WARN",
+      "bbox": {
+        "x": 50.0,
+        "y": 50.0,
+        "z": 30.0
+      },
+      "volumeMm3": 7772.0,
+      "surfaceAreaMm2": 16488.0,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": 0.5,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-080",
+      "category": "dfm_thin_wall",
+      "materialCode": "STD_GREY",
+      "expected": "WARN",
+      "bbox": {
+        "x": 30.0,
+        "y": 30.0,
+        "z": 15.0
+      },
+      "volumeMm3": 2567.0,
+      "surfaceAreaMm2": 5108.0,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": 0.5,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-081",
+      "category": "dfm_fine_feature",
+      "materialCode": "STD_GREY",
+      "expected": "WARN",
+      "bbox": {
+        "x": 30.0,
+        "y": 30.0,
+        "z": 4.5
+      },
+      "volumeMm3": 2701.0,
+      "surfaceAreaMm2": 2194.2,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": null,
+      "featureMm": 0.15
+    },
+    {
+      "shapeId": "SHP-082",
+      "category": "dfm_fine_feature",
+      "materialCode": "STD_GREY",
+      "expected": "WARN",
+      "bbox": {
+        "x": 30.0,
+        "y": 30.0,
+        "z": 4.5
+      },
+      "volumeMm3": 2702.0,
+      "surfaceAreaMm2": 2205.7,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": null,
+      "featureMm": 0.2
+    },
+    {
+      "shapeId": "SHP-083",
+      "category": "dfm_fine_feature",
+      "materialCode": "STD_GREY",
+      "expected": "WARN",
+      "bbox": {
+        "x": 30.0,
+        "y": 30.0,
+        "z": 4.5
+      },
+      "volumeMm3": 2703.0,
+      "surfaceAreaMm2": 2217.1,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": null,
+      "featureMm": 0.25
+    },
+    {
+      "shapeId": "SHP-084",
+      "category": "dfm_fine_feature",
+      "materialCode": "STD_GREY",
+      "expected": "WARN",
+      "bbox": {
+        "x": 30.0,
+        "y": 30.0,
+        "z": 4.5
+      },
+      "volumeMm3": 2704.0,
+      "surfaceAreaMm2": 2223.9,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": null,
+      "featureMm": 0.28
+    },
+    {
+      "shapeId": "SHP-085",
+      "category": "dfm_oversize",
+      "materialCode": "STD_GREY",
+      "expected": "FAIL",
+      "bbox": {
+        "x": 250.0,
+        "y": 20.0,
+        "z": 10.0
+      },
+      "volumeMm3": 50000.0,
+      "surfaceAreaMm2": 15400.0,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": null,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-086",
+      "category": "dfm_oversize",
+      "materialCode": "STD_GREY",
+      "expected": "FAIL",
+      "bbox": {
+        "x": 230.0,
+        "y": 140.0,
+        "z": 10.0
+      },
+      "volumeMm3": 322000.0,
+      "surfaceAreaMm2": 71800.0,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": null,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-087",
+      "category": "dfm_oversize",
+      "materialCode": "STD_GREY",
+      "expected": "FAIL",
+      "bbox": {
+        "x": 150.0,
+        "y": 150.0,
+        "z": 220.0
+      },
+      "volumeMm3": 4950000.0,
+      "surfaceAreaMm2": 177000.0,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": null,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-088",
+      "category": "dfm_oversize",
+      "materialCode": "STD_GREY",
+      "expected": "FAIL",
+      "bbox": {
+        "x": 300.0,
+        "y": 30.0,
+        "z": 30.0
+      },
+      "volumeMm3": 270000.0,
+      "surfaceAreaMm2": 37800.0,
+      "overhangRatio": 0.0,
+      "isWatertight": true,
+      "wallMm": null,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-089",
+      "category": "dfm_sealed_cavity",
+      "materialCode": "STD_GREY",
+      "expected": "WARN",
+      "bbox": {
+        "x": 20.0,
+        "y": 20.0,
+        "z": 20.0
+      },
+      "volumeMm3": 2040.0,
+      "surfaceAreaMm2": 2058.4,
+      "overhangRatio": 0.142,
+      "isWatertight": true,
+      "wallMm": 2.0,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-090",
+      "category": "dfm_sealed_cavity",
+      "materialCode": "STD_GREY",
+      "expected": "WARN",
+      "bbox": {
+        "x": 30.0,
+        "y": 30.0,
+        "z": 30.0
+      },
+      "volumeMm3": 4924.0,
+      "surfaceAreaMm2": 4945.2,
+      "overhangRatio": 0.144,
+      "isWatertight": true,
+      "wallMm": 2.0,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-091",
+      "category": "dfm_sealed_cavity",
+      "materialCode": "STD_GREY",
+      "expected": "WARN",
+      "bbox": {
+        "x": 40.0,
+        "y": 40.0,
+        "z": 40.0
+      },
+      "volumeMm3": 9062.0,
+      "surfaceAreaMm2": 9087.2,
+      "overhangRatio": 0.145,
+      "isWatertight": true,
+      "wallMm": 2.0,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-092",
+      "category": "dfm_sealed_cavity",
+      "materialCode": "STD_GREY",
+      "expected": "WARN",
+      "bbox": {
+        "x": 40.0,
+        "y": 40.0,
+        "z": 40.0
+      },
+      "volumeMm3": 17344.0,
+      "surfaceAreaMm2": 17376.0,
+      "overhangRatio": 0.075,
+      "isWatertight": true,
+      "wallMm": 2.0,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-093",
+      "category": "dfm_overhang",
+      "materialCode": "STD_GREY",
+      "expected": "WARN",
+      "bbox": {
+        "x": 40.0,
+        "y": 40.0,
+        "z": 24.0
+      },
+      "volumeMm3": 6964.0,
+      "surfaceAreaMm2": 4216.7,
+      "overhangRatio": 0.373,
+      "isWatertight": true,
+      "wallMm": null,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-094",
+      "category": "dfm_overhang",
+      "materialCode": "STD_GREY",
+      "expected": "WARN",
+      "bbox": {
+        "x": 60.0,
+        "y": 60.0,
+        "z": 34.0
+      },
+      "volumeMm3": 15904.0,
+      "surfaceAreaMm2": 8913.4,
+      "overhangRatio": 0.398,
+      "isWatertight": true,
+      "wallMm": null,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-095",
+      "category": "dfm_overhang",
+      "materialCode": "STD_GREY",
+      "expected": "WARN",
+      "bbox": {
+        "x": 50.0,
+        "y": 50.0,
+        "z": 19.0
+      },
+      "volumeMm3": 10294.0,
+      "surfaceAreaMm2": 6035.5,
+      "overhangRatio": 0.411,
+      "isWatertight": true,
+      "wallMm": null,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-096",
+      "category": "dfm_overhang",
+      "materialCode": "STD_GREY",
+      "expected": "WARN",
+      "bbox": {
+        "x": 80.0,
+        "y": 80.0,
+        "z": 29.0
+      },
+      "volumeMm3": 27558.0,
+      "surfaceAreaMm2": 14864.8,
+      "overhangRatio": 0.425,
+      "isWatertight": true,
+      "wallMm": null,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-097",
+      "category": "dfm_broken_mesh",
+      "materialCode": "STD_GREY",
+      "expected": "WARN",
+      "bbox": {
+        "x": 20.0,
+        "y": 20.0,
+        "z": 20.0
+      },
+      "volumeMm3": null,
+      "surfaceAreaMm2": 2300.0,
+      "overhangRatio": 0.0,
+      "isWatertight": false,
+      "wallMm": null,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-098",
+      "category": "dfm_broken_mesh",
+      "materialCode": "STD_GREY",
+      "expected": "WARN",
+      "bbox": {
+        "x": 40.0,
+        "y": 30.0,
+        "z": 10.0
+      },
+      "volumeMm3": null,
+      "surfaceAreaMm2": 3725.0,
+      "overhangRatio": 0.0,
+      "isWatertight": false,
+      "wallMm": null,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-099",
+      "category": "dfm_broken_mesh",
+      "materialCode": "STD_GREY",
+      "expected": "WARN",
+      "bbox": {
+        "x": 30.0,
+        "y": 30.0,
+        "z": 30.0
+      },
+      "volumeMm3": null,
+      "surfaceAreaMm2": 5175.0,
+      "overhangRatio": 0.0,
+      "isWatertight": false,
+      "wallMm": null,
+      "featureMm": null
+    },
+    {
+      "shapeId": "SHP-100",
+      "category": "dfm_broken_mesh",
+      "materialCode": "STD_GREY",
+      "expected": "WARN",
+      "bbox": {
+        "x": 50.0,
+        "y": 20.0,
+        "z": 15.0
+      },
+      "volumeMm3": null,
+      "surfaceAreaMm2": 4025.0,
+      "overhangRatio": 0.0,
+      "isWatertight": false,
+      "wallMm": null,
+      "featureMm": null
+    }
+  ]
+}

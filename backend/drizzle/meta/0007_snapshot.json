@@ -1,5 +1,5 @@
 {
-  "id": "406b19dc-26db-44b1-9cac-11bce8b740bc",
+  "id": "3ea8d813-c63c-4be2-b545-c208a57d2cfe",
   "prevId": "52a3cc02-dccd-4309-b6de-e94c0976eea5",
   "version": "7",
   "dialect": "postgresql",
@@ -857,19 +857,19 @@
         },
         "bbox_x_mm": {
           "name": "bbox_x_mm",
-          "type": "numeric(10, 3)",
+          "type": "numeric(30, 18)",
           "primaryKey": false,
           "notNull": false
         },
         "bbox_y_mm": {
           "name": "bbox_y_mm",
-          "type": "numeric(10, 3)",
+          "type": "numeric(30, 18)",
           "primaryKey": false,
           "notNull": false
         },
         "bbox_z_mm": {
           "name": "bbox_z_mm",
-          "type": "numeric(10, 3)",
+          "type": "numeric(30, 18)",
           "primaryKey": false,
           "notNull": false
         },
@@ -893,7 +893,7 @@
         },
         "overhang_ratio": {
           "name": "overhang_ratio",
-          "type": "numeric(6, 4)",
+          "type": "numeric(30, 18)",
           "primaryKey": false,
           "notNull": false
         },
@@ -923,13 +923,13 @@
         },
         "wall_thickness_p01_mm": {
           "name": "wall_thickness_p01_mm",
-          "type": "numeric(8, 3)",
+          "type": "numeric(30, 18)",
           "primaryKey": false,
           "notNull": false
         },
         "min_feature_mm": {
           "name": "min_feature_mm",
-          "type": "numeric(8, 3)",
+          "type": "numeric(30, 18)",
           "primaryKey": false,
           "notNull": false
         },
@@ -1573,13 +1573,13 @@
         },
         "measured_value": {
           "name": "measured_value",
-          "type": "numeric(12, 4)",
+          "type": "numeric(30, 18)",
           "primaryKey": false,
           "notNull": false
         },
         "threshold": {
           "name": "threshold",
-          "type": "numeric(12, 4)",
+          "type": "numeric(30, 18)",
           "primaryKey": false,
           "notNull": false
         },
@@ -2951,30 +2951,7 @@
           "notNull": false
         }
       },
-      "indexes": {
-        "notifications_due_idx": {
-          "name": "notifications_due_idx",
-          "columns": [
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"notifications\".\"status\" IN ('PENDING', 'SENDING')",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
+      "indexes": {},
       "foreignKeys": {
         "notifications_user_id_users_id_fk": {
           "name": "notifications_user_id_users_id_fk",
