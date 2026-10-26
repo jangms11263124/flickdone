@@ -1,0 +1,21 @@
+{
+  "name": "@orinu/log-redaction",
+  "version": "0.1.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "commonjs",
+  "exports": {
+    ".": {
+      "types": "./email-mask.d.ts",
+      "default": "./email-mask.js"
+    }
+  },
+  "scripts": {
+    "test": "node --test test/*.test.cjs",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "typescript": "5.9.3"
+  }
+}
