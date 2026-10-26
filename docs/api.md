@@ -102,7 +102,7 @@ GET /api/v1/quotes?page=1&size=20
 ### 호출 제한
 
 - 대상: 공개 인증 API(가입·로그인·재설정·초대 수락), 비회원 세션 시작, 업로드 URL 발급, 견적 생성, 미리보기(`estimate`), AI 해석. IP·계정·비회원 세션 기준으로 세고, 넘으면 `429 RATE_LIMITED`
-- 로그인 실패: IP·(이메일, IP)·이메일·기기 단위, 이메일 단위는 신뢰 기기 제외. 비회원 세션 시작: IP 기준. 견적 생성: 하루 회원 100건, 비회원 세션·IP 50건 (버린 견적 포함)
+- 로그인 실패: IP·(이메일, IP)·이메일·기기 단위, 이메일 단위는 신뢰 기기 제외. 비회원 세션 시작: IP 기준. 업로드 URL 발급: 회원·비회원 세션 1분 60번, IP 1분 120번. 견적 생성: 하루 회원 100건, 비회원 세션·IP 50건 (버린 견적 포함)
 - 카운터는 API 인스턴스가 함께 보는 DB(`rate_limit_counters`)에서 센다. IP·이메일은 서버 비밀 키 HMAC으로 해시한다
 
 ### 파일 저장소
@@ -323,14 +323,19 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 
 | 요청 필드 | 타입 | 설명 |
 |---|---|---|
-| `fileName` | string | 파일 이름 |
-| `sizeBytes` | int | 크기 |
+| `fileName` | string | 파일 이름 (앞뒤 공백 제거 후 1~255자, 제어문자 불가). 형식은 확장자로 정한다(대소문자 무시, `.jpeg`도 JPG) |
+| `sizeBytes` | int | 크기 (1 이상) |
 | `kind` | enum | `MODEL`(STL·OBJ) · `SPEC_DOC`(PDF·PNG·JPG) |
-| `unit` | enum | 파일 단위 |
+| `unit` | enum | 파일 단위 `MM` · `INCH` (필수, 업로드 뒤 바꿀 수 없음) |
 
-응답은 임시 키에 대한 서명 PUT URL(5분) + `fileId`. 가능하면 크기를 고정해 서명하고, `Content-Type`은 형식별 값으로 서명에 고정한다. 비로그인이면 유효한 비회원 세션 쿠키가 있어야 한다(여기서 세션을 만들지 않음).
+임시 키에 대한 서명 PUT URL(5분)을 준다. 크기와 `Content-Type`(형식별 값)을 서명에 고정하므로 **PUT 요청의 `Content-Type` 헤더는 응답의 `contentType` 값**이어야 한다(브라우저의 `File.type`은 .stl·.obj에서 비어 있을 수 있음). 비로그인이면 유효한 비회원 세션 쿠키가 있어야 한다(여기서 세션을 만들지 않음).
 
-**에러**: `400 UNSUPPORTED_FILE_FORMAT` (`MODEL`이 STL·OBJ가 아님, `SPEC_DOC`이 PDF·PNG·JPG가 아님) · `413 FILE_TOO_LARGE` (100MB 초과) · `401 GUEST_SESSION_REQUIRED` (→ `POST /guest-session` 후 다시 요청) · `429 RATE_LIMITED` (비회원 파일 20개 초과면 `details.reason: GUEST_FILE_LIMIT`, 호출 한도 초과면 `RATE_LIMIT`)
+```json
+201 Created
+{ "fileId": "fil_8Kd2xQ0aZp", "uploadUrl": "https://…/uploads/7c1d….stl?X-Amz-…", "contentType": "model/stl", "expiresAt": "2026-10-26T06:05:00Z" }
+```
+
+**에러**: `400 UNSUPPORTED_FILE_FORMAT` (`MODEL`이 STL·OBJ가 아님, `SPEC_DOC`이 PDF·PNG·JPG가 아님) · `400 VALIDATION_FAILED` · `413 FILE_TOO_LARGE` (100MB 초과) · `401 GUEST_SESSION_REQUIRED` (→ `POST /guest-session` 후 다시 요청) · `403 FORBIDDEN` (운영자·관리자 계정) · `429 RATE_LIMITED` (비회원 파일 20개 초과면 `details.reason: GUEST_FILE_LIMIT`, 호출 한도 초과면 `RATE_LIMIT`) · `503 STORAGE_UNAVAILABLE` (저장소 설정 없음)
 
 ### `POST /files/{fileId}/complete` — 업로드 완료 알리기
 
@@ -345,8 +350,11 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 **실패할 때**
 - 저장소 시간 제한은 HEAD 5초, 복사 30초. 넘거나 저장소 오류(5xx·연결 실패)면 롤백 + `503 STORAGE_UNAVAILABLE`·`Retry-After` → 그 뒤 같은 `complete`를 다시 호출
 - 임시 객체가 없으면(PUT이 안 끝남) 롤백 + `409 UPLOAD_NOT_FOUND`. 서명 URL이 아직 유효하면 같은 URL로 다시 PUT, 지났으면 새로 업로드
-- 크기·형식(복사본 포함)이 어긋나면 같은 트랜잭션에서 파일을 `INVALID` + `rejectReason` + `deleted_at`으로 커밋한다(`storage_key` 없음). 임시 키·복사본은 즉시 삭제 → `413 FILE_TOO_LARGE` / `400 UNSUPPORTED_FILE_FORMAT`
+- 임시 객체의 크기(100MB 초과)·`Content-Type`(형식별 값과 다름)이 어긋나면 복사하지 않고, 같은 트랜잭션에서 파일을 `INVALID` + `rejectReason` + `deleted_at`으로 커밋한다(`storage_key` 없음). 임시 키는 즉시 삭제 → `413 FILE_TOO_LARGE` / `400 UNSUPPORTED_FILE_FORMAT`
+- 복사 직전에 임시 객체가 사라졌으면 `409 UPLOAD_NOT_FOUND`. 복사본이 없거나 크기가 원본과 다르면 저장소 문제로 보고 롤백 + `503 STORAGE_UNAVAILABLE`(남은 복사본은 고아 정리)
 - 커밋 전에 실패하면 전부 롤백한다. 파일은 `UPLOADING`으로 남아 다시 호출할 수 있다
+
+**응답**: `200` + 파일 상태(`GET /files/{fileId}`와 같은 형식). `MODEL`이면 `analysis.status: QUEUED`.
 
 **다시 호출하면**: 저장소를 건드리지 않고 파일 상태와, 있으면 분석 작업을 돌려준다(사양서는 작업 없음). 크기·형식으로 거절된 파일이면 처음과 같은 `413`/`400`, 그 밖에 삭제된 파일(1시간 정리 포함)이면 `410 FILE_DELETED`.
 
@@ -356,7 +364,19 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 
 ### `GET /files/{fileId}` — 파일 상태
 
-거절된 파일은 `rejectReason`을 함께 준다.
+고객은 자기 파일만, 운영자·관리자는 모든 파일을 본다. 거절·삭제된 파일도 오류 대신 상태로 준다(`rejectReason`·`deletedAt`).
+
+```json
+200 OK
+{
+  "fileId": "fil_8Kd2xQ0aZp", "kind": "MODEL", "format": "STL", "fileName": "bracket.stl", "sizeBytes": 1234567, "unit": "MM",
+  "status": "UPLOADED", "rejectReason": null, "deletedAt": null, "createdAt": "2026-10-26T06:00:00Z",
+  "analysis": { "status": "QUEUED", "failureReason": null }
+}
+```
+
+- `status`: `UPLOADING` · `UPLOADED` · `INVALID`. `sizeBytes`는 `complete` 전에는 `null`
+- `analysis`: 가장 최근 분석 작업의 상태(사양서·업로드 전은 `null`). 측정값은 `GET /files/{fileId}/analysis`
 
 ### `GET /files/{fileId}/analysis` — 분석 상태·결과
 
@@ -1149,7 +1169,7 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 | `422 FILE_INVALID` | 해석할 수 없는(`INVALID`) STL/OBJ로 품목 추가·미리보기·확정·옵션 변경·구매, 검토 승인·조정 | `itemNo` |
 | `429 RATE_LIMITED` | 호출 한도·하루 생성 한도·`DRAFT`·비회원 상한·재분석 횟수 초과. 로그인 실패가 많아 잠시 거부 (그 IP, 또는 이메일 단위 한도 초과 시 신뢰 기기가 아닌 시도) | `reason`으로 구분. `RATE_LIMIT`·`LOGIN_THROTTLED`: 잠시 후 다시 / `GUEST_FILE_LIMIT`·`GUEST_DRAFT_LIMIT`: 로그인 안내 / `DRAFT_LIMIT`·`DAILY_QUOTE_LIMIT`·`REANALYZE_LIMIT` |
 | `500 INTERNAL_ERROR` | 예상하지 못한 서버 오류. 내부 내용은 응답에 담지 않음 | 재시도 |
-| `503 STORAGE_UNAVAILABLE` | `complete`의 저장소 호출(HEAD 5초·복사 30초) 시간 초과 또는 저장소 오류(5xx·연결 실패) | 롤백했으므로 `Retry-After` 뒤 같은 `complete`를 다시 호출 |
+| `503 STORAGE_UNAVAILABLE` | `complete`의 저장소 호출(HEAD 5초·복사 30초) 시간 초과 또는 저장소 오류(5xx·연결 실패). 업로드·다운로드 URL은 저장소 설정이 없을 때 | 롤백했으므로 `Retry-After` 뒤 같은 요청을 다시 호출 |
 
 ## 12. 내부 계약
 

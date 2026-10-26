@@ -100,6 +100,54 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/files/upload-url': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['FilesController_createUploadUrl'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/files/{fileId}/complete': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['FilesController_complete'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/files/{fileId}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['FilesController_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/health': {
     parameters: {
       query?: never;
@@ -1005,6 +1053,457 @@ export interface operations {
       };
       /** @description LOGIN_REQUIRED · UNAUTHORIZED */
       401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  FilesController_createUploadUrl: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description 비회원 세션 쿠키로 요청할 때 필수 (XMLHttpRequest) */
+        'X-Requested-With'?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          fileName: string;
+          sizeBytes: number;
+          /** @enum {string} */
+          kind: 'MODEL' | 'SPEC_DOC';
+          /** @enum {string} */
+          unit: 'MM' | 'INCH';
+        };
+      };
+    };
+    responses: {
+      /** @description 서명 PUT URL(5분). PUT의 Content-Type은 contentType 값 */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            fileId: string;
+            /** Format: uri */
+            uploadUrl: string;
+            contentType: string;
+            /** Format: date-time */
+            expiresAt: string;
+          };
+        };
+      };
+      /** @description UNSUPPORTED_FILE_FORMAT / VALIDATION_FAILED */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description GUEST_SESSION_REQUIRED (로그인·비회원 세션 없음) / UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN (X-Requested-With 없음, 고객이 아닌 계정의 업로드) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND (없거나 남의 파일) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FILE_TOO_LARGE (100MB 초과) */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description RATE_LIMITED (details.reason: GUEST_FILE_LIMIT · RATE_LIMIT) */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description STORAGE_UNAVAILABLE */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  FilesController_complete: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description 비회원 세션 쿠키로 요청할 때 필수 (XMLHttpRequest) */
+        'X-Requested-With'?: string;
+      };
+      path: {
+        fileId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            fileId: string;
+            /** @enum {string} */
+            kind: 'MODEL' | 'SPEC_DOC';
+            /** @enum {string} */
+            format: 'STL' | 'OBJ' | 'PDF' | 'PNG' | 'JPG';
+            fileName: string | null;
+            sizeBytes: number | null;
+            /** @enum {string} */
+            unit: 'MM' | 'INCH';
+            /** @enum {string} */
+            status: 'UPLOADING' | 'UPLOADED' | 'INVALID';
+            /** @enum {string|null} */
+            rejectReason: 'FILE_TOO_LARGE' | 'UNSUPPORTED_FILE_FORMAT' | null;
+            /** Format: date-time */
+            deletedAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            analysis: {
+              /** @enum {string} */
+              status: 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED';
+              /** @enum {string|null} */
+              failureReason:
+                | 'PARSE_ERROR'
+                | 'WORKER_ERROR'
+                | 'QUEUE_TIMEOUT'
+                | null;
+            } | null;
+          };
+        };
+      };
+      /** @description UNSUPPORTED_FILE_FORMAT */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description GUEST_SESSION_REQUIRED (로그인·비회원 세션 없음) / UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN (X-Requested-With 없음, 고객이 아닌 계정의 업로드) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND (없거나 남의 파일) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description UPLOAD_NOT_FOUND (PUT이 끝나지 않음) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FILE_DELETED */
+      410: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FILE_TOO_LARGE */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description STORAGE_UNAVAILABLE (Retry-After 뒤 같은 요청을 다시) */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  FilesController_get: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description 비회원 세션 쿠키로 요청할 때 필수 (XMLHttpRequest) */
+        'X-Requested-With'?: string;
+      };
+      path: {
+        fileId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            fileId: string;
+            /** @enum {string} */
+            kind: 'MODEL' | 'SPEC_DOC';
+            /** @enum {string} */
+            format: 'STL' | 'OBJ' | 'PDF' | 'PNG' | 'JPG';
+            fileName: string | null;
+            sizeBytes: number | null;
+            /** @enum {string} */
+            unit: 'MM' | 'INCH';
+            /** @enum {string} */
+            status: 'UPLOADING' | 'UPLOADED' | 'INVALID';
+            /** @enum {string|null} */
+            rejectReason: 'FILE_TOO_LARGE' | 'UNSUPPORTED_FILE_FORMAT' | null;
+            /** Format: date-time */
+            deletedAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            analysis: {
+              /** @enum {string} */
+              status: 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED';
+              /** @enum {string|null} */
+              failureReason:
+                | 'PARSE_ERROR'
+                | 'WORKER_ERROR'
+                | 'QUEUE_TIMEOUT'
+                | null;
+            } | null;
+          };
+        };
+      };
+      /** @description GUEST_SESSION_REQUIRED (로그인·비회원 세션 없음) / UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN (X-Requested-With 없음, 고객이 아닌 계정의 업로드) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND (없거나 남의 파일) */
+      404: {
         headers: {
           [name: string]: unknown;
         };
