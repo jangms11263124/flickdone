@@ -2,6 +2,8 @@
 
 NestJS 11 + Drizzle ORM + PostgreSQL 17(pgvector). 설계는 [docs/erd.md](../docs/erd.md), [docs/api.md](../docs/api.md).
 
+AI 로그의 이메일 가림은 내부 워크스페이스 패키지 [@orinu/log-redaction](../packages/log-redaction/README.md)을 사용한다. 설치·배포 시 저장소 루트 기준으로 의존성을 구성하고 공통 패키지를 포함한다. 백엔드 소스만 따로 복사하는 배포는 지원하지 않는다.
+
 ## 처음 실행
 
 ```bash
@@ -65,15 +67,15 @@ ORDER BY table_name, column_name;
 
 ## 자주 쓰는 명령
 
-| 명령                                                  | 설명                                                                                                       |
-| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `pnpm --filter backend lint`                          | ESLint(+Prettier)                                                                                          |
-| `pnpm --filter backend test`                          | 단위 테스트 (DB 불필요)                                                                                    |
-| `pnpm --filter backend test:e2e`                      | 통합 테스트. `DATABASE_URL`이 있을 때만 실행                                                               |
-| `pnpm --filter backend db:generate`                   | 스키마(`src/db/schema`) 변경 → `drizzle/` 마이그레이션 생성                                                |
-| `pnpm --filter backend db:migrate`                    | 마이그레이션 적용                                                                                          |
-| `pnpm --filter backend openapi:export`                | OpenAPI 문서를 `docs/openapi.json`으로 내보내기 (서버 실행 중엔 `/api/docs`에서 바로 봄)                   |
-| `pnpm --filter backend db:seed <pricing_policy.json>` | 더미 정책 파일을 첫 정책 버전으로 가져오기(마스터·정책 설정·`pricing_policies`). 같은 버전이 있으면 건너뜀 |
+| 명령                                                  | 설명                                                                                                           |
+| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `pnpm --filter backend lint`                          | ESLint(+Prettier)                                                                                              |
+| `pnpm --filter backend test`                          | 단위 테스트 (DB 불필요)                                                                                        |
+| `pnpm --filter backend test:e2e`                      | 통합 테스트. `DATABASE_URL`이 있을 때만 실행                                                                   |
+| `pnpm --filter backend db:generate`                   | 스키마(`src/db/schema`) 변경 → `drizzle/` 마이그레이션 생성                                                    |
+| `pnpm --filter backend db:migrate`                    | 마이그레이션 적용                                                                                              |
+| `pnpm --filter backend openapi:export`                | OpenAPI 문서를 `docs/openapi.json`으로 내보내기 (서버 실행 중엔 `/api/docs`에서 바로 봄)                       |
+| `pnpm --filter backend db:seed <pricing_policy.json>` | 더미 정책 파일을 첫 정책 버전으로 가져오기(마스터·정책 설정·`pricing_policies`). 같은 버전이 있으면 건너뜀     |
 | `pnpm --filter backend admin:invite -- <이메일>`      | 첫 관리자 초대. 수락 링크를 한 번 출력(7일). 다시 돌리면 새 링크. 다음 관리자·운영자는 `/admin/users`에서 초대 |
 
 ## 구조

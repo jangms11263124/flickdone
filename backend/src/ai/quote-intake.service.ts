@@ -569,7 +569,8 @@ export class QuoteIntakeService {
         .set({ updatedAt: new Date() })
         .where(eq(s.quotes.id, quote.id))
         .returning();
-      return this.response(tx, updated!);
+      if (!updated) throw notFound();
+      return this.response(tx, updated);
     });
   }
   async patchCommon(request: Request, quoteNo: string, body: unknown) {
@@ -596,7 +597,8 @@ export class QuoteIntakeService {
         })
         .where(eq(s.quotes.id, quote.id))
         .returning();
-      return this.response(tx, updated!);
+      if (!updated) throw notFound();
+      return this.response(tx, updated);
     });
   }
   async interpret(request: Request, quoteNo: string, body: unknown) {

@@ -1,7 +1,11 @@
-/** AI/ai_mvp/src/email-mask.ts와 backend/src/ai/email-mask.ts는 동일한 복사본이므로 함께 수정한다. */
-/** 이메일 형태의 부분 문자열을 순차 검사해 시작 위치마다 무제한 정규식을 재시도하지 않는다. */
-export function maskEmails(text: string): string {
-  const parts: string[] = [];
+/**
+ * Scan email substrings without retrying an unbounded regex at each position.
+ * @param {string} text
+ * @returns {string}
+ */
+function maskEmails(text) {
+  /** @type {string[]} */
+  const parts = [];
   let cursor = 0;
   let unchanged = 0;
   while (cursor < text.length) {
@@ -25,11 +29,13 @@ export function maskEmails(text: string): string {
   return parts.join('');
 }
 
-function isLocal(char: string): boolean {
+/** @param {string} char */
+function isLocal(char) {
   return char.length === 1 && /[a-z0-9._%+-]/i.test(char);
 }
 
-function emailEnd(text: string, start: number): number {
+/** @param {string} text @param {number} start */
+function emailEnd(text, start) {
   let end = -1;
   let letters = -1;
   for (let cursor = start; cursor < text.length; cursor++) {
@@ -42,3 +48,5 @@ function emailEnd(text: string, start: number): number {
   }
   return end;
 }
+
+exports.maskEmails = maskEmails;

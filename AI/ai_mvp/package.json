@@ -19,6 +19,7 @@
     "format:check": "prettier --check src tools tests web package.json tsconfig.json"
   },
   "dependencies": {
+    "@orinu/log-redaction": "workspace:*",
     "ajv": "8.20.0"
   },
   "devDependencies": {

@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import { AppError, type Draft } from './contracts.js';
-import { maskEmails } from './email-mask.js';
+import { maskEmails } from '@orinu/log-redaction';
 
 export function mask(value: string | null | undefined): string {
   return maskEmails(value ?? '')

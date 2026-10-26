@@ -24,9 +24,9 @@ for (const [quantityQuestion, materialQuestion, expected] of [
 ] as const) {
   test(`combined required-question status preserves precedence: ${expected}`, () => {
     const dataset = loadDataset();
-    const [key, original] = [...dataset.gold][0]!;
+    const [key, original] = [...dataset.gold][0];
     const input = dataset.inputs.get(key)!;
-    const line = original.lines[0]!;
+    const line = original.lines[0];
     const gold = {
       ...original,
       lines: [line],
@@ -71,8 +71,8 @@ for (const [quantityQuestion, materialQuestion, expected] of [
 }
 
 test('evaluation rejects unsafe quantities instead of scoring rounded int64 values', () => {
-  const input = [...loadDataset().inputs.values()][0]!;
-  const fileRef = input.files[0]!.file_ref;
+  const input = [...loadDataset().inputs.values()][0];
+  const fileRef = input.files[0].file_ref;
   const raw = (quantity: number) =>
     JSON.stringify(extraction([rawItem({ file_ref: fileRef, quantity })]));
   const safe = normalize(raw(Number.MAX_SAFE_INTEGER), input);
