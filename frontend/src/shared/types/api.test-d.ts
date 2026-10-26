@@ -58,7 +58,9 @@ describe('API 타입 도우미', () => {
     type NoPostOnQuote = ApiRequestBody<'/quotes/{quoteNo}', 'post'>;
     // @ts-expect-error /me에는 DELETE가 없다
     type NoDeleteOnMe = ApiQuery<'/me', 'delete'>;
-    expectTypeOf<NoPostOnMe | NoPostOnQuote | NoDeleteOnMe>().toBeNever();
+    expectTypeOf<NoPostOnMe>().toBeNever();
+    expectTypeOf<NoPostOnQuote>().toBeNever();
+    expectTypeOf<NoDeleteOnMe>().toBeNever();
   });
 
   it('성공 응답 본문: JSON 본문, 204는 void', () => {
