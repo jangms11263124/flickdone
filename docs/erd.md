@@ -286,11 +286,14 @@ erDiagram
 | `wall_thickness_p01_mm` | numeric | 벽 두께 분포 하위 1% (실제 최솟값 아님) |
 | `min_feature_mm` | numeric | |
 | `has_enclosed_cavity` | bool | |
+| `measurement_status` | jsonb nullable | DFM-02: 측정 상태·근거 보관. 기존 행은 NULL 유지하며 부재 확인으로 추정하지 않음 |
 | `features` | jsonb | RAG용 특징값 원본 |
 | `embedding` | vector | 특징 벡터 (활성 버전으로 생성). **미정**: 차원·구성 (AI 담당 확인) |
 | `embedding_version` | varchar | `embedding`을 만든 버전. 활성 버전과 다르면 다시 생성 |
 | `preview_storage_key` | varchar | 원본이 10MB를 넘으면 간략화한 미리보기 메시. 아니면 null |
 | `created_at` | timestamptz | |
+
+`measurement_status`는 수치 측정 열·RAG 숫자 특징값 `features`·판정 결과 `dfm_results`와 별도로 보관한다. `0010_dfm_measurement_status`는 nullable 열만 추가하며 기존 값을 추정하거나 채우지 않는다. JSON 상태 이름·필수 근거·판정 소비 계약은 아직 미확정이다. 이 열의 존재나 임의 JSON 저장만으로 검사 완료·DFM PASS·자동 견적을 허용하지 않으며, 현재 판정 모듈은 이 열을 소비하지 않는다. 확정한 원칙과 남은 협의는 [DFM-01·DFM-02](history/decisions.md)를 따른다.
 
 #### `outbox_events` — 발행 대기 이벤트
 

@@ -65,6 +65,22 @@ ORDER BY table_name, column_name;
 
 `0009` 적용 후 8개 열의 `numeric_precision`·`numeric_scale`이 모두 NULL인지 확인합니다. 이는 열 값이 NULL이라는 뜻이 아니라 자릿수 제한이 없다는 뜻입니다. **이미 반올림되어 저장된 값은 타입 확장으로 복원되지 않습니다.** 그 결과를 새 견적에 재사용하려면 새 분석 결과로 확인해야 합니다. 기존 확정 리비전·주문 스냅샷을 재계산하거나 덮어쓰는 마이그레이션은 포함하지 않습니다.
 
+### DFM 측정 상태 보관 (`0010`)
+
+`0010_dfm_measurement_status`는 공용 PostgreSQL의 `mesh_analyses`에 nullable `measurement_status` JSONB 열을 추가합니다. 기존 행은 NULL로 유지하고 측정 수치·`features`·DFM 결과를 바꾸지 않습니다. 상태 이름·JSON 구조와 판정 소비 계약은 협의 중이며, 현재는 저장 공간만 추가합니다. NULL이나 임의 JSON을 '돌출부 없음'으로 해석하지 않습니다.
+
+적용은 대상 DB를 확인한 뒤 저장소 루트에서 `pnpm --filter backend db:migrate`로 진행합니다. 개발·QA DB 적용은 별도이며, 일회용 테스트 DB의 검증과 구분합니다.
+
+```sql
+SELECT data_type, is_nullable, column_default
+FROM information_schema.columns
+WHERE table_schema = 'public'
+  AND table_name = 'mesh_analyses'
+  AND column_name = 'measurement_status';
+```
+
+기대값은 `jsonb`, `YES`, `NULL`입니다. 상태 계약과 검증 로직을 확정하기 전에는 워커 저장 계약이나 분석 성공·자동 견적 조건을 변경하지 않습니다.
+
 ## 자주 쓰는 명령
 
 | 명령                                                  | 설명                                                                                                           |

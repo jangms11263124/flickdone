@@ -134,6 +134,7 @@ export const meshAnalyses = pgTable('mesh_analyses', {
   wallThicknessP01Mm: numeric('wall_thickness_p01_mm'), // 벽 두께 분포 하위 1%
   minFeatureMm: numeric(),
   hasEnclosedCavity: boolean(),
+  measurementStatus: jsonb().$type<Record<string, unknown>>(), // DFM-02: 측정 상태·근거 보관. null을 부재 확인으로 해석하지 않는다.
   features: jsonb().$type<Record<string, number>>(), // RAG용 특징값 원본
   embedding: vector(), // 활성 버전으로 생성
   embeddingVersion: varchar({ length: 32 }),
