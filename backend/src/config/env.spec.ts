@@ -33,4 +33,54 @@ describe('validateEnv', () => {
     const env = validateEnv({ DATABASE_URL: DB_URL, JWT_SECRET, PORT: '' });
     expect(env.PORT).toBe(3000);
   });
+
+  it('저장소 설정 넷은 모두 있거나 모두 없어야 한다 (하나만 빠지면 시작 실패)', () => {
+    const storage = {
+      STORAGE_ENDPOINT: 'http://127.0.0.1:9000',
+      STORAGE_BUCKET: 'files',
+      STORAGE_ACCESS_KEY: 'key',
+      STORAGE_SECRET_KEY: 'secret',
+    };
+    const base = { DATABASE_URL: DB_URL, JWT_SECRET };
+    expect(validateEnv(base).STORAGE_ENDPOINT).toBeUndefined();
+    expect(validateEnv({ ...base, ...storage }).STORAGE_REGION).toBe(
+      'us-east-1',
+    );
+    expect(() =>
+      validateEnv({ ...base, ...storage, STORAGE_SECRET_KEY: '' }),
+    ).toThrow(/모두 넣거나 모두 비워야/);
+    expect(() =>
+      validateEnv({
+        ...base,
+        STORAGE_PUBLIC_ENDPOINT: 'http://localhost:9000',
+      }),
+    ).toThrow(/STORAGE_ENDPOINT와 함께/);
+  });
+
+  it('저장소 주소는 http(s)만, 리전은 소문자·숫자·하이픈만 (첫 호출 전에 막는다)', () => {
+    const base = {
+      DATABASE_URL: DB_URL,
+      JWT_SECRET,
+      STORAGE_BUCKET: 'files',
+      STORAGE_ACCESS_KEY: 'key',
+      STORAGE_SECRET_KEY: 'secret',
+    };
+    expect(() =>
+      validateEnv({ ...base, STORAGE_ENDPOINT: 'minio:9000' }),
+    ).toThrow(/STORAGE_ENDPOINT/);
+    expect(() =>
+      validateEnv({
+        ...base,
+        STORAGE_ENDPOINT: 'http://127.0.0.1:9000',
+        STORAGE_REGION: 'kr_central_2',
+      }),
+    ).toThrow(/STORAGE_REGION/);
+    expect(
+      validateEnv({
+        ...base,
+        STORAGE_ENDPOINT: 'https://objectstorage.kr-central-2.kakaocloud.com',
+        STORAGE_REGION: 'kr-central-2',
+      }).STORAGE_REGION,
+    ).toBe('kr-central-2');
+  });
 });

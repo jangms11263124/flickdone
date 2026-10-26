@@ -31,11 +31,12 @@ describeIfDb('GET /api/v1/health (e2e)', () => {
     await app.close();
   });
 
-  it('DB가 살아 있으면 200 + status ok', () => {
+  it('DB가 살아 있으면 200 + status ok (저장소는 .env에 설정이 있을 때만 확인)', () => {
+    const storage = process.env.STORAGE_ENDPOINT ? 'ok' : 'not_configured';
     return request(app.getHttpServer())
       .get('/api/v1/health')
       .expect(200)
-      .expect({ status: 'ok', checks: { db: 'ok' } });
+      .expect({ status: 'ok', checks: { db: 'ok', storage } });
   });
 
   it('깨진 JSON은 400, 너무 큰 본문은 413 (둘 다 공통 에러 형식)', async () => {

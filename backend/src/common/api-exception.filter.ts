@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { DrizzleQueryError } from 'drizzle-orm';
 import type { Response } from 'express';
-import { toErrorResponse } from './api-error';
+import { ApiError, toErrorResponse } from './api-error';
 
 /**
  * 500 로그에 남길 내용. drizzle 쿼리 오류는 메시지에 바인딩 값(이메일 등 개인정보)이 들어가고,
@@ -37,6 +37,9 @@ export class ApiExceptionFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
     const { status, body } = toErrorResponse(exception);
     if (status >= 500) this.logger.error(loggableError(exception));
-    host.switchToHttp().getResponse<Response>().status(status).json(body);
+    const response = host.switchToHttp().getResponse<Response>();
+    if (exception instanceof ApiError && exception.retryAfterSeconds)
+      response.setHeader('Retry-After', String(exception.retryAfterSeconds));
+    response.status(status).json(body);
   }
 }
