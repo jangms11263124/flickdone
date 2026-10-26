@@ -100,15 +100,37 @@ async function fixture(
 
 function send(
   f: Fixture,
-  body: unknown,
+  body: object,
   token = f.operator.token,
   key?: string,
 ) {
   const pending = request(app.getHttpServer())
     .post(`/api/v1/orders/${f.order.orderNo}/status-events`)
     .set('Authorization', `Bearer ${token}`)
-    .send(body as object);
+    .send(body);
   return key === undefined ? pending : pending.set('Idempotency-Key', key);
+}
+
+/** Jira 128 되돌림·재제작 시험의 품목·되돌림 도우미 */
+async function items(f: Fixture) {
+  return context.db
+    .select()
+    .from(s.orderItems)
+    .where(eq(s.orderItems.orderId, f.order.id))
+    .orderBy(s.orderItems.itemNo);
+}
+async function bothItems(f: Fixture) {
+  const [first, second] = await items(f);
+  if (!first || !second) throw new Error('fixture 품목 2개가 필요합니다');
+  return [first, second] as const;
+}
+function rollback(f: Fixture, body: Record<string, unknown>, key?: string) {
+  return send(
+    f,
+    { toStatus: 'QUEUED', reason: '출력 실패', ...body },
+    undefined,
+    key,
+  );
 }
 
 function confirmPayment(f: Fixture, body: Record<string, unknown> = {}) {
@@ -565,32 +587,12 @@ describe('Jira 127 주문 제작·출고·취소·반려 전이', () => {
   });
 
   describe('Jira 128 되돌림·재제작', () => {
-    async function items(f: Fixture) {
-      return context.db
-        .select()
-        .from(s.orderItems)
-        .where(eq(s.orderItems.orderId, f.order.id))
-        .orderBy(s.orderItems.itemNo);
-    }
-    async function bothItems(f: Fixture) {
-      const [first, second] = await items(f);
-      if (!first || !second) throw new Error('fixture 품목 2개가 필요합니다');
-      return [first, second] as const;
-    }
-    function rollback(f: Fixture, body: Record<string, unknown>, key?: string) {
-      return send(
-        f,
-        { toStatus: 'QUEUED', reason: '출력 실패', ...body },
-        undefined,
-        key,
-      );
-    }
     const remakeDueDate = (days: number) =>
       expectedDueDate(kstDate(new Date()), days, [HOLIDAY]);
     const dateOf = (value: Date | null | undefined) =>
       value?.toISOString().slice(0, 10);
     const templates = async (f: Fixture) =>
-      (await state(f)).mails.map((mail) => mail.template).sort();
+      (await state(f)).mails.map((mail) => mail.template).toSorted();
 
     describe('검사', () => {
       it.each(['other', 'missing'] as const)(
@@ -951,7 +953,9 @@ describe('Jira 127 주문 제작·출고·취소·반려 전이', () => {
           rollback(f, { fault: 'CUSTOMER', remakeChargeKrw: 500 }),
           rollback(f, { fault: 'CUSTOMER', remakeChargeKrw: 500 }),
         ]);
-        expect(responses.map((r) => r.status).sort()).toEqual([200, 201]);
+        expect(
+          responses.map((r) => r.status).toSorted((x, y) => x - y),
+        ).toEqual([200, 201]);
         expect((await state(f)).order).toMatchObject({
           remakeCount: 1,
           remakeChargeKrw: 500,

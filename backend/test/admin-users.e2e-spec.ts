@@ -101,9 +101,9 @@ describeIfDb('사용자 관리 API (e2e)', () => {
   }
   /** 마지막으로 그 주소에 보낸 초대 메일의 토큰 */
   function mailedToken(email: string): string {
-    const mail = mails.filter((m) => m.to === email).at(-1);
+    const mail = mails.findLast((m) => m.to === email);
     const link = /https?:\/\/\S+/.exec(mail?.text ?? '')?.[0];
-    return new URL(link ?? 'http://none').searchParams.get('token') ?? '';
+    return new URL(link ?? 'https://none').searchParams.get('token') ?? '';
   }
   async function invited(role: 'OPERATOR' | 'ADMIN' = 'OPERATOR') {
     const email = nextEmail('invited');
@@ -319,7 +319,7 @@ describeIfDb('사용자 관리 API (e2e)', () => {
       const statuses = (
         await Promise.all([invite({ email }), invite({ email })])
       ).map((r) => r.status);
-      expect(statuses.sort()).toEqual([201, 409]);
+      expect(statuses.toSorted((x, y) => x - y)).toEqual([201, 409]);
     });
 
     it('메일 발송이 실패해도 201이고 계정은 INVITED로 남는다', async () => {
@@ -517,9 +517,12 @@ describeIfDb('사용자 관리 API (e2e)', () => {
           patch(a.publicId, { role: 'OPERATOR' }, b.token),
         ])
       ).map((r) => r.status);
-      expect(statuses.sort()).toEqual([200, 401]);
+      expect(statuses.toSorted((x, y) => x - y)).toEqual([200, 401]);
       const roles = [(await row(a.email)).role, (await row(b.email)).role];
-      expect(roles.sort()).toEqual(['ADMIN', 'OPERATOR']);
+      expect(roles.toSorted((x, y) => x.localeCompare(y))).toEqual([
+        'ADMIN',
+        'OPERATOR',
+      ]);
     });
 
     it('요청한 관리자가 잠금을 기다리는 동안 바뀌면(가드 통과 뒤) 401이고 대상은 그대로', async () => {
@@ -604,7 +607,7 @@ describeIfDb('사용자 관리 API (e2e)', () => {
       const statuses = (
         await Promise.all([accept(user.token), accept(user.token)])
       ).map((r) => r.status);
-      expect(statuses.sort()).toEqual([204, 400]);
+      expect(statuses.toSorted((x, y) => x - y)).toEqual([204, 400]);
     });
 
     it('수락이 비활성화를 기다렸다가 비활성화가 먼저 끝나면 400', async () => {
@@ -667,14 +670,14 @@ describeIfDb('사용자 관리 API (e2e)', () => {
           env: {
             ...process.env,
             DATABASE_URL: context.pool.options.connectionString,
-            APP_ORIGIN: 'http://app.test',
+            APP_ORIGIN: 'https://app.test',
             TS_NODE_TRANSPILE_ONLY: '1',
           },
         },
       );
     const tokenOf = (out: string) =>
       new URL(
-        /http:\/\/app\.test\S+/.exec(out)?.[0] ?? 'http://none',
+        /https:\/\/app\.test\S+/.exec(out)?.[0] ?? 'https://none',
       ).searchParams.get('token') ?? '';
 
     const first = run();
