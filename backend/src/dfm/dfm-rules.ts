@@ -64,6 +64,17 @@ export function checkMinFeature(value: Decimal, limit: Decimal) {
     'MM',
   );
 }
+/** DFM-01. 호출 계층에서 검사 완료·부재 근거를 검증한 경우에만 사용한다. */
+export function checkVerifiedFeatureAbsence(limit: Decimal) {
+  return checkResult(
+    'MIN_FEATURE',
+    'PASS',
+    '지원 범위의 검사를 완료해 돌출부가 없음을 확인했어요.',
+    null,
+    limit,
+    'MM',
+  );
+}
 export function checkOverhang(value: Decimal, limit: Decimal) {
   return checkResult(
     'OVERHANG',
