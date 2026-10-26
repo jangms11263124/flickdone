@@ -226,12 +226,16 @@ describeIfDb('파일 업로드 API (e2e)', () => {
 
     it('비회원: 세션 쿠키 + X-Requested-With면 받는다. 헤더가 없으면 403', async () => {
       const session = await guest();
-      await uploadUrl(session).expect(201);
-      await http()
+      const { fileId } = uploadUrlResponseSchema.parse(
+        (await uploadUrl(session).expect(201)).body,
+      );
+      expect((await row(fileId)).guestSessionId).toBe(session.id);
+      const refused = await http()
         .post('/api/v1/files/upload-url')
         .set('Cookie', session.cookie)
         .send({ fileName: 'a.stl', sizeBytes: 1, kind: 'MODEL', unit: 'MM' })
         .expect(403);
+      expect(code(refused).code).toBe('FORBIDDEN');
     });
 
     it('비회원 활동 시각은 1분에 한 번만 갱신하고, 갱신할 때만 쿠키를 다시 내린다 (ERD 5장)', async () => {
@@ -289,7 +293,8 @@ describeIfDb('파일 업로드 API (e2e)', () => {
     it('운영자·관리자는 모든 파일을 조회한다', async () => {
       const { fileId } = await uploaded(customer);
       const admin = await registerAndLogin(harness, 'ADMIN');
-      await getFile(admin, fileId).expect(200);
+      const res = await getFile(admin, fileId).expect(200);
+      expect(fileResponseSchema.parse(res.body).fileId).toBe(fileId);
     });
   });
 
@@ -478,7 +483,8 @@ describeIfDb('파일 업로드 API (e2e)', () => {
     it('비회원도 세션 쿠키로 완료한다', async () => {
       const session = await guest();
       const { fileId } = await uploaded(session);
-      await complete(session, fileId).expect(200);
+      const res = await complete(session, fileId).expect(200);
+      expect(fileResponseSchema.parse(res.body).status).toBe('UPLOADED');
     });
 
     it('PUT이 끝나지 않았으면 409 UPLOAD_NOT_FOUND, 업로드 중으로 남아 다시 부를 수 있다', async () => {
@@ -841,7 +847,8 @@ describeIfDb('파일 업로드 API (e2e)', () => {
       const session = await guest();
       const fileId = await completed(session);
       await finishJob(fileId, { failureReason: 'WORKER_ERROR' });
-      await reanalyze(session, fileId).expect(202);
+      const res = await reanalyze(session, fileId).expect(202);
+      expect(analysisBody(res).status).toBe('QUEUED');
     });
 
     it('동시에 두 번 요청해도 작업은 하나 (나머지는 409)', async () => {
