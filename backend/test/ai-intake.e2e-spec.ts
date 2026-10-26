@@ -582,6 +582,7 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
     await context.db.insert(s.guestSessions).values({
       id,
       tokenHash: sha256Hex(token),
+      lastSeenAt: new Date(Date.now() - 120000),
       expiresAt: new Date(Date.now() + 86400000),
     });
     const cookie = `${GUEST_COOKIE}=${token}`;

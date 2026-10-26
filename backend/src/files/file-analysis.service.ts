@@ -1,17 +1,19 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
-import { and, count, desc, eq, sql } from 'drizzle-orm';
+import { and, count, eq, sql, type SQL } from 'drizzle-orm';
 import type { Request } from 'express';
 import { lockActor, type AuthUser } from '../auth/auth.guard';
 import { ApiError } from '../common/api-error';
 import type { Tx } from '../common/idempotency.service';
 import { DRIZZLE, type Db } from '../db/drizzle.module';
-import { analysisJobs, meshAnalyses, uploadedFiles } from '../db/schema';
+import { analysisJobs, uploadedFiles } from '../db/schema';
 import { enqueueAnalysis } from './analysis-request';
+import { successfulResults } from './analysis-results';
 import {
   FileActors,
   isStaff,
   lockFileActor,
   ownedBy,
+  visibleTo,
   type FileActor,
 } from './file-actor';
 import {
@@ -22,13 +24,12 @@ import {
   type AnalysisState,
   type Viewer,
 } from './file-analysis';
+import { fileDeleted, fileNotFound } from './file-errors';
 import type { AnalysisResponse } from './files.schema';
 
 type UploadedFile = typeof uploadedFiles.$inferSelect;
 type Trigger = 'CUSTOMER_RETRY' | 'OPERATOR_REANALYZE';
 
-const notFound = () =>
-  new ApiError(HttpStatus.NOT_FOUND, 'NOT_FOUND', '찾을 수 없습니다');
 const inProgress = () =>
   new ApiError(
     HttpStatus.CONFLICT,
@@ -72,13 +73,8 @@ export class FileAnalysisService {
     const [file] = await this.db
       .select()
       .from(uploadedFiles)
-      .where(
-        and(
-          eq(uploadedFiles.publicId, fileId),
-          viewer === 'STAFF' ? undefined : ownedBy(actor),
-        ),
-      );
-    if (file?.kind !== 'MODEL') throw notFound();
+      .where(and(eq(uploadedFiles.publicId, fileId), visibleTo(actor)));
+    if (file?.kind !== 'MODEL') throw fileNotFound();
     return analysisView(await this.state(this.db, file), viewer);
   }
 
@@ -90,7 +86,7 @@ export class FileAnalysisService {
     const actor = await this.actors.customer(request);
     const file = await this.db.transaction(async (tx) => {
       await lockFileActor(tx, actor);
-      const locked = await this.lockFile(tx, fileId, actor);
+      const locked = await this.lockFile(tx, fileId, ownedBy(actor));
       const state = await this.state(tx, locked);
       if (isActive(state.current)) throw inProgress();
       if (!locked.storageKey || !customerRetryable(state)) throw notRetryable();
@@ -117,7 +113,7 @@ export class FileAnalysisService {
   ): Promise<AnalysisResponse> {
     const file = await this.db.transaction(async (tx) => {
       await lockActor(tx, user);
-      const locked = await this.lockFile(tx, fileId);
+      const locked = await this.lockFile(tx, fileId, undefined);
       if (!locked.storageKey) throw notRetryable();
       const [current] = locked.currentAnalysisJobId
         ? await tx
@@ -132,25 +128,19 @@ export class FileAnalysisService {
     return this.view(file.id, 'STAFF');
   }
 
-  /** 잠금 순서: 주체 → 파일 (ERD 1.5). owner가 없으면 운영자 경로 */
+  /** 잠금 순서: 주체 → 파일 (ERD 1.5). scope: 고객은 ownedBy, 운영자는 undefined */
   private async lockFile(
     tx: Tx,
     fileId: string,
-    owner?: FileActor,
+    scope: SQL | undefined,
   ): Promise<UploadedFile> {
     const [file] = await tx
       .select()
       .from(uploadedFiles)
-      .where(
-        and(
-          eq(uploadedFiles.publicId, fileId),
-          owner ? ownedBy(owner) : undefined,
-        ),
-      )
+      .where(and(eq(uploadedFiles.publicId, fileId), scope))
       .for('update');
-    if (file?.kind !== 'MODEL') throw notFound();
-    if (file.deletedAt || file.purgedAt)
-      throw new ApiError(HttpStatus.GONE, 'FILE_DELETED', '삭제된 파일입니다');
+    if (file?.kind !== 'MODEL') throw fileNotFound();
+    if (file.deletedAt) throw fileDeleted();
     return file;
   }
 
@@ -178,7 +168,7 @@ export class FileAnalysisService {
       .select()
       .from(uploadedFiles)
       .where(eq(uploadedFiles.id, id));
-    if (!file) throw notFound();
+    if (!file) throw fileNotFound();
     return analysisView(await this.state(this.db, file), viewer);
   }
 
@@ -192,20 +182,7 @@ export class FileAnalysisService {
           .from(analysisJobs)
           .where(eq(analysisJobs.id, file.currentAnalysisJobId))
       : [];
-    const successes = await db
-      .select({ job: analysisJobs, mesh: meshAnalyses })
-      .from(analysisJobs)
-      .innerJoin(meshAnalyses, eq(meshAnalyses.id, analysisJobs.meshAnalysisId))
-      .where(
-        and(
-          eq(analysisJobs.fileId, file.id),
-          eq(analysisJobs.status, 'SUCCEEDED'),
-        ),
-      )
-      .orderBy(
-        sql`${analysisJobs.finishedAt} DESC NULLS LAST`,
-        desc(analysisJobs.id),
-      );
+    const successes = await successfulResults(db, file.id);
     const [retries] = await db
       .select({ n: count() })
       .from(analysisJobs)

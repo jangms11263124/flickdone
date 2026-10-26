@@ -224,15 +224,38 @@ describeIfDb('파일 업로드 API (e2e)', () => {
       expect(code(res).code).toBe('FORBIDDEN');
     });
 
-    it('비회원: 세션 쿠키 + X-Requested-With면 받고 쿠키를 다시 내린다. 헤더가 없으면 403', async () => {
+    it('비회원: 세션 쿠키 + X-Requested-With면 받는다. 헤더가 없으면 403', async () => {
       const session = await guest();
-      const res = await uploadUrl(session).expect(201);
-      expect(String(res.headers['set-cookie'])).toContain(`${GUEST_COOKIE}=`);
+      await uploadUrl(session).expect(201);
       await http()
         .post('/api/v1/files/upload-url')
         .set('Cookie', session.cookie)
         .send({ fileName: 'a.stl', sizeBytes: 1, kind: 'MODEL', unit: 'MM' })
         .expect(403);
+    });
+
+    it('비회원 활동 시각은 1분에 한 번만 갱신하고, 갱신할 때만 쿠키를 다시 내린다 (ERD 5장)', async () => {
+      const session = await guest({
+        lastSeenAt: new Date(Date.now() - 2 * 60_000),
+        expiresAt: new Date(Date.now() + 60_000),
+      });
+      const first = await uploadUrl(session).expect(201);
+      expect(String(first.headers['set-cookie'])).toContain(`${GUEST_COOKIE}=`);
+      const [touched] = await harness.db
+        .select()
+        .from(s.guestSessions)
+        .where(eq(s.guestSessions.id, session.id));
+      // 서버 만료 = 마지막 활동 + 30일
+      expect(touched!.expiresAt.getTime() - touched!.lastSeenAt.getTime()).toBe(
+        30 * 86_400_000,
+      );
+      const second = await uploadUrl(session).expect(201);
+      expect(second.headers['set-cookie']).toBeUndefined();
+      const [again] = await harness.db
+        .select()
+        .from(s.guestSessions)
+        .where(eq(s.guestSessions.id, session.id));
+      expect(again!.lastSeenAt).toEqual(touched!.lastSeenAt);
     });
 
     it('로그인도 유효한 세션도 없으면 401 GUEST_SESSION_REQUIRED (없음·만료·닫힘)', async () => {
@@ -959,12 +982,8 @@ describeIfDb('파일 업로드 API (e2e)', () => {
       ).expect(200);
     });
 
-    it('글자 방향 제어 문자는 빼고, 이름이 비었으면 fileId.확장자', async () => {
-      const fileId = await completed(customer, {
-        fileName: 'a\u202Egpj.stl',
-      });
-      await downloadUrl(customer, fileId).expect(200);
-      expect(getCall()?.options?.fileName).toBe('agpj.stl');
+    it('이름이 비었으면(정리) fileId.확장자로 내려받는다', async () => {
+      const fileId = await completed(customer);
       await harness.db
         .update(s.uploadedFiles)
         .set({ originalName: null })

@@ -18,8 +18,45 @@ export const SETTINGS_HASH = createHash('sha256')
   .update(JSON.stringify(ANALYSIS_SETTINGS))
   .digest('hex');
 
-type Trigger = (typeof analysisJobs.$inferInsert)['trigger'];
 type AnalysisJob = typeof analysisJobs.$inferSelect;
+type Trigger = AnalysisJob['trigger'];
+
+/** 분석할 파일: 불변 키와 입력 단위 */
+export type AnalysisTarget = {
+  id: string;
+  storageKey: string;
+  unit: 'MM' | 'INCH';
+};
+
+/** Pub/Sub 분석 요청 메시지 (docs/api.md 12.1) */
+export type AnalysisRequested = {
+  jobId: string;
+  fileId: string;
+  storageKey: string;
+  unit: 'MM' | 'INCH';
+  analyzerVersion: string;
+  settings: typeof ANALYSIS_SETTINGS;
+  settingsHash: string;
+};
+
+/**
+ * 작업의 분석 요청 메시지. 처음 등록과 감시기 재발행(ERD 3.11)이 같은 함수로 만든다. 버전은 작업에 기록된 값.
+ * shortcut: 설정은 작업마다 저장하지 않는다 → 설정을 바꿀 때는 ANALYZER_VERSION도 함께 올린다
+ */
+export function analysisRequested(
+  job: Pick<AnalysisJob, 'id' | 'analyzerVersion'>,
+  file: AnalysisTarget,
+): AnalysisRequested {
+  return {
+    jobId: job.id,
+    fileId: file.id,
+    storageKey: file.storageKey,
+    unit: file.unit,
+    analyzerVersion: job.analyzerVersion,
+    settings: ANALYSIS_SETTINGS,
+    settingsHash: SETTINGS_HASH,
+  };
+}
 
 /**
  * 분석 작업과 발행 대기 행을 같은 트랜잭션에 만들고 파일의 현재 작업으로 건다 (ERD 3.4·3.5).
@@ -27,9 +64,11 @@ type AnalysisJob = typeof analysisJobs.$inferSelect;
  */
 export async function enqueueAnalysis(
   tx: Tx,
-  file: { id: string; storageKey: string; unit: 'MM' | 'INCH' },
+  file: AnalysisTarget,
   trigger: Trigger,
 ): Promise<AnalysisJob> {
+  // complete 트랜잭션은 저장소 작업으로 수십 초 걸릴 수 있어 now()(트랜잭션 시작 시각)는 낡는다 (ERD 3.10)
+  const queuedAt = sql`statement_timestamp()`;
   const [job] = await tx
     .insert(analysisJobs)
     .values({
@@ -37,8 +76,9 @@ export async function enqueueAnalysis(
       fileId: file.id,
       trigger,
       analyzerVersion: ANALYZER_VERSION,
-      queueDeadlineAt: sql`now() + interval '30 minutes'`,
-      jobDeadlineAt: sql`now() + interval '90 minutes'`,
+      queuedAt,
+      queueDeadlineAt: sql`${queuedAt} + interval '30 minutes'`,
+      jobDeadlineAt: sql`${queuedAt} + interval '90 minutes'`,
     })
     .returning();
   if (!job) throw new Error('분석 작업 생성 실패');
@@ -46,15 +86,7 @@ export async function enqueueAnalysis(
     id: uuidv7(),
     eventType: 'ANALYSIS_REQUESTED',
     aggregateId: job.id,
-    payload: {
-      jobId: job.id,
-      fileId: file.id,
-      storageKey: file.storageKey,
-      unit: file.unit,
-      analyzerVersion: ANALYZER_VERSION,
-      settings: ANALYSIS_SETTINGS,
-      settingsHash: SETTINGS_HASH,
-    },
+    payload: analysisRequested(job, file),
   });
   await tx
     .update(uploadedFiles)

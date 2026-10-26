@@ -1,5 +1,5 @@
 import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
-import { and, count, eq, isNull, sql } from 'drizzle-orm';
+import { and, count, eq, isNull, sql, type SQL } from 'drizzle-orm';
 import type { Request } from 'express';
 import { AuthKeys, publicId } from '../auth/auth-crypto';
 import { RateLimitService } from '../auth/rate-limit.service';
@@ -8,7 +8,7 @@ import type { Tx } from '../common/idempotency.service';
 import { uuidv7 } from '../common/uuid';
 import { parseBody } from '../common/validation';
 import { DRIZZLE, type Db } from '../db/drizzle.module';
-import { analysisJobs, meshAnalyses, uploadedFiles } from '../db/schema';
+import { analysisJobs, uploadedFiles } from '../db/schema';
 import {
   CONTENT_TYPES,
   describeStorageError,
@@ -18,13 +18,15 @@ import {
   StorageUnavailableError,
 } from '../storage/object-storage';
 import { enqueueAnalysis } from './analysis-request';
+import { successfulResults } from './analysis-results';
 import {
   FileActors,
-  isStaff,
   lockFileActor,
   ownedBy,
+  visibleTo,
   type FileActor,
 } from './file-actor';
+import { fileDeleted, fileNotFound, fileNotReady } from './file-errors';
 import {
   downloadUrlQuerySchema,
   fileFormatOf,
@@ -42,8 +44,6 @@ type RejectReason = NonNullable<UploadedFile['rejectReason']>;
 const ACTOR_LIMIT = { count: 60, windowSeconds: 60 };
 const IP_LIMIT = { count: 120, windowSeconds: 60 };
 
-const notFound = () =>
-  new ApiError(HttpStatus.NOT_FOUND, 'NOT_FOUND', '찾을 수 없습니다');
 const rejection = (reason: RejectReason) =>
   reason === 'FILE_TOO_LARGE'
     ? new ApiError(
@@ -96,7 +96,7 @@ export class FilesService {
       ACTOR_LIMIT.windowSeconds,
     );
     await this.rate.consume(
-      `UPLOAD_URL:IP:${this.keys.subjectHash(request.ip ?? 'unknown')}`,
+      `upload-url:IP:${this.keys.subjectHash(request.ip ?? 'unknown')}`,
       IP_LIMIT.count,
       IP_LIMIT.windowSeconds,
     );
@@ -191,8 +191,8 @@ export class FilesService {
   /** GET /files/{fileId}: 고객은 자기 파일만, 운영자·관리자는 모든 파일 */
   async get(request: Request, fileId: string): Promise<FileResponse> {
     const actor = await this.actors.resolve(request);
-    const row = await this.find(fileId, isStaff(actor) ? undefined : actor);
-    if (!row) throw notFound();
+    const row = await this.find(fileId, visibleTo(actor));
+    if (!row) throw fileNotFound();
     return toResponse(row.file, row.job);
   }
 
@@ -203,17 +203,11 @@ export class FilesService {
   async downloadUrl(request: Request, fileId: string, query: unknown) {
     const actor = await this.actors.resolve(request);
     const { purpose } = parseBody(downloadUrlQuerySchema, query);
-    const row = await this.find(fileId, isStaff(actor) ? undefined : actor);
-    if (!row) throw notFound();
+    const row = await this.find(fileId, visibleTo(actor));
+    if (!row) throw fileNotFound();
     const { file } = row;
-    if (file.deletedAt || file.purgedAt)
-      throw new ApiError(HttpStatus.GONE, 'FILE_DELETED', '삭제된 파일입니다');
-    if (!file.storageKey)
-      throw new ApiError(
-        HttpStatus.CONFLICT,
-        'FILE_NOT_READY',
-        '업로드가 끝나지 않은 파일입니다',
-      );
+    if (file.deletedAt) throw fileDeleted();
+    if (!file.storageKey) throw fileNotReady();
     const preview =
       purpose === 'PREVIEW' ? await this.previewKey(file.id) : null;
     const expiresAt = new Date(Date.now() + SIGNED_URL_TTL_SECONDS * 1000);
@@ -231,21 +225,10 @@ export class FilesService {
     } as const;
   }
 
-  /** 가장 최근 성공 결과(작업 완료 시각 기준)의 미리보기 메시 키 */
+  /** 가장 최근 성공 결과의 미리보기 메시 키 */
   private async previewKey(fileId: string): Promise<string | null> {
-    const [latest] = await this.db
-      .select({ key: meshAnalyses.previewStorageKey })
-      .from(analysisJobs)
-      .innerJoin(meshAnalyses, eq(meshAnalyses.id, analysisJobs.meshAnalysisId))
-      .where(
-        and(
-          eq(analysisJobs.fileId, fileId),
-          eq(analysisJobs.status, 'SUCCEEDED'),
-        ),
-      )
-      .orderBy(sql`${analysisJobs.finishedAt} DESC NULLS LAST`)
-      .limit(1);
-    return latest?.key ?? null;
+    const [latest] = await successfulResults(this.db, fileId).limit(1);
+    return latest?.mesh.previewStorageKey ?? null;
   }
 
   /** 이긴 complete: 저장소 확인·복사 후 기록. 저장소 장애·임시 객체 없음은 던져서 롤백한다 */
@@ -293,16 +276,15 @@ export class FilesService {
     actor: FileActor,
     fileId: string,
   ): Promise<FileResponse> {
-    const row = await this.find(fileId, actor);
-    if (!row) throw notFound();
+    const row = await this.find(fileId, ownedBy(actor));
+    if (!row) throw fileNotFound();
     if (row.file.rejectReason) throw rejection(row.file.rejectReason);
-    if (row.file.deletedAt)
-      throw new ApiError(HttpStatus.GONE, 'FILE_DELETED', '삭제된 파일입니다');
+    if (row.file.deletedAt) throw fileDeleted();
     return toResponse(row.file, row.job);
   }
 
-  /** owner가 없으면(운영자·관리자) 소유와 상관없이 찾는다 */
-  private async find(fileId: string, owner?: FileActor) {
+  /** scope: 조회 범위 조건 (visibleTo·ownedBy) */
+  private async find(fileId: string, scope: SQL | undefined) {
     const [row] = await this.db
       .select({ file: uploadedFiles, job: analysisJobs })
       .from(uploadedFiles)
@@ -310,12 +292,7 @@ export class FilesService {
         analysisJobs,
         eq(analysisJobs.id, uploadedFiles.currentAnalysisJobId),
       )
-      .where(
-        and(
-          eq(uploadedFiles.publicId, fileId),
-          owner ? ownedBy(owner) : undefined,
-        ),
-      );
+      .where(and(eq(uploadedFiles.publicId, fileId), scope));
     return row;
   }
 }
@@ -330,14 +307,9 @@ function rejectReasonOf(
   return type === CONTENT_TYPES[file.format] ? null : 'UNSUPPORTED_FILE_FORMAT';
 }
 
-// 글자 방향을 바꾸는 문자: 저장 창에서 `fdp.exe`를 `exe.pdf`처럼 보이게 할 수 있다
-const BIDI_CONTROLS = /[\u202A-\u202E\u2066-\u2069]/g;
-
-/** 다운로드 파일 이름: 원본 이름(정리로 비었으면 fileId.확장자), 글자 방향 제어 문자는 뺀다 */
+/** 다운로드 파일 이름: 원본 이름, 정리로 비었으면 fileId.확장자 (글자 방향 문자는 저장소의 attachmentDisposition이 뺀다) */
 function downloadName(file: UploadedFile): string {
-  const name =
-    file.originalName ?? `${file.publicId}.${file.format.toLowerCase()}`;
-  return name.replaceAll(BIDI_CONTROLS, '');
+  return file.originalName ?? `${file.publicId}.${file.format.toLowerCase()}`;
 }
 
 function toResponse(file: UploadedFile, job: AnalysisJob | null): FileResponse {
