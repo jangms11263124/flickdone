@@ -11,6 +11,7 @@ const API_ORIGIN =
   (process.env.NODE_ENV === 'production' ? '' : 'http://localhost:3000');
 
 const nextConfig: NextConfig = {
+  output: 'standalone',
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {

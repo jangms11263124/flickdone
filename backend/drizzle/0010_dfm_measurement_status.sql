@@ -1,0 +1,1 @@
+ALTER TABLE "mesh_analyses" ADD COLUMN "measurement_status" jsonb;
