@@ -166,8 +166,10 @@ class MeasurementTests(unittest.TestCase):
             path = self.save(f"v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 {index}\n", "bad.obj")
             self.assert_error("PARSE_ERROR", lambda: measure_file(path, "MM"))
 
-    def test_nontriangular_obj_is_explicitly_rejected(self):
-        path = self.save("v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nf 1 2 3 4\n", "quad.obj")
+    def test_concave_obj_is_explicitly_rejected(self):
+        path = self.save(
+            "v 0 0 0\nv 2 0 0\nv 0.5 0.5 0\nv 0 2 0\nf 1 2 3 4\n", "concave.obj"
+        )
         self.assert_error(
             "OBJ_TRIANGULATION_REQUIRED", lambda: measure_file(path, "MM")
         )
@@ -212,6 +214,42 @@ class MeasurementTests(unittest.TestCase):
             [[0, 0, 0], [1, 0, 0], [2, 0, 0]], [[0, 1, 2]], process=False
         )
         self.assert_error("DEGENERATE_FACE", lambda: measure_geometry(degenerate, "MM"))
+
+    def test_one_degenerate_face_preserves_basic_measurements(self):
+        mesh = trimesh.Trimesh(
+            self.box.vertices, np.vstack((self.box.faces, [0, 0, 0])), process=False
+        )
+        result = measure_geometry(mesh, "MM")
+        self.assertEqual(result["bboxMm"], {"x": 10, "y": 20, "z": 30})
+        self.assertEqual(result["triangleCount"], 13)
+        self.assertAlmostEqual(result["surfaceAreaMm2"], 2200)
+        self.assertEqual(result["diagnostics"]["degenerateFaceCount"], 1)
+        self.assertEqual(result["volumeStatus"], "DEGENERATE_FACES")
+        self.assertIsNone(result["volumeMm3"])
+        self.assertFalse(result["quoteReady"])
+        self.assertFalse(result["normalization"]["repairApplied"])
+
+    def test_utf8_ascii_stl_name_and_binary_trailing_bytes(self):
+        lines = self.box.export(file_type="stl_ascii").splitlines()
+        lines[0], lines[-1] = "solid 부품1", "endsolid 부품1"
+        path = self.save("\n".join(lines), "unicode.stl")
+        self.assertAlmostEqual(measure_file(path, "MM")["volumeMm3"], 6000)
+        original = self.box.export(file_type="stl")
+        path = self.save(original + b"\x00\x01\n")
+        result = measure_file(path, "MM")
+        self.assertEqual(result["normalization"]["stlTrailingBytes"], 3)
+        self.assertAlmostEqual(result["volumeMm3"], 6000)
+        self.assertEqual(path.read_bytes(), original + b"\x00\x01\n")
+
+    def test_file_byte_limit_includes_trailing_bytes(self):
+        original = self.box.export(file_type="stl")
+        path = self.save(original)
+        limit = Limits(max_file_bytes=len(original))
+        self.assertEqual(measure_file(path, "MM", limit)["triangleCount"], 12)
+        path.write_bytes(original + b"x")
+        self.assert_error(
+            "FILE_LIMIT_EXCEEDED", lambda: measure_file(path, "MM", limit)
+        )
 
     def test_limits(self):
         path = self.save(self.box.export(file_type="stl"))

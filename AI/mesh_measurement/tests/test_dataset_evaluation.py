@@ -4,6 +4,7 @@ import csv
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -175,6 +176,10 @@ class DatasetEvaluationTests(unittest.TestCase):
                 ],
                 capture_output=True,
                 check=False,
+                env={
+                    **os.environ,
+                    "PYTHONPATH": str(Path(__file__).resolve().parents[1]),
+                },
             )
             self.assertEqual(result.returncode, 2)
             self.assertEqual(output.read_bytes(), b"historical evidence")

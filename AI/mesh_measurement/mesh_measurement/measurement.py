@@ -9,7 +9,11 @@ import struct
 import numpy as np
 import trimesh
 
-ANALYZER_VERSION = "basic-0.1.0"
+from .obj_polygons import triangulate_polygon
+
+ANALYZER_VERSION = "basic-0.2.0"
+MAX_FILE_BYTES = 100 * 1024 * 1024
+MAX_BINARY_TRIANGLES = (MAX_FILE_BYTES - 84) // 50
 
 
 class MeasurementError(ValueError):
@@ -24,9 +28,9 @@ class MeasurementError(ValueError):
 class Limits:
     """Provisional parser limits, not agreed manufacturing thresholds."""
 
-    max_file_bytes: int = 50 * 1024 * 1024
-    max_triangles: int = 500_000
-    max_vertices: int = 1_500_000
+    max_file_bytes: int = MAX_FILE_BYTES
+    max_triangles: int = MAX_BINARY_TRIANGLES
+    max_vertices: int = MAX_BINARY_TRIANGLES * 3
     max_coordinate_mm: float = 1_000_000.0
 
     def __post_init__(self):
@@ -45,26 +49,28 @@ def _unit_scale(unit: str) -> float:
 
 
 def _guard_stl(data: bytes, limits: Limits):
-    # Binary STL headers may begin with 'solid'. Exact length takes precedence.
+    # Binary headers may begin with 'solid'; an intact declared payload takes precedence.
     count = struct.unpack_from("<I", data, 80)[0] if len(data) >= 84 else 0
-    if len(data) >= 84 and len(data) == 84 + count * 50:
-        if count == 0:
-            raise MeasurementError("EMPTY_MESH")
+    expected_length = 84 + count * 50
+    if len(data) == 84 and count == 0:
+        raise MeasurementError("EMPTY_MESH")
+    if count > 0 and len(data) >= expected_length:
         if count > limits.max_triangles:
             raise MeasurementError("MESH_LIMIT_EXCEEDED")
         record_type = np.dtype(
             [("normal", "<f4", (3,)), ("vertices", "<f4", (3, 3)), ("attribute", "<u2")]
         )
-        records = np.frombuffer(data, dtype=record_type, offset=84)
+        records = np.frombuffer(data, dtype=record_type, offset=84, count=count)
         if not np.isfinite(records["vertices"]).all():
             raise MeasurementError("NON_FINITE_GEOMETRY")
-        return
+        return data[:expected_length], len(data) - expected_length
     _guard_ascii_stl(data, limits)
+    return data, 0
 
 
 def _guard_ascii_stl(data, limits):
     try:
-        lines = data.decode("ascii").splitlines()
+        lines = data.decode("utf-8-sig").splitlines()
     except UnicodeDecodeError as exc:
         raise MeasurementError("PARSE_ERROR") from exc
     tokens = [line.split() for line in lines if line.strip()]
@@ -113,6 +119,7 @@ def _guard_obj(data: bytes, limits: Limits):
     vertices = triangles = 0
     faces = []
     records = []
+    positions = []
     for line in text.splitlines():
         parts = line.split("#", 1)[0].split()
         if not parts:
@@ -122,15 +129,17 @@ def _guard_obj(data: bytes, limits: Limits):
         records.append(parts)
         if kind == "v":
             vertices += 1
+            positions.append([float(value) for value in values])
         elif kind == "f":
-            triangles += 1
+            triangles += len(values) - 2
             faces.append((vertices, values, len(records) - 1))
         if vertices > limits.max_vertices or triangles > limits.max_triangles:
             raise MeasurementError("MESH_LIMIT_EXCEEDED")
     if not vertices or not triangles:
         raise MeasurementError("EMPTY_MESH")
-    _guard_obj_indices(faces, vertices, records)
-    return ("\n".join(" ".join(record) for record in records) + "\n").encode("utf-8")
+    records, polygons = _guard_obj_indices(faces, positions, records)
+    payload = ("\n".join(" ".join(record) for record in records) + "\n").encode("utf-8")
+    return payload, polygons
 
 
 def _guard_obj_record(kind, values):
@@ -141,29 +150,50 @@ def _guard_obj_record(kind, values):
     elif kind == "f":
         if len(values) < 3:
             raise MeasurementError("PARSE_ERROR")
-        if len(values) > 3:
-            # Fans may change concave/nonplanar faces; request explicit triangulation.
-            raise MeasurementError("OBJ_TRIANGULATION_REQUIRED")
     elif kind in {"vt", "vn"}:
         _finite_numbers(values)
     elif kind not in {"o", "g", "s", "mtllib", "usemtl"}:
         raise MeasurementError("UNSUPPORTED_OBJ_RECORD")
 
 
-def _guard_obj_indices(faces, vertices, records):
+def _guard_obj_indices(faces, positions, records):
+    replacements = {}
+    polygons = 0
     for seen_vertices, values, record_index in faces:
-        indices = []
-        for value in values:
-            try:
-                index = int(value.split("/", 1)[0])
-            except ValueError as exc:
-                raise MeasurementError("PARSE_ERROR") from exc
-            if index == 0 or index > vertices or index < -seen_vertices:
-                raise MeasurementError("PARSE_ERROR")
-            indices.append(str(index if index > 0 else seen_vertices + index + 1))
+        indices = _resolve_obj_indices(values, seen_vertices, len(positions))
         # Resolve relative indices at their own line, not the final vertex count.
         # UV/normal indices are irrelevant to geometry-only measurements.
-        records[record_index] = ["f", *indices]
+        if len(indices) == 3:
+            replacements[record_index] = [["f", *indices]]
+        else:
+            replacements[record_index] = _triangulate_obj_indices(indices, positions)
+            polygons += 1
+    return [
+        part
+        for i, record in enumerate(records)
+        for part in replacements.get(i, [record])
+    ], polygons
+
+
+def _resolve_obj_indices(values, seen_vertices, total_vertices):
+    indices = []
+    for value in values:
+        try:
+            index = int(value.split("/", 1)[0])
+        except ValueError as exc:
+            raise MeasurementError("PARSE_ERROR") from exc
+        if index == 0 or index > total_vertices or index < -seen_vertices:
+            raise MeasurementError("PARSE_ERROR")
+        indices.append(str(index if index > 0 else seen_vertices + index + 1))
+    return indices
+
+
+def _triangulate_obj_indices(indices, positions):
+    try:
+        triangles = triangulate_polygon([positions[int(i) - 1] for i in indices])
+    except ValueError as exc:
+        raise MeasurementError("OBJ_TRIANGULATION_REQUIRED") from exc
+    return [["f", *(indices[index] for index in face)] for face in triangles]
 
 
 def measure_file(path: str | Path, unit: str, limits: Limits = Limits()) -> dict:
@@ -184,11 +214,11 @@ def measure_file(path: str | Path, unit: str, limits: Limits = Limits()) -> dict
         raise MeasurementError("EMPTY_FILE")
     if len(data) > limits.max_file_bytes:
         raise MeasurementError("FILE_LIMIT_EXCEEDED")
+    polygons = trailing_bytes = 0
     if file_type == "stl":
-        _guard_stl(data, limits)
-        load_data = data
+        load_data, trailing_bytes = _guard_stl(data, limits)
     else:
-        load_data = _guard_obj(data, limits)
+        load_data, polygons = _guard_obj(data, limits)
     try:
         # BytesIO + no resolver + skip_materials prevents OBJ MTL/texture reads.
         scene = trimesh.load_scene(
@@ -202,6 +232,9 @@ def measure_file(path: str | Path, unit: str, limits: Limits = Limits()) -> dict
     except (ValueError, IndexError, TypeError, OverflowError) as exc:
         raise MeasurementError("PARSE_ERROR") from exc
     result = measure_geometry(scene, unit, limits)
+    result["normalization"].update(
+        objPolygonsTriangulated=polygons, stlTrailingBytes=trailing_bytes
+    )
     result["sourceSha256"] = hashlib.sha256(data).hexdigest()
     return result
 
@@ -252,7 +285,9 @@ def _has_multiple_shells(faces, vertex_count):
     return len({root(int(index)) for index in np.unique(faces)}) > 1
 
 
-def _volume_candidate(mesh):
+def _volume_candidate(mesh, degenerate_faces):
+    if degenerate_faces:
+        return None, "DEGENERATE_FACES"
     if not mesh.is_watertight:
         return None, "OPEN_MESH"
     if not mesh.is_winding_consistent:
@@ -286,11 +321,12 @@ def measure_geometry(geometry, unit: str, limits: Limits = Limits()) -> dict:
     normalized = trimesh.Trimesh(vertices=vertices, faces=faces, process=False)
     if not np.isfinite(normalized.area_faces).all():
         raise MeasurementError("NON_FINITE_GEOMETRY")
-    if (normalized.area_faces <= 0).any():
+    degenerate_faces = int(np.count_nonzero(normalized.area_faces <= 0))
+    if degenerate_faces == len(faces):
         raise MeasurementError("DEGENERATE_FACE")
     if len(np.unique(np.sort(faces, axis=1), axis=0)) != len(faces):
         raise MeasurementError("DUPLICATE_FACE")
-    volume, volume_status = _volume_candidate(normalized)
+    volume, volume_status = _volume_candidate(normalized, degenerate_faces)
     extents = normalized.extents
     return {
         "schemaVersion": "basic-measurement-v1",
@@ -305,6 +341,7 @@ def measure_geometry(geometry, unit: str, limits: Limits = Limits()) -> dict:
         "isWindingConsistent": bool(normalized.is_winding_consistent),
         "volumeMm3": volume,
         "volumeStatus": volume_status,
+        "diagnostics": {"degenerateFaceCount": degenerate_faces},
         "quoteReady": False,
         "unchecked": ["vertexManifold", "selfIntersection", "repair", "dfm"],
         "normalization": {
