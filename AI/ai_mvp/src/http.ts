@@ -337,8 +337,8 @@ function createQuote(
       'FILE_NOT_ATTACHED',
       '예제에 등록된 파일을 선택해주세요.',
     );
-  const refs = (input.items as { fileId: string }[]).map((i) =>
-    demoFiles.find((f) => f.fileId === i.fileId)!,
+  const refs = (input.items as { fileId: string }[]).map(
+    (i) => demoFiles.find((f) => f.fileId === i.fileId)!,
   );
   if (
     input.referenceDateTime !== undefined &&
