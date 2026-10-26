@@ -313,8 +313,16 @@ describe('F2-03 DFM 정책·측정 계약', () => {
     const candidate = orientations.find((o) => o.code === 'ROT_Y_90');
     if (!candidate) throw new Error('fixture 없음');
     candidate.bboxMm = { x: 1, y: 1, z: 1 };
-    expect(() => run({ orientations })).toThrow(
-      '방향별 치수가 원본 형상과 일치하지 않습니다.',
+    const result = run({ orientations });
+    expect(result).toMatchObject({
+      complete: false,
+      canCalculate: false,
+      autoQuoteAllowed: false,
+      verdict: null,
+      reviewReasons: ['ANALYSIS_FAILED'],
+    });
+    expect(result.incompleteMeasurements).toContain(
+      'orientationDimensionsMismatch',
     );
   });
   it('정책·재질 변경은 새 결과에만 적용하고 과거 평가를 변경하지 않는다', () => {
@@ -367,8 +375,10 @@ describe('BUILD_VOLUME와 금액 엔진의 동일 방향·회전 후 Z·서포�
     const a = dfmAnalysis({ x: 150, y: 200, z: 50 });
     if (!a.orientations) throw new Error('fixture 없음');
     const selected = a.orientations.find((o) => o.code === 'ROT_Y_90');
-    if (!selected) throw new Error('fixture 방향 없음');
+    const alternative = a.orientations.find((o) => o.code === 'ROT_Y_270');
+    if (!selected || !alternative) throw new Error('fixture 방향 없음');
     selected.overhangRatio = 0.9;
+    alternative.overhangRatio = 0.01; // 같은 높이라도 오버행 최소값으로 방향을 바꾸지 않는다.
     const result = evaluateDfm(policy, dfmInput(a));
     expect(check(result, 'OVERHANG')?.verdict).toBe('WARN');
     expect(result.selectedOrientation?.measurementCode).toBe('ROT_Y_90');
@@ -390,7 +400,8 @@ describe('BUILD_VOLUME와 금액 엔진의 동일 방향·회전 후 Z·서포�
       ...input,
       geometry: legacyGeometry,
     });
-    expect(rotated.finishCost).toBeGreaterThan(legacy.finishCost);
+    expect(rotated.finishCost).toBe(171);
+    expect(legacy.finishCost).toBe(99);
     expect(
       evaluateDfm(
         policy,

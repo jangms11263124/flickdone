@@ -219,6 +219,9 @@ importers:
 
   AI/ai_mvp:
     dependencies:
+      '@orinu/log-redaction':
+        specifier: workspace:*
+        version: link:../../packages/log-redaction
       ajv:
         specifier: 8.20.0
         version: 8.20.0
@@ -259,6 +262,9 @@ importers:
       '@nestjs/swagger':
         specifier: ^11.4.7
         version: 11.4.7(@nestjs/common@11.2.7(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/core@11.2.7)(reflect-metadata@0.2.2)
+      '@orinu/log-redaction':
+        specifier: workspace:*
+        version: link:../packages/log-redaction
       decimal.js:
         specifier: ^10.6.0
         version: 10.6.0
@@ -420,6 +426,15 @@ importers:
       vitest:
         specifier: ^4.1.12
         version: 4.1.12(@types/node@20.19.43)(vite@8.3.4(@types/node@20.19.43)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(tsx@4.23.15))
+
+  packages/log-redaction:
+    devDependencies:
+      '@types/node':
+        specifier: 24.19.2
+        version: 24.19.2
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
 
 packages:
 

@@ -7,7 +7,7 @@ import { IntakeService } from '../src/service.js';
 import { Store } from '../src/store.js';
 import { ROOT } from '../src/assets.js';
 import { optionErrors } from '../src/validation.js';
-import { type Extraction, type Draft } from '../src/contracts.js';
+import { type Extraction, type Draft, type Options } from '../src/contracts.js';
 import { loadDataset, readJsonl } from '../tools/dataset.js';
 import type { ResponseRow } from '../tools/eval-types.js';
 import { scoreRun } from '../tools/score.js';
@@ -40,6 +40,38 @@ const unbound = (line_ref = 'NEW-1') =>
       due: null,
     },
   });
+
+function materialChangeScenario(
+  t: TestContext,
+  material: 'CLEAR' | 'TOUGH_2000',
+  materialText: string,
+  current?: Partial<Options>,
+) {
+  const { service } = serviceFor(t, [
+    extraction([
+      rawItem({
+        material,
+        quantity: null,
+        raw_fields: {
+          material: materialText,
+          quantity: null,
+          finishes: null,
+          due: null,
+        },
+      }),
+    ]),
+  ]);
+  const draft = service.create([files[0]]);
+  return {
+    service,
+    draft: service.patchItem(draft.quoteNo, 1, 1, {
+      materialCode: 'STD_GREY',
+      quantity: 3,
+      finishCodes: ['PAINTING'],
+      ...current,
+    }),
+  };
+}
 
 test('fileless conditions survive acceptance and reload, then bind without another model call', async (t) => {
   const { service, store, provider } = serviceFor(t, [extraction([unbound()])]);
@@ -299,29 +331,14 @@ for (const chooseBeforeApply of [false, true]) {
 }
 
 test('keeping the current combination resolves the conflict without accepting the material change', async (t) => {
-  const { service } = serviceFor(t, [
-    extraction([
-      rawItem({
-        material: 'CLEAR',
-        quantity: null,
-        raw_fields: {
-          material: '투명',
-          quantity: null,
-          finishes: null,
-          due: null,
-        },
-      }),
-    ]),
-  ]);
-  let draft = service.create([files[0]]);
-  draft = service.patchItem(draft.quoteNo, 1, 1, {
-    materialCode: 'STD_GREY',
-    quantity: 3,
-    finishCodes: ['PAINTING'],
-  });
-  draft = await service.interpret(
-    draft.quoteNo,
-    draft.draftVersion,
+  const { service, draft: initial } = materialChangeScenario(
+    t,
+    'CLEAR',
+    '투명',
+  );
+  let draft = await service.interpret(
+    initial.quoteNo,
+    initial.draftVersion,
     '투명으로 변경',
   );
   draft = service.resolveConflict(
@@ -372,30 +389,17 @@ test('manual editing cancels an unaccepted new-item conflict without leaving an 
 });
 
 test('material changes also hold an incompatible existing layer height and offer only supported layers', async (t) => {
-  const { service } = serviceFor(t, [
-    extraction([
-      rawItem({
-        material: 'TOUGH_2000',
-        quantity: null,
-        raw_fields: {
-          material: '고강도',
-          quantity: null,
-          finishes: null,
-          due: null,
-        },
-      }),
-    ]),
-  ]);
-  let draft = service.create([files[0]]);
-  draft = service.patchItem(draft.quoteNo, 1, 1, {
-    materialCode: 'STD_GREY',
-    quantity: 3,
-    layerHeightMm: 0.05,
-    finishCodes: ['PAINTING'],
-  });
-  draft = await service.interpret(
-    draft.quoteNo,
-    draft.draftVersion,
+  const { service, draft: initial } = materialChangeScenario(
+    t,
+    'TOUGH_2000',
+    '고강도',
+    {
+      layerHeightMm: 0.05,
+    },
+  );
+  let draft = await service.interpret(
+    initial.quoteNo,
+    initial.draftVersion,
     '고강도로 변경',
   );
   assert.ok(draft.questions.some((entry) => entry.field === 'layer_height_mm'));

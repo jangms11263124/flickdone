@@ -1,0 +1,270 @@
+{
+  "date": "2026-10-26",
+  "projectKey": "S15P31D110",
+  "jira": "S15P31D110-150",
+  "baselineGitRef": "origin/develop",
+  "baselineGitCommit": "9686b27f85ec847d3a7a8eeefe8cfddeed00fe52",
+  "workingBranch": "feature/150-ai-sonar-cleanup",
+  "workingTreeCommitted": false,
+  "tool": "analyze_code_snippet",
+  "scope": "FILE_BY_FILE",
+  "originalServerIssues": [
+    {
+      "key": "e86ffbcf-84b8-4576-b366-7ff610f4ffb2",
+      "rule": "typescript:S6606",
+      "component": "S15P31D110:AI/ai_mvp/src/service.ts",
+      "severity": "MINOR",
+      "creationDate": "2026-10-25T16:07:56+0000",
+      "textRange": {
+        "startLine": 162,
+        "endLine": 162
+      }
+    },
+    {
+      "key": "983923ce-0445-4cb0-a520-e65b55ee0f42",
+      "rule": "typescript:S4325",
+      "component": "S15P31D110:AI/ai_mvp/tests/evaluation.test.ts",
+      "severity": "MINOR",
+      "creationDate": "2026-10-25T16:07:56+0000",
+      "textRange": {
+        "startLine": 27,
+        "endLine": 27
+      }
+    },
+    {
+      "key": "0189dacf-5f5a-4144-b8e6-539107f64e6f",
+      "rule": "typescript:S4325",
+      "component": "S15P31D110:AI/ai_mvp/tests/evaluation.test.ts",
+      "severity": "MINOR",
+      "creationDate": "2026-10-25T16:07:56+0000",
+      "textRange": {
+        "startLine": 29,
+        "endLine": 29
+      }
+    },
+    {
+      "key": "ec64e2e5-a444-4374-a807-ac0fb852d65d",
+      "rule": "typescript:S4325",
+      "component": "S15P31D110:AI/ai_mvp/tests/evaluation.test.ts",
+      "severity": "MINOR",
+      "creationDate": "2026-10-25T16:07:56+0000",
+      "textRange": {
+        "startLine": 74,
+        "endLine": 74
+      }
+    },
+    {
+      "key": "a4541236-b808-4b7b-8669-8887c4adb5f8",
+      "rule": "typescript:S4325",
+      "component": "S15P31D110:AI/ai_mvp/tests/evaluation.test.ts",
+      "severity": "MINOR",
+      "creationDate": "2026-10-25T16:07:56+0000",
+      "textRange": {
+        "startLine": 75,
+        "endLine": 75
+      }
+    },
+    {
+      "key": "fb05325f-169f-444b-a96b-ba50e93a8048",
+      "rule": "typescript:S4325",
+      "component": "S15P31D110:backend/src/ai/quote-intake.service.ts",
+      "severity": "MINOR",
+      "creationDate": "2026-10-21T06:56:45+0000",
+      "textRange": {
+        "startLine": 572,
+        "endLine": 572
+      }
+    },
+    {
+      "key": "10711f87-e8dd-44d5-a89b-d4f023ecb6cd",
+      "rule": "typescript:S4325",
+      "component": "S15P31D110:backend/src/ai/quote-intake.service.ts",
+      "severity": "MINOR",
+      "creationDate": "2026-10-21T06:56:45+0000",
+      "textRange": {
+        "startLine": 599,
+        "endLine": 599
+      }
+    },
+    {
+      "key": "80c22d27-3b69-49d3-9d74-cd84c6990d55",
+      "rule": "typescript:S6582",
+      "component": "S15P31D110:AI/ai_mvp/src/service.ts",
+      "severity": "MAJOR",
+      "creationDate": "2026-10-21T05:59:03+0000",
+      "textRange": {
+        "startLine": 705,
+        "endLine": 706
+      }
+    },
+    {
+      "key": "d7c8227f-e053-436c-8f18-1000e21bf0c7",
+      "rule": "typescript:S6582",
+      "component": "S15P31D110:AI/ai_mvp/src/service.ts",
+      "severity": "MAJOR",
+      "creationDate": "2026-10-21T05:59:03+0000",
+      "textRange": {
+        "startLine": 1059,
+        "endLine": 1059
+      }
+    },
+    {
+      "key": "84394ec6-b4b2-499d-8f61-b809779a570e",
+      "rule": "typescript:S4325",
+      "component": "S15P31D110:AI/ai_mvp/src/http.ts",
+      "severity": "MINOR",
+      "creationDate": "2026-10-20T08:20:01+0000",
+      "textRange": {
+        "startLine": 270,
+        "endLine": 270
+      }
+    },
+    {
+      "key": "db73ba97-160a-4088-b492-3a86dcb2ed5a",
+      "rule": "typescript:S4325",
+      "component": "S15P31D110:AI/ai_mvp/src/validation.ts",
+      "severity": "MINOR",
+      "creationDate": "2026-10-20T08:20:01+0000",
+      "textRange": {
+        "startLine": 236,
+        "endLine": 236
+      }
+    }
+  ],
+  "files": [
+    {
+      "path": "AI/ai_mvp/src/http.ts",
+      "sha256": "4f0cb895c57b7287921db172577b057dfdb5a996a630411953a10f00aea07db5",
+      "scope": "MAIN",
+      "issues": [],
+      "issueCount": 0
+    },
+    {
+      "path": "AI/ai_mvp/src/service.ts",
+      "sha256": "7fe552becadac71f36dca60a41c220a2f3810a7b4dfe9679e41ba49396aad66f",
+      "scope": "MAIN",
+      "issues": [],
+      "issueCount": 0
+    },
+    {
+      "path": "AI/ai_mvp/src/store.ts",
+      "sha256": "e78556e0a010a8b3773f5cab267fbe19b3cd1c8e3b1f75d7831333d984d5d4a6",
+      "scope": "MAIN",
+      "issues": [],
+      "issueCount": 0
+    },
+    {
+      "path": "AI/ai_mvp/src/validation.ts",
+      "sha256": "4ef34ffdf29c672ef86a6edb20883bd830e76a87019c43d89755c2ec99791f06",
+      "scope": "MAIN",
+      "issues": [],
+      "issueCount": 0
+    },
+    {
+      "path": "AI/ai_mvp/tests/evaluation.test.ts",
+      "sha256": "a2bc0be1e5ae734dc9b76dbf3178524923c04b665e0c52da0e1c1ec86dbeeb27",
+      "scope": "TEST",
+      "issues": [],
+      "issueCount": 0
+    },
+    {
+      "path": "AI/ai_mvp/tests/remaining-review.test.ts",
+      "sha256": "1d20e7aa99aed104d614eaeb129b8a9e39341b03b05025d3bd48c7e8cf5c0cf7",
+      "scope": "TEST",
+      "issues": [],
+      "issueCount": 0
+    },
+    {
+      "path": "AI/ai_mvp/tests/security-hotspots.test.ts",
+      "sha256": "79c7473bff703e93a5858ec10396817ea0a20a430bbe2fb6677f8e3071b9265f",
+      "scope": "TEST",
+      "issues": [],
+      "issueCount": 0
+    },
+    {
+      "path": "backend/src/ai/intake-log.ts",
+      "sha256": "633cd08c20d17a9cd587789e981adba73b87bf927896fb2a1a57e4bbeb64d2c8",
+      "scope": "MAIN",
+      "issues": [],
+      "issueCount": 0
+    },
+    {
+      "path": "backend/src/ai/intake.spec.ts",
+      "sha256": "cae5dea4b29c02693c1d8b2dbe5d3b905db63a9130986a2bb7a82b3d52349b2b",
+      "scope": "TEST",
+      "issues": [],
+      "issueCount": 0
+    },
+    {
+      "path": "backend/src/ai/quote-intake.service.ts",
+      "sha256": "6862953bf76b54876e49c4d52f4fda683aca462bced9aeb93f7d6d68b16da004",
+      "scope": "MAIN",
+      "issues": [],
+      "issueCount": 0
+    },
+    {
+      "path": "packages/log-redaction/email-mask.d.ts",
+      "sha256": "392db8703f64a8caadafaf7659ac91ce20019f4e83666479abc53fd88c8d5f94",
+      "scope": "MAIN",
+      "issues": [],
+      "issueCount": 0
+    },
+    {
+      "path": "packages/log-redaction/email-mask.js",
+      "sha256": "5945903619aa89c129251716301cf3e991b4dfdd929b55f74f98366a76b43115",
+      "scope": "MAIN",
+      "issues": [],
+      "issueCount": 0
+    },
+    {
+      "path": "packages/log-redaction/test/email-mask.test.cjs",
+      "sha256": "3b762e4b85fdec31cc00bbed93f1b234e829d44a0f2a209708fe8be4cc0ead6b",
+      "scope": "TEST",
+      "issues": [],
+      "issueCount": 0
+    }
+  ],
+  "analyzedFiles": 13,
+  "finalFileIssueCount": 0,
+  "duplicationChanges": [
+    {
+      "original": "backend/src/ai/email-mask.ts",
+      "lines": 42,
+      "densityPercent": 93.3,
+      "action": "REMOVED_USE_SHARED_PACKAGE"
+    },
+    {
+      "original": "AI/ai_mvp/src/email-mask.ts",
+      "lines": 42,
+      "densityPercent": 93.3,
+      "action": "REMOVED_USE_SHARED_PACKAGE"
+    },
+    {
+      "original": "AI/ai_mvp/tests/remaining-review.test.ts",
+      "lines": 38,
+      "densityPercent": 6.4,
+      "action": "EXTRACTED_SCENARIO_SETUP"
+    }
+  ],
+  "server": {
+    "analysisAt": "2026-10-26T01:07:56+09:00",
+    "availableSlot": "main",
+    "analyzedGitCommit": null,
+    "featureQualityGateLookup": "HTTP_404",
+    "issuesStillOpenAtInspection": true,
+    "currentBranchQualityGateVerified": false,
+    "duplicationDensityAfterChangeVerified": false,
+    "hotspotsVerified": false
+  },
+  "verification": {
+    "prototypeTests": 94,
+    "backendAiTests": 29,
+    "sharedPackageTests": 3,
+    "postgresIntegrationTests": 15,
+    "baselineArchiveCases": 36,
+    "finalArchiveCases": 36,
+    "archiveScoresIdentical": true,
+    "reportMetricsMatch": true,
+    "newModelCalls": 0
+  }
+}

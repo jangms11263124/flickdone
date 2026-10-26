@@ -233,9 +233,7 @@ function validateExplicitFields(
   const materialQuote = compact(item.raw_fields.material ?? '');
   const explicitMaterial = Object.entries(aliases.materials).find(
     ([code, names]) =>
-      [code, ...(names as string[])].some(
-        (name) => compact(name) === materialQuote,
-      ),
+      [code, ...names].some((name) => compact(name) === materialQuote),
   );
   if (
     item.material === null &&

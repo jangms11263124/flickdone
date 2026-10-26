@@ -5,12 +5,7 @@ import {
 } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import {
-  AppError,
-  CONTRACT_VERSION,
-  type Options,
-  type FileRef,
-} from './contracts.js';
+import { AppError, CONTRACT_VERSION, type FileRef } from './contracts.js';
 import { policy, ROOT } from './assets.js';
 import { IntakeService } from './service.js';
 import { prepareSpec } from './spec-files.js';
@@ -267,7 +262,7 @@ function patchItemRequest(
     quoteNo,
     version,
     Number(action.split('/')[1]),
-    input.options as Partial<Options>,
+    input.options,
   );
 }
 function addItemRequest(

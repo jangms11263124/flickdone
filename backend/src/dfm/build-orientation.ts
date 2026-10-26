@@ -39,7 +39,14 @@ function dimensionsMatch(
   });
 }
 
-/** 기존 금액 엔진과 DFM이 공유한다. 원본 우선, 회전 후보는 Z 최소·X_UP 우선 동률 처리. */
+export class OrientationDimensionsMismatchError extends TypeError {
+  constructor() {
+    super('방향별 치수가 원본 형상과 일치하지 않습니다.');
+    this.name = 'OrientationDimensionsMismatchError';
+  }
+}
+
+/** 원본 우선, Z 최소·X_UP 우선·측정 코드 순서. 오버행 최소화는 하지 않는다. */
 export function chooseBuildOrientation(
   bbox: Bbox,
   build: MachineProfile,
@@ -59,7 +66,7 @@ export function chooseBuildOrientation(
       (o.d.lte(build.buildXMm) && o.w.lte(build.buildYMm)));
   const measured = measurements ? orientationsSchema.parse(measurements) : null;
   if (measured && !dimensionsMatch(bbox, measured))
-    throw new TypeError('방향별 치수가 원본 형상과 일치하지 않습니다.');
+    throw new OrientationDimensionsMismatchError();
   const candidates = measured
     ? measured.map((o) => ({
         code: axes[o.code],

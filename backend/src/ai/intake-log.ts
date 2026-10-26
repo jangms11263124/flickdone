@@ -1,4 +1,4 @@
-import { maskEmails } from './email-mask';
+import { maskEmails } from '@orinu/log-redaction';
 
 /** 알려진 연락처·URL·토큰과 라벨이 붙은 이름·주소를 저장 전에 가린다. */
 export function maskIntakeLog(text: string): string {

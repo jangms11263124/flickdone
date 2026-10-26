@@ -2,6 +2,8 @@
 
 NestJS 11 + Drizzle ORM + PostgreSQL 17(pgvector). 설계는 [docs/erd.md](../docs/erd.md), [docs/api.md](../docs/api.md).
 
+AI 로그의 이메일 가림은 내부 워크스페이스 패키지 [@orinu/log-redaction](../packages/log-redaction/README.md)을 사용한다. 설치·배포 시 저장소 루트 기준으로 의존성을 구성하고 공통 패키지를 포함한다. 백엔드 소스만 따로 복사하는 배포는 지원하지 않는다.
+
 ## 처음 실행
 
 ```bash
@@ -47,7 +49,7 @@ ORDER BY indexname;
 
 ## DFM 측정·판정 정밀도 적용
 
-`0007_dfm_measurement_precision`은 `mesh_analyses`의 bbox 3축·오버행 비율·벽 두께 하위 1%·최소 피처와 `dfm_results`의 측정값·기준값을 `numeric(30,18)`로 확장합니다. 예를 들어 기존 `numeric(8,3)`은 `0.3999mm`를 `0.400mm`로 저장하여 DFM 경계를 넘길 수 있습니다. 측정값은 표시용으로 반올림하기 전에 판정해야 합니다.
+`0007_dfm_measurement_precision`은 측정·판정 근거 8개 열을 `numeric(30,18)`로 확장했고, 후속 `0009_dfm_unconstrained_numeric`은 동일한 열을 **precision·scale 제한이 없는 `numeric`**으로 변경합니다. 소수 18자리도 워커의 `0.0031415926535897933`을 반올림하여 `orientations` JSON의 원본 값과 달라질 수 있기 때문입니다. 측정값은 표시용으로 반올림하기 전에 판정해야 합니다. 기존 `0007`과 알림 인덱스 `0008_notifications_due_index`는 수정하지 않으며 이미 적용한 환경도 `0009`를 적용합니다.
 
 적용은 위와 같이 저장소 루트에서 `pnpm --filter backend db:migrate`로 진행합니다. 이번 구현 검증은 일회용 테스트 DB에서 수행했으며 개발·QA DB에는 별도로 적용해야 합니다. 변경 대상은 다음 쿼리로 확인합니다.
 
@@ -61,19 +63,19 @@ WHERE table_schema = 'public'
 ORDER BY table_name, column_name;
 ```
 
-8개 열의 precision=30·scale=18을 확인합니다. **이미 반올림되어 저장된 값은 타입 확장으로 복원되지 않습니다.** 그 결과를 새 견적에 재사용하려면 새 분석 결과로 확인해야 합니다. 기존 확정 리비전·주문 스냅샷을 재계산하거나 덮어쓰는 마이그레이션은 포함하지 않습니다.
+`0009` 적용 후 8개 열의 `numeric_precision`·`numeric_scale`이 모두 NULL인지 확인합니다. 이는 열 값이 NULL이라는 뜻이 아니라 자릿수 제한이 없다는 뜻입니다. **이미 반올림되어 저장된 값은 타입 확장으로 복원되지 않습니다.** 그 결과를 새 견적에 재사용하려면 새 분석 결과로 확인해야 합니다. 기존 확정 리비전·주문 스냅샷을 재계산하거나 덮어쓰는 마이그레이션은 포함하지 않습니다.
 
 ## 자주 쓰는 명령
 
-| 명령                                                  | 설명                                                                                                       |
-| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `pnpm --filter backend lint`                          | ESLint(+Prettier)                                                                                          |
-| `pnpm --filter backend test`                          | 단위 테스트 (DB 불필요)                                                                                    |
-| `pnpm --filter backend test:e2e`                      | 통합 테스트. `DATABASE_URL`이 있을 때만 실행                                                               |
-| `pnpm --filter backend db:generate`                   | 스키마(`src/db/schema`) 변경 → `drizzle/` 마이그레이션 생성                                                |
-| `pnpm --filter backend db:migrate`                    | 마이그레이션 적용                                                                                          |
-| `pnpm --filter backend openapi:export`                | OpenAPI 문서를 `docs/openapi.json`으로 내보내기 (서버 실행 중엔 `/api/docs`에서 바로 봄)                   |
-| `pnpm --filter backend db:seed <pricing_policy.json>` | 더미 정책 파일을 첫 정책 버전으로 가져오기(마스터·정책 설정·`pricing_policies`). 같은 버전이 있으면 건너뜀 |
+| 명령                                                  | 설명                                                                                                           |
+| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `pnpm --filter backend lint`                          | ESLint(+Prettier)                                                                                              |
+| `pnpm --filter backend test`                          | 단위 테스트 (DB 불필요)                                                                                        |
+| `pnpm --filter backend test:e2e`                      | 통합 테스트. `DATABASE_URL`이 있을 때만 실행                                                                   |
+| `pnpm --filter backend db:generate`                   | 스키마(`src/db/schema`) 변경 → `drizzle/` 마이그레이션 생성                                                    |
+| `pnpm --filter backend db:migrate`                    | 마이그레이션 적용                                                                                              |
+| `pnpm --filter backend openapi:export`                | OpenAPI 문서를 `docs/openapi.json`으로 내보내기 (서버 실행 중엔 `/api/docs`에서 바로 봄)                       |
+| `pnpm --filter backend db:seed <pricing_policy.json>` | 더미 정책 파일을 첫 정책 버전으로 가져오기(마스터·정책 설정·`pricing_policies`). 같은 버전이 있으면 건너뜀     |
 | `pnpm --filter backend admin:invite -- <이메일>`      | 첫 관리자 초대. 수락 링크를 한 번 출력(7일). 다시 돌리면 새 링크. 다음 관리자·운영자는 `/admin/users`에서 초대 |
 
 ## 구조

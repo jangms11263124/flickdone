@@ -159,7 +159,7 @@ export class IntakeService {
         suggestion.itemNo === null
           ? null
           : draft.items.find((i) => i.itemNo === suggestion.itemNo);
-      if (!item) item = this.createSuggestedItem(draft, suggestion.fileId);
+      item ??= this.createSuggestedItem(draft, suggestion.fileId);
       const next = { ...item, ...suggestion.fields };
       const errors = optionErrors(next);
       if (errors.length)
@@ -702,8 +702,7 @@ export class IntakeService {
   ): Interpretation {
     const result = draft.pending;
     if (
-      !result ||
-      result.contractVersion !== CONTRACT_VERSION ||
+      result?.contractVersion !== CONTRACT_VERSION ||
       result.interpretationId !== interpretationId ||
       result.baseDraftVersion !== baseVersion - 1
     )
@@ -1056,7 +1055,7 @@ export class IntakeService {
       targetItemNo === undefined
         ? undefined
         : draft.items.find((entry) => entry.itemNo === targetItemNo);
-    if (targetItemNo !== undefined && (!item || item.fileId !== file.fileId))
+    if (targetItemNo !== undefined && item?.fileId !== file.fileId)
       throw new AppError(
         400,
         'REFERENCE_INVALID',
