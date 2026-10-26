@@ -5,6 +5,7 @@ import type { z } from 'zod';
 import { lockActor, type AuthUser } from '../auth/auth.guard';
 import { ApiError } from '../common/api-error';
 import type { Tx } from '../common/idempotency.service';
+import { uuidv7 } from '../common/uuid';
 import { DRIZZLE, type Db } from '../db/drizzle.module';
 import {
   aiCallLogs,
@@ -12,6 +13,7 @@ import {
   dfmResults,
   finishes,
   materials,
+  notifications,
   policySettings,
   printHistory,
   quoteRevisionItems,
@@ -40,7 +42,7 @@ type OpenTask = { id: string; quoteId: string; quoteRevisionId: string };
 /**
  * 견적 검토 큐 (docs/api.md 6장, docs/erd.md 4.14). 조정(adjust)은 품목 재계산에 RAG 검색·DFM 판정이 필요해 아직 없음.
  * 처리(승인·반려)는 견적 행을 먼저 잠근 뒤 검토 건이 OPEN일 때만 바꾼다 → 동시에 눌러도 한 명만 처리
- * shortcut: 승인·반려 알림(quote_events·이메일)을 아직 보내지 않음, 이메일 알림(S15P31D110-131) 때 추가
+ * shortcut: 화면 알림(quote_events·SSE)은 아직 없음, 이메일 알림만 만든다. 견적 화면 SSE를 만들 때 같은 자리에서 함께 남긴다
  */
 @Injectable()
 export class ReviewTaskService {
@@ -366,6 +368,7 @@ export class ReviewTaskService {
         status: 'APPROVED',
         resolutionNote: note ?? null,
       });
+      await this.notifyCustomer(tx, task, 'QUOTE_APPROVED');
       // 유효기간 = QUOTED가 된 시각 + 일수 × 24시간 (api.md 5장)
       return this.setQuoteStatus(tx, taskId, 'APPROVED', task.quoteId, {
         status: 'QUOTED',
@@ -384,6 +387,7 @@ export class ReviewTaskService {
         rejectionReason: reason,
         resolutionNote: note ?? null,
       });
+      await this.notifyCustomer(tx, task, 'QUOTE_REJECTED');
       return this.setQuoteStatus(tx, taskId, 'REJECTED', task.quoteId, {
         status: 'REJECTED',
       });
@@ -455,6 +459,37 @@ export class ReviewTaskService {
       .where(and(eq(reviewTasks.id, task.id), eq(reviewTasks.status, 'OPEN')))
       .returning({ id: reviewTasks.id });
     if (!done) throw alreadyResolved();
+  }
+
+  /** 검토 결과 이메일 알림을 같은 트랜잭션에 PENDING으로 만든다. 발송은 NotificationSender (ERD 7.4) */
+  private async notifyCustomer(
+    tx: Tx,
+    task: OpenTask,
+    template: 'QUOTE_APPROVED' | 'QUOTE_REJECTED',
+  ) {
+    const [target] = await tx
+      .select({
+        userId: users.id,
+        email: users.email,
+        revisionNo: quoteRevisions.revisionNo,
+      })
+      .from(quoteRevisions)
+      .innerJoin(quotes, eq(quotes.id, quoteRevisions.quoteId))
+      .innerJoin(users, eq(users.id, quotes.customerId))
+      .where(eq(quoteRevisions.id, task.quoteRevisionId));
+    // 비회원은 검토 단계 전에 로그인해야 해서 고객이 늘 있다 (api.md 5장). 없으면 알림을 조용히 빼지 않고 실패시킨다
+    if (!target) throw new Error('검토 견적의 고객 정보를 찾을 수 없습니다.');
+    // 같은 리비전은 다시 검토되지 않는다(검토 건은 OPEN일 때 한 번만 처리, 조정은 새 리비전) → 키가 겹치면 버그라 실패시킨다
+    await tx.insert(notifications).values({
+      id: uuidv7(),
+      userId: target.userId,
+      quoteId: task.quoteId,
+      channel: 'EMAIL',
+      template,
+      recipientEmail: target.email,
+      dedupeKey: `QUOTE_REVIEWED:${task.quoteId}:${target.revisionNo}`,
+      status: 'PENDING',
+    });
   }
 
   /** 검토 결과로 견적 상태를 바꾸고 응답을 만든다 */

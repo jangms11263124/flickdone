@@ -19,6 +19,7 @@ import { expectedDueDate } from '../src/orders/order-creation.service';
 import { OrdersModule } from '../src/orders/orders.module';
 import { createLocalTestDatabase } from './support/local-test-database';
 import { createOrderFixture } from './support/order-creation.fixture';
+import { expectMailable } from './support/notification-render';
 
 type Status = (typeof s.orderStatus.enumValues)[number];
 type Fixture = Awaited<ReturnType<typeof fixture>>;
@@ -139,6 +140,7 @@ async function state(f: Fixture) {
     .select()
     .from(s.notifications)
     .where(eq(s.notifications.orderId, f.order.id));
+  await expectMailable(db, mails); // 전이·되돌림 알림도 발송기가 메일로 만들 수 있어야 함 (Jira 131)
   // 주문 접수 알림은 준비 단계(POST /orders)에서 생긴다.
   return {
     order,

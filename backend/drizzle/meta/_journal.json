@@ -57,6 +57,13 @@
       "when": 1792741680794,
       "tag": "0007_dfm_measurement_precision",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1792974557286,
+      "tag": "0008_notifications_due_index",
+      "breakpoints": true
     }
   ]
 }
