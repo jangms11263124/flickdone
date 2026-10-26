@@ -204,26 +204,35 @@ export const idempotencyKeys = pgTable(
 );
 
 /** ERD 7장 이메일 알림. 업무 트랜잭션 안에서 PENDING으로 생성, 발송기가 점유(send_token) */
-export const notifications = pgTable('notifications', {
-  id: id(),
-  userId: uuid()
-    .notNull()
-    .references(() => users.id),
-  orderId: uuid().references(() => orders.id),
-  quoteId: uuid().references(() => quotes.id),
-  channel: notificationChannel().notNull().default('EMAIL'),
-  template: varchar({ length: 40 }).notNull(),
-  recipientEmail: varchar({ length: 255 }).notNull(), // 발송 당시 주소 (탈퇴 시 익명화)
-  dedupeKey: varchar({ length: 160 }).notNull().unique(),
-  status: notificationStatus().notNull().default('PENDING'),
-  leaseUntil: ts(),
-  sendToken: uuid(),
-  attempts: integer().notNull().default(0), // 최대 5번
-  lastError: text(),
-  nextAttemptAt: ts(),
-  createdAt: createdAt(),
-  sentAt: ts(),
-});
+export const notifications = pgTable(
+  'notifications',
+  {
+    id: id(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id),
+    orderId: uuid().references(() => orders.id),
+    quoteId: uuid().references(() => quotes.id),
+    channel: notificationChannel().notNull().default('EMAIL'),
+    template: varchar({ length: 40 }).notNull(),
+    recipientEmail: varchar({ length: 255 }).notNull(), // 발송 당시 주소 (탈퇴 시 익명화)
+    dedupeKey: varchar({ length: 160 }).notNull().unique(),
+    status: notificationStatus().notNull().default('PENDING'),
+    leaseUntil: ts(),
+    sendToken: uuid(),
+    attempts: integer().notNull().default(0), // 최대 5번
+    lastError: text(),
+    nextAttemptAt: ts(),
+    createdAt: createdAt(),
+    sentAt: ts(),
+  },
+  // 발송기가 5초마다 보낼 알림을 찾는다 (ERD 7.4 집기). 보낸·실패한 알림이 쌓여도 안 커짐
+  (t) => [
+    index('notifications_due_idx')
+      .on(t.createdAt, t.id)
+      .where(sql`${t.status} IN ('PENDING', 'SENDING')`),
+  ],
+);
 
 /** ERD 7장 발번: KST 업무일자별 카운터 (upsert … RETURNING) */
 export const dailySequences = pgTable(

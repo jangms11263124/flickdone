@@ -6,7 +6,10 @@ import {
   policySnapshotSchema,
   type PolicySnapshot,
 } from '../policy/policy.schema';
-import { chooseBuildOrientation } from './build-orientation';
+import {
+  chooseBuildOrientation,
+  OrientationDimensionsMismatchError,
+} from './build-orientation';
 import {
   checkResult,
   checkMinWall,
@@ -137,19 +140,25 @@ function selectOrientation(
     missing.add('originalOrientationMismatch');
     return null;
   }
-  return chooseBuildOrientation(
-    a.bboxMm,
-    machine,
-    a.orientations.map((o) => ({
-      code: o.code,
-      bboxMm: {
-        x: o.bboxMm.x.toString(),
-        y: o.bboxMm.y.toString(),
-        z: o.bboxMm.z.toString(),
-      },
-      overhangRatio: o.overhangRatio.toString(),
-    })),
-  );
+  try {
+    return chooseBuildOrientation(
+      a.bboxMm,
+      machine,
+      a.orientations.map((o) => ({
+        code: o.code,
+        bboxMm: {
+          x: o.bboxMm.x.toFixed(),
+          y: o.bboxMm.y.toFixed(),
+          z: o.bboxMm.z.toFixed(),
+        },
+        overhangRatio: o.overhangRatio.toFixed(),
+      })),
+    );
+  } catch (error) {
+    if (!(error instanceof OrientationDimensionsMismatchError)) throw error;
+    missing.add('orientationDimensionsMismatch');
+    return null;
+  }
 }
 
 function aggregate(checks: DfmCheck[], complete: boolean): DfmVerdict | null {
@@ -178,11 +187,11 @@ function pricingGeometry(a: Analysis, complete: boolean) {
     orientations: a.orientations.map((o) => ({
       code: o.code,
       bboxMm: {
-        x: o.bboxMm.x.toString(),
-        y: o.bboxMm.y.toString(),
-        z: o.bboxMm.z.toString(),
+        x: o.bboxMm.x.toFixed(),
+        y: o.bboxMm.y.toFixed(),
+        z: o.bboxMm.z.toFixed(),
       },
-      overhangRatio: o.overhangRatio.toString(),
+      overhangRatio: o.overhangRatio.toFixed(),
     })),
   };
 }

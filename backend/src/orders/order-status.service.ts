@@ -442,7 +442,7 @@ export class OrderStatusService {
       );
   }
 
-  /** 발송은 알림 담당(Jira 131)이 한다. 여기서는 같은 트랜잭션에 PENDING 행만 만든다 */
+  /** 발송은 NotificationSender(src/notifications)가 한다. 여기서는 같은 트랜잭션에 PENDING 행만 만든다 */
   private async notifyCustomer(
     tx: Tx,
     order: Order,

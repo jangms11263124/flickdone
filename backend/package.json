@@ -30,6 +30,7 @@
     "test:ai-integration": "node --env-file=../.env node_modules/jest/bin/jest.js --config ./test/jest-e2e.json --runInBand --runTestsByPath test/ai-intake.e2e-spec.ts"
   },
   "dependencies": {
+    "@orinu/log-redaction": "workspace:*",
     "@nestjs/common": "^11.0.1",
     "@nestjs/config": "^4.0.2",
     "@nestjs/core": "^11.0.1",

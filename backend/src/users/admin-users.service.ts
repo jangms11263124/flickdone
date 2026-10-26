@@ -16,7 +16,7 @@ import { uuidv7 } from '../common/uuid';
 import type { Env } from '../config/env';
 import { DRIZZLE, type Db } from '../db/drizzle.module';
 import { users } from '../db/schema';
-import { Mailer } from '../mail/mailer';
+import { errorCode, Mailer } from '../mail/mailer';
 import type {
   inviteBodySchema,
   updateUserBodySchema,
@@ -242,7 +242,7 @@ export class AdminUsersService {
       await this.mailer.send(inviteMail(this.appOrigin, email, token));
     } catch (error) {
       this.logger.error(
-        `초대 메일 발송 실패: ${error instanceof Error ? error.message : String(error)}`,
+        `초대 메일 발송 실패: ${errorCode(error)}`, // 오류 문장에 받는 주소가 섞일 수 있어 코드만
       );
     }
   }

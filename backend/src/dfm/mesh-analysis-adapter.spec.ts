@@ -1,4 +1,6 @@
+import Decimal from 'decimal.js';
 import { samplePricingPolicy } from '../../test/support/pricing-policy.sample';
+import { calculateLine } from '../pricing/pricing-engine';
 import { sixOrientations } from '../../test/support/dfm.fixture';
 import {
   evaluateMeshAnalysis,
@@ -113,5 +115,81 @@ describe('mesh_analyses → DFM 내부 소비 어댑터 (DB 쓰기 없음)', () 
     expect(() =>
       evaluateMeshAnalysis(samplePricingPolicy, item, record),
     ).toThrow();
+  });
+  it.each([0.0031415926535897933, 1e-20, Number.MIN_VALUE])(
+    '작은 오버행 %s의 numeric 문자열과 JSON 수치를 같은 값으로 판정한다',
+    (ratio) => {
+      const record = row();
+      record.overhangRatio = new Decimal(ratio).toFixed();
+      record.orientations = sixOrientations(undefined, ratio).map((o) => ({
+        code: o.code,
+        bboxMm: {
+          x: Number(o.bboxMm.x),
+          y: Number(o.bboxMm.y),
+          z: Number(o.bboxMm.z),
+        },
+        overhangRatio: ratio,
+      }));
+      const result = evaluateMeshAnalysis(samplePricingPolicy, item, record);
+      expect(result).toMatchObject({
+        complete: true,
+        verdict: 'PASS',
+        incompleteMeasurements: [],
+      });
+      expect(
+        result.checks.find((c) => c.ruleCode === 'OVERHANG')?.rawMeasured,
+      ).toBe(new Decimal(ratio).toString());
+      const { geometry, verdict } = result;
+      if (!geometry || !verdict) throw new Error('fixture 없음');
+      expect(() =>
+        calculateLine(samplePricingPolicy, '2026-10-23', {
+          itemNo: item.itemNo,
+          materialCode: item.materialCode,
+          geometry,
+          quantity: 1,
+          finishCodes: [],
+          dfmVerdict: verdict,
+          ragMatches: [],
+        }),
+      ).not.toThrow();
+    },
+  );
+  it.each(['ROT_X_180', 'ROT_X_90', 'ROT_X_270', 'ROT_Y_90', 'ROT_Y_270'])(
+    '%s 치수가 어긋나면 예외 대신 분석 실패 근거를 반환한다',
+    (code) => {
+      const record = row();
+      const direction = record.orientations?.find((o) => o.code === code);
+      if (!direction) throw new Error('fixture 없음');
+      direction.bboxMm.y += 1e-10;
+      const result = evaluateMeshAnalysis(samplePricingPolicy, item, record);
+      expect(result).toMatchObject({
+        complete: false,
+        verdict: null,
+        canCalculate: false,
+        autoQuoteAllowed: false,
+        geometry: null,
+        selectedOrientation: null,
+        reviewReasons: ['ANALYSIS_FAILED'],
+      });
+      expect(result.incompleteMeasurements).toContain(
+        'orientationDimensionsMismatch',
+      );
+    },
+  );
+  it('90도 실측의 미세한 오차도 임의 보정하지 않고 검토하며 알려진 FAIL은 보존한다', () => {
+    const record = row();
+    const direction = record.orientations?.find((o) => o.code === 'ROT_X_90');
+    if (!direction) throw new Error('fixture 없음');
+    direction.bboxMm.y = 30.000000000000004;
+    record.wallThicknessP01Mm = '0.3999';
+    const result = evaluateMeshAnalysis(samplePricingPolicy, item, record);
+    expect(result).toMatchObject({
+      verdict: 'FAIL',
+      complete: false,
+      reviewReasons: ['ANALYSIS_FAILED', 'DFM_FAIL'],
+    });
+    expect(result.incompleteMeasurements).toContain(
+      'orientationDimensionsMismatch',
+    );
   });
 });

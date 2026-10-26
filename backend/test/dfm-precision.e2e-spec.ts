@@ -11,7 +11,7 @@ import { samplePricingPolicy } from './support/pricing-policy.sample';
 let context: Awaited<ReturnType<typeof createLocalTestDatabase>>;
 const bbox = { x: 40, y: 20, z: 30 };
 
-describe('Jira 109 — 0007 측정·판정 정밀도 실제 PostgreSQL 왕복', () => {
+describe('Jira 109 — 0009 측정·판정 정밀도 실제 PostgreSQL 왕복', () => {
   beforeAll(async () => {
     context = await createLocalTestDatabase();
   }, 30000);
@@ -36,6 +36,30 @@ describe('Jira 109 — 0007 측정·판정 정밀도 실제 PostgreSQL 왕복', 
       field: 'overhangRatio',
       value: '0.30001',
       rule: 'OVERHANG',
+      verdict: 'WARN',
+    },
+    {
+      field: 'overhangRatio',
+      value: '0.0031415926535897933',
+      rule: 'OVERHANG',
+      verdict: 'PASS',
+    },
+    {
+      field: 'overhangRatio',
+      value: '0.00000000000000000001',
+      rule: 'OVERHANG',
+      verdict: 'PASS',
+    },
+    {
+      field: 'overhangRatio',
+      value: new Decimal(Number.MIN_VALUE).toFixed(),
+      rule: 'OVERHANG',
+      verdict: 'PASS',
+    },
+    {
+      field: 'minFeatureMm',
+      value: '0.00000000000000000001',
+      rule: 'MIN_FEATURE',
       verdict: 'WARN',
     },
   ] as const)(
@@ -118,23 +142,38 @@ describe('Jira 109 — 0007 측정·판정 정밀도 실제 PostgreSQL 왕복', 
 
   it('장비 경계를 넘는 bbox 소수부도 저장 중 잃지 않는다', async () => {
     const result = await context.pool.query<{ size: string }>(
-      'SELECT 200.0004::numeric(30,18)::text AS size',
+      'SELECT 200.0004::numeric::text AS size',
     );
     expect(new Decimal(result.rows[0]?.size ?? 'NaN').gt(200)).toBe(true);
     const columns = await context.pool.query<{
       column_name: string;
-      numeric_scale: number;
+      numeric_precision: number | null;
+      numeric_scale: number | null;
     }>(
-      "SELECT column_name, numeric_scale FROM information_schema.columns WHERE table_name = 'mesh_analyses' AND column_name IN ('bbox_x_mm', 'bbox_y_mm', 'bbox_z_mm')",
+      "SELECT column_name, numeric_precision, numeric_scale FROM information_schema.columns WHERE table_schema = 'public' AND ((table_name = 'mesh_analyses' AND column_name IN ('bbox_x_mm', 'bbox_y_mm', 'bbox_z_mm', 'overhang_ratio', 'wall_thickness_p01_mm', 'min_feature_mm')) OR (table_name = 'dfm_results' AND column_name IN ('measured_value', 'threshold')))",
     );
-    expect(columns.rows).toHaveLength(3);
-    expect(columns.rows.every((row) => row.numeric_scale === 18)).toBe(true);
+    expect(columns.rows).toHaveLength(8);
+    expect(
+      columns.rows.every(
+        (row) => row.numeric_precision === null && row.numeric_scale === null,
+      ),
+    ).toBe(true);
   });
 
   it('기존에 반올림된 값은 타입 확대만으로 복원되지 않으므로 재분석이 필요하다', async () => {
     const r = await context.pool.query<{ prior: string }>(
-      'SELECT (0.3999::numeric(8,3))::numeric(30,18)::text AS prior',
+      'SELECT (0.3999::numeric(8,3))::numeric::text AS prior',
     );
     expect(new Decimal(r.rows[0]?.prior ?? 'NaN').eq('0.400')).toBe(true);
+  });
+
+  it('0009 적용 후에도 0008의 알림 발송 인덱스를 유지한다', async () => {
+    const result = await context.pool.query<{ indexdef: string }>(
+      "SELECT indexdef FROM pg_indexes WHERE schemaname = 'public' AND tablename = 'notifications' AND indexname = 'notifications_due_idx'",
+    );
+    expect(result.rows).toHaveLength(1);
+    expect(result.rows[0]?.indexdef).toContain('(created_at, id)');
+    expect(result.rows[0]?.indexdef).toContain('PENDING');
+    expect(result.rows[0]?.indexdef).toContain('SENDING');
   });
 });

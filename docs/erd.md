@@ -278,7 +278,7 @@ erDiagram
 | `orientations` | jsonb | 축 정렬 6방향별 bbox·overhang_ratio |
 | `volume_mm3` | numeric | 수리 실패면 null |
 | `surface_area_mm2` | numeric | |
-| `overhang_ratio` | numeric | 원본 방향 기준 |
+| `overhang_ratio` | numeric | 원본 방향 기준으로 보존. DFM·서포트 제거비는 선택한 실제 방향의 `orientations[].overhangRatio` 사용 |
 | `is_watertight` | bool | |
 | `is_manifold` | bool | 비매니폴드 모서리·꼭짓점 없음 |
 | `has_self_intersection` | bool | 자기교차 있음 |
@@ -971,6 +971,10 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 - 워커가 축 정렬 6방향별 bbox와 오버행 비율을 `orientations`에 저장한다
 - 백엔드가 장비 빌드 크기와 비교한다. 원본 방향이 우선
 - 회전해야만 들어가면 WARN. 들어가는 방향 중 Z가 가장 낮은 방향으로 출력시간을 계산한다
+- 이번 DFM 연동의 동률 규칙: Z가 같으면 `ORIGINAL → X_UP → Y_UP`, 같은 축은 측정 코드 `ORIGINAL → ROT_X_180 → ROT_X_90 → ROT_X_270 → ROT_Y_90 → ROT_Y_270` 순서. 오버행 최소화로 방향을 재선택하지 않는다.
+- 선택한 실제 측정 코드의 오버행 비율을 `OVERHANG` 판정과 서포트 제거비에 같이 사용한다. `mesh_analyses.overhang_ratio`는 원본 값으로 유지한다. 기존 계산 엔진의 방향 측정 없는 호출에만 원본 비율을 사용하는 호환 동작을 둔다.
+- bbox는 원본 3축의 순열로 전달하며 회전 재측정 오차를 넣지 않는다. 불일치는 DFM 미완료·`ANALYSIS_FAILED` 검토 근거로 처리한다. 상세 입력 계약은 [API 12.1](./api.md)을 따른다.
+- `mesh_analyses`의 bbox 3축·오버행·벽 두께 P01·미세 피처와 `dfm_results`의 측정값·기준값은 precision·scale 제한 없는 `numeric`으로 저장한다(`0009`). JSON과 numeric 저장 간 반올림 차이를 만들지 않는다.
 - 6방향은 후보 방향일 뿐 모든 회전을 검사한 것이 아니다
 - 6방향 모두 안 들어가면 "출력 불가"로 단정하지 않고 `BUILD_VOLUME = FAIL`로 검토 큐에 보내 운영자가 최종 판단한다
 
@@ -1026,7 +1030,7 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 - 운영자 조정 시 새 리비전이 생기고, 검토 건은 그 결과로 닫힌다
 - 예상 회신 시각은 정책 설정(`REVIEW.reply_target_business_hours`)과 영업일 달력으로 계산한다
 - 검토 중(`IN_REVIEW`)인 견적은 고객이 수정할 수 없고 철회도 없다
-- 결과(승인·조정·반려)는 이메일과 화면 알림으로 전달한다
+- 결과(승인·조정·반려)는 이메일과 화면 알림으로 전달한다. 지금은 승인·반려 이메일만 보낸다(조정·화면 알림은 아직 구현 전)
 - 승인·조정 모두 어느 품목의 파일이든 `INVALID`이거나 원본이 삭제됐으면 불가 (`422 FILE_INVALID` / `410 FILE_DELETED`) → 구매할 수 없는 확정 견적을 만들지 않는다. 반려만 가능
 
 ### 4.15 운영자 조정
@@ -1634,7 +1638,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 
 ### 6.9 알림 (이메일)
 
-보내는 때: 주문 접수, 결제 확인, 첫 `PRINTING`, 첫 `COMPLETED`, 출고, 취소·반려, 환불 완료, 고객 귀책 재제작 안내.
+보내는 때: 주문 접수, 결제 확인, 첫 `PRINTING`, 첫 `COMPLETED`, 출고, 취소·반려, 환불 완료, 고객 귀책 재제작 안내와 그 추가 청구 입금 확인, 견적 검토 결과(승인·조정·반려, 4.14. 조정은 아직 구현 전).
 되돌림 자체, 중복·늦은 이벤트로는 보내지 않는다.
 
 ### 6.10 재주문 (P1)
@@ -1790,7 +1794,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 3. 집을 때 `attempts` +1, 새 `send_token`, `SENDING` + `lease_until`로 점유한다
    - `lease_until` 기본 2분. 메일 API 호출 시간 제한 30초보다 충분히 김
 
-- 점유가 만료된 `SENDING`인데 `attempts >= 5`면 `FAILED`(운영자 확인) → 보낸 뒤 매번 죽는 알림도 5번에서 멈춤
+- 점유가 만료된 `SENDING`인데 `attempts >= 5`면 `FAILED`(운영자 확인, `last_error`: `LEASE_EXPIRED`) → 보낸 뒤 매번 죽는 알림도 5번에서 멈춤
 
 **보내기와 결과 기록**
 1. 보내기 직전 같은 `send_token` 조건으로 점유를 한 번 더 연장한다
@@ -1799,14 +1803,28 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 4. 실패하면 `attempts`는 바꾸지 않는다 (집을 때 이미 셈)
    - `attempts >= 5`면 `FAILED` (운영자 확인)
    - 아니면 `PENDING` + `last_error`·`next_attempt_at`으로 재시도 (탈퇴 때 함께 취소됨)
+   - 재시도 간격: 1번째 실패 뒤 1분, 2번째 5분, 3번째 15분, 4번째 1시간
+   - `last_error`에는 오류 코드만 남긴다 (예: `ECONNECTION`, `EENVELOPE 550`). SMTP 오류 문장에 받는 주소가 섞일 수 있어서
+5. 모르는 종류(`template`)면 보내지 않고 실패와 같이 재시도한다(`UNKNOWN_TEMPLATE`). 배포 중 새 버전이 만든 알림을 이전 버전 인스턴스가 먼저 집을 수 있어서이고, 5번까지 모르면 `FAILED`. 내용에 꼭 필요한 값이 없으면(참조 행·주문번호·금액 등) 빈 값으로 보내지 않고 실패와 같이 재시도(`RENDER_FAILED`). DB 장애 같은 다른 오류는 그 회차 발송을 멈추고 로그에 오류 코드를 남긴다 → 점유 만료 뒤 다시 집음
 
 - 성공·실패 기록과 점유 연장은 모두 `WHERE id = :id AND status = 'SENDING' AND send_token = :mine` 조건으로 한다
 - 그래서 이미 취소됐거나 다른 발송기가 다시 집은 행은 바뀌지 않는다. 멈췄다 돌아온 발송기도 이 행을 바꾸지 못한다
 - 시도는 알림당 최대 5번
 
+**발송기 실행**
+- API 서버 안에서 5초마다 확인하고, 집을 알림이 없을 때까지 1건씩 보낸다. 인스턴스가 여러 개여도 위 규칙으로 한 건은 한 발송기만 보낸다
+- `SMTP_URL`이 없으면 켜지 않는다(시작할 때 경고). 알림은 `PENDING`으로 남았다가 설정하면 나간다
+- `NODE_ENV=test`에서도 켜지 않는다(테스트가 1건씩 직접 돌린다). 배포 환경은 `development`·`production`으로 둔다
+- 메일 호출 하나는 30초로 묶는다(넘으면 `SEND_TIMEOUT` 실패)
+- 서버를 끌 때는 보내는 중인 1건이 끝나 결과를 기록할 때까지 최대 35초 기다린 뒤 멈춘다. 그 전에 강제 종료되면 장애와 같이 점유 만료 뒤 다시 보낼 수 있으므로, 배포 환경의 종료 대기 시간(예: Docker `stop_grace_period`)은 40초 이상으로 둔다
+- 받는 주소는 알림을 만들 때 저장한 `recipient_email`. 내용(금액·사유·납기)은 보낼 때 DB에서 읽는다
+- 재제작 추가 청구액이 0원이면 입금 안내 없이 새 예상 납기만 보낸다
+- 제목은 `[flickdone] …`, 본문 끝에 주문·견적 화면 링크(`APP_ORIGIN` + `/orders/{orderNo}`·`/quotes/{quoteNo}`). 운영자 메모(`resolution_note`)는 넣지 않는다
+
 **중복 발송**
 - 동시 발송은 막고 중복은 최소화한다
-- 메일을 보낸 직후 결과를 기록하기 전에 발송기가 죽으면, 점유 만료 뒤 다시 보낼 수 있다
+- 메일을 보낸 직후 결과를 기록하기 전에 발송기가 죽거나 그 기록이 DB 오류로 실패하면, 점유 만료 뒤 다시 보낼 수 있다
+- 메일 호출이 30초를 넘겨 실패로 기록됐는데 실제로는 나간 경우도 재시도에서 한 번 더 갈 수 있다
 - 외부 메일 서비스가 멱등 키를 지원하지 않으면 완전히 막을 수 없다
 - `dedupe_key`는 같은 알림 행이 두 번 생기는 것만 막는다
 
@@ -2004,6 +2022,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 | `pricing_policies (status)` 부분 unique (`status = ACTIVE`인 행만) | 활성 정책은 최대 1개. 정확히 1개는 초기 데이터 입력과 정책 교체(이전 행 `RETIRED` + 새 행 `ACTIVE`)를 한 트랜잭션에서 처리해 보장 |
 | `refresh_tokens`, `user_tokens`, `guest_sessions`, `service_clients`의 `token_hash` unique | 토큰 조회·충돌 방지 |
 | `notifications (dedupe_key)` unique | 같은 알림 행 중복 생성 방지 (발송 중복은 7.4) |
+| `notifications (created_at, id)` 부분 인덱스 (`status IN ('PENDING','SENDING')`인 행만) | 발송기가 보낼 알림만 빠르게 찾음 (7.4 집기). 보낸 알림이 쌓여도 커지지 않음 |
 | `quote_revisions (quote_id, id)` unique + `review_tasks`, `orders`의 `(quote_id, quote_revision_id)` → `quote_revisions (quote_id, id)` 복합 FK | 리비전이 실제로 그 견적에 속하는지 DB에서 보장 |
 | `quote_items (quote_id, id)` unique + `quote_revision_items`의 `(quote_id, quote_item_id)` → `quote_items (quote_id, id)` 복합 FK. `quote_id`가 리비전의 견적과 같은지는 리비전 생성 트랜잭션에서 확인 | 리비전 품목이 다른 견적의 품목을 가리키지 않음 |
 | `uploaded_files`, `quotes`의 소유자 CHECK | 회원 또는 비회원 세션 중 정확히 하나 |

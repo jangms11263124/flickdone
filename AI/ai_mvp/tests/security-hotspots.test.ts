@@ -1,19 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { maskEmails } from '../src/email-mask.js';
+import { maskEmails } from '@orinu/log-redaction';
 import { mask } from '../src/store.js';
 import { checkQuestion } from '../tools/question-check.js';
-
-test('prototype and backend email masking source copies stay identical', () => {
-  const root = new URL('../../../../', import.meta.url);
-  assert.deepEqual(
-    readFileSync(new URL('AI/ai_mvp/src/email-mask.ts', root)),
-    readFileSync(new URL('backend/src/ai/email-mask.ts', root)),
-    '두 email-mask.ts 복사본을 함께 수정해야 합니다.',
-  );
-});
 
 test('email scanning preserves substring masking, suffixes, multiple @ and other log masks', () => {
   for (const [input, expected] of [
@@ -61,11 +51,10 @@ test('bounded numeric presence checks retain quantity and layer classification',
 });
 
 test('million-character failure inputs finish in a separate process with a hard timeout', () => {
-  const email = new URL('../src/email-mask.js', import.meta.url).href;
   const questions = new URL('../tools/question-check.js', import.meta.url).href;
   const script = `
     import assert from 'node:assert/strict';
-    import { maskEmails } from ${JSON.stringify(email)};
+    import { maskEmails } from '@orinu/log-redaction';
     import { checkQuestion } from ${JSON.stringify(questions)};
     for (const input of ['a'.repeat(1000000), 'a@' + '1'.repeat(1000000), 'a@' + 'x.'.repeat(500000)]) assert.equal(maskEmails(input), input);
     assert.equal(maskEmails('a'.repeat(1000000) + '@b.com'), '[EMAIL]');

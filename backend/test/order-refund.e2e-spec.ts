@@ -20,6 +20,7 @@ import {
   registerAndLogin,
   transition,
 } from './support/order-auth.fixture';
+import { expectMailable } from './support/notification-render';
 import type { OrderAuthHarness } from './support/order-auth.fixture';
 
 let context: OrderAuthHarness;
@@ -134,6 +135,7 @@ describe('Jira 148 전액 수동 환불 — 실제 JWT·결제·취소·PostgreS
         status: 'PENDING',
         dedupeKey: `PAYMENT:${refund?.id}`,
       });
+      await expectMailable(context.db, after.notifications); // Jira 131
 
       for (const login of [f.staff, f.customer]) {
         const history = await request(context.app.getHttpServer())

@@ -9,6 +9,7 @@ import type { ErrorBody } from '../src/common/api-error';
 import { DRIZZLE } from '../src/db/drizzle.module';
 import * as s from '../src/db/schema';
 import { importPolicy } from '../src/db/seed/import-policy';
+import { NotificationSender } from '../src/notifications/notification-sender';
 import {
   reviewResolutionResponseSchema,
   reviewTaskDetailResponseSchema,
@@ -80,6 +81,18 @@ describeIfDb('견적 검토 큐 API (e2e)', () => {
     )[0];
   const quoteRow = async (id: string) =>
     (await db().select().from(s.quotes).where(eq(s.quotes.id, id)))[0];
+  /** 검토 결과 이메일 알림 행 (Jira 131) */
+  const notificationsOf = (quoteId: string) =>
+    db()
+      .select()
+      .from(s.notifications)
+      .where(eq(s.notifications.quoteId, quoteId));
+  /** 그 알림으로 보낼 메일 (보낼 때 DB에서 내용을 만든다) */
+  const mailOf = async (quoteId: string) => {
+    const [row] = await notificationsOf(quoteId);
+    if (!row) throw new Error('검토 결과 알림이 없습니다');
+    return app.get(NotificationSender).render(row);
+  };
 
   beforeAll(async () => {
     context = await createLocalTestDatabase();
@@ -365,6 +378,23 @@ describeIfDb('견적 검토 큐 API (e2e)', () => {
     expect(
       code(await post(`/${t.taskId}/reject`, { reason: '늦음' }).expect(409)),
     ).toBe('REVIEW_ALREADY_RESOLVED');
+
+    const notes = await notificationsOf(t.quote.id);
+    expect(notes).toHaveLength(1); // 409로 끝난 처리는 알림을 더 만들지 않음
+    expect(notes[0]).toMatchObject({
+      userId: t.user.id,
+      template: 'QUOTE_APPROVED',
+      recipientEmail: t.user.email,
+      dedupeKey: `QUOTE_REVIEWED:${t.quote.id}:1`,
+      status: 'PENDING',
+    });
+    const mail = await mailOf(t.quote.id);
+    expect(mail?.subject).toBe(
+      `[flickdone] 견적 검토가 끝났습니다 (${t.quote.quoteNo})`,
+    );
+    expect(mail?.text).toContain('청구 금액: 29,700원');
+    expect(mail?.text).toContain('유효기간:');
+    expect(mail?.text).not.toContain('확인함'); // 운영자 메모는 고객에게 보내지 않음
   });
 
   it('승인 불가: 파일 깨짐 422, 원본 삭제 410(깨짐과 겹쳐도 410), 가격 없음 409, 비활성 재질·후공정 400 → 견적·검토 건은 그대로, 반려는 됨', async () => {
@@ -412,9 +442,14 @@ describeIfDb('견적 검토 큐 API (e2e)', () => {
       expect((await taskRow(t.taskId))?.status).toBe('OPEN');
       expect((await quoteRow(t.quote.id))?.status).toBe('IN_REVIEW');
     }
+    for (const [t] of cases)
+      expect(await notificationsOf(t.quote.id)).toEqual([]);
     await post(`/${invalid.taskId}/reject`, { reason: '파일 손상' }).expect(
       200,
     );
+    expect(
+      (await notificationsOf(invalid.quote.id)).map((n) => n.template),
+    ).toEqual(['QUOTE_REJECTED']);
   });
 
   it('반려: 사유 필수, 검토 건·견적 REJECTED', async () => {
@@ -441,6 +476,15 @@ describeIfDb('견적 검토 큐 API (e2e)', () => {
       rejectionReason: '금지 품목',
       resolutionNote: '총기 부품',
     });
+    expect((await notificationsOf(t.quote.id)).map((n) => n.template)).toEqual([
+      'QUOTE_REJECTED',
+    ]); // 400으로 끝난 요청은 알림을 만들지 않음
+    const mail = await mailOf(t.quote.id);
+    expect(mail?.subject).toBe(
+      `[flickdone] 견적이 반려되었습니다 (${t.quote.quoteNo})`,
+    );
+    expect(mail?.text).toContain('사유: 금지 품목');
+    expect(mail?.text).not.toContain('총기 부품'); // 운영자 메모는 보내지 않음
   });
 
   it('두 운영자가 동시에 승인·반려하면 한 명만 처리되고 나머지는 409', async () => {
@@ -459,5 +503,8 @@ describeIfDb('견적 검토 큐 API (e2e)', () => {
     expect(quote?.status).toBe(
       task?.status === 'APPROVED' ? 'QUOTED' : 'REJECTED',
     );
+    expect((await notificationsOf(t.quote.id)).map((n) => n.template)).toEqual([
+      task?.status === 'APPROVED' ? 'QUOTE_APPROVED' : 'QUOTE_REJECTED',
+    ]);
   });
 });

@@ -5,6 +5,21 @@ import type { Env } from '../config/env';
 
 export type Mail = { to: string; subject: string; text: string };
 
+/**
+ * 오류의 코드만 남긴다. 오류 문장에는 받는 주소가 섞일 수 있어 저장·로그하지 않는다.
+ * nodemailer는 code·responseCode, DB 오류는 drizzle이 감싸므로 cause의 pg 코드를 본다
+ */
+export function errorCode(error: unknown, fallback = 'SEND_FAILED'): string {
+  const { code, responseCode, cause } = (error ?? {}) as {
+    code?: unknown;
+    responseCode?: unknown;
+    cause?: unknown;
+  };
+  if (typeof code !== 'string')
+    return cause ? errorCode(cause, fallback) : fallback;
+  return typeof responseCode === 'number' ? `${code} ${responseCode}` : code;
+}
+
 /** 메일 발송 (docs/api.md 8장 알림, docs/erd.md 5.3). 테스트는 이 클래스를 가짜로 바꿔 보낸 메일을 본다 */
 export abstract class Mailer {
   abstract send(mail: Mail): Promise<void>;
