@@ -102,3 +102,12 @@
 - 후보: `nodemailer`, 메일 서비스 SDK(SES·SendGrid 등), 직접 SMTP 구현
 - 선정: `nodemailer` 10.0.16 (MIT-0, 의존성 없음, 타입 포함). 정의서가 알림을 이메일로 정했고 발송처가 아직 정해지지 않아, 어느 메일 서버든 `SMTP_URL` 하나로 붙는 SMTP 방식을 쓴다. 서비스 SDK는 그 서비스에 묶인다
 - 로컬은 `axllent/mailpit` v1.31.4 컨테이너(MIT)가 SMTP로 받아 웹 화면(http://localhost:8025)에 보여 준다. 실제 주소로 나가지 않아 개발 중 초대 메일을 안전하게 확인할 수 있다
+
+## 기하 측정·메시 검사 — trimesh·Open3D 조사 제안 (2026-10-25 재확인, AI)
+
+- 상태: S15P31D110-24의 문서 비교 결과. 운영 의존성을 추가하거나 성능 비교를 완료한 선정은 아니다. 상세는 [24번 조사](ai/24-mesh-dfm-research.md)를 따른다.
+- 104번의 기본 측정 후보: `trimesh` + NumPy. STL/OBJ 로딩과 bbox·면적·조건부 부피를 우선 구현한다. API에 숫자가 있어도 열린 메시의 부피를 유효하다고 보지 않는다.
+- 107번 이후 보완 후보: Open3D의 비매니폴드/자기교차 검사와 RaycastingScene. 두께·피처·밀폐 공동에는 자체 정의·표본/해상도·오차 검증이 추가로 필요하다. trimesh에도 `proximity.thickness`가 있으므로 “두께 API 없음”으로 분류하지 않는다.
+- 기본 측정은 CPU에서 시작한다. 광선 가속기나 Open3D는 필요성·배포 호환성을 확인한 뒤 별도 도입한다. 조사 단계에서는 Python 환경·기존 pnpm 의존성을 변경하지 않는다.
+- 문서 표기: trimesh 5.2.0, Open3D release 문서 0.19.0/공식 최신 릴리스 0.20.0. 설치한 버전이 아니라 2026-10-25에 열람한 자료의 표기다. 104/107에서 실행 버전을 고정한 후 예제를 재확인한다.
+- 라이선스: [trimesh MIT](https://pypi.org/project/trimesh/), [Open3D MIT](https://raw.githubusercontent.com/isl-org/Open3D/v0.20.0/LICENSE), [NumPy BSD-3-Clause](https://numpy.org/doc/stable/license.html). 선택 의존성은 도입 시 따로 확인한다.
