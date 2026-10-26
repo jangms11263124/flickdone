@@ -10,6 +10,11 @@
 !backend/tsconfig.build.json
 !backend/src/
 !backend/src/**
+!packages/
+!packages/log-redaction/
+!packages/log-redaction/package.json
+!packages/log-redaction/email-mask.js
+!packages/log-redaction/email-mask.d.ts
 
 # Keep secrets excluded even inside an allowed directory.
 **/.env

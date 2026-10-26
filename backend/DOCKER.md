@@ -18,6 +18,11 @@ pnpm의 상대 링크가 유지되도록 `/app/node_modules`와
 tools 등 컴파일 입력을 추가하면 출력 구조를 다시 확인한다.
 Nest의 assets 설정으로 AI 프롬프트 2개와 aliases.json도 dist에 포함한다.
 
+BE가 workspace 패키지 `@orinu/log-redaction`을 사용하므로 패키지 선언을 설치 전에,
+실행 코드와 타입 파일을 컴파일 전에 복사한다.
+최종 이미지에도 `/app/packages/log-redaction` 경로에 package.json·email-mask.js·email-mask.d.ts를
+넣어 pnpm 링크가 가리키는 대상이 유지되게 한다. 공통 패키지의 개발 도구와 테스트는 복사하지 않는다.
+
 production-deps의 `--ignore-scripts`는 실행 설치에서 개발용 Husky prepare를 실행하지 않게 한다.
 현재 실행 패키지에 설치 스크립트가 필요한 네이티브 의존성은 없다.
 해당 의존성을 추가하면 설치 정책을 재검토한다.
