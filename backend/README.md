@@ -67,7 +67,7 @@ ORDER BY table_name, column_name;
 
 ### DFM 측정 상태 보관 (`0010`)
 
-`0010_dfm_measurement_status`는 공용 PostgreSQL의 `mesh_analyses`에 nullable `measurement_status` JSONB 열을 추가합니다. 기존 행은 NULL로 유지하고 측정 수치·`features`·DFM 결과를 바꾸지 않습니다. 상태 이름·JSON 구조와 판정 소비 계약은 협의 중이며, 현재는 저장 공간만 추가합니다. NULL이나 임의 JSON을 '돌출부 없음'으로 해석하지 않습니다.
+`0010_dfm_measurement_status`는 공용 PostgreSQL의 `mesh_analyses`에 nullable `measurement_status` JSONB 열을 추가합니다. 기존 행은 NULL로 유지하고 측정 수치·`features`·DFM 결과를 바꾸지 않습니다. BE 어댑터와 판정 함수는 [API 12.1](../docs/api.md)의 v1 상태 계약을 검증해 소비합니다. 신규 MEASURED는 양수만, 상태 없는 기존 행은 기존 판정을 유지하며 NULL이나 임의 JSON을 '돌출부 없음'으로 해석하지 않습니다.
 
 적용은 대상 DB를 확인한 뒤 저장소 루트에서 `pnpm --filter backend db:migrate`로 진행합니다. 개발·QA DB 적용은 별도이며, 일회용 테스트 DB의 검증과 구분합니다.
 
@@ -79,7 +79,9 @@ WHERE table_schema = 'public'
   AND column_name = 'measurement_status';
 ```
 
-기대값은 `jsonb`, `YES`, `NULL`입니다. 상태 계약과 검증 로직을 확정하기 전에는 워커 저장 계약이나 분석 성공·자동 견적 조건을 변경하지 않습니다.
+기대값은 `jsonb`, `YES`, `NULL`입니다. `evaluateMeshAnalysis(policy, item, row, options?)`와 `evaluateDfm(policy, input, options?)`는 상태 모순·부재 근거를 확인합니다. `options.verifiedFeatureProfiles`는 BE 호출자가 공급하는 검토 완료 목록이며 워커 JSON에서 받지 않습니다. 목록의 각 원소는 `profileId`, `method`, `analyzerVersion`, `settingsHash`, `validationRef`를 갖습니다. 기본 목록은 비어 있고 실제 AI 프로파일은 검토 후 등록해야 합니다. 승인 목록이 없으면 NONE_DETECTED 주장만으로 PASS하지 않습니다. 시험용 프로파일은 실제 AI 알고리즘 승인 기록이 아닙니다.
+
+잘못된 상태는 `measurementIssues`와 `ANALYSIS_FAILED`로 미완료 처리하고 다른 규칙의 FAIL은 보존합니다. 공개 API·FE 생성 타입 변경은 없습니다. 부분 성공의 재사용·RAG 사용과 최종 검토 전이는 워커·견적 담당과 별도로 연결합니다.
 
 ## 자주 쓰는 명령
 

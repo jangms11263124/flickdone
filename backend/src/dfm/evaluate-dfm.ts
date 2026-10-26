@@ -14,12 +14,15 @@ import {
   checkResult,
   checkMinWall,
   checkMinFeature,
+  checkVerifiedFeatureAbsence,
   checkOverhang,
   checkCavity,
   type DfmCheck,
   type DfmVerdict,
 } from './dfm-rules';
 import { dfmMeasurementsSchema, dfmSourceSchema } from './dfm.schema';
+import type { DfmEvaluationOptions } from './measurement-status.schema';
+import { assessMinFeature } from './min-feature-measurement';
 
 const inputSchema = z.object({
   itemNo: z.int().positive(),
@@ -87,6 +90,7 @@ function scalarChecks(
   materialWall: number,
   selection: Selection | null,
   missing: Set<string>,
+  featureAbsenceVerified: boolean,
 ) {
   const checks: DfmCheck[] = [];
   const limits = policy.settings.DFM;
@@ -99,7 +103,11 @@ function scalarChecks(
         new Decimal(materialWall),
       ),
     );
-  if (a.minFeatureMm === null) missing.add('minFeatureMm');
+  if (featureAbsenceVerified)
+    checks.push(
+      checkVerifiedFeatureAbsence(new Decimal(limits.min_feature_warn_mm)),
+    );
+  else if (a.minFeatureMm === null) missing.add('minFeatureMm');
   else
     checks.push(
       checkMinFeature(a.minFeatureMm, new Decimal(limits.min_feature_warn_mm)),
@@ -203,6 +211,7 @@ function inspectAnalysis(
   material: PolicySnapshot['materials'][number],
   machine: PolicySnapshot['machineProfiles'][number],
   missing: Set<string>,
+  featureAbsenceVerified: boolean,
 ) {
   const checks: DfmCheck[] = [];
   let selection: Selection | null = null;
@@ -218,9 +227,38 @@ function inspectAnalysis(
   selection = selectOrientation(analysis, machine, missing);
   if (selection) checks.push(buildCheck(selection));
   checks.push(
-    ...scalarChecks(analysis, policy, material.minWallMm, selection, missing),
+    ...scalarChecks(
+      analysis,
+      policy,
+      material.minWallMm,
+      selection,
+      missing,
+      featureAbsenceVerified,
+    ),
   );
   return { checks, selection };
+}
+
+function parseMeasurementInput(
+  input: DfmInput,
+  options?: DfmEvaluationOptions,
+) {
+  const feature = input.analysis
+    ? assessMinFeature(
+        input.analysis.minFeatureMm,
+        input.analysis.measurementStatus,
+        input.source,
+        options?.verifiedFeatureProfiles ?? [],
+      )
+    : null;
+  const normalized =
+    input.analysis && feature
+      ? {
+          ...input,
+          analysis: { ...input.analysis, minFeatureMm: feature.value },
+        }
+      : input;
+  return { parsed: inputSchema.parse(normalized), feature };
 }
 
 /**
@@ -228,9 +266,14 @@ function inspectAnalysis(
  * 고객이 보낸 측정값을 받는 공개 API가 아니다. 소유·작업·파일 관계는 호출 계층에서 확인한다.
  * 미측정은 판정 enum에 추가하지 않고 complete=false / verdict=null로 보류한다.
  */
-export function evaluateDfm(policyInput: PolicySnapshot, input: DfmInput) {
+export function evaluateDfm(
+  policyInput: PolicySnapshot,
+  input: DfmInput,
+  options?: DfmEvaluationOptions,
+) {
   const policy = policySnapshotSchema.parse(policyInput);
-  const { itemNo, materialCode, source, analysis } = inputSchema.parse(input);
+  const { parsed, feature } = parseMeasurementInput(input, options);
+  const { itemNo, materialCode, source, analysis } = parsed;
   const material = policy.materials.find(
     (m) => m.active && m.code === materialCode,
   );
@@ -248,8 +291,18 @@ export function evaluateDfm(policyInput: PolicySnapshot, input: DfmInput) {
   const missing = new Set<string>();
   if (!source) missing.add('source');
   if (!analysis) missing.add('analysis');
+  if (feature?.issue)
+    missing.add(`measurementStatus.minFeatureMm.${feature.issue.code}`);
   const { checks, selection } = analysis
-    ? inspectAnalysis(analysis, source, policy, material, machine, missing)
+    ? inspectAnalysis(
+        analysis,
+        source,
+        policy,
+        material,
+        machine,
+        missing,
+        feature?.absenceVerified ?? false,
+      )
     : { checks: [], selection: null };
   const complete =
     missing.size === 0 &&
@@ -277,6 +330,7 @@ export function evaluateDfm(policyInput: PolicySnapshot, input: DfmInput) {
       .map((c) => c.ruleCode),
     reviewReasons,
     incompleteMeasurements: [...missing],
+    measurementIssues: feature?.issue ? [feature.issue] : [],
     buildLimitMm: {
       x: machine.buildXMm,
       y: machine.buildYMm,

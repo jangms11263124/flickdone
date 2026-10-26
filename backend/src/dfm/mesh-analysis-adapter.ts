@@ -2,6 +2,7 @@ import type { meshAnalyses } from '../db/schema';
 import type { PolicySnapshot } from '../policy/policy.schema';
 import { orientationCodeSchema } from './dfm.schema';
 import { evaluateDfm, type DfmInput } from './evaluate-dfm';
+import type { DfmEvaluationOptions } from './measurement-status.schema';
 
 type Row = typeof meshAnalyses.$inferSelect;
 export type DfmAnalysisRecord = Pick<
@@ -27,7 +28,8 @@ export type DfmAnalysisRecord = Pick<
   | 'wallThicknessP01Mm'
   | 'minFeatureMm'
   | 'hasEnclosedCavity'
->;
+> &
+  Partial<Pick<Row, 'measurementStatus'>>;
 export type DfmItemContext = Pick<DfmInput, 'itemNo' | 'materialCode'> & {
   fileId: string;
   quoteItemId: string;
@@ -39,48 +41,56 @@ export function evaluateMeshAnalysis(
   policy: PolicySnapshot,
   item: DfmItemContext,
   row: DfmAnalysisRecord | null,
+  options?: DfmEvaluationOptions,
 ) {
   const { itemNo, materialCode, fileId, quoteItemId, quoteRevisionId } = item;
-  const result = evaluateDfm(policy, {
-    itemNo,
-    materialCode,
-    source: row
-      ? {
-          fileId,
-          quoteItemId,
-          quoteRevisionId,
-          meshAnalysisId: row.id,
-          analysisKey: row.analysisKey,
-          analyzerVersion: row.analyzerVersion,
-          settingsHash: row.settingsHash,
-          unit: row.unit,
-        }
-      : null,
-    analysis: row
-      ? {
-          measuredTarget: row.measuredTarget,
-          repairStatus: row.repairStatus,
-          outputStorageKey: row.outputStorageKey,
-          bboxMm:
-            row.bboxXMm !== null && row.bboxYMm !== null && row.bboxZMm !== null
-              ? { x: row.bboxXMm, y: row.bboxYMm, z: row.bboxZMm }
-              : null,
-          orientations:
-            row.orientations?.map((o) => ({
-              ...o,
-              code: orientationCodeSchema.parse(o.code),
-            })) ?? null,
-          volumeMm3: row.volumeMm3,
-          surfaceAreaMm2: row.surfaceAreaMm2,
-          overhangRatio: row.overhangRatio,
-          isWatertight: row.isWatertight,
-          isManifold: row.isManifold,
-          hasSelfIntersection: row.hasSelfIntersection,
-          wallThicknessP01Mm: row.wallThicknessP01Mm,
-          minFeatureMm: row.minFeatureMm,
-          hasEnclosedCavity: row.hasEnclosedCavity,
-        }
-      : null,
-  });
+  const result = evaluateDfm(
+    policy,
+    {
+      itemNo,
+      materialCode,
+      source: row
+        ? {
+            fileId,
+            quoteItemId,
+            quoteRevisionId,
+            meshAnalysisId: row.id,
+            analysisKey: row.analysisKey,
+            analyzerVersion: row.analyzerVersion,
+            settingsHash: row.settingsHash,
+            unit: row.unit,
+          }
+        : null,
+      analysis: row
+        ? {
+            measuredTarget: row.measuredTarget,
+            repairStatus: row.repairStatus,
+            outputStorageKey: row.outputStorageKey,
+            bboxMm:
+              row.bboxXMm !== null &&
+              row.bboxYMm !== null &&
+              row.bboxZMm !== null
+                ? { x: row.bboxXMm, y: row.bboxYMm, z: row.bboxZMm }
+                : null,
+            orientations:
+              row.orientations?.map((o) => ({
+                ...o,
+                code: orientationCodeSchema.parse(o.code),
+              })) ?? null,
+            volumeMm3: row.volumeMm3,
+            surfaceAreaMm2: row.surfaceAreaMm2,
+            overhangRatio: row.overhangRatio,
+            isWatertight: row.isWatertight,
+            isManifold: row.isManifold,
+            hasSelfIntersection: row.hasSelfIntersection,
+            wallThicknessP01Mm: row.wallThicknessP01Mm,
+            minFeatureMm: row.minFeatureMm,
+            measurementStatus: row.measurementStatus,
+            hasEnclosedCavity: row.hasEnclosedCavity,
+          }
+        : null,
+    },
+    options,
+  );
   return { ...result, context: { fileId, quoteItemId, quoteRevisionId } };
 }

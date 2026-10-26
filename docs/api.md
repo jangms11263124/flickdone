@@ -1227,6 +1227,15 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
   "triangleCount": 2048,
   "wallThicknessP01Mm": 0.52,
   "minFeatureMm": 0.8,
+  "measurementStatus": {
+    "schemaVersion": 1,
+    "minFeatureMm": {
+      "state": "MEASURED",
+      "method": "example-protrusion-method",
+      "reasonCode": null,
+      "evidence": null
+    }
+  },
   "hasEnclosedCavity": false,
   "previewStorageKey": null,
   "features": { "...": "RAG용 특징값 (AI 담당과 협의)" }
@@ -1259,6 +1268,29 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 - `overhangRatio`: 하향 45° 초과 면적 / 전체 표면적 (바닥면 제외)
 - `wallThicknessP01Mm`: 벽 두께 분포의 하위 1% 값. 실제 최솟값이 아니다
 - 수리에 실패하면 `repairStatus: FAILED`, `volumeMm3: null` → 계산하지 않고 검토 (`MESH_ERROR = FAIL`)
+
+**DFM 측정 상태 v1 — BE 소비 계약 (DFM-05, 2026-10-26)**
+
+`measurementStatus`는 워커가 `mesh_analyses.measurement_status`에 저장하는 별도 JSONB다. 공개 HTTP 요청 필드가 아니다. v1은 `schemaVersion: 1`과 `minFeatureMm` 상태 객체만 정의하며, 기존 수치 열·RAG `features`·DFM 판정 결과는 유지한다. 위 `method`는 형식 예시이며 실제 알고리즘의 승인 기록이 아니다. 110·112 구현은 이 계약에 맞춰 연결하고 실제 측정 정확도 검증은 별도로 수행한다.
+
+모든 상태 객체는 `state`, `method`, `reasonCode`, `evidence` 키가 필요하다. 생략·미지원 버전·미등록 상태·정의되지 않은 키는 `INVALID_STATUS_JSON`으로 미완료 처리하며 기존 수치 호환 경로로 우회하지 않는다.
+
+| 상태 | 기존 `min_feature_mm` | `method` | `reasonCode` | `evidence` | 소비 |
+| --- | --- | --- | --- | --- | --- |
+| `MEASURED` | 유한한 양수 mm | 필수 | null | null | 기존 0.3mm 기본 정책과 비교 |
+| `NONE_DETECTED` | null | 필수 | null | 아래 근거 필수 | 검증 성공 시 MIN_FEATURE만 PASS |
+| `FAILED` | null | 식별자 또는 null | 필수 | null | 미완료·자동 견적 금지 |
+| `NOT_RUN` | null | 식별자 또는 null | 필수 | null | 미완료·자동 견적 금지 |
+
+- `method`·`profileId`는 공백을 정리한 1~128자 식별자다. `reasonCode`는 대문자로 시작하는 대문자·숫자·밑줄 1~64자로 제한하고 줄바꿈·오류 원문을 허용하지 않는다.
+- 부재 `evidence`의 정확한 키는 `{ profileId, inspectionCompleted, scopeSupported, detectedCount }`다. 완료·지원 여부가 모두 true이고 검출 개수가 정수 0이어야 한다.
+- 위 값만으로는 부재를 인정하지 않는다. BE 호출자가 제공한 `verifiedFeatureProfiles`의 `profileId`·`method`와 분석 행의 `analyzerVersion`·`settingsHash`가 모두 일치하고, 검토 근거 `validationRef`가 있어야 한다. 이 목록은 워커 JSON에서 받지 않는다. 승인 프로파일 기본 목록은 비어 있으며 AI 110의 지원 범위·완료/실패 조건·돌출부/부재/손상/경계 시험을 검토한 뒤 등록한다. 프로파일 식별자·방법은 1~128자, 분석기 버전은 1~32자, 설정 해시는 1~64자, 검토 근거는 공백 정리 후 1~512자다.
+- 신규 `MEASURED`의 0·음수·비유한 값·null은 `INVALID_MEASURED_VALUE`다. 나머지 상태에 잔여 수치가 있으면 0도 포함해 `STATE_VALUE_CONFLICT`로 보류한다. 수치를 0으로 덮어쓰거나 부재로 바꾸지 않는다.
+- 상태 없는 기존 행(SQL NULL 또는 이전 호출의 필드 누락)은 기존 수치 판정을 유지한다(0mm → WARN 포함). 기존 `min_feature_mm=null`은 미완료이며 부재로 일괄 보정하지 않는다.
+- 부재 PASS도 다른 규칙의 FAIL·필수 측정 누락을 덮어쓰지 않는다. 미완료면 `geometry=null`, `canCalculate=false`, `autoQuoteAllowed=false`, `ANALYSIS_FAILED` 근거를 반환하고, 확인한 FAIL은 `DFM_FAIL`과 함께 보존한다.
+- 내부 판정 결과의 `measurementIssues`는 `{ field: 'minFeatureMm', code, reasonCode }[]`다. 코드: `INVALID_STATUS_JSON`, `INVALID_MEASURED_VALUE`, `STATE_VALUE_CONFLICT`, `MEASUREMENT_FAILED`, `MEASUREMENT_NOT_RUN`, `ABSENCE_EVIDENCE_INCOMPLETE`, `UNAPPROVED_ABSENCE_PROFILE`. 검증 실패는 500 예외로 전파하지 않고 미완료 근거로 반환한다. 원본 근거는 DB 행에 보존한다.
+- `evaluateDfm(policy, input, options?)`, `evaluateMeshAnalysis(policy, item, row, options?)`의 `options.verifiedFeatureProfiles`는 BE가 제공한다. 실제 승인 프로파일은 아직 없으며 시험용 프로파일을 운영에 등록하지 않는다.
+- 이 계약은 부분 `SUCCEEDED`의 계산·재사용 및 최종 실패의 `IN_REVIEW` 호출 경계를 확정하지 않는다. 109는 판정·검토 근거를 반환하고, 실제 워커·견적·검토 연결은 112·155 및 견적 담당과 별도 검증한다. 정의서 7·11장의 실패 검토 요구는 유지한다.
 
 ### 12.2 AI 모듈
 

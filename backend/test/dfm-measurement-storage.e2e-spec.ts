@@ -7,6 +7,11 @@ import { evaluateMeshAnalysis } from '../src/dfm/mesh-analysis-adapter';
 import { sixOrientations } from './support/dfm.fixture';
 import { createLocalTestDatabase } from './support/local-test-database';
 import { samplePricingPolicy } from './support/pricing-policy.sample';
+import { calculateLine } from '../src/pricing/pricing-engine';
+import {
+  featureProfile,
+  featureStatus,
+} from './support/dfm-measurement-status.fixture';
 
 let context: Awaited<ReturnType<typeof createLocalTestDatabase>>;
 
@@ -44,7 +49,24 @@ function analysisInput() {
   };
 }
 
-describe('Jira 109 — DFM 측정 상태 저장 공간', () => {
+const options = {
+  verifiedFeatureProfiles: [
+    {
+      ...featureProfile,
+      analyzerVersion: 'storage-test',
+      settingsHash: 'storage-test',
+    },
+  ],
+};
+const itemContext = {
+  itemNo: 1,
+  materialCode: 'STD_GREY',
+  fileId: randomUUID(),
+  quoteItemId: randomUUID(),
+  quoteRevisionId: randomUUID(),
+};
+
+describe('Jira 109 — DFM 측정 상태 DB 저장·소비', () => {
   beforeAll(async () => {
     context = await createLocalTestDatabase();
   }, 30000);
@@ -118,13 +140,7 @@ describe('Jira 109 — DFM 측정 상태 저장 공간', () => {
       expect(saved.minFeatureMm).toBeNull();
       const result = evaluateMeshAnalysis(
         samplePricingPolicy,
-        {
-          itemNo: 1,
-          materialCode: 'STD_GREY',
-          fileId: randomUUID(),
-          quoteItemId: randomUUID(),
-          quoteRevisionId: randomUUID(),
-        },
+        itemContext,
         saved,
       );
       expect(result.complete).toBe(false);
@@ -135,4 +151,136 @@ describe('Jira 109 — DFM 측정 상태 저장 공간', () => {
       );
     },
   );
+
+  it.each([
+    {
+      state: 'MEASURED' as const,
+      value: '0.29999',
+      complete: true,
+      verdict: 'WARN',
+    },
+    {
+      state: 'MEASURED' as const,
+      value: '0.3',
+      complete: true,
+      verdict: 'PASS',
+    },
+    { state: 'MEASURED' as const, value: '0', complete: false, verdict: null },
+    {
+      state: 'NONE_DETECTED' as const,
+      value: null,
+      complete: true,
+      verdict: 'PASS',
+    },
+    {
+      state: 'NONE_DETECTED' as const,
+      value: '1',
+      complete: false,
+      verdict: null,
+    },
+    { state: 'FAILED' as const, value: null, complete: false, verdict: null },
+    { state: 'FAILED' as const, value: '1', complete: false, verdict: null },
+    { state: 'NOT_RUN' as const, value: null, complete: false, verdict: null },
+  ])(
+    '$state・$value의 저장/재조회 후 판정과 원본 근거를 보존한다',
+    async ({ state, value, complete, verdict }) => {
+      const metadata = featureStatus(state);
+      const [inserted] = await context.db
+        .insert(meshAnalyses)
+        .values({
+          ...analysisInput(),
+          minFeatureMm: value,
+          measurementStatus: metadata,
+        })
+        .returning();
+      if (!inserted) throw new Error('분석 fixture 없음');
+      const [saved] = await context.db
+        .select()
+        .from(meshAnalyses)
+        .where(eq(meshAnalyses.id, inserted.id));
+      if (!saved) throw new Error('저장한 분석 없음');
+      expect(saved.measurementStatus).toEqual(metadata);
+      expect(saved.minFeatureMm).toBe(value);
+      const result = evaluateMeshAnalysis(
+        samplePricingPolicy,
+        itemContext,
+        saved,
+        options,
+      );
+      expect(result).toMatchObject({
+        complete,
+        verdict,
+        autoQuoteAllowed: complete,
+      });
+      const before = evaluateMeshAnalysis(
+        samplePricingPolicy,
+        itemContext,
+        inserted,
+        options,
+      );
+      expect(result).toEqual(before);
+      const { geometry, verdict: dfmVerdict } = result;
+      if (complete && geometry && dfmVerdict) {
+        expect(() =>
+          calculateLine(samplePricingPolicy, '2026-10-26', {
+            itemNo: 1,
+            materialCode: 'STD_GREY',
+            geometry,
+            quantity: 1,
+            finishCodes: [],
+            dfmVerdict,
+            ragMatches: [],
+          }),
+        ).not.toThrow();
+      }
+    },
+  );
+
+  it.each([
+    { wallThicknessP01Mm: '0.39999' },
+    { volumeMm3: null },
+    { repairStatus: 'FAILED' as const },
+  ])(
+    'DB에서 읽은 부재 PASS도 다른 FAIL·미완료 %j를 덮어쓰지 않는다',
+    async (patch) => {
+      const [saved] = await context.db
+        .insert(meshAnalyses)
+        .values({
+          ...analysisInput(),
+          ...patch,
+          measurementStatus: featureStatus('NONE_DETECTED'),
+        })
+        .returning();
+      if (!saved) throw new Error('분석 fixture 없음');
+      const result = evaluateMeshAnalysis(
+        samplePricingPolicy,
+        itemContext,
+        saved,
+        options,
+      );
+      expect(result.autoQuoteAllowed).toBe(false);
+      expect(
+        result.checks.find((c) => c.ruleCode === 'MIN_FEATURE')?.verdict,
+      ).toBe('PASS');
+      expect(result.reviewReasons.length).toBeGreaterThan(0);
+    },
+  );
+
+  it('승인 목록이 없으면 DB의 부재 주장만으로 통과시키지 않는다', async () => {
+    const [saved] = await context.db
+      .insert(meshAnalyses)
+      .values({
+        ...analysisInput(),
+        measurementStatus: featureStatus('NONE_DETECTED'),
+      })
+      .returning();
+    if (!saved) throw new Error('분석 fixture 없음');
+    expect(
+      evaluateMeshAnalysis(samplePricingPolicy, itemContext, saved),
+    ).toMatchObject({
+      complete: false,
+      autoQuoteAllowed: false,
+      measurementIssues: [{ code: 'UNAPPROVED_ABSENCE_PROFILE' }],
+    });
+  });
 });
