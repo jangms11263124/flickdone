@@ -83,6 +83,11 @@ export async function lockFileActor(
   if (!session) throw guestSessionRequired();
 }
 
+/** 운영자·관리자: 조회 API에서 소유와 상관없이 모든 파일을 본다 */
+export function isStaff(actor: FileActor): boolean {
+  return actor.kind === 'USER' && actor.role !== 'CUSTOMER';
+}
+
 /** 소유 조건: 회원은 owner_id, 비회원은 guest_session_id (남의 것은 404) */
 export function ownedBy(actor: FileActor) {
   return actor.kind === 'USER'

@@ -5,6 +5,7 @@ import {
   HttpCode,
   Param,
   Post,
+  Query,
   Req,
 } from '@nestjs/common';
 import {
@@ -12,12 +13,16 @@ import {
   ApiBody,
   ApiHeader,
   ApiOkResponse,
+  ApiQuery,
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { ApiErrors, openApiSchema } from '../common/openapi';
+import { FileAnalysisService } from './file-analysis.service';
 import {
+  analysisResponseSchema,
+  downloadUrlResponseSchema,
   fileResponseSchema,
   uploadUrlRequestSchema,
   uploadUrlResponseSchema,
@@ -39,7 +44,10 @@ import { FilesService } from './files.service';
 })
 @Controller('files')
 export class FilesController {
-  constructor(private readonly files: FilesService) {}
+  constructor(
+    private readonly files: FilesService,
+    private readonly analyses: FileAnalysisService,
+  ) {}
 
   @Post('upload-url')
   @ApiBody({ schema: openApiSchema(uploadUrlRequestSchema) })
@@ -76,5 +84,50 @@ export class FilesController {
   @ApiOkResponse({ schema: openApiSchema(fileResponseSchema, 'output') })
   get(@Req() request: Request, @Param('fileId') fileId: string) {
     return this.files.get(request, fileId);
+  }
+
+  @Get(':fileId/analysis')
+  @ApiOkResponse({
+    description: '분석 상태 + 가장 최근 계산 가능한 결과 (사양서는 404)',
+    schema: openApiSchema(analysisResponseSchema, 'output'),
+  })
+  analysis(@Req() request: Request, @Param('fileId') fileId: string) {
+    return this.analyses.get(request, fileId);
+  }
+
+  @Get(':fileId/download-url')
+  @ApiQuery({ name: 'purpose', required: false, enum: ['PREVIEW'] })
+  @ApiOkResponse({
+    description: '서명 GET URL(5분). 응답은 형식별 Content-Type + attachment',
+    schema: openApiSchema(downloadUrlResponseSchema, 'output'),
+  })
+  @ApiErrors({
+    400: 'VALIDATION_FAILED (purpose)',
+    409: 'FILE_NOT_READY (업로드 완료 전)',
+    410: 'FILE_DELETED',
+    503: 'STORAGE_UNAVAILABLE',
+  })
+  downloadUrl(
+    @Req() request: Request,
+    @Param('fileId') fileId: string,
+    @Query() query: unknown,
+  ) {
+    return this.files.downloadUrl(request, fileId, query);
+  }
+
+  @Post(':fileId/reanalyze')
+  @HttpCode(202)
+  @ApiResponse({
+    status: 202,
+    description: '새 분석 작업(QUEUED)을 만든 뒤의 분석 상태',
+    schema: openApiSchema(analysisResponseSchema, 'output'),
+  })
+  @ApiErrors({
+    409: 'ANALYSIS_IN_PROGRESS · ANALYSIS_NOT_RETRYABLE',
+    410: 'FILE_DELETED',
+    429: 'RATE_LIMITED (details.reason: REANALYZE_LIMIT, 파일당 하루 3번)',
+  })
+  reanalyze(@Req() request: Request, @Param('fileId') fileId: string) {
+    return this.analyses.reanalyze(request, fileId);
   }
 }

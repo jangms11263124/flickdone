@@ -1,7 +1,8 @@
 import { ObjectStorage } from '../../src/storage/object-storage';
 
 type StoredObject = { sizeBytes: number; contentType: string | null };
-type Operation = 'presignPut' | 'head' | 'copy' | 'delete';
+type Operation = 'presignPut' | 'presignGet' | 'head' | 'copy' | 'delete';
+type GetOptions = { contentType: string; fileName: string };
 
 /**
  * 메모리 저장소. 브라우저 PUT은 `put`으로 흉내 내고, 저장소 장애·이상 동작은 필드로 일부러 만든다.
@@ -10,7 +11,7 @@ type Operation = 'presignPut' | 'head' | 'copy' | 'delete';
 export class FakeObjectStorage extends ObjectStorage {
   readonly configured = true;
   readonly objects = new Map<string, StoredObject>();
-  readonly calls: { op: Operation; key: string }[] = [];
+  readonly calls: { op: Operation; key: string; options?: GetOptions }[] = [];
   /** 이 동작을 부르면 던질 오류 */
   readonly failures: Partial<Record<Operation, Error>> = {};
   /** 복사본 크기를 원본과 다르게 만든다 */
@@ -35,8 +36,13 @@ export class FakeObjectStorage extends ObjectStorage {
     return this.run('presignPut', key, () => `https://storage.test/${key}?put`);
   }
 
-  presignGet(key: string): Promise<string> {
-    return Promise.resolve(`https://storage.test/${key}?get`);
+  presignGet(key: string, options: GetOptions): Promise<string> {
+    return this.run(
+      'presignGet',
+      key,
+      () => `https://storage.test/${key}?get`,
+      options,
+    );
   }
 
   head(key: string): Promise<StoredObject | null> {
@@ -66,8 +72,13 @@ export class FakeObjectStorage extends ObjectStorage {
     return Promise.resolve();
   }
 
-  private run<T>(op: Operation, key: string, act: () => T): Promise<T> {
-    this.calls.push({ op, key });
+  private run<T>(
+    op: Operation,
+    key: string,
+    act: () => T,
+    options?: GetOptions,
+  ): Promise<T> {
+    this.calls.push(options ? { op, key, options } : { op, key });
     const failure = this.failures[op];
     return failure ? Promise.reject(failure) : Promise.resolve(act());
   }

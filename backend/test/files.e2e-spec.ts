@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { eq, sql } from 'drizzle-orm';
 import request, { type Test } from 'supertest';
 import { sha256Hex } from '../src/auth/auth-crypto';
@@ -13,6 +13,8 @@ import {
   SETTINGS_HASH,
 } from '../src/files/analysis-request';
 import {
+  analysisResponseSchema,
+  downloadUrlResponseSchema,
   fileResponseSchema,
   uploadUrlResponseSchema,
 } from '../src/files/files.schema';
@@ -53,7 +55,11 @@ describeIfDb('파일 업로드 API (e2e)', () => {
     customer = await registerAndLogin(harness);
   }, 60_000);
   afterAll(() => harness?.close());
-  beforeEach(() => storage.reset());
+  beforeEach(async () => {
+    storage.reset();
+    // 앞 테스트의 호출 수가 뒤 테스트의 호출 제한에 걸리지 않게
+    await harness.db.execute(sql`DELETE FROM rate_limit_counters`);
+  });
 
   const http = () => request(harness.app.getHttpServer());
 
@@ -123,8 +129,76 @@ describeIfDb('파일 업로드 API (e2e)', () => {
     return harness.db
       .select()
       .from(s.analysisJobs)
-      .where(eq(s.analysisJobs.fileId, file.id));
+      .where(eq(s.analysisJobs.fileId, file.id))
+      .orderBy(s.analysisJobs.queuedAt);
   }
+
+  const analysisOf = (actor: Actor, fileId: string) =>
+    as(http().get(`/api/v1/files/${fileId}/analysis`), actor);
+  const reanalyze = (actor: Actor, fileId: string) =>
+    as(http().post(`/api/v1/files/${fileId}/reanalyze`), actor).send();
+  const adminReanalyze = (actor: Actor, fileId: string) =>
+    as(http().post(`/api/v1/admin/files/${fileId}/reanalyze`), actor).send();
+  const downloadUrl = (actor: Actor, fileId: string, query = '') =>
+    as(http().get(`/api/v1/files/${fileId}/download-url${query}`), actor);
+
+  /** 업로드부터 complete까지 마친 파일 */
+  async function completed(actor: Actor, body: Record<string, unknown> = {}) {
+    const { fileId } = await uploaded(actor, body);
+    await complete(actor, fileId).expect(200);
+    return fileId;
+  }
+
+  /** 워커 결과 흉내: 현재 작업을 실패로 끝내거나, 결과 행을 만들어 성공으로 끝낸다 */
+  async function finishJob(
+    fileId: string,
+    outcome:
+      | { failureReason: 'WORKER_ERROR' | 'QUEUE_TIMEOUT' | 'PARSE_ERROR' }
+      | { mesh: Partial<typeof s.meshAnalyses.$inferInsert> },
+  ) {
+    const file = await row(fileId);
+    const jobId = file.currentAnalysisJobId;
+    if (!jobId) throw new Error('분석 작업 없음');
+    const finished = { finishedAt: sql`clock_timestamp()` };
+    if ('failureReason' in outcome) {
+      await harness.db
+        .update(s.analysisJobs)
+        .set({
+          status: 'FAILED',
+          failureReason: outcome.failureReason,
+          ...finished,
+        })
+        .where(eq(s.analysisJobs.id, jobId));
+      return;
+    }
+    const [mesh] = await harness.db
+      .insert(s.meshAnalyses)
+      .values({
+        id: uuidv7(),
+        analysisKey: randomUUID(),
+        analyzerVersion: ANALYZER_VERSION,
+        settingsHash: SETTINGS_HASH,
+        unit: file.unit,
+        measuredTarget: 'ORIGINAL',
+        repairStatus: 'NOT_NEEDED',
+        bboxXMm: '40',
+        bboxYMm: '20',
+        bboxZMm: '30',
+        volumeMm3: '9062',
+        isWatertight: true,
+        isManifold: true,
+        hasSelfIntersection: false,
+        ...outcome.mesh,
+      })
+      .returning();
+    await harness.db
+      .update(s.analysisJobs)
+      .set({ status: 'SUCCEEDED', meshAnalysisId: mesh!.id, ...finished })
+      .where(eq(s.analysisJobs.id, jobId));
+  }
+
+  const analysisBody = (res: { body: unknown }) =>
+    analysisResponseSchema.parse(res.body);
 
   describe('요청 주체·권한', () => {
     it('Authorization이 있으면 회원으로만 본다: 틀린 토큰은 쿠키가 있어도 401', async () => {
@@ -553,6 +627,351 @@ describeIfDb('파일 업로드 API (e2e)', () => {
           sql`${s.uploadedFiles.guestSessionId} = ${session.id} AND ${s.uploadedFiles.deletedAt} IS NULL`,
         );
       expect(held?.n).toBe(2);
+    });
+  });
+
+  describe('GET /files/{fileId}/analysis', () => {
+    let staff: Actor;
+    beforeAll(async () => {
+      staff = await registerAndLogin(harness, 'OPERATOR');
+    });
+
+    it('본인·운영자는 보고 남의 것은 404, 사양서도 404, reused는 운영자 응답에만', async () => {
+      const fileId = await completed(customer);
+      const mine = analysisBody(await analysisOf(customer, fileId).expect(200));
+      expect(mine).toMatchObject({ status: 'QUEUED', computable: false });
+      expect(mine).not.toHaveProperty('reused');
+      expect(
+        analysisBody(await analysisOf(staff, fileId).expect(200)).reused,
+      ).toBe(false);
+      await analysisOf(await registerAndLogin(harness), fileId).expect(404);
+      const spec = await completed(customer, {
+        fileName: 'spec.pdf',
+        kind: 'SPEC_DOC',
+      });
+      await analysisOf(customer, spec).expect(404);
+    });
+
+    it('업로드 완료 전이면 오류 대신 status null', async () => {
+      const { fileId } = await uploaded(customer);
+      const body = analysisBody(await analysisOf(customer, fileId).expect(200));
+      expect(body).toMatchObject({ status: null, computable: false });
+    });
+
+    it('성공 결과를 mm 숫자로 주고, 수리에 실패한 새 결과보다 예전 계산 가능한 결과를 쓴다', async () => {
+      const fileId = await completed(customer);
+      await finishJob(fileId, { mesh: {} });
+      expect(
+        analysisBody(await analysisOf(customer, fileId).expect(200)),
+      ).toMatchObject({
+        status: 'SUCCEEDED',
+        bboxMm: { x: 40, y: 20, z: 30 },
+        volumeMm3: 9062,
+        computable: true,
+        notice: null,
+      });
+      await adminReanalyze(staff, fileId).expect(202);
+      await finishJob(fileId, {
+        mesh: {
+          repairStatus: 'FAILED',
+          measuredTarget: 'REPAIRED',
+          volumeMm3: null,
+          bboxXMm: '41',
+        },
+      });
+      expect(
+        analysisBody(await analysisOf(customer, fileId).expect(200)),
+      ).toMatchObject({
+        status: 'SUCCEEDED',
+        bboxMm: { x: 40 },
+        computable: true,
+        notice: null,
+      });
+    });
+
+    it('수리 실패만 있으면 그 측정값을 computable false로 + REPAIR_FAILED', async () => {
+      const fileId = await completed(customer);
+      await finishJob(fileId, {
+        mesh: { repairStatus: 'FAILED', volumeMm3: null },
+      });
+      expect(
+        analysisBody(await analysisOf(customer, fileId).expect(200)),
+      ).toMatchObject({
+        repairStatus: 'FAILED',
+        volumeMm3: null,
+        bboxMm: { x: 40, y: 20, z: 30 },
+        computable: false,
+        notice: { code: 'REPAIR_FAILED' },
+        canRetry: false,
+      });
+    });
+
+    it('실패: 워커 오류는 ANALYSIS_FAILED + canRetry, 파싱 실패는 PARSE_ERROR', async () => {
+      const failed = await completed(customer);
+      await finishJob(failed, { failureReason: 'WORKER_ERROR' });
+      expect(
+        analysisBody(await analysisOf(customer, failed).expect(200)),
+      ).toMatchObject({
+        status: 'FAILED',
+        failureReason: 'WORKER_ERROR',
+        notice: { code: 'ANALYSIS_FAILED' },
+        canRetry: true,
+      });
+      const broken = await completed(customer);
+      await finishJob(broken, { failureReason: 'PARSE_ERROR' });
+      expect(
+        analysisBody(await analysisOf(customer, broken).expect(200)),
+      ).toMatchObject({
+        notice: { code: 'PARSE_ERROR' },
+        canRetry: false,
+      });
+    });
+
+    it('삭제된 파일도 오류 대신 상태로 답한다', async () => {
+      const fileId = await completed(customer);
+      await finishJob(fileId, { mesh: {} });
+      await harness.db
+        .update(s.uploadedFiles)
+        .set({ deletedAt: new Date() })
+        .where(eq(s.uploadedFiles.publicId, fileId));
+      expect(
+        analysisBody(await analysisOf(customer, fileId).expect(200)).computable,
+      ).toBe(true);
+    });
+  });
+
+  describe('POST /files/{fileId}/reanalyze (고객)', () => {
+    it('워커 오류로 실패한 파일: 202 + 새 작업(CUSTOMER_RETRY)·발행 대기 행, 진행 중이면 409', async () => {
+      const fileId = await completed(customer);
+      await finishJob(fileId, { failureReason: 'WORKER_ERROR' });
+      const res = await reanalyze(customer, fileId).expect(202);
+      expect(analysisBody(res)).toMatchObject({
+        status: 'QUEUED',
+        canRetry: false,
+      });
+      const jobs = await jobsOf(fileId);
+      expect(jobs.map((j) => j.trigger)).toEqual(['UPLOAD', 'CUSTOMER_RETRY']);
+      const retry = jobs[1]!;
+      expect((await row(fileId)).currentAnalysisJobId).toBe(retry.id);
+      const outbox = await harness.db
+        .select()
+        .from(s.outboxEvents)
+        .where(eq(s.outboxEvents.aggregateId, retry.id));
+      expect(outbox).toHaveLength(1);
+      const again = await reanalyze(customer, fileId).expect(409);
+      expect(code(again).code).toBe('ANALYSIS_IN_PROGRESS');
+    });
+
+    it('파일당 하루 3번: 네 번째는 429 REANALYZE_LIMIT', async () => {
+      const fileId = await completed(customer);
+      for (let i = 0; i < 3; i++) {
+        await finishJob(fileId, { failureReason: 'QUEUE_TIMEOUT' });
+        await reanalyze(customer, fileId).expect(202);
+      }
+      await finishJob(fileId, { failureReason: 'QUEUE_TIMEOUT' });
+      expect(
+        analysisBody(await analysisOf(customer, fileId).expect(200)).canRetry,
+      ).toBe(false);
+      const res = await reanalyze(customer, fileId).expect(429);
+      expect(code(res).details).toEqual({ reason: 'REANALYZE_LIMIT' });
+    });
+
+    it('대상이 아니면 409 ANALYSIS_NOT_RETRYABLE: 결과 있음·파싱 실패·수리 실패·업로드 완료 전', async () => {
+      const cases: string[] = [];
+      const ok = await completed(customer);
+      await finishJob(ok, { mesh: {} });
+      cases.push(ok);
+      const broken = await completed(customer);
+      await finishJob(broken, { failureReason: 'PARSE_ERROR' });
+      cases.push(broken);
+      const unrepaired = await completed(customer);
+      await finishJob(unrepaired, { mesh: { repairStatus: 'FAILED' } });
+      cases.push(unrepaired, (await uploaded(customer)).fileId);
+      for (const fileId of cases) {
+        const res = await reanalyze(customer, fileId).expect(409);
+        expect(code(res).code).toBe('ANALYSIS_NOT_RETRYABLE');
+      }
+    });
+
+    it('사양서·남의 파일 404, 삭제된 파일 410, 운영자 403', async () => {
+      const spec = await completed(customer, {
+        fileName: 'spec.png',
+        kind: 'SPEC_DOC',
+      });
+      await reanalyze(customer, spec).expect(404);
+      const fileId = await completed(customer);
+      await finishJob(fileId, { failureReason: 'WORKER_ERROR' });
+      await reanalyze(await registerAndLogin(harness), fileId).expect(404);
+      await reanalyze(
+        await registerAndLogin(harness, 'OPERATOR'),
+        fileId,
+      ).expect(403);
+      await harness.db
+        .update(s.uploadedFiles)
+        .set({ deletedAt: new Date() })
+        .where(eq(s.uploadedFiles.publicId, fileId));
+      const res = await reanalyze(customer, fileId).expect(410);
+      expect(code(res).code).toBe('FILE_DELETED');
+    });
+
+    it('비회원도 자기 파일을 다시 분석한다', async () => {
+      const session = await guest();
+      const fileId = await completed(session);
+      await finishJob(fileId, { failureReason: 'WORKER_ERROR' });
+      await reanalyze(session, fileId).expect(202);
+    });
+
+    it('동시에 두 번 요청해도 작업은 하나 (나머지는 409)', async () => {
+      const fileId = await completed(customer);
+      await finishJob(fileId, { failureReason: 'WORKER_ERROR' });
+      const results = await Promise.all([
+        reanalyze(customer, fileId),
+        reanalyze(customer, fileId),
+      ]);
+      expect(results.map((r) => r.status).sort((a, b) => a - b)).toEqual([
+        202, 409,
+      ]);
+      expect(await jobsOf(fileId)).toHaveLength(2);
+    });
+  });
+
+  describe('POST /admin/files/{fileId}/reanalyze (운영자)', () => {
+    let staff: Actor;
+    beforeAll(async () => {
+      staff = await registerAndLogin(harness, 'ADMIN');
+    });
+
+    it('결과와 상관없이 새 작업, 파싱 실패로 INVALID인 파일도 된다', async () => {
+      const fileId = await completed(customer);
+      await finishJob(fileId, { failureReason: 'PARSE_ERROR' });
+      await harness.db
+        .update(s.uploadedFiles)
+        .set({ status: 'INVALID' })
+        .where(eq(s.uploadedFiles.publicId, fileId));
+      const res = await adminReanalyze(staff, fileId).expect(202);
+      expect(analysisBody(res)).toMatchObject({
+        status: 'QUEUED',
+        reused: false,
+      });
+      expect((await jobsOf(fileId)).map((j) => j.trigger)).toEqual([
+        'UPLOAD',
+        'OPERATOR_REANALYZE',
+      ]);
+    });
+
+    it('고객 403, 사양서 404, 거절된 파일 410, 업로드 완료 전·진행 중 409', async () => {
+      const queued = await completed(customer);
+      await adminReanalyze(customer, queued).expect(403);
+      const inProgress = await adminReanalyze(staff, queued).expect(409);
+      expect(code(inProgress).code).toBe('ANALYSIS_IN_PROGRESS');
+      const spec = await completed(customer, {
+        fileName: 'spec.pdf',
+        kind: 'SPEC_DOC',
+      });
+      await adminReanalyze(staff, spec).expect(404);
+      const rejected = await uploaded(
+        customer,
+        {},
+        { sizeBytes: 100 * MB + 1 },
+      );
+      await complete(customer, rejected.fileId).expect(413);
+      await adminReanalyze(staff, rejected.fileId).expect(410);
+      const pending = await uploaded(customer);
+      const res = await adminReanalyze(staff, pending.fileId).expect(409);
+      expect(code(res).code).toBe('ANALYSIS_NOT_RETRYABLE');
+    });
+  });
+
+  describe('GET /files/{fileId}/download-url', () => {
+    const getCall = () => storage.calls.find((c) => c.op === 'presignGet');
+
+    it('원본: 5분짜리 URL, 형식별 Content-Type·원본 이름', async () => {
+      const fileId = await completed(customer, { fileName: '브래킷.stl' });
+      const before = Date.now();
+      const body = downloadUrlResponseSchema.parse(
+        (await downloadUrl(customer, fileId).expect(200)).body,
+      );
+      const file = await row(fileId);
+      expect(body.source).toBe('ORIGINAL');
+      expect(body.url).toContain(file.storageKey);
+      expect(Date.parse(body.expiresAt)).toBeGreaterThanOrEqual(
+        before + 299_000,
+      );
+      expect(getCall()).toEqual({
+        op: 'presignGet',
+        key: file.storageKey,
+        options: { contentType: 'model/stl', fileName: '브래킷.stl' },
+      });
+    });
+
+    it('PREVIEW: 미리보기 메시가 있으면 그 키를 octet-stream으로, 없으면 원본', async () => {
+      const fileId = await completed(customer);
+      const before = downloadUrlResponseSchema.parse(
+        (await downloadUrl(customer, fileId, '?purpose=PREVIEW').expect(200))
+          .body,
+      );
+      expect(before.source).toBe('ORIGINAL');
+      await finishJob(fileId, {
+        mesh: { previewStorageKey: 'analyses/k/a/preview.stl' },
+      });
+      storage.calls.length = 0;
+      const after = downloadUrlResponseSchema.parse(
+        (await downloadUrl(customer, fileId, '?purpose=PREVIEW').expect(200))
+          .body,
+      );
+      expect(after.source).toBe('PREVIEW');
+      expect(getCall()).toMatchObject({
+        key: 'analyses/k/a/preview.stl',
+        options: { contentType: 'application/octet-stream' },
+      });
+    });
+
+    it('purpose 오류 400, 업로드 완료 전 409, 삭제 410, 저장소 없음 503', async () => {
+      const fileId = await completed(customer);
+      await downloadUrl(customer, fileId, '?purpose=RAW').expect(400);
+      const pending = await uploaded(customer);
+      const notReady = await downloadUrl(customer, pending.fileId).expect(409);
+      expect(code(notReady).code).toBe('FILE_NOT_READY');
+      storage.failures.presignGet = new StorageUnavailableError();
+      await downloadUrl(customer, fileId).expect(503);
+      await harness.db
+        .update(s.uploadedFiles)
+        .set({ deletedAt: new Date() })
+        .where(eq(s.uploadedFiles.publicId, fileId));
+      await downloadUrl(customer, fileId).expect(410);
+    });
+
+    it('권한: 남의 것은 404, 운영자는 받는다, 사양서도 받는다', async () => {
+      const spec = await completed(customer, {
+        fileName: 'spec.pdf',
+        kind: 'SPEC_DOC',
+      });
+      expect(
+        downloadUrlResponseSchema.parse(
+          (await downloadUrl(customer, spec).expect(200)).body,
+        ).source,
+      ).toBe('ORIGINAL');
+      expect(getCall()?.options?.contentType).toBe('application/pdf');
+      await downloadUrl(await registerAndLogin(harness), spec).expect(404);
+      await downloadUrl(
+        await registerAndLogin(harness, 'OPERATOR'),
+        spec,
+      ).expect(200);
+    });
+
+    it('글자 방향 제어 문자는 빼고, 이름이 비었으면 fileId.확장자', async () => {
+      const fileId = await completed(customer, {
+        fileName: 'a\u202Egpj.stl',
+      });
+      await downloadUrl(customer, fileId).expect(200);
+      expect(getCall()?.options?.fileName).toBe('agpj.stl');
+      await harness.db
+        .update(s.uploadedFiles)
+        .set({ originalName: null })
+        .where(eq(s.uploadedFiles.publicId, fileId));
+      storage.calls.length = 0;
+      await downloadUrl(customer, fileId).expect(200);
+      expect(getCall()?.options?.fileName).toBe(`${fileId}.stl`);
     });
   });
 });

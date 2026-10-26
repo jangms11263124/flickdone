@@ -8,7 +8,7 @@ import type { Tx } from '../common/idempotency.service';
 import { uuidv7 } from '../common/uuid';
 import { parseBody } from '../common/validation';
 import { DRIZZLE, type Db } from '../db/drizzle.module';
-import { analysisJobs, uploadedFiles } from '../db/schema';
+import { analysisJobs, meshAnalyses, uploadedFiles } from '../db/schema';
 import {
   CONTENT_TYPES,
   describeStorageError,
@@ -20,11 +20,13 @@ import {
 import { enqueueAnalysis } from './analysis-request';
 import {
   FileActors,
+  isStaff,
   lockFileActor,
   ownedBy,
   type FileActor,
 } from './file-actor';
 import {
+  downloadUrlQuerySchema,
   fileFormatOf,
   GUEST_FILE_LIMIT,
   MAX_FILE_BYTES,
@@ -189,10 +191,61 @@ export class FilesService {
   /** GET /files/{fileId}: 고객은 자기 파일만, 운영자·관리자는 모든 파일 */
   async get(request: Request, fileId: string): Promise<FileResponse> {
     const actor = await this.actors.resolve(request);
-    const staff = actor.kind === 'USER' && actor.role !== 'CUSTOMER';
-    const row = await this.find(fileId, staff ? undefined : actor);
+    const row = await this.find(fileId, isStaff(actor) ? undefined : actor);
     if (!row) throw notFound();
     return toResponse(row.file, row.job);
+  }
+
+  /**
+   * GET /files/{fileId}/download-url: 3D 뷰어·사양서 확인용 5분짜리 서명 GET URL (불변 키).
+   * PREVIEW면 가장 최근 성공 결과의 미리보기 메시, 없으면 원본. 항상 attachment로 내려받게 한다 (ERD 3.3·3.14)
+   */
+  async downloadUrl(request: Request, fileId: string, query: unknown) {
+    const actor = await this.actors.resolve(request);
+    const { purpose } = parseBody(downloadUrlQuerySchema, query);
+    const row = await this.find(fileId, isStaff(actor) ? undefined : actor);
+    if (!row) throw notFound();
+    const { file } = row;
+    if (file.deletedAt || file.purgedAt)
+      throw new ApiError(HttpStatus.GONE, 'FILE_DELETED', '삭제된 파일입니다');
+    if (!file.storageKey)
+      throw new ApiError(
+        HttpStatus.CONFLICT,
+        'FILE_NOT_READY',
+        '업로드가 끝나지 않은 파일입니다',
+      );
+    const preview =
+      purpose === 'PREVIEW' ? await this.previewKey(file.id) : null;
+    const expiresAt = new Date(Date.now() + SIGNED_URL_TTL_SECONDS * 1000);
+    const url = await this.storage.presignGet(preview ?? file.storageKey, {
+      // 미리보기 메시 형식은 아직 미정 (docs/api.md 3장) → 내용을 해석하지 않는 형식으로
+      contentType: preview
+        ? 'application/octet-stream'
+        : CONTENT_TYPES[file.format],
+      fileName: downloadName(file),
+    });
+    return {
+      url,
+      expiresAt: expiresAt.toISOString(),
+      source: preview ? 'PREVIEW' : 'ORIGINAL',
+    } as const;
+  }
+
+  /** 가장 최근 성공 결과(작업 완료 시각 기준)의 미리보기 메시 키 */
+  private async previewKey(fileId: string): Promise<string | null> {
+    const [latest] = await this.db
+      .select({ key: meshAnalyses.previewStorageKey })
+      .from(analysisJobs)
+      .innerJoin(meshAnalyses, eq(meshAnalyses.id, analysisJobs.meshAnalysisId))
+      .where(
+        and(
+          eq(analysisJobs.fileId, fileId),
+          eq(analysisJobs.status, 'SUCCEEDED'),
+        ),
+      )
+      .orderBy(sql`${analysisJobs.finishedAt} DESC NULLS LAST`)
+      .limit(1);
+    return latest?.key ?? null;
   }
 
   /** 이긴 complete: 저장소 확인·복사 후 기록. 저장소 장애·임시 객체 없음은 던져서 롤백한다 */
@@ -275,6 +328,16 @@ function rejectReasonOf(
   if (object.sizeBytes > MAX_FILE_BYTES) return 'FILE_TOO_LARGE';
   const type = object.contentType?.split(';')[0]?.trim().toLowerCase();
   return type === CONTENT_TYPES[file.format] ? null : 'UNSUPPORTED_FILE_FORMAT';
+}
+
+// 글자 방향을 바꾸는 문자: 저장 창에서 `fdp.exe`를 `exe.pdf`처럼 보이게 할 수 있다
+const BIDI_CONTROLS = /[\u202A-\u202E\u2066-\u2069]/g;
+
+/** 다운로드 파일 이름: 원본 이름(정리로 비었으면 fileId.확장자), 글자 방향 제어 문자는 뺀다 */
+function downloadName(file: UploadedFile): string {
+  const name =
+    file.originalName ?? `${file.publicId}.${file.format.toLowerCase()}`;
+  return name.replaceAll(BIDI_CONTROLS, '');
 }
 
 function toResponse(file: UploadedFile, job: AnalysisJob | null): FileResponse {
