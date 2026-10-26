@@ -7,7 +7,7 @@ const decimal = z
     z.number(),
     z
       .string()
-      .max(100)
+      .max(400) // float64 최솟값의 PG numeric 고정소수 문자열도 보존
       .regex(/^\d+(?:\.\d+)?$/),
   ])
   .transform((value) => new Decimal(value));

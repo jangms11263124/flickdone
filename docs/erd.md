@@ -278,7 +278,7 @@ erDiagram
 | `orientations` | jsonb | 축 정렬 6방향별 bbox·overhang_ratio |
 | `volume_mm3` | numeric | 수리 실패면 null |
 | `surface_area_mm2` | numeric | |
-| `overhang_ratio` | numeric | 원본 방향 기준 |
+| `overhang_ratio` | numeric | 원본 방향 기준으로 보존. DFM·서포트 제거비는 선택한 실제 방향의 `orientations[].overhangRatio` 사용 |
 | `is_watertight` | bool | |
 | `is_manifold` | bool | 비매니폴드 모서리·꼭짓점 없음 |
 | `has_self_intersection` | bool | 자기교차 있음 |
@@ -971,6 +971,10 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 - 워커가 축 정렬 6방향별 bbox와 오버행 비율을 `orientations`에 저장한다
 - 백엔드가 장비 빌드 크기와 비교한다. 원본 방향이 우선
 - 회전해야만 들어가면 WARN. 들어가는 방향 중 Z가 가장 낮은 방향으로 출력시간을 계산한다
+- 이번 DFM 연동의 동률 규칙: Z가 같으면 `ORIGINAL → X_UP → Y_UP`, 같은 축은 측정 코드 `ORIGINAL → ROT_X_180 → ROT_X_90 → ROT_X_270 → ROT_Y_90 → ROT_Y_270` 순서. 오버행 최소화로 방향을 재선택하지 않는다.
+- 선택한 실제 측정 코드의 오버행 비율을 `OVERHANG` 판정과 서포트 제거비에 같이 사용한다. `mesh_analyses.overhang_ratio`는 원본 값으로 유지한다. 기존 계산 엔진의 방향 측정 없는 호출에만 원본 비율을 사용하는 호환 동작을 둔다.
+- bbox는 원본 3축의 순열로 전달하며 회전 재측정 오차를 넣지 않는다. 불일치는 DFM 미완료·`ANALYSIS_FAILED` 검토 근거로 처리한다. 상세 입력 계약은 [API 12.1](./api.md)을 따른다.
+- `mesh_analyses`의 bbox 3축·오버행·벽 두께 P01·미세 피처와 `dfm_results`의 측정값·기준값은 precision·scale 제한 없는 `numeric`으로 저장한다(`0009`). JSON과 numeric 저장 간 반올림 차이를 만들지 않는다.
 - 6방향은 후보 방향일 뿐 모든 회전을 검사한 것이 아니다
 - 6방향 모두 안 들어가면 "출력 불가"로 단정하지 않고 `BUILD_VOLUME = FAIL`로 검토 큐에 보내 운영자가 최종 판단한다
 
