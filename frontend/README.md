@@ -114,3 +114,5 @@
 - 도우미 타입의 테스트는 `src/shared/types/api.test-d.ts`다. 실행하지 않고 `pnpm --filter frontend test`가 TypeScript 타입 검사로 확인한다(vitest typecheck, `*.test-d.ts`). 다시 만든 명세가 FE가 기대하는 모양과 달라지면 여기서 실패하니, 백엔드 변경을 확인하고 테스트 기대값을 고친다.
 
 - 백엔드를 띄우면 `/api/docs`에서 명세를 화면으로 볼 수 있다.
+
+- SonarQube는 `api-schema.ts`를 중복 검사에서만 뺀다(루트 `sonar-project.properties`). 코드 이슈 검사는 그대로 받는다. 파일 경로를 바꾸면 그 설정도 같이 고친다.
