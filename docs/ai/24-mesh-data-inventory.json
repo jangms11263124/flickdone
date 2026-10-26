@@ -235,5 +235,91 @@
       "docs/erd.md": "8af8b81762f0ed234242ce14fdabb6761f0f0c7d5cec5b579d23482263ef0b54",
       "docs/pricing-formula.md": "4fcf84030c737d98fdf6c4eac3669f885ee39b9b63ac6939acfbd03fb3958b8e"
     }
+  },
+  "inventoryScope": "LOCAL_HANDOFF_SUBSET_NOT_OFFICIAL_TOTAL",
+  "officialDataset": {
+    "archiveName": "orinu_ssafy_dummy_data_v1.zip",
+    "stlFileCount": 100,
+    "objFileCount": 0,
+    "metadataFile": "shapes_metadata.csv",
+    "metadataRows": 100,
+    "rawArchiveAndCsvInspectedInThisRevision": false,
+    "reviewerConfirmation": {
+      "source": "https://lab.ssafy.com/s15-final/S15P31D110/-/merge_requests/66#note_2919696",
+      "date": "2026-10-26",
+      "localSubsetSha256MatchesOfficialReported": 39,
+      "hashComparisonPerformedByThisRevision": false,
+      "reportedSpecialShapes": {
+        "dfm_thin_wall": 8,
+        "dfm_fine_feature": 4,
+        "dfm_oversize": 4,
+        "dfm_sealed_cavity": 4,
+        "dfm_overhang": 4,
+        "dfm_broken_mesh": 4
+      },
+      "reportedMetadataContent": [
+        "bbox",
+        "volume_cm3",
+        "surface_area_cm2",
+        "triangle_count",
+        "design_min_wall_mm",
+        "design_min_feature_mm",
+        "expected_dfm"
+      ]
+    },
+    "rawMetadataUnitConversion": {
+      "volumeCm3ToMm3": 1000,
+      "surfaceAreaCm2ToMm2": 100,
+      "applyAgainToBackendMmFixture": false
+    }
+  },
+  "backendReference": {
+    "revision": "92fd6351df19040483b0555b1235f8092519c820",
+    "path": "backend/test/fixtures/dfm-design-cases.json",
+    "source": "orinu_ssafy_dummy_data_v1/shapes_metadata.csv",
+    "basis": "DESIGN_METADATA_NOT_MEASURED_STL",
+    "caseCount": 100,
+    "categories": {
+      "block": 9,
+      "cylinder": 9,
+      "sphere": 5,
+      "mount_plate": 8,
+      "l_bracket": 8,
+      "housing": 8,
+      "knob_cap": 6,
+      "gear": 8,
+      "tube": 6,
+      "hook": 5,
+      "dfm_thin_wall": 8,
+      "dfm_fine_feature": 4,
+      "dfm_oversize": 4,
+      "dfm_sealed_cavity": 4,
+      "dfm_overhang": 4,
+      "dfm_broken_mesh": 4
+    },
+    "expectedDfm": {
+      "PASS": 72,
+      "FAIL": 8,
+      "WARN": 20
+    },
+    "allLocalShapeIdsFound": true,
+    "shapeIdsNotInLocalSubset": 61,
+    "specialShapeCount": 28,
+    "measuredStlAccuracyVerified": false,
+    "units": "bbox mm, volumeMm3 mm^3, surfaceAreaMm2 mm^2; already converted",
+    "triangleCountAvailable": false
+  },
+  "reviewUpdate": {
+    "date": "2026-10-26",
+    "referenceCommit": "92fd6351df19040483b0555b1235f8092519c820",
+    "scope": "MR review, latest develop API/ERD, backend design fixture and DFM adapter; no new mesh parsing",
+    "localFileRecordsUnchanged": true,
+    "sourceDocumentSha256": {
+      "docs/api.md": "fafbcf25863c695fbb5140531bfac2bafc0a6a984f279bb413883c3d80165f2b",
+      "docs/erd.md": "0f06eceb37867ba5c6b29b9452c8f291e8b4eceb73b62dee48e152f684b25eba",
+      "docs/pricing-formula.md": "4fcf84030c737d98fdf6c4eac3669f885ee39b9b63ac6939acfbd03fb3958b8e",
+      "backend/test/fixtures/dfm-design-cases.json": "72a66ad989b12f8ecb32699ec36b940aee19fbd2c1be832ea1f0b4cd2b3cdec3",
+      "backend/src/dfm/mesh-analysis-adapter.ts": "28fe211abf74c83bf40abaa79f9ee569043fa8a3398a021623a07581e7d5f79c"
+    }
   }
 }
