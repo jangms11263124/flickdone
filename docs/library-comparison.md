@@ -103,6 +103,13 @@
 - 선정: `nodemailer` 10.0.16 (MIT-0, 의존성 없음, 타입 포함). 정의서가 알림을 이메일로 정했고 발송처가 아직 정해지지 않아, 어느 메일 서버든 `SMTP_URL` 하나로 붙는 SMTP 방식을 쓴다. 서비스 SDK는 그 서비스에 묶인다
 - 로컬은 `axllent/mailpit` v1.31.4 컨테이너(MIT)가 SMTP로 받아 웹 화면(http://localhost:8025)에 보여 준다. 실제 주소로 나가지 않아 개발 중 초대 메일을 안전하게 확인할 수 있다
 
+## 파일 저장소 — AWS SDK v3 (2026-10-26, BE)
+
+- 후보: AWS SDK v3(`@aws-sdk/client-s3` + `@aws-sdk/s3-request-presigner`), `minio` npm 패키지
+- 선정: AWS SDK v3 3.1156.0 (Apache-2.0). 운영 KakaoCloud Object Storage·로컬 MinIO 모두 S3 호환이라 주소(`STORAGE_ENDPOINT`)만 바꿔 붙는다. 서명 PUT에 `Content-Type`과 크기를 함께 고정할 수 있다(docs/api.md upload-url). `minio` 패키지의 서명 PUT은 크기를 고정하지 못한다
+- 주의: presigner는 기본으로 `content-type`을 서명에서 빼므로 `signableHeaders`로 명시한다. 기본 체크섬 계산(`WHEN_SUPPORTED`)은 서명 PUT URL에 빈 본문의 체크섬을 붙여 브라우저 업로드를 깨뜨리므로 `WHEN_REQUIRED`로 둔다
+- 로컬 MinIO: 공식 이미지(`minio/minio`, `quay.io/minio/minio`)는 2026-10 현재 받을 수 없다. compose 구성은 인프라 담당이 정한다(infra/README.md)
+
 ## 기하 측정·메시 검사 — trimesh·Open3D 조사 제안 (2026-10-25 재확인, AI)
 
 - 상태: S15P31D110-24의 문서 비교 결과. 운영 의존성을 추가하거나 성능 비교를 완료한 선정은 아니다. 상세는 [24번 조사](ai/24-mesh-dfm-research.md)를 따른다.
