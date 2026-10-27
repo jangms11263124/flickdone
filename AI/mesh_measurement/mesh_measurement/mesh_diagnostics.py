@@ -5,6 +5,7 @@ from functools import lru_cache
 import numpy as np
 
 from .measurement import MeasurementError, _has_multiple_shells
+from .inspection_settings import InspectionSettings
 
 
 @lru_cache(maxsize=1)
@@ -16,7 +17,7 @@ def geometry_backend():
     return open3d
 
 
-def diagnose_mesh(mesh):
+def diagnose_mesh(mesh, settings=InspectionSettings()):
     backend = geometry_backend()
     native = backend.geometry.TriangleMesh(
         backend.utility.Vector3dVector(np.asarray(mesh.vertices)),
@@ -28,10 +29,12 @@ def diagnose_mesh(mesh):
     duplicates = len(mesh.faces) - len(np.unique(np.sort(mesh.faces, axis=1), axis=0))
     edge = bool(native.is_edge_manifold(allow_boundary_edges=True))
     vertex = bool(native.is_vertex_manifold())
+    intersection, check = _intersection_check(native, len(mesh.faces), settings)
     return {
         "isWatertight": bool(mesh.is_watertight),
         "isManifold": edge and vertex,
-        "hasSelfIntersection": bool(native.is_self_intersecting()),
+        "hasSelfIntersection": intersection,
+        "selfIntersectionCheck": check,
         "isEdgeManifold": edge,
         "isVertexManifold": vertex,
         "isWindingConsistent": bool(mesh.is_winding_consistent),
@@ -42,11 +45,28 @@ def diagnose_mesh(mesh):
     }
 
 
+def _intersection_check(native, triangle_count, settings):
+    check = {
+        "state": "NOT_RUN",
+        "reasonCode": "TRIANGLE_LIMIT_EXCEEDED",
+        "triangleCount": triangle_count,
+        "triangleLimit": settings.self_intersection_max_triangles,
+    }
+    if triangle_count > settings.self_intersection_max_triangles:
+        return None, check
+    try:
+        result = bool(native.is_self_intersecting())
+    except (ValueError, IndexError, RuntimeError) as exc:
+        raise MeasurementError("SELF_INTERSECTION_CHECK_FAILED") from exc
+    check.update(state="MEASURED", reasonCode=None)
+    return result, check
+
+
 def mesh_problem_codes(diagnostics):
     checks = (
         (not diagnostics["isWatertight"], "OPEN_MESH"),
         (not diagnostics["isManifold"], "NON_MANIFOLD"),
-        (diagnostics["hasSelfIntersection"], "SELF_INTERSECTION"),
+        (diagnostics["hasSelfIntersection"] is True, "SELF_INTERSECTION"),
         (not diagnostics["isWindingConsistent"], "INCONSISTENT_WINDING"),
         (diagnostics["degenerateFaceCount"] > 0, "DEGENERATE_FACES"),
         (diagnostics["duplicateFaceCount"] > 0, "DUPLICATE_FACES"),

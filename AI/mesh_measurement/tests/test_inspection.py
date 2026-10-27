@@ -148,6 +148,7 @@ class InspectionTests(unittest.TestCase):
         self.assertEqual(baseline, settings_hash(settings, limits))
         values = dict(
             repair=False,
+            self_intersection_max_triangles=10_000,
             overhang_angle_deg=44,
             bottom_tolerance_mm=2e-6,
             repair_max_bbox_change_mm=2e-6,
@@ -166,6 +167,9 @@ class InspectionTests(unittest.TestCase):
     def test_invalid_settings_are_rejected(self):
         for values in (
             {"repair": 1},
+            {"self_intersection_max_triangles": 0},
+            {"self_intersection_max_triangles": True},
+            {"self_intersection_max_triangles": 1.5},
             {"overhang_angle_deg": 90},
             {"bottom_tolerance_mm": float("nan")},
             {"repair_max_bbox_change_mm": 0},

@@ -1,10 +1,6 @@
 """107 local analysis result; no job state, database, policy, or price mutation."""
 
 from dataclasses import asdict
-import hashlib
-from pathlib import Path
-
-
 from .inspection_settings import INSPECTOR_VERSION, InspectionSettings, settings_hash
 from .measurement import (
     Limits,
@@ -16,6 +12,7 @@ from .measurement import (
 from .mesh_diagnostics import diagnose_mesh, mesh_problem_codes
 from .mesh_repair import attempt_repair
 from .orientations import measure_orientations
+from .output_files import validate_output, write_output
 
 
 def _basic_preview(mesh, limits):
@@ -43,7 +40,7 @@ def _basic_preview(mesh, limits):
 
 def _inspect_geometry(geometry, unit, settings, limits):
     original, merged = normalize_geometry_mm(geometry, unit, limits)
-    diagnostics = diagnose_mesh(original)
+    diagnostics = diagnose_mesh(original, settings)
     problems = mesh_problem_codes(diagnostics)
     target = original
     repair_status = "NOT_NEEDED"
@@ -53,9 +50,9 @@ def _inspect_geometry(geometry, unit, settings, limits):
         "changes": None,
         "candidateDiagnostics": None,
     }
-    if problems:
+    if problems or diagnostics["hasSelfIntersection"] is None:
         candidate, report = attempt_repair(original, diagnostics, settings, limits)
-        repair_status = "FAILED" if candidate is None else "SUCCEEDED"
+        repair_status = _repair_status(candidate, report)
         if candidate is not None:
             target = candidate
     selected_diagnostics = (
@@ -63,14 +60,16 @@ def _inspect_geometry(geometry, unit, settings, limits):
     )
     basic = _basic_preview(target, limits)
     directions = []
-    if repair_status == "FAILED":
+    if repair_status is None:
+        basic.update(volumeMm3=None, volumeStatus="DIAGNOSTICS_INCOMPLETE")
+    elif repair_status == "FAILED":
         basic.update(volumeMm3=None, volumeStatus="REPAIR_FAILED")
     else:
         directions = measure_orientations(target, settings)
     result = {
-        "schemaVersion": "mesh-inspection-v1",
+        "schemaVersion": "mesh-inspection-v2",
         "analyzerVersion": INSPECTOR_VERSION,
-        "status": "MESH_ANALYZED",
+        "status": "MESH_INCOMPLETE" if repair_status is None else "MESH_ANALYZED",
         "inputUnit": unit,
         "settingsHash": settings_hash(settings, limits),
         "settings": asdict(settings),
@@ -78,6 +77,8 @@ def _inspect_geometry(geometry, unit, settings, limits):
         "quoteReady": False,
         "measuredTarget": "REPAIRED" if repair_status == "SUCCEEDED" else "ORIGINAL",
         "repairStatus": repair_status,
+        "diagnosticsComplete": repair_status is not None,
+        "incompleteMeasurements": report.get("incompleteMeasurements", []),
         "repairAttempt": report,
         **{
             key: diagnostics[key]
@@ -102,45 +103,24 @@ def _inspect_geometry(geometry, unit, settings, limits):
     return result, target
 
 
+def _repair_status(candidate, report):
+    if report.get("incompleteMeasurements"):
+        return None
+    return "FAILED" if candidate is None else "SUCCEEDED"
+
+
 def inspect_geometry(geometry, unit, settings=InspectionSettings(), limits=Limits()):
     """In-memory result only; use inspect_file to also create the required output."""
     result, _ = _inspect_geometry(geometry, unit, settings, limits)
     return result
 
 
-def _write_output(mesh, destination):
-    """Exclusive OBJ write, preserving float64 coordinates with 17 significant digits."""
-    output = Path(destination)
-    if output.suffix.lower() != ".obj":
-        raise MeasurementError("OUTPUT_FORMAT_REQUIRED_OBJ")
-    try:
-        with output.open("x", encoding="ascii", newline="\n") as stream:
-            stream.write("# normalized MM; geometry only\n")
-            for point in mesh.vertices:
-                stream.write(
-                    "v " + " ".join(format(float(v), ".17g") for v in point) + "\n"
-                )
-            for face in mesh.faces:
-                stream.write("f " + " ".join(str(int(i) + 1) for i in face) + "\n")
-    except FileExistsError as exc:
-        raise MeasurementError("OUTPUT_ALREADY_EXISTS") from exc
-    except OSError as exc:
-        raise MeasurementError("OUTPUT_WRITE_ERROR") from exc
-    digest = hashlib.sha256()
-    with output.open("rb") as stream:
-        for block in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(block)
-    return {
-        "fileName": output.name,
-        "format": "OBJ",
-        "unit": "MM",
-        "sha256": digest.hexdigest(),
-    }
-
-
 def inspect_file(
     path, unit, output_path=None, settings=InspectionSettings(), limits=Limits()
 ):
+    validate_output(path, output_path)
+    if unit == "INCH" and output_path is None:
+        raise MeasurementError("OUTPUT_REQUIRED")
     geometry, metadata = load_geometry_file(path, unit, limits)
     result, target = _inspect_geometry(geometry, unit, settings, limits)
     result["sourceSha256"] = metadata.pop("sourceSha256")
@@ -148,7 +128,5 @@ def inspect_file(
     if result["outputRequired"]:
         if output_path is None:
             raise MeasurementError("OUTPUT_REQUIRED")
-        if Path(output_path).resolve() == Path(path).resolve():
-            raise MeasurementError("OUTPUT_IS_SOURCE")
-        result["outputArtifact"] = _write_output(target, output_path)
+        result["outputArtifact"] = write_output(target, output_path)
     return result

@@ -7,12 +7,13 @@ import math
 
 from .measurement import Limits
 
-INSPECTOR_VERSION = "inspection-0.1.0"
+INSPECTOR_VERSION = "inspection-0.2.0"
 
 
 @dataclass(frozen=True)
 class InspectionSettings:
     repair: bool = True
+    self_intersection_max_triangles: int = 20_000
     overhang_angle_deg: float = 45.0
     bottom_tolerance_mm: float = 0.2
     repair_max_bbox_change_mm: float = 1e-6
@@ -22,6 +23,11 @@ class InspectionSettings:
     def __post_init__(self):
         if type(self.repair) is not bool:
             raise ValueError("repair must be boolean")
+        if (
+            type(self.self_intersection_max_triangles) is not int
+            or self.self_intersection_max_triangles <= 0
+        ):
+            raise ValueError("Intersection triangle limit must be a positive integer")
         values = asdict(self)
         values.pop("repair")
         if any(
@@ -46,7 +52,7 @@ def settings_hash(settings: InspectionSettings, limits: Limits):
         "analyzerVersion": INSPECTOR_VERSION,
         "settings": asdict(settings),
         "limits": asdict(limits),
-        "method": "o3d-0.19-topology-trimesh-5.2-small-holes-v1",
+        "method": "bounded-o3d-0.19-topology-trimesh-5.2-small-holes-v2",
         "overhangDenominator": "total-surface-area",
         "bottomExclusion": "face-centroid-height-band-v1-provisional",
         "outputFormat": "OBJ-17-significant-digits-mm",

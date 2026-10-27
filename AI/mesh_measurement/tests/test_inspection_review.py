@@ -1,0 +1,177 @@
+"""Regression of MR !79: bounded diagnostics, fail-clean output, dependency errors."""
+
+from contextlib import redirect_stdout
+import io
+import json
+from pathlib import Path
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import Mock, patch
+
+import networkx
+import numpy as np
+from scipy.spatial import QhullError
+import trimesh
+
+from mesh_measurement import MeasurementError
+from mesh_measurement.inspect_cli import main
+from mesh_measurement.inspection import inspect_file, inspect_geometry
+from mesh_measurement.inspection_settings import InspectionSettings
+from mesh_measurement.mesh_diagnostics import _intersection_check
+from mesh_measurement.output_files import write_output, _publish_new
+
+
+class ReviewRegressionTests(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.folder = Path(self.directory.name)
+        self.box = trimesh.creation.box(extents=[10, 20, 30])
+        self.source = self.folder / "source.stl"
+        self.source.write_bytes(self.box.export(file_type="stl"))
+        self.output = self.folder / "output.obj"
+
+    def assert_error(self, code, operation):
+        with self.assertRaises(MeasurementError) as caught:
+            operation()
+        self.assertEqual(caught.exception.code, code)
+
+    def test_triangle_limit_is_inclusive_and_does_not_call_backend_above_limit(self):
+        native = SimpleNamespace(is_self_intersecting=Mock(return_value=False))
+        settings = InspectionSettings(self_intersection_max_triangles=12)
+        result, check = _intersection_check(native, 12, settings)
+        self.assertIs(result, False)
+        self.assertEqual(check["state"], "MEASURED")
+        native.is_self_intersecting.assert_called_once()
+        native.is_self_intersecting.reset_mock()
+        result, check = _intersection_check(native, 13, settings)
+        self.assertIsNone(result)
+        self.assertEqual(check["state"], "NOT_RUN")
+        self.assertEqual(check["reasonCode"], "TRIANGLE_LIMIT_EXCEEDED")
+        native.is_self_intersecting.assert_not_called()
+
+    def test_unchecked_original_never_looks_like_no_repair_needed(self):
+        settings = InspectionSettings(self_intersection_max_triangles=11)
+        with patch("mesh_measurement.mesh_repair._repair_operations") as repair:
+            result = inspect_geometry(self.box, "MM", settings)
+        self.assertEqual(result["status"], "MESH_INCOMPLETE")
+        self.assertIsNone(result["repairStatus"])
+        self.assertIsNone(result["hasSelfIntersection"])
+        self.assertFalse(result["diagnosticsComplete"])
+        self.assertIsNone(result["volumeMm3"])
+        self.assertIsNone(result["overhangRatio"])
+        self.assertEqual(result["orientations"], [])
+        self.assertEqual(result["repairAttempt"]["operations"], [])
+        self.assertIn("hasSelfIntersection", result["incompleteMeasurements"])
+        repair.assert_not_called()
+
+    def test_unchecked_repair_candidate_is_not_selected_or_approved(self):
+        opened = self.box.copy()
+        opened.update_faces(np.arange(12) != 3)
+        result = inspect_geometry(
+            opened, "MM", InspectionSettings(self_intersection_max_triangles=11)
+        )
+        self.assertFalse(result["hasSelfIntersection"])
+        self.assertIsNone(
+            result["repairAttempt"]["candidateDiagnostics"]["hasSelfIntersection"]
+        )
+        self.assertIsNone(result["repairStatus"])
+        self.assertEqual(result["measuredTarget"], "ORIGINAL")
+        self.assertFalse(result["normalization"]["repairApplied"])
+        self.assertIn("repaired.hasSelfIntersection", result["incompleteMeasurements"])
+        self.assertIsNone(result["volumeMm3"])
+
+    def test_bad_output_is_rejected_before_expensive_analysis(self):
+        self.output.write_bytes(b"existing")
+        cases = [
+            (self.folder / "wrong.stl", "OUTPUT_FORMAT_REQUIRED_OBJ"),
+            (self.source, "OUTPUT_IS_SOURCE"),
+            (self.output, "OUTPUT_ALREADY_EXISTS"),
+            (self.folder / "missing/out.obj", "OUTPUT_WRITE_ERROR"),
+        ]
+        with patch("mesh_measurement.inspection.load_geometry_file") as load:
+            for destination, code in cases:
+                with self.subTest(code=code):
+                    self.assert_error(
+                        code, lambda: inspect_file(self.source, "INCH", destination)
+                    )
+            self.assert_error(
+                "OUTPUT_REQUIRED", lambda: inspect_file(self.source, "INCH")
+            )
+        load.assert_not_called()
+        self.assertEqual(self.output.read_bytes(), b"existing")
+
+    def test_mid_write_failure_cleans_temporary_and_allows_retry(self):
+        def broken_lines(mesh):
+            yield "# partial\n"
+            raise OSError("simulated full disk")
+
+        with patch("mesh_measurement.output_files._obj_lines", broken_lines):
+            self.assert_error(
+                "OUTPUT_WRITE_ERROR", lambda: write_output(self.box, self.output)
+            )
+        self.assertFalse(self.output.exists())
+        self.assertEqual(list(self.folder.glob(".*.tmp")), [])
+        artifact = write_output(self.box, self.output)
+        self.assertEqual(artifact["unit"], "MM")
+
+    def test_fsync_and_publish_failure_do_not_leave_final_files(self):
+        for name in ("os.fsync", "_publish_new"):
+            with self.subTest(operation=name):
+                with patch(
+                    "mesh_measurement.output_files." + name,
+                    side_effect=OSError("simulated failure"),
+                ):
+                    self.assert_error(
+                        "OUTPUT_WRITE_ERROR",
+                        lambda: write_output(self.box, self.output),
+                    )
+                self.assertFalse(self.output.exists())
+                self.assertEqual(list(self.folder.glob(".*.tmp")), [])
+
+    def test_competing_writer_is_not_overwritten_at_publication(self):
+        def competitor(source, destination):
+            Path(destination).write_bytes(b"another writer")
+            return _publish_new(source, destination)
+
+        with patch("mesh_measurement.output_files._publish_new", competitor):
+            self.assert_error(
+                "OUTPUT_ALREADY_EXISTS", lambda: write_output(self.box, self.output)
+            )
+        self.assertEqual(self.output.read_bytes(), b"another writer")
+        self.assertEqual(list(self.folder.glob(".*.tmp")), [])
+
+    def test_known_dependency_and_library_errors_have_json_exit_two(self):
+        self.box.update_faces(np.arange(12) != 3)
+        self.source.write_bytes(self.box.export(file_type="stl"))
+        exceptions = [
+            (ImportError("missing"), "REPAIR_DEPENDENCY_UNAVAILABLE"),
+            (networkx.NetworkXError("graph failed"), "REPAIR_EXECUTION_FAILED"),
+            (QhullError("qhull failed"), "REPAIR_EXECUTION_FAILED"),
+        ]
+        for exception, code in exceptions:
+            with self.subTest(exception=type(exception).__name__):
+                stream = io.StringIO()
+                with (
+                    patch(
+                        "mesh_measurement.mesh_repair._repair_operations",
+                        side_effect=exception,
+                    ),
+                    patch(
+                        "sys.argv",
+                        [
+                            "inspect_cli",
+                            str(self.source),
+                            "--unit",
+                            "MM",
+                            "--output",
+                            str(self.output),
+                        ],
+                    ),
+                    redirect_stdout(stream),
+                ):
+                    result = main()
+                self.assertEqual(result, 2)
+                self.assertEqual(json.loads(stream.getvalue())["error"]["code"], code)
+        self.assertFalse(self.output.exists())

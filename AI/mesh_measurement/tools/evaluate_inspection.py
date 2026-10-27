@@ -28,9 +28,10 @@ def check_result(result, row, source_sha, folder):
         "originalWatertightMatchesCsv": result["isWatertight"]
         == (row["is_watertight"] == "True"),
         "noQuoteApproval": result["quoteReady"] is False,
+        "diagnosticsComplete": result["diagnosticsComplete"] is True,
     }
     failed = result["repairStatus"] == "FAILED"
-    if failed:
+    if failed or not result["diagnosticsComplete"]:
         checks["failureWithholdsMeasurements"] = (
             result["volumeMm3"] is None
             and result["overhangRatio"] is None
@@ -146,7 +147,9 @@ def evaluate(archive_path, manifest_path):
         else None
     )
     report["repairStatusCounts"] = dict(
-        Counter(r.get("repairStatus", "ERROR") for r in report["results"])
+        Counter(
+            r.get("repairStatus", "ERROR") or "INCOMPLETE" for r in report["results"]
+        )
     )
     report["elapsedSeconds"] = time.perf_counter() - started
     return report
