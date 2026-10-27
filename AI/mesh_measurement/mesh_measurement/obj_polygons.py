@@ -2,11 +2,11 @@
 
 import numpy as np
 
-PLANAR_RELATIVE_TOLERANCE = 1e-8
+PLANAR_TOLERANCE_MM = 1e-4
 TURN_TOLERANCE = 1e-12
 
 
-def triangulate_polygon(points):
+def triangulate_polygon(points, scale_to_mm):
     """Return local indices, rejecting ambiguous boundaries without partial output."""
     points = np.asarray(points, dtype=np.float64)
     if len(np.unique(points, axis=0)) != len(points):
@@ -25,7 +25,9 @@ def triangulate_polygon(points):
     if length <= TURN_TOLERANCE:
         raise ValueError("Unreliable polygon plane")
     normal /= length
-    if np.max(np.abs(local @ normal)) > PLANAR_RELATIVE_TOLERANCE:
+    # Compare in normalized space, but keep the physical allowance fixed in mm.
+    tolerance = PLANAR_TOLERANCE_MM / scale_to_mm / scale / extent
+    if np.max(np.abs(local @ normal)) > tolerance:
         raise ValueError("Nonplanar polygon")
     projected = np.delete(local, np.argmax(np.abs(normal)), axis=1)
     edges = np.roll(projected, -1, axis=0) - projected

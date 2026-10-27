@@ -6,6 +6,7 @@ import tempfile
 import unittest
 
 import numpy as np
+import trimesh
 
 from mesh_measurement import Limits, MeasurementError, measure_file
 from mesh_measurement.measurement import _guard_stl
@@ -17,12 +18,12 @@ class ObjPolygonTests(unittest.TestCase):
         self.addCleanup(self.directory.cleanup)
         self.folder = Path(self.directory.name)
 
-    def measure(self, points, faces, limits=Limits()):
+    def measure(self, points, faces, limits=Limits(), unit="MM"):
         text = "\n".join("v " + " ".join(map(str, p)) for p in points)
         text += "\n" + "\n".join("f " + " ".join(map(str, f)) for f in faces) + "\n"
         path = self.folder / "shape.obj"
         path.write_text(text, encoding="utf-8")
-        return measure_file(path, "MM", limits)
+        return measure_file(path, unit, limits)
 
     def test_planar_quad_in_both_windings(self):
         points = [[0, 0, 0], [2, 0, 0], [2, 3, 0], [0, 3, 0]]
@@ -99,23 +100,106 @@ class ObjPolygonTests(unittest.TestCase):
                     self.measure(points, [face])
                 self.assertEqual(caught.exception.code, "OBJ_TRIANGULATION_REQUIRED")
 
-    def test_relative_plane_tolerance_is_independent_of_scale(self):
-        for scale in (0.001, 1, 1000):
-            for height, accepted in ((1e-10, True), (1e-5, False)):
-                points = (
-                    np.array([[0, 0, 0], [1, 0, 0], [1, 1, height], [0, 1, 0]]) * scale
+    def test_absolute_plane_tolerance_in_mm_and_inch_across_sizes(self):
+        for size in (0.001, 1, 1000):
+            for height, accepted in ((1e-4, True), (4e-4, False)):
+                points = np.array(
+                    [[0, 0, 0], [size, 0, 0], [size, size, height], [0, size, 0]]
                 )
-                with self.subTest(scale=scale, height=height):
-                    if accepted:
-                        self.assertEqual(
-                            self.measure(points, [[1, 2, 3, 4]])["triangleCount"], 2
-                        )
-                    else:
-                        with self.assertRaises(MeasurementError) as caught:
-                            self.measure(points, [[1, 2, 3, 4]])
-                        self.assertEqual(
-                            caught.exception.code, "OBJ_TRIANGULATION_REQUIRED"
-                        )
+                for unit, scale in (("MM", 1), ("INCH", 25.4)):
+                    with self.subTest(size=size, height=height, unit=unit):
+                        self.check_plane_result(points / scale, unit, accepted)
+
+    def check_plane_result(self, points, unit, accepted):
+        if accepted:
+            self.assertEqual(
+                self.measure(points, [[1, 2, 3, 4]], unit=unit)["triangleCount"], 2
+            )
+        else:
+            with self.assertRaises(MeasurementError) as caught:
+                self.measure(points, [[1, 2, 3, 4]], unit=unit)
+            self.assertEqual(caught.exception.code, "OBJ_TRIANGULATION_REQUIRED")
+
+    def test_same_numeric_warp_is_scaled_before_plane_decision(self):
+        points = [[0, 0, 0], [1, 0, 0], [1, 1, 1e-5], [0, 1, 0]]
+        self.check_plane_result(points, "MM", True)
+        self.check_plane_result(points, "INCH", False)
+
+    def test_six_decimal_tilted_quad_roundoff_and_real_warp(self):
+        rng = np.random.default_rng(104)
+        rotation = trimesh.transformations.euler_matrix(*rng.uniform(-2, 2, 3))[:3, :3]
+        points = np.array([[0, 0, 0], [2, 0, 0], [2, 3, 0], [0, 3, 0]]) @ rotation.T
+        points += rng.uniform(-1, 1, 3)
+        for unit, scale in (("MM", 1), ("INCH", 25.4)):
+            with self.subTest(unit=unit):
+                rounded = np.round(points / scale, 6)
+                result = self.measure(rounded, [[1, 2, 3, 4]], unit=unit)
+                self.assertAlmostEqual(result["surfaceAreaMm2"], 6, delta=0.0002)
+                self.assertEqual(result["normalization"]["objPolygonsTriangulated"], 1)
+                self.assertFalse(result["normalization"]["repairApplied"])
+                self.assertFalse(result["quoteReady"])
+                rounded[2] += rotation[:, 2] * 0.1 / scale
+                self.check_plane_result(rounded, unit, False)
+
+    def test_six_decimal_uv_sphere_quads(self):
+        angles = np.arange(32) * 2 * np.pi / 32
+        rings = [
+            np.column_stack(
+                (
+                    np.sin(phi) * np.cos(angles),
+                    np.sin(phi) * np.sin(angles),
+                    np.full(32, np.cos(phi)),
+                )
+            )
+            for phi in np.arange(1, 16) * np.pi / 16
+        ]
+        points = np.vstack(([[0, 0, 1]], *rings, [[0, 0, -1]]))
+        faces = [[1, 2 + j, 2 + (j + 1) % 32] for j in range(32)]
+        faces += [
+            [
+                2 + ring * 32 + j,
+                2 + ring * 32 + (j + 1) % 32,
+                2 + (ring + 1) * 32 + (j + 1) % 32,
+                2 + (ring + 1) * 32 + j,
+            ]
+            for ring in range(14)
+            for j in range(32)
+        ]
+        faces += [
+            [len(points), 2 + 14 * 32 + (j + 1) % 32, 2 + 14 * 32 + j]
+            for j in range(32)
+        ]
+        for radius in (2, 10):
+            with self.subTest(radius=radius):
+                reference = self.measure(points * radius, faces)
+                result = self.measure(np.round(points * radius, 6), faces)
+                self.assertEqual(
+                    result["normalization"]["objPolygonsTriangulated"], 448
+                )
+                self.assertAlmostEqual(
+                    result["surfaceAreaMm2"] / reference["surfaceAreaMm2"], 1, places=5
+                )
+
+    def test_six_decimal_frustum_quads(self):
+        angles = np.arange(64) * 2 * np.pi / 64
+        points = np.vstack(
+            [
+                np.column_stack(
+                    (radius * np.cos(angles), radius * np.sin(angles), np.full(64, z))
+                )
+                for radius, z in ((2, 0), (1, 3))
+            ]
+        )
+        faces = [
+            [j + 1, (j + 1) % 64 + 1, (j + 1) % 64 + 65, j + 65] for j in range(64)
+        ]
+        faces += [list(range(64, 0, -1)), list(range(65, 129))]
+        result = self.measure(np.round(points, 6), faces)
+        reference = self.measure(points, faces)
+        self.assertEqual(result["normalization"]["objPolygonsTriangulated"], 66)
+        self.assertAlmostEqual(
+            result["surfaceAreaMm2"] / reference["surfaceAreaMm2"], 1, places=5
+        )
 
     def test_triangulated_faces_count_toward_limits(self):
         with self.assertRaises(MeasurementError) as caught:

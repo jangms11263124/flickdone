@@ -5795,8 +5795,8 @@
       "passed": true
     }
   ],
-  "analyzerVersion": "basic-0.2.0",
-  "runAt": "2026-10-26T06:37:00.085398+00:00",
+  "analyzerVersion": "basic-0.2.1",
+  "runAt": "2026-10-27T00:11:38.157403+00:00",
   "dependencyVersions": {
     "trimesh": "5.2.0",
     "numpy": "2.3.4"
@@ -5805,8 +5805,8 @@
     "__init__.py": "57e260c0fa5a7e094e32b29d502f9fce5e178ea8c131b50ff5f6791421622c75",
     "__main__.py": "18914491036a137288d1d9d9d2fbcc68cc31a05f1641dd79aa2212f5f1be0355",
     "dataset_evaluation.py": "124d5616897cd37f9299d75be4370111dc7a62e150c662e23b7739a2d9479703",
-    "measurement.py": "d5e76952aab82a1ab76ba88c14af4e8e0dd8bced071fa25fd43f8fbc8eca5b0c",
-    "obj_polygons.py": "010e59993da92ad698d9b6f94948756a68fe3f903022642037f627116665a885"
+    "measurement.py": "b7abf943211c339b484fa309f7e4b0ecf6138440566baa6209d00bc45e6b4811",
+    "obj_polygons.py": "3c10e781188711c6a7cab205f11cc7858e369e3f3511a9b2f1d01de44d961f1b"
   },
   "archiveSha256": "a0dc87cdac2c5e9723fa3c44324c65b4ccdc8561b37dbda92168092f9e840d4e",
   "manifestSha256": "c77d834328fd3b9ea024906725552535bd9e82b203ab4552bf1f55775f94eb3f",

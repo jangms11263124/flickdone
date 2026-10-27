@@ -1,6 +1,7 @@
 """Known shapes and counterexamples, independent of manufacturing policies."""
 
 import json
+import hashlib
 from pathlib import Path
 import struct
 import subprocess
@@ -187,6 +188,30 @@ class MeasurementTests(unittest.TestCase):
     def test_ascii_stl_truncation(self):
         data = self.box.export(file_type="stl_ascii").replace("endfacet", "", 1)
         self.assert_error("PARSE_ERROR", lambda: measure_file(self.save(data), "MM"))
+
+    def test_ascii_stl_cp949_names_are_opaque_and_original_is_preserved(self):
+        rows = self.box.export(file_type="stl_ascii").splitlines()
+        body = "\n".join(rows[1:-1]).encode("ascii")
+        name = "부품 이름 facet vertex".encode("cp949")
+        data = b"solid " + name + b"\n" + body + b"\nendsolid " + name + b"\n"
+        path = self.save(data)
+        result = measure_file(path, "MM")
+        self.assertAlmostEqual(result["volumeMm3"], 6000)
+        self.assertAlmostEqual(result["surfaceAreaMm2"], 2200)
+        self.assertEqual(result["sourceSha256"], hashlib.sha256(data).hexdigest())
+        self.assertEqual(path.read_bytes(), data)
+
+    def test_ascii_stl_non_ascii_geometry_is_not_silently_ignored(self):
+        data = self.box.export(file_type="stl_ascii").encode("ascii")
+        for contents in (
+            data.replace(b"vertex ", b"vertex \xff", 1),
+            data.replace(b"facet normal", b"facet \xffnormal", 1),
+            data.replace(b"solid", b"sol\xffid", 1),
+        ):
+            with self.subTest(contents=contents[:30]):
+                self.assert_error(
+                    "PARSE_ERROR", lambda: measure_file(self.save(contents), "MM")
+                )
 
     def test_binary_header_starting_solid(self):
         data = bytearray(self.box.export(file_type="stl"))

@@ -11,7 +11,7 @@ import trimesh
 
 from .obj_polygons import triangulate_polygon
 
-ANALYZER_VERSION = "basic-0.2.0"
+ANALYZER_VERSION = "basic-0.2.1"
 MAX_FILE_BYTES = 100 * 1024 * 1024
 MAX_BINARY_TRIANGLES = (MAX_FILE_BYTES - 84) // 50
 
@@ -64,19 +64,26 @@ def _guard_stl(data: bytes, limits: Limits):
         if not np.isfinite(records["vertices"]).all():
             raise MeasurementError("NON_FINITE_GEOMETRY")
         return data[:expected_length], len(data) - expected_length
-    _guard_ascii_stl(data, limits)
-    return data, 0
+    return _guard_ascii_stl(data, limits), 0
 
 
 def _guard_ascii_stl(data, limits):
+    lines = [
+        line.strip()
+        for line in data.removeprefix(b"\xef\xbb\xbf").splitlines()
+        if line.strip()
+    ]
+    if (
+        not lines
+        or lines[0].split(None, 1)[0] != b"solid"
+        or lines[-1].split(None, 1)[0] != b"endsolid"
+    ):
+        raise MeasurementError("PARSE_ERROR")
+    # Names are opaque bytes; geometry and structural tokens remain strict ASCII.
     try:
-        lines = data.decode("utf-8-sig").splitlines()
+        body = [line.decode("ascii").split() for line in lines[1:-1]]
     except UnicodeDecodeError as exc:
         raise MeasurementError("PARSE_ERROR") from exc
-    tokens = [line.split() for line in lines if line.strip()]
-    if not tokens or tokens[0][0] != "solid" or tokens[-1][0] != "endsolid":
-        raise MeasurementError("PARSE_ERROR")
-    body = tokens[1:-1]
     if not body:
         raise MeasurementError("EMPTY_MESH")
     if len(body) % 7:
@@ -85,6 +92,7 @@ def _guard_ascii_stl(data, limits):
         raise MeasurementError("MESH_LIMIT_EXCEEDED")
     for offset in range(0, len(body), 7):
         _guard_facet(body[offset : offset + 7])
+    return b"solid\n" + b"\n".join(lines[1:-1]) + b"\nendsolid\n"
 
 
 def _guard_facet(facet):
@@ -111,7 +119,7 @@ def _finite_numbers(values):
         raise MeasurementError("NON_FINITE_GEOMETRY")
 
 
-def _guard_obj(data: bytes, limits: Limits):
+def _guard_obj(data: bytes, limits: Limits, scale_to_mm):
     try:
         text = data.decode("utf-8-sig")
     except UnicodeDecodeError as exc:
@@ -137,7 +145,7 @@ def _guard_obj(data: bytes, limits: Limits):
             raise MeasurementError("MESH_LIMIT_EXCEEDED")
     if not vertices or not triangles:
         raise MeasurementError("EMPTY_MESH")
-    records, polygons = _guard_obj_indices(faces, positions, records)
+    records, polygons = _guard_obj_indices(faces, positions, records, scale_to_mm)
     payload = ("\n".join(" ".join(record) for record in records) + "\n").encode("utf-8")
     return payload, polygons
 
@@ -156,7 +164,7 @@ def _guard_obj_record(kind, values):
         raise MeasurementError("UNSUPPORTED_OBJ_RECORD")
 
 
-def _guard_obj_indices(faces, positions, records):
+def _guard_obj_indices(faces, positions, records, scale_to_mm):
     replacements = {}
     polygons = 0
     for seen_vertices, values, record_index in faces:
@@ -166,7 +174,9 @@ def _guard_obj_indices(faces, positions, records):
         if len(indices) == 3:
             replacements[record_index] = [["f", *indices]]
         else:
-            replacements[record_index] = _triangulate_obj_indices(indices, positions)
+            replacements[record_index] = _triangulate_obj_indices(
+                indices, positions, scale_to_mm
+            )
             polygons += 1
     return [
         part
@@ -188,9 +198,11 @@ def _resolve_obj_indices(values, seen_vertices, total_vertices):
     return indices
 
 
-def _triangulate_obj_indices(indices, positions):
+def _triangulate_obj_indices(indices, positions, scale_to_mm):
     try:
-        triangles = triangulate_polygon([positions[int(i) - 1] for i in indices])
+        triangles = triangulate_polygon(
+            [positions[int(i) - 1] for i in indices], scale_to_mm
+        )
     except ValueError as exc:
         raise MeasurementError("OBJ_TRIANGULATION_REQUIRED") from exc
     return [["f", *(indices[index] for index in face)] for face in triangles]
@@ -198,7 +210,7 @@ def _triangulate_obj_indices(indices, positions):
 
 def measure_file(path: str | Path, unit: str, limits: Limits = Limits()) -> dict:
     """Read only an explicitly provided local STL/OBJ, never referenced assets."""
-    _unit_scale(unit)
+    scale_to_mm = _unit_scale(unit)
     source = Path(path)
     file_type = source.suffix.lower().removeprefix(".")
     if file_type not in {"stl", "obj"}:
@@ -218,7 +230,7 @@ def measure_file(path: str | Path, unit: str, limits: Limits = Limits()) -> dict
     if file_type == "stl":
         load_data, trailing_bytes = _guard_stl(data, limits)
     else:
-        load_data, polygons = _guard_obj(data, limits)
+        load_data, polygons = _guard_obj(data, limits, scale_to_mm)
     try:
         # BytesIO + no resolver + skip_materials prevents OBJ MTL/texture reads.
         scene = trimesh.load_scene(
