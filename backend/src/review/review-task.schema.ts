@@ -14,6 +14,7 @@ import {
   reviewTaskStatus,
   revisionCreatedByType,
 } from '../db/schema';
+import { itemOptions } from '../quotes/quote.schema';
 
 /** 검토 큐 요청·응답 형식 (docs/api.md 6장). 응답 스키마는 문서용이자 e2e에서 실제 응답 확인용 */
 const note = z.string().trim().min(1).max(2000);
@@ -35,6 +36,39 @@ export const rejectBodySchema = z.strictObject({
   reason: note.describe('반려 사유'),
   note: note.optional(),
 });
+/** 품목 조정 (ERD 4.15). 목록에 없는 품목은 현재 옵션으로 다시 계산 */
+export const adjustBodySchema = z.strictObject({
+  items: z
+    .array(
+      z.strictObject({
+        itemNo: z.int().min(1).max(99),
+        options: itemOptions
+          .omit({ itemNo: true })
+          .optional()
+          .describe('재질·수량·후공정 전체. 레이어 두께는 생략하면 기본값'),
+        unitPrice: z
+          .int()
+          .min(1)
+          .max(2_147_483_647)
+          .optional()
+          .describe('최종 개당 단가 → MANUAL (수량 할인 없음)'),
+        leadTimeBusinessDays: z
+          .int()
+          .min(1)
+          .max(365)
+          .optional()
+          .describe('납기(영업일). 계산하지 못한 품목만'),
+        orientation: z
+          .enum(orientation.enumValues)
+          .optional()
+          .describe('출력 방향. 계산하지 못한 품목만'),
+      }),
+    )
+    .max(99),
+  reason: note.describe('조정 사유 (고객 이메일에 나감)'),
+  note: note.optional().describe('운영자 메모 (고객에게 보이지 않음)'),
+});
+export type AdjustInput = z.infer<typeof adjustBodySchema>;
 
 const reason = z.strictObject({
   code: z.string(),
@@ -196,6 +230,6 @@ export const reviewResolutionResponseSchema = z.strictObject({
   quote: z.strictObject({
     quoteNo: z.string(),
     status: z.enum(quoteStatus.enumValues),
-    expiresAt: datetime.nullable().describe('승인이면 지금 + 유효기간'),
+    expiresAt: datetime.nullable().describe('승인·조정이면 지금 + 유효기간'),
   }),
 });

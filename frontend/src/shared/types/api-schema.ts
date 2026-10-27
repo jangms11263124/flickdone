@@ -582,6 +582,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/admin/review-tasks/{taskId}/adjust': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['ReviewTasksController_adjust'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/admin/review-tasks/{taskId}/reject': {
     parameters: {
       query?: never;
@@ -592,6 +608,125 @@ export interface paths {
     get?: never;
     put?: never;
     post: operations['ReviewTasksController_reject'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/quotes': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** 내 견적 목록 (비회원은 현재 세션의 견적) */
+    get: operations['QuotesController_list'];
+    put?: never;
+    /** AI 접수용 DRAFT 견적 생성 (가격 계산은 후속 모듈) */
+    post: operations['QuoteIntakeController_create'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/quotes/{quoteNo}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** 접수 옵션 또는 현재 확정 리비전의 가격·DFM 조회 */
+    get: operations['QuotesController_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** 접수 메모·공통 납기 수정 (사양서 교체는 F1-04에서 연결) */
+    patch: operations['QuoteIntakeController_patchCommon'];
+    trace?: never;
+  };
+  '/api/v1/quotes/{quoteNo}/estimate': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** DFM·RAG·현재 정책으로 전체 견적 미리보기 (리비전 저장 없음) */
+    post: operations['QuotesController_estimate'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/quotes/{quoteNo}/finalize': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** 견적 확정·리비전 저장 또는 운영자 검토 분기 */
+    post: operations['QuotesController_finalize'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/quotes/{quoteNo}/items': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['QuoteIntakeController_add'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/quotes/{quoteNo}/items/{itemNo}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch: operations['QuoteIntakeController_patch'];
+    trace?: never;
+  };
+  '/api/v1/quotes/{quoteNo}/interpret': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** AI 제안만 반환. 고객 PATCH 전에는 품목 옵션을 저장하지 않음 */
+    post: operations['QuoteIntakeController_interpret'];
     delete?: never;
     options?: never;
     head?: never;
@@ -660,125 +795,6 @@ export interface paths {
     options?: never;
     head?: never;
     patch: operations['AdminUsersController_update'];
-    trace?: never;
-  };
-  '/api/v1/quotes': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** 내 견적 목록 (비회원은 현재 세션의 견적) */
-    get: operations['QuotesController_list'];
-    put?: never;
-    /** AI 접수용 DRAFT 견적 생성 (가격 계산은 후속 모듈) */
-    post: operations['QuoteIntakeController_create'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/quotes/{quoteNo}/items': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: operations['QuoteIntakeController_add'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/quotes/{quoteNo}/items/{itemNo}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch: operations['QuoteIntakeController_patch'];
-    trace?: never;
-  };
-  '/api/v1/quotes/{quoteNo}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** 접수 옵션 또는 현재 확정 리비전의 가격·DFM 조회 */
-    get: operations['QuotesController_get'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    /** 접수 메모·공통 납기 수정 (사양서 교체는 F1-04에서 연결) */
-    patch: operations['QuoteIntakeController_patchCommon'];
-    trace?: never;
-  };
-  '/api/v1/quotes/{quoteNo}/interpret': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** AI 제안만 반환. 고객 PATCH 전에는 품목 옵션을 저장하지 않음 */
-    post: operations['QuoteIntakeController_interpret'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/quotes/{quoteNo}/estimate': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** DFM·RAG·현재 정책으로 전체 견적 미리보기 (리비전 저장 없음) */
-    post: operations['QuotesController_estimate'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/quotes/{quoteNo}/finalize': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** 견적 확정·리비전 저장 또는 운영자 검토 분기 */
-    post: operations['QuotesController_finalize'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
     trace?: never;
   };
 }
@@ -6329,7 +6345,7 @@ export interface operations {
                 | 'EXPIRED';
               /**
                * Format: date-time
-               * @description 승인이면 지금 + 유효기간
+               * @description 승인·조정이면 지금 + 유효기간
                */
               expiresAt: string | null;
             };
@@ -6457,6 +6473,212 @@ export interface operations {
       };
     };
   };
+  ReviewTasksController_adjust: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        taskId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          items: {
+            itemNo: number;
+            /** @description 재질·수량·후공정 전체. 레이어 두께는 생략하면 기본값 */
+            options?: {
+              materialCode: string;
+              quantity: number;
+              finishCodes: string[];
+              layerHeightMm?: number;
+            };
+            /** @description 최종 개당 단가 → MANUAL (수량 할인 없음) */
+            unitPrice?: number;
+            /** @description 납기(영업일). 계산하지 못한 품목만 */
+            leadTimeBusinessDays?: number;
+            /**
+             * @description 출력 방향. 계산하지 못한 품목만
+             * @enum {string}
+             */
+            orientation?: 'ORIGINAL' | 'X_UP' | 'Y_UP';
+          }[];
+          /** @description 조정 사유 (고객 이메일에 나감) */
+          reason: string;
+          /** @description 운영자 메모 (고객에게 보이지 않음) */
+          note?: string;
+        };
+      };
+    };
+    responses: {
+      /** @description 조정 → 운영자 리비전 1개 + 견적 QUOTED, 유효기간 새로 시작. 목록에 없는 품목은 현재 옵션으로 다시 계산 */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            taskId: string;
+            /** @enum {string} */
+            status: 'OPEN' | 'APPROVED' | 'ADJUSTED' | 'REJECTED';
+            quote: {
+              quoteNo: string;
+              /** @enum {string} */
+              status:
+                | 'DRAFT'
+                | 'IN_REVIEW'
+                | 'QUOTED'
+                | 'ACCEPTED'
+                | 'REJECTED'
+                | 'EXPIRED';
+              /**
+               * Format: date-time
+               * @description 승인·조정이면 지금 + 유효기간
+               */
+              expiresAt: string | null;
+            };
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED (품목 번호·옵션·수동 입력, details.itemNo) · MATERIAL_FINISH_INCOMPATIBLE */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description REVIEW_ALREADY_RESOLVED · QUOTE_NOT_READY (분석 중, details.itemNos) · UNIT_CONVERSION_REQUIRED (details.itemNo) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FILE_DELETED (details.itemNo) */
+      410: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FILE_INVALID (details.itemNo) */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description POLICY_UNAVAILABLE */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
   ReviewTasksController_reject: {
     parameters: {
       query?: never;
@@ -6498,7 +6720,7 @@ export interface operations {
                 | 'EXPIRED';
               /**
                * Format: date-time
-               * @description 승인이면 지금 + 유효기간
+               * @description 승인·조정이면 지금 + 유효기간
                */
               expiresAt: string | null;
             };
@@ -6592,428 +6814,6 @@ export interface operations {
       };
     };
   };
-  AdminUsersController_list: {
-    parameters: {
-      query?: {
-        size?: number;
-        page?: number;
-        status?: 'INVITED' | 'ACTIVE' | 'DISABLED';
-        role?: 'CUSTOMER' | 'OPERATOR' | 'ADMIN';
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description 사용자 목록 (탈퇴 계정 제외, 최신순) */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': {
-            items: {
-              publicId: string;
-              email: string;
-              name: string | null;
-              /** @enum {string} */
-              role: 'CUSTOMER' | 'OPERATOR' | 'ADMIN';
-              /** @enum {string} */
-              status: 'INVITED' | 'ACTIVE' | 'DISABLED';
-              /** Format: date-time */
-              createdAt: string;
-            }[];
-            page: number;
-            size: number;
-            total: number;
-          };
-        };
-      };
-      /** @description VALIDATION_FAILED */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': {
-            error: {
-              code: string;
-              message: string;
-              details: {
-                [key: string]: unknown;
-              };
-            };
-          };
-        };
-      };
-      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': {
-            error: {
-              code: string;
-              message: string;
-              details: {
-                [key: string]: unknown;
-              };
-            };
-          };
-        };
-      };
-      /** @description FORBIDDEN */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': {
-            error: {
-              code: string;
-              message: string;
-              details: {
-                [key: string]: unknown;
-              };
-            };
-          };
-        };
-      };
-    };
-  };
-  AdminUsersController_invite: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': {
-          /** Format: email */
-          email: string;
-          name?: string;
-          /**
-           * @default OPERATOR
-           * @enum {string}
-           */
-          role?: 'OPERATOR' | 'ADMIN';
-        };
-      };
-    };
-    responses: {
-      /** @description INVITED 계정 생성 + 초대 메일 (링크 7일). 메일 발송이 실패해도 201 → 재초대 */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': {
-            publicId: string;
-            email: string;
-            name: string | null;
-            /** @enum {string} */
-            role: 'CUSTOMER' | 'OPERATOR' | 'ADMIN';
-            /** @enum {string} */
-            status: 'INVITED' | 'ACTIVE' | 'DISABLED';
-            /** Format: date-time */
-            createdAt: string;
-          };
-        };
-      };
-      /** @description VALIDATION_FAILED */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': {
-            error: {
-              code: string;
-              message: string;
-              details: {
-                [key: string]: unknown;
-              };
-            };
-          };
-        };
-      };
-      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': {
-            error: {
-              code: string;
-              message: string;
-              details: {
-                [key: string]: unknown;
-              };
-            };
-          };
-        };
-      };
-      /** @description FORBIDDEN */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': {
-            error: {
-              code: string;
-              message: string;
-              details: {
-                [key: string]: unknown;
-              };
-            };
-          };
-        };
-      };
-      /** @description EMAIL_ALREADY_EXISTS */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': {
-            error: {
-              code: string;
-              message: string;
-              details: {
-                [key: string]: unknown;
-              };
-            };
-          };
-        };
-      };
-    };
-  };
-  AdminUsersController_reinvite: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        userId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description 이전 링크 폐기 + 새 초대 메일 */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': {
-            error: {
-              code: string;
-              message: string;
-              details: {
-                [key: string]: unknown;
-              };
-            };
-          };
-        };
-      };
-      /** @description FORBIDDEN */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': {
-            error: {
-              code: string;
-              message: string;
-              details: {
-                [key: string]: unknown;
-              };
-            };
-          };
-        };
-      };
-      /** @description NOT_FOUND */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': {
-            error: {
-              code: string;
-              message: string;
-              details: {
-                [key: string]: unknown;
-              };
-            };
-          };
-        };
-      };
-      /** @description INVALID_STATUS_TRANSITION */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': {
-            error: {
-              code: string;
-              message: string;
-              details: {
-                [key: string]: unknown;
-              };
-            };
-          };
-        };
-      };
-    };
-  };
-  AdminUsersController_update: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        userId: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': {
-          /**
-           * @description OPERATOR ↔ ADMIN만. 고객 ↔ 직원은 409
-           * @enum {string}
-           */
-          role?: 'CUSTOMER' | 'OPERATOR' | 'ADMIN';
-          /**
-           * @description ACTIVE = 재활성화 (비밀번호 없는 초대 계정은 INVITED로)
-           * @enum {string}
-           */
-          status?: 'ACTIVE' | 'DISABLED';
-        };
-      };
-    };
-    responses: {
-      /** @description 바뀌면 대상의 토큰이 모두 무효 → 다음 요청부터 반영 (수락 전 계정의 역할만 바꾸면 초대 링크는 유지). 같은 값이면 그대로 */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': {
-            publicId: string;
-            email: string;
-            name: string | null;
-            /** @enum {string} */
-            role: 'CUSTOMER' | 'OPERATOR' | 'ADMIN';
-            /** @enum {string} */
-            status: 'INVITED' | 'ACTIVE' | 'DISABLED';
-            /** Format: date-time */
-            createdAt: string;
-          };
-        };
-      };
-      /** @description VALIDATION_FAILED */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': {
-            error: {
-              code: string;
-              message: string;
-              details: {
-                [key: string]: unknown;
-              };
-            };
-          };
-        };
-      };
-      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': {
-            error: {
-              code: string;
-              message: string;
-              details: {
-                [key: string]: unknown;
-              };
-            };
-          };
-        };
-      };
-      /** @description FORBIDDEN */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': {
-            error: {
-              code: string;
-              message: string;
-              details: {
-                [key: string]: unknown;
-              };
-            };
-          };
-        };
-      };
-      /** @description NOT_FOUND */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': {
-            error: {
-              code: string;
-              message: string;
-              details: {
-                [key: string]: unknown;
-              };
-            };
-          };
-        };
-      };
-      /** @description ROLE_CHANGE_NOT_ALLOWED · INVALID_STATUS_TRANSITION · LAST_ADMIN (자기 자신) */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': {
-            error: {
-              code: string;
-              message: string;
-              details: {
-                [key: string]: unknown;
-              };
-            };
-          };
-        };
-      };
-    };
-  };
   QuotesController_list: {
     parameters: {
       query?: {
@@ -7029,7 +6829,7 @@ export interface operations {
         page?: number;
       };
       header?: {
-        /** @description 비회원 세션은 XMLHttpRequest 필수 */
+        /** @description 비회원 세션(쿠키)이면 필수, 비어 있지 않은 값 */
         'X-Requested-With'?: string;
       };
       path?: never;
@@ -7155,102 +6955,6 @@ export interface operations {
     };
     responses: {
       201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': {
-            quoteNo: string;
-            status: string;
-            requestText: string | null;
-            customerNote: string | null;
-            /** Format: date */
-            requestedDueDate: string | null;
-            needsReview: boolean;
-            baseVersion: string;
-            items: {
-              itemNo: number;
-              file: {
-                fileId: string;
-                name: string;
-              };
-              options: {
-                materialCode: string | null;
-                quantity: number | null;
-                finishCodes: string[];
-                layerHeightMm: number | null;
-              };
-            }[];
-          };
-        };
-      };
-    };
-  };
-  QuoteIntakeController_add: {
-    parameters: {
-      query?: never;
-      header?: {
-        /** @description 비회원 세션 사용 시 XMLHttpRequest 필수 */
-        'X-Requested-With'?: string;
-      };
-      path: {
-        quoteNo: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': {
-          materialCode?: string | null;
-          quantity?: number | null;
-          finishCodes?: string[];
-          layerHeightMm?: number | null;
-          requestedMaterialText?: string | null;
-          requestedFinishText?: string | null;
-          fileId: string;
-        };
-      };
-    };
-    responses: {
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': {
-            itemNo: number;
-          };
-        };
-      };
-    };
-  };
-  QuoteIntakeController_patch: {
-    parameters: {
-      query?: never;
-      header?: {
-        /** @description 비회원 세션 사용 시 XMLHttpRequest 필수 */
-        'X-Requested-With'?: string;
-      };
-      path: {
-        quoteNo: string;
-        itemNo: number;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': {
-          materialCode?: string | null;
-          quantity?: number | null;
-          finishCodes?: string[];
-          layerHeightMm?: number | null;
-          requestedMaterialText?: string | null;
-          requestedFinishText?: string | null;
-        };
-      };
-    };
-    responses: {
-      200: {
         headers: {
           [name: string]: unknown;
         };
@@ -7529,108 +7233,6 @@ export interface operations {
                 layerHeightMm: number | null;
               };
             }[];
-          };
-        };
-      };
-    };
-  };
-  QuoteIntakeController_interpret: {
-    parameters: {
-      query?: never;
-      header?: {
-        /** @description 비회원 세션 사용 시 XMLHttpRequest 필수 */
-        'X-Requested-With'?: string;
-      };
-      path: {
-        quoteNo: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': {
-          text: string;
-        };
-      };
-    };
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': {
-            items: {
-              itemNo: number;
-              fields: {
-                materialCode?: string;
-                quantity?: number;
-                finishCodes?: string[];
-                layerHeightMm?: number;
-              };
-              evidence: {
-                [key: string]: {
-                  quote: string;
-                  page?: number;
-                };
-              };
-            }[];
-            common: {
-              /** Format: date */
-              requestedDueDate?: string;
-              evidence: {
-                [key: string]: {
-                  quote: string;
-                  page?: number;
-                };
-              };
-            };
-            missing: {
-              itemNo: number;
-              /** @enum {string} */
-              field: 'quantity' | 'materialCode';
-            }[];
-            conflicts: {
-              itemNo?: number;
-              field: string;
-              message: string;
-              options: string[];
-              choices: {
-                label: string;
-                fields: {
-                  materialCode?: string | null;
-                  quantity?: number | null;
-                  finishCodes?: string[];
-                  layerHeightMm?: number | null;
-                };
-              }[];
-            }[];
-            questions: string[];
-            flaggedKeywords: string[];
-            unboundCandidates: {
-              candidateRef: string;
-              fileRef: string | null;
-              fields: {
-                materialCode?: string;
-                quantity?: number;
-                finishCodes?: string[];
-                layerHeightMm?: number;
-              };
-              evidence: {
-                [key: string]: {
-                  quote: string;
-                  page?: number;
-                };
-              };
-            }[];
-            manualInputRequired: boolean;
-            needsReview: boolean;
-            needs_review: boolean;
-            round: number;
-            baseVersion: string;
-            stale?: boolean;
-            roundLimitReached?: boolean;
-            specUnreviewed: boolean;
           };
         };
       };
@@ -8143,6 +7745,626 @@ export interface operations {
       };
       /** @description POLICY_UNAVAILABLE */
       503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  QuoteIntakeController_add: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description 비회원 세션 사용 시 XMLHttpRequest 필수 */
+        'X-Requested-With'?: string;
+      };
+      path: {
+        quoteNo: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          materialCode?: string | null;
+          quantity?: number | null;
+          finishCodes?: string[];
+          layerHeightMm?: number | null;
+          requestedMaterialText?: string | null;
+          requestedFinishText?: string | null;
+          fileId: string;
+        };
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            itemNo: number;
+          };
+        };
+      };
+    };
+  };
+  QuoteIntakeController_patch: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description 비회원 세션 사용 시 XMLHttpRequest 필수 */
+        'X-Requested-With'?: string;
+      };
+      path: {
+        quoteNo: string;
+        itemNo: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          materialCode?: string | null;
+          quantity?: number | null;
+          finishCodes?: string[];
+          layerHeightMm?: number | null;
+          requestedMaterialText?: string | null;
+          requestedFinishText?: string | null;
+        };
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            quoteNo: string;
+            status: string;
+            requestText: string | null;
+            customerNote: string | null;
+            /** Format: date */
+            requestedDueDate: string | null;
+            needsReview: boolean;
+            baseVersion: string;
+            items: {
+              itemNo: number;
+              file: {
+                fileId: string;
+                name: string;
+              };
+              options: {
+                materialCode: string | null;
+                quantity: number | null;
+                finishCodes: string[];
+                layerHeightMm: number | null;
+              };
+            }[];
+          };
+        };
+      };
+    };
+  };
+  QuoteIntakeController_interpret: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description 비회원 세션 사용 시 XMLHttpRequest 필수 */
+        'X-Requested-With'?: string;
+      };
+      path: {
+        quoteNo: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          text: string;
+        };
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            items: {
+              itemNo: number;
+              fields: {
+                materialCode?: string;
+                quantity?: number;
+                finishCodes?: string[];
+                layerHeightMm?: number;
+              };
+              evidence: {
+                [key: string]: {
+                  quote: string;
+                  page?: number;
+                };
+              };
+            }[];
+            common: {
+              /** Format: date */
+              requestedDueDate?: string;
+              evidence: {
+                [key: string]: {
+                  quote: string;
+                  page?: number;
+                };
+              };
+            };
+            missing: {
+              itemNo: number;
+              /** @enum {string} */
+              field: 'quantity' | 'materialCode';
+            }[];
+            conflicts: {
+              itemNo?: number;
+              field: string;
+              message: string;
+              options: string[];
+              choices: {
+                label: string;
+                fields: {
+                  materialCode?: string | null;
+                  quantity?: number | null;
+                  finishCodes?: string[];
+                  layerHeightMm?: number | null;
+                };
+              }[];
+            }[];
+            questions: string[];
+            flaggedKeywords: string[];
+            unboundCandidates: {
+              candidateRef: string;
+              fileRef: string | null;
+              fields: {
+                materialCode?: string;
+                quantity?: number;
+                finishCodes?: string[];
+                layerHeightMm?: number;
+              };
+              evidence: {
+                [key: string]: {
+                  quote: string;
+                  page?: number;
+                };
+              };
+            }[];
+            manualInputRequired: boolean;
+            needsReview: boolean;
+            needs_review: boolean;
+            round: number;
+            baseVersion: string;
+            stale?: boolean;
+            roundLimitReached?: boolean;
+            specUnreviewed: boolean;
+          };
+        };
+      };
+    };
+  };
+  AdminUsersController_list: {
+    parameters: {
+      query?: {
+        size?: number;
+        page?: number;
+        status?: 'INVITED' | 'ACTIVE' | 'DISABLED';
+        role?: 'CUSTOMER' | 'OPERATOR' | 'ADMIN';
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description 사용자 목록 (탈퇴 계정 제외, 최신순) */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            items: {
+              publicId: string;
+              email: string;
+              name: string | null;
+              /** @enum {string} */
+              role: 'CUSTOMER' | 'OPERATOR' | 'ADMIN';
+              /** @enum {string} */
+              status: 'INVITED' | 'ACTIVE' | 'DISABLED';
+              /** Format: date-time */
+              createdAt: string;
+            }[];
+            page: number;
+            size: number;
+            total: number;
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  AdminUsersController_invite: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** Format: email */
+          email: string;
+          name?: string;
+          /**
+           * @default OPERATOR
+           * @enum {string}
+           */
+          role?: 'OPERATOR' | 'ADMIN';
+        };
+      };
+    };
+    responses: {
+      /** @description INVITED 계정 생성 + 초대 메일 (링크 7일). 메일 발송이 실패해도 201 → 재초대 */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            publicId: string;
+            email: string;
+            name: string | null;
+            /** @enum {string} */
+            role: 'CUSTOMER' | 'OPERATOR' | 'ADMIN';
+            /** @enum {string} */
+            status: 'INVITED' | 'ACTIVE' | 'DISABLED';
+            /** Format: date-time */
+            createdAt: string;
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description EMAIL_ALREADY_EXISTS */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  AdminUsersController_reinvite: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        userId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description 이전 링크 폐기 + 새 초대 메일 */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description INVALID_STATUS_TRANSITION */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  AdminUsersController_update: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        userId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /**
+           * @description OPERATOR ↔ ADMIN만. 고객 ↔ 직원은 409
+           * @enum {string}
+           */
+          role?: 'CUSTOMER' | 'OPERATOR' | 'ADMIN';
+          /**
+           * @description ACTIVE = 재활성화 (비밀번호 없는 초대 계정은 INVITED로)
+           * @enum {string}
+           */
+          status?: 'ACTIVE' | 'DISABLED';
+        };
+      };
+    };
+    responses: {
+      /** @description 바뀌면 대상의 토큰이 모두 무효 → 다음 요청부터 반영 (수락 전 계정의 역할만 바꾸면 초대 링크는 유지). 같은 값이면 그대로 */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            publicId: string;
+            email: string;
+            name: string | null;
+            /** @enum {string} */
+            role: 'CUSTOMER' | 'OPERATOR' | 'ADMIN';
+            /** @enum {string} */
+            status: 'INVITED' | 'ACTIVE' | 'DISABLED';
+            /** Format: date-time */
+            createdAt: string;
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description ROLE_CHANGE_NOT_ALLOWED · INVALID_STATUS_TRANSITION · LAST_ADMIN (자기 자신) */
+      409: {
         headers: {
           [name: string]: unknown;
         };

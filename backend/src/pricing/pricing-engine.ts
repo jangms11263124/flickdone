@@ -111,6 +111,16 @@ function ragFactors(policy: PolicySnapshot, matches: RagHistory[]) {
   };
 }
 
+/** 품목에 붙는 후공정 = 고른 것 + 필수 (활성만). 수동 단가 품목도 같은 규칙 (ERD 4.15) */
+export function appliedFinishes(
+  policy: PolicySnapshot,
+  finishCodes: readonly string[],
+) {
+  return policy.finishes.filter(
+    (f) => f.active && (f.required || finishCodes.includes(f.code)),
+  );
+}
+
 /** 품목 1개 (공식 1~14번) */
 export function calculateLine(
   policy: PolicySnapshot,
@@ -145,9 +155,7 @@ export function calculateLine(
         'MATERIAL_FINISH_INCOMPATIBLE',
       );
   }
-  const finishes = policy.finishes.filter(
-    (f) => f.active && (f.required || input.finishCodes.includes(f.code)),
-  );
+  const finishes = appliedFinishes(policy, input.finishCodes);
 
   // 1~4 방향·출력시간·적재·판 수
   const o = chooseBuildOrientation(
@@ -281,10 +289,38 @@ export function calculateQuote(policy: PolicySnapshot, input: QuoteInput) {
       'VALIDATION_FAILED',
       '견적 품목이 없습니다.',
     );
-  const { PRICING, REVIEW, CALENDAR } = policy.settings;
+  const { REVIEW } = policy.settings;
   const lines = input.items.map((item) =>
     calculateLine(policy, input.quoteDate, item),
   );
+  const summary = summarizeQuote(policy, input.quoteDate, lines);
+  const reviewReasons: { code: string; itemNo?: number }[] = lines.flatMap(
+    (l) => l.reviewReasons.map((code) => ({ code, itemNo: l.itemNo })),
+  );
+  if (summary.total >= REVIEW.quote_total_krw_gte)
+    reviewReasons.push({ code: 'HIGH_AMOUNT' });
+  if (
+    input.requestedDueDate &&
+    input.requestedDueDate < summary.expectedDueDate
+  )
+    reviewReasons.push({ code: 'DUE_DATE_TOO_SHORT' });
+
+  return {
+    lines,
+    ...summary,
+    reviewReasons,
+    reviewReasonCodes: [...new Set(reviewReasons.map((r) => r.code))],
+  };
+}
+
+/** 견적서 합계 (공식 15~17번). 품목 합계·납기만 보므로 수동 단가 품목도 같이 더한다 (ERD 4.15) */
+export function summarizeQuote(
+  policy: PolicySnapshot,
+  quoteDate: string,
+  lines: readonly { lineTotal: number; leadTimeBusinessDays: number }[],
+) {
+  if (lines.length === 0) throw new Error('합계를 낼 품목이 없습니다.');
+  const { PRICING, CALENDAR } = policy.settings;
   const itemsTotal = sum(lines.map((l) => l.lineTotal)).toNumber();
   // 100원 반올림은 견적 합계에서 1번만 (A6)
   const total = new D(itemsTotal)
@@ -296,21 +332,7 @@ export function calculateQuote(policy: PolicySnapshot, input: QuoteInput) {
   const leadTimeBusinessDays = Math.max(
     ...lines.map((l) => l.leadTimeBusinessDays),
   );
-  const dueDate = expectedDueDate(
-    input.quoteDate,
-    leadTimeBusinessDays,
-    CALENDAR.holidays,
-  );
-  const reviewReasons: { code: string; itemNo?: number }[] = lines.flatMap(
-    (l) => l.reviewReasons.map((code) => ({ code, itemNo: l.itemNo })),
-  );
-  if (total >= REVIEW.quote_total_krw_gte)
-    reviewReasons.push({ code: 'HIGH_AMOUNT' });
-  if (input.requestedDueDate && input.requestedDueDate < dueDate)
-    reviewReasons.push({ code: 'DUE_DATE_TOO_SHORT' });
-
   return {
-    lines,
     itemsTotal,
     total,
     minimumOrderMet: total >= PRICING.minimum_order_krw,
@@ -319,8 +341,10 @@ export function calculateQuote(policy: PolicySnapshot, input: QuoteInput) {
     vat,
     totalWithVat: total + vat,
     leadTimeBusinessDays,
-    expectedDueDate: dueDate,
-    reviewReasons,
-    reviewReasonCodes: [...new Set(reviewReasons.map((r) => r.code))],
+    expectedDueDate: expectedDueDate(
+      quoteDate,
+      leadTimeBusinessDays,
+      CALENDAR.holidays,
+    ),
   };
 }

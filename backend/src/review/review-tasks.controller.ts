@@ -20,6 +20,7 @@ import { ApiErrors, openApiSchema } from '../common/openapi';
 import { ZodBody } from '../common/validation';
 import { reviewTaskStatus } from '../db/schema';
 import {
+  adjustBodySchema,
   approveBodySchema,
   rejectBodySchema,
   reviewResolutionResponseSchema,
@@ -39,7 +40,7 @@ const resolved = (description: string) =>
     schema: openApiSchema(reviewResolutionResponseSchema, 'output'),
   });
 
-/** 견적 검토 큐 (docs/api.md 6장). 담당자 지정 없이 운영자가 목록에서 바로 처리. 조정(adjust)은 아직 없음 */
+/** 견적 검토 큐 (docs/api.md 6장). 담당자 지정 없이 운영자가 목록에서 바로 처리 */
 @ApiTags('견적 검토')
 @ApiBearerAuth()
 @Controller('admin/review-tasks')
@@ -107,6 +108,31 @@ export class ReviewTasksController {
     body: z.infer<typeof approveBodySchema>,
   ) {
     return this.reviews.approve(user, taskId, body.note);
+  }
+
+  @Post(':taskId/adjust')
+  @HttpCode(200)
+  @RequireRoles('OPERATOR', 'ADMIN')
+  @ApiBody({ schema: openApiSchema(adjustBodySchema) })
+  @resolved(
+    '조정 → 운영자 리비전 1개 + 견적 QUOTED, 유효기간 새로 시작. 목록에 없는 품목은 현재 옵션으로 다시 계산',
+  )
+  @authErrors
+  @ApiErrors({
+    400: 'VALIDATION_FAILED (품목 번호·옵션·수동 입력, details.itemNo) · MATERIAL_FINISH_INCOMPATIBLE',
+    404: 'NOT_FOUND',
+    409: 'REVIEW_ALREADY_RESOLVED · QUOTE_NOT_READY (분석 중, details.itemNos) · UNIT_CONVERSION_REQUIRED (details.itemNo)',
+    410: 'FILE_DELETED (details.itemNo)',
+    422: 'FILE_INVALID (details.itemNo)',
+    503: 'POLICY_UNAVAILABLE',
+  })
+  adjust(
+    @CurrentUser() user: AuthUser,
+    @Param('taskId') taskId: string,
+    @Body(new ZodBody(adjustBodySchema))
+    body: z.infer<typeof adjustBodySchema>,
+  ) {
+    return this.reviews.adjust(user, taskId, body);
   }
 
   @Post(':taskId/reject')

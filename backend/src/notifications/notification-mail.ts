@@ -5,7 +5,7 @@ export type MailFacts = {
   orderNo?: string;
   quoteNo?: string;
   amountKrw?: number; // 부가세 포함
-  reason?: string | null; // 반려 사유
+  reason?: string | null; // 반려 사유, 견적 조정 사유
   refund?: boolean; // 결제한 주문의 취소·반려
   remake?: { chargeKrw: number; vatKrw: number; dueDate: string }; // dueDate = YYYY-MM-DD
   expiresAt?: Date | null;
@@ -98,6 +98,12 @@ const TEMPLATES = {
   },
   QUOTE_APPROVED: (f) =>
     quote(f, '견적 검토가 끝났습니다', [
+      `청구 금액: ${amount(f)} (부가세 포함)`,
+      ...(f.expiresAt ? [`유효기간: ${kst(f.expiresAt)}까지`] : []),
+    ]),
+  QUOTE_ADJUSTED: (f) =>
+    quote(f, '운영자가 견적을 조정했습니다', [
+      ...reasonLine(f),
       `청구 금액: ${amount(f)} (부가세 포함)`,
       ...(f.expiresAt ? [`유효기간: ${kst(f.expiresAt)}까지`] : []),
     ]),
