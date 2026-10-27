@@ -547,7 +547,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 - 운영자·관리자 응답(이 API, 리비전 상세, 검토 건)에는 품목마다 `materialCost`·`machineCost`·`finishCost`·`ragTimeFactor`·`ragMaterialFactor`·`cost`·`marginRate`·`margin`이 추가된다. 예: 품목 2는 5,318 / 819 / 3,691 / 1.2048 / 1.2836 / 9,828 / 0.35 / 3,440
 
 **계산하지 않은 품목·검토**
-- `calcStatus = NOT_COMPUTED`인 품목은 `price`가 `null`이고, `summary`는 가격이 있는 품목만 더한 값(`summary.partial: true`). 판정된 DFM 항목(수리 실패 `MESH_ERROR = FAIL` 등)은 계산 여부와 관계없이 `dfm`에 보여 준다
+- 자동 계산을 못 했고 확정 가격도 없는 품목은 `price: null`. 운영자가 수동 가격을 확정한 `pricingSource = MANUAL` 품목은 `calcStatus = NOT_COMPUTED`여도 저장된 가격을 표시한다. `summary`는 가격이 있는 품목만 더하며, 실제 `price: null`인 품목이 있을 때만 `summary.partial: true`. 판정된 DFM 항목(수리 실패 `MESH_ERROR = FAIL` 등)은 계산 여부와 관계없이 `dfm`에 보여 준다
 - `review`는 `IN_REVIEW`일 때 `{ message, expectedReplyAt, reviewItemNos }`. `reviewItemNos` = 검토 대상 품목, 견적 단위 사유만이면 빈 배열
 
 ### `PATCH /quotes/{quoteNo}` — 사양서·메모·희망 납기 수정
@@ -607,6 +607,8 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 
 ### `POST /quotes/{quoteNo}/estimate` — 가격 미리보기
 
+구현: S15P31D110-156, 성공 `200`. 화면 호출·응답·타입 사용은 [자동 견적 연동 가이드](./quote-api-guide.md)를 참고한다.
+
 보낸 품목은 그 옵션으로, 안 보낸 품목은 저장된 옵션으로 **견적서 전체**를 계산한다. 저장하지 않는다. `DRAFT`·`QUOTED`(미만료)에서 쓴다.
 
 | 요청 필드 | 타입 | 필수 | 설명 |
@@ -638,6 +640,8 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 **에러**: `400 MATERIAL_FINISH_INCOMPATIBLE` · `400 VALIDATION_FAILED` (수량 범위, 지원하지 않는 레이어 두께, 비활성 재질) (둘 다 `details.itemNo`) · `409 QUOTE_NOT_READY` (`details.itemNos`) · `410 QUOTE_EXPIRED` · `422 FILE_INVALID` (`details.itemNo`) · `429 RATE_LIMITED` (`details.reason: RATE_LIMIT`)
 
 ### `POST /quotes/{quoteNo}/finalize` — 견적 받기
+
+구현: S15P31D110-156, 성공 `201`로 현재 견적 상세를 반환한다. 동일 키 재생에는 `Idempotent-Replayed: true`를 붙인다.
 
 저장된 품목 옵션으로 견적서를 확정한다. 결과는 `QUOTED` 또는 `IN_REVIEW`. `Idempotency-Key` 권장. **품목 하나만 걸려도 견적서 전체가 `IN_REVIEW`**이고, 사유에는 품목 번호를 함께 기록해 `reviewItemNos`로 보여 준다.
 
@@ -1325,7 +1329,7 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 - 부재 PASS도 다른 규칙의 FAIL·필수 측정 누락을 덮어쓰지 않는다. 미완료면 `geometry=null`, `canCalculate=false`, `autoQuoteAllowed=false`, `ANALYSIS_FAILED` 근거를 반환하고, 확인한 FAIL은 `DFM_FAIL`과 함께 보존한다.
 - 내부 판정 결과의 `measurementIssues`는 `{ field: 'minFeatureMm', code, reasonCode }[]`다. 코드: `INVALID_STATUS_JSON`, `INVALID_MEASURED_VALUE`, `STATE_VALUE_CONFLICT`, `MEASUREMENT_FAILED`, `MEASUREMENT_NOT_RUN`, `ABSENCE_EVIDENCE_INCOMPLETE`, `UNAPPROVED_ABSENCE_PROFILE`. 검증 실패는 500 예외로 전파하지 않고 미완료 근거로 반환한다. 원본 근거는 DB 행에 보존한다.
 - `evaluateDfm(policy, input, options?)`, `evaluateMeshAnalysis(policy, item, row, options?)`의 `options.verifiedFeatureProfiles`는 BE가 제공한다. 실제 승인 프로파일은 아직 없으며 시험용 프로파일을 운영에 등록하지 않는다.
-- 이 계약은 부분 `SUCCEEDED`의 계산·재사용 및 최종 실패의 `IN_REVIEW` 호출 경계를 확정하지 않는다. 109는 판정·검토 근거를 반환하고, 실제 워커·견적·검토 연결은 112·155 및 견적 담당과 별도 검증한다. 정의서 7·11장의 실패 검토 요구는 유지한다.
+- 견적 소비 경계는 DFM-06으로 확정했다. 156은 가장 최근의 **완전한 기존 결과**를 선택하며, 새 부분 결과를 계산·임베딩에 사용하지 않는다. 완전한 결과가 없으면 분석 중에는 대기하고, 최종 종료 후 `finalize`에서 `IN_REVIEW`·검토 건·사유·대상 품목을 원자적으로 저장한다. 워커가 부분 결과를 어떤 작업 상태로 저장·재사용할지와 완료 후처리·자동 호출은 112·155에서 별도 검증한다. 정의서 7·11장의 실패 검토 요구는 유지한다.
 
 ### 12.2 AI 모듈
 

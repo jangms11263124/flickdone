@@ -131,4 +131,22 @@ describe('API 타입 도우미', () => {
       'OPEN' | 'APPROVED' | 'ADJUSTED' | 'REJECTED' | undefined
     >();
   });
+
+  it('자동 견적 미리보기·확정 응답을 unknown 없이 사용한다', () => {
+    type Preview = ApiResponse<'/quotes/{quoteNo}/estimate', 'post'>;
+    type Finalized = ApiResponse<'/quotes/{quoteNo}/finalize', 'post'>;
+    type Command = ApiRequestBody<'/quotes/{quoteNo}/estimate', 'post'>;
+    expectTypeOf<Preview['reviewRequired']>().toEqualTypeOf<boolean>();
+    expectTypeOf<Preview['summary']['partial']>().toEqualTypeOf<boolean>();
+    expectTypeOf<
+      NonNullable<Preview['items'][number]['price']>['lineTotal']
+    >().toEqualTypeOf<number>();
+    expectTypeOf<Finalized['status']>().toEqualTypeOf<'QUOTED' | 'IN_REVIEW'>();
+    expectTypeOf<
+      NonNullable<Finalized['review']>['reviewItemNos']
+    >().toEqualTypeOf<number[]>();
+    expectTypeOf<Command['requestedDueDate']>().toEqualTypeOf<
+      string | null | undefined
+    >();
+  });
 });
