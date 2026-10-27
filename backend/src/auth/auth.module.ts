@@ -13,6 +13,8 @@ import {
   ServiceTokenAuthenticator,
 } from './auth.guard';
 import { AuthService } from './auth.service';
+import { GuestSessionController } from './guest-session.controller';
+import { GuestSessionService } from './guest-session.service';
 import { LoginThrottleService } from './login-throttle.service';
 import { RateLimitService } from './rate-limit.service';
 
@@ -37,10 +39,11 @@ const authKeys = {
       }),
     }),
   ],
-  controllers: [AuthController],
+  controllers: [AuthController, GuestSessionController],
   providers: [
     authKeys,
     AuthService,
+    GuestSessionService,
     AccessTokenAuthenticator,
     AuthGuard,
     RolesGuard,

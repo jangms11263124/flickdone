@@ -32,7 +32,7 @@ import {
 @ApiHeader({
   name: 'X-Requested-With',
   required: false,
-  description: '비회원 세션은 XMLHttpRequest 필수',
+  description: '비회원 세션(쿠키)이면 필수, 비어 있지 않은 값',
 })
 @Controller('quotes')
 export class QuotesController {
@@ -43,7 +43,11 @@ export class QuotesController {
     status: 200,
     schema: openApiSchema(quoteDetailSchema, 'output'),
   })
-  @ApiErrors({ 401: 'UNAUTHORIZED', 403: 'FORBIDDEN', 404: 'NOT_FOUND' })
+  @ApiErrors({
+    401: 'GUEST_SESSION_REQUIRED · UNAUTHORIZED',
+    403: 'FORBIDDEN',
+    404: 'NOT_FOUND',
+  })
   get(@Req() req: Request, @Param('quoteNo') quoteNo: string) {
     return this.quotes.get(req, quoteNo);
   }
@@ -60,7 +64,7 @@ export class QuotesController {
   })
   @ApiErrors({
     400: 'VALIDATION_FAILED · MATERIAL_FINISH_INCOMPATIBLE',
-    401: 'UNAUTHORIZED',
+    401: 'GUEST_SESSION_REQUIRED · UNAUTHORIZED',
     403: 'FORBIDDEN',
     404: 'NOT_FOUND',
     409: 'QUOTE_NOT_READY · QUOTE_NOT_EDITABLE · FILE_NOT_READY',
@@ -93,7 +97,7 @@ export class QuotesController {
   })
   @ApiErrors({
     400: 'VALIDATION_FAILED · MATERIAL_FINISH_INCOMPATIBLE',
-    401: 'UNAUTHORIZED · LOGIN_REQUIRED',
+    401: 'GUEST_SESSION_REQUIRED · UNAUTHORIZED · LOGIN_REQUIRED',
     403: 'FORBIDDEN',
     404: 'NOT_FOUND',
     409: 'QUOTE_NOT_READY · QUOTE_NOT_EDITABLE · IDEMPOTENCY_KEY_REUSED · IDEMPOTENCY_KEY_IN_PROGRESS',

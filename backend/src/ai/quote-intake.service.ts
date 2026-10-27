@@ -4,7 +4,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import type { Request } from 'express';
 import { z } from 'zod';
-import { lockGuestSession } from '../auth/guest-session';
+import { guestSessionRequired, lockGuestSession } from '../auth/guest-session';
 import { RateLimitService } from '../auth/rate-limit.service';
 import { ApiError } from '../common/api-error';
 import { uuidv7 } from '../common/uuid';
@@ -76,7 +76,7 @@ export class QuoteIntakeService {
       )
         throw new ApiError(401, 'UNAUTHORIZED', '다시 로그인하세요');
     } else if (!(await lockGuestSession(tx, actor.id, exclusive))) {
-      throw new ApiError(401, 'UNAUTHORIZED', '비회원 세션이 만료되었습니다');
+      throw guestSessionRequired();
     }
   }
   private async ownedQuote(
