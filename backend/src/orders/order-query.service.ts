@@ -26,6 +26,7 @@ import { parseBody } from '../common/validation';
 import { DRIZZLE, type Db } from '../db/drizzle.module';
 import {
   meshAnalyses,
+  orderStatus,
   orders,
   orderItems,
   orderStatusEvents,
@@ -53,6 +54,11 @@ import {
   productionFileResponseSchema,
   type OrderListQuery,
 } from './order-query.schema';
+import {
+  resolveProductionFile,
+  unitConversionRequired,
+  type ProductionFile,
+} from './production-file';
 
 type ReadActor = { kind: 'USER'; user: OrderActor } | { kind: 'SERVICE' };
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
@@ -73,11 +79,8 @@ const pendingStatuses = [
   'COMPLETED',
 ] as const;
 // 출력용 파일을 주는 주문 상태 (ERD 6.4). 취소·반려·출고면 409 → MES는 이것으로 취소를 안다
-const productionStatuses: ReadonlySet<string> = new Set([
-  'QUEUED',
-  'PRINTING',
-  'COMPLETED',
-]);
+const productionStatuses: ReadonlySet<(typeof orderStatus.enumValues)[number]> =
+  new Set(['QUEUED', 'PRINTING', 'COMPLETED']);
 function chargeAmount(total: number, vat: number) {
   if (
     ![total, vat, total + vat].every(
@@ -605,12 +608,21 @@ export class OrderQueryService {
         '제작 단계의 주문이 아닙니다',
         { orderStatus: row.orderStatus },
       );
-    if (row.deletedAt) throw fileDeleted();
-    const { key, ...object } = productionObject(row, itemNo);
+    // 원본 키가 없는 것도 주문 생성과 같이 삭제로 본다
+    if (row.deletedAt || !row.storageKey) throw fileDeleted();
+    const target = resolveProductionFile({
+      unit: row.unit,
+      storageKey: row.storageKey,
+      outputStorageKey: row.outputKey,
+    });
+    if (!target) throw unitConversionRequired();
     if (!this.storage) throw new StorageUnavailableError();
     const expiresAt = new Date(Date.now() + SIGNED_URL_TTL_SECONDS * 1000);
     return productionFileResponseSchema.parse({
-      url: await this.storage.presignGet(key, object),
+      url: await this.storage.presignGet(
+        target.key,
+        downloadOptions(target, row.format, itemNo),
+      ),
       expiresAt: expiresAt.toISOString(),
       unit: 'MM',
     });
@@ -618,34 +630,21 @@ export class OrderQueryService {
 }
 
 /**
- * 출력할 객체: mm 출력용 파일, 없으면 단위가 MM인 원본 (ERD 6.4).
- * 내려받는 이름은 품목 번호 → MES에 고객 파일 이름을 주지 않는다. 출력용 파일 형식은 워커가 정하므로 키의 확장자를 쓴다
+ * 내려받는 이름은 품목 번호 → MES에 고객 파일 이름을 주지 않는다.
+ * 출력용 파일 형식은 워커가 정하므로 키의 확장자를 쓰고 내용을 해석하지 않는 형식으로 준다
  */
-function productionObject(
-  file: {
-    unit: 'MM' | 'INCH';
-    format: FileFormat;
-    storageKey: string | null;
-    outputKey: string | null;
-  },
+function downloadOptions(
+  target: ProductionFile,
+  format: FileFormat,
   itemNo: string,
 ) {
-  if (file.outputKey)
-    return {
-      key: file.outputKey,
-      contentType: 'application/octet-stream',
-      fileName: itemNo + posix.extname(file.outputKey),
-    };
-  if (file.unit !== 'MM')
-    throw new ApiError(
-      HttpStatus.CONFLICT,
-      'UNIT_CONVERSION_REQUIRED',
-      'mm 출력용 파일이 없어 출력할 수 없습니다. 다시 분석해야 합니다',
-    );
-  if (!file.storageKey) throw new Error('주문 품목 원본 키 없음');
-  return {
-    key: file.storageKey,
-    contentType: CONTENT_TYPES[file.format],
-    fileName: `${itemNo}.${file.format.toLowerCase()}`,
-  };
+  return target.source === 'OUTPUT'
+    ? {
+        contentType: 'application/octet-stream',
+        fileName: itemNo + posix.extname(target.key),
+      }
+    : {
+        contentType: CONTENT_TYPES[format],
+        fileName: `${itemNo}.${format.toLowerCase()}`,
+      };
 }

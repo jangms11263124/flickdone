@@ -124,7 +124,11 @@ describeIfDb('출력용 파일 API (e2e)', () => {
   describe('권한', () => {
     it('로그인 없음·모르는 MES 토큰은 401', async () => {
       const order = await queuedOrder();
-      expect((await get(order.orderNo, order.stl.itemNo)).status).toBe(401);
+      expectError(
+        await get(order.orderNo, order.stl.itemNo),
+        401,
+        'LOGIN_REQUIRED',
+      );
       expectError(
         await get(order.orderNo, order.stl.itemNo, 'Bearer svc_unknown'),
         401,
@@ -184,6 +188,7 @@ describeIfDb('출력용 파일 API (e2e)', () => {
     });
 
     it('MES는 제작 대기가 된 적 없는 주문을 404로 보고, 운영자는 409로 본다', async () => {
+      // 'REVIEWING' 대상 준비는 전이 전이라 주문이 아직 RECEIVED다
       const order = await authenticatedOrder(harness, 'REVIEWING');
       const [item] = await harness.db
         .select({ itemNo: s.orderItems.itemNo })
@@ -268,6 +273,7 @@ describeIfDb('출력용 파일 API (e2e)', () => {
         order.stl.itemNo,
         order.staff.authorization,
       ).expect(200);
+      const after = Date.now();
       const body = productionFileResponseSchema.parse(response.body);
       const stl = await fileOf(order.stl.fileId);
       expect(body).toEqual({
@@ -275,9 +281,10 @@ describeIfDb('출력용 파일 API (e2e)', () => {
         expiresAt: body.expiresAt,
         unit: 'MM',
       });
-      const ttl = Date.parse(body.expiresAt) - before;
-      expect(ttl).toBeGreaterThanOrEqual(299_000);
-      expect(ttl).toBeLessThanOrEqual(301_000);
+      // 요청 앞뒤 시각 + 5분 사이 (요청이 오래 걸려도 흔들리지 않게)
+      const expiresAt = Date.parse(body.expiresAt);
+      expect(expiresAt).toBeGreaterThanOrEqual(before + 300_000 - 1_000);
+      expect(expiresAt).toBeLessThanOrEqual(after + 300_000);
       expect(storage.calls).toEqual([
         {
           op: 'presignGet',
@@ -367,6 +374,20 @@ describeIfDb('출력용 파일 API (e2e)', () => {
       await harness.db
         .update(s.uploadedFiles)
         .set({ deletedAt: new Date() })
+        .where(eq(s.uploadedFiles.id, order.stl.fileId));
+      expectError(
+        await get(order.orderNo, order.stl.itemNo, order.staff.authorization),
+        410,
+        'FILE_DELETED',
+      );
+      expect(storage.calls).toEqual([]);
+    });
+
+    it('원본 키가 없는 파일도 주문 생성과 같이 410 FILE_DELETED', async () => {
+      const order = await queuedOrder();
+      await harness.db
+        .update(s.uploadedFiles)
+        .set({ storageKey: null })
         .where(eq(s.uploadedFiles.id, order.stl.fileId));
       expectError(
         await get(order.orderNo, order.stl.itemNo, order.staff.authorization),
