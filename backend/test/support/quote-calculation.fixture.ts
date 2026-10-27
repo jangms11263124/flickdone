@@ -8,18 +8,16 @@ import {
   estimateResponseSchema,
 } from '../../src/quotes/quote.schema';
 import { registerAndLogin, type OrderAuthHarness } from './order-auth.fixture';
-import { dfmAnalysis, sixOrientations } from './dfm.fixture';
+import { dfmAnalysis, sixOrientations, type FixtureBbox } from './dfm.fixture';
 
-export function geometryMeasurement(
-  bbox = { x: 40, y: 20, z: 30 },
-  overhangRatio = 0.1,
-) {
+export function geometryMeasurement(bbox?: FixtureBbox, overhangRatio = 0.1) {
+  const dimensions = bbox ?? { x: 40, y: 20, z: 30 };
   return {
-    bboxXMm: String(bbox.x),
-    bboxYMm: String(bbox.y),
-    bboxZMm: String(bbox.z),
+    bboxXMm: String(dimensions.x),
+    bboxYMm: String(dimensions.y),
+    bboxZMm: String(dimensions.z),
     overhangRatio: String(overhangRatio),
-    orientations: sixOrientations(bbox, overhangRatio).map((o) => ({
+    orientations: sixOrientations(dimensions, overhangRatio).map((o) => ({
       code: o.code,
       bboxMm: {
         x: Number(o.bboxMm.x),

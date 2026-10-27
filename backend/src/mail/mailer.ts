@@ -20,6 +20,17 @@ export function errorCode(error: unknown, fallback = 'SEND_FAILED'): string {
   return typeof responseCode === 'number' ? `${code} ${responseCode}` : code;
 }
 
+// 로컬 Mailpit처럼 같은 컴퓨터 안에서만 오가는 주소
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+/**
+ * 루프백이 아니면 TLS를 강제한다. smtp://는 서버가 STARTTLS를 지원하지 않거나 중간에서 막히면
+ * 평문으로 보내므로 초대 링크(토큰)·SMTP 계정이 드러날 수 있다. smtps://는 처음부터 TLS
+ */
+export function requiresTls(url: string): boolean {
+  return !LOOPBACK_HOSTS.has(new URL(url).hostname);
+}
+
 /** 메일 발송 (docs/api.md 8장 알림, docs/erd.md 5.3). 테스트는 이 클래스를 가짜로 바꿔 보낸 메일을 본다 */
 export abstract class Mailer {
   abstract send(mail: Mail): Promise<void>;
@@ -38,6 +49,7 @@ export class SmtpMailer extends Mailer {
     this.transport = url
       ? createTransport({
           url,
+          requireTLS: requiresTls(url),
           connectionTimeout: 10_000,
           greetingTimeout: 10_000,
           socketTimeout: 20_000,
