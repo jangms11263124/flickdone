@@ -1,6 +1,8 @@
-import { redirect } from 'next/navigation';
-
-// 별도 첫 화면이 없어 견적 시작 화면(02)으로 보낸다 (docs/screens.md)
-export default function Home() {
-  redirect('/quote/new');
+// 00-1 홈 · 서비스 소개 (docs/screens.md). 헤더 메뉴가 고객 화면과 달라 (customer) 그룹 밖에 둔다
+export default function HomePage() {
+  return (
+    <main className="mx-auto w-full max-w-content flex-1 px-4 md:px-8">
+      <h1>orinu</h1>
+    </main>
+  );
 }
