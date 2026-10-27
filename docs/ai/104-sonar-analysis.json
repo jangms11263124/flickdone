@@ -1,0 +1,108 @@
+{
+  "date": "2026-10-27T00:15:06.934081+00:00",
+  "projectKey": "S15P31D110",
+  "baselineRef": "origin/develop",
+  "baselineCommit": "9768a1faf1e152806cce8aec11d17835abc620d3",
+  "workingBranch": "feature/104-mesh-basic-measurement",
+  "workingTreeBaseCommit": "291e4158c58e54ec43c3ca1a5f2158f9773dd8e4",
+  "workingTreeCommitted": false,
+  "tool": "analyze_code_snippet",
+  "analysisScope": "FILE_BY_FILE",
+  "reviewInitialFindings": {},
+  "finalIssueCount": 0,
+  "files": [
+    {
+      "file": "AI/mesh_measurement/mesh_measurement/__init__.py",
+      "scope": "MAIN",
+      "sha256": "57e260c0fa5a7e094e32b29d502f9fce5e178ea8c131b50ff5f6791421622c75",
+      "issueCount": 0,
+      "issues": []
+    },
+    {
+      "file": "AI/mesh_measurement/mesh_measurement/__main__.py",
+      "scope": "MAIN",
+      "sha256": "18914491036a137288d1d9d9d2fbcc68cc31a05f1641dd79aa2212f5f1be0355",
+      "issueCount": 0,
+      "issues": []
+    },
+    {
+      "file": "AI/mesh_measurement/mesh_measurement/dataset_evaluation.py",
+      "scope": "MAIN",
+      "sha256": "124d5616897cd37f9299d75be4370111dc7a62e150c662e23b7739a2d9479703",
+      "issueCount": 0,
+      "issues": []
+    },
+    {
+      "file": "AI/mesh_measurement/mesh_measurement/measurement.py",
+      "scope": "MAIN",
+      "sha256": "b7abf943211c339b484fa309f7e4b0ecf6138440566baa6209d00bc45e6b4811",
+      "issueCount": 0,
+      "issues": []
+    },
+    {
+      "file": "AI/mesh_measurement/mesh_measurement/obj_polygons.py",
+      "scope": "MAIN",
+      "sha256": "3c10e781188711c6a7cab205f11cc7858e369e3f3511a9b2f1d01de44d961f1b",
+      "issueCount": 0,
+      "issues": []
+    },
+    {
+      "file": "AI/mesh_measurement/tests/test_dataset_evaluation.py",
+      "scope": "TEST",
+      "sha256": "fac867f03f340ffb09df8ee5c9b07054905fb86c80fffd8f7145d3c3342678fb",
+      "issueCount": 0,
+      "issues": []
+    },
+    {
+      "file": "AI/mesh_measurement/tests/test_measurement.py",
+      "scope": "TEST",
+      "sha256": "ae0e5e556332e52130c5cdac6fe546c6ac93dae47b3c2b65a8acacb8ea711eb6",
+      "issueCount": 0,
+      "issues": []
+    },
+    {
+      "file": "AI/mesh_measurement/tests/test_obj_polygons.py",
+      "scope": "TEST",
+      "sha256": "cdbe4b950c8a99551076c217e3297b7960a91cd223d42da330296babf8c9f3af",
+      "issueCount": 0,
+      "issues": []
+    },
+    {
+      "file": "AI/mesh_measurement/tools/evaluate_official.py",
+      "scope": "MAIN",
+      "sha256": "a5ac589faeaec4cd2e0d566c662e71b6a75826128918948d7aa9207c12600692",
+      "issueCount": 0,
+      "issues": []
+    },
+    {
+      "file": "AI/mesh_measurement/tools/measure_samples.py",
+      "scope": "MAIN",
+      "sha256": "8c5d4e43309277a7926e956ae4915214dd4a56b20e7519b89e0060dc7b0a80f9",
+      "issueCount": 0,
+      "issues": []
+    }
+  ],
+  "verification": {
+    "unitTests": {
+      "executed": 54,
+      "passed": 54
+    },
+    "ruffLint": "PASS",
+    "ruffFormat": "PASS",
+    "compileall": "PASS",
+    "pipCheck": "PASS"
+  },
+  "server": {
+    "availableBranches": ["main"],
+    "lastServerAnalysis": "2026-10-26T16:07:58+0000",
+    "mainSlotQualityGate": "ERROR",
+    "actualGitRevision": null,
+    "featureQualityGateLookup": "HTTP_404",
+    "currentBranchQualityGateVerified": false,
+    "hotspotsVerified": false,
+    "duplicationVerified": false,
+    "coverageVerified": false,
+    "note": "The server main slot is not verified as current develop or feature code."
+  },
+  "limitation": "Deprecated file-by-file snippet analysis does not establish cross-file, full branch, duplication, coverage, hotspot, or Quality Gate results."
+}

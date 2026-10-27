@@ -69,6 +69,10 @@ describe('ObjectStorage 도우미', () => {
     expect(attachmentDisposition('a\r\nb.pdf')).toBe(
       `attachment; filename="a__b.pdf"; filename*=UTF-8''a%0D%0Ab.pdf`,
     );
+    // 글자 방향 제어 문자는 뺀다: 저장 창에 "a[RLO]gpj.stl"이 "alts.jpg"처럼 보이지 않게
+    expect(attachmentDisposition('a\u202Egpj\u2066.stl\u2069')).toBe(
+      `attachment; filename="agpj.stl"; filename*=UTF-8''agpj.stl`,
+    );
     // 짝 없는 서로게이트는 U+FFFD로 (encodeURIComponent의 URIError 방지)
     expect(attachmentDisposition('\uD800.stl')).toBe(
       `attachment; filename="_.stl"; filename*=UTF-8''%EF%BF%BD.stl`,

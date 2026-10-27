@@ -1,14 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, eq, gt, isNull } from 'drizzle-orm';
 import type { Request } from 'express';
 import { AccessTokenAuthenticator } from '../auth/auth.guard';
-import { sha256Hex } from '../auth/auth-crypto';
 import { assertCsrfHeader } from '../auth/csrf.guard';
+import { touchGuestSession } from '../auth/guest-session';
 import { ApiError } from '../common/api-error';
 import { DRIZZLE, type Db } from '../db/drizzle.module';
-import { guestSessions } from '../db/schema';
 
-export const GUEST_COOKIE = 'orinu_guest';
+export { GUEST_COOKIE } from '../auth/guest-session';
 export type IntakeActor =
   | { kind: 'USER'; id: string; tokenVersion: number }
   | { kind: 'GUEST'; id: string };
@@ -29,34 +27,9 @@ export class IntakeAuthentication {
       return { kind: 'USER', id: user.id, tokenVersion: user.tokenVersion };
     }
     assertCsrfHeader(request);
-    const token = (request.headers.cookie ?? '')
-      .split(';')
-      .map((part) => part.trim())
-      .find((part) => part.startsWith(`${GUEST_COOKIE}=`))
-      ?.slice(GUEST_COOKIE.length + 1);
-    if (!token || token.length > 512)
-      throw new ApiError(401, 'UNAUTHORIZED', '인증이 필요합니다');
-    const expiresAt = new Date(Date.now() + 30 * 86400000);
-    const [session] = await this.db
-      .update(guestSessions)
-      .set({ lastSeenAt: new Date(), expiresAt })
-      .where(
-        and(
-          eq(guestSessions.tokenHash, sha256Hex(token)),
-          gt(guestSessions.expiresAt, new Date()),
-          isNull(guestSessions.closedAt),
-        ),
-      )
-      .returning({ id: guestSessions.id });
+    const session = await touchGuestSession(this.db, request);
     if (!session)
       throw new ApiError(401, 'UNAUTHORIZED', '비회원 세션이 만료되었습니다');
-    request.res?.cookie(GUEST_COOKIE, token, {
-      httpOnly: true,
-      secure: true,
-      sameSite: 'strict',
-      path: '/',
-      maxAge: 30 * 86400000,
-    });
-    return { kind: 'GUEST', id: session.id };
+    return { kind: 'GUEST', id: session };
   }
 }

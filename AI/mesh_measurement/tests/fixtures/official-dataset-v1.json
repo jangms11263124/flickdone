@@ -1,0 +1,28 @@
+{
+  "dataset": "orinu_ssafy_dummy_data_v1",
+  "archiveSha256": "a0dc87cdac2c5e9723fa3c44324c65b4ccdc8561b37dbda92168092f9e840d4e",
+  "metadataSha256": "2e310b63aba796dde9cfa35c9c2e295588d5f48facbe43c9337c55b83487f0b4",
+  "caseCount": 100,
+  "license": "Educational and internal use; attribute orinu Inc. dummy data when externally shared",
+  "tolerancePolicy": {
+    "version": "csv-rounding-capped-v1-provisional",
+    "rule": "half the displayed CSV decimal place, capped at bbox 0.01 mm / area 0.001 cm^2 / volume 0.001 cm^3 steps before unit conversion, plus 0.0001 in the measured unit",
+    "teamApproved": false,
+    "manufacturingTolerance": false,
+    "maximumAbsoluteDifference": {
+      "bboxMm": 0.0051,
+      "surfaceAreaMm2": 0.0501,
+      "volumeMm3": 0.5001
+    }
+  },
+  "withheldVolumeStatuses": {
+    "SHP-089": "MULTIPLE_SHELLS_UNVERIFIED",
+    "SHP-090": "MULTIPLE_SHELLS_UNVERIFIED",
+    "SHP-091": "MULTIPLE_SHELLS_UNVERIFIED",
+    "SHP-092": "MULTIPLE_SHELLS_UNVERIFIED",
+    "SHP-097": "OPEN_MESH",
+    "SHP-098": "OPEN_MESH",
+    "SHP-099": "OPEN_MESH",
+    "SHP-100": "OPEN_MESH"
+  }
+}
