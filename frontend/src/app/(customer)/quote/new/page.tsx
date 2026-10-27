@@ -1,8 +1,9 @@
 import type { Metadata } from 'next';
 
-export const metadata: Metadata = { title: '파일 업로드' };
+export const metadata: Metadata = { title: '파일 올리기' };
 
-// 02 파일 업로드 · 3D 미리보기 · 요청 입력 (F1-01, F1-02, F1-03, F2-01)
+// 02 파일 올리기 · 빈 상태 (F1-01, F2-01). 파일을 올리면 견적을 만들고 /quotes/[quoteNo]/edit로 넘어간다
+// 고객 로그인 필요: 비회원 견적은 P1 (docs/screens.md 5장 1번, quote/layout.tsx)
 export default function QuoteNewPage() {
-  return <h1>파일 업로드</h1>;
+  return <h1>파일 올리기</h1>;
 }
