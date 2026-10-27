@@ -5,6 +5,8 @@ import os
 import re
 from urllib.parse import urlsplit
 
+from psycopg.conninfo import conninfo_to_dict
+
 from .models import WorkerError
 
 
@@ -25,6 +27,26 @@ def endpoint(value: str) -> str:
     return value.rstrip("/")
 
 
+def require_local_database(database_url: str):
+    """Development polling must never discover work on a remote deployment."""
+    try:
+        params = conninfo_to_dict(database_url)
+    except Exception as exc:
+        raise WorkerError("INVALID_LOCAL_DATABASE") from exc
+    local = {"localhost", "127.0.0.1", "::1"}
+    if (
+        os.environ.get("NODE_ENV", "development") != "development"
+        or params.get("host") not in local
+        or (
+            (params.get("hostaddr") or os.environ.get("PGHOSTADDR"))
+            and (params.get("hostaddr") or os.environ.get("PGHOSTADDR")) not in local
+        )
+        or params.get("service")
+        or os.environ.get("PGSERVICE")
+    ):
+        raise WorkerError("LOCAL_MODE_REQUIRES_DEVELOPMENT_DATABASE")
+
+
 @dataclass(frozen=True)
 class Settings:
     database_url: str = field(repr=False)
@@ -41,7 +63,9 @@ class Settings:
     analyzer_version: str
 
     @classmethod
-    def from_env(cls):
+    def from_env(cls, *, mode="pubsub"):
+        if mode not in {"pubsub", "local"}:
+            raise WorkerError("INVALID_WORKER_MODE")
         keys = (
             "DATABASE_URL",
             "PUBSUB_ENDPOINT",
@@ -56,9 +80,15 @@ class Settings:
             "WORKER_ANALYZER_VERSION",
         )
         values = {key: os.environ.get(key, "").strip() for key in keys}
-        if not all(values.values()):
+        queue_keys = {key for key in keys if key.startswith("PUBSUB_")}
+        required = keys if mode == "pubsub" else set(keys) - queue_keys
+        if not all(values[key] for key in required):
             raise WorkerError("MISSING_WORKER_CONFIG")
-        if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", values["PUBSUB_SUBSCRIPTION_ID"]):
+        if mode == "local":
+            require_local_database(values["DATABASE_URL"])
+        if mode == "pubsub" and not re.fullmatch(
+            r"[A-Za-z0-9_-]{1,128}", values["PUBSUB_SUBSCRIPTION_ID"]
+        ):
             raise WorkerError("INVALID_SUBSCRIPTION")
         if not re.fullmatch(
             r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*:[A-Za-z_]\w*", values["WORKER_ANALYZER"]
@@ -68,7 +98,7 @@ class Settings:
             raise WorkerError("INVALID_ANALYZER_VERSION")
         return cls(
             values["DATABASE_URL"],
-            endpoint(values["PUBSUB_ENDPOINT"]),
+            endpoint(values["PUBSUB_ENDPOINT"]) if mode == "pubsub" else "",
             values["PUBSUB_SUBSCRIPTION_ID"],
             values["PUBSUB_ACCESS_KEY"],
             values["PUBSUB_SECRET_KEY"],
