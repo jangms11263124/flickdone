@@ -1,7 +1,6 @@
 import {
   Body,
   Controller,
-  Get,
   HttpCode,
   Param,
   ParseIntPipe,
@@ -53,18 +52,6 @@ export class QuoteIntakeController {
   })
   create(@Req() request: Request, @Body() body: unknown) {
     return this.intake.create(request, body);
-  }
-
-  @Get(':quoteNo')
-  @ApiResponse({
-    status: 200,
-    schema: openApiSchema(quoteResponseSchema, 'output'),
-  })
-  @ApiOperation({
-    summary: '저장된 견적 접수 옵션 조회 (가격·DFM 상세는 후속 모듈)',
-  })
-  get(@Req() request: Request, @Param('quoteNo') quoteNo: string) {
-    return this.intake.get(request, quoteNo);
   }
 
   @Post(':quoteNo/items')

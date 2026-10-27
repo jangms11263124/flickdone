@@ -547,7 +547,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 - 운영자·관리자 응답(이 API, 리비전 상세, 검토 건)에는 품목마다 `materialCost`·`machineCost`·`finishCost`·`ragTimeFactor`·`ragMaterialFactor`·`cost`·`marginRate`·`margin`이 추가된다. 예: 품목 2는 5,318 / 819 / 3,691 / 1.2048 / 1.2836 / 9,828 / 0.35 / 3,440
 
 **계산하지 않은 품목·검토**
-- `calcStatus = NOT_COMPUTED`인 품목은 `price`가 `null`이고, `summary`는 가격이 있는 품목만 더한 값(`summary.partial: true`). 판정된 DFM 항목(수리 실패 `MESH_ERROR = FAIL` 등)은 계산 여부와 관계없이 `dfm`에 보여 준다
+- 자동 계산을 못 했고 확정 가격도 없는 품목은 `price: null`. 운영자가 수동 가격을 확정한 `pricingSource = MANUAL` 품목은 `calcStatus = NOT_COMPUTED`여도 저장된 가격을 표시한다. `summary`는 가격이 있는 품목만 더하며, 실제 `price: null`인 품목이 있을 때만 `summary.partial: true`. 판정된 DFM 항목(수리 실패 `MESH_ERROR = FAIL` 등)은 계산 여부와 관계없이 `dfm`에 보여 준다
 - `review`는 `IN_REVIEW`일 때 `{ message, expectedReplyAt, reviewItemNos }`. `reviewItemNos` = 검토 대상 품목, 견적 단위 사유만이면 빈 배열
 
 ### `PATCH /quotes/{quoteNo}` — 사양서·메모·희망 납기 수정
@@ -607,6 +607,8 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 
 ### `POST /quotes/{quoteNo}/estimate` — 가격 미리보기
 
+구현: S15P31D110-156, 성공 `200`. 화면 호출·응답·타입 사용은 [자동 견적 연동 가이드](./quote-api-guide.md)를 참고한다.
+
 보낸 품목은 그 옵션으로, 안 보낸 품목은 저장된 옵션으로 **견적서 전체**를 계산한다. 저장하지 않는다. `DRAFT`·`QUOTED`(미만료)에서 쓴다.
 
 | 요청 필드 | 타입 | 필수 | 설명 |
@@ -638,6 +640,8 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 **에러**: `400 MATERIAL_FINISH_INCOMPATIBLE` · `400 VALIDATION_FAILED` (수량 범위, 지원하지 않는 레이어 두께, 비활성 재질) (둘 다 `details.itemNo`) · `409 QUOTE_NOT_READY` (`details.itemNos`) · `410 QUOTE_EXPIRED` · `422 FILE_INVALID` (`details.itemNo`) · `429 RATE_LIMITED` (`details.reason: RATE_LIMIT`)
 
 ### `POST /quotes/{quoteNo}/finalize` — 견적 받기
+
+구현: S15P31D110-156, 성공 `201`로 현재 견적 상세를 반환한다. 동일 키 재생에는 `Idempotent-Replayed: true`를 붙인다.
 
 저장된 품목 옵션으로 견적서를 확정한다. 결과는 `QUOTED` 또는 `IN_REVIEW`. `Idempotency-Key` 권장. **품목 하나만 걸려도 견적서 전체가 `IN_REVIEW`**이고, 사유에는 품목 번호를 함께 기록해 `reviewItemNos`로 보여 준다.
 
@@ -1193,6 +1197,7 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 - **미정**: 토픽·구독 이름과 권한은 인프라 담당과 정한다
 - Python 워커는 **측정과 출력용 파일 생성만** 한다. DFM 판정·단가 계산·임베딩은 NestJS(TypeScript)에서 한다
 - 워커는 별도 VM에서 실행하고 외부로 열린 HTTP 주소가 없다 (Pull만 사용)
+- Python 실행 골격은 BE160, NestJS 발행기·감시기·완료 후처리는 BE155, 실제 측정 함수·파생 파일 생성·정확도 검증은 AI112가 담당한다. 실행·환경·함수 연결 방법은 [워커 안내](../backend/worker/README.md)를 따른다. GPU Qwen HTTP 호출은 12.2의 별도 경로다.
 
 **분석 요청 메시지** (NestJS 발행기 → Pub/Sub)
 
@@ -1325,7 +1330,8 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 - 부재 PASS도 다른 규칙의 FAIL·필수 측정 누락을 덮어쓰지 않는다. 미완료면 `geometry=null`, `canCalculate=false`, `autoQuoteAllowed=false`, `ANALYSIS_FAILED` 근거를 반환하고, 확인한 FAIL은 `DFM_FAIL`과 함께 보존한다.
 - 내부 판정 결과의 `measurementIssues`는 `{ field: 'minFeatureMm', code, reasonCode }[]`다. 코드: `INVALID_STATUS_JSON`, `INVALID_MEASURED_VALUE`, `STATE_VALUE_CONFLICT`, `MEASUREMENT_FAILED`, `MEASUREMENT_NOT_RUN`, `ABSENCE_EVIDENCE_INCOMPLETE`, `UNAPPROVED_ABSENCE_PROFILE`. 검증 실패는 500 예외로 전파하지 않고 미완료 근거로 반환한다. 원본 근거는 DB 행에 보존한다.
 - `evaluateDfm(policy, input, options?)`, `evaluateMeshAnalysis(policy, item, row, options?)`의 `options.verifiedFeatureProfiles`는 BE가 제공한다. 실제 승인 프로파일은 아직 없으며 시험용 프로파일을 운영에 등록하지 않는다.
-- 이 계약은 부분 `SUCCEEDED`의 계산·재사용 및 최종 실패의 `IN_REVIEW` 호출 경계를 확정하지 않는다. 109는 판정·검토 근거를 반환하고, 실제 워커·견적·검토 연결은 112·155 및 견적 담당과 별도 검증한다. 정의서 7·11장의 실패 검토 요구는 유지한다.
+- 견적 소비 경계는 DFM-06으로 확정했다. 156은 가장 최근의 **완전한 기존 결과**를 선택하며, 새 부분 결과를 계산·임베딩에 사용하지 않는다. 완전한 결과가 없으면 분석 중에는 대기하고, 최종 종료 후 `finalize`에서 `IN_REVIEW`·검토 건·사유·대상 품목을 원자적으로 저장한다. 완료 후처리·자동 호출은 112·155에서 별도 검증한다. 정의서 7·11장의 실패 검토 요구는 유지한다.
+- **워커 성공 저장 경계(2026-10-27 BE 담당 결정)**: 신규 워커는 완전한 최종 측정 결과와 명시적인 수리 실패 근거만 `SUCCEEDED`로 저장한다. 기본 측정만 완료된 결과·필수 측정 실패/미실행/누락은 부분 성공으로 저장하지 않고 재시도하며, 첫 실행 포함 총 3회 소진 시 `FAILED/WORKER_ERROR`로 종료한다. 0·false·부재로 대신하지 않는다. 기존 부분 행은 수정하지 않고 DFM-06의 선택 규칙을 유지한다. `NONE_DETECTED`의 근거 저장과 BE 승인 프로파일에 따른 PASS 여부는 분리한다.
 
 ### 12.2 AI 모듈
 

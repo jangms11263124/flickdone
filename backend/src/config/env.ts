@@ -18,6 +18,18 @@ export const envSchema = z
       .enum(['development', 'test', 'production'])
       .default('development'),
     PORT: z.coerce.number().int().positive().default(3000),
+    REVIEW_BUSINESS_START_HOUR: z.coerce
+      .number()
+      .int()
+      .min(0)
+      .max(23)
+      .default(9),
+    REVIEW_BUSINESS_END_HOUR: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(24)
+      .default(18),
     DATABASE_URL: z.url(),
     // 인증 비밀 키. 여기서 JWT 서명·식별자 해시·신뢰 기기 서명 키를 용도별로 나눠 만든다 (auth/auth-crypto.ts)
     JWT_SECRET: z.string().min(32),
@@ -27,7 +39,10 @@ export const envSchema = z
     APP_ORIGIN: z.url().default('http://localhost:3001'),
     // 예: smtp://127.0.0.1:1025 (로컬 Mailpit). 없으면 메일을 보내지 않고 경고만 남김
     SMTP_URL: z.url().optional(),
-    MAIL_FROM: z.string().min(1).default('오리누 <no-reply@orinu.local>'),
+    MAIL_FROM: z
+      .string()
+      .min(1)
+      .default('flickdone <no-reply@flickdone.local>'),
     // S3 호환 파일 저장소 (docs/erd.md 1.4). 로컬은 compose의 MinIO, 운영은 KakaoCloud Object Storage.
     // 넷 다 비우면 앱은 뜨고 저장소를 쓰는 요청만 503 STORAGE_UNAVAILABLE
     // z.url()만으로는 http:// 없는 minio:9000도 통과해 첫 호출에서야 실패한다
@@ -53,6 +68,13 @@ export const envSchema = z
       .max(60000)
       .default(25000),
   })
+  .refine(
+    (env) => env.REVIEW_BUSINESS_START_HOUR < env.REVIEW_BUSINESS_END_HOUR,
+    {
+      message: '영업 시작 시각은 종료 시각보다 앞서야 합니다',
+      path: ['REVIEW_BUSINESS_END_HOUR'],
+    },
+  )
   .refine(
     (env) =>
       new Set(STORAGE_REQUIRED.map((key) => env[key] === undefined)).size === 1,

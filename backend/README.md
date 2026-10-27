@@ -94,9 +94,15 @@ WHERE table_schema = 'public'
 | `pnpm --filter backend db:migrate`                    | 마이그레이션 적용                                                                                              |
 | `pnpm --filter backend openapi:export`                | OpenAPI 문서를 `docs/openapi.json`으로 내보내기 (서버 실행 중엔 `/api/docs`에서 바로 봄)                       |
 | `pnpm --filter backend db:seed <pricing_policy.json>` | 더미 정책 파일을 첫 정책 버전으로 가져오기(마스터·정책 설정·`pricing_policies`). 같은 버전이 있으면 건너뜀     |
+| `pnpm --filter backend db:seed:local`                 | localhost 개발 DB에 저장소의 기본 정책을 초기 등록(기존 정책을 덮어쓰지 않음). 대상 DB를 확인한 뒤 실행      |
+| `pnpm --filter backend db:check:local-policy`         | localhost 개발 DB의 정책·마스터 초기 등록 상태 확인                                                             |
 | `pnpm --filter backend admin:invite -- <이메일>`      | 첫 관리자 초대. 수락 링크를 한 번 출력(7일). 다시 돌리면 새 링크. 다음 관리자·운영자는 `/admin/users`에서 초대 |
 
 ## 구조
+
+자동 견적의 구현 범위·화면 호출·AI 연결은 [자동 견적 API 연동 가이드](../docs/quote-api-guide.md)를 참고한다. `src/quotes/`가 기존 DFM·가격 계산기를 호출하여 미리보기·견적 확정·검토 저장·현재 리비전 조회를 담당한다.
+
+Python 형상 분석 워커 골격은 `worker/`에 분리했다. 설치·환경 설정·실행·측정 함수 연결·일회용 DB 시험은 [워커 안내](worker/README.md)를 따른다. NestJS 발행기·감시기(BE155)와 실제 AI 측정 함수(AI112)는 별도 연결 대상이다.
 
 ```
 src/

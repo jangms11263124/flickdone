@@ -1,0 +1,78 @@
+import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import type { Tx } from '../common/idempotency.service';
+import * as s from '../db/schema';
+import { ApiError } from '../common/api-error';
+import { policySnapshotSchema } from '../policy/policy.schema';
+import type { AnalysisCandidate } from './quote-analysis';
+
+export type QuoteRow = typeof s.quotes.$inferSelect;
+export const dateOnly = (date: Date | null) =>
+  date?.toISOString().slice(0, 10) ?? null;
+
+export async function quoteClock(tx: Tx) {
+  const { rows } = await tx.execute<{ now: string; date: string }>(sql`
+    SELECT t.now::text AS now, (t.now AT TIME ZONE 'Asia/Seoul')::date::text AS date
+    FROM (SELECT clock_timestamp() AS now) t`);
+  const row = rows[0];
+  if (!row) throw new Error('DB 시각을 조회하지 못했습니다');
+  return { now: new Date(row.now), date: row.date };
+}
+export async function quoteItems(tx: Tx, quoteId: string) {
+  return tx
+    .select()
+    .from(s.quoteItems)
+    .where(
+      and(eq(s.quoteItems.quoteId, quoteId), isNull(s.quoteItems.removedAt)),
+    )
+    .orderBy(asc(s.quoteItems.itemNo));
+}
+export async function quoteFiles(tx: Tx, ids: string[], lock = false) {
+  if (!ids.length) return [];
+  const query = tx
+    .select()
+    .from(s.uploadedFiles)
+    .where(inArray(s.uploadedFiles.id, [...new Set(ids)]))
+    .orderBy(s.uploadedFiles.id);
+  return lock ? query.for('share') : query;
+}
+export async function analysisCandidates(
+  tx: Tx,
+  ids: string[],
+): Promise<AnalysisCandidate[]> {
+  if (!ids.length) return [];
+  return tx
+    .select({ job: s.analysisJobs, analysis: s.meshAnalyses })
+    .from(s.analysisJobs)
+    .innerJoin(
+      s.meshAnalyses,
+      eq(s.meshAnalyses.id, s.analysisJobs.meshAnalysisId),
+    )
+    .where(
+      and(
+        inArray(s.analysisJobs.fileId, ids),
+        eq(s.analysisJobs.status, 'SUCCEEDED'),
+      ),
+    )
+    .orderBy(desc(s.analysisJobs.finishedAt), desc(s.analysisJobs.id));
+}
+export async function activeQuotePolicy(tx: Tx) {
+  const [row] = await tx
+    .select()
+    .from(s.pricingPolicies)
+    .where(eq(s.pricingPolicies.status, 'ACTIVE'))
+    .for('share');
+  if (!row)
+    throw new ApiError(503, 'POLICY_UNAVAILABLE', '견적 정책을 준비 중입니다');
+  return { id: row.id, policy: policySnapshotSchema.parse(row.snapshot) };
+}
+export function assertEditable(quote: QuoteRow, now: Date, finalize: boolean) {
+  if (finalize && quote.status !== 'DRAFT')
+    throw new ApiError(409, 'QUOTE_NOT_EDITABLE', '변경할 수 없는 견적입니다');
+  if (
+    quote.status === 'EXPIRED' ||
+    (quote.status === 'QUOTED' && (!quote.expiresAt || quote.expiresAt <= now))
+  )
+    throw new ApiError(410, 'QUOTE_EXPIRED', '견적 유효기간이 지났습니다');
+  if (quote.status !== 'DRAFT' && (finalize || quote.status !== 'QUOTED'))
+    throw new ApiError(409, 'QUOTE_NOT_EDITABLE', '변경할 수 없는 견적입니다');
+}
