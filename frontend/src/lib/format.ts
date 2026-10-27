@@ -27,3 +27,23 @@ export function formatMoney(amount: number, currency: Currency = 'KRW') {
 export function formatQuantity(quantity: number) {
   return `${formatNumber(quantity)}개`;
 }
+
+const KST_DATE_TIME = new Intl.DateTimeFormat('ko-KR', {
+  timeZone: 'Asia/Seoul',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+
+/** API 일시(UTC ISO) → 한국 시간 '2026-11-03 14:30'. 읽을 수 없으면 받은 값 그대로 */
+export function formatKstDateTime(iso: string) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  const part = Object.fromEntries(
+    KST_DATE_TIME.formatToParts(date).map(({ type, value }) => [type, value]),
+  );
+  return `${part.year}-${part.month}-${part.day} ${part.hour}:${part.minute}`;
+}
