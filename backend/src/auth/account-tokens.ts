@@ -66,9 +66,9 @@ export function inviteLink(appOrigin: string, token: string): string {
 export function inviteMail(appOrigin: string, to: string, token: string): Mail {
   return {
     to,
-    subject: '[오리누] 운영자 계정 초대',
+    subject: '[flickdone] 운영자 계정 초대',
     text: [
-      '오리누 운영자 계정에 초대되었습니다.',
+      'flickdone 운영자 계정에 초대되었습니다.',
       '아래 링크에서 비밀번호를 정하면 로그인할 수 있습니다. 링크는 7일 동안 쓸 수 있습니다.',
       '',
       inviteLink(appOrigin, token),
