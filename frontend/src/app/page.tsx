@@ -2,7 +2,7 @@
 export default function HomePage() {
   return (
     <main className="mx-auto w-full max-w-content flex-1 px-4 md:px-8">
-      <h1>orinu</h1>
+      <h1>flickdone</h1>
     </main>
   );
 }
