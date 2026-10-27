@@ -6,6 +6,7 @@ import {
   quoteStatus,
 } from '../db/schema';
 import { quoteResponseSchema } from '../ai/quote-intake.schema';
+import { pageResponse, paging } from '../orders/order-query.schema';
 
 const itemOptions = z.strictObject({
   itemNo: z.int().min(1).max(99),
@@ -108,6 +109,29 @@ export const quoteDetailSchema = z.union([
 ]);
 export const finalizeResponseSchema = finalizedQuoteSchema.extend({
   status: z.enum(['QUOTED', 'IN_REVIEW']),
+});
+export const quoteListQuerySchema = z
+  .object({ ...paging, status: z.enum(quoteStatus.enumValues).optional() })
+  .refine((value) => Number.isSafeInteger((value.page - 1) * value.size), {
+    path: ['page'],
+    message: '페이지 범위가 너무 큽니다',
+  });
+export const quoteListResponseSchema = z.strictObject({
+  items: z.array(
+    z.strictObject({
+      quoteNo: z.string(),
+      status: z.enum(quoteStatus.enumValues),
+      // 확정 전(DRAFT)은 null
+      revisionNo: z.int().nullable(),
+      itemsCount: z.int().nonnegative(),
+      // 가격이 확정된 견적(QUOTED·ACCEPTED·EXPIRED)만. 공급가 + 부가세
+      totalWithVat: z.int().nonnegative().nullable(),
+      currency: z.literal('KRW'),
+      expiresAt: z.iso.datetime().nullable(),
+      createdAt: z.iso.datetime(),
+    }),
+  ),
+  ...pageResponse,
 });
 export type EstimateCommand = z.infer<typeof estimateSchema>;
 export type QuoteResultItem = z.infer<typeof resultItemSchema>;

@@ -635,7 +635,8 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    get?: never;
+    /** 내 견적 목록 (비회원은 현재 세션의 견적) */
+    get: operations['QuotesController_list'];
     put?: never;
     /** AI 접수용 DRAFT 견적 생성 (가격 계산은 후속 모듈) */
     post: operations['QuoteIntakeController_create'];
@@ -6789,6 +6790,114 @@ export interface operations {
       };
       /** @description ROLE_CHANGE_NOT_ALLOWED · INVALID_STATUS_TRANSITION · LAST_ADMIN (자기 자신) */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  QuotesController_list: {
+    parameters: {
+      query?: {
+        /** @description 없으면 전체. 기한이 지난 QUOTED는 EXPIRED로 본다. 버린 견적은 항상 제외, 최신 생성순 */
+        status?:
+          | 'DRAFT'
+          | 'IN_REVIEW'
+          | 'QUOTED'
+          | 'ACCEPTED'
+          | 'REJECTED'
+          | 'EXPIRED';
+        size?: number;
+        page?: number;
+      };
+      header?: {
+        /** @description 비회원 세션은 XMLHttpRequest 필수 */
+        'X-Requested-With'?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            items: {
+              quoteNo: string;
+              /** @enum {string} */
+              status:
+                | 'DRAFT'
+                | 'IN_REVIEW'
+                | 'QUOTED'
+                | 'ACCEPTED'
+                | 'REJECTED'
+                | 'EXPIRED';
+              revisionNo: number | null;
+              itemsCount: number;
+              totalWithVat: number | null;
+              /** @enum {string} */
+              currency: 'KRW';
+              /** Format: date-time */
+              expiresAt: string | null;
+              /** Format: date-time */
+              createdAt: string;
+            }[];
+            page: number;
+            size: number;
+            total: number;
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
         headers: {
           [name: string]: unknown;
         };

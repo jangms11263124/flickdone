@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { Request } from 'express';
 import { QuoteIntakeService } from '../ai/quote-intake.service';
 import { RateLimitService } from '../auth/rate-limit.service';
@@ -38,11 +38,18 @@ import {
 import {
   estimateSchema,
   finalizeSchema,
+  quoteListQuerySchema,
+  quoteListResponseSchema,
   type EstimateCommand,
 } from './quote.schema';
 import { persistQuote } from './quote-persistence';
 import { readFinalizedQuote } from './quote-read';
 
+const PRICED = new Set<QuoteRow['status']>(['QUOTED', 'ACCEPTED', 'EXPIRED']);
+// 만료 작업(ERD 4.17)이 아직 돌지 않았어도 기한이 지난 QUOTED는 EXPIRED로 보여 준다 (assertEditable과 같은 기준)
+const LISTED_STATUS = sql<
+  QuoteRow['status']
+>`CASE WHEN ${s.quotes.status} = 'QUOTED' AND (${s.quotes.expiresAt} IS NULL OR ${s.quotes.expiresAt} <= now()) THEN 'EXPIRED'::quote_status ELSE ${s.quotes.status} END`;
 const normalized = (text: string) =>
   text.normalize('NFKC').toLocaleLowerCase().replace(/\s+/g, '');
 
@@ -145,6 +152,69 @@ export class QuoteService {
         return { status: 201, body: await readFinalizedQuote(tx, updated) };
       },
     );
+  }
+
+  /** 내 견적 목록 (docs/api.md 5장 GET /quotes). 비회원은 현재 세션의 견적, 버린 견적 제외 */
+  async list(request: Request, input: unknown) {
+    const actor = await this.access.authenticate(request);
+    const query = parseBody(quoteListQuerySchema, input);
+    let owner;
+    if (actor.kind === 'USER') owner = eq(s.quotes.customerId, actor.id);
+    if (actor.kind === 'GUEST') owner = eq(s.quotes.guestSessionId, actor.id);
+    if (!owner)
+      throw new ApiError(403, 'FORBIDDEN', '고객만 요청할 수 있습니다');
+    // shortcut: quotes에 소유자 인덱스가 없어 표를 훑는다. 견적이 수만 건을 넘으면 (소유자, created_at) 인덱스 추가
+    const match = and(
+      owner,
+      isNull(s.quotes.deletedAt),
+      query.status ? eq(LISTED_STATUS, query.status) : undefined,
+    );
+    return this.db.transaction(async (tx) => {
+      await this.access.lock(tx, actor);
+      const rows = await tx
+        .select({
+          quoteNo: s.quotes.quoteNo,
+          status: LISTED_STATUS,
+          revisionNo: s.quotes.currentRevisionNo,
+          itemsCount: sql<number>`(SELECT count(*)::int FROM ${s.quoteItems} WHERE ${s.quoteItems.quoteId} = ${s.quotes.id} AND ${s.quoteItems.removedAt} IS NULL)`,
+          total: s.quoteRevisions.totalKrw,
+          vat: s.quoteRevisions.vatKrw,
+          expiresAt: s.quotes.expiresAt,
+          createdAt: s.quotes.createdAt,
+        })
+        .from(s.quotes)
+        .leftJoin(
+          s.quoteRevisions,
+          and(
+            eq(s.quoteRevisions.quoteId, s.quotes.id),
+            eq(s.quoteRevisions.revisionNo, s.quotes.currentRevisionNo),
+          ),
+        )
+        .where(match)
+        .orderBy(desc(s.quotes.createdAt), desc(s.quotes.quoteNo))
+        .limit(query.size)
+        .offset((query.page - 1) * query.size);
+      const [aggregate] = await tx
+        .select({ total: count() })
+        .from(s.quotes)
+        .where(match);
+      return quoteListResponseSchema.parse({
+        items: rows.map(({ total, vat, expiresAt, createdAt, ...row }) => ({
+          ...row,
+          // 검토 중·반려 견적은 일부 품목에 가격이 없을 수 있어 합계를 보여 주지 않는다
+          totalWithVat:
+            PRICED.has(row.status) && total !== null && vat !== null
+              ? total + vat
+              : null,
+          currency: 'KRW',
+          expiresAt: expiresAt?.toISOString() ?? null,
+          createdAt: createdAt.toISOString(),
+        })),
+        page: query.page,
+        size: query.size,
+        total: aggregate?.total ?? 0,
+      });
+    });
   }
 
   async get(request: Request, quoteNo: string) {

@@ -5,6 +5,7 @@ import {
   HttpCode,
   Param,
   Post,
+  Query,
   Req,
   Res,
 } from '@nestjs/common';
@@ -13,11 +14,13 @@ import {
   ApiBody,
   ApiHeader,
   ApiOperation,
+  ApiQuery,
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { ApiErrors, openApiSchema } from '../common/openapi';
+import { quoteStatus } from '../db/schema';
 import { QuoteService } from './quote.service';
 import {
   estimateSchema,
@@ -25,6 +28,7 @@ import {
   finalizeSchema,
   finalizeResponseSchema,
   quoteDetailSchema,
+  quoteListResponseSchema,
 } from './quote.schema';
 
 @ApiTags('견적')
@@ -37,6 +41,38 @@ import {
 @Controller('quotes')
 export class QuotesController {
   constructor(private readonly quotes: QuoteService) {}
+  @Get()
+  @ApiOperation({ summary: '내 견적 목록 (비회원은 현재 세션의 견적)' })
+  @ApiQuery({
+    name: 'page',
+    required: false,
+    schema: { type: 'integer', minimum: 1, default: 1 },
+  })
+  @ApiQuery({
+    name: 'size',
+    required: false,
+    schema: { type: 'integer', minimum: 1, maximum: 100, default: 20 },
+  })
+  @ApiQuery({
+    name: 'status',
+    required: false,
+    enum: quoteStatus.enumValues,
+    description:
+      '없으면 전체. 기한이 지난 QUOTED는 EXPIRED로 본다. 버린 견적은 항상 제외, 최신 생성순',
+  })
+  @ApiResponse({
+    status: 200,
+    schema: openApiSchema(quoteListResponseSchema, 'output'),
+  })
+  @ApiErrors({
+    400: 'VALIDATION_FAILED',
+    401: 'UNAUTHORIZED',
+    403: 'FORBIDDEN',
+  })
+  list(@Req() req: Request, @Query() query: unknown) {
+    return this.quotes.list(req, query);
+  }
+
   @Get(':quoteNo')
   @ApiOperation({ summary: '접수 옵션 또는 현재 확정 리비전의 가격·DFM 조회' })
   @ApiResponse({
