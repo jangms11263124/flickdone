@@ -17,6 +17,10 @@ import {
 } from './order-creation.schema';
 import type { CreateOrderCommand, OrderCreated } from './order-creation.schema';
 import {
+  resolveProductionFile,
+  unitConversionRequired,
+} from './production-file';
+import {
   dailySequences,
   dfmResults,
   meshAnalyses,
@@ -57,13 +61,17 @@ function assertFileCanBeOrdered(
   if (file.status !== 'UPLOADED')
     fail(422, 'FILE_INVALID', { itemNo: item.itemNo });
   if (!file.storageKey) fail(410, 'FILE_DELETED', { itemNo: item.itemNo });
+  const output = item.outputMeshAnalysisId
+    ? outputs.get(item.outputMeshAnalysisId)
+    : undefined;
   if (
-    file.unit === 'INCH' &&
-    (!item.outputMeshAnalysisId ||
-      !outputs.get(item.outputMeshAnalysisId)?.outputStorageKey)
-  ) {
-    fail(409, 'UNIT_CONVERSION_REQUIRED', { itemNo: item.itemNo });
-  }
+    !resolveProductionFile({
+      unit: file.unit,
+      storageKey: file.storageKey,
+      outputStorageKey: output?.outputStorageKey,
+    })
+  )
+    throw unitConversionRequired({ itemNo: item.itemNo });
 }
 
 function fail(
@@ -80,7 +88,6 @@ function fail(
     QUOTE_REVISION_CHANGED: '최신 견적을 다시 확인해 주세요',
     FILE_DELETED: '주문에 사용할 파일이 삭제되었습니다',
     FILE_INVALID: '주문에 사용할 수 없는 파일입니다',
-    UNIT_CONVERSION_REQUIRED: '밀리미터 단위 출력 파일이 필요합니다',
     MINIMUM_ORDER_NOT_MET: '최소 주문 공급가에 미달합니다',
     DFM_WARN_NOT_ACKNOWLEDGED: '제작 경고를 확인하고 동의해 주세요',
   };

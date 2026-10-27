@@ -8,6 +8,7 @@ import {
   orderDetailResponseSchema,
   orderEventsResponseSchema,
   orderListResponseSchema,
+  productionFileResponseSchema,
 } from './order-query.schema';
 
 @ApiTags('주문')
@@ -133,5 +134,28 @@ export class OrderQueriesController {
     @Query() query: unknown,
   ) {
     return this.queries.events(request, orderNo, query);
+  }
+
+  @Get(':orderNo/items/:itemNo/production-file')
+  @ApiResponse({
+    status: 200,
+    description:
+      '직원·MES 전용. 5분짜리 서명 GET URL. mm 출력용 파일, 없으면 단위가 MM인 원본. 내려받는 이름은 품목 번호. QUEUED·PRINTING·COMPLETED 주문만',
+    schema: openApiSchema(productionFileResponseSchema, 'output'),
+  })
+  @ApiErrors({
+    401: 'LOGIN_REQUIRED · UNAUTHORIZED',
+    403: 'FORBIDDEN',
+    404: 'NOT_FOUND',
+    409: 'ORDER_NOT_IN_PRODUCTION (details.orderStatus) · UNIT_CONVERSION_REQUIRED',
+    410: 'FILE_DELETED',
+    503: 'STORAGE_UNAVAILABLE',
+  })
+  productionFile(
+    @Req() request: Request,
+    @Param('orderNo') orderNo: string,
+    @Param('itemNo') itemNo: string,
+  ) {
+    return this.queries.productionFile(request, orderNo, itemNo);
   }
 }
