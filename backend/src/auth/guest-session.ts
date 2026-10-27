@@ -1,8 +1,10 @@
+import { randomBytes } from 'node:crypto';
 import { HttpStatus } from '@nestjs/common';
 import { and, eq, gt, inArray, isNull, lt, sql } from 'drizzle-orm';
 import type { Request } from 'express';
 import { ApiError } from '../common/api-error';
 import type { Tx } from '../common/idempotency.service';
+import { uuidv7 } from '../common/uuid';
 import type { Db } from '../db/drizzle.module';
 import { guestSessions } from '../db/schema';
 import { sha256Hex } from './auth-crypto';
@@ -32,6 +34,55 @@ function readToken(request: Request): string | null {
     .find((part) => part.startsWith(`${GUEST_COOKIE}=`))
     ?.slice(GUEST_COOKIE.length + 1);
   return token && token.length <= 512 ? token : null;
+}
+
+const cookieOptions = {
+  httpOnly: true,
+  secure: true,
+  sameSite: 'strict',
+  path: '/',
+} as const;
+
+// 쿠키 Max-Age를 서버 만료(마지막 활동 + 30일)와 맞춘다
+function sendCookie(request: Request, token: string) {
+  request.res?.cookie(GUEST_COOKIE, token, {
+    ...cookieOptions,
+    maxAge: SESSION_TTL_DAYS * 86_400_000,
+  });
+}
+
+/** 새 비회원 세션을 만들고 쿠키를 내린다 (POST /guest-session). DB에는 토큰 해시만 */
+export async function createGuestSession(db: Db, request: Request) {
+  const token = randomBytes(32).toString('base64url');
+  await db.insert(guestSessions).values({
+    id: uuidv7(),
+    tokenHash: sha256Hex(token),
+    expiresAt: sql`now() + make_interval(days => ${SESSION_TTL_DAYS})`,
+  });
+  sendCookie(request, token);
+}
+
+/** 닫힌 세션의 쿠키를 지운다 (가져오기로 세션에 남은 것이 없을 때) */
+export function clearGuestCookie(request: Request) {
+  request.res?.clearCookie(GUEST_COOKIE, cookieOptions);
+}
+
+/**
+ * 가져오기: 쿠키의 열린 세션 행을 배타 잠금한다 (ERD 5.12 가져오기 잠금 순서 1). 쿠키가 없거나 모르는 토큰·만료·닫힘이면 null.
+ * 잠금 중에는 같은 세션의 비회원 쓰기(공유 잠금)가 기다린다
+ */
+export async function lockCookieSession(
+  tx: Tx,
+  request: Request,
+): Promise<string | null> {
+  const token = readToken(request);
+  if (!token) return null;
+  const [session] = await tx
+    .select({ id: guestSessions.id })
+    .from(guestSessions)
+    .where(and(eq(guestSessions.tokenHash, sha256Hex(token)), alive))
+    .for('update');
+  return session?.id ?? null;
 }
 
 /**
@@ -66,13 +117,7 @@ export async function touchGuestSession(
     .where(inArray(guestSessions.id, stale))
     .returning({ id: guestSessions.id });
   if (touched) {
-    request.res?.cookie(GUEST_COOKIE, token, {
-      httpOnly: true,
-      secure: true,
-      sameSite: 'strict',
-      path: '/',
-      maxAge: SESSION_TTL_DAYS * 86_400_000,
-    });
+    sendCookie(request, token);
     return touched.id;
   }
   const [session] = await db
