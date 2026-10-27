@@ -1,3 +1,4 @@
+import { posix } from 'node:path';
 import { HttpStatus, Inject, Injectable, Optional } from '@nestjs/common';
 import {
   and,
@@ -24,6 +25,8 @@ import { ApiError } from '../common/api-error';
 import { parseBody } from '../common/validation';
 import { DRIZZLE, type Db } from '../db/drizzle.module';
 import {
+  meshAnalyses,
+  orderStatus,
   orders,
   orderItems,
   orderStatusEvents,
@@ -33,6 +36,14 @@ import {
   uploadedFiles,
   users,
 } from '../db/schema';
+import { fileDeleted } from '../files/file-errors';
+import {
+  CONTENT_TYPES,
+  ObjectStorage,
+  SIGNED_URL_TTL_SECONDS,
+  StorageUnavailableError,
+  type FileFormat,
+} from '../storage/object-storage';
 import { OrderAuthentication, type OrderActor } from './order-authentication';
 import {
   orderDetailResponseSchema,
@@ -40,8 +51,14 @@ import {
   orderEventsResponseSchema,
   orderListQuerySchema,
   orderListResponseSchema,
+  productionFileResponseSchema,
   type OrderListQuery,
 } from './order-query.schema';
+import {
+  resolveProductionFile,
+  unitConversionRequired,
+  type ProductionFile,
+} from './production-file';
 
 type ReadActor = { kind: 'USER'; user: OrderActor } | { kind: 'SERVICE' };
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
@@ -61,6 +78,9 @@ const pendingStatuses = [
   'PRINTING',
   'COMPLETED',
 ] as const;
+// 출력용 파일을 주는 주문 상태 (ERD 6.4). 취소·반려·출고면 409 → MES는 이것으로 취소를 안다
+const productionStatuses: ReadonlySet<(typeof orderStatus.enumValues)[number]> =
+  new Set(['QUEUED', 'PRINTING', 'COMPLETED']);
 function chargeAmount(total: number, vat: number) {
   if (
     ![total, vat, total + vat].every(
@@ -126,6 +146,8 @@ export class OrderQueryService {
     @Inject(DRIZZLE) private readonly db: Db,
     private readonly authentication: OrderAuthentication,
     @Optional() private readonly serviceTokens?: ServiceTokenAuthenticator,
+    // OrdersModule 단독 구성(테스트)에는 없다 → 출력용 파일만 503
+    @Optional() private readonly storage?: ObjectStorage,
   ) {}
 
   private async actor(request: Request): Promise<ReadActor> {
@@ -540,4 +562,89 @@ export class OrderQueryService {
       { isolationLevel: 'repeatable read', accessMode: 'read only' },
     );
   }
+
+  /** 출력용 파일 5분짜리 서명 GET URL. 직원·MES만, 제작 단계 주문만 (docs/api.md 7장, ERD 6.4) */
+  async productionFile(request: Request, orderNo: string, itemNo: string) {
+    const actor = await this.actor(request);
+    if (actor.kind === 'USER' && actor.user.role === 'CUSTOMER')
+      throw new ApiError(
+        HttpStatus.FORBIDDEN,
+        'FORBIDDEN',
+        '출력용 파일은 직원·제작 시스템만 받을 수 있습니다',
+      );
+    const [row] = await this.db
+      .select({
+        orderStatus: orders.status,
+        unit: uploadedFiles.unit,
+        format: uploadedFiles.format,
+        storageKey: uploadedFiles.storageKey,
+        deletedAt: uploadedFiles.deletedAt,
+        outputKey: meshAnalyses.outputStorageKey,
+      })
+      .from(orderItems)
+      .innerJoin(orders, eq(orders.id, orderItems.orderId))
+      .innerJoin(uploadedFiles, eq(uploadedFiles.id, orderItems.fileId))
+      .leftJoin(
+        meshAnalyses,
+        eq(meshAnalyses.id, orderItems.outputMeshAnalysisId),
+      )
+      .where(
+        and(
+          eq(orders.orderNo, orderNo),
+          eq(orderItems.itemNo, itemNo),
+          this.scope(actor),
+        ),
+      );
+    if (!row)
+      throw new ApiError(
+        HttpStatus.NOT_FOUND,
+        'NOT_FOUND',
+        '주문 품목을 찾을 수 없습니다',
+      );
+    if (!productionStatuses.has(row.orderStatus))
+      throw new ApiError(
+        HttpStatus.CONFLICT,
+        'ORDER_NOT_IN_PRODUCTION',
+        '제작 단계의 주문이 아닙니다',
+        { orderStatus: row.orderStatus },
+      );
+    // 원본 키가 없는 것도 주문 생성과 같이 삭제로 본다
+    if (row.deletedAt || !row.storageKey) throw fileDeleted();
+    const target = resolveProductionFile({
+      unit: row.unit,
+      storageKey: row.storageKey,
+      outputStorageKey: row.outputKey,
+    });
+    if (!target) throw unitConversionRequired();
+    if (!this.storage) throw new StorageUnavailableError();
+    const expiresAt = new Date(Date.now() + SIGNED_URL_TTL_SECONDS * 1000);
+    return productionFileResponseSchema.parse({
+      url: await this.storage.presignGet(
+        target.key,
+        downloadOptions(target, row.format, itemNo),
+      ),
+      expiresAt: expiresAt.toISOString(),
+      unit: 'MM',
+    });
+  }
+}
+
+/**
+ * 내려받는 이름은 품목 번호 → MES에 고객 파일 이름을 주지 않는다.
+ * 출력용 파일 형식은 워커가 정하므로 키의 확장자를 쓰고 내용을 해석하지 않는 형식으로 준다
+ */
+function downloadOptions(
+  target: ProductionFile,
+  format: FileFormat,
+  itemNo: string,
+) {
+  return target.source === 'OUTPUT'
+    ? {
+        contentType: 'application/octet-stream',
+        fileName: itemNo + posix.extname(target.key),
+      }
+    : {
+        contentType: CONTENT_TYPES[format],
+        fileName: `${itemNo}.${format.toLowerCase()}`,
+      };
 }

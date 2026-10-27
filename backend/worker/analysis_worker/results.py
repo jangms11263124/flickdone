@@ -1,0 +1,264 @@
+"""Transport completeness checks, never manufacturing thresholds or DFM verdicts."""
+
+from decimal import Decimal
+from pathlib import Path
+import re
+
+from .models import WorkerError, finite_number
+
+ORIENTATIONS = (
+    "ORIGINAL",
+    "ROT_X_180",
+    "ROT_X_90",
+    "ROT_X_270",
+    "ROT_Y_90",
+    "ROT_Y_270",
+)
+BOOLEAN_FIELDS = (
+    "isWatertight",
+    "isManifold",
+    "hasSelfIntersection",
+    "hasEnclosedCavity",
+)
+NUMERIC_FIELDS = (
+    "volumeMm3",
+    "surfaceAreaMm2",
+    "wallThicknessP01Mm",
+    "minFeatureMm",
+    "overhangRatio",
+)
+REQUIRED = {
+    "measuredTarget",
+    "repairStatus",
+    "bboxMm",
+    "orientations",
+    "triangleCount",
+    "measurementStatus",
+    *BOOLEAN_FIELDS,
+    *NUMERIC_FIELDS,
+}
+
+
+def _bbox(value):
+    return (
+        isinstance(value, dict)
+        and set(value) == {"x", "y", "z"}
+        and all(finite_number(v) and v > 0 for v in value.values())
+    )
+
+
+def _identifier(value):
+    return isinstance(value, str) and value == value.strip() and 1 <= len(value) <= 128
+
+
+def _status_entry(status):
+    if (
+        not isinstance(status, dict)
+        or set(status) != {"schemaVersion", "minFeatureMm"}
+        or type(status["schemaVersion"]) is not int
+        or status["schemaVersion"] != 1
+    ):
+        raise WorkerError("INVALID_MEASUREMENT_STATUS")
+    entry = status["minFeatureMm"]
+    if not isinstance(entry, dict) or set(entry) != {
+        "state",
+        "method",
+        "reasonCode",
+        "evidence",
+    }:
+        raise WorkerError("INVALID_MEASUREMENT_STATUS")
+    return entry
+
+
+def _absence_evidence(entry):
+    evidence = entry["evidence"]
+    if (
+        not isinstance(evidence, dict)
+        or set(evidence)
+        != {"profileId", "inspectionCompleted", "scopeSupported", "detectedCount"}
+        or not _identifier(evidence["profileId"])
+    ):
+        raise WorkerError("INVALID_MEASUREMENT_STATUS")
+    if (
+        type(evidence["inspectionCompleted"]) is not bool
+        or type(evidence["scopeSupported"]) is not bool
+        or type(evidence["detectedCount"]) is not int
+        or evidence["detectedCount"] < 0
+    ):
+        raise WorkerError("INVALID_MEASUREMENT_STATUS")
+    # Worker checks completeness. Approval of this profile and PASS remain BE109's responsibility.
+    return (
+        evidence["inspectionCompleted"]
+        and evidence["scopeSupported"]
+        and evidence["detectedCount"] == 0
+    )
+
+
+def _feature_complete(value):
+    entry, number = _status_entry(value["measurementStatus"]), value["minFeatureMm"]
+    state = entry["state"]
+    if state in ("FAILED", "NOT_RUN"):
+        _failed_feature(entry, number)
+        return False
+    if not _identifier(entry["method"]) or entry["reasonCode"] is not None:
+        raise WorkerError("INVALID_MEASUREMENT_STATUS")
+    if state == "MEASURED":
+        return finite_number(number) and number > 0 and entry["evidence"] is None
+    if state == "NONE_DETECTED" and number is None:
+        return _absence_evidence(entry)
+    raise WorkerError("INVALID_MEASUREMENT_STATUS")
+
+
+def _failed_feature(entry, number):
+    reason = entry["reasonCode"]
+    if (
+        number is not None
+        or entry["evidence"] is not None
+        or (entry["method"] is not None and not _identifier(entry["method"]))
+        or not isinstance(reason, str)
+        or not re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}", reason)
+    ):
+        raise WorkerError("INVALID_MEASUREMENT_STATUS")
+
+
+def _validate_scalars(value):
+    if value["measuredTarget"] not in ("ORIGINAL", "REPAIRED") or value[
+        "repairStatus"
+    ] not in ("NOT_NEEDED", "SUCCEEDED", "FAILED"):
+        raise WorkerError("INVALID_MEASUREMENTS")
+    if (value["repairStatus"] == "SUCCEEDED") != (
+        value["measuredTarget"] == "REPAIRED"
+    ):
+        raise WorkerError("INVALID_MEASUREMENTS")
+    if any(value[k] is not None and type(value[k]) is not bool for k in BOOLEAN_FIELDS):
+        raise WorkerError("INVALID_MEASUREMENTS")
+    for key in NUMERIC_FIELDS:
+        maximum = 1 if key == "overhangRatio" else None
+        if value[key] is not None and not finite_number(value[key], maximum=maximum):
+            raise WorkerError("INVALID_MEASUREMENTS")
+    if (
+        type(value["triangleCount"]) is not int
+        or not 0 < value["triangleCount"] <= 2147483647
+    ):
+        raise WorkerError("INVALID_MEASUREMENTS")
+    _validate_features(value.get("features"))
+
+
+def _validate_features(features):
+    if features is not None and (
+        not isinstance(features, dict)
+        or any(
+            type(v) not in (int, float) or not finite_number(abs(v))
+            for v in features.values()
+        )
+    ):
+        raise WorkerError("INVALID_MEASUREMENTS")
+
+
+def validate_measurements(value: object) -> dict:
+    if not isinstance(value, dict) or not REQUIRED.issubset(value):
+        raise WorkerError("INCOMPLETE_MEASUREMENTS")
+    if value.get("quoteReady") is False or value.get("status") == "BASIC_MEASURED":
+        raise WorkerError("INCOMPLETE_MEASUREMENTS")
+    _validate_scalars(value)
+    if value["repairStatus"] == "FAILED":
+        if value["volumeMm3"] is not None or value["measuredTarget"] != "ORIGINAL":
+            raise WorkerError("INVALID_MEASUREMENTS")
+        if value["measurementStatus"] is not None:
+            _feature_complete(value)
+        return value
+    _require_complete(value)
+    _validate_orientations(value)
+    return value
+
+
+def _require_complete(value):
+    if not _bbox(value["bboxMm"]) or any(value[k] is None for k in BOOLEAN_FIELDS):
+        raise WorkerError("INCOMPLETE_MEASUREMENTS")
+    if (
+        any(
+            value[k] is None or value[k] <= 0
+            for k in ("volumeMm3", "surfaceAreaMm2", "wallThicknessP01Mm")
+        )
+        or value["overhangRatio"] is None
+        or not _feature_complete(value)
+    ):
+        raise WorkerError("INCOMPLETE_MEASUREMENTS")
+
+
+def _orientation_dimensions(bbox, code):
+    x, y, z = (bbox[k] for k in ("x", "y", "z"))
+    if code in ORIENTATIONS[:2]:
+        return x, y, z
+    if code in ORIENTATIONS[2:4]:
+        return x, z, y
+    return z, y, x
+
+
+def _validate_orientation(row, value):
+    if not isinstance(row, dict) or set(row) != {"code", "bboxMm", "overhangRatio"}:
+        raise WorkerError("INVALID_ORIENTATIONS")
+    code = row["code"]
+    if (
+        code not in ORIENTATIONS
+        or not _bbox(row["bboxMm"])
+        or not finite_number(row["overhangRatio"], maximum=1)
+    ):
+        raise WorkerError("INVALID_ORIENTATIONS")
+    expected = _orientation_dimensions(value["bboxMm"], code)
+    actual = tuple(row["bboxMm"][k] for k in ("x", "y", "z"))
+    if actual != expected and (
+        code == "ORIGINAL" or actual != (expected[1], expected[0], expected[2])
+    ):
+        raise WorkerError("INVALID_ORIENTATIONS")
+    if code == "ORIGINAL" and row["overhangRatio"] != value["overhangRatio"]:
+        raise WorkerError("INVALID_ORIENTATIONS")
+    return code
+
+
+def _validate_orientations(value):
+    rows = value["orientations"]
+    if not isinstance(rows, list) or len(rows) != 6:
+        raise WorkerError("INCOMPLETE_MEASUREMENTS")
+    codes = [_validate_orientation(row, value) for row in rows]
+    if len(set(codes)) != 6:
+        raise WorkerError("INVALID_ORIENTATIONS")
+
+
+def artifact_path(directory: Path, path: object) -> Path | None:
+    if path is None:
+        return None
+    if not isinstance(path, str) or not path:
+        raise WorkerError("INVALID_ARTIFACT")
+    candidate = (directory / path).resolve()
+    if not candidate.is_relative_to(directory.resolve()) or not candidate.is_file():
+        raise WorkerError("INVALID_ARTIFACT")
+    return candidate
+
+
+def row_measurements(row: dict) -> dict:
+    def num(key):
+        v = row[key]
+        return float(v) if isinstance(v, Decimal) else v
+
+    bbox = {axis: num(f"bbox_{axis}_mm") for axis in ("x", "y", "z")}
+    return {
+        "measuredTarget": row["measured_target"],
+        "repairStatus": row["repair_status"],
+        "bboxMm": bbox if any(v is not None for v in bbox.values()) else None,
+        "orientations": row["orientations"],
+        "volumeMm3": num("volume_mm3"),
+        "surfaceAreaMm2": num("surface_area_mm2"),
+        "overhangRatio": num("overhang_ratio"),
+        "isWatertight": row["is_watertight"],
+        "isManifold": row["is_manifold"],
+        "hasSelfIntersection": row["has_self_intersection"],
+        "triangleCount": row["triangle_count"],
+        "wallThicknessP01Mm": num("wall_thickness_p01_mm"),
+        "minFeatureMm": num("min_feature_mm"),
+        "hasEnclosedCavity": row["has_enclosed_cavity"],
+        "measurementStatus": row["measurement_status"],
+        "outputStorageKey": row["output_storage_key"],
+        "previewStorageKey": row["preview_storage_key"],
+        "features": row["features"],
+    }

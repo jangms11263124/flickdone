@@ -954,6 +954,17 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 
 서명 GET URL(5분) + `unit: "MM"`. 품목에 기록된 분석 결과의 mm 출력용 파일이 있으면 그것, 없으면 불변 원본(단위가 `MM`일 때만). 주문이 `QUEUED`·`PRINTING`·`COMPLETED`일 때만 주고, 취소·반려·출고된 주문이면 `409 ORDER_NOT_IN_PRODUCTION`(`details.orderStatus`) → MES는 이것으로 취소를 안다.
 
+```json
+200 OK
+{ "url": "https://…/analyses/…/output.stl?X-Amz-…", "expiresAt": "2026-10-27T06:05:00Z", "unit": "MM" }
+```
+
+- 직원(O A)과 `PRODUCTION_READ` 범위의 MES만. 고객은 자기 주문이어도 `403`. MES는 한 번도 제작 대기가 되지 않은 주문을 `404`로 본다(MES 조회 범위)
+- 판정 순서: 인증·권한 → 주문·품목(`404`) → 주문 상태(`409 ORDER_NOT_IN_PRODUCTION`) → 파일(`410`·`409 UNIT_CONVERSION_REQUIRED`)
+- 응답 헤더는 `Content-Disposition: attachment`이고 내려받는 이름은 품목 번호(`ORD-261020-0003-01.stl`)다 → MES에 고객 파일 이름을 주지 않는다. `Content-Type`은 원본이면 형식별 값, mm 출력용 파일이면 형식이 정해질 때까지 `application/octet-stream`(확장자는 저장 키를 따름)
+
+**에러**: `403 FORBIDDEN` · `404 NOT_FOUND` · `409 ORDER_NOT_IN_PRODUCTION` · `409 UNIT_CONVERSION_REQUIRED` (단위가 `INCH`인데 mm 출력용 파일 없음) · `410 FILE_DELETED` (원본 삭제. 출력용 파일이 남아 있어도) · `503 STORAGE_UNAVAILABLE`
+
 ### `POST /orders/{orderNo}/reorder` — 다시 견적 (P1)
 
 `{ itemNos? }`로 고른 품목을 같은 파일로 새 `DRAFT` 견적 1장에 담고, 원래 옵션을 `draftOptions`로 돌려준다. 가격은 견적 받기 때 현재 정책으로 계산. `DRAFT` 상한 대신 하루 생성 한도만 적용.
@@ -1170,7 +1181,7 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 | `409 QUOTE_REVISION_CHANGED` | 구매·옵션 변경의 기준 리비전이 최신이 아님 | 화면 새로고침 |
 | `409 REVIEW_CONFIRMATION_REQUIRED` | 옵션 변경 결과가 검토 대상인데 `acceptReview` 없음 | `reviewItemNos` |
 | `409 QUOTE_PRICE_REQUIRED` | 가격 없는 품목이 있는 리비전을 그대로 승인 (조정 필요) | `itemNos` |
-| `409 UNIT_CONVERSION_REQUIRED` | 출력용 mm 파일이 없는 INCH 파일을 수동 단가로 조정하거나 구매 | 재분석 필요 |
+| `409 UNIT_CONVERSION_REQUIRED` | 출력용 mm 파일이 없는 INCH 파일을 수동 단가로 조정하거나 구매, 출력용 파일 요청 | 재분석 필요 |
 | `409 PAYMENT_REQUIRED` | `UNPAID` 주문을 `QUEUED`로, 또는 고객 귀책 재제작 추가 청구 미납 주문을 `PRINTING`으로 | 재제작 미납이면 `reason: REMAKE_CHARGE` |
 | `409 PAYMENT_ALREADY_CONFIRMED` | 이미 결제 확인된 주문 | |
 | `409 REFUND_NOT_PENDING` | 환불 대기(`REFUND_REQUESTED`)가 아닌 주문에 환불 완료 기록 | |
@@ -1197,6 +1208,7 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 - **미정**: 토픽·구독 이름과 권한은 인프라 담당과 정한다
 - Python 워커는 **측정과 출력용 파일 생성만** 한다. DFM 판정·단가 계산·임베딩은 NestJS(TypeScript)에서 한다
 - 워커는 별도 VM에서 실행하고 외부로 열린 HTTP 주소가 없다 (Pull만 사용)
+- Python 실행 골격은 BE160, NestJS 발행기·감시기·완료 후처리는 BE155, 실제 측정 함수·파생 파일 생성·정확도 검증은 AI112가 담당한다. 실행·환경·함수 연결 방법은 [워커 안내](../backend/worker/README.md)를 따른다. GPU Qwen HTTP 호출은 12.2의 별도 경로다.
 
 **분석 요청 메시지** (NestJS 발행기 → Pub/Sub)
 
@@ -1329,7 +1341,8 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 - 부재 PASS도 다른 규칙의 FAIL·필수 측정 누락을 덮어쓰지 않는다. 미완료면 `geometry=null`, `canCalculate=false`, `autoQuoteAllowed=false`, `ANALYSIS_FAILED` 근거를 반환하고, 확인한 FAIL은 `DFM_FAIL`과 함께 보존한다.
 - 내부 판정 결과의 `measurementIssues`는 `{ field: 'minFeatureMm', code, reasonCode }[]`다. 코드: `INVALID_STATUS_JSON`, `INVALID_MEASURED_VALUE`, `STATE_VALUE_CONFLICT`, `MEASUREMENT_FAILED`, `MEASUREMENT_NOT_RUN`, `ABSENCE_EVIDENCE_INCOMPLETE`, `UNAPPROVED_ABSENCE_PROFILE`. 검증 실패는 500 예외로 전파하지 않고 미완료 근거로 반환한다. 원본 근거는 DB 행에 보존한다.
 - `evaluateDfm(policy, input, options?)`, `evaluateMeshAnalysis(policy, item, row, options?)`의 `options.verifiedFeatureProfiles`는 BE가 제공한다. 실제 승인 프로파일은 아직 없으며 시험용 프로파일을 운영에 등록하지 않는다.
-- 견적 소비 경계는 DFM-06으로 확정했다. 156은 가장 최근의 **완전한 기존 결과**를 선택하며, 새 부분 결과를 계산·임베딩에 사용하지 않는다. 완전한 결과가 없으면 분석 중에는 대기하고, 최종 종료 후 `finalize`에서 `IN_REVIEW`·검토 건·사유·대상 품목을 원자적으로 저장한다. 워커가 부분 결과를 어떤 작업 상태로 저장·재사용할지와 완료 후처리·자동 호출은 112·155에서 별도 검증한다. 정의서 7·11장의 실패 검토 요구는 유지한다.
+- 견적 소비 경계는 DFM-06으로 확정했다. 156은 가장 최근의 **완전한 기존 결과**를 선택하며, 새 부분 결과를 계산·임베딩에 사용하지 않는다. 완전한 결과가 없으면 분석 중에는 대기하고, 최종 종료 후 `finalize`에서 `IN_REVIEW`·검토 건·사유·대상 품목을 원자적으로 저장한다. 완료 후처리·자동 호출은 112·155에서 별도 검증한다. 정의서 7·11장의 실패 검토 요구는 유지한다.
+- **워커 성공 저장 경계(2026-10-27 BE 담당 결정)**: 신규 워커는 완전한 최종 측정 결과와 명시적인 수리 실패 근거만 `SUCCEEDED`로 저장한다. 기본 측정만 완료된 결과·필수 측정 실패/미실행/누락은 부분 성공으로 저장하지 않고 재시도하며, 첫 실행 포함 총 3회 소진 시 `FAILED/WORKER_ERROR`로 종료한다. 0·false·부재로 대신하지 않는다. 기존 부분 행은 수정하지 않고 DFM-06의 선택 규칙을 유지한다. `NONE_DETECTED`의 근거 저장과 BE 승인 프로파일에 따른 PASS 여부는 분리한다.
 
 ### 12.2 AI 모듈
 

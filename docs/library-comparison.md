@@ -124,3 +124,17 @@
 - 설치·검증: Python 3.12.12, trimesh 5.2.0(MIT), NumPy 2.3.4(BSD-3-Clause). 개발 검사만 Ruff 0.14.2(MIT)를 사용하며 Python requirements에 버전을 고정한다. 기존 24번 조사의 후보 버전 표기와 실제 실행 버전을 구분한다.
 - 공식 STL 100개를 CSV 반올림 기준과 대조하고 합성 OBJ·단위·오류 입력을 시험했다. 기본 수치의 조건부 유효성을 검사하며 DFM·두께·공동 정확도나 Open3D와의 성능 비교 결과는 아니다. Open3D·광선 가속기·새 pnpm 의존성은 추가하지 않았다.
 - 재현·한계·데이터 사용 조건: [104번 README](../AI/mesh_measurement/README.md), [검증 기록](ai/104-basic-measurement.md).
+
+## 메시 검사·제한 수리 — 107번 실행 버전 (2026-10-27, AI)
+
+- Open3D 0.19.0(MIT): `is_edge_manifold`·`is_vertex_manifold`·`is_self_intersecting`의 실제 검사에 사용한다. 24번의 후보 조사 이후 Windows Python 3.12에서 실행 검증한 버전이며 최신 버전이라는 뜻은 아니다. trimesh만으로 비매니폴드·자기교차 전체 검사가 끝났다고 표시하지 않기 위해 도입했다.
+- SciPy 1.16.3(BSD-3-Clause)·NetworkX 3.5(BSD-3-Clause): trimesh의 연결/법선 처리와 작은 경계 구멍 수리에 필요해 추가했다. 실제 설치 배포물의 라이선스와 함께 보존해야 한다.
+- 추가 의존성은 `requirements-inspection.txt`에 분리한다. Open3D 배포물은 UI 관련 간접 의존성도 설치하지만 이 구현에서 웹·렌더링·원격 자산 읽기를 사용하지 않는다. Linux 배포 이미지·메모리·동시 실행 성능은 별도 검증해야 한다. NumPy·trimesh·pnpm 버전은 변경하지 않았다.
+- 선정 근거·수리 범위·오버행 기준·미확정 계약: [107번 안내](ai/107-mesh-inspection.md). 단순 체적 함수와 Open3D의 성능 우열을 입증한 벤치마크는 아니다.
+
+## Python 분석 워커 실행 기반 — BE160 (2026-10-27)
+
+- PostgreSQL: `psycopg[binary]` 3.2.12(LGPL-3.0). 기존 Drizzle 스키마에 직접 연결하며 원자 점유·조건부 갱신·트랜잭션·NOTIFY를 사용한다. 별도 ORM/DB/마이그레이션 체계를 만들지 않는다. binary 배포는 개발 설치 편의를 위한 선택이며 배포 이미지의 라이선스 고지·동봉 라이브러리도 인프라가 확인한다.
+- Object Storage: `boto3` 1.40.61(Apache-2.0). 기존 S3 호환 버킷을 쓰고 원본 스트리밍·크기 제한·고정 키 업로드를 수행한다. 직접 S3 서명을 구현하지 않는다.
+- 큐: `httpx` 0.28.1(BSD-3-Clause)로 KakaoCloud Pub/Sub v2 REST Pull/ACK를 호출한다. KakaoCloud 인증 헤더·Base64 메시지·구독 ID 규격을 따르며 Google Pub/Sub SDK나 에뮬레이터가 그대로 호환된다고 가정하지 않는다. HTTPS·시간 제한·리다이렉트 금지를 적용한다.
+- 개발 검사는 기존 AI와 같은 `ruff` 0.14.2(MIT)를 사용한다. 의존성은 `backend/worker/requirements*.txt`로 분리하며 pnpm 의존성·AI 측정 의존성을 변경하지 않는다.
