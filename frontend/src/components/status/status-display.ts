@@ -29,8 +29,11 @@ type QuoteDetail = Extract<
 export type DfmVerdict =
   QuoteDetail['items'][number]['dfm']['checks'][number]['verdict'];
 
-/** 고객 화면은 한글, 운영자 화면(09 등)은 PASS · WARN · FAIL 그대로 (docs/screens.md 5장 4번) */
-export type DfmAudience = 'customer' | 'operator';
+/**
+ * 고객 화면은 한글, 운영자 화면(09 · 10 등)은 상태 코드 그대로(IN_REVIEW · PAID · FAIL 등).
+ * 톤은 둘이 같다 (docs/screens.md 5장 4번)
+ */
+export type StatusAudience = 'customer' | 'operator';
 
 const QUOTE_STATUS: Record<QuoteStatus, StatusDisplay> = {
   DRAFT: { label: '작성 중', tone: 'neutral' },
@@ -58,6 +61,15 @@ const PAYMENT_STATUS: Record<PaymentStatus, StatusDisplay> = {
   REFUND_REQUESTED: { label: '환불 대기', tone: 'warning', icon: Clock },
   REFUNDED: { label: '환불 완료', tone: 'neutral' },
 };
+// 결제 전에 취소·반려된 주문은 더 받을 돈이 없다. 기다림(시계)으로 보이지 않는다
+const PAYMENT_NONE: StatusDisplay = { label: '결제 없음', tone: 'neutral' };
+const ENDED_ORDER = new Set<string>(['CANCELLED', 'REJECTED']);
+// 고객 귀책 재제작 청구를 아직 받지 못함 (GET /orders/{orderNo}의 remakeCharge.pending)
+const REMAKE_CHARGE_PENDING: StatusDisplay = {
+  label: '추가 결제 대기',
+  tone: 'warning',
+  icon: Clock,
+};
 
 // FAIL은 검토(06)에서 보강 후 만들 수도 있어 '불가'로 단정하지 않는다
 const DFM_TONE: Record<DfmVerdict, BadgeTone> = {
@@ -66,7 +78,11 @@ const DFM_TONE: Record<DfmVerdict, BadgeTone> = {
   FAIL: 'danger',
 };
 const CUSTOMER_DFM_FAIL = '제작 어려움';
-const DFM_NOT_CHECKED: StatusDisplay = { label: '검사 전', tone: 'neutral' };
+// 판정 null: 자동으로 계산하지 못해 운영자에게 넘어간 품목 (와이어프레임 14 '가격을 못 낸 품목')
+const DFM_UNJUDGED: Record<StatusAudience, StatusDisplay> = {
+  customer: { label: '운영자 확인', tone: 'neutral' },
+  operator: { label: '미판정', tone: 'neutral' },
+};
 
 // 명세에 없는 값이 와도 화면이 깨지지 않게 코드 그대로 보인다
 function unknownStatus(status: string): StatusDisplay {
@@ -88,30 +104,68 @@ function display<K extends string>(
   return isKnown(map, status) ? map[status] : unknownStatus(status);
 }
 
-export function quoteStatusDisplay(status: QuoteStatus): StatusDisplay {
-  return display(QUOTE_STATUS, status);
+// 운영자 화면은 톤·아이콘은 그대로 두고 문구만 상태 코드로 바꾼다
+function forAudience(
+  shown: StatusDisplay,
+  code: string,
+  audience: StatusAudience,
+): StatusDisplay {
+  return audience === 'operator' ? { ...shown, label: code } : shown;
 }
 
-export function orderStatusDisplay(status: OrderStatus): StatusDisplay {
-  return display(ORDER_STATUS, status);
+export function quoteStatusDisplay(
+  status: QuoteStatus,
+  audience: StatusAudience = 'customer',
+): StatusDisplay {
+  return forAudience(display(QUOTE_STATUS, status), status, audience);
 }
 
-export function paymentStatusDisplay(status: PaymentStatus): StatusDisplay {
-  return display(PAYMENT_STATUS, status);
+export function orderStatusDisplay(
+  status: OrderStatus,
+  audience: StatusAudience = 'customer',
+): StatusDisplay {
+  return forAudience(display(ORDER_STATUS, status), status, audience);
+}
+
+export type PaymentContext = {
+  audience?: StatusAudience;
+  /** 주문 상태. 취소·반려된 주문의 UNPAID는 '결제 없음'으로 보인다 */
+  orderStatus?: OrderStatus;
+  /** remakeCharge.pending. true면 PAID여도 '추가 결제 대기' */
+  remakePending?: boolean;
+};
+
+/** 결제 상태는 주문 상태와 함께 본다. 목록(GET /orders)처럼 remakeCharge가 없으면 remakePending은 생략한다 */
+export function paymentStatusDisplay(
+  status: PaymentStatus,
+  {
+    audience = 'customer',
+    orderStatus,
+    remakePending = false,
+  }: PaymentContext = {},
+): StatusDisplay {
+  let shown = display(PAYMENT_STATUS, status);
+  if (status === 'UNPAID' && orderStatus && ENDED_ORDER.has(orderStatus)) {
+    shown = PAYMENT_NONE;
+  } else if (status === 'PAID' && remakePending) {
+    shown = REMAKE_CHARGE_PENDING;
+  }
+  return forAudience(shown, status, audience);
 }
 
 /**
  * 품목 DFM 판정 배지. 고객: 제작 가능 · 경고 n · 제작 어려움, 운영자: PASS · WARN n · FAIL.
- * warnCount는 WARN 규칙 수(dfm.checks 중 verdict가 WARN인 것). verdict가 null이면 아직 검사하지 못한 품목
+ * warnCount는 WARN 규칙 수(dfm.checks 중 verdict가 WARN인 것).
+ * verdict가 null이면 자동으로 판정하지 못해 운영자에게 넘어간 품목이라 고객 '운영자 확인', 운영자 '미판정'
  */
 export function dfmVerdictDisplay(
   verdict: DfmVerdict | null,
   {
     audience = 'customer',
     warnCount = 0,
-  }: { audience?: DfmAudience; warnCount?: number } = {},
+  }: { audience?: StatusAudience; warnCount?: number } = {},
 ): StatusDisplay {
-  if (verdict === null) return DFM_NOT_CHECKED;
+  if (verdict === null) return DFM_UNJUDGED[audience];
   if (!isKnown(DFM_TONE, verdict)) return unknownStatus(verdict);
   const tone = DFM_TONE[verdict];
   const count = warnCount > 0 ? ` ${warnCount}` : '';
@@ -130,7 +184,7 @@ export function dfmVerdictDisplay(
 /** 규칙 하나의 판정 (dfm.checks[].verdict). 고객: 통과 · 경고 · 제작 어려움 */
 export function dfmCheckDisplay(
   verdict: DfmVerdict,
-  audience: DfmAudience = 'customer',
+  audience: StatusAudience = 'customer',
 ): StatusDisplay {
   if (!isKnown(DFM_TONE, verdict)) return unknownStatus(verdict);
   const tone = DFM_TONE[verdict];

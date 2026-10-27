@@ -67,6 +67,41 @@ describe('DFM 배지', () => {
     const html = renderToStaticMarkup(<DfmBadge verdict={null} />);
 
     expect(attrsOf(html, 'span')('data-status')).toBeUndefined();
-    expect(html).toContain('검사 전');
+    expect(html).toContain('운영자 확인');
+  });
+});
+
+describe('운영자 화면 · 결제 맥락', () => {
+  it('audience="operator"면 상태 코드 그대로', () => {
+    expect(
+      renderToStaticMarkup(
+        <QuoteStatusBadge status="IN_REVIEW" audience="operator" />,
+      ),
+    ).toContain('IN_REVIEW');
+    expect(
+      renderToStaticMarkup(
+        <OrderStatusBadge status="SHIPPED" audience="operator" />,
+      ),
+    ).toContain('SHIPPED');
+  });
+
+  it('취소된 주문의 UNPAID는 시계 없이 결제 없음', () => {
+    const html = renderToStaticMarkup(
+      <PaymentStatusBadge status="UNPAID" orderStatus="CANCELLED" />,
+    );
+
+    expect(html).toContain('결제 없음');
+    expect(attrsOf(html, 'span')('data-tone')).toBe('neutral');
+    expect(html).not.toContain('<svg');
+  });
+
+  it('재제작 추가 청구가 남으면 시계와 추가 결제 대기', () => {
+    const html = renderToStaticMarkup(
+      <PaymentStatusBadge status="PAID" remakePending />,
+    );
+
+    expect(html).toContain('추가 결제 대기');
+    expect(attrsOf(html, 'span')('data-status')).toBe('PAID');
+    expect(attrsOf(html, 'svg')('class')).toContain('lucide-clock');
   });
 });

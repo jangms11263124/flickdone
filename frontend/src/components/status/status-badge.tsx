@@ -6,11 +6,12 @@ import {
   orderStatusDisplay,
   paymentStatusDisplay,
   quoteStatusDisplay,
-  type DfmAudience,
   type DfmVerdict,
   type OrderStatus,
+  type PaymentContext,
   type PaymentStatus,
   type QuoteStatus,
+  type StatusAudience,
   type StatusDisplay,
 } from './status-display';
 
@@ -18,6 +19,11 @@ type BadgeProps = Omit<
   React.ComponentProps<typeof Badge>,
   'tone' | 'icon' | 'children'
 >;
+
+type AudienceProps = {
+  /** 기본 customer(한글). 운영자 화면은 operator(상태 코드 그대로) */
+  audience?: StatusAudience;
+};
 
 function DisplayBadge({
   display,
@@ -32,11 +38,12 @@ function DisplayBadge({
 
 function QuoteStatusBadge({
   status,
+  audience,
   ...props
-}: BadgeProps & { status: QuoteStatus }) {
+}: BadgeProps & AudienceProps & { status: QuoteStatus }) {
   return (
     <DisplayBadge
-      display={quoteStatusDisplay(status)}
+      display={quoteStatusDisplay(status, audience)}
       data-status={status}
       {...props}
     />
@@ -45,37 +52,45 @@ function QuoteStatusBadge({
 
 function OrderStatusBadge({
   status,
+  audience,
   ...props
-}: BadgeProps & { status: OrderStatus }) {
+}: BadgeProps & AudienceProps & { status: OrderStatus }) {
   return (
     <DisplayBadge
-      display={orderStatusDisplay(status)}
+      display={orderStatusDisplay(status, audience)}
       data-status={status}
       {...props}
     />
   );
 }
 
+/** 결제 상태. 주문 상태(orderStatus)와 재제작 추가 청구(remakePending)를 함께 받는다 */
 function PaymentStatusBadge({
   status,
+  audience,
+  orderStatus,
+  remakePending,
   ...props
-}: BadgeProps & { status: PaymentStatus }) {
+}: BadgeProps & PaymentContext & { status: PaymentStatus }) {
   return (
     <DisplayBadge
-      display={paymentStatusDisplay(status)}
+      display={paymentStatusDisplay(status, {
+        audience,
+        orderStatus,
+        remakePending,
+      })}
       data-status={status}
       {...props}
     />
   );
 }
 
-type DfmBadgeProps = BadgeProps & {
-  verdict: DfmVerdict | null;
-  /** 기본 customer(한글). 운영자 화면은 operator */
-  audience?: DfmAudience;
-  /** WARN 규칙 수. 주면 '경고 3'처럼 붙인다 */
-  warnCount?: number;
-};
+type DfmBadgeProps = BadgeProps &
+  AudienceProps & {
+    verdict: DfmVerdict | null;
+    /** WARN 규칙 수. 주면 '경고 3'처럼 붙인다 */
+    warnCount?: number;
+  };
 
 /** 품목 DFM 판정 */
 function DfmBadge({ verdict, audience, warnCount, ...props }: DfmBadgeProps) {
@@ -93,7 +108,7 @@ function DfmCheckBadge({
   verdict,
   audience,
   ...props
-}: BadgeProps & { verdict: DfmVerdict; audience?: DfmAudience }) {
+}: BadgeProps & AudienceProps & { verdict: DfmVerdict }) {
   return (
     <DisplayBadge
       display={dfmCheckDisplay(verdict, audience)}
