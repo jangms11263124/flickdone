@@ -40,10 +40,15 @@ export function newObjectKey(
   return `${prefix}/${randomBytes(16).toString('hex')}.${format.toLowerCase()}`;
 }
 
+// 글자 방향을 바꾸는 문자: 저장 창에 보이는 확장자를 속일 수 있다 (예: "abc[RLO]gpj.exe")
+const BIDI_CONTROLS = /[\u202A-\u202E\u2066-\u2069]/g;
+
 /** 원본 이름으로 내려받게 한다. 옛 브라우저용 filename은 ASCII만, 실제 이름은 filename*(RFC 5987) */
 export function attachmentDisposition(fileName: string): string {
   // 짝 없는 서로게이트는 encodeURIComponent가 URIError를 던진다
-  const name = fileName.replaceAll(/\p{Cs}/gu, '\uFFFD');
+  const name = fileName
+    .replaceAll(BIDI_CONTROLS, '')
+    .replaceAll(/\p{Cs}/gu, '\uFFFD');
   const ascii = name.replaceAll(/[^\x20-\x7e]|["\\]/g, '_');
   const encoded = encodeURIComponent(name).replaceAll(
     /['()*]/g,

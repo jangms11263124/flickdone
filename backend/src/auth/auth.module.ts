@@ -51,6 +51,7 @@ const authKeys = {
   ],
   // 다른 모듈의 컨트롤러가 @UseGuards(AuthGuard)·@RequireRoles·@RequireScopes를 쓰려면 이 모듈을 import
   exports: [
+    AuthKeys,
     AccessTokenAuthenticator,
     AuthGuard,
     RolesGuard,

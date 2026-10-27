@@ -102,7 +102,7 @@ GET /api/v1/quotes?page=1&size=20
 ### 호출 제한
 
 - 대상: 공개 인증 API(가입·로그인·재설정·초대 수락), 비회원 세션 시작, 업로드 URL 발급, 견적 생성, 미리보기(`estimate`), AI 해석. IP·계정·비회원 세션 기준으로 세고, 넘으면 `429 RATE_LIMITED`
-- 로그인 실패: IP·(이메일, IP)·이메일·기기 단위, 이메일 단위는 신뢰 기기 제외. 비회원 세션 시작: IP 기준. 견적 생성: 하루 회원 100건, 비회원 세션·IP 50건 (버린 견적 포함)
+- 로그인 실패: IP·(이메일, IP)·이메일·기기 단위, 이메일 단위는 신뢰 기기 제외. 비회원 세션 시작: IP 기준. 업로드 URL 발급: 회원·비회원 세션 1분 60번, IP 1분 120번. 견적 생성: 하루 회원 100건, 비회원 세션·IP 50건 (버린 견적 포함)
 - 카운터는 API 인스턴스가 함께 보는 DB(`rate_limit_counters`)에서 센다. IP·이메일은 서버 비밀 키 HMAC으로 해시한다
 
 ### 파일 저장소
@@ -282,7 +282,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 
 **발급**: 비로그인 상태에서 첫 업로드 전에 `POST /guest-session`으로 시작한다. 가져오기로 세션이 닫힌 뒤에도 같은 방법으로 새로 시작한다. 업로드 URL 발급은 세션을 만들지 않으므로 파일 여러 개를 동시에 올려도 세션은 하나. 쿠키는 httpOnly·Secure·SameSite=Strict, DB에는 토큰 해시만 저장한다.
 
-**유효기간**: 마지막 활동 + 30일. 활동할 때마다 다시 계산하고 생성 시점 기준 상한은 없다 → 확정한 견적의 유효기간(14일)보다 항상 길다. 활동을 갱신할 때 쿠키도 다시 내려 `Max-Age`를 서버 만료와 맞춘다.
+**유효기간**: 마지막 활동 + 30일. 활동하면 다시 계산하고(1분에 한 번만 갱신, ERD 5장 활동 시각 갱신) 생성 시점 기준 상한은 없다 → 확정한 견적의 유효기간(14일)보다 항상 길다. 활동을 갱신할 때만 쿠키도 다시 내려 `Max-Age`를 서버 만료와 맞춘다. 1분 안의 다음 요청에는 쿠키를 내리지 않는다.
 
 **소유 확인**: 비회원 요청은 쿠키의 세션과 파일·견적의 `guest_session_id`가 같을 때만 허용한다(다르면 `404`). 로그인한 요청(Authorization 있음)에서는 쿠키를 소유 판정에 쓰지 않는다.
 
@@ -323,14 +323,19 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 
 | 요청 필드 | 타입 | 설명 |
 |---|---|---|
-| `fileName` | string | 파일 이름 |
-| `sizeBytes` | int | 크기 |
+| `fileName` | string | 파일 이름 (앞뒤 공백 제거 후 1~255자, 제어문자 불가). 형식은 확장자로 정한다(대소문자 무시, `.jpeg`도 JPG) |
+| `sizeBytes` | int | 크기 (1 이상) |
 | `kind` | enum | `MODEL`(STL·OBJ) · `SPEC_DOC`(PDF·PNG·JPG) |
-| `unit` | enum | 파일 단위 |
+| `unit` | enum | 파일 단위 `MM` · `INCH` (필수, 업로드 뒤 바꿀 수 없음) |
 
-응답은 임시 키에 대한 서명 PUT URL(5분) + `fileId`. 가능하면 크기를 고정해 서명하고, `Content-Type`은 형식별 값으로 서명에 고정한다. 비로그인이면 유효한 비회원 세션 쿠키가 있어야 한다(여기서 세션을 만들지 않음).
+임시 키에 대한 서명 PUT URL(5분)을 준다. 크기와 `Content-Type`(형식별 값)을 서명에 고정하므로 **PUT 요청의 `Content-Type` 헤더는 응답의 `contentType` 값**이어야 한다(브라우저의 `File.type`은 .stl·.obj에서 비어 있을 수 있음). 비로그인이면 유효한 비회원 세션 쿠키가 있어야 한다(여기서 세션을 만들지 않음).
 
-**에러**: `400 UNSUPPORTED_FILE_FORMAT` (`MODEL`이 STL·OBJ가 아님, `SPEC_DOC`이 PDF·PNG·JPG가 아님) · `413 FILE_TOO_LARGE` (100MB 초과) · `401 GUEST_SESSION_REQUIRED` (→ `POST /guest-session` 후 다시 요청) · `429 RATE_LIMITED` (비회원 파일 20개 초과면 `details.reason: GUEST_FILE_LIMIT`, 호출 한도 초과면 `RATE_LIMIT`)
+```json
+201 Created
+{ "fileId": "fil_8Kd2xQ0aZp", "uploadUrl": "https://…/uploads/7c1d….stl?X-Amz-…", "contentType": "model/stl", "expiresAt": "2026-10-26T06:05:00Z" }
+```
+
+**에러**: `400 UNSUPPORTED_FILE_FORMAT` (`MODEL`이 STL·OBJ가 아님, `SPEC_DOC`이 PDF·PNG·JPG가 아님) · `400 VALIDATION_FAILED` · `413 FILE_TOO_LARGE` (100MB 초과) · `401 GUEST_SESSION_REQUIRED` (→ `POST /guest-session` 후 다시 요청) · `403 FORBIDDEN` (운영자·관리자 계정) · `429 RATE_LIMITED` (비회원 파일 20개 초과면 `details.reason: GUEST_FILE_LIMIT`, 호출 한도 초과면 `RATE_LIMIT`) · `503 STORAGE_UNAVAILABLE` (저장소 설정 없음)
 
 ### `POST /files/{fileId}/complete` — 업로드 완료 알리기
 
@@ -345,8 +350,11 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 **실패할 때**
 - 저장소 시간 제한은 HEAD 5초, 복사 30초. 넘거나 저장소 오류(5xx·연결 실패)면 롤백 + `503 STORAGE_UNAVAILABLE`·`Retry-After` → 그 뒤 같은 `complete`를 다시 호출
 - 임시 객체가 없으면(PUT이 안 끝남) 롤백 + `409 UPLOAD_NOT_FOUND`. 서명 URL이 아직 유효하면 같은 URL로 다시 PUT, 지났으면 새로 업로드
-- 크기·형식(복사본 포함)이 어긋나면 같은 트랜잭션에서 파일을 `INVALID` + `rejectReason` + `deleted_at`으로 커밋한다(`storage_key` 없음). 임시 키·복사본은 즉시 삭제 → `413 FILE_TOO_LARGE` / `400 UNSUPPORTED_FILE_FORMAT`
+- 임시 객체의 크기(100MB 초과)·`Content-Type`(형식별 값과 다름)이 어긋나면 복사하지 않고, 같은 트랜잭션에서 파일을 `INVALID` + `rejectReason` + `deleted_at`으로 커밋한다(`storage_key` 없음). 임시 키는 즉시 삭제 → `413 FILE_TOO_LARGE` / `400 UNSUPPORTED_FILE_FORMAT`
+- 복사 직전에 임시 객체가 사라졌으면 `409 UPLOAD_NOT_FOUND`. 복사본이 없거나 크기가 원본과 다르면 저장소 문제로 보고 롤백 + `503 STORAGE_UNAVAILABLE`(남은 복사본은 고아 정리)
 - 커밋 전에 실패하면 전부 롤백한다. 파일은 `UPLOADING`으로 남아 다시 호출할 수 있다
+
+**응답**: `200` + 파일 상태(`GET /files/{fileId}`와 같은 형식). `MODEL`이면 `analysis.status: QUEUED`.
 
 **다시 호출하면**: 저장소를 건드리지 않고 파일 상태와, 있으면 분석 작업을 돌려준다(사양서는 작업 없음). 크기·형식으로 거절된 파일이면 처음과 같은 `413`/`400`, 그 밖에 삭제된 파일(1시간 정리 포함)이면 `410 FILE_DELETED`.
 
@@ -356,7 +364,19 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 
 ### `GET /files/{fileId}` — 파일 상태
 
-거절된 파일은 `rejectReason`을 함께 준다.
+고객은 자기 파일만, 운영자·관리자는 모든 파일을 본다. 거절·삭제된 파일도 오류 대신 상태로 준다(`rejectReason`·`deletedAt`).
+
+```json
+200 OK
+{
+  "fileId": "fil_8Kd2xQ0aZp", "kind": "MODEL", "format": "STL", "fileName": "bracket.stl", "sizeBytes": 1234567, "unit": "MM",
+  "status": "UPLOADED", "rejectReason": null, "deletedAt": null, "createdAt": "2026-10-26T06:00:00Z",
+  "analysis": { "status": "QUEUED", "failureReason": null }
+}
+```
+
+- `status`: `UPLOADING` · `UPLOADED` · `INVALID`. `sizeBytes`는 `complete` 전에는 `null`
+- `analysis`: 가장 최근 분석 작업의 상태(사양서·업로드 전은 `null`). 측정값은 `GET /files/{fileId}/analysis`
 
 ### `GET /files/{fileId}/analysis` — 분석 상태·결과
 
@@ -365,29 +385,44 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 ```json
 200 OK
 {
-  "status": "SUCCEEDED", "attempts": 1, "measuredTarget": "ORIGINAL", "repairStatus": "NOT_NEEDED",
+  "status": "SUCCEEDED", "attempts": 1, "failureReason": null, "measuredTarget": "ORIGINAL", "repairStatus": "NOT_NEEDED",
   "bboxMm": { "x": 40.0, "y": 20.0, "z": 30.0 }, "volumeMm3": 9062.0,
-  "isWatertight": true, "isManifold": true, "hasSelfIntersection": false, "computable": true
+  "isWatertight": true, "isManifold": true, "hasSelfIntersection": false, "computable": true,
+  "notice": null, "canRetry": false
 }
 ```
 
-- `status`: `QUEUED` · `RUNNING` · `SUCCEEDED` · `FAILED`. `FAILED`면 `failureReason`(`PARSE_ERROR` · `WORKER_ERROR` · `QUEUE_TIMEOUT`)과 고객용 안내 문구를 넣는다
+- `status`·`attempts`·`failureReason`는 가장 최근 작업, 측정값은 가장 최근 계산 가능한 결과(없으면 가장 최근 성공 결과). "최근"은 작업 완료 시각 기준 ([ERD 설계서](./erd.md) 3.6). 측정값은 mm, 아직 없으면 `null`
+- `status`: `QUEUED` · `RUNNING` · `SUCCEEDED` · `FAILED`. 업로드 완료 전이라 작업이 없으면 오류 대신 `null`. `FAILED`면 `failureReason`(`PARSE_ERROR` · `WORKER_ERROR` · `QUEUE_TIMEOUT`)
+- `notice`: 계산 가능한 결과가 없을 때만 `{ code, message }`. `code`는 `SLOW`(작업이 생긴 지 60초 넘음) · `ANALYSIS_FAILED` · `PARSE_ERROR` · `REPAIR_FAILED`, `message`는 아래 [고객 안내](#고객-안내) 문구(비회원은 로그인·가져오기 안내가 붙은 문구)
+- `canRetry`: 고객 재분석을 지금 할 수 있는지(대상 조건 + 하루 3번 포함). 운영자·관리자 응답에서는 항상 `false`
 - 수리 실패(세 조건 중 하나라도 남음)는 `SUCCEEDED`여도 계산하지 않고 검토로 보낸다
-- `reused` 표시는 운영자·관리자 응답에만 넣는다
+- `reused` 표시는 운영자·관리자 응답에만 넣는다. 삭제된 파일도 오류 대신 상태를 준다
 
 ### `GET /files/{fileId}/download-url` — 뷰어·확인용 다운로드 URL
 
-3D 뷰어·사양서 확인용 서명 GET URL(5분, 불변 키). `?purpose=PREVIEW`면 미리보기 메시가 있을 때 그 키, 없으면 원본. 응답 헤더를 형식별 `Content-Type`과 `Content-Disposition: attachment`로 지정한다 → 올린 파일이 저장소 도메인에서 웹 페이지로 열리지 않는다. 원본이 삭제된 파일은 `410 FILE_DELETED`.
+3D 뷰어·사양서 확인용 서명 GET URL(5분, 불변 키). 고객은 자기 파일, 운영자·관리자는 모든 파일. `?purpose=PREVIEW`면 가장 최근 성공 결과에 미리보기 메시가 있을 때 그 키, 없으면 원본(`purpose`에 다른 값은 `400`). 응답 헤더를 형식별 `Content-Type`(미리보기 메시는 형식이 정해질 때까지 `application/octet-stream`)과 `Content-Disposition: attachment`(원본 이름, 글자 방향 제어 문자 제거, 이름이 정리됐으면 `fileId.확장자`)로 지정한다 → 올린 파일이 저장소 도메인에서 웹 페이지로 열리지 않는다.
+
+```json
+200 OK
+{ "url": "https://…/files/7c1d….stl?X-Amz-…", "expiresAt": "2026-10-26T06:05:00Z", "source": "ORIGINAL" }
+```
+
+`source`는 실제로 준 파일(`ORIGINAL` · `PREVIEW`).
+
+**에러**: `400 VALIDATION_FAILED` · `409 FILE_NOT_READY` (업로드 완료 전) · `410 FILE_DELETED` (원본 삭제·거절된 파일) · `503 STORAGE_UNAVAILABLE`
 
 ### `POST /files/{fileId}/reanalyze` — 다시 분석 (고객)
 
-대상: 분석이 `WORKER_ERROR`·`QUEUE_TIMEOUT`으로 실패하고 계산 가능한 결과가 없는 자기 파일. 파일당 하루 3번.
+대상: 분석이 `WORKER_ERROR`·`QUEUE_TIMEOUT`으로 실패하고 계산 가능한 결과가 없는 자기 파일. 파일당 최근 24시간에 3번. 판정 순서: 사양서 `404` → 삭제 `410` → 진행 중 `409 ANALYSIS_IN_PROGRESS` → 대상 아님 `409 ANALYSIS_NOT_RETRYABLE` → 횟수 초과 `429`.
 
 ### `POST /admin/files/{fileId}/reanalyze` — 다시 분석 (운영자)
 
-워커 수정 후 등 운영자가 다시 분석한다. 대상: 업로드가 끝나(`storage_key` 있음) 원본이 남아 있는 `MODEL` 파일만.
+워커 수정 후 등 운영자가 다시 분석한다. 대상: 업로드가 끝나(`storage_key` 있음) 원본이 남아 있는 `MODEL` 파일만(파싱 실패로 `INVALID`인 파일 포함). 판정 순서: 사양서 `404` → 삭제(크기·형식 거절 포함) `410` → 원본 키 없음 `409 ANALYSIS_NOT_RETRYABLE` → 진행 중 `409 ANALYSIS_IN_PROGRESS`. 횟수 제한 없음.
 
-**에러 (두 경로 공통)**: `404 NOT_FOUND` (사양서 파일) · `409 ANALYSIS_NOT_RETRYABLE` (고객: 이미 결과가 있거나 파싱 실패, 운영자: 업로드가 끝나지 않아 원본 키가 없음) · `409 ANALYSIS_IN_PROGRESS` · `410 FILE_DELETED` (운영자) · `429 RATE_LIMITED` (고객 하루 3번 초과, `details.reason: REANALYZE_LIMIT`)
+**응답 (두 경로 공통)**: `202 Accepted` + 새 작업(`QUEUED`)이 반영된 분석 상태(`GET /files/{fileId}/analysis`와 같은 형식)
+
+**에러 (두 경로 공통)**: `404 NOT_FOUND` (사양서 파일) · `409 ANALYSIS_NOT_RETRYABLE` (고객: 이미 결과가 있거나 파싱 실패, 운영자: 업로드가 끝나지 않아 원본 키가 없음) · `409 ANALYSIS_IN_PROGRESS` · `410 FILE_DELETED` · `429 RATE_LIMITED` (고객 하루 3번 초과, `details.reason: REANALYZE_LIMIT`)
 
 ### 미리보기 표시·처리 기한
 
@@ -1120,7 +1155,7 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 | `409 GUEST_SESSION_NOT_CLAIMABLE` | 만료됐거나 닫힌 비회원 세션에서 가져오기 | |
 | `409 LAST_ADMIN` | 자기 자신 또는 마지막 활성 관리자의 역할·상태 변경 | |
 | `409 ROLE_CHANGE_NOT_ALLOWED` | 고객 ↔ 직원 역할 변경 | |
-| `409 FILE_NOT_READY` | 업로드 완료(`complete`) 전 파일로 품목 추가·사양서 지정·가져오기 | |
+| `409 FILE_NOT_READY` | 업로드 완료(`complete`) 전 파일로 품목 추가·사양서 지정·가져오기·다운로드 URL | |
 | `409 UPLOAD_NOT_FOUND` | `complete` 때 임시 객체 없음 (PUT이 안 끝남) | 서명 URL이 유효하면 같은 URL로 다시 PUT, 지났으면 새로 업로드 |
 | `409 ANALYSIS_IN_PROGRESS` | 분석 진행 중에 재분석 요청 | |
 | `409 ANALYSIS_NOT_RETRYABLE` | 재분석 대상이 아닌 상태. 고객: 이미 결과가 있거나 파싱 실패 / 운영자: 업로드가 끝나지 않아 원본 키 없음 | |
@@ -1149,7 +1184,7 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 | `422 FILE_INVALID` | 해석할 수 없는(`INVALID`) STL/OBJ로 품목 추가·미리보기·확정·옵션 변경·구매, 검토 승인·조정 | `itemNo` |
 | `429 RATE_LIMITED` | 호출 한도·하루 생성 한도·`DRAFT`·비회원 상한·재분석 횟수 초과. 로그인 실패가 많아 잠시 거부 (그 IP, 또는 이메일 단위 한도 초과 시 신뢰 기기가 아닌 시도) | `reason`으로 구분. `RATE_LIMIT`·`LOGIN_THROTTLED`: 잠시 후 다시 / `GUEST_FILE_LIMIT`·`GUEST_DRAFT_LIMIT`: 로그인 안내 / `DRAFT_LIMIT`·`DAILY_QUOTE_LIMIT`·`REANALYZE_LIMIT` |
 | `500 INTERNAL_ERROR` | 예상하지 못한 서버 오류. 내부 내용은 응답에 담지 않음 | 재시도 |
-| `503 STORAGE_UNAVAILABLE` | `complete`의 저장소 호출(HEAD 5초·복사 30초) 시간 초과 또는 저장소 오류(5xx·연결 실패) | 롤백했으므로 `Retry-After` 뒤 같은 `complete`를 다시 호출 |
+| `503 STORAGE_UNAVAILABLE` | `complete`의 저장소 호출(HEAD 5초·복사 30초) 시간 초과 또는 저장소 오류(5xx·연결 실패). 업로드·다운로드 URL은 저장소 설정이 없을 때 | 롤백했으므로 `Retry-After` 뒤 같은 요청을 다시 호출 |
 
 ## 12. 내부 계약
 

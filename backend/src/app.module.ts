@@ -5,6 +5,7 @@ import { AuthModule } from './auth/auth.module';
 import { CommonModule } from './common/common.module';
 import { validateEnv } from './config/env';
 import { DrizzleModule } from './db/drizzle.module';
+import { FilesModule } from './files/files.module';
 import { HealthModule } from './health/health.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { OrdersModule } from './orders/orders.module';
@@ -23,6 +24,7 @@ import { UsersModule } from './users/users.module';
     DrizzleModule,
     CommonModule,
     AuthModule,
+    FilesModule,
     HealthModule,
     NotificationsModule,
     OrdersModule.withAuth(),

@@ -1,9 +1,10 @@
 import { shouldReviewIntake } from './intake-review';
 import { createHash } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, eq, gt, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import type { Request } from 'express';
 import { z } from 'zod';
+import { lockGuestSession } from '../auth/guest-session';
 import { RateLimitService } from '../auth/rate-limit.service';
 import { ApiError } from '../common/api-error';
 import { uuidv7 } from '../common/uuid';
@@ -74,20 +75,8 @@ export class QuoteIntakeService {
         user.tokenVersion !== actor.tokenVersion
       )
         throw new ApiError(401, 'UNAUTHORIZED', '다시 로그인하세요');
-    } else {
-      const [session] = await tx
-        .select()
-        .from(s.guestSessions)
-        .where(
-          and(
-            eq(s.guestSessions.id, actor.id),
-            gt(s.guestSessions.expiresAt, new Date()),
-            isNull(s.guestSessions.closedAt),
-          ),
-        )
-        .for(exclusive ? 'update' : 'share');
-      if (!session)
-        throw new ApiError(401, 'UNAUTHORIZED', '비회원 세션이 만료되었습니다');
+    } else if (!(await lockGuestSession(tx, actor.id, exclusive))) {
+      throw new ApiError(401, 'UNAUTHORIZED', '비회원 세션이 만료되었습니다');
     }
   }
   private async ownedQuote(
