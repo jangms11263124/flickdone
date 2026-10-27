@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { Request } from 'express';
 import { AccessTokenAuthenticator } from '../auth/auth.guard';
 import { assertCsrfHeader } from '../auth/csrf.guard';
-import { touchGuestSession } from '../auth/guest-session';
+import { guestSessionRequired, touchGuestSession } from '../auth/guest-session';
 import { ApiError } from '../common/api-error';
 import { DRIZZLE, type Db } from '../db/drizzle.module';
 
@@ -28,8 +28,7 @@ export class IntakeAuthentication {
     }
     assertCsrfHeader(request);
     const session = await touchGuestSession(this.db, request);
-    if (!session)
-      throw new ApiError(401, 'UNAUTHORIZED', '비회원 세션이 만료되었습니다');
+    if (!session) throw guestSessionRequired();
     return { kind: 'GUEST', id: session };
   }
 }
