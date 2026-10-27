@@ -11,6 +11,7 @@ import {
 } from 'drizzle-orm';
 import type { Request } from 'express';
 import { z } from 'zod';
+import { abandonPendingInterprets } from '../ai/intake-log';
 import { ApiError } from '../common/api-error';
 import type { Tx } from '../common/idempotency.service';
 import { parseBody } from '../common/validation';
@@ -141,6 +142,8 @@ export class GuestSessionService {
             eq(quotes.guestSessionId, session),
           ),
         );
+      // 진행 중이던 비회원 해석은 저장할 때 주인이 달라 실패한다. 회원이 5분 막히지 않게 지금 닫는다
+      await abandonPendingInterprets(tx, bundle.quotes);
       const left = await remains(tx, session);
       await tx
         .update(guestSessions)

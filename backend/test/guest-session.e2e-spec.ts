@@ -461,6 +461,43 @@ describeIfDb('비회원 세션 시작·가져오기 (e2e)', () => {
       ).toEqual({ quoteNos: [target.quoteNo] });
     });
 
+    it('옮기는 견적의 진행 중 AI 해석만 포기로 닫고, 끝난 해석과 남는 견적의 해석은 그대로', async () => {
+      const g = await guest();
+      const owner = { guestSessionId: g.id };
+      const target = await quote(g.id, { items: [await file(owner)] });
+      const stays = await quote(g.id, { items: [await file(owner)] });
+      const log = async (
+        quoteId: string,
+        round: number,
+        error: string | null,
+      ) => {
+        const id = uuidv7();
+        await harness.db.insert(s.aiCallLogs).values({
+          id,
+          quoteId,
+          kind: 'INTERPRET',
+          round,
+          attemptNo: 1,
+          error,
+        });
+        return id;
+      };
+      const done = await log(target.id, 1, null);
+      const pending = await log(target.id, 2, 'IN_PROGRESS');
+      const other = await log(stays.id, 1, 'IN_PROGRESS');
+
+      await claim(member, g, { quoteNo: target.quoteNo }).expect(200);
+      const rows = await harness.db
+        .select({ id: s.aiCallLogs.id, error: s.aiCallLogs.error })
+        .from(s.aiCallLogs)
+        .where(inArray(s.aiCallLogs.id, [done, pending, other]));
+      expect(Object.fromEntries(rows.map((r) => [r.id, r.error]))).toEqual({
+        [done]: null,
+        [pending]: 'ABANDONED',
+        [other]: 'IN_PROGRESS',
+      });
+    });
+
     it('로그인 없으면 401 LOGIN_REQUIRED, 운영자·관리자는 403', async () => {
       const g = await guest();
       const target = await quote(g.id, {
