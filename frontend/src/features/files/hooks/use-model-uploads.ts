@@ -45,13 +45,22 @@ function createLimiter(max: number) {
   };
 }
 
+type UseModelUploadsOptions = {
+  /** 목록에 둘 수 있는 파일 수 (걸러졌거나 실패한 파일은 세지 않음). 넘는 파일은 올리지 않고 거른다 */
+  maxFiles?: number;
+};
+
 /**
  * 3D 모델 여러 개를 올리고 파일별 상태를 돌려준다 (02 파일 올리기 · 제작 조건의 파일 추가).
- * 형식 · 크기는 올리기 전에 거르고, 나머지는 MAX_PARALLEL_UPLOADS개씩 올린다.
+ * 형식 · 크기 · 개수는 올리기 전에 거르고, 나머지는 MAX_PARALLEL_UPLOADS개씩 올린다.
  * 화면을 떠나면 올리던 것을 멈춘다
  */
-export function useModelUploads() {
+export function useModelUploads({
+  maxFiles = Infinity,
+}: UseModelUploadsOptions = {}) {
   const [items, dispatch] = useReducer(uploadItemsReducer, []);
+  // 목록 키. 화면 안에서만 쓰므로 순번이면 된다 (crypto.randomUUID는 HTTPS · localhost에서만 있음)
+  const lastKey = useRef(0);
   const files = useRef(new Map<string, { file: File; unit: LengthUnit }>());
   const controllers = useRef(new Map<string, AbortController>());
   const skipWaits = useRef(new Map<string, () => void>());
@@ -92,6 +101,8 @@ export function useModelUploads() {
     (key: string) => {
       const entry = files.current.get(key);
       if (!entry) return;
+      // 같은 파일이 이미 올라가는 중이면 그것을 멈추고 새로 시작한다 (두 업로드가 한 행을 함께 바꾸지 않게)
+      controllers.current.get(key)?.abort();
       const controller = new AbortController();
       controllers.current.set(key, controller);
       const update = (patch: Partial<Omit<UploadItem, 'key'>>) =>
@@ -132,10 +143,17 @@ export function useModelUploads() {
   const add = useCallback(
     (picked: Iterable<File>, unit: LengthUnit) => {
       const added: UploadItem[] = [];
+      let room = maxFiles - items.filter((item) => !isProblem(item)).length;
       for (const file of picked) {
-        const key = crypto.randomUUID();
-        const problem = checkModelFile(file);
-        if (!problem) files.current.set(key, { file, unit });
+        lastKey.current += 1;
+        const key = `upload-${lastKey.current}`;
+        const problem =
+          checkModelFile(file) ??
+          (room > 0 ? null : `파일은 ${maxFiles}개까지 넣을 수 있어요.`);
+        if (!problem) {
+          room -= 1;
+          files.current.set(key, { file, unit });
+        }
         added.push({
           key,
           name: file.name,
@@ -151,7 +169,7 @@ export function useModelUploads() {
         if (item.status === 'waiting') start(item.key);
       }
     },
-    [start],
+    [items, maxFiles, start],
   );
 
   /** 실패한 파일을 처음부터 다시 올린다 */

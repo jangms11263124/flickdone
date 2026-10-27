@@ -24,6 +24,9 @@ const MESSAGES: Record<string, string> = {
 
 /** 파일 올리기 실패를 고객 문구로 바꾼다 (docs/api.md 3장 upload-url · complete 에러) */
 export function uploadErrorMessage(error: unknown) {
-  if (isApiError(error) && MESSAGES[error.code]) return MESSAGES[error.code];
+  // hasOwn: 'constructor' 같은 코드가 Object.prototype의 함수를 집어 오지 않게
+  if (isApiError(error) && Object.hasOwn(MESSAGES, error.code)) {
+    return MESSAGES[error.code];
+  }
   return '파일을 올리지 못했어요. 다시 시도해 주세요.';
 }

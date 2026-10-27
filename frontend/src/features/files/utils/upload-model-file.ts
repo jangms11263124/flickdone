@@ -45,7 +45,8 @@ function isRetryableComplete(error: unknown) {
 
 /**
  * 3D 모델 하나를 올린다: 서명 URL 받기 → 저장소 PUT → 완료 알리기 (docs/api.md 3장).
- * 완료 알리기만 일시적인 실패면 같은 파일로 다시 부른다. 그 밖의 실패는 그대로 던지고,
+ * 완료 알리기가 일시적인 실패면 같은 파일로 다시 부르고, 서버가 올린 파일을 못 찾으면(UPLOAD_NOT_FOUND)
+ * 서명 URL이 아직 유효할 때 같은 URL로 한 번 다시 보낸다. 그 밖의 실패는 그대로 던지고,
  * 고객이 다시 올리면 처음부터 새 파일로 시작한다 (남은 UPLOADING 파일은 서버가 1시간 뒤 정리)
  */
 export async function uploadModelFile(
@@ -60,16 +61,27 @@ export async function uploadModelFile(
     { fileName: file.name, sizeBytes: file.size, kind: 'MODEL', unit },
     signal,
   );
-  await deps.putToStorage(target, file, {
-    onProgress: events.onProgress,
-    signal,
-  });
+  const send = () =>
+    deps.putToStorage(target, file, { onProgress: events.onProgress, signal });
+  await send();
 
   events.onStage?.('finishing');
+  let resent = false;
   for (let attempt = 1; ; attempt++) {
     try {
       return await deps.completeUpload(target.fileId, signal);
     } catch (error) {
+      if (
+        !resent &&
+        isApiError(error, 'UPLOAD_NOT_FOUND') &&
+        Date.now() < Date.parse(target.expiresAt)
+      ) {
+        resent = true;
+        events.onStage?.('sending');
+        await send();
+        events.onStage?.('finishing');
+        continue;
+      }
       if (!isRetryableComplete(error) || attempt > COMPLETE_RETRY_LIMIT) {
         throw error;
       }

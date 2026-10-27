@@ -15,7 +15,7 @@ import { ModelDropZone } from '@/features/files/components/model-drop-zone';
 import { UploadList } from '@/features/files/components/upload-list';
 import { useModelUploads } from '@/features/files/hooks/use-model-uploads';
 import type { LengthUnit } from '@/features/files/utils/model-file';
-import { createQuote } from '../api/quotes-api';
+import { MAX_QUOTE_ITEMS, createQuote } from '../api/quotes-api';
 import { createQuoteErrorMessage } from '../utils/create-quote-error-message';
 
 /** 파일을 올린 뒤 채우는 조건 (와이어프레임 02 빈 상태). 칸 번호는 빼고 제목만 쓴다 (docs/screens.md 5장 5번) */
@@ -33,7 +33,7 @@ const CONDITIONS = [
  */
 export function QuoteStart() {
   const router = useRouter();
-  const uploads = useModelUploads();
+  const uploads = useModelUploads({ maxFiles: MAX_QUOTE_ITEMS });
   const [unit, setUnit] = useState<LengthUnit>('MM');
   const [creating, startCreating] = useTransition();
   const [createError, setCreateError] = useState<string | null>(null);
@@ -108,6 +108,10 @@ export function QuoteStart() {
             disabled={locked}
           />
 
+          {/* 처음부터 있는 상태 영역이어야 화면 읽기 프로그램이 바뀐 문구를 읽는다 */}
+          <p role="status" className="sr-only">
+            {creating ? '견적을 만드는 중이에요' : ''}
+          </p>
           <NextStep
             creating={creating}
             createError={createError}
@@ -189,9 +193,10 @@ function NextStep({
   onSkipProblems,
 }: Readonly<NextStepProps>) {
   if (creating) {
+    // 같은 문구를 위의 상태 영역이 읽어 주므로 여기서는 숨긴다
     return (
       <p
-        role="status"
+        aria-hidden="true"
         className="flex items-center gap-2 text-label text-muted-foreground"
       >
         <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />

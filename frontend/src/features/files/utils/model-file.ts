@@ -1,9 +1,6 @@
 /** 3D 모델로 올릴 수 있는 확장자 (docs/api.md 3장 `kind: MODEL`). 형식은 서버도 확장자로 정한다 */
 export const MODEL_EXTENSIONS = ['stl', 'obj'] as const;
 
-/** 파일 input의 accept 값 */
-export const MODEL_ACCEPT = MODEL_EXTENSIONS.map((ext) => `.${ext}`).join(',');
-
 /** 파일당 최대 크기. 서버 `MAX_FILE_BYTES`(100 × 1024 × 1024)와 같게 둔다 */
 export const MAX_MODEL_BYTES = 100 * 1024 * 1024;
 
@@ -28,6 +25,8 @@ export function checkModelFile(file: { name: string; size: number }) {
 /** 파일 크기를 `48.1 MB`처럼 보여 준다 (와이어프레임 14 상태 모음 표기) */
 export function formatFileSize(bytes: number) {
   if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  // 반올림해서 1024.0 KB가 되는 크기는 MB로 보인다
+  const kb = Math.round((bytes / 1024) * 10) / 10;
+  if (kb < 1024) return `${kb.toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }

@@ -32,6 +32,9 @@ describe('formatFileSize', () => {
   it('B · KB · MB를 소수 한 자리로', () => {
     expect(formatFileSize(512)).toBe('512 B');
     expect(formatFileSize(1536)).toBe('1.5 KB');
+    // 반올림하면 1024.0 KB가 되는 1MiB 바로 아래는 MB로
+    expect(formatFileSize(1_048_524)).toBe('1023.9 KB');
+    expect(formatFileSize(1_048_570)).toBe('1.0 MB');
     expect(formatFileSize(50_436_000)).toBe('48.1 MB');
   });
 });

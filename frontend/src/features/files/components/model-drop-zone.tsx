@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { MODEL_ACCEPT, type LengthUnit } from '../utils/model-file';
+import type { LengthUnit } from '../utils/model-file';
 
 const UNITS: { value: LengthUnit; label: string }[] = [
   { value: 'MM', label: 'mm' },
@@ -31,13 +31,20 @@ export function ModelDropZone({
   className,
 }: Readonly<ModelDropZoneProps>) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const zoneRef = useRef<HTMLDivElement>(null);
   const [dragging, setDragging] = useState(false);
   const hintId = useId();
+  // 같은 화면에 이 컴포넌트나 다른 단위 라디오가 있어도 그룹이 섞이지 않게 name을 따로 만든다
+  const unitName = useId();
 
-  // 영역 밖에 떨어뜨려도 브라우저가 파일을 열며 화면을 떠나지 않게 막는다 (올리던 파일이 사라짐)
+  // 영역 밖에서는 놓을 수 없다는 커서를 보이고, 브라우저가 파일을 열며 화면을 떠나지 않게 막는다 (올리던 파일이 사라짐)
   useEffect(() => {
     const block = (event: DragEvent) => {
-      if (event.dataTransfer?.types.includes('Files')) event.preventDefault();
+      if (!event.dataTransfer?.types.includes('Files')) return;
+      event.preventDefault();
+      const inside =
+        event.target instanceof Node && zoneRef.current?.contains(event.target);
+      if (!inside) event.dataTransfer.dropEffect = 'none';
     };
     window.addEventListener('dragover', block);
     window.addEventListener('drop', block);
@@ -54,6 +61,7 @@ export function ModelDropZone({
 
   return (
     <div
+      ref={zoneRef}
       data-dragging={dragging || undefined}
       onDragEnter={(event) => {
         event.preventDefault();
@@ -102,7 +110,7 @@ export function ModelDropZone({
           >
             <input
               type="radio"
-              name="unit"
+              name={unitName}
               value={option.value}
               checked={unit === option.value}
               onChange={() => onUnitChange(option.value)}
@@ -121,10 +129,10 @@ export function ModelDropZone({
       >
         파일 선택
       </Button>
+      {/* accept로 확장자를 거르면 iOS Safari가 STL · OBJ를 고를 수 없게 막아서 두지 않는다. 형식은 checkModelFile이 거른다 */}
       <input
         ref={inputRef}
         type="file"
-        accept={MODEL_ACCEPT}
         multiple
         hidden
         onChange={(event) => {

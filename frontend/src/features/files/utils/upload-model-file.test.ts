@@ -10,13 +10,18 @@ import {
 
 const uploaded = { fileId: 'fil_1', status: 'UPLOADED' } as UploadedFile;
 
-function fakeDeps(complete: UploadDeps['completeUpload']) {
+const inFiveMinutes = () => new Date(Date.now() + 300_000).toISOString();
+
+function fakeDeps(
+  complete: UploadDeps['completeUpload'],
+  expiresAt = inFiveMinutes(),
+) {
   return {
     requestUploadUrl: vi.fn<UploadDeps['requestUploadUrl']>(async () => ({
       fileId: 'fil_1',
       uploadUrl: 'https://storage.test/uploads/1.stl',
       contentType: 'model/stl',
-      expiresAt: '2026-10-27T00:05:00Z',
+      expiresAt,
     })),
     putToStorage: vi.fn<UploadDeps['putToStorage']>(
       async (_target, _file, options) => {
@@ -119,6 +124,50 @@ describe('uploadModelFile', () => {
     await expect(result).rejects.toMatchObject({ code: 'FILE_TOO_LARGE' });
     expect(deps.completeUpload).toHaveBeenCalledTimes(1);
     expect(waitBeforeRetry).not.toHaveBeenCalled();
+  });
+
+  it('서버가 올린 파일을 못 찾으면 유효한 같은 URL로 한 번만 다시 보낸다', async () => {
+    let calls = 0;
+    const deps = fakeDeps(async () => {
+      calls += 1;
+      if (calls === 1) throw new ApiError(409, 'UPLOAD_NOT_FOUND', '');
+      return uploaded;
+    });
+    const { result, stages } = run(deps);
+
+    await expect(result).resolves.toBe(uploaded);
+    expect(deps.requestUploadUrl).toHaveBeenCalledTimes(1);
+    expect(deps.putToStorage).toHaveBeenCalledTimes(2);
+    expect(deps.putToStorage.mock.calls[1]?.[0]).toMatchObject({
+      uploadUrl: 'https://storage.test/uploads/1.stl',
+    });
+    expect(stages).toEqual(['sending', 'finishing', 'sending', 'finishing']);
+  });
+
+  it('다시 보낸 뒤에도 못 찾으면 더 보내지 않고 오류를 던진다', async () => {
+    const deps = fakeDeps(async () => {
+      throw new ApiError(409, 'UPLOAD_NOT_FOUND', '');
+    });
+
+    await expect(run(deps).result).rejects.toMatchObject({
+      code: 'UPLOAD_NOT_FOUND',
+    });
+    expect(deps.putToStorage).toHaveBeenCalledTimes(2);
+    expect(deps.completeUpload).toHaveBeenCalledTimes(2);
+  });
+
+  it('서명 URL이 만료됐으면 다시 보내지 않는다', async () => {
+    const deps = fakeDeps(
+      async () => {
+        throw new ApiError(409, 'UPLOAD_NOT_FOUND', '');
+      },
+      new Date(Date.now() - 1000).toISOString(),
+    );
+
+    await expect(run(deps).result).rejects.toMatchObject({
+      code: 'UPLOAD_NOT_FOUND',
+    });
+    expect(deps.putToStorage).toHaveBeenCalledTimes(1);
   });
 
   it('저장소로 보내다 실패하면 완료 알리기를 부르지 않는다', async () => {

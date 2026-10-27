@@ -45,5 +45,9 @@ describe('uploadErrorMessage', () => {
     expect(uploadErrorMessage(new ApiError(500, 'INTERNAL', ''))).toBe(
       '파일을 올리지 못했어요. 다시 시도해 주세요.',
     );
+    // Object.prototype의 이름과 같은 코드도 기본 문구로
+    expect(uploadErrorMessage(new ApiError(500, 'constructor', ''))).toBe(
+      '파일을 올리지 못했어요. 다시 시도해 주세요.',
+    );
   });
 });
