@@ -7,6 +7,7 @@ import {
   type ChangeEvent,
   type FormEvent,
 } from 'react';
+import { flushSync } from 'react-dom';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Info } from 'lucide-react';
@@ -67,8 +68,11 @@ export function LoginForm() {
     event.preventDefault();
     if (submitting.current || signedIn) return;
     const found = validateLogin(values);
-    setErrors(found);
-    setFormError(null);
+    // 포커스를 옮기기 전에 입력에 aria-invalid · 오류 연결이 붙어 있어야 화면 읽기 프로그램이 오류까지 읽는다
+    flushSync(() => {
+      setErrors(found);
+      setFormError(null);
+    });
     const first = firstErrorField(LOGIN_FIELDS, found);
     if (first) {
       focusField(formRef.current, first);
@@ -88,8 +92,10 @@ export function LoginForm() {
         setFormError(LOGIN_FAILED_MESSAGE);
       } catch (error) {
         const failure = loginFailure(error);
-        if (failure.field) setErrors({ [failure.field]: failure.message });
-        else setFormError(failure.message);
+        flushSync(() => {
+          if (failure.field) setErrors({ [failure.field]: failure.message });
+          else setFormError(failure.message);
+        });
         const target = failure.field ?? failure.focus;
         if (target) focusField(formRef.current, target);
       }

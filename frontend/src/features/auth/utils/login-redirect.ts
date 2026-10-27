@@ -27,6 +27,7 @@ function withNext(path: string, next: string | null): string {
  * 로그인·가입 화면으로 되돌아가는 주소도 fallback으로 보낸다.
  * 브라우저는 URL을 해석할 때 탭·줄바꿈을 지우고 `\`를 `/`로 읽어서 `/\t/evil.com`이 `//evil.com`이 된다.
  * 문자열 검사로는 이런 우회를 다 막을 수 없어, 브라우저와 같은 URL 파서로 해석한 뒤 출처를 비교한다.
+ * 해석하며 점 구간을 정리하면 `/.//evil.com`의 경로가 `//evil.com`이 되므로, 돌려줄 경로도 다시 해석해 비교한다.
  */
 export function safeNextPath(
   next: string | null | undefined,
@@ -45,5 +46,8 @@ export function safeNextPath(
     (path) => url.pathname === path || url.pathname.startsWith(`${path}/`),
   );
   if (url.origin !== base.origin || isAuthPage) return fallback;
-  return `${url.pathname}${url.search}${url.hash}`;
+  const path = `${url.pathname}${url.search}${url.hash}`;
+  // 이동할 때 이 경로가 다시 해석되므로 그때도 같은 출처여야 한다
+  if (new URL(path, base).origin !== base.origin) return fallback;
+  return path;
 }

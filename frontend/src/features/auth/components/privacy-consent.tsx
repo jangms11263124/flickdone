@@ -1,0 +1,52 @@
+import type { ReactNode } from 'react';
+import { ChevronDown } from 'lucide-react';
+
+// 근거: 정의서 F3-01 · F3-08, docs/api.md `POST /auth/signup`, docs/erd.md `users`.
+// 보유 기간은 문서에 없어 "회원 탈퇴 시까지"로 두고 기업에 확인한다 (docs/screens.md 4장)
+const ITEMS: readonly { term: string; detail: string }[] = [
+  { term: '수집 항목', detail: '필수: 이메일, 비밀번호 · 선택: 회사명' },
+  {
+    term: '이용 목적',
+    detail:
+      '가입 · 로그인과 본인 확인, 견적 · 주문 처리와 내역 관리, 주문 진행 안내 메일 발송',
+  },
+  { term: '보유 기간', detail: '회원 탈퇴 시까지' },
+  {
+    term: '동의를 거부할 권리',
+    detail: '동의하지 않을 수 있어요. 다만 동의하지 않으면 가입할 수 없어요.',
+  },
+];
+
+/**
+ * 개인정보 수집 · 이용 동의 줄. 체크박스(children) 오른쪽 "보기"를 누르면 아래에 요약을 펼친다.
+ * "보기"는 체크박스 줄에 두고 내용은 줄 아래 전체 폭으로 펼치려고 summary만 줄 위에 띄운다
+ */
+export function PrivacyConsent({
+  children,
+}: Readonly<{ children: ReactNode }>) {
+  return (
+    <div className="relative">
+      <div className="flex min-h-9 items-center pr-16">{children}</div>
+      <details className="group">
+        <summary
+          aria-label="개인정보 수집 · 이용 내용 보기"
+          className="absolute top-0 right-0 flex min-h-9 cursor-pointer list-none items-center gap-1 text-caption text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden"
+        >
+          보기
+          <ChevronDown
+            className="size-3.5 transition-transform group-open:rotate-180"
+            aria-hidden="true"
+          />
+        </summary>
+        <dl className="mt-1 mb-2 grid gap-2.5 rounded-field bg-muted px-3 py-2.5 text-label break-keep">
+          {ITEMS.map(({ term, detail }) => (
+            <div key={term} className="grid gap-0.5">
+              <dt className="font-semibold">{term}</dt>
+              <dd className="text-muted-foreground">{detail}</dd>
+            </div>
+          ))}
+        </dl>
+      </details>
+    </div>
+  );
+}

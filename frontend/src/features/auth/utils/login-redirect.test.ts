@@ -19,6 +19,7 @@ describe('safeNextPath', () => {
       '/orders/ORD-261021-0001?tab=items#history',
     ],
     ['https://flickdone.co.kr/quotes', '/quotes'],
+    ['/quotes/../orders', '/orders'],
   ])('우리 사이트 경로 %j는 그대로 쓴다', (next, expected) => {
     expect(check(next)).toBe(expected);
   });
@@ -35,6 +36,11 @@ describe('safeNextPath', () => {
     '/\n/evil.com',
     '/\r/evil.com',
     '\t//evil.com',
+    // 점 구간을 정리하면 경로가 //evil.com이 된다
+    '/.//evil.com',
+    '/a/..//evil.com',
+    '/%2e%2e//evil.com',
+    '/.%2e//evil.com',
     'javascript:alert(1)',
     'http://flickdone.co.kr/orders',
     '/login',

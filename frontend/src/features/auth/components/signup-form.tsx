@@ -9,6 +9,7 @@ import {
   type FormEvent,
   type ReactNode,
 } from 'react';
+import { flushSync } from 'react-dom';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Check } from 'lucide-react';
@@ -34,6 +35,7 @@ import {
 import { focusField } from '../utils/focus-field';
 import { loginHref } from '../utils/login-redirect';
 import { AuthCard, FormAlert } from './auth-card';
+import { PrivacyConsent } from './privacy-consent';
 import { SocialSignIn } from './social-sign-in';
 
 type TextField = 'email' | 'password' | 'passwordConfirm' | 'companyName';
@@ -106,9 +108,12 @@ export function SignupForm() {
     event.preventDefault();
     if (submitting.current || signedIn || signedUp) return;
     const found = validateSignup(values);
-    setErrors(found);
-    setEmailTaken(false);
-    setFormError(null);
+    // 포커스를 옮기기 전에 입력에 aria-invalid · 오류 연결이 붙어 있어야 화면 읽기 프로그램이 오류까지 읽는다
+    flushSync(() => {
+      setErrors(found);
+      setEmailTaken(false);
+      setFormError(null);
+    });
     const first = firstErrorField(SIGNUP_FIELDS, found);
     if (first) {
       focusError(first);
@@ -123,9 +128,12 @@ export function SignupForm() {
       } catch (error) {
         const failure = signupFailure(error);
         if (failure.field) {
-          setErrors({ [failure.field]: failure.message });
-          setEmailTaken(failure.emailTaken === true);
-          focusError(failure.field);
+          const { field } = failure;
+          flushSync(() => {
+            setErrors({ [field]: failure.message });
+            setEmailTaken(failure.emailTaken === true);
+          });
+          focusError(field);
         } else {
           setFormError(failure.message);
         }
@@ -237,8 +245,8 @@ export function SignupForm() {
             />
             모두 동의
           </label>
-          {AGREEMENTS.map(({ name, label }) => (
-            <div key={name} className="flex min-h-9 items-center gap-2">
+          {AGREEMENTS.map(({ name, label }) => {
+            const checkbox = (
               <label className="flex items-center gap-2 text-label">
                 <input
                   type="checkbox"
@@ -253,13 +261,20 @@ export function SignupForm() {
                 />
                 {label}
               </label>
-              {/* 약관 전문 화면은 아직 없다 */}
-              <span className="ml-auto flex items-center gap-1.5 text-caption text-muted-foreground">
-                보기
-                <Badge>준비 중</Badge>
-              </span>
-            </div>
-          ))}
+            );
+            return name === 'agreePrivacy' ? (
+              <PrivacyConsent key={name}>{checkbox}</PrivacyConsent>
+            ) : (
+              <div key={name} className="flex min-h-9 items-center gap-2">
+                {checkbox}
+                {/* 이용약관 전문은 아직 없다 (docs/screens.md 4장) */}
+                <span className="ml-auto flex items-center gap-1.5 text-caption text-muted-foreground">
+                  보기
+                  <Badge>준비 중</Badge>
+                </span>
+              </div>
+            );
+          })}
           {errors.agreements && (
             <p id={agreementErrorId} className="text-label text-danger">
               {errors.agreements}
