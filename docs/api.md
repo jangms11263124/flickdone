@@ -516,7 +516,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 | 쿼리 | 설명 |
 |---|---|
 | `page`·`size` | 기본 1·20, `size` 최대 100 |
-| `status` | 견적 상태 하나. 없으면 전체 (예: 만들던 견적 수 = `status=DRAFT&size=1`의 `total`) |
+| `status` | 견적 상태 하나. 없으면 전체 (예: 고객 헤더의 만들던 견적 = `status=DRAFT&size=1`의 `items[0]`, 숫자는 그 견적의 `itemsCount`) |
 
 ```json
 200 OK

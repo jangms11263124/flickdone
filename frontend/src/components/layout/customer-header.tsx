@@ -16,7 +16,10 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { useSession } from '@/features/auth/hooks/use-session';
 import { signOut } from '@/features/auth/stores/session-store';
 import { LOGIN_PATH } from '@/features/auth/utils/login-redirect';
-import { useDraftQuotes } from '@/features/quotes/hooks/use-draft-quotes';
+import {
+  useLatestDraftQuote,
+  type LatestDraftQuote,
+} from '@/features/quotes/hooks/use-latest-draft-quote';
 import { cn } from '@/lib/utils';
 import { CUSTOMER_NAV, isQuoteEditing, navAriaCurrent } from './customer-nav';
 
@@ -25,7 +28,7 @@ const BAR_CLASS =
   'mx-auto flex h-14 w-full max-w-content items-center gap-6 px-4 md:h-16 md:px-8';
 
 /**
- * 고객 헤더 (01 ~ 08, docs/screens.md 2장). 로고 · 견적 받기 · 내 주문 · 견적 · 만들던 견적 수 · 로그인 상태/로그아웃.
+ * 고객 헤더 (01 ~ 08, docs/screens.md 2장). 로고 · 견적 받기 · 내 주문 · 견적 · 만들던 견적(최근 견적의 품목 수) · 로그인 상태/로그아웃.
  * 휴대폰(md 미만)은 메뉴 버튼으로 여닫고, 열린 메뉴는 본문을 아래로 밀어 겹치지 않는다.
  * 동적 경로(/orders/[orderNo] 등)는 주소가 요청 때 정해져 미리 렌더링할 때는 로고만 있는 헤더를 둔다 (Cache Components)
  */
@@ -52,14 +55,11 @@ function CustomerHeaderContent() {
     status === 'authenticated' && user?.role === 'CUSTOMER'
       ? user.publicId
       : null;
-  const drafts = useDraftQuotes(customerId, pathname);
-  const draft =
-    drafts?.latestQuoteNo && drafts.count > 0 && !isQuoteEditing(pathname)
-      ? {
-          href: `/quotes/${encodeURIComponent(drafts.latestQuoteNo)}/edit`,
-          count: drafts.count,
-        }
-      : null;
+  // 02 파일 올리기 · 제작 조건에서는 부르지 않는다(헤더에 보이지 않는다)
+  const draft = useLatestDraftQuote(
+    isQuoteEditing(pathname) ? null : customerId,
+    pathname,
+  );
 
   const [menuOpen, setMenuOpen] = useState(false);
   const menuId = useId();
@@ -80,8 +80,7 @@ function CustomerHeaderContent() {
   const logout = () => {
     startLogout(async () => {
       try {
-        await signOut();
-        globalThis.location.replace(LOGIN_PATH);
+        await signOut(() => globalThis.location.replace(LOGIN_PATH));
       } catch {
         setLogoutFailed(true);
       }
@@ -164,7 +163,7 @@ function CustomerHeaderContent() {
         </nav>
 
         <div className="ml-auto hidden min-w-0 items-center gap-2.5 md:flex">
-          {draft && <DraftQuotesLink {...draft} />}
+          {draft && <DraftQuoteLink {...draft} />}
           {account}
         </div>
 
@@ -209,7 +208,7 @@ function CustomerHeaderContent() {
           </ul>
         </nav>
         <div className="flex flex-col items-start gap-3 border-t border-border px-4 py-3">
-          {draft && <DraftQuotesLink {...draft} />}
+          {draft && <DraftQuoteLink {...draft} />}
           {account && (
             <div className="flex w-full min-w-0 items-center gap-2.5">
               {account}
@@ -257,18 +256,18 @@ function HomeLink() {
   );
 }
 
-/** 만들던(DRAFT) 견적이 있을 때 가장 최근 것의 02 제작 조건으로 (와이어프레임 08 헤더) */
-function DraftQuotesLink({ href, count }: { href: string; count: number }) {
+/** 가장 최근 만들던(DRAFT) 견적의 02 제작 조건으로. 숫자는 그 견적의 품목 수 (와이어프레임 08 헤더) */
+function DraftQuoteLink({ quoteNo, itemsCount }: LatestDraftQuote) {
   return (
     <Link
-      href={href}
-      aria-label={`만들던 견적 ${count}개`}
+      href={`/quotes/${encodeURIComponent(quoteNo)}/edit`}
+      aria-label={`만들던 견적, 품목 ${itemsCount}개`}
       className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-button border border-input pr-3 pl-2.5 text-label font-bold whitespace-nowrap text-foreground transition-colors hover:bg-secondary"
     >
       <FileText className="size-4.5" aria-hidden="true" />
       만들던 견적
       <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-button bg-primary px-1.5 text-caption font-bold text-primary-foreground">
-        {count}
+        {itemsCount}
       </span>
     </Link>
   );

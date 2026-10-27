@@ -87,4 +87,26 @@ describe('signOut', () => {
     expect(status()).toBe('authenticated');
     expect(getAccessToken()).toBe('token');
   });
+
+  it('leave를 주면 화면 상태는 그대로 두고 토큰만 지운 뒤 leave를 부른다', async () => {
+    const { signOut, status, getAccessToken } = await signedIn(() => json(204));
+    const leave = vi.fn(() => {
+      expect(getAccessToken()).toBeNull();
+    });
+    await signOut(leave);
+    expect(leave).toHaveBeenCalledOnce();
+    expect(status()).toBe('authenticated');
+  });
+
+  it('leave를 줘도 서버 요청이 실패하면 떠나지 않는다', async () => {
+    const { signOut, getAccessToken } = await signedIn(() =>
+      apiError(500, 'INTERNAL_ERROR'),
+    );
+    const leave = vi.fn();
+    await expect(signOut(leave)).rejects.toMatchObject({
+      code: 'INTERNAL_ERROR',
+    });
+    expect(leave).not.toHaveBeenCalled();
+    expect(getAccessToken()).toBe('token');
+  });
 });
