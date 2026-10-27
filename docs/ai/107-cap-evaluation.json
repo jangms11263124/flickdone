@@ -1,0 +1,114 @@
+{
+  "runAt": "2026-10-27T05:17:06.903124+00:00",
+  "scope": "Synthetic UV sphere STL; loading, normalization, diagnostics, repair/postcheck if needed, directions and OBJ output",
+  "excludes": "upload, Pub/Sub, database, BE DFM and quote; fixture creation",
+  "productionDefaultChanged": false,
+  "probeTriangleCap": 100000,
+  "results": [
+    {
+      "triangleCount": 39200,
+      "fileBytes": 1960084,
+      "repairFixture": false,
+      "elapsedSeconds": 25.60832090000622,
+      "status": "MESH_ANALYZED",
+      "diagnosticsComplete": true,
+      "repairStatus": "NOT_NEEDED",
+      "originalIntersectionCheck": {
+        "state": "MEASURED",
+        "reasonCode": null,
+        "triangleCount": 39200,
+        "triangleLimit": 100000
+      },
+      "postIntersectionCheck": null,
+      "outputWritten": false
+    },
+    {
+      "triangleCount": 39200,
+      "fileBytes": 1960084,
+      "repairFixture": true,
+      "elapsedSeconds": 50.88177769992035,
+      "status": "MESH_ANALYZED",
+      "diagnosticsComplete": true,
+      "repairStatus": "SUCCEEDED",
+      "originalIntersectionCheck": {
+        "state": "MEASURED",
+        "reasonCode": null,
+        "triangleCount": 39200,
+        "triangleLimit": 100000
+      },
+      "postIntersectionCheck": {
+        "state": "MEASURED",
+        "reasonCode": null,
+        "triangleCount": 39200,
+        "triangleLimit": 100000
+      },
+      "outputWritten": true
+    },
+    {
+      "error": "TIMEOUT",
+      "timeoutSeconds": 60
+    },
+    {
+      "error": "TIMEOUT",
+      "timeoutSeconds": 60
+    }
+  ],
+  "sourceHashes": {
+    "__init__.py": "57e260c0fa5a7e094e32b29d502f9fce5e178ea8c131b50ff5f6791421622c75",
+    "__main__.py": "18914491036a137288d1d9d9d2fbcc68cc31a05f1641dd79aa2212f5f1be0355",
+    "dataset_evaluation.py": "124d5616897cd37f9299d75be4370111dc7a62e150c662e23b7739a2d9479703",
+    "inspect_cli.py": "100fecc59012e839334341596d9cee075afe357b5094b332ad56a87f6941e1b8",
+    "inspection.py": "05631ca5af7201d252c903b722b351a2ec93a68d66a15a786da942adb624407a",
+    "inspection_settings.py": "d21797f6f1ec868866d07fa809bdab99045e66d44656056dc5314fca3d8ab858",
+    "measurement.py": "0bcf3c65b01a73b57a923188e9c6694cdacfb1fbe65dbc811018f6d007113673",
+    "mesh_diagnostics.py": "1265882de55cf365af551b323daac4b5b5d6c9696e4fae9b966155c382d9f54a",
+    "mesh_repair.py": "04c1bb9802a26f71c78dc26c6b6385bb643888f73e069e71797b017a46efe589",
+    "obj_polygons.py": "3c10e781188711c6a7cab205f11cc7858e369e3f3511a9b2f1d01de44d961f1b",
+    "orientations.py": "c5b55b4f6da8c37f93c5af3c8511e43b239933f1344e97a97d4d3b0debde0187",
+    "output_files.py": "bebb910fda10197220f66cc3675f4b4248edb779cacde2908638e43e8c2c64c8"
+  },
+  "sourceCommit": "8dabb75a2123b6f94006b58b9e1032bb522ef22f",
+  "platform": "Windows; local development machine; one run per case",
+  "caseParameters": [
+    {
+      "uvSphereCount": 100,
+      "repair": false
+    },
+    {
+      "uvSphereCount": 100,
+      "repair": true
+    },
+    {
+      "uvSphereCount": 122,
+      "repair": true
+    },
+    {
+      "uvSphereCount": 142,
+      "repair": true
+    }
+  ],
+  "timeoutScope": "60 seconds per child process, including startup and fixture creation, not an exact analysis duration",
+  "limitations": [
+    "Synthetic UV spheres only",
+    "Machine load not controlled; not a target-server SLA benchmark",
+    "Test-only triangle cap=100000; product default remains 20000",
+    "Not directly comparable to previous icosphere native-only timings"
+  ],
+  "issue": "S15P31D110-107",
+  "suite": "self-intersection-cap-review-probe-v1",
+  "planned": 4,
+  "executed": 4,
+  "completedNormally": 2,
+  "timedOut": 2,
+  "overallAnalysisSuccess": false,
+  "slaVerified": false,
+  "teamApproved": false,
+  "productionTriangleCap": 20000,
+  "pendingDecision": "DFM-P08",
+  "originalRecordSha256": "7aba83e5d7ebc09c442a1a546283fef3058753a3a89b33bf301882f575020e5e",
+  "experimentScript": {
+    "sha256": "e60bc79600f329fa238510d4324ec9d987860dfde803ad8dc7d3dbdc8424c265",
+    "content": "\"\"\"Temporary read-only-source experiment; production default remains 20,000.\"\"\"\nimport json\nimport hashlib\nimport subprocess\nimport sys\nimport tempfile\nimport time\nfrom pathlib import Path\nfrom datetime import datetime, timezone\n\nimport trimesh\nfrom mesh_measurement.inspection import inspect_file\nfrom mesh_measurement.inspection_settings import InspectionSettings\n\n\ndef run_case(count, repair):\n    mesh = trimesh.creation.uv_sphere(radius=10, count=[count, count])\n    if repair:\n        mesh.faces[0] = mesh.faces[0][::-1]\n    with tempfile.TemporaryDirectory() as folder:\n        source = Path(folder) / 'sphere.stl'\n        output = Path(folder) / 'normalized.obj'\n        source.write_bytes(mesh.export(file_type='stl'))\n        triangles, size = len(mesh.faces), source.stat().st_size\n        started = time.perf_counter()\n        result = inspect_file(source, 'MM', output, settings=InspectionSettings(\n            self_intersection_max_triangles=100_000))\n        return dict(triangleCount=triangles, fileBytes=size,\n            repairFixture=repair, elapsedSeconds=time.perf_counter()-started,\n            status=result['status'], diagnosticsComplete=result['diagnosticsComplete'],\n            repairStatus=result['repairStatus'],\n            originalIntersectionCheck=result['originalDiagnostics']['selfIntersectionCheck'],\n            postIntersectionCheck=(result['repairAttempt']['candidateDiagnostics'] or {}).get('selfIntersectionCheck'),\n            outputWritten=output.exists())\n\n\nif len(sys.argv) > 1:\n    print(json.dumps(run_case(int(sys.argv[1]), sys.argv[2]=='repair')))\nelse:\n    report = dict(runAt=datetime.now(timezone.utc).isoformat(),\n        scope='Synthetic UV sphere STL; loading, normalization, diagnostics, repair/postcheck if needed, directions and OBJ output',\n        excludes='upload, Pub/Sub, database, BE DFM and quote; fixture creation',\n        productionDefaultChanged=False, probeTriangleCap=100000, results=[])\n    for count, kind in ((100,'normal'), (100,'repair'), (122,'repair'), (142,'repair')):\n        try:\n            p = subprocess.run([sys.executable,__file__,str(count),kind],\n                capture_output=True, text=True, check=False, timeout=60)\n            result = json.loads(p.stdout) if p.returncode==0 else dict(error='PROCESS_FAILED',exitCode=p.returncode)\n        except subprocess.TimeoutExpired:\n            result = dict(error='TIMEOUT', timeoutSeconds=60)\n        report['results'].append(result)\n        print(json.dumps(result), flush=True)\n    report['sourceHashes']={p.name:hashlib.sha256(p.read_bytes()).hexdigest()\n        for p in sorted(Path('AI/mesh_measurement/mesh_measurement').glob('*.py'))}\n    destination=Path('tmp/107-cap-review-probe-results.json')\n    with destination.open('x',encoding='utf-8') as stream:\n        json.dump(report,stream,indent=2)\n",
+    "note": "Reconstruct as an ignored local script and run from the repository root with project venv, PYTHONPATH=AI/mesh_measurement, and writable TEMP/TMP. Output path must be new. No production code changes required."
+  }
+}
