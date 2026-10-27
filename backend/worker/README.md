@@ -42,6 +42,44 @@ node --env-file=.env -e "const {spawnSync}=require('node:child_process'); const 
 
 Pub/Sub·저장소는 HTTPS를 사용한다. HTTP는 로컬 시험용 loopback 주소에만 허용한다. 사설 네트워크의 접근 주소와 TLS 구성은 인프라 담당이 정한다. Python 측정 모듈은 같은 환경에 설치하거나 `PYTHONPATH`로 제공한다. 현재 104의 `basic-0.2.1`은 최종 분석기가 아니며, NestJS 요청 설정의 예시 버전 `0.1.0`과 함께 실제 배포 버전을 맞춰야 한다.
 
+## 인프라 없이 로컬 실행 (163)
+
+```text
+FE 업로드 → NestJS가 analysis_jobs·outbox_events 생성
+  → Python이 DB에서 대기 작업 조회 → 기존 점유·측정·저장 로직 실행
+  → NestJS의 기존 분석 조회·estimate API → FE
+```
+
+운영 기본값은 Pub/Sub다. `--mode local`을 명시했을 때만 로컬 작업을 조회한다.
+
+- `NODE_ENV`는 `development` 또는 미설정, DB는 명시적인 localhost·127.0.0.1·::1 서버여야 한다. 원격 DB·운영/시험 환경·libpq 원격 주소 우회 설정은 거절한다. Docker DB는 PC에 공개된 로컬 포트로 접속한다.
+- `PUBSUB_*`는 없어도 된다. `DATABASE_URL`, 기존 `STORAGE_*`, `WORKER_ANALYZER`, `WORKER_ANALYZER_VERSION`은 필요하다. 접근 가능한 S3 호환 저장소를 별도로 준비한다. 이 모드가 MinIO나 파일 업로드 서버를 자동 생성하지 않는다.
+- 측정 모듈과 의존성을 같은 가상환경에 설치하거나 `PYTHONPATH`로 제공한다. NestJS `analysis-request.ts`의 요청 버전, 모듈의 `ANALYZER_VERSION`, 워커 설정이 일치해야 한다.
+
+가상환경 설치와 환경 설정을 마친 뒤 저장소 루트에서 실행한다.
+
+```powershell
+# 설정 형식 검사. 실제 연결이나 분석기 완성을 보장하지 않는다.
+node --env-file=.env -e "const {spawnSync}=require('node:child_process'); const r=spawnSync('.venv/Scripts/python.exe',['-m','analysis_worker','--mode','local','--check-config'],{cwd:'backend/worker',env:process.env,stdio:'inherit'}); process.exit(r.status??1);"
+
+# 1초 간격 조회. 종료는 Ctrl+C.
+node --env-file=.env -e "const {spawnSync}=require('node:child_process'); const r=spawnSync('.venv/Scripts/python.exe',['-m','analysis_worker','--mode','local'],{cwd:'backend/worker',env:process.env,stdio:'inherit'}); process.exit(r.status??1);"
+```
+
+`--once`를 추가하면 조회 1회 후 종료한다. 작업 없음·미실행은 성공 분석을 의미하지 않는다. `JOB_SUCCEEDED`, 재시도 대기의 `JOB_QUEUED`, 총 3회 소진 후 `JOB_FAILED`로 결과를 구분한다. `--mode`를 빼면 Pub/Sub 설정을 요구하며 로컬로 자동 전환하지 않는다.
+
+- outbox 원본 payload를 읽되 발행 상태·발행 횟수·`published_at`은 변경하지 않는다. 같은 작업이 나중에 Pub/Sub로 와도 기존 원자 점유가 중복을 차단한다.
+- 작업 1개씩 조회한다. 잘못된 요청이 뒤의 정상 작업을 막지 않도록 조회 위치를 순환한다. 작업 점유·실행·결과 저장은 BE160 로직을 재사용한다.
+- 로컬에 BE155가 없으므로 같은 분석기 버전의 초기 대기 30분·전체 90분·점유 만료 후 시도 소진만 최종 실패로 처리한다. 유효 점유 실행은 덮어쓰지 않는다. 운영 발행기·감시기·SSE·임베딩 후처리를 대체하지 않는다.
+- 재시도는 기존 1분 대기·첫 실행 포함 총 3회를 유지한다. 완료 알림도 기존 트랜잭션에서 발행한다. 후처리가 없는 시연은 기존 분석 조회 API를 3초 간격으로 조회한다.
+- FE는 `GET /api/v1/files/{fileId}/analysis`로 완료 확인 → 재질·옵션과 함께 `POST /api/v1/quotes/{quoteNo}/estimate`로 DFM·가격 미리보기 → 고객 확정 시 `finalize`를 사용한다. 공개 API·FE 생성 타입은 변경하지 않았다.
+
+### 현재 Trimesh 모듈과 최종 분석기의 차이
+
+`AI/mesh_measurement`에는 이미 `measure_file(path, unit)`이 있다. 치수·면적·잠정 부피·닫힘·면 방향을 측정하며 `quoteReady: false`다. 워커의 4개 인자 인터페이스와 다르고 두께·돌출부·공동 등이 없으므로 최종 분석기로 바로 사용하지 않는다.
+
+AI107의 메시 진단·수리·방향별 측정도 AI112 최종 어댑터의 구성 요소다. AI112에서 실제 측정·파생 파일을 결합한 뒤 아래 인터페이스로 연결한다. 기본 분석기의 이름만 바꾸거나 미구현 수치를 0/false로 채우지 않는다. 저장소 밖 Form 4 실험·참조 정책도 운영 측정기로 자동 복사하지 않는다.
+
 ## 측정 함수 연결 지점
 
 다음은 112에서 연결할 실행 인터페이스다. 제조성 기준이나 새 측정 알고리즘을 정의하지 않는다.
@@ -89,5 +127,12 @@ node --env-file=.env -e "const {spawnSync}=require('node:child_process'); const 
 ```
 
 DB 시험은 localhost만 허용하고 무작위 일회용 DB를 생성해 저장소의 실제 마이그레이션을 적용한 후 폐기한다. 기존 개발 DB의 업무 데이터는 바꾸지 않는다. 큐·저장소·측정은 대역이며 자식 프로세스·DB 트랜잭션·동시 점유·소수 정밀도·시간 경계는 실제 실행한다. 실제 클라우드 권한·GPU 모델·AI 측정 정확도·Linux 배포 검증과 구분한다.
+
+Python 저장 → 실제 NestJS 분석 조회·DFM 견적의 통합 시험은 `backend/test/local-analysis-worker.e2e-spec.ts`다. 실행 파일의 절대 경로를 `WORKER_TEST_PYTHON`에 지정했을 때만 실행한다. 측정·저장소는 합성 대역이며 실제 기하 정확도 시험이 아니다.
+
+```powershell
+$env:WORKER_TEST_PYTHON = (Resolve-Path backend/worker/.venv/Scripts/python.exe).Path
+node --env-file=.env backend/node_modules/jest/bin/jest.js --config backend/test/jest-e2e.json --runInBand --runTestsByPath backend/test/local-analysis-worker.e2e-spec.ts
+```
 
 외부 규격: [KakaoCloud Pub/Sub v2](https://docs.kakaocloud.com/en/service/analytics/pub-sub/api/pub-sub-api-v2), [psycopg 트랜잭션](https://www.psycopg.org/psycopg3/docs/basic/transactions.html).

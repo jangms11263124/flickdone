@@ -1,0 +1,263 @@
+import os
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from unittest.mock import patch
+
+from psycopg.types.json import Jsonb
+
+from analysis_worker.config import Settings, require_local_database
+from analysis_worker.local import LocalSubscription
+from analysis_worker.models import AnalysisRequest, WorkerError
+from analysis_worker.service import AnalysisWorker
+from tests.database import TestDatabase
+from tests.fixtures import (
+    ANALYZER_VERSION,
+    FakeStorage,
+    measurement,
+)
+
+
+class LocalSettingsTests(unittest.TestCase):
+    def environment(self):
+        return {
+            "DATABASE_URL": "postgresql://test@127.0.0.1/test",
+            "STORAGE_ENDPOINT": "http://127.0.0.1:9000",
+            "STORAGE_BUCKET": "test",
+            "STORAGE_ACCESS_KEY": "test",
+            "STORAGE_SECRET_KEY": "test-secret",
+            "WORKER_ANALYZER": "tests.fixtures:analyze",
+            "WORKER_ANALYZER_VERSION": ANALYZER_VERSION,
+        }
+
+    def test_explicit_local_mode_does_not_require_pubsub(self):
+        with patch.dict(os.environ, self.environment(), clear=True):
+            settings = Settings.from_env(mode="local")
+            self.assertEqual(settings.pubsub_endpoint, "")
+            self.assertEqual(settings.analyzer_version, ANALYZER_VERSION)
+            self.assertNotIn("test-secret", repr(settings))
+            with self.assertRaises(WorkerError):
+                Settings.from_env()
+
+    def test_local_mode_still_requires_real_storage_and_analyzer_config(self):
+        for key in ("STORAGE_ENDPOINT", "STORAGE_SECRET_KEY", "WORKER_ANALYZER"):
+            env = self.environment()
+            del env[key]
+            with (
+                patch.dict(os.environ, env, clear=True),
+                self.assertRaises(WorkerError),
+            ):
+                Settings.from_env(mode="local")
+
+    def test_remote_production_and_libpq_address_override_are_rejected(self):
+        for changes in (
+            {"NODE_ENV": "production"},
+            {"NODE_ENV": "test"},
+            {"DATABASE_URL": "postgresql://test@remote.invalid/test"},
+            {"DATABASE_URL": "postgresql://test@127.0.0.1/test?hostaddr=192.0.2.1"},
+            {"PGHOSTADDR": "192.0.2.1"},
+            {"PGSERVICE": "external"},
+        ):
+            with (
+                self.subTest(changes=changes),
+                patch.dict(os.environ, self.environment() | changes, clear=True),
+                self.assertRaises(WorkerError),
+            ):
+                Settings.from_env(mode="local")
+
+    def test_invalid_mode_and_invalid_database(self):
+        with self.assertRaises(WorkerError):
+            Settings.from_env(mode="automatic")
+        with patch.dict(os.environ, {}, clear=True), self.assertRaises(WorkerError):
+            require_local_database("not a connection string")
+
+
+class LocalSubscriptionTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.database = TestDatabase()
+        cls.repository = cls.database.repository
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.database.close()
+
+    def setUp(self):
+        self.database.reset()
+        # The production/test mode guard is tested separately; fixtures use a disposable DB.
+        self.env = patch.dict(os.environ, {"NODE_ENV": "development"})
+        self.env.start()
+        self.addCleanup(self.env.stop)
+        self.queue = LocalSubscription(self.repository, ANALYZER_VERSION)
+
+    def sql(self, query, params=()):
+        with self.repository.connect() as conn:
+            return conn.execute(query, params)
+
+    def test_pending_event_is_read_without_changing_outbox(self):
+        value = self.database.fixture()
+        msg = self.queue.pull()[0]
+        self.assertEqual(msg.request().payload(), value)
+        self.assertEqual(self.database.row(value["jobId"])["attempts"], 0)
+        self.queue.ack(msg)
+        row = self.sql(
+            "SELECT status,publish_attempts,published_at FROM outbox_events"
+        ).fetchone()
+        self.assertEqual(
+            row, {"status": "PENDING", "publish_attempts": 0, "published_at": None}
+        )
+
+    def test_published_wakeup_can_still_recover_a_due_job(self):
+        value = self.database.fixture()
+        self.sql(
+            "UPDATE outbox_events SET status='PUBLISHED',published_at=clock_timestamp()"
+        )
+        self.assertEqual(self.queue.pull()[0].request().payload(), value)
+
+    def test_running_work_is_skipped_and_expired_lease_is_reclaimed(self):
+        value = self.database.fixture()
+        request = AnalysisRequest.parse(value)
+        first = self.repository.claim(request)
+        self.assertEqual(self.queue.pull(), [])
+        self.sql(
+            "UPDATE analysis_jobs SET lease_until=clock_timestamp()-interval '1 second'"
+        )
+        second = self.repository.claim(self.queue.pull()[0].request())
+        self.assertNotEqual(first.attempt_id, second.attempt_id)
+        self.assertEqual(self.database.row(value["jobId"])["attempts"], 2)
+
+    def test_retry_wait_is_honored_and_three_failures_end_the_job(self):
+        value = self.database.fixture()
+        worker = self.worker(execute=lambda *_: {"status": "BASIC_MEASURED"})
+        for attempt in (1, 2, 3):
+            status = worker.handle(self.queue.pull()[0])
+            self.assertEqual(status, "FAILED" if attempt == 3 else "QUEUED")
+            self.assertEqual(self.database.row(value["jobId"])["attempts"], attempt)
+            self.assertEqual(self.queue.pull(), [])
+            if attempt < 3:
+                self.sql(
+                    "UPDATE analysis_jobs SET next_attempt_at=clock_timestamp()-interval '1 second'"
+                )
+        self.assertEqual(self.database.count(), 0)
+        self.assertEqual(
+            self.database.row(value["jobId"])["failure_reason"], "WORKER_ERROR"
+        )
+
+    def test_success_is_saved_once_and_outbox_stays_pending(self):
+        value = self.database.fixture()
+        worker = self.worker()
+        msg = self.queue.pull()[0]
+        self.assertEqual(worker.handle(msg), "SUCCEEDED")
+        self.assertEqual(worker.handle(msg), "SKIPPED")
+        self.assertEqual(self.queue.pull(), [])
+        self.assertEqual(self.database.count(), 1)
+        self.assertEqual(self.database.row(value["jobId"])["attempts"], 1)
+        row = self.sql("SELECT status FROM outbox_events").fetchone()
+        self.assertEqual(row["status"], "PENDING")
+
+    def test_two_local_workers_share_the_existing_atomic_claim(self):
+        value = self.database.fixture()
+        second = LocalSubscription(self.repository, ANALYZER_VERSION)
+        messages = [self.queue.pull()[0], second.pull()[0]]
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            outcomes = list(pool.map(self.worker().handle, messages))
+        self.assertCountEqual(outcomes, ["SUCCEEDED", "SKIPPED"])
+        self.assertEqual(self.database.row(value["jobId"])["attempts"], 1)
+        self.assertEqual(self.database.count(), 1)
+
+    def test_malformed_first_event_does_not_starve_later_jobs(self):
+        bad = self.database.fixture()
+        self.sql(
+            "UPDATE outbox_events SET payload='{}' WHERE aggregate_id=%s",
+            (bad["jobId"],),
+        )
+        good = self.database.fixture()
+        self.assertEqual(self.queue.pull(), [])
+        self.assertEqual(self.queue.pull()[0].request().payload(), good)
+        self.assertEqual(self.database.row(bad["jobId"])["attempts"], 0)
+
+    def test_payload_cannot_override_the_db_file_or_version(self):
+        value = self.database.fixture()
+        self.sql(
+            "UPDATE outbox_events SET payload=%s",
+            (Jsonb(value | {"storageKey": "files/not-this-file.stl"}),),
+        )
+        self.assertEqual(self.worker().handle(self.queue.pull()[0]), "SKIPPED")
+        self.assertEqual(self.database.row(value["jobId"])["attempts"], 0)
+        self.sql(
+            "UPDATE outbox_events SET payload=%s",
+            (Jsonb(value | {"analyzerVersion": "other"}),),
+        )
+        self.assertEqual(self.queue.pull(), [])
+
+    def test_missing_outbox_deleted_file_and_other_version_are_not_executed(self):
+        value = self.database.fixture()
+        self.sql("DELETE FROM outbox_events")
+        self.assertEqual(self.queue.pull(), [])
+        self.database.fixture(analyzerVersion="other")
+        deleted = self.database.fixture()
+        self.sql(
+            "UPDATE uploaded_files SET deleted_at=clock_timestamp() WHERE id=%s",
+            (deleted["fileId"],),
+        )
+        self.assertEqual(self.queue.pull(), [])
+        self.assertEqual(self.database.row(value["jobId"])["attempts"], 0)
+
+    def test_terminal_deadlines_are_applied_without_reentering_analysis(self):
+        for fields, reason in (
+            (
+                "queue_deadline_at=clock_timestamp()-interval '1 second'",
+                "QUEUE_TIMEOUT",
+            ),
+            (
+                "attempts=1,job_deadline_at=clock_timestamp()-interval '1 second'",
+                "WORKER_ERROR",
+            ),
+            (
+                "status='RUNNING',attempts=3,lease_until=clock_timestamp()-interval '1 second'",
+                "WORKER_ERROR",
+            ),
+        ):
+            with self.subTest(fields=fields):
+                self.database.reset()
+                value = self.database.fixture()
+                # Fixed internal test expressions only, never customer input.
+                self.sql("UPDATE analysis_jobs SET " + fields)
+                self.assertEqual(self.queue.pull(), [])
+                row = self.database.row(value["jobId"])
+                self.assertEqual(row["status"], "FAILED")
+                self.assertEqual(row["failure_reason"], reason)
+                self.assertIsNotNone(row["finished_at"])
+
+    def test_live_attempt_and_other_analyzer_are_not_expired(self):
+        value = self.database.fixture()
+        self.repository.claim(AnalysisRequest.parse(value))
+        self.sql(
+            "UPDATE analysis_jobs SET job_deadline_at=clock_timestamp()-interval '1 second'"
+        )
+        other = self.database.fixture(analyzerVersion="other")
+        self.sql(
+            "UPDATE analysis_jobs SET queue_deadline_at=clock_timestamp()-interval '1 second' WHERE id=%s",
+            (other["jobId"],),
+        )
+        self.assertEqual(self.queue.pull(), [])
+        self.assertEqual(self.database.row(value["jobId"])["status"], "RUNNING")
+        self.assertEqual(self.database.row(other["jobId"])["status"], "QUEUED")
+
+    def test_retry_is_not_subject_to_the_initial_queue_deadline(self):
+        value = self.database.fixture()
+        claim = self.repository.claim(AnalysisRequest.parse(value))
+        self.repository.fail(claim, "ANALYZER_EXECUTION_FAILED")
+        self.sql(
+            "UPDATE analysis_jobs SET next_attempt_at=clock_timestamp()-interval '1 second',queue_deadline_at=clock_timestamp()-interval '1 second'"
+        )
+        self.assertEqual(self.queue.pull()[0].request().payload(), value)
+
+    def worker(self, **kwargs):
+        return AnalysisWorker(
+            self.repository,
+            self.queue,
+            FakeStorage(),
+            "tests.fixtures:analyze",
+            ANALYZER_VERSION,
+            **({"execute": lambda *_: measurement()} | kwargs),
+        )
