@@ -208,8 +208,8 @@ def _triangulate_obj_indices(indices, positions, scale_to_mm):
     return [["f", *(indices[index] for index in face)] for face in triangles]
 
 
-def measure_file(path: str | Path, unit: str, limits: Limits = Limits()) -> dict:
-    """Read only an explicitly provided local STL/OBJ, never referenced assets."""
+def load_geometry_file(path: str | Path, unit: str, limits: Limits = Limits()):
+    """Shared guarded loader; metadata describes the original bytes, not repairs."""
     scale_to_mm = _unit_scale(unit)
     source = Path(path)
     file_type = source.suffix.lower().removeprefix(".")
@@ -243,11 +243,22 @@ def measure_file(path: str | Path, unit: str, limits: Limits = Limits()) -> dict
         )
     except (ValueError, IndexError, TypeError, OverflowError) as exc:
         raise MeasurementError("PARSE_ERROR") from exc
+    return scene, {
+        "objPolygonsTriangulated": polygons,
+        "stlTrailingBytes": trailing_bytes,
+        "sourceSha256": hashlib.sha256(data).hexdigest(),
+    }
+
+
+def measure_file(path: str | Path, unit: str, limits: Limits = Limits()) -> dict:
+    """Read only an explicitly provided local STL/OBJ, never referenced assets."""
+    scene, metadata = load_geometry_file(path, unit, limits)
     result = measure_geometry(scene, unit, limits)
     result["normalization"].update(
-        objPolygonsTriangulated=polygons, stlTrailingBytes=trailing_bytes
+        objPolygonsTriangulated=metadata["objPolygonsTriangulated"],
+        stlTrailingBytes=metadata["stlTrailingBytes"],
     )
-    result["sourceSha256"] = hashlib.sha256(data).hexdigest()
+    result["sourceSha256"] = metadata["sourceSha256"]
     return result
 
 
@@ -313,8 +324,8 @@ def _volume_candidate(mesh, degenerate_faces):
     return volume, "BASIC_CHECKS_ONLY"
 
 
-def measure_geometry(geometry, unit: str, limits: Limits = Limits()) -> dict:
-    """Trusted in-memory scene/mesh entry point, also used by generated fixtures."""
+def normalize_geometry_mm(geometry, unit: str, limits: Limits = Limits()):
+    """Exact-merge and scale only; preserve invalid faces for later diagnosis."""
     scale = _unit_scale(unit)
     mesh = _mesh_from_geometry(geometry, limits)
     if len(mesh.vertices) == 0 or len(mesh.faces) == 0:
@@ -331,6 +342,13 @@ def measure_geometry(geometry, unit: str, limits: Limits = Limits()) -> dict:
     vertices, inverse = np.unique(vertices, axis=0, return_inverse=True)
     faces = inverse[np.asarray(mesh.faces)]
     normalized = trimesh.Trimesh(vertices=vertices, faces=faces, process=False)
+    return normalized, int(len(mesh.vertices) - len(vertices))
+
+
+def measure_geometry(geometry, unit: str, limits: Limits = Limits()) -> dict:
+    """Trusted in-memory scene/mesh entry point, also used by generated fixtures."""
+    normalized, merged = normalize_geometry_mm(geometry, unit, limits)
+    faces = normalized.faces
     if not np.isfinite(normalized.area_faces).all():
         raise MeasurementError("NON_FINITE_GEOMETRY")
     degenerate_faces = int(np.count_nonzero(normalized.area_faces <= 0))
@@ -357,8 +375,8 @@ def measure_geometry(geometry, unit: str, limits: Limits = Limits()) -> dict:
         "quoteReady": False,
         "unchecked": ["vertexManifold", "selfIntersection", "repair", "dfm"],
         "normalization": {
-            "unitScaleToMm": scale,
-            "exactVertexMergeCount": int(len(mesh.vertices) - len(vertices)),
+            "unitScaleToMm": _unit_scale(unit),
+            "exactVertexMergeCount": merged,
             "repairApplied": False,
         },
         "limits": asdict(limits),

@@ -15,7 +15,9 @@ python -m venv .venv
 .venv/Scripts/ruff.exe format --check mesh_measurement tests tools
 ```
 
-Linux에서는 `.venv/Scripts/python.exe` 대신 `.venv/bin/python`을 사용한다. Windows에서 검증했으며 Linux/VM 배포는 미검증이다. 실행 의존성은 trimesh 5.2.0(MIT)·NumPy 2.3.4(BSD-3-Clause), 개발 검사만 Ruff 0.14.2(MIT)를 쓴다. 버전은 requirements에 고정했다. Open3D·외부 삼각분할 의존성·새 pnpm 의존성은 추가하지 않았다.
+Linux에서는 `.venv/Scripts/python.exe` 대신 `.venv/bin/python`을 사용한다. Windows에서 검증했으며 Linux/VM 배포는 미검증이다. 기본 실행 의존성은 trimesh 5.2.0(MIT)·NumPy 2.3.4(BSD-3-Clause)이며 `requirements.txt`로 설치한다. 107번 검사·수리 의존성은 `requirements-inspection.txt`에 분리했고 개발 시험은 이를 포함한다. Ruff 0.14.2(MIT)는 개발 검사에만 사용한다. 새 pnpm 의존성은 없다.
+
+107번의 메시 검사·수리·6방향 측정은 [별도 실행 안내](../../docs/ai/107-mesh-inspection.md)를 따른다. 104번 기본 API·CLI는 유지하며 기본 측정만 사용할 때 Open3D를 불러오지 않는다. 과거 104번 보고서는 당시 소스의 기록으로 보존하고, 공통 로더 분리 후 회귀 결과는 107번 검증 자료에 별도 기록한다.
 
 파일 하나 측정은 같은 폴더에서 실행한다.
 
