@@ -27,7 +27,10 @@ export const envSchema = z
     APP_ORIGIN: z.url().default('http://localhost:3001'),
     // 예: smtp://127.0.0.1:1025 (로컬 Mailpit). 없으면 메일을 보내지 않고 경고만 남김
     SMTP_URL: z.url().optional(),
-    MAIL_FROM: z.string().min(1).default('오리누 <no-reply@orinu.local>'),
+    MAIL_FROM: z
+      .string()
+      .min(1)
+      .default('flickdone <no-reply@flickdone.local>'),
     // S3 호환 파일 저장소 (docs/erd.md 1.4). 로컬은 compose의 MinIO, 운영은 KakaoCloud Object Storage.
     // 넷 다 비우면 앱은 뜨고 저장소를 쓰는 요청만 503 STORAGE_UNAVAILABLE
     // z.url()만으로는 http:// 없는 minio:9000도 통과해 첫 호출에서야 실패한다
