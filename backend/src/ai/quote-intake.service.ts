@@ -4,7 +4,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import type { Request } from 'express';
 import { z } from 'zod';
-import { lockGuestSession } from '../auth/guest-session';
+import { guestSessionRequired, lockGuestSession } from '../auth/guest-session';
 import { RateLimitService } from '../auth/rate-limit.service';
 import { ApiError } from '../common/api-error';
 import { uuidv7 } from '../common/uuid';
@@ -15,7 +15,7 @@ import {
   IntakeAuthentication,
   type IntakeActor,
 } from './intake-authentication';
-import { maskIntakeLog } from './intake-log';
+import { abandonPendingInterprets, maskIntakeLog } from './intake-log';
 import { AiIntakeService } from './intake.service';
 import {
   emptyProposal,
@@ -76,7 +76,7 @@ export class QuoteIntakeService {
       )
         throw new ApiError(401, 'UNAUTHORIZED', '다시 로그인하세요');
     } else if (!(await lockGuestSession(tx, actor.id, exclusive))) {
-      throw new ApiError(401, 'UNAUTHORIZED', '비회원 세션이 만료되었습니다');
+      throw guestSessionRequired();
     }
   }
   private async ownedQuote(
@@ -618,11 +618,7 @@ export class QuoteIntakeService {
           'INTERPRET_IN_PROGRESS',
           '이 견적의 해석을 진행 중입니다',
         );
-      for (const log of pending)
-        await tx
-          .update(s.aiCallLogs)
-          .set({ error: 'ABANDONED', schemaValid: false })
-          .where(eq(s.aiCallLogs.id, log.id));
+      if (pending.length) await abandonPendingInterprets(tx, [quote.id]);
       const lastRound = Math.max(0, ...logs.map((log) => log.round ?? 0));
       const history: IntakeInput['history'] = [
         ...new Map(logs.map((log) => [log.round, log])).values(),

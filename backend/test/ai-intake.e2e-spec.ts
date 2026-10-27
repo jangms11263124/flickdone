@@ -612,6 +612,68 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
       .auth('INVALID', { type: 'bearer' })
       .expect(401);
   });
+  it('비회원 해석이 모델을 기다리는 동안 견적을 가져오면 그 해석은 포기로 닫히고 회원은 바로 다시 해석한다', async () => {
+    const member = await fixture({ files: 0 });
+    const token = `guest-${randomUUID()}`;
+    await context.db.insert(s.guestSessions).values({
+      id: randomUUID(),
+      tokenHash: sha256Hex(token),
+      expiresAt: new Date(Date.now() + 86400000),
+    });
+    const cookie = `${GUEST_COOKIE}=${token}`;
+    const guest = (path: string, body: object) =>
+      request(app.getHttpServer())
+        .post(path)
+        .set('Cookie', cookie)
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send(body);
+    const created = await guest('/api/v1/quotes', {
+      requestText: '투명 레진 2개',
+    }).expect(201);
+    const { quoteNo } = quoteResponseSchema.parse(created.body);
+    let modelStarted!: () => void;
+    let releaseModel!: () => void;
+    const started = new Promise<void>((done) => (modelStarted = done));
+    const reply = new Promise<void>((done) => (releaseModel = done));
+    complete.mockImplementationOnce(async (input) => {
+      modelStarted();
+      await reply;
+      return output(extract(input));
+    });
+    const late = guest(`/api/v1/quotes/${quoteNo}/interpret`, {
+      text: '투명 레진 2개',
+    }).then((res) => res);
+    await started;
+    await request(app.getHttpServer())
+      .post('/api/v1/guest-session/claim')
+      .auth(member.token, { type: 'bearer' })
+      .set('Cookie', cookie)
+      .send({ quoteNo })
+      .expect(200);
+    releaseModel();
+
+    // 세션이 닫혀 늦게 온 비회원 결과는 저장하지 않는다
+    const response = await late;
+    expect(response.status).toBe(401);
+    expect(response.body).toMatchObject({
+      error: { code: 'GUEST_SESSION_REQUIRED' },
+    });
+    const [quote] = await context.db
+      .select()
+      .from(s.quotes)
+      .where(eq(s.quotes.quoteNo, quoteNo));
+    expect(quote!.customerId).toBe(member.id);
+    const logs = await context.db
+      .select()
+      .from(s.aiCallLogs)
+      .where(eq(s.aiCallLogs.quoteId, quote!.id));
+    expect(logs.map((log) => [log.round, log.error])).toEqual([
+      [1, 'ABANDONED'],
+    ]);
+    // 5분 기다리지 않고 바로 다음 회차로 해석한다
+    const retry = await interpret(member.token, quoteNo).expect(200);
+    expect(interpretResponseSchema.parse(retry.body).round).toBe(2);
+  });
   it('사양서는 읽은 것으로 기록하지 않고 미확인 검토 표시를 남기며 독점 연결을 검사한다', async () => {
     const f = await fixture();
     const id = randomUUID();
