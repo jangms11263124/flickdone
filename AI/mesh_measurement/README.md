@@ -1,0 +1,104 @@
+# 104번: STL·OBJ 기본 기하 측정
+
+Python 3.12의 독립 측정 모듈이다. 파일과 명시적 단위를 받아 기본 기하 수치를 계산한다. 제조 적합성·가격·최종 견적은 판단하지 않는다. [24번 조사](../../docs/ai/24-mesh-dfm-research.md)와 [API 12.1](../../docs/api.md)의 후속 워커 경계를 따른다. 현재 분석기 버전은 `basic-0.2.1`이다.
+
+## 설치·테스트
+
+저장소 루트에서 PowerShell로 실행한다. 다음 단위 테스트 절차는 PYTHONPATH 설정 없이 동작한다.
+
+```powershell
+cd AI/mesh_measurement
+python -m venv .venv
+.venv/Scripts/python.exe -m pip install -r requirements-dev.txt
+.venv/Scripts/python.exe -m unittest discover -s tests -v
+.venv/Scripts/ruff.exe check mesh_measurement tests tools
+.venv/Scripts/ruff.exe format --check mesh_measurement tests tools
+```
+
+Linux에서는 `.venv/Scripts/python.exe` 대신 `.venv/bin/python`을 사용한다. Windows에서 검증했으며 Linux/VM 배포는 미검증이다. 실행 의존성은 trimesh 5.2.0(MIT)·NumPy 2.3.4(BSD-3-Clause), 개발 검사만 Ruff 0.14.2(MIT)를 쓴다. 버전은 requirements에 고정했다. Open3D·외부 삼각분할 의존성·새 pnpm 의존성은 추가하지 않았다.
+
+파일 하나 측정은 같은 폴더에서 실행한다.
+
+```powershell
+.venv/Scripts/python.exe -m mesh_measurement C:/models/part.stl --unit MM
+.venv/Scripts/python.exe -m mesh_measurement C:/models/part.obj --unit INCH
+```
+
+Python 호출은 `from mesh_measurement import measure_file, MeasurementError` 후 `measure_file(path, "MM")`를 사용한다. 단위는 정확히 MM/INCH만 받으며 추측하지 않는다. inch는 좌표에 25.4를 한 번 곱한 뒤 계산하므로 면적·부피에도 제곱·세제곱 배율이 적용된다.
+
+## 입력 범위와 정규화
+
+- STL: binary와 텍스트 STL. 텍스트의 solid/endsolid 키워드를 바이트로 확인하고 이름 부분은 해석하지 않아 UTF-8·CP949 한글 이름을 허용한다. 측정 입력의 이름만 비우며, 좌표·법선·면 구조는 ASCII로 엄격히 검증한다. 파일 전체에 디코딩 오류 무시를 적용하지 않으며 원본·원본 SHA-256은 보존한다. binary 헤더가 solid로 시작해도 온전한 선언 면 데이터가 있으면 binary로 읽는다.
+- Binary STL의 선언된 삼각형 데이터가 모두 있고 여분 바이트가 남으면 측정 입력에서만 제외하고 `normalization.stlTrailingBytes`에 개수를 기록한다. 잘린 선언 면 데이터는 거부한다. 원본 SHA-256과 파일 크기 한도는 여분 바이트를 포함한 전체 원본 기준이다.
+- OBJ: UTF-8, 삼각형·평면 볼록 다각형, 양수/음수 정점 인덱스, 그룹·물체·법선·UV 기록을 지원한다. 음수 인덱스는 해당 면 선언 시점의 정점 수로 해석한다. MTL·texture·원격 자산은 읽지 않는다.
+- 평면·엄격한 볼록·단순 다각형만 원래 winding을 유지해 부채꼴 삼각분할한다. 오목·비평면·자기교차·중복 꼭짓점·일직선 경계가 있으면 부분 결과 없이 파일 전체를 `OBJ_TRIANGULATION_REQUIRED`로 거부한다. 가중치 정점·곡선·점/선도 지원 범위 밖이다.
+- 평면 판정은 첫 꼭짓점을 지나고 Newell 법선에 수직인 평면에서 각 꼭짓점까지의 최대 거리를 사용한다. MM/INCH를 반영한 절대 거리 **0.0001mm(0.1μm) 이하**를 허용한다. 수치 계산은 정규화 좌표에서 하되 허용 거리를 같은 단위로 환산하므로 면 크기에 비례해 한도를 늘리지 않는다. 이는 소수점 6자리 OBJ 저장의 반올림 차이를 받기 위한 입력 기준이며 제조 공차·DFM 합격 기준이 아니다. 꼭짓점을 평면에 투영하거나 원본 좌표를 수정하지 않는다.
+- 투영한 경계의 회전 방향을 검사하고, 정규화된 방향 전환량 `1e-12` 이하의 퇴화 경계와 총 회전각이 2π에서 `1e-6`rad 이상 벗어난 자기교차 경계를 거부한다. 소수 6자리의 기울어진 사각형·UV 구(r=2/10, 사각형 448개)·원뿔대(다각형 66개)는 처리하고, 0.1mm 휜 면과 오목·자기교차는 거부하는 합성 시험을 포함한다.
+- `normalization.objPolygonsTriangulated`는 분할한 원본 다각형 면 개수다. `triangleCount`는 분할 후 면 개수다. 사각형 6개인 상자는 각각 6과 12를 반환한다. 분할로 늘어난 삼각형 수도 자원 한도에 포함한다.
+- 모든 Scene 인스턴스와 transform을 반영한다. 정확히 같은 좌표 정점만 합치며 근접점 병합·면 삭제·방향 수정·구멍 메우기는 하지 않는다. 원본 파일을 덮어쓰지 않는다.
+
+거절된 OBJ의 고객 안내 예: **“STL로 내보내거나 OBJ 내보내기에서 삼각형으로 변환(Triangulate)을 켜고 다시 올려 주세요.”** 실제 FE 안내와 API 오류 연결은 112·BE 범위이며, 이 모듈의 코드로 HTTP·검토 상태를 임의 확정하지 않는다.
+
+## 결과와 부피의 한계
+
+10×20×30mm 상자의 주요 출력이다. 실제 결과에는 원본 SHA-256·정규화 내역·사용한 한도가 추가된다.
+
+```json
+{
+  "schemaVersion": "basic-measurement-v1",
+  "analyzerVersion": "basic-0.2.1",
+  "status": "BASIC_MEASURED",
+  "measuredTarget": "ORIGINAL",
+  "bboxMm": { "x": 10, "y": 20, "z": 30 },
+  "surfaceAreaMm2": 2200,
+  "triangleCount": 12,
+  "isWatertight": true,
+  "isWindingConsistent": true,
+  "volumeMm3": 6000,
+  "volumeStatus": "BASIC_CHECKS_ONLY",
+  "diagnostics": { "degenerateFaceCount": 0 },
+  "quoteReady": false
+}
+```
+
+| volumeStatus               | volumeMm3 | 뜻                                              |
+| -------------------------- | --------- | ----------------------------------------------- |
+| BASIC_CHECKS_ONLY          | 양수      | 닫힘·와인딩·단일 셸·양수 기본 검사만 통과       |
+| OPEN_MESH                  | null      | 열린 모서리 존재                                |
+| INCONSISTENT_WINDING       | null      | 면 방향 불일치                                  |
+| MULTIPLE_SHELLS_UNVERIFIED | null      | 별도·안쪽·겹친 셸의 의미 미확인                 |
+| NON_POSITIVE_VOLUME        | null      | 부피가 양수가 아님. abs로 수정하지 않음         |
+| DEGENERATE_FACES           | null      | 일부 면 넓이가 0. 면을 삭제하거나 수리하지 않음 |
+
+일부 넓이 0 면이 있으면 전체 원본 좌표의 bbox·전체 면적 합·면 개수를 남기고 `diagnostics.degenerateFaceCount`로 알리며 부피를 보류한다. 모든 면이 퇴화했다면 `DEGENERATE_FACE` 오류다. 이 수치들은 문제 형상의 기본 진단·미리보기용이며 유효한 입체의 제조 수치로 확정하지 않는다. 중복 면은 여전히 `DUPLICATE_FACE`로 거부한다.
+
+**모든 결과는 quoteReady=false다.** isWatertight는 모서리당 두 면 연결에 대한 기본 검사이며 꼭짓점 매니폴드·자기교차·자동 수리·두께·돌출부·공동·오버행·DFM을 대신하지 않는다. 잠정 부피를 최종 견적에 바로 쓰지 않는다. 미구현 필드를 false/0/PASS로 만들지 않으며 새 measurement_status·부분 SUCCEEDED·DB 저장 계약도 추가하지 않는다.
+
+## 한도와 오류 경계
+
+파일 한도는 100MiB = **104,857,600바이트**로 명시했다. 이 파일 크기에 들어갈 수 있는 binary STL 기준 삼각형 2,097,150개, 중복 정점 합산 6,291,450개를 허용한다. 이전 50MiB·50만 삼각형·150만 정점 병목을 함께 제거했다. 면 개수와 정점은 Scene 인스턴스도 합산한다. mm 변환 후 절대 좌표 한도는 1,000,000mm다. Limits로 전달할 수 있다.
+
+서비스 문서의 100MB를 이 모듈에서는 위 바이트 기준으로 명시하며, 112·BE 업로드 계층도 같은 바이트 기준을 사용하도록 맞춰야 한다. 한도 변경은 실제 VM 자원 검증과 함께 진행한다. 파서의 메모리 증폭·실행 시간은 이 숫자만으로 제한되지 않는다. 별도 프로세스의 하드 메모리/시간 제한·다운로드/점유·재시도·파일 디렉터리는 112에서 연결한다. 10MB 이하의 업로드→견적 30초 목표를 이 모듈만으로 충족했다고 주장하지 않는다.
+
+오류는 MeasurementError.code 또는 CLI JSON으로 반환한다. CLI 정상 측정은 종료 0, 모듈 오류는 2, 명령 인자 오류는 argparse의 2다. `INVALID`는 모듈 로컬 표현이며 파일·견적·작업 상태 전이를 의미하지 않는다.
+
+주요 코드: INVALID_UNIT, UNSUPPORTED_FORMAT, FILE_READ_ERROR, EMPTY_FILE, EMPTY_MESH, PARSE_ERROR, NON_FINITE_GEOMETRY, DEGENERATE_FACE, DUPLICATE_FACE, FILE_LIMIT_EXCEEDED, MESH_LIMIT_EXCEEDED, COORDINATE_LIMIT_EXCEEDED, OBJ_TRIANGULATION_REQUIRED, UNSUPPORTED_OBJ_VERTEX, UNSUPPORTED_OBJ_RECORD, UNSUPPORTED_GEOMETRY.
+
+**112·BE는 고객이 해결할 수 있는 FILE_LIMIT_EXCEEDED·OBJ_TRIANGULATION_REQUIRED 등을 PARSE_ERROR 하나로 합치지 않아야 한다.** 수리 가능한 메시 오류와 입력 거부·일시 오류 재시도·최종 검토의 대응은 담당 계약에 따라 연결한다. Python 측정 함수는 고객 옵션·DB·견적 상태를 수정하지 않는다.
+
+## 공식 데이터 회귀 시험
+
+공식 ZIP은 별도 준비한다. 저장소에는 원본 ZIP/STL/CSV를 중복 넣지 않고 [고정 manifest](tests/fixtures/official-dataset-v1.json)로 ZIP·CSV SHA-256과 100개 파일 대응을 검사한다. 데이터는 교육·내부 이용이며 외부 공유 시 `orinu Inc. dummy data` 출처를 표시한다.
+
+저장소 루트 PowerShell:
+
+```powershell
+$env:PYTHONPATH = (Resolve-Path AI/mesh_measurement).Path
+AI/mesh_measurement/.venv/Scripts/python.exe AI/mesh_measurement/tools/evaluate_official.py --archive "$env:USERPROFILE/Downloads/orinu_ssafy_dummy_data_v1.zip" --output tmp/104-official-new-run.json
+```
+
+출력은 새 파일만 허용한다. CSV 길이는 mm, 면적은 cm²→mm²에 100배, 부피는 cm³→mm³에 1000배 변환한다. CSV 정답은 평가기에만 전달하며 측정 함수는 파일·단위·한도만 받는다. 정답 ID별로 런타임 측정을 생략하지 않는다.
+
+비교 기준 csv-rounding-capped-v1-provisional은 표시 자릿수의 반 단위를 사용하되 최대 차이는 치수 0.0051mm·면적 0.0501mm²·부피 0.5001mm³다. 팀 합의 전 시험 기준이며 제조 공차가 아니다. 예정·실행·통과·실패·미실행·완료 상태를 함께 기록하고, ZIP 오류·중단 등 불완전 실행에는 전체 일치율을 null로 둔다. NaN/Infinity도 실패로 남기며 JSON 비유한 숫자로 기록하지 않는다.
+
+최종 [공식 100개 결과](../../docs/ai/104-official-measurements.json), [구현·검증 요약](../../docs/ai/104-basic-measurement.md), [Sonar 근거](../../docs/ai/104-sonar-analysis.json)를 참고한다. 중간 시험·분석 기록은 저장소 밖에 보관하고 이 MR에는 최종본만 둔다.
