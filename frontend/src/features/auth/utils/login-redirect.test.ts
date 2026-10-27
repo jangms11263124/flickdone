@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { homePathFor, loginHref, safeNextPath } from './login-redirect';
+import {
+  homePathFor,
+  loginHref,
+  safeNextPath,
+  signupHref,
+} from './login-redirect';
 
 const ORIGIN = 'https://flickdone.co.kr';
 const FALLBACK = '/quote/new';
@@ -34,7 +39,8 @@ describe('safeNextPath', () => {
     'http://flickdone.co.kr/orders',
     '/login',
     '/login?next=/orders',
-  ])('외부·로그인 주소 %j는 fallback으로 보낸다', (next) => {
+    '/signup',
+  ])('외부·로그인·가입 주소 %j는 fallback으로 보낸다', (next) => {
     expect(check(next)).toBe(FALLBACK);
   });
 
@@ -45,11 +51,17 @@ describe('safeNextPath', () => {
   });
 });
 
-describe('loginHref', () => {
+describe('loginHref · signupHref', () => {
   it('돌아올 주소를 인코딩해 붙인다', () => {
     expect(loginHref('/orders?page=2')).toBe(
       '/login?next=%2Forders%3Fpage%3D2',
     );
+    expect(signupHref('/quote/new')).toBe('/signup?next=%2Fquote%2Fnew');
+  });
+
+  it('돌아올 주소가 없으면 화면 주소만', () => {
+    expect(loginHref(null)).toBe('/login');
+    expect(signupHref('')).toBe('/signup');
   });
 });
 

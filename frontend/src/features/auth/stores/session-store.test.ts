@@ -71,6 +71,37 @@ describe('restoreSession', () => {
   });
 });
 
+describe('startSession', () => {
+  it('복원의 refresh가 로그인보다 늦게 401로 끝나도 방금 한 로그인을 지우지 않는다', async () => {
+    let finishRefresh = () => {};
+    fakeBackend({
+      'POST /api/v1/auth/refresh': () =>
+        new Promise<Response>((resolve) => {
+          finishRefresh = () => resolve(apiError(401, 'UNAUTHORIZED'));
+        }),
+      'GET /api/v1/me': () => json(200, me),
+    });
+    const { restoreSession, startSession, status, getAccessToken } =
+      await load();
+    const restoring = restoreSession();
+    await startSession('login-token');
+    finishRefresh();
+    await restoring;
+    expect(status()).toBe('authenticated');
+    expect(getAccessToken()).toBe('login-token');
+  });
+
+  it('내 정보를 받지 못하면 토큰을 남기지 않고 오류를 던진다', async () => {
+    fakeBackend({ 'GET /api/v1/me': () => apiError(503, 'INTERNAL_ERROR') });
+    const { startSession, status, getAccessToken } = await load();
+    await expect(startSession('login-token')).rejects.toMatchObject({
+      status: 503,
+    });
+    expect(status()).not.toBe('authenticated');
+    expect(getAccessToken()).toBeNull();
+  });
+});
+
 describe('signOut', () => {
   it('서버가 쿠키를 지우면 guest, 토큰도 지운다', async () => {
     const { signOut, status, getAccessToken } = await signedIn(() => json(204));
