@@ -312,6 +312,7 @@ export class QuoteService {
         item,
         file,
         analysis: selected.analysis,
+        analysisComplete: selected.complete,
         dfm: material ? selected.dfm : null,
         analysisStatus: job?.status ?? null,
         rag: { available: false, embeddingVersion: null, matches: [] },

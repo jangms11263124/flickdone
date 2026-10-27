@@ -16,6 +16,8 @@ export type CalculationItem = {
   item: QuoteItem;
   file: ModelFile;
   analysis: AnalysisRow | null;
+  // 재질 미확정으로 dfm을 공개하지 않는 경우에도 측정 완료 여부는 별도로 유지한다.
+  analysisComplete: boolean;
   dfm: DfmResult | null;
   analysisStatus: QuoteResultItem['analysis']['status'];
   rag: RagResult;
@@ -145,7 +147,7 @@ export function calculateQuoteResult(
     );
     if (unknown)
       reasons.push({ code: 'UNKNOWN_MATERIAL_OR_FINISH', itemNo: item.itemNo });
-    if (!dfm?.canCalculate)
+    if (!entry.analysisComplete)
       reasons.push({ code: 'ANALYSIS_FAILED', itemNo: item.itemNo });
     if (!options || unknown || item.quantity === null || !dfm?.geometry)
       continue;

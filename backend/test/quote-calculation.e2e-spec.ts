@@ -5,7 +5,7 @@ import * as s from '../src/db/schema';
 import { writePolicySnapshot } from '../src/db/seed/import-policy';
 import { sha256Hex } from '../src/auth/auth-crypto';
 import { PG_POOL } from '../src/db/drizzle.module';
-import type { Pool } from 'pg';
+import { Client, type Pool } from 'pg';
 import { ShapeEmbeddingProvider } from '../src/quotes/quote-rag.service';
 import {
   createOrderAuthHarness,
@@ -22,6 +22,7 @@ import {
 } from './support/quote-calculation.fixture';
 import { featureStatus } from './support/dfm-measurement-status.fixture';
 import { accountChangePatch } from './support/order-account-change';
+import { unresolvedMaterialCases } from './support/quote-review-cases';
 
 let context: Awaited<ReturnType<typeof createOrderAuthHarness>>;
 const provider = {
@@ -94,6 +95,152 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
       .set({ snapshot: samplePricingPolicy })
       .where(eq(s.pricingPolicies.status, 'ACTIVE'));
   });
+
+  it.each(unresolvedMaterialCases)(
+    '미등록 재질=$unknown·분석 완료=$complete의 실제 검토 저장 사유를 정확히 구분한다',
+    async ({ unknown, complete, reasons }) => {
+      const f = await quoteFixture(context);
+      await context.db
+        .update(s.quoteItems)
+        .set({
+          materialCode: null,
+          requestedMaterialText: unknown ? '마스터 외 재질' : null,
+        })
+        .where(eq(s.quoteItems.quoteId, f.quote.id));
+      await context.db
+        .update(s.quotes)
+        .set({ needsReview: !unknown })
+        .where(eq(s.quotes.id, f.quote.id));
+      await measured(
+        context,
+        f.files[0]!,
+        complete ? {} : { wallThicknessP01Mm: null },
+      );
+      const result = quoteResult(
+        (await quoteRequest(context, f, 'finalize').expect(201)).body,
+      );
+      expect(result.status).toBe('IN_REVIEW');
+      expect(result.items[0]?.dfm).toEqual({ verdict: null, checks: [] });
+      expect((await reviewTask(f.quote.id))?.reasons).toEqual(reasons);
+    },
+  );
+
+  it.each([
+    { itemCount: 1, topK: 5, batches: 1 },
+    { itemCount: 99, topK: 5, batches: 1 },
+    { itemCount: 99, topK: 83, batches: 2 },
+  ])(
+    '$itemCount품목·RAG $topK건의 일괄 INSERT와 매개변수 한도·근거 연결을 보존한다',
+    async ({ itemCount, topK, batches }) => {
+      const policy = structuredClone(samplePricingPolicy);
+      policy.settings.RAG.top_k = topK;
+      await context.db
+        .update(s.pricingPolicies)
+        .set({ snapshot: policy })
+        .where(eq(s.pricingPolicies.status, 'ACTIVE'));
+      const f = await quoteFixture(context, itemCount, { quantity: 100 });
+      for (const file of f.files) await measured(context, file);
+      const matched: Awaited<ReturnType<typeof history>>[] = [];
+      for (let i = 0; i < topK; i++) matched.push(await history());
+      const spy = jest.spyOn(Client.prototype, 'query');
+      let result: ReturnType<typeof quoteResult>;
+      try {
+        result = quoteResult(
+          (await quoteRequest(context, f, 'finalize').expect(201)).body,
+        );
+        const tables = spy.mock.calls.flatMap((call) => {
+          const first: unknown = call[0];
+          let text = '';
+          if (typeof first === 'string') text = first;
+          else if (
+            first !== null &&
+            typeof first === 'object' &&
+            'text' in first &&
+            typeof first.text === 'string'
+          )
+            text = first.text;
+          const table =
+            /^insert into "(quote_revisions|quote_revision_items|dfm_results|rag_matches|review_tasks)"/i.exec(
+              text,
+            )?.[1];
+          return table ? [table] : [];
+        });
+        expect(
+          Object.fromEntries(
+            [
+              'quote_revisions',
+              'quote_revision_items',
+              'dfm_results',
+              'rag_matches',
+              'review_tasks',
+            ].map((t) => [t, tables.filter((x) => x === t).length]),
+          ),
+        ).toEqual({
+          quote_revisions: 1,
+          quote_revision_items: 1,
+          dfm_results: 1,
+          rag_matches: batches,
+          review_tasks: 1,
+        });
+      } finally {
+        spy.mockRestore();
+      }
+      expect(result.items).toHaveLength(itemCount);
+      expect(result.status).toBe('IN_REVIEW');
+      const items = await context.db
+        .select()
+        .from(s.quoteRevisionItems)
+        .where(eq(s.quoteRevisionItems.quoteId, f.quote.id));
+      const checks = await context.db
+        .select({ itemNo: s.quoteRevisionItems.itemNo, check: s.dfmResults })
+        .from(s.dfmResults)
+        .innerJoin(
+          s.quoteRevisionItems,
+          eq(s.quoteRevisionItems.id, s.dfmResults.quoteRevisionItemId),
+        )
+        .where(eq(s.quoteRevisionItems.quoteId, f.quote.id));
+      const matches = await context.db
+        .select({ itemNo: s.quoteRevisionItems.itemNo, match: s.ragMatches })
+        .from(s.ragMatches)
+        .innerJoin(
+          s.quoteRevisionItems,
+          eq(s.quoteRevisionItems.id, s.ragMatches.quoteRevisionItemId),
+        )
+        .where(eq(s.quoteRevisionItems.quoteId, f.quote.id));
+      expect(items).toHaveLength(itemCount);
+      expect(checks).toHaveLength(itemCount * 6);
+      expect(matches).toHaveLength(itemCount * topK);
+      const rankedIds = matched
+        .toSorted((a, b) => a.historyNo.localeCompare(b.historyNo))
+        .map((m) => m.id);
+      for (const item of items) {
+        expect(
+          checks
+            .filter((c) => c.itemNo === item.itemNo)
+            .map((c) => c.check.ruleCode)
+            .sort(),
+        ).toEqual([
+          'BUILD_VOLUME',
+          'ENCLOSED_CAVITY',
+          'MESH_ERROR',
+          'MIN_FEATURE',
+          'MIN_WALL',
+          'OVERHANG',
+        ]);
+        const ranked = matches
+          .filter((m) => m.itemNo === item.itemNo)
+          .sort((a, b) => a.match.rank - b.match.rank);
+        expect(ranked.map((m) => m.match.rank)).toEqual(
+          Array.from({ length: topK }, (_, i) => i + 1),
+        );
+        expect(ranked.map((m) => m.match.printHistoryId)).toEqual(rankedIds);
+        expect(
+          result.items.find((r) => r.itemNo === item.itemNo)?.price?.lineTotal,
+        ).toBe(item.lineTotalKrw);
+      }
+    },
+    30000,
+  );
 
   it.each([
     ['wallThicknessP01Mm', '-0.1'],
@@ -882,6 +1029,39 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
       ).toBe('IN_REVIEW');
     },
   );
+
+  it('일괄 품목 INSERT의 두 번째 행 실패도 선행 행·리비전을 전부 롤백한다', async () => {
+    const f = await quoteFixture(context, 3);
+    for (const file of f.files) await measured(context, file);
+    const pool = context.app.get<Pool>(PG_POOL);
+    await pool.query(
+      "CREATE FUNCTION quote_batch_fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.item_no = 2 THEN RAISE EXCEPTION 'fixture batch row failure'; END IF; RETURN NEW; END $$",
+    );
+    await pool.query(
+      'CREATE TRIGGER quote_batch_fail BEFORE INSERT ON quote_revision_items FOR EACH ROW EXECUTE FUNCTION quote_batch_fail()',
+    );
+    const key = randomUUID();
+    try {
+      await quoteRequest(context, f, 'finalize', {}, key).expect(500);
+      const [items] = await context.db
+        .select({ n: count() })
+        .from(s.quoteRevisionItems)
+        .where(eq(s.quoteRevisionItems.quoteId, f.quote.id));
+      const [revisions] = await context.db
+        .select({ n: count() })
+        .from(s.quoteRevisions)
+        .where(eq(s.quoteRevisions.quoteId, f.quote.id));
+      expect([items?.n, revisions?.n]).toEqual([0, 0]);
+    } finally {
+      await pool.query('DROP TRIGGER quote_batch_fail ON quote_revision_items');
+      await pool.query('DROP FUNCTION quote_batch_fail()');
+    }
+    expect(
+      quoteResult(
+        (await quoteRequest(context, f, 'finalize', {}, key).expect(201)).body,
+      ).items,
+    ).toHaveLength(3);
+  });
 
   it('미리보기는 저장하지 않고 확정·조회·주문 생성으로 이어진다', async () => {
     const f = await quoteFixture(context);

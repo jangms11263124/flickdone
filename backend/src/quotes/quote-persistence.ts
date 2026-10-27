@@ -58,6 +58,54 @@ function itemSnapshot(
     },
   } satisfies typeof s.quoteRevisionItems.$inferInsert;
 }
+
+async function persistItems(
+  tx: Tx,
+  calculation: QuoteCalculation,
+  revisionId: string,
+  quoteId: string,
+) {
+  const entries = calculation.items.map((entry) => ({
+    entry,
+    snapshot: itemSnapshot(entry, revisionId, quoteId),
+  }));
+  const items = entries.map(({ snapshot }) => snapshot);
+  const checks = entries.flatMap(({ entry, snapshot }) =>
+    (entry.dfm?.checks ?? []).map((check) => ({
+      id: uuidv7(),
+      quoteRevisionItemId: snapshot.id,
+      ruleCode: check.ruleCode,
+      verdict: check.verdict,
+      measuredValue: check.rawMeasured ?? check.measured?.toString() ?? null,
+      threshold: check.threshold?.toString() ?? null,
+      explanation: check.explanation,
+      explanationSource: 'DEFAULT' as const,
+    })),
+  );
+  const matches = entries.flatMap(({ entry, snapshot }) =>
+    (entry.line?.rag.matches ?? []).map((match, rank) => ({
+      id: uuidv7(),
+      quoteRevisionItemId: snapshot.id,
+      printHistoryId: match.historyId,
+      rank: rank + 1,
+      similarity: match.similarity.toString(),
+      timeRatio: match.timeRatio.toString(),
+      materialRatio: match.materialRatio.toString(),
+      excluded: match.excluded,
+    })),
+  );
+  // 부모 품목을 먼저 저장하고 같은 트랜잭션에서 자식 테이블별 한 번씩 저장한다.
+  if (items.length) await tx.insert(s.quoteRevisionItems).values(items);
+  if (checks.length) await tx.insert(s.dfmResults).values(checks);
+  const first = matches[0];
+  if (!first) return;
+  // top_k는 정책값이다. 큰 값도 PG의 바인드 매개변수 65,535개 한도를 넘기지 않는다.
+  const batchSize = Math.floor(65535 / Object.keys(first).length);
+  for (let offset = 0; offset < matches.length; offset += batchSize)
+    await tx
+      .insert(s.ragMatches)
+      .values(matches.slice(offset, offset + batchSize));
+}
 export async function persistQuote(
   tx: Tx,
   quote: QuoteRow,
@@ -108,32 +156,7 @@ export async function persistQuote(
     dfmVerdict: verdict,
     createdAt: now,
   });
-  for (const entry of calculation.items) {
-    const snapshot = itemSnapshot(entry, revisionId, quote.id);
-    await tx.insert(s.quoteRevisionItems).values(snapshot);
-    for (const check of entry.dfm?.checks ?? [])
-      await tx.insert(s.dfmResults).values({
-        id: uuidv7(),
-        quoteRevisionItemId: snapshot.id,
-        ruleCode: check.ruleCode,
-        verdict: check.verdict,
-        measuredValue: check.rawMeasured ?? check.measured?.toString() ?? null,
-        threshold: check.threshold?.toString() ?? null,
-        explanation: check.explanation,
-        explanationSource: 'DEFAULT',
-      });
-    for (const [rank, match] of (entry.line?.rag.matches ?? []).entries())
-      await tx.insert(s.ragMatches).values({
-        id: uuidv7(),
-        quoteRevisionItemId: snapshot.id,
-        printHistoryId: match.historyId,
-        rank: rank + 1,
-        similarity: match.similarity.toString(),
-        timeRatio: match.timeRatio.toString(),
-        materialRatio: match.materialRatio.toString(),
-        excluded: match.excluded,
-      });
-  }
+  await persistItems(tx, calculation, revisionId, quote.id);
   if (review)
     await tx.insert(s.reviewTasks).values({
       id: uuidv7(),
