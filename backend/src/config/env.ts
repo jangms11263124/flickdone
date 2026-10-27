@@ -18,6 +18,18 @@ export const envSchema = z
       .enum(['development', 'test', 'production'])
       .default('development'),
     PORT: z.coerce.number().int().positive().default(3000),
+    REVIEW_BUSINESS_START_HOUR: z.coerce
+      .number()
+      .int()
+      .min(0)
+      .max(23)
+      .default(9),
+    REVIEW_BUSINESS_END_HOUR: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(24)
+      .default(18),
     DATABASE_URL: z.url(),
     // 인증 비밀 키. 여기서 JWT 서명·식별자 해시·신뢰 기기 서명 키를 용도별로 나눠 만든다 (auth/auth-crypto.ts)
     JWT_SECRET: z.string().min(32),
@@ -53,6 +65,13 @@ export const envSchema = z
       .max(60000)
       .default(25000),
   })
+  .refine(
+    (env) => env.REVIEW_BUSINESS_START_HOUR < env.REVIEW_BUSINESS_END_HOUR,
+    {
+      message: '영업 시작 시각은 종료 시각보다 앞서야 합니다',
+      path: ['REVIEW_BUSINESS_END_HOUR'],
+    },
+  )
   .refine(
     (env) =>
       new Set(STORAGE_REQUIRED.map((key) => env[key] === undefined)).size === 1,

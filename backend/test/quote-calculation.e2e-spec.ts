@@ -1,0 +1,1509 @@
+import { randomUUID } from 'node:crypto';
+import { and, count, eq } from 'drizzle-orm';
+import request from 'supertest';
+import * as s from '../src/db/schema';
+import { writePolicySnapshot } from '../src/db/seed/import-policy';
+import { sha256Hex } from '../src/auth/auth-crypto';
+import { PG_POOL } from '../src/db/drizzle.module';
+import type { Pool } from 'pg';
+import { ShapeEmbeddingProvider } from '../src/quotes/quote-rag.service';
+import {
+  createOrderAuthHarness,
+  registerAndLogin,
+} from './support/order-auth.fixture';
+import { samplePricingPolicy } from './support/pricing-policy.sample';
+import {
+  quoteFixture,
+  measured,
+  quoteRequest,
+  quoteResult,
+  estimateResult,
+  geometryMeasurement,
+} from './support/quote-calculation.fixture';
+import { featureStatus } from './support/dfm-measurement-status.fixture';
+import { accountChangePatch } from './support/order-account-change';
+
+let context: Awaited<ReturnType<typeof createOrderAuthHarness>>;
+const provider = {
+  embeddingVersion: 'quote-test-v1',
+  embedShape: jest.fn(() =>
+    Promise.resolve({
+      vector: [1, 0],
+      embeddingVersion: 'quote-test-v1',
+    }),
+  ),
+};
+const error = (body: unknown, code: string) =>
+  expect(body).toMatchObject({ error: { code } });
+async function history(
+  patch: Partial<typeof s.printHistory.$inferInsert> = {},
+) {
+  const id = randomUUID();
+  const [row] = await context.db
+    .insert(s.printHistory)
+    .values({
+      id,
+      historyNo: `PH-${id.slice(0, 12)}`,
+      printedDate: new Date('2026-10-01'),
+      materialCode: 'STD_GREY',
+      layerHeightMm: '0.1',
+      quantity: 1,
+      predictedPrintSeconds: 100,
+      actualPrintSeconds: 120,
+      predictedMaterialMm3: '1000',
+      actualMaterialMm3: '1100',
+      embedding: [1, 0],
+      embeddingVersion: 'quote-test-v1',
+      ...patch,
+    })
+    .returning();
+  if (!row) throw new Error('출력이력 테스트 준비 실패');
+  return row;
+}
+
+async function reviewTask(quoteId: string) {
+  const [task] = await context.db
+    .select()
+    .from(s.reviewTasks)
+    .where(eq(s.reviewTasks.quoteId, quoteId));
+  return task;
+}
+
+describe('156 자동 견적 HTTP·DB 통합', () => {
+  beforeAll(async () => {
+    context = await createOrderAuthHarness((builder) =>
+      builder.overrideProvider(ShapeEmbeddingProvider).useValue(provider),
+    );
+    await context.db.transaction((tx) =>
+      writePolicySnapshot(tx, samplePricingPolicy, {}),
+    );
+  }, 30000);
+  afterAll(async () => {
+    await context?.close();
+  });
+  beforeEach(async () => {
+    await context.db.delete(s.rateLimitCounters);
+    provider.embeddingVersion = 'quote-test-v1';
+    provider.embedShape
+      .mockReset()
+      .mockResolvedValue({ vector: [1, 0], embeddingVersion: 'quote-test-v1' });
+    await context.db.delete(s.ragMatches);
+    await context.db.delete(s.printHistory);
+    await context.db
+      .update(s.pricingPolicies)
+      .set({ snapshot: samplePricingPolicy })
+      .where(eq(s.pricingPolicies.status, 'ACTIVE'));
+  });
+
+  it.each([
+    ['wallThicknessP01Mm', '-0.1'],
+    ['minFeatureMm', '-0.1'],
+    ['bboxXMm', '0'],
+    ['volumeMm3', '0'],
+    ['surfaceAreaMm2', '-1'],
+    ['overhangRatio', '1.01'],
+    ['wallThicknessP01Mm', 'NaN'],
+  ] as const)(
+    '비정상 DB 측정 %s=%s도 500 대신 안전하게 검토한다',
+    async (field, value) => {
+      const f = await quoteFixture(context);
+      await measured(context, f.files[0]!, { [field]: value });
+      const result = quoteResult(
+        (await quoteRequest(context, f, 'finalize').expect(201)).body,
+      );
+      expect(result.status).toBe('IN_REVIEW');
+      expect(result.items[0]).toMatchObject({
+        calcStatus: 'NOT_COMPUTED',
+        price: null,
+      });
+      expect((await reviewTask(f.quote.id))?.reasons).toContainEqual({
+        code: 'ANALYSIS_FAILED',
+        itemNo: 1,
+      });
+    },
+  );
+
+  it.each([
+    ['STD_GREY', '0.3999999999999999999', 'FAIL', '0.4'],
+    ['STD_GREY', '0.4000000000000000001', 'WARN', '0.6'],
+    ['STD_GREY', '0.5999999999999999999', 'WARN', '0.6'],
+    ['STD_GREY', '0.6000000000000000001', 'PASS', '0.6'],
+    ['CLEAR', '0.3999999999999999999', 'FAIL', '0.4'],
+    ['CLEAR', '0.4', 'WARN', '0.6'],
+    ['CLEAR', '0.5999999999999999999', 'WARN', '0.6'],
+    ['CLEAR', '0.6', 'PASS', '0.6'],
+    ['HIGH_TEMP', '0.3999999999999999999', 'FAIL', '0.4'],
+    ['HIGH_TEMP', '0.4', 'WARN', '0.8'],
+    ['HIGH_TEMP', '0.7999999999999999999', 'WARN', '0.8'],
+    ['HIGH_TEMP', '0.8', 'PASS', '0.8'],
+  ] as const)(
+    '%s 벽 %s는 %s이며 반올림 전 근거를 DB에 보존한다',
+    async (materialCode, wall, verdict, threshold) => {
+      const f = await quoteFixture(context, 1, { materialCode });
+      await measured(context, f.files[0]!, { wallThicknessP01Mm: wall });
+      const result = quoteResult(
+        (await quoteRequest(context, f, 'finalize').expect(201)).body,
+      );
+      expect(result.status).toBe(verdict === 'FAIL' ? 'IN_REVIEW' : 'QUOTED');
+      expect(result.items[0]?.dfm.checks).toContainEqual(
+        expect.objectContaining({ ruleCode: 'MIN_WALL', verdict }),
+      );
+      const [saved] = await context.db
+        .select({ check: s.dfmResults })
+        .from(s.dfmResults)
+        .innerJoin(
+          s.quoteRevisionItems,
+          eq(s.dfmResults.quoteRevisionItemId, s.quoteRevisionItems.id),
+        )
+        .where(
+          and(
+            eq(s.quoteRevisionItems.quoteId, f.quote.id),
+            eq(s.dfmResults.ruleCode, 'MIN_WALL'),
+          ),
+        );
+      expect(saved?.check.measuredValue).toBe(wall);
+      expect(saved?.check.threshold).toBe(threshold);
+    },
+  );
+
+  it.each([
+    [0, 'PASS'],
+    [0.29999999999999993, 'PASS'],
+    [0.3, 'PASS'],
+    [0.30000000000000004, 'WARN'],
+    [1, 'WARN'],
+    [0.0031415926535897933, 'PASS'],
+  ] as const)('오버행 %s의 API·DB 판정은 %s', async (ratio, verdict) => {
+    const f = await quoteFixture(context);
+    await measured(context, f.files[0]!, geometryMeasurement(undefined, ratio));
+    const result = quoteResult(
+      (await quoteRequest(context, f, 'finalize').expect(201)).body,
+    );
+    expect(result.status).toBe('QUOTED');
+    expect(result.items[0]?.dfm.checks).toContainEqual(
+      expect.objectContaining({
+        ruleCode: 'OVERHANG',
+        verdict,
+        measured: ratio,
+      }),
+    );
+  });
+
+  it.each([
+    [{ x: 200, y: 125, z: 210 }, 'PASS'],
+    [{ x: 200, y: 125, z: 210.00000000000003 }, 'FAIL'],
+    [{ x: 200, y: 125.00000000000003, z: 100 }, 'WARN'],
+    [{ x: 200.00000000000003, y: 125, z: 210 }, 'FAIL'],
+    [{ x: 125, y: 200, z: 210 }, 'PASS'],
+    [{ x: 100, y: 100, z: 220 }, 'FAIL'],
+    [{ x: 150, y: 150, z: 100 }, 'WARN'],
+  ] as const)('빌드 치수 %j의 실제 6방향 결과는 %s', async (bbox, verdict) => {
+    const f = await quoteFixture(context);
+    await measured(context, f.files[0]!, geometryMeasurement(bbox));
+    const result = quoteResult(
+      (await quoteRequest(context, f, 'finalize').expect(201)).body,
+    );
+    expect(result.status).toBe(verdict === 'FAIL' ? 'IN_REVIEW' : 'QUOTED');
+    expect(result.items[0]?.dfm.checks).toContainEqual(
+      expect.objectContaining({ ruleCode: 'BUILD_VOLUME', verdict }),
+    );
+  });
+
+  it.each([
+    {
+      name: '수리본 파일 없음',
+      patch: {
+        repairStatus: 'SUCCEEDED',
+        measuredTarget: 'REPAIRED',
+        outputStorageKey: null,
+      },
+      rule: 'MESH_ERROR',
+      verdict: 'WARN',
+    },
+    {
+      name: '수리본 대신 원본 측정',
+      patch: {
+        repairStatus: 'SUCCEEDED',
+        measuredTarget: 'ORIGINAL',
+        outputStorageKey: 'fixture/repaired.stl',
+      },
+      rule: 'MESH_ERROR',
+      verdict: 'WARN',
+    },
+    {
+      name: '수리 미수행인데 비밀폐',
+      patch: { isWatertight: false },
+      rule: 'MIN_WALL',
+      verdict: 'PASS',
+    },
+    {
+      name: '수리 미수행인데 자기교차',
+      patch: { hasSelfIntersection: true },
+      rule: 'MIN_WALL',
+      verdict: 'PASS',
+    },
+    {
+      name: '공동 측정 누락·벽 FAIL',
+      patch: { hasEnclosedCavity: null, wallThicknessP01Mm: '0.3999' },
+      rule: 'MIN_WALL',
+      verdict: 'FAIL',
+    },
+  ] satisfies {
+    name: string;
+    patch: Partial<typeof s.meshAnalyses.$inferInsert>;
+    rule: string;
+    verdict: string;
+  }[])(
+    '$name 은 자동 견적을 막고 확인된 판정을 보존한다',
+    async ({ patch, rule, verdict }) => {
+      const f = await quoteFixture(context);
+      await measured(context, f.files[0]!, patch);
+      const result = quoteResult(
+        (await quoteRequest(context, f, 'finalize').expect(201)).body,
+      );
+      expect(result.status).toBe('IN_REVIEW');
+      expect(result.items[0]?.price).toBeNull();
+      expect(result.items[0]?.dfm.checks).toContainEqual(
+        expect.objectContaining({ ruleCode: rule, verdict }),
+      );
+    },
+  );
+
+  it.each(['MM', 'INCH'] as const)(
+    '%s 수리 성공과 여러 WARN은 계산을 허용하고 구매 시 동의가 필요하다',
+    async (unit) => {
+      const f = await quoteFixture(context);
+      await context.db
+        .update(s.uploadedFiles)
+        .set({ unit })
+        .where(eq(s.uploadedFiles.id, f.files[0]!.id));
+      await measured(context, f.files[0]!, {
+        ...geometryMeasurement(undefined, 0.31),
+        unit,
+        repairStatus: 'SUCCEEDED',
+        measuredTarget: 'REPAIRED',
+        outputStorageKey: 'fixture/repaired-mm.stl',
+        isWatertight: false,
+        isManifold: false,
+        hasSelfIntersection: true,
+        wallThicknessP01Mm: '0.4',
+        minFeatureMm: '0.2',
+        hasEnclosedCavity: true,
+      });
+      const result = quoteResult(
+        (await quoteRequest(context, f, 'finalize').expect(201)).body,
+      );
+      expect(result.status).toBe('QUOTED');
+      expect(result.summary.partial).toBe(false);
+      expect(
+        result.items[0]?.dfm.checks.filter((c) => c.verdict === 'WARN'),
+      ).toHaveLength(5);
+      const response = await request(context.app.getHttpServer())
+        .post('/api/v1/orders')
+        .set('Authorization', f.customer.authorization)
+        .set('Idempotency-Key', randomUUID())
+        .send({ quoteNo: f.quoteNo, revisionNo: result.revisionNo })
+        .expect(422);
+      error(response.body, 'DFM_WARN_NOT_ACKNOWLEDGED');
+      await request(context.app.getHttpServer())
+        .post('/api/v1/orders')
+        .set('Authorization', f.customer.authorization)
+        .set('Idempotency-Key', randomUUID())
+        .send({
+          quoteNo: f.quoteNo,
+          revisionNo: result.revisionNo,
+          acknowledgeDfmWarnings: true,
+        })
+        .expect(201);
+    },
+  );
+
+  const candidateCases = (
+    [
+      'QUEUED',
+      'RUNNING',
+      'FAILED',
+      'PARTIAL',
+      'WRONG_KEY',
+      'WRONG_VERSION',
+      'WRONG_UNIT',
+      'NO_FINISHED_AT',
+    ] as const
+  ).flatMap((state) => [false, true].map((prior) => ({ state, prior })));
+  it.each(candidateCases)(
+    '새 분석 $state · 과거 완전 결과 $prior 의 선택·대기·검토',
+    async ({ state, prior }) => {
+      const f = await quoteFixture(context);
+      const old = prior
+        ? await measured(context, f.files[0]!, {}, new Date(Date.now() - 10000))
+        : null;
+      const recent = await measured(
+        context,
+        f.files[0]!,
+        state === 'PARTIAL' ? { minFeatureMm: null } : {},
+      );
+      const patch: Partial<typeof s.analysisJobs.$inferInsert> = {};
+      if (state === 'QUEUED' || state === 'RUNNING' || state === 'FAILED')
+        patch.status = state;
+      if (state === 'WRONG_KEY') patch.analysisKey = 'wrong-fixture-key';
+      if (state === 'WRONG_VERSION') patch.analyzerVersion = 'wrong-version';
+      if (state === 'NO_FINISHED_AT') patch.finishedAt = null;
+      if (Object.keys(patch).length)
+        await context.db
+          .update(s.analysisJobs)
+          .set(patch)
+          .where(eq(s.analysisJobs.id, recent.job.id));
+      if (state === 'WRONG_UNIT')
+        await context.db
+          .update(s.meshAnalyses)
+          .set({ unit: 'INCH' })
+          .where(eq(s.meshAnalyses.id, recent.analysis.id));
+      if (!prior && (state === 'QUEUED' || state === 'RUNNING')) {
+        error(
+          (await quoteRequest(context, f, 'finalize').expect(409)).body,
+          'QUOTE_NOT_READY',
+        );
+      } else {
+        const result = quoteResult(
+          (await quoteRequest(context, f, 'finalize').expect(201)).body,
+        );
+        expect(result.status).toBe(prior ? 'QUOTED' : 'IN_REVIEW');
+        const [item] = await context.db
+          .select()
+          .from(s.quoteRevisionItems)
+          .where(eq(s.quoteRevisionItems.quoteId, f.quote.id));
+        expect(item?.meshAnalysisId).toBe(old?.analysis.id ?? null);
+      }
+    },
+  );
+
+  it.each([
+    [1, 1, false],
+    [9, 1, false],
+    [10, 0.95, false],
+    [29, 0.95, false],
+    [30, 0.9, false],
+    [49, 0.9, false],
+    [50, 0.85, false],
+    [99, 0.85, false],
+    [100, 0.85, true],
+    [10000, 0.85, true],
+  ] as const)(
+    '수량 %s의 할인율 %s와 수량 검토 %s는 독립적이다',
+    async (quantity, discount, review) => {
+      const f = await quoteFixture(context, 1, { quantity });
+      await measured(context, f.files[0]!);
+      const result = quoteResult(
+        (await quoteRequest(context, f, 'finalize').expect(201)).body,
+      );
+      expect(result.items[0]?.price?.quantityDiscountRate).toBe(discount);
+      const reasons = (await reviewTask(f.quote.id))?.reasons ?? [];
+      expect(reasons.some((r) => r.code === 'QUANTITY_LIMIT')).toBe(review);
+    },
+  );
+
+  it.each([
+    [57499, true],
+    [57500, false],
+    [57501, false],
+  ] as const)(
+    '레진 총량 57500mm³와 탱크 기준 %s의 초과 여부는 %s',
+    async (limit, review) => {
+      const policy = structuredClone(samplePricingPolicy);
+      policy.settings.REVIEW.resin_tank_mm3 = limit;
+      await context.db
+        .update(s.pricingPolicies)
+        .set({ snapshot: policy })
+        .where(eq(s.pricingPolicies.status, 'ACTIVE'));
+      const f = await quoteFixture(context);
+      await measured(context, f.files[0]!);
+      const result = quoteResult(
+        (await quoteRequest(context, f, 'finalize').expect(201)).body,
+      );
+      expect(result.status).toBe(review ? 'IN_REVIEW' : 'QUOTED');
+      expect(
+        ((await reviewTask(f.quote.id))?.reasons ?? []).some(
+          (r) => r.code === 'QUANTITY_LIMIT',
+        ),
+      ).toBe(review);
+    },
+  );
+
+  it.each([-100, 0, 100])(
+    '공급가 대비 금액 기준 %s원의 포함 경계를 적용한다',
+    async (offset) => {
+      const f = await quoteFixture(context);
+      await measured(context, f.files[0]!);
+      const preview = estimateResult(
+        (await quoteRequest(context, f, 'estimate').expect(200)).body,
+      );
+      const policy = structuredClone(samplePricingPolicy);
+      policy.settings.REVIEW.quote_total_krw_gte =
+        preview.summary.total + offset;
+      policy.settings.PRICING.minimum_order_krw =
+        preview.summary.total + offset;
+      await context.db
+        .update(s.pricingPolicies)
+        .set({ snapshot: policy })
+        .where(eq(s.pricingPolicies.status, 'ACTIVE'));
+      const result = quoteResult(
+        (await quoteRequest(context, f, 'finalize').expect(201)).body,
+      );
+      expect(result.summary.total).toBe(preview.summary.total);
+      expect(result.summary.minimumOrderMet).toBe(offset <= 0);
+      expect(result.summary.shortfallKrw).toBe(Math.max(0, offset));
+      expect(result.status).toBe(offset <= 0 ? 'IN_REVIEW' : 'QUOTED');
+      expect(
+        ((await reviewTask(f.quote.id))?.reasons ?? []).some(
+          (r) => r.code === 'HIGH_AMOUNT',
+        ),
+      ).toBe(offset <= 0);
+    },
+  );
+
+  it.each([-1, 0, 1])(
+    '희망 납기와 예상 납기의 차이 %s일을 비교한다',
+    async (days) => {
+      const f = await quoteFixture(context);
+      await measured(context, f.files[0]!);
+      const preview = estimateResult(
+        (await quoteRequest(context, f, 'estimate').expect(200)).body,
+      );
+      const date = new Date(`${preview.summary.expectedDueDate}T00:00:00Z`);
+      date.setUTCDate(date.getUTCDate() + days);
+      const result = quoteResult(
+        (
+          await quoteRequest(context, f, 'finalize', {
+            requestedDueDate: date.toISOString().slice(0, 10),
+          }).expect(201)
+        ).body,
+      );
+      expect(result.status).toBe(days < 0 ? 'IN_REVIEW' : 'QUOTED');
+      expect(
+        ((await reviewTask(f.quote.id))?.reasons ?? []).some(
+          (r) => r.code === 'DUE_DATE_TOO_SHORT',
+        ),
+      ).toBe(days < 0);
+    },
+  );
+
+  const ragEdges = (
+    [79999, 80000, 80001, 149999, 150000, 150001] as const
+  ).flatMap((actual) =>
+    (['time', 'material'] as const).map((kind) => ({ actual, kind })),
+  );
+  it.each(ragEdges)(
+    'RAG $kind 원비율 $actual/100000의 경계를 반올림 전에 판정한다',
+    async ({ actual, kind }) => {
+      await history({
+        predictedPrintSeconds: 100000,
+        actualPrintSeconds: kind === 'time' ? actual : 100000,
+        predictedMaterialMm3: '100000',
+        actualMaterialMm3: kind === 'material' ? String(actual) : '100000',
+      });
+      const f = await quoteFixture(context);
+      await measured(context, f.files[0]!);
+      const result = quoteResult(
+        (await quoteRequest(context, f, 'finalize').expect(201)).body,
+      );
+      const boundary = actual <= 80000 || actual >= 150000;
+      expect(result.status).toBe(boundary ? 'IN_REVIEW' : 'QUOTED');
+      expect(
+        ((await reviewTask(f.quote.id))?.reasons ?? []).some(
+          (r) => r.code === 'RAG_BOUNDARY',
+        ),
+      ).toBe(boundary);
+    },
+  );
+
+  it('3개 품목의 FAIL·미측정·WARN과 10개 검토 사유를 누락·중복 없이 보존한다', async () => {
+    await history({ actualPrintSeconds: 80 });
+    await history({
+      materialCode: 'HIGH_TEMP',
+      embeddingVersion: 'old-version',
+    });
+    const f = await quoteFixture(context, 3);
+    const policy = structuredClone(samplePricingPolicy);
+    policy.settings.REVIEW.quote_total_krw_gte = 1;
+    await context.db
+      .update(s.pricingPolicies)
+      .set({ snapshot: policy })
+      .where(eq(s.pricingPolicies.status, 'ACTIVE'));
+    await context.db
+      .update(s.quotes)
+      .set({ needsReview: true, requestText: '의 료 총 기 용도' })
+      .where(eq(s.quotes.id, f.quote.id));
+    await context.db
+      .update(s.quoteItems)
+      .set({ quantity: 100 })
+      .where(
+        and(eq(s.quoteItems.quoteId, f.quote.id), eq(s.quoteItems.itemNo, 1)),
+      );
+    await context.db
+      .update(s.quoteItems)
+      .set({ materialCode: 'HIGH_TEMP' })
+      .where(
+        and(eq(s.quoteItems.quoteId, f.quote.id), eq(s.quoteItems.itemNo, 3)),
+      );
+    await measured(context, f.files[0]!, { wallThicknessP01Mm: '0.3999' });
+    await measured(context, f.files[1]!, {
+      wallThicknessP01Mm: null,
+      minFeatureMm: null,
+      measurementStatus: featureStatus('FAILED'),
+    });
+    await measured(context, f.files[2]!, { hasEnclosedCavity: true });
+    const key = randomUUID();
+    const body = { requestedDueDate: '2000-01-01' };
+    const response = await quoteRequest(
+      context,
+      f,
+      'finalize',
+      body,
+      key,
+    ).expect(201);
+    const result = quoteResult(response.body);
+    expect(result.status).toBe('IN_REVIEW');
+    expect(result.summary.partial).toBe(true);
+    expect(result.review?.reviewItemNos).toEqual([1, 2, 3]);
+    expect(result.items.map((i) => i.price === null)).toEqual([
+      false,
+      true,
+      false,
+    ]);
+    expect(result.items.map((i) => i.dfm.verdict)).toEqual([
+      'FAIL',
+      null,
+      'WARN',
+    ]);
+    const task = await reviewTask(f.quote.id);
+    const codes = task?.reasons.map((r) => r.code) ?? [];
+    expect([...new Set(codes)].sort()).toEqual(
+      [
+        'DFM_FAIL',
+        'QUANTITY_LIMIT',
+        'RAG_BOUNDARY',
+        'ANALYSIS_FAILED',
+        'RAG_UNAVAILABLE',
+        'AI_UNRESOLVED',
+        'HIGH_AMOUNT',
+        'DUE_DATE_TOO_SHORT',
+        'KEYWORD',
+        'PROHIBITED_KEYWORD',
+      ].sort(),
+    );
+    expect(
+      new Set(task?.reasons.map((r) => `${r.code}:${r.itemNo ?? ''}`)).size,
+    ).toBe(task?.reasons.length);
+    expect(
+      (await quoteRequest(context, f, 'finalize', body, key).expect(201)).body,
+    ).toEqual(response.body);
+    const [tasks] = await context.db
+      .select({ n: count() })
+      .from(s.reviewTasks)
+      .where(eq(s.reviewTasks.quoteId, f.quote.id));
+    expect(tasks?.n).toBe(1);
+    error(
+      (
+        await request(context.app.getHttpServer())
+          .post('/api/v1/orders')
+          .set('Authorization', f.customer.authorization)
+          .set('Idempotency-Key', randomUUID())
+          .send({
+            quoteNo: f.quoteNo,
+            revisionNo: result.revisionNo,
+            acknowledgeDfmWarnings: true,
+          })
+          .expect(409)
+      ).body,
+      'QUOTE_NOT_PURCHASABLE',
+    );
+  });
+
+  it('비정상 새 측정보다 과거 완전 결과를 쓰고 잘못된 숫자를 덮어쓰지 않는다', async () => {
+    const f = await quoteFixture(context);
+    const old = await measured(
+      context,
+      f.files[0]!,
+      {},
+      new Date(Date.now() - 10000),
+    );
+    const bad = await measured(context, f.files[0]!, {
+      wallThicknessP01Mm: '-1',
+    });
+    const result = quoteResult(
+      (await quoteRequest(context, f, 'finalize').expect(201)).body,
+    );
+    expect(result.status).toBe('QUOTED');
+    const [item] = await context.db
+      .select()
+      .from(s.quoteRevisionItems)
+      .where(eq(s.quoteRevisionItems.quoteId, f.quote.id));
+    const [row] = await context.db
+      .select()
+      .from(s.meshAnalyses)
+      .where(eq(s.meshAnalyses.id, bad.analysis.id));
+    expect(item?.meshAnalysisId).toBe(old.analysis.id);
+    expect(row?.wallThicknessP01Mm).toBe('-1');
+  });
+
+  it('오버행이 비정상이어도 이미 측정한 벽 FAIL과 공동 WARN을 보존한다', async () => {
+    const f = await quoteFixture(context);
+    await measured(context, f.files[0]!, {
+      overhangRatio: '-1',
+      wallThicknessP01Mm: '0.3999',
+      hasEnclosedCavity: true,
+    });
+    const result = quoteResult(
+      (await quoteRequest(context, f, 'finalize').expect(201)).body,
+    );
+    expect(result.items[0]).toMatchObject({
+      calcStatus: 'NOT_COMPUTED',
+      dfm: { verdict: 'FAIL' },
+    });
+    expect(result.items[0]?.dfm.checks).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ ruleCode: 'MIN_WALL', verdict: 'FAIL' }),
+        expect.objectContaining({
+          ruleCode: 'ENCLOSED_CAVITY',
+          verdict: 'WARN',
+        }),
+      ]),
+    );
+    expect((await reviewTask(f.quote.id))?.reasons).toEqual(
+      expect.arrayContaining([
+        { code: 'ANALYSIS_FAILED', itemNo: 1 },
+        { code: 'DFM_FAIL', itemNo: 1 },
+      ]),
+    );
+  });
+
+  it.each([
+    'DISABLED',
+    'INVITED',
+    'DELETED',
+    'TOKEN_CHANGED',
+    'ROLE_CHANGED',
+  ] as const)(
+    '확정 후 계정 %s 변경 시 같은 키로 저장된 응답도 노출하지 않는다',
+    async (change) => {
+      const f = await quoteFixture(context);
+      await measured(context, f.files[0]!);
+      const key = randomUUID();
+      await quoteRequest(context, f, 'finalize', {}, key).expect(201);
+      await context.db
+        .update(s.users)
+        .set(accountChangePatch(change, 'OPERATOR'))
+        .where(eq(s.users.id, f.customer.user.id));
+      const status = change === 'ROLE_CHANGED' ? 403 : 401;
+      const response = await quoteRequest(
+        context,
+        f,
+        'finalize',
+        {},
+        key,
+      ).expect(status);
+      error(
+        response.body,
+        change === 'ROLE_CHANGED' ? 'FORBIDDEN' : 'UNAUTHORIZED',
+      );
+      const [rows] = await context.db
+        .select({ n: count() })
+        .from(s.quoteRevisions)
+        .where(eq(s.quoteRevisions.quoteId, f.quote.id));
+      expect(rows?.n).toBe(1);
+    },
+  );
+
+  it.each(
+    (['IN_REVIEW', 'ACCEPTED', 'REJECTED', 'EXPIRED'] as const).flatMap(
+      (status) =>
+        (['estimate', 'finalize'] as const).map((action) => ({
+          status,
+          action,
+        })),
+    ),
+  )(
+    '$status 견적의 $action 은 상태를 되돌리거나 새 리비전을 만들지 않는다',
+    async ({ status, action }) => {
+      const f = await quoteFixture(context);
+      await measured(context, f.files[0]!);
+      await context.db
+        .update(s.quotes)
+        .set({ status })
+        .where(eq(s.quotes.id, f.quote.id));
+      const expired = status === 'EXPIRED' && action === 'estimate';
+      const response = await quoteRequest(context, f, action).expect(
+        expired ? 410 : 409,
+      );
+      error(response.body, expired ? 'QUOTE_EXPIRED' : 'QUOTE_NOT_EDITABLE');
+      const [rows] = await context.db
+        .select({ n: count() })
+        .from(s.quoteRevisions)
+        .where(eq(s.quoteRevisions.quoteId, f.quote.id));
+      expect(rows?.n).toBe(0);
+    },
+  );
+
+  it.each([
+    {
+      name: '중복 품목 번호',
+      items: [
+        { itemNo: 1, quantity: 1, materialCode: 'STD_GREY', finishCodes: [] },
+        { itemNo: 1, quantity: 1, materialCode: 'STD_GREY', finishCodes: [] },
+      ],
+      code: 'VALIDATION_FAILED',
+    },
+    {
+      name: '다른 품목 번호',
+      items: [
+        { itemNo: 2, quantity: 1, materialCode: 'STD_GREY', finishCodes: [] },
+      ],
+      code: 'VALIDATION_FAILED',
+    },
+    {
+      name: '미지원 재질',
+      items: [
+        { itemNo: 1, quantity: 1, materialCode: 'UNKNOWN', finishCodes: [] },
+      ],
+      code: 'VALIDATION_FAILED',
+    },
+    {
+      name: '미지원 후공정',
+      items: [
+        {
+          itemNo: 1,
+          quantity: 1,
+          materialCode: 'STD_GREY',
+          finishCodes: ['UNKNOWN'],
+        },
+      ],
+      code: 'VALIDATION_FAILED',
+    },
+    {
+      name: '호환 안 되는 후공정',
+      items: [
+        {
+          itemNo: 1,
+          quantity: 1,
+          materialCode: 'HIGH_TEMP',
+          finishCodes: ['PAINTING'],
+        },
+      ],
+      code: 'MATERIAL_FINISH_INCOMPATIBLE',
+    },
+    {
+      name: '미지원 레이어',
+      items: [
+        {
+          itemNo: 1,
+          quantity: 1,
+          materialCode: 'STD_GREY',
+          finishCodes: [],
+          layerHeightMm: 0.07,
+        },
+      ],
+      code: 'VALIDATION_FAILED',
+    },
+  ])(
+    '$name 입력을 거절하며 원래 주문 옵션을 보존한다',
+    async ({ items, code }) => {
+      const f = await quoteFixture(context);
+      await measured(context, f.files[0]!);
+      error(
+        (await quoteRequest(context, f, 'estimate', { items }).expect(400))
+          .body,
+        code,
+      );
+      const [item] = await context.db
+        .select()
+        .from(s.quoteItems)
+        .where(eq(s.quoteItems.quoteId, f.quote.id));
+      expect(item).toMatchObject({
+        quantity: 50,
+        materialCode: 'STD_GREY',
+        finishCodes: [],
+      });
+    },
+  );
+
+  it.each([
+    'quote_revisions',
+    'dfm_results',
+    'rag_matches',
+    'review_tasks',
+    'quotes',
+  ] as const)(
+    '%s 쓰기 실패는 복합 검토·계산 결과를 전부 롤백하고 같은 키 재시도를 허용한다',
+    async (table) => {
+      const f = await quoteFixture(context, 1, { quantity: 100 });
+      await measured(context, f.files[0]!, { wallThicknessP01Mm: '0.3999' });
+      await history();
+      const pool = context.app.get<Pool>(PG_POOL);
+      const key = randomUUID();
+      // 식별자는 고정된 테이블 목록만 사용하며 테스트 전용 DB에서 실행한다.
+      await pool.query(
+        "CREATE FUNCTION quote_matrix_fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture matrix write failure'; END $$",
+      );
+      await pool.query(
+        `CREATE TRIGGER quote_matrix_fail BEFORE ${table === 'quotes' ? 'UPDATE' : 'INSERT'} ON ${table} FOR EACH ROW EXECUTE FUNCTION quote_matrix_fail()`,
+      );
+      try {
+        await quoteRequest(context, f, 'finalize', {}, key).expect(500);
+        const [quote] = await context.db
+          .select()
+          .from(s.quotes)
+          .where(eq(s.quotes.id, f.quote.id));
+        const [revisions] = await context.db
+          .select({ n: count() })
+          .from(s.quoteRevisions)
+          .where(eq(s.quoteRevisions.quoteId, f.quote.id));
+        const [items] = await context.db
+          .select({ n: count() })
+          .from(s.quoteRevisionItems)
+          .where(eq(s.quoteRevisionItems.quoteId, f.quote.id));
+        const [tasks] = await context.db
+          .select({ n: count() })
+          .from(s.reviewTasks)
+          .where(eq(s.reviewTasks.quoteId, f.quote.id));
+        expect(quote).toMatchObject({
+          status: 'DRAFT',
+          currentRevisionNo: null,
+        });
+        expect([revisions?.n, items?.n, tasks?.n]).toEqual([0, 0, 0]);
+      } finally {
+        await pool.query(`DROP TRIGGER quote_matrix_fail ON ${table}`);
+        await pool.query('DROP FUNCTION quote_matrix_fail()');
+      }
+      expect(
+        quoteResult(
+          (await quoteRequest(context, f, 'finalize', {}, key).expect(201))
+            .body,
+        ).status,
+      ).toBe('IN_REVIEW');
+    },
+  );
+
+  it('미리보기는 저장하지 않고 확정·조회·주문 생성으로 이어진다', async () => {
+    const f = await quoteFixture(context);
+    const selected = await measured(context, f.files[0]!);
+    const preview = estimateResult(
+      (await quoteRequest(context, f, 'estimate').expect(200)).body,
+    );
+    expect(preview.reviewRequired).toBe(false);
+    const [none] = await context.db
+      .select({ n: count() })
+      .from(s.quoteRevisions)
+      .where(eq(s.quoteRevisions.quoteId, f.quote.id));
+    expect(none?.n).toBe(0);
+    const result = quoteResult(
+      (await quoteRequest(context, f, 'finalize').expect(201)).body,
+    );
+    expect(result.status).toBe('QUOTED');
+    expect(result.summary).toEqual(preview.summary);
+    expect(result.items[0]?.dfm.checks).toHaveLength(6);
+    const [saved] = await context.db
+      .select()
+      .from(s.quoteRevisionItems)
+      .where(eq(s.quoteRevisionItems.quoteId, f.quote.id));
+    expect(saved?.meshAnalysisId).toBe(selected.analysis.id);
+    const loaded = quoteResult(
+      (
+        await request(context.app.getHttpServer())
+          .get(`/api/v1/quotes/${f.quoteNo}`)
+          .set('Authorization', f.customer.authorization)
+          .expect(200)
+      ).body,
+    );
+    expect(loaded).toEqual(result);
+    expect(loaded.items[0]?.price).not.toHaveProperty('materialCost');
+    await request(context.app.getHttpServer())
+      .post('/api/v1/orders')
+      .set('Authorization', f.customer.authorization)
+      .set('Idempotency-Key', randomUUID())
+      .send({ quoteNo: f.quoteNo, revisionNo: result.revisionNo })
+      .expect(201);
+  });
+
+  it.each(['estimate', 'finalize'] as const)(
+    '분석 미등록·진행 중에는 %s를 대기시킨다',
+    async (action) => {
+      const f = await quoteFixture(context);
+      const response = await quoteRequest(context, f, action).expect(409);
+      error(response.body, 'QUOTE_NOT_READY');
+    },
+  );
+
+  it.each([
+    ['wallThicknessP01Mm', '0.3999', 'IN_REVIEW', 'FAIL'],
+    ['wallThicknessP01Mm', '0.4', 'QUOTED', 'WARN'],
+    ['wallThicknessP01Mm', '0.6', 'QUOTED', 'PASS'],
+    ['minFeatureMm', '0.2999', 'QUOTED', 'WARN'],
+    ['minFeatureMm', '0.3', 'QUOTED', 'PASS'],
+    ['wallThicknessP01Mm', null, 'IN_REVIEW', null],
+    ['minFeatureMm', null, 'IN_REVIEW', null],
+  ] as const)('%s=%s 경계·누락 → %s', async (field, value, status, verdict) => {
+    const f = await quoteFixture(context);
+    await measured(context, f.files[0]!, { [field]: value });
+    const result = quoteResult(
+      (await quoteRequest(context, f, 'finalize').expect(201)).body,
+    );
+    expect(result.status).toBe(status);
+    if (verdict) expect(result.items[0]?.dfm.verdict).toBe(verdict);
+    else
+      expect(result.items[0]).toMatchObject({
+        calcStatus: 'NOT_COMPUTED',
+        price: null,
+      });
+  });
+
+  it('새 부분 성공보다 과거 완전 결과를 선택한다', async () => {
+    const f = await quoteFixture(context);
+    const old = await measured(
+      context,
+      f.files[0]!,
+      {},
+      new Date(Date.now() - 2000),
+    );
+    await measured(context, f.files[0]!, { minFeatureMm: null });
+    const result = quoteResult(
+      (await quoteRequest(context, f, 'finalize').expect(201)).body,
+    );
+    expect(result.status).toBe('QUOTED');
+    const [saved] = await context.db
+      .select()
+      .from(s.quoteRevisionItems)
+      .where(eq(s.quoteRevisionItems.quoteId, f.quote.id));
+    expect(saved?.meshAnalysisId).toBe(old.analysis.id);
+  });
+
+  it('2개 품목 중 1개 실패면 전체 검토, 정상 품목 가격은 보존한다', async () => {
+    const f = await quoteFixture(context, 2);
+    await measured(context, f.files[0]!);
+    await measured(context, f.files[1]!, { wallThicknessP01Mm: null });
+    const result = quoteResult(
+      (await quoteRequest(context, f, 'finalize').expect(201)).body,
+    );
+    expect(result.status).toBe('IN_REVIEW');
+    expect(result.review?.reviewItemNos).toEqual([2]);
+    expect(result.summary.partial).toBe(true);
+    expect(result.items[0]?.price).not.toBeNull();
+    expect(result.items[1]?.price).toBeNull();
+    const task = await reviewTask(f.quote.id);
+    expect(task?.reasons).toContainEqual({
+      code: 'ANALYSIS_FAILED',
+      itemNo: 2,
+    });
+    expect(task?.expectedReplyAt).toBeInstanceOf(Date);
+  });
+
+  it('같은 키는 재생, 다른 본문은 거절하며 다른 키로도 이중 확정하지 않는다', async () => {
+    const f = await quoteFixture(context);
+    await measured(context, f.files[0]!);
+    const key = randomUUID();
+    const first = await quoteRequest(context, f, 'finalize', {}, key).expect(
+      201,
+    );
+    const replay = await quoteRequest(context, f, 'finalize', {}, key).expect(
+      201,
+    );
+    expect(replay.headers['idempotent-replayed']).toBe('true');
+    expect(replay.body).toEqual(first.body);
+    const conflict = await quoteRequest(
+      context,
+      f,
+      'finalize',
+      { requestedDueDate: '2099-01-01' },
+      key,
+    ).expect(409);
+    error(conflict.body, 'IDEMPOTENCY_KEY_REUSED');
+    error(
+      (await quoteRequest(context, f, 'finalize', {}, randomUUID()).expect(409))
+        .body,
+      'QUOTE_NOT_EDITABLE',
+    );
+    const [rows] = await context.db
+      .select({ n: count() })
+      .from(s.quoteRevisions)
+      .where(eq(s.quoteRevisions.quoteId, f.quote.id));
+    expect(rows?.n).toBe(1);
+  });
+
+  it('다른 키로 동시 확정해도 리비전은 한 개만 만든다', async () => {
+    const f = await quoteFixture(context);
+    await measured(context, f.files[0]!);
+    const results = await Promise.all([
+      quoteRequest(context, f, 'finalize', {}, randomUUID()),
+      quoteRequest(context, f, 'finalize', {}, randomUUID()),
+    ]);
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+  });
+
+  it('다른 고객의 견적과 직원의 확정 요청은 거절한다', async () => {
+    const f = await quoteFixture(context);
+    const other = await registerAndLogin(context);
+    const denied = await request(context.app.getHttpServer())
+      .post(`/api/v1/quotes/${f.quoteNo}/finalize`)
+      .set('Authorization', other.authorization)
+      .send({})
+      .expect(404);
+    error(denied.body, 'NOT_FOUND');
+    const staff = await registerAndLogin(context, 'OPERATOR');
+    await request(context.app.getHttpServer())
+      .post(`/api/v1/quotes/${f.quoteNo}/finalize`)
+      .set('Authorization', staff.authorization)
+      .send({})
+      .expect(403);
+  });
+
+  it.each([0, 10001, 1.5])('수량 %s는 400으로 거절한다', async (quantity) => {
+    const f = await quoteFixture(context);
+    await measured(context, f.files[0]!);
+    error(
+      (
+        await quoteRequest(context, f, 'estimate', {
+          items: [
+            { itemNo: 1, quantity, materialCode: 'STD_GREY', finishCodes: [] },
+          ],
+        }).expect(400)
+      ).body,
+      'VALIDATION_FAILED',
+    );
+  });
+
+  it('옵션 미리보기는 원래 옵션을 바꾸지 않는다', async () => {
+    const f = await quoteFixture(context);
+    await measured(context, f.files[0]!);
+    const result = estimateResult(
+      (
+        await quoteRequest(context, f, 'estimate', {
+          items: [
+            {
+              itemNo: 1,
+              quantity: 99,
+              materialCode: 'STD_GREY',
+              finishCodes: [],
+            },
+          ],
+        }).expect(200)
+      ).body,
+    );
+    expect(result.items[0]?.options.quantity).toBe(99);
+    const [item] = await context.db
+      .select()
+      .from(s.quoteItems)
+      .where(eq(s.quoteItems.quoteId, f.quote.id));
+    expect(item?.quantity).toBe(50);
+  });
+
+  it('수량 100개는 검토하고 최소 주문 미달은 견적은 제공한다', async () => {
+    const f = await quoteFixture(context, 1, { quantity: 100 });
+    await measured(context, f.files[0]!);
+    expect(
+      quoteResult((await quoteRequest(context, f, 'finalize').expect(201)).body)
+        .status,
+    ).toBe('IN_REVIEW');
+    const small = await quoteFixture(context, 1, { quantity: 1 });
+    await measured(context, small.files[0]!);
+    const result = quoteResult(
+      (await quoteRequest(context, small, 'finalize').expect(201)).body,
+    );
+    expect(result.status).toBe('QUOTED');
+    expect(result.summary.minimumOrderMet).toBe(false);
+  });
+
+  it('실제 pgvector 검색과 두 보정계수·불량 제외 근거를 저장한다', async () => {
+    const normal = await history();
+    const defect = await history({ defect: true, actualPrintSeconds: 900 });
+    await history({ materialCode: 'CLEAR', actualPrintSeconds: 9999 });
+    const f = await quoteFixture(context);
+    await measured(context, f.files[0]!);
+    const result = quoteResult(
+      (await quoteRequest(context, f, 'finalize').expect(201)).body,
+    );
+    expect(result.status).toBe('QUOTED');
+    const [item] = await context.db
+      .select()
+      .from(s.quoteRevisionItems)
+      .where(eq(s.quoteRevisionItems.quoteId, f.quote.id));
+    expect(item).toMatchObject({
+      ragTimeFactor: '1.2000',
+      ragMaterialFactor: '1.1000',
+    });
+    const matches = await context.db
+      .select()
+      .from(s.ragMatches)
+      .where(eq(s.ragMatches.quoteRevisionItemId, item!.id));
+    expect(matches).toHaveLength(2);
+    expect(matches.find((m) => m.printHistoryId === normal.id)?.excluded).toBe(
+      false,
+    );
+    expect(matches.find((m) => m.printHistoryId === defect.id)?.excluded).toBe(
+      true,
+    );
+    const staff = await registerAndLogin(context, 'OPERATOR');
+    const detail = quoteResult(
+      (
+        await request(context.app.getHttpServer())
+          .get(`/api/v1/quotes/${f.quoteNo}`)
+          .set('Authorization', staff.authorization)
+          .expect(200)
+      ).body,
+    );
+    expect(detail.items[0]?.price?.ragTimeFactor).toBe(1.2);
+    expect(result.items[0]?.price).not.toHaveProperty('ragTimeFactor');
+  });
+
+  it.each([80, 150])(
+    'RAG 시간계수 경계 %s/100은 검토한다',
+    async (actualPrintSeconds) => {
+      await history({ actualPrintSeconds });
+      const f = await quoteFixture(context);
+      await measured(context, f.files[0]!);
+      const result = quoteResult(
+        (await quoteRequest(context, f, 'finalize').expect(201)).body,
+      );
+      expect(result.status).toBe('IN_REVIEW');
+      const task = await reviewTask(f.quote.id);
+      expect(task?.reasons).toContainEqual({ code: 'RAG_BOUNDARY', itemNo: 1 });
+    },
+  );
+
+  it('같은 재질 이력은 있지만 다른 버전·차원뿐이면 검색 불가로 검토한다', async () => {
+    await history({ embeddingVersion: 'old-version' });
+    await history({ embedding: [1, 0, 0] });
+    const f = await quoteFixture(context);
+    await measured(context, f.files[0]!);
+    const result = quoteResult(
+      (await quoteRequest(context, f, 'finalize').expect(201)).body,
+    );
+    expect(result.status).toBe('IN_REVIEW');
+    const task = await reviewTask(f.quote.id);
+    expect(task?.reasons).toContainEqual({
+      code: 'RAG_UNAVAILABLE',
+      itemNo: 1,
+    });
+  });
+
+  it('누락 임베딩은 잠금 밖에서 생성하고 버전이 맞는 결과만 쓴다', async () => {
+    await history();
+    const f = await quoteFixture(context);
+    await measured(context, f.files[0]!, {
+      embedding: null,
+      embeddingVersion: null,
+    });
+    const result = quoteResult(
+      (await quoteRequest(context, f, 'finalize').expect(201)).body,
+    );
+    expect(provider.embedShape).toHaveBeenCalledTimes(1);
+    expect(result.status).toBe('QUOTED');
+  });
+
+  it('임베딩 생성 실패도 이력 없음으로 바꾸지 않는다', async () => {
+    await history();
+    const f = await quoteFixture(context);
+    await measured(context, f.files[0]!, {
+      embedding: null,
+      embeddingVersion: null,
+    });
+    provider.embedShape.mockRejectedValueOnce(
+      new Error('fixture-only failure'),
+    );
+    const result = quoteResult(
+      (await quoteRequest(context, f, 'finalize').expect(201)).body,
+    );
+    expect(result.status).toBe('IN_REVIEW');
+  });
+
+  it('잘못된 회전 방향도 500 대신 검토로 보낸다', async () => {
+    const f = await quoteFixture(context);
+    await measured(context, f.files[0]!, {
+      orientations: [
+        {
+          code: 'UNKNOWN',
+          bboxMm: { x: 40, y: 20, z: 30 },
+          overhangRatio: 0.1,
+        },
+      ],
+    });
+    const result = quoteResult(
+      (await quoteRequest(context, f, 'finalize').expect(201)).body,
+    );
+    expect(result.status).toBe('IN_REVIEW');
+    expect(result.items[0]?.calcStatus).toBe('NOT_COMPUTED');
+  });
+
+  it('부분 측정 결과로 임베딩을 생성하지 않는다', async () => {
+    const f = await quoteFixture(context);
+    await measured(context, f.files[0]!, {
+      wallThicknessP01Mm: null,
+      embedding: null,
+      embeddingVersion: null,
+    });
+    const result = quoteResult(
+      (await quoteRequest(context, f, 'finalize').expect(201)).body,
+    );
+    expect(result.status).toBe('IN_REVIEW');
+    expect(provider.embedShape).not.toHaveBeenCalled();
+  });
+
+  it('분석 대기는 미확정 옵션보다 먼저 안내하고 완료 후에는 필수 입력을 검증한다', async () => {
+    const f = await quoteFixture(context, 1, { quantity: null });
+    error(
+      (await quoteRequest(context, f, 'finalize').expect(409)).body,
+      'QUOTE_NOT_READY',
+    );
+    await measured(context, f.files[0]!);
+    error(
+      (await quoteRequest(context, f, 'finalize').expect(400)).body,
+      'VALIDATION_FAILED',
+    );
+  });
+
+  it('유효하지 않은 파일은 다른 품목의 분석 대기보다 먼저 거절한다', async () => {
+    const f = await quoteFixture(context, 2);
+    await context.db
+      .update(s.uploadedFiles)
+      .set({ status: 'INVALID' })
+      .where(eq(s.uploadedFiles.id, f.files[1]!.id));
+    error(
+      (await quoteRequest(context, f, 'finalize').expect(422)).body,
+      'FILE_INVALID',
+    );
+  });
+
+  it.each([
+    [{ status: 'UPLOADING' as const, storageKey: null }, 409, 'FILE_NOT_READY'],
+    [
+      { status: 'INVALID' as const, deletedAt: new Date() },
+      410,
+      'FILE_DELETED',
+    ],
+  ] as const)(
+    '파일 상태가 겹치면 기존 오류 우선순위를 지킨다: %s',
+    async (patch, status, code) => {
+      const f = await quoteFixture(context);
+      await context.db
+        .update(s.uploadedFiles)
+        .set(patch)
+        .where(eq(s.uploadedFiles.id, f.files[0]!.id));
+      error(
+        (await quoteRequest(context, f, 'finalize').expect(status)).body,
+        code,
+      );
+    },
+  );
+
+  it('운영자 수동 가격은 미계산 상태여도 표시하고 금액 미정으로 분류하지 않는다', async () => {
+    const f = await quoteFixture(context);
+    await measured(context, f.files[0]!);
+    const initial = quoteResult(
+      (await quoteRequest(context, f, 'finalize').expect(201)).body,
+    );
+    // 132번 조정 API 구현과 별개로, 이미 저장된 MANUAL 스냅샷의 조회 계약을 검증한다.
+    await context.db
+      .update(s.quoteRevisionItems)
+      .set({
+        calcStatus: 'NOT_COMPUTED',
+        pricingSource: 'MANUAL',
+        materialCostKrw: null,
+        machineCostKrw: null,
+        finishCostKrw: null,
+        costKrw: null,
+        marginKrw: null,
+        marginRate: null,
+      })
+      .where(eq(s.quoteRevisionItems.quoteId, f.quote.id));
+    const loaded = quoteResult(
+      (
+        await request(context.app.getHttpServer())
+          .get(`/api/v1/quotes/${f.quoteNo}`)
+          .set('Authorization', f.customer.authorization)
+          .expect(200)
+      ).body,
+    );
+    expect(loaded.items[0]?.price).toEqual(initial.items[0]?.price);
+    expect(loaded.items[0]?.calcStatus).toBe('NOT_COMPUTED');
+    expect(loaded.items[0]?.pricingSource).toBe('MANUAL');
+    expect(loaded.summary.partial).toBe(false);
+    expect(loaded.summary.minimumOrderMet).toBe(
+      initial.summary.minimumOrderMet,
+    );
+  });
+
+  it('승인된 견적의 미리보기에서는 이전 AI 검토 표시를 다시 적용하지 않는다', async () => {
+    const f = await quoteFixture(context);
+    await measured(context, f.files[0]!);
+    await quoteRequest(context, f, 'finalize').expect(201);
+    await context.db
+      .update(s.quotes)
+      .set({ needsReview: true, requestText: '총기' })
+      .where(eq(s.quotes.id, f.quote.id));
+    const result = estimateResult(
+      (await quoteRequest(context, f, 'estimate').expect(200)).body,
+    );
+    expect(result.reviewRequired).toBe(false);
+  });
+
+  it('RAG SQL 실패도 업무 트랜잭션을 중단시키지 않고 검토로 저장한다', async () => {
+    const f = await quoteFixture(context);
+    await measured(context, f.files[0]!);
+    const pool = context.app.get<Pool>(PG_POOL);
+    await pool.query(
+      'ALTER TABLE print_history RENAME TO quote_test_hidden_history',
+    );
+    try {
+      const result = quoteResult(
+        (await quoteRequest(context, f, 'finalize').expect(201)).body,
+      );
+      expect(result.status).toBe('IN_REVIEW');
+      const task = await reviewTask(f.quote.id);
+      expect(task?.reasons).toContainEqual({
+        code: 'RAG_UNAVAILABLE',
+        itemNo: 1,
+      });
+    } finally {
+      await pool.query(
+        'ALTER TABLE quote_test_hidden_history RENAME TO print_history',
+      );
+    }
+  });
+
+  it.each(['FAILED', 'NOT_RUN', 'NONE_DETECTED'] as const)(
+    '검증되지 않은 %s는 자동 견적으로 통과시키지 않는다',
+    async (state) => {
+      const f = await quoteFixture(context);
+      await measured(context, f.files[0]!, {
+        minFeatureMm: null,
+        measurementStatus: {
+          schemaVersion: 1,
+          minFeatureMm: {
+            state,
+            method: null,
+            reasonCode: 'NOT_VERIFIED',
+            evidence: null,
+          },
+        },
+      });
+      const result = quoteResult(
+        (await quoteRequest(context, f, 'finalize').expect(201)).body,
+      );
+      expect(result.status).toBe('IN_REVIEW');
+      expect(result.items[0]?.calcStatus).toBe('NOT_COMPUTED');
+    },
+  );
+
+  it('수리 실패 시 가격은 없지만 알려진 DFM FAIL과 위험 키워드를 함께 보존한다', async () => {
+    const f = await quoteFixture(context);
+    await context.db
+      .update(s.quotes)
+      .set({ requestText: '총기 부품 제작' })
+      .where(eq(s.quotes.id, f.quote.id));
+    await measured(context, f.files[0]!, {
+      repairStatus: 'FAILED',
+      volumeMm3: null,
+    });
+    const result = quoteResult(
+      (await quoteRequest(context, f, 'finalize').expect(201)).body,
+    );
+    expect(result.items[0]).toMatchObject({
+      calcStatus: 'NOT_COMPUTED',
+      price: null,
+    });
+    expect(result.items[0]?.dfm.checks).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ ruleCode: 'MESH_ERROR', verdict: 'FAIL' }),
+      ]),
+    );
+    const task = await reviewTask(f.quote.id);
+    expect(task?.reasons).toEqual(
+      expect.arrayContaining([
+        { code: 'DFM_FAIL', itemNo: 1 },
+        { code: 'ANALYSIS_FAILED', itemNo: 1 },
+        { code: 'PROHIBITED_KEYWORD' },
+      ]),
+    );
+  });
+
+  it('되물음 미확정은 옵션 미완성 상태로 검토에 저장한다', async () => {
+    const f = await quoteFixture(context, 1, { quantity: null });
+    await measured(context, f.files[0]!);
+    await context.db
+      .update(s.quotes)
+      .set({ needsReview: true })
+      .where(eq(s.quotes.id, f.quote.id));
+    const result = quoteResult(
+      (await quoteRequest(context, f, 'finalize').expect(201)).body,
+    );
+    expect(result.status).toBe('IN_REVIEW');
+    expect(result.items[0]?.price).toBeNull();
+  });
+
+  it('비회원 검토는 로그인 요구 후 아무 리비전도 남기지 않는다', async () => {
+    const f = await quoteFixture(context, 1, { quantity: 100 });
+    await measured(context, f.files[0]!);
+    const guestId = randomUUID();
+    const token = randomUUID();
+    await context.db.insert(s.guestSessions).values({
+      id: guestId,
+      tokenHash: sha256Hex(token),
+      expiresAt: new Date(Date.now() + 86400000),
+    });
+    await context.db.transaction(async (tx) => {
+      await tx
+        .update(s.uploadedFiles)
+        .set({ ownerId: null, guestSessionId: guestId })
+        .where(eq(s.uploadedFiles.id, f.files[0]!.id));
+      await tx
+        .update(s.quotes)
+        .set({ customerId: null, guestSessionId: guestId })
+        .where(eq(s.quotes.id, f.quote.id));
+    });
+    const response = await request(context.app.getHttpServer())
+      .post(`/api/v1/quotes/${f.quoteNo}/finalize`)
+      .set('Cookie', `orinu_guest=${token}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({})
+      .expect(401);
+    error(response.body, 'LOGIN_REQUIRED');
+    const [rows] = await context.db
+      .select({ n: count() })
+      .from(s.quoteRevisions)
+      .where(eq(s.quoteRevisions.quoteId, f.quote.id));
+    expect(rows?.n).toBe(0);
+  });
+
+  it('리비전 품목 저장 실패 시 전체 롤백하고 같은 키 재시도로 복구한다', async () => {
+    const f = await quoteFixture(context);
+    await measured(context, f.files[0]!);
+    const pool = context.app.get<Pool>(PG_POOL);
+    await pool.query(
+      "CREATE FUNCTION quote_test_fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.quote_id::text = TG_ARGV[0] THEN RAISE EXCEPTION 'fixture write failure'; END IF; RETURN NEW; END $$",
+    );
+    // 트리거 인자는 테스트 UUID만 사용한다. 외부 요청·사용자 입력을 SQL 식별자로 넣지 않는다.
+    await pool.query(
+      `CREATE TRIGGER quote_test_fail BEFORE INSERT ON quote_revision_items FOR EACH ROW EXECUTE FUNCTION quote_test_fail('${f.quote.id}')`,
+    );
+    const key = randomUUID();
+    try {
+      await quoteRequest(context, f, 'finalize', {}, key).expect(500);
+      const [rows] = await context.db
+        .select({ n: count() })
+        .from(s.quoteRevisions)
+        .where(eq(s.quoteRevisions.quoteId, f.quote.id));
+      const [quote] = await context.db
+        .select()
+        .from(s.quotes)
+        .where(eq(s.quotes.id, f.quote.id));
+      expect(rows?.n).toBe(0);
+      expect(quote?.status).toBe('DRAFT');
+    } finally {
+      await pool.query('DROP TRIGGER quote_test_fail ON quote_revision_items');
+      await pool.query('DROP FUNCTION quote_test_fail()');
+    }
+    expect(
+      quoteResult(
+        (await quoteRequest(context, f, 'finalize', {}, key).expect(201)).body,
+      ).status,
+    ).toBe('QUOTED');
+  });
+});

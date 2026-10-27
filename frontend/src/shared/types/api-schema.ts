@@ -517,24 +517,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/v1/quotes/{quoteNo}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** 저장된 견적 접수 옵션 조회 (가격·DFM 상세는 후속 모듈) */
-    get: operations['QuoteIntakeController_get'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    /** 접수 메모·공통 납기 수정 (사양서 교체는 F1-04에서 연결) */
-    patch: operations['QuoteIntakeController_patchCommon'];
-    trace?: never;
-  };
   '/api/v1/quotes/{quoteNo}/items': {
     parameters: {
       query?: never;
@@ -567,6 +549,24 @@ export interface paths {
     patch: operations['QuoteIntakeController_patch'];
     trace?: never;
   };
+  '/api/v1/quotes/{quoteNo}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** 접수 옵션 또는 현재 확정 리비전의 가격·DFM 조회 */
+    get: operations['QuotesController_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** 접수 메모·공통 납기 수정 (사양서 교체는 F1-04에서 연결) */
+    patch: operations['QuoteIntakeController_patchCommon'];
+    trace?: never;
+  };
   '/api/v1/quotes/{quoteNo}/interpret': {
     parameters: {
       query?: never;
@@ -578,6 +578,40 @@ export interface paths {
     put?: never;
     /** AI 제안만 반환. 고객 PATCH 전에는 품목 옵션을 저장하지 않음 */
     post: operations['QuoteIntakeController_interpret'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/quotes/{quoteNo}/estimate': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** DFM·RAG·현재 정책으로 전체 견적 미리보기 (리비전 저장 없음) */
+    post: operations['QuotesController_estimate'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/quotes/{quoteNo}/finalize': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** 견적 확정·리비전 저장 또는 운영자 검토 분기 */
+    post: operations['QuotesController_finalize'];
     delete?: never;
     options?: never;
     head?: never;
@@ -5557,106 +5591,6 @@ export interface operations {
       };
     };
   };
-  QuoteIntakeController_get: {
-    parameters: {
-      query?: never;
-      header?: {
-        /** @description 비회원 세션 사용 시 XMLHttpRequest 필수 */
-        'X-Requested-With'?: string;
-      };
-      path: {
-        quoteNo: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': {
-            quoteNo: string;
-            status: string;
-            requestText: string | null;
-            customerNote: string | null;
-            /** Format: date */
-            requestedDueDate: string | null;
-            needsReview: boolean;
-            baseVersion: string;
-            items: {
-              itemNo: number;
-              file: {
-                fileId: string;
-                name: string;
-              };
-              options: {
-                materialCode: string | null;
-                quantity: number | null;
-                finishCodes: string[];
-                layerHeightMm: number | null;
-              };
-            }[];
-          };
-        };
-      };
-    };
-  };
-  QuoteIntakeController_patchCommon: {
-    parameters: {
-      query?: never;
-      header?: {
-        /** @description 비회원 세션 사용 시 XMLHttpRequest 필수 */
-        'X-Requested-With'?: string;
-      };
-      path: {
-        quoteNo: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': {
-          customerNote?: string | null;
-          /** Format: date */
-          requestedDueDate?: string | null;
-        };
-      };
-    };
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': {
-            quoteNo: string;
-            status: string;
-            requestText: string | null;
-            customerNote: string | null;
-            /** Format: date */
-            requestedDueDate: string | null;
-            needsReview: boolean;
-            baseVersion: string;
-            items: {
-              itemNo: number;
-              file: {
-                fileId: string;
-                name: string;
-              };
-              options: {
-                materialCode: string | null;
-                quantity: number | null;
-                finishCodes: string[];
-                layerHeightMm: number | null;
-              };
-            }[];
-          };
-        };
-      };
-    };
-  };
   QuoteIntakeController_add: {
     parameters: {
       query?: never;
@@ -5717,6 +5651,258 @@ export interface operations {
           layerHeightMm?: number | null;
           requestedMaterialText?: string | null;
           requestedFinishText?: string | null;
+        };
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            quoteNo: string;
+            status: string;
+            requestText: string | null;
+            customerNote: string | null;
+            /** Format: date */
+            requestedDueDate: string | null;
+            needsReview: boolean;
+            baseVersion: string;
+            items: {
+              itemNo: number;
+              file: {
+                fileId: string;
+                name: string;
+              };
+              options: {
+                materialCode: string | null;
+                quantity: number | null;
+                finishCodes: string[];
+                layerHeightMm: number | null;
+              };
+            }[];
+          };
+        };
+      };
+    };
+  };
+  QuotesController_get: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description 비회원 세션은 XMLHttpRequest 필수 */
+        'X-Requested-With'?: string;
+      };
+      path: {
+        quoteNo: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json':
+            | {
+                quoteNo: string;
+                status: string;
+                requestText: string | null;
+                customerNote: string | null;
+                /** Format: date */
+                requestedDueDate: string | null;
+                needsReview: boolean;
+                baseVersion: string;
+                items: {
+                  itemNo: number;
+                  file: {
+                    fileId: string;
+                    name: string;
+                  };
+                  options: {
+                    materialCode: string | null;
+                    quantity: number | null;
+                    finishCodes: string[];
+                    layerHeightMm: number | null;
+                  };
+                }[];
+              }
+            | {
+                quoteNo: string;
+                /** @enum {string} */
+                status:
+                  | 'DRAFT'
+                  | 'IN_REVIEW'
+                  | 'QUOTED'
+                  | 'ACCEPTED'
+                  | 'REJECTED'
+                  | 'EXPIRED';
+                /** @enum {string} */
+                currency: 'KRW';
+                requestText: string | null;
+                customerNote: string | null;
+                /** Format: date */
+                requestedDueDate: string | null;
+                /** Format: date-time */
+                expiresAt: string | null;
+                revisionNo: number;
+                items: {
+                  itemNo: number;
+                  file: {
+                    fileId: string;
+                    name: string | null;
+                  };
+                  analysis: {
+                    /** @enum {string|null} */
+                    status:
+                      | 'QUEUED'
+                      | 'RUNNING'
+                      | 'SUCCEEDED'
+                      | 'FAILED'
+                      | null;
+                  };
+                  /** @enum {string} */
+                  calcStatus: 'COMPUTED' | 'NOT_COMPUTED';
+                  /** @enum {string|null} */
+                  pricingSource: 'ENGINE' | 'MANUAL' | null;
+                  options: {
+                    materialCode: string | null;
+                    quantity: number | null;
+                    finishCodes: string[];
+                    layerHeightMm: number | null;
+                    /** @enum {string|null} */
+                    orientation: 'ORIGINAL' | 'X_UP' | 'Y_UP' | null;
+                  };
+                  price: {
+                    unitPrice: number;
+                    quantityDiscountRate: number;
+                    lineFixedCost: number;
+                    lineTotal: number;
+                    materialCost?: number | null;
+                    machineCost?: number | null;
+                    finishCost?: number | null;
+                    ragTimeFactor?: number | null;
+                    ragMaterialFactor?: number | null;
+                    cost?: number | null;
+                    marginRate?: number | null;
+                    margin?: number | null;
+                  } | null;
+                  leadTimeBusinessDays: number | null;
+                  dfm: {
+                    /** @enum {string|null} */
+                    verdict: 'PASS' | 'WARN' | 'FAIL' | null;
+                    checks: {
+                      /** @enum {string} */
+                      ruleCode:
+                        | 'BUILD_VOLUME'
+                        | 'MESH_ERROR'
+                        | 'MIN_WALL'
+                        | 'MIN_FEATURE'
+                        | 'OVERHANG'
+                        | 'ENCLOSED_CAVITY';
+                      /** @enum {string} */
+                      verdict: 'PASS' | 'WARN' | 'FAIL';
+                      measured: number | null;
+                      threshold: number | null;
+                      explanation: string;
+                    }[];
+                  };
+                }[];
+                summary: {
+                  itemsTotal: number;
+                  total: number;
+                  vat: number;
+                  totalWithVat: number;
+                  minimumOrderMet: boolean;
+                  shortfallKrw: number;
+                  leadTimeBusinessDays: number | null;
+                  /** Format: date */
+                  expectedDueDate: string | null;
+                  partial: boolean;
+                };
+                review: {
+                  message: string;
+                  /** Format: date-time */
+                  expectedReplyAt: string | null;
+                  reviewItemNos: number[];
+                } | null;
+              };
+        };
+      };
+      /** @description UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  QuoteIntakeController_patchCommon: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description 비회원 세션 사용 시 XMLHttpRequest 필수 */
+        'X-Requested-With'?: string;
+      };
+      path: {
+        quoteNo: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          customerNote?: string | null;
+          /** Format: date */
+          requestedDueDate?: string | null;
         };
       };
     };
@@ -5850,6 +6036,530 @@ export interface operations {
             stale?: boolean;
             roundLimitReached?: boolean;
             specUnreviewed: boolean;
+          };
+        };
+      };
+    };
+  };
+  QuotesController_estimate: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description 비회원 세션은 XMLHttpRequest 필수 */
+        'X-Requested-With'?: string;
+      };
+      path: {
+        quoteNo: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          items?: {
+            itemNo: number;
+            materialCode: string;
+            quantity: number;
+            finishCodes: string[];
+            layerHeightMm?: number;
+          }[];
+          /** Format: date */
+          requestedDueDate?: string | null;
+        };
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @enum {string} */
+            currency: 'KRW';
+            items: {
+              itemNo: number;
+              file: {
+                fileId: string;
+                name: string | null;
+              };
+              analysis: {
+                /** @enum {string|null} */
+                status: 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED' | null;
+              };
+              /** @enum {string} */
+              calcStatus: 'COMPUTED' | 'NOT_COMPUTED';
+              /** @enum {string|null} */
+              pricingSource: 'ENGINE' | 'MANUAL' | null;
+              options: {
+                materialCode: string | null;
+                quantity: number | null;
+                finishCodes: string[];
+                layerHeightMm: number | null;
+                /** @enum {string|null} */
+                orientation: 'ORIGINAL' | 'X_UP' | 'Y_UP' | null;
+              };
+              price: {
+                unitPrice: number;
+                quantityDiscountRate: number;
+                lineFixedCost: number;
+                lineTotal: number;
+                materialCost?: number | null;
+                machineCost?: number | null;
+                finishCost?: number | null;
+                ragTimeFactor?: number | null;
+                ragMaterialFactor?: number | null;
+                cost?: number | null;
+                marginRate?: number | null;
+                margin?: number | null;
+              } | null;
+              leadTimeBusinessDays: number | null;
+              dfm: {
+                /** @enum {string|null} */
+                verdict: 'PASS' | 'WARN' | 'FAIL' | null;
+                checks: {
+                  /** @enum {string} */
+                  ruleCode:
+                    | 'BUILD_VOLUME'
+                    | 'MESH_ERROR'
+                    | 'MIN_WALL'
+                    | 'MIN_FEATURE'
+                    | 'OVERHANG'
+                    | 'ENCLOSED_CAVITY';
+                  /** @enum {string} */
+                  verdict: 'PASS' | 'WARN' | 'FAIL';
+                  measured: number | null;
+                  threshold: number | null;
+                  explanation: string;
+                }[];
+              };
+            }[];
+            summary: {
+              itemsTotal: number;
+              total: number;
+              vat: number;
+              totalWithVat: number;
+              minimumOrderMet: boolean;
+              shortfallKrw: number;
+              leadTimeBusinessDays: number | null;
+              /** Format: date */
+              expectedDueDate: string | null;
+              partial: boolean;
+            };
+            reviewRequired: boolean;
+            reviewItemNos: number[];
+            reviewNotice: string | null;
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED · MATERIAL_FINISH_INCOMPATIBLE */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description QUOTE_NOT_READY · QUOTE_NOT_EDITABLE · FILE_NOT_READY */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description QUOTE_EXPIRED · FILE_DELETED */
+      410: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FILE_INVALID */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description RATE_LIMITED */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description POLICY_UNAVAILABLE */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  QuotesController_finalize: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description 비회원 세션은 XMLHttpRequest 필수 */
+        'X-Requested-With'?: string;
+        'Idempotency-Key'?: string;
+      };
+      path: {
+        quoteNo: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** Format: date */
+          requestedDueDate?: string | null;
+        };
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          /** @description 같은 키 재요청의 최초 응답 재생 */
+          'Idempotent-Replayed'?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            quoteNo: string;
+            /** @enum {string} */
+            status: 'QUOTED' | 'IN_REVIEW';
+            /** @enum {string} */
+            currency: 'KRW';
+            requestText: string | null;
+            customerNote: string | null;
+            /** Format: date */
+            requestedDueDate: string | null;
+            /** Format: date-time */
+            expiresAt: string | null;
+            revisionNo: number;
+            items: {
+              itemNo: number;
+              file: {
+                fileId: string;
+                name: string | null;
+              };
+              analysis: {
+                /** @enum {string|null} */
+                status: 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED' | null;
+              };
+              /** @enum {string} */
+              calcStatus: 'COMPUTED' | 'NOT_COMPUTED';
+              /** @enum {string|null} */
+              pricingSource: 'ENGINE' | 'MANUAL' | null;
+              options: {
+                materialCode: string | null;
+                quantity: number | null;
+                finishCodes: string[];
+                layerHeightMm: number | null;
+                /** @enum {string|null} */
+                orientation: 'ORIGINAL' | 'X_UP' | 'Y_UP' | null;
+              };
+              price: {
+                unitPrice: number;
+                quantityDiscountRate: number;
+                lineFixedCost: number;
+                lineTotal: number;
+                materialCost?: number | null;
+                machineCost?: number | null;
+                finishCost?: number | null;
+                ragTimeFactor?: number | null;
+                ragMaterialFactor?: number | null;
+                cost?: number | null;
+                marginRate?: number | null;
+                margin?: number | null;
+              } | null;
+              leadTimeBusinessDays: number | null;
+              dfm: {
+                /** @enum {string|null} */
+                verdict: 'PASS' | 'WARN' | 'FAIL' | null;
+                checks: {
+                  /** @enum {string} */
+                  ruleCode:
+                    | 'BUILD_VOLUME'
+                    | 'MESH_ERROR'
+                    | 'MIN_WALL'
+                    | 'MIN_FEATURE'
+                    | 'OVERHANG'
+                    | 'ENCLOSED_CAVITY';
+                  /** @enum {string} */
+                  verdict: 'PASS' | 'WARN' | 'FAIL';
+                  measured: number | null;
+                  threshold: number | null;
+                  explanation: string;
+                }[];
+              };
+            }[];
+            summary: {
+              itemsTotal: number;
+              total: number;
+              vat: number;
+              totalWithVat: number;
+              minimumOrderMet: boolean;
+              shortfallKrw: number;
+              leadTimeBusinessDays: number | null;
+              /** Format: date */
+              expectedDueDate: string | null;
+              partial: boolean;
+            };
+            review: {
+              message: string;
+              /** Format: date-time */
+              expectedReplyAt: string | null;
+              reviewItemNos: number[];
+            } | null;
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED · MATERIAL_FINISH_INCOMPATIBLE */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description UNAUTHORIZED · LOGIN_REQUIRED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description QUOTE_NOT_READY · QUOTE_NOT_EDITABLE · IDEMPOTENCY_KEY_REUSED · IDEMPOTENCY_KEY_IN_PROGRESS */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FILE_DELETED */
+      410: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FILE_INVALID */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description POLICY_UNAVAILABLE */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
           };
         };
       };

@@ -16,6 +16,6 @@ import { QuoteIntakeService } from './quote-intake.service';
     QuoteIntakeService,
     { provide: IntakeProvider, useClass: QwenIntakeProvider },
   ],
-  exports: [AiIntakeService],
+  exports: [AiIntakeService, IntakeAuthentication, QuoteIntakeService],
 })
 export class AiIntakeModule {}

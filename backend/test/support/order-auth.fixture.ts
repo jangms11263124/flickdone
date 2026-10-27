@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
+import type { TestingModuleBuilder } from '@nestjs/testing';
 import { and, eq } from 'drizzle-orm';
 import type { Pool } from 'pg';
 import request from 'supertest';
@@ -25,7 +26,9 @@ export type OrderLogin = Awaited<ReturnType<typeof registerAndLogin>>;
 export type AuthenticatedOrder = Awaited<ReturnType<typeof authenticatedOrder>>;
 
 /** 환경변수만 일회용 DB로 바꾼다. 인증·DB provider와 앱 구성을 대체하지 않는다. */
-export async function createOrderAuthHarness() {
+export async function createOrderAuthHarness(
+  configure?: (builder: TestingModuleBuilder) => TestingModuleBuilder,
+) {
   const previousUrl = process.env.DATABASE_URL;
   const database = await createLocalTestDatabase();
   let app: INestApplication<App> | undefined;
@@ -54,9 +57,10 @@ export async function createOrderAuthHarness() {
     const { AppModule } = jest.requireActual<
       typeof import('../../src/app.module.js')
     >('../../src/app.module.js');
-    const module = await Test.createTestingModule({
+    const builder = Test.createTestingModule({
       imports: [AppModule],
-    }).compile();
+    });
+    const module = await (configure ? configure(builder) : builder).compile();
     app = module.createNestApplication<INestApplication<App>>();
     configureHttp(app);
     await app.init();

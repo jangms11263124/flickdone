@@ -1,0 +1,482 @@
+import { createHash } from 'node:crypto';
+import { Inject, Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { and, eq, inArray } from 'drizzle-orm';
+import type { Request } from 'express';
+import { QuoteIntakeService } from '../ai/quote-intake.service';
+import { RateLimitService } from '../auth/rate-limit.service';
+import { ApiError } from '../common/api-error';
+import { IdempotencyService, type Tx } from '../common/idempotency.service';
+import { parseBody } from '../common/validation';
+import { DRIZZLE, type Db } from '../db/drizzle.module';
+import * as s from '../db/schema';
+import type { PolicySnapshot } from '../policy/policy.schema';
+import { QuoteAccess, type QuoteActor } from './quote-access';
+import {
+  selectQuoteAnalysis,
+  type QuoteItem,
+  type ModelFile,
+} from './quote-analysis';
+import {
+  calculateQuoteResult,
+  REVIEW_NOTICE,
+  validateQuoteOptions,
+  type CalculationItem,
+  type ReviewReason,
+} from './quote-calculation';
+import { QuoteRagService } from './quote-rag.service';
+import {
+  analysisCandidates,
+  assertEditable,
+  activeQuotePolicy,
+  dateOnly,
+  quoteClock,
+  quoteFiles,
+  quoteItems,
+  type QuoteRow,
+} from './quote.repository';
+import {
+  estimateSchema,
+  finalizeSchema,
+  type EstimateCommand,
+} from './quote.schema';
+import { persistQuote } from './quote-persistence';
+import { readFinalizedQuote } from './quote-read';
+
+const normalized = (text: string) =>
+  text.normalize('NFKC').toLocaleLowerCase().replace(/\s+/g, '');
+
+@Injectable()
+export class QuoteService {
+  constructor(
+    @Inject(DRIZZLE) private readonly db: Db,
+    private readonly access: QuoteAccess,
+    private readonly intake: QuoteIntakeService,
+    private readonly rag: QuoteRagService,
+    private readonly idempotency: IdempotencyService,
+    private readonly rate: RateLimitService,
+    private readonly config: ConfigService,
+  ) {}
+
+  private async prepare(actor: QuoteActor, quoteNo: string, limited = false) {
+    const rows = await this.db.transaction(async (tx) => {
+      await this.access.lock(tx, actor);
+      const quote = await this.access.owned(tx, actor, quoteNo);
+      if (quote.status !== 'DRAFT' && quote.status !== 'QUOTED') return [];
+      const items = await quoteItems(tx, quote.id);
+      const files = await quoteFiles(
+        tx,
+        items.map((i) => i.fileId),
+      );
+      const { policy } = await activeQuotePolicy(tx);
+      const candidates = await analysisCandidates(
+        tx,
+        items.map((i) => i.fileId),
+      );
+      return items.flatMap((item) => {
+        const file = files.find((f) => f.id === item.fileId);
+        const material = policy.materials.find(
+          (m) => m.active && m.code === item.materialCode,
+        );
+        if (!file || !material || file.deletedAt || file.status !== 'UPLOADED')
+          return [];
+        const selected = selectQuoteAnalysis(policy, item, file, candidates);
+        return selected.complete && selected.analysis
+          ? [selected.analysis]
+          : [];
+      });
+    });
+    if (limited)
+      await this.rate.consume(`estimate:${actor.kind}:${actor.id}`, 60, 60);
+    await this.rag.prepare([...new Map(rows.map((r) => [r.id, r])).values()]);
+  }
+
+  async estimate(request: Request, quoteNo: string, body: unknown) {
+    const actor = await this.access.authenticate(request);
+    await this.prepare(actor, quoteNo, true);
+    const input = parseBody(estimateSchema, body);
+    return this.db.transaction(async (tx) => {
+      const context = await this.context(tx, actor, quoteNo, input, false);
+      const { calculation } = context;
+      return {
+        currency: 'KRW' as const,
+        items: calculation.items.map((i) => i.response),
+        summary: calculation.summary,
+        reviewRequired: calculation.reasons.length > 0,
+        reviewItemNos: this.reviewItems(calculation.reasons),
+        reviewNotice: calculation.reasons.length ? REVIEW_NOTICE : null,
+      };
+    });
+  }
+
+  async finalize(request: Request, quoteNo: string, body: unknown) {
+    const actor = await this.access.authenticate(request);
+    await this.prepare(actor, quoteNo);
+    return this.idempotency.execute(
+      {
+        scope: {
+          type: actor.kind === 'GUEST' ? 'GUEST' : 'USER',
+          id: actor.id,
+        },
+        key: request.get('Idempotency-Key'),
+        required: false,
+        method: request.method,
+        path: request.path,
+        body,
+      },
+      async (tx) => {
+        const input = parseBody(finalizeSchema, body);
+        const context = await this.context(tx, actor, quoteNo, input, true);
+        if (actor.kind === 'GUEST' && context.calculation.reasons.length)
+          throw new ApiError(
+            401,
+            'LOGIN_REQUIRED',
+            '운영자 검토를 위해 로그인해 주세요',
+            { reason: 'REVIEW_REQUIRED' },
+          );
+        const updated = await persistQuote(tx, context.quote, actor, {
+          ...context,
+          businessStart: this.config.get<number>(
+            'REVIEW_BUSINESS_START_HOUR',
+            9,
+          ),
+          businessEnd: this.config.get<number>('REVIEW_BUSINESS_END_HOUR', 18),
+        });
+        return { status: 201, body: await readFinalizedQuote(tx, updated) };
+      },
+    );
+  }
+
+  async get(request: Request, quoteNo: string) {
+    const actor = await this.access.authenticate(request, true);
+    const result = await this.db.transaction(async (tx) => {
+      await this.access.lock(tx, actor);
+      const quote = await this.access.owned(tx, actor, quoteNo);
+      // 조회 도중 승인/새 리비전 변경과 섞이지 않도록 견적을 공유 잠금으로 다시 읽는다.
+      const [stable] = await tx
+        .select()
+        .from(s.quotes)
+        .where(eq(s.quotes.id, quote.id))
+        .for('share');
+      if (!stable) throw new Error('견적 조회 중 행이 사라졌습니다');
+      if (stable.currentRevisionNo !== null)
+        return readFinalizedQuote(tx, stable, actor.kind === 'STAFF');
+      if (actor.kind !== 'STAFF') return null;
+      const items = await quoteItems(tx, quote.id);
+      const files = await quoteFiles(
+        tx,
+        items.map((i) => i.fileId),
+      );
+      return {
+        quoteNo,
+        status: stable.status,
+        requestText: stable.requestText,
+        customerNote: stable.customerNote,
+        requestedDueDate: dateOnly(stable.requestedDueDate),
+        needsReview: stable.needsReview,
+        baseVersion: createHash('sha256')
+          .update(JSON.stringify({ quote: stable.updatedAt, items }))
+          .digest('hex'),
+        items: items.map((i) => ({
+          itemNo: i.itemNo,
+          file: {
+            fileId: files.find((f) => f.id === i.fileId)!.publicId,
+            name: files.find((f) => f.id === i.fileId)!.originalName ?? '',
+          },
+          options: {
+            materialCode: i.materialCode,
+            quantity: i.quantity,
+            finishCodes: i.finishCodes,
+            layerHeightMm:
+              i.layerHeightMm === null ? null : Number(i.layerHeightMm),
+          },
+        })),
+      };
+    });
+    return result ?? this.intake.get(request, quoteNo);
+  }
+
+  private async context(
+    tx: Tx,
+    actor: QuoteActor,
+    quoteNo: string,
+    input: EstimateCommand,
+    finalize: boolean,
+  ) {
+    await this.access.lock(tx, actor);
+    const initial = await this.access.owned(tx, actor, quoteNo);
+    const before = await quoteItems(tx, initial.id);
+    const files = await quoteFiles(
+      tx,
+      [
+        ...before.map((i) => i.fileId),
+        ...(initial.specFileId ? [initial.specFileId] : []),
+      ],
+      true,
+    );
+    const quote = await this.access.owned(tx, actor, quoteNo, true);
+    const clock = await quoteClock(tx);
+    assertEditable(quote, clock.now, finalize);
+    const items = await quoteItems(tx, quote.id);
+    if (!items.length)
+      throw new ApiError(400, 'VALIDATION_FAILED', '견적 품목을 추가해 주세요');
+    if (
+      quote.specFileId !== initial.specFileId ||
+      items.some((i) => !files.some((f) => f.id === i.fileId))
+    )
+      throw new ApiError(
+        409,
+        'QUOTE_NOT_READY',
+        '품목이 변경되었습니다. 다시 시도해 주세요',
+        { itemNos: items.map((i) => i.itemNo) },
+      );
+    const { id: policyId, policy } = await activeQuotePolicy(tx);
+    const patched = this.previewOptions(items, input);
+    const entries = await this.measurements(tx, quote, policy, patched, files);
+    const extra = await this.reviewReasons(
+      tx,
+      quote,
+      policy.settings.REVIEW,
+      patched,
+    );
+    const requestedDueDate =
+      input.requestedDueDate === undefined
+        ? dateOnly(quote.requestedDueDate)
+        : input.requestedDueDate;
+    const calculation = calculateQuoteResult(
+      policy,
+      clock.date,
+      requestedDueDate,
+      entries,
+      quote.status === 'DRAFT' && quote.needsReview,
+      extra,
+    );
+    return {
+      quote,
+      policyId,
+      policy,
+      now: clock.now,
+      requestedDueDate,
+      calculation,
+    };
+  }
+
+  private async measurements(
+    tx: Tx,
+    quote: QuoteRow,
+    policy: PolicySnapshot,
+    items: QuoteItem[],
+    files: ModelFile[],
+  ) {
+    const candidates = await analysisCandidates(
+      tx,
+      items.map((i) => i.fileId),
+    );
+    const currentIds = files.flatMap((f) =>
+      f.currentAnalysisJobId ? [f.currentAnalysisJobId] : [],
+    );
+    const jobs = currentIds.length
+      ? await tx
+          .select()
+          .from(s.analysisJobs)
+          .where(inArray(s.analysisJobs.id, currentIds))
+      : [];
+    const entries: CalculationItem[] = [];
+    const pending: number[] = [];
+    for (const item of items) {
+      const file = files.find((f) => f.id === item.fileId)!;
+      this.validateFile(file, quote, item.itemNo);
+      const material = policy.materials.find(
+        (m) => m.active && m.code === item.materialCode,
+      );
+      // 재질 미확정이면 완료 여부만 검사하고 임의 재질의 DFM 결과는 공개·저장하지 않는다.
+      const supported =
+        material?.code ?? policy.materials.find((m) => m.active)?.code;
+      if (!supported)
+        throw new ApiError(503, 'POLICY_UNAVAILABLE', '활성 재질이 없습니다');
+      const selected = selectQuoteAnalysis(
+        policy,
+        { ...item, materialCode: supported },
+        file,
+        candidates,
+      );
+      const job =
+        jobs.find((j) => j.id === file.currentAnalysisJobId) ??
+        candidates.find((c) => c.job.fileId === file.id)?.job;
+      if (
+        !selected.complete &&
+        (!job || job.status === 'QUEUED' || job.status === 'RUNNING')
+      )
+        pending.push(item.itemNo);
+      entries.push({
+        item,
+        file,
+        analysis: selected.analysis,
+        dfm: material ? selected.dfm : null,
+        analysisStatus: job?.status ?? null,
+        rag: { available: false, embeddingVersion: null, matches: [] },
+      });
+    }
+    if (pending.length)
+      throw new ApiError(409, 'QUOTE_NOT_READY', '파일을 분석하고 있습니다', {
+        itemNos: pending,
+      });
+    for (const entry of entries) {
+      const options = validateQuoteOptions(
+        policy,
+        entry.item,
+        quote.status === 'DRAFT' && quote.needsReview,
+      );
+      if (
+        entry.dfm?.canCalculate &&
+        entry.analysis &&
+        options &&
+        !options.unknown &&
+        entry.item.quantity !== null
+      )
+        entry.rag = await this.rag.search(
+          tx,
+          entry.analysis,
+          options.material.code,
+          policy.settings.RAG.top_k,
+        );
+    }
+    return entries;
+  }
+
+  private previewOptions(items: QuoteItem[], input: EstimateCommand) {
+    const patches = input.items ?? [];
+    if (
+      new Set(patches.map((i) => i.itemNo)).size !== patches.length ||
+      patches.some((i) => !items.some((saved) => saved.itemNo === i.itemNo))
+    )
+      throw new ApiError(
+        400,
+        'VALIDATION_FAILED',
+        '이 견적의 품목을 중복 없이 지정해 주세요',
+      );
+    return items.map((item) => {
+      const patch = patches.find((p) => p.itemNo === item.itemNo);
+      return patch
+        ? {
+            ...item,
+            ...patch,
+            layerHeightMm: patch.layerHeightMm?.toString() ?? null,
+          }
+        : item;
+    });
+  }
+
+  private validateFile(
+    file: typeof s.uploadedFiles.$inferSelect,
+    quote: QuoteRow,
+    itemNo: number,
+  ) {
+    if (
+      file.ownerId !== quote.customerId ||
+      file.guestSessionId !== quote.guestSessionId ||
+      file.kind !== 'MODEL'
+    )
+      throw new ApiError(404, 'NOT_FOUND', '품목 파일을 찾을 수 없습니다', {
+        itemNo,
+      });
+    if (
+      file.deletedAt ||
+      file.purgedAt ||
+      (file.status === 'UPLOADED' && !file.storageKey)
+    )
+      throw new ApiError(
+        410,
+        'FILE_DELETED',
+        '원본 파일을 사용할 수 없습니다',
+        { itemNo },
+      );
+    if (file.status === 'UPLOADING')
+      throw new ApiError(409, 'FILE_NOT_READY', '파일 업로드를 완료해 주세요', {
+        itemNo,
+      });
+    if (file.status === 'INVALID')
+      throw new ApiError(422, 'FILE_INVALID', '파일을 다시 업로드해 주세요', {
+        itemNo,
+      });
+  }
+
+  private async reviewReasons(
+    tx: Tx,
+    quote: QuoteRow,
+    rules: { keywords: string[]; prohibited_keywords: string[] },
+    items: QuoteItem[],
+  ) {
+    if (quote.status !== 'DRAFT') return this.manualPriceReasons(tx, quote);
+    const logs = await tx
+      .select()
+      .from(s.aiCallLogs)
+      .where(
+        and(
+          eq(s.aiCallLogs.quoteId, quote.id),
+          eq(s.aiCallLogs.kind, 'INTERPRET'),
+        ),
+      );
+    const relevant = logs.filter(
+      (l) => l.inputFileId === null || l.inputFileId === quote.specFileId,
+    );
+    const text = normalized(
+      [
+        quote.requestText,
+        quote.customerNote,
+        ...items.flatMap((i) => [
+          i.requestedMaterialText,
+          i.requestedFinishText,
+        ]),
+        ...relevant.flatMap((l) => [
+          l.inputText,
+          l.schemaValid ? JSON.stringify(l.result) : null,
+        ]),
+      ]
+        .filter(Boolean)
+        .join('\n'),
+    );
+    const reasons: ReviewReason[] = [];
+    if (rules.keywords.some((k) => text.includes(normalized(k))))
+      reasons.push({ code: 'KEYWORD' });
+    if (rules.prohibited_keywords.some((k) => text.includes(normalized(k))))
+      reasons.push({ code: 'PROHIBITED_KEYWORD' });
+    if (
+      quote.specFileId &&
+      !logs.some((l) => l.inputFileId === quote.specFileId && l.schemaValid)
+    )
+      reasons.push({ code: 'KEYWORD' });
+    return reasons;
+  }
+
+  private async manualPriceReasons(
+    tx: Tx,
+    quote: QuoteRow,
+  ): Promise<ReviewReason[]> {
+    if (quote.currentRevisionNo === null) return [];
+    const manual = await tx
+      .select({ id: s.quoteRevisionItems.id })
+      .from(s.quoteRevisionItems)
+      .innerJoin(
+        s.quoteRevisions,
+        eq(s.quoteRevisions.id, s.quoteRevisionItems.quoteRevisionId),
+      )
+      .where(
+        and(
+          eq(s.quoteRevisions.quoteId, quote.id),
+          eq(s.quoteRevisions.revisionNo, quote.currentRevisionNo),
+          eq(s.quoteRevisionItems.pricingSource, 'MANUAL'),
+        ),
+      )
+      .limit(1);
+    return manual.length ? [{ code: 'MANUAL_PRICE_CHANGE' }] : [];
+  }
+
+  private reviewItems(reasons: readonly ReviewReason[]) {
+    return [
+      ...new Set(
+        reasons.flatMap((r) => (r.itemNo === undefined ? [] : [r.itemNo])),
+      ),
+    ].sort((a, b) => a - b);
+  }
+}
