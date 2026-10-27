@@ -16,7 +16,7 @@ const pageInteger = z
   .regex(/^[1-9]\d{0,15}$/)
   .transform(Number)
   .pipe(z.int().positive());
-const paging = {
+export const paging = {
   page: pageInteger.default(1),
   size: pageInteger.pipe(z.int().max(100)).default(20),
 };
@@ -85,7 +85,7 @@ const memberSummary = {
   chargeAmount: money,
   currency: z.string(),
 };
-const pageResponse = {
+export const pageResponse = {
   page: z.int().positive(),
   size: z.int().min(1).max(100),
   total: z.int().nonnegative(),
