@@ -5,7 +5,24 @@ import type { ApiRequestBody, ApiResponse } from '@/shared/types/api';
 export const MAX_QUOTE_ITEMS = 99;
 
 export type CreateQuoteRequest = ApiRequestBody<'/quotes', 'post'>;
+/** 작성 중(DRAFT) 견적: 접수 옵션만 있고 가격 · DFM은 없다 */
 export type DraftQuote = ApiResponse<'/quotes', 'post'>;
+export type DraftQuoteItem = DraftQuote['items'][number];
+export type ItemOptionsPatch = ApiRequestBody<
+  '/quotes/{quoteNo}/items/{itemNo}',
+  'patch'
+>;
+export type QuotePatch = ApiRequestBody<'/quotes/{quoteNo}', 'patch'>;
+/** 견적 상세: DRAFT면 DraftQuote, 확정 뒤에는 revisionNo가 있는 견적서 (docs/quote-api-guide.md) */
+export type QuoteDetail = ApiResponse<'/quotes/{quoteNo}', 'get'>;
+export type FinalizedQuote = ApiResponse<'/quotes/{quoteNo}/finalize', 'post'>;
+
+const quotePath = (quoteNo: string) => `/quotes/${encodeURIComponent(quoteNo)}`;
+
+/** DRAFT 견적인지 (확정된 견적서에는 revisionNo가 있다) */
+export function isDraftQuote(quote: QuoteDetail): quote is DraftQuote {
+  return !('revisionNo' in quote);
+}
 
 /** 견적 작성 시작 → DRAFT (POST /quotes). 품목은 올린 파일 순서대로 */
 export function createQuote(
@@ -13,4 +30,52 @@ export function createQuote(
   signal?: AbortSignal,
 ): Promise<DraftQuote> {
   return apiRequest<DraftQuote>('/quotes', { method: 'POST', body, signal });
+}
+
+/** 견적 상세 (GET /quotes/{quoteNo}) */
+export function fetchQuote(
+  quoteNo: string,
+  signal?: AbortSignal,
+): Promise<QuoteDetail> {
+  return apiRequest<QuoteDetail>(quotePath(quoteNo), { signal });
+}
+
+/** 품목 추가 → 새 품목 번호 (POST /quotes/{quoteNo}/items) */
+export function addQuoteItem(quoteNo: string, fileId: string) {
+  return apiRequest<ApiResponse<'/quotes/{quoteNo}/items', 'post'>>(
+    `${quotePath(quoteNo)}/items`,
+    { method: 'POST', body: { fileId } },
+  );
+}
+
+/** 품목 옵션 수정. 보낸 칸만 바뀌고 견적 전체를 돌려준다 (PATCH /quotes/{quoteNo}/items/{itemNo}) */
+export function patchQuoteItem(
+  quoteNo: string,
+  itemNo: number,
+  body: ItemOptionsPatch,
+): Promise<DraftQuote> {
+  return apiRequest<DraftQuote>(`${quotePath(quoteNo)}/items/${itemNo}`, {
+    method: 'PATCH',
+    body,
+  });
+}
+
+/** 메모 · 희망 납기 수정 (PATCH /quotes/{quoteNo}) */
+export function patchQuote(
+  quoteNo: string,
+  body: QuotePatch,
+): Promise<DraftQuote> {
+  return apiRequest<DraftQuote>(quotePath(quoteNo), { method: 'PATCH', body });
+}
+
+/** 저장된 옵션으로 견적 받기 → QUOTED 또는 IN_REVIEW (POST /quotes/{quoteNo}/finalize) */
+export function finalizeQuote(
+  quoteNo: string,
+  idempotencyKey: string,
+): Promise<FinalizedQuote> {
+  return apiRequest<FinalizedQuote>(`${quotePath(quoteNo)}/finalize`, {
+    method: 'POST',
+    body: {},
+    idempotencyKey,
+  });
 }
