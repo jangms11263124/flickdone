@@ -270,7 +270,7 @@ describeIfDb('견적 목록 API (e2e)', () => {
     });
   });
 
-  it('만료 작업 전이어도 기한이 지난 QUOTED는 EXPIRED로 보이고 상태 조건도 그 기준', async () => {
+  it('만료 작업 전이어도 기한이 지난 QUOTED는 EXPIRED로 보이고 상태 조건·상세 조회도 그 기준', async () => {
     const me = await member();
     const expired = await quote(me.owner, {
       status: 'QUOTED',
@@ -292,6 +292,17 @@ describeIfDb('견적 목록 API (e2e)', () => {
     expect(quoted.total).toBe(1);
     const gone = listBody(await list(me.actor, '?status=EXPIRED').expect(200));
     expect(gone.items.map((i) => i.quoteNo)).toEqual([expired]);
+    // 목록에서 상세로 넘어가도 상태가 바뀌지 않는다
+    for (const [quoteNo, status] of [
+      [expired, 'EXPIRED'],
+      [valid, 'QUOTED'],
+    ]) {
+      const res = await request(harness.app.getHttpServer())
+        .get(`/api/v1/quotes/${quoteNo}`)
+        .set('Authorization', me.actor.authorization)
+        .expect(200);
+      expect(res.body).toMatchObject({ quoteNo, status });
+    }
   });
 
   it.each([
