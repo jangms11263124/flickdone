@@ -262,7 +262,7 @@ describe('주문하기', () => {
     [
       '만료',
       { status: 'EXPIRED' },
-      '유효기간이 지난 견적이에요. 다시 견적을 받아 주세요.',
+      '유효기간이 지난 견적이에요. 새 견적을 받아 주세요.',
     ],
     [
       '금액 미정 품목',
@@ -272,7 +272,7 @@ describe('주문하기', () => {
     [
       '최소 주문 금액 미달',
       { summary: { ...summary, minimumOrderMet: false, shortfallKrw: 7400 } },
-      '최소 주문 금액까지 7,400원이 모자라요.',
+      '최소 주문 금액까지 7,400원이 모자라요. 품목이나 수량을 늘려 새 견적을 받아 주세요.',
     ],
   ])('%s이면 이유를 보인다', (_, overrides, reason) => {
     expect(orderBlockedReason(quote(overrides))).toBe(reason);
@@ -282,7 +282,7 @@ describe('주문하기', () => {
     expect(isExpired(quote({}), true)).toBe(true);
     expect(isExpired(quote({ status: 'ACCEPTED' }), true)).toBe(false);
     expect(orderBlockedReason(quote({}), true)).toBe(
-      '유효기간이 지난 견적이에요. 다시 견적을 받아 주세요.',
+      '유효기간이 지난 견적이에요. 새 견적을 받아 주세요.',
     );
   });
 });

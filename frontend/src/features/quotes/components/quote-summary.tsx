@@ -1,5 +1,7 @@
+import Link from 'next/link';
 import { TriangleAlert } from 'lucide-react';
 import { Money } from '@/components/ui/amount';
+import { buttonVariants } from '@/components/ui/button';
 import { formatMoney } from '@/lib/format';
 import type { QuoteSheet } from '../api/quote-sheet-api';
 import { itemTitle, minimumOrderAmount, warnCount } from '../utils/quote-sheet';
@@ -86,7 +88,7 @@ export function QuoteSummary({
             <TriangleAlert aria-hidden="true" className="size-4" />
             확인할 경고 {warnTotal}개
           </p>
-          <p className="text-caption text-muted-foreground">
+          <p className="text-caption text-muted-foreground [overflow-wrap:anywhere]">
             {warned.map(itemTitle).join(', ')}의 경고는 주문할 때 하나씩
             확인해요.
           </p>
@@ -105,11 +107,17 @@ function DeliveryNote({ quote }: { quote: QuoteSheet }) {
           최소 주문 금액 충족
         </p>
       ) : (
-        <p className="rounded-card bg-warning-bg p-3 text-caption text-warning">
-          최소 주문 금액 {formatMoney(minimumOrderAmount(summary))}(공급가
-          기준)까지 <strong>{formatMoney(summary.shortfallKrw)}</strong>이
-          모자라요. 품목이나 수량을 늘리면 주문할 수 있어요.
-        </p>
+        // 조건 바꾸기(05-2)가 아직 없어 품목 · 수량을 늘려 새로 견적을 받게 한다
+        <div className="grid justify-items-start gap-3 rounded-card bg-warning-bg p-3">
+          <p className="text-caption text-warning">
+            최소 주문 금액 {formatMoney(minimumOrderAmount(summary))}(공급가
+            기준)까지 <strong>{formatMoney(summary.shortfallKrw)}</strong>이
+            모자라요. 품목이나 수량을 늘려 새 견적을 받으면 주문할 수 있어요.
+          </p>
+          <Link href="/quote/new" className={buttonVariants()}>
+            새 견적 받기
+          </Link>
+        </div>
       )}
       {summary.expectedDueDate && (
         <p className="text-caption text-muted-foreground">

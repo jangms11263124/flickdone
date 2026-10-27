@@ -143,21 +143,23 @@ export function isExpired(quote: QuoteSheet, expired = false) {
   return quote.status === 'EXPIRED' || (quote.status === 'QUOTED' && expired);
 }
 
+/** 만료 안내. 같은 파일로 새 견적을 만드는 기능은 아직 없어 새로 올리게 한다 */
+export const EXPIRED_NOTICE =
+  '유효기간이 지난 견적이에요. 새 견적을 받아 주세요.';
+
 /** 주문하기를 누를 수 없는 이유. 누를 수 있으면 null */
 export function orderBlockedReason(
   quote: QuoteSheet,
   expired = false,
 ): string | null {
   if (quote.status === 'ACCEPTED') return '이미 주문한 견적이에요.';
-  if (isExpired(quote, expired)) {
-    return '유효기간이 지난 견적이에요. 다시 견적을 받아 주세요.';
-  }
+  if (isExpired(quote, expired)) return EXPIRED_NOTICE;
   if (quote.status !== 'QUOTED') return '지금은 주문할 수 없는 견적이에요.';
   if (quote.summary.partial) {
     return '금액이 정해지지 않은 품목이 있어 아직 주문할 수 없어요.';
   }
   if (!quote.summary.minimumOrderMet) {
-    return `최소 주문 금액까지 ${formatMoney(quote.summary.shortfallKrw)}이 모자라요.`;
+    return `최소 주문 금액까지 ${formatMoney(quote.summary.shortfallKrw)}이 모자라요. 품목이나 수량을 늘려 새 견적을 받아 주세요.`;
   }
   return null;
 }

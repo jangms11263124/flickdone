@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { CircleAlert } from 'lucide-react';
 import { DfmBadge, DfmCheckBadge } from '@/components/status/status-badge';
 import { Money, Quantity } from '@/components/ui/amount';
@@ -8,7 +8,7 @@ import {
   dfmMeasureText,
   dfmRuleName,
   itemConditions,
-  itemNoLabel,
+  itemTitle,
   lineBreakdown,
   warnCount,
 } from '../utils/quote-sheet';
@@ -16,10 +16,16 @@ import {
 type QuoteItemDetailProps = {
   item: QuoteSheetItem;
   names: CatalogNames | null;
+  /** 좁은 화면에서 품목을 고르면 이 제목으로 포커스를 옮긴다 */
+  headingRef?: Ref<HTMLHeadingElement>;
 };
 
 /** 가운데: 고른 품목의 조건 · 단가 내역 · 제작 가능 여부 검사 */
-export function QuoteItemDetail({ item, names }: QuoteItemDetailProps) {
+export function QuoteItemDetail({
+  item,
+  names,
+  headingRef,
+}: QuoteItemDetailProps) {
   const conditions = itemConditions(item.options, names);
   const { quantity } = item.options;
 
@@ -29,8 +35,13 @@ export function QuoteItemDetail({ item, names }: QuoteItemDetailProps) {
       className="grid min-w-0 content-start gap-6"
     >
       <div className="grid gap-1">
-        <h2 id="quote-item-title" className="text-section break-all">
-          {itemNoLabel(item.itemNo)} {item.file.name ?? '이름 없는 파일'}
+        <h2
+          id="quote-item-title"
+          ref={headingRef}
+          tabIndex={-1}
+          className="scroll-mt-4 text-section [overflow-wrap:anywhere]"
+        >
+          {itemTitle(item)}
         </h2>
         <p className="text-body text-muted-foreground">
           {conditions.join(' · ')}
@@ -172,7 +183,7 @@ function DfmChecks({ item }: { item: QuoteSheetItem }) {
       {checks.length === 0 ? (
         <p className="text-body text-muted-foreground">
           {verdict === null
-            ? '아직 검사하지 못했어요. 운영자가 확인해요.'
+            ? '자동으로 검사하지 못했어요. 운영자가 확인해요.'
             : '확인할 문제가 없어요.'}
         </p>
       ) : (

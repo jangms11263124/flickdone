@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils';
 import type { CatalogNames, QuoteSheetItem } from '../api/quote-sheet-api';
 import {
   itemConditions,
-  itemNoLabel,
+  itemTitle,
   lineBreakdown,
   warnCount,
 } from '../utils/quote-sheet';
@@ -38,7 +38,7 @@ export function QuoteItemList({
   return (
     <section
       aria-labelledby="quote-items-title"
-      className="grid content-start gap-3"
+      className="grid min-w-0 content-start gap-3"
     >
       <h2 id="quote-items-title" className="text-title">
         품목{' '}
@@ -67,8 +67,7 @@ export function QuoteItemList({
                 )}
               >
                 <span className="truncate text-label font-semibold">
-                  {itemNoLabel(item.itemNo)}{' '}
-                  {item.file.name ?? '이름 없는 파일'}
+                  {itemTitle(item)}
                 </span>
                 <span className="text-caption text-muted-foreground">
                   {conditions.join(' · ')}

@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { ArrowRight, Download } from 'lucide-react';
@@ -10,6 +11,7 @@ import { formatKstDateTime } from '@/lib/format';
 import type { CatalogNames, QuoteSheet as Quote } from '../api/quote-sheet-api';
 import { useQuoteSheet, useTimePassed } from '../hooks/use-quote-sheet';
 import {
+  EXPIRED_NOTICE,
   isExpired,
   isReviewStatus,
   orderBlockedReason,
@@ -18,6 +20,9 @@ import {
 import { QuoteItemDetail } from './quote-item-detail';
 import { QuoteItemList } from './quote-item-list';
 import { QuoteSummary } from './quote-summary';
+
+// 품목 목록과 상세가 나란히 놓이는 너비(Tailwind lg). 그보다 좁으면 상세가 목록 아래에 있다
+const SIDE_BY_SIDE = '(min-width: 64rem)';
 
 /** 주소의 견적 번호. 깨진 % 시퀀스면 그대로 써서 서버가 "찾을 수 없음"으로 답하게 한다 */
 function decodeSegment(value: string) {
@@ -80,7 +85,14 @@ function QuoteSheetLoader({ quoteNo }: { quoteNo: string }) {
   return <QuoteSheetContent quote={state.quote} names={state.names} />;
 }
 
-function QuoteHeading({ quote }: { quote: Quote }) {
+function QuoteHeading({
+  quote,
+  expired = false,
+}: {
+  quote: Quote;
+  /** 화면을 연 채 유효기간이 지나면 배지도 만료로 바꾼다 */
+  expired?: boolean;
+}) {
   return (
     <header className="grid gap-1">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -90,7 +102,7 @@ function QuoteHeading({ quote }: { quote: Quote }) {
             {quote.quoteNo}
           </span>
         </h1>
-        <QuoteStatusBadge status={quote.status} />
+        <QuoteStatusBadge status={expired ? 'EXPIRED' : quote.status} />
       </div>
       <p className="text-body text-muted-foreground">
         {revisionLabel(quote.revisionNo)}
@@ -133,24 +145,38 @@ function QuoteSheetContent({
   const selected =
     quote.items.find((item) => item.itemNo === selectedNo) ?? quote.items[0];
   const expired = isExpired(quote, useTimePassed(quote.expiresAt));
+  const detailHeadingRef = useRef<HTMLHeadingElement>(null);
+
+  // 좁은 화면은 상세가 목록 아래라 골라도 바뀐 게 안 보인다. 바뀐 상세 제목으로 포커스와 스크롤을 옮긴다
+  function selectItem(itemNo: number) {
+    flushSync(() => setSelectedNo(itemNo));
+    if (window.matchMedia(SIDE_BY_SIDE).matches) return;
+    const heading = detailHeadingRef.current;
+    heading?.focus({ preventScroll: true });
+    heading?.scrollIntoView({ block: 'start' });
+  }
 
   return (
-    <div className="grid gap-6 py-6 md:py-8">
-      <QuoteHeading quote={quote} />
+    <div className="grid gap-6 pt-6 md:pt-8">
+      <QuoteHeading quote={quote} expired={expired} />
       {expired && (
         <p className="rounded-card bg-warning-bg p-4 text-body text-warning">
-          유효기간이 지난 견적이에요. 같은 파일로 다시 견적을 받아 주세요.
+          {EXPIRED_NOTICE}
         </p>
       )}
-      <div className="grid gap-6 lg:grid-cols-[14rem_minmax(0,1fr)] xl:grid-cols-[15rem_minmax(0,1fr)_20rem]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[14rem_minmax(0,1fr)] xl:grid-cols-[15rem_minmax(0,1fr)_20rem]">
         <QuoteItemList
           items={quote.items}
           names={names}
           selectedNo={selected?.itemNo}
-          onSelect={setSelectedNo}
+          onSelect={selectItem}
         />
         {selected ? (
-          <QuoteItemDetail item={selected} names={names} />
+          <QuoteItemDetail
+            item={selected}
+            names={names}
+            headingRef={detailHeadingRef}
+          />
         ) : (
           <p className="text-body text-muted-foreground">품목이 없어요.</p>
         )}
@@ -164,7 +190,10 @@ function QuoteSheetContent({
   );
 }
 
-/** PDF(P1)는 준비 중, 조건 바꾸기(05-2)는 별도 작업이라 준비 중. 주문하기는 05-3으로 간다 */
+/**
+ * 아래에 붙는 주문 영역 (02 제작 조건과 같은 sticky footer).
+ * PDF(P1)는 준비 중, 조건 바꾸기(05-2)는 별도 작업이라 준비 중. 주문하기는 05-3으로 간다
+ */
 function QuoteSheetActions({
   quote,
   expired,
@@ -174,16 +203,22 @@ function QuoteSheetActions({
 }) {
   const blocked = orderBlockedReason(quote, expired);
   const orderPath = `/quotes/${encodeURIComponent(quote.quoteNo)}/order`;
+  // 만료 안내는 위 배너에 있으니 여기서 되풀이하지 않는다
+  const note = expired
+    ? null
+    : (blocked ?? '주문하기를 누르면 경고 확인과 주문 내용을 한 번 더 봐요.');
 
   return (
-    <div className="flex flex-col gap-3 border-t border-border pt-4 md:flex-row md:items-center">
-      <p
-        id="quote-order-note"
-        className="flex-1 text-caption text-muted-foreground"
-      >
-        {blocked ?? '주문하기를 누르면 경고 확인과 주문 내용을 한 번 더 봐요.'}
-      </p>
-      <div className="flex flex-wrap gap-2 max-md:[&>*]:flex-1">
+    <footer className="sticky bottom-0 z-10 -mx-4 grid gap-3 border-t border-border bg-background px-4 py-3 md:-mx-8 md:px-8 lg:flex lg:items-center lg:gap-4">
+      {note && (
+        <p
+          id="quote-order-note"
+          className="text-caption text-muted-foreground lg:flex-1"
+        >
+          {note}
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2 max-md:[&>*]:flex-1 lg:ml-auto">
         <Button disabled>
           <Download aria-hidden="true" />
           PDF · 준비 중
@@ -194,7 +229,7 @@ function QuoteSheetActions({
             href="/quote/new"
             className={buttonVariants({ variant: 'primary' })}
           >
-            다시 견적 받기
+            새 견적 받기
           </Link>
         ) : blocked ? (
           <Button
@@ -214,6 +249,6 @@ function QuoteSheetActions({
           </Link>
         )}
       </div>
-    </div>
+    </footer>
   );
 }
