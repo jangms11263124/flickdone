@@ -52,6 +52,68 @@ describe('결제 상태', () => {
   ])('%s → %s (%s)', (status, label, tone) => {
     expect(paymentStatusDisplay(status)).toMatchObject({ label, tone });
   });
+
+  it.each<OrderStatus>(['CANCELLED', 'REJECTED'])(
+    '%s 주문의 UNPAID는 기다림이 아니라 결제 없음',
+    (orderStatus) => {
+      expect(paymentStatusDisplay('UNPAID', { orderStatus })).toEqual({
+        label: '결제 없음',
+        tone: 'neutral',
+      });
+    },
+  );
+
+  it('진행 중인 주문의 UNPAID와 취소 주문의 환불 상태는 그대로', () => {
+    expect(
+      paymentStatusDisplay('UNPAID', { orderStatus: 'RECEIVED' }).label,
+    ).toBe('결제 미확인');
+    expect(
+      paymentStatusDisplay('REFUND_REQUESTED', { orderStatus: 'CANCELLED' })
+        .label,
+    ).toBe('환불 대기');
+  });
+
+  it('재제작 추가 청구가 남아 있으면 PAID여도 추가 결제 대기', () => {
+    expect(paymentStatusDisplay('PAID', { remakePending: true })).toEqual({
+      label: '추가 결제 대기',
+      tone: 'warning',
+      icon: Clock,
+    });
+    expect(paymentStatusDisplay('PAID', { remakePending: false }).label).toBe(
+      '결제 완료',
+    );
+  });
+});
+
+describe('운영자 화면', () => {
+  const operator = 'operator' as const;
+
+  it('상태 코드를 그대로 보이고 톤·아이콘은 고객과 같다', () => {
+    expect(quoteStatusDisplay('IN_REVIEW', operator)).toEqual({
+      ...quoteStatusDisplay('IN_REVIEW'),
+      label: 'IN_REVIEW',
+    });
+    expect(orderStatusDisplay('PRINTING', operator)).toEqual({
+      label: 'PRINTING',
+      tone: 'info',
+    });
+    expect(paymentStatusDisplay('PAID', { audience: operator })).toEqual({
+      label: 'PAID',
+      tone: 'success',
+    });
+  });
+
+  it('결제는 주문 맥락에 따른 톤을 따른다', () => {
+    expect(
+      paymentStatusDisplay('UNPAID', {
+        audience: operator,
+        orderStatus: 'CANCELLED',
+      }),
+    ).toEqual({ label: 'UNPAID', tone: 'neutral' });
+    expect(
+      paymentStatusDisplay('PAID', { audience: operator, remakePending: true }),
+    ).toEqual({ label: 'PAID', tone: 'warning', icon: Clock });
+  });
 });
 
 it('명세에 없는 상태값은 코드 그대로 neutral로 보인다', () => {
@@ -99,13 +161,13 @@ describe('DFM 품목 판정', () => {
     });
   });
 
-  it('판정이 없으면(검사 못 한 품목) 검사 전', () => {
+  it('판정이 없으면(운영자에게 넘어간 품목) 고객 운영자 확인, 운영자 미판정', () => {
     expect(dfmVerdictDisplay(null)).toEqual({
-      label: '검사 전',
+      label: '운영자 확인',
       tone: 'neutral',
     });
     expect(dfmVerdictDisplay(null, { audience: 'operator' }).label).toBe(
-      '검사 전',
+      '미판정',
     );
   });
 });
