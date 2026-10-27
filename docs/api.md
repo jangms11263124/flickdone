@@ -386,13 +386,14 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 200 OK
 {
   "status": "SUCCEEDED", "attempts": 1, "failureReason": null, "measuredTarget": "ORIGINAL", "repairStatus": "NOT_NEEDED",
-  "bboxMm": { "x": 40.0, "y": 20.0, "z": 30.0 }, "volumeMm3": 9062.0,
+  "bboxMm": { "x": 40.0, "y": 20.0, "z": 30.0 }, "volumeMm3": 9062.0, "surfaceAreaMm2": 5400.0, "overhangRatio": 0.412,
   "isWatertight": true, "isManifold": true, "hasSelfIntersection": false, "computable": true,
   "notice": null, "canRetry": false
 }
 ```
 
 - `status`·`attempts`·`failureReason`는 가장 최근 작업, 측정값은 가장 최근 계산 가능한 결과(없으면 가장 최근 성공 결과). "최근"은 작업 완료 시각 기준 ([ERD 설계서](./erd.md) 3.6). 측정값은 mm, 아직 없으면 `null`
+- `overhangRatio`(0~1)는 원본 방향 값이다. 출력 방향은 재질(장비)을 고른 뒤에 정해지므로, 출력 방향 값은 견적 DFM의 `OVERHANG` 항목 `measured`로 본다
 - `status`: `QUEUED` · `RUNNING` · `SUCCEEDED` · `FAILED`. 업로드 완료 전이라 작업이 없으면 오류 대신 `null`. `FAILED`면 `failureReason`(`PARSE_ERROR` · `WORKER_ERROR` · `QUEUE_TIMEOUT`)
 - `notice`: 계산 가능한 결과가 없을 때만 `{ code, message }`. `code`는 `SLOW`(작업이 생긴 지 60초 넘음) · `ANALYSIS_FAILED` · `PARSE_ERROR` · `REPAIR_FAILED`, `message`는 아래 [고객 안내](#고객-안내) 문구(비회원은 로그인·가져오기 안내가 붙은 문구)
 - `canRetry`: 고객 재분석을 지금 할 수 있는지(대상 조건 + 하루 3번 포함). 운영자·관리자 응답에서는 항상 `false`

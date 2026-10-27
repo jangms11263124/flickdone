@@ -185,6 +185,8 @@ describeIfDb('파일 업로드 API (e2e)', () => {
         bboxYMm: '20',
         bboxZMm: '30',
         volumeMm3: '9062',
+        surfaceAreaMm2: '5400',
+        overhangRatio: '0.412',
         isWatertight: true,
         isManifold: true,
         hasSelfIntersection: false,
@@ -696,6 +698,8 @@ describeIfDb('파일 업로드 API (e2e)', () => {
         status: 'SUCCEEDED',
         bboxMm: { x: 40, y: 20, z: 30 },
         volumeMm3: 9062,
+        surfaceAreaMm2: 5400,
+        overhangRatio: 0.412,
         computable: true,
         notice: null,
       });

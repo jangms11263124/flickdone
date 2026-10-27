@@ -112,6 +112,8 @@ export function analysisView(
     repairStatus: mesh?.repairStatus ?? null,
     bboxMm: x === null || y === null || z === null ? null : { x, y, z },
     volumeMm3: num(mesh?.volumeMm3),
+    surfaceAreaMm2: num(mesh?.surfaceAreaMm2),
+    overhangRatio: num(mesh?.overhangRatio),
     isWatertight: mesh?.isWatertight ?? null,
     isManifold: mesh?.isManifold ?? null,
     hasSelfIntersection: mesh?.hasSelfIntersection ?? null,

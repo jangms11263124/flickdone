@@ -1659,6 +1659,8 @@ export interface operations {
               z: number;
             } | null;
             volumeMm3: number | null;
+            surfaceAreaMm2: number | null;
+            overhangRatio: number | null;
             isWatertight: boolean | null;
             isManifold: boolean | null;
             hasSelfIntersection: boolean | null;
@@ -1923,6 +1925,8 @@ export interface operations {
               z: number;
             } | null;
             volumeMm3: number | null;
+            surfaceAreaMm2: number | null;
+            overhangRatio: number | null;
             isWatertight: boolean | null;
             isManifold: boolean | null;
             hasSelfIntersection: boolean | null;
@@ -2082,6 +2086,8 @@ export interface operations {
               z: number;
             } | null;
             volumeMm3: number | null;
+            surfaceAreaMm2: number | null;
+            overhangRatio: number | null;
             isWatertight: boolean | null;
             isManifold: boolean | null;
             hasSelfIntersection: boolean | null;
