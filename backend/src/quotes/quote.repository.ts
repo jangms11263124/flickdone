@@ -65,13 +65,14 @@ export async function activeQuotePolicy(tx: Tx) {
     throw new ApiError(503, 'POLICY_UNAVAILABLE', '견적 정책을 준비 중입니다');
   return { id: row.id, policy: policySnapshotSchema.parse(row.snapshot) };
 }
+/** 만료 작업(ERD 4.17)이 아직 돌지 않았어도 기한이 지난 QUOTED는 만료로 본다 */
+export const isQuoteExpired = (quote: QuoteRow, now: Date) =>
+  quote.status === 'EXPIRED' ||
+  (quote.status === 'QUOTED' && (!quote.expiresAt || quote.expiresAt <= now));
 export function assertEditable(quote: QuoteRow, now: Date, finalize: boolean) {
   if (finalize && quote.status !== 'DRAFT')
     throw new ApiError(409, 'QUOTE_NOT_EDITABLE', '변경할 수 없는 견적입니다');
-  if (
-    quote.status === 'EXPIRED' ||
-    (quote.status === 'QUOTED' && (!quote.expiresAt || quote.expiresAt <= now))
-  )
+  if (isQuoteExpired(quote, now))
     throw new ApiError(410, 'QUOTE_EXPIRED', '견적 유효기간이 지났습니다');
   if (quote.status !== 'DRAFT' && (finalize || quote.status !== 'QUOTED'))
     throw new ApiError(409, 'QUOTE_NOT_EDITABLE', '변경할 수 없는 견적입니다');
