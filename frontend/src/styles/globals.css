@@ -7,7 +7,7 @@
 /* 테스트 파일의 클래스 문자열(예: utils.test.ts의 text-xs)은 운영 CSS에 넣지 않는다 */
 @source not '../**/*.test.{ts,tsx}';
 
-/* 다크 모드는 디자인 시스템처럼 <html data-theme="dark">로 켠다 (tokens.css) */
+/* 다크 화면이 기본이다: 루트 레이아웃의 <html data-theme="dark"> (tokens.css). dark: 접두사도 이 속성을 본다 */
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 
 /*
