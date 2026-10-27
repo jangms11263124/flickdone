@@ -1,9 +1,8 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import type { Pool } from 'pg';
 import request from 'supertest';
 import { z } from 'zod';
-import { sha256Hex } from '../src/auth/auth-crypto';
 import {
   buildOpenApiDocument,
   errorResponseSchema,
@@ -20,6 +19,7 @@ import {
 import { createOrderFixture } from './support/order-creation.fixture';
 import {
   createOrderAuthHarness,
+  createServiceClient,
   registerAndLogin,
   type OrderAuthHarness,
 } from './support/order-auth.fixture';
@@ -61,24 +61,8 @@ async function fixture(customer?: Login, due?: string) {
   if (!order) throw new Error('조회 테스트 주문 없음');
   return { customer: owner, quote, order, created };
 }
-async function service(
-  scopes: (typeof s.serviceClients.$inferInsert)['scopes'] = [
-    'PRODUCTION_READ',
-  ],
-) {
-  const token = `svc_${randomBytes(24).toString('base64url')}`;
-  const [client] = await context.db
-    .insert(s.serviceClients)
-    .values({
-      id: uuidv7(),
-      publicId: `svc_${randomUUID().slice(0, 12)}`,
-      name: 'query-test',
-      tokenHash: sha256Hex(token),
-      scopes,
-    })
-    .returning();
-  if (!client) throw new Error('MES fixture 없음');
-  return { client, authorization: `Bearer ${token}` };
+function service(scopes?: (typeof s.serviceClients.$inferInsert)['scopes']) {
+  return createServiceClient(context, scopes);
 }
 async function review(
   f: Awaited<ReturnType<typeof fixture>>,

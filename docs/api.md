@@ -954,6 +954,17 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 
 서명 GET URL(5분) + `unit: "MM"`. 품목에 기록된 분석 결과의 mm 출력용 파일이 있으면 그것, 없으면 불변 원본(단위가 `MM`일 때만). 주문이 `QUEUED`·`PRINTING`·`COMPLETED`일 때만 주고, 취소·반려·출고된 주문이면 `409 ORDER_NOT_IN_PRODUCTION`(`details.orderStatus`) → MES는 이것으로 취소를 안다.
 
+```json
+200 OK
+{ "url": "https://…/analyses/…/output.stl?X-Amz-…", "expiresAt": "2026-10-27T06:05:00Z", "unit": "MM" }
+```
+
+- 직원(O A)과 `PRODUCTION_READ` 범위의 MES만. 고객은 자기 주문이어도 `403`. MES는 한 번도 제작 대기가 되지 않은 주문을 `404`로 본다(MES 조회 범위)
+- 판정 순서: 인증·권한 → 주문·품목(`404`) → 주문 상태(`409 ORDER_NOT_IN_PRODUCTION`) → 파일(`410`·`409 UNIT_CONVERSION_REQUIRED`)
+- 응답 헤더는 `Content-Disposition: attachment`이고 내려받는 이름은 품목 번호(`ORD-261020-0003-01.stl`)다 → MES에 고객 파일 이름을 주지 않는다. `Content-Type`은 원본이면 형식별 값, mm 출력용 파일이면 형식이 정해질 때까지 `application/octet-stream`(확장자는 저장 키를 따름)
+
+**에러**: `403 FORBIDDEN` · `404 NOT_FOUND` · `409 ORDER_NOT_IN_PRODUCTION` · `409 UNIT_CONVERSION_REQUIRED` (단위가 `INCH`인데 mm 출력용 파일 없음) · `410 FILE_DELETED` (원본 삭제. 출력용 파일이 남아 있어도) · `503 STORAGE_UNAVAILABLE`
+
 ### `POST /orders/{orderNo}/reorder` — 다시 견적 (P1)
 
 `{ itemNos? }`로 고른 품목을 같은 파일로 새 `DRAFT` 견적 1장에 담고, 원래 옵션을 `draftOptions`로 돌려준다. 가격은 견적 받기 때 현재 정책으로 계산. `DRAFT` 상한 대신 하루 생성 한도만 적용.
@@ -1170,7 +1181,7 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 | `409 QUOTE_REVISION_CHANGED` | 구매·옵션 변경의 기준 리비전이 최신이 아님 | 화면 새로고침 |
 | `409 REVIEW_CONFIRMATION_REQUIRED` | 옵션 변경 결과가 검토 대상인데 `acceptReview` 없음 | `reviewItemNos` |
 | `409 QUOTE_PRICE_REQUIRED` | 가격 없는 품목이 있는 리비전을 그대로 승인 (조정 필요) | `itemNos` |
-| `409 UNIT_CONVERSION_REQUIRED` | 출력용 mm 파일이 없는 INCH 파일을 수동 단가로 조정하거나 구매 | 재분석 필요 |
+| `409 UNIT_CONVERSION_REQUIRED` | 출력용 mm 파일이 없는 INCH 파일을 수동 단가로 조정하거나 구매, 출력용 파일 요청 | 재분석 필요 |
 | `409 PAYMENT_REQUIRED` | `UNPAID` 주문을 `QUEUED`로, 또는 고객 귀책 재제작 추가 청구 미납 주문을 `PRINTING`으로 | 재제작 미납이면 `reason: REMAKE_CHARGE` |
 | `409 PAYMENT_ALREADY_CONFIRMED` | 이미 결제 확인된 주문 | |
 | `409 REFUND_NOT_PENDING` | 환불 대기(`REFUND_REQUESTED`)가 아닌 주문에 환불 완료 기록 | |

@@ -202,4 +202,10 @@ export const orderEventsResponseSchema = z.union([
   }),
 ]);
 
+export const productionFileResponseSchema = z.strictObject({
+  url: z.url(),
+  expiresAt: z.iso.datetime(),
+  unit: z.literal('MM'),
+});
+
 export type OrderListQuery = z.infer<typeof orderListQuerySchema>;

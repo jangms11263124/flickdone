@@ -7,10 +7,12 @@ import type { Pool } from 'pg';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 import { z } from 'zod';
+import { sha256Hex } from '../../src/auth/auth-crypto';
 import { sessionResponseSchema } from '../../src/auth/auth.controller';
 import type { Role } from '../../src/auth/auth.guard';
 import { CSRF_HEADER } from '../../src/auth/csrf.guard';
 import { configureHttp } from '../../src/common/openapi';
+import { uuidv7 } from '../../src/common/uuid';
 import * as s from '../../src/db/schema';
 import { PG_POOL } from '../../src/db/drizzle.module';
 import { orderCreatedResponseSchema } from '../../src/orders/order-creation.schema';
@@ -116,6 +118,28 @@ export async function registerAndLogin(
     refreshCookie,
     authorization: `Bearer ${session.accessToken}`,
   };
+}
+
+/** MES 서비스 토큰. 발급 API 대신 행을 직접 만든다 */
+export async function createServiceClient(
+  harness: OrderAuthHarness,
+  scopes: (typeof s.serviceClients.$inferInsert)['scopes'] = [
+    'PRODUCTION_READ',
+  ],
+) {
+  const token = `svc_${randomBytes(24).toString('base64url')}`;
+  const [client] = await harness.db
+    .insert(s.serviceClients)
+    .values({
+      id: uuidv7(),
+      publicId: `svc_${randomUUID().slice(0, 12)}`,
+      name: 'e2e-test',
+      tokenHash: sha256Hex(token),
+      scopes,
+    })
+    .returning();
+  if (!client) throw new Error('MES 테스트 토큰 준비 실패');
+  return { client, authorization: `Bearer ${token}` };
 }
 
 export function transition(
