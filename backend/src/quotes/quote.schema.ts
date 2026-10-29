@@ -8,7 +8,7 @@ import {
 import { quoteResponseSchema } from '../ai/quote-intake.schema';
 import { pageResponse, paging } from '../orders/order-query.schema';
 
-const itemOptions = z.strictObject({
+export const itemOptions = z.strictObject({
   itemNo: z.int().min(1).max(99),
   materialCode: z.string().min(1).max(32),
   quantity: z.int().min(1).max(10000),

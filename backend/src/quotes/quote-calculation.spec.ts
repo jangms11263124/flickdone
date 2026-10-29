@@ -1,7 +1,10 @@
 import { samplePricingPolicy } from '../../test/support/pricing-policy.sample';
 import { unresolvedMaterialCases } from '../../test/support/quote-review-cases';
+import { calculateLine } from '../pricing/pricing-engine';
 import {
+  applyManualPrices,
   calculateQuoteResult,
+  customerPrice,
   type CalculationItem,
 } from './quote-calculation';
 
@@ -75,4 +78,150 @@ describe('견적 검토 사유에서 분석 완료와 재질 확정을 구분한
       expect(result.summary.partial).toBe(true);
     },
   );
+});
+
+describe('운영자 수동 단가 (ERD 4.15 MANUAL)', () => {
+  const policy = samplePricingPolicy;
+  const date = '2026-10-27';
+  const withMaterial = (itemNo: number, complete: boolean): CalculationItem => {
+    const base = unresolvedItem(false, complete);
+    return {
+      ...base,
+      item: {
+        ...base.item,
+        itemNo,
+        materialCode: 'STD_GREY',
+        finishCodes: ['SANDING'],
+      },
+    };
+  };
+
+  it('계산하지 못한 품목: 필수 후공정을 넣고 품목당 후공정비를 더한 뒤 합계를 다시 낸다', () => {
+    const base = calculateQuoteResult(
+      policy,
+      date,
+      null,
+      [withMaterial(1, false)],
+      false,
+      [],
+    );
+    expect(base.summary.partial).toBe(true);
+    const result = applyManualPrices(policy, date, base, [
+      {
+        itemNo: 1,
+        unitPrice: 1235,
+        leadTimeBusinessDays: 7,
+        orientation: 'X_UP',
+      },
+    ]);
+    expect(result.items[0]?.response).toMatchObject({
+      calcStatus: 'NOT_COMPUTED',
+      pricingSource: 'MANUAL',
+      // 엔진과 같은 순서: 개당(표면적) 후공정 → 품목당 후공정 (BASIC 2,000원)
+      options: {
+        finishCodes: ['SUPPORT_REMOVAL', 'SANDING', 'BASIC'],
+        layerHeightMm: 0.1,
+        orientation: 'X_UP',
+      },
+      price: {
+        unitPrice: 1235,
+        quantityDiscountRate: 1,
+        lineFixedCost: 2000,
+        lineTotal: 1235 * 50 + 2000,
+      },
+      leadTimeBusinessDays: 7,
+    });
+    // 63,750원 → 100원 반올림 63,800원, 부가세 6,380원
+    expect(result.summary).toMatchObject({
+      itemsTotal: 63750,
+      total: 63800,
+      vat: 6380,
+      totalWithVat: 70180,
+      minimumOrderMet: true,
+      shortfallKrw: 0,
+      leadTimeBusinessDays: 7,
+      partial: false,
+    });
+    expect(result.summary.expectedDueDate).not.toBeNull();
+  });
+
+  it('계산한 품목: 엔진의 방향·납기·품목당 후공정비는 그대로, 단가만 덮고 엔진 값은 line에 남긴다', () => {
+    const lineOf = (itemNo: number) =>
+      calculateLine(policy, date, {
+        itemNo,
+        geometry: {
+          bboxXMm: 40,
+          bboxYMm: 20,
+          bboxZMm: 30,
+          volumeMm3: 1000,
+          surfaceAreaMm2: 600,
+          overhangRatio: 0.1,
+        },
+        materialCode: 'STD_GREY',
+        quantity: 50,
+        finishCodes: ['SANDING'],
+        dfmVerdict: 'PASS',
+        ragMatches: [],
+      });
+    const items = [1, 2].map((itemNo) => {
+      const entry = withMaterial(itemNo, true);
+      const line = lineOf(itemNo);
+      return {
+        ...entry,
+        line,
+        response: {
+          itemNo,
+          file: { fileId: entry.file.publicId, name: entry.file.originalName },
+          analysis: { status: 'SUCCEEDED' as const },
+          calcStatus: 'COMPUTED' as const,
+          pricingSource: 'ENGINE' as const,
+          options: {
+            materialCode: 'STD_GREY',
+            quantity: 50,
+            finishCodes: ['SUPPORT_REMOVAL', 'SANDING', 'BASIC'],
+            layerHeightMm: line.layerHeightMm,
+            orientation: line.orientation,
+          },
+          price: customerPrice(line),
+          leadTimeBusinessDays: line.leadTimeBusinessDays,
+          dfm: { verdict: null, checks: [] },
+        },
+      };
+    });
+    const engine = items[1]!;
+    const result = applyManualPrices(
+      policy,
+      date,
+      {
+        items,
+        summary: calculateQuoteResult(policy, date, null, [], false, [])
+          .summary,
+        reasons: [],
+        embeddingVersion: null,
+      },
+      [{ itemNo: 1, unitPrice: 5000 }],
+    );
+    const [manual, untouched] = result.items;
+    const line = lineOf(1);
+    expect(manual?.line).toEqual(line);
+    expect(manual?.response).toMatchObject({
+      calcStatus: 'COMPUTED',
+      pricingSource: 'MANUAL',
+      options: { orientation: line.orientation },
+      price: {
+        unitPrice: 5000,
+        quantityDiscountRate: 1,
+        lineFixedCost: line.lineFixedCost,
+        lineTotal: 5000 * 50 + line.lineFixedCost,
+      },
+      leadTimeBusinessDays: line.leadTimeBusinessDays,
+    });
+    expect(untouched).toBe(engine);
+    const itemsTotal = 5000 * 50 + line.lineFixedCost + line.lineTotal;
+    expect(result.summary).toMatchObject({
+      itemsTotal,
+      total: Math.round(itemsTotal / 100) * 100,
+      partial: false,
+    });
+  });
 });

@@ -736,7 +736,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 **합계**: `total` = 품목 합계(공급가)의 합을 100원 단위로 1번 반올림한 견적서 합계(공급가). `vat` = `total` × 10% (원 단위). `totalWithVat` = 청구 금액. 주문은 이 값을 그대로 복사한다 ([ERD 설계서](./erd.md) 4장 견적).
 
 **분석 상태에 따른 처리**
-- 분석이 대기·처리 중인 품목이 있는 견적: 미리보기·견적 받기·옵션 변경 모두 `409 QUOTE_NOT_READY` (`details.itemNos`)
+- 분석이 대기·처리 중인 품목이 있는 견적: 미리보기·견적 받기·옵션 변경·검토 조정 모두 `409 QUOTE_NOT_READY` (`details.itemNos`)
 - 분석이 끝났는데 계산 가능한 결과가 없는 품목(작업 실패·기한 초과·수리 실패): 미리보기는 그 품목을 계산하지 않고 `calcStatus: NOT_COMPUTED`, 견적 전체 `reviewRequired: true` + 안내 문구
 - 파일이 `INVALID`면 미리보기도 `422 FILE_INVALID`
 
@@ -772,30 +772,35 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 
 ### `POST /admin/review-tasks/{taskId}/adjust` — 품목 조정
 
-품목별 조정을 담은 운영자 리비전 1개를 만들고 견적을 `QUOTED`로 한다. 목록에 없는 품목은 현재 옵션으로 다시 계산한다.
+품목별 조정을 담은 운영자 리비전 1개를 만들고 견적을 `QUOTED`로 한다(유효기간 새로 시작). 목록에 없는 품목은 현재 옵션으로 다시 계산한다(`items: []`면 전부). 현재 정책으로 계산하고, 검토 사유는 다시 보지 않는다(운영자가 판단). 응답은 승인과 같은 형식(`status: "ADJUSTED"`).
 
 | 요청 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
-| `items[].itemNo` | int | O | 품목 번호 |
-| `items[].options` | object |  | 옵션. 활성 재질·후공정만, 레이어 두께는 그 재질이 지원하는 값만 |
+| `items[].itemNo` | int | O | 품목 번호. 이 견적의 품목만, 중복 없이 |
+| `items[].options` | object |  | `{ materialCode, quantity, finishCodes, layerHeightMm? }` 전체. 활성 재질·후공정만, 레이어 두께는 그 재질이 지원하는 값만(생략하면 기본값) |
 | `items[].unitPrice` | int |  | 최종 개당 단가. 1 이상 `int` 범위 |
-| `items[].leadTimeBusinessDays` | int |  | 납기(영업일) |
-| `items[].orientation` | enum |  | 출력 방향 |
-| `reason` | string | O | 조정 사유 |
-| `note` | string |  | 메모 |
+| `items[].leadTimeBusinessDays` | int |  | 납기(영업일, 1~365). 계산하지 못한 품목만 |
+| `items[].orientation` | enum |  | 출력 방향. 계산하지 못한 품목만 |
+| `reason` | string | O | 조정 사유. 리비전 `change_reason`에 남고 고객 이메일에 나간다 |
+| `note` | string |  | 운영자 메모(고객에게 보내지 않음) |
 
 **조정 규칙** (품목마다)
 
 | 품목 | 규칙 | 결과 |
 |---|---|---|
-| 계산 가능한 분석 결과 있음 | `options`로 엔진을 다시 실행해 계산·DFM 판정. `unitPrice`를 주면 그 값으로 덮어씀 | `COMPUTED` + `unitPrice`를 줬으면 `MANUAL`, 아니면 `ENGINE` |
-| 계산 가능한 분석 결과 없음 | `options`, `unitPrice`, `leadTimeBusinessDays`, `orientation` 모두 필수 | `NOT_COMPUTED` + `MANUAL` |
+| 계산 가능한 분석 결과 있음 | `options`(없으면 현재 옵션)로 엔진을 다시 실행해 계산·DFM 판정. `unitPrice`를 주면 가격만 덮어씀. 방향·납기는 엔진이 정하므로 `leadTimeBusinessDays`·`orientation`을 보내면 `400` | `COMPUTED` + `unitPrice`를 줬으면 `MANUAL`, 아니면 `ENGINE` |
+| 계산 가능한 분석 결과 없음 | `options`, `unitPrice`, `leadTimeBusinessDays`, `orientation` 모두 필수(목록에 없어도 `400`). 필수 후공정은 서버가 넣는다 | `NOT_COMPUTED` + `MANUAL` |
 
+- **요청 원문**: 옵션을 정한 품목은 요청 원문(`requestedMaterialText`·`requestedFinishText`)을 지운다(새 리비전에 복사하지 않음). 원문이 남은 품목을 `options` 없이 두면 `400` (`details.itemNo`)
+- **작업용 품목**: `options`를 준 품목은 작업용 품목(`quote_items`)도 그 옵션으로 바꾼다 → 고객의 다음 미리보기·옵션 변경이 조정된 옵션에서 시작한다
+- **분석 중**: 계산 가능한 결과 없이 분석이 대기·처리 중인 품목이 있으면 `409 QUOTE_NOT_READY` (`details.itemNos`, 미리보기와 같음)
 - **INCH 파일**: 파일 단위가 `INCH`인데 출력 파일을 정하는 결과(이 경우 그 파일의 가장 최근 `SUCCEEDED`, 수리 실패)가 없거나 mm 출력용 파일이 없으면 조정할 수 없다 → `409 UNIT_CONVERSION_REQUIRED` (재분석하거나 반려)
 - **출력 파일 기록**: 모든 리비전 품목에 출력 파일을 정하는 분석 결과를 기록한다. 계산 가능한 결과가 있으면 계산에 쓴 결과와 같은 것, 없을 때만 가장 최근 `SUCCEEDED`(수리 실패) → 계산한 형상과 출력 형상이 같고, 계산은 못 했어도 MES에는 mm 파일이 나간다
 - **`MANUAL` 단가**: 최종 개당 단가(수량 할인 1.0). `lineTotal = unitPrice × quantity + lineFixedCost` (`lineFixedCost` = 정책의 품목당 후공정비). 고객 응답에서는 원가·마진 내역만 빼고 `unitPrice`·`lineFixedCost`·`lineTotal`은 보여 준다. 견적서 합계·부가세는 품목 합계로 다시 계산한다
 
-**에러**: `400 VALIDATION_FAILED` (비활성 재질·후공정, 지원하지 않는 레이어 두께, `unitPrice`가 1 미만이거나 `int` 범위 밖) · `409 UNIT_CONVERSION_REQUIRED` · `409 REVIEW_ALREADY_RESOLVED` · `422 FILE_INVALID` (`details.itemNo`) · `410 FILE_DELETED`
+**판정 순서**: 검토 건 `404` → 처리됨 `409 REVIEW_ALREADY_RESOLVED` → 품목 번호·요청 원문 `400` → 파일(삭제 `410` → `INVALID` `422`) → 분석 중 `409 QUOTE_NOT_READY` → 옵션 `400` → 품목별 수동 입력 `400` → INCH `409 UNIT_CONVERSION_REQUIRED`
+
+**에러**: `400 VALIDATION_FAILED` (품목 번호, 수동 입력 누락, 계산한 품목의 납기·방향, 비활성 재질·후공정, 지원하지 않는 레이어 두께, `unitPrice`가 1 미만이거나 `int` 범위 밖. 품목 오류는 `details.itemNo`) · `400 MATERIAL_FINISH_INCOMPATIBLE` · `409 QUOTE_NOT_READY` · `409 UNIT_CONVERSION_REQUIRED` · `409 REVIEW_ALREADY_RESOLVED` · `422 FILE_INVALID` (`details.itemNo`) · `410 FILE_DELETED`
 
 ### `POST /admin/review-tasks/{taskId}/reject` — 반려
 
@@ -805,7 +810,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 
 - 승인·조정은 어느 품목의 파일이든 `INVALID`이거나 원본이 삭제됐으면 할 수 없다(`422 FILE_INVALID` / `410 FILE_DELETED`). 구매할 수 없는 확정 견적을 만들지 않기 위함이며, 반려만 할 수 있다
 - 처리 요청은 견적 행을 먼저 잠근 뒤(공통 잠금 순서) 검토 건이 `status = OPEN`일 때만 반영한다(조건부 갱신). 다른 운영자가 먼저 처리했으면 `409 REVIEW_ALREADY_RESOLVED`
-- 승인·조정·반려되면 `quote_events` 알림과 이메일을 보낸다(회원). 지금은 승인·반려 이메일만 보내고, 화면 알림(`quote_events`)과 조정은 아직 없다
+- 승인·조정·반려되면 `quote_events` 알림과 이메일을 보낸다(회원). 지금은 이메일만 보내고 화면 알림(`quote_events`)은 아직 없다. 조정 메일은 새 리비전의 청구 금액·유효기간과 조정 사유를 담는다
 
 ## 7. 주문
 
@@ -1195,7 +1200,7 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 | `409 INVALID_STATUS_TRANSITION` | 상태 전이 규칙 위반. 외부 시스템의 뒤로 가는 전이·중간 단계 건너뛰기, 끝난 상태에서 다른 상태로, 취소·반려 주문의 결제 확인, `REVIEWING`이 아닌 주문의 반려 포함 | |
 | `409 ORDER_NOT_IN_PRODUCTION` | 제작 단계가 아닌 주문(취소·반려·출고 등)의 출력용 파일 요청 | `orderStatus` |
 | `409 QUOTE_NOT_EDITABLE` | `IN_REVIEW`·`ACCEPTED` 등 수정 불가 상태에서 품목 추가·수정·빼기·버리기·확정, 또는 다른 요청이 먼저 확정함 | |
-| `409 QUOTE_NOT_READY` | 계산 가능한 분석 결과가 없고 분석 대기·처리 중인 품목이 있는데 미리보기·견적 받기·옵션 변경 | `itemNos` |
+| `409 QUOTE_NOT_READY` | 계산 가능한 분석 결과가 없고 분석 대기·처리 중인 품목이 있는데 미리보기·견적 받기·옵션 변경·검토 조정 | `itemNos` |
 | `409 QUOTE_REVISION_CHANGED` | 구매·옵션 변경의 기준 리비전이 최신이 아님 | 화면 새로고침 |
 | `409 REVIEW_CONFIRMATION_REQUIRED` | 옵션 변경 결과가 검토 대상인데 `acceptReview` 없음 | `reviewItemNos` |
 | `409 QUOTE_PRICE_REQUIRED` | 가격 없는 품목이 있는 리비전을 그대로 승인 (조정 필요) | `itemNos` |
