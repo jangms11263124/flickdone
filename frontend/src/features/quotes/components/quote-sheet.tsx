@@ -9,7 +9,11 @@ import { QuoteStatusBadge } from '@/components/status/status-badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { formatKstDateTime } from '@/lib/format';
 import type { CatalogNames, QuoteSheet as Quote } from '../api/quote-sheet-api';
-import { useQuoteSheet, useTimePassed } from '../hooks/use-quote-sheet';
+import {
+  useQuoteSheet,
+  useTimePassed,
+  type QuoteSheetState,
+} from '../hooks/use-quote-sheet';
 import {
   EXPIRED_NOTICE,
   isExpired,
@@ -19,6 +23,7 @@ import {
 } from '../utils/quote-sheet';
 import { QuoteItemDetail } from './quote-item-detail';
 import { QuoteItemList } from './quote-item-list';
+import { QuoteSteps } from './quote-steps';
 import { QuoteSummary } from './quote-summary';
 
 // 품목 목록과 상세가 나란히 놓이는 너비(Tailwind lg). 그보다 좁으면 상세가 목록 아래에 있다
@@ -38,6 +43,7 @@ function decodeSegment(value: string) {
  * - DRAFT: 아직 견적을 받지 않았으니 제작 조건(/quotes/[quoteNo]/edit)으로 보낸다
  * - IN_REVIEW · REJECTED: 06 검토 중 · 반려 안내(F2-09, 별도 작업) 자리
  * - 그 밖: 견적서. AI 설명(F2-04)과 조건 바꾸기(05-2) 대화상자는 별도 작업
+ * 위에 단계 표시(03 견적 확인)를 둔다. 이미 주문한 견적(ACCEPTED)과 DRAFT는 뺀다
  */
 export function QuoteSheet() {
   const { quoteNo } = useParams<{ quoteNo: string }>();
@@ -47,8 +53,29 @@ export function QuoteSheet() {
 }
 
 function QuoteSheetLoader({ quoteNo }: { quoteNo: string }) {
-  const router = useRouter();
   const { state, reload } = useQuoteSheet(quoteNo);
+  // 단계는 05 · 06 모두 03 견적 확인. 이미 주문한 견적은 남은 단계가 없고, DRAFT는 제작 조건(02)으로 옮기는 중이라 뺀다
+  const showSteps =
+    state.status !== 'draft' &&
+    !(state.status === 'ready' && state.quote.status === 'ACCEPTED');
+  return (
+    <>
+      {showSteps && <QuoteSteps current="review" />}
+      <QuoteSheetBody quoteNo={quoteNo} state={state} reload={reload} />
+    </>
+  );
+}
+
+function QuoteSheetBody({
+  quoteNo,
+  state,
+  reload,
+}: {
+  quoteNo: string;
+  state: QuoteSheetState;
+  reload: () => void;
+}) {
+  const router = useRouter();
   const editPath = `/quotes/${encodeURIComponent(quoteNo)}/edit`;
   const isDraft = state.status === 'draft';
 

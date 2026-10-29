@@ -22,6 +22,6 @@ import { QuotesController } from './quotes.controller';
       useClass: UnavailableShapeEmbeddingProvider,
     },
   ],
-  exports: [QuoteService],
+  exports: [QuoteService, QuoteRagService],
 })
 export class QuotesModule {}

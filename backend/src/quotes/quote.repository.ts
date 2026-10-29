@@ -3,7 +3,11 @@ import type { Tx } from '../common/idempotency.service';
 import * as s from '../db/schema';
 import { ApiError } from '../common/api-error';
 import { policySnapshotSchema } from '../policy/policy.schema';
-import type { AnalysisCandidate } from './quote-analysis';
+import {
+  selectQuoteAnalysis,
+  type AnalysisCandidate,
+  type QuoteItem,
+} from './quote-analysis';
 
 export type QuoteRow = typeof s.quotes.$inferSelect;
 export const dateOnly = (date: Date | null) =>
@@ -64,6 +68,27 @@ export async function activeQuotePolicy(tx: Tx) {
   if (!row)
     throw new ApiError(503, 'POLICY_UNAVAILABLE', '견적 정책을 준비 중입니다');
   return { id: row.id, policy: policySnapshotSchema.parse(row.snapshot) };
+}
+/**
+ * 계산에 쓸 완전한 분석 결과 (잠금 밖 RAG 임베딩 준비용, ERD 4.12).
+ * 재질이 정해진 업로드 완료 품목만. 미리보기·확정과 운영자 조정이 같이 쓴다
+ */
+export async function computableAnalyses(tx: Tx, items: QuoteItem[]) {
+  const ids = items.map((i) => i.fileId);
+  const files = await quoteFiles(tx, ids);
+  const { policy } = await activeQuotePolicy(tx);
+  const candidates = await analysisCandidates(tx, ids);
+  const rows = items.flatMap((item) => {
+    const file = files.find((f) => f.id === item.fileId);
+    const material = policy.materials.find(
+      (m) => m.active && m.code === item.materialCode,
+    );
+    if (!file || !material || file.deletedAt || file.status !== 'UPLOADED')
+      return [];
+    const selected = selectQuoteAnalysis(policy, item, file, candidates);
+    return selected.complete && selected.analysis ? [selected.analysis] : [];
+  });
+  return [...new Map(rows.map((r) => [r.id, r])).values()];
 }
 /** 만료 작업(ERD 4.17)이 아직 돌지 않았어도 기한이 지난 QUOTED는 만료로 본다 */
 export const isQuoteExpired = (quote: QuoteRow, now: Date) =>
