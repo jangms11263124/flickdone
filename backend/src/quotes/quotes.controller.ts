@@ -66,7 +66,7 @@ export class QuotesController {
   })
   @ApiErrors({
     400: 'VALIDATION_FAILED',
-    401: 'UNAUTHORIZED',
+    401: 'GUEST_SESSION_REQUIRED · UNAUTHORIZED',
     403: 'FORBIDDEN',
   })
   list(@Req() req: Request, @Query() query: unknown) {
