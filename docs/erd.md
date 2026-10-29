@@ -921,7 +921,7 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 ### 4.8 분석 상태에 따른 처리
 
 **분석이 대기·처리 중이고 계산 가능한 결과가 아직 없는 품목이 하나라도 있음**
-- 미리보기·견적 받기·옵션 변경 모두 `409 QUOTE_NOT_READY` (`details.itemNos`)
+- 미리보기·견적 받기·옵션 변경·검토 조정 모두 `409 QUOTE_NOT_READY` (`details.itemNos`)
 - 수동 단가로 확정된 견적을 재분석하는 중이어도 같다
 - 화면은 그 품목의 분석 진행을 표시한다
 
@@ -1046,20 +1046,27 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 - 운영자 조정 시 새 리비전이 생기고, 검토 건은 그 결과로 닫힌다
 - 예상 회신 시각은 정책 설정(`REVIEW.reply_target_business_hours`)과 영업일 달력으로 계산한다
 - 검토 중(`IN_REVIEW`)인 견적은 고객이 수정할 수 없고 철회도 없다
-- 결과(승인·조정·반려)는 이메일과 화면 알림(`quote_events`, 커밋될 때 전달)으로 전달한다. 조정은 아직 구현 전
+- 결과(승인·조정·반려)는 이메일과 화면 알림(`quote_events`, 커밋될 때 전달)으로 전달한다
 - 승인·조정 모두 어느 품목의 파일이든 `INVALID`이거나 원본이 삭제됐으면 불가 (`422 FILE_INVALID` / `410 FILE_DELETED`) → 구매할 수 없는 확정 견적을 만들지 않는다. 반려만 가능
 
 ### 4.15 운영자 조정
 
 품목마다 옵션·단가를 정하고 리비전 1개를 만든다.
 
+- 리비전은 `created_by_type = OPERATOR`, `change_reason` = 조정 사유. 현재 정책으로 계산하고 희망 납기는 견적 값 그대로
+- 검토 사유는 다시 보지 않고 바로 `QUOTED` (운영자가 판단). 유효기간은 승인과 같이 새로 시작
+- 옵션을 정한 품목은 요청 원문을 지우고(4.16과 같음) 작업용 품목(`quote_items`)에도 반영한다 → 고객의 다음 미리보기·옵션 변경이 조정된 옵션에서 시작
+- 요청 원문이 남은 품목을 옵션 없이 두면 `400` (원문을 말없이 버리지 않음)
+- 분석이 대기·처리 중인 품목이 있으면 `409 QUOTE_NOT_READY` (곧 나올 결과를 수동 단가로 덮지 않음)
+
 **계산 가능한 결과가 있는 품목**
 - 운영자가 정한 옵션으로 엔진을 다시 실행해 `COMPUTED`로 만들고 DFM도 판정한다
 - 단가를 직접 입력하면 그 값으로 덮어쓰고 `pricing_source = MANUAL`
+- 출력 방향·납기는 엔진이 정한다. 운영자가 보내면 `400` → 가격을 낸 방향과 출력 방향이 어긋나지 않게
 - 조정하지 않은 품목은 현재 옵션으로 다시 계산한다
 
 **계산 가능한 결과가 없는 품목**
-- 옵션·단가·예상 납기·출력 방향을 운영자가 모두 입력한다 → `NOT_COMPUTED` + `MANUAL`
+- 옵션·단가·예상 납기·출력 방향을 운영자가 모두 입력한다 → `NOT_COMPUTED` + `MANUAL`. 필수 후공정은 서버가 넣는다
 - 파일 단위가 `INCH`인데 `output_mesh_analysis_id`가 없거나 그 결과에 mm 출력용 파일이 없으면 조정 불가 (`409 UNIT_CONVERSION_REQUIRED`) → 재분석하거나 반려
 
 **`MANUAL` 단가**
@@ -1653,7 +1660,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 
 ### 6.9 알림 (이메일)
 
-보내는 때: 주문 접수, 결제 확인, 첫 `PRINTING`, 첫 `COMPLETED`, 출고, 취소·반려, 환불 완료, 고객 귀책 재제작 안내와 그 추가 청구 입금 확인, 견적 검토 결과(승인·조정·반려, 4.14. 조정은 아직 구현 전).
+보내는 때: 주문 접수, 결제 확인, 첫 `PRINTING`, 첫 `COMPLETED`, 출고, 취소·반려, 환불 완료, 고객 귀책 재제작 안내와 그 추가 청구 입금 확인, 견적 검토 결과(승인·조정·반려, 4.14. 조정 메일은 새 리비전 금액과 조정 사유).
 되돌림 자체, 중복·늦은 이벤트로는 보내지 않는다.
 
 ### 6.10 재주문 (P1)
@@ -1847,7 +1854,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 
 | 알림 | `dedupe_key` |
 |---|---|
-| 견적 검토 결과 | `QUOTE_REVIEWED:{quoteId}:{revisionNo}` |
+| 견적 검토 결과 | `QUOTE_REVIEWED:{quoteId}:{revisionNo}` (승인·반려는 검토한 리비전, 조정은 새로 만든 리비전 → 메일 금액을 그 리비전에서 읽음) |
 | 주문 (알림 대상인 주문 단위 이벤트에만 만듦) | `ORDER:{orderId}:{eventSeq}` |
 | 결제 확인·환불 완료·추가 청구 입금 확인 | `PAYMENT:{payments.id}` (결제 행·환불 행 각각) |
 | 추가 청구 안내 | `REMAKE_CHARGE:{orderId}:{eventSeq}` |

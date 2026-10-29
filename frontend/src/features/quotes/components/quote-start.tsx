@@ -17,6 +17,7 @@ import { useModelUploads } from '@/features/files/hooks/use-model-uploads';
 import type { LengthUnit } from '@/features/files/utils/model-file';
 import { MAX_QUOTE_ITEMS, createQuote } from '../api/quotes-api';
 import { createQuoteErrorMessage } from '../utils/create-quote-error-message';
+import { QuoteSteps } from './quote-steps';
 
 /** 파일을 올린 뒤 채우는 조건 (와이어프레임 02 빈 상태). 칸 번호는 빼고 제목만 쓴다 (docs/screens.md 5장 5번) */
 const CONDITIONS = [
@@ -76,7 +77,11 @@ export function QuoteStart() {
 
   return (
     <div className="grid gap-8 py-8 md:py-12">
-      <h1 className="text-page">당신의 아이디어를, 실물로 만드는 첫 단계.</h1>
+      {/* 와이어프레임 02 빈 화면: 넓은 화면은 단계 표시를 제목 오른쪽, 좁으면 위. 읽는 순서는 단계 표시 → 본문 (14 접근성 규칙 1) */}
+      <div className="flex flex-col gap-3 xl:flex-row-reverse xl:items-center xl:justify-between xl:gap-8">
+        <QuoteSteps current="upload" className="py-0" />
+        <h1 className="text-page">당신의 아이디어를, 실물로 만드는 첫 단계.</h1>
+      </div>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <section

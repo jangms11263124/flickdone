@@ -15,6 +15,8 @@ function itemSnapshot(
   quoteId: string,
 ) {
   const { item, line, analysis, dfm, response } = entry;
+  // 가격은 응답 값(수동 단가 포함). MANUAL이면 원가·마진 칸은 비우고 엔진 값은 breakdown에만 (ERD 4.15)
+  const engine = response.pricingSource === 'MANUAL' ? null : line;
   return {
     id: uuidv7(),
     quoteRevisionId: revisionId,
@@ -35,20 +37,21 @@ function itemSnapshot(
     quantity: item.quantity,
     finishCodes: response.options.finishCodes,
     layerHeightMm: response.options.layerHeightMm?.toString() ?? null,
-    orientation: line?.orientation ?? null,
-    materialCostKrw: line?.materialCost ?? null,
-    machineCostKrw: line?.machineCost ?? null,
-    finishCostKrw: line?.finishCost ?? null,
-    lineFixedCostKrw: line?.lineFixedCost ?? null,
-    ragTimeFactor: line?.rag.timeFactor.toString() ?? null,
-    ragMaterialFactor: line?.rag.materialFactor.toString() ?? null,
-    costKrw: line?.cost ?? null,
-    marginRate: line?.marginRate.toString() ?? null,
-    marginKrw: line?.margin ?? null,
-    unitPriceKrw: line?.unitPrice ?? null,
-    quantityDiscountRate: line?.quantityDiscountRate.toString() ?? null,
-    lineTotalKrw: line?.lineTotal ?? null,
-    leadTimeBusinessDays: line?.leadTimeBusinessDays ?? null,
+    orientation: response.options.orientation,
+    materialCostKrw: engine?.materialCost ?? null,
+    machineCostKrw: engine?.machineCost ?? null,
+    finishCostKrw: engine?.finishCost ?? null,
+    lineFixedCostKrw: response.price?.lineFixedCost ?? null,
+    ragTimeFactor: engine?.rag.timeFactor.toString() ?? null,
+    ragMaterialFactor: engine?.rag.materialFactor.toString() ?? null,
+    costKrw: engine?.cost ?? null,
+    marginRate: engine?.marginRate.toString() ?? null,
+    marginKrw: engine?.margin ?? null,
+    unitPriceKrw: response.price?.unitPrice ?? null,
+    quantityDiscountRate:
+      response.price?.quantityDiscountRate.toString() ?? null,
+    lineTotalKrw: response.price?.lineTotal ?? null,
+    leadTimeBusinessDays: response.leadTimeBusinessDays,
     dfmVerdict: dfm?.verdict ?? null,
     breakdown: {
       ...line,
@@ -106,31 +109,27 @@ async function persistItems(
       .insert(s.ragMatches)
       .values(matches.slice(offset, offset + batchSize));
 }
-export async function persistQuote(
+type RevisionInput = {
+  policyId: string;
+  policy: PolicySnapshot;
+  calculation: QuoteCalculation;
+  requestedDueDate: string | null;
+  now: Date;
+};
+
+/** 리비전 1개와 품목 스냅샷 저장. 고객(견적 받기·옵션 변경)과 운영자 조정이 같이 쓴다 (ERD 4.7) */
+export async function persistRevision(
   tx: Tx,
   quote: QuoteRow,
-  actor: QuoteActor,
-  input: {
-    policyId: string;
-    policy: PolicySnapshot;
-    calculation: QuoteCalculation;
-    requestedDueDate: string | null;
-    now: Date;
-    businessStart: number;
-    businessEnd: number;
+  author: {
+    type: (typeof s.revisionCreatedByType.enumValues)[number];
+    id: string | null;
+    changeReason?: string;
   },
+  input: RevisionInput,
 ) {
-  const {
-    policyId,
-    policy,
-    calculation,
-    requestedDueDate,
-    now,
-    businessStart,
-    businessEnd,
-  } = input;
+  const { policyId, policy, calculation, requestedDueDate, now } = input;
   const revisionId = uuidv7();
-  const review = calculation.reasons.length > 0;
   const revisionNo = (quote.currentRevisionNo ?? 0) + 1;
   const verdicts = new Set(
     calculation.items.flatMap((i) => (i.dfm?.verdict ? [i.dfm.verdict] : [])),
@@ -144,8 +143,9 @@ export async function persistQuote(
     pricingPolicyId: policyId,
     machineProfileCode: policy.settings.PRICING.default_machine_code,
     embeddingVersion: calculation.embeddingVersion,
-    createdByType: 'CUSTOMER',
-    createdBy: actor.kind === 'USER' ? actor.id : null,
+    createdByType: author.type,
+    createdBy: author.id,
+    changeReason: author.changeReason ?? null,
     requestedDueDate: requestedDueDate ? new Date(requestedDueDate) : null,
     itemsTotalKrw: calculation.summary.itemsTotal,
     totalKrw: calculation.summary.total,
@@ -157,6 +157,23 @@ export async function persistQuote(
     createdAt: now,
   });
   await persistItems(tx, calculation, revisionId, quote.id);
+  return { revisionId, revisionNo };
+}
+
+export async function persistQuote(
+  tx: Tx,
+  quote: QuoteRow,
+  actor: QuoteActor,
+  input: RevisionInput & { businessStart: number; businessEnd: number },
+) {
+  const { policy, calculation, requestedDueDate, now } = input;
+  const { revisionId, revisionNo } = await persistRevision(
+    tx,
+    quote,
+    { type: 'CUSTOMER', id: actor.kind === 'USER' ? actor.id : null },
+    input,
+  );
+  const review = calculation.reasons.length > 0;
   if (review)
     await tx.insert(s.reviewTasks).values({
       id: uuidv7(),
@@ -168,8 +185,8 @@ export async function persistQuote(
         now,
         policy.settings.REVIEW.reply_target_business_hours,
         policy.settings.CALENDAR.holidays,
-        businessStart,
-        businessEnd,
+        input.businessStart,
+        input.businessEnd,
       ),
     });
   const [updated] = await tx

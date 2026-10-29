@@ -396,6 +396,7 @@ export class NotificationSender
         totalKrw: quoteRevisions.totalKrw,
         vatKrw: quoteRevisions.vatKrw,
         reason: reviewTasks.rejectionReason,
+        changeReason: quoteRevisions.changeReason, // 운영자 조정 리비전
       })
       .from(quoteRevisions)
       .innerJoin(quotes, eq(quotes.id, quoteRevisions.quoteId))
@@ -419,7 +420,7 @@ export class NotificationSender
       // 가격 미정 리비전은 금액 없음 → 승인 메일만 RENDER_FAILED, 반려 메일은 그대로 나감
       ...(found.totalKrw !== null &&
         found.vatKrw !== null && { amountKrw: found.totalKrw + found.vatKrw }),
-      reason: found.reason,
+      reason: found.reason ?? found.changeReason,
     };
   }
 }

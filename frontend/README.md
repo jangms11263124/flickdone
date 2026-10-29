@@ -75,7 +75,31 @@
 - **Badge**: `tone`은 `neutral`(기본)·`success`·`info`·`warning`·`danger`·`lavender`. 상태는 색만으로 구분하지 않고 항상 문구로 쓴다(예: `PASS · 제작 가능`).
   - `success`·`warning`·`danger`에는 아이콘이 기본으로 붙는다. `icon`으로 바꾸거나 `icon={null}`로 뺀다.
   - `lavender`는 `AI 제안` 배지에만 쓴다.
-  - 견적·주문·결제 상태값을 어떤 문구·톤으로 보일지는 상태 배지 이슈(S15P31D110-121)에서 정한다.
+- **상태 배지**(`src/components/status/`): 견적·주문·결제·DFM 상태값은 문구를 직접 만들지 말고 아래 배지를 쓴다. 문구는 와이어프레임 v1.0, 톤은 완료 `success` · 검토·대기 `warning`(시계 아이콘) · 반려·실패 `danger`, 나머지 `neutral`.
+
+      <QuoteStatusBadge status={quote.status} />                   // 견적 도착
+      <OrderStatusBadge status={order.status} />                   // 제작 중
+      <PaymentStatusBadge
+        status={order.paymentStatus}
+        orderStatus={order.status}                                 // 취소·반려 주문의 UNPAID → 결제 없음
+        remakePending={order.remakeCharge.pending}                 // 상세에만 있음. true면 추가 결제 대기
+      />
+      <DfmBadge verdict={item.dfm.verdict} warnCount={warnCount} /> // 고객: 제작 가능 · 경고 3 · 제작 어려움
+      <DfmCheckBadge verdict={check.verdict} />                    // 규칙 하나: 통과 · 경고 · 제작 어려움
+      <OrderStatusBadge status={order.status} audience="operator" /> // 운영자(09 · 10 등): PRINTING
+
+  | 구분 | 상태값 → 문구 |
+  |---|---|
+  | 견적 | `DRAFT` 작성 중 · `IN_REVIEW` 검토 중(warning) · `QUOTED` 견적 도착(info) · `ACCEPTED` 주문됨(success) · `REJECTED` 반려(danger) · `EXPIRED` 만료 |
+  | 주문 | `RECEIVED` 접수 · `REVIEWING` 결제 · 파일 확인(warning) · `QUEUED` 제작 대기 · `PRINTING` 제작 중(info) · `COMPLETED` 제작 완료(success) · `SHIPPED` 출고(success) · `CANCELLED` 취소 · `REJECTED` 반려(danger) |
+  | 결제 | `UNPAID` 결제 미확인(warning) · `PAID` 결제 완료(success) · `REFUND_REQUESTED` 환불 대기(warning) · `REFUNDED` 환불 완료. 주문이 `CANCELLED`·`REJECTED`인 `UNPAID`는 결제 없음, `remakeCharge.pending`인 `PAID`는 추가 결제 대기(warning) |
+  | DFM | `PASS` 제작 가능 · `WARN` 경고 n · `FAIL` 제작 어려움 · `null` 운영자 확인 |
+
+  - 운영자 화면은 `audience="operator"`를 넘긴다. 견적·주문·결제·DFM 모두 상태 코드 그대로(`IN_REVIEW`, `PAID`, `WARN 3` 등) 보이고 톤·아이콘은 고객과 같다. DFM `null`만 `미판정` (`docs/screens.md` 5장 4번).
+  - `warnCount`는 그 품목 `dfm.checks` 중 `verdict`가 `WARN`인 규칙 수다. `verdict`가 `null`이면 자동으로 판정하지 못해 운영자에게 넘어간 품목이다(와이어프레임 14 '가격을 못 낸 품목').
+  - 목록(`GET /orders`)에는 `remakeCharge`가 없어 `remakePending`을 생략한다.
+  - 배지 없이 문구만 필요하면(필터 선택지 등) `status-display.ts`의 `quoteStatusDisplay(status).label`처럼 쓴다.
+- **금액·수량**: 금액은 `<Money amount={summary.totalWithVat} />`(`1,821,160원`), 수량은 `<Quantity value={10} />`(`10개`). 숫자 폭이 고정(`tabular-nums`)돼 표에서 자리가 맞는다. 문자열이 필요하면 `@/lib/format`의 `formatMoney`·`formatQuantity`를 쓰고, `₩`·`KRW`는 붙이지 않는다.
 
 ## API 요청·로그인 상태
 

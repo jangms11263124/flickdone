@@ -16,6 +16,7 @@ import {
   notifications,
   policySettings,
   printHistory,
+  quoteItems,
   quoteRevisionItems,
   quoteRevisions,
   quotes,
@@ -25,8 +26,27 @@ import {
   users,
 } from '../db/schema';
 import { settingSchemas } from '../policy/policy.schema';
+import {
+  applyManualPrices,
+  calculateQuoteResult,
+} from '../quotes/quote-calculation';
 import { notifyQuote } from '../quotes/quote-events';
-import type { reviewTaskListQuerySchema } from './review-task.schema';
+import { persistRevision } from '../quotes/quote-persistence';
+import { QuoteRagService } from '../quotes/quote-rag.service';
+import {
+  activeQuotePolicy,
+  computableAnalyses,
+  dateOnly,
+  quoteClock,
+  quoteFiles,
+  quoteItems as currentItems,
+} from '../quotes/quote.repository';
+import { QuoteService } from '../quotes/quote.service';
+import { adjustedItems, manualPrices } from './review-adjust';
+import type {
+  AdjustInput,
+  reviewTaskListQuerySchema,
+} from './review-task.schema';
 
 const notFound = () =>
   new ApiError(HttpStatus.NOT_FOUND, 'NOT_FOUND', '검토 건을 찾을 수 없습니다');
@@ -38,15 +58,22 @@ const alreadyResolved = () =>
   );
 const iso = (d: Date | null) => d?.toISOString() ?? null;
 const num = (v: string | null) => (v === null ? null : Number(v));
+// 유효기간 = QUOTED가 된 시각 + 일수 × 24시간 (api.md 5장)
+const validFor = (days: number) =>
+  sql`now() + make_interval(hours => ${days * 24})`;
 type OpenTask = { id: string; quoteId: string; quoteRevisionId: string };
 
 /**
- * 견적 검토 큐 (docs/api.md 6장, docs/erd.md 4.14). 조정(adjust)은 품목 재계산에 RAG 검색·DFM 판정이 필요해 아직 없음.
- * 처리(승인·반려)는 견적 행을 먼저 잠근 뒤 검토 건이 OPEN일 때만 바꾼다 → 동시에 눌러도 한 명만 처리
+ * 견적 검토 큐 (docs/api.md 6장, docs/erd.md 4.14·4.15).
+ * 처리(승인·조정·반려)는 견적 행을 먼저 잠근 뒤 검토 건이 OPEN일 때만 바꾼다 → 동시에 눌러도 한 명만 처리
  */
 @Injectable()
 export class ReviewTaskService {
-  constructor(@Inject(DRIZZLE) private readonly db: Db) {}
+  constructor(
+    @Inject(DRIZZLE) private readonly db: Db,
+    private readonly quoteService: QuoteService,
+    private readonly rag: QuoteRagService,
+  ) {}
 
   async list(q: z.infer<typeof reviewTaskListQuerySchema>) {
     const where = and(
@@ -369,10 +396,105 @@ export class ReviewTaskService {
         resolutionNote: note ?? null,
       });
       await this.notifyCustomer(tx, task, 'QUOTE_APPROVED');
-      // 유효기간 = QUOTED가 된 시각 + 일수 × 24시간 (api.md 5장)
       return this.setQuoteStatus(tx, taskId, 'APPROVED', task.quoteId, {
         status: 'QUOTED',
-        expiresAt: sql`now() + make_interval(hours => ${days * 24})`,
+        expiresAt: validFor(days),
+      });
+    });
+  }
+
+  /**
+   * 조정 → 운영자 리비전 1개를 만들고 견적 QUOTED (ERD 4.15). 검토 사유는 다시 보지 않는다(운영자가 판단).
+   * 확인 순서: 품목 번호·요청 원문 → 파일(삭제·INVALID) → 분석 중 → 옵션 → 품목별 수동 입력 → INCH 출력 파일
+   */
+  async adjust(actor: AuthUser, taskId: string, input: AdjustInput) {
+    const [found] = await this.db
+      .select({ quoteId: reviewTasks.quoteId, status: reviewTasks.status })
+      .from(reviewTasks)
+      .where(eq(reviewTasks.publicId, taskId));
+    if (!found) throw notFound();
+    // 처리된 건은 요청 검증·임베딩 준비 전에 409 (최종 판정은 아래 잠금 안에서 다시)
+    if (found.status !== 'OPEN') throw alreadyResolved();
+    // 계산할 품목의 형상 임베딩은 잠금 밖에서 먼저 만든다 (ERD 4.12)
+    const analyses = await this.db.transaction(async (tx) =>
+      computableAnalyses(
+        tx,
+        adjustedItems(await currentItems(tx, found.quoteId), input.items),
+      ),
+    );
+    await this.rag.prepare(analyses);
+    return this.db.transaction(async (tx) => {
+      await lockActor(tx, actor);
+      const task = await this.lockOpenTask(tx, taskId, true);
+      const [quote] = await tx
+        .select()
+        .from(quotes)
+        .where(eq(quotes.id, task.quoteId));
+      if (!quote) throw new Error('검토 건의 견적이 없습니다.');
+      // 검토 중에는 고객이 품목을 못 바꾸므로 지금 품목 = 검토 대상 리비전의 품목 (파일은 위에서 잠금)
+      const items = adjustedItems(
+        await currentItems(tx, quote.id),
+        input.items,
+      );
+      const files = await quoteFiles(
+        tx,
+        items.map((i) => i.fileId),
+      );
+      const { id: policyId, policy } = await activeQuotePolicy(tx);
+      const clock = await quoteClock(tx);
+      const entries = await this.quoteService.measurements(
+        tx,
+        quote,
+        policy,
+        items,
+        files,
+      );
+      const prices = manualPrices(entries, input.items);
+      const requestedDueDate = dateOnly(quote.requestedDueDate);
+      const calculation = applyManualPrices(
+        policy,
+        clock.date,
+        calculateQuoteResult(
+          policy,
+          clock.date,
+          requestedDueDate,
+          entries,
+          false,
+          [],
+        ),
+        prices,
+      );
+      if (calculation.summary.partial)
+        throw new Error('조정 결과에 가격 없는 품목이 남았습니다.');
+      const { revisionNo } = await persistRevision(
+        tx,
+        quote,
+        { type: 'OPERATOR', id: actor.id, changeReason: input.reason },
+        { policyId, policy, calculation, requestedDueDate, now: clock.now },
+      );
+      // 작업용 품목도 운영자 옵션으로 → 고객의 다음 미리보기·옵션 변경이 조정된 옵션에서 시작한다
+      for (const item of items)
+        if (input.items.some((a) => a.itemNo === item.itemNo && a.options))
+          await tx
+            .update(quoteItems)
+            .set({
+              materialCode: item.materialCode,
+              quantity: item.quantity,
+              finishCodes: item.finishCodes,
+              layerHeightMm: item.layerHeightMm,
+              requestedMaterialText: null,
+              requestedFinishText: null,
+            })
+            .where(eq(quoteItems.id, item.id));
+      await this.resolve(tx, actor, task, {
+        status: 'ADJUSTED',
+        resolutionNote: input.note ?? null,
+      });
+      await this.notifyCustomer(tx, task, 'QUOTE_ADJUSTED', revisionNo);
+      return this.setQuoteStatus(tx, taskId, 'ADJUSTED', quote.id, {
+        status: 'QUOTED',
+        currentRevisionNo: revisionNo,
+        expiresAt: validFor(policy.settings.PRICING.quote_validity_days),
       });
     });
   }
@@ -395,7 +517,7 @@ export class ReviewTaskService {
   }
 
   /**
-   * 잠금 순서 (erd 1장): 파일(승인만, 공유) → 견적(배타) → 검토 건.
+   * 잠금 순서 (erd 1장): 파일(승인·조정만, 공유) → 견적(배타) → 검토 건.
    * 처리는 모두 견적 행을 잠근 뒤 하므로, 잠근 다음 읽은 검토 건 상태가 최종이다
    */
   private async lockOpenTask(
@@ -461,11 +583,15 @@ export class ReviewTaskService {
     if (!done) throw alreadyResolved();
   }
 
-  /** 검토 결과 이메일 알림을 같은 트랜잭션에 PENDING으로 만든다. 발송은 NotificationSender (ERD 7.4) */
+  /**
+   * 검토 결과 이메일 알림을 같은 트랜잭션에 PENDING으로 만든다. 발송은 NotificationSender (ERD 7.4).
+   * 키의 리비전 번호로 메일 금액을 읽으므로 조정은 새 리비전 번호를 넘긴다
+   */
   private async notifyCustomer(
     tx: Tx,
     task: OpenTask,
-    template: 'QUOTE_APPROVED' | 'QUOTE_REJECTED',
+    template: 'QUOTE_APPROVED' | 'QUOTE_ADJUSTED' | 'QUOTE_REJECTED',
+    revisionNo?: number,
   ) {
     const [target] = await tx
       .select({
@@ -487,7 +613,7 @@ export class ReviewTaskService {
       channel: 'EMAIL',
       template,
       recipientEmail: target.email,
-      dedupeKey: `QUOTE_REVIEWED:${task.quoteId}:${target.revisionNo}`,
+      dedupeKey: `QUOTE_REVIEWED:${task.quoteId}:${revisionNo ?? target.revisionNo}`,
       status: 'PENDING',
     });
   }
@@ -496,9 +622,13 @@ export class ReviewTaskService {
   private async setQuoteStatus(
     tx: Tx,
     taskId: string,
-    status: 'APPROVED' | 'REJECTED',
+    status: 'APPROVED' | 'ADJUSTED' | 'REJECTED',
     quoteId: string,
-    set: { status: 'QUOTED' | 'REJECTED'; expiresAt?: SQL },
+    set: {
+      status: 'QUOTED' | 'REJECTED';
+      expiresAt?: SQL;
+      currentRevisionNo?: number;
+    },
   ) {
     const [quote] = await tx
       .update(quotes)

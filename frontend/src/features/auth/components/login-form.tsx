@@ -1,0 +1,177 @@
+'use client';
+
+import {
+  useRef,
+  useState,
+  useTransition,
+  type ChangeEvent,
+  type FormEvent,
+} from 'react';
+import { flushSync } from 'react-dom';
+import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import { Info } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Field } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { requestLogin } from '../api/auth-api';
+import { useSignedInRedirect } from '../hooks/use-signed-in-redirect';
+import { startSession, useSessionStore } from '../stores/session-store';
+import {
+  LOGIN_FAILED_MESSAGE,
+  loginFailure,
+} from '../utils/auth-error-message';
+import {
+  LOGIN_FIELDS,
+  firstErrorField,
+  validateLogin,
+  type FieldErrors,
+  type LoginField,
+  type LoginValues,
+} from '../utils/auth-validation';
+import { focusField } from '../utils/focus-field';
+import { loginNotice } from '../utils/login-notice';
+import { signupHref } from '../utils/login-redirect';
+import { AuthCard, FormAlert } from './auth-card';
+import { SocialSignIn } from './social-sign-in';
+
+/**
+ * 01 로그인 (F3-01, F4-04). 이메일 · 비밀번호로 로그인하고 돌아갈 주소(next)나 역할별 기본 화면으로 보낸다.
+ * 로그인 유지 · 비밀번호 찾기 · 소셜 로그인은 P1이라 "준비 중"으로 보이되 누를 수 없다 (docs/screens.md 5장 15번)
+ */
+export function LoginForm() {
+  const next = useSearchParams().get('next');
+  const signedIn = useSignedInRedirect(next);
+  const notice = loginNotice(next);
+  const formRef = useRef<HTMLFormElement>(null);
+  // 같은 틱에 두 번 제출돼도 요청은 하나만 (버튼이 잠기기 전)
+  const submitting = useRef(false);
+  const [values, setValues] = useState<LoginValues>({
+    email: '',
+    password: '',
+  });
+  const [errors, setErrors] = useState<FieldErrors<LoginField>>({});
+  const [formError, setFormError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+
+  const change =
+    (field: LoginField) => (event: ChangeEvent<HTMLInputElement>) => {
+      const { value } = event.target;
+      setValues((current) => ({ ...current, [field]: value }));
+      setErrors((current) => ({ ...current, [field]: undefined }));
+      // 고친 입력에는 지난 제출의 실패 알림이 맞지 않는다
+      setFormError(null);
+    };
+
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (submitting.current || signedIn) return;
+    const found = validateLogin(values);
+    // 포커스를 옮기기 전에 입력에 aria-invalid · 오류 연결이 붙어 있어야 화면 읽기 프로그램이 오류까지 읽는다
+    flushSync(() => {
+      setErrors(found);
+      setFormError(null);
+    });
+    const first = firstErrorField(LOGIN_FIELDS, found);
+    if (first) {
+      focusField(formRef.current, first);
+      return;
+    }
+
+    submitting.current = true;
+    startTransition(async () => {
+      try {
+        const { accessToken } = await requestLogin({
+          email: values.email.trim(),
+          password: values.password,
+        });
+        await startSession(accessToken);
+        // 성공이면 useSignedInRedirect가 옮기고, 그동안 버튼은 계속 잠가 둔다
+        if (useSessionStore.getState().status === 'authenticated') return;
+        setFormError(LOGIN_FAILED_MESSAGE);
+      } catch (error) {
+        const failure = loginFailure(error);
+        flushSync(() => {
+          if (failure.field) setErrors({ [failure.field]: failure.message });
+          else setFormError(failure.message);
+        });
+        const target = failure.field ?? failure.focus;
+        if (target) focusField(formRef.current, target);
+      }
+      submitting.current = false;
+    });
+  };
+
+  return (
+    <AuthCard mode="login" next={next}>
+      {notice && (
+        <p className="flex items-start gap-2 rounded-field bg-info-bg px-3 py-2.5 text-label">
+          <Info
+            className="mt-0.5 size-4 shrink-0 text-info"
+            aria-hidden="true"
+          />
+          {notice}
+        </p>
+      )}
+
+      <form ref={formRef} noValidate onSubmit={submit} className="grid gap-5">
+        <Field label="이메일" error={errors.email}>
+          <Input
+            name="email"
+            type="email"
+            autoComplete="email"
+            autoCapitalize="none"
+            spellCheck={false}
+            placeholder="name@company.com"
+            value={values.email}
+            onChange={change('email')}
+          />
+        </Field>
+        {/* 길이 규칙(8자 이상)은 가입에서만 안내한다 (docs/screens.md 5장 13번) */}
+        <Field label="비밀번호" error={errors.password}>
+          <Input
+            name="password"
+            type="password"
+            autoComplete="current-password"
+            value={values.password}
+            onChange={change('password')}
+          />
+        </Field>
+
+        <label className="flex items-center gap-2 text-label text-muted-foreground">
+          <input type="checkbox" disabled className="size-4" />
+          로그인 유지
+          <Badge>준비 중</Badge>
+        </label>
+
+        {formError && <FormAlert>{formError}</FormAlert>}
+
+        <Button
+          type="submit"
+          variant="primary"
+          loading={pending || signedIn}
+          loadingText="로그인 중"
+          className="w-full"
+        >
+          로그인
+        </Button>
+      </form>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 text-label text-muted-foreground">
+        <span className="flex items-center gap-2">
+          비밀번호 찾기
+          <Badge>준비 중</Badge>
+        </span>
+        <Link
+          href={signupHref(next)}
+          className="inline-flex min-h-11 items-center underline-offset-4 hover:text-foreground hover:underline"
+        >
+          회원가입
+        </Link>
+      </div>
+
+      <SocialSignIn action="로그인" />
+    </AuthCard>
+  );
+}

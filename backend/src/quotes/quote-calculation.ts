@@ -1,5 +1,10 @@
 import { ApiError } from '../common/api-error';
-import { calculateQuote, type LineInput } from '../pricing/pricing-engine';
+import {
+  appliedFinishes,
+  calculateQuote,
+  summarizeQuote,
+  type LineInput,
+} from '../pricing/pricing-engine';
 import { selectableLayerHeights } from '../policy/policy-edit';
 import type { PolicySnapshot } from '../policy/policy.schema';
 import type {
@@ -206,5 +211,98 @@ export function calculateQuoteResult(
     ],
     embeddingVersion:
       entries.find((e) => e.rag.embeddingVersion)?.rag.embeddingVersion ?? null,
+  };
+}
+
+/** 운영자가 정한 최종 개당 단가. 납기·방향은 계산하지 못한 품목만 받는다 (ERD 4.15) */
+export type ManualPrice = {
+  itemNo: number;
+  unitPrice: number;
+  leadTimeBusinessDays?: number | undefined;
+  orientation?: QuoteResultItem['options']['orientation'] | undefined;
+};
+
+/**
+ * 계산 결과에 운영자 수동 단가를 덮어쓰고 견적서 합계를 다시 낸다 (ERD 4.15 MANUAL 단가).
+ * 계산한 품목은 엔진의 방향·납기·품목당 후공정비를 쓰고, 엔진 값은 line(breakdown)에 그대로 남는다.
+ * 계산하지 못한 품목은 운영자 납기·방향과 정책의 품목당 후공정비(필수 포함)를 쓴다
+ */
+export function applyManualPrices(
+  policy: PolicySnapshot,
+  date: string,
+  calculation: QuoteCalculation,
+  prices: readonly ManualPrice[],
+): QuoteCalculation {
+  const items = calculation.items.map((entry): CalculatedItem => {
+    const price = prices.find((p) => p.itemNo === entry.item.itemNo);
+    if (!price) return entry;
+    const { line, item, response } = entry;
+    const quantity = item.quantity;
+    if (quantity === null) throw new Error('수동 단가 품목의 수량이 없습니다');
+    let options = response.options;
+    let lineFixedCost = line?.lineFixedCost;
+    let leadTimeBusinessDays = line?.leadTimeBusinessDays;
+    if (!line) {
+      const valid = validateQuoteOptions(policy, item, false);
+      const finishes = appliedFinishes(policy, item.finishCodes);
+      const perItem = finishes.filter((f) => f.pricingType === 'PER_ITEM');
+      options = {
+        ...options,
+        // 엔진과 같은 순서: 개당(표면적) 후공정 → 품목당 후공정
+        finishCodes: [
+          ...finishes.filter((f) => f.pricingType !== 'PER_ITEM'),
+          ...perItem,
+        ].map((f) => f.code),
+        layerHeightMm: valid?.layer ?? options.layerHeightMm,
+        orientation: price.orientation ?? null,
+      };
+      lineFixedCost = perItem.reduce((sum, f) => sum + f.baseKrw, 0);
+      leadTimeBusinessDays = price.leadTimeBusinessDays;
+    }
+    if (lineFixedCost === undefined || leadTimeBusinessDays === undefined)
+      throw new Error('수동 단가 품목의 납기가 없습니다');
+    return {
+      ...entry,
+      response: {
+        ...response,
+        pricingSource: 'MANUAL',
+        options,
+        price: {
+          unitPrice: price.unitPrice,
+          quantityDiscountRate: 1,
+          lineFixedCost,
+          lineTotal: price.unitPrice * quantity + lineFixedCost,
+        },
+        leadTimeBusinessDays,
+      },
+    };
+  });
+  const priced = items.flatMap(({ response: r }) =>
+    r.price && r.leadTimeBusinessDays !== null
+      ? [
+          {
+            lineTotal: r.price.lineTotal,
+            leadTimeBusinessDays: r.leadTimeBusinessDays,
+          },
+        ]
+      : [],
+  );
+  const partial = priced.length !== items.length;
+  const totals = priced.length ? summarizeQuote(policy, date, priced) : null;
+  return {
+    ...calculation,
+    items,
+    summary: {
+      itemsTotal: totals?.itemsTotal ?? 0,
+      total: totals?.total ?? 0,
+      vat: totals?.vat ?? 0,
+      totalWithVat: totals?.totalWithVat ?? 0,
+      minimumOrderMet: !partial && (totals?.minimumOrderMet ?? false),
+      shortfallKrw:
+        totals?.shortfallKrw ?? policy.settings.PRICING.minimum_order_krw,
+      leadTimeBusinessDays: totals?.leadTimeBusinessDays ?? null,
+      expectedDueDate: partial ? null : (totals?.expectedDueDate ?? null),
+      partial,
+    },
   };
 }

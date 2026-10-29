@@ -31,6 +31,7 @@ import {
   analysisCandidates,
   assertEditable,
   activeQuotePolicy,
+  computableAnalyses,
   dateOnly,
   quoteClock,
   quoteFiles,
@@ -73,32 +74,11 @@ export class QuoteService {
       await this.access.lock(tx, actor);
       const quote = await this.access.owned(tx, actor, quoteNo);
       if (quote.status !== 'DRAFT' && quote.status !== 'QUOTED') return [];
-      const items = await quoteItems(tx, quote.id);
-      const files = await quoteFiles(
-        tx,
-        items.map((i) => i.fileId),
-      );
-      const { policy } = await activeQuotePolicy(tx);
-      const candidates = await analysisCandidates(
-        tx,
-        items.map((i) => i.fileId),
-      );
-      return items.flatMap((item) => {
-        const file = files.find((f) => f.id === item.fileId);
-        const material = policy.materials.find(
-          (m) => m.active && m.code === item.materialCode,
-        );
-        if (!file || !material || file.deletedAt || file.status !== 'UPLOADED')
-          return [];
-        const selected = selectQuoteAnalysis(policy, item, file, candidates);
-        return selected.complete && selected.analysis
-          ? [selected.analysis]
-          : [];
-      });
+      return computableAnalyses(tx, await quoteItems(tx, quote.id));
     });
     if (limited)
       await this.rate.consume(`estimate:${actor.kind}:${actor.id}`, 60, 60);
-    await this.rag.prepare([...new Map(rows.map((r) => [r.id, r])).values()]);
+    await this.rag.prepare(rows);
   }
 
   async estimate(request: Request, quoteNo: string, body: unknown) {
@@ -347,7 +327,11 @@ export class QuoteService {
     };
   }
 
-  private async measurements(
+  /**
+   * 품목마다 파일 확인 → 계산에 쓸 분석 선택 → RAG 검색. 미리보기·확정과 운영자 조정(ERD 4.15)이 같이 쓴다.
+   * 계산 가능한 결과 없이 분석 중인 품목이 있으면 409 QUOTE_NOT_READY
+   */
+  async measurements(
     tx: Tx,
     quote: QuoteRow,
     policy: PolicySnapshot,
