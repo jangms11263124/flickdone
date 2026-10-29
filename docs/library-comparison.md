@@ -91,6 +91,12 @@
 - 선정: `vitest` 4.1.12 (MIT, 개발 의존성). TypeScript·ESM·`@/` 경로를 설정 몇 줄(`frontend/vitest.config.mts`)로 그대로 읽는다. Jest는 ESM인 Next.js 프론트에서 변환기(ts-jest·babel)와 경로 설정이 따로 필요하다. 5.x는 막 나와서 오래 쓰인 4.x 최신 패치를 쓴다
 - `client-only`(MIT): 로그인 토큰을 다루는 모듈(`src/lib/api`)을 서버 컴포넌트에서 import하면 빌드를 실패시키는 표시. Next.js가 타입을 갖고 있어 설치는 선택이지만, vitest처럼 Next 밖에서 모듈을 불러올 때 필요해 설치
 
+## 훅·컴포넌트 테스트 — jsdom · Testing Library 선정 (2026-10-29, FE)
+
+- 후보: jsdom, happy-dom / Testing Library, 훅 로직을 React 밖 모듈로 빼서 node에서 시험
+- 선정: `jsdom` 30.1.3 · `@testing-library/react` 16.3.3 · `@testing-library/dom` 10.4.2 (모두 MIT, 개발 의존성). 응답 순서에 따라 결과가 갈리는 훅(`use-draft-quote`의 저장 · 다시 읽기)을 가짜 백엔드(`src/lib/api/test-backend.ts`)로 실제 그대로 돌려 본다. 로직만 빼서 시험하면 훅이 그 조각을 잘못 이어 붙인 실수는 잡지 못한다. happy-dom은 더 빠르지만 jsdom이 표준 구현에 더 가깝고 Testing Library 예제의 기준이다. `@testing-library/dom`은 `@testing-library/react`의 peer 의존성
+- 기본 환경은 그대로 `node`다. DOM이 필요한 테스트 파일만 첫 줄에 `// @vitest-environment jsdom`을 적는다(나머지 테스트는 지금 속도 그대로)
+
 ## API 타입 생성 — openapi-typescript 선정 (2026-10-22, FE)
 
 - 후보: openapi-typescript, orval, openapi-generator
