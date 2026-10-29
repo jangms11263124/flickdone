@@ -35,7 +35,7 @@ import {
   uploadedFiles,
   users,
 } from '../db/schema';
-import { isQuoteExpired } from '../quotes/quote.repository';
+import { isQuoteExpired } from '../quotes/quote-expiry-rule';
 
 export type { OrderCreated } from './order-creation.schema';
 

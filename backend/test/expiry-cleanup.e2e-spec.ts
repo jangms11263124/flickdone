@@ -7,6 +7,7 @@ import { RecordCleanup } from '../src/auth/record-cleanup';
 import { uuidv7 } from '../src/common/uuid';
 import * as s from '../src/db/schema';
 import { QuoteExpiry } from '../src/quotes/quote-expiry';
+import { quotedPastExpiry } from '../src/quotes/quote-expiry-rule';
 import {
   createOrderAuthHarness,
   type OrderAuthHarness,
@@ -137,6 +138,14 @@ describeIfDb('견적 만료·기록 정리 작업 (e2e)', () => {
       const counts = await Promise.all([expiry.runOnce(), expiry.runOnce()]);
       expect(counts[0] + counts[1]).toBe(2);
       expect(await received()).toEqual(quotes.map((q) => q.quoteNo).sort());
+    });
+
+    it('만료 조건 SQL은 NOT 옆에 끼워도 뜻이 같다 (괄호가 빠지면 기한이 남은 DRAFT가 false로 바뀜)', async () => {
+      const draft = await quote('DRAFT', later('1 day'));
+      const { rows } = await harness.db.execute<{ live: boolean }>(
+        sql`SELECT NOT ${quotedPastExpiry} AS live FROM quotes WHERE id = ${draft.id}`,
+      );
+      expect(rows[0]?.live).toBe(true);
     });
   });
 

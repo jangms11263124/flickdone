@@ -11,7 +11,7 @@ import { loggableError } from '../common/api-exception.filter';
 import { startPeriodicJob, type PeriodicJob } from '../common/periodic-job';
 import type { Env } from '../config/env';
 import { DRIZZLE, type Db } from '../db/drizzle.module';
-import { quotedPastExpiry } from './quote.repository';
+import { quotedPastExpiry } from './quote-expiry-rule';
 
 const FIRST_RUN_MS = 60_000;
 const INTERVAL_MS = 60 * 60_000;

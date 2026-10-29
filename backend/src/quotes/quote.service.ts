@@ -36,9 +36,9 @@ import {
   quoteClock,
   quoteFiles,
   quoteItems,
-  quotedPastExpiry,
   type QuoteRow,
 } from './quote.repository';
+import { quotedPastExpiry } from './quote-expiry-rule';
 import {
   estimateSchema,
   finalizeSchema,
