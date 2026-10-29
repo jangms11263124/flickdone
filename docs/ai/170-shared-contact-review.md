@@ -1,6 +1,8 @@
 # 170번 P2: 공유 꼭짓점·모서리 밖의 교차 검출
 
-MR !101의 [리뷰](https://lab.ssafy.com/s15-final/S15P31D110/-/merge_requests/101#note_2947405)를 반영했다. 기본 `spatial` 검사만 변경하며 BE·인프라 설정·108번 벽 두께는 변경하지 않는다. 현재 버전은 `inspection-0.4.0`, 방법은 `aabb-shared-interval-exact-o3d019-v2`다. 소스 해시·실행 근거는 [새 검증 기록](170-shared-contact-validation.json)을 따른다. 이전 0.3.0 보고서·보관 성적은 덮어쓰지 않는다.
+> 이 문서의 검사·성능 기록은 `inspection-0.4.0` 당시 결과다. 이후 정밀 횟수 공통 제한을 보완한 현재 버전은 `inspection-0.4.1`이며 [새 리뷰 반영 기록](170-exact-budget-review.md)을 참고한다. 아래 과거 성적·JSON을 현 버전의 재실행 결과로 해석하지 않는다.
+
+MR !101의 [리뷰](https://lab.ssafy.com/s15-final/S15P31D110/-/merge_requests/101#note_2947405)를 반영했다. 기본 `spatial` 검사만 변경하며 BE·인프라 설정·108번 벽 두께는 변경하지 않는다. 이 기록의 버전은 `inspection-0.4.0`, 방법은 `aabb-shared-interval-exact-o3d019-v2`다. 소스 해시·실행 근거는 [검증 기록](170-shared-contact-validation.json)을 따른다. 이전 0.3.0 보고서·보관 성적은 덮어쓰지 않는다.
 
 ## 문제와 수정
 

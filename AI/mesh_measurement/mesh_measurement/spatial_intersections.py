@@ -102,7 +102,10 @@ class _Search:
             original = tuple(sorted(map(int, ids[pair])))
             if original in self.checked:
                 continue
-            if len(self.checked) >= self.settings.intersection_max_exact_pairs:
+            if (
+                self.record["exactPairsChecked"]
+                >= self.settings.intersection_max_exact_pairs
+            ):
                 raise _Limit("INTERSECTION_EXACT_PAIR_LIMIT")
             self.checked.add(original)
             self.record["exactPairsChecked"] += 1
