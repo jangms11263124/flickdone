@@ -104,3 +104,7 @@ AI/mesh_measurement/.venv/Scripts/python.exe AI/mesh_measurement/tools/evaluate_
 비교 기준 csv-rounding-capped-v1-provisional은 표시 자릿수의 반 단위를 사용하되 최대 차이는 치수 0.0051mm·면적 0.0501mm²·부피 0.5001mm³다. 팀 합의 전 시험 기준이며 제조 공차가 아니다. 예정·실행·통과·실패·미실행·완료 상태를 함께 기록하고, ZIP 오류·중단 등 불완전 실행에는 전체 일치율을 null로 둔다. NaN/Infinity도 실패로 남기며 JSON 비유한 숫자로 기록하지 않는다.
 
 최종 [공식 100개 결과](../../docs/ai/104-official-measurements.json), [구현·검증 요약](../../docs/ai/104-basic-measurement.md), [Sonar 근거](../../docs/ai/104-sonar-analysis.json)를 참고한다. 중간 시험·분석 기록은 저장소 밖에 보관하고 이 MR에는 최종본만 둔다.
+
+## 108번 벽 두께 선택형 진입점
+
+107번 메시 검사 이후 면적 기반 표본의 안쪽 법선 거리를 측정하는 `mesh_measurement.wall_analysis`와 `mesh_measurement.wall_cli`를 추가했다. 기존 기본 측정·107 진입점은 그대로다. 실행·하위 1%의 뜻·표본/수치 한계·공식 설계 참고값 불일치·미지원·워커 미연동 범위는 [108번 설명](../../docs/ai/108-wall-thickness.md)을 따른다. 벽 두께가 계산돼도 전체 DFM·자동 견적 완료가 아니다.
