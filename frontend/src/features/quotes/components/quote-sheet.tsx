@@ -21,22 +21,15 @@ import {
   orderBlockedReason,
   revisionLabel,
 } from '../utils/quote-sheet';
+import { decodeQuoteNo } from '../utils/quote-route';
 import { QuoteItemDetail } from './quote-item-detail';
 import { QuoteItemList } from './quote-item-list';
+import { QuoteLoadError } from './quote-load-error';
 import { QuoteSteps } from './quote-steps';
 import { QuoteSummary } from './quote-summary';
 
 // 품목 목록과 상세가 나란히 놓이는 너비(Tailwind lg). 그보다 좁으면 상세가 목록 아래에 있다
 const SIDE_BY_SIDE = '(min-width: 64rem)';
-
-/** 주소의 견적 번호. 깨진 % 시퀀스면 그대로 써서 서버가 "찾을 수 없음"으로 답하게 한다 */
-function decodeSegment(value: string) {
-  try {
-    return decodeURIComponent(value);
-  } catch {
-    return value;
-  }
-}
 
 /**
  * 05 견적서 · DFM 결과 (F2-02, F2-03, F2-07). 같은 주소에서 상태에 따라 나눈다
@@ -47,7 +40,7 @@ function decodeSegment(value: string) {
  */
 export function QuoteSheet() {
   const { quoteNo } = useParams<{ quoteNo: string }>();
-  const decoded = decodeSegment(quoteNo);
+  const decoded = decodeQuoteNo(quoteNo);
   // 다른 견적으로 옮기면 처음부터 불러온다
   return <QuoteSheetLoader key={decoded} quoteNo={decoded} />;
 }
@@ -93,18 +86,7 @@ function QuoteSheetBody({
     );
   }
   if (state.status === 'error') {
-    return (
-      <div role="alert" className="grid justify-items-start gap-3 py-12">
-        <p className="text-body">{state.message}</p>
-        {state.notFound ? (
-          <Link href="/quotes" className={buttonVariants()}>
-            내 견적 보기
-          </Link>
-        ) : (
-          <Button onClick={reload}>다시 시도</Button>
-        )}
-      </div>
-    );
+    return <QuoteLoadError {...state} onRetry={reload} />;
   }
   if (isReviewStatus(state.quote.status)) {
     return <QuoteReviewPlaceholder quote={state.quote} />;

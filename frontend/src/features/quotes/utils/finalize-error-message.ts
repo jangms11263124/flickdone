@@ -2,7 +2,7 @@ import { NETWORK_ERROR, isApiError } from '@/lib/api';
 import { RATE_LIMITED_MESSAGE } from '@/features/files/utils/upload-error-message';
 
 /** details.itemNo가 가리키는 파일 이름. 모르면 '한 파일' */
-function itemName(
+export function itemName(
   details: Record<string, unknown>,
   nameOf: (itemNo: number) => string | undefined,
 ) {
