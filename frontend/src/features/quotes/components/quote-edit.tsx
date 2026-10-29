@@ -147,7 +147,8 @@ export function QuoteEdit() {
 
   return (
     <div className="grid gap-6 pt-6 md:pt-8">
-      <h1 className="text-section">제작 조건</h1>
+      {/* 화면 이름은 위 단계 표시(02 제작 조건)가 보여 준다 (와이어프레임 02) */}
+      <h1 className="sr-only">제작 조건</h1>
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <section
