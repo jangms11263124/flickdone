@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { eq } from 'drizzle-orm';
+import type { PoolClient } from 'pg';
 import request, { type Response } from 'supertest';
 import { App } from 'supertest/types';
 import { CSRF_HEADER } from '../src/auth/csrf.guard';
@@ -87,6 +88,16 @@ describeIfDb('견적 검토 큐 API (e2e)', () => {
       .select()
       .from(s.notifications)
       .where(eq(s.notifications.quoteId, quoteId));
+  /**
+   * 견적 화면 신호 (-155). 앱의 LISTEN 연결은 DATABASE_URL의 DB를 보므로 일회용 DB에서 직접 듣는다.
+   * 이 문장 전에 커밋된 신호는 이 왕복이 끝나기 전에 도착한다
+   */
+  let quoteClient: PoolClient;
+  const signals: string[] = [];
+  const quoteSignals = async () => {
+    await quoteClient.query('SELECT 1');
+    return signals.splice(0);
+  };
   /** 그 알림으로 보낼 메일 (보낼 때 DB에서 내용을 만든다) */
   const mailOf = async (quoteId: string) => {
     const [row] = await notificationsOf(quoteId);
@@ -126,7 +137,17 @@ describeIfDb('견적 검토 큐 API (e2e)', () => {
     }
   });
 
+  beforeAll(async () => {
+    quoteClient = await context.pool.connect();
+    quoteClient.on('notification', (message) => {
+      if (message.channel === 'quote_events')
+        signals.push(message.payload ?? '');
+    });
+    await quoteClient.query('LISTEN quote_events');
+  });
+
   afterAll(async () => {
+    quoteClient?.release();
     await app?.close();
     await context?.dispose();
   });
@@ -353,6 +374,7 @@ describeIfDb('견적 검토 큐 API (e2e)', () => {
 
   it('승인: 검토 건 APPROVED, 견적 QUOTED, 유효기간 = 처리 시각 + 14일, 다시 처리하면 409', async () => {
     const t = await createTask();
+    await quoteSignals();
     const res = reviewResolutionResponseSchema.parse(
       (await post(`/${t.taskId}/approve`, { note: '확인함' }).expect(200)).body,
     );
@@ -379,6 +401,8 @@ describeIfDb('견적 검토 큐 API (e2e)', () => {
       code(await post(`/${t.taskId}/reject`, { reason: '늦음' }).expect(409)),
     ).toBe('REVIEW_ALREADY_RESOLVED');
 
+    // 화면 신호도 처리된 한 번만 (409는 롤백)
+    expect(await quoteSignals()).toEqual([t.quote.quoteNo]);
     const notes = await notificationsOf(t.quote.id);
     expect(notes).toHaveLength(1); // 409로 끝난 처리는 알림을 더 만들지 않음
     expect(notes[0]).toMatchObject({
@@ -435,6 +459,7 @@ describeIfDb('견적 검토 큐 API (e2e)', () => {
       [unpriced, 409, 'QUOTE_PRICE_REQUIRED', { itemNos: [3] }],
       [inactive, 400, 'VALIDATION_FAILED', { itemNos: [1] }],
     ] as const;
+    await quoteSignals();
     for (const [t, status, errorCode, detail] of cases) {
       const res = await post(`/${t.taskId}/approve`).expect(status);
       expect(code(res)).toBe(errorCode);
@@ -444,9 +469,11 @@ describeIfDb('견적 검토 큐 API (e2e)', () => {
     }
     for (const [t] of cases)
       expect(await notificationsOf(t.quote.id)).toEqual([]);
+    expect(await quoteSignals()).toEqual([]); // 실패한 승인은 화면 신호도 없음
     await post(`/${invalid.taskId}/reject`, { reason: '파일 손상' }).expect(
       200,
     );
+    expect(await quoteSignals()).toEqual([invalid.quote.quoteNo]);
     expect(
       (await notificationsOf(invalid.quote.id)).map((n) => n.template),
     ).toEqual(['QUOTE_REJECTED']);
@@ -489,6 +516,7 @@ describeIfDb('견적 검토 큐 API (e2e)', () => {
 
   it('두 운영자가 동시에 승인·반려하면 한 명만 처리되고 나머지는 409', async () => {
     const t = await createTask();
+    await quoteSignals();
     const results = await Promise.all([
       post(`/${t.taskId}/approve`),
       post(`/${t.taskId}/reject`, { reason: '동시 처리' }, tokens.admin),
@@ -506,5 +534,6 @@ describeIfDb('견적 검토 큐 API (e2e)', () => {
     expect((await notificationsOf(t.quote.id)).map((n) => n.template)).toEqual([
       task?.status === 'APPROVED' ? 'QUOTE_APPROVED' : 'QUOTE_REJECTED',
     ]);
+    expect(await quoteSignals()).toEqual([t.quote.quoteNo]);
   });
 });

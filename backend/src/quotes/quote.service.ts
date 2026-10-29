@@ -9,9 +9,11 @@ import { ApiError } from '../common/api-error';
 import { IdempotencyService, type Tx } from '../common/idempotency.service';
 import { parseBody } from '../common/validation';
 import { DRIZZLE, type Db } from '../db/drizzle.module';
+import { PgListener } from '../db/pg-listener';
 import * as s from '../db/schema';
 import type { PolicySnapshot } from '../policy/policy.schema';
 import { QuoteAccess, type QuoteActor } from './quote-access';
+import { quoteEventStream } from './quote-events';
 import {
   selectQuoteAnalysis,
   type QuoteItem,
@@ -64,6 +66,7 @@ export class QuoteService {
     private readonly idempotency: IdempotencyService,
     private readonly rate: RateLimitService,
     private readonly config: ConfigService,
+    private readonly listener: PgListener,
   ) {}
 
   private async prepare(actor: QuoteActor, quoteNo: string, limited = false) {
@@ -195,6 +198,19 @@ export class QuoteService {
         total: aggregate?.total ?? 0,
       });
     });
+  }
+
+  /**
+   * 변경 신호 스트림. 소유는 연결할 때 한 번만 확인한다.
+   * shortcut: 연결 수 제한·토큰 만료 시 끊기 없음 (신호에 내용이 없고 다시 조회할 때 권한을 확인), 남용이 보이면 추가
+   */
+  async events(request: Request, quoteNo: string) {
+    const actor = await this.access.authenticate(request);
+    await this.db.transaction(async (tx) => {
+      await this.access.lock(tx, actor);
+      await this.access.owned(tx, actor, quoteNo);
+    });
+    return quoteEventStream(this.listener, quoteNo);
   }
 
   async get(request: Request, quoteNo: string) {

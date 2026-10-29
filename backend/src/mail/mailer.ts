@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createTransport, type Transporter } from 'nodemailer';
-import type { Env } from '../config/env';
+import { LOOPBACK_HOSTS, type Env } from '../config/env';
 
 export type Mail = { to: string; subject: string; text: string };
 
@@ -19,9 +19,6 @@ export function errorCode(error: unknown, fallback = 'SEND_FAILED'): string {
     return cause ? errorCode(cause, fallback) : fallback;
   return typeof responseCode === 'number' ? `${code} ${responseCode}` : code;
 }
-
-// 로컬 Mailpit처럼 같은 컴퓨터 안에서만 오가는 주소
-const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 /**
  * 루프백이 아니면 TLS를 강제한다. smtp://는 서버가 STARTTLS를 지원하지 않거나 중간에서 막히면

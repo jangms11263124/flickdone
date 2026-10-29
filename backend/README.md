@@ -102,7 +102,7 @@ WHERE table_schema = 'public'
 
 자동 견적의 구현 범위·화면 호출·AI 연결은 [자동 견적 API 연동 가이드](../docs/quote-api-guide.md)를 참고한다. `src/quotes/`가 기존 DFM·가격 계산기를 호출하여 미리보기·견적 확정·검토 저장·현재 리비전 조회를 담당한다.
 
-Python 형상 분석 워커 골격은 `worker/`에 분리했다. 설치·환경 설정·실행·측정 함수 연결·일회용 DB 시험은 [워커 안내](worker/README.md)를 따른다. NestJS 발행기·감시기(BE155)와 실제 AI 측정 함수(AI112)는 별도 연결 대상이다.
+Python 형상 분석 워커 골격은 `worker/`에 분리했다. 설치·환경 설정·실행·측정 함수 연결·일회용 DB 시험은 [워커 안내](worker/README.md)를 따른다. NestJS 분석 요청 발행기·감시기는 `src/files/analysis-publisher.ts`·`analysis-watcher.ts`다(발행기는 `PUBSUB_TOPIC_ID`가 있을 때만 켜짐, [ERD 3.11](../docs/erd.md)). 완료 신호를 받는 후처리(임베딩·견적 화면 신호)는 `src/files/analysis-post-processor.ts`, DB 신호 연결은 `src/db/pg-listener.ts`, 견적 SSE는 `src/quotes/quote-events.ts`다([ERD 3.13·7.5](../docs/erd.md)). 실제 AI 측정 함수(AI112)는 별도 연결 대상이다.
 
 ```
 src/
