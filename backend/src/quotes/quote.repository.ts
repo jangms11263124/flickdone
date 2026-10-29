@@ -91,9 +91,14 @@ export async function computableAnalyses(tx: Tx, items: QuoteItem[]) {
   return [...new Map(rows.map((r) => [r.id, r])).values()];
 }
 /** 만료 작업(ERD 4.17)이 아직 돌지 않았어도 기한이 지난 QUOTED는 만료로 본다 */
-export const isQuoteExpired = (quote: QuoteRow, now: Date) =>
+export const isQuoteExpired = (
+  quote: Pick<QuoteRow, 'status' | 'expiresAt'>,
+  now: Date,
+) =>
   quote.status === 'EXPIRED' ||
   (quote.status === 'QUOTED' && (!quote.expiresAt || quote.expiresAt <= now));
+/** isQuoteExpired의 SQL: 기한이 지났거나 없는 QUOTED (목록 상태·만료 작업). 어디에 끼워도 되게 괄호로 감싼다 */
+export const quotedPastExpiry = sql`(${s.quotes.status} = 'QUOTED' AND (${s.quotes.expiresAt} IS NULL OR ${s.quotes.expiresAt} <= now()))`;
 export function assertEditable(quote: QuoteRow, now: Date, finalize: boolean) {
   if (finalize && quote.status !== 'DRAFT')
     throw new ApiError(409, 'QUOTE_NOT_EDITABLE', '변경할 수 없는 견적입니다');

@@ -101,6 +101,17 @@ export class IdempotencyService {
     }
   }
 
+  /** 보관 기간(24시간)이 지난 키를 지우고 그 수를 돌려준다 (매일 정리). 확인 중이라 잠긴 키는 건너뛴다 */
+  async purgeExpired(): Promise<number> {
+    const result = await this.db.execute(sql`
+      DELETE FROM idempotency_keys
+       WHERE (scope_type, scope_id, key) IN (
+               SELECT scope_type, scope_id, key FROM idempotency_keys
+                WHERE expires_at <= now() FOR UPDATE SKIP LOCKED)
+         AND expires_at <= now()`);
+    return result.rowCount ?? 0;
+  }
+
   /** 키를 잡는다. 이미 완료된 키면 저장된 응답을, 새로 잡았으면 null을 돌려준다 */
   private async claim(
     scope: IdempotencyScope,
@@ -142,7 +153,7 @@ export class IdempotencyService {
       if (!row) return 'RETRY' as const; // 그 사이 다른 요청이 키를 놓아 줌
 
       if (row.expired) {
-        // shortcut: 만료 키의 매일 삭제 작업은 아직 없음 → 만료된 키는 없는 것으로 보고 덮어씀. 정리 작업은 배포 전에 추가
+        // 매일 정리(purgeExpired) 전까지 남은 만료 키는 없는 것으로 보고 덮어씀
         await tx
           .update(idempotencyKeys)
           .set({

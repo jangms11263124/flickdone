@@ -25,11 +25,25 @@ export type ThrottleTicket = ThrottleSubject & { armedDelay: string | null }; //
  * - 거부 시간 안의 시도: 비밀번호 확인 없이 429. 이 시도는 세지 않는다
  * - 거부 시간이 끝난 뒤 첫 시도: 다시 확인. 실패가 쌓인 만큼 다음 거부 시간을 두 배로(최대 5분)
  * 성공하면 (이메일, IP)·기기 단위는 지우고, 이메일·IP 단위는 올린 1과 이 시도가 건 거부 시간을 되돌린다.
- * shortcut: 창이 지난 행의 매일 삭제 작업은 아직 없음. 배포 전에 정리 작업 추가
+ * 창이 지나고 거부 시간도 끝난 행은 매일 정리(RecordCleanup)가 지운다.
  */
 @Injectable()
 export class LoginThrottleService {
   constructor(@Inject(DRIZZLE) private readonly db: Db) {}
+
+  /**
+   * 창이 지났고 거부 시간도 끝난 행을 지우고 그 수를 돌려준다. 다음 시도가 어차피 1부터 다시 셀 행이라 결과가 같다.
+   * 창이 지났어도 거부 중인 행은 남긴다 (지우면 거부가 일찍 풀림). 로그인 시도 중이라 잠긴 행은 건너뛴다
+   */
+  async purgeExpired(): Promise<number> {
+    const over = sql`window_started_at <= now() - make_interval(secs => ${LOGIN_WINDOW_SECONDS})
+                     AND (delay_until IS NULL OR delay_until <= now())`;
+    const result = await this.db.execute(sql`
+      DELETE FROM login_attempts
+       WHERE subject_key IN (SELECT subject_key FROM login_attempts WHERE ${over} FOR UPDATE SKIP LOCKED)
+         AND ${over}`);
+    return result.rowCount ?? 0;
+  }
 
   /**
    * 한 트랜잭션에서 모든 단위 행을 키 순서로 잠가(교착 방지) 거부 중인지 본다.

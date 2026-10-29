@@ -3,9 +3,12 @@ import { sql } from 'drizzle-orm';
 import { ApiError } from '../common/api-error';
 import { DRIZZLE, type Db } from '../db/drizzle.module';
 
+/** 가장 긴 창(견적 생성 하루 한도). 매일 정리는 이보다 오래된 행만 지운다 */
+const MAX_WINDOW_SECONDS = 24 * 60 * 60;
+
 /**
  * 호출 제한 (ERD 5.6). API 인스턴스가 함께 보는 `rate_limit_counters`에 upsert 한 문장으로 센다.
- * shortcut: 창이 지난 행의 매일 삭제 작업은 아직 없음 (창이 지나면 다음 호출이 1로 다시 시작). 배포 전에 정리 작업 추가
+ * 창이 지난 행은 다음 호출이 1로 다시 시작하고, 매일 정리(RecordCleanup)가 지운다
  */
 @Injectable()
 export class RateLimitService {
@@ -13,6 +16,9 @@ export class RateLimitService {
 
   /** 한 번 세고, 창 안에서 `limit`을 넘으면 `429 RATE_LIMITED` (`reason: RATE_LIMIT`) */
   async consume(key: string, limit: number, windowSeconds: number) {
+    // 더 긴 창은 매일 정리가 살아 있는 카운터를 지워 한도가 풀린다
+    if (windowSeconds > MAX_WINDOW_SECONDS)
+      throw new Error(`호출 제한 창은 ${MAX_WINDOW_SECONDS}초 이하여야 합니다`);
     const expired = sql`rate_limit_counters.window_started_at <= now() - make_interval(secs => ${windowSeconds})`;
     const { rows } = await this.db.execute<{ count: number }>(sql`
       INSERT INTO rate_limit_counters (counter_key, window_started_at, count)
@@ -29,5 +35,15 @@ export class RateLimitService {
         { reason: 'RATE_LIMIT' },
       );
     }
+  }
+
+  /** 가장 긴 창보다 오래된 행을 지우고 그 수를 돌려준다. 세는 중이라 잠긴 행은 건너뛴다 */
+  async purgeExpired(): Promise<number> {
+    const over = sql`window_started_at <= now() - make_interval(secs => ${MAX_WINDOW_SECONDS})`;
+    const result = await this.db.execute(sql`
+      DELETE FROM rate_limit_counters
+       WHERE counter_key IN (SELECT counter_key FROM rate_limit_counters WHERE ${over} FOR UPDATE SKIP LOCKED)
+         AND ${over}`);
+    return result.rowCount ?? 0;
   }
 }
