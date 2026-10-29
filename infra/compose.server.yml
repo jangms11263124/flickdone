@@ -1,0 +1,12 @@
+services:
+  nginx:
+    ports:
+      - '0.0.0.0:80:80'
+
+  frontend:
+    image: ${FRONTEND_IMAGE:?FRONTEND_IMAGE is required}
+
+  backend:
+    image: ${BACKEND_IMAGE:?BACKEND_IMAGE is required}
+    env_file:
+      - ${BACKEND_ENV_FILE:?BACKEND_ENV_FILE is required}

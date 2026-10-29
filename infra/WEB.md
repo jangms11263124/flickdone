@@ -12,9 +12,14 @@ PC 127.0.0.1:8080 → Nginx:80
 
 ## 파일과 설정
 
-- `compose.web.yml`: 서비스·이미지 빌드·상태 검사·재시작 정책
-- `compose.local.yml`: 기존 로컬 DB와 공유하는 외부 네트워크 `d110-web-local` 지정
+- `compose.base.yml`: 공통 서비스·상태 검사·재시작 정책·Nginx 설정 연결
+- `compose.local.yml`: 로컬 이미지 빌드·8080 포트·루트 .env·로컬 DB 네트워크
+- `compose.server.yml`: 서버 이미지 이름·80 포트·BE 환경변수 파일 연결
 - `nginx/default.conf`: 요청 분배, 원본 경로 유지, 프록시 헤더 설정
+
+항상 base를 첫 번째 `-f`로 지정하고 local 또는 server 중 하나만 합친다.
+base는 단독 실행용이 아니다. 상대 경로는 첫 Compose 파일이 있는 infra/ 기준이다.
+프로젝트 이름은 기존과 같은 `d110-web`이며 로컬 DB·메일용 `docker-compose.yml`은 별도다.
 
 로컬 실행에는 기존 PostgreSQL 컨테이너와 `d110-web-local` 네트워크가 필요하다.
 DB도 이 네트워크에 연결돼 있어야 하며, 루트 `.env`의 DATABASE_URL 호스트는
@@ -25,7 +30,9 @@ FE에는 BE의 비밀값을 전달하지 않는다.
 
 Nginx 설정은 실행 호스트의 파일을 읽기 전용으로 연결한다.
 서버에서 실행할 때도 같은 상대 위치에 설정 파일이 있어야 한다.
-현재 외부 연결은 PC loopback의 8080만 허용하며 FE·BE 포트는 공개하지 않는다.
+로컬은 PC loopback의 8080, 서버는 모든 IPv4 인터페이스의 80 포트로 연결한다.
+외부 접근 허용 여부에는 서버·클라우드의 네트워크 보안 설정도 적용된다.
+FE·BE 포트는 두 구성 모두 호스트에 공개하지 않는다.
 TRUST_PROXY_HOPS=1은 Nginx 한 개가 앞에 있는 현재 구조를 기준으로 한다.
 로드밸런서 등 프록시가 추가되면 주소 전달·신뢰 설정을 다시 검토한다.
 
@@ -34,11 +41,11 @@ TRUST_PROXY_HOPS=1은 Nginx 한 개가 앞에 있는 현재 구조를 기준으�
 아래 명령은 모두 Windows PowerShell, 저장소 루트에서 실행한다.
 
 ```powershell
-docker compose -f infra/compose.web.yml -f infra/compose.local.yml config --quiet
-docker compose -f infra/compose.web.yml -f infra/compose.local.yml build
-docker compose -f infra/compose.web.yml -f infra/compose.local.yml pull nginx
-docker compose -f infra/compose.web.yml -f infra/compose.local.yml up -d --no-build --pull never --wait --wait-timeout 60
-docker compose -f infra/compose.web.yml -f infra/compose.local.yml ps
+docker compose -f infra/compose.base.yml -f infra/compose.local.yml config --quiet
+docker compose -f infra/compose.base.yml -f infra/compose.local.yml build
+docker compose -f infra/compose.base.yml -f infra/compose.local.yml pull nginx
+docker compose -f infra/compose.base.yml -f infra/compose.local.yml up -d --no-build --pull never --wait --wait-timeout 60
+docker compose -f infra/compose.base.yml -f infra/compose.local.yml ps
 curl.exe -L -i http://127.0.0.1:8080/
 curl.exe -i http://127.0.0.1:8080/api/v1/health
 ```
@@ -48,13 +55,56 @@ BE health는 HTTP 200과 db ok를 기대한다. 현재 DB 검사 범위는 SELEC
 문제 발생 시 먼저 상태와 해당 서비스의 로그를 확인한다.
 
 ```powershell
-docker compose -f infra/compose.web.yml -f infra/compose.local.yml logs --tail 50 backend
-docker compose -f infra/compose.web.yml -f infra/compose.local.yml logs --tail 50 frontend
-docker compose -f infra/compose.web.yml -f infra/compose.local.yml logs --tail 50 nginx
+docker compose -f infra/compose.base.yml -f infra/compose.local.yml logs --tail 50 backend
+docker compose -f infra/compose.base.yml -f infra/compose.local.yml logs --tail 50 frontend
+docker compose -f infra/compose.base.yml -f infra/compose.local.yml logs --tail 50 nginx
 ```
 
 로그에는 요청 정보가 포함될 수 있으므로 공유 전에 비밀값 포함 여부를 확인한다.
 전체 `config` 출력은 환경변수 값을 포함할 수 있어 문법 검사에는 --quiet를 사용한다.
+
+## 서버 입력 파일과 실행 방법
+
+Registry를 사용할 수 없어 첫 서버 검증은 이미지 파일 전달 방식을 사용한다.
+로컬에서 이미지를 빌드하고 `docker save`한 파일을 서버에 전송한 뒤 `docker load`한다.
+서버용 Compose에는 build가 없으며, FE·BE뿐 아니라 base에서 지정한 Nginx 이미지도
+실행 전에 준비해야 한다. Dev에서 검증한 같은 이미지 파일을 QA에도 사용한다.
+
+설정 파일은 두 역할로 구분한다. 실제 값은 커밋하거나 출력하지 않는다.
+
+| 파일              | 역할                                                    |
+| ----------------- | ------------------------------------------------------- |
+| Compose 입력 파일 | 사용할 FE·BE 이미지 이름과 BE 설정 파일 위치를 지정     |
+| BE 환경변수 파일  | DATABASE_URL·JWT_SECRET 등 BE 실행에 필요한 설정을 전달 |
+
+Compose 입력 키는 루트 `.env.example`에 설명돼 있다.
+
+- `FRONTEND_IMAGE`, `BACKEND_IMAGE`: load한 이미지와 일치하는 이름·버전 태그
+- `BACKEND_ENV_FILE`: BE 환경변수 파일의 서버 내 절대 경로
+
+`--env-file`은 Compose의 `${...}`에 값을 제공하며 앱에 자동 전달되지 않는다.
+BE 서비스의 `env_file`이 별도로 BE 환경변수 파일을 읽어 컨테이너에 값을 전달한다.
+Dev·QA별 입력 파일과 BE 환경변수 파일을 따로 준비하고, 비밀 파일은 접근 권한을 제한한다.
+BE는 기업 DB를 사용하므로 서버에 로컬 DB 컨테이너나 `d110-web-local` 네트워크를 만들지 않는다.
+
+아래는 파일·이미지·DB 준비가 끝난 뒤 사용할 명령이다. 이번 문서 정리에서 실행한 명령은 아니다.
+Ubuntu Bash, Dev 웹 서버의 배포 폴더에서 실행하며 `/path/to/...`는 실제 파일 경로로 바꾼다.
+두 Compose 파일과 `infra/nginx/default.conf`는 저장소의 상대 위치를 유지해 배치한다.
+
+```bash
+sudo docker load --input /path/to/web-images.tar
+sudo docker compose --env-file /path/to/dev.compose.env -f infra/compose.base.yml -f infra/compose.server.yml config --quiet
+sudo docker compose --env-file /path/to/dev.compose.env -f infra/compose.base.yml -f infra/compose.server.yml up -d --no-build --pull never --wait --wait-timeout 60
+sudo docker compose --env-file /path/to/dev.compose.env -f infra/compose.base.yml -f infra/compose.server.yml ps
+curl -I --max-time 10 http://127.0.0.1/
+curl --max-time 10 http://127.0.0.1/api/v1/health
+```
+
+`--no-build --pull never`는 서버 재빌드와 Registry 다운로드를 막는다.
+이미지가 누락되면 실행이 실패하므로 load한 이미지 이름·태그와 Nginx 이미지 준비 여부부터 확인한다.
+QA는 QA용 입력 파일을 사용한다. local과 server를 동시에 합치지 않는다.
+시작 또는 healthcheck 실패 시 같은 Compose 옵션 뒤에 `logs --tail 50 backend` 등을 붙여 확인한다.
+health의 DB ok는 SELECT 1 결과이며 마이그레이션·업무 API 성공을 보장하지 않는다.
 
 ## 상태 검사와 재시작
 
@@ -76,8 +126,8 @@ FE·BE 컨테이너가 교체되어 IP가 바뀐 경우에도 현재 정적 prox
 다시 조회하도록 Nginx를 reload하거나 재시작해야 한다.
 
 ```powershell
-docker compose -f infra/compose.web.yml -f infra/compose.local.yml exec -T nginx nginx -t
-docker compose -f infra/compose.web.yml -f infra/compose.local.yml exec -T nginx nginx -s reload
+docker compose -f infra/compose.base.yml -f infra/compose.local.yml exec -T nginx nginx -t
+docker compose -f infra/compose.base.yml -f infra/compose.local.yml exec -T nginx nginx -s reload
 ```
 
 검사가 성공했을 때만 reload한다. 아래 명령은 각각 필요할 때 선택해서 사용한다.
@@ -90,8 +140,8 @@ docker compose -f infra/compose.web.yml -f infra/compose.local.yml exec -T nginx
 | down  | 이 Compose 프로젝트의 컨테이너 제거                 |
 
 ```powershell
-docker compose -f infra/compose.web.yml -f infra/compose.local.yml stop
-docker compose -f infra/compose.web.yml -f infra/compose.local.yml down
+docker compose -f infra/compose.base.yml -f infra/compose.local.yml stop
+docker compose -f infra/compose.base.yml -f infra/compose.local.yml down
 ```
 
 외부 네트워크와 별도로 실행한 DB는 이 down 명령이 제거하지 않는다.
@@ -110,5 +160,19 @@ docker compose -f infra/compose.web.yml -f infra/compose.local.yml down
 
 Dev·QA 실제 네트워크·기업 DB 연결·도메인·HTTPS 종료 위치는 별도 확인이 필요하다.
 서버 배포에서는 로컬 전용 파일과 :local 이미지를 그대로 사용하지 않는다.
-docs/RELEASE.md에 따라 Registry의 배포 버전 이미지, 환경별 설정과 롤백 절차를 준비한다.
-CI/CD와 실제 서버 변경은 이번 작업 범위에 포함하지 않는다.
+정식 배포 규칙은 docs/RELEASE.md를 따른다. 해당 문서의 Registry 사용 규칙과 달리
+현재 수동 서버 검증에서는 이미지 파일 전달을 선택했으며, 정식 배포 전 전달 방식의 팀 합의가 필요하다.
+CI/CD·DB 생성·마이그레이션·실제 서버 실행은 이번 Compose 분리 범위에 포함하지 않는다.
+
+## 공통·로컬·서버 분리 검증
+
+로컬 PC에서 가짜 이미지 이름과 임시 빈 BE 환경변수 파일을 사용해 확인했다.
+
+- base + server 조합의 문법, 이미지 입력, 서버 80 포트와 BE env_file 연결 확인
+- 공통 healthcheck·재시작·Nginx 시작 대기·설정 읽기 전용 연결 유지 확인
+- 서버 조합에 로컬 빌드·로컬 DB 외부 네트워크·FE/BE 호스트 포트가 없음을 확인
+- 세 필수 Compose 입력이 각각 누락되면 설정 검사에서 오류 발생 확인
+- base + local 문법 검사 통과
+
+실제 이미지 다운로드·컨테이너 실행·기업 DB 접속은 수행하지 않았다.
+임시 검증 파일·환경변수는 정리했으며 기존 컨테이너는 재시작하지 않았다.
