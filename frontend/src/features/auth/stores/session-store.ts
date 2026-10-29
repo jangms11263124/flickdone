@@ -68,11 +68,18 @@ export async function startSession(accessToken: string): Promise<void> {
 /**
  * 로그아웃. refresh 쿠키는 httpOnly라 서버만 지울 수 있으므로 서버 요청이 성공해야 끝난 것으로 본다.
  * 실패하면 로그인 상태를 그대로 두고 오류를 던진다(지우면 새로고침 때 다시 로그인돼 공용 PC에서 위험).
+ * leave(페이지를 새로 여는 이동)를 주면 이 탭은 토큰만 지우고 화면 상태는 그대로 둔 채 떠난다
+ * (비회원으로 먼저 바꾸면 로그인 필요 화면이 본문을 비우고 /login?next=로 보내 leave의 이동과 겹친다)
  */
-export async function signOut(): Promise<void> {
+export async function signOut(leave?: () => void): Promise<void> {
   await requestLogout();
-  endLocalSession();
   authChannel?.postMessage(SIGNED_OUT);
+  if (!leave) {
+    endLocalSession();
+    return;
+  }
+  setAccessToken(null);
+  leave();
 }
 
 async function loadUser(): Promise<void> {
