@@ -321,3 +321,50 @@ sudo tail -n 50 /var/log/d110-certbot-renew.log
 로컬에서는 Bash 문법 검사와 대체 Docker 명령을 이용한 실행 흐름 검사를 수행했다.
 갱신 실패 시 후속 단계 중단, Nginx 설정 검사 실패 시 reload 중단을 확인했으며,
 이 검사는 실제 인증서 발급·갱신 시험과 구분한다. 현재 SonarQube MCP 도구가 없어 새 분석은 수행하지 않았다.
+
+## QA 수동 배포와 HTTPS 확인
+
+아래는 사용자가 QA 서버와 외부 PC에서 실행하고 대화로 전달한 결과다.
+AI가 QA 서버에 직접 접속한 결과 또는 현재 최신 소스의 새 이미지 검증과 구분한다.
+
+- 배포 전 실행 중인 컨테이너와 배포 폴더가 없음을 확인
+- Dev에서 사용한 FE·BE 및 마이그레이션 이미지 파일을 재사용하는 절차로 진행
+- QA DB `flickdone` 연결, pgcrypto 1.3·vector 0.8.4 확인
+- 기존 테이블은 모두 확장 기능 소속이며 마이그레이션 이력이 없음을 조회로 확인
+- 마이그레이션 실행 로그의 성공 메시지와 종료 코드 0 확인
+- 후속 조회에서 public 테이블 41개·마이그레이션 이력 11개 확인 완료를 전달받음
+- QA 전용 `backend.env`와 `qa.compose.env`를 준비하고 임시 HTTP 구성으로 실행
+- 외부 도메인 인증용 파일 응답과 HTTP 앱 응답 확인 완료를 전달받음
+- QA 인증서 발급 절차 후 HTTPS 전환, HTTP 308·HTTPS 로그인 200·health DB ok 확인 완료를 전달받음
+- 갱신 모의 시험·스크립트 수동 실행·root crontab 등록·cron 서비스 확인 완료를 전달받음
+
+QA 배포 폴더도 `~/d110-deploy`이며 Compose 입력 파일은 `qa.compose.env`를 사용한다.
+서버의 `infra/nginx/https.conf`는 Dev 설정을 업로드한 뒤 도메인과 인증서 경로를
+`qa.flickdone.co.kr`로 치환했다. 저장소의 같은 파일은 여전히 Dev 전용이다.
+QA 서버 파일을 저장소 버전으로 덮어쓸 때에는 QA 도메인 치환을 다시 적용해야 한다.
+환경별 설정 선택 자동화는 후속 작업이다.
+
+QA root crontab 항목은 다음과 같다. Dev와 마찬가지로 예약 시간은 서버 시간 기준이다.
+
+```cron
+17 3,15 * * * /usr/bin/bash /home/ubuntu/d110-deploy/infra/scripts/renew-certificate.sh qa.flickdone.co.kr qa.compose.env >> /var/log/d110-certbot-renew.log 2>&1
+```
+
+HTTPS 전환 후 임시 `infra/compose.bootstrap.yml`은 더 이상 실행에 사용하지 않는다.
+QA 서버의 배포 폴더에서 이번 작업으로 만든 임시 파일만 다음과 같이 정리한다.
+이 정리는 안내한 절차이며, 실제 삭제 완료는 별도 확인이 필요하다.
+
+```bash
+cd ~/d110-deploy
+rm -f -- infra/compose.bootstrap.yml infra/certbot/www/.well-known/acme-challenge/d110-check.txt
+```
+
+이후 QA 운영 명령은 `compose.base.yml`과 `compose.server.yml` 조합을 사용한다.
+오류 확인 절차는 위 Dev 절차에서 입력 파일과 도메인을 QA 값으로 바꿔 사용한다.
+
+남은 검증은 Dev·QA 예약 시간 이후의 실제 자동 실행 로그, 실제 인증서 갱신,
+로그인·업무 흐름·워커 연동이다. CI/CD는 아직 구성하지 않았다.
+
+이 기록을 커밋하기 전 `origin/develop` 반영으로 `0011_outbox_pending_index.sql`이 추가됐다.
+Dev·QA의 적용 이력 11개는 기존 마이그레이션 이미지 기준이며, 새 마이그레이션까지 적용한 상태가 아니다.
+최신 소스 배포 시 새 이미지와 추가 마이그레이션 적용을 별도로 검증해야 한다.
