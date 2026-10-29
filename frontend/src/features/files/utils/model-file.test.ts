@@ -19,7 +19,7 @@ describe('checkModelFile', () => {
 
   it('빈 파일과 100MB 초과는 막고, 딱 100MB는 통과', () => {
     expect(checkModelFile({ name: 'a.stl', size: 0 })).toBe(
-      '빈 파일이에요. 내용이 있는 파일을 올려 주세요.',
+      '빈 파일이에요. 내용이 있는 파일을 올려주세요.',
     );
     expect(checkModelFile({ name: 'a.stl', size: MAX_MODEL_BYTES + 1 })).toBe(
       '파일당 100MB까지 올릴 수 있어요.',

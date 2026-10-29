@@ -27,7 +27,7 @@ function loadError(error: unknown) {
     status: 'error' as const,
     notFound,
     message: notFound
-      ? '견적을 찾을 수 없어요. 주소를 확인해 주세요.'
+      ? '견적을 찾을 수 없어요. 주소를 확인해주세요.'
       : '견적서를 불러오지 못했어요.',
   };
 }

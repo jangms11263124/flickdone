@@ -19,9 +19,9 @@ import { applyOptionsPatch, replaceItem } from '../utils/item-options';
 
 function loadErrorMessage(error: unknown) {
   if (isApiError(error, 'NOT_FOUND') || isApiError(error, 'FORBIDDEN')) {
-    return '견적을 찾을 수 없어요. 주소를 확인해 주세요.';
+    return '견적을 찾을 수 없어요. 주소를 확인해주세요.';
   }
-  return '견적을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.';
+  return '견적을 불러오지 못했어요. 잠시 후 다시 시도해주세요.';
 }
 
 /** 같은 key의 작업을 앞 작업이 끝난 뒤에 실행한다 (앞 작업이 실패해도 이어서) */
@@ -125,7 +125,7 @@ export function useDraftQuote(quoteNo: string) {
           setSaveError(
             (prev) =>
               prev ??
-              '최신 내용을 불러오지 못했어요. 잠시 후 새로고침해 주세요.',
+              '최신 내용을 불러오지 못했어요. 잠시 후 새로고침해주세요.',
           );
         } else {
           setLoadError(loadErrorMessage(error));

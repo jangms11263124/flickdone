@@ -8,7 +8,7 @@ export function createQuoteErrorMessage(error: unknown) {
       case 'DRAFT_LIMIT':
         return '만들던 견적이 너무 많아 새 견적을 만들 수 없어요.';
       case 'DAILY_QUOTE_LIMIT':
-        return '오늘 만들 수 있는 견적 수를 넘었어요. 내일 다시 시도해 주세요.';
+        return '오늘 만들 수 있는 견적 수를 넘었어요. 내일 다시 시도해주세요.';
       default:
         return RATE_LIMITED_MESSAGE;
     }
@@ -18,10 +18,10 @@ export function createQuoteErrorMessage(error: unknown) {
     isApiError(error, 'FILE_INVALID') ||
     isApiError(error, 'FILE_DELETED')
   ) {
-    return '견적에 넣을 수 없는 파일이 있어요. 파일을 다시 올려 주세요.';
+    return '견적에 넣을 수 없는 파일이 있어요. 파일을 다시 올려주세요.';
   }
   if (isApiError(error, NETWORK_ERROR)) {
-    return '서버에 연결할 수 없어요. 연결을 확인하고 다시 시도해 주세요.';
+    return '서버에 연결할 수 없어요. 연결을 확인하고 다시 시도해주세요.';
   }
-  return '견적을 만들지 못했어요. 잠시 후 다시 시도해 주세요.';
+  return '견적을 만들지 못했어요. 잠시 후 다시 시도해주세요.';
 }

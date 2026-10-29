@@ -139,7 +139,7 @@ export function QuoteStart() {
               어떻게 제작할까요?
             </h2>
             <p className="text-body text-muted-foreground">
-              파일을 올리고 만들 것을 글로 적으면, AI가 아래 조건을 채워 드려요.
+              파일을 올리고 만들 것을 글로 적으면, AI가 아래 조건을 채워드려요.
             </p>
           </div>
 
@@ -164,7 +164,7 @@ export function QuoteStart() {
             </p>
             <p className="text-label text-muted-foreground">
               재질이 고민된다면 &lsquo;잘 모르겠어요&rsquo;를 고르세요. 만들고
-              싶은 것부터 알려주시면 AI가 알맞은 조건을 골라 드려요.
+              싶은 것부터 알려주시면 AI가 알맞은 조건을 골라드려요.
             </p>
           </div>
 

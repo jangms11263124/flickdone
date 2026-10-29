@@ -99,7 +99,7 @@ export function QuoteEdit() {
     onUploaded: (fileId, key) => {
       void draft.addFile(fileId).then((added) => {
         if (added) uploads.remove([key]);
-        else uploads.fail(key, '견적에 넣지 못했어요. 다시 시도해 주세요.');
+        else uploads.fail(key, '견적에 넣지 못했어요. 다시 시도해주세요.');
       });
     },
   });
@@ -303,7 +303,7 @@ export function QuoteEdit() {
           ) : (
             !catalogError && (
               <p className="text-label text-muted-foreground">
-                {selected ? '조건을 불러오는 중이에요' : '파일을 추가해 주세요'}
+                {selected ? '조건을 불러오는 중이에요' : '파일을 추가해주세요'}
               </p>
             )
           )}

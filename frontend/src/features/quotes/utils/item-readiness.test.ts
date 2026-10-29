@@ -102,7 +102,7 @@ describe('readinessSummary', () => {
     expect(summary).toEqual({
       readyCount: 1,
       allReady: false,
-      text: '준비된 파일 1 / 4 · 재질을 골라 주세요 · gear_old.stl을 바꿔 주세요 · 분석이 끝날 때까지 기다려 주세요',
+      text: '준비된 파일 1 / 4 · 재질을 골라주세요 · gear_old.stl을 바꿔주세요 · 분석이 끝날 때까지 기다려주세요',
     });
   });
 
