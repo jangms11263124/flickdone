@@ -15,6 +15,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { PasswordInput } from '@/components/ui/password-input';
 import { requestLogin } from '../api/auth-api';
 import { useSignedInRedirect } from '../hooks/use-signed-in-redirect';
 import { startSession, useSessionStore } from '../stores/session-store';
@@ -33,7 +34,7 @@ import {
 import { focusField } from '../utils/focus-field';
 import { loginNotice } from '../utils/login-notice';
 import { signupHref } from '../utils/login-redirect';
-import { AuthCard, FormAlert } from './auth-card';
+import { AUTH_BUTTON_SHAPE, AuthCard, FormAlert } from './auth-card';
 import { SocialSignIn } from './social-sign-in';
 
 /**
@@ -115,7 +116,14 @@ export function LoginForm() {
         </p>
       )}
 
-      <form ref={formRef} noValidate onSubmit={submit} className="grid gap-5">
+      {/* 화면이 준비되기 전에 제출돼도 비밀번호가 주소(GET)에 붙지 않게 POST로 둔다 */}
+      <form
+        ref={formRef}
+        method="post"
+        noValidate
+        onSubmit={submit}
+        className="grid gap-5"
+      >
         <Field label="이메일" error={errors.email}>
           <Input
             name="email"
@@ -130,9 +138,8 @@ export function LoginForm() {
         </Field>
         {/* 길이 규칙(8자 이상)은 가입에서만 안내한다 (docs/screens.md 5장 13번) */}
         <Field label="비밀번호" error={errors.password}>
-          <Input
+          <PasswordInput
             name="password"
-            type="password"
             autoComplete="current-password"
             value={values.password}
             onChange={change('password')}
@@ -151,8 +158,9 @@ export function LoginForm() {
           type="submit"
           variant="primary"
           loading={pending || signedIn}
-          loadingText="로그인 중"
-          className="w-full"
+          loadingText="로그인하는 중"
+          // 아래 소셜 버튼과 같은 모양 (알약형 대신 모서리 12px)
+          className={AUTH_BUTTON_SHAPE}
         >
           로그인
         </Button>

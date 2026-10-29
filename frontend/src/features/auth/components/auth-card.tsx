@@ -6,6 +6,9 @@ import { loginHref, signupHref } from '../utils/login-redirect';
 
 type AuthMode = 'login' | 'signup';
 
+/** 로그인 · 가입하기 버튼과 소셜 버튼이 같이 쓰는 모양 (카카오 가이드의 모서리 12px, 높이 48px. docs/screens.md 5장 17번) */
+export const AUTH_BUTTON_SHAPE = 'min-h-12 w-full rounded-[12px]';
+
 const TABS = [
   { mode: 'login', label: '로그인', href: loginHref },
   { mode: 'signup', label: '회원가입', href: signupHref },
@@ -18,12 +21,15 @@ type AuthCardProps = {
   children: ReactNode;
 };
 
-/** 로그인(01) · 회원가입(01-2) 공통 카드: 위 탭과 제목 */
+/**
+ * 로그인(01) · 회원가입(01-2) 공통 카드: 위 탭과 제목.
+ * 휴대폰(sm 미만)은 테두리 · 배경 · 안쪽 여백을 빼 입력 칸이 화면 폭을 쓴다
+ */
 export function AuthCard({ mode, next, children }: Readonly<AuthCardProps>) {
   return (
     <section
       aria-labelledby="auth-title"
-      className="mx-auto grid w-full max-w-110 gap-5 rounded-card border border-border bg-card p-6 md:p-8"
+      className="mx-auto grid w-full max-w-110 gap-5 sm:rounded-card sm:border sm:border-border sm:bg-card sm:p-6 md:p-8"
     >
       <nav aria-label="로그인 · 회원가입 전환">
         <ul className="grid grid-cols-2 border-b border-input">

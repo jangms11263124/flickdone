@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import { CircleAlert } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Label } from './label';
 
@@ -64,12 +65,14 @@ function Field({
         </p>
       )}
       {invalid && (
+        // 색만으로 오류를 알리지 않도록 아이콘을 붙인다 (와이어프레임 01-2 · 14 접근성 규칙)
         <p
           id={errorId}
           data-slot="field-error"
-          className="text-label text-danger"
+          className="flex items-start gap-1.5 text-label text-danger"
         >
-          {error}
+          <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          <span>{error}</span>
         </p>
       )}
     </div>
