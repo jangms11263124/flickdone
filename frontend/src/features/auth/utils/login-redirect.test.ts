@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { homePathFor, loginHref, safeNextPath } from './login-redirect';
+import {
+  homePathFor,
+  loginHref,
+  safeNextPath,
+  signupHref,
+} from './login-redirect';
 
 const ORIGIN = 'https://flickdone.co.kr';
 const FALLBACK = '/quote/new';
@@ -14,6 +19,7 @@ describe('safeNextPath', () => {
       '/orders/ORD-261021-0001?tab=items#history',
     ],
     ['https://flickdone.co.kr/quotes', '/quotes'],
+    ['/quotes/../orders', '/orders'],
   ])('우리 사이트 경로 %j는 그대로 쓴다', (next, expected) => {
     expect(check(next)).toBe(expected);
   });
@@ -30,11 +36,17 @@ describe('safeNextPath', () => {
     '/\n/evil.com',
     '/\r/evil.com',
     '\t//evil.com',
+    // 점 구간을 정리하면 경로가 //evil.com이 된다
+    '/.//evil.com',
+    '/a/..//evil.com',
+    '/%2e%2e//evil.com',
+    '/.%2e//evil.com',
     'javascript:alert(1)',
     'http://flickdone.co.kr/orders',
     '/login',
     '/login?next=/orders',
-  ])('외부·로그인 주소 %j는 fallback으로 보낸다', (next) => {
+    '/signup',
+  ])('외부·로그인·가입 주소 %j는 fallback으로 보낸다', (next) => {
     expect(check(next)).toBe(FALLBACK);
   });
 
@@ -45,11 +57,17 @@ describe('safeNextPath', () => {
   });
 });
 
-describe('loginHref', () => {
+describe('loginHref · signupHref', () => {
   it('돌아올 주소를 인코딩해 붙인다', () => {
     expect(loginHref('/orders?page=2')).toBe(
       '/login?next=%2Forders%3Fpage%3D2',
     );
+    expect(signupHref('/quote/new')).toBe('/signup?next=%2Fquote%2Fnew');
+  });
+
+  it('돌아올 주소가 없으면 화면 주소만', () => {
+    expect(loginHref(null)).toBe('/login');
+    expect(signupHref('')).toBe('/signup');
   });
 });
 

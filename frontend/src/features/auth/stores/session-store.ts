@@ -50,10 +50,19 @@ export function restoreSession(): Promise<void> {
   return restoring;
 }
 
-/** 로그인·가입 응답의 accessToken으로 세션을 시작한다 (S15P31D110-125 로그인 화면에서 사용) */
+/**
+ * 로그인·가입 응답의 accessToken으로 세션을 시작한다. 끝나면 status가 authenticated이고,
+ * 바로 뒤 GET /me가 401이면 guest로 끝난다(오류는 던지지 않음). 네트워크·서버 오류는 토큰을 지우고 던진다.
+ */
 export async function startSession(accessToken: string): Promise<void> {
   setAccessToken(accessToken);
-  await loadUser();
+  try {
+    await loadUser();
+  } catch (error) {
+    // 화면은 로그인 전인데 토큰만 남아 요청이 로그인한 사람으로 나가지 않게
+    setAccessToken(null);
+    throw error;
+  }
 }
 
 /**
