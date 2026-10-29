@@ -7,13 +7,21 @@ import math
 
 from .measurement import Limits
 
-INSPECTOR_VERSION = "inspection-0.2.0"
+INSPECTOR_VERSION = "inspection-0.3.0"
 
 
 @dataclass(frozen=True)
 class InspectionSettings:
     repair: bool = True
-    self_intersection_max_triangles: int = 20_000
+    self_intersection_max_triangles: int = 2_097_150
+    self_intersection_backend: str = "spatial"
+    intersection_leaf_size: int = 48
+    intersection_timeout_seconds: float = 120.0
+    intersection_max_tree_nodes: int = 262_143
+    intersection_max_node_pairs: int = 5_000_000
+    intersection_max_leaf_blocks: int = 600_000
+    intersection_max_exact_pairs: int = 100_000
+    intersection_max_working_bytes: int = 1_500_000_000
     overhang_angle_deg: float = 45.0
     bottom_tolerance_mm: float = 0.2
     repair_max_bbox_change_mm: float = 1e-6
@@ -30,6 +38,8 @@ class InspectionSettings:
             raise ValueError("Intersection triangle limit must be a positive integer")
         values = asdict(self)
         values.pop("repair")
+        values.pop("self_intersection_backend")
+        self._validate_intersection_profile(values)
         if any(
             type(v) not in (int, float) or not math.isfinite(v) or v <= 0
             for v in values.values()
@@ -46,13 +56,28 @@ class InspectionSettings:
         ):
             raise ValueError("Relative repair change must not exceed one")
 
+    def _validate_intersection_profile(self, values):
+        if type(
+            self.self_intersection_backend
+        ) is not str or self.self_intersection_backend not in {"native", "spatial"}:
+            raise ValueError("Unknown intersection backend")
+        for name, value in values.items():
+            is_budget = (
+                name.startswith("intersection_")
+                and name != "intersection_timeout_seconds"
+            )
+            if is_budget and (type(value) is not int or value <= 0):
+                raise ValueError("Intersection budgets must be positive integers")
+        if self.intersection_leaf_size > 128:
+            raise ValueError("Intersection leaf size must not exceed 128")
+
 
 def settings_hash(settings: InspectionSettings, limits: Limits):
     payload = {
         "analyzerVersion": INSPECTOR_VERSION,
         "settings": asdict(settings),
         "limits": asdict(limits),
-        "method": "bounded-o3d-0.19-topology-trimesh-5.2-small-holes-v2",
+        "method": "bounded-spatial-o3d019-exact-positive-topology-v3",
         "overhangDenominator": "total-surface-area",
         "bottomExclusion": "face-centroid-height-band-v1-provisional",
         "outputFormat": "OBJ-17-significant-digits-mm",
