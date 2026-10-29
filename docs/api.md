@@ -501,11 +501,14 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 | `items[]` | array |  | 품목 0~99개 |
 | `items[].fileId` | string | O | 3D 파일 |
 | `items[].materialCode` `quantity` `finishCodes` `layerHeightMm` | int / number / string[] |  | 옵션 |
+| `items[].requestedMaterialText` `requestedFinishText` | string |  | 마스터에 없는 재질·후공정 요청 (각 1,000자) |
 
 **검증**
 - 품목 파일: 본인 소유·`MODEL`·`UPLOADED`만
 - `specFileId`: 파일 행을 잠그고 확인한다. 본인 소유·`UPLOADED`·삭제 안 됨, `SPEC_DOC`이고 다른 견적에 쓰이지 않은 파일만 (사양서는 견적 1건 전용)
 - 상한: 진행 중 `DRAFT` 회원 50, 비회원 20. 하루 생성 한도([호출 제한](#호출-제한))
+
+**응답 `201`**: 접수용 형식 — `quoteNo`·`status`·`requestText`·`customerNote`·`requestedDueDate`·`needsReview`·`baseVersion`·`items[{ itemNo, file: { fileId, name }, options: { materialCode, quantity, finishCodes, layerHeightMm } }]`. `GET /quotes/{quoteNo}`의 확정 전 형식, `PATCH /quotes/{quoteNo}`·품목 옵션 수정 응답과 같다. `baseVersion`은 견적 수정 시각 + 품목 목록의 sha256 해시로, AI 해석이 어느 판을 기준으로 했는지 비교하는 데 쓴다(`interpret`의 `stale`).
 
 **에러**: `400 VALIDATION_FAILED` (품목 파일이 사양서, `specFileId`가 조건에 맞지 않음. 품목이면 `details.itemIndex`) · `409 FILE_NOT_READY`·`422 FILE_INVALID`·`410 FILE_DELETED` (`details.itemIndex`) · `429 RATE_LIMITED` (`details.reason: DRAFT_LIMIT`·`GUEST_DRAFT_LIMIT`·`DAILY_QUOTE_LIMIT`)
 
@@ -534,6 +537,10 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 
 상태, 품목별 파일·분석 상태·옵션·현재 리비전의 가격·DFM, 합계(공급가 / 부가세 / 합계, `minimumOrderMet`·`shortfallKrw`), 검토 중이면 검토 대상 품목 `reviewItemNos`.
 
+**확정 전과 후의 형식이 다르다**
+- 확정 전(`DRAFT`, 현재 리비전 없음): 접수용 형식만 반환한다 — `quoteNo`·`status`·`requestText`·`customerNote`·`requestedDueDate`·`needsReview`·`baseVersion`·`items[{ itemNo, file, options }]` (`POST /quotes` 응답과 같음). 품목 분석 상태·가격·DFM·`summary`·`review`는 없다. 운영자·관리자가 조회해도 같다
+- 확정 후(현재 리비전 있음): 아래 형식. `currency`·`expiresAt`·`revisionNo`와 품목별 `analysis`·`calcStatus`·`pricingSource`·`price`·`leadTimeBusinessDays`·`dfm`, `summary`·`review`는 이 형식에만 있다
+
 **응답 `200`** (고객 응답, 확정된 견적서, 품목 3개 — [계산 공식](./pricing-formula.md) 샘플 Q02)
 
 ```json
@@ -553,7 +560,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
       "options": { "materialCode": "CLEAR", "layerHeightMm": 0.05, "quantity": 30, "finishCodes": ["BASIC", "SUPPORT_REMOVAL", "CLEAR_COAT"], "orientation": "ORIGINAL" },
       "price": { "unitPrice": 51368, "quantityDiscountRate": 0.9, "lineFixedCost": 2000, "lineTotal": 1388936 }, "leadTimeBusinessDays": 6, "dfm": { "verdict": "PASS", "checks": [] } }
   ],
-  "summary": { "itemsTotal": 1655621, "total": 1655600, "vat": 165560, "totalWithVat": 1821160, "minimumOrderMet": true, "shortfallKrw": 0, "leadTimeBusinessDays": 6, "expectedDueDate": "2026-10-28" },
+  "summary": { "itemsTotal": 1655621, "total": 1655600, "vat": 165560, "totalWithVat": 1821160, "minimumOrderMet": true, "shortfallKrw": 0, "leadTimeBusinessDays": 6, "expectedDueDate": "2026-10-28", "partial": false },
   "review": null
 }
 ```
@@ -565,12 +572,14 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 - 운영자·관리자 응답(이 API, 리비전 상세, 검토 건)에는 품목마다 `materialCost`·`machineCost`·`finishCost`·`ragTimeFactor`·`ragMaterialFactor`·`cost`·`marginRate`·`margin`이 추가된다. 예: 품목 2는 5,318 / 819 / 3,691 / 1.2048 / 1.2836 / 9,828 / 0.35 / 3,440
 
 **계산하지 않은 품목·검토**
-- 자동 계산을 못 했고 확정 가격도 없는 품목은 `price: null`. 운영자가 수동 가격을 확정한 `pricingSource = MANUAL` 품목은 `calcStatus = NOT_COMPUTED`여도 저장된 가격을 표시한다. `summary`는 가격이 있는 품목만 더하며, 실제 `price: null`인 품목이 있을 때만 `summary.partial: true`. 판정된 DFM 항목(수리 실패 `MESH_ERROR = FAIL` 등)은 계산 여부와 관계없이 `dfm`에 보여 준다
+- 자동 계산을 못 했고 확정 가격도 없는 품목은 `price: null`. 운영자가 수동 가격을 확정한 `pricingSource = MANUAL` 품목은 `calcStatus = NOT_COMPUTED`여도 저장된 가격을 표시한다. `summary`는 가격이 있는 품목만 더한다. `summary.partial`은 항상 들어가는 boolean이며, 실제 `price: null`인 품목이 있을 때만 `true`. 판정된 DFM 항목(수리 실패 `MESH_ERROR = FAIL` 등)은 계산 여부와 관계없이 `dfm`에 보여 준다
 - `review`는 `IN_REVIEW`일 때 `{ message, expectedReplyAt, reviewItemNos }`. `reviewItemNos` = 검토 대상 품목, 견적 단위 사유만이면 빈 배열
 
 ### `PATCH /quotes/{quoteNo}` — 사양서·메모·희망 납기 수정
 
 `DRAFT`일 때만(아니면 `409 QUOTE_NOT_EDITABLE`). `specFileId`는 `POST /quotes`와 같은 검증. 바꾸거나 뺀 이전 사양서는 삭제 처리한다.
+
+**구현 현황**: 지금은 `customerNote`·`requestedDueDate`만 받는다(`null`이면 비움). `specFileId`를 보내면 `400 VALIDATION_FAILED`. 사양서 교체는 F1-04에서 연결한다. 응답은 접수용 형식(`POST /quotes`와 같음).
 
 ### `DELETE /quotes/{quoteNo}` — 견적 버리기
 
@@ -621,7 +630,25 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 
 AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확인하는 짧은 트랜잭션에서 한다.
 
-**에러**: `409 QUOTE_NOT_EDITABLE` · `429 RATE_LIMITED` (`details.reason: RATE_LIMIT`)
+**응답 `200`**
+
+| 필드 | 설명 |
+|---|---|
+| `items[]` | `{ itemNo, fields, evidence }`. `fields`는 제안한 옵션만(`materialCode`·`quantity`·`finishCodes`·`layerHeightMm`), `evidence`는 필드별 근거 `{ quote, page? }` |
+| `common` | `{ requestedDueDate?, evidence }` |
+| `missing[]` | `{ itemNo, field }`. 아직 못 정한 `quantity`·`materialCode` |
+| `conflicts[]` | `{ itemNo?, field, message, options[], choices[] }`. `choices[]`는 고를 수 있는 선택지 `{ label, fields }`. 고객이 고르면 그 `fields`를 품목 옵션 수정으로 보낸다 |
+| `questions[]` | 되물음. `flaggedKeywords[]`는 걸린 키워드 |
+| `unboundCandidates[]` | `{ candidateRef, fileRef, fields, evidence }`. 글에서 찾았지만 어느 품목인지 정하지 못한 후보 |
+| `manualInputRequired` | 실패한 회차·회차 한도·`stale`이면 `true` (고객이 직접 입력) |
+| `needsReview` | 검토 표시. `needs_review`도 같은 값으로 함께 준다 |
+| `round` | 이번 회차 번호. 한도에 걸려 AI를 부르지 않았으면 마지막 회차 번호 |
+| `baseVersion` | 응답이 기준으로 한 견적 판 (`POST /quotes`의 `baseVersion`) |
+| `stale` | AI 호출 중 견적·품목이 바뀌어 요청 때 판과 달라짐 → 제안은 비우고 `manualInputRequired: true`. AI를 부른 응답에만 들어간다 |
+| `roundLimitReached` | 회차 한도(`REVIEW` 설정 `ai_clarification_max_rounds`)에 걸려 AI를 부르지 않음 → 빈 제안 + `manualInputRequired: true`. 이 경우에만 들어간다 |
+| `specUnreviewed` | 사양서(`specFileId`)가 붙어 있음. 지금은 해석이 `text`만 보고 사양서 파일은 읽지 않으므로(F1-04에서 연결) 사양서가 있으면 항상 `true`이고 검토 표시로 이어진다 |
+
+**에러**: `409 QUOTE_NOT_EDITABLE` · `409 INTERPRET_IN_PROGRESS` (같은 견적의 해석이 진행 중, 5분 안에 시작한 회차) · `429 RATE_LIMITED` (`details.reason: RATE_LIMIT`) · `503 AI_POLICY_NOT_CONFIGURED` (AI 해석 설정 없음)
 
 ### `POST /quotes/{quoteNo}/estimate` — 가격 미리보기
 
@@ -643,7 +670,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 {
   "currency": "KRW",
   "items": [ { "itemNo": 1, "calcStatus": "COMPUTED", "price": { "unitPrice": 154026, "quantityDiscountRate": 0.95, "lineFixedCost": 2000, "lineTotal": 3660118 }, "leadTimeBusinessDays": 6, "dfm": { "verdict": "PASS", "checks": [] } } ],
-  "summary": { "itemsTotal": 3660118, "total": 3660100, "vat": 366010, "totalWithVat": 4026110, "minimumOrderMet": true, "shortfallKrw": 0, "leadTimeBusinessDays": 6 },
+  "summary": { "itemsTotal": 3660118, "total": 3660100, "vat": 366010, "totalWithVat": 4026110, "minimumOrderMet": true, "shortfallKrw": 0, "leadTimeBusinessDays": 6, "partial": false },
   "reviewRequired": true, "reviewItemNos": [],
   "reviewNotice": "이 견적은 운영자 확인이 필요해요. 확인 중에는 구매할 수 없고, 거절되면 이 견적은 종료돼요."
 }
@@ -655,7 +682,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 - 계산 가능한 결과가 없는 품목은 아래 공통 규칙의 "분석 상태에 따른 처리"
 - `reviewRequired`는 견적 상태에 맞는 사유 목록으로 판정한다: `DRAFT`는 견적 받기 기준, `QUOTED`는 옵션 변경 기준(수동 단가 품목이 있으면 `MANUAL_PRICE_CHANGE`로 항상 `true`)
 
-**에러**: `400 MATERIAL_FINISH_INCOMPATIBLE` · `400 VALIDATION_FAILED` (수량 범위, 지원하지 않는 레이어 두께, 비활성 재질) (둘 다 `details.itemNo`) · `409 QUOTE_NOT_READY` (`details.itemNos`) · `410 QUOTE_EXPIRED` · `422 FILE_INVALID` (`details.itemNo`) · `429 RATE_LIMITED` (`details.reason: RATE_LIMIT`)
+**에러**: `400 MATERIAL_FINISH_INCOMPATIBLE` · `400 VALIDATION_FAILED` (수량 범위, 지원하지 않는 레이어 두께, 비활성 재질) (둘 다 `details.itemNo`) · `403 FORBIDDEN` · `409 QUOTE_NOT_EDITABLE` (`DRAFT`·미만료 `QUOTED`가 아님) · `409 QUOTE_NOT_READY` (`details.itemNos`) · `409 FILE_NOT_READY` · `410 QUOTE_EXPIRED` · `410 FILE_DELETED` · `422 FILE_INVALID` (`details.itemNo`) · `429 RATE_LIMITED` (`details.reason: RATE_LIMIT`) · `503 POLICY_UNAVAILABLE` (활성 단가 정책 없음)
 
 ### `POST /quotes/{quoteNo}/finalize` — 견적 받기
 
@@ -689,7 +716,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 - 키워드 검사·검토 사유 코드 목록: [ERD 설계서](./erd.md) 4장 견적
 - AI 호출을 확정에서 떼어 낸다: AI DFM 설명은 이 트랜잭션 안에서 부르지 않고 기본 문구로 저장한 뒤 커밋 후 비동기로 채운다. 임베딩도 분석 직후 비동기로 만들어 두고, 없으면 잠금 밖에서 5초 안에 한 번 시도한다 → 확정이 AI 지연·장애에 묶이지 않는다
 
-**에러**: `400 VALIDATION_FAILED` (품목 0개, 옵션 누락, 수량·레이어 두께 범위, 비활성 재질) · `400 MATERIAL_FINISH_INCOMPATIBLE` (둘 다 `details.itemNo`) · `401 LOGIN_REQUIRED` (`details.reason: REVIEW_REQUIRED`) · `409 QUOTE_NOT_EDITABLE` · `409 QUOTE_NOT_READY` (`details.itemNos`) · `422 FILE_INVALID`·`410 FILE_DELETED` (`details.itemNo`)
+**에러**: `400 VALIDATION_FAILED` (품목 0개, 옵션 누락, 수량·레이어 두께 범위, 비활성 재질) · `400 MATERIAL_FINISH_INCOMPATIBLE` (둘 다 `details.itemNo`) · `401 LOGIN_REQUIRED` (`details.reason: REVIEW_REQUIRED`) · `409 QUOTE_NOT_EDITABLE` · `409 QUOTE_NOT_READY` (`details.itemNos`) · `422 FILE_INVALID`·`410 FILE_DELETED` (`details.itemNo`) · `503 POLICY_UNAVAILABLE` (활성 단가 정책 없음)
 
 ### `POST /quotes/{quoteNo}/revisions` — 옵션 변경
 
@@ -800,7 +827,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 
 **판정 순서**: 검토 건 `404` → 처리됨 `409 REVIEW_ALREADY_RESOLVED` → 품목 번호·요청 원문 `400` → 파일(삭제 `410` → `INVALID` `422`) → 분석 중 `409 QUOTE_NOT_READY` → 옵션 `400` → 품목별 수동 입력 `400` → INCH `409 UNIT_CONVERSION_REQUIRED`
 
-**에러**: `400 VALIDATION_FAILED` (품목 번호, 수동 입력 누락, 계산한 품목의 납기·방향, 비활성 재질·후공정, 지원하지 않는 레이어 두께, `unitPrice`가 1 미만이거나 `int` 범위 밖. 품목 오류는 `details.itemNo`) · `400 MATERIAL_FINISH_INCOMPATIBLE` · `409 QUOTE_NOT_READY` · `409 UNIT_CONVERSION_REQUIRED` · `409 REVIEW_ALREADY_RESOLVED` · `422 FILE_INVALID` (`details.itemNo`) · `410 FILE_DELETED`
+**에러**: `400 VALIDATION_FAILED` (품목 번호, 수동 입력 누락, 계산한 품목의 납기·방향, 비활성 재질·후공정, 지원하지 않는 레이어 두께, `unitPrice`가 1 미만이거나 `int` 범위 밖. 품목 오류는 `details.itemNo`) · `400 MATERIAL_FINISH_INCOMPATIBLE` · `409 QUOTE_NOT_READY` · `409 UNIT_CONVERSION_REQUIRED` · `409 REVIEW_ALREADY_RESOLVED` · `422 FILE_INVALID` (`details.itemNo`) · `410 FILE_DELETED` · `503 POLICY_UNAVAILABLE` (활성 단가 정책 없음)
 
 ### `POST /admin/review-tasks/{taskId}/reject` — 반려
 
@@ -893,6 +920,8 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 - MES는 최초 **적용된** `QUEUED` 기록부터 조회하며 `reason=null`로 마스킹하고 귀책·추가 청구액·작업자 정보를 제외한다.
 
 ### `POST /orders/{orderNo}/status-events` — 상태 바꾸기
+
+**구현 현황**: 지금은 사람 사용자 경로(운영자·관리자의 전이·반려·취소·되돌림, 고객 취소)만 있고 `Idempotency-Key`는 선택이다. MES 서비스 토큰 경로, `occurredAt`(지금은 보내도 무시하고 서버 시각), `200 LATE` 판정, 멱등성 키 필수는 Jira S15P31D110-130에서 연결한다. 아래 설계는 그대로 둔다.
 
 주문 상태를 바꾸는 요청은 모두 이것으로 보낸다. 상태는 주문 단위다.
 
@@ -1010,6 +1039,26 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 ### `GET /orders?status=QUEUED` — MES 제작 대기 조회
 
 MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주문도 포함하고 품목별 `remakeCount`를 보여 준다. **미정**: MES 수신 방식은 MES가 주기적으로 조회(pull)하는 것을 기본값으로 둔다.
+
+### `GET /orders/{orderNo}/payments` — 결제·환불 내역
+
+구현: S15P31D110-100. 주문의 결제·환불 기록을 발생 시각 최신순(같은 시각은 기록 시각·내부 ID 순)으로 보여 준다. 고객은 내 주문만(남의 주문은 `404`), 운영자·관리자는 전체.
+
+| 쿼리 | 설명 |
+|---|---|
+| `page`·`size` | 기본 1·20, `size` 최대 100 |
+
+```json
+200 OK
+{ "items": [ { "kind": "PAYMENT", "purpose": "ORDER", "status": "SUCCEEDED", "method": "계좌이체", "amountKrw": 1821160, "currency": "KRW", "occurredAt": "2026-10-21T02:10:00Z", "createdAt": "2026-10-21T02:12:30Z", "memo": "입금자명 확인" } ],
+  "page": 1, "size": 20, "total": 1 }
+```
+
+- `kind`: `PAYMENT`·`REFUND`. `purpose`: `ORDER`(주문 대금)·`REMAKE`(고객 귀책 재제작 추가 청구). `status`: `SUCCEEDED`·`FAILED`. `method`는 기록이 없으면 `null`
+- `occurredAt`은 운영자가 입력한 입금·환불 시각(`confirm`의 `paidAt`, `refund-complete`의 `refundedAt`), `createdAt`은 서버 기록 시각
+- `memo`는 운영자·관리자 응답에만 있다. 고객 응답에는 키 자체가 없다. 내부 ID·작업자·PG 거래 식별자는 내보내지 않는다
+
+**에러**: `400 VALIDATION_FAILED` · `401 UNAUTHORIZED` · `403 FORBIDDEN` · `404 NOT_FOUND`
 
 ### `POST /orders/{orderNo}/payments/confirm` — 결제 확인
 
@@ -1171,6 +1220,8 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 |---|---|---|---|
 | GET | `/health` | 헬스체크 (DB, Object Storage, Pub/Sub 연결) | 공개 |
 
+**구현 현황**: 지금은 `db`·`storage`만 검사한다. 응답 `{ status: "ok" | "degraded", checks: { db: "ok" | "error", storage: "ok" | "error" | "not_configured" } }`이고 하나라도 `error`면 `503`. `storage`가 `not_configured`면 저장소 설정 없이 띄운 로컬로 보고 `ok` 취급. Pub/Sub 검사는 형상 분석 연동 때 추가한다.
+
 ## 11. 에러 코드
 
 | 코드 | 언제 | `details`·대응 |
@@ -1197,6 +1248,7 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 | `409 UPLOAD_NOT_FOUND` | `complete` 때 임시 객체 없음 (PUT이 안 끝남) | 서명 URL이 유효하면 같은 URL로 다시 PUT, 지났으면 새로 업로드 |
 | `409 ANALYSIS_IN_PROGRESS` | 분석 진행 중에 재분석 요청 | |
 | `409 ANALYSIS_NOT_RETRYABLE` | 재분석 대상이 아닌 상태. 고객: 이미 결과가 있거나 파싱 실패 / 운영자: 업로드가 끝나지 않아 원본 키 없음 | |
+| `409 INTERPRET_IN_PROGRESS` | 같은 견적의 AI 해석이 진행 중(5분 안에 시작한 미완료 회차)인데 다시 해석 요청 | 잠시 후 다시 |
 | `409 INVALID_STATUS_TRANSITION` | 상태 전이 규칙 위반. 외부 시스템의 뒤로 가는 전이·중간 단계 건너뛰기, 끝난 상태에서 다른 상태로, 취소·반려 주문의 결제 확인, `REVIEWING`이 아닌 주문의 반려 포함 | |
 | `409 ORDER_NOT_IN_PRODUCTION` | 제작 단계가 아닌 주문(취소·반려·출고 등)의 출력용 파일 요청 | `orderStatus` |
 | `409 QUOTE_NOT_EDITABLE` | `IN_REVIEW`·`ACCEPTED` 등 수정 불가 상태에서 품목 추가·수정·빼기·버리기·확정, 또는 다른 요청이 먼저 확정함 | |
@@ -1223,6 +1275,8 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 | `429 RATE_LIMITED` | 호출 한도·하루 생성 한도·`DRAFT`·비회원 상한·재분석 횟수 초과. 로그인 실패가 많아 잠시 거부 (그 IP, 또는 이메일 단위 한도 초과 시 신뢰 기기가 아닌 시도) | `reason`으로 구분. `RATE_LIMIT`·`LOGIN_THROTTLED`: 잠시 후 다시 / `GUEST_FILE_LIMIT`·`GUEST_DRAFT_LIMIT`: 로그인 안내 / `DRAFT_LIMIT`·`DAILY_QUOTE_LIMIT`·`REANALYZE_LIMIT` |
 | `500 INTERNAL_ERROR` | 예상하지 못한 서버 오류. 내부 내용은 응답에 담지 않음 | 재시도 |
 | `503 STORAGE_UNAVAILABLE` | `complete`의 저장소 호출(HEAD 5초·복사 30초) 시간 초과 또는 저장소 오류(5xx·연결 실패). 업로드·다운로드 URL은 저장소 설정이 없을 때 | 롤백했으므로 `Retry-After` 뒤 같은 요청을 다시 호출 |
+| `503 POLICY_UNAVAILABLE` | 활성(`ACTIVE`) 단가 정책이 없거나 정책에 활성 재질이 없어 미리보기·견적 받기·검토 조정을 계산할 수 없음 | 관리자가 정책을 저장한 뒤 다시 |
+| `503 AI_POLICY_NOT_CONFIGURED` | AI 해석에 필요한 설정이 없음(`REVIEW` 설정, `PRICING`의 기본 장비, 활성 재질 중 하나라도 없음) | 관리자가 정책·설정을 저장한 뒤 다시 |
 
 ## 12. 내부 계약
 
