@@ -2,6 +2,11 @@ services:
   nginx:
     ports:
       - '0.0.0.0:80:80'
+      - '0.0.0.0:443:443'
+    volumes:
+      - ./nginx/https.conf:/etc/nginx/conf.d/https.conf:ro
+      - ./certbot/www:/var/www/certbot:ro
+      - ./certbot/conf:/etc/letsencrypt:ro
 
   frontend:
     image: ${FRONTEND_IMAGE:?FRONTEND_IMAGE is required}

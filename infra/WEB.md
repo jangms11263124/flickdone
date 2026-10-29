@@ -2,7 +2,8 @@
 
 Nginx·FE·BE를 같은 Docker 네트워크에서 실행한다.
 기존 `docker-compose.yml`의 로컬 DB·메일 서비스와 별도 구성이다.
-현재 검증 범위는 로컬 HTTP 연결이며, 실제 서버 배포 완료를 의미하지 않는다.
+로컬 HTTP 구성과 Dev 서버 HTTPS 운영 방법을 다룬다.
+검증 시점과 근거는 문서 하단에 구분해 기록한다.
 
 ```text
 PC 127.0.0.1:8080 → Nginx:80
@@ -14,8 +15,10 @@ PC 127.0.0.1:8080 → Nginx:80
 
 - `compose.base.yml`: 공통 서비스·상태 검사·재시작 정책·Nginx 설정 연결
 - `compose.local.yml`: 로컬 이미지 빌드·8080 포트·루트 .env·로컬 DB 네트워크
-- `compose.server.yml`: 서버 이미지 이름·80 포트·BE 환경변수 파일 연결
+- `compose.server.yml`: 서버 이미지 이름·80/443 포트·인증서·BE 환경변수 파일 연결
 - `nginx/default.conf`: 요청 분배, 원본 경로 유지, 프록시 헤더 설정
+- `nginx/https.conf`: Dev 도메인의 HTTPS 처리와 HTTP 리다이렉트
+- `scripts/renew-certificate.sh`: 인증서 갱신 확인 후 Nginx 설정 검사·reload
 
 항상 base를 첫 번째 `-f`로 지정하고 local 또는 server 중 하나만 합친다.
 base는 단독 실행용이 아니다. 상대 경로는 첫 Compose 파일이 있는 infra/ 기준이다.
@@ -30,7 +33,7 @@ FE에는 BE의 비밀값을 전달하지 않는다.
 
 Nginx 설정은 실행 호스트의 파일을 읽기 전용으로 연결한다.
 서버에서 실행할 때도 같은 상대 위치에 설정 파일이 있어야 한다.
-로컬은 PC loopback의 8080, 서버는 모든 IPv4 인터페이스의 80 포트로 연결한다.
+로컬은 PC loopback의 8080, 서버는 모든 IPv4 인터페이스의 80·443 포트로 연결한다.
 외부 접근 허용 여부에는 서버·클라우드의 네트워크 보안 설정도 적용된다.
 FE·BE 포트는 두 구성 모두 호스트에 공개하지 않는다.
 TRUST_PROXY_HOPS=1은 Nginx 한 개가 앞에 있는 현재 구조를 기준으로 한다.
@@ -89,7 +92,9 @@ BE는 기업 DB를 사용하므로 서버에 로컬 DB 컨테이너나 `d110-web
 
 아래는 파일·이미지·DB 준비가 끝난 뒤 사용할 명령이다. 이번 문서 정리에서 실행한 명령은 아니다.
 Ubuntu Bash, Dev 웹 서버의 배포 폴더에서 실행하며 `/path/to/...`는 실제 파일 경로로 바꾼다.
-두 Compose 파일과 `infra/nginx/default.conf`는 저장소의 상대 위치를 유지해 배치한다.
+두 Compose 파일과 `infra/nginx/`의 설정 파일은 저장소의 상대 위치를 유지해 배치한다.
+현재 server 구성은 HTTPS용이므로 아래 실행 전에 인증서와 Certbot 디렉터리도 준비해야 한다.
+인증서가 없는 최초 발급 단계에 현재 server 구성을 그대로 실행하면 Nginx가 시작하지 못한다.
 
 ```bash
 sudo docker load --input /path/to/web-images.tar
@@ -176,3 +181,143 @@ CI/CD·DB 생성·마이그레이션·실제 서버 실행은 이번 Compose 분
 
 실제 이미지 다운로드·컨테이너 실행·기업 DB 접속은 수행하지 않았다.
 임시 검증 파일·환경변수는 정리했으며 기존 컨테이너는 재시작하지 않았다.
+
+## 2026-10-29 Dev 수동 배포 확인
+
+아래 서버 결과는 사용자가 MobaXterm·로컬 PowerShell·브라우저에서 실행하고
+대화로 전달한 결과다. AI가 서버에 직접 접속해 검증한 결과와 구분한다.
+
+- Registry 대신 이미지 tar 파일을 업로드하고 체크섬 OK 확인 후 docker load 수행
+- FE·BE 이미지: 각각 `d110-frontend:dev-a42d75d33aae`, `d110-backend:dev-a42d75d33aae`
+- Nginx 이미지: `nginx:1.30.6-alpine`
+- 마이그레이션 이미지: `d110-backend-migration:dev-6cacd1d88147`
+- Dev PostgreSQL 15.19에서 vector 0.8.4·pgcrypto 1.3 활성화 확인
+- 기존 public 테이블 7개가 pg_partman·plprofiler·postgis 소속임을 확인하고 유지
+- 마이그레이션 성공 후 public 테이블 41개(기존 7 + 앱 34), 적용 이력 11개 확인
+- 서버 BE 환경변수 파일의 DATABASE_URL·JWT_SECRET 준비 및 파일 권한 600 확인(값 미기록)
+- 서버 Compose 설정 검사 통과, `up --no-build --pull never --wait` 종료 코드 0
+- FE·BE healthy, Nginx 실행 및 호스트 80 포트 연결 확인
+- 서버 내부와 외부 PC에서 Nginx 경유 `/login`·`/api/v1/health` HTTP 200, DB ok 확인
+- 브라우저에서 로그인 화면·스타일 표시 확인
+
+이 단계의 확인 범위는 Dev의 기본 HTTP 배포와 DB 기본 연결이다. 이후 HTTPS 확인 결과는 아래에 기록한다.
+실제 로그인·인증 유지, 정책 초기 데이터·업로드·견적·워커 연동·QA 앱 배포·CI/CD는 검증하지 않았다.
+이미지는 위 태그의 소스 기준이며 현재 최신 develop 전체의 배포 완료를 뜻하지 않는다.
+
+## Dev HTTPS 운영과 인증서 갱신
+
+Nginx·FE·BE는 컨테이너로 운영한다. Certbot은 Let's Encrypt 인증서를 발급·갱신하는 도구이며,
+필요할 때만 별도 컨테이너로 실행한다. 서버에 Nginx나 Certbot을 직접 설치한 구성이 아니다.
+
+```text
+브라우저 → Dev 도메인:80 → HTTPS:443으로 308 리다이렉트
+브라우저 → Dev 도메인:443 → Nginx → frontend:3000 / backend:3000
+Let's Encrypt → HTTP:80의 /.well-known/acme-challenge/ → 인증용 파일 확인
+서버 cron → 갱신 스크립트 → Certbot renew → nginx -t → nginx reload
+```
+
+`https.conf`는 현재 Dev 도메인 전용이다. QA에 적용하려면 도메인·인증서 경로와
+환경별 입력 파일을 준비해야 하며, 현재 파일을 그대로 사용하지 않는다.
+HTTP 리다이렉트는 Dev 도메인에 적용한다. IP·다른 Host의 HTTP 요청은 `default.conf`에서 처리할 수 있다.
+인증용 경로는 HTTP에서도 파일을 제공하도록 리다이렉트 대상에서 제외한다.
+
+### 서버 파일과 컨테이너 연결
+
+배포 폴더에서 다음 상대 위치를 유지한다. 인증서와 개인키의 내용은 출력하거나 커밋하지 않는다.
+`infra/certbot/`은 `.gitignore`로 제외한다.
+
+| 서버 경로            | 컨테이너 경로와 용도                                        |
+| -------------------- | ----------------------------------------------------------- |
+| `infra/certbot/www`  | Nginx·Certbot의 `/var/www/certbot`, 도메인 소유 확인용 파일 |
+| `infra/certbot/conf` | Nginx·Certbot의 `/etc/letsencrypt`, 인증서·개인키·갱신 설정 |
+| `infra/certbot/work` | Certbot의 `/var/lib/letsencrypt`, 작업 파일                 |
+| `infra/certbot/logs` | Certbot의 `/var/log/letsencrypt`, 상세 로그                 |
+
+파일은 서버 디스크에 남으므로 Certbot 컨테이너가 종료돼도 유지된다.
+Certbot에는 쓰기 권한으로, Nginx에는 인증서와 인증용 파일을 읽기 전용(`ro`)으로 연결한다.
+인증서는 `conf/live/`에서 `conf/archive/`로 연결되는 심볼릭 링크를 사용하므로
+개별 인증서 파일 대신 `conf` 디렉터리 전체를 연결한다.
+갱신된 파일을 실행 중인 Nginx가 사용하려면 reload로 다시 읽어야 한다.
+
+### 수동 실행과 예약
+
+아래 명령은 Dev 웹 서버의 Ubuntu Bash에서 사용한다. 배포 폴더는 `~/d110-deploy` 기준이다.
+스크립트·Compose 입력 파일·네 개의 Certbot 디렉터리가 있어야 하며,
+Nginx 컨테이너가 실행 중이고 `certbot/certbot:v5.8.0` 이미지가 서버에 준비돼 있어야 한다.
+스크립트의 `--pull never`는 누락된 이미지를 자동 다운로드하지 않는다.
+
+```bash
+cd ~/d110-deploy
+sudo bash infra/scripts/renew-certificate.sh dev.flickdone.co.kr dev.compose.env
+echo "실행 종료 코드: $?"
+```
+
+Certbot이 저장된 발급 설정을 사용해 갱신 필요 여부를 판단한다.
+갱신 시기가 아니어도 정상 종료할 수 있으며, 현재 스크립트는 이 경우에도 Nginx를 검사하고 reload한다.
+`set -euo pipefail`로 명령 실패 시 종료하므로 Certbot 실패 뒤에는 설정 검사를,
+설정 검사 실패 뒤에는 reload를 실행하지 않는다. `--quiet` 때문에 정상일 때 Certbot 출력이 없을 수 있다.
+
+예약은 서버의 root crontab(`sudo crontab -e`)에 등록한다. 기존 항목을 유지하고 다음 한 줄을 추가한다.
+이 예약은 저장소 파일 업로드만으로 설치되지 않으며, 각 서버에서 별도로 등록해야 한다.
+
+```cron
+17 3,15 * * * /usr/bin/bash /home/ubuntu/d110-deploy/infra/scripts/renew-certificate.sh dev.flickdone.co.kr dev.compose.env >> /var/log/d110-certbot-renew.log 2>&1
+```
+
+서버 시간 기준 매일 03:17·15:17에 실행한다. 서버 시간대는 `timedatectl`로 확인한다.
+정상 출력과 오류를 같은 로그에 누적한다. 예약 등록 확인과 실제 예약 실행 성공은 별개의 확인이다.
+
+```bash
+sudo crontab -l | grep -F 'renew-certificate.sh'
+sudo systemctl is-active cron
+sudo tail -n 50 /var/log/d110-certbot-renew.log
+```
+
+### 실패할 때 확인할 순서
+
+아래 명령도 Dev 서버의 배포 폴더에서 실행한다. 로그는 비밀값 포함 여부를 확인한 뒤 공유한다.
+
+1. 예약 실행 로그와 Certbot 상세 로그에서 첫 오류를 확인한다.
+   예약 전에는 실행 로그 파일이 아직 없을 수 있다.
+
+   ```bash
+   sudo tail -n 50 /var/log/d110-certbot-renew.log
+   sudo tail -n 50 infra/certbot/logs/letsencrypt.log
+   ```
+
+2. Certbot 오류라면 이미지 준비 여부, 인증용 파일 경로, DNS와 외부 HTTP 80 접근을 확인한다.
+   `d110-certbot` 이름 충돌이면 실행 중인 수동 발급·갱신 작업이 있는지 확인하고 임의로 제거하지 않는다.
+
+3. Nginx 오류라면 인증서 경로·마운트와 설정 문법을 확인한다.
+
+   ```bash
+   sudo docker compose --env-file dev.compose.env -f infra/compose.base.yml -f infra/compose.server.yml ps
+   sudo docker compose --env-file dev.compose.env -f infra/compose.base.yml -f infra/compose.server.yml exec -T nginx nginx -t
+   sudo docker compose --env-file dev.compose.env -f infra/compose.base.yml -f infra/compose.server.yml logs --tail 50 nginx
+   ```
+
+4. 원인을 고친 뒤 수동 스크립트를 다시 실행하고 종료 코드 0을 확인한다.
+   reload 명령의 성공 외에 외부 HTTPS 응답과 제공되는 인증서도 확인한다.
+
+   ```bash
+   curl -I --max-time 10 https://dev.flickdone.co.kr/login
+   curl --max-time 10 https://dev.flickdone.co.kr/api/v1/health
+   openssl s_client -connect dev.flickdone.co.kr:443 -servername dev.flickdone.co.kr </dev/null 2>/dev/null | openssl x509 -noout -dates
+   ```
+
+로그는 자동 누적되므로 크기를 점검하고, 별도의 로그 순환 정책은 후속 운영 작업으로 준비한다.
+
+### HTTPS 검증 기록
+
+서버 결과는 사용자가 직접 실행하고 대화로 전달한 내용이며, AI의 직접 서버 검증이 아니다.
+
+- Dev 도메인으로 Let's Encrypt 인증서 발급 성공
+- 외부 HTTPS `/login`·`/api/v1/health` 응답과 브라우저 인증서 경고 없음 확인
+- HTTP 요청에 308 응답 및 경로·쿼리를 유지한 HTTPS Location 확인
+- Certbot `renew --dry-run` 모의 갱신 성공
+- 갱신 스크립트 수동 실행 성공 및 root crontab 예약 항목 표시 확인
+- 예약 시간이 지난 뒤 자동 실행 성공 여부와 실제 만료 임박 인증서 갱신은 아직 미확인
+
+로컬에서는 Bash 문법 검사와 대체 Docker 명령을 이용한 실행 흐름 검사를 수행했다.
+갱신 실패 시 후속 단계 중단, Nginx 설정 검사 실패 시 reload 중단을 확인했으며,
+이 검사는 실제 인증서 발급·갱신 시험과 구분한다. 현재 SonarQube MCP 도구가 없어 새 분석은 수행하지 않았다.
