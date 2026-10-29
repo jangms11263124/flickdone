@@ -7029,7 +7029,7 @@ export interface operations {
         page?: number;
       };
       header?: {
-        /** @description 비회원 세션은 XMLHttpRequest 필수 */
+        /** @description 비회원 세션(쿠키)이면 필수, 비어 있지 않은 값 */
         'X-Requested-With'?: string;
       };
       path?: never;
@@ -7086,7 +7086,7 @@ export interface operations {
           };
         };
       };
-      /** @description UNAUTHORIZED */
+      /** @description GUEST_SESSION_REQUIRED · UNAUTHORIZED */
       401: {
         headers: {
           [name: string]: unknown;

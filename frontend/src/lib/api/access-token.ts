@@ -31,6 +31,8 @@ export function onSessionExpired(listener: () => void): () => void {
  * - 탭 사이에서는 Web Locks로 차례대로 보낸다. 두 탭이 같은 refresh 토큰을 동시에 쓰면
  *   서버가 탈취로 보고 로그인 묶음 전체를 폐기한다 (docs/api.md 2장)
  * - 401 REFRESH_TOKEN_ROTATED(다른 탭이 방금 교체함)는 한 번만 다시 시도한다
+ * - 401이어도 그사이 로그인으로 토큰이 바뀌었으면 지우지 않고 그 토큰을 돌려준다
+ *   (앱을 열 때의 복원이 로그인보다 늦게 끝나도 방금 한 로그인을 지우지 않게)
  */
 export function refreshAccessToken(): Promise<string | null> {
   refreshing ??= withRefreshLock(() => requestRefresh()).finally(() => {
@@ -39,7 +41,10 @@ export function refreshAccessToken(): Promise<string | null> {
   return refreshing;
 }
 
-async function requestRefresh(retried = false): Promise<string | null> {
+async function requestRefresh(
+  retried = false,
+  before = accessToken,
+): Promise<string | null> {
   try {
     const response = await send('/auth/refresh', { method: 'POST' });
     const { accessToken: token } = await readBody<RefreshResponse>(response);
@@ -47,9 +52,10 @@ async function requestRefresh(retried = false): Promise<string | null> {
     return token;
   } catch (error) {
     if (!retried && isApiError(error, 'REFRESH_TOKEN_ROTATED')) {
-      return requestRefresh(true);
+      return requestRefresh(true, before);
     }
     if (isApiError(error) && error.status === 401) {
+      if (accessToken !== before) return accessToken;
       accessToken = null;
       expiredListeners.forEach((listener) => listener());
       return null;

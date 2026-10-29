@@ -335,7 +335,9 @@ describeIfDb('견적 목록 API (e2e)', () => {
       .set(CSRF_HEADER, 'XMLHttpRequest')
       .expect(401);
     const expired = await guest(new Date(Date.now() - 1000));
-    expect(code(await list(expired.actor).expect(401))).toBe('UNAUTHORIZED');
+    expect(code(await list(expired.actor).expect(401))).toBe(
+      'GUEST_SESSION_REQUIRED',
+    );
     const closed = await guest();
     await harness.db
       .update(s.guestSessions)

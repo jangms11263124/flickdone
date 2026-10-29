@@ -516,7 +516,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 | 쿼리 | 설명 |
 |---|---|
 | `page`·`size` | 기본 1·20, `size` 최대 100 |
-| `status` | 견적 상태 하나. 없으면 전체 (예: 만들던 견적 수 = `status=DRAFT&size=1`의 `total`) |
+| `status` | 견적 상태 하나. 없으면 전체 (예: 고객 헤더의 만들던 견적 = `status=DRAFT&size=1`의 `items[0]`, 숫자는 그 견적의 `itemsCount`) |
 
 ```json
 200 OK
@@ -528,7 +528,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 - `revisionNo`: 현재 리비전, 확정 전(`DRAFT`)은 `null`. `itemsCount`: 뺀 품목 제외
 - `totalWithVat`: 가격이 확정된 `QUOTED`·`ACCEPTED`·`EXPIRED`만 현재 리비전의 공급가 + 부가세. `DRAFT`·`IN_REVIEW`·`REJECTED`는 `null`(일부 품목에 가격이 없을 수 있음)
 
-**에러**: `400 VALIDATION_FAILED` · `401 UNAUTHORIZED` · `403 FORBIDDEN`
+**에러**: `400 VALIDATION_FAILED` · `401 GUEST_SESSION_REQUIRED` (로그인도 유효한 비회원 세션도 없음) · `401 UNAUTHORIZED` (토큰 만료·무효) · `403 FORBIDDEN`
 
 ### `GET /quotes/{quoteNo}` — 견적 상세
 
