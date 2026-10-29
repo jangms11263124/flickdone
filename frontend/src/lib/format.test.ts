@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatMoney, formatQuantity } from './format';
+import { formatKstDateTime, formatMoney, formatQuantity } from './format';
 
 describe('formatMoney', () => {
   it.each([
@@ -33,5 +33,16 @@ describe('formatQuantity', () => {
     [10000, '10,000개'],
   ])('%d → %s', (quantity, text) => {
     expect(formatQuantity(quantity)).toBe(text);
+  });
+});
+
+describe('formatKstDateTime', () => {
+  it('UTC 일시를 한국 시간으로 보인다', () => {
+    expect(formatKstDateTime('2026-11-03T05:30:00Z')).toBe('2026-11-03 14:30');
+    expect(formatKstDateTime('2026-10-31T15:05:00Z')).toBe('2026-11-01 00:05');
+  });
+
+  it('읽을 수 없는 값은 그대로 돌려준다', () => {
+    expect(formatKstDateTime('곧')).toBe('곧');
   });
 });
