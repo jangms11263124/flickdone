@@ -2,9 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { loginNotice } from './login-notice';
 
 describe('loginNotice', () => {
-  it('견적 시작에서 왔으면 견적 안내', () => {
-    expect(loginNotice('/quote/new')).toBe(
-      '견적을 받으려면 로그인이 필요해요.',
+  it('견적 받기 결과가 운영자 검토 대상(reason=review)이면 검토 안내', () => {
+    expect(loginNotice('/quotes/Q-261027-0001/edit', 'review')).toBe(
+      '운영자 확인이 필요한 견적이라 로그인이 필요해요.',
+    );
+  });
+
+  it('이유 없이 제작 조건에서 왔으면(못 찾은 견적 등) 견적 보기 안내', () => {
+    expect(loginNotice('/quotes/Q-261027-0001/edit')).toBe(
+      '견적을 보려면 로그인이 필요해요.',
+    );
+    expect(loginNotice('/quotes/Q-261027-0001/edit', 'unknown')).toBe(
+      '견적을 보려면 로그인이 필요해요.',
     );
   });
 
@@ -32,7 +41,7 @@ describe('loginNotice', () => {
     },
   );
 
-  it.each(['/', '/signup', '/orders-archive', '/administrator'])(
+  it.each(['/', '/signup', '/quote/new', '/orders-archive', '/administrator'])(
     '로그인이 필요한 화면이 아니면(%j) 안내하지 않는다',
     (next) => {
       expect(loginNotice(next)).toBeNull();

@@ -28,6 +28,7 @@ import {
 import { MAX_QUOTE_ITEMS, type DraftQuoteItem } from '../api/quotes-api';
 import { useDraftQuote } from '../hooks/use-draft-quote';
 import { copyableOptions } from '../utils/item-options';
+import { QuoteLoadError } from './quote-load-error';
 import {
   isAnalyzing,
   itemReadiness,
@@ -109,10 +110,10 @@ export function QuoteEdit() {
 
   if (draft.loadError) {
     return (
-      <div role="alert" className="grid justify-items-start gap-3 py-12">
-        <p className="text-body">{draft.loadError}</p>
-        <Button onClick={() => void draft.reload()}>다시 시도</Button>
-      </div>
+      <QuoteLoadError
+        {...draft.loadError}
+        onRetry={() => void draft.reload()}
+      />
     );
   }
   if (!draft.quote) {

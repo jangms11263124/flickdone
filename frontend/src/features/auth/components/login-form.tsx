@@ -33,7 +33,7 @@ import {
 } from '../utils/auth-validation';
 import { focusField } from '../utils/focus-field';
 import { loginNotice } from '../utils/login-notice';
-import { signupHref } from '../utils/login-redirect';
+import { quoteNoFromNext, signupHref } from '../utils/login-redirect';
 import { AUTH_BUTTON_SHAPE, AuthCard, FormAlert } from './auth-card';
 import { SocialSignIn } from './social-sign-in';
 
@@ -42,9 +42,10 @@ import { SocialSignIn } from './social-sign-in';
  * 로그인 유지 · 비밀번호 찾기 · 소셜 로그인은 P1이라 "준비 중"으로 보이되 누를 수 없다 (docs/screens.md 5장 15번)
  */
 export function LoginForm() {
-  const next = useSearchParams().get('next');
+  const searchParams = useSearchParams();
+  const next = searchParams.get('next');
   const signedIn = useSignedInRedirect(next);
-  const notice = loginNotice(next);
+  const notice = loginNotice(next, searchParams.get('reason'));
   const formRef = useRef<HTMLFormElement>(null);
   // 같은 틱에 두 번 제출돼도 요청은 하나만 (버튼이 잠기기 전)
   const submitting = useRef(false);
@@ -87,7 +88,7 @@ export function LoginForm() {
           email: values.email.trim(),
           password: values.password,
         });
-        await startSession(accessToken);
+        await startSession(accessToken, quoteNoFromNext(next));
         // 성공이면 useSignedInRedirect가 옮기고, 그동안 버튼은 계속 잠가 둔다
         if (useSessionStore.getState().status === 'authenticated') return;
         setFormError(LOGIN_FAILED_MESSAGE);

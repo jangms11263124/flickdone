@@ -3,9 +3,10 @@ import {
   isApiError,
   onSessionExpired,
   refreshAccessToken,
+  resetGuestSession,
   setAccessToken,
 } from '@/lib/api';
-import { fetchMe, requestLogout } from '../api/auth-api';
+import { claimGuestQuote, fetchMe, requestLogout } from '../api/auth-api';
 import type { SessionStatus, SessionUser } from '../types/session';
 
 type SessionState = { status: SessionStatus; user: SessionUser | null };
@@ -51,12 +52,31 @@ export function restoreSession(): Promise<void> {
 }
 
 /**
+ * 가져올 것이 없으면(404 남의 견적 · 409 세션 없음 · 403 운영자 계정 등 4xx) 그냥 로그인한다.
+ * 연결 · 서버 오류는 던져서 로그인을 다시 하게 한다. 넘어가면 돌아간 견적 화면이 회원 요청으로 404가 된다
+ */
+function skipNothingToClaim(error: unknown): void {
+  if (isApiError(error) && error.status >= 400 && error.status < 500) return;
+  throw error;
+}
+
+/**
  * 로그인·가입 응답의 accessToken으로 세션을 시작한다. 끝나면 status가 authenticated이고,
  * 바로 뒤 GET /me가 401이면 guest로 끝난다(오류는 던지지 않음). 네트워크·서버 오류는 토큰을 지우고 던진다.
+ * claimQuoteNo가 있으면 비회원으로 만들던 그 견적을 먼저 계정으로 가져온다(docs/api.md 2장 가져오기).
+ * 로그인 상태가 되면 곧바로 그 견적 화면으로 옮겨 가 읽으므로 상태를 바꾸기 전에 끝낸다
  */
-export async function startSession(accessToken: string): Promise<void> {
+export async function startSession(
+  accessToken: string,
+  claimQuoteNo?: string | null,
+): Promise<void> {
   setAccessToken(accessToken);
+  // 가져오기로 비회원 세션이 닫힐 수 있어, 로그아웃 뒤 비회원 요청은 세션부터 다시 연다
+  resetGuestSession();
   try {
+    if (claimQuoteNo) {
+      await claimGuestQuote(claimQuoteNo).catch(skipNothingToClaim);
+    }
     await loadUser();
   } catch (error) {
     // 화면은 로그인 전인데 토큰만 남아 요청이 로그인한 사람으로 나가지 않게

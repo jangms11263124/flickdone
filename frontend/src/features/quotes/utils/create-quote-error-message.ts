@@ -7,6 +7,9 @@ export function createQuoteErrorMessage(error: unknown) {
     switch (error.details.reason) {
       case 'DRAFT_LIMIT':
         return '만들던 견적이 너무 많아 새 견적을 만들 수 없어요.';
+      // 비회원은 진행 중 견적 20개 (docs/api.md 2장 비회원 세션 남용 방지)
+      case 'GUEST_DRAFT_LIMIT':
+        return '비회원은 견적을 20개까지 만들 수 있어요. 로그인하면 더 만들 수 있어요.';
       case 'DAILY_QUOTE_LIMIT':
         return '오늘 만들 수 있는 견적 수를 넘었어요. 내일 다시 시도해주세요.';
       default:

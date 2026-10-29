@@ -91,6 +91,50 @@ describe('startSession', () => {
     expect(getAccessToken()).toBe('login-token');
   });
 
+  it('돌아갈 견적이 있으면 로그인 상태로 바꾸기 전에 그 견적을 계정으로 가져온다', async () => {
+    const calls = fakeBackend({
+      'POST /api/v1/guest-session/claim': () =>
+        json(200, { quoteNos: ['Q-1'] }),
+      'GET /api/v1/me': () => json(200, me),
+    });
+    const { startSession, status } = await load();
+    await startSession('login-token', 'Q-1');
+
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual([
+      'POST /api/v1/guest-session/claim',
+      'GET /api/v1/me',
+    ]);
+    expect(calls[0].body).toEqual({ quoteNo: 'Q-1' });
+    expect(calls[0].headers.get('Authorization')).toBe('Bearer login-token');
+    expect(status()).toBe('authenticated');
+  });
+
+  it('가져올 견적이 없으면(404 · 409) 그냥 로그인한다', async () => {
+    fakeBackend({
+      'POST /api/v1/guest-session/claim': () =>
+        apiError(409, 'GUEST_SESSION_NOT_CLAIMABLE'),
+      'GET /api/v1/me': () => json(200, me),
+    });
+    const { startSession, status } = await load();
+    await startSession('login-token', 'Q-1');
+    expect(status()).toBe('authenticated');
+  });
+
+  it('가져오기가 서버 · 연결 오류면 로그인을 끝내지 않고 오류를 던진다(넘어가면 돌아간 견적이 404가 된다)', async () => {
+    const calls = fakeBackend({
+      'POST /api/v1/guest-session/claim': () =>
+        apiError(503, 'INTERNAL_ERROR'),
+      'GET /api/v1/me': () => json(200, me),
+    });
+    const { startSession, status, getAccessToken } = await load();
+    await expect(startSession('login-token', 'Q-1')).rejects.toMatchObject({
+      status: 503,
+    });
+    expect(countCalls(calls, 'GET /api/v1/me')).toBe(0);
+    expect(status()).not.toBe('authenticated');
+    expect(getAccessToken()).toBeNull();
+  });
+
   it('내 정보를 받지 못하면 토큰을 남기지 않고 오류를 던진다', async () => {
     fakeBackend({ 'GET /api/v1/me': () => apiError(503, 'INTERNAL_ERROR') });
     const { startSession, status, getAccessToken } = await load();

@@ -21,8 +21,11 @@ export type QuoteSheetState =
 const MAX_TIMEOUT_MS = 2 ** 31 - 1;
 
 function loadError(error: unknown) {
-  // 남의 견적도 404 (docs/api.md 11장). 403은 권한 · 요청 문제라 다시 시도를 둔다
-  const notFound = isApiError(error, 'NOT_FOUND');
+  // 남의 견적도 404 (docs/api.md 11장). 403은 권한 · 요청 문제라 다시 시도를 둔다.
+  // 비회원 세션 쿠키가 없으면(다른 브라우저 · 만료) 이 견적에 닿을 수 없는 것이라 없는 견적과 같게 본다
+  const notFound =
+    isApiError(error, 'NOT_FOUND') ||
+    isApiError(error, 'GUEST_SESSION_REQUIRED');
   return {
     status: 'error' as const,
     notFound,

@@ -192,4 +192,24 @@ describe('useDraftQuote', () => {
     expect(result.current.saveError).not.toBeNull();
     expect(server.items[0].options.materialCode).toBe('STD_GREY');
   });
+
+  it('비회원이 받은 견적이 운영자 검토 대상(401 LOGIN_REQUIRED)이면 로그인으로 보내고 제작 조건으로 돌아오게 한다', async () => {
+    setAccessToken(null);
+    fakeBackend({
+      'GET /api/v1/quotes/Q-1': () => json(200, initialQuote()),
+      'POST /api/v1/quotes/Q-1/finalize': () => apiError(401, 'LOGIN_REQUIRED'),
+      // 비회원이라 refresh 쿠키가 없다
+      'POST /api/v1/auth/refresh': () => apiError(401, 'UNAUTHORIZED'),
+    });
+    const { result } = await renderLoaded();
+
+    act(() => result.current.finalize());
+
+    await waitFor(() =>
+      expect(router.push).toHaveBeenCalledWith(
+        '/login?next=%2Fquotes%2FQ-1%2Fedit&reason=review',
+      ),
+    );
+    expect(result.current.finalizeError).toBeNull();
+  });
 });
