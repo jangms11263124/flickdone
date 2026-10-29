@@ -21,6 +21,7 @@ venv/
 !.env.example
 *.pem
 *.key
+/infra/certbot/
 
 # IDE·OS
 .idea/

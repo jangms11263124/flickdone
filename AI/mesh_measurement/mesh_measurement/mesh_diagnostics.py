@@ -6,6 +6,7 @@ import numpy as np
 
 from .measurement import MeasurementError, _has_multiple_shells
 from .inspection_settings import InspectionSettings
+from .spatial_intersections import check_spatial_intersection
 
 
 @lru_cache(maxsize=1)
@@ -46,14 +47,24 @@ def diagnose_mesh(mesh, settings=InspectionSettings()):
 
 
 def _intersection_check(native, triangle_count, settings):
+    limit = settings.self_intersection_max_triangles
+    if settings.self_intersection_backend == "native":
+        limit = min(limit, 20_000)
     check = {
         "state": "NOT_RUN",
         "reasonCode": "TRIANGLE_LIMIT_EXCEEDED",
         "triangleCount": triangle_count,
-        "triangleLimit": settings.self_intersection_max_triangles,
+        "triangleLimit": limit,
     }
-    if triangle_count > settings.self_intersection_max_triangles:
+    if triangle_count > limit:
         return None, check
+    if settings.self_intersection_backend == "spatial":
+        return check_spatial_intersection(
+            np.asarray(native.vertices),
+            np.asarray(native.triangles),
+            geometry_backend(),
+            settings,
+        )
     try:
         result = bool(native.is_self_intersecting())
     except (ValueError, IndexError, RuntimeError) as exc:

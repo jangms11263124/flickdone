@@ -10,6 +10,11 @@
 !backend/tsconfig.build.json
 !backend/src/
 !backend/src/**
+!backend/drizzle.config.ts
+!backend/drizzle/
+!backend/drizzle/*.sql
+!backend/drizzle/meta/
+!backend/drizzle/meta/_journal.json
 !packages/
 !packages/log-redaction/
 !packages/log-redaction/package.json

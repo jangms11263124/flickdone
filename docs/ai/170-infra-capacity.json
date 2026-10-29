@@ -1,0 +1,298 @@
+{
+  "recordedDate": "2026-10-29",
+  "issue": "S15P31D110-170",
+  "baseRevision": "1410f6a866da1bba982599d2233a1f5485e3eea5",
+  "workingTree": "uncommitted implementation; source hashes identify tested files",
+  "specification": {
+    "title": "카카오클라우드 개발·QA 환경 초기 요구 사양",
+    "sha256": "87b18b404c165ee1638df7b5e3934d9d798faafe27d8b67a0bf06e57e984568c",
+    "pages": [1, 2, 3],
+    "status": "Initial requested capacity, actual provisioning unverified",
+    "perEnvironment": {
+      "workerCpu": 4,
+      "workerRamGB": 16,
+      "workerDiskGB": 100,
+      "apiCpu": 2,
+      "apiRamGB": 8,
+      "apiDiskGB": 50,
+      "postgresCpu": 2,
+      "postgresRamGB": 8
+    }
+  },
+  "experiment": {
+    "image": "orinu-spatial-worker-check:170",
+    "cpuQuota": 4,
+    "memoryBytes": 10737418240,
+    "swapBytes": 0,
+    "ompThreadsPerChild": 2,
+    "openblasThreadsPerChild": 2,
+    "deadlineSecondsPerJob": 300,
+    "network": "none",
+    "repositoryMount": "readonly",
+    "sources": "Two identical sphere geometries, binary header differs; not diverse customer corpus",
+    "trialsPerMode": 1,
+    "executionOrder": ["serial", "parallel"],
+    "caveats": [
+      "Local WSL2 Docker, not Kakao m2a performance",
+      "Cache and host load not controlled; Windows tests overlapped part of serial trial",
+      "cgroup peak is group including file cache, not individual child RSS",
+      "Geometry only; no queue/DB/cloud/Qwen/complete DFM/preview"
+    ]
+  },
+  "serial": {
+    "scope": "Geometry child capacity only; no queue, DB, cloud or full DFM",
+    "workers": 1,
+    "planned": 2,
+    "executed": 2,
+    "passed": 2,
+    "wallSeconds": 182.11943557400036,
+    "cgroupMemory": {
+      "peakBytes": 3667996672,
+      "swapPeakBytes": 0,
+      "memoryLimitBytes": 10737418240,
+      "swapLimitBytes": 0,
+      "events": {
+        "low": "0",
+        "high": "0",
+        "max": "0",
+        "oom": "0",
+        "oom_kill": "0",
+        "oom_group_kill": "0"
+      }
+    },
+    "jobs": [
+      {
+        "analyzerVersion": "inspection-0.3.0",
+        "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.36",
+        "scope": "Actual BE child + real file inspection; not complete DFM or cloud integration",
+        "completed": true,
+        "inputBytes": 104545684,
+        "inputSha256": "010d3bfbe658a57463486d26b4ab3560ff4455da3ce579eb4dc7868c01ff3112",
+        "triangleCount": 2090912,
+        "diagnosticsComplete": true,
+        "quoteReady": false,
+        "partialResultRejected": true,
+        "repairStatus": "NOT_NEEDED",
+        "selfIntersectionCheck": {
+          "method": "aabb-o3d019-exact-dyadic-positive-v1",
+          "state": "MEASURED",
+          "reasonCode": null,
+          "triangleCount": 2090912,
+          "triangleLimit": 2097150,
+          "nodePairsVisited": 1283396,
+          "leafBlocksChecked": 311054,
+          "exactPairsChecked": 157,
+          "nativePositivePairsRejected": 157,
+          "intersectionPair": null,
+          "negativeSearchComplete": true,
+          "sharedVertexPairsExcluded": true,
+          "negativePredicateVerifiedExactly": false,
+          "inputSimplified": false,
+          "workingMemoryEstimateIsRssLimit": false,
+          "workingMemoryEstimateBytes": 903274112,
+          "elapsedSeconds": 33.78150358799985
+        },
+        "processSeconds": 96.33512827999994,
+        "cgroupMemory": {
+          "peakBytes": 3649110016,
+          "swapPeakBytes": 0,
+          "memoryLimitBytes": 10737418240,
+          "swapLimitBytes": 0,
+          "events": {
+            "low": "0",
+            "high": "0",
+            "max": "0",
+            "oom": "0",
+            "oom_kill": "0",
+            "oom_group_kill": "0"
+          }
+        }
+      },
+      {
+        "analyzerVersion": "inspection-0.3.0",
+        "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.36",
+        "scope": "Actual BE child + real file inspection; not complete DFM or cloud integration",
+        "completed": true,
+        "inputBytes": 104545684,
+        "inputSha256": "831674358ee29571127bb13ad214dac1bd0643ddff70f337b8d021ac73523a77",
+        "triangleCount": 2090912,
+        "diagnosticsComplete": true,
+        "quoteReady": false,
+        "partialResultRejected": true,
+        "repairStatus": "NOT_NEEDED",
+        "selfIntersectionCheck": {
+          "method": "aabb-o3d019-exact-dyadic-positive-v1",
+          "state": "MEASURED",
+          "reasonCode": null,
+          "triangleCount": 2090912,
+          "triangleLimit": 2097150,
+          "nodePairsVisited": 1283396,
+          "leafBlocksChecked": 311054,
+          "exactPairsChecked": 157,
+          "nativePositivePairsRejected": 157,
+          "intersectionPair": null,
+          "negativeSearchComplete": true,
+          "sharedVertexPairsExcluded": true,
+          "negativePredicateVerifiedExactly": false,
+          "inputSimplified": false,
+          "workingMemoryEstimateIsRssLimit": false,
+          "workingMemoryEstimateBytes": 903274112,
+          "elapsedSeconds": 28.933596452000074
+        },
+        "processSeconds": 85.66643938700054,
+        "cgroupMemory": {
+          "peakBytes": 3667996672,
+          "swapPeakBytes": 0,
+          "memoryLimitBytes": 10737418240,
+          "swapLimitBytes": 0,
+          "events": {
+            "low": "0",
+            "high": "0",
+            "max": "0",
+            "oom": "0",
+            "oom_kill": "0",
+            "oom_group_kill": "0"
+          }
+        }
+      }
+    ]
+  },
+  "parallel": {
+    "scope": "Geometry child capacity only; no queue, DB, cloud or full DFM",
+    "workers": 2,
+    "planned": 2,
+    "executed": 2,
+    "passed": 2,
+    "wallSeconds": 83.06398122800056,
+    "cgroupMemory": {
+      "peakBytes": 6183579648,
+      "swapPeakBytes": 0,
+      "memoryLimitBytes": 10737418240,
+      "swapLimitBytes": 0,
+      "events": {
+        "low": "0",
+        "high": "0",
+        "max": "0",
+        "oom": "0",
+        "oom_kill": "0",
+        "oom_group_kill": "0"
+      }
+    },
+    "jobs": [
+      {
+        "analyzerVersion": "inspection-0.3.0",
+        "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.36",
+        "scope": "Actual BE child + real file inspection; not complete DFM or cloud integration",
+        "completed": true,
+        "inputBytes": 104545684,
+        "inputSha256": "010d3bfbe658a57463486d26b4ab3560ff4455da3ce579eb4dc7868c01ff3112",
+        "triangleCount": 2090912,
+        "diagnosticsComplete": true,
+        "quoteReady": false,
+        "partialResultRejected": true,
+        "repairStatus": "NOT_NEEDED",
+        "selfIntersectionCheck": {
+          "method": "aabb-o3d019-exact-dyadic-positive-v1",
+          "state": "MEASURED",
+          "reasonCode": null,
+          "triangleCount": 2090912,
+          "triangleLimit": 2097150,
+          "nodePairsVisited": 1283396,
+          "leafBlocksChecked": 311054,
+          "exactPairsChecked": 157,
+          "nativePositivePairsRejected": 157,
+          "intersectionPair": null,
+          "negativeSearchComplete": true,
+          "sharedVertexPairsExcluded": true,
+          "negativePredicateVerifiedExactly": false,
+          "inputSimplified": false,
+          "workingMemoryEstimateIsRssLimit": false,
+          "workingMemoryEstimateBytes": 903274112,
+          "elapsedSeconds": 28.43156639799963
+        },
+        "processSeconds": 82.75863056700018,
+        "cgroupMemory": {
+          "peakBytes": 6183579648,
+          "swapPeakBytes": 0,
+          "memoryLimitBytes": 10737418240,
+          "swapLimitBytes": 0,
+          "events": {
+            "low": "0",
+            "high": "0",
+            "max": "0",
+            "oom": "0",
+            "oom_kill": "0",
+            "oom_group_kill": "0"
+          }
+        }
+      },
+      {
+        "analyzerVersion": "inspection-0.3.0",
+        "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.36",
+        "scope": "Actual BE child + real file inspection; not complete DFM or cloud integration",
+        "completed": true,
+        "inputBytes": 104545684,
+        "inputSha256": "831674358ee29571127bb13ad214dac1bd0643ddff70f337b8d021ac73523a77",
+        "triangleCount": 2090912,
+        "diagnosticsComplete": true,
+        "quoteReady": false,
+        "partialResultRejected": true,
+        "repairStatus": "NOT_NEEDED",
+        "selfIntersectionCheck": {
+          "method": "aabb-o3d019-exact-dyadic-positive-v1",
+          "state": "MEASURED",
+          "reasonCode": null,
+          "triangleCount": 2090912,
+          "triangleLimit": 2097150,
+          "nodePairsVisited": 1283396,
+          "leafBlocksChecked": 311054,
+          "exactPairsChecked": 157,
+          "nativePositivePairsRejected": 157,
+          "intersectionPair": null,
+          "negativeSearchComplete": true,
+          "sharedVertexPairsExcluded": true,
+          "negativePredicateVerifiedExactly": false,
+          "inputSimplified": false,
+          "workingMemoryEstimateIsRssLimit": false,
+          "workingMemoryEstimateBytes": 903274112,
+          "elapsedSeconds": 28.417636860999664
+        },
+        "processSeconds": 82.97726521699951,
+        "cgroupMemory": {
+          "peakBytes": 6183579648,
+          "swapPeakBytes": 0,
+          "memoryLimitBytes": 10737418240,
+          "swapLimitBytes": 0,
+          "events": {
+            "low": "0",
+            "high": "0",
+            "max": "0",
+            "oom": "0",
+            "oom_kill": "0",
+            "oom_group_kill": "0"
+          }
+        }
+      }
+    ]
+  },
+  "observedBatchSpeedup": 2.1925199452468402,
+  "sourceSha256": {
+    "AI/mesh_measurement/tools/benchmark_worker_capacity.py": "cfdd2dc2173ff3deba47b9c45f87d2fffbb6d7c5940d3fbf9e04ca3bdbba3d16",
+    "AI/mesh_measurement/tools/benchmark_spatial_worker.py": "be495063a2a17657bebc9410fae3d4af0f062832bafca5d29347ad74e0090759",
+    "AI/mesh_measurement/tools/inspection_worker_probe.py": "1a1358b3aa18ac2e87b28dea7170e228a6ffa084f1d1454aff0a7d13e691d5da",
+    "AI/mesh_measurement/mesh_measurement/inspection_settings.py": "d75bc5a4e917ceede33af20b28ccc7a50e5290b5493e867d1dce369d0ea8b4ac",
+    "AI/mesh_measurement/mesh_measurement/spatial_intersections.py": "66ebcebd69c63916eb4fe171c11ad9bb92abd090715962934149835361086481",
+    "AI/mesh_measurement/mesh_measurement/exact_intersections.py": "e7ff49eacc69e0ce43828667f2432c8ff4dfb8b0e72ae0f603d396f68669f7f0",
+    "AI/mesh_measurement/mesh_measurement/mesh_diagnostics.py": "6f3998fa9a3e9d9a0d363a0f25564395d93b094920b1c6ee1cf98525107a968c",
+    "AI/mesh_measurement/tests/test_worker_capacity.py": "ece5983415e7c30eb41949a7dde9253d1858c7d22ba0485c04348a815937a25f",
+    "backend/worker/analysis_worker/process.py": "5411741e85d34cecfc4d882856ac5f4328d126ac9f13016cb1d709dd0dbe61b3"
+  },
+  "tests": {
+    "windows": "111/111",
+    "linux": "111/111",
+    "ruff": "check and format passed for added capacity files",
+    "compileall": "passed for added capacity files"
+  },
+  "deploymentChanged": false,
+  "sonar": "Not retried at user request; Quality Gate unverified"
+}

@@ -21,6 +21,15 @@ COPY backend/nest-cli.json backend/tsconfig.json backend/tsconfig.build.json ./b
 
 RUN pnpm --filter backend build
 
+FROM build AS migration
+WORKDIR /app/backend
+
+COPY backend/drizzle.config.ts ./
+COPY backend/drizzle/ ./drizzle/
+
+USER node
+CMD ["pnpm", "--filter", "backend", "db:migrate"]
+
 FROM node:24-bookworm-slim AS runtime
 WORKDIR /app/backend
 ENV NODE_ENV=production

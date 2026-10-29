@@ -77,6 +77,23 @@ describe('알림 메일 문구', () => {
     expect(m?.text.split('\n').at(-1)).toBe(`${ORIGIN}/quotes/Q-261023-0001`);
   });
 
+  it('견적 조정: 조정 사유·조정된 청구 금액·유효기간', () => {
+    const m = mail('QUOTE_ADJUSTED', {
+      ...quote,
+      reason: '수리 실패 품목 수동 단가',
+      expiresAt: new Date('2026-11-06T03:00:00Z'),
+    });
+    expect(m?.subject).toBe(
+      '[flickdone] 운영자가 견적을 조정했습니다 (Q-261023-0001)',
+    );
+    expect(m?.text).toContain('사유: 수리 실패 품목 수동 단가');
+    expect(m?.text).toContain('29,700원 (부가세 포함)');
+    expect(m?.text).toContain('2026년 11월 6일');
+    expect(() => mail('QUOTE_ADJUSTED', { quoteNo: 'Q-1' })).toThrow(
+      MissingFactError,
+    ); // 금액
+  });
+
   it('견적 반려: 반려 사유', () => {
     const m = mail('QUOTE_REJECTED', { ...quote, reason: '출력 불가 형상' });
     expect(m?.subject).toBe(

@@ -384,7 +384,7 @@ RAG 보정의 비교 대상.
 | 구성 요소 | 책임 |
 |---|---|
 | NestJS API | 업로드 파일 고정, 분석 작업 등록(`analysis_jobs` + `outbox_events`를 한 트랜잭션에), 상태 조회, DFM 판정·가격 계산, 임베딩 생성, `LISTEN`으로 알림 수신 → SSE |
-| 발행기 (NestJS 스케줄러) | `outbox_events`의 `PENDING`을 Pub/Sub에 발행한 뒤 `PUBLISHED`로 바꾸고, 같은 문장에서 작업의 `last_published_at` 갱신. 실패하면 `PENDING` 유지·재시도 |
+| 발행기 (NestJS 스케줄러) | `outbox_events`의 `PENDING`을 Pub/Sub에 발행한 뒤 `PUBLISHED`로 바꾸고, 같은 문장에서 작업의 `last_published_at` 갱신. 실패하면 `PENDING` 유지·재시도 (아래 발행기) |
 | 감시기 (NestJS 스케줄러) | 기한 초과·점유 만료·재시도 대기 작업 처리, 끝나지 않은 완료 후처리 복구 (3.11) |
 | Python 워커 (별도 VM) | Pub/Sub Pull로 메시지 수신 → DB에서 작업 점유(커밋) → ACK → 트랜잭션 밖에서 불변 키를 읽어 측정·수리·출력용 파일·(10MB 초과면) 미리보기 메시 생성 (별도 프로세스, 시도 기한 15분) → 결과 저장 + `pg_notify` (짧은 한 트랜잭션) |
 | 프론트 | SSE 신호를 받으면 다시 조회. 분석 중에는 3초 간격 재조회로 알림 유실에 대비 |
@@ -489,7 +489,8 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 
 - 1~4의 쓰기는 조건부 한 문장
 - 5는 조건부 한 문장으로 후처리를 다시 맡은 뒤 완료 후처리 순서(3.13: 잠금 밖 AI 호출 → 짧은 트랜잭션)를 따른다
-- 발행 대상은 `RETURNING`으로 받아 outbox에 넣고, 같은 문장에서 `last_published_at = now()`
+- 재발행은 그 작업의 outbox 행을 `PENDING`(발행 가능 시각 = 지금)으로 되돌리고, 같은 문장에서 `last_published_at = now()`. 새 행을 만들지 않는다 → 워커는 내용이 같은 outbox 행이 있는지만 확인하므로 결과가 같고 행이 쌓이지 않는다
+- 1~3에서 `FAILED`로 끝낼 작업(전체 기한·첫 대기 기한 초과, 시도 소진)은 재발행하지 않는다. 실패 처리가 잠김·한 회차 100건 제한으로 남겼어도 다음 회차에 끝낸다 (워커 점유는 첫 대기 기한을 보지 않으므로)
 
 1. **전체 기한 초과**
    - 조건: `status = 'QUEUED'` 또는 (`status = 'RUNNING' AND lease_until < now()`)이고 `job_deadline_at < now()`
@@ -510,11 +511,20 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
    - 조건: 끝난 작업 중 `post_process_completed_at IS NULL`이고, (`post_process_started_at IS NULL`이고 `finished_at`이 1분 이상 지남) 또는 (`post_process_started_at`이 5분 이상 지남)
    - → `post_process_started_at`을 조건부로 다시 찍고, 이긴 인스턴스가 후처리를 다시 한다
    - 작업당 3번까지 (`post_process_attempts`). 3번을 넘으면 `post_process_completed_at`을 찍고 포기한다
+   - 한 건씩 맡고 한 회차에 최대 10건. 한꺼번에 맡으면 뒤쪽 작업이 기다리는 사이 5분이 지나 다른 인스턴스가 또 맡을 수 있다
+   - 1~4와 따로 돈다. 임베딩 호출로 몇 분 걸려도 기한 처리·재발행이 밀리지 않게. 서버가 꺼지기 시작하면 하던 한 건만 마치고 새로 맡지 않는다
    - 포기한 뒤 임베딩이 없으면 견적 때 한 번 더 시도하고, 그래도 없으면 `RAG_UNAVAILABLE`
    - → LISTEN하는 인스턴스가 없던 순간, 임베딩 저장 뒤 화면 알림 전에 인스턴스가 죽은 경우도 복구한다
 
 - 조건부 갱신이라 API 인스턴스가 여러 대여도 같은 작업을 동시에 재발행·실패 처리하지 않는다
+- 워커가 잠근 작업은 건너뛰고(`SKIP LOCKED`) 다음 회차(30초 뒤)에 본다
 - 워커는 outbox에 쓰지 않는다
+
+**발행기** (1초마다)
+- 발행 가능 시각이 지난 `PENDING` 중 작업이 `QUEUED`·`RUNNING`인 행을 최대 10건 집어 한 요청으로 보낸다. 끝난 작업의 행은 보내지 않고 남긴다
+- 집은 행은 발행 가능 시각을 30초 뒤로 미뤄 다른 인스턴스가 집지 않는다. 발행 중 죽으면 30초 뒤 다시 보낸다 (중복 메시지는 워커의 작업 점유가 막는다)
+- 실패(오류 응답·10초 초과·연결 실패·응답 형식 틀림)하면 `PENDING` 그대로, `publish_attempts + 1`, `last_error`에 코드만, 5초·30초 뒤, 3번째부터 60초 뒤 다시. 끝까지 못 보내면 감시기 1·2가 작업을 끝낸다
+- `PUBSUB_TOPIC_ID`가 없으면 켜지 않는다 (로컬은 워커 `--mode local`이 outbox를 직접 읽음)
 
 ### 3.12 재분석
 
@@ -542,12 +552,14 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
    - AI 호출은 트랜잭션 밖. 호출 시간 제한 30초 (감시기 5의 재처리 간격 5분보다 짧음)
    - 이미 있으면 건너뛰고 4로
 4. **짧은 트랜잭션에서**
-   - 임베딩 저장: `UPDATE mesh_analyses SET embedding, embedding_version WHERE id = :id AND (embedding_version IS DISTINCT FROM :active)`
+   - 임베딩 저장: 그사이 특징값이 바뀌지 않았을 때만 `UPDATE mesh_analyses SET embedding, embedding_version WHERE id = :id AND features = :features` (미리보기·견적 경로와 같은 함수)
    - 그 파일을 쓰는 견적마다 `pg_notify('quote_events')`
    - `post_process_completed_at` 기록
 
 - 임베딩 생성이 실패하면 4에서 화면 알림만 보내고 완료는 찍지 않는다 → 감시기 5가 다시 처리
 - `NOTIFY`는 저장되지 않는 신호라 그 순간 LISTEN 중인 인스턴스가 없으면 사라진다 → 감시기 5와 프론트 3초 재조회가 함께 복구
+- LISTEN은 인스턴스마다 전용 연결 하나로 한다(풀 연결은 반납되면 LISTEN이 풀림). 끊기면 5초 뒤 다시 연결하고, 연결될 때마다 열린 SSE에 `QUOTE_UPDATED`를 한 번 보낸다
+- 방화벽 유휴 종료·DB 전환으로 조용히 끊기면 오류가 오지 않으므로 30초마다 `SELECT 1`(10초 제한)로 확인하고, 실패하면 다시 연결한다
 - 별도 완료 토픽은 없다 → 인프라는 환경별 토픽·구독 1개
 
 ### 3.14 출력용 파일·미리보기 메시
@@ -909,7 +921,7 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 ### 4.8 분석 상태에 따른 처리
 
 **분석이 대기·처리 중이고 계산 가능한 결과가 아직 없는 품목이 하나라도 있음**
-- 미리보기·견적 받기·옵션 변경 모두 `409 QUOTE_NOT_READY` (`details.itemNos`)
+- 미리보기·견적 받기·옵션 변경·검토 조정 모두 `409 QUOTE_NOT_READY` (`details.itemNos`)
 - 수동 단가로 확정된 견적을 재분석하는 중이어도 같다
 - 화면은 그 품목의 분석 진행을 표시한다
 
@@ -1034,20 +1046,27 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 - 운영자 조정 시 새 리비전이 생기고, 검토 건은 그 결과로 닫힌다
 - 예상 회신 시각은 정책 설정(`REVIEW.reply_target_business_hours`)과 영업일 달력으로 계산한다
 - 검토 중(`IN_REVIEW`)인 견적은 고객이 수정할 수 없고 철회도 없다
-- 결과(승인·조정·반려)는 이메일과 화면 알림으로 전달한다. 지금은 승인·반려 이메일만 보낸다(조정·화면 알림은 아직 구현 전)
+- 결과(승인·조정·반려)는 이메일과 화면 알림(`quote_events`, 커밋될 때 전달)으로 전달한다
 - 승인·조정 모두 어느 품목의 파일이든 `INVALID`이거나 원본이 삭제됐으면 불가 (`422 FILE_INVALID` / `410 FILE_DELETED`) → 구매할 수 없는 확정 견적을 만들지 않는다. 반려만 가능
 
 ### 4.15 운영자 조정
 
 품목마다 옵션·단가를 정하고 리비전 1개를 만든다.
 
+- 리비전은 `created_by_type = OPERATOR`, `change_reason` = 조정 사유. 현재 정책으로 계산하고 희망 납기는 견적 값 그대로
+- 검토 사유는 다시 보지 않고 바로 `QUOTED` (운영자가 판단). 유효기간은 승인과 같이 새로 시작
+- 옵션을 정한 품목은 요청 원문을 지우고(4.16과 같음) 작업용 품목(`quote_items`)에도 반영한다 → 고객의 다음 미리보기·옵션 변경이 조정된 옵션에서 시작
+- 요청 원문이 남은 품목을 옵션 없이 두면 `400` (원문을 말없이 버리지 않음)
+- 분석이 대기·처리 중인 품목이 있으면 `409 QUOTE_NOT_READY` (곧 나올 결과를 수동 단가로 덮지 않음)
+
 **계산 가능한 결과가 있는 품목**
 - 운영자가 정한 옵션으로 엔진을 다시 실행해 `COMPUTED`로 만들고 DFM도 판정한다
 - 단가를 직접 입력하면 그 값으로 덮어쓰고 `pricing_source = MANUAL`
+- 출력 방향·납기는 엔진이 정한다. 운영자가 보내면 `400` → 가격을 낸 방향과 출력 방향이 어긋나지 않게
 - 조정하지 않은 품목은 현재 옵션으로 다시 계산한다
 
 **계산 가능한 결과가 없는 품목**
-- 옵션·단가·예상 납기·출력 방향을 운영자가 모두 입력한다 → `NOT_COMPUTED` + `MANUAL`
+- 옵션·단가·예상 납기·출력 방향을 운영자가 모두 입력한다 → `NOT_COMPUTED` + `MANUAL`. 필수 후공정은 서버가 넣는다
 - 파일 단위가 `INCH`인데 `output_mesh_analysis_id`가 없거나 그 결과에 mm 출력용 파일이 없으면 조정 불가 (`409 UNIT_CONVERSION_REQUIRED`) → 재분석하거나 반려
 
 **`MANUAL` 단가**
@@ -1641,7 +1660,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 
 ### 6.9 알림 (이메일)
 
-보내는 때: 주문 접수, 결제 확인, 첫 `PRINTING`, 첫 `COMPLETED`, 출고, 취소·반려, 환불 완료, 고객 귀책 재제작 안내와 그 추가 청구 입금 확인, 견적 검토 결과(승인·조정·반려, 4.14. 조정은 아직 구현 전).
+보내는 때: 주문 접수, 결제 확인, 첫 `PRINTING`, 첫 `COMPLETED`, 출고, 취소·반려, 환불 완료, 고객 귀책 재제작 안내와 그 추가 청구 입금 확인, 견적 검토 결과(승인·조정·반려, 4.14. 조정 메일은 새 리비전 금액과 조정 사유).
 되돌림 자체, 중복·늦은 이벤트로는 보내지 않는다.
 
 ### 6.10 재주문 (P1)
@@ -1835,7 +1854,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 
 | 알림 | `dedupe_key` |
 |---|---|
-| 견적 검토 결과 | `QUOTE_REVIEWED:{quoteId}:{revisionNo}` |
+| 견적 검토 결과 | `QUOTE_REVIEWED:{quoteId}:{revisionNo}` (승인·반려는 검토한 리비전, 조정은 새로 만든 리비전 → 메일 금액을 그 리비전에서 읽음) |
 | 주문 (알림 대상인 주문 단위 이벤트에만 만듦) | `ORDER:{orderId}:{eventSeq}` |
 | 결제 확인·환불 완료·추가 청구 입금 확인 | `PAYMENT:{payments.id}` (결제 행·환불 행 각각) |
 | 추가 청구 안내 | `REMAKE_CHARGE:{orderId}:{eventSeq}` |
@@ -1844,6 +1863,8 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 
 - 분석 완료뿐 아니라 검토 결과·만료·주문 변경 등 모든 `QUOTE_UPDATED` 신호를 `pg_notify('quote_events', quoteNo)` 한 채널로 보낸다
 - 모든 API 인스턴스가 받아 자기에게 연결된 SSE에만 전달한다
+- 신호는 쓰는 트랜잭션 안에서 보내 커밋될 때만 전달된다(롤백된 요청은 신호 없음). 한 트랜잭션의 같은 신호는 하나로 합쳐진다
+- SSE는 30초마다 주석 줄로 연결을 유지하고(nginx 읽기 제한 130초), 서버가 꺼질 때는 HTTP 서버를 닫기 전에 스트림을 끝낸다
 
 ### 7.6 발번 (`daily_sequences`)
 
@@ -2026,6 +2047,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 | `refresh_tokens`, `user_tokens`, `guest_sessions`, `service_clients`의 `token_hash` unique | 토큰 조회·충돌 방지 |
 | `notifications (dedupe_key)` unique | 같은 알림 행 중복 생성 방지 (발송 중복은 7.4) |
 | `notifications (created_at, id)` 부분 인덱스 (`status IN ('PENDING','SENDING')`인 행만) | 발송기가 보낼 알림만 빠르게 찾음 (7.4 집기). 보낸 알림이 쌓여도 커지지 않음 |
+| `outbox_events (available_at)` 부분 인덱스 (`status = 'PENDING'`인 행만) | 발행기가 1초마다 보낼 행만 빠르게 찾음 (3.11 발행기). 보낸 행이 쌓여도 커지지 않음 |
 | `quote_revisions (quote_id, id)` unique + `review_tasks`, `orders`의 `(quote_id, quote_revision_id)` → `quote_revisions (quote_id, id)` 복합 FK | 리비전이 실제로 그 견적에 속하는지 DB에서 보장 |
 | `quote_items (quote_id, id)` unique + `quote_revision_items`의 `(quote_id, quote_item_id)` → `quote_items (quote_id, id)` 복합 FK. `quote_id`가 리비전의 견적과 같은지는 리비전 생성 트랜잭션에서 확인 | 리비전 품목이 다른 견적의 품목을 가리키지 않음 |
 | `uploaded_files`, `quotes`의 소유자 CHECK | 회원 또는 비회원 세션 중 정확히 하나 |

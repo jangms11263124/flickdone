@@ -39,7 +39,9 @@ class ReviewRegressionTests(unittest.TestCase):
 
     def test_triangle_limit_is_inclusive_and_does_not_call_backend_above_limit(self):
         native = SimpleNamespace(is_self_intersecting=Mock(return_value=False))
-        settings = InspectionSettings(self_intersection_max_triangles=12)
+        settings = InspectionSettings(
+            self_intersection_max_triangles=12, self_intersection_backend="native"
+        )
         result, check = _intersection_check(native, 12, settings)
         self.assertIs(result, False)
         self.assertEqual(check["state"], "MEASURED")

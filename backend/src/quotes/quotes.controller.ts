@@ -8,6 +8,7 @@ import {
   Query,
   Req,
   Res,
+  Sse,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
@@ -86,6 +87,30 @@ export class QuotesController {
   })
   get(@Req() req: Request, @Param('quoteNo') quoteNo: string) {
     return this.quotes.get(req, quoteNo);
+  }
+
+  @Sse(':quoteNo/events')
+  @ApiOperation({
+    summary:
+      '견적 변경 신호 (SSE). QUOTE_UPDATED를 받으면 GET /quotes/{quoteNo}로 다시 조회',
+    description:
+      '분석 완료·실패, 검토 결과 때 보낸다. 30초마다 주석 줄(: ping)로 연결을 유지한다. 신호를 놓칠 수 있어 분석 중에는 3초마다 다시 조회한다',
+  })
+  @ApiResponse({
+    status: 200,
+    content: {
+      'text/event-stream': {
+        schema: { type: 'string', example: 'data: {"type":"QUOTE_UPDATED"}' },
+      },
+    },
+  })
+  @ApiErrors({
+    401: 'GUEST_SESSION_REQUIRED · UNAUTHORIZED',
+    403: 'FORBIDDEN',
+    404: 'NOT_FOUND',
+  })
+  events(@Req() req: Request, @Param('quoteNo') quoteNo: string) {
+    return this.quotes.events(req, quoteNo);
   }
 
   @Post(':quoteNo/estimate')

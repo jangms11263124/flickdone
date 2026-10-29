@@ -1,0 +1,263 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
+import { useRouter } from 'next/navigation';
+import { createIdempotencyKey, isApiError } from '@/lib/api';
+import {
+  addQuoteItem,
+  fetchQuote,
+  finalizeQuote,
+  isDraftQuote,
+  patchQuote,
+  patchQuoteItem,
+  type DraftQuote,
+  type ItemOptionsPatch,
+  type QuoteDetail,
+} from '../api/quotes-api';
+import { quoteEditErrorMessage } from '../utils/finalize-error-message';
+import { applyOptionsPatch, replaceItem } from '../utils/item-options';
+
+function loadErrorMessage(error: unknown) {
+  if (isApiError(error, 'NOT_FOUND') || isApiError(error, 'FORBIDDEN')) {
+    return '견적을 찾을 수 없어요. 주소를 확인해 주세요.';
+  }
+  return '견적을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.';
+}
+
+/** 같은 key의 작업을 앞 작업이 끝난 뒤에 실행한다 (앞 작업이 실패해도 이어서) */
+function enqueue<T>(
+  queues: Map<string, Promise<unknown>>,
+  key: string,
+  task: () => Promise<T>,
+): Promise<T> {
+  const previous = queues.get(key) ?? Promise.resolve();
+  const run = previous.catch(() => undefined).then(task);
+  queues.set(key, run);
+  return run;
+}
+
+/**
+ * 제작 조건 화면(02)의 DRAFT 견적. 옵션은 화면에 먼저 반영하고 저장한다.
+ * - 같은 품목 · 희망일의 저장은 차례대로 보내 서버에 마지막 값이 남게 하고, 가장 최근 요청의 응답만 화면에 반영한다
+ * - 다시 읽기는 가장 최근 요청의 응답만 받아들이고, 다시 읽는 사이에 바꿨거나 저장 중이던 품목 · 희망일은 화면 값을 지킨다
+ * - 저장이 실패하면 서버 값으로 되돌린다. 처음 불러오기 실패만 화면 전체 오류이고, 그 뒤 다시 읽기 실패는 안내만 한다
+ * 견적 받기(finalize)는 저장된 옵션으로 계산하므로 저장 중에는 누를 수 없게 saving을 준다 (docs/quote-api-guide.md)
+ */
+export function useDraftQuote(quoteNo: string) {
+  const router = useRouter();
+  const [quote, setQuote] = useState<DraftQuote | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [savingCount, setSavingCount] = useState(0);
+  const [finalizing, startFinalizing] = useTransition();
+  const [finalizeError, setFinalizeError] = useState<string | null>(null);
+  // 바꾼 곳(item:품목 번호 · due)마다 마지막 저장 요청의 순번
+  const lastRequest = useRef(new Map<string, number>());
+  const requestSeq = useRef(0);
+  const queues = useRef(new Map<string, Promise<unknown>>());
+  // 바꾼 곳마다 아직 응답이 오지 않은 저장 수
+  const pending = useRef(new Map<string, number>());
+  const loadSeq = useRef(0);
+  const loaded = useRef(false);
+  // 같은 견적 받기 시도는 같은 키로 (서버가 거절하면 새 키) — docs/quote-api-guide.md
+  const finalizeKey = useRef<string | null>(null);
+  const quotePage = `/quotes/${encodeURIComponent(quoteNo)}`;
+
+  const nameOf = useCallback(
+    (itemNo: number) =>
+      quote?.items.find((item) => item.itemNo === itemNo)?.file.name,
+    [quote],
+  );
+
+  /**
+   * startedAt: 다시 읽기를 시작할 때의 저장 순번, busy: 그때 응답을 기다리던 곳.
+   * 그 뒤에 바꿨거나 저장 중이던 곳은 읽은 값이 저장 전일 수 있어 화면 값을 지킨다(저장 응답이 따로 반영한다)
+   */
+  const applyLoaded = useCallback(
+    (next: QuoteDetail, startedAt: number, busy: ReadonlySet<string>) => {
+      if (!isDraftQuote(next)) {
+        router.replace(quotePage); // 이미 견적을 받았으면 견적서(05 · 06)로
+        return;
+      }
+      loaded.current = true;
+      const keep = new Set(
+        [...lastRequest.current]
+          .filter(([target, seq]) => seq > startedAt || busy.has(target))
+          .map(([target]) => target),
+      );
+      setQuote((prev) =>
+        prev
+          ? {
+              ...next,
+              requestedDueDate: keep.has('due')
+                ? prev.requestedDueDate
+                : next.requestedDueDate,
+              items: next.items.map((item) =>
+                keep.has(`item:${item.itemNo}`)
+                  ? (prev.items.find((p) => p.itemNo === item.itemNo) ?? item)
+                  : item,
+              ),
+            }
+          : next,
+      );
+      setLoadError(null);
+    },
+    [quotePage, router],
+  );
+
+  /** 다시 읽기. 겹치면 가장 최근 요청의 응답만 받아들인다 (늦게 온 예전 목록이 새 품목을 덮지 않게) */
+  const reload = useCallback(() => {
+    loadSeq.current += 1;
+    const seq = loadSeq.current;
+    const startedAt = requestSeq.current;
+    const busy = new Set(
+      [...pending.current]
+        .filter(([, count]) => count > 0)
+        .map(([target]) => target),
+    );
+    return fetchQuote(quoteNo).then(
+      (next) => {
+        if (seq === loadSeq.current) applyLoaded(next, startedAt, busy);
+      },
+      (error: unknown) => {
+        if (seq !== loadSeq.current) return;
+        if (loaded.current) {
+          setSaveError(
+            (prev) =>
+              prev ??
+              '최신 내용을 불러오지 못했어요. 잠시 후 새로고침해 주세요.',
+          );
+        } else {
+          setLoadError(loadErrorMessage(error));
+        }
+      },
+    );
+  }, [applyLoaded, quoteNo]);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  const handleSaveError = useCallback(
+    (error: unknown) => {
+      if (isApiError(error, 'QUOTE_NOT_EDITABLE')) {
+        router.replace(quotePage);
+        return;
+      }
+      setSaveError(quoteEditErrorMessage(error, nameOf));
+      void reload(); // 화면에 먼저 바꾼 값을 서버 값으로 되돌린다
+    },
+    [nameOf, quotePage, reload, router],
+  );
+
+  /** 저장 하나를 시작한다: 순번을 매기고, 같은 곳의 앞 저장이 끝난 뒤 보낸다 */
+  const save = useCallback(<T>(target: string, request: () => Promise<T>) => {
+    requestSeq.current += 1;
+    const seq = requestSeq.current;
+    lastRequest.current.set(target, seq);
+    const counts = pending.current;
+    counts.set(target, (counts.get(target) ?? 0) + 1);
+    setSaveError(null);
+    setSavingCount((count) => count + 1);
+    return {
+      isLatest: () => lastRequest.current.get(target) === seq,
+      done: enqueue(queues.current, target, request).finally(() => {
+        counts.set(target, (counts.get(target) ?? 1) - 1);
+        setSavingCount((count) => count - 1);
+      }),
+    };
+  }, []);
+
+  const updateItem = useCallback(
+    async (itemNo: number, patch: ItemOptionsPatch) => {
+      setQuote((prev) => prev && applyOptionsPatch(prev, itemNo, patch));
+      const request = save(`item:${itemNo}`, () =>
+        patchQuoteItem(quoteNo, itemNo, patch),
+      );
+      try {
+        const next = await request.done;
+        if (!request.isLatest()) return;
+        const saved = next.items.find((item) => item.itemNo === itemNo);
+        if (saved)
+          setQuote((prev) => prev && replaceItem(prev, itemNo, () => saved));
+      } catch (error) {
+        handleSaveError(error);
+      }
+    },
+    [handleSaveError, quoteNo, save],
+  );
+
+  const setDueDate = useCallback(
+    async (requestedDueDate: string | null) => {
+      setQuote((prev) => prev && { ...prev, requestedDueDate });
+      const request = save('due', () =>
+        patchQuote(quoteNo, { requestedDueDate }),
+      );
+      try {
+        const next = await request.done;
+        if (!request.isLatest()) return;
+        setQuote(
+          (prev) =>
+            prev && { ...prev, requestedDueDate: next.requestedDueDate },
+        );
+      } catch (error) {
+        handleSaveError(error);
+      }
+    },
+    [handleSaveError, quoteNo, save],
+  );
+
+  /** 올린 파일을 품목으로 넣고 목록을 다시 읽는다 (POST 응답은 품목 번호뿐) */
+  const addFile = useCallback(
+    async (fileId: string) => {
+      setSaveError(null);
+      setSavingCount((count) => count + 1);
+      try {
+        await addQuoteItem(quoteNo, fileId);
+        await reload();
+        return true;
+      } catch (error) {
+        handleSaveError(error);
+        return false;
+      } finally {
+        setSavingCount((count) => count - 1);
+      }
+    },
+    [handleSaveError, quoteNo, reload],
+  );
+
+  const finalize = () =>
+    startFinalizing(async () => {
+      setFinalizeError(null);
+      finalizeKey.current ??= createIdempotencyKey();
+      try {
+        await finalizeQuote(quoteNo, finalizeKey.current);
+        router.push(quotePage);
+      } catch (error) {
+        if (isApiError(error, 'QUOTE_NOT_EDITABLE')) {
+          router.replace(quotePage);
+          return;
+        }
+        // 서버가 분명히 거절했으면(4xx) 고친 뒤 새 시도가 되도록 키를 버린다. 연결 실패 · 5xx는 같은 키로 다시
+        if (isApiError(error) && error.status >= 400 && error.status < 500) {
+          finalizeKey.current = null;
+        }
+        setFinalizeError(quoteEditErrorMessage(error, nameOf));
+      }
+    });
+
+  return {
+    quote,
+    loadError,
+    saveError,
+    saving: savingCount > 0,
+    finalizing,
+    finalizeError,
+    nameOf,
+    reload,
+    updateItem,
+    setDueDate,
+    addFile,
+    finalize,
+  };
+}

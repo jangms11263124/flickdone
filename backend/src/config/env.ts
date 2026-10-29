@@ -7,6 +7,18 @@ const STORAGE_REQUIRED = [
   'STORAGE_ACCESS_KEY',
   'STORAGE_SECRET_KEY',
 ] as const;
+// 워커만 쓰는 환경에도 주소·키가 있을 수 있어, 발행기를 켜는 토픽 ID가 있을 때만 나머지를 요구한다
+const PUBSUB_REQUIRED = [
+  'PUBSUB_ENDPOINT',
+  'PUBSUB_ACCESS_KEY',
+  'PUBSUB_SECRET_KEY',
+] as const;
+/** 같은 컴퓨터 안에서만 오가는 주소 (로컬 Mailpit·Pub/Sub 에뮬레이터) */
+export const LOOPBACK_HOSTS: ReadonlySet<string> = new Set([
+  'localhost',
+  '127.0.0.1',
+  '[::1]',
+]);
 
 /**
  * 환경변수 스키마. 키 이름은 루트 .env.example과 같게 유지한다.
@@ -56,6 +68,30 @@ export const envSchema = z
     STORAGE_BUCKET: z.string().min(3).optional(),
     STORAGE_ACCESS_KEY: z.string().min(1).optional(),
     STORAGE_SECRET_KEY: z.string().min(1).optional(),
+    // 분석 요청 발행 (docs/api.md 12.1). KakaoCloud Pub/Sub v2. 토픽 ID가 없으면 발행기를 켜지 않는다(로컬은 워커 --mode local).
+    // 주소·키 이름은 Python 워커와 같고, 키는 그 토픽의 발행 권한이 있어야 한다
+    PUBSUB_TOPIC_ID: z.string().min(1).optional(),
+    PUBSUB_ENDPOINT: z
+      .url({ protocol: /^https?$/ })
+      // 키가 평문으로 오가지 않게: http는 같은 PC의 에뮬레이터만. /v2/...는 코드가 붙인다
+      .refine((url) => {
+        // zod는 형식 오류 뒤에도 이 검사를 부른다. 형식 오류는 z.url이 이미 알린다
+        if (!URL.canParse(url)) return true;
+        const u = new URL(url);
+        // 워커(config.py endpoint)와 같은 규칙: 계정·경로·쿼리 없는 기본 주소
+        const bare =
+          !u.username &&
+          !u.password &&
+          !u.search &&
+          !u.hash &&
+          u.pathname === '/';
+        return (
+          bare && (u.protocol === 'https:' || LOOPBACK_HOSTS.has(u.hostname))
+        );
+      }, '경로·계정·쿼리 없는 https 기본 주소여야 합니다 (http는 localhost·127.0.0.1·[::1]만)')
+      .optional(),
+    PUBSUB_ACCESS_KEY: z.string().min(1).optional(),
+    PUBSUB_SECRET_KEY: z.string().min(1).optional(),
     QWEN_BASE_URL: z.url().optional(),
     QWEN_API_KEY: z.string().optional(),
     QWEN_MODEL: z.string().min(1).max(100).default('qwen3.8-27b'),
@@ -81,6 +117,15 @@ export const envSchema = z
     {
       message: `${STORAGE_REQUIRED.join('·')}는 모두 넣거나 모두 비워야 합니다`,
       path: ['STORAGE_ENDPOINT'],
+    },
+  )
+  .refine(
+    (env) =>
+      env.PUBSUB_TOPIC_ID === undefined ||
+      PUBSUB_REQUIRED.every((key) => env[key] !== undefined),
+    {
+      message: `PUBSUB_TOPIC_ID를 넣으면 ${PUBSUB_REQUIRED.join('·')}도 넣어야 합니다`,
+      path: ['PUBSUB_TOPIC_ID'],
     },
   )
   .refine(

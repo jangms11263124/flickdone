@@ -48,6 +48,10 @@ function createLimiter(max: number) {
 type UseModelUploadsOptions = {
   /** 목록에 둘 수 있는 파일 수 (걸러졌거나 실패한 파일은 세지 않음). 넘는 파일은 올리지 않고 거른다 */
   maxFiles?: number;
+  /** maxFiles를 넘어 거를 때 문구. 남은 자리를 maxFiles로 넘기는 화면은 전체 상한을 알려 준다 */
+  limitMessage?: string;
+  /** 파일 하나가 서버 확인까지 끝났을 때 (제작 조건 화면은 이때 품목으로 넣는다) */
+  onUploaded?: (fileId: string, key: string) => void;
 };
 
 /**
@@ -57,8 +61,15 @@ type UseModelUploadsOptions = {
  */
 export function useModelUploads({
   maxFiles = Infinity,
+  limitMessage = `파일은 ${maxFiles}개까지 넣을 수 있어요.`,
+  onUploaded,
 }: UseModelUploadsOptions = {}) {
   const [items, dispatch] = useReducer(uploadItemsReducer, []);
+  // 업로드는 화면이 다시 그려진 뒤에 끝나므로 가장 최근 콜백을 부른다
+  const onUploadedRef = useRef(onUploaded);
+  useEffect(() => {
+    onUploadedRef.current = onUploaded;
+  });
   // 목록 키. 화면 안에서만 쓰므로 순번이면 된다 (crypto.randomUUID는 HTTPS · localhost에서만 있음)
   const lastKey = useRef(0);
   const files = useRef(new Map<string, { file: File; unit: LengthUnit }>());
@@ -123,9 +134,10 @@ export function useModelUploads({
             waitBeforeRetry: (signal) => waitOrSkip(key, signal),
           });
         })
-        .then((uploaded) =>
-          update({ status: 'done', progress: 1, fileId: uploaded.fileId }),
-        )
+        .then((file) => {
+          update({ status: 'done', progress: 1, fileId: file.fileId });
+          onUploadedRef.current?.(file.fileId, key);
+        })
         .catch((error: unknown) => {
           if (isAbort(error)) return;
           update({ status: 'failed', message: uploadErrorMessage(error) });
@@ -148,8 +160,7 @@ export function useModelUploads({
         lastKey.current += 1;
         const key = `upload-${lastKey.current}`;
         const problem =
-          checkModelFile(file) ??
-          (room > 0 ? null : `파일은 ${maxFiles}개까지 넣을 수 있어요.`);
+          checkModelFile(file) ?? (room > 0 ? null : limitMessage);
         if (!problem) {
           room -= 1;
           files.current.set(key, { file, unit });
@@ -169,8 +180,13 @@ export function useModelUploads({
         if (item.status === 'waiting') start(item.key);
       }
     },
-    [items, maxFiles, start],
+    [items, limitMessage, maxFiles, start],
   );
+
+  /** 올린 뒤의 다음 단계(품목 넣기 등)가 실패한 파일을 실패로 표시한다. 다시 시도하면 처음부터 올린다 */
+  const fail = useCallback((key: string, message: string) => {
+    dispatch({ type: 'update', key, patch: { status: 'failed', message } });
+  }, []);
 
   /** 실패한 파일을 처음부터 다시 올린다 */
   const retry = useCallback((key: string) => start(key), [start]);
@@ -205,5 +221,6 @@ export function useModelUploads({
     retryNow,
     remove,
     removeProblems,
+    fail,
   };
 }

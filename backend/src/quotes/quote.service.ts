@@ -9,9 +9,11 @@ import { ApiError } from '../common/api-error';
 import { IdempotencyService, type Tx } from '../common/idempotency.service';
 import { parseBody } from '../common/validation';
 import { DRIZZLE, type Db } from '../db/drizzle.module';
+import { PgListener } from '../db/pg-listener';
 import * as s from '../db/schema';
 import type { PolicySnapshot } from '../policy/policy.schema';
 import { QuoteAccess, type QuoteActor } from './quote-access';
+import { quoteEventStream } from './quote-events';
 import {
   selectQuoteAnalysis,
   type QuoteItem,
@@ -29,6 +31,7 @@ import {
   analysisCandidates,
   assertEditable,
   activeQuotePolicy,
+  computableAnalyses,
   dateOnly,
   quoteClock,
   quoteFiles,
@@ -63,6 +66,7 @@ export class QuoteService {
     private readonly idempotency: IdempotencyService,
     private readonly rate: RateLimitService,
     private readonly config: ConfigService,
+    private readonly listener: PgListener,
   ) {}
 
   private async prepare(actor: QuoteActor, quoteNo: string, limited = false) {
@@ -70,32 +74,11 @@ export class QuoteService {
       await this.access.lock(tx, actor);
       const quote = await this.access.owned(tx, actor, quoteNo);
       if (quote.status !== 'DRAFT' && quote.status !== 'QUOTED') return [];
-      const items = await quoteItems(tx, quote.id);
-      const files = await quoteFiles(
-        tx,
-        items.map((i) => i.fileId),
-      );
-      const { policy } = await activeQuotePolicy(tx);
-      const candidates = await analysisCandidates(
-        tx,
-        items.map((i) => i.fileId),
-      );
-      return items.flatMap((item) => {
-        const file = files.find((f) => f.id === item.fileId);
-        const material = policy.materials.find(
-          (m) => m.active && m.code === item.materialCode,
-        );
-        if (!file || !material || file.deletedAt || file.status !== 'UPLOADED')
-          return [];
-        const selected = selectQuoteAnalysis(policy, item, file, candidates);
-        return selected.complete && selected.analysis
-          ? [selected.analysis]
-          : [];
-      });
+      return computableAnalyses(tx, await quoteItems(tx, quote.id));
     });
     if (limited)
       await this.rate.consume(`estimate:${actor.kind}:${actor.id}`, 60, 60);
-    await this.rag.prepare([...new Map(rows.map((r) => [r.id, r])).values()]);
+    await this.rag.prepare(rows);
   }
 
   async estimate(request: Request, quoteNo: string, body: unknown) {
@@ -217,6 +200,19 @@ export class QuoteService {
     });
   }
 
+  /**
+   * 변경 신호 스트림. 소유는 연결할 때 한 번만 확인한다.
+   * shortcut: 연결 수 제한·토큰 만료 시 끊기 없음 (신호에 내용이 없고 다시 조회할 때 권한을 확인), 남용이 보이면 추가
+   */
+  async events(request: Request, quoteNo: string) {
+    const actor = await this.access.authenticate(request);
+    await this.db.transaction(async (tx) => {
+      await this.access.lock(tx, actor);
+      await this.access.owned(tx, actor, quoteNo);
+    });
+    return quoteEventStream(this.listener, quoteNo);
+  }
+
   async get(request: Request, quoteNo: string) {
     const actor = await this.access.authenticate(request, true);
     const result = await this.db.transaction(async (tx) => {
@@ -331,7 +327,11 @@ export class QuoteService {
     };
   }
 
-  private async measurements(
+  /**
+   * 품목마다 파일 확인 → 계산에 쓸 분석 선택 → RAG 검색. 미리보기·확정과 운영자 조정(ERD 4.15)이 같이 쓴다.
+   * 계산 가능한 결과 없이 분석 중인 품목이 있으면 409 QUOTE_NOT_READY
+   */
+  async measurements(
     tx: Tx,
     quote: QuoteRow,
     policy: PolicySnapshot,
