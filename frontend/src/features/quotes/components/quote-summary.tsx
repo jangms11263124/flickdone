@@ -6,7 +6,8 @@ import { formatMoney } from '@/lib/format';
 import type { QuoteSheet } from '../api/quote-sheet-api';
 import { itemTitle, minimumOrderAmount, warnCount } from '../utils/quote-sheet';
 
-const ROW =
+/** 금액 한 줄 (왼쪽 이름 · 오른쪽 금액). 05-3 주문 요약도 쓴다 */
+export const AMOUNT_ROW =
   'flex items-baseline justify-between gap-3 text-right [&>dt]:text-left';
 
 /**
@@ -35,7 +36,7 @@ export function QuoteSummary({
         견적 금액
       </h2>
       <dl className="grid gap-2 text-body">
-        <div className={ROW}>
+        <div className={AMOUNT_ROW}>
           <dt className="text-muted-foreground">
             {summary.partial
               ? `품목 금액 합계 (${items.length}품목 중 ${pricedCount}품목)`
@@ -45,7 +46,7 @@ export function QuoteSummary({
             <Money amount={summary.itemsTotal} />
           </dd>
         </div>
-        <div className={ROW}>
+        <div className={AMOUNT_ROW}>
           <dt>
             공급가 (부가세 별도)
             <span className="block text-caption text-muted-foreground">
@@ -56,13 +57,13 @@ export function QuoteSummary({
             <Money amount={summary.total} />
           </dd>
         </div>
-        <div className={ROW}>
+        <div className={AMOUNT_ROW}>
           <dt className="text-muted-foreground">부가세 (10%)</dt>
           <dd>
             <Money amount={summary.vat} />
           </dd>
         </div>
-        <div className={`${ROW} mt-1 border-t border-border pt-3`}>
+        <div className={`${AMOUNT_ROW} mt-1 border-t border-border pt-3`}>
           {/* 금액 미정 품목이 빠진 값이라 확정 청구 금액처럼 보이지 않게 한다 (와이어프레임 14 '부분 합계') */}
           <dt className="text-title">
             {summary.partial ? '부분 합계' : '합계'}
@@ -99,7 +100,7 @@ export function QuoteSummary({
 }
 
 function DeliveryNote({ quote }: { quote: QuoteSheet }) {
-  const { summary, requestedDueDate } = quote;
+  const { summary } = quote;
   return (
     <div className="grid gap-2">
       {summary.minimumOrderMet ? (
@@ -119,6 +120,16 @@ function DeliveryNote({ quote }: { quote: QuoteSheet }) {
           </Link>
         </div>
       )}
+      <DueDates quote={quote} />
+    </div>
+  );
+}
+
+/** 예상 납기 (N영업일) · 희망 납기. 05 · 05-3 요약에서 쓴다 */
+export function DueDates({ quote }: { quote: QuoteSheet }) {
+  const { summary, requestedDueDate } = quote;
+  return (
+    <>
       {summary.expectedDueDate && (
         <p className="text-caption text-muted-foreground">
           예상 납기{' '}
@@ -132,6 +143,6 @@ function DeliveryNote({ quote }: { quote: QuoteSheet }) {
           희망 납기 <span className="tabular-nums">{requestedDueDate}</span>
         </p>
       )}
-    </div>
+    </>
   );
 }

@@ -33,6 +33,7 @@ import {
   itemReadiness,
   readinessSummary,
 } from '../utils/item-readiness';
+import { decodeQuoteNo } from '../utils/quote-route';
 import { FileTabs } from './file-tabs';
 import { ItemConditions } from './item-conditions';
 
@@ -46,18 +47,9 @@ const UNITS: { value: LengthUnit; label: string }[] = [
  * 모든 파일이 준비되면 견적 받기(finalize) → 견적서(/quotes/[quoteNo])로 간다.
  * 3D 뷰어는 치형 담당 컴포넌트(S15P31D110-48 · 56)가 오면 자리에 끼운다. AI 해석 · 되물음(F1-03 · F1-05)은 별도 작업
  */
-/** 주소의 견적 번호. 깨진 % 시퀀스면 그대로 써서 서버가 "찾을 수 없음"으로 답하게 한다 */
-function decodeSegment(value: string) {
-  try {
-    return decodeURIComponent(value);
-  } catch {
-    return value;
-  }
-}
-
 export function QuoteEdit() {
   const { quoteNo } = useParams<{ quoteNo: string }>();
-  const draft = useDraftQuote(decodeSegment(quoteNo));
+  const draft = useDraftQuote(decodeQuoteNo(quoteNo));
   const [catalog, setCatalog] = useState<{
     materials: Material[];
     finishes: Finish[];
