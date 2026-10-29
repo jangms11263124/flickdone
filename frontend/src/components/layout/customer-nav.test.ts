@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest';
+import {
+  CUSTOMER_NAV,
+  customerNavSection,
+  isQuoteEditing,
+  navAriaCurrent,
+} from './customer-nav';
+
+const [quote, history] = CUSTOMER_NAV;
+
+describe('customerNavSection', () => {
+  it.each([
+    '/quote/new',
+    '/quotes/Q-261020-0007/edit',
+    '/quotes/Q-261020-0007',
+    '/quotes/Q-261020-0007/order',
+  ])('견적을 만드는 화면(%s)은 견적 받기', (pathname) => {
+    expect(customerNavSection(pathname)).toBe('quote');
+  });
+
+  it.each(['/orders', '/orders/ORD-261020-0003', '/quotes'])(
+    '주문 · 견적 이력 화면(%s)은 내 주문 · 견적',
+    (pathname) => {
+      expect(customerNavSection(pathname)).toBe('history');
+    },
+  );
+
+  it.each(['/', '/login', '/signup', '/quotesx', '/ordersx'])(
+    '고객 메뉴 밖(%s)은 없음',
+    (pathname) => {
+      expect(customerNavSection(pathname)).toBeNull();
+    },
+  );
+});
+
+describe('navAriaCurrent', () => {
+  it('메뉴 주소 그 화면이면 page', () => {
+    expect(navAriaCurrent(quote, '/quote/new')).toBe('page');
+    expect(navAriaCurrent(history, '/orders')).toBe('page');
+  });
+
+  it('메뉴에 속한 다른 화면이면 true', () => {
+    expect(navAriaCurrent(quote, '/quotes/Q-261020-0007/edit')).toBe('true');
+    expect(navAriaCurrent(history, '/quotes')).toBe('true');
+  });
+
+  it('다른 메뉴의 화면이면 붙이지 않는다', () => {
+    expect(navAriaCurrent(quote, '/orders')).toBeUndefined();
+    expect(navAriaCurrent(history, '/quote/new')).toBeUndefined();
+    expect(navAriaCurrent(quote, '/login')).toBeUndefined();
+  });
+});
+
+describe('isQuoteEditing', () => {
+  it.each(['/quote/new', '/quotes/Q-261020-0007/edit'])(
+    '02 화면(%s)이면 true',
+    (pathname) => {
+      expect(isQuoteEditing(pathname)).toBe(true);
+    },
+  );
+
+  it.each([
+    '/quotes',
+    '/quotes/Q-261020-0007',
+    '/quotes/Q-261020-0007/order',
+    '/quotes/Q-261020-0007/edit/more',
+    '/orders',
+  ])('02 밖(%s)이면 false', (pathname) => {
+    expect(isQuoteEditing(pathname)).toBe(false);
+  });
+});
