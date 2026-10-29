@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { sql } from 'drizzle-orm';
+import { loggableError } from '../common/api-exception.filter';
 import type { Env } from '../config/env';
 import { DRIZZLE, type Db } from '../db/drizzle.module';
 import { PubSub, PubSubError } from '../pubsub/pubsub';
@@ -43,7 +44,7 @@ export class AnalysisPublisher
     this.timer = setInterval(() => {
       this.running ??= this.runOnce()
         .catch((error: unknown) =>
-          this.logger.error(`분석 요청 발행 실패: ${(error as Error).message}`),
+          this.logger.error(`분석 요청 발행 실패: ${loggableError(error)}`),
         )
         .finally(() => {
           this.running = undefined;
@@ -101,17 +102,17 @@ export class AnalysisPublisher
       this.logger.warn(`분석 요청 ${claimed.rows.length}건 발행 실패: ${code}`);
       return 0;
     }
-    // 감시기 재발행(작업 → outbox 순)과 잠금 순서가 반대라 드물게 교착이 난다. DB가 한쪽을 끊고, 끊긴 쪽은
-    // 30초 뒤 다시 보내거나 다음 회차에 재발행하므로 그대로 둔다
+    // 두 문장으로 나눈다: 한 문장이 outbox → 작업 순으로 잠그면 감시기 재발행(작업 → outbox 순)과 교착한다.
+    // 사이에 죽어 발행 시각이 빠지면 감시기가 한 번 더 보낼 뿐이다 (중복은 워커의 작업 점유가 막음)
+    const sent = await this.db.execute<{ aggregate_id: string }>(sql`
+      UPDATE outbox_events
+         SET status = 'PUBLISHED', published_at = now(),
+             publish_attempts = publish_attempts + 1, last_error = NULL
+       WHERE ${mine}
+      RETURNING aggregate_id`);
     await this.db.execute(sql`
-      WITH sent AS (
-        UPDATE outbox_events
-           SET status = 'PUBLISHED', published_at = now(),
-               publish_attempts = publish_attempts + 1, last_error = NULL
-         WHERE ${mine}
-        RETURNING aggregate_id)
       UPDATE analysis_jobs SET last_published_at = now()
-       WHERE id IN (SELECT aggregate_id FROM sent)`);
+       WHERE id = ANY(${sql.param(sent.rows.map((row) => row.aggregate_id))}::uuid[])`);
     return claimed.rows.length;
   }
 }

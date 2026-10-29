@@ -482,6 +482,44 @@ describeIfDb('분석 요청 발행기·감시기 (e2e)', () => {
         expect((await outbox(id)).status).toBe('PUBLISHED');
       expect((await jobRow(fresh.id)).lastPublishedAt).toBeNull();
     });
+
+    it('실패 처리가 100건 제한으로 남긴 작업(첫 대기 기한 초과·시도 소진)은 재발행하지 않고 다음 회차에 끝낸다', async () => {
+      // 실패 처리는 전체 기한 순으로 100건씩 → 기한이 더 이른 작업 100건을 앞에 둔다
+      await Promise.all(
+        Array.from({ length: 100 }, () =>
+          job({ jobDeadlineAt: ago('1 second') }),
+        ),
+      );
+      const queueTimedOut = await job({
+        queuedAt: ago('31 minutes'),
+        queueDeadlineAt: ago('1 minute'),
+      });
+      const exhausted = await job({
+        attempts: 3,
+        nextAttemptAt: ago('1 second'),
+        queuedAt: ago('5 minutes'),
+        lastPublishedAt: ago('2 minutes'),
+      });
+      await harness.db.execute(
+        sql`UPDATE outbox_events SET status = 'PUBLISHED'`,
+      );
+
+      expect(await watcher.runOnce()).toEqual({ failed: 100, republished: 0 });
+      for (const { id } of [queueTimedOut, exhausted]) {
+        expect((await outbox(id)).status).toBe('PUBLISHED');
+        expect((await jobRow(id)).status).toBe('QUEUED');
+      }
+
+      expect(await watcher.runOnce()).toEqual({ failed: 2, republished: 0 });
+      expect(await jobRow(queueTimedOut.id)).toMatchObject({
+        status: 'FAILED',
+        failureReason: 'QUEUE_TIMEOUT',
+      });
+      expect(await jobRow(exhausted.id)).toMatchObject({
+        status: 'FAILED',
+        failureReason: 'WORKER_ERROR',
+      });
+    });
   });
 
   describe('감시기 동시 실행', () => {

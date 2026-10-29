@@ -490,6 +490,7 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 - 1~4의 쓰기는 조건부 한 문장
 - 5는 조건부 한 문장으로 후처리를 다시 맡은 뒤 완료 후처리 순서(3.13: 잠금 밖 AI 호출 → 짧은 트랜잭션)를 따른다
 - 재발행은 그 작업의 outbox 행을 `PENDING`(발행 가능 시각 = 지금)으로 되돌리고, 같은 문장에서 `last_published_at = now()`. 새 행을 만들지 않는다 → 워커는 내용이 같은 outbox 행이 있는지만 확인하므로 결과가 같고 행이 쌓이지 않는다
+- 1~3에서 `FAILED`로 끝낼 작업(전체 기한·첫 대기 기한 초과, 시도 소진)은 재발행하지 않는다. 실패 처리가 잠김·한 회차 100건 제한으로 남겼어도 다음 회차에 끝낸다 (워커 점유는 첫 대기 기한을 보지 않으므로)
 
 1. **전체 기한 초과**
    - 조건: `status = 'QUEUED'` 또는 (`status = 'RUNNING' AND lease_until < now()`)이고 `job_deadline_at < now()`

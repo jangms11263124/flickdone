@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { sql } from 'drizzle-orm';
+import { loggableError } from '../common/api-exception.filter';
 import type { Env } from '../config/env';
 import { DRIZZLE, type Db } from '../db/drizzle.module';
 import { AnalysisPostProcessor } from './analysis-post-processor';
@@ -47,7 +48,7 @@ export class AnalysisWatcher
     // 테스트는 runOnce·recoverPostProcessing을 직접 부른다
     if (this.config.get('NODE_ENV', { infer: true }) === 'test') return;
     const report = (what: string) => (error: unknown) =>
-      this.logger.error(`${what} 실패: ${(error as Error).message}`);
+      this.logger.error(`${what} 실패: ${loggableError(error)}`);
     // 5는 임베딩 호출로 몇 분 걸릴 수 있어 1~4를 막지 않게 따로 돈다
     this.timer = setInterval(() => {
       this.running ??= this.runOnce()
@@ -155,8 +156,10 @@ export class AnalysisWatcher
            SET last_published_at = now(), last_error = ${leaseExpiredError}
          WHERE id IN (
                  SELECT id FROM analysis_jobs
-                  WHERE job_deadline_at > now() -- 기한 지난 작업은 fail()이 끝낸다 (잠김·100건 제한으로 남았어도 보내지 않음)
-                    AND ((status = 'RUNNING' AND lease_until < now() AND attempts < max_attempts)
+                  -- fail()이 끝낼 작업(전체 기한·첫 대기 기한 초과, 시도 소진)은 잠김·100건 제한으로 남았어도 보내지 않는다
+                  WHERE job_deadline_at > now() AND attempts < max_attempts
+                    AND (attempts > 0 OR queue_deadline_at > now())
+                    AND ((status = 'RUNNING' AND lease_until < now())
                          OR (status = 'QUEUED' AND COALESCE(next_attempt_at, queued_at) <= now()))
                     AND ((last_published_at IS NULL AND queued_at < now() - interval '1 minute')
                          OR last_published_at < now() - interval '1 minute')

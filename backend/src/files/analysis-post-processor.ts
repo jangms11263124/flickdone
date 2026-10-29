@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { Subscription } from 'rxjs';
+import { loggableError } from '../common/api-exception.filter';
 import { DRIZZLE, type Db } from '../db/drizzle.module';
 import { PgListener } from '../db/pg-listener';
 import { analysisJobs, meshAnalyses } from '../db/schema';
@@ -39,9 +40,7 @@ export class AnalysisPostProcessor
       .subscribe((jobId) => {
         const work = this.claim(jobId)
           .catch((error: unknown) =>
-            this.logger.error(
-              `분석 완료 후처리 실패: ${(error as Error).message}`,
-            ),
+            this.logger.error(`분석 완료 후처리 실패: ${loggableError(error)}`),
           )
           .finally(() => this.inFlight.delete(work));
         this.inFlight.add(work);
