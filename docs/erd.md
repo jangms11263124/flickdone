@@ -384,7 +384,7 @@ RAG 보정의 비교 대상.
 | 구성 요소 | 책임 |
 |---|---|
 | NestJS API | 업로드 파일 고정, 분석 작업 등록(`analysis_jobs` + `outbox_events`를 한 트랜잭션에), 상태 조회, DFM 판정·가격 계산, 임베딩 생성, `LISTEN`으로 알림 수신 → SSE |
-| 발행기 (NestJS 스케줄러) | `outbox_events`의 `PENDING`을 Pub/Sub에 발행한 뒤 `PUBLISHED`로 바꾸고, 같은 문장에서 작업의 `last_published_at` 갱신. 실패하면 `PENDING` 유지·재시도 |
+| 발행기 (NestJS 스케줄러) | `outbox_events`의 `PENDING`을 Pub/Sub에 발행한 뒤 `PUBLISHED`로 바꾸고, 같은 문장에서 작업의 `last_published_at` 갱신. 실패하면 `PENDING` 유지·재시도 (아래 발행기) |
 | 감시기 (NestJS 스케줄러) | 기한 초과·점유 만료·재시도 대기 작업 처리, 끝나지 않은 완료 후처리 복구 (3.11) |
 | Python 워커 (별도 VM) | Pub/Sub Pull로 메시지 수신 → DB에서 작업 점유(커밋) → ACK → 트랜잭션 밖에서 불변 키를 읽어 측정·수리·출력용 파일·(10MB 초과면) 미리보기 메시 생성 (별도 프로세스, 시도 기한 15분) → 결과 저장 + `pg_notify` (짧은 한 트랜잭션) |
 | 프론트 | SSE 신호를 받으면 다시 조회. 분석 중에는 3초 간격 재조회로 알림 유실에 대비 |
@@ -489,7 +489,7 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 
 - 1~4의 쓰기는 조건부 한 문장
 - 5는 조건부 한 문장으로 후처리를 다시 맡은 뒤 완료 후처리 순서(3.13: 잠금 밖 AI 호출 → 짧은 트랜잭션)를 따른다
-- 발행 대상은 `RETURNING`으로 받아 outbox에 넣고, 같은 문장에서 `last_published_at = now()`
+- 재발행은 그 작업의 outbox 행을 `PENDING`(발행 가능 시각 = 지금)으로 되돌리고, 같은 문장에서 `last_published_at = now()`. 새 행을 만들지 않는다 → 워커는 내용이 같은 outbox 행이 있는지만 확인하므로 결과가 같고 행이 쌓이지 않는다
 
 1. **전체 기한 초과**
    - 조건: `status = 'QUEUED'` 또는 (`status = 'RUNNING' AND lease_until < now()`)이고 `job_deadline_at < now()`
@@ -514,7 +514,14 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
    - → LISTEN하는 인스턴스가 없던 순간, 임베딩 저장 뒤 화면 알림 전에 인스턴스가 죽은 경우도 복구한다
 
 - 조건부 갱신이라 API 인스턴스가 여러 대여도 같은 작업을 동시에 재발행·실패 처리하지 않는다
+- 워커가 잠근 작업은 건너뛰고(`SKIP LOCKED`) 다음 회차(30초 뒤)에 본다
 - 워커는 outbox에 쓰지 않는다
+
+**발행기** (1초마다)
+- 발행 가능 시각이 지난 `PENDING` 중 작업이 `QUEUED`·`RUNNING`인 행을 최대 10건 집어 한 요청으로 보낸다. 끝난 작업의 행은 보내지 않고 남긴다
+- 집은 행은 발행 가능 시각을 30초 뒤로 미뤄 다른 인스턴스가 집지 않는다. 발행 중 죽으면 30초 뒤 다시 보낸다 (중복 메시지는 워커의 작업 점유가 막는다)
+- 실패(오류 응답·10초 초과·연결 실패·응답 형식 틀림)하면 `PENDING` 그대로, `publish_attempts + 1`, `last_error`에 코드만, 5초·30초 뒤, 3번째부터 60초 뒤 다시. 끝까지 못 보내면 감시기 1·2가 작업을 끝낸다
+- `PUBSUB_TOPIC_ID`가 없으면 켜지 않는다 (로컬은 워커 `--mode local`이 outbox를 직접 읽음)
 
 ### 3.12 재분석
 
@@ -2026,6 +2033,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 | `refresh_tokens`, `user_tokens`, `guest_sessions`, `service_clients`의 `token_hash` unique | 토큰 조회·충돌 방지 |
 | `notifications (dedupe_key)` unique | 같은 알림 행 중복 생성 방지 (발송 중복은 7.4) |
 | `notifications (created_at, id)` 부분 인덱스 (`status IN ('PENDING','SENDING')`인 행만) | 발송기가 보낼 알림만 빠르게 찾음 (7.4 집기). 보낸 알림이 쌓여도 커지지 않음 |
+| `outbox_events (available_at)` 부분 인덱스 (`status = 'PENDING'`인 행만) | 발행기가 1초마다 보낼 행만 빠르게 찾음 (3.11 발행기). 보낸 행이 쌓여도 커지지 않음 |
 | `quote_revisions (quote_id, id)` unique + `review_tasks`, `orders`의 `(quote_id, quote_revision_id)` → `quote_revisions (quote_id, id)` 복합 FK | 리비전이 실제로 그 견적에 속하는지 DB에서 보장 |
 | `quote_items (quote_id, id)` unique + `quote_revision_items`의 `(quote_id, quote_item_id)` → `quote_items (quote_id, id)` 복합 FK. `quote_id`가 리비전의 견적과 같은지는 리비전 생성 트랜잭션에서 확인 | 리비전 품목이 다른 견적의 품목을 가리키지 않음 |
 | `uploaded_files`, `quotes`의 소유자 CHECK | 회원 또는 비회원 세션 중 정확히 하나 |

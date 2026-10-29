@@ -78,6 +78,13 @@
       "when": 1792994298846,
       "tag": "0010_dfm_measurement_status",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1793236618819,
+      "tag": "0011_outbox_pending_index",
+      "breakpoints": true
     }
   ]
 }

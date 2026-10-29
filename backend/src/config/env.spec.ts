@@ -83,4 +83,52 @@ describe('validateEnv', () => {
       }).STORAGE_REGION,
     ).toBe('kr-central-2');
   });
+
+  it('PUBSUB_TOPIC_ID가 있으면 주소·키 둘이 모두 있어야 한다 (워커만 쓰는 주소·키는 토픽 없이 허용)', () => {
+    const base = { DATABASE_URL: DB_URL, JWT_SECRET };
+    const pubsub = {
+      PUBSUB_ENDPOINT: 'https://pub-sub.kr-central-2.kakaocloud.com',
+      PUBSUB_ACCESS_KEY: 'key',
+      PUBSUB_SECRET_KEY: 'secret',
+    };
+    expect(validateEnv({ ...base, ...pubsub }).PUBSUB_TOPIC_ID).toBeUndefined();
+    expect(
+      validateEnv({ ...base, ...pubsub, PUBSUB_TOPIC_ID: 'topic' })
+        .PUBSUB_TOPIC_ID,
+    ).toBe('topic');
+    for (const key of Object.keys(pubsub))
+      expect(() =>
+        validateEnv({
+          ...base,
+          ...pubsub,
+          PUBSUB_TOPIC_ID: 'topic',
+          [key]: '',
+        }),
+      ).toThrow(/PUBSUB_TOPIC_ID/);
+  });
+
+  it('PUBSUB_ENDPOINT는 https만, http는 같은 PC 주소만', () => {
+    const base = { DATABASE_URL: DB_URL, JWT_SECRET };
+    for (const endpoint of [
+      'https://pub-sub.example.com',
+      'http://localhost:8085',
+      'http://127.0.0.1:8085',
+      'http://[::1]:8085',
+    ])
+      expect(validateEnv({ ...base, PUBSUB_ENDPOINT: endpoint })).toBeTruthy();
+    for (const endpoint of [
+      'http://pub-sub.example.com',
+      'http://10.0.0.5:8085',
+      'ftp://localhost',
+      'pub-sub.example.com',
+      // 워커와 같이 계정·경로·쿼리 없는 기본 주소만
+      'https://user:pass@pub-sub.example.com',
+      'https://pub-sub.example.com/v2',
+      'https://pub-sub.example.com/?a=1',
+      'https://pub-sub.example.com/#a',
+    ])
+      expect(() => validateEnv({ ...base, PUBSUB_ENDPOINT: endpoint })).toThrow(
+        /PUBSUB_ENDPOINT/,
+      );
+  });
 });

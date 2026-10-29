@@ -1223,7 +1223,7 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 
 ### 12.1 형상 분석 — NestJS ↔ Pub/Sub ↔ Python 워커
 
-- **미정**: 토픽·구독 이름과 권한은 인프라 담당과 정한다
+- **미정**: 토픽·구독 이름과 권한은 인프라 담당과 정한다. NestJS 발행기는 `PUBSUB_TOPIC_ID`·`PUBSUB_ENDPOINT`·`PUBSUB_ACCESS_KEY`·`PUBSUB_SECRET_KEY`(그 토픽 발행 권한)로 KakaoCloud Pub/Sub v2 `POST /v2/topics/{토픽 ID}/publish`를 부른다. 토픽 ID가 없으면 발행기를 켜지 않는다
 - Python 워커는 **측정과 출력용 파일 생성만** 한다. DFM 판정·단가 계산·임베딩은 NestJS(TypeScript)에서 한다
 - 워커는 별도 VM에서 실행하고 외부로 열린 HTTP 주소가 없다 (Pull만 사용)
 - Python 실행 골격은 BE160, NestJS 발행기·감시기·완료 후처리는 BE155, 실제 측정 함수·파생 파일 생성·정확도 검증은 AI112가 담당한다. 실행·환경·함수 연결 방법은 [워커 안내](../backend/worker/README.md)를 따른다. GPU Qwen HTTP 호출은 12.2의 별도 경로다.
