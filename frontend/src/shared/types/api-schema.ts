@@ -6886,7 +6886,7 @@ export interface operations {
           };
         };
       };
-      /** @description UNAUTHORIZED */
+      /** @description GUEST_SESSION_REQUIRED · UNAUTHORIZED */
       401: {
         headers: {
           [name: string]: unknown;
