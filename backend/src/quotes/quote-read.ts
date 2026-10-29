@@ -4,7 +4,12 @@ import * as s from '../db/schema';
 import { policySnapshotSchema } from '../policy/policy.schema';
 import { expectedDueDate } from '../orders/order-creation.service';
 import { REVIEW_NOTICE } from './quote-calculation';
-import { dateOnly, type QuoteRow } from './quote.repository';
+import {
+  dateOnly,
+  isQuoteExpired,
+  quoteClock,
+  type QuoteRow,
+} from './quote.repository';
 import type {
   FinalizedQuote,
   QuoteResultItem,
@@ -154,9 +159,11 @@ export async function readFinalizedQuote(
             ),
           )
       : [];
+  // 목록(GET /quotes)과 같은 기준으로 기한이 지난 QUOTED는 EXPIRED로 보여 준다
+  const { now } = await quoteClock(tx);
   return {
     quoteNo: quote.quoteNo,
-    status: quote.status,
+    status: isQuoteExpired(quote, now) ? 'EXPIRED' : quote.status,
     currency: 'KRW',
     requestText: quote.requestText,
     customerNote: quote.customerNote,

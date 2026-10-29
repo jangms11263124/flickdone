@@ -37,6 +37,8 @@ function mesh(overrides: Partial<Mesh> = {}): Mesh {
     bboxYMm: '20',
     bboxZMm: '30',
     volumeMm3: '9062.125',
+    surfaceAreaMm2: '5400.5',
+    overhangRatio: '0.412',
     isWatertight: true,
     isManifold: true,
     hasSelfIntersection: false,
@@ -69,6 +71,8 @@ describe('analysisView', () => {
       repairStatus: null,
       bboxMm: null,
       volumeMm3: null,
+      surfaceAreaMm2: null,
+      overhangRatio: null,
       isWatertight: null,
       isManifold: null,
       hasSelfIntersection: null,
@@ -106,11 +110,32 @@ describe('analysisView', () => {
       attempts: 1,
       bboxMm: { x: 40.5, y: 20, z: 30 },
       volumeMm3: 9062.125,
+      surfaceAreaMm2: 5400.5,
+      overhangRatio: 0.412,
       computable: true,
       notice: null,
       canRetry: false,
     });
     expect(view).not.toHaveProperty('reused');
+  });
+
+  it('워커가 표면적·오버행 비율을 채우지 않은 결과면 두 값만 null', () => {
+    const view = analysisView(
+      state({
+        current: job({ status: 'SUCCEEDED' }),
+        successes: [
+          succeeded(mesh({ surfaceAreaMm2: null, overhangRatio: null })),
+        ],
+      }),
+      'STAFF',
+      NOW,
+    );
+    expect(view).toMatchObject({
+      volumeMm3: 9062.125,
+      surfaceAreaMm2: null,
+      overhangRatio: null,
+      computable: true,
+    });
   });
 
   it('수리 실패만 있으면 그 측정값(부피 null)을 computable false로 + REPAIR_FAILED', () => {
@@ -123,6 +148,7 @@ describe('analysisView', () => {
               repairStatus: 'FAILED',
               measuredTarget: 'REPAIRED',
               volumeMm3: null,
+              overhangRatio: '0.3',
             }),
           ),
         ],
@@ -133,6 +159,8 @@ describe('analysisView', () => {
     expect(view).toMatchObject({
       repairStatus: 'FAILED',
       volumeMm3: null,
+      surfaceAreaMm2: 5400.5,
+      overhangRatio: 0.3,
       bboxMm: { x: 40.5, y: 20, z: 30 },
       computable: false,
       notice: { code: 'REPAIR_FAILED' },

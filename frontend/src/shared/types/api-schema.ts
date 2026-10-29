@@ -100,6 +100,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/guest-session': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** 비회원 세션 시작: 유효한 쿠키면 그대로, 없으면 새로 만들어 쿠키 발급. 로그인 상태면 아무것도 안 함 */
+    post: operations['GuestSessionController_start'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/guest-session/claim': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** 로그인·가입 직후 비회원 세션의 견적과 연결된 파일·견적을 계정으로 이동 (번호 유지) */
+    post: operations['GuestSessionController_claim'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/files/upload-url': {
     parameters: {
       query?: never;
@@ -635,7 +669,8 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    get?: never;
+    /** 내 견적 목록 (비회원은 현재 세션의 견적) */
+    get: operations['QuotesController_list'];
     put?: never;
     /** AI 접수용 DRAFT 견적 생성 (가격 계산은 후속 모듈) */
     post: operations['QuoteIntakeController_create'];
@@ -1184,6 +1219,173 @@ export interface operations {
       };
     };
   };
+  GuestSessionController_start: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Authorization이 없으면 필수 (비어 있지 않은 값) */
+        'X-Requested-With'?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description 비회원 세션 쿠키 (httpOnly) */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description FORBIDDEN (X-Requested-With 헤더 없음) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description RATE_LIMITED (새 세션 IP당 1시간 60번) */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  GuestSessionController_claim: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          quoteNo: string;
+        };
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            quoteNos: string[];
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN (운영자·관리자 계정) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND (세션에 없는 견적) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description GUEST_SESSION_NOT_CLAIMABLE (쿠키 없음·만료·닫힌 세션) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
   FilesController_createUploadUrl: {
     parameters: {
       query?: never;
@@ -1675,6 +1877,8 @@ export interface operations {
               z: number;
             } | null;
             volumeMm3: number | null;
+            surfaceAreaMm2: number | null;
+            overhangRatio: number | null;
             isWatertight: boolean | null;
             isManifold: boolean | null;
             hasSelfIntersection: boolean | null;
@@ -1939,6 +2143,8 @@ export interface operations {
               z: number;
             } | null;
             volumeMm3: number | null;
+            surfaceAreaMm2: number | null;
+            overhangRatio: number | null;
             isWatertight: boolean | null;
             isManifold: boolean | null;
             hasSelfIntersection: boolean | null;
@@ -2098,6 +2304,8 @@ export interface operations {
               z: number;
             } | null;
             volumeMm3: number | null;
+            surfaceAreaMm2: number | null;
+            overhangRatio: number | null;
             isWatertight: boolean | null;
             isManifold: boolean | null;
             hasSelfIntersection: boolean | null;
@@ -6806,6 +7014,114 @@ export interface operations {
       };
     };
   };
+  QuotesController_list: {
+    parameters: {
+      query?: {
+        /** @description 없으면 전체. 기한이 지난 QUOTED는 EXPIRED로 본다. 버린 견적은 항상 제외, 최신 생성순 */
+        status?:
+          | 'DRAFT'
+          | 'IN_REVIEW'
+          | 'QUOTED'
+          | 'ACCEPTED'
+          | 'REJECTED'
+          | 'EXPIRED';
+        size?: number;
+        page?: number;
+      };
+      header?: {
+        /** @description 비회원 세션(쿠키)이면 필수, 비어 있지 않은 값 */
+        'X-Requested-With'?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            items: {
+              quoteNo: string;
+              /** @enum {string} */
+              status:
+                | 'DRAFT'
+                | 'IN_REVIEW'
+                | 'QUOTED'
+                | 'ACCEPTED'
+                | 'REJECTED'
+                | 'EXPIRED';
+              revisionNo: number | null;
+              itemsCount: number;
+              totalWithVat: number | null;
+              /** @enum {string} */
+              currency: 'KRW';
+              /** Format: date-time */
+              expiresAt: string | null;
+              /** Format: date-time */
+              createdAt: string;
+            }[];
+            page: number;
+            size: number;
+            total: number;
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description GUEST_SESSION_REQUIRED · UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
   QuoteIntakeController_create: {
     parameters: {
       query?: never;
@@ -6970,7 +7286,7 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
-        /** @description 비회원 세션은 XMLHttpRequest 필수 */
+        /** @description 비회원 세션(쿠키)이면 필수, 비어 있지 않은 값 */
         'X-Requested-With'?: string;
       };
       path: {
@@ -7111,7 +7427,7 @@ export interface operations {
               };
         };
       };
-      /** @description UNAUTHORIZED */
+      /** @description GUEST_SESSION_REQUIRED · UNAUTHORIZED */
       401: {
         headers: {
           [name: string]: unknown;
@@ -7324,7 +7640,7 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
-        /** @description 비회원 세션은 XMLHttpRequest 필수 */
+        /** @description 비회원 세션(쿠키)이면 필수, 비어 있지 않은 값 */
         'X-Requested-With'?: string;
       };
       path: {
@@ -7448,7 +7764,7 @@ export interface operations {
           };
         };
       };
-      /** @description UNAUTHORIZED */
+      /** @description GUEST_SESSION_REQUIRED · UNAUTHORIZED */
       401: {
         headers: {
           [name: string]: unknown;
@@ -7590,7 +7906,7 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
-        /** @description 비회원 세션은 XMLHttpRequest 필수 */
+        /** @description 비회원 세션(쿠키)이면 필수, 비어 있지 않은 값 */
         'X-Requested-With'?: string;
         'Idempotency-Key'?: string;
       };
@@ -7723,7 +8039,7 @@ export interface operations {
           };
         };
       };
-      /** @description UNAUTHORIZED · LOGIN_REQUIRED */
+      /** @description GUEST_SESSION_REQUIRED · UNAUTHORIZED · LOGIN_REQUIRED */
       401: {
         headers: {
           [name: string]: unknown;

@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { and, eq, gt, isNull } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import type { Request } from 'express';
 import {
   IntakeAuthentication,
@@ -10,9 +10,10 @@ import {
   lockActor,
   type AuthUser,
 } from '../auth/auth.guard';
+import { guestSessionRequired, lockGuestSession } from '../auth/guest-session';
 import { ApiError } from '../common/api-error';
 import type { Tx } from '../common/idempotency.service';
-import { guestSessions, quotes } from '../db/schema';
+import { quotes } from '../db/schema';
 
 export type QuoteActor =
   IntakeActor | { kind: 'STAFF'; id: string; user: AuthUser };
@@ -43,19 +44,7 @@ export class QuoteAccess {
         role: 'CUSTOMER',
         tokenVersion: actor.tokenVersion,
       });
-    const [session] = await tx
-      .select({ id: guestSessions.id })
-      .from(guestSessions)
-      .where(
-        and(
-          eq(guestSessions.id, actor.id),
-          gt(guestSessions.expiresAt, new Date()),
-          isNull(guestSessions.closedAt),
-        ),
-      )
-      .for('share');
-    if (!session)
-      throw new ApiError(401, 'UNAUTHORIZED', '비회원 세션이 만료되었습니다');
+    if (!(await lockGuestSession(tx, actor.id))) throw guestSessionRequired();
   }
 
   async owned(tx: Tx, actor: QuoteActor, quoteNo: string, lock = false) {

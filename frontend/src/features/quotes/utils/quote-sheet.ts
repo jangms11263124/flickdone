@@ -1,0 +1,165 @@
+import { formatMoney } from '@/lib/format';
+import type {
+  CatalogNames,
+  DfmCheck,
+  ItemDfm,
+  ItemPrice,
+  QuoteSheet,
+  QuoteSheetItem,
+} from '../api/quote-sheet-api';
+
+const DECIMAL = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 2 });
+const PERCENT = new Intl.NumberFormat('ko-KR', {
+  style: 'percent',
+  maximumFractionDigits: 0,
+});
+
+/** 품목 번호 01, 02 … (와이어프레임 05) */
+export function itemNoLabel(itemNo: number) {
+  return String(itemNo).padStart(2, '0');
+}
+
+/** 품목 제목 '01 bracket.stl'. 파일 이름이 없으면(삭제 등) '이름 없는 파일' */
+export function itemTitle(item: Pick<QuoteSheetItem, 'itemNo' | 'file'>) {
+  return `${itemNoLabel(item.itemNo)} ${item.file.name ?? '이름 없는 파일'}`;
+}
+
+/** 리비전 번호 → '2차 견적' (docs/screens.md 5장 9번) */
+export function revisionLabel(revisionNo: number) {
+  return `${revisionNo}차 견적`;
+}
+
+/** IN_REVIEW · REJECTED는 같은 주소에서 06 검토 중 · 반려 안내를 보여 준다 */
+export function isReviewStatus(status: QuoteSheet['status']) {
+  return status === 'IN_REVIEW' || status === 'REJECTED';
+}
+
+export type LineBreakdown = {
+  unitPrice: number;
+  quantity: number | null;
+  /** 단가 × 수량 */
+  subtotal: number | null;
+  /** 수량 할인율 % (quantityDiscountRate 0.95 → 5) */
+  discountPercent: number;
+  /** 수량 할인 금액. 할인율로 맞출 수 없으면(수량 없음 · 운영자 수동 금액) null */
+  discount: number | null;
+  /** 후처리(품목당 1회 후공정비) */
+  finishing: number;
+  /** 품목 금액 */
+  total: number;
+};
+
+/**
+ * 고객 단가 내역: 단가 × 수량 − 수량 할인 + 후처리 = 품목 금액 (docs/screens.md 5장 2번).
+ * 할인 금액은 응답에 없어 품목 금액에서 거꾸로 구한다. 반올림이 품목 금액에만 한 번 들어가므로(docs/pricing-formula.md)
+ * 할인율로 따로 계산하면 1원이 어긋날 수 있다. 거꾸로 구한 값이 할인율과 1원 넘게 다르면(운영자가 정한 금액 등)
+ * 수량 할인이라고 보이지 않는다
+ */
+export function lineBreakdown(
+  price: ItemPrice,
+  quantity: number | null,
+): LineBreakdown {
+  const subtotal = quantity === null ? null : price.unitPrice * quantity;
+  const discount =
+    subtotal === null ? null : subtotal + price.lineFixedCost - price.lineTotal;
+  const byRate =
+    subtotal === null ? null : subtotal * (1 - price.quantityDiscountRate);
+  const consistent =
+    discount !== null && byRate !== null && Math.abs(discount - byRate) <= 1;
+  return {
+    unitPrice: price.unitPrice,
+    quantity,
+    subtotal,
+    discountPercent: Math.round((1 - price.quantityDiscountRate) * 1000) / 10,
+    discount: consistent ? discount : null,
+    finishing: price.lineFixedCost,
+    total: price.lineTotal,
+  };
+}
+
+/** WARN 규칙 수 (고객 배지 '경고 3') */
+export function warnCount(dfm: ItemDfm) {
+  return dfm.checks.filter((check) => check.verdict === 'WARN').length;
+}
+
+const DFM_RULE_NAMES: Record<DfmCheck['ruleCode'], string> = {
+  BUILD_VOLUME: '빌드 사이즈',
+  MESH_ERROR: '메시 오류',
+  MIN_WALL: '최소 벽 두께',
+  MIN_FEATURE: '미세 피처',
+  OVERHANG: '과다 서포트',
+  ENCLOSED_CAVITY: '밀폐 공동',
+};
+
+// 길이(mm) 규칙. OVERHANG은 비율(0~1), 나머지는 단위 없이 숫자만 (docs/pricing-formula.md DFM 규칙)
+const MM_RULES = new Set<string>(['MIN_WALL', 'MIN_FEATURE']);
+
+export function dfmRuleName(ruleCode: string) {
+  return Object.hasOwn(DFM_RULE_NAMES, ruleCode)
+    ? DFM_RULE_NAMES[ruleCode as DfmCheck['ruleCode']]
+    : ruleCode;
+}
+
+function formatDfmValue(ruleCode: string, value: number) {
+  if (ruleCode === 'OVERHANG') return PERCENT.format(value);
+  if (MM_RULES.has(ruleCode)) return `${DECIMAL.format(value)} mm`;
+  return DECIMAL.format(value);
+}
+
+/** 규칙의 측정값 · 기준값 문구 ('측정 41% · 기준 30%'). 둘 다 없으면 null */
+export function dfmMeasureText({ ruleCode, measured, threshold }: DfmCheck) {
+  const parts = [
+    measured === null ? null : `측정 ${formatDfmValue(ruleCode, measured)}`,
+    threshold === null ? null : `기준 ${formatDfmValue(ruleCode, threshold)}`,
+  ].filter((part) => part !== null);
+  return parts.length > 0 ? parts.join(' · ') : null;
+}
+
+/** 품목 조건 문구: 재질 · 고른 후공정(기본 후공정 제외) · 레이어 두께 */
+export function itemConditions(
+  options: QuoteSheetItem['options'],
+  names: CatalogNames | null,
+) {
+  const material = options.materialCode
+    ? (names?.materials.get(options.materialCode) ?? options.materialCode)
+    : null;
+  const finishes = options.finishCodes
+    .filter((code) => !names?.finishes.get(code)?.required)
+    .map((code) => names?.finishes.get(code)?.name ?? code);
+  const layer =
+    options.layerHeightMm === null
+      ? null
+      : `레이어 ${DECIMAL.format(options.layerHeightMm)} mm`;
+  return [material, ...finishes, layer].filter((part) => part !== null);
+}
+
+/** 최소 주문 금액 (공급가 기준). 응답에는 부족 금액만 있어 공급가에 더한다 */
+export function minimumOrderAmount(summary: QuoteSheet['summary']) {
+  return summary.total + summary.shortfallKrw;
+}
+
+/** 만료됐는지. 서버는 기한이 지난 QUOTED를 EXPIRED로 주지만, 화면을 연 채 기한이 지난 경우는 expired로 받는다 */
+export function isExpired(quote: QuoteSheet, expired = false) {
+  return quote.status === 'EXPIRED' || (quote.status === 'QUOTED' && expired);
+}
+
+/** 만료 안내. 같은 파일로 새 견적을 만드는 기능은 아직 없어 새로 올리게 한다 */
+export const EXPIRED_NOTICE =
+  '유효기간이 지난 견적이에요. 새 견적을 받아 주세요.';
+
+/** 주문하기를 누를 수 없는 이유. 누를 수 있으면 null */
+export function orderBlockedReason(
+  quote: QuoteSheet,
+  expired = false,
+): string | null {
+  if (quote.status === 'ACCEPTED') return '이미 주문한 견적이에요.';
+  if (isExpired(quote, expired)) return EXPIRED_NOTICE;
+  if (quote.status !== 'QUOTED') return '지금은 주문할 수 없는 견적이에요.';
+  if (quote.summary.partial) {
+    return '금액이 정해지지 않은 품목이 있어 아직 주문할 수 없어요.';
+  }
+  if (!quote.summary.minimumOrderMet) {
+    return `최소 주문 금액까지 ${formatMoney(quote.summary.shortfallKrw)}이 모자라요. 품목이나 수량을 늘려 새 견적을 받아 주세요.`;
+  }
+  return null;
+}

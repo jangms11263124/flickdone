@@ -129,6 +129,9 @@ export const analysisResponseSchema = z.strictObject({
     .strictObject({ x: z.number(), y: z.number(), z: z.number() })
     .nullable(),
   volumeMm3: z.number().nullable(),
+  surfaceAreaMm2: z.number().nullable(),
+  // 원본 방향 기준 (0~1). 출력 방향 값은 견적 DFM OVERHANG 항목의 measured
+  overhangRatio: z.number().nullable(),
   isWatertight: z.boolean().nullable(),
   isManifold: z.boolean().nullable(),
   hasSelfIntersection: z.boolean().nullable(),
