@@ -4,6 +4,18 @@ import type { ApiRequestBody, ApiResponse } from '@/shared/types/api';
 export type UploadUrlRequest = ApiRequestBody<'/files/upload-url', 'post'>;
 export type UploadUrl = ApiResponse<'/files/upload-url', 'post'>;
 export type UploadedFile = ApiResponse<'/files/{fileId}/complete', 'post'>;
+export type FileAnalysis = ApiResponse<'/files/{fileId}/analysis', 'get'>;
+
+/** 분석 상태 · 측정값 (GET /files/{fileId}/analysis). 측정값은 mm, 아직 없으면 null */
+export function fetchFileAnalysis(
+  fileId: string,
+  signal?: AbortSignal,
+): Promise<FileAnalysis> {
+  return apiRequest<FileAnalysis>(
+    `/files/${encodeURIComponent(fileId)}/analysis`,
+    { signal },
+  );
+}
 
 /** 서명 URL로 저장소에 보내다 실패함. 저장소는 우리 API가 아니라 에러 본문이 없다 */
 export const STORAGE_UPLOAD_FAILED = 'STORAGE_UPLOAD_FAILED';
