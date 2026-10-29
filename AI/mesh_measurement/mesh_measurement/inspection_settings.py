@@ -7,7 +7,7 @@ import math
 
 from .measurement import Limits
 
-INSPECTOR_VERSION = "inspection-0.3.0"
+INSPECTOR_VERSION = "inspection-0.4.0"
 
 
 @dataclass(frozen=True)
@@ -21,6 +21,8 @@ class InspectionSettings:
     intersection_max_node_pairs: int = 5_000_000
     intersection_max_leaf_blocks: int = 600_000
     intersection_max_exact_pairs: int = 100_000
+    intersection_max_shared_pairs: int = 40_000_000
+    intersection_max_vertex_degree: int = 2048
     intersection_max_working_bytes: int = 1_500_000_000
     overhang_angle_deg: float = 45.0
     bottom_tolerance_mm: float = 0.2
@@ -77,7 +79,7 @@ def settings_hash(settings: InspectionSettings, limits: Limits):
         "analyzerVersion": INSPECTOR_VERSION,
         "settings": asdict(settings),
         "limits": asdict(limits),
-        "method": "bounded-spatial-o3d019-exact-positive-topology-v3",
+        "method": "bounded-spatial-shared-contact-interval-exact-v4",
         "overhangDenominator": "total-surface-area",
         "bottomExclusion": "face-centroid-height-band-v1-provisional",
         "outputFormat": "OBJ-17-significant-digits-mm",

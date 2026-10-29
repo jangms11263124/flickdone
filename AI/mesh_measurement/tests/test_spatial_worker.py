@@ -69,7 +69,7 @@ class SpatialWorkerTests(unittest.TestCase):
         self.assertTrue(result["diagnosticsComplete"])
         self.assertEqual(
             result["selectedDiagnostics"]["selfIntersectionCheck"]["method"],
-            "aabb-o3d019-exact-dyadic-positive-v1",
+            "aabb-shared-interval-exact-o3d019-v2",
         )
         with self.assertRaises(WorkerError) as error:
             validate_measurements(result)

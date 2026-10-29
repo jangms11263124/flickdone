@@ -1,7 +1,7 @@
 """Bounded original-mesh BVH + small Open3D blocks + exact positive confirmation.
 
-Adapted from the supplied robust_geometry_validator.py. This preserves the
-Open3D shared-vertex exclusion policy; it is not an all-pairs exact certificate.
+Adapted from the supplied robust_geometry_validator.py, with a separate bounded
+shared-contact pass. Nonshared native negatives are not an all-pairs certificate.
 """
 
 from dataclasses import dataclass
@@ -10,8 +10,9 @@ import time
 import numpy as np
 
 from .exact_intersections import triangles_intersect_exact
+from .shared_intersections import SharedLimit, check_shared_pairs
 
-METHOD = "aabb-o3d019-exact-dyadic-positive-v1"
+METHOD = "aabb-shared-interval-exact-o3d019-v2"
 
 
 class _Limit(Exception):
@@ -47,7 +48,7 @@ class _Search:
             "nativePositivePairsRejected": 0,
             "intersectionPair": None,
             "negativeSearchComplete": False,
-            "sharedVertexPairsExcluded": True,
+            "sharedVertexPairsExcluded": False,
             "negativePredicateVerifiedExactly": False,
             "inputSimplified": False,
             "workingMemoryEstimateIsRssLimit": False,
@@ -145,10 +146,19 @@ class _Search:
 
     def run(self):
         # Conservative reservation guard, not a hard process-memory boundary.
-        estimate = len(self.faces) * 400 + len(self.vertices) * 64
+        estimate = len(self.faces) * 440 + len(self.vertices) * 88
         self.record["workingMemoryEstimateBytes"] = estimate
         if estimate > self.settings.intersection_max_working_bytes:
             raise _Limit("INTERSECTION_MEMORY_ESTIMATE_LIMIT")
+        self.guard()
+        shared_started = self.clock()
+        pair = check_shared_pairs(
+            self.vertices, self.faces, self.settings, self.record, self.guard
+        )
+        self.record["sharedPairElapsedSeconds"] = self.clock() - shared_started
+        if pair is not None:
+            self.record["intersectionPair"] = pair
+            return True
         self.guard()
         triangles = self.vertices[self.faces]
         self.lows, self.highs = triangles.min(axis=1), triangles.max(axis=1)
@@ -170,7 +180,7 @@ def check_spatial_intersection(
         value = search.run()
         search.guard()
         search.record.update(state="MEASURED")
-    except _Limit as exc:
+    except (_Limit, SharedLimit) as exc:
         value = None
         search.record.update(reasonCode=str(exc), negativeSearchComplete=False)
     except MemoryError:

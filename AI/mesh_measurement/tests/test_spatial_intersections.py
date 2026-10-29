@@ -100,7 +100,7 @@ class SpatialTests(unittest.TestCase):
             with self.subTest(faces=len(mesh.faces), expected=expected):
                 self.assertIs(self.check_mesh(mesh)[0], expected)
 
-    def test_shared_vertex_policy_is_explicit_not_a_general_certificate(self):
+    def test_shared_vertex_overlap_is_checked_separately_from_native(self):
         mesh = trimesh.Trimesh(
             [[0, 0, 0], [2, 0, 0], [0, 2, 0], [0.5, 0.5, -1], [0.5, 0.5, 1]],
             [[0, 1, 2], [0, 3, 4]],
@@ -108,8 +108,8 @@ class SpatialTests(unittest.TestCase):
         )
         self.assertTrue(triangles_intersect_exact(*mesh.triangles))
         value, record = self.check_mesh(mesh)
-        self.assertIs(value, False)
-        self.assertTrue(record["sharedVertexPairsExcluded"])
+        self.assertIs(value, True)
+        self.assertFalse(record["sharedVertexPairsExcluded"])
         self.assertFalse(record["negativePredicateVerifiedExactly"])
 
     def test_each_resource_budget_is_unknown_and_withholds_geometry(self):
@@ -183,7 +183,7 @@ class SpatialTests(unittest.TestCase):
         self.assertGreater(len(mesh.faces), 20_000)
         self.assertFalse(result["hasSelfIntersection"])
         self.assertTrue(result["diagnosticsComplete"])
-        self.assertEqual(result["analyzerVersion"], "inspection-0.3.0")
+        self.assertEqual(result["analyzerVersion"], "inspection-0.4.0")
         self.assertFalse(result["quoteReady"])
         np.testing.assert_array_equal(mesh.vertices, vertices)
         np.testing.assert_array_equal(mesh.faces, faces)

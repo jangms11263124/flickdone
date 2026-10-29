@@ -69,6 +69,13 @@ class InspectionTests(unittest.TestCase):
                 self.assertEqual(result["repairStatus"], "SUCCEEDED")
                 self.assertEqual(result["triangleCount"], 12)
                 self.assertTrue(result["normalization"]["repairApplied"])
+                original_check = result["originalDiagnostics"]["selfIntersectionCheck"]
+                selected_check = result["selectedDiagnostics"]["selfIntersectionCheck"]
+                self.assertEqual(selected_check["sharedDegeneratePairsExcluded"], 0)
+                if list(face) == [0, 0, 1]:
+                    self.assertGreater(
+                        original_check["sharedDegeneratePairsExcluded"], 0
+                    )
 
     def test_self_intersecting_closed_shells_are_not_auto_approved(self):
         second = self.box.copy()
