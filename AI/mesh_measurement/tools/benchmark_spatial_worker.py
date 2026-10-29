@@ -9,6 +9,7 @@ from dataclasses import asdict
 import hashlib
 import importlib
 import json
+import os
 from pathlib import Path
 import platform
 import tempfile
@@ -16,6 +17,34 @@ import time
 from types import SimpleNamespace
 
 from mesh_measurement.inspection_settings import INSPECTOR_VERSION, InspectionSettings
+
+
+def _cgroup_cpu():
+    root = Path("/sys/fs/cgroup")
+    path = root / "cpu.stat"
+    stats = (
+        dict(line.split() for line in path.read_text().splitlines())
+        if path.exists()
+        else {}
+    )
+    limit = root / "cpu.max"
+    return {
+        "usageUsec": int(stats["usage_usec"]) if "usage_usec" in stats else None,
+        "cpuMax": limit.read_text().strip() if limit.exists() else None,
+    }
+
+
+def _cpu_evidence(before, after, elapsed):
+    start, end = before["usageUsec"], after["usageUsec"]
+    used = (end - start) / 1_000_000 if start is not None and end is not None else None
+    return {
+        "cpuSeconds": used,
+        "averageCpusUsed": used / elapsed if used is not None and elapsed > 0 else None,
+        "cpuMax": after["cpuMax"],
+        "ompThreads": os.environ.get("OMP_NUM_THREADS"),
+        "openblasThreads": os.environ.get("OPENBLAS_NUM_THREADS"),
+        "scope": "Whole cgroup CPU usage during this invocation, not thread count",
+    }
 
 
 def _cgroup_memory():
@@ -42,6 +71,7 @@ def benchmark(source, unit, deadline_seconds):
     process = importlib.import_module("analysis_worker.process")
     models = importlib.import_module("analysis_worker.models")
     results = importlib.import_module("analysis_worker.results")
+    cpu_before = _cgroup_cpu()
     started = time.monotonic()
 
     class Lease:
@@ -84,8 +114,11 @@ def benchmark(source, unit, deadline_seconds):
             )
     except (models.WorkerError, OSError, ValueError) as exc:
         record.update(completed=False, errorType=type(exc).__name__)
+    elapsed = time.monotonic() - started
     record.update(
-        processSeconds=time.monotonic() - started, cgroupMemory=_cgroup_memory()
+        processSeconds=elapsed,
+        cgroupMemory=_cgroup_memory(),
+        cgroupCpu=_cpu_evidence(cpu_before, _cgroup_cpu(), elapsed),
     )
     return record
 
