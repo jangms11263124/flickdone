@@ -5,6 +5,7 @@ import {
   char,
   check,
   date,
+  index,
   integer,
   jsonb,
   numeric,
@@ -142,18 +143,27 @@ export const meshAnalyses = pgTable('mesh_analyses', {
 });
 
 /** ERD 3장 outbox: 분석 요청을 커밋 후 Pub/Sub에 발행 */
-export const outboxEvents = pgTable('outbox_events', {
-  id: id(),
-  eventType: varchar({ length: 40 }).notNull(), // ANALYSIS_REQUESTED
-  aggregateId: uuid().notNull(), // analysis_jobs.id
-  payload: jsonb().$type<Record<string, unknown>>().notNull(),
-  status: outboxStatus().notNull().default('PENDING'),
-  publishAttempts: integer().notNull().default(0),
-  availableAt: ts().notNull().defaultNow(), // 발행 가능 시각 (재시도 대기)
-  lastError: text(),
-  createdAt: createdAt(),
-  publishedAt: ts(),
-});
+export const outboxEvents = pgTable(
+  'outbox_events',
+  {
+    id: id(),
+    eventType: varchar({ length: 40 }).notNull(), // ANALYSIS_REQUESTED
+    aggregateId: uuid().notNull(), // analysis_jobs.id
+    payload: jsonb().$type<Record<string, unknown>>().notNull(),
+    status: outboxStatus().notNull().default('PENDING'),
+    publishAttempts: integer().notNull().default(0),
+    availableAt: ts().notNull().defaultNow(), // 발행 가능 시각 (재시도 대기)
+    lastError: text(),
+    createdAt: createdAt(),
+    publishedAt: ts(),
+  },
+  // 발행기가 1초마다 보낼 행을 찾는다. 보낸 행이 쌓여도 안 커짐
+  (t) => [
+    index('outbox_events_pending_idx')
+      .on(t.availableAt)
+      .where(sql`${t.status} = 'PENDING'`),
+  ],
+);
 
 /** ERD 3장 출력 이력(더미). 정의서 9.3: embedding vector 컬럼 */
 export const printHistory = pgTable('print_history', {

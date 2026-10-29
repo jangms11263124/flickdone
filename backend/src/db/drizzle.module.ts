@@ -8,6 +8,7 @@ import { ConfigService } from '@nestjs/config';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import type { Env } from '../config/env';
+import { PgListener } from './pg-listener';
 import * as schema from './schema';
 
 export const DRIZZLE = Symbol('DRIZZLE');
@@ -40,8 +41,9 @@ export type Db = NodePgDatabase<typeof schema>;
       useFactory: (pool: Pool): Db =>
         drizzle(pool, { schema, casing: 'snake_case' }),
     },
+    PgListener,
   ],
-  exports: [DRIZZLE, PG_POOL],
+  exports: [DRIZZLE, PG_POOL, PgListener],
 })
 export class DrizzleModule implements OnApplicationShutdown {
   constructor(@Inject(PG_POOL) private readonly pool: Pool) {}
