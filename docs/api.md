@@ -638,7 +638,8 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 | `common` | `{ requestedDueDate?, evidence }` |
 | `missing[]` | `{ itemNo, field }`. 아직 못 정한 `quantity`·`materialCode` |
 | `conflicts[]` | `{ itemNo?, field, message, options[], choices[] }`. `choices[]`는 고를 수 있는 선택지 `{ label, fields }`. 고객이 고르면 그 `fields`를 품목 옵션 수정으로 보낸다 |
-| `questions[]` | 되물음. `flaggedKeywords[]`는 걸린 키워드 |
+| `questions[]` | 되물음 |
+| `flaggedKeywords[]` | 요청 글·답변에서 걸린 검토 키워드 |
 | `unboundCandidates[]` | `{ candidateRef, fileRef, fields, evidence }`. 글에서 찾았지만 어느 품목인지 정하지 못한 후보 |
 | `manualInputRequired` | 실패한 회차·회차 한도·`stale`이면 `true` (고객이 직접 입력) |
 | `needsReview` | 검토 표시. `needs_review`도 같은 값으로 함께 준다 |
@@ -669,8 +670,12 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 ```json
 {
   "currency": "KRW",
-  "items": [ { "itemNo": 1, "calcStatus": "COMPUTED", "price": { "unitPrice": 154026, "quantityDiscountRate": 0.95, "lineFixedCost": 2000, "lineTotal": 3660118 }, "leadTimeBusinessDays": 6, "dfm": { "verdict": "PASS", "checks": [] } } ],
-  "summary": { "itemsTotal": 3660118, "total": 3660100, "vat": 366010, "totalWithVat": 4026110, "minimumOrderMet": true, "shortfallKrw": 0, "leadTimeBusinessDays": 6, "partial": false },
+  "items": [
+    { "itemNo": 1, "file": { "fileId": "fil_7Hq4vR", "name": "SHP-046_housing.stl" }, "analysis": { "status": "SUCCEEDED" }, "calcStatus": "COMPUTED", "pricingSource": "ENGINE",
+      "options": { "materialCode": "HIGH_TEMP", "layerHeightMm": 0.1, "quantity": 25, "finishCodes": ["BASIC", "SUPPORT_REMOVAL", "SANDING"], "orientation": "ORIGINAL" },
+      "price": { "unitPrice": 154026, "quantityDiscountRate": 0.95, "lineFixedCost": 2000, "lineTotal": 3660118 }, "leadTimeBusinessDays": 6, "dfm": { "verdict": "PASS", "checks": [] } }
+  ],
+  "summary": { "itemsTotal": 3660118, "total": 3660100, "vat": 366010, "totalWithVat": 4026110, "minimumOrderMet": true, "shortfallKrw": 0, "leadTimeBusinessDays": 6, "expectedDueDate": "2026-10-28", "partial": false },
   "reviewRequired": true, "reviewItemNos": [],
   "reviewNotice": "이 견적은 운영자 확인이 필요해요. 확인 중에는 구매할 수 없고, 거절되면 이 견적은 종료돼요."
 }
@@ -1058,7 +1063,7 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 - `occurredAt`은 운영자가 입력한 입금·환불 시각(`confirm`의 `paidAt`, `refund-complete`의 `refundedAt`), `createdAt`은 서버 기록 시각
 - `memo`는 운영자·관리자 응답에만 있다. 고객 응답에는 키 자체가 없다. 내부 ID·작업자·PG 거래 식별자는 내보내지 않는다
 
-**에러**: `400 VALIDATION_FAILED` · `401 UNAUTHORIZED` · `403 FORBIDDEN` · `404 NOT_FOUND`
+**에러**: `400 VALIDATION_FAILED` · `401 LOGIN_REQUIRED` (토큰 없음) · `401 UNAUTHORIZED` (토큰 만료·무효) · `403 FORBIDDEN` · `404 NOT_FOUND`
 
 ### `POST /orders/{orderNo}/payments/confirm` — 결제 확인
 
