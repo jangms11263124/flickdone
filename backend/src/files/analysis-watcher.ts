@@ -9,16 +9,23 @@ import { ConfigService } from '@nestjs/config';
 import { sql } from 'drizzle-orm';
 import type { Env } from '../config/env';
 import { DRIZZLE, type Db } from '../db/drizzle.module';
+import { AnalysisPostProcessor } from './analysis-post-processor';
 
 const INTERVAL_MS = 30_000;
 const BATCH = 100;
+const POST_PROCESS_BATCH = 10; // 임베딩 호출이 있어 한 회차에 조금씩
+const MAX_POST_PROCESS_ATTEMPTS = 3;
 
 /** 실행 중이던 작업이면 운영자가 시간 초과·워커 종료를 구분하게 남긴다 (ERD 3.11 3) */
 const leaseExpiredError = sql`CASE WHEN status = 'RUNNING' THEN '점유 만료(시도 ' || attempts || ')' ELSE last_error END`;
+/** 5 완료 후처리 미완료: 맡은 곳 없이 끝난 지 1분, 또는 맡은 지 5분(임베딩 제한 30초보다 김)이 지남 */
+const postProcessStalled = sql`status IN ('SUCCEEDED', 'FAILED') AND post_process_completed_at IS NULL
+  AND ((post_process_started_at IS NULL AND finished_at < now() - interval '1 minute')
+       OR post_process_started_at < now() - interval '5 minutes')`;
 
 /**
- * 분석 작업 감시기 (docs/erd.md 3.11 1~4). 규칙마다 조건부 한 문장이라 인스턴스가 여러 대여도 같은 작업을
- * 두 번 실패·재발행하지 않는다. 워커가 잠근 행은 건너뛰고 다음 회차에 본다
+ * 분석 작업 감시기 (docs/erd.md 3.11). 규칙마다 조건부 한 문장이라 인스턴스가 여러 대여도 같은 작업을
+ * 두 번 실패·재발행·재처리하지 않는다. 워커가 잠근 행은 건너뛰고 다음 회차에 본다
  */
 @Injectable()
 export class AnalysisWatcher
@@ -27,32 +34,43 @@ export class AnalysisWatcher
   private readonly logger = new Logger(AnalysisWatcher.name);
   private timer: NodeJS.Timeout | undefined;
   private running: Promise<unknown> | undefined;
+  private recovering: Promise<unknown> | undefined;
+  private stopping = false;
 
   constructor(
     @Inject(DRIZZLE) private readonly db: Db,
     private readonly config: ConfigService<Env, true>,
+    private readonly postProcessor: AnalysisPostProcessor,
   ) {}
 
   onApplicationBootstrap(): void {
-    // 테스트는 runOnce를 직접 부른다
+    // 테스트는 runOnce·recoverPostProcessing을 직접 부른다
     if (this.config.get('NODE_ENV', { infer: true }) === 'test') return;
+    const report = (what: string) => (error: unknown) =>
+      this.logger.error(`${what} 실패: ${(error as Error).message}`);
+    // 5는 임베딩 호출로 몇 분 걸릴 수 있어 1~4를 막지 않게 따로 돈다
     this.timer = setInterval(() => {
       this.running ??= this.runOnce()
-        .catch((error: unknown) =>
-          this.logger.error(`분석 작업 감시 실패: ${(error as Error).message}`),
-        )
+        .catch(report('분석 작업 감시'))
         .finally(() => {
           this.running = undefined;
+        });
+      this.recovering ??= this.recoverPostProcessing()
+        .catch(report('분석 완료 후처리 복구'))
+        .finally(() => {
+          this.recovering = undefined;
         });
     }, INTERVAL_MS);
   }
 
+  /** 종료가 시작되면 5는 새 작업을 맡지 않는다. 하던 한 건은 마친다 */
   async onModuleDestroy(): Promise<void> {
+    this.stopping = true;
     clearInterval(this.timer);
-    await this.running;
+    await Promise.all([this.running, this.recovering]);
   }
 
-  /** 한 번 돌고 실패 처리·재발행한 작업 수를 돌려준다 */
+  /** 1~4를 한 번 돌고 실패 처리·재발행한 작업 수를 돌려준다 */
   async runOnce(): Promise<{ failed: number; republished: number }> {
     const failed = await this.fail();
     const republished = await this.republish();
@@ -60,6 +78,45 @@ export class AnalysisWatcher
       this.logger.warn(`분석 작업 ${failed}건 실패 처리(기한 초과·시도 소진)`);
     if (republished) this.logger.log(`분석 요청 ${republished}건 재발행`);
     return { failed, republished };
+  }
+
+  /**
+   * 5 완료 후처리 미완료 → 맡은 시각을 다시 찍고 재처리 횟수 +1, 후처리를 다시 한다. 재처리를 3번 쓴 작업은 완료를 찍고 포기.
+   * 한 건씩 맡는다: 한꺼번에 맡으면 뒤쪽 작업이 기다리는 사이 5분이 지나 다른 인스턴스가 또 맡을 수 있다.
+   * shortcut: 인덱스 없이 끝난 작업을 훑는다, 작업이 수만 건이 되면 (finished_at) 부분 인덱스 추가
+   */
+  async recoverPostProcessing(): Promise<{ retried: number; gaveUp: number }> {
+    const gaveUp = await this.db.execute(sql`
+      UPDATE analysis_jobs SET post_process_completed_at = now()
+       WHERE id IN (
+               SELECT id FROM analysis_jobs
+                WHERE ${postProcessStalled} AND post_process_attempts >= ${MAX_POST_PROCESS_ATTEMPTS}
+                LIMIT ${BATCH}
+                  FOR UPDATE SKIP LOCKED)
+      RETURNING id`);
+    let retried = 0;
+    while (retried < POST_PROCESS_BATCH && !this.stopping) {
+      const claimed = await this.db.execute<{ id: string }>(sql`
+        UPDATE analysis_jobs
+           SET post_process_started_at = now(), post_process_attempts = post_process_attempts + 1
+         WHERE id = (
+                 SELECT id FROM analysis_jobs
+                  WHERE ${postProcessStalled} AND post_process_attempts < ${MAX_POST_PROCESS_ATTEMPTS}
+                  ORDER BY finished_at
+                  LIMIT 1
+                    FOR UPDATE SKIP LOCKED)
+        RETURNING id`);
+      const [job] = claimed.rows;
+      if (!job) break;
+      await this.postProcessor.process(job.id);
+      retried += 1;
+    }
+    if (retried) this.logger.log(`분석 완료 후처리 ${retried}건 다시 처리`);
+    if (gaveUp.rows.length)
+      this.logger.warn(
+        `분석 완료 후처리 ${gaveUp.rows.length}건 포기(재처리 ${MAX_POST_PROCESS_ATTEMPTS}번 소진)`,
+      );
+    return { retried, gaveUp: gaveUp.rows.length };
   }
 
   /**

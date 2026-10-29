@@ -99,7 +99,12 @@ describe('OpenAPI 문서 (e2e)', () => {
           missing.push(`${method} ${path} (성공 응답 없음)`);
         }
         for (const status of success.filter((s) => s !== '204')) {
-          if (!op.responses[status]?.content?.['application/json']?.schema) {
+          const content = op.responses[status]?.content;
+          // SSE(GET /quotes/{quoteNo}/events)는 JSON 대신 이벤트 스트림
+          if (
+            !content?.['application/json']?.schema &&
+            !content?.['text/event-stream']?.schema
+          ) {
             missing.push(`${method} ${path} ${status}`);
           }
         }

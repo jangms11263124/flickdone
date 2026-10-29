@@ -510,6 +510,8 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
    - 조건: 끝난 작업 중 `post_process_completed_at IS NULL`이고, (`post_process_started_at IS NULL`이고 `finished_at`이 1분 이상 지남) 또는 (`post_process_started_at`이 5분 이상 지남)
    - → `post_process_started_at`을 조건부로 다시 찍고, 이긴 인스턴스가 후처리를 다시 한다
    - 작업당 3번까지 (`post_process_attempts`). 3번을 넘으면 `post_process_completed_at`을 찍고 포기한다
+   - 한 건씩 맡고 한 회차에 최대 10건. 한꺼번에 맡으면 뒤쪽 작업이 기다리는 사이 5분이 지나 다른 인스턴스가 또 맡을 수 있다
+   - 1~4와 따로 돈다. 임베딩 호출로 몇 분 걸려도 기한 처리·재발행이 밀리지 않게. 서버가 꺼지기 시작하면 하던 한 건만 마치고 새로 맡지 않는다
    - 포기한 뒤 임베딩이 없으면 견적 때 한 번 더 시도하고, 그래도 없으면 `RAG_UNAVAILABLE`
    - → LISTEN하는 인스턴스가 없던 순간, 임베딩 저장 뒤 화면 알림 전에 인스턴스가 죽은 경우도 복구한다
 
@@ -549,12 +551,14 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
    - AI 호출은 트랜잭션 밖. 호출 시간 제한 30초 (감시기 5의 재처리 간격 5분보다 짧음)
    - 이미 있으면 건너뛰고 4로
 4. **짧은 트랜잭션에서**
-   - 임베딩 저장: `UPDATE mesh_analyses SET embedding, embedding_version WHERE id = :id AND (embedding_version IS DISTINCT FROM :active)`
+   - 임베딩 저장: 그사이 특징값이 바뀌지 않았을 때만 `UPDATE mesh_analyses SET embedding, embedding_version WHERE id = :id AND features = :features` (미리보기·견적 경로와 같은 함수)
    - 그 파일을 쓰는 견적마다 `pg_notify('quote_events')`
    - `post_process_completed_at` 기록
 
 - 임베딩 생성이 실패하면 4에서 화면 알림만 보내고 완료는 찍지 않는다 → 감시기 5가 다시 처리
 - `NOTIFY`는 저장되지 않는 신호라 그 순간 LISTEN 중인 인스턴스가 없으면 사라진다 → 감시기 5와 프론트 3초 재조회가 함께 복구
+- LISTEN은 인스턴스마다 전용 연결 하나로 한다(풀 연결은 반납되면 LISTEN이 풀림). 끊기면 5초 뒤 다시 연결하고, 연결될 때마다 열린 SSE에 `QUOTE_UPDATED`를 한 번 보낸다
+- 방화벽 유휴 종료·DB 전환으로 조용히 끊기면 오류가 오지 않으므로 30초마다 `SELECT 1`(10초 제한)로 확인하고, 실패하면 다시 연결한다
 - 별도 완료 토픽은 없다 → 인프라는 환경별 토픽·구독 1개
 
 ### 3.14 출력용 파일·미리보기 메시
@@ -1851,6 +1855,8 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 
 - 분석 완료뿐 아니라 검토 결과·만료·주문 변경 등 모든 `QUOTE_UPDATED` 신호를 `pg_notify('quote_events', quoteNo)` 한 채널로 보낸다
 - 모든 API 인스턴스가 받아 자기에게 연결된 SSE에만 전달한다
+- 신호는 쓰는 트랜잭션 안에서 보내 커밋될 때만 전달된다(롤백된 요청은 신호 없음). 한 트랜잭션의 같은 신호는 하나로 합쳐진다
+- SSE는 30초마다 주석 줄로 연결을 유지하고(nginx 읽기 제한 130초), 서버가 꺼질 때는 HTTP 서버를 닫기 전에 스트림을 끝낸다
 
 ### 7.6 발번 (`daily_sequences`)
 

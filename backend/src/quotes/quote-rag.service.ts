@@ -6,13 +6,15 @@ import type { Tx } from '../common/idempotency.service';
 import type { RagHistory } from '../pricing/pricing-engine';
 import type { AnalysisRow } from './quote-analysis';
 
+export type ShapeEmbedding = { vector: number[]; embeddingVersion: string };
+
 /** AI114에서 활성 버전·특징 함수를 제공한다. DB에 남은 버전을 활성 버전으로 추측하지 않는다. */
 export abstract class ShapeEmbeddingProvider {
   abstract readonly embeddingVersion: string | null;
   abstract embedShape(
     features: Record<string, number>,
     signal: AbortSignal,
-  ): Promise<{ vector: number[]; embeddingVersion: string } | null>;
+  ): Promise<ShapeEmbedding | null>;
 }
 @Injectable()
 export class UnavailableShapeEmbeddingProvider extends ShapeEmbeddingProvider {
@@ -39,41 +41,81 @@ export class QuoteRagService {
     private readonly provider: ShapeEmbeddingProvider,
   ) {}
 
+  /** 특징값이 있고 활성 버전 임베딩이 없는 메시. 활성 버전이 없으면 만들 수 없으므로 false */
+  needsEmbedding(
+    row: Pick<AnalysisRow, 'features' | 'embedding' | 'embeddingVersion'>,
+  ): boolean {
+    const version = this.provider.embeddingVersion;
+    return (
+      !!version &&
+      !!row.features &&
+      (!row.embedding || row.embeddingVersion !== version)
+    );
+  }
+
+  /**
+   * 트랜잭션 밖에서 부른다. 실패·중단·다른 버전·쓸 수 없는 벡터면 null (실패를 이력 없음으로 해석하지 않는다).
+   * shortcut: 같은 메시 동시 호출 합치기·동시 호출 상한 없음 (ERD 3.15), 실제 제공자(AI114)를 연결할 때 추가
+   */
+  async createEmbedding(
+    features: Record<string, number>,
+    signal: AbortSignal,
+  ): Promise<ShapeEmbedding | null> {
+    const version = this.provider.embeddingVersion;
+    if (!version || signal.aborted) return null;
+    // 제공자가 signal을 무시해도 기한에 돌아온다
+    const aborted = new Promise<null>((resolve) =>
+      signal.addEventListener('abort', () => resolve(null), { once: true }),
+    );
+    try {
+      const result = await Promise.race([
+        this.provider.embedShape(features, signal),
+        aborted,
+      ]);
+      return !signal.aborted &&
+        result?.embeddingVersion === version &&
+        usableVector(result.vector)
+        ? result
+        : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** 검증한 버전 그대로 저장한다. 그사이 특징값이 바뀐 메시에는 저장하지 않는다 */
+  async saveEmbedding(
+    db: Pick<Db, 'update'>,
+    row: Pick<AnalysisRow, 'id' | 'features'>,
+    { vector, embeddingVersion }: ShapeEmbedding,
+  ): Promise<void> {
+    await db
+      .update(meshAnalyses)
+      .set({ embedding: vector, embeddingVersion })
+      .where(
+        and(
+          eq(meshAnalyses.id, row.id),
+          sql`${meshAnalyses.features} = ${JSON.stringify(row.features)}::jsonb`,
+        ),
+      );
+  }
+
   /** AI 생성은 업무 잠금 밖에서 최대 5초. 실패는 검색 시 RAG_UNAVAILABLE로 구분한다. */
   async prepare(rows: readonly AnalysisRow[]) {
-    const version = this.provider.embeddingVersion;
-    if (!version) return;
     const controller = new AbortController();
-    const pending = rows.filter(
-      (r) => r.features && (!r.embedding || r.embeddingVersion !== version),
-    );
+    const pending = rows.filter((r) => this.needsEmbedding(r));
+    if (!pending.length) return;
     const work = async () => {
       while (pending.length && !controller.signal.aborted) {
         const row = pending.shift();
         if (!row?.features) continue;
-        try {
-          const result = await this.provider.embedShape(
-            row.features,
-            controller.signal,
+        const embedding = await this.createEmbedding(
+          row.features,
+          controller.signal,
+        );
+        if (embedding)
+          await this.saveEmbedding(this.db, row, embedding).catch(
+            () => undefined,
           );
-          if (
-            !controller.signal.aborted &&
-            result?.embeddingVersion === version &&
-            usableVector(result.vector)
-          ) {
-            await this.db
-              .update(meshAnalyses)
-              .set({ embedding: result.vector, embeddingVersion: version })
-              .where(
-                and(
-                  eq(meshAnalyses.id, row.id),
-                  sql`${meshAnalyses.features} = ${JSON.stringify(row.features)}::jsonb`,
-                ),
-              );
-          }
-        } catch {
-          /* 실패를 이력 없음으로 해석하지 않는다. */
-        }
       }
     };
     let timer: ReturnType<typeof setTimeout> | undefined;

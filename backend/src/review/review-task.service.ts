@@ -25,6 +25,7 @@ import {
   users,
 } from '../db/schema';
 import { settingSchemas } from '../policy/policy.schema';
+import { notifyQuote } from '../quotes/quote-events';
 import type { reviewTaskListQuerySchema } from './review-task.schema';
 
 const notFound = () =>
@@ -42,7 +43,6 @@ type OpenTask = { id: string; quoteId: string; quoteRevisionId: string };
 /**
  * 견적 검토 큐 (docs/api.md 6장, docs/erd.md 4.14). 조정(adjust)은 품목 재계산에 RAG 검색·DFM 판정이 필요해 아직 없음.
  * 처리(승인·반려)는 견적 행을 먼저 잠근 뒤 검토 건이 OPEN일 때만 바꾼다 → 동시에 눌러도 한 명만 처리
- * shortcut: 화면 알림(quote_events·SSE)은 아직 없음, 이메일 알림만 만든다. 견적 화면 SSE를 만들 때 같은 자리에서 함께 남긴다
  */
 @Injectable()
 export class ReviewTaskService {
@@ -492,7 +492,7 @@ export class ReviewTaskService {
     });
   }
 
-  /** 검토 결과로 견적 상태를 바꾸고 응답을 만든다 */
+  /** 검토 결과로 견적 상태를 바꾸고 화면 신호를 남긴 뒤 응답을 만든다 (신호는 커밋될 때 전달) */
   private async setQuoteStatus(
     tx: Tx,
     taskId: string,
@@ -510,6 +510,7 @@ export class ReviewTaskService {
         expiresAt: quotes.expiresAt,
       });
     if (!quote) throw new Error('검토 건의 견적이 없습니다.');
+    await notifyQuote(tx, quote.quoteNo);
     return {
       taskId,
       status,

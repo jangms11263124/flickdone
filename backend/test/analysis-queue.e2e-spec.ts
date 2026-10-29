@@ -90,6 +90,10 @@ describeIfDb('분석 요청 발행기·감시기 (e2e)', () => {
     await harness.db.execute(sql`
       UPDATE analysis_jobs SET status = 'FAILED', failure_reason = 'WORKER_ERROR', finished_at = now()
        WHERE status IN ('QUEUED', 'RUNNING')`);
+    // 감시기 5(완료 후처리 복구)는 test/analysis-events.e2e-spec.ts에서 본다
+    await harness.db.execute(
+      sql`UPDATE analysis_jobs SET post_process_completed_at = now() WHERE post_process_completed_at IS NULL`,
+    );
     await harness.db.execute(
       sql`UPDATE outbox_events SET status = 'PUBLISHED'`,
     );
@@ -376,6 +380,7 @@ describeIfDb('분석 요청 발행기·감시기 (e2e)', () => {
         finishedAt: ago('2 hours'),
         jobDeadlineAt: ago('1 hour'),
         queueDeadlineAt: ago('1 hour'),
+        postProcessCompletedAt: ago('2 hours'),
       });
       const before = await jobRow(id);
       expect(await watcher.runOnce()).toEqual({ failed: 0, republished: 0 });
