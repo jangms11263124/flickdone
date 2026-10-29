@@ -28,7 +28,11 @@ import {
 import { MAX_QUOTE_ITEMS, type DraftQuoteItem } from '../api/quotes-api';
 import { useDraftQuote } from '../hooks/use-draft-quote';
 import { copyableOptions } from '../utils/item-options';
-import { itemReadiness, readinessSummary } from '../utils/item-readiness';
+import {
+  isAnalyzing,
+  itemReadiness,
+  readinessSummary,
+} from '../utils/item-readiness';
 import { FileTabs } from './file-tabs';
 import { ItemConditions } from './item-conditions';
 
@@ -191,7 +195,10 @@ export function QuoteEdit() {
             </p>
           </div>
 
-          <Measurements analysis={selected && analyses[selected.file.fileId]} />
+          <Measurements
+            analysis={selected && analyses[selected.file.fileId]}
+            unavailable={!!selected && unavailable.has(selected.file.fileId)}
+          />
 
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border px-4 py-3">
             <fieldset className="flex items-center gap-3" disabled={locked}>
@@ -379,23 +386,39 @@ export function QuoteEdit() {
   );
 }
 
+// 보이는 칸 수(0 ~ 3)에 맞춘 열 수
+const MEASUREMENT_COLUMNS = [
+  '',
+  'grid-cols-1',
+  'grid-cols-2',
+  'grid-cols-2 sm:grid-cols-3',
+];
+
 /** 크기 · 부피 · 표면적. 받침 필요 면은 출력 방향 값이 응답에 들어오면 붙인다 (docs/screens.md 4장) */
 function Measurements({
   analysis,
-}: Readonly<{ analysis: FileAnalysis | undefined }>) {
+  unavailable,
+}: Readonly<{
+  analysis: FileAnalysis | undefined;
+  /** 분석 상태 조회를 거듭 실패해 더 묻지 않는 파일 (use-file-analyses) */
+  unavailable: boolean;
+}>) {
   const m = describeMeasurements(analysis);
-  // 분석이 끝났는데 값이 없으면(읽을 수 없는 파일 등) 더 기다리지 않는다
-  const empty =
-    analysis?.status === 'SUCCEEDED' || analysis?.status === 'FAILED'
-      ? '—'
-      : '재는 중';
+  // 분석 중이면 모든 칸에 "재는 중". 끝났거나 더 묻지 않으면 값이 없는 칸은 숨긴다(docs/screens.md 4장, 표면적은 아직 값이 오지 않음)
+  const settled = unavailable || !isAnalyzing(analysis);
   const rows = [
     { term: '크기 (mm)', value: m.size },
     { term: '부피', value: m.volume },
     { term: '표면적', value: m.surfaceArea },
-  ];
+  ].filter((row) => !settled || row.value !== null);
+  if (rows.length === 0) return null;
   return (
-    <dl className="grid grid-cols-2 border-t border-border sm:grid-cols-3">
+    <dl
+      className={cn(
+        'grid border-t border-border',
+        MEASUREMENT_COLUMNS[rows.length],
+      )}
+    >
       {rows.map((row) => (
         <div
           key={row.term}
@@ -403,7 +426,7 @@ function Measurements({
         >
           <dt className="text-caption text-muted-foreground">{row.term}</dt>
           <dd className="text-label font-semibold tabular-nums">
-            {row.value ?? empty}
+            {row.value ?? '재는 중'}
           </dd>
         </div>
       ))}

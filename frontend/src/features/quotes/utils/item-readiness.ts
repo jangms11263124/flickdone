@@ -29,7 +29,8 @@ export const READINESS_LABEL: Record<
   replace: { text: '교체 필요', tone: 'danger' },
 };
 
-function isAnalyzing(analysis: FileAnalysis | undefined) {
+/** 분석 결과를 아직 기다리는 중 (아직 조회 전 · 대기 · 실행 중) */
+export function isAnalyzing(analysis: FileAnalysis | undefined) {
   return (
     !analysis ||
     analysis.status === null ||

@@ -39,7 +39,7 @@ function enqueue<T>(
 /**
  * 제작 조건 화면(02)의 DRAFT 견적. 옵션은 화면에 먼저 반영하고 저장한다.
  * - 같은 품목 · 희망일의 저장은 차례대로 보내 서버에 마지막 값이 남게 하고, 가장 최근 요청의 응답만 화면에 반영한다
- * - 다시 읽기는 가장 최근 요청의 응답만 받아들이고, 다시 읽는 사이에 바꾼 품목 · 희망일은 화면 값을 지킨다
+ * - 다시 읽기는 가장 최근 요청의 응답만 받아들이고, 다시 읽는 사이에 바꿨거나 저장 중이던 품목 · 희망일은 화면 값을 지킨다
  * - 저장이 실패하면 서버 값으로 되돌린다. 처음 불러오기 실패만 화면 전체 오류이고, 그 뒤 다시 읽기 실패는 안내만 한다
  * 견적 받기(finalize)는 저장된 옵션으로 계산하므로 저장 중에는 누를 수 없게 saving을 준다 (docs/quote-api-guide.md)
  */
@@ -55,6 +55,8 @@ export function useDraftQuote(quoteNo: string) {
   const lastRequest = useRef(new Map<string, number>());
   const requestSeq = useRef(0);
   const queues = useRef(new Map<string, Promise<unknown>>());
+  // 바꾼 곳마다 아직 응답이 오지 않은 저장 수
+  const pending = useRef(new Map<string, number>());
   const loadSeq = useRef(0);
   const loaded = useRef(false);
   // 같은 견적 받기 시도는 같은 키로 (서버가 거절하면 새 키) — docs/quote-api-guide.md
@@ -67,9 +69,12 @@ export function useDraftQuote(quoteNo: string) {
     [quote],
   );
 
-  /** startedAt: 다시 읽기를 시작할 때의 저장 순번. 그 뒤에 바꾼 곳은 화면 값을 지킨다 */
+  /**
+   * startedAt: 다시 읽기를 시작할 때의 저장 순번, busy: 그때 응답을 기다리던 곳.
+   * 그 뒤에 바꿨거나 저장 중이던 곳은 읽은 값이 저장 전일 수 있어 화면 값을 지킨다(저장 응답이 따로 반영한다)
+   */
   const applyLoaded = useCallback(
-    (next: QuoteDetail, startedAt: number) => {
+    (next: QuoteDetail, startedAt: number, busy: ReadonlySet<string>) => {
       if (!isDraftQuote(next)) {
         router.replace(quotePage); // 이미 견적을 받았으면 견적서(05 · 06)로
         return;
@@ -77,7 +82,7 @@ export function useDraftQuote(quoteNo: string) {
       loaded.current = true;
       const keep = new Set(
         [...lastRequest.current]
-          .filter(([, seq]) => seq > startedAt)
+          .filter(([target, seq]) => seq > startedAt || busy.has(target))
           .map(([target]) => target),
       );
       setQuote((prev) =>
@@ -105,9 +110,14 @@ export function useDraftQuote(quoteNo: string) {
     loadSeq.current += 1;
     const seq = loadSeq.current;
     const startedAt = requestSeq.current;
+    const busy = new Set(
+      [...pending.current]
+        .filter(([, count]) => count > 0)
+        .map(([target]) => target),
+    );
     return fetchQuote(quoteNo).then(
       (next) => {
-        if (seq === loadSeq.current) applyLoaded(next, startedAt);
+        if (seq === loadSeq.current) applyLoaded(next, startedAt, busy);
       },
       (error: unknown) => {
         if (seq !== loadSeq.current) return;
@@ -145,13 +155,16 @@ export function useDraftQuote(quoteNo: string) {
     requestSeq.current += 1;
     const seq = requestSeq.current;
     lastRequest.current.set(target, seq);
+    const counts = pending.current;
+    counts.set(target, (counts.get(target) ?? 0) + 1);
     setSaveError(null);
     setSavingCount((count) => count + 1);
     return {
       isLatest: () => lastRequest.current.get(target) === seq,
-      done: enqueue(queues.current, target, request).finally(() =>
-        setSavingCount((count) => count - 1),
-      ),
+      done: enqueue(queues.current, target, request).finally(() => {
+        counts.set(target, (counts.get(target) ?? 1) - 1);
+        setSavingCount((count) => count - 1);
+      }),
     };
   }, []);
 
@@ -181,7 +194,12 @@ export function useDraftQuote(quoteNo: string) {
         patchQuote(quoteNo, { requestedDueDate }),
       );
       try {
-        await request.done;
+        const next = await request.done;
+        if (!request.isLatest()) return;
+        setQuote(
+          (prev) =>
+            prev && { ...prev, requestedDueDate: next.requestedDueDate },
+        );
       } catch (error) {
         handleSaveError(error);
       }
