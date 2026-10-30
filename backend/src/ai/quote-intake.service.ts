@@ -1,7 +1,7 @@
 import { shouldReviewIntake } from './intake-review';
 import { createHash } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
 import type { Request } from 'express';
 import { z } from 'zod';
 import { guestSessionRequired, lockGuestSession } from '../auth/guest-session';
@@ -40,6 +40,13 @@ const reviewSchema = z.object({
   ai_clarification_max_rounds: z.number().int().min(1).max(10).default(2),
 });
 const logStateSchema = z.object({ questions: z.array(z.string()).default([]) });
+// 회차 기록의 result (질문은 가려서 저장됨). 실패·포기 회차는 result가 없을 수 있다
+const roundStateSchema = logStateSchema.extend({
+  manualInputRequired: z.boolean().optional(),
+  stale: z.boolean().optional(),
+});
+// 이 시간 안에 시작한 미완료 회차는 진행 중으로 본다 (그보다 오래되면 다음 해석이 포기로 닫는다)
+const INTERPRET_PENDING_MS = 300000;
 const kstDate = () =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(
     new Date(),
@@ -290,6 +297,57 @@ export class QuoteIntakeService {
         file: { fileId: item.fileRef, name: item.fileName },
         options: item.current,
       })),
+      interpretation: await this.interpretation(tx, quote),
+    };
+  }
+  /**
+   * 02 새로고침 때 되물음을 되살리도록 마지막 해석 회차의 상태를 기존 ai_call_logs에서 읽는다 (S15P31D110-161).
+   * 조회는 회차를 올리지 않는다. 품목별 제안은 저장하지 않는 정책(API 5.2)이라 돌려주지 않는다.
+   */
+  private async interpretation(tx: Tx, quote: Quote) {
+    const logs = await tx
+      .select({
+        round: s.aiCallLogs.round,
+        error: s.aiCallLogs.error,
+        result: s.aiCallLogs.result,
+        createdAt: s.aiCallLogs.createdAt,
+      })
+      .from(s.aiCallLogs)
+      .where(
+        and(
+          eq(s.aiCallLogs.quoteId, quote.id),
+          eq(s.aiCallLogs.kind, 'INTERPRET'),
+        ),
+      )
+      .orderBy(desc(s.aiCallLogs.round), desc(s.aiCallLogs.attemptNo));
+    const last = logs[0];
+    if (!last) return null;
+    const inProgress = logs.some(
+      (log) =>
+        log.round === last.round &&
+        log.error === 'IN_PROGRESS' &&
+        log.createdAt.getTime() > Date.now() - INTERPRET_PENDING_MS,
+    );
+    const state = roundStateSchema.safeParse(last.result).data;
+    const settings = await tx
+      .select({ value: s.policySettings.value })
+      .from(s.policySettings)
+      .where(eq(s.policySettings.key, 'REVIEW'));
+    const maxRounds =
+      reviewSchema.safeParse(settings[0]?.value).data
+        ?.ai_clarification_max_rounds ?? null;
+    const round = last.round ?? 0;
+    return {
+      round,
+      maxRounds,
+      questions: inProgress ? [] : (state?.questions ?? []),
+      // 결과가 없는 회차(실패·포기)는 고객이 직접 입력한다
+      manualInputRequired: inProgress
+        ? false
+        : (state?.manualInputRequired ?? true),
+      stale: state?.stale ?? false,
+      inProgress,
+      roundLimitReached: maxRounds !== null && round >= maxRounds,
     };
   }
   private options(
@@ -612,7 +670,11 @@ export class QuoteIntakeService {
         )
         .orderBy(asc(s.aiCallLogs.round), asc(s.aiCallLogs.attemptNo));
       const pending = logs.filter((log) => log.error === 'IN_PROGRESS');
-      if (pending.some((log) => log.createdAt.getTime() > Date.now() - 300000))
+      if (
+        pending.some(
+          (log) => log.createdAt.getTime() > Date.now() - INTERPRET_PENDING_MS,
+        )
+      )
         throw new ApiError(
           409,
           'INTERPRET_IN_PROGRESS',

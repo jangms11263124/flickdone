@@ -99,6 +99,25 @@ async function fixture(
     .expect(201);
   return { id, token, files, quote: quoteResponseSchema.parse(created.body) };
 }
+/** 02 새로고침처럼 견적만 다시 조회해 마지막 해석 회차 상태를 읽는다 (S15P31D110-161) */
+async function interpretationOf(token: string, quoteNo: string) {
+  const response = await request(app.getHttpServer())
+    .get(`/api/v1/quotes/${quoteNo}`)
+    .auth(token, { type: 'bearer' })
+    .expect(200);
+  return quoteResponseSchema.parse(response.body).interpretation;
+}
+async function interpretLogCount(quoteNo: string) {
+  const [quote] = await context.db
+    .select()
+    .from(s.quotes)
+    .where(eq(s.quotes.quoteNo, quoteNo));
+  const logs = await context.db
+    .select()
+    .from(s.aiCallLogs)
+    .where(eq(s.aiCallLogs.quoteId, quote!.id));
+  return logs.length;
+}
 function interpret(token: string, quoteNo: string, text = '투명 레진 2개') {
   return request(app.getHttpServer())
     .post(`/api/v1/quotes/${quoteNo}/interpret`)
@@ -145,7 +164,18 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
   it('제안만 반환하고 고객 PATCH 후에만 저장·재조회되며 로그에는 보류 제안을 구조화해 저장하지 않는다', async () => {
     const f = await fixture();
     const path = `/api/v1/quotes/${f.quote.quoteNo}`;
+    expect(f.quote.interpretation).toBeNull();
+    expect(await interpretationOf(f.token, f.quote.quoteNo)).toBeNull();
     const response = await interpret(f.token, f.quote.quoteNo).expect(200);
+    expect(await interpretationOf(f.token, f.quote.quoteNo)).toEqual({
+      round: 1,
+      maxRounds: 2,
+      questions: interpretResponseSchema.parse(response.body).questions,
+      manualInputRequired: false,
+      stale: false,
+      inProgress: false,
+      roundLimitReached: false,
+    });
     const proposal = interpretResponseSchema.parse(response.body);
     expect(proposal.items[0]?.fields).toEqual({
       materialCode: 'CLEAR',
@@ -270,6 +300,24 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
       itemNo: 1,
       field: 'quantity',
     });
+    // 새로고침: 조회만으로 같은 질문·회차를 되살리고 회차·모델 호출은 늘지 않는다
+    const logsBefore = await interpretLogCount(f.quote.quoteNo);
+    for (let refresh = 0; refresh < 2; refresh++) {
+      const restored = await interpretationOf(f.token, f.quote.quoteNo);
+      expect(restored).toMatchObject({
+        round: 1,
+        inProgress: false,
+        roundLimitReached: false,
+      });
+      expect(restored?.questions).toEqual(
+        interpretResponseSchema.parse(first.body).questions,
+      );
+      expect(
+        restored?.questions.some((question) => question.includes('수량')),
+      ).toBe(true);
+    }
+    expect(await interpretLogCount(f.quote.quoteNo)).toBe(logsBefore);
+    expect(complete).toHaveBeenCalledTimes(1);
     await request(app.getHttpServer())
       .patch(`/api/v1/quotes/${f.quote.quoteNo}/items/1`)
       .auth(f.token, { type: 'bearer' })
@@ -363,6 +411,8 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
     expect(quoteResponseSchema.parse(saved.body)).toMatchObject({
       status: 'DRAFT',
       needsReview: true,
+      // 한도에 걸린 요청은 회차 기록을 남기지 않으므로 마지막 회차는 2
+      interpretation: { round: 2, maxRounds: 2, roundLimitReached: true },
     });
   });
 
@@ -396,6 +446,15 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
       '2:2',
     ]);
     expect(logs.every((log) => log.schemaValid === false)).toBe(true);
+    expect(await interpretationOf(f.token, f.quote.quoteNo)).toEqual({
+      round: 2,
+      maxRounds: 2,
+      questions: [],
+      manualInputRequired: true,
+      stale: false,
+      inProgress: false,
+      roundLimitReached: true,
+    });
   });
 
   it('정책 키워드로 검토 표시하고 입력·출력 개인정보를 가린다', async () => {
@@ -403,6 +462,15 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
     complete.mockImplementation((input) => {
       const raw = extract(input);
       raw.items[0]!.raw_fields.quantity = '2개 010-1234-5678';
+      raw.items[0]!.quantity = null;
+      raw.clarification_questions = [
+        {
+          fields: ['quantity'],
+          question: '수량을 010-1234-5678로 알려 주셔도 됩니다. 몇 개인가요?',
+          line_refs: ['ITEM-1'],
+          file_refs: [],
+        },
+      ];
       return Promise.resolve(output(raw));
     });
     const response = await interpret(
@@ -424,6 +492,12 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
       .where(eq(s.aiCallLogs.quoteId, quote!.id));
     expect(log?.inputText).not.toMatch(/010-1234|a@example/);
     expect(log?.rawOutput).not.toContain('010-1234');
+    // 다시 불러온 질문도 저장된 가린 값이다
+    const restored = await interpretationOf(f.token, f.quote.quoteNo);
+    expect(
+      restored?.questions.some((question) => question.includes('몇 개인가요')),
+    ).toBe(true);
+    expect(restored?.questions.join(' ')).not.toContain('010-1234');
   });
 
   it('여러 품목의 번호·파일 대응을 서버 조회값으로 제한한다', async () => {
@@ -515,6 +589,12 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
     );
     await began;
     try {
+      expect(await interpretationOf(f.token, f.quote.quoteNo)).toMatchObject({
+        round: 1,
+        questions: [],
+        manualInputRequired: false,
+        inProgress: true,
+      });
       await interpret(f.token, f.quote.quoteNo).expect(409);
       await request(app.getHttpServer())
         .patch(`/api/v1/quotes/${f.quote.quoteNo}/items/1`)
@@ -540,6 +620,12 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
     ).toMatchObject({
       materialCode: 'STD_GREY',
       quantity: 7,
+    });
+    expect(quoteResponseSchema.parse(saved.body).interpretation).toMatchObject({
+      round: 1,
+      stale: true,
+      manualInputRequired: true,
+      inProgress: false,
     });
   });
 
@@ -670,6 +756,16 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
     expect(logs.map((log) => [log.round, log.error])).toEqual([
       [1, 'ABANDONED'],
     ]);
+    // 포기한 회차도 1회로 세고, 결과가 없으니 직접 입력 상태로 되살린다
+    expect(await interpretationOf(member.token, quoteNo)).toEqual({
+      round: 1,
+      maxRounds: 2,
+      questions: [],
+      manualInputRequired: true,
+      stale: false,
+      inProgress: false,
+      roundLimitReached: false,
+    });
     // 5분 기다리지 않고 바로 다음 회차로 해석한다
     const retry = await interpret(member.token, quoteNo).expect(200);
     expect(interpretResponseSchema.parse(retry.body).round).toBe(2);

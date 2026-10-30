@@ -108,6 +108,18 @@ export const quoteResponseSchema = z.strictObject({
       }),
     }),
   ),
+  // 마지막 AI 해석 회차 상태 (S15P31D110-161). 해석 전이면 null. 질문은 개인정보를 가린 값
+  interpretation: z
+    .strictObject({
+      round: z.number().int(),
+      maxRounds: z.number().int().nullable(),
+      questions: z.array(z.string()),
+      manualInputRequired: z.boolean(),
+      stale: z.boolean(),
+      inProgress: z.boolean(),
+      roundLimitReached: z.boolean(),
+    })
+    .nullable(),
 });
 export const addItemResponseSchema = z.strictObject({
   itemNo: z.number().int().min(1).max(99),
