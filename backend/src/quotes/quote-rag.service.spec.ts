@@ -47,14 +47,18 @@ describe('QuoteRagService 임베딩', () => {
   });
 
   it('L3: saveEmbedding은 검증한 버전 그대로 저장한다 (그사이 활성 버전을 다시 읽지 않음)', async () => {
-    const set = jest.fn(() => ({ where: () => Promise.resolve() }));
+    const returning = jest.fn().mockResolvedValue([{ id: 'mesh-1' }]);
+    const where = jest.fn().mockReturnValue({ returning });
+    const set = jest.fn().mockReturnValue({ where });
     const db = { update: () => ({ set }) } as unknown as Pick<Db, 'update'>;
     provider.embeddingVersion = 'v3';
-    await rag.saveEmbedding(
-      db,
-      { id: 'mesh-1', features },
-      { vector: [0.6, 0.8], embeddingVersion: 'v2' },
-    );
+    await expect(
+      rag.saveEmbedding(
+        db,
+        { id: 'mesh-1', features },
+        { vector: [0.6, 0.8], embeddingVersion: 'v2' },
+      ),
+    ).resolves.toBe(true);
     expect(set).toHaveBeenCalledWith({
       embedding: [0.6, 0.8],
       embeddingVersion: 'v2',

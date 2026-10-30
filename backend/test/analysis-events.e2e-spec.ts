@@ -13,6 +13,7 @@ import * as s from '../src/db/schema';
 import { AnalysisPostProcessor } from '../src/files/analysis-post-processor';
 import { AnalysisWatcher } from '../src/files/analysis-watcher';
 import { ShapeEmbeddingProvider } from '../src/quotes/quote-rag.service';
+import { FakeEmbedding } from './support/fake-embedding';
 import {
   createOrderAuthHarness,
   registerAndLogin,
@@ -29,23 +30,6 @@ const describeIfDb = process.env.DATABASE_URL ? describe : describe.skip;
 const VERSION = 'events-v2';
 const VECTOR = [0.6, 0.8];
 const UPDATED = 'data: {"type":"QUOTE_UPDATED"}';
-
-class FakeEmbedding extends ShapeEmbeddingProvider {
-  embeddingVersion: string | null = VERSION;
-  embedShape = jest.fn<
-    Promise<{ vector: number[]; embeddingVersion: string } | null>,
-    [Record<string, number>, AbortSignal]
-  >();
-
-  reset() {
-    this.embeddingVersion = VERSION;
-    this.embedShape.mockReset();
-    this.embedShape.mockResolvedValue({
-      vector: VECTOR,
-      embeddingVersion: VERSION,
-    });
-  }
-}
 
 type File = typeof s.uploadedFiles.$inferSelect;
 type Owner = { ownerId: string } | { guestSessionId: string };
@@ -64,7 +48,7 @@ async function waitFor(check: () => Promise<boolean>, ms = 5_000) {
 }
 
 describeIfDb('분석 완료 후처리·견적 SSE (e2e)', () => {
-  const embedding = new FakeEmbedding();
+  const embedding = new FakeEmbedding(VERSION, VECTOR);
   let harness: OrderAuthHarness;
   let closed = false;
   let processor: AnalysisPostProcessor;
