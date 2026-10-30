@@ -147,7 +147,6 @@ export const orderDetailResponseSchema = z.union([
       .strictObject({
         publicId: z.string(),
         name: z.string().nullable(),
-        companyName: z.string().nullable(),
         email: z.string(),
         phone: z.string().nullable(),
       })

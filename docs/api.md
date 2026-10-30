@@ -189,7 +189,6 @@ sequenceDiagram
 | `email` | string | O | 255자 이하 |
 | `password` | string | O | 8~128자 |
 | `name` | string | | 100자 이하 |
-| `companyName` | string | | 100자 이하 |
 | `phone` | string | | 30자 이하 |
 
 - 호출 제한: IP당 1시간 10회
@@ -245,9 +244,9 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 
 ### `GET /me` · `PATCH /me` — 내 정보
 
-`PATCH`(P1)는 이름·회사명·연락처만 수정한다.
+`PATCH`(P1)는 이름·연락처만 수정한다.
 
-- `GET /me` 응답: `{ publicId, email, role, name, companyName, phone }`
+- `GET /me` 응답: `{ publicId, email, role, name, phone }`
 - Authorization 헤더가 없으면 `401 LOGIN_REQUIRED`, 토큰이 만료·무효이거나 `tokenVersion`이 다르면 `401 UNAUTHORIZED`
 
 ### `DELETE /me` — 탈퇴 (P1)
@@ -902,7 +901,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 - 쿼리: `status`, `paymentStatus`, `from`·`to`, `q`, `email`, `page`·`size`, `due`
 - 범위: 고객은 내 주문, 운영자·관리자는 전체, MES는 한 번이라도 제작 대기가 된 주문만이고 `q`는 주문·품목 번호로만 (8장)
 - 조회 세부 계약(Jira 42, 팀 협의): `from`·`to`는 **주문 생성일**의 KST 시작일·종료일 모두 포함. `q`는 앞뒤 공백 제거 후 주문·품목 번호의 대소문자 무시 부분 검색이며 `%`·`_`도 문자 그대로 검색한다. `page=1`, `size=20` 기본, 최대 100건.
-- `email`: OPERATOR·ADMIN 전용 고객 이메일 **접두어 검색**. 앞뒤 공백 제거·소문자 정규화 후 현재 회원정보에서 해당 문자열로 시작하는 이메일의 주문을 찾는다. `a`→`ap`→`appr`처럼 미완성 이메일도 허용하며 여러 고객이 일치할 수 있다. 완성된 주소도 접두어로 취급한다. 이름·회사명은 검색하지 않는다. 정규화 후 1~255자이며 빈 값·내부 공백·길이 초과·중복 매개변수는 `400 VALIDATION_FAILED`, 고객·MES의 유효한 검색 문자열 요청은 `403 FORBIDDEN`. `%`·`_`·`!`는 와일드카드가 아닌 일반 문자다. 검색하지 않을 때는 매개변수를 생략하고, 일치하는 주문이 없으면 `200`의 빈 목록이다. `q`·상태·결제·기간·납기 필터와 AND로 결합하며, 전체 이력은 `email=ap&status=ALL&due=ALL`처럼 기본 조건을 해제한다. FE의 입력 대기·이전 요청 취소·응답 순서 처리는 [프론트 연동 가이드](./order-api-guide.md)를 따른다.
+- `email`: OPERATOR·ADMIN 전용 고객 이메일 **접두어 검색**. 앞뒤 공백 제거·소문자 정규화 후 현재 회원정보에서 해당 문자열로 시작하는 이메일의 주문을 찾는다. `a`→`ap`→`appr`처럼 미완성 이메일도 허용하며 여러 고객이 일치할 수 있다. 완성된 주소도 접두어로 취급한다. 이름은 검색하지 않는다. 정규화 후 1~255자이며 빈 값·내부 공백·길이 초과·중복 매개변수는 `400 VALIDATION_FAILED`, 고객·MES의 유효한 검색 문자열 요청은 `403 FORBIDDEN`. `%`·`_`·`!`는 와일드카드가 아닌 일반 문자다. 검색하지 않을 때는 매개변수를 생략하고, 일치하는 주문이 없으면 `200`의 빈 목록이다. `q`·상태·결제·기간·납기 필터와 AND로 결합하며, 전체 이력은 `email=ap&status=ALL&due=ALL`처럼 기본 조건을 해제한다. FE의 입력 대기·이전 요청 취소·응답 순서 처리는 [프론트 연동 가이드](./order-api-guide.md)를 따른다.
 - 고객 기본은 전체 상태·납기, 최신 주문순. 직원 기본 상태는 `RECEIVED`·`REVIEWING`·`QUEUED`·`PRINTING`·`COMPLETED`이고, 납기는 오늘·이후와 미입력만. 직원은 고객 **희망 납기** 오름차순·미입력 마지막·동일 납기는 먼저 접수순. MES 기본은 전체 상태·납기, 최신 주문순이며 제작 대기 진입 범위는 항상 유지한다.
 - `due`: `UPCOMING`(오늘·이후 + 미입력), `OVERDUE`(오늘 전), `UNSPECIFIED`(미입력), `ALL`(납기 제한 없음). 직원 기본은 `UPCOMING`, 고객/MES 기본은 `ALL`. 오늘은 DB 시각의 한국 날짜다.
 - `status=ALL`은 **조회용 값**이며 주문 상태 enum이 아니다. 상태 조건만 해제한다. 모든 조건은 AND로 결합하므로 전체 기록은 `status=ALL&due=ALL`로 조회한다.
@@ -916,7 +915,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 - `remakeCharge: { totalKrw, vatKrw, paidKrw, pending, dueDate }` — 고객 귀책 재제작 청구. `dueDate`는 마지막 고객 귀책 되돌림의 새 예상 납기
 - `items[]` — 제작 지시: 재질, 수량, 레이어 두께, 후공정, 출력 방향, 희망 납기, `remakeCount`, `acknowledgedWarnRules` (단위 mm)
 - 구매한 견적의 `quoteNo`·`revisionNo`, 공급가·부가세·`chargeAmount`, 진행 시각·희망 납기 등은 OpenAPI의 응답 스키마를 따른다. 조회에서 가격을 다시 산정하지 않는다.
-- 고객 이름·회사명·이메일·전화번호는 직원 상세의 `customer`에만 제공한다. 고객 본인 응답에는 해당 키가 없으며 MES에는 개인정보·금액·작업자 식별자를 주지 않는다.
+- 고객 이름·이메일·전화번호는 직원 상세의 `customer`에만 제공한다. 고객 본인 응답에는 해당 키가 없으며 MES에는 개인정보·금액·작업자 식별자를 주지 않는다.
 
 ### `GET /orders/{orderNo}/status-events` — 상태 이력
 

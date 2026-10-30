@@ -44,7 +44,6 @@ const signupSchema = z.object({
   email: emailSchema,
   password,
   name: z.string().trim().min(1).max(100).optional(),
-  companyName: z.string().trim().min(1).max(100).optional(),
   phone: z.string().trim().min(1).max(30).optional(),
 });
 const loginSchema = z.object({
@@ -77,7 +76,6 @@ export const meResponseSchema = z.strictObject({
   email: z.string(),
   role: roleSchema,
   name: z.string().nullable(),
-  companyName: z.string().nullable(),
   phone: z.string().nullable(),
 });
 
