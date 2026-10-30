@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useEffectEvent, useId, useState } from 'react';
-import { Copy, Minus, Plus } from 'lucide-react';
+import { Minus, Plus } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
@@ -77,7 +77,6 @@ export function ItemConditions({
           disabled={disabled}
           className="justify-self-start"
         >
-          <Copy aria-hidden="true" />
           모든 파일에 같은 조건
         </Button>
       )}
@@ -85,7 +84,11 @@ export function ItemConditions({
       <fieldset className="grid gap-3" disabled={disabled}>
         <legend className="mb-3 flex items-center gap-2 text-title font-semibold">
           재질
-          {!material && <Badge tone="warning">골라주세요</Badge>}
+          {!material && (
+            <Badge tone="warning" icon={null}>
+              골라주세요
+            </Badge>
+          )}
         </legend>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {materials.map((m) => (
