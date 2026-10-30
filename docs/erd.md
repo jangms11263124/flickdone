@@ -1126,7 +1126,6 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 | `email` | varchar UK | 정규화해서 저장 (5.2) |
 | `password_hash` | varchar | 초대 수락 전 null |
 | `name` | varchar | |
-| `company_name` | varchar | |
 | `phone` | varchar | |
 | `role` | user_role | `CUSTOMER` `OPERATOR` `ADMIN` |
 | `status` | user_status | `INVITED` `ACTIVE` `DISABLED` |

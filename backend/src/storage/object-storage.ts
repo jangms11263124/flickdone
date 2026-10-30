@@ -65,7 +65,7 @@ export class StorageUnavailableError extends ApiError {
     super(
       HttpStatus.SERVICE_UNAVAILABLE,
       'STORAGE_UNAVAILABLE',
-      '파일 저장소에 잠시 연결할 수 없습니다. 잠시 뒤 다시 시도해 주세요',
+      '파일 저장소에 잠시 연결할 수 없습니다. 잠시 뒤 다시 시도해주세요',
     );
   }
 }
