@@ -571,7 +571,7 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 - 수리했으면 고객 화면에 수리 사실을 표시한다 (`repair_status`)
 
 **미리보기 메시**
-- 원본이 10MiB를 넘으면 워커가 삼각형 수를 줄인 미리보기 메시(목표 5MB 이하, 원본 단위 그대로)를 만들어 `preview_storage_key`에 저장한다
+- 원본이 10MiB를 넘으면 워커가 삼각형 수를 줄인 미리보기 메시(목표 5MiB 이하, 원본 단위 그대로)를 만들어 `preview_storage_key`에 저장한다
 - 3D 뷰어는 미리보기가 있으면 미리보기, 없으면 원본을 받는다 (`GET /files/{fileId}/download-url?purpose=PREVIEW`)
 - 치수·견적은 항상 원본(수리본) 측정값 기준. 미리보기는 표시용
 
