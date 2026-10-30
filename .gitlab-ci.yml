@@ -1,6 +1,9 @@
 runner-check:
-  image: node:24-bookworm-slim
   tags:
     - d110
   script:
     - echo "Runner connection OK"
+    - node --version || echo "Node.js check failed"
+    - pnpm --version || echo "pnpm check failed"
+    - docker --version || echo "Docker CLI check failed"
+    - docker info --format '{{.ServerVersion}}' || echo "Docker engine check failed"
