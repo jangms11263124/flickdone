@@ -12,7 +12,6 @@ const customer = {
   email: 'test@example.com',
   role: 'CUSTOMER' as const,
   name: null,
-  companyName: null,
   phone: null,
 };
 

@@ -11,7 +11,6 @@ const me = {
   email: 'test@example.com',
   role: 'CUSTOMER',
   name: null,
-  companyName: null,
   phone: null,
 };
 
