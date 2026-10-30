@@ -111,7 +111,7 @@ function PriceBreakdown({ item }: { item: QuoteSheetItem }) {
         <p className="flex gap-2 rounded-card border border-border p-4 text-body text-muted-foreground">
           <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
           이 품목은 자동으로 금액을 내지 못했어요. 운영자가 확인한 뒤 금액을
-          알려 드려요.
+          알려드려요.
         </p>
       )}
     </section>

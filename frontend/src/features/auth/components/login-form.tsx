@@ -15,7 +15,9 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { PasswordInput } from '@/components/ui/password-input';
 import { requestLogin } from '../api/auth-api';
+import { useHandedOverEmail } from '../hooks/use-handed-over-email';
 import { useSignedInRedirect } from '../hooks/use-signed-in-redirect';
 import { startSession, useSessionStore } from '../stores/session-store';
 import {
@@ -33,12 +35,12 @@ import {
 import { focusField } from '../utils/focus-field';
 import { loginNotice } from '../utils/login-notice';
 import { signupHref } from '../utils/login-redirect';
-import { AuthCard, FormAlert } from './auth-card';
+import { AUTH_BUTTON_SHAPE, AuthCard, FormAlert } from './auth-card';
 import { SocialSignIn } from './social-sign-in';
 
 /**
  * 01 로그인 (F3-01, F4-04). 이메일 · 비밀번호로 로그인하고 돌아갈 주소(next)나 역할별 기본 화면으로 보낸다.
- * 로그인 유지 · 비밀번호 찾기 · 소셜 로그인은 P1이라 "준비 중"으로 보이되 누를 수 없다 (docs/screens.md 5장 15번)
+ * 로그인 유지 · 비밀번호 찾기(P1)와 소셜 로그인(기업이 나중에 연결)은 "준비 중"으로 보이되 누를 수 없다 (docs/screens.md 4장 · 5장 15번)
  */
 export function LoginForm() {
   const next = useSearchParams().get('next');
@@ -54,6 +56,17 @@ export function LoginForm() {
   const [errors, setErrors] = useState<FieldErrors<LoginField>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+
+  // 가입 화면의 "이미 가입한 이메일 · 로그인하기"로 왔으면 그 이메일을 한 번만 채운다(이미 입력했으면 두지 않는다).
+  // 렌더 중에 앞 값과 비교해 맞춘다
+  const handedEmail = useHandedOverEmail();
+  const [filledEmail, setFilledEmail] = useState('');
+  if (handedEmail && filledEmail !== handedEmail) {
+    setFilledEmail(handedEmail);
+    setValues((current) =>
+      current.email ? current : { ...current, email: handedEmail },
+    );
+  }
 
   const change =
     (field: LoginField) => (event: ChangeEvent<HTMLInputElement>) => {
@@ -115,7 +128,14 @@ export function LoginForm() {
         </p>
       )}
 
-      <form ref={formRef} noValidate onSubmit={submit} className="grid gap-5">
+      {/* 화면이 준비되기 전에 제출돼도 비밀번호가 주소(GET)에 붙지 않게 POST로 둔다 */}
+      <form
+        ref={formRef}
+        method="post"
+        noValidate
+        onSubmit={submit}
+        className="grid gap-5"
+      >
         <Field label="이메일" error={errors.email}>
           <Input
             name="email"
@@ -130,9 +150,8 @@ export function LoginForm() {
         </Field>
         {/* 길이 규칙(8자 이상)은 가입에서만 안내한다 (docs/screens.md 5장 13번) */}
         <Field label="비밀번호" error={errors.password}>
-          <Input
+          <PasswordInput
             name="password"
-            type="password"
             autoComplete="current-password"
             value={values.password}
             onChange={change('password')}
@@ -151,8 +170,9 @@ export function LoginForm() {
           type="submit"
           variant="primary"
           loading={pending || signedIn}
-          loadingText="로그인 중"
-          className="w-full"
+          loadingText="로그인하는 중"
+          // 아래 소셜 버튼과 같은 모양 (알약형 대신 모서리 12px)
+          className={AUTH_BUTTON_SHAPE}
         >
           로그인
         </Button>

@@ -16,7 +16,7 @@ export type OrderFailure = {
 
 const NEW_QUOTE = { href: '/quote/new', label: '새 견적 받기' };
 const TRY_AGAIN: OrderFailure = {
-  message: '주문하지 못했어요. 잠시 후 다시 시도해 주세요.',
+  message: '주문하지 못했어요. 잠시 후 다시 시도해주세요.',
   canRetry: true,
 };
 
@@ -36,7 +36,7 @@ export function orderErrorMessage(
           ? `최소 주문 금액까지 ${formatMoney(shortfallKrw)}이 모자라요.`
           : '최소 주문 금액이 안 돼요.';
       return {
-        message: `${short} 품목이나 수량을 늘려 새 견적을 받아 주세요.`,
+        message: `${short} 품목이나 수량을 늘려 새 견적을 받아주세요.`,
         canRetry: false,
         link: NEW_QUOTE,
       };
@@ -44,7 +44,7 @@ export function orderErrorMessage(
     case 'QUOTE_REVISION_CHANGED':
       return {
         message:
-          '견적 내용이 바뀌었어요. 견적서로 돌아가 바뀐 내용을 확인한 뒤 다시 주문해 주세요.',
+          '견적 내용이 바뀌었어요. 견적서로 돌아가 바뀐 내용을 확인한 뒤 다시 주문해주세요.',
         canRetry: false,
       };
     case 'QUOTE_EXPIRED':
@@ -52,7 +52,7 @@ export function orderErrorMessage(
     case 'DFM_WARN_NOT_ACKNOWLEDGED':
       return {
         message:
-          '확인하지 않은 경고가 있어요. 견적서로 돌아가 경고를 다시 확인해 주세요.',
+          '확인하지 않은 경고가 있어요. 견적서로 돌아가 경고를 다시 확인해주세요.',
         canRetry: false,
       };
     case 'QUOTE_NOT_PURCHASABLE':
@@ -64,7 +64,7 @@ export function orderErrorMessage(
     case 'FILE_INVALID':
     case 'FILE_DELETED':
       return {
-        message: `${itemName(error.details, nameOf)}을 읽을 수 없어 주문할 수 없어요. 새 견적을 받아 주세요.`,
+        message: `${itemName(error.details, nameOf)}을 읽을 수 없어 주문할 수 없어요. 새 견적을 받아주세요.`,
         canRetry: false,
         link: NEW_QUOTE,
       };
@@ -76,12 +76,12 @@ export function orderErrorMessage(
       };
     case 'IDEMPOTENCY_KEY_IN_PROGRESS':
       return {
-        message: '주문을 처리하고 있어요. 잠시 후 다시 눌러 주세요.',
+        message: '주문을 처리하고 있어요. 잠시 후 다시 눌러주세요.',
         canRetry: true,
       };
     case 'NOT_FOUND':
       return {
-        message: '견적을 찾을 수 없어요. 주소를 확인해 주세요.',
+        message: '견적을 찾을 수 없어요. 주소를 확인해주세요.',
         canRetry: false,
         link: { href: '/quotes', label: '내 견적 보기' },
       };
@@ -89,7 +89,7 @@ export function orderErrorMessage(
       return { message: RATE_LIMITED_MESSAGE, canRetry: true };
     case NETWORK_ERROR:
       return {
-        message: '서버에 연결할 수 없어요. 연결을 확인하고 다시 시도해 주세요.',
+        message: '서버에 연결할 수 없어요. 연결을 확인하고 다시 시도해주세요.',
         canRetry: true,
       };
     default:

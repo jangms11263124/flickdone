@@ -4,13 +4,13 @@ import { loginNotice } from './login-notice';
 describe('loginNotice', () => {
   it('견적 시작에서 왔으면 견적 안내', () => {
     expect(loginNotice('/quote/new')).toBe(
-      '견적을 받으려면 로그인이 필요해요. 로그인하면 파일 올리기 화면으로 이어져요.',
+      '견적을 받으려면 로그인이 필요해요.',
     );
   });
 
   it('주문 정보에서 왔으면 주문 확정 안내', () => {
     expect(loginNotice('/quotes/Q-261027-0001/order')).toBe(
-      '주문을 확정하려면 로그인이 필요해요. 로그인하면 주문 정보 화면으로 이어져요.',
+      '주문을 확정하려면 로그인이 필요해요.',
     );
   });
 

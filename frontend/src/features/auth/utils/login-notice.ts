@@ -9,19 +9,19 @@ export function loginNotice(next: string | null): string | null {
   const path = pathOf(next);
   if (path === null) return null;
   if (path === '/quote/new') {
-    return '견적을 받으려면 로그인이 필요해요. 로그인하면 파일 올리기 화면으로 이어져요.';
+    return '견적을 받으려면 로그인이 필요해요.';
   }
   if (/^\/quotes\/[^/]+\/order\/?$/.test(path)) {
-    return '주문을 확정하려면 로그인이 필요해요. 로그인하면 주문 정보 화면으로 이어져요.';
+    return '주문을 확정하려면 로그인이 필요해요.';
   }
   if (path.startsWith('/quotes/')) {
-    return '견적을 보려면 로그인이 필요해요. 로그인하면 보던 견적으로 이어져요.';
+    return '견적을 보려면 로그인이 필요해요.';
   }
   if (isUnder(path, '/quotes') || isUnder(path, '/orders')) {
     return '내 주문 · 견적을 보려면 로그인이 필요해요.';
   }
   if (isUnder(path, '/ops') || isUnder(path, '/admin')) {
-    return '운영자 계정으로 로그인해 주세요.';
+    return '운영자 계정으로 로그인해주세요.';
   }
   return null;
 }

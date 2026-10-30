@@ -49,7 +49,7 @@ describe('confirmBlockedNote', () => {
       '경고 1개를 더 확인하면 주문을 확정할 수 있어요.',
     );
     expect(confirmBlockedNote({ remaining: 0, agreed: false })).toBe(
-      '주문 내용을 확인했다고 체크해 주세요.',
+      '주문 내용을 확인했다고 체크해주세요.',
     );
     expect(confirmBlockedNote({ remaining: 0, agreed: true })).toBeNull();
   });

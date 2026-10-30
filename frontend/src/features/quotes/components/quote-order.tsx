@@ -422,7 +422,7 @@ function PaymentSteps() {
         결제 · 진행 순서
       </h2>
       <p className="text-caption text-muted-foreground">
-        주문을 확정하면 청구 금액을 메일로 보내 드려요. 결제가 확인되면 파일을
+        주문을 확정하면 청구 금액을 메일로 보내드려요. 결제가 확인되면 파일을
         마지막으로 점검하고 제작을 시작해요.
       </p>
       <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-caption text-muted-foreground">

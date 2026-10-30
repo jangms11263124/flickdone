@@ -225,7 +225,7 @@ function CustomerHeaderContent() {
           <div className="mx-auto flex w-full max-w-content flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 md:px-8">
             <TriangleAlert className="size-4 shrink-0" aria-hidden="true" />
             <p className="text-label">
-              로그아웃하지 못했어요. 연결을 확인하고 다시 시도해 주세요.
+              로그아웃하지 못했어요. 연결을 확인하고 다시 시도해주세요.
             </p>
             <Button
               variant="quiet"
