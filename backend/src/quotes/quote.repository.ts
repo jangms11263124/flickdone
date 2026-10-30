@@ -8,6 +8,7 @@ import {
   type AnalysisCandidate,
   type QuoteItem,
 } from './quote-analysis';
+import { isQuoteExpired } from './quote-expiry-rule';
 
 export type QuoteRow = typeof s.quotes.$inferSelect;
 export const dateOnly = (date: Date | null) =>
@@ -90,10 +91,6 @@ export async function computableAnalyses(tx: Tx, items: QuoteItem[]) {
   });
   return [...new Map(rows.map((r) => [r.id, r])).values()];
 }
-/** 만료 작업(ERD 4.17)이 아직 돌지 않았어도 기한이 지난 QUOTED는 만료로 본다 */
-export const isQuoteExpired = (quote: QuoteRow, now: Date) =>
-  quote.status === 'EXPIRED' ||
-  (quote.status === 'QUOTED' && (!quote.expiresAt || quote.expiresAt <= now));
 export function assertEditable(quote: QuoteRow, now: Date, finalize: boolean) {
   if (finalize && quote.status !== 'DRAFT')
     throw new ApiError(409, 'QUOTE_NOT_EDITABLE', '변경할 수 없는 견적입니다');
