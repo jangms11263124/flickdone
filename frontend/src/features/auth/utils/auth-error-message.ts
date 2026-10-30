@@ -21,6 +21,8 @@ export const NETWORK_MESSAGE = '잠시 후 다시 시도해주세요.';
 export const LOGIN_FAILED_MESSAGE = '잠시 후 다시 로그인해주세요.';
 /** 가입은 됐는데 바로 뒤 로그인 상태를 불러오지 못함. 다시 가입하면 이미 가입한 이메일이 되므로 로그인으로 안내한다 */
 export const SIGNED_UP_MESSAGE = '가입을 마쳤어요. 로그인해주세요.';
+/** 가입 화면은 이 문구 옆에 로그인 링크를 붙인다 (signup-form) */
+export const EMAIL_TAKEN_MESSAGE = '이미 가입한 이메일이에요.';
 
 /** 로그인 실패를 고객 문구로 바꾼다 (docs/api.md 2장 POST /auth/login 에러) */
 export function loginFailure(error: unknown): AuthFailure<LoginField> {
@@ -46,7 +48,7 @@ export function loginFailure(error: unknown): AuthFailure<LoginField> {
 /** 가입 실패를 고객 문구로 바꾼다 (docs/api.md 2장 POST /auth/signup 에러) */
 export function signupFailure(error: unknown): AuthFailure<SignupField> {
   if (isApiError(error, 'EMAIL_ALREADY_EXISTS')) {
-    return { message: '이미 가입한 이메일이에요.', field: 'email' };
+    return { message: EMAIL_TAKEN_MESSAGE, field: 'email' };
   }
   if (isApiError(error, 'RATE_LIMITED')) {
     return {
