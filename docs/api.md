@@ -379,7 +379,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 
 ### `GET /files/{fileId}/analysis` — 분석 상태·결과
 
-분석 작업 상태 + 가장 최근 **계산 가능한 결과**(= `SUCCEEDED`이면서 수리에 실패하지 않은 결과). 계산 가능한 결과가 없으면 가장 최근 성공 결과의 측정값(바운딩박스 등)을 `computable: false`로 함께 준다 → 수리에 실패한 메시도 3D 미리보기에 치수를 보여 준다. 사양서(`SPEC_DOC`)는 `404`.
+분석 작업 상태 + 가장 최근 **계산 가능한 결과**(= 현재 분석기 버전으로 `SUCCEEDED`이면서 수리에 실패하지 않은 결과). 이 `computable`은 측정값을 보여 줄 수 있다는 뜻이고 견적 DFM의 `canCalculate`와는 다르다. 예를 들어 국소 벽 두께 미측정(v2 `NOT_RUN`·`FAILED`)이면 여기서는 `true`이지만 견적은 `ANALYSIS_FAILED`로 검토에 간다. 다시 분석해도 같은 결과라 재분석 대상이 아니다. 계산 가능한 결과가 없으면 가장 최근 성공 결과의 측정값(바운딩박스 등)을 `computable: false`로 함께 준다 → 수리에 실패한 메시도 3D 미리보기에 치수를 보여 준다. 사양서(`SPEC_DOC`)는 `404`.
 
 ```json
 200 OK
@@ -397,6 +397,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 - `notice`: 계산 가능한 결과가 없을 때만 `{ code, message }`. `code`는 `SLOW`(작업이 생긴 지 60초 넘음) · `ANALYSIS_FAILED` · `PARSE_ERROR` · `REPAIR_FAILED`, `message`는 아래 [고객 안내](#고객-안내) 문구(비회원은 로그인·가져오기 안내가 붙은 문구)
 - `canRetry`: 고객 재분석을 지금 할 수 있는지(대상 조건 + 하루 3번 포함). 운영자·관리자 응답에서는 항상 `false`
 - 수리 실패(세 조건 중 하나라도 남음)는 `SUCCEEDED`여도 계산하지 않고 검토로 보낸다
+- 옛 분석기 버전의 결과는 계산 가능한 결과로 치지 않는다. 그 결과뿐이면 `computable: false`, `notice.code: ANALYSIS_FAILED`, 고객 재분석 가능 ([12.1 측정 상태 v2](#121-형상-분석--nestjs--pubsub--python-워커))
 - `reused` 표시는 운영자·관리자 응답에만 넣는다. 삭제된 파일도 오류 대신 상태를 준다
 
 ### `GET /files/{fileId}/download-url` — 뷰어·확인용 다운로드 URL
@@ -414,7 +415,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 
 ### `POST /files/{fileId}/reanalyze` — 다시 분석 (고객)
 
-대상: 분석이 `WORKER_ERROR`·`QUEUE_TIMEOUT`으로 실패하고 계산 가능한 결과가 없는 자기 파일. 파일당 최근 24시간에 3번. 판정 순서: 사양서 `404` → 삭제 `410` → 진행 중 `409 ANALYSIS_IN_PROGRESS` → 대상 아님 `409 ANALYSIS_NOT_RETRYABLE` → 횟수 초과 `429`.
+대상: 계산 가능한 결과가 없는 자기 파일 중 분석이 `WORKER_ERROR`·`QUEUE_TIMEOUT`으로 실패했거나 옛 분석기 버전으로만 성공한 파일. 파일당 최근 24시간에 3번. 판정 순서: 사양서 `404` → 삭제 `410` → 진행 중 `409 ANALYSIS_IN_PROGRESS` → 대상 아님 `409 ANALYSIS_NOT_RETRYABLE` → 횟수 초과 `429`.
 
 ### `POST /admin/files/{fileId}/reanalyze` — 다시 분석 (운영자)
 
@@ -1423,10 +1424,57 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 - 신규 `MEASURED`의 0·음수·비유한 값·null은 `INVALID_MEASURED_VALUE`다. 나머지 상태에 잔여 수치가 있으면 0도 포함해 `STATE_VALUE_CONFLICT`로 보류한다. 수치를 0으로 덮어쓰거나 부재로 바꾸지 않는다.
 - 상태 없는 기존 행(SQL NULL 또는 이전 호출의 필드 누락)은 기존 수치 판정을 유지한다(0mm → WARN 포함). 기존 `min_feature_mm=null`은 미완료이며 부재로 일괄 보정하지 않는다.
 - 부재 PASS도 다른 규칙의 FAIL·필수 측정 누락을 덮어쓰지 않는다. 미완료면 `geometry=null`, `canCalculate=false`, `autoQuoteAllowed=false`, `ANALYSIS_FAILED` 근거를 반환하고, 확인한 FAIL은 `DFM_FAIL`과 함께 보존한다.
-- 내부 판정 결과의 `measurementIssues`는 `{ field: 'minFeatureMm', code, reasonCode }[]`다. 코드: `INVALID_STATUS_JSON`, `INVALID_MEASURED_VALUE`, `STATE_VALUE_CONFLICT`, `MEASUREMENT_FAILED`, `MEASUREMENT_NOT_RUN`, `ABSENCE_EVIDENCE_INCOMPLETE`, `UNAPPROVED_ABSENCE_PROFILE`. 검증 실패는 500 예외로 전파하지 않고 미완료 근거로 반환한다. 원본 근거는 DB 행에 보존한다.
+- 내부 판정 결과의 `measurementIssues`는 `{ field: 'minFeatureMm' | 'wallLocalMinMm', code, reasonCode }[]`다 (`wallLocalMinMm`은 아래 v2). 코드: `INVALID_STATUS_JSON`, `INVALID_MEASURED_VALUE`, `STATE_VALUE_CONFLICT`, `MEASUREMENT_FAILED`, `MEASUREMENT_NOT_RUN`, `ABSENCE_EVIDENCE_INCOMPLETE`, `UNAPPROVED_ABSENCE_PROFILE`. 검증 실패는 500 예외로 전파하지 않고 미완료 근거로 반환한다. 원본 근거는 DB 행에 보존한다.
 - `evaluateDfm(policy, input, options?)`, `evaluateMeshAnalysis(policy, item, row, options?)`의 `options.verifiedFeatureProfiles`는 BE가 제공한다. 실제 승인 프로파일은 아직 없으며 시험용 프로파일을 운영에 등록하지 않는다.
 - 견적 소비 경계는 DFM-06으로 확정했다. 156은 가장 최근의 **완전한 기존 결과**를 선택하며, 새 부분 결과를 계산·임베딩에 사용하지 않는다. 완전한 결과가 없으면 분석 중에는 대기하고, 최종 종료 후 `finalize`에서 `IN_REVIEW`·검토 건·사유·대상 품목을 원자적으로 저장한다. 완료 후처리·자동 호출은 112·155에서 별도 검증한다. 정의서 7·11장의 실패 검토 요구는 유지한다.
-- **워커 성공 저장 경계(2026-10-27 BE 담당 결정)**: 신규 워커는 완전한 최종 측정 결과와 명시적인 수리 실패 근거만 `SUCCEEDED`로 저장한다. 기본 측정만 완료된 결과·필수 측정 실패/미실행/누락은 부분 성공으로 저장하지 않고 재시도하며, 첫 실행 포함 총 3회 소진 시 `FAILED/WORKER_ERROR`로 종료한다. 0·false·부재로 대신하지 않는다. 기존 부분 행은 수정하지 않고 DFM-06의 선택 규칙을 유지한다. `NONE_DETECTED`의 근거 저장과 BE 승인 프로파일에 따른 PASS 여부는 분리한다.
+- **워커 성공 저장 경계(2026-10-27 BE 담당 결정)**: 신규 워커는 완전한 최종 측정 결과와 명시적인 수리 실패 근거만 `SUCCEEDED`로 저장한다. 기본 측정만 완료된 결과·필수 측정 실패/미실행/누락은 부분 성공으로 저장하지 않고 재시도하며, 첫 실행 포함 총 3회 소진 시 `FAILED/WORKER_ERROR`로 종료한다. 0·false·부재로 대신하지 않는다. 기존 부분 행은 수정하지 않고 DFM-06의 선택 규칙을 유지한다. `NONE_DETECTED`의 근거 저장과 BE 승인 프로파일에 따른 PASS 여부는 분리한다. 예외: v2 국소 벽 두께의 `NOT_RUN`·`FAILED`는 아래와 같이 `SUCCEEDED`로 저장한다.
+
+**DFM 측정 상태 v2 — 국소 벽 두께 (S15P31D110-208, 2026-10-30)**
+
+v2는 v1의 `minFeatureMm`에 국소 벽 두께 `wallLocalMinMm` 상태를 더한다. 합의 근거는 [108 BE 회신](./ai/108-BE-reply-20261030.md)·[AI 보완 회신](./ai/108-BE-second-response-20261030.md)이다. 측정 결과 최상위에는 수치 `wallLocalMinMm`(인정 국소 최솟값, mm)을 넣고, 워커가 `mesh_analyses.wall_local_min_mm`에 저장한다. 워커와 BE는 v1·v2를 모두 받는다. 배포 순서는 BE 먼저, 그다음 112가 v2 출력으로 바꾼다. 112는 AI `wall_contract.wall_local_fields`의 `wall_local_min_mm`을 최상위 `wallLocalMinMm`에 넣는다.
+
+```json
+{
+  "wallLocalMinMm": 0.8,
+  "measurementStatus": {
+    "schemaVersion": 2,
+    "minFeatureMm": { "state": "MEASURED", "method": "example-protrusion-method", "reasonCode": null, "evidence": null },
+    "wallLocalMinMm": {
+      "state": "PROBED",
+      "method": "example-opposing-wall-method",
+      "reasonCode": null,
+      "witness": { "sourceFaceId": 12, "hitFaceIds": [34], "pointMm": [0, 0, 1], "direction": [0, 0, -1], "hitPointMm": [0, 0, 0.8] },
+      "excludedObservation": null
+    }
+  }
+}
+```
+
+위 수치·면 번호는 형식 예시이며 실제 측정값이 아니다.
+
+| 상태 | 최상위 `wallLocalMinMm` | `method` | `reasonCode` | `witness` | 워커 저장 | BE 판정 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `PROBED` | 유한한 양수 mm | 필수 | null | 필수 | `SUCCEEDED` | `MIN_WALL` = `min(P01, 이 값)` |
+| `NOT_RUN`·`FAILED` | null | 식별자 또는 null | 필수 | null | `SUCCEEDED` (재시도 안 함) | 미완료 → `ANALYSIS_FAILED`. P01이 FAIL이면 `DFM_FAIL`도 |
+
+- `excludedObservation` 키는 필수이고 값만 null을 허용한다. 객체면 `{ minimumMm, reasonCode, witness }` 세 키가 모두 필요하다
+  - `minimumMm`은 유한한 양수 mm이다
+  - `reasonCode`는 `NON_OPPOSING_NORMAL`만 받는다
+  - `NOT_RUN`·`FAILED`에서도 저장하지만 판정에는 쓰지 않는다
+- `witness`의 키는 다음 다섯 개뿐이다. 면 번호는 선택한 정규화·수리 메시 기준이다
+  - `sourceFaceId`: 0 이상 정수
+  - `hitFaceIds`: 0 이상 정수 1개 이상, 상한 없음
+  - `pointMm`·`direction`·`hitPointMm`: 유한한 숫자 3개
+  - 정의되지 않은 키(`normalDotRange` 등)와 NaN·Infinity는 거절한다
+- `reasonCode` 형식은 v1과 같다. `FLOAT32_GEOMETRY_COLLAPSE`처럼 숫자를 넣어도 된다. 모르는 코드도 안전이나 PASS로 해석하지 않는다
+- 워커는 형식이 틀리면 `INVALID_MEASUREMENT_STATUS`(최상위 수치 키가 없으면 `INCOMPLETE_MEASUREMENTS`)로 기존 재시도 경로를 탄다. v1 결과에 국소 수치가 있어도 거절한다
+- BE는 상태와 `wall_local_min_mm`이 맞지 않으면 미완료로 처리하고 `measurementIssues`에 `{ field: 'wallLocalMinMm', code }`를 남긴다
+  - PROBED인데 값이 없거나 0 이하: `INVALID_MEASURED_VALUE`
+  - 미측정인데 값이 있음, 또는 v1·상태 없는 행에 값이 있음: `STATE_VALUE_CONFLICT`
+  - 미측정 사유: `MEASUREMENT_NOT_RUN`·`MEASUREMENT_FAILED` + `reasonCode`
+  - 상태 JSON 자체가 틀리면 v1과 같이 `minFeatureMm` 쪽 `INVALID_STATUS_JSON` 하나로 알린다
+- 제외 관측의 최솟값을 넣어 다시 판정한 결과가 더 나쁘면, 즉 제외 때문에 판정이 좋아졌으면 판정은 그대로 둔다. 대신 품목에 검토 사유 `MIN_WALL_UNCERTAIN`을 붙인다. 가격은 계산한다(`canCalculate=true`, `autoQuoteAllowed=false`). 판정이 같으면 추가 검토하지 않는다
+- **옛 결과 대체 금지**: 견적과 파일 분석 응답은 BE의 현재 요청 분석기 버전(`ANALYZER_VERSION`)의 결과만 쓴다. 112가 v2로 바꿀 때 분석기 버전을 올리면 v1 결과는 완전해도 쓰지 않는다. 고객은 `reanalyze`로 다시 분석할 수 있다 ([ERD 3.6·3.12](./erd.md))
 
 ### 12.2 AI 모듈
 

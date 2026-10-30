@@ -6,7 +6,7 @@ import {
 } from './measurement-status.schema';
 
 type FeatureValue = number | string | null;
-type IssueCode =
+export type IssueCode =
   | 'INVALID_STATUS_JSON'
   | 'INVALID_MEASURED_VALUE'
   | 'STATE_VALUE_CONFLICT'
@@ -15,7 +15,7 @@ type IssueCode =
   | 'ABSENCE_EVIDENCE_INCOMPLETE'
   | 'UNAPPROVED_ABSENCE_PROFILE';
 export type FeatureMeasurementIssue = {
-  field: 'minFeatureMm';
+  field: 'minFeatureMm' | 'wallLocalMinMm';
   code: IssueCode;
   reasonCode: string | null;
 };

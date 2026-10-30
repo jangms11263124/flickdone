@@ -12,7 +12,14 @@ from analysis_worker.config import Settings, endpoint
 from analysis_worker.models import AnalysisRequest, WorkerError, analysis_key, uuid7
 from analysis_worker.pubsub import KakaoSubscription, Message
 from analysis_worker.results import artifact_path, validate_measurements
-from tests.fixtures import claim, measurement, message, payload
+from tests.fixtures import (
+    claim,
+    measurement,
+    measurement_v2,
+    message,
+    payload,
+    witness,
+)
 
 
 class RequestTests(unittest.TestCase):
@@ -149,6 +156,115 @@ class MeasurementTests(unittest.TestCase):
         self.assertEqual(validate_measurements(value)["repairStatus"], "FAILED")
         with self.assertRaises(WorkerError):
             validate_measurements(value | {"volumeMm3": 100})
+
+    def test_wall_local_v2_is_complete_even_when_not_probed(self):
+        excluded = {
+            "minimumMm": 0.2,
+            "reasonCode": "NON_OPPOSING_NORMAL",
+            "witness": witness() | {"hitFaceIds": [1, 2, 3]},
+        }
+        cases = [measurement_v2(), measurement_v2("NOT_RUN"), measurement_v2("FAILED")]
+        cases[0]["measurementStatus"]["wallLocalMinMm"]["excludedObservation"] = (
+            excluded
+        )
+        cases[1]["measurementStatus"]["wallLocalMinMm"]["excludedObservation"] = (
+            excluded
+        )
+        cases[2]["measurementStatus"]["wallLocalMinMm"].update(
+            method=None, reasonCode="FLOAT32_GEOMETRY_COLLAPSE"
+        )
+        for value in cases:
+            with self.subTest(
+                state=value["measurementStatus"]["wallLocalMinMm"]["state"]
+            ):
+                self.assertIs(validate_measurements(value), value)
+
+    def test_wall_local_v2_strict_contract(self):
+        def wall(v):
+            return v["measurementStatus"]["wallLocalMinMm"]
+
+        def excluded(**changes):
+            return lambda v: wall(v).update(
+                excludedObservation={
+                    "minimumMm": 0.2,
+                    "reasonCode": "NON_OPPOSING_NORMAL",
+                    "witness": witness(),
+                }
+                | changes
+            )
+
+        probed = [
+            lambda v: wall(v).pop("excludedObservation"),
+            lambda v: wall(v).update(extra=None),
+            lambda v: wall(v).update(state="MEASURED"),
+            lambda v: wall(v).update(reasonCode="LOCAL_WALL_FACE_LIMIT"),
+            lambda v: wall(v).update(witness=None),
+            lambda v: wall(v).update(method=""),
+            lambda v: wall(v)["witness"].update(hitFaceIds=[]),
+            lambda v: wall(v)["witness"].update(hitFaceIds=[1.0]),
+            lambda v: wall(v)["witness"].update(hitFaceIds=[-1]),
+            lambda v: wall(v)["witness"].update(hitFaceIds=[True]),
+            lambda v: wall(v)["witness"].update(sourceFaceId="12"),
+            lambda v: wall(v)["witness"].update(pointMm=[0, 0]),
+            lambda v: wall(v)["witness"].update(direction=[float("nan"), 0, 0]),
+            lambda v: wall(v)["witness"].update(hitPointMm=[0, 0, float("inf")]),
+            lambda v: wall(v)["witness"].update(normalDotRange=[-1, -0.5]),
+            excluded(witness=None),
+            excluded(reasonCode="OTHER"),
+            excluded(minimumMm=0),
+            excluded(minimumMm=float("inf")),
+            excluded(extra=1),
+            lambda v: v.update(wallLocalMinMm=None),
+            lambda v: v.update(wallLocalMinMm=0),
+            lambda v: v.update(wallLocalMinMm=float("nan")),
+            lambda v: v.update(wallLocalMinMm=True),
+            lambda v: v["measurementStatus"].pop("wallLocalMinMm"),
+            lambda v: v["measurementStatus"].update(schemaVersion=True),
+            lambda v: v["measurementStatus"].update(schemaVersion=3),
+        ]
+        not_run = [
+            lambda v: v.update(wallLocalMinMm=0.5),
+            lambda v: wall(v).update(witness=witness()),
+            lambda v: wall(v).update(reasonCode=None),
+            lambda v: wall(v).update(reasonCode="bad-code"),
+        ]
+        for state, mutations in (("PROBED", probed), ("NOT_RUN", not_run)):
+            for index, mutate in enumerate(mutations):
+                value = measurement_v2(state)
+                mutate(value)
+                with (
+                    self.subTest(state=state, case=index),
+                    self.assertRaises(WorkerError),
+                ):
+                    validate_measurements(value)
+        missing = measurement_v2()
+        missing.pop("wallLocalMinMm")
+        with self.assertRaises(WorkerError) as error:
+            validate_measurements(missing)
+        self.assertEqual(error.exception.code, "INCOMPLETE_MEASUREMENTS")
+
+    def test_v1_cannot_carry_wall_local_value(self):
+        validate_measurements(measurement() | {"wallLocalMinMm": None})
+        for value in (
+            measurement() | {"wallLocalMinMm": 0.5},
+            measurement_v2()
+            | {"measurementStatus": measurement()["measurementStatus"]},
+        ):
+            with self.assertRaises(WorkerError):
+                validate_measurements(value)
+
+    def test_repair_failure_with_v2_status(self):
+        value = measurement_v2("NOT_RUN") | {
+            "repairStatus": "FAILED",
+            "volumeMm3": None,
+            "wallThicknessP01Mm": None,
+            "orientations": None,
+        }
+        value["measurementStatus"]["wallLocalMinMm"]["reasonCode"] = "REPAIR_FAILED"
+        self.assertEqual(validate_measurements(value)["repairStatus"], "FAILED")
+        value["wallLocalMinMm"] = 0.5
+        with self.assertRaises(WorkerError):
+            validate_measurements(value)
 
     def test_artifact_path_rejects_escape(self):
         with tempfile.TemporaryDirectory() as temp:

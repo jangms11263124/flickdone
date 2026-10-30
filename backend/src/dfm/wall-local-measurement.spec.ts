@@ -1,0 +1,279 @@
+import { dfmAnalysis, dfmInput } from '../../test/support/dfm.fixture';
+import {
+  featureStatus,
+  wallStatus,
+} from '../../test/support/dfm-measurement-status.fixture';
+import { samplePricingPolicy } from '../../test/support/pricing-policy.sample';
+import type { DfmMeasurements } from './dfm.schema';
+import { evaluateDfm } from './evaluate-dfm';
+
+function run(
+  measurementStatus: unknown,
+  wallLocalMinMm: DfmMeasurements['wallLocalMinMm'],
+  patch: Partial<DfmMeasurements> = {},
+  materialCode = 'STD_GREY',
+) {
+  return evaluateDfm(samplePricingPolicy, {
+    ...dfmInput({
+      ...dfmAnalysis(),
+      ...patch,
+      measurementStatus,
+      wallLocalMinMm,
+    }),
+    materialCode,
+  });
+}
+const minWall = (result: ReturnType<typeof run>) =>
+  result.checks.find((c) => c.ruleCode === 'MIN_WALL');
+
+/** 측정 상태 v2 국소 벽 두께 (108 BE 회신). P01 1.2mm, 기준 FAIL 0.4 · STD_GREY WARN 0.6 · HIGH_TEMP WARN 0.8 */
+describe('MIN_WALL v2: min(P01, 인정 국소값)', () => {
+  it.each([
+    [0.3, 'FAIL', 0.3],
+    ['0.39999', 'FAIL', 0.39999],
+    [0.5, 'WARN', 0.5],
+    [1, 'PASS', 1],
+    [2, 'PASS', 1.2],
+  ] as const)('국소 %s → %s (판정값 %s)', (local, verdict, measured) => {
+    const result = run(wallStatus('PROBED'), local);
+    expect(minWall(result)).toMatchObject({ verdict, measured });
+    expect(result).toMatchObject({ complete: true, measurementIssues: [] });
+    expect(result.reviewReasons).toEqual(
+      verdict === 'FAIL' ? ['DFM_FAIL'] : [],
+    );
+  });
+
+  it('재질을 바꾸면 재질 기준으로 다시 판정한다', () => {
+    expect(minWall(run(wallStatus('PROBED'), 0.7))?.verdict).toBe('PASS');
+    expect(
+      minWall(run(wallStatus('PROBED'), 0.7, {}, 'HIGH_TEMP'))?.verdict,
+    ).toBe('WARN');
+  });
+
+  it.each([
+    ['NOT_RUN', 'MEASUREMENT_NOT_RUN', 'LOCAL_WALL_FACE_LIMIT'],
+    ['FAILED', 'MEASUREMENT_FAILED', 'FLOAT32_GEOMETRY_COLLAPSE'],
+  ] as const)(
+    '국소 %s면 P01로 완료 판정을 대신하지 않는다',
+    (state, code, reasonCode) => {
+      const result = run(wallStatus(state), null);
+      expect(minWall(result)).toBeUndefined();
+      expect(result).toMatchObject({
+        complete: false,
+        verdict: null,
+        autoQuoteAllowed: false,
+        geometry: null,
+        reviewReasons: ['ANALYSIS_FAILED'],
+        measurementIssues: [{ field: 'wallLocalMinMm', code, reasonCode }],
+      });
+      expect(result.incompleteMeasurements).toContain(
+        `measurementStatus.wallLocalMinMm.${code}`,
+      );
+    },
+  );
+
+  it('국소 미완료여도 P01에서 확인한 FAIL은 남긴다', () => {
+    const result = run(wallStatus('NOT_RUN'), null, {
+      wallThicknessP01Mm: 0.3,
+    });
+    expect(minWall(result)).toMatchObject({ verdict: 'FAIL', measured: 0.3 });
+    expect(result).toMatchObject({
+      verdict: 'FAIL',
+      complete: false,
+      reviewReasons: ['ANALYSIS_FAILED', 'DFM_FAIL'],
+    });
+  });
+
+  it('P01이 없으면 국소값만으로 완료하지 않고 FAIL만 남긴다', () => {
+    const missing = { wallThicknessP01Mm: null };
+    expect(minWall(run(wallStatus('PROBED'), 1, missing))).toBeUndefined();
+    expect(minWall(run(wallStatus('PROBED'), 0.3, missing))?.verdict).toBe(
+      'FAIL',
+    );
+  });
+});
+
+describe('제외 관측 때문에 판정이 좋아지면 MIN_WALL_UNCERTAIN', () => {
+  it.each([
+    [1, 0.3, 'PASS'], // 제외 포함 FAIL → PASS
+    [1, 0.5, 'PASS'], // 제외 포함 WARN → PASS
+    [0.5, 0.3, 'WARN'], // 제외 포함 FAIL → WARN
+  ] as const)(
+    '국소 %s · 제외 %s → 판정 %s 유지 + 검토',
+    (local, excluded, verdict) => {
+      const result = run(wallStatus('PROBED', excluded), local);
+      expect(minWall(result)?.verdict).toBe(verdict);
+      expect(result).toMatchObject({
+        complete: true,
+        canCalculate: true,
+        autoQuoteAllowed: false,
+        reviewReasons: ['MIN_WALL_UNCERTAIN'],
+      });
+    },
+  );
+
+  it.each([
+    [1, 0.9], // 같은 PASS
+    [0.5, 0.45], // 같은 WARN
+    [0.3, 0.1], // 이미 FAIL
+  ])(
+    '국소 %s · 제외 %s처럼 판정이 같으면 추가 검토하지 않는다',
+    (local, excluded) => {
+      const result = run(wallStatus('PROBED', excluded), local);
+      expect(result.reviewReasons).not.toContain('MIN_WALL_UNCERTAIN');
+    },
+  );
+
+  it('국소 미완료의 제외 관측은 저장만 하고 판정에 쓰지 않는다', () => {
+    const result = run(wallStatus('NOT_RUN', 0.1), null);
+    expect(result.reviewReasons).toEqual(['ANALYSIS_FAILED']);
+  });
+
+  it('P01이 국소값보다 작으면 min(P01, 국소값)과 비교한다', () => {
+    const p01 = { wallThicknessP01Mm: 0.5 }; // WARN
+    expect(
+      run(wallStatus('PROBED', 0.3), 1, p01).reviewReasons, // 제외 포함 FAIL
+    ).toEqual(['MIN_WALL_UNCERTAIN']);
+    expect(
+      run(wallStatus('PROBED', 0.45), 1, p01).reviewReasons, // 제외 포함도 WARN
+    ).toEqual([]);
+  });
+});
+
+describe('국소 값과 상태가 맞지 않으면 미완료', () => {
+  it.each([
+    ['PROBED에 값 없음', wallStatus('PROBED'), null, 'INVALID_MEASURED_VALUE'],
+    ['PROBED에 0', wallStatus('PROBED'), 0, 'INVALID_MEASURED_VALUE'],
+    [
+      'PROBED에 음수 문자열',
+      wallStatus('PROBED'),
+      '-1',
+      'INVALID_MEASURED_VALUE',
+    ],
+    ['NOT_RUN에 잔여 값', wallStatus('NOT_RUN'), 0.5, 'STATE_VALUE_CONFLICT'],
+    [
+      'v1 상태에 국소 값',
+      featureStatus('MEASURED'),
+      0.5,
+      'STATE_VALUE_CONFLICT',
+    ],
+    ['상태 없는 행에 국소 값', null, 0.5, 'STATE_VALUE_CONFLICT'],
+  ] as const)('%s', (_, status, local, code) => {
+    expect(run(status, local)).toMatchObject({
+      complete: false,
+      autoQuoteAllowed: false,
+      measurementIssues: [{ field: 'wallLocalMinMm', code }],
+    });
+  });
+
+  it.each([undefined, null])(
+    'v1·상태 없는 기존 행(국소 값 %s)은 P01만으로 판정한다',
+    (local) => {
+      for (const status of [featureStatus('MEASURED'), null]) {
+        const result = run(status, local, { wallThicknessP01Mm: 0.5 });
+        expect(minWall(result)).toMatchObject({
+          verdict: 'WARN',
+          measured: 0.5,
+        });
+        expect(result.complete).toBe(true);
+      }
+    },
+  );
+
+  it('상태 JSON이 잘못되면 v2 미측정일 수 있어 P01 PASS로 판정하지 않고 FAIL만 남긴다', () => {
+    expect(minWall(run({ schemaVersion: 2 }, null))).toBeUndefined();
+    expect(
+      minWall(run({ schemaVersion: 2 }, null, { wallThicknessP01Mm: 0.3 }))
+        ?.verdict,
+    ).toBe('FAIL');
+  });
+});
+
+describe('v2 상태 JSON strict 형식', () => {
+  const probed = () => {
+    const status = wallStatus('PROBED', 0.2);
+    if (status.schemaVersion !== 2) throw new Error('fixture');
+    return status;
+  };
+  it.each([
+    [
+      'excludedObservation 키 없음',
+      (s: ReturnType<typeof probed>) => {
+        delete (s.wallLocalMinMm as Partial<typeof s.wallLocalMinMm>)
+          .excludedObservation;
+      },
+    ],
+    [
+      '정의되지 않은 키',
+      (s: ReturnType<typeof probed>) => {
+        Object.assign(s.wallLocalMinMm, { normalDotRange: [-1, -0.5] });
+      },
+    ],
+    [
+      'hitFaceIds 빈 배열',
+      (s: ReturnType<typeof probed>) => {
+        if (s.wallLocalMinMm.state === 'PROBED')
+          s.wallLocalMinMm.witness.hitFaceIds = [];
+      },
+    ],
+    [
+      '면 번호 실수',
+      (s: ReturnType<typeof probed>) => {
+        if (s.wallLocalMinMm.state === 'PROBED')
+          s.wallLocalMinMm.witness.sourceFaceId = 1.5;
+      },
+    ],
+    [
+      '좌표 2개',
+      (s: ReturnType<typeof probed>) => {
+        if (s.wallLocalMinMm.state === 'PROBED')
+          Object.assign(s.wallLocalMinMm.witness, { pointMm: [0, 0] });
+      },
+    ],
+    [
+      '제외 사유가 다름',
+      (s: ReturnType<typeof probed>) => {
+        Object.assign(s.wallLocalMinMm.excludedObservation!, {
+          reasonCode: 'OTHER',
+        });
+      },
+    ],
+    [
+      '제외 최솟값 0',
+      (s: ReturnType<typeof probed>) => {
+        s.wallLocalMinMm.excludedObservation!.minimumMm = 0;
+      },
+    ],
+    [
+      '국소 상태 누락',
+      (s: ReturnType<typeof probed>) => {
+        delete (s as Partial<typeof s>).wallLocalMinMm;
+      },
+    ],
+  ])('%s → INVALID_STATUS_JSON', (_, mutate) => {
+    const status = probed();
+    mutate(status);
+    expect(run(status, 1)).toMatchObject({
+      complete: false,
+      measurementIssues: [
+        { field: 'minFeatureMm', code: 'INVALID_STATUS_JSON' },
+      ],
+    });
+  });
+
+  it('여러 도착 면 후보와 숫자가 든 사유 코드를 받는다', () => {
+    const status = wallStatus('FAILED');
+    const result = run(status, null);
+    expect(result.measurementIssues).toEqual([
+      {
+        field: 'wallLocalMinMm',
+        code: 'MEASUREMENT_FAILED',
+        reasonCode: 'FLOAT32_GEOMETRY_COLLAPSE',
+      },
+    ]);
+    const many = probed();
+    if (many.wallLocalMinMm.state === 'PROBED')
+      many.wallLocalMinMm.witness.hitFaceIds = [1, 2, 3];
+    expect(run(many, 1).complete).toBe(true);
+  });
+});

@@ -3,7 +3,10 @@ import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 import { eq } from 'drizzle-orm';
 import request from 'supertest';
-import { enqueueAnalysis } from '../src/files/analysis-request';
+import {
+  ANALYZER_VERSION,
+  enqueueAnalysis,
+} from '../src/files/analysis-request';
 import { analysisResponseSchema } from '../src/files/files.schema';
 import * as s from '../src/db/schema';
 import { writePolicySnapshot } from '../src/db/seed/import-policy';
@@ -106,6 +109,12 @@ workerDescribe('163 로컬 Python 저장 → NestJS 분석 조회·DFM 견적', 
   it('Python 결과를 기존 분석 API로 읽고 실제 DFM·견적 계산에 사용한다', async () => {
     const f = await fixture();
     await runWorker(false);
+    // 운영처럼 워커와 BE 버전이 같은 상태로 맞춘다. 견적은 BE 현재 버전의 결과만 쓴다 (-208)
+    for (const table of [s.analysisJobs, s.meshAnalyses])
+      await context.db
+        .update(table)
+        .set({ analyzerVersion: ANALYZER_VERSION })
+        .where(eq(table.analyzerVersion, 'worker-test-1'));
     const response = await request(context.app.getHttpServer())
       .get(`/api/v1/files/${f.file.publicId}/analysis`)
       .set('Authorization', f.customer.authorization)

@@ -92,6 +92,13 @@
       "when": 1793322726306,
       "tag": "0012_drop_users_company_name",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1793347182541,
+      "tag": "0013_mesh_wall_local_min",
+      "breakpoints": true
     }
   ]
 }

@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import request from 'supertest';
 import * as s from '../../src/db/schema';
 import { quoteResponseSchema } from '../../src/ai/quote-intake.schema';
+import { ANALYZER_VERSION } from '../../src/files/analysis-request';
 import {
   finalizedQuoteSchema,
   estimateResponseSchema,
@@ -91,7 +92,7 @@ export async function measured(
     .values({
       id: randomUUID(),
       analysisKey: randomUUID(),
-      analyzerVersion: 'fixture-v1',
+      analyzerVersion: ANALYZER_VERSION, // 견적은 현재 분석기 버전의 결과만 쓴다
       settingsHash: 'settings-1',
       unit: 'MM',
       measuredTarget: geometry.measuredTarget,
