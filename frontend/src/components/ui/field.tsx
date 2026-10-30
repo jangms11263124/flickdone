@@ -98,6 +98,11 @@ function useFieldControl<P extends ControlProps>(props: P): P {
   };
 }
 
+/** Field 안이면 입력 id, 밖이면 undefined. 입력 옆 버튼을 aria-controls로 입력에 이을 때 쓴다 */
+function useFieldControlId(): string | undefined {
+  return React.useContext(FieldContext)?.id;
+}
+
 /** 입력에 직접 준 id. label과 입력이 같은 id를 쓰도록 Field가 먼저 읽는다 */
 function childId(children: React.ReactNode): string | undefined {
   if (!React.isValidElement<{ id?: unknown }>(children)) return undefined;
@@ -113,4 +118,4 @@ function joinIds(...ids: (string | undefined)[]): string | undefined {
 const controlClassName =
   'min-h-12 w-full min-w-0 rounded-field border border-input bg-background px-3.5 py-3 text-body text-foreground transition-colors placeholder:text-muted-foreground aria-invalid:border-danger aria-invalid:inset-ring aria-invalid:inset-ring-danger disabled:cursor-not-allowed disabled:bg-disabled disabled:text-disabled-text [&[readonly]]:bg-secondary';
 
-export { Field, controlClassName, useFieldControl };
+export { Field, controlClassName, useFieldControl, useFieldControlId };

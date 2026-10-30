@@ -7,26 +7,55 @@ import { PasswordInput } from './password-input';
 afterEach(cleanup);
 
 describe('PasswordInput', () => {
-  it('보기 버튼으로 입력한 값을 보였다 숨기고, 켜짐은 aria-pressed로 알린다', () => {
+  it('버튼 이름은 누르면 할 일이다: 가려져 있으면 보기, 보이면 숨기기', () => {
     render(
       <Field label="비밀번호" error="비밀번호를 입력해주세요">
         <PasswordInput name="password" />
       </Field>,
     );
     const input = screen.getByLabelText('비밀번호');
-    const toggle = screen.getByRole('button', { name: '비밀번호 보기' });
 
     expect(input.getAttribute('type')).toBe('password');
-    expect(toggle.getAttribute('aria-pressed')).toBe('false');
     // Field가 정한 오류 연결은 그대로 붙는다
     expect(input.getAttribute('aria-invalid')).toBe('true');
 
-    fireEvent.click(toggle);
+    fireEvent.click(screen.getByRole('button', { name: '비밀번호 보기' }));
     expect(input.getAttribute('type')).toBe('text');
-    expect(toggle.getAttribute('aria-pressed')).toBe('true');
 
-    fireEvent.click(toggle);
+    const hide = screen.getByRole('button', { name: '비밀번호 숨기기' });
+    // 이름이 상태를 알려 주므로 켜짐 표시는 두지 않는다
+    expect(hide.hasAttribute('aria-pressed')).toBe(false);
+    fireEvent.click(hide);
     expect(input.getAttribute('type')).toBe('password');
+  });
+
+  it('한 화면의 두 칸은 버튼 이름으로 구분하고, 버튼이 바꾸는 입력을 잇는다', () => {
+    render(
+      <>
+        <Field label="비밀번호">
+          <PasswordInput name="password" />
+        </Field>
+        <Field label="비밀번호 확인">
+          <PasswordInput
+            name="passwordConfirm"
+            toggleName="다시 입력한 비밀번호"
+          />
+        </Field>
+      </>,
+    );
+    const confirmToggle = screen.getByRole('button', {
+      name: '다시 입력한 비밀번호 보기',
+    });
+    const confirmInput = document.querySelector('input[name=passwordConfirm]');
+
+    expect(screen.getByRole('button', { name: '비밀번호 보기' })).toBeTruthy();
+    expect(confirmToggle.getAttribute('aria-controls')).toBe(confirmInput?.id);
+
+    fireEvent.click(confirmToggle);
+    expect(confirmInput?.getAttribute('type')).toBe('text');
+    expect(
+      document.querySelector('input[name=password]')?.getAttribute('type'),
+    ).toBe('password');
   });
 
   it('보이는 채로 폼을 제출하면 다시 숨겨 브라우저가 비밀번호 칸으로 알아보게 한다', () => {
