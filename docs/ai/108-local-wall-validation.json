@@ -1,0 +1,1412 @@
+{
+  "issue": "S15P31D110-108",
+  "mr": 97,
+  "runAt": "2026-10-29T05:51:34.861966+00:00",
+  "branch": "feature/108-wall-thickness-measurement",
+  "baseCommit": "9b744d4",
+  "analyzerVersion": "wall-0.2.0",
+  "changesCommitted": false,
+  "scope": {
+    "userSelected": "AI implementation and contract proposal only",
+    "backendChanged": false,
+    "workerChanged": false,
+    "sharedApiContractChanged": false,
+    "databaseChanged": false,
+    "completeP1Resolved": false,
+    "manufacturingAccuracyVerified": false,
+    "globalCoverageVerified": false,
+    "holdoutCases": 0,
+    "backendAgreement": false
+  },
+  "sourceSha256": {
+    "AI/mesh_measurement/mesh_measurement/__init__.py": "57e260c0fa5a7e094e32b29d502f9fce5e178ea8c131b50ff5f6791421622c75",
+    "AI/mesh_measurement/mesh_measurement/__main__.py": "18914491036a137288d1d9d9d2fbcc68cc31a05f1641dd79aa2212f5f1be0355",
+    "AI/mesh_measurement/mesh_measurement/dataset_evaluation.py": "124d5616897cd37f9299d75be4370111dc7a62e150c662e23b7739a2d9479703",
+    "AI/mesh_measurement/mesh_measurement/inspect_cli.py": "100fecc59012e839334341596d9cee075afe357b5094b332ad56a87f6941e1b8",
+    "AI/mesh_measurement/mesh_measurement/inspection.py": "05631ca5af7201d252c903b722b351a2ec93a68d66a15a786da942adb624407a",
+    "AI/mesh_measurement/mesh_measurement/inspection_settings.py": "d21797f6f1ec868866d07fa809bdab99045e66d44656056dc5314fca3d8ab858",
+    "AI/mesh_measurement/mesh_measurement/local_wall.py": "757899f11c5cf20f5d48a8343b0f2ecb18508fd6d4d65e01f7f31e58b8ae3d61",
+    "AI/mesh_measurement/mesh_measurement/measurement.py": "0bcf3c65b01a73b57a923188e9c6694cdacfb1fbe65dbc811018f6d007113673",
+    "AI/mesh_measurement/mesh_measurement/mesh_diagnostics.py": "1265882de55cf365af551b323daac4b5b5d6c9696e4fae9b966155c382d9f54a",
+    "AI/mesh_measurement/mesh_measurement/mesh_repair.py": "04c1bb9802a26f71c78dc26c6b6385bb643888f73e069e71797b017a46efe589",
+    "AI/mesh_measurement/mesh_measurement/obj_polygons.py": "3c10e781188711c6a7cab205f11cc7858e369e3f3511a9b2f1d01de44d961f1b",
+    "AI/mesh_measurement/mesh_measurement/orientations.py": "c5b55b4f6da8c37f93c5af3c8511e43b239933f1344e97a97d4d3b0debde0187",
+    "AI/mesh_measurement/mesh_measurement/output_files.py": "bebb910fda10197220f66cc3675f4b4248edb779cacde2908638e43e8c2c64c8",
+    "AI/mesh_measurement/mesh_measurement/surface_samples.py": "515ce4fbddebbcb2a35fec892d72decf1a76042e13b1f264d902f7bdb01fc31c",
+    "AI/mesh_measurement/mesh_measurement/wall_analysis.py": "f9a01d8b85068bc81cc42565eac7ace085136832bbe4635524ca8f8279c35443",
+    "AI/mesh_measurement/mesh_measurement/wall_cli.py": "3805f4c989ffbc69adcc82069e713811302f2b3bbc93b43be7888732ceeded8e",
+    "AI/mesh_measurement/mesh_measurement/wall_rays.py": "5f281df58da77a92853a3bf906345b7fbc75543b34ac8875012f7de09afcf441",
+    "AI/mesh_measurement/mesh_measurement/wall_settings.py": "27f46343d98c8650e8e05784501bc07fd6f6932aab09942c1948ffb68937765c",
+    "AI/mesh_measurement/mesh_measurement/wall_thickness.py": "cb30ece74adfbf41aae5be8cfa45cdf7c5e8640f9b92e045c7166a33893d78d7",
+    "AI/mesh_measurement/tools/evaluate_local_wall.py": "b2157f412abe0ec66241327083ce15d817fae381774b5abe5c63d064eed1e2b1",
+    "AI/mesh_measurement/tools/evaluate_wall.py": "8e4d917728472c5b08ba716fef8c487f3fd1f52d080c72f132427017b89842ac",
+    "AI/mesh_measurement/tests/test_local_wall.py": "687abd5cffaef7a640dffe860324346c213ded459171ee6c03b55ce83d12d0df",
+    "AI/mesh_measurement/tests/test_local_wall_evaluation.py": "58df319e629cadf4be2450f411778120a28b36e584468c53d12d563563553774",
+    "AI/mesh_measurement/tests/test_wall_worker.py": "45e296d321fe7ab57d73f06b4fc8702718dab823b660fca61c44d149c63a569e"
+  },
+  "p01AlgorithmFilesUnchanged": {
+    "AI/mesh_measurement/mesh_measurement/surface_samples.py": true,
+    "AI/mesh_measurement/mesh_measurement/wall_thickness.py": true,
+    "AI/mesh_measurement/mesh_measurement/wall_rays.py": true
+  },
+  "priorEvidencePreserved": {
+    "docs/ai/108-wall-validation.json": "9781528f206d038d7c304966dbcd432f86561d566985c27c4256223092a40b32",
+    "docs/ai/108-wall-resume-validation.json": "80258dafe7f5248195579ca791791dd994ec04c0320e7bfad7617e220b4a87b4",
+    "docs/ai/108-wall-current-validation.json": "4162039e671a667b77e9c015602209b126a89b20e946caf5e2b57badba652ff4"
+  },
+  "checks": {
+    "windowsTests": 129,
+    "linuxTests": 129,
+    "logSha256": {
+      "tmp/108-p1-windows-tests.log": "f70e328812cd70ced1857adb88350731ce9e84c41dfd3b396e48c608367b09f9",
+      "tmp/108-p1-linux-tests.log": "ab0f9c62501f9d1467d9bf6eb3dffe5a16a1bf7e1ee7dd792e336ff6bb5073e1"
+    },
+    "ruff": "passed",
+    "format": "passed",
+    "compileall": "passed",
+    "pipCheck": "passed",
+    "selectedC901": "passed; not Sonar cognitive complexity"
+  },
+  "synthetic": {
+    "suite": "local-wall-analytic-v1",
+    "analyzerVersion": "wall-0.2.0",
+    "planned": 19,
+    "executed": 19,
+    "unexecuted": 0,
+    "testPassed": 19,
+    "completion": "COMPLETE",
+    "testAgreementRate": 1.0,
+    "absoluteToleranceMm": 1e-8,
+    "toleranceTeamApproved": false,
+    "scope": "Known synthetic values and unknown handling; no BE or manufacturing verdict",
+    "holdoutCases": 0,
+    "manufacturingAccuracyVerified": false,
+    "backendContractImplemented": false,
+    "results": [
+      {
+        "case": "step-0.01-seed-0",
+        "expectedLocalMm": 0.3,
+        "minimumObservedMm": 0.3,
+        "p01Mm": 1.0,
+        "areaSampleMinMm": 0.3,
+        "localInspection": {
+          "state": "PROBED",
+          "method": "all-faces-seven-interior-normal-rays-f64-v1",
+          "measuredTarget": "ORIGINAL",
+          "faceIdSpace": "SELECTED_NORMALIZED_MM_MESH",
+          "reasonCode": null,
+          "allFaceProbesCompleted": true,
+          "globalCoverageVerified": false,
+          "faceCount": 20,
+          "probeCount": 140,
+          "minimumObservedMm": 0.3,
+          "numericResolutionEstimateMm": 3.814697265625e-5,
+          "witness": {
+            "sourceFaceId": 16,
+            "pointMm": [0.003333333333333333, -3.333333333333333, 0.3],
+            "direction": [-0.0, -0.0, -1.0],
+            "hitPointMm": [0.003333333333333333, -3.333333333333333, 0.0]
+          }
+        },
+        "wallSafetyComplete": false,
+        "quoteReady": false,
+        "testPassed": true
+      },
+      {
+        "case": "step-0.01-seed-17",
+        "expectedLocalMm": 0.3,
+        "minimumObservedMm": 0.3,
+        "p01Mm": 1.0,
+        "areaSampleMinMm": 0.3,
+        "localInspection": {
+          "state": "PROBED",
+          "method": "all-faces-seven-interior-normal-rays-f64-v1",
+          "measuredTarget": "ORIGINAL",
+          "faceIdSpace": "SELECTED_NORMALIZED_MM_MESH",
+          "reasonCode": null,
+          "allFaceProbesCompleted": true,
+          "globalCoverageVerified": false,
+          "faceCount": 20,
+          "probeCount": 140,
+          "minimumObservedMm": 0.3,
+          "numericResolutionEstimateMm": 3.814697265625e-5,
+          "witness": {
+            "sourceFaceId": 16,
+            "pointMm": [0.003333333333333333, -3.333333333333333, 0.3],
+            "direction": [-0.0, -0.0, -1.0],
+            "hitPointMm": [0.003333333333333333, -3.333333333333333, 0.0]
+          }
+        },
+        "wallSafetyComplete": false,
+        "quoteReady": false,
+        "testPassed": true
+      },
+      {
+        "case": "step-0.001-seed-0",
+        "expectedLocalMm": 0.3,
+        "minimumObservedMm": 0.3,
+        "p01Mm": 1.0,
+        "areaSampleMinMm": 1.0,
+        "localInspection": {
+          "state": "PROBED",
+          "method": "all-faces-seven-interior-normal-rays-f64-v1",
+          "measuredTarget": "ORIGINAL",
+          "faceIdSpace": "SELECTED_NORMALIZED_MM_MESH",
+          "reasonCode": null,
+          "allFaceProbesCompleted": true,
+          "globalCoverageVerified": false,
+          "faceCount": 20,
+          "probeCount": 140,
+          "minimumObservedMm": 0.3,
+          "numericResolutionEstimateMm": 3.814697265625e-5,
+          "witness": {
+            "sourceFaceId": 16,
+            "pointMm": [0.0003333333333333333, -3.333333333333333, 0.3],
+            "direction": [-0.0, -0.0, -1.0],
+            "hitPointMm": [0.0003333333333333333, -3.333333333333333, 0.0]
+          }
+        },
+        "wallSafetyComplete": false,
+        "quoteReady": false,
+        "testPassed": true
+      },
+      {
+        "case": "step-0.001-seed-17",
+        "expectedLocalMm": 0.3,
+        "minimumObservedMm": 0.3,
+        "p01Mm": 1.0,
+        "areaSampleMinMm": 1.0,
+        "localInspection": {
+          "state": "PROBED",
+          "method": "all-faces-seven-interior-normal-rays-f64-v1",
+          "measuredTarget": "ORIGINAL",
+          "faceIdSpace": "SELECTED_NORMALIZED_MM_MESH",
+          "reasonCode": null,
+          "allFaceProbesCompleted": true,
+          "globalCoverageVerified": false,
+          "faceCount": 20,
+          "probeCount": 140,
+          "minimumObservedMm": 0.3,
+          "numericResolutionEstimateMm": 3.814697265625e-5,
+          "witness": {
+            "sourceFaceId": 16,
+            "pointMm": [0.0003333333333333333, -3.333333333333333, 0.3],
+            "direction": [-0.0, -0.0, -1.0],
+            "hitPointMm": [0.0003333333333333333, -3.333333333333333, 0.0]
+          }
+        },
+        "wallSafetyComplete": false,
+        "quoteReady": false,
+        "testPassed": true
+      },
+      {
+        "case": "step-0.0001-seed-0",
+        "expectedLocalMm": 0.3,
+        "minimumObservedMm": 0.3,
+        "p01Mm": 1.0,
+        "areaSampleMinMm": 1.0,
+        "localInspection": {
+          "state": "PROBED",
+          "method": "all-faces-seven-interior-normal-rays-f64-v1",
+          "measuredTarget": "ORIGINAL",
+          "faceIdSpace": "SELECTED_NORMALIZED_MM_MESH",
+          "reasonCode": null,
+          "allFaceProbesCompleted": true,
+          "globalCoverageVerified": false,
+          "faceCount": 20,
+          "probeCount": 140,
+          "minimumObservedMm": 0.3,
+          "numericResolutionEstimateMm": 3.814697265625e-5,
+          "witness": {
+            "sourceFaceId": 16,
+            "pointMm": [3.3333333333333335e-5, -3.333333333333333, 0.3],
+            "direction": [-0.0, -0.0, -1.0],
+            "hitPointMm": [3.3333333333333335e-5, -3.333333333333333, 0.0]
+          }
+        },
+        "wallSafetyComplete": false,
+        "quoteReady": false,
+        "testPassed": true
+      },
+      {
+        "case": "step-0.0001-seed-17",
+        "expectedLocalMm": 0.3,
+        "minimumObservedMm": 0.3,
+        "p01Mm": 1.0,
+        "areaSampleMinMm": 1.0,
+        "localInspection": {
+          "state": "PROBED",
+          "method": "all-faces-seven-interior-normal-rays-f64-v1",
+          "measuredTarget": "ORIGINAL",
+          "faceIdSpace": "SELECTED_NORMALIZED_MM_MESH",
+          "reasonCode": null,
+          "allFaceProbesCompleted": true,
+          "globalCoverageVerified": false,
+          "faceCount": 20,
+          "probeCount": 140,
+          "minimumObservedMm": 0.3,
+          "numericResolutionEstimateMm": 3.814697265625e-5,
+          "witness": {
+            "sourceFaceId": 16,
+            "pointMm": [3.3333333333333335e-5, -3.333333333333333, 0.3],
+            "direction": [-0.0, -0.0, -1.0],
+            "hitPointMm": [3.3333333333333335e-5, -3.333333333333333, 0.0]
+          }
+        },
+        "wallSafetyComplete": false,
+        "quoteReady": false,
+        "testPassed": true
+      },
+      {
+        "case": "plate-0.399",
+        "expectedLocalMm": 0.399,
+        "minimumObservedMm": 0.399,
+        "p01Mm": 0.399,
+        "areaSampleMinMm": 0.399,
+        "localInspection": {
+          "state": "PROBED",
+          "method": "all-faces-seven-interior-normal-rays-f64-v1",
+          "measuredTarget": "ORIGINAL",
+          "faceIdSpace": "SELECTED_NORMALIZED_MM_MESH",
+          "reasonCode": null,
+          "allFaceProbesCompleted": true,
+          "globalCoverageVerified": false,
+          "faceCount": 12,
+          "probeCount": 84,
+          "minimumObservedMm": 0.399,
+          "numericResolutionEstimateMm": 5.7220458984375e-5,
+          "witness": {
+            "sourceFaceId": 3,
+            "pointMm": [-3.333333333333333, -5.0, -0.1995],
+            "direction": [0.0, 0.0, 1.0],
+            "hitPointMm": [-3.333333333333333, -5.0, 0.1995]
+          }
+        },
+        "wallSafetyComplete": false,
+        "quoteReady": false,
+        "testPassed": true
+      },
+      {
+        "case": "plate-0.4",
+        "expectedLocalMm": 0.4,
+        "minimumObservedMm": 0.4,
+        "p01Mm": 0.4,
+        "areaSampleMinMm": 0.4,
+        "localInspection": {
+          "state": "PROBED",
+          "method": "all-faces-seven-interior-normal-rays-f64-v1",
+          "measuredTarget": "ORIGINAL",
+          "faceIdSpace": "SELECTED_NORMALIZED_MM_MESH",
+          "reasonCode": null,
+          "allFaceProbesCompleted": true,
+          "globalCoverageVerified": false,
+          "faceCount": 12,
+          "probeCount": 84,
+          "minimumObservedMm": 0.4,
+          "numericResolutionEstimateMm": 5.7220458984375e-5,
+          "witness": {
+            "sourceFaceId": 3,
+            "pointMm": [-3.333333333333333, -5.0, -0.2],
+            "direction": [0.0, 0.0, 1.0],
+            "hitPointMm": [-3.333333333333333, -5.0, 0.2]
+          }
+        },
+        "wallSafetyComplete": false,
+        "quoteReady": false,
+        "testPassed": true
+      },
+      {
+        "case": "plate-0.401",
+        "expectedLocalMm": 0.401,
+        "minimumObservedMm": 0.401,
+        "p01Mm": 0.401,
+        "areaSampleMinMm": 0.401,
+        "localInspection": {
+          "state": "PROBED",
+          "method": "all-faces-seven-interior-normal-rays-f64-v1",
+          "measuredTarget": "ORIGINAL",
+          "faceIdSpace": "SELECTED_NORMALIZED_MM_MESH",
+          "reasonCode": null,
+          "allFaceProbesCompleted": true,
+          "globalCoverageVerified": false,
+          "faceCount": 12,
+          "probeCount": 84,
+          "minimumObservedMm": 0.401,
+          "numericResolutionEstimateMm": 5.7220458984375e-5,
+          "witness": {
+            "sourceFaceId": 3,
+            "pointMm": [-3.333333333333333, -5.0, -0.2005],
+            "direction": [0.0, 0.0, 1.0],
+            "hitPointMm": [-3.333333333333333, -5.0, 0.2005]
+          }
+        },
+        "wallSafetyComplete": false,
+        "quoteReady": false,
+        "testPassed": true
+      },
+      {
+        "case": "plate-0.599",
+        "expectedLocalMm": 0.599,
+        "minimumObservedMm": 0.599,
+        "p01Mm": 0.599,
+        "areaSampleMinMm": 0.599,
+        "localInspection": {
+          "state": "PROBED",
+          "method": "all-faces-seven-interior-normal-rays-f64-v1",
+          "measuredTarget": "ORIGINAL",
+          "faceIdSpace": "SELECTED_NORMALIZED_MM_MESH",
+          "reasonCode": null,
+          "allFaceProbesCompleted": true,
+          "globalCoverageVerified": false,
+          "faceCount": 12,
+          "probeCount": 84,
+          "minimumObservedMm": 0.599,
+          "numericResolutionEstimateMm": 5.7220458984375e-5,
+          "witness": {
+            "sourceFaceId": 3,
+            "pointMm": [-3.333333333333333, -5.0, -0.2995],
+            "direction": [0.0, 0.0, 1.0],
+            "hitPointMm": [-3.333333333333333, -5.0, 0.2995]
+          }
+        },
+        "wallSafetyComplete": false,
+        "quoteReady": false,
+        "testPassed": true
+      },
+      {
+        "case": "plate-0.6",
+        "expectedLocalMm": 0.6,
+        "minimumObservedMm": 0.6,
+        "p01Mm": 0.6,
+        "areaSampleMinMm": 0.6,
+        "localInspection": {
+          "state": "PROBED",
+          "method": "all-faces-seven-interior-normal-rays-f64-v1",
+          "measuredTarget": "ORIGINAL",
+          "faceIdSpace": "SELECTED_NORMALIZED_MM_MESH",
+          "reasonCode": null,
+          "allFaceProbesCompleted": true,
+          "globalCoverageVerified": false,
+          "faceCount": 12,
+          "probeCount": 84,
+          "minimumObservedMm": 0.6,
+          "numericResolutionEstimateMm": 5.7220458984375e-5,
+          "witness": {
+            "sourceFaceId": 3,
+            "pointMm": [-3.333333333333333, -5.0, -0.3],
+            "direction": [0.0, 0.0, 1.0],
+            "hitPointMm": [-3.333333333333333, -5.0, 0.3]
+          }
+        },
+        "wallSafetyComplete": false,
+        "quoteReady": false,
+        "testPassed": true
+      },
+      {
+        "case": "plate-0.601",
+        "expectedLocalMm": 0.601,
+        "minimumObservedMm": 0.601,
+        "p01Mm": 0.601,
+        "areaSampleMinMm": 0.601,
+        "localInspection": {
+          "state": "PROBED",
+          "method": "all-faces-seven-interior-normal-rays-f64-v1",
+          "measuredTarget": "ORIGINAL",
+          "faceIdSpace": "SELECTED_NORMALIZED_MM_MESH",
+          "reasonCode": null,
+          "allFaceProbesCompleted": true,
+          "globalCoverageVerified": false,
+          "faceCount": 12,
+          "probeCount": 84,
+          "minimumObservedMm": 0.601,
+          "numericResolutionEstimateMm": 5.7220458984375e-5,
+          "witness": {
+            "sourceFaceId": 3,
+            "pointMm": [-3.333333333333333, -5.0, -0.3005],
+            "direction": [0.0, 0.0, 1.0],
+            "hitPointMm": [-3.333333333333333, -5.0, 0.3005]
+          }
+        },
+        "wallSafetyComplete": false,
+        "quoteReady": false,
+        "testPassed": true
+      },
+      {
+        "case": "transformed",
+        "expectedLocalMm": 0.3,
+        "minimumObservedMm": 0.29999999999997085,
+        "p01Mm": 0.9999999999999837,
+        "areaSampleMinMm": 0.2999999999999807,
+        "localInspection": {
+          "state": "PROBED",
+          "method": "all-faces-seven-interior-normal-rays-f64-v1",
+          "measuredTarget": "ORIGINAL",
+          "faceIdSpace": "SELECTED_NORMALIZED_MM_MESH",
+          "reasonCode": null,
+          "allFaceProbesCompleted": true,
+          "globalCoverageVerified": false,
+          "faceCount": 20,
+          "probeCount": 140,
+          "minimumObservedMm": 0.29999999999997085,
+          "numericResolutionEstimateMm": 4.78553629363887e-5,
+          "witness": {
+            "sourceFaceId": 16,
+            "pointMm": [
+              99.12966697287243, -296.8475856597692, 200.71127922666642
+            ],
+            "direction": [
+              -0.2077928619687236, 0.0676432232724916, -0.9758311948591082
+            ],
+            "hitPointMm": [
+              99.06732911428182, -296.82729269278747, 200.4185298682087
+            ]
+          }
+        },
+        "wallSafetyComplete": false,
+        "quoteReady": false,
+        "testPassed": true
+      },
+      {
+        "case": "subdivided",
+        "expectedLocalMm": 0.3,
+        "minimumObservedMm": 0.3,
+        "p01Mm": 1.0,
+        "areaSampleMinMm": 0.3,
+        "localInspection": {
+          "state": "PROBED",
+          "method": "all-faces-seven-interior-normal-rays-f64-v1",
+          "measuredTarget": "ORIGINAL",
+          "faceIdSpace": "SELECTED_NORMALIZED_MM_MESH",
+          "reasonCode": null,
+          "allFaceProbesCompleted": true,
+          "globalCoverageVerified": false,
+          "faceCount": 80,
+          "probeCount": 560,
+          "minimumObservedMm": 0.3,
+          "numericResolutionEstimateMm": 3.814697265625e-5,
+          "witness": {
+            "sourceFaceId": 64,
+            "pointMm": [0.006666666666666666, -6.666666666666666, 0.3],
+            "direction": [-0.0, -0.0, -1.0],
+            "hitPointMm": [0.006666666666666666, -6.666666666666666, 0.0]
+          }
+        },
+        "wallSafetyComplete": false,
+        "quoteReady": false,
+        "testPassed": true
+      },
+      {
+        "case": "reordered",
+        "expectedLocalMm": 0.3,
+        "minimumObservedMm": 0.3,
+        "p01Mm": 1.0,
+        "areaSampleMinMm": 0.3,
+        "localInspection": {
+          "state": "PROBED",
+          "method": "all-faces-seven-interior-normal-rays-f64-v1",
+          "measuredTarget": "ORIGINAL",
+          "faceIdSpace": "SELECTED_NORMALIZED_MM_MESH",
+          "reasonCode": null,
+          "allFaceProbesCompleted": true,
+          "globalCoverageVerified": false,
+          "faceCount": 20,
+          "probeCount": 140,
+          "minimumObservedMm": 0.3,
+          "numericResolutionEstimateMm": 3.814697265625e-5,
+          "witness": {
+            "sourceFaceId": 2,
+            "pointMm": [0.006666666666666666, 3.333333333333333, 0.3],
+            "direction": [-0.0, 0.0, -1.0],
+            "hitPointMm": [0.006666666666666666, 3.333333333333333, 0.0]
+          }
+        },
+        "wallSafetyComplete": false,
+        "quoteReady": false,
+        "testPassed": true
+      },
+      {
+        "case": "inch",
+        "expectedLocalMm": 0.3,
+        "minimumObservedMm": 0.3,
+        "p01Mm": 0.9999999999999999,
+        "areaSampleMinMm": 0.3,
+        "localInspection": {
+          "state": "PROBED",
+          "method": "all-faces-seven-interior-normal-rays-f64-v1",
+          "measuredTarget": "ORIGINAL",
+          "faceIdSpace": "SELECTED_NORMALIZED_MM_MESH",
+          "reasonCode": null,
+          "allFaceProbesCompleted": true,
+          "globalCoverageVerified": false,
+          "faceCount": 20,
+          "probeCount": 140,
+          "minimumObservedMm": 0.3,
+          "numericResolutionEstimateMm": 3.814697265625e-5,
+          "witness": {
+            "sourceFaceId": 16,
+            "pointMm": [0.0033333333333333327, -3.3333333333333326, 0.3],
+            "direction": [-0.0, -0.0, -1.0],
+            "hitPointMm": [0.0033333333333333327, -3.3333333333333326, 0.0]
+          }
+        },
+        "wallSafetyComplete": false,
+        "quoteReady": false,
+        "testPassed": true
+      },
+      {
+        "case": "budget",
+        "expectedLocalMm": null,
+        "minimumObservedMm": null,
+        "p01Mm": 1.0,
+        "areaSampleMinMm": 0.3,
+        "localInspection": {
+          "state": "NOT_RUN",
+          "method": "all-faces-seven-interior-normal-rays-f64-v1",
+          "measuredTarget": "ORIGINAL",
+          "faceIdSpace": "SELECTED_NORMALIZED_MM_MESH",
+          "reasonCode": "LOCAL_WALL_FACE_LIMIT",
+          "allFaceProbesCompleted": false,
+          "globalCoverageVerified": false,
+          "faceCount": 20,
+          "probeCount": 0,
+          "minimumObservedMm": null,
+          "numericResolutionEstimateMm": null,
+          "witness": null
+        },
+        "wallSafetyComplete": false,
+        "quoteReady": false,
+        "testPassed": true
+      },
+      {
+        "case": "multiple-shells",
+        "expectedLocalMm": null,
+        "minimumObservedMm": null,
+        "p01Mm": null,
+        "areaSampleMinMm": null,
+        "localInspection": {
+          "state": "NOT_RUN",
+          "method": "all-faces-seven-interior-normal-rays-f64-v1",
+          "measuredTarget": "ORIGINAL",
+          "faceIdSpace": "SELECTED_NORMALIZED_MM_MESH",
+          "reasonCode": "MULTIPLE_SHELLS_UNSUPPORTED",
+          "allFaceProbesCompleted": false,
+          "globalCoverageVerified": false,
+          "faceCount": 24,
+          "probeCount": 0,
+          "minimumObservedMm": null,
+          "numericResolutionEstimateMm": null,
+          "witness": null
+        },
+        "wallSafetyComplete": false,
+        "quoteReady": false,
+        "testPassed": true
+      },
+      {
+        "case": "numeric-range",
+        "expectedLocalMm": null,
+        "minimumObservedMm": null,
+        "p01Mm": null,
+        "areaSampleMinMm": null,
+        "localInspection": {
+          "state": "FAILED",
+          "method": "all-faces-seven-interior-normal-rays-f64-v1",
+          "measuredTarget": "ORIGINAL",
+          "faceIdSpace": "SELECTED_NORMALIZED_MM_MESH",
+          "reasonCode": "NUMERIC_RANGE_UNSUPPORTED",
+          "allFaceProbesCompleted": false,
+          "globalCoverageVerified": false,
+          "faceCount": 12,
+          "probeCount": 0,
+          "minimumObservedMm": null,
+          "numericResolutionEstimateMm": null,
+          "witness": null
+        },
+        "wallSafetyComplete": false,
+        "quoteReady": false,
+        "testPassed": true
+      }
+    ],
+    "sourceSha256": {
+      "__init__.py": "57e260c0fa5a7e094e32b29d502f9fce5e178ea8c131b50ff5f6791421622c75",
+      "__main__.py": "18914491036a137288d1d9d9d2fbcc68cc31a05f1641dd79aa2212f5f1be0355",
+      "dataset_evaluation.py": "124d5616897cd37f9299d75be4370111dc7a62e150c662e23b7739a2d9479703",
+      "inspect_cli.py": "100fecc59012e839334341596d9cee075afe357b5094b332ad56a87f6941e1b8",
+      "inspection.py": "05631ca5af7201d252c903b722b351a2ec93a68d66a15a786da942adb624407a",
+      "inspection_settings.py": "d21797f6f1ec868866d07fa809bdab99045e66d44656056dc5314fca3d8ab858",
+      "local_wall.py": "757899f11c5cf20f5d48a8343b0f2ecb18508fd6d4d65e01f7f31e58b8ae3d61",
+      "measurement.py": "0bcf3c65b01a73b57a923188e9c6694cdacfb1fbe65dbc811018f6d007113673",
+      "mesh_diagnostics.py": "1265882de55cf365af551b323daac4b5b5d6c9696e4fae9b966155c382d9f54a",
+      "mesh_repair.py": "04c1bb9802a26f71c78dc26c6b6385bb643888f73e069e71797b017a46efe589",
+      "obj_polygons.py": "3c10e781188711c6a7cab205f11cc7858e369e3f3511a9b2f1d01de44d961f1b",
+      "orientations.py": "c5b55b4f6da8c37f93c5af3c8511e43b239933f1344e97a97d4d3b0debde0187",
+      "output_files.py": "bebb910fda10197220f66cc3675f4b4248edb779cacde2908638e43e8c2c64c8",
+      "surface_samples.py": "515ce4fbddebbcb2a35fec892d72decf1a76042e13b1f264d902f7bdb01fc31c",
+      "wall_analysis.py": "f9a01d8b85068bc81cc42565eac7ace085136832bbe4635524ca8f8279c35443",
+      "wall_cli.py": "3805f4c989ffbc69adcc82069e713811302f2b3bbc93b43be7888732ceeded8e",
+      "wall_rays.py": "5f281df58da77a92853a3bf906345b7fbc75543b34ac8875012f7de09afcf441",
+      "wall_settings.py": "27f46343d98c8650e8e05784501bc07fd6f6932aab09942c1948ffb68937765c",
+      "wall_thickness.py": "cb30ece74adfbf41aae5be8cfa45cdf7c5e8640f9b92e045c7166a33893d78d7"
+    }
+  },
+  "linuxSynthetic": {
+    "planned": 19,
+    "executed": 19,
+    "testPassed": 19,
+    "statesAndValuesWithinToleranceMatchWindows": true,
+    "reportLogSha256": "6d809c6c008d972a0cc185aa37222cce954c5b1e1a99a52e30b4ef8718d74003"
+  },
+  "official": {
+    "originalP01CaseResultsIdentical": true,
+    "originalAnalytic45Identical": true,
+    "summary": {
+      "planned": 100,
+      "archiveSha256": "a0dc87cdac2c5e9723fa3c44324c65b4ccdc8561b37dbda92168092f9e840d4e",
+      "manifestSha256": "c77d834328fd3b9ea024906725552535bd9e82b203ab4552bf1f55775f94eb3f",
+      "referenceToleranceMm": 0.001,
+      "referenceToleranceTeamApproved": false,
+      "referenceMeaning": "design_min_wall_mm is a design reference, not an independent surface-P01 truth",
+      "executed": 100,
+      "unexecuted": 0,
+      "completion": "COMPLETE",
+      "measured": 96,
+      "states": {
+        "MEASURED": 96,
+        "NOT_RUN": 4
+      },
+      "reasonCounts": {
+        "MULTIPLE_SHELLS_UNSUPPORTED": 4
+      },
+      "referenceCases": 53,
+      "referenceMeasured": 49,
+      "referenceUnavailable": 4,
+      "nominalReferenceDifferent": 12,
+      "referencePassed": 37,
+      "referenceFailed": 16,
+      "referenceAgreementRate": 0.6981132075471698,
+      "globalDfmAccuracy": null,
+      "geometricProbeCases": 12,
+      "geometricProbePassed": 12,
+      "geometricProbeFailed": 0
+    },
+    "localStates": {
+      "PROBED": 93,
+      "FAILED": 3,
+      "NOT_RUN": 4
+    },
+    "localReasons": {
+      "RAY_REFINEMENT_OUTSIDE_TRIANGLE": 3,
+      "MULTIPLE_SHELLS_UNSUPPORTED": 4
+    },
+    "globalVerifiedCases": 0,
+    "reportSha256": "ba53cf4c51559acf95be407c76985beede8c0d15e52b909ad8c638d72851bac0",
+    "localResults": [
+      {
+        "file": "SHP-001_block.stl",
+        "p01Mm": 10.0,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 10.0
+      },
+      {
+        "file": "SHP-002_block.stl",
+        "p01Mm": 20.0,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 20.0
+      },
+      {
+        "file": "SHP-003_block.stl",
+        "p01Mm": 10.0,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 10.0
+      },
+      {
+        "file": "SHP-004_block.stl",
+        "p01Mm": 15.0,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 15.0
+      },
+      {
+        "file": "SHP-005_block.stl",
+        "p01Mm": 5.0,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 5.0
+      },
+      {
+        "file": "SHP-006_block.stl",
+        "p01Mm": 20.0,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 20.0
+      },
+      {
+        "file": "SHP-007_block.stl",
+        "p01Mm": 10.0,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 10.0
+      },
+      {
+        "file": "SHP-008_block.stl",
+        "p01Mm": 25.0,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 25.0
+      },
+      {
+        "file": "SHP-009_block.stl",
+        "p01Mm": 8.0,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 8.0
+      },
+      {
+        "file": "SHP-010_cylinder.stl",
+        "p01Mm": 4.993977217040631,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 4.993977217040631
+      },
+      {
+        "file": "SHP-011_cylinder.stl",
+        "p01Mm": 7.99036349489055,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 7.99036349489055
+      },
+      {
+        "file": "SHP-012_cylinder.stl",
+        "p01Mm": 9.987954434081262,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 9.987954434081262
+      },
+      {
+        "file": "SHP-013_cylinder.stl",
+        "p01Mm": 14.9819316654422,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 14.981931665442199
+      },
+      {
+        "file": "SHP-014_cylinder.stl",
+        "p01Mm": 19.975908868162524,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 19.975908868162524
+      },
+      {
+        "file": "SHP-015_cylinder.stl",
+        "p01Mm": 10.0,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 10.0
+      },
+      {
+        "file": "SHP-016_cylinder.stl",
+        "p01Mm": 39.951817736325054,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 39.95181773632505
+      },
+      {
+        "file": "SHP-017_cylinder.stl",
+        "p01Mm": 11.985545418988165,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 11.985545418988165
+      },
+      {
+        "file": "SHP-018_cylinder.stl",
+        "p01Mm": 25.0,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 25.0
+      },
+      {
+        "file": "SHP-019_sphere.stl",
+        "p01Mm": 9.985657386408937,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 9.984646844401743
+      },
+      {
+        "file": "SHP-020_sphere.stl",
+        "p01Mm": 19.971314772817873,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 19.969293688803486
+      },
+      {
+        "file": "SHP-021_sphere.stl",
+        "p01Mm": 29.95697116579068,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 29.95394174698911
+      },
+      {
+        "file": "SHP-022_sphere.stl",
+        "p01Mm": 49.928286623891324,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 49.92323663777584
+      },
+      {
+        "file": "SHP-023_sphere.stl",
+        "p01Mm": 2.8676991485369316,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 0.15807487147165195
+      },
+      {
+        "file": "SHP-024_mount_plate.stl",
+        "p01Mm": 3.0,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 3.0
+      },
+      {
+        "file": "SHP-025_mount_plate.stl",
+        "p01Mm": 4.0,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 4.0
+      },
+      {
+        "file": "SHP-026_mount_plate.stl",
+        "p01Mm": 5.0,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 5.0
+      },
+      {
+        "file": "SHP-027_mount_plate.stl",
+        "p01Mm": 3.0,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 3.0
+      },
+      {
+        "file": "SHP-028_mount_plate.stl",
+        "p01Mm": 2.0,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 2.0
+      },
+      {
+        "file": "SHP-029_mount_plate.stl",
+        "p01Mm": 6.0,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 6.0
+      },
+      {
+        "file": "SHP-030_mount_plate.stl",
+        "p01Mm": 4.0,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 4.0
+      },
+      {
+        "file": "SHP-031_mount_plate.stl",
+        "p01Mm": 3.0,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 3.0
+      },
+      {
+        "file": "SHP-032_l_bracket.stl",
+        "p01Mm": 3.0,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 3.0
+      },
+      {
+        "file": "SHP-033_l_bracket.stl",
+        "p01Mm": 4.0,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 4.0
+      },
+      {
+        "file": "SHP-034_l_bracket.stl",
+        "p01Mm": 3.0,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 3.0
+      },
+      {
+        "file": "SHP-035_l_bracket.stl",
+        "p01Mm": 2.0,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 2.0
+      },
+      {
+        "file": "SHP-036_l_bracket.stl",
+        "p01Mm": 5.0,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 5.0
+      },
+      {
+        "file": "SHP-037_l_bracket.stl",
+        "p01Mm": 3.0,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 3.0
+      },
+      {
+        "file": "SHP-038_l_bracket.stl",
+        "p01Mm": 4.0,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 4.0
+      },
+      {
+        "file": "SHP-039_l_bracket.stl",
+        "p01Mm": 6.0,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 6.0
+      },
+      {
+        "file": "SHP-040_housing.stl",
+        "p01Mm": 2.0,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 2.0
+      },
+      {
+        "file": "SHP-041_housing.stl",
+        "p01Mm": 2.0,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 2.0
+      },
+      {
+        "file": "SHP-042_housing.stl",
+        "p01Mm": 2.5,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 2.5
+      },
+      {
+        "file": "SHP-043_housing.stl",
+        "p01Mm": 3.0,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 3.0
+      },
+      {
+        "file": "SHP-044_housing.stl",
+        "p01Mm": 3.0,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 3.0
+      },
+      {
+        "file": "SHP-045_housing.stl",
+        "p01Mm": 1.5,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 1.5
+      },
+      {
+        "file": "SHP-046_housing.stl",
+        "p01Mm": 3.0,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 3.0
+      },
+      {
+        "file": "SHP-047_housing.stl",
+        "p01Mm": 2.0,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 2.0
+      },
+      {
+        "file": "SHP-048_knob_cap.stl",
+        "p01Mm": 1.9975908053603326,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 1.9975907889827904
+      },
+      {
+        "file": "SHP-049_knob_cap.stl",
+        "p01Mm": 1.9975903675831383,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 1.997590337049903
+      },
+      {
+        "file": "SHP-050_knob_cap.stl",
+        "p01Mm": 2.4969881447372506,
+        "state": "FAILED",
+        "reasonCode": "RAY_REFINEMENT_OUTSIDE_TRIANGLE",
+        "minimumObservedMm": null
+      },
+      {
+        "file": "SHP-051_knob_cap.stl",
+        "p01Mm": 2.9963857887375935,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 2.996385743032023
+      },
+      {
+        "file": "SHP-052_knob_cap.stl",
+        "p01Mm": 1.9975903863110895,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 1.9975903621651592
+      },
+      {
+        "file": "SHP-053_knob_cap.stl",
+        "p01Mm": 1.498193004976823,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 1.4981929820292277
+      },
+      {
+        "file": "SHP-054_gear.stl",
+        "p01Mm": 2.6177650784375586,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 2.637814189269896
+      },
+      {
+        "file": "SHP-055_gear.stl",
+        "p01Mm": 2.577668632454523,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 2.610180274014166
+      },
+      {
+        "file": "SHP-056_gear.stl",
+        "p01Mm": 3.4054638317405357,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 3.3446548149240924
+      },
+      {
+        "file": "SHP-057_gear.stl",
+        "p01Mm": 2.7943063103275314,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 2.8179556107296464
+      },
+      {
+        "file": "SHP-058_gear.stl",
+        "p01Mm": 4.0,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 4.0
+      },
+      {
+        "file": "SHP-059_gear.stl",
+        "p01Mm": 2.2585058596400462,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 2.2879247177281727
+      },
+      {
+        "file": "SHP-060_gear.stl",
+        "p01Mm": 3.132270528605527,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 3.2095803895417845
+      },
+      {
+        "file": "SHP-061_gear.stl",
+        "p01Mm": 6.0,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 6.0
+      },
+      {
+        "file": "SHP-062_tube.stl",
+        "p01Mm": 0.9987954003008277,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 0.9987953944913952
+      },
+      {
+        "file": "SHP-063_tube.stl",
+        "p01Mm": 1.997590544802528,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 1.9975905385669992
+      },
+      {
+        "file": "SHP-064_tube.stl",
+        "p01Mm": 1.997590800991212,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 1.9975907889827902
+      },
+      {
+        "file": "SHP-065_tube.stl",
+        "p01Mm": 2.99638599597778,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 2.9963859640584554
+      },
+      {
+        "file": "SHP-066_tube.stl",
+        "p01Mm": 2.996385570573053,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 2.996385537377336
+      },
+      {
+        "file": "SHP-067_tube.stl",
+        "p01Mm": 1.997590552855877,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 1.9975904744579813
+      },
+      {
+        "file": "SHP-068_hook.stl",
+        "p01Mm": 4.0,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 4.0
+      },
+      {
+        "file": "SHP-069_hook.stl",
+        "p01Mm": 5.200000286102295,
+        "state": "FAILED",
+        "reasonCode": "RAY_REFINEMENT_OUTSIDE_TRIANGLE",
+        "minimumObservedMm": null
+      },
+      {
+        "file": "SHP-070_hook.stl",
+        "p01Mm": 6.399999618530273,
+        "state": "FAILED",
+        "reasonCode": "RAY_REFINEMENT_OUTSIDE_TRIANGLE",
+        "minimumObservedMm": null
+      },
+      {
+        "file": "SHP-071_hook.stl",
+        "p01Mm": 8.0,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 8.0
+      },
+      {
+        "file": "SHP-072_hook.stl",
+        "p01Mm": 10.0,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 10.0
+      },
+      {
+        "file": "SHP-073_dfm_thin_wall.stl",
+        "p01Mm": 0.2999992370605469,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 0.2999992370605469
+      },
+      {
+        "file": "SHP-074_dfm_thin_wall.stl",
+        "p01Mm": 0.2999992370605469,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 0.2999992370605469
+      },
+      {
+        "file": "SHP-075_dfm_thin_wall.stl",
+        "p01Mm": 0.2999992370605469,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 0.2999992370605469
+      },
+      {
+        "file": "SHP-076_dfm_thin_wall.stl",
+        "p01Mm": 0.3000001907348633,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 0.3000001907348633
+      },
+      {
+        "file": "SHP-077_dfm_thin_wall.stl",
+        "p01Mm": 0.5,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 0.5
+      },
+      {
+        "file": "SHP-078_dfm_thin_wall.stl",
+        "p01Mm": 0.5,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 0.5
+      },
+      {
+        "file": "SHP-079_dfm_thin_wall.stl",
+        "p01Mm": 0.5,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 0.5
+      },
+      {
+        "file": "SHP-080_dfm_thin_wall.stl",
+        "p01Mm": 0.5,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 0.5
+      },
+      {
+        "file": "SHP-081_dfm_fine_feature.stl",
+        "p01Mm": 0.14488888364904498,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 0.1448886567010226
+      },
+      {
+        "file": "SHP-082_dfm_fine_feature.stl",
+        "p01Mm": 0.19318520315729934,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 0.19318479180429468
+      },
+      {
+        "file": "SHP-083_dfm_fine_feature.stl",
+        "p01Mm": 0.24148147746212584,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 0.24148122834133573
+      },
+      {
+        "file": "SHP-084_dfm_fine_feature.stl",
+        "p01Mm": 0.27045911902795666,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 0.27045868711792237
+      },
+      {
+        "file": "SHP-085_dfm_oversize.stl",
+        "p01Mm": 10.0,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 10.0
+      },
+      {
+        "file": "SHP-086_dfm_oversize.stl",
+        "p01Mm": 10.0,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 10.0
+      },
+      {
+        "file": "SHP-087_dfm_oversize.stl",
+        "p01Mm": 150.0,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 150.0
+      },
+      {
+        "file": "SHP-088_dfm_oversize.stl",
+        "p01Mm": 30.0,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 30.0
+      },
+      {
+        "file": "SHP-089_dfm_sealed_cavity.stl",
+        "p01Mm": null,
+        "state": "NOT_RUN",
+        "reasonCode": "MULTIPLE_SHELLS_UNSUPPORTED",
+        "minimumObservedMm": null
+      },
+      {
+        "file": "SHP-090_dfm_sealed_cavity.stl",
+        "p01Mm": null,
+        "state": "NOT_RUN",
+        "reasonCode": "MULTIPLE_SHELLS_UNSUPPORTED",
+        "minimumObservedMm": null
+      },
+      {
+        "file": "SHP-091_dfm_sealed_cavity.stl",
+        "p01Mm": null,
+        "state": "NOT_RUN",
+        "reasonCode": "MULTIPLE_SHELLS_UNSUPPORTED",
+        "minimumObservedMm": null
+      },
+      {
+        "file": "SHP-092_dfm_sealed_cavity.stl",
+        "p01Mm": null,
+        "state": "NOT_RUN",
+        "reasonCode": "MULTIPLE_SHELLS_UNSUPPORTED",
+        "minimumObservedMm": null
+      },
+      {
+        "file": "SHP-093_dfm_overhang.stl",
+        "p01Mm": 4.0,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 4.0
+      },
+      {
+        "file": "SHP-094_dfm_overhang.stl",
+        "p01Mm": 4.0,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 4.0
+      },
+      {
+        "file": "SHP-095_dfm_overhang.stl",
+        "p01Mm": 4.0,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 4.0
+      },
+      {
+        "file": "SHP-096_dfm_overhang.stl",
+        "p01Mm": 4.0,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 4.0
+      },
+      {
+        "file": "SHP-097_dfm_broken_mesh.stl",
+        "p01Mm": 20.0,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 20.0
+      },
+      {
+        "file": "SHP-098_dfm_broken_mesh.stl",
+        "p01Mm": 10.0,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 10.0
+      },
+      {
+        "file": "SHP-099_dfm_broken_mesh.stl",
+        "p01Mm": 30.0,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 30.0
+      },
+      {
+        "file": "SHP-100_dfm_broken_mesh.stl",
+        "p01Mm": 15.0,
+        "state": "PROBED",
+        "reasonCode": null,
+        "minimumObservedMm": 15.0
+      }
+    ]
+  },
+  "actualChildScope": "Five existing/extended actual child tests; partial output remains rejected, no DB/queue integration",
+  "remaining": "BE/worker versioned contract and consumption, approved measurement meaning/coverage, manufacturing review",
+  "sonar": {
+    "retried": false,
+    "reason": "User requested local review while server unavailable",
+    "qualityGateVerified": false
+  }
+}

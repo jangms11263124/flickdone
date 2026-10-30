@@ -1,0 +1,91 @@
+{
+  "suite": "108-large-synthetic-inputs-v1",
+  "sourceRoot": "tmp/108-large-synthetic-v2",
+  "origin": "Generated analytic fixtures; subdivision does not add geometric detail",
+  "cases": [
+    {
+      "caseId": "plate-0.3-49152",
+      "source": "plate-0.3-49152.stl",
+      "sha256": "9771ac225197546712560a7dc90ec10e5b032f62ec024657685bbd32eac14674",
+      "fileBytes": 2457684,
+      "binaryTriangleCount": 49152,
+      "provenance": {
+        "kind": "SYNTHETIC_SUBDIVIDIDED_PLATE"
+      },
+      "wallGroundTruth": 0.3,
+      "semanticShapeType": "SYNTHETIC_NOT_REAL_MODEL"
+    },
+    {
+      "caseId": "plate-0.5-49152",
+      "source": "plate-0.5-49152.stl",
+      "sha256": "62f06e52efdb024e88631692b20b6cf379caee9e182600c7cf1ab960f961118e",
+      "fileBytes": 2457684,
+      "binaryTriangleCount": 49152,
+      "provenance": {
+        "kind": "SYNTHETIC_SUBDIVIDIDED_PLATE"
+      },
+      "wallGroundTruth": 0.5,
+      "semanticShapeType": "SYNTHETIC_NOT_REAL_MODEL"
+    },
+    {
+      "caseId": "plate-1.0-49152",
+      "source": "plate-1.0-49152.stl",
+      "sha256": "4e80ff36c0d5cf9078675d4f7ce5acc0ed2bebf52cecc1d4facfc5c7fc5e2cda",
+      "fileBytes": 2457684,
+      "binaryTriangleCount": 49152,
+      "provenance": {
+        "kind": "SYNTHETIC_SUBDIVIDIDED_PLATE"
+      },
+      "wallGroundTruth": 1.0,
+      "semanticShapeType": "SYNTHETIC_NOT_REAL_MODEL"
+    },
+    {
+      "caseId": "attached-tip-subdivided",
+      "source": "attached-tip-subdivided.stl",
+      "sha256": "414ab7182ab453e1b8d541d464686bbc3489c3cf98ffa681af6880390132c1d3",
+      "fileBytes": 1024084,
+      "binaryTriangleCount": 20480,
+      "provenance": {
+        "kind": "SYNTHETIC_SUBDIVIDED_TETRAHEDRAL_TIP"
+      },
+      "wallGroundTruth": null,
+      "semanticShapeType": "SYNTHETIC_NOT_REAL_MODEL"
+    },
+    {
+      "caseId": "torus-45000",
+      "source": "torus-45000.stl",
+      "sha256": "af29792320814bb2d4b583f4a27968904865e2bf9634dc6cc10d3e8e2f0f232c",
+      "fileBytes": 2250084,
+      "binaryTriangleCount": 45000,
+      "provenance": {
+        "kind": "SYNTHETIC_TORUS"
+      },
+      "wallGroundTruth": null,
+      "semanticShapeType": "SYNTHETIC_NOT_REAL_MODEL"
+    },
+    {
+      "caseId": "torus-320000",
+      "source": "torus-320000.stl",
+      "sha256": "bc79e54a3ef00f2719ae4e0681f3126e088c38966a8fc264f3958ea56721fd42",
+      "fileBytes": 16000084,
+      "binaryTriangleCount": 320000,
+      "provenance": {
+        "kind": "SYNTHETIC_TORUS"
+      },
+      "wallGroundTruth": null,
+      "semanticShapeType": "SYNTHETIC_NOT_REAL_MODEL"
+    },
+    {
+      "caseId": "torus-1000000",
+      "source": "torus-1000000.stl",
+      "sha256": "771e2dede5684b58073fb1c347b9a3b901f62cee3587aac9506d2d8c2a0d1893",
+      "fileBytes": 50000084,
+      "binaryTriangleCount": 1000000,
+      "provenance": {
+        "kind": "SYNTHETIC_TORUS"
+      },
+      "wallGroundTruth": null,
+      "semanticShapeType": "SYNTHETIC_NOT_REAL_MODEL"
+    }
+  ]
+}

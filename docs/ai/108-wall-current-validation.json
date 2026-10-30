@@ -1,0 +1,1753 @@
+{
+  "issue": "S15P31D110-108",
+  "recordedDate": "2026-10-29",
+  "branch": "feature/108-wall-thickness-measurement",
+  "baselineDevelopCommit": "7ddebf55ce9b14d40640608109e50f3e5f363730",
+  "implementationCommitted": false,
+  "analyzerVersion": "wall-0.1.0",
+  "sourceSha256": {
+    "AI/mesh_measurement/mesh_measurement/__init__.py": "57e260c0fa5a7e094e32b29d502f9fce5e178ea8c131b50ff5f6791421622c75",
+    "AI/mesh_measurement/mesh_measurement/__main__.py": "18914491036a137288d1d9d9d2fbcc68cc31a05f1641dd79aa2212f5f1be0355",
+    "AI/mesh_measurement/mesh_measurement/dataset_evaluation.py": "124d5616897cd37f9299d75be4370111dc7a62e150c662e23b7739a2d9479703",
+    "AI/mesh_measurement/mesh_measurement/inspect_cli.py": "100fecc59012e839334341596d9cee075afe357b5094b332ad56a87f6941e1b8",
+    "AI/mesh_measurement/mesh_measurement/inspection.py": "05631ca5af7201d252c903b722b351a2ec93a68d66a15a786da942adb624407a",
+    "AI/mesh_measurement/mesh_measurement/inspection_settings.py": "d21797f6f1ec868866d07fa809bdab99045e66d44656056dc5314fca3d8ab858",
+    "AI/mesh_measurement/mesh_measurement/measurement.py": "0bcf3c65b01a73b57a923188e9c6694cdacfb1fbe65dbc811018f6d007113673",
+    "AI/mesh_measurement/mesh_measurement/mesh_diagnostics.py": "1265882de55cf365af551b323daac4b5b5d6c9696e4fae9b966155c382d9f54a",
+    "AI/mesh_measurement/mesh_measurement/mesh_repair.py": "04c1bb9802a26f71c78dc26c6b6385bb643888f73e069e71797b017a46efe589",
+    "AI/mesh_measurement/mesh_measurement/obj_polygons.py": "3c10e781188711c6a7cab205f11cc7858e369e3f3511a9b2f1d01de44d961f1b",
+    "AI/mesh_measurement/mesh_measurement/orientations.py": "c5b55b4f6da8c37f93c5af3c8511e43b239933f1344e97a97d4d3b0debde0187",
+    "AI/mesh_measurement/mesh_measurement/output_files.py": "bebb910fda10197220f66cc3675f4b4248edb779cacde2908638e43e8c2c64c8",
+    "AI/mesh_measurement/mesh_measurement/surface_samples.py": "515ce4fbddebbcb2a35fec892d72decf1a76042e13b1f264d902f7bdb01fc31c",
+    "AI/mesh_measurement/mesh_measurement/wall_analysis.py": "1d32280b6efb5b904031d15a509815c1a11f45fc15c7614ea681378595a7816e",
+    "AI/mesh_measurement/mesh_measurement/wall_cli.py": "3805f4c989ffbc69adcc82069e713811302f2b3bbc93b43be7888732ceeded8e",
+    "AI/mesh_measurement/mesh_measurement/wall_rays.py": "5f281df58da77a92853a3bf906345b7fbc75543b34ac8875012f7de09afcf441",
+    "AI/mesh_measurement/mesh_measurement/wall_settings.py": "35f426970d8fdb461afcaf52f1bd588a8fd4bfd518da80ccbbc0c83a1a0b1a6f",
+    "AI/mesh_measurement/mesh_measurement/wall_thickness.py": "cb30ece74adfbf41aae5be8cfa45cdf7c5e8640f9b92e045c7166a33893d78d7",
+    "AI/mesh_measurement/tools/wall_worker_probe.py": "f8ecf45b9d23a1c0edb3ee09ae53120c463f3067e908d3a1d55b0066003f65aa",
+    "AI/mesh_measurement/tests/test_wall_worker.py": "ff5b076ee76f37a299098a6c157c90fb648202b10782d8dd6e0f90a2678ea2dd",
+    "AI/mesh_measurement/tools/evaluate_wall.py": "5b62d8aa531f56a54d6eb345872c2782b8c30cdb7848d8867341813182883099",
+    "backend/worker/analysis_worker/process.py": "5411741e85d34cecfc4d882856ac5f4328d126ac9f13016cb1d709dd0dbe61b3",
+    "backend/worker/analysis_worker/child.py": "ccef08098ace6d8475d35f1f33ffad39903958ce4d7289ddedec35f9ef8d2421",
+    "backend/worker/analysis_worker/results.py": "4004c0d15352e205fd036a6a75e9b4613498a4902f96fe9e281c4faeb05542b6",
+    "backend/src/dfm/dfm-rules.ts": "c626cc29fdcb49db91cced558cd9968a56e46b35247886f0994bd063c6532c46"
+  },
+  "restoration": {
+    "restoredFiles": 17,
+    "stashRetained": true,
+    "files": {
+      "AI/mesh_measurement/README.md": {
+        "sha256": "5f6e9831e2f9d2577fc92e02e75c2b878770c1e998b1ca4787acf6f03e344476",
+        "matchesStash": true
+      },
+      "docs/library-comparison.md": {
+        "sha256": "a0820fdae1f2d1b7d0729d827d3f97398ffb2c05d33d0a3451ae27c4f00fdc19",
+        "matchesStash": true
+      },
+      "AI/mesh_measurement/mesh_measurement/surface_samples.py": {
+        "sha256": "515ce4fbddebbcb2a35fec892d72decf1a76042e13b1f264d902f7bdb01fc31c",
+        "matchesStash": true
+      },
+      "AI/mesh_measurement/mesh_measurement/wall_analysis.py": {
+        "sha256": "1d32280b6efb5b904031d15a509815c1a11f45fc15c7614ea681378595a7816e",
+        "matchesStash": true
+      },
+      "AI/mesh_measurement/mesh_measurement/wall_cli.py": {
+        "sha256": "3805f4c989ffbc69adcc82069e713811302f2b3bbc93b43be7888732ceeded8e",
+        "matchesStash": true
+      },
+      "AI/mesh_measurement/mesh_measurement/wall_rays.py": {
+        "sha256": "5f281df58da77a92853a3bf906345b7fbc75543b34ac8875012f7de09afcf441",
+        "matchesStash": true
+      },
+      "AI/mesh_measurement/mesh_measurement/wall_settings.py": {
+        "sha256": "35f426970d8fdb461afcaf52f1bd588a8fd4bfd518da80ccbbc0c83a1a0b1a6f",
+        "matchesStash": true
+      },
+      "AI/mesh_measurement/mesh_measurement/wall_thickness.py": {
+        "sha256": "cb30ece74adfbf41aae5be8cfa45cdf7c5e8640f9b92e045c7166a33893d78d7",
+        "matchesStash": true
+      },
+      "AI/mesh_measurement/tests/test_wall_evaluation.py": {
+        "sha256": "ab3a82c6e1a993af27deaf94bfc1a4082927bd0807bd42c765333f7cb9039255",
+        "matchesStash": true
+      },
+      "AI/mesh_measurement/tests/test_wall_files.py": {
+        "sha256": "29d5f2d67683a970b83f48d8f639368967c273da6cb1218a2b15cf0df4a1ee0c",
+        "matchesStash": true
+      },
+      "AI/mesh_measurement/tests/test_wall_thickness.py": {
+        "sha256": "f3cdb60061df406c3facc96f08a97ac1311b0fdb787267cd77500720534ab096",
+        "matchesStash": true
+      },
+      "AI/mesh_measurement/tools/evaluate_wall.py": {
+        "sha256": "5b62d8aa531f56a54d6eb345872c2782b8c30cdb7848d8867341813182883099",
+        "matchesStash": true
+      },
+      "AI/mesh_measurement/tools/faceted_wall_reference.py": {
+        "sha256": "dfa1f9f847fd114db03c8506ed6f7fcf511f0c87695edce28d149a9e2026b8da",
+        "matchesStash": true
+      },
+      "AI/mesh_measurement/tools/wall_probes.py": {
+        "sha256": "97228cba554f08132fd8939e9a5b601f9f565b1e3160321be1228ae008f083ee",
+        "matchesStash": true
+      },
+      "docs/ai/108-wall-resume-validation.json": {
+        "sha256": "80258dafe7f5248195579ca791791dd994ec04c0320e7bfad7617e220b4a87b4",
+        "matchesStash": true
+      },
+      "docs/ai/108-wall-thickness.md": {
+        "sha256": "c52e23c5b90540e8e93c8cf0e51771e4970c0de7a8e9388517dc1d02f7448dd5",
+        "matchesStash": true
+      },
+      "docs/ai/108-wall-validation.json": {
+        "sha256": "9781528f206d038d7c304966dbcd432f86561d566985c27c4256223092a40b32",
+        "matchesStash": true
+      }
+    }
+  },
+  "runtimeFilesDifferentFromHistoricalEvidence": [
+    "AI/mesh_measurement/mesh_measurement/wall_rays.py"
+  ],
+  "historicalEvidencePreserved": {
+    "docs/ai/108-wall-validation.json": "9781528f206d038d7c304966dbcd432f86561d566985c27c4256223092a40b32",
+    "docs/ai/108-wall-resume-validation.json": "80258dafe7f5248195579ca791791dd994ec04c0320e7bfad7617e220b4a87b4"
+  },
+  "checks": {
+    "windowsTests": {
+      "executed": 113,
+      "passed": 113,
+      "logSha256": "825a1f612141a211c073460daf8fe43e8d69ea3878c97edd569deb31d321f1f7"
+    },
+    "linuxTests": {
+      "executed": 113,
+      "passed": 113,
+      "logSha256": "a63bcb4e9cc7dd026c55625b7bc97d2d8b15a87315876129d71941ebb103ee69",
+      "cpuQuota": 2,
+      "memoryBytes": 3221225472,
+      "swapBytes": 0,
+      "network": "none",
+      "image": "orinu-spatial-worker-check:170",
+      "source": "readonly current 108 checkout; 170 commit not merged"
+    },
+    "ruff": "passed",
+    "ruffFormat": "passed",
+    "compileall": "passed",
+    "pipCheck": "passed"
+  },
+  "evaluation": {
+    "analytic": {
+      "planned": 45,
+      "executed": 45,
+      "passed": 45,
+      "results": [
+        {
+          "kind": "analytic-plate-boundary",
+          "boundaryMm": 0.4,
+          "expectedMm": 0.399,
+          "seed": 0,
+          "sampleCount": 4096,
+          "measuredMm": 0.399,
+          "absoluteErrorMm": 0.0,
+          "passed": true
+        },
+        {
+          "kind": "analytic-plate-boundary",
+          "boundaryMm": 0.4,
+          "expectedMm": 0.399,
+          "seed": 1,
+          "sampleCount": 4096,
+          "measuredMm": 0.399,
+          "absoluteErrorMm": 0.0,
+          "passed": true
+        },
+        {
+          "kind": "analytic-plate-boundary",
+          "boundaryMm": 0.4,
+          "expectedMm": 0.399,
+          "seed": 2,
+          "sampleCount": 4096,
+          "measuredMm": 0.399,
+          "absoluteErrorMm": 0.0,
+          "passed": true
+        },
+        {
+          "kind": "analytic-plate-boundary",
+          "boundaryMm": 0.4,
+          "expectedMm": 0.4,
+          "seed": 0,
+          "sampleCount": 4096,
+          "measuredMm": 0.4,
+          "absoluteErrorMm": 0.0,
+          "passed": true
+        },
+        {
+          "kind": "analytic-plate-boundary",
+          "boundaryMm": 0.4,
+          "expectedMm": 0.4,
+          "seed": 1,
+          "sampleCount": 4096,
+          "measuredMm": 0.4,
+          "absoluteErrorMm": 0.0,
+          "passed": true
+        },
+        {
+          "kind": "analytic-plate-boundary",
+          "boundaryMm": 0.4,
+          "expectedMm": 0.4,
+          "seed": 2,
+          "sampleCount": 4096,
+          "measuredMm": 0.4,
+          "absoluteErrorMm": 0.0,
+          "passed": true
+        },
+        {
+          "kind": "analytic-plate-boundary",
+          "boundaryMm": 0.4,
+          "expectedMm": 0.401,
+          "seed": 0,
+          "sampleCount": 4096,
+          "measuredMm": 0.401,
+          "absoluteErrorMm": 0.0,
+          "passed": true
+        },
+        {
+          "kind": "analytic-plate-boundary",
+          "boundaryMm": 0.4,
+          "expectedMm": 0.401,
+          "seed": 1,
+          "sampleCount": 4096,
+          "measuredMm": 0.401,
+          "absoluteErrorMm": 0.0,
+          "passed": true
+        },
+        {
+          "kind": "analytic-plate-boundary",
+          "boundaryMm": 0.4,
+          "expectedMm": 0.401,
+          "seed": 2,
+          "sampleCount": 4096,
+          "measuredMm": 0.401,
+          "absoluteErrorMm": 0.0,
+          "passed": true
+        },
+        {
+          "kind": "analytic-plate-boundary",
+          "boundaryMm": 0.6,
+          "expectedMm": 0.599,
+          "seed": 0,
+          "sampleCount": 4096,
+          "measuredMm": 0.599,
+          "absoluteErrorMm": 0.0,
+          "passed": true
+        },
+        {
+          "kind": "analytic-plate-boundary",
+          "boundaryMm": 0.6,
+          "expectedMm": 0.599,
+          "seed": 1,
+          "sampleCount": 4096,
+          "measuredMm": 0.599,
+          "absoluteErrorMm": 0.0,
+          "passed": true
+        },
+        {
+          "kind": "analytic-plate-boundary",
+          "boundaryMm": 0.6,
+          "expectedMm": 0.599,
+          "seed": 2,
+          "sampleCount": 4096,
+          "measuredMm": 0.599,
+          "absoluteErrorMm": 0.0,
+          "passed": true
+        },
+        {
+          "kind": "analytic-plate-boundary",
+          "boundaryMm": 0.6,
+          "expectedMm": 0.6,
+          "seed": 0,
+          "sampleCount": 4096,
+          "measuredMm": 0.6,
+          "absoluteErrorMm": 0.0,
+          "passed": true
+        },
+        {
+          "kind": "analytic-plate-boundary",
+          "boundaryMm": 0.6,
+          "expectedMm": 0.6,
+          "seed": 1,
+          "sampleCount": 4096,
+          "measuredMm": 0.6,
+          "absoluteErrorMm": 0.0,
+          "passed": true
+        },
+        {
+          "kind": "analytic-plate-boundary",
+          "boundaryMm": 0.6,
+          "expectedMm": 0.6,
+          "seed": 2,
+          "sampleCount": 4096,
+          "measuredMm": 0.6,
+          "absoluteErrorMm": 0.0,
+          "passed": true
+        },
+        {
+          "kind": "analytic-plate-boundary",
+          "boundaryMm": 0.6,
+          "expectedMm": 0.601,
+          "seed": 0,
+          "sampleCount": 4096,
+          "measuredMm": 0.601,
+          "absoluteErrorMm": 0.0,
+          "passed": true
+        },
+        {
+          "kind": "analytic-plate-boundary",
+          "boundaryMm": 0.6,
+          "expectedMm": 0.601,
+          "seed": 1,
+          "sampleCount": 4096,
+          "measuredMm": 0.601,
+          "absoluteErrorMm": 0.0,
+          "passed": true
+        },
+        {
+          "kind": "analytic-plate-boundary",
+          "boundaryMm": 0.6,
+          "expectedMm": 0.601,
+          "seed": 2,
+          "sampleCount": 4096,
+          "measuredMm": 0.601,
+          "absoluteErrorMm": 0.0,
+          "passed": true
+        },
+        {
+          "kind": "analytic-plate-boundary",
+          "boundaryMm": 0.8,
+          "expectedMm": 0.799,
+          "seed": 0,
+          "sampleCount": 4096,
+          "measuredMm": 0.799,
+          "absoluteErrorMm": 0.0,
+          "passed": true
+        },
+        {
+          "kind": "analytic-plate-boundary",
+          "boundaryMm": 0.8,
+          "expectedMm": 0.799,
+          "seed": 1,
+          "sampleCount": 4096,
+          "measuredMm": 0.799,
+          "absoluteErrorMm": 0.0,
+          "passed": true
+        },
+        {
+          "kind": "analytic-plate-boundary",
+          "boundaryMm": 0.8,
+          "expectedMm": 0.799,
+          "seed": 2,
+          "sampleCount": 4096,
+          "measuredMm": 0.799,
+          "absoluteErrorMm": 0.0,
+          "passed": true
+        },
+        {
+          "kind": "analytic-plate-boundary",
+          "boundaryMm": 0.8,
+          "expectedMm": 0.8,
+          "seed": 0,
+          "sampleCount": 4096,
+          "measuredMm": 0.8,
+          "absoluteErrorMm": 0.0,
+          "passed": true
+        },
+        {
+          "kind": "analytic-plate-boundary",
+          "boundaryMm": 0.8,
+          "expectedMm": 0.8,
+          "seed": 1,
+          "sampleCount": 4096,
+          "measuredMm": 0.8,
+          "absoluteErrorMm": 0.0,
+          "passed": true
+        },
+        {
+          "kind": "analytic-plate-boundary",
+          "boundaryMm": 0.8,
+          "expectedMm": 0.8,
+          "seed": 2,
+          "sampleCount": 4096,
+          "measuredMm": 0.8,
+          "absoluteErrorMm": 0.0,
+          "passed": true
+        },
+        {
+          "kind": "analytic-plate-boundary",
+          "boundaryMm": 0.8,
+          "expectedMm": 0.801,
+          "seed": 0,
+          "sampleCount": 4096,
+          "measuredMm": 0.801,
+          "absoluteErrorMm": 0.0,
+          "passed": true
+        },
+        {
+          "kind": "analytic-plate-boundary",
+          "boundaryMm": 0.8,
+          "expectedMm": 0.801,
+          "seed": 1,
+          "sampleCount": 4096,
+          "measuredMm": 0.801,
+          "absoluteErrorMm": 0.0,
+          "passed": true
+        },
+        {
+          "kind": "analytic-plate-boundary",
+          "boundaryMm": 0.8,
+          "expectedMm": 0.801,
+          "seed": 2,
+          "sampleCount": 4096,
+          "measuredMm": 0.801,
+          "absoluteErrorMm": 0.0,
+          "passed": true
+        },
+        {
+          "kind": "analytic-plate-boundary",
+          "boundaryMm": 1.0,
+          "expectedMm": 0.999,
+          "seed": 0,
+          "sampleCount": 4096,
+          "measuredMm": 0.999,
+          "absoluteErrorMm": 0.0,
+          "passed": true
+        },
+        {
+          "kind": "analytic-plate-boundary",
+          "boundaryMm": 1.0,
+          "expectedMm": 0.999,
+          "seed": 1,
+          "sampleCount": 4096,
+          "measuredMm": 0.999,
+          "absoluteErrorMm": 0.0,
+          "passed": true
+        },
+        {
+          "kind": "analytic-plate-boundary",
+          "boundaryMm": 1.0,
+          "expectedMm": 0.999,
+          "seed": 2,
+          "sampleCount": 4096,
+          "measuredMm": 0.999,
+          "absoluteErrorMm": 0.0,
+          "passed": true
+        },
+        {
+          "kind": "analytic-plate-boundary",
+          "boundaryMm": 1.0,
+          "expectedMm": 1.0,
+          "seed": 0,
+          "sampleCount": 4096,
+          "measuredMm": 1.0,
+          "absoluteErrorMm": 0.0,
+          "passed": true
+        },
+        {
+          "kind": "analytic-plate-boundary",
+          "boundaryMm": 1.0,
+          "expectedMm": 1.0,
+          "seed": 1,
+          "sampleCount": 4096,
+          "measuredMm": 1.0,
+          "absoluteErrorMm": 0.0,
+          "passed": true
+        },
+        {
+          "kind": "analytic-plate-boundary",
+          "boundaryMm": 1.0,
+          "expectedMm": 1.0,
+          "seed": 2,
+          "sampleCount": 4096,
+          "measuredMm": 1.0,
+          "absoluteErrorMm": 0.0,
+          "passed": true
+        },
+        {
+          "kind": "analytic-plate-boundary",
+          "boundaryMm": 1.0,
+          "expectedMm": 1.001,
+          "seed": 0,
+          "sampleCount": 4096,
+          "measuredMm": 1.001,
+          "absoluteErrorMm": 0.0,
+          "passed": true
+        },
+        {
+          "kind": "analytic-plate-boundary",
+          "boundaryMm": 1.0,
+          "expectedMm": 1.001,
+          "seed": 1,
+          "sampleCount": 4096,
+          "measuredMm": 1.001,
+          "absoluteErrorMm": 0.0,
+          "passed": true
+        },
+        {
+          "kind": "analytic-plate-boundary",
+          "boundaryMm": 1.0,
+          "expectedMm": 1.001,
+          "seed": 2,
+          "sampleCount": 4096,
+          "measuredMm": 1.001,
+          "absoluteErrorMm": 0.0,
+          "passed": true
+        },
+        {
+          "kind": "analytic-plate-sample-density",
+          "sampleCount": 1024,
+          "expectedMm": 0.5,
+          "measuredMm": 0.5,
+          "absoluteErrorMm": 0.0,
+          "passed": true
+        },
+        {
+          "kind": "analytic-plate-sample-density",
+          "sampleCount": 8192,
+          "expectedMm": 0.5,
+          "measuredMm": 0.5,
+          "absoluteErrorMm": 0.0,
+          "passed": true
+        },
+        {
+          "kind": "analytic-plate-sample-density",
+          "sampleCount": 32768,
+          "expectedMm": 0.5,
+          "measuredMm": 0.5,
+          "absoluteErrorMm": 0.0,
+          "passed": true
+        },
+        {
+          "kind": "analytic-connected-step",
+          "thinWidthMm": 10.0,
+          "knownMinimumMm": 0.3,
+          "expectedMm": 0.3,
+          "seed": 0,
+          "measuredMm": 0.3,
+          "sampleMinMm": 0.3,
+          "passed": true
+        },
+        {
+          "kind": "analytic-connected-step",
+          "thinWidthMm": 10.0,
+          "knownMinimumMm": 0.3,
+          "expectedMm": 0.3,
+          "seed": 1,
+          "measuredMm": 0.3,
+          "sampleMinMm": 0.3,
+          "passed": true
+        },
+        {
+          "kind": "analytic-connected-step",
+          "thinWidthMm": 10.0,
+          "knownMinimumMm": 0.3,
+          "expectedMm": 0.3,
+          "seed": 2,
+          "measuredMm": 0.3,
+          "sampleMinMm": 0.3,
+          "passed": true
+        },
+        {
+          "kind": "analytic-connected-step",
+          "thinWidthMm": 0.01,
+          "knownMinimumMm": 0.3,
+          "expectedMm": 1.0,
+          "seed": 0,
+          "measuredMm": 1.0,
+          "sampleMinMm": 0.3,
+          "passed": true
+        },
+        {
+          "kind": "analytic-connected-step",
+          "thinWidthMm": 0.01,
+          "knownMinimumMm": 0.3,
+          "expectedMm": 1.0,
+          "seed": 1,
+          "measuredMm": 1.0,
+          "sampleMinMm": 0.3,
+          "passed": true
+        },
+        {
+          "kind": "analytic-connected-step",
+          "thinWidthMm": 0.01,
+          "knownMinimumMm": 0.3,
+          "expectedMm": 1.0,
+          "seed": 2,
+          "measuredMm": 1.0,
+          "sampleMinMm": 0.3,
+          "passed": true
+        }
+      ]
+    },
+    "officialSummary": {
+      "planned": 100,
+      "archiveSha256": "a0dc87cdac2c5e9723fa3c44324c65b4ccdc8561b37dbda92168092f9e840d4e",
+      "manifestSha256": "c77d834328fd3b9ea024906725552535bd9e82b203ab4552bf1f55775f94eb3f",
+      "referenceToleranceMm": 0.001,
+      "referenceToleranceTeamApproved": false,
+      "referenceMeaning": "design_min_wall_mm is a design reference, not an independent surface-P01 truth",
+      "executed": 100,
+      "unexecuted": 0,
+      "completion": "COMPLETE",
+      "measured": 96,
+      "states": {
+        "MEASURED": 96,
+        "NOT_RUN": 4
+      },
+      "reasonCounts": {
+        "MULTIPLE_SHELLS_UNSUPPORTED": 4
+      },
+      "referenceCases": 53,
+      "referenceMeasured": 49,
+      "referenceUnavailable": 4,
+      "nominalReferenceDifferent": 12,
+      "referencePassed": 37,
+      "referenceFailed": 16,
+      "referenceAgreementRate": 0.6981132075471698,
+      "globalDfmAccuracy": null,
+      "geometricProbeCases": 12,
+      "geometricProbePassed": 12,
+      "geometricProbeFailed": 0
+    },
+    "analyticCaseResultsIdenticalToPrevious": true,
+    "officialCaseResultsIdenticalToPrevious": true,
+    "fullReportSha256": "c98e5a2cafe2f586c781d66383f5a1f2603bb4db81c9b624e0fe0b5c596bfed0",
+    "referenceDifferencesAndUnavailableCasesRemain": true,
+    "globalDfmAccuracy": null
+  },
+  "backendRuleProbe": {
+    "suite": "python-wall-analytic-to-existing-be-min-wall-rule-v1",
+    "scope": "Direct checkMinWall call only; no HTTP, database, worker or whole DFM integration",
+    "productionBackendChanged": false,
+    "thresholdSource": "Requirements 6.3 and existing BE checkMinWall; probe thresholds, not a new policy",
+    "beRuleSha256": "c626cc29fdcb49db91cced558cd9968a56e46b35247886f0994bd063c6532c46",
+    "sourceMeasurementReportSha256": "c98e5a2cafe2f586c781d66383f5a1f2603bb4db81c9b624e0fe0b5c596bfed0",
+    "executed": 135,
+    "passed": 135,
+    "results": [
+      {
+        "measuredMm": 0.399,
+        "expectedMm": 0.399,
+        "warnMm": 0.6,
+        "verdict": "FAIL",
+        "expected": "FAIL",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.399,
+        "expectedMm": 0.399,
+        "warnMm": 0.8,
+        "verdict": "FAIL",
+        "expected": "FAIL",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.399,
+        "expectedMm": 0.399,
+        "warnMm": 1,
+        "verdict": "FAIL",
+        "expected": "FAIL",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.399,
+        "expectedMm": 0.399,
+        "warnMm": 0.6,
+        "verdict": "FAIL",
+        "expected": "FAIL",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.399,
+        "expectedMm": 0.399,
+        "warnMm": 0.8,
+        "verdict": "FAIL",
+        "expected": "FAIL",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.399,
+        "expectedMm": 0.399,
+        "warnMm": 1,
+        "verdict": "FAIL",
+        "expected": "FAIL",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.399,
+        "expectedMm": 0.399,
+        "warnMm": 0.6,
+        "verdict": "FAIL",
+        "expected": "FAIL",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.399,
+        "expectedMm": 0.399,
+        "warnMm": 0.8,
+        "verdict": "FAIL",
+        "expected": "FAIL",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.399,
+        "expectedMm": 0.399,
+        "warnMm": 1,
+        "verdict": "FAIL",
+        "expected": "FAIL",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.4,
+        "expectedMm": 0.4,
+        "warnMm": 0.6,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.4,
+        "expectedMm": 0.4,
+        "warnMm": 0.8,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.4,
+        "expectedMm": 0.4,
+        "warnMm": 1,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.4,
+        "expectedMm": 0.4,
+        "warnMm": 0.6,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.4,
+        "expectedMm": 0.4,
+        "warnMm": 0.8,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.4,
+        "expectedMm": 0.4,
+        "warnMm": 1,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.4,
+        "expectedMm": 0.4,
+        "warnMm": 0.6,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.4,
+        "expectedMm": 0.4,
+        "warnMm": 0.8,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.4,
+        "expectedMm": 0.4,
+        "warnMm": 1,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.401,
+        "expectedMm": 0.401,
+        "warnMm": 0.6,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.401,
+        "expectedMm": 0.401,
+        "warnMm": 0.8,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.401,
+        "expectedMm": 0.401,
+        "warnMm": 1,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.401,
+        "expectedMm": 0.401,
+        "warnMm": 0.6,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.401,
+        "expectedMm": 0.401,
+        "warnMm": 0.8,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.401,
+        "expectedMm": 0.401,
+        "warnMm": 1,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.401,
+        "expectedMm": 0.401,
+        "warnMm": 0.6,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.401,
+        "expectedMm": 0.401,
+        "warnMm": 0.8,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.401,
+        "expectedMm": 0.401,
+        "warnMm": 1,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.599,
+        "expectedMm": 0.599,
+        "warnMm": 0.6,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.599,
+        "expectedMm": 0.599,
+        "warnMm": 0.8,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.599,
+        "expectedMm": 0.599,
+        "warnMm": 1,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.599,
+        "expectedMm": 0.599,
+        "warnMm": 0.6,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.599,
+        "expectedMm": 0.599,
+        "warnMm": 0.8,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.599,
+        "expectedMm": 0.599,
+        "warnMm": 1,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.599,
+        "expectedMm": 0.599,
+        "warnMm": 0.6,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.599,
+        "expectedMm": 0.599,
+        "warnMm": 0.8,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.599,
+        "expectedMm": 0.599,
+        "warnMm": 1,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.6,
+        "expectedMm": 0.6,
+        "warnMm": 0.6,
+        "verdict": "PASS",
+        "expected": "PASS",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.6,
+        "expectedMm": 0.6,
+        "warnMm": 0.8,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.6,
+        "expectedMm": 0.6,
+        "warnMm": 1,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.6,
+        "expectedMm": 0.6,
+        "warnMm": 0.6,
+        "verdict": "PASS",
+        "expected": "PASS",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.6,
+        "expectedMm": 0.6,
+        "warnMm": 0.8,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.6,
+        "expectedMm": 0.6,
+        "warnMm": 1,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.6,
+        "expectedMm": 0.6,
+        "warnMm": 0.6,
+        "verdict": "PASS",
+        "expected": "PASS",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.6,
+        "expectedMm": 0.6,
+        "warnMm": 0.8,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.6,
+        "expectedMm": 0.6,
+        "warnMm": 1,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.601,
+        "expectedMm": 0.601,
+        "warnMm": 0.6,
+        "verdict": "PASS",
+        "expected": "PASS",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.601,
+        "expectedMm": 0.601,
+        "warnMm": 0.8,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.601,
+        "expectedMm": 0.601,
+        "warnMm": 1,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.601,
+        "expectedMm": 0.601,
+        "warnMm": 0.6,
+        "verdict": "PASS",
+        "expected": "PASS",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.601,
+        "expectedMm": 0.601,
+        "warnMm": 0.8,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.601,
+        "expectedMm": 0.601,
+        "warnMm": 1,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.601,
+        "expectedMm": 0.601,
+        "warnMm": 0.6,
+        "verdict": "PASS",
+        "expected": "PASS",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.601,
+        "expectedMm": 0.601,
+        "warnMm": 0.8,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.601,
+        "expectedMm": 0.601,
+        "warnMm": 1,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.799,
+        "expectedMm": 0.799,
+        "warnMm": 0.6,
+        "verdict": "PASS",
+        "expected": "PASS",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.799,
+        "expectedMm": 0.799,
+        "warnMm": 0.8,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.799,
+        "expectedMm": 0.799,
+        "warnMm": 1,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.799,
+        "expectedMm": 0.799,
+        "warnMm": 0.6,
+        "verdict": "PASS",
+        "expected": "PASS",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.799,
+        "expectedMm": 0.799,
+        "warnMm": 0.8,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.799,
+        "expectedMm": 0.799,
+        "warnMm": 1,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.799,
+        "expectedMm": 0.799,
+        "warnMm": 0.6,
+        "verdict": "PASS",
+        "expected": "PASS",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.799,
+        "expectedMm": 0.799,
+        "warnMm": 0.8,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.799,
+        "expectedMm": 0.799,
+        "warnMm": 1,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.8,
+        "expectedMm": 0.8,
+        "warnMm": 0.6,
+        "verdict": "PASS",
+        "expected": "PASS",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.8,
+        "expectedMm": 0.8,
+        "warnMm": 0.8,
+        "verdict": "PASS",
+        "expected": "PASS",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.8,
+        "expectedMm": 0.8,
+        "warnMm": 1,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.8,
+        "expectedMm": 0.8,
+        "warnMm": 0.6,
+        "verdict": "PASS",
+        "expected": "PASS",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.8,
+        "expectedMm": 0.8,
+        "warnMm": 0.8,
+        "verdict": "PASS",
+        "expected": "PASS",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.8,
+        "expectedMm": 0.8,
+        "warnMm": 1,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.8,
+        "expectedMm": 0.8,
+        "warnMm": 0.6,
+        "verdict": "PASS",
+        "expected": "PASS",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.8,
+        "expectedMm": 0.8,
+        "warnMm": 0.8,
+        "verdict": "PASS",
+        "expected": "PASS",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.8,
+        "expectedMm": 0.8,
+        "warnMm": 1,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.801,
+        "expectedMm": 0.801,
+        "warnMm": 0.6,
+        "verdict": "PASS",
+        "expected": "PASS",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.801,
+        "expectedMm": 0.801,
+        "warnMm": 0.8,
+        "verdict": "PASS",
+        "expected": "PASS",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.801,
+        "expectedMm": 0.801,
+        "warnMm": 1,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.801,
+        "expectedMm": 0.801,
+        "warnMm": 0.6,
+        "verdict": "PASS",
+        "expected": "PASS",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.801,
+        "expectedMm": 0.801,
+        "warnMm": 0.8,
+        "verdict": "PASS",
+        "expected": "PASS",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.801,
+        "expectedMm": 0.801,
+        "warnMm": 1,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.801,
+        "expectedMm": 0.801,
+        "warnMm": 0.6,
+        "verdict": "PASS",
+        "expected": "PASS",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.801,
+        "expectedMm": 0.801,
+        "warnMm": 0.8,
+        "verdict": "PASS",
+        "expected": "PASS",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.801,
+        "expectedMm": 0.801,
+        "warnMm": 1,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.999,
+        "expectedMm": 0.999,
+        "warnMm": 0.6,
+        "verdict": "PASS",
+        "expected": "PASS",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.999,
+        "expectedMm": 0.999,
+        "warnMm": 0.8,
+        "verdict": "PASS",
+        "expected": "PASS",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.999,
+        "expectedMm": 0.999,
+        "warnMm": 1,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.999,
+        "expectedMm": 0.999,
+        "warnMm": 0.6,
+        "verdict": "PASS",
+        "expected": "PASS",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.999,
+        "expectedMm": 0.999,
+        "warnMm": 0.8,
+        "verdict": "PASS",
+        "expected": "PASS",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.999,
+        "expectedMm": 0.999,
+        "warnMm": 1,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.999,
+        "expectedMm": 0.999,
+        "warnMm": 0.6,
+        "verdict": "PASS",
+        "expected": "PASS",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.999,
+        "expectedMm": 0.999,
+        "warnMm": 0.8,
+        "verdict": "PASS",
+        "expected": "PASS",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.999,
+        "expectedMm": 0.999,
+        "warnMm": 1,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 1,
+        "expectedMm": 1,
+        "warnMm": 0.6,
+        "verdict": "PASS",
+        "expected": "PASS",
+        "passed": true
+      },
+      {
+        "measuredMm": 1,
+        "expectedMm": 1,
+        "warnMm": 0.8,
+        "verdict": "PASS",
+        "expected": "PASS",
+        "passed": true
+      },
+      {
+        "measuredMm": 1,
+        "expectedMm": 1,
+        "warnMm": 1,
+        "verdict": "PASS",
+        "expected": "PASS",
+        "passed": true
+      },
+      {
+        "measuredMm": 1,
+        "expectedMm": 1,
+        "warnMm": 0.6,
+        "verdict": "PASS",
+        "expected": "PASS",
+        "passed": true
+      },
+      {
+        "measuredMm": 1,
+        "expectedMm": 1,
+        "warnMm": 0.8,
+        "verdict": "PASS",
+        "expected": "PASS",
+        "passed": true
+      },
+      {
+        "measuredMm": 1,
+        "expectedMm": 1,
+        "warnMm": 1,
+        "verdict": "PASS",
+        "expected": "PASS",
+        "passed": true
+      },
+      {
+        "measuredMm": 1,
+        "expectedMm": 1,
+        "warnMm": 0.6,
+        "verdict": "PASS",
+        "expected": "PASS",
+        "passed": true
+      },
+      {
+        "measuredMm": 1,
+        "expectedMm": 1,
+        "warnMm": 0.8,
+        "verdict": "PASS",
+        "expected": "PASS",
+        "passed": true
+      },
+      {
+        "measuredMm": 1,
+        "expectedMm": 1,
+        "warnMm": 1,
+        "verdict": "PASS",
+        "expected": "PASS",
+        "passed": true
+      },
+      {
+        "measuredMm": 1.001,
+        "expectedMm": 1.001,
+        "warnMm": 0.6,
+        "verdict": "PASS",
+        "expected": "PASS",
+        "passed": true
+      },
+      {
+        "measuredMm": 1.001,
+        "expectedMm": 1.001,
+        "warnMm": 0.8,
+        "verdict": "PASS",
+        "expected": "PASS",
+        "passed": true
+      },
+      {
+        "measuredMm": 1.001,
+        "expectedMm": 1.001,
+        "warnMm": 1,
+        "verdict": "PASS",
+        "expected": "PASS",
+        "passed": true
+      },
+      {
+        "measuredMm": 1.001,
+        "expectedMm": 1.001,
+        "warnMm": 0.6,
+        "verdict": "PASS",
+        "expected": "PASS",
+        "passed": true
+      },
+      {
+        "measuredMm": 1.001,
+        "expectedMm": 1.001,
+        "warnMm": 0.8,
+        "verdict": "PASS",
+        "expected": "PASS",
+        "passed": true
+      },
+      {
+        "measuredMm": 1.001,
+        "expectedMm": 1.001,
+        "warnMm": 1,
+        "verdict": "PASS",
+        "expected": "PASS",
+        "passed": true
+      },
+      {
+        "measuredMm": 1.001,
+        "expectedMm": 1.001,
+        "warnMm": 0.6,
+        "verdict": "PASS",
+        "expected": "PASS",
+        "passed": true
+      },
+      {
+        "measuredMm": 1.001,
+        "expectedMm": 1.001,
+        "warnMm": 0.8,
+        "verdict": "PASS",
+        "expected": "PASS",
+        "passed": true
+      },
+      {
+        "measuredMm": 1.001,
+        "expectedMm": 1.001,
+        "warnMm": 1,
+        "verdict": "PASS",
+        "expected": "PASS",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.5,
+        "expectedMm": 0.5,
+        "warnMm": 0.6,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.5,
+        "expectedMm": 0.5,
+        "warnMm": 0.8,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.5,
+        "expectedMm": 0.5,
+        "warnMm": 1,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.5,
+        "expectedMm": 0.5,
+        "warnMm": 0.6,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.5,
+        "expectedMm": 0.5,
+        "warnMm": 0.8,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.5,
+        "expectedMm": 0.5,
+        "warnMm": 1,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.5,
+        "expectedMm": 0.5,
+        "warnMm": 0.6,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.5,
+        "expectedMm": 0.5,
+        "warnMm": 0.8,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.5,
+        "expectedMm": 0.5,
+        "warnMm": 1,
+        "verdict": "WARN",
+        "expected": "WARN",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.3,
+        "expectedMm": 0.3,
+        "warnMm": 0.6,
+        "verdict": "FAIL",
+        "expected": "FAIL",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.3,
+        "expectedMm": 0.3,
+        "warnMm": 0.8,
+        "verdict": "FAIL",
+        "expected": "FAIL",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.3,
+        "expectedMm": 0.3,
+        "warnMm": 1,
+        "verdict": "FAIL",
+        "expected": "FAIL",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.3,
+        "expectedMm": 0.3,
+        "warnMm": 0.6,
+        "verdict": "FAIL",
+        "expected": "FAIL",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.3,
+        "expectedMm": 0.3,
+        "warnMm": 0.8,
+        "verdict": "FAIL",
+        "expected": "FAIL",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.3,
+        "expectedMm": 0.3,
+        "warnMm": 1,
+        "verdict": "FAIL",
+        "expected": "FAIL",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.3,
+        "expectedMm": 0.3,
+        "warnMm": 0.6,
+        "verdict": "FAIL",
+        "expected": "FAIL",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.3,
+        "expectedMm": 0.3,
+        "warnMm": 0.8,
+        "verdict": "FAIL",
+        "expected": "FAIL",
+        "passed": true
+      },
+      {
+        "measuredMm": 0.3,
+        "expectedMm": 0.3,
+        "warnMm": 1,
+        "verdict": "FAIL",
+        "expected": "FAIL",
+        "passed": true
+      },
+      {
+        "measuredMm": 1,
+        "expectedMm": 1,
+        "warnMm": 0.6,
+        "verdict": "PASS",
+        "expected": "PASS",
+        "passed": true
+      },
+      {
+        "measuredMm": 1,
+        "expectedMm": 1,
+        "warnMm": 0.8,
+        "verdict": "PASS",
+        "expected": "PASS",
+        "passed": true
+      },
+      {
+        "measuredMm": 1,
+        "expectedMm": 1,
+        "warnMm": 1,
+        "verdict": "PASS",
+        "expected": "PASS",
+        "passed": true
+      },
+      {
+        "measuredMm": 1,
+        "expectedMm": 1,
+        "warnMm": 0.6,
+        "verdict": "PASS",
+        "expected": "PASS",
+        "passed": true
+      },
+      {
+        "measuredMm": 1,
+        "expectedMm": 1,
+        "warnMm": 0.8,
+        "verdict": "PASS",
+        "expected": "PASS",
+        "passed": true
+      },
+      {
+        "measuredMm": 1,
+        "expectedMm": 1,
+        "warnMm": 1,
+        "verdict": "PASS",
+        "expected": "PASS",
+        "passed": true
+      },
+      {
+        "measuredMm": 1,
+        "expectedMm": 1,
+        "warnMm": 0.6,
+        "verdict": "PASS",
+        "expected": "PASS",
+        "passed": true
+      },
+      {
+        "measuredMm": 1,
+        "expectedMm": 1,
+        "warnMm": 0.8,
+        "verdict": "PASS",
+        "expected": "PASS",
+        "passed": true
+      },
+      {
+        "measuredMm": 1,
+        "expectedMm": 1,
+        "warnMm": 1,
+        "verdict": "PASS",
+        "expected": "PASS",
+        "passed": true
+      }
+    ]
+  },
+  "actualChildCases": {
+    "executed": 4,
+    "passed": 4,
+    "cases": [
+      "MM thickness",
+      "INCH thickness and hashed mm OBJ",
+      "diagnostic limit remains NOT_RUN",
+      "numeric failure remains null"
+    ],
+    "allPartialResultsRejected": true,
+    "rejectionCode": "INCOMPLETE_MEASUREMENTS",
+    "sourcePreserved": true,
+    "deadlineSeconds": 60,
+    "scope": "actual BE run_analyzer/child transport only; no DB or queue"
+  },
+  "scope": {
+    "productionBackendChanged": false,
+    "productionWorkerConfigured": false,
+    "completeWorkerIntegrationVerified": false,
+    "databaseWritten": false,
+    "qwenCalled": false,
+    "cloudDeploymentVerified": false,
+    "manufacturingAccuracyVerified": false,
+    "holdoutCases": 0,
+    "policyChanged": false,
+    "dependenciesChanged": false,
+    "issue170Merged": false,
+    "samplingProfileTeamApproved": false
+  },
+  "sonar": {
+    "retried": false,
+    "reason": "User requested local review while server unavailable",
+    "currentBranchAnalysisVerified": false,
+    "qualityGateVerified": false
+  }
+}

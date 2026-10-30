@@ -1,0 +1,136 @@
+{
+  "recordedAt": "2026-10-29T10:39:33.088857+00:00",
+  "jira": "S15P31D110-108",
+  "mergeRequest": 97,
+  "userScope": "Not agreed, validation only; no new production normal cutoff",
+  "baseCommit": "dec0e22c7b5323cc2255bc48ea316b3c165a52bc",
+  "workingTreeUncommitted": true,
+  "sourceHashes": {
+    "AI/mesh_measurement/mesh_measurement/__init__.py": "57e260c0fa5a7e094e32b29d502f9fce5e178ea8c131b50ff5f6791421622c75",
+    "AI/mesh_measurement/mesh_measurement/__main__.py": "18914491036a137288d1d9d9d2fbcc68cc31a05f1641dd79aa2212f5f1be0355",
+    "AI/mesh_measurement/mesh_measurement/dataset_evaluation.py": "124d5616897cd37f9299d75be4370111dc7a62e150c662e23b7739a2d9479703",
+    "AI/mesh_measurement/mesh_measurement/exact_intersections.py": "a2fd171265c317e7c38fc0aa15dee3c8ad15040fb05ff9615547c05f4dff0746",
+    "AI/mesh_measurement/mesh_measurement/inspect_cli.py": "100fecc59012e839334341596d9cee075afe357b5094b332ad56a87f6941e1b8",
+    "AI/mesh_measurement/mesh_measurement/inspection.py": "05631ca5af7201d252c903b722b351a2ec93a68d66a15a786da942adb624407a",
+    "AI/mesh_measurement/mesh_measurement/inspection_settings.py": "861895609f8fb3a3178ded92d5c6ed8fa4a1bed68e2482cf43776bb466c4b630",
+    "AI/mesh_measurement/mesh_measurement/local_wall.py": "757899f11c5cf20f5d48a8343b0f2ecb18508fd6d4d65e01f7f31e58b8ae3d61",
+    "AI/mesh_measurement/mesh_measurement/measurement.py": "0bcf3c65b01a73b57a923188e9c6694cdacfb1fbe65dbc811018f6d007113673",
+    "AI/mesh_measurement/mesh_measurement/mesh_diagnostics.py": "6f3998fa9a3e9d9a0d363a0f25564395d93b094920b1c6ee1cf98525107a968c",
+    "AI/mesh_measurement/mesh_measurement/mesh_repair.py": "04c1bb9802a26f71c78dc26c6b6385bb643888f73e069e71797b017a46efe589",
+    "AI/mesh_measurement/mesh_measurement/obj_polygons.py": "3c10e781188711c6a7cab205f11cc7858e369e3f3511a9b2f1d01de44d961f1b",
+    "AI/mesh_measurement/mesh_measurement/orientations.py": "c5b55b4f6da8c37f93c5af3c8511e43b239933f1344e97a97d4d3b0debde0187",
+    "AI/mesh_measurement/mesh_measurement/output_files.py": "bebb910fda10197220f66cc3675f4b4248edb779cacde2908638e43e8c2c64c8",
+    "AI/mesh_measurement/mesh_measurement/shared_filters.py": "153f8021a8fd78dae77406fd6eca7d9690129bad80306aca40c747a6c2e0c7c3",
+    "AI/mesh_measurement/mesh_measurement/shared_intersections.py": "2d26e0466a6d78b6e517572b555a74075ce7337e063b2f21b07cb20ccbd45b02",
+    "AI/mesh_measurement/mesh_measurement/spatial_intersections.py": "77232071abf7f6661184f01c972391d4a71d4be049d4d07a63ba272bf84f5569",
+    "AI/mesh_measurement/mesh_measurement/surface_samples.py": "515ce4fbddebbcb2a35fec892d72decf1a76042e13b1f264d902f7bdb01fc31c",
+    "AI/mesh_measurement/mesh_measurement/wall_analysis.py": "f9a01d8b85068bc81cc42565eac7ace085136832bbe4635524ca8f8279c35443",
+    "AI/mesh_measurement/mesh_measurement/wall_cli.py": "3805f4c989ffbc69adcc82069e713811302f2b3bbc93b43be7888732ceeded8e",
+    "AI/mesh_measurement/mesh_measurement/wall_rays.py": "5f281df58da77a92853a3bf906345b7fbc75543b34ac8875012f7de09afcf441",
+    "AI/mesh_measurement/mesh_measurement/wall_settings.py": "27f46343d98c8650e8e05784501bc07fd6f6932aab09942c1948ffb68937765c",
+    "AI/mesh_measurement/mesh_measurement/wall_thickness.py": "cb30ece74adfbf41aae5be8cfa45cdf7c5e8640f9b92e045c7166a33893d78d7",
+    "AI/mesh_measurement/tools/opposing_wall_trace.py": "0b902d1c5e05034b6a1915f4155f422848cf557b8c0ac10bfe96c25cff96d318",
+    "AI/mesh_measurement/tools/opposing_wall_fixtures.py": "788a73f1c50b2df1d92c0cec967a09409ad5de9b0e7a4f5e95752f0e51510dac",
+    "AI/mesh_measurement/tools/evaluate_opposing_wall.py": "cab99441ab34bf13d5e6f7c69a06bc4d8849211689bc1c3ee0f174c30c660c33",
+    "AI/mesh_measurement/tests/test_opposing_wall_experiment.py": "f3960381aeac84d49fa23d44373098b03e7d5ff37cb45465d46c62f02ef0d608"
+  },
+  "tests": {
+    "windows": {
+      "executed": 183,
+      "passed": 183,
+      "logSha256": "779c3f0e83cee04603a11501ce00b0d1baf6d6d9168111da62e65c2705327b26"
+    },
+    "linux": {
+      "executed": 183,
+      "passed": 183,
+      "logSha256": "fc4c0bc76431c153cb31e3f514a2307c42935fc96b88377f25becd0a54e2e148"
+    }
+  },
+  "dependencyVersions": {
+    "numpy": "2.3.4",
+    "trimesh": "5.2.0",
+    "open3d": "0.19.0",
+    "scipy": "1.16.3"
+  },
+  "platform": "Windows-11-10.0.26200-SP0",
+  "officialExecuted": 100,
+  "syntheticExecuted": 23,
+  "summaries": {
+    "-0.9": {
+      "wallVerdicts": {
+        "PASS": 81,
+        "ANALYSIS_FAILED": 7,
+        "FAIL": 8,
+        "WARN": 4
+      },
+      "newFailCases": [],
+      "thinWallCases": 8,
+      "thinWallMatched": 8
+    },
+    "-0.7": {
+      "wallVerdicts": {
+        "PASS": 81,
+        "ANALYSIS_FAILED": 7,
+        "FAIL": 8,
+        "WARN": 4
+      },
+      "newFailCases": [],
+      "thinWallCases": 8,
+      "thinWallMatched": 8
+    },
+    "-0.5": {
+      "wallVerdicts": {
+        "PASS": 81,
+        "ANALYSIS_FAILED": 7,
+        "FAIL": 8,
+        "WARN": 4
+      },
+      "newFailCases": [],
+      "thinWallCases": 8,
+      "thinWallMatched": 8
+    },
+    "-0.2": {
+      "wallVerdicts": {
+        "PASS": 81,
+        "ANALYSIS_FAILED": 7,
+        "FAIL": 8,
+        "WARN": 4
+      },
+      "newFailCases": [],
+      "thinWallCases": 8,
+      "thinWallMatched": 8
+    }
+  },
+  "fallbackRays": 1147,
+  "ambiguousFallbackRays": 0,
+  "initialVsRefinedDotValuesChanged": 71,
+  "claudeVerdictComparison": {
+    "planned": 400,
+    "matched": 400,
+    "meaning": "100 files x 4 cutoffs, experimental wall verdicts only"
+  },
+  "runtimeFileHashesUnchangedFromFirstRun": 23,
+  "reportSha256": "939b291e57e04c12a5e16159239a99e42097d4205fa258b7b210e6d524bf7061",
+  "csvSha256": "d91f095e669d7c8d239e17873f6e722c81a9c14386a5228267095b39e45a0832",
+  "localChecks": [
+    "ruff check",
+    "ruff format --check",
+    "C901 research modules",
+    "compileall",
+    "pip check",
+    "git diff --check"
+  ],
+  "productionCriterionChanged": false,
+  "backendChanged": false,
+  "infraChanged": false,
+  "runtimeVersionChangedThisTurn": false,
+  "limitations": [
+    "No production approval, BE v2 integration or P1 resolution",
+    "No manufacturing truth for tetrahedral tips/wedges",
+    "No new holdout",
+    "Synthetic attached tip demonstrates cutoff sensitivity despite official invariance",
+    "Only Windows official research dataset; Linux regression tests separately",
+    "No new 20k capacity timing",
+    "Sonar MCP not called this turn, server Quality Gate unverified"
+  ]
+}
