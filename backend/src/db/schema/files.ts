@@ -113,7 +113,7 @@ export const meshAnalyses = pgTable('mesh_analyses', {
   measuredTarget: measuredTarget().notNull(),
   repairStatus: repairStatus().notNull(),
   outputStorageKey: varchar({ length: 255 }), // mm 기준 출력용 파일. 원본이 mm이고 수리 불필요면 null
-  previewStorageKey: varchar({ length: 255 }), // 원본 10MB 초과 시 간략화한 미리보기 메시 (D1)
+  previewStorageKey: varchar({ length: 255 }), // 원본 10MiB 초과 시 간략화한 미리보기 메시 (D1)
   // scale을 고정하지 않아 worker JSON과 같은 측정값을 반올림 없이 보존한다.
   bboxXMm: numeric(), // 원본 방향 기준
   bboxYMm: numeric(),

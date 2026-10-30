@@ -290,7 +290,7 @@ erDiagram
 | `features` | jsonb | RAG용 특징값 원본 |
 | `embedding` | vector | 특징 벡터 (활성 버전으로 생성). **미정**: 차원·구성 (AI 담당 확인) |
 | `embedding_version` | varchar | `embedding`을 만든 버전. 활성 버전과 다르면 다시 생성 |
-| `preview_storage_key` | varchar | 원본이 10MB를 넘으면 간략화한 미리보기 메시. 아니면 null |
+| `preview_storage_key` | varchar | 원본이 10MiB를 넘으면 간략화한 미리보기 메시. 아니면 null |
 | `created_at` | timestamptz | |
 
 `measurement_status`는 수치 측정 열·RAG 숫자 특징값 `features`·판정 결과 `dfm_results`와 별도로 보관한다. `0010_dfm_measurement_status`는 nullable 열만 추가하며 기존 값을 추정하거나 채우지 않는다. BE는 [API 12.1](api.md)의 v1 JSON을 검증해 소비한다. v1은 `schemaVersion=1`·`minFeatureMm` 객체만 정의하며 신규 MEASURED는 양수만 허용한다. 상태 없는 기존 수치는 기존 판정(0mm→WARN)을 유지하고 기존 null은 미완료다. NONE_DETECTED는 명시적 부재 근거와 BE가 제공한 승인 프로파일·분석기 버전·설정 일치가 확인될 때만 해당 규칙 PASS로 처리한다. 기본 승인 목록은 비어 있으며 임의 JSON으로 부재를 승인하지 않는다. 확정한 계약과 남은 연동은 [DFM-01~05](history/decisions.md)를 따른다.
@@ -386,7 +386,7 @@ RAG 보정의 비교 대상.
 | NestJS API | 업로드 파일 고정, 분석 작업 등록(`analysis_jobs` + `outbox_events`를 한 트랜잭션에), 상태 조회, DFM 판정·가격 계산, 임베딩 생성, `LISTEN`으로 알림 수신 → SSE |
 | 발행기 (NestJS 스케줄러) | `outbox_events`의 `PENDING`을 Pub/Sub에 발행한 뒤 `PUBLISHED`로 바꾸고, 이어서 작업의 `last_published_at` 갱신(감시기와 교착하지 않게 따로 한 문장). 실패하면 `PENDING` 유지·재시도 (아래 발행기) |
 | 감시기 (NestJS 스케줄러) | 기한 초과·점유 만료·재시도 대기 작업 처리, 끝나지 않은 완료 후처리 복구 (3.11) |
-| Python 워커 (별도 VM) | Pub/Sub Pull로 메시지 수신 → DB에서 작업 점유(커밋) → ACK → 트랜잭션 밖에서 불변 키를 읽어 측정·수리·출력용 파일·(10MB 초과면) 미리보기 메시 생성 (별도 프로세스, 시도 기한 15분) → 결과 저장 + `pg_notify` (짧은 한 트랜잭션) |
+| Python 워커 (별도 VM) | Pub/Sub Pull로 메시지 수신 → DB에서 작업 점유(커밋) → ACK → 트랜잭션 밖에서 불변 키를 읽어 측정·수리·출력용 파일·(10MiB 초과면) 미리보기 메시 생성 (별도 프로세스, 시도 기한 15분) → 결과 저장 + `pg_notify` (짧은 한 트랜잭션) |
 | 프론트 | SSE 신호를 받으면 다시 조회. 분석 중에는 3초 간격 재조회로 알림 유실에 대비 |
 
 ### 3.5 분석 대상·작업 생성
@@ -571,7 +571,7 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 - 수리했으면 고객 화면에 수리 사실을 표시한다 (`repair_status`)
 
 **미리보기 메시**
-- 원본이 10MB를 넘으면 워커가 삼각형 수를 줄인 미리보기 메시(목표 5MB 이하, 원본 단위 그대로)를 만들어 `preview_storage_key`에 저장한다
+- 원본이 10MiB를 넘으면 워커가 삼각형 수를 줄인 미리보기 메시(목표 5MB 이하, 원본 단위 그대로)를 만들어 `preview_storage_key`에 저장한다
 - 3D 뷰어는 미리보기가 있으면 미리보기, 없으면 원본을 받는다 (`GET /files/{fileId}/download-url?purpose=PREVIEW`)
 - 치수·견적은 항상 원본(수리본) 측정값 기준. 미리보기는 표시용
 
