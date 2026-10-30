@@ -2,10 +2,12 @@
 
 import hashlib
 import json
+import math
 from pathlib import Path
 import tempfile
 import time
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
@@ -16,6 +18,7 @@ from mesh_measurement.cavity_analysis import (
     inspect_cavity_file,
 )
 from mesh_measurement.cavity_settings import CavitySettings, cavity_settings_hash
+from mesh_measurement import cavity_containment
 from mesh_measurement.cavity_containment import shell_inside
 from mesh_measurement.measurement import Limits
 from tools.cavity_fixtures import (
@@ -187,7 +190,6 @@ class CavityTests(unittest.TestCase):
         for settings, reason in (
             (CavitySettings(max_triangles=1), "CAVITY_TRIANGLE_LIMIT_EXCEEDED"),
             (CavitySettings(max_shells=1), "CAVITY_SHELL_LIMIT_EXCEEDED"),
-            (CavitySettings(timeout_seconds=1e-9), "CAVITY_TIMEOUT"),
         ):
             result = inspect_cavity_geometry(closed_box(), "MM", settings)
             self.assertEqual(result["reasonCode"], reason)
@@ -198,6 +200,45 @@ class CavityTests(unittest.TestCase):
             result = inspect_cavity_geometry(closed_box(), "MM")
         self.assertEqual(result["state"], "FAILED")
         self.assertIsNone(result["hasEnclosedCavity"])
+
+    def _with_deadline_clock(self, real_calls):
+        """Deadline checks see the real clock for real_calls checks, then a passed
+        deadline. Only cavity_containment's clock is replaced, so the result does
+        not depend on the platform clock resolution (MR !115 review)."""
+        calls = []
+
+        def monotonic():
+            calls.append(None)
+            return time.monotonic() if len(calls) <= real_calls else math.inf
+
+        clock = SimpleNamespace(monotonic=monotonic)
+        with patch.object(cavity_containment, "time", clock):
+            result = inspect_cavity_geometry(closed_box(), "MM")
+        return result, len(calls)
+
+    def test_deadline_passed_before_shell_stage_is_not_run(self):
+        result, calls = self._with_deadline_clock(real_calls=0)
+        self.assertEqual(calls, 1)  # stopped at the check after diagnostics
+        self.assertEqual(result["state"], "NOT_RUN")
+        self.assertEqual(result["reasonCode"], "CAVITY_TIMEOUT")
+        self.assertIsNone(result["hasEnclosedCavity"])
+        self.assertIsNone(result["cavityCount"])
+        self.assertEqual(result["shells"], [])
+        self.assertIsNotNone(result["diagnostics"])
+
+    def test_deadline_passed_during_shell_stage_is_not_run(self):
+        result, calls = self._with_deadline_clock(real_calls=1)
+        self.assertEqual(calls, 2)  # passed diagnostics, stopped in classify_shells
+        self.assertEqual(result["state"], "NOT_RUN")
+        self.assertEqual(result["reasonCode"], "CAVITY_TIMEOUT")
+        self.assertIsNone(result["hasEnclosedCavity"])
+        self.assertEqual(result["containmentEvidence"], [])
+
+    def test_real_clock_with_default_budget_completes(self):
+        result, calls = self._with_deadline_clock(real_calls=10**6)
+        self.assertGreater(calls, 2)
+        self.assertEqual(result["state"], "MEASURED")
+        self.assertTrue(result["hasEnclosedCavity"])
 
     def test_settings_validation_and_hash(self):
         for kwargs in (

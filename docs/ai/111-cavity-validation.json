@@ -90,8 +90,9 @@
     "reason": "108 병합 후 최신 develop 기준으로 브랜치를 다시 만들고 보관 작업을 적용함(README 충돌만 양쪽 유지)",
     "runtime": "Linux Python 3.12 uv 가상환경(Docker 자원 제한 없음)",
     "tests": {
-      "executed": 237,
-      "passed": 237
+      "executed": 240,
+      "passed": 240,
+      "note": "MR !115 리뷰: 시간 초과 시험을 기한 시계 대체 방식 3개로 교체(1e-9초 실제 시계 의존 제거). 15.6ms 단위 시계 모의에서 옛 방식 30회 중 15회만 초과, 새 시험 30회 반복 실패 0"
     },
     "official": {
       "executed": 100,
