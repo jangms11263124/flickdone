@@ -653,7 +653,6 @@ describe('Jira 42 주문 목록·상세·상태 이력 실제 인증·DB 조회'
       .update(s.users)
       .set({
         name: '테스트 고객',
-        companyName: '테스트 회사',
         phone: '010-0000-0000',
       })
       .where(eq(s.users.id, f.customer.user.id));
@@ -692,7 +691,6 @@ describe('Jira 42 주문 목록·상세·상태 이력 실제 인증·DB 조회'
       customer: {
         publicId: f.customer.user.publicId,
         name: '테스트 고객',
-        companyName: '테스트 회사',
         email: f.customer.user.email,
         phone: '010-0000-0000',
       },

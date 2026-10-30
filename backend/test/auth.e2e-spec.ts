@@ -137,6 +137,20 @@ describeIfDb('인증 API (e2e)', () => {
     expect(code(bad)).toBe('VALIDATION_FAILED');
   });
 
+  it('예전 화면이 회사명을 보내도 가입되고, /me에는 회사명이 없다 (S15P31D110-207)', async () => {
+    const res = await request(app.getHttpServer())
+      .post('/api/v1/auth/signup')
+      .set(CSRF_HEADER, 'XMLHttpRequest')
+      .send({ email: email('company'), password, companyName: '테스트 회사' })
+      .expect(201);
+    const me = await request(app.getHttpServer())
+      .get('/api/v1/me')
+      .set('Authorization', `Bearer ${(res.body as SessionBody).accessToken}`)
+      .expect(200);
+    expect(me.body).not.toHaveProperty('companyName');
+    meResponseSchema.parse(me.body);
+  });
+
   it('가입은 IP당 1시간 10회, 넘으면 429 RATE_LIMIT', async () => {
     for (let i = 0; i < 10; i++) await signup(email(`limit${i}`)).expect(201);
     const res = await signup(email('limit10')).expect(429);

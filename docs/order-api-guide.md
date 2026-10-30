@@ -173,11 +173,11 @@ itemsCount는 품목 줄 개수다. 수량의 합계가 아니다. 페이지가 
 | 제작·검토      | unit: MM, itemsCount, requestedDueDate, leadTimeBusinessDays, reviewFlags, dfmWarnAcknowledgedAt                                                                                                                                   |
 | 재제작         | remakeCharge: { totalKrw, vatKrw, paidKrw, pending, dueDate }                                                                                                                                                                      |
 | 품목           | items[]: itemNo, fileName, materialCode, quantity, layerHeightMm, finishCodes, orientation, requestedDueDate, remakeCount, acknowledgedWarnRules, externalRef, unitPrice, quantityDiscountRate, lineFixedCost, lineTotal, currency |
-| 직원만         | customer: { publicId, name, companyName, email, phone }                                                                                                                                                                            |
+| 직원만         | customer: { publicId, name, email, phone }                                                                                                                                                                                         |
 
 - total은 공급가, vat는 부가세, chargeAmount는 둘의 합이다. 출력 금액을 FE에서 새 견적처럼 재산정하지 않는다.
 - 품목은 주문 시 복사한 스냅샷이다. 현재 견적 초안의 수량·재질로 덮어쓰지 않는다.
-- 고객 응답에는 customer 키가 없다. 직원 응답의 선택 정보(name/companyName/phone)는 미입력일 때 null, 이메일은 계정 필수 문자열이다.
+- 고객 응답에는 customer 키가 없다. 직원 응답의 선택 정보(name/phone)는 미입력일 때 null, 이메일은 계정 필수 문자열이다.
 - YYYY-MM-DD는 날짜로 표시하고, UTC 시각은 화면 시간대로 변환한다.
 - remakeCharge.paidKrw는 성공한 REMAKE PAYMENT 합계이며 실패 결제·ORDER 대금은 제외한다. pending은 추가 청구 공급가+VAT의 미납 여부다.
 - remakeCharge.dueDate는 마지막 적용 고객 귀책 되돌림의 새 예상 납기다. 목록 정렬에 사용하는 초기 희망 납기를 자동 대체하지 않는다.
