@@ -79,7 +79,7 @@ export class QuoteRagService {
 
   /**
    * 트랜잭션 밖에서 부른다. 실패·중단·다른 버전·쓸 수 없는 벡터면 null (실패를 이력 없음으로 해석하지 않는다).
-   * shortcut: 같은 메시 동시 호출 합치기·동시 호출 상한 없음 (ERD 3.15), 실제 제공자(AI114)를 연결할 때 추가
+   * shortcut: 같은 메시 동시 호출 합치기·동시 호출 상한 없음 (ERD 3.15). 지금 제공자(AI114)는 로컬 계산이라 불필요, 모델 호출 제공자로 바꿀 때 추가
    */
   async createEmbedding(
     features: Record<string, number>,

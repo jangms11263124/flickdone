@@ -6,7 +6,10 @@
  * BE 검색은 코사인 유사도를 쓰므로, 공식 형상 96종에서 구한 고정 평균·표준편차로
  * 표준화해 유사도가 실제로 벌어지게 한다. 상수를 바꾸면 버전도 올린다.
  * 근거: docs/ai/114-shape-feature-embedding.md
+ * 상수 재계산: AI/mesh_measurement/tools/shape_embedding_reference.py
  */
+
+import { Logger } from '@nestjs/common';
 
 export const SHAPE_EMBEDDING_VERSION = 'shape-feature-v1';
 
@@ -82,9 +85,11 @@ export function shapeVector(
 /**
  * quote-rag.service의 ShapeEmbeddingProvider 계약(api.md 12.2)을 만족한다.
  * 순환 참조를 피하려고 상속하지 않고 같은 모양으로 둔다. 모델 호출이 없는 결정적 계산이다.
+ * 실패는 null로 돌려주므로 사유·키는 경고 로그로 남긴다 (값은 남기지 않는다).
  */
 export class ShapeFeatureEmbeddingProvider {
   readonly embeddingVersion: string = SHAPE_EMBEDDING_VERSION;
+  private readonly logger = new Logger(ShapeFeatureEmbeddingProvider.name);
 
   embedShape(
     features: Record<string, number>,
@@ -92,10 +97,15 @@ export class ShapeFeatureEmbeddingProvider {
   ): Promise<{ vector: number[]; embeddingVersion: string } | null> {
     if (signal.aborted) return Promise.resolve(null);
     const result = shapeVector(features);
-    return Promise.resolve(
-      result.ok
-        ? { vector: result.vector, embeddingVersion: this.embeddingVersion }
-        : null,
-    );
+    if (!result.ok) {
+      this.logger.warn(
+        `형상 벡터를 만들지 못함: ${result.reason} (${result.key})`,
+      );
+      return Promise.resolve(null);
+    }
+    return Promise.resolve({
+      vector: result.vector,
+      embeddingVersion: this.embeddingVersion,
+    });
   }
 }

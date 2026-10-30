@@ -58,7 +58,7 @@ async function until(check: () => boolean) {
   while (!check()) await new Promise((resolve) => setTimeout(resolve, 5));
 }
 
-/** 테스트 DB(DATABASE_URL)를 그대로 넘겨 실제 스크립트를 돌린다. 기본 제공자는 지금 코드의 것(없음) */
+/** 테스트 DB(DATABASE_URL)를 그대로 넘겨 실제 스크립트를 돌린다. 기본 제공자는 지금 코드의 것 */
 function runScript(
   script: string,
   ...args: string[]

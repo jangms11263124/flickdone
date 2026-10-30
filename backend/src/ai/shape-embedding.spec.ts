@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import type { Db } from '../db/drizzle.module';
 import { QuoteRagService } from '../quotes/quote-rag.service';
 import {
@@ -144,6 +145,25 @@ describe('114 형상 특징 벡터', () => {
           new AbortController().signal,
         ),
       ).resolves.toBe(null);
+    });
+
+    it('실패 사유와 키는 경고 로그로 남기고 값은 남기지 않는다', async () => {
+      const warn = jest
+        .spyOn(Logger.prototype, 'warn')
+        .mockImplementation(() => undefined);
+      try {
+        await provider.embedShape(
+          { ...cube, overhangRatio: 1.2345 },
+          new AbortController().signal,
+        );
+        expect(warn).toHaveBeenCalledTimes(1);
+        const message = String(warn.mock.calls[0]?.[0]);
+        expect(message).toContain('OUT_OF_RANGE_FEATURE');
+        expect(message).toContain('overhangRatio');
+        expect(message).not.toContain('1.2345');
+      } finally {
+        warn.mockRestore();
+      }
     });
 
     it('QuoteRagService가 버전·벡터 검사를 통과시켜 저장 대상으로 받는다', async () => {
