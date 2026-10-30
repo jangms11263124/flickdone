@@ -6,7 +6,7 @@ export const RATE_LIMITED_MESSAGE =
   '요청이 많아 잠시 멈췄어요. 잠시 후 다시 시도해주세요.';
 
 export const GUEST_FILE_LIMIT_MESSAGE =
-  '비회원은 파일을 20개까지 올릴 수 있어요. 로그인하면 더 올릴 수 있어요.';
+  '비회원은 파일을 20개까지 올릴 수 있어요. 로그인하면 계속할 수 있어요.';
 
 /** 완료 알리기를 다시 하기 전 안내 (와이어프레임 14 "업로드 마무리 실패") */
 export const RETRYING_MESSAGE = '저장하는 중 문제가 생겨 3초 뒤 다시 시도해요.';

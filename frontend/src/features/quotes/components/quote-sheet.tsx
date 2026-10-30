@@ -214,12 +214,13 @@ function QuoteSheetActions({
   const guest = useSessionStore((state) => state.status === 'guest');
   const blocked = orderBlockedReason(quote, expired);
   const orderPath = `/quotes/${encodeURIComponent(quote.quoteNo)}/order`;
-  // 만료 안내는 위 배너에 있으니 여기서 되풀이하지 않는다. 비회원은 주문 확정(05-3)에서 로그인한다
+  // 만료 안내는 위 배너에 있으니 여기서 되풀이하지 않는다.
+  // 비회원은 주문 확정(05-3)에서 로그인한다. 뒤 문장은 와이어프레임 v1.0 05 아래 문구 그대로
   const note = expired
     ? null
     : (blocked ??
       (guest
-        ? '주문하기를 누르면 로그인 후 이어져요.'
+        ? '주문하기를 누르면 경고 확인과 주문 내용을 한 번 더 봐요. 비회원이면 로그인 후 이어져요.'
         : '주문하기를 누르면 경고 확인과 주문 내용을 한 번 더 봐요.'));
 
   return (

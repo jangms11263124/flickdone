@@ -14,7 +14,7 @@ describe('createQuoteErrorMessage', () => {
       '만들던 견적이 너무 많아 새 견적을 만들 수 없어요.',
     );
     expect(limited('GUEST_DRAFT_LIMIT')).toBe(
-      '비회원은 견적을 20개까지 만들 수 있어요. 로그인하면 더 만들 수 있어요.',
+      '비회원은 견적을 20개까지 만들 수 있어요. 로그인하면 계속할 수 있어요.',
     );
     expect(limited('DAILY_QUOTE_LIMIT')).toBe(
       '오늘 만들 수 있는 견적 수를 넘었어요. 내일 다시 시도해주세요.',
@@ -54,7 +54,7 @@ describe('uploadErrorMessage', () => {
         new ApiError(429, 'RATE_LIMITED', '', { reason: 'GUEST_FILE_LIMIT' }),
       ),
     ).toBe(
-      '비회원은 파일을 20개까지 올릴 수 있어요. 로그인하면 더 올릴 수 있어요.',
+      '비회원은 파일을 20개까지 올릴 수 있어요. 로그인하면 계속할 수 있어요.',
     );
     expect(uploadErrorMessage(new ApiError(429, 'RATE_LIMITED', ''))).toBe(
       '요청이 많아 잠시 멈췄어요. 잠시 후 다시 시도해주세요.',
