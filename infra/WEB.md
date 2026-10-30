@@ -381,7 +381,7 @@ CI에 서버 접속 키나 DB 비밀값을 추가하지 않는다.
 브랜치 push 시 `rules:changes`가 Dockerfile의 입력 파일 변경을 확인해 필요한 빌드만 자동 실행한다.
 같은 pipeline 안에서는 `runner-check` → BE → FE → 마이그레이션 순서이며,
 변경이 없는 작업은 생략하고 앞 작업이 실패하면 뒤 단계는 실행하지 않는다.
-각 빌드는 이전 단계의 artifact를 입력으로 쓰지 않으므로 `dependencies: []`로 다운로드를 생략한다.
+각 빌드는 저장소 소스로 이미지를 만들며 GitLab artifact 업로드·다운로드를 사용하지 않는다.
 마이그레이션 작업도 이미지를 만드는 작업이며 실제 DB에는 접속하지 않는다.
 
 | 변경 내용                                             | 실행할 이미지 빌드 |
@@ -398,25 +398,51 @@ CI에 서버 접속 키나 DB 비밀값을 추가하지 않는다.
 변경 여부와 관계없이 모두 빌드한다. 웹에서 새로 만든 브랜치 pipeline·예약 실행·MR pipeline은
 현재 이미지 빌드 규칙에 포함하지 않는다.
 
-| 작업                      | 이미지                          | artifact 안의 파일                           |
-| ------------------------- | ------------------------------- | -------------------------------------------- |
-| `frontend-build`          | `d110-frontend:<태그>`          | `frontend-image.tar.gz`와 `.sha256`          |
-| `backend-build`           | `d110-backend:<태그>`           | `backend-image.tar.gz`와 `.sha256`           |
-| `backend-migration-build` | `d110-backend-migration:<태그>` | `backend-migration-image.tar.gz`와 `.sha256` |
+| 작업                      | 이미지                          | 보관 파일                                                                                                |
+| ------------------------- | ------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `frontend-build`          | `d110-frontend:<태그>`          | `frontend-image.tar.gz`, `frontend-image.tar.gz.sha256`, `frontend-image.txt`                            |
+| `backend-build`           | `d110-backend:<태그>`           | `backend-image.tar.gz`, `backend-image.tar.gz.sha256`, `backend-image.txt`                               |
+| `backend-migration-build` | `d110-backend-migration:<태그>` | `backend-migration-image.tar.gz`, `backend-migration-image.tar.gz.sha256`, `backend-migration-image.txt` |
 
 태그 pipeline은 Git 태그의 앞 `v`를 제거한 버전, 브랜치 pipeline은 커밋 ID 앞 8자리를 쓴다.
-개발 브랜치에서는 선택된 이미지의 artifact만 생기며, 변경하지 않은 서비스는 기존 이미지 태그를 유지한다.
-전체를 같은 버전으로 준비하는 정식 릴리스 태그 pipeline에서는 세 결과물을 함께 받는다.
-작업 화면에서 artifact ZIP을 내려받고 압축을 푼다. 이미지 파일명은 매번 같으므로
-서로 다른 pipeline의 파일이 섞이지 않도록 커밋별 폴더에 보관한다.
-artifact는 임시 보관용이다. 만료는 1일로 설정했지만 GitLab의 최신 성공 결과 보존 정책에
-따라 남을 수 있으며, 정식 릴리스·장기 롤백 보관소를 대신하지 않는다.
+각 txt 파일에는 `docker load` 후 사용할 실제 이미지 이름과 태그를 기록한다.
+개발 브랜치에서는 변경된 이미지의 파일만 생기며, 변경하지 않은 서비스는 기존 이미지 태그를 유지한다.
+정식 릴리스 태그 pipeline은 세 이미지를 모두 만든다.
+
+결과물은 임시 Runner의 `/srv/d110-images/<전체 커밋 SHA>/<pipeline ID>/`에 저장한다.
+커밋과 pipeline별로 폴더를 나누어 다른 실행의 파일이 섞이는 것을 방지한다.
+CI 로그의 `Saved image files to ...`에서 정확한 폴더를 확인하고,
+MobaXterm의 SFTP에서 해당 폴더 파일을 PC로 내려받는다. GitLab에는 대용량 파일을 업로드하지 않는다.
+
+#### Runner에서 한 번 준비
+
+임시 Runner 서버의 일반 SSH 사용자(현재 ubuntu)로 Ubuntu Bash에서 실행한다.
+`gitlab-runner` 셸에 들어가 있다면 먼저 `exit`로 돌아온다.
+실행 중인 CI 작업이 없는 때에 설정하고 서비스를 재시작해 새 그룹 권한을 적용한다.
+
+```bash
+sudo -n usermod -aG "$(id -gn)" gitlab-runner
+sudo -n install -d -o gitlab-runner -g "$(id -gn)" -m 2750 /srv/d110-images
+sudo -n systemctl restart gitlab-runner
+sudo -n -u gitlab-runner test -w /srv/d110-images
+ls -ld /srv/d110-images
+```
+
+소유자 gitlab-runner는 저장할 수 있고 SSH 사용자의 그룹은 읽고 내려받을 수 있다.
+`2750`의 앞 `2`는 하위 폴더·파일에 같은 그룹을 물려주는 설정이다.
+파일은 `640`으로 저장해 다른 사용자에게 공개하지 않는다. 준비하지 않으면 `runner-check`에서 실패한다.
+
+이 폴더는 CI checkout 밖에 있어 checkout 정리와 별개로 유지되며 자동 만료되지 않는다.
+용량을 주기적으로 확인하고 배포·롤백에 필요한 버전을 남긴 뒤 불필요한 결과물만 수동 정리한다.
+작업 재시도는 같은 pipeline 폴더의 해당 이미지 파일을 덮어쓰므로, 성공 완료를 확인한 뒤 다운로드한다.
+현재는 태그 `d110-temp`가 한 Runner를 가리킨다는 전제다.
+Runner를 옮기면 필요한 파일도 이전해야 하며, 여러 Runner를 쓸 때는 Registry나 공용 저장소로 전환한다.
 
 ### 수동 배포 순서
 
-1. Dev부터 진행한다. 기존 PC의 SSH 접속 경로로 이번에 배포할 이미지와 체크섬을
-   서버의 태그별 폴더에 전송한다. 개발 배포는 변경된 이미지 쌍만, 전체 릴리스는 같은 pipeline의
-   세 이미지·체크섬 6개를 받는다. QA는 Dev 검증 후 같은 파일을 사용한다.
+1. Dev부터 진행한다. Runner에서 PC로 내려받은 이미지·체크섬·이미지 이름 txt를 기존 PC의
+   SSH 접속 경로로 서버의 태그별 폴더에 전송한다. 개발 배포는 변경된 이미지당 3개 파일만,
+   전체 릴리스는 같은 pipeline의 세 이미지에 해당하는 9개 파일을 받는다. QA는 Dev 검증 후 같은 파일을 사용한다.
 2. 전송한 폴더에서 받은 파일의 체크섬을 검사한다. 하나라도 실패하면 이미지 등록·배포를 멈춘다.
    아래는 세 이미지 모두 받은 경우이며 일부만 받았다면 해당 파일의 검사만 실행한다.
 
@@ -432,7 +458,8 @@ artifact는 임시 보관용이다. 만료는 1일로 설정했지만 GitLab의 
    `0000`~`0010`의 11개만 적용했다. `0011`은 인덱스 추가이고 `0012`는
    `users.company_name` 컬럼 삭제이므로, 데이터 보존·백업과 구버전 앱 호환성을 확인한 뒤
    DB 변경을 별도로 진행한다. 새 이미지를 받았다는 이유만으로 마이그레이션을 자동 실행하지 않는다.
-5. DB와 실행 설정이 새 앱에 맞게 준비됐으면 Compose 입력 파일에서 교체할 서비스의 이미지 태그만 바꾸고
+5. DB와 실행 설정이 새 앱에 맞게 준비됐으면 txt에 기록된 이름·태그를 확인해
+   Compose 입력 파일에서 교체할 서비스의 이미지 태그만 바꾸고
    `compose.base.yml` + `compose.server.yml`로 갱신한다. BE 환경 파일·인증서는 유지한다.
    QA의 `https.conf`는 QA 도메인을 유지하고 Dev용 저장소 파일로 덮어쓰지 않는다.
 6. 앱 교체 후 Nginx 설정 검사와 reload, FE·BE 상태, 외부 HTTPS·health를 확인한다.
@@ -444,6 +471,8 @@ artifact는 임시 보관용이다. 만료는 1일로 설정했지만 GitLab의 
 ### 현재 검증 상태
 
 - 사용자가 pipeline `8972d9c`의 FE·BE 빌드와 두 artifact의 파일 목록·업로드 성공을 확인했다.
-- 새 `backend-migration-build`는 작성 단계이며 실제 CI 빌드·업로드는 아직 미검증이다.
-- 새 artifact의 다운로드 후 체크섬 검사·서버 load·앱 교체·DB 적용은 아직 수행하지 않았다.
+- 사용자가 마이그레이션 이미지 파일 생성 후 GitLab 업로드 HTTP 413 실패를 전달했다. 파일 크기는 259,964,941 bytes였다.
+- 이에 세 이미지 모두 Runner 폴더 보관 방식으로 변경했다. 실제 Runner의 권한 설정과 새 CI 실행은 별도 확인해야 한다.
+- 로컬 YAML 파싱·변경 경로 19건 검사와 가짜 이미지 6건의 압축·메타데이터·체크섬, pipeline별 분리, 저장 전 실패 중단 검사를 통과했다. Docker·파일 복사는 모의 실행했으며 Linux 소유권·그룹 권한 검증은 포함하지 않는다.
+- 새 보관 방식의 다운로드 후 체크섬 검사·서버 load·앱 교체·DB 적용은 아직 수행하지 않았다.
 - CI의 앱 lint·단위 테스트와 자동 배포는 아직 구성하지 않았다.

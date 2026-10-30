@@ -4,6 +4,7 @@ stages:
   - frontend
   - migration
 
+# shortcut: 한 Runner의 디스크에 수동 보관하며, Runner를 늘리면 공용 저장소로 전환한다
 runner-check:
   stage: check
   tags:
@@ -13,11 +14,12 @@ runner-check:
     - docker --version
     - docker buildx version
     - docker info --format '{{.ServerVersion}}'
+    - test -d /srv/d110-images
+    - test -w /srv/d110-images
 
 # shortcut: 태그 선택만 적용하며, 정식 릴리스 전에 같은 버전의 재발행 방지를 추가한다
 backend-build:
   stage: backend
-  dependencies: []
   tags:
     - d110-temp
   rules:
@@ -45,16 +47,14 @@ backend-build:
     - docker save --output backend-image.tar "d110-backend:$IMAGE_TAG"
     - gzip backend-image.tar
     - sha256sum backend-image.tar.gz > backend-image.tar.gz.sha256
-  artifacts:
-    name: backend-$CI_COMMIT_SHORT_SHA
-    paths:
-      - backend-image.tar.gz
-      - backend-image.tar.gz.sha256
-    expire_in: 1 day
+    - printf '%s\n' "d110-backend:$IMAGE_TAG" > backend-image.txt
+    - IMAGE_DIR="/srv/d110-images/$CI_COMMIT_SHA/$CI_PIPELINE_ID"
+    - install -d -m 2750 "$IMAGE_DIR"
+    - install -m 640 backend-image.tar.gz backend-image.tar.gz.sha256 backend-image.txt "$IMAGE_DIR/"
+    - echo "Saved image files to $IMAGE_DIR"
 
 backend-migration-build:
   stage: migration
-  dependencies: []
   tags:
     - d110-temp
   rules:
@@ -85,16 +85,14 @@ backend-migration-build:
     - docker save --output backend-migration-image.tar "d110-backend-migration:$IMAGE_TAG"
     - gzip backend-migration-image.tar
     - sha256sum backend-migration-image.tar.gz > backend-migration-image.tar.gz.sha256
-  artifacts:
-    name: backend-migration-$CI_COMMIT_SHORT_SHA
-    paths:
-      - backend-migration-image.tar.gz
-      - backend-migration-image.tar.gz.sha256
-    expire_in: 1 day
+    - printf '%s\n' "d110-backend-migration:$IMAGE_TAG" > backend-migration-image.txt
+    - IMAGE_DIR="/srv/d110-images/$CI_COMMIT_SHA/$CI_PIPELINE_ID"
+    - install -d -m 2750 "$IMAGE_DIR"
+    - install -m 640 backend-migration-image.tar.gz backend-migration-image.tar.gz.sha256 backend-migration-image.txt "$IMAGE_DIR/"
+    - echo "Saved image files to $IMAGE_DIR"
 
 frontend-build:
   stage: frontend
-  dependencies: []
   tags:
     - d110-temp
   rules:
@@ -118,9 +116,8 @@ frontend-build:
     - docker save --output frontend-image.tar "d110-frontend:$IMAGE_TAG"
     - gzip frontend-image.tar
     - sha256sum frontend-image.tar.gz > frontend-image.tar.gz.sha256
-  artifacts:
-    name: frontend-$CI_COMMIT_SHORT_SHA
-    paths:
-      - frontend-image.tar.gz
-      - frontend-image.tar.gz.sha256
-    expire_in: 1 day
+    - printf '%s\n' "d110-frontend:$IMAGE_TAG" > frontend-image.txt
+    - IMAGE_DIR="/srv/d110-images/$CI_COMMIT_SHA/$CI_PIPELINE_ID"
+    - install -d -m 2750 "$IMAGE_DIR"
+    - install -m 640 frontend-image.tar.gz frontend-image.tar.gz.sha256 frontend-image.txt "$IMAGE_DIR/"
+    - echo "Saved image files to $IMAGE_DIR"
