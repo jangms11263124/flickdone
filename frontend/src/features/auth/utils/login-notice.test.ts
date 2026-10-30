@@ -2,11 +2,38 @@ import { describe, expect, it } from 'vitest';
 import { loginNotice } from './login-notice';
 
 describe('loginNotice', () => {
-  it('견적 시작에서 왔으면 견적 안내', () => {
-    expect(loginNotice('/quote/new')).toBe(
+  it('견적 받기 결과가 운영자 검토 대상(reason=review)이면 견적 받기 안내', () => {
+    expect(loginNotice('/quotes/Q-261027-0001/edit', 'review')).toBe(
       '견적을 받으려면 로그인이 필요해요.',
     );
   });
+
+  it('비회원 세션에 없는 견적(reason=view)이면 견적 보기 안내', () => {
+    expect(loginNotice('/quotes/Q-261027-0001', 'view')).toBe(
+      '견적을 보려면 로그인이 필요해요.',
+    );
+    expect(loginNotice('/quotes/Q-261027-0001/edit', 'view')).toBe(
+      '견적을 보려면 로그인이 필요해요.',
+    );
+  });
+
+  it('견적 화면이 아닌 주소에 붙은 이유는 쓰지 않는다', () => {
+    expect(loginNotice('/orders', 'view')).toBe(
+      '내 주문 · 견적을 보려면 로그인이 필요해요.',
+    );
+    expect(loginNotice('/', 'review')).toBeNull();
+  });
+
+  it.each([
+    ['/quotes/Q-261027-0001', null],
+    ['/quotes/Q-261027-0001/edit', null],
+    ['/quotes/Q-261027-0001/edit', 'unknown'],
+  ])(
+    '비회원도 보는 견적 화면(%j)에서 이유 없이 왔으면(헤더 로그인) 안내하지 않는다',
+    (next, reason) => {
+      expect(loginNotice(next, reason)).toBeNull();
+    },
+  );
 
   it('주문 정보에서 왔으면 주문 확정 안내', () => {
     expect(loginNotice('/quotes/Q-261027-0001/order')).toBe(
@@ -15,8 +42,7 @@ describe('loginNotice', () => {
   });
 
   it.each([
-    ['/quotes/Q-261027-0001', '견적을 보려면'],
-    ['/quotes/Q-261027-0001/edit?step=2', '견적을 보려면'],
+    ['/quotes/Q-261027-0001/order?step=2', '주문을 확정하려면'],
     ['/quotes', '내 주문 · 견적을 보려면'],
     ['/orders/ORD-261027-0001', '내 주문 · 견적을 보려면'],
     ['/ops/reviews', '운영자 계정으로'],
@@ -32,7 +58,7 @@ describe('loginNotice', () => {
     },
   );
 
-  it.each(['/', '/signup', '/orders-archive', '/administrator'])(
+  it.each(['/', '/signup', '/quote/new', '/orders-archive', '/administrator'])(
     '로그인이 필요한 화면이 아니면(%j) 안내하지 않는다',
     (next) => {
       expect(loginNotice(next)).toBeNull();

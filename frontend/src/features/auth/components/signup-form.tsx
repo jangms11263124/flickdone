@@ -40,7 +40,7 @@ import {
 } from '../utils/auth-validation';
 import { focusField } from '../utils/focus-field';
 import { handOverLoginEmail } from '../utils/login-email';
-import { loginHref } from '../utils/login-redirect';
+import { loginHref, quoteNoFromNext } from '../utils/login-redirect';
 import { AUTH_BUTTON_SHAPE, AuthCard, FormAlert } from './auth-card';
 import { PrivacyConsent } from './privacy-consent';
 import { SocialSignIn } from './social-sign-in';
@@ -141,7 +141,7 @@ export function SignupForm() {
         return;
       }
       try {
-        await startSession(session.accessToken);
+        await startSession(session.accessToken, quoteNoFromNext(next));
         // 성공이면 useSignedInRedirect가 옮기고, 그동안 버튼은 계속 잠가 둔다
         if (useSessionStore.getState().status === 'authenticated') return;
       } catch {

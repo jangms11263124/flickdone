@@ -15,3 +15,8 @@ export {
   refreshAccessToken,
   setAccessToken,
 } from './access-token';
+export {
+  ensureGuestSession,
+  resetGuestSession,
+  withGuestSession,
+} from './guest-session';

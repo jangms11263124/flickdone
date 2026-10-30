@@ -21,7 +21,12 @@ import {
   type LatestDraftQuote,
 } from '@/features/quotes/hooks/use-latest-draft-quote';
 import { cn } from '@/lib/utils';
-import { CUSTOMER_NAV, isQuoteEditing, navAriaCurrent } from './customer-nav';
+import {
+  CUSTOMER_NAV,
+  headerLoginHref,
+  isQuoteEditing,
+  navAriaCurrent,
+} from './customer-nav';
 
 const HEADER_CLASS = 'border-b border-border bg-canvas';
 const BAR_CLASS =
@@ -127,7 +132,7 @@ function CustomerHeaderContent() {
       </>
     ) : (
       <Link
-        href={LOGIN_PATH}
+        href={headerLoginHref(pathname)}
         aria-current={pathname === LOGIN_PATH ? 'page' : undefined}
         className={cn(buttonVariants({ variant: 'quiet' }), 'px-3')}
       >

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
+import { loginHref } from '@/features/auth/utils/login-redirect';
 import { createIdempotencyKey, isApiError } from '@/lib/api';
 import {
   addQuoteItem,
@@ -17,11 +18,17 @@ import {
 import { quoteEditErrorMessage } from '../utils/finalize-error-message';
 import { applyOptionsPatch, replaceItem } from '../utils/item-options';
 
-function loadErrorMessage(error: unknown) {
-  if (isApiError(error, 'NOT_FOUND') || isApiError(error, 'FORBIDDEN')) {
-    return '견적을 찾을 수 없어요. 주소를 확인해주세요.';
-  }
-  return '견적을 불러오지 못했어요. 잠시 후 다시 시도해주세요.';
+/** 견적을 처음 불러오지 못함. 문구는 QuoteLoadError가 정한다(02 · 05 · 05-3 같은 문구) */
+export type DraftLoadError = { notFound: boolean };
+
+function loadErrorOf(error: unknown): DraftLoadError {
+  // 비회원 세션 쿠키가 없으면(다른 브라우저 · 만료) 이 견적에 닿을 수 없는 것이라 없는 견적과 같게 본다
+  return {
+    notFound:
+      isApiError(error, 'NOT_FOUND') ||
+      isApiError(error, 'FORBIDDEN') ||
+      isApiError(error, 'GUEST_SESSION_REQUIRED'),
+  };
 }
 
 /** 같은 key의 작업을 앞 작업이 끝난 뒤에 실행한다 (앞 작업이 실패해도 이어서) */
@@ -46,7 +53,7 @@ function enqueue<T>(
 export function useDraftQuote(quoteNo: string) {
   const router = useRouter();
   const [quote, setQuote] = useState<DraftQuote | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<DraftLoadError | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [savingCount, setSavingCount] = useState(0);
   const [finalizing, startFinalizing] = useTransition();
@@ -128,7 +135,7 @@ export function useDraftQuote(quoteNo: string) {
               '최신 내용을 불러오지 못했어요. 잠시 후 새로고침해주세요.',
           );
         } else {
-          setLoadError(loadErrorMessage(error));
+          setLoadError(loadErrorOf(error));
         }
       },
     );
@@ -236,6 +243,13 @@ export function useDraftQuote(quoteNo: string) {
       } catch (error) {
         if (isApiError(error, 'QUOTE_NOT_EDITABLE')) {
           router.replace(quotePage);
+          return;
+        }
+        // 비회원이 받은 견적이 운영자 검토 대상이면 로그인부터 (docs/api.md 5장 finalize, 질문사항 C11).
+        // 로그인 직후 이 견적을 계정으로 가져와 제작 조건으로 돌아오고, 견적 받기를 다시 누른다
+        if (isApiError(error, 'LOGIN_REQUIRED')) {
+          finalizeKey.current = null;
+          router.push(loginHref(`${quotePage}/edit`, 'review'));
           return;
         }
         // 서버가 분명히 거절했으면(4xx) 고친 뒤 새 시도가 되도록 키를 버린다. 연결 실패 · 5xx는 같은 키로 다시

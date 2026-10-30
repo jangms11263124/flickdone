@@ -32,6 +32,19 @@ export function fetchMe(signal?: AbortSignal): Promise<SessionUser> {
   return apiRequest<SessionUser>('/me', { signal });
 }
 
+/**
+ * 비회원으로 만든 그 견적(과 같은 파일을 쓰는 견적 묶음)을 방금 로그인한 계정으로 옮긴다 (POST /guest-session/claim).
+ * 로그인 토큰과 비회원 쿠키를 같이 보낸다. 옮긴 견적 번호들을 돌려준다
+ */
+export function claimGuestQuote(
+  quoteNo: string,
+): Promise<ApiResponse<'/guest-session/claim', 'post'>> {
+  return apiRequest<ApiResponse<'/guest-session/claim', 'post'>>(
+    '/guest-session/claim',
+    { method: 'POST', body: { quoteNo } },
+  );
+}
+
 /** 로그인 묶음 폐기·refresh 쿠키 삭제 (POST /auth/logout). 쿠키로 인증하므로 토큰은 붙이지 않는다 */
 export function requestLogout(): Promise<void> {
   return apiRequest<ApiResponse<'/auth/logout', 'post'>>('/auth/logout', {
