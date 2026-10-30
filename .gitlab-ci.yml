@@ -1,0 +1,6 @@
+runner-check:
+  image: node:24-bookworm-slim
+  tags:
+    - d110
+  script:
+    - echo "Runner connection OK"
