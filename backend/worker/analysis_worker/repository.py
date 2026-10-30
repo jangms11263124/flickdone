@@ -172,8 +172,9 @@ class JobRepository:
             id, analysis_key, analyzer_version, settings_hash, unit, measured_target, repair_status,
             output_storage_key, preview_storage_key, bbox_x_mm, bbox_y_mm, bbox_z_mm, orientations,
             volume_mm3, surface_area_mm2, overhang_ratio, is_watertight, is_manifold, has_self_intersection,
-            triangle_count, wall_thickness_p01_mm, min_feature_mm, has_enclosed_cavity, measurement_status, features)
-            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+            triangle_count, wall_thickness_p01_mm, wall_local_min_mm, min_feature_mm, has_enclosed_cavity,
+            measurement_status, features)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
             ON CONFLICT (analysis_key) DO NOTHING RETURNING id""",
             (
                 uuid7(),
@@ -197,6 +198,7 @@ class JobRepository:
                 value["hasSelfIntersection"],
                 value["triangleCount"],
                 numeric(value["wallThicknessP01Mm"]),
+                numeric(value.get("wallLocalMinMm")),
                 numeric(value["minFeatureMm"]),
                 value["hasEnclosedCavity"],
                 jsonb(value["measurementStatus"]),

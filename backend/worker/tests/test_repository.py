@@ -13,7 +13,9 @@ from tests.fixtures import (
     FakeQueue,
     FakeStorage,
     measurement,
+    measurement_v2,
     message,
+    witness,
 )
 
 
@@ -146,6 +148,33 @@ class RepositoryTests(unittest.TestCase):
         self.assertEqual(float(row["overhang_ratio"]), measurement()["overhangRatio"])
         validate_measurements(row_measurements(row))
         self.assertEqual(self.database.row(self.request.job_id)["status"], "SUCCEEDED")
+
+    def test_v2_wall_local_is_stored_and_reusable(self):
+        excluded = measurement_v2()
+        excluded["measurementStatus"]["wallLocalMinMm"]["excludedObservation"] = {
+            "minimumMm": 0.2,
+            "reasonCode": "NON_OPPOSING_NORMAL",
+            "witness": witness() | {"hitFaceIds": [1, 2]},
+        }
+        for key, value in (
+            ("probed-key", measurement_v2()),
+            ("not-run-key", measurement_v2("NOT_RUN")),
+            ("excluded-key", excluded),
+        ):
+            with self.subTest(key=key):
+                claim = self.repository.claim(
+                    AnalysisRequest.parse(self.database.fixture())
+                )
+                self.repository.succeed(claim, key, value)
+                row = self.repository.reusable(key)
+                self.assertEqual(
+                    row_measurements(row)["wallLocalMinMm"], value["wallLocalMinMm"]
+                )
+                self.assertEqual(row["measurement_status"], value["measurementStatus"])
+                validate_measurements(row_measurements(row))
+                self.assertEqual(
+                    self.database.row(claim.request.job_id)["status"], "SUCCEEDED"
+                )
 
     def test_two_files_with_same_key_create_only_one_analysis(self):
         first = self.claim()

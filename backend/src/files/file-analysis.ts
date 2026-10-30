@@ -1,4 +1,5 @@
 import type { analysisJobs, meshAnalyses, uploadedFiles } from '../db/schema';
+import { ANALYZER_VERSION } from './analysis-request';
 import type { AnalysisResponse, analysisNoticeCodes } from './files.schema';
 
 type UploadedFile = typeof uploadedFiles.$inferSelect;
@@ -46,19 +47,35 @@ const NOTICES: Record<NoticeCode, { member: string; guest?: string }> = {
   },
 };
 
-/** 계산 가능한 결과 = 성공이면서 수리에 실패하지 않은 결과 중 가장 최근 (ERD 3.6) */
+/**
+ * 계산 가능한 결과 = 현재 분석기 버전으로 성공했고 수리에 실패하지 않은 결과 중 가장 최근 (ERD 3.6).
+ * 옛 버전 결과는 재분석 전까지 쓰지 않는다 (견적 선택 규칙과 같음, quote-analysis.ts)
+ */
 export function computableOf(state: AnalysisState) {
-  return state.successes.find((s) => s.mesh.repairStatus !== 'FAILED');
+  return state.successes.find(
+    (s) =>
+      s.mesh.repairStatus !== 'FAILED' &&
+      s.mesh.analyzerVersion === ANALYZER_VERSION,
+  );
 }
 
-/** 고객 재분석 대상: 워커 오류·대기 시간 초과로 실패했고 계산 가능한 결과가 없음 (ERD 3.12). 하루 한도는 따로 본다 */
+/** 옛 분석기 버전으로 끝난 성공 작업. 다시 분석하면 현재 버전으로 잰다 */
+function outdated(job: AnalysisJob | null): boolean {
+  return (
+    job?.status === 'SUCCEEDED' && job.analyzerVersion !== ANALYZER_VERSION
+  );
+}
+
+/**
+ * 고객 재분석 대상: 계산 가능한 결과가 없고, 워커 오류·대기 시간 초과로 실패했거나 옛 버전으로만 분석됨 (ERD 3.12).
+ * 하루 한도는 따로 본다
+ */
 export function customerRetryable(state: AnalysisState): boolean {
   const reason = state.current?.failureReason;
-  return (
+  const failed =
     state.current?.status === 'FAILED' &&
-    (reason === 'WORKER_ERROR' || reason === 'QUEUE_TIMEOUT') &&
-    !computableOf(state)
-  );
+    (reason === 'WORKER_ERROR' || reason === 'QUEUE_TIMEOUT');
+  return (failed || outdated(state.current)) && !computableOf(state);
 }
 
 export function isActive(job: AnalysisJob | null): boolean {
@@ -74,9 +91,9 @@ function noticeOf(current: AnalysisJob | null, now: number): NoticeCode | null {
       return current.failureReason === 'PARSE_ERROR'
         ? 'PARSE_ERROR'
         : 'ANALYSIS_FAILED';
-    // 성공했는데 계산 가능한 결과가 없으면 수리 실패
+    // 성공했는데 계산 가능한 결과가 없으면 수리 실패. 옛 버전 결과뿐이면 다시 분석하라고 안내
     case 'SUCCEEDED':
-      return 'REPAIR_FAILED';
+      return outdated(current) ? 'ANALYSIS_FAILED' : 'REPAIR_FAILED';
     default:
       return null;
   }

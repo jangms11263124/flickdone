@@ -1,6 +1,7 @@
 """Transport completeness checks, never manufacturing thresholds or DFM verdicts."""
 
 from decimal import Decimal
+import math
 from pathlib import Path
 import re
 
@@ -37,6 +38,13 @@ REQUIRED = {
     *BOOLEAN_FIELDS,
     *NUMERIC_FIELDS,
 }
+# v1은 돌출부만, v2는 국소 벽 두께를 더한다 (docs/api.md 12.1)
+STATUS_KEYS = {
+    1: {"schemaVersion", "minFeatureMm"},
+    2: {"schemaVersion", "minFeatureMm", "wallLocalMinMm"},
+}
+WALL_KEYS = {"state", "method", "reasonCode", "witness", "excludedObservation"}
+WITNESS_KEYS = {"sourceFaceId", "hitFaceIds", "pointMm", "direction", "hitPointMm"}
 
 
 def _bbox(value):
@@ -51,13 +59,13 @@ def _identifier(value):
     return isinstance(value, str) and value == value.strip() and 1 <= len(value) <= 128
 
 
+def _reason_code(value):
+    return isinstance(value, str) and re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}", value)
+
+
 def _status_entry(status):
-    if (
-        not isinstance(status, dict)
-        or set(status) != {"schemaVersion", "minFeatureMm"}
-        or type(status["schemaVersion"]) is not int
-        or status["schemaVersion"] != 1
-    ):
+    version = status.get("schemaVersion") if isinstance(status, dict) else None
+    if type(version) is not int or set(status) != STATUS_KEYS.get(version):
         raise WorkerError("INVALID_MEASUREMENT_STATUS")
     entry = status["minFeatureMm"]
     if not isinstance(entry, dict) or set(entry) != {
@@ -115,9 +123,76 @@ def _failed_feature(entry, number):
         number is not None
         or entry["evidence"] is not None
         or (entry["method"] is not None and not _identifier(entry["method"]))
-        or not isinstance(reason, str)
-        or not re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}", reason)
+        or not _reason_code(reason)
     ):
+        raise WorkerError("INVALID_MEASUREMENT_STATUS")
+
+
+def _face_id(value):
+    return type(value) is int and 0 <= value <= 2147483647
+
+
+def _vector(value):
+    return (
+        isinstance(value, list)
+        and len(value) == 3
+        and all(type(v) in (int, float) and math.isfinite(v) for v in value)
+    )
+
+
+def _witness(value):
+    return (
+        isinstance(value, dict)
+        and set(value) == WITNESS_KEYS
+        and _face_id(value["sourceFaceId"])
+        and isinstance(value["hitFaceIds"], list)
+        and len(value["hitFaceIds"])
+        > 0  # 같은 거리 후보를 모두 보내므로 상한은 두지 않는다
+        and all(_face_id(face) for face in value["hitFaceIds"])
+        and all(_vector(value[k]) for k in ("pointMm", "direction", "hitPointMm"))
+    )
+
+
+def _excluded(value):
+    return value is None or (
+        isinstance(value, dict)
+        and set(value) == {"minimumMm", "reasonCode", "witness"}
+        and finite_number(value["minimumMm"])
+        and value["minimumMm"] > 0
+        and value["reasonCode"] == "NON_OPPOSING_NORMAL"
+        and _witness(value["witness"])
+    )
+
+
+def _wall_local(value):
+    """v2 국소 벽 두께. 미측정(NOT_RUN·FAILED)도 재시도하지 않고 완결된 결과로 저장한다 (108 BE 회신)"""
+    status, number = value["measurementStatus"], value.get("wallLocalMinMm")
+    if not isinstance(status, dict) or status["schemaVersion"] != 2:
+        if number is not None:
+            raise WorkerError("INVALID_MEASUREMENT_STATUS")
+        return
+    if "wallLocalMinMm" not in value:
+        raise WorkerError("INCOMPLETE_MEASUREMENTS")
+    entry = status["wallLocalMinMm"]
+    if not isinstance(entry, dict) or set(entry) != WALL_KEYS:
+        raise WorkerError("INVALID_MEASUREMENT_STATUS")
+    if entry["state"] == "PROBED":
+        valid = (
+            _identifier(entry["method"])
+            and entry["reasonCode"] is None
+            and finite_number(number)
+            and number > 0
+            and _witness(entry["witness"])
+        )
+    else:
+        valid = (
+            entry["state"] in ("NOT_RUN", "FAILED")
+            and number is None
+            and entry["witness"] is None
+            and (entry["method"] is None or _identifier(entry["method"]))
+            and _reason_code(entry["reasonCode"])
+        )
+    if not valid or not _excluded(entry["excludedObservation"]):
         raise WorkerError("INVALID_MEASUREMENT_STATUS")
 
 
@@ -166,8 +241,10 @@ def validate_measurements(value: object) -> dict:
             raise WorkerError("INVALID_MEASUREMENTS")
         if value["measurementStatus"] is not None:
             _feature_complete(value)
+        _wall_local(value)
         return value
     _require_complete(value)
+    _wall_local(value)
     _validate_orientations(value)
     return value
 
@@ -255,6 +332,7 @@ def row_measurements(row: dict) -> dict:
         "hasSelfIntersection": row["has_self_intersection"],
         "triangleCount": row["triangle_count"],
         "wallThicknessP01Mm": num("wall_thickness_p01_mm"),
+        "wallLocalMinMm": num("wall_local_min_mm"),
         "minFeatureMm": num("min_feature_mm"),
         "hasEnclosedCavity": row["has_enclosed_cavity"],
         "measurementStatus": row["measurement_status"],

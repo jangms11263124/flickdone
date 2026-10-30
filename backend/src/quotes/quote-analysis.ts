@@ -12,6 +12,7 @@ import {
   orientationsSchema,
 } from '../dfm/dfm.schema';
 import type { ZodType } from 'zod';
+import { ANALYZER_VERSION } from '../files/analysis-request';
 import type { PolicySnapshot } from '../policy/policy.schema';
 
 export type QuoteItem = typeof quoteItems.$inferSelect;
@@ -52,7 +53,10 @@ function safeMeasurements(a: AnalysisRow): AnalysisRow {
   };
 }
 
-/** candidates는 작업 finished_at DESC 순서. 부분 성공은 건너뛰고 과거의 완전한 결과를 찾는다. */
+/**
+ * candidates는 작업 finished_at DESC 순서. 부분 성공은 건너뛰고 과거의 완전한 결과를 찾는다.
+ * 옛 분석기 버전의 결과는 완전해도 쓰지 않는다 (측정 상태 v2 전환 뒤 v1로 대체 금지, 재분석. 108 BE 회신)
+ */
 export function selectQuoteAnalysis(
   policy: PolicySnapshot,
   item: QuoteItem,
@@ -78,6 +82,7 @@ export function selectQuoteAnalysis(
       (job.analysisKey !== null && job.analysisKey !== analysis.analysisKey) ||
       analysis.unit !== file.unit ||
       job.analyzerVersion !== analysis.analyzerVersion ||
+      analysis.analyzerVersion !== ANALYZER_VERSION ||
       !analysis.analysisKey ||
       !analysis.analyzerVersion ||
       !analysis.settingsHash

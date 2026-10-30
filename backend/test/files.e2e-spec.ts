@@ -809,6 +809,29 @@ describeIfDb('파일 업로드 API (e2e)', () => {
       expect(code(res).details).toEqual({ reason: 'REANALYZE_LIMIT' });
     });
 
+    it('옛 분석기 버전으로만 성공한 파일: 계산하지 않고 다시 분석할 수 있다 (-208)', async () => {
+      const fileId = await completed(customer);
+      await finishJob(fileId, { mesh: { analyzerVersion: 'old-v1' } });
+      await harness.db
+        .update(s.analysisJobs)
+        .set({ analyzerVersion: 'old-v1' })
+        .where(eq(s.analysisJobs.fileId, (await row(fileId)).id));
+      expect(
+        analysisBody(await analysisOf(customer, fileId).expect(200)),
+      ).toMatchObject({
+        status: 'SUCCEEDED',
+        computable: false,
+        notice: { code: 'ANALYSIS_FAILED' },
+        canRetry: true,
+      });
+      await reanalyze(customer, fileId).expect(202);
+      const jobs = await jobsOf(fileId);
+      expect(jobs.at(-1)).toMatchObject({
+        trigger: 'CUSTOMER_RETRY',
+        analyzerVersion: ANALYZER_VERSION,
+      });
+    });
+
     it('대상이 아니면 409 ANALYSIS_NOT_RETRYABLE: 결과 있음·파싱 실패·수리 실패·업로드 완료 전', async () => {
       const cases: string[] = [];
       const ok = await completed(customer);
