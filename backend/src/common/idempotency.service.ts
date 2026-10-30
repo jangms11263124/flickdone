@@ -29,6 +29,9 @@ const TX_TIMEOUT = '30s'; // PostgreSQL 17 transaction_timeout
 const KEEP_HOURS = 24;
 const MAX_KEY_LENGTH = 128;
 
+/** 보관이 끝난 키 (정리·덮어쓰기 대상). 처리 중인 키는 보관 기한이 지났어도 점유 기한까지 두어 업무 도중 지우거나 넘겨주지 않는다 */
+const retentionOver = sql<boolean>`(${idempotencyKeys.expiresAt} <= now() AND (${idempotencyKeys.status} = 'COMPLETED' OR ${idempotencyKeys.lockedUntil} <= now()))`;
+
 /**
  * 멱등성 키 (docs/erd.md 7.3).
  * 키를 IN_PROGRESS로 먼저 넣고(별도 커밋), 업무 트랜잭션 안에서 owner_token 조건으로 응답을 저장한다.
@@ -101,14 +104,14 @@ export class IdempotencyService {
     }
   }
 
-  /** 보관 기간(24시간)이 지난 키를 지우고 그 수를 돌려준다 (매일 정리). 확인 중이라 잠긴 키는 건너뛴다 */
+  /** 보관이 끝난 키를 지우고 그 수를 돌려준다 (매일 정리). 확인 중이라 잠긴 키는 건너뛴다 */
   async purgeExpired(): Promise<number> {
     const result = await this.db.execute(sql`
       DELETE FROM idempotency_keys
        WHERE (scope_type, scope_id, key) IN (
                SELECT scope_type, scope_id, key FROM idempotency_keys
-                WHERE expires_at <= now() FOR UPDATE SKIP LOCKED)
-         AND expires_at <= now()`);
+                WHERE ${retentionOver} FOR UPDATE SKIP LOCKED)
+         AND ${retentionOver}`);
     return result.rowCount ?? 0;
   }
 
@@ -119,9 +122,11 @@ export class IdempotencyService {
     hash: string,
     owner: string,
   ): Promise<{ status: number; body: unknown } | null> {
-    const lock = {
+    // 잡을 때마다 보관 기한도 새로 센다 (넘겨받은 키의 응답이 저장되자마자 만료되지 않게)
+    const claimed = {
       ownerToken: owner,
       lockedUntil: sql`now() + make_interval(secs => ${LOCK_SECONDS})`,
+      expiresAt: sql`now() + make_interval(hours => ${KEEP_HOURS})`,
     };
     const result = await this.db.transaction(async (tx) => {
       const inserted = await tx
@@ -131,8 +136,7 @@ export class IdempotencyService {
           scopeId: scope.id,
           key,
           requestHash: hash,
-          ...lock,
-          expiresAt: sql`now() + make_interval(hours => ${KEEP_HOURS})`,
+          ...claimed,
         })
         .onConflictDoNothing()
         .returning({ key: idempotencyKeys.key });
@@ -144,7 +148,7 @@ export class IdempotencyService {
           status: idempotencyKeys.status,
           responseStatus: idempotencyKeys.responseStatus,
           responseBody: idempotencyKeys.responseBody,
-          expired: sql<boolean>`${idempotencyKeys.expiresAt} <= now()`,
+          retentionOver,
           lockExpired: sql<boolean>`${idempotencyKeys.lockedUntil} <= now()`,
         })
         .from(idempotencyKeys)
@@ -152,8 +156,8 @@ export class IdempotencyService {
         .for('update');
       if (!row) return 'RETRY' as const; // 그 사이 다른 요청이 키를 놓아 줌
 
-      if (row.expired) {
-        // 매일 정리(purgeExpired) 전까지 남은 만료 키는 없는 것으로 보고 덮어씀
+      if (row.retentionOver) {
+        // 매일 정리(purgeExpired) 전까지 남은 보관 끝난 키는 없는 것으로 보고 덮어씀
         await tx
           .update(idempotencyKeys)
           .set({
@@ -161,9 +165,8 @@ export class IdempotencyService {
             status: 'IN_PROGRESS',
             responseStatus: null,
             responseBody: null,
-            ...lock,
+            ...claimed,
             createdAt: sql`now()`,
-            expiresAt: sql`now() + make_interval(hours => ${KEEP_HOURS})`,
           })
           .where(this.match(scope, key));
         return null;
@@ -181,7 +184,10 @@ export class IdempotencyService {
       if (!row.lockExpired) {
         throw inProgress();
       }
-      await tx.update(idempotencyKeys).set(lock).where(this.match(scope, key)); // 멈춘 요청의 키를 넘겨받음
+      await tx
+        .update(idempotencyKeys)
+        .set(claimed)
+        .where(this.match(scope, key)); // 멈춘 요청의 키를 넘겨받음
       return null;
     });
     return result === 'RETRY' ? this.claim(scope, key, hash, owner) : result;

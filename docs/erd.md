@@ -1722,7 +1722,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 | `response_status` | int | |
 | `response_body` | jsonb | |
 | `created_at` | timestamptz | |
-| `expires_at` | timestamptz | 생성 + 24시간. 만료된 키는 매일 삭제 |
+| `expires_at` | timestamptz | 생성(넘겨받으면 그때) + 24시간. 만료된 키는 매일 삭제 |
 
 **제약**
 - PK = (`scope_type`, `scope_id`, `key`)
@@ -1805,6 +1805,8 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 
 **보관**
 - 키는 24시간 보관하고(`expires_at`) 만료된 키는 매일 삭제한다
+  - 키를 넘겨받을 때도 `expires_at`을 그때부터 24시간으로 새로 잡는다 → 넘겨받아 저장한 응답도 24시간 다시 돌려줄 수 있음
+  - 처리 중(`IN_PROGRESS`)인 키는 `expires_at`이 지났어도 `locked_until`까지 보관이 끝나지 않은 것으로 본다(삭제·덮어쓰기 안 함, 그동안 같은 키로 다른 본문을 보내면 `409 IDEMPOTENCY_KEY_REUSED`)
 - 탈퇴·비회원 정리 때 그 주체의 키도 삭제한다 → 저장된 응답 본문에 고객 원문 사본이 남지 않음
 
 ### 7.4 알림 발송 (이메일)

@@ -4,6 +4,12 @@ import type { PoolClient } from 'pg';
 import { sha256Hex } from '../src/auth/auth-crypto';
 import { RateLimitService } from '../src/auth/rate-limit.service';
 import { RecordCleanup } from '../src/auth/record-cleanup';
+import type { ApiError } from '../src/common/api-error';
+import {
+  IdempotencyService,
+  requestHash,
+  type IdempotentRequest,
+} from '../src/common/idempotency.service';
 import { uuidv7 } from '../src/common/uuid';
 import * as s from '../src/db/schema';
 import { QuoteExpiry } from '../src/quotes/quote-expiry';
@@ -165,15 +171,21 @@ describeIfDb('견적 만료·기록 정리 작업 (e2e)', () => {
         windowStartedAt,
         delayUntil,
       });
-    const idempotencyKey = (key: string, expiresAt: SQL) =>
+    /** inProgressUntil이 있으면 그때까지 점유한 처리 중 키. 해시를 안 주면 idemRequest와 다른 요청의 키 */
+    const idempotencyKey = (
+      key: string,
+      expiresAt: SQL,
+      inProgressUntil?: SQL,
+      hash = 'a'.repeat(64),
+    ) =>
       harness.db.insert(s.idempotencyKeys).values({
         scopeType: 'GUEST',
         scopeId: guestSessionId,
         key,
-        requestHash: 'a'.repeat(64),
-        status: 'COMPLETED',
+        requestHash: hash,
+        status: inProgressUntil ? 'IN_PROGRESS' : 'COMPLETED',
         ownerToken: randomUUID(),
-        lockedUntil: ago('1 day'),
+        lockedUntil: inProgressUntil ?? ago('1 day'),
         responseStatus: 201,
         responseBody: {},
         expiresAt,
@@ -202,12 +214,27 @@ describeIfDb('견적 만료·기록 정리 작업 (e2e)', () => {
         .sort(),
     });
 
+    const idemRequest = (key: string): IdempotentRequest => ({
+      scope: { type: 'GUEST', id: guestSessionId },
+      key,
+      required: true,
+      method: 'POST',
+      path: '/test',
+      body: {},
+    });
+    const done = () => Promise.resolve({ status: 201, body: {} });
+    const codeOf = (p: Promise<unknown>) =>
+      p.then(
+        () => 'NO_ERROR',
+        (error: unknown) => (error as ApiError).code,
+      );
+
     beforeEach(() =>
       harness.db.execute(sql`
         DELETE FROM rate_limit_counters; DELETE FROM login_attempts; DELETE FROM idempotency_keys`),
     );
 
-    it('7·8·9: 가장 긴 창(1일)이 지난 호출 제한, 창과 거부 시간이 다 끝난 로그인 실패, 보관 기한이 지난 멱등성 키만 지운다', async () => {
+    it('7·8·9: 가장 긴 창(1일)이 지난 호출 제한, 창과 거부 시간이 다 끝난 로그인 실패, 보관 기한이 지난 멱등성 키(처리 중이면 점유 기한도 지난 것)만 지운다', async () => {
       await rateLimit('rl-old', ago('1 day 1 minute'));
       await rateLimit('rl-day', ago('23 hours'));
       await loginAttempt('la-over', ago('16 minutes'), null);
@@ -216,16 +243,18 @@ describeIfDb('견적 만료·기록 정리 작업 (e2e)', () => {
       await loginAttempt('la-window', ago('10 minutes'), null);
       await idempotencyKey('ik-expired', ago('1 minute'));
       await idempotencyKey('ik-live', later('1 hour'));
+      await idempotencyKey('ik-stuck', ago('1 minute'), ago('1 minute'));
+      await idempotencyKey('ik-working', ago('1 minute'), later('1 minute'));
 
       expect(await cleanup.runOnce()).toEqual({
         rateLimits: 1,
         loginAttempts: 2,
-        idempotencyKeys: 1,
+        idempotencyKeys: 2,
       });
       expect(await remaining()).toEqual({
         rateLimits: ['rl-day'],
         loginAttempts: ['la-delayed', 'la-window'],
-        idempotencyKeys: ['ik-live'],
+        idempotencyKeys: ['ik-live', 'ik-working'],
       });
     });
 
@@ -247,6 +276,67 @@ describeIfDb('견적 만료·기록 정리 작업 (e2e)', () => {
         loginAttempts: 1,
         idempotencyKeys: 1,
       });
+    });
+
+    it('멈춘 요청의 키를 보관 기한 직전에 넘겨받으면 보관 기한을 새로 24시간 잡는다 (저장한 응답이 곧바로 만료되지 않게)', async () => {
+      const idem = harness.app.get(IdempotencyService);
+      const request = idemRequest('ik-takeover');
+      await idempotencyKey(
+        'ik-takeover',
+        later('1 minute'),
+        ago('1 second'),
+        requestHash(request.method, request.path, request.body),
+      );
+      expect(await idem.execute(request, done)).toEqual({
+        status: 201,
+        body: {},
+        replayed: false,
+      });
+      const [row] = await harness.db
+        .select({
+          renewed: sql<boolean>`${s.idempotencyKeys.expiresAt} > now() + interval '23 hours'`,
+        })
+        .from(s.idempotencyKeys)
+        .where(eq(s.idempotencyKeys.key, 'ik-takeover'));
+      expect(row?.renewed).toBe(true);
+    });
+
+    it('보관이 끝난 키(완료·멈춘 처리)는 같은 키 요청을 새로 처리하고, 처리 중인 키는 보관 기한이 지났어도 넘겨주지 않는다', async () => {
+      const idem = harness.app.get(IdempotencyService);
+      await idempotencyKey('ik-expired', ago('1 minute'));
+      await idempotencyKey('ik-stuck', ago('1 minute'), ago('1 minute'));
+      await idempotencyKey('ik-working', ago('1 minute'), later('1 minute'));
+      for (const key of ['ik-expired', 'ik-stuck']) {
+        expect(await idem.execute(idemRequest(key), done)).toEqual({
+          status: 201,
+          body: {},
+          replayed: false,
+        });
+        // 덮어쓰며 보관 기한도 새로 잡았으므로 다시 보내면 저장된 응답
+        expect((await idem.execute(idemRequest(key), done)).replayed).toBe(
+          true,
+        );
+      }
+      expect(await codeOf(idem.execute(idemRequest('ik-working'), done))).toBe(
+        'IDEMPOTENCY_KEY_REUSED',
+      );
+    });
+
+    it('어떤 경로로든 처리 도중 보관 기한이 지나도 정리 작업·같은 키 요청이 처리 중인 키를 가져가지 않아 업무가 끝난다', async () => {
+      const idem = harness.app.get(IdempotencyService);
+      const request = idemRequest('ik-working');
+      let sameKey = '';
+      const result = await idem.execute(request, async () => {
+        await harness.db
+          .update(s.idempotencyKeys)
+          .set({ expiresAt: ago('1 second') })
+          .where(eq(s.idempotencyKeys.key, 'ik-working'));
+        await cleanup.runOnce();
+        sameKey = await codeOf(idem.execute(request, done));
+        return done();
+      });
+      expect(sameKey).toBe('IDEMPOTENCY_KEY_IN_PROGRESS');
+      expect(result).toEqual({ status: 201, body: {}, replayed: false });
     });
 
     it('11: 호출 제한 창이 1일보다 길면 세지 않고 오류 (정리가 살아 있는 카운터를 지우지 않게)', async () => {
