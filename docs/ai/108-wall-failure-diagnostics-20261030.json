@@ -1,0 +1,768 @@
+{
+  "suite": "108-failed-ray-diagnostic-only-v1",
+  "planned": 5,
+  "executed": 5,
+  "results": [
+    {
+      "caseId": "SHP-050_knob_cap",
+      "category": "knob_cap",
+      "sourceSha256": "c60d776c3a693877f0933c6408d67e758e3674704c922a7745ef4ec17543b8d3",
+      "triangleCount": 512,
+      "bboxMm": {
+        "x": 30.0,
+        "y": 30.0,
+        "z": 12.0
+      },
+      "repairStatus": "NOT_NEEDED",
+      "diagnosticsComplete": true,
+      "p01State": "MEASURED",
+      "p01Mm": 2.4969881447372506,
+      "localState": "FAILED",
+      "localReason": "RAY_REFINEMENT_OUTSIDE_TRIANGLE",
+      "trace": [
+        {
+          "observedFailure": "RAY_REFINEMENT_OUTSIDE_TRIANGLE",
+          "batchProbeCount": 3584,
+          "sourceFaceRange": [
+            0,
+            511
+          ],
+          "repeatedOccupancyOutsideCount": 0,
+          "inwardOffsetMm": 2.86102294921875e-05,
+          "numericToleranceMm": 5.7220458984375e-05,
+          "samples": [
+            {
+              "sourceFaceId": 60,
+              "sourcePointMm": [
+                -11.12891149520874,
+                -5.670675913492839,
+                12.0
+              ],
+              "direction": [
+                -0.0,
+                0.0,
+                -0.9999999999999999
+              ],
+              "initialHitFaceId": 345,
+              "initialHitTriangleMm": [
+                [
+                  -11.024015426635742,
+                  -5.892459392547607,
+                  9.5
+                ],
+                [
+                  -11.548494338989258,
+                  -4.783543109893799,
+                  9.5
+                ],
+                [
+                  0.0,
+                  0.0,
+                  9.5
+                ]
+              ],
+              "sourceTriangleMm": [
+                [
+                  -13.228818893432617,
+                  -7.070950984954834,
+                  12.0
+                ],
+                [
+                  0.0,
+                  0.0,
+                  12.0
+                ],
+                [
+                  -13.858193397521973,
+                  -5.740251541137695,
+                  12.0
+                ]
+              ],
+              "sourceTriangleAreaMm2": 11.026929106722264,
+              "sourceEdgeLengthsMm": [
+                14.999999904895784,
+                15.000000399955171,
+                1.472030324474657
+              ],
+              "approxDistanceMm": 2.500000074505806,
+              "refinedDistanceMm": 2.5000000000000004
+            },
+            {
+              "sourceFaceId": 60,
+              "sourcePointMm": [
+                -11.443598747253416,
+                -5.005326191584269,
+                12.0
+              ],
+              "direction": [
+                -0.0,
+                0.0,
+                -0.9999999999999999
+              ],
+              "initialHitFaceId": 345,
+              "initialHitTriangleMm": [
+                [
+                  -11.024015426635742,
+                  -5.892459392547607,
+                  9.5
+                ],
+                [
+                  -11.548494338989258,
+                  -4.783543109893799,
+                  9.5
+                ],
+                [
+                  0.0,
+                  0.0,
+                  9.5
+                ]
+              ],
+              "sourceTriangleMm": [
+                [
+                  -13.228818893432617,
+                  -7.070950984954834,
+                  12.0
+                ],
+                [
+                  0.0,
+                  0.0,
+                  12.0
+                ],
+                [
+                  -13.858193397521973,
+                  -5.740251541137695,
+                  12.0
+                ]
+              ],
+              "sourceTriangleAreaMm2": 11.026929106722264,
+              "sourceEdgeLengthsMm": [
+                14.999999904895784,
+                15.000000399955171,
+                1.472030324474657
+              ],
+              "approxDistanceMm": 2.500000074505806,
+              "refinedDistanceMm": 2.5000000000000004
+            },
+            {
+              "sourceFaceId": 61,
+              "sourcePointMm": [
+                -11.631146430969237,
+                -4.55254602432251,
+                12.0
+              ],
+              "direction": [
+                -0.0,
+                0.0,
+                -0.9999999999999999
+              ],
+              "initialHitFaceId": 347,
+              "initialHitTriangleMm": [
+                [
+                  -11.548494338989258,
+                  -4.783543109893799,
+                  9.5
+                ],
+                [
+                  -11.961753845214844,
+                  -3.628558397293091,
+                  9.5
+                ],
+                [
+                  0.0,
+                  0.0,
+                  9.5
+                ]
+              ],
+              "sourceTriangleMm": [
+                [
+                  -13.858193397521973,
+                  -5.740251541137695,
+                  12.0
+                ],
+                [
+                  0.0,
+                  0.0,
+                  12.0
+                ],
+                [
+                  -14.354104995727539,
+                  -4.354269981384277,
+                  12.0
+                ]
+              ],
+              "sourceTriangleAreaMm2": 11.026928908164791,
+              "sourceEdgeLengthsMm": [
+                15.000000399955171,
+                14.999999909971818,
+                1.4720302976539974
+              ],
+              "approxDistanceMm": 2.500000074505806,
+              "refinedDistanceMm": 2.5000000000000004
+            }
+          ],
+          "initialInvalidHitCount": 64,
+          "unresolvedNeighborCount": 64
+        }
+      ],
+      "runtimeToleranceChanged": false,
+      "diagnosticOnly": true
+    },
+    {
+      "caseId": "SHP-069_hook",
+      "category": "hook",
+      "sourceSha256": "9e878278a0b50ef9b1dba9602e8add799b34a55061afd24b2fec535877926db3",
+      "triangleCount": 28,
+      "bboxMm": {
+        "x": 18.200000762939453,
+        "y": 31.200000762939453,
+        "z": 6.5
+      },
+      "repairStatus": "NOT_NEEDED",
+      "diagnosticsComplete": true,
+      "p01State": "MEASURED",
+      "p01Mm": 5.200000286102295,
+      "localState": "FAILED",
+      "localReason": "RAY_REFINEMENT_OUTSIDE_TRIANGLE",
+      "trace": [
+        {
+          "observedFailure": "RAY_REFINEMENT_OUTSIDE_TRIANGLE",
+          "batchProbeCount": 196,
+          "sourceFaceRange": [
+            0,
+            27
+          ],
+          "repeatedOccupancyOutsideCount": 0,
+          "inwardOffsetMm": 2.975463939947076e-05,
+          "numericToleranceMm": 5.950927879894152e-05,
+          "samples": [
+            {
+              "sourceFaceId": 25,
+              "sourcePointMm": [
+                -9.100000381469727,
+                10.40000025431315,
+                4.333333333333333
+              ],
+              "direction": [
+                1.0,
+                -0.0,
+                -0.0
+              ],
+              "initialHitFaceId": 14,
+              "initialHitTriangleMm": [
+                [
+                  -3.9000000953674316,
+                  10.399999618530273,
+                  6.5
+                ],
+                [
+                  -3.9000000953674316,
+                  -15.600000381469727,
+                  6.5
+                ],
+                [
+                  -3.9000000953674316,
+                  10.399999618530273,
+                  0.0
+                ]
+              ],
+              "sourceTriangleMm": [
+                [
+                  -9.100000381469727,
+                  -15.600000381469727,
+                  0.0
+                ],
+                [
+                  -9.100000381469727,
+                  15.600000381469727,
+                  6.5
+                ],
+                [
+                  -9.100000381469727,
+                  15.600000381469727,
+                  0.0
+                ]
+              ],
+              "sourceTriangleAreaMm2": 101.40000247955322,
+              "sourceEdgeLengthsMm": [
+                31.86989249444407,
+                6.5,
+                31.200000762939453
+              ],
+              "approxDistanceMm": 5.200000747044896,
+              "refinedDistanceMm": 5.200000286102295
+            },
+            {
+              "sourceFaceId": 25,
+              "sourcePointMm": [
+                -9.100000381469727,
+                10.40000025431315,
+                1.0833333333333333
+              ],
+              "direction": [
+                1.0,
+                -0.0,
+                -0.0
+              ],
+              "initialHitFaceId": 14,
+              "initialHitTriangleMm": [
+                [
+                  -3.9000000953674316,
+                  10.399999618530273,
+                  6.5
+                ],
+                [
+                  -3.9000000953674316,
+                  -15.600000381469727,
+                  6.5
+                ],
+                [
+                  -3.9000000953674316,
+                  10.399999618530273,
+                  0.0
+                ]
+              ],
+              "sourceTriangleMm": [
+                [
+                  -9.100000381469727,
+                  -15.600000381469727,
+                  0.0
+                ],
+                [
+                  -9.100000381469727,
+                  15.600000381469727,
+                  6.5
+                ],
+                [
+                  -9.100000381469727,
+                  15.600000381469727,
+                  0.0
+                ]
+              ],
+              "sourceTriangleAreaMm2": 101.40000247955322,
+              "sourceEdgeLengthsMm": [
+                31.86989249444407,
+                6.5,
+                31.200000762939453
+              ],
+              "approxDistanceMm": 5.200000747044896,
+              "refinedDistanceMm": 5.200000286102295
+            }
+          ],
+          "initialInvalidHitCount": 2,
+          "unresolvedNeighborCount": 2
+        }
+      ],
+      "runtimeToleranceChanged": false,
+      "diagnosticOnly": true
+    },
+    {
+      "caseId": "SHP-070_hook",
+      "category": "hook",
+      "sourceSha256": "715d0e6f57278f46f16155a63221a25289329de9019ca34e88569c8ba7cf66ff",
+      "triangleCount": 28,
+      "bboxMm": {
+        "x": 22.399999618530273,
+        "y": 38.400001525878906,
+        "z": 8.0
+      },
+      "repairStatus": "NOT_NEEDED",
+      "diagnosticsComplete": true,
+      "p01State": "MEASURED",
+      "p01Mm": 6.399999618530273,
+      "localState": "FAILED",
+      "localReason": "RAY_REFINEMENT_OUTSIDE_TRIANGLE",
+      "trace": [
+        {
+          "observedFailure": "RAY_REFINEMENT_OUTSIDE_TRIANGLE",
+          "batchProbeCount": 196,
+          "sourceFaceRange": [
+            0,
+            27
+          ],
+          "repeatedOccupancyOutsideCount": 0,
+          "inwardOffsetMm": 3.662109520519152e-05,
+          "numericToleranceMm": 7.324219041038305e-05,
+          "samples": [
+            {
+              "sourceFaceId": 25,
+              "sourcePointMm": [
+                -11.199999809265137,
+                12.800000508626301,
+                5.333333333333333
+              ],
+              "direction": [
+                1.0,
+                -0.0,
+                -0.0
+              ],
+              "initialHitFaceId": 14,
+              "initialHitTriangleMm": [
+                [
+                  -4.800000190734863,
+                  12.800000190734863,
+                  8.0
+                ],
+                [
+                  -4.800000190734863,
+                  -19.200000762939453,
+                  8.0
+                ],
+                [
+                  -4.800000190734863,
+                  12.800000190734863,
+                  0.0
+                ]
+              ],
+              "sourceTriangleMm": [
+                [
+                  -11.199999809265137,
+                  -19.200000762939453,
+                  0.0
+                ],
+                [
+                  -11.199999809265137,
+                  19.200000762939453,
+                  8.0
+                ],
+                [
+                  -11.199999809265137,
+                  19.200000762939453,
+                  0.0
+                ]
+              ],
+              "sourceTriangleAreaMm2": 153.60000610351562,
+              "sourceEdgeLengthsMm": [
+                39.224483644625614,
+                8.0,
+                38.400001525878906
+              ],
+              "approxDistanceMm": 6.399999872843409,
+              "refinedDistanceMm": 6.399999618530273
+            },
+            {
+              "sourceFaceId": 25,
+              "sourcePointMm": [
+                -11.199999809265137,
+                12.800000508626301,
+                1.3333333333333333
+              ],
+              "direction": [
+                1.0,
+                -0.0,
+                -0.0
+              ],
+              "initialHitFaceId": 14,
+              "initialHitTriangleMm": [
+                [
+                  -4.800000190734863,
+                  12.800000190734863,
+                  8.0
+                ],
+                [
+                  -4.800000190734863,
+                  -19.200000762939453,
+                  8.0
+                ],
+                [
+                  -4.800000190734863,
+                  12.800000190734863,
+                  0.0
+                ]
+              ],
+              "sourceTriangleMm": [
+                [
+                  -11.199999809265137,
+                  -19.200000762939453,
+                  0.0
+                ],
+                [
+                  -11.199999809265137,
+                  19.200000762939453,
+                  8.0
+                ],
+                [
+                  -11.199999809265137,
+                  19.200000762939453,
+                  0.0
+                ]
+              ],
+              "sourceTriangleAreaMm2": 153.60000610351562,
+              "sourceEdgeLengthsMm": [
+                39.224483644625614,
+                8.0,
+                38.400001525878906
+              ],
+              "approxDistanceMm": 6.399999872843409,
+              "refinedDistanceMm": 6.399999618530273
+            }
+          ],
+          "initialInvalidHitCount": 2,
+          "unresolvedNeighborCount": 2
+        }
+      ],
+      "runtimeToleranceChanged": false,
+      "diagnosticOnly": true
+    },
+    {
+      "caseId": "H003",
+      "category": "UNKNOWN_EXTERNAL_SHAPE",
+      "sourceSha256": "85df3e1815cc1a42b68f7bfda95d729ae1f66114cd47903a699f2e6e24f45d42",
+      "triangleCount": 38482,
+      "bboxMm": {
+        "x": 141.55402755737305,
+        "y": 158.15419006347656,
+        "z": 45.00000000000001
+      },
+      "repairStatus": "NOT_NEEDED",
+      "diagnosticsComplete": true,
+      "p01State": "MEASURED",
+      "p01Mm": 2.9758846163122605,
+      "localState": "FAILED",
+      "localReason": "RAY_ORIGINS_NOT_INSIDE",
+      "trace": [
+        {
+          "observedFailure": "RAY_ORIGINS_NOT_INSIDE",
+          "batchProbeCount": 14336,
+          "sourceFaceRange": [
+            0,
+            2047
+          ],
+          "repeatedOccupancyOutsideCount": 29,
+          "inwardOffsetMm": 0.00015082758909557015,
+          "numericToleranceMm": 0.0003016551781911403,
+          "samples": [],
+          "outsideExamples": [
+            {
+              "sourceFaceId": 1777,
+              "pointMm": [
+                44.190327644348145,
+                -21.890444564819337,
+                31.096120357513428
+              ],
+              "sourceTriangleMm": [
+                [
+                  44.24149703979492,
+                  -21.849084854125977,
+                  31.099119186401367
+                ],
+                [
+                  43.469303131103516,
+                  -22.47272491455078,
+                  31.053953170776367
+                ],
+                [
+                  43.99030303955078,
+                  -22.05263900756836,
+                  31.084308624267578
+                ]
+              ],
+              "sourceTriangleAreaMm2": 0.00026907156604765716
+            },
+            {
+              "sourceFaceId": 1780,
+              "pointMm": [
+                44.51565869649251,
+                -21.625720659891762,
+                31.115108807881672
+              ],
+              "sourceTriangleMm": [
+                [
+                  44.24149703979492,
+                  -21.849084854125977,
+                  31.099119186401367
+                ],
+                [
+                  43.99030303955078,
+                  -22.05263900756836,
+                  31.084308624267578
+                ],
+                [
+                  44.715538024902344,
+                  -21.463150024414062,
+                  31.126806259155273
+                ]
+              ],
+              "sourceTriangleAreaMm2": 0.00023163737587731547
+            },
+            {
+              "sourceFaceId": 1780,
+              "pointMm": [
+                44.039124488830566,
+                -22.012986850738525,
+                31.087174034118654
+              ],
+              "sourceTriangleMm": [
+                [
+                  44.24149703979492,
+                  -21.849084854125977,
+                  31.099119186401367
+                ],
+                [
+                  43.99030303955078,
+                  -22.05263900756836,
+                  31.084308624267578
+                ],
+                [
+                  44.715538024902344,
+                  -21.463150024414062,
+                  31.126806259155273
+                ]
+              ],
+              "sourceTriangleAreaMm2": 0.00023163737587731547
+            }
+          ],
+          "offsetExperiments": [
+            {
+              "factor": 0.25,
+              "outsideCount": 8
+            },
+            {
+              "factor": 0.5,
+              "outsideCount": 24
+            },
+            {
+              "factor": 1.0,
+              "outsideCount": 29
+            },
+            {
+              "factor": 2.0,
+              "outsideCount": 31
+            },
+            {
+              "factor": 4.0,
+              "outsideCount": 26
+            }
+          ]
+        }
+      ],
+      "runtimeToleranceChanged": false,
+      "diagnosticOnly": true
+    },
+    {
+      "caseId": "H005",
+      "category": "UNKNOWN_EXTERNAL_SHAPE",
+      "sourceSha256": "f2d5a1831e64649882afda1457f1ab8d54005978d488aa0c26267ac8849f852f",
+      "triangleCount": 204202,
+      "bboxMm": {
+        "x": 41.822044372558594,
+        "y": 22.101715087890625,
+        "z": 34.40420150756836
+      },
+      "repairStatus": "NOT_NEEDED",
+      "diagnosticsComplete": true,
+      "p01State": "MEASURED",
+      "p01Mm": 1.4694887218721546,
+      "localState": "FAILED",
+      "localReason": "RAY_REFINEMENT_MISMATCH",
+      "trace": [
+        {
+          "observedFailure": "RAY_REFINEMENT_MISMATCH",
+          "batchProbeCount": 14336,
+          "sourceFaceRange": [
+            88064,
+            90111
+          ],
+          "repeatedOccupancyOutsideCount": 0,
+          "inwardOffsetMm": 3.988460957771167e-05,
+          "numericToleranceMm": 7.976921915542334e-05,
+          "samples": [
+            {
+              "sourceFaceId": 89958,
+              "sourcePointMm": [
+                -1.0249214291572573,
+                0.5928831428289414,
+                11.30006637573242
+              ],
+              "direction": [
+                0.9854997523893786,
+                -0.13509830749392346,
+                -0.10265809930419842
+              ],
+              "initialHitFaceId": 64075,
+              "initialHitTriangleMm": [
+                [
+                  12.103196144104004,
+                  -1.9585342407226562,
+                  9.509779930114746
+                ],
+                [
+                  13.480066299438477,
+                  -1.3064920902252197,
+                  9.838423728942871
+                ],
+                [
+                  12.030843734741211,
+                  -0.8720982670783997,
+                  10.127850532531738
+                ]
+              ],
+              "sourceTriangleMm": [
+                [
+                  -1.014006495475769,
+                  0.5883979201316833,
+                  11.410750389099121
+                ],
+                [
+                  -1.0251867771148682,
+                  0.5974184274673462,
+                  11.291550636291504
+                ],
+                [
+                  -1.0310600996017456,
+                  0.5157332420349121,
+                  11.342665672302246
+                ]
+              ],
+              "sourceTriangleAreaMm2": 0.00470612515721263,
+              "sourceEdgeLengthsMm": [
+                0.12006227267347293,
+                0.09653865724436751,
+                0.10102727115934382
+              ],
+              "approxDistanceMm": 14.363170817482569,
+              "refinedDistanceMm": 14.363090000909331
+            }
+          ],
+          "mismatchCount": 1,
+          "maxMismatchMm": 8.081657323799618e-05
+        }
+      ],
+      "runtimeToleranceChanged": false,
+      "diagnosticOnly": true
+    }
+  ],
+  "sourceHashes": {
+    "__init__.py": "57e260c0fa5a7e094e32b29d502f9fce5e178ea8c131b50ff5f6791421622c75",
+    "__main__.py": "18914491036a137288d1d9d9d2fbcc68cc31a05f1641dd79aa2212f5f1be0355",
+    "dataset_evaluation.py": "124d5616897cd37f9299d75be4370111dc7a62e150c662e23b7739a2d9479703",
+    "exact_intersections.py": "a2fd171265c317e7c38fc0aa15dee3c8ad15040fb05ff9615547c05f4dff0746",
+    "inspect_cli.py": "100fecc59012e839334341596d9cee075afe357b5094b332ad56a87f6941e1b8",
+    "inspection.py": "05631ca5af7201d252c903b722b351a2ec93a68d66a15a786da942adb624407a",
+    "inspection_settings.py": "861895609f8fb3a3178ded92d5c6ed8fa4a1bed68e2482cf43776bb466c4b630",
+    "local_wall.py": "f842da3b6cf3bb1efe6f0b437ab58a34db083bd94d772dbbc6ceb1492e267d9f",
+    "measurement.py": "0bcf3c65b01a73b57a923188e9c6694cdacfb1fbe65dbc811018f6d007113673",
+    "mesh_diagnostics.py": "6f3998fa9a3e9d9a0d363a0f25564395d93b094920b1c6ee1cf98525107a968c",
+    "mesh_repair.py": "04c1bb9802a26f71c78dc26c6b6385bb643888f73e069e71797b017a46efe589",
+    "obj_polygons.py": "3c10e781188711c6a7cab205f11cc7858e369e3f3511a9b2f1d01de44d961f1b",
+    "orientations.py": "c5b55b4f6da8c37f93c5af3c8511e43b239933f1344e97a97d4d3b0debde0187",
+    "output_files.py": "bebb910fda10197220f66cc3675f4b4248edb779cacde2908638e43e8c2c64c8",
+    "shared_filters.py": "153f8021a8fd78dae77406fd6eca7d9690129bad80306aca40c747a6c2e0c7c3",
+    "shared_intersections.py": "2d26e0466a6d78b6e517572b555a74075ce7337e063b2f21b07cb20ccbd45b02",
+    "spatial_intersections.py": "77232071abf7f6661184f01c972391d4a71d4be049d4d07a63ba272bf84f5569",
+    "surface_samples.py": "515ce4fbddebbcb2a35fec892d72decf1a76042e13b1f264d902f7bdb01fc31c",
+    "wall_analysis.py": "ce82d1eb451e86330a4fdec3bc73baf894851705989e6b75c603304dde37dccd",
+    "wall_cli.py": "3805f4c989ffbc69adcc82069e713811302f2b3bbc93b43be7888732ceeded8e",
+    "wall_contract.py": "13692ff2eda9aa89b1176c0608f1131604dc5cb84d3f9c97ef7090b25adcaa67",
+    "wall_hit_evidence.py": "83fd494a6cafb32e3560ea9e65d534cfa3900c2087edcaede0849dd976bb25ce",
+    "wall_rays.py": "0c16026b781b20a7054da65a30d139ab802e6cf4de91f1d97cb6d508033f3f8b",
+    "wall_settings.py": "787a47271b94869bfa6c0775ecf805b30cb50b2e5cfae60dabf3036b2bc99462",
+    "wall_thickness.py": "cb30ece74adfbf41aae5be8cfa45cdf7c5e8640f9b92e045c7166a33893d78d7"
+  },
+  "limitations": [
+    "Repeated native queries can differ; only observed diagnostic samples are evidence",
+    "Offsets are diagnostics, not accepted runtime settings or manufacturing validation",
+    "No algorithm fix, BE integration, or production change"
+  ],
+  "diagnosticScriptSha256": "ede1b12314541229177d871227cfb31077ae4f7d9b0116ab752ac4bdabfd1588",
+  "note": "Trace wrappers are local diagnostics only; production measurement and tolerance unchanged. Original failures retained."
+}

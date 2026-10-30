@@ -1,0 +1,227 @@
+{
+  "jira": "S15P31D110-108",
+  "recordedAt": "2026-10-30T01:24:13.643804+00:00",
+  "branch": "feature/108-wall-thickness-measurement",
+  "baseCommit": "dec0e22c7b5323cc2255bc48ea316b3c165a52bc",
+  "developIncluded": "19379ba5baa7d174eebd87834395168be80e54d7",
+  "workingTreeUncommitted": true,
+  "analyzerVersion": "wall-0.4.0",
+  "localDefault": {
+    "maxFaces": 1000000,
+    "timeoutSeconds": 30,
+    "batchFaces": 2048,
+    "samplesPerFace": 7,
+    "normalDotMax": -0.5,
+    "productionApproved": false
+  },
+  "tests": {
+    "windows": {
+      "executed": 211,
+      "passed": 211,
+      "logSha256": "9f058c0bffb3ba8ba4ebca69ae9a37320cf8eb588c4d7d401ef72b980c419e12"
+    },
+    "linux": {
+      "executed": 211,
+      "passed": 211,
+      "logSha256": "a739968c5d81c738b843adb312cfcae4f8fa11f5c45381b6f56260170c3db786"
+    },
+    "newTests": 18,
+    "initialWindowsSandboxAttempts": "Temporary-directory permission failures, then 6 real-child execution errors; final approved host run passed"
+  },
+  "official": {
+    "planned": 100,
+    "executed": 100,
+    "measurementRowsUnchangedFromWall030": 100,
+    "probed": 93,
+    "notRun": 4,
+    "failed": 3,
+    "reviewReasonCounts": {
+      "DFM_FAIL": 8,
+      "ANALYSIS_FAILED": 7,
+      "MIN_WALL_UNCERTAIN": 1
+    },
+    "thinWallMatched": 8,
+    "wholeDfmAccuracy": null
+  },
+  "largeExternal": {
+    "planned": 6,
+    "executed": 6,
+    "localProbed": 1,
+    "localNotRun": 3,
+    "localFailed": 2,
+    "reviewReasonsByMaterial": {
+      "STD_GREY": {
+        "DFM_FAIL": 1,
+        "ANALYSIS_FAILED": 5,
+        "MIN_WALL_UNCERTAIN": 0
+      },
+      "STD_WHITE": {
+        "DFM_FAIL": 1,
+        "ANALYSIS_FAILED": 5,
+        "MIN_WALL_UNCERTAIN": 0
+      },
+      "CLEAR": {
+        "DFM_FAIL": 1,
+        "ANALYSIS_FAILED": 5,
+        "MIN_WALL_UNCERTAIN": 0
+      },
+      "TOUGH_2000": {
+        "DFM_FAIL": 1,
+        "ANALYSIS_FAILED": 5,
+        "MIN_WALL_UNCERTAIN": 0
+      },
+      "DURABLE": {
+        "DFM_FAIL": 1,
+        "ANALYSIS_FAILED": 5,
+        "MIN_WALL_UNCERTAIN": 0
+      },
+      "FLEXIBLE_80A": {
+        "DFM_FAIL": 1,
+        "ANALYSIS_FAILED": 5,
+        "MIN_WALL_UNCERTAIN": 0
+      },
+      "HIGH_TEMP": {
+        "DFM_FAIL": 1,
+        "ANALYSIS_FAILED": 5,
+        "MIN_WALL_UNCERTAIN": 0
+      }
+    }
+  },
+  "largeSynthetic": {
+    "planned": 7,
+    "executed": 7,
+    "localProbed": 7,
+    "localNotRun": 0,
+    "localFailed": 0
+  },
+  "checks": {
+    "ruff": "PASS",
+    "ruffFormat": "PASS",
+    "mccabeChangedCoreMax15": "PASS",
+    "markdownPrettier": "PASS",
+    "gitDiffCheck": "PASS",
+    "largeAllSuccessfulProbesEqual7TimesFaces": true,
+    "largeInputHashesPreserved": true,
+    "largeOomKillCount": 0
+  },
+  "sonar": {
+    "mcpAttempted": true,
+    "dockerEngineRecovered": true,
+    "serverConnectionAttemptsAfterRecovery": 2,
+    "result": "INITIALIZATION_FAILED_SERVER_502_API_FEATURES_LIST",
+    "currentBranchAnalyzed": false,
+    "qualityGateVerified": false
+  },
+  "scope": {
+    "beCodeChanged": false,
+    "infraChanged": false,
+    "postgresIntegrated": false,
+    "productionWorker112Integrated": false,
+    "beV2ConsumerImplemented": false,
+    "cloudTested": false,
+    "pubsubTested": false,
+    "wholeQuote30SecondsProven": false,
+    "actualCadFigureSemanticTypesVerified": false
+  },
+  "preservation": {
+    "113Stash": "97556c30dc72d10f8df0fe9578af0edd22c86e53",
+    "113VerifiedFiles": 13,
+    "108RestoredStash": "a0f3a7b7678d87c6bf6cc1a9f509da44f148c8ac",
+    "108RestoredVerifiedFiles": 36,
+    "oldOfficialAndProvisionalEvidencePreserved": true
+  },
+  "sourceHashes": {
+    "AI/mesh_measurement/mesh_measurement/__init__.py": "57e260c0fa5a7e094e32b29d502f9fce5e178ea8c131b50ff5f6791421622c75",
+    "AI/mesh_measurement/mesh_measurement/__main__.py": "18914491036a137288d1d9d9d2fbcc68cc31a05f1641dd79aa2212f5f1be0355",
+    "AI/mesh_measurement/mesh_measurement/dataset_evaluation.py": "124d5616897cd37f9299d75be4370111dc7a62e150c662e23b7739a2d9479703",
+    "AI/mesh_measurement/mesh_measurement/exact_intersections.py": "a2fd171265c317e7c38fc0aa15dee3c8ad15040fb05ff9615547c05f4dff0746",
+    "AI/mesh_measurement/mesh_measurement/inspect_cli.py": "100fecc59012e839334341596d9cee075afe357b5094b332ad56a87f6941e1b8",
+    "AI/mesh_measurement/mesh_measurement/inspection.py": "05631ca5af7201d252c903b722b351a2ec93a68d66a15a786da942adb624407a",
+    "AI/mesh_measurement/mesh_measurement/inspection_settings.py": "861895609f8fb3a3178ded92d5c6ed8fa4a1bed68e2482cf43776bb466c4b630",
+    "AI/mesh_measurement/mesh_measurement/local_wall.py": "f842da3b6cf3bb1efe6f0b437ab58a34db083bd94d772dbbc6ceb1492e267d9f",
+    "AI/mesh_measurement/mesh_measurement/measurement.py": "0bcf3c65b01a73b57a923188e9c6694cdacfb1fbe65dbc811018f6d007113673",
+    "AI/mesh_measurement/mesh_measurement/mesh_diagnostics.py": "6f3998fa9a3e9d9a0d363a0f25564395d93b094920b1c6ee1cf98525107a968c",
+    "AI/mesh_measurement/mesh_measurement/mesh_repair.py": "04c1bb9802a26f71c78dc26c6b6385bb643888f73e069e71797b017a46efe589",
+    "AI/mesh_measurement/mesh_measurement/obj_polygons.py": "3c10e781188711c6a7cab205f11cc7858e369e3f3511a9b2f1d01de44d961f1b",
+    "AI/mesh_measurement/mesh_measurement/orientations.py": "c5b55b4f6da8c37f93c5af3c8511e43b239933f1344e97a97d4d3b0debde0187",
+    "AI/mesh_measurement/mesh_measurement/output_files.py": "bebb910fda10197220f66cc3675f4b4248edb779cacde2908638e43e8c2c64c8",
+    "AI/mesh_measurement/mesh_measurement/shared_filters.py": "153f8021a8fd78dae77406fd6eca7d9690129bad80306aca40c747a6c2e0c7c3",
+    "AI/mesh_measurement/mesh_measurement/shared_intersections.py": "2d26e0466a6d78b6e517572b555a74075ce7337e063b2f21b07cb20ccbd45b02",
+    "AI/mesh_measurement/mesh_measurement/spatial_intersections.py": "77232071abf7f6661184f01c972391d4a71d4be049d4d07a63ba272bf84f5569",
+    "AI/mesh_measurement/mesh_measurement/surface_samples.py": "515ce4fbddebbcb2a35fec892d72decf1a76042e13b1f264d902f7bdb01fc31c",
+    "AI/mesh_measurement/mesh_measurement/wall_analysis.py": "ce82d1eb451e86330a4fdec3bc73baf894851705989e6b75c603304dde37dccd",
+    "AI/mesh_measurement/mesh_measurement/wall_cli.py": "3805f4c989ffbc69adcc82069e713811302f2b3bbc93b43be7888732ceeded8e",
+    "AI/mesh_measurement/mesh_measurement/wall_contract.py": "13692ff2eda9aa89b1176c0608f1131604dc5cb84d3f9c97ef7090b25adcaa67",
+    "AI/mesh_measurement/mesh_measurement/wall_hit_evidence.py": "83fd494a6cafb32e3560ea9e65d534cfa3900c2087edcaede0849dd976bb25ce",
+    "AI/mesh_measurement/mesh_measurement/wall_rays.py": "0c16026b781b20a7054da65a30d139ab802e6cf4de91f1d97cb6d508033f3f8b",
+    "AI/mesh_measurement/mesh_measurement/wall_settings.py": "787a47271b94869bfa6c0775ecf805b30cb50b2e5cfae60dabf3036b2bc99462",
+    "AI/mesh_measurement/mesh_measurement/wall_thickness.py": "cb30ece74adfbf41aae5be8cfa45cdf7c5e8640f9b92e045c7166a33893d78d7",
+    "AI/mesh_measurement/tests/shared_contact_oracle.py": "b9230c04afb7e30176e41ce080d4155684cd810f0f3e6925fff5450d0b9b2570",
+    "AI/mesh_measurement/tests/test_container_capacity.py": "ca1fda9677a4c58ff4979353544ecb15da1f3dbba14e008aafae02acda2f6038",
+    "AI/mesh_measurement/tests/test_dataset_evaluation.py": "fac867f03f340ffb09df8ee5c9b07054905fb86c80fffd8f7145d3c3342678fb",
+    "AI/mesh_measurement/tests/test_exact_budget.py": "36a2fd51e7c6c083ef6244dd0a1934c53781c860462b7295863d9eefd9ba2a2d",
+    "AI/mesh_measurement/tests/test_inspection.py": "27d63deed59993cd2d67a8a8d9ad902e39439dae74909783fa65c40cc3937688",
+    "AI/mesh_measurement/tests/test_inspection_evaluation.py": "6f34439be763c723101a4f19e5ce0ff4f971c9a0d4d8c2aa6e3de25cccc01056",
+    "AI/mesh_measurement/tests/test_inspection_files.py": "df9f4d99f9a8c922016dc81d9c053043463cc32efecfff9566ac609f93acc583",
+    "AI/mesh_measurement/tests/test_inspection_review.py": "b8a7988e32d96ad77adeee29c687c60107604aa2ef94a327b763986049b9fc47",
+    "AI/mesh_measurement/tests/test_large_wall_benchmark.py": "f8e6bcebec9c01dbb8394b7bd850bbc58eb6eb4fc48e192ae2eadceebdad86af",
+    "AI/mesh_measurement/tests/test_local_wall.py": "a842c16923f4d081c3d735de6e683d87562c9883af93f30e0ca054885a556696",
+    "AI/mesh_measurement/tests/test_local_wall_evaluation.py": "58df319e629cadf4be2450f411778120a28b36e584468c53d12d563563553774",
+    "AI/mesh_measurement/tests/test_local_wall_review.py": "5472050ec12812b6835630498ccf45441f654cfa3efd25b3be8c4e7b65d0d662",
+    "AI/mesh_measurement/tests/test_measurement.py": "ae0e5e556332e52130c5cdac6fe546c6ac93dae47b3c2b65a8acacb8ea711eb6",
+    "AI/mesh_measurement/tests/test_obj_polygons.py": "cdbe4b950c8a99551076c217e3297b7960a91cd223d42da330296babf8c9f3af",
+    "AI/mesh_measurement/tests/test_opposing_wall_experiment.py": "7c8660c17fb6a1ecf2c885ca2f6e22b03a3b65de62afeae189c7803956ba633d",
+    "AI/mesh_measurement/tests/test_orientations.py": "6b0ca3bd7fa95c99c70300d2baf4f70d150b734a890c58797a23bd2bbc7c9cb2",
+    "AI/mesh_measurement/tests/test_provisional_wall.py": "35211cafb7175a19330e2ccb61a9acc15b0b6f047e0a7daee94df7715ccfcc12",
+    "AI/mesh_measurement/tests/test_shared_intersections.py": "deaf6275a6b299400ea32d7b97a74c4e005d581af9968638cce55d8fd3dcaaef",
+    "AI/mesh_measurement/tests/test_spatial_evaluation.py": "894cf77fe1d9ee6442a21095e1655f63cfbe877c4554b9842c9d1d6b94ace8da",
+    "AI/mesh_measurement/tests/test_spatial_intersections.py": "a3274ed7820adda6d965b073071c65b843dee0e83885d1ede056393055c30393",
+    "AI/mesh_measurement/tests/test_spatial_worker.py": "7f8eebe7e53be18a744c818d7b5e148e33628b0a23c43485ca3da9962d259d4d",
+    "AI/mesh_measurement/tests/test_wall_be_reply.py": "bf0783dddde0c5ce20c1bf5366d44204dfc874f5646c0ef2e6bf34308af478cb",
+    "AI/mesh_measurement/tests/test_wall_evaluation.py": "ab3a82c6e1a993af27deaf94bfc1a4082927bd0807bd42c765333f7cb9039255",
+    "AI/mesh_measurement/tests/test_wall_files.py": "29d5f2d67683a970b83f48d8f639368967c273da6cb1218a2b15cf0df4a1ee0c",
+    "AI/mesh_measurement/tests/test_wall_thickness.py": "f3cdb60061df406c3facc96f08a97ac1311b0fdb787267cd77500720534ab096",
+    "AI/mesh_measurement/tests/test_wall_worker.py": "ea4fde15a94fd923f99b698648a3b6e5c905144edca9c56a7754b5ce9f7d6424",
+    "AI/mesh_measurement/tests/test_worker_capacity.py": "ece5983415e7c30eb41949a7dde9253d1858c7d22ba0485c04348a815937a25f",
+    "AI/mesh_measurement/tools/benchmark_container_workers.py": "71ff9e7b6f469adbecd0f06d080be5c915558b4cac5e000f89adb60cdec06792",
+    "AI/mesh_measurement/tools/benchmark_inspection.py": "1faae84bba95c4549e5b55adbe7154dd9d800a285560ba0fc038c24fb58f1ff3",
+    "AI/mesh_measurement/tools/benchmark_large_wall.py": "75c91abedd9caa7934af99d00615d650a08dd0a8dd3cc052340dc42478699ded",
+    "AI/mesh_measurement/tools/benchmark_local_wall.py": "205bc0394b85a61511963bcc076d4f38dc7f29ebbea27cfe2c7dd2ac50165ec8",
+    "AI/mesh_measurement/tools/benchmark_spatial_worker.py": "8eb3fbc0f07c3e9224a4ee2a073ef5af58c6c99e73ee493ca664ba671130a21d",
+    "AI/mesh_measurement/tools/benchmark_worker_capacity.py": "cfdd2dc2173ff3deba47b9c45f87d2fffbb6d7c5940d3fbf9e04ca3bdbba3d16",
+    "AI/mesh_measurement/tools/evaluate_inspection.py": "f65e40ecc95cee442be943416f1301b7418e3f2a47bac8a8118ba86d8a7152fa",
+    "AI/mesh_measurement/tools/evaluate_local_wall.py": "b2157f412abe0ec66241327083ce15d817fae381774b5abe5c63d064eed1e2b1",
+    "AI/mesh_measurement/tools/evaluate_local_wall_review.py": "06c64485f9d6a97fbed7c4b4a24f6fe9dbaf1422241f29940ff8eb27485c7cbc",
+    "AI/mesh_measurement/tools/evaluate_official.py": "a5ac589faeaec4cd2e0d566c662e71b6a75826128918948d7aa9207c12600692",
+    "AI/mesh_measurement/tools/evaluate_opposing_wall.py": "3f1851327e96068edd22b47f145b65b09c763c47f8c3d2ae119dc0cb59784675",
+    "AI/mesh_measurement/tools/evaluate_spatial.py": "ff3509d6273bdfbea154bd4ad030943d83eb796a3de0b4e160164c804e2552b2",
+    "AI/mesh_measurement/tools/evaluate_wall.py": "8e4d917728472c5b08ba716fef8c487f3fd1f52d080c72f132427017b89842ac",
+    "AI/mesh_measurement/tools/faceted_wall_reference.py": "dfa1f9f847fd114db03c8506ed6f7fcf511f0c87695edce28d149a9e2026b8da",
+    "AI/mesh_measurement/tools/inspection_worker_probe.py": "1a1358b3aa18ac2e87b28dea7170e228a6ffa084f1d1454aff0a7d13e691d5da",
+    "AI/mesh_measurement/tools/large_wall_fixtures.py": "f2ed0793869ab4b1fb4802debadde40dac9082f744fecfc4076ea11b6a978601",
+    "AI/mesh_measurement/tools/local_wall_review.py": "6bc3ae7f118f23ca79c0c29625d8e82e13e8c155119d0da23f4343b472568365",
+    "AI/mesh_measurement/tools/measure_samples.py": "8c5d4e43309277a7926e956ae4915214dd4a56b20e7519b89e0060dc7b0a80f9",
+    "AI/mesh_measurement/tools/opposing_wall_fixtures.py": "788a73f1c50b2df1d92c0cec967a09409ad5de9b0e7a4f5e95752f0e51510dac",
+    "AI/mesh_measurement/tools/opposing_wall_trace.py": "bc87f566ee4f0cdf4349d10b122e7b61b469a06e6e72fd2e9d2cd8e54da672d3",
+    "AI/mesh_measurement/tools/probe_local_wall_edges.py": "c70848f99ec96d4d8f4330a5a41d37c158c877b15b7489cb7a87fa8c5346241c",
+    "AI/mesh_measurement/tools/wall_probes.py": "97228cba554f08132fd8939e9a5b601f9f565b1e3160321be1228ae008f083ee",
+    "AI/mesh_measurement/tools/wall_worker_probe.py": "f8ecf45b9d23a1c0edb3ee09ae53120c463f3067e908d3a1d55b0066003f65aa"
+  },
+  "evidenceHashes": {
+    "docs/ai/108-BE-reply-20261030.md": "7926c77bcba34a52f7067bac96c0f7431aa6ece695ea04b29be70f0aa99b8026",
+    "docs/ai/108-BE-reply-official-20261030.csv": "05064ff9b84287c557d3f584d30725eb9270decb492cdb4b76a08917aa48d12e",
+    "docs/ai/108-BE-reply-official-20261030.json": "bf8d9f3ebbabd6c7c329e400ee29ae59faec00cf664f275cb1e3d5dd0c57c9e3",
+    "docs/ai/108-large-external-wall-20261030.json": "cf7313ba70f19ada2687143d8cc75f5af0d545aba6d670d2740694d3e5eee041",
+    "docs/ai/108-large-synthetic-wall-20261030.json": "baa3715174843475da080476f004576fb2bbec40f4846df09002cc6de388550d",
+    "docs/ai/108-large-wall-results-20261030.csv": "d45e20543c54993de89bcf4bb557c7481e02a7d21e2d458c9b0ce5003c1571de",
+    "docs/ai/108-large-wall-validation-20261030.md": "366acb3f84f186dd04ebc09f742d3dd36dea3bbe9316f6d1234d104a2732377e"
+  },
+  "remaining": [
+    "BE/112 approval of the provisional one-million-face profile and external version",
+    "Additional known-normal CAD/figure/sharp real product models; external failures need investigation, not tolerance relaxation",
+    "Over-one-million-face and complete 100MiB file support not proven",
+    "BE v2 schema/migration and v1/null fallback exclusion",
+    "112 final mapping/metadata/version, PubSub and PostgreSQL integration",
+    "Current-branch Sonar analysis when server recovers"
+  ]
+}

@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "108 excludedObservation value contract, wall-0.4.0",
+  "description": "Value-only schema. Enclosing wallLocalMinMm must require excludedObservation. Reject NaN/Infinity in JSON before validation.",
+  "anyOf": [
+    {
+      "type": "null"
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["minimumMm", "reasonCode", "witness"],
+      "properties": {
+        "minimumMm": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "reasonCode": {
+          "const": "NON_OPPOSING_NORMAL"
+        },
+        "witness": {
+          "$ref": "#/$defs/witness"
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "vector3": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {
+        "type": "number"
+      }
+    },
+    "witness": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sourceFaceId",
+        "hitFaceIds",
+        "pointMm",
+        "direction",
+        "hitPointMm"
+      ],
+      "properties": {
+        "sourceFaceId": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "hitFaceIds": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "pointMm": {
+          "$ref": "#/$defs/vector3"
+        },
+        "direction": {
+          "$ref": "#/$defs/vector3"
+        },
+        "hitPointMm": {
+          "$ref": "#/$defs/vector3"
+        }
+      }
+    }
+  }
+}

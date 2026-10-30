@@ -1,6 +1,12 @@
 # 108번 벽 두께 측정·오차 검증
 
-최신 기준은 문서 마지막의 **2026-10-29 재개** 절과 [현재 검증 근거](108-wall-current-validation.json)다. 아래 최초·이전 재개 결과는 당시 기록으로 보존한다.
+> 현재 AI 로컬 버전은 `wall-0.4.0` / `mesh-wall-inspection-v2`다. −0.5·면당 7점을 유지하고 배치 계산·BVH 재사용, 잠정 기본 100만 면·30초를 적용했다. [10월 30일 BE 회신 반영](108-BE-reply-20261030.md)과 [대용량 검증 요약](108-large-wall-validation-20261030.md)을 우선 참고한다. 아래 0.1/0.2/0.3·이전 성적은 당시 기록이다. 운영 상한·통합 버전·BE/112 연결·MR P1 해결은 아직 미완료다.
+
+## BE 회신 후 추가 검증 안내 — 2026-10-29
+
+이전 국소 19개 합성 시험·공식 P01 기록은 당시 근거로 보존한다. [추가 공식 100개 결과와 계약 검토](108-BE-local-wall-review.md)에서 PASS 반구의 신규 FAIL과 세분화 의존성을 확인했다. P01 유지·v2 별도 저장 방향에는 동의했지만, 현재 PROBED 전체를 곧바로 FAIL/WARN 근거로 인정하는 범위는 재협의 중이다. BE·운영 워커·DB·공유 명세는 변경하지 않았으며 MR !97 P1도 미해결이다.
+
+최신 AI 보완은 문서 마지막의 **MR !97 P1 — AI 구현 범위** 절과 [국소 관측·검증 근거](108-local-wall-validation.json)다. [이전 재개 근거](108-wall-current-validation.json)와 아래 최초·이전 재개 결과는 당시 기록으로 보존한다.
 
 Jira: S15P31D110-108. 관련: F2-03. 최초 구현 기준 develop: `e11ac75f2967a0a88de674e81cbe68b4bb98eadf`(107번 병합). 재개 시 `a42d75d33aaec0267890dc01c3e6ab59e465a2f7`까지 fast-forward로 반영했다. 분석기 `wall-0.1.0`, 로컬 응답 `mesh-wall-inspection-v1`. **제조 정확도 승인·전체 DFM 완료·실제 워커 연결 완료를 뜻하지 않는다.**
 
@@ -143,3 +149,27 @@ AI/mesh_measurement/.venv/Scripts/python.exe AI/mesh_measurement/tools/evaluate_
 Linux 시험 이미지는 이전 시험에서 만든 `orinu-spatial-worker-check:170`을 재사용했다. 이름과 달리 실행 소스는 읽기 전용으로 마운트한 현재 108 브랜치이며, 170 코드를 병합한 것으로 보지 않는다. Docker Desktop Linux 시험이고 카카오클라우드 실제 배포 검증은 아니다. 작은 시험 파일의 3GiB 통과를 대용량 벽 두께의 메모리 보장으로 확대하지 않는다.
 
 [10월 29일 재개 근거](108-wall-current-validation.json)에 현재 소스 해시·복원 확인·사례 대조·시험 로그 해시를 별도로 남긴다. 최초·10월 27일 재개 기록은 보존한다. 사용자 요청에 따라 Sonar MCP에 다시 연결하지 않았으며 현재 분석·Quality Gate는 미확인이다. 112 최종 연결·클라우드 시험·표본 정의 및 전역 0.4mm와 P01 해석의 팀 합의는 여전히 남아 있다. 이번 재개에서는 commit·push·MR을 진행하지 않았다.
+
+## MR !97 P1 — AI 구현 범위
+
+사용자가 범위를 **AI 구현·계약 제안까지만**으로 지정했다. BE·워커·DB·API/ERD 계약은 변경하지 않는다. 따라서 기존 MIN_WALL이 P01만 소비하는 문제의 운영 해결·P1 Resolve는 아직 아니다.
+
+분석기를 wall-0.2.0으로 올렸다. 기존 P01은 그대로 두고 선택된 정규화/수리 메시의 각 삼각형마다 7개 내부 지점을 배치해 별도 법선 교차 거리를 관측한다. 모든 지점이 유효할 때만 minimumObservedMm와 면/시작점/방향/도착점을 기록한다. sourceFaceId는 원본 업로드 ID가 아니라 선택된 메시 기준이며 faceIdSpace와 measuredTarget으로 명시한다. 작은 면이 면적 가중치 때문에 지점 배정에서 빠지는 문제를 줄인다.
+
+새 localWallInspection은 관측 완료 PROBED와 NOT_RUN/FAILED를 구분한다. 각 면의 유한 지점 검사는 연속된 표면 전체의 검사가 아니므로 globalCoverageVerified=false, wallSafetyComplete=false, quoteReady=false를 유지하고 unchecked/incompleteMeasurements에도 globalWallCoverage를 남긴다. 모든 형상의 전역 최소 두께나 제조상 벽 두께를 증명하지 않는다. 법선 거리 정의의 곡면·모서리 한계와 거짓 경고 가능성도 BE/기업 검토가 필요하다.
+
+기본 추가 검사 보호값은 20,000면과 협력적 30초다. 한도·수치 검증·광선 검사 실패 시 값과 근거를 null로 유지한다. 실패 지점만 제거해 완료시키거나 barycentric 허용 범위를 느슨하게 바꾸지 않는다. 30초는 서비스 목표나 전체 프로세스의 강제 시간 제한이 아니다. 현재 진단은 여전히 107 경로이며 170은 별도다.
+
+| 신규 검증                              | 결과                                                                    |
+| -------------------------------------- | ----------------------------------------------------------------------- |
+| 기존 표본이 얇은 면을 선택한 0.01mm 폭 | 표본 최소 0.3mm·P01 1mm·추가 관측 0.3mm                                 |
+| 기존 표본이 놓친 0.001/0.0001mm 폭     | 표본 최소 1mm·P01 1mm·추가 관측 0.3mm, seed 0/17                        |
+| 합성 국소 관측 19건                    | Windows·Linux 각각 19/19 시험 기준 일치                                 |
+| 전체 회귀 시험                         | Windows·Linux 각각 129/129                                              |
+| 기존 합성 P01·공식 P01 결과            | 합성 45건·공식 100개 사례별 기존 결과 유지                              |
+| 공식 자료의 추가 검사                  | PROBED 93·FAILED 3·NOT_RUN 4, 전역 검사 확인 0                          |
+| 추가 실제 자식 시험                    | 기존 표본이 놓친 0.001mm 폭의 0.3mm 관측·근거 전달, 부분 결과 거절 유지 |
+
+추가 검사 실패 3개는 RAY_REFINEMENT_OUTSIDE_TRIANGLE이고 미지원 4개는 MULTIPLE_SHELLS_UNSUPPORTED다. PROBED 93개도 제조 정확도 93%가 아니며, 공식 설계 참고값을 새 국소 최소의 독립 정답으로 사용하지 않는다. P01은 계속 96개 측정·4개 보류이고, 설계 참고값의 일치 37·차이 12·미지원 4도 유지한다.
+
+재현은 `tools/evaluate_local_wall.py --output <새 경로>`로 실행하며 임시 합성 비교 허용 차이는 1e-8mm다. 이 값은 제조 공차·승인된 측정 오차가 아니다. 기존 평가기는 새 결과에 localWallInspection을 추가하지만 과거 입력·성적·해시는 덮어쓰지 않는다. 상세 필드와 BE의 향후 FAIL·보류 소비 요청은 [계약 제안](108-local-wall-contract-proposal.md)에 정리했다. 제조 검증·holdout·BE 통합·Sonar 서버 판정은 미완료다.

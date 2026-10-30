@@ -1,0 +1,2041 @@
+{
+  "suite": "108-large-wall-BE-reply-v1",
+  "inputSuite": "108-large-external-inputs-v1",
+  "runAt": "2026-10-30T01:17:01.746398+00:00",
+  "manifestSha256": "882a6cda6a2947cc461b3bcd748b6232be6b2c8c5bfec9739f4966d627130eba",
+  "planned": 6,
+  "cap": 1000000,
+  "batchFaces": 2048,
+  "resources": {
+    "cpus": 2,
+    "memoryBytes": 5368709120,
+    "swap": 0,
+    "network": "none",
+    "concurrency": 1
+  },
+  "results": [
+    {
+      "caseId": "H003",
+      "sourceSha256": "85df3e1815cc1a42b68f7bfda95d729ae1f66114cd47903a699f2e6e24f45d42",
+      "result": {
+        "completed": true,
+        "analyzerVersion": "wall-0.4.0",
+        "settings": {
+          "sample_count": 4096,
+          "seed": 0,
+          "max_numeric_error_mm": 0.001,
+          "local_max_faces": 1000000,
+          "local_timeout_seconds": 30.0,
+          "local_normal_dot_max": -0.5,
+          "local_batch_faces": 2048
+        },
+        "internalSettingsHash": "af27a47824ae977cd5d0237881e1449a1cc76a30576041e477de69f6073f0ab8",
+        "unitInterpretation": "MM_ASSUMED_FOR_STL_COORDINATES_NOT_INFERRED",
+        "sourceSha256": "85df3e1815cc1a42b68f7bfda95d729ae1f66114cd47903a699f2e6e24f45d42",
+        "sourcePreserved": true,
+        "inputTriangleCount": 38482,
+        "triangleCount": 38482,
+        "bboxMm": {
+          "x": 141.55402755737305,
+          "y": 158.15419006347656,
+          "z": 45.00000000000001
+        },
+        "diagnosticsComplete": true,
+        "repairStatus": "NOT_NEEDED",
+        "measuredTarget": "ORIGINAL",
+        "selectedDiagnostics": {
+          "isWatertight": true,
+          "isManifold": true,
+          "hasSelfIntersection": false,
+          "selfIntersectionCheck": {
+            "method": "aabb-shared-interval-exact-o3d019-v2",
+            "state": "MEASURED",
+            "reasonCode": null,
+            "triangleCount": 38482,
+            "triangleLimit": 2097150,
+            "nodePairsVisited": 33434,
+            "leafBlocksChecked": 7286,
+            "exactPairsChecked": 2041,
+            "nativePositivePairsRejected": 0,
+            "intersectionPair": null,
+            "negativeSearchComplete": true,
+            "sharedVertexPairsExcluded": false,
+            "negativePredicateVerifiedExactly": false,
+            "inputSimplified": false,
+            "workingMemoryEstimateIsRssLimit": false,
+            "workingMemoryEstimateBytes": 18624584,
+            "sharedPairSearchComplete": true,
+            "sharedPairsVisited": 240121,
+            "sharedPairsCertified": 238080,
+            "sharedPairsExactChecked": 2041,
+            "sharedDegeneratePairsExcluded": 0,
+            "sharedPairCandidatesTotal": 297844,
+            "sharedPairElapsedSeconds": 0.4087761309999678,
+            "elapsedSeconds": 1.0795605829999886
+          },
+          "isEdgeManifold": true,
+          "isVertexManifold": true,
+          "isWindingConsistent": true,
+          "degenerateFaceCount": 0,
+          "duplicateFaceCount": 0,
+          "hasMultipleShells": false,
+          "signedVolumeMm3": 227869.95957152583
+        },
+        "p01Mm": 2.9758846163122605,
+        "p01State": "MEASURED",
+        "p01Reason": null,
+        "exceedsOld20000FaceLimit": true,
+        "oldLimitReference": {
+          "state": "NOT_RUN",
+          "reasonCode": "LOCAL_WALL_FACE_LIMIT"
+        },
+        "local": {
+          "state": "FAILED",
+          "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+          "measuredTarget": "ORIGINAL",
+          "faceIdSpace": "SELECTED_NORMALIZED_MM_MESH",
+          "reasonCode": "RAY_ORIGINS_NOT_INSIDE",
+          "allFaceProbesCompleted": false,
+          "globalCoverageVerified": false,
+          "faceCount": 38482,
+          "probeCount": 0,
+          "minimumObservedMm": null,
+          "numericResolutionEstimateMm": null,
+          "witness": null,
+          "normalDotMax": -0.5,
+          "acceptedProbeCount": 0,
+          "excludedProbeCount": 0,
+          "rawMinimumObservedMm": null,
+          "rawWitness": null,
+          "excludedObservation": null
+        },
+        "wallContractFragment": {
+          "wall_local_min_mm": null,
+          "wallLocalMinMm": {
+            "state": "FAILED",
+            "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+            "reasonCode": "RAY_ORIGINS_NOT_INSIDE",
+            "witness": null,
+            "excludedObservation": null
+          }
+        },
+        "materialReviewReferences": {
+          "STD_GREY": {
+            "p01OnlyVerdict": "PASS",
+            "proposedWallVerdict": "ANALYSIS_FAILED",
+            "combinedObservedMm": null,
+            "failBelowMm": 0.4,
+            "materialWarnBelowMm": 0.6,
+            "newFail": false,
+            "newWarn": false,
+            "conflictsWithOverallPassLabel": false,
+            "thinWallReferenceMatched": null,
+            "meaning": "10/30 BE reply wall-only reference; not BE/DB execution or whole DFM",
+            "candidateWallVerdict": null,
+            "unfilteredWallVerdict": null,
+            "requiresReview": true,
+            "reviewReason": null,
+            "analysisIncomplete": true,
+            "reviewReasons": [
+              "ANALYSIS_FAILED"
+            ],
+            "quoteStateReference": "IN_REVIEW",
+            "workerOutcomeReference": "SUCCEEDED_WITH_MEASUREMENT_STATUS",
+            "automaticRetryReference": false
+          },
+          "STD_WHITE": {
+            "p01OnlyVerdict": "PASS",
+            "proposedWallVerdict": "ANALYSIS_FAILED",
+            "combinedObservedMm": null,
+            "failBelowMm": 0.4,
+            "materialWarnBelowMm": 0.6,
+            "newFail": false,
+            "newWarn": false,
+            "conflictsWithOverallPassLabel": false,
+            "thinWallReferenceMatched": null,
+            "meaning": "10/30 BE reply wall-only reference; not BE/DB execution or whole DFM",
+            "candidateWallVerdict": null,
+            "unfilteredWallVerdict": null,
+            "requiresReview": true,
+            "reviewReason": null,
+            "analysisIncomplete": true,
+            "reviewReasons": [
+              "ANALYSIS_FAILED"
+            ],
+            "quoteStateReference": "IN_REVIEW",
+            "workerOutcomeReference": "SUCCEEDED_WITH_MEASUREMENT_STATUS",
+            "automaticRetryReference": false
+          },
+          "CLEAR": {
+            "p01OnlyVerdict": "PASS",
+            "proposedWallVerdict": "ANALYSIS_FAILED",
+            "combinedObservedMm": null,
+            "failBelowMm": 0.4,
+            "materialWarnBelowMm": 0.6,
+            "newFail": false,
+            "newWarn": false,
+            "conflictsWithOverallPassLabel": false,
+            "thinWallReferenceMatched": null,
+            "meaning": "10/30 BE reply wall-only reference; not BE/DB execution or whole DFM",
+            "candidateWallVerdict": null,
+            "unfilteredWallVerdict": null,
+            "requiresReview": true,
+            "reviewReason": null,
+            "analysisIncomplete": true,
+            "reviewReasons": [
+              "ANALYSIS_FAILED"
+            ],
+            "quoteStateReference": "IN_REVIEW",
+            "workerOutcomeReference": "SUCCEEDED_WITH_MEASUREMENT_STATUS",
+            "automaticRetryReference": false
+          },
+          "TOUGH_2000": {
+            "p01OnlyVerdict": "PASS",
+            "proposedWallVerdict": "ANALYSIS_FAILED",
+            "combinedObservedMm": null,
+            "failBelowMm": 0.4,
+            "materialWarnBelowMm": 0.8,
+            "newFail": false,
+            "newWarn": false,
+            "conflictsWithOverallPassLabel": false,
+            "thinWallReferenceMatched": null,
+            "meaning": "10/30 BE reply wall-only reference; not BE/DB execution or whole DFM",
+            "candidateWallVerdict": null,
+            "unfilteredWallVerdict": null,
+            "requiresReview": true,
+            "reviewReason": null,
+            "analysisIncomplete": true,
+            "reviewReasons": [
+              "ANALYSIS_FAILED"
+            ],
+            "quoteStateReference": "IN_REVIEW",
+            "workerOutcomeReference": "SUCCEEDED_WITH_MEASUREMENT_STATUS",
+            "automaticRetryReference": false
+          },
+          "DURABLE": {
+            "p01OnlyVerdict": "PASS",
+            "proposedWallVerdict": "ANALYSIS_FAILED",
+            "combinedObservedMm": null,
+            "failBelowMm": 0.4,
+            "materialWarnBelowMm": 0.8,
+            "newFail": false,
+            "newWarn": false,
+            "conflictsWithOverallPassLabel": false,
+            "thinWallReferenceMatched": null,
+            "meaning": "10/30 BE reply wall-only reference; not BE/DB execution or whole DFM",
+            "candidateWallVerdict": null,
+            "unfilteredWallVerdict": null,
+            "requiresReview": true,
+            "reviewReason": null,
+            "analysisIncomplete": true,
+            "reviewReasons": [
+              "ANALYSIS_FAILED"
+            ],
+            "quoteStateReference": "IN_REVIEW",
+            "workerOutcomeReference": "SUCCEEDED_WITH_MEASUREMENT_STATUS",
+            "automaticRetryReference": false
+          },
+          "FLEXIBLE_80A": {
+            "p01OnlyVerdict": "PASS",
+            "proposedWallVerdict": "ANALYSIS_FAILED",
+            "combinedObservedMm": null,
+            "failBelowMm": 0.4,
+            "materialWarnBelowMm": 1.0,
+            "newFail": false,
+            "newWarn": false,
+            "conflictsWithOverallPassLabel": false,
+            "thinWallReferenceMatched": null,
+            "meaning": "10/30 BE reply wall-only reference; not BE/DB execution or whole DFM",
+            "candidateWallVerdict": null,
+            "unfilteredWallVerdict": null,
+            "requiresReview": true,
+            "reviewReason": null,
+            "analysisIncomplete": true,
+            "reviewReasons": [
+              "ANALYSIS_FAILED"
+            ],
+            "quoteStateReference": "IN_REVIEW",
+            "workerOutcomeReference": "SUCCEEDED_WITH_MEASUREMENT_STATUS",
+            "automaticRetryReference": false
+          },
+          "HIGH_TEMP": {
+            "p01OnlyVerdict": "PASS",
+            "proposedWallVerdict": "ANALYSIS_FAILED",
+            "combinedObservedMm": null,
+            "failBelowMm": 0.4,
+            "materialWarnBelowMm": 0.8,
+            "newFail": false,
+            "newWarn": false,
+            "conflictsWithOverallPassLabel": false,
+            "thinWallReferenceMatched": null,
+            "meaning": "10/30 BE reply wall-only reference; not BE/DB execution or whole DFM",
+            "candidateWallVerdict": null,
+            "unfilteredWallVerdict": null,
+            "requiresReview": true,
+            "reviewReason": null,
+            "analysisIncomplete": true,
+            "reviewReasons": [
+              "ANALYSIS_FAILED"
+            ],
+            "quoteStateReference": "IN_REVIEW",
+            "workerOutcomeReference": "SUCCEEDED_WITH_MEASUREMENT_STATUS",
+            "automaticRetryReference": false
+          }
+        },
+        "seconds": {
+          "load": 0.14715938899996672,
+          "diagnostics": 4.261836685000048,
+          "p01": 0.10750267699995675,
+          "local": 0.04742986300004759,
+          "total": 4.5639286140000195
+        },
+        "cgroup": {
+          "memory.peak": "262483968",
+          "memory.max": "5368709120",
+          "memory.swap.max": "0",
+          "cpu.max": "200000 100000",
+          "memory.events": {
+            "low": "0",
+            "high": "0",
+            "max": "0",
+            "oom": "0",
+            "oom_kill": "0",
+            "oom_group_kill": "0"
+          }
+        },
+        "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.36",
+        "productionIntegrationTested": false,
+        "wallGroundTruthAvailable": false,
+        "exitCode": 0,
+        "dockerWallSeconds": 7.554047500016168
+      }
+    },
+    {
+      "caseId": "H004",
+      "sourceSha256": "0a0c142cc8aac2a4ea1f5dc428f333ccbaf07a7f54768376d77ad6c4f1d0b946",
+      "result": {
+        "completed": true,
+        "analyzerVersion": "wall-0.4.0",
+        "settings": {
+          "sample_count": 4096,
+          "seed": 0,
+          "max_numeric_error_mm": 0.001,
+          "local_max_faces": 1000000,
+          "local_timeout_seconds": 30.0,
+          "local_normal_dot_max": -0.5,
+          "local_batch_faces": 2048
+        },
+        "internalSettingsHash": "af27a47824ae977cd5d0237881e1449a1cc76a30576041e477de69f6073f0ab8",
+        "unitInterpretation": "MM_ASSUMED_FOR_STL_COORDINATES_NOT_INFERRED",
+        "sourceSha256": "0a0c142cc8aac2a4ea1f5dc428f333ccbaf07a7f54768376d77ad6c4f1d0b946",
+        "sourcePreserved": true,
+        "inputTriangleCount": 22512,
+        "triangleCount": 22512,
+        "bboxMm": {
+          "x": 50.82600212097168,
+          "y": 50.06400108337402,
+          "z": 32.798001289367676
+        },
+        "diagnosticsComplete": true,
+        "repairStatus": "FAILED",
+        "measuredTarget": "ORIGINAL",
+        "selectedDiagnostics": {
+          "isWatertight": true,
+          "isManifold": false,
+          "hasSelfIntersection": true,
+          "selfIntersectionCheck": {
+            "method": "aabb-shared-interval-exact-o3d019-v2",
+            "state": "MEASURED",
+            "reasonCode": null,
+            "triangleCount": 22512,
+            "triangleLimit": 2097150,
+            "nodePairsVisited": 0,
+            "leafBlocksChecked": 0,
+            "exactPairsChecked": 317,
+            "nativePositivePairsRejected": 0,
+            "intersectionPair": [
+              20580,
+              20583
+            ],
+            "negativeSearchComplete": false,
+            "sharedVertexPairsExcluded": false,
+            "negativePredicateVerifiedExactly": false,
+            "inputSimplified": false,
+            "workingMemoryEstimateIsRssLimit": false,
+            "workingMemoryEstimateBytes": 10840720,
+            "sharedPairSearchComplete": false,
+            "sharedPairsVisited": 4762,
+            "sharedPairsCertified": 3142,
+            "sharedPairsExactChecked": 317,
+            "sharedDegeneratePairsExcluded": 0,
+            "sharedPairCandidatesTotal": 209119,
+            "sharedPairElapsedSeconds": 0.02563145900001018,
+            "elapsedSeconds": 0.025650278999933107
+          },
+          "isEdgeManifold": true,
+          "isVertexManifold": false,
+          "isWindingConsistent": true,
+          "degenerateFaceCount": 0,
+          "duplicateFaceCount": 0,
+          "hasMultipleShells": false,
+          "signedVolumeMm3": 28313.697045088746
+        },
+        "p01Mm": null,
+        "p01State": "NOT_RUN",
+        "p01Reason": "REPAIR_FAILED",
+        "exceedsOld20000FaceLimit": true,
+        "oldLimitReference": {
+          "state": "NOT_RUN",
+          "reasonCode": "REPAIR_FAILED"
+        },
+        "local": {
+          "state": "NOT_RUN",
+          "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+          "measuredTarget": "ORIGINAL",
+          "faceIdSpace": "SELECTED_NORMALIZED_MM_MESH",
+          "reasonCode": "REPAIR_FAILED",
+          "allFaceProbesCompleted": false,
+          "globalCoverageVerified": false,
+          "faceCount": 22512,
+          "probeCount": 0,
+          "minimumObservedMm": null,
+          "numericResolutionEstimateMm": null,
+          "witness": null,
+          "normalDotMax": -0.5,
+          "acceptedProbeCount": 0,
+          "excludedProbeCount": 0,
+          "rawMinimumObservedMm": null,
+          "rawWitness": null,
+          "excludedObservation": null
+        },
+        "wallContractFragment": {
+          "wall_local_min_mm": null,
+          "wallLocalMinMm": {
+            "state": "NOT_RUN",
+            "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+            "reasonCode": "REPAIR_FAILED",
+            "witness": null,
+            "excludedObservation": null
+          }
+        },
+        "materialReviewReferences": {
+          "STD_GREY": {
+            "p01OnlyVerdict": "ANALYSIS_FAILED",
+            "proposedWallVerdict": "ANALYSIS_FAILED",
+            "combinedObservedMm": null,
+            "failBelowMm": 0.4,
+            "materialWarnBelowMm": 0.6,
+            "newFail": false,
+            "newWarn": false,
+            "conflictsWithOverallPassLabel": false,
+            "thinWallReferenceMatched": null,
+            "meaning": "10/30 BE reply wall-only reference; not BE/DB execution or whole DFM",
+            "candidateWallVerdict": null,
+            "unfilteredWallVerdict": null,
+            "requiresReview": true,
+            "reviewReason": null,
+            "analysisIncomplete": true,
+            "reviewReasons": [
+              "ANALYSIS_FAILED"
+            ],
+            "quoteStateReference": "IN_REVIEW",
+            "workerOutcomeReference": "SUCCEEDED_WITH_MEASUREMENT_STATUS",
+            "automaticRetryReference": false
+          },
+          "STD_WHITE": {
+            "p01OnlyVerdict": "ANALYSIS_FAILED",
+            "proposedWallVerdict": "ANALYSIS_FAILED",
+            "combinedObservedMm": null,
+            "failBelowMm": 0.4,
+            "materialWarnBelowMm": 0.6,
+            "newFail": false,
+            "newWarn": false,
+            "conflictsWithOverallPassLabel": false,
+            "thinWallReferenceMatched": null,
+            "meaning": "10/30 BE reply wall-only reference; not BE/DB execution or whole DFM",
+            "candidateWallVerdict": null,
+            "unfilteredWallVerdict": null,
+            "requiresReview": true,
+            "reviewReason": null,
+            "analysisIncomplete": true,
+            "reviewReasons": [
+              "ANALYSIS_FAILED"
+            ],
+            "quoteStateReference": "IN_REVIEW",
+            "workerOutcomeReference": "SUCCEEDED_WITH_MEASUREMENT_STATUS",
+            "automaticRetryReference": false
+          },
+          "CLEAR": {
+            "p01OnlyVerdict": "ANALYSIS_FAILED",
+            "proposedWallVerdict": "ANALYSIS_FAILED",
+            "combinedObservedMm": null,
+            "failBelowMm": 0.4,
+            "materialWarnBelowMm": 0.6,
+            "newFail": false,
+            "newWarn": false,
+            "conflictsWithOverallPassLabel": false,
+            "thinWallReferenceMatched": null,
+            "meaning": "10/30 BE reply wall-only reference; not BE/DB execution or whole DFM",
+            "candidateWallVerdict": null,
+            "unfilteredWallVerdict": null,
+            "requiresReview": true,
+            "reviewReason": null,
+            "analysisIncomplete": true,
+            "reviewReasons": [
+              "ANALYSIS_FAILED"
+            ],
+            "quoteStateReference": "IN_REVIEW",
+            "workerOutcomeReference": "SUCCEEDED_WITH_MEASUREMENT_STATUS",
+            "automaticRetryReference": false
+          },
+          "TOUGH_2000": {
+            "p01OnlyVerdict": "ANALYSIS_FAILED",
+            "proposedWallVerdict": "ANALYSIS_FAILED",
+            "combinedObservedMm": null,
+            "failBelowMm": 0.4,
+            "materialWarnBelowMm": 0.8,
+            "newFail": false,
+            "newWarn": false,
+            "conflictsWithOverallPassLabel": false,
+            "thinWallReferenceMatched": null,
+            "meaning": "10/30 BE reply wall-only reference; not BE/DB execution or whole DFM",
+            "candidateWallVerdict": null,
+            "unfilteredWallVerdict": null,
+            "requiresReview": true,
+            "reviewReason": null,
+            "analysisIncomplete": true,
+            "reviewReasons": [
+              "ANALYSIS_FAILED"
+            ],
+            "quoteStateReference": "IN_REVIEW",
+            "workerOutcomeReference": "SUCCEEDED_WITH_MEASUREMENT_STATUS",
+            "automaticRetryReference": false
+          },
+          "DURABLE": {
+            "p01OnlyVerdict": "ANALYSIS_FAILED",
+            "proposedWallVerdict": "ANALYSIS_FAILED",
+            "combinedObservedMm": null,
+            "failBelowMm": 0.4,
+            "materialWarnBelowMm": 0.8,
+            "newFail": false,
+            "newWarn": false,
+            "conflictsWithOverallPassLabel": false,
+            "thinWallReferenceMatched": null,
+            "meaning": "10/30 BE reply wall-only reference; not BE/DB execution or whole DFM",
+            "candidateWallVerdict": null,
+            "unfilteredWallVerdict": null,
+            "requiresReview": true,
+            "reviewReason": null,
+            "analysisIncomplete": true,
+            "reviewReasons": [
+              "ANALYSIS_FAILED"
+            ],
+            "quoteStateReference": "IN_REVIEW",
+            "workerOutcomeReference": "SUCCEEDED_WITH_MEASUREMENT_STATUS",
+            "automaticRetryReference": false
+          },
+          "FLEXIBLE_80A": {
+            "p01OnlyVerdict": "ANALYSIS_FAILED",
+            "proposedWallVerdict": "ANALYSIS_FAILED",
+            "combinedObservedMm": null,
+            "failBelowMm": 0.4,
+            "materialWarnBelowMm": 1.0,
+            "newFail": false,
+            "newWarn": false,
+            "conflictsWithOverallPassLabel": false,
+            "thinWallReferenceMatched": null,
+            "meaning": "10/30 BE reply wall-only reference; not BE/DB execution or whole DFM",
+            "candidateWallVerdict": null,
+            "unfilteredWallVerdict": null,
+            "requiresReview": true,
+            "reviewReason": null,
+            "analysisIncomplete": true,
+            "reviewReasons": [
+              "ANALYSIS_FAILED"
+            ],
+            "quoteStateReference": "IN_REVIEW",
+            "workerOutcomeReference": "SUCCEEDED_WITH_MEASUREMENT_STATUS",
+            "automaticRetryReference": false
+          },
+          "HIGH_TEMP": {
+            "p01OnlyVerdict": "ANALYSIS_FAILED",
+            "proposedWallVerdict": "ANALYSIS_FAILED",
+            "combinedObservedMm": null,
+            "failBelowMm": 0.4,
+            "materialWarnBelowMm": 0.8,
+            "newFail": false,
+            "newWarn": false,
+            "conflictsWithOverallPassLabel": false,
+            "thinWallReferenceMatched": null,
+            "meaning": "10/30 BE reply wall-only reference; not BE/DB execution or whole DFM",
+            "candidateWallVerdict": null,
+            "unfilteredWallVerdict": null,
+            "requiresReview": true,
+            "reviewReason": null,
+            "analysisIncomplete": true,
+            "reviewReasons": [
+              "ANALYSIS_FAILED"
+            ],
+            "quoteStateReference": "IN_REVIEW",
+            "workerOutcomeReference": "SUCCEEDED_WITH_MEASUREMENT_STATUS",
+            "automaticRetryReference": false
+          }
+        },
+        "seconds": {
+          "load": 0.06515138200006731,
+          "diagnostics": 2.76017892699997,
+          "p01": 1.6912999967644282e-05,
+          "local": 6.218000066837703e-06,
+          "total": 2.8253534400000717
+        },
+        "cgroup": {
+          "memory.peak": "245678080",
+          "memory.max": "5368709120",
+          "memory.swap.max": "0",
+          "cpu.max": "200000 100000",
+          "memory.events": {
+            "low": "0",
+            "high": "0",
+            "max": "0",
+            "oom": "0",
+            "oom_kill": "0",
+            "oom_group_kill": "0"
+          }
+        },
+        "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.36",
+        "productionIntegrationTested": false,
+        "wallGroundTruthAvailable": false,
+        "exitCode": 0,
+        "dockerWallSeconds": 5.415572800091468
+      }
+    },
+    {
+      "caseId": "H005",
+      "sourceSha256": "f2d5a1831e64649882afda1457f1ab8d54005978d488aa0c26267ac8849f852f",
+      "result": {
+        "completed": true,
+        "analyzerVersion": "wall-0.4.0",
+        "settings": {
+          "sample_count": 4096,
+          "seed": 0,
+          "max_numeric_error_mm": 0.001,
+          "local_max_faces": 1000000,
+          "local_timeout_seconds": 30.0,
+          "local_normal_dot_max": -0.5,
+          "local_batch_faces": 2048
+        },
+        "internalSettingsHash": "af27a47824ae977cd5d0237881e1449a1cc76a30576041e477de69f6073f0ab8",
+        "unitInterpretation": "MM_ASSUMED_FOR_STL_COORDINATES_NOT_INFERRED",
+        "sourceSha256": "f2d5a1831e64649882afda1457f1ab8d54005978d488aa0c26267ac8849f852f",
+        "sourcePreserved": true,
+        "inputTriangleCount": 204202,
+        "triangleCount": 204202,
+        "bboxMm": {
+          "x": 41.822044372558594,
+          "y": 22.101715087890625,
+          "z": 34.40420150756836
+        },
+        "diagnosticsComplete": true,
+        "repairStatus": "NOT_NEEDED",
+        "measuredTarget": "ORIGINAL",
+        "selectedDiagnostics": {
+          "isWatertight": true,
+          "isManifold": true,
+          "hasSelfIntersection": false,
+          "selfIntersectionCheck": {
+            "method": "aabb-shared-interval-exact-o3d019-v2",
+            "state": "MEASURED",
+            "reasonCode": null,
+            "triangleCount": 204202,
+            "triangleLimit": 2097150,
+            "nodePairsVisited": 177968,
+            "leafBlocksChecked": 40423,
+            "exactPairsChecked": 43,
+            "nativePositivePairsRejected": 0,
+            "intersectionPair": null,
+            "negativeSearchComplete": true,
+            "sharedVertexPairsExcluded": false,
+            "negativePredicateVerifiedExactly": false,
+            "inputSimplified": false,
+            "workingMemoryEstimateIsRssLimit": false,
+            "workingMemoryEstimateBytes": 98833944,
+            "sharedPairSearchComplete": true,
+            "sharedPairsVisited": 1262306,
+            "sharedPairsCertified": 1262263,
+            "sharedPairsExactChecked": 43,
+            "sharedDegeneratePairsExcluded": 0,
+            "sharedPairCandidatesTotal": 1568609,
+            "sharedPairElapsedSeconds": 2.008386072999997,
+            "elapsedSeconds": 5.133638573999974
+          },
+          "isEdgeManifold": true,
+          "isVertexManifold": true,
+          "isWindingConsistent": true,
+          "degenerateFaceCount": 0,
+          "duplicateFaceCount": 0,
+          "hasMultipleShells": false,
+          "signedVolumeMm3": 7642.489547277976
+        },
+        "p01Mm": 1.4694887218721546,
+        "p01State": "MEASURED",
+        "p01Reason": null,
+        "exceedsOld20000FaceLimit": true,
+        "oldLimitReference": {
+          "state": "NOT_RUN",
+          "reasonCode": "LOCAL_WALL_FACE_LIMIT"
+        },
+        "local": {
+          "state": "FAILED",
+          "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+          "measuredTarget": "ORIGINAL",
+          "faceIdSpace": "SELECTED_NORMALIZED_MM_MESH",
+          "reasonCode": "RAY_REFINEMENT_MISMATCH",
+          "allFaceProbesCompleted": false,
+          "globalCoverageVerified": false,
+          "faceCount": 204202,
+          "probeCount": 0,
+          "minimumObservedMm": null,
+          "numericResolutionEstimateMm": null,
+          "witness": null,
+          "normalDotMax": -0.5,
+          "acceptedProbeCount": 0,
+          "excludedProbeCount": 0,
+          "rawMinimumObservedMm": null,
+          "rawWitness": null,
+          "excludedObservation": null
+        },
+        "wallContractFragment": {
+          "wall_local_min_mm": null,
+          "wallLocalMinMm": {
+            "state": "FAILED",
+            "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+            "reasonCode": "RAY_REFINEMENT_MISMATCH",
+            "witness": null,
+            "excludedObservation": null
+          }
+        },
+        "materialReviewReferences": {
+          "STD_GREY": {
+            "p01OnlyVerdict": "PASS",
+            "proposedWallVerdict": "ANALYSIS_FAILED",
+            "combinedObservedMm": null,
+            "failBelowMm": 0.4,
+            "materialWarnBelowMm": 0.6,
+            "newFail": false,
+            "newWarn": false,
+            "conflictsWithOverallPassLabel": false,
+            "thinWallReferenceMatched": null,
+            "meaning": "10/30 BE reply wall-only reference; not BE/DB execution or whole DFM",
+            "candidateWallVerdict": null,
+            "unfilteredWallVerdict": null,
+            "requiresReview": true,
+            "reviewReason": null,
+            "analysisIncomplete": true,
+            "reviewReasons": [
+              "ANALYSIS_FAILED"
+            ],
+            "quoteStateReference": "IN_REVIEW",
+            "workerOutcomeReference": "SUCCEEDED_WITH_MEASUREMENT_STATUS",
+            "automaticRetryReference": false
+          },
+          "STD_WHITE": {
+            "p01OnlyVerdict": "PASS",
+            "proposedWallVerdict": "ANALYSIS_FAILED",
+            "combinedObservedMm": null,
+            "failBelowMm": 0.4,
+            "materialWarnBelowMm": 0.6,
+            "newFail": false,
+            "newWarn": false,
+            "conflictsWithOverallPassLabel": false,
+            "thinWallReferenceMatched": null,
+            "meaning": "10/30 BE reply wall-only reference; not BE/DB execution or whole DFM",
+            "candidateWallVerdict": null,
+            "unfilteredWallVerdict": null,
+            "requiresReview": true,
+            "reviewReason": null,
+            "analysisIncomplete": true,
+            "reviewReasons": [
+              "ANALYSIS_FAILED"
+            ],
+            "quoteStateReference": "IN_REVIEW",
+            "workerOutcomeReference": "SUCCEEDED_WITH_MEASUREMENT_STATUS",
+            "automaticRetryReference": false
+          },
+          "CLEAR": {
+            "p01OnlyVerdict": "PASS",
+            "proposedWallVerdict": "ANALYSIS_FAILED",
+            "combinedObservedMm": null,
+            "failBelowMm": 0.4,
+            "materialWarnBelowMm": 0.6,
+            "newFail": false,
+            "newWarn": false,
+            "conflictsWithOverallPassLabel": false,
+            "thinWallReferenceMatched": null,
+            "meaning": "10/30 BE reply wall-only reference; not BE/DB execution or whole DFM",
+            "candidateWallVerdict": null,
+            "unfilteredWallVerdict": null,
+            "requiresReview": true,
+            "reviewReason": null,
+            "analysisIncomplete": true,
+            "reviewReasons": [
+              "ANALYSIS_FAILED"
+            ],
+            "quoteStateReference": "IN_REVIEW",
+            "workerOutcomeReference": "SUCCEEDED_WITH_MEASUREMENT_STATUS",
+            "automaticRetryReference": false
+          },
+          "TOUGH_2000": {
+            "p01OnlyVerdict": "PASS",
+            "proposedWallVerdict": "ANALYSIS_FAILED",
+            "combinedObservedMm": null,
+            "failBelowMm": 0.4,
+            "materialWarnBelowMm": 0.8,
+            "newFail": false,
+            "newWarn": false,
+            "conflictsWithOverallPassLabel": false,
+            "thinWallReferenceMatched": null,
+            "meaning": "10/30 BE reply wall-only reference; not BE/DB execution or whole DFM",
+            "candidateWallVerdict": null,
+            "unfilteredWallVerdict": null,
+            "requiresReview": true,
+            "reviewReason": null,
+            "analysisIncomplete": true,
+            "reviewReasons": [
+              "ANALYSIS_FAILED"
+            ],
+            "quoteStateReference": "IN_REVIEW",
+            "workerOutcomeReference": "SUCCEEDED_WITH_MEASUREMENT_STATUS",
+            "automaticRetryReference": false
+          },
+          "DURABLE": {
+            "p01OnlyVerdict": "PASS",
+            "proposedWallVerdict": "ANALYSIS_FAILED",
+            "combinedObservedMm": null,
+            "failBelowMm": 0.4,
+            "materialWarnBelowMm": 0.8,
+            "newFail": false,
+            "newWarn": false,
+            "conflictsWithOverallPassLabel": false,
+            "thinWallReferenceMatched": null,
+            "meaning": "10/30 BE reply wall-only reference; not BE/DB execution or whole DFM",
+            "candidateWallVerdict": null,
+            "unfilteredWallVerdict": null,
+            "requiresReview": true,
+            "reviewReason": null,
+            "analysisIncomplete": true,
+            "reviewReasons": [
+              "ANALYSIS_FAILED"
+            ],
+            "quoteStateReference": "IN_REVIEW",
+            "workerOutcomeReference": "SUCCEEDED_WITH_MEASUREMENT_STATUS",
+            "automaticRetryReference": false
+          },
+          "FLEXIBLE_80A": {
+            "p01OnlyVerdict": "PASS",
+            "proposedWallVerdict": "ANALYSIS_FAILED",
+            "combinedObservedMm": null,
+            "failBelowMm": 0.4,
+            "materialWarnBelowMm": 1.0,
+            "newFail": false,
+            "newWarn": false,
+            "conflictsWithOverallPassLabel": false,
+            "thinWallReferenceMatched": null,
+            "meaning": "10/30 BE reply wall-only reference; not BE/DB execution or whole DFM",
+            "candidateWallVerdict": null,
+            "unfilteredWallVerdict": null,
+            "requiresReview": true,
+            "reviewReason": null,
+            "analysisIncomplete": true,
+            "reviewReasons": [
+              "ANALYSIS_FAILED"
+            ],
+            "quoteStateReference": "IN_REVIEW",
+            "workerOutcomeReference": "SUCCEEDED_WITH_MEASUREMENT_STATUS",
+            "automaticRetryReference": false
+          },
+          "HIGH_TEMP": {
+            "p01OnlyVerdict": "PASS",
+            "proposedWallVerdict": "ANALYSIS_FAILED",
+            "combinedObservedMm": null,
+            "failBelowMm": 0.4,
+            "materialWarnBelowMm": 0.8,
+            "newFail": false,
+            "newWarn": false,
+            "conflictsWithOverallPassLabel": false,
+            "thinWallReferenceMatched": null,
+            "meaning": "10/30 BE reply wall-only reference; not BE/DB execution or whole DFM",
+            "candidateWallVerdict": null,
+            "unfilteredWallVerdict": null,
+            "requiresReview": true,
+            "reviewReason": null,
+            "analysisIncomplete": true,
+            "reviewReasons": [
+              "ANALYSIS_FAILED"
+            ],
+            "quoteStateReference": "IN_REVIEW",
+            "workerOutcomeReference": "SUCCEEDED_WITH_MEASUREMENT_STATUS",
+            "automaticRetryReference": false
+          }
+        },
+        "seconds": {
+          "load": 0.2134349169999723,
+          "diagnostics": 10.79279016299995,
+          "p01": 0.13304280400006974,
+          "local": 1.3836910709999302,
+          "total": 12.522958954999922
+        },
+        "cgroup": {
+          "memory.peak": "535547904",
+          "memory.max": "5368709120",
+          "memory.swap.max": "0",
+          "cpu.max": "200000 100000",
+          "memory.events": {
+            "low": "0",
+            "high": "0",
+            "max": "0",
+            "oom": "0",
+            "oom_kill": "0",
+            "oom_group_kill": "0"
+          }
+        },
+        "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.36",
+        "productionIntegrationTested": false,
+        "wallGroundTruthAvailable": false,
+        "exitCode": 0,
+        "dockerWallSeconds": 14.856907200068235
+      }
+    },
+    {
+      "caseId": "H006",
+      "sourceSha256": "da71fcc9da228389362a880f03284372f9c6c820a84155a15fcbf29005f75214",
+      "result": {
+        "completed": true,
+        "analyzerVersion": "wall-0.4.0",
+        "settings": {
+          "sample_count": 4096,
+          "seed": 0,
+          "max_numeric_error_mm": 0.001,
+          "local_max_faces": 1000000,
+          "local_timeout_seconds": 30.0,
+          "local_normal_dot_max": -0.5,
+          "local_batch_faces": 2048
+        },
+        "internalSettingsHash": "af27a47824ae977cd5d0237881e1449a1cc76a30576041e477de69f6073f0ab8",
+        "unitInterpretation": "MM_ASSUMED_FOR_STL_COORDINATES_NOT_INFERRED",
+        "sourceSha256": "da71fcc9da228389362a880f03284372f9c6c820a84155a15fcbf29005f75214",
+        "sourcePreserved": true,
+        "inputTriangleCount": 145758,
+        "triangleCount": 145758,
+        "bboxMm": {
+          "x": 113.48889541625977,
+          "y": 201.96485900878906,
+          "z": 131.84062194823906
+        },
+        "diagnosticsComplete": true,
+        "repairStatus": "FAILED",
+        "measuredTarget": "ORIGINAL",
+        "selectedDiagnostics": {
+          "isWatertight": false,
+          "isManifold": false,
+          "hasSelfIntersection": true,
+          "selfIntersectionCheck": {
+            "method": "aabb-shared-interval-exact-o3d019-v2",
+            "state": "MEASURED",
+            "reasonCode": null,
+            "triangleCount": 145758,
+            "triangleLimit": 2097150,
+            "nodePairsVisited": 0,
+            "leafBlocksChecked": 0,
+            "exactPairsChecked": 49447,
+            "nativePositivePairsRejected": 0,
+            "intersectionPair": [
+              19658,
+              60492
+            ],
+            "negativeSearchComplete": false,
+            "sharedVertexPairsExcluded": false,
+            "negativePredicateVerifiedExactly": false,
+            "inputSimplified": false,
+            "workingMemoryEstimateIsRssLimit": false,
+            "workingMemoryEstimateBytes": 70429568,
+            "sharedPairSearchComplete": false,
+            "sharedPairsVisited": 479882,
+            "sharedPairsCertified": 430051,
+            "sharedPairsExactChecked": 49447,
+            "sharedDegeneratePairsExcluded": 0,
+            "sharedPairCandidatesTotal": 1184989,
+            "sharedPairElapsedSeconds": 2.923033837000048,
+            "elapsedSeconds": 2.923050199000045
+          },
+          "isEdgeManifold": false,
+          "isVertexManifold": false,
+          "isWindingConsistent": true,
+          "degenerateFaceCount": 0,
+          "duplicateFaceCount": 1598,
+          "hasMultipleShells": true,
+          "signedVolumeMm3": 332219.8545934257
+        },
+        "p01Mm": null,
+        "p01State": "NOT_RUN",
+        "p01Reason": "REPAIR_FAILED",
+        "exceedsOld20000FaceLimit": true,
+        "oldLimitReference": {
+          "state": "NOT_RUN",
+          "reasonCode": "REPAIR_FAILED"
+        },
+        "local": {
+          "state": "NOT_RUN",
+          "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+          "measuredTarget": "ORIGINAL",
+          "faceIdSpace": "SELECTED_NORMALIZED_MM_MESH",
+          "reasonCode": "REPAIR_FAILED",
+          "allFaceProbesCompleted": false,
+          "globalCoverageVerified": false,
+          "faceCount": 145758,
+          "probeCount": 0,
+          "minimumObservedMm": null,
+          "numericResolutionEstimateMm": null,
+          "witness": null,
+          "normalDotMax": -0.5,
+          "acceptedProbeCount": 0,
+          "excludedProbeCount": 0,
+          "rawMinimumObservedMm": null,
+          "rawWitness": null,
+          "excludedObservation": null
+        },
+        "wallContractFragment": {
+          "wall_local_min_mm": null,
+          "wallLocalMinMm": {
+            "state": "NOT_RUN",
+            "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+            "reasonCode": "REPAIR_FAILED",
+            "witness": null,
+            "excludedObservation": null
+          }
+        },
+        "materialReviewReferences": {
+          "STD_GREY": {
+            "p01OnlyVerdict": "ANALYSIS_FAILED",
+            "proposedWallVerdict": "ANALYSIS_FAILED",
+            "combinedObservedMm": null,
+            "failBelowMm": 0.4,
+            "materialWarnBelowMm": 0.6,
+            "newFail": false,
+            "newWarn": false,
+            "conflictsWithOverallPassLabel": false,
+            "thinWallReferenceMatched": null,
+            "meaning": "10/30 BE reply wall-only reference; not BE/DB execution or whole DFM",
+            "candidateWallVerdict": null,
+            "unfilteredWallVerdict": null,
+            "requiresReview": true,
+            "reviewReason": null,
+            "analysisIncomplete": true,
+            "reviewReasons": [
+              "ANALYSIS_FAILED"
+            ],
+            "quoteStateReference": "IN_REVIEW",
+            "workerOutcomeReference": "SUCCEEDED_WITH_MEASUREMENT_STATUS",
+            "automaticRetryReference": false
+          },
+          "STD_WHITE": {
+            "p01OnlyVerdict": "ANALYSIS_FAILED",
+            "proposedWallVerdict": "ANALYSIS_FAILED",
+            "combinedObservedMm": null,
+            "failBelowMm": 0.4,
+            "materialWarnBelowMm": 0.6,
+            "newFail": false,
+            "newWarn": false,
+            "conflictsWithOverallPassLabel": false,
+            "thinWallReferenceMatched": null,
+            "meaning": "10/30 BE reply wall-only reference; not BE/DB execution or whole DFM",
+            "candidateWallVerdict": null,
+            "unfilteredWallVerdict": null,
+            "requiresReview": true,
+            "reviewReason": null,
+            "analysisIncomplete": true,
+            "reviewReasons": [
+              "ANALYSIS_FAILED"
+            ],
+            "quoteStateReference": "IN_REVIEW",
+            "workerOutcomeReference": "SUCCEEDED_WITH_MEASUREMENT_STATUS",
+            "automaticRetryReference": false
+          },
+          "CLEAR": {
+            "p01OnlyVerdict": "ANALYSIS_FAILED",
+            "proposedWallVerdict": "ANALYSIS_FAILED",
+            "combinedObservedMm": null,
+            "failBelowMm": 0.4,
+            "materialWarnBelowMm": 0.6,
+            "newFail": false,
+            "newWarn": false,
+            "conflictsWithOverallPassLabel": false,
+            "thinWallReferenceMatched": null,
+            "meaning": "10/30 BE reply wall-only reference; not BE/DB execution or whole DFM",
+            "candidateWallVerdict": null,
+            "unfilteredWallVerdict": null,
+            "requiresReview": true,
+            "reviewReason": null,
+            "analysisIncomplete": true,
+            "reviewReasons": [
+              "ANALYSIS_FAILED"
+            ],
+            "quoteStateReference": "IN_REVIEW",
+            "workerOutcomeReference": "SUCCEEDED_WITH_MEASUREMENT_STATUS",
+            "automaticRetryReference": false
+          },
+          "TOUGH_2000": {
+            "p01OnlyVerdict": "ANALYSIS_FAILED",
+            "proposedWallVerdict": "ANALYSIS_FAILED",
+            "combinedObservedMm": null,
+            "failBelowMm": 0.4,
+            "materialWarnBelowMm": 0.8,
+            "newFail": false,
+            "newWarn": false,
+            "conflictsWithOverallPassLabel": false,
+            "thinWallReferenceMatched": null,
+            "meaning": "10/30 BE reply wall-only reference; not BE/DB execution or whole DFM",
+            "candidateWallVerdict": null,
+            "unfilteredWallVerdict": null,
+            "requiresReview": true,
+            "reviewReason": null,
+            "analysisIncomplete": true,
+            "reviewReasons": [
+              "ANALYSIS_FAILED"
+            ],
+            "quoteStateReference": "IN_REVIEW",
+            "workerOutcomeReference": "SUCCEEDED_WITH_MEASUREMENT_STATUS",
+            "automaticRetryReference": false
+          },
+          "DURABLE": {
+            "p01OnlyVerdict": "ANALYSIS_FAILED",
+            "proposedWallVerdict": "ANALYSIS_FAILED",
+            "combinedObservedMm": null,
+            "failBelowMm": 0.4,
+            "materialWarnBelowMm": 0.8,
+            "newFail": false,
+            "newWarn": false,
+            "conflictsWithOverallPassLabel": false,
+            "thinWallReferenceMatched": null,
+            "meaning": "10/30 BE reply wall-only reference; not BE/DB execution or whole DFM",
+            "candidateWallVerdict": null,
+            "unfilteredWallVerdict": null,
+            "requiresReview": true,
+            "reviewReason": null,
+            "analysisIncomplete": true,
+            "reviewReasons": [
+              "ANALYSIS_FAILED"
+            ],
+            "quoteStateReference": "IN_REVIEW",
+            "workerOutcomeReference": "SUCCEEDED_WITH_MEASUREMENT_STATUS",
+            "automaticRetryReference": false
+          },
+          "FLEXIBLE_80A": {
+            "p01OnlyVerdict": "ANALYSIS_FAILED",
+            "proposedWallVerdict": "ANALYSIS_FAILED",
+            "combinedObservedMm": null,
+            "failBelowMm": 0.4,
+            "materialWarnBelowMm": 1.0,
+            "newFail": false,
+            "newWarn": false,
+            "conflictsWithOverallPassLabel": false,
+            "thinWallReferenceMatched": null,
+            "meaning": "10/30 BE reply wall-only reference; not BE/DB execution or whole DFM",
+            "candidateWallVerdict": null,
+            "unfilteredWallVerdict": null,
+            "requiresReview": true,
+            "reviewReason": null,
+            "analysisIncomplete": true,
+            "reviewReasons": [
+              "ANALYSIS_FAILED"
+            ],
+            "quoteStateReference": "IN_REVIEW",
+            "workerOutcomeReference": "SUCCEEDED_WITH_MEASUREMENT_STATUS",
+            "automaticRetryReference": false
+          },
+          "HIGH_TEMP": {
+            "p01OnlyVerdict": "ANALYSIS_FAILED",
+            "proposedWallVerdict": "ANALYSIS_FAILED",
+            "combinedObservedMm": null,
+            "failBelowMm": 0.4,
+            "materialWarnBelowMm": 0.8,
+            "newFail": false,
+            "newWarn": false,
+            "conflictsWithOverallPassLabel": false,
+            "thinWallReferenceMatched": null,
+            "meaning": "10/30 BE reply wall-only reference; not BE/DB execution or whole DFM",
+            "candidateWallVerdict": null,
+            "unfilteredWallVerdict": null,
+            "requiresReview": true,
+            "reviewReason": null,
+            "analysisIncomplete": true,
+            "reviewReasons": [
+              "ANALYSIS_FAILED"
+            ],
+            "quoteStateReference": "IN_REVIEW",
+            "workerOutcomeReference": "SUCCEEDED_WITH_MEASUREMENT_STATUS",
+            "automaticRetryReference": false
+          }
+        },
+        "seconds": {
+          "load": 0.14226609999991524,
+          "diagnostics": 7.287088144999984,
+          "p01": 2.2005000005265174e-05,
+          "local": 4.557000011118362e-06,
+          "total": 7.429380806999916
+        },
+        "cgroup": {
+          "memory.peak": "401199104",
+          "memory.max": "5368709120",
+          "memory.swap.max": "0",
+          "cpu.max": "200000 100000",
+          "memory.events": {
+            "low": "0",
+            "high": "0",
+            "max": "0",
+            "oom": "0",
+            "oom_kill": "0",
+            "oom_group_kill": "0"
+          }
+        },
+        "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.36",
+        "productionIntegrationTested": false,
+        "wallGroundTruthAvailable": false,
+        "exitCode": 0,
+        "dockerWallSeconds": 9.70727159990929
+      }
+    },
+    {
+      "caseId": "H007",
+      "sourceSha256": "45ef9047645457c26f981a66064256bc84858e72d2489a4af407f34c7531e14b",
+      "result": {
+        "completed": true,
+        "analyzerVersion": "wall-0.4.0",
+        "settings": {
+          "sample_count": 4096,
+          "seed": 0,
+          "max_numeric_error_mm": 0.001,
+          "local_max_faces": 1000000,
+          "local_timeout_seconds": 30.0,
+          "local_normal_dot_max": -0.5,
+          "local_batch_faces": 2048
+        },
+        "internalSettingsHash": "af27a47824ae977cd5d0237881e1449a1cc76a30576041e477de69f6073f0ab8",
+        "unitInterpretation": "MM_ASSUMED_FOR_STL_COORDINATES_NOT_INFERRED",
+        "sourceSha256": "45ef9047645457c26f981a66064256bc84858e72d2489a4af407f34c7531e14b",
+        "sourcePreserved": true,
+        "inputTriangleCount": 619008,
+        "triangleCount": 619008,
+        "bboxMm": {
+          "x": 183.67191314697266,
+          "y": 183.67190551757812,
+          "z": 144.68185424804688
+        },
+        "diagnosticsComplete": true,
+        "repairStatus": "NOT_NEEDED",
+        "measuredTarget": "ORIGINAL",
+        "selectedDiagnostics": {
+          "isWatertight": true,
+          "isManifold": true,
+          "hasSelfIntersection": false,
+          "selfIntersectionCheck": {
+            "method": "aabb-shared-interval-exact-o3d019-v2",
+            "state": "MEASURED",
+            "reasonCode": null,
+            "triangleCount": 619008,
+            "triangleLimit": 2097150,
+            "nodePairsVisited": 378980,
+            "leafBlocksChecked": 86648,
+            "exactPairsChecked": 2341,
+            "nativePositivePairsRejected": 13,
+            "intersectionPair": null,
+            "negativeSearchComplete": true,
+            "sharedVertexPairsExcluded": false,
+            "negativePredicateVerifiedExactly": false,
+            "inputSimplified": false,
+            "workingMemoryEstimateIsRssLimit": false,
+            "workingMemoryEstimateBytes": 299600048,
+            "sharedPairSearchComplete": true,
+            "sharedPairsVisited": 4369536,
+            "sharedPairsCertified": 4367208,
+            "sharedPairsExactChecked": 2328,
+            "sharedDegeneratePairsExcluded": 0,
+            "sharedPairCandidatesTotal": 5298048,
+            "sharedPairElapsedSeconds": 5.244791733000056,
+            "elapsedSeconds": 13.25601451
+          },
+          "isEdgeManifold": true,
+          "isVertexManifold": true,
+          "isWindingConsistent": true,
+          "degenerateFaceCount": 0,
+          "duplicateFaceCount": 0,
+          "hasMultipleShells": false,
+          "signedVolumeMm3": 2703639.4289636835
+        },
+        "p01Mm": 0.9165421951270073,
+        "p01State": "MEASURED",
+        "p01Reason": null,
+        "exceedsOld20000FaceLimit": true,
+        "oldLimitReference": {
+          "state": "NOT_RUN",
+          "reasonCode": "LOCAL_WALL_FACE_LIMIT"
+        },
+        "local": {
+          "state": "PROBED",
+          "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+          "measuredTarget": "ORIGINAL",
+          "faceIdSpace": "SELECTED_NORMALIZED_MM_MESH",
+          "reasonCode": null,
+          "allFaceProbesCompleted": true,
+          "globalCoverageVerified": false,
+          "faceCount": 619008,
+          "probeCount": 4333056,
+          "minimumObservedMm": 0.11546312973115797,
+          "numericResolutionEstimateMm": 0.0003503263578750193,
+          "witness": {
+            "sourceFaceId": 16686,
+            "hitFaceIds": [
+              76915
+            ],
+            "pointMm": [
+              -75.35528984069825,
+              -52.22605857849122,
+              0.8157505154609631
+            ],
+            "direction": [
+              0.5668034770088942,
+              0.42047204255626597,
+              -0.7084751794376354
+            ],
+            "hitPointMm": [
+              -75.2898449373003,
+              -52.17750956049322,
+              0.73394775390625
+            ],
+            "normalDotRange": [
+              -0.7084751794376354,
+              -0.7084751794376354
+            ]
+          },
+          "normalDotMax": -0.5,
+          "acceptedProbeCount": 3347252,
+          "excludedProbeCount": 985804,
+          "rawMinimumObservedMm": 0.11546312973115797,
+          "rawWitness": {
+            "sourceFaceId": 16686,
+            "hitFaceIds": [
+              76915
+            ],
+            "pointMm": [
+              -75.35528984069825,
+              -52.22605857849122,
+              0.8157505154609631
+            ],
+            "direction": [
+              0.5668034770088942,
+              0.42047204255626597,
+              -0.7084751794376354
+            ],
+            "hitPointMm": [
+              -75.2898449373003,
+              -52.17750956049322,
+              0.73394775390625
+            ],
+            "normalDotRange": [
+              -0.7084751794376354,
+              -0.7084751794376354
+            ]
+          },
+          "excludedObservation": {
+            "minimumMm": 0.22601503273012624,
+            "reasonCode": "NON_OPPOSING_NORMAL",
+            "witness": {
+              "sourceFaceId": 73203,
+              "hitFaceIds": [
+                78302
+              ],
+              "pointMm": [
+                -24.426162147521968,
+                -64.5448839187622,
+                145.31343460083005
+              ],
+              "direction": [
+                0.30026648229985986,
+                0.8395010238646593,
+                0.4528554631860554
+              ],
+              "hitPointMm": [
+                -24.358297408697204,
+                -64.35514406737644,
+                145.41578674316406
+              ],
+              "normalDotRange": [
+                -0.4528554631860554,
+                -0.4528554631860554
+              ]
+            }
+          }
+        },
+        "wallContractFragment": {
+          "wall_local_min_mm": 0.11546312973115797,
+          "wallLocalMinMm": {
+            "state": "PROBED",
+            "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+            "reasonCode": null,
+            "witness": {
+              "sourceFaceId": 16686,
+              "hitFaceIds": [
+                76915
+              ],
+              "pointMm": [
+                -75.35528984069825,
+                -52.22605857849122,
+                0.8157505154609631
+              ],
+              "direction": [
+                0.5668034770088942,
+                0.42047204255626597,
+                -0.7084751794376354
+              ],
+              "hitPointMm": [
+                -75.2898449373003,
+                -52.17750956049322,
+                0.73394775390625
+              ]
+            },
+            "excludedObservation": {
+              "minimumMm": 0.22601503273012624,
+              "reasonCode": "NON_OPPOSING_NORMAL",
+              "witness": {
+                "sourceFaceId": 73203,
+                "hitFaceIds": [
+                  78302
+                ],
+                "pointMm": [
+                  -24.426162147521968,
+                  -64.5448839187622,
+                  145.31343460083005
+                ],
+                "direction": [
+                  0.30026648229985986,
+                  0.8395010238646593,
+                  0.4528554631860554
+                ],
+                "hitPointMm": [
+                  -24.358297408697204,
+                  -64.35514406737644,
+                  145.41578674316406
+                ]
+              }
+            }
+          }
+        },
+        "materialReviewReferences": {
+          "STD_GREY": {
+            "p01OnlyVerdict": "PASS",
+            "proposedWallVerdict": "FAIL",
+            "combinedObservedMm": 0.11546312973115797,
+            "failBelowMm": 0.4,
+            "materialWarnBelowMm": 0.6,
+            "newFail": true,
+            "newWarn": false,
+            "conflictsWithOverallPassLabel": false,
+            "thinWallReferenceMatched": null,
+            "meaning": "10/30 BE reply wall-only reference; not BE/DB execution or whole DFM",
+            "candidateWallVerdict": "FAIL",
+            "unfilteredWallVerdict": "FAIL",
+            "requiresReview": true,
+            "reviewReason": null,
+            "analysisIncomplete": false,
+            "reviewReasons": [
+              "DFM_FAIL"
+            ],
+            "quoteStateReference": "IN_REVIEW",
+            "workerOutcomeReference": "SUCCEEDED_WITH_MEASUREMENT_STATUS",
+            "automaticRetryReference": false
+          },
+          "STD_WHITE": {
+            "p01OnlyVerdict": "PASS",
+            "proposedWallVerdict": "FAIL",
+            "combinedObservedMm": 0.11546312973115797,
+            "failBelowMm": 0.4,
+            "materialWarnBelowMm": 0.6,
+            "newFail": true,
+            "newWarn": false,
+            "conflictsWithOverallPassLabel": false,
+            "thinWallReferenceMatched": null,
+            "meaning": "10/30 BE reply wall-only reference; not BE/DB execution or whole DFM",
+            "candidateWallVerdict": "FAIL",
+            "unfilteredWallVerdict": "FAIL",
+            "requiresReview": true,
+            "reviewReason": null,
+            "analysisIncomplete": false,
+            "reviewReasons": [
+              "DFM_FAIL"
+            ],
+            "quoteStateReference": "IN_REVIEW",
+            "workerOutcomeReference": "SUCCEEDED_WITH_MEASUREMENT_STATUS",
+            "automaticRetryReference": false
+          },
+          "CLEAR": {
+            "p01OnlyVerdict": "PASS",
+            "proposedWallVerdict": "FAIL",
+            "combinedObservedMm": 0.11546312973115797,
+            "failBelowMm": 0.4,
+            "materialWarnBelowMm": 0.6,
+            "newFail": true,
+            "newWarn": false,
+            "conflictsWithOverallPassLabel": false,
+            "thinWallReferenceMatched": null,
+            "meaning": "10/30 BE reply wall-only reference; not BE/DB execution or whole DFM",
+            "candidateWallVerdict": "FAIL",
+            "unfilteredWallVerdict": "FAIL",
+            "requiresReview": true,
+            "reviewReason": null,
+            "analysisIncomplete": false,
+            "reviewReasons": [
+              "DFM_FAIL"
+            ],
+            "quoteStateReference": "IN_REVIEW",
+            "workerOutcomeReference": "SUCCEEDED_WITH_MEASUREMENT_STATUS",
+            "automaticRetryReference": false
+          },
+          "TOUGH_2000": {
+            "p01OnlyVerdict": "PASS",
+            "proposedWallVerdict": "FAIL",
+            "combinedObservedMm": 0.11546312973115797,
+            "failBelowMm": 0.4,
+            "materialWarnBelowMm": 0.8,
+            "newFail": true,
+            "newWarn": false,
+            "conflictsWithOverallPassLabel": false,
+            "thinWallReferenceMatched": null,
+            "meaning": "10/30 BE reply wall-only reference; not BE/DB execution or whole DFM",
+            "candidateWallVerdict": "FAIL",
+            "unfilteredWallVerdict": "FAIL",
+            "requiresReview": true,
+            "reviewReason": null,
+            "analysisIncomplete": false,
+            "reviewReasons": [
+              "DFM_FAIL"
+            ],
+            "quoteStateReference": "IN_REVIEW",
+            "workerOutcomeReference": "SUCCEEDED_WITH_MEASUREMENT_STATUS",
+            "automaticRetryReference": false
+          },
+          "DURABLE": {
+            "p01OnlyVerdict": "PASS",
+            "proposedWallVerdict": "FAIL",
+            "combinedObservedMm": 0.11546312973115797,
+            "failBelowMm": 0.4,
+            "materialWarnBelowMm": 0.8,
+            "newFail": true,
+            "newWarn": false,
+            "conflictsWithOverallPassLabel": false,
+            "thinWallReferenceMatched": null,
+            "meaning": "10/30 BE reply wall-only reference; not BE/DB execution or whole DFM",
+            "candidateWallVerdict": "FAIL",
+            "unfilteredWallVerdict": "FAIL",
+            "requiresReview": true,
+            "reviewReason": null,
+            "analysisIncomplete": false,
+            "reviewReasons": [
+              "DFM_FAIL"
+            ],
+            "quoteStateReference": "IN_REVIEW",
+            "workerOutcomeReference": "SUCCEEDED_WITH_MEASUREMENT_STATUS",
+            "automaticRetryReference": false
+          },
+          "FLEXIBLE_80A": {
+            "p01OnlyVerdict": "WARN",
+            "proposedWallVerdict": "FAIL",
+            "combinedObservedMm": 0.11546312973115797,
+            "failBelowMm": 0.4,
+            "materialWarnBelowMm": 1.0,
+            "newFail": true,
+            "newWarn": false,
+            "conflictsWithOverallPassLabel": false,
+            "thinWallReferenceMatched": null,
+            "meaning": "10/30 BE reply wall-only reference; not BE/DB execution or whole DFM",
+            "candidateWallVerdict": "FAIL",
+            "unfilteredWallVerdict": "FAIL",
+            "requiresReview": true,
+            "reviewReason": null,
+            "analysisIncomplete": false,
+            "reviewReasons": [
+              "DFM_FAIL"
+            ],
+            "quoteStateReference": "IN_REVIEW",
+            "workerOutcomeReference": "SUCCEEDED_WITH_MEASUREMENT_STATUS",
+            "automaticRetryReference": false
+          },
+          "HIGH_TEMP": {
+            "p01OnlyVerdict": "PASS",
+            "proposedWallVerdict": "FAIL",
+            "combinedObservedMm": 0.11546312973115797,
+            "failBelowMm": 0.4,
+            "materialWarnBelowMm": 0.8,
+            "newFail": true,
+            "newWarn": false,
+            "conflictsWithOverallPassLabel": false,
+            "thinWallReferenceMatched": null,
+            "meaning": "10/30 BE reply wall-only reference; not BE/DB execution or whole DFM",
+            "candidateWallVerdict": "FAIL",
+            "unfilteredWallVerdict": "FAIL",
+            "requiresReview": true,
+            "reviewReason": null,
+            "analysisIncomplete": false,
+            "reviewReasons": [
+              "DFM_FAIL"
+            ],
+            "quoteStateReference": "IN_REVIEW",
+            "workerOutcomeReference": "SUCCEEDED_WITH_MEASUREMENT_STATUS",
+            "automaticRetryReference": false
+          }
+        },
+        "seconds": {
+          "load": 0.31032590100005564,
+          "diagnostics": 27.50850449099994,
+          "p01": 0.35521981099998357,
+          "local": 13.66040156500003,
+          "total": 41.83445176800001
+        },
+        "cgroup": {
+          "memory.peak": "2418958336",
+          "memory.max": "5368709120",
+          "memory.swap.max": "0",
+          "cpu.max": "200000 100000",
+          "memory.events": {
+            "low": "0",
+            "high": "0",
+            "max": "0",
+            "oom": "0",
+            "oom_kill": "0",
+            "oom_group_kill": "0"
+          }
+        },
+        "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.36",
+        "productionIntegrationTested": false,
+        "wallGroundTruthAvailable": false,
+        "exitCode": 0,
+        "dockerWallSeconds": 44.690047200070694
+      }
+    },
+    {
+      "caseId": "H008",
+      "sourceSha256": "7605c848721a61823cf98db5013e3be35372dbae362048046a906274974c29c1",
+      "result": {
+        "completed": true,
+        "analyzerVersion": "wall-0.4.0",
+        "settings": {
+          "sample_count": 4096,
+          "seed": 0,
+          "max_numeric_error_mm": 0.001,
+          "local_max_faces": 1000000,
+          "local_timeout_seconds": 30.0,
+          "local_normal_dot_max": -0.5,
+          "local_batch_faces": 2048
+        },
+        "internalSettingsHash": "af27a47824ae977cd5d0237881e1449a1cc76a30576041e477de69f6073f0ab8",
+        "unitInterpretation": "MM_ASSUMED_FOR_STL_COORDINATES_NOT_INFERRED",
+        "sourceSha256": "7605c848721a61823cf98db5013e3be35372dbae362048046a906274974c29c1",
+        "sourcePreserved": true,
+        "inputTriangleCount": 718788,
+        "triangleCount": 718788,
+        "bboxMm": {
+          "x": 59.99999809265137,
+          "y": 59.99999809265137,
+          "z": 4.0
+        },
+        "diagnosticsComplete": true,
+        "repairStatus": "FAILED",
+        "measuredTarget": "ORIGINAL",
+        "selectedDiagnostics": {
+          "isWatertight": false,
+          "isManifold": true,
+          "hasSelfIntersection": true,
+          "selfIntersectionCheck": {
+            "method": "aabb-shared-interval-exact-o3d019-v2",
+            "state": "MEASURED",
+            "reasonCode": null,
+            "triangleCount": 718788,
+            "triangleLimit": 2097150,
+            "nodePairsVisited": 0,
+            "leafBlocksChecked": 0,
+            "exactPairsChecked": 3,
+            "nativePositivePairsRejected": 0,
+            "intersectionPair": [
+              716399,
+              718787
+            ],
+            "negativeSearchComplete": false,
+            "sharedVertexPairsExcluded": false,
+            "negativePredicateVerifiedExactly": false,
+            "inputSimplified": false,
+            "workingMemoryEstimateIsRssLimit": false,
+            "workingMemoryEstimateBytes": 347946016,
+            "sharedPairSearchComplete": false,
+            "sharedPairsVisited": 2997,
+            "sharedPairsCertified": 2982,
+            "sharedPairsExactChecked": 3,
+            "sharedDegeneratePairsExcluded": 0,
+            "sharedPairCandidatesTotal": 5385520,
+            "sharedPairElapsedSeconds": 0.07756581300009202,
+            "elapsedSeconds": 0.07759164599997348
+          },
+          "isEdgeManifold": true,
+          "isVertexManifold": true,
+          "isWindingConsistent": true,
+          "degenerateFaceCount": 0,
+          "duplicateFaceCount": 0,
+          "hasMultipleShells": false,
+          "signedVolumeMm3": 6026.936393603377
+        },
+        "p01Mm": null,
+        "p01State": "NOT_RUN",
+        "p01Reason": "REPAIR_FAILED",
+        "exceedsOld20000FaceLimit": true,
+        "oldLimitReference": {
+          "state": "NOT_RUN",
+          "reasonCode": "REPAIR_FAILED"
+        },
+        "local": {
+          "state": "NOT_RUN",
+          "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+          "measuredTarget": "ORIGINAL",
+          "faceIdSpace": "SELECTED_NORMALIZED_MM_MESH",
+          "reasonCode": "REPAIR_FAILED",
+          "allFaceProbesCompleted": false,
+          "globalCoverageVerified": false,
+          "faceCount": 718788,
+          "probeCount": 0,
+          "minimumObservedMm": null,
+          "numericResolutionEstimateMm": null,
+          "witness": null,
+          "normalDotMax": -0.5,
+          "acceptedProbeCount": 0,
+          "excludedProbeCount": 0,
+          "rawMinimumObservedMm": null,
+          "rawWitness": null,
+          "excludedObservation": null
+        },
+        "wallContractFragment": {
+          "wall_local_min_mm": null,
+          "wallLocalMinMm": {
+            "state": "NOT_RUN",
+            "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+            "reasonCode": "REPAIR_FAILED",
+            "witness": null,
+            "excludedObservation": null
+          }
+        },
+        "materialReviewReferences": {
+          "STD_GREY": {
+            "p01OnlyVerdict": "ANALYSIS_FAILED",
+            "proposedWallVerdict": "ANALYSIS_FAILED",
+            "combinedObservedMm": null,
+            "failBelowMm": 0.4,
+            "materialWarnBelowMm": 0.6,
+            "newFail": false,
+            "newWarn": false,
+            "conflictsWithOverallPassLabel": false,
+            "thinWallReferenceMatched": null,
+            "meaning": "10/30 BE reply wall-only reference; not BE/DB execution or whole DFM",
+            "candidateWallVerdict": null,
+            "unfilteredWallVerdict": null,
+            "requiresReview": true,
+            "reviewReason": null,
+            "analysisIncomplete": true,
+            "reviewReasons": [
+              "ANALYSIS_FAILED"
+            ],
+            "quoteStateReference": "IN_REVIEW",
+            "workerOutcomeReference": "SUCCEEDED_WITH_MEASUREMENT_STATUS",
+            "automaticRetryReference": false
+          },
+          "STD_WHITE": {
+            "p01OnlyVerdict": "ANALYSIS_FAILED",
+            "proposedWallVerdict": "ANALYSIS_FAILED",
+            "combinedObservedMm": null,
+            "failBelowMm": 0.4,
+            "materialWarnBelowMm": 0.6,
+            "newFail": false,
+            "newWarn": false,
+            "conflictsWithOverallPassLabel": false,
+            "thinWallReferenceMatched": null,
+            "meaning": "10/30 BE reply wall-only reference; not BE/DB execution or whole DFM",
+            "candidateWallVerdict": null,
+            "unfilteredWallVerdict": null,
+            "requiresReview": true,
+            "reviewReason": null,
+            "analysisIncomplete": true,
+            "reviewReasons": [
+              "ANALYSIS_FAILED"
+            ],
+            "quoteStateReference": "IN_REVIEW",
+            "workerOutcomeReference": "SUCCEEDED_WITH_MEASUREMENT_STATUS",
+            "automaticRetryReference": false
+          },
+          "CLEAR": {
+            "p01OnlyVerdict": "ANALYSIS_FAILED",
+            "proposedWallVerdict": "ANALYSIS_FAILED",
+            "combinedObservedMm": null,
+            "failBelowMm": 0.4,
+            "materialWarnBelowMm": 0.6,
+            "newFail": false,
+            "newWarn": false,
+            "conflictsWithOverallPassLabel": false,
+            "thinWallReferenceMatched": null,
+            "meaning": "10/30 BE reply wall-only reference; not BE/DB execution or whole DFM",
+            "candidateWallVerdict": null,
+            "unfilteredWallVerdict": null,
+            "requiresReview": true,
+            "reviewReason": null,
+            "analysisIncomplete": true,
+            "reviewReasons": [
+              "ANALYSIS_FAILED"
+            ],
+            "quoteStateReference": "IN_REVIEW",
+            "workerOutcomeReference": "SUCCEEDED_WITH_MEASUREMENT_STATUS",
+            "automaticRetryReference": false
+          },
+          "TOUGH_2000": {
+            "p01OnlyVerdict": "ANALYSIS_FAILED",
+            "proposedWallVerdict": "ANALYSIS_FAILED",
+            "combinedObservedMm": null,
+            "failBelowMm": 0.4,
+            "materialWarnBelowMm": 0.8,
+            "newFail": false,
+            "newWarn": false,
+            "conflictsWithOverallPassLabel": false,
+            "thinWallReferenceMatched": null,
+            "meaning": "10/30 BE reply wall-only reference; not BE/DB execution or whole DFM",
+            "candidateWallVerdict": null,
+            "unfilteredWallVerdict": null,
+            "requiresReview": true,
+            "reviewReason": null,
+            "analysisIncomplete": true,
+            "reviewReasons": [
+              "ANALYSIS_FAILED"
+            ],
+            "quoteStateReference": "IN_REVIEW",
+            "workerOutcomeReference": "SUCCEEDED_WITH_MEASUREMENT_STATUS",
+            "automaticRetryReference": false
+          },
+          "DURABLE": {
+            "p01OnlyVerdict": "ANALYSIS_FAILED",
+            "proposedWallVerdict": "ANALYSIS_FAILED",
+            "combinedObservedMm": null,
+            "failBelowMm": 0.4,
+            "materialWarnBelowMm": 0.8,
+            "newFail": false,
+            "newWarn": false,
+            "conflictsWithOverallPassLabel": false,
+            "thinWallReferenceMatched": null,
+            "meaning": "10/30 BE reply wall-only reference; not BE/DB execution or whole DFM",
+            "candidateWallVerdict": null,
+            "unfilteredWallVerdict": null,
+            "requiresReview": true,
+            "reviewReason": null,
+            "analysisIncomplete": true,
+            "reviewReasons": [
+              "ANALYSIS_FAILED"
+            ],
+            "quoteStateReference": "IN_REVIEW",
+            "workerOutcomeReference": "SUCCEEDED_WITH_MEASUREMENT_STATUS",
+            "automaticRetryReference": false
+          },
+          "FLEXIBLE_80A": {
+            "p01OnlyVerdict": "ANALYSIS_FAILED",
+            "proposedWallVerdict": "ANALYSIS_FAILED",
+            "combinedObservedMm": null,
+            "failBelowMm": 0.4,
+            "materialWarnBelowMm": 1.0,
+            "newFail": false,
+            "newWarn": false,
+            "conflictsWithOverallPassLabel": false,
+            "thinWallReferenceMatched": null,
+            "meaning": "10/30 BE reply wall-only reference; not BE/DB execution or whole DFM",
+            "candidateWallVerdict": null,
+            "unfilteredWallVerdict": null,
+            "requiresReview": true,
+            "reviewReason": null,
+            "analysisIncomplete": true,
+            "reviewReasons": [
+              "ANALYSIS_FAILED"
+            ],
+            "quoteStateReference": "IN_REVIEW",
+            "workerOutcomeReference": "SUCCEEDED_WITH_MEASUREMENT_STATUS",
+            "automaticRetryReference": false
+          },
+          "HIGH_TEMP": {
+            "p01OnlyVerdict": "ANALYSIS_FAILED",
+            "proposedWallVerdict": "ANALYSIS_FAILED",
+            "combinedObservedMm": null,
+            "failBelowMm": 0.4,
+            "materialWarnBelowMm": 0.8,
+            "newFail": false,
+            "newWarn": false,
+            "conflictsWithOverallPassLabel": false,
+            "thinWallReferenceMatched": null,
+            "meaning": "10/30 BE reply wall-only reference; not BE/DB execution or whole DFM",
+            "candidateWallVerdict": null,
+            "unfilteredWallVerdict": null,
+            "requiresReview": true,
+            "reviewReason": null,
+            "analysisIncomplete": true,
+            "reviewReasons": [
+              "ANALYSIS_FAILED"
+            ],
+            "quoteStateReference": "IN_REVIEW",
+            "workerOutcomeReference": "SUCCEEDED_WITH_MEASUREMENT_STATUS",
+            "automaticRetryReference": false
+          }
+        },
+        "seconds": {
+          "load": 0.3251682619999201,
+          "diagnostics": 17.55095010900004,
+          "p01": 2.3277999957826978e-05,
+          "local": 1.267499999357824e-05,
+          "total": 17.876154323999913
+        },
+        "cgroup": {
+          "memory.peak": "1322971136",
+          "memory.max": "5368709120",
+          "memory.swap.max": "0",
+          "cpu.max": "200000 100000",
+          "memory.events": {
+            "low": "0",
+            "high": "0",
+            "max": "0",
+            "oom": "0",
+            "oom_kill": "0",
+            "oom_group_kill": "0"
+          }
+        },
+        "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.36",
+        "productionIntegrationTested": false,
+        "wallGroundTruthAvailable": false,
+        "exitCode": 0,
+        "dockerWallSeconds": 20.497673699981533
+      }
+    }
+  ],
+  "sourceHashes": {
+    "__init__.py": "57e260c0fa5a7e094e32b29d502f9fce5e178ea8c131b50ff5f6791421622c75",
+    "__main__.py": "18914491036a137288d1d9d9d2fbcc68cc31a05f1641dd79aa2212f5f1be0355",
+    "dataset_evaluation.py": "124d5616897cd37f9299d75be4370111dc7a62e150c662e23b7739a2d9479703",
+    "exact_intersections.py": "a2fd171265c317e7c38fc0aa15dee3c8ad15040fb05ff9615547c05f4dff0746",
+    "inspect_cli.py": "100fecc59012e839334341596d9cee075afe357b5094b332ad56a87f6941e1b8",
+    "inspection.py": "05631ca5af7201d252c903b722b351a2ec93a68d66a15a786da942adb624407a",
+    "inspection_settings.py": "861895609f8fb3a3178ded92d5c6ed8fa4a1bed68e2482cf43776bb466c4b630",
+    "local_wall.py": "f842da3b6cf3bb1efe6f0b437ab58a34db083bd94d772dbbc6ceb1492e267d9f",
+    "measurement.py": "0bcf3c65b01a73b57a923188e9c6694cdacfb1fbe65dbc811018f6d007113673",
+    "mesh_diagnostics.py": "6f3998fa9a3e9d9a0d363a0f25564395d93b094920b1c6ee1cf98525107a968c",
+    "mesh_repair.py": "04c1bb9802a26f71c78dc26c6b6385bb643888f73e069e71797b017a46efe589",
+    "obj_polygons.py": "3c10e781188711c6a7cab205f11cc7858e369e3f3511a9b2f1d01de44d961f1b",
+    "orientations.py": "c5b55b4f6da8c37f93c5af3c8511e43b239933f1344e97a97d4d3b0debde0187",
+    "output_files.py": "bebb910fda10197220f66cc3675f4b4248edb779cacde2908638e43e8c2c64c8",
+    "shared_filters.py": "153f8021a8fd78dae77406fd6eca7d9690129bad80306aca40c747a6c2e0c7c3",
+    "shared_intersections.py": "2d26e0466a6d78b6e517572b555a74075ce7337e063b2f21b07cb20ccbd45b02",
+    "spatial_intersections.py": "77232071abf7f6661184f01c972391d4a71d4be049d4d07a63ba272bf84f5569",
+    "surface_samples.py": "515ce4fbddebbcb2a35fec892d72decf1a76042e13b1f264d902f7bdb01fc31c",
+    "wall_analysis.py": "ce82d1eb451e86330a4fdec3bc73baf894851705989e6b75c603304dde37dccd",
+    "wall_cli.py": "3805f4c989ffbc69adcc82069e713811302f2b3bbc93b43be7888732ceeded8e",
+    "wall_contract.py": "13692ff2eda9aa89b1176c0608f1131604dc5cb84d3f9c97ef7090b25adcaa67",
+    "wall_hit_evidence.py": "83fd494a6cafb32e3560ea9e65d534cfa3900c2087edcaede0849dd976bb25ce",
+    "wall_rays.py": "0c16026b781b20a7054da65a30d139ab802e6cf4de91f1d97cb6d508033f3f8b",
+    "wall_settings.py": "787a47271b94869bfa6c0775ecf805b30cb50b2e5cfae60dabf3036b2bc99462",
+    "wall_thickness.py": "cb30ece74adfbf41aae5be8cfa45cdf7c5e8640f9b92e045c7166a33893d78d7"
+  },
+  "toolSha256": "75c91abedd9caa7934af99d00615d650a08dd0a8dd3cc052340dc42478699ded",
+  "limitations": [
+    "Previously supplied external models; not independent wall-thickness gold",
+    "STL units interpreted as MM; not inferred",
+    "No cloud, PubSub, DB, production worker or concurrency test",
+    "Each geometry measured once; no latency SLA or worst-case guarantee"
+  ],
+  "executed": 6,
+  "unexecuted": 0,
+  "completion": "COMPLETE",
+  "processCompleted": 6,
+  "localProbed": 1,
+  "localNotRun": 3,
+  "localFailed": 2,
+  "processFailures": 0,
+  "uncertainByMaterial": {
+    "STD_GREY": {
+      "count": 0,
+      "evaluated": 6,
+      "probed": 1
+    },
+    "STD_WHITE": {
+      "count": 0,
+      "evaluated": 6,
+      "probed": 1
+    },
+    "CLEAR": {
+      "count": 0,
+      "evaluated": 6,
+      "probed": 1
+    },
+    "TOUGH_2000": {
+      "count": 0,
+      "evaluated": 6,
+      "probed": 1
+    },
+    "DURABLE": {
+      "count": 0,
+      "evaluated": 6,
+      "probed": 1
+    },
+    "FLEXIBLE_80A": {
+      "count": 0,
+      "evaluated": 6,
+      "probed": 1
+    },
+    "HIGH_TEMP": {
+      "count": 0,
+      "evaluated": 6,
+      "probed": 1
+    }
+  },
+  "reviewReasonsByMaterial": {
+    "STD_GREY": {
+      "DFM_FAIL": 1,
+      "ANALYSIS_FAILED": 5,
+      "MIN_WALL_UNCERTAIN": 0
+    },
+    "STD_WHITE": {
+      "DFM_FAIL": 1,
+      "ANALYSIS_FAILED": 5,
+      "MIN_WALL_UNCERTAIN": 0
+    },
+    "CLEAR": {
+      "DFM_FAIL": 1,
+      "ANALYSIS_FAILED": 5,
+      "MIN_WALL_UNCERTAIN": 0
+    },
+    "TOUGH_2000": {
+      "DFM_FAIL": 1,
+      "ANALYSIS_FAILED": 5,
+      "MIN_WALL_UNCERTAIN": 0
+    },
+    "DURABLE": {
+      "DFM_FAIL": 1,
+      "ANALYSIS_FAILED": 5,
+      "MIN_WALL_UNCERTAIN": 0
+    },
+    "FLEXIBLE_80A": {
+      "DFM_FAIL": 1,
+      "ANALYSIS_FAILED": 5,
+      "MIN_WALL_UNCERTAIN": 0
+    },
+    "HIGH_TEMP": {
+      "DFM_FAIL": 1,
+      "ANALYSIS_FAILED": 5,
+      "MIN_WALL_UNCERTAIN": 0
+    }
+  },
+  "accuracy": null,
+  "productionReady": false
+}
