@@ -12,9 +12,7 @@ import { DRIZZLE, type Db } from '../db/drizzle.module';
 import { PgListener } from '../db/pg-listener';
 import { analysisJobs, meshAnalyses } from '../db/schema';
 import { notifyQuotesUsingFile } from '../quotes/quote-events';
-import { QuoteRagService } from '../quotes/quote-rag.service';
-
-const EMBED_TIMEOUT_MS = 30_000; // 감시기 5의 재처리 간격(5분)보다 짧게
+import { EMBED_TIMEOUT_MS, QuoteRagService } from '../quotes/quote-rag.service';
 
 /**
  * 분석 완료 후처리 (docs/erd.md 3.13). 완료 신호는 모든 인스턴스가 받지만 post_process_started_at을 먼저 찍은
