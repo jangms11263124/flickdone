@@ -6,6 +6,7 @@ import { meshAnalyses, printHistory } from '../db/schema';
 import type { Tx } from '../common/idempotency.service';
 import type { RagHistory } from '../pricing/pricing-engine';
 import type { AnalysisRow } from './quote-analysis';
+import { ShapeFeatureEmbeddingProvider } from '../ai/shape-embedding';
 
 export type ShapeEmbedding = { vector: number[]; embeddingVersion: string };
 
@@ -24,9 +25,9 @@ export class UnavailableShapeEmbeddingProvider extends ShapeEmbeddingProvider {
     return Promise.resolve(null);
   }
 }
-/** 서버와 스크립트(이력 가져오기·백필)가 같은 제공자를 쓰도록 한 곳에서 만든다. AI114를 연결할 때 여기만 바꾼다 */
+/** 서버와 스크립트(이력 가져오기·백필)가 같은 제공자를 쓰도록 한 곳에서 만든다. AI -114 특징 벡터 */
 export function createShapeEmbeddingProvider(): ShapeEmbeddingProvider {
-  return new UnavailableShapeEmbeddingProvider();
+  return new ShapeFeatureEmbeddingProvider();
 }
 export type RagResult = {
   available: boolean;
