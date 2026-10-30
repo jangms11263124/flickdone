@@ -25,3 +25,12 @@ frontend-build:
     - IMAGE_TAG="${CI_COMMIT_TAG:-$CI_COMMIT_SHORT_SHA}"
     - IMAGE_TAG="${IMAGE_TAG#v}"
     - docker build --progress=plain -f frontend/Dockerfile -t "d110-frontend:$IMAGE_TAG" .
+    - docker save --output frontend-image.tar "d110-frontend:$IMAGE_TAG"
+    - gzip frontend-image.tar
+    - sha256sum frontend-image.tar.gz > frontend-image.tar.gz.sha256
+  artifacts:
+    name: frontend-$CI_COMMIT_SHORT_SHA
+    paths:
+      - frontend-image.tar.gz
+      - frontend-image.tar.gz.sha256
+    expire_in: 1 day
