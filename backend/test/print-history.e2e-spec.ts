@@ -20,6 +20,7 @@ import {
   QuoteRagService,
   ShapeEmbeddingProvider,
 } from '../src/quotes/quote-rag.service';
+import { FakeEmbedding } from './support/fake-embedding';
 import {
   createOrderAuthHarness,
   type OrderAuthHarness,
@@ -37,23 +38,6 @@ const VERSION = 'history-v1';
 const VECTOR = [0.6, 0.8];
 type QuoteStatus = (typeof s.quotes.$inferSelect)['status'];
 
-class FakeEmbedding extends ShapeEmbeddingProvider {
-  embeddingVersion: string | null = VERSION;
-  embedShape = jest.fn<
-    Promise<{ vector: number[]; embeddingVersion: string } | null>,
-    [Record<string, number>, AbortSignal]
-  >();
-
-  reset() {
-    this.embeddingVersion = VERSION;
-    this.embedShape.mockReset();
-    this.embedShape.mockResolvedValue({
-      vector: VECTOR,
-      embeddingVersion: VERSION,
-    });
-  }
-}
-
 const HEADER =
   'history_id,printed_date,shape_id,material_code,layer_height_mm,quantity,predicted_print_min,actual_print_min,predicted_material_ml,actual_material_ml,defect,defect_type,reprinted';
 const SHAPES = [
@@ -64,8 +48,39 @@ const SHAPES = [
 const line = (no: number, actualMin = '17.1', shape = 'SHP-019') =>
   `PH-${String(no).padStart(4, '0')},2026-03-02,${shape},CLEAR,0.1,1,17.2,${actualMin},0.6,0.68,0,,0`;
 
+/** 문자열·null 배열을 순서와 상관없이 비교하려고 정렬한다 */
+const sorted = (values: readonly (string | null)[]) =>
+  values.toSorted((a, b) => String(a).localeCompare(String(b)));
+const NEVER = new Promise<null>(() => undefined);
+
+async function until(check: () => boolean) {
+  while (!check()) await new Promise((resolve) => setTimeout(resolve, 5));
+}
+
+/** 테스트 DB(DATABASE_URL)를 그대로 넘겨 실제 스크립트를 돌린다. 기본 제공자는 지금 코드의 것(없음) */
+function runScript(
+  script: string,
+  ...args: string[]
+): Promise<{ code: number; out: string }> {
+  return new Promise((resolve) => {
+    execFile(
+      process.execPath,
+      ['-r', 'ts-node/register', script, ...args],
+      {
+        cwd: join(__dirname, '..'),
+        env: { ...process.env, TS_NODE_TRANSPILE_ONLY: 'true' },
+      },
+      (error, stdout, stderr) =>
+        resolve({
+          code: error ? Number(error.code ?? 1) : 0,
+          out: `${stdout}${stderr}`,
+        }),
+    );
+  });
+}
+
 describeIfDb('출력 이력 가져오기·벡터 (e2e)', () => {
-  const embedding = new FakeEmbedding();
+  const embedding = new FakeEmbedding(VERSION, VECTOR);
   let harness: OrderAuthHarness;
   let rag: QuoteRagService;
   let job: HistoryEmbeddingJob;
@@ -222,11 +237,8 @@ describeIfDb('출력 이력 가져오기·벡터 (e2e)', () => {
         [[1, 0], VERSION],
       ]);
       const logs = await embedLogs();
-      expect(logs.map((l) => l.printHistoryId).sort()).toEqual(
-        rows
-          .slice(0, 2)
-          .map((r) => r.id)
-          .sort(),
+      expect(sorted(logs.map((l) => l.printHistoryId))).toEqual(
+        sorted(rows.slice(0, 2).map((r) => r.id)),
       );
       for (const log of logs) {
         expect(log).toMatchObject({
@@ -255,7 +267,7 @@ describeIfDb('출력 이력 가져오기·벡터 (e2e)', () => {
         null,
         VERSION,
       ]);
-      expect((await embedLogs()).map((l) => l.error).sort()).toEqual([
+      expect(sorted((await embedLogs()).map((l) => l.error))).toEqual([
         'EMBED_FAILED',
         'EMBED_FAILED',
         null,
@@ -370,14 +382,9 @@ describeIfDb('출력 이력 가져오기·벡터 (e2e)', () => {
         harness.app.get(ConfigService),
       );
       // 제공자가 응답하지 않아도 30초를 기다리지 않는다
-      const called = new Promise<void>((resolve) =>
-        embedding.embedShape.mockImplementation(() => {
-          resolve();
-          return new Promise(() => undefined);
-        }),
-      );
+      embedding.embedShape.mockReturnValue(NEVER);
       const run = stopping.runOnce();
-      await called;
+      await until(() => embedding.embedShape.mock.calls.length > 0);
       await stopping.onModuleDestroy();
       await expect(run).resolves.toEqual({ embedded: 0, failed: 0, left: 3 });
       expect(warn).not.toHaveBeenCalled();
@@ -426,9 +433,8 @@ describeIfDb('출력 이력 가져오기·벡터 (e2e)', () => {
         .select()
         .from(s.meshAnalyses)
         .where(inArray(s.meshAnalyses.id, ids));
-      const version = (id: string) =>
-        meshes.find((m) => m.id === id)?.embeddingVersion;
-      expect(ids.map(version)).toEqual([
+      const version = new Map(meshes.map((m) => [m.id, m.embeddingVersion]));
+      expect(ids.map((id) => version.get(id))).toEqual([
         VERSION,
         VERSION,
         VERSION,
@@ -437,8 +443,8 @@ describeIfDb('출력 이력 가져오기·벡터 (e2e)', () => {
         null,
         VERSION,
       ]);
-      expect((await embedLogs()).map((l) => l.meshAnalysisId).sort()).toEqual(
-        [...open].sort(),
+      expect(sorted((await embedLogs()).map((l) => l.meshAnalysisId))).toEqual(
+        sorted(open),
       );
     }, 60_000);
 
@@ -470,23 +476,6 @@ describeIfDb('출력 이력 가져오기·벡터 (e2e)', () => {
     });
     afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-    /** 테스트 DB(DATABASE_URL)를 그대로 넘겨 실제 스크립트를 돌린다. 기본 제공자는 지금 코드의 것(없음) */
-    const runScript = (script: string, ...args: string[]) =>
-      new Promise<{ code: number; out: string }>((resolve) => {
-        execFile(
-          process.execPath,
-          ['-r', 'ts-node/register', script, ...args],
-          {
-            cwd: join(__dirname, '..'),
-            env: { ...process.env, TS_NODE_TRANSPILE_ONLY: 'true' },
-          },
-          (error, stdout, stderr) =>
-            resolve({
-              code: error ? Number(error.code ?? 1) : 0,
-              out: `${stdout}${stderr}`,
-            }),
-        );
-      });
     const writeHistory = (...lines: string[]) =>
       writeFileSync(
         join(dir, 'print_history_dummy.csv'),

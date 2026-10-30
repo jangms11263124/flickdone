@@ -198,7 +198,7 @@ describe('더미 출력 이력 → print_history 행', () => {
       `${SHAPES}\nSHP-100,"닫히지 않음`,
     );
     expect(list).toEqual([
-      'shapes_metadata.csv: 닫히지 않은 따옴표가 있음',
+      'shapes_metadata.csv: 따옴표가 닫히지 않았거나 잘못 쓰임',
       'print_history_dummy.csv 2행 printed_date: YYYY-MM-DD 날짜가 아님',
       'print_history_dummy.csv 2행 shape_id: 형상표에 SHP-019가 없음',
     ]);

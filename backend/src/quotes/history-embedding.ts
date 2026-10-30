@@ -40,9 +40,36 @@ type Target = {
 export type EmbedResult = { embedded: number; failed: number; left: number };
 
 /**
- * 하나씩 만들고 저장한다. 호출마다 EMBED 기록을 남긴다.
- * 연속 3번 실패하거나 stop이 오면(서버 종료) 남은 대상은 손대지 않는다. stop은 진행 중인 호출도 끊는다
+ * 한 대상의 벡터를 30초 제한으로 만들고 EMBED 기록을 남긴다. stop(서버 종료)은 진행 중인 호출도 끊는다.
+ * 끊은 호출은 제공자 실패와 구분해 ABORTED로 남긴다. 시간 초과는 latencyMs로 구분한다
  */
+async function embedOne(
+  db: Db,
+  rag: QuoteRagService,
+  target: Target,
+  stop?: AbortSignal,
+) {
+  const timeout = AbortSignal.timeout(EMBED_TIMEOUT_MS);
+  const started = Date.now();
+  const created = await rag.createEmbedding(
+    target.features,
+    stop ? AbortSignal.any([stop, timeout]) : timeout,
+  );
+  let error: 'ABORTED' | 'EMBED_FAILED' | null = null;
+  if (!created) error = stop?.aborted ? 'ABORTED' : 'EMBED_FAILED';
+  await db.insert(aiCallLogs).values({
+    id: uuidv7(),
+    kind: 'EMBED',
+    ...target.log,
+    embeddingVersion: rag.activeVersion,
+    inputText: JSON.stringify(target.features),
+    latencyMs: Date.now() - started,
+    error,
+  });
+  return { created, error };
+}
+
+/** 하나씩 만들고 저장한다. 연속 3번 실패하거나 서버가 멈추면 남은 대상(끊은 것 포함)은 다음 회차로 넘긴다 */
 async function embedAll(
   db: Db,
   rag: QuoteRagService,
@@ -52,34 +79,17 @@ async function embedAll(
   const result = { embedded: 0, failed: 0, left: 0 };
   let inARow = 0;
   for (const [index, target] of targets.entries()) {
-    if (inARow >= MAX_FAILURES_IN_A_ROW || stop?.aborted) {
-      result.left = targets.length - index;
-      break;
+    const rest = { ...result, left: targets.length - index };
+    if (inARow >= MAX_FAILURES_IN_A_ROW || stop?.aborted) return rest;
+    const { created, error } = await embedOne(db, rag, target, stop);
+    if (error === 'ABORTED') return rest;
+    if (created) {
+      inARow = 0;
+      if (await target.save(created)) result.embedded++;
+    } else {
+      inARow++;
+      result.failed++;
     }
-    const timeout = AbortSignal.timeout(EMBED_TIMEOUT_MS);
-    const started = Date.now();
-    const created = await rag.createEmbedding(
-      target.features,
-      stop ? AbortSignal.any([stop, timeout]) : timeout,
-    );
-    // 서버 종료로 끊은 호출은 제공자 실패와 구분하고, 그 대상은 다음 회차로 넘긴다
-    const aborted = !created && !!stop?.aborted;
-    await db.insert(aiCallLogs).values({
-      id: uuidv7(),
-      kind: 'EMBED',
-      ...target.log,
-      embeddingVersion: rag.activeVersion,
-      inputText: JSON.stringify(target.features),
-      latencyMs: Date.now() - started,
-      error: created ? null : aborted ? 'ABORTED' : 'EMBED_FAILED', // 시간 초과는 latencyMs로 구분
-    });
-    if (aborted) {
-      result.left = targets.length - index;
-      break;
-    }
-    inARow = created ? 0 : inARow + 1;
-    if (!created) result.failed++;
-    else if (await target.save(created)) result.embedded++;
   }
   return result;
 }
