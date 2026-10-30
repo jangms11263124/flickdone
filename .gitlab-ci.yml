@@ -7,3 +7,22 @@ runner-check:
     - pnpm --version || echo "pnpm check failed"
     - docker --version || echo "Docker CLI check failed"
     - docker info --format '{{.ServerVersion}}' || echo "Docker engine check failed"
+    - cat /etc/os-release
+    - uname -m
+    - command -v curl || command -v wget || echo "No download tool"
+    - sudo -n true >/dev/null 2>&1 && echo "Passwordless sudo check passed" || echo "Passwordless sudo unavailable"
+
+runner-install-docker:
+  tags:
+    - d110
+  when: manual
+  script:
+    - . /etc/os-release
+    - test "$ID" = ubuntu
+    - test "$VERSION_ID" = 24.04
+    - sudo -n true
+    - sudo -n apt-get update
+    - sudo -n apt-get install --yes --no-remove docker.io docker-buildx
+    - sudo -n systemctl enable --now docker
+    - sudo -n docker info --format '{{.ServerVersion}}'
+    - sudo -n docker buildx version
