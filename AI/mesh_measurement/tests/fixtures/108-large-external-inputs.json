@@ -1,0 +1,92 @@
+{
+  "suite": "108-large-external-inputs-v1",
+  "origin": "User-provided trimesh_open3d_experiments_20261027.zip; pre-existing protocol-v2 inputs, not new holdout",
+  "sourceRoot": "tmp/trimesh-review-20261027/trimesh_open3d_experiments_20261027/workspace/output/mesh_protocol_v2/20261015T033749Z_910d55/inputs",
+  "unitAssumption": "MM for this experiment, STL has no declared unit",
+  "cases": [
+    {
+      "caseId": "H003",
+      "source": "H003.stl",
+      "sha256": "85df3e1815cc1a42b68f7bfda95d729ae1f66114cd47903a699f2e6e24f45d42",
+      "fileBytes": 1924184,
+      "binaryTriangleCount": 38482,
+      "provenance": {
+        "dataset": "Thingi10K",
+        "fileId": 108771,
+        "thingId": 38224
+      },
+      "wallGroundTruth": null,
+      "semanticShapeType": "NOT_VERIFIED"
+    },
+    {
+      "caseId": "H004",
+      "source": "H004.stl",
+      "sha256": "0a0c142cc8aac2a4ea1f5dc428f333ccbaf07a7f54768376d77ad6c4f1d0b946",
+      "fileBytes": 1125684,
+      "binaryTriangleCount": 22512,
+      "provenance": {
+        "dataset": "Thingi10K",
+        "fileId": 80352,
+        "thingId": 26909
+      },
+      "wallGroundTruth": null,
+      "semanticShapeType": "NOT_VERIFIED"
+    },
+    {
+      "caseId": "H005",
+      "source": "H005.stl",
+      "sha256": "f2d5a1831e64649882afda1457f1ab8d54005978d488aa0c26267ac8849f852f",
+      "fileBytes": 10210184,
+      "binaryTriangleCount": 204202,
+      "provenance": {
+        "dataset": "Thingi10K",
+        "fileId": 551074,
+        "thingId": 311002
+      },
+      "wallGroundTruth": null,
+      "semanticShapeType": "NOT_VERIFIED"
+    },
+    {
+      "caseId": "H006",
+      "source": "H006.stl",
+      "sha256": "da71fcc9da228389362a880f03284372f9c6c820a84155a15fcbf29005f75214",
+      "fileBytes": 7287984,
+      "binaryTriangleCount": 145758,
+      "provenance": {
+        "dataset": "Thingi10K",
+        "fileId": 117682,
+        "thingId": 41882
+      },
+      "wallGroundTruth": null,
+      "semanticShapeType": "NOT_VERIFIED"
+    },
+    {
+      "caseId": "H007",
+      "source": "H007.stl",
+      "sha256": "45ef9047645457c26f981a66064256bc84858e72d2489a4af407f34c7531e14b",
+      "fileBytes": 30950484,
+      "binaryTriangleCount": 619008,
+      "provenance": {
+        "dataset": "Thingi10K",
+        "fileId": 518081,
+        "thingId": 288447
+      },
+      "wallGroundTruth": null,
+      "semanticShapeType": "NOT_VERIFIED"
+    },
+    {
+      "caseId": "H008",
+      "source": "H008.stl",
+      "sha256": "7605c848721a61823cf98db5013e3be35372dbae362048046a906274974c29c1",
+      "fileBytes": 35939484,
+      "binaryTriangleCount": 718788,
+      "provenance": {
+        "dataset": "Thingi10K",
+        "fileId": 1088279,
+        "thingId": 676630
+      },
+      "wallGroundTruth": null,
+      "semanticShapeType": "NOT_VERIFIED"
+    }
+  ]
+}

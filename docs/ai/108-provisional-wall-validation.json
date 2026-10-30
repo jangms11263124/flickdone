@@ -1,0 +1,1811 @@
+{
+  "recordedAt": "2026-10-29T11:15:28.722943+00:00",
+  "jira": "S15P31D110-108",
+  "mr": 97,
+  "userAuthorization": "Implement team provisional method and prepare BE agreement; no BE modifications",
+  "baseCommit": "dec0e22c7b5323cc2255bc48ea316b3c165a52bc",
+  "workingTreeUncommitted": true,
+  "analyzerVersion": "wall-0.3.0",
+  "localSchemaVersion": "mesh-wall-inspection-v2",
+  "sourceHashes": {
+    "AI/mesh_measurement/mesh_measurement/__init__.py": "57e260c0fa5a7e094e32b29d502f9fce5e178ea8c131b50ff5f6791421622c75",
+    "AI/mesh_measurement/mesh_measurement/__main__.py": "18914491036a137288d1d9d9d2fbcc68cc31a05f1641dd79aa2212f5f1be0355",
+    "AI/mesh_measurement/mesh_measurement/dataset_evaluation.py": "124d5616897cd37f9299d75be4370111dc7a62e150c662e23b7739a2d9479703",
+    "AI/mesh_measurement/mesh_measurement/exact_intersections.py": "a2fd171265c317e7c38fc0aa15dee3c8ad15040fb05ff9615547c05f4dff0746",
+    "AI/mesh_measurement/mesh_measurement/inspect_cli.py": "100fecc59012e839334341596d9cee075afe357b5094b332ad56a87f6941e1b8",
+    "AI/mesh_measurement/mesh_measurement/inspection.py": "05631ca5af7201d252c903b722b351a2ec93a68d66a15a786da942adb624407a",
+    "AI/mesh_measurement/mesh_measurement/inspection_settings.py": "861895609f8fb3a3178ded92d5c6ed8fa4a1bed68e2482cf43776bb466c4b630",
+    "AI/mesh_measurement/mesh_measurement/local_wall.py": "c900fbc93e8f193e9e3d4bbbb017a7daf754b62f7ed16f69757681053644d1c1",
+    "AI/mesh_measurement/mesh_measurement/measurement.py": "0bcf3c65b01a73b57a923188e9c6694cdacfb1fbe65dbc811018f6d007113673",
+    "AI/mesh_measurement/mesh_measurement/mesh_diagnostics.py": "6f3998fa9a3e9d9a0d363a0f25564395d93b094920b1c6ee1cf98525107a968c",
+    "AI/mesh_measurement/mesh_measurement/mesh_repair.py": "04c1bb9802a26f71c78dc26c6b6385bb643888f73e069e71797b017a46efe589",
+    "AI/mesh_measurement/mesh_measurement/obj_polygons.py": "3c10e781188711c6a7cab205f11cc7858e369e3f3511a9b2f1d01de44d961f1b",
+    "AI/mesh_measurement/mesh_measurement/orientations.py": "c5b55b4f6da8c37f93c5af3c8511e43b239933f1344e97a97d4d3b0debde0187",
+    "AI/mesh_measurement/mesh_measurement/output_files.py": "bebb910fda10197220f66cc3675f4b4248edb779cacde2908638e43e8c2c64c8",
+    "AI/mesh_measurement/mesh_measurement/shared_filters.py": "153f8021a8fd78dae77406fd6eca7d9690129bad80306aca40c747a6c2e0c7c3",
+    "AI/mesh_measurement/mesh_measurement/shared_intersections.py": "2d26e0466a6d78b6e517572b555a74075ce7337e063b2f21b07cb20ccbd45b02",
+    "AI/mesh_measurement/mesh_measurement/spatial_intersections.py": "77232071abf7f6661184f01c972391d4a71d4be049d4d07a63ba272bf84f5569",
+    "AI/mesh_measurement/mesh_measurement/surface_samples.py": "515ce4fbddebbcb2a35fec892d72decf1a76042e13b1f264d902f7bdb01fc31c",
+    "AI/mesh_measurement/mesh_measurement/wall_analysis.py": "ce82d1eb451e86330a4fdec3bc73baf894851705989e6b75c603304dde37dccd",
+    "AI/mesh_measurement/mesh_measurement/wall_cli.py": "3805f4c989ffbc69adcc82069e713811302f2b3bbc93b43be7888732ceeded8e",
+    "AI/mesh_measurement/mesh_measurement/wall_hit_evidence.py": "83fd494a6cafb32e3560ea9e65d534cfa3900c2087edcaede0849dd976bb25ce",
+    "AI/mesh_measurement/mesh_measurement/wall_rays.py": "09f2c84ad7a2ad05302ac97168dffbf3d29c8f0a774bf76f4d7d697e896e1a48",
+    "AI/mesh_measurement/mesh_measurement/wall_settings.py": "7181e2bd47a16e1c01deb64e3a45d51c1ddcd71f2549e48c8c50a684d741b8db",
+    "AI/mesh_measurement/mesh_measurement/wall_thickness.py": "cb30ece74adfbf41aae5be8cfa45cdf7c5e8640f9b92e045c7166a33893d78d7",
+    "AI/mesh_measurement/tools/benchmark_container_workers.py": "71ff9e7b6f469adbecd0f06d080be5c915558b4cac5e000f89adb60cdec06792",
+    "AI/mesh_measurement/tools/benchmark_inspection.py": "1faae84bba95c4549e5b55adbe7154dd9d800a285560ba0fc038c24fb58f1ff3",
+    "AI/mesh_measurement/tools/benchmark_local_wall.py": "205bc0394b85a61511963bcc076d4f38dc7f29ebbea27cfe2c7dd2ac50165ec8",
+    "AI/mesh_measurement/tools/benchmark_spatial_worker.py": "8eb3fbc0f07c3e9224a4ee2a073ef5af58c6c99e73ee493ca664ba671130a21d",
+    "AI/mesh_measurement/tools/benchmark_worker_capacity.py": "cfdd2dc2173ff3deba47b9c45f87d2fffbb6d7c5940d3fbf9e04ca3bdbba3d16",
+    "AI/mesh_measurement/tools/evaluate_inspection.py": "f65e40ecc95cee442be943416f1301b7418e3f2a47bac8a8118ba86d8a7152fa",
+    "AI/mesh_measurement/tools/evaluate_local_wall.py": "b2157f412abe0ec66241327083ce15d817fae381774b5abe5c63d064eed1e2b1",
+    "AI/mesh_measurement/tools/evaluate_local_wall_review.py": "f5485678352d7537ece95e49d3271b059f24e64d2d9703203a35113664ed478c",
+    "AI/mesh_measurement/tools/evaluate_official.py": "a5ac589faeaec4cd2e0d566c662e71b6a75826128918948d7aa9207c12600692",
+    "AI/mesh_measurement/tools/evaluate_opposing_wall.py": "3f1851327e96068edd22b47f145b65b09c763c47f8c3d2ae119dc0cb59784675",
+    "AI/mesh_measurement/tools/evaluate_spatial.py": "ff3509d6273bdfbea154bd4ad030943d83eb796a3de0b4e160164c804e2552b2",
+    "AI/mesh_measurement/tools/evaluate_wall.py": "8e4d917728472c5b08ba716fef8c487f3fd1f52d080c72f132427017b89842ac",
+    "AI/mesh_measurement/tools/faceted_wall_reference.py": "dfa1f9f847fd114db03c8506ed6f7fcf511f0c87695edce28d149a9e2026b8da",
+    "AI/mesh_measurement/tools/inspection_worker_probe.py": "1a1358b3aa18ac2e87b28dea7170e228a6ffa084f1d1454aff0a7d13e691d5da",
+    "AI/mesh_measurement/tools/local_wall_review.py": "65241105673a0b04e12a160829da4968a82d47741935165a03f0534dfde87f9e",
+    "AI/mesh_measurement/tools/measure_samples.py": "8c5d4e43309277a7926e956ae4915214dd4a56b20e7519b89e0060dc7b0a80f9",
+    "AI/mesh_measurement/tools/opposing_wall_fixtures.py": "788a73f1c50b2df1d92c0cec967a09409ad5de9b0e7a4f5e95752f0e51510dac",
+    "AI/mesh_measurement/tools/opposing_wall_trace.py": "bc87f566ee4f0cdf4349d10b122e7b61b469a06e6e72fd2e9d2cd8e54da672d3",
+    "AI/mesh_measurement/tools/probe_local_wall_edges.py": "c70848f99ec96d4d8f4330a5a41d37c158c877b15b7489cb7a87fa8c5346241c",
+    "AI/mesh_measurement/tools/wall_probes.py": "97228cba554f08132fd8939e9a5b601f9f565b1e3160321be1228ae008f083ee",
+    "AI/mesh_measurement/tools/wall_worker_probe.py": "f8ecf45b9d23a1c0edb3ee09ae53120c463f3067e908d3a1d55b0066003f65aa",
+    "AI/mesh_measurement/tests/test_local_wall.py": "be83e05e469533669666c3af43376ef592e031219b2bcdcc0e45529b65d4a64f",
+    "AI/mesh_measurement/tests/test_local_wall_evaluation.py": "58df319e629cadf4be2450f411778120a28b36e584468c53d12d563563553774",
+    "AI/mesh_measurement/tests/test_local_wall_review.py": "5472050ec12812b6835630498ccf45441f654cfa3efd25b3be8c4e7b65d0d662",
+    "AI/mesh_measurement/tests/test_opposing_wall_experiment.py": "7c8660c17fb6a1ecf2c885ca2f6e22b03a3b65de62afeae189c7803956ba633d",
+    "AI/mesh_measurement/tests/test_provisional_wall.py": "35211cafb7175a19330e2ccb61a9acc15b0b6f047e0a7daee94df7715ccfcc12",
+    "AI/mesh_measurement/tests/test_wall_evaluation.py": "ab3a82c6e1a993af27deaf94bfc1a4082927bd0807bd42c765333f7cb9039255",
+    "AI/mesh_measurement/tests/test_wall_files.py": "29d5f2d67683a970b83f48d8f639368967c273da6cb1218a2b15cf0df4a1ee0c",
+    "AI/mesh_measurement/tests/test_wall_thickness.py": "f3cdb60061df406c3facc96f08a97ac1311b0fdb787267cd77500720534ab096",
+    "AI/mesh_measurement/tests/test_wall_worker.py": "ea4fde15a94fd923f99b698648a3b6e5c905144edca9c56a7754b5ce9f7d6424"
+  },
+  "tests": {
+    "windows": {
+      "passed": 193,
+      "executed": 193,
+      "logSha256": "03f6f13822a07e832a67b227b69674faf2ed79931e2f107f27d2d34f6fcc5cd0"
+    },
+    "linux": {
+      "passed": 193,
+      "executed": 193,
+      "logSha256": "c931d5509c4263298becdd68b36f0d8316d8fd9aadbb4c286a9de3300c7a5298"
+    }
+  },
+  "platform": "Windows-11-10.0.26200-SP0",
+  "dependencyVersions": {
+    "numpy": "2.3.4",
+    "trimesh": "5.2.0",
+    "open3d": "0.19.0",
+    "scipy": "1.16.3"
+  },
+  "officialSummary": {
+    "planned": 100,
+    "executed": 100,
+    "completion": "COMPLETE",
+    "probed": 93,
+    "notRun": 4,
+    "failed": 3,
+    "thinWallMatched": 8,
+    "reviewRequiredCases": ["SHP-023_sphere.stl"]
+  },
+  "proposedWallVerdicts": {
+    "PASS": 80,
+    "REVIEW_REQUIRED": 1,
+    "ANALYSIS_FAILED": 7,
+    "FAIL": 8,
+    "WARN": 4
+  },
+  "p01CasesUnchanged": 100,
+  "rawLocalCasesUnchanged": 100,
+  "officialReportSha256": "57b04b106c10dce65e6d29b75a22e6b5ec4716a04bf7a84865ec373d5eb8e3d8",
+  "officialCsvSha256": "7f2196b686dec1f7686708f994715a87bd2474d96a0052ae2020c29373dcd822",
+  "synthetic": {
+    "planned": 23,
+    "executed": 23,
+    "results": [
+      {
+        "case": "uniform-1mm-plate",
+        "subdivision": 0,
+        "p01Mm": 1.0,
+        "local": {
+          "state": "PROBED",
+          "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+          "measuredTarget": "ORIGINAL",
+          "faceIdSpace": "SELECTED_NORMALIZED_MM_MESH",
+          "reasonCode": null,
+          "allFaceProbesCompleted": true,
+          "globalCoverageVerified": false,
+          "faceCount": 12,
+          "probeCount": 84,
+          "minimumObservedMm": 1.0,
+          "numericResolutionEstimateMm": 3.814697265625e-5,
+          "witness": {
+            "sourceFaceId": 3,
+            "hitFaceIds": [4],
+            "pointMm": [-3.333333333333333, -3.333333333333333, -0.5],
+            "direction": [0.0, 0.0, 1.0],
+            "hitPointMm": [-3.333333333333333, -3.333333333333333, 0.5],
+            "normalDotRange": [-1.0, -1.0]
+          },
+          "normalDotMax": -0.5,
+          "acceptedProbeCount": 84,
+          "excludedProbeCount": 0,
+          "rawMinimumObservedMm": 1.0,
+          "rawWitness": {
+            "sourceFaceId": 3,
+            "hitFaceIds": [4],
+            "pointMm": [-3.333333333333333, -3.333333333333333, -0.5],
+            "direction": [0.0, 0.0, 1.0],
+            "hitPointMm": [-3.333333333333333, -3.333333333333333, 0.5],
+            "normalDotRange": [-1.0, -1.0]
+          },
+          "excludedObservation": null
+        },
+        "comparison": {
+          "p01OnlyVerdict": "PASS",
+          "proposedWallVerdict": "PASS",
+          "combinedObservedMm": 1.0,
+          "failBelowMm": 0.4,
+          "materialWarnBelowMm": 0.6,
+          "newFail": false,
+          "newWarn": false,
+          "conflictsWithOverallPassLabel": false,
+          "thinWallReferenceMatched": null,
+          "meaning": "Proposed wall-only rule simulation; not whole DFM or approval",
+          "candidateWallVerdict": "PASS",
+          "unfilteredWallVerdict": "PASS",
+          "requiresReview": false,
+          "reviewReason": null
+        }
+      },
+      {
+        "case": "uniform-1mm-plate",
+        "subdivision": 1,
+        "p01Mm": 1.0,
+        "local": {
+          "state": "PROBED",
+          "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+          "measuredTarget": "ORIGINAL",
+          "faceIdSpace": "SELECTED_NORMALIZED_MM_MESH",
+          "reasonCode": null,
+          "allFaceProbesCompleted": true,
+          "globalCoverageVerified": false,
+          "faceCount": 48,
+          "probeCount": 336,
+          "minimumObservedMm": 1.0,
+          "numericResolutionEstimateMm": 3.814697265625e-5,
+          "witness": {
+            "sourceFaceId": 12,
+            "hitFaceIds": [18],
+            "pointMm": [-6.666666666666666, 3.333333333333333, -0.5],
+            "direction": [0.0, 0.0, 1.0],
+            "hitPointMm": [-6.666666666666666, 3.333333333333333, 0.5],
+            "normalDotRange": [-1.0, -1.0]
+          },
+          "normalDotMax": -0.5,
+          "acceptedProbeCount": 336,
+          "excludedProbeCount": 0,
+          "rawMinimumObservedMm": 1.0,
+          "rawWitness": {
+            "sourceFaceId": 12,
+            "hitFaceIds": [18],
+            "pointMm": [-6.666666666666666, 3.333333333333333, -0.5],
+            "direction": [0.0, 0.0, 1.0],
+            "hitPointMm": [-6.666666666666666, 3.333333333333333, 0.5],
+            "normalDotRange": [-1.0, -1.0]
+          },
+          "excludedObservation": null
+        },
+        "comparison": {
+          "p01OnlyVerdict": "PASS",
+          "proposedWallVerdict": "PASS",
+          "combinedObservedMm": 1.0,
+          "failBelowMm": 0.4,
+          "materialWarnBelowMm": 0.6,
+          "newFail": false,
+          "newWarn": false,
+          "conflictsWithOverallPassLabel": false,
+          "thinWallReferenceMatched": null,
+          "meaning": "Proposed wall-only rule simulation; not whole DFM or approval",
+          "candidateWallVerdict": "PASS",
+          "unfilteredWallVerdict": "PASS",
+          "requiresReview": false,
+          "reviewReason": null
+        }
+      },
+      {
+        "case": "uniform-1mm-plate",
+        "subdivision": 2,
+        "p01Mm": 1.0,
+        "local": {
+          "state": "PROBED",
+          "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+          "measuredTarget": "ORIGINAL",
+          "faceIdSpace": "SELECTED_NORMALIZED_MM_MESH",
+          "reasonCode": null,
+          "allFaceProbesCompleted": true,
+          "globalCoverageVerified": false,
+          "faceCount": 192,
+          "probeCount": 1344,
+          "minimumObservedMm": 1.0,
+          "numericResolutionEstimateMm": 3.814697265625e-5,
+          "witness": {
+            "sourceFaceId": 48,
+            "hitFaceIds": [74],
+            "pointMm": [-8.333333333333332, 6.666666666666666, -0.5],
+            "direction": [0.0, 0.0, 1.0],
+            "hitPointMm": [-8.333333333333332, 6.666666666666666, 0.5],
+            "normalDotRange": [-1.0, -1.0]
+          },
+          "normalDotMax": -0.5,
+          "acceptedProbeCount": 1344,
+          "excludedProbeCount": 0,
+          "rawMinimumObservedMm": 1.0,
+          "rawWitness": {
+            "sourceFaceId": 48,
+            "hitFaceIds": [74],
+            "pointMm": [-8.333333333333332, 6.666666666666666, -0.5],
+            "direction": [0.0, 0.0, 1.0],
+            "hitPointMm": [-8.333333333333332, 6.666666666666666, 0.5],
+            "normalDotRange": [-1.0, -1.0]
+          },
+          "excludedObservation": null
+        },
+        "comparison": {
+          "p01OnlyVerdict": "PASS",
+          "proposedWallVerdict": "PASS",
+          "combinedObservedMm": 1.0,
+          "failBelowMm": 0.4,
+          "materialWarnBelowMm": 0.6,
+          "newFail": false,
+          "newWarn": false,
+          "conflictsWithOverallPassLabel": false,
+          "thinWallReferenceMatched": null,
+          "meaning": "Proposed wall-only rule simulation; not whole DFM or approval",
+          "candidateWallVerdict": "PASS",
+          "unfilteredWallVerdict": "PASS",
+          "requiresReview": false,
+          "reviewReason": null
+        }
+      },
+      {
+        "case": "chamfered-1mm-prism",
+        "subdivision": 0,
+        "p01Mm": 1.0000000000000002,
+        "local": {
+          "state": "PROBED",
+          "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+          "measuredTarget": "ORIGINAL",
+          "faceIdSpace": "SELECTED_NORMALIZED_MM_MESH",
+          "reasonCode": null,
+          "allFaceProbesCompleted": true,
+          "globalCoverageVerified": false,
+          "faceCount": 28,
+          "probeCount": 196,
+          "minimumObservedMm": 1.0000000000000002,
+          "numericResolutionEstimateMm": 3.814697265625e-5,
+          "witness": {
+            "sourceFaceId": 14,
+            "hitFaceIds": [22],
+            "pointMm": [6.733333333333333, -3.333333333333333, 0.0],
+            "direction": [-0.0, -0.0, 0.9999999999999999],
+            "hitPointMm": [6.733333333333333, -3.333333333333333, 1.0],
+            "normalDotRange": [-0.9999999999999998, -0.9999999999999998]
+          },
+          "normalDotMax": -0.5,
+          "acceptedProbeCount": 196,
+          "excludedProbeCount": 0,
+          "rawMinimumObservedMm": 1.0000000000000002,
+          "rawWitness": {
+            "sourceFaceId": 14,
+            "hitFaceIds": [22],
+            "pointMm": [6.733333333333333, -3.333333333333333, 0.0],
+            "direction": [-0.0, -0.0, 0.9999999999999999],
+            "hitPointMm": [6.733333333333333, -3.333333333333333, 1.0],
+            "normalDotRange": [-0.9999999999999998, -0.9999999999999998]
+          },
+          "excludedObservation": null
+        },
+        "comparison": {
+          "p01OnlyVerdict": "PASS",
+          "proposedWallVerdict": "PASS",
+          "combinedObservedMm": 1.0000000000000002,
+          "failBelowMm": 0.4,
+          "materialWarnBelowMm": 0.6,
+          "newFail": false,
+          "newWarn": false,
+          "conflictsWithOverallPassLabel": false,
+          "thinWallReferenceMatched": null,
+          "meaning": "Proposed wall-only rule simulation; not whole DFM or approval",
+          "candidateWallVerdict": "PASS",
+          "unfilteredWallVerdict": "PASS",
+          "requiresReview": false,
+          "reviewReason": null
+        }
+      },
+      {
+        "case": "chamfered-1mm-prism",
+        "subdivision": 1,
+        "p01Mm": 1.0000000000000002,
+        "local": {
+          "state": "PROBED",
+          "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+          "measuredTarget": "ORIGINAL",
+          "faceIdSpace": "SELECTED_NORMALIZED_MM_MESH",
+          "reasonCode": null,
+          "allFaceProbesCompleted": true,
+          "globalCoverageVerified": false,
+          "faceCount": 112,
+          "probeCount": 784,
+          "minimumObservedMm": 1.0000000000000002,
+          "numericResolutionEstimateMm": 3.814697265625e-5,
+          "witness": {
+            "sourceFaceId": 56,
+            "hitFaceIds": [90],
+            "pointMm": [3.4666666666666663, -6.666666666666666, 0.0],
+            "direction": [-0.0, -0.0, 0.9999999999999999],
+            "hitPointMm": [3.4666666666666663, -6.666666666666666, 1.0],
+            "normalDotRange": [-0.9999999999999998, -0.9999999999999998]
+          },
+          "normalDotMax": -0.5,
+          "acceptedProbeCount": 784,
+          "excludedProbeCount": 0,
+          "rawMinimumObservedMm": 1.0000000000000002,
+          "rawWitness": {
+            "sourceFaceId": 56,
+            "hitFaceIds": [90],
+            "pointMm": [3.4666666666666663, -6.666666666666666, 0.0],
+            "direction": [-0.0, -0.0, 0.9999999999999999],
+            "hitPointMm": [3.4666666666666663, -6.666666666666666, 1.0],
+            "normalDotRange": [-0.9999999999999998, -0.9999999999999998]
+          },
+          "excludedObservation": null
+        },
+        "comparison": {
+          "p01OnlyVerdict": "PASS",
+          "proposedWallVerdict": "PASS",
+          "combinedObservedMm": 1.0000000000000002,
+          "failBelowMm": 0.4,
+          "materialWarnBelowMm": 0.6,
+          "newFail": false,
+          "newWarn": false,
+          "conflictsWithOverallPassLabel": false,
+          "thinWallReferenceMatched": null,
+          "meaning": "Proposed wall-only rule simulation; not whole DFM or approval",
+          "candidateWallVerdict": "PASS",
+          "unfilteredWallVerdict": "PASS",
+          "requiresReview": false,
+          "reviewReason": null
+        }
+      },
+      {
+        "case": "chamfered-1mm-prism",
+        "subdivision": 2,
+        "p01Mm": 1.0,
+        "local": {
+          "state": "PROBED",
+          "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+          "measuredTarget": "ORIGINAL",
+          "faceIdSpace": "SELECTED_NORMALIZED_MM_MESH",
+          "reasonCode": null,
+          "allFaceProbesCompleted": true,
+          "globalCoverageVerified": false,
+          "faceCount": 448,
+          "probeCount": 3136,
+          "minimumObservedMm": 1.0,
+          "numericResolutionEstimateMm": 3.814697265625e-5,
+          "witness": {
+            "sourceFaceId": 224,
+            "hitFaceIds": [362],
+            "pointMm": [1.833333333333333, -8.333333333333332, 0.0],
+            "direction": [-0.0, -0.0, 1.0],
+            "hitPointMm": [1.833333333333333, -8.333333333333332, 1.0],
+            "normalDotRange": [-1.0, -1.0]
+          },
+          "normalDotMax": -0.5,
+          "acceptedProbeCount": 3136,
+          "excludedProbeCount": 0,
+          "rawMinimumObservedMm": 1.0,
+          "rawWitness": {
+            "sourceFaceId": 224,
+            "hitFaceIds": [362],
+            "pointMm": [1.833333333333333, -8.333333333333332, 0.0],
+            "direction": [-0.0, -0.0, 1.0],
+            "hitPointMm": [1.833333333333333, -8.333333333333332, 1.0],
+            "normalDotRange": [-1.0, -1.0]
+          },
+          "excludedObservation": null
+        },
+        "comparison": {
+          "p01OnlyVerdict": "PASS",
+          "proposedWallVerdict": "PASS",
+          "combinedObservedMm": 1.0,
+          "failBelowMm": 0.4,
+          "materialWarnBelowMm": 0.6,
+          "newFail": false,
+          "newWarn": false,
+          "conflictsWithOverallPassLabel": false,
+          "thinWallReferenceMatched": null,
+          "meaning": "Proposed wall-only rule simulation; not whole DFM or approval",
+          "candidateWallVerdict": "PASS",
+          "unfilteredWallVerdict": "PASS",
+          "requiresReview": false,
+          "reviewReason": null
+        }
+      },
+      {
+        "case": "sharp-wedge",
+        "subdivision": 0,
+        "p01Mm": null,
+        "local": {
+          "state": "PROBED",
+          "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+          "measuredTarget": "ORIGINAL",
+          "faceIdSpace": "SELECTED_NORMALIZED_MM_MESH",
+          "reasonCode": null,
+          "allFaceProbesCompleted": true,
+          "globalCoverageVerified": false,
+          "faceCount": 8,
+          "probeCount": 56,
+          "minimumObservedMm": 0.049999999999999975,
+          "numericResolutionEstimateMm": 3.814697265625e-5,
+          "witness": {
+            "sourceFaceId": 2,
+            "hitFaceIds": [6],
+            "pointMm": [1.0, -9.0, 0.0],
+            "direction": [-0.0, -0.0, 1.0],
+            "hitPointMm": [1.0, -9.0, 0.049999999999999975],
+            "normalDotRange": [-0.9987523388778446, -0.9987523388778446]
+          },
+          "normalDotMax": -0.5,
+          "acceptedProbeCount": 42,
+          "excludedProbeCount": 14,
+          "rawMinimumObservedMm": 0.049999999999999975,
+          "rawWitness": {
+            "sourceFaceId": 2,
+            "hitFaceIds": [6],
+            "pointMm": [1.0, -9.0, 0.0],
+            "direction": [-0.0, -0.0, 1.0],
+            "hitPointMm": [1.0, -9.0, 0.049999999999999975],
+            "normalDotRange": [-0.9987523388778446, -0.9987523388778446]
+          },
+          "excludedObservation": {
+            "minimumMm": 0.9999999999999986,
+            "reasonCode": "NON_OPPOSING_NORMAL",
+            "witness": {
+              "sourceFaceId": 5,
+              "hitFaceIds": [6],
+              "pointMm": [20.0, -8.0, 0.9500000000000001],
+              "direction": [-1.0, 0.0, -0.0],
+              "hitPointMm": [19.0, -8.0, 0.9500000000000001],
+              "normalDotRange": [-0.04993761694389223, -0.04993761694389223]
+            }
+          }
+        },
+        "comparison": {
+          "p01OnlyVerdict": "ANALYSIS_FAILED",
+          "proposedWallVerdict": "ANALYSIS_FAILED",
+          "combinedObservedMm": null,
+          "failBelowMm": 0.4,
+          "materialWarnBelowMm": 0.6,
+          "newFail": false,
+          "newWarn": false,
+          "conflictsWithOverallPassLabel": false,
+          "thinWallReferenceMatched": null,
+          "meaning": "Proposed wall-only rule simulation; not whole DFM or approval",
+          "candidateWallVerdict": "ANALYSIS_FAILED",
+          "unfilteredWallVerdict": null,
+          "requiresReview": false,
+          "reviewReason": null
+        }
+      },
+      {
+        "case": "sharp-wedge",
+        "subdivision": 1,
+        "p01Mm": null,
+        "local": {
+          "state": "PROBED",
+          "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+          "measuredTarget": "ORIGINAL",
+          "faceIdSpace": "SELECTED_NORMALIZED_MM_MESH",
+          "reasonCode": null,
+          "allFaceProbesCompleted": true,
+          "globalCoverageVerified": false,
+          "faceCount": 32,
+          "probeCount": 224,
+          "minimumObservedMm": 0.024999999999999988,
+          "numericResolutionEstimateMm": 3.814697265625e-5,
+          "witness": {
+            "sourceFaceId": 9,
+            "hitFaceIds": [31],
+            "pointMm": [0.5, 0.5, 0.0],
+            "direction": [-0.0, -0.0, 1.0],
+            "hitPointMm": [0.5, 0.5, 0.024999999999999988],
+            "normalDotRange": [-0.9987523388778446, -0.9987523388778446]
+          },
+          "normalDotMax": -0.5,
+          "acceptedProbeCount": 168,
+          "excludedProbeCount": 56,
+          "rawMinimumObservedMm": 0.024999999999999988,
+          "rawWitness": {
+            "sourceFaceId": 9,
+            "hitFaceIds": [31],
+            "pointMm": [0.5, 0.5, 0.0],
+            "direction": [-0.0, -0.0, 1.0],
+            "hitPointMm": [0.5, 0.5, 0.024999999999999988],
+            "normalDotRange": [-0.9987523388778446, -0.9987523388778446]
+          },
+          "excludedObservation": {
+            "minimumMm": 0.49999999999999817,
+            "reasonCode": "NON_OPPOSING_NORMAL",
+            "witness": {
+              "sourceFaceId": 20,
+              "hitFaceIds": [24],
+              "pointMm": [20.0, -9.0, 0.9750000000000001],
+              "direction": [-1.0, 0.0, -0.0],
+              "hitPointMm": [19.500000000000004, -9.0, 0.9750000000000001],
+              "normalDotRange": [-0.04993761694389223, -0.04993761694389223]
+            }
+          }
+        },
+        "comparison": {
+          "p01OnlyVerdict": "ANALYSIS_FAILED",
+          "proposedWallVerdict": "ANALYSIS_FAILED",
+          "combinedObservedMm": null,
+          "failBelowMm": 0.4,
+          "materialWarnBelowMm": 0.6,
+          "newFail": false,
+          "newWarn": false,
+          "conflictsWithOverallPassLabel": false,
+          "thinWallReferenceMatched": null,
+          "meaning": "Proposed wall-only rule simulation; not whole DFM or approval",
+          "candidateWallVerdict": "ANALYSIS_FAILED",
+          "unfilteredWallVerdict": null,
+          "requiresReview": false,
+          "reviewReason": null
+        }
+      },
+      {
+        "case": "sharp-wedge",
+        "subdivision": 2,
+        "p01Mm": null,
+        "local": {
+          "state": "PROBED",
+          "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+          "measuredTarget": "ORIGINAL",
+          "faceIdSpace": "SELECTED_NORMALIZED_MM_MESH",
+          "reasonCode": null,
+          "allFaceProbesCompleted": true,
+          "globalCoverageVerified": false,
+          "faceCount": 128,
+          "probeCount": 896,
+          "minimumObservedMm": 0.012499999999999994,
+          "numericResolutionEstimateMm": 3.814697265625e-5,
+          "witness": {
+            "sourceFaceId": 32,
+            "hitFaceIds": [106],
+            "pointMm": [0.25, -9.75, 0.0],
+            "direction": [-0.0, -0.0, 1.0],
+            "hitPointMm": [0.25, -9.75, 0.012499999999999994],
+            "normalDotRange": [-0.9987523388778446, -0.9987523388778446]
+          },
+          "normalDotMax": -0.5,
+          "acceptedProbeCount": 672,
+          "excludedProbeCount": 224,
+          "rawMinimumObservedMm": 0.012499999999999994,
+          "rawWitness": {
+            "sourceFaceId": 32,
+            "hitFaceIds": [106],
+            "pointMm": [0.25, -9.75, 0.0],
+            "direction": [-0.0, -0.0, 1.0],
+            "hitPointMm": [0.25, -9.75, 0.012499999999999994],
+            "normalDotRange": [-0.9987523388778446, -0.9987523388778446]
+          },
+          "excludedObservation": {
+            "minimumMm": 0.24999999999999908,
+            "reasonCode": "NON_OPPOSING_NORMAL",
+            "witness": {
+              "sourceFaceId": 80,
+              "hitFaceIds": [96],
+              "pointMm": [20.0, -9.5, 0.9875],
+              "direction": [-1.0, 0.0, -0.0],
+              "hitPointMm": [19.75, -9.5, 0.9875],
+              "normalDotRange": [-0.04993761694389223, -0.04993761694389223]
+            }
+          }
+        },
+        "comparison": {
+          "p01OnlyVerdict": "ANALYSIS_FAILED",
+          "proposedWallVerdict": "ANALYSIS_FAILED",
+          "combinedObservedMm": null,
+          "failBelowMm": 0.4,
+          "materialWarnBelowMm": 0.6,
+          "newFail": false,
+          "newWarn": false,
+          "conflictsWithOverallPassLabel": false,
+          "thinWallReferenceMatched": null,
+          "meaning": "Proposed wall-only rule simulation; not whole DFM or approval",
+          "candidateWallVerdict": "ANALYSIS_FAILED",
+          "unfilteredWallVerdict": null,
+          "requiresReview": false,
+          "reviewReason": null
+        }
+      },
+      {
+        "case": "official-hemisphere",
+        "subdivision": 0,
+        "p01Mm": 2.8676991485369316,
+        "local": {
+          "state": "PROBED",
+          "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+          "measuredTarget": "ORIGINAL",
+          "faceIdSpace": "SELECTED_NORMALIZED_MM_MESH",
+          "reasonCode": null,
+          "allFaceProbesCompleted": true,
+          "globalCoverageVerified": false,
+          "faceCount": 2686,
+          "probeCount": 18802,
+          "minimumObservedMm": 10.12962396462893,
+          "numericResolutionEstimateMm": 7.62939453125e-5,
+          "witness": {
+            "sourceFaceId": 2622,
+            "hitFaceIds": [966],
+            "pointMm": [-17.017130374908447, 2.68056313196818, 0.0],
+            "direction": [-0.0, -0.0, 0.9999999999999999],
+            "hitPointMm": [
+              -17.017130374908447, 2.68056313196818, 10.129623964628928
+            ],
+            "normalDotRange": [-0.5213531396809225, -0.5213531396809225]
+          },
+          "normalDotMax": -0.5,
+          "acceptedProbeCount": 9666,
+          "excludedProbeCount": 9136,
+          "rawMinimumObservedMm": 0.15807487147165195,
+          "rawWitness": {
+            "sourceFaceId": 2610,
+            "hitFaceIds": [662],
+            "pointMm": [-19.269972896575933, 5.329792451858521, 0.0],
+            "direction": [-0.0, -0.0, 1.0],
+            "hitPointMm": [
+              -19.269972896575933, 5.329792451858521, 0.15807487147165195
+            ],
+            "normalDotRange": [-0.04077293220880838, -0.04077293220880838]
+          },
+          "excludedObservation": {
+            "minimumMm": 0.15807487147165195,
+            "reasonCode": "NON_OPPOSING_NORMAL",
+            "witness": {
+              "sourceFaceId": 2610,
+              "hitFaceIds": [662],
+              "pointMm": [-19.269972896575933, 5.329792451858521, 0.0],
+              "direction": [-0.0, -0.0, 1.0],
+              "hitPointMm": [
+                -19.269972896575933, 5.329792451858521, 0.15807487147165195
+              ],
+              "normalDotRange": [-0.04077293220880838, -0.04077293220880838]
+            }
+          }
+        },
+        "comparison": {
+          "p01OnlyVerdict": "PASS",
+          "proposedWallVerdict": "REVIEW_REQUIRED",
+          "combinedObservedMm": 2.8676991485369316,
+          "failBelowMm": 0.4,
+          "materialWarnBelowMm": 0.6,
+          "newFail": false,
+          "newWarn": false,
+          "conflictsWithOverallPassLabel": false,
+          "thinWallReferenceMatched": null,
+          "meaning": "Proposed wall-only rule simulation; not whole DFM or approval",
+          "candidateWallVerdict": "PASS",
+          "unfilteredWallVerdict": "FAIL",
+          "requiresReview": true,
+          "reviewReason": "EXCLUDED_OBSERVATION_IMPROVES_VERDICT"
+        }
+      },
+      {
+        "case": "official-hemisphere",
+        "subdivision": 1,
+        "p01Mm": 3.2613012102192074,
+        "local": {
+          "state": "PROBED",
+          "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+          "measuredTarget": "ORIGINAL",
+          "faceIdSpace": "SELECTED_NORMALIZED_MM_MESH",
+          "reasonCode": null,
+          "allFaceProbesCompleted": true,
+          "globalCoverageVerified": false,
+          "faceCount": 10744,
+          "probeCount": 75208,
+          "minimumObservedMm": 9.423135956847242,
+          "numericResolutionEstimateMm": 7.62939453125e-5,
+          "witness": {
+            "sourceFaceId": 10550,
+            "hitFaceIds": [9576],
+            "pointMm": [0.8450766106446582, 17.613092025121052, 0.0],
+            "direction": [-0.0, -0.0, 1.0],
+            "hitPointMm": [
+              0.8450766106446582, 17.613092025121052, 9.423135956847242
+            ],
+            "normalDotRange": [-0.5045621928664166, -0.5045621928664166]
+          },
+          "normalDotMax": -0.5,
+          "acceptedProbeCount": 38780,
+          "excludedProbeCount": 36428,
+          "rawMinimumObservedMm": 0.07903743573586453,
+          "rawWitness": {
+            "sourceFaceId": 10441,
+            "hitFaceIds": [2650],
+            "pointMm": [-19.273599195480347, 5.328943228721619, 0.0],
+            "direction": [-0.0, -0.0, 1.0],
+            "hitPointMm": [
+              -19.273599195480347, 5.328943228721619, 0.07903743573586453
+            ],
+            "normalDotRange": [-0.04077293220880838, -0.04077293220880838]
+          },
+          "excludedObservation": {
+            "minimumMm": 0.07903743573586453,
+            "reasonCode": "NON_OPPOSING_NORMAL",
+            "witness": {
+              "sourceFaceId": 10441,
+              "hitFaceIds": [2650],
+              "pointMm": [-19.273599195480347, 5.328943228721619, 0.0],
+              "direction": [-0.0, -0.0, 1.0],
+              "hitPointMm": [
+                -19.273599195480347, 5.328943228721619, 0.07903743573586453
+              ],
+              "normalDotRange": [-0.04077293220880838, -0.04077293220880838]
+            }
+          }
+        },
+        "comparison": {
+          "p01OnlyVerdict": "PASS",
+          "proposedWallVerdict": "REVIEW_REQUIRED",
+          "combinedObservedMm": 3.2613012102192074,
+          "failBelowMm": 0.4,
+          "materialWarnBelowMm": 0.6,
+          "newFail": false,
+          "newWarn": false,
+          "conflictsWithOverallPassLabel": false,
+          "thinWallReferenceMatched": null,
+          "meaning": "Proposed wall-only rule simulation; not whole DFM or approval",
+          "candidateWallVerdict": "PASS",
+          "unfilteredWallVerdict": "FAIL",
+          "requiresReview": true,
+          "reviewReason": "EXCLUDED_OBSERVATION_IMPROVES_VERDICT"
+        }
+      },
+      {
+        "case": "thin-0.3mm-plate",
+        "subdivision": 0,
+        "p01Mm": 0.3,
+        "local": {
+          "state": "PROBED",
+          "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+          "measuredTarget": "ORIGINAL",
+          "faceIdSpace": "SELECTED_NORMALIZED_MM_MESH",
+          "reasonCode": null,
+          "allFaceProbesCompleted": true,
+          "globalCoverageVerified": false,
+          "faceCount": 12,
+          "probeCount": 84,
+          "minimumObservedMm": 0.3,
+          "numericResolutionEstimateMm": 3.814697265625e-5,
+          "witness": {
+            "sourceFaceId": 3,
+            "hitFaceIds": [4],
+            "pointMm": [-3.333333333333333, -3.333333333333333, -0.15],
+            "direction": [0.0, 0.0, 1.0],
+            "hitPointMm": [-3.333333333333333, -3.333333333333333, 0.15],
+            "normalDotRange": [-1.0, -1.0]
+          },
+          "normalDotMax": -0.5,
+          "acceptedProbeCount": 84,
+          "excludedProbeCount": 0,
+          "rawMinimumObservedMm": 0.3,
+          "rawWitness": {
+            "sourceFaceId": 3,
+            "hitFaceIds": [4],
+            "pointMm": [-3.333333333333333, -3.333333333333333, -0.15],
+            "direction": [0.0, 0.0, 1.0],
+            "hitPointMm": [-3.333333333333333, -3.333333333333333, 0.15],
+            "normalDotRange": [-1.0, -1.0]
+          },
+          "excludedObservation": null
+        },
+        "comparison": {
+          "p01OnlyVerdict": "FAIL",
+          "proposedWallVerdict": "FAIL",
+          "combinedObservedMm": 0.3,
+          "failBelowMm": 0.4,
+          "materialWarnBelowMm": 0.6,
+          "newFail": false,
+          "newWarn": false,
+          "conflictsWithOverallPassLabel": false,
+          "thinWallReferenceMatched": null,
+          "meaning": "Proposed wall-only rule simulation; not whole DFM or approval",
+          "candidateWallVerdict": "FAIL",
+          "unfilteredWallVerdict": "FAIL",
+          "requiresReview": false,
+          "reviewReason": null
+        }
+      },
+      {
+        "case": "thin-0.3mm-plate",
+        "subdivision": 1,
+        "p01Mm": 0.3,
+        "local": {
+          "state": "PROBED",
+          "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+          "measuredTarget": "ORIGINAL",
+          "faceIdSpace": "SELECTED_NORMALIZED_MM_MESH",
+          "reasonCode": null,
+          "allFaceProbesCompleted": true,
+          "globalCoverageVerified": false,
+          "faceCount": 48,
+          "probeCount": 336,
+          "minimumObservedMm": 0.3,
+          "numericResolutionEstimateMm": 3.814697265625e-5,
+          "witness": {
+            "sourceFaceId": 12,
+            "hitFaceIds": [18],
+            "pointMm": [-6.666666666666666, 3.333333333333333, -0.15],
+            "direction": [0.0, 0.0, 1.0],
+            "hitPointMm": [-6.666666666666666, 3.333333333333333, 0.15],
+            "normalDotRange": [-1.0, -1.0]
+          },
+          "normalDotMax": -0.5,
+          "acceptedProbeCount": 336,
+          "excludedProbeCount": 0,
+          "rawMinimumObservedMm": 0.3,
+          "rawWitness": {
+            "sourceFaceId": 12,
+            "hitFaceIds": [18],
+            "pointMm": [-6.666666666666666, 3.333333333333333, -0.15],
+            "direction": [0.0, 0.0, 1.0],
+            "hitPointMm": [-6.666666666666666, 3.333333333333333, 0.15],
+            "normalDotRange": [-1.0, -1.0]
+          },
+          "excludedObservation": null
+        },
+        "comparison": {
+          "p01OnlyVerdict": "FAIL",
+          "proposedWallVerdict": "FAIL",
+          "combinedObservedMm": 0.3,
+          "failBelowMm": 0.4,
+          "materialWarnBelowMm": 0.6,
+          "newFail": false,
+          "newWarn": false,
+          "conflictsWithOverallPassLabel": false,
+          "thinWallReferenceMatched": null,
+          "meaning": "Proposed wall-only rule simulation; not whole DFM or approval",
+          "candidateWallVerdict": "FAIL",
+          "unfilteredWallVerdict": "FAIL",
+          "requiresReview": false,
+          "reviewReason": null
+        }
+      },
+      {
+        "case": "thin-0.3mm-rib",
+        "subdivision": 0,
+        "p01Mm": 0.3,
+        "local": {
+          "state": "PROBED",
+          "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+          "measuredTarget": "ORIGINAL",
+          "faceIdSpace": "SELECTED_NORMALIZED_MM_MESH",
+          "reasonCode": null,
+          "allFaceProbesCompleted": true,
+          "globalCoverageVerified": false,
+          "faceCount": 12,
+          "probeCount": 84,
+          "minimumObservedMm": 0.3,
+          "numericResolutionEstimateMm": 3.814697265625e-5,
+          "witness": {
+            "sourceFaceId": 6,
+            "hitFaceIds": [10],
+            "pointMm": [0.3, -3.333333333333333, 3.333333333333333],
+            "direction": [-1.0, -0.0, 0.0],
+            "hitPointMm": [0.0, -3.333333333333333, 3.333333333333333],
+            "normalDotRange": [-1.0, -1.0]
+          },
+          "normalDotMax": -0.5,
+          "acceptedProbeCount": 84,
+          "excludedProbeCount": 0,
+          "rawMinimumObservedMm": 0.3,
+          "rawWitness": {
+            "sourceFaceId": 6,
+            "hitFaceIds": [10],
+            "pointMm": [0.3, -3.333333333333333, 3.333333333333333],
+            "direction": [-1.0, -0.0, 0.0],
+            "hitPointMm": [0.0, -3.333333333333333, 3.333333333333333],
+            "normalDotRange": [-1.0, -1.0]
+          },
+          "excludedObservation": null
+        },
+        "comparison": {
+          "p01OnlyVerdict": "FAIL",
+          "proposedWallVerdict": "FAIL",
+          "combinedObservedMm": 0.3,
+          "failBelowMm": 0.4,
+          "materialWarnBelowMm": 0.6,
+          "newFail": false,
+          "newWarn": false,
+          "conflictsWithOverallPassLabel": false,
+          "thinWallReferenceMatched": null,
+          "meaning": "Proposed wall-only rule simulation; not whole DFM or approval",
+          "candidateWallVerdict": "FAIL",
+          "unfilteredWallVerdict": "FAIL",
+          "requiresReview": false,
+          "reviewReason": null
+        }
+      },
+      {
+        "case": "thin-0.3mm-rib",
+        "subdivision": 1,
+        "p01Mm": 0.3,
+        "local": {
+          "state": "PROBED",
+          "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+          "measuredTarget": "ORIGINAL",
+          "faceIdSpace": "SELECTED_NORMALIZED_MM_MESH",
+          "reasonCode": null,
+          "allFaceProbesCompleted": true,
+          "globalCoverageVerified": false,
+          "faceCount": 48,
+          "probeCount": 336,
+          "minimumObservedMm": 0.3,
+          "numericResolutionEstimateMm": 3.814697265625e-5,
+          "witness": {
+            "sourceFaceId": 24,
+            "hitFaceIds": [42],
+            "pointMm": [0.3, -6.666666666666666, 1.6666666666666665],
+            "direction": [-1.0, -0.0, 0.0],
+            "hitPointMm": [0.0, -6.666666666666666, 1.6666666666666665],
+            "normalDotRange": [-1.0, -1.0]
+          },
+          "normalDotMax": -0.5,
+          "acceptedProbeCount": 336,
+          "excludedProbeCount": 0,
+          "rawMinimumObservedMm": 0.3,
+          "rawWitness": {
+            "sourceFaceId": 24,
+            "hitFaceIds": [42],
+            "pointMm": [0.3, -6.666666666666666, 1.6666666666666665],
+            "direction": [-1.0, -0.0, 0.0],
+            "hitPointMm": [0.0, -6.666666666666666, 1.6666666666666665],
+            "normalDotRange": [-1.0, -1.0]
+          },
+          "excludedObservation": null
+        },
+        "comparison": {
+          "p01OnlyVerdict": "FAIL",
+          "proposedWallVerdict": "FAIL",
+          "combinedObservedMm": 0.3,
+          "failBelowMm": 0.4,
+          "materialWarnBelowMm": 0.6,
+          "newFail": false,
+          "newWarn": false,
+          "conflictsWithOverallPassLabel": false,
+          "thinWallReferenceMatched": null,
+          "meaning": "Proposed wall-only rule simulation; not whole DFM or approval",
+          "candidateWallVerdict": "FAIL",
+          "unfilteredWallVerdict": "FAIL",
+          "requiresReview": false,
+          "reviewReason": null
+        }
+      },
+      {
+        "case": "regular-tetra-small",
+        "subdivision": 0,
+        "p01Mm": null,
+        "local": {
+          "state": "NOT_RUN",
+          "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+          "measuredTarget": "ORIGINAL",
+          "faceIdSpace": "SELECTED_NORMALIZED_MM_MESH",
+          "reasonCode": "NO_OPPOSING_WALL_OBSERVATION",
+          "allFaceProbesCompleted": true,
+          "globalCoverageVerified": false,
+          "faceCount": 4,
+          "probeCount": 28,
+          "minimumObservedMm": null,
+          "numericResolutionEstimateMm": 3.814697322468419e-7,
+          "witness": null,
+          "normalDotMax": -0.5,
+          "acceptedProbeCount": 0,
+          "excludedProbeCount": 28,
+          "rawMinimumObservedMm": 0.034641016151377484,
+          "rawWitness": {
+            "sourceFaceId": 0,
+            "hitFaceIds": [1],
+            "pointMm": [
+              -0.09000000000000001, -0.08000000000000002, 0.09000000000000001
+            ],
+            "direction": [
+              0.5773502691896258, -0.5773502691896258, -0.5773502691896258
+            ],
+            "hitPointMm": [
+              -0.07000000000000005, -0.09999999999999998, 0.07000000000000005
+            ],
+            "normalDotRange": [-0.3333333333333334, -0.3333333333333334]
+          },
+          "excludedObservation": {
+            "minimumMm": 0.034641016151377484,
+            "reasonCode": "NON_OPPOSING_NORMAL",
+            "witness": {
+              "sourceFaceId": 0,
+              "hitFaceIds": [1],
+              "pointMm": [
+                -0.09000000000000001, -0.08000000000000002, 0.09000000000000001
+              ],
+              "direction": [
+                0.5773502691896258, -0.5773502691896258, -0.5773502691896258
+              ],
+              "hitPointMm": [
+                -0.07000000000000005, -0.09999999999999998, 0.07000000000000005
+              ],
+              "normalDotRange": [-0.3333333333333334, -0.3333333333333334]
+            }
+          }
+        },
+        "comparison": {
+          "p01OnlyVerdict": "ANALYSIS_FAILED",
+          "proposedWallVerdict": "ANALYSIS_FAILED",
+          "combinedObservedMm": null,
+          "failBelowMm": 0.4,
+          "materialWarnBelowMm": 0.6,
+          "newFail": false,
+          "newWarn": false,
+          "conflictsWithOverallPassLabel": false,
+          "thinWallReferenceMatched": null,
+          "meaning": "Proposed wall-only rule simulation; not whole DFM or approval",
+          "candidateWallVerdict": "ANALYSIS_FAILED",
+          "unfilteredWallVerdict": null,
+          "requiresReview": false,
+          "reviewReason": null
+        }
+      },
+      {
+        "case": "regular-tetra-small",
+        "subdivision": 1,
+        "p01Mm": 0.0009761325927134119,
+        "local": {
+          "state": "NOT_RUN",
+          "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+          "measuredTarget": "ORIGINAL",
+          "faceIdSpace": "SELECTED_NORMALIZED_MM_MESH",
+          "reasonCode": "NO_OPPOSING_WALL_OBSERVATION",
+          "allFaceProbesCompleted": true,
+          "globalCoverageVerified": false,
+          "faceCount": 16,
+          "probeCount": 112,
+          "minimumObservedMm": null,
+          "numericResolutionEstimateMm": 3.814697322468419e-7,
+          "witness": null,
+          "normalDotMax": -0.5,
+          "acceptedProbeCount": 0,
+          "excludedProbeCount": 112,
+          "rawMinimumObservedMm": 0.017320508075688735,
+          "rawWitness": {
+            "sourceFaceId": 2,
+            "hitFaceIds": [15],
+            "pointMm": [
+              -0.09500000000000001, -0.005000000000000005, 0.009999999999999997
+            ],
+            "direction": [
+              0.5773502691896258, -0.5773502691896258, -0.5773502691896258
+            ],
+            "hitPointMm": [
+              -0.08500000000000003, -0.014999999999999986, 1.734723475976807e-17
+            ],
+            "normalDotRange": [-0.3333333333333334, -0.3333333333333334]
+          },
+          "excludedObservation": {
+            "minimumMm": 0.017320508075688735,
+            "reasonCode": "NON_OPPOSING_NORMAL",
+            "witness": {
+              "sourceFaceId": 2,
+              "hitFaceIds": [15],
+              "pointMm": [
+                -0.09500000000000001, -0.005000000000000005,
+                0.009999999999999997
+              ],
+              "direction": [
+                0.5773502691896258, -0.5773502691896258, -0.5773502691896258
+              ],
+              "hitPointMm": [
+                -0.08500000000000003, -0.014999999999999986,
+                1.734723475976807e-17
+              ],
+              "normalDotRange": [-0.3333333333333334, -0.3333333333333334]
+            }
+          }
+        },
+        "comparison": {
+          "p01OnlyVerdict": "FAIL",
+          "proposedWallVerdict": "ANALYSIS_FAILED",
+          "combinedObservedMm": null,
+          "failBelowMm": 0.4,
+          "materialWarnBelowMm": 0.6,
+          "newFail": false,
+          "newWarn": false,
+          "conflictsWithOverallPassLabel": false,
+          "thinWallReferenceMatched": null,
+          "meaning": "Proposed wall-only rule simulation; not whole DFM or approval",
+          "candidateWallVerdict": "ANALYSIS_FAILED",
+          "unfilteredWallVerdict": null,
+          "requiresReview": false,
+          "reviewReason": null
+        }
+      },
+      {
+        "case": "attached-tetrahedral-tip",
+        "subdivision": 0,
+        "p01Mm": 1.0,
+        "local": {
+          "state": "PROBED",
+          "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+          "measuredTarget": "ORIGINAL",
+          "faceIdSpace": "SELECTED_NORMALIZED_MM_MESH",
+          "reasonCode": null,
+          "allFaceProbesCompleted": true,
+          "globalCoverageVerified": false,
+          "faceCount": 20,
+          "probeCount": 140,
+          "minimumObservedMm": 1.0,
+          "numericResolutionEstimateMm": 3.814697265625e-5,
+          "witness": {
+            "sourceFaceId": 0,
+            "hitFaceIds": [14],
+            "pointMm": [3.333333333333333, -3.333333333333333, 0.0],
+            "direction": [-0.0, -0.0, 1.0],
+            "hitPointMm": [3.333333333333333, -3.333333333333333, 1.0],
+            "normalDotRange": [-1.0, -1.0]
+          },
+          "normalDotMax": -0.5,
+          "acceptedProbeCount": 119,
+          "excludedProbeCount": 21,
+          "rawMinimumObservedMm": 0.02121320343559623,
+          "rawWitness": {
+            "sourceFaceId": 18,
+            "hitFaceIds": [19],
+            "pointMm": [-0.004999999999999955, 0.0, 1.1272792206135787],
+            "direction": [0.9428090415820635, -0.0, -0.3333333333333335],
+            "hitPointMm": [0.01499999999999986, 0.0, 1.1202081528017132],
+            "normalDotRange": [-0.33333333333333326, -0.33333333333333326]
+          },
+          "excludedObservation": {
+            "minimumMm": 0.02121320343559623,
+            "reasonCode": "NON_OPPOSING_NORMAL",
+            "witness": {
+              "sourceFaceId": 18,
+              "hitFaceIds": [19],
+              "pointMm": [-0.004999999999999955, 0.0, 1.1272792206135787],
+              "direction": [0.9428090415820635, -0.0, -0.3333333333333335],
+              "hitPointMm": [0.01499999999999986, 0.0, 1.1202081528017132],
+              "normalDotRange": [-0.33333333333333326, -0.33333333333333326]
+            }
+          }
+        },
+        "comparison": {
+          "p01OnlyVerdict": "PASS",
+          "proposedWallVerdict": "REVIEW_REQUIRED",
+          "combinedObservedMm": 1.0,
+          "failBelowMm": 0.4,
+          "materialWarnBelowMm": 0.6,
+          "newFail": false,
+          "newWarn": false,
+          "conflictsWithOverallPassLabel": false,
+          "thinWallReferenceMatched": null,
+          "meaning": "Proposed wall-only rule simulation; not whole DFM or approval",
+          "candidateWallVerdict": "PASS",
+          "unfilteredWallVerdict": "FAIL",
+          "requiresReview": true,
+          "reviewReason": "EXCLUDED_OBSERVATION_IMPROVES_VERDICT"
+        }
+      },
+      {
+        "case": "attached-tetrahedral-tip",
+        "subdivision": 1,
+        "p01Mm": 1.0,
+        "local": {
+          "state": "PROBED",
+          "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+          "measuredTarget": "ORIGINAL",
+          "faceIdSpace": "SELECTED_NORMALIZED_MM_MESH",
+          "reasonCode": null,
+          "allFaceProbesCompleted": true,
+          "globalCoverageVerified": false,
+          "faceCount": 80,
+          "probeCount": 560,
+          "minimumObservedMm": 1.0,
+          "numericResolutionEstimateMm": 3.814697265625e-5,
+          "witness": {
+            "sourceFaceId": 0,
+            "hitFaceIds": [47],
+            "pointMm": [-3.333333333333333, -6.666666666666666, 0.0],
+            "direction": [-0.0, -0.0, 1.0],
+            "hitPointMm": [-3.333333333333333, -6.666666666666666, 1.0],
+            "normalDotRange": [-1.0, -1.0]
+          },
+          "normalDotMax": -0.5,
+          "acceptedProbeCount": 476,
+          "excludedProbeCount": 84,
+          "rawMinimumObservedMm": 0.010606601717798014,
+          "rawWitness": {
+            "sourceFaceId": 70,
+            "hitFaceIds": [75],
+            "pointMm": [
+              -0.020000000000000028, 0.0389711431702997, 1.0742462120245875
+            ],
+            "direction": [
+              -0.4714045207910317, -0.8164965809277261, -0.333333333333333
+            ],
+            "hitPointMm": [
+              -0.024999999999999935, 0.03031088913245547, 1.0707106781186548
+            ],
+            "normalDotRange": [-0.33333333333333315, -0.33333333333333315]
+          },
+          "excludedObservation": {
+            "minimumMm": 0.010606601717798014,
+            "reasonCode": "NON_OPPOSING_NORMAL",
+            "witness": {
+              "sourceFaceId": 70,
+              "hitFaceIds": [75],
+              "pointMm": [
+                -0.020000000000000028, 0.0389711431702997, 1.0742462120245875
+              ],
+              "direction": [
+                -0.4714045207910317, -0.8164965809277261, -0.333333333333333
+              ],
+              "hitPointMm": [
+                -0.024999999999999935, 0.03031088913245547, 1.0707106781186548
+              ],
+              "normalDotRange": [-0.33333333333333315, -0.33333333333333315]
+            }
+          }
+        },
+        "comparison": {
+          "p01OnlyVerdict": "PASS",
+          "proposedWallVerdict": "REVIEW_REQUIRED",
+          "combinedObservedMm": 1.0,
+          "failBelowMm": 0.4,
+          "materialWarnBelowMm": 0.6,
+          "newFail": false,
+          "newWarn": false,
+          "conflictsWithOverallPassLabel": false,
+          "thinWallReferenceMatched": null,
+          "meaning": "Proposed wall-only rule simulation; not whole DFM or approval",
+          "candidateWallVerdict": "PASS",
+          "unfilteredWallVerdict": "FAIL",
+          "requiresReview": true,
+          "reviewReason": "EXCLUDED_OBSERVATION_IMPROVES_VERDICT"
+        }
+      },
+      {
+        "case": "thin-faceted-tube",
+        "subdivision": 0,
+        "p01Mm": 0.2993576769715805,
+        "local": {
+          "state": "PROBED",
+          "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+          "measuredTarget": "ORIGINAL",
+          "faceIdSpace": "SELECTED_NORMALIZED_MM_MESH",
+          "reasonCode": null,
+          "allFaceProbesCompleted": true,
+          "globalCoverageVerified": false,
+          "faceCount": 384,
+          "probeCount": 2688,
+          "minimumObservedMm": 0.29935767697158017,
+          "numericResolutionEstimateMm": 3.814697265625e-5,
+          "witness": {
+            "sourceFaceId": 315,
+            "hitFaceIds": [319],
+            "pointMm": [4.941341716182539, -8.689181102207813, -2.0],
+            "direction": [-0.4422886902190002, 0.8968727415326889, -0.0],
+            "hitPointMm": [4.808939201327775, -8.420695361763455, -2.0],
+            "normalDotRange": [-1.0, -1.0]
+          },
+          "normalDotMax": -0.5,
+          "acceptedProbeCount": 2688,
+          "excludedProbeCount": 0,
+          "rawMinimumObservedMm": 0.29935767697158017,
+          "rawWitness": {
+            "sourceFaceId": 315,
+            "hitFaceIds": [319],
+            "pointMm": [4.941341716182539, -8.689181102207813, -2.0],
+            "direction": [-0.4422886902190002, 0.8968727415326889, -0.0],
+            "hitPointMm": [4.808939201327775, -8.420695361763455, -2.0],
+            "normalDotRange": [-1.0, -1.0]
+          },
+          "excludedObservation": null
+        },
+        "comparison": {
+          "p01OnlyVerdict": "FAIL",
+          "proposedWallVerdict": "FAIL",
+          "combinedObservedMm": 0.29935767697158017,
+          "failBelowMm": 0.4,
+          "materialWarnBelowMm": 0.6,
+          "newFail": false,
+          "newWarn": false,
+          "conflictsWithOverallPassLabel": false,
+          "thinWallReferenceMatched": null,
+          "meaning": "Proposed wall-only rule simulation; not whole DFM or approval",
+          "candidateWallVerdict": "FAIL",
+          "unfilteredWallVerdict": "FAIL",
+          "requiresReview": false,
+          "reviewReason": null
+        }
+      },
+      {
+        "case": "thin-faceted-tube",
+        "subdivision": 1,
+        "p01Mm": 0.2993576769715796,
+        "local": {
+          "state": "PROBED",
+          "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+          "measuredTarget": "ORIGINAL",
+          "faceIdSpace": "SELECTED_NORMALIZED_MM_MESH",
+          "reasonCode": null,
+          "allFaceProbesCompleted": true,
+          "globalCoverageVerified": false,
+          "faceCount": 1536,
+          "probeCount": 10752,
+          "minimumObservedMm": 0.299357676971579,
+          "numericResolutionEstimateMm": 3.814697265625e-5,
+          "witness": {
+            "sourceFaceId": 733,
+            "hitFaceIds": [719],
+            "pointMm": [-9.505624567181062, 1.8261023673664813, 0.125],
+            "direction": [-0.9807852804032304, 0.19509032201612803, -0.0],
+            "hitPointMm": [-9.799230170330492, 1.8845041529648667, 0.125],
+            "normalDotRange": [-0.9999999999999998, -0.9999999999999998]
+          },
+          "normalDotMax": -0.5,
+          "acceptedProbeCount": 10752,
+          "excludedProbeCount": 0,
+          "rawMinimumObservedMm": 0.299357676971579,
+          "rawWitness": {
+            "sourceFaceId": 733,
+            "hitFaceIds": [719],
+            "pointMm": [-9.505624567181062, 1.8261023673664813, 0.125],
+            "direction": [-0.9807852804032304, 0.19509032201612803, -0.0],
+            "hitPointMm": [-9.799230170330492, 1.8845041529648667, 0.125],
+            "normalDotRange": [-0.9999999999999998, -0.9999999999999998]
+          },
+          "excludedObservation": null
+        },
+        "comparison": {
+          "p01OnlyVerdict": "FAIL",
+          "proposedWallVerdict": "FAIL",
+          "combinedObservedMm": 0.299357676971579,
+          "failBelowMm": 0.4,
+          "materialWarnBelowMm": 0.6,
+          "newFail": false,
+          "newWarn": false,
+          "conflictsWithOverallPassLabel": false,
+          "thinWallReferenceMatched": null,
+          "meaning": "Proposed wall-only rule simulation; not whole DFM or approval",
+          "candidateWallVerdict": "FAIL",
+          "unfilteredWallVerdict": "FAIL",
+          "requiresReview": false,
+          "reviewReason": null
+        }
+      },
+      {
+        "case": "rotated-unsampled-thin-step",
+        "subdivision": 0,
+        "p01Mm": 0.9999999999999887,
+        "local": {
+          "state": "PROBED",
+          "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+          "measuredTarget": "ORIGINAL",
+          "faceIdSpace": "SELECTED_NORMALIZED_MM_MESH",
+          "reasonCode": null,
+          "allFaceProbesCompleted": true,
+          "globalCoverageVerified": false,
+          "faceCount": 20,
+          "probeCount": 140,
+          "minimumObservedMm": 0.29999999999997407,
+          "numericResolutionEstimateMm": 4.786050703842193e-5,
+          "witness": {
+            "sourceFaceId": 17,
+            "hitFaceIds": [9],
+            "pointMm": [
+              98.19418460383466, -293.67577716722775, 201.13034546576247
+            ],
+            "direction": [
+              -0.2077928619594978, 0.06764322327544182, -0.9758311948608682
+            ],
+            "hitPointMm": [
+              98.13184674524682, -293.6554842002451, 200.83759610730425
+            ],
+            "normalDotRange": [-1.0, -1.0]
+          },
+          "normalDotMax": -0.5,
+          "acceptedProbeCount": 140,
+          "excludedProbeCount": 0,
+          "rawMinimumObservedMm": 0.29999999999997407,
+          "rawWitness": {
+            "sourceFaceId": 17,
+            "hitFaceIds": [9],
+            "pointMm": [
+              98.19418460383466, -293.67577716722775, 201.13034546576247
+            ],
+            "direction": [
+              -0.2077928619594978, 0.06764322327544182, -0.9758311948608682
+            ],
+            "hitPointMm": [
+              98.13184674524682, -293.6554842002451, 200.83759610730425
+            ],
+            "normalDotRange": [-1.0, -1.0]
+          },
+          "excludedObservation": null
+        },
+        "comparison": {
+          "p01OnlyVerdict": "PASS",
+          "proposedWallVerdict": "FAIL",
+          "combinedObservedMm": 0.29999999999997407,
+          "failBelowMm": 0.4,
+          "materialWarnBelowMm": 0.6,
+          "newFail": true,
+          "newWarn": false,
+          "conflictsWithOverallPassLabel": false,
+          "thinWallReferenceMatched": null,
+          "meaning": "Proposed wall-only rule simulation; not whole DFM or approval",
+          "candidateWallVerdict": "FAIL",
+          "unfilteredWallVerdict": "FAIL",
+          "requiresReview": false,
+          "reviewReason": null
+        }
+      },
+      {
+        "case": "rotated-unsampled-thin-step",
+        "subdivision": 1,
+        "p01Mm": 0.9999999999999758,
+        "local": {
+          "state": "PROBED",
+          "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+          "measuredTarget": "ORIGINAL",
+          "faceIdSpace": "SELECTED_NORMALIZED_MM_MESH",
+          "reasonCode": null,
+          "allFaceProbesCompleted": true,
+          "globalCoverageVerified": false,
+          "faceCount": 80,
+          "probeCount": 560,
+          "minimumObservedMm": 0.2999999999999667,
+          "numericResolutionEstimateMm": 4.786050703842193e-5,
+          "witness": {
+            "sourceFaceId": 69,
+            "hitFaceIds": [37],
+            "pointMm": [
+              97.7273805804224, -292.0895733160666, 201.3396997950147
+            ],
+            "direction": [
+              -0.20779286193710972, 0.06764322328260068, -0.9758311948651393
+            ],
+            "hitPointMm": [
+              97.66504272184127, -292.06928034908185, 201.0469504365552
+            ],
+            "normalDotRange": [-0.9999999999999998, -0.9999999999999998]
+          },
+          "normalDotMax": -0.5,
+          "acceptedProbeCount": 560,
+          "excludedProbeCount": 0,
+          "rawMinimumObservedMm": 0.2999999999999667,
+          "rawWitness": {
+            "sourceFaceId": 69,
+            "hitFaceIds": [37],
+            "pointMm": [
+              97.7273805804224, -292.0895733160666, 201.3396997950147
+            ],
+            "direction": [
+              -0.20779286193710972, 0.06764322328260068, -0.9758311948651393
+            ],
+            "hitPointMm": [
+              97.66504272184127, -292.06928034908185, 201.0469504365552
+            ],
+            "normalDotRange": [-0.9999999999999998, -0.9999999999999998]
+          },
+          "excludedObservation": null
+        },
+        "comparison": {
+          "p01OnlyVerdict": "PASS",
+          "proposedWallVerdict": "FAIL",
+          "combinedObservedMm": 0.2999999999999667,
+          "failBelowMm": 0.4,
+          "materialWarnBelowMm": 0.6,
+          "newFail": true,
+          "newWarn": false,
+          "conflictsWithOverallPassLabel": false,
+          "thinWallReferenceMatched": null,
+          "meaning": "Proposed wall-only rule simulation; not whole DFM or approval",
+          "candidateWallVerdict": "FAIL",
+          "unfilteredWallVerdict": "FAIL",
+          "requiresReview": false,
+          "reviewReason": null
+        }
+      }
+    ],
+    "manufacturingTruthAssigned": false
+  },
+  "capacity": {
+    "planned": 3,
+    "executed": 3,
+    "passed": 3,
+    "results": [
+      {
+        "scope": "Actual inspection + P01 + local calls, no BE child/PubSub/DB",
+        "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.36",
+        "analyzerVersion": "wall-0.3.0",
+        "settings": {
+          "sample_count": 4096,
+          "seed": 0,
+          "max_numeric_error_mm": 0.001,
+          "local_max_faces": 20000,
+          "local_timeout_seconds": 30.0,
+          "local_normal_dot_max": -0.5
+        },
+        "fixture": "torus",
+        "triangleCount": 20000,
+        "geometrySha256": "d92328693935093a9bce63c369e1ba05806df22095fa6b9bb258e046191c2886",
+        "diagnosticsComplete": true,
+        "diagnosisSeconds": 2.9103456779994303,
+        "p01Seconds": 0.03347245500481222,
+        "localSeconds": 0.26719755699741654,
+        "totalSeconds": 3.211015690001659,
+        "p01State": "MEASURED",
+        "p01Mm": 3.9960554018374297,
+        "local": {
+          "state": "PROBED",
+          "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+          "measuredTarget": "ORIGINAL",
+          "faceIdSpace": "SELECTED_NORMALIZED_MM_MESH",
+          "reasonCode": null,
+          "allFaceProbesCompleted": true,
+          "globalCoverageVerified": false,
+          "faceCount": 20000,
+          "probeCount": 140000,
+          "minimumObservedMm": 3.996055401837427,
+          "numericResolutionEstimateMm": 4.57763671875e-5,
+          "witness": {
+            "sourceFaceId": 698,
+            "hitFaceIds": [799],
+            "pointMm": [
+              7.856496472863999, 1.524288576583962, 0.11930198710569492
+            ],
+            "direction": [
+              0.975435680697792, 0.21803570699876537, -0.031395275045526215
+            ],
+            "hitPointMm": [
+              11.754391493861378, 2.3955713413298207, -0.006155271332151879
+            ],
+            "normalDotRange": [-1.0000000000000004, -1.0000000000000004]
+          },
+          "normalDotMax": -0.5,
+          "acceptedProbeCount": 140000,
+          "excludedProbeCount": 0,
+          "rawMinimumObservedMm": 3.996055401837427,
+          "rawWitness": {
+            "sourceFaceId": 698,
+            "hitFaceIds": [799],
+            "pointMm": [
+              7.856496472863999, 1.524288576583962, 0.11930198710569492
+            ],
+            "direction": [
+              0.975435680697792, 0.21803570699876537, -0.031395275045526215
+            ],
+            "hitPointMm": [
+              11.754391493861378, 2.3955713413298207, -0.006155271332151879
+            ],
+            "normalDotRange": [-1.0000000000000004, -1.0000000000000004]
+          },
+          "excludedObservation": null
+        },
+        "partialResult": true,
+        "quoteReady": false
+      },
+      {
+        "scope": "Actual inspection + P01 + local calls, no BE child/PubSub/DB",
+        "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.36",
+        "analyzerVersion": "wall-0.3.0",
+        "settings": {
+          "sample_count": 4096,
+          "seed": 0,
+          "max_numeric_error_mm": 0.001,
+          "local_max_faces": 20000,
+          "local_timeout_seconds": 30.0,
+          "local_normal_dot_max": -0.5
+        },
+        "fixture": "torus",
+        "triangleCount": 20000,
+        "geometrySha256": "d92328693935093a9bce63c369e1ba05806df22095fa6b9bb258e046191c2886",
+        "diagnosticsComplete": true,
+        "diagnosisSeconds": 0.6959826170059387,
+        "p01Seconds": 0.016560695999942254,
+        "localSeconds": 0.28515259500272805,
+        "totalSeconds": 0.997695908008609,
+        "p01State": "MEASURED",
+        "p01Mm": 3.9960554018374297,
+        "local": {
+          "state": "PROBED",
+          "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+          "measuredTarget": "ORIGINAL",
+          "faceIdSpace": "SELECTED_NORMALIZED_MM_MESH",
+          "reasonCode": null,
+          "allFaceProbesCompleted": true,
+          "globalCoverageVerified": false,
+          "faceCount": 20000,
+          "probeCount": 140000,
+          "minimumObservedMm": 3.996055401837427,
+          "numericResolutionEstimateMm": 4.57763671875e-5,
+          "witness": {
+            "sourceFaceId": 698,
+            "hitFaceIds": [799],
+            "pointMm": [
+              7.856496472863999, 1.524288576583962, 0.11930198710569492
+            ],
+            "direction": [
+              0.975435680697792, 0.21803570699876537, -0.031395275045526215
+            ],
+            "hitPointMm": [
+              11.754391493861378, 2.3955713413298207, -0.006155271332151879
+            ],
+            "normalDotRange": [-1.0000000000000004, -1.0000000000000004]
+          },
+          "normalDotMax": -0.5,
+          "acceptedProbeCount": 140000,
+          "excludedProbeCount": 0,
+          "rawMinimumObservedMm": 3.996055401837427,
+          "rawWitness": {
+            "sourceFaceId": 698,
+            "hitFaceIds": [799],
+            "pointMm": [
+              7.856496472863999, 1.524288576583962, 0.11930198710569492
+            ],
+            "direction": [
+              0.975435680697792, 0.21803570699876537, -0.031395275045526215
+            ],
+            "hitPointMm": [
+              11.754391493861378, 2.3955713413298207, -0.006155271332151879
+            ],
+            "normalDotRange": [-1.0000000000000004, -1.0000000000000004]
+          },
+          "excludedObservation": null
+        },
+        "partialResult": true,
+        "quoteReady": false
+      },
+      {
+        "scope": "Actual inspection + P01 + local calls, no BE child/PubSub/DB",
+        "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.36",
+        "analyzerVersion": "wall-0.3.0",
+        "settings": {
+          "sample_count": 4096,
+          "seed": 0,
+          "max_numeric_error_mm": 0.001,
+          "local_max_faces": 20000,
+          "local_timeout_seconds": 30.0,
+          "local_normal_dot_max": -0.5
+        },
+        "fixture": "torus",
+        "triangleCount": 20000,
+        "geometrySha256": "d92328693935093a9bce63c369e1ba05806df22095fa6b9bb258e046191c2886",
+        "diagnosticsComplete": true,
+        "diagnosisSeconds": 0.6738373340049293,
+        "p01Seconds": 0.015651519999664742,
+        "localSeconds": 0.24557507399731549,
+        "totalSeconds": 0.9350639280019095,
+        "p01State": "MEASURED",
+        "p01Mm": 3.9960554018374297,
+        "local": {
+          "state": "PROBED",
+          "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+          "measuredTarget": "ORIGINAL",
+          "faceIdSpace": "SELECTED_NORMALIZED_MM_MESH",
+          "reasonCode": null,
+          "allFaceProbesCompleted": true,
+          "globalCoverageVerified": false,
+          "faceCount": 20000,
+          "probeCount": 140000,
+          "minimumObservedMm": 3.996055401837427,
+          "numericResolutionEstimateMm": 4.57763671875e-5,
+          "witness": {
+            "sourceFaceId": 698,
+            "hitFaceIds": [799],
+            "pointMm": [
+              7.856496472863999, 1.524288576583962, 0.11930198710569492
+            ],
+            "direction": [
+              0.975435680697792, 0.21803570699876537, -0.031395275045526215
+            ],
+            "hitPointMm": [
+              11.754391493861378, 2.3955713413298207, -0.006155271332151879
+            ],
+            "normalDotRange": [-1.0000000000000004, -1.0000000000000004]
+          },
+          "normalDotMax": -0.5,
+          "acceptedProbeCount": 140000,
+          "excludedProbeCount": 0,
+          "rawMinimumObservedMm": 3.996055401837427,
+          "rawWitness": {
+            "sourceFaceId": 698,
+            "hitFaceIds": [799],
+            "pointMm": [
+              7.856496472863999, 1.524288576583962, 0.11930198710569492
+            ],
+            "direction": [
+              0.975435680697792, 0.21803570699876537, -0.031395275045526215
+            ],
+            "hitPointMm": [
+              11.754391493861378, 2.3955713413298207, -0.006155271332151879
+            ],
+            "normalDotRange": [-1.0000000000000004, -1.0000000000000004]
+          },
+          "excludedObservation": null
+        },
+        "partialResult": true,
+        "quoteReady": false
+      }
+    ],
+    "cgroup": {
+      "memory.peak": "312918016",
+      "memory.max": "2147483648",
+      "memory.swap.max": "0",
+      "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+      "cpu.max": "200000 100000"
+    },
+    "sourceHashes": {
+      "__init__.py": "57e260c0fa5a7e094e32b29d502f9fce5e178ea8c131b50ff5f6791421622c75",
+      "__main__.py": "18914491036a137288d1d9d9d2fbcc68cc31a05f1641dd79aa2212f5f1be0355",
+      "dataset_evaluation.py": "124d5616897cd37f9299d75be4370111dc7a62e150c662e23b7739a2d9479703",
+      "exact_intersections.py": "a2fd171265c317e7c38fc0aa15dee3c8ad15040fb05ff9615547c05f4dff0746",
+      "inspect_cli.py": "100fecc59012e839334341596d9cee075afe357b5094b332ad56a87f6941e1b8",
+      "inspection.py": "05631ca5af7201d252c903b722b351a2ec93a68d66a15a786da942adb624407a",
+      "inspection_settings.py": "861895609f8fb3a3178ded92d5c6ed8fa4a1bed68e2482cf43776bb466c4b630",
+      "local_wall.py": "c900fbc93e8f193e9e3d4bbbb017a7daf754b62f7ed16f69757681053644d1c1",
+      "measurement.py": "0bcf3c65b01a73b57a923188e9c6694cdacfb1fbe65dbc811018f6d007113673",
+      "mesh_diagnostics.py": "6f3998fa9a3e9d9a0d363a0f25564395d93b094920b1c6ee1cf98525107a968c",
+      "mesh_repair.py": "04c1bb9802a26f71c78dc26c6b6385bb643888f73e069e71797b017a46efe589",
+      "obj_polygons.py": "3c10e781188711c6a7cab205f11cc7858e369e3f3511a9b2f1d01de44d961f1b",
+      "orientations.py": "c5b55b4f6da8c37f93c5af3c8511e43b239933f1344e97a97d4d3b0debde0187",
+      "output_files.py": "bebb910fda10197220f66cc3675f4b4248edb779cacde2908638e43e8c2c64c8",
+      "shared_filters.py": "153f8021a8fd78dae77406fd6eca7d9690129bad80306aca40c747a6c2e0c7c3",
+      "shared_intersections.py": "2d26e0466a6d78b6e517572b555a74075ce7337e063b2f21b07cb20ccbd45b02",
+      "spatial_intersections.py": "77232071abf7f6661184f01c972391d4a71d4be049d4d07a63ba272bf84f5569",
+      "surface_samples.py": "515ce4fbddebbcb2a35fec892d72decf1a76042e13b1f264d902f7bdb01fc31c",
+      "wall_analysis.py": "ce82d1eb451e86330a4fdec3bc73baf894851705989e6b75c603304dde37dccd",
+      "wall_cli.py": "3805f4c989ffbc69adcc82069e713811302f2b3bbc93b43be7888732ceeded8e",
+      "wall_hit_evidence.py": "83fd494a6cafb32e3560ea9e65d534cfa3900c2087edcaede0849dd976bb25ce",
+      "wall_rays.py": "09f2c84ad7a2ad05302ac97168dffbf3d29c8f0a774bf76f4d7d697e896e1a48",
+      "wall_settings.py": "7181e2bd47a16e1c01deb64e3a45d51c1ddcd71f2549e48c8c50a684d741b8db",
+      "wall_thickness.py": "cb30ece74adfbf41aae5be8cfa45cdf7c5e8640f9b92e045c7166a33893d78d7"
+    },
+    "limits": "One repeated geometry, not worst-case, cloud or whole-service latency"
+  },
+  "localChecks": [
+    "ruff check",
+    "ruff format --check",
+    "C901 modified runtime/reference modules",
+    "compileall",
+    "pip check",
+    "git diff --check"
+  ],
+  "backendChanged": false,
+  "infraChanged": false,
+  "productionWorkerChanged": false,
+  "beReviewRuleImplemented": false,
+  "beRuleReferenceImplemented": true,
+  "limitations": [
+    "Provisional team method, not certified manufacturing standard",
+    "BE v2 and 112 mapping pending; MR P1 not resolved",
+    "No cloud/PubSub/PostgreSQL integration this turn",
+    "Capacity 20k torus only; not all geometries or whole-service SLA",
+    "Sonar server Quality Gate unverified, no MCP call this turn"
+  ]
+}
