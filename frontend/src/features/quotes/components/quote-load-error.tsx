@@ -27,7 +27,7 @@ export function QuoteLoadError({
   const toLogin = notFound && guest;
 
   useEffect(() => {
-    if (toLogin) router.replace(loginHref(pathname));
+    if (toLogin) router.replace(loginHref(pathname, 'view'));
   }, [toLogin, pathname, router]);
 
   // 로그인으로 옮겨 가는 동안 "찾을 수 없어요"가 잠깐 보이지 않게

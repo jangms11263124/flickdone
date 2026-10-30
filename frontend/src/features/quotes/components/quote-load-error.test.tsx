@@ -39,10 +39,10 @@ function renderAs(
 }
 
 describe('QuoteLoadError', () => {
-  it('비회원이 못 찾은 견적은 로그인으로 바로 보낸다(이유 없이 → 견적 보기 안내)', () => {
+  it('비회원이 못 찾은 견적은 로그인으로 바로 보낸다(이유: 견적 보기)', () => {
     renderAs({ status: 'guest', user: null }, true);
     expect(router.replace).toHaveBeenCalledWith(
-      '/login?next=%2Fquotes%2FQ-1%2Fedit',
+      '/login?next=%2Fquotes%2FQ-1%2Fedit&reason=view',
     );
     expect(screen.queryByRole('alert')).toBeNull();
   });

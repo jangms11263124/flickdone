@@ -8,8 +8,16 @@ export function homePathFor(role: UserRole): string {
   return role === 'CUSTOMER' ? '/quote/new' : '/ops/reviews';
 }
 
-/** 주소만으로 알 수 없는 로그인 이유. review: 비회원이 받은 견적이 운영자 검토 대상 (docs/api.md 5장 finalize) */
-export type LoginReason = 'review';
+/**
+ * 주소만으로 알 수 없는 로그인 이유. 견적 화면(02 · 05)은 비회원도 보므로 주소로는 왜 로그인하는지 모른다.
+ * review: 비회원이 받은 견적이 운영자 검토 대상 (docs/api.md 5장 finalize)
+ * view: 비회원 세션에 없는 견적(메일 링크 · 다른 기기)이라 로그인해야 보인다
+ */
+export type LoginReason = 'review' | 'view';
+
+export function isLoginReason(value: string | null): value is LoginReason {
+  return value === 'review' || value === 'view';
+}
 
 /**
  * 로그인 후 돌아올 주소를 붙인 로그인 주소 (`/login?next=/orders`). next가 없으면 `/login`.

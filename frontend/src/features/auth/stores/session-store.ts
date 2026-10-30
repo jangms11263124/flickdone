@@ -19,7 +19,29 @@ export const useSessionStore = create<SessionState>(() => ({
 
 function endLocalSession(): void {
   setAccessToken(null);
+  // 다음에 이 탭에서 로그인하는 사람에게 앞 사람의 비회원 견적을 옮기지 않게
+  setPendingClaim(null);
   useSessionStore.setState({ status: 'guest', user: null });
+}
+
+// 로그인 직후 가져오기가 연결 · 서버 오류로 끝났을 때 새로고침 뒤 다시 가져올 견적 번호 (이 탭에만)
+const PENDING_CLAIM_KEY = 'flickdone:pending-claim';
+
+function pendingClaim(): string | null {
+  try {
+    return globalThis.sessionStorage.getItem(PENDING_CLAIM_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function setPendingClaim(quoteNo: string | null): void {
+  try {
+    if (quoteNo) globalThis.sessionStorage.setItem(PENDING_CLAIM_KEY, quoteNo);
+    else globalThis.sessionStorage.removeItem(PENDING_CLAIM_KEY);
+  } catch {
+    // 저장소를 못 쓰면(사생활 보호 모드 등) 새로고침 뒤 다시 가져오기만 빠진다
+  }
 }
 
 // 쓰는 도중 refresh가 401로 거절되면(다른 기기 로그아웃·토큰 폐기) 비회원으로
@@ -34,16 +56,33 @@ authChannel?.addEventListener('message', (event: MessageEvent) => {
 });
 
 let restoring: Promise<void> | null = null;
+// 앱을 연 뒤 복원에서 남은 견적 가져오기가 실패한 횟수. 이만큼 실패하면 가져오기를 포기하고 로그인한다
+let restoreClaimFailures = 0;
+const RESTORE_CLAIM_TRIES = 3;
 
 /**
  * 앱을 열 때 refresh 쿠키로 로그인 상태를 되살린다. 여러 번 불려도 한 번만 실행.
  * 401이면 비회원, 네트워크·서버 오류면 loading으로 두고 오류를 던진다(부르는 쪽이 다시 시도).
+ * 로그인 직후 가져오지 못한 견적이 이 탭에 남아 있으면 로그인 상태로 바꾸기 전에 먼저 가져온다.
+ * 로그인 화면은 로그인 상태가 되자마자 그 견적으로 옮겨 가므로, 가져오기가 끝나기 전에는 로그인 상태로 두지 않는다.
+ * 가져오기만 계속 실패하면(서버 오류) 이 탭이 빈 화면에 머물지 않게 몇 번 뒤 포기하고 로그인한다
  */
 export function restoreSession(): Promise<void> {
   restoring ??= (async () => {
     const token = await refreshAccessToken(); // 401이면 null
-    if (token) await loadUser();
-    else endLocalSession();
+    if (!token) {
+      endLocalSession();
+      return;
+    }
+    try {
+      await claimQuote(pendingClaim());
+    } catch (error) {
+      restoreClaimFailures += 1;
+      if (restoreClaimFailures < RESTORE_CLAIM_TRIES) throw error;
+      // 그 견적은 비회원 세션에 남는다. 회원으로 열면 "찾을 수 없어요"가 보인다
+      setPendingClaim(null);
+    }
+    await loadUser();
   })().catch((error: unknown) => {
     restoring = null;
     throw error;
@@ -52,19 +91,30 @@ export function restoreSession(): Promise<void> {
 }
 
 /**
- * 가져올 것이 없으면(404 남의 견적 · 409 세션 없음 · 403 운영자 계정 등 4xx) 그냥 로그인한다.
- * 연결 · 서버 오류는 던져서 로그인을 다시 하게 한다. 넘어가면 돌아간 견적 화면이 회원 요청으로 404가 된다
+ * 비회원으로 만든 견적을 방금 로그인한 계정으로 가져온다 (docs/api.md 2장 가져오기).
+ * 가져올 것이 없으면(404 남의 견적 · 409 세션 없음 · 403 운영자 계정 등 4xx) 넘어간다.
+ * 연결 · 서버 오류면 견적 번호를 남겨 두고 던진다. 넘어가면 돌아간 견적 화면이 회원 요청으로 404가 된다.
+ * 이미 옮겨졌는데 응답만 잃었으면 서버가 다시 200을 준다(같은 요청 재시도)
  */
-function skipNothingToClaim(error: unknown): void {
-  if (isApiError(error) && error.status >= 400 && error.status < 500) return;
-  throw error;
+async function claimQuote(quoteNo: string | null): Promise<void> {
+  if (!quoteNo) return;
+  try {
+    await claimGuestQuote(quoteNo);
+  } catch (error) {
+    if (!(isApiError(error) && error.status >= 400 && error.status < 500)) {
+      throw error;
+    }
+  }
+  setPendingClaim(null);
 }
 
 /**
  * 로그인·가입 응답의 accessToken으로 세션을 시작한다. 끝나면 status가 authenticated이고,
  * 바로 뒤 GET /me가 401이면 guest로 끝난다(오류는 던지지 않음). 네트워크·서버 오류는 토큰을 지우고 던진다.
- * claimQuoteNo가 있으면 비회원으로 만들던 그 견적을 먼저 계정으로 가져온다(docs/api.md 2장 가져오기).
- * 로그인 상태가 되면 곧바로 그 견적 화면으로 옮겨 가 읽으므로 상태를 바꾸기 전에 끝낸다
+ * claimQuoteNo가 있으면 비회원으로 만들던 그 견적을 먼저 계정으로 가져온다(claimQuote).
+ * 로그인 상태가 되면 곧바로 그 견적 화면으로 옮겨 가 읽으므로 상태를 바꾸기 전에 끝낸다.
+ * 가져오기가 연결 · 서버 오류면 로그인을 끝내지 않고 던진다. 서버는 이미 refresh 쿠키를 내렸으므로
+ * 새로고침하면 restoreSession이 남겨 둔 견적을 다시 가져온 뒤 로그인 상태로 바꾼다
  */
 export async function startSession(
   accessToken: string,
@@ -73,10 +123,10 @@ export async function startSession(
   setAccessToken(accessToken);
   // 가져오기로 비회원 세션이 닫힐 수 있어, 로그아웃 뒤 비회원 요청은 세션부터 다시 연다
   resetGuestSession();
+  // 이번 로그인이 가져올 견적만 남긴다(없으면 앞에 남은 것도 지운다)
+  setPendingClaim(claimQuoteNo ?? null);
   try {
-    if (claimQuoteNo) {
-      await claimGuestQuote(claimQuoteNo).catch(skipNothingToClaim);
-    }
+    await claimQuote(claimQuoteNo ?? null);
     await loadUser();
   } catch (error) {
     // 화면은 로그인 전인데 토큰만 남아 요청이 로그인한 사람으로 나가지 않게
