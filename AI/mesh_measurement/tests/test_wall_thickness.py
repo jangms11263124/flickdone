@@ -115,8 +115,10 @@ class WallThicknessTests(unittest.TestCase):
         mesh = trimesh.creation.annulus(r_min=4, r_max=5, height=30, sections=64)
         result = inspect_wall_geometry(mesh, "MM")
         expected = np.cos(np.pi / 64)
-        self.assertAlmostEqual(result["wallThicknessP01Mm"], expected, delta=1e-10)
-        self.assertGreater(abs(result["wallThicknessP01Mm"] - 1.0), 0.001)
+        raw = result["wallThicknessMeasurement"]["unroundedValueMm"]
+        self.assertAlmostEqual(raw, expected, delta=1e-10)
+        self.assertGreater(abs(raw - 1.0), 0.001)
+        self.assertEqual(result["wallThicknessP01Mm"], 0.999)
 
     def test_adjacent_face_is_refined_without_relaxing_barycentric_bounds(self):
         mesh = trimesh.creation.box(extents=(20, 30, 0.5))

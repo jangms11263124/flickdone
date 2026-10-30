@@ -174,7 +174,7 @@ class LocalWallTests(unittest.TestCase):
             with self.subTest(settings=settings), self.assertRaises(ValueError):
                 WallSettings(**settings)
         base = WallSettings()
-        self.assertEqual(WALL_VERSION, "wall-0.4.0")
+        self.assertEqual(WALL_VERSION, "wall-0.4.1")
         self.assertNotEqual(
             wall_settings_hash("inspection", base),
             wall_settings_hash("inspection", replace(base, local_max_faces=1)),

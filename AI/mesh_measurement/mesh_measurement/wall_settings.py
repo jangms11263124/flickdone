@@ -5,7 +5,7 @@ import hashlib
 import json
 import math
 
-WALL_VERSION = "wall-0.4.0"
+WALL_VERSION = "wall-0.4.1"
 WALL_METHOD = "area-stratified-inward-normal-ray-f64-refinement-v1"
 LOCAL_WALL_METHOD = "all-faces-seven-opposing-refined-targets-provisional-v2"
 LOCAL_PROBE_WEIGHTS = (
@@ -32,6 +32,7 @@ class WallSettings:
     local_timeout_seconds: float = 30.0
     local_normal_dot_max: float = -0.5
     local_batch_faces: int = 2048
+    report_resolution_mm: float = 0.001
 
     def __post_init__(self):
         if (
@@ -66,6 +67,10 @@ class WallSettings:
             or not 0 < self.max_numeric_error_mm <= 0.01
         ):
             raise ValueError("Numeric error limit must be in (0,0.01] mm")
+        if self.report_resolution_mm != 0.001:
+            raise ValueError(
+                "Report resolution is fixed at 0.001 mm (P2 boundary policy)"
+            )
 
 
 def wall_settings_hash(inspection_hash, settings):
