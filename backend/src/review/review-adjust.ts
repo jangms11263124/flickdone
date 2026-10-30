@@ -29,7 +29,7 @@ export function adjustedItems(
     new Set(numbers).size !== numbers.length ||
     numbers.some((n) => !items.some((i) => i.itemNo === n))
   )
-    throw invalid('이 견적의 품목을 중복 없이 지정해 주세요');
+    throw invalid('이 견적의 품목을 중복 없이 지정해주세요');
   return items.map((item) => {
     const options = adjust.find((a) => a.itemNo === item.itemNo)?.options;
     if (options)
@@ -41,7 +41,7 @@ export function adjustedItems(
         requestedFinishText: null,
       };
     if (item.requestedMaterialText?.trim() || item.requestedFinishText?.trim())
-      throw invalid('요청 원문이 있는 품목은 옵션을 정해 주세요', item.itemNo);
+      throw invalid('요청 원문이 있는 품목은 옵션을 정해주세요', item.itemNo);
     return item;
   });
 }
@@ -70,7 +70,7 @@ export function manualPrices(
       a.orientation === undefined
     )
       throw invalid(
-        '계산하지 못한 품목은 옵션·단가·납기·출력 방향을 모두 정해 주세요',
+        '계산하지 못한 품목은 옵션·단가·납기·출력 방향을 모두 정해주세요',
         item.itemNo,
       );
     const output =
