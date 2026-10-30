@@ -21,27 +21,43 @@ function endLocalSession(): void {
   setAccessToken(null);
   // 다음에 이 탭에서 로그인하는 사람에게 앞 사람의 비회원 견적을 옮기지 않게
   setPendingClaim(null);
+  setFailedClaim(null);
   useSessionStore.setState({ status: 'guest', user: null });
 }
 
-// 로그인 직후 가져오기가 연결 · 서버 오류로 끝났을 때 새로고침 뒤 다시 가져올 견적 번호 (이 탭에만)
+// 가져오기 견적 번호는 이 탭에만 둔다(새로고침해도 남고 탭을 닫으면 사라짐).
+// 저장소를 못 쓰면(사생활 보호 모드 등) 없는 것으로 보고, 새로고침 뒤 다시 가져오기만 빠진다
+// - 남은 것: 로그인 직후 가져오기가 연결 · 서버 오류로 끝나 새로고침 뒤 다시 가져올 견적
+// - 포기한 것: 복원에서 몇 번 실패해 포기한 견적. 그 견적 화면이 "다시 가져오기"를 보인다
 const PENDING_CLAIM_KEY = 'flickdone:pending-claim';
+const FAILED_CLAIM_KEY = 'flickdone:failed-claim';
 
-function pendingClaim(): string | null {
+function readTab(key: string): string | null {
   try {
-    return globalThis.sessionStorage.getItem(PENDING_CLAIM_KEY);
+    return globalThis.sessionStorage.getItem(key);
   } catch {
     return null;
   }
 }
 
-function setPendingClaim(quoteNo: string | null): void {
+function writeTab(key: string, quoteNo: string | null): void {
   try {
-    if (quoteNo) globalThis.sessionStorage.setItem(PENDING_CLAIM_KEY, quoteNo);
-    else globalThis.sessionStorage.removeItem(PENDING_CLAIM_KEY);
+    if (quoteNo) globalThis.sessionStorage.setItem(key, quoteNo);
+    else globalThis.sessionStorage.removeItem(key);
   } catch {
-    // 저장소를 못 쓰면(사생활 보호 모드 등) 새로고침 뒤 다시 가져오기만 빠진다
+    // 위 설명대로 없는 것으로 본다
   }
+}
+
+const pendingClaim = () => readTab(PENDING_CLAIM_KEY);
+const setPendingClaim = (quoteNo: string | null) =>
+  writeTab(PENDING_CLAIM_KEY, quoteNo);
+const setFailedClaim = (quoteNo: string | null) =>
+  writeTab(FAILED_CLAIM_KEY, quoteNo);
+
+/** 가져올 것이 없는 응답(404 남의 견적 · 409 세션 없음 · 403 운영자 계정 등 4xx) */
+function nothingToClaim(error: unknown): boolean {
+  return isApiError(error) && error.status >= 400 && error.status < 500;
 }
 
 // 쓰는 도중 refresh가 401로 거절되면(다른 기기 로그아웃·토큰 폐기) 비회원으로
@@ -74,13 +90,15 @@ export function restoreSession(): Promise<void> {
       endLocalSession();
       return;
     }
+    const quoteNo = pendingClaim();
     try {
-      await claimQuote(pendingClaim());
+      await claimQuote(quoteNo);
     } catch (error) {
       restoreClaimFailures += 1;
       if (restoreClaimFailures < RESTORE_CLAIM_TRIES) throw error;
-      // 그 견적은 비회원 세션에 남는다. 회원으로 열면 "찾을 수 없어요"가 보인다
+      // 포기한다. 그 견적은 비회원 세션에 남고, 회원으로 열면 그 화면이 "다시 가져오기"를 보인다
       setPendingClaim(null);
+      setFailedClaim(quoteNo);
     }
     await loadUser();
   })().catch((error: unknown) => {
@@ -101,11 +119,31 @@ async function claimQuote(quoteNo: string | null): Promise<void> {
   try {
     await claimGuestQuote(quoteNo);
   } catch (error) {
-    if (!(isApiError(error) && error.status >= 400 && error.status < 500)) {
-      throw error;
-    }
+    if (!nothingToClaim(error)) throw error;
   }
   setPendingClaim(null);
+}
+
+/** 복원에서 가져오기를 포기한 견적 번호(이 탭). 없으면 null */
+export function failedClaimQuoteNo(): string | null {
+  return readTab(FAILED_CLAIM_KEY);
+}
+
+/**
+ * 포기했던 견적을 고객이 직접 다시 가져온다(견적 화면의 "다시 가져오기").
+ * 옮겼으면 true, 가져올 것이 없으면(4xx: 비회원 세션이 끝남 등) false이고 둘 다 포기 기록을 지운다.
+ * 연결 · 서버 오류는 기록을 남긴 채 던진다(다시 누를 수 있게)
+ */
+export async function retryFailedClaim(quoteNo: string): Promise<boolean> {
+  try {
+    await claimGuestQuote(quoteNo);
+  } catch (error) {
+    if (!nothingToClaim(error)) throw error;
+    setFailedClaim(null);
+    return false;
+  }
+  setFailedClaim(null);
+  return true;
 }
 
 /**
@@ -123,8 +161,9 @@ export async function startSession(
   setAccessToken(accessToken);
   // 가져오기로 비회원 세션이 닫힐 수 있어, 로그아웃 뒤 비회원 요청은 세션부터 다시 연다
   resetGuestSession();
-  // 이번 로그인이 가져올 견적만 남긴다(없으면 앞에 남은 것도 지운다)
+  // 이번 로그인이 가져올 견적만 남긴다(없으면 앞에 남은 것도 지운다). 앞 로그인에서 포기한 기록도 지운다
   setPendingClaim(claimQuoteNo ?? null);
+  setFailedClaim(null);
   try {
     await claimQuote(claimQuoteNo ?? null);
     await loadUser();

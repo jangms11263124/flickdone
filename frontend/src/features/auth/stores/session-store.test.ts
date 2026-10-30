@@ -52,6 +52,7 @@ function stubTabStorage() {
 }
 
 const PENDING_CLAIM = 'flickdone:pending-claim';
+const FAILED_CLAIM = 'flickdone:failed-claim';
 
 describe('restoreSession', () => {
   it('refresh 401(비회원)이면 guest', async () => {
@@ -119,7 +120,7 @@ describe('restoreSession', () => {
       'POST /api/v1/guest-session/claim': () => apiError(500, 'INTERNAL_ERROR'),
       'GET /api/v1/me': () => json(200, me),
     });
-    const { restoreSession, status } = await load();
+    const { restoreSession, status, failedClaimQuoteNo } = await load();
 
     await expect(restoreSession()).rejects.toMatchObject({ status: 500 });
     await expect(restoreSession()).rejects.toMatchObject({ status: 500 });
@@ -128,6 +129,30 @@ describe('restoreSession', () => {
     expect(status()).toBe('authenticated');
     expect(tab.has(PENDING_CLAIM)).toBe(false);
     expect(countCalls(calls, 'POST /api/v1/guest-session/claim')).toBe(3);
+    // 포기한 견적은 기억해 두어 그 견적 화면이 "다시 가져오기"를 보이게 한다
+    expect(failedClaimQuoteNo()).toBe('Q-1');
+  });
+
+  it('포기한 견적을 직접 다시 가져오면 옮겼는지 알려 주고 기록을 지운다(연결 · 서버 오류면 남긴다)', async () => {
+    const tab = stubTabStorage();
+    tab.set(FAILED_CLAIM, 'Q-1');
+    let reply = () => apiError(503, 'INTERNAL_ERROR');
+    fakeBackend({ 'POST /api/v1/guest-session/claim': () => reply() });
+    const { retryFailedClaim, failedClaimQuoteNo } = await load();
+
+    await expect(retryFailedClaim('Q-1')).rejects.toMatchObject({
+      status: 503,
+    });
+    expect(failedClaimQuoteNo()).toBe('Q-1');
+
+    reply = () => json(200, { quoteNos: ['Q-1'] });
+    await expect(retryFailedClaim('Q-1')).resolves.toBe(true);
+    expect(failedClaimQuoteNo()).toBeNull();
+
+    tab.set(FAILED_CLAIM, 'Q-1');
+    reply = () => apiError(409, 'GUEST_SESSION_NOT_CLAIMABLE');
+    await expect(retryFailedClaim('Q-1')).resolves.toBe(false);
+    expect(failedClaimQuoteNo()).toBeNull();
   });
 
   it('로그인이 끝났으면(refresh 401) 남은 견적 번호를 지운다', async () => {
