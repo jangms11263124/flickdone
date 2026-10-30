@@ -16,6 +16,8 @@ export type QuotePatch = ApiRequestBody<'/quotes/{quoteNo}', 'patch'>;
 /** 견적 상세: DRAFT면 DraftQuote, 확정 뒤에는 revisionNo가 있는 견적서 (docs/quote-api-guide.md) */
 export type QuoteDetail = ApiResponse<'/quotes/{quoteNo}', 'get'>;
 export type FinalizedQuote = ApiResponse<'/quotes/{quoteNo}/finalize', 'post'>;
+/** 저장하지 않는 가격 미리보기. 검토 대상이면 reviewRequired · reviewItemNos · reviewNotice (docs/api.md 5장 estimate) */
+export type QuoteEstimate = ApiResponse<'/quotes/{quoteNo}/estimate', 'post'>;
 
 const quotePath = (quoteNo: string) => `/quotes/${encodeURIComponent(quoteNo)}`;
 
@@ -66,6 +68,18 @@ export function patchQuote(
   body: QuotePatch,
 ): Promise<DraftQuote> {
   return apiRequest<DraftQuote>(quotePath(quoteNo), { method: 'PATCH', body });
+}
+
+/** 저장된 옵션 그대로 미리보기. 빈 본문이면 저장된 옵션 전체로 계산한다 (POST /quotes/{quoteNo}/estimate) */
+export function estimateQuote(
+  quoteNo: string,
+  signal?: AbortSignal,
+): Promise<QuoteEstimate> {
+  return apiRequest<QuoteEstimate>(`${quotePath(quoteNo)}/estimate`, {
+    method: 'POST',
+    body: {},
+    signal,
+  });
 }
 
 /** 저장된 옵션으로 견적 받기 → QUOTED 또는 IN_REVIEW (POST /quotes/{quoteNo}/finalize) */

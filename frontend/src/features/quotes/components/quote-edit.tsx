@@ -2,14 +2,6 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
-import {
-  ArrowRight,
-  Box,
-  CircleCheck,
-  FileText,
-  TriangleAlert,
-  Upload,
-} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { UploadList } from '@/features/files/components/upload-list';
 import { useFileAnalyses } from '@/features/files/hooks/use-file-analyses';
@@ -27,6 +19,8 @@ import {
 } from '../api/catalog-api';
 import { MAX_QUOTE_ITEMS, type DraftQuoteItem } from '../api/quotes-api';
 import { useDraftQuote } from '../hooks/use-draft-quote';
+import { useFinalizeGate } from '../hooks/use-finalize-gate';
+import { useReviewPreview } from '../hooks/use-review-preview';
 import { copyableOptions } from '../utils/item-options';
 import { QuoteLoadError } from './quote-load-error';
 import {
@@ -36,6 +30,8 @@ import {
 } from '../utils/item-readiness';
 import { decodeQuoteNo } from '../utils/quote-route';
 import { FileTabs } from './file-tabs';
+import { FinalizeConfirm } from './finalize-confirm';
+import { FinalizeStatus } from './finalize-status';
 import { ItemConditions } from './item-conditions';
 
 const UNITS: { value: LengthUnit; label: string }[] = [
@@ -104,7 +100,15 @@ export function QuoteEdit() {
       });
     },
   });
-  const locked = draft.finalizing;
+  // 견적 받기를 누를 수 있게 되면(모든 파일 준비 · 저장과 올리기 끝) 운영자 확인이 필요한지 미리 본다
+  const review = useReviewPreview(
+    draft.quote,
+    entries.map((e) => e.readiness),
+    summary.allReady && !draft.saving && !uploads.busy,
+  );
+  // 검토 대상이면 견적 받기 전에 한 번 더 묻는다. 판정을 기다리는 동안에는 조건을 고치지 못하게 잠근다
+  const gate = useFinalizeGate(review, draft.finalize);
+  const locked = draft.finalizing || gate.checking;
   const addFiles = (files: File[]) => uploads.add(files, unit);
   const { dragging } = useWindowFileDrop(addFiles, !locked);
 
@@ -151,9 +155,8 @@ export function QuoteEdit() {
           <div className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-3">
             <h2
               id="preview-title"
-              className="flex items-center gap-2 text-label font-semibold text-muted-foreground"
+              className="text-label font-semibold text-muted-foreground"
             >
-              <Box className="size-4" aria-hidden="true" />
               미리보기
             </h2>
             <div className="ml-auto">
@@ -163,6 +166,7 @@ export function QuoteEdit() {
                 onSelect={setSelectedNo}
                 onAdd={() => fileInput.current?.click()}
                 addDisabled={locked || items.length >= MAX_QUOTE_ITEMS}
+                reviewItemNos={review.preview?.itemNos}
               />
             </div>
             <input
@@ -181,9 +185,8 @@ export function QuoteEdit() {
           {/* 3D 뷰어 자리: 치형 담당 컴포넌트(S15P31D110-48 · 56)를 여기에 끼운다 */}
           <div
             data-slot="model-viewer"
-            className="grid min-h-64 place-items-center gap-2 bg-canvas px-4 py-10 text-center md:min-h-80"
+            className="grid min-h-64 place-items-center bg-canvas px-4 py-10 text-center md:min-h-80"
           >
-            <Box className="size-10 text-muted-foreground" aria-hidden="true" />
             <p className="text-label text-muted-foreground">
               3D 미리보기는 준비 중이에요
             </p>
@@ -226,7 +229,6 @@ export function QuoteEdit() {
               aria-describedby="spec-pending"
               className="min-h-11"
             >
-              <FileText aria-hidden="true" />
               도면 · 사양서 첨부
             </Button>
             <span
@@ -260,12 +262,8 @@ export function QuoteEdit() {
           {draft.saveError && (
             <p
               role="alert"
-              className="flex items-start gap-1.5 rounded-card bg-danger-bg p-3 text-label text-danger"
+              className="rounded-card bg-danger-bg p-3 text-label text-danger"
             >
-              <TriangleAlert
-                className="mt-0.5 size-4 shrink-0"
-                aria-hidden="true"
-              />
               {draft.saveError}
             </p>
           )}
@@ -322,40 +320,23 @@ export function QuoteEdit() {
             </p>
           </div>
         )}
-        <p
-          role="status"
-          className={cn(
-            'flex items-start gap-1.5 text-label',
-            summary.allReady ? 'text-success' : 'text-warning',
-          )}
-        >
-          {summary.allReady ? (
-            <CircleCheck
-              className="mt-0.5 size-4 shrink-0"
-              aria-hidden="true"
-            />
-          ) : (
-            <TriangleAlert
-              className="mt-0.5 size-4 shrink-0"
-              aria-hidden="true"
-            />
-          )}
-          {summary.text}
-        </p>
+        <FinalizeStatus
+          summary={summary}
+          review={review.preview}
+          checkFailed={review.checkFailed}
+        />
         <div className="grid grid-cols-[auto_1fr] gap-2 lg:flex">
           <Button onClick={goNext} disabled={items.length < 2}>
             다음 파일
-            <ArrowRight aria-hidden="true" />
           </Button>
           <Button
             variant="primary"
-            onClick={draft.finalize}
+            onClick={gate.request}
             disabled={!summary.allReady || draft.saving || uploads.busy}
-            loading={draft.finalizing}
-            loadingText="견적 받는 중"
+            loading={draft.finalizing || gate.checking}
+            loadingText={gate.checking ? '확인하는 중' : '견적 받는 중'}
           >
             견적 받기
-            <ArrowRight aria-hidden="true" />
           </Button>
         </div>
         {draft.finalizeError && (
@@ -370,12 +351,15 @@ export function QuoteEdit() {
           aria-hidden="true"
           className="pointer-events-none fixed inset-4 z-20 grid place-items-center rounded-board border-2 border-dashed border-primary bg-background/80"
         >
-          <p className="flex items-center gap-2 text-title font-semibold">
-            <Upload className="size-5" aria-hidden="true" />
-            놓으면 파일이 추가돼요
-          </p>
+          <p className="text-title font-semibold">놓으면 파일이 추가돼요</p>
         </div>
       )}
+
+      <FinalizeConfirm
+        open={gate.confirmOpen}
+        onOpenChange={gate.setConfirmOpen}
+        onConfirm={gate.confirm}
+      />
     </div>
   );
 }

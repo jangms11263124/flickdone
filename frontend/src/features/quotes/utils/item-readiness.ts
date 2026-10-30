@@ -3,7 +3,8 @@ import type { FileAnalysis } from '@/features/files/api/files-api';
 import type { DraftQuoteItem } from '../api/quotes-api';
 
 /**
- * 파일(품목)마다 견적을 받을 준비가 됐는지 (docs/screens.md 5장 6번 "준비됨 · 재질 필요 · 분석 중 · 교체 필요").
+ * 파일(품목)마다 견적을 받을 준비가 됐는지 (docs/screens.md 5장 6번 "재질 필요 · 분석 중 · 교체 필요").
+ * 준비된 파일은 탭에 표시하지 않고, 고객이 할 일이나 기다릴 일이 있는 파일만 배지로 알린다
  * review: 분석이 실패했거나 수리하지 못한 파일. 견적은 받을 수 있고 운영자가 확인한다 (docs/api.md finalize 판정)
  * checkFailed: 분석 상태를 거듭 조회하지 못한 파일. 견적 받기에서 서버가 판정한다 (분석 중이면 QUOTE_NOT_READY)
  */
@@ -18,9 +19,9 @@ export type ItemReadiness =
 
 export const READINESS_LABEL: Record<
   ItemReadiness,
-  { text: string; tone: BadgeTone }
+  { text: string; tone: BadgeTone } | null
 > = {
-  ready: { text: '준비됨', tone: 'success' },
+  ready: null,
   review: { text: '운영자 확인', tone: 'info' },
   checkFailed: { text: '확인 실패', tone: 'warning' },
   needsMaterial: { text: '재질 필요', tone: 'warning' },

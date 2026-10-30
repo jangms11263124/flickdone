@@ -1,6 +1,5 @@
 'use client';
 
-import { Ellipsis, Plus } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -14,11 +13,14 @@ type FileTabsProps = {
   onAdd: () => void;
   /** 더 넣을 수 없을 때 (품목 상한 · 견적 받는 중) */
   addDisabled?: boolean;
+  /** 이대로 받으면 운영자 확인으로 가는 품목 (가격 미리보기 reviewItemNos) */
+  reviewItemNos?: ReadonlySet<number>;
 };
 
 /**
- * 올린 파일 탭. 탭마다 조건 준비 상태를 보이고(docs/screens.md 5장 6번),
- * 파일 빼기는 탭 메뉴(⋯)에 둔다(5장 8번). 품목 빼기 API가 생기기 전까지 메뉴는 누를 수 없다
+ * 올린 파일 탭. 준비되지 않은 탭에 할 일(재질 필요 · 분석 중 등)을 보인다(docs/screens.md 5장 6번).
+ * 검토 대상 품목은 06 검토 중 화면처럼 연한 경고색 바탕에 '검토 대상'을 쓴다.
+ * 파일 빼기는 품목 빼기 API가 생기면 선택한 탭 안에 ✕로 붙인다(5장 8번, 4장)
  */
 export function FileTabs({
   items,
@@ -26,48 +28,44 @@ export function FileTabs({
   onSelect,
   onAdd,
   addDisabled = false,
+  reviewItemNos,
 }: Readonly<FileTabsProps>) {
   return (
     <ul aria-label="올린 파일" className="flex flex-wrap items-center gap-1.5">
       {items.map(({ item, readiness }) => {
         const selected = item.itemNo === selectedNo;
-        const label = READINESS_LABEL[readiness];
+        const target = reviewItemNos?.has(item.itemNo) ?? false;
+        const label = target
+          ? ({ text: '검토 대상', tone: 'warning' } as const)
+          : READINESS_LABEL[readiness];
         return (
-          <li key={item.itemNo} className="flex items-center">
+          <li key={item.itemNo}>
             <button
               type="button"
               aria-current={selected || undefined}
               onClick={() => onSelect(item.itemNo)}
               className={cn(
-                'inline-flex min-h-11 max-w-64 items-center gap-2 rounded-l-button border border-r-0 border-input py-1 pr-2 pl-3.5 text-label transition-colors',
-                'hover:bg-secondary focus-visible:z-10',
+                'inline-flex min-h-11 max-w-64 items-center gap-2 rounded-button border border-input py-1 pl-3.5 text-label transition-colors',
+                'hover:bg-secondary',
+                label ? 'pr-2' : 'pr-3.5',
                 selected && 'border-primary bg-info-bg font-semibold',
+                target && 'bg-warning-bg hover:bg-warning-bg',
               )}
             >
               <span className="truncate" title={item.file.name}>
                 {item.file.name}
               </span>
-              <Badge tone={label.tone}>{label.text}</Badge>
-            </button>
-            <Button
-              variant="quiet"
-              size="icon"
-              disabled
-              title="파일 빼기는 준비 중이에요"
-              aria-label={`${item.file.name} 메뉴 (파일 빼기 준비 중)`}
-              className={cn(
-                'rounded-l-none rounded-r-button border-input disabled:border-input disabled:bg-transparent',
-                selected && 'border-primary disabled:border-primary',
+              {label && (
+                <Badge tone={label.tone} icon={null}>
+                  {label.text}
+                </Badge>
               )}
-            >
-              <Ellipsis aria-hidden="true" />
-            </Button>
+            </button>
           </li>
         );
       })}
       <li>
         <Button onClick={onAdd} disabled={addDisabled} className="min-h-11">
-          <Plus aria-hidden="true" />
           추가
         </Button>
       </li>
