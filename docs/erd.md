@@ -332,7 +332,7 @@ RAG 보정의 비교 대상.
 | `defect` | bool | |
 | `defect_type` | varchar | |
 | `reprinted` | bool | |
-| `features` | jsonb | 형상표에서 붙인 특징값 `bboxXMm`·`bboxYMm`·`bboxZMm`·`volumeMm3`·`surfaceAreaMm2`·`overhangRatio` (mm 단위, 키는 AI 특징 구성(-114)이 정해지면 맞춤) |
+| `features` | jsonb | 형상표에서 붙인 특징값 `bboxXMm`·`bboxYMm`·`bboxZMm`·`volumeMm3`·`surfaceAreaMm2`·`overhangRatio` (mm 단위, -114 임베딩과 같은 키. 오버행 정의가 바뀌면(-107) 다시 가져오고 임베딩 버전을 올림) |
 | `embedding` | vector | 특징 벡터 |
 | `embedding_version` | varchar | `embedding`을 만든 버전 |
 

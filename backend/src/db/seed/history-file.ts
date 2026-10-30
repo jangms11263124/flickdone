@@ -113,7 +113,10 @@ function readTable<C extends string>(
   });
 }
 
-/** shortcut: 특징 키·단위는 mesh_analyses 칸에 맞춘 임시안, -114가 특징 구성을 정하면 그에 맞춰 바꾸고 다시 가져온다 */
+/**
+ * 특징 키·단위(mesh_analyses 칸 이름, mm)는 -114 임베딩과 같은 기준이다.
+ * shortcut: overhangRatio 정의는 AI -107 리뷰에서 미확정, 바뀌면 다시 가져오고 임베딩 버전을 올린다
+ */
 function shapeFeatures(cell: (c: (typeof SHAPE_COLUMNS)[number]) => string) {
   const values = SHAPE_COLUMNS.slice(1).map(cell);
   if (!values.every((v) => DECIMAL.test(v))) return null;
