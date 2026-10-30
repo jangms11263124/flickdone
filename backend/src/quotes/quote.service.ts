@@ -38,6 +38,7 @@ import {
   quoteItems,
   type QuoteRow,
 } from './quote.repository';
+import { quotedPastExpiry } from './quote-expiry-rule';
 import {
   estimateSchema,
   finalizeSchema,
@@ -49,10 +50,10 @@ import { persistQuote } from './quote-persistence';
 import { readFinalizedQuote } from './quote-read';
 
 const PRICED = new Set<QuoteRow['status']>(['QUOTED', 'ACCEPTED', 'EXPIRED']);
-// 만료 작업(ERD 4.17)이 아직 돌지 않았어도 기한이 지난 QUOTED는 EXPIRED로 보여 준다 (isQuoteExpired와 같은 기준)
+// 만료 작업(ERD 4.17)이 아직 돌지 않았어도 기한이 지난 QUOTED는 EXPIRED로 보여 준다
 const LISTED_STATUS = sql<
   QuoteRow['status']
->`CASE WHEN ${s.quotes.status} = 'QUOTED' AND (${s.quotes.expiresAt} IS NULL OR ${s.quotes.expiresAt} <= now()) THEN 'EXPIRED'::quote_status ELSE ${s.quotes.status} END`;
+>`CASE WHEN ${quotedPastExpiry} THEN 'EXPIRED'::quote_status ELSE ${s.quotes.status} END`;
 const normalized = (text: string) =>
   text.normalize('NFKC').toLocaleLowerCase().replace(/\s+/g, '');
 
