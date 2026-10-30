@@ -51,7 +51,7 @@ describe('알림 메일 문구', () => {
     expect(cancelled?.text).not.toContain('환불');
     expect(cancelled?.text).not.toContain('사유'); // 취소 메일에는 사유를 넣지 않음
     const paidCancel = mail('ORDER_CANCELLED', { ...order, refund: true });
-    expect(paidCancel?.text).toContain('결제하신 금액은 환불해 드립니다.');
+    expect(paidCancel?.text).toContain('결제하신 금액은 환불해드립니다.');
   });
 
   it('추가 청구 안내: 청구액·부가세·합계·새 예상 납기', () => {
