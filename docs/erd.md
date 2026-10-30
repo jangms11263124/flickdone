@@ -332,9 +332,16 @@ RAG 보정의 비교 대상.
 | `defect` | bool | |
 | `defect_type` | varchar | |
 | `reprinted` | bool | |
-| `features` | jsonb | |
+| `features` | jsonb | 형상표에서 붙인 특징값 `bboxXMm`·`bboxYMm`·`bboxZMm`·`volumeMm3`·`surfaceAreaMm2`·`overhangRatio` (mm 단위, 키는 AI 특징 구성(-114)이 정해지면 맞춤) |
 | `embedding` | vector | 특징 벡터 |
 | `embedding_version` | varchar | `embedding`을 만든 버전 |
+
+**가져오기** (`db:import-history`, 더미 데이터 폴더의 `print_history_dummy.csv` + `shapes_metadata.csv`)
+- 분 → 초(정수로 반올림), ml → mm³(× 1000), 형상 특징은 `shape_id`로 형상표를 붙인다 (더미 데이터 README)
+- `history_no`가 같으면 바뀐 칸만 고친다. 다시 실행해도 중복되지 않는다. 특징값이 바뀐 행은 `embedding`·`embedding_version`을 지워 다시 만들게 한다
+- 파일에 없는 이력은 지우지 않는다 (`rag_matches`가 참조)
+- 잘못된 행이 하나라도 있으면 아무것도 넣지 않고 행 번호·칸을 알려 준다. 한 트랜잭션
+- 벡터는 만들지 않는다 (3.15 매일 복구·백필이 만든다). 임베딩 제공자가 없을 때 넣으면 그 재질 견적은 `RAG_UNAVAILABLE`로 검토로 간다
 
 ### 3.2 업로드 파일 고정 (`complete`)
 
@@ -609,12 +616,14 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 - 같은 재질 이력이 있는데 활성 버전 후보가 0건이면(이력 임베딩 누락) 보정계수 1.0 + `RAG_UNAVAILABLE` → 조용히 1.0이 되지 않는다
 
 **버전 바꾸기 (배포 절차)**
-1. 새 버전 코드로 백필 스크립트를 먼저 실행한다. 모든 이력과 열린 견적(`DRAFT`·`QUOTED`·`IN_REVIEW`) 품목 메시의 `embedding`·`embedding_version`을 새 버전으로 갱신 (행 단위 조건부 `UPDATE … WHERE embedding_version IS DISTINCT FROM :new`)
-2. 백필이 끝난 뒤 새 버전을 배포한다 (배포 점검 항목)
+1. 새 버전 코드로 백필 스크립트(`db:backfill-embeddings`)를 먼저 실행한다. 모든 이력과 열린 견적(`DRAFT`·`QUOTED`·`IN_REVIEW`) 품목 파일의 성공한 분석 메시(수리 실패 제외, 3.13 후처리와 같음)의 `embedding`·`embedding_version`을 새 버전으로 갱신 (행 단위 조건부 `UPDATE … WHERE embedding_version IS DISTINCT FROM :new`, 그사이 특징값이 바뀌었거나 이미 새 버전이 된 행은 건너뜀)
+2. 백필이 끝난 뒤 새 버전을 배포한다 (배포 점검 항목). 백필은 활성 버전이 없거나, 하나라도 못 채우거나, "활성 버전 이력 수 ≠ `print_history` 수"면 종료 코드 1로 끝난다
 
 - 롤링 배포 중 옛 버전 인스턴스는 이력 후보가 0건이 되어, 그 시간대의 견적을 `RAG_UNAVAILABLE`로 검토 큐에 보낼 수 있다 → 배포 시간대를 짧게 하고 운영자에게 알린다
-- 배포 점검과 서버 기동 때 "활성 버전 이력 수 = `print_history` 수"를 확인해 다르면 경고한다 (백필 누락)
-- 이력 임베딩 복구: 매일 배치가 활성 버전이 아닌 이력(가져오기 때 생성 실패 등)을 채운다
+  - 옛 버전 인스턴스의 매일 복구가 그 사이 돌면 이력을 옛 버전으로 되돌릴 수 있다 → 새 인스턴스의 기동 1분 뒤 복구가 다시 채운다
+- 이력 임베딩 복구: 서버가 기동 1분 뒤와 그 뒤 하루 한 번, 활성 버전이 아닌 이력(가져오기 직후·생성 실패 등)을 한 건씩 채운다 (30초 제한, 연속 3번 실패하면 나머지는 다음 회차, 서버가 멈추면 진행 중인 호출을 끊고 다음 회차로). 활성 버전이 없으면 채우지 않는다. 메시는 감시기 5가 맡는다
+- 백필·복구의 호출마다 `ai_call_logs`에 `EMBED`를 남긴다 (대상 이력·메시, 요청 버전, 지연시간, 실패면 `EMBED_FAILED`)
+- 복구 회차가 끝날 때(첫 회차가 기동 점검) "활성 버전 이력 수 = `print_history` 수"를 확인해 다르면 경고한다. 제공자가 없는 경우와 백필 누락을 다른 문구로 구분한다
 
 ---
 

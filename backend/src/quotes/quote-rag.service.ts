@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, count, eq, sql } from 'drizzle-orm';
+import { and, count, eq, isNull, or, sql } from 'drizzle-orm';
+import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import { DRIZZLE, type Db } from '../db/drizzle.module';
 import { meshAnalyses, printHistory } from '../db/schema';
 import type { Tx } from '../common/idempotency.service';
@@ -23,6 +24,10 @@ export class UnavailableShapeEmbeddingProvider extends ShapeEmbeddingProvider {
     return Promise.resolve(null);
   }
 }
+/** 서버와 스크립트(이력 가져오기·백필)가 같은 제공자를 쓰도록 한 곳에서 만든다. AI114를 연결할 때 여기만 바꾼다 */
+export function createShapeEmbeddingProvider(): ShapeEmbeddingProvider {
+  return new UnavailableShapeEmbeddingProvider();
+}
 export type RagResult = {
   available: boolean;
   embeddingVersion: string | null;
@@ -34,6 +39,19 @@ const usableVector = (v: readonly number[]) =>
   v.every(Number.isFinite) &&
   v.some((n) => n !== 0);
 
+/** 분석 후처리·이력 백필의 한 번 호출 제한. 감시기 5의 재처리 간격(5분)보다 짧게 */
+export const EMBED_TIMEOUT_MS = 30_000;
+
+/** 활성 버전 벡터가 없는 행 (메시·이력 공통, ERD 3.15의 `embedding_version IS DISTINCT FROM :new`) */
+export const notActiveVersion = (
+  t: { embedding: AnyPgColumn; embeddingVersion: AnyPgColumn },
+  version: string,
+) =>
+  or(
+    isNull(t.embedding),
+    sql`${t.embeddingVersion} IS DISTINCT FROM ${version}`,
+  );
+
 @Injectable()
 export class QuoteRagService {
   constructor(
@@ -41,11 +59,16 @@ export class QuoteRagService {
     private readonly provider: ShapeEmbeddingProvider,
   ) {}
 
+  /** 이 배포의 활성 버전. 제공자가 없으면 null */
+  get activeVersion(): string | null {
+    return this.provider.embeddingVersion;
+  }
+
   /** 특징값이 있고 활성 버전 임베딩이 없는 메시. 활성 버전이 없으면 만들 수 없으므로 false */
   needsEmbedding(
     row: Pick<AnalysisRow, 'features' | 'embedding' | 'embeddingVersion'>,
   ): boolean {
-    const version = this.provider.embeddingVersion;
+    const version = this.activeVersion;
     return (
       !!version &&
       !!row.features &&
@@ -61,7 +84,7 @@ export class QuoteRagService {
     features: Record<string, number>,
     signal: AbortSignal,
   ): Promise<ShapeEmbedding | null> {
-    const version = this.provider.embeddingVersion;
+    const version = this.activeVersion;
     if (!version || signal.aborted) return null;
     // 제공자가 signal을 무시해도 기한에 돌아온다
     const aborted = new Promise<null>((resolve) =>
@@ -82,21 +105,24 @@ export class QuoteRagService {
     }
   }
 
-  /** 검증한 버전 그대로 저장한다. 그사이 특징값이 바뀐 메시에는 저장하지 않는다 */
+  /** 검증한 버전 그대로 저장한다. 그사이 특징값이 바뀌었거나 이미 그 버전인 메시에는 저장하지 않는다 (저장했으면 true) */
   async saveEmbedding(
     db: Pick<Db, 'update'>,
     row: Pick<AnalysisRow, 'id' | 'features'>,
     { vector, embeddingVersion }: ShapeEmbedding,
-  ): Promise<void> {
-    await db
+  ): Promise<boolean> {
+    const saved = await db
       .update(meshAnalyses)
       .set({ embedding: vector, embeddingVersion })
       .where(
         and(
           eq(meshAnalyses.id, row.id),
           sql`${meshAnalyses.features} = ${JSON.stringify(row.features)}::jsonb`,
+          notActiveVersion(meshAnalyses, embeddingVersion),
         ),
-      );
+      )
+      .returning({ id: meshAnalyses.id });
+    return saved.length > 0;
   }
 
   /** AI 생성은 업무 잠금 밖에서 최대 5초. 실패는 검색 시 RAG_UNAVAILABLE로 구분한다. */
@@ -148,7 +174,7 @@ export class QuoteRagService {
       // 검색 문장 실패는 savepoint로 격리하여 검토 견적 저장을 계속할 수 있게 한다.
       return {
         available: false,
-        embeddingVersion: this.provider.embeddingVersion,
+        embeddingVersion: this.activeVersion,
         matches: [],
       };
     }
@@ -160,7 +186,7 @@ export class QuoteRagService {
     materialCode: string,
     topK: number,
   ): Promise<RagResult> {
-    const version = this.provider.embeddingVersion;
+    const version = this.activeVersion;
     const result = (
       available: boolean,
       matches: RagHistory[] = [],
