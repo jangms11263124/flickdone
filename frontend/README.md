@@ -101,6 +101,70 @@
   - 목록(`GET /orders`)에는 `remakeCharge`가 없어 `remakePending`을 생략한다.
   - 배지 없이 문구만 필요하면(필터 선택지 등) `status-display.ts`의 `quoteStatusDisplay(status).label`처럼 쓴다.
 - **금액·수량**: 금액은 `<Money amount={summary.totalWithVat} />`(`1,821,160원`), 수량은 `<Quantity value={10} />`(`10개`). 숫자 폭이 고정(`tabular-nums`)돼 표에서 자리가 맞는다. 문자열이 필요하면 `@/lib/format`의 `formatMoney`·`formatQuantity`를 쓰고, `₩`·`KRW`는 붙이지 않는다.
+- **Dialog**(`dialog.tsx`, Radix): 화면 위에 띄우는 확인·입력 창. `DialogHeader`(제목·설명·닫기 X) → `DialogBody`(본문) → `DialogFooter`(버튼) 순서로 쓴다.
+  - 연 버튼은 `DialogTrigger`로, 닫기만 하는 버튼은 `DialogClose`로 감싼다. 요청이 끝난 뒤 닫아야 하면 `open`을 직접 다룬다(`DialogTrigger`는 그대로 둔다).
+  - 확인용(취소·확인):
+
+        const [open, setOpen] = useState(false);
+
+        <Dialog open={open} onOpenChange={(next) => { if (!pending) setOpen(next); }}>
+          <DialogTrigger asChild>
+            <Button variant="danger">주문 취소</Button>
+          </DialogTrigger>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>주문을 취소할까요?</DialogTitle>
+              <DialogDescription>취소하면 되돌릴 수 없어요.</DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <DialogClose asChild>
+                <Button disabled={pending}>돌아가기</Button>
+              </DialogClose>
+              {/* 성공하면 setOpen(false), 실패하면 열어 둔 채 오류를 보여 준다 */}
+              <Button variant="danger" loading={pending} loadingText="취소하는 중" onClick={cancelOrder}>
+                주문 취소하기
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+  - 입력용(폼): 폼은 `DialogBody` 안에 두고, 하단 제출 버튼은 `form={formId}`로 그 폼에 잇는다(한 줄 입력란에서는 Enter로도 제출된다). `open`·`pending`은 확인용과 같다.
+
+        const formId = useId();
+
+        <Dialog open={open} onOpenChange={(next) => { if (!pending) setOpen(next); }}>
+          <DialogTrigger asChild>
+            <Button variant="danger">반려</Button>
+          </DialogTrigger>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>반려 사유를 적어주세요</DialogTitle>
+            </DialogHeader>
+            <DialogBody>
+              <form id={formId} onSubmit={submit}>
+                <Field label="반려 사유" error={errors.reason}>
+                  <Textarea name="reason" />
+                </Field>
+              </form>
+            </DialogBody>
+            <DialogFooter>
+              <DialogClose asChild>
+                <Button disabled={pending}>취소</Button>
+              </DialogClose>
+              <Button type="submit" form={formId} variant="danger" loading={pending} loadingText="반려하는 중">
+                반려하기
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+  - 열면 첫 입력으로, 입력이 없으면 첫 버튼으로 포커스가 간다(닫기 X는 건너뛴다). 라디오 묶음은 선택된 항목으로 가고, 입력란의 값은 전체 선택된다. 그래서 확인용은 덜 위험한 버튼(돌아가기·취소)을 앞에 둔다.
+    - 다른 곳으로 보내려면 `DialogContent`에 `onOpenAutoFocus={(e) => { e.preventDefault(); ref.current?.focus(); }}`. 안의 요소에 `autoFocus`는 쓰지 않는다(연 버튼을 기록하지 못해, `DialogTrigger` 없이 열면 닫을 때 포커스가 돌아오지 않는다).
+  - Esc·닫기 X·바깥(어두운 부분)을 누르면 닫히고, 연 버튼으로 포커스가 돌아온다. 열려 있는 동안 뒤 화면은 스크롤·Tab·화면 읽기에서 빠진다.
+  - 항상 모달로 띄운다. `modal={false}`·`forceMount`는 받지 않는다(Content가 Overlay 안에 있어 대화상자가 아예 안 뜨거나, 닫혀도 어두운 막이 남아 뒤 화면을 막는다).
+  - 요청 중에는 `onOpenChange`에서 닫기를 막고(위 예시) 버튼에 `loading`을 준다. 실패하면 닫지 않고 오류를 보여 준다(입력값 유지).
+  - 휴대폰에서는 좌우 16px 여백을 두고, 화면보다 길면 `DialogBody`만 스크롤된다. 05-2처럼 카드를 여러 열로 보여 줄 때는 `<DialogContent size="wide">`.
+  - 하단에 금액 같은 요약을 함께 둘 때는 `DialogFooter` 첫 요소로 넣고 `mr-auto`를 줘 왼쪽에 둔다. 본문과 하단 사이 구분선은 `<DialogFooter divider>`(05-2처럼 본문 여백 안쪽에만 긋고 위아래를 16px씩 띄운다). `className="border-t"`로 직접 긋지 않는다.
 
 ## API 요청·로그인 상태
 
