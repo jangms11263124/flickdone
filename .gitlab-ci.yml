@@ -1,28 +1,15 @@
 runner-check:
   tags:
-    - d110
+    - d110-temp
   script:
     - echo "Runner connection OK"
-    - node --version || echo "Node.js check failed"
-    - pnpm --version || echo "pnpm check failed"
-    - docker --version || echo "Docker CLI check failed"
-    - docker info --format '{{.ServerVersion}}' || echo "Docker engine check failed"
-    - cat /etc/os-release
-    - uname -m
-    - command -v curl || command -v wget || echo "No download tool"
-    - sudo -n true >/dev/null 2>&1 && echo "Passwordless sudo check passed" || echo "Passwordless sudo unavailable"
+    - docker --version
+    - docker buildx version
+    - docker info --format '{{.ServerVersion}}'
 
-runner-install-docker:
+backend-build:
   tags:
-    - d110
+    - d110-temp
   when: manual
   script:
-    - . /etc/os-release
-    - test "$ID" = ubuntu
-    - test "$VERSION_ID" = 24.04
-    - sudo -n true
-    - sudo -n apt-get update
-    - sudo -n apt-get install --yes --no-remove docker.io docker-buildx
-    - sudo -n systemctl enable --now docker
-    - sudo -n docker info --format '{{.ServerVersion}}'
-    - sudo -n docker buildx version
+    - docker build --progress=plain -f backend/Dockerfile -t "d110-backend:$CI_COMMIT_SHORT_SHA" .
