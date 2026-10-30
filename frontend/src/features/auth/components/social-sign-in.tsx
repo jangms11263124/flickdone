@@ -6,6 +6,7 @@ import { AUTH_BUTTON_SHAPE } from './auth-card';
 type SocialSignInProps = { action: '로그인' | '가입' };
 
 // 두 회사 가이드의 색 · 모양만 쓴다. 다른 색으로 바꾸거나 한쪽만 강조하면 안 된다.
+// 색은 tokens.json의 google · kakao 토큰(라이트 · 다크 값과 글자 대비 검사 포함)에 있다.
 // 문구는 로그인 · 가입 화면 모두 "~로 시작하기"로 맞춘다(카카오싱크가 허용하는 문구가 "카카오로 시작하기"뿐이라 Google도 같은 꼴로)
 // - Google: 라이트 · 다크 테마 색, 원래 색 G 로고 (Sign in with Google Branding Guidelines)
 // - 카카오: 카카오싱크 — 바탕 #FEE500, 심볼 #000000 90%, 글자 #191919, 모서리 12px.
@@ -15,20 +16,19 @@ const PROVIDERS = [
     key: 'google',
     icon: '/icons/google.svg',
     label: 'Google로 시작하기',
-    className:
-      'border border-[#747775] bg-white text-[#1F1F1F] dark:border-[#8E918F] dark:bg-[#131314] dark:text-[#E3E3E3]',
+    className: 'border border-google-border bg-google text-google-text',
   },
   {
     key: 'kakao',
     icon: '/icons/kakao.svg',
     label: '카카오로 시작하기',
-    className: 'bg-[#FEE500] text-[#191919]',
+    className: 'bg-kakao text-kakao-text',
   },
 ] as const;
 
 /**
- * "또는" 아래 Google · 카카오 버튼. 소셜 로그인 · 가입은 P1이라 보이되 누를 수 없고,
- * 못 누르는 이유는 버튼 아래 한 줄로 알린다 (docs/screens.md 4장 · 5장 15번).
+ * "또는" 아래 Google · 카카오 버튼. 우리 팀은 버튼만 두고 OAuth 연결은 기업(오리누)이 나중에 한다.
+ * 그때까지 보이되 누를 수 없고, 못 누르는 이유는 버튼 아래 한 줄로 알린다 (docs/screens.md 4장 · 5장 15번).
  * 두 가이드 모두 누를 수 없는 상태의 색은 정하지 않아 공식 색을 그대로 둔다
  */
 export function SocialSignIn({ action }: Readonly<SocialSignInProps>) {

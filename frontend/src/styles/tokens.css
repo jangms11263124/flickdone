@@ -31,6 +31,11 @@
   --sf-color-stage: #EEF2F8;
   --sf-color-scrim: #19244880;
   --sf-color-on-primary: #FFFFFF;
+  --sf-color-google: #FFFFFF;
+  --sf-color-google-border: #747775;
+  --sf-color-google-text: #1F1F1F;
+  --sf-color-kakao: #FEE500;
+  --sf-color-kakao-text: #191919;
   --sf-font-body: "Pretendard Variable", Pretendard, "Malgun Gothic", system-ui, sans-serif;
   --sf-font-mono: Consolas, ui-monospace, monospace;
   --sf-space-1: 4px;
@@ -122,6 +127,9 @@
   --sf-color-glass-hover: #33445F;
   --sf-color-stage: #1A2232;
   --sf-color-scrim: #05080FB3;
+  --sf-color-google: #131314;
+  --sf-color-google-border: #8E918F;
+  --sf-color-google-text: #E3E3E3;
   --sf-color-focus: var(--sf-color-primary);
   --sf-color-info: var(--sf-color-accent-text);
   --sf-color-info-bg: var(--sf-color-surface-selected);
@@ -159,4 +167,9 @@
   --sf-color-stage: #EEF2F8;
   --sf-color-scrim: #19244880;
   --sf-color-on-primary: #FFFFFF;
+  --sf-color-google: #FFFFFF;
+  --sf-color-google-border: #747775;
+  --sf-color-google-text: #1F1F1F;
+  --sf-color-kakao: #FEE500;
+  --sf-color-kakao-text: #191919;
 } }

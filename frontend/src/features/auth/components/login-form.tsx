@@ -17,6 +17,7 @@ import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { PasswordInput } from '@/components/ui/password-input';
 import { requestLogin } from '../api/auth-api';
+import { useHandedOverEmail } from '../hooks/use-handed-over-email';
 import { useSignedInRedirect } from '../hooks/use-signed-in-redirect';
 import { startSession, useSessionStore } from '../stores/session-store';
 import {
@@ -39,7 +40,7 @@ import { SocialSignIn } from './social-sign-in';
 
 /**
  * 01 로그인 (F3-01, F4-04). 이메일 · 비밀번호로 로그인하고 돌아갈 주소(next)나 역할별 기본 화면으로 보낸다.
- * 로그인 유지 · 비밀번호 찾기 · 소셜 로그인은 P1이라 "준비 중"으로 보이되 누를 수 없다 (docs/screens.md 5장 15번)
+ * 로그인 유지 · 비밀번호 찾기(P1)와 소셜 로그인(기업이 나중에 연결)은 "준비 중"으로 보이되 누를 수 없다 (docs/screens.md 4장 · 5장 15번)
  */
 export function LoginForm() {
   const searchParams = useSearchParams();
@@ -56,6 +57,17 @@ export function LoginForm() {
   const [errors, setErrors] = useState<FieldErrors<LoginField>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+
+  // 가입 화면의 "이미 가입한 이메일 · 로그인하기"로 왔으면 그 이메일을 한 번만 채운다(이미 입력했으면 두지 않는다).
+  // 렌더 중에 앞 값과 비교해 맞춘다
+  const handedEmail = useHandedOverEmail();
+  const [filledEmail, setFilledEmail] = useState('');
+  if (handedEmail && filledEmail !== handedEmail) {
+    setFilledEmail(handedEmail);
+    setValues((current) =>
+      current.email ? current : { ...current, email: handedEmail },
+    );
+  }
 
   const change =
     (field: LoginField) => (event: ChangeEvent<HTMLInputElement>) => {

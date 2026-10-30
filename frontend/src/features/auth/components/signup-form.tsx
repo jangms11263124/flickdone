@@ -20,7 +20,11 @@ import { PasswordInput } from '@/components/ui/password-input';
 import { requestSignup, type AuthSession } from '../api/auth-api';
 import { useSignedInRedirect } from '../hooks/use-signed-in-redirect';
 import { startSession, useSessionStore } from '../stores/session-store';
-import { SIGNED_UP_MESSAGE, signupFailure } from '../utils/auth-error-message';
+import {
+  EMAIL_TAKEN_MESSAGE,
+  SIGNED_UP_MESSAGE,
+  signupFailure,
+} from '../utils/auth-error-message';
 import {
   EMPTY_SIGNUP,
   PASSWORD_MIN,
@@ -35,6 +39,7 @@ import {
   type SignupValues,
 } from '../utils/auth-validation';
 import { focusField } from '../utils/focus-field';
+import { handOverLoginEmail } from '../utils/login-email';
 import { loginHref, quoteNoFromNext } from '../utils/login-redirect';
 import { AUTH_BUTTON_SHAPE, AuthCard, FormAlert } from './auth-card';
 import { PrivacyConsent } from './privacy-consent';
@@ -158,7 +163,26 @@ export function SignupForm() {
         onSubmit={submit}
         className="grid gap-5"
       >
-        <Field label="이메일" error={errors.email}>
+        <Field
+          label="이메일"
+          error={
+            // 이미 가입한 이메일이면 다음에 할 일(로그인)을 바로 누를 수 있게 링크를 붙인다. 입력한 이메일과 돌아갈 주소는 그대로 넘긴다
+            errors.email === EMAIL_TAKEN_MESSAGE ? (
+              <>
+                {EMAIL_TAKEN_MESSAGE}{' '}
+                <Link
+                  href={loginHref(next)}
+                  onClick={() => handOverLoginEmail(values.email.trim())}
+                  className="font-semibold underline underline-offset-4"
+                >
+                  로그인하기
+                </Link>
+              </>
+            ) : (
+              errors.email
+            )
+          }
+        >
           <Input
             name="email"
             type="email"
@@ -208,6 +232,8 @@ export function SignupForm() {
         >
           <PasswordInput
             name="passwordConfirm"
+            // 보기 버튼을 위 칸과 구분한다("다시 입력한 비밀번호 보기")
+            toggleName="다시 입력한 비밀번호"
             autoComplete="new-password"
             value={values.passwordConfirm}
             onChange={change('passwordConfirm')}
