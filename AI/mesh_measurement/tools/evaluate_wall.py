@@ -183,6 +183,7 @@ def _measure_official(path, row):
             measuredMm=measured,
             measuredTarget=result["measuredTarget"],
             evidence=record["evidence"],
+            localWallInspection=result["localWallInspection"],
         )
         if reference is not None:
             entry["absoluteErrorMm"] = (

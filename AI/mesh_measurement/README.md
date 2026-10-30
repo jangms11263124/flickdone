@@ -1,5 +1,9 @@
 # 104번: STL·OBJ 기본 기하 측정
 
+108번은 사용자 승인에 따라 `wall-0.3.0`의 팀 잠정안(법선 내적 ≤ −0.5)을 AI 시제품에 반영했다. P01·원래 관측·인정/제외 관측을 보존하며, 제외 때문에 판정이 좋아지면 검토하는 BE 참조 계산을 추가했다. [BE 연동 합의 요청](../../docs/ai/108-provisional-BE-agreement.md)과 [현재 검증](../../docs/ai/108-provisional-wall-validation.json)을 따른다. 실제 BE·DB·112 연동은 미구현이다.
+
+108번 국소 두께의 최신 BE 회신 검증은 [공식 100개 결과·반구 반례·2만 면 성능](../../docs/ai/108-BE-local-wall-review.md)을 참고한다. 현재 PROBED를 제조상 벽 두께로 인정하는 범위는 재협의 중이며 실제 BE 판정 연결은 미구현이다.
+
 Python 3.12의 독립 측정 모듈이다. 파일과 명시적 단위를 받아 기본 기하 수치를 계산한다. 제조 적합성·가격·최종 견적은 판단하지 않는다. [24번 조사](../../docs/ai/24-mesh-dfm-research.md)와 [API 12.1](../../docs/api.md)의 후속 워커 경계를 따른다. 현재 분석기 버전은 `basic-0.2.1`이다.
 
 ## 설치·테스트
@@ -108,5 +112,7 @@ AI/mesh_measurement/.venv/Scripts/python.exe AI/mesh_measurement/tools/evaluate_
 최종 [공식 100개 결과](../../docs/ai/104-official-measurements.json), [구현·검증 요약](../../docs/ai/104-basic-measurement.md), [Sonar 근거](../../docs/ai/104-sonar-analysis.json)를 참고한다. 중간 시험·분석 기록은 저장소 밖에 보관하고 이 MR에는 최종본만 둔다.
 
 ## 108번 벽 두께 선택형 진입점
+
+MR !97 P1 보완의 현재 AI 내부 분석기는 `wall-0.4.0`이다. P01을 보존하고 면당 7점의 국소 관측을 배치 계산한다. 잠정 기본 한도는 100만 면·협력적 30초·배치 2,048면이며, 명시적 실험 설정의 최대값과 운영 승인값은 구분한다. [10월 30일 BE 회신 반영](../../docs/ai/108-BE-reply-20261030.md)을 우선 확인한다. BE·112·DB 반영과 통합 버전 확정 전이며 전역 두께 보증이나 P1 전체 해결은 아니다.
 
 107번 메시 검사 이후 면적 기반 표본의 안쪽 법선 거리를 측정하는 `mesh_measurement.wall_analysis`와 `mesh_measurement.wall_cli`를 추가했다. 기존 기본 측정·107 진입점은 그대로다. 실행·하위 1%의 뜻·표본/수치 한계·공식 설계 참고값 불일치·미지원·워커 미연동 범위는 [108번 설명](../../docs/ai/108-wall-thickness.md)을 따른다. 벽 두께가 계산돼도 전체 DFM·자동 견적 완료가 아니다.

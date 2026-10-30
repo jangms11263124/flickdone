@@ -16,6 +16,8 @@ import trimesh
 
 from mesh_measurement.inspection_settings import InspectionSettings
 from mesh_measurement.wall_settings import WALL_VERSION, WallSettings
+from tools.wall_probes import stepped_slab
+from tools.opposing_wall_fixtures import attached_tetrahedral_tip
 
 REPO = Path(__file__).resolve().parents[3]
 WORKER = REPO / "backend/worker"
@@ -28,11 +30,26 @@ validate_measurements = importlib.import_module(
 
 
 class WallWorkerTests(unittest.TestCase):
-    def invoke(self, unit="MM", extents=(20, 30, 0.5), **inspection_settings):
+    def test_excluded_small_tip_evidence_crosses_real_child_boundary(self):
+        result = self.invoke(geometry=attached_tetrahedral_tip())
+        self.assertEqual(result["schemaVersion"], "mesh-wall-inspection-v2")
+        local = result["localWallInspection"]
+        self.assertAlmostEqual(local["minimumObservedMm"], 1)
+        self.assertLess(local["rawMinimumObservedMm"], 0.4)
+        self.assertLess(local["excludedObservation"]["minimumMm"], 0.4)
+        self.assertTrue(local["excludedObservation"]["witness"]["hitFaceIds"])
+
+    def invoke(
+        self, unit="MM", extents=(20, 30, 0.5), geometry=None, **inspection_settings
+    ):
         with tempfile.TemporaryDirectory() as folder:
             directory = Path(folder)
             source = directory / "source.obj"
-            mesh = trimesh.creation.box(extents=extents)
+            mesh = (
+                trimesh.creation.box(extents=extents)
+                if geometry is None
+                else geometry.copy()
+            )
             if unit == "INCH":
                 mesh.apply_scale(1 / 25.4)
             data = mesh.export(file_type="obj", digits=17).encode()
@@ -89,6 +106,18 @@ class WallWorkerTests(unittest.TestCase):
         result = self.invoke(unit="INCH")
         self.assertAlmostEqual(result["wallThicknessP01Mm"], 0.5, delta=1e-9)
         self.assertAlmostEqual(result["bboxMm"]["x"], 20)
+
+    def test_unsampled_thin_patch_evidence_crosses_child_boundary(self):
+        result = self.invoke(geometry=stepped_slab(0.001))
+        self.assertEqual(result["wallThicknessP01Mm"], 1.0)
+        self.assertEqual(
+            result["wallThicknessMeasurement"]["evidence"]["sampleMinMm"], 1.0
+        )
+        self.assertAlmostEqual(result["localWallInspection"]["minimumObservedMm"], 0.3)
+        self.assertFalse(result["wallSafetyComplete"])
+        self.assertEqual(
+            result["localWallInspection"]["faceIdSpace"], "SELECTED_NORMALIZED_MM_MESH"
+        )
 
     def test_incomplete_diagnostics_remains_unmeasured_across_child_boundary(self):
         result = self.invoke(self_intersection_max_triangles=11)

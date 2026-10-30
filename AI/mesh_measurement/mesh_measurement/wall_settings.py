@@ -5,8 +5,18 @@ import hashlib
 import json
 import math
 
-WALL_VERSION = "wall-0.1.0"
+WALL_VERSION = "wall-0.4.0"
 WALL_METHOD = "area-stratified-inward-normal-ray-f64-refinement-v1"
+LOCAL_WALL_METHOD = "all-faces-seven-opposing-refined-targets-provisional-v2"
+LOCAL_PROBE_WEIGHTS = (
+    (1 / 3, 1 / 3, 1 / 3),
+    (2 / 3, 1 / 6, 1 / 6),
+    (1 / 6, 2 / 3, 1 / 6),
+    (1 / 6, 1 / 6, 2 / 3),
+    (0.9, 0.05, 0.05),
+    (0.05, 0.9, 0.05),
+    (0.05, 0.05, 0.9),
+)
 
 
 class WallMeasurementError(ValueError):
@@ -18,12 +28,38 @@ class WallSettings:
     sample_count: int = 4096
     seed: int = 0
     max_numeric_error_mm: float = 0.001
+    local_max_faces: int = 1_000_000
+    local_timeout_seconds: float = 30.0
+    local_normal_dot_max: float = -0.5
+    local_batch_faces: int = 2048
 
     def __post_init__(self):
+        if (
+            type(self.local_normal_dot_max) not in (int, float)
+            or not math.isfinite(self.local_normal_dot_max)
+            or not -1 <= self.local_normal_dot_max < 0
+        ):
+            raise ValueError("Local normal cutoff must be finite in [-1,0)")
         if type(self.sample_count) is not int or not 1024 <= self.sample_count <= 32768:
             raise ValueError("Wall sample count must be an integer in [1024,32768]")
         if type(self.seed) is not int or not 0 <= self.seed < 2**32:
             raise ValueError("Wall seed must be a uint32 integer")
+        if (
+            type(self.local_max_faces) is not int
+            or not 1 <= self.local_max_faces <= 2_097_150
+        ):
+            raise ValueError("Local face limit must be in [1,2097150]")
+        if (
+            type(self.local_batch_faces) is not int
+            or not 1 <= self.local_batch_faces <= 4096
+        ):
+            raise ValueError("Local batch size must be an integer in [1,4096]")
+        if (
+            type(self.local_timeout_seconds) not in (int, float)
+            or not math.isfinite(self.local_timeout_seconds)
+            or not 0 < self.local_timeout_seconds <= 120
+        ):
+            raise ValueError("Local probe timeout must be in (0,120] seconds")
         if (
             type(self.max_numeric_error_mm) not in (int, float)
             or not math.isfinite(self.max_numeric_error_mm)
@@ -42,6 +78,9 @@ def wall_settings_hash(inspection_hash, settings):
         "quantileInterpolation": "linear",
         "requiredRayCoverage": 1.0,
         "precisionGuard": "centered-scaled-f32-16eps-f64-hit-refinement-v1",
+        "localWallMethod": LOCAL_WALL_METHOD,
+        "localProbeWeights": LOCAL_PROBE_WEIGHTS,
+        "localGlobalCoverageVerified": False,
     }
     return hashlib.sha256(
         json.dumps(value, sort_keys=True, allow_nan=False).encode()

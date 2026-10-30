@@ -6,14 +6,16 @@ from .measurement import Limits, MeasurementError, load_geometry_file
 from .output_files import validate_output, write_output
 from .wall_settings import WALL_VERSION, WallSettings, wall_settings_hash
 from .wall_thickness import measure_verified_wall
+from .local_wall import inspect_local_wall
 
 
 def _inspect_wall(geometry, unit, wall_settings, inspection_settings, limits):
     inspection, target = _inspect_geometry(geometry, unit, inspection_settings, limits)
     value, record = measure_verified_wall(target, inspection, wall_settings)
+    local = inspect_local_wall(target, inspection, wall_settings)
     result = {
         **inspection,
-        "schemaVersion": "mesh-wall-inspection-v1",
+        "schemaVersion": "mesh-wall-inspection-v2",
         "analyzerVersion": WALL_VERSION,
         "unit": "MM",
         "inspectionStatus": inspection["status"],
@@ -26,6 +28,8 @@ def _inspect_wall(geometry, unit, wall_settings, inspection_settings, limits):
         "settingsHash": wall_settings_hash(inspection["settingsHash"], wall_settings),
         "wallThicknessP01Mm": value,
         "wallThicknessMeasurement": record,
+        "localWallInspection": local,
+        "wallSafetyComplete": False,
         "quoteReady": False,
     }
     if record["state"] == "MEASURED":
@@ -37,6 +41,11 @@ def _inspect_wall(geometry, unit, wall_settings, inspection_settings, limits):
             *inspection["incompleteMeasurements"],
             "wallThicknessP01Mm",
         ]
+    result["unchecked"] = [*result["unchecked"], "globalWallCoverage"]
+    result["incompleteMeasurements"] = [
+        *result["incompleteMeasurements"],
+        "globalWallCoverage",
+    ]
     return result, target
 
 

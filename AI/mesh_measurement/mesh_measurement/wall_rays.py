@@ -4,9 +4,21 @@ import numpy as np
 
 from .mesh_diagnostics import geometry_backend
 from .wall_settings import WallMeasurementError
+from .wall_hit_evidence import recover_hit_evidence
 
 
-def ray_thickness(mesh, points, normals, source_ids, settings):
+class WallRayScene:
+    """One immutable-mesh BVH reused by bounded local batches, not global state."""
+
+    def __init__(self, mesh, settings):
+        self.mesh = mesh
+        self.max_numeric_error_mm = settings.max_numeric_error_mm
+        self.backend, self.scene, self.center, self.scale, self.numeric_error = (
+            _prepare_scene(mesh, settings)
+        )
+
+
+def _prepare_scene(mesh, settings):
     backend = geometry_backend()
     center = mesh.bounds.mean(axis=0)
     scale = float(np.max(mesh.extents))
@@ -19,15 +31,35 @@ def ray_thickness(mesh, points, normals, source_ids, settings):
         raise WallMeasurementError("NUMERIC_RANGE_UNSUPPORTED")
     vertices = ((mesh.vertices - center) / scale).astype(np.float32)
     _check_float32_faces(vertices, mesh.faces)
-    unit_points = (points - center) / scale
-    directions = -normals
-    offset = 8 * np.finfo(np.float32).eps
-    origins = (unit_points + offset * directions).astype(np.float32)
     scene = backend.t.geometry.RaycastingScene(nthreads=1)
     scene.add_triangles(
         backend.core.Tensor(vertices),
         backend.core.Tensor(np.asarray(mesh.faces, dtype=np.uint32)),
     )
+    return backend, scene, center, scale, numeric_error
+
+
+def ray_thickness(
+    mesh, points, normals, source_ids, settings, *, evidence_out=None, ray_scene=None
+):
+    if evidence_out is not None:
+        evidence_out.clear()
+    prepared = WallRayScene(mesh, settings) if ray_scene is None else ray_scene
+    if (
+        prepared.mesh is not mesh
+        or prepared.max_numeric_error_mm != settings.max_numeric_error_mm
+    ):
+        raise WallMeasurementError("WALL_SCENE_CONTEXT_MISMATCH")
+    backend, scene = prepared.backend, prepared.scene
+    scale, center, numeric_error = (
+        prepared.scale,
+        prepared.center,
+        prepared.numeric_error,
+    )
+    unit_points = (points - center) / scale
+    directions = -normals
+    offset = 8 * np.finfo(np.float32).eps
+    origins = (unit_points + offset * directions).astype(np.float32)
     inside = scene.compute_occupancy(
         backend.core.Tensor(origins), nthreads=1, nsamples=3
     ).numpy()
@@ -44,6 +76,18 @@ def ray_thickness(mesh, points, normals, source_ids, settings):
         raise WallMeasurementError("RAY_REFINEMENT_MISMATCH")
     if np.any(values <= 8 * offset * scale):
         raise WallMeasurementError("WALL_BELOW_NUMERIC_RESOLUTION")
+    if evidence_out is not None:
+        evidence_out.update(
+            recover_hit_evidence(
+                mesh,
+                points,
+                directions,
+                source_ids,
+                hit_ids,
+                values,
+                _candidate_distances,
+            )
+        )
     return values, numeric_error
 
 
