@@ -27,8 +27,8 @@ const PROVIDERS = [
 ] as const;
 
 /**
- * "또는" 아래 Google · 카카오 버튼. 소셜 로그인 · 가입은 P1이라 보이되 누를 수 없고,
- * 못 누르는 이유는 버튼 아래 한 줄로 알린다 (docs/screens.md 4장 · 5장 15번).
+ * "또는" 아래 Google · 카카오 버튼. 우리 팀은 버튼만 두고 OAuth 연결은 기업(오리누)이 나중에 한다.
+ * 그때까지 보이되 누를 수 없고, 못 누르는 이유는 버튼 아래 한 줄로 알린다 (docs/screens.md 4장 · 5장 15번).
  * 두 가이드 모두 누를 수 없는 상태의 색은 정하지 않아 공식 색을 그대로 둔다
  */
 export function SocialSignIn({ action }: Readonly<SocialSignInProps>) {
