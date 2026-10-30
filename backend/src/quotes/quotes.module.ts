@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { AiIntakeModule } from '../ai/ai-intake.module';
 import { AuthModule } from '../auth/auth.module';
 import { QuoteAccess } from './quote-access';
+import { QuoteExpiry } from './quote-expiry';
 import {
   QuoteRagService,
   ShapeEmbeddingProvider,
@@ -17,6 +18,7 @@ import { QuotesController } from './quotes.controller';
     QuoteAccess,
     QuoteService,
     QuoteRagService,
+    QuoteExpiry,
     {
       provide: ShapeEmbeddingProvider,
       useClass: UnavailableShapeEmbeddingProvider,
