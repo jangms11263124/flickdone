@@ -69,6 +69,13 @@
   --color-glass-hover: var(--sf-color-glass-hover);
   --color-scrim: var(--sf-color-scrim);
 
+  /* 소셜 로그인 버튼의 회사 가이드 색 (Google 라이트 · 다크, 카카오싱크). 이 버튼에만 쓴다 */
+  --color-google: var(--sf-color-google);
+  --color-google-border: var(--sf-color-google-border);
+  --color-google-text: var(--sf-color-google-text);
+  --color-kakao: var(--sf-color-kakao);
+  --color-kakao-text: var(--sf-color-kakao-text);
+
   /* 모서리는 토큰 7개만 쓴다. shadcn이 쓰는 sm~4xl도 이 값에 맞춘다 */
   --radius-badge: var(--sf-radius-badge);
   --radius-field: var(--sf-radius-field);

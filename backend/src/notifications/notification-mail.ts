@@ -51,14 +51,14 @@ function quote(f: MailFacts, title: string, lines: string[]): Body {
 const amount = (f: MailFacts) => won(need(f.amountKrw, '금액'));
 const reasonLine = (f: MailFacts) => (f.reason ? [`사유: ${f.reason}`] : []);
 const refundLine = (f: MailFacts) =>
-  f.refund ? ['결제하신 금액은 환불해 드립니다.'] : [];
+  f.refund ? ['결제하신 금액은 환불해드립니다.'] : [];
 
 /** 알림 종류(template)별 문구 (docs/erd.md 6.9·7.4). 모르는 종류면 undefined */
 const TEMPLATES = {
   ORDER_RECEIVED: (f) =>
     order(f, '주문이 접수되었습니다', [
       `청구 금액: ${amount(f)} (부가세 포함)`,
-      '입금이 확인되면 다시 알려 드립니다.',
+      '입금이 확인되면 다시 알려드립니다.',
     ]),
   PAYMENT_CONFIRMED: (f) =>
     order(f, '결제가 확인되었습니다', [

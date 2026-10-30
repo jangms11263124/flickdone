@@ -19,25 +19,25 @@ export function quoteEditErrorMessage(
   nameOf: (itemNo: number) => string | undefined,
 ) {
   if (!isApiError(error)) {
-    return '처리하지 못했어요. 잠시 후 다시 시도해 주세요.';
+    return '처리하지 못했어요. 잠시 후 다시 시도해주세요.';
   }
   switch (error.code) {
     case 'QUOTE_NOT_READY':
-      return '분석이 끝나지 않은 파일이 있어요. 끝나면 다시 눌러 주세요.';
+      return '분석이 끝나지 않은 파일이 있어요. 끝나면 다시 눌러주세요.';
     case 'VALIDATION_FAILED':
-      return `${itemName(error.details, nameOf)}의 조건을 다시 확인해 주세요.`;
+      return `${itemName(error.details, nameOf)}의 조건을 다시 확인해주세요.`;
     case 'MATERIAL_FINISH_INCOMPATIBLE':
       return `${itemName(error.details, nameOf)}: 고른 재질에는 쓸 수 없는 후처리가 있어요.`;
     case 'FILE_INVALID':
     case 'FILE_DELETED':
-      return `${itemName(error.details, nameOf)}을 읽을 수 없어요. 파일을 바꿔 주세요.`;
+      return `${itemName(error.details, nameOf)}을 읽을 수 없어요. 파일을 바꿔주세요.`;
     case 'QUOTE_NOT_EDITABLE':
       return '이미 견적을 받은 요청이에요. 견적서로 이동할게요.';
     case 'RATE_LIMITED':
       return RATE_LIMITED_MESSAGE;
     case NETWORK_ERROR:
-      return '서버에 연결할 수 없어요. 연결을 확인하고 다시 시도해 주세요.';
+      return '서버에 연결할 수 없어요. 연결을 확인하고 다시 시도해주세요.';
     default:
-      return '처리하지 못했어요. 잠시 후 다시 시도해 주세요.';
+      return '처리하지 못했어요. 잠시 후 다시 시도해주세요.';
   }
 }

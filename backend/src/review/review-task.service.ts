@@ -136,7 +136,6 @@ export class ReviewTaskService {
         customerId: customer.publicId,
         customerName: customer.name,
         customerEmail: customer.email,
-        customerCompany: customer.companyName,
       })
       .from(reviewTasks)
       .innerJoin(quotes, eq(quotes.id, reviewTasks.quoteId))
@@ -201,7 +200,6 @@ export class ReviewTaskService {
                 userId: t.customerId,
                 name: t.customerName,
                 email: t.customerEmail,
-                companyName: t.customerCompany,
               }
             : null,
         requestText: quote.requestText,

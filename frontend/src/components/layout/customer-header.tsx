@@ -21,7 +21,12 @@ import {
   type LatestDraftQuote,
 } from '@/features/quotes/hooks/use-latest-draft-quote';
 import { cn } from '@/lib/utils';
-import { CUSTOMER_NAV, isQuoteEditing, navAriaCurrent } from './customer-nav';
+import {
+  CUSTOMER_NAV,
+  headerLoginHref,
+  isQuoteEditing,
+  navAriaCurrent,
+} from './customer-nav';
 
 const HEADER_CLASS = 'border-b border-border bg-canvas';
 const BAR_CLASS =
@@ -127,7 +132,7 @@ function CustomerHeaderContent() {
       </>
     ) : (
       <Link
-        href={LOGIN_PATH}
+        href={headerLoginHref(pathname)}
         aria-current={pathname === LOGIN_PATH ? 'page' : undefined}
         className={cn(buttonVariants({ variant: 'quiet' }), 'px-3')}
       >
@@ -225,7 +230,7 @@ function CustomerHeaderContent() {
           <div className="mx-auto flex w-full max-w-content flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 md:px-8">
             <TriangleAlert className="size-4 shrink-0" aria-hidden="true" />
             <p className="text-label">
-              로그아웃하지 못했어요. 연결을 확인하고 다시 시도해 주세요.
+              로그아웃하지 못했어요. 연결을 확인하고 다시 시도해주세요.
             </p>
             <Button
               variant="quiet"

@@ -85,7 +85,7 @@ export function ItemConditions({
       <fieldset className="grid gap-3" disabled={disabled}>
         <legend className="mb-3 flex items-center gap-2 text-title font-semibold">
           재질
-          {!material && <Badge tone="warning">골라 주세요</Badge>}
+          {!material && <Badge tone="warning">골라주세요</Badge>}
         </legend>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {materials.map((m) => (
@@ -263,7 +263,7 @@ function QuantityField({
       label="수량"
       error={
         text !== '' && !valid
-          ? `${MIN_QUANTITY} ~ ${MAX_QUANTITY.toLocaleString('ko-KR')}개로 적어 주세요`
+          ? `${MIN_QUANTITY} ~ ${MAX_QUANTITY.toLocaleString('ko-KR')}개로 적어주세요`
           : undefined
       }
     >
@@ -312,7 +312,7 @@ function DueDateField({
     <Field
       label="희망 수령일"
       description="실제 일정은 조건 확인 후 안내해요"
-      error={touched && !valid ? `${min} 이후 날짜를 골라 주세요` : undefined}
+      error={touched && !valid ? `${min} 이후 날짜를 골라주세요` : undefined}
     >
       <Input
         type="date"

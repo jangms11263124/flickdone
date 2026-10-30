@@ -17,7 +17,7 @@ export function checkModelFile(file: { name: string; size: number }) {
   if (!(MODEL_EXTENSIONS as readonly string[]).includes(ext)) {
     return 'STL · OBJ 파일만 올릴 수 있어요.';
   }
-  if (file.size === 0) return '빈 파일이에요. 내용이 있는 파일을 올려 주세요.';
+  if (file.size === 0) return '빈 파일이에요. 내용이 있는 파일을 올려주세요.';
   if (file.size > MAX_MODEL_BYTES) return '파일당 100MB까지 올릴 수 있어요.';
   return null;
 }

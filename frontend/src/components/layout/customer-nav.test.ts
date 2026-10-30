@@ -2,9 +2,32 @@ import { describe, expect, it } from 'vitest';
 import {
   CUSTOMER_NAV,
   customerNavSection,
+  headerLoginHref,
   isQuoteEditing,
   navAriaCurrent,
 } from './customer-nav';
+
+describe('headerLoginHref', () => {
+  it.each([
+    [
+      '/quotes/Q-261029-0001/edit',
+      '/login?next=%2Fquotes%2FQ-261029-0001%2Fedit',
+    ],
+    ['/quotes/Q-261029-0001', '/login?next=%2Fquotes%2FQ-261029-0001'],
+  ])(
+    '비회원이 보던 견적 화면(%s)이면 돌아갈 주소를 붙인다(로그인 직후 그 견적을 가져온다)',
+    (pathname, href) => {
+      expect(headerLoginHref(pathname)).toBe(href);
+    },
+  );
+
+  it.each(['/quote/new', '/quotes', '/orders', '/login'])(
+    '견적 화면이 아니면(%s) 로그인 주소만',
+    (pathname) => {
+      expect(headerLoginHref(pathname)).toBe('/login');
+    },
+  );
+});
 
 const [quote, history] = CUSTOMER_NAV;
 

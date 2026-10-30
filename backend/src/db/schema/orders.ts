@@ -198,7 +198,7 @@ export const idempotencyKeys = pgTable(
     responseStatus: integer(),
     responseBody: jsonb().$type<unknown>(),
     createdAt: createdAt(),
-    expiresAt: ts().notNull(), // 생성 + 24시간
+    expiresAt: ts().notNull(), // 생성(넘겨받으면 그때) + 24시간
   },
   (t) => [primaryKey({ columns: [t.scopeType, t.scopeId, t.key] })],
 );

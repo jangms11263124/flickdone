@@ -67,7 +67,7 @@ export function canFinalize(readiness: ItemReadiness) {
   );
 }
 
-/** 아래 안내줄: "준비된 파일 1 / 3 · 재질을 골라 주세요 · gear_old.stl을 바꿔 주세요" */
+/** 아래 안내줄: "준비된 파일 1 / 3 · 재질을 골라주세요 · gear_old.stl을 바꿔주세요" */
 export function readinessSummary(
   entries: { name: string; readiness: ItemReadiness }[],
 ) {
@@ -77,10 +77,10 @@ export function readinessSummary(
     .filter((e) => e.readiness === 'replace')
     .map((e) => e.name);
   const todo = [
-    has('needsMaterial') && '재질을 골라 주세요',
-    has('needsQuantity') && '수량을 정해 주세요',
-    toReplace.length > 0 && `${toReplace.join(', ')}을 바꿔 주세요`,
-    has('analyzing') && '분석이 끝날 때까지 기다려 주세요',
+    has('needsMaterial') && '재질을 골라주세요',
+    has('needsQuantity') && '수량을 정해주세요',
+    toReplace.length > 0 && `${toReplace.join(', ')}을 바꿔주세요`,
+    has('analyzing') && '분석이 끝날 때까지 기다려주세요',
     has('checkFailed') &&
       '분석 상태를 확인하지 못한 파일은 견적을 받을 때 다시 확인해요',
   ].filter((text): text is string => Boolean(text));

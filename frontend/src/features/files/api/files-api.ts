@@ -1,4 +1,9 @@
-import { ApiError, NETWORK_ERROR, apiRequest } from '@/lib/api';
+import {
+  ApiError,
+  NETWORK_ERROR,
+  apiRequest,
+  withGuestSession,
+} from '@/lib/api';
 import type { ApiRequestBody, ApiResponse } from '@/shared/types/api';
 
 export type UploadUrlRequest = ApiRequestBody<'/files/upload-url', 'post'>;
@@ -20,16 +25,21 @@ export function fetchFileAnalysis(
 /** 서명 URL로 저장소에 보내다 실패함. 저장소는 우리 API가 아니라 에러 본문이 없다 */
 export const STORAGE_UPLOAD_FAILED = 'STORAGE_UPLOAD_FAILED';
 
-/** 업로드용 서명 PUT URL(5분) 받기 (POST /files/upload-url) */
+/**
+ * 업로드용 서명 PUT URL(5분) 받기 (POST /files/upload-url).
+ * 로그인하지 않았으면 먼저 비회원 세션을 연다 — 업로드 URL 발급은 세션을 만들지 않는다 (docs/api.md 2장 비회원 세션)
+ */
 export function requestUploadUrl(
   body: UploadUrlRequest,
   signal?: AbortSignal,
 ): Promise<UploadUrl> {
-  return apiRequest<UploadUrl>('/files/upload-url', {
-    method: 'POST',
-    body,
-    signal,
-  });
+  return withGuestSession(() =>
+    apiRequest<UploadUrl>('/files/upload-url', {
+      method: 'POST',
+      body,
+      signal,
+    }),
+  );
 }
 
 /** 업로드 완료 알리기 → 형식·크기 확인, MODEL이면 분석 시작 (POST /files/{fileId}/complete) */

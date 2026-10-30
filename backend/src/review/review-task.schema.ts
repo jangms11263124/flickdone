@@ -132,7 +132,6 @@ export const reviewTaskDetailResponseSchema = z.strictObject({
         userId: z.string(),
         name: z.string().nullable(),
         email: z.string(),
-        companyName: z.string().nullable(),
       })
       .nullable()
       .describe('비회원 견적이면 null'),

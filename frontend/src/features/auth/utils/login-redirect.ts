@@ -8,9 +8,25 @@ export function homePathFor(role: UserRole): string {
   return role === 'CUSTOMER' ? '/quote/new' : '/ops/reviews';
 }
 
-/** 로그인 후 돌아올 주소를 붙인 로그인 주소 (`/login?next=/orders`). next가 없으면 `/login` */
-export function loginHref(next: string | null): string {
-  return withNext(LOGIN_PATH, next);
+/**
+ * 주소만으로 알 수 없는 로그인 이유. 견적 화면(02 · 05)은 비회원도 보므로 주소로는 왜 로그인하는지 모른다.
+ * review: 비회원이 받은 견적이 운영자 검토 대상 (docs/api.md 5장 finalize)
+ * view: 비회원 세션에 없는 견적(메일 링크 · 다른 기기)이라 로그인해야 보인다
+ */
+export type LoginReason = 'review' | 'view';
+
+export function isLoginReason(value: string | null): value is LoginReason {
+  return value === 'review' || value === 'view';
+}
+
+/**
+ * 로그인 후 돌아올 주소를 붙인 로그인 주소 (`/login?next=/orders`). next가 없으면 `/login`.
+ * reason을 주면 로그인 화면 안내를 그 이유에 맞춘다 (login-notice)
+ */
+export function loginHref(next: string | null, reason?: LoginReason): string {
+  const href = withNext(LOGIN_PATH, next);
+  if (!reason) return href;
+  return `${href}${href.includes('?') ? '&' : '?'}reason=${reason}`;
 }
 
 /** 가입 주소. 로그인 화면과 오갈 때 돌아올 주소를 이어 붙인다 */
@@ -20,6 +36,36 @@ export function signupHref(next: string | null): string {
 
 function withNext(path: string, next: string | null): string {
   return next ? `${path}?next=${encodeURIComponent(next)}` : path;
+}
+
+// 경로만 나누려고 쓰는 가상의 출처. 실제 이동 주소 검사는 safeNextPath가 한다
+const SAME_SITE = 'https://same-site.invalid';
+
+/** next가 우리 사이트 주소면 그 경로(pathname). 다른 출처 · 잘못된 주소면 null */
+export function sameSitePath(next: string | null): string | null {
+  if (!next) return null;
+  try {
+    const url = new URL(next, SAME_SITE);
+    return url.origin === SAME_SITE ? url.pathname : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 로그인 후 돌아갈 주소가 견적 화면(`/quotes/{quoteNo}`, `/edit`, `/order`)이면 그 견적 번호.
+ * 비회원으로 만들던 견적 때문에 로그인했을 때 그 견적만 계정으로 가져온다(공용 PC에서 남의 견적까지 옮기지 않게)
+ */
+export function quoteNoFromNext(next: string | null): string | null {
+  const path = sameSitePath(next);
+  const match =
+    path && /^\/quotes\/([^/]+)(?:\/(?:edit|order))?\/?$/.exec(path);
+  if (!match) return null;
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return null;
+  }
 }
 
 /**
