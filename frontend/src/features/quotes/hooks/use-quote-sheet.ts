@@ -11,7 +11,8 @@ import {
 
 export type QuoteSheetState =
   | { status: 'loading' }
-  | { status: 'error'; message: string; notFound: boolean }
+  /** 문구는 QuoteLoadError가 정한다(02 · 05 · 05-3 같은 문구) */
+  | { status: 'error'; notFound: boolean }
   /** 아직 견적을 받지 않음 → 제작 조건(02)으로 보낸다 */
   | { status: 'draft' }
   /** names가 null이면 재질 · 후공정 이름을 못 불러와 code로 보인다 */
@@ -26,13 +27,7 @@ function loadError(error: unknown) {
   const notFound =
     isApiError(error, 'NOT_FOUND') ||
     isApiError(error, 'GUEST_SESSION_REQUIRED');
-  return {
-    status: 'error' as const,
-    notFound,
-    message: notFound
-      ? '견적을 찾을 수 없어요. 주소를 확인해주세요.'
-      : '견적서를 불러오지 못했어요.',
-  };
+  return { status: 'error' as const, notFound };
 }
 
 /** 05 견적서 (GET /quotes/{quoteNo}). 재질 · 후공정 이름은 같이 불러오고, 실패해도 견적서는 보인다 */

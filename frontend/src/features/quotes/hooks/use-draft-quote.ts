@@ -18,23 +18,16 @@ import {
 import { quoteEditErrorMessage } from '../utils/finalize-error-message';
 import { applyOptionsPatch, replaceItem } from '../utils/item-options';
 
-export type DraftLoadError = { message: string; notFound: boolean };
+/** 견적을 처음 불러오지 못함. 문구는 QuoteLoadError가 정한다(02 · 05 · 05-3 같은 문구) */
+export type DraftLoadError = { notFound: boolean };
 
 function loadErrorOf(error: unknown): DraftLoadError {
   // 비회원 세션 쿠키가 없으면(다른 브라우저 · 만료) 이 견적에 닿을 수 없는 것이라 없는 견적과 같게 본다
-  if (
-    isApiError(error, 'NOT_FOUND') ||
-    isApiError(error, 'FORBIDDEN') ||
-    isApiError(error, 'GUEST_SESSION_REQUIRED')
-  ) {
-    return {
-      message: '견적을 찾을 수 없어요. 주소를 확인해주세요.',
-      notFound: true,
-    };
-  }
   return {
-    message: '견적을 불러오지 못했어요. 잠시 후 다시 시도해주세요.',
-    notFound: false,
+    notFound:
+      isApiError(error, 'NOT_FOUND') ||
+      isApiError(error, 'FORBIDDEN') ||
+      isApiError(error, 'GUEST_SESSION_REQUIRED'),
   };
 }
 
