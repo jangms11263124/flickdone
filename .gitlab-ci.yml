@@ -1,4 +1,11 @@
+stages:
+  - check
+  - backend
+  - frontend
+  - migration
+
 runner-check:
+  stage: check
   tags:
     - d110-temp
   script:
@@ -9,9 +16,28 @@ runner-check:
 
 # shortcut: 태그 선택만 적용하며, 정식 릴리스 전에 같은 버전의 재발행 방지를 추가한다
 backend-build:
+  stage: backend
+  dependencies: []
   tags:
     - d110-temp
-  when: manual
+  rules:
+    - if: '$CI_COMMIT_TAG'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH'
+      changes:
+        - .gitlab-ci.yml
+        - package.json
+        - pnpm-lock.yaml
+        - pnpm-workspace.yaml
+        - backend/Dockerfile
+        - backend/Dockerfile.dockerignore
+        - backend/package.json
+        - backend/nest-cli.json
+        - backend/tsconfig.json
+        - backend/tsconfig.build.json
+        - backend/src/**/*
+        - packages/log-redaction/package.json
+        - packages/log-redaction/email-mask.js
+        - packages/log-redaction/email-mask.d.ts
   script:
     - IMAGE_TAG="${CI_COMMIT_TAG:-$CI_COMMIT_SHORT_SHA}"
     - IMAGE_TAG="${IMAGE_TAG#v}"
@@ -26,10 +52,65 @@ backend-build:
       - backend-image.tar.gz.sha256
     expire_in: 1 day
 
-frontend-build:
+backend-migration-build:
+  stage: migration
+  dependencies: []
   tags:
     - d110-temp
-  when: manual
+  rules:
+    - if: '$CI_COMMIT_TAG'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH'
+      changes:
+        - .gitlab-ci.yml
+        - package.json
+        - pnpm-lock.yaml
+        - pnpm-workspace.yaml
+        - backend/Dockerfile
+        - backend/Dockerfile.dockerignore
+        - backend/package.json
+        - backend/nest-cli.json
+        - backend/tsconfig.json
+        - backend/tsconfig.build.json
+        - backend/src/**/*
+        - packages/log-redaction/package.json
+        - packages/log-redaction/email-mask.js
+        - packages/log-redaction/email-mask.d.ts
+        - backend/drizzle.config.ts
+        - backend/drizzle/*.sql
+        - backend/drizzle/meta/_journal.json
+  script:
+    - IMAGE_TAG="${CI_COMMIT_TAG:-$CI_COMMIT_SHORT_SHA}"
+    - IMAGE_TAG="${IMAGE_TAG#v}"
+    - docker build --progress=plain --target migration -f backend/Dockerfile -t "d110-backend-migration:$IMAGE_TAG" .
+    - docker save --output backend-migration-image.tar "d110-backend-migration:$IMAGE_TAG"
+    - gzip backend-migration-image.tar
+    - sha256sum backend-migration-image.tar.gz > backend-migration-image.tar.gz.sha256
+  artifacts:
+    name: backend-migration-$CI_COMMIT_SHORT_SHA
+    paths:
+      - backend-migration-image.tar.gz
+      - backend-migration-image.tar.gz.sha256
+    expire_in: 1 day
+
+frontend-build:
+  stage: frontend
+  dependencies: []
+  tags:
+    - d110-temp
+  rules:
+    - if: '$CI_COMMIT_TAG'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH'
+      changes:
+        - .gitlab-ci.yml
+        - package.json
+        - pnpm-lock.yaml
+        - pnpm-workspace.yaml
+        - frontend/Dockerfile
+        - frontend/Dockerfile.dockerignore
+        - frontend/package.json
+        - frontend/next.config.ts
+        - frontend/tsconfig.json
+        - frontend/src/**/*
   script:
     - IMAGE_TAG="${CI_COMMIT_TAG:-$CI_COMMIT_SHORT_SHA}"
     - IMAGE_TAG="${IMAGE_TAG#v}"
