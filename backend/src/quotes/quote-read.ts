@@ -4,12 +4,8 @@ import * as s from '../db/schema';
 import { policySnapshotSchema } from '../policy/policy.schema';
 import { expectedDueDate } from '../orders/order-creation.service';
 import { REVIEW_NOTICE } from './quote-calculation';
-import {
-  dateOnly,
-  isQuoteExpired,
-  quoteClock,
-  type QuoteRow,
-} from './quote.repository';
+import { isQuoteExpired } from './quote-expiry-rule';
+import { dateOnly, quoteClock, type QuoteRow } from './quote.repository';
 import type {
   FinalizedQuote,
   QuoteResultItem,

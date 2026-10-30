@@ -846,7 +846,6 @@ export interface operations {
           email: string;
           password: string;
           name?: string;
-          companyName?: string;
           phone?: string;
         };
       };
@@ -1231,7 +1230,6 @@ export interface operations {
             /** @enum {string} */
             role: 'CUSTOMER' | 'OPERATOR' | 'ADMIN';
             name: string | null;
-            companyName: string | null;
             phone: string | null;
           };
         };
@@ -4903,7 +4901,6 @@ export interface operations {
                 customer?: {
                   publicId: string;
                   name: string | null;
-                  companyName: string | null;
                   email: string;
                   phone: string | null;
                 };
@@ -7370,7 +7367,6 @@ export interface operations {
                 userId: string;
                 name: string | null;
                 email: string;
-                companyName: string | null;
               } | null;
               requestText: string | null;
               customerNote: string | null;

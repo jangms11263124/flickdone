@@ -35,6 +35,7 @@ import {
   uploadedFiles,
   users,
 } from '../db/schema';
+import { isQuoteExpired } from '../quotes/quote-expiry-rule';
 
 export type { OrderCreated } from './order-creation.schema';
 
@@ -152,12 +153,7 @@ export function assertQuoteCanBePurchased(
   revisionNo: number,
   now: Date,
 ): void {
-  if (
-    quote.status === 'EXPIRED' ||
-    (quote.status === 'QUOTED' && (!quote.expiresAt || quote.expiresAt <= now))
-  ) {
-    fail(410, 'QUOTE_EXPIRED');
-  }
+  if (isQuoteExpired(quote, now)) fail(410, 'QUOTE_EXPIRED');
   if (quote.status !== 'QUOTED') fail(409, 'QUOTE_NOT_PURCHASABLE');
   if (quote.currentRevisionNo !== revisionNo)
     fail(409, 'QUOTE_REVISION_CHANGED');

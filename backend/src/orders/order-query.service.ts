@@ -428,7 +428,6 @@ export class OrderQueryService {
               customer: {
                 publicId: users.publicId,
                 name: users.name,
-                companyName: users.companyName,
                 email: users.email,
                 phone: users.phone,
               },

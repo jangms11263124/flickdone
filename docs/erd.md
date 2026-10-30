@@ -384,7 +384,7 @@ RAG 보정의 비교 대상.
 | 구성 요소 | 책임 |
 |---|---|
 | NestJS API | 업로드 파일 고정, 분석 작업 등록(`analysis_jobs` + `outbox_events`를 한 트랜잭션에), 상태 조회, DFM 판정·가격 계산, 임베딩 생성, `LISTEN`으로 알림 수신 → SSE |
-| 발행기 (NestJS 스케줄러) | `outbox_events`의 `PENDING`을 Pub/Sub에 발행한 뒤 `PUBLISHED`로 바꾸고, 같은 문장에서 작업의 `last_published_at` 갱신. 실패하면 `PENDING` 유지·재시도 (아래 발행기) |
+| 발행기 (NestJS 스케줄러) | `outbox_events`의 `PENDING`을 Pub/Sub에 발행한 뒤 `PUBLISHED`로 바꾸고, 이어서 작업의 `last_published_at` 갱신(감시기와 교착하지 않게 따로 한 문장). 실패하면 `PENDING` 유지·재시도 (아래 발행기) |
 | 감시기 (NestJS 스케줄러) | 기한 초과·점유 만료·재시도 대기 작업 처리, 끝나지 않은 완료 후처리 복구 (3.11) |
 | Python 워커 (별도 VM) | Pub/Sub Pull로 메시지 수신 → DB에서 작업 점유(커밋) → ACK → 트랜잭션 밖에서 불변 키를 읽어 측정·수리·출력용 파일·(10MB 초과면) 미리보기 메시 생성 (별도 프로세스, 시도 기한 15분) → 결과 저장 + `pg_notify` (짧은 한 트랜잭션) |
 | 프론트 | SSE 신호를 받으면 다시 조회. 분석 중에는 3초 간격 재조회로 알림 유실에 대비 |
@@ -1103,8 +1103,9 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 
 - 견적이 `QUOTED`가 될 때마다(최초 확정·검토 승인·옵션 변경) `expires_at` = 그 시각 + 14 × 24시간
 - 날짜 단위로 올리거나 자정에 맞추지 않는다 (예: 2026-10-20 14:30 KST 확정 → 2026-11-03 14:30 KST)
-- 만료 작업: `UPDATE quotes SET status = 'EXPIRED' WHERE status = 'QUOTED' AND expires_at < now()` 한 문장, 1시간마다
+- 만료 작업: 기한이 지났거나(`expires_at <= now()`) 기한이 없는 `QUOTED`를 `EXPIRED`로 바꾸는 한 문장, 1시간마다 (서버가 켜지고 1분 뒤 첫 실행). 아래 요청의 만료 판단과 같은 조건
   - 다른 요청이 잠근 견적은 `FOR UPDATE SKIP LOCKED`로 건너뛰고 다음 실행에서 처리한다
+  - 만료한 견적마다 화면 신호(`quote_events`, 7.5)를 보낸다. 이메일은 보내지 않는다
 - 모든 요청이 `expires_at`을 직접 확인한다 → 아직 만료 작업이 돌지 않았어도 만료된 견적의 미리보기·옵션 변경·구매를 막는다
   - 상태가 `EXPIRED`이거나, `QUOTED`인데 기한이 지났으면 다른 상태 검사보다 먼저 `410 QUOTE_EXPIRED`
   - `IN_REVIEW`·`ACCEPTED` 등 다른 상태에서는 `expires_at`을 보지 않는다
@@ -1125,7 +1126,6 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 | `email` | varchar UK | 정규화해서 저장 (5.2) |
 | `password_hash` | varchar | 초대 수락 전 null |
 | `name` | varchar | |
-| `company_name` | varchar | |
 | `phone` | varchar | |
 | `role` | user_role | `CUSTOMER` `OPERATOR` `ADMIN` |
 | `status` | user_status | `INVITED` `ACTIVE` `DISABLED` |
@@ -1266,7 +1266,9 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 - 인스턴스 수만큼 한도가 늘지 않는다
 - 가입·초대 수락은 IP 기준으로 제한한다 (가입: IP당 1시간 10회)
 - 비밀번호 재설정 요청 제한은 5.3
-- 창이 지난 `rate_limit_counters`·`login_attempts` 행은 매일 삭제한다
+- 창이 지난 `rate_limit_counters`·`login_attempts` 행은 매일 삭제한다 (서버가 켜지고 1분 뒤 첫 실행, 잠긴 행은 다음 실행에서)
+  - 호출 제한: 창 길이가 키마다 달라 가장 긴 창(1일)보다 오래된 행만 지운다. 1일보다 긴 창은 쓰지 않는다
+  - 로그인 실패: 15분 창이 지났고 거부 시간도 끝난 행만 지운다 (거부 중인 행을 지우면 거부가 일찍 풀림)
 - 인프라가 Redis를 두면 옮길 수 있다
 
 ### 5.7 access token과 `token_version`
@@ -1719,7 +1721,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 | `response_status` | int | |
 | `response_body` | jsonb | |
 | `created_at` | timestamptz | |
-| `expires_at` | timestamptz | 생성 + 24시간. 만료된 키는 매일 삭제 |
+| `expires_at` | timestamptz | 생성(넘겨받으면 그때) + 24시간. 만료된 키는 매일 삭제 |
 
 **제약**
 - PK = (`scope_type`, `scope_id`, `key`)
@@ -1802,6 +1804,8 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 
 **보관**
 - 키는 24시간 보관하고(`expires_at`) 만료된 키는 매일 삭제한다
+  - 키를 넘겨받을 때도 `expires_at`을 그때부터 24시간으로 새로 잡는다 → 넘겨받아 저장한 응답도 24시간 다시 돌려줄 수 있음
+  - 처리 중(`IN_PROGRESS`)인 키는 `expires_at`이 지났어도 `locked_until`까지 보관이 끝나지 않은 것으로 본다(삭제·덮어쓰기 안 함, 그동안 같은 키로 다른 본문을 보내면 `409 IDEMPOTENCY_KEY_REUSED`)
 - 탈퇴·비회원 정리 때 그 주체의 키도 삭제한다 → 저장된 응답 본문에 고객 원문 사본이 남지 않음
 
 ### 7.4 알림 발송 (이메일)

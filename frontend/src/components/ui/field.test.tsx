@@ -28,6 +28,10 @@ describe('Field', () => {
     // 여러 칸이 한꺼번에 틀려도 경고가 연달아 읽히지 않도록 role="alert"는 쓰지 않는다
     expect(html).toContain(`<p id="${id}-error"`);
     expect(html).not.toContain('role="alert"');
+    // 색만으로 알리지 않도록 오류 앞에 아이콘(읽지 않음)을 둔다
+    expect(html).toMatch(
+      /<p id="[^"]+-error"[^>]*><svg[^>]*aria-hidden="true"[^>]*>.*<\/svg><span>이메일 형식이 아닙니다<\/span><\/p>/,
+    );
   });
 
   it('설명·오류가 없으면 aria-describedby·aria-invalid를 붙이지 않는다', () => {

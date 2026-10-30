@@ -68,7 +68,7 @@ describe('QuoteOrder', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: /최소 벽 두께/ }));
     fireEvent.click(screen.getByRole('checkbox', { name: /과다 서포트/ }));
     expect(screen.getByRole('status').textContent).toBe(
-      '주문 내용을 확인했다고 체크해 주세요.',
+      '주문 내용을 확인했다고 체크해주세요.',
     );
     fireEvent.click(screen.getByRole('checkbox', { name: /\[필수\]/ }));
     expect(confirmButton()).toHaveProperty('disabled', false);
@@ -160,10 +160,10 @@ describe('QuoteOrder', () => {
 
     fireEvent.click(consent);
     expect(screen.getByRole('alert').textContent).toBe(
-      '주문하지 못했어요. 잠시 후 다시 시도해 주세요.',
+      '주문하지 못했어요. 잠시 후 다시 시도해주세요.',
     );
     expect(screen.getByRole('status').textContent).toBe(
-      '주문 내용을 확인했다고 체크해 주세요.',
+      '주문 내용을 확인했다고 체크해주세요.',
     );
   });
 

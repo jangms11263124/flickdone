@@ -19,7 +19,6 @@ export const users = pgTable(
     email: varchar({ length: 255 }).notNull().unique(), // 정규화(소문자·trim) 후 저장
     passwordHash: varchar({ length: 255 }), // 초대 수락 전 null
     name: varchar({ length: 100 }),
-    companyName: varchar({ length: 100 }),
     phone: varchar({ length: 30 }),
     role: userRole().notNull(),
     status: userStatus().notNull(),

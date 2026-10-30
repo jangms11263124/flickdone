@@ -11,7 +11,6 @@ const me = {
   email: 'test@example.com',
   role: 'CUSTOMER',
   name: null,
-  companyName: null,
   phone: null,
 };
 
@@ -39,6 +38,20 @@ async function signedIn(logout: () => Response) {
 
 beforeEach(() => vi.resetModules());
 afterEach(() => vi.unstubAllGlobals());
+
+/** 탭 저장소(sessionStorage) 흉내. node 환경이라 테스트마다 붙인다 */
+function stubTabStorage() {
+  const items = new Map<string, string>();
+  vi.stubGlobal('sessionStorage', {
+    getItem: (key: string) => items.get(key) ?? null,
+    setItem: (key: string, value: string) => items.set(key, value),
+    removeItem: (key: string) => items.delete(key),
+  });
+  return items;
+}
+
+const PENDING_CLAIM = 'flickdone:pending-claim';
+const FAILED_CLAIM = 'flickdone:failed-claim';
 
 describe('restoreSession', () => {
   it('refresh 401(비회원)이면 guest', async () => {
@@ -69,6 +82,91 @@ describe('restoreSession', () => {
     expect(useSessionStore.getState().user?.role).toBe('CUSTOMER');
     expect(countCalls(calls, 'POST /api/v1/auth/refresh')).toBe(2);
   });
+
+  it('로그인 직후 가져오지 못한 견적이 남아 있으면 로그인 상태로 바꾸기 전에 가져온다', async () => {
+    const tab = stubTabStorage();
+    tab.set(PENDING_CLAIM, 'Q-1');
+    let claimUp = false;
+    const calls = fakeBackend({
+      'POST /api/v1/auth/refresh': () =>
+        json(200, { accessToken: 'token', expiresIn: 900 }),
+      'POST /api/v1/guest-session/claim': () =>
+        claimUp
+          ? json(200, { quoteNos: ['Q-1'] })
+          : apiError(503, 'INTERNAL_ERROR'),
+      'GET /api/v1/me': () => json(200, me),
+    });
+    const { restoreSession, status } = await load();
+
+    // 아직 실패하면 로그인 상태로 두지 않는다(로그인 화면이 그 견적으로 옮겨 가 404를 보지 않게)
+    await expect(restoreSession()).rejects.toMatchObject({ status: 503 });
+    expect(status()).toBe('loading');
+    expect(countCalls(calls, 'GET /api/v1/me')).toBe(0);
+    expect(tab.get(PENDING_CLAIM)).toBe('Q-1');
+
+    claimUp = true;
+    await restoreSession();
+    expect(status()).toBe('authenticated');
+    expect(tab.has(PENDING_CLAIM)).toBe(false);
+  });
+
+  it('남은 견적 가져오기가 계속 서버 오류면 세 번째에 포기하고 로그인한다(탭이 빈 화면에 머물지 않게)', async () => {
+    const tab = stubTabStorage();
+    tab.set(PENDING_CLAIM, 'Q-1');
+    const calls = fakeBackend({
+      'POST /api/v1/auth/refresh': () =>
+        json(200, { accessToken: 'token', expiresIn: 900 }),
+      'POST /api/v1/guest-session/claim': () => apiError(500, 'INTERNAL_ERROR'),
+      'GET /api/v1/me': () => json(200, me),
+    });
+    const { restoreSession, status, failedClaimQuoteNo } = await load();
+
+    await expect(restoreSession()).rejects.toMatchObject({ status: 500 });
+    await expect(restoreSession()).rejects.toMatchObject({ status: 500 });
+    await restoreSession();
+
+    expect(status()).toBe('authenticated');
+    expect(tab.has(PENDING_CLAIM)).toBe(false);
+    expect(countCalls(calls, 'POST /api/v1/guest-session/claim')).toBe(3);
+    // 포기한 견적은 기억해 두어 그 견적 화면이 "다시 가져오기"를 보이게 한다
+    expect(failedClaimQuoteNo()).toBe('Q-1');
+  });
+
+  it('포기한 견적을 직접 다시 가져오면 옮겼는지 알려 주고 기록을 지운다(연결 · 서버 오류면 남긴다)', async () => {
+    const tab = stubTabStorage();
+    tab.set(FAILED_CLAIM, 'Q-1');
+    let reply = () => apiError(503, 'INTERNAL_ERROR');
+    fakeBackend({ 'POST /api/v1/guest-session/claim': () => reply() });
+    const { retryFailedClaim, failedClaimQuoteNo } = await load();
+
+    await expect(retryFailedClaim('Q-1')).rejects.toMatchObject({
+      status: 503,
+    });
+    expect(failedClaimQuoteNo()).toBe('Q-1');
+
+    reply = () => json(200, { quoteNos: ['Q-1'] });
+    await expect(retryFailedClaim('Q-1')).resolves.toBe(true);
+    expect(failedClaimQuoteNo()).toBeNull();
+
+    tab.set(FAILED_CLAIM, 'Q-1');
+    reply = () => apiError(409, 'GUEST_SESSION_NOT_CLAIMABLE');
+    await expect(retryFailedClaim('Q-1')).resolves.toBe(false);
+    expect(failedClaimQuoteNo()).toBeNull();
+  });
+
+  it('로그인이 끝났으면(refresh 401) 남은 견적 번호를 지운다', async () => {
+    const tab = stubTabStorage();
+    tab.set(PENDING_CLAIM, 'Q-1');
+    const calls = fakeBackend({
+      'POST /api/v1/auth/refresh': () => apiError(401, 'UNAUTHORIZED'),
+    });
+    const { restoreSession, status } = await load();
+    await restoreSession();
+
+    expect(status()).toBe('guest');
+    expect(tab.has(PENDING_CLAIM)).toBe(false);
+    expect(countCalls(calls, 'POST /api/v1/guest-session/claim')).toBe(0);
+  });
 });
 
 describe('startSession', () => {
@@ -89,6 +187,63 @@ describe('startSession', () => {
     await restoring;
     expect(status()).toBe('authenticated');
     expect(getAccessToken()).toBe('login-token');
+  });
+
+  it('돌아갈 견적이 있으면 로그인 상태로 바꾸기 전에 그 견적을 계정으로 가져온다', async () => {
+    const calls = fakeBackend({
+      'POST /api/v1/guest-session/claim': () =>
+        json(200, { quoteNos: ['Q-1'] }),
+      'GET /api/v1/me': () => json(200, me),
+    });
+    const { startSession, status } = await load();
+    await startSession('login-token', 'Q-1');
+
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual([
+      'POST /api/v1/guest-session/claim',
+      'GET /api/v1/me',
+    ]);
+    expect(calls[0].body).toEqual({ quoteNo: 'Q-1' });
+    expect(calls[0].headers.get('Authorization')).toBe('Bearer login-token');
+    expect(status()).toBe('authenticated');
+  });
+
+  it('가져올 견적이 없으면(404 · 409) 그냥 로그인한다', async () => {
+    fakeBackend({
+      'POST /api/v1/guest-session/claim': () =>
+        apiError(409, 'GUEST_SESSION_NOT_CLAIMABLE'),
+      'GET /api/v1/me': () => json(200, me),
+    });
+    const { startSession, status } = await load();
+    await startSession('login-token', 'Q-1');
+    expect(status()).toBe('authenticated');
+  });
+
+  it('가져오기가 서버 · 연결 오류면 로그인을 끝내지 않고 오류를 던지고, 새로고침 뒤 다시 가져오게 남긴다', async () => {
+    const tab = stubTabStorage();
+    const calls = fakeBackend({
+      'POST /api/v1/guest-session/claim': () => apiError(503, 'INTERNAL_ERROR'),
+      'GET /api/v1/me': () => json(200, me),
+    });
+    const { startSession, status, getAccessToken } = await load();
+    await expect(startSession('login-token', 'Q-1')).rejects.toMatchObject({
+      status: 503,
+    });
+    expect(countCalls(calls, 'GET /api/v1/me')).toBe(0);
+    expect(status()).not.toBe('authenticated');
+    expect(getAccessToken()).toBeNull();
+    expect(tab.get(PENDING_CLAIM)).toBe('Q-1');
+  });
+
+  it('가져올 견적 없이 로그인하면 이 탭에 남아 있던 앞 사람의 견적 번호를 지운다', async () => {
+    const tab = stubTabStorage();
+    tab.set(PENDING_CLAIM, 'Q-OLD');
+    const calls = fakeBackend({ 'GET /api/v1/me': () => json(200, me) });
+    const { startSession, status } = await load();
+    await startSession('login-token');
+
+    expect(status()).toBe('authenticated');
+    expect(tab.has(PENDING_CLAIM)).toBe(false);
+    expect(countCalls(calls, 'POST /api/v1/guest-session/claim')).toBe(0);
   });
 
   it('내 정보를 받지 못하면 토큰을 남기지 않고 오류를 던진다', async () => {

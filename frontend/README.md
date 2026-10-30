@@ -43,6 +43,7 @@
 - 토큰 원본은 `src/styles/tokens.json`, `tokens.css`는 생성본이라 직접 고치지 않는다. 값을 바꾸면 `pnpm --filter frontend tokens`로 다시 만든다(색 대비 검사 포함).
 - `src/styles/globals.css`가 토큰을 Tailwind 이름에 잇는다. 색·크기를 숫자로 쓰지 말고 아래 클래스를 쓴다.
   - 색: shadcn 이름(`bg-background` `text-foreground` `bg-primary` `text-muted-foreground` `border-input` …)과 디자인 시스템 이름(`bg-canvas` `bg-stage` `text-success`/`bg-success-bg` `warning` `danger` `info` `lavender` …)
+  - 소셜 로그인 버튼 색: `bg-google` `border-google-border` `text-google-text` `bg-kakao` `text-kakao-text`. 두 회사 가이드 색이라 그 버튼에만 쓴다
   - 모서리: `rounded-badge` `rounded-field` `rounded-card` `rounded-stage` `rounded-dialog` `rounded-board` `rounded-button`
   - 글자: `text-display` `text-page` `text-section` `text-title` `text-body` `text-label` `text-caption` `text-price`
   - 그 밖: `shadow-surface` `shadow-dialog` `max-w-content`. 간격은 Tailwind 기본(`p-4` = 16px)이 디자인 시스템 간격 단위와 같다

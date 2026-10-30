@@ -77,7 +77,7 @@ export function QuoteSummary({
       {summary.partial ? (
         <p className="text-caption text-muted-foreground">
           금액이 정해지지 않은 품목은 합계에 넣지 않았어요. 운영자가 확인하면
-          합계와 예상 납기를 다시 알려 드려요.
+          합계와 예상 납기를 다시 알려드려요.
         </p>
       ) : (
         <DeliveryNote quote={quote} />

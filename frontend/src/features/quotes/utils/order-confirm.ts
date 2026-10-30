@@ -57,6 +57,6 @@ export function confirmBlockedNote({
   if (remaining > 0) {
     return `경고 ${remaining}개를 더 확인하면 주문을 확정할 수 있어요.`;
   }
-  if (!agreed) return '주문 내용을 확인했다고 체크해 주세요.';
+  if (!agreed) return '주문 내용을 확인했다고 체크해주세요.';
   return null;
 }

@@ -28,6 +28,7 @@ import {
 import { MAX_QUOTE_ITEMS, type DraftQuoteItem } from '../api/quotes-api';
 import { useDraftQuote } from '../hooks/use-draft-quote';
 import { copyableOptions } from '../utils/item-options';
+import { QuoteLoadError } from './quote-load-error';
 import {
   isAnalyzing,
   itemReadiness,
@@ -99,7 +100,7 @@ export function QuoteEdit() {
     onUploaded: (fileId, key) => {
       void draft.addFile(fileId).then((added) => {
         if (added) uploads.remove([key]);
-        else uploads.fail(key, '견적에 넣지 못했어요. 다시 시도해 주세요.');
+        else uploads.fail(key, '견적에 넣지 못했어요. 다시 시도해주세요.');
       });
     },
   });
@@ -109,10 +110,10 @@ export function QuoteEdit() {
 
   if (draft.loadError) {
     return (
-      <div role="alert" className="grid justify-items-start gap-3 py-12">
-        <p className="text-body">{draft.loadError}</p>
-        <Button onClick={() => void draft.reload()}>다시 시도</Button>
-      </div>
+      <QuoteLoadError
+        {...draft.loadError}
+        onRetry={() => void draft.reload()}
+      />
     );
   }
   if (!draft.quote) {
@@ -303,7 +304,7 @@ export function QuoteEdit() {
           ) : (
             !catalogError && (
               <p className="text-label text-muted-foreground">
-                {selected ? '조건을 불러오는 중이에요' : '파일을 추가해 주세요'}
+                {selected ? '조건을 불러오는 중이에요' : '파일을 추가해주세요'}
               </p>
             )
           )}

@@ -90,7 +90,6 @@ export class AuthService {
       email: string;
       password: string;
       name?: string | undefined;
-      companyName?: string | undefined;
       phone?: string | undefined;
     },
     ip: string,
@@ -109,7 +108,6 @@ export class AuthService {
         email,
         passwordHash: await hashPassword(input.password),
         name: input.name ?? null,
-        companyName: input.companyName ?? null,
         phone: input.phone ?? null,
         role: 'CUSTOMER',
         status: 'ACTIVE',
@@ -379,7 +377,6 @@ export class AuthService {
         email: users.email,
         role: users.role,
         name: users.name,
-        companyName: users.companyName,
         phone: users.phone,
       })
       .from(users)
