@@ -6,8 +6,11 @@ import { loginHref, signupHref } from '../utils/login-redirect';
 
 type AuthMode = 'login' | 'signup';
 
-/** 로그인 · 가입하기 버튼과 소셜 버튼이 같이 쓰는 모양 (카카오 가이드의 모서리 12px, 높이 48px. docs/screens.md 5장 17번) */
-export const AUTH_BUTTON_SHAPE = 'min-h-12 w-full rounded-[12px]';
+/**
+ * 로그인 · 가입하기 버튼과 소셜 버튼이 같이 쓰는 모양 (카카오 가이드의 모서리 12px = 입력 칸 모서리 토큰, 높이 48px.
+ * docs/screens.md 5장 17번)
+ */
+export const AUTH_BUTTON_SHAPE = 'min-h-12 w-full rounded-field';
 
 const TABS = [
   { mode: 'login', label: '로그인', href: loginHref },
