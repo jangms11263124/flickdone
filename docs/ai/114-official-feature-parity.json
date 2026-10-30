@@ -1,0 +1,5001 @@
+{
+  "suite": "114-official-shape-feature-parity-v1",
+  "runAt": "2026-10-30T08:03:11.014520+00:00",
+  "archiveSha256": "a0dc87cdac2c5e9723fa3c44324c65b4ccdc8561b37dbda92168092f9e840d4e",
+  "featureKeys": [
+    "bboxXMm",
+    "bboxYMm",
+    "bboxZMm",
+    "volumeMm3",
+    "surfaceAreaMm2",
+    "overhangRatio"
+  ],
+  "planned": 100,
+  "executed": 100,
+  "compared": 96,
+  "passed": 92,
+  "analyzerFeaturesMissing": [
+    "SHP-089_dfm_sealed_cavity.stl",
+    "SHP-090_dfm_sealed_cavity.stl",
+    "SHP-091_dfm_sealed_cavity.stl",
+    "SHP-092_dfm_sealed_cavity.stl"
+  ],
+  "valueMismatch": [],
+  "notComparable": [
+    "SHP-097_dfm_broken_mesh.stl",
+    "SHP-098_dfm_broken_mesh.stl",
+    "SHP-099_dfm_broken_mesh.stl",
+    "SHP-100_dfm_broken_mesh.stl"
+  ],
+  "results": [
+    {
+      "file": "SHP-001_block.stl",
+      "category": "block",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 10.0,
+        "bboxYMm": 10.0,
+        "bboxZMm": 10.0,
+        "volumeMm3": 1000.0,
+        "surfaceAreaMm2": 600.0,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 10.0,
+          "expected": 10.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 10.0,
+          "expected": 10.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 10.0,
+          "expected": 10.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 1000.0,
+          "expected": 1000.0,
+          "tolerance": 50.0001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 600.0,
+          "expected": 600.0,
+          "tolerance": 5.0001,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-002_block.stl",
+      "category": "block",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 20.0,
+        "bboxYMm": 20.0,
+        "bboxZMm": 20.0,
+        "volumeMm3": 8000.0,
+        "surfaceAreaMm2": 2400.0,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 8000.0,
+          "expected": 8000.0,
+          "tolerance": 50.0001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 2400.0,
+          "expected": 2400.0,
+          "tolerance": 5.0001,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-003_block.stl",
+      "category": "block",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 30.0,
+        "bboxYMm": 20.0,
+        "bboxZMm": 10.0,
+        "volumeMm3": 6000.0,
+        "surfaceAreaMm2": 2200.0,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 10.0,
+          "expected": 10.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 6000.0,
+          "expected": 6000.0,
+          "tolerance": 50.0001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 2200.0,
+          "expected": 2200.0,
+          "tolerance": 5.0001,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-004_block.stl",
+      "category": "block",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 40.0,
+        "bboxYMm": 30.0,
+        "bboxZMm": 15.0,
+        "volumeMm3": 18000.0,
+        "surfaceAreaMm2": 4500.0,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 15.0,
+          "expected": 15.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 18000.0,
+          "expected": 18000.0,
+          "tolerance": 50.0001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 4500.0,
+          "expected": 4500.0,
+          "tolerance": 5.0001,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-005_block.stl",
+      "category": "block",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 50.0,
+        "bboxYMm": 50.0,
+        "bboxZMm": 5.0,
+        "volumeMm3": 12500.0,
+        "surfaceAreaMm2": 6000.0,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 50.0,
+          "expected": 50.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 50.0,
+          "expected": 50.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 5.0,
+          "expected": 5.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 12500.0,
+          "expected": 12500.0,
+          "tolerance": 50.0001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 6000.0,
+          "expected": 6000.0,
+          "tolerance": 5.0001,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-006_block.stl",
+      "category": "block",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 60.0,
+        "bboxYMm": 20.0,
+        "bboxZMm": 20.0,
+        "volumeMm3": 24000.0,
+        "surfaceAreaMm2": 5600.0,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 60.0,
+          "expected": 60.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 24000.0,
+          "expected": 24000.0,
+          "tolerance": 50.0001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 5600.0,
+          "expected": 5600.0,
+          "tolerance": 5.0001,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-007_block.stl",
+      "category": "block",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 80.0,
+        "bboxYMm": 40.0,
+        "bboxZMm": 10.0,
+        "volumeMm3": 32000.0,
+        "surfaceAreaMm2": 8800.0,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 80.0,
+          "expected": 80.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 10.0,
+          "expected": 10.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 32000.0,
+          "expected": 32000.0,
+          "tolerance": 50.0001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 8800.0,
+          "expected": 8800.0,
+          "tolerance": 5.0001,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-008_block.stl",
+      "category": "block",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 25.0,
+        "bboxYMm": 25.0,
+        "bboxZMm": 50.0,
+        "volumeMm3": 31250.0,
+        "surfaceAreaMm2": 6250.0,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 25.0,
+          "expected": 25.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 25.0,
+          "expected": 25.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 50.0,
+          "expected": 50.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 31250.0,
+          "expected": 31250.0,
+          "tolerance": 5.0001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 6250.0,
+          "expected": 6250.0,
+          "tolerance": 5.0001,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-009_block.stl",
+      "category": "block",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 100.0,
+        "bboxYMm": 60.0,
+        "bboxZMm": 8.0,
+        "volumeMm3": 48000.0,
+        "surfaceAreaMm2": 14560.0,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 100.0,
+          "expected": 100.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 60.0,
+          "expected": 60.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 8.0,
+          "expected": 8.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 48000.0,
+          "expected": 48000.0,
+          "tolerance": 50.0001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 14560.0,
+          "expected": 14560.0,
+          "tolerance": 5.0001,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-010_cylinder.stl",
+      "category": "cylinder",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 5.0,
+        "bboxYMm": 5.0,
+        "bboxZMm": 20.0,
+        "volumeMm3": 392.06856268239534,
+        "surfaceAreaMm2": 353.23997251004323,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 5.0,
+          "expected": 5.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 5.0,
+          "expected": 5.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 392.06856268239534,
+          "expected": 392.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 353.23997251004323,
+          "expected": 353.2,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-011_cylinder.stl",
+      "category": "cylinder",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 8.0,
+        "bboxYMm": 8.0,
+        "bboxZMm": 30.0,
+        "volumeMm3": 1505.543251912277,
+        "surfaceAreaMm2": 854.0490219021235,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 8.0,
+          "expected": 8.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 8.0,
+          "expected": 8.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 1505.543251912277,
+          "expected": 1506.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 854.0490219021235,
+          "expected": 853.9999999999999,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-012_cylinder.stl",
+      "category": "cylinder",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 10.0,
+        "bboxYMm": 10.0,
+        "bboxZMm": 10.0,
+        "volumeMm3": 784.1371253647907,
+        "surfaceAreaMm2": 470.8605413147618,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 10.0,
+          "expected": 10.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 10.0,
+          "expected": 10.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 10.0,
+          "expected": 10.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 784.1371253647907,
+          "expected": 784.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 470.8605413147618,
+          "expected": 470.9,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-013_cylinder.stl",
+      "category": "cylinder",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 15.0,
+        "bboxYMm": 15.0,
+        "bboxZMm": 40.0,
+        "volumeMm3": 7057.23412897079,
+        "surfaceAreaMm2": 2237.060403991187,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 15.0,
+          "expected": 15.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 15.0,
+          "expected": 15.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 7057.23412897079,
+          "expected": 7057.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 2237.060403991187,
+          "expected": 2237.1,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-014_cylinder.stl",
+      "category": "cylinder",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 20.0,
+        "bboxYMm": 20.0,
+        "bboxZMm": 20.0,
+        "volumeMm3": 6273.097002918325,
+        "surfaceAreaMm2": 1883.4421652590472,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 6273.097002918325,
+          "expected": 6273.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 1883.4421652590472,
+          "expected": 1883.3999999999999,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-015_cylinder.stl",
+      "category": "cylinder",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 30.0,
+        "bboxYMm": 30.0,
+        "bboxZMm": 10.0,
+        "volumeMm3": 7057.23412897079,
+        "surfaceAreaMm2": 2353.5461745654816,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 10.0,
+          "expected": 10.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 7057.23412897079,
+          "expected": 7057.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 2353.5461745654816,
+          "expected": 2353.5,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-016_cylinder.stl",
+      "category": "cylinder",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 40.0,
+        "bboxYMm": 40.0,
+        "bboxZMm": 60.0,
+        "volumeMm3": 75277.16403501992,
+        "surfaceAreaMm2": 10046.033590970615,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 60.0,
+          "expected": 60.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 75277.16403501992,
+          "expected": 75277.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 10046.033590970615,
+          "expected": 10046.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-017_cylinder.stl",
+      "category": "cylinder",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 12.0,
+        "bboxYMm": 12.0,
+        "bboxZMm": 80.0,
+        "volumeMm3": 9033.259810675954,
+        "surfaceAreaMm2": 3240.549432292635,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 12.0,
+          "expected": 12.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 12.0,
+          "expected": 12.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 80.0,
+          "expected": 80.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 9033.259810675954,
+          "expected": 9033.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 3240.549432292635,
+          "expected": 3240.5,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-018_cylinder.stl",
+      "category": "cylinder",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 50.0,
+        "bboxYMm": 50.0,
+        "bboxZMm": 25.0,
+        "volumeMm3": 49008.57020958437,
+        "surfaceAreaMm2": 7846.099564754746,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 50.0,
+          "expected": 50.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 50.0,
+          "expected": 50.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 25.0,
+          "expected": 25.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 49008.57020958437,
+          "expected": 49009.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 7846.099564754746,
+          "expected": 7846.099999999999,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-019_sphere.stl",
+      "category": "sphere",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 10.0,
+        "bboxYMm": 10.0,
+        "bboxZMm": 10.0,
+        "volumeMm3": 522.46736707365,
+        "surfaceAreaMm2": 313.78384642884646,
+        "overhangRatio": 0.12748565210530588
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 10.0,
+          "expected": 10.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 10.0,
+          "expected": 10.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 10.0,
+          "expected": 10.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 522.46736707365,
+          "expected": 522.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 313.78384642884646,
+          "expected": 313.8,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.12748565210530588,
+          "expected": 0.127,
+          "tolerance": 0.0006000000000000001,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-020_sphere.stl",
+      "category": "sphere",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 20.0,
+        "bboxYMm": 20.0,
+        "bboxZMm": 20.0,
+        "volumeMm3": 4179.7389365892,
+        "surfaceAreaMm2": 1255.1353857153858,
+        "overhangRatio": 0.13811318596744734
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 4179.7389365892,
+          "expected": 4180.0,
+          "tolerance": 5.0001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 1255.1353857153858,
+          "expected": 1255.1,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.13811318596744734,
+          "expected": 0.138,
+          "tolerance": 0.0006000000000000001,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-021_sphere.stl",
+      "category": "sphere",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 30.0,
+        "bboxYMm": 30.0,
+        "bboxZMm": 30.0,
+        "volumeMm3": 14106.618931163282,
+        "surfaceAreaMm2": 2824.0546205466912,
+        "overhangRatio": 0.14167362332791142
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 14106.618931163282,
+          "expected": 14107.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 2824.0546205466912,
+          "expected": 2824.1,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.14167362332791142,
+          "expected": 0.142,
+          "tolerance": 0.0006000000000000001,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-022_sphere.stl",
+      "category": "sphere",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 50.0,
+        "bboxYMm": 50.0,
+        "bboxZMm": 50.0,
+        "volumeMm3": 65308.42109814738,
+        "surfaceAreaMm2": 7844.596177786416,
+        "overhangRatio": 0.1432959612656599
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 50.0,
+          "expected": 50.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 50.0,
+          "expected": 50.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 50.0,
+          "expected": 50.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 65308.42109814738,
+          "expected": 65308.00000000001,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 7844.596177786416,
+          "expected": 7844.599999999999,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.1432959612656599,
+          "expected": 0.143,
+          "tolerance": 0.0006000000000000001,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-023_sphere.stl",
+      "category": "sphere",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 40.0,
+        "bboxYMm": 40.0,
+        "bboxZMm": 20.0,
+        "volumeMm3": 16718.955808670627,
+        "surfaceAreaMm2": 3765.3087182383333,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 16718.955808670627,
+          "expected": 16719.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 3765.3087182383333,
+          "expected": 3765.2999999999997,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-024_mount_plate.stl",
+      "category": "mount_plate",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 40.0,
+        "bboxYMm": 30.0,
+        "bboxZMm": 3.0,
+        "volumeMm3": 3503.7656516675356,
+        "surfaceAreaMm2": 2876.3948139046597,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 3.0,
+          "expected": 3.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 3503.7656516675356,
+          "expected": 3504.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 2876.3948139046597,
+          "expected": 2876.4,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-025_mount_plate.stl",
+      "category": "mount_plate",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 60.0,
+        "bboxYMm": 40.0,
+        "bboxZMm": 4.0,
+        "volumeMm3": 9471.687526696871,
+        "surfaceAreaMm2": 5696.578497066634,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 60.0,
+          "expected": 60.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 4.0,
+          "expected": 4.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 9471.687526696871,
+          "expected": 9472.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 5696.578497066634,
+          "expected": 5696.6,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-026_mount_plate.stl",
+      "category": "mount_plate",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 80.0,
+        "bboxYMm": 50.0,
+        "bboxZMm": 5.0,
+        "volumeMm3": 19723.70218461583,
+        "surfaceAreaMm2": 9453.186277394929,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 80.0,
+          "expected": 80.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 50.0,
+          "expected": 50.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 5.0,
+          "expected": 5.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 19723.70218461583,
+          "expected": 19724.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 9453.186277394929,
+          "expected": 9453.199999999999,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-027_mount_plate.stl",
+      "category": "mount_plate",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 100.0,
+        "bboxYMm": 60.0,
+        "bboxZMm": 3.0,
+        "volumeMm3": 17715.71401099098,
+        "surfaceAreaMm2": 12977.67309972176,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 100.0,
+          "expected": 100.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 60.0,
+          "expected": 60.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 3.0,
+          "expected": 3.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 17715.71401099098,
+          "expected": 17716.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 12977.67309972176,
+          "expected": 12977.699999999999,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-028_mount_plate.stl",
+      "category": "mount_plate",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 50.0,
+        "bboxYMm": 50.0,
+        "bboxZMm": 2.0,
+        "volumeMm3": 4935.843760360789,
+        "surfaceAreaMm2": 5416.211129091422,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 50.0,
+          "expected": 50.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 50.0,
+          "expected": 50.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 2.0,
+          "expected": 2.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 4935.843760360789,
+          "expected": 4936.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 5416.211129091422,
+          "expected": 5416.2,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-029_mount_plate.stl",
+      "category": "mount_plate",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 120.0,
+        "bboxYMm": 80.0,
+        "bboxZMm": 6.0,
+        "volumeMm3": 56805.87854677113,
+        "surfaceAreaMm2": 21825.0315113624,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 120.0,
+          "expected": 120.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 80.0,
+          "expected": 80.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 6.0,
+          "expected": 6.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 56805.87854677113,
+          "expected": 56806.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 21825.0315113624,
+          "expected": 21825.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-030_mount_plate.stl",
+      "category": "mount_plate",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 70.0,
+        "bboxYMm": 30.0,
+        "bboxZMm": 4.0,
+        "volumeMm3": 8178.961716345933,
+        "surfaceAreaMm2": 5100.44519597046,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 70.0,
+          "expected": 70.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 4.0,
+          "expected": 4.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 8178.961716345933,
+          "expected": 8179.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 5100.44519597046,
+          "expected": 5100.4,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-031_mount_plate.stl",
+      "category": "mount_plate",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 90.0,
+        "bboxYMm": 90.0,
+        "bboxZMm": 3.0,
+        "volumeMm3": 24203.765596367768,
+        "surfaceAreaMm2": 17336.394811677725,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 90.0,
+          "expected": 90.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 90.0,
+          "expected": 90.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 3.0,
+          "expected": 3.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 24203.765596367768,
+          "expected": 24204.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 17336.394811677725,
+          "expected": 17336.4,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-032_l_bracket.stl",
+      "category": "l_bracket",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 20.0,
+        "bboxYMm": 30.0,
+        "bboxZMm": 30.0,
+        "volumeMm3": 3345.085315150991,
+        "surfaceAreaMm2": 2767.334041140742,
+        "overhangRatio": 0.003400257048058279
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 3345.085315150991,
+          "expected": 3345.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 2767.334041140742,
+          "expected": 2767.2999999999997,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.003400257048058279,
+          "expected": 0.003,
+          "tolerance": 0.0006000000000000001,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-033_l_bracket.stl",
+      "category": "l_bracket",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 25.0,
+        "bboxYMm": 40.0,
+        "bboxZMm": 40.0,
+        "volumeMm3": 7500.11375515672,
+        "surfaceAreaMm2": 4658.426429261289,
+        "overhangRatio": 0.002693226198619332
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 25.0,
+          "expected": 25.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 7500.11375515672,
+          "expected": 7500.0,
+          "tolerance": 50.0001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 4658.426429261289,
+          "expected": 4658.400000000001,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.002693226198619332,
+          "expected": 0.003,
+          "tolerance": 0.0006000000000000001,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-034_l_bracket.stl",
+      "category": "l_bracket",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 30.0,
+        "bboxYMm": 30.0,
+        "bboxZMm": 30.0,
+        "volumeMm3": 5055.085315150991,
+        "surfaceAreaMm2": 3967.3340411407416,
+        "overhangRatio": 0.002371780893704332
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 5055.085315150991,
+          "expected": 5055.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 3967.3340411407416,
+          "expected": 3967.3,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.002371780893704332,
+          "expected": 0.002,
+          "tolerance": 0.0006000000000000001,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-035_l_bracket.stl",
+      "category": "l_bracket",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 15.0,
+        "bboxYMm": 25.0,
+        "bboxZMm": 25.0,
+        "volumeMm3": 1390.0568779224043,
+        "surfaceAreaMm2": 1692.2416535910131,
+        "overhangRatio": 0.003706975323826717
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 15.0,
+          "expected": 15.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 25.0,
+          "expected": 25.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 25.0,
+          "expected": 25.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 1390.0568779224043,
+          "expected": 1390.0,
+          "tolerance": 5.0001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 1692.2416535910131,
+          "expected": 1692.2,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.003706975323826717,
+          "expected": 0.004,
+          "tolerance": 0.0006000000000000001,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-036_l_bracket.stl",
+      "category": "l_bracket",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 40.0,
+        "bboxYMm": 60.0,
+        "bboxZMm": 60.0,
+        "volumeMm3": 22875.142171770276,
+        "surfaceAreaMm2": 10825.518819453328,
+        "overhangRatio": 0.0014486821740309808
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 60.0,
+          "expected": 60.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 60.0,
+          "expected": 60.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 22875.142171770276,
+          "expected": 22875.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 10825.518819453328,
+          "expected": 10825.5,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0014486821740309808,
+          "expected": 0.001,
+          "tolerance": 0.0006000000000000001,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-037_l_bracket.stl",
+      "category": "l_bracket",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 20.0,
+        "bboxYMm": 50.0,
+        "bboxZMm": 50.0,
+        "volumeMm3": 5745.085316367541,
+        "surfaceAreaMm2": 4607.334041340557,
+        "overhangRatio": 0.0020423192660418785
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 50.0,
+          "expected": 50.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 50.0,
+          "expected": 50.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 5745.085316367541,
+          "expected": 5745.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 4607.334041340557,
+          "expected": 4607.3,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0020423192660418785,
+          "expected": 0.002,
+          "tolerance": 0.0006000000000000001,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-038_l_bracket.stl",
+      "category": "l_bracket",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 35.0,
+        "bboxYMm": 35.0,
+        "bboxZMm": 35.0,
+        "volumeMm3": 9140.113753534655,
+        "surfaceAreaMm2": 5478.426429265213,
+        "overhangRatio": 0.0022901094439466536
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 35.0,
+          "expected": 35.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 35.0,
+          "expected": 35.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 35.0,
+          "expected": 35.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 9140.113753534655,
+          "expected": 9140.0,
+          "tolerance": 5.0001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 5478.426429265213,
+          "expected": 5478.4,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0022901094439466536,
+          "expected": 0.002,
+          "tolerance": 0.0006000000000000001,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-039_l_bracket.stl",
+      "category": "l_bracket",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 30.0,
+        "bboxYMm": 80.0,
+        "bboxZMm": 80.0,
+        "volumeMm3": 27570.170600226003,
+        "surfaceAreaMm2": 11548.611210599702,
+        "overhangRatio": 0.0016295711252952876
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 80.0,
+          "expected": 80.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 80.0,
+          "expected": 80.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 27570.170600226003,
+          "expected": 27570.0,
+          "tolerance": 5.0001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 11548.611210599702,
+          "expected": 11548.6,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0016295711252952876,
+          "expected": 0.002,
+          "tolerance": 0.0006000000000000001,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-040_housing.stl",
+      "category": "housing",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 40.0,
+        "bboxYMm": 30.0,
+        "bboxZMm": 20.0,
+        "volumeMm3": 7152.0,
+        "surfaceAreaMm2": 7432.0,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 7152.0,
+          "expected": 7152.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 7432.0,
+          "expected": 7431.999999999999,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-041_housing.stl",
+      "category": "housing",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 60.0,
+        "bboxYMm": 40.0,
+        "bboxZMm": 25.0,
+        "volumeMm3": 13632.0,
+        "surfaceAreaMm2": 14032.0,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 60.0,
+          "expected": 60.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 25.0,
+          "expected": 25.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 13632.0,
+          "expected": 13632.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 14032.0,
+          "expected": 14032.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-042_housing.stl",
+      "category": "housing",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 80.0,
+        "bboxYMm": 60.0,
+        "bboxZMm": 30.0,
+        "volumeMm3": 30562.5,
+        "surfaceAreaMm2": 25150.0,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 80.0,
+          "expected": 80.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 60.0,
+          "expected": 60.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 30562.5,
+          "expected": 30562.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 25150.0,
+          "expected": 25150.0,
+          "tolerance": 5.0001,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-043_housing.stl",
+      "category": "housing",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 50.0,
+        "bboxYMm": 50.0,
+        "bboxZMm": 40.0,
+        "volumeMm3": 28368.0,
+        "surfaceAreaMm2": 19512.0,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 50.0,
+          "expected": 50.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 50.0,
+          "expected": 50.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 28368.0,
+          "expected": 28368.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 19512.0,
+          "expected": 19512.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-044_housing.stl",
+      "category": "housing",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 100.0,
+        "bboxYMm": 70.0,
+        "bboxZMm": 35.0,
+        "volumeMm3": 52488.0,
+        "surfaceAreaMm2": 36012.0,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 100.0,
+          "expected": 100.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 70.0,
+          "expected": 70.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 35.0,
+          "expected": 35.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 52488.0,
+          "expected": 52488.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 36012.0,
+          "expected": 36012.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-045_housing.stl",
+      "category": "housing",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 70.0,
+        "bboxYMm": 30.0,
+        "bboxZMm": 20.0,
+        "volumeMm3": 8533.5,
+        "surfaceAreaMm2": 11678.0,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 70.0,
+          "expected": 70.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 8533.5,
+          "expected": 8534.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 11678.0,
+          "expected": 11678.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-046_housing.stl",
+      "category": "housing",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 120.0,
+        "bboxYMm": 90.0,
+        "bboxZMm": 40.0,
+        "volumeMm3": 77688.0,
+        "surfaceAreaMm2": 53052.0,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 120.0,
+          "expected": 120.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 90.0,
+          "expected": 90.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 77688.0,
+          "expected": 77688.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 53052.0,
+          "expected": 53052.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-047_housing.stl",
+      "category": "housing",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 45.0,
+        "bboxYMm": 45.0,
+        "bboxZMm": 15.0,
+        "volumeMm3": 8522.0,
+        "surfaceAreaMm2": 8882.0,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 45.0,
+          "expected": 45.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 45.0,
+          "expected": 45.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 15.0,
+          "expected": 15.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 8522.0,
+          "expected": 8522.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 8882.0,
+          "expected": 8882.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-048_knob_cap.stl",
+      "category": "knob_cap",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 20.0,
+        "bboxYMm": 20.0,
+        "bboxZMm": 15.0,
+        "volumeMm3": 2095.214448874131,
+        "surfaceAreaMm2": 2222.5979245552635,
+        "overhangRatio": 0.09031732552127604
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 15.0,
+          "expected": 15.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 2095.214448874131,
+          "expected": 2095.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 2222.5979245552635,
+          "expected": 2222.6,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.09031732552127604,
+          "expected": 0.09,
+          "tolerance": 0.0051,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-049_knob_cap.stl",
+      "category": "knob_cap",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 25.0,
+        "bboxYMm": 25.0,
+        "bboxZMm": 20.0,
+        "volumeMm3": 3577.2336498160785,
+        "surfaceAreaMm2": 3737.3821523831566,
+        "overhangRatio": 0.09252585155288937
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 25.0,
+          "expected": 25.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 25.0,
+          "expected": 25.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 3577.2336498160785,
+          "expected": 3577.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 3737.3821523831566,
+          "expected": 3737.4,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.09252585155288937,
+          "expected": 0.093,
+          "tolerance": 0.0006000000000000001,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-050_knob_cap.stl",
+      "category": "knob_cap",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 30.0,
+        "bboxYMm": 30.0,
+        "bboxZMm": 12.0,
+        "volumeMm3": 3812.866784854432,
+        "surfaceAreaMm2": 3287.7946944374653,
+        "overhangRatio": 0.1490621366732561
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 12.0,
+          "expected": 12.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 3812.866784854432,
+          "expected": 3813.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 3287.7946944374653,
+          "expected": 3287.8,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.1490621366732561,
+          "expected": 0.149,
+          "tolerance": 0.0006000000000000001,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-051_knob_cap.stl",
+      "category": "knob_cap",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 35.0,
+        "bboxYMm": 35.0,
+        "bboxZMm": 25.0,
+        "volumeMm3": 9506.094804349548,
+        "surfaceAreaMm2": 6672.45709037331,
+        "overhangRatio": 0.09883305640034008
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 35.0,
+          "expected": 35.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 35.0,
+          "expected": 35.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 25.0,
+          "expected": 25.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 9506.094804349548,
+          "expected": 9506.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 6672.45709037331,
+          "expected": 6672.499999999999,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.09883305640034008,
+          "expected": 0.099,
+          "tolerance": 0.0006000000000000001,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-052_knob_cap.stl",
+      "category": "knob_cap",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 40.0,
+        "bboxYMm": 40.0,
+        "bboxZMm": 18.0,
+        "volumeMm3": 6323.282281241799,
+        "surfaceAreaMm2": 6579.10795972189,
+        "overhangRatio": 0.15446496535709212
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 18.0,
+          "expected": 18.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 6323.282281241799,
+          "expected": 6323.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 6579.10795972189,
+          "expected": 6579.099999999999,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.15446496535709212,
+          "expected": 0.154,
+          "tolerance": 0.0006000000000000001,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-053_knob_cap.stl",
+      "category": "knob_cap",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 15.0,
+        "bboxYMm": 15.0,
+        "bboxZMm": 10.0,
+        "volumeMm3": 804.5246773583773,
+        "surfaceAreaMm2": 1144.2251616431859,
+        "overhangRatio": 0.09868315382201058
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 15.0,
+          "expected": 15.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 15.0,
+          "expected": 15.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 10.0,
+          "expected": 10.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 804.5246773583773,
+          "expected": 805.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 1144.2251616431859,
+          "expected": 1144.2,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.09868315382201058,
+          "expected": 0.099,
+          "tolerance": 0.0006000000000000001,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-054_gear.stl",
+      "category": "gear",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 20.0,
+        "bboxYMm": 20.0,
+        "bboxZMm": 5.0,
+        "volumeMm3": 1304.848941377277,
+        "surfaceAreaMm2": 945.2146952609974,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 5.0,
+          "expected": 5.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 1304.848941377277,
+          "expected": 1305.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 945.2146952609974,
+          "expected": 945.2,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-055_gear.stl",
+      "category": "gear",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 30.0,
+        "bboxYMm": 30.0,
+        "bboxZMm": 6.0,
+        "volumeMm3": 3593.1935255512703,
+        "surfaceAreaMm2": 2011.827815849278,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 6.0,
+          "expected": 6.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 3593.1935255512703,
+          "expected": 3593.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 2011.827815849278,
+          "expected": 2011.8,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-056_gear.stl",
+      "category": "gear",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 40.0,
+        "bboxYMm": 40.0,
+        "bboxZMm": 8.0,
+        "volumeMm3": 8837.4910065926,
+        "surfaceAreaMm2": 3635.600214821555,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 8.0,
+          "expected": 8.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 8837.4910065926,
+          "expected": 8837.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 3635.600214821555,
+          "expected": 3635.6000000000004,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-057_gear.stl",
+      "category": "gear",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 50.0,
+        "bboxYMm": 50.0,
+        "bboxZMm": 8.0,
+        "volumeMm3": 13813.030305982562,
+        "surfaceAreaMm2": 5368.476804752574,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 50.0,
+          "expected": 50.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 50.0,
+          "expected": 50.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 8.0,
+          "expected": 8.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 13813.030305982562,
+          "expected": 13813.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 5368.476804752574,
+          "expected": 5368.5,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-058_gear.stl",
+      "category": "gear",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 16.0,
+        "bboxYMm": 15.803013801574707,
+        "bboxZMm": 4.0,
+        "volumeMm3": 667.2198166346242,
+        "surfaceAreaMm2": 590.0366017580294,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 16.0,
+          "expected": 16.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 15.803013801574707,
+          "expected": 15.8,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 4.0,
+          "expected": 4.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 667.2198166346242,
+          "expected": 667.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 590.0366017580294,
+          "expected": 590.0,
+          "tolerance": 5.0001,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-059_gear.stl",
+      "category": "gear",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 60.0,
+        "bboxYMm": 59.91777038574219,
+        "bboxZMm": 10.0,
+        "volumeMm3": 24870.011109008366,
+        "surfaceAreaMm2": 8161.758588191776,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 60.0,
+          "expected": 60.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 59.91777038574219,
+          "expected": 59.92,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 10.0,
+          "expected": 10.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 24870.011109008366,
+          "expected": 24870.0,
+          "tolerance": 5.0001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 8161.758588191776,
+          "expected": 8161.799999999999,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-060_gear.stl",
+      "category": "gear",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 36.0,
+        "bboxYMm": 35.86301040649414,
+        "bboxZMm": 12.0,
+        "volumeMm3": 10606.504073740498,
+        "surfaceAreaMm2": 3686.951456879699,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 36.0,
+          "expected": 36.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 35.86301040649414,
+          "expected": 35.86,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 12.0,
+          "expected": 12.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 10606.504073740498,
+          "expected": 10607.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 3686.951456879699,
+          "expected": 3686.9999999999995,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-061_gear.stl",
+      "category": "gear",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 24.0,
+        "bboxYMm": 23.849092483520508,
+        "bboxZMm": 6.0,
+        "volumeMm3": 2319.596605779202,
+        "surfaceAreaMm2": 1381.9733201173617,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 24.0,
+          "expected": 24.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 23.849092483520508,
+          "expected": 23.85,
+          "tolerance": 0.0051,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 6.0,
+          "expected": 6.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 2319.596605779202,
+          "expected": 2320.0,
+          "tolerance": 5.0001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 1381.9733201173617,
+          "expected": 1382.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-062_tube.stl",
+      "category": "tube",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 10.0,
+        "bboxYMm": 10.0,
+        "bboxZMm": 30.0,
+        "volumeMm3": 846.8681241820951,
+        "surfaceAreaMm2": 1752.236695445522,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 10.0,
+          "expected": 10.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 10.0,
+          "expected": 10.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 846.8681241820951,
+          "expected": 847.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 1752.236695445522,
+          "expected": 1752.1999999999998,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-063_tube.stl",
+      "category": "tube",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 16.0,
+        "bboxYMm": 16.0,
+        "bboxZMm": 40.0,
+        "volumeMm3": 3512.934104860833,
+        "surfaceAreaMm2": 3692.8175984882782,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 16.0,
+          "expected": 16.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 16.0,
+          "expected": 16.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 3512.934104860833,
+          "expected": 3513.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 3692.8175984882782,
+          "expected": 3692.7999999999997,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-064_tube.stl",
+      "category": "tube",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 20.0,
+        "bboxYMm": 20.0,
+        "bboxZMm": 20.0,
+        "volumeMm3": 2258.3149978189203,
+        "surfaceAreaMm2": 2486.869927115291,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 2258.3149978189203,
+          "expected": 2258.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 2486.869927115291,
+          "expected": 2486.9,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-065_tube.stl",
+      "category": "tube",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 30.0,
+        "bboxYMm": 30.0,
+        "bboxZMm": 50.0,
+        "volumeMm3": 12703.021118164068,
+        "surfaceAreaMm2": 8987.01500986535,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 50.0,
+          "expected": 50.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 12703.021118164068,
+          "expected": 12703.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 8987.01500986535,
+          "expected": 8987.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-066_tube.stl",
+      "category": "tube",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 40.0,
+        "bboxYMm": 40.0,
+        "bboxZMm": 30.0,
+        "volumeMm3": 10444.706737621871,
+        "surfaceAreaMm2": 7667.848949662403,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 10444.706737621871,
+          "expected": 10445.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 7667.848949662403,
+          "expected": 7667.799999999999,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-067_tube.stl",
+      "category": "tube",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 24.0,
+        "bboxYMm": 24.0,
+        "bboxZMm": 100.0,
+        "volumeMm3": 13800.814038788138,
+        "surfaceAreaMm2": 14093.473448176177,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 24.0,
+          "expected": 24.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 24.0,
+          "expected": 24.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 100.0,
+          "expected": 100.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 13800.814038788138,
+          "expected": 13801.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 14093.473448176177,
+          "expected": 14093.5,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-068_hook.stl",
+      "category": "hook",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 14.0,
+        "bboxYMm": 24.0,
+        "bboxZMm": 5.0,
+        "volumeMm3": 800.0,
+        "surfaceAreaMm2": 760.0,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 14.0,
+          "expected": 14.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 24.0,
+          "expected": 24.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 5.0,
+          "expected": 5.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 800.0,
+          "expected": 800.0,
+          "tolerance": 50.0001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 760.0,
+          "expected": 760.0,
+          "tolerance": 5.0001,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-069_hook.stl",
+      "category": "hook",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 18.200000762939453,
+        "bboxYMm": 31.200000762939453,
+        "bboxZMm": 6.5,
+        "volumeMm3": 1757.6001692295106,
+        "surfaceAreaMm2": 1284.4000681877146,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 18.200000762939453,
+          "expected": 18.2,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 31.200000762939453,
+          "expected": 31.2,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 6.5,
+          "expected": 6.5,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 1757.6001692295106,
+          "expected": 1758.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 1284.4000681877146,
+          "expected": 1284.3999999999999,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-070_hook.stl",
+      "category": "hook",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 22.399999618530273,
+        "bboxYMm": 38.400001525878906,
+        "bboxZMm": 8.0,
+        "volumeMm3": 3276.800012207026,
+        "surfaceAreaMm2": 1945.6000236511218,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 22.399999618530273,
+          "expected": 22.4,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 38.400001525878906,
+          "expected": 38.4,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 8.0,
+          "expected": 8.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 3276.800012207026,
+          "expected": 3277.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 1945.6000236511218,
+          "expected": 1945.6,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-071_hook.stl",
+      "category": "hook",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 28.0,
+        "bboxYMm": 48.0,
+        "bboxZMm": 10.0,
+        "volumeMm3": 6400.0,
+        "surfaceAreaMm2": 3040.0,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 28.0,
+          "expected": 28.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 48.0,
+          "expected": 48.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 10.0,
+          "expected": 10.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 6400.0,
+          "expected": 6400.0,
+          "tolerance": 50.0001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 3040.0,
+          "expected": 3040.0,
+          "tolerance": 5.0001,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-072_hook.stl",
+      "category": "hook",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 35.0,
+        "bboxYMm": 60.0,
+        "bboxZMm": 12.5,
+        "volumeMm3": 12500.0,
+        "surfaceAreaMm2": 4750.0,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 35.0,
+          "expected": 35.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 60.0,
+          "expected": 60.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 12.5,
+          "expected": 12.5,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 12500.0,
+          "expected": 12500.0,
+          "tolerance": 50.0001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 4750.0,
+          "expected": 4750.0,
+          "tolerance": 5.0001,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-073_dfm_thin_wall.stl",
+      "category": "dfm_thin_wall",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 40.0,
+        "bboxYMm": 30.0,
+        "bboxZMm": 20.0,
+        "volumeMm3": 3149.5194630432234,
+        "surfaceAreaMm2": 7676.8000411987305,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 3149.5194630432234,
+          "expected": 3150.0,
+          "tolerance": 5.0001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 7676.8000411987305,
+          "expected": 7676.8,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-074_dfm_thin_wall.stl",
+      "category": "dfm_thin_wall",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 60.0,
+        "bboxYMm": 40.0,
+        "bboxZMm": 25.0,
+        "volumeMm3": 6171.71653259272,
+        "surfaceAreaMm2": 14344.80014038086,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 60.0,
+          "expected": 60.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 25.0,
+          "expected": 25.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 6171.71653259272,
+          "expected": 6172.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 14344.80014038086,
+          "expected": 14344.800000000001,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-075_dfm_thin_wall.stl",
+      "category": "dfm_thin_wall",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 50.0,
+        "bboxYMm": 50.0,
+        "bboxZMm": 30.0,
+        "volumeMm3": 6669.915778808529,
+        "surfaceAreaMm2": 16532.800170898438,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 50.0,
+          "expected": 50.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 50.0,
+          "expected": 50.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 6669.915778808529,
+          "expected": 6670.0,
+          "tolerance": 5.0001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 16532.800170898438,
+          "expected": 16532.8,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-076_dfm_thin_wall.stl",
+      "category": "dfm_thin_wall",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 30.0,
+        "bboxYMm": 30.0,
+        "bboxZMm": 15.0,
+        "volumeMm3": 2263.3202915954557,
+        "surfaceAreaMm2": 5128.799980163574,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 15.0,
+          "expected": 15.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 2263.3202915954557,
+          "expected": 2263.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 5128.799980163574,
+          "expected": 5128.799999999999,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-077_dfm_thin_wall.stl",
+      "category": "dfm_thin_wall",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 40.0,
+        "bboxYMm": 30.0,
+        "bboxZMm": 20.0,
+        "volumeMm3": 3642.0,
+        "surfaceAreaMm2": 7648.0,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 3642.0,
+          "expected": 3642.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 7648.0,
+          "expected": 7648.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-078_dfm_thin_wall.stl",
+      "category": "dfm_thin_wall",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 60.0,
+        "bboxYMm": 40.0,
+        "bboxZMm": 25.0,
+        "volumeMm3": 7077.0,
+        "surfaceAreaMm2": 14308.0,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 60.0,
+          "expected": 60.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 25.0,
+          "expected": 25.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 7077.0,
+          "expected": 7077.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 14308.0,
+          "expected": 14308.000000000002,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-079_dfm_thin_wall.stl",
+      "category": "dfm_thin_wall",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 50.0,
+        "bboxYMm": 50.0,
+        "bboxZMm": 30.0,
+        "volumeMm3": 7772.0,
+        "surfaceAreaMm2": 16488.0,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 50.0,
+          "expected": 50.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 50.0,
+          "expected": 50.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 7772.0,
+          "expected": 7772.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 16488.0,
+          "expected": 16488.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-080_dfm_thin_wall.stl",
+      "category": "dfm_thin_wall",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 30.0,
+        "bboxYMm": 30.0,
+        "bboxZMm": 15.0,
+        "volumeMm3": 2567.0,
+        "surfaceAreaMm2": 5108.0,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 15.0,
+          "expected": 15.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 2567.0,
+          "expected": 2567.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 5108.0,
+          "expected": 5108.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-081_dfm_fine_feature.stl",
+      "category": "dfm_fine_feature",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 30.0,
+        "bboxYMm": 30.0,
+        "bboxZMm": 4.5,
+        "volumeMm3": 2701.2403122877204,
+        "surfaceAreaMm2": 2194.241756737374,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 4.5,
+          "expected": 4.5,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 2701.2403122877204,
+          "expected": 2701.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 2194.241756737374,
+          "expected": 2194.2,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-082_dfm_fine_feature.stl",
+      "category": "dfm_fine_feature",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 30.0,
+        "bboxYMm": 30.0,
+        "bboxZMm": 4.5,
+        "volumeMm3": 2702.205000851742,
+        "surfaceAreaMm2": 2205.65568837525,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 4.5,
+          "expected": 4.5,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 2702.205000851742,
+          "expected": 2702.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 2205.65568837525,
+          "expected": 2205.7,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-083_dfm_fine_feature.stl",
+      "category": "dfm_fine_feature",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 30.0,
+        "bboxYMm": 30.0,
+        "bboxZMm": 4.5,
+        "volumeMm3": 2703.4453153514187,
+        "surfaceAreaMm2": 2217.0696230614435,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 4.5,
+          "expected": 4.5,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 2703.4453153514187,
+          "expected": 2703.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 2217.0696230614435,
+          "expected": 2217.1,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-084_dfm_fine_feature.stl",
+      "category": "dfm_fine_feature",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 30.0,
+        "bboxYMm": 30.0,
+        "bboxZMm": 4.5,
+        "volumeMm3": 2704.321798253273,
+        "surfaceAreaMm2": 2223.9179384622357,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 4.5,
+          "expected": 4.5,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 2704.321798253273,
+          "expected": 2704.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 2223.9179384622357,
+          "expected": 2223.9,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-085_dfm_oversize.stl",
+      "category": "dfm_oversize",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 250.0,
+        "bboxYMm": 20.0,
+        "bboxZMm": 10.0,
+        "volumeMm3": 50000.0,
+        "surfaceAreaMm2": 15400.0,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 250.0,
+          "expected": 250.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 20.0,
+          "expected": 20.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 10.0,
+          "expected": 10.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 50000.0,
+          "expected": 50000.0,
+          "tolerance": 50.0001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 15400.0,
+          "expected": 15400.0,
+          "tolerance": 5.0001,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-086_dfm_oversize.stl",
+      "category": "dfm_oversize",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 230.0,
+        "bboxYMm": 140.0,
+        "bboxZMm": 10.0,
+        "volumeMm3": 322000.0,
+        "surfaceAreaMm2": 71800.0,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 230.0,
+          "expected": 230.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 140.0,
+          "expected": 140.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 10.0,
+          "expected": 10.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 322000.0,
+          "expected": 322000.0,
+          "tolerance": 50.0001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 71800.0,
+          "expected": 71800.0,
+          "tolerance": 5.0001,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-087_dfm_oversize.stl",
+      "category": "dfm_oversize",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 150.0,
+        "bboxYMm": 150.0,
+        "bboxZMm": 220.0,
+        "volumeMm3": 4950000.0,
+        "surfaceAreaMm2": 177000.0,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 150.0,
+          "expected": 150.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 150.0,
+          "expected": 150.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 220.0,
+          "expected": 220.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 4950000.0,
+          "expected": 4950000.0,
+          "tolerance": 50.0001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 177000.0,
+          "expected": 177000.0,
+          "tolerance": 5.0001,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-088_dfm_oversize.stl",
+      "category": "dfm_oversize",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 300.0,
+        "bboxYMm": 30.0,
+        "bboxZMm": 30.0,
+        "volumeMm3": 270000.0,
+        "surfaceAreaMm2": 37800.0,
+        "overhangRatio": 0.0
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 300.0,
+          "expected": 300.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 30.0,
+          "expected": 30.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 270000.0,
+          "expected": 270000.0,
+          "tolerance": 50.0001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 37800.0,
+          "expected": 37800.0,
+          "tolerance": 5.0001,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.0,
+          "expected": 0.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-089_dfm_sealed_cavity.stl",
+      "category": "dfm_sealed_cavity",
+      "repairStatus": "NOT_NEEDED",
+      "features": null,
+      "expected": "TABLE_FEATURES",
+      "passed": false
+    },
+    {
+      "file": "SHP-090_dfm_sealed_cavity.stl",
+      "category": "dfm_sealed_cavity",
+      "repairStatus": "NOT_NEEDED",
+      "features": null,
+      "expected": "TABLE_FEATURES",
+      "passed": false
+    },
+    {
+      "file": "SHP-091_dfm_sealed_cavity.stl",
+      "category": "dfm_sealed_cavity",
+      "repairStatus": "NOT_NEEDED",
+      "features": null,
+      "expected": "TABLE_FEATURES",
+      "passed": false
+    },
+    {
+      "file": "SHP-092_dfm_sealed_cavity.stl",
+      "category": "dfm_sealed_cavity",
+      "repairStatus": "NOT_NEEDED",
+      "features": null,
+      "expected": "TABLE_FEATURES",
+      "passed": false
+    },
+    {
+      "file": "SHP-093_dfm_overhang.stl",
+      "category": "dfm_overhang",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 40.0,
+        "bboxYMm": 40.0,
+        "bboxZMm": 24.0,
+        "volumeMm3": 6963.873137746906,
+        "surfaceAreaMm2": 4216.722020142024,
+        "overhangRatio": 0.37275550430040305
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 40.0,
+          "expected": 40.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 24.0,
+          "expected": 24.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 6963.873137746906,
+          "expected": 6964.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 4216.722020142024,
+          "expected": 4216.7,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.37275550430040305,
+          "expected": 0.373,
+          "tolerance": 0.0006000000000000001,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-094_dfm_overhang.stl",
+      "category": "dfm_overhang",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 60.0,
+        "bboxYMm": 60.0,
+        "bboxZMm": 34.0,
+        "volumeMm3": 15903.66170574964,
+        "surfaceAreaMm2": 8913.444041559564,
+        "overhangRatio": 0.3982610903922346
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 60.0,
+          "expected": 60.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 60.0,
+          "expected": 60.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 34.0,
+          "expected": 34.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 15903.66170574964,
+          "expected": 15904.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 8913.444041559564,
+          "expected": 8913.4,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.3982610903922346,
+          "expected": 0.398,
+          "tolerance": 0.0006000000000000001,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-095_dfm_overhang.stl",
+      "category": "dfm_overhang",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 50.0,
+        "bboxYMm": 50.0,
+        "bboxZMm": 19.0,
+        "volumeMm3": 10293.683931230911,
+        "surfaceAreaMm2": 6035.451264721761,
+        "overhangRatio": 0.4109752464989246
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 50.0,
+          "expected": 50.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 50.0,
+          "expected": 50.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 19.0,
+          "expected": 19.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 10293.683931230911,
+          "expected": 10294.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 6035.451264721761,
+          "expected": 6035.5,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.4109752464989246,
+          "expected": 0.411,
+          "tolerance": 0.0006000000000000001,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-096_dfm_overhang.stl",
+      "category": "dfm_overhang",
+      "repairStatus": "NOT_NEEDED",
+      "features": {
+        "bboxXMm": 80.0,
+        "bboxYMm": 80.0,
+        "bboxZMm": 29.0,
+        "volumeMm3": 27557.892874872745,
+        "surfaceAreaMm2": 14864.837549072534,
+        "overhangRatio": 0.4252777243031169
+      },
+      "expected": "TABLE_FEATURES",
+      "checks": {
+        "bboxXMm": {
+          "actual": 80.0,
+          "expected": 80.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxYMm": {
+          "actual": 80.0,
+          "expected": 80.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "bboxZMm": {
+          "actual": 29.0,
+          "expected": 29.0,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "volumeMm3": {
+          "actual": 27557.892874872745,
+          "expected": 27558.0,
+          "tolerance": 0.5001,
+          "passed": true
+        },
+        "surfaceAreaMm2": {
+          "actual": 14864.837549072534,
+          "expected": 14864.8,
+          "tolerance": 0.050100000000000006,
+          "passed": true
+        },
+        "overhangRatio": {
+          "actual": 0.4252777243031169,
+          "expected": 0.425,
+          "tolerance": 0.0006000000000000001,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "file": "SHP-097_dfm_broken_mesh.stl",
+      "category": "dfm_broken_mesh",
+      "repairStatus": "SUCCEEDED",
+      "features": {
+        "bboxXMm": 20.0,
+        "bboxYMm": 20.0,
+        "bboxZMm": 20.0,
+        "volumeMm3": 8000.0,
+        "surfaceAreaMm2": 2400.0,
+        "overhangRatio": 0.0
+      },
+      "expected": "NO_TABLE_FEATURES",
+      "passed": null
+    },
+    {
+      "file": "SHP-098_dfm_broken_mesh.stl",
+      "category": "dfm_broken_mesh",
+      "repairStatus": "SUCCEEDED",
+      "features": {
+        "bboxXMm": 40.0,
+        "bboxYMm": 30.0,
+        "bboxZMm": 10.0,
+        "volumeMm3": 12000.0,
+        "surfaceAreaMm2": 3800.0,
+        "overhangRatio": 0.0
+      },
+      "expected": "NO_TABLE_FEATURES",
+      "passed": null
+    },
+    {
+      "file": "SHP-099_dfm_broken_mesh.stl",
+      "category": "dfm_broken_mesh",
+      "repairStatus": "SUCCEEDED",
+      "features": {
+        "bboxXMm": 30.0,
+        "bboxYMm": 30.0,
+        "bboxZMm": 30.0,
+        "volumeMm3": 27000.0,
+        "surfaceAreaMm2": 5400.0,
+        "overhangRatio": 0.0
+      },
+      "expected": "NO_TABLE_FEATURES",
+      "passed": null
+    },
+    {
+      "file": "SHP-100_dfm_broken_mesh.stl",
+      "category": "dfm_broken_mesh",
+      "repairStatus": "SUCCEEDED",
+      "features": {
+        "bboxXMm": 50.0,
+        "bboxYMm": 20.0,
+        "bboxZMm": 15.0,
+        "volumeMm3": 15000.0,
+        "surfaceAreaMm2": 4100.0,
+        "overhangRatio": 0.0
+      },
+      "expected": "NO_TABLE_FEATURES",
+      "passed": null
+    }
+  ],
+  "scope": "Feature parity with the shape table only, not RAG accuracy"
+}

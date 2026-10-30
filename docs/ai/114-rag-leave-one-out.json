@@ -1,0 +1,30 @@
+{
+  "suite": "114-rag-leave-one-out-v1",
+  "version": "shape-feature-v1",
+  "historyRows": 400,
+  "shapes": 86,
+  "baselineFactorOne": {
+    "timeMae": 0.0593,
+    "materialMae": 0.0614
+  },
+  "baselineMaterialMean": {
+    "timeMae": 0.0482,
+    "materialMae": 0.0485
+  },
+  "sameShapeAllowed": {
+    "timeMae": 0.0429,
+    "materialMae": 0.0363,
+    "meanTop5Similarity": 0.888,
+    "noPositiveMatch": 0,
+    "clampBoundaryHits": 0
+  },
+  "sameShapeExcluded": {
+    "timeMae": 0.0445,
+    "materialMae": 0.0386,
+    "meanTop5Similarity": 0.848,
+    "noPositiveMatch": 0,
+    "clampBoundaryHits": 0
+  },
+  "sealedCavityHistoryRows": 28,
+  "scope": "Leave-one-out on dummy history with BE top-5 cosine and similarity-weighted factor, clamp 0.8-1.5; not production accuracy"
+}
