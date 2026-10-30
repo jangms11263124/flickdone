@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
 import * as React from 'react';
 import {
+  act,
   cleanup,
   fireEvent,
   render,
   screen,
   waitFor,
 } from '@testing-library/react';
+import type { Dialog as DialogPrimitive } from 'radix-ui';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Button } from './button';
 import {
@@ -138,6 +140,23 @@ function openForm() {
   return { opener, dialog: screen.getByRole('dialog') };
 }
 
+/** 어두운 바깥 영역(Overlay) */
+function overlay() {
+  const element = document.querySelector('[data-slot="dialog-overlay"]');
+  if (!element) throw new Error('대화상자 바깥 영역이 없어요');
+  return element;
+}
+
+/**
+ * 마우스로 누르고 뗀다. Radix는 연 뒤 한 틱이 지나야 바깥 누름을 듣고,
+ * 왼쪽 버튼은 pointerdown이 아니라 뒤따르는 click에서 닫는다
+ */
+async function press(target: Element) {
+  await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+  fireEvent.pointerDown(target);
+  fireEvent.click(target);
+}
+
 describe('Dialog', () => {
   it('제목과 설명이 대화상자 이름 · 설명으로 읽힌다', () => {
     render(<ConfirmExample onConfirm={vi.fn()} />);
@@ -173,6 +192,19 @@ describe('Dialog', () => {
     fireEvent.keyDown(document.activeElement ?? document.body, {
       key: 'Escape',
     });
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(opener));
+  });
+
+  it('안을 누르면 그대로 있고, 바깥을 누르면 닫혀 연 버튼으로 포커스가 돌아온다', async () => {
+    render(<ConfirmExample onConfirm={vi.fn()} />);
+    const { opener } = openConfirm();
+
+    await press(screen.getByText('주문을 취소할까요?'));
+    expect(screen.getByRole('dialog')).toBeTruthy();
+
+    await press(overlay());
 
     expect(screen.queryByRole('dialog')).toBeNull();
     await waitFor(() => expect(document.activeElement).toBe(opener));
@@ -306,21 +338,23 @@ describe('Dialog', () => {
     expect(withoutDivider.className).not.toContain('border-t');
   });
 
-  it('forceMount를 주면 닫혀 있어도 내용이 남는다', () => {
+  it('펼친 props에 modal: false가 섞여 와도 모달로 뜬다', () => {
+    const rootProps: DialogPrimitive.DialogProps = { open: true, modal: false };
     render(
-      <Dialog open={false}>
-        <DialogContent forceMount>
+      <Dialog {...rootProps}>
+        <DialogContent>
           <DialogHeader>
-            <DialogTitle>남는 대화상자</DialogTitle>
+            <DialogTitle>재질 바꾸기</DialogTitle>
           </DialogHeader>
         </DialogContent>
       </Dialog>,
     );
 
-    expect(screen.getByText('남는 대화상자')).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: '재질 바꾸기' })).toBeTruthy();
+    expect(document.body.hasAttribute('data-scroll-locked')).toBe(true);
   });
 
-  it('처리 중에는 Esc로 닫히지 않는다', async () => {
+  it('처리 중에는 Esc · 바깥 누름으로 닫히지 않는다', async () => {
     let finish = () => {};
     const onSubmit = vi.fn(
       () =>
@@ -339,6 +373,7 @@ describe('Dialog', () => {
     fireEvent.keyDown(document.activeElement ?? document.body, {
       key: 'Escape',
     });
+    await press(overlay());
 
     expect(screen.getByRole('dialog')).toBeTruthy();
     finish();

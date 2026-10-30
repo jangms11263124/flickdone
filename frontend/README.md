@@ -161,6 +161,7 @@
   - 열면 첫 입력으로, 입력이 없으면 첫 버튼으로 포커스가 간다(닫기 X는 건너뛴다). 라디오 묶음은 선택된 항목으로 가고, 입력란의 값은 전체 선택된다. 그래서 확인용은 덜 위험한 버튼(돌아가기·취소)을 앞에 둔다.
     - 다른 곳으로 보내려면 `DialogContent`에 `onOpenAutoFocus={(e) => { e.preventDefault(); ref.current?.focus(); }}`. 안의 요소에 `autoFocus`는 쓰지 않는다(연 버튼을 기록하지 못해, `DialogTrigger` 없이 열면 닫을 때 포커스가 돌아오지 않는다).
   - Esc·닫기 X·바깥(어두운 부분)을 누르면 닫히고, 연 버튼으로 포커스가 돌아온다. 열려 있는 동안 뒤 화면은 스크롤·Tab·화면 읽기에서 빠진다.
+  - 항상 모달로 띄운다. `modal={false}`·`forceMount`는 받지 않는다(Content가 Overlay 안에 있어 대화상자가 아예 안 뜨거나, 닫혀도 어두운 막이 남아 뒤 화면을 막는다).
   - 요청 중에는 `onOpenChange`에서 닫기를 막고(위 예시) 버튼에 `loading`을 준다. 실패하면 닫지 않고 오류를 보여 준다(입력값 유지).
   - 휴대폰에서는 좌우 16px 여백을 두고, 화면보다 길면 `DialogBody`만 스크롤된다. 05-2처럼 카드를 여러 열로 보여 줄 때는 `<DialogContent size="wide">`.
   - 하단에 금액 같은 요약을 함께 둘 때는 `DialogFooter` 첫 요소로 넣고 `mr-auto`를 줘 왼쪽에 둔다. 본문과 하단 사이 구분선은 `<DialogFooter divider>`(05-2처럼 본문 여백 안쪽에만 긋고 위아래를 16px씩 띄운다). `className="border-t"`로 직접 긋지 않는다.

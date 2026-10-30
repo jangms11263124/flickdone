@@ -13,8 +13,12 @@ import { Button } from './button';
  * 열려 있는 동안 Radix가 Tab을 대화상자 안에 가두고 뒤 화면의 스크롤 · 포인터 · 읽기를 막는다
  */
 
-function Dialog(props: React.ComponentProps<typeof DialogPrimitive.Root>) {
-  return <DialogPrimitive.Root data-slot="dialog" {...props} />;
+// 항상 모달이다. Content가 Overlay 안에 있어 modal={false}면 Overlay와 함께 내용도 그려지지 않는다.
+// 타입에서 빼도 펼친 props로는 들어올 수 있어 마지막에 고정한다
+function Dialog(
+  props: Omit<React.ComponentProps<typeof DialogPrimitive.Root>, 'modal'>,
+) {
+  return <DialogPrimitive.Root data-slot="dialog" {...props} modal />;
 }
 
 function DialogTrigger(
@@ -45,7 +49,11 @@ const dialogContentVariants = cva(
   },
 );
 
-type DialogContentProps = React.ComponentProps<typeof DialogPrimitive.Content> &
+// forceMount는 받지 않는다. 닫힌 채 남기면 Overlay도 남아 뒤 화면의 스크롤 · 누르기 · 읽기가 막힌다
+type DialogContentProps = Omit<
+  React.ComponentProps<typeof DialogPrimitive.Content>,
+  'forceMount'
+> &
   VariantProps<typeof dialogContentVariants>;
 
 /**
@@ -84,11 +92,9 @@ function DialogContent({
     if (opener.ownerDocument.activeElement === opener) event.preventDefault();
   }
 
-  // Content가 Overlay 안에 있어 forceMount를 Portal · Overlay에도 줘야 닫혀도 남는다
   return (
-    <DialogPrimitive.Portal forceMount={props.forceMount}>
+    <DialogPrimitive.Portal>
       <DialogPrimitive.Overlay
-        forceMount={props.forceMount}
         data-slot="dialog-overlay"
         className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4 backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 md:p-8"
       >
