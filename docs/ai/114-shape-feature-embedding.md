@@ -34,7 +34,7 @@
 | 6 | bbox 채움 = 부피 ÷ (X·Y·Z) | 상관 시간 −0.26, 재료 −0.36 |
 | 7 | 조밀도 = 36πV²/A³ (구 = 1) | 형상 복잡도 |
 
-각 성분은 공식 형상표 96종(부피가 있는 형상)의 모집단 평균·표준편차로 표준화한다. 상수는 코드에 고정했고 바꾸면 버전을 올린다.
+각 성분은 공식 형상표 96종(부피가 있는 형상)의 모집단 평균·표준편차로 표준화한다. 상수는 코드에 고정했고 바꾸면 버전을 올린다. 상수와 아래 leave-one-out 결과는 `AI/mesh_measurement/tools/shape_embedding_reference.py --dataset <더미 데이터 폴더> --check-ts backend/src/ai/shape-embedding.ts --loo-output <새 JSON>`으로 다시 만들고 현재 TS 상수와 일치하는지 확인한다(형상표 96종 기준이라 AI 측정값 92종으로 계산하면 근사값만 나온다).
 BE 검색이 **코사인 유사도·유사도 가중 평균**이라 표준화가 필요하다. 로그만 쓰면 모든 값이 양수라 상위 5개 유사도가 거의 1.000으로 같아져 가중치가 의미를 잃는다.
 
 ## 근거 — 이력 400건 leave-one-out ([JSON](114-rag-leave-one-out.json))
@@ -54,7 +54,7 @@ BE와 같은 규칙(같은 재질 상위 5개, 불량·유사도 0 이하 제외
 
 ## 누락·NaN·버전 구분
 
-- `shapeVector`는 `MISSING_FEATURE`·`NON_FINITE_FEATURE`·`OUT_OF_RANGE_FEATURE`와 키를 돌려준다(0으로 메우지 않음). 제공자는 이때 `null` → BE가 `EMBED_FAILED` 기록, 검색 시 `RAG_UNAVAILABLE`.
+- `shapeVector`는 `MISSING_FEATURE`·`NON_FINITE_FEATURE`·`OUT_OF_RANGE_FEATURE`와 키를 돌려준다(0으로 메우지 않음). 제공자는 사유·키를 경고 로그로 남기고(값은 남기지 않음) `null`을 돌려준다 → BE가 `EMBED_FAILED` 기록, 검색 시 `RAG_UNAVAILABLE`.
 - 버전이 다른 벡터는 BE가 저장·검색하지 않는다(`embedding_version` 필터, 백필로 교체).
 - 6개 키 외의 값은 무시한다.
 
