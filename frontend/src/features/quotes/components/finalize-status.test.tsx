@@ -32,6 +32,19 @@ describe('FinalizeStatus', () => {
     );
   });
 
+  it('견적 받기를 눌렀는데 판정을 못 받았으면 한 번 더 누르면 받는다고 알린다', () => {
+    render(
+      <FinalizeStatus
+        summary={{ allReady: true, text: '준비된 파일 2 / 2' }}
+        review={null}
+        checkFailed
+      />,
+    );
+    expect(screen.getByRole('status').textContent).toBe(
+      '확인하지 못했어요. 한 번 더 누르면 바로 받아요.',
+    );
+  });
+
   it('서버 문구가 없으면 제목만 보인다', () => {
     render(
       <FinalizeStatus

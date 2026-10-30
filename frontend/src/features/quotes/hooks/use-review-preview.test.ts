@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { getAccessToken, setAccessToken } from '@/lib/api';
 import {
   apiError,
   countCalls,
@@ -10,12 +11,14 @@ import {
 import type { DraftQuote, QuoteEstimate } from '../api/quotes-api';
 import type { ItemReadiness } from '../utils/item-readiness';
 import {
+  CHECK_FAILED,
+  REVIEW_CHECK_TIMEOUT_MS,
   REVIEW_PREVIEW_DELAY_MS,
   useReviewPreview,
-  type ReviewPreview,
 } from './use-review-preview';
 
 const ESTIMATE = 'POST /api/v1/quotes/Q-1/estimate';
+const REFRESH = 'POST /api/v1/auth/refresh';
 const NOTICE =
   '운영자가 확인 중입니다. 확인이 끝나면 견적 결과를 안내해 드려요.';
 
@@ -111,6 +114,7 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  setAccessToken(null);
 });
 
 describe('useReviewPreview', () => {
@@ -196,7 +200,7 @@ describe('useReviewPreview', () => {
     await wait();
     expect(result.current.known).toBe(true);
 
-    let checked: ReviewPreview | null = null;
+    let checked: unknown;
     await act(async () => {
       checked = await result.current.check();
     });
@@ -210,13 +214,13 @@ describe('useReviewPreview', () => {
     const { result } = renderPreview();
     expect(result.current.known).toBe(false);
 
-    let checked: ReviewPreview | null = null;
+    let checked: unknown;
     await act(async () => {
       checked = await result.current.check();
     });
 
     expect(countCalls(calls, ESTIMATE)).toBe(1);
-    expect(checked).not.toBeNull();
+    expect(checked).toEqual(expect.objectContaining({ notice: NOTICE }));
     expect(result.current.known).toBe(true);
     expect(result.current.preview?.notice).toBe(NOTICE);
     // 이미 받은 값이라 잠시 뒤에도 다시 부르지 않는다
@@ -233,26 +237,63 @@ describe('useReviewPreview', () => {
     await wait();
     expect(result.current.known).toBe(false);
 
-    let checked: ReviewPreview | null = null;
+    let checked: unknown;
     await act(async () => {
       checked = await result.current.check();
     });
 
     expect(countCalls(calls, ESTIMATE)).toBe(2);
-    expect(checked).not.toBeNull();
+    expect(checked).toEqual(expect.objectContaining({ notice: NOTICE }));
   });
 
-  it('check도 실패하면 null(판정 없이 받는다)', async () => {
+  it('check도 실패하면 CHECK_FAILED이고, 값이 바뀌면 그 표시는 풀린다', async () => {
     fakeBackend({ [ESTIMATE]: () => apiError(503, 'POLICY_UNAVAILABLE') });
-    const { result } = renderPreview();
+    const { result, rerender } = renderPreview();
 
-    let checked: ReviewPreview | null | undefined;
+    let checked: unknown;
     await act(async () => {
       checked = await result.current.check();
     });
 
-    expect(checked).toBeNull();
+    expect(checked).toBe(CHECK_FAILED);
     expect(result.current.known).toBe(false);
+    expect(result.current.checkFailed).toBe(true);
+
+    rerender({ quote: draft(6), readiness: ['ready', 'ready'], ready: true });
+    expect(result.current.checkFailed).toBe(false);
+  });
+
+  it('로그인 토큰 갱신이 늦어져도 10초가 지나면 판정을 못 받은 것으로 끝내고, 갱신은 끊지 않는다', async () => {
+    setAccessToken('expired-token');
+    let finishRefresh: (response: Response) => void = () => {};
+    const calls = fakeBackend({
+      [ESTIMATE]: () => apiError(401, 'UNAUTHORIZED'),
+      [REFRESH]: () =>
+        new Promise<Response>((resolve) => {
+          finishRefresh = resolve;
+        }),
+    });
+    const { result } = renderPreview();
+
+    let checked: unknown;
+    const checking = result.current.check().then((value) => {
+      checked = value;
+    });
+    await wait(REVIEW_CHECK_TIMEOUT_MS - 1);
+    expect(countCalls(calls, REFRESH)).toBe(1);
+    expect(checked).toBeUndefined();
+
+    await wait(1);
+    await act(() => checking);
+    expect(checked).toBe(CHECK_FAILED);
+    expect(result.current.checkFailed).toBe(true);
+
+    // 다른 요청과 함께 쓰는 갱신은 그대로 이어져 늦게라도 새 토큰을 남긴다
+    await act(async () =>
+      finishRefresh(json(200, { accessToken: 'new-token', expiresIn: 900 })),
+    );
+    expect(getAccessToken()).toBe('new-token');
+    expect(countCalls(calls, REFRESH)).toBe(1);
   });
 
   it('응답이 오기 전에 값이 바뀌면 늦게 온 앞 결과는 버린다', async () => {

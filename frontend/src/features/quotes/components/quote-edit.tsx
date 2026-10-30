@@ -320,7 +320,11 @@ export function QuoteEdit() {
             </p>
           </div>
         )}
-        <FinalizeStatus summary={summary} review={review.preview} />
+        <FinalizeStatus
+          summary={summary}
+          review={review.preview}
+          checkFailed={review.checkFailed}
+        />
         <div className="grid grid-cols-[auto_1fr] gap-2 lg:flex">
           <Button onClick={goNext} disabled={items.length < 2}>
             다음 파일

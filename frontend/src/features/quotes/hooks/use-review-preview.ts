@@ -6,8 +6,11 @@ import type { ItemReadiness } from '../utils/item-readiness';
 
 /** 마지막으로 바꾼 뒤 미리보기를 부르기까지 기다리는 시간. 연달아 고치는 동안은 부르지 않는다 (미리보기 호출 한도, docs/api.md 0장) */
 export const REVIEW_PREVIEW_DELAY_MS = 500;
-/** 견적 받기를 누르고 판정을 기다리는 최대 시간. 넘으면 판정 없이 받는다(서버가 견적 받기 때 다시 판정) */
+/** 견적 받기를 누르고 판정을 기다리는 최대 시간. 로그인 토큰 갱신을 기다리는 시간까지 포함한다 */
 export const REVIEW_CHECK_TIMEOUT_MS = 10_000;
+
+/** 견적 받기를 누를 때 판정을 받지 못함 (오류 · 시간 초과) */
+export const CHECK_FAILED = 'failed';
 
 /** 지금 조건으로 견적을 받으면 운영자 확인으로 간다. 안내는 서버 문구만 쓰고 내부 사유 코드는 받지 않는다 */
 export type ReviewPreview = {
@@ -21,8 +24,13 @@ export type ReviewPreviewState = {
   preview: ReviewPreview | null;
   /** 지금 값의 판정을 받았는지. 바꾼 직후 · 요청 중 · 실패면 false */
   known: boolean;
-  /** 지금 값의 판정을 바로 받아 온다. 실패하거나 오래 걸리면 null */
-  check: () => Promise<ReviewPreview | null>;
+  /** 지금 값으로 check를 불렀는데 판정을 받지 못했다. 값이 바뀌면 다시 false */
+  checkFailed: boolean;
+  /**
+   * 지금 값의 판정을 바로 받아 온다. 오류가 나거나 REVIEW_CHECK_TIMEOUT_MS 안에 못 받으면 CHECK_FAILED.
+   * 시간이 넘으면 이 요청만 끊는다. 다른 요청과 함께 쓰는 로그인 토큰 갱신은 끊지 않는다
+   */
+  check: () => Promise<ReviewPreview | null | typeof CHECK_FAILED>;
 };
 
 /** 미리보기 결과를 바꿀 수 있는 값. 같으면 다시 부르지 않는다 */
@@ -93,22 +101,45 @@ export function useReviewPreview(
   }, [key, quoteNo]);
 
   const current = key !== null && result?.key === key ? result : null;
+  // check가 판정을 받지 못한 값. 값이 바뀌면 저절로 풀린다
+  const [checkFailedKey, setCheckFailedKey] = useState<string | null>(null);
 
-  const check = async () => {
+  const check = async (): Promise<
+    ReviewPreview | null | typeof CHECK_FAILED
+  > => {
     if (current) return current.preview;
-    if (!key || !quoteNo) return null;
-    try {
-      const preview = await requestPreview(
-        quoteNo,
-        AbortSignal.timeout(REVIEW_CHECK_TIMEOUT_MS),
+    if (!key || !quoteNo) return CHECK_FAILED;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), REVIEW_CHECK_TIMEOUT_MS);
+    // apiRequest가 401 뒤 로그인 토큰 갱신을 기다리는 동안에는 요청 신호가 닿지 않는다.
+    // 그래서 시간이 넘으면 요청을 끊는 것과 별개로 기다림 자체를 끝낸다(갱신은 다른 요청과 함께 쓰므로 끊지 않는다)
+    const timedOut = new Promise<never>((_, reject) => {
+      controller.signal.addEventListener(
+        'abort',
+        () => reject(new Error('timeout')),
+        { once: true },
       );
+    });
+    try {
+      const preview = await Promise.race([
+        requestPreview(quoteNo, controller.signal),
+        timedOut,
+      ]);
       settledKey.current = key;
       setResult({ key, preview });
       return preview;
     } catch {
-      return null;
+      setCheckFailedKey(key);
+      return CHECK_FAILED;
+    } finally {
+      clearTimeout(timer);
     }
   };
 
-  return { preview: current?.preview ?? null, known: current !== null, check };
+  return {
+    preview: current?.preview ?? null,
+    known: current !== null,
+    checkFailed: current === null && key !== null && checkFailedKey === key,
+    check,
+  };
 }

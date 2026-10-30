@@ -2,7 +2,13 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useFinalizeGate } from './use-finalize-gate';
-import type { ReviewPreview, ReviewPreviewState } from './use-review-preview';
+import {
+  CHECK_FAILED,
+  type ReviewPreview,
+  type ReviewPreviewState,
+} from './use-review-preview';
+
+type CheckResult = Awaited<ReturnType<ReviewPreviewState['check']>>;
 
 const REVIEW: ReviewPreview = {
   notice: '운영자가 확인 중입니다. 확인이 끝나면 견적 결과를 안내해 드려요.',
@@ -12,23 +18,29 @@ const REVIEW: ReviewPreview = {
 afterEach(cleanup);
 
 function known(preview: ReviewPreview | null): ReviewPreviewState {
-  return { preview, known: true, check: vi.fn(() => Promise.resolve(preview)) };
+  return {
+    preview,
+    known: true,
+    checkFailed: false,
+    check: vi.fn(() => Promise.resolve(preview)),
+  };
 }
 
 /** 판정 전: check가 부른 미리보기 응답을 테스트가 정한다 */
-function unknown() {
-  let answer: (preview: ReviewPreview | null) => void = () => {};
+function unknown(checkFailed = false) {
+  let answer: (result: CheckResult) => void = () => {};
   const state: ReviewPreviewState = {
     preview: null,
     known: false,
+    checkFailed,
     check: vi.fn(
       () =>
-        new Promise<ReviewPreview | null>((resolve) => {
+        new Promise<CheckResult>((resolve) => {
           answer = resolve;
         }),
     ),
   };
-  return { state, answer: (preview: ReviewPreview | null) => answer(preview) };
+  return { state, answer: (result: CheckResult) => answer(result) };
 }
 
 function renderGate(review: ReviewPreviewState) {
@@ -67,7 +79,7 @@ describe('useFinalizeGate', () => {
     expect(finalize).not.toHaveBeenCalled();
   });
 
-  it('판정 전에 눌렀는데 판정을 못 받으면 받는다(서버가 다시 판정)', async () => {
+  it('판정 전에 눌러 검토 대상이 아니라고 받으면 바로 받는다', async () => {
     const { state, answer } = unknown();
     const { result, finalize } = renderGate(state);
 
@@ -75,6 +87,29 @@ describe('useFinalizeGate', () => {
     await act(async () => answer(null));
 
     expect(result.current.confirmOpen).toBe(false);
+    expect(finalize).toHaveBeenCalledTimes(1);
+  });
+
+  it('판정을 못 받으면(오류 · 시간 초과) 받지 않고 잠금만 푼다', async () => {
+    const { state, answer } = unknown();
+    const { result, finalize } = renderGate(state);
+
+    act(() => result.current.request());
+    await act(async () => answer(CHECK_FAILED));
+
+    expect(result.current.checking).toBe(false);
+    expect(result.current.confirmOpen).toBe(false);
+    expect(finalize).not.toHaveBeenCalled();
+  });
+
+  it('못 받았다고 알린 뒤 같은 값으로 한 번 더 누르면 판정 없이 받는다', () => {
+    const { state } = unknown(true);
+    const { result, finalize } = renderGate(state);
+
+    act(() => result.current.request());
+
+    expect(state.check).not.toHaveBeenCalled();
+    expect(result.current.checking).toBe(false);
     expect(finalize).toHaveBeenCalledTimes(1);
   });
 
