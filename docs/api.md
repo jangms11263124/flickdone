@@ -585,6 +585,8 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 
 `DRAFT` 견적을 soft delete(`deletedAt`). `DRAFT`가 아니면 `409 QUOTE_NOT_EDITABLE`.
 
+구현: S15P31D110-203. 성공은 `204`(본문 없음). 파일·품목·AI 해석 기록은 물리 삭제하지 않는다. 조회·목록에서 제외되며, 없는 견적·다른 소유자의 견적·이미 버린 견적은 `404 NOT_FOUND`다.
+
 ### `POST /quotes/{quoteNo}/items` — 품목 추가
 
 | 요청 필드 | 타입 | 필수 | 설명 |
@@ -607,6 +609,10 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 ### `DELETE /quotes/{quoteNo}/items/{itemNo}` — 품목 빼기
 
 `removedAt`을 기록한다. 번호는 다시 쓰지 않는다. `DRAFT`에서만.
+
+구현: S15P31D110-203. 성공은 `200`, 응답은 `PATCH /quotes/{quoteNo}/items/{itemNo}`와 같은 접수용 견적 전체다. 제거한 품목은 응답·후속 계산에서 제외하고 원본 파일·분석 결과·AI 회차는 유지한다. 마지막 품목도 제거할 수 있어 빈 `DRAFT`가 될 수 있으며, 품목 0개의 확정은 기존대로 `400 VALIDATION_FAILED`다.
+
+없는 견적·다른 소유자의 견적·없는/이미 제거한 품목은 `404 NOT_FOUND`, `DRAFT`가 아니면 `409 QUOTE_NOT_EDITABLE`. 정수가 아닌 품목 번호는 `400`. 견적·품목 변경은 한 트랜잭션이며 견적 확정과 같은 견적 행 잠금으로 직렬화한다. 같은 품목 삭제 재요청은 추가 변경 없이 `404`다.
 
 ### `GET /quotes/{quoteNo}/events` — 변경 신호 (SSE)
 

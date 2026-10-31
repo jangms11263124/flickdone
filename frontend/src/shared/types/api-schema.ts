@@ -275,7 +275,8 @@ export interface paths {
     get: operations['QuotesController_get'];
     put?: never;
     post?: never;
-    delete?: never;
+    /** DRAFT 견적 버리기 (soft delete) */
+    delete: operations['QuoteIntakeController_discard'];
     options?: never;
     head?: never;
     /** 접수 메모·공통 납기 수정 (사양서 교체는 F1-04에서 연결) */
@@ -362,7 +363,8 @@ export interface paths {
     get?: never;
     put?: never;
     post?: never;
-    delete?: never;
+    /** DRAFT 품목 빼기 (원본 파일은 유지) */
+    delete: operations['QuoteIntakeController_removeItem'];
     options?: never;
     head?: never;
     patch: operations['QuoteIntakeController_patch'];
@@ -2815,6 +2817,43 @@ export interface operations {
       };
     };
   };
+  QuoteIntakeController_discard: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description 비회원 세션 사용 시 XMLHttpRequest 필수 */
+        'X-Requested-With'?: string;
+      };
+      path: {
+        quoteNo: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description 견적 삭제 표시 완료, 본문 없음 */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description 견적 없음 또는 이미 버림 */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description QUOTE_NOT_EDITABLE */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
   QuoteIntakeController_patchCommon: {
     parameters: {
       query?: never;
@@ -3503,6 +3542,67 @@ export interface operations {
             itemNo: number;
           };
         };
+      };
+    };
+  };
+  QuoteIntakeController_removeItem: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description 비회원 세션 사용 시 XMLHttpRequest 필수 */
+        'X-Requested-With'?: string;
+      };
+      path: {
+        quoteNo: string;
+        itemNo: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            quoteNo: string;
+            status: string;
+            requestText: string | null;
+            customerNote: string | null;
+            /** Format: date */
+            requestedDueDate: string | null;
+            needsReview: boolean;
+            baseVersion: string;
+            items: {
+              itemNo: number;
+              file: {
+                fileId: string;
+                name: string;
+              };
+              options: {
+                materialCode: string | null;
+                quantity: number | null;
+                finishCodes: string[];
+                layerHeightMm: number | null;
+              };
+            }[];
+          };
+        };
+      };
+      /** @description 견적 또는 활성 품목 없음 */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description QUOTE_NOT_EDITABLE */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
     };
   };

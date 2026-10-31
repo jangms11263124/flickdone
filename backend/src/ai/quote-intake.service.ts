@@ -107,6 +107,19 @@ export class QuoteIntakeService {
         '작성 중인 견적만 수정할 수 있습니다',
       );
   }
+  private async mutateDraft<T>(
+    request: Request,
+    quoteNo: string,
+    work: (tx: Tx, quote: Quote) => Promise<T>,
+  ): Promise<T> {
+    const actor = await this.auth.authenticate(request);
+    return this.db.transaction(async (tx) => {
+      await this.lockActor(tx, actor);
+      const quote = await this.ownedQuote(tx, actor, quoteNo, true);
+      this.editable(quote);
+      return work(tx, quote);
+    });
+  }
   private async files(
     tx: Tx,
     actor: IntakeActor,
@@ -506,6 +519,43 @@ export class QuoteIntakeService {
         .set({ updatedAt: new Date() })
         .where(eq(s.quotes.id, quote.id));
       return { itemNo };
+    });
+  }
+  async removeItem(request: Request, quoteNo: string, itemNo: number) {
+    return this.mutateDraft(request, quoteNo, async (tx, quote) => {
+      const [item] = await tx
+        .select({ id: s.quoteItems.id })
+        .from(s.quoteItems)
+        .where(
+          and(
+            eq(s.quoteItems.quoteId, quote.id),
+            eq(s.quoteItems.itemNo, itemNo),
+            isNull(s.quoteItems.removedAt),
+          ),
+        )
+        .for('update');
+      if (!item) throw notFound();
+      const now = new Date();
+      await tx
+        .update(s.quoteItems)
+        .set({ removedAt: now })
+        .where(eq(s.quoteItems.id, item.id));
+      const [updated] = await tx
+        .update(s.quotes)
+        .set({ updatedAt: now })
+        .where(eq(s.quotes.id, quote.id))
+        .returning();
+      if (!updated) throw notFound();
+      return this.response(tx, updated);
+    });
+  }
+  async discard(request: Request, quoteNo: string) {
+    await this.mutateDraft(request, quoteNo, async (tx, quote) => {
+      const now = new Date();
+      await tx
+        .update(s.quotes)
+        .set({ deletedAt: now, updatedAt: now })
+        .where(eq(s.quotes.id, quote.id));
     });
   }
   async patchItem(
