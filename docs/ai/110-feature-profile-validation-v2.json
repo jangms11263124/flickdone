@@ -1,0 +1,120 @@
+{
+  "suite": "110-feature-profiles-validation-v2",
+  "analyzerVersion": "feature-0.2.0",
+  "schemaVersion": "mesh-feature-observations-v2",
+  "baseRevision": "19379ba5baa7d174eebd87834395168be80e54d7",
+  "workingTreeUncommitted": true,
+  "tests": {
+    "passed": 154,
+    "executed": 154,
+    "featureTestMethods": 26,
+    "allTestsElapsedSeconds": 36.622,
+    "logSha256": "ea449b60b2c8268b0c556082042a456d687e6d9a6c98c8b51bd6db672cb45ca5"
+  },
+  "supportedSyntheticCases": {
+    "rectangleAndRibWidthsMm": [
+      0.2,
+      0.299,
+      0.3,
+      0.301,
+      0.6
+    ],
+    "refinementLevels": [
+      0,
+      1,
+      2
+    ],
+    "arbitraryRigidTransform": true,
+    "bboxMinimumNotUsed": true,
+    "isolatedCylinderNotAttached": true,
+    "taperedRootNotAccepted": true,
+    "lateFailureClearsPartialEvidence": true
+  },
+  "absenceCandidateValidation": {
+    "profileId": "box-no-attached-prism-v1-provisional",
+    "proof": "six complete orthogonal rectangular planar faces and no outside vertex",
+    "productionApproved": false,
+    "measurementStatusNoneDetectedIssued": false,
+    "thinBoxAutomaticallyPassed": false
+  },
+  "official": {
+    "planned": 100,
+    "executed": 100,
+    "completion": "COMPLETE",
+    "capObservationStates": {
+      "OBSERVED": 74,
+      "NOT_RUN": 22,
+      "FAILED": 4
+    },
+    "attachedShapeCount": 8,
+    "attachedCapCount": 200,
+    "fineFeatureCaps": 196,
+    "fineFeatureDiameterMaximumDifferenceMm": 1.2121123482700114e-07,
+    "fineFeatureDiametersUnchangedFromV1": true,
+    "absenceCandidateShapeIds": [
+      "SHP-001",
+      "SHP-002",
+      "SHP-003",
+      "SHP-004",
+      "SHP-005",
+      "SHP-006",
+      "SHP-007",
+      "SHP-008",
+      "SHP-009",
+      "SHP-085",
+      "SHP-086",
+      "SHP-087",
+      "SHP-088"
+    ],
+    "sourcesPreserved": 100,
+    "totalSeconds": 25.52000645199587,
+    "maximumPerFileSeconds": 2.837256024002272,
+    "fullDfmAccuracy": null
+  },
+  "runtime": {
+    "dockerImage": "orinu-spatial-worker-check:170",
+    "cpuLimit": 2,
+    "ramLimitGiB": 2,
+    "swapEnabled": false,
+    "networkEnabled": false,
+    "cloudIntegrationVerified": false
+  },
+  "staticChecks": {
+    "ruffVersion": "0.14.2",
+    "check": "PASS",
+    "format": "PASS",
+    "gitDiffCheck": "PASS"
+  },
+  "sonar": {
+    "mcpInitializationAttempted": true,
+    "result": "HTTP_502_API_FEATURES_LIST",
+    "currentBranchAnalysisVerified": false,
+    "qualityGateVerified": false
+  },
+  "production": {
+    "beChanged": false,
+    "databaseChanged": false,
+    "workerAnalyzerRegistered": false,
+    "featureStatusIssued": [
+      "NOT_RUN",
+      "FAILED"
+    ]
+  },
+  "officialReportSha256": "71251c71bf511ee4a332363d6244af29ceaf5e4979bb53f18ae28c76308d4a61",
+  "sourceSha256": {
+    "AI/mesh_measurement/mesh_measurement/feature_absence.py": "8ebbdbbf0680f4559613f2b7186f094065d0b1469948851358fa771e1d7350be",
+    "AI/mesh_measurement/mesh_measurement/feature_analysis.py": "9db1fb9e76ef44d669f13553fe3a65540a0cea86bba37d95d2f988f10f9e1246",
+    "AI/mesh_measurement/mesh_measurement/feature_attachment.py": "dd01bfd663b480832dc0bde9d98bd94d447b24864ac212ccebd0a21acf599e69",
+    "AI/mesh_measurement/mesh_measurement/feature_boundaries.py": "cf4b184d6177db0c27683152fd547132852359e7bfb072b3c10dfdbda299e84c",
+    "AI/mesh_measurement/mesh_measurement/feature_caps.py": "e16bfc95cbdd8c813407a062171af3036fb9fb7806860937e9ee92b96a495718",
+    "AI/mesh_measurement/mesh_measurement/feature_cli.py": "0597df23e9a43c183d8bace8c85dbe1bcbc0cde13f56bbb92d4be7c58e2828a3",
+    "AI/mesh_measurement/mesh_measurement/feature_polygon.py": "5b113f8f55d69ce9351c8260e6e211f288ff9cf191722f8ab786caa83e7a4672",
+    "AI/mesh_measurement/mesh_measurement/feature_settings.py": "ef8b9b64fe1212e1387ad6b6cc847d225a58ff38bddff96f65190fda22e2b4ea",
+    "AI/mesh_measurement/tests/feature_fixtures.py": "936c04914a189d407af0647d0fcb109f761ec838e3197f60046677faf1de9634",
+    "AI/mesh_measurement/tests/test_feature_absence.py": "174c9e67ed2209b9e8a54df166d05271ac39d2b1d4cca8aaba3655f448f731f2",
+    "AI/mesh_measurement/tests/test_feature_polygons.py": "860f88983a65a6f93c12c140a0ab20557cfd6637b2bd30043ec19dc4a31b8171",
+    "AI/mesh_measurement/tests/test_features.py": "5c564a07e56dbc1b7c42bf864fd2f4f70fbb4daaab4a5f2d8ff2f511740f50d6",
+    "AI/mesh_measurement/tools/evaluate_features.py": "06ba0fc6921710ad4fe76c6ca6e8c67dafc61e0266dfbd4d43bb9eb333a8690f",
+    "AI/mesh_measurement/tools/feature_rule_preview.py": "b638a6ce0f8a93d516f3a8b17eff74a78c6ac7de12219ac4593a191660778766"
+  }
+}
