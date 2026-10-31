@@ -120,3 +120,9 @@ MR !97 P1 보완의 현재 AI 내부 분석기는 `wall-0.4.1`이다(판정용 �
 ## 111 밀폐 공동 검출
 
 `python -m mesh_measurement.cavity_cli --file <경로> --unit MM`으로 닫힌 셸의 포함 관계·법선 방향을 검사해 밀폐 빈 공간을 구분한다. 단순 watertight/셸 개수로 판단하지 않으며 미완료는 `hasEnclosedCavity=null`로 남긴다. `cavity-0.1.0`이며 [구현·시험·후속 연결](../../docs/ai/111-enclosed-cavity.md)을 참고한다. 실제 레진 배출 성능이나 전체 견적 완료를 보장하는 결과는 아니다.
+
+## 110 미세 피처 관측 추가
+
+`python -m mesh_measurement.feature_cli --file <경로> --unit MM`으로 원형 핀·볼록 다각형 단면의 사각 돌기·리브를 관측하고, 몸체 연결 근거를 확인할 수 있다. 현재 `feature-0.2.1`이다. 최신 [추가 반례 검증·진단 미완료 수정](../../docs/ai/110-additional-verification.md), [110 v2 구현·시험](../../docs/ai/110-feature-profiles-v2.md)과 [BE 지원 범위 협의안](../../docs/ai/110-BE-feature-scope-proposal.md)을 참고한다.
+
+`minimumAttachedFeatureMm`는 연결을 확인한 돌출부의 관측 최소값이다. 전체 검사 완료가 아니므로 `minFeatureMm=null`·상태 `NOT_RUN/FAILED`·`quoteReady=false`를 유지한다. 직육면체의 부재 프로파일도 미승인 검토 후보이며 자동 PASS로 사용하지 않는다. 108 구현이나 BE·DB·운영 워커 연결을 포함하지 않는다.
