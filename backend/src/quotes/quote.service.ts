@@ -21,7 +21,7 @@ import {
 } from './quote-analysis';
 import {
   calculateQuoteResult,
-  REVIEW_NOTICE,
+  PREVIEW_REVIEW_NOTICE,
   validateQuoteOptions,
   type CalculationItem,
   type ReviewReason,
@@ -95,7 +95,7 @@ export class QuoteService {
         summary: calculation.summary,
         reviewRequired: calculation.reasons.length > 0,
         reviewItemNos: this.reviewItems(calculation.reasons),
-        reviewNotice: calculation.reasons.length ? REVIEW_NOTICE : null,
+        reviewNotice: calculation.reasons.length ? PREVIEW_REVIEW_NOTICE : null,
       };
     });
   }
