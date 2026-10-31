@@ -5,7 +5,7 @@ import hashlib
 import json
 import math
 
-WALL_VERSION = "wall-0.4.1"
+WALL_VERSION = "wall-0.4.2"
 WALL_METHOD = "area-stratified-inward-normal-ray-f64-refinement-v1"
 LOCAL_WALL_METHOD = "all-faces-seven-opposing-refined-targets-provisional-v2"
 LOCAL_PROBE_WEIGHTS = (
