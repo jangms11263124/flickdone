@@ -43,7 +43,14 @@ def _batch_observations(mesh, settings, start, stop, scene):
     points, normals, ids = face_probes(mesh, start, stop)
     evidence = {}
     values, resolution = ray_thickness(
-        mesh, points, normals, ids, settings, evidence_out=evidence, ray_scene=scene
+        mesh,
+        points,
+        normals,
+        ids,
+        settings,
+        evidence_out=evidence,
+        ray_scene=scene,
+        defer_refinement_check=True,
     )
     if (
         len(values) != len(points)
@@ -51,15 +58,27 @@ def _batch_observations(mesh, settings, start, stop, scene):
         or np.any(values <= 0)
     ):
         raise WallMeasurementError("INVALID_LOCAL_WALL_SAMPLES")
-    if not evidence or len(evidence["normalDotMax"]) != len(values):
+    mismatch = evidence.get("refinementMismatch")
+    if (
+        not evidence
+        or len(evidence["normalDotMax"]) != len(values)
+        or mismatch is None
+        or len(mismatch) != len(values)
+    ):
         raise WallMeasurementError("LOCAL_WALL_HIT_EVIDENCE_MISSING")
     keep = evidence["normalDotMax"] <= settings.local_normal_dot_max
+    # Only an accepted (opposing-wall) value may decide the result, so only its
+    # float32/float64 disagreement fails. Excluded probes keep their float64 value
+    # as conservative excludedObservation candidates; they are counted, not dropped.
+    if np.any(keep & mismatch):
+        raise WallMeasurementError("RAY_REFINEMENT_MISMATCH")
     raw_index = int(np.argmin(values))
     data = {
         "allFaceProbesCompleted": True,
         "probeCount": len(values),
         "acceptedProbeCount": int(keep.sum()),
         "excludedProbeCount": int((~keep).sum()),
+        "excludedRefinementMismatchCount": int((~keep & mismatch).sum()),
         "rawMinimumObservedMm": float(values[raw_index]),
         "rawWitness": _witness(points, normals, values, ids, evidence, raw_index),
         "numericResolutionEstimateMm": float(resolution),
@@ -89,7 +108,12 @@ def _check_deadline(started, settings, clock):
 
 
 def _merge_observations(total, batch):
-    for name in ("probeCount", "acceptedProbeCount", "excludedProbeCount"):
+    for name in (
+        "probeCount",
+        "acceptedProbeCount",
+        "excludedProbeCount",
+        "excludedRefinementMismatchCount",
+    ):
         total[name] = total.get(name, 0) + batch[name]
     for value, witness in (
         ("rawMinimumObservedMm", "rawWitness"),
@@ -146,6 +170,7 @@ def inspect_local_wall(mesh, inspection, settings, clock=time.monotonic):
         "normalDotMax": settings.local_normal_dot_max,
         "acceptedProbeCount": 0,
         "excludedProbeCount": 0,
+        "excludedRefinementMismatchCount": 0,
         "rawMinimumObservedMm": None,
         "rawWitness": None,
         "excludedObservation": None,
