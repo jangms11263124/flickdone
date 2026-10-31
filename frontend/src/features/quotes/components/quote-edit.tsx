@@ -17,10 +17,16 @@ import {
   type Finish,
   type Material,
 } from '../api/catalog-api';
-import { MAX_QUOTE_ITEMS, type DraftQuoteItem } from '../api/quotes-api';
+import {
+  MAX_QUOTE_ITEMS,
+  type DraftQuoteItem,
+  type ItemOptionsPatch,
+} from '../api/quotes-api';
 import { useDraftQuote } from '../hooks/use-draft-quote';
 import { useFinalizeGate } from '../hooks/use-finalize-gate';
+import { useQuoteInterpret } from '../hooks/use-quote-interpret';
 import { useReviewPreview } from '../hooks/use-review-preview';
+import { DUE_KEY, editedKeys } from '../utils/interpret';
 import { copyableOptions } from '../utils/item-options';
 import { QuoteLoadError } from './quote-load-error';
 import {
@@ -29,6 +35,7 @@ import {
   readinessSummary,
 } from '../utils/item-readiness';
 import { decodeQuoteNo } from '../utils/quote-route';
+import { AiRequest } from './ai-request';
 import { FileTabs } from './file-tabs';
 import { FinalizeConfirm } from './finalize-confirm';
 import { FinalizeStatus } from './finalize-status';
@@ -42,11 +49,16 @@ const UNITS: { value: LengthUnit; label: string }[] = [
 /**
  * 02 파일 올리기 · 제작 조건 (F1-06, F2-01, F1-04는 P1). 파일마다 조건을 고르면 바로 저장하고,
  * 모든 파일이 준비되면 견적 받기(finalize) → 견적서(/quotes/[quoteNo])로 간다.
- * 3D 뷰어는 치형 담당 컴포넌트(S15P31D110-48 · 56)가 오면 자리에 끼운다. AI 해석 · 되물음(F1-03 · F1-05)은 별도 작업
+ * AI 해석 · 되물음(F1-03 · F1-05)은 제안만 보여 주고, 고객이 고친 칸은 ai.markEdited로 알려 한꺼번에 적용할 때 덮지 않게 한다.
+ * 3D 뷰어는 치형 담당 컴포넌트(S15P31D110-48 · 56)가 오면 자리에 끼운다
  */
 export function QuoteEdit() {
-  const { quoteNo } = useParams<{ quoteNo: string }>();
-  const draft = useDraftQuote(decodeQuoteNo(quoteNo));
+  const { quoteNo: rawQuoteNo } = useParams<{ quoteNo: string }>();
+  const quoteNo = decodeQuoteNo(rawQuoteNo);
+  const draft = useDraftQuote(quoteNo);
+  const ai = useQuoteInterpret(quoteNo, (result) =>
+    draft.setNeedsReview(result.needsReview),
+  );
   const [catalog, setCatalog] = useState<{
     materials: Material[];
     finishes: Finish[];
@@ -133,12 +145,20 @@ export function QuoteEdit() {
     const next = items[(selectedIndex + 1) % items.length];
     if (next) setSelectedNo(next.itemNo);
   };
+  // 고객이 고친 칸: 저장하고, AI 제안을 한꺼번에 적용할 때 이 칸은 덮지 않게 알린다
+  const editItem = (item: DraftQuoteItem, patch: ItemOptionsPatch) => {
+    ai.markEdited(editedKeys(item, patch));
+    void draft.updateItem(item.itemNo, patch);
+  };
+  const editDueDate = (date: string | null) => {
+    ai.markEdited([DUE_KEY]);
+    void draft.setDueDate(date);
+  };
   const applyToAll = () => {
     if (!selected) return;
     const patch = copyableOptions(selected.options);
     for (const item of items) {
-      if (item.itemNo !== selected.itemNo)
-        void draft.updateItem(item.itemNo, patch);
+      if (item.itemNo !== selected.itemNo) editItem(item, patch);
     }
   };
 
@@ -285,6 +305,18 @@ export function QuoteEdit() {
               </Button>
             </div>
           )}
+          {items.length > 0 && (
+            <AiRequest
+              ai={ai}
+              quote={draft.quote}
+              catalog={catalog}
+              onUpdateItem={(itemNo, patch) =>
+                void draft.updateItem(itemNo, patch)
+              }
+              onDueDateChange={(date) => void draft.setDueDate(date)}
+              disabled={locked}
+            />
+          )}
           {selected && catalog ? (
             <ItemConditions
               key={selected.itemNo}
@@ -292,10 +324,8 @@ export function QuoteEdit() {
               materials={catalog.materials}
               finishes={catalog.finishes}
               dueDate={draft.quote.requestedDueDate}
-              onChange={(patch) =>
-                void draft.updateItem(selected.itemNo, patch)
-              }
-              onDueDateChange={(date) => void draft.setDueDate(date)}
+              onChange={(patch) => editItem(selected, patch)}
+              onDueDateChange={editDueDate}
               onApplyToAll={items.length > 1 ? applyToAll : undefined}
               disabled={locked}
             />
