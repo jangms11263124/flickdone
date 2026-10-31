@@ -6,6 +6,7 @@ import { meshAnalyses, printHistory } from '../db/schema';
 import type { Tx } from '../common/idempotency.service';
 import type { RagHistory } from '../pricing/pricing-engine';
 import type { AnalysisRow } from './quote-analysis';
+import { ShapeFeatureEmbeddingProvider } from '../ai/shape-embedding';
 
 export type ShapeEmbedding = { vector: number[]; embeddingVersion: string };
 
@@ -24,9 +25,9 @@ export class UnavailableShapeEmbeddingProvider extends ShapeEmbeddingProvider {
     return Promise.resolve(null);
   }
 }
-/** 서버와 스크립트(이력 가져오기·백필)가 같은 제공자를 쓰도록 한 곳에서 만든다. AI114를 연결할 때 여기만 바꾼다 */
+/** 서버와 스크립트(이력 가져오기·백필)가 같은 제공자를 쓰도록 한 곳에서 만든다. AI -114 특징 벡터 */
 export function createShapeEmbeddingProvider(): ShapeEmbeddingProvider {
-  return new UnavailableShapeEmbeddingProvider();
+  return new ShapeFeatureEmbeddingProvider();
 }
 export type RagResult = {
   available: boolean;
@@ -78,7 +79,7 @@ export class QuoteRagService {
 
   /**
    * 트랜잭션 밖에서 부른다. 실패·중단·다른 버전·쓸 수 없는 벡터면 null (실패를 이력 없음으로 해석하지 않는다).
-   * shortcut: 같은 메시 동시 호출 합치기·동시 호출 상한 없음 (ERD 3.15), 실제 제공자(AI114)를 연결할 때 추가
+   * shortcut: 같은 메시 동시 호출 합치기·동시 호출 상한 없음 (ERD 3.15). 지금 제공자(AI114)는 로컬 계산이라 불필요, 모델 호출 제공자로 바꿀 때 추가
    */
   async createEmbedding(
     features: Record<string, number>,

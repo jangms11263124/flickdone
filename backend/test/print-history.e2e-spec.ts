@@ -20,6 +20,7 @@ import {
   QuoteRagService,
   ShapeEmbeddingProvider,
 } from '../src/quotes/quote-rag.service';
+import { SHAPE_EMBEDDING_VERSION } from '../src/ai/shape-embedding';
 import { FakeEmbedding } from './support/fake-embedding';
 import {
   createOrderAuthHarness,
@@ -57,7 +58,7 @@ async function until(check: () => boolean) {
   while (!check()) await new Promise((resolve) => setTimeout(resolve, 5));
 }
 
-/** 테스트 DB(DATABASE_URL)를 그대로 넘겨 실제 스크립트를 돌린다. 기본 제공자는 지금 코드의 것(없음) */
+/** 테스트 DB(DATABASE_URL)를 그대로 넘겨 실제 스크립트를 돌린다. 기본 제공자는 지금 코드의 것 */
 function runScript(
   script: string,
   ...args: string[]
@@ -491,8 +492,9 @@ describeIfDb('출력 이력 가져오기·벡터 (e2e)', () => {
       expect(out).toContain(
         '출력 이력: 추가 2, 변경 0, 그대로 0. 파일에 없는 이력 0건은 그대로 둠',
       );
+      // 가져오기는 벡터를 만들지 않는다. 실제 제공자(-114)의 활성 버전 기준 누락을 알린다
       expect(out).toContain(
-        '임베딩 제공자가 없어 출력 이력 2건을 RAG에 쓸 수 없음',
+        `활성 버전(${SHAPE_EMBEDDING_VERSION}) 벡터가 있는 출력 이력 0/2건`,
       );
       expect(code).toBe(0);
       expect(await history()).toHaveLength(2);
@@ -510,15 +512,21 @@ describeIfDb('출력 이력 가져오기·벡터 (e2e)', () => {
       expect(await history()).toHaveLength(0);
     }, 60_000);
 
-    it('백필: 활성 버전이 없으면 아무것도 하지 않고 1로 끝난다 (15)', async () => {
+    // 활성 버전이 없을 때의 1 종료는 backfill-embeddings.spec(15)이 확인한다
+    it('백필: 실제 제공자(-114)로 이력 벡터를 채우고 0으로 끝난다 (15)', async () => {
       await importCsv([line(1)]);
+      // 다른 테스트가 남긴 가짜 특징값({ volume }) 메시는 실제 제공자가 키 누락으로 거절하므로 대상에서 뺀다
+      await harness.db.update(s.meshAnalyses).set({ features: null });
       const { code, out } = await runScript(
         'src/quotes/backfill-embeddings.ts',
       );
-      expect(out).toContain('활성 임베딩 버전이 없음');
-      expect(out).toContain('임베딩 제공자가 없어 출력 이력 1건');
-      expect(code).toBe(1);
-      expect(await embedLogs()).toHaveLength(0);
+      expect(out).toContain('출력 이력: 저장 1, 실패 0, 못 한 것 0');
+      expect(out).toContain('열린 견적 메시: 저장 0, 실패 0, 못 한 것 0');
+      expect(code).toBe(0);
+      const [row] = await history();
+      expect(row).toMatchObject({ embeddingVersion: SHAPE_EMBEDDING_VERSION });
+      expect(row?.embedding).toHaveLength(8);
+      expect((await embedLogs()).map((l) => l.error)).toEqual([null]);
     }, 60_000);
   });
 
