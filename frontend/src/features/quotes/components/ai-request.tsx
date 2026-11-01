@@ -1,6 +1,7 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { Fragment, useId, useRef, useState, type Ref } from 'react';
+import { flushSync } from 'react-dom';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
@@ -16,15 +17,18 @@ import {
   MAX_INTERPRET_TEXT,
   answerText,
   applyPlan,
+  appliedChange,
+  appliedMessage,
   buildAsks,
   describeSuggestion,
   editedKeys,
   interpretNotice,
+  isStillApplied,
   listSuggestions,
+  type AppliedChange,
   type Ask,
   type AskChoice,
   type Suggestion,
-  type SuggestionHold,
 } from '../utils/interpret';
 
 type Catalog = { materials: Material[]; finishes: Finish[] };
@@ -33,15 +37,21 @@ type AiRequestProps = {
   ai: QuoteInterpret;
   quote: DraftQuote;
   catalog: Catalog | null;
-  /** 품목 옵션 저장 (제안 적용 · 되물음 선택지) */
+  /** 품목 옵션 저장 (제안대로 바꾸기 · 되돌리기 · 되물음 선택지) */
   onUpdateItem: (itemNo: number, patch: ItemOptionsPatch) => void;
-  onDueDateChange: (date: string) => void;
+  onDueDateChange: (date: string | null) => void;
+  /** 파일 이름을 누르면 그 파일을 고른다 (아래 칸 · 미리보기가 그 파일로 바뀜) */
+  onSelectItem: (itemNo: number) => void;
+  /** 아래 바가 운영자 확인 안내를 보이는 중이면 카드에서는 같은 안내를 숨긴다 */
+  reviewShown?: boolean;
   disabled?: boolean;
 };
 
 /**
  * 요청 글 · AI 제안 · 되물음 (와이어프레임 02 "어떤 아이디어인가요?", F1-03 · F1-05).
- * 제안은 고객이 "제안 적용"을 눌러야 저장하고, 해석을 요청한 뒤 고객이 고친 칸은 한꺼번에 적용할 때 빼고 하나씩 적용하게 한다
+ * 제안은 고객이 "제안대로 바꾸기"를 눌러야 저장하고, 해석을 요청한 뒤 고객이 고친 칸의 제안은 보여 주지 않는다.
+ * 버튼은 쓴 글을 보내는 자리(입력 칸 오른쪽 아래)에 두고, 보낼 글이 있을 때만 켠다.
+ * 결과를 받으면 요청 글은 한 줄로 접어 입력 칸을 하나만 보이게 한다. 문장은 낱말 단위로, 문장마다 줄을 바꾼다
  */
 export function AiRequest({
   ai,
@@ -49,62 +59,102 @@ export function AiRequest({
   catalog,
   onUpdateItem,
   onDueDateChange,
+  onSelectItem,
+  reviewShown = false,
   disabled = false,
 }: Readonly<AiRequestProps>) {
   const [text, setText] = useState(quote.requestText ?? '');
-  const [textError, setTextError] = useState<string | null>(null);
+  // 마지막으로 해석을 받은 요청 글. 같은 글을 다시 보내면 결과는 같고 물어볼 횟수만 준다
+  const [sentText, setSentText] = useState<string | null>(null);
+  // 결과를 받은 뒤 요청 글을 고치는 중인지. 아니면 한 줄로 접는다
+  const [editing, setEditing] = useState(false);
   const textId = useId();
+  const textRef = useRef<HTMLTextAreaElement>(null);
   const { result } = ai;
   const limitReached = result?.roundLimitReached === true;
+  const trimmed = text.trim();
+  const canSubmit = trimmed !== '' && trimmed !== sentText && !limitReached;
+  // 회차 한도면 더 보낼 수 없으므로 고치던 중이어도 접는다
+  const collapsed = result !== null && (!editing || limitReached);
 
   const submit = () => {
-    const trimmed = text.trim();
-    if (!trimmed) {
-      setTextError('요청 글을 적어주세요');
-      return;
-    }
-    setTextError(null);
-    void ai.request(trimmed);
+    void ai.request(trimmed).then((sent) => {
+      if (!sent) return;
+      setSentText(trimmed);
+      setEditing(false);
+    });
+  };
+  const edit = () => {
+    flushSync(() => setEditing(true));
+    textRef.current?.focus();
+  };
+  const cancel = () => {
+    if (sentText !== null) setText(sentText);
+    setEditing(false);
   };
 
   return (
-    <div className="grid gap-3 rounded-card border border-border bg-card p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Label htmlFor={textId} className="text-title">
-          어떤 아이디어인가요?
-        </Label>
-        <Button
-          onClick={submit}
-          loading={ai.interpreting}
-          loadingText="읽는 중"
-          disabled={disabled || limitReached}
-        >
-          {result ? '다시 제안 받기' : 'AI 제안 받기'}
-        </Button>
-      </div>
-      <Textarea
-        id={textId}
-        value={text}
-        maxLength={MAX_INTERPRET_TEXT}
-        placeholder="예: 흰색 레진으로 5개, 표면은 매끈하게. 다음 주 금요일까지 받고 싶어요"
-        onChange={(event) => {
-          setText(event.currentTarget.value);
-          setTextError(null);
-        }}
-        aria-invalid={textError ? true : undefined}
-        aria-describedby={textError ? `${textId}-error` : undefined}
-        disabled={disabled}
-        className="min-h-20"
-      />
-      {textError && (
-        <p id={`${textId}-error`} className="text-label text-danger">
-          {textError}
-        </p>
+    <div className="grid gap-3 rounded-card border border-border bg-card p-4 break-keep wrap-break-word">
+      <Label htmlFor={collapsed ? undefined : textId} className="text-title">
+        어떤 아이디어인가요?
+      </Label>
+      {collapsed ? (
+        // 긴 요청 글이 카드 폭을 밀어내지 않게 이 줄도 줄어들 수 있어야 한다 (min-w-0)
+        <div className="flex min-w-0 items-center gap-3">
+          <p className="min-w-0 flex-1 truncate text-label text-muted-foreground">
+            {text}
+          </p>
+          {!limitReached && (
+            <Button
+              variant="quiet"
+              aria-label="요청 글 고치기"
+              onClick={edit}
+              disabled={disabled}
+              className="shrink-0"
+            >
+              고치기
+            </Button>
+          )}
+        </div>
+      ) : (
+        <>
+          <Textarea
+            ref={textRef}
+            id={textId}
+            value={text}
+            maxLength={MAX_INTERPRET_TEXT}
+            placeholder="예: 흰색 레진으로 5개, 표면은 매끈하게. 다음 주 금요일까지 받고 싶어요"
+            onChange={(event) => setText(event.currentTarget.value)}
+            // 읽는 동안 고치면 보낸 글과 화면의 글이 달라진다
+            disabled={disabled || ai.interpreting}
+            className="min-h-20"
+          />
+          <div className="flex justify-end gap-2">
+            {result && (
+              <Button
+                variant="quiet"
+                aria-label="요청 글 고치기 취소"
+                onClick={cancel}
+                disabled={ai.interpreting}
+              >
+                취소
+              </Button>
+            )}
+            <Button
+              onClick={submit}
+              loading={ai.interpreting}
+              loadingText="읽는 중"
+              disabled={disabled || !canSubmit}
+            >
+              {result ? '다시 제안 받기' : 'AI 제안 받기'}
+            </Button>
+          </div>
+        </>
       )}
 
       {ai.interpreting && (
         <p role="status" className="text-label text-muted-foreground">
-          AI가 요청 글을 읽고 있어요. 그동안 직접 골라도 돼요
+          <Sentences text="AI가 요청 글을 읽고 있어요. 그동안 직접 골라도 돼요" />
         </p>
       )}
       {ai.error && (
@@ -112,7 +162,7 @@ export function AiRequest({
           role="alert"
           className="rounded-card bg-danger-bg p-3 text-label text-danger"
         >
-          {ai.error}
+          <Sentences text={ai.error} />
         </p>
       )}
 
@@ -123,10 +173,47 @@ export function AiRequest({
           catalog={catalog}
           onUpdateItem={onUpdateItem}
           onDueDateChange={onDueDateChange}
+          onSelectItem={onSelectItem}
+          reviewShown={reviewShown}
           disabled={disabled || ai.interpreting}
         />
       )}
     </div>
+  );
+}
+
+/** 문장마다 줄을 바꾼다. 두 문장을 한 줄로 이어 쓰지 않는다 */
+function Sentences({ text }: Readonly<{ text: string }>) {
+  return text.split(/(?<=[.?!])\s+/).map((sentence, index) => (
+    <Fragment key={sentence}>
+      {index > 0 && (
+        <>
+          {' '}
+          <br />
+        </>
+      )}
+      {sentence}
+    </Fragment>
+  ));
+}
+
+/** 파일 이름. 누르면 그 파일을 고른다 */
+function FileName({
+  name,
+  onSelect,
+  className,
+}: Readonly<{ name: string; onSelect: () => void; className?: string }>) {
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      className={cn(
+        'rounded-badge text-left underline-offset-2 hover:underline focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none',
+        className,
+      )}
+    >
+      {name}
+    </button>
   );
 }
 
@@ -137,8 +224,13 @@ function InterpretView({
   catalog,
   onUpdateItem,
   onDueDateChange,
+  onSelectItem,
+  reviewShown,
   disabled,
 }: Readonly<Required<AiRequestProps>>) {
+  // 누른 버튼이 사라지면 키보드 자리를 잃지 않게 옮길 곳
+  const appliedRef = useRef<HTMLParagraphElement>(null);
+  const applyRef = useRef<HTMLButtonElement>(null);
   const result = ai.result;
   if (!result) return null;
   // 재질 목록을 못 불러왔어도 적용은 막지 않는다. 조합은 서버가 검증한다
@@ -149,14 +241,32 @@ function InterpretView({
     minDueDate: tomorrow(),
   });
   const asks = buildAsks(result, quote, materials, ai.chosen);
-  const notice = interpretNotice(result);
+  const notice = interpretNotice(result, { reviewShown });
+  // 바꾼 값이 그대로일 때만 안내 · 되돌리기를 보인다 (저장이 실패해 되돌아갔거나 그 뒤에 고쳤으면 숨김)
+  const applied =
+    ai.applied && isStillApplied(ai.applied, quote) ? ai.applied : null;
 
-  // 적용한 제안은 화면 값이 같아져 목록에서 빠지고, 저장이 실패해 되돌아가면 다시 보인다
+  // 바꾼 제안은 화면 값이 같아져 목록에서 빠지고, 저장이 실패해 되돌아가면 다시 보인다
   const apply = (targets: Suggestion[]) => {
     const plan = applyPlan(targets, quote, materials);
-    for (const { itemNo, patch } of plan.items) onUpdateItem(itemNo, patch);
-    if (plan.dueDate) onDueDateChange(plan.dueDate);
-    ai.markApplied();
+    flushSync(() => {
+      for (const { itemNo, patch } of plan.items) onUpdateItem(itemNo, patch);
+      if (plan.dueDate) onDueDateChange(plan.dueDate);
+      ai.markApplied(appliedChange(plan, quote));
+    });
+    appliedRef.current?.focus();
+  };
+
+  // 바꾸기 전 값으로 다시 저장한다. 고객이 고친 칸이 아니므로 제안이 다시 보인다
+  const undo = (change: AppliedChange) => {
+    flushSync(() => {
+      for (const { itemNo, before } of change.items) {
+        onUpdateItem(itemNo, before);
+      }
+      if (change.dueDate) onDueDateChange(change.dueDate.before);
+      ai.markApplied(null);
+    });
+    applyRef.current?.focus();
   };
 
   // 고객이 고른 선택지는 고객이 고친 칸이다
@@ -174,29 +284,59 @@ function InterpretView({
   };
 
   return (
-    <div className="grid gap-4 border-t border-border pt-4">
+    // 새 결과를 기다리는 동안 지금 결과는 흐리게 둔다 (곧 바뀔 결과라서)
+    <div
+      aria-busy={ai.interpreting || undefined}
+      className={cn(
+        'grid gap-4 border-t border-border pt-4 motion-safe:transition-opacity',
+        ai.interpreting && 'opacity-60',
+      )}
+    >
       {notice && (
         <p
           role="status"
-          className={cn(
-            'rounded-card p-3 text-label',
-            notice.tone === 'warning'
-              ? 'bg-warning-bg text-warning'
-              : 'bg-info-bg text-info',
-          )}
+          className="rounded-card bg-warning-bg p-3 text-label text-warning"
         >
           <strong className="font-semibold">{notice.title}</strong>
-          {notice.body && ` ${notice.body}`}
+          {notice.body && (
+            <>
+              {' '}
+              <br />
+              <Sentences text={notice.body} />
+            </>
+          )}
         </p>
+      )}
+
+      {applied && (
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <p
+            ref={appliedRef}
+            tabIndex={-1}
+            role="status"
+            className="text-label text-success focus:outline-none"
+          >
+            {appliedMessage(applied)}
+          </p>
+          <Button
+            variant="quiet"
+            onClick={() => undo(applied)}
+            disabled={disabled}
+            className="ml-auto"
+          >
+            되돌리기
+          </Button>
+        </div>
       )}
 
       <Suggestions
         suggestions={suggestions}
         quote={quote}
         catalog={catalog}
-        appliedAny={ai.appliedAny}
-        quiet={notice !== null || asks.length > 0}
+        quiet={notice !== null || asks.length > 0 || applied !== null}
         onApply={apply}
+        applyRef={applyRef}
+        onSelectItem={onSelectItem}
         disabled={disabled}
       />
 
@@ -208,6 +348,7 @@ function InterpretView({
           quote={quote}
           onPick={pick}
           onAnswer={result.roundLimitReached ? undefined : ai.request}
+          onSelectItem={onSelectItem}
           disabled={disabled}
         />
       )}
@@ -219,29 +360,23 @@ function Suggestions({
   suggestions,
   quote,
   catalog,
-  appliedAny,
   quiet,
   onApply,
+  applyRef,
+  onSelectItem,
   disabled,
 }: Readonly<{
   suggestions: Suggestion[];
   quote: DraftQuote;
   catalog: Catalog | null;
-  /** 이 결과에서 적용한 제안이 있다 */
-  appliedAny: boolean;
-  /** 다른 안내 · 되물음이 있으면 "제안할 조건이 없어요"는 생략한다 */
+  /** 다른 안내 · 되물음 · 바꾼 칸 안내가 있으면 "다른 제안이 없어요"는 생략한다 */
   quiet: boolean;
   onApply: (targets: Suggestion[]) => void;
+  applyRef: Ref<HTMLButtonElement>;
+  onSelectItem: (itemNo: number) => void;
   disabled: boolean;
 }>) {
   if (suggestions.length === 0) {
-    if (appliedAny) {
-      return (
-        <p role="status" className="text-label text-success">
-          제안을 적용했어요
-        </p>
-      );
-    }
     return quiet ? null : (
       <p className="text-label text-muted-foreground">
         지금 조건과 다른 제안이 없어요
@@ -249,122 +384,97 @@ function Suggestions({
     );
   }
 
-  // 품목 순서대로, 희망 수령일은 맨 뒤
+  // 견적 전체에 걸리는 희망 수령일은 파일 이름 없이 맨 위에, 그 아래는 품목 순서대로
   const groups = [
-    ...quote.items.map((item) => ({
-      key: `item:${item.itemNo}`,
-      title: item.file.name,
-      rows: suggestions.filter((s) => s.itemNo === item.itemNo),
-    })),
     {
       key: 'quote',
-      title: '견적 전체',
+      item: null,
       rows: suggestions.filter((s) => s.itemNo === null),
     },
+    ...quote.items.map((item) => ({
+      key: `item:${item.itemNo}`,
+      item,
+      rows: suggestions.filter((s) => s.itemNo === item.itemNo),
+    })),
   ].filter((group) => group.rows.length > 0);
-  const automatic = suggestions.filter((s) => s.hold === null);
-  const heldByEdit = suggestions.some(
-    (s) => s.hold === 'edited' || s.hold === 'dropsEdited',
-  );
+  const usable = suggestions.filter((s) => s.usable);
+  // 파일이 하나면 누구의 제안인지 헷갈릴 일이 없어 파일 이름을 빼고, 여럿이면 어느 파일 제안인지 보인다
+  const named = quote.items.length > 1;
 
   return (
     <div className="grid gap-3">
       <Badge tone="lavender" icon={null}>
         AI 제안
       </Badge>
-      {groups.map((group) => (
-        <div key={group.key} className="grid gap-1.5">
-          <p className="truncate text-caption text-muted-foreground">
-            {group.title}
-          </p>
+      {groups.map(({ key, item, rows }) => (
+        <div key={key} className="grid gap-1.5">
+          {item && named && (
+            <FileName
+              name={item.file.name}
+              onSelect={() => onSelectItem(item.itemNo)}
+              className="max-w-full justify-self-start truncate text-caption text-muted-foreground"
+            />
+          )}
           <ul className="grid gap-1.5">
-            {group.rows.map((suggestion) => (
+            {rows.map((suggestion) => (
               <SuggestionRow
                 key={suggestion.key}
                 suggestion={suggestion}
                 catalog={catalog}
-                onApply={() => onApply([suggestion])}
-                disabled={disabled}
               />
             ))}
           </ul>
         </div>
       ))}
-      {automatic.length > 0 && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <Button onClick={() => onApply(automatic)} disabled={disabled}>
-            제안 적용
-          </Button>
-          {heldByEdit && (
-            <span className="text-caption text-muted-foreground">
-              직접 고친 칸은 빼고 적용해요
-            </span>
-          )}
-        </div>
+      {usable.length > 0 && (
+        <Button
+          ref={applyRef}
+          onClick={() => onApply(usable)}
+          disabled={disabled}
+          className="justify-self-end"
+        >
+          제안대로 바꾸기
+        </Button>
       )}
     </div>
   );
 }
 
+/** 제안 한 줄. 칸 이름 폭을 같게 해 값이 세로로 한 줄에 선다 */
 function SuggestionRow({
   suggestion,
   catalog,
-  onApply,
-  disabled,
 }: Readonly<{
   suggestion: Suggestion;
   catalog: Catalog | null;
-  onApply: () => void;
-  disabled: boolean;
 }>) {
   const { label, value } = describeSuggestion(suggestion, catalog);
-  const hold = suggestion.hold && HOLD_TEXT[suggestion.hold];
   return (
-    <li className="flex flex-wrap items-center gap-x-2 gap-y-1 text-label">
-      <span className="text-muted-foreground">{label}</span>
-      <span className="font-semibold">{value}</span>
-      {suggestion.evidence && (
-        <span className="text-caption text-muted-foreground">
-          “{suggestion.evidence}”
-        </span>
-      )}
-      {hold && (
-        <span className="ml-auto flex min-h-11 items-center gap-2">
-          <span className="text-caption text-warning">{hold}</span>
-          {suggestion.hold !== 'unusable' && (
-            <Button
-              variant="quiet"
-              aria-label={`${label} 제안 적용`}
-              onClick={onApply}
-              disabled={disabled}
-              className="min-h-11 px-3"
-            >
-              적용
-            </Button>
-          )}
-        </span>
-      )}
+    <li className="flex items-baseline gap-2 text-label">
+      <span className="w-20 shrink-0 text-muted-foreground">{label}</span>
+      <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+        <span className="font-semibold">{value}</span>
+        {!suggestion.usable && (
+          <span className="text-caption text-warning">
+            고른 재질에는 쓸 수 없어요
+          </span>
+        )}
+      </span>
     </li>
   );
 }
-
-// 한꺼번에 적용하지 않는 제안 옆 안내 (unusable은 적용 버튼 없이 안내만)
-const HOLD_TEXT: Record<SuggestionHold, string> = {
-  edited: '직접 고친 칸이에요',
-  dropsEdited: '직접 고친 후처리가 바뀌어요',
-  unusable: '고른 재질에는 쓸 수 없어요',
-};
 
 // 선택지 칩: 고르면 파란 테두리 (item-conditions의 후처리 칩과 같은 모양)
 const chipClassName =
   'inline-flex min-h-11 items-center rounded-button border border-input bg-background px-3.5 text-label transition-colors hover:bg-secondary aria-pressed:border-primary aria-pressed:bg-info-bg focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60';
 
-/** 되물음 (와이어프레임 "답이 필요해요"). 선택지로 답하고, 선택지가 없는 물음은 직접 답한 뒤 다시 해석한다 */
+/** 되물음 (와이어프레임 "답이 필요해요"). 선택지로 답하고, 선택지가 없는 물음은 직접 답한 뒤 "답 보내기"로 다시 해석한다 */
 function Asks({
   asks,
   quote,
   onPick,
   onAnswer,
+  onSelectItem,
   disabled,
 }: Readonly<{
   asks: Ask[];
@@ -372,19 +482,19 @@ function Asks({
   onPick: (ask: Ask, choice: AskChoice) => void;
   /** 다시 해석. 회차 한도에 닿았으면 없다 */
   onAnswer?: (text: string) => Promise<boolean>;
+  onSelectItem: (itemNo: number) => void;
   disabled: boolean;
 }>) {
   const [answer, setAnswer] = useState('');
   const [answerError, setAnswerError] = useState<string | null>(null);
   const titleId = useId();
+  // 고른 답 · 채운 칸 · 직접 쓴 답을 합쳐 보낸다. 보낼 답이 없으면 버튼을 켜지 않는다
+  const text = answerText(asks, answer);
+  // 버튼으로 답할 수 없는 물음이 있을 때만 직접 답하는 칸을 보인다
+  const needsText = asks.some((ask) => ask.choices.length === 0);
 
   const reask = () => {
-    const text = answerText(asks, answer);
-    if (!text) {
-      setAnswerError('질문에 답해주세요');
-      return;
-    }
-    // 고른 답과 직접 쓴 답을 합쳐 보내므로 합친 길이를 본다 (서버 한도와 같음)
+    // 합친 길이를 본다 (서버 한도와 같음)
     if (text.length > MAX_INTERPRET_TEXT) {
       setAnswerError('답을 더 짧게 써주세요');
       return;
@@ -407,29 +517,31 @@ function Asks({
       </h3>
       <ul className="grid gap-3">
         {asks.map((ask) => {
-          const subject =
-            ask.itemNo === null
-              ? null
-              : quote.items.find((i) => i.itemNo === ask.itemNo)?.file.name;
+          // 파일이 하나면 물음 앞에 파일 이름을 붙이지 않는다 (제안 목록과 같은 기준)
+          const item =
+            quote.items.length > 1
+              ? quote.items.find((i) => i.itemNo === ask.itemNo)
+              : undefined;
           return (
             <li key={ask.key} className="grid gap-2">
-              <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-label">
-                <span>
-                  {subject && (
-                    <span className="font-semibold">{subject} · </span>
-                  )}
-                  {ask.message}
-                </span>
-                {ask.answer && (
-                  <Badge tone="success" icon={null}>
-                    답했어요
-                  </Badge>
+              <p className="text-label">
+                {item && (
+                  <>
+                    <FileName
+                      name={item.file.name}
+                      onSelect={() => onSelectItem(item.itemNo)}
+                      className="font-semibold"
+                    />
+                    {' · '}
+                  </>
                 )}
+                <Sentences text={ask.message} />
+                {ask.answer && <span className="sr-only"> (답함)</span>}
               </p>
               {ask.choices.length > 0 && (
                 <div
                   role="group"
-                  aria-label={`${subject ?? ''} ${ask.message}`.trim()}
+                  aria-label={`${item?.file.name ?? ''} ${ask.message}`.trim()}
                   className="flex flex-wrap gap-2"
                 >
                   {ask.choices.map((choice) => (
@@ -452,25 +564,27 @@ function Asks({
       </ul>
       {onAnswer && (
         <>
-          <Field label="직접 답하기" error={answerError ?? undefined}>
-            <Textarea
-              value={answer}
-              maxLength={MAX_INTERPRET_TEXT}
-              placeholder="예: 2개는 흰색, 나머지는 투명으로 해주세요"
-              onChange={(event) => {
-                setAnswer(event.currentTarget.value);
-                setAnswerError(null);
-              }}
-              disabled={disabled}
-              className="min-h-16"
-            />
-          </Field>
+          {needsText && (
+            <Field label="직접 답하기" error={answerError ?? undefined}>
+              <Textarea
+                value={answer}
+                maxLength={MAX_INTERPRET_TEXT}
+                placeholder="예: 2개는 흰색, 나머지는 투명으로 해주세요"
+                onChange={(event) => {
+                  setAnswer(event.currentTarget.value);
+                  setAnswerError(null);
+                }}
+                disabled={disabled}
+                className="min-h-16"
+              />
+            </Field>
+          )}
           <Button
             onClick={reask}
-            disabled={disabled}
-            className="justify-self-start"
+            disabled={disabled || text === ''}
+            className="justify-self-end"
           >
-            답하고 다시 제안 받기
+            답 보내기
           </Button>
         </>
       )}

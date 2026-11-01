@@ -15,7 +15,11 @@ import {
   fakeBackend,
   json,
 } from '@/lib/api/test-backend';
-import type { InterpretResult, ItemOptionsPatch } from '../api/quotes-api';
+import type {
+  DraftQuote,
+  InterpretResult,
+  ItemOptionsPatch,
+} from '../api/quotes-api';
 import { useQuoteInterpret } from '../hooks/use-quote-interpret';
 import { editedKeys } from '../utils/interpret';
 import { applyOptionsPatch } from '../utils/item-options';
@@ -34,16 +38,20 @@ const INTERPRET = 'POST /api/v1/quotes/Q-1/interpret';
 
 type Saves = {
   onUpdateItem: (itemNo: number, patch: ItemOptionsPatch) => void;
-  onDueDateChange: (date: string) => void;
+  onDueDateChange: (date: string | null) => void;
+  onSelectItem: (itemNo: number) => void;
 };
 
 /**
  * 제작 조건 화면처럼 훅 · 카드 · 견적 값을 잇는다. 저장은 화면 값을 먼저 바꾼다(use-draft-quote처럼).
  * 아래 칸에서 1번 재질 · 후처리를 고치는 버튼과, 저장 실패로 값을 되돌리는 버튼을 둔다
  */
-function Screen({ saves }: Readonly<{ saves: Saves }>) {
+function Screen({
+  saves,
+  initial,
+}: Readonly<{ saves: Saves; initial: DraftQuote }>) {
   const ai = useQuoteInterpret('Q-1');
-  const [quote, setQuote] = useState(draftQuote);
+  const [quote, setQuote] = useState(initial);
   const edit = (patch: ItemOptionsPatch) => {
     ai.markEdited(editedKeys(quote.items[0], patch));
     setQuote((prev) => applyOptionsPatch(prev, 1, patch));
@@ -74,25 +82,37 @@ function Screen({ saves }: Readonly<{ saves: Saves }>) {
           saves.onDueDateChange(date);
           setQuote((prev) => ({ ...prev, requestedDueDate: date }));
         }}
+        onSelectItem={saves.onSelectItem}
       />
     </>
   );
 }
 
-function renderScreen(respond: () => Response | Promise<Response>) {
+function renderScreen(
+  respond: () => Response | Promise<Response>,
+  initial = draftQuote(),
+) {
   const calls = fakeBackend({ [INTERPRET]: respond });
-  const saves = { onUpdateItem: vi.fn(), onDueDateChange: vi.fn() };
-  render(<Screen saves={saves} />);
+  const saves = {
+    onUpdateItem: vi.fn(),
+    onDueDateChange: vi.fn(),
+    onSelectItem: vi.fn(),
+  };
+  render(<Screen saves={saves} initial={initial} />);
   return { calls, ...saves };
 }
 
 const requestBox = () => screen.getByLabelText('어떤 아이디어인가요?');
-const ask = (text: string) => {
+const write = (text: string) =>
   fireEvent.change(requestBox(), { target: { value: text } });
+const ask = (text: string) => {
+  write(text);
   fireEvent.click(screen.getByRole('button', { name: 'AI 제안 받기' }));
 };
 const click = (name: string) =>
   fireEvent.click(screen.getByRole('button', { name }));
+const isDisabled = (name: string) =>
+  (screen.getByRole('button', { name }) as HTMLButtonElement).disabled;
 
 beforeEach(() => setAccessToken('token'));
 afterEach(() => {
@@ -102,14 +122,33 @@ afterEach(() => {
 });
 
 describe('AiRequest', () => {
-  it('요청 글이 비어 있으면 보내지 않고 알린다', () => {
+  it('요청 글을 써야 버튼이 켜지고, 받은 뒤에는 요청 글을 접었다가 고쳐야 다시 받을 수 있다', async () => {
     const { calls } = renderScreen(() => json(200, interpretResult()));
-    ask('   ');
-    expect(screen.getByText('요청 글을 적어주세요')).toBeTruthy();
-    expect(countCalls(calls, INTERPRET)).toBe(0);
+    expect(isDisabled('AI 제안 받기')).toBe(true);
+    write('   ');
+    expect(isDisabled('AI 제안 받기')).toBe(true);
+
+    ask('흰색으로');
+    await waitFor(() => expect(countCalls(calls, INTERPRET)).toBe(1));
+    // 결과를 받으면 요청 글은 한 줄로 접어 입력 칸을 하나만 보인다
+    await screen.findByRole('button', { name: '요청 글 고치기' });
+    expect(
+      screen.queryByRole('textbox', { name: '어떤 아이디어인가요?' }),
+    ).toBeNull();
+    expect(screen.getByText('흰색으로')).toBeTruthy();
+
+    click('요청 글 고치기');
+    expect(document.activeElement).toBe(requestBox());
+    // 같은 글을 다시 보내면 결과는 같고 물어볼 횟수만 준다
+    expect(isDisabled('다시 제안 받기')).toBe(true);
+    write('흰색으로 3개');
+    expect(isDisabled('다시 제안 받기')).toBe(false);
+    click('요청 글 고치기 취소'); // 고치던 글을 버리고 다시 접는다
+    expect(screen.getByText('흰색으로')).toBeTruthy();
+    expect(countCalls(calls, INTERPRET)).toBe(1);
   });
 
-  it('제안은 적용해야 저장하고, 요청 뒤 고친 칸은 한꺼번에 적용할 때 빼고 따로 적용한다', async () => {
+  it('제안은 적용해야 저장하고, 요청 뒤 고친 칸의 제안은 보여 주지 않는다', async () => {
     let respond!: (result: InterpretResult) => void;
     const { onUpdateItem, onDueDateChange } = renderScreen(
       () =>
@@ -140,23 +179,34 @@ describe('AiRequest', () => {
 
     await screen.findByText('AI 제안');
     expect(onUpdateItem).not.toHaveBeenCalled();
-    expect(screen.getByText('“4개”')).toBeTruthy();
-    expect(screen.getByText('직접 고친 칸이에요')).toBeTruthy();
+    expect(screen.getByText('4개')).toBeTruthy();
+    expect(screen.queryByText('“4개”')).toBeNull(); // 요청 글의 근거는 보이지 않는다
+    expect(screen.queryByText('고강도(Tough)')).toBeNull(); // 고객이 고친 재질
+    // 견적 전체에 걸리는 희망 수령일은 파일 이름 없이 맨 위에
+    const due = screen.getByText('희망 수령일');
+    const file = screen.getByRole('button', { name: 'bracket.stl' });
+    expect(
+      due.compareDocumentPosition(file) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
 
-    click('제안 적용');
+    click('제안대로 바꾸기');
     expect(onUpdateItem).toHaveBeenCalledTimes(1);
     expect(onUpdateItem).toHaveBeenCalledWith(1, { quantity: 4 });
     expect(onDueDateChange).toHaveBeenCalledWith(FUTURE_DATE);
-    expect(screen.queryByText('“4개”')).toBeNull();
+    expect(screen.queryByText('4개')).toBeNull();
+    const message = screen.getByText('희망 수령일 · 수량을 바꿨어요');
+    // 누른 버튼이 사라져도 키보드 자리를 잃지 않게 안내로 옮긴다
+    expect(document.activeElement).toBe(message);
 
-    // 고강도는 도색 · 0.05mm를 못 써서 함께 뺀다 (재질 카드를 고를 때와 같음)
-    click('재질 제안 적용');
-    expect(onUpdateItem).toHaveBeenLastCalledWith(1, {
-      materialCode: 'TOUGH',
-      finishCodes: [],
-      layerHeightMm: null,
-    });
-    expect(screen.getByText('제안을 적용했어요')).toBeTruthy();
+    // 되돌리면 바꾸기 전 값으로 다시 저장하고 제안이 다시 보인다
+    click('되돌리기');
+    expect(onUpdateItem).toHaveBeenLastCalledWith(1, { quantity: 2 });
+    expect(onDueDateChange).toHaveBeenLastCalledWith(null);
+    expect(screen.getByText('4개')).toBeTruthy();
+    expect(screen.queryByText('희망 수령일 · 수량을 바꿨어요')).toBeNull();
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: '제안대로 바꾸기' }),
+    );
   });
 
   it('고른 재질에 못 쓰는 후처리 제안은 적용하지 않아 기존 후처리를 지우지 않는다', async () => {
@@ -179,14 +229,37 @@ describe('AiRequest', () => {
     click('재질 직접 고치기'); // 요청 뒤에 고객이 흰색으로 고침
 
     expect(screen.getByText('고른 재질에는 쓸 수 없어요')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: '제안 적용' })).toBeNull();
     expect(
-      screen.queryByRole('button', { name: '후처리 제안 적용' }),
+      screen.queryByRole('button', { name: '제안대로 바꾸기' }),
     ).toBeNull();
     expect(onUpdateItem).not.toHaveBeenCalled();
   });
 
-  it('고객이 고친 후처리가 빠지는 재질 제안은 한꺼번에 적용하지 않고 따로 적용한다', async () => {
+  it('쓸 수 없는 제안이 남아도 바꾼 칸을 알린다', async () => {
+    const { onUpdateItem } = renderScreen(() =>
+      json(
+        200,
+        interpretResult({
+          items: [
+            {
+              itemNo: 1,
+              fields: { quantity: 4, finishCodes: ['CLEAR_COAT'] },
+              evidence: {},
+            },
+          ],
+        }),
+      ),
+    );
+    ask('4개, 투명 코팅');
+    await screen.findByText('AI 제안');
+    click('제안대로 바꾸기');
+
+    expect(onUpdateItem).toHaveBeenCalledWith(1, { quantity: 4 });
+    expect(screen.getByText('수량을 바꿨어요')).toBeTruthy();
+    expect(screen.getByText('고른 재질에는 쓸 수 없어요')).toBeTruthy();
+  });
+
+  it('고객이 고친 후처리가 빠지는 재질 제안은 보여 주지 않는다', async () => {
     const { onUpdateItem } = renderScreen(() =>
       json(
         200,
@@ -202,14 +275,12 @@ describe('AiRequest', () => {
     // 요청 뒤에 고객이 도색 · 연마를 골랐다. 고강도는 도색을 못 쓴다
     click('후처리 직접 고치기');
 
-    expect(screen.getByText('직접 고친 후처리가 바뀌어요')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: '제안 적용' })).toBeNull();
-    click('재질 제안 적용');
-    expect(onUpdateItem).toHaveBeenCalledWith(1, {
-      materialCode: 'TOUGH',
-      finishCodes: ['SANDING'],
-      layerHeightMm: null,
-    });
+    expect(screen.queryByText('고강도(Tough)')).toBeNull();
+    expect(screen.getByText('지금 조건과 다른 제안이 없어요')).toBeTruthy();
+    expect(
+      screen.queryByRole('button', { name: '제안대로 바꾸기' }),
+    ).toBeNull();
+    expect(onUpdateItem).not.toHaveBeenCalled();
   });
 
   it('저장이 실패해 값이 되돌아가면 제안이 다시 보인다', async () => {
@@ -223,12 +294,50 @@ describe('AiRequest', () => {
     );
     ask('4개');
     await screen.findByText('AI 제안');
-    click('제안 적용');
-    expect(screen.getByText('제안을 적용했어요')).toBeTruthy();
+    click('제안대로 바꾸기');
+    expect(screen.getByText('수량을 바꿨어요')).toBeTruthy();
 
     click('저장 실패로 되돌리기');
-    expect(screen.getByRole('button', { name: '제안 적용' })).toBeTruthy();
-    expect(screen.queryByText('제안을 적용했어요')).toBeNull();
+    expect(
+      screen.getByRole('button', { name: '제안대로 바꾸기' }),
+    ).toBeTruthy();
+    expect(screen.queryByText('수량을 바꿨어요')).toBeNull();
+  });
+
+  it('파일이 하나면 제안 · 물음에 파일 이름을 붙이지 않는다', async () => {
+    const single = draftQuote();
+    single.items = single.items.slice(0, 1);
+    renderScreen(
+      () =>
+        json(
+          200,
+          interpretResult({
+            items: [{ itemNo: 1, fields: { quantity: 4 }, evidence: {} }],
+            questions: ['도색 색상을 알려 주세요.'],
+          }),
+        ),
+      single,
+    );
+    ask('4개, 도색');
+    await screen.findByText('AI 제안');
+    expect(screen.getByText('4개')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'bracket.stl' })).toBeNull();
+    expect(screen.getByText('도색 색상을 알려 주세요.')).toBeTruthy();
+  });
+
+  it('버튼으로 답할 수 있는 물음만 있으면 직접 답하는 칸을 보이지 않는다', async () => {
+    renderScreen(() =>
+      json(
+        200,
+        interpretResult({ missing: [{ itemNo: 2, field: 'materialCode' }] }),
+      ),
+    );
+    ask('뚜껑도 만들어주세요');
+    await screen.findByText('답이 필요해요');
+    expect(screen.queryByLabelText('직접 답하기')).toBeNull();
+    expect(isDisabled('답 보내기')).toBe(true);
+    click('투명');
+    expect(isDisabled('답 보내기')).toBe(false);
   });
 
   it('되물음은 선택지로 답하고, 고른 답과 직접 쓴 답으로 다시 해석한다', async () => {
@@ -248,11 +357,16 @@ describe('AiRequest', () => {
       }),
       interpretResult({ round: 2 }),
     ];
-    const { calls, onUpdateItem, onDueDateChange } = renderScreen(() =>
-      json(200, results.shift()),
+    const { calls, onUpdateItem, onDueDateChange, onSelectItem } = renderScreen(
+      () => json(200, results.shift()),
     );
     ask('두 개 다 만들어주세요');
     await screen.findByText('답이 필요해요');
+    expect(isDisabled('답 보내기')).toBe(true); // 아직 보낼 답이 없다
+
+    // 파일 이름을 누르면 그 파일을 고른다
+    click('lid.stl');
+    expect(onSelectItem).toHaveBeenCalledWith(2);
 
     click('고강도(Tough)');
     expect(onUpdateItem).toHaveBeenCalledWith(2, {
@@ -271,7 +385,7 @@ describe('AiRequest', () => {
     fireEvent.change(screen.getByLabelText('직접 답하기'), {
       target: { value: '도색은 검정이요' },
     });
-    click('답하고 다시 제안 받기');
+    click('답 보내기');
 
     await waitFor(() => expect(countCalls(calls, INTERPRET)).toBe(2));
     expect(calls[1].body).toEqual({
@@ -298,17 +412,17 @@ describe('AiRequest', () => {
     ask('흰색');
     expect(
       await screen.findByText(
-        '남은 칸은 직접 골라주세요. 견적을 받으면 운영자가 확인하고 알려드려요.',
+        '남은 칸은 직접 골라주세요. 견적을 받으면 운영자가 한 번 더 확인해요.',
         { exact: false },
       ),
     ).toBeTruthy();
+    // 요청 글은 접힌 채 고칠 수 없고, 답도 보낼 수 없다
+    expect(screen.queryByRole('button', { name: '다시 제안 받기' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '요청 글 고치기' })).toBeNull();
     expect(
-      screen.getByRole('button', { name: '다시 제안 받기' }),
-    ).toHaveProperty('disabled', true);
-    expect(screen.getByText('수량을 적어주세요')).toBeTruthy();
-    expect(
-      screen.queryByRole('button', { name: '답하고 다시 제안 받기' }),
-    ).toBeNull();
+      screen.getByText('수량을 적어주세요', { exact: false }),
+    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '답 보내기' })).toBeNull();
   });
 
   it('AI 설정이 없으면 직접 고르라고 알린다', async () => {

@@ -25,10 +25,6 @@ const OPTION_FIELDS: OptionField[] = [
   'finishCodes',
   'layerHeightMm',
 ];
-// 근거(evidence)의 키는 서버가 옵션 이름으로 바꿔 주지만 적층 두께는 AI가 쓴 이름 그대로 온다
-const EVIDENCE_ALIASES: Partial<Record<OptionField, string>> = {
-  layerHeightMm: 'layer_height_mm',
-};
 
 /** 제안 · 고친 칸을 가리키는 키. 품목 칸은 item:품목 번호:칸, 희망 수령일은 due */
 export const DUE_KEY = 'due';
@@ -62,14 +58,6 @@ export function editedKeys(
   ).map((field) => fieldKey(item.itemNo, field));
 }
 
-/**
- * 제안을 한꺼번에 적용하지 않는 까닭.
- * - edited: 해석을 요청한 뒤 고객이 고친 칸 → 칸마다 적용
- * - dropsEdited: 이 재질로 바꾸면 고객이 고친 후처리 · 적층 두께가 빠짐 → 칸마다 적용
- * - unusable: 함께 바뀔 재질에서 쓸 수 없는 후처리 · 적층 두께 → 적용하지 않음 (기존 후처리를 지우지 않게)
- */
-export type SuggestionHold = 'edited' | 'dropsEdited' | 'unusable';
-
 export type Suggestion = {
   key: string;
   /** 희망 수령일 제안이면 null */
@@ -77,10 +65,8 @@ export type Suggestion = {
   field: OptionField | 'requestedDueDate';
   /** 후처리는 코드 목록, 희망 수령일은 YYYY-MM-DD */
   value: string | number | string[];
-  /** 요청 글에서 찾은 근거 (예: "매끈하게") */
-  evidence?: string;
-  /** 한꺼번에 적용하지 않는 까닭. 없으면 null */
-  hold: SuggestionHold | null;
+  /** 함께 바뀔 재질에서 쓸 수 있는지. 못 쓰는 후처리 · 적층 두께는 적용하지 않는다 (기존 후처리를 지우지 않게) */
+  usable: boolean;
 };
 
 function fitsMaterial(material: Material, suggestion: Suggestion) {
@@ -96,41 +82,40 @@ function fitsMaterial(material: Material, suggestion: Suggestion) {
 }
 
 /**
- * 한 품목의 제안에 hold를 붙인다. 한꺼번에 적용하는 제안은 같이 적용할 재질 제안(있으면)에,
- * 칸마다 적용하는 제안은 지금 재질에 맞는지 본다. 재질을 모르면 서버 검증에 맡긴다
+ * 한 품목의 제안을 정리한다. 이 재질로 바꾸면 고객이 고친 후처리 · 적층 두께가 빠지는 재질 제안은 뺀다.
+ * 남은 후처리 · 적층 두께 제안은 함께 바뀔 재질(재질 제안이 있으면 그 재질, 없으면 지금 재질)에서 쓸 수 있는지 본다.
+ * 재질을 모르면 서버 검증에 맡긴다
  */
-function holdItemSuggestions(
+function fitItemSuggestions(
   rows: Suggestion[],
   item: DraftQuoteItem,
   materials: Material[],
   edited: ReadonlySet<string>,
 ) {
-  const current = materials.find((m) => m.code === item.options.materialCode);
   const materialRow = rows.find((row) => row.field === 'materialCode');
   const suggested = materials.find((m) => m.code === materialRow?.value);
-  if (materialRow?.hold === null && suggested) {
-    const fitted = fitToMaterial(
-      { materialCode: suggested.code },
-      item.options,
-      [suggested],
-    );
-    const dropsEdited = (['finishCodes', 'layerHeightMm'] as const).some(
-      (field) =>
-        fitted[field] !== undefined && edited.has(fieldKey(item.itemNo, field)),
-    );
-    if (dropsEdited) materialRow.hold = 'dropsEdited';
+  const fitted =
+    suggested &&
+    fitToMaterial({ materialCode: suggested.code }, item.options, [suggested]);
+  const dropsEdited = (['finishCodes', 'layerHeightMm'] as const).some(
+    (field) =>
+      fitted?.[field] !== undefined && edited.has(fieldKey(item.itemNo, field)),
+  );
+  const kept = dropsEdited ? rows.filter((row) => row !== materialRow) : rows;
+  const material =
+    materialRow && !dropsEdited
+      ? suggested
+      : materials.find((m) => m.code === item.options.materialCode);
+  for (const row of kept) {
+    if (material && !fitsMaterial(material, row)) row.usable = false;
   }
-  const materialApplied = materialRow?.hold === null;
-  for (const row of rows) {
-    const material = row.hold === null && materialApplied ? suggested : current;
-    if (material && !fitsMaterial(material, row)) row.hold = 'unusable';
-  }
-  return rows;
+  return kept;
 }
 
 /**
  * 화면에 보여 줄 제안. 지금 값과 같은 제안(적용했거나 고객이 같은 값을 고름)과 그사이 뺀 품목의 제안은 뺀다.
  * 그래서 저장이 실패해 값이 되돌아가면 제안이 다시 보인다.
+ * 해석을 요청한 뒤 고객이 고친 칸(edited)의 제안도 뺀다. 고객이 고른 값을 AI 제안으로 덮지 않는다.
  * 희망 수령일은 고를 수 있는 날짜(minDueDate 이후)만 (DueDateField와 같은 기준)
  */
 export function listSuggestions(
@@ -148,37 +133,33 @@ export function listSuggestions(
     if (!item) continue;
     const rows = OPTION_FIELDS.flatMap((field): Suggestion[] => {
       const value = row.fields[field];
-      if (value === undefined || sameValue(value, item.options[field])) {
+      const key = fieldKey(row.itemNo, field);
+      if (
+        value === undefined ||
+        sameValue(value, item.options[field]) ||
+        state.edited.has(key)
+      ) {
         return [];
       }
-      const key = fieldKey(row.itemNo, field);
-      const alias = EVIDENCE_ALIASES[field];
-      return [
-        {
-          key,
-          itemNo: row.itemNo,
-          field,
-          value,
-          evidence: (
-            row.evidence[field] ?? (alias ? row.evidence[alias] : undefined)
-          )?.quote,
-          hold: state.edited.has(key) ? 'edited' : null,
-        },
-      ];
+      return [{ key, itemNo: row.itemNo, field, value, usable: true }];
     });
     suggestions.push(
-      ...holdItemSuggestions(rows, item, state.materials, state.edited),
+      ...fitItemSuggestions(rows, item, state.materials, state.edited),
     );
   }
   const due = result.common.requestedDueDate;
-  if (due && due >= state.minDueDate && due !== quote.requestedDueDate) {
+  if (
+    due &&
+    due >= state.minDueDate &&
+    due !== quote.requestedDueDate &&
+    !state.edited.has(DUE_KEY)
+  ) {
     suggestions.push({
       key: DUE_KEY,
       itemNo: null,
       field: 'requestedDueDate',
       value: due,
-      evidence: result.common.evidence.requestedDueDate?.quote,
-      hold: state.edited.has(DUE_KEY) ? 'edited' : null,
+      usable: true,
     });
   }
   return suggestions;
@@ -216,41 +197,119 @@ export function applyPlan(
   return { items, dueDate };
 }
 
+/** 칸 이름 (제안 목록 · 바꾼 칸 안내) */
+const FIELD_LABELS: Record<Suggestion['field'], string> = {
+  materialCode: '재질',
+  quantity: '수량',
+  finishCodes: '후처리',
+  layerHeightMm: '적층 두께',
+  requestedDueDate: '희망 수령일',
+};
+
 /** 제안 한 줄: 칸 이름과 보여 줄 값 */
 export function describeSuggestion(
   suggestion: Suggestion,
   catalog: { materials: Material[]; finishes: Finish[] } | null,
 ): { label: string; value: string } {
   const { field, value } = suggestion;
+  const label = FIELD_LABELS[field];
   switch (field) {
     case 'materialCode':
       return {
-        label: '재질',
+        label,
         value:
           catalog?.materials.find((m) => m.code === value)?.name ??
           String(value),
       };
     case 'quantity':
-      return { label: '수량', value: formatQuantity(Number(value)) };
+      return { label, value: formatQuantity(Number(value)) };
     case 'finishCodes': {
       const codes = value as string[];
       const names = codes.map(
         (code) => catalog?.finishes.find((f) => f.code === code)?.name ?? code,
       );
       return {
-        label: '후처리',
+        label,
         value: names.length > 0 ? names.join(' · ') : '기본 후처리만',
       };
     }
     case 'layerHeightMm':
       return {
-        label: '적층 두께',
+        label,
         value:
           value === HIGH_PRECISION_MM ? `고정밀 (${value}mm)` : `${value}mm`,
       };
     case 'requestedDueDate':
-      return { label: '희망 수령일', value: String(value) };
+      return { label, value: String(value) };
   }
+}
+
+/** 한 번의 "제안대로 바꾸기": 바꾼 값과 바꾸기 전 값 (되돌리기용) */
+export type AppliedChange = {
+  items: {
+    itemNo: number;
+    patch: ItemOptionsPatch;
+    before: ItemOptionsPatch;
+  }[];
+  dueDate?: { value: string; before: string | null };
+};
+
+/** 바꾸기 계획에 바꾸기 전 값을 붙인다 */
+export function appliedChange(
+  plan: ApplyPlan,
+  quote: DraftQuote,
+): AppliedChange {
+  const items = plan.items.flatMap(({ itemNo, patch }) => {
+    const item = quote.items.find((i) => i.itemNo === itemNo);
+    if (!item) return [];
+    const before: ItemOptionsPatch = {};
+    for (const field of OPTION_FIELDS) {
+      if (patch[field] !== undefined) {
+        Object.assign(before, { [field]: item.options[field] });
+      }
+    }
+    return [{ itemNo, patch, before }];
+  });
+  return plan.dueDate
+    ? {
+        items,
+        dueDate: { value: plan.dueDate, before: quote.requestedDueDate },
+      }
+    : { items };
+}
+
+/** 바꾼 값이 아직 화면에 그대로인지. 저장이 실패해 되돌아갔거나 그 뒤에 고객이 고쳤으면 아니다 */
+export function isStillApplied(change: AppliedChange, quote: DraftQuote) {
+  const itemsKept = change.items.every(({ itemNo, patch }) => {
+    const item = quote.items.find((i) => i.itemNo === itemNo);
+    return item !== undefined && matchesOptions(patch, item.options);
+  });
+  return (
+    itemsKept &&
+    (!change.dueDate || quote.requestedDueDate === change.dueDate.value)
+  );
+}
+
+/** 받침이 있으면 '을', 없으면 '를' */
+function objectParticle(word: string) {
+  const code = (word.codePointAt(word.length - 1) ?? 0) - 0xac00;
+  return code >= 0 && code < 11172 && code % 28 !== 0 ? '을' : '를';
+}
+
+/** 바꾼 칸 안내: "희망 수령일 · 재질 · 수량을 바꿨어요" (제안 목록과 같은 순서) */
+export function appliedMessage(change: AppliedChange) {
+  const fields = new Set(
+    change.items.flatMap(({ patch }) =>
+      OPTION_FIELDS.filter((field) => patch[field] !== undefined),
+    ),
+  );
+  const labels = [
+    ...(change.dueDate ? [FIELD_LABELS.requestedDueDate] : []),
+    ...OPTION_FIELDS.filter((field) => fields.has(field)).map(
+      (field) => FIELD_LABELS[field],
+    ),
+  ].join(' · ');
+  return labels ? `${labels}${objectParticle(labels)} 바꿨어요` : '바꿨어요';
 }
 
 export type AskChoice = {
@@ -398,42 +457,42 @@ export function answerText(asks: Ask[], freeText: string) {
     .join('\n');
 }
 
+/** 해석 결과 안내. 모두 고객이 알고 진행해야 하는 것이라 경고색으로 보인다 */
 export type InterpretNotice = {
-  tone: 'warning' | 'info';
   title: string;
   body?: string;
 };
 
 /**
  * 해석 결과 안내. 회차 한도 · 판이 바뀜(stale) · 해석 실패는 직접 입력을, 검토 표시는 운영자 확인을 알린다
- * (docs/api.md interpret 응답의 manualInputRequired · stale · roundLimitReached · needsReview)
+ * (docs/api.md interpret 응답의 manualInputRequired · stale · roundLimitReached · needsReview).
+ * 아래 바가 운영자 확인 안내를 보이는 중이면(reviewShown) 같은 말을 두 번 보이지 않게 검토 안내는 뺀다
  */
 export function interpretNotice(
   result: InterpretResult,
+  { reviewShown = false }: { reviewShown?: boolean } = {},
 ): InterpretNotice | null {
   if (result.roundLimitReached) {
     return {
-      tone: 'warning',
-      title: 'AI가 더 물어볼 수 없어요.',
-      body: '남은 칸은 직접 골라주세요. 견적을 받으면 운영자가 확인하고 알려드려요.',
+      title: 'AI 제안은 여기까지예요.',
+      body: '남은 칸은 직접 골라주세요. 견적을 받으면 운영자가 한 번 더 확인해요.',
     };
   }
   if (result.stale) {
     return {
-      tone: 'warning',
       title: '해석하는 동안 조건이 바뀌었어요.',
       body: '다시 제안을 받거나 아래 칸을 직접 골라주세요.',
     };
   }
   if (result.manualInputRequired) {
     return {
-      tone: 'warning',
       title: 'AI가 요청을 해석하지 못했어요.',
       body: '아래 칸을 직접 골라주세요. 써주신 요청 글은 그대로 있어요.',
     };
   }
-  if (result.needsReview) {
-    return { tone: 'info', title: '견적을 받으면 운영자가 한 번 더 확인해요.' };
+  // 아래 바의 견적 받기 전 안내(FinalizeStatus)와 같은 말 · 같은 경고색
+  if (result.needsReview && !reviewShown) {
+    return { title: '이대로 받으면 운영자 확인이 필요해요' };
   }
   return null;
 }

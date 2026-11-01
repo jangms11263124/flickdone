@@ -5,7 +5,10 @@ import {
   DUE_KEY,
   answerText,
   applyPlan,
+  appliedChange,
+  appliedMessage,
   buildAsks,
+  isStillApplied,
   describeSuggestion,
   editedKeys,
   fieldKey,
@@ -57,84 +60,84 @@ describe('listSuggestions', () => {
     },
   });
 
-  it('지금 값과 다른 제안만 근거와 함께 보여 준다', () => {
+  it('지금 값과 다른 제안만 보여 준다', () => {
     expect(listSuggestions(result, draftQuote(), noState)).toEqual([
       {
         key: 'item:1:materialCode',
         itemNo: 1,
         field: 'materialCode',
         value: 'STD_WHITE',
-        evidence: '흰색',
-        hold: null,
+        usable: true,
       },
       {
         key: 'item:1:finishCodes',
         itemNo: 1,
         field: 'finishCodes',
         value: [],
-        evidence: undefined,
-        hold: null,
+        usable: true,
       },
       {
         key: DUE_KEY,
         itemNo: null,
         field: 'requestedDueDate',
         value: FUTURE_DATE,
-        evidence: '다음 주 금요일',
-        hold: null,
+        usable: true,
       },
     ]);
   });
 
-  it('고친 칸은 따로 적용하게 두고, 적용해 같아진 값 · 고를 수 없는 날짜는 뺀다', () => {
+  it('고친 칸의 제안과 적용해 같아진 값 · 고를 수 없는 날짜는 뺀다', () => {
     const quote = draftQuote();
     quote.items[0].options.finishCodes = []; // 후처리 제안을 적용함
-    const rows = listSuggestions(result, quote, {
-      ...noState,
-      edited: new Set(['item:1:materialCode']),
-      minDueDate: '2100-01-01',
-    });
-    expect(rows.map((s) => [s.key, s.hold])).toEqual([
-      ['item:1:materialCode', 'edited'],
-    ]);
+    const keys = (edited: string[], minDueDate = noState.minDueDate) =>
+      listSuggestions(result, quote, {
+        ...noState,
+        edited: new Set(edited),
+        minDueDate,
+      }).map((s) => s.key);
+    expect(keys(['item:1:materialCode'])).toEqual([DUE_KEY]);
+    expect(keys([DUE_KEY])).toEqual(['item:1:materialCode']);
+    expect(keys([], '2100-01-01')).toEqual(['item:1:materialCode']);
   });
 
   describe('재질에 맞지 않는 제안', () => {
-    // 1번(스탠다드 그레이 · 도색 · 0.05mm)에 투명 · 투명 코팅을 제안
+    // 1번(스탠다드 그레이 · 수량 2 · 도색 · 0.05mm)에 투명 · 5개 · 투명 코팅을 제안
     const clear = interpretResult({
       items: [
         {
           itemNo: 1,
-          fields: { materialCode: 'CLEAR', finishCodes: ['CLEAR_COAT'] },
+          fields: {
+            materialCode: 'CLEAR',
+            quantity: 5,
+            finishCodes: ['CLEAR_COAT'],
+          },
           evidence: {},
         },
       ],
     });
-    const holds = (edited: string[]) =>
+    const rows = (edited: string[]) =>
       listSuggestions(clear, draftQuote(), {
         ...noState,
         edited: new Set(edited),
-      }).map((s) => [s.field, s.hold]);
+      }).map((s) => [s.field, s.usable]);
 
     it('제안 재질과 함께 적용하면 쓸 수 있다', () => {
-      expect(holds([])).toEqual([
-        ['materialCode', null],
-        ['finishCodes', null],
+      expect(rows([])).toEqual([
+        ['materialCode', true],
+        ['quantity', true],
+        ['finishCodes', true],
       ]);
     });
 
     it('고객이 재질을 고쳤으면 지금 재질에 못 쓰는 후처리 제안은 적용하지 않는다 (기존 후처리를 지우지 않게)', () => {
-      expect(holds(['item:1:materialCode'])).toEqual([
-        ['materialCode', 'edited'],
-        ['finishCodes', 'unusable'],
+      expect(rows(['item:1:materialCode'])).toEqual([
+        ['quantity', true],
+        ['finishCodes', false],
       ]);
     });
 
-    it('고객이 고친 후처리가 빠지는 재질 제안은 한꺼번에 적용하지 않는다', () => {
-      expect(holds(['item:1:finishCodes'])).toEqual([
-        ['materialCode', 'dropsEdited'],
-        ['finishCodes', 'unusable'],
-      ]);
+    it('고객이 고친 후처리가 빠지는 재질 제안은 뺀다', () => {
+      expect(rows(['item:1:finishCodes'])).toEqual([['quantity', true]]);
     });
   });
 });
@@ -175,9 +178,37 @@ describe('applyPlan', () => {
   });
 });
 
+describe('appliedChange · appliedMessage', () => {
+  it('바꾸기 전 값을 남기고, 바꾼 칸 이름을 제안 목록 순서로 이어 을/를을 붙인다', () => {
+    const quote = draftQuote();
+    const change = appliedChange(
+      {
+        items: [{ itemNo: 1, patch: { quantity: 4, finishCodes: [] } }],
+        dueDate: FUTURE_DATE,
+      },
+      quote,
+    );
+    expect(change.items[0].before).toEqual({
+      quantity: 2,
+      finishCodes: ['PAINTING'],
+    });
+    expect(change.dueDate).toEqual({ value: FUTURE_DATE, before: null });
+    expect(appliedMessage(change)).toBe(
+      '희망 수령일 · 수량 · 후처리를 바꿨어요',
+    );
+    expect(
+      appliedMessage({
+        items: [{ itemNo: 1, patch: { quantity: 4 }, before: {} }],
+      }),
+    ).toBe('수량을 바꿨어요');
+    // 아직 화면 값에 넣기 전이면 바꾼 것이 아니다 (되돌리기 안내를 보이지 않음)
+    expect(isStillApplied(change, quote)).toBe(false);
+  });
+});
+
 describe('describeSuggestion', () => {
   it('재질 · 후처리는 이름으로, 고정밀 적층은 따로 보여 준다', () => {
-    const row = { key: 'k', itemNo: 1, evidence: undefined, hold: null };
+    const row = { key: 'k', itemNo: 1, usable: true };
     expect(
       describeSuggestion(
         { ...row, field: 'materialCode', value: 'STD_WHITE' },
@@ -322,7 +353,7 @@ describe('interpretNotice', () => {
         interpretResult({ roundLimitReached: true, manualInputRequired: true }),
       )?.body,
     ).toBe(
-      '남은 칸은 직접 골라주세요. 견적을 받으면 운영자가 확인하고 알려드려요.',
+      '남은 칸은 직접 골라주세요. 견적을 받으면 운영자가 한 번 더 확인해요.',
     );
     expect(
       interpretNotice(
@@ -333,10 +364,22 @@ describe('interpretNotice', () => {
       interpretNotice(interpretResult({ manualInputRequired: true }))?.title,
     ).toBe('AI가 요청을 해석하지 못했어요.');
     expect(interpretNotice(interpretResult({ needsReview: true }))).toEqual({
-      tone: 'info',
-      title: '견적을 받으면 운영자가 한 번 더 확인해요.',
+      title: '이대로 받으면 운영자 확인이 필요해요',
     });
     expect(interpretNotice(interpretResult())).toBeNull();
+  });
+
+  it('아래 바가 운영자 확인 안내를 보이는 중이면 같은 안내를 빼고, 회차 한도 안내는 둔다', () => {
+    const shown = { reviewShown: true };
+    expect(
+      interpretNotice(interpretResult({ needsReview: true }), shown),
+    ).toBeNull();
+    expect(
+      interpretNotice(
+        interpretResult({ needsReview: true, roundLimitReached: true }),
+        shown,
+      )?.title,
+    ).toBe('AI 제안은 여기까지예요.');
   });
 });
 

@@ -4,7 +4,7 @@ import { useCallback, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { isApiError } from '@/lib/api';
 import { interpretQuote, type InterpretResult } from '../api/quotes-api';
-import { interpretErrorMessage } from '../utils/interpret';
+import { interpretErrorMessage, type AppliedChange } from '../utils/interpret';
 
 /**
  * 제작 조건 화면(02)의 AI 해석 · 되물음 (F1-03 · F1-05, docs/api.md 5장 interpret).
@@ -13,7 +13,7 @@ import { interpretErrorMessage } from '../utils/interpret';
  * - 보낸 요청은 화면을 떠나도 끊지 않는다. 서버는 이미 회차를 셌고, 화면 상태가 남아 있으면(뒤로 가기) 결과를 그대로 보여 준다
  * - 제안은 저장하지 않고 들고만 있다. 적용은 화면이 품목 옵션 수정으로 한다
  * - 서버는 해석하면서 운영자 확인 여부(needsReview)를 저장하므로, 결과를 받으면 onResult로 화면의 견적 값에 맞추게 한다
- * - edited: 지금 보이는 결과를 요청한 뒤 고객이 고친 칸. 한꺼번에 적용할 때 이 칸은 채우지 않는다.
+ * - edited: 지금 보이는 결과를 요청한 뒤 고객이 고친 칸. 이 칸의 제안은 보여 주지 않는다.
  *   새 요청이 성공하면 그 요청 뒤에 고친 칸으로 바뀌고, 실패하면 보이던 결과의 기록을 그대로 둔다
  */
 export function useQuoteInterpret(
@@ -25,8 +25,8 @@ export function useQuoteInterpret(
   const [interpreting, setInterpreting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [edited, setEdited] = useState<ReadonlySet<string>>(new Set());
-  // 지금 결과에서 제안을 적용한 적이 있는지 ("제안을 적용했어요")
-  const [appliedAny, setAppliedAny] = useState(false);
+  // 지금 결과에서 마지막으로 바꾼 것 ("재질 · 수량을 바꿨어요" · 되돌리기)
+  const [applied, setApplied] = useState<AppliedChange | null>(null);
   // 되물음 키 → 고른 선택지 이름
   const [chosen, setChosen] = useState<ReadonlyMap<string, string>>(new Map());
   const inFlight = useRef(false);
@@ -46,7 +46,7 @@ export function useQuoteInterpret(
         const next = await interpretQuote(quoteNo, text);
         setResult(next);
         setEdited(editedAfter);
-        setAppliedAny(false);
+        setApplied(null);
         setChosen(new Map());
         onResult?.(next);
         return true;
@@ -65,14 +65,18 @@ export function useQuoteInterpret(
     [onResult, quoteNo, router],
   );
 
-  /** 고객이 칸을 고쳤다 (제안 적용은 고친 칸이 아니다) */
+  /** 고객이 칸을 고쳤다 (제안대로 바꾸기 · 되돌리기는 고친 칸이 아니다) */
   const markEdited = useCallback((keys: string[]) => {
     if (keys.length === 0) return;
     for (const key of keys) editedSinceRequest.current?.add(key);
     setEdited((prev) => new Set([...prev, ...keys]));
   }, []);
 
-  const markApplied = useCallback(() => setAppliedAny(true), []);
+  /** 제안대로 바꿨다. 되돌리면 null로 비운다 */
+  const markApplied = useCallback(
+    (change: AppliedChange | null) => setApplied(change),
+    [],
+  );
 
   const choose = useCallback((askKey: string, label: string) => {
     setChosen((prev) => new Map(prev).set(askKey, label));
@@ -83,7 +87,7 @@ export function useQuoteInterpret(
     interpreting,
     error,
     edited,
-    appliedAny,
+    applied,
     chosen,
     request,
     markEdited,

@@ -49,7 +49,7 @@ const UNITS: { value: LengthUnit; label: string }[] = [
 /**
  * 02 파일 올리기 · 제작 조건 (F1-06, F2-01, F1-04는 P1). 파일마다 조건을 고르면 바로 저장하고,
  * 모든 파일이 준비되면 견적 받기(finalize) → 견적서(/quotes/[quoteNo])로 간다.
- * AI 해석 · 되물음(F1-03 · F1-05)은 제안만 보여 주고, 고객이 고친 칸은 ai.markEdited로 알려 한꺼번에 적용할 때 덮지 않게 한다.
+ * AI 해석 · 되물음(F1-03 · F1-05)은 제안만 보여 주고, 고객이 고친 칸은 ai.markEdited로 알려 그 칸의 제안을 보여 주지 않게 한다.
  * 3D 뷰어는 치형 담당 컴포넌트(S15P31D110-48 · 56)가 오면 자리에 끼운다
  */
 export function QuoteEdit() {
@@ -145,7 +145,7 @@ export function QuoteEdit() {
     const next = items[(selectedIndex + 1) % items.length];
     if (next) setSelectedNo(next.itemNo);
   };
-  // 고객이 고친 칸: 저장하고, AI 제안을 한꺼번에 적용할 때 이 칸은 덮지 않게 알린다
+  // 고객이 고친 칸: 저장하고, AI 제안이 이 칸을 덮지 않게 알린다
   const editItem = (item: DraftQuoteItem, patch: ItemOptionsPatch) => {
     ai.markEdited(editedKeys(item, patch));
     void draft.updateItem(item.itemNo, patch);
@@ -314,6 +314,8 @@ export function QuoteEdit() {
                 void draft.updateItem(itemNo, patch)
               }
               onDueDateChange={(date) => void draft.setDueDate(date)}
+              onSelectItem={setSelectedNo}
+              reviewShown={review.preview !== null}
               disabled={locked}
             />
           )}
@@ -339,13 +341,14 @@ export function QuoteEdit() {
         </section>
       </div>
 
-      <footer className="sticky bottom-0 z-10 -mx-4 grid gap-3 border-t border-border bg-background px-4 py-3 md:-mx-8 md:px-8 lg:flex lg:items-center lg:gap-4">
+      {/* 넓은 화면에서는 요약 줄을 상태 · 버튼과 같은 줄에 맞추고, 작은 설명만 그 위에 둔다 */}
+      <footer className="sticky bottom-0 z-10 -mx-4 grid gap-3 border-t border-border bg-background px-4 py-3 md:-mx-8 md:px-8 lg:grid-cols-[minmax(0,1fr)_auto_auto] lg:items-center lg:gap-x-4 lg:gap-y-0.5">
         {selected && (
-          <div className="min-w-0 lg:flex-1">
-            <p className="text-caption text-muted-foreground">
+          <div className="min-w-0 lg:contents">
+            <p className="text-caption text-muted-foreground lg:col-span-3">
               나의 제작 요청 · 파일 {selectedIndex + 1} / {items.length}
             </p>
-            <p className="truncate text-title font-semibold">
+            <p className="min-w-0 truncate text-title font-semibold">
               {requestLine(selected, catalog, draft.quote.requestedDueDate)}
             </p>
           </div>
@@ -370,7 +373,10 @@ export function QuoteEdit() {
           </Button>
         </div>
         {draft.finalizeError && (
-          <p role="alert" className="text-label text-danger lg:basis-full">
+          <p
+            role="alert"
+            className="text-label text-danger lg:col-span-3 lg:mt-2"
+          >
             {draft.finalizeError}
           </p>
         )}
