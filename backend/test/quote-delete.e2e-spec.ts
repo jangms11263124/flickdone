@@ -5,6 +5,7 @@ import { quoteResponseSchema } from '../src/ai/quote-intake.schema';
 import { IntakeProvider } from '../src/ai/intake.types';
 import { GUEST_COOKIE } from '../src/auth/guest-session';
 import { sha256Hex } from '../src/auth/auth-crypto';
+import { uuidv7 } from '../src/common/uuid';
 import { PG_POOL } from '../src/db/drizzle.module';
 import * as s from '../src/db/schema';
 import { writePolicySnapshot } from '../src/db/seed/import-policy';
@@ -161,6 +162,33 @@ describe('견적·품목 soft delete — 실제 인증·일회용 PostgreSQL, �
     expect(quoteListResponseSchema.parse(list.body).items).toEqual([]);
     await remove(f).expect(404);
     await remove(f, 1).expect(404);
+  });
+
+  it('견적을 버리면 진행 중인 해석 기록을 포기로 닫고 끝난 기록은 그대로 둔다', async () => {
+    const f = await quoteFixture(context);
+    const log = async (round: number, error: string | null) => {
+      const id = uuidv7();
+      await context.db.insert(s.aiCallLogs).values({
+        id,
+        quoteId: f.quote.id,
+        kind: 'INTERPRET',
+        round,
+        attemptNo: 1,
+        error,
+      });
+      return id;
+    };
+    const done = await log(1, null);
+    const pending = await log(2, 'IN_PROGRESS');
+    await remove(f).expect(204);
+    const rows = await context.db
+      .select({ id: s.aiCallLogs.id, error: s.aiCallLogs.error })
+      .from(s.aiCallLogs)
+      .where(eq(s.aiCallLogs.quoteId, f.quote.id));
+    expect(Object.fromEntries(rows.map((r) => [r.id, r.error]))).toEqual({
+      [done]: null,
+      [pending]: 'ABANDONED',
+    });
   });
 
   describe.each([undefined, 1])('삭제 대상 품목=%s', (itemNo) => {

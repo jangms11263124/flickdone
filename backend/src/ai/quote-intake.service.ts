@@ -556,6 +556,8 @@ export class QuoteIntakeService {
         .update(s.quotes)
         .set({ deletedAt: now, updatedAt: now })
         .where(eq(s.quotes.id, quote.id));
+      // 모델을 기다리던 해석은 저장할 때 404로 롤백돼 IN_PROGRESS로 남는다. 버린 견적은 다시 해석하지 않으므로 지금 닫는다
+      await abandonPendingInterprets(tx, [quote.id]);
     });
   }
   async patchItem(
