@@ -240,11 +240,22 @@ class CavityTests(unittest.TestCase):
         self.assertEqual(result["state"], "MEASURED")
         self.assertTrue(result["hasEnclosedCavity"])
 
+    def test_no_cavity_only_face_cap_beyond_common_limits(self):
+        self.assertEqual(CavitySettings().max_triangles, Limits().max_triangles)
+        mesh = closed_box().subdivide().subdivide().subdivide().subdivide()
+        mesh = mesh.subdivide().subdivide()
+        self.assertGreater(len(mesh.faces), 20_000)
+        result = inspect_cavity_geometry(mesh, "MM")
+        self.assertEqual(result["state"], "MEASURED")
+        self.assertTrue(result["hasEnclosedCavity"])
+        self.assertEqual(result["cavityCount"], 1)
+
     def test_settings_validation_and_hash(self):
         for kwargs in (
             {"max_shells": 65},
             {"triangle_batch_size": 4097},
             {"max_triangles": True},
+            {"max_triangles": Limits().max_triangles + 1},
             {"clearance_mm": float("nan")},
             {"winding_tolerance": 0.5},
         ):

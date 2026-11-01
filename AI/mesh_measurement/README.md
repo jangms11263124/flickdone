@@ -119,4 +119,4 @@ MR !97 P1 보완의 현재 AI 내부 분석기는 `wall-0.4.2`이다(판정용 �
 
 ## 111 밀폐 공동 검출
 
-`python -m mesh_measurement.cavity_cli --file <경로> --unit MM`으로 닫힌 셸의 포함 관계·법선 방향을 검사해 밀폐 빈 공간을 구분한다. 단순 watertight/셸 개수로 판단하지 않으며 미완료는 `hasEnclosedCavity=null`로 남긴다. `cavity-0.1.0`이며 [구현·시험·후속 연결](../../docs/ai/111-enclosed-cavity.md)을 참고한다. 실제 레진 배출 성능이나 전체 견적 완료를 보장하는 결과는 아니다.
+`python -m mesh_measurement.cavity_cli --file <경로> --unit MM`으로 닫힌 셸의 포함 관계·법선 방향을 검사해 밀폐 빈 공간을 구분한다. 단순 watertight/셸 개수로 판단하지 않으며 미완료는 `hasEnclosedCavity=null`로 남긴다. `cavity-0.1.1`이며(별도 2만 면 상한 해제, [214](../../docs/ai/214-cavity-face-limit.md)) [구현·시험·후속 연결](../../docs/ai/111-enclosed-cavity.md)을 참고한다. 실제 레진 배출 성능이나 전체 견적 완료를 보장하는 결과는 아니다.
