@@ -441,8 +441,10 @@ def make_printable(
     Units: mm_per_unit (1.0 for an mm STL, 25.4 for inches) or longest_mm (scale so the longest
     side has that length, for normalised generator output). Remeshed output is also fixed for
     the service DFM where that keeps what the customer asked for: no enclosed cavities, walls
-    at least `min_wall_mm` (+ margin), scaled down to the build volume if needed. A clean upload
-    on the keep path is never altered; its DFM stays with the service.
+    at least `min_wall_mm` (+ margin). Only generated output (force_remesh) is scaled down to
+    fit the build volume in its original orientation. An upload keeps its dimensions on either
+    path: shrinking a customer's part is worse than the service's rotate-to-fit WARN, and one
+    that fits no orientation fails in the stage (OUT_OF_BUILD_VOLUME).
     """
     seconds, clock = {}, time.perf_counter()
     mesh = mesh.copy()
@@ -455,7 +457,7 @@ def make_printable(
         raise ValueError("빈 메시입니다.")
     factor = (longest_mm / extent) if longest_mm else (mm_per_unit or 1.0)
     keep = is_clean_solid(mesh) and not force_remesh
-    if not keep:
+    if force_remesh:
         report.fit_factor = round(fit_factor(mesh.extents * factor), 4)
         if report.fit_factor < 1.0:
             factor *= report.fit_factor

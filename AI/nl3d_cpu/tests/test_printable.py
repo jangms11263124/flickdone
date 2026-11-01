@@ -60,6 +60,18 @@ class PrintableTests(unittest.TestCase):
         self.assertAlmostEqual(out.volume, solid.volume, delta=solid.volume * 0.01)
         self.assertEqual(len(out.split(only_watertight=False)), 1)
 
+    def test_open_upload_keeps_its_size_even_if_only_a_rotation_fits(self):
+        # MR !125 review: 180x150x30 fits only turned (service WARN); it must not shrink 17 %
+        mesh = open_box(180, 150, 30)
+        out, report = make_printable(mesh, mm_per_unit=1.0, settings=FAST)
+        self.assertEqual(report.path, "voxel")
+        self.assertEqual(report.fit_factor, 1.0)
+        self.assertNotIn("SCALED_TO_FIT", codes(report))
+        np.testing.assert_allclose(
+            out.extents, [180, 150, 30], atol=2 * report.voxel_mm
+        )
+        self.assertEqual(report.build_volume, "WARN")
+
     def test_loose_pieces_are_dropped_and_large_output_is_scaled_to_fit(self):
         crumb = trimesh.creation.icosphere(radius=1.5)
         crumb.apply_translation((30, 0, 0))

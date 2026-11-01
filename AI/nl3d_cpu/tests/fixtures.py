@@ -12,9 +12,9 @@ def box(x=20.0, y=20.0, z=10.0):
     return trimesh.creation.box(extents=(x, y, z))
 
 
-def open_box():
-    """A box with one side missing, like a generator seam."""
-    mesh = box()
+def open_box(x=20.0, y=20.0, z=10.0):
+    """A box with one side missing, like a generator seam or a broken upload."""
+    mesh = box(x, y, z)
     keep = np.ones(len(mesh.faces), bool)
     keep[np.argmax(mesh.face_normals[:, 0] > 0.9)] = False
     mesh.update_faces(keep)
