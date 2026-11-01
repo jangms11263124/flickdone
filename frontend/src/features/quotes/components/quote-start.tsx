@@ -11,6 +11,7 @@ import { useRouter } from 'next/navigation';
 import { LoaderCircle, TriangleAlert } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Sentences } from '@/components/ui/sentences';
 import { ModelDropZone } from '@/features/files/components/model-drop-zone';
 import { UploadList } from '@/features/files/components/upload-list';
 import { useModelUploads } from '@/features/files/hooks/use-model-uploads';
@@ -163,8 +164,7 @@ export function QuoteStart() {
               처음 제작해보셔도 괜찮습니다.
             </p>
             <p className="text-label text-muted-foreground">
-              재질이 고민된다면 &lsquo;잘 모르겠어요&rsquo;를 고르세요. 만들고
-              싶은 것부터 알려주시면 AI가 알맞은 조건을 골라드려요.
+              <Sentences text="재질이 고민된다면 ‘잘 모르겠어요’를 고르세요. 만들고 싶은 것부터 알려주시면 AI가 알맞은 조건을 골라드려요." />
             </p>
           </div>
 
@@ -220,7 +220,7 @@ function NextStep({
             className="mt-0.5 size-4 shrink-0"
             aria-hidden="true"
           />
-          {createError}
+          <Sentences text={createError} />
         </p>
         <Button onClick={onRetryCreate}>다시 시도</Button>
       </div>
@@ -230,8 +230,9 @@ function NextStep({
     return (
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-label text-muted-foreground">
-          올리지 못한 파일이 {problemCount}개 있어요. 빼거나 다시 올리면 나머지
-          파일로 계속할 수 있어요.
+          <Sentences
+            text={`올리지 못한 파일이 ${problemCount}개 있어요. 빼거나 다시 올리면 나머지 파일로 계속할 수 있어요.`}
+          />
         </p>
         <Button variant="primary" onClick={onSkipProblems}>
           올린 파일로 계속
