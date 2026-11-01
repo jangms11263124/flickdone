@@ -135,6 +135,33 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
     },
   );
 
+  it('받은 견적(QUOTED)의 미리보기는 조건 바꾸기 기준 안내를 준다', async () => {
+    const f = await quoteFixture(context, 1, { quantity: 1 });
+    await measured(context, f.files[0]!);
+    const quoted = quoteResult(
+      (await quoteRequest(context, f, 'finalize').expect(201)).body,
+    );
+    expect(quoted.status).toBe('QUOTED');
+    const preview = estimateResult(
+      (
+        await quoteRequest(context, f, 'estimate', {
+          items: [
+            {
+              itemNo: 1,
+              quantity: 100,
+              materialCode: 'STD_GREY',
+              finishCodes: [],
+            },
+          ],
+        }).expect(200)
+      ).body,
+    );
+    expect(preview.reviewRequired).toBe(true);
+    expect(preview.reviewNotice).toBe(
+      '이대로 조건을 바꾸면 운영자 확인으로 넘어가며, 확인하는 동안에는 견적을 수정하거나 구매할 수 없어요.',
+    );
+  });
+
   it.each(unresolvedMaterialCases)(
     '미등록 재질=$unknown·분석 완료=$complete의 실제 검토 저장 사유를 정확히 구분한다',
     async ({ unknown, complete, reasons }) => {

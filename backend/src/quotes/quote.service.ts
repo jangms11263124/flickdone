@@ -95,7 +95,11 @@ export class QuoteService {
         summary: calculation.summary,
         reviewRequired: calculation.reasons.length > 0,
         reviewItemNos: this.reviewItems(calculation.reasons),
-        reviewNotice: calculation.reasons.length ? PREVIEW_REVIEW_NOTICE : null,
+        reviewNotice: calculation.reasons.length
+          ? PREVIEW_REVIEW_NOTICE[
+              context.quote.status === 'QUOTED' ? 'QUOTED' : 'DRAFT'
+            ]
+          : null,
       };
     });
   }

@@ -685,6 +685,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 ```
 
 - 고객에게는 내부 사유 코드 대신 안내 문구만 준다. 품목 사유(수량 상한·DFM FAIL 등)가 있으면 `reviewItemNos`에 그 품목 번호
+- `reviewNotice`는 견적 상태에 따라 다르다. 위 예시는 `DRAFT`(견적 받기 전)이고, `QUOTED`(조건 바꾸기 미리보기)는 "이대로 조건을 바꾸면 운영자 확인으로 넘어가며, 확인하는 동안에는 견적을 수정하거나 구매할 수 없어요."다. `POST /revisions`의 `409 REVIEW_CONFIRMATION_REQUIRED` `details.reviewNotice`도 구현할 때 `QUOTED` 문구를 쓴다
 - 이 응답을 보고 변경하려면 `POST /revisions`에 `acceptReview: true`를 함께 보낸다
 - DFM은 규칙 판정과 기본 안내 문구만. 품목 메시의 활성 버전 임베딩이 없으면 견적 받기와 같이 5초 안에 한 번 만들어 보고 계산한다
 - 계산 가능한 결과가 없는 품목은 아래 공통 규칙의 "분석 상태에 따른 처리"
