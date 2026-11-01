@@ -15,7 +15,8 @@ const BATCH = 500;
 
 /**
  * 업로드 URL을 받고 1시간 안에 complete되지 않은 파일 정리 (docs/api.md 3장 업로드 정리, ERD 1.6·3.2).
- * deleted_at만 기록한다 → 비회원 파일 자리가 풀리고, 늦게 온 complete는 410. 남은 uploads/ 객체는 1일 수명 규칙이 지운다
+ * deleted_at만 기록한다 → 비회원 파일 자리가 풀리고, 늦게 온 complete는 410. 남은 uploads/ 객체는 1일 수명 규칙이 지운다.
+ * 견적에 붙지 않은 사양서도 24시간 뒤 같은 방법으로 정리한다. 원본 객체는 FilePurge가 지운다 (ERD 1.3)
  */
 @Injectable()
 export class UploadCleanup implements OnApplicationBootstrap, OnModuleDestroy {
@@ -47,8 +48,13 @@ export class UploadCleanup implements OnApplicationBootstrap, OnModuleDestroy {
     await this.running;
   }
 
-  /** 한 번 정리하고 정리한 파일 수를 돌려준다. complete 중이라 잠긴 행은 건너뛰고 다음 실행에서 다시 본다 */
-  async runOnce(): Promise<number> {
+  /** 한 번 정리하고 정리한 파일 수를 돌려준다. 잠긴 행은 건너뛰고 다음 실행에서 다시 본다 */
+  async runOnce(): Promise<{ uploads: number; specs: number }> {
+    return { uploads: await this.uploads(), specs: await this.specs() };
+  }
+
+  /** complete되지 않은 업로드. complete가 상태를 바꾸므로 한 문장의 재확인으로 충분하다 */
+  private async uploads(): Promise<number> {
     const result = await this.db.execute(sql`
       UPDATE uploaded_files SET deleted_at = now()
        WHERE id IN (
@@ -60,5 +66,29 @@ export class UploadCleanup implements OnApplicationBootstrap, OnModuleDestroy {
                   FOR UPDATE SKIP LOCKED)
          AND status = 'UPLOADING' AND deleted_at IS NULL`);
     return result.rowCount ?? 0;
+  }
+
+  /**
+   * 올린 지 24시간이 지나도록 견적에 한 번도 붙지 않은 사양서 (ERD 4.3).
+   * 붙이기는 파일 행을 잠그기만 하고 바꾸지 않는다 → 잠근 뒤 새 문장으로 다시 확인해야 잠금을 기다리는 사이 붙은 것을 본다 (ERD 1.6)
+   * shortcut: 붙은 사양서도 계속 조건 검사 대상이라 5분마다 uploaded_files를 훑는다,
+   * 파일이 수만 개가 되면 uploaded_files (created_at) WHERE kind = 'SPEC_DOC' AND deleted_at IS NULL 부분 인덱스 추가
+   */
+  private async specs(): Promise<number> {
+    const unattached = sql`f.kind = 'SPEC_DOC' AND f.deleted_at IS NULL
+       AND f.created_at < now() - interval '24 hours'
+       AND NOT EXISTS (SELECT 1 FROM quotes q WHERE q.spec_file_id = f.id)`;
+    return this.db.transaction(async (tx) => {
+      const locked = await tx.execute<{ id: string }>(sql`
+        SELECT f.id FROM uploaded_files f WHERE ${unattached}
+         ORDER BY f.created_at LIMIT ${BATCH}
+           FOR UPDATE SKIP LOCKED`);
+      if (!locked.rows.length) return 0;
+      const result = await tx.execute(sql`
+        UPDATE uploaded_files f SET deleted_at = now()
+         WHERE f.id = ANY(${sql.param(locked.rows.map((r) => r.id))}::uuid[])
+           AND ${unattached}`);
+      return result.rowCount ?? 0;
+    });
   }
 }

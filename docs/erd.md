@@ -46,7 +46,7 @@
 - 물리 삭제 금지. 주문·견적·이벤트는 상태 또는 `deleted_at`·`removed_at`으로만 처리한다
 - 원본 파일 삭제 순서
   1. 업무 트랜잭션에서는 `deleted_at`만 기록한다
-  2. 커밋 후 비동기 작업이 `deleted_at`이 있고 `purged_at`이 없는 행을 주기적으로 집어 객체를 지운다
+  2. 커밋 후 비동기 작업이 `deleted_at`이 있고 `purged_at`이 없는 행을 주기적으로 집어 객체를 지운다 (5분마다 삭제 시각 순 100개. 저장소 장애면 그 회차를 멈추고, 권한 등 그 밖의 오류는 그 파일만 다음 회차로 미룬다)
   3. 지운 뒤 `purged_at`을 기록한다
 - → 롤백돼도 "기록은 살아 있는데 원본이 없는" 파일이 생기지 않는다
 - → 객체 삭제가 실패해도 다음 실행에서 다시 시도한다
@@ -867,7 +867,9 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 - 사양서 파일은 견적 1건 전용. 다른 견적에 쓰려면 다시 올린다
 - 같은 사양서를 두 견적에 동시에 붙이면 하나만 성공하고 다른 쪽은 `400`. unique 위반도 `400`으로 바꿔 응답한다
 - `PATCH`로 바꾸거나 뺀 이전 사양서는 다시 쓸 수 없으므로 같은 트랜잭션에서 `deleted_at`을 기록한다
-- 견적에 한 번도 붙지 않은 사양서는 업로드 후 24시간이 지나면 정리 작업이 삭제한다
+- 견적에 한 번도 붙지 않은 사양서는 업로드 후 24시간이 지나면 정리 작업이 삭제한다 (5분마다, `deleted_at`)
+  - 버린 견적에 붙은 사양서도 "붙은 적 있음"이다
+  - 붙이기는 파일 행을 잠그기만 하고 바꾸지 않는다 → 정리는 행을 잠근 뒤 새 문장으로 "붙지 않음"을 다시 확인한다 (1.6)
 - → 견적·3D 파일·사양서의 소유자가 항상 같다
 
 ### 4.4 AI 해석
@@ -1402,6 +1404,7 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 | `expires_at` | timestamptz | 마지막 활동 + 30일 (활동할 때마다 다시 계산) |
 | `claimed_by` | uuid FK → users | 가져간 사용자 (마지막) |
 | `closed_at` | timestamptz | 남은 파일·견적이 없어 닫힘 |
+| `purged_at` | timestamptz | 만료 30일 뒤 정리를 마침. 다음 정리에서 다시 훑지 않는다 |
 
 **세션 만들기·만료**
 - 첫 업로드 전에 프론트가 `POST /guest-session`을 한 번 불러 임시 세션을 만든다. 유효한 세션 쿠키가 있으면 그대로 돌려준다
@@ -1466,8 +1469,10 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 - 로그인 전에 받은 업로드 URL의 `complete`는 `Authorization` 없이 세션 쿠키로 보낸다 (`Authorization`이 있으면 회원으로 판단해 비회원 파일은 404)
 - 끝난 뒤 가져오기를 한다
 
-**정리**
+**정리** (매일, 기록 정리 작업과 함께)
+- 만료 뒤에는 쿠키로 쓸 수도 가져올 수도 없다 → 세션 행을 `FOR UPDATE SKIP LOCKED`로 잠그면 비회원 쪽 쓰기와 겹치지 않는다. 잠겨 있던 세션은 다음 날 다시 본다
 - 빈 세션: 삭제된 것을 포함해 파일·견적 행이 하나도 없는 세션만 만료 후 삭제한다 (업무 기록이 아님). 삭제된 파일 행이 남은 세션은 30일 정리 뒤에도 행을 남긴다
+  - 세션 행을 잠근 뒤 새 문장으로 "비었음"을 다시 확인한다 → 잠금 전에 커밋된 파일·견적을 보고, 잠근 뒤에는 새 행이 이 세션을 참조하지 못한다
 - 세션 소유로 남은 파일
   - 회원 견적·주문 품목이 참조하지 않는 것만, 세션 만료 후 30일이 지나면 `deleted_at`을 기록하고 `original_name`을 비운다
   - 이미 삭제 처리된 세션 소유 파일(거절·1시간 정리·사양서 정리·교체된 사양서)의 `original_name`도 모두 비운다
@@ -1476,6 +1481,8 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
   - 견적 행은 물리 삭제하지 않는다
   - 고객이 쓴 글은 비운다: 견적의 `request_text`·`customer_note`, 품목·리비전 품목의 `requested_material_text`·`requested_finish_text`, 그 견적의 `ai_call_logs` 입력·원출력·결과
   - 그 견적의 사양서 원본도 삭제한다
+- 그 세션의 멱등성 키도 삭제한다 (7.3)
+- 마친 세션은 `purged_at`을 기록한다. 30일 정리는 세션 한 번만 한다
 - 원본이 삭제된 파일이 품목에 있는 견적은 확정·구매 불가
 
 ## 6. 주문
@@ -2070,6 +2077,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 | `notifications (dedupe_key)` unique | 같은 알림 행 중복 생성 방지 (발송 중복은 7.4) |
 | `notifications (created_at, id)` 부분 인덱스 (`status IN ('PENDING','SENDING')`인 행만) | 발송기가 보낼 알림만 빠르게 찾음 (7.4 집기). 보낸 알림이 쌓여도 커지지 않음 |
 | `outbox_events (available_at)` 부분 인덱스 (`status = 'PENDING'`인 행만) | 발행기가 1초마다 보낼 행만 빠르게 찾음 (3.11 발행기). 보낸 행이 쌓여도 커지지 않음 |
+| `uploaded_files (deleted_at)` 부분 인덱스 (`deleted_at IS NOT NULL AND purged_at IS NULL`인 행만) | 원본 삭제 작업이 지울 파일만 빠르게 찾음 (1.3). 지운 파일이 쌓여도 커지지 않음 |
 | `quote_revisions (quote_id, id)` unique + `review_tasks`, `orders`의 `(quote_id, quote_revision_id)` → `quote_revisions (quote_id, id)` 복합 FK | 리비전이 실제로 그 견적에 속하는지 DB에서 보장 |
 | `quote_items (quote_id, id)` unique + `quote_revision_items`의 `(quote_id, quote_item_id)` → `quote_items (quote_id, id)` 복합 FK. `quote_id`가 리비전의 견적과 같은지는 리비전 생성 트랜잭션에서 확인 | 리비전 품목이 다른 견적의 품목을 가리키지 않음 |
 | `uploaded_files`, `quotes`의 소유자 CHECK | 회원 또는 비회원 세션 중 정확히 하나 |
