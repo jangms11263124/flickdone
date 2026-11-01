@@ -2,11 +2,14 @@
 
 import math
 import unittest
+from unittest.mock import patch
 
 import numpy as np
+import trimesh
 
 import _paths  # noqa: F401
 from fixtures import box
+from nl3d_cpu import precise_ops
 from nl3d_cpu.precise_ops import OperationError, apply_operations
 
 
@@ -70,6 +73,32 @@ class PreciseOpsTests(unittest.TestCase):
         vertices = np.asarray(out.vertices)
         np.testing.assert_array_equal(vertices, vertices.astype(np.float32))
         self.assertTrue(out.is_watertight)
+
+    def test_keyring_skips_an_anchor_whose_opening_the_body_fills(self):
+        wall = trimesh.creation.box(extents=(1, 20, 9))
+        wall.apply_translation((0.5, 0, 9.5))  # sticks 4 mm above the 10 mm box top
+        mesh = trimesh.util.concatenate([box(20, 20, 10), wall])
+        blocked, clear = np.array([0.5, 0, 5.0]), np.array([-7.0, 0, 5.0])
+        loop = {"op": "KEYRING_LOOP"}
+        with patch.object(
+            precise_ops, "keyring_anchors", return_value=[blocked, clear]
+        ):
+            _, details = apply_operations(mesh, [loop])
+        self.assertAlmostEqual(details[0]["ringCentre"][0], -7.0, places=3)
+        with patch.object(precise_ops, "keyring_anchors", return_value=[blocked]):
+            with self.assertRaises(OperationError):
+                apply_operations(mesh, [loop])
+
+    def test_keyring_lifts_over_a_low_bump_instead_of_moving_away(self):
+        bump = trimesh.creation.box(extents=(1, 20, 1))
+        bump.apply_translation((1.0, 0, 5.5))  # 1 mm ridge inside the ring's opening
+        mesh = trimesh.util.concatenate([box(20, 20, 10), bump])
+        anchor = np.array([0.0, 0, 5.0])
+        with patch.object(precise_ops, "keyring_anchors", return_value=[anchor]):
+            out, details = apply_operations(mesh, [{"op": "KEYRING_LOOP"}])
+        self.assertGreater(details[0]["liftMm"], 0)
+        self.assertLess(details[0]["liftMm"], 2.0)  # still sunk into the body
+        self.assertEqual(len(out.split(only_watertight=False)), 1)
 
     def test_keyring_loop_joins_the_body_above_the_top(self):
         mesh = box()

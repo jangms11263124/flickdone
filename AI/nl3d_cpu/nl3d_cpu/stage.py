@@ -1,7 +1,9 @@
 """One CPU stage run: input mesh + confirmed plan -> result.stl, preview.glb and a result dict.
 
-Order (contract 5.2): printable cleanup with the second wall pass -> precise operations ->
-DFM preview. Leading RESIZE operations that keep proportions are folded into the cleanup scale,
+Order: printable cleanup with the second wall pass -> precise operations -> DFM preview -> for
+generated output that an edit spoiled, one more grid pass and preview. Contract 5.2 lists the
+second wall pass after the operations; here it runs inside the cleanup, before them, so the
+operations' exact numbers survive (docs/ai/212-nl3d-cpu-stage.md, differences). Leading RESIZE operations that keep proportions are folded into the cleanup scale,
 so walls are thickened at the final size, and then applied again exactly (a factor close to 1)
 to meet the ±0.1 mm promise. No database, storage or queue here: the worker adapter feeds this
 function and stores what it returns.
@@ -9,6 +11,7 @@ function and stores what it returns.
 
 from dataclasses import dataclass, field
 import hashlib
+import math
 from pathlib import Path
 import time
 
@@ -79,6 +82,11 @@ def load_source(request):
         raise StageFailure("SOURCE_UNREADABLE", "입력 파일을 읽지 못했어요.") from error
     if not isinstance(mesh, trimesh.Trimesh) or len(mesh.faces) == 0:
         raise StageFailure("SOURCE_UNREADABLE", "입력 파일에 삼각형이 없어요.")
+    extents = np.asarray(mesh.extents, float)
+    if not np.all(np.isfinite(extents)) or extents.max() <= 0:
+        raise StageFailure(
+            "SOURCE_UNREADABLE", "입력 파일의 크기가 0이거나 올바르지 않아요."
+        )
     if request.source_kind == "GPU_BAKED":
         # glTF is +Y up; the contract (and face names) use +Z up.
         v = np.asarray(mesh.vertices)
@@ -100,10 +108,12 @@ def base_scale(request, mesh):
     if generative is None:
         raise StageFailure("PLAN_INVALID", "생성형 결과에는 생성형 계획이 필요해요.")
     if generative["mode"] == "SHAPE_EDIT":
-        if not request.mm_per_unit or request.mm_per_unit <= 0:
+        scale = request.mm_per_unit
+        if scale is None or not math.isfinite(scale) or scale <= 0:
             raise StageFailure("PLAN_INVALID", "형태 편집 결과의 원본 배율이 없어요.")
         return float(request.mm_per_unit)
-    if not request.max_dimension_mm or not 5 <= request.max_dimension_mm <= 200:
+    size = request.max_dimension_mm
+    if size is None or not math.isfinite(size) or not 5 <= size <= 200:
         raise StageFailure("PLAN_INVALID", "생성 결과의 크기(5~200mm)가 필요해요.")
     return request.max_dimension_mm / float(mesh.extents.max())
 
@@ -111,10 +121,10 @@ def base_scale(request, mesh):
 def folded_scale(extents_mm, operations):
     """Extra uniform scale from the leading RESIZE operations that keep proportions."""
     factor, extents = 1.0, np.asarray(extents_mm, float)
-    for op in operations:
+    for index, op in enumerate(operations):
         if op["op"] != "RESIZE" or not op.get("keepProportions", True):
             break
-        _, scale = resize_factors(extents, op)
+        _, scale = resize_factors(extents, op, index)
         factor *= float(scale[0])
         extents = extents * scale
     return factor
@@ -159,7 +169,7 @@ def mark_auto_fixed(dfm, report):
         "BUILD_VOLUME": report.fit_factor < 1.0,
         "MESH_ERROR": report.path == "voxel" and not report.input_watertight,
         "MIN_WALL": report.thickened_mm3 > 0,
-        "MIN_FEATURE": report.thickened_mm3 > 0,
+        "MIN_FEATURE": False,  # not measured here, so nothing is claimed as fixed
         "ENCLOSED_CAVITY": report.cavity_filled_mm3 > 0,
         "OVERHANG": False,
     }
@@ -213,7 +223,12 @@ def _run(request, workdir, timing):
     mesh = load_source(request)
     operations = request.plan.get("operations", [])
     factor = base_scale(request, mesh)
-    factor *= folded_scale(mesh.extents * factor, operations)
+    try:
+        factor *= folded_scale(mesh.extents * factor, operations)
+    except OperationError as error:
+        raise StageFailure(
+            "OPERATION_FAILED", str(error), details={"operationIndex": error.index}
+        ) from error
     try:
         printable, report = make_printable(
             mesh,
@@ -228,7 +243,7 @@ def _run(request, workdir, timing):
         raise StageFailure(
             "NOT_REPAIRABLE",
             "출력 가능한 형태로 고치지 못했어요. 문장을 바꿔 다시 시도해 주세요.",
-            retryable=True,
+            retryable=request.source_kind == "GPU_BAKED",
         )
     timing["printable"] = round(time.perf_counter() - clock, 2)
     clock = time.perf_counter()
@@ -308,7 +323,10 @@ def _run(request, workdir, timing):
         if edited:
             message = "편집한 부분이 출력하기 어려운 모양이 됐어요. 위치나 크기를 바꿔 다시 시도해 주세요."
         raise StageFailure(
-            "NOT_REPAIRABLE", message, retryable=True, details={"dfmPreview": dfm}
+            "NOT_REPAIRABLE",
+            message,
+            retryable=request.source_kind == "GPU_BAKED",
+            details={"dfmPreview": dfm},
         )
     if request.plan.get("generative") is not None:
         warnings.append(

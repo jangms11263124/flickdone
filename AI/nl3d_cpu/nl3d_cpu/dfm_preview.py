@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 import time
 
-from .limits import BUILD_VOLUME_MM, fits_build_volume
+from .limits import BUILD_VOLUME_MM, build_volume_verdict
 
 RANK = {"PASS": 0, "UNMEASURED": 1, "WARN": 2, "FAIL": 3}
 
@@ -42,11 +42,13 @@ def _wall_check(wall, min_wall_mm, rules):
         local.get("minimumObservedMm") if local.get("state") == "PROBED" else None
     )
     if local_min is None:
-        # The service does not take a P01-only wall as complete (108 BE reply), so neither do we.
+        # The service does not take a P01-only wall as complete (108 BE reply), but it keeps a
+        # FAIL that P01 already proves (backend evaluate-dfm.ts minWallCheck); so do we.
         reason = local.get("reasonCode") or local.get("state") or "NO_LOCAL_WALL"
+        proven_fail = p01 is not None and p01 < rules.min_wall_fail_mm
         return {
             "ruleCode": "MIN_WALL",
-            "verdict": "UNMEASURED",
+            "verdict": "FAIL" if proven_fail else "UNMEASURED",
             "measured": p01,
             "threshold": min_wall_mm,
             "note": f"국소 벽 측정 미완료({reason})",
@@ -75,9 +77,7 @@ def judge(inspection, wall, cavity, min_wall_mm, rules=DfmRules()):
     checks = [
         {
             "ruleCode": "BUILD_VOLUME",
-            "verdict": "PASS"
-            if fits_build_volume(extents, rules.build_volume_mm)
-            else "FAIL",
+            "verdict": build_volume_verdict(extents, rules.build_volume_mm),
             "measured": {k: round(float(v), 3) for k, v in bbox.items()},
         },
         {"ruleCode": "MESH_ERROR", "verdict": verdict, "note": note},

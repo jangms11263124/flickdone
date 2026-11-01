@@ -23,6 +23,10 @@ FACES = {  # face: (outward normal, u axis, v axis), contract 5.3
 }
 
 
+BLOCKED_OPENING_SHARE = 0.01  # share of the ring opening the body may touch
+RING_LIFTS_MM = (0.0, 0.5, 1.0, 1.5)  # tried at each anchor before moving to the next
+
+
 class OperationError(ValueError):
     """An operation that cannot be applied to this shape (failure OPERATION_FAILED)."""
 
@@ -81,18 +85,23 @@ def first_hit(mesh, origin, direction):
     return float(t[hit].min()) if hit.any() else None
 
 
-def resize_factors(extents, op):
+def resize_factors(extents, op, index=None):
     axis = (
         int(np.argmax(extents)) if op["axis"] == "LONGEST" else "XYZ".index(op["axis"])
     )
-    factor = op["targetMm"] / float(extents[axis])
+    length = float(extents[axis])
+    if not np.isfinite(length) or length <= 0:
+        raise OperationError(
+            index, f"{'XYZ'[axis]} 방향 길이가 0이라 크기를 맞출 수 없어요."
+        )
+    factor = op["targetMm"] / length
     if op.get("keepProportions", True):
         return axis, np.full(3, factor)
     return axis, np.where(np.arange(3) == axis, factor, 1.0)
 
 
-def resize(mesh, op):
-    axis, scale = resize_factors(mesh.extents, op)
+def resize(mesh, op, index=None):
+    axis, scale = resize_factors(mesh.extents, op, index)
     out = mesh.copy()
     out.apply_transform(np.diag([*scale, 1.0]))
     return out, {"axis": "XYZ"[axis], "factor": [round(float(s), 6) for s in scale]}
@@ -186,25 +195,42 @@ def keyring_loop(mesh, op, index):
     ext_u = float(np.ptp(mesh.vertices @ u_axis))
     ext_v = float(np.ptp(mesh.vertices @ v_axis))
     axis = v_axis if ext_v <= ext_u else u_axis
-    ring = m3d.Manifold.cylinder(
-        band, outer_r, outer_r, segments_for(outer_r), center=True
-    ) - m3d.Manifold.cylinder(
+    opening = m3d.Manifold.cylinder(
         band * 2, hole_r, hole_r, segments_for(hole_r), center=True
+    )
+    ring = (
+        m3d.Manifold.cylinder(
+            band, outer_r, outer_r, segments_for(outer_r), center=True
+        )
+        - opening
     )
     before = to_manifold(mesh)
     pieces = len(before.decompose())
+    # Lifts keep the ring overlapping the body (a lift below one band width).
+    lifts = [lift for lift in RING_LIFTS_MM if lift < band]
     for anchor in keyring_anchors(mesh, normal):
-        centre = anchor + normal * (outer_r - band)
-        transform = trimesh.geometry.align_vectors([0, 0, 1], axis)
-        transform[:3, 3] = centre
-        joined = before + ring.transform(transform[:3, :4])
-        if len(joined.decompose()) <= pieces:
-            return from_manifold(joined), {
-                "ringCentre": [round(float(x), 4) for x in centre],
-                "holeAxis": [round(float(x), 3) for x in axis],
-                "outerDiameterMm": round(2 * outer_r, 3),
-            }
-    raise OperationError(index, "고리가 물체에 붙지 않습니다.")
+        for lift in lifts:
+            centre = anchor + normal * (outer_r - band + lift)
+            transform = trimesh.geometry.align_vectors([0, 0, 1], axis)
+            transform[:3, 3] = centre
+            # A taller horn or ear beside the anchor can fill the opening; a ring nothing can
+            # pass through is not a keyring (MR !125 review: 13.7 % blocked, reported as
+            # success). Lifting the ring a little first keeps it on the head instead of
+            # moving it to a wing tip (dragon sample: 5.4 % blocked at 0 mm, 0.8 % at 1 mm).
+            blocked = (before ^ opening.transform(transform[:3, :4])).volume()
+            if blocked > BLOCKED_OPENING_SHARE * opening.volume():
+                continue
+            joined = before + ring.transform(transform[:3, :4])
+            if len(joined.decompose()) <= pieces:
+                return from_manifold(joined), {
+                    "ringCentre": [round(float(x), 4) for x in centre],
+                    "holeAxis": [round(float(x), 3) for x in axis],
+                    "outerDiameterMm": round(2 * outer_r, 3),
+                    "liftMm": lift,
+                }
+    raise OperationError(
+        index, "고리가 물체에 붙지 않거나 고리 구멍이 막힙니다. 고리 면을 바꿔 주세요."
+    )
 
 
 def apply_operations(mesh, operations, first_index=0):
@@ -218,7 +244,7 @@ def apply_operations(mesh, operations, first_index=0):
     mesh = float32_clean(mesh)
     for i, op in enumerate(operations, start=first_index):
         if op["op"] == "RESIZE":
-            mesh, info = resize(mesh, op)
+            mesh, info = resize(mesh, op, i)
         elif op["op"] == "HOLE":
             mesh, info = hole(mesh, op, i)
         else:

@@ -73,7 +73,7 @@ class PrintableTests(unittest.TestCase):
             box(), longest_mm=300, force_remesh=True, settings=FAST
         )
         self.assertIn("SCALED_TO_FIT", codes(report))
-        self.assertTrue(report.fits_build_volume)
+        self.assertEqual(report.build_volume, "PASS")
         self.assertLessEqual(big.extents.max(), 210)
 
 

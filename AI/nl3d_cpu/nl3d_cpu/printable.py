@@ -20,7 +20,7 @@ import numpy as np
 from scipy import ndimage
 import trimesh
 
-from .limits import MAX_STL_FACES, fit_factor, fits_build_volume, stl_bytes
+from .limits import MAX_STL_FACES, build_volume_verdict, fit_factor, stl_bytes
 
 
 class OutputTooLarge(ValueError):
@@ -63,7 +63,7 @@ class PrintableReport:
     wall_passes: list = field(default_factory=list)
     wall_pass_used: int | None = None
     repair_pass: dict | None = None  # the stage's second grid pass after precise edits
-    fits_build_volume: bool = False
+    build_volume: str = ""  # PASS·WARN·FAIL as the service judges BUILD_VOLUME
     seconds: dict = field(default_factory=dict)
     warnings: list = field(default_factory=list)
 
@@ -505,7 +505,7 @@ def make_printable(
                     "THICKENED",
                     f"{min_wall_mm}mm보다 얇은 부분을 출력할 수 있게 두껍게 만들었어요.",
                 )
-        if report.fit_factor < 1.0 and not fits_build_volume(out.extents):
+        if report.fit_factor < 1.0 and fit_factor(out.extents) < 1.0:
             # the contour sits a fraction of a voxel outside the scaled input
             out.apply_scale(fit_factor(out.extents))
         _warn(
@@ -537,4 +537,4 @@ def describe(out, report):
     report.components = len(out.split(only_watertight=False))
     report.bbox_mm = [round(float(v), 3) for v in out.extents]
     report.volume_mm3 = round(float(out.volume), 2)
-    report.fits_build_volume = fits_build_volume(out.extents)
+    report.build_volume = build_volume_verdict(out.extents)

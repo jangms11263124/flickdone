@@ -88,9 +88,11 @@ class StageTests(unittest.TestCase):
         codes = [w["code"] for w in result["warnings"]]
         self.assertIn("DIMENSIONS_APPROXIMATE", codes)
         self.assertIn("REMESHED", codes)
-        wall = next(
-            c for c in result["dfmPreview"]["checks"] if c["ruleCode"] == "MIN_WALL"
-        )
+        checks = {c["ruleCode"]: c for c in result["dfmPreview"]["checks"]}
+        wall = checks["MIN_WALL"]
+        self.assertFalse(
+            checks["MIN_FEATURE"]["autoFixed"]
+        )  # not measured, not claimed
         self.assertNotEqual(wall["verdict"], "FAIL")
 
     def test_failures_use_contract_codes(self):
@@ -149,7 +151,8 @@ class StageTests(unittest.TestCase):
         )
         failure = outcome["failure"]
         self.assertEqual(failure["code"], "NOT_REPAIRABLE")
-        self.assertTrue(failure["retryable"])
+        # no GPU seed on the upload path: the same file and plan always give the same result
+        self.assertFalse(failure["retryable"])
         self.assertEqual(failure["details"]["dfmPreview"]["verdict"], "FAIL")
 
     def test_edited_generation_gets_a_second_grid_pass(self):
@@ -213,6 +216,27 @@ class StageTests(unittest.TestCase):
                     )
                 # only an edit that made a measurable file unmeasurable is refused
                 self.assertEqual("failure" in outcome, refused)
+
+    def test_zero_length_sizes_are_contract_failures(self):
+        point = trimesh.Trimesh([[0, 0, 0]] * 3, [[0, 1, 2]], process=False)
+        resize_x = {"op": "RESIZE", "axis": "X", "targetMm": 5}
+        outcome = self.run_request(
+            source_path=self.upload(point, "point.stl"),
+            source_kind="UPLOAD",
+            plan={"generative": None, "operations": [resize_x]},
+        )
+        self.assertEqual(outcome["failure"]["code"], "SOURCE_UNREADABLE")
+        flat = trimesh.Trimesh(
+            [[0, 0, 0], [10, 0, 0], [0, 10, 0]], [[0, 1, 2]], process=False
+        )
+        resize_z = {"op": "RESIZE", "axis": "Z", "targetMm": 5}
+        outcome = self.run_request(
+            source_path=self.upload(flat, "flat.stl"),
+            source_kind="UPLOAD",
+            plan={"generative": None, "operations": [resize_z]},
+        )
+        self.assertEqual(outcome["failure"]["code"], "OPERATION_FAILED")
+        self.assertEqual(outcome["failure"]["details"]["operationIndex"], 0)
 
     def test_cli_writes_stage_json(self):
         plan = self.dir / "plan.json"
