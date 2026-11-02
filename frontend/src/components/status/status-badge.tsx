@@ -15,10 +15,8 @@ import {
   type StatusDisplay,
 } from './status-display';
 
-type BadgeProps = Omit<
-  React.ComponentProps<typeof Badge>,
-  'tone' | 'icon' | 'children'
->;
+/** icon={null}이면 아이콘 없이 글자만 (고객 견적 화면, docs/screens.md 5장 19번) */
+type BadgeProps = Omit<React.ComponentProps<typeof Badge>, 'tone' | 'children'>;
 
 type AudienceProps = {
   /** 기본 customer(한글). 운영자 화면은 operator(상태 코드 그대로) */

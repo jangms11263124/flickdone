@@ -14,7 +14,8 @@ export type CustomerNavItem = (typeof CUSTOMER_NAV)[number];
 
 /**
  * 지금 주소가 속한 메뉴. 02 · 05 · 05-3 · 06(견적 만들기)은 견적 받기, 07 · 08(주문 · 견적 이력)은 내 주문 · 견적.
- * `/quotes`는 08 견적 탭이고 `/quotes/[quoteNo]`부터는 견적 화면이다
+ * `/quotes`는 08 견적 탭이고 `/quotes/[quoteNo]`부터는 견적 화면이다.
+ * 견적서(`/quotes/[quoteNo]`)는 화면이 상태를 보고 정한다 (navDecidedByPage)
  */
 export function customerNavSection(
   pathname: string,
@@ -32,13 +33,25 @@ export function customerNavSection(
   return null;
 }
 
-/** 메뉴의 aria-current. 메뉴 주소 그 화면이면 page, 그 메뉴에 속한 다른 화면이면 true */
+/**
+ * 주소만으로 메뉴를 정할 수 없는 화면인지. 견적서는 같은 주소여도 검토 중 · 반려 · 주문한 견적이면
+ * 견적 흐름 밖이라 내 주문 · 견적이고, 그 밖은 견적 받기다. 상태를 불러와야 알 수 있다 (nav-section-store)
+ */
+export function navDecidedByPage(pathname: string): boolean {
+  return /^\/quotes\/[^/]+$/.test(pathname);
+}
+
+/**
+ * 메뉴의 aria-current. 메뉴 주소 그 화면이면 page, 그 메뉴에 속한 다른 화면이면 true.
+ * section은 지금 강조할 메뉴(헤더는 useCurrentNavSection으로 정한다)
+ */
 export function navAriaCurrent(
   item: CustomerNavItem,
   pathname: string,
+  section: CustomerNavItem['key'] | null = customerNavSection(pathname),
 ): 'page' | 'true' | undefined {
   if (pathname === item.href) return 'page';
-  return customerNavSection(pathname) === item.key ? 'true' : undefined;
+  return section === item.key ? 'true' : undefined;
 }
 
 /**
