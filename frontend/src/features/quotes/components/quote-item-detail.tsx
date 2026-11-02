@@ -1,9 +1,7 @@
 import type { ReactNode, Ref } from 'react';
-import { CircleAlert } from 'lucide-react';
 import { DfmBadge, DfmCheckBadge } from '@/components/status/status-badge';
 import { Money, Quantity } from '@/components/ui/amount';
 import { Sentences } from '@/components/ui/sentences';
-import { cn } from '@/lib/utils';
 import type { CatalogNames, QuoteSheetItem } from '../api/quote-sheet-api';
 import {
   dfmMeasureText,
@@ -13,6 +11,7 @@ import {
   lineBreakdown,
   warnCount,
 } from '../utils/quote-sheet';
+import { AMOUNT_ROW } from './quote-summary';
 
 type QuoteItemDetailProps = {
   item: QuoteSheetItem;
@@ -60,31 +59,23 @@ export function QuoteItemDetail({
   );
 }
 
-type PriceCardProps = {
+type PriceRowProps = {
   label: string;
-  /** 식의 기호 (×, −, +, =). 화면 읽기 프로그램은 label로 읽는다 */
+  /** 식의 기호 (×, −, +). 화면 읽기 프로그램은 label로 읽는다 */
   sign?: string;
   caption?: string;
-  highlight?: boolean;
   children: ReactNode;
 };
 
-function PriceCard({
-  label,
-  sign,
-  caption,
-  highlight,
-  children,
-}: PriceCardProps) {
+/** 오른쪽 견적 금액과 같은 한 줄 (왼쪽 이름 · 오른쪽 금액) */
+function PriceRow({ label, sign, caption, children }: PriceRowProps) {
   return (
-    <div
-      className={cn(
-        'grid content-start gap-0.5 rounded-card border p-3',
-        highlight ? 'border-primary bg-accent' : 'border-border',
-      )}
-    >
-      <dt className="text-caption text-muted-foreground">{label}</dt>
-      <dd className="text-body font-semibold">
+    <div className={AMOUNT_ROW}>
+      <dt className="text-muted-foreground">
+        {label}
+        {caption && <span className="block text-caption">{caption}</span>}
+      </dt>
+      <dd>
         {sign && (
           <span aria-hidden="true" className="mr-1 text-muted-foreground">
             {sign}
@@ -92,25 +83,27 @@ function PriceCard({
         )}
         {children}
       </dd>
-      {caption && (
-        <dd className="text-caption text-muted-foreground">{caption}</dd>
-      )}
     </div>
   );
 }
 
-/** 단가 × 수량 − 수량 할인 + 후처리 = 품목 금액. 원가 · 마진 · 보정 계수는 보이지 않는다 (docs/screens.md 5장 2번) */
+/**
+ * 단가 × 수량 − 수량 할인 + 후처리 = 품목 금액을 영수증처럼 위에서 아래로. 원가 · 마진 · 보정 계수는 보이지 않는다 (docs/screens.md 5장 2번).
+ * 와이어프레임의 칸 모양은 넓이에 따라 식이 두 줄로 끊겨 한 줄씩 쌓는다 (5장 24번)
+ */
 function PriceBreakdown({ item }: { item: QuoteSheetItem }) {
   return (
-    <section aria-labelledby="price-breakdown-title" className="grid gap-3">
+    <section
+      aria-labelledby="price-breakdown-title"
+      className="grid gap-3 rounded-card border border-border p-4"
+    >
       <h3 id="price-breakdown-title" className="text-title">
         단가 내역
       </h3>
       {item.price ? (
-        <PriceCards item={item} price={item.price} />
+        <PriceRows item={item} price={item.price} />
       ) : (
-        <p className="flex gap-2 rounded-card border border-border p-4 text-body text-muted-foreground">
-          <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+        <p className="text-body text-muted-foreground">
           <Sentences text="이 품목은 자동으로 금액을 내지 못했어요. 운영자가 확인한 뒤 금액을 알려드려요." />
         </p>
       )}
@@ -118,7 +111,7 @@ function PriceBreakdown({ item }: { item: QuoteSheetItem }) {
   );
 }
 
-function PriceCards({
+function PriceRows({
   item,
   price,
 }: {
@@ -128,17 +121,17 @@ function PriceCards({
   const line = lineBreakdown(price, item.options.quantity);
   return (
     <>
-      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-        <PriceCard label="단가">
+      <dl className="grid gap-2 text-body">
+        <PriceRow label="단가">
           <Money amount={line.unitPrice} />
-        </PriceCard>
+        </PriceRow>
         {line.quantity !== null && (
-          <PriceCard label="수량" sign="×">
+          <PriceRow label="수량" sign="×">
             <Quantity value={line.quantity} />
-          </PriceCard>
+          </PriceRow>
         )}
         {line.discount !== null && (
-          <PriceCard
+          <PriceRow
             label="수량 할인"
             sign="−"
             caption={
@@ -148,14 +141,17 @@ function PriceCards({
             }
           >
             <Money amount={line.discount} />
-          </PriceCard>
+          </PriceRow>
         )}
-        <PriceCard label="후처리" sign="+" caption="품목마다 한 번">
+        <PriceRow label="후처리" sign="+" caption="품목마다 한 번">
           <Money amount={line.finishing} />
-        </PriceCard>
-        <PriceCard label="품목 금액" sign="=" highlight>
-          <Money amount={line.total} />
-        </PriceCard>
+        </PriceRow>
+        <div className={`${AMOUNT_ROW} mt-1 border-t border-border pt-3`}>
+          <dt className="font-semibold">품목 금액</dt>
+          <dd className="font-semibold">
+            <Money amount={line.total} />
+          </dd>
+        </div>
       </dl>
       {item.pricingSource === 'MANUAL' && (
         <p className="text-caption text-muted-foreground">
@@ -178,7 +174,11 @@ function DfmChecks({ item }: { item: QuoteSheetItem }) {
         <h3 id="dfm-title" className="text-title">
           제작 가능 여부 검사
         </h3>
-        <DfmBadge verdict={verdict} warnCount={warnCount(item.dfm)} />
+        <DfmBadge
+          verdict={verdict}
+          warnCount={warnCount(item.dfm)}
+          icon={null}
+        />
       </div>
       {checks.length === 0 ? (
         <p className="text-body text-muted-foreground">
@@ -199,7 +199,7 @@ function DfmChecks({ item }: { item: QuoteSheetItem }) {
                 key={`${check.ruleCode}-${index}`}
                 className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3 py-3 first:pt-0 last:pb-0"
               >
-                <DfmCheckBadge verdict={check.verdict} />
+                <DfmCheckBadge verdict={check.verdict} icon={null} />
                 <div className="grid gap-1">
                   <p className="text-label font-semibold">
                     {dfmRuleName(check.ruleCode)}

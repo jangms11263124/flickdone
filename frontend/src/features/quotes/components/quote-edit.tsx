@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
+import { ArrowRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Sentences } from '@/components/ui/sentences';
 import { UploadList } from '@/features/files/components/upload-list';
@@ -395,6 +396,8 @@ export function QuoteEdit() {
             loadingText={gate.checking ? '확인하는 중' : '견적 받는 중'}
           >
             견적 받기
+            {/* 다음 화면으로 넘어가는 주 버튼만 화살표를 둔다 (docs/screens.md 5장 19번) */}
+            <ArrowRight aria-hidden="true" />
           </Button>
         </div>
         {draft.finalizeError && (
