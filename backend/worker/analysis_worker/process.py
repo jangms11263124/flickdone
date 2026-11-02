@@ -44,6 +44,11 @@ def run_analyzer(
                 "directory": str(directory),
                 "execution": {
                     "deadlineMonotonic": deadline,
+                    "remainingSeconds": (
+                        max(0.0, deadline - time.monotonic())
+                        if deadline is not None
+                        else None
+                    ),
                 },
             }
         ),
@@ -89,7 +94,12 @@ def run_analyzer(
                     try:
                         exceeded = resident_bytes(process.pid) > memory_limit_bytes
                     except OSError as exc:
-                        if process.poll() is None:
+                        # /proc may lose VmRSS just before waitpid can reap the
+                        # child. Confirm exit before treating that as a broken
+                        # counter; a still-running child remains fail-closed.
+                        try:
+                            process.wait(timeout=0.2)
+                        except subprocess.TimeoutExpired:
                             raise WorkerError("ANALYZER_RESOURCE_CHECK_FAILED") from exc
                         exceeded = False
                     if exceeded:

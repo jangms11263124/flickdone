@@ -57,7 +57,7 @@ class IntegratedWorkerTests(unittest.TestCase):
                 )
             check(result, directory)
 
-    def test_real_measurements_cross_process_and_keep_current_be_gate(self):
+    def test_real_measurements_cross_process_accept_unfinished_feature(self):
         def check(result, directory):
             self.assertEqual(result["analyzerVersion"], ANALYZER_VERSION)
             self.assertEqual(result["wallThicknessP01Mm"], 1.0)
@@ -65,9 +65,15 @@ class IntegratedWorkerTests(unittest.TestCase):
             self.assertEqual(result["measurementStatus"]["schemaVersion"], 2)
             self.assertIsNone(result["minFeatureMm"])
             self.assertNotIn("quoteReady", result)
+            self.assertIs(validate_measurements(result), result)
+            # The storage exception must not accept a fabricated measurement.
+            from copy import deepcopy
+
+            invalid = deepcopy(result)
+            invalid["minFeatureMm"] = 0.1
             with self.assertRaises(WorkerError) as error:
-                validate_measurements(result)
-            self.assertEqual(error.exception.code, "INCOMPLETE_MEASUREMENTS")
+                validate_measurements(invalid)
+            self.assertEqual(error.exception.code, "INVALID_MEASUREMENT_STATUS")
             import json
 
             sent = json.loads((directory / "request.json").read_text())
@@ -75,6 +81,8 @@ class IntegratedWorkerTests(unittest.TestCase):
                 set(sent["settings"]), {"repair", "wallPercentile", "overhangAngleDeg"}
             )
             self.assertIsInstance(sent["execution"]["deadlineMonotonic"], float)
+            self.assertGreater(sent["execution"]["remainingSeconds"], 0)
+            self.assertLessEqual(sent["execution"]["remainingSeconds"], 120)
 
         self.invoke("MM", check)
 
@@ -85,8 +93,46 @@ class IntegratedWorkerTests(unittest.TestCase):
             self.assertEqual(
                 result["measurementStatus"]["minFeatureMm"]["state"], "NOT_RUN"
             )
+            self.assertIs(validate_measurements(result), result)
 
         self.invoke("INCH", check)
+
+    def test_backend_and_worker_example_versions_match_real_module(self):
+        source = (ROOT / "backend/src/files/analysis-request.ts").read_text(
+            encoding="utf-8"
+        )
+        declarations = [
+            line
+            for line in source.splitlines()
+            if line.startswith("export const ANALYZER_VERSION = ")
+        ]
+        self.assertEqual(
+            declarations, [f"export const ANALYZER_VERSION = '{ANALYZER_VERSION}';"]
+        )
+        example = (ROOT / ".env.example").read_text(encoding="utf-8")
+        self.assertIn(f"WORKER_ANALYZER_VERSION={ANALYZER_VERSION}\n", example)
+        self.assertIn(
+            "WORKER_ANALYZER=analysis_worker.mesh_analyzer:analyze\n", example
+        )
+
+    def test_shared_v2_sample_passes_real_worker_contract(self):
+        import hashlib
+        import json
+
+        sample = ROOT / "docs/ai/samples/112-v2"
+        result = json.loads((sample / "result.json").read_text(encoding="utf-8"))
+        manifest = json.loads((sample / "manifest.json").read_text(encoding="utf-8"))
+        self.assertIs(validate_measurements(result), result)
+        self.assertEqual(result["analyzerVersion"], ANALYZER_VERSION)
+        self.assertEqual(result["bboxMm"], {"x": 25.4, "y": 25.4, "z": 25.4})
+        self.assertEqual(
+            hashlib.sha256((sample / result["outputPath"]).read_bytes()).hexdigest(),
+            manifest["outputSha256"],
+        )
+        self.assertEqual(
+            hashlib.sha256((sample / manifest["sourceFile"]).read_bytes()).hexdigest(),
+            manifest["sourceSha256"],
+        )
 
 
 if __name__ == "__main__":

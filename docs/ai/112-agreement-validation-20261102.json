@@ -1,0 +1,200 @@
+{
+  "issue": "S15P31D110-112",
+  "date": "2026-11-02",
+  "scope": "BE A-F agreement reflection: remaining seconds protocol, existing absolute deadline, timeout reasons, generated real v2 sample",
+  "headBeforeUncommittedMerge": "7314a68",
+  "mergedDevelopRevision": "62d3975bae1441972702c9ca35dfb35a3a7edbed",
+  "analyzerVersion": "0.2.0",
+  "aiTests": {
+    "executed": 333,
+    "failed": 0,
+    "errors": 0,
+    "skipped": 0,
+    "successful": true,
+    "elapsedSeconds": 136.42547255800014,
+    "sourceSha256": {
+      "mesh_measurement/__init__.py": "57e260c0fa5a7e094e32b29d502f9fce5e178ea8c131b50ff5f6791421622c75",
+      "mesh_measurement/__main__.py": "18914491036a137288d1d9d9d2fbcc68cc31a05f1641dd79aa2212f5f1be0355",
+      "mesh_measurement/analysis_artifacts.py": "5cdbffd1d9daf0f960b9335b6c303654a7a22130f3693359731c4f174dd7b8dd",
+      "mesh_measurement/analysis_budget.py": "259617bf37c6f25cab70c6b46a9c31844a79712f452f327cfb092d4fad88660b",
+      "mesh_measurement/cavity_analysis.py": "357d54e799ec170554a1e2ba0977cebb0a2daaa9471fade8966b151ec1df5a3c",
+      "mesh_measurement/cavity_budget.py": "169b06109f9dc9c8720f1186c35f722fd88cdf6c06d078e5e46ec66a69ad6e3c",
+      "mesh_measurement/cavity_cli.py": "3ceb4cbda5cd075578cc0eca048287e48074f24ae51d2ac985f8b813eed429fb",
+      "mesh_measurement/cavity_containment.py": "e3fbe92322c400ebd267e3c77f75e2b2ee9746e57d59b05721f2f8af8ddac899",
+      "mesh_measurement/cavity_settings.py": "bcc1c173462e0cabaedc263b7cd295944572d344b90237be3eda830f0b203d99",
+      "mesh_measurement/cavity_shells.py": "04e4d7e22ac840904e71f91297c702074e3c6a3891d92131656ced9108592d90",
+      "mesh_measurement/dataset_evaluation.py": "124d5616897cd37f9299d75be4370111dc7a62e150c662e23b7739a2d9479703",
+      "mesh_measurement/exact_intersections.py": "a2fd171265c317e7c38fc0aa15dee3c8ad15040fb05ff9615547c05f4dff0746",
+      "mesh_measurement/feature_absence.py": "8ebbdbbf0680f4559613f2b7186f094065d0b1469948851358fa771e1d7350be",
+      "mesh_measurement/feature_analysis.py": "912b01bc3ba8bf25fc9a59b9374e007553cb25067639e97a1e8c729def3d6d81",
+      "mesh_measurement/feature_attachment.py": "dd01bfd663b480832dc0bde9d98bd94d447b24864ac212ccebd0a21acf599e69",
+      "mesh_measurement/feature_boundaries.py": "cf4b184d6177db0c27683152fd547132852359e7bfb072b3c10dfdbda299e84c",
+      "mesh_measurement/feature_caps.py": "88f0906ea86c4f0f1cdfe96eeeac5b1d1838bd6d2fb56433e4a98f07650007c6",
+      "mesh_measurement/feature_cli.py": "dcdaeeff495092d0e45743455e20f6c74d7e7ab72471fd22a34e40c47ccba22f",
+      "mesh_measurement/feature_polygon.py": "5b113f8f55d69ce9351c8260e6e211f288ff9cf191722f8ab786caa83e7a4672",
+      "mesh_measurement/feature_settings.py": "b251e2caa22eda98d06d8bd9b4660b2d479d2016de3afccde58cf6ec44fb826c",
+      "mesh_measurement/inspect_cli.py": "100fecc59012e839334341596d9cee075afe357b5094b332ad56a87f6941e1b8",
+      "mesh_measurement/inspection.py": "05631ca5af7201d252c903b722b351a2ec93a68d66a15a786da942adb624407a",
+      "mesh_measurement/inspection_settings.py": "861895609f8fb3a3178ded92d5c6ed8fa4a1bed68e2482cf43776bb466c4b630",
+      "mesh_measurement/integrated_analysis.py": "1f587df1f16b80f814e541f3cdaeb40db0339430b9148bb37f64b4b78b43b288",
+      "mesh_measurement/local_wall.py": "4ecb5949acacf377c7a30a21e7701242186b7e4c632560c436afc5689b70d19b",
+      "mesh_measurement/measurement.py": "9067737aec2449c9f951f8f8d96d3dbf86aa9cb28e7acd7661b8209134d64d84",
+      "mesh_measurement/mesh_diagnostics.py": "6f3998fa9a3e9d9a0d363a0f25564395d93b094920b1c6ee1cf98525107a968c",
+      "mesh_measurement/mesh_repair.py": "04c1bb9802a26f71c78dc26c6b6385bb643888f73e069e71797b017a46efe589",
+      "mesh_measurement/obj_polygons.py": "3c10e781188711c6a7cab205f11cc7858e369e3f3511a9b2f1d01de44d961f1b",
+      "mesh_measurement/orientations.py": "c5b55b4f6da8c37f93c5af3c8511e43b239933f1344e97a97d4d3b0debde0187",
+      "mesh_measurement/output_files.py": "bebb910fda10197220f66cc3675f4b4248edb779cacde2908638e43e8c2c64c8",
+      "mesh_measurement/shape_features.py": "a4c2e1780ab1992c8daaef2e0bbae0c926892b37cf47fd5861bedd4ea8e02a1a",
+      "mesh_measurement/shared_filters.py": "153f8021a8fd78dae77406fd6eca7d9690129bad80306aca40c747a6c2e0c7c3",
+      "mesh_measurement/shared_intersections.py": "2d26e0466a6d78b6e517572b555a74075ce7337e063b2f21b07cb20ccbd45b02",
+      "mesh_measurement/spatial_intersections.py": "77232071abf7f6661184f01c972391d4a71d4be049d4d07a63ba272bf84f5569",
+      "mesh_measurement/surface_samples.py": "515ce4fbddebbcb2a35fec892d72decf1a76042e13b1f264d902f7bdb01fc31c",
+      "mesh_measurement/wall_analysis.py": "a4eebd85f7a23af164be51bf79c70bb337b279ecaa3af56049ed3097fde30ee1",
+      "mesh_measurement/wall_cli.py": "3805f4c989ffbc69adcc82069e713811302f2b3bbc93b43be7888732ceeded8e",
+      "mesh_measurement/wall_contract.py": "13692ff2eda9aa89b1176c0608f1131604dc5cb84d3f9c97ef7090b25adcaa67",
+      "mesh_measurement/wall_hit_evidence.py": "83fd494a6cafb32e3560ea9e65d534cfa3900c2087edcaede0849dd976bb25ce",
+      "mesh_measurement/wall_rays.py": "3d65f34e50eac1dca471affb4607c3144f796a44db4ecd4b52f4d8319a6167dd",
+      "mesh_measurement/wall_resolution.py": "d591a5538f94d2e45978e1dbfdf99639cd1bd65e4b77e240116ffef9eaa4292a",
+      "mesh_measurement/wall_settings.py": "d004d1cd5af06c78296471a76265577d644e07a2ba3ab3adf02eff582c6c365b",
+      "mesh_measurement/wall_thickness.py": "cb30ece74adfbf41aae5be8cfa45cdf7c5e8640f9b92e045c7166a33893d78d7"
+    }
+  },
+  "workerTests": {
+    "scope": "Actual worker process, disposable PostgreSQL17, mocked queue/storage and test analyzers; NOT real production mesh integration",
+    "executed": 92,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "successful": true,
+    "elapsedSeconds": 13.719222575000003,
+    "sourceHashes": {
+      "analysis_worker/child.py": "95ed68aaa7979d7498a98f103e7119ae239d0c2fa3090e747a49975394281b17",
+      "analysis_worker/config.py": "a62a187d00af45be61af70d76a296d9e1a96312d5569f4315991038a9bf8bdbc",
+      "analysis_worker/execution_context.py": "7b94e2b095c320a4098b67b06a294341c53fc575d06ad6cd5ff941d79133ea21",
+      "analysis_worker/lease.py": "e166885a2377782c7194ab0783f3fde04c8b1bbe2047de5ba588c5f070f7080e",
+      "analysis_worker/local.py": "fc2375c2903b0a453b2a62727e49e1943e28ddf4dbbf08e29cb7b5c1cdaf1d35",
+      "analysis_worker/mesh_analyzer.py": "a29395807427b23bbbaca50f70b40301cc44a0bd444b1312c97b99137b0447da",
+      "analysis_worker/models.py": "900f8a801cd67f4569d441074a24d85c2dc2e74a0f5dad125028553b58b65ca4",
+      "analysis_worker/process.py": "6acb60e5f732bb79019bf98129cf1e70bb1c81f5f28b213b026902d0f8df4b92",
+      "analysis_worker/process_memory.py": "d8d100738a582a07512d5f078ffd3349d4f0b23e444989b1db68ea49689ebe9a",
+      "analysis_worker/pubsub.py": "657ea799481083c9538ce3ac2374f0f376f6b5064ccae259ddfcbfc88adc3d70",
+      "analysis_worker/repository.py": "10b669962d222809251b7178a107c56830c4dc2bb6b4260bd474be8ab58b9d3c",
+      "analysis_worker/results.py": "14aadead8c6d957041482d3a8acb8bbe4d0dda7dcf67685471815d5000c03c5d",
+      "analysis_worker/service.py": "dc65dc5f713aae3c0b2054d59d4dec2b6f309a60e11bfc416a09bafed4b0aec8",
+      "analysis_worker/storage.py": "8ff9443a6f2366958f2427cd7ae85c69bf48da56b6e7491454998238503e0bb9",
+      "analysis_worker/__init__.py": "40c73ac9d1de3e395dc738c92597ae5930c5cab0739deac3a827723fc75094c1",
+      "analysis_worker/__main__.py": "c73efd755b29a8967206f9e78b4967b3aab931078c8cd4ca626971d7db2f8cae"
+    }
+  },
+  "realIntegratedChildPostgreSQL": {
+    "scope": "Actual merged BE219 validator + real integrated child + PostgreSQL17; queue/storage test doubles; no validator patch",
+    "planned": 6,
+    "executed": 6,
+    "completion": "COMPLETE",
+    "cases": [
+      {
+        "case": "MM-store",
+        "outcome": "SUCCEEDED",
+        "attempts": 1,
+        "storedAnalyses": 1,
+        "version": "0.2.0",
+        "featureState": "NOT_RUN",
+        "outputStored": false,
+        "measuredTarget": "ORIGINAL"
+      },
+      {
+        "case": "MM-reuse",
+        "outcome": "REUSED",
+        "storedAnalyses": 1,
+        "analysisNotCalled": true
+      },
+      {
+        "case": "INCH-store",
+        "outcome": "SUCCEEDED",
+        "attempts": 1,
+        "storedAnalyses": 1,
+        "version": "0.2.0",
+        "featureState": "NOT_RUN",
+        "outputStored": true,
+        "measuredTarget": "ORIGINAL"
+      },
+      {
+        "case": "INCH-reuse",
+        "outcome": "REUSED",
+        "storedAnalyses": 1,
+        "analysisNotCalled": true
+      },
+      {
+        "case": "REPAIRED-store",
+        "outcome": "SUCCEEDED",
+        "attempts": 1,
+        "storedAnalyses": 1,
+        "version": "0.2.0",
+        "featureState": "NOT_RUN",
+        "outputStored": true,
+        "measuredTarget": "REPAIRED"
+      },
+      {
+        "case": "REPAIRED-reuse",
+        "outcome": "REUSED",
+        "storedAnalyses": 1,
+        "analysisNotCalled": true
+      }
+    ],
+    "productionDeployed": false,
+    "successful": true
+  },
+  "sample": {
+    "path": "docs/ai/samples/112-v2",
+    "manifest": {
+      "synthetic": true,
+      "sourceFile": "source-inch.stl",
+      "sourceUnit": "INCH",
+      "settings": {
+        "repair": true,
+        "wallPercentile": 1,
+        "overhangAngleDeg": 45
+      },
+      "settingsHash": "37c80f02a23d913575b893b2a51c3cb8160384fe0181ae8fa65abc0e0873e4af",
+      "analyzerVersion": "0.2.0",
+      "workerValidation": "PASS",
+      "productionEndToEndTested": false,
+      "sourceSha256": "44aa6d575ee8c22e8e9f3e0d1ae5ea3088cdab9a22355db9e257b4d62b5ba07e",
+      "outputSha256": "fa8ca2f44703a48aa166bab11dbc48c90192ea9d9bef9cef46e8bb05ffa82db9"
+    },
+    "actualWorkerValidation": "PASS",
+    "inputAndOutputHashesMatch": true
+  },
+  "regressions": [
+    "Startup delay cannot extend the original parent deadline",
+    "Relative budget can only shorten the parent deadline",
+    "Invalid relative budget rejected and legacy absolute protocol supported",
+    "Feature and wall timeouts keep null values and specific reason codes",
+    "Cavity timeout is not fabricated as false",
+    "RSS counter removal during process exit is accepted only after confirmed exit",
+    "Live child without a memory counter still fails closed"
+  ],
+  "historicalResultsNotRerunThisStep": {
+    "reference": "112-be-merge-validation-20261102.json",
+    "backendUnit": 25,
+    "backendE2E": 176,
+    "officialAccepted": 96,
+    "officialIncomplete": 4,
+    "note": "No BE TS/DFM or geometry algorithm changes in this agreement reflection; protocol and tests changed"
+  },
+  "sourceHashesVerified": true,
+  "sonar": {
+    "before": "MCP initialization HTTP 502 /api/features/list",
+    "after": "MCP initialization HTTP 502 /api/features/list",
+    "qualityGate": "NOT_VERIFIED"
+  },
+  "limitations": [
+    "Queue/storage are doubles in the actual child/PostgreSQL checks",
+    "BE independent sample review and save confirmation not received",
+    "No real MinIO/local-mode upload-to-quote end-to-end run",
+    "No development Pub/Sub/storage or production deployment/concurrent VM test",
+    "No absence approval issued or cache exclusion policy changed",
+    "218 draft 120-second local wall limit remains separate",
+    "Commit/push/MR update not performed in this step"
+  ]
+}

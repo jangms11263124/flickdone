@@ -1,4 +1,4 @@
-"""112 real plug-in. Do not activate before BE219/220 and version agreement."""
+"""112 real plug-in; activate with the matching BE request version."""
 
 from mesh_measurement.analysis_budget import AnalysisBudget
 from mesh_measurement.integrated_analysis import ANALYZER_VERSION, analyze_file

@@ -1,4 +1,4 @@
-"""112 real measurements; deployment awaits BE219/220 and version agreement."""
+"""112 real measurements; activate BE and worker versions together."""
 
 from dataclasses import asdict, replace
 import hashlib
@@ -21,7 +21,7 @@ from .wall_resolution import apply_report_resolution
 from .wall_settings import WALL_VERSION, WallSettings
 from .wall_thickness import measure_verified_wall
 
-# Candidate external version, not a change to BE's request constant/configuration.
+# Keep BE's request constant and WORKER_ANALYZER_VERSION aligned at deployment.
 ANALYZER_VERSION = "0.2.0"
 REQUEST_KEYS = {"repair", "wallPercentile", "overhangAngleDeg"}
 

@@ -13,6 +13,7 @@ import trimesh
 from mesh_measurement.analysis_budget import AnalysisBudget, AnalysisDeadlineExceeded
 from mesh_measurement import cavity_analysis, feature_analysis, inspection
 from mesh_measurement.integrated_analysis import analyze_file, request_settings
+from mesh_measurement.wall_settings import WallMeasurementError
 from mesh_measurement.measurement import (
     load_geometry_file,
     MeasurementError,
@@ -162,6 +163,42 @@ class IntegratedAnalysisTests(unittest.TestCase):
                     Path("unused.stl"), "MM", SETTINGS, Path("."), budget=budget
                 )
         load.assert_not_called()
+
+    def test_feature_timeout_keeps_null_and_specific_reason(self):
+        with patch.object(
+            feature_analysis,
+            "observe_caps",
+            side_effect=MeasurementError("FEATURE_TIMEOUT"),
+        ):
+            result = self.run_mesh(trimesh.creation.box())
+        entry = result["measurementStatus"]["minFeatureMm"]
+        self.assertIsNone(result["minFeatureMm"])
+        self.assertEqual(entry["state"], "NOT_RUN")
+        self.assertEqual(entry["reasonCode"], "FEATURE_TIMEOUT")
+
+    def test_wall_timeout_keeps_null_and_specific_reason(self):
+        with patch(
+            "mesh_measurement.local_wall._check_deadline",
+            side_effect=WallMeasurementError("LOCAL_WALL_TIME_LIMIT"),
+        ):
+            result = self.run_mesh(trimesh.creation.box())
+        self.assertIsNone(result["wallLocalMinMm"])
+        entry = result["measurementStatus"]["wallLocalMinMm"]
+        self.assertEqual(entry["state"], "FAILED")
+        self.assertEqual(entry["reasonCode"], "LOCAL_WALL_TIME_LIMIT")
+        self.assertIsNone(entry["witness"])
+
+    def test_cavity_timeout_is_not_fabricated_as_no_cavity(self):
+        with patch.object(
+            cavity_analysis,
+            "classify_shells",
+            side_effect=MeasurementError("CAVITY_TIMEOUT"),
+        ):
+            result = self.run_mesh(trimesh.creation.box())
+        self.assertIsNone(result["hasEnclosedCavity"])
+        self.assertEqual(
+            result["analysisDiagnostics"]["cavityReason"], "CAVITY_TIMEOUT"
+        )
 
     def test_stage_budget_never_extends_remaining_attempt(self):
         budget = AnalysisBudget(100, clock=lambda: 95)
