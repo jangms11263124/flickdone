@@ -9,41 +9,18 @@ from unittest.mock import Mock, patch
 import unittest
 
 from analysis_worker.lease import Lease
-from analysis_worker.child import execution_deadline
 from analysis_worker.models import WorkerError
-from analysis_worker.process import run_analyzer
+from analysis_worker.process import MESH_ANALYZER, run_analyzer
 from analysis_worker.process_memory import resident_bytes
 from tests.fixtures import claim, measurement
 
 
 class ProcessResourceTests(unittest.TestCase):
-    def test_startup_delay_does_not_extend_original_deadline(self):
-        self.assertEqual(
-            execution_deadline(
-                {"deadlineMonotonic": 100, "remainingSeconds": 10}, clock=lambda: 95
-            ),
-            100,
-        )
-
-    def test_relative_budget_can_only_shorten_original_deadline(self):
-        self.assertEqual(
-            execution_deadline(
-                {"deadlineMonotonic": 100, "remainingSeconds": 2}, clock=lambda: 95
-            ),
-            97,
-        )
-
-    def test_legacy_absolute_budget_and_expired_budget_are_preserved(self):
-        self.assertEqual(execution_deadline({"deadlineMonotonic": 90}), 90)
-        self.assertEqual(
-            execution_deadline({"remainingSeconds": 0}, clock=lambda: 100), 100
-        )
-        self.assertIsNone(execution_deadline({}))
-
-    def test_invalid_relative_budget_is_rejected(self):
-        for value in (True, -1, float("nan"), float("inf"), "5"):
-            with self.subTest(value=value), self.assertRaises(ValueError):
-                execution_deadline({"remainingSeconds": value})
+    def test_mesh_analyzer_is_never_started_without_a_deadline(self):
+        # 112 splits its stage deadlines inside the parent budget (S15P31D110-221)
+        c = claim(remaining=5)
+        with Lease(Mock(), c) as lease, self.assertRaises(ValueError):
+            run_analyzer(MESH_ANALYZER, Path("unused.stl"), c, Path("."), lease)
 
     def invoke(self, measurement):
         with tempfile.TemporaryDirectory() as folder:

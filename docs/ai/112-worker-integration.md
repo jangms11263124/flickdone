@@ -6,7 +6,7 @@
 
 BE219 [MR !131](https://lab.ssafy.com/s15-final/S15P31D110/-/merge_requests/131)의 미측정 수용과 BE220 [MR !132](https://lab.ssafy.com/s15-final/S15P31D110/-/merge_requests/132)의 출력 선택 수정은 11월 2일 15:05에 모두 병합됐다. 외부 버전은 BE 요청 상수·Python 통합 분석기·`.env.example`의 워커 설정을 `0.2.0`으로 맞췄다. 실제 `.env`·실행 중인 프로세스·운영 배포는 변경하지 않았다.
 
-BE의 A~F 회신 반영·정확한 시간 초과 저장 경계·배포/시험 담당은 [협의 반영표](112-BE-agreement-20261102.md)를 따른다. 검토용 [실제 v2 샘플](samples/112-v2/README.md)도 추가했다. 잔여 기한은 request.json의 `execution.remainingSeconds`와 기존 `deadlineMonotonic`을 함께 전달하며 자식 시작 때문에 연장하지 않는다.
+BE의 A~F 회신 반영·정확한 시간 초과 저장 경계·배포/시험 담당은 [협의 반영표](112-BE-agreement-20261102.md)를 따른다. 검토용 [실제 v2 샘플](samples/112-v2/README.md)도 추가했다. 잔여 기한은 BE !137 방식으로 받는다. 워커가 시도 기한에서 업로드 여유 60초를 뺀 `deadline`을 request.json에 넣고, 자식이 호출 직전 남은 초를 `remaining_seconds` 키워드로 넘긴다. 자식 시작 때문에 연장하지 않는다.
 
 ## 실행 흐름
 
@@ -22,7 +22,7 @@ BE의 A~F 회신 반영·정확한 시간 초과 저장 경계·배포/시험 �
   → 기존 BE 검증·저장·결과 재사용 경로
 ```
 
-단위·재질·가격·DFM 판단을 AI가 추측하거나 결정하지 않는다. Qwen 호출도 없다. `settings`는 기존 `repair`, `wallPercentile: 1`, `overhangAngleDeg` 세 키만 받고, 실행 기한은 별도 `execution.deadlineMonotonic`으로 전달한다. 따라서 실행 중 남은 시간 때문에 BE의 요청 설정이나 `settingsHash`가 바뀌지 않는다.
+단위·재질·가격·DFM 판단을 AI가 추측하거나 결정하지 않는다. Qwen 호출도 없다. `settings`는 기존 `repair`, `wallPercentile: 1`, `overhangAngleDeg` 세 키만 받고, 실행 기한은 request.json의 별도 `deadline`(설정이 아님)으로 전달한다. 따라서 실행 중 남은 시간 때문에 BE의 요청 설정이나 `settingsHash`가 바뀌지 않는다.
 
 ### 계산 대상과 중복 진단
 

@@ -17,7 +17,10 @@ from mesh_measurement.integrated_analysis import ANALYZER_VERSION
 ROOT = Path(__file__).resolve().parents[3]
 WORKER = ROOT / "backend/worker"
 sys.path.insert(0, str(WORKER))
-run_analyzer = importlib.import_module("analysis_worker.process").run_analyzer
+process = importlib.import_module("analysis_worker.process")
+run_analyzer = process.run_analyzer
+ANALYZER_RESERVE_SECONDS = process.ANALYZER_RESERVE_SECONDS
+mesh_analyzer = importlib.import_module("analysis_worker.mesh_analyzer")
 validate_measurements = importlib.import_module(
     "analysis_worker.results"
 ).validate_measurements
@@ -25,7 +28,7 @@ WorkerError = importlib.import_module("analysis_worker.models").WorkerError
 
 
 class IntegratedWorkerTests(unittest.TestCase):
-    def invoke(self, unit, check):
+    def invoke(self, unit, check, seconds=300):
         with tempfile.TemporaryDirectory() as folder:
             directory = Path(folder)
             source = directory / "source.stl"
@@ -34,8 +37,8 @@ class IntegratedWorkerTests(unittest.TestCase):
             request = SimpleNamespace(
                 unit=unit, settings=settings, analyzer_version=ANALYZER_VERSION
             )
-            claim = SimpleNamespace(request=request, remaining=120)
-            limit = time.monotonic() + 120
+            claim = SimpleNamespace(request=request, remaining=seconds)
+            limit = time.monotonic() + seconds
 
             class Lease:
                 deadline = limit
@@ -54,6 +57,8 @@ class IntegratedWorkerTests(unittest.TestCase):
                     claim,
                     directory,
                     Lease(),
+                    # like service.py: attempt deadline minus the upload reserve
+                    limit - ANALYZER_RESERVE_SECONDS,
                 )
             check(result, directory)
 
@@ -80,11 +85,43 @@ class IntegratedWorkerTests(unittest.TestCase):
             self.assertEqual(
                 set(sent["settings"]), {"repair", "wallPercentile", "overhangAngleDeg"}
             )
-            self.assertIsInstance(sent["execution"]["deadlineMonotonic"], float)
-            self.assertGreater(sent["execution"]["remainingSeconds"], 0)
-            self.assertLessEqual(sent["execution"]["remainingSeconds"], 120)
+            # !137: an absolute monotonic deadline outside the hashed settings
+            self.assertIsInstance(sent["deadline"], float)
+            self.assertNotIn("execution", sent)
+            self.assertLessEqual(
+                sent["deadline"], time.monotonic() + 300 - ANALYZER_RESERVE_SECONDS
+            )
 
         self.invoke("MM", check)
+
+    def test_too_little_time_after_upload_reserve_is_not_measured(self):
+        # !137: a short-budget unmeasured result must not be saved and reused
+        with self.assertRaises(WorkerError) as error:
+            self.invoke("MM", lambda *_: self.fail("measured"), seconds=110)
+        self.assertEqual(error.exception.code, "ANALYSIS_TIME_EXHAUSTED")
+
+    def test_mesh_analyzer_declares_and_requires_the_parent_budget(self):
+        import inspect
+
+        from mesh_measurement.analysis_budget import AnalysisDeadlineExceeded
+
+        # child.py passes remaining_seconds only to analyzers that declare it
+        params = inspect.signature(mesh_analyzer.analyze).parameters
+        self.assertIn("remaining_seconds", params)
+        for missing in (None, 0, -1, True, "60"):
+            with self.subTest(remaining=missing), self.assertRaises(ValueError):
+                mesh_analyzer.analyze(
+                    Path("x.stl"), "MM", {}, Path("."), remaining_seconds=missing
+                )
+        with tempfile.TemporaryDirectory() as folder:
+            directory = Path(folder)
+            source = directory / "source.stl"
+            trimesh.creation.box().export(source)
+            settings = {"repair": True, "wallPercentile": 1, "overhangAngleDeg": 45}
+            with self.assertRaises(AnalysisDeadlineExceeded):
+                mesh_analyzer.analyze(
+                    source, "MM", settings, directory, remaining_seconds=1e-9
+                )
 
     def test_inch_child_produces_real_mm_artifact_even_when_feature_unmeasured(self):
         def check(result, directory):

@@ -3,12 +3,8 @@ import { Money } from '@/components/ui/amount';
 import { formatQuantity } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { CatalogNames, QuoteSheetItem } from '../api/quote-sheet-api';
-import {
-  itemConditions,
-  itemTitle,
-  lineBreakdown,
-  warnCount,
-} from '../utils/quote-sheet';
+import { itemConditions, lineBreakdown, warnCount } from '../utils/quote-sheet';
+import { ItemTitle } from './item-title';
 
 type QuoteItemListProps = {
   items: QuoteSheetItem[];
@@ -66,9 +62,7 @@ export function QuoteItemList({
                     : 'border-border bg-card hover:bg-secondary',
                 )}
               >
-                <span className="truncate text-label font-semibold">
-                  {itemTitle(item)}
-                </span>
+                <ItemTitle item={item} className="text-label font-semibold" />
                 <span className="text-caption text-muted-foreground">
                   {conditions.join(' · ')}
                 </span>
@@ -86,6 +80,7 @@ export function QuoteItemList({
                   <DfmBadge
                     verdict={item.dfm.verdict}
                     warnCount={warnCount(item.dfm)}
+                    icon={null}
                   />
                 </span>
               </button>

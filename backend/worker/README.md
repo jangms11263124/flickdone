@@ -89,14 +89,19 @@ AI107의 메시 진단·수리·방향별 측정도 AI112 최종 어댑터의 �
 ```python
 ANALYZER_VERSION = "합의한 실행 버전"
 
-def analyze(source_path, unit, settings, workdir):
+def analyze(source_path, unit, settings, workdir, *, remaining_seconds):
     # source_path: 다운로드한 로컬 STL/OBJ Path
     # unit: 원본 입력 단위 MM/INCH. 결과 치수·출력용 파일은 mm
     # settings: durable outbox와 대조한 분석 설정
     # workdir: 이번 시도의 임시 디렉터리
+    # remaining_seconds: 이 함수가 쓸 수 있는 초. 단계별 기한은 이 안에서 나눈다
     # return: 아래 형식의 dict
     ...
 ```
+
+- `remaining_seconds` = 측정 마감 시각(시도 기한 − 업로드·저장 여유 60초)까지 남은 초. 워커가 마감 시각(`time.monotonic()` 기준, 같은 머신의 프로세스가 공유)을 넘기고, 자식이 측정 함수를 부르기 직전에 잰다 → 파이썬 시작·모듈 불러오기 시간이 빠진다. 이 인자(또는 `**kwargs`)를 선언한 함수에만 넘긴다. 112 통합 분석기는 반드시 선언한다. 선언하지 않은 4개 인자 함수(검사 도구·104)는 지금처럼 불리고, 시간이 다 되면 강제 종료될 뿐이다
+- 남은 측정 시간이 60초보다 적으면 측정을 시작하지 않고(워커가 자식을 띄우기 전에 한 번, 자식이 측정 함수를 부르기 직전에 다시 확인) 일시 오류 `ANALYSIS_TIME_EXHAUSTED`로 재시도한다. 짧은 예산으로 잰 미측정 결과가 성공으로 저장돼 같은 분석 키로 계속 재사용되는 것을 막는다
+- 소프트 기한을 넘긴 단계는 `FAILED`로 내고 사유를 `*_TIMEOUT`처럼 구분한다. 형식이 맞는 미측정은 재시도 없이 저장·재사용되므로(결정 DFM-08) 단계 기한을 너무 짧게 잡지 않는다. 시도 기한 강제 종료는 그대로다
 
 - 반환값은 API 12.1의 최종 측정 JSON에 `analyzerVersion`·`triangleCount`·`measurementStatus`를 포함한다. 함수와 요청 버전이 다르면 실행·저장을 중단한다.
 - 출력용 파일·미리보기는 `workdir` 안에 생성하고 `outputPath`·`previewPath`로 경로를 반환한다. 측정 모듈은 Object Storage 키·DB 연결을 직접 만들지 않는다. 워커가 `analyses/{analysisKey}/{attemptId}/`에 업로드하고 저장 키를 결정한다.
