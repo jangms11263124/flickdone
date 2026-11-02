@@ -1,4 +1,4 @@
-"""216: small-file parity, bounded large budgets, and fail-closed timeouts."""
+"""216: performance targets separated from resource protection, and fail-closed timeouts."""
 
 import hashlib
 from pathlib import Path
@@ -25,41 +25,41 @@ MIB = 1024 * 1024
 class CavityBudgetTests(unittest.TestCase):
     def test_source_byte_boundaries_and_cap(self):
         for size, seconds in (
-            (1, 30),
-            (10 * MIB - 1, 30),
-            (10 * MIB, 30),
-            (10 * MIB + 1, 60),
-            (20 * MIB, 60),
-            (20 * MIB + 1, 90),
-            (30 * MIB, 90),
-            (50 * MIB, 150),
+            (1, 300),
+            (10 * MIB - 1, 300),
+            (10 * MIB, 300),
+            (10 * MIB + 1, 300),
+            (20 * MIB, 300),
+            (20 * MIB + 1, 300),
+            (30 * MIB, 300),
+            (50 * MIB, 300),
             (100 * MIB, 300),
         ):
             with self.subTest(size=size):
                 budget = cavity_time_budget(12, CavitySettings(), Limits(), size)
                 self.assertEqual(budget["effectiveSeconds"], seconds)
-                self.assertEqual(budget["basis"], "SOURCE_BYTES")
+                self.assertEqual(budget["basis"], "FIXED_STAGE_LIMIT")
                 self.assertFalse(budget["hardDeadlineEnforced"])
 
-    def test_geometry_uses_explicit_binary_equivalent_not_unknown_file_size(self):
-        for faces, expected in ((209713, 30), (209714, 60), (2097150, 300)):
+    def test_geometry_uses_same_limit_without_inventing_source_size(self):
+        for faces, expected in ((209713, 300), (209714, 300), (2097150, 300)):
             budget = cavity_time_budget(faces, CavitySettings(), Limits())
             self.assertEqual(budget["effectiveSeconds"], expected)
-            self.assertEqual(budget["basis"], "BINARY_STL_EQUIVALENT")
-            self.assertEqual(budget["sizeBytes"], 84 + 50 * faces)
+            self.assertEqual(budget["basis"], "FIXED_STAGE_LIMIT")
+            self.assertIsNone(budget["sourceSizeBytes"])
 
-    def test_small_source_keeps_30_even_for_dense_obj_like_geometry(self):
+    def test_dense_small_source_has_same_resource_limit(self):
         budget = cavity_time_budget(300000, CavitySettings(), Limits(), 10 * MIB)
-        self.assertEqual(budget["effectiveSeconds"], 30)
+        self.assertEqual(budget["effectiveSeconds"], 300)
 
     def test_explicit_fixed_cap_and_custom_base_are_respected(self):
         fixed = cavity_time_budget(
-            12, CavitySettings(max_timeout_seconds=30), Limits(), 100 * MIB
+            12, CavitySettings(timeout_seconds=30), Limits(), 100 * MIB
         )
         self.assertEqual(fixed["effectiveSeconds"], 30)
         bounded = cavity_time_budget(
             12,
-            CavitySettings(timeout_seconds=10, max_timeout_seconds=50),
+            CavitySettings(timeout_seconds=50),
             Limits(),
             100 * MIB,
         )
@@ -67,10 +67,10 @@ class CavityBudgetTests(unittest.TestCase):
 
     def test_invalid_time_settings_and_metadata_cannot_bypass_cap(self):
         for kwargs in (
-            {"max_timeout_seconds": 301},
-            {"max_timeout_seconds": 29},
-            {"max_timeout_seconds": True},
-            {"max_timeout_seconds": float("inf")},
+            {"timeout_seconds": 0},
+            {"timeout_seconds": -1},
+            {"timeout_seconds": True},
+            {"timeout_seconds": float("inf")},
             {"timeout_seconds": 301},
         ):
             with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
@@ -82,7 +82,7 @@ class CavityBudgetTests(unittest.TestCase):
     def test_time_policy_is_in_settings_hash(self):
         self.assertNotEqual(
             cavity_settings_hash(CavitySettings()),
-            cavity_settings_hash(CavitySettings(max_timeout_seconds=30)),
+            cavity_settings_hash(CavitySettings(timeout_seconds=30)),
         )
 
     def _at_elapsed_50(
@@ -105,18 +105,18 @@ class CavityBudgetTests(unittest.TestCase):
             result = self._at_elapsed_50(mesh)
             self.assertEqual(result["state"], "MEASURED")
             self.assertEqual(result["hasEnclosedCavity"], expected)
-            self.assertEqual(result["timeBudget"]["effectiveSeconds"], 90)
+            self.assertEqual(result["timeBudget"]["effectiveSeconds"], 300)
             self.assertFalse(result["quoteReady"])
-            old = self._at_elapsed_50(mesh, CavitySettings(max_timeout_seconds=30))
+            old = self._at_elapsed_50(mesh, CavitySettings(timeout_seconds=30))
             self.assertEqual(old["reasonCode"], "CAVITY_TIMEOUT")
             self.assertIsNone(old["hasEnclosedCavity"])
 
-    def test_small_source_still_times_out_after_30(self):
+    def test_small_source_can_finish_after_30_seconds(self):
         result = self._at_elapsed_50(closed_box(), source_size_bytes=10 * MIB)
-        self.assertEqual(result["reasonCode"], "CAVITY_TIMEOUT")
-        self.assertEqual(result["state"], "NOT_RUN")
-        self.assertIsNone(result["hasEnclosedCavity"])
-        self.assertEqual(result["shells"], [])
+        self.assertEqual(result["state"], "MEASURED")
+        self.assertTrue(result["hasEnclosedCavity"])
+        self.assertEqual(result["timeBudget"]["effectiveSeconds"], 300)
+        self.assertFalse(result["quoteReady"])
 
     def test_new_large_deadline_expiry_clears_partial_results(self):
         with (
@@ -144,8 +144,8 @@ class CavityBudgetTests(unittest.TestCase):
             self.assertEqual(metadata["sourceSizeBytes"], len(before))
             result = inspect_cavity_file(path, "MM")
             self.assertTrue(result["hasEnclosedCavity"])
-            self.assertEqual(result["timeBudget"]["basis"], "SOURCE_BYTES")
-            self.assertEqual(result["timeBudget"]["sizeBytes"], len(before))
+            self.assertEqual(result["timeBudget"]["basis"], "FIXED_STAGE_LIMIT")
+            self.assertEqual(result["timeBudget"]["sourceSizeBytes"], len(before))
             self.assertEqual(result["sourceSha256"], hashlib.sha256(before).hexdigest())
             self.assertEqual(path.read_bytes(), before)
 

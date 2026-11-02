@@ -58,7 +58,7 @@ def run(case, fixed_timeout=False):
     expected_cavities = len(centers)
     limits = Limits()
     settings = (
-        CavitySettings(max_timeout_seconds=30.0) if fixed_timeout else CavitySettings()
+        CavitySettings(timeout_seconds=30.0) if fixed_timeout else CavitySettings()
     )
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / f"{case}.stl"
