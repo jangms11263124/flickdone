@@ -85,11 +85,17 @@ class IntegratedAnalysisTests(unittest.TestCase):
             self.run_mesh(trimesh.creation.box())
         self.assertEqual(diagnose.call_count, 1)
 
-    def test_inch_mm_output_keeps_full_precision_geometry(self):
+    def test_inch_mm_output_is_binary_stl_no_larger_than_source(self):
         def check(result, directory):
             output = directory / result["outputPath"]
+            self.assertEqual(result["outputPath"], "analysis-mm.stl")
+            self.assertEqual(output.stat().st_size, 84 + 50 * 12)
+            self.assertLessEqual(
+                output.stat().st_size, (directory / "source.stl").stat().st_size
+            )
             mesh, _ = load_geometry_file(output, "MM")
-            np.testing.assert_allclose(mesh.extents, [25.4, 25.4, 25.4], rtol=1e-12)
+            # Same float32 precision as a binary STL upload.
+            np.testing.assert_allclose(mesh.extents, [25.4, 25.4, 25.4], rtol=1e-7)
             self.assertEqual(result["measuredTarget"], "ORIGINAL")
             self.assertEqual(
                 result["measurementStatus"]["wallLocalMinMm"]["state"], "PROBED"
@@ -127,7 +133,7 @@ class IntegratedAnalysisTests(unittest.TestCase):
 
             def check(result, directory):
                 self.assertEqual(result["triangleCount"], 12)
-                self.assertEqual(result["previewPath"], "preview-mm.obj")
+                self.assertEqual(result["previewPath"], "preview-mm.stl")
                 self.assertTrue((directory / result["previewPath"]).is_file())
                 self.assertIsNone(result["outputPath"])
                 self.assertTrue(

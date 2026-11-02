@@ -24,6 +24,8 @@ def _write(mesh, path, budget):
     budget.remaining()
     info = write_output(mesh, path)
     budget.remaining()
+    # Binary STL stays within the upload limit for parser-accepted meshes; this
+    # guards repairs that add faces beyond the common face limit.
     if path.stat().st_size > Limits().max_file_bytes:
         raise MeasurementError("ARTIFACT_LIMIT_EXCEEDED")
     return info
@@ -36,10 +38,10 @@ def create_artifacts(mesh, inspection, metadata, directory, budget):
     if not directory.is_dir():
         raise MeasurementError("OUTPUT_WRITE_ERROR")
     if inspection["outputRequired"]:
-        output = directory / "analysis-mm.obj"
+        output = directory / "analysis-mm.stl"
         evidence["output"] = _write(mesh, output, budget)
     if metadata["sourceSizeBytes"] > PREVIEW_REQUIRED_BYTES:
-        preview = directory / "preview-mm.obj"
+        preview = directory / "preview-mm.stl"
         display = mesh
         if len(mesh.faces) > PREVIEW_FACES:
             import open3d as o3d

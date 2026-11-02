@@ -104,12 +104,12 @@
     "surfaceAreaMm2": 3870.9599999999996,
     "overhangRatio": 0.0
   },
-  "outputPath": "analysis-mm.obj",
+  "outputPath": "analysis-mm.stl",
   "previewPath": null,
   "analysisDiagnostics": {
     "sourceSha256": "44aa6d575ee8c22e8e9f3e0d1ae5ea3088cdab9a22355db9e257b4d62b5ba07e",
     "selectedMeshSha256": "57a07f1e0c8858853c73ecec0514167681996d942fcc987c075c12400c5707f9",
-    "internalSettingsHash": "cfad236072e4d6cf9ae7df9103996ffa150de1acd7a714b968f4f4137587d0d9",
+    "internalSettingsHash": "8096bb356b0d75fac8a97b10956863ed1cd61cbfe6e9c105f37f956d861d4e71",
     "internalSettings": {
       "versions": {
         "inspection": "inspection-0.4.1",
@@ -122,7 +122,7 @@
         "self_intersection_max_triangles": 2097150,
         "self_intersection_backend": "spatial",
         "intersection_leaf_size": 48,
-        "intersection_timeout_seconds": 119.92800727300005,
+        "intersection_timeout_seconds": 119.99790662500163,
         "intersection_max_tree_nodes": 262143,
         "intersection_max_node_pairs": 5000000,
         "intersection_max_leaf_blocks": 600000,
@@ -157,27 +157,27 @@
       "cavity": {
         "max_triangles": 2097150,
         "max_shells": 64,
-        "timeout_seconds": 117.01388989199995,
+        "timeout_seconds": 118.69754862099944,
         "clearance_mm": 1e-5,
         "winding_tolerance": 1e-5,
         "triangle_batch_size": 4096
       }
     },
     "seconds": {
-      "load": 0.07185832100003609,
-      "inspection": 2.87033256899997,
-      "p01": 0.021870347000003676,
-      "localWall": 0.0017391669999824444,
-      "feature": 0.019930626000018492,
-      "cavity": 0.004258317999983774,
-      "artifacts": 0.033442525999930695
+      "load": 0.0018293160028406419,
+      "inspection": 1.2826812759994937,
+      "p01": 0.005909925999731058,
+      "localWall": 0.00099191399931442,
+      "feature": 0.01057324800058268,
+      "cavity": 0.0015861690008023288,
+      "artifacts": 0.017454611999710323
     },
     "artifacts": {
       "output": {
-        "fileName": "analysis-mm.obj",
-        "format": "OBJ",
+        "fileName": "analysis-mm.stl",
+        "format": "STL",
         "unit": "MM",
-        "sha256": "fa8ca2f44703a48aa166bab11dbc48c90192ea9d9bef9cef46e8bb05ffa82db9"
+        "sha256": "7513bf6f60367498ec44de09463a51b06e2ad2cb70cd78a77a8ad51bea734007"
       }
     },
     "p01State": "MEASURED",

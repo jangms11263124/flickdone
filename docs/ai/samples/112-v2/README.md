@@ -4,7 +4,7 @@
 
 - `source-inch.stl`: **INCH로 입력**해야 한다. 파일 자체에서 단위를 추측하지 않는다.
 - `result.json`: 실제 분석 반환값. strict v2 워커 검사에 통과했다. 입력을 mm로 정규화한 bbox는 25.4 × 25.4 × 25.4mm다.
-- `analysis-mm.obj`: `result.json`의 outputPath에 대응하는 실제 mm 출력 파일이다. 손실 단순화한 미리보기가 아니다.
+- `analysis-mm.stl`: `result.json`의 outputPath에 대응하는 실제 mm 출력 파일(binary STL)이다. 손실 단순화한 미리보기가 아니다.
 - `manifest.json`: 통합 버전 `0.2.0`, settings·BE settingsHash·입출력 SHA-256을 기록했다. 실행별 내부 해시는 BE 설정 해시와 다르다.
 
 실제 의존성 설치와 `PYTHONPATH` 설정은 [112 안내](../../112-worker-integration.md)를 따른다. 저장소 루트에서 형식 검증만 재현하려면 다음을 사용한다.

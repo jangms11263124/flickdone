@@ -404,7 +404,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 
 ### `GET /files/{fileId}/download-url` — 뷰어·확인용 다운로드 URL
 
-3D 뷰어·사양서 확인용 서명 GET URL(5분, 불변 키). 고객은 자기 파일, 운영자·관리자는 모든 파일. `?purpose=PREVIEW`면 가장 최근 성공 결과에 미리보기 메시가 있을 때 그 키, 없으면 원본(`purpose`에 다른 값은 `400`). 응답 헤더를 형식별 `Content-Type`(미리보기 메시는 형식이 정해질 때까지 `application/octet-stream`)과 `Content-Disposition: attachment`(원본 이름, 글자 방향 제어 문자 제거, 이름이 정리됐으면 `fileId.확장자`)로 지정한다 → 올린 파일이 저장소 도메인에서 웹 페이지로 열리지 않는다.
+3D 뷰어·사양서 확인용 서명 GET URL(5분, 불변 키). 고객은 자기 파일, 운영자·관리자는 모든 파일. `?purpose=PREVIEW`면 가장 최근 성공 결과에 미리보기 메시가 있을 때 그 키, 없으면 원본(`purpose`에 다른 값은 `400`). 응답 헤더를 형식별 `Content-Type`(미리보기 메시는 binary STL이며 `application/octet-stream`)과 `Content-Disposition: attachment`(원본 이름, 글자 방향 제어 문자 제거, 이름이 정리됐으면 `fileId.확장자`)로 지정한다 → 올린 파일이 저장소 도메인에서 웹 페이지로 열리지 않는다.
 
 ```json
 200 OK
@@ -1049,7 +1049,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 
 - 직원(O A)과 `PRODUCTION_READ` 범위의 MES만. 고객은 자기 주문이어도 `403`. MES는 한 번도 제작 대기가 되지 않은 주문을 `404`로 본다(MES 조회 범위)
 - 판정 순서: 인증·권한 → 주문·품목(`404`) → 주문 상태(`409 ORDER_NOT_IN_PRODUCTION`) → 파일(`410`·`409 UNIT_CONVERSION_REQUIRED`)
-- 응답 헤더는 `Content-Disposition: attachment`이고 내려받는 이름은 품목 번호(`ORD-261020-0003-01.stl`)다 → MES에 고객 파일 이름을 주지 않는다. `Content-Type`은 원본이면 형식별 값, mm 출력용 파일이면 형식이 정해질 때까지 `application/octet-stream`(확장자는 저장 키를 따름)
+- 응답 헤더는 `Content-Disposition: attachment`이고 내려받는 이름은 품목 번호(`ORD-261020-0003-01.stl`)다 → MES에 고객 파일 이름을 주지 않는다. `Content-Type`은 원본이면 형식별 값, mm 출력용 파일이면 binary STL이며 `application/octet-stream`(확장자는 저장 키를 따름)
 
 **에러**: `403 FORBIDDEN` · `404 NOT_FOUND` · `409 ORDER_NOT_IN_PRODUCTION` · `409 UNIT_CONVERSION_REQUIRED` (단위가 `INCH`인데 mm 출력용 파일 없음) · `410 FILE_DELETED` (원본 삭제. 출력용 파일이 남아 있어도) · `503 STORAGE_UNAVAILABLE`
 
