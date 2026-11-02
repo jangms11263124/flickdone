@@ -4,6 +4,7 @@ from dataclasses import asdict
 import time
 
 from .cavity_containment import check_cavity_deadline
+from .cavity_budget import cavity_time_budget
 from .cavity_settings import (
     CAVITY_METHOD,
     CAVITY_VERSION,
@@ -21,7 +22,14 @@ from .measurement import (
 from .mesh_diagnostics import diagnose_mesh, mesh_problem_codes
 
 
-def inspect_cavity_geometry(geometry, unit, settings=CavitySettings(), limits=Limits()):
+def inspect_cavity_geometry(
+    geometry,
+    unit,
+    settings=CavitySettings(),
+    limits=Limits(),
+    *,
+    source_size_bytes=None,
+):
     start = time.monotonic()
     result = {
         "schemaVersion": "mesh-cavity-inspection-v1",
@@ -38,6 +46,7 @@ def inspect_cavity_geometry(geometry, unit, settings=CavitySettings(), limits=Li
         "shells": [],
         "containmentEvidence": [],
         "diagnostics": None,
+        "timeBudget": None,
         "quoteReady": False,
         "drainageManufacturabilityVerified": False,
     }
@@ -45,7 +54,11 @@ def inspect_cavity_geometry(geometry, unit, settings=CavitySettings(), limits=Li
         mesh, _ = normalize_geometry_mm(geometry, unit, limits)
         if len(mesh.faces) > settings.max_triangles:
             raise MeasurementError("CAVITY_TRIANGLE_LIMIT_EXCEEDED")
-        deadline = start + settings.timeout_seconds
+        budget = cavity_time_budget(
+            len(mesh.faces), settings, limits, source_size_bytes
+        )
+        result["timeBudget"] = budget
+        deadline = start + budget["effectiveSeconds"]
         diagnostics = diagnose_mesh(mesh, InspectionSettings(repair=False))
         result["diagnostics"] = diagnostics
         check_cavity_deadline(deadline)
@@ -79,6 +92,8 @@ def inspect_cavity_geometry(geometry, unit, settings=CavitySettings(), limits=Li
 
 def inspect_cavity_file(path, unit, settings=CavitySettings(), limits=Limits()):
     geometry, metadata = load_geometry_file(path, unit, limits)
-    result = inspect_cavity_geometry(geometry, unit, settings, limits)
+    result = inspect_cavity_geometry(
+        geometry, unit, settings, limits, source_size_bytes=metadata["sourceSizeBytes"]
+    )
     result["sourceSha256"] = metadata["sourceSha256"]
     return result
