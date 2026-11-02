@@ -30,7 +30,7 @@ class FeatureTests(unittest.TestCase):
             (0.3, "BOUNDARY_REVIEW"),
             (0.301, "INCOMPLETE"),
         ):
-            result = inspect_feature_geometry(pin(diameter), "MM")
+            result = inspect_feature_geometry(pin(diameter / np.cos(np.pi / 12)), "MM")
             self.assertEqual(
                 preview_feature_rule(
                     result["minimumObservedFeatureMm"], 0.00002, policy
@@ -58,7 +58,9 @@ class FeatureTests(unittest.TestCase):
                 result = inspect_feature_geometry(pin(diameter), "MM")
                 self.assertEqual(result["observationState"], "OBSERVED")
                 self.assertAlmostEqual(
-                    result["minimumObservedFeatureMm"], diameter, places=10
+                    result["minimumObservedFeatureMm"],
+                    diameter * np.cos(np.pi / 12),
+                    places=10,
                 )
                 self.assertIsNone(result["minFeatureMm"])
                 self.assertFalse(result["quoteReady"])
@@ -82,14 +84,18 @@ class FeatureTests(unittest.TestCase):
         for target in (mesh, mesh.subdivide(), mesh.subdivide().subdivide()):
             result = inspect_feature_geometry(target, "MM")
             self.assertEqual(result["observationState"], "OBSERVED")
-            self.assertAlmostEqual(result["minimumObservedFeatureMm"], 0.3, places=8)
+            self.assertAlmostEqual(
+                result["minimumObservedFeatureMm"], 0.3 * np.cos(np.pi / 12), places=8
+            )
 
     def test_facet_resolution(self):
         for sections in (6, 12, 24, 48):
             with self.subTest(sections=sections):
                 result = inspect_feature_geometry(pin(0.2, sections), "MM")
                 self.assertAlmostEqual(
-                    result["minimumObservedFeatureMm"], 0.2, places=10
+                    result["minimumObservedFeatureMm"],
+                    0.2 * np.cos(np.pi / sections),
+                    places=10,
                 )
 
     def test_no_supported_cap_is_not_absence(self):
@@ -154,7 +160,9 @@ class FeatureTests(unittest.TestCase):
             pin(0.3 / 25.4).export(path)
             before = hashlib.sha256(path.read_bytes()).hexdigest()
             result = inspect_feature_file(path, "INCH")
-            self.assertAlmostEqual(result["minimumObservedFeatureMm"], 0.3, places=6)
+            self.assertAlmostEqual(
+                result["minimumObservedFeatureMm"], 0.3 * np.cos(np.pi / 12), places=6
+            )
             self.assertEqual(result["sourceSha256"], before)
             self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(), before)
 

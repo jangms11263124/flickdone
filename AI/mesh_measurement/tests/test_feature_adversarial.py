@@ -4,6 +4,8 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 import trimesh
@@ -32,8 +34,15 @@ class FeatureAdversarialTests(unittest.TestCase):
 
     def test_real_soft_deadline_and_face_limit_clear_results(self):
         mesh = compound_prisms()
+        with patch(
+            "mesh_measurement.feature_caps.time",
+            SimpleNamespace(monotonic=lambda: float("inf")),
+        ):
+            result = inspect_feature_geometry(mesh, "MM")
+        self.assertEqual(result["reasonCode"], "FEATURE_TIMEOUT")
+        self.assertEqual(result["observations"], [])
+        self.assert_incomplete(result)
         for settings, reason in (
-            (FeatureSettings(timeout_seconds=1e-9), "FEATURE_TIMEOUT"),
             (FeatureSettings(max_triangles=1), "FEATURE_TRIANGLE_LIMIT_EXCEEDED"),
         ):
             result = inspect_feature_geometry(mesh, "MM", settings)

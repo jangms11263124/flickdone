@@ -63,6 +63,12 @@ def evaluate(dataset):
     return {
         "suite": "110-official-attached-observations-v2",
         "analyzerVersion": FEATURE_VERSION,
+        "measurementDefinition": "CONVEX_MIN_CALIPER_WIDTH",
+        "referenceComparisonNote": (
+            "Dataset design values are preserved verbatim. A faceted pin's design "
+            "circumdiameter is not its minimum caliper width; absoluteDifferenceMm "
+            "is a raw reference difference, not an accuracy or DFM pass metric."
+        ),
         "metadataSha256": hashlib.sha256(metadata.read_bytes()).hexdigest(),
         "planned": len(rows),
         "executed": len(results),

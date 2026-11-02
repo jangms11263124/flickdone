@@ -22,8 +22,17 @@ from .mesh_diagnostics import diagnose_mesh, mesh_problem_codes
 
 
 def inspect_feature_geometry(
-    geometry, unit, settings=FeatureSettings(), limits=Limits()
+    geometry,
+    unit,
+    settings=FeatureSettings(),
+    limits=Limits(),
+    *,
+    measured_target="ORIGINAL",
 ):
+    # The caller selects the same normalized source/repair artifact as the other
+    # measurements. This module never repairs or substitutes geometry itself.
+    if measured_target not in ("ORIGINAL", "REPAIRED"):
+        raise MeasurementError("INVALID_MEASURED_TARGET")
     start = time.monotonic()
     result = {
         "schemaVersion": "mesh-feature-observations-v2",
@@ -32,7 +41,7 @@ def inspect_feature_geometry(
         "settingsHash": feature_settings_hash(settings, limits),
         "settings": asdict(settings),
         "inputUnit": unit,
-        "measuredTarget": "ORIGINAL",
+        "measuredTarget": measured_target,
         "quoteReady": False,
         "globalFeatureCoverageVerified": False,
         "minFeatureMm": None,
@@ -115,8 +124,17 @@ def inspect_feature_geometry(
     return result
 
 
-def inspect_feature_file(path, unit, settings=FeatureSettings(), limits=Limits()):
+def inspect_feature_file(
+    path,
+    unit,
+    settings=FeatureSettings(),
+    limits=Limits(),
+    *,
+    measured_target="ORIGINAL",
+):
     geometry, metadata = load_geometry_file(path, unit, limits)
-    result = inspect_feature_geometry(geometry, unit, settings, limits)
+    result = inspect_feature_geometry(
+        geometry, unit, settings, limits, measured_target=measured_target
+    )
     result["sourceSha256"] = metadata["sourceSha256"]
     return result

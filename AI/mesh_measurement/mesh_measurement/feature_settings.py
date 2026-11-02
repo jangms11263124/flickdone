@@ -5,12 +5,14 @@ import hashlib
 import json
 import math
 
+import trimesh
+
 from .inspection_settings import INSPECTOR_VERSION
 from .measurement import Limits
 from .feature_absence import PROFILE_ID
 
-FEATURE_VERSION = "feature-0.2.1"
-FEATURE_METHOD = "convex-cap-prismatic-root-v2-provisional"
+FEATURE_VERSION = "feature-0.2.2"
+FEATURE_METHOD = "convex-cap-caliper-prismatic-root-v3-provisional"
 
 
 @dataclass(frozen=True)
@@ -50,10 +52,9 @@ def feature_settings_hash(settings, limits=Limits()):
         "analyzerVersion": FEATURE_VERSION,
         "method": FEATURE_METHOD,
         "inspectionVersion": INSPECTOR_VERSION,
-        "trimeshVersion": "5.2.0",
+        "trimeshVersion": trimesh.__version__,
         "absenceCandidateProfileId": PROFILE_ID,
-        "regularMeasurement": "REGULAR_CIRCUMDIAMETER",
-        "otherConvexMeasurement": "CONVEX_MIN_CALIPER_WIDTH",
+        "measurementDefinition": "CONVEX_MIN_CALIPER_WIDTH",
         "settings": asdict(settings),
         "limits": asdict(limits),
     }

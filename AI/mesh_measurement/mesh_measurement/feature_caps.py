@@ -106,25 +106,16 @@ def observe_caps(mesh, settings, deadline):
     check_deadline(deadline)
     for facet, normal in zip(facets, normals):
         check_deadline(deadline)
+        cap = convex_cap(mesh, facet, normal, settings)
+        if cap is None:
+            continue
+        boundary, center = cap["boundary"], cap["center"]
         regular = _regular_cap(mesh, facet, normal, settings)
         if regular is not None:
-            boundary, center, radius, side_count = regular
-            cap = {
-                "boundary": boundary,
-                "center": center,
-                "sizeMm": 2 * radius,
-                "sideCount": side_count,
-                "profileType": "REGULAR_POLYGON",
-                "measurementDefinition": "REGULAR_CIRCUMDIAMETER",
-                "diameterMm": 2 * radius,
-                "acrossFlatsMm": 2 * radius * float(np.cos(np.pi / side_count)),
-                "widthDirection": None,
-            }
-        else:
-            cap = convex_cap(mesh, facet, normal, settings)
-            if cap is None:
-                continue
-            boundary, center = cap["boundary"], cap["center"]
+            _, _, radius, _ = regular
+            # Circumdiameter is diagnostic only. The measured width never depends
+            # on whether a polygon looks circular or on its number of corners.
+            cap.update(profileType="REGULAR_POLYGON", diameterMm=2 * radius)
         sides = _side_evidence(
             mesh, facet, boundary, center, normal, adjacency, settings
         )
