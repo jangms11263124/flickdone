@@ -13,7 +13,11 @@ import { useCurrentNavSection } from '@/components/layout/nav-section-store';
 import { setAccessToken } from '@/lib/api';
 import { apiError, fakeBackend, json } from '@/lib/api/test-backend';
 import type { QuoteSheet as Quote } from '../api/quote-sheet-api';
-import { quoteSheetFixture, sheetItem } from '../utils/test-quote-sheet';
+import {
+  dfmCheck,
+  quoteSheetFixture,
+  sheetItem,
+} from '../utils/test-quote-sheet';
 import { QuoteReview } from './quote-review';
 import { QuoteSheet } from './quote-sheet';
 
@@ -360,6 +364,35 @@ describe('QuoteSheet (05 · 06 단계 표시 · 헤더 메뉴)', () => {
       ['예상 납기', '2026-11-06 (6영업일)'],
       ['희망 납기', '2026-11-20'],
     ]);
+  });
+
+  it('05 경고 개수는 견적 금액 상자에만: 검사 제목 옆 판정 배지와 PDF 버튼은 없다 (docs/screens.md 5장 4 · 15번)', async () => {
+    setAccessToken('token');
+    fakeBackend({
+      'GET /api/v1/quotes/Q-1': () =>
+        json(
+          200,
+          quoteSheetFixture({
+            items: [sheetItem(1, [dfmCheck({ ruleCode: 'OVERHANG' })])],
+          }),
+        ),
+    });
+    render(<QuoteSheet />);
+
+    const checks = await screen.findByRole('region', {
+      name: '제작 가능 여부 검사',
+    });
+    // 규칙 줄의 경고 하나만 있고, 제목 옆에 판정 배지를 되풀이하지 않는다
+    expect(checks.querySelectorAll('[data-slot=badge]')).toHaveLength(1);
+    expect(
+      within(
+        screen.getByRole('complementary', { name: '견적 금액' }),
+      ).getByText('확인할 경고 1개'),
+    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /PDF/ })).toBeNull();
+    expect(
+      screen.getByRole('button', { name: '조건 바꾸기 · 준비 중' }),
+    ).toBeTruthy();
   });
 
   it('REJECTED 견적은 흐름이 끝나 단계 표시 없이 반려 안내를 보여 준다', async () => {

@@ -73,33 +73,39 @@
   - 오류가 나도 사용자가 입력한 값은 지우지 않는다. `disabled`·`readOnly`는 입력에 그대로 준다.
   - 오류 문구는 입력에 연결돼 읽히고 바로 소리 내 알리지는 않는다(`role="alert"` 없음). 제출할 때 첫 오류 입력으로 포커스를 옮긴다.
   - 선택 상자는 휴대폰 기본 선택 화면이 열리는 `NativeSelect`·`NativeSelectOption`을 쓴다.
-- **Badge**: `tone`은 `neutral`(기본)·`success`·`info`·`warning`·`danger`·`lavender`. 상태는 색만으로 구분하지 않고 항상 문구로 쓴다(예: `PASS · 제작 가능`).
+- **Badge**: `tone`은 `neutral`(기본)·`success`·`info`·`warning`·`danger`·`lavender`·`plain`·`muted`. 상태는 색만으로 구분하지 않고 항상 문구로 쓴다(예: `PASS · 제작 가능`).
   - `success`·`warning`·`danger`에는 아이콘이 기본으로 붙는다. `icon`으로 바꾸거나 `icon={null}`로 뺀다.
   - `lavender`는 `AI 제안` 배지에만 쓴다.
-- **상태 배지**(`src/components/status/`): 견적·주문·결제·DFM 상태값은 문구를 직접 만들지 말고 아래 배지를 쓴다. 문구는 와이어프레임 v1.0, 톤은 완료 `success` · 검토·대기 `warning`(시계 아이콘) · 반려·실패 `danger`, 나머지 `neutral`.
+  - `plain`(진행 중)·`muted`(끝난 것)는 배경 없이 글자만 보인다(글자 크기는 다른 배지와 같다). 고객 화면 상태에 쓴다(`docs/screens.md` 5장 27번).
+- **상태 배지**(`src/components/status/`): 견적·주문·결제·DFM 상태값은 문구를 직접 만들지 말고 아래 배지를 쓴다. 문구는 와이어프레임 v1.0이고, 톤은 화면마다 다르다(`docs/screens.md` 5장 27번).
 
-      <QuoteStatusBadge status={quote.status} />                   // 견적 도착
-      <OrderStatusBadge status={order.status} />                   // 제작 중
-      <PaymentStatusBadge
-        status={order.paymentStatus}
-        orderStatus={order.status}                                 // 취소·반려 주문의 UNPAID → 결제 없음
-        remakePending={order.remakeCharge.pending}                 // 상세에만 있음. true면 추가 결제 대기
-      />
-      <DfmBadge verdict={item.dfm.verdict} warnCount={warnCount} /> // 고객: 제작 가능 · 경고 3 · 제작 어려움
-      <DfmCheckBadge verdict={check.verdict} />                    // 규칙 하나: 통과 · 경고 · 제작 어려움
-      <OrderStatusBadge status={order.status} audience="operator" /> // 운영자(09 · 10 등): PRINTING
+  ```
+  <QuoteStatusBadge status={quote.status} />                       // 견적 도착
+  <OrderStatusBadge status={order.status} />                       // 제작 중
+  <PaymentStatusBadge
+    status={order.paymentStatus}
+    orderStatus={order.status}                                     // 취소·반려 주문의 UNPAID → 결제 없음
+    remakePending={order.remakeCharge.pending}                     // 상세에만 있음. true면 추가 결제 대기
+  />
+  <DfmBadge verdict={item.dfm.verdict} warnCount={warnCount} />    // 고객: 제작 가능 · 경고 3개 · 제작 어려움
+  <DfmCheckBadge verdict={check.verdict} />                        // 규칙 하나: 통과 · 경고 · 제작 어려움
+  <OrderStatusBadge status={order.status} audience="operator" />   // 운영자(09 · 10 등): PRINTING
+  <OrderProgressStatus status={order.status} paymentStatus={order.paymentStatus} /> // 고객 목록(08): 주문 상태 + 결제 한 칸
+  ```
 
-  | 구분 | 상태값 → 문구 |
-  |---|---|
-  | 견적 | `DRAFT` 작성 중 · `IN_REVIEW` 검토 중(warning) · `QUOTED` 견적 도착(info) · `ACCEPTED` 주문됨(success) · `REJECTED` 반려(danger) · `EXPIRED` 만료 |
-  | 주문 | `RECEIVED` 접수 · `REVIEWING` 결제 · 파일 확인(warning) · `QUEUED` 제작 대기 · `PRINTING` 제작 중(info) · `COMPLETED` 제작 완료(success) · `SHIPPED` 출고(success) · `CANCELLED` 취소 · `REJECTED` 반려(danger) |
-  | 결제 | `UNPAID` 결제 미확인(warning) · `PAID` 결제 완료(success) · `REFUND_REQUESTED` 환불 대기(warning) · `REFUNDED` 환불 완료. 주문이 `CANCELLED`·`REJECTED`인 `UNPAID`는 결제 없음, `remakeCharge.pending`인 `PAID`는 추가 결제 대기(warning) |
-  | DFM | `PASS` 제작 가능 · `WARN` 경고 n · `FAIL` 제작 어려움 · `null` 운영자 확인 |
-
-  - 운영자 화면은 `audience="operator"`를 넘긴다. 견적·주문·결제·DFM 모두 상태 코드 그대로(`IN_REVIEW`, `PAID`, `WARN 3` 등) 보이고 톤·아이콘은 고객과 같다. DFM `null`만 `미판정` (`docs/screens.md` 5장 4번).
+  | 구분 | 상태값 → 고객 문구(고객 톤 / 운영자 톤)                                                                                                                                                                                                                                                   |
+  | ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | 견적 | `DRAFT` 작성 중(plain / neutral) · `IN_REVIEW` 검토 중(plain / warning) · `QUOTED` 견적 도착(plain / info) · `ACCEPTED` 주문됨(muted / success) · `REJECTED` 반려(danger) · `EXPIRED` 만료(muted / neutral)                                                                               |
+  | 주문 | `RECEIVED` 접수(plain / neutral) · `REVIEWING` 확인 중(plain / warning) · `QUEUED` 제작 대기(plain / neutral) · `PRINTING` 제작 중(plain / info) · `COMPLETED` 제작 완료(plain / success) · `SHIPPED` 출고(muted / success) · `CANCELLED` 취소(muted / neutral) · `REJECTED` 반려(danger) |
+  | 결제 | `UNPAID` 결제 대기(warning) · `PAID` 결제 완료(muted / success) · `REFUND_REQUESTED` 환불 대기(plain / warning) · `REFUNDED` 환불 완료(muted / neutral). 주문이 `CANCELLED`·`REJECTED`인 `UNPAID`는 결제 없음(muted / neutral), `remakeCharge.pending`인 `PAID`는 추가 결제 대기(warning) |
+  | DFM  | `PASS` 제작 가능(plain / success) · `WARN` 경고 n개(warning, 운영자 `WARN n`) · `FAIL` 제작 어려움(danger) · `null` 운영자 확인(plain / neutral)                                                                                                                                          |
+  - 고객 화면(기본): 배경 없이 글자만. 진행 중 `plain`, 끝난 것 `muted`, 고객이 할 일 · 곧 끝남만 노랑 `warning`, 문제만 빨강 `danger`. 아이콘 없음.
+  - 운영자 화면은 `audience="operator"`를 넘긴다. 견적·주문·결제·DFM 모두 상태 코드 그대로(`IN_REVIEW`, `PAID`, `WARN 3` 등) 보이고, 톤은 완료 `success` · 검토·대기 `warning`(시계 아이콘) · 반려·실패 `danger`, 나머지 `neutral`. DFM `null`만 `미판정` (`docs/screens.md` 5장 4번).
   - `warnCount`는 그 품목 `dfm.checks` 중 `verdict`가 `WARN`인 규칙 수다. `verdict`가 `null`이면 자동으로 판정하지 못해 운영자에게 넘어간 품목이다(와이어프레임 14 '가격을 못 낸 품목').
   - 목록(`GET /orders`)에는 `remakeCharge`가 없어 `remakePending`을 생략한다.
+  - 고객 목록처럼 주문 상태와 결제를 한 칸에 보일 때는 `OrderProgressStatus`를 쓴다. 결제 전 진행 중 주문은 결제 대기(노랑), 취소 · 반려는 환불이 있으면 `반려 · 환불 대기`처럼 한 줄로 붙인다.
   - 배지 없이 문구만 필요하면(필터 선택지 등) `status-display.ts`의 `quoteStatusDisplay(status).label`처럼 쓴다.
+
 - **금액·수량**: 금액은 `<Money amount={summary.totalWithVat} />`(`1,821,160원`), 수량은 `<Quantity value={10} />`(`10개`). 숫자 폭이 고정(`tabular-nums`)돼 표에서 자리가 맞는다. 문자열이 필요하면 `@/lib/format`의 `formatMoney`·`formatQuantity`를 쓰고, `₩`·`KRW`는 붙이지 않는다.
 - **줄바꿈·Sentences**: 한국어는 낱말(띄어쓰기) 단위로만 줄을 바꾸도록 `globals.css`의 `body`에 두었으니 `break-keep`을 따로 붙이지 않는다. 두 문장 이상인 안내·오류는 `<Sentences text={message} />`로 문장마다 줄을 바꾼다(`docs/screens.md` 2장).
   - `<span className="min-w-0">` 하나로 감싸 그려서 아이콘 옆(flex) 칸에 그대로 넣어도 문장이 옆으로 늘어서지 않고, 긴 파일 이름도 칸 안에서 끊긴다.
@@ -168,6 +174,7 @@
   - 요청 중에는 `onOpenChange`에서 닫기를 막고(위 예시) 버튼에 `loading`을 준다. 실패하면 닫지 않고 오류를 보여 준다(입력값 유지).
   - 휴대폰에서는 좌우 16px 여백을 두고, 화면보다 길면 `DialogBody`만 스크롤된다. 05-2처럼 카드를 여러 열로 보여 줄 때는 `<DialogContent size="wide">`.
   - 하단에 금액 같은 요약을 함께 둘 때는 `DialogFooter` 첫 요소로 넣고 `mr-auto`를 줘 왼쪽에 둔다. 본문과 하단 사이 구분선은 `<DialogFooter divider>`(05-2처럼 본문 여백 안쪽에만 긋고 위아래를 16px씩 띄운다). `className="border-t"`로 직접 긋지 않는다.
+- **Pagination**: 목록 아래 페이지 이동. `<Pagination page={page} size={data.size} total={data.total} hrefFor={(n) => …} />`처럼 그 페이지의 주소를 만들어 준다. 링크라서 페이지가 주소에 남아 뒤로 가기 · 새로고침해도 같은 페이지가 보이고, 한 페이지뿐이면 그리지 않는다.
 
 ## API 요청·로그인 상태
 

@@ -24,7 +24,11 @@ import {
   orderBlockedReason,
   revisionLabel,
 } from '../utils/quote-sheet';
-import { decodeQuoteNo } from '../utils/quote-route';
+import {
+  decodeQuoteNo,
+  quoteEditPath,
+  quoteOrderPath,
+} from '../utils/quote-route';
 import { QuoteItemDetail } from './quote-item-detail';
 import { QuoteItemList } from './quote-item-list';
 import { QuoteLoadError } from './quote-load-error';
@@ -81,7 +85,7 @@ function QuoteSheetBody({
   reload: () => void;
 }) {
   const router = useRouter();
-  const editPath = `/quotes/${encodeURIComponent(quoteNo)}/edit`;
+  const editPath = quoteEditPath(quoteNo);
   const isDraft = state.status === 'draft';
 
   useEffect(() => {
@@ -202,7 +206,7 @@ function QuoteSheetContent({
 
 /**
  * 아래에 붙는 주문 영역 (02 제작 조건과 같은 sticky footer).
- * PDF(P1)는 준비 중, 조건 바꾸기(05-2)는 별도 작업이라 준비 중. 주문하기는 05-3으로 간다
+ * 조건 바꾸기(05-2)는 별도 작업이라 준비 중. PDF(P1)는 버튼을 두지 않는다(docs/screens.md 5장 15번). 주문하기는 05-3으로 간다
  */
 function QuoteSheetActions({
   quote,
@@ -213,7 +217,7 @@ function QuoteSheetActions({
 }) {
   const guest = useSessionStore((state) => state.status === 'guest');
   const blocked = orderBlockedReason(quote, expired);
-  const orderPath = `/quotes/${encodeURIComponent(quote.quoteNo)}/order`;
+  const orderPath = quoteOrderPath(quote.quoteNo);
   // 만료 안내는 위 배너에 있으니 여기서 되풀이하지 않는다.
   // 비회원은 주문 확정(05-3)에서 로그인한다. 뒤 문장은 와이어프레임 v1.0 05 아래 문구 그대로
   const note = expired
@@ -234,7 +238,6 @@ function QuoteSheetActions({
         </p>
       )}
       <div className="flex flex-wrap gap-2 max-md:[&>*]:flex-1 lg:ml-auto">
-        <Button disabled>PDF · 준비 중</Button>
         <Button disabled>조건 바꾸기 · 준비 중</Button>
         {expired ? (
           <Link
