@@ -401,6 +401,48 @@ describeIfDb('파일·비회원 정리 작업 (e2e)', () => {
       expect(await purge()).toBe(1);
     });
 
+    it('10: 계속 실패하는 파일이 한 회차 100개를 넘어도 뒤 파일은 다음 회차에 지우고, 한 바퀴 돈 뒤 실패 파일을 다시 본다', async () => {
+      const stuck = Array.from({ length: 101 }, () => uuidv7());
+      await harness.db.insert(s.uploadedFiles).values(
+        stuck.map((id, index) => ({
+          id,
+          publicId: `fil_stuck${index}`,
+          ownerId: member.user.id,
+          kind: 'MODEL' as const,
+          format: 'STL' as const,
+          unit: 'MM' as const,
+          uploadKey: `uploads/stuck${index}`,
+          storageKey: `files/${id}`,
+          // 앞 번호가 먼저 삭제됨 → 같은 시각이 없어 뽑는 순서가 정해진다
+          deletedAt: new Date(Date.now() - 200_000 + index),
+        })),
+      );
+      const next = await file(
+        { ownerId: member.user.id },
+        { deletedAt: new Date(Date.now() - 60_000) },
+      );
+      jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+      const deletes = jest
+        .spyOn(storage, 'delete')
+        .mockImplementation((key) =>
+          key === `files/${next}`
+            ? Promise.resolve()
+            : Promise.reject(new Error('Access Denied')),
+        );
+
+      try {
+        expect(await purge()).toBe(0);
+        expect(await purge()).toBe(1);
+        expect((await fileRow(next)).purgedAt).not.toBeNull();
+        // 끝까지 봤으니 실패 파일을 처음부터 다시 본다
+        deletes.mockClear();
+        expect(await purge()).toBe(0);
+        expect(deletes).toHaveBeenCalledWith(`files/${stuck[0]}`);
+      } finally {
+        jest.restoreAllMocks();
+      }
+    });
+
     it('13: 저장소 설정이 없으면 아무것도 하지 않는다', async () => {
       const id = await file(
         { ownerId: member.user.id },
