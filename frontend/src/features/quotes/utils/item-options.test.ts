@@ -34,6 +34,7 @@ const quote: DraftQuote = {
       layerHeightMm: 0.05,
     },
   })),
+  interpretation: null,
 };
 
 describe('patchForMaterial', () => {

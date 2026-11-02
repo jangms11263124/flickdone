@@ -511,7 +511,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
   - 올린 지 24시간이 지나도록 견적에 붙지 않은 사양서는 정리 작업이 삭제한다 → 그 뒤 붙이면 `410 FILE_DELETED`. 사양서는 견적을 만들기 직전에 올린다
 - 상한: 진행 중 `DRAFT` 회원 50, 비회원 20. 하루 생성 한도([호출 제한](#호출-제한))
 
-**응답 `201`**: 접수용 형식 — `quoteNo`·`status`·`requestText`·`customerNote`·`requestedDueDate`·`needsReview`·`baseVersion`·`items[{ itemNo, file: { fileId, name }, options: { materialCode, quantity, finishCodes, layerHeightMm } }]`. `GET /quotes/{quoteNo}`의 확정 전 형식, `PATCH /quotes/{quoteNo}`·품목 옵션 수정 응답과 같다. `baseVersion`은 견적 수정 시각 + 품목 목록의 sha256 해시로, AI 해석이 어느 판을 기준으로 했는지 비교하는 데 쓴다(`interpret`의 `stale`).
+**응답 `201`**: 접수용 형식 — `quoteNo`·`status`·`requestText`·`customerNote`·`requestedDueDate`·`needsReview`·`baseVersion`·`items[{ itemNo, file: { fileId, name }, options: { materialCode, quantity, finishCodes, layerHeightMm } }]`·`interpretation`(마지막 AI 해석 회차 상태, [`interpret`](#post-quotesquotenointerpret--사양서답변-ai-해석) 참고. 해석 전이면 `null`). `GET /quotes/{quoteNo}`의 확정 전 형식, `PATCH /quotes/{quoteNo}`·품목 옵션 수정 응답과 같다. `baseVersion`은 견적 수정 시각 + 품목 목록의 sha256 해시로, AI 해석이 어느 판을 기준으로 했는지 비교하는 데 쓴다(`interpret`의 `stale`).
 
 **에러**: `400 VALIDATION_FAILED` (품목 파일이 사양서, `specFileId`가 조건에 맞지 않음. 품목이면 `details.itemIndex`) · `409 FILE_NOT_READY`·`422 FILE_INVALID`·`410 FILE_DELETED` (`details.itemIndex`) · `429 RATE_LIMITED` (`details.reason: DRAFT_LIMIT`·`GUEST_DRAFT_LIMIT`·`DAILY_QUOTE_LIMIT`)
 
@@ -541,7 +541,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 상태, 품목별 파일·분석 상태·옵션·현재 리비전의 가격·DFM, 합계(공급가 / 부가세 / 합계, `minimumOrderMet`·`shortfallKrw`), 검토 중이면 검토 대상 품목 `reviewItemNos`.
 
 **확정 전과 후의 형식이 다르다**
-- 확정 전(`DRAFT`, 현재 리비전 없음): 접수용 형식만 반환한다 — `quoteNo`·`status`·`requestText`·`customerNote`·`requestedDueDate`·`needsReview`·`baseVersion`·`items[{ itemNo, file, options }]` (`POST /quotes` 응답과 같음). 품목 분석 상태·가격·DFM·`summary`·`review`는 없다. 운영자·관리자가 조회해도 같다
+- 확정 전(`DRAFT`, 현재 리비전 없음): 접수용 형식만 반환한다 — `quoteNo`·`status`·`requestText`·`customerNote`·`requestedDueDate`·`needsReview`·`baseVersion`·`items[{ itemNo, file, options }]`·`interpretation` (`POST /quotes` 응답과 같음). 품목 분석 상태·가격·DFM·`summary`·`review`는 없다. 운영자·관리자가 조회해도 같다
 - 확정 후(현재 리비전 있음): 아래 형식. `currency`·`expiresAt`·`revisionNo`와 품목별 `analysis`·`calcStatus`·`pricingSource`·`price`·`leadTimeBusinessDays`·`dfm`, `summary`·`review`는 이 형식에만 있다
 
 **응답 `200`** (고객 응답, 확정된 견적서, 품목 3개 — [계산 공식](./pricing-formula.md) 샘플 Q02)
@@ -665,6 +665,21 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 | `specUnreviewed` | 사양서(`specFileId`)가 붙어 있음. 지금은 해석이 `text`만 보고 사양서 파일은 읽지 않으므로(F1-04에서 연결) 사양서가 있으면 항상 `true`이고 검토 표시로 이어진다 |
 
 **에러**: `409 QUOTE_NOT_EDITABLE` · `409 INTERPRET_IN_PROGRESS` (같은 견적의 해석이 진행 중, 5분 안에 시작한 회차) · `429 RATE_LIMITED` (`details.reason: RATE_LIMIT`) · `503 AI_POLICY_NOT_CONFIGURED` (AI 해석 설정 없음)
+
+**새로고침 때 되살리기 — 접수용 형식의 `interpretation`** (S15P31D110-161)
+
+02 제작 조건을 새로고침하면 화면은 `GET /quotes/{quoteNo}`의 `interpretation`으로 회차·되물음을 되살리고, 되살리려고 `interpret`를 다시 부르지 않는다(다시 부르면 회차가 올라간다). 값은 `ai_call_logs`의 마지막 `INTERPRET` 회차에서 읽기만 한다. 위 정책대로 품목별 제안(`items`·`missing`·`conflicts` 등)은 저장하지 않으므로 되살리지 않는다. 해석한 적이 없으면 `null`.
+
+| 필드 | 설명 |
+|---|---|
+| `round` | 마지막 회차 번호. 한도에 걸린 요청은 회차를 남기지 않으므로 그대로다. 포기한 회차도 센다 |
+| `maxRounds` | `REVIEW` 설정 `ai_clarification_max_rounds`. 설정을 읽지 못하면 `null` |
+| `questions[]` | 그 회차의 되물음. **개인정보를 가려 저장한 값**이라 `interpret` 응답의 원문과 다를 수 있다 |
+| `manualInputRequired` | 그 회차가 실패·`stale`이었거나 결과 없이 끝났으면(포기 등) `true` |
+| `stale` | 그 회차의 해석 중에 견적이 바뀌어 제안을 비웠음. 해석 뒤 견적이 바뀐 것은 반영하지 않는다(아래 `baseVersion`으로 비교) |
+| `baseVersion` | 그 회차가 기준으로 한 견적 판(해석 응답의 `baseVersion`과 같음). 지금 견적의 `baseVersion`과 다르면 해석 뒤 견적이 바뀐 것이다(옵션·품목 수정, 형상 분석 결과 반영). 고객이 직접 수정했거나 질문이 해결됐다는 뜻은 아니다. 분석 완료·재분석만으로도 달라질 수 있으므로 FE는 질문 표시 정책을 별도로 정한다. 진행 중·포기한 회차와 이 필드가 생기기 전 기록은 `null`(모름). 해석 끝의 `needsReview` 갱신은 판을 바꾸지 않는다 |
+| `inProgress` | 5분 안에 시작한 그 회차가 아직 진행 중. 이때 `questions`는 비고 `manualInputRequired`는 `false`, `interpret`는 `409 INTERPRET_IN_PROGRESS` |
+| `roundLimitReached` | `round >= maxRounds` → 다음 `interpret`는 AI를 부르지 않는다 |
 
 ### `POST /quotes/{quoteNo}/estimate` — 가격 미리보기
 

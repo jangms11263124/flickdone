@@ -57,6 +57,7 @@ export function draftQuote(): DraftQuote {
     requestedDueDate: null,
     needsReview: false,
     baseVersion: 'v1',
+    interpretation: null,
     items: [
       {
         itemNo: 1,
