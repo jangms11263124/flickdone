@@ -88,6 +88,11 @@ describe('OpenAPI 문서 (e2e)', () => {
     });
   });
 
+  // 본문 없는 성공 응답: 204, 그리고 재설정 메일 요청 202(계정이 있든 없든 같은 빈 응답, docs/api.md 2장)
+  const bodyless = (path: string, status: string) =>
+    status === '204' ||
+    (path === '/api/v1/auth/password-reset' && status === '202');
+
   it('모든 API의 성공 응답(204 제외)에 본문 스키마가 있다 (새 라우트도 자동 검사)', () => {
     const missing: string[] = [];
     for (const [path, ops] of Object.entries(doc.paths)) {
@@ -98,10 +103,7 @@ describe('OpenAPI 문서 (e2e)', () => {
         if (success.length === 0) {
           missing.push(`${method} ${path} (성공 응답 없음)`);
         }
-        // 재설정 메일 요청 202는 계정이 있든 없든 같은 빈 응답이다 (docs/api.md 2장)
-        const bodyless =
-          path === '/api/v1/auth/password-reset' ? ['202', '204'] : ['204'];
-        for (const status of success.filter((s) => !bodyless.includes(s))) {
+        for (const status of success.filter((s) => !bodyless(path, s))) {
           const content = op.responses[status]?.content;
           // SSE(GET /quotes/{quoteNo}/events)는 JSON 대신 이벤트 스트림
           if (
