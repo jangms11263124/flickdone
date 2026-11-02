@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import type { Finish, Material } from '../api/catalog-api';
 import type { DraftQuoteItem, ItemOptionsPatch } from '../api/quotes-api';
+import { tomorrow } from '../utils/due-date';
 import { HIGH_PRECISION_MM, patchForMaterial } from '../utils/item-options';
 
 /** 수량 범위 (docs/quote-api-guide.md "수량 1~10,000") */
@@ -33,17 +34,9 @@ type ItemConditionsProps = {
   disabled?: boolean;
 };
 
-/** 내일 날짜 (YYYY-MM-DD, 이 기기 시간대). 희망 수령일은 내일부터 고른다 */
-function tomorrow() {
-  const date = new Date();
-  date.setDate(date.getDate() + 1);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-}
-
 /**
  * 고른 파일의 제작 조건 (와이어프레임 02 "어떻게 제작할까요?").
- * 칸 번호는 쓰지 않고(5장 5번), 재질 카드에 금액을 보이지 않는다(5장 7번). AI 해석 · 용도는 별도 작업
+ * 칸 번호는 쓰지 않고(5장 5번), 재질 카드에 금액을 보이지 않는다(5장 7번). AI 제안 · 되물음은 위 AiRequest, 용도는 P1
  */
 export function ItemConditions({
   item,

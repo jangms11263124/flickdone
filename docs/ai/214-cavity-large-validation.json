@@ -1,0 +1,104 @@
+{
+  "suite": "214-cavity-large-v1",
+  "analyzerVersion": "cavity-0.1.1",
+  "previousVersion": "cavity-0.1.0",
+  "baseRevision": "ed1b5f2",
+  "runtime": "Linux VM, CPU 2개(taskset 0,1), RAM 3.9GB, Python 3.12, 단일 프로세스. 컨테이너 메모리 제한은 걸지 않고 최대 RSS를 기록",
+  "synthetic": [
+    {
+      "case": "medium",
+      "analyzerVersion": "cavity-0.1.1",
+      "faces": 655360,
+      "fileBytes": 32768084,
+      "fileMiB": 31.25,
+      "withinCommonLimits": true,
+      "expectedCavityCount": 1,
+      "state": "MEASURED",
+      "reasonCode": null,
+      "hasEnclosedCavity": true,
+      "cavityCount": 1,
+      "seconds": 28.52,
+      "softDeadlineSeconds": 30.0,
+      "peakRssMiB": 978
+    },
+    {
+      "case": "large-solid",
+      "analyzerVersion": "cavity-0.1.1",
+      "faces": 1310720,
+      "fileBytes": 65536084,
+      "fileMiB": 62.5,
+      "withinCommonLimits": true,
+      "expectedCavityCount": 0,
+      "state": "NOT_RUN",
+      "reasonCode": "CAVITY_TIMEOUT",
+      "hasEnclosedCavity": null,
+      "cavityCount": null,
+      "seconds": 50.7,
+      "softDeadlineSeconds": 30.0,
+      "peakRssMiB": 1354
+    },
+    {
+      "case": "near-limit",
+      "analyzerVersion": "cavity-0.1.1",
+      "faces": 1966080,
+      "fileBytes": 98304084,
+      "fileMiB": 93.75,
+      "withinCommonLimits": true,
+      "expectedCavityCount": 2,
+      "state": "NOT_RUN",
+      "reasonCode": "CAVITY_TIMEOUT",
+      "hasEnclosedCavity": null,
+      "cavityCount": null,
+      "seconds": 84.38,
+      "softDeadlineSeconds": 30.0,
+      "peakRssMiB": 1758
+    }
+  ],
+  "realMeshes": [
+    {
+      "mesh": "figure_rw06.stl",
+      "faces": 287252,
+      "before": "NOT_RUN CAVITY_TRIANGLE_LIMIT_EXCEEDED",
+      "after": "MEASURED false",
+      "seconds": 15.0
+    },
+    {
+      "mesh": "radio_rw05.stl",
+      "faces": 299760,
+      "before": "NOT_RUN CAVITY_TRIANGLE_LIMIT_EXCEEDED",
+      "after": "MEASURED false",
+      "seconds": 14.6
+    }
+  ],
+  "phaseSecondsMedium": {
+    "normalize": 2.9,
+    "diagnose": 23.6,
+    "shells": 2.4,
+    "total": 29.0
+  },
+  "scope": "공통 상한 안의 합성·실제 메시에서 완료/미완료와 자원 관측. 운영 SLA·모든 형상 보장이 아니다",
+  "tenMiBTarget": {
+    "note": "10MiB 이하 30초 목표(정상 처리 목표, 업로드→견적 전체)와 비교용. 108의 10MiB 시험(108-large-wall-validation-20261030.md 5절)과 같은 크기대",
+    "mesh": "trimesh 토러스 major 512 × minor 204",
+    "faces": 208896,
+    "fileBytes": 10444884,
+    "fileMiB": 9.96,
+    "runs": [
+      {
+        "state": "MEASURED",
+        "hasEnclosedCavity": false,
+        "seconds": 10.96,
+        "diagnoseSeconds": 9.64,
+        "shellsSeconds": 0.39
+      },
+      {
+        "state": "MEASURED",
+        "hasEnclosedCavity": false,
+        "seconds": 9.26,
+        "diagnoseSeconds": 7.96,
+        "shellsSeconds": 0.37
+      }
+    ],
+    "combinedEstimate": "108 벽 두께 분석 14.1~15.5초(자체 진단 약 11초 포함) + 공동 9.3~11.0초(진단 8~9.6초) = 따로 돌리면 약 24~27초. 진단을 공유하면 공동 추가분은 약 0.4초"
+  }
+}

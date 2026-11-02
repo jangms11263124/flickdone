@@ -40,8 +40,25 @@ def _prepare_scene(mesh, settings):
 
 
 def ray_thickness(
-    mesh, points, normals, source_ids, settings, *, evidence_out=None, ray_scene=None
+    mesh,
+    points,
+    normals,
+    source_ids,
+    settings,
+    *,
+    evidence_out=None,
+    ray_scene=None,
+    defer_refinement_check=False,
 ):
+    """defer_refinement_check: the local probe decides which mismatches matter.
+
+    Grazing rays (hit nearly parallel to the hit face) amplify float32 error far
+    beyond numeric_error, yet such hits are never opposing walls. The local path
+    receives the per-probe mismatch mask and fails only for accepted probes; every
+    other caller keeps the all-probe check (S15P31D110-211).
+    """
+    if defer_refinement_check and evidence_out is None:
+        raise WallMeasurementError("WALL_REFINEMENT_EVIDENCE_REQUIRED")
     if evidence_out is not None:
         evidence_out.clear()
     prepared = WallRayScene(mesh, settings) if ray_scene is None else ray_scene
@@ -72,7 +89,8 @@ def ray_thickness(
     _check_hits(distances, hit_ids, source_ids, len(mesh.faces))
     values = _refine_hits(mesh, points, directions, hit_ids)
     approximate = (distances + offset) * scale
-    if np.any(np.abs(values - approximate) > numeric_error):
+    mismatch = np.abs(values - approximate) > numeric_error
+    if not defer_refinement_check and np.any(mismatch):
         raise WallMeasurementError("RAY_REFINEMENT_MISMATCH")
     if np.any(values <= 8 * offset * scale):
         raise WallMeasurementError("WALL_BELOW_NUMERIC_RESOLUTION")
@@ -88,6 +106,8 @@ def ray_thickness(
                 _candidate_distances,
             )
         )
+        if defer_refinement_check:
+            evidence_out["refinementMismatch"] = mismatch
     return values, numeric_error
 
 

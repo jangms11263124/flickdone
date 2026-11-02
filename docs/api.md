@@ -305,6 +305,8 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 **정리**
 - 세션 만료 후 30일이 지나면, 세션 소유로 남은 파일 중 회원 견적·주문 품목이 참조하지 않는 것만 원본을 삭제한다(공유 출력용 파일은 제외). 정리 대상 파일과, 이미 삭제된 세션 소유 파일의 파일 이름도 비운다
 - 견적 행은 남긴다. 고객이 쓴 글(견적·품목·리비전 원문, AI 호출 입력·출력)은 비우고 사양서 원본도 삭제한다. 원본이 삭제된 파일이 품목에 있는 견적은 확정·구매할 수 없다
+- 세션의 멱등성 키도 삭제한다 → 저장된 응답에 고객 원문 사본이 남지 않는다
+- 하루 한 번 돌고, 마친 세션은 다시 정리하지 않는다 (ERD 5.12 `purged_at`)
 
 ## 3. 파일·형상 분석
 
@@ -355,7 +357,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 
 **응답**: `200` + 파일 상태(`GET /files/{fileId}`와 같은 형식). `MODEL`이면 `analysis.status: QUEUED`.
 
-**다시 호출하면**: 저장소를 건드리지 않고 파일 상태와, 있으면 분석 작업을 돌려준다(사양서는 작업 없음). 크기·형식으로 거절된 파일이면 처음과 같은 `413`/`400`, 그 밖에 삭제된 파일(1시간 정리 포함)이면 `410 FILE_DELETED`.
+**다시 호출하면**: 저장소를 건드리지 않고 파일 상태와, 있으면 분석 작업을 돌려준다(사양서는 작업 없음). 크기·형식으로 거절된 파일이면 처음과 같은 `413`/`400`, 그 밖에 삭제된 파일(1시간 정리, 견적에 붙지 않은 사양서의 24시간 정리 포함)이면 `410 FILE_DELETED`.
 
 이후 모든 읽기는 불변 키만 쓴다. 같은 서명 URL로 다시 올려도 원본은 바뀌지 않는다.
 
@@ -506,9 +508,10 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 **검증**
 - 품목 파일: 본인 소유·`MODEL`·`UPLOADED`만
 - `specFileId`: 파일 행을 잠그고 확인한다. 본인 소유·`UPLOADED`·삭제 안 됨, `SPEC_DOC`이고 다른 견적에 쓰이지 않은 파일만 (사양서는 견적 1건 전용)
+  - 올린 지 24시간이 지나도록 견적에 붙지 않은 사양서는 정리 작업이 삭제한다 → 그 뒤 붙이면 `410 FILE_DELETED`. 사양서는 견적을 만들기 직전에 올린다
 - 상한: 진행 중 `DRAFT` 회원 50, 비회원 20. 하루 생성 한도([호출 제한](#호출-제한))
 
-**응답 `201`**: 접수용 형식 — `quoteNo`·`status`·`requestText`·`customerNote`·`requestedDueDate`·`needsReview`·`baseVersion`·`items[{ itemNo, file: { fileId, name }, options: { materialCode, quantity, finishCodes, layerHeightMm } }]`. `GET /quotes/{quoteNo}`의 확정 전 형식, `PATCH /quotes/{quoteNo}`·품목 옵션 수정 응답과 같다. `baseVersion`은 견적 수정 시각 + 품목 목록의 sha256 해시로, AI 해석이 어느 판을 기준으로 했는지 비교하는 데 쓴다(`interpret`의 `stale`).
+**응답 `201`**: 접수용 형식 — `quoteNo`·`status`·`requestText`·`customerNote`·`requestedDueDate`·`needsReview`·`baseVersion`·`items[{ itemNo, file: { fileId, name }, options: { materialCode, quantity, finishCodes, layerHeightMm } }]`·`interpretation`(마지막 AI 해석 회차 상태, [`interpret`](#post-quotesquotenointerpret--사양서답변-ai-해석) 참고. 해석 전이면 `null`). `GET /quotes/{quoteNo}`의 확정 전 형식, `PATCH /quotes/{quoteNo}`·품목 옵션 수정 응답과 같다. `baseVersion`은 견적 수정 시각 + 품목 목록의 sha256 해시로, AI 해석이 어느 판을 기준으로 했는지 비교하는 데 쓴다(`interpret`의 `stale`).
 
 **에러**: `400 VALIDATION_FAILED` (품목 파일이 사양서, `specFileId`가 조건에 맞지 않음. 품목이면 `details.itemIndex`) · `409 FILE_NOT_READY`·`422 FILE_INVALID`·`410 FILE_DELETED` (`details.itemIndex`) · `429 RATE_LIMITED` (`details.reason: DRAFT_LIMIT`·`GUEST_DRAFT_LIMIT`·`DAILY_QUOTE_LIMIT`)
 
@@ -538,7 +541,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 상태, 품목별 파일·분석 상태·옵션·현재 리비전의 가격·DFM, 합계(공급가 / 부가세 / 합계, `minimumOrderMet`·`shortfallKrw`), 검토 중이면 검토 대상 품목 `reviewItemNos`.
 
 **확정 전과 후의 형식이 다르다**
-- 확정 전(`DRAFT`, 현재 리비전 없음): 접수용 형식만 반환한다 — `quoteNo`·`status`·`requestText`·`customerNote`·`requestedDueDate`·`needsReview`·`baseVersion`·`items[{ itemNo, file, options }]` (`POST /quotes` 응답과 같음). 품목 분석 상태·가격·DFM·`summary`·`review`는 없다. 운영자·관리자가 조회해도 같다
+- 확정 전(`DRAFT`, 현재 리비전 없음): 접수용 형식만 반환한다 — `quoteNo`·`status`·`requestText`·`customerNote`·`requestedDueDate`·`needsReview`·`baseVersion`·`items[{ itemNo, file, options }]`·`interpretation` (`POST /quotes` 응답과 같음). 품목 분석 상태·가격·DFM·`summary`·`review`는 없다. 운영자·관리자가 조회해도 같다
 - 확정 후(현재 리비전 있음): 아래 형식. `currency`·`expiresAt`·`revisionNo`와 품목별 `analysis`·`calcStatus`·`pricingSource`·`price`·`leadTimeBusinessDays`·`dfm`, `summary`·`review`는 이 형식에만 있다
 
 **응답 `200`** (고객 응답, 확정된 견적서, 품목 3개 — [계산 공식](./pricing-formula.md) 샘플 Q02)
@@ -585,6 +588,11 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 
 `DRAFT` 견적을 soft delete(`deletedAt`). `DRAFT`가 아니면 `409 QUOTE_NOT_EDITABLE`.
 
+구현: S15P31D110-203. 성공은 `204`(본문 없음). 파일·품목·AI 해석 기록은 물리 삭제하지 않는다. 조회·목록에서 제외되며, 없는 견적·다른 소유자의 견적·이미 버린 견적은 `404 NOT_FOUND`다.
+
+- 진행 중이던 AI 해석 기록(`IN_PROGRESS`)은 버릴 때 `ABANDONED`로 닫는다. 모델 응답이 늦게 와도 저장 단계에서 404로 끝난다.
+- 버린 견적에 붙어 있던 사양서는 그 견적에 남는다. 사양서는 견적 1건 전용(`quotes_spec_file_uq`)이므로 새 견적에는 다시 붙일 수 없고(`400 VALIDATION_FAILED`), 사양서를 새로 올려야 한다.
+
 ### `POST /quotes/{quoteNo}/items` — 품목 추가
 
 | 요청 필드 | 타입 | 필수 | 설명 |
@@ -607,6 +615,10 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 ### `DELETE /quotes/{quoteNo}/items/{itemNo}` — 품목 빼기
 
 `removedAt`을 기록한다. 번호는 다시 쓰지 않는다. `DRAFT`에서만.
+
+구현: S15P31D110-203. 성공은 `200`, 응답은 `PATCH /quotes/{quoteNo}/items/{itemNo}`와 같은 접수용 견적 전체다. 제거한 품목은 응답·후속 계산에서 제외하고 원본 파일·분석 결과·AI 회차는 유지한다. 마지막 품목도 제거할 수 있어 빈 `DRAFT`가 될 수 있으며, 품목 0개의 확정은 기존대로 `400 VALIDATION_FAILED`다.
+
+없는 견적·다른 소유자의 견적·없는/이미 제거한 품목은 `404 NOT_FOUND`, `DRAFT`가 아니면 `409 QUOTE_NOT_EDITABLE`. 정수가 아닌 품목 번호는 `400`. 견적·품목 변경은 한 트랜잭션이며 견적 확정과 같은 견적 행 잠금으로 직렬화한다. 같은 품목 삭제 재요청은 추가 변경 없이 `404`다.
 
 ### `GET /quotes/{quoteNo}/events` — 변경 신호 (SSE)
 
@@ -654,6 +666,21 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 
 **에러**: `409 QUOTE_NOT_EDITABLE` · `409 INTERPRET_IN_PROGRESS` (같은 견적의 해석이 진행 중, 5분 안에 시작한 회차) · `429 RATE_LIMITED` (`details.reason: RATE_LIMIT`) · `503 AI_POLICY_NOT_CONFIGURED` (AI 해석 설정 없음)
 
+**새로고침 때 되살리기 — 접수용 형식의 `interpretation`** (S15P31D110-161)
+
+02 제작 조건을 새로고침하면 화면은 `GET /quotes/{quoteNo}`의 `interpretation`으로 회차·되물음을 되살리고, 되살리려고 `interpret`를 다시 부르지 않는다(다시 부르면 회차가 올라간다). 값은 `ai_call_logs`의 마지막 `INTERPRET` 회차에서 읽기만 한다. 위 정책대로 품목별 제안(`items`·`missing`·`conflicts` 등)은 저장하지 않으므로 되살리지 않는다. 해석한 적이 없으면 `null`.
+
+| 필드 | 설명 |
+|---|---|
+| `round` | 마지막 회차 번호. 한도에 걸린 요청은 회차를 남기지 않으므로 그대로다. 포기한 회차도 센다 |
+| `maxRounds` | `REVIEW` 설정 `ai_clarification_max_rounds`. 설정을 읽지 못하면 `null` |
+| `questions[]` | 그 회차의 되물음. **개인정보를 가려 저장한 값**이라 `interpret` 응답의 원문과 다를 수 있다 |
+| `manualInputRequired` | 그 회차가 실패·`stale`이었거나 결과 없이 끝났으면(포기 등) `true` |
+| `stale` | 그 회차의 해석 중에 견적이 바뀌어 제안을 비웠음. 해석 뒤 견적이 바뀐 것은 반영하지 않는다(아래 `baseVersion`으로 비교) |
+| `baseVersion` | 그 회차가 기준으로 한 견적 판(해석 응답의 `baseVersion`과 같음). 지금 견적의 `baseVersion`과 다르면 해석 뒤 견적이 바뀐 것이다(옵션·품목 수정, 형상 분석 결과 반영). 고객이 직접 수정했거나 질문이 해결됐다는 뜻은 아니다. 분석 완료·재분석만으로도 달라질 수 있으므로 FE는 질문 표시 정책을 별도로 정한다. 진행 중·포기한 회차와 이 필드가 생기기 전 기록은 `null`(모름). 해석 끝의 `needsReview` 갱신은 판을 바꾸지 않는다 |
+| `inProgress` | 5분 안에 시작한 그 회차가 아직 진행 중. 이때 `questions`는 비고 `manualInputRequired`는 `false`, `interpret`는 `409 INTERPRET_IN_PROGRESS` |
+| `roundLimitReached` | `round >= maxRounds` → 다음 `interpret`는 AI를 부르지 않는다 |
+
 ### `POST /quotes/{quoteNo}/estimate` — 가격 미리보기
 
 구현: S15P31D110-156, 성공 `200`. 화면 호출·응답·타입 사용은 [자동 견적 연동 가이드](./quote-api-guide.md)를 참고한다.
@@ -680,11 +707,12 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
   ],
   "summary": { "itemsTotal": 3660118, "total": 3660100, "vat": 366010, "totalWithVat": 4026110, "minimumOrderMet": true, "shortfallKrw": 0, "leadTimeBusinessDays": 6, "expectedDueDate": "2026-10-28", "partial": false },
   "reviewRequired": true, "reviewItemNos": [],
-  "reviewNotice": "이 견적은 운영자 확인이 필요해요. 확인 중에는 구매할 수 없고, 거절되면 이 견적은 종료돼요."
+  "reviewNotice": "이대로 견적을 받으면 운영자 확인으로 넘어가며, 확인하는 동안에는 견적을 수정하거나 구매할 수 없어요."
 }
 ```
 
 - 고객에게는 내부 사유 코드 대신 안내 문구만 준다. 품목 사유(수량 상한·DFM FAIL 등)가 있으면 `reviewItemNos`에 그 품목 번호
+- `reviewNotice`는 견적 상태에 따라 다르다. 위 예시는 `DRAFT`(견적 받기 전)이고, `QUOTED`(조건 바꾸기 미리보기)는 "이대로 조건을 바꾸면 운영자 확인으로 넘어가며, 확인하는 동안에는 견적을 수정하거나 구매할 수 없어요."다. `POST /revisions`의 `409 REVIEW_CONFIRMATION_REQUIRED` `details.reviewNotice`도 구현할 때 `QUOTED` 문구를 쓴다
 - 이 응답을 보고 변경하려면 `POST /revisions`에 `acceptReview: true`를 함께 보낸다
 - DFM은 규칙 판정과 기본 안내 문구만. 품목 메시의 활성 버전 임베딩이 없으면 견적 받기와 같이 5초 안에 한 번 만들어 보고 계산한다
 - 계산 가능한 결과가 없는 품목은 아래 공통 규칙의 "분석 상태에 따른 처리"

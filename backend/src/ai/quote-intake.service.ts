@@ -1,7 +1,7 @@
 import { shouldReviewIntake } from './intake-review';
 import { createHash } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull, max, sql } from 'drizzle-orm';
 import type { Request } from 'express';
 import { z } from 'zod';
 import { guestSessionRequired, lockGuestSession } from '../auth/guest-session';
@@ -40,6 +40,14 @@ const reviewSchema = z.object({
   ai_clarification_max_rounds: z.number().int().min(1).max(10).default(2),
 });
 const logStateSchema = z.object({ questions: z.array(z.string()).default([]) });
+// 회차 기록의 result (질문은 가려서 저장됨). 실패·포기 회차는 result가 없을 수 있다
+const roundStateSchema = logStateSchema.extend({
+  manualInputRequired: z.boolean().optional(),
+  stale: z.boolean().optional(),
+  baseVersion: z.string().optional(),
+});
+// 이 시간 안에 시작한 미완료 회차는 진행 중으로 본다 (그보다 오래되면 다음 해석이 포기로 닫는다)
+const INTERPRET_PENDING_MS = 300000;
 const kstDate = () =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(
     new Date(),
@@ -106,6 +114,19 @@ export class QuoteIntakeService {
         'QUOTE_NOT_EDITABLE',
         '작성 중인 견적만 수정할 수 있습니다',
       );
+  }
+  private async mutateDraft<T>(
+    request: Request,
+    quoteNo: string,
+    work: (tx: Tx, quote: Quote) => Promise<T>,
+  ): Promise<T> {
+    const actor = await this.auth.authenticate(request);
+    return this.db.transaction(async (tx) => {
+      await this.lockActor(tx, actor);
+      const quote = await this.ownedQuote(tx, actor, quoteNo, true);
+      this.editable(quote);
+      return work(tx, quote);
+    });
   }
   private async files(
     tx: Tx,
@@ -290,6 +311,63 @@ export class QuoteIntakeService {
         file: { fileId: item.fileRef, name: item.fileName },
         options: item.current,
       })),
+      interpretation: await this.interpretation(tx, quote),
+    };
+  }
+  /**
+   * 02 새로고침 때 되물음을 되살리도록 마지막 해석 회차의 상태를 기존 ai_call_logs에서 읽는다 (S15P31D110-161).
+   * 조회는 회차를 올리지 않는다. 품목별 제안은 저장하지 않는 정책(API 5.2)이라 돌려주지 않는다.
+   */
+  private async interpretation(tx: Tx, quote: Quote) {
+    const interpretLogs = and(
+      eq(s.aiCallLogs.quoteId, quote.id),
+      eq(s.aiCallLogs.kind, 'INTERPRET'),
+    );
+    // 마지막 회차의 시도만 읽는다. 기록이 쌓여도 조회 비용이 회차 수에 따라 늘지 않게 한다
+    const [{ lastRound } = { lastRound: null }] = await tx
+      .select({ lastRound: max(s.aiCallLogs.round) })
+      .from(s.aiCallLogs)
+      .where(interpretLogs);
+    if (lastRound === null) return null;
+    const logs = await tx
+      .select({
+        error: s.aiCallLogs.error,
+        result: s.aiCallLogs.result,
+        createdAt: s.aiCallLogs.createdAt,
+      })
+      .from(s.aiCallLogs)
+      .where(and(interpretLogs, eq(s.aiCallLogs.round, lastRound)))
+      .orderBy(desc(s.aiCallLogs.attemptNo));
+    const last = logs[0];
+    if (!last) return null;
+    const inProgress = logs.some(
+      (log) =>
+        log.error === 'IN_PROGRESS' &&
+        log.createdAt.getTime() > Date.now() - INTERPRET_PENDING_MS,
+    );
+    const state = roundStateSchema.safeParse(last.result).data;
+    const settings = await tx
+      .select({ value: s.policySettings.value })
+      .from(s.policySettings)
+      .where(eq(s.policySettings.key, 'REVIEW'));
+    const maxRounds =
+      reviewSchema.safeParse(settings[0]?.value).data
+        ?.ai_clarification_max_rounds ?? null;
+    const round = lastRound;
+    return {
+      round,
+      maxRounds,
+      questions: inProgress ? [] : (state?.questions ?? []),
+      // 결과가 없는 회차(실패·포기)는 고객이 직접 입력한다
+      manualInputRequired: inProgress
+        ? false
+        : (state?.manualInputRequired ?? true),
+      stale: state?.stale ?? false,
+      // 이 회차가 기준으로 한 견적 판. 옵션·품목 수정뿐 아니라 형상 분석 결과 반영으로도 달라진다
+      // 버전 차이만으로 고객 수정이나 질문 해결을 단정하지 않는다
+      baseVersion: inProgress ? null : (state?.baseVersion ?? null),
+      inProgress,
+      roundLimitReached: maxRounds !== null && round >= maxRounds,
     };
   }
   private options(
@@ -508,6 +586,45 @@ export class QuoteIntakeService {
       return { itemNo };
     });
   }
+  async removeItem(request: Request, quoteNo: string, itemNo: number) {
+    return this.mutateDraft(request, quoteNo, async (tx, quote) => {
+      const [item] = await tx
+        .select({ id: s.quoteItems.id })
+        .from(s.quoteItems)
+        .where(
+          and(
+            eq(s.quoteItems.quoteId, quote.id),
+            eq(s.quoteItems.itemNo, itemNo),
+            isNull(s.quoteItems.removedAt),
+          ),
+        )
+        .for('update');
+      if (!item) throw notFound();
+      const now = new Date();
+      await tx
+        .update(s.quoteItems)
+        .set({ removedAt: now })
+        .where(eq(s.quoteItems.id, item.id));
+      const [updated] = await tx
+        .update(s.quotes)
+        .set({ updatedAt: now })
+        .where(eq(s.quotes.id, quote.id))
+        .returning();
+      if (!updated) throw notFound();
+      return this.response(tx, updated);
+    });
+  }
+  async discard(request: Request, quoteNo: string) {
+    await this.mutateDraft(request, quoteNo, async (tx, quote) => {
+      const now = new Date();
+      await tx
+        .update(s.quotes)
+        .set({ deletedAt: now, updatedAt: now })
+        .where(eq(s.quotes.id, quote.id));
+      // 모델을 기다리던 해석은 저장할 때 404로 롤백돼 IN_PROGRESS로 남는다. 버린 견적은 다시 해석하지 않으므로 지금 닫는다
+      await abandonPendingInterprets(tx, [quote.id]);
+    });
+  }
   async patchItem(
     request: Request,
     quoteNo: string,
@@ -612,7 +729,11 @@ export class QuoteIntakeService {
         )
         .orderBy(asc(s.aiCallLogs.round), asc(s.aiCallLogs.attemptNo));
       const pending = logs.filter((log) => log.error === 'IN_PROGRESS');
-      if (pending.some((log) => log.createdAt.getTime() > Date.now() - 300000))
+      if (
+        pending.some(
+          (log) => log.createdAt.getTime() > Date.now() - INTERPRET_PENDING_MS,
+        )
+      )
         throw new ApiError(
           409,
           'INTERPRET_IN_PROGRESS',
@@ -744,6 +865,8 @@ export class QuoteIntakeService {
             manualInputRequired: result.manualInputRequired || stale,
             stale,
             specUnreviewed: quote.specFileId !== null,
+            // needsReview 갱신은 updatedAt을 바꾸지 않으므로 응답·재조회의 baseVersion과 같다
+            baseVersion: latest.baseVersion,
           },
           schemaValid: attempt.schemaValid,
           model: attempt.model,

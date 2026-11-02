@@ -40,6 +40,13 @@ export type QuoteCalculation = {
 };
 export const REVIEW_NOTICE =
   '운영자가 확인 중입니다. 확인이 끝나면 견적 결과를 안내해 드려요.';
+/** 미리보기 안내. DRAFT는 견적 받기(finalize), QUOTED는 조건 바꾸기(revisions) 기준이다 */
+export const PREVIEW_REVIEW_NOTICE = {
+  DRAFT:
+    '이대로 견적을 받으면 운영자 확인으로 넘어가며, 확인하는 동안에는 견적을 수정하거나 구매할 수 없어요.',
+  QUOTED:
+    '이대로 조건을 바꾸면 운영자 확인으로 넘어가며, 확인하는 동안에는 견적을 수정하거나 구매할 수 없어요.',
+} as const;
 const numberOrNull = (v: string | null) => (v === null ? null : Number(v));
 const invalidQuantity = (quantity: number | null) =>
   quantity !== null &&

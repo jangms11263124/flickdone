@@ -18,6 +18,11 @@ export type QuoteDetail = ApiResponse<'/quotes/{quoteNo}', 'get'>;
 export type FinalizedQuote = ApiResponse<'/quotes/{quoteNo}/finalize', 'post'>;
 /** 저장하지 않는 가격 미리보기. 검토 대상이면 reviewRequired · reviewItemNos · reviewNotice (docs/api.md 5장 estimate) */
 export type QuoteEstimate = ApiResponse<'/quotes/{quoteNo}/estimate', 'post'>;
+/** AI 해석 결과: 제안만 있고 서버에 저장되지 않는다 (docs/api.md 5장 interpret) */
+export type InterpretResult = ApiResponse<
+  '/quotes/{quoteNo}/interpret',
+  'post'
+>;
 
 const quotePath = (quoteNo: string) => `/quotes/${encodeURIComponent(quoteNo)}`;
 
@@ -79,6 +84,20 @@ export function estimateQuote(
     method: 'POST',
     body: {},
     signal,
+  });
+}
+
+/**
+ * 요청 글 · 되물음 답변을 AI가 해석해 품목별 제안을 돌려준다. 부를 때마다 회차가 올라간다
+ * (POST /quotes/{quoteNo}/interpret). 제안 반영은 고객이 품목 옵션 수정으로 한다
+ */
+export function interpretQuote(
+  quoteNo: string,
+  text: string,
+): Promise<InterpretResult> {
+  return apiRequest<InterpretResult>(`${quotePath(quoteNo)}/interpret`, {
+    method: 'POST',
+    body: { text },
   });
 }
 

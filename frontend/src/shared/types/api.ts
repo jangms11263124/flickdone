@@ -17,7 +17,7 @@ type PathItem<P extends ApiPath> = `/api/v1${P}` extends infer K extends
   ? paths[K]
   : never;
 
-/** 그 경로에 명세가 있는 메서드 (`ApiMethodOf<'/quotes/{quoteNo}'>` = 'get' | 'patch') */
+/** 그 경로에 명세가 있는 메서드 (`ApiMethodOf<'/quotes/{quoteNo}'>` = 'get' | 'patch' | 'delete') */
 export type ApiMethodOf<P extends ApiPath> = {
   [M in ApiMethod]: [NonNullable<PathItem<P>[M]>] extends [never] ? never : M;
 }[ApiMethod];

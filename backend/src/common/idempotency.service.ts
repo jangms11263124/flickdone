@@ -115,6 +115,18 @@ export class IdempotencyService {
     return result.rowCount ?? 0;
   }
 
+  /** 주체의 키를 모두 지운다 (탈퇴·비회원 정리). 저장된 응답 본문에 고객 원문 사본이 남지 않게 (ERD 7.3) */
+  async deleteScopes(
+    tx: Tx,
+    type: IdempotencyScope['type'],
+    ids: string[],
+  ): Promise<void> {
+    if (!ids.length) return;
+    await tx.execute(sql`
+      DELETE FROM idempotency_keys
+       WHERE scope_type = ${type} AND scope_id = ANY(${sql.param(ids)}::uuid[])`);
+  }
+
   /** 키를 잡는다. 이미 완료된 키면 저장된 응답을, 새로 잡았으면 null을 돌려준다 */
   private async claim(
     scope: IdempotencyScope,
