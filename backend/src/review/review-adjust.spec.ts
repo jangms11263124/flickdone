@@ -162,7 +162,7 @@ describe('운영자 조정 수동 단가 (ERD 4.15)', () => {
       ).toMatchObject({ status: 400, details: { itemNo: 1 } });
   });
 
-  it('INCH 파일은 출력 결과의 mm 파일이 있어야 한다 (계산 결과, 없으면 수리 실패 결과)', () => {
+  it('INCH 파일은 견적에 쓴 결과의 mm 파일이 있어야 한다 (계산 결과, 없으면 최근 성공 결과)', () => {
     const out = { outputStorageKey: 'out/mm.stl' };
     const ok = [
       entry(1, true, { unit: 'INCH', analysis: out }),
@@ -170,16 +170,25 @@ describe('운영자 조정 수동 단가 (ERD 4.15)', () => {
         unit: 'INCH',
         analysis: { ...out, repairStatus: 'FAILED' },
       }),
+      // 측정 미완료로 계산하지 못했어도 그 결과의 mm 파일로 출력한다 (ERD 4.10)
+      entry(3, false, {
+        unit: 'INCH',
+        analysis: { ...out, repairStatus: 'SUCCEEDED' },
+      }),
     ];
-    expect(() => manualPrices(ok, [{ itemNo: 2, ...manual }])).not.toThrow();
+    expect(() =>
+      manualPrices(ok, [
+        { itemNo: 2, ...manual },
+        { itemNo: 3, ...manual },
+      ]),
+    ).not.toThrow();
     const blocked = [
       [entry(1, true, { unit: 'INCH', analysis: {} }), []],
       [entry(1, false, { unit: 'INCH' }), [{ itemNo: 1, ...manual }]],
-      // 수리에 성공했는데 계산하지 못한 결과는 출력 파일을 정하지 않는다 (ERD 4.10)
       [
         entry(1, false, {
           unit: 'INCH',
-          analysis: { ...out, repairStatus: 'SUCCEEDED' },
+          analysis: { repairStatus: 'SUCCEEDED' },
         }),
         [{ itemNo: 1, ...manual }],
       ],

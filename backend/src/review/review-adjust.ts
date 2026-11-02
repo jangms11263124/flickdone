@@ -49,7 +49,7 @@ export function adjustedItems(
 /**
  * 품목별 수동 단가. 계산한 품목의 납기·방향은 엔진이 정하고(가격·출력과 어긋나지 않게),
  * 계산하지 못한 품목은 옵션·단가·납기·방향이 모두 있어야 한다.
- * INCH 파일은 출력 파일을 정하는 결과(계산에 쓴 결과, 없으면 수리 실패 결과 — ERD 4.10)에 mm 파일이 있어야 한다
+ * INCH 파일은 출력 파일을 정하는 결과(견적에 쓴 결과: 계산 가능한 결과, 없으면 최근 성공 결과 — ERD 4.10)에 mm 파일이 있어야 한다
  */
 export function manualPrices(
   entries: readonly CalculationItem[],
@@ -73,9 +73,7 @@ export function manualPrices(
         '계산하지 못한 품목은 옵션·단가·납기·출력 방향을 모두 정해주세요',
         item.itemNo,
       );
-    const output =
-      analysisComplete || analysis?.repairStatus === 'FAILED' ? analysis : null;
-    if (file.unit === 'INCH' && !output?.outputStorageKey)
+    if (file.unit === 'INCH' && !analysis?.outputStorageKey)
       throw unitConversionRequired({ itemNo: item.itemNo });
     return a?.unitPrice === undefined
       ? []
