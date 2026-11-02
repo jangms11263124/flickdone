@@ -6,6 +6,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { TriangleAlert } from 'lucide-react';
 import { Money } from '@/components/ui/amount';
 import { Button, buttonVariants } from '@/components/ui/button';
+import { Sentences } from '@/components/ui/sentences';
 import { formatKstDateTime, formatQuantity } from '@/lib/format';
 import type { CatalogNames, QuoteSheet } from '../api/quote-sheet-api';
 import { usePlaceOrder } from '../hooks/use-place-order';
@@ -138,7 +139,7 @@ function OrderForm({
           </header>
           {expired && (
             <p className="rounded-card bg-warning-bg p-4 text-body text-warning">
-              {EXPIRED_NOTICE}
+              <Sentences text={EXPIRED_NOTICE} />
             </p>
           )}
           <OrderItems quote={quote} names={names} />
@@ -183,7 +184,9 @@ function OrderForm({
             role="alert"
             className="flex flex-wrap items-center gap-x-3 gap-y-1 text-label text-danger lg:basis-full"
           >
-            <p>{failure.message}</p>
+            <p className="min-w-0">
+              <Sentences text={failure.message} />
+            </p>
             {failure.link && (
               <Link
                 href={failure.link.href}
@@ -320,8 +323,7 @@ function WarningChecks({
         </span>
       </legend>
       <p className="text-caption text-muted-foreground">
-        확인한 경고 때문에 출력이 실패하면 다시 만드는 비용을 추가로 청구하고
-        납기도 늦어져요. 그 밖의 이유로 실패하면 추가 비용 없이 다시 만들어요.
+        <Sentences text="확인한 경고 때문에 출력이 실패하면 다시 만드는 비용을 추가로 청구하고 납기도 늦어져요. 그 밖의 이유로 실패하면 추가 비용 없이 다시 만들어요." />
       </p>
       {warned.map((item) => (
         <div key={item.itemNo} className="grid gap-2">
@@ -352,7 +354,7 @@ function WarningChecks({
                     </span>
                     {warning.explanation && (
                       <span className="text-caption text-muted-foreground">
-                        {warning.explanation}
+                        <Sentences text={warning.explanation} />
                       </span>
                     )}
                   </span>
@@ -422,8 +424,7 @@ function PaymentSteps() {
         결제 · 진행 순서
       </h2>
       <p className="text-caption text-muted-foreground">
-        주문을 확정하면 청구 금액을 메일로 보내드려요. 결제가 확인되면 파일을
-        마지막으로 점검하고 제작을 시작해요.
+        <Sentences text="주문을 확정하면 청구 금액을 메일로 보내드려요. 결제가 확인되면 파일을 마지막으로 점검하고 제작을 시작해요." />
       </p>
       <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-caption text-muted-foreground">
         {ORDER_FLOW.map((step, index) => (

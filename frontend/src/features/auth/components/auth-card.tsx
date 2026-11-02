@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { TriangleAlert } from 'lucide-react';
+import { Sentences } from '@/components/ui/sentences';
 import { cn } from '@/lib/utils';
 import { loginHref, signupHref } from '../utils/login-redirect';
 
@@ -65,15 +66,15 @@ export function AuthCard({ mode, next, children }: Readonly<AuthCardProps>) {
   );
 }
 
-/** 제출 버튼 위 실패 알림 (칸 하나에 붙일 수 없는 서버 오류) */
-export function FormAlert({ children }: Readonly<{ children: ReactNode }>) {
+/** 제출 버튼 위 실패 알림 (칸 하나에 붙일 수 없는 서버 오류). 문장마다 줄을 바꾼다 */
+export function FormAlert({ children }: Readonly<{ children: string }>) {
   return (
     <p
       role="alert"
       className="flex items-start gap-2 rounded-field bg-danger-bg p-3 text-label text-danger"
     >
       <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-      {children}
+      <Sentences text={children} />
     </p>
   );
 }
