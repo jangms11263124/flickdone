@@ -1,5 +1,7 @@
 # 104번: STL·OBJ 기본 기하 측정
 
+112번에서 실제 측정 모듈을 묶은 `integrated_analysis.analyze_file`과 워커 플러그인 `analysis_worker.mesh_analyzer:analyze`를 추가했다. 선택 원본/수리본을 공유하고 출력용 mm 파일과 표시용 미리보기를 분리한다. 외부 버전 `0.2.0`은 배포 후보이며 BE219·220 수용부·버전 합의·실제 저장소/Pub/Sub 연결 시험이 남아 있다. 설치·327개 AI/83개 워커 시험·공식 100개 결과의 제한은 [112 통합 안내](../../docs/ai/112-worker-integration.md)를 따른다. 아래 과거 108 안내의 미구현 상태는 당시 기록이며 현재 전체 운영 배포가 완료됐다는 뜻은 아니다.
+
 108번은 사용자 승인에 따라 `wall-0.3.0`의 팀 잠정안(법선 내적 ≤ −0.5)을 AI 시제품에 반영했다. P01·원래 관측·인정/제외 관측을 보존하며, 제외 때문에 판정이 좋아지면 검토하는 BE 참조 계산을 추가했다. [BE 연동 합의 요청](../../docs/ai/108-provisional-BE-agreement.md)과 [현재 검증](../../docs/ai/108-provisional-wall-validation.json)을 따른다. 실제 BE·DB·112 연동은 미구현이다.
 
 108번 국소 두께의 최신 BE 회신 검증은 [공식 100개 결과·반구 반례·2만 면 성능](../../docs/ai/108-BE-local-wall-review.md)을 참고한다. 현재 PROBED를 제조상 벽 두께로 인정하는 범위는 재협의 중이며 실제 BE 판정 연결은 미구현이다.

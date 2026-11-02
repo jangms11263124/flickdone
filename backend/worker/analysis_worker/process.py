@@ -5,13 +5,33 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import time
 
 from .models import ParseFailure, WorkerError, compact_json
+from .process_memory import resident_bytes
 
 MAX_RESULT_BYTES = 1024 * 1024
+MESH_ANALYZER = "analysis_worker.mesh_analyzer:analyze"
+MESH_MAX_RSS_BYTES = 5 * 1024**3  # provisional; hard cgroup cap belongs to deployment
 
 
-def run_analyzer(analyzer, source: Path, claim, directory: Path, lease):
+def run_analyzer(
+    analyzer, source: Path, claim, directory: Path, lease, *, memory_limit_bytes=None
+):
+    lease.check()
+    if memory_limit_bytes is None and analyzer == MESH_ANALYZER:
+        memory_limit_bytes = MESH_MAX_RSS_BYTES
+    if memory_limit_bytes is not None and (
+        type(memory_limit_bytes) is not int or memory_limit_bytes <= 0
+    ):
+        raise ValueError("Positive memory limit required")
+    deadline = getattr(lease, "deadline", None)
+    if type(deadline) not in (int, float):
+        deadline = getattr(claim, "deadline", None)
+    if deadline is None and type(getattr(claim, "remaining", None)) in (int, float):
+        deadline = time.monotonic() + claim.remaining
+    if analyzer == MESH_ANALYZER and deadline is None:
+        raise ValueError("Mesh analyzer requires a parent deadline")
     request_path, result_path = directory / "request.json", directory / "result.json"
     request_path.write_text(
         compact_json(
@@ -22,6 +42,9 @@ def run_analyzer(analyzer, source: Path, claim, directory: Path, lease):
                 "settings": claim.request.settings,
                 "analyzerVersion": claim.request.analyzer_version,
                 "directory": str(directory),
+                "execution": {
+                    "deadlineMonotonic": deadline,
+                },
             }
         ),
         encoding="utf-8",
@@ -62,6 +85,15 @@ def run_analyzer(analyzer, source: Path, claim, directory: Path, lease):
         try:
             while True:
                 lease.check()
+                if memory_limit_bytes is not None and process.poll() is None:
+                    try:
+                        exceeded = resident_bytes(process.pid) > memory_limit_bytes
+                    except OSError as exc:
+                        if process.poll() is None:
+                            raise WorkerError("ANALYZER_RESOURCE_CHECK_FAILED") from exc
+                        exceeded = False
+                    if exceeded:
+                        raise WorkerError("ANALYZER_MEMORY_LIMIT")
                 try:
                     process.wait(timeout=0.2)
                     break

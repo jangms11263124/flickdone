@@ -1,5 +1,7 @@
 # 형상 분석 Python Pull 워커
 
+AI112의 실제 플러그인은 `analysis_worker.mesh_analyzer:analyze`다. 전용 의존성은 `requirements-mesh.txt`로 설치한다. 외부 `0.2.0`은 배포 후보이며 BE219·220 반영과 버전 합의 전에 운영에 활성화하지 않는다. [112 통합 안내](../../docs/ai/112-worker-integration.md)에 동일 선택 메시·출력/미리보기 분리·남은 기한·RSS 감시·실제 PostgreSQL 호환 시험과 미검증 운영 범위를 정리했다. 아래 기본 인터페이스 설명과 대역 시험은 실제 운영 전체 검증과 구분한다.
+
 S15P31D110-160. Python 3.12 실행 기반이며 기존 [API 12.1](../../docs/api.md#121-형상-분석--nestjs--pubsub--python-워커)·[ERD 3장](../../docs/erd.md#3-파일분석)을 따른다. NestJS가 DFM·가격을 판정하고 이 워커는 측정 함수를 실행해 공통 PostgreSQL에 결과를 저장한다. 새 DB·HTTP API·마이그레이션은 없다.
 
 ## 담당과 연결
