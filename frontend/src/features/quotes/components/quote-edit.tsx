@@ -31,6 +31,7 @@ import { DUE_KEY, editedKeys } from '../utils/interpret';
 import { copyableOptions } from '../utils/item-options';
 import { QuoteLoadError } from './quote-load-error';
 import {
+  hasAnalyzingFile,
   isAnalyzing,
   itemReadiness,
   readinessSummary,
@@ -124,6 +125,19 @@ export function QuoteEdit() {
   // AI가 요청 글을 읽는 동안에도 조건 · 파일을 잠근다. 그사이 견적이 바뀌면 서버가 결과를 버리고(stale) 회차만 쓰며,
   // 마지막 회차면 운영자 확인으로 고정된다 (docs/screens.md 5장 22번)
   const locked = draft.finalizing || gate.checking || ai.interpreting;
+  // 해석 중에 판이 바뀌지 않게, 판을 바꾸는 일(저장 · 파일 올리기 · 파일 분석)이 끝난 뒤에 해석을 보낸다.
+  // 분석이 끝나면 서버가 품목에 크기(bboxMm)를 넣어 판이 바뀐다 (docs/screens.md 5장 22번)
+  let sendWait: string | undefined;
+  if (uploads.busy) sendWait = '파일을 다 올리면 보낼 수 있어요';
+  else if (
+    hasAnalyzingFile(
+      items.map((item) => item.file.fileId),
+      analyses,
+      unavailable,
+    )
+  ) {
+    sendWait = '파일 분석이 끝나면 보낼 수 있어요';
+  }
   const addFiles = (files: File[]) => uploads.add(files, unit);
   const { dragging } = useWindowFileDrop(addFiles, !locked);
 
@@ -319,8 +333,9 @@ export function QuoteEdit() {
               onDueDateChange={(date) => void draft.setDueDate(date)}
               onSelectItem={setSelectedNo}
               reviewShown={review.preview !== null}
-              // 저장 · 파일 올리기가 해석과 겹치면 결과가 버려지므로 끝난 뒤에 보낸다
-              sendDisabled={draft.saving || uploads.busy}
+              // 저장은 금방 끝나 까닭을 보이지 않고, 올리기 · 분석은 기다리는 까닭을 보인다
+              sendDisabled={draft.saving || sendWait !== undefined}
+              sendWait={sendWait}
               disabled={locked}
             />
           )}

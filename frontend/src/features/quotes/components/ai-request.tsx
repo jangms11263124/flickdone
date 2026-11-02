@@ -50,10 +50,12 @@ type AiRequestProps = {
   /** 아래 바가 운영자 확인 안내를 보이는 중이면 카드에서는 같은 안내를 숨긴다 */
   reviewShown?: boolean;
   /**
-   * 해석을 보내지 않는다(저장 · 파일 올리기 중). 해석하는 사이 견적이 바뀌면 서버가 결과를 버리고(stale) 회차만 쓰며,
+   * 해석을 보내지 않는다(저장 · 파일 올리기 · 파일 분석 중). 해석하는 사이 견적이 바뀌면 서버가 결과를 버리고(stale) 회차만 쓰며,
    * 마지막 회차면 운영자 확인으로 고정된다 (docs/screens.md 5장 22번)
    */
   sendDisabled?: boolean;
+  /** 보내기를 기다리는 까닭 (예: "파일 분석이 끝나면 보낼 수 있어요"). 못 누르는 버튼 옆에 보인다 */
+  sendWait?: string;
   disabled?: boolean;
 };
 
@@ -72,6 +74,7 @@ export function AiRequest({
   onSelectItem,
   reviewShown = false,
   sendDisabled = false,
+  sendWait = '',
   disabled = false,
 }: Readonly<AiRequestProps>) {
   const [text, setText] = useState(quote.requestText ?? '');
@@ -150,7 +153,12 @@ export function AiRequest({
             disabled={disabled || ai.interpreting}
             className="min-h-20"
           />
-          <div className="flex justify-end gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
+            {sendWait && (
+              <p className="mr-auto text-caption text-muted-foreground">
+                {sendWait}
+              </p>
+            )}
             {result && !retryable && (
               <Button
                 variant="quiet"
@@ -198,6 +206,7 @@ export function AiRequest({
           onSelectItem={onSelectItem}
           reviewShown={reviewShown}
           sendDisabled={sendDisabled}
+          sendWait={sendWait}
           disabled={disabled || ai.interpreting}
         />
       )}
@@ -235,6 +244,7 @@ function InterpretView({
   onSelectItem,
   reviewShown,
   sendDisabled,
+  sendWait,
   disabled,
 }: Readonly<Required<AiRequestProps>>) {
   // 누른 버튼이 사라지면 키보드 자리를 잃지 않게 옮길 곳
@@ -359,6 +369,7 @@ function InterpretView({
           onAnswer={result.roundLimitReached ? undefined : ai.request}
           onSelectItem={onSelectItem}
           sendDisabled={sendDisabled}
+          sendWait={sendWait}
           disabled={disabled}
         />
       )}
@@ -486,6 +497,7 @@ function Asks({
   onAnswer,
   onSelectItem,
   sendDisabled,
+  sendWait,
   disabled,
 }: Readonly<{
   asks: Ask[];
@@ -494,8 +506,10 @@ function Asks({
   /** 다시 해석. 회차 한도에 닿았으면 없다 */
   onAnswer?: (text: string) => Promise<InterpretResult | null>;
   onSelectItem: (itemNo: number) => void;
-  /** 고른 답을 저장하는 중이면 보내지 않는다 (저장과 해석이 겹치면 결과가 버려진다) */
+  /** 고른 답을 저장하는 중 · 파일 분석 중이면 보내지 않는다 (해석과 겹치면 결과가 버려진다) */
   sendDisabled: boolean;
+  /** 보내기를 기다리는 까닭. 비어 있으면 보이지 않는다 */
+  sendWait: string;
   disabled: boolean;
 }>) {
   const [answer, setAnswer] = useState('');
@@ -592,13 +606,19 @@ function Asks({
               />
             </Field>
           )}
-          <Button
-            onClick={reask}
-            disabled={disabled || sendDisabled || text === ''}
-            className="justify-self-end"
-          >
-            답 보내기
-          </Button>
+          <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
+            {sendWait && (
+              <p className="mr-auto text-caption text-muted-foreground">
+                {sendWait}
+              </p>
+            )}
+            <Button
+              onClick={reask}
+              disabled={disabled || sendDisabled || text === ''}
+            >
+              답 보내기
+            </Button>
+          </div>
         </>
       )}
     </section>

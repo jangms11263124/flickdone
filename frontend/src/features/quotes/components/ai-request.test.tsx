@@ -49,8 +49,8 @@ type Saves = {
 function Screen({
   saves,
   initial,
-  sendDisabled,
-}: Readonly<{ saves: Saves; initial: DraftQuote; sendDisabled: boolean }>) {
+  sendWait,
+}: Readonly<{ saves: Saves; initial: DraftQuote; sendWait?: string }>) {
   const ai = useQuoteInterpret('Q-1');
   const [quote, setQuote] = useState(initial);
   const edit = (patch: ItemOptionsPatch) => {
@@ -84,7 +84,8 @@ function Screen({
           setQuote((prev) => ({ ...prev, requestedDueDate: date }));
         }}
         onSelectItem={saves.onSelectItem}
-        sendDisabled={sendDisabled}
+        sendDisabled={sendWait !== undefined}
+        sendWait={sendWait}
       />
     </>
   );
@@ -93,7 +94,7 @@ function Screen({
 function renderScreen(
   respond: () => Response | Promise<Response>,
   initial = draftQuote(),
-  { sendDisabled = false } = {},
+  { sendWait }: { sendWait?: string } = {},
 ) {
   const calls = fakeBackend({ [INTERPRET]: respond });
   const saves = {
@@ -102,7 +103,7 @@ function renderScreen(
     onSelectItem: vi.fn(),
   };
   const view = render(
-    <Screen saves={saves} initial={initial} sendDisabled={sendDisabled} />,
+    <Screen saves={saves} initial={initial} sendWait={sendWait} />,
   );
   return { calls, view, ...saves };
 }
@@ -191,14 +192,15 @@ describe('AiRequest', () => {
     expect(isDisabled('다시 제안 받기')).toBe(false);
   });
 
-  it('저장 · 파일 올리기 중에는 해석을 보내지 않는다 (겹치면 결과가 버려지고 회차만 쓰인다)', () => {
+  it('파일 올리기 · 분석 중에는 해석을 보내지 않고 까닭을 보인다 (겹치면 결과가 버려지고 회차만 쓰인다)', () => {
     const { calls } = renderScreen(
       () => json(200, interpretResult()),
       draftQuote(),
-      { sendDisabled: true },
+      { sendWait: '파일 분석이 끝나면 보낼 수 있어요' },
     );
     write('흰색으로');
     expect(isDisabled('AI 제안 받기')).toBe(true);
+    expect(screen.getByText('파일 분석이 끝나면 보낼 수 있어요')).toBeTruthy();
     expect(countCalls(calls, INTERPRET)).toBe(0);
   });
 
