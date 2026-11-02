@@ -1,5 +1,5 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { Request } from 'express';
 import {
   AccessTokenAuthenticator,
@@ -37,6 +37,11 @@ export const DEFAULT_MIN_WALL_MM = 0.6;
 export const MODEL_JOB_CPU_REQUESTED = 'MODEL_JOB_CPU_REQUESTED';
 /** 남용 방지 잠정값 (계약 C4): 고객당 진행 중 1건(부분 unique)과 시간당 접수 수 */
 export const MODEL_JOB_HOURLY_LIMIT = 10;
+/**
+ * GPU 대기열 상한 (계약 C4, MR !134). GPU는 1건씩 약 1.5~3분이라 10건이면 30분 마감에 닿는다.
+ * 넘으면 GPU를 쓰기도 전에 TIMEOUT이 되므로 접수 때 거절한다. 동시 접수로 한두 건 넘을 수 있다(대략적인 상한)
+ */
+export const MODEL_JOB_GPU_QUEUE_LIMIT = 10;
 const FINISHED = ['SUCCEEDED', 'FAILED', 'CANCELED'] as const;
 
 const MESSAGES: Record<string, string> = {
@@ -47,6 +52,7 @@ const MESSAGES: Record<string, string> = {
   MODEL_JOB_IN_PROGRESS:
     '진행 중인 3D 작업이 있어요. 끝나거나 취소한 뒤 다시 요청해 주세요',
   MODEL_JOB_FINISHED: '이미 끝난 작업입니다',
+  RATE_LIMITED: '대기 중인 3D 작업이 많아요. 잠시 뒤 다시 요청해 주세요',
 };
 function fail(
   status: HttpStatus,
@@ -180,6 +186,17 @@ export class ModelJobsService {
         ),
       );
     if (active) fail(HttpStatus.CONFLICT, 'MODEL_JOB_IN_PROGRESS');
+    if (command.plan.generative) {
+      const [queue] = await tx
+        .select({ count: count() })
+        .from(modelJobs)
+        .where(inArray(modelJobs.status, ['WAITING_GPU', 'GPU_RUNNING']));
+      if ((queue?.count ?? 0) >= MODEL_JOB_GPU_QUEUE_LIMIT)
+        fail(HttpStatus.TOO_MANY_REQUESTS, 'RATE_LIMITED', {
+          reason: 'QUEUE_FULL',
+          queued: queue?.count,
+        });
+    }
     const sourceFileId = command.sourceFileId
       ? await this.sourceFile(tx, actor, command.sourceFileId)
       : null;

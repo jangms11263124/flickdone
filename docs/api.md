@@ -1643,7 +1643,7 @@ evaluateReviewRules(policy, quote, context): ReviewReason[]
 
 - 회원 **고객**만 쓴다(`401 LOGIN_REQUIRED` · `403 FORBIDDEN`). 비회원 허용은 시연 뒤 정한다.
 - 긴 추론은 요청에 붙잡아 두지 않는다. 접수는 `202`로 바로 돌려주고, 화면은 변경 신호 SSE(`GET /model-jobs/{jobId}/events`)를 받을 때 조회한다. 고정 간격 조회는 하지 않는다(계약 8.1).
-- 남용 방지(잠정, 계약 C4): 고객당 진행 중 작업 1건(`409 MODEL_JOB_IN_PROGRESS`), 시간당 접수 10건(`429 RATE_LIMITED`).
+- 남용 방지(잠정, 계약 C4): 고객당 진행 중 작업 1건(`409 MODEL_JOB_IN_PROGRESS`), 시간당 접수 10건(`429 RATE_LIMITED`, `details.reason: RATE_LIMIT`), GPU 대기열 10건(`WAITING_GPU`+`GPU_RUNNING`, 생성·형태 편집만, `429 RATE_LIMITED`, `details.reason: QUEUE_FULL`). GPU는 1건씩 약 1.5~3분이라 10건이면 30분 마감에 닿는다. 동시 접수로 한두 건 넘을 수 있다.
 
 ### `POST /model-jobs` — 작업 접수
 
@@ -1680,7 +1680,7 @@ evaluateReviewRules(policy, quote, context): ReviewReason[]
 }
 ```
 
-**에러**: `400 VALIDATION_FAILED`(계획 범위, 생성인데 크기 없음·원본 있음, 편집인데 원본 없음) · `404 NOT_FOUND`(없거나 남의 파일) · `409 MODEL_JOB_IN_PROGRESS` · `409 IDEMPOTENCY_KEY_REUSED` · `409 IDEMPOTENCY_KEY_IN_PROGRESS` · `410 FILE_DELETED` · `422 FILE_INVALID`(업로드가 끝나지 않은 파일) · `429 RATE_LIMITED`
+**에러**: `400 VALIDATION_FAILED`(계획 범위, 생성인데 크기 없음·원본 있음, 편집인데 원본 없음) · `404 NOT_FOUND`(없거나 남의 파일) · `409 MODEL_JOB_IN_PROGRESS` · `409 IDEMPOTENCY_KEY_REUSED` · `409 IDEMPOTENCY_KEY_IN_PROGRESS` · `410 FILE_DELETED` · `422 FILE_INVALID`(업로드가 끝나지 않은 파일) · `429 RATE_LIMITED`(`RATE_LIMIT`·`QUEUE_FULL`)
 
 ### `GET /model-jobs/{jobId}` — 상태·결과 조회
 
@@ -1714,13 +1714,14 @@ SSAFY GPU 서버는 NAT 뒤라 서버가 먼저 부를 수 없다. GPU 워커가
 - 경로: `/api/v1/internal/gpu/jobs/...`. 주소는 도메인으로 쓴다(IP는 인증서 이름이 맞지 않음).
 - **`attemptId`(펜싱 토큰)**: 점유할 때마다 새로 발급한다. 아래 API는 보낸 `attemptId`가 DB의 현재 값과 같고 상태가 `GPU_RUNNING`일 때만 받는다. 아니면 `409 ATTEMPT_STALE`(`details.status`)이고, 워커는 그 작업을 버린다. 점유가 만료돼 다른 실행이 가져간 뒤 도착한 옛 실행의 보고를 막는다.
 - 점유 기한 90초, 워커는 20초마다 하트비트(별도 스레드). 단계별 최대 3회 실행.
+- 워커는 **마지막으로 하트비트에 성공한 시각부터 자기 시계(monotonic)로** 90초를 재고, 그 안에 하트비트가 한 번도 성공하지 못하면 스스로 멈춘다. 서버 `leaseUntil`(서버 시계)과 비교하지 않는다.
 
 | 메서드·경로 | 요청 | 응답 |
 |---|---|---|
 | `POST claim` | `{ workerId, loaded?: TRELLIS·ALCHEMY·null }` | `200 { jobId, attemptId, leaseSeconds, kind, generative, seed, source: { format } \| null }`. 대기 작업이 없으면 `204`(5초 뒤 다시) |
 | `POST {jobId}/transfer-urls` | `{ attemptId, upload?: [{ name: baked.glb·concept.png, sizeBytes }] }` | `200 { sourceGetUrl \| null, uploads: [{ name, url, contentType }], expiresAt }`. 서명 URL 5분, PUT은 형식·크기를 서명에 고정하므로 파일을 만든 뒤 요청한다. 키는 `model-jobs/{jobId}/{attemptId}/{name}` |
 | `POST {jobId}/heartbeat` | `{ attemptId, stage? }` | `200 { leaseUntil, canceled: false }`. 고객이 취소했으면 `{ leaseUntil: null, canceled: true }` → 멈추고 결과를 올리지 않는다 |
-| `POST {jobId}/complete` | `{ attemptId, seed, mmPerUnit?(형태 편집 필수), timingSeconds? }` | `200 { jobId, status: WAITING_CPU }`. 두 파일을 HEAD로 확인하고(없으면 `409 GPU_OUTPUT_MISSING`), 같은 트랜잭션에 outbox `MODEL_JOB_CPU_REQUESTED`를 쌓는다. 같은 `attemptId` 재전송은 처음 결과 그대로 |
+| `POST {jobId}/complete` | `{ attemptId, seed, mmPerUnit?(형태 편집 필수), timingSeconds? }` | `200 { jobId, status: WAITING_CPU }`. 파일 키는 받지 않는다: NestJS가 `model-jobs/{jobId}/{attemptId}/baked.glb`·`concept.png`를 직접 정해 HEAD로 확인하고(없으면 `409 GPU_OUTPUT_MISSING`), 같은 트랜잭션에 outbox `MODEL_JOB_CPU_REQUESTED`(`payload.jobPublicId`)를 쌓는다. 같은 `attemptId` 재전송은 처음 결과 그대로 |
 | `POST {jobId}/fail` | `{ attemptId, code: GENERATION_FAILED·SOURCE_UNREADABLE·OUT_OF_MEMORY·CUDA_ERROR, message, transient }` | `200 { jobId, status }`. `transient`이고 시도가 남았으면 `WAITING_GPU`로, 아니면 `FAILED`. 고객에게는 `GENERATION_FAILED`(다시 시도 가능) 또는 `SOURCE_UNREADABLE`로 보이고 워커 원문은 내부에만 남는다 |
 
 - `claim`은 가장 오래 기다린 `WAITING_GPU` 작업을 `FOR UPDATE SKIP LOCKED`로 점유한다. `loaded`가 있으면 같은 종류(TRELLIS → 생성, ALCHEMY → 형태 편집)를 먼저 주되, 60초 넘게 기다린 다른 종류가 있으면 그것부터 준다.
@@ -1730,8 +1731,11 @@ SSAFY GPU 서버는 NAT 뒤라 서버가 먼저 부를 수 없다. GPU 워커가
 
 | 조건 | 처리 |
 |---|---|
-| 접수 후 30분(`jobDeadlineAt`) 넘김 | `FAILED` `TIMEOUT` |
-| 점유 기한 지남 + 그 단계 3회 실행 | `FAILED` `WORKER_LOST` |
-| 점유 기한 지남 + 시도 남음 | GPU → `WAITING_GPU`, CPU → `WAITING_CPU` + outbox를 다시 `PENDING` |
+| 접수 후 30분(`jobDeadlineAt`) 넘김 | `FAILED` `TIMEOUT`. GPU를 쓰기 전이면 "대기 중인 작업이 많아…" 문구. 자동으로 다시 접수하지 않는다 |
+| 점유 기한 + 15초 지남 + 그 단계 3회 실행 | `FAILED` `WORKER_LOST` |
+| 점유 기한 + 15초 지남 + 시도 남음 | GPU → `WAITING_GPU`, CPU → `WAITING_CPU` + outbox를 다시 `PENDING`(한 문장, 발행기가 다시 보낸다) |
+
+- 15초 여유: 워커가 먼저 스스로 멈추고 서버가 그 뒤에 되돌리게 한다. 워커가 죽으면 기한 + 15~30초 안에 되돌린다.
+- CPU 단계(212 2차)는 메시지의 `jobPublicId`로 DB에서 `WAITING_CPU`인 작업을 원자적으로 점유하며 새 `attemptId`를 받는다. 이미 점유됐거나 끝났으면 ACK만 한다. 메시지에는 `attemptId`를 싣지 않는다.
 
 바뀐 작업마다 `pg_notify('model_job_events', jobId)`로 고객 SSE에 알린다.

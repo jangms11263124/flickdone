@@ -14,9 +14,15 @@ import {
   GPU_LEASE_SECONDS,
   gpuOutputKey,
 } from '../src/model-jobs/gpu-jobs.service';
-import { ModelJobWatcher } from '../src/model-jobs/model-job-watcher';
+import {
+  LEASE_GRACE_SECONDS,
+  ModelJobWatcher,
+} from '../src/model-jobs/model-job-watcher';
 import { modelJobResponseSchema } from '../src/model-jobs/model-jobs.schema';
-import { MODEL_JOB_CPU_REQUESTED } from '../src/model-jobs/model-jobs.service';
+import {
+  MODEL_JOB_CPU_REQUESTED,
+  MODEL_JOB_GPU_QUEUE_LIMIT,
+} from '../src/model-jobs/model-jobs.service';
 import { ObjectStorage } from '../src/storage/object-storage';
 import { FakeObjectStorage } from './support/fake-object-storage';
 import {
@@ -31,6 +37,8 @@ import {
  * 174 2차: GPU 워커 내부 API·감시기·고객 SSE (docs/ai/213-nl3d-contract.md 6.1·6.3·8.1, docs/api.md 14장).
  * 실제 인증·일회용 PostgreSQL. 저장소는 메모리 가짜, 워커는 HTTP 호출로 흉내 낸다
  */
+/** 점유 기한 + 여유(15초)를 넘긴 시각 */
+const EXPIRED_MS = (LEASE_GRACE_SECONDS + 5) * 1000;
 let context: OrderAuthHarness;
 const storage = new FakeObjectStorage();
 let worker: string;
@@ -391,7 +399,7 @@ describe('자연어 3D GPU 워커 내부 API (e2e)', () => {
     const old = await claim();
     await context.db
       .update(s.modelJobs)
-      .set({ leaseUntil: new Date(Date.now() - 1_000) })
+      .set({ leaseUntil: new Date(Date.now() - EXPIRED_MS) })
       .where(eq(s.modelJobs.publicId, job.jobId));
     expect(await watcher.runOnce()).toEqual({ failed: 0, requeued: 1 });
     expect((await row(job.jobId)).status).toBe('WAITING_GPU');
@@ -417,7 +425,7 @@ describe('자연어 3D GPU 워커 내부 API (e2e)', () => {
     await claim();
     await context.db
       .update(s.modelJobs)
-      .set({ attempts: 3, leaseUntil: new Date(Date.now() - 1_000) })
+      .set({ attempts: 3, leaseUntil: new Date(Date.now() - EXPIRED_MS) })
       .where(eq(s.modelJobs.publicId, lost.job.jobId));
     const late = await generateJob();
     await context.db
@@ -428,8 +436,11 @@ describe('자연어 3D GPU 워커 내부 API (e2e)', () => {
     expect((await row(lost.job.jobId)).failure).toMatchObject({
       code: 'WORKER_LOST',
     });
+    // GPU를 쓰기 전에 마감이 지났으면 대기열 탓이라고 알린다
     expect((await row(late.job.jobId)).failure).toMatchObject({
       code: 'TIMEOUT',
+      message:
+        '대기 중인 작업이 많아 시간 안에 시작하지 못했어요. 잠시 뒤 다시 시도해 주세요.',
     });
 
     const cpu = await generateJob();
@@ -451,7 +462,7 @@ describe('자연어 3D GPU 워커 내부 API (e2e)', () => {
         status: 'CPU_RUNNING',
         attemptId: randomUUID(),
         attempts: 1,
-        leaseUntil: new Date(Date.now() - 1_000),
+        leaseUntil: new Date(Date.now() - EXPIRED_MS),
       })
       .where(eq(s.modelJobs.id, stored.id));
     expect(await watcher.runOnce()).toEqual({ failed: 0, requeued: 1 });
@@ -461,6 +472,63 @@ describe('자연어 3D GPU 워커 내부 API (e2e)', () => {
       .from(s.outboxEvents)
       .where(eq(s.outboxEvents.aggregateId, stored.id));
     expect(event?.status).toBe('PENDING');
+  });
+
+  it('감시기: 점유 기한이 막 지난 작업은 여유 15초 동안 되돌리지 않는다', async () => {
+    const watcher = context.app.get(ModelJobWatcher);
+    const { job } = await generateJob();
+    const claimed = await claim();
+    await context.db
+      .update(s.modelJobs)
+      .set({ leaseUntil: new Date(Date.now() - 5_000) })
+      .where(eq(s.modelJobs.publicId, job.jobId));
+    expect(await watcher.runOnce()).toEqual({ failed: 0, requeued: 0 });
+    // 그 사이 하트비트가 오면 그대로 이어진다
+    await gpu(`${job.jobId}/heartbeat`, {
+      attemptId: claimed.attemptId,
+    }).expect(200);
+    expect((await row(job.jobId)).status).toBe('GPU_RUNNING');
+  });
+
+  it('GPU 대기열이 상한(10건)에 닿으면 생성·형태 편집 접수를 429 QUEUE_FULL로 거절한다', async () => {
+    for (let i = 0; i < MODEL_JOB_GPU_QUEUE_LIMIT; i++) {
+      await generateJob();
+      await context.db.delete(s.rateLimitCounters); // 가입 호출 제한에 걸리지 않게
+    }
+    const customer = await registerAndLogin(context);
+    const full = await api()
+      .post('/api/v1/model-jobs')
+      .set('Authorization', customer.authorization)
+      .send({ plan: DRAGON, output: { maxDimensionMm: 40 } })
+      .expect(429);
+    expect(full.body).toMatchObject({
+      error: { code: 'RATE_LIMITED', details: { reason: 'QUEUE_FULL' } },
+    });
+    // GPU를 쓰지 않는 정밀 편집은 받는다
+    const id = randomUUID();
+    await context.db.insert(s.uploadedFiles).values({
+      id,
+      publicId: `fil_${id.slice(0, 18)}`,
+      ownerId: customer.user.id,
+      kind: 'MODEL',
+      format: 'STL',
+      unit: 'MM',
+      status: 'UPLOADED',
+      originalName: 'part.stl',
+      uploadKey: `uploads/${id}`,
+      storageKey: `files/${id}`,
+    });
+    await api()
+      .post('/api/v1/model-jobs')
+      .set('Authorization', customer.authorization)
+      .send({
+        plan: {
+          generative: null,
+          operations: [{ op: 'RESIZE', axis: 'LONGEST', targetMm: 30 }],
+        },
+        sourceFileId: `fil_${id.slice(0, 18)}`,
+      })
+      .expect(202);
   });
 
   it('고객: 진행 중 작업 조회와 변경 신호 SSE (ping은 이벤트로 온다)', async () => {
