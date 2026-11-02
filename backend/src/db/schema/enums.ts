@@ -169,3 +169,19 @@ export const policySettingKey = pgEnum('policy_setting_key', [
   'CALENDAR',
   'ORDER',
 ]);
+
+// ---- 자연어 3D 작업 (ERD 10장, docs/ai/213-nl3d-contract.md)
+export const modelJobKind = pgEnum('model_job_kind', [
+  'GENERATE',
+  'SHAPE_EDIT',
+  'PRECISE_EDIT',
+]);
+export const modelJobStatus = pgEnum('model_job_status', [
+  'WAITING_GPU',
+  'GPU_RUNNING',
+  'WAITING_CPU',
+  'CPU_RUNNING',
+  'SUCCEEDED',
+  'FAILED',
+  'CANCELED',
+]);

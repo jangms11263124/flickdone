@@ -819,6 +819,54 @@ export interface paths {
     patch: operations['AdminUsersController_update'];
     trace?: never;
   };
+  '/api/v1/model-jobs': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['ModelJobsController_create'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/model-jobs/{jobId}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['ModelJobsController_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/model-jobs/{jobId}/cancel': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['ModelJobsController_cancel'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -8555,6 +8603,740 @@ export interface operations {
         };
       };
       /** @description ROLE_CHANGE_NOT_ALLOWED · INVALID_STATUS_TRANSITION · LAST_ADMIN (자기 자신) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  ModelJobsController_create: {
+    parameters: {
+      query?: never;
+      header?: {
+        'Idempotency-Key'?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          plan: {
+            generative: {
+              /** @enum {string} */
+              mode: 'GENERATE' | 'SHAPE_EDIT';
+              promptEn: string;
+              subject?: string;
+            } | null;
+            /** @default [] */
+            operations?: (
+              | {
+                  /** @enum {string} */
+                  op: 'RESIZE';
+                  /** @enum {string} */
+                  axis: 'X' | 'Y' | 'Z' | 'LONGEST';
+                  targetMm: number;
+                  keepProportions?: boolean;
+                }
+              | {
+                  /** @enum {string} */
+                  op: 'HOLE';
+                  /** @enum {string} */
+                  face?: 'TOP' | 'BOTTOM' | 'FRONT' | 'BACK' | 'LEFT' | 'RIGHT';
+                  diameterMm: number;
+                  depthMm?: number;
+                  through?: boolean;
+                  offsetMm?: {
+                    u?: number;
+                    v?: number;
+                  };
+                }
+              | {
+                  /** @enum {string} */
+                  op: 'KEYRING_LOOP';
+                  /** @enum {string} */
+                  face?: 'TOP' | 'BOTTOM' | 'FRONT' | 'BACK' | 'LEFT' | 'RIGHT';
+                  holeDiameterMm?: number;
+                  bandThicknessMm?: number;
+                }
+            )[];
+          };
+          sourceFileId?: string | null;
+          interpretationId?: string;
+          /** @default {} */
+          output?: {
+            maxDimensionMm?: number;
+            minWallMm?: number;
+          };
+        };
+      };
+    };
+    responses: {
+      /** @description 확정한 계획으로 작업 접수. 결과는 조회로 확인한다. 같은 키 재요청은 최초 응답 재생 */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            jobId: string;
+            /** @enum {string} */
+            kind: 'GENERATE' | 'SHAPE_EDIT' | 'PRECISE_EDIT';
+            /** @enum {string} */
+            status:
+              | 'WAITING_GPU'
+              | 'GPU_RUNNING'
+              | 'WAITING_CPU'
+              | 'CPU_RUNNING'
+              | 'SUCCEEDED'
+              | 'FAILED'
+              | 'CANCELED';
+            stage: string | null;
+            plan: {
+              generative: {
+                /** @enum {string} */
+                mode: 'GENERATE' | 'SHAPE_EDIT';
+                promptEn: string;
+                subject?: string;
+              } | null;
+              /** @default [] */
+              operations: (
+                | {
+                    /** @enum {string} */
+                    op: 'RESIZE';
+                    /** @enum {string} */
+                    axis: 'X' | 'Y' | 'Z' | 'LONGEST';
+                    targetMm: number;
+                    keepProportions?: boolean;
+                  }
+                | {
+                    /** @enum {string} */
+                    op: 'HOLE';
+                    /** @enum {string} */
+                    face?:
+                      | 'TOP'
+                      | 'BOTTOM'
+                      | 'FRONT'
+                      | 'BACK'
+                      | 'LEFT'
+                      | 'RIGHT';
+                    diameterMm: number;
+                    depthMm?: number;
+                    through?: boolean;
+                    offsetMm?: {
+                      u?: number;
+                      v?: number;
+                    };
+                  }
+                | {
+                    /** @enum {string} */
+                    op: 'KEYRING_LOOP';
+                    /** @enum {string} */
+                    face?:
+                      | 'TOP'
+                      | 'BOTTOM'
+                      | 'FRONT'
+                      | 'BACK'
+                      | 'LEFT'
+                      | 'RIGHT';
+                    holeDiameterMm?: number;
+                    bandThicknessMm?: number;
+                  }
+              )[];
+            };
+            output: {
+              maxDimensionMm?: number;
+              minWallMm: number;
+            };
+            sourceFileId: string | null;
+            result: {
+              files: {
+                name: string;
+                /** @enum {string} */
+                role: 'PRINT' | 'PREVIEW' | 'CONCEPT_IMAGE';
+                contentType: string;
+                sizeBytes: number;
+              }[];
+              mesh: {
+                bboxMm: {
+                  x: number;
+                  y: number;
+                  z: number;
+                };
+                volumeMm3: number;
+                triangleCount: number;
+                isWatertight: boolean;
+                components: number;
+              };
+              dfmPreview: {
+                /** @enum {string} */
+                verdict: 'PASS' | 'WARN' | 'FAIL';
+                unmeasured: string[];
+                checks: {
+                  ruleCode: string;
+                  /** @enum {string} */
+                  verdict: 'PASS' | 'WARN' | 'FAIL' | 'UNMEASURED';
+                  measured?: unknown;
+                  threshold?: number;
+                  autoFixed?: boolean;
+                  note?: string;
+                }[];
+              };
+              warnings: {
+                code: string;
+                message: string;
+              }[];
+            } | null;
+            failure: {
+              code: string;
+              message: string;
+              retryable: boolean;
+            } | null;
+            resultFileId: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** Format: date-time */
+            finishedAt: string | null;
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED (계획 범위·원본 파일·크기) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN (고객이 아닌 계정) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND (없거나 남의 작업·파일) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description MODEL_JOB_IN_PROGRESS · IDEMPOTENCY_KEY_REUSED · IDEMPOTENCY_KEY_IN_PROGRESS */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FILE_DELETED */
+      410: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FILE_INVALID */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description RATE_LIMITED (details.reason: RATE_LIMIT) */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  ModelJobsController_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        jobId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            jobId: string;
+            /** @enum {string} */
+            kind: 'GENERATE' | 'SHAPE_EDIT' | 'PRECISE_EDIT';
+            /** @enum {string} */
+            status:
+              | 'WAITING_GPU'
+              | 'GPU_RUNNING'
+              | 'WAITING_CPU'
+              | 'CPU_RUNNING'
+              | 'SUCCEEDED'
+              | 'FAILED'
+              | 'CANCELED';
+            stage: string | null;
+            plan: {
+              generative: {
+                /** @enum {string} */
+                mode: 'GENERATE' | 'SHAPE_EDIT';
+                promptEn: string;
+                subject?: string;
+              } | null;
+              /** @default [] */
+              operations: (
+                | {
+                    /** @enum {string} */
+                    op: 'RESIZE';
+                    /** @enum {string} */
+                    axis: 'X' | 'Y' | 'Z' | 'LONGEST';
+                    targetMm: number;
+                    keepProportions?: boolean;
+                  }
+                | {
+                    /** @enum {string} */
+                    op: 'HOLE';
+                    /** @enum {string} */
+                    face?:
+                      | 'TOP'
+                      | 'BOTTOM'
+                      | 'FRONT'
+                      | 'BACK'
+                      | 'LEFT'
+                      | 'RIGHT';
+                    diameterMm: number;
+                    depthMm?: number;
+                    through?: boolean;
+                    offsetMm?: {
+                      u?: number;
+                      v?: number;
+                    };
+                  }
+                | {
+                    /** @enum {string} */
+                    op: 'KEYRING_LOOP';
+                    /** @enum {string} */
+                    face?:
+                      | 'TOP'
+                      | 'BOTTOM'
+                      | 'FRONT'
+                      | 'BACK'
+                      | 'LEFT'
+                      | 'RIGHT';
+                    holeDiameterMm?: number;
+                    bandThicknessMm?: number;
+                  }
+              )[];
+            };
+            output: {
+              maxDimensionMm?: number;
+              minWallMm: number;
+            };
+            sourceFileId: string | null;
+            result: {
+              files: {
+                name: string;
+                /** @enum {string} */
+                role: 'PRINT' | 'PREVIEW' | 'CONCEPT_IMAGE';
+                contentType: string;
+                sizeBytes: number;
+              }[];
+              mesh: {
+                bboxMm: {
+                  x: number;
+                  y: number;
+                  z: number;
+                };
+                volumeMm3: number;
+                triangleCount: number;
+                isWatertight: boolean;
+                components: number;
+              };
+              dfmPreview: {
+                /** @enum {string} */
+                verdict: 'PASS' | 'WARN' | 'FAIL';
+                unmeasured: string[];
+                checks: {
+                  ruleCode: string;
+                  /** @enum {string} */
+                  verdict: 'PASS' | 'WARN' | 'FAIL' | 'UNMEASURED';
+                  measured?: unknown;
+                  threshold?: number;
+                  autoFixed?: boolean;
+                  note?: string;
+                }[];
+              };
+              warnings: {
+                code: string;
+                message: string;
+              }[];
+            } | null;
+            failure: {
+              code: string;
+              message: string;
+              retryable: boolean;
+            } | null;
+            resultFileId: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** Format: date-time */
+            finishedAt: string | null;
+          };
+        };
+      };
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN (고객이 아닌 계정) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND (없거나 남의 작업·파일) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  ModelJobsController_cancel: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        jobId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            jobId: string;
+            /** @enum {string} */
+            kind: 'GENERATE' | 'SHAPE_EDIT' | 'PRECISE_EDIT';
+            /** @enum {string} */
+            status:
+              | 'WAITING_GPU'
+              | 'GPU_RUNNING'
+              | 'WAITING_CPU'
+              | 'CPU_RUNNING'
+              | 'SUCCEEDED'
+              | 'FAILED'
+              | 'CANCELED';
+            stage: string | null;
+            plan: {
+              generative: {
+                /** @enum {string} */
+                mode: 'GENERATE' | 'SHAPE_EDIT';
+                promptEn: string;
+                subject?: string;
+              } | null;
+              /** @default [] */
+              operations: (
+                | {
+                    /** @enum {string} */
+                    op: 'RESIZE';
+                    /** @enum {string} */
+                    axis: 'X' | 'Y' | 'Z' | 'LONGEST';
+                    targetMm: number;
+                    keepProportions?: boolean;
+                  }
+                | {
+                    /** @enum {string} */
+                    op: 'HOLE';
+                    /** @enum {string} */
+                    face?:
+                      | 'TOP'
+                      | 'BOTTOM'
+                      | 'FRONT'
+                      | 'BACK'
+                      | 'LEFT'
+                      | 'RIGHT';
+                    diameterMm: number;
+                    depthMm?: number;
+                    through?: boolean;
+                    offsetMm?: {
+                      u?: number;
+                      v?: number;
+                    };
+                  }
+                | {
+                    /** @enum {string} */
+                    op: 'KEYRING_LOOP';
+                    /** @enum {string} */
+                    face?:
+                      | 'TOP'
+                      | 'BOTTOM'
+                      | 'FRONT'
+                      | 'BACK'
+                      | 'LEFT'
+                      | 'RIGHT';
+                    holeDiameterMm?: number;
+                    bandThicknessMm?: number;
+                  }
+              )[];
+            };
+            output: {
+              maxDimensionMm?: number;
+              minWallMm: number;
+            };
+            sourceFileId: string | null;
+            result: {
+              files: {
+                name: string;
+                /** @enum {string} */
+                role: 'PRINT' | 'PREVIEW' | 'CONCEPT_IMAGE';
+                contentType: string;
+                sizeBytes: number;
+              }[];
+              mesh: {
+                bboxMm: {
+                  x: number;
+                  y: number;
+                  z: number;
+                };
+                volumeMm3: number;
+                triangleCount: number;
+                isWatertight: boolean;
+                components: number;
+              };
+              dfmPreview: {
+                /** @enum {string} */
+                verdict: 'PASS' | 'WARN' | 'FAIL';
+                unmeasured: string[];
+                checks: {
+                  ruleCode: string;
+                  /** @enum {string} */
+                  verdict: 'PASS' | 'WARN' | 'FAIL' | 'UNMEASURED';
+                  measured?: unknown;
+                  threshold?: number;
+                  autoFixed?: boolean;
+                  note?: string;
+                }[];
+              };
+              warnings: {
+                code: string;
+                message: string;
+              }[];
+            } | null;
+            failure: {
+              code: string;
+              message: string;
+              retryable: boolean;
+            } | null;
+            resultFileId: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** Format: date-time */
+            finishedAt: string | null;
+          };
+        };
+      };
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN (고객이 아닌 계정) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND (없거나 남의 작업·파일) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description MODEL_JOB_FINISHED (이미 끝난 작업) */
       409: {
         headers: {
           [name: string]: unknown;

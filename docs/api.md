@@ -23,6 +23,7 @@
 - [11. 에러 코드](#11-에러-코드)
 - [12. 내부 계약](#12-내부-계약)
 - [13. 구현 검증 시나리오](#13-구현-검증-시나리오)
+- [14. 자연어 3D 작업](#14-자연어-3d-작업)
 
 ## 0. 공통 규칙
 
@@ -1269,6 +1270,8 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 | `409 INTERPRET_IN_PROGRESS` | 같은 견적의 AI 해석이 진행 중(5분 안에 시작한 미완료 회차)인데 다시 해석 요청 | 잠시 후 다시 |
 | `409 INVALID_STATUS_TRANSITION` | 상태 전이 규칙 위반. 외부 시스템의 뒤로 가는 전이·중간 단계 건너뛰기, 끝난 상태에서 다른 상태로, 취소·반려 주문의 결제 확인, `REVIEWING`이 아닌 주문의 반려 포함 | |
 | `409 ORDER_NOT_IN_PRODUCTION` | 제작 단계가 아닌 주문(취소·반려·출고 등)의 출력용 파일 요청 | `orderStatus` |
+| `409 MODEL_JOB_IN_PROGRESS` | 진행 중인 자연어 3D 작업이 있는데 새로 접수 (고객당 1건) | 끝나거나 취소한 뒤 다시 |
+| `409 MODEL_JOB_FINISHED` | 이미 끝난(`SUCCEEDED`·`FAILED`·`CANCELED`) 자연어 3D 작업 취소 | `status` |
 | `409 QUOTE_NOT_EDITABLE` | `IN_REVIEW`·`ACCEPTED` 등 수정 불가 상태에서 품목 추가·수정·빼기·버리기·확정, 또는 다른 요청이 먼저 확정함 | |
 | `409 QUOTE_NOT_READY` | 계산 가능한 분석 결과가 없고 분석 대기·처리 중인 품목이 있는데 미리보기·견적 받기·옵션 변경·검토 조정 | `itemNos` |
 | `409 QUOTE_REVISION_CHANGED` | 구매·옵션 변경의 기준 리비전이 최신이 아님 | 화면 새로고침 |
@@ -1615,3 +1618,60 @@ evaluateReviewRules(policy, quote, context): ReviewReason[]
 | 14 | DFM WARN 품목(샘플 P09, `BUILD_VOLUME` 회전 권고)이 있는 견적서를 `acknowledgeDfmWarnings` 없이 `POST /orders` → 새 키로 `true`를 보내 다시 구매 | 첫 요청 `422 DFM_WARN_NOT_ACKNOWLEDGED`(`details.items`에 그 품목과 `BUILD_VOLUME`), 견적 `QUOTED` 유지. 두 번째 `201`, 그 품목 `acknowledgedWarnRules = [BUILD_VOLUME]`, 나머지 품목은 빈 배열 |
 | 15 | 품목 2개 주문(품목 합계 12,593·254,092)에서 `fault: CUSTOMER`, `itemNos: [두 번째 품목]`, `remakeChargeKrw` 생략으로 되돌림 / `fault: COMPANY`에 `remakeChargeKrw` 보냄 | 첫째 `201`, 청구액 254,092(부가세 25,409), `remakeCharge.dueDate` = 되돌림 일자 기준 그 품목 납기. 둘째 `400 VALIDATION_FAILED` |
 | 16 | `PRINTING` 주문에 MES가 `QUEUED`(되돌림) 전송 / `COMPLETED` 주문에 `occurredAt`이 과거인 `PRINTING` 전송 | 둘 다 `409 INVALID_STATUS_TRANSITION`, 이력 없음, 상태 그대로 (되돌림·뒤로 가기는 시각과 상관없이 거부) |
+
+## 14. 자연어 3D 작업
+
+구현: S15P31D110-174(접수·조회·취소). 고객 문장 해석(177), GPU 워커 내부 API(174 후속·173), CPU 단계 발행·워커(212), 결과 등록(175)은 이어서 붙인다. 각 구성의 경계와 결과 형식은 [자연어 3D 연동 계약](./ai/213-nl3d-contract.md)을 따른다.
+
+- 회원 **고객**만 쓴다(`401 LOGIN_REQUIRED` · `403 FORBIDDEN`). 비회원 허용은 시연 뒤 정한다.
+- 긴 추론은 요청에 붙잡아 두지 않는다. 접수는 `202`로 바로 돌려주고, 화면은 조회로 진행을 확인한다(2초 간격, 견적 분석 조회와 같은 규칙).
+- 남용 방지(잠정, 계약 C4): 고객당 진행 중 작업 1건(`409 MODEL_JOB_IN_PROGRESS`), 시간당 접수 10건(`429 RATE_LIMITED`).
+
+### `POST /model-jobs` — 작업 접수
+
+| 요청 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `plan` | object | O | 고객이 확인한 계획. `generative`(`null` 또는 `{ mode: GENERATE·SHAPE_EDIT, promptEn, subject? }`)와 `operations`(최대 5개, `RESIZE`·`HOLE`·`KEYRING_LOOP`). 범위는 계약 5.4 |
+| `sourceFileId` | string | 편집이면 O | 본인 `MODEL` 파일(업로드 완료). 생성(`GENERATE`)이면 보내지 않는다 |
+| `output.maxDimensionMm` | number | 생성이면 O | 결과 본체의 가장 긴 변 5~200mm (키링 고리는 그 밖에 붙는다) |
+| `output.minWallMm` | number |  | 자동 보강 목표 0.4~2.0, 기본 0.6(표준 레진). 재질을 골랐으면 그 재질의 최소 두께 |
+| `interpretationId` | string |  | 해석 응답의 추적 ID |
+
+- 작업 종류는 계획으로 정한다: `generative.mode`가 `GENERATE`·`SHAPE_EDIT`, 없으면 `PRECISE_EDIT`.
+- 상태는 생성형 단계가 있으면 `WAITING_GPU`, 정밀 편집만이면 `WAITING_CPU`로 시작한다. `WAITING_CPU`는 같은 트랜잭션에 outbox `MODEL_JOB_CPU_REQUESTED`를 남긴다(형상 분석 발행기는 `ANALYSIS_REQUESTED`만 보낸다).
+- `Idempotency-Key` 권장. 같은 키 재요청은 처음 응답(`Idempotent-Replayed: true`).
+- 처리 순서: 인증·고객 확인 → 호출 제한 → (멱등 트랜잭션) 본문 검증 → 계정 행 잠금 → 진행 중 작업 확인 → 원본 파일 공유 잠금·소유·상태 확인 → 작업(+ outbox) 생성. 동시 접수의 마지막 방어는 부분 unique `model_jobs_active_customer_uq`.
+
+**응답 `202`** (조회·취소와 같은 형식)
+
+```json
+{
+  "jobId": "mjb_7Hk2QaP1xZ",
+  "kind": "GENERATE",
+  "status": "WAITING_GPU",
+  "stage": null,
+  "plan": { "generative": { "mode": "GENERATE", "promptEn": "A cute baby dragon figurine sitting." }, "operations": [{ "op": "KEYRING_LOOP" }] },
+  "output": { "maxDimensionMm": 40, "minWallMm": 0.6 },
+  "sourceFileId": null,
+  "result": null,
+  "failure": null,
+  "resultFileId": null,
+  "createdAt": "2026-11-02T00:00:00.000Z",
+  "updatedAt": "2026-11-02T00:00:00.000Z",
+  "finishedAt": null
+}
+```
+
+**에러**: `400 VALIDATION_FAILED`(계획 범위, 생성인데 크기 없음·원본 있음, 편집인데 원본 없음) · `404 NOT_FOUND`(없거나 남의 파일) · `409 MODEL_JOB_IN_PROGRESS` · `409 IDEMPOTENCY_KEY_REUSED` · `409 IDEMPOTENCY_KEY_IN_PROGRESS` · `410 FILE_DELETED` · `422 FILE_INVALID`(업로드가 끝나지 않은 파일) · `429 RATE_LIMITED`
+
+### `GET /model-jobs/{jobId}` — 상태·결과 조회
+
+- 본인 작업만. 없는 작업과 남의 작업은 같은 `404 NOT_FOUND`.
+- `status`: `WAITING_GPU` → `GPU_RUNNING` → `WAITING_CPU` → `CPU_RUNNING` → `SUCCEEDED` / `FAILED` / `CANCELED`. `stage`는 화면 진행 문구용(계약 4.2).
+- `result`(성공): 파일 목록(`name`·`role`·`contentType`·`sizeBytes`), `mesh`, `dfmPreview`(규칙별 `verdict`·`autoFixed`, 측정 못 한 규칙은 `unmeasured`), `warnings`. **저장소 키·내부 경로·정리 보고서는 내보내지 않는다.** 파일 내려받기·미리보기 URL과 견적용 등록은 175에서 붙인다.
+- `failure`(실패): `code`·`message`(화면에 그대로)·`retryable`. 코드는 계약 7.2.
+
+### `POST /model-jobs/{jobId}/cancel` — 취소
+
+- 끝나지 않은 작업만 `CANCELED`로 바꾸고 `200`으로 현재 작업을 돌려준다. 이미 끝났으면 `409 MODEL_JOB_FINISHED`(`details.status`).
+- 실행 중인 워커는 점유 연장·결과 저장 때 취소를 보고 멈춘다(내부 API에서 확인). 취소하면 같은 고객이 바로 새 작업을 접수할 수 있다.

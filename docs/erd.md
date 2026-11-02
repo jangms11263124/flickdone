@@ -15,6 +15,7 @@
 7. [결제·외부 연동·알림·발번](#7-결제외부-연동알림발번)
 8. [마스터·정책](#8-마스터정책)
 9. [DB 제약 모음](#9-db-제약-모음)
+10. [자연어 3D 작업](#10-자연어-3d-작업)
 
 ---
 
@@ -2080,3 +2081,35 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 | `quotes (spec_file_id)` unique (null 제외) | 사양서 파일은 견적 1건 전용 |
 | 견적 생성·품목 추가·가져오기 시 견적·품목 파일·사양서 소유자 일치 검증 | 소유가 갈리지 않음 |
 | `order_status_events` UPDATE·DELETE 차단 트리거 | append-only |
+| `model_jobs`: `kind = GENERATE`이면 `source_file_id` NULL, 아니면 NOT NULL (CHECK) | 생성은 원본 없이, 편집은 원본 파일과 함께 |
+| `model_jobs (customer_id)` 부분 unique (`status`가 `SUCCEEDED`·`FAILED`·`CANCELED`가 아닌 행만) | 고객당 진행 중 작업 1개 (GPU 1장을 나눠 씀) |
+
+## 10. 자연어 3D 작업
+
+구현: S15P31D110-174. 자연어 3D 생성·형태 편집·정밀 편집의 작업 상태를 둔다. 형상 분석(`analysis_jobs`)과 의미가 달라 따로 둔다: 입력이 업로드 파일이 아니라 계획(JSON)이고, GPU 단계와 CPU 단계를 차례로 거친다. 구성 간 계약은 [자연어 3D 연동 계약](./ai/213-nl3d-contract.md) 4장.
+
+### 10.1 `model_jobs`
+
+| 컬럼 | 타입 | 설명 |
+|---|---|---|
+| `id` | uuid PK | UUIDv7 |
+| `public_id` | varchar(24) unique | `mjb_…` 고객 API용 |
+| `customer_id` | uuid FK `users` | 회원 고객만 |
+| `kind` | enum `model_job_kind` | `GENERATE`·`SHAPE_EDIT`·`PRECISE_EDIT` |
+| `source_file_id` | uuid FK `uploaded_files` | 편집 원본 `MODEL` 파일. 생성이면 NULL (CHECK) |
+| `interpretation_id` | varchar(64) | AI 해석 추적용 |
+| `plan` | jsonb | 고객이 확정한 계획 (계약 3장 형식) |
+| `output` | jsonb | `maxDimensionMm`(생성), `minWallMm`(기본 0.6) |
+| `status` | enum `model_job_status` | `WAITING_GPU` → `GPU_RUNNING` → `WAITING_CPU` → `CPU_RUNNING` → `SUCCEEDED`·`FAILED`·`CANCELED` |
+| `stage` | varchar(32) | 화면 진행 단계 (계약 4.2) |
+| `attempt_id`·`attempts`·`lease_until` | uuid·int·timestamptz | 지금 단계를 점유한 실행, 그 단계의 실행 횟수, 점유 만료 (형상 분석 워커와 같은 방식) |
+| `gpu_output` | jsonb | GPU 단계 결과 키·seed·원본 배율 |
+| `result` | jsonb | CPU 단계 결과 (계약 7.1). 고객 응답에는 공개 항목만 |
+| `failure` | jsonb | 실패 (계약 7.2) |
+| `result_file_id` | uuid FK `uploaded_files` | 고객이 확정해 등록한 결과 파일 (175) |
+| `job_deadline_at` | timestamptz | 접수 + 30분. 넘으면 `TIMEOUT` (감시는 내부 API와 함께) |
+| `created_at`·`updated_at`·`finished_at` | timestamptz | |
+
+- 인덱스: `(customer_id, created_at)`, GPU 대기 작업 찾기용 부분 인덱스 `(created_at) WHERE status = 'WAITING_GPU'`.
+- 정밀 편집만인 작업은 접수 트랜잭션에서 `outbox_events`에 `MODEL_JOB_CPU_REQUESTED`(`payload.jobPublicId`)를 함께 만든다. 형상 분석 발행기는 `ANALYSIS_REQUESTED`만 집으므로 섞이지 않는다. 이 이벤트의 발행기는 CPU 단계 워커 연결(212)에서 붙이고, 발행할 때 작업이 아직 `WAITING_CPU`인지 확인한다(취소된 작업은 보내지 않음).
+- 결과 파일은 Object Storage `model-jobs/{publicId}/…`에 두고 DB에는 키만 둔다. 고객이 확정하면 `result.stl`을 새 `MODEL` 파일로 등록한다(원본을 덮어쓰지 않음, 175).
