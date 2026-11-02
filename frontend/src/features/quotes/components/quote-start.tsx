@@ -12,13 +12,17 @@ import { LoaderCircle, TriangleAlert } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Sentences } from '@/components/ui/sentences';
+import { useSession } from '@/features/auth/hooks/use-session';
 import { ModelDropZone } from '@/features/files/components/model-drop-zone';
 import { UploadList } from '@/features/files/components/upload-list';
 import { useModelUploads } from '@/features/files/hooks/use-model-uploads';
 import type { LengthUnit } from '@/features/files/utils/model-file';
 import { MAX_QUOTE_ITEMS, createQuote } from '../api/quotes-api';
+import { useRecentQuotes } from '../hooks/use-recent-quotes';
 import { createQuoteErrorMessage } from '../utils/create-quote-error-message';
+import { quoteEditPath } from '../utils/quote-route';
 import { QuoteSteps } from './quote-steps';
+import { RecentQuotes } from './recent-quotes';
 
 /** 파일을 올린 뒤 채우는 조건 (와이어프레임 02 빈 상태). 칸 번호는 빼고 제목만 쓴다 (docs/screens.md 5장 5번) */
 const CONDITIONS = [
@@ -31,10 +35,16 @@ const CONDITIONS = [
 /**
  * 02 파일 올리기 · 빈 상태 (F1-01, F1-06). 파일이 모두 올라가면 DRAFT 견적을 만들고 제작 조건으로 넘어간다.
  * 올리지 못한 파일이 있으면 멈추고, 고객이 빼거나 다시 올린 뒤 계속한다.
- * 다시 온 고객의 최근 견적 목록은 GET /quotes가 생기면 붙인다 (docs/screens.md 4장)
+ * 다시 온 고객(최근 견적이 있음)에게는 제작 조건 안내 자리에 최근 견적 이어 하기를 보여 준다. 불러오는 동안은 둘 다 숨긴다
  */
 export function QuoteStart() {
   const router = useRouter();
+  const { status, user } = useSession();
+  const recent = useRecentQuotes(
+    status === 'authenticated' && user?.role === 'CUSTOMER'
+      ? user.publicId
+      : null,
+  );
   const uploads = useModelUploads({ maxFiles: MAX_QUOTE_ITEMS });
   const [unit, setUnit] = useState<LengthUnit>('MM');
   const [creating, startCreating] = useTransition();
@@ -52,7 +62,7 @@ export function QuoteStart() {
         const quote = await createQuote({
           items: ids.map((fileId) => ({ fileId })),
         });
-        router.push(`/quotes/${encodeURIComponent(quote.quoteNo)}/edit`);
+        router.push(quoteEditPath(quote.quoteNo));
       } catch (error) {
         setCreateError(createQuoteErrorMessage(error));
       }
@@ -131,8 +141,11 @@ export function QuoteStart() {
           />
         </section>
 
+        {recent && recent.quotes.length > 0 && <RecentQuotes {...recent} />}
+        {/* 처음 온 고객의 제작 조건 안내. 최근 견적을 불러오는 동안과 다시 온 고객에게는 숨긴다 */}
         <section
           aria-labelledby="conditions-title"
+          hidden={recent?.quotes.length !== 0}
           className="grid content-start gap-6 rounded-card border border-border bg-card p-6 md:p-8"
         >
           <div className="grid gap-1">

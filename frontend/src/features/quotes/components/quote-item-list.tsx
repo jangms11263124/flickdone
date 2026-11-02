@@ -3,7 +3,7 @@ import { Money } from '@/components/ui/amount';
 import { formatQuantity } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { CatalogNames, QuoteSheetItem } from '../api/quote-sheet-api';
-import { itemConditions, lineBreakdown, warnCount } from '../utils/quote-sheet';
+import { itemConditions, lineBreakdown } from '../utils/quote-sheet';
 import { ItemTitle } from './item-title';
 
 type QuoteItemListProps = {
@@ -77,11 +77,10 @@ export function QuoteItemList({
                       금액 확인 중
                     </span>
                   )}
-                  <DfmBadge
-                    verdict={item.dfm.verdict}
-                    warnCount={warnCount(item.dfm)}
-                    icon={null}
-                  />
+                  {/* 제작 가능(PASS)은 표시하지 않고, 경고 개수는 견적 금액 상자에만 둔다 (docs/screens.md 5장 4번) */}
+                  {item.dfm.verdict !== 'PASS' && (
+                    <DfmBadge verdict={item.dfm.verdict} icon={null} />
+                  )}
                 </span>
               </button>
             </li>

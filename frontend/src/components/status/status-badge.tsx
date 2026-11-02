@@ -3,6 +3,7 @@ import { Badge } from '@/components/ui/badge';
 import {
   dfmCheckDisplay,
   dfmVerdictDisplay,
+  orderProgressDisplay,
   orderStatusDisplay,
   paymentStatusDisplay,
   quoteStatusDisplay,
@@ -83,6 +84,21 @@ function PaymentStatusBadge({
   );
 }
 
+/** 고객 목록(08 주문 탭)의 상태 한 칸: 주문 상태 + 결제를 한 줄로 (orderProgressDisplay) */
+function OrderProgressStatus({
+  status,
+  paymentStatus,
+  ...props
+}: BadgeProps & { status: OrderStatus; paymentStatus: PaymentStatus }) {
+  return (
+    <DisplayBadge
+      display={orderProgressDisplay(status, paymentStatus)}
+      data-status={status}
+      {...props}
+    />
+  );
+}
+
 type DfmBadgeProps = BadgeProps &
   AudienceProps & {
     verdict: DfmVerdict | null;
@@ -119,6 +135,7 @@ function DfmCheckBadge({
 export {
   DfmBadge,
   DfmCheckBadge,
+  OrderProgressStatus,
   OrderStatusBadge,
   PaymentStatusBadge,
   QuoteStatusBadge,

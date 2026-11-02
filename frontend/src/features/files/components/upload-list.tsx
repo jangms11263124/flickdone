@@ -82,7 +82,7 @@ function UploadRow({
           </p>
         </div>
         {item.status === 'done' && (
-          <Badge tone="success" icon={null}>
+          <Badge tone="muted" icon={null}>
             올림
           </Badge>
         )}

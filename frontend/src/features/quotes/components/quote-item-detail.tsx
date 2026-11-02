@@ -1,5 +1,5 @@
 import type { ReactNode, Ref } from 'react';
-import { DfmBadge, DfmCheckBadge } from '@/components/status/status-badge';
+import { DfmCheckBadge } from '@/components/status/status-badge';
 import { Money, Quantity } from '@/components/ui/amount';
 import { Sentences } from '@/components/ui/sentences';
 import type { CatalogNames, QuoteSheetItem } from '../api/quote-sheet-api';
@@ -9,7 +9,6 @@ import {
   itemConditions,
   itemTitle,
   lineBreakdown,
-  warnCount,
 } from '../utils/quote-sheet';
 import { AMOUNT_ROW } from './quote-summary';
 
@@ -170,16 +169,10 @@ function DfmChecks({ item }: { item: QuoteSheetItem }) {
       aria-labelledby="dfm-title"
       className="grid gap-3 rounded-card border border-border p-4"
     >
-      <div className="flex flex-wrap items-center gap-2">
-        <h3 id="dfm-title" className="text-title">
-          제작 가능 여부 검사
-        </h3>
-        <DfmBadge
-          verdict={verdict}
-          warnCount={warnCount(item.dfm)}
-          icon={null}
-        />
-      </div>
+      {/* 판정은 규칙 줄마다 있어 제목 옆에 되풀이하지 않는다 (docs/screens.md 5장 4번) */}
+      <h3 id="dfm-title" className="text-title">
+        제작 가능 여부 검사
+      </h3>
       {checks.length === 0 ? (
         <p className="text-body text-muted-foreground">
           <Sentences

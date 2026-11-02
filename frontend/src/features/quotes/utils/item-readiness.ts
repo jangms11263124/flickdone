@@ -17,16 +17,17 @@ export type ItemReadiness =
   | 'analyzing'
   | 'replace';
 
+// 고객 화면 상태 규칙(docs/screens.md 5장 27번): 고객이 할 일은 노랑, 문제는 빨강, 기다리는 상태는 글자만
 export const READINESS_LABEL: Record<
   ItemReadiness,
   { text: string; tone: BadgeTone } | null
 > = {
   ready: null,
-  review: { text: '운영자 확인', tone: 'info' },
+  review: { text: '운영자 확인', tone: 'plain' },
   checkFailed: { text: '확인 실패', tone: 'warning' },
   needsMaterial: { text: '재질 필요', tone: 'warning' },
   needsQuantity: { text: '수량 필요', tone: 'warning' },
-  analyzing: { text: '분석 중', tone: 'neutral' },
+  analyzing: { text: '분석 중', tone: 'plain' },
   replace: { text: '교체 필요', tone: 'danger' },
 };
 
