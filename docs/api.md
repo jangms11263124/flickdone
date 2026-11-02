@@ -1639,10 +1639,10 @@ evaluateReviewRules(policy, quote, context): ReviewReason[]
 
 ## 14. 자연어 3D 작업
 
-구현: S15P31D110-174(접수·조회·취소). 고객 문장 해석(177), GPU 워커 내부 API(174 후속·173), CPU 단계 발행·워커(212), 결과 등록(175)은 이어서 붙인다. 각 구성의 경계와 결과 형식은 [자연어 3D 연동 계약](./ai/213-nl3d-contract.md)을 따른다.
+구현: S15P31D110-174(접수·조회·취소·진행 중 조회·변경 신호 SSE, GPU 워커 내부 API 14.2, 점유·마감 감시기). 고객 문장 해석(177), CPU 단계 발행·워커(212), 결과 등록(175)은 이어서 붙인다. 각 구성의 경계와 결과 형식은 [자연어 3D 연동 계약](./ai/213-nl3d-contract.md)을 따른다.
 
 - 회원 **고객**만 쓴다(`401 LOGIN_REQUIRED` · `403 FORBIDDEN`). 비회원 허용은 시연 뒤 정한다.
-- 긴 추론은 요청에 붙잡아 두지 않는다. 접수는 `202`로 바로 돌려주고, 화면은 조회로 진행을 확인한다(2초 간격, 견적 분석 조회와 같은 규칙).
+- 긴 추론은 요청에 붙잡아 두지 않는다. 접수는 `202`로 바로 돌려주고, 화면은 변경 신호 SSE(`GET /model-jobs/{jobId}/events`)를 받을 때 조회한다. 고정 간격 조회는 하지 않는다(계약 8.1).
 - 남용 방지(잠정, 계약 C4): 고객당 진행 중 작업 1건(`409 MODEL_JOB_IN_PROGRESS`), 시간당 접수 10건(`429 RATE_LIMITED`).
 
 ### `POST /model-jobs` — 작업 접수
@@ -1689,7 +1689,49 @@ evaluateReviewRules(policy, quote, context): ReviewReason[]
 - `result`(성공): 파일 목록(`name`·`role`·`contentType`·`sizeBytes`), `mesh`, `dfmPreview`(규칙별 `verdict`·`autoFixed`, 측정 못 한 규칙은 `unmeasured`), `warnings`. **저장소 키·내부 경로·정리 보고서는 내보내지 않는다.** 파일 내려받기·미리보기 URL과 견적용 등록은 175에서 붙인다.
 - `failure`(실패): `code`·`message`(화면에 그대로)·`retryable`. 코드는 계약 7.2.
 
+### `GET /model-jobs/active` — 진행 중인 내 작업
+
+- 끝나지 않은 내 작업을 조회와 같은 형식으로 돌려준다. 없으면 `204`.
+- 접수 응답을 받지 못한 화면(네트워크 끊김 등)이 `409 MODEL_JOB_IN_PROGRESS`를 받았을 때 작업 번호를 되찾는 용도다. 접수 때는 `Idempotency-Key`를 항상 보낸다.
+
+### `GET /model-jobs/{jobId}/events` — 변경 신호 (SSE)
+
+- 본인 작업만(`404 NOT_FOUND`). `text/event-stream`.
+- `data: {"type":"MODEL_JOB_UPDATED"}`: 상태·진행 단계가 바뀔 때, 서버의 DB 신호 연결이 다시 붙을 때(그사이 놓친 신호 보완). 받으면 `GET /model-jobs/{jobId}`로 다시 조회한다.
+- `data: {"type":"PING"}`: 30초마다. 견적 SSE의 주석 줄(`: ping`)과 달리 **이벤트로** 보낸다. 브라우저 `EventSource`는 주석 줄을 알려 주지 않아 화면이 연결 상태를 감시할 수 없기 때문이다.
+- 화면 규칙: ① 연결을 먼저 열고 그다음 조회한다. ② 연결이 열릴 때마다(자동 재연결 포함) 다시 조회한다. ③ 60초 동안 이벤트가 없으면 닫고 다시 연다. ④ 끝난 상태(`SUCCEEDED`·`FAILED`·`CANCELED`)를 받으면 닫는다.
+
 ### `POST /model-jobs/{jobId}/cancel` — 취소
 
 - 끝나지 않은 작업만 `CANCELED`로 바꾸고 `200`으로 현재 작업을 돌려준다. 이미 끝났으면 `409 MODEL_JOB_FINISHED`(`details.status`).
 - 실행 중인 워커는 점유 연장·결과 저장 때 취소를 보고 멈춘다(내부 API에서 확인). 취소하면 같은 고객이 바로 새 작업을 접수할 수 있다.
+
+### 14.2 GPU 워커 내부 API
+
+SSAFY GPU 서버는 NAT 뒤라 서버가 먼저 부를 수 없다. GPU 워커가 이 API로 작업을 가져가고 보고한다(계약 1.1·6.1·6.3).
+
+- 인증: 서비스 토큰(`Bearer svc_…`) + 범위 `GPU_WORKER`. 없거나 폐기된 토큰 `401`, 범위 밖 `403`. 토큰은 MES와 같은 `service_clients`에 해시만 저장한다.
+- 경로: `/api/v1/internal/gpu/jobs/...`. 주소는 도메인으로 쓴다(IP는 인증서 이름이 맞지 않음).
+- **`attemptId`(펜싱 토큰)**: 점유할 때마다 새로 발급한다. 아래 API는 보낸 `attemptId`가 DB의 현재 값과 같고 상태가 `GPU_RUNNING`일 때만 받는다. 아니면 `409 ATTEMPT_STALE`(`details.status`)이고, 워커는 그 작업을 버린다. 점유가 만료돼 다른 실행이 가져간 뒤 도착한 옛 실행의 보고를 막는다.
+- 점유 기한 90초, 워커는 20초마다 하트비트(별도 스레드). 단계별 최대 3회 실행.
+
+| 메서드·경로 | 요청 | 응답 |
+|---|---|---|
+| `POST claim` | `{ workerId, loaded?: TRELLIS·ALCHEMY·null }` | `200 { jobId, attemptId, leaseSeconds, kind, generative, seed, source: { format } \| null }`. 대기 작업이 없으면 `204`(5초 뒤 다시) |
+| `POST {jobId}/transfer-urls` | `{ attemptId, upload?: [{ name: baked.glb·concept.png, sizeBytes }] }` | `200 { sourceGetUrl \| null, uploads: [{ name, url, contentType }], expiresAt }`. 서명 URL 5분, PUT은 형식·크기를 서명에 고정하므로 파일을 만든 뒤 요청한다. 키는 `model-jobs/{jobId}/{attemptId}/{name}` |
+| `POST {jobId}/heartbeat` | `{ attemptId, stage? }` | `200 { leaseUntil, canceled: false }`. 고객이 취소했으면 `{ leaseUntil: null, canceled: true }` → 멈추고 결과를 올리지 않는다 |
+| `POST {jobId}/complete` | `{ attemptId, seed, mmPerUnit?(형태 편집 필수), timingSeconds? }` | `200 { jobId, status: WAITING_CPU }`. 두 파일을 HEAD로 확인하고(없으면 `409 GPU_OUTPUT_MISSING`), 같은 트랜잭션에 outbox `MODEL_JOB_CPU_REQUESTED`를 쌓는다. 같은 `attemptId` 재전송은 처음 결과 그대로 |
+| `POST {jobId}/fail` | `{ attemptId, code: GENERATION_FAILED·SOURCE_UNREADABLE·OUT_OF_MEMORY·CUDA_ERROR, message, transient }` | `200 { jobId, status }`. `transient`이고 시도가 남았으면 `WAITING_GPU`로, 아니면 `FAILED`. 고객에게는 `GENERATION_FAILED`(다시 시도 가능) 또는 `SOURCE_UNREADABLE`로 보이고 워커 원문은 내부에만 남는다 |
+
+- `claim`은 가장 오래 기다린 `WAITING_GPU` 작업을 `FOR UPDATE SKIP LOCKED`로 점유한다. `loaded`가 있으면 같은 종류(TRELLIS → 생성, ALCHEMY → 형태 편집)를 먼저 주되, 60초 넘게 기다린 다른 종류가 있으면 그것부터 준다.
+- 진행 단계(`stage`): `DOWNLOADING_SOURCE`·`RENDERING_SOURCE`·`GENERATING_IMAGE`·`EDITING_IMAGE`·`REMOVING_BACKGROUND`·`BUILDING_3D`·`EDITING_3D`·`BAKING`·`UPLOADING_RESULT`. 바뀔 때만 고객 SSE에 신호를 보낸다.
+
+**감시기** (15초마다, 인스턴스가 여러 대여도 조건부 한 문장씩)
+
+| 조건 | 처리 |
+|---|---|
+| 접수 후 30분(`jobDeadlineAt`) 넘김 | `FAILED` `TIMEOUT` |
+| 점유 기한 지남 + 그 단계 3회 실행 | `FAILED` `WORKER_LOST` |
+| 점유 기한 지남 + 시도 남음 | GPU → `WAITING_GPU`, CPU → `WAITING_CPU` + outbox를 다시 `PENDING` |
+
+바뀐 작업마다 `pg_notify('model_job_events', jobId)`로 고객 SSE에 알린다.

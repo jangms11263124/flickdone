@@ -1730,7 +1730,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 | `public_id` | varchar UK | |
 | `name` | varchar | `MES` |
 | `token_hash` | char UK | |
-| `scopes` | service_scope[] | `PRODUCTION_READ` `PRODUCTION_EVENT_WRITE`(`PRINTING`·`COMPLETED`) `SHIPMENT_WRITE`(`SHIPPED`) |
+| `scopes` | service_scope[] | `PRODUCTION_READ` `PRODUCTION_EVENT_WRITE`(`PRINTING`·`COMPLETED`) `SHIPMENT_WRITE`(`SHIPPED`) `GPU_WORKER`(자연어 3D GPU 워커 내부 API, 10장) |
 | `revoked_at` | timestamptz | 폐기 시각. null이면 사용 가능 |
 
 #### `idempotency_keys` — 멱등성 키
@@ -2110,14 +2110,17 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 | `output` | jsonb | `maxDimensionMm`(생성), `minWallMm`(기본 0.6) |
 | `status` | enum `model_job_status` | `WAITING_GPU` → `GPU_RUNNING` → `WAITING_CPU` → `CPU_RUNNING` → `SUCCEEDED`·`FAILED`·`CANCELED` |
 | `stage` | varchar(32) | 화면 진행 단계 (계약 4.2) |
-| `attempt_id`·`attempts`·`lease_until` | uuid·int·timestamptz | 지금 단계를 점유한 실행, 그 단계의 실행 횟수, 점유 만료 (형상 분석 워커와 같은 방식) |
-| `gpu_output` | jsonb | GPU 단계 결과 키·seed·원본 배율 |
+| `attempt_id`·`attempts`·`lease_until` | uuid·int·timestamptz | 지금 단계를 점유한 실행(점유할 때마다 새로 발급하는 펜싱 토큰), 그 단계의 실행 횟수(최대 3), 점유 만료(GPU 90초, 하트비트로 연장). 단계가 바뀌면 비우고 횟수를 0으로 |
+| `gpu_output` | jsonb | GPU 단계 결과: 보고한 `attemptId`(재전송 판별), `seed`, `mmPerUnit`(형태 편집), `files`(`baked.glb`·`concept.png`의 키·크기), `timingSeconds` |
 | `result` | jsonb | CPU 단계 결과 (계약 7.1). 고객 응답에는 공개 항목만 |
 | `failure` | jsonb | 실패 (계약 7.2) |
 | `result_file_id` | uuid FK `uploaded_files` | 고객이 확정해 등록한 결과 파일 (175) |
-| `job_deadline_at` | timestamptz | 접수 + 30분. 넘으면 `TIMEOUT` (감시는 내부 API와 함께) |
+| `job_deadline_at` | timestamptz | 접수 + 30분. 넘으면 감시기가 `TIMEOUT` |
 | `created_at`·`updated_at`·`finished_at` | timestamptz | |
 
 - 인덱스: `(customer_id, created_at)`, GPU 대기 작업 찾기용 부분 인덱스 `(created_at) WHERE status = 'WAITING_GPU'`.
 - 정밀 편집만인 작업은 접수 트랜잭션에서 `outbox_events`에 `MODEL_JOB_CPU_REQUESTED`(`payload.jobPublicId`)를 함께 만든다. 형상 분석 발행기는 `ANALYSIS_REQUESTED`만 집으므로 섞이지 않는다. 이 이벤트의 발행기는 CPU 단계 워커 연결(212)에서 붙이고, 발행할 때 작업이 아직 `WAITING_CPU`인지 확인한다(취소된 작업은 보내지 않음).
-- 결과 파일은 Object Storage `model-jobs/{publicId}/…`에 두고 DB에는 키만 둔다. 고객이 확정하면 `result.stl`을 새 `MODEL` 파일로 등록한다(원본을 덮어쓰지 않음, 175).
+- GPU 결과가 보고되면(`complete`) 같은 트랜잭션에 `WAITING_CPU`로 바꾸고 같은 outbox 이벤트를 만든다.
+- 감시기(15초): 접수 후 30분 넘김 → `TIMEOUT`, 점유 만료 + 3회 실행 → `WORKER_LOST`, 점유 만료 + 시도 남음 → 대기로 되돌림(CPU였으면 outbox를 다시 `PENDING`). [API 14.2](./api.md)
+- 상태·진행 단계가 바뀌면 `pg_notify('model_job_events', public_id)`. 고객 SSE(`GET /model-jobs/{jobId}/events`)가 받는다.
+- 결과 파일은 Object Storage `model-jobs/{publicId}/{attemptId}/…`에 두고 DB에는 키만 둔다(시도별로 섞이지 않게). 고객이 확정하면 `result.stl`을 새 `MODEL` 파일로 등록한다(원본을 덮어쓰지 않음, 175).

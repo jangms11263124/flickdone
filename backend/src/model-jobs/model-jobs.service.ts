@@ -1,5 +1,5 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { Request } from 'express';
 import {
   AccessTokenAuthenticator,
@@ -17,6 +17,7 @@ import {
 import { uuidv7 } from '../common/uuid';
 import { parseBody } from '../common/validation';
 import { DRIZZLE, type Db } from '../db/drizzle.module';
+import { PgListener } from '../db/pg-listener';
 import { modelJobs, outboxEvents, uploadedFiles, users } from '../db/schema';
 import {
   modelJobCreateSchema,
@@ -26,6 +27,7 @@ import {
   type ModelJobCreate,
   type ModelJobResponse,
 } from './model-jobs.schema';
+import { modelJobEventStream, notifyModelJob } from './model-job-events';
 
 type ModelJob = typeof modelJobs.$inferSelect;
 
@@ -117,6 +119,7 @@ export class ModelJobsService {
     private readonly accessToken: AccessTokenAuthenticator,
     private readonly idempotency: IdempotencyService,
     private readonly rateLimit: RateLimitService,
+    private readonly listener: PgListener,
   ) {}
 
   private async customer(request: Request): Promise<AuthUser> {
@@ -242,6 +245,30 @@ export class ModelJobsService {
     return this.view(this.db, job);
   }
 
+  /** 진행 중인 내 작업. 접수 응답을 놓친 화면이 작업 번호를 되찾는다(계약 6.3). 없으면 null(204) */
+  async active(request: Request): Promise<ModelJobResponse | null> {
+    const actor = await this.customer(request);
+    const [job] = await this.db
+      .select()
+      .from(modelJobs)
+      .where(
+        and(
+          eq(modelJobs.customerId, actor.id),
+          sql`${modelJobs.status} NOT IN ('SUCCEEDED', 'FAILED', 'CANCELED')`,
+        ),
+      )
+      .orderBy(desc(modelJobs.createdAt))
+      .limit(1);
+    return job ? this.view(this.db, job) : null;
+  }
+
+  /** 변경 신호 SSE (계약 8.1). 화면은 연결을 먼저 열고 조회하며, 신호를 받으면 다시 조회한다 */
+  async events(request: Request, jobId: string) {
+    const actor = await this.customer(request);
+    await this.owned(this.db, actor, jobId);
+    return modelJobEventStream(this.listener, jobId);
+  }
+
   /** 끝나지 않은 작업만 취소한다. 실행 중인 워커는 점유 연장·결과 저장 때 취소를 보고 멈춘다 (계약 4.1) */
   async cancel(request: Request, jobId: string): Promise<ModelJobResponse> {
     const actor = await this.customer(request);
@@ -266,6 +293,7 @@ export class ModelJobsService {
         )
         .returning();
       if (!canceled) throw new Error('작업 취소 저장 실패');
+      await notifyModelJob(tx, canceled.publicId);
       return this.view(tx, canceled);
     });
   }

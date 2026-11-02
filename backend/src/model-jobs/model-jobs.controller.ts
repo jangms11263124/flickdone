@@ -7,12 +7,14 @@ import {
   Post,
   Req,
   Res,
+  Sse,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiBody,
   ApiHeader,
   ApiOkResponse,
+  ApiOperation,
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
@@ -63,10 +65,49 @@ export class ModelJobsController {
     return result.body;
   }
 
+  // ':jobId'보다 먼저 등록해야 'active'가 작업 번호로 잡히지 않는다
+  @Get('active')
+  @ApiOperation({
+    summary:
+      '진행 중인 내 작업 (없으면 204). 접수 응답을 놓쳤을 때 작업 번호를 되찾는다',
+  })
+  @ApiOkResponse({ schema: openApiSchema(modelJobResponseSchema, 'output') })
+  @ApiResponse({ status: 204, description: '진행 중인 작업 없음' })
+  async active(
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const job = await this.jobs.active(request);
+    if (!job) response.status(204);
+    return job ?? undefined;
+  }
+
   @Get(':jobId')
   @ApiOkResponse({ schema: openApiSchema(modelJobResponseSchema, 'output') })
   get(@Req() request: Request, @Param('jobId') jobId: string) {
     return this.jobs.get(request, jobId);
+  }
+
+  @Sse(':jobId/events')
+  @ApiOperation({
+    summary:
+      '작업 변경 신호 (SSE). MODEL_JOB_UPDATED를 받으면 GET /model-jobs/{jobId}로 다시 조회',
+    description:
+      '상태·진행 단계가 바뀔 때와 신호 연결이 다시 붙을 때 보낸다. 30초마다 {"type":"PING"} 이벤트를 보낸다(주석 줄이 아니라 화면이 감시할 수 있음). 화면은 연결을 먼저 열고 조회하며, 열릴 때마다 다시 조회하고, 60초 동안 이벤트가 없으면 다시 연결한다. 고정 간격 조회는 하지 않는다',
+  })
+  @ApiResponse({
+    status: 200,
+    content: {
+      'text/event-stream': {
+        schema: {
+          type: 'string',
+          example: 'data: {"type":"MODEL_JOB_UPDATED"}',
+        },
+      },
+    },
+  })
+  events(@Req() request: Request, @Param('jobId') jobId: string) {
+    return this.jobs.events(request, jobId);
   }
 
   @Post(':jobId/cancel')

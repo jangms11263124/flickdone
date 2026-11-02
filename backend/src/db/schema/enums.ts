@@ -102,6 +102,7 @@ export const serviceScope = pgEnum('service_scope', [
   'PRODUCTION_READ',
   'PRODUCTION_EVENT_WRITE',
   'SHIPMENT_WRITE',
+  'GPU_WORKER', // 자연어 3D GPU 워커 내부 API (docs/ai/213-nl3d-contract.md 6.1)
 ]);
 
 // ---- 주문·결제·알림 (ERD 6·7장)
