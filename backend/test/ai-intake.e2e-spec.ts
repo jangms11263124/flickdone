@@ -100,12 +100,15 @@ async function fixture(
   return { id, token, files, quote: quoteResponseSchema.parse(created.body) };
 }
 /** 02 새로고침처럼 견적만 다시 조회해 마지막 해석 회차 상태를 읽는다 (S15P31D110-161) */
-async function interpretationOf(token: string, quoteNo: string) {
+async function detailOf(token: string, quoteNo: string) {
   const response = await request(app.getHttpServer())
     .get(`/api/v1/quotes/${quoteNo}`)
     .auth(token, { type: 'bearer' })
     .expect(200);
-  return quoteResponseSchema.parse(response.body).interpretation;
+  return quoteResponseSchema.parse(response.body);
+}
+async function interpretationOf(token: string, quoteNo: string) {
+  return (await detailOf(token, quoteNo)).interpretation;
 }
 async function interpretLogCount(quoteNo: string) {
   const [quote] = await context.db
@@ -167,15 +170,21 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
     expect(f.quote.interpretation).toBeNull();
     expect(await interpretationOf(f.token, f.quote.quoteNo)).toBeNull();
     const response = await interpret(f.token, f.quote.quoteNo).expect(200);
-    expect(await interpretationOf(f.token, f.quote.quoteNo)).toEqual({
+    const refreshed = await detailOf(f.token, f.quote.quoteNo);
+    expect(refreshed.interpretation).toEqual({
       round: 1,
       maxRounds: 2,
       questions: interpretResponseSchema.parse(response.body).questions,
       manualInputRequired: false,
       stale: false,
+      // 해석 끝의 needsReview 갱신으로 판이 바뀌지 않아 재조회 값과 같다 (MR !118 리뷰 P3)
+      baseVersion: refreshed.baseVersion,
       inProgress: false,
       roundLimitReached: false,
     });
+    expect(interpretResponseSchema.parse(response.body).baseVersion).toBe(
+      refreshed.baseVersion,
+    );
     const proposal = interpretResponseSchema.parse(response.body);
     expect(proposal.items[0]?.fields).toEqual({
       materialCode: 'CLEAR',
@@ -198,12 +207,14 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
       .get(path)
       .auth(f.token, { type: 'bearer' })
       .expect(200);
-    expect(
-      quoteResponseSchema.parse(after.body).items[0]?.options,
-    ).toMatchObject({
+    const patched = quoteResponseSchema.parse(after.body);
+    expect(patched.items[0]?.options).toMatchObject({
       materialCode: 'CLEAR',
       quantity: 2,
     });
+    // 고객이 해석 뒤에 옵션을 고치면 판이 달라져 FE가 낡은 질문을 알아본다
+    expect(patched.interpretation?.baseVersion).toBe(refreshed.baseVersion);
+    expect(patched.baseVersion).not.toBe(refreshed.baseVersion);
     const logs = await context.db.select().from(s.aiCallLogs);
     const log = logs.find((row) => row.model === 'fake-qwen-integration');
     expect(log?.schemaValid).toBe(true);
@@ -446,12 +457,14 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
       '2:2',
     ]);
     expect(logs.every((log) => log.schemaValid === false)).toBe(true);
-    expect(await interpretationOf(f.token, f.quote.quoteNo)).toEqual({
+    const failed = await detailOf(f.token, f.quote.quoteNo);
+    expect(failed.interpretation).toEqual({
       round: 2,
       maxRounds: 2,
       questions: [],
       manualInputRequired: true,
       stale: false,
+      baseVersion: failed.baseVersion,
       inProgress: false,
       roundLimitReached: true,
     });
@@ -593,6 +606,7 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
         round: 1,
         questions: [],
         manualInputRequired: false,
+        baseVersion: null,
         inProgress: true,
       });
       await interpret(f.token, f.quote.quoteNo).expect(409);
@@ -763,6 +777,7 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
       questions: [],
       manualInputRequired: true,
       stale: false,
+      baseVersion: null,
       inProgress: false,
       roundLimitReached: false,
     });

@@ -116,6 +116,8 @@ export const quoteResponseSchema = z.strictObject({
       questions: z.array(z.string()),
       manualInputRequired: z.boolean(),
       stale: z.boolean(),
+      // 이 회차가 기준으로 한 견적 baseVersion. 지금 값과 다르면 질문이 낡았을 수 있다. 모르면 null
+      baseVersion: z.string().nullable(),
       inProgress: z.boolean(),
       roundLimitReached: z.boolean(),
     })

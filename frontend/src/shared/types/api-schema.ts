@@ -2620,6 +2620,7 @@ export interface operations {
               questions: string[];
               manualInputRequired: boolean;
               stale: boolean;
+              baseVersion: string | null;
               inProgress: boolean;
               roundLimitReached: boolean;
             } | null;
@@ -2676,6 +2677,7 @@ export interface operations {
                   questions: string[];
                   manualInputRequired: boolean;
                   stale: boolean;
+                  baseVersion: string | null;
                   inProgress: boolean;
                   roundLimitReached: boolean;
                 } | null;
@@ -2927,6 +2929,7 @@ export interface operations {
               questions: string[];
               manualInputRequired: boolean;
               stale: boolean;
+              baseVersion: string | null;
               inProgress: boolean;
               roundLimitReached: boolean;
             } | null;
@@ -3620,6 +3623,7 @@ export interface operations {
               questions: string[];
               manualInputRequired: boolean;
               stale: boolean;
+              baseVersion: string | null;
               inProgress: boolean;
               roundLimitReached: boolean;
             } | null;
@@ -3701,6 +3705,7 @@ export interface operations {
               questions: string[];
               manualInputRequired: boolean;
               stale: boolean;
+              baseVersion: string | null;
               inProgress: boolean;
               roundLimitReached: boolean;
             } | null;

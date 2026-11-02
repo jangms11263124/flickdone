@@ -1,7 +1,7 @@
 import { shouldReviewIntake } from './intake-review';
 import { createHash } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull, max, sql } from 'drizzle-orm';
 import type { Request } from 'express';
 import { z } from 'zod';
 import { guestSessionRequired, lockGuestSession } from '../auth/guest-session';
@@ -44,6 +44,7 @@ const logStateSchema = z.object({ questions: z.array(z.string()).default([]) });
 const roundStateSchema = logStateSchema.extend({
   manualInputRequired: z.boolean().optional(),
   stale: z.boolean().optional(),
+  baseVersion: z.string().optional(),
 });
 // 이 시간 안에 시작한 미완료 회차는 진행 중으로 본다 (그보다 오래되면 다음 해석이 포기로 닫는다)
 const INTERPRET_PENDING_MS = 300000;
@@ -318,26 +319,29 @@ export class QuoteIntakeService {
    * 조회는 회차를 올리지 않는다. 품목별 제안은 저장하지 않는 정책(API 5.2)이라 돌려주지 않는다.
    */
   private async interpretation(tx: Tx, quote: Quote) {
+    const interpretLogs = and(
+      eq(s.aiCallLogs.quoteId, quote.id),
+      eq(s.aiCallLogs.kind, 'INTERPRET'),
+    );
+    // 마지막 회차의 시도만 읽는다. 기록이 쌓여도 조회 비용이 회차 수에 따라 늘지 않게 한다
+    const [{ lastRound } = { lastRound: null }] = await tx
+      .select({ lastRound: max(s.aiCallLogs.round) })
+      .from(s.aiCallLogs)
+      .where(interpretLogs);
+    if (lastRound === null) return null;
     const logs = await tx
       .select({
-        round: s.aiCallLogs.round,
         error: s.aiCallLogs.error,
         result: s.aiCallLogs.result,
         createdAt: s.aiCallLogs.createdAt,
       })
       .from(s.aiCallLogs)
-      .where(
-        and(
-          eq(s.aiCallLogs.quoteId, quote.id),
-          eq(s.aiCallLogs.kind, 'INTERPRET'),
-        ),
-      )
-      .orderBy(desc(s.aiCallLogs.round), desc(s.aiCallLogs.attemptNo));
+      .where(and(interpretLogs, eq(s.aiCallLogs.round, lastRound)))
+      .orderBy(desc(s.aiCallLogs.attemptNo));
     const last = logs[0];
     if (!last) return null;
     const inProgress = logs.some(
       (log) =>
-        log.round === last.round &&
         log.error === 'IN_PROGRESS' &&
         log.createdAt.getTime() > Date.now() - INTERPRET_PENDING_MS,
     );
@@ -349,7 +353,7 @@ export class QuoteIntakeService {
     const maxRounds =
       reviewSchema.safeParse(settings[0]?.value).data
         ?.ai_clarification_max_rounds ?? null;
-    const round = last.round ?? 0;
+    const round = lastRound;
     return {
       round,
       maxRounds,
@@ -359,6 +363,8 @@ export class QuoteIntakeService {
         ? false
         : (state?.manualInputRequired ?? true),
       stale: state?.stale ?? false,
+      // 이 회차가 기준으로 한 견적 판. 지금 견적의 baseVersion과 다르면 고객이 그 뒤에 고친 것이다
+      baseVersion: inProgress ? null : (state?.baseVersion ?? null),
       inProgress,
       roundLimitReached: maxRounds !== null && round >= maxRounds,
     };
@@ -858,6 +864,8 @@ export class QuoteIntakeService {
             manualInputRequired: result.manualInputRequired || stale,
             stale,
             specUnreviewed: quote.specFileId !== null,
+            // needsReview 갱신은 updatedAt을 바꾸지 않으므로 응답·재조회의 baseVersion과 같다
+            baseVersion: latest.baseVersion,
           },
           schemaValid: attempt.schemaValid,
           model: attempt.model,

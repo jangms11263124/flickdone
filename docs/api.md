@@ -673,7 +673,8 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 | `maxRounds` | `REVIEW` 설정 `ai_clarification_max_rounds`. 설정을 읽지 못하면 `null` |
 | `questions[]` | 그 회차의 되물음. **개인정보를 가려 저장한 값**이라 `interpret` 응답의 원문과 다를 수 있다 |
 | `manualInputRequired` | 그 회차가 실패·`stale`이었거나 결과 없이 끝났으면(포기 등) `true` |
-| `stale` | 그 회차의 해석 중에 견적이 바뀌어 제안을 비웠음. 해석 뒤 고객이 옵션을 바꾼 것은 반영하지 않는다 |
+| `stale` | 그 회차의 해석 중에 견적이 바뀌어 제안을 비웠음. 해석 뒤 고객이 옵션을 바꾼 것은 반영하지 않는다(아래 `baseVersion`으로 판단) |
+| `baseVersion` | 그 회차가 기준으로 한 견적 판(해석 응답의 `baseVersion`과 같음). 지금 견적의 `baseVersion`과 다르면 해석 뒤 고객이 옵션을 고친 것이라 질문이 이미 해결됐을 수 있다. 진행 중·포기한 회차와 이 필드가 생기기 전 기록은 `null`(모름). 해석 끝의 `needsReview` 갱신은 판을 바꾸지 않는다 |
 | `inProgress` | 5분 안에 시작한 그 회차가 아직 진행 중. 이때 `questions`는 비고 `manualInputRequired`는 `false`, `interpret`는 `409 INTERPRET_IN_PROGRESS` |
 | `roundLimitReached` | `round >= maxRounds` → 다음 `interpret`는 AI를 부르지 않는다 |
 
