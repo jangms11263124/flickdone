@@ -98,7 +98,10 @@ describe('OpenAPI 문서 (e2e)', () => {
         if (success.length === 0) {
           missing.push(`${method} ${path} (성공 응답 없음)`);
         }
-        for (const status of success.filter((s) => s !== '204')) {
+        // 재설정 메일 요청 202는 계정이 있든 없든 같은 빈 응답이다 (docs/api.md 2장)
+        const bodyless =
+          path === '/api/v1/auth/password-reset' ? ['202', '204'] : ['204'];
+        for (const status of success.filter((s) => !bodyless.includes(s))) {
           const content = op.responses[status]?.content;
           // SSE(GET /quotes/{quoteNo}/events)는 JSON 대신 이벤트 스트림
           if (

@@ -28,5 +28,10 @@ export const ACCEPT_INVITE_LIMIT = SIGNUP_LIMIT;
 /** 초대 링크 유효기간 (설계서에 수치 없음, 2026-10-23 팀 결정) */
 export const INVITE_TOKEN_TTL_SECONDS = 7 * 24 * 60 * 60;
 
+/** 비밀번호 재설정: 메일은 이메일당 1시간 3번 (ERD 5.3). 링크 1시간·IP 한도(가입과 같게)는 설계서에 수치 없음, 2026-11-02 결정 */
+export const PASSWORD_RESET_MAILS_PER_HOUR = 3;
+export const PASSWORD_RESET_TOKEN_TTL_SECONDS = 60 * 60;
+export const PASSWORD_RESET_LIMIT = SIGNUP_LIMIT;
+
 export const PASSWORD_MIN = 8;
 export const PASSWORD_MAX = 128;
