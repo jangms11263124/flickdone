@@ -9,6 +9,7 @@ import trimesh
 
 import _paths  # noqa: F401
 from fixtures import FAST, box, box_with_fin, hollow_box, open_box
+from mesh_measurement.wall_settings import WALL_VERSION
 from nl3d_cpu.dfm_preview import preview
 from nl3d_cpu.printable import make_printable, wall_stats
 
@@ -51,6 +52,8 @@ class PrintableTests(unittest.TestCase):
         self.assertEqual(
             report.wall_passes[report.wall_pass_used - 1]["min_mm"], stats["min_mm"]
         )
+        # the probes come from mesh_measurement, so the result names the version it used
+        self.assertEqual(report.wall_probe_version, WALL_VERSION)
 
     def test_wall_pass_measures_what_the_service_measures(self):
         # bundle 26: four probes per face and every hit counted read 0.03-0.11 mm thicker

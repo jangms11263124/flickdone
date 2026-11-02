@@ -62,6 +62,8 @@ class PrintableReport:
     thickened_mm3: float = 0.0
     wall_passes: list = field(default_factory=list)
     wall_pass_used: int | None = None
+    # mesh_measurement WALL_VERSION whose probes and opposing-wall rule the wall passes used
+    wall_probe_version: str | None = None
     # the stage's second grid pass after precise edits or a thin wall (`kept`: used or not)
     repair_pass: dict | None = None
     build_volume: str = ""  # PASS·WARN·FAIL as the service judges BUILD_VOLUME
@@ -413,6 +415,9 @@ def _wall_passes(report, out, solid, lo, pitch, target, settings):
     def thinnest(stats):
         return np.inf if stats["min_mm"] is None else stats["min_mm"]
 
+    from mesh_measurement.wall_settings import WALL_VERSION
+
+    report.wall_probe_version = WALL_VERSION
     stats, probes = wall_stats(out, target)
     report.wall_passes = [{"pass": 1, **stats}]
     best = (thinnest(stats), 1, out, report.contour_step, report.dropped_components)
