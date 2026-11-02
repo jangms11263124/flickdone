@@ -92,7 +92,7 @@ class StageTests(unittest.TestCase):
         wall = checks["MIN_WALL"]
         self.assertFalse(
             checks["MIN_FEATURE"]["autoFixed"]
-        )  # not measured, not claimed
+        )  # never thickened here, so never claimed
         self.assertNotEqual(wall["verdict"], "FAIL")
 
     def test_failures_use_contract_codes(self):

@@ -247,11 +247,12 @@
   "appliedPlan": { "generative": {}, "operations": [] },
   "dfmPreview": {
     "verdict": "WARN",
+    "unmeasured": ["MIN_FEATURE"],
     "checks": [
       { "ruleCode": "BUILD_VOLUME", "verdict": "PASS", "autoFixed": false },
       { "ruleCode": "MESH_ERROR", "verdict": "PASS", "autoFixed": true },
       { "ruleCode": "MIN_WALL", "verdict": "PASS", "measured": 0.62, "threshold": 0.6, "autoFixed": true },
-      { "ruleCode": "MIN_FEATURE", "verdict": "PASS", "measured": 0.62, "threshold": 0.3, "autoFixed": true },
+      { "ruleCode": "MIN_FEATURE", "verdict": "UNMEASURED", "threshold": 0.3, "autoFixed": false },
       { "ruleCode": "ENCLOSED_CAVITY", "verdict": "PASS", "autoFixed": true },
       { "ruleCode": "OVERHANG", "verdict": "WARN", "measured": 0.36, "threshold": 0.3, "autoFixed": false }
     ]
@@ -270,6 +271,8 @@
   - `autoFixed: true`는 AI 서버가 고친 항목이다.
   - 최종 판정은 등록 후 NestJS DFM이 한다. 화면은 이 값으로 출력 가능 여부를 미리 보여 줄 수 있다.
   - `FAIL`인 결과는 만들지 않는다. 고칠 수 없으면 작업이 실패한다.
+  - `UNMEASURED`는 측정이 끝나지 않은 규칙이다. `unmeasured`에 모으고 `note`에 이유를 적는다. 전체 `verdict`는 측정한 규칙만으로 정하며 미측정을 PASS로 추정하지 않는다.
+  - `MIN_FEATURE`는 서비스와 같은 미세 피처 측정(110, `AI/mesh_measurement` `feature_analysis`)의 `measurementStatus.minFeatureMm`을 NestJS(`min-feature-measurement.ts`)처럼 읽는다. `MEASURED`일 때만 `min_feature_warn_mm`(0.3mm) 미만을 WARN으로 판정하고, `NOT_RUN`·`FAILED`·부재 후보(`NONE_DETECTED`, 승인은 NestJS)는 `UNMEASURED`다. 현재 110(`feature-0.2.2`)은 전체 최소값을 확정하지 않으므로 일부 관측에서 얇은 핀이 보여도 `UNMEASURED`다. CPU 단계는 미세 피처를 고치지 않아 `autoFixed`는 항상 `false`다.
 
 | 경고 코드 | 뜻 |
 | --- | --- |
