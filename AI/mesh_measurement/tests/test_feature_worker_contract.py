@@ -1,4 +1,8 @@
-"""Real worker validator must reject even a numerically plausible partial feature."""
+"""Current BE gate until its agreed incomplete-feature acceptance is deployed.
+
+MR !121 accepts changing this gate in BE first. These tests describe the current
+consumer, not the desired post-deployment contract; update them with that BE change.
+"""
 
 import importlib
 import importlib.util
