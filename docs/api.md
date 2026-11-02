@@ -36,7 +36,7 @@
 - 외부 시스템: `Authorization: Bearer <serviceToken>` + 허용 범위(`scopes`). 서비스 토큰은 `svc_`로 시작하고 DB에는 해시만 저장. 헤더가 없거나 폐기된 토큰·모르는 토큰은 `401 UNAUTHORIZED`, 허용 범위 밖은 `403 FORBIDDEN`
 - 역할 검사: 표의 권한(C 고객 · O 운영자 · A 관리자) 밖이면 `403 FORBIDDEN`. 역할은 토큰이 아니라 요청마다 DB에서 읽는다 → 강등이 바로 반영
 - 인증 가드는 요청마다 사용자의 `status`(=`ACTIVE`)·`deleted_at`·`tokenVersion`을 확인한다(짧은 캐시) → 비활성·강등·탈퇴가 즉시 반영. 쓰기 요청은 업무 트랜잭션 안에서 한 번 더 확인한다 ([동시성](#동시성))
-- CSRF: 쿠키를 받거나 쓰는 요청은 SameSite=Strict 쿠키에 더해 `X-Requested-With` 헤더 필수(비어 있지 않은 값, 프론트는 `XMLHttpRequest`). 없으면 `403 FORBIDDEN`. 대상은 가입·로그인·`/auth/refresh`·`/auth/logout`, 그리고 Authorization 없이 비회원 쿠키로 보내는 요청(회원·비회원 겸용 API는 Authorization이 없을 때만 검사)
+- CSRF: 쿠키를 받거나 쓰는 요청은 SameSite=Strict 쿠키에 더해 `X-Requested-With` 헤더 필수(비어 있지 않은 값, 프론트는 `XMLHttpRequest`). 없으면 `403 FORBIDDEN`. 대상은 가입·로그인·`/auth/refresh`·`/auth/logout`, 그리고 Authorization 없이 비회원 쿠키로 보내는 요청(회원·비회원 겸용 API는 Authorization이 없을 때만 검사). 탈퇴(`DELETE /me`)는 Authorization으로 인증하고 refresh 쿠키를 지우기만 해 대상이 아니다(쿠키를 읽어 쓰지 않으므로 위조 요청이 할 수 있는 것이 없다)
 
 ### 요청 주체·로그인
 
@@ -251,13 +251,15 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 
 ### `DELETE /me` — 탈퇴 (P1)
 
-요청 `{ password }`로 현재 비밀번호를 재확인한다.
+요청 `{ password }`로 현재 비밀번호를 재확인한다. 고객만(운영자·관리자 `403`). 성공은 `204`(본문 없음) + refresh 쿠키 삭제. 구현: S15P31D110-191.
 
-- 사용자 행을 배타 잠금한 뒤 비밀번호를 확인하고 개인정보를 익명화한다
-- 주문 품목이 참조하지 않는 견적의 고객 원문을 비운다 (리비전 원문·AI 호출 기록 포함). 주문 품목도, 주문된 견적의 현재 사양서도 아닌 회원 파일은 종류와 상관없이 원본을 삭제한다
-- 보내지 않은 알림을 취소하고 `tokenVersion` +1, 모든 토큰 폐기. 주문 기록은 유지한다
+- 사용자 행을 배타 잠금한 뒤 비밀번호를 확인한다(로그인 실패와 같은 단위로 셈). 틀리면 아래 409보다 먼저 `401` → 비밀번호 없이 주문·검토 여부가 드러나지 않는다
+- 개인정보 익명화: 이메일 → `deleted+{publicId}@withdrawn.invalid`(형식이 맞는 고유 주소, 같은 이메일로 다시 가입 가능), 이름·전화·비밀번호 → 비움, `deletedAt` 기록. 알림의 받는 주소도 같은 익명 주소로
+- 주문 품목이 참조하지 않는 견적의 고객 원문을 비운다 (리비전 원문·AI 호출 기록 포함). 주문 품목도, 주문된 견적의 현재 사양서도 아닌 회원 파일은 종류와 상관없이 원본을 삭제한다(파일 이름도 비움)
+- 보내지 않은 알림(`PENDING`·`SENDING`)을 취소하고 `tokenVersion` +1, 모든 로그인 묶음·refresh·초대/재설정 토큰 폐기, 그 회원의 멱등성 키 삭제. 주문 기록은 유지한다
+- 탈퇴 뒤에는 같은 access·refresh 토큰과 로그인이 모두 `401`. 다시 보내도 `401`이다
 
-**에러**: `401 INVALID_CREDENTIALS` (로그인 실패로 센다) · `409 ACCOUNT_HAS_ACTIVE_ITEMS` (끝나지 않은 주문, 환불 대기(`REFUND_REQUESTED`) 주문, 검토 중(`IN_REVIEW`) 견적이 있음. `details.reason`으로 구분)
+**에러**: `400 VALIDATION_FAILED` · `401 INVALID_CREDENTIALS` (로그인 실패로 센다) · `403 FORBIDDEN` · `409 ACCOUNT_HAS_ACTIVE_ITEMS` (`details.reason`: 끝나지 않은 주문 `ORDER_IN_PROGRESS`(출고·취소·반려 전) → 환불 대기 주문 `REFUND_PENDING` → 검토 중 견적 `QUOTE_IN_REVIEW`. 여러 개면 이 순서로 첫 번째) · `429 RATE_LIMITED` (로그인 실패 제한)
 
 ### `POST /guest-session` — 비회원 세션 시작
 

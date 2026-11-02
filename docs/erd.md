@@ -1371,13 +1371,13 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 
 ### 5.11 탈퇴
 
-1. 현재 비밀번호를 다시 확인한다. 틀리면 `401 INVALID_CREDENTIALS`. 로그인 실패 제한과 같은 단위로 센다
-2. `users` 행을 배타 잠금으로 잡고 확인한다
+1. `users` 행을 배타 잠금으로 잡고 확인한다 (5.10 사용자 행 자체를 고치는 요청)
+2. 잠근 행의 비밀번호 해시로 현재 비밀번호를 다시 확인한다. 틀리면 `401 INVALID_CREDENTIALS`(아래 409보다 먼저). 로그인 실패 제한과 같은 단위로 센다. 잠근 뒤 확인하므로 확인과 잠금 사이에 비밀번호가 바뀌는 틈이 없다
 3. 아래 중 하나라도 있으면 거부한다 (`409 ACCOUNT_HAS_ACTIVE_ITEMS`, `details.reason`으로 구분)
    - 끝나지 않은 주문 (출고·취소·반려 전)
    - 환불 대기(`REFUND_REQUESTED`) 주문
    - 검토 중(`IN_REVIEW`) 견적
-4. 개인정보를 익명화한다 (`notifications.recipient_email` 포함)
+4. 개인정보를 익명화한다 (`notifications.recipient_email` 포함): 이메일 → `deleted+{public_id}@withdrawn.invalid`(고유·형식 유지, 같은 이메일 재가입 가능), 이름·전화·비밀번호 해시 → null, `deleted_at`, `token_version` +1. `status`는 그대로 두고 탈퇴 여부는 `deleted_at`으로 본다
 5. 보내지 않은 `PENDING`·`SENDING` 알림은 `CANCELLED`
 6. 아래 표대로 고객이 쓴 글과 파일을 정리한다
 

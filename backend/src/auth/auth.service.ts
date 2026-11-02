@@ -35,6 +35,7 @@ import {
 import {
   LoginThrottleService,
   type ThrottleSubject,
+  type ThrottleTicket,
 } from './login-throttle.service';
 import { RateLimitService } from './rate-limit.service';
 
@@ -72,6 +73,18 @@ const invalidCredentials = () =>
   );
 const unauthorized = () =>
   new ApiError(HttpStatus.UNAUTHORIZED, 'UNAUTHORIZED', '다시 로그인하세요');
+
+/** 잠근 계정 행의 해시로 비밀번호를 확인한다. 틀리면 401 INVALID_CREDENTIALS. DB를 쓰지 않아 트랜잭션 안에서 불러도 된다 */
+export async function assertPassword(
+  passwordHash: string | null,
+  password: string,
+): Promise<void> {
+  const matched = await verifyPassword(
+    password,
+    passwordHash ?? (await dummyPasswordHash()),
+  );
+  if (!passwordHash || !matched) throw invalidCredentials();
+}
 
 /** 가입·로그인·토큰 갱신·로그아웃 (docs/api.md 2장, docs/erd.md 5장) */
 @Injectable()
@@ -148,20 +161,9 @@ export class AuthService {
     const deviceId = found
       ? this.trustedDeviceId(cookies[this.deviceCookieName(email)], found)
       : null;
-    const ipHash = this.keys.subjectHash(ip);
-    const emailHash = this.keys.subjectHash(email);
-    const subjects: ThrottleSubject[] = [
-      { unit: 'IP', key: `IP:${ipHash}` },
-      {
-        unit: 'EMAIL_IP',
-        key: `EMAIL_IP:${this.keys.subjectHash([email, ip].join('|'))}`,
-      },
-      // 신뢰 기기는 이메일 단위로 막지 않고, 대신 기기 단위로 센다
-      deviceId
-        ? { unit: 'DEVICE', key: `DEVICE:${this.keys.subjectHash(deviceId)}` }
-        : { unit: 'EMAIL', key: `EMAIL:${emailHash}` },
-    ];
-    const tickets = await this.throttle.beforeAttempt(subjects);
+    const tickets = await this.throttle.beforeAttempt(
+      this.throttleSubjects(email, ip, deviceId),
+    );
 
     const matched = await verifyPassword(
       input.password,
@@ -186,6 +188,38 @@ export class AuthService {
     };
     const session = await this.startSession(user);
     return { ...session, device: this.deviceCookie(email, user, deviceId) };
+  }
+
+  /**
+   * 로그인한 회원의 비밀번호 재확인을 로그인 실패와 같은 단위로 센다 (탈퇴 ERD 5.11). 실패 제한이면 429.
+   * 트랜잭션 밖에서 부른다 → 계정 행을 잠근 채 연결을 하나 더 잡지 않는다(동시 요청이 연결 풀을 막지 않게).
+   * 확인은 잠근 행의 해시로 assertPassword, 맞았으면 passwordConfirmed. 신뢰 기기 쿠키는 /auth 경로에만 실려 와 이메일 단위로 센다
+   */
+  beginPasswordCheck(email: string, ip: string): Promise<ThrottleTicket[]> {
+    return this.throttle.beforeAttempt(this.throttleSubjects(email, ip, null));
+  }
+
+  /** 비밀번호가 맞았으면 센 이번 시도를 되돌린다 (로그인 성공과 같음) */
+  passwordConfirmed(tickets: ThrottleTicket[]): Promise<void> {
+    return this.throttle.onSuccess(tickets);
+  }
+
+  /** 로그인 실패 제한 단위 (ERD 5.5). 신뢰 기기는 이메일 단위로 막지 않고, 대신 기기 단위로 센다 */
+  private throttleSubjects(
+    email: string,
+    ip: string,
+    deviceId: string | null,
+  ): ThrottleSubject[] {
+    return [
+      { unit: 'IP', key: `IP:${this.keys.subjectHash(ip)}` },
+      {
+        unit: 'EMAIL_IP',
+        key: `EMAIL_IP:${this.keys.subjectHash([email, ip].join('|'))}`,
+      },
+      deviceId
+        ? { unit: 'DEVICE', key: `DEVICE:${this.keys.subjectHash(deviceId)}` }
+        : { unit: 'EMAIL', key: `EMAIL:${this.keys.subjectHash(email)}` },
+    ];
   }
 
   /**
