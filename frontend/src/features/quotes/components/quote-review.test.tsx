@@ -1,0 +1,405 @@
+// @vitest-environment jsdom
+import {
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { useCurrentNavSection } from '@/components/layout/nav-section-store';
+import { setAccessToken } from '@/lib/api';
+import { apiError, fakeBackend, json } from '@/lib/api/test-backend';
+import type { QuoteSheet as Quote } from '../api/quote-sheet-api';
+import { quoteSheetFixture, sheetItem } from '../utils/test-quote-sheet';
+import { QuoteReview } from './quote-review';
+import { QuoteSheet } from './quote-sheet';
+
+const { push } = vi.hoisted(() => ({ push: vi.fn() }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ replace: vi.fn(), push }),
+  useParams: () => ({ quoteNo: 'Q-1' }),
+  usePathname: () => '/quotes/Q-1',
+}));
+
+/** 검토 중인 견적. 품목 3개 중 reviewItemNos만 검토 대상 */
+function inReview(
+  reviewItemNos: number[],
+  expectedReplyAt: string | null = '2026-10-21T09:00:00Z',
+): Quote {
+  return quoteSheetFixture({
+    status: 'IN_REVIEW',
+    expiresAt: null,
+    items: [sheetItem(1), sheetItem(2), sheetItem(3)],
+    review: {
+      message: '운영자가 확인 중입니다.',
+      expectedReplyAt,
+      reviewItemNos,
+    },
+  });
+}
+
+const rows = () => within(screen.getByRole('list')).getAllByRole('listitem');
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  push.mockClear();
+});
+
+/** 반려된 견적. 품목 2개 */
+const rejectedQuote = () =>
+  quoteSheetFixture({
+    status: 'REJECTED',
+    expiresAt: null,
+    items: [sheetItem(1), sheetItem(2)],
+  });
+
+const CREATE = 'POST /api/v1/quotes';
+const requoteButton = () =>
+  screen.getByRole('button', { name: '같은 파일로 다시 받기' });
+
+/** 상태 배지. 상태는 안내 글로도 알리므로 아이콘 없이 글자만 */
+const statusBadge = (label: string) => {
+  const badge = screen.getByText(label);
+  expect(badge.closest('[data-slot="badge"]')).toBe(badge);
+  expect(badge.querySelector('svg')).toBeNull();
+  return badge;
+};
+
+describe('QuoteReview', () => {
+  it('검토 중이면 05와 같은 제목줄 · 운영자 확인 안내 · 예상 회신 시점과 검토 대상 품목을 보여 준다', () => {
+    render(<QuoteReview quote={inReview([2])} names={null} />);
+
+    expect(
+      screen.getByRole('heading', { level: 1, name: '견적서 Q-1' }),
+    ).toBeTruthy();
+    statusBadge('검토 중');
+    expect(
+      screen.getByRole('heading', {
+        level: 2,
+        name: '운영자가 확인하고 있어요',
+      }),
+    ).toBeTruthy();
+    expect(screen.getByText('확인이 끝나면 메일로 알려드릴게요.')).toBeTruthy();
+    expect(
+      screen.getByText('2026-10-21 18:00까지').parentElement?.textContent,
+    ).toBe('예상 회신 2026-10-21 18:00까지');
+    expect(
+      screen.getByText('검토 대상 품목이 있어 견적 전체를 함께 확인해요.'),
+    ).toBeTruthy();
+    expect(rows().map((row) => row.hasAttribute('data-review-target'))).toEqual(
+      [false, true, false],
+    );
+    expect(within(rows()[1]).getByText('검토 대상')).toBeTruthy();
+    expect(screen.getAllByText('검토 대상')).toHaveLength(1);
+    // 장식 아이콘 없이 글자만 (docs/screens.md 5장 19번)
+    expect(rows()[1].querySelector('svg')).toBeNull();
+  });
+
+  it('검토 대상 품목이 비어 있으면 견적 전체가 검토 대상이라고 안내한다', () => {
+    render(<QuoteReview quote={inReview([])} names={null} />);
+
+    expect(screen.getByText('견적 전체를 확인하고 있어요.')).toBeTruthy();
+    expect(screen.queryByText('검토 대상')).toBeNull();
+    expect(rows()).toHaveLength(3);
+  });
+
+  it('예상 회신 시점이 없으면 그 줄을 뺀다', () => {
+    render(<QuoteReview quote={inReview([1], null)} names={null} />);
+
+    expect(screen.queryByText(/예상 회신/)).toBeNull();
+  });
+
+  it('검토 중에는 품목 아래에 내 견적 보기 · 새 견적 받기를 두고, 기다리는 중이라 둘 다 보조 버튼이다', () => {
+    render(<QuoteReview quote={inReview([2])} names={null} />);
+
+    const links = screen.getAllByRole('link');
+    expect(links.map((link) => link.textContent)).toEqual([
+      '내 견적 보기',
+      '새 견적 받기',
+    ]);
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      '/quotes',
+      '/quote/new',
+    ]);
+    for (const link of links) {
+      expect(link.getAttribute('class')).not.toContain('bg-primary');
+    }
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
+    // 읽는 순서: 안내 → 품목 → 버튼
+    expect(
+      screen.getByRole('list').compareDocumentPosition(links[0]) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it('반려되면 반려 안내와 새 견적 받기를 보여 주고, 검토 정보는 보이지 않는다', () => {
+    render(<QuoteReview quote={rejectedQuote()} names={null} />);
+
+    statusBadge('반려');
+    expect(
+      screen.getByRole('heading', { level: 2, name: '견적이 반려됐어요' }),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        '메일로 보낸 반려 사유를 확인하고 새 견적을 받아주세요.',
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('link', { name: '새 견적 받기' }).getAttribute('href'),
+    ).toBe('/quote/new');
+    expect(screen.queryByText(/예상 회신/)).toBeNull();
+    expect(screen.queryByText('검토 대상')).toBeNull();
+    expect(rows()).toHaveLength(2);
+    // 주 버튼은 같은 파일로 다시 받기 하나
+    expect(requoteButton().getAttribute('class')).toContain('bg-primary');
+    expect(
+      screen.getByRole('link', { name: '새 견적 받기' }).getAttribute('class'),
+    ).not.toContain('bg-primary');
+  });
+
+  it('같은 파일로 다시 받으면 파일과 조건으로 새 견적을 만들고 02 제작 조건으로 간다', async () => {
+    const calls = fakeBackend({
+      [CREATE]: () => json(201, { quoteNo: 'Q-NEW', status: 'DRAFT' }),
+    });
+    render(<QuoteReview quote={rejectedQuote()} names={null} />);
+
+    fireEvent.click(requoteButton());
+
+    await waitFor(() =>
+      expect(push).toHaveBeenCalledWith('/quotes/Q-NEW/edit'),
+    );
+    expect(calls).toHaveLength(1);
+    expect(calls[0].body).toEqual({
+      items: [1, 2].map((itemNo) => ({
+        fileId: `fil_${itemNo}`,
+        materialCode: 'STD_GREY',
+        quantity: 10,
+        finishCodes: [],
+        layerHeightMm: 0.1,
+      })),
+    });
+  });
+
+  it('조건을 받지 않으면(400) 파일만 담아 다시 만든다', async () => {
+    const answers = [
+      () => apiError(400, 'VALIDATION_FAILED'),
+      () => json(201, { quoteNo: 'Q-NEW', status: 'DRAFT' }),
+    ];
+    const calls = fakeBackend({ [CREATE]: () => answers.shift()!() });
+    render(<QuoteReview quote={rejectedQuote()} names={null} />);
+
+    fireEvent.click(requoteButton());
+
+    await waitFor(() =>
+      expect(push).toHaveBeenCalledWith('/quotes/Q-NEW/edit'),
+    );
+    expect(calls.map((call) => call.body)).toEqual([
+      {
+        items: [1, 2].map((itemNo) =>
+          expect.objectContaining({
+            fileId: `fil_${itemNo}`,
+            materialCode: 'STD_GREY',
+          }),
+        ),
+      },
+      { items: [{ fileId: 'fil_1' }, { fileId: 'fil_2' }] },
+    ]);
+  });
+
+  it('만드는 동안 화면을 떠났으면 새 견적으로 옮기지 않는다', async () => {
+    let answer: (response: Response) => void = () => {};
+    const calls = fakeBackend({
+      [CREATE]: () => new Promise<Response>((resolve) => (answer = resolve)),
+    });
+    const view = render(<QuoteReview quote={rejectedQuote()} names={null} />);
+
+    fireEvent.click(requoteButton());
+    await waitFor(() => expect(calls).toHaveLength(1));
+    view.unmount();
+    answer(json(201, { quoteNo: 'Q-NEW', status: 'DRAFT' }));
+
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it('파일이 지워져 만들 수 없으면 알리고 다시 누를 수 있다', async () => {
+    const calls = fakeBackend({
+      [CREATE]: () => apiError(410, 'FILE_DELETED'),
+    });
+    render(<QuoteReview quote={rejectedQuote()} names={null} />);
+
+    fireEvent.click(requoteButton());
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      '견적에 넣을 수 없는 파일이 있어요. 파일을 다시 올려주세요.',
+    );
+    expect(calls).toHaveLength(1);
+    expect(push).not.toHaveBeenCalled();
+    // 실패하면 버튼 잠금이 풀린다
+    await waitFor(() =>
+      expect(requoteButton().hasAttribute('disabled')).toBe(false),
+    );
+  });
+
+  it('긴 파일 이름은 가운데를 줄여 확장자를 남기고, 화면 읽기 프로그램은 전체 이름을 읽는다', () => {
+    const name = 'housing_top_very_long_file_name_rev12_final.obj';
+    const long = { ...sheetItem(2), file: { fileId: 'fil_2', name } };
+    render(
+      <QuoteReview
+        quote={quoteSheetFixture({
+          status: 'REJECTED',
+          expiresAt: null,
+          items: [long],
+        })}
+        names={null}
+      />,
+    );
+
+    const title = within(rows()[0]).getByText(`02 ${name}`);
+    expect(title.className).toContain('sr-only');
+    const shown = title.nextElementSibling;
+    expect(shown?.getAttribute('aria-hidden')).toBe('true');
+    expect(shown?.getAttribute('title')).toBe(`02 ${name}`);
+    expect(
+      [...(shown?.children ?? [])].map((part) => part.textContent),
+    ).toEqual([`02 ${name}`.slice(0, -10), '_final.obj']);
+  });
+
+  it('풀어쓴(NFD) 한글 이름도 글자가 깨지지 않게 자른다', () => {
+    const name = '브라켓_최종본_왼쪽_오른쪽_확인용.stl'.normalize('NFD');
+    const long = { ...sheetItem(1), file: { fileId: 'fil_1', name } };
+    render(
+      <QuoteReview
+        quote={quoteSheetFixture({
+          status: 'REJECTED',
+          expiresAt: null,
+          items: [long],
+        })}
+        names={null}
+      />,
+    );
+
+    const full = `01 ${name}`.normalize('NFC');
+    const shown = within(rows()[0]).getByText(full).nextElementSibling;
+    expect(
+      [...(shown?.children ?? [])].map((part) => part.textContent),
+    ).toEqual([[...full].slice(0, -10).join(''), '른쪽_확인용.stl']);
+  });
+
+  it('품목에 재질 · 수량 조건을 함께 보인다', () => {
+    render(<QuoteReview quote={inReview([])} names={null} />);
+
+    expect(within(rows()[0]).getByText('01 part-1.stl')).toBeTruthy();
+    expect(
+      within(rows()[0]).getByText('STD_GREY · 레이어 0.1 mm · 10개'),
+    ).toBeTruthy();
+  });
+});
+
+describe('QuoteSheet (05 · 06 단계 표시 · 헤더 메뉴)', () => {
+  /** 이 견적서 주소에서 헤더가 강조하는 메뉴 */
+  const headerSection = () =>
+    renderHook(() => useCurrentNavSection('/quotes/Q-1')).result.current;
+
+  it('IN_REVIEW 견적은 견적 흐름 밖이라 단계 표시 없이 검토 중 안내를 보여 주고, 헤더는 내 주문 · 견적', async () => {
+    setAccessToken('token');
+    fakeBackend({ 'GET /api/v1/quotes/Q-1': () => json(200, inReview([2])) });
+    render(<QuoteSheet />);
+
+    expect(
+      await screen.findByRole('heading', { name: '운영자가 확인하고 있어요' }),
+    ).toBeTruthy();
+    expect(screen.queryByRole('list', { name: '견적 단계' })).toBeNull();
+    expect(headerSection()).toBe('history');
+  });
+
+  it('QUOTED 견적(05)은 단계 표시(03 견적 확인)를 두고 헤더는 견적 받기', async () => {
+    setAccessToken('token');
+    fakeBackend({
+      'GET /api/v1/quotes/Q-1': () => json(200, quoteSheetFixture()),
+    });
+    render(<QuoteSheet />);
+
+    const steps = await screen.findByRole('list', { name: '견적 단계' });
+    expect(
+      within(steps)
+        .getAllByRole('listitem')
+        .find((step) => step.getAttribute('aria-current') === 'step')
+        ?.textContent,
+    ).toContain('견적 확인');
+    expect(headerSection()).toBe('quote');
+  });
+
+  it('05 단가 내역 · 납기는 오른쪽 견적 금액처럼 왼쪽 이름 · 오른쪽 값 한 줄씩 쌓는다', async () => {
+    setAccessToken('token');
+    fakeBackend({
+      'GET /api/v1/quotes/Q-1': () => json(200, quoteSheetFixture()),
+    });
+    render(<QuoteSheet />);
+
+    const rowsOf = (role: 'region' | 'complementary', name: string) =>
+      within(screen.getByRole(role, { name }))
+        .getAllByRole('term')
+        .map((term) => [
+          term.textContent,
+          term.nextElementSibling?.textContent,
+        ]);
+    await screen.findByRole('region', { name: '단가 내역' });
+    expect(rowsOf('region', '단가 내역')).toEqual([
+      ['단가', '1,115원'],
+      ['수량', '×10개'],
+      ['수량 할인5% 할인', '−557원'],
+      ['후처리품목마다 한 번', '+2,000원'],
+      ['품목 금액', '12,593원'],
+    ]);
+    expect(rowsOf('complementary', '견적 금액').slice(-2)).toEqual([
+      ['예상 납기', '2026-11-06 (6영업일)'],
+      ['희망 납기', '2026-11-20'],
+    ]);
+  });
+
+  it('REJECTED 견적은 흐름이 끝나 단계 표시 없이 반려 안내를 보여 준다', async () => {
+    setAccessToken('token');
+    fakeBackend({
+      'GET /api/v1/quotes/Q-1': () =>
+        json(200, quoteSheetFixture({ status: 'REJECTED', expiresAt: null })),
+    });
+    render(<QuoteSheet />);
+
+    expect(
+      await screen.findByRole('heading', { name: '견적이 반려됐어요' }),
+    ).toBeTruthy();
+    expect(screen.queryByRole('list', { name: '견적 단계' })).toBeNull();
+    // 견적 흐름 밖이라 헤더는 내 주문 · 견적
+    expect(headerSection()).toBe('history');
+  });
+
+  it('불러오지 못해도 상태를 모르니 헤더는 직전 강조를 둔다', async () => {
+    setAccessToken('token');
+    // 내 견적(/quotes)에서 연다
+    renderHook(() => useCurrentNavSection('/quotes'));
+    fakeBackend({
+      'GET /api/v1/quotes/Q-1': () => apiError(500, 'INTERNAL_ERROR'),
+    });
+    render(<QuoteSheet />);
+
+    await screen.findByRole('button', { name: /다시 시도/ });
+    expect(headerSection()).toBe('history');
+  });
+
+  it('불러오는 중에는 단계 표시를 빼고 헤더는 직전 강조를 둔다', async () => {
+    setAccessToken('token');
+    // 내 견적(/quotes)에서 연다
+    renderHook(() => useCurrentNavSection('/quotes'));
+    fakeBackend({ 'GET /api/v1/quotes/Q-1': () => new Promise(() => {}) });
+    render(<QuoteSheet />);
+
+    expect(await screen.findByText('견적서를 불러오는 중이에요')).toBeTruthy();
+    expect(screen.queryByRole('list', { name: '견적 단계' })).toBeNull();
+    expect(headerSection()).toBe('history');
+  });
+});

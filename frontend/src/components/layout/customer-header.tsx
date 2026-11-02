@@ -28,6 +28,7 @@ import {
   isQuoteEditing,
   navAriaCurrent,
 } from './customer-nav';
+import { useCurrentNavSection } from './nav-section-store';
 
 const HEADER_CLASS = 'border-b border-border bg-canvas';
 const BAR_CLASS =
@@ -56,6 +57,7 @@ export function CustomerHeader() {
 
 function CustomerHeaderContent() {
   const pathname = usePathname();
+  const navSection = useCurrentNavSection(pathname);
   const { status, user } = useSession();
   const customerId =
     status === 'authenticated' && user?.role === 'CUSTOMER'
@@ -149,7 +151,7 @@ function CustomerHeaderContent() {
         <nav aria-label="주 메뉴" className="hidden self-stretch md:block">
           <ul className="flex h-full gap-5">
             {CUSTOMER_NAV.map((item) => {
-              const current = navAriaCurrent(item, pathname);
+              const current = navAriaCurrent(item, pathname, navSection);
               return (
                 <li key={item.key} className="flex">
                   <Link
@@ -195,7 +197,7 @@ function CustomerHeaderContent() {
         <nav aria-label="주 메뉴">
           <ul className="flex flex-col py-2">
             {CUSTOMER_NAV.map((item) => {
-              const current = navAriaCurrent(item, pathname);
+              const current = navAriaCurrent(item, pathname, navSection);
               return (
                 <li key={item.key}>
                   <Link

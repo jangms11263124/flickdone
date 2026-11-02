@@ -33,6 +33,23 @@ describe('상태 배지', () => {
     expect(html).toContain('결제 완료');
   });
 
+  it('icon={null}이면 아이콘 없이 글자만 (고객 견적 화면)', () => {
+    const quote = renderToStaticMarkup(
+      <QuoteStatusBadge status="ACCEPTED" icon={null} />,
+    );
+    const dfm = renderToStaticMarkup(<DfmBadge verdict="PASS" icon={null} />);
+    const check = renderToStaticMarkup(
+      <DfmCheckBadge verdict="PASS" icon={null} />,
+    );
+
+    for (const html of [quote, dfm, check]) {
+      expect(html).not.toContain('<svg');
+    }
+    expect(quote).toContain('주문됨');
+    expect(dfm).toContain('제작 가능');
+    expect(check).toContain('통과');
+  });
+
   it('className 등 나머지 속성을 넘긴다', () => {
     const html = renderToStaticMarkup(
       <OrderStatusBadge status="PRINTING" className="ml-2" />,

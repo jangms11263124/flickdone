@@ -294,7 +294,7 @@ erDiagram
 | `preview_storage_key` | varchar | 원본이 10MiB를 넘으면 간략화한 미리보기 메시. 아니면 null |
 | `created_at` | timestamptz | |
 
-`measurement_status`는 수치 측정 열·RAG 숫자 특징값 `features`·판정 결과 `dfm_results`와 별도로 보관한다. `0010_dfm_measurement_status`는 nullable 열만 추가하며 기존 값을 추정하거나 채우지 않는다. BE는 [API 12.1](api.md)의 v1 JSON을 검증해 소비한다. v1은 `schemaVersion=1`·`minFeatureMm` 객체만 정의하며 신규 MEASURED는 양수만 허용한다. 상태 없는 기존 수치는 기존 판정(0mm→WARN)을 유지하고 기존 null은 미완료다. NONE_DETECTED는 명시적 부재 근거와 BE가 제공한 승인 프로파일·분석기 버전·설정 일치가 확인될 때만 해당 규칙 PASS로 처리한다. 기본 승인 목록은 비어 있으며 임의 JSON으로 부재를 승인하지 않는다. 확정한 계약과 남은 연동은 [DFM-01~05](history/decisions.md)를 따른다. v2(`schemaVersion=2`)는 국소 벽 두께 `wallLocalMinMm` 상태를 더한다. 형식과 판정은 [API 12.1](api.md)의 측정 상태 v2를 따른다.
+`measurement_status`는 수치 측정 열·RAG 숫자 특징값 `features`·판정 결과 `dfm_results`와 별도로 보관한다. `0010_dfm_measurement_status`는 nullable 열만 추가하며 기존 값을 추정하거나 채우지 않는다. BE는 [API 12.1](api.md)의 v1 JSON을 검증해 소비한다. v1은 `schemaVersion=1`·`minFeatureMm` 객체만 정의하며 신규 MEASURED는 양수만 허용한다. 상태 없는 기존 수치는 기존 판정(0mm→WARN)을 유지하고 기존 null은 미완료다. NONE_DETECTED는 명시적 부재 근거와 BE가 제공한 승인 프로파일·분석기 버전·설정 일치가 확인될 때만 해당 규칙 PASS로 처리한다. 승인 목록은 BE 코드 상수(`backend/src/dfm/verified-feature-profiles.ts`, 결정 DFM-09)이고 지금은 비어 있으며 임의 JSON으로 부재를 승인하지 않는다. 확정한 계약과 남은 연동은 [DFM-01~05](history/decisions.md)를 따른다. v2(`schemaVersion=2`)는 국소 벽 두께 `wallLocalMinMm` 상태를 더한다. 형식과 판정은 [API 12.1](api.md)의 측정 상태 v2를 따른다.
 
 #### `outbox_events` — 발행 대기 이벤트
 
@@ -471,6 +471,7 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 - 시도 기한(`attempt_deadline_at` = 시도 시작 + 15분, 작업 전체 기한을 넘지 않음)이 되면 워커가 분석 프로세스를 강제 종료한다
   - 점유 결과로 받은 남은 시간 `remaining`을 워커의 단조 시계로 잰다 → 워커 VM 시계 차이와 무관
   - 점유도 그 시각에 만료되므로 감시기가 재시도 또는 실패 처리한다
+- 측정 마감 시각 = 시도 기한 − 업로드·저장 여유 60초. 자식이 측정 함수를 부르기 직전에 잰 남은 초를 넘긴다 (`remaining_seconds`, 선언한 함수만, 자식 시작 시간이 빠짐). 자식을 띄우기 전과 호출 직전에 60초 미만이면 측정하지 않고 일시 오류 `ANALYSIS_TIME_EXHAUSTED` → 짧은 예산의 미측정이 성공 저장·재사용되지 않게
 - 점유 실패(이미 끝났거나, 다른 실행이 유효하게 점유 중이거나, 재시도 대기 전이거나, 한도·전체 기한 초과) → 처리하지 않고 ACK
 - Pub/Sub의 ACK 기한 연장 기능에 의존하지 않는다
 

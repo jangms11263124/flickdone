@@ -1,7 +1,8 @@
 """One CPU stage run: input mesh + confirmed plan -> result.stl, preview.glb and a result dict.
 
 Order: printable cleanup with the second wall pass -> precise operations -> DFM preview -> for
-generated output that an edit spoiled, one more grid pass and preview. Contract 5.2 lists the
+generated output that an edit spoiled or whose wall is still thin, one more grid pass and
+preview (for a thin wall it is kept only if it helps). Contract 5.2 lists the
 second wall pass after the operations; here it runs inside the cleanup, before them, so the
 operations' exact numbers survive (docs/ai/212-nl3d-cpu-stage.md, differences). Leading RESIZE operations that keep proportions are folded into the cleanup scale,
 so walls are thickened at the final size, and then applied again exactly (a factor close to 1)
@@ -19,7 +20,7 @@ import numpy as np
 import trimesh
 
 from . import STAGE_VERSION
-from .dfm_preview import DfmRules, preview
+from .dfm_preview import RANK, DfmRules, preview
 from .limits import MAX_STL_BYTES, fits_build_volume
 from .plan import validate_plan
 from .precise_ops import OperationError, apply_operations, resize, resize_factors
@@ -192,6 +193,23 @@ def needs_repair(dfm):
     return broken(dfm) or _verdicts(dfm)["MIN_WALL"] == "UNMEASURED"
 
 
+def thin_only(dfm):
+    """Printable but a wall under the material minimum: a WARN the customer must accept before
+    ordering (orders.acknowledgedWarnRules), on a result we say we thickened."""
+    return not needs_repair(dfm) and _verdicts(dfm)["MIN_WALL"] == "WARN"
+
+
+def _wall_mm(dfm):
+    return next(c for c in dfm["checks"] if c["ruleCode"] == "MIN_WALL").get("measured")
+
+
+def improved(before, after):
+    """The repair pass is kept for a thin wall only if it is no worse anywhere and thicker."""
+    if broken(after) or RANK[after["verdict"]] > RANK[before["verdict"]]:
+        return False
+    return (_wall_mm(after) or 0) > (_wall_mm(before) or 0)
+
+
 def judge(result, workdir, request, report, timing):
     files = write_outputs(result, workdir)
     clock = time.perf_counter()
@@ -276,10 +294,15 @@ def _run(request, workdir, timing):
     warnings = list(report.warnings)
     files, dfm = judge(result, workdir, request, report, timing)
     edited = any(op["op"] != "RESIZE" for op in operations)
-    if request.source_kind == "GPU_BAKED" and edited and needs_repair(dfm):
+    spoiled_edit = edited and needs_repair(dfm)
+    # A wall the service still calls thin after the cleanup (the exact size shrinks it a
+    # little, a ring adds new walls) gets the same second grid pass, kept only if it helps.
+    thin = thin_only(dfm)
+    if request.source_kind == "GPU_BAKED" and (spoiled_edit or thin):
         # A hole on a curved surface leaves a knife-edge rim, and a boolean can leave faces
         # the inspection calls self-intersecting. Generated output is a remeshed surface
         # anyway, so it goes through the grid once more (verify -> repair -> verify again).
+        before = (result, dfm, list(warnings), report.thickened_mm3)
         clock = time.perf_counter()
         # back to the edited size (body and ring together), not to maxDimensionMm: that
         # would shrink the ring and the walls with it
@@ -297,7 +320,7 @@ def _run(request, workdir, timing):
         )
         result, _ = apply_operations(result, [edited_size])
         report.thickened_mm3 = round(report.thickened_mm3 + again.thickened_mm3, 2)
-        report.repair_pass = again.to_dict()
+        report.repair_pass = {**again.to_dict(), "kept": True}
         timing["repair"] = round(time.perf_counter() - clock, 2)
         warnings = [w for w in warnings if w["code"] != "REMESHED"]
         warnings.append(
@@ -307,6 +330,10 @@ def _run(request, workdir, timing):
             )
         )
         files, dfm = judge(result, workdir, request, report, timing)
+        if thin and not spoiled_edit and not improved(before[1], dfm):
+            result, dfm, warnings, report.thickened_mm3 = before
+            report.repair_pass["kept"] = False
+            files = write_outputs(result, workdir)
     # The customer's own file measured fine but the edited one does not: the edit made it
     # unmeasurable (a knife-edge hole rim), which the service would send to manual review.
     spoiled = (
