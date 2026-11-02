@@ -20,7 +20,10 @@ import {
   estimateResult,
   geometryMeasurement,
 } from './support/quote-calculation.fixture';
-import { featureStatus } from './support/dfm-measurement-status.fixture';
+import {
+  featureStatus,
+  wallStatus,
+} from './support/dfm-measurement-status.fixture';
 import { accountChangePatch } from './support/order-account-change';
 import { unresolvedMaterialCases } from './support/quote-review-cases';
 
@@ -94,6 +97,69 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
       .update(s.pricingPolicies)
       .set({ snapshot: samplePricingPolicy })
       .where(eq(s.pricingPolicies.status, 'ACTIVE'));
+  });
+
+  it.each([1, 100])(
+    '수량 %i의 미리보기 안내와 확정 후 검토 중 안내를 구분한다',
+    async (quantity) => {
+      const f = await quoteFixture(context, 1, { quantity });
+      await measured(context, f.files[0]!);
+      const preview = estimateResult(
+        (await quoteRequest(context, f, 'estimate').expect(200)).body,
+      );
+      expect(preview.reviewRequired).toBe(quantity === 100);
+      expect(preview.reviewNotice).toBe(
+        quantity === 100
+          ? '이대로 견적을 받으면 운영자 확인으로 넘어가며, 확인하는 동안에는 견적을 수정하거나 구매할 수 없어요.'
+          : null,
+      );
+      const [draft] = await context.db
+        .select()
+        .from(s.quotes)
+        .where(eq(s.quotes.id, f.quote.id));
+      expect(draft?.status).toBe('DRAFT');
+      expect(await reviewTask(f.quote.id)).toBeUndefined();
+      const finalized = quoteResult(
+        (await quoteRequest(context, f, 'finalize').expect(201)).body,
+      );
+      const read = await request(context.app.getHttpServer())
+        .get(`/api/v1/quotes/${f.quoteNo}`)
+        .set('Authorization', f.customer.authorization)
+        .expect(200);
+      expect(quoteResult(read.body).review).toEqual(finalized.review);
+      expect(finalized.review?.message ?? null).toBe(
+        quantity === 100
+          ? '운영자가 확인 중입니다. 확인이 끝나면 견적 결과를 안내해 드려요.'
+          : null,
+      );
+    },
+  );
+
+  it('받은 견적(QUOTED)의 미리보기는 조건 바꾸기 기준 안내를 준다', async () => {
+    const f = await quoteFixture(context, 1, { quantity: 1 });
+    await measured(context, f.files[0]!);
+    const quoted = quoteResult(
+      (await quoteRequest(context, f, 'finalize').expect(201)).body,
+    );
+    expect(quoted.status).toBe('QUOTED');
+    const preview = estimateResult(
+      (
+        await quoteRequest(context, f, 'estimate', {
+          items: [
+            {
+              itemNo: 1,
+              quantity: 100,
+              materialCode: 'STD_GREY',
+              finishCodes: [],
+            },
+          ],
+        }).expect(200)
+      ).body,
+    );
+    expect(preview.reviewRequired).toBe(true);
+    expect(preview.reviewNotice).toBe(
+      '이대로 조건을 바꾸면 운영자 확인으로 넘어가며, 확인하는 동안에는 견적을 수정하거나 구매할 수 없어요.',
+    );
   });
 
   it.each(unresolvedMaterialCases)(
@@ -1154,6 +1220,106 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
       .from(s.quoteRevisionItems)
       .where(eq(s.quoteRevisionItems.quoteId, f.quote.id));
     expect(saved?.meshAnalysisId).toBe(old.analysis.id);
+  });
+
+  describe('-208 측정 상태 v2·옛 결과 대체 금지', () => {
+    const finalize = async (f: Awaited<ReturnType<typeof quoteFixture>>) =>
+      quoteResult(
+        (await quoteRequest(context, f, 'finalize').expect(201)).body,
+      );
+
+    it('옛 분석기 버전의 완전한 결과로 v2 미측정 결과를 대체하지 않는다', async () => {
+      const f = await quoteFixture(context);
+      await measured(
+        context,
+        f.files[0]!,
+        { analyzerVersion: 'old-v1' },
+        new Date(Date.now() - 2000),
+      );
+      await measured(context, f.files[0]!, {
+        measurementStatus: wallStatus('NOT_RUN'),
+      });
+      const result = await finalize(f);
+      expect(result.status).toBe('IN_REVIEW');
+      expect(result.items[0]).toMatchObject({
+        calcStatus: 'NOT_COMPUTED',
+        price: null,
+      });
+      expect((await reviewTask(f.quote.id))?.reasons).toContainEqual({
+        code: 'ANALYSIS_FAILED',
+        itemNo: 1,
+      });
+      const [saved] = await context.db
+        .select()
+        .from(s.quoteRevisionItems)
+        .where(eq(s.quoteRevisionItems.quoteId, f.quote.id));
+      // 옛 결과로 계산했다면 COMPUTED·가격·meshAnalysisId가 남는다
+      expect(saved).toMatchObject({
+        calcStatus: 'NOT_COMPUTED',
+        meshAnalysisId: null,
+      });
+      expect(saved?.breakdown).toMatchObject({
+        measurementIssues: [
+          {
+            field: 'wallLocalMinMm',
+            code: 'MEASUREMENT_NOT_RUN',
+            reasonCode: 'LOCAL_WALL_FACE_LIMIT',
+          },
+        ],
+      });
+    });
+
+    it('옛 버전 결과뿐이면 계산하지 않고 검토로 보낸다', async () => {
+      const f = await quoteFixture(context);
+      await measured(context, f.files[0]!, { analyzerVersion: 'old-v1' });
+      const result = await finalize(f);
+      expect(result.status).toBe('IN_REVIEW');
+      expect(result.items[0]?.price).toBeNull();
+    });
+
+    it('v2 국소값으로 MIN_WALL을 판정하고 numeric을 그대로 보존한다', async () => {
+      const f = await quoteFixture(context);
+      await measured(context, f.files[0]!, {
+        measurementStatus: wallStatus('PROBED'),
+        wallLocalMinMm: '0.3999999999999999999',
+      });
+      const result = await finalize(f);
+      expect(result.status).toBe('IN_REVIEW');
+      const wall = result.items[0]?.dfm.checks.find(
+        (c) => c.ruleCode === 'MIN_WALL',
+      );
+      expect(wall).toMatchObject({ verdict: 'FAIL', threshold: 0.4 });
+      const [saved] = await context.db
+        .select({ check: s.dfmResults })
+        .from(s.dfmResults)
+        .innerJoin(
+          s.quoteRevisionItems,
+          eq(s.dfmResults.quoteRevisionItemId, s.quoteRevisionItems.id),
+        )
+        .where(
+          and(
+            eq(s.quoteRevisionItems.quoteId, f.quote.id),
+            eq(s.dfmResults.ruleCode, 'MIN_WALL'),
+          ),
+        );
+      expect(saved?.check.measuredValue).toBe('0.3999999999999999999');
+    });
+
+    it('제외 관측 때문에 판정이 좋아지면 가격은 내고 MIN_WALL_UNCERTAIN으로 검토한다', async () => {
+      const f = await quoteFixture(context);
+      await measured(context, f.files[0]!, {
+        measurementStatus: wallStatus('PROBED', 0.3),
+        wallLocalMinMm: '1',
+      });
+      const result = await finalize(f);
+      expect(result.status).toBe('IN_REVIEW');
+      expect(result.items[0]?.price).not.toBeNull();
+      expect(result.review?.reviewItemNos).toEqual([1]);
+      expect((await reviewTask(f.quote.id))?.reasons).toContainEqual({
+        code: 'MIN_WALL_UNCERTAIN',
+        itemNo: 1,
+      });
+    });
   });
 
   it('2개 품목 중 1개 실패면 전체 검토, 정상 품목 가격은 보존한다', async () => {

@@ -16,6 +16,53 @@ export const verifiedFeatureOptions: DfmEvaluationOptions = {
   verifiedFeatureProfiles: [featureProfile],
 };
 
+type Vector3 = [number, number, number];
+const witness = () => ({
+  sourceFaceId: 12,
+  hitFaceIds: [34],
+  pointMm: [0, 0, 1] as Vector3,
+  direction: [0, 0, -1] as Vector3,
+  hitPointMm: [0, 0, 0.8] as Vector3,
+});
+
+/** 측정 상태 v2. 면 번호·좌표는 형식 예시이며 실제 측정값이 아니다. */
+export function wallStatus(
+  state: 'PROBED' | 'NOT_RUN' | 'FAILED',
+  excludedMm: number | null = null,
+): MeasurementStatus {
+  const excludedObservation =
+    excludedMm === null
+      ? null
+      : {
+          minimumMm: excludedMm,
+          reasonCode: 'NON_OPPOSING_NORMAL' as const,
+          witness: witness(),
+        };
+  return {
+    schemaVersion: 2,
+    minFeatureMm: featureStatus('MEASURED').minFeatureMm,
+    wallLocalMinMm:
+      state === 'PROBED'
+        ? {
+            state,
+            method: 'fixture-opposing-wall',
+            reasonCode: null,
+            witness: witness(),
+            excludedObservation,
+          }
+        : {
+            state,
+            method: null,
+            reasonCode:
+              state === 'FAILED'
+                ? 'FLOAT32_GEOMETRY_COLLAPSE'
+                : 'LOCAL_WALL_FACE_LIMIT',
+            witness: null,
+            excludedObservation,
+          },
+  };
+}
+
 export function featureStatus(
   state: MeasurementStatus['minFeatureMm']['state'],
 ): MeasurementStatus {

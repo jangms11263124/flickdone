@@ -175,10 +175,8 @@ function LoadNotice({
       >
         <Icon className="size-6" aria-hidden="true" />
       </span>
-      <h2 className="mt-5 text-title font-semibold text-balance break-keep">
-        {title}
-      </h2>
-      <p className="mt-1.5 text-label text-balance break-keep text-muted-foreground">
+      <h2 className="mt-5 text-title font-semibold text-balance">{title}</h2>
+      <p className="mt-1.5 text-label text-balance text-muted-foreground">
         {description}
       </p>
       <div className="mt-6 grid justify-items-center gap-3">

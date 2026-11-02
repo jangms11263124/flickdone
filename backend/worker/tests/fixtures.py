@@ -92,6 +92,34 @@ def measurement():
     }
 
 
+def measurement_v2(state="PROBED"):
+    """측정 상태 v2. 수치는 형식 예시이며 실제 측정값이 아니다."""
+    value, probed = measurement(), state == "PROBED"
+    value["wallLocalMinMm"] = 0.8 if probed else None
+    value["measurementStatus"] = {
+        "schemaVersion": 2,
+        "minFeatureMm": value["measurementStatus"]["minFeatureMm"],
+        "wallLocalMinMm": {
+            "state": state,
+            "method": "opposing-normal-ray",
+            "reasonCode": None if probed else "LOCAL_WALL_FACE_LIMIT",
+            "witness": witness() if probed else None,
+            "excludedObservation": None,
+        },
+    }
+    return value
+
+
+def witness():
+    return {
+        "sourceFaceId": 12,
+        "hitFaceIds": [34],
+        "pointMm": [0, 0, 1],
+        "direction": [0, 0, -1],
+        "hitPointMm": [0, 0, 0.8],
+    }
+
+
 def analyze(source: Path, unit, settings, directory: Path):
     if source.read_bytes() != b"input":
         raise ParseFailure("INVALID_FIXTURE_INPUT")

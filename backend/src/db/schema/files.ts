@@ -133,6 +133,7 @@ export const meshAnalyses = pgTable('mesh_analyses', {
   hasSelfIntersection: boolean(),
   triangleCount: integer(),
   wallThicknessP01Mm: numeric('wall_thickness_p01_mm'), // 벽 두께 분포 하위 1%
+  wallLocalMinMm: numeric(), // 측정 상태 v2: 마주 보는 면 기준 국소 최솟값. PROBED일 때만 값
   minFeatureMm: numeric(),
   hasEnclosedCavity: boolean(),
   measurementStatus: jsonb().$type<Record<string, unknown>>(), // DFM-02: 측정 상태·근거 보관. null을 부재 확인으로 해석하지 않는다.

@@ -1,8 +1,9 @@
 'use client';
 
-import { TriangleAlert, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Sentences } from '@/components/ui/sentences';
 import { cn } from '@/lib/utils';
 import { formatFileSize } from '../utils/model-file';
 import type { UploadItem } from '../utils/upload-items';
@@ -80,7 +81,11 @@ function UploadRow({
             {formatFileSize(item.sizeBytes)}
           </p>
         </div>
-        {item.status === 'done' && <Badge tone="success">올림</Badge>}
+        {item.status === 'done' && (
+          <Badge tone="success" icon={null}>
+            올림
+          </Badge>
+        )}
         {item.status === 'retrying' && (
           <Button onClick={() => onRetryNow(item.key)} disabled={disabled}>
             지금 다시
@@ -123,22 +128,20 @@ function UploadRow({
         </div>
       )}
 
-      {/* 색만으로 구분하지 않게 문제 문구에는 아이콘을 함께 둔다 (14 접근성 규칙 6) */}
+      {/* 02는 장식 아이콘을 쓰지 않는다. 문제는 색과 함께 문구로 알린다 (docs/screens.md 5장 19번) */}
       <p
         aria-live="polite"
         className={cn(
-          'flex items-start gap-1.5 text-caption text-muted-foreground empty:hidden',
+          'text-caption text-muted-foreground empty:hidden',
           problem && 'text-danger',
           item.status === 'retrying' && 'text-warning',
         )}
       >
-        {problem && (
-          <TriangleAlert
-            className="mt-0.5 size-3.5 shrink-0"
-            aria-hidden="true"
-          />
+        {item.message === null ? (
+          STATUS_TEXT[item.status]
+        ) : (
+          <Sentences text={item.message} />
         )}
-        {item.message ?? STATUS_TEXT[item.status]}
       </p>
     </li>
   );

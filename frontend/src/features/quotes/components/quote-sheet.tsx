@@ -7,6 +7,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { ArrowRight, Download } from 'lucide-react';
 import { QuoteStatusBadge } from '@/components/status/status-badge';
 import { Button, buttonVariants } from '@/components/ui/button';
+import { Sentences } from '@/components/ui/sentences';
 import { useSessionStore } from '@/features/auth/stores/session-store';
 import { formatKstDateTime } from '@/lib/format';
 import type { CatalogNames, QuoteSheet as Quote } from '../api/quote-sheet-api';
@@ -171,7 +172,7 @@ function QuoteSheetContent({
       <QuoteHeading quote={quote} expired={expired} />
       {expired && (
         <p className="rounded-card bg-warning-bg p-4 text-body text-warning">
-          {EXPIRED_NOTICE}
+          <Sentences text={EXPIRED_NOTICE} />
         </p>
       )}
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[14rem_minmax(0,1fr)] xl:grid-cols-[15rem_minmax(0,1fr)_20rem]">
@@ -230,7 +231,7 @@ function QuoteSheetActions({
           id="quote-order-note"
           className="text-caption text-muted-foreground lg:flex-1"
         >
-          {note}
+          <Sentences text={note} />
         </p>
       )}
       <div className="flex flex-wrap gap-2 max-md:[&>*]:flex-1 lg:ml-auto">

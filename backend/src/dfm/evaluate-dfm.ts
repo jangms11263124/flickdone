@@ -23,6 +23,7 @@ import {
 import { dfmMeasurementsSchema, dfmSourceSchema } from './dfm.schema';
 import type { DfmEvaluationOptions } from './measurement-status.schema';
 import { assessMinFeature } from './min-feature-measurement';
+import { assessWallLocal } from './wall-local-measurement';
 
 const inputSchema = z.object({
   itemNo: z.int().positive(),
@@ -33,6 +34,9 @@ const inputSchema = z.object({
 export type DfmInput = z.input<typeof inputSchema>;
 type Analysis = z.infer<typeof dfmMeasurementsSchema>;
 type Selection = ReturnType<typeof chooseBuildOrientation>;
+/** 측정 상태에서 읽은 판정 조건 */
+type StatusFacts = { featureAbsenceVerified: boolean; wallComplete: boolean };
+const VERDICT_RANK: Record<DfmVerdict, number> = { PASS: 0, WARN: 1, FAIL: 2 };
 
 function meshCheck(a: Analysis, missing: Set<string>) {
   if (a.repairStatus === 'FAILED')
@@ -84,26 +88,67 @@ function buildCheck(selection: Selection) {
   );
 }
 
+/**
+ * MIN_WALL은 min(P01, 인정 국소값)으로 판정한다. v1·상태 없는 행은 국소값이 없어 P01만 쓴다.
+ * 국소 측정이 미완료면 P01로 완료 판정을 대신하지 않고 확인한 FAIL만 남긴다 (108 BE 회신)
+ */
+function minWallCheck(
+  a: Analysis,
+  limits: PolicySnapshot['settings']['DFM'],
+  materialWall: number,
+  wallComplete: boolean,
+  missing: Set<string>,
+) {
+  if (a.wallThicknessP01Mm === null) missing.add('wallThicknessP01Mm');
+  const values = [a.wallThicknessP01Mm, a.wallLocalMinMm ?? null].filter(
+    (v): v is Decimal => v !== null,
+  );
+  if (!values.length) return null;
+  const check = checkMinWall(
+    Decimal.min(...values),
+    new Decimal(limits.min_wall_fail_mm),
+    new Decimal(materialWall),
+  );
+  const complete = wallComplete && a.wallThicknessP01Mm !== null;
+  return complete || check.verdict === 'FAIL' ? check : null;
+}
+
+/** 제외 관측 때문에 판정이 좋아졌는지 (제외 최솟값을 넣어 다시 판정하면 더 나쁨: FAIL→WARN·PASS, WARN→PASS) */
+function excludedImprovesVerdict(
+  checks: DfmCheck[],
+  excludedMm: number | null,
+  policy: PolicySnapshot,
+  materialWall: number,
+) {
+  const wall = checks.find((c) => c.ruleCode === 'MIN_WALL');
+  if (excludedMm === null || !wall?.rawMeasured) return false;
+  const unfiltered = checkMinWall(
+    Decimal.min(wall.rawMeasured, excludedMm),
+    new Decimal(policy.settings.DFM.min_wall_fail_mm),
+    new Decimal(materialWall),
+  );
+  return VERDICT_RANK[unfiltered.verdict] > VERDICT_RANK[wall.verdict];
+}
+
 function scalarChecks(
   a: Analysis,
   policy: PolicySnapshot,
   materialWall: number,
   selection: Selection | null,
   missing: Set<string>,
-  featureAbsenceVerified: boolean,
+  facts: StatusFacts,
 ) {
   const checks: DfmCheck[] = [];
   const limits = policy.settings.DFM;
-  if (a.wallThicknessP01Mm === null) missing.add('wallThicknessP01Mm');
-  else
-    checks.push(
-      checkMinWall(
-        a.wallThicknessP01Mm,
-        new Decimal(limits.min_wall_fail_mm),
-        new Decimal(materialWall),
-      ),
-    );
-  if (featureAbsenceVerified)
+  const wall = minWallCheck(
+    a,
+    limits,
+    materialWall,
+    facts.wallComplete,
+    missing,
+  );
+  if (wall) checks.push(wall);
+  if (facts.featureAbsenceVerified)
     checks.push(
       checkVerifiedFeatureAbsence(new Decimal(limits.min_feature_warn_mm)),
     );
@@ -211,7 +256,7 @@ function inspectAnalysis(
   material: PolicySnapshot['materials'][number],
   machine: PolicySnapshot['machineProfiles'][number],
   missing: Set<string>,
-  featureAbsenceVerified: boolean,
+  facts: StatusFacts,
 ) {
   const checks: DfmCheck[] = [];
   let selection: Selection | null = null;
@@ -233,7 +278,7 @@ function inspectAnalysis(
       material.minWallMm,
       selection,
       missing,
-      featureAbsenceVerified,
+      facts,
     ),
   );
   return { checks, selection };
@@ -243,22 +288,28 @@ function parseMeasurementInput(
   input: DfmInput,
   options?: DfmEvaluationOptions,
 ) {
-  const feature = input.analysis
-    ? assessMinFeature(
-        input.analysis.minFeatureMm,
-        input.analysis.measurementStatus,
-        input.source,
-        options?.verifiedFeatureProfiles ?? [],
-      )
-    : null;
-  const normalized =
-    input.analysis && feature
-      ? {
-          ...input,
-          analysis: { ...input.analysis, minFeatureMm: feature.value },
-        }
-      : input;
-  return { parsed: inputSchema.parse(normalized), feature };
+  const { analysis } = input;
+  if (!analysis)
+    return { parsed: inputSchema.parse(input), feature: null, wall: null };
+  const feature = assessMinFeature(
+    analysis.minFeatureMm,
+    analysis.measurementStatus,
+    input.source,
+    options?.verifiedFeatureProfiles ?? [],
+  );
+  const wall = assessWallLocal(
+    analysis.wallLocalMinMm ?? null,
+    analysis.measurementStatus,
+  );
+  const normalized = {
+    ...input,
+    analysis: {
+      ...analysis,
+      minFeatureMm: feature.value,
+      wallLocalMinMm: wall.value,
+    },
+  };
+  return { parsed: inputSchema.parse(normalized), feature, wall };
 }
 
 /**
@@ -272,7 +323,7 @@ export function evaluateDfm(
   options?: DfmEvaluationOptions,
 ) {
   const policy = policySnapshotSchema.parse(policyInput);
-  const { parsed, feature } = parseMeasurementInput(input, options);
+  const { parsed, feature, wall } = parseMeasurementInput(input, options);
   const { itemNo, materialCode, source, analysis } = parsed;
   const material = policy.materials.find(
     (m) => m.active && m.code === materialCode,
@@ -291,27 +342,33 @@ export function evaluateDfm(
   const missing = new Set<string>();
   if (!source) missing.add('source');
   if (!analysis) missing.add('analysis');
-  if (feature?.issue)
-    missing.add(`measurementStatus.minFeatureMm.${feature.issue.code}`);
+  const issues = [feature?.issue, wall?.issue].filter((issue) => !!issue);
+  for (const issue of issues)
+    missing.add(`measurementStatus.${issue.field}.${issue.code}`);
   const { checks, selection } = analysis
-    ? inspectAnalysis(
-        analysis,
-        source,
-        policy,
-        material,
-        machine,
-        missing,
-        feature?.absenceVerified ?? false,
-      )
+    ? inspectAnalysis(analysis, source, policy, material, machine, missing, {
+        featureAbsenceVerified: feature?.absenceVerified ?? false,
+        wallComplete: wall?.complete ?? true,
+      })
     : { checks: [], selection: null };
   const complete =
     missing.size === 0 &&
     checks.length === 6 &&
     analysis?.repairStatus !== 'FAILED';
   const verdict = aggregate(checks, complete);
-  const reviewReasons: ('ANALYSIS_FAILED' | 'DFM_FAIL')[] = [];
+  const uncertain = excludedImprovesVerdict(
+    checks,
+    wall?.excludedMm ?? null,
+    policy,
+    material.minWallMm,
+  );
+  const reviewReasons: (
+    'ANALYSIS_FAILED' | 'DFM_FAIL' | 'MIN_WALL_UNCERTAIN'
+  )[] = [];
   if (!complete) reviewReasons.push('ANALYSIS_FAILED');
   if (verdict === 'FAIL') reviewReasons.push('DFM_FAIL');
+  // 판정은 그대로 두고 관리자가 제외된 짧은 거리를 확인한다 (108 BE 회신)
+  if (uncertain) reviewReasons.push('MIN_WALL_UNCERTAIN');
   return {
     itemNo,
     materialCode,
@@ -323,14 +380,14 @@ export function evaluateDfm(
     verdict,
     complete,
     canCalculate: complete,
-    autoQuoteAllowed: complete && verdict !== 'FAIL',
+    autoQuoteAllowed: complete && verdict !== 'FAIL' && !uncertain,
     checks,
     warnRuleCodes: checks
       .filter((c) => c.verdict === 'WARN')
       .map((c) => c.ruleCode),
     reviewReasons,
     incompleteMeasurements: [...missing],
-    measurementIssues: feature?.issue ? [feature.issue] : [],
+    measurementIssues: issues,
     buildLimitMm: {
       x: machine.buildXMm,
       y: machine.buildYMm,

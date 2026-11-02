@@ -96,7 +96,7 @@ WHERE table_schema = 'public'
 | `pnpm --filter backend db:seed <pricing_policy.json>` | 더미 정책 파일을 첫 정책 버전으로 가져오기(마스터·정책 설정·`pricing_policies`). 같은 버전이 있으면 건너뜀     |
 | `pnpm --filter backend db:seed:local`                 | localhost 개발 DB에 저장소의 기본 정책을 초기 등록(기존 정책을 덮어쓰지 않음). 대상 DB를 확인한 뒤 실행      |
 | `pnpm --filter backend db:check:local-policy`         | localhost 개발 DB의 정책·마스터 초기 등록 상태 확인                                                             |
-| `pnpm --filter backend db:import-history -- <더미 데이터 폴더>` | 더미 출력 이력(`print_history_dummy.csv` + `shapes_metadata.csv`)을 `print_history`에 넣기. 다시 돌려도 중복 없음. 임베딩 제공자가 없을 때 넣으면 그 재질 견적은 `RAG_UNAVAILABLE`로 검토로 감 |
+| `pnpm --filter backend db:import-history -- <더미 데이터 폴더>` | 더미 출력 이력(`print_history_dummy.csv` + `shapes_metadata.csv`)을 `print_history`에 넣기. 다시 돌려도 중복 없음. 112 워커 연결(신규 메시 특징값) 전에 넣으면 그 재질 견적은 `RAG_UNAVAILABLE`로 검토로 감 |
 | `pnpm --filter backend db:backfill-embeddings`        | 임베딩 버전을 바꿀 때 배포 전에 실행. 출력 이력과 열린 견적 메시를 활성 버전 벡터로 채움. 못 채우면 종료 코드 1 |
 | `pnpm --filter backend admin:invite -- <이메일>`      | 첫 관리자 초대. 수락 링크를 한 번 출력(7일). 다시 돌리면 새 링크. 다음 관리자·운영자는 `/admin/users`에서 초대 |
 

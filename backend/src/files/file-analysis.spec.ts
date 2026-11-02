@@ -1,4 +1,5 @@
 import type { analysisJobs, meshAnalyses, uploadedFiles } from '../db/schema';
+import { ANALYZER_VERSION } from './analysis-request';
 import { analysisView, type AnalysisState } from './file-analysis';
 
 type Job = typeof analysisJobs.$inferSelect;
@@ -24,6 +25,7 @@ function job(overrides: Partial<Job> = {}): Job {
     reused: false,
     queuedAt: new Date(NOW - 10_000),
     finishedAt: null,
+    analyzerVersion: ANALYZER_VERSION,
     ...overrides,
   } as Job;
 }
@@ -31,6 +33,7 @@ function job(overrides: Partial<Job> = {}): Job {
 function mesh(overrides: Partial<Mesh> = {}): Mesh {
   return {
     id: 'mesh-1',
+    analyzerVersion: ANALYZER_VERSION,
     measuredTarget: 'ORIGINAL',
     repairStatus: 'NOT_NEEDED',
     bboxXMm: '40.5',
@@ -249,5 +252,96 @@ describe('analysisView', () => {
     );
     expect(view.reused).toBe(true);
     expect(view.canRetry).toBe(false);
+  });
+
+  describe('분석기 버전이 바뀐 뒤 옛 결과 (108 v2 전환)', () => {
+    const old = { analyzerVersion: 'old-v1' };
+    const oldOnly = () =>
+      state({
+        current: job({ id: 'job-old', status: 'SUCCEEDED', ...old }),
+        successes: [
+          {
+            job: job({ id: 'job-old', status: 'SUCCEEDED', ...old }),
+            mesh: mesh(old),
+          },
+        ],
+      });
+
+    it('옛 결과뿐이면 계산하지 않고 다시 분석하라고 안내한다 (하루 3번)', () => {
+      expect(analysisView(oldOnly(), 'CUSTOMER', NOW)).toMatchObject({
+        computable: false,
+        notice: { code: 'ANALYSIS_FAILED' },
+        canRetry: true,
+      });
+      expect(
+        analysisView({ ...oldOnly(), recentRetries: 3 }, 'CUSTOMER', NOW)
+          .canRetry,
+      ).toBe(false);
+    });
+
+    it('현재 버전 결과가 있으면 그 결과를 쓰고 재분석은 없다', () => {
+      const view = analysisView(
+        state({
+          current: job({ status: 'SUCCEEDED' }),
+          successes: [
+            succeeded(mesh({ bboxXMm: '10' })),
+            {
+              job: job({ id: 'job-old', status: 'SUCCEEDED', ...old }),
+              mesh: mesh(old),
+            },
+          ],
+        }),
+        'CUSTOMER',
+        NOW,
+      );
+      expect(view).toMatchObject({
+        computable: true,
+        notice: null,
+        canRetry: false,
+      });
+      expect(view.bboxMm?.x).toBe(10);
+    });
+
+    it('현재 버전으로 수리에 실패했으면 다시 분석해도 같으므로 재분석 없음', () => {
+      const failed = mesh({ repairStatus: 'FAILED', volumeMm3: null });
+      expect(
+        analysisView(
+          state({
+            current: job({ status: 'SUCCEEDED' }),
+            successes: [succeeded(failed)],
+          }),
+          'CUSTOMER',
+          NOW,
+        ),
+      ).toMatchObject({ notice: { code: 'REPAIR_FAILED' }, canRetry: false });
+    });
+
+    it('옛 버전에서 수리에 실패했으면 새 분석기로 다시 해 볼 수 있다', () => {
+      const failed = mesh({ ...old, repairStatus: 'FAILED', volumeMm3: null });
+      const current = job({ id: 'job-old', status: 'SUCCEEDED', ...old });
+      expect(
+        analysisView(
+          state({ current, successes: [{ job: current, mesh: failed }] }),
+          'CUSTOMER',
+          NOW,
+        ),
+      ).toMatchObject({ notice: { code: 'ANALYSIS_FAILED' }, canRetry: true });
+    });
+
+    it('옛 결과뿐인데 새 작업이 워커 오류로 실패해도 다시 분석할 수 있다', () => {
+      const view = analysisView(
+        {
+          ...oldOnly(),
+          current: job({ status: 'FAILED', failureReason: 'WORKER_ERROR' }),
+        },
+        'CUSTOMER',
+        NOW,
+      );
+      expect(view).toMatchObject({
+        computable: false,
+        notice: { code: 'ANALYSIS_FAILED' },
+        canRetry: true,
+      });
+    });
   });
 });
