@@ -1,6 +1,6 @@
 import { Sentences } from '@/components/ui/sentences';
 import { cn } from '@/lib/utils';
-import type { ReviewPreview } from '../hooks/use-review-preview';
+import type { ReviewPreview } from '../hooks/use-estimate-preview';
 
 /**
  * 02 아래 바의 상태 줄. 파일 준비 상태를 보이다가, 모두 준비됐는데 이대로 받으면 운영자 확인으로 가면 그 안내로 바꾼다.
