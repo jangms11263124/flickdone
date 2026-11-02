@@ -177,6 +177,47 @@ describe('useEstimatePreview', () => {
     });
   });
 
+  it('고정밀을 끄면 저장을 기다리지 않고 적층 두께를 빼서 다시 부르고, 서버는 기본 두께로 계산한다', async () => {
+    // 저장된 값은 고정밀(0.05). 서버처럼 보낸 품목의 빠진 적층 두께는 저장된 값이 아니라 기본 두께(null)로 계산한다
+    // (BE quote.service.ts previewOptions: patch.layerHeightMm ?? null)
+    const SAVED_LAYER = 0.05;
+    const calls = fakeBackend({
+      [ESTIMATE]: (call) => {
+        const body = call.body as {
+          items: { itemNo: number; layerHeightMm?: number }[];
+        };
+        const sent = body.items.find((i) => i.itemNo === 1);
+        const layer = sent ? (sent.layerHeightMm ?? null) : SAVED_LAYER;
+        return json(200, priced(layer === SAVED_LAYER ? 30_000 : 10_000));
+      },
+    });
+    const highPrecision = draft();
+    highPrecision.items[0].options.layerHeightMm = SAVED_LAYER;
+    const { result, rerender } = renderPreview({ quote: highPrecision });
+    await wait();
+    expect(result.current.result?.estimate.summary.total).toBe(30_000);
+
+    // 고정밀을 끔: 화면 값은 바로 null이고, 저장(PATCH)은 아직 끝나지 않았다
+    rerender({ quote: draft(), readiness: ['ready', 'ready'], ready: true });
+    await wait();
+
+    expect(countCalls(calls, ESTIMATE)).toBe(2);
+    expect(calls[1].body).toEqual(
+      expect.objectContaining({
+        items: expect.arrayContaining([
+          {
+            itemNo: 1,
+            materialCode: 'STD_GREY',
+            quantity: 5,
+            finishCodes: [],
+          },
+        ]),
+      }),
+    );
+    expect(result.current.known).toBe(true);
+    expect(result.current.result?.estimate.summary.total).toBe(10_000);
+  });
+
   it('받은 결과에 그때 품목마다의 조건을 함께 남긴다', async () => {
     fakeBackend({ [ESTIMATE]: () => json(200, priced(10_000)) });
     const quote = draft();

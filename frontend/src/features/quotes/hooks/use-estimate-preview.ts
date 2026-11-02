@@ -82,7 +82,9 @@ function previewKey(quote: DraftQuote, readiness: readonly ItemReadiness[]) {
 /**
  * 화면에 보이는 조건 그대로 계산한다. 저장을 기다리지 않아도 견적 받기 판정과 같다:
  * 견적 받기는 저장이 끝나야 누를 수 있고, 저장이 실패하면 화면이 서버 값으로 돌아가 다시 부른다.
- * 재질 · 수량이 빈 품목은 보낼 수 없어 빼고, 서버가 저장된 값으로 계산한다(모두 준비됐으면 없다)
+ * 재질 · 수량이 빈 품목은 보낼 수 없어 빼고, 서버가 저장된 값으로 계산한다(모두 준비됐으면 없다).
+ * 적층 두께가 null(기본 두께)이면 칸을 뺀다. 서버는 null을 받지 않고, 보낸 품목에서 빠진 적층 두께는
+ * 저장된 값이 아니라 null(기본 두께)로 계산한다(BE quote.service.ts previewOptions). 그래서 고정밀을 끄고 저장이 늦어도 화면 값으로 계산된다
  */
 function estimateRequest(quote: DraftQuote): EstimateRequest {
   return {
