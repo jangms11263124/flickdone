@@ -150,6 +150,39 @@ class ReviewRegressionTests(unittest.TestCase):
         normal = np.frombuffer(output.read_bytes()[84:96], dtype="<f4")
         np.testing.assert_array_equal(normal, [0, 0, 0])
 
+    def test_far_thin_wall_keeps_its_size_in_stl(self):
+        # MR !133 review: 0.405 mm wall at x = 900,000 mm became 0.375 mm in float32
+        plate = trimesh.creation.box(extents=[0.405, 10, 20])
+        plate.apply_translation([900_000, 0, 0])
+        far = np.float32(900_000 + 0.2025) - np.float32(900_000 - 0.2025)
+        self.assertEqual(float(far), 0.375)  # what storing in place would do
+        output = self.folder / "far.stl"
+        artifact = write_output(plate, output)
+        np.testing.assert_allclose(artifact["translationMm"], [-900_000, 0, 0])
+        self.assertLessEqual(artifact["maxCoordinateErrorMm"], 1e-6)
+        loaded, _ = load_geometry_file(output, "MM")
+        loaded, _ = normalize_geometry_mm(loaded, "MM")
+        np.testing.assert_allclose(loaded.extents, [0.405, 10, 20], atol=1e-6)
+        np.testing.assert_allclose(loaded.bounds.mean(axis=0), [0, 0, 0], atol=1e-6)
+        self.assertAlmostEqual(loaded.volume, plate.volume, places=4)
+
+    def test_stl_refuses_output_that_float32_cannot_hold(self):
+        # ends at +-750,000.15 mm: float32 steps there are 0.0625 mm
+        long_bar = trimesh.creation.box(extents=[1_500_000.3, 1, 1])
+        merged = trimesh.Trimesh(
+            vertices=[[-100, 0, 0], [100, 0, 0], [0, 1, 0], [100 + 1e-7, 0, 0]],
+            faces=[[0, 1, 2], [0, 2, 3]],
+            process=False,
+        )
+        for name, mesh in (("span", long_bar), ("merge", merged)):
+            with self.subTest(case=name):
+                output = self.folder / f"{name}.stl"
+                self.assert_error(
+                    "OUTPUT_PRECISION_LOSS", lambda: write_output(mesh, output)
+                )
+                self.assertFalse(output.exists())
+                self.assertEqual(list(self.folder.glob(".*.tmp")), [])
+
     def test_fsync_and_publish_failure_do_not_leave_final_files(self):
         for name in ("os.fsync", "_publish_new"):
             with self.subTest(operation=name):

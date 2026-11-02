@@ -109,7 +109,7 @@
   "analysisDiagnostics": {
     "sourceSha256": "44aa6d575ee8c22e8e9f3e0d1ae5ea3088cdab9a22355db9e257b4d62b5ba07e",
     "selectedMeshSha256": "57a07f1e0c8858853c73ecec0514167681996d942fcc987c075c12400c5707f9",
-    "internalSettingsHash": "8096bb356b0d75fac8a97b10956863ed1cd61cbfe6e9c105f37f956d861d4e71",
+    "internalSettingsHash": "4ca95a95abda134e0e917a06e1a4a74a87de4faf65adfa1b46beb528637999ac",
     "internalSettings": {
       "versions": {
         "inspection": "inspection-0.4.1",
@@ -122,7 +122,7 @@
         "self_intersection_max_triangles": 2097150,
         "self_intersection_backend": "spatial",
         "intersection_leaf_size": 48,
-        "intersection_timeout_seconds": 119.99790662500163,
+        "intersection_timeout_seconds": 119.9989488200008,
         "intersection_max_tree_nodes": 262143,
         "intersection_max_node_pairs": 5000000,
         "intersection_max_leaf_blocks": 600000,
@@ -157,27 +157,29 @@
       "cavity": {
         "max_triangles": 2097150,
         "max_shells": 64,
-        "timeout_seconds": 118.69754862099944,
+        "timeout_seconds": 118.75198763200024,
         "clearance_mm": 1e-5,
         "winding_tolerance": 1e-5,
         "triangle_batch_size": 4096
       }
     },
     "seconds": {
-      "load": 0.0018293160028406419,
-      "inspection": 1.2826812759994937,
-      "p01": 0.005909925999731058,
-      "localWall": 0.00099191399931442,
-      "feature": 0.01057324800058268,
-      "cavity": 0.0015861690008023288,
-      "artifacts": 0.017454611999710323
+      "load": 0.0009383770011481829,
+      "inspection": 1.2296759919991018,
+      "p01": 0.0057302899986098055,
+      "localWall": 0.0008881380017555784,
+      "feature": 0.010505184000066947,
+      "cavity": 0.0013064710001344793,
+      "artifacts": 0.007140981000702595
     },
     "artifacts": {
       "output": {
         "fileName": "analysis-mm.stl",
         "format": "STL",
         "unit": "MM",
-        "sha256": "7513bf6f60367498ec44de09463a51b06e2ad2cb70cd78a77a8ad51bea734007"
+        "sha256": "7513bf6f60367498ec44de09463a51b06e2ad2cb70cd78a77a8ad51bea734007",
+        "translationMm": [0.0, 0.0, 0.0],
+        "maxCoordinateErrorMm": 1.9073486257070726e-7
       }
     },
     "p01State": "MEASURED",

@@ -103,6 +103,41 @@ class IntegratedAnalysisTests(unittest.TestCase):
 
         self.run_mesh(trimesh.creation.box(), "INCH", check)
 
+    def test_far_inch_obj_output_measures_like_the_analysed_mesh(self):
+        # MR !133 review: an INCH OBJ at 900,000 mm must not ship a thinner wall
+        plate = trimesh.creation.box(extents=[0.405, 10, 20])
+        plate.apply_translation([900_000, 0, 0])
+        plate.apply_scale(1 / 25.4)
+        with tempfile.TemporaryDirectory() as folder:
+            directory = Path(folder)
+            source = directory / "far-inch.obj"
+            source.write_text(plate.export(file_type="obj", digits=17), "utf-8")
+            first = analyze_file(
+                source,
+                "INCH",
+                SETTINGS,
+                directory,
+                budget=AnalysisBudget(time.monotonic() + 120),
+            )
+            output = directory / first["outputPath"]
+            again_dir = directory / "again"
+            again_dir.mkdir()
+            second = analyze_file(
+                output,
+                "MM",
+                SETTINGS,
+                again_dir,
+                budget=AnalysisBudget(time.monotonic() + 120),
+            )
+        artifact = first["analysisDiagnostics"]["artifacts"]["output"]
+        self.assertAlmostEqual(artifact["translationMm"][0], -900_000, places=3)
+        for key in ("wallThicknessP01Mm", "wallLocalMinMm", "volumeMm3"):
+            with self.subTest(key=key):
+                self.assertAlmostEqual(first[key], 0.405 if "wall" in key else 81, 4)
+                self.assertAlmostEqual(second[key], first[key], places=5)
+        for axis, size in first["bboxMm"].items():
+            self.assertAlmostEqual(second["bboxMm"][axis], size, places=6)
+
     def test_repair_selects_one_mesh_for_dimensions_booleans_and_output(self):
         mesh = trimesh.creation.box(extents=(10, 20, 30))
         mesh.update_faces(np.arange(12) != 3)
