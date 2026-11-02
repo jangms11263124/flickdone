@@ -37,7 +37,7 @@ def message(value=None):
     )
 
 
-def claim(value=None, remaining=30):
+def claim(value=None, remaining=900):
     return Claim(
         AnalysisRequest.parse(value or payload()), uuid4(), remaining, "STL", 5
     )
@@ -137,6 +137,15 @@ def analyze(source: Path, unit, settings, directory: Path):
     if source.read_bytes() != b"input":
         raise ParseFailure("INVALID_FIXTURE_INPUT")
     return measurement()
+
+
+def budgeted_analyze(source, unit, settings, directory, *, remaining_seconds):
+    """남은 시간을 받는 측정 함수(112 방식). 받은 값을 결과에 담아 시험에서 본다"""
+    return measurement() | {"remainingSeconds": remaining_seconds}
+
+
+def options_analyze(source, unit, settings, directory, **options):
+    return measurement() | {"options": options}
 
 
 def slow_analyze(*_):

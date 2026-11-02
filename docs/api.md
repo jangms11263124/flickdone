@@ -1342,7 +1342,7 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 1. Pull로 받은 뒤 **작업 점유를 한 문장으로 시도**한다. 대상은 재시도 대기 시간이 지난 `QUEUED` 또는 점유가 만료된 `RUNNING`(시도 한도·작업 전체 기한 안). `RUNNING`, 새 `attempt_id`, `attempt_started_at`, `attempt_deadline_at`(시작 + 15분, 전체 기한 이하), `lease_until`(실제 시각 + 3분, 전체 기한 이하), `attempts + 1`을 설정하고 결과로 `attempt_id`·`attempt_deadline_at`·`lease_until`·남은 시간을 받는다
 2. 점유 실패(이미 끝남, 다른 실행이 유효하게 점유 중, 재시도 대기 전, 한도·기한 초과)면 처리하지 않고 ACK
 3. 점유 문장이 **커밋된 뒤 ACK**한다 (Pub/Sub ACK 기한 연장에 기대지 않음). 분석은 DB 트랜잭션 밖 별도 프로세스로 실행하고, 점유가 유효하고 시도 기한 안일 때만 1분마다 `lease_until`을 연장한다. 연장이 0행이거나 시도 기한이 되면 분석 프로세스를 강제 종료하고 아무것도 쓰지 않는다. 시도 기한은 점유 결과의 남은 시간을 워커의 단조 시계로 잰다
-4. **불변 키**에서 파일을 읽으며 sha256 계산. 같은 `analysis_key`의 성공 결과가 있으면 측정 없이 연결, 없으면 측정
+4. **불변 키**에서 파일을 읽으며 sha256 계산. 같은 `analysis_key`의 성공 결과가 있으면 측정 없이 연결, 없으면 측정. 측정 함수에는 남은 시도 시간에서 업로드·저장 여유 60초를 뺀 값을 `remaining_seconds`로 넘긴다(그 인자를 선언한 함수만). 이 값이 60초보다 적으면 측정하지 않고 일시 오류 `ANALYSIS_TIME_EXHAUSTED`로 끝낸다 → 짧은 시간에 잰 미측정 결과가 성공으로 저장돼 같은 파일에 재사용되지 않게 (S15P31D110-221)
 5. 출력용 파일 저장: 입력 단위가 `INCH`이거나 수리했으면 **mm 기준 출력용 파일**, 원본이 10MiB를 넘으면 **간략화한 미리보기 메시**. 경로는 `analyses/{analysisKey}/{attemptId}/`(시도마다 다름)이고 결과 저장 때 그 키를 `outputStorageKey`·`previewStorageKey`로 기록. DB 커밋에 실패한 시도의 객체는 고아 객체 정리 대상
 6. **모든 쓰기는 짧은 한 트랜잭션**으로, 조건 `status = RUNNING AND attempt_id = 내 것 AND lease_until > 실제 시각 AND 실제 시각 < attempt_deadline_at`을 건다 (실제 시각 = `clock_timestamp()`). 갱신이 0행이면 트랜잭션 전체를 버린다
 

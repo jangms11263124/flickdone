@@ -11,21 +11,22 @@ from .models import ParseFailure, WorkerError, compact_json
 MAX_RESULT_BYTES = 1024 * 1024
 
 
-def run_analyzer(analyzer, source: Path, claim, directory: Path, lease):
+def run_analyzer(
+    analyzer, source: Path, claim, directory: Path, lease, remaining_seconds=None
+):
     request_path, result_path = directory / "request.json", directory / "result.json"
-    request_path.write_text(
-        compact_json(
-            {
-                "analyzer": analyzer,
-                "source": str(source),
-                "unit": claim.request.unit,
-                "settings": claim.request.settings,
-                "analyzerVersion": claim.request.analyzer_version,
-                "directory": str(directory),
-            }
-        ),
-        encoding="utf-8",
-    )
+    request = {
+        "analyzer": analyzer,
+        "source": str(source),
+        "unit": claim.request.unit,
+        "settings": claim.request.settings,
+        "analyzerVersion": claim.request.analyzer_version,
+        "directory": str(directory),
+    }
+    # 측정 함수가 쓸 수 있는 시간. 설정이 아니므로 분석 키·settingsHash에 들어가지 않는다
+    if remaining_seconds is not None:
+        request["remainingSeconds"] = remaining_seconds
+    request_path.write_text(compact_json(request), encoding="utf-8")
     # Exclude DB, cloud and Qwen secrets from the measurement process.
     env = {
         key: value

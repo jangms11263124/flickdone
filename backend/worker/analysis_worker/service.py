@@ -11,6 +11,11 @@ from .results import artifact_path, row_measurements, validate_measurements
 
 logger = logging.getLogger(__name__)
 
+# shortcut: 업로드·저장 여유는 고정값, 통합 시험에서 큰 출력 파일 업로드 시간을 재면 조정
+ANALYZER_RESERVE_SECONDS = 60
+# 이보다 짧으면 측정을 시작하지 않는다. 짧은 예산의 미측정이 성공으로 저장돼 같은 파일에 재사용되지 않게 (S15P31D110-219)
+MIN_ANALYZER_SECONDS = 60
+
 
 class AnalysisWorker:
     def __init__(
@@ -83,7 +88,12 @@ class AnalysisWorker:
             if previous is not None:
                 self._reuse(claim, key, previous, lease)
                 return "REUSED"
-            result = self.execute(self.analyzer, source, claim, directory, lease)
+            budget = lease.remaining() - ANALYZER_RESERVE_SECONDS
+            if budget < MIN_ANALYZER_SECONDS:
+                raise WorkerError("ANALYSIS_TIME_EXHAUSTED")
+            result = self.execute(
+                self.analyzer, source, claim, directory, lease, budget
+            )
             if result.get("analyzerVersion") != self.analyzer_version:
                 raise WorkerError("ANALYZER_VERSION_MISMATCH")
             measurements = dict(validate_measurements(result))
@@ -160,6 +170,7 @@ SAFE_ERRORS = frozenset(
         "INVALID_ANALYZER_RESULT",
         "ANALYZER_EXECUTION_FAILED",
         "ANALYZER_VERSION_MISMATCH",
+        "ANALYSIS_TIME_EXHAUSTED",
         "OUTPUT_ARTIFACT_REQUIRED",
         "PREVIEW_ARTIFACT_REQUIRED",
     }

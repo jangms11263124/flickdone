@@ -1,15 +1,30 @@
-"""Measurement plug-in entry: analyze(path, unit, settings, workdir) -> dict."""
+"""Measurement plug-in entry: analyze(path, unit, settings, workdir[, *, remaining_seconds]) -> dict."""
 
 import importlib
+import inspect
 import json
 from pathlib import Path
 import sys
+import time
 
 from .models import ParseFailure, compact_json
 from .process import MAX_RESULT_BYTES
 
 
+def _accepts_remaining(function):
+    """Older 4-argument analyzers (AI probes, 104) are still called without it."""
+    try:
+        parameters = inspect.signature(function).parameters.values()
+    except (TypeError, ValueError):  # 서명을 읽을 수 없으면 예전 방식으로 부른다
+        return False
+    return any(
+        p.name == "remaining_seconds" or p.kind is inspect.Parameter.VAR_KEYWORD
+        for p in parameters
+    )
+
+
 def main():
+    started = time.monotonic()
     request = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
     try:
         module_name, function_name = request["analyzer"].split(":", 1)
@@ -17,11 +32,19 @@ def main():
         if getattr(module, "ANALYZER_VERSION", None) != request["analyzerVersion"]:
             raise ValueError("analyzer version mismatch")
         function = getattr(module, function_name)
+        options = {}
+        if "remainingSeconds" in request and _accepts_remaining(function):
+            # 자식 시작·모듈 불러오기에 쓴 시간은 뺀다
+            elapsed = time.monotonic() - started
+            options["remaining_seconds"] = max(
+                0.0, request["remainingSeconds"] - elapsed
+            )
         result = function(
             Path(request["source"]),
             request["unit"],
             request["settings"],
             Path(request["directory"]),
+            **options,
         )
         result = compact_json(result)
         if len(result.encode()) > MAX_RESULT_BYTES:
