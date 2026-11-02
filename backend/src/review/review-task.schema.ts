@@ -45,7 +45,9 @@ export const adjustBodySchema = z.strictObject({
         options: itemOptions
           .omit({ itemNo: true })
           .optional()
-          .describe('재질·수량·후공정 전체. 레이어 두께는 생략하면 기본값'),
+          .describe(
+            '재질·수량·후공정 전체. 레이어 두께는 생략하거나 null이면 기본값',
+          ),
         unitPrice: z
           .int()
           .min(1)
