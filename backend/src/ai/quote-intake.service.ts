@@ -363,7 +363,8 @@ export class QuoteIntakeService {
         ? false
         : (state?.manualInputRequired ?? true),
       stale: state?.stale ?? false,
-      // 이 회차가 기준으로 한 견적 판. 지금 견적의 baseVersion과 다르면 고객이 그 뒤에 고친 것이다
+      // 이 회차가 기준으로 한 견적 판. 옵션·품목 수정뿐 아니라 형상 분석 결과 반영으로도 달라진다
+      // 버전 차이만으로 고객 수정이나 질문 해결을 단정하지 않는다
       baseVersion: inProgress ? null : (state?.baseVersion ?? null),
       inProgress,
       roundLimitReached: maxRounds !== null && round >= maxRounds,

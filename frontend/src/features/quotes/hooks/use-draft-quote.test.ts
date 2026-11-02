@@ -177,6 +177,20 @@ describe('useDraftQuote', () => {
     expect(result.current.quote?.requestedDueDate).toBe('2026-11-20');
   });
 
+  it('AI 해석이 저장한 운영자 확인 여부를 다시 읽지 않고 화면 값에 맞춘다', async () => {
+    const { calls } = quoteBackend();
+    const { result } = await renderLoaded();
+    const before = result.current.quote;
+
+    act(() => result.current.setNeedsReview(false));
+    expect(result.current.quote).toBe(before); // 같은 값이면 그대로
+
+    act(() => result.current.setNeedsReview(true));
+    expect(result.current.quote?.needsReview).toBe(true);
+    expect(result.current.quote?.items).toEqual(before?.items);
+    expect(countCalls(calls, 'GET /api/v1/quotes/Q-1')).toBe(1);
+  });
+
   it('저장이 실패하면 안내하고 화면을 서버 값으로 되돌린다', async () => {
     const { server } = quoteBackend({ rejectItemPatch: true });
     const { result } = await renderLoaded();

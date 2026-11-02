@@ -95,6 +95,7 @@ export const guestSessions = pgTable('guest_sessions', {
   expiresAt: ts().notNull(), // 마지막 활동 + 30일
   claimedBy: uuid().references((): AnyPgColumn => users.id), // 가져간 사용자 (마지막)
   closedAt: ts(), // 남은 파일·견적이 없어 닫힘
+  purgedAt: ts(), // 만료 30일 뒤 정리를 마침 (다시 훑지 않음)
 });
 
 /** ERD 7장 외부 시스템(MES) 서비스 토큰 */

@@ -9,6 +9,7 @@ import { AnalysisPublisher } from './analysis-publisher';
 import { AnalysisWatcher } from './analysis-watcher';
 import { FileActors } from './file-actor';
 import { FileAnalysisService } from './file-analysis.service';
+import { FilePurge } from './file-purge';
 import { FilesController } from './files.controller';
 import { FilesService } from './files.service';
 import { UploadCleanup } from './upload-cleanup';
@@ -22,6 +23,7 @@ import { UploadCleanup } from './upload-cleanup';
     FilesService,
     FileAnalysisService,
     UploadCleanup,
+    FilePurge,
     AnalysisPublisher,
     AnalysisWatcher,
     AnalysisPostProcessor,

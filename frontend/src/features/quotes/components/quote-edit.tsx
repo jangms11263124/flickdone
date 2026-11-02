@@ -18,18 +18,26 @@ import {
   type Finish,
   type Material,
 } from '../api/catalog-api';
-import { MAX_QUOTE_ITEMS, type DraftQuoteItem } from '../api/quotes-api';
+import {
+  MAX_QUOTE_ITEMS,
+  type DraftQuoteItem,
+  type ItemOptionsPatch,
+} from '../api/quotes-api';
 import { useDraftQuote } from '../hooks/use-draft-quote';
 import { useFinalizeGate } from '../hooks/use-finalize-gate';
+import { useQuoteInterpret } from '../hooks/use-quote-interpret';
 import { useReviewPreview } from '../hooks/use-review-preview';
+import { DUE_KEY, editedKeys } from '../utils/interpret';
 import { copyableOptions } from '../utils/item-options';
 import { QuoteLoadError } from './quote-load-error';
 import {
+  hasAnalyzingFile,
   isAnalyzing,
   itemReadiness,
   readinessSummary,
 } from '../utils/item-readiness';
 import { decodeQuoteNo } from '../utils/quote-route';
+import { AiRequest } from './ai-request';
 import { FileTabs } from './file-tabs';
 import { FinalizeConfirm } from './finalize-confirm';
 import { FinalizeStatus } from './finalize-status';
@@ -43,11 +51,16 @@ const UNITS: { value: LengthUnit; label: string }[] = [
 /**
  * 02 파일 올리기 · 제작 조건 (F1-06, F2-01, F1-04는 P1). 파일마다 조건을 고르면 바로 저장하고,
  * 모든 파일이 준비되면 견적 받기(finalize) → 견적서(/quotes/[quoteNo])로 간다.
- * 3D 뷰어는 치형 담당 컴포넌트(S15P31D110-48 · 56)가 오면 자리에 끼운다. AI 해석 · 되물음(F1-03 · F1-05)은 별도 작업
+ * AI 해석 · 되물음(F1-03 · F1-05)은 제안만 보여 주고, 고객이 고친 칸은 ai.markEdited로 알려 그 칸의 제안을 보여 주지 않게 한다.
+ * 3D 뷰어는 치형 담당 컴포넌트(S15P31D110-48 · 56)가 오면 자리에 끼운다
  */
 export function QuoteEdit() {
-  const { quoteNo } = useParams<{ quoteNo: string }>();
-  const draft = useDraftQuote(decodeQuoteNo(quoteNo));
+  const { quoteNo: rawQuoteNo } = useParams<{ quoteNo: string }>();
+  const quoteNo = decodeQuoteNo(rawQuoteNo);
+  const draft = useDraftQuote(quoteNo);
+  const ai = useQuoteInterpret(quoteNo, (result) =>
+    draft.setNeedsReview(result.needsReview),
+  );
   const [catalog, setCatalog] = useState<{
     materials: Material[];
     finishes: Finish[];
@@ -109,7 +122,22 @@ export function QuoteEdit() {
   );
   // 검토 대상이면 견적 받기 전에 한 번 더 묻는다. 판정을 기다리는 동안에는 조건을 고치지 못하게 잠근다
   const gate = useFinalizeGate(review, draft.finalize);
-  const locked = draft.finalizing || gate.checking;
+  // AI가 요청 글을 읽는 동안에도 조건 · 파일을 잠근다. 그사이 견적이 바뀌면 서버가 결과를 버리고(stale) 회차만 쓰며,
+  // 마지막 회차면 운영자 확인으로 고정된다 (docs/screens.md 5장 22번)
+  const locked = draft.finalizing || gate.checking || ai.interpreting;
+  // 해석 중에 판이 바뀌지 않게, 판을 바꾸는 일(저장 · 파일 올리기 · 파일 분석)이 끝난 뒤에 해석을 보낸다.
+  // 분석이 끝나면 서버가 품목에 크기(bboxMm)를 넣어 판이 바뀐다 (docs/screens.md 5장 22번)
+  let sendWait: string | undefined;
+  if (uploads.busy) sendWait = '파일을 다 올리면 보낼 수 있어요';
+  else if (
+    hasAnalyzingFile(
+      items.map((item) => item.file.fileId),
+      analyses,
+      unavailable,
+    )
+  ) {
+    sendWait = '파일 분석이 끝나면 보낼 수 있어요';
+  }
   const addFiles = (files: File[]) => uploads.add(files, unit);
   const { dragging } = useWindowFileDrop(addFiles, !locked);
 
@@ -134,12 +162,20 @@ export function QuoteEdit() {
     const next = items[(selectedIndex + 1) % items.length];
     if (next) setSelectedNo(next.itemNo);
   };
+  // 고객이 고친 칸: 저장하고, AI 제안이 이 칸을 덮지 않게 알린다
+  const editItem = (item: DraftQuoteItem, patch: ItemOptionsPatch) => {
+    ai.markEdited(editedKeys(item, patch));
+    void draft.updateItem(item.itemNo, patch);
+  };
+  const editDueDate = (date: string | null) => {
+    ai.markEdited([DUE_KEY]);
+    void draft.setDueDate(date);
+  };
   const applyToAll = () => {
     if (!selected) return;
     const patch = copyableOptions(selected.options);
     for (const item of items) {
-      if (item.itemNo !== selected.itemNo)
-        void draft.updateItem(item.itemNo, patch);
+      if (item.itemNo !== selected.itemNo) editItem(item, patch);
     }
   };
 
@@ -286,6 +322,23 @@ export function QuoteEdit() {
               </Button>
             </div>
           )}
+          {items.length > 0 && (
+            <AiRequest
+              ai={ai}
+              quote={draft.quote}
+              catalog={catalog}
+              onUpdateItem={(itemNo, patch) =>
+                void draft.updateItem(itemNo, patch)
+              }
+              onDueDateChange={(date) => void draft.setDueDate(date)}
+              onSelectItem={setSelectedNo}
+              reviewShown={review.preview !== null}
+              // 저장은 금방 끝나 까닭을 보이지 않고, 올리기 · 분석은 기다리는 까닭을 보인다
+              sendDisabled={draft.saving || sendWait !== undefined}
+              sendWait={sendWait}
+              disabled={locked}
+            />
+          )}
           {selected && catalog ? (
             <ItemConditions
               key={selected.itemNo}
@@ -293,10 +346,8 @@ export function QuoteEdit() {
               materials={catalog.materials}
               finishes={catalog.finishes}
               dueDate={draft.quote.requestedDueDate}
-              onChange={(patch) =>
-                void draft.updateItem(selected.itemNo, patch)
-              }
-              onDueDateChange={(date) => void draft.setDueDate(date)}
+              onChange={(patch) => editItem(selected, patch)}
+              onDueDateChange={editDueDate}
               onApplyToAll={items.length > 1 ? applyToAll : undefined}
               disabled={locked}
             />
@@ -310,13 +361,14 @@ export function QuoteEdit() {
         </section>
       </div>
 
-      <footer className="sticky bottom-0 z-10 -mx-4 grid gap-3 border-t border-border bg-background px-4 py-3 md:-mx-8 md:px-8 lg:flex lg:items-center lg:gap-4">
+      {/* 넓은 화면에서는 요약 줄을 상태 · 버튼과 같은 줄에 맞추고, 작은 설명만 그 위에 둔다 */}
+      <footer className="sticky bottom-0 z-10 -mx-4 grid gap-3 border-t border-border bg-background px-4 py-3 md:-mx-8 md:px-8 lg:grid-cols-[minmax(0,1fr)_auto_auto] lg:items-center lg:gap-x-4 lg:gap-y-0.5">
         {selected && (
-          <div className="min-w-0 lg:flex-1">
-            <p className="text-caption text-muted-foreground">
+          <div className="min-w-0 lg:contents">
+            <p className="text-caption text-muted-foreground lg:col-span-3">
               나의 제작 요청 · 파일 {selectedIndex + 1} / {items.length}
             </p>
-            <p className="truncate text-title font-semibold">
+            <p className="min-w-0 truncate text-title font-semibold">
               {requestLine(selected, catalog, draft.quote.requestedDueDate)}
             </p>
           </div>
@@ -333,7 +385,12 @@ export function QuoteEdit() {
           <Button
             variant="primary"
             onClick={gate.request}
-            disabled={!summary.allReady || draft.saving || uploads.busy}
+            disabled={
+              !summary.allReady ||
+              draft.saving ||
+              uploads.busy ||
+              ai.interpreting
+            }
             loading={draft.finalizing || gate.checking}
             loadingText={gate.checking ? '확인하는 중' : '견적 받는 중'}
           >
@@ -341,7 +398,10 @@ export function QuoteEdit() {
           </Button>
         </div>
         {draft.finalizeError && (
-          <p role="alert" className="text-label text-danger lg:basis-full">
+          <p
+            role="alert"
+            className="text-label text-danger lg:col-span-3 lg:mt-2"
+          >
             <Sentences text={draft.finalizeError} />
           </p>
         )}

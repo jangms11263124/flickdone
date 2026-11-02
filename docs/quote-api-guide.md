@@ -41,7 +41,7 @@
 - `summary.partial`은 실제 `price=null`인 품목이 있을 때만 `true`다. 합계에는 가격이 있는 품목만 포함하며, 일부 금액이 미정일 때는 납기·최소 구매 가능 여부를 확정 안내하지 않는다. 수동 가격 조정 API 자체는 별도 담당 범위다.
 - 미리보기의 `reviewRequired`·`reviewItemNos`·`reviewNotice`는 구매 가능 결과와 검토 안내를 구분한다.
 - 확정 결과의 `review`는 IN_REVIEW일 때 `{ message, expectedReplyAt, reviewItemNos }`. 고객에게 내부 사유 코드를 반환하지 않는다. 견적 전체에 대한 사유만 있으면 대상 품목 배열은 비어 있을 수 있다.
-- DRAFT GET은 기존 `needsReview`·`baseVersion`·접수 옵션 응답을 유지하고, 마지막 AI 해석 회차 상태 `interpretation`(해석 전 `null`, [API 5장 interpret](./api.md#post-quotesquotenointerpret--사양서답변-ai-해석))을 함께 준다. 02 새로고침 때 이것으로 회차·되물음을 되살리고 `interpret`를 다시 부르지 않는다. `interpretation.baseVersion`이 견적의 `baseVersion`과 다르면 해석 뒤 고객이 옵션을 고친 것이므로 질문을 낡은 것으로 보고 숨길 수 있다(`null`이면 알 수 없음). 확정 GET에는 `revisionNo`가 있다. 생성 타입에서 `'revisionNo' in quote`로 구분할 수 있다.
+- DRAFT GET은 기존 `needsReview`·`baseVersion`·접수 옵션 응답을 유지하고, 마지막 AI 해석 회차 상태 `interpretation`(해석 전 `null`, [API 5장 interpret](./api.md#post-quotesquotenointerpret--사양서답변-ai-해석))을 함께 준다. 02 새로고침 때 이것으로 회차·되물음을 되살리고 `interpret`를 다시 부르지 않는다. `interpretation.baseVersion`이 견적의 `baseVersion`과 다르면 해석 뒤 견적이 바뀐 것이다(옵션·품목 수정 또는 형상 분석 결과 반영). 분석 완료·재분석만으로도 값이 달라지므로 고객 수정이나 질문 해결로 단정하지 않는다. 이때의 질문 표시 정책은 FE 연결 때 별도로 확인한다(`null`이면 알 수 없음). 확정 GET에는 `revisionNo`가 있다. 생성 타입에서 `'revisionNo' in quote`로 구분할 수 있다.
 - 현재 API는 견적서 화면용이다. PDF·SSE·견적 목록·옵션 변경 새 리비전 API는 이 구현에 포함되지 않는다. QUOTED 옵션을 기존 DRAFT PATCH로 수정하지 않는다.
 
 ## 대기·실패·재시도

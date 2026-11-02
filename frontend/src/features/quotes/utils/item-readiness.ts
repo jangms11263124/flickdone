@@ -40,6 +40,20 @@ export function isAnalyzing(analysis: FileAnalysis | undefined) {
   );
 }
 
+/**
+ * 아직 분석을 기다리는 파일이 있는지. 준비 상태(재질 필요가 먼저 나옴)가 아니라 분석 상태를 직접 본다.
+ * 조회가 거듭 실패한 파일(unavailable)은 영영 기다리지 않게 뺀다
+ */
+export function hasAnalyzingFile(
+  fileIds: readonly string[],
+  analyses: Readonly<Record<string, FileAnalysis | undefined>>,
+  unavailable: ReadonlySet<string>,
+) {
+  return fileIds.some(
+    (id) => !unavailable.has(id) && isAnalyzing(analyses[id]),
+  );
+}
+
 /** 고객이 할 일(교체 · 재질 · 수량)을 기다림(분석 중)보다 먼저 보여 준다 */
 export function itemReadiness(
   item: DraftQuoteItem,
