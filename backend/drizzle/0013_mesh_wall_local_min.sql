@@ -1,0 +1,1 @@
+ALTER TABLE "mesh_analyses" ADD COLUMN "wall_local_min_mm" numeric;

@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { TriangleAlert } from 'lucide-react';
 import { Money } from '@/components/ui/amount';
 import { buttonVariants } from '@/components/ui/button';
+import { Sentences } from '@/components/ui/sentences';
 import { formatMoney } from '@/lib/format';
 import type { QuoteSheet } from '../api/quote-sheet-api';
 import { itemTitle, minimumOrderAmount, warnCount } from '../utils/quote-sheet';
@@ -76,8 +77,7 @@ export function QuoteSummary({
 
       {summary.partial ? (
         <p className="text-caption text-muted-foreground">
-          금액이 정해지지 않은 품목은 합계에 넣지 않았어요. 운영자가 확인하면
-          합계와 예상 납기를 다시 알려드려요.
+          <Sentences text="금액이 정해지지 않은 품목은 합계에 넣지 않았어요. 운영자가 확인하면 합계와 예상 납기를 다시 알려드려요." />
         </p>
       ) : (
         <DeliveryNote quote={quote} />
@@ -113,7 +113,8 @@ function DeliveryNote({ quote }: { quote: QuoteSheet }) {
           <p className="text-caption text-warning">
             최소 주문 금액 {formatMoney(minimumOrderAmount(summary))}(공급가
             기준)까지 <strong>{formatMoney(summary.shortfallKrw)}</strong>이
-            모자라요. 품목이나 수량을 늘려 새 견적을 받으면 주문할 수 있어요.
+            모자라요. <br />
+            품목이나 수량을 늘려 새 견적을 받으면 주문할 수 있어요.
           </p>
           <Link href="/quote/new" className={buttonVariants()}>
             새 견적 받기

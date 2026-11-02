@@ -49,7 +49,7 @@ describe('API 타입 도우미', () => {
   it('메서드는 그 경로에 명세가 있는 것만 쓸 수 있다', () => {
     expectTypeOf<ApiMethodOf<'/me'>>().toEqualTypeOf<'get'>();
     expectTypeOf<ApiMethodOf<'/quotes/{quoteNo}'>>().toEqualTypeOf<
-      'get' | 'patch'
+      'get' | 'patch' | 'delete'
     >();
 
     // @ts-expect-error /me에는 POST가 없다
@@ -64,6 +64,14 @@ describe('API 타입 도우미', () => {
   });
 
   it('성공 응답 본문: JSON 본문, 204는 void', () => {
+    expectTypeOf<
+      ApiResponse<'/quotes/{quoteNo}', 'delete'>
+    >().toEqualTypeOf<void>();
+    expectTypeOf<
+      ApiResponse<'/quotes/{quoteNo}/items/{itemNo}', 'delete'>
+    >().toEqualTypeOf<
+      ApiResponse<'/quotes/{quoteNo}/items/{itemNo}', 'patch'>
+    >();
     expectTypeOf<ApiResponse<'/me', 'get'>['role']>().toEqualTypeOf<
       'CUSTOMER' | 'OPERATOR' | 'ADMIN'
     >();

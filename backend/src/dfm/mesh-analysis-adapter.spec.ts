@@ -2,6 +2,7 @@ import Decimal from 'decimal.js';
 import { samplePricingPolicy } from '../../test/support/pricing-policy.sample';
 import { calculateLine } from '../pricing/pricing-engine';
 import { sixOrientations } from '../../test/support/dfm.fixture';
+import { wallStatus } from '../../test/support/dfm-measurement-status.fixture';
 import {
   evaluateMeshAnalysis,
   type DfmAnalysisRecord,
@@ -42,6 +43,7 @@ const row = (): DfmAnalysisRecord => ({
   isManifold: true,
   hasSelfIntersection: false,
   wallThicknessP01Mm: '0.600',
+  wallLocalMinMm: null,
   minFeatureMm: '1.000',
   hasEnclosedCavity: false,
 });
@@ -87,6 +89,17 @@ describe('mesh_analyses → DFM 내부 소비 어댑터 (DB 쓰기 없음)', () 
       ).toBe(verdict);
     },
   );
+  it('v2 국소 벽 두께 열을 판정에 넘긴다 (-208)', () => {
+    const result = evaluateMeshAnalysis(samplePricingPolicy, item, {
+      ...row(),
+      wallLocalMinMm: '0.399',
+      measurementStatus: wallStatus('PROBED'),
+    });
+    expect(result.checks.find((c) => c.ruleCode === 'MIN_WALL')).toMatchObject({
+      verdict: 'FAIL',
+      rawMeasured: '0.399',
+    });
+  });
   it('선택할 분석이 없으면 해당 품목을 보류하고 수리 실패면 FAIL을 보존한다', () => {
     expect(evaluateMeshAnalysis(samplePricingPolicy, item, null)).toMatchObject(
       {

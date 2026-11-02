@@ -1,0 +1,109 @@
+{
+  "suite": "111-cavity-validation-v1",
+  "analyzerVersion": "cavity-0.1.0",
+  "baseRevision": "19379ba5baa7d174eebd87834395168be80e54d7",
+  "workingTreeUncommitted": true,
+  "runtime": {
+    "image": "orinu-spatial-worker-check:170",
+    "cpuLimit": 2,
+    "memoryLimitGiB": 2,
+    "swapEnabled": false,
+    "networkEnabled": false
+  },
+  "tests": {
+    "executed": 145,
+    "passed": 145,
+    "cavityTestMethods": 17,
+    "elapsedSeconds": 33.788,
+    "logSha256": "40beab295fdf97fb2b6a5d2e73ff0f872946db14d72b199d4e79ee569c48be69"
+  },
+  "official": {
+    "planned": 100,
+    "executed": 100,
+    "completion": "COMPLETE",
+    "positiveLabels": 4,
+    "positiveLabelsDetected": 4,
+    "additionalUnlabelledPositiveShapeIds": [],
+    "measured": 96,
+    "true": 4,
+    "false": 92,
+    "failedUnknown": 4,
+    "sourcePreserved": 100,
+    "fullDfmAccuracy": null,
+    "totalEvaluationSeconds": 18.595135459006997,
+    "maximumPerFileSeconds": 3.2644604700035416,
+    "containerMemoryPeakBytes": 851406848
+  },
+  "synthetic": {
+    "executed": 15,
+    "passed": 15,
+    "smallestTestedDrainDiameterMm": 0.001,
+    "drainageManufacturabilityClaimed": false,
+    "bboxOnlyContainmentRejectedInUnitTest": true,
+    "fourNestedShellsTested": true
+  },
+  "checks": {
+    "ruffVersion": "0.14.2",
+    "ruffCheck": "PASS",
+    "ruffFormat": "PASS",
+    "gitDiffCheck": "PASS"
+  },
+  "sonar": {
+    "mcpInitializationAttempted": true,
+    "result": "HTTP_502_API_FEATURES_LIST",
+    "currentBranchAnalysisVerified": false,
+    "qualityGateVerified": false
+  },
+  "integration": {
+    "beChanged": false,
+    "databaseChanged": false,
+    "pubSubTested": false,
+    "fullWorkerRegistered": false,
+    "overallQuoteReady": false
+  },
+  "referencePolicy": {
+    "path": "AI/ai_mvp/assets/pricing-policy.json",
+    "sha256": "8c361194557b88a442aa05eb76db412fcdad7615c261091b4f049162eb6e6b32",
+    "databasePolicyVerified": false
+  },
+  "sourceSha256": {
+    "AI/mesh_measurement/mesh_measurement/cavity_analysis.py": "3c00fc3ae1eaf680920d3d3e03e2094c0089ae9e59d99c8ebff119c64af92897",
+    "AI/mesh_measurement/mesh_measurement/cavity_cli.py": "3ceb4cbda5cd075578cc0eca048287e48074f24ae51d2ac985f8b813eed429fb",
+    "AI/mesh_measurement/mesh_measurement/cavity_containment.py": "e3fbe92322c400ebd267e3c77f75e2b2ee9746e57d59b05721f2f8af8ddac899",
+    "AI/mesh_measurement/mesh_measurement/cavity_settings.py": "32dbc918f176b8a0978efc763b36a9308090f444e7d9a0fc763f1bf670bc9e34",
+    "AI/mesh_measurement/mesh_measurement/cavity_shells.py": "04e4d7e22ac840904e71f91297c702074e3c6a3891d92131656ced9108592d90",
+    "AI/mesh_measurement/tests/test_cavity.py": "780b469bf1dfadf7bf8a169d37f3f8a9ecf2efbc2b3e0ec1b7d99a3b91cfdf6b",
+    "AI/mesh_measurement/tools/cavity_fixtures.py": "78cde54d95e069ccf23ef2f212d665008ad5aea0b92709d694489e197f4acd08",
+    "AI/mesh_measurement/tools/cavity_rule_preview.py": "ef6f28c75f3e0fd70a603cc95e1acccbf0a5bdc1b0b4fecda6da677a483fadb0",
+    "AI/mesh_measurement/tools/evaluate_cavities.py": "4642f501836c43efbca1e79dd3914365527476f0fe39b8a23a406c28eb1f4efe"
+  },
+  "officialReportSha256": "bcbd0e7fca6ad9b46b670b74e0a60f35425ca11207658c2b116fc94094ea845e",
+  "remaining": [
+    "Review topology/orientation/clearance assumptions",
+    "112 full analyzer provenance/version/settings integration",
+    "BE DFM/PostgreSQL/PubSub integration",
+    "Current branch Sonar analysis"
+  ],
+  "revalidation": {
+    "date": "2026-10-30",
+    "baseRevision": "e5fe34430fc8915c90807c5ad511408e78af497d",
+    "reason": "108 병합 후 최신 develop 기준으로 브랜치를 다시 만들고 보관 작업을 적용함(README 충돌만 양쪽 유지)",
+    "runtime": "Linux Python 3.12 uv 가상환경(Docker 자원 제한 없음)",
+    "tests": {
+      "executed": 240,
+      "passed": 240,
+      "note": "MR !115 리뷰: 시간 초과 시험을 기한 시계 대체 방식 3개로 교체(1e-9초 실제 시계 의존 제거). 15.6ms 단위 시계 모의에서 옛 방식 30회 중 15회만 초과, 새 시험 30회 반복 실패 0"
+    },
+    "official": {
+      "executed": 100,
+      "completion": "COMPLETE",
+      "positiveLabelsDetected": 4,
+      "decisionsIdenticalToOriginalRun": true
+    },
+    "checks": {
+      "ruffCheck": "PASS",
+      "ruffFormat": "PASS",
+      "gitDiffCheck": "PASS"
+    }
+  }
+}

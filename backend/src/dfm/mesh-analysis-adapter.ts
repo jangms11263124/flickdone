@@ -26,6 +26,7 @@ export type DfmAnalysisRecord = Pick<
   | 'isManifold'
   | 'hasSelfIntersection'
   | 'wallThicknessP01Mm'
+  | 'wallLocalMinMm' // 빠뜨리면 v2 PROBED가 모두 미완료가 되므로 필수
   | 'minFeatureMm'
   | 'hasEnclosedCavity'
 > &
@@ -84,6 +85,7 @@ export function evaluateMeshAnalysis(
             isManifold: row.isManifold,
             hasSelfIntersection: row.hasSelfIntersection,
             wallThicknessP01Mm: row.wallThicknessP01Mm,
+            wallLocalMinMm: row.wallLocalMinMm,
             minFeatureMm: row.minFeatureMm,
             measurementStatus: row.measurementStatus,
             hasEnclosedCavity: row.hasEnclosedCavity,

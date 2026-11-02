@@ -284,6 +284,7 @@ erDiagram
 | `has_self_intersection` | bool | 자기교차 있음 |
 | `triangle_count` | int | |
 | `wall_thickness_p01_mm` | numeric | 벽 두께 분포 하위 1% (실제 최솟값 아님) |
+| `wall_local_min_mm` | numeric | 측정 상태 v2의 인정 국소 최솟값 (마주 보는 면 기준). `PROBED`일 때만 값, 그 외·v1은 null (`0013`) |
 | `min_feature_mm` | numeric | |
 | `has_enclosed_cavity` | bool | |
 | `measurement_status` | jsonb nullable | DFM-02: 측정 상태·근거 보관. 기존 행은 NULL 유지하며 부재 확인으로 추정하지 않음 |
@@ -293,7 +294,7 @@ erDiagram
 | `preview_storage_key` | varchar | 원본이 10MiB를 넘으면 간략화한 미리보기 메시. 아니면 null |
 | `created_at` | timestamptz | |
 
-`measurement_status`는 수치 측정 열·RAG 숫자 특징값 `features`·판정 결과 `dfm_results`와 별도로 보관한다. `0010_dfm_measurement_status`는 nullable 열만 추가하며 기존 값을 추정하거나 채우지 않는다. BE는 [API 12.1](api.md)의 v1 JSON을 검증해 소비한다. v1은 `schemaVersion=1`·`minFeatureMm` 객체만 정의하며 신규 MEASURED는 양수만 허용한다. 상태 없는 기존 수치는 기존 판정(0mm→WARN)을 유지하고 기존 null은 미완료다. NONE_DETECTED는 명시적 부재 근거와 BE가 제공한 승인 프로파일·분석기 버전·설정 일치가 확인될 때만 해당 규칙 PASS로 처리한다. 기본 승인 목록은 비어 있으며 임의 JSON으로 부재를 승인하지 않는다. 확정한 계약과 남은 연동은 [DFM-01~05](history/decisions.md)를 따른다.
+`measurement_status`는 수치 측정 열·RAG 숫자 특징값 `features`·판정 결과 `dfm_results`와 별도로 보관한다. `0010_dfm_measurement_status`는 nullable 열만 추가하며 기존 값을 추정하거나 채우지 않는다. BE는 [API 12.1](api.md)의 v1 JSON을 검증해 소비한다. v1은 `schemaVersion=1`·`minFeatureMm` 객체만 정의하며 신규 MEASURED는 양수만 허용한다. 상태 없는 기존 수치는 기존 판정(0mm→WARN)을 유지하고 기존 null은 미완료다. NONE_DETECTED는 명시적 부재 근거와 BE가 제공한 승인 프로파일·분석기 버전·설정 일치가 확인될 때만 해당 규칙 PASS로 처리한다. 기본 승인 목록은 비어 있으며 임의 JSON으로 부재를 승인하지 않는다. 확정한 계약과 남은 연동은 [DFM-01~05](history/decisions.md)를 따른다. v2(`schemaVersion=2`)는 국소 벽 두께 `wallLocalMinMm` 상태를 더한다. 형식과 판정은 [API 12.1](api.md)의 측정 상태 v2를 따른다.
 
 #### `outbox_events` — 발행 대기 이벤트
 
@@ -341,7 +342,7 @@ RAG 보정의 비교 대상.
 - `history_no`가 같으면 바뀐 칸만 고친다. 다시 실행해도 중복되지 않는다. 특징값이 바뀐 행은 `embedding`·`embedding_version`을 지워 다시 만들게 한다
 - 파일에 없는 이력은 지우지 않는다 (`rag_matches`가 참조)
 - 잘못된 행이 하나라도 있으면 아무것도 넣지 않고 행 번호·칸을 알려 준다. 한 트랜잭션
-- 벡터는 만들지 않는다 (3.15 매일 복구·백필이 만든다). 임베딩 제공자가 없을 때 넣으면 그 재질 견적은 `RAG_UNAVAILABLE`로 검토로 간다
+- 벡터는 만들지 않는다 (3.15 매일 복구·백필이 만든다). 112 워커 연결(신규 메시 특징값) 전에 넣으면 그 재질 견적은 `RAG_UNAVAILABLE`로 검토로 간다
 
 ### 3.2 업로드 파일 고정 (`complete`)
 
@@ -414,13 +415,15 @@ RAG 보정의 비교 대상.
 
 **계산 가능한 분석 결과**
 - = 그 파일의 `SUCCEEDED` 작업에 연결되어 단위·분석기·분석 키가 일치하며, BE DFM 소비 검증에서 `canCalculate=true`인 결과. `repair_status=FAILED`·필수 측정 누락·상태 모순은 제외한다 (DFM-06, S15P31D110-156)
+- 파일 분석 화면의 `computable`은 측정값을 보여 줄 수 있는지(현재 버전·수리 성공)만 본다. DFM `canCalculate`와 다르다. 국소 벽 두께 미측정 결과는 화면에서 `computable`이지만 견적은 검토로 간다
+- 분석기 버전은 BE의 현재 요청 버전(`ANALYZER_VERSION`)과 같아야 한다. 측정 상태 v2 전환처럼 버전이 바뀌면 옛 결과는 완전해도 쓰지 않고 재분석한다 (3.12). 옛 v1 결과가 국소 벽 두께 없이 P01만으로 얇은 벽을 통과시키지 않게 한다 (S15P31D110-208)
 - 수리에 실패한 메시(세 조건 중 하나라도 남음)는 부피가 정해지지 않아 계산하지 않는다 → `MESH_ERROR = FAIL`로 검토 큐 (`calc_status = NOT_COMPUTED`)
 
 **견적이 쓰는 분석 결과**
 - 확정된 리비전: 리비전의 `mesh_analysis_id`
 - 미리보기·견적 받기: 그 파일의 가장 최근 계산 가능한 결과
 - "최근"은 이 문서 전체에서 그 파일의 분석 작업 `finished_at` 기준이다. 재사용으로 연결된 결과도 결과의 생성 시각이 아니라 연결한 작업의 완료 시각으로 센다
-- `current_analysis_job_id`는 화면의 진행 상태 표시용이다. 재분석이 진행 중이거나 실패해도 기존 결과로 계속 계산한다
+- `current_analysis_job_id`는 화면의 진행 상태 표시용이다. 재분석이 진행 중이거나 실패해도 기존 결과로 계속 계산한다 (현재 분석기 버전의 결과만)
 - 새 부분 성공보다 과거의 완전한 결과를 우선한다. 완전한 결과가 없고 현재 작업이 대기·진행 중이면 `QUOTE_NOT_READY`, 작업이 끝났는데도 없으면 견적 확정에서 `IN_REVIEW`·검토 건·사유·대상 품목을 함께 저장한다. 측정 완료와 제조성 PASS는 별개이며, 수치가 완비된 DFM FAIL도 검토 대상이다.
 
 ### 3.7 재사용·형식 검증
@@ -536,7 +539,9 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 ### 3.12 재분석
 
 **고객** — `POST /files/{fileId}/reanalyze`
-- 분석이 `WORKER_ERROR`·`QUEUE_TIMEOUT`으로 실패하고 계산 가능한 결과가 없는 자기 파일만 다시 요청할 수 있다
+- 계산 가능한 결과가 없는 자기 파일만 다시 요청할 수 있다. 현재 작업이 아래 중 하나여야 한다
+  - `WORKER_ERROR`·`QUEUE_TIMEOUT`으로 실패
+  - 옛 분석기 버전으로 성공 (버전이 바뀌어 그 결과를 쓰지 않음, 3.6). 화면 안내는 `ANALYSIS_FAILED`
 - 파일당 하루 3번
 - 그 외 상태면 `409 ANALYSIS_NOT_RETRYABLE`
 
@@ -1004,7 +1009,10 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 - 6방향 모두 안 들어가면 "출력 불가"로 단정하지 않고 `BUILD_VOLUME = FAIL`로 검토 큐에 보내 운영자가 최종 판단한다
 
 **벽 두께** (`MIN_WALL`)
-- 두께 분포 하위 1% 값(`wall_thickness_p01_mm`)을 쓴다
+- 측정 상태 v1·상태 없는 행: 두께 분포 하위 1% 값(`wall_thickness_p01_mm`)을 쓴다
+- 측정 상태 v2: `min(P01, 인정 국소 최솟값 wall_local_min_mm)`으로 판정한다. P01이 작은 얇은 구간을 가리는 것을 막는다 (S15P31D110-108·208)
+  - 국소 측정이 `NOT_RUN`·`FAILED`면 P01로 완료 판정을 대신하지 않는다 → `ANALYSIS_FAILED`. P01이 FAIL이면 그 FAIL은 남긴다 (`DFM_FAIL`도)
+  - 제외 관측(마주 보지 않는 면까지의 짧은 거리)을 넣어 다시 판정했을 때 더 나쁘면(FAIL→WARN·PASS, WARN→PASS로 좋아진 경우) 판정은 그대로 두고 품목에 `MIN_WALL_UNCERTAIN` → 관리자가 확인
 - FAIL = 전역 `DFM.min_wall_fail_mm`(0.4mm) 미만
 - WARN = 선택한 재질의 `materials.min_wall_mm` 미만 (스탠다드 0.6, Tough·Durable·High Temp 0.8, Flexible 1.0)
 - `dfm_results.threshold`에는 FAIL이면 0.4, 아니면 그 재질의 WARN 기준(`min_wall_mm`)을 기록한다
@@ -1031,7 +1039,8 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 | `RAG_UNAVAILABLE` | 품목 | 대상 메시의 임베딩 생성 실패, 또는 같은 재질 이력이 있는데 활성 버전 이력 임베딩이 없어 보정 불가 |
 | `KEYWORD` | 견적서 | 주의 키워드(의료·식품·인증 등). 견적 받기 때 요청 글·사양서 해석 결과를 검사. 사양서가 붙었는데 해석 결과가 없으면 사양서 미확인으로 포함 |
 | `PROHIBITED_KEYWORD` | 견적서 | 금지 키워드(총기·무기 등) → 운영자가 반려 |
-| `ANALYSIS_FAILED` | 품목 | 계산 가능한 형상 분석 결과 없음 (작업 실패·기한 초과·수리 실패) |
+| `ANALYSIS_FAILED` | 품목 | 계산 가능한 형상 분석 결과 없음 (작업 실패·기한 초과·수리 실패·국소 벽 두께 미측정) |
+| `MIN_WALL_UNCERTAIN` | 품목 | 벽 두께 제외 관측 때문에 `MIN_WALL` 판정이 좋아짐 (4.12 벽 두께). 가격은 계산한다 |
 | `MANUAL_PRICE_CHANGE` | 견적서 | 운영자 수동 단가 견적의 옵션 변경 |
 
 **키워드 검사** (`KEYWORD`·`PROHIBITED_KEYWORD`)
@@ -1093,7 +1102,7 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 - 요청에 `baseRevisionNo` 필수 (오래된 화면에서의 변경 차단)
 
 **다시 평가하는 사유**
-- 옵션·가격에 따라 달라지는 사유만: `DFM_FAIL`·`HIGH_AMOUNT`·`QUANTITY_LIMIT`·`DUE_DATE_TOO_SHORT`·`RAG_BOUNDARY`·`RAG_UNAVAILABLE`·`ANALYSIS_FAILED`·`MANUAL_PRICE_CHANGE`
+- 옵션·가격에 따라 달라지는 사유만: `DFM_FAIL`·`MIN_WALL_UNCERTAIN`·`HIGH_AMOUNT`·`QUANTITY_LIMIT`·`DUE_DATE_TOO_SHORT`·`RAG_BOUNDARY`·`RAG_UNAVAILABLE`·`ANALYSIS_FAILED`·`MANUAL_PRICE_CHANGE`
 - 옵션 변경은 마스터 재질·후공정만 받으므로, 새 리비전 품목은 `requested_material_text`·`requested_finish_text`를 복사하지 않는다 (`UNKNOWN_MATERIAL_OR_FINISH`는 견적 받기에서만)
 - 요청 글에 대한 판정(`AI_UNRESOLVED`·`KEYWORD`·`PROHIBITED_KEYWORD`)과 `needs_review`는 견적 받기(`DRAFT` → 확정) 때만 보고, 옵션 변경에서는 다시 보지 않는다 → 한 번 검토·확정된 견적이 옵션 변경만으로 다시 걸리지 않는다
 - 미리보기도 견적 상태에 맞는 목록으로 판정한다 (`DRAFT`면 견적 받기 목록, `QUOTED`면 이 목록)

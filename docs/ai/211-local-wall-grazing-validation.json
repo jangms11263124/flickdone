@@ -1,0 +1,140 @@
+{
+  "suite": "211-local-wall-grazing-v1",
+  "analyzerVersion": "wall-0.4.2",
+  "previousVersion": "wall-0.4.1",
+  "baseRevision": "ed1b5f2",
+  "runtime": "Linux Python 3.12 uv 가상환경(open3d 0.19.0), 단일 프로세스·자원 제한 없음",
+  "source": "AI 고도화 트랙 재현 자료(Downloads/국소벽측정_재현, 2026-10-31). 메시 파일은 저장소에 넣지 않고 SHA-256만 남긴다",
+  "maxRssMiB": 1075,
+  "before": {
+    "dummy_SHP-040_housing.stl": {
+      "mismatchProbes": 0,
+      "acceptedMismatchProbes": 0,
+      "localState": "PROBED",
+      "localReason": null
+    },
+    "figure_rw06.stl": {
+      "mismatchProbes": 2,
+      "acceptedMismatchProbes": 0,
+      "localState": "FAILED",
+      "localReason": "RAY_REFINEMENT_MISMATCH"
+    },
+    "radio_rw05.stl": {
+      "mismatchProbes": 599,
+      "acceptedMismatchProbes": 0,
+      "localState": "FAILED",
+      "localReason": "RAY_REFINEMENT_MISMATCH"
+    },
+    "dragon_e01.stl": {
+      "mismatchProbes": 2,
+      "acceptedMismatchProbes": 0,
+      "localState": "FAILED",
+      "localReason": "RAY_REFINEMENT_MISMATCH"
+    }
+  },
+  "after": [
+    {
+      "mesh": "dummy_SHP-040_housing.stl",
+      "sha256": "7c4d635d362fddd21d4f31aced15c7aebc6426e44220ee79c672c1c7e3142413",
+      "faces": 28,
+      "probes": 196,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 2.0,
+      "acceptedProbes": 196,
+      "excludedProbes": 0,
+      "excludedRefinementMismatch": 0,
+      "excludedMinimumMm": null,
+      "wallThicknessP01Mm": 2.0,
+      "p01State": "MEASURED",
+      "analyzerVersion": "wall-0.4.2",
+      "seconds": 1.89
+    },
+    {
+      "mesh": "synthetic_fins_spokes.stl",
+      "sha256": "606f0abf3334b2d5967277c6d80c6eb83bb278be25d33ce95d12bff598ed320d",
+      "faces": 117176,
+      "probes": 820232,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 0.704,
+      "acceptedProbes": 764635,
+      "excludedProbes": 55597,
+      "excludedRefinementMismatch": 0,
+      "excludedMinimumMm": 0.648,
+      "wallThicknessP01Mm": 0.771,
+      "p01State": "MEASURED",
+      "analyzerVersion": "wall-0.4.2",
+      "seconds": 8.49
+    },
+    {
+      "mesh": "robot_e04.stl",
+      "sha256": "c8530dc865ededaf301d1ac573ae0d0e8fe7843e5ad0851ce1b369772e003a7a",
+      "faces": 137700,
+      "probes": 963900,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 0.703,
+      "acceptedProbes": 879504,
+      "excludedProbes": 84396,
+      "excludedRefinementMismatch": 0,
+      "excludedMinimumMm": 0.592,
+      "wallThicknessP01Mm": 1.006,
+      "p01State": "MEASURED",
+      "analyzerVersion": "wall-0.4.2",
+      "seconds": 10.27
+    },
+    {
+      "mesh": "figure_rw06.stl",
+      "sha256": "41be11df58cff3e61a2310323b553d6a0ab6e3875b9942d9a927d98b65c9fa8f",
+      "faces": 287252,
+      "probes": 2010764,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 0.717,
+      "acceptedProbes": 1856395,
+      "excludedProbes": 154369,
+      "excludedRefinementMismatch": 2,
+      "excludedMinimumMm": 0.702,
+      "wallThicknessP01Mm": 1.023,
+      "p01State": "MEASURED",
+      "analyzerVersion": "wall-0.4.2",
+      "seconds": 22.5
+    },
+    {
+      "mesh": "dragon_e01.stl",
+      "sha256": "2a3eab39482f095d96ca0f608878bdc7f9032930a35c6acd4ea89553d48d5d4f",
+      "faces": 148700,
+      "probes": 1040900,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 0.763,
+      "acceptedProbes": 941243,
+      "excludedProbes": 99657,
+      "excludedRefinementMismatch": 2,
+      "excludedMinimumMm": 0.716,
+      "wallThicknessP01Mm": 1.222,
+      "p01State": "MEASURED",
+      "analyzerVersion": "wall-0.4.2",
+      "seconds": 10.78
+    },
+    {
+      "mesh": "radio_rw05.stl",
+      "sha256": "0cb4e9c82f2a52565393958359b42d0591f3e845b361d8e05a1c28f6d020f97f",
+      "faces": 299760,
+      "probes": 2098320,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 0.702,
+      "acceptedProbes": 1955806,
+      "excludedProbes": 142514,
+      "excludedRefinementMismatch": 599,
+      "excludedMinimumMm": 0.813,
+      "wallThicknessP01Mm": 0.762,
+      "p01State": "MEASURED",
+      "analyzerVersion": "wall-0.4.2",
+      "seconds": 22.33
+    }
+  ],
+  "scope": "재현 메시 6개의 국소 측정 완료 여부와 값. 제조 정확도·전체 DFM 정확도가 아니다"
+}

@@ -18,6 +18,7 @@ const nonnegative = decimal.refine(
 const positive = nonnegative.refine((v) => v.gt(0), '0보다 큰 측정값');
 const ratio = nonnegative.refine((v) => v.lte(1), '0~1 비율');
 export const minFeatureValueSchema = nonnegative;
+export const wallLocalValueSchema = positive;
 export const bboxSchema = z.object({ x: positive, y: positive, z: positive });
 export const orientationCodes = [
   'ORIGINAL',
@@ -55,6 +56,7 @@ export const dfmMeasurementsSchema = z.object({
   isManifold: z.boolean().nullable(),
   hasSelfIntersection: z.boolean().nullable(),
   wallThicknessP01Mm: nonnegative.nullable(),
+  wallLocalMinMm: wallLocalValueSchema.nullable().optional(), // 측정 상태 v2에서만 값이 있다
   minFeatureMm: minFeatureValueSchema.nullable(),
   hasEnclosedCavity: z.boolean().nullable(),
   measurementStatus: z.unknown().optional(), // JSONB는 소비 경계에서 별도 검증한다.

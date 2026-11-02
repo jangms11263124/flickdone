@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
+import { Sentences } from '@/components/ui/sentences';
 
 // 근거: 정의서 F3-01 · F3-08, docs/api.md `POST /auth/signup`, docs/erd.md `users`.
 // 보유 기간은 문서에 없어 "회원 탈퇴 시까지"로 두고 기업에 확인한다 (docs/screens.md 4장).
@@ -45,11 +46,13 @@ export function PrivacyConsent({
             aria-hidden="true"
           />
         </summary>
-        <dl className="mt-1 mb-2 grid gap-2.5 rounded-field bg-muted px-3 py-2.5 text-label break-keep">
+        <dl className="mt-1 mb-2 grid gap-2.5 rounded-field bg-muted px-3 py-2.5 text-label">
           {ITEMS.map(({ term, detail }) => (
             <div key={term} className="grid gap-0.5">
               <dt className="font-semibold">{term}</dt>
-              <dd className="text-muted-foreground">{detail}</dd>
+              <dd className="text-muted-foreground">
+                <Sentences text={detail} />
+              </dd>
             </div>
           ))}
         </dl>

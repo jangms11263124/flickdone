@@ -3,6 +3,7 @@
 import { X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Sentences } from '@/components/ui/sentences';
 import { cn } from '@/lib/utils';
 import { formatFileSize } from '../utils/model-file';
 import type { UploadItem } from '../utils/upload-items';
@@ -136,7 +137,11 @@ function UploadRow({
           item.status === 'retrying' && 'text-warning',
         )}
       >
-        {item.message ?? STATUS_TEXT[item.status]}
+        {item.message === null ? (
+          STATUS_TEXT[item.status]
+        ) : (
+          <Sentences text={item.message} />
+        )}
       </p>
     </li>
   );
