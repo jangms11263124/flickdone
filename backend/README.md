@@ -79,7 +79,7 @@ WHERE table_schema = 'public'
   AND column_name = 'measurement_status';
 ```
 
-기대값은 `jsonb`, `YES`, `NULL`입니다. `evaluateMeshAnalysis(policy, item, row, options?)`와 `evaluateDfm(policy, input, options?)`는 상태 모순·부재 근거를 확인합니다. `options.verifiedFeatureProfiles`는 BE 호출자가 공급하는 검토 완료 목록이며 워커 JSON에서 받지 않습니다. 목록의 각 원소는 `profileId`, `method`, `analyzerVersion`, `settingsHash`, `validationRef`를 갖습니다. 기본 목록은 비어 있고 실제 AI 프로파일은 검토 후 등록해야 합니다. 승인 목록이 없으면 NONE_DETECTED 주장만으로 PASS하지 않습니다. 시험용 프로파일은 실제 AI 알고리즘 승인 기록이 아닙니다.
+기대값은 `jsonb`, `YES`, `NULL`입니다. `evaluateMeshAnalysis(policy, item, row, options?)`와 `evaluateDfm(policy, input, options?)`는 상태 모순·부재 근거를 확인합니다. `options.verifiedFeatureProfiles`는 검토 완료 목록이며 워커 JSON에서 받지 않습니다. 주지 않으면 승인 목록 상수 `src/dfm/verified-feature-profiles.ts`를 씁니다(결정 DFM-09). 목록의 각 원소는 `profileId`, `method`, `analyzerVersion`, `settingsHash`, `validationRef`를 갖습니다. 지금 목록은 비어 있고, 실제 AI 프로파일은 검토 후 그 파일을 바꾸는 MR로 등록합니다. 승인 목록이 없으면 NONE_DETECTED 주장만으로 PASS하지 않습니다. 시험용 프로파일은 실제 AI 알고리즘 승인 기록이 아닙니다.
 
 잘못된 상태는 `measurementIssues`와 `ANALYSIS_FAILED`로 미완료 처리하고 다른 규칙의 FAIL은 보존합니다. 공개 API·FE 생성 타입 변경은 없습니다. 부분 성공의 재사용·RAG 사용과 최종 검토 전이는 워커·견적 담당과 별도로 연결합니다.
 
