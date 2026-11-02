@@ -8,7 +8,11 @@ import sys
 import time
 
 from .models import ParseFailure, compact_json
-from .process import MAX_RESULT_BYTES
+from .process import MAX_RESULT_BYTES, MIN_ANALYZER_SECONDS
+
+
+class TimeExhausted(Exception):
+    pass
 
 
 def _accepts_remaining(function):
@@ -24,7 +28,6 @@ def _accepts_remaining(function):
 
 
 def main():
-    started = time.monotonic()
     request = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
     try:
         module_name, function_name = request["analyzer"].split(":", 1)
@@ -33,12 +36,13 @@ def main():
             raise ValueError("analyzer version mismatch")
         function = getattr(module, function_name)
         options = {}
-        if "remainingSeconds" in request and _accepts_remaining(function):
-            # 자식 시작·모듈 불러오기에 쓴 시간은 뺀다
-            elapsed = time.monotonic() - started
-            options["remaining_seconds"] = max(
-                0.0, request["remainingSeconds"] - elapsed
-            )
+        if "deadline" in request:
+            # 호출 직전에 잰다 → 파이썬 시작·모듈 불러오기에 쓴 시간이 빠진다
+            remaining = request["deadline"] - time.monotonic()
+            if remaining < MIN_ANALYZER_SECONDS:
+                raise TimeExhausted
+            if _accepts_remaining(function):
+                options["remaining_seconds"] = remaining
         result = function(
             Path(request["source"]),
             request["unit"],
@@ -51,6 +55,8 @@ def main():
             raise ValueError("analyzer output limit")
     except ParseFailure:
         result = compact_json({"error": "PARSE_ERROR"})
+    except TimeExhausted:
+        result = compact_json({"error": "TIME_EXHAUSTED"})
     except Exception:
         # Original exceptions may include input names, environment values or model outputs.
         result = compact_json({"error": "EXECUTION_FAILED"})

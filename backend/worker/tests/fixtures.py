@@ -140,8 +140,13 @@ def analyze(source: Path, unit, settings, directory: Path):
 
 
 def budgeted_analyze(source, unit, settings, directory, *, remaining_seconds):
-    """남은 시간을 받는 측정 함수(112 방식). 받은 값을 결과에 담아 시험에서 본다"""
-    return measurement() | {"remainingSeconds": remaining_seconds}
+    """남은 시간을 받는 측정 함수(112 방식). 받은 값과 불린 시각을 결과에 담아 시험에서 본다"""
+    import time
+
+    return measurement() | {
+        "remainingSeconds": remaining_seconds,
+        "calledAt": time.monotonic(),
+    }
 
 
 def options_analyze(source, unit, settings, directory, **options):

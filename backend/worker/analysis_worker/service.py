@@ -6,15 +6,10 @@ import tempfile
 
 from .lease import Lease
 from .models import LeaseLost, ParseFailure, WorkerError, analysis_key
-from .process import run_analyzer
+from .process import ANALYZER_RESERVE_SECONDS, MIN_ANALYZER_SECONDS, run_analyzer
 from .results import artifact_path, row_measurements, validate_measurements
 
 logger = logging.getLogger(__name__)
-
-# shortcut: 업로드·저장 여유는 고정값, 통합 시험에서 큰 출력 파일 업로드 시간을 재면 조정
-ANALYZER_RESERVE_SECONDS = 60
-# 이보다 짧으면 측정을 시작하지 않는다. 짧은 예산의 미측정이 성공으로 저장돼 같은 파일에 재사용되지 않게 (S15P31D110-219)
-MIN_ANALYZER_SECONDS = 60
 
 
 class AnalysisWorker:
@@ -88,11 +83,16 @@ class AnalysisWorker:
             if previous is not None:
                 self._reuse(claim, key, previous, lease)
                 return "REUSED"
-            budget = lease.remaining() - ANALYZER_RESERVE_SECONDS
-            if budget < MIN_ANALYZER_SECONDS:
+            # 자식을 띄우기 전에 한 번, 자식이 측정 함수를 부르기 직전에 다시 확인한다 (child.py)
+            if lease.remaining() - ANALYZER_RESERVE_SECONDS < MIN_ANALYZER_SECONDS:
                 raise WorkerError("ANALYSIS_TIME_EXHAUSTED")
             result = self.execute(
-                self.analyzer, source, claim, directory, lease, budget
+                self.analyzer,
+                source,
+                claim,
+                directory,
+                lease,
+                lease.deadline - ANALYZER_RESERVE_SECONDS,
             )
             if result.get("analyzerVersion") != self.analyzer_version:
                 raise WorkerError("ANALYZER_VERSION_MISMATCH")

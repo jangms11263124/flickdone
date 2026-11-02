@@ -7,12 +7,12 @@ from unittest.mock import Mock
 
 from analysis_worker.lease import Lease
 from analysis_worker.models import LeaseLost, ParseFailure, WorkerError
-from analysis_worker.process import run_analyzer
-from analysis_worker.service import (
+from analysis_worker.process import (
     ANALYZER_RESERVE_SECONDS,
     MIN_ANALYZER_SECONDS,
-    AnalysisWorker,
+    run_analyzer,
 )
+from analysis_worker.service import AnalysisWorker
 from tests.fixtures import (
     ANALYZER_VERSION,
     FakeQueue,
@@ -66,24 +66,37 @@ class ProcessTests(unittest.TestCase):
             source = directory / "source.stl"
             source.write_bytes(b"input")
             c = claim(remaining=remaining)
+            # 측정 마감 시각은 부모의 단조 시계로 정한다
+            deadline = None if budget is None else time.monotonic() + budget
             with Lease(Mock(), c) as lease:
-                return run_analyzer(
-                    f"tests.fixtures:{name}", source, c, directory, lease, budget
+                result = run_analyzer(
+                    f"tests.fixtures:{name}", source, c, directory, lease, deadline
                 )
+            return result, deadline
 
     def test_separate_process_result(self):
-        self.assertEqual(self.invoke("analyze"), measurement())
+        self.assertEqual(self.invoke("analyze")[0], measurement())
 
     def test_remaining_seconds_reach_only_analyzers_that_declare_it(self):
-        # 자식 시작·모듈 불러오기 시간만큼 줄어든 값을 받는다
-        seen = self.invoke("budgeted_analyze", budget=100.0)["remainingSeconds"]
-        self.assertTrue(90 < seen <= 100, seen)
-        options = self.invoke("options_analyze", budget=100.0)["options"]
+        # 측정 함수를 부르는 그 시각 기준 → 파이썬 시작·모듈 불러오기에 쓴 시간이 빠진다 (MR !137 리뷰)
+        result, deadline = self.invoke("budgeted_analyze", budget=100.0)
+        self.assertAlmostEqual(
+            result["remainingSeconds"], deadline - result["calledAt"], delta=0.05
+        )
+        options = self.invoke("options_analyze", budget=100.0)[0]["options"]
         self.assertEqual(set(options), {"remaining_seconds"})
         # 기존 4개 인자 함수(AI 검사 도구·104)는 그대로 불린다
-        self.assertEqual(self.invoke("analyze", budget=100.0), measurement())
-        # 남은 시간을 주지 않은 호출(AI 시험의 직접 호출)은 넘기지 않는다
-        self.assertEqual(self.invoke("options_analyze")["options"], {})
+        self.assertEqual(self.invoke("analyze", budget=100.0)[0], measurement())
+        # 마감 시각을 주지 않은 호출(AI 시험의 직접 호출)은 넘기지 않는다
+        self.assertEqual(self.invoke("options_analyze")[0]["options"], {})
+
+    def test_child_rechecks_minimum_time_right_before_measuring(self):
+        # 부모 확인을 통과해도 자식이 뜨는 사이 최소 시간 밑으로 떨어지면 측정하지 않는다
+        for name in ("budgeted_analyze", "analyze"):
+            with self.subTest(name=name):
+                with self.assertRaises(WorkerError) as error:
+                    self.invoke(name, budget=MIN_ANALYZER_SECONDS - 0.5)
+                self.assertEqual(error.exception.code, "ANALYSIS_TIME_EXHAUSTED")
 
     def test_parse_error_has_no_original_exception_text(self):
         with self.assertRaises(ParseFailure) as error:
@@ -171,16 +184,13 @@ class ServiceTests(unittest.TestCase):
         self.repository.succeed.assert_not_called()
         self.repository.fail.assert_not_called()
 
-    def test_analyzer_gets_remaining_attempt_time_minus_upload_reserve(self):
+    def test_analyzer_deadline_is_attempt_deadline_minus_upload_reserve(self):
         self.worker.execute = Mock(return_value=measurement())
+        started = time.monotonic()
         self.assertEqual(self.worker.handle(message()), "SUCCEEDED")
-        budget = self.worker.execute.call_args.args[5]
-        self.assertTrue(
-            900 - ANALYZER_RESERVE_SECONDS - 5
-            < budget
-            <= 900 - ANALYZER_RESERVE_SECONDS,
-            budget,
-        )
+        deadline = self.worker.execute.call_args.args[5]
+        expected = started + 900 - ANALYZER_RESERVE_SECONDS
+        self.assertAlmostEqual(deadline, expected, delta=5)
 
     def test_too_little_time_fails_the_attempt_without_measuring(self):
         # 짧은 예산의 미측정이 성공으로 저장·재사용되지 않게 측정하지 않고 재시도로 넘긴다
@@ -231,7 +241,7 @@ class ServiceTests(unittest.TestCase):
         )
 
     def test_artifacts_are_namespaced_by_attempt_and_do_not_trust_plugin_keys(self):
-        def execute(_, source, claim, directory, lease, remaining_seconds):
+        def execute(_, source, claim, directory, lease, deadline):
             (directory / "output.stl").write_bytes(b"output")
             return measurement() | {
                 "outputPath": "output.stl",
