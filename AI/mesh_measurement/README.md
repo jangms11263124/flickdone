@@ -19,7 +19,7 @@ python -m venv .venv
 .venv/Scripts/ruff.exe format --check mesh_measurement tests tools
 ```
 
-Linux에서는 `.venv/Scripts/python.exe` 대신 `.venv/bin/python`을 사용한다. Windows에서 검증했으며 Linux/VM 배포는 미검증이다. 기본 실행 의존성은 trimesh 5.2.0(MIT)·NumPy 2.3.4(BSD-3-Clause)이며 `requirements.txt`로 설치한다. 107번 검사·수리 의존성은 `requirements-inspection.txt`에 분리했고 개발 시험은 이를 포함한다. Ruff 0.14.2(MIT)는 개발 검사에만 사용한다. 새 pnpm 의존성은 없다.
+Linux에서는 `.venv/Scripts/python.exe` 대신 `.venv/bin/python`을 사용한다. Windows에서 검증했으며 Linux/VM 배포는 미검증이다. 기본 실행 의존성은 trimesh 5.2.0(MIT)·NumPy 2.3.4(BSD-3-Clause)이며 `requirements.txt`로 설치한다. 107번 검사·수리 의존성은 `requirements-inspection.txt`에 분리했고 개발 시험은 이를 포함한다. 개발 의존성에는 실제 워커 계약 시험이 가져오는 `backend/worker/requirements.txt`도 포함한다(httpx·psycopg·boto3). 기본 측정 런타임 의존성을 바꾼 것은 아니다. Ruff 0.14.2(MIT)는 개발 검사에만 사용한다. 새 pnpm 의존성은 없다.
 
 107번의 메시 검사·수리·6방향 측정은 [별도 실행 안내](../../docs/ai/107-mesh-inspection.md)를 따른다. 104번 기본 API·CLI는 유지하며 기본 측정만 사용할 때 Open3D를 불러오지 않는다. 과거 104번 보고서는 당시 소스의 기록으로 보존하고, 공통 로더 분리 후 회귀 결과는 107번 검증 자료에 별도 기록한다.
 
@@ -119,8 +119,16 @@ MR !97 P1 보완의 현재 AI 내부 분석기는 `wall-0.4.2`이다(판정용 �
 
 ## 111 밀폐 공동 검출
 
-`python -m mesh_measurement.cavity_cli --file <경로> --unit MM`으로 닫힌 셸의 포함 관계·법선 방향을 검사해 밀폐 빈 공간을 구분한다. 단순 watertight/셸 개수로 판단하지 않으며 미완료는 `hasEnclosedCavity=null`로 남긴다. `cavity-0.1.1`이며(별도 2만 면 상한 해제, [214](../../docs/ai/214-cavity-face-limit.md)) [구현·시험·후속 연결](../../docs/ai/111-enclosed-cavity.md)을 참고한다. 실제 레진 배출 성능이나 전체 견적 완료를 보장하는 결과는 아니다.
+`python -m mesh_measurement.cavity_cli --file <경로> --unit MM`으로 닫힌 셸의 포함 관계·법선 방향을 검사해 밀폐 빈 공간을 구분한다. 단순 watertight/셸 개수로 판단하지 않으며 미완료는 `hasEnclosedCavity=null`로 남긴다. 현재 분석기는 `cavity-0.1.3`이며(별도 2만 면 상한 해제, [214](../../docs/ai/214-cavity-face-limit.md)) [구현·시험·후속 연결](../../docs/ai/111-enclosed-cavity.md)을 참고한다. 실제 레진 배출 성능이나 전체 견적 완료를 보장하는 결과는 아니다.
 
 ## 216 공동 검사 기한과 성능 목표 분리
 
 현재 공동 분석기는 `cavity-0.1.3`이다. 파일 크기와 무관한 보호용 소프트 기한 300초를 잠정 기본값으로 사용한다. 10MiB 이하 30초는 성능 측정 목표이며 검사 중단 조건이 아니다. 전체 구현 후 실측해 조정한다. 전체 시도의 남은 시간·자식 강제 시간/메모리 제한·진단 공유는 112에서 연결한다. [정책·검증·남은 범위](../../docs/ai/216-cavity-size-deadline.md)를 참고한다. 과거 크기별 정책과 111·214 결과는 보존하며, 프로젝트 전체 시간 제한 정리는 Jira 218에서 진행한다.
+
+## 110 미세 피처 관측 추가
+
+`python -m mesh_measurement.feature_cli --file <경로> --unit MM`으로 원형 핀·볼록 다각형 단면의 사각 돌기·리브를 관측하고, 몸체 연결 근거를 확인할 수 있다. 현재 `feature-0.2.2`이며 모든 볼록 단면을 최소 평행 폭으로 관측한다. 외접 지름은 진단값이다. [MR !121 리뷰 반영](../../docs/ai/110-review-followup-20261102.md)을 먼저 확인한다. 최신 [추가 반례 검증·진단 미완료 수정](../../docs/ai/110-additional-verification.md), [110 v2 구현·시험](../../docs/ai/110-feature-profiles-v2.md)과 [BE 지원 범위 협의안](../../docs/ai/110-BE-feature-scope-proposal.md)을 참고한다.
+
+`minimumAttachedFeatureMm`는 연결을 확인한 돌출부의 관측 최소값이다. 전체 검사 완료가 아니므로 `minFeatureMm=null`·상태 `NOT_RUN/FAILED`·`quoteReady=false`를 유지한다. 직육면체의 부재 프로파일도 미승인 검토 후보이며 자동 PASS로 사용하지 않는다. 108 구현이나 BE·DB·운영 워커 연결을 포함하지 않는다.
+
+110의 Python 진입점은 `measured_target="REPAIRED"`를 명시해 112가 선택한 수리본도 받을 수 있다. 기본은 ORIGINAL이며 자동 수리·대체는 하지 않는다. `measurementStatus.minFeatureMm`만 통합 v2로 옮기고, BE 미측정 저장 예외를 먼저 배포해야 한다. 현재 20,000면 상한·전체 최소 미확정·부재 미승인 제한은 유지한다.
