@@ -747,7 +747,7 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 | `calc_status` | calc_status | `COMPUTED` `NOT_COMPUTED` (형상·엔진 계산 여부) |
 | `pricing_source` | pricing_source | `ENGINE` `MANUAL` 또는 null (가격 출처) |
 | `mesh_analysis_id` | uuid FK → mesh_analyses | 그 파일의 가장 최근 계산 가능한 결과. 없으면 null |
-| `output_mesh_analysis_id` | uuid FK → mesh_analyses | 출력 파일을 정하는 결과. `mesh_analysis_id`가 있으면 같은 값, 없으면 최근 `SUCCEEDED`(수리 실패) |
+| `output_mesh_analysis_id` | uuid FK → mesh_analyses | 출력 파일을 정하는 결과 = 견적에 쓴 결과. 계산 가능한 결과가 있으면 그것(계산한 품목이면 `mesh_analysis_id`와 같음), 없으면 현재 버전 최근 `SUCCEEDED`(수리 실패·측정 미완료) |
 | `material_code` | varchar | 옵션 미확정 시 null |
 | `requested_material_text` | text | 마스터에 없는 재질 요청 원문 |
 | `requested_finish_text` | text | 마스터에 없는 후공정 요청 원문 |
@@ -959,8 +959,8 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 
 리비전 품목을 만들 때 `mesh_analysis_id`와 `output_mesh_analysis_id`를 같은 트랜잭션에서 한 번에 정한다.
 
-- 계산 가능한 결과가 있으면 `output_mesh_analysis_id = mesh_analysis_id` → 가격을 계산한 형상과 출력하는 형상이 항상 같다
-- 없을 때만 그 파일의 가장 최근 `SUCCEEDED` 결과(수리 실패)를 쓴다 → 계산은 못 했어도 출력은 mm 파일로 나간다
+- 계산 가능한 결과가 있으면 그 결과. 계산한 품목은 `output_mesh_analysis_id = mesh_analysis_id` → 가격을 계산한 형상과 출력하는 형상이 항상 같다 (옵션 미정 등으로 계산하지 않은 품목은 `mesh_analysis_id`만 null)
+- 없을 때만 그 파일의 현재 분석기 버전 가장 최근 `SUCCEEDED` 결과(수리 실패, 국소 벽 두께·미세 피처 미측정)를 쓴다 → 계산은 못 했어도 출력은 그 결과의 mm 출력용 파일(INCH 변환·수리본)로 나간다. 운영자가 검토에서 그 형상을 보고 단가를 정한다
 - 그것도 없으면 null (원본 출력, `MM` 파일만)
 - 구매 시 주문 품목으로 복사한다
 

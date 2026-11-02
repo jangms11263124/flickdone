@@ -857,8 +857,8 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 - **요청 원문**: 옵션을 정한 품목은 요청 원문(`requestedMaterialText`·`requestedFinishText`)을 지운다(새 리비전에 복사하지 않음). 원문이 남은 품목을 `options` 없이 두면 `400` (`details.itemNo`)
 - **작업용 품목**: `options`를 준 품목은 작업용 품목(`quote_items`)도 그 옵션으로 바꾼다 → 고객의 다음 미리보기·옵션 변경이 조정된 옵션에서 시작한다
 - **분석 중**: 계산 가능한 결과 없이 분석이 대기·처리 중인 품목이 있으면 `409 QUOTE_NOT_READY` (`details.itemNos`, 미리보기와 같음)
-- **INCH 파일**: 파일 단위가 `INCH`인데 출력 파일을 정하는 결과(이 경우 그 파일의 가장 최근 `SUCCEEDED`, 수리 실패)가 없거나 mm 출력용 파일이 없으면 조정할 수 없다 → `409 UNIT_CONVERSION_REQUIRED` (재분석하거나 반려)
-- **출력 파일 기록**: 모든 리비전 품목에 출력 파일을 정하는 분석 결과를 기록한다. 계산 가능한 결과가 있으면 계산에 쓴 결과와 같은 것, 없을 때만 가장 최근 `SUCCEEDED`(수리 실패) → 계산한 형상과 출력 형상이 같고, 계산은 못 했어도 MES에는 mm 파일이 나간다
+- **INCH 파일**: 파일 단위가 `INCH`인데 출력 파일을 정하는 결과(이 경우 그 파일의 현재 버전 가장 최근 `SUCCEEDED`: 수리 실패·측정 미완료)가 없거나 mm 출력용 파일이 없으면 조정할 수 없다 → `409 UNIT_CONVERSION_REQUIRED` (재분석하거나 반려)
+- **출력 파일 기록**: 모든 리비전 품목에 출력 파일을 정하는 분석 결과를 기록한다. 계산 가능한 결과가 있으면 계산에 쓴 결과와 같은 것, 없을 때만 현재 버전 가장 최근 `SUCCEEDED`(수리 실패, 국소 벽 두께·미세 피처 미측정) → 계산한 형상과 출력 형상이 같고, 계산은 못 했어도 MES에는 그 결과의 mm 출력용 파일(INCH 변환·수리본)이 나간다
 - **`MANUAL` 단가**: 최종 개당 단가(수량 할인 1.0). `lineTotal = unitPrice × quantity + lineFixedCost` (`lineFixedCost` = 정책의 품목당 후공정비). 고객 응답에서는 원가·마진 내역만 빼고 `unitPrice`·`lineFixedCost`·`lineTotal`은 보여 준다. 견적서 합계·부가세는 품목 합계로 다시 계산한다
 
 **판정 순서**: 검토 건 `404` → 처리됨 `409 REVIEW_ALREADY_RESOLVED` → 품목 번호·요청 원문 `400` → 파일(삭제 `410` → `INVALID` `422`) → 분석 중 `409 QUOTE_NOT_READY` → 옵션 `400` → 품목별 수동 입력 `400` → INCH `409 UNIT_CONVERSION_REQUIRED`
