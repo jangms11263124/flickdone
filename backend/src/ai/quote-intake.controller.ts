@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   HttpCode,
   Param,
   ParseIntPipe,
@@ -66,6 +67,32 @@ export class QuoteIntakeController {
     @Body() body: unknown,
   ) {
     return this.intake.addItem(request, quoteNo, body);
+  }
+
+  @Delete(':quoteNo/items/:itemNo')
+  @ApiOperation({ summary: 'DRAFT 품목 빼기 (원본 파일은 유지)' })
+  @ApiResponse({
+    status: 200,
+    schema: openApiSchema(quoteResponseSchema, 'output'),
+  })
+  @ApiResponse({ status: 404, description: '견적 또는 활성 품목 없음' })
+  @ApiResponse({ status: 409, description: 'QUOTE_NOT_EDITABLE' })
+  removeItem(
+    @Req() request: Request,
+    @Param('quoteNo') quoteNo: string,
+    @Param('itemNo', ParseIntPipe) itemNo: number,
+  ) {
+    return this.intake.removeItem(request, quoteNo, itemNo);
+  }
+
+  @Delete(':quoteNo')
+  @HttpCode(204)
+  @ApiOperation({ summary: 'DRAFT 견적 버리기 (soft delete)' })
+  @ApiResponse({ status: 204, description: '견적 삭제 표시 완료, 본문 없음' })
+  @ApiResponse({ status: 404, description: '견적 없음 또는 이미 버림' })
+  @ApiResponse({ status: 409, description: 'QUOTE_NOT_EDITABLE' })
+  discard(@Req() request: Request, @Param('quoteNo') quoteNo: string) {
+    return this.intake.discard(request, quoteNo);
   }
 
   @Patch(':quoteNo/items/:itemNo')

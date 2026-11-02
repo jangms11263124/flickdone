@@ -10,6 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { Sentences } from '@/components/ui/sentences';
 
 /**
  * 이대로 받으면 운영자 확인으로 가는 견적을 받기 전에 한 번 더 묻는다.
@@ -31,7 +32,7 @@ export function FinalizeConfirm({
         <DialogHeader showCloseButton={false}>
           <DialogTitle>운영자 확인이 필요해요</DialogTitle>
           <DialogDescription>
-            확인하는 동안에는 견적을 고칠 수 없어요. 결과는 메일로 알려드릴게요.
+            <Sentences text="확인하는 동안에는 견적을 고칠 수 없어요. 결과는 메일로 알려드릴게요." />
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>

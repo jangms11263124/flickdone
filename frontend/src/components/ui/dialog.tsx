@@ -34,7 +34,7 @@ function DialogClose(
 }
 
 const dialogContentVariants = cva(
-  'flex max-h-full w-full flex-col overflow-hidden rounded-dialog bg-background text-foreground shadow-dialog outline-none break-keep wrap-break-word data-open:animate-in data-open:zoom-in-95 data-closed:animate-out data-closed:zoom-out-95',
+  'flex max-h-full w-full flex-col overflow-hidden rounded-dialog bg-background text-foreground shadow-dialog outline-none data-open:animate-in data-open:zoom-in-95 data-closed:animate-out data-closed:zoom-out-95',
   {
     variants: {
       size: {

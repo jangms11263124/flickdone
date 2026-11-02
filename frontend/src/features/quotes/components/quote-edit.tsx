@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
+import { Sentences } from '@/components/ui/sentences';
 import { UploadList } from '@/features/files/components/upload-list';
 import { useFileAnalyses } from '@/features/files/hooks/use-file-analyses';
 import { useModelUploads } from '@/features/files/hooks/use-model-uploads';
@@ -284,7 +285,7 @@ export function QuoteEdit() {
               role="alert"
               className="rounded-card bg-danger-bg p-3 text-label text-danger"
             >
-              {draft.saveError}
+              <Sentences text={draft.saveError} />
             </p>
           )}
           {catalogError && (
@@ -377,7 +378,7 @@ export function QuoteEdit() {
             role="alert"
             className="text-label text-danger lg:col-span-3 lg:mt-2"
           >
-            {draft.finalizeError}
+            <Sentences text={draft.finalizeError} />
           </p>
         )}
       </footer>

@@ -585,6 +585,11 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 
 `DRAFT` 견적을 soft delete(`deletedAt`). `DRAFT`가 아니면 `409 QUOTE_NOT_EDITABLE`.
 
+구현: S15P31D110-203. 성공은 `204`(본문 없음). 파일·품목·AI 해석 기록은 물리 삭제하지 않는다. 조회·목록에서 제외되며, 없는 견적·다른 소유자의 견적·이미 버린 견적은 `404 NOT_FOUND`다.
+
+- 진행 중이던 AI 해석 기록(`IN_PROGRESS`)은 버릴 때 `ABANDONED`로 닫는다. 모델 응답이 늦게 와도 저장 단계에서 404로 끝난다.
+- 버린 견적에 붙어 있던 사양서는 그 견적에 남는다. 사양서는 견적 1건 전용(`quotes_spec_file_uq`)이므로 새 견적에는 다시 붙일 수 없고(`400 VALIDATION_FAILED`), 사양서를 새로 올려야 한다.
+
 ### `POST /quotes/{quoteNo}/items` — 품목 추가
 
 | 요청 필드 | 타입 | 필수 | 설명 |
@@ -607,6 +612,10 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 ### `DELETE /quotes/{quoteNo}/items/{itemNo}` — 품목 빼기
 
 `removedAt`을 기록한다. 번호는 다시 쓰지 않는다. `DRAFT`에서만.
+
+구현: S15P31D110-203. 성공은 `200`, 응답은 `PATCH /quotes/{quoteNo}/items/{itemNo}`와 같은 접수용 견적 전체다. 제거한 품목은 응답·후속 계산에서 제외하고 원본 파일·분석 결과·AI 회차는 유지한다. 마지막 품목도 제거할 수 있어 빈 `DRAFT`가 될 수 있으며, 품목 0개의 확정은 기존대로 `400 VALIDATION_FAILED`다.
+
+없는 견적·다른 소유자의 견적·없는/이미 제거한 품목은 `404 NOT_FOUND`, `DRAFT`가 아니면 `409 QUOTE_NOT_EDITABLE`. 정수가 아닌 품목 번호는 `400`. 견적·품목 변경은 한 트랜잭션이며 견적 확정과 같은 견적 행 잠금으로 직렬화한다. 같은 품목 삭제 재요청은 추가 변경 없이 `404`다.
 
 ### `GET /quotes/{quoteNo}/events` — 변경 신호 (SSE)
 
@@ -680,11 +689,12 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
   ],
   "summary": { "itemsTotal": 3660118, "total": 3660100, "vat": 366010, "totalWithVat": 4026110, "minimumOrderMet": true, "shortfallKrw": 0, "leadTimeBusinessDays": 6, "expectedDueDate": "2026-10-28", "partial": false },
   "reviewRequired": true, "reviewItemNos": [],
-  "reviewNotice": "이 견적은 운영자 확인이 필요해요. 확인 중에는 구매할 수 없고, 거절되면 이 견적은 종료돼요."
+  "reviewNotice": "이대로 견적을 받으면 운영자 확인으로 넘어가며, 확인하는 동안에는 견적을 수정하거나 구매할 수 없어요."
 }
 ```
 
 - 고객에게는 내부 사유 코드 대신 안내 문구만 준다. 품목 사유(수량 상한·DFM FAIL 등)가 있으면 `reviewItemNos`에 그 품목 번호
+- `reviewNotice`는 견적 상태에 따라 다르다. 위 예시는 `DRAFT`(견적 받기 전)이고, `QUOTED`(조건 바꾸기 미리보기)는 "이대로 조건을 바꾸면 운영자 확인으로 넘어가며, 확인하는 동안에는 견적을 수정하거나 구매할 수 없어요."다. `POST /revisions`의 `409 REVIEW_CONFIRMATION_REQUIRED` `details.reviewNotice`도 구현할 때 `QUOTED` 문구를 쓴다
 - 이 응답을 보고 변경하려면 `POST /revisions`에 `acceptReview: true`를 함께 보낸다
 - DFM은 규칙 판정과 기본 안내 문구만. 품목 메시의 활성 버전 임베딩이 없으면 견적 받기와 같이 5초 안에 한 번 만들어 보고 계산한다
 - 계산 가능한 결과가 없는 품목은 아래 공통 규칙의 "분석 상태에 따른 처리"

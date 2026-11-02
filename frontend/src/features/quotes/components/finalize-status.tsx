@@ -1,3 +1,4 @@
+import { Sentences } from '@/components/ui/sentences';
 import { cn } from '@/lib/utils';
 import type { ReviewPreview } from '../hooks/use-review-preview';
 
@@ -16,19 +17,21 @@ export function FinalizeStatus({
   checkFailed?: boolean;
 }>) {
   return (
-    <div role="status" className={cn(review && 'break-keep lg:max-w-md')}>
+    <div role="status" className={cn(review && 'lg:max-w-md')}>
       {review ? (
         <div className="grid gap-0.5 rounded-card bg-warning-bg px-3 py-2">
           <p className="text-label font-semibold text-warning">
             이대로 받으면 운영자 확인이 필요해요
           </p>
           {review.notice && (
-            <p className="text-caption text-foreground">{review.notice}</p>
+            <p className="text-caption text-foreground">
+              <Sentences text={review.notice} />
+            </p>
           )}
         </div>
       ) : checkFailed ? (
         <p className="text-label text-warning">
-          확인하지 못했어요. 한 번 더 누르면 바로 받아요.
+          <Sentences text="확인하지 못했어요. 한 번 더 누르면 바로 받아요." />
         </p>
       ) : (
         <p
