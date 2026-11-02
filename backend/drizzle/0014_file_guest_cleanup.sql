@@ -1,0 +1,2 @@
+ALTER TABLE "guest_sessions" ADD COLUMN "purged_at" timestamp with time zone;--> statement-breakpoint
+CREATE INDEX "uploaded_files_purge_idx" ON "uploaded_files" USING btree ("deleted_at") WHERE "uploaded_files"."deleted_at" IS NOT NULL AND "uploaded_files"."purged_at" IS NULL;
