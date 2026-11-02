@@ -124,7 +124,7 @@ class LocalWallTests(unittest.TestCase):
     def test_timeout_is_cooperative_and_no_numeric_value_survives(self):
         mesh = trimesh.creation.box()
         inspection = inspect_geometry(mesh, "MM")
-        clock = iter((0, 31)).__next__
+        clock = iter((0, 121)).__next__
         local = inspect_local_wall(mesh, inspection, WallSettings(), clock)
         self.assertEqual(local["reasonCode"], "LOCAL_WALL_TIME_LIMIT")
         self.assertIsNone(local["minimumObservedMm"])
@@ -174,7 +174,7 @@ class LocalWallTests(unittest.TestCase):
             with self.subTest(settings=settings), self.assertRaises(ValueError):
                 WallSettings(**settings)
         base = WallSettings()
-        self.assertEqual(WALL_VERSION, "wall-0.4.2")
+        self.assertEqual(WALL_VERSION, "wall-0.4.3")
         self.assertNotEqual(
             wall_settings_hash("inspection", base),
             wall_settings_hash("inspection", replace(base, local_max_faces=1)),
