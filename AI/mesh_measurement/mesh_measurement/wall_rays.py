@@ -16,6 +16,7 @@ class WallRayScene:
         self.backend, self.scene, self.center, self.scale, self.numeric_error = (
             _prepare_scene(mesh, settings)
         )
+        self.edge_tolerance_mm = edge_tolerance_mm(mesh)  # once per mesh, not per batch
 
 
 def _prepare_scene(mesh, settings):
@@ -87,9 +88,15 @@ def ray_thickness(
     hit_ids = hits["primitive_ids"].numpy().astype(np.int64)
     distances = hits["t_hit"].numpy().astype(np.float64)
     _check_hits(distances, hit_ids, source_ids, len(mesh.faces))
-    values = _refine_hits(mesh, points, directions, hit_ids)
     approximate = (distances + offset) * scale
-    mismatch = np.abs(values - approximate) > numeric_error
+    tolerance = prepared.edge_tolerance_mm
+    values, unresolved = _refine_hits(mesh, points, directions, hit_ids, tolerance)
+    if np.any(unresolved) and not defer_refinement_check:
+        raise WallMeasurementError("RAY_REFINEMENT_OUTSIDE_TRIANGLE")
+    # Deferred: an unresolved probe keeps the float32 value; the local path fails
+    # only when that probe would be accepted (S15P31D110-215).
+    values = np.where(unresolved, approximate, values)
+    mismatch = ~unresolved & (np.abs(values - approximate) > numeric_error)
     if not defer_refinement_check and np.any(mismatch):
         raise WallMeasurementError("RAY_REFINEMENT_MISMATCH")
     if np.any(values <= 8 * offset * scale):
@@ -104,10 +111,13 @@ def ray_thickness(
                 hit_ids,
                 values,
                 _candidate_distances,
+                edge_tolerance_mm=tolerance,
+                unresolved=unresolved,
             )
         )
         if defer_refinement_check:
             evidence_out["refinementMismatch"] = mismatch
+            evidence_out["refinementUnresolved"] = unresolved
     return values, numeric_error
 
 
@@ -131,11 +141,29 @@ def _check_hits(distances, hit_ids, source_ids, face_count):
         raise WallMeasurementError("INVALID_RAY_HIT")
 
 
-def _refine_hits(mesh, points, directions, hit_ids):
+def edge_tolerance_mm(mesh):
+    """How far outside a triangle a float64 hit may land and still be that face.
+
+    Input coordinates are float32 (binary STL), so two walls meant to line up can
+    be one float32 step apart. A ray from a probe near a corner can then pass that
+    far outside the opposite triangle's boundary edge with no face beyond it
+    (Thingi10K: 3e-7 to 6e-7 mm at |x| <= 20 mm). Two float32 steps at the mesh's
+    largest coordinate cover that and stay far below the 0.001 mm resolution.
+    """
+    largest = float(np.abs(np.asarray(mesh.vertices)).max())
+    return 2 * float(np.spacing(np.float32(largest)))
+
+
+def _refine_hits(mesh, points, directions, hit_ids, edge_tolerance=0.0):
+    """Float64 distance per probe and a mask of probes no candidate face explains.
+
+    Strict containment first (the float32 face, then its vertex neighbors, since
+    the BVH can choose the triangle across a shared edge); only then the same faces
+    with the edge tolerance, so every value that resolved before stays the same.
+    """
     distances, valid = _candidate_distances(mesh, points, directions, hit_ids)
+    unresolved = np.zeros(len(points), dtype=bool)
     for index in np.flatnonzero(~valid):
-        # Float32 BVH can choose the triangle across a shared edge. Test its
-        # vertex-neighbor faces in float64 rather than relaxing containment.
         neighbors = np.unique(mesh.vertex_faces[mesh.faces[hit_ids[index]]])
         neighbors = neighbors[neighbors >= 0]
         repeated_points = np.repeat(points[index : index + 1], len(neighbors), axis=0)
@@ -145,13 +173,18 @@ def _refine_hits(mesh, points, directions, hit_ids):
         options, accepted = _candidate_distances(
             mesh, repeated_points, repeated_directions, neighbors
         )
+        if not np.any(accepted) and edge_tolerance > 0:
+            options, accepted = _candidate_distances(
+                mesh, repeated_points, repeated_directions, neighbors, edge_tolerance
+            )
         if not np.any(accepted):
-            raise WallMeasurementError("RAY_REFINEMENT_OUTSIDE_TRIANGLE")
+            unresolved[index] = True
+            continue
         distances[index] = options[accepted].min()
-    return distances
+    return distances, unresolved
 
 
-def _candidate_distances(mesh, points, directions, hit_ids):
+def _candidate_distances(mesh, points, directions, hit_ids, edge_tolerance=0.0):
     triangles = mesh.triangles[hit_ids]
     normals = mesh.face_normals[hit_ids]
     denominator = np.einsum("ij,ij->i", directions, normals)
@@ -164,10 +197,12 @@ def _candidate_distances(mesh, points, directions, hit_ids):
     )
     valid = np.isfinite(distances) & (distances > 0)
     intersections = points + np.where(valid, distances, 0)[:, None] * directions
-    return distances, valid & _inside_triangles(triangles, intersections)
+    return distances, valid & _inside_triangles(
+        triangles, intersections, edge_tolerance
+    )
 
 
-def _inside_triangles(triangles, points):
+def _inside_triangles(triangles, points, edge_tolerance=0.0):
     edges0 = triangles[:, 1] - triangles[:, 0]
     edges1 = triangles[:, 2] - triangles[:, 0]
     delta = points - triangles[:, 0]
@@ -181,4 +216,19 @@ def _inside_triangles(triangles, points):
         raise WallMeasurementError("ILL_CONDITIONED_HIT_TRIANGLE")
     v = (dot11 * dot20 - dot01 * dot21) / divisor
     w = (dot00 * dot21 - dot01 * dot20) / divisor
-    return (v >= -1e-9) & (w >= -1e-9) & (v + w <= 1 + 1e-9)
+    inside = (v >= -1e-9) & (w >= -1e-9) & (v + w <= 1 + 1e-9)
+    if edge_tolerance <= 0:
+        return inside
+    # Distance outside, in mm: a negative barycentric weight times that vertex's
+    # height over the opposite edge.
+    twice_area = np.linalg.norm(np.cross(edges0, edges1), axis=1)
+    heights = twice_area[:, None] / np.column_stack(
+        (
+            np.linalg.norm(triangles[:, 2] - triangles[:, 1], axis=1),
+            np.linalg.norm(edges1, axis=1),
+            np.linalg.norm(edges0, axis=1),
+        )
+    )
+    weights = np.column_stack((1 - v - w, v, w))
+    outside = np.max(np.maximum(-weights, 0) * heights, axis=1)
+    return inside | (outside <= edge_tolerance)

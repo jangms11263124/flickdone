@@ -8,7 +8,17 @@ from mesh_measurement import wall_rays
 from mesh_measurement.wall_hit_evidence import recover_hit_evidence
 
 
-def refined_target_dots(mesh, points, directions, source_ids, hit_ids, values):
+def refined_target_dots(
+    mesh,
+    points,
+    directions,
+    source_ids,
+    hit_ids,
+    values,
+    *,
+    edge_tolerance_mm=0.0,
+    unresolved=None,
+):
     evidence = recover_hit_evidence(
         mesh,
         points,
@@ -17,6 +27,8 @@ def refined_target_dots(mesh, points, directions, source_ids, hit_ids, values):
         hit_ids,
         values,
         wall_rays._candidate_distances,
+        edge_tolerance_mm=edge_tolerance_mm,
+        unresolved=unresolved,
     )
     normals = np.asarray(mesh.face_normals)
     initial = np.einsum("ij,ij->i", normals[source_ids], normals[hit_ids])
@@ -53,11 +65,20 @@ class LocalRayTrace:
         self.data, self.error = None, None
         original_refine = wall_rays._refine_hits
 
-        def refine(target, origins, directions, hits):
-            values = original_refine(target, origins, directions, hits)
+        def refine(target, origins, directions, hits, edge_tolerance=0.0):
+            values, unresolved = original_refine(
+                target, origins, directions, hits, edge_tolerance
+            )
             try:
                 data = refined_target_dots(
-                    target, origins, directions, ids, hits, values
+                    target,
+                    origins,
+                    directions,
+                    ids,
+                    hits,
+                    values,
+                    edge_tolerance_mm=edge_tolerance,
+                    unresolved=unresolved,
                 )
                 data.update(
                     values=values.copy(),
@@ -68,7 +89,7 @@ class LocalRayTrace:
                 self.data = data
             except (ValueError, IndexError, MemoryError):
                 self.error = "TRACE_REFINED_TARGET_UNRESOLVED"
-            return values
+            return values, unresolved
 
         with patch("mesh_measurement.wall_rays._refine_hits", side_effect=refine):
             return wall_rays.ray_thickness(
