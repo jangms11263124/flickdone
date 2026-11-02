@@ -473,9 +473,12 @@ export function interpretNotice(
   { reviewShown = false }: { reviewShown?: boolean } = {},
 ): InterpretNotice | null {
   if (result.roundLimitReached) {
+    // 한도에 닿아도 서버는 키워드 · 사양서가 없으면 검토를 켜지 않으므로, 켜졌을 때만 운영자 확인을 알린다
     return {
       title: 'AI 제안은 여기까지예요.',
-      body: '남은 칸은 직접 골라주세요. 견적을 받으면 운영자가 한 번 더 확인해요.',
+      body: result.needsReview
+        ? '남은 칸은 직접 골라주세요. 견적을 받으면 운영자가 한 번 더 확인해요.'
+        : '남은 칸은 직접 골라주세요.',
     };
   }
   if (result.stale) {

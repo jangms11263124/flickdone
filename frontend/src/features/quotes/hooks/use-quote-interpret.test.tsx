@@ -10,6 +10,7 @@ import {
   json,
 } from '@/lib/api/test-backend';
 import { RATE_LIMITED_MESSAGE } from '@/features/files/utils/upload-error-message';
+import type { InterpretResult } from '../api/quotes-api';
 import { interpretResult } from '../utils/test-interpret';
 import { useQuoteInterpret, type QuoteInterpret } from './use-quote-interpret';
 
@@ -47,19 +48,22 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+/** request가 돌려주는 값: 받은 결과, 실패하거나 보내는 중이면 null */
+type Pending = Promise<InterpretResult | null>;
+
 describe('useQuoteInterpret', () => {
   it('요청 글을 보내 결과를 들고, 보내는 중에 다시 눌러도 한 번만 보낸다', async () => {
     const { calls, respond } = heldBackend();
     const { result } = renderHook(() => useQuoteInterpret('Q-1'));
 
-    let first!: Promise<boolean>;
-    let second!: Promise<boolean>;
+    let first!: Pending;
+    let second!: Pending;
     act(() => {
       first = result.current.request('흰색 5개');
       second = result.current.request('흰색 5개');
     });
     expect(result.current.interpreting).toBe(true);
-    expect(await second).toBe(false);
+    expect(await second).toBeNull();
     await act(async () => {
       respond(json(200, interpretResult({ round: 1 })));
       await first;
@@ -71,33 +75,33 @@ describe('useQuoteInterpret', () => {
     expect(result.current.result?.round).toBe(1);
   });
 
-  it('요청 뒤에 고친 칸만 새 결과의 고친 칸이 되고, 요청이 실패하면 보이던 결과의 기록을 지킨다', async () => {
+  it('새 결과를 받으면 고친 칸 기록을 비우고, 요청이 실패하면 보이던 결과의 기록을 지킨다', async () => {
     const { respond } = heldBackend();
     const { result } = renderHook(() => useQuoteInterpret('Q-1'));
 
     act(() => result.current.markEdited(['item:1:quantity'])); // 요청 전에 고친 칸
-    let pending!: Promise<boolean>;
+    let pending!: Pending;
     act(() => {
       pending = result.current.request('흰색');
     });
-    act(() => result.current.markEdited(['item:1:materialCode']));
     await act(async () => {
       respond(json(200, interpretResult()));
       await pending;
     });
-    expect([...result.current.edited]).toEqual(['item:1:materialCode']);
+    // 해석하는 동안 화면은 조건을 잠그므로, 새 결과에는 고친 칸이 없다
+    expect([...result.current.edited]).toEqual([]);
 
+    act(() => result.current.markEdited(['item:1:materialCode'])); // 결과를 받은 뒤 고친 칸
     act(() => {
       pending = result.current.request('다시');
     });
-    act(() => result.current.markEdited(['due'])); // 응답을 기다리는 동안 고친 칸
     await act(async () => {
       respond(apiError(429, 'RATE_LIMITED'));
       await pending;
     });
     expect(result.current.error).toBe(RATE_LIMITED_MESSAGE);
     expect(result.current.interpreting).toBe(false);
-    expect([...result.current.edited]).toEqual(['item:1:materialCode', 'due']);
+    expect([...result.current.edited]).toEqual(['item:1:materialCode']);
     expect(result.current.result).not.toBeNull();
   });
 
@@ -106,7 +110,7 @@ describe('useQuoteInterpret', () => {
     const onResult = vi.fn();
     const { result } = renderHook(() => useQuoteInterpret('Q-1', onResult));
 
-    let pending!: Promise<boolean>;
+    let pending!: Pending;
     act(() => {
       pending = result.current.request('흰색');
     });
@@ -139,7 +143,7 @@ describe('useQuoteInterpret', () => {
         <Probe />
       </Activity>,
     );
-    let pending!: Promise<boolean>;
+    let pending!: Pending;
     act(() => {
       pending = hook.request('흰색');
     });
@@ -159,7 +163,7 @@ describe('useQuoteInterpret', () => {
       </Activity>,
     );
 
-    expect(await pending).toBe(true);
+    expect(await pending).not.toBeNull();
     expect(hook.interpreting).toBe(false);
     expect(hook.result?.round).toBe(1);
     act(() => {
@@ -171,7 +175,7 @@ describe('useQuoteInterpret', () => {
   it('이미 견적을 받았으면 견적서로 보낸다', async () => {
     const { respond } = heldBackend();
     const { result } = renderHook(() => useQuoteInterpret('Q-1'));
-    let pending!: Promise<boolean>;
+    let pending!: Pending;
     act(() => {
       pending = result.current.request('흰색');
     });

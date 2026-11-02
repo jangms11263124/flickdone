@@ -347,11 +347,14 @@ describe('buildAsks', () => {
 });
 
 describe('interpretNotice', () => {
-  it('회차 한도면 운영자 확인을, 해석 실패 · 판 바뀜이면 직접 입력을 안내한다', () => {
+  it('회차 한도면 직접 고르라고 하고 검토가 켜졌을 때만 운영자 확인을, 해석 실패 · 판 바뀜이면 직접 입력을 안내한다', () => {
+    const limit = { roundLimitReached: true, manualInputRequired: true };
+    // 한도에 닿아도 서버가 검토를 켜지 않을 수 있다 (키워드 · 사양서가 없으면)
+    expect(interpretNotice(interpretResult(limit))?.body).toBe(
+      '남은 칸은 직접 골라주세요.',
+    );
     expect(
-      interpretNotice(
-        interpretResult({ roundLimitReached: true, manualInputRequired: true }),
-      )?.body,
+      interpretNotice(interpretResult({ ...limit, needsReview: true }))?.body,
     ).toBe(
       '남은 칸은 직접 골라주세요. 견적을 받으면 운영자가 한 번 더 확인해요.',
     );

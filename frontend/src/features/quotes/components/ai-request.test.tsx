@@ -49,7 +49,8 @@ type Saves = {
 function Screen({
   saves,
   initial,
-}: Readonly<{ saves: Saves; initial: DraftQuote }>) {
+  sendDisabled,
+}: Readonly<{ saves: Saves; initial: DraftQuote; sendDisabled: boolean }>) {
   const ai = useQuoteInterpret('Q-1');
   const [quote, setQuote] = useState(initial);
   const edit = (patch: ItemOptionsPatch) => {
@@ -83,6 +84,7 @@ function Screen({
           setQuote((prev) => ({ ...prev, requestedDueDate: date }));
         }}
         onSelectItem={saves.onSelectItem}
+        sendDisabled={sendDisabled}
       />
     </>
   );
@@ -91,6 +93,7 @@ function Screen({
 function renderScreen(
   respond: () => Response | Promise<Response>,
   initial = draftQuote(),
+  { sendDisabled = false } = {},
 ) {
   const calls = fakeBackend({ [INTERPRET]: respond });
   const saves = {
@@ -98,8 +101,10 @@ function renderScreen(
     onDueDateChange: vi.fn(),
     onSelectItem: vi.fn(),
   };
-  render(<Screen saves={saves} initial={initial} />);
-  return { calls, ...saves };
+  const view = render(
+    <Screen saves={saves} initial={initial} sendDisabled={sendDisabled} />,
+  );
+  return { calls, view, ...saves };
 }
 
 const requestBox = () => screen.getByLabelText('어떤 아이디어인가요?');
@@ -148,6 +153,55 @@ describe('AiRequest', () => {
     expect(countCalls(calls, INTERPRET)).toBe(1);
   });
 
+  it('제안을 받지 못한 응답(조건 바뀜)이면 요청 글을 펴 둔 채 같은 글로 다시 받을 수 있다', async () => {
+    const results = [
+      interpretResult({ stale: true, manualInputRequired: true }),
+      interpretResult({ round: 2 }),
+    ];
+    const { calls } = renderScreen(() => json(200, results.shift()));
+    ask('흰색으로');
+    expect(
+      await screen.findByText('해석하는 동안 조건이 바뀌었어요.'),
+    ).toBeTruthy();
+    expect(requestBox()).toBeTruthy();
+    expect(isDisabled('다시 제안 받기')).toBe(false);
+
+    click('다시 제안 받기');
+    await waitFor(() => expect(countCalls(calls, INTERPRET)).toBe(2));
+    expect(calls[1].body).toEqual({ text: '흰색으로' });
+  });
+
+  it('"답 보내기"로 받은 결과가 조건 바뀜이어도 같은 요청 글로 다시 받을 수 있다', async () => {
+    const results = [
+      interpretResult({ round: 1, questions: ['도색 색상을 알려 주세요.'] }),
+      interpretResult({ round: 2, stale: true, manualInputRequired: true }),
+    ];
+    renderScreen(() => json(200, results.shift()));
+    ask('흰색으로');
+    await screen.findByText('답이 필요해요');
+    fireEvent.change(screen.getByLabelText('직접 답하기'), {
+      target: { value: '검정이요' },
+    });
+    click('답 보내기');
+
+    expect(
+      await screen.findByText('해석하는 동안 조건이 바뀌었어요.'),
+    ).toBeTruthy();
+    expect(requestBox()).toBeTruthy(); // 접혀 있던 요청 글이 펴진다
+    expect(isDisabled('다시 제안 받기')).toBe(false);
+  });
+
+  it('저장 · 파일 올리기 중에는 해석을 보내지 않는다 (겹치면 결과가 버려지고 회차만 쓰인다)', () => {
+    const { calls } = renderScreen(
+      () => json(200, interpretResult()),
+      draftQuote(),
+      { sendDisabled: true },
+    );
+    write('흰색으로');
+    expect(isDisabled('AI 제안 받기')).toBe(true);
+    expect(countCalls(calls, INTERPRET)).toBe(0);
+  });
+
   it('제안은 적용해야 저장하고, 요청 뒤 고친 칸의 제안은 보여 주지 않는다', async () => {
     let respond!: (result: InterpretResult) => void;
     const { onUpdateItem, onDueDateChange } = renderScreen(
@@ -159,11 +213,9 @@ describe('AiRequest', () => {
     ask('하얀 걸로 4개, 다음 주 금요일까지');
     expect(
       await screen.findByText(
-        'AI가 요청 글을 읽고 있어요. 그동안 직접 골라도 돼요',
+        'AI가 요청 글을 읽고 있어요. 다 읽으면 조건을 고칠 수 있어요.',
       ),
     ).toBeTruthy();
-    // 해석을 기다리는 동안 고객이 1번 재질을 흰색으로 고쳤다
-    click('재질 직접 고치기');
     respond(
       interpretResult({
         items: [
@@ -178,6 +230,9 @@ describe('AiRequest', () => {
     );
 
     await screen.findByText('AI 제안');
+    expect(screen.getByText('고강도(Tough)')).toBeTruthy();
+    // 결과를 받은 뒤 고객이 1번 재질을 흰색으로 고쳤다
+    click('재질 직접 고치기');
     expect(onUpdateItem).not.toHaveBeenCalled();
     expect(screen.getByText('4개')).toBeTruthy();
     expect(screen.queryByText('“4개”')).toBeNull(); // 요청 글의 근거는 보이지 않는다
@@ -405,6 +460,7 @@ describe('AiRequest', () => {
         interpretResult({
           roundLimitReached: true,
           manualInputRequired: true,
+          needsReview: true,
           missing: [{ itemNo: 2, field: 'quantity' }],
         }),
       ),

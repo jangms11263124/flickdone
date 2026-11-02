@@ -121,7 +121,9 @@ export function QuoteEdit() {
   );
   // 검토 대상이면 견적 받기 전에 한 번 더 묻는다. 판정을 기다리는 동안에는 조건을 고치지 못하게 잠근다
   const gate = useFinalizeGate(review, draft.finalize);
-  const locked = draft.finalizing || gate.checking;
+  // AI가 요청 글을 읽는 동안에도 조건 · 파일을 잠근다. 그사이 견적이 바뀌면 서버가 결과를 버리고(stale) 회차만 쓰며,
+  // 마지막 회차면 운영자 확인으로 고정된다 (docs/screens.md 5장 22번)
+  const locked = draft.finalizing || gate.checking || ai.interpreting;
   const addFiles = (files: File[]) => uploads.add(files, unit);
   const { dragging } = useWindowFileDrop(addFiles, !locked);
 
@@ -317,6 +319,8 @@ export function QuoteEdit() {
               onDueDateChange={(date) => void draft.setDueDate(date)}
               onSelectItem={setSelectedNo}
               reviewShown={review.preview !== null}
+              // 저장 · 파일 올리기가 해석과 겹치면 결과가 버려지므로 끝난 뒤에 보낸다
+              sendDisabled={draft.saving || uploads.busy}
               disabled={locked}
             />
           )}
@@ -366,7 +370,12 @@ export function QuoteEdit() {
           <Button
             variant="primary"
             onClick={gate.request}
-            disabled={!summary.allReady || draft.saving || uploads.busy}
+            disabled={
+              !summary.allReady ||
+              draft.saving ||
+              uploads.busy ||
+              ai.interpreting
+            }
             loading={draft.finalizing || gate.checking}
             loadingText={gate.checking ? '확인하는 중' : '견적 받는 중'}
           >

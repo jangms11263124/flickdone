@@ -1,15 +1,20 @@
 'use client';
 
-import { Fragment, useId, useRef, useState, type Ref } from 'react';
+import { useId, useRef, useState, type Ref } from 'react';
 import { flushSync } from 'react-dom';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Label } from '@/components/ui/label';
+import { Sentences } from '@/components/ui/sentences';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import type { Finish, Material } from '../api/catalog-api';
-import type { DraftQuote, ItemOptionsPatch } from '../api/quotes-api';
+import type {
+  DraftQuote,
+  InterpretResult,
+  ItemOptionsPatch,
+} from '../api/quotes-api';
 import type { QuoteInterpret } from '../hooks/use-quote-interpret';
 import { tomorrow } from '../utils/due-date';
 import {
@@ -44,6 +49,11 @@ type AiRequestProps = {
   onSelectItem: (itemNo: number) => void;
   /** 아래 바가 운영자 확인 안내를 보이는 중이면 카드에서는 같은 안내를 숨긴다 */
   reviewShown?: boolean;
+  /**
+   * 해석을 보내지 않는다(저장 · 파일 올리기 중). 해석하는 사이 견적이 바뀌면 서버가 결과를 버리고(stale) 회차만 쓰며,
+   * 마지막 회차면 운영자 확인으로 고정된다 (docs/screens.md 5장 22번)
+   */
+  sendDisabled?: boolean;
   disabled?: boolean;
 };
 
@@ -51,7 +61,7 @@ type AiRequestProps = {
  * 요청 글 · AI 제안 · 되물음 (와이어프레임 02 "어떤 아이디어인가요?", F1-03 · F1-05).
  * 제안은 고객이 "제안대로 바꾸기"를 눌러야 저장하고, 해석을 요청한 뒤 고객이 고친 칸의 제안은 보여 주지 않는다.
  * 버튼은 쓴 글을 보내는 자리(입력 칸 오른쪽 아래)에 두고, 보낼 글이 있을 때만 켠다.
- * 결과를 받으면 요청 글은 한 줄로 접어 입력 칸을 하나만 보이게 한다. 문장은 낱말 단위로, 문장마다 줄을 바꾼다
+ * 결과를 받으면 요청 글은 한 줄로 접어 입력 칸을 하나만 보이게 한다. 안내 · 오류는 문장마다 줄을 바꾼다(Sentences)
  */
 export function AiRequest({
   ai,
@@ -61,6 +71,7 @@ export function AiRequest({
   onDueDateChange,
   onSelectItem,
   reviewShown = false,
+  sendDisabled = false,
   disabled = false,
 }: Readonly<AiRequestProps>) {
   const [text, setText] = useState(quote.requestText ?? '');
@@ -72,14 +83,24 @@ export function AiRequest({
   const textRef = useRef<HTMLTextAreaElement>(null);
   const { result } = ai;
   const limitReached = result?.roundLimitReached === true;
+  // 마지막 결과가 제안을 받지 못한 응답(조건 바뀜 · 해석 실패)이면 같은 글로 바로 다시 받을 수 있게 편다.
+  // "다시 제안 받기" · "답 보내기" 어느 쪽으로 받은 결과든 같다
+  const retryable =
+    !limitReached &&
+    (result?.stale === true || result?.manualInputRequired === true);
   const trimmed = text.trim();
-  const canSubmit = trimmed !== '' && trimmed !== sentText && !limitReached;
+  const canSubmit =
+    trimmed !== '' &&
+    (retryable || trimmed !== sentText) &&
+    !limitReached &&
+    !sendDisabled;
   // 회차 한도면 더 보낼 수 없으므로 고치던 중이어도 접는다
-  const collapsed = result !== null && (!editing || limitReached);
+  const collapsed =
+    result !== null && (limitReached || (!editing && !retryable));
 
   const submit = () => {
-    void ai.request(trimmed).then((sent) => {
-      if (!sent) return;
+    void ai.request(trimmed).then((next) => {
+      if (!next || next.stale || next.manualInputRequired) return;
       setSentText(trimmed);
       setEditing(false);
     });
@@ -94,7 +115,7 @@ export function AiRequest({
   };
 
   return (
-    <div className="grid gap-3 rounded-card border border-border bg-card p-4 break-keep wrap-break-word">
+    <div className="grid gap-3 rounded-card border border-border bg-card p-4">
       <Label htmlFor={collapsed ? undefined : textId} className="text-title">
         어떤 아이디어인가요?
       </Label>
@@ -130,7 +151,7 @@ export function AiRequest({
             className="min-h-20"
           />
           <div className="flex justify-end gap-2">
-            {result && (
+            {result && !retryable && (
               <Button
                 variant="quiet"
                 aria-label="요청 글 고치기 취소"
@@ -153,8 +174,9 @@ export function AiRequest({
       )}
 
       {ai.interpreting && (
+        // 읽는 동안 조건 · 파일은 잠근다 (그사이 견적이 바뀌면 결과가 버려지고 회차만 쓰인다)
         <p role="status" className="text-label text-muted-foreground">
-          <Sentences text="AI가 요청 글을 읽고 있어요. 그동안 직접 골라도 돼요" />
+          <Sentences text="AI가 요청 글을 읽고 있어요. 다 읽으면 조건을 고칠 수 있어요." />
         </p>
       )}
       {ai.error && (
@@ -175,26 +197,12 @@ export function AiRequest({
           onDueDateChange={onDueDateChange}
           onSelectItem={onSelectItem}
           reviewShown={reviewShown}
+          sendDisabled={sendDisabled}
           disabled={disabled || ai.interpreting}
         />
       )}
     </div>
   );
-}
-
-/** 문장마다 줄을 바꾼다. 두 문장을 한 줄로 이어 쓰지 않는다 */
-function Sentences({ text }: Readonly<{ text: string }>) {
-  return text.split(/(?<=[.?!])\s+/).map((sentence, index) => (
-    <Fragment key={sentence}>
-      {index > 0 && (
-        <>
-          {' '}
-          <br />
-        </>
-      )}
-      {sentence}
-    </Fragment>
-  ));
 }
 
 /** 파일 이름. 누르면 그 파일을 고른다 */
@@ -226,6 +234,7 @@ function InterpretView({
   onDueDateChange,
   onSelectItem,
   reviewShown,
+  sendDisabled,
   disabled,
 }: Readonly<Required<AiRequestProps>>) {
   // 누른 버튼이 사라지면 키보드 자리를 잃지 않게 옮길 곳
@@ -349,6 +358,7 @@ function InterpretView({
           onPick={pick}
           onAnswer={result.roundLimitReached ? undefined : ai.request}
           onSelectItem={onSelectItem}
+          sendDisabled={sendDisabled}
           disabled={disabled}
         />
       )}
@@ -475,14 +485,17 @@ function Asks({
   onPick,
   onAnswer,
   onSelectItem,
+  sendDisabled,
   disabled,
 }: Readonly<{
   asks: Ask[];
   quote: DraftQuote;
   onPick: (ask: Ask, choice: AskChoice) => void;
   /** 다시 해석. 회차 한도에 닿았으면 없다 */
-  onAnswer?: (text: string) => Promise<boolean>;
+  onAnswer?: (text: string) => Promise<InterpretResult | null>;
   onSelectItem: (itemNo: number) => void;
+  /** 고른 답을 저장하는 중이면 보내지 않는다 (저장과 해석이 겹치면 결과가 버려진다) */
+  sendDisabled: boolean;
   disabled: boolean;
 }>) {
   const [answer, setAnswer] = useState('');
@@ -500,8 +513,8 @@ function Asks({
       return;
     }
     setAnswerError(null);
-    void onAnswer?.(text).then((sent) => {
-      if (sent) setAnswer('');
+    void onAnswer?.(text).then((next) => {
+      if (next) setAnswer('');
     });
   };
 
@@ -581,7 +594,7 @@ function Asks({
           )}
           <Button
             onClick={reask}
-            disabled={disabled || text === ''}
+            disabled={disabled || sendDisabled || text === ''}
             className="justify-self-end"
           >
             답 보내기
