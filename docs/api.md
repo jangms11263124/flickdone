@@ -381,7 +381,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 
 ### `GET /files/{fileId}/analysis` — 분석 상태·결과
 
-분석 작업 상태 + 가장 최근 **계산 가능한 결과**(= 현재 분석기 버전으로 `SUCCEEDED`이면서 수리에 실패하지 않은 결과). 이 `computable`은 측정값을 보여 줄 수 있다는 뜻이고 견적 DFM의 `canCalculate`와는 다르다. 예를 들어 국소 벽 두께 미측정(v2 `NOT_RUN`·`FAILED`)이면 여기서는 `true`이지만 견적은 `ANALYSIS_FAILED`로 검토에 간다. 다시 분석해도 같은 결과라 재분석 대상이 아니다. 계산 가능한 결과가 없으면 가장 최근 성공 결과의 측정값(바운딩박스 등)을 `computable: false`로 함께 준다 → 수리에 실패한 메시도 3D 미리보기에 치수를 보여 준다. 사양서(`SPEC_DOC`)는 `404`.
+분석 작업 상태 + 가장 최근 **계산 가능한 결과**(= 현재 분석기 버전으로 `SUCCEEDED`이면서 수리에 실패하지 않은 결과). 이 `computable`은 측정값을 보여 줄 수 있다는 뜻이고 견적 DFM의 `canCalculate`와는 다르다. 예를 들어 국소 벽 두께(v2)·미세 피처 미측정(`NOT_RUN`·`FAILED`)이면 여기서는 `true`이지만 견적은 `ANALYSIS_FAILED`로 검토에 간다. 다시 분석해도 같은 결과라 재분석 대상이 아니다. 계산 가능한 결과가 없으면 가장 최근 성공 결과의 측정값(바운딩박스 등)을 `computable: false`로 함께 준다 → 수리에 실패한 메시도 3D 미리보기에 치수를 보여 준다. 사양서(`SPEC_DOC`)는 `404`.
 
 ```json
 200 OK
@@ -737,7 +737,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 | 어느 품목의 파일이든 `INVALID`(파싱 실패) 또는 원본 삭제 | `422 FILE_INVALID` / `410 FILE_DELETED` + `details.itemNo`. 검토 큐로 보내지 않음 |
 | 계산 가능한 분석 결과가 없고 작업이 `QUEUED`·`RUNNING`인 품목이 있음 | `409 QUOTE_NOT_READY` + `details.itemNos` ("분석 중") |
 | 모든 품목에 계산 가능한 분석 결과 있음 + 옵션 완비 | 현재 정책으로 품목별 계산·DFM 판정·검토 조건 평가, 합계 계산 → `QUOTED` 또는 `IN_REVIEW` |
-| 계산 가능한 분석 결과 없음 + 작업 `FAILED`(`WORKER_ERROR`·`QUEUE_TIMEOUT`) 또는 수리 실패인 품목 | 그 품목은 계산 없이(`NOT_COMPUTED`) 검토 요청 → `IN_REVIEW`, 사유 `ANALYSIS_FAILED`(수리 실패면 `DFM_FAIL`도) + 품목 번호. 작업 실패면 고객이 먼저 `reanalyze`를 시도할 수도 있음 |
+| 계산 가능한 분석 결과 없음 + 작업 `FAILED`(`WORKER_ERROR`·`QUEUE_TIMEOUT`), 수리 실패, 또는 작업은 `SUCCEEDED`지만 측정 미완료(국소 벽 두께·미세 피처 미측정 등)인 품목 | 그 품목은 계산 없이(`NOT_COMPUTED`) 검토 요청 → `IN_REVIEW`, 사유 `ANALYSIS_FAILED`(수리 실패면 `DFM_FAIL`도) + 품목 번호. 작업 실패면 고객이 먼저 `reanalyze`를 시도할 수도 있음 |
 | `needs_review = true`이고 재질·수량 미확정 품목 있음 | 옵션 일부가 비어 있어도 검토 요청 → `IN_REVIEW`, 사유 `AI_UNRESOLVED` |
 | `needs_review = true`이고 옵션은 모두 채워짐 (실패 회차 뒤 고객이 직접 입력 등) | 견적은 계산하되 검토 요청 → `IN_REVIEW`, 사유 `AI_UNRESOLVED` |
 | `requestedMaterialText`·`requestedFinishText`가 있는 품목 (마스터에 없는 요청) | 그 품목은 계산 없이 검토 요청 → `IN_REVIEW`, 사유 `UNKNOWN_MATERIAL_OR_FINISH` + 품목 번호 |
@@ -800,7 +800,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 
 **분석 상태에 따른 처리**
 - 분석이 대기·처리 중인 품목이 있는 견적: 미리보기·견적 받기·옵션 변경·검토 조정 모두 `409 QUOTE_NOT_READY` (`details.itemNos`)
-- 분석이 끝났는데 계산 가능한 결과가 없는 품목(작업 실패·기한 초과·수리 실패): 미리보기는 그 품목을 계산하지 않고 `calcStatus: NOT_COMPUTED`, 견적 전체 `reviewRequired: true` + 안내 문구
+- 분석이 끝났는데 계산 가능한 결과가 없는 품목(작업 실패·기한 초과·수리 실패·측정 미완료): 미리보기는 그 품목을 계산하지 않고 `calcStatus: NOT_COMPUTED`, 견적 전체 `reviewRequired: true` + 안내 문구
 - 파일이 `INVALID`면 미리보기도 `422 FILE_INVALID`
 
 **만료 확인**
@@ -857,8 +857,8 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 - **요청 원문**: 옵션을 정한 품목은 요청 원문(`requestedMaterialText`·`requestedFinishText`)을 지운다(새 리비전에 복사하지 않음). 원문이 남은 품목을 `options` 없이 두면 `400` (`details.itemNo`)
 - **작업용 품목**: `options`를 준 품목은 작업용 품목(`quote_items`)도 그 옵션으로 바꾼다 → 고객의 다음 미리보기·옵션 변경이 조정된 옵션에서 시작한다
 - **분석 중**: 계산 가능한 결과 없이 분석이 대기·처리 중인 품목이 있으면 `409 QUOTE_NOT_READY` (`details.itemNos`, 미리보기와 같음)
-- **INCH 파일**: 파일 단위가 `INCH`인데 출력 파일을 정하는 결과(이 경우 그 파일의 가장 최근 `SUCCEEDED`, 수리 실패)가 없거나 mm 출력용 파일이 없으면 조정할 수 없다 → `409 UNIT_CONVERSION_REQUIRED` (재분석하거나 반려)
-- **출력 파일 기록**: 모든 리비전 품목에 출력 파일을 정하는 분석 결과를 기록한다. 계산 가능한 결과가 있으면 계산에 쓴 결과와 같은 것, 없을 때만 가장 최근 `SUCCEEDED`(수리 실패) → 계산한 형상과 출력 형상이 같고, 계산은 못 했어도 MES에는 mm 파일이 나간다
+- **INCH 파일**: 파일 단위가 `INCH`인데 출력 파일을 정하는 결과(이 경우 그 파일의 현재 버전 가장 최근 `SUCCEEDED`: 수리 실패·측정 미완료)가 없거나 mm 출력용 파일이 없으면 조정할 수 없다 → `409 UNIT_CONVERSION_REQUIRED` (재분석하거나 반려)
+- **출력 파일 기록**: 모든 리비전 품목에 출력 파일을 정하는 분석 결과를 기록한다. 계산 가능한 결과가 있으면 계산에 쓴 결과와 같은 것, 없을 때만 현재 버전 가장 최근 `SUCCEEDED`(수리 실패, 국소 벽 두께·미세 피처 미측정) → 계산한 형상과 출력 형상이 같고, 계산은 못 했어도 MES에는 그 결과의 mm 출력용 파일(INCH 변환·수리본)이 나간다
 - **`MANUAL` 단가**: 최종 개당 단가(수량 할인 1.0). `lineTotal = unitPrice × quantity + lineFixedCost` (`lineFixedCost` = 정책의 품목당 후공정비). 고객 응답에서는 원가·마진 내역만 빼고 `unitPrice`·`lineFixedCost`·`lineTotal`은 보여 준다. 견적서 합계·부가세는 품목 합계로 다시 계산한다
 
 **판정 순서**: 검토 건 `404` → 처리됨 `409 REVIEW_ALREADY_RESOLVED` → 품목 번호·요청 원문 `400` → 파일(삭제 `410` → `INVALID` `422`) → 분석 중 `409 QUOTE_NOT_READY` → 옵션 `400` → 품목별 수동 입력 `400` → INCH `409 UNIT_CONVERSION_REQUIRED`
@@ -1443,8 +1443,8 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 | --- | --- | --- | --- | --- | --- |
 | `MEASURED` | 유한한 양수 mm | 필수 | null | null | 기존 0.3mm 기본 정책과 비교 |
 | `NONE_DETECTED` | null | 필수 | null | 아래 근거 필수 | 검증 성공 시 MIN_FEATURE만 PASS |
-| `FAILED` | null | 식별자 또는 null | 필수 | null | 미완료·자동 견적 금지 |
-| `NOT_RUN` | null | 식별자 또는 null | 필수 | null | 미완료·자동 견적 금지 |
+| `FAILED` | null | 식별자 또는 null | 필수 | null | 워커는 `SUCCEEDED`로 저장(재시도 안 함). 미완료·자동 견적 금지 |
+| `NOT_RUN` | null | 식별자 또는 null | 필수 | null | 워커는 `SUCCEEDED`로 저장(재시도 안 함). 미완료·자동 견적 금지 |
 
 - `method`·`profileId`는 공백을 정리한 1~128자 식별자다. `reasonCode`는 대문자로 시작하는 대문자·숫자·밑줄 1~64자로 제한하고 줄바꿈·오류 원문을 허용하지 않는다.
 - 부재 `evidence`의 정확한 키는 `{ profileId, inspectionCompleted, scopeSupported, detectedCount }`다. 완료·지원 여부가 모두 true이고 검출 개수가 정수 0이어야 한다.
@@ -1455,7 +1455,7 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 - 내부 판정 결과의 `measurementIssues`는 `{ field: 'minFeatureMm' | 'wallLocalMinMm', code, reasonCode }[]`다 (`wallLocalMinMm`은 아래 v2). 코드: `INVALID_STATUS_JSON`, `INVALID_MEASURED_VALUE`, `STATE_VALUE_CONFLICT`, `MEASUREMENT_FAILED`, `MEASUREMENT_NOT_RUN`, `ABSENCE_EVIDENCE_INCOMPLETE`, `UNAPPROVED_ABSENCE_PROFILE`. 검증 실패는 500 예외로 전파하지 않고 미완료 근거로 반환한다. 원본 근거는 DB 행에 보존한다.
 - `evaluateDfm(policy, input, options?)`, `evaluateMeshAnalysis(policy, item, row, options?)`의 `options.verifiedFeatureProfiles`는 BE가 제공한다. 실제 승인 프로파일은 아직 없으며 시험용 프로파일을 운영에 등록하지 않는다.
 - 견적 소비 경계는 DFM-06으로 확정했다. 156은 가장 최근의 **완전한 기존 결과**를 선택하며, 새 부분 결과를 계산·임베딩에 사용하지 않는다. 완전한 결과가 없으면 분석 중에는 대기하고, 최종 종료 후 `finalize`에서 `IN_REVIEW`·검토 건·사유·대상 품목을 원자적으로 저장한다. 완료 후처리·자동 호출은 112·155에서 별도 검증한다. 정의서 7·11장의 실패 검토 요구는 유지한다.
-- **워커 성공 저장 경계(2026-10-27 BE 담당 결정)**: 신규 워커는 완전한 최종 측정 결과와 명시적인 수리 실패 근거만 `SUCCEEDED`로 저장한다. 기본 측정만 완료된 결과·필수 측정 실패/미실행/누락은 부분 성공으로 저장하지 않고 재시도하며, 첫 실행 포함 총 3회 소진 시 `FAILED/WORKER_ERROR`로 종료한다. 0·false·부재로 대신하지 않는다. 기존 부분 행은 수정하지 않고 DFM-06의 선택 규칙을 유지한다. `NONE_DETECTED`의 근거 저장과 BE 승인 프로파일에 따른 PASS 여부는 분리한다. 예외: v2 국소 벽 두께의 `NOT_RUN`·`FAILED`는 아래와 같이 `SUCCEEDED`로 저장한다.
+- **워커 성공 저장 경계(2026-10-27 BE 담당 결정)**: 신규 워커는 완전한 최종 측정 결과와 명시적인 수리 실패 근거만 `SUCCEEDED`로 저장한다. 기본 측정만 완료된 결과·필수 측정 실패/미실행/누락은 부분 성공으로 저장하지 않고 재시도하며, 첫 실행 포함 총 3회 소진 시 `FAILED/WORKER_ERROR`로 종료한다. 0·false·부재로 대신하지 않는다. 기존 부분 행은 수정하지 않고 DFM-06의 선택 규칙을 유지한다. `NONE_DETECTED`의 근거 저장과 BE 승인 프로파일에 따른 PASS 여부는 분리한다. 예외: 미세 피처 `minFeatureMm`과 v2 국소 벽 두께의 `NOT_RUN`·`FAILED`는 형식이 맞으면 재시도 없이 `SUCCEEDED`로 저장한다 (재시도해도 같은 결과이고 다른 측정값·RAG 특징값을 버리게 되므로. S15P31D110-219, MR !121 110 BE 협의안 6번). 판정은 위 표대로 미완료 → `ANALYSIS_FAILED` 검토이고, 분석 조회 `computable`은 true다. 형식 오류(`INVALID_MEASUREMENT_STATUS`)·프로세스 예외·외부 기한 초과는 재시도한다. 112는 110 결과의 최상위 `quoteReady: false`·관측 JSON을 옮기지 않고 `minFeatureMm` 상태 객체만 넣는다.
 
 **DFM 측정 상태 v2 — 국소 벽 두께 (S15P31D110-208, 2026-10-30)**
 

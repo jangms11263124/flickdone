@@ -1,7 +1,8 @@
-"""Current BE gate until its agreed incomplete-feature acceptance is deployed.
+"""Real worker contract for 110 feature results (MR !121 agreement, S15P31D110-219).
 
-MR !121 accepts changing this gate in BE first. These tests describe the current
-consumer, not the desired post-deployment contract; update them with that BE change.
+A well-formed unfinished feature status is stored without retry and BE judges it as
+incomplete. Copying an observed number or the module's top-level quoteReady=false
+into the worker result is still rejected.
 """
 
 import importlib
@@ -32,21 +33,27 @@ _spec.loader.exec_module(_fixtures)
 
 
 class FeatureWorkerContractTests(unittest.TestCase):
-    def test_partial_positive_and_absence_candidate_are_not_complete_worker_results(
-        self,
-    ):
-        validate_measurements(_fixtures.measurement())
+    def test_partial_positive_and_absence_candidate_are_stored_without_retry(self):
         for mesh in (compound_prisms(), trimesh.creation.box()):
             feature = inspect_feature_geometry(mesh, "MM")
-            # Fill other fields with an accepted BE fixture so the feature state is
-            # what prevents success, rather than the absence of unrelated fields.
+            # Only the status object goes into the integrated result; other fields
+            # come from an accepted BE fixture.
             value = _fixtures.measurement() | {
                 "minFeatureMm": feature["minFeatureMm"],
                 "measurementStatus": feature["measurementStatus"],
             }
-            with self.assertRaises(WorkerError) as failure:
-                validate_measurements(value)
-            self.assertEqual(failure.exception.code, "INCOMPLETE_MEASUREMENTS")
+            self.assertIs(validate_measurements(value), value)
+
+    def test_copying_module_quote_ready_is_rejected(self):
+        feature = inspect_feature_geometry(compound_prisms(), "MM")
+        value = _fixtures.measurement() | {
+            "minFeatureMm": feature["minFeatureMm"],
+            "measurementStatus": feature["measurementStatus"],
+            "quoteReady": feature["quoteReady"],
+        }
+        with self.assertRaises(WorkerError) as failure:
+            validate_measurements(value)
+        self.assertEqual(failure.exception.code, "INCOMPLETE_MEASUREMENTS")
 
     def test_copying_observed_number_into_unfinished_feature_is_rejected(self):
         feature = inspect_feature_geometry(compound_prisms(), "MM")
