@@ -1,0 +1,102 @@
+{
+  "suite": "110-review-followup-20261102",
+  "branch": "feature/110-fine-feature-measurement",
+  "baseRevision": "59232a5b696b259693bdb5c21dd1bba445dabc37",
+  "workingTreeUncommitted": true,
+  "analyzerVersion": "feature-0.2.2",
+  "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+  "measurementDefinition": "CONVEX_MIN_CALIPER_WIDTH",
+  "runtime": {
+    "python": "3.12",
+    "image": "orinu-spatial-worker-check:170",
+    "cpuLimit": 2,
+    "memoryLimitGiB": 5,
+    "networkDuringTests": false,
+    "dependencies": "existing pinned inspection image plus backend/worker/requirements.txt installed in ignored isolated target"
+  },
+  "fullTests": {
+    "executed": 298,
+    "failed": 0,
+    "errors": 0,
+    "skipped": 0,
+    "successful": true,
+    "elapsedSeconds": 129.40030576500004,
+    "sourceSha256": {
+      "mesh_measurement/feature_absence.py": "8ebbdbbf0680f4559613f2b7186f094065d0b1469948851358fa771e1d7350be",
+      "mesh_measurement/feature_analysis.py": "a0a3e6d978a43565536c2f04201de0d8e029c301988370886feff74dc0e5bfe5",
+      "mesh_measurement/feature_attachment.py": "dd01bfd663b480832dc0bde9d98bd94d447b24864ac212ccebd0a21acf599e69",
+      "mesh_measurement/feature_boundaries.py": "cf4b184d6177db0c27683152fd547132852359e7bfb072b3c10dfdbda299e84c",
+      "mesh_measurement/feature_caps.py": "88f0906ea86c4f0f1cdfe96eeeac5b1d1838bd6d2fb56433e4a98f07650007c6",
+      "mesh_measurement/feature_cli.py": "dcdaeeff495092d0e45743455e20f6c74d7e7ab72471fd22a34e40c47ccba22f",
+      "mesh_measurement/feature_polygon.py": "5b113f8f55d69ce9351c8260e6e211f288ff9cf191722f8ab786caa83e7a4672",
+      "mesh_measurement/feature_settings.py": "b251e2caa22eda98d06d8bd9b4660b2d479d2016de3afccde58cf6ec44fb826c"
+    }
+  },
+  "developOverlay": {
+    "revision": "1f406a08ba7e634c443307086b60c929a8790f67",
+    "method": "git archive plus only 110 AI changes, actual branches unchanged",
+    "featureTests": {
+      "tests": 47,
+      "failures": 0,
+      "errors": 0,
+      "success": true
+    }
+  },
+  "inverseRegression": {
+    "oldCodeFailedNewRegression": true,
+    "failedSubtests": 2,
+    "errors": 0,
+    "productionSourceModified": false
+  },
+  "official": {
+    "planned": 100,
+    "executed": 100,
+    "completion": "COMPLETE",
+    "observationStates": {
+      "OBSERVED": 74,
+      "NOT_RUN": 22,
+      "FAILED": 4
+    },
+    "measurementStates": {
+      "NOT_RUN": 96,
+      "FAILED": 4
+    },
+    "absenceCandidates": 13,
+    "sourcesPreserved": 100,
+    "elapsedSeconds": 38.481377146,
+    "timingIsNotEndToEndPerformanceBenchmark": true,
+    "referenceDifferenceIsNotAccuracy": true
+  },
+  "historicalJsonFilesPreserved": [
+    "docs/ai/110-extra-verification.json",
+    "docs/ai/110-feature-adversarial-validation.json",
+    "docs/ai/110-feature-observations-official.json",
+    "docs/ai/110-feature-official-v021.json",
+    "docs/ai/110-feature-profile-official-v2.json",
+    "docs/ai/110-feature-profile-validation-v2.json",
+    "docs/ai/110-feature-validation.json"
+  ],
+  "checks": {
+    "ruffCheck": "PASS",
+    "ruffFormat": "PASS",
+    "prettier": "PASS",
+    "gitDiffCheck": "PASS"
+  },
+  "sonar": {
+    "mcpAttemptedBeforeAndAfter": true,
+    "result": "SERVER_HTTP_502_API_FEATURES_LIST",
+    "currentBranchAnalysisVerified": false,
+    "qualityGateVerified": false
+  },
+  "integration": {
+    "beChanged": false,
+    "databaseChanged": false,
+    "newWorkerContractDeployed": false,
+    "newMeasuredOrNoneDetectedEmitted": false,
+    "minFeatureObjectOnlyInV2": "AGREED_112_PENDING",
+    "profileApproval": "PRINCIPLE_AGREED_NOT_REGISTERED",
+    "faceLimit": 20000,
+    "faceLimitExpansion": "PLAN_WITH_SCOPE_AND_RESOURCE_VALIDATION"
+  },
+  "officialReportSha256": "7c8d76c5fde31551418a50a360f43abd627feb4e76a001a8749a0c48c1064ee8"
+}

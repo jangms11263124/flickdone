@@ -50,6 +50,7 @@ function initialQuote(): DraftQuote {
         layerHeightMm: null,
       },
     })),
+    interpretation: null,
   };
 }
 
