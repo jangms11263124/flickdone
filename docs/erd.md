@@ -415,7 +415,7 @@ RAG 보정의 비교 대상.
 
 **계산 가능한 분석 결과**
 - = 그 파일의 `SUCCEEDED` 작업에 연결되어 단위·분석기·분석 키가 일치하며, BE DFM 소비 검증에서 `canCalculate=true`인 결과. `repair_status=FAILED`·필수 측정 누락·상태 모순은 제외한다 (DFM-06, S15P31D110-156)
-- 파일 분석 화면의 `computable`은 측정값을 보여 줄 수 있는지(현재 버전·수리 성공)만 본다. DFM `canCalculate`와 다르다. 국소 벽 두께 미측정 결과는 화면에서 `computable`이지만 견적은 검토로 간다
+- 파일 분석 화면의 `computable`은 측정값을 보여 줄 수 있는지(현재 버전·수리 성공)만 본다. DFM `canCalculate`와 다르다. 국소 벽 두께·미세 피처 미측정 결과는 화면에서 `computable`이지만 견적은 검토로 간다
 - 분석기 버전은 BE의 현재 요청 버전(`ANALYZER_VERSION`)과 같아야 한다. 측정 상태 v2 전환처럼 버전이 바뀌면 옛 결과는 완전해도 쓰지 않고 재분석한다 (3.12). 옛 v1 결과가 국소 벽 두께 없이 P01만으로 얇은 벽을 통과시키지 않게 한다 (S15P31D110-208)
 - 수리에 실패한 메시(세 조건 중 하나라도 남음)는 부피가 정해지지 않아 계산하지 않는다 → `MESH_ERROR = FAIL`로 검토 큐 (`calc_status = NOT_COMPUTED`)
 
@@ -941,7 +941,7 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 - 수동 단가로 확정된 견적을 재분석하는 중이어도 같다
 - 화면은 그 품목의 분석 진행을 표시한다
 
-**분석이 끝났는데 계산 가능한 결과가 없는 품목** (작업 실패·기한 초과·수리 실패)
+**분석이 끝났는데 계산 가능한 결과가 없는 품목** (작업 실패·기한 초과·수리 실패·측정 미완료)
 - 미리보기는 그 품목을 계산하지 않고 `calcStatus = NOT_COMPUTED`, 견적 전체 `reviewRequired = true`를 반환한다
 - 이런 품목이 있는 상태에서 옵션을 바꾸면 새 리비전은 `IN_REVIEW` (사유 `ANALYSIS_FAILED` + `itemNo`)
 - 판단 기준은 `calc_status`가 아니라 계산 가능한 결과가 있는지다
@@ -1041,7 +1041,7 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 | `RAG_UNAVAILABLE` | 품목 | 대상 메시의 임베딩 생성 실패, 또는 같은 재질 이력이 있는데 활성 버전 이력 임베딩이 없어 보정 불가 |
 | `KEYWORD` | 견적서 | 주의 키워드(의료·식품·인증 등). 견적 받기 때 요청 글·사양서 해석 결과를 검사. 사양서가 붙었는데 해석 결과가 없으면 사양서 미확인으로 포함 |
 | `PROHIBITED_KEYWORD` | 견적서 | 금지 키워드(총기·무기 등) → 운영자가 반려 |
-| `ANALYSIS_FAILED` | 품목 | 계산 가능한 형상 분석 결과 없음 (작업 실패·기한 초과·수리 실패·국소 벽 두께 미측정) |
+| `ANALYSIS_FAILED` | 품목 | 계산 가능한 형상 분석 결과 없음 (작업 실패·기한 초과·수리 실패·국소 벽 두께·미세 피처 미측정) |
 | `MIN_WALL_UNCERTAIN` | 품목 | 벽 두께 제외 관측 때문에 `MIN_WALL` 판정이 좋아짐 (4.12 벽 두께). 가격은 계산한다 |
 | `MANUAL_PRICE_CHANGE` | 견적서 | 운영자 수동 단가 견적의 옵션 변경 |
 
