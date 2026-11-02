@@ -1,4 +1,4 @@
-# 213 자연어 3D 생성·편집 연동 계약 (v0.3.1 초안)
+# 213 자연어 3D 생성·편집 연동 계약 (v0.3.2 초안)
 
 이 문서는 Jira S15P31D110-213의 산출물이다. 자연어 3D 생성·편집 기능에서 NestJS, AI 서버(FastAPI), GPU 워커가 주고받는 값과 책임을 정한다. 백엔드·프론트·인프라 담당이 검토한 뒤 v1로 확정한다.
 
@@ -360,13 +360,12 @@ GPU 서버는 NAT 뒤에 있어 들어오는 연결이 안 된다(1.1). 그래�
 - `concept.png`: 생성·형태 편집에서 만든 2D 그림(`gpuOutput`). 정밀 편집에는 없다.
 - `mesh`는 AI 서버 측정값이다. 견적은 등록 후 NestJS의 기존 분석 결과를 쓴다.
 - `dfmPreview`는 서비스 DFM과 같은 규칙 코드·기준(`pricing_policy` `dfm_rules`)으로 미리 판정한 값이다. **판정 값 목록은 서비스 DFM과 다르다.**
-  - 규칙별 `checks[].verdict`: `PASS`·`WARN`·`FAIL`·`UNMEASURED`. `UNMEASURED`는 측정을 끝내지 못한 규칙이다(예: 국소 벽 측정 미완료, 측정 모듈이 없는 규칙). 서비스 `dfm_verdict` enum(`PASS`·`WARN`·`FAIL`)에는 없으므로 FE·BE는 서비스 DFM 타입을 그대로 쓰지 않는다.
+  - 규칙별 `checks[].verdict`: `PASS`·`WARN`·`FAIL`·`UNMEASURED`. `UNMEASURED`는 측정을 끝내지 못한 규칙이다(예: 국소 벽 측정 미완료, 미세 피처 전체 최소값 미확정). `unmeasured`에 모으고 `note`에 이유를 적는다. 서비스 `dfm_verdict` enum(`PASS`·`WARN`·`FAIL`)에는 없으므로 FE·BE는 서비스 DFM 타입을 그대로 쓰지 않는다.
   - 전체 `verdict`: `PASS`·`WARN`·`FAIL`만 나온다. **측정한 규칙만으로** 가장 나쁜 값(`PASS` < `WARN` < `FAIL`)을 고르고, `UNMEASURED` 규칙은 순위에 넣지 않고 `unmeasured` 목록에 따로 둔다. 측정하지 못한 것을 PASS로 추정하지 않기 위해서다.
   - 화면 문구: 규칙별 `UNMEASURED`는 "확인하지 못함", `unmeasured`가 있으면 "일부 항목은 견적 단계에서 다시 확인해요".
   - `autoFixed: true`는 AI 서버가 고친 항목이다.
   - 최종 판정은 등록 후 NestJS DFM이 한다. 화면은 이 값으로 출력 가능 여부를 미리 보여 줄 수 있다.
   - `FAIL`인 결과는 만들지 않는다. 고칠 수 없으면 작업이 실패한다.
-  - `UNMEASURED`는 측정이 끝나지 않은 규칙이다. `unmeasured`에 모으고 `note`에 이유를 적는다. 전체 `verdict`는 측정한 규칙만으로 정하며 미측정을 PASS로 추정하지 않는다.
   - `MIN_FEATURE`는 서비스와 같은 미세 피처 측정(110, `AI/mesh_measurement` `feature_analysis`)의 `measurementStatus.minFeatureMm`을 NestJS(`min-feature-measurement.ts`)처럼 읽는다. `MEASURED`일 때만 `min_feature_warn_mm`(0.3mm) 미만을 WARN으로 판정하고, `NOT_RUN`·`FAILED`·부재 후보(`NONE_DETECTED`, 승인은 NestJS)는 `UNMEASURED`다. 현재 110(`feature-0.2.2`)은 전체 최소값을 확정하지 않으므로 일부 관측에서 얇은 핀이 보여도 `UNMEASURED`다. CPU 단계는 미세 피처를 고치지 않아 `autoFixed`는 항상 `false`다.
 
 | 경고 코드 | 뜻 |
@@ -464,5 +463,6 @@ GPU 서버는 NAT 뒤에 있어 들어오는 연결이 안 된다(1.1). 그래�
 | 버전 | 날짜 | 내용 |
 | --- | --- | --- |
 | v0.2 | 2026-10-31 | 첫 초안 |
+| v0.3.2 | 2026-11-02 | MR !136: `MIN_FEATURE`를 110 미세 피처 측정 상태로 판정(`MEASURED`일 때만 0.3mm 미만 WARN, `NOT_RUN`·`FAILED`·`NONE_DETECTED`는 `UNMEASURED`, NestJS와 같은 보류 규칙). `UNMEASURED` 예시를 "미세 피처 전체 최소값 미확정"으로 |
 | v0.3.1 | 2026-11-02 | MR !134 리뷰 반영: CPU `attemptId`는 FastAPI가 DB 점유 때 발급하고 메시지에 싣지 않음, 감시기 되돌림과 outbox 재발행을 한 문장으로(P2). `complete`는 파일 키를 받지 않고 NestJS가 정한 키를 HEAD로 확인(P3). `dfmPreview` 판정 값 목록·전체 판정 순위·화면 문구(P3). GPU 대기열 상한 10건과 `TIMEOUT` 자동 재접수 없음(P3). 되돌림 여유 15초와 워커 monotonic 기한(P4). `transfer-urls` 크기, 단계 `RENDERING_SOURCE`·`BAKING`, 응답 필드를 174 2차 구현과 맞춤 |
 | v0.3 | 2026-11-02 | GPU 서버 NAT 확인과 연결 원리(1.1). NestJS 경로 확인(C1). GPU 내부 API 요청·응답, `attemptId` 검사, 하트비트·점유 기한 값, 하트비트 스레드(6.1). 장애·재시도 표(6.3). 저장 키에 `attemptId`. 화면 갱신을 SSE로 바꾸고 고정 폴링 제거(8.1). `raw.glb` 제외. `preview.glb`는 회색, 색 있는 미리보기는 `baked.glb`. `active` 조회 API. 작업 제한 10분 → 접수 후 30분(174 1차 구현과 맞춤). 7.1 예시의 MIN_FEATURE를 `UNMEASURED`로(212 구현과 맞춤). C3 제안, C8 IP 허용 목록, C11 추가 |

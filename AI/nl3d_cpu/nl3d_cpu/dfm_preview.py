@@ -71,7 +71,8 @@ def _feature_check(feature, rules):
     """MIN_FEATURE read like the service (backend min-feature-measurement.ts, evaluate-dfm.ts).
 
     Only a MEASURED value is judged (WARN below min_feature_warn_mm). NOT_RUN and FAILED stay
-    unmeasured; so does NONE_DETECTED, whose absence profile only the service can approve.
+    unmeasured; so does NONE_DETECTED, whose absence profile only the service can approve. Like
+    the service, absence evidence that is incomplete is told apart from an unapproved profile.
     """
     status = feature["measurementStatus"]["minFeatureMm"]
     state, value = status["state"], feature.get("minFeatureMm")
@@ -84,7 +85,15 @@ def _feature_check(feature, rules):
     elif value is not None:
         reason = "STATE_VALUE_CONFLICT"
     elif state == "NONE_DETECTED":
-        reason = "UNAPPROVED_ABSENCE_PROFILE"
+        evidence = status.get("evidence") or {}
+        complete = (
+            evidence.get("inspectionCompleted") is True
+            and evidence.get("scopeSupported") is True
+            and evidence.get("detectedCount") == 0
+        )
+        reason = (
+            "UNAPPROVED_ABSENCE_PROFILE" if complete else "ABSENCE_EVIDENCE_INCOMPLETE"
+        )
     else:
         reason = f"{state}: {status['reasonCode']}"
     return {

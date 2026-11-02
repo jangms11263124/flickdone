@@ -27,13 +27,25 @@ def inspection(x=20.0, y=20.0, z=10.0):
 CAVITY = {"hasEnclosedCavity": False}
 
 
-def feature(state="NOT_RUN", value=None, reason="NO_SUPPORTED_FEATURE_OBSERVATION"):
+def feature(
+    state="NOT_RUN",
+    value=None,
+    reason="NO_SUPPORTED_FEATURE_OBSERVATION",
+    evidence=None,
+):
     """The parts of a mesh_measurement feature result the service reads."""
+    status = {"state": state, "reasonCode": reason, "evidence": evidence}
+    return {"minFeatureMm": value, "measurementStatus": {"minFeatureMm": status}}
+
+
+def absence(**changes):
+    """Absence evidence as mesh_measurement feature_absence writes it."""
     return {
-        "minFeatureMm": value,
-        "measurementStatus": {
-            "minFeatureMm": {"state": state, "reasonCode": reason},
-        },
+        "profileId": "test-profile",
+        "inspectionCompleted": True,
+        "scopeSupported": True,
+        "detectedCount": 0,
+        **changes,
     }
 
 
@@ -100,7 +112,12 @@ class DfmPreviewTests(unittest.TestCase):
             "FAILED: FEATURE_INVALID_MESH": feature(
                 "FAILED", reason="FEATURE_INVALID_MESH"
             ),
-            "UNAPPROVED_ABSENCE_PROFILE": feature("NONE_DETECTED", reason=None),
+            "UNAPPROVED_ABSENCE_PROFILE": feature(
+                "NONE_DETECTED", reason=None, evidence=absence()
+            ),
+            "ABSENCE_EVIDENCE_INCOMPLETE": feature(
+                "NONE_DETECTED", reason=None, evidence=absence(detectedCount=1)
+            ),
             "INVALID_MEASURED_VALUE": feature("MEASURED", 0, None),
             "STATE_VALUE_CONFLICT": feature(value=0.25, reason="PARTIAL_FEATURE_SCOPE"),
         }

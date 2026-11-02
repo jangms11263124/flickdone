@@ -8,7 +8,7 @@
 | --- | --- |
 | 한 번 실행하는 CPU 단계 `run_stage`: 계획 재검증 → 출력용 정리 → 정밀 연산 → DFM 미리 판정 → 필요하면 한 번 더 수리 | Pub/Sub 소비·`model_jobs` 점유·재시도·Object Storage 업로드. `model_jobs` 테이블이 아직 없어 BE 확정 뒤 같은 이슈에서 연결한다 |
 | 계약 7.1 결과 dict와 7.2 실패 코드 | FastAPI 해석 API(177), GPU 워커(178) |
-| 명령줄 실행(`python -m nl3d_cpu`)과 시험 28개 | 미세 피처(110) 미리 판정 → 110 머지 뒤 반영(아래 "미세 피처 미리 판정") |
+| 명령줄 실행(`python -m nl3d_cpu`)과 시험 33개 | — |
 
 외부 실험 묶음 22~25(SSAFY L40S, 16개 사례)에서 고른 처리를 저장소 코드로 옮겼다. 실험용 코드를 그대로 복사하지 않고 계약 이름·실패 코드·서비스 측정 코드에 맞춰 정리했다.
 
@@ -101,12 +101,13 @@ S15P31D110-110(미세 피처 측정 `feature-0.2.2`)이 develop에 머지되어 
 | `MEASURED`인데 값이 없거나 0 이하 | `INVALID_MEASURED_VALUE`로 보류 | `UNMEASURED` |
 | `NOT_RUN`·`FAILED`인데 값이 있음 | `STATE_VALUE_CONFLICT`로 보류 | `UNMEASURED` |
 | `NOT_RUN`·`FAILED` | `MEASUREMENT_NOT_RUN`·`MEASUREMENT_FAILED`로 보류 | `UNMEASURED`, `note`에 상태와 `reasonCode` |
-| `NONE_DETECTED`(부재 근거) | 승인 목록(`verifiedFeatureProfiles`)과 맞으면 PASS | `UNMEASURED`(`UNAPPROVED_ABSENCE_PROFILE`). 승인은 NestJS만 한다 |
+| `NONE_DETECTED`, 부재 근거 미비(검사 미완료·범위 밖·관측 있음) | `ABSENCE_EVIDENCE_INCOMPLETE`로 보류 | `UNMEASURED`(`ABSENCE_EVIDENCE_INCOMPLETE`) |
+| `NONE_DETECTED`, 부재 근거 갖춤 | 승인 목록(`verifiedFeatureProfiles`)과 맞으면 PASS | `UNMEASURED`(`UNAPPROVED_ABSENCE_PROFILE`). 승인은 NestJS만 한다 |
 
 - 현재 110은 전체 최소값을 확정하지 않아 `NOT_RUN`(관측 있음 `PARTIAL_FEATURE_SCOPE`, 관측 없음 `NO_SUPPORTED_FEATURE_OBSERVATION`, 2만 면 초과 `FEATURE_TRIANGLE_LIMIT_EXCEEDED`)이나 `FAILED`(`FEATURE_INVALID_MESH`)만 낸다. 그래서 지금은 결과가 항상 `UNMEASURED`이고, 110이 `MEASURED`를 내기 시작하면 코드 변경 없이 WARN/PASS가 나온다.
 - 일부 관측 최소값(`minimumObservedFeatureMm`)으로는 판정하지 않는다. 0.25mm 핀이 관측돼도 서비스는 보류하므로 미리 판정이 WARN을 내면 둘이 어긋난다(회귀 시험 `test_a_thin_pin_seen_by_the_partial_measurement_is_not_warned`).
 - CPU 단계는 미세 피처를 고치지 않으므로 `autoFixed`는 계속 `false`다. 결과의 `analyzers`에 `feature` 버전을 남긴다.
-- 시험 3개 추가(모두 31개): MEASURED 경계(0.299 WARN, 0.3 PASS), 보류 5가지, 실제 측정으로 얇은 핀 보류.
+- 시험 3개 추가(모두 33개, !135의 벽 측정 시험 포함): MEASURED 경계(0.299 WARN, 0.3 PASS), 보류 6가지, 실제 측정으로 얇은 핀 보류.
 
 **추가 시간**(로컬 Windows, Python 3.11, Open3D 0.19. 미세 피처 측정만 따로 잰 값과 그것을 포함한 미리 판정 1회)
 
@@ -126,7 +127,7 @@ S15P31D110-110(미세 피처 측정 `feature-0.2.2`)이 develop에 머지되어 
 
 ## 검증
 
-- 시험 30개(`unittest`): 계획 검증 5, 정밀 연산 7, 출력용 정리 7(서비스 벽 측정과 일치 포함), DFM 판정 2, 단계 전체 9(재수리·벽 WARN 재수리·업로드 편집 거절·길이 0 입력 포함). 작은 격자(64칸)로 빠르게 돈다. ruff check·format 통과.
+- 시험 33개(`unittest`): 계획 검증 5, 정밀 연산 7, 출력용 정리 7(서비스 벽 측정과 일치 포함), DFM 판정 5(미세 피처 3 포함), 단계 전체 9(재수리·벽 WARN 재수리·업로드 편집 거절·길이 0 입력 포함). 작은 격자(64칸)로 빠르게 돈다. ruff check·format 통과.
 - 실제 메시 확인 결과는 아래 표다. 측정 코드는 MR !122(국소 벽)·!123(공동 면 수 상한)을 합친 상태로 돌렸다. 두 MR 전의 develop 측정 코드에서는 곡면 메시의 국소 벽 측정과 2만 면 넘는 공동 검사가 끝나지 않아 MIN_WALL·ENCLOSED_CAVITY가 `UNMEASURED`로 나온다.
 
 **생성 경로**(정규화한 메시를 baked.glb처럼 +Y 위 GLB로 저장 → `GENERATE` 40mm → 키링 고리 + 앞면 가운데 지름 3mm·깊이 2mm 구멍)
