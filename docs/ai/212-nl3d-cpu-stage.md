@@ -8,7 +8,7 @@
 | --- | --- |
 | 한 번 실행하는 CPU 단계 `run_stage`: 계획 재검증 → 출력용 정리 → 정밀 연산 → DFM 미리 판정 → 필요하면 한 번 더 수리 | Pub/Sub 소비·`model_jobs` 점유·재시도·Object Storage 업로드. `model_jobs` 테이블이 아직 없어 BE 확정 뒤 같은 이슈에서 연결한다 |
 | 계약 7.1 결과 dict와 7.2 실패 코드 | FastAPI 해석 API(177), GPU 워커(178) |
-| 명령줄 실행(`python -m nl3d_cpu`)과 시험 28개 | 미세 피처(110) 미리 판정 |
+| 명령줄 실행(`python -m nl3d_cpu`)과 시험 33개 | — |
 
 외부 실험 묶음 22~25(SSAFY L40S, 16개 사례)에서 고른 처리를 저장소 코드로 옮겼다. 실험용 코드를 그대로 복사하지 않고 계약 이름·실패 코드·서비스 측정 코드에 맞춰 정리했다.
 
@@ -24,7 +24,7 @@
                   → marching cubes → 서비스 국소 벽 검사와 같은 점·조건으로 두께 측정 → 얇은 곳 2차 보강(최대 3회, 가장 좋은 결과)
 정밀 연산   RESIZE·HOLE·KEYRING_LOOP(manifold3d). 연산 전후 float32 좌표 정리
 결과 파일   result.stl(바이너리, mm) · preview.glb
-DFM 판정   AI/mesh_measurement 검사·벽 두께·공동 + 가격 정책 dfm_rules
+DFM 판정   AI/mesh_measurement 검사·벽 두께·공동·미세 피처 + 가격 정책 dfm_rules
 재수리      생성 결과를 편집했고 판정이 나쁘면 격자 정리를 한 번 더 하고 다시 판정
            생성 결과의 벽이 여전히 WARN이면 같은 재수리를 하고, 벽이 두꺼워졌을 때만 그 결과를 쓴다
 실패       FAIL 또는 메시 검사 미통과면 결과를 내지 않는다(NOT_REPAIRABLE). 재시도 가능(retryable)은 GPU 결과만:
@@ -91,9 +91,43 @@ L40S에서 생성·형태 편집 6건을 연달아 돌리고, 결과마다 이 �
 | P4 | 문서와 실제가 다름(처리 순서, Sonar CI) | 아래 "계약과 다른 점" 표에 처리 순서를 넣고, Sonar는 분석하지 못한 사실만 적었다 |
 | P5 | 측정하지 않는 MIN_FEATURE에 `autoFixed: true` | 항상 `false` |
 
+## 미세 피처 미리 판정 (110 머지 뒤, 2026-11-02)
+
+S15P31D110-110(미세 피처 측정 `feature-0.2.2`)이 develop에 머지되어 `dfm_preview.preview`가 `mesh_measurement.feature_analysis.inspect_feature_file`도 부른다. 판정은 NestJS(`min-feature-measurement.ts` `assessMinFeature` → `evaluate-dfm.ts` → `dfm-rules.ts` `checkMinFeature`)와 같게 `measurementStatus.minFeatureMm` 상태로 한다.
+
+| 110 측정 결과 | 서비스 | 미리 판정 `MIN_FEATURE` |
+| --- | --- | --- |
+| `MEASURED`, `minFeatureMm` > 0 | `checkMinFeature`: 0.3mm 미만 WARN, 이상 PASS | 같음. `measured`에 값 |
+| `MEASURED`인데 값이 없거나 0 이하 | `INVALID_MEASURED_VALUE`로 보류 | `UNMEASURED` |
+| `NOT_RUN`·`FAILED`인데 값이 있음 | `STATE_VALUE_CONFLICT`로 보류 | `UNMEASURED` |
+| `NOT_RUN`·`FAILED` | `MEASUREMENT_NOT_RUN`·`MEASUREMENT_FAILED`로 보류 | `UNMEASURED`, `note`에 상태와 `reasonCode` |
+| `NONE_DETECTED`, 부재 근거 미비(검사 미완료·범위 밖·관측 있음) | `ABSENCE_EVIDENCE_INCOMPLETE`로 보류 | `UNMEASURED`(`ABSENCE_EVIDENCE_INCOMPLETE`) |
+| `NONE_DETECTED`, 부재 근거 갖춤 | 승인 목록(`verifiedFeatureProfiles`)과 맞으면 PASS | `UNMEASURED`(`UNAPPROVED_ABSENCE_PROFILE`). 승인은 NestJS만 한다 |
+
+- 현재 110은 전체 최소값을 확정하지 않아 `NOT_RUN`(관측 있음 `PARTIAL_FEATURE_SCOPE`, 관측 없음 `NO_SUPPORTED_FEATURE_OBSERVATION`, 2만 면 초과 `FEATURE_TRIANGLE_LIMIT_EXCEEDED`)이나 `FAILED`(`FEATURE_INVALID_MESH`)만 낸다. 그래서 지금은 결과가 항상 `UNMEASURED`이고, 110이 `MEASURED`를 내기 시작하면 코드 변경 없이 WARN/PASS가 나온다.
+- 일부 관측 최소값(`minimumObservedFeatureMm`)으로는 판정하지 않는다. 0.25mm 핀이 관측돼도 서비스는 보류하므로 미리 판정이 WARN을 내면 둘이 어긋난다(회귀 시험 `test_a_thin_pin_seen_by_the_partial_measurement_is_not_warned`).
+- CPU 단계는 미세 피처를 고치지 않으므로 `autoFixed`는 계속 `false`다. 결과의 `analyzers`에 `feature` 버전을 남긴다.
+- 시험 3개 추가(모두 33개, !135의 벽 측정 시험 포함): MEASURED 경계(0.299 WARN, 0.3 PASS), 보류 6가지, 실제 측정으로 얇은 핀 보류.
+
+**추가 시간**(로컬 Windows, Python 3.11, Open3D 0.19. 미세 피처 측정만 따로 잰 값과 그것을 포함한 미리 판정 1회)
+
+| 메시 | 면 수 | 110 결과 | 미세 피처(초) | 미리 판정 1회(초) |
+| --- | --- | --- | --- | --- |
+| 로봇 | 137,700 | NOT_RUN `FEATURE_TRIANGLE_LIMIT_EXCEEDED` | 0.39 | 17.7 |
+| 용 | 148,700 | 같음 | 0.39 | 18.0 |
+| 합성 지느러미·살 | 117,176 | 같음 | 0.90 | 43.2 |
+| 인형 | 287,252 | 같음 | 0.77 | 35.9 |
+| 라디오 | 299,760 | 같음 | 0.84 | 59.9 |
+| Thingi10K 511803 | 6,764 | NOT_RUN `PARTIAL_FEATURE_SCOPE` | 4.33 | 9.3 |
+| Thingi10K 472147 | 15,444 | NOT_RUN `PARTIAL_FEATURE_SCOPE` | 4.46 | 7.1 |
+| Thingi10K 91353·38111·237182 | 6,630~13,786 | FAILED `FEATURE_INVALID_MESH` | 0.06~0.11 | 0.3~0.8 |
+
+- 생성 결과(보통 10만~30만 면)는 110의 면 수 상한(2만 면)에서 바로 끝나 읽기 시간만 더해진다(1초 미만, 미리 판정의 1~3%). 2만 면 이하의 정상 메시만 실제 관측을 해서 약 4.4초가 더해진다. 110 자체 제한은 30초다.
+- 단계 한 번에 미리 판정을 최대 3회(결과, 재수리 뒤, 원본 비교) 하므로 늘어나는 시간도 최대 3배다.
+
 ## 검증
 
-- 시험 30개(`unittest`): 계획 검증 5, 정밀 연산 7, 출력용 정리 7(서비스 벽 측정과 일치 포함), DFM 판정 2, 단계 전체 9(재수리·벽 WARN 재수리·업로드 편집 거절·길이 0 입력 포함). 작은 격자(64칸)로 빠르게 돈다. ruff check·format 통과.
+- 시험 33개(`unittest`): 계획 검증 5, 정밀 연산 7, 출력용 정리 7(서비스 벽 측정과 일치 포함), DFM 판정 5(미세 피처 3 포함), 단계 전체 9(재수리·벽 WARN 재수리·업로드 편집 거절·길이 0 입력 포함). 작은 격자(64칸)로 빠르게 돈다. ruff check·format 통과.
 - 실제 메시 확인 결과는 아래 표다. 측정 코드는 MR !122(국소 벽)·!123(공동 면 수 상한)을 합친 상태로 돌렸다. 두 MR 전의 develop 측정 코드에서는 곡면 메시의 국소 벽 측정과 2만 면 넘는 공동 검사가 끝나지 않아 MIN_WALL·ENCLOSED_CAVITY가 `UNMEASURED`로 나온다.
 
 **생성 경로**(정규화한 메시를 baked.glb처럼 +Y 위 GLB로 저장 → `GENERATE` 40mm → 키링 고리 + 앞면 가운데 지름 3mm·깊이 2mm 구멍)
@@ -127,7 +161,7 @@ L40S에서 생성·형태 편집 6건을 연달아 돌리고, 결과마다 이 �
 
 | 항목 | 이번 구현 | 이유 |
 | --- | --- | --- |
-| `dfmPreview.checks[].verdict`에 `UNMEASURED` 추가, 전체 판정 옆에 `unmeasured` 목록 | 측정하지 못한 규칙을 PASS로 추정하지 않는다. 전체 `verdict`는 측정한 규칙만으로 정한다 | 미세 피처(110)는 아직 측정 모듈이 없다 |
+| `dfmPreview.checks[].verdict`에 `UNMEASURED` 추가, 전체 판정 옆에 `unmeasured` 목록 | 측정하지 못한 규칙을 PASS로 추정하지 않는다. 전체 `verdict`는 측정한 규칙만으로 정한다 | 서비스도 미측정 규칙은 판정을 보류한다. 미세 피처(110)는 현재 전체 최소값을 확정하지 않아 항상 미측정이다 |
 | `preview.glb`는 결과 형상의 회색 메시 | 텍스처는 GPU 단계의 `baked.glb`에 있다. 두께 보강·고리로 형상이 바뀌어 텍스처를 그대로 옮길 수 없다 | 화면은 "AI가 이해한 모습"은 `baked.glb`·`concept.png`, 출력물은 `preview.glb`로 보여 준다 |
 | SHAPE_EDIT에 원본 배율 `mmPerUnit` 필요 | GPU 워커가 원본 크기를 정규화한 비율을 보고해야 한다(Alchemy3D: 원본 가장 긴 변 mm ÷ 정규화 길이) | 178에서 `complete` 보고 항목에 넣는다 |
 | 자동 축소 | 생성 결과만 원본 방향에 맞춰 줄이고 `SCALED_TO_FIT` 경고를 붙인다. 고객 업로드는 치수를 바꾸지 않는다 | 고객 파일 치수를 줄이는 것은 서비스의 회전 출력 WARN보다 나쁘다 |
