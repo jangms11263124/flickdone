@@ -6,7 +6,7 @@ import {
   CHECK_FAILED,
   type ReviewPreview,
   type ReviewPreviewState,
-} from './use-review-preview';
+} from './use-estimate-preview';
 
 type CheckResult = Awaited<ReturnType<ReviewPreviewState['check']>>;
 

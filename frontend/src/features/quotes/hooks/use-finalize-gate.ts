@@ -5,7 +5,7 @@ import {
   CHECK_FAILED,
   type ReviewPreview,
   type ReviewPreviewState,
-} from './use-review-preview';
+} from './use-estimate-preview';
 
 /**
  * 02 "견적 받기": 이대로 받으면 운영자 확인으로 가는 견적이면 확인 창을 먼저 띄우고, 아니면 바로 받는다.
