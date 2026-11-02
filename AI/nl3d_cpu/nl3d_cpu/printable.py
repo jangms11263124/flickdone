@@ -62,7 +62,8 @@ class PrintableReport:
     thickened_mm3: float = 0.0
     wall_passes: list = field(default_factory=list)
     wall_pass_used: int | None = None
-    repair_pass: dict | None = None  # the stage's second grid pass after precise edits
+    # the stage's second grid pass after precise edits or a thin wall (`kept`: used or not)
+    repair_pass: dict | None = None
     build_volume: str = ""  # PASS·WARN·FAIL as the service judges BUILD_VOLUME
     seconds: dict = field(default_factory=dict)
     warnings: list = field(default_factory=list)
@@ -241,29 +242,26 @@ def thicken(solid, pitch, min_mm):
     return solid | grown, int((grown & ~solid).sum())
 
 
-# Barycentric probe points per face: the centre and one near each corner.
-PROBE_WEIGHTS = np.array(
-    [
-        [1 / 3, 1 / 3, 1 / 3],
-        [2 / 3, 1 / 6, 1 / 6],
-        [1 / 6, 2 / 3, 1 / 6],
-        [1 / 6, 1 / 6, 2 / 3],
-    ]
-)
-
-
 def ray_thickness(mesh):
-    """Wall thickness as the service's wall check sees it: from points on every face, along
-    the inward normal, to the first surface hit (float32 unit-box scene like mesh_measurement).
+    """Wall thickness as the service's local wall check sees it (mesh_measurement local_wall):
+    from its seven probe points on every face, along the inward normal, to the first surface
+    hit (float32 unit-box scene). Only a hit on a wall facing back counts as a wall there, as
+    the service keeps only opposing hits; a ray from near a corner that runs into the
+    neighbouring face of a crease measures no wall. With four probes and every hit counted, a
+    finished wall pass still measured 0.03-0.11 mm thicker than the service (bundle 26: 0.59
+    and 0.596 mm, WARN).
 
-    Returns probe points, inward directions, thickness in mm (inf when nothing is hit) and the
-    area each probe stands for.
+    Returns probe points, inward directions, thickness in mm (inf when nothing is hit), the
+    area each probe stands for and whether the hit faces the probe (an opposing wall).
     """
     import open3d as o3d
+    from mesh_measurement.wall_settings import LOCAL_PROBE_WEIGHTS, WallSettings
 
-    k = len(PROBE_WEIGHTS)
-    points = np.einsum("pi,fij->fpj", PROBE_WEIGHTS, mesh.triangles).reshape(-1, 3)
-    inward = -np.repeat(np.asarray(mesh.face_normals), k, axis=0)
+    weights = np.asarray(LOCAL_PROBE_WEIGHTS, dtype=np.float64)
+    k = len(weights)
+    normals = np.asarray(mesh.face_normals)
+    points = np.einsum("pi,fij->fpj", weights, mesh.triangles).reshape(-1, 3)
+    inward = -np.repeat(normals, k, axis=0)
     area = np.repeat(np.asarray(mesh.area_faces) / k, k)
     centre, scale = mesh.bounds.mean(axis=0), float(mesh.extents.max())
     scene = o3d.t.geometry.RaycastingScene(nthreads=0)
@@ -276,7 +274,14 @@ def ray_thickness(mesh):
     rays = np.hstack([origins, inward.astype(np.float32)])
     hits = scene.cast_rays(o3d.core.Tensor(rays))
     thickness = (hits["t_hit"].numpy().astype(np.float64) + offset) * scale
-    return points, inward, thickness, area
+    hit_ids = hits["primitive_ids"].numpy().astype(np.int64)
+    hit = np.isfinite(thickness) & (hit_ids >= 0) & (hit_ids < len(normals))
+    facing = np.zeros(len(points), dtype=bool)
+    facing[hit] = (
+        np.einsum("ij,ij->i", -inward[hit], normals[hit_ids[hit]])
+        <= WallSettings().local_normal_dot_max
+    )
+    return points, inward, thickness, area, facing
 
 
 def weighted_percentile(values, weights, q):
@@ -291,15 +296,18 @@ def weighted_percentile(values, weights, q):
 
 
 def wall_stats(mesh, target):
-    points, inward, thickness, area = ray_thickness(mesh)
-    thin = thickness < target
+    """P01 over every probe (the service's sampled P01 keeps every hit); the minimum and the
+    thin spots over opposing walls only, like the service's local minimum."""
+    points, inward, thickness, area, facing = ray_thickness(mesh)
+    thin = facing & (thickness < target)
     p01 = weighted_percentile(thickness, area, 1)
+    walls = thickness[facing]
     stats = {
         "p01_mm": None if p01 is None else round(p01, 3),
-        "min_mm": round(float(np.min(thickness)), 3),
+        "min_mm": round(float(np.min(walls)), 3) if len(walls) else None,
         "thin_area_share": round(float(area[thin].sum() / area.sum()), 5),
     }
-    return stats, (points, inward, thickness)
+    return stats, (points[thin], inward[thin], thickness[thin])
 
 
 def reinforce_thin_spots(solid, lo, pitch, probes, target, ball=None):
@@ -401,9 +409,13 @@ def _warn(report, code, message):
 def _wall_passes(report, out, solid, lo, pitch, target, settings):
     """Measure like the service, reinforce what it calls thin, measure again; keep the result
     with the thickest minimum (a re-contour can open a new sliver elsewhere, bundle 25 s05)."""
+
+    def thinnest(stats):
+        return np.inf if stats["min_mm"] is None else stats["min_mm"]
+
     stats, probes = wall_stats(out, target)
     report.wall_passes = [{"pass": 1, **stats}]
-    best = (stats["min_mm"], 1, out, report.contour_step, report.dropped_components)
+    best = (thinnest(stats), 1, out, report.contour_step, report.dropped_components)
     best_share = report.dropped_volume_share
     for attempt in range(2, 2 + settings.extra_wall_passes):
         if stats["thin_area_share"] == 0:
@@ -419,8 +431,8 @@ def _wall_passes(report, out, solid, lo, pitch, target, settings):
         added_mm3 = round(added * pitch**3, 2)
         report.wall_passes.append({"pass": attempt, "added_mm3": added_mm3, **stats})
         report.thickened_mm3 = round(report.thickened_mm3 + added_mm3, 2)
-        if stats["min_mm"] > best[0]:
-            best = (stats["min_mm"], attempt, out, report.contour_step, dropped)
+        if thinnest(stats) > best[0]:
+            best = (thinnest(stats), attempt, out, report.contour_step, dropped)
             best_share = share
     _, report.wall_pass_used, out, report.contour_step, report.dropped_components = best
     report.dropped_volume_share = best_share

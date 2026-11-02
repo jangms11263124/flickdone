@@ -1,5 +1,7 @@
 """Printable cleanup: clean uploads stay as they are, everything else comes out closed and fixed."""
 
+from pathlib import Path
+import tempfile
 import unittest
 
 import numpy as np
@@ -7,6 +9,7 @@ import trimesh
 
 import _paths  # noqa: F401
 from fixtures import FAST, box, box_with_fin, hollow_box, open_box
+from nl3d_cpu.dfm_preview import preview
 from nl3d_cpu.printable import make_printable, wall_stats
 
 
@@ -48,6 +51,25 @@ class PrintableTests(unittest.TestCase):
         self.assertEqual(
             report.wall_passes[report.wall_pass_used - 1]["min_mm"], stats["min_mm"]
         )
+
+    def test_wall_pass_measures_what_the_service_measures(self):
+        # bundle 26: four probes per face and every hit counted read 0.03-0.11 mm thicker
+        # than the service's local wall check, so a "thickened" result still got WARN
+        out, report = make_printable(
+            box_with_fin(0.3),
+            mm_per_unit=1.0,
+            min_wall_mm=0.6,
+            force_remesh=True,
+            settings=FAST,
+        )
+        stats, _ = wall_stats(out, 0.7)
+        with tempfile.TemporaryDirectory() as folder:
+            stl = Path(folder) / "result.stl"
+            out.export(stl)
+            dfm = preview(stl, Path(folder) / "checker", 0.6)
+        wall = next(c for c in dfm["checks"] if c["ruleCode"] == "MIN_WALL")
+        self.assertAlmostEqual(wall["measured"], stats["min_mm"], delta=0.002)
+        self.assertEqual(wall["verdict"], "PASS")
 
     def test_enclosed_cavity_is_filled(self):
         mesh = hollow_box()
