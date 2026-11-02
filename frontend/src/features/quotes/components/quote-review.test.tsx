@@ -21,6 +21,7 @@ const { push } = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: vi.fn(), push }),
   useParams: () => ({ quoteNo: 'Q-1' }),
+  usePathname: () => '/quotes/Q-1',
 }));
 
 /** 검토 중인 견적. 품목 3개 중 reviewItemNos만 검토 대상 */
@@ -197,9 +198,32 @@ describe('QuoteReview', () => {
       expect(push).toHaveBeenCalledWith('/quotes/Q-NEW/edit'),
     );
     expect(calls.map((call) => call.body)).toEqual([
-      expect.objectContaining({}),
+      {
+        items: [1, 2].map((itemNo) =>
+          expect.objectContaining({
+            fileId: `fil_${itemNo}`,
+            materialCode: 'STD_GREY',
+          }),
+        ),
+      },
       { items: [{ fileId: 'fil_1' }, { fileId: 'fil_2' }] },
     ]);
+  });
+
+  it('만드는 동안 화면을 떠났으면 새 견적으로 옮기지 않는다', async () => {
+    let answer: (response: Response) => void = () => {};
+    const calls = fakeBackend({
+      [CREATE]: () => new Promise<Response>((resolve) => (answer = resolve)),
+    });
+    const view = render(<QuoteReview quote={rejectedQuote()} names={null} />);
+
+    fireEvent.click(requoteButton());
+    await waitFor(() => expect(calls).toHaveLength(1));
+    view.unmount();
+    answer(json(201, { quoteNo: 'Q-NEW', status: 'DRAFT' }));
+
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(push).not.toHaveBeenCalled();
   });
 
   it('파일이 지워져 만들 수 없으면 알리고 다시 누를 수 있다', async () => {
@@ -243,6 +267,27 @@ describe('QuoteReview', () => {
     expect(
       [...(shown?.children ?? [])].map((part) => part.textContent),
     ).toEqual([`02 ${name}`.slice(0, -10), '_final.obj']);
+  });
+
+  it('풀어쓴(NFD) 한글 이름도 글자가 깨지지 않게 자른다', () => {
+    const name = '브라켓_최종본_왼쪽_오른쪽_확인용.stl'.normalize('NFD');
+    const long = { ...sheetItem(1), file: { fileId: 'fil_1', name } };
+    render(
+      <QuoteReview
+        quote={quoteSheetFixture({
+          status: 'REJECTED',
+          expiresAt: null,
+          items: [long],
+        })}
+        names={null}
+      />,
+    );
+
+    const full = `01 ${name}`.normalize('NFC');
+    const shown = within(rows()[0]).getByText(full).nextElementSibling;
+    expect(
+      [...(shown?.children ?? [])].map((part) => part.textContent),
+    ).toEqual([[...full].slice(0, -10).join(''), '른쪽_확인용.stl']);
   });
 
   it('품목에 재질 · 수량 조건을 함께 보인다', () => {
@@ -330,6 +375,19 @@ describe('QuoteSheet (05 · 06 단계 표시 · 헤더 메뉴)', () => {
     ).toBeTruthy();
     expect(screen.queryByRole('list', { name: '견적 단계' })).toBeNull();
     // 견적 흐름 밖이라 헤더는 내 주문 · 견적
+    expect(headerSection()).toBe('history');
+  });
+
+  it('불러오지 못해도 상태를 모르니 헤더는 직전 강조를 둔다', async () => {
+    setAccessToken('token');
+    // 내 견적(/quotes)에서 연다
+    renderHook(() => useCurrentNavSection('/quotes'));
+    fakeBackend({
+      'GET /api/v1/quotes/Q-1': () => apiError(500, 'INTERNAL_ERROR'),
+    });
+    render(<QuoteSheet />);
+
+    await screen.findByRole('button', { name: /다시 시도/ });
     expect(headerSection()).toBe('history');
   });
 

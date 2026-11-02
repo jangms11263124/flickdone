@@ -16,9 +16,11 @@ export function ItemTitle({
   item: Pick<QuoteSheetItem, 'itemNo' | 'file'>;
   className?: string;
 }) {
-  const title = itemTitle(item);
-  const head = title.slice(0, -TAIL);
-  const tail = title.slice(-TAIL);
+  // macOS가 보내는 풀어쓴(NFD) 한글 · 이모지가 두 칸에 나뉘어 깨지지 않게 모아 쓴 뒤 글자 단위로 자른다
+  const title = itemTitle(item).normalize('NFC');
+  const chars = Array.from(title);
+  const head = chars.slice(0, -TAIL).join('');
+  const tail = chars.slice(-TAIL).join('');
   return (
     <span className={cn('block min-w-0', className)}>
       <span className="sr-only">{title}</span>

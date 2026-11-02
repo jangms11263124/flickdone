@@ -1,5 +1,6 @@
 'use client';
 
+import { useId } from 'react';
 import Link from 'next/link';
 import { QuoteStatusBadge } from '@/components/status/status-badge';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -111,6 +112,7 @@ function ReviewActions() {
 /** 반려되면 같은 파일로 다시 받는 것을 앞세운다. 휴대폰은 위 두 칸, 아래 한 줄 전체가 주 버튼 */
 function RejectedActions({ quote }: { quote: Quote }) {
   const { requote, requoting, error } = useRequote(quote);
+  const errorId = useId();
   return (
     <div className="grid gap-3">
       <div className={ACTIONS}>
@@ -125,7 +127,7 @@ function RejectedActions({ quote }: { quote: Quote }) {
           onClick={requote}
           loading={requoting}
           loadingText="새 견적 만드는 중"
-          aria-describedby={error ? 'requote-error' : undefined}
+          aria-describedby={error ? errorId : undefined}
           className="col-span-2"
         >
           같은 파일로 다시 받기
@@ -133,7 +135,7 @@ function RejectedActions({ quote }: { quote: Quote }) {
       </div>
       {error && (
         <p
-          id="requote-error"
+          id={errorId}
           role="alert"
           className="text-label text-danger md:text-right"
         >

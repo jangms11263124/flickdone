@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState, useTransition } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { isApiError } from '@/lib/api';
 import type { QuoteSheet } from '../api/quote-sheet-api';
@@ -18,6 +18,14 @@ export function useRequote(quote: QuoteSheet) {
   const [error, setError] = useState<string | null>(null);
   // 같은 틱에 두 번 눌려도 견적은 하나만 (버튼이 잠기기 전)
   const sending = useRef(false);
+  // 만드는 동안 다른 화면으로 떠났으면 새 견적으로 끌고 가지 않는다(만든 견적은 만들던 견적에 남는다)
+  const shown = useRef(true);
+  useEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+    };
+  }, []);
 
   const requote = () => {
     if (sending.current) return;
@@ -27,7 +35,8 @@ export function useRequote(quote: QuoteSheet) {
       try {
         const created = await createWithFallback(quote);
         // 옮겨 가는 동안에도 버튼을 잠가 둔다
-        router.push(`/quotes/${encodeURIComponent(created.quoteNo)}/edit`);
+        if (shown.current)
+          router.push(`/quotes/${encodeURIComponent(created.quoteNo)}/edit`);
       } catch (failure) {
         setError(createQuoteErrorMessage(failure));
         sending.current = false;

@@ -59,7 +59,8 @@ function QuoteSheetLoader({ quoteNo }: { quoteNo: string }) {
   // 불러오는 중에는 어느 쪽인지 몰라 헤더는 직전 강조를 두고 단계 표시도 뺀다. 보였다 사라지지 않게
   const loading = state.status === 'loading';
   const navSection = outOfFlow ? 'history' : 'quote';
-  useHeaderNavSection(loading ? null : navSection);
+  // 불러오지 못해도 상태를 모르니 헤더는 직전 강조 그대로
+  useHeaderNavSection(loading || state.status === 'error' ? null : navSection);
   // 05 견적서는 03 견적 확인. DRAFT는 제작 조건(02)으로 옮기는 중이라 뺀다
   const showSteps = !loading && state.status !== 'draft' && !outOfFlow;
   return (
