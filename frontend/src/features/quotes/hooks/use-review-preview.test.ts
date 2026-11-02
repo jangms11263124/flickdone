@@ -41,6 +41,7 @@ function draft(quantity = 5): DraftQuote {
         layerHeightMm: null,
       },
     })),
+    interpretation: null,
   };
 }
 

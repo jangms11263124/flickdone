@@ -2,6 +2,7 @@ import type { ReactNode, Ref } from 'react';
 import { CircleAlert } from 'lucide-react';
 import { DfmBadge, DfmCheckBadge } from '@/components/status/status-badge';
 import { Money, Quantity } from '@/components/ui/amount';
+import { Sentences } from '@/components/ui/sentences';
 import { cn } from '@/lib/utils';
 import type { CatalogNames, QuoteSheetItem } from '../api/quote-sheet-api';
 import {
@@ -110,8 +111,7 @@ function PriceBreakdown({ item }: { item: QuoteSheetItem }) {
       ) : (
         <p className="flex gap-2 rounded-card border border-border p-4 text-body text-muted-foreground">
           <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-          이 품목은 자동으로 금액을 내지 못했어요. 운영자가 확인한 뒤 금액을
-          알려드려요.
+          <Sentences text="이 품목은 자동으로 금액을 내지 못했어요. 운영자가 확인한 뒤 금액을 알려드려요." />
         </p>
       )}
     </section>
@@ -182,9 +182,13 @@ function DfmChecks({ item }: { item: QuoteSheetItem }) {
       </div>
       {checks.length === 0 ? (
         <p className="text-body text-muted-foreground">
-          {verdict === null
-            ? '자동으로 검사하지 못했어요. 운영자가 확인해요.'
-            : '확인할 문제가 없어요.'}
+          <Sentences
+            text={
+              verdict === null
+                ? '자동으로 검사하지 못했어요. 운영자가 확인해요.'
+                : '확인할 문제가 없어요.'
+            }
+          />
         </p>
       ) : (
         <ul className="divide-y divide-border">
@@ -206,7 +210,7 @@ function DfmChecks({ item }: { item: QuoteSheetItem }) {
                     </p>
                   )}
                   <p className="text-caption text-muted-foreground">
-                    {check.explanation}
+                    <Sentences text={check.explanation} />
                   </p>
                 </div>
               </li>

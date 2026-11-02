@@ -10,21 +10,62 @@ export const HIGH_PRECISION_MM = 0.05;
 
 type Options = DraftQuoteItem['options'];
 
+/** 그 재질에서 쓸 수 있는 후처리 · 적층 두께만 남긴다 */
+function usableOn(
+  material: Material,
+  finishCodes: string[],
+  layerHeightMm: number | null,
+) {
+  return {
+    finishCodes: finishCodes.filter((code) => material.finishes.includes(code)),
+    layerHeightMm:
+      layerHeightMm !== null && material.layerHeightsMm.includes(layerHeightMm)
+        ? layerHeightMm
+        : null,
+  };
+}
+
 /** 재질을 바꿀 때 보낼 값: 새 재질에서 못 쓰는 후처리 · 적층 두께는 뺀다 */
 export function patchForMaterial(
   material: Material,
   options: Options,
 ): ItemOptionsPatch {
-  const keepLayer =
-    options.layerHeightMm !== null &&
-    material.layerHeightsMm.includes(options.layerHeightMm);
   return {
     materialCode: material.code,
-    finishCodes: options.finishCodes.filter((code) =>
-      material.finishes.includes(code),
-    ),
-    layerHeightMm: keepLayer ? options.layerHeightMm : null,
+    ...usableOn(material, options.finishCodes, options.layerHeightMm),
   };
+}
+
+/**
+ * 보낼 수정을 재질에 맞춘다: 수정 뒤 재질에서 못 쓰는 후처리 · 적층 두께는 뺀다 (patchForMaterial과 같은 규칙).
+ * 보내지 않던 칸은 빠질 때만 넣는다. 재질을 모르면(목록에 없음 · 고르지 않음) 그대로 둔다
+ */
+export function fitToMaterial(
+  patch: ItemOptionsPatch,
+  options: Options,
+  materials: Material[],
+): ItemOptionsPatch {
+  const code =
+    patch.materialCode === undefined
+      ? options.materialCode
+      : patch.materialCode;
+  const material = materials.find((m) => m.code === code);
+  if (!material) return patch;
+  const finishes = patch.finishCodes ?? options.finishCodes;
+  const layer =
+    patch.layerHeightMm === undefined
+      ? options.layerHeightMm
+      : patch.layerHeightMm;
+  const usable = usableOn(material, finishes, layer);
+  const fitted: ItemOptionsPatch = { ...patch };
+  if (
+    patch.finishCodes !== undefined ||
+    usable.finishCodes.length !== finishes.length
+  ) {
+    fitted.finishCodes = usable.finishCodes;
+  }
+  if (usable.layerHeightMm !== layer) fitted.layerHeightMm = null;
+  return fitted;
 }
 
 /** 다른 파일에 그대로 옮길 조건 ("모든 파일에 같은 조건") */

@@ -101,6 +101,9 @@
   - 목록(`GET /orders`)에는 `remakeCharge`가 없어 `remakePending`을 생략한다.
   - 배지 없이 문구만 필요하면(필터 선택지 등) `status-display.ts`의 `quoteStatusDisplay(status).label`처럼 쓴다.
 - **금액·수량**: 금액은 `<Money amount={summary.totalWithVat} />`(`1,821,160원`), 수량은 `<Quantity value={10} />`(`10개`). 숫자 폭이 고정(`tabular-nums`)돼 표에서 자리가 맞는다. 문자열이 필요하면 `@/lib/format`의 `formatMoney`·`formatQuantity`를 쓰고, `₩`·`KRW`는 붙이지 않는다.
+- **줄바꿈·Sentences**: 한국어는 낱말(띄어쓰기) 단위로만 줄을 바꾸도록 `globals.css`의 `body`에 두었으니 `break-keep`을 따로 붙이지 않는다. 두 문장 이상인 안내·오류는 `<Sentences text={message} />`로 문장마다 줄을 바꾼다(`docs/screens.md` 2장).
+  - `<span className="min-w-0">` 하나로 감싸 그려서 아이콘 옆(flex) 칸에 그대로 넣어도 문장이 옆으로 늘어서지 않고, 긴 파일 이름도 칸 안에서 끊긴다.
+  - 글 안의 줄바꿈도 살리고, 숫자 뒤 마침표(`2026. 11. 14.`)에서는 나누지 않는다.
 - **Dialog**(`dialog.tsx`, Radix): 화면 위에 띄우는 확인·입력 창. `DialogHeader`(제목·설명·닫기 X) → `DialogBody`(본문) → `DialogFooter`(버튼) 순서로 쓴다.
   - 연 버튼은 `DialogTrigger`로, 닫기만 하는 버튼은 `DialogClose`로 감싼다. 요청이 끝난 뒤 닫아야 하면 `open`을 직접 다룬다(`DialogTrigger`는 그대로 둔다).
   - 확인용(취소·확인):

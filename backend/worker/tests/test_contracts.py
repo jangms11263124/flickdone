@@ -18,6 +18,7 @@ from tests.fixtures import (
     measurement_v2,
     message,
     payload,
+    unmeasured_feature,
     witness,
 )
 
@@ -113,7 +114,7 @@ class MeasurementTests(unittest.TestCase):
             with self.assertRaises(WorkerError):
                 validate_measurements(value)
 
-    def test_confirmed_absence_and_failed_feature(self):
+    def test_confirmed_absence_feature(self):
         value = measurement()
         value["minFeatureMm"] = None
         status = value["measurementStatus"]["minFeatureMm"]
@@ -137,13 +138,45 @@ class MeasurementTests(unittest.TestCase):
             bad["measurementStatus"]["minFeatureMm"]["evidence"][field] = item
             with self.subTest(field=field, value=item), self.assertRaises(WorkerError):
                 validate_measurements(bad)
-        for state in ("FAILED", "NOT_RUN"):
-            bad = copy.deepcopy(value)
-            bad["measurementStatus"]["minFeatureMm"].update(
-                state=state, method=None, reasonCode="NOT_IMPLEMENTED", evidence=None
-            )
-            with self.assertRaises(WorkerError):
-                validate_measurements(bad)
+
+    def test_unmeasured_feature_is_complete_without_retry(self):
+        for base in (measurement, measurement_v2, lambda: measurement_v2("NOT_RUN")):
+            for state in ("NOT_RUN", "FAILED"):
+                for method in (None, "convex-cap-caliper-prismatic-root-v3"):
+                    value = unmeasured_feature(state, base())
+                    value["measurementStatus"]["minFeatureMm"]["method"] = method
+                    with self.subTest(state=state, method=method):
+                        self.assertIs(validate_measurements(value), value)
+
+    def test_malformed_unmeasured_feature_is_still_retried(self):
+        absence = {
+            "profileId": "test-only",
+            "inspectionCompleted": True,
+            "scopeSupported": True,
+            "detectedCount": 0,
+        }
+        # 관측 최소값을 미측정 수치 칸에 옮기면 형식 오류 (0도 포함)
+        for number, entry in (
+            (0, {}),
+            (0.27, {}),
+            (None, {"evidence": absence}),
+            (None, {"reasonCode": None}),
+            (None, {"reasonCode": "partial scope"}),
+            (None, {"method": " padded "}),
+        ):
+            value = unmeasured_feature()
+            value["minFeatureMm"] = number
+            value["measurementStatus"]["minFeatureMm"].update(entry)
+            with self.subTest(number=number, entry=entry):
+                with self.assertRaises(WorkerError) as error:
+                    validate_measurements(value)
+                self.assertEqual(error.exception.code, "INVALID_MEASUREMENT_STATUS")
+        # 미측정이어도 다른 필수 측정 누락·부분 결과 표시는 그대로 거절
+        for change in ({"volumeMm3": None}, {"quoteReady": False}):
+            with self.subTest(change=change):
+                with self.assertRaises(WorkerError) as error:
+                    validate_measurements(unmeasured_feature() | change)
+                self.assertEqual(error.exception.code, "INCOMPLETE_MEASUREMENTS")
 
     def test_repair_failure_is_evidence_not_automatic_pass(self):
         value = measurement() | {

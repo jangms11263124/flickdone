@@ -2662,6 +2662,16 @@ export interface operations {
                 layerHeightMm: number | null;
               };
             }[];
+            interpretation: {
+              round: number;
+              maxRounds: number | null;
+              questions: string[];
+              manualInputRequired: boolean;
+              stale: boolean;
+              baseVersion: string | null;
+              inProgress: boolean;
+              roundLimitReached: boolean;
+            } | null;
           };
         };
       };
@@ -2709,6 +2719,16 @@ export interface operations {
                     layerHeightMm: number | null;
                   };
                 }[];
+                interpretation: {
+                  round: number;
+                  maxRounds: number | null;
+                  questions: string[];
+                  manualInputRequired: boolean;
+                  stale: boolean;
+                  baseVersion: string | null;
+                  inProgress: boolean;
+                  roundLimitReached: boolean;
+                } | null;
               }
             | {
                 quoteNo: string;
@@ -2951,6 +2971,16 @@ export interface operations {
                 layerHeightMm: number | null;
               };
             }[];
+            interpretation: {
+              round: number;
+              maxRounds: number | null;
+              questions: string[];
+              manualInputRequired: boolean;
+              stale: boolean;
+              baseVersion: string | null;
+              inProgress: boolean;
+              roundLimitReached: boolean;
+            } | null;
           };
         };
       };
@@ -3635,6 +3665,16 @@ export interface operations {
                 layerHeightMm: number | null;
               };
             }[];
+            interpretation: {
+              round: number;
+              maxRounds: number | null;
+              questions: string[];
+              manualInputRequired: boolean;
+              stale: boolean;
+              baseVersion: string | null;
+              inProgress: boolean;
+              roundLimitReached: boolean;
+            } | null;
           };
         };
       };
@@ -3707,6 +3747,16 @@ export interface operations {
                 layerHeightMm: number | null;
               };
             }[];
+            interpretation: {
+              round: number;
+              maxRounds: number | null;
+              questions: string[];
+              manualInputRequired: boolean;
+              stale: boolean;
+              baseVersion: string | null;
+              inProgress: boolean;
+              roundLimitReached: boolean;
+            } | null;
           };
         };
       };

@@ -1718,7 +1718,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
     '검증되지 않은 %s는 자동 견적으로 통과시키지 않는다',
     async (state) => {
       const f = await quoteFixture(context);
-      await measured(context, f.files[0]!, {
+      const { analysis } = await measured(context, f.files[0]!, {
         minFeatureMm: null,
         measurementStatus: {
           schemaVersion: 1,
@@ -1735,6 +1735,15 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
       );
       expect(result.status).toBe('IN_REVIEW');
       expect(result.items[0]?.calcStatus).toBe('NOT_COMPUTED');
+      // 계산하지 못했어도 견적에 쓴 결과가 출력 파일을 정한다 (ERD 4.10)
+      const [saved] = await context.db
+        .select()
+        .from(s.quoteRevisionItems)
+        .where(eq(s.quoteRevisionItems.quoteId, f.quote.id));
+      expect(saved).toMatchObject({
+        meshAnalysisId: null,
+        outputMeshAnalysisId: analysis.id,
+      });
     },
   );
 

@@ -13,6 +13,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { FileText, Menu, TriangleAlert, UserRound, X } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
+import { Sentences } from '@/components/ui/sentences';
 import { useSession } from '@/features/auth/hooks/use-session';
 import { signOut } from '@/features/auth/stores/session-store';
 import { LOGIN_PATH } from '@/features/auth/utils/login-redirect';
@@ -230,7 +231,7 @@ function CustomerHeaderContent() {
           <div className="mx-auto flex w-full max-w-content flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 md:px-8">
             <TriangleAlert className="size-4 shrink-0" aria-hidden="true" />
             <p className="text-label">
-              로그아웃하지 못했어요. 연결을 확인하고 다시 시도해주세요.
+              <Sentences text="로그아웃하지 못했어요. 연결을 확인하고 다시 시도해주세요." />
             </p>
             <Button
               variant="quiet"

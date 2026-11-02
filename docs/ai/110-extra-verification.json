@@ -1,0 +1,96 @@
+{
+  "suite": "110-extra-verification-v1",
+  "analyzerVersion": "feature-0.2.1",
+  "baseRevision": "19379ba5baa7d174eebd87834395168be80e54d7",
+  "workingTreeUncommitted": true,
+  "regressionTests": {
+    "executed": 168,
+    "passed": 168,
+    "elapsedSeconds": 36.089,
+    "logSha256": "8866a241668e1b85d31c67c30a9322a1f1570a2336eb73a31f19e06b3b900c98"
+  },
+  "additionalCases": {
+    "planned": 51,
+    "executed": 51,
+    "passed": 51,
+    "failed": 0,
+    "completion": "COMPLETE",
+    "elapsedSeconds": 14.409546622002381,
+    "containerMemoryPeakBytes": 231821312,
+    "allInputGeometryPreserved": true,
+    "fullDfmAccuracy": null,
+    "unsupportedFeatureDimensionsClaimedComplete": false
+  },
+  "official": {
+    "executed": 100,
+    "sourcesPreserved": 100,
+    "observationAndAttachmentAndAbsenceFieldsMatchV020": 100,
+    "fullDfmAccuracy": null,
+    "elapsedSeconds": 26.21496597999794
+  },
+  "bugFix": {
+    "trigger": "valid 2200-section cylinder has 8800 triangles; intersection vertex degree budget exceeded",
+    "oldResult": "FAILED / FEATURE_INVALID_MESH",
+    "newResult": "NOT_RUN / FEATURE_DIAGNOSTICS_INCOMPLETE",
+    "manufacturingThresholdChanged": false,
+    "inspectionLimitsChanged": false
+  },
+  "workerValidation": {
+    "actualValidatorCalled": true,
+    "validFixtureAccepted": true,
+    "partialFeatureRejectedAsIncomplete": true,
+    "copyingNumberIntoNotRunRejected": true,
+    "databaseIntegrationTested": false,
+    "pubSubIntegrationTested": false
+  },
+  "runtime": {
+    "image": "orinu-spatial-worker-check:170",
+    "cpuLimit": 2,
+    "memoryLimitGiB": 2,
+    "swapEnabled": false,
+    "networkEnabled": false
+  },
+  "checks": {
+    "ruffCheck": "PASS",
+    "ruffFormat": "PASS",
+    "gitDiffCheck": "PASS"
+  },
+  "sonar": {
+    "mcpInitializationAttempted": true,
+    "result": "HTTP_502_API_FEATURES_LIST",
+    "currentBranchAnalyzed": false,
+    "qualityGateVerified": false
+  },
+  "reportsSha256": {
+    "110-feature-official-v021.json": "266275d48467c81209ae514d1f9c6f772aa4ec89b8e46a40a7979f8bab86816f",
+    "110-feature-adversarial-validation.json": "87e835ba9305d4106aec79a916082dc4ac5f3e349dda7f448844d4139157308a"
+  },
+  "sourceSha256": {
+    "AI/mesh_measurement/mesh_measurement/feature_absence.py": "8ebbdbbf0680f4559613f2b7186f094065d0b1469948851358fa771e1d7350be",
+    "AI/mesh_measurement/mesh_measurement/feature_analysis.py": "55982e8e89743e084060a6f6e16ace1c3c260325bab76a5d0a4d3b98646380ad",
+    "AI/mesh_measurement/mesh_measurement/feature_attachment.py": "dd01bfd663b480832dc0bde9d98bd94d447b24864ac212ccebd0a21acf599e69",
+    "AI/mesh_measurement/mesh_measurement/feature_boundaries.py": "cf4b184d6177db0c27683152fd547132852359e7bfb072b3c10dfdbda299e84c",
+    "AI/mesh_measurement/mesh_measurement/feature_caps.py": "e16bfc95cbdd8c813407a062171af3036fb9fb7806860937e9ee92b96a495718",
+    "AI/mesh_measurement/mesh_measurement/feature_cli.py": "dcdaeeff495092d0e45743455e20f6c74d7e7ab72471fd22a34e40c47ccba22f",
+    "AI/mesh_measurement/mesh_measurement/feature_polygon.py": "5b113f8f55d69ce9351c8260e6e211f288ff9cf191722f8ab786caa83e7a4672",
+    "AI/mesh_measurement/mesh_measurement/feature_settings.py": "a5826565bbb6d7a7cd3ae2370f1e19cc99aea0d2546b9a4b108aecca1aca98a6",
+    "AI/mesh_measurement/tests/feature_fixtures.py": "936c04914a189d407af0647d0fcb109f761ec838e3197f60046677faf1de9634",
+    "AI/mesh_measurement/tests/test_feature_absence.py": "174c9e67ed2209b9e8a54df166d05271ac39d2b1d4cca8aaba3655f448f731f2",
+    "AI/mesh_measurement/tests/test_feature_adversarial.py": "f66f4259f921d7a17acc0abc1846df80d7619dea69a7deb47c479904a6f9a0d2",
+    "AI/mesh_measurement/tests/test_feature_polygons.py": "860f88983a65a6f93c12c140a0ab20557cfd6637b2bd30043ec19dc4a31b8171",
+    "AI/mesh_measurement/tests/test_feature_validation_report.py": "65f23fdf0fafdacb7a84c483bbb018bd0abbfab59a5346c8ea83bce7fc503f7b",
+    "AI/mesh_measurement/tests/test_feature_worker_contract.py": "19bd67353ffeb654e86b5d2fef30c90c4068fd1159f1a4ba7cf06598a32a69af",
+    "AI/mesh_measurement/tests/test_features.py": "5c564a07e56dbc1b7c42bf864fd2f4f70fbb4daaab4a5f2d8ff2f511740f50d6",
+    "AI/mesh_measurement/tools/evaluate_features.py": "06ba0fc6921710ad4fe76c6ca6e8c67dafc61e0266dfbd4d43bb9eb333a8690f",
+    "AI/mesh_measurement/tools/feature_adversarial_cases.py": "ef1961321f76de3b988eeee9357467f2e0d483ff8aa540e9aca9f1c2dfa0ac2a",
+    "AI/mesh_measurement/tools/feature_rule_preview.py": "b638a6ce0f8a93d516f3a8b17eff74a78c6ac7de12219ac4593a191660778766",
+    "AI/mesh_measurement/tools/validate_feature_adversarial.py": "4bacb878cc79069f98cfc6afbeb68966e06b0b911c1a7a546f5885c9cf25154e"
+  },
+  "remaining": [
+    "Supported scope and circular diameter definition agreement",
+    "General gear/curved/tapered feature measurement",
+    "Approved absence profiles",
+    "112/BE/DB integration",
+    "Current branch Sonar analysis"
+  ]
+}

@@ -60,6 +60,10 @@ export const uploadedFiles = pgTable(
       'uploaded_files_owner_xor',
       sql`(${t.ownerId} IS NOT NULL) <> (${t.guestSessionId} IS NOT NULL)`,
     ),
+    // 원본 삭제 작업이 지울 행을 찾는다. 지운 행이 쌓여도 안 커짐
+    index('uploaded_files_purge_idx')
+      .on(t.deletedAt)
+      .where(sql`${t.deletedAt} IS NOT NULL AND ${t.purgedAt} IS NULL`),
   ],
 );
 

@@ -110,6 +110,19 @@ def measurement_v2(state="PROBED"):
     return value
 
 
+def unmeasured_feature(state="NOT_RUN", base=None):
+    """미세 피처 미측정. 형식이 맞으면 재시도 없이 저장한다 (docs/api.md 12.1, 110 BE 합의)"""
+    value = base or measurement()
+    value["minFeatureMm"] = None
+    value["measurementStatus"]["minFeatureMm"] = {
+        "state": state,
+        "method": "synthetic-test",
+        "reasonCode": "PARTIAL_FEATURE_SCOPE",
+        "evidence": None,
+    }
+    return value
+
+
 def witness():
     return {
         "sourceFaceId": 12,
