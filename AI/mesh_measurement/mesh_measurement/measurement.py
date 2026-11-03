@@ -246,6 +246,7 @@ def load_geometry_file(path: str | Path, unit: str, limits: Limits = Limits()):
     return scene, {
         "objPolygonsTriangulated": polygons,
         "stlTrailingBytes": trailing_bytes,
+        "sourceSizeBytes": len(data),
         "sourceSha256": hashlib.sha256(data).hexdigest(),
     }
 

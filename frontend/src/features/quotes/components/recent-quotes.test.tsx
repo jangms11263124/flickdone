@@ -1,0 +1,97 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import type { QuoteListItem } from '../utils/quote-list';
+import { RecentQuotes } from './recent-quotes';
+
+afterEach(cleanup);
+
+// 2026-10-22 10:00 (KST)
+const NOW = Date.parse('2026-10-22T01:00:00Z');
+
+function quote(
+  quoteNo: string,
+  patch: Partial<QuoteListItem> = {},
+): QuoteListItem {
+  return {
+    quoteNo,
+    status: 'QUOTED',
+    revisionNo: 1,
+    itemsCount: 2,
+    totalWithVat: 57970,
+    currency: 'KRW',
+    expiresAt: '2026-10-26T05:30:00Z',
+    createdAt: '2026-10-12T06:10:00Z',
+    ...patch,
+  };
+}
+
+const cardOf = (quoteNo: string) => {
+  const card = screen.getByText(quoteNo).closest('li');
+  if (!card) throw new Error(`${quoteNo} 카드 없음`);
+  return card;
+};
+
+describe('RecentQuotes', () => {
+  it('최근 견적을 카드로 보이고, 전체 보기는 08 견적 탭으로', () => {
+    render(
+      <RecentQuotes
+        loadedAt={NOW}
+        quotes={[
+          quote('Q-QUOTED'),
+          quote('Q-REVIEW', { status: 'IN_REVIEW', totalWithVat: null }),
+          quote('Q-DRAFT', {
+            status: 'DRAFT',
+            revisionNo: null,
+            totalWithVat: null,
+            expiresAt: null,
+          }),
+        ]}
+      />,
+    );
+
+    expect(
+      screen.getByRole('heading', { name: '최근 견적 이어 하기' }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('link', { name: '전체 보기' }).getAttribute('href'),
+    ).toBe('/quotes');
+
+    const quoted = cardOf('Q-QUOTED');
+    expect(quoted.textContent).toContain('57,970원');
+    expect(quoted.textContent).toContain('견적 확인 대기');
+    expect(quoted.textContent).toContain('4일 남음');
+    // 카드(견적번호)는 견적서로, 할 일 버튼은 주문 확정(05-3)으로
+    expect(
+      within(quoted)
+        .getByRole('link', { name: 'Q-QUOTED' })
+        .getAttribute('href'),
+    ).toBe('/quotes/Q-QUOTED');
+    expect(
+      within(quoted)
+        .getByRole('link', { name: 'Q-QUOTED 주문하기' })
+        .getAttribute('href'),
+    ).toBe('/quotes/Q-QUOTED/order');
+
+    const review = cardOf('Q-REVIEW');
+    expect(review.textContent).toContain('검토 후 확정');
+    expect(review.textContent).toContain('운영자 검토 중');
+    // 할 일이 없으면 견적번호 링크만
+    expect(within(review).getAllByRole('link')).toHaveLength(1);
+
+    const draft = cardOf('Q-DRAFT');
+    expect(draft.textContent).toContain('제작 조건 입력 중 · 품목 2개');
+    expect(
+      within(draft)
+        .getByRole('link', { name: 'Q-DRAFT 이어 하기' })
+        .getAttribute('href'),
+    ).toBe('/quotes/Q-DRAFT/edit');
+
+    // 상태는 아이콘 없이 글자만 (docs/screens.md 5장 19 · 27번)
+    expect(
+      screen
+        .getByRole('region', { name: '최근 견적 이어 하기' })
+        .querySelector('svg'),
+    ).toBeNull();
+  });
+});

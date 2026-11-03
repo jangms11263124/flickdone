@@ -17,6 +17,7 @@ import { GuestSessionController } from './guest-session.controller';
 import { GuestSessionService } from './guest-session.service';
 import { LoginThrottleService } from './login-throttle.service';
 import { RateLimitService } from './rate-limit.service';
+import { GuestCleanup } from './guest-cleanup';
 import { RecordCleanup } from './record-cleanup';
 
 const authKeys = {
@@ -52,6 +53,7 @@ const authKeys = {
     ServiceScopeGuard,
     LoginThrottleService,
     RateLimitService,
+    GuestCleanup,
     RecordCleanup,
   ],
   // 다른 모듈의 컨트롤러가 @UseGuards(AuthGuard)·@RequireRoles·@RequireScopes를 쓰려면 이 모듈을 import

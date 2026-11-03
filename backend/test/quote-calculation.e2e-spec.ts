@@ -162,6 +162,40 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
     );
   });
 
+  it('미리보기 품목에서 레이어 두께를 빼거나 null이면 저장값이 아니라 기본 두께로 계산한다', async () => {
+    const f = await quoteFixture(context, 1, { quantity: 1 });
+    await measured(context, f.files[0]!);
+    await context.db
+      .update(s.quoteItems)
+      .set({ layerHeightMm: '0.05' })
+      .where(eq(s.quoteItems.quoteId, f.quote.id));
+    const preview = async (items?: unknown[]) =>
+      estimateResult(
+        (
+          await quoteRequest(
+            context,
+            f,
+            'estimate',
+            items ? { items } : undefined,
+          ).expect(200)
+        ).body,
+      ).items[0]!;
+    const options = {
+      itemNo: 1,
+      materialCode: 'STD_GREY',
+      quantity: 1,
+      finishCodes: [],
+    };
+    const saved = await preview();
+    const omitted = await preview([options]);
+    const cleared = await preview([{ ...options, layerHeightMm: null }]);
+    expect(saved.options.layerHeightMm).toBe(0.05);
+    expect(omitted.options.layerHeightMm).toBe(0.1);
+    expect(cleared.options.layerHeightMm).toBe(0.1);
+    expect(cleared.price).toEqual(omitted.price);
+    expect(omitted.price).not.toEqual(saved.price);
+  });
+
   it.each(unresolvedMaterialCases)(
     '미등록 재질=$unknown·분석 완료=$complete의 실제 검토 저장 사유를 정확히 구분한다',
     async ({ unknown, complete, reasons }) => {
@@ -1718,7 +1752,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
     '검증되지 않은 %s는 자동 견적으로 통과시키지 않는다',
     async (state) => {
       const f = await quoteFixture(context);
-      await measured(context, f.files[0]!, {
+      const { analysis } = await measured(context, f.files[0]!, {
         minFeatureMm: null,
         measurementStatus: {
           schemaVersion: 1,
@@ -1735,6 +1769,15 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
       );
       expect(result.status).toBe('IN_REVIEW');
       expect(result.items[0]?.calcStatus).toBe('NOT_COMPUTED');
+      // 계산하지 못했어도 견적에 쓴 결과가 출력 파일을 정한다 (ERD 4.10)
+      const [saved] = await context.db
+        .select()
+        .from(s.quoteRevisionItems)
+        .where(eq(s.quoteRevisionItems.quoteId, f.quote.id));
+      expect(saved).toMatchObject({
+        meshAnalysisId: null,
+        outputMeshAnalysisId: analysis.id,
+      });
     },
   );
 

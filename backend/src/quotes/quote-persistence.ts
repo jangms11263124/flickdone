@@ -27,10 +27,8 @@ function itemSnapshot(
     calcStatus: response.calcStatus,
     pricingSource: response.pricingSource,
     meshAnalysisId: line ? (analysis?.id ?? null) : null,
-    outputMeshAnalysisId:
-      line || analysis?.repairStatus === 'FAILED'
-        ? (analysis?.id ?? null)
-        : null,
+    // 견적에 쓴 결과 = 출력 결과. 계산하지 못했어도(수리 실패·측정 미완료) 그 결과의 mm 파일로 출력한다 (ERD 4.10)
+    outputMeshAnalysisId: analysis?.id ?? null,
     materialCode: item.materialCode,
     requestedMaterialText: item.requestedMaterialText,
     requestedFinishText: item.requestedFinishText,

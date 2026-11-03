@@ -17,16 +17,17 @@ export type ItemReadiness =
   | 'analyzing'
   | 'replace';
 
+// 고객 화면 상태 규칙(docs/screens.md 5장 27번): 고객이 할 일은 노랑, 문제는 빨강, 기다리는 상태는 글자만
 export const READINESS_LABEL: Record<
   ItemReadiness,
   { text: string; tone: BadgeTone } | null
 > = {
   ready: null,
-  review: { text: '운영자 확인', tone: 'info' },
+  review: { text: '운영자 확인', tone: 'plain' },
   checkFailed: { text: '확인 실패', tone: 'warning' },
   needsMaterial: { text: '재질 필요', tone: 'warning' },
   needsQuantity: { text: '수량 필요', tone: 'warning' },
-  analyzing: { text: '분석 중', tone: 'neutral' },
+  analyzing: { text: '분석 중', tone: 'plain' },
   replace: { text: '교체 필요', tone: 'danger' },
 };
 
@@ -37,6 +38,20 @@ export function isAnalyzing(analysis: FileAnalysis | undefined) {
     analysis.status === null ||
     analysis.status === 'QUEUED' ||
     analysis.status === 'RUNNING'
+  );
+}
+
+/**
+ * 아직 분석을 기다리는 파일이 있는지. 준비 상태(재질 필요가 먼저 나옴)가 아니라 분석 상태를 직접 본다.
+ * 조회가 거듭 실패한 파일(unavailable)은 영영 기다리지 않게 뺀다
+ */
+export function hasAnalyzingFile(
+  fileIds: readonly string[],
+  analyses: Readonly<Record<string, FileAnalysis | undefined>>,
+  unavailable: ReadonlySet<string>,
+) {
+  return fileIds.some(
+    (id) => !unavailable.has(id) && isAnalyzing(analyses[id]),
   );
 }
 

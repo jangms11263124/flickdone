@@ -15,22 +15,58 @@ describe('상태 배지', () => {
     const attr = attrsOf(html, 'span');
 
     expect(attr('data-status')).toBe('QUOTED');
-    expect(attr('data-tone')).toBe('info');
+    expect(attr('data-tone')).toBe('plain');
     expect(html).toContain('견적 도착');
   });
 
-  it('검토·대기 상태는 시계 아이콘', () => {
-    const html = renderToStaticMarkup(<OrderStatusBadge status="REVIEWING" />);
+  it('고객 화면은 아이콘 없이 글자만, 할 일 · 문제만 색 (docs/screens.md 5장 27번)', () => {
+    const reviewing = renderToStaticMarkup(
+      <OrderStatusBadge status="REVIEWING" />,
+    );
+    const unpaid = renderToStaticMarkup(
+      <PaymentStatusBadge status="UNPAID" orderStatus="RECEIVED" />,
+    );
+    const rejected = renderToStaticMarkup(
+      <OrderStatusBadge status="REJECTED" />,
+    );
 
-    expect(attrsOf(html, 'span')('data-tone')).toBe('warning');
-    expect(attrsOf(html, 'svg')('class')).toContain('lucide-clock');
+    expect(attrsOf(reviewing, 'span')('data-tone')).toBe('plain');
+    expect(reviewing).toContain('확인 중');
+    expect(attrsOf(unpaid, 'span')('data-tone')).toBe('warning');
+    expect(attrsOf(rejected, 'span')('data-tone')).toBe('danger');
+    for (const html of [reviewing, unpaid, rejected]) {
+      expect(html).not.toContain('<svg');
+    }
   });
 
-  it('완료 상태는 체크 아이콘(success 기본)', () => {
-    const html = renderToStaticMarkup(<PaymentStatusBadge status="PAID" />);
+  it('운영자 화면의 검토 · 대기는 시계, 완료는 체크 아이콘', () => {
+    const reviewing = renderToStaticMarkup(
+      <OrderStatusBadge status="REVIEWING" audience="operator" />,
+    );
+    const paid = renderToStaticMarkup(
+      <PaymentStatusBadge status="PAID" audience="operator" />,
+    );
 
-    expect(attrsOf(html, 'svg')('class')).toContain('lucide-check');
-    expect(html).toContain('결제 완료');
+    expect(attrsOf(reviewing, 'span')('data-tone')).toBe('warning');
+    expect(attrsOf(reviewing, 'svg')('class')).toContain('lucide-clock');
+    expect(attrsOf(paid, 'svg')('class')).toContain('lucide-check');
+  });
+
+  it('icon={null}이면 아이콘 없이 글자만 (고객 견적 화면)', () => {
+    const quote = renderToStaticMarkup(
+      <QuoteStatusBadge status="ACCEPTED" icon={null} />,
+    );
+    const dfm = renderToStaticMarkup(<DfmBadge verdict="PASS" icon={null} />);
+    const check = renderToStaticMarkup(
+      <DfmCheckBadge verdict="PASS" icon={null} />,
+    );
+
+    for (const html of [quote, dfm, check]) {
+      expect(html).not.toContain('<svg');
+    }
+    expect(quote).toContain('주문됨');
+    expect(dfm).toContain('제작 가능');
+    expect(check).toContain('통과');
   });
 
   it('className 등 나머지 속성을 넘긴다', () => {
@@ -85,23 +121,28 @@ describe('운영자 화면 · 결제 맥락', () => {
     ).toContain('SHIPPED');
   });
 
-  it('취소된 주문의 UNPAID는 시계 없이 결제 없음', () => {
+  it('취소된 주문의 UNPAID는 결제할 차례가 아니라 흐린 결제 없음', () => {
     const html = renderToStaticMarkup(
       <PaymentStatusBadge status="UNPAID" orderStatus="CANCELLED" />,
     );
 
     expect(html).toContain('결제 없음');
-    expect(attrsOf(html, 'span')('data-tone')).toBe('neutral');
+    expect(attrsOf(html, 'span')('data-tone')).toBe('muted');
     expect(html).not.toContain('<svg');
   });
 
-  it('재제작 추가 청구가 남으면 시계와 추가 결제 대기', () => {
-    const html = renderToStaticMarkup(
+  it('재제작 추가 청구가 남으면 추가 결제 대기 (고객 노랑 · 운영자 시계)', () => {
+    const customer = renderToStaticMarkup(
       <PaymentStatusBadge status="PAID" remakePending />,
     );
+    const operator = renderToStaticMarkup(
+      <PaymentStatusBadge status="PAID" remakePending audience="operator" />,
+    );
 
-    expect(html).toContain('추가 결제 대기');
-    expect(attrsOf(html, 'span')('data-status')).toBe('PAID');
-    expect(attrsOf(html, 'svg')('class')).toContain('lucide-clock');
+    expect(customer).toContain('추가 결제 대기');
+    expect(attrsOf(customer, 'span')('data-status')).toBe('PAID');
+    expect(attrsOf(customer, 'span')('data-tone')).toBe('warning');
+    expect(customer).not.toContain('<svg');
+    expect(attrsOf(operator, 'svg')('class')).toContain('lucide-clock');
   });
 });

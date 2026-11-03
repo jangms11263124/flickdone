@@ -38,6 +38,10 @@ class Lease:
         if self.lost.is_set() or self.clock() >= self.deadline:
             raise LeaseLost()
 
+    def remaining(self):
+        """Seconds until this attempt's deadline (never negative)."""
+        return max(0.0, self.deadline - self.clock())
+
     def __exit__(self, *_):
         self.stopped.set()
         self.thread.join(timeout=8)

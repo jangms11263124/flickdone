@@ -3,7 +3,6 @@
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { TriangleAlert } from 'lucide-react';
 import { Money } from '@/components/ui/amount';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Sentences } from '@/components/ui/sentences';
@@ -201,17 +200,9 @@ function OrderForm({
         <p
           id={noteId}
           role="status"
-          className="flex items-start gap-1.5 text-label text-warning lg:flex-1"
+          className="text-label text-warning lg:flex-1"
         >
-          {!expired && note && (
-            <>
-              <TriangleAlert
-                className="mt-0.5 size-4 shrink-0"
-                aria-hidden="true"
-              />
-              {note}
-            </>
-          )}
+          {!expired && note}
         </p>
         <div className="flex flex-wrap gap-2 max-md:[&>*]:flex-1 lg:ml-auto">
           <Link
@@ -404,9 +395,7 @@ function OrderSummary({ quote }: { quote: QuoteSheet }) {
           </dd>
         </div>
       </dl>
-      <div className="grid gap-1">
-        <DueDates quote={quote} />
-      </div>
+      <DueDates quote={quote} />
     </section>
   );
 }

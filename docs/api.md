@@ -305,6 +305,8 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 **정리**
 - 세션 만료 후 30일이 지나면, 세션 소유로 남은 파일 중 회원 견적·주문 품목이 참조하지 않는 것만 원본을 삭제한다(공유 출력용 파일은 제외). 정리 대상 파일과, 이미 삭제된 세션 소유 파일의 파일 이름도 비운다
 - 견적 행은 남긴다. 고객이 쓴 글(견적·품목·리비전 원문, AI 호출 입력·출력)은 비우고 사양서 원본도 삭제한다. 원본이 삭제된 파일이 품목에 있는 견적은 확정·구매할 수 없다
+- 세션의 멱등성 키도 삭제한다 → 저장된 응답에 고객 원문 사본이 남지 않는다
+- 하루 한 번 돌고, 마친 세션은 다시 정리하지 않는다 (ERD 5.12 `purged_at`)
 
 ## 3. 파일·형상 분석
 
@@ -355,7 +357,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 
 **응답**: `200` + 파일 상태(`GET /files/{fileId}`와 같은 형식). `MODEL`이면 `analysis.status: QUEUED`.
 
-**다시 호출하면**: 저장소를 건드리지 않고 파일 상태와, 있으면 분석 작업을 돌려준다(사양서는 작업 없음). 크기·형식으로 거절된 파일이면 처음과 같은 `413`/`400`, 그 밖에 삭제된 파일(1시간 정리 포함)이면 `410 FILE_DELETED`.
+**다시 호출하면**: 저장소를 건드리지 않고 파일 상태와, 있으면 분석 작업을 돌려준다(사양서는 작업 없음). 크기·형식으로 거절된 파일이면 처음과 같은 `413`/`400`, 그 밖에 삭제된 파일(1시간 정리, 견적에 붙지 않은 사양서의 24시간 정리 포함)이면 `410 FILE_DELETED`.
 
 이후 모든 읽기는 불변 키만 쓴다. 같은 서명 URL로 다시 올려도 원본은 바뀌지 않는다.
 
@@ -379,7 +381,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 
 ### `GET /files/{fileId}/analysis` — 분석 상태·결과
 
-분석 작업 상태 + 가장 최근 **계산 가능한 결과**(= 현재 분석기 버전으로 `SUCCEEDED`이면서 수리에 실패하지 않은 결과). 이 `computable`은 측정값을 보여 줄 수 있다는 뜻이고 견적 DFM의 `canCalculate`와는 다르다. 예를 들어 국소 벽 두께 미측정(v2 `NOT_RUN`·`FAILED`)이면 여기서는 `true`이지만 견적은 `ANALYSIS_FAILED`로 검토에 간다. 다시 분석해도 같은 결과라 재분석 대상이 아니다. 계산 가능한 결과가 없으면 가장 최근 성공 결과의 측정값(바운딩박스 등)을 `computable: false`로 함께 준다 → 수리에 실패한 메시도 3D 미리보기에 치수를 보여 준다. 사양서(`SPEC_DOC`)는 `404`.
+분석 작업 상태 + 가장 최근 **계산 가능한 결과**(= 현재 분석기 버전으로 `SUCCEEDED`이면서 수리에 실패하지 않은 결과). 이 `computable`은 측정값을 보여 줄 수 있다는 뜻이고 견적 DFM의 `canCalculate`와는 다르다. 예를 들어 국소 벽 두께(v2)·미세 피처 미측정(`NOT_RUN`·`FAILED`)이면 여기서는 `true`이지만 견적은 `ANALYSIS_FAILED`로 검토에 간다. 다시 분석해도 같은 결과라 재분석 대상이 아니다. 계산 가능한 결과가 없으면 가장 최근 성공 결과의 측정값(바운딩박스 등)을 `computable: false`로 함께 준다 → 수리에 실패한 메시도 3D 미리보기에 치수를 보여 준다. 사양서(`SPEC_DOC`)는 `404`.
 
 ```json
 200 OK
@@ -506,9 +508,10 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 **검증**
 - 품목 파일: 본인 소유·`MODEL`·`UPLOADED`만
 - `specFileId`: 파일 행을 잠그고 확인한다. 본인 소유·`UPLOADED`·삭제 안 됨, `SPEC_DOC`이고 다른 견적에 쓰이지 않은 파일만 (사양서는 견적 1건 전용)
+  - 올린 지 24시간이 지나도록 견적에 붙지 않은 사양서는 정리 작업이 삭제한다 → 그 뒤 붙이면 `410 FILE_DELETED`. 사양서는 견적을 만들기 직전에 올린다
 - 상한: 진행 중 `DRAFT` 회원 50, 비회원 20. 하루 생성 한도([호출 제한](#호출-제한))
 
-**응답 `201`**: 접수용 형식 — `quoteNo`·`status`·`requestText`·`customerNote`·`requestedDueDate`·`needsReview`·`baseVersion`·`items[{ itemNo, file: { fileId, name }, options: { materialCode, quantity, finishCodes, layerHeightMm } }]`. `GET /quotes/{quoteNo}`의 확정 전 형식, `PATCH /quotes/{quoteNo}`·품목 옵션 수정 응답과 같다. `baseVersion`은 견적 수정 시각 + 품목 목록의 sha256 해시로, AI 해석이 어느 판을 기준으로 했는지 비교하는 데 쓴다(`interpret`의 `stale`).
+**응답 `201`**: 접수용 형식 — `quoteNo`·`status`·`requestText`·`customerNote`·`requestedDueDate`·`needsReview`·`baseVersion`·`items[{ itemNo, file: { fileId, name }, options: { materialCode, quantity, finishCodes, layerHeightMm } }]`·`interpretation`(마지막 AI 해석 회차 상태, [`interpret`](#post-quotesquotenointerpret--사양서답변-ai-해석) 참고. 해석 전이면 `null`). `GET /quotes/{quoteNo}`의 확정 전 형식, `PATCH /quotes/{quoteNo}`·품목 옵션 수정 응답과 같다. `baseVersion`은 견적 수정 시각 + 품목 목록의 sha256 해시로, AI 해석이 어느 판을 기준으로 했는지 비교하는 데 쓴다(`interpret`의 `stale`).
 
 **에러**: `400 VALIDATION_FAILED` (품목 파일이 사양서, `specFileId`가 조건에 맞지 않음. 품목이면 `details.itemIndex`) · `409 FILE_NOT_READY`·`422 FILE_INVALID`·`410 FILE_DELETED` (`details.itemIndex`) · `429 RATE_LIMITED` (`details.reason: DRAFT_LIMIT`·`GUEST_DRAFT_LIMIT`·`DAILY_QUOTE_LIMIT`)
 
@@ -538,7 +541,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 상태, 품목별 파일·분석 상태·옵션·현재 리비전의 가격·DFM, 합계(공급가 / 부가세 / 합계, `minimumOrderMet`·`shortfallKrw`), 검토 중이면 검토 대상 품목 `reviewItemNos`.
 
 **확정 전과 후의 형식이 다르다**
-- 확정 전(`DRAFT`, 현재 리비전 없음): 접수용 형식만 반환한다 — `quoteNo`·`status`·`requestText`·`customerNote`·`requestedDueDate`·`needsReview`·`baseVersion`·`items[{ itemNo, file, options }]` (`POST /quotes` 응답과 같음). 품목 분석 상태·가격·DFM·`summary`·`review`는 없다. 운영자·관리자가 조회해도 같다
+- 확정 전(`DRAFT`, 현재 리비전 없음): 접수용 형식만 반환한다 — `quoteNo`·`status`·`requestText`·`customerNote`·`requestedDueDate`·`needsReview`·`baseVersion`·`items[{ itemNo, file, options }]`·`interpretation` (`POST /quotes` 응답과 같음). 품목 분석 상태·가격·DFM·`summary`·`review`는 없다. 운영자·관리자가 조회해도 같다
 - 확정 후(현재 리비전 있음): 아래 형식. `currency`·`expiresAt`·`revisionNo`와 품목별 `analysis`·`calcStatus`·`pricingSource`·`price`·`leadTimeBusinessDays`·`dfm`, `summary`·`review`는 이 형식에만 있다
 
 **응답 `200`** (고객 응답, 확정된 견적서, 품목 3개 — [계산 공식](./pricing-formula.md) 샘플 Q02)
@@ -663,6 +666,21 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 
 **에러**: `409 QUOTE_NOT_EDITABLE` · `409 INTERPRET_IN_PROGRESS` (같은 견적의 해석이 진행 중, 5분 안에 시작한 회차) · `429 RATE_LIMITED` (`details.reason: RATE_LIMIT`) · `503 AI_POLICY_NOT_CONFIGURED` (AI 해석 설정 없음)
 
+**새로고침 때 되살리기 — 접수용 형식의 `interpretation`** (S15P31D110-161)
+
+02 제작 조건을 새로고침하면 화면은 `GET /quotes/{quoteNo}`의 `interpretation`으로 회차·되물음을 되살리고, 되살리려고 `interpret`를 다시 부르지 않는다(다시 부르면 회차가 올라간다). 값은 `ai_call_logs`의 마지막 `INTERPRET` 회차에서 읽기만 한다. 위 정책대로 품목별 제안(`items`·`missing`·`conflicts` 등)은 저장하지 않으므로 되살리지 않는다. 해석한 적이 없으면 `null`.
+
+| 필드 | 설명 |
+|---|---|
+| `round` | 마지막 회차 번호. 한도에 걸린 요청은 회차를 남기지 않으므로 그대로다. 포기한 회차도 센다 |
+| `maxRounds` | `REVIEW` 설정 `ai_clarification_max_rounds`. 설정을 읽지 못하면 `null` |
+| `questions[]` | 그 회차의 되물음. **개인정보를 가려 저장한 값**이라 `interpret` 응답의 원문과 다를 수 있다 |
+| `manualInputRequired` | 그 회차가 실패·`stale`이었거나 결과 없이 끝났으면(포기 등) `true` |
+| `stale` | 그 회차의 해석 중에 견적이 바뀌어 제안을 비웠음. 해석 뒤 견적이 바뀐 것은 반영하지 않는다(아래 `baseVersion`으로 비교) |
+| `baseVersion` | 그 회차가 기준으로 한 견적 판(해석 응답의 `baseVersion`과 같음). 지금 견적의 `baseVersion`과 다르면 해석 뒤 견적이 바뀐 것이다(옵션·품목 수정, 형상 분석 결과 반영). 고객이 직접 수정했거나 질문이 해결됐다는 뜻은 아니다. 분석 완료·재분석만으로도 달라질 수 있으므로 FE는 질문 표시 정책을 별도로 정한다. 진행 중·포기한 회차와 이 필드가 생기기 전 기록은 `null`(모름). 해석 끝의 `needsReview` 갱신은 판을 바꾸지 않는다 |
+| `inProgress` | 5분 안에 시작한 그 회차가 아직 진행 중. 이때 `questions`는 비고 `manualInputRequired`는 `false`, `interpret`는 `409 INTERPRET_IN_PROGRESS` |
+| `roundLimitReached` | `round >= maxRounds` → 다음 `interpret`는 AI를 부르지 않는다 |
+
 ### `POST /quotes/{quoteNo}/estimate` — 가격 미리보기
 
 구현: S15P31D110-156, 성공 `200`. 화면 호출·응답·타입 사용은 [자동 견적 연동 가이드](./quote-api-guide.md)를 참고한다.
@@ -674,7 +692,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 | `items[]` | array |  | 바꿔 볼 품목. 안 보낸 품목은 저장된 옵션 |
 | `items[].itemNo` | int | O | 품목 번호 |
 | `items[].materialCode` `quantity` `finishCodes` | int / string[] | O | 옵션 |
-| `items[].layerHeightMm` | number |  | 레이어 두께 |
+| `items[].layerHeightMm` | number \| null |  | 레이어 두께. 보낸 품목에서 빼거나 `null`이면 기본 두께(아래 공통 규칙)로 계산하고, 저장된 두께를 이어받지 않는다 |
 | `requestedDueDate` | date |  | 희망 납기 |
 
 **응답 `200`** (검토가 필요한 변경 — [계산 공식](./pricing-formula.md) 샘플 Q04: 견적서 합계 300만 원 이상)
@@ -719,7 +737,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 | 어느 품목의 파일이든 `INVALID`(파싱 실패) 또는 원본 삭제 | `422 FILE_INVALID` / `410 FILE_DELETED` + `details.itemNo`. 검토 큐로 보내지 않음 |
 | 계산 가능한 분석 결과가 없고 작업이 `QUEUED`·`RUNNING`인 품목이 있음 | `409 QUOTE_NOT_READY` + `details.itemNos` ("분석 중") |
 | 모든 품목에 계산 가능한 분석 결과 있음 + 옵션 완비 | 현재 정책으로 품목별 계산·DFM 판정·검토 조건 평가, 합계 계산 → `QUOTED` 또는 `IN_REVIEW` |
-| 계산 가능한 분석 결과 없음 + 작업 `FAILED`(`WORKER_ERROR`·`QUEUE_TIMEOUT`) 또는 수리 실패인 품목 | 그 품목은 계산 없이(`NOT_COMPUTED`) 검토 요청 → `IN_REVIEW`, 사유 `ANALYSIS_FAILED`(수리 실패면 `DFM_FAIL`도) + 품목 번호. 작업 실패면 고객이 먼저 `reanalyze`를 시도할 수도 있음 |
+| 계산 가능한 분석 결과 없음 + 작업 `FAILED`(`WORKER_ERROR`·`QUEUE_TIMEOUT`), 수리 실패, 또는 작업은 `SUCCEEDED`지만 측정 미완료(국소 벽 두께·미세 피처 미측정 등)인 품목 | 그 품목은 계산 없이(`NOT_COMPUTED`) 검토 요청 → `IN_REVIEW`, 사유 `ANALYSIS_FAILED`(수리 실패면 `DFM_FAIL`도) + 품목 번호. 작업 실패면 고객이 먼저 `reanalyze`를 시도할 수도 있음 |
 | `needs_review = true`이고 재질·수량 미확정 품목 있음 | 옵션 일부가 비어 있어도 검토 요청 → `IN_REVIEW`, 사유 `AI_UNRESOLVED` |
 | `needs_review = true`이고 옵션은 모두 채워짐 (실패 회차 뒤 고객이 직접 입력 등) | 견적은 계산하되 검토 요청 → `IN_REVIEW`, 사유 `AI_UNRESOLVED` |
 | `requestedMaterialText`·`requestedFinishText`가 있는 품목 (마스터에 없는 요청) | 그 품목은 계산 없이 검토 요청 → `IN_REVIEW`, 사유 `UNKNOWN_MATERIAL_OR_FINISH` + 품목 번호 |
@@ -782,7 +800,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 
 **분석 상태에 따른 처리**
 - 분석이 대기·처리 중인 품목이 있는 견적: 미리보기·견적 받기·옵션 변경·검토 조정 모두 `409 QUOTE_NOT_READY` (`details.itemNos`)
-- 분석이 끝났는데 계산 가능한 결과가 없는 품목(작업 실패·기한 초과·수리 실패): 미리보기는 그 품목을 계산하지 않고 `calcStatus: NOT_COMPUTED`, 견적 전체 `reviewRequired: true` + 안내 문구
+- 분석이 끝났는데 계산 가능한 결과가 없는 품목(작업 실패·기한 초과·수리 실패·측정 미완료): 미리보기는 그 품목을 계산하지 않고 `calcStatus: NOT_COMPUTED`, 견적 전체 `reviewRequired: true` + 안내 문구
 - 파일이 `INVALID`면 미리보기도 `422 FILE_INVALID`
 
 **만료 확인**
@@ -822,7 +840,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 | 요청 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
 | `items[].itemNo` | int | O | 품목 번호. 이 견적의 품목만, 중복 없이 |
-| `items[].options` | object |  | `{ materialCode, quantity, finishCodes, layerHeightMm? }` 전체. 활성 재질·후공정만, 레이어 두께는 그 재질이 지원하는 값만(생략하면 기본값) |
+| `items[].options` | object |  | `{ materialCode, quantity, finishCodes, layerHeightMm? }` 전체. 활성 재질·후공정만, 레이어 두께는 그 재질이 지원하는 값만(생략하거나 `null`이면 기본값) |
 | `items[].unitPrice` | int |  | 최종 개당 단가. 1 이상 `int` 범위 |
 | `items[].leadTimeBusinessDays` | int |  | 납기(영업일, 1~365). 계산하지 못한 품목만 |
 | `items[].orientation` | enum |  | 출력 방향. 계산하지 못한 품목만 |
@@ -839,8 +857,8 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 - **요청 원문**: 옵션을 정한 품목은 요청 원문(`requestedMaterialText`·`requestedFinishText`)을 지운다(새 리비전에 복사하지 않음). 원문이 남은 품목을 `options` 없이 두면 `400` (`details.itemNo`)
 - **작업용 품목**: `options`를 준 품목은 작업용 품목(`quote_items`)도 그 옵션으로 바꾼다 → 고객의 다음 미리보기·옵션 변경이 조정된 옵션에서 시작한다
 - **분석 중**: 계산 가능한 결과 없이 분석이 대기·처리 중인 품목이 있으면 `409 QUOTE_NOT_READY` (`details.itemNos`, 미리보기와 같음)
-- **INCH 파일**: 파일 단위가 `INCH`인데 출력 파일을 정하는 결과(이 경우 그 파일의 가장 최근 `SUCCEEDED`, 수리 실패)가 없거나 mm 출력용 파일이 없으면 조정할 수 없다 → `409 UNIT_CONVERSION_REQUIRED` (재분석하거나 반려)
-- **출력 파일 기록**: 모든 리비전 품목에 출력 파일을 정하는 분석 결과를 기록한다. 계산 가능한 결과가 있으면 계산에 쓴 결과와 같은 것, 없을 때만 가장 최근 `SUCCEEDED`(수리 실패) → 계산한 형상과 출력 형상이 같고, 계산은 못 했어도 MES에는 mm 파일이 나간다
+- **INCH 파일**: 파일 단위가 `INCH`인데 출력 파일을 정하는 결과(이 경우 그 파일의 현재 버전 가장 최근 `SUCCEEDED`: 수리 실패·측정 미완료)가 없거나 mm 출력용 파일이 없으면 조정할 수 없다 → `409 UNIT_CONVERSION_REQUIRED` (재분석하거나 반려)
+- **출력 파일 기록**: 모든 리비전 품목에 출력 파일을 정하는 분석 결과를 기록한다. 계산 가능한 결과가 있으면 계산에 쓴 결과와 같은 것, 없을 때만 현재 버전 가장 최근 `SUCCEEDED`(수리 실패, 국소 벽 두께·미세 피처 미측정) → 계산한 형상과 출력 형상이 같고, 계산은 못 했어도 MES에는 그 결과의 mm 출력용 파일(INCH 변환·수리본)이 나간다
 - **`MANUAL` 단가**: 최종 개당 단가(수량 할인 1.0). `lineTotal = unitPrice × quantity + lineFixedCost` (`lineFixedCost` = 정책의 품목당 후공정비). 고객 응답에서는 원가·마진 내역만 빼고 `unitPrice`·`lineFixedCost`·`lineTotal`은 보여 준다. 견적서 합계·부가세는 품목 합계로 다시 계산한다
 
 **판정 순서**: 검토 건 `404` → 처리됨 `409 REVIEW_ALREADY_RESOLVED` → 품목 번호·요청 원문 `400` → 파일(삭제 `410` → `INVALID` `422`) → 분석 중 `409 QUOTE_NOT_READY` → 옵션 `400` → 품목별 수동 입력 `400` → INCH `409 UNIT_CONVERSION_REQUIRED`
@@ -1324,7 +1342,7 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 1. Pull로 받은 뒤 **작업 점유를 한 문장으로 시도**한다. 대상은 재시도 대기 시간이 지난 `QUEUED` 또는 점유가 만료된 `RUNNING`(시도 한도·작업 전체 기한 안). `RUNNING`, 새 `attempt_id`, `attempt_started_at`, `attempt_deadline_at`(시작 + 15분, 전체 기한 이하), `lease_until`(실제 시각 + 3분, 전체 기한 이하), `attempts + 1`을 설정하고 결과로 `attempt_id`·`attempt_deadline_at`·`lease_until`·남은 시간을 받는다
 2. 점유 실패(이미 끝남, 다른 실행이 유효하게 점유 중, 재시도 대기 전, 한도·기한 초과)면 처리하지 않고 ACK
 3. 점유 문장이 **커밋된 뒤 ACK**한다 (Pub/Sub ACK 기한 연장에 기대지 않음). 분석은 DB 트랜잭션 밖 별도 프로세스로 실행하고, 점유가 유효하고 시도 기한 안일 때만 1분마다 `lease_until`을 연장한다. 연장이 0행이거나 시도 기한이 되면 분석 프로세스를 강제 종료하고 아무것도 쓰지 않는다. 시도 기한은 점유 결과의 남은 시간을 워커의 단조 시계로 잰다
-4. **불변 키**에서 파일을 읽으며 sha256 계산. 같은 `analysis_key`의 성공 결과가 있으면 측정 없이 연결, 없으면 측정
+4. **불변 키**에서 파일을 읽으며 sha256 계산. 같은 `analysis_key`의 성공 결과가 있으면 측정 없이 연결, 없으면 측정. 측정 마감 시각은 시도 기한 − 업로드·저장 여유 60초이고, 측정 함수를 부르기 직전에 잰 남은 초를 `remaining_seconds`로 넘긴다(그 인자를 선언한 함수만. 자식 프로세스 시작 시간이 빠짐). 이 값이 60초보다 적으면(자식을 띄우기 전과 측정 함수 호출 직전에 확인) 측정하지 않고 일시 오류 `ANALYSIS_TIME_EXHAUSTED`로 끝낸다 → 짧은 시간에 잰 미측정 결과가 성공으로 저장돼 같은 파일에 재사용되지 않게 (S15P31D110-221)
 5. 출력용 파일 저장: 입력 단위가 `INCH`이거나 수리했으면 **mm 기준 출력용 파일**, 원본이 10MiB를 넘으면 **간략화한 미리보기 메시**. 경로는 `analyses/{analysisKey}/{attemptId}/`(시도마다 다름)이고 결과 저장 때 그 키를 `outputStorageKey`·`previewStorageKey`로 기록. DB 커밋에 실패한 시도의 객체는 고아 객체 정리 대상
 6. **모든 쓰기는 짧은 한 트랜잭션**으로, 조건 `status = RUNNING AND attempt_id = 내 것 AND lease_until > 실제 시각 AND 실제 시각 < attempt_deadline_at`을 건다 (실제 시각 = `clock_timestamp()`). 갱신이 0행이면 트랜잭션 전체를 버린다
 
@@ -1425,19 +1443,19 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 | --- | --- | --- | --- | --- | --- |
 | `MEASURED` | 유한한 양수 mm | 필수 | null | null | 기존 0.3mm 기본 정책과 비교 |
 | `NONE_DETECTED` | null | 필수 | null | 아래 근거 필수 | 검증 성공 시 MIN_FEATURE만 PASS |
-| `FAILED` | null | 식별자 또는 null | 필수 | null | 미완료·자동 견적 금지 |
-| `NOT_RUN` | null | 식별자 또는 null | 필수 | null | 미완료·자동 견적 금지 |
+| `FAILED` | null | 식별자 또는 null | 필수 | null | 워커는 `SUCCEEDED`로 저장(재시도 안 함). 미완료·자동 견적 금지 |
+| `NOT_RUN` | null | 식별자 또는 null | 필수 | null | 워커는 `SUCCEEDED`로 저장(재시도 안 함). 미완료·자동 견적 금지 |
 
 - `method`·`profileId`는 공백을 정리한 1~128자 식별자다. `reasonCode`는 대문자로 시작하는 대문자·숫자·밑줄 1~64자로 제한하고 줄바꿈·오류 원문을 허용하지 않는다.
 - 부재 `evidence`의 정확한 키는 `{ profileId, inspectionCompleted, scopeSupported, detectedCount }`다. 완료·지원 여부가 모두 true이고 검출 개수가 정수 0이어야 한다.
-- 위 값만으로는 부재를 인정하지 않는다. BE 호출자가 제공한 `verifiedFeatureProfiles`의 `profileId`·`method`와 분석 행의 `analyzerVersion`·`settingsHash`가 모두 일치하고, 검토 근거 `validationRef`가 있어야 한다. 이 목록은 워커 JSON에서 받지 않는다. 승인 프로파일 기본 목록은 비어 있으며 AI 110의 지원 범위·완료/실패 조건·돌출부/부재/손상/경계 시험을 검토한 뒤 등록한다. 프로파일 식별자·방법은 1~128자, 분석기 버전은 1~32자, 설정 해시는 1~64자, 검토 근거는 공백 정리 후 1~512자다.
+- 위 값만으로는 부재를 인정하지 않는다. BE 승인 목록(`verifiedFeatureProfiles`)의 `profileId`·`method`와 분석 행의 `analyzerVersion`·`settingsHash`가 모두 일치하고, 검토 근거 `validationRef`가 있어야 한다. 이 목록은 워커 JSON에서 받지 않는다. 승인 목록은 `backend/src/dfm/verified-feature-profiles.ts` 코드 상수이고 지금은 비어 있으며(결정 DFM-09) AI 110의 지원 범위·완료/실패 조건·돌출부/부재/손상/경계 시험을 검토한 뒤 등록한다. 프로파일 식별자·방법은 1~128자, 분석기 버전은 1~32자, 설정 해시는 1~64자, 검토 근거는 공백 정리 후 1~512자다.
 - 신규 `MEASURED`의 0·음수·비유한 값·null은 `INVALID_MEASURED_VALUE`다. 나머지 상태에 잔여 수치가 있으면 0도 포함해 `STATE_VALUE_CONFLICT`로 보류한다. 수치를 0으로 덮어쓰거나 부재로 바꾸지 않는다.
 - 상태 없는 기존 행(SQL NULL 또는 이전 호출의 필드 누락)은 기존 수치 판정을 유지한다(0mm → WARN 포함). 기존 `min_feature_mm=null`은 미완료이며 부재로 일괄 보정하지 않는다.
 - 부재 PASS도 다른 규칙의 FAIL·필수 측정 누락을 덮어쓰지 않는다. 미완료면 `geometry=null`, `canCalculate=false`, `autoQuoteAllowed=false`, `ANALYSIS_FAILED` 근거를 반환하고, 확인한 FAIL은 `DFM_FAIL`과 함께 보존한다.
 - 내부 판정 결과의 `measurementIssues`는 `{ field: 'minFeatureMm' | 'wallLocalMinMm', code, reasonCode }[]`다 (`wallLocalMinMm`은 아래 v2). 코드: `INVALID_STATUS_JSON`, `INVALID_MEASURED_VALUE`, `STATE_VALUE_CONFLICT`, `MEASUREMENT_FAILED`, `MEASUREMENT_NOT_RUN`, `ABSENCE_EVIDENCE_INCOMPLETE`, `UNAPPROVED_ABSENCE_PROFILE`. 검증 실패는 500 예외로 전파하지 않고 미완료 근거로 반환한다. 원본 근거는 DB 행에 보존한다.
-- `evaluateDfm(policy, input, options?)`, `evaluateMeshAnalysis(policy, item, row, options?)`의 `options.verifiedFeatureProfiles`는 BE가 제공한다. 실제 승인 프로파일은 아직 없으며 시험용 프로파일을 운영에 등록하지 않는다.
+- `evaluateDfm(policy, input, options?)`, `evaluateMeshAnalysis(policy, item, row, options?)`는 `options.verifiedFeatureProfiles`를 주지 않으면 위 승인 목록을 쓴다 → 견적 미리보기·확정·운영자 조정이 모두 같은 목록으로 판정한다. 등록은 그 파일을 바꾸는 MR 리뷰로 한다: `profileId`·`method`는 `-provisional` 없이 고정, `analyzerVersion`·`settingsHash`는 BE 요청 값(`analysis-request.ts`)을 문자열 그대로(AI 내부 버전·해시 금지), `validationRef`에 AI 검증 근거. 통합 버전·설정이 바뀌면 시험이 실패해 다시 승인한다. 시험용 프로파일을 운영에 등록하지 않는다.
 - 견적 소비 경계는 DFM-06으로 확정했다. 156은 가장 최근의 **완전한 기존 결과**를 선택하며, 새 부분 결과를 계산·임베딩에 사용하지 않는다. 완전한 결과가 없으면 분석 중에는 대기하고, 최종 종료 후 `finalize`에서 `IN_REVIEW`·검토 건·사유·대상 품목을 원자적으로 저장한다. 완료 후처리·자동 호출은 112·155에서 별도 검증한다. 정의서 7·11장의 실패 검토 요구는 유지한다.
-- **워커 성공 저장 경계(2026-10-27 BE 담당 결정)**: 신규 워커는 완전한 최종 측정 결과와 명시적인 수리 실패 근거만 `SUCCEEDED`로 저장한다. 기본 측정만 완료된 결과·필수 측정 실패/미실행/누락은 부분 성공으로 저장하지 않고 재시도하며, 첫 실행 포함 총 3회 소진 시 `FAILED/WORKER_ERROR`로 종료한다. 0·false·부재로 대신하지 않는다. 기존 부분 행은 수정하지 않고 DFM-06의 선택 규칙을 유지한다. `NONE_DETECTED`의 근거 저장과 BE 승인 프로파일에 따른 PASS 여부는 분리한다. 예외: v2 국소 벽 두께의 `NOT_RUN`·`FAILED`는 아래와 같이 `SUCCEEDED`로 저장한다.
+- **워커 성공 저장 경계(2026-10-27 BE 담당 결정)**: 신규 워커는 완전한 최종 측정 결과와 명시적인 수리 실패 근거만 `SUCCEEDED`로 저장한다. 기본 측정만 완료된 결과·필수 측정 실패/미실행/누락은 부분 성공으로 저장하지 않고 재시도하며, 첫 실행 포함 총 3회 소진 시 `FAILED/WORKER_ERROR`로 종료한다. 0·false·부재로 대신하지 않는다. 기존 부분 행은 수정하지 않고 DFM-06의 선택 규칙을 유지한다. `NONE_DETECTED`의 근거 저장과 BE 승인 프로파일에 따른 PASS 여부는 분리한다. 예외: 미세 피처 `minFeatureMm`과 v2 국소 벽 두께의 `NOT_RUN`·`FAILED`는 형식이 맞으면 재시도 없이 `SUCCEEDED`로 저장한다 (재시도해도 같은 결과이고 다른 측정값·RAG 특징값을 버리게 되므로. S15P31D110-219, MR !121 110 BE 협의안 6번). 판정은 위 표대로 미완료 → `ANALYSIS_FAILED` 검토이고, 분석 조회 `computable`은 true다. 형식 오류(`INVALID_MEASUREMENT_STATUS`)·프로세스 예외·외부 기한 초과는 재시도한다. 112는 110 결과의 최상위 `quoteReady: false`·관측 JSON을 옮기지 않고 `minFeatureMm` 상태 객체만 넣는다.
 
 **DFM 측정 상태 v2 — 국소 벽 두께 (S15P31D110-208, 2026-10-30)**
 

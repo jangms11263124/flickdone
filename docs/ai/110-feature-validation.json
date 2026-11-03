@@ -1,0 +1,72 @@
+{
+  "suite": "110-initial-feature-validation-v1",
+  "baseRevision": "19379ba5baa7d174eebd87834395168be80e54d7",
+  "workingTreeUncommitted": true,
+  "runtime": {
+    "image": "orinu-spatial-worker-check:170",
+    "cpuLimit": 2,
+    "memoryLimitGiB": 2,
+    "swapDisabled": true,
+    "networkDisabled": true,
+    "platform": "Linux container on Docker Desktop"
+  },
+  "tests": {
+    "passed": 143,
+    "executed": 143,
+    "logSha256": "0ef777c2319a5f6fb6e17181ac3f19397d170bcbc3dfab0bc581e0b0b9bf4021"
+  },
+  "official": {
+    "planned": 100,
+    "executed": 100,
+    "completion": "COMPLETE",
+    "states": {
+      "NOT_RUN": 73,
+      "OBSERVED": 23,
+      "FAILED": 4
+    },
+    "fineFeatureCases": 4,
+    "capObservationsOnFineFeatures": 196,
+    "maximumFineFeatureDiameterErrorMm": 1.2121123482700114e-07,
+    "sourcesPreserved": 100,
+    "totalEvaluationSeconds": 20.377231698003015,
+    "maxPerFileSeconds": 2.3104114069938078,
+    "fullDfmAccuracy": null
+  },
+  "policyBoundaryPreview": {
+    "thresholdSource": "AI/ai_mvp/assets/pricing-policy.json dfm_rules.min_feature_mm.warn_below",
+    "numericalGuardMm": 2e-05,
+    "isConfidenceBound": false,
+    "0.299": "WARN_EVIDENCE",
+    "0.300": "BOUNDARY_REVIEW",
+    "0.301": "INCOMPLETE",
+    "productionDfmConnected": false
+  },
+  "sonar": {
+    "mcpInitializationAttempted": true,
+    "result": "HTTP_502_API_FEATURES_LIST",
+    "currentBranchAnalysisVerified": false,
+    "qualityGateVerified": false
+  },
+  "lint": {
+    "ruffVersion": "0.14.2",
+    "check": "PASS",
+    "format": "PASS"
+  },
+  "sourceSha256": {
+    "AI/mesh_measurement/mesh_measurement/feature_analysis.py": "9b11042d27186b8b945e78f77254a569fd83339ff0f839fc572877f9a63cb136",
+    "AI/mesh_measurement/mesh_measurement/feature_caps.py": "1c20c7954aa4aaa50d0ebd66fcd600c5d42a7a72e0e797a2d4f5df9903de9cca",
+    "AI/mesh_measurement/mesh_measurement/feature_cli.py": "0597df23e9a43c183d8bace8c85dbe1bcbc0cde13f56bbb92d4be7c58e2828a3",
+    "AI/mesh_measurement/mesh_measurement/feature_settings.py": "557e69e26df05adbca918e3c493369cac4196e2d599da304c7c7a43a7e39f982",
+    "AI/mesh_measurement/tests/test_features.py": "b98b531aa032876211e9c20ca77441c1033c99f35d2115bd31b513368852e19f",
+    "AI/mesh_measurement/tools/evaluate_features.py": "749779a571fed37abe5277b33fa9d26652abea1d2bbcbe058ba1a4420131fd30",
+    "AI/mesh_measurement/tools/feature_rule_preview.py": "b638a6ce0f8a93d516f3a8b17eff74a78c6ac7de12219ac4593a191660778766"
+  },
+  "officialReportSha256": "354156167892466c38b1bfb25a9b2914cb4e4896b15cd5adcd473ac0622cfae0",
+  "remaining": [
+    "Global feature scope and protrusion classification",
+    "Non-circular features and gear reference definition",
+    "MEASURED/NONE_DETECTED validation profile",
+    "112/BE/DB worker integration",
+    "Sonar current revision analysis"
+  ]
+}

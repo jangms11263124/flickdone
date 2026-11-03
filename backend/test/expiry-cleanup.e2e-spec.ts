@@ -250,6 +250,8 @@ describeIfDb('견적 만료·기록 정리 작업 (e2e)', () => {
         rateLimits: 1,
         loginAttempts: 2,
         idempotencyKeys: 2,
+        guestSessions: 0,
+        emptyGuestSessions: 0,
       });
       expect(await remaining()).toEqual({
         rateLimits: ['rl-day'],
@@ -269,12 +271,16 @@ describeIfDb('견적 만료·기록 정리 작업 (e2e)', () => {
           rateLimits: 0,
           loginAttempts: 0,
           idempotencyKeys: 0,
+          guestSessions: 0,
+          emptyGuestSessions: 0,
         });
       });
       expect(await cleanup.runOnce()).toEqual({
         rateLimits: 1,
         loginAttempts: 1,
         idempotencyKeys: 1,
+        guestSessions: 0,
+        emptyGuestSessions: 0,
       });
     });
 

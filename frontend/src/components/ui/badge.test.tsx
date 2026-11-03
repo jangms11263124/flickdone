@@ -18,7 +18,7 @@ describe('Badge', () => {
     expect(html).toContain('문구');
   });
 
-  it.each<BadgeTone>(['neutral', 'info', 'lavender'])(
+  it.each<BadgeTone>(['neutral', 'info', 'lavender', 'plain', 'muted'])(
     '%s는 기본으로 아이콘이 없다',
     (tone) => {
       expect(
@@ -41,5 +41,14 @@ describe('Badge', () => {
 
     expect(attrsOf(custom, 'svg')('class')).toContain('lucide-sparkles');
     expect(hidden).not.toContain('<svg');
+  });
+
+  it('plain · muted는 배경 없이 글자만 (고객 화면 상태)', () => {
+    for (const tone of ['plain', 'muted'] as const) {
+      const html = renderToStaticMarkup(<Badge tone={tone}>제작 중</Badge>);
+      const cls = attrsOf(html, 'span')('class') ?? '';
+      expect(cls).toContain('bg-transparent');
+      expect(cls).not.toContain('bg-secondary');
+    }
   });
 });
