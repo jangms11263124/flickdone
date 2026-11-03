@@ -186,7 +186,7 @@ sequenceDiagram
 
 | 요청 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
-| `email` | string | O | 255자 이하 |
+| `email` | string | O | 255자 이하. 탈퇴 계정용 `@withdrawn.invalid` 주소는 `400` |
 | `password` | string | O | 8~128자 |
 | `name` | string | | 100자 이하 |
 | `phone` | string | | 30자 이하 |
@@ -254,9 +254,9 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 요청 `{ password }`로 현재 비밀번호를 재확인한다. 고객만(운영자·관리자 `403`). 성공은 `204`(본문 없음) + refresh 쿠키 삭제. 구현: S15P31D110-191.
 
 - 사용자 행을 배타 잠금한 뒤 비밀번호를 확인한다(로그인 실패와 같은 단위로 셈). 틀리면 아래 409보다 먼저 `401` → 비밀번호 없이 주문·검토 여부가 드러나지 않는다
-- 개인정보 익명화: 이메일 → `deleted+{publicId}@withdrawn.invalid`(형식이 맞는 고유 주소, 같은 이메일로 다시 가입 가능), 이름·전화·비밀번호 → 비움, `deletedAt` 기록. 알림의 받는 주소도 같은 익명 주소로
+- 개인정보 익명화: 이메일 → `deleted+{publicId}@withdrawn.invalid`(형식이 맞는 고유 주소, 같은 이메일로 다시 가입 가능. 이 도메인은 가입·초대에 쓸 수 없어 충돌하지 않는다), 이름·전화·비밀번호 → 비움, `deletedAt` 기록. 알림의 받는 주소도 같은 익명 주소로
 - 주문 품목이 참조하지 않는 견적의 고객 원문을 비운다 (리비전 원문·AI 호출 기록 포함). 주문 품목도, 주문된 견적의 현재 사양서도 아닌 회원 파일은 종류와 상관없이 원본을 삭제한다(파일 이름도 비움)
-- 보내지 않은 알림(`PENDING`·`SENDING`)을 취소하고 `tokenVersion` +1, 모든 로그인 묶음·refresh·초대/재설정 토큰 폐기, 그 회원의 멱등성 키 삭제. 주문 기록은 유지한다
+- 보내지 않은 알림(`PENDING`·`SENDING`)을 취소하고(발송기의 보내기 직전 확인보다 먼저 취소된 것만 안 보낸다. 그 확인을 지나 보내는 중이던 메일은 탈퇴 뒤에 도착할 수 있고, 메일 서버가 받은 메일은 회수하지 않는다) `tokenVersion` +1, 모든 로그인 묶음·refresh·초대/재설정 토큰 폐기, 그 회원의 멱등성 키 삭제. 주문 기록은 유지한다
 - 탈퇴 뒤에는 같은 access·refresh 토큰과 로그인이 모두 `401`. 다시 보내도 `401`이다
 
 **에러**: `400 VALIDATION_FAILED` · `401 INVALID_CREDENTIALS` (로그인 실패로 센다) · `403 FORBIDDEN` · `409 ACCOUNT_HAS_ACTIVE_ITEMS` (`details.reason`: 끝나지 않은 주문 `ORDER_IN_PROGRESS`(출고·취소·반려 전) → 환불 대기 주문 `REFUND_PENDING` → 검토 중 견적 `QUOTE_IN_REVIEW`. 여러 개면 이 순서로 첫 번째) · `429 RATE_LIMITED` (로그인 실패 제한)

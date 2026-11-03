@@ -233,10 +233,19 @@ export class AuthService {
     const tokenHash = sha256Hex(rawToken);
     const outcome = await this.db.transaction(async (tx) => {
       const [owner] = await tx
-        .select({ familyId: refreshTokens.familyId })
+        .select({
+          familyId: refreshTokens.familyId,
+          userId: refreshTokens.userId,
+        })
         .from(refreshTokens)
         .where(eq(refreshTokens.tokenHash, tokenHash));
       if (!owner) return 'INVALID' as const;
+      // 잠금 순서 사용자 → 로그인 묶음 (ERD 5.8). 새 토큰의 회원 FK 확인이 잡을 잠금을 먼저 잡아, 회원 행을 잠근 탈퇴와 엇갈려 교착하지 않는다
+      await tx
+        .select({ id: users.id })
+        .from(users)
+        .where(eq(users.id, owner.userId))
+        .for('key share');
       const [family] = await tx
         .select({ revokedAt: refreshFamilies.revokedAt })
         .from(refreshFamilies)

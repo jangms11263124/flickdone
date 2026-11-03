@@ -28,5 +28,8 @@ export const ACCEPT_INVITE_LIMIT = SIGNUP_LIMIT;
 /** 초대 링크 유효기간 (설계서에 수치 없음, 2026-10-23 팀 결정) */
 export const INVITE_TOKEN_TTL_SECONDS = 7 * 24 * 60 * 60;
 
+/** 탈퇴 계정의 익명 이메일 도메인 (`deleted+{publicId}@…`, ERD 5.11). 가입·초대에 못 쓰게 막아 탈퇴가 이메일 충돌로 실패하지 않는다 */
+export const WITHDRAWN_EMAIL_DOMAIN = 'withdrawn.invalid';
+
 export const PASSWORD_MIN = 8;
 export const PASSWORD_MAX = 128;

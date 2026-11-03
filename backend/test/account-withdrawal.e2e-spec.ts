@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { eq, inArray, sql } from 'drizzle-orm';
 import request from 'supertest';
+import { z } from 'zod';
 import { AuthKeys } from '../src/auth/auth-crypto';
 import { CSRF_HEADER } from '../src/auth/csrf.guard';
 import type { ErrorBody } from '../src/common/api-error';
@@ -377,5 +378,117 @@ describeIfDb('회원 탈퇴 (e2e)', () => {
       .set('Idempotency-Key', randomUUID())
       .send({})
       .expect(401);
+  });
+
+  /** 시험 연결이 권고 잠금 `key`를 쥔 동안, 그 잠금을 기다리는 트리거가 있는 문장은 멈춘다. 돌려준 함수로 푼다 */
+  async function hold(key: number) {
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => (release = resolve));
+    let locked!: () => void;
+    const ready = new Promise<void>((resolve) => (locked = resolve));
+    const holder = harness.db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(${key})`);
+      locked();
+      await released;
+    });
+    await ready;
+    return () => {
+      release();
+      return holder;
+    };
+  }
+  /** 잠금을 기다리는 요청 수. `rowOnly`면 권고 잠금(시험이 멈춘 것)은 빼고 행 잠금 대기만. `stop()`이 참이 되면 그만 기다린다 */
+  async function waitForLockWaits(
+    count: number,
+    rowOnly = false,
+    stop = () => false,
+  ) {
+    for (let waited = 0; waited <= 5000; waited += 20) {
+      if (stop()) return;
+      const { rows } = await harness.db.execute<{ n: number }>(sql`
+        SELECT count(*)::int AS n FROM pg_stat_activity
+         WHERE datname = current_database() AND wait_event_type = 'Lock'
+           AND (${rowOnly} = false OR wait_event <> 'advisory')`);
+      if ((rows[0]?.n ?? 0) >= count) return;
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    throw new Error('요청이 잠금을 기다리지 않음');
+  }
+
+  it('12: refresh 교체와 탈퇴가 엇갈려도 교착으로 500이 되지 않고, 탈퇴 뒤에는 새로 받은 refresh도 401', async () => {
+    const login = await registerAndLogin(harness);
+    // 교착이 나는 순서를 만든다: refresh가 묶음을 잠근 뒤 회원 행을 먼저 기다리고(→ PostgreSQL이 중단할 쪽), 탈퇴가 회원 행을 잠근 뒤 묶음을 기다린다
+    const [refreshKey, withdrawKey] = [91_001, 91_002];
+    const setup = [
+      `CREATE FUNCTION withdraw_race_wait() RETURNS trigger LANGUAGE plpgsql AS $$
+       BEGIN PERFORM pg_advisory_xact_lock_shared(TG_ARGV[0]::bigint); RETURN NEW; END $$`,
+      `CREATE TRIGGER withdraw_race_refresh BEFORE INSERT ON refresh_tokens
+       FOR EACH ROW EXECUTE FUNCTION withdraw_race_wait('${refreshKey}')`,
+      `CREATE TRIGGER withdraw_race_withdraw BEFORE UPDATE ON users
+       FOR EACH ROW WHEN (OLD.deleted_at IS NULL AND NEW.deleted_at IS NOT NULL)
+       EXECUTE FUNCTION withdraw_race_wait('${withdrawKey}')`,
+    ];
+    for (const statement of setup) await harness.db.execute(sql.raw(statement));
+    const releaseRefresh = await hold(refreshKey);
+    const releaseWithdraw = await hold(withdrawKey);
+    try {
+      let refreshDone = false;
+      const refreshing = request(server())
+        .post('/api/v1/auth/refresh')
+        .set(CSRF_HEADER, 'XMLHttpRequest')
+        .set('Cookie', login.refreshCookie)
+        .then((r) => ((refreshDone = true), r));
+      await waitForLockWaits(1); // 묶음을 잠그고 새 토큰 직전에서 멈춤
+      const withdrawing = withdraw(login).then((r) => r);
+      await waitForLockWaits(2); // 회원 행을 잠그고 익명화 직전에서 멈춤(고친 뒤에는 refresh의 회원 잠금 뒤에서 기다림)
+      await releaseRefresh();
+      // 고치기 전: refresh가 새 토큰의 회원 FK 확인에서 기다린다. 고친 뒤: refresh가 그대로 끝난다
+      await waitForLockWaits(1, true, () => refreshDone);
+      await releaseWithdraw();
+
+      const [refreshed, withdrawn] = await Promise.all([
+        refreshing,
+        withdrawing,
+      ]);
+      expect(refreshed.status).not.toBe(500);
+      expect([200, 401]).toContain(refreshed.status);
+      expect(withdrawn.status).toBe(204);
+      const cookie = z
+        .array(z.string())
+        .optional()
+        .parse(refreshed.headers['set-cookie'])
+        ?.find((c) => c.startsWith('refresh_token='))
+        ?.split(';')[0];
+      if (cookie)
+        await request(server())
+          .post('/api/v1/auth/refresh')
+          .set(CSRF_HEADER, 'XMLHttpRequest')
+          .set('Cookie', cookie)
+          .expect(401);
+    } finally {
+      await releaseRefresh();
+      await releaseWithdraw();
+      for (const statement of [
+        'DROP TRIGGER withdraw_race_refresh ON refresh_tokens',
+        'DROP TRIGGER withdraw_race_withdraw ON users',
+        'DROP FUNCTION withdraw_race_wait()',
+      ])
+        await harness.db.execute(sql.raw(statement));
+    }
+  }, 30_000);
+
+  it('13: 탈퇴용 익명 주소 영역은 가입할 수 없어 탈퇴가 이메일 충돌로 실패하지 않는다', async () => {
+    const login = await registerAndLogin(harness);
+    const anonymous = `deleted+${login.user.publicId}@withdrawn.invalid`;
+    for (const email of [anonymous, anonymous.toUpperCase()]) {
+      const res = await request(server())
+        .post('/api/v1/auth/signup')
+        .set(CSRF_HEADER, 'XMLHttpRequest')
+        .send({ email, password: login.password })
+        .expect(400);
+      expect(code(res)).toBe('VALIDATION_FAILED');
+    }
+    await withdraw(login).expect(204);
+    expect(await userRow(login.user.id)).toMatchObject({ email: anonymous });
   });
 });

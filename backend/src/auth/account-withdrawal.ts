@@ -8,6 +8,7 @@ import { notifications, quotes, users } from '../db/schema';
 import { FINAL_ORDER_STATUSES } from '../orders/order-final-status';
 import { clearCustomerTexts } from '../quotes/customer-text';
 import { revokeSessions, revokeUserTokens } from './account-tokens';
+import { WITHDRAWN_EMAIL_DOMAIN } from './auth.constants';
 import { assertActiveActor, type AuthUser } from './auth.guard';
 import { AuthService, assertPassword } from './auth.service';
 
@@ -67,7 +68,7 @@ export class AccountWithdrawal {
     const tickets = await this.auth.beginPasswordCheck(current.email, ip);
     let confirmed = false;
     try {
-      // refresh 토큰 교체(로그인 묶음 잠금 → 새 토큰 FK)와 엇갈리면 교착이 날 수 있다
+      // 잠금 순서(ERD 1.5·5.8)를 지켜도 교착이 나면 한 번 다시 한다
       await retryOnceOnDeadlock(() =>
         this.db.transaction((tx) =>
           this.withdrawLocked(tx, actor, password, () => (confirmed = true)),
@@ -104,8 +105,8 @@ export class AccountWithdrawal {
         { reason },
       );
 
-    // 이메일은 고유해야 하므로 형식이 맞는 익명 주소로 바꾼다 → 같은 이메일로 다시 가입할 수 있다
-    const anonymous = `deleted+${account.publicId}@withdrawn.invalid`;
+    // 이메일은 고유해야 하므로 형식이 맞는 익명 주소로 바꾼다 → 같은 이메일로 다시 가입할 수 있다. 이 도메인은 가입·초대에 못 써 충돌이 없다
+    const anonymous = `deleted+${account.publicId}@${WITHDRAWN_EMAIL_DOMAIN}`;
     await tx
       .update(users)
       .set({
@@ -119,7 +120,7 @@ export class AccountWithdrawal {
       .where(eq(users.id, actor.id));
     await revokeSessions(tx, actor.id);
     await revokeUserTokens(tx, actor.id);
-    // 발송기는 보내기 직전에 상태를 다시 보므로 취소한 알림은 보내지 않는다
+    // 발송기의 보내기 직전 확인(ERD 7.4)보다 먼저 취소된 알림만 안 보낸다. 그 확인을 지나 보내는 중인 메일은 탈퇴 뒤 도착할 수 있다(회수 불가)
     await tx
       .update(notifications)
       .set({ status: 'CANCELLED', leaseUntil: null, nextAttemptAt: null })

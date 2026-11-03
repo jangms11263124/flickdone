@@ -30,6 +30,7 @@ import {
   REFRESH_COOKIE_PATH,
   REFRESH_TOKEN_TTL_SECONDS,
   TRUSTED_DEVICE_TTL_SECONDS,
+  WITHDRAWN_EMAIL_DOMAIN,
 } from './auth.constants';
 import { AccountWithdrawal } from './account-withdrawal';
 import {
@@ -44,7 +45,15 @@ import { RequireCsrfHeader } from './csrf.guard';
 export const emailSchema = z
   .string()
   .transform(normalizeEmail)
-  .pipe(z.email().max(255))
+  .pipe(
+    z
+      .email()
+      .max(255)
+      .refine(
+        (email) => !email.endsWith(`@${WITHDRAWN_EMAIL_DOMAIN}`),
+        '탈퇴 계정용 주소는 쓸 수 없습니다',
+      ),
+  )
   .meta({ format: 'email', maxLength: 255 }); // 변환이 있어 문서(input)에 이메일 제약이 빠지지 않게
 const password = z.string().min(PASSWORD_MIN).max(PASSWORD_MAX);
 const signupSchema = z.object({
