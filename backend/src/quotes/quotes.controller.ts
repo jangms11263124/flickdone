@@ -117,6 +117,8 @@ export class QuotesController {
   @HttpCode(200)
   @ApiOperation({
     summary: 'DFM·RAG·현재 정책으로 전체 견적 미리보기 (리비전 저장 없음)',
+    description:
+      '분석 중이거나 재질·수량이 빈 품목은 price: null(summary.partial: true)로 두고 준비된 품목만 계산',
   })
   @ApiBody({ schema: openApiSchema(estimateSchema) })
   @ApiResponse({
@@ -128,7 +130,7 @@ export class QuotesController {
     401: 'GUEST_SESSION_REQUIRED · UNAUTHORIZED',
     403: 'FORBIDDEN',
     404: 'NOT_FOUND',
-    409: 'QUOTE_NOT_READY · QUOTE_NOT_EDITABLE · FILE_NOT_READY',
+    409: 'QUOTE_NOT_READY (계산 중 품목이 바뀜) · QUOTE_NOT_EDITABLE · FILE_NOT_READY',
     410: 'QUOTE_EXPIRED · FILE_DELETED',
     422: 'FILE_INVALID',
     429: 'RATE_LIMITED',

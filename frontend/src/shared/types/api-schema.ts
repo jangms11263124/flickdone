@@ -328,7 +328,10 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** DFM·RAG·현재 정책으로 전체 견적 미리보기 (리비전 저장 없음) */
+    /**
+     * DFM·RAG·현재 정책으로 전체 견적 미리보기 (리비전 저장 없음)
+     * @description 분석 중이거나 재질·수량이 빈 품목은 price: null(summary.partial: true)로 두고 준비된 품목만 계산
+     */
     post: operations['QuotesController_estimate'];
     delete?: never;
     options?: never;
@@ -3491,7 +3494,10 @@ export interface operations {
             /** @description 생략하거나 null이면 기본 두께. 저장된 두께를 이어받지 않음 */
             layerHeightMm?: number | null;
           }[];
-          /** Format: date */
+          /**
+           * Format: date
+           * @description 생략하면 저장된 희망 납기, null이면 희망 납기 없이 계산 (저장 안 함)
+           */
           requestedDueDate?: string | null;
         };
       };
@@ -3648,7 +3654,7 @@ export interface operations {
           };
         };
       };
-      /** @description QUOTE_NOT_READY · QUOTE_NOT_EDITABLE · FILE_NOT_READY */
+      /** @description QUOTE_NOT_READY (계산 중 품목이 바뀜) · QUOTE_NOT_EDITABLE · FILE_NOT_READY */
       409: {
         headers: {
           [name: string]: unknown;

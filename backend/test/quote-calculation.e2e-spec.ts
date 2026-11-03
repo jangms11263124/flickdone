@@ -1204,14 +1204,90 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
       .expect(201);
   });
 
-  it.each(['estimate', 'finalize'] as const)(
-    '분석 미등록·진행 중에는 %s를 대기시킨다',
-    async (action) => {
-      const f = await quoteFixture(context);
-      const response = await quoteRequest(context, f, action).expect(409);
-      error(response.body, 'QUOTE_NOT_READY');
+  it('분석 미등록·진행 중에는 견적 받기를 대기시킨다', async () => {
+    const f = await quoteFixture(context);
+    const response = await quoteRequest(context, f, 'finalize').expect(409);
+    error(response.body, 'QUOTE_NOT_READY');
+  });
+
+  it.each([
+    ['미등록', null, 'QUEUED'],
+    ['진행 중', 'RUNNING', 'RUNNING'],
+  ] as const)(
+    '미리보기는 분석 %s 품목만 금액 미정으로 두고 준비된 품목을 계산한다',
+    async (_, jobStatus, shown) => {
+      const f = await quoteFixture(context, 2);
+      await measured(context, f.files[0]!);
+      if (jobStatus) {
+        const { job } = await measured(context, f.files[1]!, {
+          wallThicknessP01Mm: '0.1',
+        });
+        await context.db
+          .update(s.analysisJobs)
+          .set({ status: jobStatus })
+          .where(eq(s.analysisJobs.id, job.id));
+      }
+      const preview = estimateResult(
+        (await quoteRequest(context, f, 'estimate').expect(200)).body,
+      );
+      expect(preview.items[0]).toMatchObject({
+        calcStatus: 'COMPUTED',
+        analysis: { status: 'SUCCEEDED' },
+      });
+      expect(preview.items[0]?.price?.lineTotal).toBeGreaterThan(0);
+      // 진행 중 시도의 측정값(벽 FAIL)은 아직 보여 주지 않는다
+      expect(preview.items[1]).toMatchObject({
+        calcStatus: 'NOT_COMPUTED',
+        price: null,
+        analysis: { status: shown },
+        dfm: { verdict: null, checks: [] },
+      });
+      expect(preview.summary).toMatchObject({
+        partial: true,
+        itemsTotal: preview.items[0]?.price?.lineTotal,
+        expectedDueDate: null,
+        minimumOrderMet: false,
+      });
+      // 분석 중인 품목을 ANALYSIS_FAILED 검토 사유로 세지 않는다
+      expect(preview.reviewItemNos).not.toContain(2);
+      error(
+        (await quoteRequest(context, f, 'finalize').expect(409)).body,
+        'QUOTE_NOT_READY',
+      );
     },
   );
+
+  it('미리보기는 재질·수량이 빈 품목을 금액 미정으로 두고 잘못된 값은 계속 거절한다', async () => {
+    const f = await quoteFixture(context, 2);
+    for (const file of f.files) await measured(context, file);
+    await context.db
+      .update(s.quoteItems)
+      .set({ materialCode: null, quantity: null })
+      .where(
+        and(eq(s.quoteItems.quoteId, f.quote.id), eq(s.quoteItems.itemNo, 2)),
+      );
+    const preview = estimateResult(
+      (await quoteRequest(context, f, 'estimate').expect(200)).body,
+    );
+    expect(preview.items[0]?.calcStatus).toBe('COMPUTED');
+    expect(preview.items[1]).toMatchObject({
+      calcStatus: 'NOT_COMPUTED',
+      price: null,
+      options: { materialCode: null, quantity: null },
+    });
+    expect(preview.summary.partial).toBe(true);
+    error(
+      (await quoteRequest(context, f, 'finalize').expect(400)).body,
+      'VALIDATION_FAILED',
+    );
+    const invalid = await quoteRequest(context, f, 'estimate', {
+      items: [
+        { itemNo: 1, materialCode: 'NO_SUCH', quantity: 1, finishCodes: [] },
+      ],
+    }).expect(400);
+    error(invalid.body, 'VALIDATION_FAILED');
+    expect(invalid.body).toMatchObject({ error: { details: { itemNo: 1 } } });
+  });
 
   it.each([
     ['wallThicknessP01Mm', '0.3999', 'IN_REVIEW', 'FAIL'],
