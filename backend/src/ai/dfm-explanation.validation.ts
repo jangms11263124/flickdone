@@ -150,7 +150,8 @@ export function explanationResponseJsonSchema(
                 type: 'array',
                 minItems: 1,
                 maxItems: 2,
-                uniqueItems: true,
+                // Qwen 서버(xgrammar)는 uniqueItems를 지원하지 않아 요청 전체를 400으로 거절한다 (242).
+                // 중복 권고는 validateExplanationAnswer의 Set 검사로 계속 거절한다
                 items: { type: 'string', enum: allowedAdvice(fact) },
               },
             },
