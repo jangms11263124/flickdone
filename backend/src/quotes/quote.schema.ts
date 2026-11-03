@@ -13,7 +13,12 @@ export const itemOptions = z.strictObject({
   materialCode: z.string().min(1).max(32),
   quantity: z.int().min(1).max(10000),
   finishCodes: z.array(z.string().min(1).max(32)).max(20),
-  layerHeightMm: z.number().positive().optional(),
+  layerHeightMm: z
+    .number()
+    .positive()
+    .nullable()
+    .optional()
+    .describe('생략하거나 null이면 기본 두께. 저장된 두께를 이어받지 않음'),
 });
 export const estimateSchema = z.strictObject({
   items: z.array(itemOptions).max(99).optional(),

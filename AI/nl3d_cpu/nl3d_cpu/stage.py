@@ -170,7 +170,7 @@ def mark_auto_fixed(dfm, report):
         "BUILD_VOLUME": report.fit_factor < 1.0,
         "MESH_ERROR": report.path == "voxel" and not report.input_watertight,
         "MIN_WALL": report.thickened_mm3 > 0,
-        "MIN_FEATURE": False,  # not measured here, so nothing is claimed as fixed
+        "MIN_FEATURE": False,  # measured, but this stage never thickens fine features
         "ENCLOSED_CAVITY": report.cavity_filled_mm3 > 0,
         "OVERHANG": False,
     }

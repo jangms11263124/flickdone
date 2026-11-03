@@ -162,6 +162,40 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
     );
   });
 
+  it('미리보기 품목에서 레이어 두께를 빼거나 null이면 저장값이 아니라 기본 두께로 계산한다', async () => {
+    const f = await quoteFixture(context, 1, { quantity: 1 });
+    await measured(context, f.files[0]!);
+    await context.db
+      .update(s.quoteItems)
+      .set({ layerHeightMm: '0.05' })
+      .where(eq(s.quoteItems.quoteId, f.quote.id));
+    const preview = async (items?: unknown[]) =>
+      estimateResult(
+        (
+          await quoteRequest(
+            context,
+            f,
+            'estimate',
+            items ? { items } : undefined,
+          ).expect(200)
+        ).body,
+      ).items[0]!;
+    const options = {
+      itemNo: 1,
+      materialCode: 'STD_GREY',
+      quantity: 1,
+      finishCodes: [],
+    };
+    const saved = await preview();
+    const omitted = await preview([options]);
+    const cleared = await preview([{ ...options, layerHeightMm: null }]);
+    expect(saved.options.layerHeightMm).toBe(0.05);
+    expect(omitted.options.layerHeightMm).toBe(0.1);
+    expect(cleared.options.layerHeightMm).toBe(0.1);
+    expect(cleared.price).toEqual(omitted.price);
+    expect(omitted.price).not.toEqual(saved.price);
+  });
+
   it.each(unresolvedMaterialCases)(
     '미등록 재질=$unknown·분석 완료=$complete의 실제 검토 저장 사유를 정확히 구분한다',
     async ({ unknown, complete, reasons }) => {

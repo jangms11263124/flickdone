@@ -1,9 +1,9 @@
 """DFM preview of a printable STL with the service's own measurement code and thresholds.
 
-Measurement: AI/mesh_measurement (mesh inspection, wall thickness, enclosed cavity), the same
-code whose results the service's DFM reads. Thresholds: pricing policy `dfm_rules`. This is a
-preview: NestJS DFM stays the authority after the result is registered. Where this module cannot
-reproduce a decision, the check says UNMEASURED and why.
+Measurement: AI/mesh_measurement (mesh inspection, wall thickness, enclosed cavity, fine
+features), the same code whose results the service's DFM reads. Thresholds: pricing policy
+`dfm_rules`. This is a preview: NestJS DFM stays the authority after the result is registered.
+Where this module cannot reproduce a decision, the check says UNMEASURED and why.
 """
 
 from dataclasses import dataclass
@@ -67,7 +67,43 @@ def _wall_check(wall, min_wall_mm, rules):
     }
 
 
-def judge(inspection, wall, cavity, min_wall_mm, rules=DfmRules()):
+def _feature_check(feature, rules):
+    """MIN_FEATURE read like the service (backend min-feature-measurement.ts, evaluate-dfm.ts).
+
+    Only a MEASURED value is judged (WARN below min_feature_warn_mm). NOT_RUN and FAILED stay
+    unmeasured; so does NONE_DETECTED, whose absence profile only the service can approve. Like
+    the service, absence evidence that is incomplete is told apart from an unapproved profile.
+    """
+    status = feature["measurementStatus"]["minFeatureMm"]
+    state, value = status["state"], feature.get("minFeatureMm")
+    check = {"ruleCode": "MIN_FEATURE", "threshold": rules.min_feature_warn_mm}
+    if state == "MEASURED" and value is not None and value > 0:
+        verdict = "WARN" if value < rules.min_feature_warn_mm else "PASS"
+        return {**check, "verdict": verdict, "measured": round(value, 3)}
+    if state == "MEASURED":
+        reason = "INVALID_MEASURED_VALUE"
+    elif value is not None:
+        reason = "STATE_VALUE_CONFLICT"
+    elif state == "NONE_DETECTED":
+        evidence = status.get("evidence") or {}
+        complete = (
+            evidence.get("inspectionCompleted") is True
+            and evidence.get("scopeSupported") is True
+            and evidence.get("detectedCount") == 0
+        )
+        reason = (
+            "UNAPPROVED_ABSENCE_PROFILE" if complete else "ABSENCE_EVIDENCE_INCOMPLETE"
+        )
+    else:
+        reason = f"{state}: {status['reasonCode']}"
+    return {
+        **check,
+        "verdict": "UNMEASURED",
+        "note": f"미세 피처 측정 미완료({reason})",
+    }
+
+
+def judge(inspection, wall, cavity, feature, min_wall_mm, rules=DfmRules()):
     """Checks in contract 7.1 form (without autoFixed, which the stage adds)."""
     verdict, note = _mesh_check(inspection)
     bbox = inspection["bboxMm"]
@@ -82,13 +118,7 @@ def judge(inspection, wall, cavity, min_wall_mm, rules=DfmRules()):
         },
         {"ruleCode": "MESH_ERROR", "verdict": verdict, "note": note},
         _wall_check(wall, min_wall_mm, rules),
-        # 110 (fine features) is not in mesh_measurement yet; the service judges it after upload.
-        {
-            "ruleCode": "MIN_FEATURE",
-            "verdict": "UNMEASURED",
-            "threshold": rules.min_feature_warn_mm,
-            "note": "미세 피처 측정은 등록 후 서비스가 판정합니다.",
-        },
+        _feature_check(feature, rules),
         {
             "ruleCode": "ENCLOSED_CAVITY",
             "verdict": "UNMEASURED"
@@ -125,6 +155,7 @@ def judge(inspection, wall, cavity, min_wall_mm, rules=DfmRules()):
 def preview(stl, work_dir, min_wall_mm, rules=DfmRules()):
     """Measure one STL in mm and judge it. work_dir receives the checker's side files."""
     from mesh_measurement.cavity_analysis import inspect_cavity_file
+    from mesh_measurement.feature_analysis import inspect_feature_file
     from mesh_measurement.inspection import inspect_file
     from mesh_measurement.wall_analysis import inspect_wall_file
 
@@ -134,11 +165,13 @@ def preview(stl, work_dir, min_wall_mm, rules=DfmRules()):
     inspection = inspect_file(stl, "MM", work_dir / "inspection.obj")
     wall = inspect_wall_file(stl, "MM", work_dir / "wall.obj")
     cavity = inspect_cavity_file(stl, "MM")
-    result = judge(inspection, wall, cavity, min_wall_mm, rules)
+    feature = inspect_feature_file(stl, "MM")
+    result = judge(inspection, wall, cavity, feature, min_wall_mm, rules)
     result["analyzers"] = {
         "inspection": inspection["analyzerVersion"],
         "wall": wall["analyzerVersion"],
         "cavity": cavity["analyzerVersion"],
+        "feature": feature["analyzerVersion"],
     }
     result["seconds"] = round(time.perf_counter() - clock, 2)
     return result

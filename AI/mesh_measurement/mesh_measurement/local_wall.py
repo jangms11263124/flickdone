@@ -59,19 +59,27 @@ def _batch_observations(mesh, settings, start, stop, scene):
     ):
         raise WallMeasurementError("INVALID_LOCAL_WALL_SAMPLES")
     mismatch = evidence.get("refinementMismatch")
+    unresolved = evidence.get("refinementUnresolved")
     if (
         not evidence
         or len(evidence["normalDotMax"]) != len(values)
         or mismatch is None
         or len(mismatch) != len(values)
+        or unresolved is None
+        or len(unresolved) != len(values)
     ):
         raise WallMeasurementError("LOCAL_WALL_HIT_EVIDENCE_MISSING")
     keep = evidence["normalDotMax"] <= settings.local_normal_dot_max
     # Only an accepted (opposing-wall) value may decide the result, so only its
-    # float32/float64 disagreement fails. Excluded probes keep their float64 value
-    # as conservative excludedObservation candidates; they are counted, not dropped.
+    # float32/float64 disagreement or unexplained hit fails (S15P31D110-211, 215).
+    # Excluded probes never decide the result and keep their value only as the
+    # excludedObservation evidence for review; they are counted, not dropped.
+    # Such a value is not guaranteed to be smaller than the true one: float32 can
+    # pick a wrong first triangle, so the source is recorded with it.
     if np.any(keep & mismatch):
         raise WallMeasurementError("RAY_REFINEMENT_MISMATCH")
+    if np.any(keep & unresolved):
+        raise WallMeasurementError("RAY_REFINEMENT_OUTSIDE_TRIANGLE")
     raw_index = int(np.argmin(values))
     data = {
         "allFaceProbesCompleted": True,
@@ -79,6 +87,7 @@ def _batch_observations(mesh, settings, start, stop, scene):
         "acceptedProbeCount": int(keep.sum()),
         "excludedProbeCount": int((~keep).sum()),
         "excludedRefinementMismatchCount": int((~keep & mismatch).sum()),
+        "excludedRefinementUnresolvedCount": int((~keep & unresolved).sum()),
         "rawMinimumObservedMm": float(values[raw_index]),
         "rawWitness": _witness(points, normals, values, ids, evidence, raw_index),
         "numericResolutionEstimateMm": float(resolution),
@@ -89,6 +98,14 @@ def _batch_observations(mesh, settings, start, stop, scene):
             "minimumMm": float(values[excluded]),
             "reasonCode": "NON_OPPOSING_NORMAL",
             "witness": _witness(points, normals, values, ids, evidence, excluded),
+            # AI-only diagnostic; wall_contract forwards the three keys above only
+            "refinement": (
+                "UNRESOLVED"
+                if unresolved[excluded]
+                else "MISMATCH"
+                if mismatch[excluded]
+                else "MATCHED"
+            ),
         }
     if not np.any(keep):
         data.update(state="NOT_RUN", reasonCode="NO_OPPOSING_WALL_OBSERVATION")
@@ -113,6 +130,7 @@ def _merge_observations(total, batch):
         "acceptedProbeCount",
         "excludedProbeCount",
         "excludedRefinementMismatchCount",
+        "excludedRefinementUnresolvedCount",
     ):
         total[name] = total.get(name, 0) + batch[name]
     for value, witness in (
@@ -171,6 +189,7 @@ def inspect_local_wall(mesh, inspection, settings, clock=time.monotonic):
         "acceptedProbeCount": 0,
         "excludedProbeCount": 0,
         "excludedRefinementMismatchCount": 0,
+        "excludedRefinementUnresolvedCount": 0,
         "rawMinimumObservedMm": None,
         "rawWitness": None,
         "excludedObservation": None,
