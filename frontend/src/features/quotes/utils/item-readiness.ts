@@ -103,6 +103,8 @@ export function readinessSummary(
   return {
     readyCount,
     allReady: entries.length > 0 && readyCount === entries.length,
+    /** 개수 말고 알릴 말이 있음. 모두 준비돼도 확인 실패 안내는 보여야 한다 */
+    hasNote: todo.length > 0,
     text: [`준비된 파일 ${readyCount} / ${entries.length}`, ...todo].join(
       ' · ',
     ),

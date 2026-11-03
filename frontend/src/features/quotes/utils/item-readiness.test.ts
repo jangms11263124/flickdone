@@ -125,8 +125,18 @@ describe('readinessSummary', () => {
     expect(summary).toEqual({
       readyCount: 1,
       allReady: false,
+      hasNote: true,
       text: '준비된 파일 1 / 4 · 재질을 골라주세요 · gear_old.stl을 바꿔주세요 · 분석이 끝날 때까지 기다려주세요',
     });
+  });
+
+  it('모두 준비돼도 확인 실패 안내가 있으면 알릴 말이 있다', () => {
+    expect(
+      readinessSummary([{ name: 'a.stl', readiness: 'ready' }]).hasNote,
+    ).toBe(false);
+    expect(
+      readinessSummary([{ name: 'a.stl', readiness: 'checkFailed' }]),
+    ).toEqual(expect.objectContaining({ allReady: true, hasNote: true }));
   });
 
   it('모두 준비되면 allReady, 파일이 없으면 아님', () => {
