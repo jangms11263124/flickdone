@@ -9,8 +9,8 @@ import unittest
 
 import _paths  # noqa: F401
 from nl3d_gpu.cutout import MODELS_JSON, Cutout
-from nl3d_gpu.cutout_sidecar import check_files, sha256
-from nl3d_gpu.failures import GpuFailure
+from nl3d_gpu.cutout_sidecar import check_files, error_code, sha256
+from nl3d_gpu.failures import GpuFailure, classify
 
 # Speaks the sidecar protocol: ready line, then {"ok": true} unless the input name says otherwise.
 STAND_IN = textwrap.dedent(
@@ -26,6 +26,9 @@ STAND_IN = textwrap.dedent(
             sys.exit(3)
         if "bad" in request["input"]:
             print(json.dumps({"ok": False, "error": "ValueError: 전경 없음"}), flush=True)
+        elif "code_" in request["input"]:
+            code = request["input"].split("code_")[1].split(".")[0]
+            print(json.dumps({"ok": False, "code": code, "error": "OutOfMemoryError: CUDA out of memory"}), flush=True)
         else:
             print(json.dumps({"ok": True, "seconds": 0.0}), flush=True)
     """
@@ -68,6 +71,47 @@ class CutoutTests(unittest.TestCase):
             self.assertTrue(caught.exception.restart_worker)
         finally:
             cutout.close()
+
+    def test_memory_and_cuda_errors_keep_their_code(self):
+        # MR !151 review: an out-of-memory reply became a plain RuntimeError, so GENERATION_FAILED
+        # (not retried) instead of OUT_OF_MEMORY (retried)
+        cutout = self.start()
+        try:
+            expected = {
+                "OUT_OF_MEMORY": (True, False),
+                "CUDA_ERROR": (True, True),
+                "GENERATION_FAILED": (False, False),
+            }
+            for code, (transient, restart) in expected.items():
+                with self.subTest(code=code):
+                    with self.assertRaises(GpuFailure) as caught:
+                        cutout(self.dir / f"code_{code}.png", self.dir / "x.png")
+                    failure = classify(caught.exception)
+                    self.assertEqual(failure.code, code)
+                    self.assertEqual(failure.transient, transient)
+                    self.assertEqual(failure.restart_worker, restart)
+                    self.assertIn("CUDA out of memory", failure.message)
+            # a code the worker does not know is not trusted: a plain failure as before
+            with self.assertRaises(RuntimeError) as caught:
+                cutout(self.dir / "code_SOURCE_UNREADABLE.png", self.dir / "x.png")
+            self.assertNotIsInstance(caught.exception, GpuFailure)
+            self.assertEqual(classify(caught.exception).code, "GENERATION_FAILED")
+        finally:
+            cutout.close()
+
+    def test_the_sidecar_names_errors_like_the_worker(self):
+        class OutOfMemoryError(RuntimeError):
+            pass
+
+        self.assertEqual(
+            error_code(OutOfMemoryError("CUDA out of memory")), "OUT_OF_MEMORY"
+        )
+        self.assertEqual(
+            error_code(RuntimeError("CUDA error: device-side assert")), "CUDA_ERROR"
+        )
+        self.assertEqual(
+            error_code(ValueError("전경이 검출되지 않았습니다.")), "GENERATION_FAILED"
+        )
 
     def test_a_sidecar_that_does_not_start_is_reported(self):
         script = self.dir / "not_ready.py"

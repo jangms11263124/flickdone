@@ -13,29 +13,41 @@ from nl3d_gpu.pipeline import WorkerParts
 class FakeCuda:
     def __init__(self):
         self.releases = 0
+        self.release_error = None  # raised by release() when set
 
     def synchronize(self):
         pass
 
     def release(self):
         self.releases += 1
+        if self.release_error:
+            raise self.release_error
 
     def generator(self, seed):
         return ("generator", seed)
+
+
+class OutOfMemoryError(RuntimeError):
+    """Named like torch.OutOfMemoryError, which the worker matches by name."""
 
 
 class FakeModel:
     def __init__(self, device="cuda"):
         self.device = device
         self.error = None  # raised by run() when set
+        # raised by a move to the GPU when set, after a partial move
+        self.move_error = None
 
     def cpu(self):
         self.device = "cpu"
 
     def cuda(self):
-        self.device = "cuda"
+        self.to("cuda")
 
     def to(self, device):
+        if device == "cuda" and self.move_error:
+            self.device = "partly cuda"
+            raise self.move_error
         self.device = device
 
 

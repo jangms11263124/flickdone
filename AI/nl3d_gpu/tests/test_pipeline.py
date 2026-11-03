@@ -8,16 +8,13 @@ import unittest
 import numpy as np
 
 import _paths  # noqa: F401
-from fakes import box_stl, parts
+from fakes import OutOfMemoryError, box_stl, parts
 from nl3d_gpu.pipeline import OUTPUT_FILES, GpuJob, run_job
 from nl3d_gpu.settings import EDIT_KEEP_SUFFIX, IMAGE_STYLE_SUFFIX
 
 DRAGON = "A cute baby dragon figurine sitting."
 WINGS = "Spread the dragon's wings wide open."
-
-
-class OutOfMemoryError(RuntimeError):
-    """Named like torch.OutOfMemoryError, which the worker matches by name."""
+CUDA_FAULT = "CUDA error: an illegal memory access was encountered"
 
 
 def sha256(path):
@@ -137,13 +134,72 @@ class PipelineTests(unittest.TestCase):
 
     def test_cuda_error_asks_for_a_new_worker_process(self):
         def broken_bake(mesh, folder, settings):
-            raise RuntimeError("CUDA error: an illegal memory access was encountered")
+            raise RuntimeError(CUDA_FAULT)
 
         self.parts.bake = broken_bake
-        failure = self.generate()["failure"]
+        record = self.generate()
+        failure = record["failure"]
         self.assertEqual(failure["code"], "CUDA_ERROR")
         self.assertTrue(failure["transient"])
         self.assertTrue(failure["restartWorker"])
+        self.assertTrue(record["restartWorker"])
+
+    def test_no_clean_up_after_a_cuda_error_can_hide_it(self):
+        # MR !151 review: with a broken context the clean-up raised too, and run_job threw
+        # instead of returning the CUDA_ERROR record
+        def broken_bake(mesh, folder, settings):
+            raise RuntimeError(CUDA_FAULT)
+
+        calls = []
+
+        def release_after_a_broken_context():
+            calls.append(1)
+            if (
+                len(calls) > 1
+            ):  # the release before the bake passes; any later one fails
+                raise RuntimeError(CUDA_FAULT)
+
+        self.parts.bake = broken_bake
+        self.host.cuda.release = release_after_a_broken_context
+        record = self.generate()
+        self.assertEqual(record["failure"]["code"], "CUDA_ERROR")
+        self.assertIn("illegal memory access", record["failure"]["message"])
+        self.assertTrue(record["restartWorker"])
+        self.assertNotIn("cleanupFailure", record)
+        # no CUDA call after the error
+        self.assertEqual(len(calls), 1)
+
+    def test_a_failed_clean_up_after_success_keeps_the_result_and_restarts(self):
+        record = self.generate()
+        self.assertFalse(record["restartWorker"])
+        calls = []
+
+        def release_fails_after_the_bake():
+            calls.append(1)
+            if len(calls) > 1:  # the bake's own release passes, the final one fails
+                raise RuntimeError(CUDA_FAULT)
+
+        self.host.cuda.release = release_fails_after_the_bake
+        record = self.generate("g2")
+        self.assertEqual(record["status"], "SUCCEEDED")
+        self.assertEqual(record["cleanupFailure"]["code"], "CUDA_ERROR")
+        self.assertTrue(record["restartWorker"])
+
+    def test_after_a_failed_swap_the_other_kind_still_runs(self):
+        # MR !151 review: an out-of-memory swap must not leave TRELLIS marked as on the GPU
+        self.assertEqual(self.generate()["status"], "SUCCEEDED")
+        self.host.models["alchemy"].move_error = OutOfMemoryError("CUDA out of memory")
+        record = self.edit(box_stl(self.dir / "upload.stl"))
+        self.assertEqual(record["failure"]["code"], "OUT_OF_MEMORY")
+        self.assertFalse(record["restartWorker"])
+        self.assertIsNone(record["loadedAfter"])
+        record = self.generate("g2")
+        self.assertEqual(record["status"], "SUCCEEDED")
+        self.assertEqual(self.host.models["trellis"].device, "cuda")
+        self.assertEqual(self.host.models["alchemy"].device, "cpu")
+        self.assertEqual(
+            (record["loadedBefore"], record["loadedAfter"]), (None, "TRELLIS")
+        )
 
     def test_other_errors_are_generation_failures(self):
         self.host.models["alchemy"].error = ValueError("전경이 검출되지 않았습니다.")

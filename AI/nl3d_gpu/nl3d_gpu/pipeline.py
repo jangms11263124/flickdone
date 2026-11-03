@@ -166,8 +166,9 @@ def _steps(job, workdir, parts, trace):
 def run_job(job, workdir, parts, on_stage=None):
     """Run one job into `workdir`. Never raises for a job failure: the record says what happened.
 
-    Returns {"status": SUCCEEDED|FAILED, "gpuOutput" | "failure", "stages", "moves", ...}. A failure
-    with `restartWorker` means the caller must exit and be started again (CUDA context).
+    Returns {"status": SUCCEEDED|FAILED, "gpuOutput" | "failure", "stages", "moves",
+    "restartWorker", ...}. `restartWorker` true means the caller must exit and be started again
+    (CUDA context), whether the job itself failed with CUDA_ERROR or only the clean-up after it did.
     """
     workdir = Path(workdir)
     workdir.mkdir(parents=True, exist_ok=True)
@@ -180,17 +181,27 @@ def run_job(job, workdir, parts, on_stage=None):
         "gpuStageVersion": GPU_STAGE_VERSION,
         "loadedBefore": parts.host.loaded,
     }
+    restart = False
     try:
         record.update(status="SUCCEEDED", **_steps(job, workdir, parts, trace))
     except Exception as error:
         failure = classify(error)
         record.update(status="FAILED", failure=failure_record(failure, error))
-    finally:
-        parts.host.cuda.release()
+        restart = failure.restart_worker
+    if not restart:
+        # After a CUDA error the context may be unusable, so no further CUDA call is made; and a
+        # clean-up that fails must not replace the job's own record (MR !151 review).
+        try:
+            parts.host.cuda.release()
+        except Exception as error:
+            cleanup = classify(error)
+            record["cleanupFailure"] = failure_record(cleanup, error)
+            restart = cleanup.restart_worker
     record.update(
         stages=trace.stages,
         moves=trace.moves,
         totalSeconds=round(time.perf_counter() - clock, 2),
         loadedAfter=parts.host.loaded,
+        restartWorker=restart,
     )
     return record

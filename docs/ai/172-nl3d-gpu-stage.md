@@ -40,7 +40,7 @@
 | 실패 코드 | 언제 | `transient` | 워커 재시작 |
 | --- | --- | --- | --- |
 | `SOURCE_UNREADABLE` | 원본을 못 읽음, 면 없음, NaN 좌표, 크기 0 | false | 아니오 |
-| `OUT_OF_MEMORY` | torch `OutOfMemoryError` | true | 아니오 |
+| `OUT_OF_MEMORY` | torch `OutOfMemoryError`(배경 제거 사이드카가 보낸 `code`도 그대로 유지) | true | 아니오 |
 | `CUDA_ERROR` | "CUDA error"가 담긴 오류, 배경 제거 사이드카 종료 | true | **예** (종료 코드 75) |
 | `GENERATION_FAILED` | 그 밖의 모든 오류(전경 없음, 결과 파일 없음 등) | false | 아니오 |
 
@@ -85,6 +85,17 @@
   - 형태 편집 합계가 17초 긴 것은 모델 이동 때문이다. 이번에는 생성 바로 뒤라 TRELLIS.2를 내리고 Alchemy3D를 올렸고, 26번 3차는 앞 작업도 형태 편집이라 교체가 없었다. 단계 시간은 비슷하다.
   - 고객 STL을 그대로 넘긴 형태 편집이 처음으로 끝까지 됐다. `mmPerUnit` = 60.0006(가장 긴 변 60mm ÷ 0.99999)이 CPU 단계로 넘어가 결과 높이가 60.1mm로 돌아왔다.
   - 최대 GPU 사용: 생성 굽기 36.0GiB, 형태 편집 그림 33.2GiB(FLUX + TRELLIS.2가 올라간 상태). 시작 때 모델 로드 145초(26번 145초).
+
+## 리뷰 반영 (MR !151, 이상민)
+
+| 지적 | 고친 것 | 시험 |
+| --- | --- | --- |
+| P2 원점에서 먼 원본이 GLB(float32)로 바뀌며 얇은 벽이 줄어듦(0.405 → 0.375mm) | 저장 전에 경계 상자 중심으로 옮기고, 저장한 GLB를 다시 읽어 위치 오차·꼭짓점 합쳐짐·면 퇴화를 확인한다. 어긋나면 `SOURCE_UNREADABLE`이다. `mmPerUnit`은 그대로이고, 옮긴 양(`originOffsetMm`)과 오차(`glbMaxErrorMm`)를 기록한다 | x=900m에 놓인 0.405mm 판, 중심 없이 쓴 GLB 거절 |
+| P2 모델 교체 실패 뒤 `active`·`loaded`가 실제와 다름 | 교체하는 동안 `active`를 비우고, 성공한 뒤에만 정한다. 실패하면 반쯤 올라간 모델을 내린다. FLUX 이동도 같다 | 교체 OOM 뒤 다른 종류 작업 성공 |
+| P2 CUDA 오류 뒤 정리·진단이 실패 기록과 재시작을 덮어씀 | CUDA 오류 뒤에는 CUDA 호출을 하지 않는다. 정리 실패는 `cleanupFailure`, 작업 뒤 GPU 조회 실패는 `gpuAfterFailure`로 따로 남긴다. 기록의 `restartWorker`로 종료 코드 75를 정한다 | 정리·조회에 예외를 주입한 시험(`test_main` 포함) |
+| P3 사이드카 오류 종류가 사라짐 | 사이드카가 `code`(OUT_OF_MEMORY·CUDA_ERROR·GENERATION_FAILED)를 보낸다. 워커는 아는 코드만 `GpuFailure`로 되살리고, 모르는 코드는 예전처럼 일반 실패로 둔다 | 코드별 `transient`·재시작 |
+
+GPU 없는 시험은 37개다. ruff 0.14.2 check·format을 통과했다. 서버 재확인은 아직 하지 않았다.
 
 ## 남은 일
 

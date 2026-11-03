@@ -7,6 +7,7 @@ object per line:
     python cutout_sidecar.py --model-dir <BiRefNet_HR snapshot> --models ../models.json
     -> {"input": "concept.png", "output": "reference.png"}
     <- {"ok": true, "seconds": 1.4, "opaque_fraction": 0.31, "reserved_gib": 0.43}
+    <- {"ok": false, "code": "OUT_OF_MEMORY", "error": "OutOfMemoryError: CUDA out of memory..."}
 
 The first line it prints is {"ready": true, "load_seconds": ...}. Diagnostics go to stderr so
 stdout stays JSON. Only the standard library is imported at module level, so the script needs
@@ -28,6 +29,17 @@ def sha256(path):
         for block in iter(lambda: handle.read(1 << 20), b""):
             digest.update(block)
     return digest.hexdigest()
+
+
+def error_code(error):
+    """The failure code for the worker, chosen like failures.classify (this script imports nothing
+    from the package): out of memory and CUDA errors keep their kind across the process boundary."""
+    text = f"{type(error).__name__}: {error}"
+    if type(error).__name__ == "OutOfMemoryError":
+        return "OUT_OF_MEMORY"
+    if "CUDA error" in text:
+        return "CUDA_ERROR"
+    return "GENERATION_FAILED"
 
 
 def check_files(model_dir, spec):
@@ -130,7 +142,11 @@ def main():
         except Exception as error:  # one bad image must not stop the sidecar
             traceback.print_exc(file=sys.stderr)
             torch.cuda.empty_cache()
-            reply = {"ok": False, "error": f"{type(error).__name__}: {error}"}
+            reply = {
+                "ok": False,
+                "code": error_code(error),
+                "error": f"{type(error).__name__}: {error}",
+            }
         print(json.dumps(reply, ensure_ascii=False), flush=True)
 
 

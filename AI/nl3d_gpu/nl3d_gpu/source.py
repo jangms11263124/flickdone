@@ -41,19 +41,60 @@ def load_source(source, unit="MM"):
     return mesh
 
 
+def _degenerate_faces(vertices, faces):
+    corners = vertices[faces]
+    area = np.linalg.norm(
+        np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]), axis=1
+    )
+    return int(np.count_nonzero(area <= 0))
+
+
+def _check_written(source, out_glb, expected, faces):
+    """The GLB stores float32: the shape that came back must be the one we meant to write.
+
+    Far from the origin float32 steps are coarse (0.0625 mm at 900 m), so a thin wall there shrank
+    from 0.405 to 0.375 mm before centring (MR !151 review). Alchemy3D's own normalisation cannot
+    give that back, so a write that moved vertices, merged them or flattened faces is refused.
+    """
+    written = trimesh.load(out_glb, force="mesh", process=False)
+    vertices = np.asarray(written.vertices, dtype=np.float64)
+    if vertices.shape != expected.shape or len(written.faces) != len(faces):
+        raise _unreadable(source, "GLB로 바꾸며 꼭짓점·면 수가 달라졌습니다")
+    error = float(np.abs(vertices - expected).max())
+    tolerance = max(1e-4, 1e-6 * float(np.ptp(expected, axis=0).max()))
+    merged = len(np.unique(vertices, axis=0)) < len(np.unique(expected, axis=0))
+    flattened = _degenerate_faces(vertices, written.faces) > _degenerate_faces(
+        expected, faces
+    )
+    if error > tolerance or merged or flattened:
+        raise _unreadable(
+            source,
+            f"GLB로 바꾸며 형상이 달라졌습니다(최대 {error:.6f}mm, 합쳐짐 {merged}, 퇴화 {flattened})",
+        )
+    return error
+
+
 def prepare_edit_source(source, out_glb, normalised_longest, unit="MM"):
-    """Write the untextured +Y-up GLB Alchemy3D and Blender read. The source file is not touched."""
+    """Write the untextured +Y-up GLB Alchemy3D and Blender read. The source file is not touched.
+
+    The mesh is centred on its bounding box first, so float32 keeps thin walls of a file placed far
+    from the origin. Alchemy3D normalises the source into its own frame anyway, and the size (so
+    mmPerUnit) does not depend on where the customer's file put it.
+    """
     source, out_glb = Path(source), Path(out_glb)
     if out_glb.resolve() == source.resolve():
         raise ValueError("원본 파일을 덮어쓸 수 없습니다.")
     mesh = load_source(source, unit)
-    v = np.asarray(mesh.vertices)
-    trimesh.Trimesh(
-        np.column_stack([v[:, 0], v[:, 2], -v[:, 1]]), mesh.faces, process=False
-    ).export(out_glb)
+    offset = mesh.bounds.mean(axis=0)
+    v = np.asarray(mesh.vertices) - offset
+    y_up = np.column_stack([v[:, 0], v[:, 2], -v[:, 1]])
+    trimesh.Trimesh(y_up, mesh.faces, process=False).export(out_glb)
+    error = _check_written(source, out_glb, y_up, np.asarray(mesh.faces))
     longest = float(mesh.extents.max())
     return {
         "longestMm": round(longest, 4),
         "mmPerUnit": round(longest / normalised_longest, 6),
         "faces": int(len(mesh.faces)),
+        "originOffsetMm": [round(float(x), 4) for x in offset],
+        "glbMaxErrorMm": round(error, 7),
     }

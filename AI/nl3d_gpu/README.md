@@ -24,7 +24,7 @@ SHAPE_EDIT  원본 STL·OBJ → +Y 위 GLB·Blender 그림 → FLUX 그림 편�
 
 ## 시험 (GPU 없이)
 
-모델·사이드카·Blender·굽기를 가짜로 바꿔 단계 순서, 산출물, 모델 배치, 실패 분류를 본다. 저장소 루트에서 PowerShell로 실행한다.
+모델·사이드카·Blender·굽기를 가짜로 바꿔 단계 순서, 산출물, 모델 배치, 실패 분류를 본다. 교체·정리 실패 뒤의 상태, 원점에서 먼 원본의 GLB 정밀도, 명령줄의 기록·재시작(종료 코드 75)도 본다. 저장소 루트에서 PowerShell로 실행한다.
 
 ```powershell
 cd AI/nl3d_gpu

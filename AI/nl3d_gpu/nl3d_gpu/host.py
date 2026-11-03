@@ -7,6 +7,7 @@ All three load once when the worker starts (about 145 s). A job kind can also pa
 for its 3D and bake stages (`flux_to("cpu")`, settings.park_flux_for).
 """
 
+import contextlib
 import gc
 from pathlib import Path
 import time
@@ -88,32 +89,59 @@ class ModelHost:
         """What to send as claim's `loaded`, so NestJS prefers jobs that need no swap."""
         return LOADED_NAMES.get(self.active)
 
+    def _park(self, move_to_cpu):
+        """After a failed move: get a half-moved model off the GPU. Best effort: the move's own
+        error is the one reported (a broken CUDA context fails here too and restarts the worker)."""
+        with contextlib.suppress(Exception):
+            move_to_cpu()
+            self.cuda.release()
+
     def use(self, name):
-        """Put `name` (trellis or alchemy) on the GPU. Returns the swap seconds (0 if already there)."""
+        """Put `name` (trellis or alchemy) on the GPU. Returns the swap seconds (0 if already there).
+
+        `active` is cleared for the whole swap and set only once the model is on the GPU: after a
+        failed swap (out of memory) nothing is marked active, so the next use() moves its model
+        back instead of trusting a placement that no longer exists (MR !151 review).
+        """
         if name not in SWAPPED:
             raise ValueError(name)
         if self.active == name:
             return 0.0
         self.cuda.synchronize()
         clock = time.perf_counter()
-        if self.active:
-            self.models[self.active].cpu()
-            self.cuda.release()
-        self.models[name].cuda()
-        self.cuda.synchronize()
+        previous, self.active = self.active, None
+        try:
+            if previous:
+                self.models[previous].cpu()
+                self.cuda.release()
+            self.models[name].cuda()
+            self.cuda.synchronize()
+        except Exception:
+            self._park(self.models[name].cpu)
+            raise
         self.active = name
         return round(time.perf_counter() - clock, 2)
 
     def flux_to(self, device):
-        """Move FLUX to "cuda" or "cpu". Returns seconds (0 if already there)."""
+        """Move FLUX to "cuda" or "cpu". Returns seconds (0 if already there).
+
+        Like use(): while moving, and after a failed move, FLUX's place is unknown (None), so the
+        next call moves it again.
+        """
         if self.flux_device == device:
             return 0.0
         self.cuda.synchronize()
         clock = time.perf_counter()
-        self.flux.to(device)
-        if device == "cpu":
-            self.cuda.release()
-        self.cuda.synchronize()
+        self.flux_device = None
+        try:
+            self.flux.to(device)
+            if device == "cpu":
+                self.cuda.release()
+            self.cuda.synchronize()
+        except Exception:
+            if device == "cuda":
+                self._park(lambda: self.flux.to("cpu"))
+            raise
         self.flux_device = device
         return round(time.perf_counter() - clock, 2)
 

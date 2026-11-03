@@ -20,6 +20,7 @@ import time
 
 from .bake import bake
 from .cutout import Cutout
+from .failures import classify, failure_record
 from .host import ModelHost, gpu_state
 from .loaders import server_loaders
 from .pipeline import GpuJob, WorkerParts, run_job
@@ -39,6 +40,19 @@ def read_job(path):
         source_path=Path(data["sourcePath"]) if data.get("sourcePath") else None,
         source_unit=data.get("sourceUnit", "MM"),
     )
+
+
+def record_gpu_after(record):
+    """Add the GPU state after the job, a diagnostic only: it is skipped after a CUDA error, and if
+    it fails the job record is still written and a CUDA failure still restarts the worker."""
+    if record["restartWorker"]:
+        return
+    try:
+        record["gpuAfter"] = gpu_state()
+    except Exception as error:
+        failure = classify(error)
+        record["gpuAfterFailure"] = failure_record(failure, error)
+        record["restartWorker"] = failure.restart_worker
 
 
 def write_json(path, value):
@@ -83,7 +97,7 @@ def main(argv=None):
             record = run_job(
                 job, folder, parts, on_stage=lambda s: print(" -", s, flush=True)
             )
-            record["gpuAfter"] = gpu_state()
+            record_gpu_after(record)
             write_json(folder / "job.json", record)
             failure = record.get("failure", {})
             print(
@@ -93,7 +107,7 @@ def main(argv=None):
                 "초",
                 flush=True,
             )
-            if failure.get("restartWorker"):
+            if record["restartWorker"]:
                 print("CUDA 오류: 프로세스를 새로 시작해야 합니다.", flush=True)
                 return RESTART_EXIT_CODE
     finally:

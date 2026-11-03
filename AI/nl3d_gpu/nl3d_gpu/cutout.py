@@ -10,6 +10,21 @@ SIDECAR = Path(__file__).with_name("cutout_sidecar.py")
 MODELS_JSON = Path(__file__).resolve().parents[1] / "models.json"
 
 
+# codes the sidecar may send (cutout_sidecar.error_code) and whether NestJS should retry
+SIDECAR_CODES = {"OUT_OF_MEMORY": True, "CUDA_ERROR": True, "GENERATION_FAILED": False}
+
+
+def _reply_error(reply):
+    """A failed reply as the error the job reports. Out of memory and CUDA errors keep their code,
+    so they are retried (and a CUDA error restarts the worker, which restarts the sidecar); an
+    unknown or missing code stays a plain failure (MR !151 review)."""
+    message = "배경 제거 실패: " + str(reply.get("error", "?"))
+    code = reply.get("code")
+    if code in SIDECAR_CODES:
+        return GpuFailure(code, message, transient=SIDECAR_CODES[code])
+    return RuntimeError(message)
+
+
 class Cutout:
     def __init__(self, python, model_dir, log_path, env=None, script=SIDECAR):
         """Start the sidecar and wait for its ready line. `python` is BiRefNet's environment."""
@@ -57,7 +72,7 @@ class Cutout:
         self.process.stdin.flush()
         reply = self._read() or {"ok": False, "error": "sidecar closed"}
         if not reply.get("ok"):
-            raise RuntimeError("배경 제거 실패: " + reply.get("error", "?"))
+            raise _reply_error(reply)
         return reply
 
     def close(self):
