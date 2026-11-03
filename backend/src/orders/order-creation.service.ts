@@ -5,6 +5,7 @@ import type { Db } from '../db/drizzle.module';
 import { DRIZZLE } from '../db/drizzle.module';
 import type { Request } from 'express';
 import { ApiError } from '../common/api-error';
+import { retryOnceOnDeadlock } from '../common/deadlock';
 import { IdempotencyService } from '../common/idempotency.service';
 import type { IdempotentResponse, Tx } from '../common/idempotency.service';
 import { parseBody } from '../common/validation';
@@ -113,20 +114,6 @@ function dateOnly(value: Date): string {
   return value.toISOString().slice(0, 10);
 }
 
-function isDeadlock(error: unknown): boolean {
-  // Drizzle 오류가 감싼 PostgreSQL 원인도 확인한다. 다른 실패는 자동 재시도하지 않는다.
-  for (
-    let depth = 0;
-    depth < 5 && error && typeof error === 'object';
-    depth++
-  ) {
-    const cause = error as { code?: unknown; cause?: unknown };
-    if (cause.code === '40P01') return true;
-    error = cause.cause;
-  }
-  return false;
-}
-
 export function expectedDueDate(
   bizDate: string,
   days: number,
@@ -187,29 +174,25 @@ export class OrderCreationService {
         ),
       );
     if (!owned) fail(HttpStatus.NOT_FOUND, 'NOT_FOUND');
-    for (let attempt = 0; ; attempt++) {
-      try {
-        return await this.idempotency.execute(
-          {
-            scope: { type: 'USER', id: actor.userId },
-            key: request.get('Idempotency-Key'),
-            required: true,
-            method: request.method,
-            path: request.path,
-            body,
-          },
-          async (tx) => {
-            const command = parseBody(orderCreationSchema, body);
-            return {
-              status: 201,
-              body: await this.createFromQuote(tx, actor, command),
-            };
-          },
-        );
-      } catch (error) {
-        if (attempt > 0 || !isDeadlock(error)) throw error;
-      }
-    }
+    return retryOnceOnDeadlock(() =>
+      this.idempotency.execute(
+        {
+          scope: { type: 'USER', id: actor.userId },
+          key: request.get('Idempotency-Key'),
+          required: true,
+          method: request.method,
+          path: request.path,
+          body,
+        },
+        async (tx) => {
+          const command = parseBody(orderCreationSchema, body);
+          return {
+            status: 201,
+            body: await this.createFromQuote(tx, actor, command),
+          };
+        },
+      ),
+    );
   }
 
   private async createFromQuote(

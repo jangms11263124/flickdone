@@ -46,6 +46,7 @@ import type { AuthUser } from './auth.guard';
 import {
   LoginThrottleService,
   type ThrottleSubject,
+  type ThrottleTicket,
 } from './login-throttle.service';
 import { RateLimitService } from './rate-limit.service';
 
@@ -92,6 +93,18 @@ const unauthorized = () =>
   new ApiError(HttpStatus.UNAUTHORIZED, 'UNAUTHORIZED', '다시 로그인하세요');
 const tokenInvalid = (message: string) =>
   new ApiError(HttpStatus.BAD_REQUEST, 'TOKEN_INVALID', message);
+
+/** 잠근 계정 행의 해시로 비밀번호를 확인한다. 틀리면 401 INVALID_CREDENTIALS. DB를 쓰지 않아 트랜잭션 안에서 불러도 된다 */
+export async function assertPassword(
+  passwordHash: string | null,
+  password: string,
+): Promise<void> {
+  const matched = await verifyPassword(
+    password,
+    passwordHash ?? (await dummyPasswordHash()),
+  );
+  if (!passwordHash || !matched) throw invalidCredentials();
+}
 
 /** 가입·로그인·토큰 갱신·로그아웃·초대 수락·비밀번호 재설정·내 정보 (docs/api.md 2장, docs/erd.md 5장) */
 @Injectable()
@@ -175,20 +188,9 @@ export class AuthService {
     const deviceId = found
       ? this.trustedDeviceId(cookies[this.deviceCookieName(email)], found)
       : null;
-    const ipHash = this.keys.subjectHash(ip);
-    const emailHash = this.keys.subjectHash(email);
-    const subjects: ThrottleSubject[] = [
-      { unit: 'IP', key: `IP:${ipHash}` },
-      {
-        unit: 'EMAIL_IP',
-        key: `EMAIL_IP:${this.keys.subjectHash([email, ip].join('|'))}`,
-      },
-      // 신뢰 기기는 이메일 단위로 막지 않고, 대신 기기 단위로 센다
-      deviceId
-        ? { unit: 'DEVICE', key: `DEVICE:${this.keys.subjectHash(deviceId)}` }
-        : { unit: 'EMAIL', key: `EMAIL:${emailHash}` },
-    ];
-    const tickets = await this.throttle.beforeAttempt(subjects);
+    const tickets = await this.throttle.beforeAttempt(
+      this.throttleSubjects(email, ip, deviceId),
+    );
 
     const matched = await verifyPassword(
       input.password,
@@ -216,6 +218,38 @@ export class AuthService {
   }
 
   /**
+   * 로그인한 회원의 비밀번호 재확인을 로그인 실패와 같은 단위로 센다 (탈퇴 ERD 5.11). 실패 제한이면 429.
+   * 트랜잭션 밖에서 부른다 → 계정 행을 잠근 채 연결을 하나 더 잡지 않는다(동시 요청이 연결 풀을 막지 않게).
+   * 확인은 잠근 행의 해시로 assertPassword, 맞았으면 passwordConfirmed. 신뢰 기기 쿠키는 /auth 경로에만 실려 와 이메일 단위로 센다
+   */
+  beginPasswordCheck(email: string, ip: string): Promise<ThrottleTicket[]> {
+    return this.throttle.beforeAttempt(this.throttleSubjects(email, ip, null));
+  }
+
+  /** 비밀번호가 맞았으면 센 이번 시도를 되돌린다 (로그인 성공과 같음) */
+  passwordConfirmed(tickets: ThrottleTicket[]): Promise<void> {
+    return this.throttle.onSuccess(tickets);
+  }
+
+  /** 로그인 실패 제한 단위 (ERD 5.5). 신뢰 기기는 이메일 단위로 막지 않고, 대신 기기 단위로 센다 */
+  private throttleSubjects(
+    email: string,
+    ip: string,
+    deviceId: string | null,
+  ): ThrottleSubject[] {
+    return [
+      { unit: 'IP', key: `IP:${this.keys.subjectHash(ip)}` },
+      {
+        unit: 'EMAIL_IP',
+        key: `EMAIL_IP:${this.keys.subjectHash([email, ip].join('|'))}`,
+      },
+      deviceId
+        ? { unit: 'DEVICE', key: `DEVICE:${this.keys.subjectHash(deviceId)}` }
+        : { unit: 'EMAIL', key: `EMAIL:${this.keys.subjectHash(email)}` },
+    ];
+  }
+
+  /**
    * refresh 토큰 교체 (ERD 5.8). 로그인 묶음 행을 잠그고 판단한다.
    * 이미 쓴 토큰이 30초 안에 처음 다시 오면 `REFRESH_TOKEN_ROTATED`(묶음 유지), 그 밖의 재사용은 묶음 전체 폐기.
    */
@@ -226,10 +260,19 @@ export class AuthService {
     const tokenHash = sha256Hex(rawToken);
     const outcome = await this.db.transaction(async (tx) => {
       const [owner] = await tx
-        .select({ familyId: refreshTokens.familyId })
+        .select({
+          familyId: refreshTokens.familyId,
+          userId: refreshTokens.userId,
+        })
         .from(refreshTokens)
         .where(eq(refreshTokens.tokenHash, tokenHash));
       if (!owner) return 'INVALID' as const;
+      // 잠금 순서 사용자 → 로그인 묶음 (ERD 5.8). 새 토큰의 회원 FK 확인이 잡을 잠금을 먼저 잡아, 회원 행을 잠근 탈퇴와 엇갈려 교착하지 않는다
+      await tx
+        .select({ id: users.id })
+        .from(users)
+        .where(eq(users.id, owner.userId))
+        .for('key share');
       const [family] = await tx
         .select({ revokedAt: refreshFamilies.revokedAt })
         .from(refreshFamilies)

@@ -21,6 +21,7 @@ import {
 import { OrderAuthentication } from './order-authentication';
 import type { OrderActor } from './order-authentication';
 import { expectedDueDate } from './order-creation.service';
+import { FINAL_ORDER_STATUSES } from './order-final-status';
 import { assertInitialQueueTransition } from './order-queue.policy';
 import { remakeVatKrw, unpaidRemakeKrw } from './order-remake';
 import { orderStatusSchema } from './order-status.schema';
@@ -29,7 +30,7 @@ import type { OrderStatusCommand } from './order-status.schema';
 type Order = typeof orders.$inferSelect;
 type Status = Order['status'];
 
-const FINAL = new Set<Status>(['SHIPPED', 'CANCELLED', 'REJECTED']);
+const FINAL = new Set<Status>(FINAL_ORDER_STATUSES);
 /** 운영자 제작 진행·반려: 바꿀 상태 → 지금 있어야 하는 상태 */
 const FROM: Partial<Record<Status, Status>> = {
   PRINTING: 'QUEUED',
