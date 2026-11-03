@@ -774,6 +774,38 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/admin/stats/summary': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['StatsController_summary'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/stats/timeseries': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['StatsController_timeseries'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/admin/users': {
     parameters: {
       query?: never;
@@ -8647,6 +8679,207 @@ export interface operations {
       };
       /** @description REVIEW_ALREADY_RESOLVED */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  StatsController_summary: {
+    parameters: {
+      query?: {
+        /** @description KST 날짜, 포함. 기본 오늘 */
+        to?: string;
+        from?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description 지금 상태별 주문 수 + 기간(기본 이번 달) 접수 건수·매출 (결제일·환불일 기준) */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            /** @description 지금 상태별 주문 수 (기간과 상관없음) */
+            statusCounts: {
+              RECEIVED: number;
+              REVIEWING: number;
+              QUEUED: number;
+              PRINTING: number;
+              COMPLETED: number;
+              SHIPPED: number;
+              CANCELLED: number;
+              REJECTED: number;
+            };
+            /** @description 기간 안에 접수된 주문 수 (취소·반려 포함) */
+            orderCount: number;
+            /** @description 매출, 부가세 제외 */
+            revenue: {
+              /** @description 결제 확인된 주문의 공급가 합 (결제일 기준) */
+              orderKrw: number;
+              /** @description 입금 확인된 재제작 추가 청구 공급가 합 */
+              remakeKrw: number;
+              /** @description 환불 완료된 주문의 공급가 합 (환불일 기준) */
+              refundKrw: number;
+              /** @description orderKrw + remakeKrw − refundKrw */
+              netKrw: number;
+            };
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED (날짜 형식, from > to, 추이 구간 366개 초과) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  StatsController_timeseries: {
+    parameters: {
+      query: {
+        /** @description KST 날짜, 포함. 기본 오늘 */
+        to?: string;
+        from?: string;
+        /** @description 기본 DAY */
+        granularity?: 'DAY' | 'WEEK' | 'MONTH';
+        metric: 'ORDERS' | 'REVENUE';
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description 일·주(월요일 시작)·월 구간별 접수 건수 또는 순매출. 빈 구간은 0, 요약과 같은 기준 */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @enum {string} */
+            metric: 'ORDERS' | 'REVENUE';
+            /** @enum {string} */
+            granularity: 'DAY' | 'WEEK' | 'MONTH';
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            /** @description 빈 구간도 0으로, 오래된 순 */
+            points: {
+              /**
+               * Format: date
+               * @description 구간 시작일 (주는 월요일, 월은 1일)
+               */
+              start: string;
+              /** @description 주문 수 또는 순매출(원). 첫·끝 구간은 from~to 안만 */
+              value: number;
+            }[];
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED (날짜 형식, from > to, 추이 구간 366개 초과) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
         headers: {
           [name: string]: unknown;
         };
