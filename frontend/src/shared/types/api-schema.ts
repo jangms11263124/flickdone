@@ -8263,7 +8263,7 @@ export interface operations {
           };
         };
       };
-      /** @description QUOTE_PRICE_REQUIRED (details.itemNos) · REVIEW_ALREADY_RESOLVED */
+      /** @description QUOTE_PRICE_REQUIRED (details.itemNos) · REVIEW_ALREADY_RESOLVED · PROHIBITED_KEYWORD_REJECT_ONLY (금지 키워드 사유, 반려만 가능) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -8453,7 +8453,7 @@ export interface operations {
           };
         };
       };
-      /** @description REVIEW_ALREADY_RESOLVED · QUOTE_NOT_READY (분석 중, details.itemNos) · UNIT_CONVERSION_REQUIRED (details.itemNo) */
+      /** @description REVIEW_ALREADY_RESOLVED · PROHIBITED_KEYWORD_REJECT_ONLY (금지 키워드 사유, 반려만 가능) · QUOTE_NOT_READY (분석 중, details.itemNos) · UNIT_CONVERSION_REQUIRED (details.itemNo) */
       409: {
         headers: {
           [name: string]: unknown;
