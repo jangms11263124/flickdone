@@ -697,7 +697,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 | `roundLimitReached` | 회차 한도(`REVIEW` 설정 `ai_clarification_max_rounds`)에 걸려 AI를 부르지 않음 → 빈 제안 + `manualInputRequired: true`. 이 경우에만 들어간다 |
 | `specUnreviewed` | 사양서(`specFileId`)가 붙어 있는데 이번 회차에 읽지 못함(위 "사양서 읽기"). `true`이면 검토 표시로 이어진다. 사양서가 없거나 읽었으면 `false` |
 
-**에러**: `409 QUOTE_NOT_EDITABLE` · `409 INTERPRET_IN_PROGRESS` (같은 견적의 해석이 진행 중, 5분 안에 시작한 회차) · `429 RATE_LIMITED` (`details.reason: RATE_LIMIT`) · `503 AI_POLICY_NOT_CONFIGURED` (AI 해석 설정 없음)
+**에러**: `409 QUOTE_NOT_EDITABLE` · `409 INTERPRET_IN_PROGRESS` (같은 견적의 해석이 진행 중, 20분 안에 시작한 회차) · `429 RATE_LIMITED` (`details.reason: RATE_LIMIT`) · `503 AI_POLICY_NOT_CONFIGURED` (AI 해석 설정 없음)
 
 **새로고침 때 되살리기 — 접수용 형식의 `interpretation`** (S15P31D110-161)
 
@@ -711,7 +711,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 | `manualInputRequired` | 그 회차가 실패·`stale`이었거나 결과 없이 끝났으면(포기 등) `true` |
 | `stale` | 그 회차의 해석 중에 견적이 바뀌어 제안을 비웠음. 해석 뒤 견적이 바뀐 것은 반영하지 않는다(아래 `baseVersion`으로 비교) |
 | `baseVersion` | 그 회차가 기준으로 한 견적 판(해석 응답의 `baseVersion`과 같음). 지금 견적의 `baseVersion`과 다르면 해석 뒤 견적이 바뀐 것이다(옵션·품목 수정, 형상 분석 결과 반영). 고객이 직접 수정했거나 질문이 해결됐다는 뜻은 아니다. 분석 완료·재분석만으로도 달라질 수 있으므로 FE는 질문 표시 정책을 별도로 정한다. 진행 중·포기한 회차와 이 필드가 생기기 전 기록은 `null`(모름). 해석 끝의 `needsReview` 갱신은 판을 바꾸지 않는다 |
-| `inProgress` | 5분 안에 시작한 그 회차가 아직 진행 중. 이때 `questions`는 비고 `manualInputRequired`는 `false`, `interpret`는 `409 INTERPRET_IN_PROGRESS` |
+| `inProgress` | 20분 안에 시작한 그 회차가 아직 진행 중. 이때 `questions`는 비고 `manualInputRequired`는 `false`, `interpret`는 `409 INTERPRET_IN_PROGRESS` |
 | `roundLimitReached` | `round >= maxRounds` → 다음 `interpret`는 AI를 부르지 않는다 |
 
 ### `POST /quotes/{quoteNo}/estimate` — 가격 미리보기
@@ -1323,7 +1323,7 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 | `409 UPLOAD_NOT_FOUND` | `complete` 때 임시 객체 없음 (PUT이 안 끝남) | 서명 URL이 유효하면 같은 URL로 다시 PUT, 지났으면 새로 업로드 |
 | `409 ANALYSIS_IN_PROGRESS` | 분석 진행 중에 재분석 요청 | |
 | `409 ANALYSIS_NOT_RETRYABLE` | 재분석 대상이 아닌 상태. 고객: 이미 결과가 있거나 파싱 실패 / 운영자: 업로드가 끝나지 않아 원본 키 없음 | |
-| `409 INTERPRET_IN_PROGRESS` | 같은 견적의 AI 해석이 진행 중(5분 안에 시작한 미완료 회차)인데 다시 해석 요청 | 잠시 후 다시 |
+| `409 INTERPRET_IN_PROGRESS` | 같은 견적의 AI 해석이 진행 중(20분 안에 시작한 미완료 회차)인데 다시 해석 요청 | 잠시 후 다시 |
 | `409 INVALID_STATUS_TRANSITION` | 상태 전이 규칙 위반. 외부 시스템의 뒤로 가는 전이·중간 단계 건너뛰기, 끝난 상태에서 다른 상태로, 취소·반려 주문의 결제 확인, `REVIEWING`이 아닌 주문의 반려 포함 | |
 | `409 ORDER_NOT_IN_PRODUCTION` | 제작 단계가 아닌 주문(취소·반려·출고 등)의 출력용 파일 요청 | `orderStatus` |
 | `409 MODEL_JOB_IN_PROGRESS` | 진행 중인 자연어 3D 작업이 있는데 새로 접수 (고객당 1건) | 끝나거나 취소한 뒤 다시 |

@@ -15,6 +15,7 @@ import {
   type IntakeInput,
 } from '../src/ai/intake.types';
 import { GUEST_COOKIE } from '../src/ai/intake-authentication';
+import { INTERPRET_PENDING_MS } from '../src/ai/quote-intake.service';
 import { SpecTranscriber } from '../src/ai/spec-transcriber';
 import {
   interpretResponseSchema,
@@ -657,6 +658,70 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
       round: 1,
       stale: true,
       manualInputRequired: true,
+      inProgress: false,
+    });
+  });
+
+  it('진행 중 판정 시간을 넘긴 회차는 다음 해석이 포기로 닫고, 늦게 끝난 첫 결과는 그 기록을 덮지 않는다 (MR !148 P3)', async () => {
+    const f = await fixture();
+    let release: () => void = () => {};
+    let started: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const began = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    complete.mockImplementationOnce(async (input) => {
+      started();
+      await gate;
+      return output(extract(input));
+    });
+    const first = interpret(f.token, f.quote.quoteNo).then((r) => r);
+    await began;
+    const [quote] = await context.db
+      .select()
+      .from(s.quotes)
+      .where(eq(s.quotes.quoteNo, f.quote.quoteNo));
+    let second;
+    try {
+      // 판정 시간 안에서는 다시 해석할 수 없다
+      await interpret(f.token, f.quote.quoteNo).expect(409);
+      // 첫 회차가 판정 시간보다 오래 걸린 상황
+      await context.db
+        .update(s.aiCallLogs)
+        .set({ createdAt: new Date(Date.now() - INTERPRET_PENDING_MS - 60000) })
+        .where(eq(s.aiCallLogs.quoteId, quote!.id));
+      expect(await interpretationOf(f.token, f.quote.quoteNo)).toMatchObject({
+        round: 1,
+        inProgress: false,
+        manualInputRequired: true,
+      });
+      second = await interpret(f.token, f.quote.quoteNo).expect(200);
+    } finally {
+      release();
+    }
+    expect(interpretResponseSchema.parse(second.body).round).toBe(2);
+    const late = await first;
+    expect(late.status).toBe(200);
+    expect(interpretResponseSchema.parse(late.body)).toMatchObject({
+      round: 1,
+      stale: true,
+      manualInputRequired: true,
+      items: [],
+    });
+    const logs = await context.db
+      .select()
+      .from(s.aiCallLogs)
+      .where(eq(s.aiCallLogs.quoteId, quote!.id));
+    expect(
+      logs
+        .map((log) => `${log.round}:${log.attemptNo}:${log.error ?? 'OK'}`)
+        .sort(),
+    ).toEqual(['1:1:ABANDONED', '2:1:OK']);
+    expect(complete).toHaveBeenCalledTimes(2);
+    expect(await interpretationOf(f.token, f.quote.quoteNo)).toMatchObject({
+      round: 2,
       inProgress: false,
     });
   });

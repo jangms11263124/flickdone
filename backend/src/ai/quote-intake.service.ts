@@ -48,8 +48,11 @@ const roundStateSchema = logStateSchema.extend({
   stale: z.boolean().optional(),
   baseVersion: z.string().optional(),
 });
-// 이 시간 안에 시작한 미완료 회차는 진행 중으로 본다 (그보다 오래되면 다음 해석이 포기로 닫는다)
-const INTERPRET_PENDING_MS = 300000;
+// 이 시간 안에 시작한 미완료 회차는 진행 중으로 본다 (그보다 오래되면 다음 해석이 포기로 닫는다).
+// 해석 경로의 nginx 대기(1200초)와 같다. 설정상 최대 예산 1025초·기본 설정 595초보다 길어야
+// 아직 도는 요청을 포기로 닫고 전사·해석을 두 번 돌리지 않는다. 대신 서버가 해석 중 죽으면
+// 그 견적은 최대 20분 동안 다시 해석할 수 없다 (MR !148 리뷰 P3)
+export const INTERPRET_PENDING_MS = 1_200_000;
 const kstDate = () =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(
     new Date(),
@@ -917,6 +920,23 @@ export class QuoteIntakeService {
       const quote = await this.ownedQuote(tx, actor, quoteNo, true);
       this.editable(quote);
       const latest = await this.snapshot(tx, quote);
+      // 기다리는 동안 다음 해석이 이 회차를 포기로 닫았으면 늦은 결과로 그 기록을 덮지 않는다.
+      // 견적 잠금 안에서 확인하므로 포기 처리(같은 잠금)와 엇갈리지 않는다 (MR !148 리뷰 P3)
+      const [own] = await tx
+        .select({ error: s.aiCallLogs.error })
+        .from(s.aiCallLogs)
+        .where(eq(s.aiCallLogs.id, reserved.logId));
+      if (own?.error !== 'IN_PROGRESS')
+        return {
+          ...emptyProposal({ ...reserved.input, items: latest.items }),
+          manualInputRequired: true,
+          needsReview: quote.needsReview,
+          needs_review: quote.needsReview,
+          round: reserved.round,
+          baseVersion: latest.baseVersion,
+          stale: true,
+          specUnreviewed,
+        };
       const stale = latest.baseVersion !== reserved.baseVersion;
       const specConflicts =
         specPages && !stale ? dimensionConflicts(specPages, latest.items) : [];
