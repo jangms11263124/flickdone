@@ -23,6 +23,7 @@ import {
 import { dfmMeasurementsSchema, dfmSourceSchema } from './dfm.schema';
 import type { DfmEvaluationOptions } from './measurement-status.schema';
 import { assessMinFeature } from './min-feature-measurement';
+import { VERIFIED_FEATURE_PROFILES } from './verified-feature-profiles';
 import { assessWallLocal } from './wall-local-measurement';
 
 const inputSchema = z.object({
@@ -295,7 +296,8 @@ function parseMeasurementInput(
     analysis.minFeatureMm,
     analysis.measurementStatus,
     input.source,
-    options?.verifiedFeatureProfiles ?? [],
+    // 견적·조정 경로는 목록을 넘기지 않는다 → 승인 목록을 여기 한 곳에서 쓴다 (DFM-09)
+    options?.verifiedFeatureProfiles ?? VERIFIED_FEATURE_PROFILES,
   );
   const wall = assessWallLocal(
     analysis.wallLocalMinMm ?? null,

@@ -1,10 +1,12 @@
-import { HttpStatus, Inject, Injectable } from '@nestjs/common';
+import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import { and, eq, gt, isNull, sql } from 'drizzle-orm';
+import { and, count, eq, gt, isNull, sql } from 'drizzle-orm';
 import { randomBytes } from 'node:crypto';
 import { ApiError } from '../common/api-error';
 import type { Tx } from '../common/idempotency.service';
 import { uuidv7 } from '../common/uuid';
+import type { Env } from '../config/env';
 import { DRIZZLE, type Db } from '../db/drizzle.module';
 import {
   refreshFamilies,
@@ -12,7 +14,13 @@ import {
   userTokens,
   users,
 } from '../db/schema';
-import { revokeUserTokens } from './account-tokens';
+import { errorCode, Mailer } from '../mail/mailer';
+import {
+  issueUserToken,
+  passwordResetMail,
+  revokeSessions,
+  revokeUserTokens,
+} from './account-tokens';
 import {
   AuthKeys,
   dummyPasswordHash,
@@ -27,11 +35,14 @@ import {
 import {
   ACCEPT_INVITE_LIMIT,
   ACCESS_TOKEN_TTL_SECONDS,
+  PASSWORD_RESET_LIMIT,
+  PASSWORD_RESET_MAILS_PER_HOUR,
   REFRESH_GRACE_SECONDS,
   REFRESH_TOKEN_TTL_SECONDS,
   SIGNUP_LIMIT,
   TRUSTED_DEVICE_COOKIE_PREFIX,
 } from './auth.constants';
+import type { AuthUser } from './auth.guard';
 import {
   LoginThrottleService,
   type ThrottleSubject,
@@ -64,6 +75,13 @@ const sessionColumns = {
   name: users.name,
   tokenVersion: users.tokenVersion,
 };
+const meColumns = {
+  publicId: users.publicId,
+  email: users.email,
+  role: users.role,
+  name: users.name,
+  phone: users.phone,
+};
 
 const invalidCredentials = () =>
   new ApiError(
@@ -73,6 +91,8 @@ const invalidCredentials = () =>
   );
 const unauthorized = () =>
   new ApiError(HttpStatus.UNAUTHORIZED, 'UNAUTHORIZED', '다시 로그인하세요');
+const tokenInvalid = (message: string) =>
+  new ApiError(HttpStatus.BAD_REQUEST, 'TOKEN_INVALID', message);
 
 /** 잠근 계정 행의 해시로 비밀번호를 확인한다. 틀리면 401 INVALID_CREDENTIALS. DB를 쓰지 않아 트랜잭션 안에서 불러도 된다 */
 export async function assertPassword(
@@ -86,16 +106,23 @@ export async function assertPassword(
   if (!passwordHash || !matched) throw invalidCredentials();
 }
 
-/** 가입·로그인·토큰 갱신·로그아웃 (docs/api.md 2장, docs/erd.md 5장) */
+/** 가입·로그인·토큰 갱신·로그아웃·초대 수락·비밀번호 재설정·내 정보 (docs/api.md 2장, docs/erd.md 5장) */
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+  private readonly appOrigin: string;
+
   constructor(
     @Inject(DRIZZLE) private readonly db: Db,
     private readonly jwt: JwtService,
     private readonly keys: AuthKeys,
     private readonly rateLimit: RateLimitService,
     private readonly throttle: LoginThrottleService,
-  ) {}
+    private readonly mailer: Mailer,
+    config: ConfigService<Env, true>,
+  ) {
+    this.appOrigin = config.get('APP_ORIGIN', { infer: true });
+  }
 
   /** 가입하면 바로 로그인 상태가 된다. 역할은 CUSTOMER 고정 */
   async signup(
@@ -361,25 +388,140 @@ export class AuthService {
       ACCEPT_INVITE_LIMIT.count,
       ACCEPT_INVITE_LIMIT.windowSeconds,
     );
+    const accepted = await this.setPasswordByToken('INVITE', input);
+    if (!accepted) {
+      throw tokenInvalid(
+        '초대 링크가 올바르지 않거나 만료되었습니다. 관리자에게 다시 요청하세요',
+      );
+    }
+  }
+
+  /**
+   * 재설정 메일 요청 (ERD 5.3). 계정이 없거나 ACTIVE가 아니거나 1시간 3번을 넘어도 같은 응답이고 메일만 보내지 않는다.
+   * 메일은 기다리지 않는다 → 발송 시간만큼 계정이 있을 때만 늦어지지 않게. 실패는 기록만 하고 사용자가 다시 요청한다(실패한 발송도 3번에 센다).
+   * shortcut: 서버를 끄는 중에 보내던 메일은 사라질 수 있다. 사용자가 다시 요청하면 되고, 문제가 되면 종료 때 보내는 중인 메일을 기다린다
+   */
+  async requestPasswordReset(rawEmail: string, ip: string): Promise<void> {
+    await this.consumePasswordResetLimit(ip);
+    const email = normalizeEmail(rawEmail);
+    const token = await this.db.transaction(async (tx) => {
+      // 같은 이메일로 동시에 와도 1시간 3번을 넘지 않게 계정 행을 잠그고 센다
+      const [user] = await tx
+        .select({ id: users.id })
+        .from(users)
+        .where(
+          and(
+            eq(users.email, email),
+            eq(users.status, 'ACTIVE'),
+            isNull(users.deletedAt),
+          ),
+        )
+        .for('no key update');
+      if (!user) return null;
+      const [sent] = await tx
+        .select({ n: count() })
+        .from(userTokens)
+        .where(
+          and(
+            eq(userTokens.userId, user.id),
+            eq(userTokens.purpose, 'PASSWORD_RESET'),
+            gt(userTokens.createdAt, sql`now() - interval '1 hour'`),
+          ),
+        );
+      if ((sent?.n ?? 0) >= PASSWORD_RESET_MAILS_PER_HOUR) return null;
+      return issueUserToken(tx, user.id, 'PASSWORD_RESET');
+    });
+    if (!token) return;
+    this.mailer
+      .send(passwordResetMail(this.appOrigin, email, token))
+      .catch((error: unknown) =>
+        this.logger.error(`재설정 메일 발송 실패: ${errorCode(error)}`),
+      );
+  }
+
+  /**
+   * 재설정 링크로 비밀번호를 바꾼다 (ERD 5.3·5.9). 로그인은 따로 한다.
+   * 이 브라우저에는 새 tokenVersion으로 신뢰 기기 쿠키를 다시 준다 → 공격으로 로그인 실패 제한이 걸려 있어도 본인은 로그인된다 (ERD 5.8)
+   */
+  async resetPassword(
+    input: { token: string; password: string },
+    ip: string,
+  ): Promise<Cookie> {
+    await this.consumePasswordResetLimit(ip);
+    const user = await this.setPasswordByToken('PASSWORD_RESET', input);
+    if (!user) {
+      throw tokenInvalid(
+        '재설정 링크가 올바르지 않거나 만료되었습니다. 다시 요청하세요',
+      );
+    }
+    return this.deviceCookie(user.email, user, null);
+  }
+
+  async me(userId: string) {
+    const [user] = await this.db
+      .select(meColumns)
+      .from(users)
+      .where(eq(users.id, userId));
+    if (!user) throw unauthorized();
+    return user;
+  }
+
+  /**
+   * 이름·연락처만 바꾼다 (null이면 비움). 계정 상태를 조건으로 건 한 문장이라 탈퇴·비활성화·강등과 동시에 오면
+   * 그 변경이 끝나기를 기다렸다가 다시 판단해 401 (docs/api.md 0장 동시성)
+   */
+  async updateMe(
+    actor: AuthUser,
+    patch: {
+      name?: string | null | undefined;
+      phone?: string | null | undefined;
+    },
+  ) {
+    const [user] = await this.db
+      .update(users)
+      .set(patch)
+      .where(
+        and(
+          eq(users.id, actor.id),
+          eq(users.status, 'ACTIVE'),
+          isNull(users.deletedAt),
+          eq(users.role, actor.role),
+          eq(users.tokenVersion, actor.tokenVersion),
+        ),
+      )
+      .returning(meColumns);
+    if (!user) throw unauthorized();
+    return user;
+  }
+
+  /**
+   * 초대·재설정 토큰을 쓰고 비밀번호를 정한다. 토큰이 무효·만료·사용됨이거나 계정 상태가 맞지 않으면 null.
+   * tokenVersion +1, 로그인 토큰과 쓰지 않은 초대·재설정 토큰을 모두 폐기한다 (ERD 5.9)
+   */
+  private async setPasswordByToken(
+    purpose: 'INVITE' | 'PASSWORD_RESET',
+    input: { token: string; password: string },
+  ) {
     const passwordHash = await hashPassword(input.password); // 잠금을 쥐기 전에 (scrypt는 느림)
-    const accepted = await this.db.transaction(async (tx) => {
+    return this.db.transaction(async (tx) => {
       const [token] = await tx
         .select({ id: userTokens.id, userId: userTokens.userId })
         .from(userTokens)
         .where(
           and(
             eq(userTokens.tokenHash, sha256Hex(input.token)),
-            eq(userTokens.purpose, 'INVITE'),
+            eq(userTokens.purpose, purpose),
           ),
         );
-      if (!token) return false;
+      if (!token) return null;
       // 사용자 → 토큰 순서로 잠근다 (비활성화·재초대와 같은 순서) → 동시에 오면 차례로 처리
       const [user] = await tx
         .select({ status: users.status, deletedAt: users.deletedAt })
         .from(users)
         .where(eq(users.id, token.userId))
         .for('no key update');
-      if (user?.status !== 'INVITED' || user.deletedAt) return false;
+      const from = purpose === 'INVITE' ? 'INVITED' : 'ACTIVE';
+      if (user?.status !== from || user.deletedAt) return null;
       const [used] = await tx
         .update(userTokens)
         .set({ usedAt: sql`now()` })
@@ -392,40 +534,33 @@ export class AuthService {
           ),
         )
         .returning({ id: userTokens.id });
-      if (!used) return false;
-      await tx
+      if (!used) return null;
+      const [updated] = await tx
         .update(users)
         .set({
           passwordHash,
           status: 'ACTIVE',
           tokenVersion: sql`${users.tokenVersion} + 1`,
         })
-        .where(eq(users.id, token.userId));
+        .where(eq(users.id, token.userId))
+        .returning({
+          email: users.email,
+          publicId: users.publicId,
+          tokenVersion: users.tokenVersion,
+        });
+      await revokeSessions(tx, token.userId);
       await revokeUserTokens(tx, token.userId);
-      return true;
+      return updated ?? null;
     });
-    if (!accepted) {
-      throw new ApiError(
-        HttpStatus.BAD_REQUEST,
-        'TOKEN_INVALID',
-        '초대 링크가 올바르지 않거나 만료되었습니다. 관리자에게 다시 요청하세요',
-      );
-    }
   }
 
-  async me(userId: string) {
-    const [user] = await this.db
-      .select({
-        publicId: users.publicId,
-        email: users.email,
-        role: users.role,
-        name: users.name,
-        phone: users.phone,
-      })
-      .from(users)
-      .where(eq(users.id, userId));
-    if (!user) throw unauthorized();
-    return user;
+  /** 재설정은 요청·변경을 합쳐 IP당 1시간 10회 (api.md 0장 호출 제한) */
+  private consumePasswordResetLimit(ip: string): Promise<void> {
+    return this.rateLimit.consume(
+      `PASSWORD_RESET:IP:${this.keys.subjectHash(ip)}`,
+      PASSWORD_RESET_LIMIT.count,
+      PASSWORD_RESET_LIMIT.windowSeconds,
+    );
   }
 
   /** 로그인 1번 = 묶음 1개 + refresh 토큰 1개 + access token */

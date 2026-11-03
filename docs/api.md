@@ -36,7 +36,7 @@
 - 외부 시스템: `Authorization: Bearer <serviceToken>` + 허용 범위(`scopes`). 서비스 토큰은 `svc_`로 시작하고 DB에는 해시만 저장. 헤더가 없거나 폐기된 토큰·모르는 토큰은 `401 UNAUTHORIZED`, 허용 범위 밖은 `403 FORBIDDEN`
 - 역할 검사: 표의 권한(C 고객 · O 운영자 · A 관리자) 밖이면 `403 FORBIDDEN`. 역할은 토큰이 아니라 요청마다 DB에서 읽는다 → 강등이 바로 반영
 - 인증 가드는 요청마다 사용자의 `status`(=`ACTIVE`)·`deleted_at`·`tokenVersion`을 확인한다(짧은 캐시) → 비활성·강등·탈퇴가 즉시 반영. 쓰기 요청은 업무 트랜잭션 안에서 한 번 더 확인한다 ([동시성](#동시성))
-- CSRF: 쿠키를 받거나 쓰는 요청은 SameSite=Strict 쿠키에 더해 `X-Requested-With` 헤더 필수(비어 있지 않은 값, 프론트는 `XMLHttpRequest`). 없으면 `403 FORBIDDEN`. 대상은 가입·로그인·`/auth/refresh`·`/auth/logout`, 그리고 Authorization 없이 비회원 쿠키로 보내는 요청(회원·비회원 겸용 API는 Authorization이 없을 때만 검사). 탈퇴(`DELETE /me`)는 Authorization으로 인증하고 refresh 쿠키를 지우기만 해 대상이 아니다(쿠키를 읽어 쓰지 않으므로 위조 요청이 할 수 있는 것이 없다)
+- CSRF: 쿠키를 받거나 쓰는 요청은 SameSite=Strict 쿠키에 더해 `X-Requested-With` 헤더 필수(비어 있지 않은 값, 프론트는 `XMLHttpRequest`). 없으면 `403 FORBIDDEN`. 대상은 가입·로그인·`/auth/refresh`·`/auth/logout`·`/auth/password-reset`, 그리고 Authorization 없이 비회원 쿠키로 보내는 요청(회원·비회원 겸용 API는 Authorization이 없을 때만 검사). 탈퇴(`DELETE /me`)는 Authorization으로 인증하고 refresh 쿠키를 지우기만 해 대상이 아니다(쿠키를 읽어 쓰지 않으므로 위조 요청이 할 수 있는 것이 없다)
 
 ### 요청 주체·로그인
 
@@ -239,14 +239,28 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 
 ### `POST /auth/password-reset` — 비밀번호 재설정 (P1)
 
-- **재설정 메일 요청**: 이메일이 있든 없든 같은 `202`. 실제 발송은 `ACTIVE` 계정에만, 이메일당 시간당 3번까지
-- **토큰으로 변경**: 토큰이 무효면 `400 TOKEN_INVALID`. 변경되면 모든 refresh 토큰을 폐기하고, 재설정을 끝낸 브라우저에 신뢰 기기 쿠키를 새로 발급한다
+한 경로가 본문 모양으로 두 동작을 나눈다. 두 모양을 섞거나 다른 필드가 있으면 `400 VALIDATION_FAILED`.
+
+- **재설정 메일 요청** `{ email }`: 이메일이 있든 없든 같은 `202`(본문 없음). 실제 발송은 `ACTIVE` 계정에만, 이메일당 시간당 3번까지. 탈퇴 계정용 `@withdrawn.invalid` 주소는 가입과 같이 `400 VALIDATION_FAILED`
+  - 메일 링크는 `/password-reset?token=…`, 1시간 동안 한 번만 쓸 수 있다. 새로 요청하면 그 전 링크는 폐기된다(마지막 링크만 유효)
+  - 메일 발송은 응답을 기다리게 하지 않는다(발송 시간만큼 계정이 있을 때만 늦어지지 않게). 발송이 실패하면 다시 요청한다. 실패한 발송도 시간당 3번에 센다
+- **토큰으로 변경** `{ token, password }` (비밀번호 8~128자): 응답 `204`. 토큰이 무효·만료·사용됨이거나 계정이 `ACTIVE`가 아니면 `400 TOKEN_INVALID`
+  - 변경되면 `tokenVersion` +1, 모든 refresh 토큰과 쓰지 않은 초대·재설정 링크를 폐기한다. 로그인은 따로 한다
+  - 재설정을 끝낸 브라우저에 신뢰 기기 쿠키를 새로 발급한다 → 로그인 실패 제한이 걸려 있어도 그 브라우저로 로그인된다
+- 쿠키를 쓰므로 `X-Requested-With` 헤더가 필요하다(두 동작 모두, [CSRF](#인증))
+- 호출 제한: 요청·변경을 합쳐 IP당 1시간 10회(그 IP의 첫 호출부터 1시간). 넘으면 `429 RATE_LIMITED`
+  - 요청과 변경이 한도를 같이 쓰므로, 같은 IP에서 메일 요청이 많았으면 **유효한 링크로 변경해도 `429`**가 난다. 화면은 "잠시 후(최대 1시간) 다시 시도"를 안내한다
+  - 기다리는 동안 링크의 1시간이 지나면 다시 시도할 때 `400 TOKEN_INVALID`가 난다. 화면은 다른 무효 링크처럼 재설정 메일을 다시 요청하게 안내한다
+
+**에러**: `400 VALIDATION_FAILED` · `400 TOKEN_INVALID` · `403 FORBIDDEN` (`X-Requested-With` 헤더 없음) · `429 RATE_LIMITED`
 
 ### `GET /me` · `PATCH /me` — 내 정보
 
 `PATCH`(P1)는 이름·연락처만 수정한다.
 
 - `GET /me` 응답: `{ publicId, email, role, name, phone }`
+- `PATCH /me` 요청 `{ name?, phone? }`: 보낸 항목만 바꾸고 `null`이면 비운다. 이름 1~100자, 연락처 1~30자(앞뒤 공백 제거). 빈 본문이나 다른 필드(이메일·역할 등)는 `400 VALIDATION_FAILED`. 응답 `200`은 `GET /me`와 같은 형식
+- `PATCH /me`는 계정 상태를 조건으로 건 한 문장으로 바꾼다 → 탈퇴·비활성화·강등이 먼저 끝나면 `401 UNAUTHORIZED`
 - Authorization 헤더가 없으면 `401 LOGIN_REQUIRED`, 토큰이 만료·무효이거나 `tokenVersion`이 다르면 `401 UNAUTHORIZED`
 
 ### `DELETE /me` — 탈퇴 (P1)
@@ -694,7 +708,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 | `items[]` | array |  | 바꿔 볼 품목. 안 보낸 품목은 저장된 옵션 |
 | `items[].itemNo` | int | O | 품목 번호 |
 | `items[].materialCode` `quantity` `finishCodes` | int / string[] | O | 옵션 |
-| `items[].layerHeightMm` | number |  | 레이어 두께 |
+| `items[].layerHeightMm` | number \| null |  | 레이어 두께. 보낸 품목에서 빼거나 `null`이면 기본 두께(아래 공통 규칙)로 계산하고, 저장된 두께를 이어받지 않는다 |
 | `requestedDueDate` | date |  | 희망 납기 |
 
 **응답 `200`** (검토가 필요한 변경 — [계산 공식](./pricing-formula.md) 샘플 Q04: 견적서 합계 300만 원 이상)
@@ -842,7 +856,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 | 요청 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
 | `items[].itemNo` | int | O | 품목 번호. 이 견적의 품목만, 중복 없이 |
-| `items[].options` | object |  | `{ materialCode, quantity, finishCodes, layerHeightMm? }` 전체. 활성 재질·후공정만, 레이어 두께는 그 재질이 지원하는 값만(생략하면 기본값) |
+| `items[].options` | object |  | `{ materialCode, quantity, finishCodes, layerHeightMm? }` 전체. 활성 재질·후공정만, 레이어 두께는 그 재질이 지원하는 값만(생략하거나 `null`이면 기본값) |
 | `items[].unitPrice` | int |  | 최종 개당 단가. 1 이상 `int` 범위 |
 | `items[].leadTimeBusinessDays` | int |  | 납기(영업일, 1~365). 계산하지 못한 품목만 |
 | `items[].orientation` | enum |  | 출력 방향. 계산하지 못한 품목만 |
@@ -1450,12 +1464,12 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 
 - `method`·`profileId`는 공백을 정리한 1~128자 식별자다. `reasonCode`는 대문자로 시작하는 대문자·숫자·밑줄 1~64자로 제한하고 줄바꿈·오류 원문을 허용하지 않는다.
 - 부재 `evidence`의 정확한 키는 `{ profileId, inspectionCompleted, scopeSupported, detectedCount }`다. 완료·지원 여부가 모두 true이고 검출 개수가 정수 0이어야 한다.
-- 위 값만으로는 부재를 인정하지 않는다. BE 호출자가 제공한 `verifiedFeatureProfiles`의 `profileId`·`method`와 분석 행의 `analyzerVersion`·`settingsHash`가 모두 일치하고, 검토 근거 `validationRef`가 있어야 한다. 이 목록은 워커 JSON에서 받지 않는다. 승인 프로파일 기본 목록은 비어 있으며 AI 110의 지원 범위·완료/실패 조건·돌출부/부재/손상/경계 시험을 검토한 뒤 등록한다. 프로파일 식별자·방법은 1~128자, 분석기 버전은 1~32자, 설정 해시는 1~64자, 검토 근거는 공백 정리 후 1~512자다.
+- 위 값만으로는 부재를 인정하지 않는다. BE 승인 목록(`verifiedFeatureProfiles`)의 `profileId`·`method`와 분석 행의 `analyzerVersion`·`settingsHash`가 모두 일치하고, 검토 근거 `validationRef`가 있어야 한다. 이 목록은 워커 JSON에서 받지 않는다. 승인 목록은 `backend/src/dfm/verified-feature-profiles.ts` 코드 상수이고 지금은 비어 있으며(결정 DFM-09) AI 110의 지원 범위·완료/실패 조건·돌출부/부재/손상/경계 시험을 검토한 뒤 등록한다. 프로파일 식별자·방법은 1~128자, 분석기 버전은 1~32자, 설정 해시는 1~64자, 검토 근거는 공백 정리 후 1~512자다.
 - 신규 `MEASURED`의 0·음수·비유한 값·null은 `INVALID_MEASURED_VALUE`다. 나머지 상태에 잔여 수치가 있으면 0도 포함해 `STATE_VALUE_CONFLICT`로 보류한다. 수치를 0으로 덮어쓰거나 부재로 바꾸지 않는다.
 - 상태 없는 기존 행(SQL NULL 또는 이전 호출의 필드 누락)은 기존 수치 판정을 유지한다(0mm → WARN 포함). 기존 `min_feature_mm=null`은 미완료이며 부재로 일괄 보정하지 않는다.
 - 부재 PASS도 다른 규칙의 FAIL·필수 측정 누락을 덮어쓰지 않는다. 미완료면 `geometry=null`, `canCalculate=false`, `autoQuoteAllowed=false`, `ANALYSIS_FAILED` 근거를 반환하고, 확인한 FAIL은 `DFM_FAIL`과 함께 보존한다.
 - 내부 판정 결과의 `measurementIssues`는 `{ field: 'minFeatureMm' | 'wallLocalMinMm', code, reasonCode }[]`다 (`wallLocalMinMm`은 아래 v2). 코드: `INVALID_STATUS_JSON`, `INVALID_MEASURED_VALUE`, `STATE_VALUE_CONFLICT`, `MEASUREMENT_FAILED`, `MEASUREMENT_NOT_RUN`, `ABSENCE_EVIDENCE_INCOMPLETE`, `UNAPPROVED_ABSENCE_PROFILE`. 검증 실패는 500 예외로 전파하지 않고 미완료 근거로 반환한다. 원본 근거는 DB 행에 보존한다.
-- `evaluateDfm(policy, input, options?)`, `evaluateMeshAnalysis(policy, item, row, options?)`의 `options.verifiedFeatureProfiles`는 BE가 제공한다. 실제 승인 프로파일은 아직 없으며 시험용 프로파일을 운영에 등록하지 않는다.
+- `evaluateDfm(policy, input, options?)`, `evaluateMeshAnalysis(policy, item, row, options?)`는 `options.verifiedFeatureProfiles`를 주지 않으면 위 승인 목록을 쓴다 → 견적 미리보기·확정·운영자 조정이 모두 같은 목록으로 판정한다. 등록은 그 파일을 바꾸는 MR 리뷰로 한다: `profileId`·`method`는 `-provisional` 없이 고정, `analyzerVersion`·`settingsHash`는 BE 요청 값(`analysis-request.ts`)을 문자열 그대로(AI 내부 버전·해시 금지), `validationRef`에 AI 검증 근거. 통합 버전·설정이 바뀌면 시험이 실패해 다시 승인한다. 시험용 프로파일을 운영에 등록하지 않는다.
 - 견적 소비 경계는 DFM-06으로 확정했다. 156은 가장 최근의 **완전한 기존 결과**를 선택하며, 새 부분 결과를 계산·임베딩에 사용하지 않는다. 완전한 결과가 없으면 분석 중에는 대기하고, 최종 종료 후 `finalize`에서 `IN_REVIEW`·검토 건·사유·대상 품목을 원자적으로 저장한다. 완료 후처리·자동 호출은 112·155에서 별도 검증한다. 정의서 7·11장의 실패 검토 요구는 유지한다.
 - **워커 성공 저장 경계(2026-10-27 BE 담당 결정)**: 신규 워커는 완전한 최종 측정 결과와 명시적인 수리 실패 근거만 `SUCCEEDED`로 저장한다. 기본 측정만 완료된 결과·필수 측정 실패/미실행/누락은 부분 성공으로 저장하지 않고 재시도하며, 첫 실행 포함 총 3회 소진 시 `FAILED/WORKER_ERROR`로 종료한다. 0·false·부재로 대신하지 않는다. 기존 부분 행은 수정하지 않고 DFM-06의 선택 규칙을 유지한다. `NONE_DETECTED`의 근거 저장과 BE 승인 프로파일에 따른 PASS 여부는 분리한다. 예외: 미세 피처 `minFeatureMm`과 v2 국소 벽 두께의 `NOT_RUN`·`FAILED`는 형식이 맞으면 재시도 없이 `SUCCEEDED`로 저장한다 (재시도해도 같은 결과이고 다른 측정값·RAG 특징값을 버리게 되므로. S15P31D110-219, MR !121 110 BE 협의안 6번). 판정은 위 표대로 미완료 → `ANALYSIS_FAILED` 검토이고, 분석 조회 `computable`은 true다. 형식 오류(`INVALID_MEASUREMENT_STATUS`)·프로세스 예외·외부 기한 초과는 재시도한다. 112는 110 결과의 최상위 `quoteReady: false`·관측 JSON을 옮기지 않고 `minFeatureMm` 상태 객체만 넣는다.
 

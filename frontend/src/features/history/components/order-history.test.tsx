@@ -1,0 +1,423 @@
+// @vitest-environment jsdom
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { OrderSummary } from '@/features/orders/api/order-list-api';
+import { setAccessToken } from '@/lib/api';
+import {
+  apiError,
+  fakeBackend,
+  json,
+  type BackendCall,
+} from '@/lib/api/test-backend';
+import { OrderHistory } from './order-history';
+
+const navigation = vi.hoisted(() => ({
+  search: '',
+  router: { push: vi.fn(), replace: vi.fn() },
+}));
+vi.mock('next/navigation', () => ({
+  useRouter: () => navigation.router,
+  useSearchParams: () => new URLSearchParams(navigation.search),
+}));
+
+function order(
+  orderNo: string,
+  patch: Partial<OrderSummary> = {},
+): OrderSummary {
+  return {
+    orderNo,
+    status: 'PRINTING',
+    paymentStatus: 'PAID',
+    chargeAmount: 668470,
+    currency: 'KRW',
+    itemsCount: 3,
+    requestedDueDate: null,
+    remakeCount: 0,
+    createdAt: '2026-10-20T05:05:00Z',
+    ...patch,
+  };
+}
+
+const page = (items: OrderSummary[], total = items.length) => ({
+  items,
+  page: 1,
+  size: 20,
+  total,
+});
+
+/** 목록(size=20)과 탭 건수(size=1)를 돌려주는 가짜 백엔드 */
+function backend(list: (call: BackendCall) => Response) {
+  return fakeBackend({
+    'GET /api/v1/orders': (call) =>
+      /[?&]size=1(&|$)/.test(call.path) ? json(200, page([], 27)) : list(call),
+    'GET /api/v1/quotes': () => json(200, { ...page([], 4) }),
+  });
+}
+
+const listCalls = (calls: BackendCall[]) =>
+  calls.filter(
+    (call) =>
+      call.path.startsWith('/api/v1/orders') && /size=20/.test(call.path),
+  );
+const countCallPaths = (calls: BackendCall[]) =>
+  calls
+    .filter((call) => /[?&]size=1(&|$)/.test(call.path))
+    .map((call) => call.path);
+
+beforeEach(() => {
+  setAccessToken('token');
+  navigation.search = '';
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.clearAllMocks();
+});
+
+describe('OrderHistory', () => {
+  it('주문번호 · 주문일 · 청구 금액(품목 수) · 상태를 보이고 주문번호는 07 주문 상세로 간다', async () => {
+    backend(() =>
+      json(
+        200,
+        page([
+          order('ORD-261020-0003'),
+          order('ORD-261008-0002', {
+            status: 'CANCELLED',
+            paymentStatus: 'UNPAID',
+          }),
+          order('ORD-261007-0001', {
+            status: 'RECEIVED',
+            paymentStatus: 'UNPAID',
+          }),
+          order('ORD-261006-0001', {
+            status: 'REJECTED',
+            paymentStatus: 'REFUND_REQUESTED',
+          }),
+        ]),
+      ),
+    );
+    render(<OrderHistory />);
+
+    // 불러오는 동안 늘 있는 상태 영역이 알려 주고, 다 받으면 비운다
+    expect(screen.getByRole('status').textContent).toBe(
+      '주문 목록을 불러오는 중이에요',
+    );
+    const table = await screen.findByRole('table', { name: '주문 목록' });
+    expect(screen.getByRole('status').textContent).toBe('');
+    const [, first, cancelled, unpaid, rejected] =
+      within(table).getAllByRole('row');
+    // 목록의 날짜는 날짜만, 품목 수는 금액 아래
+    expect(first.textContent).toContain('2026-10-20');
+    expect(first.textContent).not.toContain('14:05');
+    expect(first.textContent).toContain('품목 3건');
+    expect(first.textContent).toContain('668,470원');
+    expect(first.textContent).toContain('제작 중');
+    expect(
+      within(first)
+        .getByRole('link', { name: 'ORD-261020-0003' })
+        .getAttribute('href'),
+    ).toBe('/orders/ORD-261020-0003');
+
+    // 목록에서 할 일이 없어 버튼(상세 · 재주문)은 두지 않는다
+    expect(within(table).queryAllByRole('button')).toHaveLength(0);
+    expect(within(first).getAllByRole('link')).toHaveLength(1);
+
+    // 주문 상태와 결제를 한 칸에: 색은 그 칸에만 (docs/screens.md 5장 26 · 27번)
+    const status = (row: HTMLElement) => {
+      const badge = row.querySelector('[data-slot=badge]');
+      return [badge?.textContent, badge?.getAttribute('data-tone')];
+    };
+    expect(status(first)).toEqual(['제작 중', 'plain']);
+    expect(status(cancelled)).toEqual(['취소', 'muted']);
+    expect(cancelled.textContent).not.toContain('결제 없음');
+    expect(status(unpaid)).toEqual(['결제 대기', 'warning']);
+    // 취소 · 반려의 환불은 작은 글씨로 따로 두지 않고 한 줄로
+    expect(status(rejected)).toEqual(['반려 · 환불 대기', 'danger']);
+    for (const row of [first, cancelled, unpaid, rejected]) {
+      expect(row.querySelectorAll('[data-slot=badge]')).toHaveLength(1);
+    }
+    // 끝난 주문(취소)은 줄 전체를 흐리게
+    expect(cancelled.className).toContain('text-muted-foreground');
+    expect(first.className).not.toContain('text-muted-foreground');
+
+    // 좁은 화면용 카드도 같은 주문을 담는다
+    const cards = screen.getByRole('list', { name: '주문 목록' });
+    expect(within(cards).getAllByRole('listitem')).toHaveLength(4);
+
+    // 고객 화면이라 배지 · 버튼은 장식 아이콘 없이 글자만 (docs/screens.md 5장 19번)
+    expect(document.body.querySelector('[data-slot=badge] svg')).toBeNull();
+    expect(
+      screen.getByRole('link', { name: '새 견적 받기' }).querySelector('svg'),
+    ).toBeNull();
+  });
+
+  it('탭은 조건 없는 전체 건수. 조건 없는 목록이면 그 total을 쓰고 다른 탭만 따로 부른다', async () => {
+    const calls = backend(() => json(200, page([order('ORD-1')], 25)));
+    render(<OrderHistory />);
+
+    const tabs = screen.getByRole('navigation', { name: '주문 · 견적 이력' });
+    await waitFor(() =>
+      expect(
+        within(tabs).getByRole('link', { name: '주문 (25)' }),
+      ).toBeTruthy(),
+    );
+    expect(
+      within(tabs)
+        .getByRole('link', { name: '주문 (25)' })
+        .getAttribute('aria-current'),
+    ).toBe('page');
+    await waitFor(() =>
+      expect(
+        within(tabs)
+          .getByRole('link', { name: '견적 (4)' })
+          .getAttribute('href'),
+      ).toBe('/quotes'),
+    );
+    expect(countCallPaths(calls)).toEqual(['/api/v1/quotes?size=1']);
+  });
+
+  it('조건을 건 목록이면 지금 탭 전체 건수도 따로 부른다', async () => {
+    navigation.search = 'status=PRINTING';
+    const calls = backend(() => json(200, page([order('ORD-1')], 3)));
+    render(<OrderHistory />);
+
+    const tabs = screen.getByRole('navigation', { name: '주문 · 견적 이력' });
+    await waitFor(() =>
+      expect(
+        within(tabs).getByRole('link', { name: '주문 (27)' }),
+      ).toBeTruthy(),
+    );
+    expect(countCallPaths(calls).sort()).toEqual([
+      '/api/v1/orders?size=1',
+      '/api/v1/quotes?size=1',
+    ]);
+  });
+
+  it('주소의 조건 · 페이지로 부르고, 상태는 고르면 바로 · 기간 · 검색은 조회하면 1페이지 주소로 간다', async () => {
+    navigation.search = 'status=PRINTING&from=2026-10-01&page=2';
+    const calls = backend(() => json(200, page([order('ORD-1')], 25)));
+    render(<OrderHistory />);
+
+    await screen.findByRole('table', { name: '주문 목록' });
+    expect(listCalls(calls)[0].path).toBe(
+      '/api/v1/orders?status=PRINTING&from=2026-10-01&page=2&size=20',
+    );
+    // 폼은 주소의 조건으로 시작한다
+    expect(screen.getByLabelText('상태')).toHaveProperty('value', 'PRINTING');
+    expect(screen.getByLabelText('기간 시작')).toHaveProperty(
+      'value',
+      '2026-10-01',
+    );
+    // 페이지 이동 링크는 조건을 그대로 둔다
+    expect(screen.getByRole('link', { name: '1' }).getAttribute('href')).toBe(
+      '/orders?status=PRINTING&from=2026-10-01',
+    );
+
+    fireEvent.change(screen.getByLabelText('상태'), {
+      target: { value: 'SHIPPED' },
+    });
+    expect(navigation.router.push).toHaveBeenLastCalledWith(
+      '/orders?status=SHIPPED&from=2026-10-01',
+    );
+
+    fireEvent.change(screen.getByLabelText('검색'), {
+      target: { value: ' 0003 ' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '조회' }));
+    expect(navigation.router.push).toHaveBeenLastCalledWith(
+      '/orders?status=SHIPPED&from=2026-10-01&q=0003',
+    );
+  });
+
+  it('상태의 결제 대기는 결제 전 주문(paymentStatus=UNPAID)을 부른다', async () => {
+    navigation.search = 'paymentStatus=UNPAID';
+    const calls = backend(() =>
+      json(
+        200,
+        page([order('ORD-1', { status: 'RECEIVED', paymentStatus: 'UNPAID' })]),
+      ),
+    );
+    render(<OrderHistory />);
+
+    await screen.findByRole('table', { name: '주문 목록' });
+    expect(listCalls(calls)[0].path).toBe(
+      '/api/v1/orders?paymentStatus=UNPAID&page=1&size=20',
+    );
+    const select = screen.getByLabelText('상태');
+    expect(select).toHaveProperty('value', 'UNPAID');
+    // 고객이 할 일이라 전체 다음 맨 앞에 둔다
+    expect(
+      Array.from(
+        select.querySelectorAll('option'),
+        (option) => option.text,
+      ).slice(0, 3),
+    ).toEqual(['전체', '결제 대기', '접수']);
+
+    fireEvent.change(select, { target: { value: 'RECEIVED' } });
+    expect(navigation.router.push).toHaveBeenLastCalledWith(
+      '/orders?status=RECEIVED',
+    );
+    fireEvent.change(select, { target: { value: 'UNPAID' } });
+    expect(navigation.router.push).toHaveBeenLastCalledWith(
+      '/orders?paymentStatus=UNPAID',
+    );
+  });
+
+  it('상태를 고르면 폼을 다시 만들지 않아 상태 칸에 포커스가 남고, 펼친 조건도 그대로', async () => {
+    backend(() => json(200, page([order('ORD-1')])));
+    const view = render(<OrderHistory />);
+    await screen.findByRole('table', { name: '주문 목록' });
+
+    const toggle = screen.getByRole('button', { name: /조회 조건/ });
+    fireEvent.click(toggle);
+    const select = screen.getByLabelText('상태') as HTMLSelectElement;
+    select.focus();
+    // 키보드 화살표로 고르면 바뀔 때마다 change가 온다
+    fireEvent.change(select, { target: { value: 'RECEIVED' } });
+    expect(navigation.router.push).toHaveBeenLastCalledWith(
+      '/orders?status=RECEIVED',
+    );
+
+    navigation.search = 'status=RECEIVED';
+    view.rerender(<OrderHistory />);
+    expect(screen.getByLabelText('상태')).toBe(select);
+    expect(document.activeElement).toBe(select);
+    expect(select.value).toBe('RECEIVED');
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+
+    // 조회를 누르면 반영하고 다시 접는다
+    fireEvent.change(screen.getByLabelText('검색'), {
+      target: { value: '0003' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '조회' }));
+    expect(navigation.router.push).toHaveBeenLastCalledWith(
+      '/orders?status=RECEIVED&q=0003',
+    );
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('주소의 상태가 바뀌면(뒤로 가기 등) 상태 칸도 맞춘다', async () => {
+    navigation.search = 'status=SHIPPED';
+    backend(() => json(200, page([order('ORD-1')])));
+    const view = render(<OrderHistory />);
+    await screen.findByRole('table', { name: '주문 목록' });
+
+    navigation.search = 'paymentStatus=UNPAID';
+    view.rerender(<OrderHistory />);
+    expect(screen.getByLabelText('상태')).toHaveProperty('value', 'UNPAID');
+  });
+
+  it('휴대폰에서는 조회 조건을 접어 두고 지금 조건을 한 줄로 보인다', async () => {
+    navigation.search = 'paymentStatus=UNPAID&from=2026-10-01&q=0003';
+    backend(() => json(200, page([order('ORD-1')])));
+    render(<OrderHistory />);
+    await screen.findByRole('table', { name: '주문 목록' });
+
+    const toggle = screen.getByRole('button', { name: /조회 조건/ });
+    expect(toggle.textContent).toContain('결제 대기 · 2026-10-01 ~ · 0003');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    const panel = document.getElementById(
+      toggle.getAttribute('aria-controls') ?? '',
+    );
+    expect(panel?.className).toContain('max-md:hidden');
+    // 넓은 화면에서는 늘 펼쳐 두므로 버튼은 휴대폰에서만 보인다
+    expect(toggle.className).toContain('md:hidden');
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(panel?.className).not.toContain('max-md:hidden');
+    expect(toggle.textContent).toContain('접기');
+  });
+
+  it('기간 시작이 종료보다 늦으면 조회하지 않고 기간 종료에 안내를 붙인다', async () => {
+    backend(() => json(200, page([order('ORD-1')])));
+    render(<OrderHistory />);
+    await screen.findByRole('table', { name: '주문 목록' });
+
+    fireEvent.change(screen.getByLabelText('기간 시작'), {
+      target: { value: '2026-10-22' },
+    });
+    const to = screen.getByLabelText('기간 종료');
+    fireEvent.change(to, { target: { value: '2026-10-01' } });
+    // 포커스가 옮겨지는 순간에 이미 오류가 연결돼 있어야 화면 읽기 프로그램이 함께 읽는다
+    let invalidAtFocus: string | null = null;
+    to.addEventListener('focus', () => {
+      invalidAtFocus = to.getAttribute('aria-invalid');
+    });
+    fireEvent.click(screen.getByRole('button', { name: '조회' }));
+
+    expect(navigation.router.push).not.toHaveBeenCalled();
+    expect(to.getAttribute('aria-invalid')).toBe('true');
+    const message = document.getElementById(
+      to.getAttribute('aria-describedby') ?? '',
+    );
+    expect(message?.textContent).toBe('기간 종료는 시작일 이후로 골라주세요.');
+    expect(document.activeElement).toBe(to);
+    expect(invalidAtFocus).toBe('true');
+  });
+
+  it('주문이 하나도 없으면 견적 받기를 안내한다', async () => {
+    backend(() => json(200, page([])));
+    render(<OrderHistory />);
+
+    expect(await screen.findByText('아직 주문한 내역이 없어요')).toBeTruthy();
+    expect(
+      screen.getByRole('link', { name: '견적 받기' }).getAttribute('href'),
+    ).toBe('/quote/new');
+  });
+
+  it('조건에 맞는 주문이 없으면 필터 초기화, 없는 페이지면 첫 페이지로', async () => {
+    navigation.search = 'q=zzz';
+    backend(() => json(200, page([])));
+    const { unmount } = render(<OrderHistory />);
+    expect(await screen.findByText('조건에 맞는 주문이 없어요')).toBeTruthy();
+    expect(
+      screen.getByRole('link', { name: '필터 초기화' }).getAttribute('href'),
+    ).toBe('/orders');
+    unmount();
+    vi.unstubAllGlobals();
+
+    navigation.search = 'q=1&page=9';
+    backend(() => json(200, page([], 25)));
+    const second = render(<OrderHistory />);
+    expect(await screen.findByText('이 페이지에는 주문이 없어요')).toBeTruthy();
+    expect(
+      screen.getByRole('link', { name: '첫 페이지로' }).getAttribute('href'),
+    ).toBe('/orders?q=1');
+    second.unmount();
+    vi.unstubAllGlobals();
+
+    // 이미 1페이지면 같은 주소로 가는 첫 페이지로를 두지 않는다
+    navigation.search = 'q=1';
+    backend(() => json(200, page([], 25)));
+    render(<OrderHistory />);
+    expect(await screen.findByText('조건에 맞는 주문이 없어요')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: '첫 페이지로' })).toBeNull();
+  });
+
+  it('불러오지 못하면 다시 시도로 같은 조건을 다시 부른다', async () => {
+    let fail = true;
+    const calls = backend(() =>
+      fail
+        ? apiError(500, 'INTERNAL_ERROR')
+        : json(200, page([order('ORD-1')])),
+    );
+    render(<OrderHistory />);
+
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      '주문 목록을 불러오지 못했어요',
+    );
+    fail = false;
+    fireEvent.click(screen.getByRole('button', { name: '다시 시도' }));
+
+    await screen.findByRole('table', { name: '주문 목록' });
+    expect(listCalls(calls)).toHaveLength(2);
+  });
+});

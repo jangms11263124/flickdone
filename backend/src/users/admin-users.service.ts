@@ -4,7 +4,7 @@ import { and, asc, count, desc, eq, isNull, sql } from 'drizzle-orm';
 import type { z } from 'zod';
 import {
   inviteMail,
-  issueInviteToken,
+  issueUserToken,
   revokeSessions,
   revokeUserTokens,
 } from '../auth/account-tokens';
@@ -163,7 +163,7 @@ export class AdminUsersService {
           '이미 가입된 이메일입니다',
         );
       }
-      return { user, token: await issueInviteToken(tx, user.id) };
+      return { user, token: await issueUserToken(tx, user.id, 'INVITE') };
     });
     await this.sendInvite(user.email, token);
     return toResponse(user);
@@ -183,7 +183,7 @@ export class AdminUsersService {
       }
       return {
         email: target.email,
-        token: await issueInviteToken(tx, target.id),
+        token: await issueUserToken(tx, target.id, 'INVITE'),
       };
     });
     await this.sendInvite(email, token);

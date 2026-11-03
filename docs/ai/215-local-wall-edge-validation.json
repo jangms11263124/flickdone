@@ -1,0 +1,136 @@
+{
+  "issue": "S15P31D110-215",
+  "date": "2026-11-02",
+  "analyzerBefore": "wall-0.4.2",
+  "analyzerAfter": "wall-0.4.3",
+  "input": {
+    "source": "사용자 제공 실험 ZIP(trimesh_open3d_experiments_20261027.zip)의 STL을 내용 해시로 중복 제거한 142개 + 211 재현 메시 6개",
+    "count": 148,
+    "unit": "MM(시험상 해석)",
+    "note": "Thingi10K 등 공개 데이터 사본. 파일은 저장소에 넣지 않고 SHA-256만 기록한다. 두께 정답은 없다."
+  },
+  "environment": "Linux VM, Python 3.12, Open3D 0.19, 파일별 별도 프로세스, 제한 150초",
+  "before": {
+    "PROBED/None": 126,
+    "NOT_RUN/REPAIR_FAILED": 9,
+    "NOT_RUN/MULTIPLE_SHELLS_UNSUPPORTED": 8,
+    "FAILED/RAY_REFINEMENT_OUTSIDE_TRIANGLE": 4,
+    "FAILED/RAY_ORIGINS_NOT_INSIDE": 1
+  },
+  "after": {
+    "PROBED/None": 130,
+    "NOT_RUN/REPAIR_FAILED": 9,
+    "NOT_RUN/MULTIPLE_SHELLS_UNSUPPORTED": 8,
+    "FAILED/RAY_ORIGINS_NOT_INSIDE": 1
+  },
+  "codesInIssue": {
+    "WALL_BELOW_NUMERIC_RESOLUTION": 0,
+    "RAY_REFINEMENT_OUTSIDE_TRIANGLE": 4
+  },
+  "unchangedMeshes": 144,
+  "changed": [
+    {
+      "sha256": "715d0e6f57278f46f16155a63221a25289329de9019ca34e88569c8ba7cf66ff",
+      "triangles": 28,
+      "before": ["FAILED", "RAY_REFINEMENT_OUTSIDE_TRIANGLE"],
+      "after": ["PROBED", null],
+      "localMinMm": 6.4,
+      "p01Mm": 6.4,
+      "acceptedProbes": 196,
+      "excludedProbes": 0,
+      "excludedRefinementUnresolved": 0
+    },
+    {
+      "sha256": "8512ba6d44aaf420145e49571f91fbc636477f32af94d9b7185eac315cf6e8ca",
+      "triangles": 1172,
+      "before": ["FAILED", "RAY_REFINEMENT_OUTSIDE_TRIANGLE"],
+      "after": ["PROBED", null],
+      "localMinMm": 0.424,
+      "p01Mm": 1.5,
+      "acceptedProbes": 7848,
+      "excludedProbes": 356,
+      "excludedRefinementUnresolved": 2
+    },
+    {
+      "sha256": "9e878278a0b50ef9b1dba9602e8add799b34a55061afd24b2fec535877926db3",
+      "triangles": 28,
+      "before": ["FAILED", "RAY_REFINEMENT_OUTSIDE_TRIANGLE"],
+      "after": ["PROBED", null],
+      "localMinMm": 5.2,
+      "p01Mm": 5.2,
+      "acceptedProbes": 196,
+      "excludedProbes": 0,
+      "excludedRefinementUnresolved": 0
+    },
+    {
+      "sha256": "c60d776c3a693877f0933c6408d67e758e3674704c922a7745ef4ec17543b8d3",
+      "triangles": 512,
+      "before": ["FAILED", "RAY_REFINEMENT_OUTSIDE_TRIANGLE"],
+      "after": ["PROBED", null],
+      "localMinMm": 2.497,
+      "p01Mm": 2.497,
+      "acceptedProbes": 3584,
+      "excludedProbes": 0,
+      "excludedRefinementUnresolved": 0
+    }
+  ],
+  "diagnosis": {
+    "frontFacingMaxOutsideMm": 6.357828770120477e-7,
+    "float32StepAtLargestCoordinateMm": "9.5e-7 ~ 3.8e-6",
+    "edgeToleranceRule": "2 x float32 step at the mesh's largest |coordinate|",
+    "backFacingUnresolvedProbes": "8512 메시 2개 측정점: float32 첫 충돌 면이 같은 방향(법선 내적 +1), 제외 대상으로 개수만 기록"
+  },
+  "independentCheck": "witness 광선의 전 면 float64 교차(전수)로 첫 출구 거리를 다시 계산: 0.424264 / 5.2 / 2.496988mm, 보고값과 일치",
+  "reviewFixes": {
+    "date": "2026-11-03",
+    "source": "MR !143 review P2 x2 (ljn7873)",
+    "changes": [
+      "edge tolerance capped at 0.0005 mm; none (0.0) when two float32 steps exceed it (|coord| >= 4096 mm)",
+      "outside distance measured to the triangle edges as segments, not to the infinite lines"
+    ],
+    "rerun148": {
+      "identicalToFirstPush": 148,
+      "changed": 0
+    },
+    "toleranceByLargestCoordinateMm": {
+      "20": 3.8e-6,
+      "2000": 0.000244,
+      "4096": {
+        "firstPush": 0.000977,
+        "now": 0.0
+      },
+      "30000": {
+        "firstPush": 0.003906,
+        "now": 0.0
+      },
+      "900000": {
+        "firstPush": 0.125,
+        "now": 0.0
+      }
+    },
+    "sharpVertex": {
+      "angleDegrees": 0.0057,
+      "pointBehindTipMm": 0.01,
+      "firstPushOutsideMm": 4.97e-7,
+      "firstPushAcceptedAt1e-6": true,
+      "nowAcceptedAt1e-6": false
+    }
+  },
+  "translatedCheck": {
+    "note": "The 4 meshes fixed by 215, shifted by +x/+y/+z and written again as binary STL (float32). Analysis uses the file coordinates as they are.",
+    "shiftsMm": [0, 30000, 900000],
+    "firstPushAndNowIdentical": true,
+    "unresolvedBeforeToleranceAtShift": {
+      "0": "2 probes (715d0e6f...)",
+      "30000": 0,
+      "900000": 0
+    },
+    "localMinMm": {
+      "715d0e6f57278f46": [6.4, 6.398, 6.375],
+      "9e878278a0b50ef9": [5.2, 5.199, 5.25],
+      "c60d776c3a693877": [2.497, 2.496, 2.487],
+      "8512ba6d44aaf420": [0.424, 0.424, "NOT_RUN/REPAIR_FAILED"]
+    },
+    "valueChangeCause": "float32 rounding of the shifted file itself, not the edge tolerance"
+  }
+}

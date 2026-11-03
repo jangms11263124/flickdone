@@ -92,7 +92,7 @@ class StageTests(unittest.TestCase):
         wall = checks["MIN_WALL"]
         self.assertFalse(
             checks["MIN_FEATURE"]["autoFixed"]
-        )  # not measured, not claimed
+        )  # never thickened here, so never claimed
         self.assertNotEqual(wall["verdict"], "FAIL")
 
     def test_failures_use_contract_codes(self):
@@ -194,6 +194,58 @@ class StageTests(unittest.TestCase):
         self.assertEqual(len(calls), 1)
         self.assertEqual(outcome["failure"]["code"], "NOT_REPAIRABLE")
         self.assertIn("위치나 크기", outcome["failure"]["message"])
+
+    def test_thin_wall_after_cleanup_gets_a_second_pass_only_if_it_helps(self):
+        # bundle 26: the service measured 0.59 mm (WARN) on walls our cleanup had thickened
+        real = stage.preview
+        calls = []
+
+        def thin(*args, **kwargs):
+            dfm = real(*args, **kwargs)
+            calls.append(dfm)
+            if len(calls) == 1 or self.repair_thin:
+                wall = next(c for c in dfm["checks"] if c["ruleCode"] == "MIN_WALL")
+                wall.update(verdict="WARN", measured=0.59 if len(calls) == 1 else 0.55)
+                dfm["verdict"] = "WARN"
+            return dfm
+
+        source = to_gltf_y_up(box(1, 1, 0.5), self.dir / "baked.glb")
+        plan = {"generative": DRAGON, "operations": []}
+        for repair_thin, kept in ((False, True), (True, False)):
+            self.repair_thin = repair_thin
+            calls.clear()
+            with self.subTest(repair_thin=repair_thin):
+                with patch.object(stage, "preview", side_effect=thin):
+                    result = self.run_request(
+                        source_path=source,
+                        source_kind="GPU_BAKED",
+                        plan=plan,
+                        max_dimension_mm=30.0,
+                    )["result"]
+                self.assertEqual(len(calls), 2)
+                self.assertEqual(result["printable"]["repair_pass"]["kept"], kept)
+                self.assertEqual(
+                    result["dfmPreview"]["verdict"], "PASS" if kept else "WARN"
+                )
+                # the files on disk are the ones the result describes
+                stl = next(f for f in result["files"] if f["name"] == "result.stl")
+                self.assertEqual(stage.sha256(stl["path"]), stl["sha256"])
+                if not kept:
+                    self.assertIs(result["dfmPreview"], calls[0])
+        calls.clear()
+        self.repair_thin = True
+        with patch.object(stage, "preview", side_effect=thin):
+            outcome = self.run_request(
+                source_path=self.upload(box()),
+                source_kind="UPLOAD",
+                plan={
+                    "generative": None,
+                    "operations": [{"op": "RESIZE", "axis": "LONGEST", "targetMm": 30}],
+                },
+            )
+        # an upload is never remeshed for a WARN: the customer sees it as it is
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(outcome["result"]["dfmPreview"]["verdict"], "WARN")
 
     def test_upload_edit_that_spoils_the_wall_check_is_refused(self):
         real = stage.preview

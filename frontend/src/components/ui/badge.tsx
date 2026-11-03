@@ -15,6 +15,9 @@ const badgeVariants = cva(
         danger: 'bg-danger-bg text-danger',
         // 보라는 'AI 제안' 배지에만 쓴다 (디자인 시스템 색상 기준)
         lavender: 'bg-lavender text-lavender-text',
+        // 고객 화면 상태(docs/screens.md 5장 27번): 배경 없이 글자만, 글자 크기는 색 배지와 같다. plain은 진행 중, muted는 끝난 것
+        plain: 'bg-transparent px-0 py-0 text-foreground',
+        muted: 'bg-transparent px-0 py-0 text-muted-foreground',
       },
     },
     defaultVariants: {

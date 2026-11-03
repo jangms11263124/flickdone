@@ -18,6 +18,12 @@ export type QuoteDetail = ApiResponse<'/quotes/{quoteNo}', 'get'>;
 export type FinalizedQuote = ApiResponse<'/quotes/{quoteNo}/finalize', 'post'>;
 /** 저장하지 않는 가격 미리보기. 검토 대상이면 reviewRequired · reviewItemNos · reviewNotice (docs/api.md 5장 estimate) */
 export type QuoteEstimate = ApiResponse<'/quotes/{quoteNo}/estimate', 'post'>;
+export type QuoteEstimateItem = QuoteEstimate['items'][number];
+/** 미리보기에 바꿔 볼 옵션. 안 보낸 품목 · 칸은 저장된 값으로 계산한다 */
+export type EstimateRequest = ApiRequestBody<
+  '/quotes/{quoteNo}/estimate',
+  'post'
+>;
 /** AI 해석 결과: 제안만 있고 서버에 저장되지 않는다 (docs/api.md 5장 interpret) */
 export type InterpretResult = ApiResponse<
   '/quotes/{quoteNo}/interpret',
@@ -75,14 +81,15 @@ export function patchQuote(
   return apiRequest<DraftQuote>(quotePath(quoteNo), { method: 'PATCH', body });
 }
 
-/** 저장된 옵션 그대로 미리보기. 빈 본문이면 저장된 옵션 전체로 계산한다 (POST /quotes/{quoteNo}/estimate) */
+/** 견적서 전체 가격 미리보기. 저장하지 않고, 빈 본문이면 저장된 옵션 전체로 계산한다 (POST /quotes/{quoteNo}/estimate) */
 export function estimateQuote(
   quoteNo: string,
+  body: EstimateRequest,
   signal?: AbortSignal,
 ): Promise<QuoteEstimate> {
   return apiRequest<QuoteEstimate>(`${quotePath(quoteNo)}/estimate`, {
     method: 'POST',
-    body: {},
+    body,
     signal,
   });
 }

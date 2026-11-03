@@ -58,7 +58,8 @@ export function QuoteSteps({
               aria-current={state === 'current' ? 'step' : undefined}
               data-state={state}
               className={cn(
-                'flex items-center gap-2 border-b-2 pr-1 pb-2',
+                // 글자 위(감싼 py-3)와 아래(pb-3) 여백을 같게
+                'flex items-center gap-2 border-b-2 pr-1 pb-3',
                 ITEM_CLASS[state],
               )}
             >
