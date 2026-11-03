@@ -256,7 +256,7 @@ function EstimateDetail({
     >
       {lines.map((line) => (
         <div key={line.itemNo} className={AMOUNT_ROW}>
-          <dt className="min-w-0 truncate text-muted-foreground">
+          <dt className="min-w-0 truncate font-mono text-muted-foreground">
             {line.name}
           </dt>
           <dd>

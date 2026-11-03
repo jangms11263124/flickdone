@@ -74,7 +74,10 @@ function UploadRow({
     >
       <div className="flex items-center gap-3">
         <div className="grid min-w-0 flex-1 gap-0.5">
-          <p className="truncate text-label font-semibold" title={item.name}>
+          <p
+            className="truncate font-mono text-label font-semibold"
+            title={item.name}
+          >
             {item.name}
           </p>
           <p className="text-caption text-muted-foreground">

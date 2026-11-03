@@ -22,7 +22,7 @@ export function ItemTitle({
   const head = chars.slice(0, -TAIL).join('');
   const tail = chars.slice(-TAIL).join('');
   return (
-    <span className={cn('block min-w-0', className)}>
+    <span className={cn('block min-w-0 font-mono', className)}>
       <span className="sr-only">{title}</span>
       <span aria-hidden="true" title={title} className="flex min-w-0">
         <span className="truncate whitespace-pre">{head}</span>

@@ -225,7 +225,7 @@ function FileName({
       type="button"
       onClick={onSelect}
       className={cn(
-        'rounded-badge text-left underline-offset-2 hover:underline focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none',
+        'rounded-badge text-left font-mono underline-offset-2 hover:underline focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none',
         className,
       )}
     >

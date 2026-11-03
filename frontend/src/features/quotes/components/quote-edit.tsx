@@ -390,7 +390,17 @@ export function QuoteEdit() {
             </p>
             <p className="flex min-w-0 items-baseline gap-1 text-body font-medium">
               <span className="min-w-0 truncate">
-                {requestLine(selected, catalog, draft.quote.requestedDueDate)}
+                {selected.file.name && (
+                  <>
+                    <span className="font-mono">{selected.file.name}</span>
+                    {' · '}
+                  </>
+                )}
+                {requestConditions(
+                  selected,
+                  catalog,
+                  draft.quote.requestedDueDate,
+                )}
               </span>
               {selectedEstimate?.kind === 'price' && (
                 <span
@@ -519,8 +529,11 @@ function Measurements({
   );
 }
 
-/** 아래 요약 한 줄: "bracket_v3.stl · 스탠다드 화이트 · 5개 · 연마 · 10-30" (와이어프레임 02) */
-function requestLine(
+/**
+ * 아래 요약 한 줄 "bracket_v3.stl · 스탠다드 화이트 · 5개 · 연마 · 10-30"(와이어프레임 02)에서
+ * 파일 이름 뒤의 조건. 파일 이름은 고정폭 글꼴로 따로 감싼다
+ */
+function requestConditions(
   item: DraftQuoteItem,
   catalog: { materials: Material[]; finishes: Finish[] } | null,
   dueDate: string | null,
@@ -533,7 +546,6 @@ function requestLine(
     .map((code) => catalog?.finishes.find((f) => f.code === code)?.name ?? code)
     .join(' · ');
   return [
-    item.file.name,
     material?.name ?? '재질 선택 필요',
     options.quantity ? `${options.quantity}개` : '수량 선택 필요',
     finishNames || '기본 후처리',

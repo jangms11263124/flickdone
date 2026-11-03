@@ -52,7 +52,7 @@ export function FileTabs({
                 target && 'bg-warning-bg hover:bg-warning-bg',
               )}
             >
-              <span className="truncate" title={item.file.name}>
+              <span className="truncate font-mono" title={item.file.name}>
                 {item.file.name}
               </span>
               {label && (
