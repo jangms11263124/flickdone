@@ -107,6 +107,14 @@ export function validatePolicy(p: PolicySnapshot): void {
       reason: 'layerHeightsMm 안의 값이어야 함',
     });
   }
+  // AI 해석(quote-intake)이 1~10만 읽는다. 옛 스냅샷도 읽혀야 해서 스키마가 아니라 저장할 때 막는다
+  const rounds = p.settings.REVIEW.ai_clarification_max_rounds;
+  if (rounds < 1 || rounds > 10) {
+    issues.push({
+      path: 'settings.REVIEW.ai_clarification_max_rounds',
+      reason: '1~10이어야 함',
+    });
+  }
   if (issues.length) throw invalid(issues);
 }
 

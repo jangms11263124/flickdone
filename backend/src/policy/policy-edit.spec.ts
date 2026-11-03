@@ -158,6 +158,24 @@ describe('정책 수정 적용·저장 시 검증 (docs/erd.md 8.2)', () => {
       'machineProfiles.SLA_F4.defaultLayerHeightMm',
     );
   });
+
+  it('되물음 최대 횟수는 AI 해석이 읽는 1~10만 저장된다', () => {
+    const review = (rounds: number): PolicyChanges => ({
+      settings: {
+        REVIEW: {
+          ...base.settings.REVIEW,
+          ai_clarification_max_rounds: rounds,
+        },
+      },
+    });
+    for (const rounds of [0, 11])
+      expectInvalid(
+        () => save(review(rounds)),
+        'settings.REVIEW.ai_clarification_max_rounds',
+      );
+    for (const rounds of [1, 10])
+      expect(() => save(review(rounds))).not.toThrow();
+  });
 });
 
 describe('고를 수 있는 레이어 두께 (docs/erd.md 8.5)', () => {

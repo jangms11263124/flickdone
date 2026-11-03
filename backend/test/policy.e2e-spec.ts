@@ -204,6 +204,21 @@ describeIfDb('정책 관리 API (e2e)', () => {
     expect(await versionCount()).toBe(count);
   });
 
+  it('되물음 최대 횟수가 1~10 밖이면 400이고 아무것도 안 바뀜 (Jira 241)', async () => {
+    const { version, settings } = await current();
+    const count = await versionCount();
+    const res = await patch('settings/REVIEW', {
+      baseVersion: version,
+      value: { ...settings.REVIEW, ai_clarification_max_rounds: 0 },
+    }).expect(400);
+    expect((res.body as ErrorBody).error.details.fields).toEqual([
+      expect.objectContaining({
+        path: 'settings.REVIEW.ai_clarification_max_rounds',
+      }),
+    ]);
+    expect(await versionCount()).toBe(count);
+  });
+
   it('재질 추가(201) 후 공개 목록에 보이고, 비활성화하면 바로 빠진다', async () => {
     const tough = {
       code: 'TOUGH',
