@@ -806,7 +806,7 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 | `similarity` | numeric | |
 | `time_ratio` | numeric | 실제/예측 출력시간 |
 | `material_ratio` | numeric | 실제/예측 재료량 |
-| `excluded` | bool | 불량 이력이라 계수에서 제외 (운영자 화면에 표시) |
+| `excluded` | bool | 계수에서 제외: 불량 이력 또는 유사도 0 이하 (운영자 화면에 표시) |
 
 #### `review_tasks` — 검토 건
 

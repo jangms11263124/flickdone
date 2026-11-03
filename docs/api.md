@@ -804,7 +804,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 ### 리비전 조회·PDF
 
 - `GET /quotes/{quoteNo}/revisions`: 리비전 목록
-- `GET /quotes/{quoteNo}/revisions/{revisionNo}`: 리비전 상세(품목별). 운영자·관리자 응답에는 품목별 RAG 근거(`ragMatches`: 유사 이력·유사도·시간·재료 계수, 불량 제외 표시)를 넣는다
+- `GET /quotes/{quoteNo}/revisions/{revisionNo}`: 리비전 상세(품목별). 운영자·관리자 응답에는 품목별 RAG 근거(`ragMatches`: 유사 이력·유사도·시간·재료 계수, 계수 제외 표시 — 불량·유사도 0 이하)를 넣는다
 - `GET /quotes/{quoteNo}/pdf` (P1): 견적서 PDF. 품목별 내역 + 합계
 
 ### 공통 규칙
@@ -843,7 +843,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 
 ### `GET /admin/review-tasks/{taskId}` — 검토 건 상세
 
-대상 리비전(품목별), 분기 사유(품목 번호 포함), 품목별 DFM·RAG 근거 이력(두 계수, 불량 제외 표시), AI 호출 기록, 분석 오류, 고객이 요청한 재질·후공정 원문, 품목별 원가·마진 항목(5장 `GET /quotes/{quoteNo}`의 운영자 응답과 같음).
+대상 리비전(품목별), 분기 사유(품목 번호 포함), 품목별 DFM·RAG 근거 이력(두 계수, 불량·유사도 0 이하 계수 제외 표시), AI 호출 기록, 분석 오류, 고객이 요청한 재질·후공정 원문, 품목별 원가·마진 항목(5장 `GET /quotes/{quoteNo}`의 운영자 응답과 같음).
 
 ### `POST /admin/review-tasks/{taskId}/approve` — 승인
 
@@ -1626,7 +1626,7 @@ evaluateReviewRules(policy, quote, context): ReviewReason[]
 - `evaluateReviewRules`는 품목 사유(`itemNo` 포함)와 견적 사유(`HIGH_AMOUNT`·`DUE_DATE_TOO_SHORT` 등)를 함께 돌려준다
 - 필수 후공정은 입력에 없어도 엔진이 넣는다. 기본 후처리는 품목당 1번
 - 서포트 제거비 = 15 × 표면적(cm²) × (1 + 오버행 비율 × (2.0 − 1))
-- RAG 재료 보정계수는 `print_history`의 실제/예측 재료량(mm³), 시간 계수는 실제/예측 출력시간(초)으로 낸다. 불량 이력은 계수에서 빼고 운영자 화면에 표시한다
+- RAG 재료 보정계수는 `print_history`의 실제/예측 재료량(mm³), 시간 계수는 실제/예측 출력시간(초)으로 낸다. 불량 이력과 유사도 0 이하 이력은 계수에서 빼고 운영자 화면에 표시한다(`excluded`)
 - `shapes_metadata.csv`의 `expected_dfm` 100건을 `evaluateDfm` 회귀 테스트로 쓴다
 - 계산에 쓴 정책 버전·장비 코드·임베딩 버전은 리비전에 기록한다
 - 상태 전이 단위 테스트는 주문 단위 전이표(호출자 × 현재 상태 × `toStatus` → 허용·`DUPLICATE`·`LATE`·`403`·`409`)로 한다

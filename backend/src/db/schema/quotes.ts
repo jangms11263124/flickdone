@@ -228,7 +228,7 @@ export const dfmResults = pgTable('dfm_results', {
   explanationPromptVersion: varchar({ length: 32 }),
 });
 
-/** ERD 4장 RAG 보정 근거 (운영자 화면 표시, 불량 이력은 제외 표시 — B3) */
+/** ERD 4장 RAG 보정 근거 (운영자 화면 표시, 불량·유사도 0 이하 이력은 제외 표시 — B3) */
 export const ragMatches = pgTable('rag_matches', {
   id: id(),
   quoteRevisionItemId: uuid()

@@ -7954,7 +7954,7 @@ export interface operations {
                 similarity: number;
                 timeRatio: number;
                 materialRatio: number;
-                /** @description 불량 이력이라 계수에서 뺌 */
+                /** @description 계수에서 뺌 (불량·유사도 0 이하) */
                 excluded: boolean;
               }[];
             }[];

@@ -211,6 +211,34 @@ describe('calculateLine — 경계', () => {
     });
   });
 
+  it('유사도 0 이하인 정상 후보는 목록에 남지만 계수에 안 씀', () => {
+    const result = rag([
+      [0.5, 1.2, 1.1],
+      [-0.3, 3, 3],
+      [0, 3, 3],
+    ]);
+    expect(result).toMatchObject({ timeFactor: 1.2, materialFactor: 1.1 });
+    expect(result.matches.map((m) => [m.similarity, m.excluded])).toEqual([
+      [0.5, false],
+      [-0.3, true],
+      [0, true],
+    ]);
+  });
+
+  it('RAG 후보가 모두 유사도 0 이하면 계수 1.0, 경계 아님', () => {
+    expect(
+      rag([
+        [-0.2, 3, 3],
+        [0, 3, 3],
+      ]),
+    ).toMatchObject({
+      timeFactorRaw: null,
+      timeFactor: 1,
+      materialFactor: 1,
+      boundary: false,
+    });
+  });
+
   it('RAG 계수 원값이 경계와 같아도 RAG_BOUNDARY', () => {
     expect(rag([[1, 0.8, 1]])).toMatchObject({
       timeFactor: 0.8,
