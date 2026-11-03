@@ -491,4 +491,24 @@ describeIfDb('회원 탈퇴 (e2e)', () => {
     await withdraw(login).expect(204);
     expect(await userRow(login.user.id)).toMatchObject({ email: anonymous });
   });
+
+  it('14: 예약 전에 같은 익명 주소로 가입한 계정이 있어도 탈퇴는 다른 익명 주소로 끝난다', async () => {
+    const login = await registerAndLogin(harness);
+    const anonymous = `deleted+${login.user.publicId}@withdrawn.invalid`;
+    const squatter = await registerAndLogin(harness);
+    // 예약 전에 가입해 둔 계정을 흉내 낸다 (지금은 가입·초대가 400)
+    await harness.db
+      .update(s.users)
+      .set({ email: anonymous })
+      .where(eq(s.users.id, squatter.user.id));
+
+    await withdraw(login).expect(204);
+    const { email } = await userRow(login.user.id);
+    expect(email.startsWith(`deleted+${login.user.publicId}.`)).toBe(true);
+    expect(email).toMatch(/^deleted\+\w+\.[0-9a-f]{12}@withdrawn\.invalid$/);
+    expect(await userRow(squatter.user.id)).toMatchObject({
+      email: anonymous,
+      deletedAt: null,
+    });
+  });
 });

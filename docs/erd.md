@@ -1382,7 +1382,7 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
    - 끝나지 않은 주문 (출고·취소·반려 전)
    - 환불 대기(`REFUND_REQUESTED`) 주문
    - 검토 중(`IN_REVIEW`) 견적
-4. 개인정보를 익명화한다 (`notifications.recipient_email` 포함): 이메일 → `deleted+{public_id}@withdrawn.invalid`(고유·형식 유지, 같은 이메일 재가입 가능. 이 도메인은 가입·초대 이메일 검증에서 거부해 충돌하지 않는다), 이름·전화·비밀번호 해시 → null, `deleted_at`, `token_version` +1. `status`는 그대로 두고 탈퇴 여부는 `deleted_at`으로 본다
+4. 개인정보를 익명화한다 (`notifications.recipient_email` 포함): 이메일 → `deleted+{public_id}@withdrawn.invalid`(고유·형식 유지, 같은 이메일 재가입 가능. 이 도메인은 가입·초대 이메일 검증에서 거부한다. 거부 전에 같은 주소로 가입한 계정이 있으면 `deleted+{public_id}.{무작위 hex 12자}@withdrawn.invalid`), 이름·전화·비밀번호 해시 → null, `deleted_at`, `token_version` +1. `status`는 그대로 두고 탈퇴 여부는 `deleted_at`으로 본다
 5. 보내지 않은 `PENDING`·`SENDING` 알림은 `CANCELLED`
    - 보장 범위: 발송기의 보내기 직전 점유 연장(7.4 보내기 2)보다 먼저 취소된 알림만 보내지 않는다. 이미 그 확인을 지나 보내는 중이던 메일은 탈퇴 뒤에 도착할 수 있고, 메일 서버가 받은 메일은 회수하지 않는다
 6. 아래 표대로 고객이 쓴 글과 파일을 정리한다

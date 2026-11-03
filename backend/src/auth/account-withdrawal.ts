@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { ApiError } from '../common/api-error';
@@ -44,6 +45,22 @@ async function activeItem(tx: Tx, userId: string): Promise<ActiveItem | null> {
         THEN 'QUOTE_IN_REVIEW'
     END AS reason`);
   return result.rows[0]?.reason ?? null;
+}
+
+/**
+ * 이메일은 고유해야 하므로 형식이 맞는 익명 주소로 바꾼다 → 같은 이메일로 다시 가입할 수 있다 (ERD 5.11).
+ * 이 도메인은 가입·초대에 못 쓰지만, 막기 전에 같은 주소로 가입한 계정이 있으면 무작위 꼬리를 붙여 피한다.
+ * 막은 뒤에는 이 도메인 주소가 탈퇴로만 생기므로 확인과 변경 사이에 새로 겹치지 않는다
+ */
+async function anonymousEmail(tx: Tx, userPublicId: string): Promise<string> {
+  const email = `deleted+${userPublicId}@${WITHDRAWN_EMAIL_DOMAIN}`;
+  const [taken] = await tx
+    .select({ id: users.id })
+    .from(users)
+    .where(eq(users.email, email));
+  if (!taken) return email;
+  const suffix = randomBytes(6).toString('hex');
+  return `deleted+${userPublicId}.${suffix}@${WITHDRAWN_EMAIL_DOMAIN}`;
 }
 
 /**
@@ -105,8 +122,7 @@ export class AccountWithdrawal {
         { reason },
       );
 
-    // 이메일은 고유해야 하므로 형식이 맞는 익명 주소로 바꾼다 → 같은 이메일로 다시 가입할 수 있다. 이 도메인은 가입·초대에 못 써 충돌이 없다
-    const anonymous = `deleted+${account.publicId}@${WITHDRAWN_EMAIL_DOMAIN}`;
+    const anonymous = await anonymousEmail(tx, account.publicId);
     await tx
       .update(users)
       .set({
