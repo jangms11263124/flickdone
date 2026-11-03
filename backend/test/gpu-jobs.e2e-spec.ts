@@ -626,7 +626,8 @@ describe('자연어 3D GPU 워커 내부 API (e2e)', () => {
       })
       .expect(202);
     expect(await hourlyCount(customer.user.id)).toBe(1);
-  });
+    // 고객 10명 가입·접수로 6초 안팎 걸려 Jest 기본 5초를 넘을 수 있다
+  }, 30_000);
 
   it('같은 Idempotency-Key 재요청은 한도(시간당 10건)를 넘겨 보내도 처음 응답이고 한 번만 센다', async () => {
     const owner = await registerAndLogin(context);
