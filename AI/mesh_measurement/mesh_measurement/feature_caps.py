@@ -14,6 +14,23 @@ from .feature_attachment import classify_attachment
 from .feature_polygon import convex_cap
 
 
+class _MeshArrays:
+    """The three arrays the cap helpers read, copied once as plain numpy arrays.
+
+    Reading `mesh.face_normals` (and the other cached properties) makes trimesh hash the whole
+    mesh to check its cache, so reading it once per candidate facet grew with facets x faces:
+    a 20,000-face torus took about 19 s and 40,000 faces about 57 s (S15P31D110-240). The values
+    are the same; only where they are read from changes.
+    """
+
+    __slots__ = ("vertices", "faces", "face_normals")
+
+    def __init__(self, mesh):
+        self.vertices = np.array(mesh.vertices, dtype=np.float64)
+        self.faces = np.array(mesh.faces, dtype=np.int64)
+        self.face_normals = np.array(mesh.face_normals, dtype=np.float64)
+
+
 def check_deadline(deadline):
     if time.monotonic() > deadline:
         raise MeasurementError("FEATURE_TIMEOUT")
@@ -90,7 +107,55 @@ def _side_evidence(mesh, facet, boundary, center, normal, adjacency, settings):
     return min(heights), side_ids
 
 
+def _side_candidates(mesh, facets, normals, face_facets, normal_tolerance):
+    """Facets that can pass `_side_evidence`'s first test, checked for all facets at once.
+
+    `_side_evidence` rejects a cap unless every boundary edge has exactly one face outside the
+    cap and that face is perpendicular to the cap (|n_side . n_cap| <= normal_tolerance). This
+    is the same test on the same arrays, so it only skips facets that would be rejected anyway;
+    the per-facet work it saves dominated large curved meshes (S15P31D110-240).
+    """
+    edges = np.sort(mesh.faces[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1)
+    owner = np.repeat(np.arange(len(mesh.faces)), 3)
+    _, edge_id, edge_count = np.unique(
+        edges, axis=0, return_inverse=True, return_counts=True
+    )
+    edge_id = edge_id.reshape(-1)
+    facet_of = face_facets[owner]
+    keep = np.ones(len(facets), dtype=bool)
+    inside = facet_of >= 0
+    # how often each edge occurs inside the facet of each occurrence (2 = interior edge)
+    key = edge_id[inside].astype(np.int64) * len(facets) + facet_of[inside]
+    _, key_id, key_count = np.unique(key, return_inverse=True, return_counts=True)
+    occurrence = np.flatnonzero(inside)
+    boundary = occurrence[key_count[key_id.reshape(-1)] == 1]
+    if not len(boundary):
+        return keep
+    cap = facet_of[boundary]
+    total = edge_count[edge_id[boundary]]
+    keep[cap[total != 2]] = False  # zero or several faces outside the cap
+    paired = boundary[total == 2]
+    if len(paired):
+        # the other occurrence of the edge is the side face
+        order = np.argsort(edge_id, kind="stable")
+        sorted_ids = edge_id[order]
+        first = np.searchsorted(sorted_ids, edge_id[paired])
+        a, b = order[first], order[first + 1]
+        other = np.where(a == paired, b, a)
+        dots = np.abs(
+            np.einsum(
+                "ij,ij->i", mesh.face_normals[owner[other]], normals[facet_of[paired]]
+            )
+        )
+        keep[facet_of[paired][dots > normal_tolerance]] = False
+    return keep
+
+
 def observe_caps(mesh, settings, deadline):
+    facets = mesh.facets
+    normals = mesh.facets_normal
+    arrays = _MeshArrays(mesh)
+    mesh = arrays  # the helpers below only read vertices, faces and face_normals
     adjacency = {}
     for face_id, face in enumerate(mesh.faces):
         if face_id % 256 == 0:
@@ -98,14 +163,17 @@ def observe_caps(mesh, settings, deadline):
         for a, b in ((face[0], face[1]), (face[1], face[2]), (face[2], face[0])):
             adjacency.setdefault(tuple(sorted((int(a), int(b)))), []).append(face_id)
     observations = []
-    facets = mesh.facets
-    normals = mesh.facets_normal
     face_facets = np.full(len(mesh.faces), -1, dtype=np.int64)
     for facet_id, facet in enumerate(facets):
         face_facets[facet] = facet_id
     check_deadline(deadline)
-    for facet, normal in zip(facets, normals):
+    candidates = _side_candidates(
+        mesh, facets, np.asarray(normals), face_facets, settings.normal_tolerance
+    )
+    for facet, normal, candidate in zip(facets, normals, candidates):
         check_deadline(deadline)
+        if not candidate:
+            continue
         cap = convex_cap(mesh, facet, normal, settings)
         if cap is None:
             continue
