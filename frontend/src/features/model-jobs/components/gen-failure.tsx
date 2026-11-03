@@ -1,4 +1,5 @@
 import { Button } from '@/components/ui/button';
+import { Sentences } from '@/components/ui/sentences';
 import type { ModelJobFailure } from '../api/model-jobs-api';
 import { failureCopy } from '../utils/job-messages';
 import { JobCard, JobCardActions } from './job-card';
@@ -29,7 +30,10 @@ export function GenFailure({
   const hasActions = failure.retryable || onEditValues || retryError;
   return (
     <JobCard title={copy.title} centered>
-      <p className="text-label text-muted-foreground">{copy.action}</p>
+      {/* 서버 문구(TIMEOUT)는 두 문장일 수 있어 문장마다 줄을 나눈다 */}
+      <p className="text-label text-muted-foreground">
+        <Sentences text={copy.action} />
+      </p>
       {hasActions && (
         <JobCardActions error={retryError} centered>
           {failure.retryable && (

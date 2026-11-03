@@ -17,6 +17,7 @@ import {
   draftSpec,
   initialDraft,
   isDraftEdited,
+  isEmptyEdit,
   isGenerate,
   type DraftErrors,
   type GenDraft,
@@ -42,6 +43,7 @@ const isPreset = (size: string) =>
  * 값을 고치면 해석 문장(summaryKo)의 숫자가 맞지 않으므로 "아기 고양이 피규어 · 가장 긴 변 60mm"처럼 값만 굵게 다시 쓴다.
  * 올린 파일을 고칠 때는 무엇을 고치는지 원본 파일 이름을 보인다(BE 화면 흐름 문서 ③).
  * 그만두거나 치수 때문에 실패한 뒤 돌아오면(startDraft) 그때 고른 값으로 연다.
+ * 고리만 다는 정밀 편집에서 '달기'를 끄면 바꿀 것이 없어 '이대로 만들기'를 끄고 할 일을 보인다.
  * 글을 고치거나 더 바꿀 점은 아래 입력창에 쓴다(useTextToModel.appendText) — 카드에 '글 고치기'를 두지 않는다.
  * AI 대화 카드 틀은 02 공통 부품이 오면 그것으로 바꾼다 (S15P31D110-236)
  */
@@ -96,6 +98,9 @@ export function GenConfirm({
   const locked = disabled || submitting;
   const keyring = draft.keyring;
   const notes = interpretation.warnings.filter((w) => w.code !== APPROXIMATE);
+  // 보낼 연산이 없으면 서버가 400을 돌려주므로 보내지 않는다
+  const empty = isEmptyEdit(interpretation, draft);
+  const emptyId = `${titleId}-empty`;
   const kind = interpretation.plan?.generative?.mode ?? 'PRECISE_EDIT';
   // 고친 값이 있으면 다시 쓴 한 줄, 쓸 값이 하나도 없으면(모두 범위 밖) AI 문장 그대로
   const spec = draftSpec(draft, interpretation, errors);
@@ -107,6 +112,7 @@ export function GenConfirm({
   };
 
   const submit = () => {
+    if (empty) return;
     const invalid = (Object.keys(errors) as FieldKey[])[0];
     if (invalid) {
       setTouched(new Set(Object.keys(errors) as FieldKey[]));
@@ -309,13 +315,21 @@ export function GenConfirm({
           <Sentences text={error} />
         </p>
       )}
+      {empty && (
+        <p id={emptyId} className="text-label text-muted-foreground">
+          {keyring
+            ? '고리를 달거나 바꿀 점을 입력창에 적어주세요.'
+            : '바꿀 점을 입력창에 적어주세요.'}
+        </p>
+      )}
       <div className="flex flex-wrap gap-2">
         <Button
           variant="primary"
           onClick={submit}
           loading={submitting}
           loadingText="보내는 중"
-          disabled={disabled}
+          disabled={disabled || empty}
+          aria-describedby={empty ? emptyId : undefined}
         >
           이대로 만들기 · {typicalDuration(kind)}
         </Button>

@@ -31,6 +31,30 @@ describe('failureCopy', () => {
     ).toBe('시간 안에 만들지 못했어요');
   });
 
+  it('시간 초과는 대기열 · 처리 중을 나눈 서버 문구를 할 일로 쓴다(없으면 화면 문구)', () => {
+    expect(
+      failureCopy({
+        code: 'TIMEOUT',
+        message: '대기 중인 작업이 많아 시간 안에 시작하지 못했어요',
+        retryable: true,
+      }),
+    ).toEqual({
+      title: '시간 안에 만들지 못했어요',
+      action: '대기 중인 작업이 많아 시간 안에 시작하지 못했어요',
+    });
+    expect(
+      failureCopy({ code: 'TIMEOUT', message: ' ', retryable: true }).action,
+    ).toBe('잠시 후 다시 만들어주세요.');
+    // 다른 코드는 서버 문구를 쓰지 않는다
+    expect(
+      failureCopy({
+        code: 'GENERATION_FAILED',
+        message: '서버 문구',
+        retryable: true,
+      }).action,
+    ).toBe('다시 만들어주세요.');
+  });
+
   it('모르는 코드는 다시 할 수 있는지에 따라 할 일을 고른다', () => {
     expect(
       failureCopy({ code: 'NEW_CODE', message: '', retryable: true }),
