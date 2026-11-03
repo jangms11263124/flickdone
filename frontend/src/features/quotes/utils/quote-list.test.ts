@@ -5,6 +5,7 @@ import {
   quoteListAction,
   quoteListPath,
   quoteValidity,
+  recentExpiryText,
   recentQuoteNote,
   revisionShortLabel,
   shownQuoteStatus,
@@ -88,6 +89,7 @@ describe('quoteValidity', () => {
     // 2026-10-26 14:30 KST → 4일 남음
     expect(quoteValidity('QUOTED', '2026-10-26T05:30:00Z', NOW)).toEqual({
       text: '4일 남음',
+      daysLeft: 4,
       date: '2026-10-26',
       soon: false,
       ended: false,
@@ -107,6 +109,7 @@ describe('quoteValidity', () => {
     });
     expect(quoteValidity('QUOTED', '2026-10-22T14:00:00Z', NOW)).toMatchObject({
       text: '오늘까지',
+      daysLeft: 0,
       soon: true,
     });
   });
@@ -114,6 +117,7 @@ describe('quoteValidity', () => {
   it('만료는 만료일을 흐린 글자로', () => {
     expect(quoteValidity('EXPIRED', '2026-10-15T05:30:00Z', NOW)).toEqual({
       text: '2026-10-15',
+      daysLeft: null,
       date: '2026-10-15',
       soon: false,
       ended: true,
@@ -130,15 +134,23 @@ describe('quoteValidity', () => {
   });
 });
 
-describe('recentQuoteNote', () => {
-  it('상태별 둘째 줄 (와이어프레임 02 다시 온 고객)', () => {
+describe('recentQuoteNote · recentExpiryText', () => {
+  it('상태별 둘째 줄 (와이어프레임 02 다시 온 고객). 견적 도착은 유효기간만 보여 null', () => {
     const quote = { itemsCount: 3 };
-    expect(recentQuoteNote('QUOTED', quote)).toBe('견적 확인 대기');
-    expect(recentQuoteNote('IN_REVIEW', quote)).toBe('운영자 검토 중');
+    expect(recentQuoteNote('QUOTED', quote)).toBeNull();
+    expect(recentQuoteNote('IN_REVIEW', quote)).toBe(
+      '운영자가 확인하고 있어요',
+    );
     expect(recentQuoteNote('DRAFT', quote)).toBe(
       '제작 조건 입력 중 · 품목 3개',
     );
     expect(recentQuoteNote('ACCEPTED', quote)).toBeNull();
+  });
+
+  it('유효기간은 무엇이 남았는지 함께: 3일 후 만료 · 오늘 만료, 끝났으면 null', () => {
+    expect(recentExpiryText({ daysLeft: 3 })).toBe('3일 후 만료');
+    expect(recentExpiryText({ daysLeft: 0 })).toBe('오늘 만료');
+    expect(recentExpiryText({ daysLeft: null })).toBeNull();
   });
 });
 
