@@ -35,6 +35,8 @@ const QUEUE_TIMEOUT = {
   ...TIMEOUT,
   message:
     '대기 중인 작업이 많아 시간 안에 시작하지 못했어요. 잠시 뒤 다시 시도해 주세요.',
+  // 화면이 코드별 문구를 쓰므로 대기열 경우를 상세로 구분한다 (계약 7.2)
+  details: { reason: 'QUEUE' },
 };
 const WORKER_LOST = {
   code: 'WORKER_LOST',

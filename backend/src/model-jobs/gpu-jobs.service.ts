@@ -117,6 +117,7 @@ export class GpuJobsService {
           stage: null,
           attemptId: uuidv7(),
           attempts: sql`${modelJobs.attempts} + 1`,
+          startedAt: sql`COALESCE(${modelJobs.startedAt}, statement_timestamp())`,
           leaseUntil: sql`statement_timestamp() + make_interval(secs => ${GPU_LEASE_SECONDS})`,
           updatedAt: sql`statement_timestamp()`,
         })

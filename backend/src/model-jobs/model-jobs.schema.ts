@@ -137,10 +137,23 @@ export const modelJobResultSchema = z.object({
   }),
   warnings: z.array(z.object({ code: z.string(), message: z.string() })),
 });
+/**
+ * 실패의 공개 상세 (계약 7.2). 아는 키만 내보낸다: `reason`(QUEUE: GPU를 쓰기 전에 마감이 지남),
+ * `fields`(PLAN_INVALID에서 어긴 계획 위치, `400 VALIDATION_FAILED`와 같은 모양), `operationIndex`(OPERATION_FAILED의 연산 순서)
+ */
+export const failureDetailsSchema = z.object({
+  reason: z.enum(['QUEUE']).optional(),
+  fields: z
+    .array(z.object({ path: z.string(), reason: z.string() }))
+    .optional(),
+  operationIndex: z.int().nonnegative().optional(),
+});
+export type ModelJobFailureDetails = z.infer<typeof failureDetailsSchema>;
 export const modelJobFailureSchema = z.object({
   code: z.string(),
   message: z.string(),
   retryable: z.boolean(),
+  details: failureDetailsSchema.default({}),
 });
 
 export const modelJobResponseSchema = z.strictObject({
@@ -157,7 +170,11 @@ export const modelJobResponseSchema = z.strictObject({
   result: modelJobResultSchema.nullable(),
   failure: modelJobFailureSchema.nullable(),
   resultFileId: z.string().nullable(),
+  // WAITING_GPU일 때 내 앞에서 GPU를 쓸 작업 수(실행 중 + 먼저 접수된 대기). 그 밖의 상태는 null
+  queueAhead: z.int().nonnegative().nullable(),
   createdAt: z.iso.datetime(),
+  // 워커가 처음 점유한 시각(생성·형태 편집은 GPU, 정밀 편집은 CPU). 다시 점유해도 바뀌지 않는다
+  startedAt: z.iso.datetime().nullable(),
   updatedAt: z.iso.datetime(),
   finishedAt: z.iso.datetime().nullable(),
 });

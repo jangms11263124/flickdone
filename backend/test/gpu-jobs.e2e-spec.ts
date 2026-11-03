@@ -201,6 +201,54 @@ describe('자연어 3D GPU 워커 내부 API (e2e)', () => {
     expect(JSON.stringify(view.body)).not.toContain(claimed.attemptId);
   });
 
+  it('조회: 대기 중이면 앞에서 GPU를 쓸 작업 수, 점유하면 처음 점유한 시각을 준다', async () => {
+    const first = await generateJob();
+    const second = await generateJob();
+    const third = await generateJob();
+    const view = async ({
+      owner,
+      job,
+    }: Awaited<ReturnType<typeof generateJob>>) =>
+      (
+        await api()
+          .get(`/api/v1/model-jobs/${job.jobId}`)
+          .set('Authorization', owner.authorization)
+          .expect(200)
+      ).body as { queueAhead: number | null; startedAt: string | null };
+    expect(first.job).toMatchObject({ queueAhead: 0, startedAt: null });
+    expect(third.job).toMatchObject({ queueAhead: 2, startedAt: null });
+
+    const claimed = await claim();
+    expect(claimed.jobId).toBe(first.job.jobId);
+    const running = await view(first);
+    expect(running.queueAhead).toBeNull();
+    expect(running.startedAt).not.toBeNull();
+    // 실행 중 1건 + 먼저 접수된 대기 작업
+    expect((await view(second)).queueAhead).toBe(1);
+    expect((await view(third)).queueAhead).toBe(2);
+
+    // 일시 실패로 대기열에 돌아갔다가 다시 점유해도 처음 점유한 시각은 그대로다
+    await gpu(`${first.job.jobId}/fail`, {
+      attemptId: claimed.attemptId,
+      code: 'CUDA_ERROR',
+      message: 'CUDA error',
+      transient: true,
+    }).expect(200);
+    expect(await view(first)).toMatchObject({
+      queueAhead: 0,
+      startedAt: running.startedAt,
+    });
+    expect((await claim()).jobId).toBe(first.job.jobId);
+    expect((await view(first)).startedAt).toBe(running.startedAt);
+
+    // 마감이 지나 워커가 집지 않는 대기 작업은 세지 않는다
+    await context.db
+      .update(s.modelJobs)
+      .set({ jobDeadlineAt: new Date(Date.now() - 1_000) })
+      .where(eq(s.modelJobs.publicId, second.job.jobId));
+    expect((await view(third)).queueAhead).toBe(1);
+  });
+
   it('올라온 모델과 같은 종류를 먼저 주되, 60초 넘게 기다린 다른 종류가 있으면 그것부터', async () => {
     await generateJob();
     const edit = await shapeEditJob();
@@ -399,11 +447,12 @@ describe('자연어 3D GPU 워커 내부 API (e2e)', () => {
       .get(`/api/v1/model-jobs/${job.jobId}`)
       .set('Authorization', owner.authorization)
       .expect(200);
-    // 워커 원문(CUDA out of memory)은 고객에게 보이지 않는다
-    expect(modelJobResponseSchema.parse(view.body).failure).toEqual({
+    // 워커 원문(CUDA out of memory)과 attemptId는 고객에게 보이지 않는다
+    expect((view.body as { failure: unknown }).failure).toEqual({
       code: 'GENERATION_FAILED',
       message: '3D 모델을 만들지 못했어요. 문장을 바꾸거나 다시 시도해 주세요.',
       retryable: true,
+      details: {},
     });
 
     const edit = await shapeEditJob();
@@ -468,6 +517,24 @@ describe('자연어 3D GPU 워커 내부 API (e2e)', () => {
       code: 'TIMEOUT',
       message:
         '대기 중인 작업이 많아 시간 안에 시작하지 못했어요. 잠시 뒤 다시 시도해 주세요.',
+    });
+    // 화면은 코드별 문구를 쓰므로 대기열 경우를 상세로 받는다
+    const failureOf = async ({ owner, job }: typeof late) =>
+      (
+        (
+          await api()
+            .get(`/api/v1/model-jobs/${job.jobId}`)
+            .set('Authorization', owner.authorization)
+            .expect(200)
+        ).body as { failure: unknown }
+      ).failure;
+    expect(await failureOf(late)).toMatchObject({
+      code: 'TIMEOUT',
+      details: { reason: 'QUEUE' },
+    });
+    expect(await failureOf(lost)).toMatchObject({
+      code: 'WORKER_LOST',
+      details: {},
     });
 
     const cpu = await generateJob();
@@ -559,7 +626,8 @@ describe('자연어 3D GPU 워커 내부 API (e2e)', () => {
       })
       .expect(202);
     expect(await hourlyCount(customer.user.id)).toBe(1);
-  });
+    // 고객 10명 가입·접수로 6초 안팎 걸려 Jest 기본 5초를 넘을 수 있다
+  }, 30_000);
 
   it('같은 Idempotency-Key 재요청은 한도(시간당 10건)를 넘겨 보내도 처음 응답이고 한 번만 센다', async () => {
     const owner = await registerAndLogin(context);
