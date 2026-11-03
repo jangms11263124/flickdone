@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useId, useRef } from 'react';
 import { ChevronUp, LoaderCircle } from 'lucide-react';
 import { Money } from '@/components/ui/amount';
 import { Button } from '@/components/ui/button';
+import { MiddleTruncate } from '@/components/ui/middle-truncate';
 import { formatMoney, formatMonthDay, formatQuantity } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type {
@@ -256,8 +257,8 @@ function EstimateDetail({
     >
       {lines.map((line) => (
         <div key={line.itemNo} className={AMOUNT_ROW}>
-          <dt className="min-w-0 truncate text-muted-foreground">
-            {line.name}
+          <dt className="min-w-0 font-mono text-muted-foreground">
+            <MiddleTruncate text={line.name} />
           </dt>
           <dd>
             {line.lineTotal === null ? (

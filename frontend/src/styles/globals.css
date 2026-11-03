@@ -2,6 +2,7 @@
 @import 'tw-animate-css';
 @import 'shadcn/tailwind.css';
 @import '../assets/fonts/pretendard.css';
+@import '../assets/fonts/jetbrains-mono.css';
 @import './tokens.css';
 
 /* 테스트 파일의 클래스 문자열(예: utils.test.ts의 text-xs)은 운영 CSS에 넣지 않는다 */
