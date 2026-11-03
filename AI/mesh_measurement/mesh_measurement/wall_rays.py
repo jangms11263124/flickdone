@@ -141,6 +141,10 @@ def _check_hits(distances, hit_ids, source_ids, face_count):
         raise WallMeasurementError("INVALID_RAY_HIT")
 
 
+# Half the 0.001 mm reported resolution (the same bound as the 112 STL output check)
+EDGE_TOLERANCE_MAX_MM = 0.0005
+
+
 def edge_tolerance_mm(mesh):
     """How far outside a triangle a float64 hit may land and still be that face.
 
@@ -148,10 +152,16 @@ def edge_tolerance_mm(mesh):
     be one float32 step apart. A ray from a probe near a corner can then pass that
     far outside the opposite triangle's boundary edge with no face beyond it
     (Thingi10K: 3e-7 to 6e-7 mm at |x| <= 20 mm). Two float32 steps at the mesh's
-    largest coordinate cover that and stay far below the 0.001 mm resolution.
+    largest coordinate cover that.
+
+    The step grows with the distance from the origin, not with the model: at
+    |x| >= 4096 mm two steps exceed EDGE_TOLERANCE_MAX_MM (0.125 mm at 900,000 mm).
+    Such a file cannot resolve gaps that small, so no tolerance is given (0.0) and
+    those hits stay unresolved and fail closed, as in wall-0.4.2.
     """
     largest = float(np.abs(np.asarray(mesh.vertices)).max())
-    return 2 * float(np.spacing(np.float32(largest)))
+    tolerance = 2 * float(np.spacing(np.float32(largest)))
+    return tolerance if tolerance <= EDGE_TOLERANCE_MAX_MM else 0.0
 
 
 def _refine_hits(mesh, points, directions, hit_ids, edge_tolerance=0.0):
@@ -219,16 +229,23 @@ def _inside_triangles(triangles, points, edge_tolerance=0.0):
     inside = (v >= -1e-9) & (w >= -1e-9) & (v + w <= 1 + 1e-9)
     if edge_tolerance <= 0:
         return inside
-    # Distance outside, in mm: a negative barycentric weight times that vertex's
-    # height over the opposite edge.
-    twice_area = np.linalg.norm(np.cross(edges0, edges1), axis=1)
-    heights = twice_area[:, None] / np.column_stack(
-        (
-            np.linalg.norm(triangles[:, 2] - triangles[:, 1], axis=1),
-            np.linalg.norm(edges1, axis=1),
-            np.linalg.norm(edges0, axis=1),
-        )
+    # Distance outside, in mm: to the nearest edge as a segment (end points
+    # included). The distance to the infinite line through an edge shrinks to
+    # nothing behind a sharp vertex even when the triangle itself is far away.
+    outside = np.min(
+        np.column_stack(
+            [
+                _segment_distances(points, triangles[:, a], triangles[:, b])
+                for a, b in ((0, 1), (1, 2), (2, 0))
+            ]
+        ),
+        axis=1,
     )
-    weights = np.column_stack((1 - v - w, v, w))
-    outside = np.max(np.maximum(-weights, 0) * heights, axis=1)
     return inside | (outside <= edge_tolerance)
+
+
+def _segment_distances(points, starts, ends):
+    edges = ends - starts
+    lengths = np.einsum("ij,ij->i", edges, edges)  # > 0: degenerate faces raised above
+    along = np.clip(np.einsum("ij,ij->i", points - starts, edges) / lengths, 0.0, 1.0)
+    return np.linalg.norm(points - (starts + along[:, None] * edges), axis=1)

@@ -80,5 +80,57 @@
     "edgeToleranceRule": "2 x float32 step at the mesh's largest |coordinate|",
     "backFacingUnresolvedProbes": "8512 메시 2개 측정점: float32 첫 충돌 면이 같은 방향(법선 내적 +1), 제외 대상으로 개수만 기록"
   },
-  "independentCheck": "witness 광선의 전 면 float64 교차(전수)로 첫 출구 거리를 다시 계산: 0.424264 / 5.2 / 2.496988mm, 보고값과 일치"
+  "independentCheck": "witness 광선의 전 면 float64 교차(전수)로 첫 출구 거리를 다시 계산: 0.424264 / 5.2 / 2.496988mm, 보고값과 일치",
+  "reviewFixes": {
+    "date": "2026-11-03",
+    "source": "MR !143 review P2 x2 (ljn7873)",
+    "changes": [
+      "edge tolerance capped at 0.0005 mm; none (0.0) when two float32 steps exceed it (|coord| >= 4096 mm)",
+      "outside distance measured to the triangle edges as segments, not to the infinite lines"
+    ],
+    "rerun148": {
+      "identicalToFirstPush": 148,
+      "changed": 0
+    },
+    "toleranceByLargestCoordinateMm": {
+      "20": 3.8e-6,
+      "2000": 0.000244,
+      "4096": {
+        "firstPush": 0.000977,
+        "now": 0.0
+      },
+      "30000": {
+        "firstPush": 0.003906,
+        "now": 0.0
+      },
+      "900000": {
+        "firstPush": 0.125,
+        "now": 0.0
+      }
+    },
+    "sharpVertex": {
+      "angleDegrees": 0.0057,
+      "pointBehindTipMm": 0.01,
+      "firstPushOutsideMm": 4.97e-7,
+      "firstPushAcceptedAt1e-6": true,
+      "nowAcceptedAt1e-6": false
+    }
+  },
+  "translatedCheck": {
+    "note": "The 4 meshes fixed by 215, shifted by +x/+y/+z and written again as binary STL (float32). Analysis uses the file coordinates as they are.",
+    "shiftsMm": [0, 30000, 900000],
+    "firstPushAndNowIdentical": true,
+    "unresolvedBeforeToleranceAtShift": {
+      "0": "2 probes (715d0e6f...)",
+      "30000": 0,
+      "900000": 0
+    },
+    "localMinMm": {
+      "715d0e6f57278f46": [6.4, 6.398, 6.375],
+      "9e878278a0b50ef9": [5.2, 5.199, 5.25],
+      "c60d776c3a693877": [2.497, 2.496, 2.487],
+      "8512ba6d44aaf420": [0.424, 0.424, "NOT_RUN/REPAIR_FAILED"]
+    },
+    "valueChangeCause": "float32 rounding of the shifted file itself, not the edge tolerance"
+  }
 }

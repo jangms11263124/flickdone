@@ -14,17 +14,26 @@ from mesh_measurement.wall_settings import WallMeasurementError, WallSettings
 from tools.opposing_wall_fixtures import attached_tetrahedral_tip
 
 
-def _lone_triangle():
+def _lone_triangle(shift=0.0):
     # Normal +z; a ray going up exits through it. Nothing lies beyond its y=0 edge.
     return trimesh.Trimesh(
-        vertices=[[0, 0, 0], [10, 0, 0], [0, 10, 0]], faces=[[0, 1, 2]], process=False
+        vertices=np.array([[0, 0, 0], [10, 0, 0], [0, 10, 0]], dtype=float) + shift,
+        faces=[[0, 1, 2]],
+        process=False,
     )
 
 
-def _refine(mesh, outside_mm, tolerance):
-    points = np.array([[2.0, -outside_mm, -5.0]])
+def _refine(mesh, outside_mm, tolerance, shift=0.0):
+    points = np.array([[2.0, -outside_mm, -5.0]]) + shift
     directions = np.array([[0.0, 0.0, 1.0]])
     return wall_rays._refine_hits(mesh, points, directions, np.array([0]), tolerance)
+
+
+def _sliver(angle_degrees=0.0057, length=10.0):
+    """A sharp vertex at the origin opening toward +x (one degenerate-looking face)."""
+    half = np.radians(angle_degrees) / 2
+    x, y = length * np.cos(half), length * np.sin(half)
+    return np.array([[[0.0, 0.0, 0.0], [x, y, 0.0], [x, -y, 0.0]]])
 
 
 class EdgeToleranceTests(unittest.TestCase):
@@ -49,6 +58,39 @@ class EdgeToleranceTests(unittest.TestCase):
         mesh = _lone_triangle()
         values, unresolved = _refine(mesh, 1e-4, wall_rays.edge_tolerance_mm(mesh))
         self.assertTrue(unresolved[0])
+
+    def test_tolerance_is_capped_where_float32_cannot_resolve_it(self):
+        # The step grows with the distance from the origin, not with the model.
+        for shift in (0.0, 1000.0, 2000.0):
+            tolerance = wall_rays.edge_tolerance_mm(_lone_triangle(shift))
+            self.assertGreater(tolerance, 0)
+            self.assertLessEqual(tolerance, wall_rays.EDGE_TOLERANCE_MAX_MM)
+        for shift in (4096.0, 30_000.0, 900_000.0):
+            # wall-0.4.3 first push: 0.00098 / 0.0039 / 0.125 mm
+            self.assertEqual(wall_rays.edge_tolerance_mm(_lone_triangle(shift)), 0.0)
+
+    def test_the_same_edge_case_moved_far_fails_closed(self):
+        near = _lone_triangle()
+        values, unresolved = _refine(near, 3e-7, wall_rays.edge_tolerance_mm(near))
+        self.assertFalse(unresolved[0])
+        self.assertAlmostEqual(values[0], 5.0, places=12)
+        for shift in (30_000.0, 900_000.0):
+            with self.subTest(shift=shift):
+                far = _lone_triangle(shift)
+                tolerance = wall_rays.edge_tolerance_mm(far)
+                for outside in (3e-7, 0.1):  # 0.1 mm passed with the 0.125 mm bound
+                    _, unresolved = _refine(far, outside, tolerance, shift)
+                    self.assertTrue(unresolved[0])
+
+    def test_a_point_behind_a_sharp_vertex_is_measured_to_the_triangle(self):
+        triangles = _sliver()
+        behind = np.array([[-0.01, 0.0, 0.0]])  # 0.01 mm from the tip
+        # Distance to the edge lines there is about 5e-7 mm (wall-0.4.3 first push).
+        self.assertFalse(wall_rays._inside_triangles(triangles, behind, 1e-6)[0])
+        self.assertTrue(wall_rays._inside_triangles(triangles, behind, 0.0101)[0])
+        beside = np.array([[5.0, 5.0 * np.tan(np.radians(0.0057) / 2) + 3e-7, 0.0]])
+        self.assertTrue(wall_rays._inside_triangles(triangles, beside, 1e-6)[0])
+        self.assertFalse(wall_rays._inside_triangles(triangles, beside, 1e-7)[0])
 
     def test_a_back_facing_face_is_never_accepted_by_the_tolerance(self):
         mesh = _lone_triangle()
