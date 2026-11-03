@@ -132,6 +132,40 @@ describe('GenConfirm', () => {
     expect(onConfirm.mock.calls[0]?.[0].plan.operations).toEqual([]);
   });
 
+  it('고리만 다는 정밀 편집에서 달기를 끄면 보내지 않고 할 일을 보인다', () => {
+    const { onConfirm } = renderConfirm(
+      interpretation({
+        kind: 'PRECISE_EDIT',
+        plan: {
+          generative: null,
+          operations: [
+            { op: 'KEYRING_LOOP', holeDiameterMm: 4, bandThicknessMm: 2 },
+          ],
+        },
+      }),
+    );
+    const make = () => screen.getByRole('button', { name: /이대로 만들기/ });
+    expect(make().hasAttribute('disabled')).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: '달기' }));
+
+    // 보낼 연산이 없으면 서버가 400을 돌려주므로 버튼을 끄고 할 일을 붙인다
+    expect(make().hasAttribute('disabled')).toBe(true);
+    // 꺼진 까닭을 화면 읽기 프로그램도 읽게 버튼 설명이 안내 문장을 가리킨다
+    const describedBy = make().getAttribute('aria-describedby') ?? '';
+    expect(document.getElementById(describedBy)?.textContent).toBe(
+      '고리를 달거나 바꿀 점을 입력창에 적어주세요.',
+    );
+    fireEvent.click(make());
+    expect(onConfirm).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: '달기' }));
+    expect(make().hasAttribute('disabled')).toBe(false);
+    expect(
+      screen.queryByText('고리를 달거나 바꿀 점을 입력창에 적어주세요.'),
+    ).toBeNull();
+  });
+
   it('해석에 고리가 없으면 고리 줄이 없고, 다른 안내는 그대로 보인다', () => {
     renderConfirm(
       interpretation({

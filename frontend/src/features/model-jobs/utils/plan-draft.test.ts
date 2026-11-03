@@ -7,6 +7,7 @@ import {
   draftSpecLine,
   initialDraft,
   isDraftEdited,
+  isEmptyEdit,
   jobSpecLine,
 } from './plan-draft';
 import { interpretation, modelJob } from './test-model-job';
@@ -144,6 +145,33 @@ describe('createBody', () => {
     expect(body.plan.operations).toEqual([
       { op: 'HOLE', face: 'BOTTOM', diameterMm: 3, depthMm: 4 },
     ]);
+  });
+
+  it('생성형 단계 없이 보낼 연산이 없을 때만 빈 편집', () => {
+    const keyringOnly = interpretation({
+      kind: 'PRECISE_EDIT',
+      plan: { generative: null, operations: [{ op: 'KEYRING_LOOP' }] },
+    });
+    const off = {
+      size: '40',
+      keyring: { enabled: false, hole: '4', band: '2' },
+    };
+    expect(isEmptyEdit(keyringOnly, off)).toBe(true);
+    expect(isEmptyEdit(keyringOnly, initialDraft(keyringOnly))).toBe(false);
+
+    // 다른 연산이 남거나, 생성형 단계가 있으면(새로 만들기 · 형태 편집) 보낼 것이 있다
+    const withHole = interpretation({
+      kind: 'PRECISE_EDIT',
+      plan: {
+        generative: null,
+        operations: [
+          { op: 'HOLE', face: 'TOP', diameterMm: 5, through: true },
+          { op: 'KEYRING_LOOP' },
+        ],
+      },
+    });
+    expect(isEmptyEdit(withHole, off)).toBe(false);
+    expect(isEmptyEdit(interpretation(), off)).toBe(false);
   });
 
   it('올린 파일을 고치면 원본 파일을 보내고 크기는 보내지 않는다', () => {

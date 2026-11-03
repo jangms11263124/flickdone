@@ -37,7 +37,7 @@ const FAILURE_COPY: Record<string, FailureCopy> = {
     title: '모양을 만들지 못했어요',
     action: '다시 만들어주세요.',
   },
-  // GPU를 쓰기 전에 마감이 지난 경우도 같다 (자동으로 다시 접수하지 않는다, 계약 4.1)
+  // 할 일은 서버 문구가 없을 때만 쓴다 (failureCopy의 TIMEOUT)
   TIMEOUT: {
     title: '시간 안에 만들지 못했어요',
     action: '잠시 후 다시 만들어주세요.',
@@ -75,6 +75,11 @@ export function canEditValues(
 }
 
 export function failureCopy(failure: ModelJobFailure): FailureCopy {
+  // 대기열에서 GPU를 쓰기 전에 마감이 지난 경우와 처리 중 시간 초과를 BE가 문구로 나눠 보낸다(계약 4.1).
+  // 응답에 failure.details가 열리면(계약 7.2) 그 값으로 화면 문구를 나누고, 그 전까지는 서버 문구를 쓴다
+  if (failure.code === 'TIMEOUT' && failure.message.trim()) {
+    return { title: FAILURE_COPY.TIMEOUT.title, action: failure.message };
+  }
   return (
     FAILURE_COPY[failure.code] ?? {
       title: '모양을 만들지 못했어요',

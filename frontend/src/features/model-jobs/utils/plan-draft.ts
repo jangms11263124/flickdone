@@ -153,6 +153,18 @@ export function createBody(
   };
 }
 
+/**
+ * 보낼 것이 없는 편집인지. 생성형 단계가 없으면(정밀 편집) 연산이 1개 이상 있어야 해서(BE planSchema)
+ * 고리만 다는 편집에서 '달기'를 끄면 접수하지 않는다
+ */
+export function isEmptyEdit(
+  interpretation: ModelInterpretation,
+  draft: GenDraft,
+): boolean {
+  const { plan } = createBody(interpretation, draft);
+  return !plan.generative && (plan.operations ?? []).length === 0;
+}
+
 /** 한 줄 요약에 들어가는 값. 키링 고리가 없으면 holeDiameterMm를 비운다 */
 export type SpecParts = {
   subjectKo?: string;
