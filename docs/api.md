@@ -693,7 +693,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 | `needsReview` | 검토 표시. `needs_review`도 같은 값으로 함께 준다 |
 | `round` | 이번 회차 번호. 한도에 걸려 AI를 부르지 않았으면 마지막 회차 번호 |
 | `baseVersion` | 응답이 기준으로 한 견적 판 (`POST /quotes`의 `baseVersion`) |
-| `stale` | AI 호출 중 견적·품목이 바뀌어 요청 때 판과 달라짐 → 제안은 비우고 `manualInputRequired: true`. AI를 부른 응답에만 들어간다 |
+| `stale` | AI 호출 중 견적·품목이 바뀌어 요청 때 판과 달라졌거나, 이 회차가 20분을 넘겨 다음 해석이 포기로 닫았음 → 제안은 비우고 `manualInputRequired: true`(포기된 회차는 기록을 덮지 않는다). AI를 부른 응답에만 들어간다 |
 | `roundLimitReached` | 회차 한도(`REVIEW` 설정 `ai_clarification_max_rounds`)에 걸려 AI를 부르지 않음 → 빈 제안 + `manualInputRequired: true`. 이 경우에만 들어간다 |
 | `specUnreviewed` | 사양서(`specFileId`)가 붙어 있는데 이번 회차에 읽지 못함(위 "사양서 읽기"). `true`이면 검토 표시로 이어진다. 사양서가 없거나 읽었으면 `false` |
 
