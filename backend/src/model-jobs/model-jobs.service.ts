@@ -136,11 +136,6 @@ export class ModelJobsService {
 
   async create(request: Request, body: unknown): Promise<IdempotentResponse> {
     const actor = await this.customer(request);
-    await this.rateLimit.consume(
-      `model-job:${actor.id}`,
-      MODEL_JOB_HOURLY_LIMIT,
-      60 * 60,
-    );
     try {
       return await this.idempotency.execute(
         {
@@ -200,6 +195,14 @@ export class ModelJobsService {
     const sourceFileId = command.sourceFileId
       ? await this.sourceFile(tx, actor, command.sourceFileId)
       : null;
+    // 시간당 접수 한도는 만들어지는 작업만 센다: 같은 트랜잭션이라 거절·롤백되면 센 것도 되돌리고,
+    // 같은 Idempotency-Key 재요청은 이 콜백을 다시 돌지 않는다
+    await this.rateLimit.consume(
+      `model-job:${actor.id}`,
+      MODEL_JOB_HOURLY_LIMIT,
+      60 * 60,
+      tx,
+    );
     const kind = modelJobKindOf(command.plan);
     const status = command.plan.generative ? 'WAITING_GPU' : 'WAITING_CPU';
     const createdAt = sql`statement_timestamp()`;

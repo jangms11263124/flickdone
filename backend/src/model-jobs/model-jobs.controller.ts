@@ -52,7 +52,7 @@ export class ModelJobsController {
     409: 'MODEL_JOB_IN_PROGRESS · IDEMPOTENCY_KEY_REUSED · IDEMPOTENCY_KEY_IN_PROGRESS',
     410: 'FILE_DELETED',
     422: 'FILE_INVALID',
-    429: 'RATE_LIMITED (details.reason: RATE_LIMIT)',
+    429: 'RATE_LIMITED (details.reason: RATE_LIMIT 시간당 접수 한도 · QUEUE_FULL GPU 대기열 가득, details.queued)',
   })
   async create(
     @Req() request: Request,

@@ -111,6 +111,14 @@ async function claim(loaded: 'TRELLIS' | 'ALCHEMY' | null = null) {
   return gpuClaimResponseSchema.parse(res.body);
 }
 
+async function hourlyCount(customerId: string) {
+  const [counter] = await context.db
+    .select()
+    .from(s.rateLimitCounters)
+    .where(eq(s.rateLimitCounters.counterKey, `model-job:${customerId}`));
+  return counter?.count;
+}
+
 async function row(jobId: string) {
   const [job] = await context.db
     .select()
@@ -232,10 +240,23 @@ describe('자연어 3D GPU 워커 내부 API (e2e)', () => {
         key: gpuOutputKey(first.jobId, first.attemptId, 'concept.png'),
       },
     ]);
-    await gpu(`${first.jobId}/transfer-urls`, {
+    const tooBig = await gpu(`${first.jobId}/transfer-urls`, {
       attemptId: first.attemptId,
       upload: [{ name: 'baked.glb', sizeBytes: 200 * 1024 ** 2 }],
     }).expect(400);
+    expect(tooBig.body).toMatchObject({
+      error: { details: { fields: [{ path: 'upload.0.sizeBytes' }] } },
+    });
+    const twice = await gpu(`${first.jobId}/transfer-urls`, {
+      attemptId: first.attemptId,
+      upload: [
+        { name: 'concept.png', sizeBytes: 1 },
+        { name: 'concept.png', sizeBytes: 1 },
+      ],
+    }).expect(400);
+    expect(twice.body).toMatchObject({
+      error: { details: { fields: [{ path: 'upload.1.name' }] } },
+    });
 
     await clearQueue();
     const edit = await shapeEditJob();
@@ -347,13 +368,19 @@ describe('자연어 3D GPU 워커 내부 API (e2e)', () => {
     const { owner, job } = await generateJob();
     for (const attempt of [1, 2]) {
       const claimed = await claim();
-      const res = await gpu(`${job.jobId}/fail`, {
+      const body = {
         attemptId: claimed.attemptId,
         code: 'CUDA_ERROR',
         message: `CUDA error ${attempt}`,
         transient: true,
-      }).expect(200);
+      };
+      const res = await gpu(`${job.jobId}/fail`, body).expect(200);
       expect(status(res.body)).toBe('WAITING_GPU');
+      // 되돌린 뒤에는 점유가 풀려 재전송이 409다 (워커는 버리면 되고, 서버는 이미 대기열)
+      const again = await gpu(`${job.jobId}/fail`, body).expect(409);
+      expect(again.body).toMatchObject({
+        error: { code: 'ATTEMPT_STALE', details: { status: 'WAITING_GPU' } },
+      });
     }
     const last = await claim();
     const failBody = {
@@ -504,6 +531,8 @@ describe('자연어 3D GPU 워커 내부 API (e2e)', () => {
     expect(full.body).toMatchObject({
       error: { code: 'RATE_LIMITED', details: { reason: 'QUEUE_FULL' } },
     });
+    // 거절된 접수는 시간당 한도를 쓰지 않는다
+    expect(await hourlyCount(customer.user.id)).toBeUndefined();
     // GPU를 쓰지 않는 정밀 편집은 받는다
     const id = randomUUID();
     await context.db.insert(s.uploadedFiles).values({
@@ -529,6 +558,30 @@ describe('자연어 3D GPU 워커 내부 API (e2e)', () => {
         sourceFileId: `fil_${id.slice(0, 18)}`,
       })
       .expect(202);
+    expect(await hourlyCount(customer.user.id)).toBe(1);
+  });
+
+  it('같은 Idempotency-Key 재요청은 한도(시간당 10건)를 넘겨 보내도 처음 응답이고 한 번만 센다', async () => {
+    const owner = await registerAndLogin(context);
+    const first = await api()
+      .post('/api/v1/model-jobs')
+      .set('Authorization', owner.authorization)
+      .set('Idempotency-Key', 'mjb-retry-1')
+      .send({ plan: DRAGON, output: { maxDimensionMm: 40 } })
+      .expect(202);
+    for (let i = 0; i < 10; i++) {
+      const again = await api()
+        .post('/api/v1/model-jobs')
+        .set('Authorization', owner.authorization)
+        .set('Idempotency-Key', 'mjb-retry-1')
+        .send({ plan: DRAGON, output: { maxDimensionMm: 40 } })
+        .expect(202);
+      expect(again.headers['idempotent-replayed']).toBe('true');
+      expect(modelJobResponseSchema.parse(again.body).jobId).toBe(
+        modelJobResponseSchema.parse(first.body).jobId,
+      );
+    }
+    expect(await hourlyCount(owner.user.id)).toBe(1);
   });
 
   it('고객: 진행 중 작업 조회와 변경 신호 SSE (ping은 이벤트로 온다)', async () => {

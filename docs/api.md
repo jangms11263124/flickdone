@@ -1290,6 +1290,8 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 | `409 ORDER_NOT_IN_PRODUCTION` | 제작 단계가 아닌 주문(취소·반려·출고 등)의 출력용 파일 요청 | `orderStatus` |
 | `409 MODEL_JOB_IN_PROGRESS` | 진행 중인 자연어 3D 작업이 있는데 새로 접수 (고객당 1건) | 끝나거나 취소한 뒤 다시 |
 | `409 MODEL_JOB_FINISHED` | 이미 끝난(`SUCCEEDED`·`FAILED`·`CANCELED`) 자연어 3D 작업 취소 | `status` |
+| `409 ATTEMPT_STALE` | GPU 워커 내부 API: 보낸 `attemptId`가 현재 점유가 아님(점유 만료로 다른 실행이 가져감, 취소, 대기열로 되돌린 뒤 `fail` 재전송 등) | `status`. 워커는 그 작업을 버림 |
+| `409 GPU_OUTPUT_MISSING` | GPU 워커 `complete` 때 NestJS가 정한 결과 키(`baked.glb`·`concept.png`)가 저장소에 없거나 비어 있음 | 업로드 후 같은 `attemptId`로 다시 |
 | `409 QUOTE_NOT_EDITABLE` | `IN_REVIEW`·`ACCEPTED` 등 수정 불가 상태에서 품목 추가·수정·빼기·버리기·확정, 또는 다른 요청이 먼저 확정함 | |
 | `409 QUOTE_NOT_READY` | 계산 가능한 분석 결과가 없고 분석 대기·처리 중인 품목이 있는데 미리보기·견적 받기·옵션 변경·검토 조정 | `itemNos` |
 | `409 QUOTE_REVISION_CHANGED` | 구매·옵션 변경의 기준 리비전이 최신이 아님 | 화면 새로고침 |
@@ -1311,7 +1313,7 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 | `413 FILE_TOO_LARGE` | 100MB 초과 | |
 | `422 DFM_WARN_NOT_ACKNOWLEDGED` | DFM WARN이 있는 견적서를 `acknowledgeDfmWarnings: true` 없이 구매 | `items: [{ itemNo, ruleCodes }]` |
 | `422 FILE_INVALID` | 해석할 수 없는(`INVALID`) STL/OBJ로 품목 추가·미리보기·확정·옵션 변경·구매, 검토 승인·조정 | `itemNo` |
-| `429 RATE_LIMITED` | 호출 한도·하루 생성 한도·`DRAFT`·비회원 상한·재분석 횟수 초과. 로그인 실패가 많아 잠시 거부 (그 IP, 또는 이메일 단위 한도 초과 시 신뢰 기기가 아닌 시도) | `reason`으로 구분. `RATE_LIMIT`·`LOGIN_THROTTLED`: 잠시 후 다시 / `GUEST_FILE_LIMIT`·`GUEST_DRAFT_LIMIT`: 로그인 안내 / `DRAFT_LIMIT`·`DAILY_QUOTE_LIMIT`·`REANALYZE_LIMIT` |
+| `429 RATE_LIMITED` | 호출 한도·하루 생성 한도·`DRAFT`·비회원 상한·재분석 횟수 초과. 로그인 실패가 많아 잠시 거부 (그 IP, 또는 이메일 단위 한도 초과 시 신뢰 기기가 아닌 시도) | `reason`으로 구분. `RATE_LIMIT`·`LOGIN_THROTTLED`: 잠시 후 다시 / `GUEST_FILE_LIMIT`·`GUEST_DRAFT_LIMIT`: 로그인 안내 / `DRAFT_LIMIT`·`DAILY_QUOTE_LIMIT`·`REANALYZE_LIMIT` / `QUEUE_FULL`: 자연어 3D GPU 대기열이 가득 참(`queued`), 잠시 후 다시 |
 | `500 INTERNAL_ERROR` | 예상하지 못한 서버 오류. 내부 내용은 응답에 담지 않음 | 재시도 |
 | `503 STORAGE_UNAVAILABLE` | `complete`의 저장소 호출(HEAD 5초·복사 30초) 시간 초과 또는 저장소 오류(5xx·연결 실패). 업로드·다운로드 URL은 저장소 설정이 없을 때 | 롤백했으므로 `Retry-After` 뒤 같은 요청을 다시 호출 |
 | `503 POLICY_UNAVAILABLE` | 활성(`ACTIVE`) 단가 정책이 없거나 정책에 활성 재질이 없어 미리보기·견적 받기·검토 조정을 계산할 수 없음 | 관리자가 정책을 저장한 뒤 다시 |
@@ -1643,7 +1645,7 @@ evaluateReviewRules(policy, quote, context): ReviewReason[]
 
 - 회원 **고객**만 쓴다(`401 LOGIN_REQUIRED` · `403 FORBIDDEN`). 비회원 허용은 시연 뒤 정한다.
 - 긴 추론은 요청에 붙잡아 두지 않는다. 접수는 `202`로 바로 돌려주고, 화면은 변경 신호 SSE(`GET /model-jobs/{jobId}/events`)를 받을 때 조회한다. 고정 간격 조회는 하지 않는다(계약 8.1).
-- 남용 방지(잠정, 계약 C4): 고객당 진행 중 작업 1건(`409 MODEL_JOB_IN_PROGRESS`), 시간당 접수 10건(`429 RATE_LIMITED`, `details.reason: RATE_LIMIT`), GPU 대기열 10건(`WAITING_GPU`+`GPU_RUNNING`, 생성·형태 편집만, `429 RATE_LIMITED`, `details.reason: QUEUE_FULL`). GPU는 1건씩 약 1.5~3분이라 10건이면 30분 마감에 닿는다. 동시 접수로 한두 건 넘을 수 있다.
+- 남용 방지(잠정, 계약 C4): 고객당 진행 중 작업 1건(`409 MODEL_JOB_IN_PROGRESS`), 시간당 접수 10건(`429 RATE_LIMITED`, `details.reason: RATE_LIMIT`. 실제로 만들어진 작업만 센다: 거절된 요청과 같은 `Idempotency-Key` 재요청은 세지 않는다), GPU 대기열 10건(`WAITING_GPU`+`GPU_RUNNING`, 생성·형태 편집만, `429 RATE_LIMITED`, `details.reason: QUEUE_FULL`). GPU는 1건씩 약 1.5~3분이라 10건이면 30분 마감에 닿는다. 동시 접수로 한두 건 넘을 수 있다.
 
 ### `POST /model-jobs` — 작업 접수
 
@@ -1658,7 +1660,7 @@ evaluateReviewRules(policy, quote, context): ReviewReason[]
 - 작업 종류는 계획으로 정한다: `generative.mode`가 `GENERATE`·`SHAPE_EDIT`, 없으면 `PRECISE_EDIT`.
 - 상태는 생성형 단계가 있으면 `WAITING_GPU`, 정밀 편집만이면 `WAITING_CPU`로 시작한다. `WAITING_CPU`는 같은 트랜잭션에 outbox `MODEL_JOB_CPU_REQUESTED`를 남긴다(형상 분석 발행기는 `ANALYSIS_REQUESTED`만 보낸다).
 - `Idempotency-Key` 권장. 같은 키 재요청은 처음 응답(`Idempotent-Replayed: true`).
-- 처리 순서: 인증·고객 확인 → 호출 제한 → (멱등 트랜잭션) 본문 검증 → 계정 행 잠금 → 진행 중 작업 확인 → 원본 파일 공유 잠금·소유·상태 확인 → 작업(+ outbox) 생성. 동시 접수의 마지막 방어는 부분 unique `model_jobs_active_customer_uq`.
+- 처리 순서: 인증·고객 확인 → (멱등 트랜잭션) 본문 검증 → 계정 행 잠금 → 진행 중 작업 확인 → GPU 대기열 상한(생성·형태 편집) → 원본 파일 공유 잠금·소유·상태 확인 → 시간당 접수 한도(같은 트랜잭션에서 세므로 앞에서 거절되거나 롤백되면 세지 않음) → 작업(+ outbox) 생성. 같은 키 재요청은 처음 응답을 돌려주고 한도를 쓰지 않는다. 동시 접수의 마지막 방어는 부분 unique `model_jobs_active_customer_uq`.
 
 **응답 `202`** (조회·취소와 같은 형식)
 
@@ -1719,10 +1721,10 @@ SSAFY GPU 서버는 NAT 뒤라 서버가 먼저 부를 수 없다. GPU 워커가
 | 메서드·경로 | 요청 | 응답 |
 |---|---|---|
 | `POST claim` | `{ workerId, loaded?: TRELLIS·ALCHEMY·null }` | `200 { jobId, attemptId, leaseSeconds, kind, generative, seed, source: { format } \| null }`. 대기 작업이 없으면 `204`(5초 뒤 다시) |
-| `POST {jobId}/transfer-urls` | `{ attemptId, upload?: [{ name: baked.glb·concept.png, sizeBytes }] }` | `200 { sourceGetUrl \| null, uploads: [{ name, url, contentType }], expiresAt }`. 서명 URL 5분, PUT은 형식·크기를 서명에 고정하므로 파일을 만든 뒤 요청한다. 키는 `model-jobs/{jobId}/{attemptId}/{name}` |
+| `POST {jobId}/transfer-urls` | `{ attemptId, upload?: [{ name: baked.glb·concept.png, sizeBytes }] }` | `200 { sourceGetUrl \| null, uploads: [{ name, url, contentType }], expiresAt }`. 이름이 겹치거나 크기 상한(`baked.glb` 100MiB, `concept.png` 20MiB)을 넘으면 `400 VALIDATION_FAILED`(`details.fields: [{ path: upload.N.name·upload.N.sizeBytes, reason }]`). 서명 URL 5분, PUT은 형식·크기를 서명에 고정하므로 파일을 만든 뒤 요청한다. 키는 `model-jobs/{jobId}/{attemptId}/{name}` |
 | `POST {jobId}/heartbeat` | `{ attemptId, stage? }` | `200 { leaseUntil, canceled: false }`. 고객이 취소했으면 `{ leaseUntil: null, canceled: true }` → 멈추고 결과를 올리지 않는다 |
 | `POST {jobId}/complete` | `{ attemptId, seed, mmPerUnit?(형태 편집 필수), timingSeconds? }` | `200 { jobId, status: WAITING_CPU }`. 파일 키는 받지 않는다: NestJS가 `model-jobs/{jobId}/{attemptId}/baked.glb`·`concept.png`를 직접 정해 HEAD로 확인하고(없으면 `409 GPU_OUTPUT_MISSING`), 같은 트랜잭션에 outbox `MODEL_JOB_CPU_REQUESTED`(`payload.jobPublicId`)를 쌓는다. 같은 `attemptId` 재전송은 처음 결과 그대로 |
-| `POST {jobId}/fail` | `{ attemptId, code: GENERATION_FAILED·SOURCE_UNREADABLE·OUT_OF_MEMORY·CUDA_ERROR, message, transient }` | `200 { jobId, status }`. `transient`이고 시도가 남았으면 `WAITING_GPU`로, 아니면 `FAILED`. 고객에게는 `GENERATION_FAILED`(다시 시도 가능) 또는 `SOURCE_UNREADABLE`로 보이고 워커 원문은 내부에만 남는다 |
+| `POST {jobId}/fail` | `{ attemptId, code: GENERATION_FAILED·SOURCE_UNREADABLE·OUT_OF_MEMORY·CUDA_ERROR, message, transient }` | `200 { jobId, status }`. `transient`이고 시도가 남았으면 `WAITING_GPU`로, 아니면 `FAILED`. `FAILED`로 끝난 `fail`은 같은 `attemptId` 재전송에 처음 결과 그대로지만, 대기열로 되돌린 `fail`은 점유가 풀렸으므로 재전송하면 `409 ATTEMPT_STALE`(`details.status: WAITING_GPU` 등)이다. 워커는 `fail` 재전송의 409를 오류로 보지 않고 작업을 버린다. 고객에게는 `GENERATION_FAILED`(다시 시도 가능) 또는 `SOURCE_UNREADABLE`로 보이고 워커 원문은 내부에만 남는다 |
 
 - `claim`은 가장 오래 기다린 `WAITING_GPU` 작업을 `FOR UPDATE SKIP LOCKED`로 점유한다. `loaded`가 있으면 같은 종류(TRELLIS → 생성, ALCHEMY → 형태 편집)를 먼저 주되, 60초 넘게 기다린 다른 종류가 있으면 그것부터 준다.
 - 진행 단계(`stage`): `DOWNLOADING_SOURCE`·`RENDERING_SOURCE`·`GENERATING_IMAGE`·`EDITING_IMAGE`·`REMOVING_BACKGROUND`·`BUILDING_3D`·`EDITING_3D`·`BAKING`·`UPLOADING_RESULT`. 바뀔 때만 고객 SSE에 신호를 보낸다.

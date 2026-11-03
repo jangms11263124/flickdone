@@ -9107,7 +9107,7 @@ export interface operations {
           };
         };
       };
-      /** @description RATE_LIMITED (details.reason: RATE_LIMIT) */
+      /** @description RATE_LIMITED (details.reason: RATE_LIMIT 시간당 접수 한도 · QUEUE_FULL GPU 대기열 가득, details.queued) */
       429: {
         headers: {
           [name: string]: unknown;

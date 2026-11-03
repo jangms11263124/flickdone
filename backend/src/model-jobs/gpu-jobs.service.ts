@@ -164,14 +164,19 @@ export class GpuJobsService {
     }
     const names = new Set<GpuOutputName>();
     const uploads: GpuTransferUrlsResponse['uploads'] = [];
-    for (const { name, sizeBytes } of command.upload) {
+    for (const [index, { name, sizeBytes }] of command.upload.entries()) {
       const { contentType, maxBytes } = GPU_OUTPUT_FILES[name];
-      if (names.has(name) || sizeBytes > maxBytes)
+      const field = names.has(name)
+        ? { path: `upload.${index}.name`, reason: `${name}이(가) 두 번 있음` }
+        : sizeBytes > maxBytes
+          ? { path: `upload.${index}.sizeBytes`, reason: `${maxBytes} 이하` }
+          : null;
+      if (field)
         throw new ApiError(
           HttpStatus.BAD_REQUEST,
           'VALIDATION_FAILED',
           '올릴 파일이 겹치거나 너무 큽니다',
-          { name, maxBytes },
+          { fields: [field] },
         );
       names.add(name);
       const url = await this.storage.presignPut(
