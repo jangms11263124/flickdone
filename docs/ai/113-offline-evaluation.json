@@ -1,0 +1,116 @@
+{
+  "suite": "113-dfm-explanation-v1",
+  "mode": "OFFLINE_FIXTURE",
+  "promptVersion": "dfm-explanation-r1",
+  "planned": 8,
+  "executed": 8,
+  "passed": 8,
+  "failed": 0,
+  "unexecuted": 0,
+  "completion": "COMPLETE",
+  "actualModelCalls": 0,
+  "simulatedProviderCalls": 7,
+  "databaseIntegrationTested": false,
+  "quoteApiIntegrationTested": false,
+  "sourceSha256": {
+    "backend/src/ai/dfm-explanation.catalog.ts": "08aab8f357108a3dec404083d78a588eedc2022cbb975619070c09f73332905a",
+    "backend/src/ai/dfm-explanation.service.ts": "eee9e63aff61f47f427023385a9d63d7444552ba3fc225cc39fc429539be9f42",
+    "backend/src/ai/dfm-explanation.spec.ts": "147c7e3f4a37e4404d91554f4e767703124bdb1b336f14143f2988b41d389088",
+    "backend/src/ai/dfm-explanation.types.ts": "6b5426926b8023048686f1a3660b1323e177bb44c5184ddfc41c57390780fb60",
+    "backend/src/ai/dfm-explanation.validation.ts": "6ef91fb841dee361d60dd53ffbaf94a5de61a29769f6188c99b0ae14ee95008f",
+    "backend/src/ai/qwen-dfm-explanation.provider.spec.ts": "7eab3a059f268cb61f81dea04eec5e6b7880ab8d2d1239fbe4132ffd2b1c72f2",
+    "backend/src/ai/qwen-dfm-explanation.provider.ts": "5856aa4b4aa953f01f8468329e30c942210d6738088f5816a091cbc3cf9c262e",
+    "backend/src/ai/assets/dfm-explanation-r1.md": "56f2409317cdc3c0dcdcefc9d374fb54f0fce7ac6313f3a30e70680b0a334498",
+    "backend/tools/dfm-explanation-check.cjs": "9fbf6d55a5ba33c8e26b554c05af122f68205baa2b2919cf67f06e78d3a8ce90"
+  },
+  "results": [
+    {
+      "case": "wall-fail",
+      "factsUnchanged": true,
+      "defaultReturnedImmediately": true,
+      "initialMs": 2.4350540000000365,
+      "totalMs": 4.050524999999993,
+      "outcome": "AI",
+      "failureCode": null,
+      "explanation": "벽이 제작 공정에서 버틸 수 있는 두께보다 얇아요. 가장 얇은 벽은 0.3mm이고, 기준은 0.4mm 이상이에요. 해당 벽을 두껍게 수정하는 방법을 검토해 주세요.",
+      "explanationSource": "AI"
+    },
+    {
+      "case": "wall-warn",
+      "factsUnchanged": true,
+      "defaultReturnedImmediately": true,
+      "initialMs": 0.2656339999999773,
+      "totalMs": 0.46032000000002427,
+      "outcome": "AI",
+      "failureCode": null,
+      "explanation": "선택한 재질의 권장 벽 두께보다 얇아요. 가장 얇은 벽은 0.5mm이고, 기준은 0.6mm 이상이에요. 해당 벽을 두껍게 수정하는 방법을 검토해 주세요.",
+      "explanationSource": "AI"
+    },
+    {
+      "case": "feature-warn",
+      "factsUnchanged": true,
+      "defaultReturnedImmediately": true,
+      "initialMs": 0.18564300000002731,
+      "totalMs": 0.43771800000001804,
+      "outcome": "AI",
+      "failureCode": null,
+      "explanation": "작은 돌출부가 출력 중 부러지거나 뭉개질 수 있어요. 가장 가는 돌출부는 0.2mm이고, 기준은 0.3mm 이상이에요. 작은 돌출부를 굵게 수정하는 방법을 검토해 주세요.",
+      "explanationSource": "AI"
+    },
+    {
+      "case": "overhang-warn",
+      "factsUnchanged": true,
+      "defaultReturnedImmediately": true,
+      "initialMs": 0.18296599999996488,
+      "totalMs": 0.27775499999995645,
+      "outcome": "AI",
+      "failureCode": null,
+      "explanation": "아래로 기울어진 면이 많아 서포트 자국이 남고 후처리가 늘 수 있어요. 기울어진 면의 비율은 0.411이고, 기준은 0.3 이하예요. 서포트와 표면 후처리 방법을 운영자와 확인해 주세요.",
+      "explanationSource": "AI"
+    },
+    {
+      "case": "cavity-warn",
+      "factsUnchanged": true,
+      "defaultReturnedImmediately": true,
+      "initialMs": 0.16497799999990548,
+      "totalMs": 0.3143279999999322,
+      "outcome": "AI",
+      "failureCode": null,
+      "explanation": "배출구 없는 내부 공간에 레진이 갇힐 수 있어요. 배출구 추가 여부와 위치를 운영자와 검토해 주세요.",
+      "explanationSource": "AI"
+    },
+    {
+      "case": "mesh-fail",
+      "factsUnchanged": true,
+      "defaultReturnedImmediately": true,
+      "initialMs": 0.09738199999992503,
+      "totalMs": 0.232483000000002,
+      "outcome": "AI",
+      "failureCode": null,
+      "explanation": "파일 오류를 자동으로 고치지 못했어요. 모델링 파일을 보완한 뒤 다시 검사해 주세요.",
+      "explanationSource": "AI"
+    },
+    {
+      "case": "build-warn",
+      "factsUnchanged": true,
+      "defaultReturnedImmediately": true,
+      "initialMs": 0.0853029999999535,
+      "totalMs": 0.1685139999999592,
+      "outcome": "AI",
+      "failureCode": null,
+      "explanation": "지금 방향으로는 장비의 출력 공간보다 커요. 권장 출력 방향과 형상 변경 여부를 확인해 주세요.",
+      "explanationSource": "AI"
+    },
+    {
+      "case": "pass-skipped",
+      "factsUnchanged": true,
+      "defaultReturnedImmediately": true,
+      "initialMs": 0.1352719999999863,
+      "totalMs": 0.14168499999993855,
+      "outcome": "SKIPPED",
+      "failureCode": null,
+      "explanation": "지원 범위의 검사를 완료해 돌출부가 없음을 확인했어요.",
+      "explanationSource": "DEFAULT"
+    }
+  ]
+}
