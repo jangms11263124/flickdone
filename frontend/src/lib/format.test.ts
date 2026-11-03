@@ -3,6 +3,7 @@ import {
   formatKstDate,
   formatKstDateTime,
   formatMoney,
+  formatMonthDay,
   formatQuantity,
 } from './format';
 
@@ -49,6 +50,17 @@ describe('formatKstDateTime', () => {
 
   it('읽을 수 없는 값은 그대로 돌려준다', () => {
     expect(formatKstDateTime('곧')).toBe('곧');
+  });
+});
+
+describe('formatMonthDay', () => {
+  it('날짜를 월 · 일로 보인다 (앞의 0은 뺀다)', () => {
+    expect(formatMonthDay('2026-11-08')).toBe('11월 8일');
+    expect(formatMonthDay('2027-01-05')).toBe('1월 5일');
+  });
+
+  it('날짜 꼴이 아니면 그대로 돌려준다', () => {
+    expect(formatMonthDay('곧')).toBe('곧');
   });
 });
 

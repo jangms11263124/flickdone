@@ -196,13 +196,32 @@ describe('itemEstimateView', () => {
 });
 
 describe('totalEstimateView', () => {
-  it('지금 값의 결과면 합계를 보인다', () => {
+  it('지금 값의 결과면 합계와 파일별 금액(금액 자세히)을 보인다', () => {
     expect(totalEstimateView(state())).toEqual({
       kind: 'total',
       summary: SUMMARY,
       undecided: 0,
+      lines: [
+        { itemNo: 1, name: '1.stl', lineTotal: 22_000 },
+        { itemNo: 2, name: '2.stl', lineTotal: 22_000 },
+      ],
       updating: false,
     });
+  });
+
+  it('금액을 정하지 못한 파일은 금액 없이, 이름이 없는 파일은 이름 없는 파일로 준다', () => {
+    const nameless = {
+      ...line(2, null),
+      file: { fileId: 'fil_2', name: null },
+    };
+    expect(totalEstimateView(state({}, [line(1), nameless]))).toEqual(
+      expect.objectContaining({
+        lines: [
+          { itemNo: 1, name: '1.stl', lineTotal: 22_000 },
+          { itemNo: 2, name: '이름 없는 파일', lineTotal: null },
+        ],
+      }),
+    );
   });
 
   it('금액을 정하지 못한 품목 수를 함께 준다', () => {
