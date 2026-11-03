@@ -84,6 +84,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/auth/password-reset': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['AuthController_passwordReset'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/me': {
     parameters: {
       query?: never;
@@ -97,7 +113,7 @@ export interface paths {
     delete?: never;
     options?: never;
     head?: never;
-    patch?: never;
+    patch: operations['AuthController_updateMe'];
     trace?: never;
   };
   '/api/v1/guest-session': {
@@ -1212,6 +1228,98 @@ export interface operations {
       };
     };
   };
+  AuthController_passwordReset: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description CSRF 방어. 비어 있지 않은 값 */
+        'X-Requested-With': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json':
+          | {
+              /** Format: email */
+              email: string;
+            }
+          | {
+              /** @description 재설정 메일 링크의 token */
+              token: string;
+              password: string;
+            };
+      };
+    };
+    responses: {
+      /** @description { email }: 재설정 메일 요청. 계정이 있든 없든 같은 응답 (메일은 ACTIVE 계정에만, 이메일당 1시간 3번) */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description { token, password }: 비밀번호 변경. 로그인 토큰 전부 폐기, 이 브라우저에 신뢰 기기 쿠키 새로 발급. 로그인은 따로 (/auth/login) */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description VALIDATION_FAILED · TOKEN_INVALID (무효·만료·사용된 링크) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN (X-Requested-With 헤더 없음) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description RATE_LIMITED (reason: RATE_LIMIT) */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
   AuthController_me: {
     parameters: {
       query?: never;
@@ -1233,6 +1341,73 @@ export interface operations {
             role: 'CUSTOMER' | 'OPERATOR' | 'ADMIN';
             name: string | null;
             phone: string | null;
+          };
+        };
+      };
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  AuthController_updateMe: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          name?: string | null;
+          phone?: string | null;
+        };
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            publicId: string;
+            email: string;
+            /** @enum {string} */
+            role: 'CUSTOMER' | 'OPERATOR' | 'ADMIN';
+            name: string | null;
+            phone: string | null;
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
           };
         };
       };

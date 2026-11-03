@@ -3,12 +3,14 @@ import {
   Controller,
   Get,
   HttpCode,
+  Patch,
   Post,
   Req,
   Res,
   UseGuards,
 } from '@nestjs/common';
 import {
+  ApiAcceptedResponse,
   ApiBearerAuth,
   ApiBody,
   ApiCookieAuth,
@@ -40,11 +42,13 @@ export const emailSchema = z
   .pipe(z.email().max(255))
   .meta({ format: 'email', maxLength: 255 }); // 변환이 있어 문서(input)에 이메일 제약이 빠지지 않게
 const password = z.string().min(PASSWORD_MIN).max(PASSWORD_MAX);
+const name = z.string().trim().min(1).max(100);
+const phone = z.string().trim().min(1).max(30);
 const signupSchema = z.object({
   email: emailSchema,
   password,
-  name: z.string().trim().min(1).max(100).optional(),
-  phone: z.string().trim().min(1).max(30).optional(),
+  name: name.optional(),
+  phone: phone.optional(),
 });
 const loginSchema = z.object({
   email: emailSchema,
@@ -54,6 +58,25 @@ const acceptInviteSchema = z.object({
   token: z.string().min(1).max(200).describe('초대 메일 링크의 token'),
   password,
 });
+// 한 경로가 본문 모양으로 두 동작을 나눈다 (docs/api.md 2장). 두 모양을 섞은 본문은 400
+const passwordResetSchema = z.union([
+  z.strictObject({ email: emailSchema }).describe('재설정 메일 요청'),
+  z
+    .strictObject({
+      token: z.string().min(1).max(200).describe('재설정 메일 링크의 token'),
+      password,
+    })
+    .describe('새 비밀번호로 변경'),
+]);
+const updateMeSchema = z
+  .strictObject({
+    name: name.nullable().optional(),
+    phone: phone.nullable().optional(),
+  })
+  .refine((body) => Object.keys(body).length > 0, {
+    message: '바꿀 항목이 없습니다',
+  })
+  .describe('보낸 항목만 바꾼다. null이면 비움');
 
 // 응답 형식 (문서용이자 e2e에서 실제 응답을 이 스키마로 확인). strict라 문서에 없는 필드가 새면 테스트가 실패
 const roleSchema = z.enum(['CUSTOMER', 'OPERATOR', 'ADMIN']);
@@ -90,7 +113,7 @@ const refreshCookie: CookieOptions = {
   path: REFRESH_COOKIE_PATH,
 };
 
-/** 가입·로그인·토큰 갱신·로그아웃·초대 수락·내 정보 (docs/api.md 2장) */
+/** 가입·로그인·토큰 갱신·로그아웃·초대 수락·비밀번호 재설정·내 정보 (docs/api.md 2장) */
 @ApiTags('인증·회원')
 @Controller()
 export class AuthController {
@@ -194,6 +217,37 @@ export class AuthController {
     await this.auth.acceptInvite(body, clientIp(req));
   }
 
+  // 변경은 신뢰 기기 쿠키를 쓰므로 CSRF 헤더가 필요하다. 요청도 같은 경로라 함께 검사 (docs/api.md 0장 인증)
+  @Post('auth/password-reset')
+  @RequireCsrfHeader()
+  @ApiBody({ schema: openApiSchema(passwordResetSchema) })
+  @ApiAcceptedResponse({
+    description:
+      '{ email }: 재설정 메일 요청. 계정이 있든 없든 같은 응답 (메일은 ACTIVE 계정에만, 이메일당 1시간 3번)',
+  })
+  @ApiNoContentResponse({
+    description:
+      '{ token, password }: 비밀번호 변경. 로그인 토큰 전부 폐기, 이 브라우저에 신뢰 기기 쿠키 새로 발급. 로그인은 따로 (/auth/login)',
+  })
+  @ApiErrors({
+    400: 'VALIDATION_FAILED · TOKEN_INVALID (무효·만료·사용된 링크)',
+    429: 'RATE_LIMITED (reason: RATE_LIMIT)',
+  })
+  async passwordReset(
+    @Body(new ZodBody(passwordResetSchema))
+    body: z.infer<typeof passwordResetSchema>,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<void> {
+    if ('email' in body) {
+      await this.auth.requestPasswordReset(body.email, clientIp(req));
+      res.status(202);
+      return;
+    }
+    setDeviceCookie(res, await this.auth.resetPassword(body, clientIp(req)));
+    res.status(204);
+  }
+
   @Get('me')
   @UseGuards(AuthGuard)
   @ApiBearerAuth()
@@ -201,6 +255,23 @@ export class AuthController {
   @ApiErrors({ 401: 'LOGIN_REQUIRED · UNAUTHORIZED' })
   me(@CurrentUser() user: AuthUser) {
     return this.auth.me(user.id);
+  }
+
+  // Authorization으로 인증하고 쿠키를 쓰지 않아 CSRF 헤더 검사 대상이 아니다 (docs/api.md 0장 인증)
+  @Patch('me')
+  @UseGuards(AuthGuard)
+  @ApiBearerAuth()
+  @ApiBody({ schema: openApiSchema(updateMeSchema) })
+  @ApiOkResponse({ schema: openApiSchema(meResponseSchema, 'output') })
+  @ApiErrors({
+    400: 'VALIDATION_FAILED',
+    401: 'LOGIN_REQUIRED · UNAUTHORIZED',
+  })
+  updateMe(
+    @CurrentUser() user: AuthUser,
+    @Body(new ZodBody(updateMeSchema)) body: z.infer<typeof updateMeSchema>,
+  ) {
+    return this.auth.updateMe(user, body);
   }
 
   private sendSession(
@@ -211,17 +282,21 @@ export class AuthController {
       ...refreshCookie,
       maxAge: REFRESH_TOKEN_TTL_SECONDS * 1000,
     });
-    res.cookie(result.device.name, result.device.value, {
-      ...baseCookie,
-      path: REFRESH_COOKIE_PATH, // 로그인 요청에만 실려 오면 됨
-      maxAge: TRUSTED_DEVICE_TTL_SECONDS * 1000,
-    });
+    setDeviceCookie(res, result.device);
     return {
       accessToken: result.accessToken,
       expiresIn: result.expiresIn,
       user: result.user,
     };
   }
+}
+
+function setDeviceCookie(res: Response, device: Cookie): void {
+  res.cookie(device.name, device.value, {
+    ...baseCookie,
+    path: REFRESH_COOKIE_PATH, // 로그인 요청에만 실려 오면 됨
+    maxAge: TRUSTED_DEVICE_TTL_SECONDS * 1000,
+  });
 }
 
 /**

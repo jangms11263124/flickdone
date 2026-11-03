@@ -114,6 +114,7 @@ export async function registerAndLogin(
   if (!refreshCookie) throw new Error('로그인 refresh 쿠키 누락');
   return {
     user,
+    password,
     session,
     refreshCookie,
     authorization: `Bearer ${session.accessToken}`,

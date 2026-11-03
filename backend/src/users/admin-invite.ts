@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { z } from 'zod';
-import { inviteLink, issueInviteToken } from '../auth/account-tokens';
+import { inviteLink, issueUserToken } from '../auth/account-tokens';
 import { normalizeEmail, publicId } from '../auth/auth-crypto';
 import { uuidv7 } from '../common/uuid';
 import { envSchema } from '../config/env';
@@ -49,7 +49,7 @@ async function main(): Promise<void> {
         .where(eq(schema.users.email, email))
         .for('no key update');
       if (user?.role !== 'ADMIN' || user.status !== 'INVITED') return null;
-      return issueInviteToken(tx, user.id);
+      return issueUserToken(tx, user.id, 'INVITE');
     });
     if (!token) {
       console.error(

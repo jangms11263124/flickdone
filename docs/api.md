@@ -36,7 +36,7 @@
 - 외부 시스템: `Authorization: Bearer <serviceToken>` + 허용 범위(`scopes`). 서비스 토큰은 `svc_`로 시작하고 DB에는 해시만 저장. 헤더가 없거나 폐기된 토큰·모르는 토큰은 `401 UNAUTHORIZED`, 허용 범위 밖은 `403 FORBIDDEN`
 - 역할 검사: 표의 권한(C 고객 · O 운영자 · A 관리자) 밖이면 `403 FORBIDDEN`. 역할은 토큰이 아니라 요청마다 DB에서 읽는다 → 강등이 바로 반영
 - 인증 가드는 요청마다 사용자의 `status`(=`ACTIVE`)·`deleted_at`·`tokenVersion`을 확인한다(짧은 캐시) → 비활성·강등·탈퇴가 즉시 반영. 쓰기 요청은 업무 트랜잭션 안에서 한 번 더 확인한다 ([동시성](#동시성))
-- CSRF: 쿠키를 받거나 쓰는 요청은 SameSite=Strict 쿠키에 더해 `X-Requested-With` 헤더 필수(비어 있지 않은 값, 프론트는 `XMLHttpRequest`). 없으면 `403 FORBIDDEN`. 대상은 가입·로그인·`/auth/refresh`·`/auth/logout`, 그리고 Authorization 없이 비회원 쿠키로 보내는 요청(회원·비회원 겸용 API는 Authorization이 없을 때만 검사)
+- CSRF: 쿠키를 받거나 쓰는 요청은 SameSite=Strict 쿠키에 더해 `X-Requested-With` 헤더 필수(비어 있지 않은 값, 프론트는 `XMLHttpRequest`). 없으면 `403 FORBIDDEN`. 대상은 가입·로그인·`/auth/refresh`·`/auth/logout`·`/auth/password-reset`, 그리고 Authorization 없이 비회원 쿠키로 보내는 요청(회원·비회원 겸용 API는 Authorization이 없을 때만 검사)
 
 ### 요청 주체·로그인
 
@@ -239,14 +239,28 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 
 ### `POST /auth/password-reset` — 비밀번호 재설정 (P1)
 
-- **재설정 메일 요청**: 이메일이 있든 없든 같은 `202`. 실제 발송은 `ACTIVE` 계정에만, 이메일당 시간당 3번까지
-- **토큰으로 변경**: 토큰이 무효면 `400 TOKEN_INVALID`. 변경되면 모든 refresh 토큰을 폐기하고, 재설정을 끝낸 브라우저에 신뢰 기기 쿠키를 새로 발급한다
+한 경로가 본문 모양으로 두 동작을 나눈다. 두 모양을 섞거나 다른 필드가 있으면 `400 VALIDATION_FAILED`.
+
+- **재설정 메일 요청** `{ email }`: 이메일이 있든 없든 같은 `202`(본문 없음). 실제 발송은 `ACTIVE` 계정에만, 이메일당 시간당 3번까지
+  - 메일 링크는 `/password-reset?token=…`, 1시간 동안 한 번만 쓸 수 있다. 새로 요청하면 그 전 링크는 폐기된다(마지막 링크만 유효)
+  - 메일 발송은 응답을 기다리게 하지 않는다(발송 시간만큼 계정이 있을 때만 늦어지지 않게). 발송이 실패하면 다시 요청한다. 실패한 발송도 시간당 3번에 센다
+- **토큰으로 변경** `{ token, password }` (비밀번호 8~128자): 응답 `204`. 토큰이 무효·만료·사용됨이거나 계정이 `ACTIVE`가 아니면 `400 TOKEN_INVALID`
+  - 변경되면 `tokenVersion` +1, 모든 refresh 토큰과 쓰지 않은 초대·재설정 링크를 폐기한다. 로그인은 따로 한다
+  - 재설정을 끝낸 브라우저에 신뢰 기기 쿠키를 새로 발급한다 → 로그인 실패 제한이 걸려 있어도 그 브라우저로 로그인된다
+- 쿠키를 쓰므로 `X-Requested-With` 헤더가 필요하다(두 동작 모두, [CSRF](#인증))
+- 호출 제한: 요청·변경을 합쳐 IP당 1시간 10회(그 IP의 첫 호출부터 1시간). 넘으면 `429 RATE_LIMITED`
+  - 요청과 변경이 한도를 같이 쓰므로, 같은 IP에서 메일 요청이 많았으면 **유효한 링크로 변경해도 `429`**가 난다. 화면은 "잠시 후(최대 1시간) 다시 시도"를 안내한다
+  - 기다리는 동안 링크의 1시간이 지나면 다시 시도할 때 `400 TOKEN_INVALID`가 난다. 화면은 다른 무효 링크처럼 재설정 메일을 다시 요청하게 안내한다
+
+**에러**: `400 VALIDATION_FAILED` · `400 TOKEN_INVALID` · `403 FORBIDDEN` (`X-Requested-With` 헤더 없음) · `429 RATE_LIMITED`
 
 ### `GET /me` · `PATCH /me` — 내 정보
 
 `PATCH`(P1)는 이름·연락처만 수정한다.
 
 - `GET /me` 응답: `{ publicId, email, role, name, phone }`
+- `PATCH /me` 요청 `{ name?, phone? }`: 보낸 항목만 바꾸고 `null`이면 비운다. 이름 1~100자, 연락처 1~30자(앞뒤 공백 제거). 빈 본문이나 다른 필드(이메일·역할 등)는 `400 VALIDATION_FAILED`. 응답 `200`은 `GET /me`와 같은 형식
+- `PATCH /me`는 계정 상태를 조건으로 건 한 문장으로 바꾼다 → 탈퇴·비활성화·강등이 먼저 끝나면 `401 UNAUTHORIZED`
 - Authorization 헤더가 없으면 `401 LOGIN_REQUIRED`, 토큰이 만료·무효이거나 `tokenVersion`이 다르면 `401 UNAUTHORIZED`
 
 ### `DELETE /me` — 탈퇴 (P1)
