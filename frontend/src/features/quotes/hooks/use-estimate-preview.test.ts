@@ -14,6 +14,7 @@ import { itemSignature } from '../utils/live-estimate';
 import {
   CHECK_FAILED,
   ESTIMATE_DELAY_MS,
+  NOT_READY_RETRY_MAX_MS,
   NOT_READY_RETRY_MS,
   REVIEW_CHECK_TIMEOUT_MS,
   useEstimatePreview,
@@ -88,27 +89,72 @@ const priced = (total: number) =>
     { reviewRequired: false, reviewItemNos: [], reviewNotice: null },
     total,
   );
-/** 서버가 아직 분석 중이라고 함 */
-const notReady = (itemNos: number[]) =>
+/**
+ * 품목 1 · 2의 미리보기. analyzing에 든 품목은 서버가 아직 분석 중이라 계산하지 않았다(price=null, partial).
+ * 나머지 품목은 5,000원
+ */
+function withItems(analyzing: number[] = []): QuoteEstimate {
+  const items = [1, 2].map((itemNo) => {
+    const pending = analyzing.includes(itemNo);
+    return {
+      itemNo,
+      file: { fileId: `fil_${itemNo}`, name: `${itemNo}.stl` },
+      analysis: {
+        status: pending ? ('RUNNING' as const) : ('SUCCEEDED' as const),
+      },
+      calcStatus: pending ? ('NOT_COMPUTED' as const) : ('COMPUTED' as const),
+      pricingSource: pending ? null : ('ENGINE' as const),
+      options: {
+        materialCode: 'STD_GREY',
+        quantity: 5,
+        finishCodes: [],
+        layerHeightMm: 0.1,
+        orientation: 'ORIGINAL' as const,
+      },
+      price: pending
+        ? null
+        : {
+            unitPrice: 1000,
+            quantityDiscountRate: 1,
+            lineFixedCost: 0,
+            lineTotal: 5000,
+          },
+      leadTimeBusinessDays: pending ? null : 3,
+      dfm: { verdict: pending ? null : ('PASS' as const), checks: [] },
+    };
+  });
+  const result = priced(5000 * (2 - analyzing.length));
+  return {
+    ...result,
+    items,
+    summary: { ...result.summary, partial: analyzing.length > 0 },
+  };
+}
+/** 계산하는 동안 품목이 바뀜 */
+const itemsChanged = () =>
   json(409, {
-    error: { code: 'QUOTE_NOT_READY', message: '', details: { itemNos } },
+    error: {
+      code: 'QUOTE_NOT_READY',
+      message: '',
+      details: { itemNos: [1, 2] },
+    },
   });
 
 type Props = {
   quote: DraftQuote | null;
   readiness: ItemReadiness[];
-  ready: boolean;
+  enabled: boolean;
 };
 
 function renderPreview(initial: Partial<Props> = {}) {
   return renderHook(
-    ({ quote, readiness, ready }: Props) =>
-      useEstimatePreview(quote, readiness, ready),
+    ({ quote, readiness, enabled }: Props) =>
+      useEstimatePreview(quote, readiness, enabled),
     {
       initialProps: {
         quote: draft(),
         readiness: ['ready', 'ready'],
-        ready: true,
+        enabled: true,
         ...initial,
       },
     },
@@ -199,7 +245,7 @@ describe('useEstimatePreview', () => {
     expect(result.current.result?.estimate.summary.total).toBe(30_000);
 
     // 고정밀을 끔: 화면 값은 바로 null이고, 저장(PATCH)은 아직 끝나지 않았다
-    rerender({ quote: draft(), readiness: ['ready', 'ready'], ready: true });
+    rerender({ quote: draft(), readiness: ['ready', 'ready'], enabled: true });
     await wait();
 
     expect(countCalls(calls, ESTIMATE)).toBe(2);
@@ -239,9 +285,9 @@ describe('useEstimatePreview', () => {
     expect(result.current.preview).toBeNull();
   });
 
-  it('준비되지 않았으면(분석 중 · 재질 필요) 부르지 않는다', async () => {
+  it('부를 수 없으면(준비된 파일이 없음 · 바꿔야 할 파일) 부르지 않는다', async () => {
     const calls = fakeBackend({ [ESTIMATE]: () => json(200, REVIEW) });
-    const { result } = renderPreview({ ready: false });
+    const { result } = renderPreview({ enabled: false });
     await wait(ESTIMATE_DELAY_MS * 4);
     expect(countCalls(calls, ESTIMATE)).toBe(0);
     expect(result.current.preview).toBeNull();
@@ -254,10 +300,10 @@ describe('useEstimatePreview', () => {
     await wait();
     expect(result.current.preview).not.toBeNull();
 
-    rerender({ quote: draft(6), readiness: ['ready', 'ready'], ready: true });
+    rerender({ quote: draft(6), readiness: ['ready', 'ready'], enabled: true });
     expect(result.current.preview).toBeNull();
     await wait(ESTIMATE_DELAY_MS / 2);
-    rerender({ quote: draft(7), readiness: ['ready', 'ready'], ready: true });
+    rerender({ quote: draft(7), readiness: ['ready', 'ready'], enabled: true });
     await wait();
 
     expect(countCalls(calls, ESTIMATE)).toBe(2);
@@ -281,7 +327,7 @@ describe('useEstimatePreview', () => {
     expect(result.current.known).toBe(true);
     expect(result.current.pending).toBe(false);
 
-    rerender({ quote: draft(6), readiness: ['ready', 'ready'], ready: true });
+    rerender({ quote: draft(6), readiness: ['ready', 'ready'], enabled: true });
     expect(result.current.known).toBe(false);
     expect(result.current.pending).toBe(true);
     expect(result.current.result?.estimate.summary.total).toBe(10_000);
@@ -296,9 +342,9 @@ describe('useEstimatePreview', () => {
     const { result, rerender } = renderPreview();
     await wait();
 
-    rerender({ quote: draft(), readiness: ['ready', 'ready'], ready: false });
+    rerender({ quote: draft(), readiness: ['ready', 'ready'], enabled: false });
     expect(result.current.preview).toBeNull();
-    rerender({ quote: draft(), readiness: ['ready', 'ready'], ready: true });
+    rerender({ quote: draft(), readiness: ['ready', 'ready'], enabled: true });
 
     expect(result.current.preview?.notice).toBe(NOTICE);
     await wait();
@@ -309,33 +355,139 @@ describe('useEstimatePreview', () => {
     const calls = fakeBackend({ [ESTIMATE]: () => json(200, NO_REVIEW) });
     const { rerender } = renderPreview({ readiness: ['ready', 'checkFailed'] });
     await wait();
-    rerender({ quote: draft(), readiness: ['ready', 'ready'], ready: true });
+    rerender({ quote: draft(), readiness: ['ready', 'ready'], enabled: true });
     await wait();
     expect(countCalls(calls, ESTIMATE)).toBe(2);
   });
 
-  it('서버가 아직 분석 중이라고 하면 그 품목을 분석 중으로 두고, 잠시 뒤 다시 부른다', async () => {
+  it('분석 중인 품목은 빼고 계산한 결과를 받고, 그 품목을 분석 중으로 둔다. 분석이 끝나 준비 상태가 바뀌면 다시 부른다', async () => {
     const calls = fakeBackend({
-      [ESTIMATE]: () =>
-        calls.length === 1 ? notReady([2]) : json(200, priced(10_000)),
+      [ESTIMATE]: () => json(200, withItems(calls.length === 1 ? [2] : [])),
+    });
+    const { result, rerender } = renderPreview({
+      readiness: ['ready', 'analyzing'],
+    });
+    await wait();
+
+    expect(result.current.known).toBe(true);
+    expect(result.current.failed).toBe(false);
+    expect(result.current.result?.estimate.summary).toEqual(
+      expect.objectContaining({ total: 5000, partial: true }),
+    );
+    expect([...result.current.analyzingItemNos]).toEqual([2]);
+
+    // 화면도 분석 중으로 알고 있으면 서버에 다시 묻지 않고, 분석 상태가 바뀌기를 기다린다
+    await wait(NOT_READY_RETRY_MS * 4);
+    expect(countCalls(calls, ESTIMATE)).toBe(1);
+
+    rerender({ quote: draft(), readiness: ['ready', 'ready'], enabled: true });
+    await wait();
+    expect(countCalls(calls, ESTIMATE)).toBe(2);
+    expect(result.current.analyzingItemNos.size).toBe(0);
+    expect(result.current.result?.estimate.summary.partial).toBe(false);
+  });
+
+  it('화면은 분석이 끝났다고 보는데 서버가 분석 중이라고 하면 잠시 뒤 다시 묻고, 거듭되면 간격을 두 배씩 늘린다', async () => {
+    const calls = fakeBackend({
+      [ESTIMATE]: () => json(200, withItems(calls.length < 3 ? [2] : [])),
     });
     const { result } = renderPreview({ readiness: ['ready', 'checkFailed'] });
     await wait();
-
+    expect(countCalls(calls, ESTIMATE)).toBe(1);
     expect([...result.current.analyzingItemNos]).toEqual([2]);
+    // 받은 결과가 있어 다시 묻는 동안에도 계산하는 중으로 보이지 않는다
+    expect(result.current.known).toBe(true);
     expect(result.current.pending).toBe(false);
-    expect(result.current.failed).toBe(false);
 
+    // 첫 번째는 3초 뒤, 다시 부를 때도 잠시 기다린 뒤 부른다
     await wait(NOT_READY_RETRY_MS - 1);
     expect(countCalls(calls, ESTIMATE)).toBe(1);
-    // 다시 부를 때도 잠시 기다린 뒤 부른다
     await wait(1);
-    expect(result.current.analyzingItemNos.size).toBe(1);
+    await wait();
+    expect(countCalls(calls, ESTIMATE)).toBe(2);
+
+    // 두 번째는 6초 뒤
+    await wait(NOT_READY_RETRY_MS * 2 - 1);
+    expect(countCalls(calls, ESTIMATE)).toBe(2);
+    await wait(1);
+    await wait();
+    expect(countCalls(calls, ESTIMATE)).toBe(3);
+    expect(result.current.analyzingItemNos.size).toBe(0);
+
+    // 서버도 끝났으면 더 묻지 않는다
+    await wait(NOT_READY_RETRY_MAX_MS * 2);
+    expect(countCalls(calls, ESTIMATE)).toBe(3);
+  });
+
+  it('재질 · 수량이 빈 품목만 서버가 분석 중이라고 하면 다시 묻지 않는다(분석이 끝나도 금액이 없다)', async () => {
+    const calls = fakeBackend({ [ESTIMATE]: () => json(200, withItems([2])) });
+    const quote = draft();
+    quote.items[1].options.materialCode = null;
+    renderPreview({ quote, readiness: ['ready', 'needsMaterial'] });
+    await wait();
+    await wait(NOT_READY_RETRY_MS * 4);
+    expect(countCalls(calls, ESTIMATE)).toBe(1);
+  });
+
+  it('계산하는 동안 품목이 바뀌었다고 하면(409 QUOTE_NOT_READY) 계산하는 중으로 두고 잠시 뒤 다시 부른다', async () => {
+    const calls = fakeBackend({
+      [ESTIMATE]: () =>
+        calls.length === 1 ? itemsChanged() : json(200, withItems()),
+    });
+    const { result } = renderPreview();
     await wait();
 
+    expect(result.current.failed).toBe(false);
+    expect(result.current.pending).toBe(true);
+    expect(result.current.analyzingItemNos.size).toBe(0);
+
+    await wait(NOT_READY_RETRY_MS);
+    await wait();
     expect(countCalls(calls, ESTIMATE)).toBe(2);
     expect(result.current.known).toBe(true);
+    expect(result.current.pending).toBe(false);
+  });
+
+  it('서버에 다시 묻다가 실패해도(호출 한도 등) 간격을 늘려 이어서 묻는다', async () => {
+    const calls = fakeBackend({
+      [ESTIMATE]: () => {
+        if (calls.length === 2) return apiError(429, 'RATE_LIMITED');
+        return json(200, withItems(calls.length < 3 ? [2] : []));
+      },
+    });
+    const { result } = renderPreview({ readiness: ['ready', 'checkFailed'] });
+    await wait();
+    // 3초 뒤 다시 물었다가 실패한다. 받은 결과가 있어 실패로 보이지 않고 분석 중으로 둔다
+    await wait(NOT_READY_RETRY_MS);
+    await wait();
+    expect(countCalls(calls, ESTIMATE)).toBe(2);
+    expect(result.current.failed).toBe(false);
+    expect([...result.current.analyzingItemNos]).toEqual([2]);
+
+    // 6초 뒤 또 묻는다
+    await wait(NOT_READY_RETRY_MS * 2);
+    await wait();
+    expect(countCalls(calls, ESTIMATE)).toBe(3);
     expect(result.current.analyzingItemNos.size).toBe(0);
+  });
+
+  it('다시 부르기를 기다리는 사이 견적 받기가 판정을 받으면 같은 값을 또 부르지 않는다', async () => {
+    const calls = fakeBackend({
+      [ESTIMATE]: () =>
+        calls.length === 1 ? itemsChanged() : json(200, withItems()),
+    });
+    const { result } = renderPreview();
+    await wait();
+    expect(result.current.pending).toBe(true);
+
+    await act(async () => {
+      await result.current.check();
+    });
+    expect(countCalls(calls, ESTIMATE)).toBe(2);
+    expect(result.current.known).toBe(true);
+
+    await wait(NOT_READY_RETRY_MAX_MS);
+    expect(countCalls(calls, ESTIMATE)).toBe(2);
   });
 
   it('미리보기가 실패하면(호출 한도 등) 안내 없이 두고 판정을 받지 않은 것으로 둔다. retry로 다시 부른다', async () => {
@@ -370,7 +522,7 @@ describe('useEstimatePreview', () => {
     await wait();
     expect(result.current.failed).toBe(true);
 
-    rerender({ quote: draft(6), readiness: ['ready', 'ready'], ready: true });
+    rerender({ quote: draft(6), readiness: ['ready', 'ready'], enabled: true });
     expect(result.current.failed).toBe(false);
     expect(result.current.pending).toBe(true);
   });
@@ -440,7 +592,7 @@ describe('useEstimatePreview', () => {
     expect(result.current.known).toBe(false);
     expect(result.current.checkFailed).toBe(true);
 
-    rerender({ quote: draft(6), readiness: ['ready', 'ready'], ready: true });
+    rerender({ quote: draft(6), readiness: ['ready', 'ready'], enabled: true });
     expect(result.current.checkFailed).toBe(false);
   });
 
@@ -491,7 +643,7 @@ describe('useEstimatePreview', () => {
     await wait();
     expect(countCalls(calls, ESTIMATE)).toBe(1);
 
-    rerender({ quote: draft(6), readiness: ['ready', 'ready'], ready: true });
+    rerender({ quote: draft(6), readiness: ['ready', 'ready'], enabled: true });
     await act(async () => answer(json(200, REVIEW)));
     await wait();
 
@@ -510,9 +662,9 @@ describe('useEstimatePreview', () => {
     await wait();
     expect(result.current.failed).toBe(true);
 
-    rerender({ quote: draft(6), readiness: ['ready', 'ready'], ready: true });
+    rerender({ quote: draft(6), readiness: ['ready', 'ready'], enabled: true });
     await wait();
-    rerender({ quote: draft(), readiness: ['ready', 'ready'], ready: true });
+    rerender({ quote: draft(), readiness: ['ready', 'ready'], enabled: true });
 
     expect(result.current.failed).toBe(false);
     expect(result.current.pending).toBe(true);
@@ -529,28 +681,9 @@ describe('useEstimatePreview', () => {
     });
     expect(result.current.checkFailed).toBe(true);
 
-    rerender({ quote: draft(6), readiness: ['ready', 'ready'], ready: true });
-    rerender({ quote: draft(), readiness: ['ready', 'ready'], ready: true });
+    rerender({ quote: draft(6), readiness: ['ready', 'ready'], enabled: true });
+    rerender({ quote: draft(), readiness: ['ready', 'ready'], enabled: true });
     expect(result.current.checkFailed).toBe(false);
-  });
-
-  it('서버가 거듭 분석 중이라고 하면 다시 부르는 간격을 두 배씩 늘린다', async () => {
-    const calls = fakeBackend({ [ESTIMATE]: () => notReady([2]) });
-    renderPreview({ readiness: ['ready', 'checkFailed'] });
-    await wait();
-    expect(countCalls(calls, ESTIMATE)).toBe(1);
-
-    // 첫 번째는 3초 뒤
-    await wait(NOT_READY_RETRY_MS);
-    await wait();
-    expect(countCalls(calls, ESTIMATE)).toBe(2);
-
-    // 두 번째는 6초 뒤
-    await wait(NOT_READY_RETRY_MS * 2 - 1);
-    expect(countCalls(calls, ESTIMATE)).toBe(2);
-    await wait(1);
-    await wait();
-    expect(countCalls(calls, ESTIMATE)).toBe(3);
   });
 
   it('견적 받기로 요청하는 중이면 잠시 뒤 부르기는 새로 부르지 않고 그 응답을 같이 쓴다', async () => {

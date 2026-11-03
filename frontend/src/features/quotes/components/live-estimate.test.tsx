@@ -139,10 +139,12 @@ describe('EstimateTotal', () => {
     expect(screen.getByText('부가세 포함 · 예상 납기 11월 6일')).toBeTruthy();
   });
 
-  it('금액 미정 품목이 있으면 빼고 더한 합계라고 알리고 납기는 보이지 않는다', () => {
+  it('금액 미정 품목이 있으면 지금까지 더한 금액이라고 알리고 납기는 보이지 않는다', () => {
     renderTotal({ ...total({ partial: true }), undecided: 1 });
-    expect(screen.getByText('예상 금액 · 미정 1개 빼고')).toBeTruthy();
-    expect(screen.getByText('부가세 포함')).toBeTruthy();
+    expect(screen.getByText('지금까지 예상 금액')).toBeTruthy();
+    expect(
+      screen.getByText('부가세 포함 · 파일 1개는 나중에 더해요'),
+    ).toBeTruthy();
     expect(screen.queryByText(/예상 납기/)).toBeNull();
   });
 

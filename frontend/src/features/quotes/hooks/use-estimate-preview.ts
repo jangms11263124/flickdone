@@ -8,13 +8,14 @@ import {
   type EstimateRequest,
   type QuoteEstimate,
 } from '../api/quotes-api';
-import type { ItemReadiness } from '../utils/item-readiness';
-import { itemSignature } from '../utils/live-estimate';
+import { canFinalize, type ItemReadiness } from '../utils/item-readiness';
+import { isServerAnalyzing, itemSignature } from '../utils/live-estimate';
 
 /** 마지막으로 바꾼 뒤 미리보기를 부르기까지 기다리는 시간. 연달아 고치는 동안은 부르지 않는다 (미리보기 호출 한도, docs/api.md 0장) */
 export const ESTIMATE_DELAY_MS = 500;
 /**
- * 서버가 아직 분석 중이라고 하면(409 QUOTE_NOT_READY) 다시 부르기까지. 처음은 분석 상태를 다시 보는 간격과 같고(docs/api.md 1장),
+ * 서버가 아직 다 계산하지 못했을 때 다시 부르기까지: 화면은 분석이 끝났다고 보는데 서버는 분석 중이라고 하거나,
+ * 계산하는 동안 품목이 바뀌었을 때(409 QUOTE_NOT_READY). 처음은 분석 상태를 다시 보는 간격과 같고(docs/api.md 1장),
  * 거듭되면 두 배씩 늘려 NOT_READY_RETRY_MAX_MS에서 멈춘다. 조건을 바꾸며 쓰는 미리보기 호출 한도를 다 쓰지 않게
  */
 export const NOT_READY_RETRY_MS = 3000;
@@ -38,6 +39,8 @@ export type EstimateResult = {
   /** 품목 번호 → 계산한 조건(itemSignature). 조건이 그대로인 품목은 다른 값이 바뀌어도 금액이 같다 */
   signatures: ReadonlyMap<number, string>;
   review: ReviewPreview | null;
+  /** 서버가 아직 분석 중이라 계산하지 않은 품목 (analysis.status QUEUED · RUNNING, price=null) */
+  analyzingItemNos: ReadonlySet<number>;
 };
 
 export type ReviewPreviewState = {
@@ -59,9 +62,9 @@ export type EstimatePreviewState = ReviewPreviewState & {
   result: EstimateResult | null;
   /** 지금 값을 계산하려고 기다리거나 요청하는 중 */
   pending: boolean;
-  /** 지금 값을 계산하지 못했다 (분석 중 말고). retry로 다시 부른다 */
+  /** 지금 값을 계산하지 못했다. retry로 다시 부른다 */
   failed: boolean;
-  /** 서버가 아직 분석 중이라고 한 품목 (409 QUOTE_NOT_READY). 잠시 뒤 저절로 다시 부른다 */
+  /** 지금 값의 결과에서 서버가 아직 분석 중이라 계산하지 않은 품목 */
   analyzingItemNos: ReadonlySet<number>;
   retry: () => void;
 };
@@ -82,7 +85,7 @@ function previewKey(quote: DraftQuote, readiness: readonly ItemReadiness[]) {
 /**
  * 화면에 보이는 조건 그대로 계산한다. 저장을 기다리지 않아도 견적 받기 판정과 같다:
  * 견적 받기는 저장이 끝나야 누를 수 있고, 저장이 실패하면 화면이 서버 값으로 돌아가 다시 부른다.
- * 재질 · 수량이 빈 품목은 보낼 수 없어 빼고, 서버가 저장된 값으로 계산한다(모두 준비됐으면 없다).
+ * 재질 · 수량이 빈 품목은 보낼 수 없어 빼고, 서버는 저장된 값으로 보고 그 품목만 price=null로 둔다(docs/api.md 5장 estimate).
  * 적층 두께는 null(기본 두께)도 그대로 보낸다. 서버는 저장된 두께를 이어받지 않고 기본 두께로 계산한다(docs/api.md 5장 estimate).
  * 그래서 고정밀을 끄고 저장이 늦어도 화면 값으로 계산된다
  */
@@ -125,52 +128,88 @@ async function requestEstimate(
           itemNos: new Set(estimate.reviewItemNos),
         }
       : null,
+    analyzingItemNos: new Set(
+      estimate.items.filter(isServerAnalyzing).map((item) => item.itemNo),
+    ),
   };
-}
-
-/** 분석 중이라 계산하지 못한 품목 (409 QUOTE_NOT_READY의 details.itemNos). 그 밖의 실패면 null */
-function analyzingItems(error: unknown): number[] | null {
-  if (!isApiError(error, 'QUOTE_NOT_READY')) return null;
-  const { itemNos } = error.details;
-  const numbers = Array.isArray(itemNos)
-    ? itemNos.filter((n): n is number => typeof n === 'number')
-    : [];
-  return numbers.length > 0 ? numbers : null;
 }
 
 const NONE: ReadonlySet<number> = new Set();
 
+type Recheck = { key: string; tries: number };
+
+/** 같은 값으로 거듭 다시 부르면 횟수를 올리고(간격이 늘어난다), 값이 바뀌었으면 처음부터 */
+const recheckAgain =
+  (key: string) =>
+  (previous: Recheck | null): Recheck => ({
+    key,
+    tries: previous?.key === key ? previous.tries + 1 : 0,
+  });
+
+/**
+ * 받은 결과에 맞춰 다시 부르기를 정한다: stale이면 이어서 묻고, 아니면 그친다.
+ * 그사이 값이 바뀌어 다른 값을 다시 부르는 중이면 건드리지 않는다
+ */
+const recheckFor =
+  (key: string, stale: boolean) =>
+  (previous: Recheck | null): Recheck | null => {
+    if (previous && previous.key !== key) return previous;
+    return stale ? recheckAgain(key)(previous) : null;
+  };
+
+/**
+ * 서버는 분석 중이라는데 화면은 끝났다고 보는 품목이 있다(분석 상태 확인 실패 등). 화면의 분석 상태가 바뀌기를 기다리면 멈추므로 서버에 다시 묻는다.
+ * 재질 · 수량이 빈 품목은 분석이 끝나도 금액이 없어 다시 묻지 않는다. readiness는 quote.items 순서다
+ */
+function waitsOnServer(
+  quote: DraftQuote,
+  readiness: readonly ItemReadiness[],
+  result: EstimateResult,
+) {
+  return quote.items.some((item, index) => {
+    const state = readiness[index];
+    return (
+      result.analyzingItemNos.has(item.itemNo) &&
+      state !== undefined &&
+      canFinalize(state)
+    );
+  });
+}
+
 /**
  * 02 제작 조건의 가격 미리보기(estimate). 응답 하나로 예상 금액(F2-06)과 운영자 확인 미리 안내(F2-09)를 함께 쓴다.
- * ready(모든 파일이 준비됨)면 화면 조건으로 잠시 뒤 부르고, 견적 받기와 같은 검토 조건으로 판정을 받는다(docs/api.md 5장).
+ * enabled면 화면 조건으로 잠시 뒤 부르고, 견적 받기와 같은 검토 조건으로 판정을 받는다(docs/api.md 5장).
+ * 서버는 분석 중이거나 재질 · 수량이 빈 품목을 price=null로 두고 준비된 품목만 계산한다(partial).
+ * 분석 중인 품목은 화면이 분석 상태를 다시 보다가 끝나면 readiness가 바뀌어 다시 부른다.
  * 값이 바뀌면 검토 안내는 바로 감추고, 금액은 다시 계산하는 동안 앞 결과를 그대로 둔다.
  * 판정 실패는 known에 남기지 않아, 견적 받기를 누를 때 check가 다시 부른다
  */
 export function useEstimatePreview(
   quote: DraftQuote | null,
+  /** 품목 순서대로의 준비 상태. 바뀌면(분석이 끝남 등) 다시 부른다 */
   readiness: readonly ItemReadiness[],
-  ready: boolean,
+  /** 미리보기를 부를 수 있음 (계산할 수 있는 파일이 있고 바꿔야 할 파일이 없음) */
+  enabled: boolean,
 ): EstimatePreviewState {
-  const key = quote && ready ? previewKey(quote, readiness) : null;
+  const key = quote && enabled ? previewKey(quote, readiness) : null;
   const [last, setLast] = useState<(EstimateResult & { key: string }) | null>(
     null,
   );
-  // 지금 값을 계산하지 못한 까닭. analyzing이 있으면 분석 중이고, tries는 그 값으로 거듭 분석 중이라고 들은 횟수
-  const [failure, setFailure] = useState<{
-    key: string;
-    analyzing: number[] | null;
-    tries: number;
-  } | null>(null);
+  // 지금 값을 계산하지 못한 값
+  const [failedKey, setFailedKey] = useState<string | null>(null);
+  // 서버가 아직 다 계산하지 못해 잠시 뒤 다시 부를 값. tries는 그 값으로 거듭 다시 부른 횟수
+  const [recheck, setRecheck] = useState<Recheck | null>(null);
   // check가 판정을 받지 못한 값
   const [checkFailedKey, setCheckFailedKey] = useState<string | null>(null);
   // 값이 바뀌면 앞 값의 실패 표시를 지운다. 같은 값으로 돌아와도 다시 부르는 동안은 계산하는 중으로 보이고, 견적 받기는 다시 판정한다
   const [seenKey, setSeenKey] = useState(key);
   if (seenKey !== key) {
     setSeenKey(key);
-    setFailure(null);
+    setFailedKey(null);
+    setRecheck(null);
     setCheckFailedKey(null);
   }
-  // 다시 부르기(다시 계산하기 · 분석 중 다시 확인)마다 올린다
+  // 다시 부르기(다시 계산하기 · 서버에 다시 확인)마다 올린다
   const [attempt, setAttempt] = useState(0);
   // 결과를 받은 값. 화면이 숨었다 다시 보여 effect가 다시 돌아도(Next Activity) 같은 값이면 다시 부르지 않는다
   const settledKey = useRef<string | null>(null);
@@ -201,6 +240,11 @@ export function useEstimatePreview(
     quote ? share(requestKey, quote, signal) : null,
   );
 
+  // 결과를 받은 때의 화면 값으로 판단한다. 값이 바뀌었으면 요청을 끊어 결과를 버리므로 key와 어긋나지 않는다
+  const isStale = useEffectEvent((result: EstimateResult) =>
+    quote ? waitsOnServer(quote, readiness, result) : false,
+  );
+
   useEffect(() => {
     if (!key || settledKey.current === key) return;
     const controller = new AbortController();
@@ -213,18 +257,20 @@ export function useEstimatePreview(
           if (controller.signal.aborted) return;
           settledKey.current = key;
           setLast({ key, ...result });
+          setRecheck(recheckFor(key, isStale(result)));
         },
         (error: unknown) => {
           if (controller.signal.aborted) return;
-          const analyzing = analyzingItems(error);
-          setFailure((previous) => ({
-            key,
-            analyzing,
-            tries:
-              analyzing && previous?.key === key && previous.analyzing
-                ? previous.tries + 1
-                : 0,
-          }));
+          // 계산하는 동안 품목이 바뀌었다(docs/api.md 5장 estimate). 계산하는 중으로 두고 다시 부른다
+          if (isApiError(error, 'QUOTE_NOT_READY')) {
+            setRecheck(recheckAgain(key));
+            return;
+          }
+          setFailedKey(key);
+          // 다시 묻던 중이면 실패해도 이어서 묻는다. 멈추면 받은 결과의 '분석 중'이 그대로 남는다
+          setRecheck((previous) =>
+            previous?.key === key ? recheckAgain(key)(previous) : previous,
+          );
         },
       );
     }, ESTIMATE_DELAY_MS);
@@ -234,19 +280,21 @@ export function useEstimatePreview(
     };
   }, [key, attempt]);
 
-  // 서버가 아직 분석 중이라고 하면 잠시 뒤 다시 부른다. 화면은 분석이 끝났다고 보는데 서버는 아닐 때(분석 상태 확인 실패 등)도 멈추지 않게
+  // 서버가 아직 다 계산하지 못했으면 잠시 뒤 다시 부른다. 받은 결과가 있어도 다시 부르게 받은 표시를 지운다
   useEffect(() => {
-    if (!failure?.analyzing || failure.key !== key) return;
+    if (!recheck || recheck.key !== key) return;
     const timer = setTimeout(
-      () => setAttempt((count) => count + 1),
-      Math.min(NOT_READY_RETRY_MS * 2 ** failure.tries, NOT_READY_RETRY_MAX_MS),
+      () => {
+        settledKey.current = null;
+        setAttempt((count) => count + 1);
+      },
+      Math.min(NOT_READY_RETRY_MS * 2 ** recheck.tries, NOT_READY_RETRY_MAX_MS),
     );
     return () => clearTimeout(timer);
-  }, [failure, key]);
+  }, [recheck, key]);
 
   const current = key !== null && last?.key === key ? last : null;
-  const currentFailure =
-    current === null && failure?.key === key ? failure : null;
+  const failed = current === null && key !== null && failedKey === key;
 
   const check = async (): Promise<
     ReviewPreview | null | typeof CHECK_FAILED
@@ -271,6 +319,8 @@ export function useEstimatePreview(
       ]);
       settledKey.current = key;
       setLast({ key, ...result });
+      // 잠시 뒤 부르기와 같이 다시 물을지 정한다. 앞서 예약한 다시 부르기가 받은 값을 또 부르지 않게
+      setRecheck(recheckFor(key, waitsOnServer(quote, readiness, result)));
       return result.review;
     } catch {
       setCheckFailedKey(key);
@@ -286,13 +336,11 @@ export function useEstimatePreview(
     checkFailed: current === null && key !== null && checkFailedKey === key,
     check,
     result: last,
-    pending: key !== null && current === null && currentFailure === null,
-    failed: currentFailure !== null && currentFailure.analyzing === null,
-    analyzingItemNos: currentFailure?.analyzing
-      ? new Set(currentFailure.analyzing)
-      : NONE,
+    pending: key !== null && current === null && !failed,
+    failed,
+    analyzingItemNos: current?.analyzingItemNos ?? NONE,
     retry: () => {
-      setFailure(null);
+      setFailedKey(null);
       setAttempt((count) => count + 1);
     },
   };
