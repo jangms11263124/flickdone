@@ -7,6 +7,7 @@ import { validateEnv } from './config/env';
 import { DrizzleModule } from './db/drizzle.module';
 import { FilesModule } from './files/files.module';
 import { HealthModule } from './health/health.module';
+import { ModelJobsModule } from './model-jobs/model-jobs.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { OrdersModule } from './orders/orders.module';
 import { PolicyModule } from './policy/policy.module';
@@ -34,6 +35,7 @@ import { QuotesModule } from './quotes/quotes.module';
     UsersModule,
     AiIntakeModule,
     QuotesModule,
+    ModelJobsModule,
   ],
 })
 export class AppModule {}

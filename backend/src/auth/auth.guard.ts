@@ -28,7 +28,10 @@ export type AuthUser = {
   tokenVersion: number;
 };
 export type ServiceScope =
-  'PRODUCTION_READ' | 'PRODUCTION_EVENT_WRITE' | 'SHIPMENT_WRITE';
+  | 'PRODUCTION_READ'
+  | 'PRODUCTION_EVENT_WRITE'
+  | 'SHIPMENT_WRITE'
+  | 'GPU_WORKER';
 export type ServiceClient = {
   id: string;
   publicId: string;

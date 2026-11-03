@@ -1,0 +1,1 @@
+ALTER TYPE "public"."service_scope" ADD VALUE 'GPU_WORKER';

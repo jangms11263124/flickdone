@@ -10,9 +10,13 @@ import { Client } from 'pg';
 import { filter, map, ReplaySubject, Subject, type Observable } from 'rxjs';
 import type { Env } from '../config/env';
 
-/** 분석 완료(작업 ID)·견적 변경(견적 번호) 신호 (docs/erd.md 3.13·7.5) */
-export type PgChannel = 'analysis_events' | 'quote_events';
-const CHANNELS: readonly PgChannel[] = ['analysis_events', 'quote_events'];
+/** 분석 완료(작업 ID)·견적 변경(견적 번호)·자연어 3D 작업 변경(작업 공개 ID) 신호 (docs/erd.md 3.13·7.5·10장) */
+export type PgChannel = 'analysis_events' | 'quote_events' | 'model_job_events';
+const CHANNELS: readonly PgChannel[] = [
+  'analysis_events',
+  'quote_events',
+  'model_job_events',
+];
 const RETRY_MS = 5_000;
 const PING_MS = 30_000;
 const PING_TIMEOUT_MS = 10_000;
