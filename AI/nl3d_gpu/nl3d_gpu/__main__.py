@@ -5,7 +5,8 @@
 Loads the three models and the BiRefNet sidecar once (about 2.5 minutes), then runs the jobs in
 order into DIR/<jobId>/ and writes DIR/<jobId>/job.json. A job file is
 {"jobId", "kind": GENERATE|SHAPE_EDIT, "promptEn", "seed", "sourcePath"?, "sourceUnit"?}.
-Paths come from NL3D_GPU_* (settings.GpuPaths); the backends of settings.RUNTIME_ENV are set
+CUDA_VISIBLE_DEVICES must name the GPU to use (the server is shared). Paths come from
+NL3D_GPU_* (settings.GpuPaths); the backends of settings.RUNTIME_ENV are set
 unless the environment already has them. Exit code 75 after a CUDA error: start the
 process again, as a service manager would; jobs that already have job.json are skipped.
 """
@@ -23,7 +24,7 @@ from .host import ModelHost, gpu_state
 from .loaders import server_loaders
 from .pipeline import GpuJob, WorkerParts, run_job
 from .render import BlenderRenderer
-from .settings import RUNTIME_ENV, GpuPaths
+from .settings import RUNTIME_ENV, GpuPaths, chosen_gpus
 
 RESTART_EXIT_CODE = 75
 
@@ -54,6 +55,7 @@ def main(argv=None):
     if not pending:
         print("남은 작업 없음", flush=True)
         return 0
+    gpus = chosen_gpus()  # the sidecar and Blender inherit it
     for key, value in RUNTIME_ENV.items():  # before any torch import
         os.environ.setdefault(key, value)
     paths = GpuPaths.from_env().check()
@@ -67,6 +69,7 @@ def main(argv=None):
         host = ModelHost(server_loaders(paths))
         startup = {
             "seconds": round(time.perf_counter() - clock, 2),
+            "cudaVisibleDevices": gpus,
             "cutout": cutout.ready,
             **host.loads,
             "gpu": gpu_state(),

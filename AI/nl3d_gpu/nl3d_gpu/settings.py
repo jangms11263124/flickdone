@@ -55,6 +55,24 @@ class MissingPaths(RuntimeError):
     pass
 
 
+class GpuNotChosen(RuntimeError):
+    pass
+
+
+def chosen_gpus(env=None):
+    """The worker shares the L40S server, so it only runs on the GPUs CUDA_VISIBLE_DEVICES names.
+
+    Without it torch and Blender see every GPU, including the ones other people's notebooks use.
+    """
+    env = os.environ if env is None else env
+    value = env.get("CUDA_VISIBLE_DEVICES", "").strip()
+    if not value:
+        raise GpuNotChosen(
+            "CUDA_VISIBLE_DEVICES를 정해 주세요(예: 1). 정하지 않으면 다른 사람이 쓰는 GPU까지 보입니다."
+        )
+    return value
+
+
 @dataclass(frozen=True)
 class GpuPaths:
     """Where the models and tools are on this server. Each field is read from NL3D_GPU_<NAME>."""

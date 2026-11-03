@@ -6,7 +6,13 @@ import unittest
 
 import _paths  # noqa: F401
 from nl3d_gpu.failures import GPU_FAILURE_CODES, GpuFailure, classify
-from nl3d_gpu.settings import GpuPaths, GpuSettings, MissingPaths
+from nl3d_gpu.settings import (
+    GpuNotChosen,
+    GpuPaths,
+    GpuSettings,
+    MissingPaths,
+    chosen_gpus,
+)
 
 NAMES = (
     "FLUX_DIR",
@@ -38,6 +44,12 @@ class SettingsTests(unittest.TestCase):
             GpuPaths.from_env({"NL3D_GPU_BLENDER": "/opt/blender"})
         for name in NAMES[:-1]:
             self.assertIn("NL3D_GPU_" + name, str(caught.exception))
+
+    def test_the_gpu_must_be_chosen(self):
+        self.assertEqual(chosen_gpus({"CUDA_VISIBLE_DEVICES": "1"}), "1")
+        for env in ({}, {"CUDA_VISIBLE_DEVICES": " "}):
+            with self.assertRaises(GpuNotChosen):
+                chosen_gpus(env)
 
     def test_bundle_26_settings(self):
         settings = GpuSettings()

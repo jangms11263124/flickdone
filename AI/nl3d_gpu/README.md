@@ -55,6 +55,7 @@ export CUDA_VISIBLE_DEVICES=1
 python -m nl3d_gpu --job g1.json --job e1.json --out out
 ```
 
+- `CUDA_VISIBLE_DEVICES`로 쓸 GPU를 꼭 정한다(SSAFY 서버는 1번). 정하지 않으면 실행하지 않는다. 공유 서버라 다른 사람의 GPU를 건드리지 않기 위해서다. Jupyter에서는 첫 셀에서 `os.environ['CUDA_VISIBLE_DEVICES'] = '1'`을 먼저 실행한다.
 - 작업 파일: `{"jobId": "g1", "kind": "GENERATE", "promptEn": "A cute baby dragon figurine sitting.", "seed": 42}`. 형태 편집은 `"sourcePath"`(mm STL·OBJ)와 필요하면 `"sourceUnit": "INCH"`를 더한다.
 - 모델 셋과 사이드카를 한 번 불러오고(약 2.5분) 작업을 차례로 실행한다. 결과는 `out/<jobId>/`의 `concept.png`·`baked.glb`·`job.json`이다.
 - CUDA 오류가 나면 종료 코드 75로 끝난다. 다시 실행하면 `job.json`이 있는 작업은 건너뛴다.
