@@ -1220,13 +1220,12 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 - 필수 후공정이 활성인지 (필수 후공정은 비활성화 불가)
 - 활성 재질·활성 장비가 각각 1개 이상인지
 - `PRICING.default_machine_code`가 활성 장비이고, 그 장비의 `defaultLayerHeightMm`이 `layerHeightsMm`에 있는지
-- `REVIEW.ai_clarification_max_rounds`가 1~10인지 (자연어 견적 해석이 읽는 범위. 다른 항목만 고쳐도 저장된 값이 범위 밖이면 400)
 
 **비활성화의 영향**: 재질·후공정을 비활성화해도 이미 확정된 견적은 유효기간 동안 구매할 수 있다. 새 미리보기·견적 받기·옵션 변경에서는 고를 수 없다 (`400 VALIDATION_FAILED`).
 
 ### `PATCH /admin/settings/{key}` — 설정 수정
 
-본문 `{ baseVersion, changeNote?, value }`. `value`는 그 키의 값 **전체**로 교체한다(부분 병합 없음). `key`: `PRICING` `RAG` `DFM` `REVIEW` `CALENDAR` `ORDER`. 키별 항목은 [ERD 설계서](./erd.md) 8 마스터·정책. `REVIEW`(검토 조건 설정)는 P1, 나머지는 P0.
+본문 `{ baseVersion, changeNote?, value }`. `value`는 그 키의 값 **전체**로 교체한다(부분 병합 없음). `REVIEW.ai_clarification_max_rounds`는 자연어 견적 해석이 읽는 1~10만 저장된다(범위 밖은 형식 오류 `400`, `PATCH /admin/policy`의 `settings`도 같음. 조회는 옛 버전 값도 그대로 보여 준다). `key`: `PRICING` `RAG` `DFM` `REVIEW` `CALENDAR` `ORDER`. 키별 항목은 [ERD 설계서](./erd.md) 8 마스터·정책. `REVIEW`(검토 조건 설정)는 P1, 나머지는 P0.
 
 ### 통계 — `/admin/stats/summary`, `/admin/stats/timeseries` (P1)
 

@@ -212,6 +212,15 @@ describeIfDb('정책 관리 API (e2e)', () => {
       value: { ...settings.REVIEW, ai_clarification_max_rounds: 0 },
     }).expect(400);
     expect((res.body as ErrorBody).error.details.fields).toEqual([
+      expect.objectContaining({ path: 'value.ai_clarification_max_rounds' }),
+    ]);
+    const whole = await patch('policy', {
+      baseVersion: version,
+      settings: {
+        REVIEW: { ...settings.REVIEW, ai_clarification_max_rounds: 11 },
+      },
+    }).expect(400);
+    expect((whole.body as ErrorBody).error.details.fields).toEqual([
       expect.objectContaining({
         path: 'settings.REVIEW.ai_clarification_max_rounds',
       }),

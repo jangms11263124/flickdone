@@ -2015,7 +2015,6 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 - 활성 재질과 활성 장비가 각각 1개 이상이다
 - `PRICING.default_machine_code`가 활성 장비이다
 - 그 장비의 `default_layer_height_mm`이 `layer_heights_mm`에 있다
-- `REVIEW.ai_clarification_max_rounds`가 1~10이다 (AI 해석이 읽는 범위. 옛 스냅샷도 읽어야 해서 형식 검사가 아니라 저장 검증으로 둔다)
 
 ### 8.3 정책 설정 키 (`policy_settings`)
 
@@ -2042,7 +2041,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
   - 검토 조건 임계값
     - `quote_total_krw_gte` 3,000,000. 견적서 합계 기준. 더미의 `order_amount_krw_gte`에서 가져옴
     - `item_quantity_gte` 100
-    - `ai_clarification_max_rounds` 2 (1~10)
+    - `ai_clarification_max_rounds` 2. 저장 요청·시드는 1~10만 받는다(AI 해석이 읽는 범위). 옛 스냅샷을 읽을 때는 검사하지 않는다
     - 더미의 `lead_time_business_days_lt`는 쓰지 않는다. 납기 검토는 희망 납기 < 예상 납기(품목 최대)로 판정
   - 레진 탱크 용량 `resin_tank_mm3` 5,000,000
   - 주의·금지 키워드 `keywords`·`prohibited_keywords`
