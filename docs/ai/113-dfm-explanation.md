@@ -56,7 +56,7 @@ BE: 확정 DFM 결과와 기본 문구를 저장하고 견적을 먼저 끝낸�
 
 - 6개 규칙(BUILD_VOLUME·MESH_ERROR·MIN_WALL·MIN_FEATURE·OVERHANG·ENCLOSED_CAVITY), 규칙 중복 없음
 - 규칙과 단위(MM·RATIO·BOOLEAN·없음)가 맞아야 한다. 수치 규칙의 WARN·FAIL에는 측정값·기준값이 있어야 하고 판정과 수치가 모순되면 안 된다
-- 지금 DFM 판정(`evaluate-dfm.ts`, 벽 국소 측정·미세 피처 반영)은 수치 규칙의 WARN·FAIL에 항상 두 값을 준다. 미세 피처 부재 확인 PASS(측정값 없음)는 허용한다
+- 지금 DFM 판정(`evaluate-dfm.ts`, 벽 국소 측정·미세 피처 반영)은 수치 규칙의 WARN·FAIL에 항상 두 값을 준다. 예외는 미세 피처뿐이다: 부재 확인 PASS와 못 잰(`NOT_RUN`) WARN은 측정값 없이 기준값만 있다(S15P31D110-243, 결정 DFM-10)
 - `explanationFactsFromChecks`는 `rawMeasured`(Decimal 원문)를 우선한다. 기준값은 지금 `DfmCheck`가 number라 그 정밀도까지만 보존된다
 - 입력 오류는 `start()`가 던진다. BE는 설명 작업 실패로 기록하고 기본 문구·견적은 그대로 둔다
 - Qwen에는 무작위 요청 ID·스냅샷 해시·규칙 사실·허용 권고만 보낸다. 고객 글·파일명·기본 문구·실제 견적 식별자는 보내지 않는다

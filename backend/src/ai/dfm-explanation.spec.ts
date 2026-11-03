@@ -4,6 +4,7 @@ import {
   checkMinWall,
   checkOverhang,
   checkResult,
+  checkUnmeasuredFeature,
   checkVerifiedFeatureAbsence,
 } from '../dfm/dfm-rules';
 import Decimal from 'decimal.js';
@@ -233,6 +234,22 @@ describe('113 DFM explanation core', () => {
     expect(done.checks[0]?.measured).toBeNull();
     expect(done.checks[0]?.explanationSource).toBe('DEFAULT');
     expect(provider.complete).not.toHaveBeenCalled();
+  });
+
+  it('explains an unmeasured MIN_FEATURE WARN without inventing a measurement (S15P31D110-243)', async () => {
+    const input = exampleInput();
+    input.checks = explanationFactsFromChecks([
+      checkUnmeasuredFeature(new Decimal('0.3')),
+    ]);
+    const done = await new DfmExplanationService(fakeProvider()).start(input)
+      .completion;
+    expect(done.outcome).toBe('AI');
+    expect(done.checks[0]).toMatchObject({
+      ruleCode: 'MIN_FEATURE',
+      verdict: 'WARN',
+      measured: null,
+      threshold: '0.3',
+    });
   });
 
   it('does not share mutable input or initial output with the pending model job', async () => {
