@@ -1,0 +1,223 @@
+{
+  "_note": "Pinned models of the nl3d GPU stage (S15P31D110-172), from experiment bundles 20-26. Weights are not in Git; each server downloads these revisions and the worker checks BiRefNet_HR files at start.",
+  "flux_klein": {
+    "role": "GENERATING_IMAGE·EDITING_IMAGE",
+    "repo_id": "black-forest-labs/FLUX.2-klein-4B",
+    "revision": "e7b7dc27f91deacad38e78976d1f2b499d76a294",
+    "declared_license": "Apache-2.0",
+    "files": {
+      "LICENSE.md": {
+        "bytes": 9584
+      },
+      "README.md": {
+        "bytes": 9991
+      },
+      "model_index.json": {
+        "bytes": 446
+      },
+      "scheduler/scheduler_config.json": {
+        "bytes": 486
+      },
+      "text_encoder/config.json": {
+        "bytes": 1536
+      },
+      "text_encoder/generation_config.json": {
+        "bytes": 214
+      },
+      "text_encoder/model-00001-of-00002.safetensors": {
+        "bytes": 4967215360,
+        "sha256": "8c0506e7f4936fa7e26183a4fd8da4e2bdbc5990ba64ae441f965d51228f36ea"
+      },
+      "text_encoder/model-00002-of-00002.safetensors": {
+        "bytes": 3077766632,
+        "sha256": "82f2bd839378541b0557bfabaf37c7d3d637071fdcb73302dedd7cf61162ce07"
+      },
+      "text_encoder/model.safetensors.index.json": {
+        "bytes": 32855
+      },
+      "tokenizer/added_tokens.json": {
+        "bytes": 707
+      },
+      "tokenizer/chat_template.jinja": {
+        "bytes": 4168
+      },
+      "tokenizer/merges.txt": {
+        "bytes": 1671853
+      },
+      "tokenizer/special_tokens_map.json": {
+        "bytes": 613
+      },
+      "tokenizer/tokenizer.json": {
+        "bytes": 11422654,
+        "sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"
+      },
+      "tokenizer/tokenizer_config.json": {
+        "bytes": 5404
+      },
+      "tokenizer/vocab.json": {
+        "bytes": 2776833
+      },
+      "transformer/config.json": {
+        "bytes": 541
+      },
+      "transformer/diffusion_pytorch_model.safetensors": {
+        "bytes": 7751109744,
+        "sha256": "9f29f9edcfdae452a653ffb51a534ca4decd389952c225724ff3b94042612a6e"
+      },
+      "vae/config.json": {
+        "bytes": 821
+      },
+      "vae/diffusion_pytorch_model.safetensors": {
+        "bytes": 168120878,
+        "sha256": "ca70d2202afe6415bdbcb8793ba8cd99fd159cfe6192381504d6c4d3036e0f04"
+      }
+    }
+  },
+  "birefnet_hr": {
+    "role": "REMOVING_BACKGROUND (sidecar)",
+    "repo_id": "ZhengPeng7/BiRefNet_HR",
+    "revision": "a7a562f6fd16021180f2f4348f4de003a2d3d1e1",
+    "declared_license": "MIT",
+    "files": {
+      "BiRefNet_config.py": {
+        "bytes": 298,
+        "sha256": "e7b8c2a74f6cea6a59553d517f71d47f2c1d90e670a13416af17c25fe2f3dc52"
+      },
+      "birefnet.py": {
+        "bytes": 92134,
+        "sha256": "2a45b4e0ece72d7c4212bca1a988e7d7e52bfe9f98ec59c58b8809c8a8b7a831"
+      },
+      "config.json": {
+        "bytes": 408,
+        "sha256": "9afedeafb3250180fb7f74a7c7b179e192b20927feedcb10761f26568a86ce4a"
+      },
+      "model.safetensors": {
+        "bytes": 444473596,
+        "sha256": "9d678bafec0b0019fbb073b7fd02f05ede25dc4b15254f23b2fb0be333200c0d"
+      }
+    }
+  },
+  "alchemy_base": {
+    "role": "EDITING_3D",
+    "repo_id": "libadi/Alchemy3D",
+    "revision": "65a1a0af68cf31343dcf3bf9495fe62c0e169a3c",
+    "declared_license": "Apache-2.0",
+    "files": {
+      "README.md": {
+        "bytes": 6408,
+        "sha256": "278058818367f7b457b45a4eaa5bbae423f43bc1a05113afd59ba4bc7426d7e7"
+      },
+      "pipeline.json": {
+        "bytes": 4366,
+        "sha256": "0a14c41f9ac93a77869e53c98f5ccd3778f34f75b0b5fec51908c89199b54b4c"
+      },
+      "ckpts/sparse_structure_denoiser.json": {
+        "bytes": 439
+      },
+      "ckpts/sparse_structure_denoiser.safetensors": {
+        "bytes": 5170883736,
+        "sha256": "efd00650086b83bdcc79163d1c330d1d447840955cc9b985aa2539cbdbe454ff"
+      },
+      "ckpts/shape_slat_denoiser.json": {
+        "bytes": 437
+      },
+      "ckpts/shape_slat_denoiser.safetensors": {
+        "bytes": 5169081512,
+        "sha256": "d30b586c3549bfcf2b98aff17bc67a35458a8db5ece381621f0c69117ad3e5ea"
+      },
+      "ckpts/tex_slat_denoiser.json": {
+        "bytes": 437
+      },
+      "ckpts/tex_slat_denoiser.safetensors": {
+        "bytes": 5169278120,
+        "sha256": "4a4e148dca063065e68eb416dfbd8d31bf69ea82b9fc6c15886a7d4a880da72c"
+      }
+    }
+  },
+  "dinov3": {
+    "role": "TRELLIS.2·Alchemy3D image features",
+    "repo_id": "facebook/dinov3-vitl16-pretrain-lvd1689m",
+    "revision": "ea8dc2863c51be0a264bab82070e3e8836b02d51",
+    "declared_license": "DINOv3 License (Meta custom terms)",
+    "gated": true,
+    "files": {
+      "LICENSE.md": {
+        "bytes": 7503
+      },
+      "config.json": {
+        "bytes": 745
+      },
+      "preprocessor_config.json": {
+        "bytes": 585
+      },
+      "model.safetensors": {
+        "bytes": 1212559808,
+        "sha256": "dcb2e45127cccbf1601e5f42fef165eea275c8e5213197e8dcf3f48822718179"
+      }
+    }
+  },
+  "trellis2": {
+    "role": "BUILDING_3D",
+    "repo_id": "microsoft/TRELLIS.2-4B",
+    "revision": "af44b45f2e35a493886929c6d786e563ec68364d",
+    "declared_license": "MIT",
+    "pipeline_type": "1024_cascade",
+    "pipeline_json": {
+      "bytes": 4186,
+      "sha256": "222c359ab1ed9bc6735a640a34f95d47f8681b9bc4aaa101bfb80274676253c6"
+    },
+    "files": {
+      "ckpts/ss_flow_img_dit_1_3B_64_bf16.json": {
+        "bytes": 467,
+        "sha256": "6cdfb636854f60ffcadd8c49244169cd449f34c5ccdb55b5ff7c04678f9c399e"
+      },
+      "ckpts/ss_flow_img_dit_1_3B_64_bf16.safetensors": {
+        "bytes": 2584426920,
+        "sha256": "ca01377c485bec418076d38ee80166d32dc776d744f2553b835cba1e97a7abf6"
+      },
+      "ckpts/slat_flow_img2shape_dit_1_3B_512_bf16.json": {
+        "bytes": 458,
+        "sha256": "ddbd7a1d34ce9a8e7af2f6ef9ae686d9ab49f69e62dacb98d8409b511cdbd5e2"
+      },
+      "ckpts/slat_flow_img2shape_dit_1_3B_512_bf16.safetensors": {
+        "bytes": 2584574424,
+        "sha256": "ec5e0917ef9b7e25ad51dffc7d19687a42019871f94239f2fa7f86264c55b70f"
+      },
+      "ckpts/slat_flow_img2shape_dit_1_3B_1024_bf16.json": {
+        "bytes": 458,
+        "sha256": "7ebd6d367393f52fee9e92c2b3d727a9026a338549c6a6fa84c7ea122140ffdd"
+      },
+      "ckpts/slat_flow_img2shape_dit_1_3B_1024_bf16.safetensors": {
+        "bytes": 2584574424,
+        "sha256": "07cd0596f634c5adc1890023d16023afc5eed02fb84b22bb23aff5bf0030fbbd"
+      },
+      "ckpts/slat_flow_imgshape2tex_dit_1_3B_1024_bf16.json": {
+        "bytes": 458,
+        "sha256": "31f4fdad9974930e5e9324ac9dfb6ef7de6b30cea51854ba515ef827a8d353b2"
+      },
+      "ckpts/slat_flow_imgshape2tex_dit_1_3B_1024_bf16.safetensors": {
+        "bytes": 2584672728,
+        "sha256": "580401269059a339b8318ab9ced459a13ba63391721c83a6c383198c29e77686"
+      }
+    }
+  },
+  "sources": {
+    "trellis2": {
+      "repo": "https://github.com/microsoft/TRELLIS.2",
+      "commit": "75fbf0183001ed9876c8dbb35de6b68552ee08bd",
+      "license": "MIT"
+    },
+    "alchemy3d": {
+      "repo": "https://github.com/libd1/Alchemy3D",
+      "commit": "0d74142b83ea4f7a24c0c417de769a3489332a3f",
+      "license": "확인 필요 (가중치는 Apache-2.0으로 표기됨)"
+    },
+    "o_voxel_patch": "Import submodules on first use. o_voxel.convert works without nvdiffrast; o_voxel.postprocess (nvdiffrast) is never imported. Texture baking is commercial_glb.py."
+  },
+  "not_used": {
+    "nvdiffrast": "NVIDIA Source Code License, non-commercial (3.3)",
+    "nvdiffrec_render": "NVIDIA Source Code License, non-commercial (3.3)",
+    "plyfile": "GPL-3.0; only o_voxel.io/utils3d.io need it and neither is used",
+    "imageio_ffmpeg": "bundles an FFmpeg binary; previews are PNG, no video"
+  }
+}

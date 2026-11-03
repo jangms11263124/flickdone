@@ -1,0 +1,4 @@
+# Tests run without a GPU: models, the sidecar and Blender are replaced by fakes.
+-r ../mesh_measurement/requirements.txt
+pillow==13.0.0
+ruff==0.14.2
