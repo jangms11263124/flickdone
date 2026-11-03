@@ -208,6 +208,24 @@ describe('useDraftQuote', () => {
     expect(server.items[0].options.materialCode).toBe('STD_GREY');
   });
 
+  it('저장이 실패하면 서버 값으로 되돌리는 동안에도 저장 중으로 둔다', async () => {
+    const revert = gate();
+    quoteBackend({ rejectItemPatch: true, gets: [undefined, revert] });
+    const { result } = await renderLoaded();
+
+    act(() => {
+      void result.current.updateItem(1, { materialCode: 'CLEAR' });
+    });
+    await waitFor(() => expect(result.current.saveError).not.toBeNull());
+    // 화면은 아직 저장되지 않은 값(CLEAR)이라 미리보기 · 견적 받기를 기다리게 한다
+    expect(firstOptions(result.current.quote)?.materialCode).toBe('CLEAR');
+    expect(result.current.saving).toBe(true);
+
+    await act(async () => revert.open());
+    await waitFor(() => expect(result.current.saving).toBe(false));
+    expect(firstOptions(result.current.quote)?.materialCode).toBe('STD_GREY');
+  });
+
   it('비회원이 받은 견적이 운영자 검토 대상(401 LOGIN_REQUIRED)이면 로그인으로 보내고 제작 조건으로 돌아오게 한다', async () => {
     setAccessToken(null);
     fakeBackend({

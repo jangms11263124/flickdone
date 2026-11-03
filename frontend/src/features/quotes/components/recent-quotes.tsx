@@ -70,7 +70,7 @@ function RecentQuoteCard({
       <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
         <Link
           href={quoteListPath(quote.quoteNo, status)}
-          className="font-bold tabular-nums after:absolute after:inset-0 after:rounded-card hover:text-primary"
+          className="font-mono font-bold tabular-nums after:absolute after:inset-0 after:rounded-card hover:text-primary"
         >
           {quote.quoteNo}
         </Link>

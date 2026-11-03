@@ -4,7 +4,8 @@ type StaffRole = Exclude<UserRole, 'CUSTOMER'>;
 
 /**
  * 백오피스 사이드바 메뉴 (Figma 백오피스 Sidebar, docs/screens.md 2장).
- * 관리 그룹은 관리자만 본다. 운영자는 정책 화면 메뉴가 없다(정의서 3장: 재질 · 후공정 · 단가 · 검토 조건 · 사용자 역할은 ADMIN)
+ * 정책 조회는 운영자·관리자, 사용자 관리는 관리자만 본다 (docs/api.md 9장).
+ * 정책 수정은 ADMIN 전용이며 조회 화면의 접근 권한과 구분한다
  * matches: 이 메뉴로 강조할 주소. 11은 재질 · 후공정(/admin/masters)과 단가 정책(/admin/pricing-policies)이 한 메뉴다
  */
 export const BACKOFFICE_NAV = [
@@ -36,7 +37,7 @@ export const BACKOFFICE_NAV = [
   {
     key: 'admin',
     label: '관리',
-    roles: ['ADMIN'],
+    roles: ['OPERATOR', 'ADMIN'],
     items: [
       {
         key: 'masters',
@@ -53,6 +54,7 @@ export const BACKOFFICE_NAV = [
       {
         key: 'users',
         label: '사용자 · 역할',
+        roles: ['ADMIN'],
         href: '/admin/users',
         matches: ['/admin/users'],
       },
@@ -67,11 +69,15 @@ export const BACKOFFICE_NAV = [
     label: string;
     href: string;
     matches: readonly string[];
+    roles?: readonly StaffRole[];
   }[];
 }[];
 
-export type BackofficeNavGroup = (typeof BACKOFFICE_NAV)[number];
-export type BackofficeNavItem = BackofficeNavGroup['items'][number];
+type BackofficeNavDefinition = (typeof BACKOFFICE_NAV)[number];
+export type BackofficeNavItem = BackofficeNavDefinition['items'][number];
+export type BackofficeNavGroup = Omit<BackofficeNavDefinition, 'items'> & {
+  items: readonly BackofficeNavItem[];
+};
 
 /** 계정 영역의 역할 이름. 상태 코드가 아니라 한글로 보인다 (Figma Sidebar 계정 영역) */
 export const ROLE_LABEL: Record<StaffRole, string> = {
@@ -80,15 +86,23 @@ export const ROLE_LABEL: Record<StaffRole, string> = {
 };
 
 /**
- * 이 역할이 보는 메뉴 그룹. 로그인 상태를 되살리기 전(role 없음)이면 업무 그룹만 둔다.
- * 고객은 백오피스에 들어오지 않고(S15P31D110-55 RequireAuth), 들어와도 메뉴가 없다
+ * 이 역할이 보는 메뉴 그룹. 세션 복원 전·비회원·고객에게는 메뉴를 노출하지 않는다.
+ * 직접 주소 접근은 백오피스·사용자 관리 레이아웃의 RequireAuth가 별도로 확인한다
  */
 export function backofficeNavFor(
   role: UserRole | null | undefined,
 ): BackofficeNavGroup[] {
+  if (!role) return [];
   return BACKOFFICE_NAV.filter((group) =>
-    (group.roles as readonly UserRole[]).includes(role ?? 'OPERATOR'),
-  );
+    (group.roles as readonly UserRole[]).includes(role),
+  ).map((group) => ({
+    ...group,
+    items: group.items.filter(
+      (item) =>
+        !('roles' in item) ||
+        (item.roles as readonly UserRole[]).includes(role),
+    ),
+  }));
 }
 
 /**

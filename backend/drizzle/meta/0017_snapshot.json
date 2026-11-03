@@ -1,5 +1,5 @@
 {
-  "id": "cf976ff2-0523-4cd3-b666-194fdbac0915",
+  "id": "13a67483-db75-4876-bf1d-14b852062c3e",
   "prevId": "73a99086-9c59-4159-b277-a6851f7b7773",
   "version": "7",
   "dialect": "postgresql",
@@ -4442,6 +4442,12 @@
           "notNull": true,
           "default": "now()"
         },
+        "started_at": {
+          "name": "started_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "updated_at": {
           "name": "updated_at",
           "type": "timestamp with time zone",
@@ -4588,7 +4594,6 @@
       "schema": "public",
       "values": [
         "INTERPRET",
-        "SPEC_READ",
         "DFM_EXPLAIN",
         "EMBED"
       ]

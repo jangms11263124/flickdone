@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Label } from '@/components/ui/label';
+import { MiddleTruncate } from '@/components/ui/middle-truncate';
 import { Sentences } from '@/components/ui/sentences';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
@@ -214,22 +215,32 @@ export function AiRequest({
   );
 }
 
-/** 파일 이름. 누르면 그 파일을 고른다 */
+/**
+ * 파일 이름. 누르면 그 파일을 고른다.
+ * truncateMiddle이면 한 줄에 넣고 길 때 가운데를 줄여 끝(판 표시 · 확장자)을 남긴다.
+ * 이때도 버튼에 truncate를 줘야 그리드 칸보다 넓어지지 않는다
+ */
 function FileName({
   name,
   onSelect,
   className,
-}: Readonly<{ name: string; onSelect: () => void; className?: string }>) {
+  truncateMiddle = false,
+}: Readonly<{
+  name: string;
+  onSelect: () => void;
+  className?: string;
+  truncateMiddle?: boolean;
+}>) {
   return (
     <button
       type="button"
       onClick={onSelect}
       className={cn(
-        'rounded-badge text-left underline-offset-2 hover:underline focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none',
+        'rounded-badge text-left font-mono underline-offset-2 hover:underline focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none',
         className,
       )}
     >
-      {name}
+      {truncateMiddle ? <MiddleTruncate text={name} /> : name}
     </button>
   );
 }
@@ -433,6 +444,7 @@ function Suggestions({
             <FileName
               name={item.file.name}
               onSelect={() => onSelectItem(item.itemNo)}
+              truncateMiddle
               className="max-w-full justify-self-start truncate text-caption text-muted-foreground"
             />
           )}

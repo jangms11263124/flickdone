@@ -139,10 +139,12 @@ describe('EstimateTotal', () => {
     expect(screen.getByText('부가세 포함 · 예상 납기 11월 6일')).toBeTruthy();
   });
 
-  it('금액 미정 품목이 있으면 빼고 더한 합계라고 알리고 납기는 보이지 않는다', () => {
+  it('금액 미정 품목이 있으면 지금까지 더한 금액이라고 알리고 납기는 보이지 않는다', () => {
     renderTotal({ ...total({ partial: true }), undecided: 1 });
-    expect(screen.getByText('예상 금액 · 미정 1개 빼고')).toBeTruthy();
-    expect(screen.getByText('부가세 포함')).toBeTruthy();
+    expect(screen.getByText('지금까지 예상 금액')).toBeTruthy();
+    expect(
+      screen.getByText('부가세 포함 · 파일 1개는 나중에 더해요'),
+    ).toBeTruthy();
     expect(screen.queryByText(/예상 납기/)).toBeNull();
   });
 
@@ -212,7 +214,12 @@ describe('EstimateTotal', () => {
     const detail = document.getElementById(
       button.getAttribute('aria-controls') ?? '',
     );
-    expect(detail?.textContent).toBe(
+    // 가운데를 줄인 파일 이름은 화면 읽기용 전체 이름과 보이는 글자가 함께 있다. 읽히는 글자만 본다
+    const spoken = detail?.cloneNode(true) as HTMLElement | undefined;
+    spoken
+      ?.querySelectorAll('[aria-hidden="true"]')
+      .forEach((hidden) => hidden.remove());
+    expect(spoken?.textContent).toBe(
       'bracket.stl202,675원housing.obj263,025원' +
         '공급가 (부가세 별도)100원 단위 반올림465,700원' +
         '최소 주문 금액 (부가세 별도)470,000원' +

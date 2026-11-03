@@ -41,7 +41,7 @@ POST /quotes/{no}/interpret  ── 회차 예약(잠금) ──▶ 잠금 밖
 | `backend/src/ai/spec-reader.service.ts`  | 저장소 → 이미지 → 전사 → `SPEC_READ` 기록·재사용                                                   |
 | `backend/src/ai/quote-intake.service.ts` | `interpret` 연결, `specUnreviewed`를 실제 읽기 결과로, `PATCH` 사양서 교체·제거                    |
 | `backend/src/storage/object-storage.ts`  | `read(key, maxBytes)`: 작은 파일 내용 읽기(20MiB, 30초)                                            |
-| DB `0017_ai_call_spec_read`              | `ai_call_kind`에 `SPEC_READ` 추가                                                                  |
+| DB `0018_ai_call_spec_read`              | `ai_call_kind`에 `SPEC_READ` 추가                                                                  |
 | `backend/Dockerfile`                     | 실행 이미지에 `poppler-utils`                                                                      |
 | `.env.example`·`env.ts`                  | `AI_SPEC_TIMEOUT_MS`                                                                               |
 | `docs/api.md`·`docs/erd.md`              | `PATCH` 사양서, 해석의 사양서 읽기·`evidence.page`·`dimensions` 충돌·`specUnreviewed`, `SPEC_READ` |
