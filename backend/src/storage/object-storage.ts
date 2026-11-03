@@ -31,6 +31,8 @@ export const SIGNED_URL_TTL_SECONDS = 300;
 const HEAD_TIMEOUT_MS = 5_000;
 const COPY_TIMEOUT_MS = 30_000;
 const DELETE_TIMEOUT_MS = 5_000;
+// 사양서 읽기(F1-04). 20MiB 이하만 받으므로 30초면 충분하다
+const READ_TIMEOUT_MS = 30_000;
 
 /** 매번 새 임의 키. 경로에 내부 id를 넣지 않는다 (docs/erd.md 3.2) */
 export function newObjectKey(
@@ -92,6 +94,11 @@ export abstract class ObjectStorage {
   ): Promise<{ sizeBytes: number; contentType: string | null } | null>;
   /** 서버 측 복사. 원본이 없으면 false */
   abstract copy(from: string, to: string): Promise<boolean>;
+  /**
+   * 내용 전체를 메모리로 읽는다(서버가 직접 처리하는 작은 파일만, 예: 사양서).
+   * 없으면 null, maxBytes보다 크면 OBJECT_TOO_LARGE를 던진다
+   */
+  abstract read(key: string, maxBytes: number): Promise<Buffer | null>;
   /** 없는 키도 성공 */
   abstract delete(key: string): Promise<void>;
   /** 헬스체크용. 오류를 바꾸지 않고 그대로 던진다 */
@@ -252,6 +259,28 @@ export class S3ObjectStorage extends ObjectStorage {
       return true;
     } catch (error) {
       if (isMissing(error)) return false;
+      throw error;
+    }
+  }
+
+  async read(key: string, maxBytes: number): Promise<Buffer | null> {
+    try {
+      return await this.run('GET', READ_TIMEOUT_MS, async (s3, abortSignal) => {
+        const out = await s3.client.send(
+          new GetObjectCommand({ Bucket: s3.bucket, Key: key }),
+          { abortSignal },
+        );
+        // 크기를 먼저 보고 큰 파일은 본문을 읽지 않는다
+        if (!out.Body || (out.ContentLength ?? 0) > maxBytes) {
+          await out.Body?.transformToByteArray().catch(() => undefined);
+          throw new Error('OBJECT_TOO_LARGE');
+        }
+        const bytes = Buffer.from(await out.Body.transformToByteArray());
+        if (bytes.length > maxBytes) throw new Error('OBJECT_TOO_LARGE');
+        return bytes;
+      });
+    } catch (error) {
+      if (isMissing(error)) return null;
       throw error;
     }
   }

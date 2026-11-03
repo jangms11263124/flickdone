@@ -582,7 +582,11 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 
 `DRAFT`일 때만(아니면 `409 QUOTE_NOT_EDITABLE`). `specFileId`는 `POST /quotes`와 같은 검증. 바꾸거나 뺀 이전 사양서는 삭제 처리한다.
 
-**구현 현황**: 지금은 `customerNote`·`requestedDueDate`만 받는다(`null`이면 비움). `specFileId`를 보내면 `400 VALIDATION_FAILED`. 사양서 교체는 F1-04에서 연결한다. 응답은 접수용 형식(`POST /quotes`와 같음).
+- `customerNote`·`requestedDueDate`: `null`이면 비운다
+- `specFileId` (S15P31D110-119, F1-04): 다른 사양서 ID면 교체, `null`이면 뺀다. 같은 ID면 그대로. 바꾸거나 뺀 이전 사양서는 같은 트랜잭션에서 `deleted_at`을 기록해 다시 붙일 수 없다(`410 FILE_DELETED`). 다른 견적에 붙은 사양서는 `400 VALIDATION_FAILED`(같은 주인이어도), 3D 파일이면 `400`, 남의 파일이면 `404`
+- 응답은 접수용 형식(`POST /quotes`와 같음)
+
+**에러**: `400 VALIDATION_FAILED` · `404 NOT_FOUND` · `409 QUOTE_NOT_EDITABLE` · `409 FILE_NOT_READY` · `410 FILE_DELETED` · `422 FILE_INVALID`
 
 ### `DELETE /quotes/{quoteNo}` — 견적 버리기
 
@@ -634,6 +638,15 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 - 품목별 제안: 수량·재질·후공정·레이어 두께. 품목 번호로 가리킨다 (서버가 견적의 품목 목록을 AI에 넘김)
 - 공통 제안: 납기. 상대 날짜는 오늘(KST) 기준으로 바꾼다
 - AI에 넘기는 것: 요청 글·사양서, 품목별 파일 이름·바운딩박스·현재 옵션, 이전 회차의 질문·답변, 재질별 레이어 두께 목록, 오늘 날짜 (12.2)
+
+**사양서 읽기** (S15P31D110-119, F1-04)
+
+- 사양서(`specFileId`)가 붙어 있으면 해석 전에 쪽 이미지를 내부 VLM(Qwen)으로 전사해 쪽별 글을 해석에 함께 넘긴다. PDF는 서버에서 쪽마다 PNG로 바꾸고(최대 8쪽, 20MiB), PNG·JPG는 그대로 1쪽이다. 이미지·서명 URL은 내부 AI 서버에만 보낸다(ERD 1.7)
+- 전사는 연락처 등을 가린 글로 `ai_call_logs`(`SPEC_READ`, `input_file_id`)에 저장하고 같은 사양서의 다음 회차에서 다시 쓴다. 실패한 읽기는 기록만 하고 다음 회차에 다시 읽는다
+- 쪽 구분이 맞지 않으면 한 번 다시 전사한다. 그래도 안 되거나, 8쪽·20MiB를 넘거나, 읽을 수 없는 PDF·모델 꺼짐이면 사양서 없이 글만 해석하고 `specUnreviewed: true`로 검토한다
+- 첫 해석은 전사 시간만큼 느려진다(전사 제한 `AI_SPEC_TIMEOUT_MS`, 기본 120초). 화면은 진행 표시를 유지한다
+- 근거가 고객 글·답변에 없고 사양서에만 있으면 `evidence`에 쪽 번호 `page`를 붙인다
+- **문서 치수**: 한 쪽에 `X 50mm Y 30mm Z 20mm`처럼 축마다 mm 값이 하나씩 가까이 있으면 문서 치수로 본다. 품목이 하나면 그 품목, 여럿이면 그 쪽에 파일 이름이 적힌 품목의 바운딩박스와 축 순서와 상관없이 비교한다(축마다 max(0.5mm, 2%) 허용). 다르면 `conflicts`에 `{ itemNo, field: "dimensions", message, options: [], choices: [] }`를 넣고 회차와 상관없이 검토 표시한다. 인치 숫자를 mm로 적은 것처럼 25.4배로 맞으면 그 내용을 메시지로 알린다. 문서 치수는 문서의 주장일 뿐이며 측정값·견적을 바꾸지 않는다. 분석 전이라 바운딩박스가 없으면 비교하지 않는다
 - 레이어 두께는 "고정밀" 요청이고 그 재질이 0.05를 지원할 때만 0.05를 제안한다
 
 **회차와 검토 표시**: 2회 후에도 미확정이면 `needs_review` 표시. 스키마 검증·AI 호출이 재시도까지 실패한 회차가 2회여도 `needs_review` 표시(실패한 회차도 회차로 센다). 실패한 회차는 `200` + `manualInputRequired: true` (고객이 직접 입력).
@@ -662,7 +675,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 | `baseVersion` | 응답이 기준으로 한 견적 판 (`POST /quotes`의 `baseVersion`) |
 | `stale` | AI 호출 중 견적·품목이 바뀌어 요청 때 판과 달라짐 → 제안은 비우고 `manualInputRequired: true`. AI를 부른 응답에만 들어간다 |
 | `roundLimitReached` | 회차 한도(`REVIEW` 설정 `ai_clarification_max_rounds`)에 걸려 AI를 부르지 않음 → 빈 제안 + `manualInputRequired: true`. 이 경우에만 들어간다 |
-| `specUnreviewed` | 사양서(`specFileId`)가 붙어 있음. 지금은 해석이 `text`만 보고 사양서 파일은 읽지 않으므로(F1-04에서 연결) 사양서가 있으면 항상 `true`이고 검토 표시로 이어진다 |
+| `specUnreviewed` | 사양서(`specFileId`)가 붙어 있는데 이번 회차에 읽지 못함(위 "사양서 읽기"). `true`이면 검토 표시로 이어진다. 사양서가 없거나 읽었으면 `false` |
 
 **에러**: `409 QUOTE_NOT_EDITABLE` · `409 INTERPRET_IN_PROGRESS` (같은 견적의 해석이 진행 중, 5분 안에 시작한 회차) · `429 RATE_LIMITED` (`details.reason: RATE_LIMIT`) · `503 AI_POLICY_NOT_CONFIGURED` (AI 해석 설정 없음)
 

@@ -103,6 +103,13 @@ export const envSchema = z
       .min(100)
       .max(60000)
       .default(25000),
+    // 사양서 전사 한 번의 제한 시간(ms). 쪽 이미지가 여럿이라 해석보다 길다 (F1-04)
+    AI_SPEC_TIMEOUT_MS: z.coerce
+      .number()
+      .int()
+      .min(1000)
+      .max(300000)
+      .default(120000),
   })
   .refine(
     (env) => env.REVIEW_BUSINESS_START_HOUR < env.REVIEW_BUSINESS_END_HOUR,

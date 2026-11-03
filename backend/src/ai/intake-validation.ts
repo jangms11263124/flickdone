@@ -15,7 +15,11 @@ export function validateExtraction(
 ): string[] {
   const errors: string[] = [];
   const refs = new Set<string>();
-  const source = [input.text, ...input.history.map((h) => h.answer)].join('\n');
+  const source = [
+    input.text,
+    ...input.history.map((h) => h.answer),
+    ...(input.specPages ?? []).map((page) => page.text),
+  ].join('\n');
   for (const line of raw.items) {
     if (refs.has(line.line_ref)) errors.push('DUPLICATE_LINE');
     refs.add(line.line_ref);

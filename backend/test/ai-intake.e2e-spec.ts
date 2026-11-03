@@ -15,6 +15,7 @@ import {
   type IntakeInput,
 } from '../src/ai/intake.types';
 import { GUEST_COOKIE } from '../src/ai/intake-authentication';
+import { SpecTranscriber } from '../src/ai/spec-transcriber';
 import {
   interpretResponseSchema,
   quoteResponseSchema,
@@ -24,6 +25,8 @@ import { DRIZZLE } from '../src/db/drizzle.module';
 import * as s from '../src/db/schema';
 import { importPolicy } from '../src/db/seed/import-policy';
 import { policyFileSchema } from '../src/db/seed/policy-file';
+import { ObjectStorage } from '../src/storage/object-storage';
+import { FakeObjectStorage } from './support/fake-object-storage';
 import { createLocalTestDatabase } from './support/local-test-database';
 import { intakeExtraction } from './support/intake.fixture';
 
@@ -37,6 +40,13 @@ const complete = jest.fn<
   Parameters<IntakeProvider['complete']>
 >();
 const calls: IntakeInput[] = [];
+// 사양서 전사(F1-04). 기본은 모델 꺼짐 → 읽지 못함(검토)과 같다
+const transcribe = jest.fn<
+  ReturnType<SpecTranscriber['transcribe']>,
+  Parameters<SpecTranscriber['transcribe']>
+>();
+const storage = new FakeObjectStorage();
+const PNG_SPEC = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 7, 7, 7]);
 const output = (raw: Extraction) => ({
   rawOutput: JSON.stringify(raw),
   model: 'fake-qwen-integration',
@@ -145,6 +155,10 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
       .useValue(context.db)
       .overrideProvider(IntakeProvider)
       .useValue({ complete })
+      .overrideProvider(SpecTranscriber)
+      .useValue({ transcribe })
+      .overrideProvider(ObjectStorage)
+      .useValue(storage)
       .compile();
     app = module.createNestApplication<INestApplication<App>>();
     configureHttp(app);
@@ -157,6 +171,9 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
   });
   beforeEach(() => {
     calls.length = 0;
+    storage.reset();
+    transcribe.mockReset();
+    transcribe.mockRejectedValue(new Error('MODEL_DISABLED'));
     complete.mockReset();
     complete.mockImplementation((input) => {
       calls.push(structuredClone(input));
@@ -785,7 +802,7 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
     const retry = await interpret(member.token, quoteNo).expect(200);
     expect(interpretResponseSchema.parse(retry.body).round).toBe(2);
   });
-  it('사양서는 읽은 것으로 기록하지 않고 미확인 검토 표시를 남기며 독점 연결을 검사한다', async () => {
+  it('사양서를 읽지 못하면 미확인 검토 표시를 남기고 해석 회차에는 사양서를 넘긴 것으로 기록하지 않으며 독점 연결을 검사한다', async () => {
     const f = await fixture();
     const id = randomUUID();
     const publicId = `fil_${id.slice(0, 18)}`;
@@ -823,12 +840,223 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
       .select()
       .from(s.aiCallLogs)
       .where(eq(s.aiCallLogs.quoteId, quote!.id));
-    expect(logs.every((log) => log.inputFileId === null)).toBe(true);
+    // 저장소에 원본이 없어 읽기 전에 실패: 실패 기록만 남기고 해석에는 글만 넘겼다
+    expect(
+      logs
+        .filter((log) => log.kind === 'INTERPRET')
+        .every((log) => log.inputFileId === null),
+    ).toBe(true);
+    const reads = logs.filter((log) => log.kind === 'SPEC_READ');
+    expect(reads.length).toBeGreaterThan(0);
+    expect(
+      reads.every((log) => !log.schemaValid && log.inputFileId === id),
+    ).toBe(true);
+    expect(transcribe).not.toHaveBeenCalled();
     await request(app.getHttpServer())
       .post('/api/v1/quotes')
       .auth(f.token, { type: 'bearer' })
       .send(payload)
       .expect(400);
+  });
+
+  /** 저장소에 원본을 둔 사양서 파일 (PNG는 변환 없이 1쪽) */
+  async function specFile(ownerId: string, bytes = PNG_SPEC) {
+    const id = randomUUID();
+    const publicId = `fil_${id.slice(0, 18)}`;
+    const storageKey = `files/${id}.png`;
+    await context.db.insert(s.uploadedFiles).values({
+      id,
+      publicId,
+      ownerId,
+      kind: 'SPEC_DOC',
+      format: 'PNG',
+      unit: 'MM',
+      status: 'UPLOADED',
+      uploadKey: `test/${id}`,
+      storageKey,
+      originalName: '사양서.png',
+    });
+    storage.put(storageKey, bytes.length, 'image/png', bytes);
+    return { id, publicId };
+  }
+
+  it('사양서를 읽어 해석에 넘기고 사양서에만 있는 근거에 쪽 번호를 붙이며 다음 회차에는 다시 읽지 않는다', async () => {
+    const f = await fixture();
+    const spec = await specFile(f.id);
+    await request(app.getHttpServer())
+      .patch(`/api/v1/quotes/${f.quote.quoteNo}`)
+      .auth(f.token, { type: 'bearer' })
+      .send({ specFileId: spec.publicId })
+      .expect(200);
+    transcribe.mockResolvedValue({
+      rawOutput: '재질: 투명 레진\n수량: 3개\n담당 연락처 010-1234-5678',
+      model: 'fake-vlm',
+      latencyMs: 4,
+    });
+    complete.mockImplementation((input) => {
+      calls.push(structuredClone(input));
+      const raw = extract(input);
+      raw.items[0]!.quantity = 3;
+      raw.items[0]!.raw_fields.quantity = '수량: 3개';
+      return Promise.resolve(output(raw));
+    });
+    const first = interpretResponseSchema.parse(
+      (
+        await interpret(
+          f.token,
+          f.quote.quoteNo,
+          '사양서대로 해 주세요',
+        ).expect(200)
+      ).body,
+    );
+    expect(first.specUnreviewed).toBe(false);
+    expect(first.items[0]?.fields.quantity).toBe(3);
+    // 고객 글에 있는 근거(투명 레진)는 쪽 번호 없이, 사양서에만 있는 근거는 쪽 번호와 함께
+    expect(first.items[0]?.evidence).toMatchObject({
+      materialCode: { quote: '투명 레진' },
+      quantity: { quote: '수량: 3개', page: 1 },
+    });
+    expect(first.items[0]?.evidence.materialCode?.page).toBeUndefined();
+    // 모델에는 연락처를 가린 사양서 글만 넘긴다
+    expect(calls[0]?.specPages).toEqual([
+      {
+        page: 1,
+        text: '재질: 투명 레진\n수량: 3개\n담당 연락처 [PHONE]',
+      },
+    ]);
+    expect(transcribe).toHaveBeenCalledTimes(1);
+    expect(transcribe.mock.calls[0]![0]).toEqual([
+      {
+        page: 1,
+        dataUrl: 'data:image/png;base64,' + PNG_SPEC.toString('base64'),
+      },
+    ]);
+    await interpret(f.token, f.quote.quoteNo, '네 맞아요').expect(200);
+    expect(transcribe).toHaveBeenCalledTimes(1);
+    expect(calls[1]?.specPages?.[0]?.page).toBe(1);
+    const [quote] = await context.db
+      .select()
+      .from(s.quotes)
+      .where(eq(s.quotes.quoteNo, f.quote.quoteNo));
+    const logs = await context.db
+      .select()
+      .from(s.aiCallLogs)
+      .where(eq(s.aiCallLogs.quoteId, quote!.id));
+    const reads = logs.filter((log) => log.kind === 'SPEC_READ');
+    expect(reads).toHaveLength(1);
+    expect(reads[0]).toMatchObject({
+      inputFileId: spec.id,
+      schemaValid: true,
+      model: 'fake-vlm',
+      promptVersion: 'spec-ocr-v1-be-r1',
+    });
+    expect(JSON.stringify(reads[0]!.result)).not.toContain('010-1234');
+    expect(reads[0]!.inputText).not.toContain('base64');
+    expect(
+      logs
+        .filter((log) => log.kind === 'INTERPRET')
+        .every((log) => log.inputFileId === spec.id),
+    ).toBe(true);
+  });
+
+  it('전사가 쪽 구분과 맞지 않으면 한 번 다시 시도하고, 그래도 안 되면 읽지 못함으로 검토한다', async () => {
+    const f = await fixture();
+    const spec = await specFile(f.id);
+    await request(app.getHttpServer())
+      .patch(`/api/v1/quotes/${f.quote.quoteNo}`)
+      .auth(f.token, { type: 'bearer' })
+      .send({ specFileId: spec.publicId })
+      .expect(200);
+    transcribe.mockResolvedValue({
+      rawOutput: '===PAGE_2===\n엉뚱한 쪽',
+      model: 'fake-vlm',
+      latencyMs: 4,
+    });
+    const reply = interpretResponseSchema.parse(
+      (await interpret(f.token, f.quote.quoteNo).expect(200)).body,
+    );
+    expect(reply).toMatchObject({ specUnreviewed: true, needsReview: true });
+    expect(transcribe).toHaveBeenCalledTimes(2);
+    expect(transcribe.mock.calls[1]![1][0]).toContain('===PAGE_n===');
+    expect(calls[0]?.specPages).toBeUndefined();
+  });
+
+  it('PATCH로 사양서를 바꾸거나 빼면 이전 사양서는 삭제 처리하고 다른 견적의 사양서·3D 파일은 받지 않는다', async () => {
+    const f = await fixture();
+    const other = await fixture();
+    const path = `/api/v1/quotes/${f.quote.quoteNo}`;
+    const first = await specFile(f.id);
+    const second = await specFile(f.id);
+    const patch = (body: Record<string, unknown>, token = f.token) =>
+      request(app.getHttpServer())
+        .patch(path)
+        .auth(token, { type: 'bearer' })
+        .send(body);
+    const quoteRow = async () =>
+      (
+        await context.db
+          .select()
+          .from(s.quotes)
+          .where(eq(s.quotes.quoteNo, f.quote.quoteNo))
+      )[0]!;
+    const fileRow = async (id: string) =>
+      (
+        await context.db
+          .select()
+          .from(s.uploadedFiles)
+          .where(eq(s.uploadedFiles.id, id))
+      )[0]!;
+    await patch({ specFileId: first.publicId }).expect(200);
+    expect((await quoteRow()).specFileId).toBe(first.id);
+    // 같은 사양서를 다시 보내면 그대로
+    await patch({ specFileId: first.publicId }).expect(200);
+    expect((await fileRow(first.id)).deletedAt).toBeNull();
+    await patch({ specFileId: second.publicId }).expect(200);
+    expect((await quoteRow()).specFileId).toBe(second.id);
+    expect((await fileRow(first.id)).deletedAt).not.toBeNull();
+    // 삭제된 이전 사양서는 다시 붙일 수 없다
+    await patch({ specFileId: first.publicId }).expect(410);
+    // 3D 파일·남의 견적에 붙은 사양서는 받지 않는다
+    await patch({ specFileId: fixtureValue(f.files[0]).publicId }).expect(400);
+    const used = await specFile(other.id);
+    await patch({ specFileId: used.publicId }, other.token).expect(404);
+    await request(app.getHttpServer())
+      .patch(`/api/v1/quotes/${other.quote.quoteNo}`)
+      .auth(other.token, { type: 'bearer' })
+      .send({ specFileId: used.publicId })
+      .expect(200);
+    const third = await fixture();
+    const thirdSpec = await specFile(third.id);
+    await request(app.getHttpServer())
+      .patch(`/api/v1/quotes/${third.quote.quoteNo}`)
+      .auth(third.token, { type: 'bearer' })
+      .send({ specFileId: thirdSpec.publicId })
+      .expect(200);
+    await request(app.getHttpServer())
+      .post('/api/v1/quotes')
+      .auth(third.token, { type: 'bearer' })
+      .send({ specFileId: thirdSpec.publicId, items: [] })
+      .expect(400);
+    // 같은 주인의 다른 견적에도 PATCH로 붙일 수 없다(사양서는 견적 1건 전용)
+    const another = quoteResponseSchema.parse(
+      (
+        await request(app.getHttpServer())
+          .post('/api/v1/quotes')
+          .auth(third.token, { type: 'bearer' })
+          .send({ items: [] })
+          .expect(201)
+      ).body,
+    );
+    await request(app.getHttpServer())
+      .patch(`/api/v1/quotes/${another.quoteNo}`)
+      .auth(third.token, { type: 'bearer' })
+      .send({ specFileId: thirdSpec.publicId })
+      .expect(400);
+    await patch({ specFileId: null }).expect(200);
+    expect((await quoteRow()).specFileId).toBeNull();
+    expect((await fileRow(second.id)).deletedAt).not.toBeNull();
+    // 본문 오류는 지금처럼 400
+    await patch({ specFileId: 3 }).expect(400);
   });
 });
 

@@ -31,6 +31,8 @@ import {
   optionPatchSchema,
   quoteCreateSchema,
 } from './quote-intake.schema';
+import { dimensionConflicts } from './spec-document';
+import { SpecReaderService, type SpecReading } from './spec-reader.service';
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 type Quote = typeof s.quotes.$inferSelect;
 type File = typeof s.uploadedFiles.$inferSelect;
@@ -62,6 +64,7 @@ export class QuoteIntakeService {
     private readonly auth: IntakeAuthentication,
     private readonly ai: AiIntakeService,
     private readonly rate: RateLimitService,
+    private readonly specs: SpecReaderService,
   ) {}
   private owner(actor: IntakeActor) {
     return actor.kind === 'USER'
@@ -681,14 +684,46 @@ export class QuoteIntakeService {
   }
   async patchCommon(request: Request, quoteNo: string, body: unknown) {
     const actor = await this.auth.authenticate(request);
+    // 잠글 사양서만 먼저 본다. 본문 검증 오류는 지금처럼 견적 상태 확인 뒤에 낸다
+    const early = commonPatchSchema.safeParse(body).data;
     return this.db.transaction(async (tx) => {
       await this.lockActor(tx, actor);
+      // 잠금 순서 주체 → 파일 → 견적. 사양서 독점 연결은 파일 행 배타 잠금으로 직렬화한다 (ERD 4.3)
+      let spec: File | null | undefined;
+      if (early?.specFileId) {
+        await tx
+          .select({ id: s.uploadedFiles.id })
+          .from(s.uploadedFiles)
+          .where(eq(s.uploadedFiles.publicId, early.specFileId))
+          .for('update');
+      }
       const quote = await this.ownedQuote(tx, actor, quoteNo, true);
       this.editable(quote);
       const patch = parseBody(commonPatchSchema, body);
+      if (patch.specFileId)
+        spec = (
+          await this.files(tx, actor, [patch.specFileId], 'SPEC_DOC')
+        ).get(patch.specFileId)!;
+      else if (patch.specFileId === null) spec = null;
+      const previousSpecId = quote.specFileId;
+      if (spec && spec.id !== previousSpecId) {
+        const used = await tx
+          .select({ id: s.quotes.id })
+          .from(s.quotes)
+          .where(eq(s.quotes.specFileId, spec.id));
+        if (used.length)
+          throw new ApiError(
+            400,
+            'VALIDATION_FAILED',
+            '다른 견적에 연결된 사양서입니다',
+          );
+      }
+      const specChanged =
+        spec !== undefined && (spec?.id ?? null) !== previousSpecId;
       const [updated] = await tx
         .update(s.quotes)
         .set({
+          ...(specChanged ? { specFileId: spec?.id ?? null } : {}),
           ...(patch.customerNote === undefined
             ? {}
             : { customerNote: patch.customerNote }),
@@ -704,6 +739,17 @@ export class QuoteIntakeService {
         .where(eq(s.quotes.id, quote.id))
         .returning();
       if (!updated) throw notFound();
+      // 바꾸거나 뺀 이전 사양서는 다시 쓸 수 없으므로 같은 트랜잭션에서 삭제 처리한다 (ERD 4.3)
+      if (specChanged && previousSpecId)
+        await tx
+          .update(s.uploadedFiles)
+          .set({ deletedAt: new Date() })
+          .where(
+            and(
+              eq(s.uploadedFiles.id, previousSpecId),
+              isNull(s.uploadedFiles.deletedAt),
+            ),
+          );
       return this.response(tx, updated);
     });
   }
@@ -783,7 +829,8 @@ export class QuoteIntakeService {
         const needsReview =
           quote.needsReview ||
           emptyProposal(input).flaggedKeywords.length > 0 ||
-          quote.specFileId !== null;
+          (quote.specFileId !== null &&
+            !(await this.specs.cached(quote.specFileId)));
         await tx
           .update(s.quotes)
           .set({ needsReview })
@@ -795,6 +842,7 @@ export class QuoteIntakeService {
           maxRounds: policy.maxRounds,
           round: lastRound,
           logId: null,
+          specFile: null,
         };
       }
       const logId = uuidv7();
@@ -809,6 +857,18 @@ export class QuoteIntakeService {
         promptVersion: PROMPT_VERSION,
         error: 'IN_PROGRESS',
       });
+      // 사양서 파일 행. 전사는 잠금 밖에서 한다 (F1-04)
+      const [specFile] = quote.specFileId
+        ? await tx
+            .select({
+              id: s.uploadedFiles.id,
+              storageKey: s.uploadedFiles.storageKey,
+              deletedAt: s.uploadedFiles.deletedAt,
+              purgedAt: s.uploadedFiles.purgedAt,
+            })
+            .from(s.uploadedFiles)
+            .where(eq(s.uploadedFiles.id, quote.specFileId))
+        : [];
       return {
         quote,
         input,
@@ -816,6 +876,7 @@ export class QuoteIntakeService {
         maxRounds: policy.maxRounds,
         round: lastRound + 1,
         logId,
+        specFile: specFile ?? null,
       };
     });
     if (!reserved.logId)
@@ -827,19 +888,41 @@ export class QuoteIntakeService {
         round: reserved.round,
         baseVersion: reserved.baseVersion,
         roundLimitReached: true,
-        specUnreviewed: reserved.quote.specFileId !== null,
+        specUnreviewed:
+          reserved.quote.specFileId !== null &&
+          !(await this.specs.cached(reserved.quote.specFileId)),
       };
     // 이 await 동안 DB 트랜잭션·견적 잠금을 유지하지 않는다.
-    const result = await this.ai.parseOrderRequest(reserved.input);
+    const { specFile } = reserved;
+    let reading: SpecReading | null = null;
+    if (specFile)
+      reading =
+        specFile.deletedAt || specFile.purgedAt
+          ? { status: 'UNREAD', reason: 'SPEC_DELETED' }
+          : await this.specs.read(reserved.quote.id, specFile);
+    const specPages = reading?.status === 'READ' ? reading.pages : null;
+    const result = await this.ai.parseOrderRequest(
+      specPages
+        ? {
+            ...reserved.input,
+            specPages: specPages.map(({ page, text }) => ({ page, text })),
+          }
+        : reserved.input,
+    );
+    // 사양서가 붙어 있는데 읽지 못했으면 지금처럼 검토로 보낸다
+    const specUnreviewed = specFile !== null && specPages === null;
     return this.db.transaction(async (tx) => {
       await this.lockActor(tx, actor);
       const quote = await this.ownedQuote(tx, actor, quoteNo, true);
       this.editable(quote);
       const latest = await this.snapshot(tx, quote);
       const stale = latest.baseVersion !== reserved.baseVersion;
+      const specConflicts =
+        specPages && !stale ? dimensionConflicts(specPages, latest.items) : [];
       const needsReview = shouldReviewIntake({
         alreadyNeedsReview: quote.needsReview,
-        specUnreviewed: quote.specFileId !== null,
+        specUnreviewed,
+        specDimensionMismatch: specConflicts.length > 0,
         round: reserved.round,
         maxRounds: reserved.maxRounds,
         proposal: result,
@@ -849,6 +932,7 @@ export class QuoteIntakeService {
       const publicResult = stale
         ? emptyProposal({ ...reserved.input, items: latest.items })
         : result;
+      const conflicts = [...publicResult.conflicts, ...specConflicts];
       const questions = publicResult.questions.map(maskIntakeLog);
       for (const attempt of result.attempts) {
         const record = {
@@ -858,13 +942,18 @@ export class QuoteIntakeService {
           attemptNo: attempt.attemptNo,
           inputText: maskIntakeLog(text),
           rawOutput: maskIntakeLog(attempt.rawOutput),
-          inputFileId: null,
+          // 이 회차에 실제로 넘긴 사양서 (ERD: 글만 해석했으면 null)
+          inputFileId: specPages ? specFile!.id : null,
           result: {
             questions,
             flaggedKeywords: result.flaggedKeywords,
             manualInputRequired: result.manualInputRequired || stale,
             stale,
-            specUnreviewed: quote.specFileId !== null,
+            specUnreviewed,
+            ...(reading?.status === 'UNREAD'
+              ? { specReadError: reading.reason }
+              : {}),
+            ...(specConflicts.length ? { specDimensionMismatch: true } : {}),
             // needsReview 갱신은 updatedAt을 바꾸지 않으므로 응답·재조회의 baseVersion과 같다
             baseVersion: latest.baseVersion,
           },
@@ -890,7 +979,7 @@ export class QuoteIntakeService {
         items: publicResult.items,
         common: publicResult.common,
         missing: publicResult.missing,
-        conflicts: publicResult.conflicts,
+        conflicts,
         questions: publicResult.questions,
         flaggedKeywords: result.flaggedKeywords,
         unboundCandidates: publicResult.unboundCandidates,
@@ -900,7 +989,7 @@ export class QuoteIntakeService {
         round: reserved.round,
         baseVersion: latest.baseVersion,
         stale,
-        specUnreviewed: quote.specFileId !== null,
+        specUnreviewed,
       };
     });
   }

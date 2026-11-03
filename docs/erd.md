@@ -690,7 +690,7 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 | 컬럼 | 타입 | 설명 |
 |---|---|---|
 | `id` | uuid PK | |
-| `kind` | ai_call_kind | `INTERPRET` `DFM_EXPLAIN` `EMBED` |
+| `kind` | ai_call_kind | `INTERPRET` `SPEC_READ` `DFM_EXPLAIN` `EMBED`. `SPEC_READ`는 사양서 쪽 이미지 전사(F1-04): `input_file_id` = 사양서, `result` = `{ pages: [{ page, text, dimensions }] }`(가린 글). 성공 행을 같은 사양서의 다음 해석에서 재사용 |
 | `quote_id` | uuid FK → quotes | 견적 관련 호출이면. `EMBED`는 null |
 | `mesh_analysis_id` | uuid FK → mesh_analyses | `EMBED` 대상 (분석 결과) |
 | `print_history_id` | uuid FK → print_history | `EMBED` 대상 (이력 백필·가져오기) |
