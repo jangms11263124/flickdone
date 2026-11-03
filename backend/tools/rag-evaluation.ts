@@ -118,7 +118,12 @@ export type RagCase = {
   defect: boolean;
   available: boolean;
   matchedHistoryNos: string[];
-  excludedCount: number;
+  /** top-k에 든 불량 이력 (운영자 "유사 형상 불량 이력 있음") */
+  defectCount: number;
+  /** top-k에 든 정상 이력 중 유사도 0 이하라 계수에서 빠진 것 */
+  nonPositiveCount: number;
+  /** 단가 엔진이 실제로 계수에 쓴 이력 (불량 아님·유사도 > 0 = `excluded`가 아닌 것) */
+  usedCount: number;
   timeTarget: number;
   materialTarget: number;
   timeFactor: number;
@@ -190,18 +195,22 @@ export function summarize(cases: readonly RagCase[]) {
     noSameMaterialHistory: cases.filter(
       (c) => c.available && c.matchedHistoryNos.length === 0,
     ).length,
-    defaultFactor: cases.filter(
+    // 후보는 있지만 쓸 이력이 없어 계수 1.0: 모두 불량 / 그 밖(유사도 0 이하가 섞임)
+    defaultFactorAllDefect: cases.filter(
       (c) =>
-        c.available &&
         c.matchedHistoryNos.length > 0 &&
-        c.excludedCount === c.matchedHistoryNos.length,
+        c.defectCount === c.matchedHistoryNos.length,
+    ).length,
+    defaultFactorNoPositive: cases.filter(
+      (c) =>
+        c.matchedHistoryNos.length > 0 &&
+        c.usedCount === 0 &&
+        c.defectCount < c.matchedHistoryNos.length,
     ).length,
     boundary: cases.filter((c) => c.boundary).length,
-    defectShown: cases.filter((c) => c.excludedCount > 0).length,
-    meanUsedMatches: round(
-      mean(cases.map((c) => c.matchedHistoryNos.length - c.excludedCount)),
-      2,
-    ),
+    defectShown: cases.filter((c) => c.defectCount > 0).length,
+    nonPositiveShown: cases.filter((c) => c.nonPositiveCount > 0).length,
+    meanUsedMatches: round(mean(cases.map((c) => c.usedCount)), 2),
     meanTop1Similarity: round(mean(sims.map((c) => c.top1Similarity!)), 3),
     meanSimilarity: round(mean(sims.map((c) => c.meanSimilarity!)), 3),
     rankDiffersFromBruteForce: cases.filter((c) => !c.rankMatchesBruteForce)
@@ -323,7 +332,11 @@ export async function evaluateRag(
         defect: t.defect,
         available: result.available,
         matchedHistoryNos: matched.map((m) => m?.historyNo ?? '?'),
-        excludedCount: line.rag.matches.filter((m) => m.excluded).length,
+        defectCount: matched.filter((m) => m?.defect).length,
+        nonPositiveCount: result.matches.filter(
+          (m, i) => !matched[i]?.defect && Number(m.similarity) <= 0,
+        ).length,
+        usedCount: line.rag.matches.filter((m) => !m.excluded).length,
         timeTarget: ratio(
           t.actualPrintSeconds,
           t.predictedPrintSeconds,
@@ -488,12 +501,23 @@ async function main() {
         // 사례별 값은 조사용. 운영 근거가 아니다
         defectCases: cases
           .filter(
-            (c) => c.mode === 'SAME_SHAPE' && !c.defect && c.excludedCount > 0,
+            (c) => c.mode === 'SAME_SHAPE' && !c.defect && c.defectCount > 0,
           )
           .map((c) => ({
             historyNo: c.historyNo,
             matched: c.matchedHistoryNos,
-            excluded: c.excludedCount,
+            defects: c.defectCount,
+          })),
+        // 후보가 모두 유사도 0 이하·불량이라 계수 1.0이 된 사례
+        noUsableCases: cases
+          .filter(
+            (c) =>
+              !c.defect && c.matchedHistoryNos.length > 0 && c.usedCount === 0,
+          )
+          .map((c) => ({
+            mode: c.mode,
+            historyNo: c.historyNo,
+            matched: c.matchedHistoryNos,
           })),
         boundaryCases: cases
           .filter((c) => c.boundary)

@@ -170,6 +170,40 @@ describeIfDb('RAG 검색·보정 근거 검증 115 (e2e)', () => {
     expect(top6.timeFactor).toBe(1.2);
   });
 
+  it('유사도가 0 이하인 정상 이력은 top-k에 남아 제외로 표시되고 계수에 쓰이지 않는다 (모두 그러면 계수 1.0)', async () => {
+    // 표준화한 형상 벡터라 코사인이 음수일 수 있다(115 PAST_ONLY에서 자주 생김)
+    const negative = await insert({
+      embedding: [-1, 0.2],
+      actualPrintSeconds: 30_000,
+    });
+    const zero = await insert({
+      embedding: [0, 1],
+      actualPrintSeconds: 30_000,
+    });
+    const onlyNonPositive = line((await search([1, 0])).matches).rag;
+    expect(onlyNonPositive.matches.map((m) => m.historyId)).toEqual([
+      zero.id,
+      negative.id,
+    ]);
+    expect(onlyNonPositive.matches.every((m) => m.excluded)).toBe(true);
+    expect(onlyNonPositive).toMatchObject({
+      timeFactorRaw: null,
+      timeFactor: 1,
+      materialFactor: 1,
+      boundary: false,
+    });
+    const positive = await insert({
+      embedding: [1, 1],
+      actualPrintSeconds: 12_000,
+    });
+    const mixed = line((await search([1, 0])).matches).rag;
+    expect(
+      mixed.matches.find((m) => m.historyId === positive.id)?.excluded,
+    ).toBe(false);
+    expect(mixed.matches.filter((m) => m.excluded)).toHaveLength(2);
+    expect(mixed.timeFactor).toBe(1.2);
+  });
+
   it.each([
     ['시간 원값 1.5', 15_000, '10000.000', [1.5, 1], true],
     ['시간 원값 1.4999', 14_999, '10000.000', [1.4999, 1], false],
