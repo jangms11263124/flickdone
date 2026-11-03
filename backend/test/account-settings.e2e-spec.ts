@@ -377,15 +377,16 @@ describeIfDb('비밀번호 재설정·내 정보 수정 (e2e)', () => {
       await reset({ token, password: newPassword }).expect(204);
     });
 
-    it('요청·변경을 합쳐 같은 IP에서 1시간에 11번째는 429', async () => {
-      for (let i = 0; i < 10; i += 1) {
+    it('요청·변경을 합쳐 같은 IP에서 1시간에 11번째는 유효한 링크라도 429, 한도가 풀리면 그 링크로 바꾼다', async () => {
+      const account = await registerAndLogin(harness);
+      const token = await mailedToken(account);
+      for (let i = 1; i < 10; i += 1) {
         await reset({ email: `nobody-${i}@example.invalid` }).expect(202);
       }
-      const res = await reset({
-        token: 'unknown-token',
-        password: newPassword,
-      }).expect(429);
+      const res = await reset({ token, password: newPassword }).expect(429);
       expect(code(res)).toBe('RATE_LIMITED');
+      await harness.db.execute(sql`DELETE FROM rate_limit_counters`); // 창이 지난 것과 같다
+      await reset({ token, password: newPassword }).expect(204);
     });
   });
 
