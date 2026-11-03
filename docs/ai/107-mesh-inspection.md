@@ -66,9 +66,9 @@ Python API는 `mesh_measurement.inspection`의 `inspect_file`·`inspect_geometry
 
 출력 경로가 주어지면 형상 로딩 전에 확장자·원본 경로·기존 파일·부모 폴더를 검사한다. INCH의 출력 경로 누락도 로딩 전에 거부한다. 수리 필요 여부는 검사 후에만 알 수 있으므로 MM의 수리 출력 누락은 검사 후에 거부한다.
 
-출력은 새 `.obj` 경로만 허용하며 원본·기존 파일 덮어쓰기를 거부한다. 같은 폴더의 임시 파일에 기록·flush·fsync한 뒤 완성본을 게시한다. Windows는 기존 목적지를 거부하는 rename, POSIX는 덮어쓰지 않는 hard link를 사용한다. 실패 시 소유한 임시 파일을 정리하고, 다른 작성자가 먼저 만든 파일은 보존한다. Windows에서 장애 주입·재시도를 시험했으며 POSIX 파일시스템의 hard link 지원과 실제 Linux 검증은 별도다. float64 좌표를 17자리 유효숫자로 저장해 mm 수치를 다시 읽을 수 있다. 출력은 선택 방향으로 회전하기 전의 mm 형상이다. 출력용 OBJ 채택·Object Storage 키 연결은 BE·112 확인 사항이며 단위는 결과의 `unit=MM`을 함께 전달한다.
+출력은 새 `.obj` 또는 `.stl`(binary STL) 경로만 허용하며 원본·기존 파일 덮어쓰기를 거부한다. 같은 폴더의 임시 파일에 기록·flush·fsync한 뒤 완성본을 게시한다. Windows는 기존 목적지를 거부하는 rename, POSIX는 덮어쓰지 않는 hard link를 사용한다. 실패 시 소유한 임시 파일을 정리하고, 다른 작성자가 먼저 만든 파일은 보존한다. Windows에서 장애 주입·재시도를 시험했으며 POSIX 파일시스템의 hard link 지원과 실제 Linux 검증은 별도다. OBJ는 float64 좌표를 17자리 유효숫자로 저장해 mm 수치를 다시 읽을 수 있다. STL은 binary STL 업로드와 같은 float32로 저장하며 크기가 면 수로 정해진다(112 통합 분석기의 출력 형식). 출력은 선택 방향으로 회전하기 전의 mm 형상이다. 출력용 OBJ 채택·Object Storage 키 연결은 BE·112 확인 사항이며 단위는 결과의 `unit=MM`을 함께 전달한다.
 
-CLI 종료 0은 결과 반환 성공이며 수리 성공·DFM 승인이 아니다. 입력·의존성·출력 오류는 종료 2와 JSON 코드다. `REPAIR_DEPENDENCY_UNAVAILABLE`(수리 의존성 import 실패), `REPAIR_EXECUTION_FAILED`(NetworkX·SciPy·OS 실행 오류), `SELF_INTERSECTION_CHECK_FAILED`, `OUTPUT_CLEANUP_ERROR`, `DIAGNOSTICS_UNAVAILABLE`, `OUTPUT_REQUIRED`, `OUTPUT_IS_SOURCE`, `OUTPUT_ALREADY_EXISTS`, `OUTPUT_FORMAT_REQUIRED_OBJ`, `OUTPUT_WRITE_ERROR` 및 104번 오류를 구분한다.
+CLI 종료 0은 결과 반환 성공이며 수리 성공·DFM 승인이 아니다. 입력·의존성·출력 오류는 종료 2와 JSON 코드다. `REPAIR_DEPENDENCY_UNAVAILABLE`(수리 의존성 import 실패), `REPAIR_EXECUTION_FAILED`(NetworkX·SciPy·OS 실행 오류), `SELF_INTERSECTION_CHECK_FAILED`, `OUTPUT_CLEANUP_ERROR`, `DIAGNOSTICS_UNAVAILABLE`, `OUTPUT_REQUIRED`, `OUTPUT_IS_SOURCE`, `OUTPUT_ALREADY_EXISTS`, `OUTPUT_FORMAT_UNSUPPORTED`, `OUTPUT_WRITE_ERROR` 및 104번 오류를 구분한다.
 
 ## 검증 재현과 한계
 

@@ -418,7 +418,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 
 ### `GET /files/{fileId}/download-url` — 뷰어·확인용 다운로드 URL
 
-3D 뷰어·사양서 확인용 서명 GET URL(5분, 불변 키). 고객은 자기 파일, 운영자·관리자는 모든 파일. `?purpose=PREVIEW`면 가장 최근 성공 결과에 미리보기 메시가 있을 때 그 키, 없으면 원본(`purpose`에 다른 값은 `400`). 응답 헤더를 형식별 `Content-Type`(미리보기 메시는 형식이 정해질 때까지 `application/octet-stream`)과 `Content-Disposition: attachment`(원본 이름, 글자 방향 제어 문자 제거, 이름이 정리됐으면 `fileId.확장자`)로 지정한다 → 올린 파일이 저장소 도메인에서 웹 페이지로 열리지 않는다.
+3D 뷰어·사양서 확인용 서명 GET URL(5분, 불변 키). 고객은 자기 파일, 운영자·관리자는 모든 파일. `?purpose=PREVIEW`면 가장 최근 성공 결과에 미리보기 메시가 있을 때 그 키, 없으면 원본(`purpose`에 다른 값은 `400`). 응답 헤더를 형식별 `Content-Type`(미리보기 메시는 `model/stl`)과 `Content-Disposition: attachment`(원본 이름, 글자 방향 제어 문자 제거, 이름이 정리됐으면 `fileId.확장자`. 미리보기 메시는 원본 이름의 확장자만 `.stl`로, 이름이 정리됐으면 `fileId-preview.stl`)로 지정한다 → 올린 파일이 저장소 도메인에서 웹 페이지로 열리지 않는다.
 
 ```json
 200 OK
@@ -426,6 +426,9 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 ```
 
 `source`는 실제로 준 파일(`ORIGINAL` · `PREVIEW`).
+
+- `source: "PREVIEW"`면 원본 `format`(OBJ 등)과 상관없이 **내용은 binary STL**이다. 3D 뷰어는 원본 형식이 아니라 `source`로 로더를 고른다.
+- 미리보기 메시와 mm 출력용 파일은 float32 저장 정밀도를 지키려고 **바운딩 박스 중심을 원점으로 옮겨** 저장한다. 치수·형상은 같지만 좌표는 원본과 다르다(원본과 겹쳐 보이거나 위치를 비교하지 않는다). 지금 API는 측정 위치 좌표를 응답에 주지 않아 어긋나는 값은 없다.
 
 **에러**: `400 VALIDATION_FAILED` · `409 FILE_NOT_READY` (업로드 완료 전) · `410 FILE_DELETED` (원본 삭제·거절된 파일) · `503 STORAGE_UNAVAILABLE`
 
@@ -1063,7 +1066,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 
 - 직원(O A)과 `PRODUCTION_READ` 범위의 MES만. 고객은 자기 주문이어도 `403`. MES는 한 번도 제작 대기가 되지 않은 주문을 `404`로 본다(MES 조회 범위)
 - 판정 순서: 인증·권한 → 주문·품목(`404`) → 주문 상태(`409 ORDER_NOT_IN_PRODUCTION`) → 파일(`410`·`409 UNIT_CONVERSION_REQUIRED`)
-- 응답 헤더는 `Content-Disposition: attachment`이고 내려받는 이름은 품목 번호(`ORD-261020-0003-01.stl`)다 → MES에 고객 파일 이름을 주지 않는다. `Content-Type`은 원본이면 형식별 값, mm 출력용 파일이면 형식이 정해질 때까지 `application/octet-stream`(확장자는 저장 키를 따름)
+- 응답 헤더는 `Content-Disposition: attachment`이고 내려받는 이름은 품목 번호(`ORD-261020-0003-01.stl`)다 → MES에 고객 파일 이름을 주지 않는다. `Content-Type`은 원본이면 형식별 값, mm 출력용 파일이면 binary STL이며 `application/octet-stream`(확장자는 저장 키를 따름). 출력용 파일은 바운딩 박스 중심을 원점으로 옮겨 저장해 원본과 좌표가 다르다(치수·형상은 같음, 위 `download-url` 참고)
 
 **에러**: `403 FORBIDDEN` · `404 NOT_FOUND` · `409 ORDER_NOT_IN_PRODUCTION` · `409 UNIT_CONVERSION_REQUIRED` (단위가 `INCH`인데 mm 출력용 파일 없음) · `410 FILE_DELETED` (원본 삭제. 출력용 파일이 남아 있어도) · `503 STORAGE_UNAVAILABLE`
 
@@ -1345,7 +1348,7 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
   "fileId": "0192f39e-...",
   "storageKey": "files/7c1d4e2a9b3f41c8.stl",
   "unit": "MM",
-  "analyzerVersion": "0.1.0",
+  "analyzerVersion": "0.2.0",
   "settings": { "repair": true, "wallPercentile": 1, "overhangAngleDeg": 45 },
   "settingsHash": "a1b2c3"
 }
@@ -1387,7 +1390,7 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 
 ```json
 {
-  "analyzerVersion": "0.1.0",
+  "analyzerVersion": "0.2.0",
   "measuredTarget": "ORIGINAL",
   "repairStatus": "NOT_NEEDED",
   "outputStorageKey": null,

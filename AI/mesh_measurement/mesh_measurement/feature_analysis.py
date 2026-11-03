@@ -29,6 +29,15 @@ def inspect_feature_geometry(
     *,
     measured_target="ORIGINAL",
 ):
+    return _inspect_feature_geometry(
+        geometry, unit, settings, limits, measured_target=measured_target
+    )
+
+
+def _inspect_feature_geometry(
+    geometry, unit, settings, limits, *, measured_target="ORIGINAL", diagnostics=None
+):
+    """Internal orchestration entry; diagnostics must describe this selected mesh."""
     # The caller selects the same normalized source/repair artifact as the other
     # measurements. This module never repairs or substitutes geometry itself.
     if measured_target not in ("ORIGINAL", "REPAIRED"):
@@ -59,7 +68,8 @@ def inspect_feature_geometry(
         if len(mesh.faces) > settings.max_triangles:
             raise MeasurementError("FEATURE_TRIANGLE_LIMIT_EXCEEDED")
         deadline = start + settings.timeout_seconds
-        diagnostics = diagnose_mesh(mesh, InspectionSettings(repair=False))
+        if diagnostics is None:
+            diagnostics = diagnose_mesh(mesh, InspectionSettings(repair=False))
         result["diagnostics"] = diagnostics
         check_deadline(deadline)
         if mesh_problem_codes(diagnostics):

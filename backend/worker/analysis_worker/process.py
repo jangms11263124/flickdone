@@ -7,15 +7,36 @@ import subprocess
 import sys
 
 from .models import ParseFailure, WorkerError, compact_json
+from .process_memory import resident_bytes
 
 MAX_RESULT_BYTES = 1024 * 1024
+MESH_ANALYZER = "analysis_worker.mesh_analyzer:analyze"
+MESH_MAX_RSS_BYTES = 5 * 1024**3  # provisional; hard cgroup cap belongs to deployment
 # shortcut: 업로드·저장 여유는 고정값, 통합 시험에서 큰 출력 파일 업로드 시간을 재면 조정
 ANALYZER_RESERVE_SECONDS = 60
 # 이보다 짧으면 측정을 시작하지 않는다. 짧은 예산의 미측정이 성공으로 저장돼 같은 파일에 재사용되지 않게 (S15P31D110-219)
 MIN_ANALYZER_SECONDS = 60
 
 
-def run_analyzer(analyzer, source: Path, claim, directory: Path, lease, deadline=None):
+def run_analyzer(
+    analyzer,
+    source: Path,
+    claim,
+    directory: Path,
+    lease,
+    deadline=None,
+    *,
+    memory_limit_bytes=None,
+):
+    if memory_limit_bytes is None and analyzer == MESH_ANALYZER:
+        memory_limit_bytes = MESH_MAX_RSS_BYTES
+    if memory_limit_bytes is not None and (
+        type(memory_limit_bytes) is not int or memory_limit_bytes <= 0
+    ):
+        raise ValueError("Positive memory limit required")
+    # 112 splits its stage deadlines inside this budget; it never measures unbounded
+    if analyzer == MESH_ANALYZER and deadline is None:
+        raise ValueError("Mesh analyzer requires a parent deadline")
     request_path, result_path = directory / "request.json", directory / "result.json"
     request = {
         "analyzer": analyzer,
@@ -66,6 +87,20 @@ def run_analyzer(analyzer, source: Path, claim, directory: Path, lease, deadline
         try:
             while True:
                 lease.check()
+                if memory_limit_bytes is not None and process.poll() is None:
+                    try:
+                        exceeded = resident_bytes(process.pid) > memory_limit_bytes
+                    except OSError as exc:
+                        # /proc may lose VmRSS just before waitpid can reap the
+                        # child. Confirm exit before treating that as a broken
+                        # counter; a still-running child remains fail-closed.
+                        try:
+                            process.wait(timeout=0.2)
+                        except subprocess.TimeoutExpired:
+                            raise WorkerError("ANALYZER_RESOURCE_CHECK_FAILED") from exc
+                        exceeded = False
+                    if exceeded:
+                        raise WorkerError("ANALYZER_MEMORY_LIMIT")
                 try:
                     process.wait(timeout=0.2)
                     break

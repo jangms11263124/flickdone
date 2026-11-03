@@ -211,12 +211,10 @@ export class FilesService {
     const preview =
       purpose === 'PREVIEW' ? await this.previewKey(file.id) : null;
     const expiresAt = new Date(Date.now() + SIGNED_URL_TTL_SECONDS * 1000);
+    // 미리보기 메시는 원본 형식과 상관없이 binary STL이다 (docs/api.md 3장, AI 112)
     const url = await this.storage.presignGet(preview ?? file.storageKey, {
-      // 미리보기 메시 형식은 아직 미정 (docs/api.md 3장) → 내용을 해석하지 않는 형식으로
-      contentType: preview
-        ? 'application/octet-stream'
-        : CONTENT_TYPES[file.format],
-      fileName: downloadName(file),
+      contentType: preview ? CONTENT_TYPES.STL : CONTENT_TYPES[file.format],
+      fileName: preview ? previewName(file) : downloadName(file),
     });
     return {
       url,
@@ -310,6 +308,12 @@ function rejectReasonOf(
 /** 다운로드 파일 이름: 원본 이름, 정리로 비었으면 fileId.확장자 (글자 방향 문자는 저장소의 attachmentDisposition이 뺀다) */
 function downloadName(file: UploadedFile): string {
   return file.originalName ?? `${file.publicId}.${file.format.toLowerCase()}`;
+}
+
+/** 미리보기 메시 이름: 원본 이름의 확장자만 .stl로 (OBJ로 올려도 내용은 STL). 이름을 비웠으면 fileId-preview.stl */
+function previewName(file: UploadedFile): string {
+  if (!file.originalName) return `${file.publicId}-preview.stl`;
+  return `${file.originalName.replace(/\.[^.]*$/, '')}.stl`;
 }
 
 function toResponse(file: UploadedFile, job: AnalysisJob | null): FileResponse {
