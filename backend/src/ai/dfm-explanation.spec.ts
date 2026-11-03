@@ -8,6 +8,7 @@ import {
 } from '../dfm/dfm-rules';
 import Decimal from 'decimal.js';
 import {
+  allReasonTexts,
   allowedAdvice,
   reasonCode,
   renderExplanation,
@@ -313,17 +314,31 @@ describe('113 DFM explanation core', () => {
       renderExplanation(fact, allowedAdvice(fact).slice(0, 1)),
     );
     expect(sentences).toEqual([
-      '벽이 제작 공정에서 버틸 수 있는 두께보다 얇아요. 가장 얇은 벽은 0.3mm이고, 기준은 0.4mm 이상이에요. 해당 벽을 두껍게 수정하는 방법을 검토해 주세요.',
+      '제작 공정의 최소 벽 두께 기준보다 얇아요. 가장 얇은 벽은 0.3mm이고, 기준은 0.4mm 이상이에요. 해당 벽을 두껍게 수정하는 방법을 검토해 주세요.',
       '작은 돌출부가 출력 중 부러지거나 뭉개질 수 있어요. 가장 가는 돌출부는 0.2mm이고, 기준은 0.3mm 이상이에요. 작은 돌출부를 굵게 수정하는 방법을 검토해 주세요.',
       '아래로 기울어진 면이 많아 서포트 자국이 남고 후처리가 늘 수 있어요. 기울어진 면의 비율은 0.42이고, 기준은 0.3 이하예요. 서포트와 표면 후처리 방법을 운영자와 확인해 주세요.',
       '배출구 없는 내부 공간에 레진이 갇힐 수 있어요. 배출구 추가 여부와 위치를 운영자와 검토해 주세요.',
       '원본 파일의 오류를 자동으로 고쳐서, 고친 형상을 확인해야 해요. 수리된 형상과 출력 파일을 확인해 주세요.',
-      '어느 방향으로 놓아도 장비의 출력 공간보다 커요. 분할 출력 등 가능한 방법을 운영자와 검토해 주세요.',
+      '검사한 축 정렬 6방향 모두 장비의 출력 공간보다 커요. 분할 출력 등 가능한 방법을 운영자와 검토해 주세요.',
     ]);
     for (const sentence of sentences) {
       expect(sentence).not.toMatch(/PASS|WARN|FAIL|Boolean|판정:/);
       expect(sentence).not.toMatch(/습니다/);
     }
+  });
+
+  it('does not claim more than the evaluator checked (only axis-aligned orientations, only the policy thresholds)', () => {
+    // 220×10×10mm는 6방향 검사에서 FAIL이지만 30° 회전하면 200×125 판에 들어간다 (MR !152 리뷰)
+    for (const reason of allReasonTexts())
+      expect(reason).not.toMatch(
+        /어느 방향|어떤 방향|항상|절대|반드시|무조건|버틸 수/,
+      );
+    const build = explanationFactsFromChecks([
+      checkResult('BUILD_VOLUME', 'FAIL', '기본'),
+      checkResult('BUILD_VOLUME', 'WARN', '기본'),
+    ]);
+    expect(renderExplanation(build[0]!, [])).toContain('검사한 축 정렬 6방향');
+    expect(renderExplanation(build[1]!, [])).toContain('원본 방향');
   });
 
   it.each([

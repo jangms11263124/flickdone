@@ -1,12 +1,15 @@
 import type { ExplanationFact } from './dfm-explanation.types';
 
 type Rule = ExplanationFact['ruleCode'];
-/** 원인 문장. 기본 문구와 같은 해요체이고 판정 코드(PASS·WARN·FAIL)는 고객 문장에 쓰지 않는다 */
+/**
+ * 원인 문장. 기본 문구와 같은 해요체이고 판정 코드(PASS·WARN·FAIL)는 고객 문장에 쓰지 않는다.
+ * 판정이 확인한 범위(기준값과의 비교, 검사한 방향)만 말하고 물리적 결과나 모든 경우를 단정하지 않는다
+ */
 const reasons: Record<Rule, Record<ExplanationFact['verdict'], string>> = {
   MIN_WALL: {
     PASS: '선택한 재질의 벽 두께 기준을 충족해요.',
     WARN: '선택한 재질의 권장 벽 두께보다 얇아요.',
-    FAIL: '벽이 제작 공정에서 버틸 수 있는 두께보다 얇아요.',
+    FAIL: '제작 공정의 최소 벽 두께 기준보다 얇아요.',
   },
   MIN_FEATURE: {
     PASS: '돌출부 두께가 기준을 충족해요.',
@@ -30,8 +33,9 @@ const reasons: Record<Rule, Record<ExplanationFact['verdict'], string>> = {
   },
   BUILD_VOLUME: {
     PASS: '원본 방향으로 장비 크기 안에 들어가요.',
-    WARN: '지금 방향으로는 장비의 출력 공간보다 커요.',
-    FAIL: '어느 방향으로 놓아도 장비의 출력 공간보다 커요.',
+    WARN: '원본 방향으로는 장비의 출력 공간보다 커요.',
+    // 판정은 축 정렬 6방향만 검사한다. 회전하면 들어갈 수 있으므로 검사 범위를 넘겨 말하지 않는다
+    FAIL: '검사한 축 정렬 6방향 모두 장비의 출력 공간보다 커요.',
   },
 };
 /** 수치 문장. 값은 확정 결과의 문자열 그대로이며 반올림·단위 환산을 하지 않는다 */
@@ -83,6 +87,12 @@ export function allowedAdvice(fact: ExplanationFact): AdviceCode[] {
 }
 export function reasonCode(fact: ExplanationFact): string {
   return `${fact.ruleCode}_${fact.verdict}`;
+}
+/** 시험용: 모든 규칙·판정의 원인 문장 */
+export function allReasonTexts(): string[] {
+  return Object.values(reasons).flatMap((byVerdict) =>
+    Object.values(byVerdict),
+  );
 }
 export function reasonText(fact: ExplanationFact): string {
   return reasons[fact.ruleCode][fact.verdict];
