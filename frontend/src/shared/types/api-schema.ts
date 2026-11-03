@@ -3347,6 +3347,7 @@ export interface operations {
     requestBody: {
       content: {
         'application/json': {
+          specFileId?: string | null;
           customerNote?: string | null;
           /** Format: date */
           requestedDueDate?: string | null;
@@ -8085,7 +8086,7 @@ export interface operations {
             };
             aiCalls: {
               /** @enum {string} */
-              kind: 'INTERPRET' | 'DFM_EXPLAIN' | 'EMBED';
+              kind: 'INTERPRET' | 'SPEC_READ' | 'DFM_EXPLAIN' | 'EMBED';
               round: number | null;
               attemptNo: number | null;
               model: string | null;

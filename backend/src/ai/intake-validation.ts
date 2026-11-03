@@ -15,7 +15,11 @@ export function validateExtraction(
 ): string[] {
   const errors: string[] = [];
   const refs = new Set<string>();
-  const source = [input.text, ...input.history.map((h) => h.answer)].join('\n');
+  const source = [
+    input.text,
+    ...input.history.map((h) => h.answer),
+    ...(input.specPages ?? []).map((page) => page.text),
+  ].join('\n');
   for (const line of raw.items) {
     if (refs.has(line.line_ref)) errors.push('DUPLICATE_LINE');
     refs.add(line.line_ref);
@@ -113,6 +117,14 @@ function evidence(context: LineContext, errors: string[]): void {
 
 function currentValues(context: LineContext, errors: string[]): void {
   const { line, input, current } = context;
+  // An empty option list is not an explicit refusal. A cited spec may fill that initial blank,
+  // while a nonempty customer selection still requires a correction in the latest answer.
+  const finishQuote = line.raw_fields.finishes;
+  const initialSpecFinish =
+    current?.current.finishCodes.length === 0 &&
+    finishQuote !== null &&
+    finishQuote.length > 0 &&
+    input.specPages?.some((page) => page.text.includes(finishQuote));
   if (
     current?.current.materialCode &&
     line.material &&
@@ -132,6 +144,7 @@ function currentValues(context: LineContext, errors: string[]): void {
     ['specified', 'explicit_none'].includes(line.finishes.mode) &&
     JSON.stringify(line.finishes.codes) !==
       JSON.stringify(current.current.finishCodes) &&
+    !initialSpecFinish &&
     !input.text.includes(line.raw_fields.finishes ?? '\u0000')
   )
     errors.push('STALE_FINISH_OVERRIDE');
