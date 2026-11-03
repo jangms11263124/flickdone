@@ -705,7 +705,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 | `items[]` | array |  | 바꿔 볼 품목. 안 보낸 품목은 저장된 옵션 |
 | `items[].itemNo` | int | O | 품목 번호 |
 | `items[].materialCode` `quantity` `finishCodes` | int / string[] | O | 옵션 |
-| `items[].layerHeightMm` | number |  | 레이어 두께 |
+| `items[].layerHeightMm` | number \| null |  | 레이어 두께. 보낸 품목에서 빼거나 `null`이면 기본 두께(아래 공통 규칙)로 계산하고, 저장된 두께를 이어받지 않는다 |
 | `requestedDueDate` | date |  | 희망 납기 |
 
 **응답 `200`** (검토가 필요한 변경 — [계산 공식](./pricing-formula.md) 샘플 Q04: 견적서 합계 300만 원 이상)
@@ -853,7 +853,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 | 요청 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
 | `items[].itemNo` | int | O | 품목 번호. 이 견적의 품목만, 중복 없이 |
-| `items[].options` | object |  | `{ materialCode, quantity, finishCodes, layerHeightMm? }` 전체. 활성 재질·후공정만, 레이어 두께는 그 재질이 지원하는 값만(생략하면 기본값) |
+| `items[].options` | object |  | `{ materialCode, quantity, finishCodes, layerHeightMm? }` 전체. 활성 재질·후공정만, 레이어 두께는 그 재질이 지원하는 값만(생략하거나 `null`이면 기본값) |
 | `items[].unitPrice` | int |  | 최종 개당 단가. 1 이상 `int` 범위 |
 | `items[].leadTimeBusinessDays` | int |  | 납기(영업일, 1~365). 계산하지 못한 품목만 |
 | `items[].orientation` | enum |  | 출력 방향. 계산하지 못한 품목만 |

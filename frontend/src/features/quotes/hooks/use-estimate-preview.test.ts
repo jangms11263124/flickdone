@@ -147,6 +147,7 @@ describe('useEstimatePreview', () => {
         materialCode: 'STD_GREY',
         quantity: 5,
         finishCodes: [],
+        layerHeightMm: null,
       })),
       requestedDueDate: null,
     });
@@ -177,14 +178,14 @@ describe('useEstimatePreview', () => {
     });
   });
 
-  it('고정밀을 끄면 저장을 기다리지 않고 적층 두께를 빼서 다시 부르고, 서버는 기본 두께로 계산한다', async () => {
-    // 저장된 값은 고정밀(0.05). 서버처럼 보낸 품목의 빠진 적층 두께는 저장된 값이 아니라 기본 두께(null)로 계산한다
-    // (BE quote.service.ts previewOptions: patch.layerHeightMm ?? null)
+  it('고정밀을 끄면 저장을 기다리지 않고 적층 두께 null을 보내 다시 부르고, 서버는 기본 두께로 계산한다', async () => {
+    // 저장된 값은 고정밀(0.05). 서버처럼 보낸 품목의 적층 두께가 빠지거나 null이면 저장된 값이 아니라 기본 두께로 계산한다
+    // (docs/api.md 5장 estimate, BE quote.service.ts previewOptions: patch.layerHeightMm ?? null)
     const SAVED_LAYER = 0.05;
     const calls = fakeBackend({
       [ESTIMATE]: (call) => {
         const body = call.body as {
-          items: { itemNo: number; layerHeightMm?: number }[];
+          items: { itemNo: number; layerHeightMm?: number | null }[];
         };
         const sent = body.items.find((i) => i.itemNo === 1);
         const layer = sent ? (sent.layerHeightMm ?? null) : SAVED_LAYER;
@@ -210,6 +211,7 @@ describe('useEstimatePreview', () => {
             materialCode: 'STD_GREY',
             quantity: 5,
             finishCodes: [],
+            layerHeightMm: null,
           },
         ]),
       }),
