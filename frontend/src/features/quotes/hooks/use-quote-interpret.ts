@@ -14,11 +14,12 @@ import { interpretState } from '../utils/restore-interpretation';
 /** 새로고침 전에 보낸 해석이 끝나기를 기다릴 때 견적을 다시 읽는 간격 */
 export const INTERPRET_POLL_MS = 3000;
 /**
- * 기다리는 가장 긴 시간. 서버는 5분 안에 시작한 회차만 진행 중으로 보므로, 그동안 끝났다는 응답을 못 받으면
- * (다시 읽기가 계속 실패 등) 기다리기를 멈추고 잠금을 푼다 (docs/api.md 5장 interpret `inProgress`).
+ * 기다리는 가장 긴 시간. 서버는 20분 안에 시작한 회차만 진행 중으로 보므로(BE `INTERPRET_PENDING_MS`,
+ * docs/api.md 5장 interpret `inProgress`), 그동안 끝났다는 응답을 못 받으면(다시 읽기가 계속 실패 등)
+ * 기다리기를 멈추고 잠금을 푼다. 서버 값이 바뀌면 함께 바꾼다.
  * 다시 읽은 횟수로 센다. 화면이 숨겨져 읽지 않은 동안은 세지 않아, 돌아오면 먼저 다시 읽는다
  */
-export const INTERPRET_WAIT_LIMIT_MS = 5 * 60_000;
+export const INTERPRET_WAIT_LIMIT_MS = 20 * 60_000;
 const MAX_WAIT_POLLS = INTERPRET_WAIT_LIMIT_MS / INTERPRET_POLL_MS;
 
 type Options = {

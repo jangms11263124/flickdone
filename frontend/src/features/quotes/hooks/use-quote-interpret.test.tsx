@@ -318,7 +318,7 @@ describe('useQuoteInterpret 새로고침 뒤 되살리기', () => {
     expect(result.current.ai.restored).toBe(true);
   });
 
-  it('5분을 기다려도 끝났다는 응답을 못 받으면(다시 읽기가 계속 실패) 잠금을 풀고 안내한다', async () => {
+  it('서버가 진행 중으로 보는 20분을 기다려도 끝났다는 응답을 못 받으면(다시 읽기가 계속 실패) 잠금을 풀고 안내한다', async () => {
     let loaded = false;
     const calls = fakeBackend({
       [GET]: () => {
@@ -332,7 +332,7 @@ describe('useQuoteInterpret 새로고침 뒤 되살리기', () => {
     await wait(0);
     expect(result.current.ai.interpreting).toBe(true);
 
-    // 다시 읽기는 한 번에 하나씩 잡히므로 간격마다 기다린다 (5분 동안 읽은 뒤 다음 차례에 멈춘다)
+    // 다시 읽기는 한 번에 하나씩 잡히므로 간격마다 기다린다 (20분 동안 읽은 뒤 다음 차례에 멈춘다)
     for (let i = 0; i <= INTERPRET_WAIT_LIMIT_MS / INTERPRET_POLL_MS; i++) {
       await wait(INTERPRET_POLL_MS);
     }
