@@ -529,7 +529,7 @@ describeIfDb('견적 검토 조정 API (e2e)', () => {
       .update(s.uploadedFiles)
       .set({ unit: 'INCH' })
       .where(eq(s.uploadedFiles.id, second.id));
-    // 워커가 미세 피처 미측정을 성공으로 저장한 결과 (S15P31D110-219). 수리본·mm 파일은 있다
+    // 워커가 미세 피처 계산 실패를 성공으로 저장한 결과 (S15P31D110-219). 수리본·mm 파일은 있다
     const { analysis } = await measured(context, second, {
       unit: 'INCH',
       measuredTarget: 'REPAIRED',
@@ -539,9 +539,9 @@ describeIfDb('견적 검토 조정 API (e2e)', () => {
       measurementStatus: {
         schemaVersion: 1,
         minFeatureMm: {
-          state: 'NOT_RUN',
+          state: 'FAILED',
           method: null,
-          reasonCode: 'PARTIAL_FEATURE_SCOPE',
+          reasonCode: 'FEATURE_COMPUTATION_FAILED',
           evidence: null,
         },
       },

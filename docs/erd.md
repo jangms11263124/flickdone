@@ -416,7 +416,7 @@ RAG 보정의 비교 대상.
 
 **계산 가능한 분석 결과**
 - = 그 파일의 `SUCCEEDED` 작업에 연결되어 단위·분석기·분석 키가 일치하며, BE DFM 소비 검증에서 `canCalculate=true`인 결과. `repair_status=FAILED`·필수 측정 누락·상태 모순은 제외한다 (DFM-06, S15P31D110-156)
-- 파일 분석 화면의 `computable`은 측정값을 보여 줄 수 있는지(현재 버전·수리 성공)만 본다. DFM `canCalculate`와 다르다. 국소 벽 두께·미세 피처 미측정 결과는 화면에서 `computable`이지만 견적은 검토로 간다
+- 파일 분석 화면의 `computable`은 측정값을 보여 줄 수 있는지(현재 버전·수리 성공)만 본다. DFM `canCalculate`와 다르다. 국소 벽 두께 미측정·미세 피처 측정 실패 결과는 화면에서 `computable`이지만 견적은 검토로 간다(미세 피처 `NOT_RUN`은 경고로 계산, 결정 DFM-10)
 - 분석기 버전은 BE의 현재 요청 버전(`ANALYZER_VERSION`)과 같아야 한다. 측정 상태 v2 전환처럼 버전이 바뀌면 옛 결과는 완전해도 쓰지 않고 재분석한다 (3.12). 옛 v1 결과가 국소 벽 두께 없이 P01만으로 얇은 벽을 통과시키지 않게 한다 (S15P31D110-208)
 - 수리에 실패한 메시(세 조건 중 하나라도 남음)는 부피가 정해지지 않아 계산하지 않는다 → `MESH_ERROR = FAIL`로 검토 큐 (`calc_status = NOT_COMPUTED`)
 
@@ -962,7 +962,7 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 리비전 품목을 만들 때 `mesh_analysis_id`와 `output_mesh_analysis_id`를 같은 트랜잭션에서 한 번에 정한다.
 
 - 계산 가능한 결과가 있으면 그 결과. 계산한 품목은 `output_mesh_analysis_id = mesh_analysis_id` → 가격을 계산한 형상과 출력하는 형상이 항상 같다 (옵션 미정 등으로 계산하지 않은 품목은 `mesh_analysis_id`만 null)
-- 없을 때만 그 파일의 현재 분석기 버전 가장 최근 `SUCCEEDED` 결과(수리 실패, 국소 벽 두께·미세 피처 미측정)를 쓴다 → 계산은 못 했어도 출력은 그 결과의 mm 출력용 파일(INCH 변환·수리본)로 나간다. 운영자가 검토에서 그 형상을 보고 단가를 정한다
+- 없을 때만 그 파일의 현재 분석기 버전 가장 최근 `SUCCEEDED` 결과(수리 실패, 국소 벽 두께 미측정·미세 피처 측정 실패)를 쓴다 → 계산은 못 했어도 출력은 그 결과의 mm 출력용 파일(INCH 변환·수리본)로 나간다. 운영자가 검토에서 그 형상을 보고 단가를 정한다
 - 그것도 없으면 null (원본 출력, `MM` 파일만)
 - 구매 시 주문 품목으로 복사한다
 
