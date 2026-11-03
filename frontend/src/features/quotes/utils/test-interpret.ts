@@ -1,6 +1,10 @@
-// 테스트용 AI 해석 고정 데이터: 품목 둘인 DRAFT 견적, 재질 · 후공정 목록, 해석 결과
+// 테스트용 AI 해석 고정 데이터: 품목 둘인 DRAFT 견적, 재질 · 후공정 목록, 해석 결과, 견적 조회 응답의 마지막 해석 회차
 import type { Finish, Material } from '../api/catalog-api';
-import type { DraftQuote, InterpretResult } from '../api/quotes-api';
+import type {
+  DraftQuote,
+  InterpretResult,
+  QuoteInterpretation,
+} from '../api/quotes-api';
 
 export const materials: Material[] = [
   {
@@ -103,6 +107,28 @@ export function interpretResult(
     specUnreviewed: false,
     ...overrides,
   };
+}
+
+/** 견적 조회 응답의 마지막 해석 회차: 1회차가 지금 판(v1)으로 끝났고 질문이 없다. overrides로 필요한 칸만 채운다 */
+export function interpretation(
+  overrides: Partial<QuoteInterpretation> = {},
+): QuoteInterpretation {
+  return {
+    round: 1,
+    maxRounds: 2,
+    questions: [],
+    manualInputRequired: false,
+    stale: false,
+    baseVersion: 'v1',
+    inProgress: false,
+    roundLimitReached: false,
+    ...overrides,
+  };
+}
+
+/** 마지막 해석 회차가 붙은 DRAFT 견적 (새로고침 뒤 불러온 견적) */
+export function draftWith(saved: QuoteInterpretation | null): DraftQuote {
+  return { ...draftQuote(), interpretation: saved };
 }
 
 /** 고를 수 있는 먼 날짜 (내일 이후) */

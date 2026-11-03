@@ -3,19 +3,22 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '@/lib/utils';
 import { LoaderCircle } from 'lucide-react';
 
-// 디자인 시스템 컴포넌트 계약: 알약형·높이 48px. 한 행동 그룹에 primary는 하나만 둔다
+// 디자인 시스템 컴포넌트 계약: 알약형·높이 48px. 한 행동 그룹에 primary는 하나만 둔다.
+// 꺼진 primary는 회색으로 채우고(디자인 시스템), 보조 · 조용한 · 위험 버튼은 제 모양을 둔 채 흐리게 해
+// 누를 수 있는 버튼보다 눈에 띄지 않게 한다 (고르는 칩의 disabled:opacity-60과 같음, docs/screens.md 5장 35번)
 const buttonVariants = cva(
-  "inline-flex shrink-0 items-center justify-center gap-2 rounded-button border text-label font-semibold whitespace-nowrap transition-colors select-none disabled:cursor-not-allowed disabled:border-transparent disabled:bg-disabled disabled:text-disabled-text [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "inline-flex shrink-0 items-center justify-center gap-2 rounded-button border text-label font-semibold whitespace-nowrap transition-colors select-none disabled:cursor-not-allowed [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
         primary:
-          'border-transparent bg-primary text-primary-foreground hover:bg-primary-hover active:bg-primary-active',
+          'border-transparent bg-primary text-primary-foreground hover:bg-primary-hover active:bg-primary-active disabled:bg-disabled disabled:text-disabled-text',
         secondary:
-          'border-input bg-background text-foreground hover:bg-secondary',
+          'border-input bg-background text-foreground hover:bg-secondary disabled:opacity-60 disabled:hover:bg-background',
         quiet:
-          'border-transparent bg-transparent text-muted-foreground hover:bg-accent',
-        danger: 'border-danger bg-background text-danger hover:bg-danger-bg',
+          'border-transparent bg-transparent text-muted-foreground hover:bg-accent disabled:opacity-60 disabled:hover:bg-transparent',
+        danger:
+          'border-danger bg-background text-danger hover:bg-danger-bg disabled:opacity-60 disabled:hover:bg-background',
       },
       size: {
         default: 'min-h-12 px-5.5 py-3 max-md:px-4.5',
