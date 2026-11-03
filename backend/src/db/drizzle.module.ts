@@ -50,8 +50,25 @@ export type Db = NodePgDatabase<typeof schema>;
     {
       provide: DRIZZLE,
       inject: [PG_POOL],
-      useFactory: (pool: Pool): Db =>
-        drizzle(pool, { schema, casing: 'snake_case' }),
+      useFactory: (pool: Pool): Db => {
+        const config = { schema, casing: 'snake_case' } as const;
+        const db = drizzle(pool, config);
+        // drizzle 0.44.7(0.45.4도 같다)은 풀에서 빌린 연결의 BEGIN을 반납용 try 밖에서 보내, 막 끊긴 연결이라 BEGIN이 실패하면 반납하지 않는다(풀 소진).
+        // 연결을 직접 빌려 늘 반납한다. 끊긴 연결은 반납 때 풀이 버린다
+        // shortcut: 트랜잭션마다 drizzle 객체를 새로 만든다(약 0.25ms), 부하가 문제 되면 연결별로 재사용한다. drizzle이 고치면 이 덮어쓰기를 지운다
+        db.transaction = async (transaction, txConfig) => {
+          const client = await pool.connect();
+          try {
+            return await drizzle(client, config).transaction(
+              transaction,
+              txConfig,
+            );
+          } finally {
+            client.release();
+          }
+        };
+        return db;
+      },
     },
     PgListener,
   ],
