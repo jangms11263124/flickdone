@@ -150,7 +150,12 @@ describe('ModelJobPanel', () => {
     const { onRetry } = renderPanel(
       modelJob({
         status: 'FAILED',
-        failure: { code: 'GENERATION_FAILED', message: 'x', retryable: true },
+        failure: {
+          code: 'GENERATION_FAILED',
+          message: 'x',
+          retryable: true,
+          details: {},
+        },
       }),
     );
 
@@ -171,7 +176,12 @@ describe('ModelJobPanel', () => {
     renderPanel(
       modelJob({
         status: 'FAILED',
-        failure: { code: 'OUTPUT_TOO_LARGE', message: 'x', retryable: false },
+        failure: {
+          code: 'OUTPUT_TOO_LARGE',
+          message: 'x',
+          retryable: false,
+          details: {},
+        },
       }),
     );
 
@@ -225,6 +235,7 @@ describe('ModelJobPanel', () => {
           code: 'OUT_OF_BUILD_VOLUME',
           message: 'x',
           retryable: false,
+          details: {},
         },
       }),
       { onEditValues },
@@ -246,6 +257,7 @@ describe('ModelJobPanel', () => {
           code: 'OUT_OF_BUILD_VOLUME',
           message: 'x',
           retryable: false,
+          details: {},
         },
       }),
       { onEditValues: vi.fn() },
@@ -259,7 +271,12 @@ describe('ModelJobPanel', () => {
     renderPanel(
       modelJob({
         status: 'FAILED',
-        failure: { code: 'SOURCE_UNREADABLE', message: 'x', retryable: false },
+        failure: {
+          code: 'SOURCE_UNREADABLE',
+          message: 'x',
+          retryable: false,
+          details: {},
+        },
       }),
       { onEditValues: vi.fn() },
     );

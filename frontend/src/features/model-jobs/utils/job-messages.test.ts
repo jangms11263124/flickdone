@@ -21,13 +21,19 @@ describe('failureCopy', () => {
         code: 'NOT_REPAIRABLE',
         message: '서버 문구',
         retryable: true,
+        details: {},
       }),
     ).toEqual({
       title: '출력할 수 있는 모양으로 다듬지 못했어요',
       action: '다시 만들거나 글을 바꿔주세요.',
     });
     expect(
-      failureCopy({ code: 'TIMEOUT', message: '', retryable: true }).title,
+      failureCopy({
+        code: 'TIMEOUT',
+        message: '',
+        retryable: true,
+        details: {},
+      }).title,
     ).toBe('시간 안에 만들지 못했어요');
   });
 
@@ -37,13 +43,19 @@ describe('failureCopy', () => {
         code: 'TIMEOUT',
         message: '대기 중인 작업이 많아 시간 안에 시작하지 못했어요',
         retryable: true,
+        details: {},
       }),
     ).toEqual({
       title: '시간 안에 만들지 못했어요',
       action: '대기 중인 작업이 많아 시간 안에 시작하지 못했어요',
     });
     expect(
-      failureCopy({ code: 'TIMEOUT', message: ' ', retryable: true }).action,
+      failureCopy({
+        code: 'TIMEOUT',
+        message: ' ',
+        retryable: true,
+        details: {},
+      }).action,
     ).toBe('잠시 후 다시 만들어주세요.');
     // 다른 코드는 서버 문구를 쓰지 않는다
     expect(
@@ -51,25 +63,41 @@ describe('failureCopy', () => {
         code: 'GENERATION_FAILED',
         message: '서버 문구',
         retryable: true,
+        details: {},
       }).action,
     ).toBe('다시 만들어주세요.');
   });
 
   it('모르는 코드는 다시 할 수 있는지에 따라 할 일을 고른다', () => {
     expect(
-      failureCopy({ code: 'NEW_CODE', message: '', retryable: true }),
+      failureCopy({
+        code: 'NEW_CODE',
+        message: '',
+        retryable: true,
+        details: {},
+      }),
     ).toEqual({
       title: '모양을 만들지 못했어요',
       action: '다시 만들어주세요.',
     });
     expect(
-      failureCopy({ code: 'NEW_CODE', message: '', retryable: false }).action,
+      failureCopy({
+        code: 'NEW_CODE',
+        message: '',
+        retryable: false,
+        details: {},
+      }).action,
     ).toBe('글을 바꿔 다시 적어주세요.');
   });
 });
 
 describe('canEditValues', () => {
-  const failure = (code: string) => ({ code, message: '', retryable: false });
+  const failure = (code: string) => ({
+    code,
+    message: '',
+    retryable: false,
+    details: {},
+  });
   const editShape = modelJob({
     kind: 'SHAPE_EDIT',
     plan: { generative: null, operations: [] },

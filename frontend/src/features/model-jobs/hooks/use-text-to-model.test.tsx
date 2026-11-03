@@ -153,7 +153,12 @@ describe('useTextToModel', () => {
   it('다시 만들기: 실패한 작업의 계획으로 새 키 · 새 작업', async () => {
     const failed = modelJob({
       status: 'FAILED',
-      failure: { code: 'GENERATION_FAILED', message: '', retryable: true },
+      failure: {
+        code: 'GENERATION_FAILED',
+        message: '',
+        retryable: true,
+        details: {},
+      },
     });
     const server = sseBackend({
       [INTERPRET]: () => json(200, interpretation()),
@@ -347,7 +352,12 @@ describe('useTextToModel', () => {
     const sized = modelJob({
       status: 'FAILED',
       output: { maxDimensionMm: 300, minWallMm: 0.6 },
-      failure: { code: 'OUT_OF_BUILD_VOLUME', message: '', retryable: false },
+      failure: {
+        code: 'OUT_OF_BUILD_VOLUME',
+        message: '',
+        retryable: false,
+        details: {},
+      },
     });
     let created = false;
     sseBackend({
