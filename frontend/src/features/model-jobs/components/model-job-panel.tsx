@@ -15,6 +15,7 @@ const UNKNOWN_FAILURE: ModelJobFailure = {
   code: 'UNKNOWN',
   message: '',
   retryable: false,
+  details: {},
 };
 
 /** 만드는 동안 1초마다 지금 시각을 바꿔 경과 시간을 다시 그린다 */
