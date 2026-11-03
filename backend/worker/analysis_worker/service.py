@@ -156,6 +156,8 @@ class AnalysisWorker:
 
 SAFE_ERRORS = frozenset(
     {
+        "ANALYZER_MEMORY_LIMIT",
+        "ANALYZER_RESOURCE_CHECK_FAILED",
         "INVALID_SOURCE_SIZE",
         "SOURCE_SIZE_MISMATCH",
         "STORAGE_UNAVAILABLE",

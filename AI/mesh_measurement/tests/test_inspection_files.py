@@ -84,8 +84,8 @@ class InspectionFileTests(unittest.TestCase):
         self.save_box()
         self.assert_error("OUTPUT_REQUIRED", lambda: inspect_file(self.source, "INCH"))
         self.assert_error(
-            "OUTPUT_FORMAT_REQUIRED_OBJ",
-            lambda: inspect_file(self.source, "INCH", self.folder / "out.stl"),
+            "OUTPUT_FORMAT_UNSUPPORTED",
+            lambda: inspect_file(self.source, "INCH", self.folder / "out.ply"),
         )
         self.assert_error(
             "OUTPUT_WRITE_ERROR",
