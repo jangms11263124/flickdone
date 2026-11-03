@@ -1,5 +1,5 @@
 {
-  "id": "494e78f3-55f2-4b35-986e-f984647f6452",
+  "id": "578f9c63-828f-4a6d-a541-5cc73eab83ab",
   "prevId": "bb8451ca-5b3e-418d-838e-c7e9e66b7c9e",
   "version": "7",
   "dialect": "postgresql",
@@ -4319,6 +4319,257 @@
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
+    },
+    "public.model_jobs": {
+      "name": "model_jobs",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "public_id": {
+          "name": "public_id",
+          "type": "varchar(24)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "customer_id": {
+          "name": "customer_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "model_job_kind",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source_file_id": {
+          "name": "source_file_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "interpretation_id": {
+          "name": "interpretation_id",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "plan": {
+          "name": "plan",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "output": {
+          "name": "output",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "model_job_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "stage": {
+          "name": "stage",
+          "type": "varchar(32)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "attempt_id": {
+          "name": "attempt_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "attempts": {
+          "name": "attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "lease_until": {
+          "name": "lease_until",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "gpu_output": {
+          "name": "gpu_output",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "result": {
+          "name": "result",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "failure": {
+          "name": "failure",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "result_file_id": {
+          "name": "result_file_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "job_deadline_at": {
+          "name": "job_deadline_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "finished_at": {
+          "name": "finished_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "model_jobs_active_customer_uq": {
+          "name": "model_jobs_active_customer_uq",
+          "columns": [
+            {
+              "expression": "customer_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"model_jobs\".\"status\" NOT IN ('SUCCEEDED', 'FAILED', 'CANCELED')",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "model_jobs_customer_created_idx": {
+          "name": "model_jobs_customer_created_idx",
+          "columns": [
+            {
+              "expression": "customer_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "model_jobs_waiting_gpu_idx": {
+          "name": "model_jobs_waiting_gpu_idx",
+          "columns": [
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"model_jobs\".\"status\" = 'WAITING_GPU'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "model_jobs_customer_id_users_id_fk": {
+          "name": "model_jobs_customer_id_users_id_fk",
+          "tableFrom": "model_jobs",
+          "tableTo": "users",
+          "columnsFrom": [
+            "customer_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "model_jobs_source_file_id_uploaded_files_id_fk": {
+          "name": "model_jobs_source_file_id_uploaded_files_id_fk",
+          "tableFrom": "model_jobs",
+          "tableTo": "uploaded_files",
+          "columnsFrom": [
+            "source_file_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "model_jobs_result_file_id_uploaded_files_id_fk": {
+          "name": "model_jobs_result_file_id_uploaded_files_id_fk",
+          "tableFrom": "model_jobs",
+          "tableTo": "uploaded_files",
+          "columnsFrom": [
+            "result_file_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "model_jobs_publicId_unique": {
+          "name": "model_jobs_publicId_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "public_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "model_jobs_source_kind": {
+          "name": "model_jobs_source_kind",
+          "value": "(\"model_jobs\".\"kind\" = 'GENERATE') = (\"model_jobs\".\"source_file_id\" IS NULL)"
+        }
+      },
+      "isRLSEnabled": false
     }
   },
   "enums": {
@@ -4337,7 +4588,6 @@
       "schema": "public",
       "values": [
         "INTERPRET",
-        "SPEC_READ",
         "DFM_EXPLAIN",
         "EMBED"
       ]
@@ -4490,6 +4740,28 @@
       "values": [
         "ORIGINAL",
         "REPAIRED"
+      ]
+    },
+    "public.model_job_kind": {
+      "name": "model_job_kind",
+      "schema": "public",
+      "values": [
+        "GENERATE",
+        "SHAPE_EDIT",
+        "PRECISE_EDIT"
+      ]
+    },
+    "public.model_job_status": {
+      "name": "model_job_status",
+      "schema": "public",
+      "values": [
+        "WAITING_GPU",
+        "GPU_RUNNING",
+        "WAITING_CPU",
+        "CPU_RUNNING",
+        "SUCCEEDED",
+        "FAILED",
+        "CANCELED"
       ]
     },
     "public.not_applied_reason": {

@@ -81,7 +81,7 @@ export async function quoteFixture(
 }
 export type QuoteFixture = Awaited<ReturnType<typeof quoteFixture>>;
 export async function measured(
-  context: OrderAuthHarness,
+  context: Pick<OrderAuthHarness, 'db'>,
   file: typeof s.uploadedFiles.$inferSelect,
   patch: Partial<typeof s.meshAnalyses.$inferInsert> = {},
   finishedAt = new Date(),

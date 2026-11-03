@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { ArrowRight } from 'lucide-react';
+import { Money } from '@/components/ui/amount';
 import { Button } from '@/components/ui/button';
 import { Sentences } from '@/components/ui/sentences';
 import { UploadList } from '@/features/files/components/upload-list';
@@ -72,6 +73,8 @@ export function QuoteEdit() {
   const [catalogAttempt, setCatalogAttempt] = useState(0);
   const [selectedNo, setSelectedNo] = useState<number>();
   const [unit, setUnit] = useState<LengthUnit>('MM');
+  // 아래 바 금액 자세히 (좁은 화면에서는 아래 바를 펼친다)
+  const [detailOpen, setDetailOpen] = useState(false);
   const unitName = useId();
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -163,6 +166,13 @@ export function QuoteEdit() {
 
   const selectedIndex = selected ? items.indexOf(selected) : -1;
   const selectedEntry = entries[selectedIndex];
+  const selectedEstimate =
+    selected && selectedEntry
+      ? itemEstimateView(estimate, selected, selectedEntry.readiness)
+      : null;
+  const totalView = totalEstimateView(estimate);
+  // 합계가 없어지면(실패 · 분석 중) 자세히도 닫는다. 다시 합계가 와도 저절로 펼쳐지지 않게
+  if (detailOpen && totalView?.kind !== 'total') setDetailOpen(false);
   const goNext = () => {
     const next = items[(selectedIndex + 1) % items.length];
     if (next) setSelectedNo(next.itemNo);
@@ -357,15 +367,7 @@ export function QuoteEdit() {
                 onApplyToAll={items.length > 1 ? applyToAll : undefined}
                 disabled={locked}
               />
-              {selectedEntry && (
-                <ItemEstimate
-                  view={itemEstimateView(
-                    estimate,
-                    selected,
-                    selectedEntry.readiness,
-                  )}
-                />
-              )}
+              {selectedEstimate && <ItemEstimate view={selectedEstimate} />}
             </>
           ) : (
             !catalogError && (
@@ -380,13 +382,30 @@ export function QuoteEdit() {
       {/* 넓은 화면에서는 요약 줄을 상태 · 금액 · 버튼과 같은 줄에 맞추고, 작은 설명만 그 위에 둔다.
           금액이 없을 때도 버튼은 오른쪽 끝(4열)에 둔다 */}
       <footer className="sticky bottom-0 z-10 -mx-4 grid gap-3 border-t border-border bg-background px-4 py-3 md:-mx-8 md:px-8 lg:grid-cols-[minmax(0,1fr)_auto_auto_auto] lg:items-center lg:gap-x-4 lg:gap-y-0.5">
+        {/* 좁은 화면에서는 요약 줄을 읽는 사람에게만 남긴다(바로 위 조건 칸과 같은 내용) */}
         {selected && (
-          <div className="min-w-0 lg:contents">
+          <div className="min-w-0 max-lg:sr-only lg:contents">
             <p className="text-caption text-muted-foreground lg:col-span-4">
               나의 제작 요청 · 파일 {selectedIndex + 1} / {items.length}
             </p>
-            <p className="min-w-0 truncate text-title font-semibold">
-              {requestLine(selected, catalog, draft.quote.requestedDueDate)}
+            <p className="flex min-w-0 items-baseline gap-1 text-body font-medium">
+              <span className="min-w-0 truncate">
+                {requestLine(selected, catalog, draft.quote.requestedDueDate)}
+              </span>
+              {selectedEstimate?.kind === 'price' && (
+                <span
+                  className={cn(
+                    'shrink-0 text-muted-foreground',
+                    selectedEstimate.updating && 'opacity-60',
+                  )}
+                >
+                  ·{' '}
+                  <Money
+                    amount={selectedEstimate.price.lineTotal}
+                    className="font-semibold text-foreground"
+                  />
+                </span>
+              )}
             </p>
           </div>
         )}
@@ -394,10 +413,14 @@ export function QuoteEdit() {
           summary={summary}
           review={estimate.preview}
           checkFailed={estimate.checkFailed}
+          compact={!detailOpen}
         />
         <EstimateTotal
-          view={totalEstimateView(estimate)}
+          view={totalView}
           onRetry={estimate.retry}
+          requestedDueDate={draft.quote.requestedDueDate}
+          open={detailOpen}
+          onOpenChange={setDetailOpen}
         />
         <div className="grid grid-cols-[auto_1fr] gap-2 lg:col-start-4 lg:flex">
           <Button onClick={goNext} disabled={items.length < 2}>

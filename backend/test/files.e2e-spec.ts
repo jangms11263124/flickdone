@@ -961,8 +961,9 @@ describeIfDb('파일 업로드 API (e2e)', () => {
       });
     });
 
-    it('PREVIEW: 미리보기 메시가 있으면 그 키를 octet-stream으로, 없으면 원본', async () => {
-      const fileId = await completed(customer);
+    it('PREVIEW: 미리보기 메시가 있으면 그 키를 STL로, 없으면 원본', async () => {
+      // OBJ로 올려도 미리보기 메시는 binary STL이다 (AI 112)
+      const fileId = await completed(customer, { fileName: 'part.obj' });
       const before = downloadUrlResponseSchema.parse(
         (await downloadUrl(customer, fileId, '?purpose=PREVIEW').expect(200))
           .body,
@@ -977,9 +978,24 @@ describeIfDb('파일 업로드 API (e2e)', () => {
           .body,
       );
       expect(after.source).toBe('PREVIEW');
-      expect(getCall()).toMatchObject({
+      expect(getCall()).toEqual({
+        op: 'presignGet',
         key: 'analyses/k/a/preview.stl',
-        options: { contentType: 'application/octet-stream' },
+        options: { contentType: 'model/stl', fileName: 'part.stl' },
+      });
+
+      // 이름을 비운 파일은 fileId로 이름을 만든다
+      await harness.db
+        .update(s.uploadedFiles)
+        .set({ originalName: null })
+        .where(eq(s.uploadedFiles.publicId, fileId));
+      storage.calls.length = 0;
+      await downloadUrl(customer, fileId, '?purpose=PREVIEW').expect(200);
+      expect(getCall()).toMatchObject({
+        options: {
+          contentType: 'model/stl',
+          fileName: `${fileId}-preview.stl`,
+        },
       });
     });
 

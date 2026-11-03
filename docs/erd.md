@@ -15,6 +15,7 @@
 7. [결제·외부 연동·알림·발번](#7-결제외부-연동알림발번)
 8. [마스터·정책](#8-마스터정책)
 9. [DB 제약 모음](#9-db-제약-모음)
+10. [자연어 3D 작업](#10-자연어-3d-작업)
 
 ---
 
@@ -805,7 +806,7 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 | `similarity` | numeric | |
 | `time_ratio` | numeric | 실제/예측 출력시간 |
 | `material_ratio` | numeric | 실제/예측 재료량 |
-| `excluded` | bool | 불량 이력이라 계수에서 제외 (운영자 화면에 표시) |
+| `excluded` | bool | 계수에서 제외: 불량 이력 또는 유사도 0 이하 (운영자 화면에 표시) |
 
 #### `review_tasks` — 검토 건
 
@@ -1228,9 +1229,14 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 - `ACTIVE` 계정만 재설정할 수 있다
 - 재설정 요청 응답은 이메일이 있든 없든 같다
 - 이메일 단위로 시간당 3번. 넘어도 같은 `202` 응답이고 메일만 보내지 않는다 (`user_tokens.created_at`으로 셈)
+  - 같은 이메일로 동시에 와도 넘지 않게 계정 행을 `FOR NO KEY UPDATE`로 잠그고 센다
+- 링크는 1시간, 한 번만 쓸 수 있다. 새로 요청하면 그 전 링크를 폐기한다 (마지막 링크만 유효)
+- IP 단위로 요청·변경을 합쳐 1시간 10번 (가입과 같게). 넘으면 `429`
+- 변경은 초대 수락과 같은 순서로 처리한다: 사용자 잠금 → 토큰 사용 처리 → 비밀번호·`token_version` +1 → 토큰 전부 폐기 (5.9)
 
 **초대·재설정 메일**
 - 토큰을 만든 트랜잭션이 커밋된 뒤 바로 보낸다
+- 재설정 메일은 발송을 기다리지 않고 `202`로 응답한다 → 발송 시간만큼 계정이 있을 때만 늦어지지 않게. 실패한 발송도 시간당 3번에 센다
 - 원문 토큰은 메모리에만 두고 DB에는 해시만 저장한다
 - `notifications`·outbox를 쓰지 않는다
 - 발송이 실패하면 사용자가 재요청하거나 관리자가 재초대한다
@@ -1309,7 +1315,7 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 - 묶음 폐기(로그아웃·탈취 감지·`token_version` 불일치): 그 묶음 행에 `revoked_at`을 기록한 뒤 그 묶음의 토큰을 폐기한다
 - 사용자 전체 폐기(비밀번호 재설정·탈퇴·비활성화·역할 변경): 그 사용자의 묶음 행 전체에 기록한다
 - 그래서 폐기와 교체가 차례로 처리되고, 폐기하는 동안 동시 교체로 새로 생긴 토큰이 살아남지 않는다
-- 잠금 순서: 사용자 → 로그인 묶음
+- 잠금 순서: 사용자 → 로그인 묶음. 교체도 회원 행을 먼저 `FOR KEY SHARE`로 잡는다(새 토큰의 회원 FK 확인이 잡는 잠금) → 회원 행을 배타 잠금한 탈퇴와 교착하지 않음
 
 **발급 시점 `token_version`**
 - 토큰마다 발급 시점의 `token_version`을 저장한다
@@ -1371,14 +1377,15 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 
 ### 5.11 탈퇴
 
-1. 현재 비밀번호를 다시 확인한다. 틀리면 `401 INVALID_CREDENTIALS`. 로그인 실패 제한과 같은 단위로 센다
-2. `users` 행을 배타 잠금으로 잡고 확인한다
+1. `users` 행을 배타 잠금으로 잡고 확인한다 (5.10 사용자 행 자체를 고치는 요청)
+2. 잠근 행의 비밀번호 해시로 현재 비밀번호를 다시 확인한다. 틀리면 `401 INVALID_CREDENTIALS`(아래 409보다 먼저). 로그인 실패 제한과 같은 단위로 센다. 잠근 뒤 확인하므로 확인과 잠금 사이에 비밀번호가 바뀌는 틈이 없다
 3. 아래 중 하나라도 있으면 거부한다 (`409 ACCOUNT_HAS_ACTIVE_ITEMS`, `details.reason`으로 구분)
    - 끝나지 않은 주문 (출고·취소·반려 전)
    - 환불 대기(`REFUND_REQUESTED`) 주문
    - 검토 중(`IN_REVIEW`) 견적
-4. 개인정보를 익명화한다 (`notifications.recipient_email` 포함)
+4. 개인정보를 익명화한다 (`notifications.recipient_email` 포함): 이메일 → `deleted+{public_id}@withdrawn.invalid`(고유·형식 유지, 같은 이메일 재가입 가능. 이 도메인은 가입·초대 이메일 검증에서 거부한다. 거부 전에 같은 주소로 가입한 계정이 있으면 `deleted+{public_id}.{무작위 hex 12자}@withdrawn.invalid`), 이름·전화·비밀번호 해시 → null, `deleted_at`, `token_version` +1. `status`는 그대로 두고 탈퇴 여부는 `deleted_at`으로 본다
 5. 보내지 않은 `PENDING`·`SENDING` 알림은 `CANCELLED`
+   - 보장 범위: 발송기의 보내기 직전 점유 연장(7.4 보내기 2)보다 먼저 취소된 알림만 보내지 않는다. 이미 그 확인을 지나 보내는 중이던 메일은 탈퇴 뒤에 도착할 수 있고, 메일 서버가 받은 메일은 회수하지 않는다
 6. 아래 표대로 고객이 쓴 글과 파일을 정리한다
 
 | 대상 | 처리 |
@@ -1730,7 +1737,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 | `public_id` | varchar UK | |
 | `name` | varchar | `MES` |
 | `token_hash` | char UK | |
-| `scopes` | service_scope[] | `PRODUCTION_READ` `PRODUCTION_EVENT_WRITE`(`PRINTING`·`COMPLETED`) `SHIPMENT_WRITE`(`SHIPPED`) |
+| `scopes` | service_scope[] | `PRODUCTION_READ` `PRODUCTION_EVENT_WRITE`(`PRINTING`·`COMPLETED`) `SHIPMENT_WRITE`(`SHIPPED`) `GPU_WORKER`(자연어 3D GPU 워커 내부 API, 10장) |
 | `revoked_at` | timestamptz | 폐기 시각. null이면 사용 가능 |
 
 #### `idempotency_keys` — 멱등성 키
@@ -1764,7 +1771,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 | `template` | varchar | |
 | `recipient_email` | varchar | 발송 당시 주소. 탈퇴 시 익명화 |
 | `dedupe_key` | varchar UK | 같은 알림 중복 방지 |
-| `status` | notification_status | `PENDING` `SENDING` `SENT` `FAILED` `CANCELLED`(탈퇴) |
+| `status` | notification_status | `PENDING` `SENDING` `SENT` `FAILED` `CANCELLED`(탈퇴로 발송 전에 취소. 보내는 중이던 메일이 나간 경우도 있음) |
 | `lease_until` | timestamptz | 발송기 점유 만료 |
 | `send_token` | uuid | 이번 발송 점유 식별자. 집을 때마다 새로 발급 |
 | `attempts` | int | 최대 5번 |
@@ -2089,3 +2096,39 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 | `quotes (spec_file_id)` unique (null 제외) | 사양서 파일은 견적 1건 전용 |
 | 견적 생성·품목 추가·가져오기 시 견적·품목 파일·사양서 소유자 일치 검증 | 소유가 갈리지 않음 |
 | `order_status_events` UPDATE·DELETE 차단 트리거 | append-only |
+| `model_jobs`: `kind = GENERATE`이면 `source_file_id` NULL, 아니면 NOT NULL (CHECK) | 생성은 원본 없이, 편집은 원본 파일과 함께 |
+| `model_jobs (customer_id)` 부분 unique (`status`가 `SUCCEEDED`·`FAILED`·`CANCELED`가 아닌 행만) | 고객당 진행 중 작업 1개 (GPU 1장을 나눠 씀) |
+
+## 10. 자연어 3D 작업
+
+구현: S15P31D110-174. 자연어 3D 생성·형태 편집·정밀 편집의 작업 상태를 둔다. 형상 분석(`analysis_jobs`)과 의미가 달라 따로 둔다: 입력이 업로드 파일이 아니라 계획(JSON)이고, GPU 단계와 CPU 단계를 차례로 거친다. 구성 간 계약은 [자연어 3D 연동 계약](./ai/213-nl3d-contract.md) 4장.
+
+### 10.1 `model_jobs`
+
+| 컬럼 | 타입 | 설명 |
+|---|---|---|
+| `id` | uuid PK | UUIDv7 |
+| `public_id` | varchar(24) unique | `mjb_…` 고객 API용 |
+| `customer_id` | uuid FK `users` | 회원 고객만 |
+| `kind` | enum `model_job_kind` | `GENERATE`·`SHAPE_EDIT`·`PRECISE_EDIT` |
+| `source_file_id` | uuid FK `uploaded_files` | 편집 원본 `MODEL` 파일. 생성이면 NULL (CHECK) |
+| `interpretation_id` | varchar(64) | AI 해석 추적용 |
+| `plan` | jsonb | 고객이 확정한 계획 (계약 3장 형식) |
+| `output` | jsonb | `maxDimensionMm`(생성), `minWallMm`(기본 0.6) |
+| `status` | enum `model_job_status` | `WAITING_GPU` → `GPU_RUNNING` → `WAITING_CPU` → `CPU_RUNNING` → `SUCCEEDED`·`FAILED`·`CANCELED` |
+| `stage` | varchar(32) | 화면 진행 단계 (계약 4.2) |
+| `attempt_id`·`attempts`·`lease_until` | uuid·int·timestamptz | 지금 단계를 점유한 실행(점유할 때마다 새로 발급하는 펜싱 토큰), 그 단계의 실행 횟수(최대 3), 점유 만료(GPU 90초, 하트비트로 연장). 단계가 바뀌면 비우고 횟수를 0으로 |
+| `gpu_output` | jsonb | GPU 단계 결과: 보고한 `attemptId`(재전송 판별), `seed`, `mmPerUnit`(형태 편집), `files`(`baked.glb`·`concept.png`의 키·크기), `timingSeconds` |
+| `result` | jsonb | CPU 단계 결과 (계약 7.1). 고객 응답에는 공개 항목만 |
+| `failure` | jsonb | 실패 (계약 7.2) |
+| `result_file_id` | uuid FK `uploaded_files` | 고객이 확정해 등록한 결과 파일 (175) |
+| `job_deadline_at` | timestamptz | 접수 + 30분. 넘으면 감시기가 `TIMEOUT` |
+| `created_at`·`updated_at`·`finished_at` | timestamptz | |
+
+- 인덱스: `(customer_id, created_at)`, GPU 대기 작업 찾기용 부분 인덱스 `(created_at) WHERE status = 'WAITING_GPU'`.
+- 정밀 편집만인 작업은 접수 트랜잭션에서 `outbox_events`에 `MODEL_JOB_CPU_REQUESTED`(`payload.jobPublicId`)를 함께 만든다. 형상 분석 발행기는 `ANALYSIS_REQUESTED`만 집으므로 섞이지 않는다. 이 이벤트의 발행기는 CPU 단계 워커 연결(212)에서 붙이고, 발행할 때 작업이 아직 `WAITING_CPU`인지 확인한다(취소된 작업은 보내지 않음).
+- GPU 결과가 보고되면(`complete`) 같은 트랜잭션에 `WAITING_CPU`로 바꾸고 같은 outbox 이벤트를 만든다.
+- 감시기(15초): 접수 후 30분 넘김 → `TIMEOUT`, 점유 기한 + 15초 지남 + 3회 실행 → `WORKER_LOST`, 점유 기한 + 15초 지남 + 시도 남음 → 대기로 되돌림(CPU였으면 같은 문장에서 outbox를 다시 `PENDING`). [API 14.2](./api.md)
+- 접수 때 GPU 대기열(`WAITING_GPU`+`GPU_RUNNING`)이 10건이면 생성·형태 편집을 거절한다(`429`, `QUEUE_FULL`).
+- 상태·진행 단계가 바뀌면 `pg_notify('model_job_events', public_id)`. 고객 SSE(`GET /model-jobs/{jobId}/events`)가 받는다.
+- 결과 파일은 Object Storage `model-jobs/{publicId}/{attemptId}/…`에 두고 DB에는 키만 둔다(시도별로 섞이지 않게). 고객이 확정하면 `result.stl`을 새 `MODEL` 파일로 등록한다(원본을 덮어쓰지 않음, 175).

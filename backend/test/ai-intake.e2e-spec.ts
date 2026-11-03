@@ -29,6 +29,7 @@ import { ObjectStorage } from '../src/storage/object-storage';
 import { FakeObjectStorage } from './support/fake-object-storage';
 import { createLocalTestDatabase } from './support/local-test-database';
 import { intakeExtraction } from './support/intake.fixture';
+import { measured } from './support/quote-calculation.fixture';
 
 type Database = Awaited<ReturnType<typeof createLocalTestDatabase>>;
 
@@ -875,10 +876,101 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
       uploadKey: `test/${id}`,
       storageKey,
       originalName: '사양서.png',
+      sizeBytes: bytes.length,
     });
     storage.put(storageKey, bytes.length, 'image/png', bytes);
     return { id, publicId };
   }
+
+  it.each([
+    ['용도: 의료 기기', '의료', 'KEYWORD'],
+    ['용도: 총기 부품', '총기', 'PROHIBITED_KEYWORD'],
+  ])(
+    '사양서에만 있는 %s도 해석과 최종 견적에서 검토한다',
+    async (text, keyword, reason) => {
+      const f = await fixture({
+        current: { materialCode: 'CLEAR', quantity: 2, finishCodes: [] },
+      });
+      const spec = await specFile(f.id);
+      await request(app.getHttpServer())
+        .patch(`/api/v1/quotes/${f.quote.quoteNo}`)
+        .auth(f.token, { type: 'bearer' })
+        .send({ specFileId: spec.publicId })
+        .expect(200);
+      transcribe.mockResolvedValue({
+        rawOutput: text,
+        model: 'fake-vlm',
+        latencyMs: 1,
+      });
+      const reply = interpretResponseSchema.parse(
+        (
+          await interpret(
+            f.token,
+            f.quote.quoteNo,
+            '사양서대로 해 주세요',
+          ).expect(200)
+        ).body,
+      );
+      expect(reply.flaggedKeywords).toContain(keyword);
+      expect(reply.needsReview).toBe(true);
+      expect(reply.specUnreviewed).toBe(false);
+      expect(reply.manualInputRequired).toBe(false);
+      const [file] = await context.db
+        .select()
+        .from(s.uploadedFiles)
+        .where(eq(s.uploadedFiles.id, f.files[0]!.id));
+      if (!file) throw new Error('시험 파일 누락');
+      const modelKey = `files/${file.id}.stl`;
+      await context.db
+        .update(s.uploadedFiles)
+        .set({ storageKey: modelKey, sizeBytes: 84 })
+        .where(eq(s.uploadedFiles.id, file.id));
+      storage.put(modelKey, 84, 'model/stl', Buffer.alloc(84));
+      await measured(context, file);
+      const response = await request(app.getHttpServer())
+        .post(`/api/v1/quotes/${f.quote.quoteNo}/finalize`)
+        .auth(f.token, { type: 'bearer' })
+        .send({})
+        .expect(201);
+      expect(response.body).toMatchObject({ status: 'IN_REVIEW' });
+      const [quote] = await context.db
+        .select()
+        .from(s.quotes)
+        .where(eq(s.quotes.quoteNo, f.quote.quoteNo));
+      const [task] = await context.db
+        .select()
+        .from(s.reviewTasks)
+        .where(eq(s.reviewTasks.quoteId, quote!.id));
+      expect(task?.reasons).toEqual(
+        expect.arrayContaining([expect.objectContaining({ code: reason })]),
+      );
+    },
+  );
+
+  it('DB 크기가 상한을 넘으면 저장소를 다운로드하지 않는다', async () => {
+    const f = await fixture();
+    const spec = await specFile(f.id);
+    await context.db
+      .update(s.uploadedFiles)
+      .set({ sizeBytes: 60 * 1024 * 1024 })
+      .where(eq(s.uploadedFiles.id, spec.id));
+    await request(app.getHttpServer())
+      .patch(`/api/v1/quotes/${f.quote.quoteNo}`)
+      .auth(f.token, { type: 'bearer' })
+      .send({ specFileId: spec.publicId })
+      .expect(200);
+    const read = jest.spyOn(storage, 'read');
+    try {
+      const reply = interpretResponseSchema.parse(
+        (await interpret(f.token, f.quote.quoteNo).expect(200)).body,
+      );
+      expect(reply.specUnreviewed).toBe(true);
+      expect(read).not.toHaveBeenCalled();
+      expect(transcribe).not.toHaveBeenCalled();
+    } finally {
+      read.mockRestore();
+    }
+  });
 
   it('사양서를 읽어 해석에 넘기고 사양서에만 있는 근거에 쪽 번호를 붙이며 다음 회차에는 다시 읽지 않는다', async () => {
     const f = await fixture();

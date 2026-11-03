@@ -54,6 +54,13 @@ export function formatKstDateTime(iso: string) {
   return `${part.year}-${part.month}-${part.day} ${part.hour}:${part.minute}`;
 }
 
+/** API 날짜 '2026-11-08' → '11월 8일'. 날짜 꼴이 아니면 받은 값 그대로 */
+export function formatMonthDay(date: string) {
+  const match = /^\d{4}-(\d{2})-(\d{2})$/.exec(date);
+  if (!match) return date;
+  return `${Number(match[1])}월 ${Number(match[2])}일`;
+}
+
 /** API 일시(UTC ISO) → 한국 날짜 '2026-11-03'. 읽을 수 없으면 받은 값 그대로 */
 export function formatKstDate(iso: string) {
   const part = kstParts(iso);

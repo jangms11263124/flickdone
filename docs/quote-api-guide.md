@@ -39,6 +39,7 @@
 - `dfm.checks`는 규칙별 PASS/WARN/FAIL·측정값·기준·기본 설명이다. AI113의 비동기 설명 생성은 별도 연결 대상이며 현재 기본 설명을 반환한다.
 - 자동 계산을 못 했고 확정 가격도 없으면 `price=null`이다. 이를 0원 품목으로 표시하지 않는다. 운영자가 수동 가격을 확정한 `pricingSource=MANUAL` 품목은 `calcStatus=NOT_COMPUTED`여도 저장된 가격을 표시한다. 계산 여부와 가격 확정 여부는 별개다.
 - `summary.partial`은 실제 `price=null`인 품목이 있을 때만 `true`다. 합계에는 가격이 있는 품목만 포함하며, 일부 금액이 미정일 때는 납기·최소 구매 가능 여부를 확정 안내하지 않는다. 수동 가격 조정 API 자체는 별도 담당 범위다.
+- 미리보기는 분석이 대기·처리 중인 품목과 재질·수량이 빈 품목을 `price=null`로 두고 준비된 품목만 계산한다(S15P31D110-239). 분석 중인 품목은 `analysis.status`가 `QUEUED`·`RUNNING`이므로, 분석 상태를 다시 조회하고 끝나면 미리보기를 다시 부른다. 이때 `reviewRequired`는 분석이 끝난 뒤 바뀔 수 있다.
 - 미리보기의 `reviewRequired`·`reviewItemNos`·`reviewNotice`는 구매 가능 결과와 검토 안내를 구분한다.
 - 확정 결과의 `review`는 IN_REVIEW일 때 `{ message, expectedReplyAt, reviewItemNos }`. 고객에게 내부 사유 코드를 반환하지 않는다. 견적 전체에 대한 사유만 있으면 대상 품목 배열은 비어 있을 수 있다.
 - DRAFT GET은 기존 `needsReview`·`baseVersion`·접수 옵션 응답을 유지하고, 마지막 AI 해석 회차 상태 `interpretation`(해석 전 `null`, [API 5장 interpret](./api.md#post-quotesquotenointerpret--사양서답변-ai-해석))을 함께 준다. 02 새로고침 때 이것으로 회차·되물음을 되살리고 `interpret`를 다시 부르지 않는다. `interpretation.baseVersion`이 견적의 `baseVersion`과 다르면 해석 뒤 견적이 바뀐 것이다(옵션·품목 수정 또는 형상 분석 결과 반영). 분석 완료·재분석만으로도 값이 달라지므로 고객 수정이나 질문 해결로 단정하지 않는다. 이때의 질문 표시 정책은 FE 연결 때 별도로 확인한다(`null`이면 알 수 없음). 확정 GET에는 `revisionNo`가 있다. 생성 타입에서 `'revisionNo' in quote`로 구분할 수 있다.
@@ -55,7 +56,7 @@
 
 | 응답 | 화면 처리 |
 | --- | --- |
-| `409 QUOTE_NOT_READY` | 대상 `itemNos`의 분석 진행 안내. 기존 파일 분석 조회 계약에 따라 다시 확인 |
+| `409 QUOTE_NOT_READY` | 견적 받기: 대상 `itemNos`의 분석 진행 안내. 기존 파일 분석 조회 계약에 따라 다시 확인. 미리보기는 분석 중이어도 `200`이며, 이 오류는 계산 중 품목이 바뀐 경우뿐이라 다시 부른다 |
 | `409 FILE_NOT_READY` | 파일 업로드 완료 후 견적을 다시 요청 |
 | `400 VALIDATION_FAILED` / `MATERIAL_FINISH_INCOMPATIBLE` | 입력·재질/후공정 조합 수정 |
 | `422 FILE_INVALID` / `410 FILE_DELETED` | 파일 재업로드 안내 |
@@ -77,7 +78,7 @@
 - 과거 완전 결과가 없고 분석 중이면 대기, 작업 종료 후에도 완전한 결과가 없으면 finalize에서 IN_REVIEW·검토 사유·품목을 원자적으로 저장한다. 부분 결과로 임베딩을 생성하지 않는다.
 - `ShapeEmbeddingProvider`는 AI114의 연결 지점이다. 활성 버전과 `embedShape(features, signal)`을 제공해야 한다. 현재 기본 provider는 미연결 상태이며 임의의 버전·벡터를 만들지 않는다.
 - 준비 시 AI 생성은 업무 잠금 밖에서 최대 5초, 동시에 최대 4개다. 반환 버전·유한 벡터를 검증한다. AI provider의 모델 호출 기록은 AI12.2 계약과 함께 연동해야 한다.
-- 실제 pgvector 검색은 BE가 같은 재질·활성 버전·차원의 이력을 정확 검색한다. 불량 이력도 근거로 보존하지만 보정계수에서는 제외한다.
+- 실제 pgvector 검색은 BE가 같은 재질·활성 버전·차원의 이력을 정확 검색한다. 불량 이력과 유사도 0 이하 이력도 근거로 보존하지만 보정계수에서는 제외한다(`excluded`).
 - 같은 재질 이력이 실제로 0건이면 정의서 6.2의 계수 1.0. 이력이 있는데 버전·벡터·검색이 준비되지 않았거나 검색 SQL이 실패하면 1.0과 RAG_UNAVAILABLE 검토 사유를 함께 적용한다. 검색 실패는 savepoint로 격리한다.
 - 실제 돌출부 부재 승인 프로파일은 아직 등록되지 않았다. 검증되지 않은 NONE_DETECTED를 PASS로 취급하지 않는다. 측정 알고리즘·워커 재사용·후처리의 실제 파일 통합 시험은 담당 이슈에서 수행한다.
 

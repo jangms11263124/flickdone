@@ -1,6 +1,7 @@
 """Regression of MR !79: bounded diagnostics, fail-clean output, dependency errors."""
 
 from contextlib import redirect_stdout
+import hashlib
 import io
 import json
 from pathlib import Path
@@ -18,6 +19,12 @@ from mesh_measurement import MeasurementError
 from mesh_measurement.inspect_cli import main
 from mesh_measurement.inspection import inspect_file, inspect_geometry
 from mesh_measurement.inspection_settings import InspectionSettings
+from mesh_measurement.measurement import (
+    MAX_BINARY_TRIANGLES,
+    MAX_FILE_BYTES,
+    load_geometry_file,
+    normalize_geometry_mm,
+)
 from mesh_measurement.mesh_diagnostics import _intersection_check
 from mesh_measurement.output_files import write_output, _publish_new
 
@@ -87,7 +94,7 @@ class ReviewRegressionTests(unittest.TestCase):
     def test_bad_output_is_rejected_before_expensive_analysis(self):
         self.output.write_bytes(b"existing")
         cases = [
-            (self.folder / "wrong.stl", "OUTPUT_FORMAT_REQUIRED_OBJ"),
+            (self.folder / "wrong.ply", "OUTPUT_FORMAT_UNSUPPORTED"),
             (self.source, "OUTPUT_IS_SOURCE"),
             (self.output, "OUTPUT_ALREADY_EXISTS"),
             (self.folder / "missing/out.obj", "OUTPUT_WRITE_ERROR"),
@@ -117,6 +124,64 @@ class ReviewRegressionTests(unittest.TestCase):
         self.assertEqual(list(self.folder.glob(".*.tmp")), [])
         artifact = write_output(self.box, self.output)
         self.assertEqual(artifact["unit"], "MM")
+
+    def test_binary_stl_output_has_fixed_size_and_same_geometry(self):
+        output = self.folder / "output.stl"
+        artifact = write_output(self.box, output)
+        data = output.read_bytes()
+        self.assertEqual(artifact["format"], "STL")
+        self.assertEqual(len(data), 84 + 50 * len(self.box.faces))
+        self.assertEqual(int.from_bytes(data[80:84], "little"), len(self.box.faces))
+        self.assertEqual(artifact["sha256"], hashlib.sha256(data).hexdigest())
+        loaded, _ = load_geometry_file(output, "MM")
+        loaded, _ = normalize_geometry_mm(loaded, "MM")
+        self.assertEqual(len(loaded.faces), len(self.box.faces))
+        np.testing.assert_array_equal(loaded.extents, [10, 20, 30])
+        self.assertAlmostEqual(loaded.volume, 6000)
+        # Largest parser-accepted mesh still fits the common upload limit.
+        self.assertLessEqual(84 + 50 * MAX_BINARY_TRIANGLES, MAX_FILE_BYTES)
+
+    def test_binary_stl_degenerate_face_gets_zero_normal_not_nan(self):
+        mesh = trimesh.Trimesh(
+            vertices=[[0, 0, 0], [1, 0, 0], [2, 0, 0]], faces=[[0, 1, 2]], process=False
+        )
+        output = self.folder / "flat.stl"
+        write_output(mesh, output)
+        normal = np.frombuffer(output.read_bytes()[84:96], dtype="<f4")
+        np.testing.assert_array_equal(normal, [0, 0, 0])
+
+    def test_far_thin_wall_keeps_its_size_in_stl(self):
+        # MR !133 review: 0.405 mm wall at x = 900,000 mm became 0.375 mm in float32
+        plate = trimesh.creation.box(extents=[0.405, 10, 20])
+        plate.apply_translation([900_000, 0, 0])
+        far = np.float32(900_000 + 0.2025) - np.float32(900_000 - 0.2025)
+        self.assertEqual(float(far), 0.375)  # what storing in place would do
+        output = self.folder / "far.stl"
+        artifact = write_output(plate, output)
+        np.testing.assert_allclose(artifact["translationMm"], [-900_000, 0, 0])
+        self.assertLessEqual(artifact["maxCoordinateErrorMm"], 1e-6)
+        loaded, _ = load_geometry_file(output, "MM")
+        loaded, _ = normalize_geometry_mm(loaded, "MM")
+        np.testing.assert_allclose(loaded.extents, [0.405, 10, 20], atol=1e-6)
+        np.testing.assert_allclose(loaded.bounds.mean(axis=0), [0, 0, 0], atol=1e-6)
+        self.assertAlmostEqual(loaded.volume, plate.volume, places=4)
+
+    def test_stl_refuses_output_that_float32_cannot_hold(self):
+        # ends at +-750,000.15 mm: float32 steps there are 0.0625 mm
+        long_bar = trimesh.creation.box(extents=[1_500_000.3, 1, 1])
+        merged = trimesh.Trimesh(
+            vertices=[[-100, 0, 0], [100, 0, 0], [0, 1, 0], [100 + 1e-7, 0, 0]],
+            faces=[[0, 1, 2], [0, 2, 3]],
+            process=False,
+        )
+        for name, mesh in (("span", long_bar), ("merge", merged)):
+            with self.subTest(case=name):
+                output = self.folder / f"{name}.stl"
+                self.assert_error(
+                    "OUTPUT_PRECISION_LOSS", lambda: write_output(mesh, output)
+                )
+                self.assertFalse(output.exists())
+                self.assertEqual(list(self.folder.glob(".*.tmp")), [])
 
     def test_fsync_and_publish_failure_do_not_leave_final_files(self):
         for name in ("os.fsync", "_publish_new"):

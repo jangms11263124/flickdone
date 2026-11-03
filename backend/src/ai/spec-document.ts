@@ -147,6 +147,10 @@ export function compareDimensions(
     close(
       doc.map((value) => value * 25.4),
       actual,
+    ) ||
+    close(
+      doc,
+      actual.map((value) => value * 25.4),
     )
   )
     return 'INCH_SCALE';
@@ -219,7 +223,7 @@ export function dimensionConflicts(
       field: 'dimensions',
       message:
         result === 'INCH_SCALE'
-          ? `사양서 ${page.page}쪽 치수(${page.dimensions.quote})를 인치로 보면 올린 파일 크기(${actual})와 맞아요. 파일 단위가 맞는지 확인해 주세요.`
+          ? `사양서 ${page.page}쪽 치수(${page.dimensions.quote})와 올린 파일 크기(${actual})에 약 25.4배 차이가 있어요. 파일 단위가 맞는지 확인해 주세요.`
           : `사양서 ${page.page}쪽 치수(${page.dimensions.quote})와 올린 파일 크기(${actual})가 달라요. 맞는 파일인지 확인해 주세요.`,
       options: [],
       choices: [],

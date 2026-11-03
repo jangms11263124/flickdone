@@ -1,8 +1,11 @@
-import { INestApplication } from '@nestjs/common';
+import { INestApplication, Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { sql } from 'drizzle-orm';
+import type { Pool, PoolClient } from 'pg';
 import { App } from 'supertest/types';
 import request from 'supertest';
 import type { ErrorBody } from '../src/common/api-error';
+import { DRIZZLE, PG_POOL, type Db } from '../src/db/drizzle.module';
 
 /**
  * 실제 PostgreSQL이 필요하다 (infra/docker-compose.yml).
@@ -57,6 +60,83 @@ describeIfDb('GET /api/v1/health (e2e)', () => {
       .expect((res) =>
         expect((res.body as ErrorBody).error.code).toBe('VALIDATION_FAILED'),
       );
+  });
+
+  it('쉬던 연결·막 빌린 연결·트랜잭션 중인 연결이 DB에서 끊겨도 서버는 살아 있고, 끊긴 연결은 반납돼 다음 요청은 다른 연결로 성공', async () => {
+    const warn = jest
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => undefined);
+    const pool = app.get<Pool>(PG_POOL);
+    const db = app.get<Db>(DRIZZLE);
+    // connect의 콜백 오버로드 대신 Promise 쪽 타입으로 본다
+    const connect = jest.spyOn(pool, 'connect') as unknown as jest.SpyInstance<
+      Promise<PoolClient>,
+      []
+    >;
+    const released = new Set<PoolClient>();
+    const onRelease = (_: Error, client: PoolClient) => released.add(client);
+    pool.on('release', onRelease);
+    const pidOf = async (client: PoolClient) =>
+      (await client.query<{ pid: number }>('SELECT pg_backend_pid() AS pid'))
+        .rows[0]!.pid;
+    // 끊을 연결과 다른 연결로 끊는다
+    const killer = await pool.connect();
+    /** 마지막 요청이 다시 쓰면 안 되는 연결들 */
+    const usedPids = [await pidOf(killer)];
+    const lost = () =>
+      warn.mock.calls.filter(([m]) => String(m).startsWith('DB 연결 끊김'))
+        .length;
+    const kill = async (pid: number) => {
+      usedPids.push(pid);
+      const before = lost();
+      await killer.query('SELECT pg_terminate_backend($1)', [pid]);
+      for (let i = 0; i < 100 && lost() === before; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      return lost() > before;
+    };
+    try {
+      const idle = await pool.connect();
+      const idlePid = await pidOf(idle);
+      idle.release();
+      expect(await kill(idlePid)).toBe(true);
+
+      // 풀이 끊긴 줄 모르고 내준 연결이면 BEGIN부터 실패한다. 풀 크기보다 많이 되풀이해도 연결이 새면 안 된다
+      for (let i = 0; i <= (pool.options.max ?? 10); i++) {
+        const broken = await pool.connect();
+        expect(await kill(await pidOf(broken))).toBe(true);
+        connect.mockResolvedValueOnce(broken);
+        await expect(db.transaction(() => Promise.resolve())).rejects.toThrow();
+        expect(released.has(broken)).toBe(true);
+      }
+
+      // complete가 저장소를 기다리는 동안처럼 트랜잭션이 연결을 쥐고 있을 때
+      let killedInTx = false;
+      await expect(
+        db.transaction(async (tx) => {
+          const r = await tx.execute<{ pid: number }>(
+            sql`SELECT pg_backend_pid() AS pid`,
+          );
+          killedInTx = await kill(r.rows[0]!.pid);
+          await tx.execute(sql`SELECT 1`);
+        }),
+      ).rejects.toThrow();
+      expect(killedInTx).toBe(true);
+    } finally {
+      killer.release(true); // 정상 연결도 버려 아래 요청이 다시 쓰지 못하게
+      connect.mockRestore();
+      pool.off('release', onRelease);
+      warn.mockRestore();
+    }
+    // 끊긴 연결은 매번 다른 PID였다(풀 크기보다 많으니 새 연결도 열렸다)
+    expect(new Set(usedPids).size).toBe(usedPids.length);
+    const next = await db.transaction(
+      async (tx) =>
+        (await tx.execute<{ pid: number }>(sql`SELECT pg_backend_pid() AS pid`))
+          .rows[0]!.pid,
+    );
+    expect(usedPids).not.toContain(next);
+    await request(app.getHttpServer()).get('/api/v1/health').expect(200);
   });
 
   it('없는 경로는 공통 에러 형식의 404', () => {

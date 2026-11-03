@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { Readable } from 'node:stream';
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
@@ -33,6 +34,28 @@ const COPY_TIMEOUT_MS = 30_000;
 const DELETE_TIMEOUT_MS = 5_000;
 // 사양서 읽기(F1-04). 20MiB 이하만 받으므로 30초면 충분하다
 const READ_TIMEOUT_MS = 30_000;
+
+/** Stop before reading a known oversized body, or as soon as streaming exceeds the cap. */
+export async function readBoundedObject(
+  body: Readable,
+  maxBytes: number,
+  contentLength?: number,
+): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  try {
+    if (contentLength !== undefined && contentLength > maxBytes)
+      throw new Error('OBJECT_TOO_LARGE');
+    for await (const chunk of body as AsyncIterable<Buffer>) {
+      size += chunk.length;
+      if (size > maxBytes) throw new Error('OBJECT_TOO_LARGE');
+      chunks.push(chunk);
+    }
+    return Buffer.concat(chunks, size);
+  } finally {
+    body.destroy();
+  }
+}
 
 /** 매번 새 임의 키. 경로에 내부 id를 넣지 않는다 (docs/erd.md 3.2) */
 export function newObjectKey(
@@ -271,13 +294,11 @@ export class S3ObjectStorage extends ObjectStorage {
           { abortSignal },
         );
         // 크기를 먼저 보고 큰 파일은 본문을 읽지 않는다
-        if (!out.Body || (out.ContentLength ?? 0) > maxBytes) {
-          await out.Body?.transformToByteArray().catch(() => undefined);
-          throw new Error('OBJECT_TOO_LARGE');
-        }
-        const bytes = Buffer.from(await out.Body.transformToByteArray());
-        if (bytes.length > maxBytes) throw new Error('OBJECT_TOO_LARGE');
-        return bytes;
+        const body = out.Body;
+        if (!body) throw new Error('OBJECT_TOO_LARGE');
+        if (!(body instanceof Readable))
+          throw new Error('OBJECT_BODY_UNSUPPORTED');
+        return readBoundedObject(body, maxBytes, out.ContentLength);
       });
     } catch (error) {
       if (isMissing(error)) return null;

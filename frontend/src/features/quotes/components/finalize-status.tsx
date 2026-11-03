@@ -11,20 +11,38 @@ export function FinalizeStatus({
   summary,
   review,
   checkFailed = false,
+  compact = false,
 }: Readonly<{
-  summary: { allReady: boolean; text: string };
+  summary: { allReady: boolean; hasNote: boolean; text: string };
   review: ReviewPreview | null;
   checkFailed?: boolean;
+  /** 좁은 화면에서 아래 바를 접었을 때: 운영자 확인 제목만 보이고 설명은 읽는 사람에게만 남긴다 */
+  compact?: boolean;
 }>) {
+  // 모두 준비되고 더 알릴 말이 없으면 '견적 받기'가 켜져 있어 따로 보이지 않고 읽는 사람에게만 알린다
+  const quiet = !review && !checkFailed && summary.allReady && !summary.hasNote;
   return (
-    <div role="status" className={cn(review && 'lg:max-w-md')}>
+    <div
+      role="status"
+      className={cn(review && 'lg:max-w-md', quiet && 'sr-only')}
+    >
       {review ? (
-        <div className="grid gap-0.5 rounded-card bg-warning-bg px-3 py-2">
+        <div
+          className={cn(
+            'grid gap-0.5 rounded-card bg-warning-bg px-3 py-2',
+            compact && 'max-lg:py-1.5',
+          )}
+        >
           <p className="text-label font-semibold text-warning">
             이대로 받으면 운영자 확인이 필요해요
           </p>
           {review.notice && (
-            <p className="text-caption text-foreground">
+            <p
+              className={cn(
+                'text-caption text-foreground',
+                compact && 'max-lg:sr-only',
+              )}
+            >
               <Sentences text={review.notice} />
             </p>
           )}

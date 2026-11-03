@@ -126,7 +126,11 @@ class WallThicknessTests(unittest.TestCase):
         # Give the other triangle of the opposite plane as the BVH candidate.
         bottom = np.flatnonzero(mesh.face_normals[:, 2] == -1)
         point = mesh.triangles_center[top[:1]]
-        distances = _refine_hits(mesh, point, np.array([[0.0, 0.0, -1.0]]), bottom[:1])
+        # Strict containment only (no edge tolerance): the neighbor explains the hit.
+        distances, unresolved = _refine_hits(
+            mesh, point, np.array([[0.0, 0.0, -1.0]]), bottom[:1]
+        )
+        self.assertFalse(unresolved[0])
         self.assertAlmostEqual(distances[0], 0.5, delta=1e-10)
 
     def test_repaired_target_is_measured_without_changing_original(self):

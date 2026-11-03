@@ -82,13 +82,15 @@ export class SpecReaderService {
 
   async read(
     quoteId: string,
-    file: { id: string; storageKey: string | null },
+    file: { id: string; storageKey: string | null; sizeBytes: number | null },
   ): Promise<SpecReading> {
     const cached = await this.cached(file.id);
     if (cached) return { status: 'READ', pages: cached };
     let images;
     try {
       if (!file.storageKey) throw new SpecReadError('SPEC_UNREADABLE');
+      if (file.sizeBytes !== null && file.sizeBytes > MAX_SPEC_BYTES)
+        throw new SpecReadError('SPEC_TOO_LARGE');
       const bytes = await this.storage.read(file.storageKey, MAX_SPEC_BYTES);
       if (!bytes) throw new SpecReadError('SPEC_UNREADABLE');
       images = await renderSpec(bytes);

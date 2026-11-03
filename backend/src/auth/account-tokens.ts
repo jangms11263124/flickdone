@@ -4,7 +4,10 @@ import { uuidv7 } from '../common/uuid';
 import { refreshFamilies, refreshTokens, userTokens } from '../db/schema';
 import type { Mail } from '../mail/mailer';
 import { randomToken, sha256Hex } from './auth-crypto';
-import { INVITE_TOKEN_TTL_SECONDS } from './auth.constants';
+import {
+  INVITE_TOKEN_TTL_SECONDS,
+  PASSWORD_RESET_TOKEN_TTL_SECONDS,
+} from './auth.constants';
 
 /** 쓰지 않은 초대·재설정 토큰을 모두 폐기한다 (ERD 5.9) */
 export async function revokeUserTokens(tx: Tx, userId: string): Promise<void> {
@@ -39,28 +42,57 @@ export async function revokeSessions(tx: Tx, userId: string): Promise<void> {
     );
 }
 
-/** 이전 초대 링크를 폐기하고 새 초대 토큰을 만든다. 원문은 메일에만 쓰고 DB에는 해시만 (ERD 5.3) */
-export async function issueInviteToken(
+const TOKEN_TTL_SECONDS = {
+  INVITE: INVITE_TOKEN_TTL_SECONDS,
+  PASSWORD_RESET: PASSWORD_RESET_TOKEN_TTL_SECONDS,
+} as const;
+
+/** 이전 초대·재설정 링크를 폐기하고 새 토큰을 만든다 → 마지막 링크만 쓸 수 있다. 원문은 메일에만 쓰고 DB에는 해시만 (ERD 5.3) */
+export async function issueUserToken(
   tx: Tx,
   userId: string,
+  purpose: keyof typeof TOKEN_TTL_SECONDS,
 ): Promise<string> {
   await revokeUserTokens(tx, userId);
   const raw = randomToken();
   await tx.insert(userTokens).values({
     id: uuidv7(),
     userId,
-    purpose: 'INVITE',
+    purpose,
     tokenHash: sha256Hex(raw),
-    expiresAt: sql`now() + make_interval(secs => ${INVITE_TOKEN_TTL_SECONDS})`,
+    expiresAt: sql`now() + make_interval(secs => ${TOKEN_TTL_SECONDS[purpose]})`,
   });
   return raw;
 }
 
 /** 프론트의 초대 수락 화면 주소 (docs/screens.md `/accept-invite?token=…`) */
 export function inviteLink(appOrigin: string, token: string): string {
-  const url = new URL('/accept-invite', appOrigin);
+  return tokenLink(appOrigin, '/accept-invite', token);
+}
+
+function tokenLink(appOrigin: string, path: string, token: string): string {
+  const url = new URL(path, appOrigin);
   url.searchParams.set('token', token);
   return url.href;
+}
+
+/** 재설정 화면 주소는 docs/screens.md `/password-reset?token=…` */
+export function passwordResetMail(
+  appOrigin: string,
+  to: string,
+  token: string,
+): Mail {
+  return {
+    to,
+    subject: '[flickdone] 비밀번호 재설정',
+    text: [
+      '비밀번호 재설정을 요청하셨습니다.',
+      '아래 링크에서 새 비밀번호를 정하세요. 링크는 1시간 동안 한 번만 쓸 수 있습니다.',
+      '요청하지 않았다면 이 메일을 무시하세요. 비밀번호는 바뀌지 않습니다.',
+      '',
+      tokenLink(appOrigin, '/password-reset', token),
+    ].join('\n'),
+  };
 }
 
 export function inviteMail(appOrigin: string, to: string, token: string): Mail {

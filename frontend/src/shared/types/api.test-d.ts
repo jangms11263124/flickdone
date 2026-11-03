@@ -13,7 +13,7 @@ import type { operations } from './api-schema';
 type ChangeStatusResponses =
   operations['OrdersController_changeStatus']['responses'];
 
-// 지금 명세에는 202·본문 없는 성공 응답·JSON이 아닌 응답이 없어 가상의 연산으로 확인한다
+// 지금 명세에는 200·201·202·204를 함께 가진 연산·JSON이 아닌 응답이 없어 가상의 연산으로 확인한다
 type Json<T> = {
   headers: Record<string, unknown>;
   content: { 'application/json': T };
@@ -47,7 +47,9 @@ describe('API 타입 도우미', () => {
   });
 
   it('메서드는 그 경로에 명세가 있는 것만 쓸 수 있다', () => {
-    expectTypeOf<ApiMethodOf<'/me'>>().toEqualTypeOf<'get'>();
+    expectTypeOf<ApiMethodOf<'/me'>>().toEqualTypeOf<
+      'get' | 'patch' | 'delete'
+    >();
     expectTypeOf<ApiMethodOf<'/quotes/{quoteNo}'>>().toEqualTypeOf<
       'get' | 'patch' | 'delete'
     >();
@@ -56,11 +58,11 @@ describe('API 타입 도우미', () => {
     type NoPostOnMe = ApiResponse<'/me', 'post'>;
     // @ts-expect-error /quotes/{quoteNo}에는 POST가 없다
     type NoPostOnQuote = ApiRequestBody<'/quotes/{quoteNo}', 'post'>;
-    // @ts-expect-error /me에는 DELETE가 없다
-    type NoDeleteOnMe = ApiQuery<'/me', 'delete'>;
+    // @ts-expect-error /me에는 PUT이 없다
+    type NoPutOnMe = ApiQuery<'/me', 'put'>;
     expectTypeOf<NoPostOnMe>().toBeNever();
     expectTypeOf<NoPostOnQuote>().toBeNever();
-    expectTypeOf<NoDeleteOnMe>().toBeNever();
+    expectTypeOf<NoPutOnMe>().toBeNever();
   });
 
   it('성공 응답 본문: JSON 본문, 204는 void', () => {
@@ -83,6 +85,7 @@ describe('API 타입 도우미', () => {
       expiresIn: number;
     }>();
     expectTypeOf<ApiResponse<'/auth/logout', 'post'>>().toEqualTypeOf<void>();
+    expectTypeOf<ApiResponse<'/me', 'delete'>>().toEqualTypeOf<void>();
   });
 
   it('2xx를 모두 합친다: JSON은 그 타입, 204는 void, 그 밖은 UnsupportedResponse', () => {
@@ -111,6 +114,9 @@ describe('API 타입 도우미', () => {
       password: string;
     }>();
     expectTypeOf<ApiRequestBody<'/me', 'get'>>().toBeNever();
+    expectTypeOf<ApiRequestBody<'/me', 'delete'>>().toEqualTypeOf<{
+      password: string;
+    }>();
     expectTypeOf<ApiQuery<'/me', 'get'>>().toBeNever();
   });
 

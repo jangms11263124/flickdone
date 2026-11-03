@@ -22,7 +22,13 @@ export const itemOptions = z.strictObject({
 });
 export const estimateSchema = z.strictObject({
   items: z.array(itemOptions).max(99).optional(),
-  requestedDueDate: z.iso.date().nullable().optional(),
+  requestedDueDate: z.iso
+    .date()
+    .nullable()
+    .optional()
+    .describe(
+      '생략하면 저장된 희망 납기, null이면 희망 납기 없이 계산 (저장 안 함)',
+    ),
 });
 export const finalizeSchema = z.strictObject({
   requestedDueDate: z.iso.date().nullable().optional(),

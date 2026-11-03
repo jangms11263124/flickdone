@@ -863,6 +863,7 @@ export class QuoteIntakeService {
             .select({
               id: s.uploadedFiles.id,
               storageKey: s.uploadedFiles.storageKey,
+              sizeBytes: s.uploadedFiles.sizeBytes,
               deletedAt: s.uploadedFiles.deletedAt,
               purgedAt: s.uploadedFiles.purgedAt,
             })

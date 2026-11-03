@@ -5,6 +5,7 @@ export function findKeywords(input: IntakeInput): string[] {
     input.text,
     ...input.history.map((entry) => entry.answer),
     ...(input.keywordTexts ?? []),
+    ...(input.specPages ?? []).map((page) => page.text),
   ]
     .join('\n')
     .normalize('NFKC')

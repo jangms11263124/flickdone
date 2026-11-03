@@ -25,6 +25,8 @@ export type CalculationItem = {
   analysisComplete: boolean;
   dfm: DfmResult | null;
   analysisStatus: QuoteResultItem['analysis']['status'];
+  // 미리보기에서만 true: 분석이 대기·처리 중이라 계산하지 않은 품목. ANALYSIS_FAILED로 세지 않는다.
+  analysisPending?: boolean;
   rag: RagResult;
 };
 export type PricedLine = ReturnType<typeof calculateQuote>['lines'][number];
@@ -59,10 +61,11 @@ export function customerPrice(line: PricedLine) {
     lineTotal: line.lineTotal,
   };
 }
+/** allowBlank: 재질·수량이 비어 있어도 400 없이 계산에서 뺀다 (AI 미해결 견적, 미리보기) */
 export function validateQuoteOptions(
   policy: PolicySnapshot,
   item: QuoteItem,
-  needsReview: boolean,
+  allowBlank: boolean,
 ) {
   const fail = (message: string, code = 'VALIDATION_FAILED'): never => {
     throw new ApiError(400, code, message, { itemNo: item.itemNo });
@@ -75,7 +78,7 @@ export function validateQuoteOptions(
   );
   if (!material && !unknown && item.materialCode !== null)
     fail('선택할 수 없는 재질입니다');
-  if ((!material || item.quantity === null) && !unknown && !needsReview)
+  if ((!material || item.quantity === null) && !unknown && !allowBlank)
     fail('재질과 수량을 입력해 주세요');
   if (invalidQuantity(item.quantity)) fail('수량은 1~10,000개입니다');
   for (const code of item.finishCodes) {
@@ -146,12 +149,14 @@ export function calculateQuoteResult(
   entries: CalculationItem[],
   needsReview: boolean,
   extraReasons: ReviewReason[],
+  // 미리보기: 재질·수량이 빈 품목은 400 없이 price: null (docs/api.md 5장 estimate)
+  preview = false,
 ): QuoteCalculation {
   const inputs: LineInput[] = [];
   const reasons = [...extraReasons];
   for (const entry of entries) {
     const { item, dfm } = entry;
-    const options = validateQuoteOptions(policy, item, needsReview);
+    const options = validateQuoteOptions(policy, item, needsReview || preview);
     for (const code of dfm?.reviewReasons ?? [])
       reasons.push({ code, itemNo: item.itemNo });
     const unknown = Boolean(
@@ -159,7 +164,7 @@ export function calculateQuoteResult(
     );
     if (unknown)
       reasons.push({ code: 'UNKNOWN_MATERIAL_OR_FINISH', itemNo: item.itemNo });
-    if (!entry.analysisComplete)
+    if (!entry.analysisComplete && !entry.analysisPending)
       reasons.push({ code: 'ANALYSIS_FAILED', itemNo: item.itemNo });
     if (!options || unknown || item.quantity === null || !dfm?.geometry)
       continue;

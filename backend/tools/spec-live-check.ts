@@ -69,7 +69,7 @@ const optional = new Set(
 const config = new ConfigService<Env, true>({
   ...validateEnv(process.env),
   AI_MVP_ENABLE_MODEL: '1',
-  AI_MVP_MAX_MODEL_CALLS: 100,
+  AI_MVP_MAX_MODEL_CALLS: 80,
 });
 const transcriber = new QwenSpecTranscriber(config);
 const intake = new AiIntakeService(new QwenIntakeProvider(config));
@@ -140,8 +140,9 @@ async function transcribe(images: Awaited<ReturnType<typeof renderSpec>>) {
 
 async function main() {
   const rows: Row[] = [];
+  const selected = process.env.SPEC_LIVE_CASES?.split(',');
   for (const name of readdirSync(samples)
-    .filter((f) => f in gold)
+    .filter((f) => f in gold && (!selected || selected.includes(f)))
     .sort()) {
     const expected = gold[name]!;
     if (name.endsWith('.pdf') && !poppler) {
@@ -176,7 +177,11 @@ async function main() {
       };
       rows.push({
         name,
-        status: result.manualInputRequired ? 'MANUAL_INPUT' : 'OK',
+        status: result.manualInputRequired
+          ? 'MANUAL_INPUT'
+          : Object.values(checks).every(Boolean)
+            ? 'OK'
+            : 'CHECK_FAILED',
         pages: read.pages.length,
         transcribeSeconds: Math.round(read.seconds * 10) / 10,
         transcribeAttempts: read.attempts,
@@ -186,6 +191,8 @@ async function main() {
         evidence: result.items[0]?.evidence ?? {},
         dimensions: dims,
         questions: result.questions,
+        transcript,
+        attemptErrors: result.attempts.map((attempt) => attempt.error),
         checks,
       });
     } catch (error) {
@@ -209,6 +216,11 @@ async function main() {
   const summary = {
     cases: rows.length,
     scored: scored.length,
+    passed: rows.filter((row) => row.status === 'OK').length,
+    failed: rows.filter(
+      (row) => !['OK', 'SKIPPED_NO_POPPLER'].includes(row.status),
+    ).length,
+    skipped: rows.filter((row) => row.status === 'SKIPPED_NO_POPPLER').length,
     fieldAccuracy: fieldsChecked.length
       ? fieldsChecked.filter(Boolean).length / fieldsChecked.length
       : null,

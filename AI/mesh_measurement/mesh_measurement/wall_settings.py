@@ -5,7 +5,8 @@ import hashlib
 import json
 import math
 
-WALL_VERSION = "wall-0.4.2"
+WALL_VERSION = "wall-0.4.4"
+LOCAL_WALL_RESOURCE_TIMEOUT_SECONDS = 120.0
 WALL_METHOD = "area-stratified-inward-normal-ray-f64-refinement-v1"
 LOCAL_WALL_METHOD = "all-faces-seven-opposing-refined-targets-provisional-v2"
 LOCAL_PROBE_WEIGHTS = (
@@ -29,7 +30,9 @@ class WallSettings:
     seed: int = 0
     max_numeric_error_mm: float = 0.001
     local_max_faces: int = 1_000_000
-    local_timeout_seconds: float = 30.0
+    # Provisional resource protection, independent of the upload-to-quote target.
+    # Keep the existing allowed maximum; worker remaining time still takes priority.
+    local_timeout_seconds: float = LOCAL_WALL_RESOURCE_TIMEOUT_SECONDS
     local_normal_dot_max: float = -0.5
     local_batch_faces: int = 2048
     report_resolution_mm: float = 0.001
@@ -58,7 +61,7 @@ class WallSettings:
         if (
             type(self.local_timeout_seconds) not in (int, float)
             or not math.isfinite(self.local_timeout_seconds)
-            or not 0 < self.local_timeout_seconds <= 120
+            or not 0 < self.local_timeout_seconds <= LOCAL_WALL_RESOURCE_TIMEOUT_SECONDS
         ):
             raise ValueError("Local probe timeout must be in (0,120] seconds")
         if (

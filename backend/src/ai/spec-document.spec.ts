@@ -134,6 +134,14 @@ describe('문서 치수와 실제 크기', () => {
     ).toBe('INCH_SCALE');
   });
 
+  it('인치 파일을 mm로 올려 25.4배 작아진 경우도 알리고 측정값은 바꾸지 않는다', () => {
+    const actual = { x: 2, y: 1, z: 0.5 };
+    expect(compareDimensions({ x: 50.8, y: 25.4, z: 12.7 }, actual)).toBe(
+      'INCH_SCALE',
+    );
+    expect(actual).toEqual({ x: 2, y: 1, z: 0.5 });
+  });
+
   const page = (text: string, page = 1) => ({
     page,
     text,

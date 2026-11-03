@@ -24,7 +24,7 @@ def timed(call):
     return value, time.perf_counter() - started
 
 
-def run(fixture):
+def run(fixture, settings):
     mesh = (
         trimesh.creation.cylinder(radius=10, height=5, sections=5000)
         if fixture == "high-valence-cylinder"
@@ -32,7 +32,6 @@ def run(fixture):
             major_radius=10, minor_radius=2, major_sections=100, minor_sections=100
         )
     )
-    settings = WallSettings()
     (inspection, target), diagnosis = timed(
         lambda: _inspect_geometry(mesh, "MM", InspectionSettings(), Limits())
     )
@@ -73,10 +72,20 @@ def main():
         "--fixture", choices=("torus", "high-valence-cylinder"), default="torus"
     )
     parser.add_argument("--repeats", type=int, choices=(1, 2, 3), default=3)
+    parser.add_argument(
+        "--local-timeout-seconds",
+        type=float,
+        default=WallSettings().local_timeout_seconds,
+        help="Resource soft limit, not the end-to-end performance target (30 for old-policy comparison)",
+    )
     args = parser.parse_args()
     if args.output.exists():
         parser.error("Output must be new")
-    results = [run(args.fixture) for _ in range(args.repeats)]
+    try:
+        settings = WallSettings(local_timeout_seconds=args.local_timeout_seconds)
+    except ValueError as exc:
+        parser.error(str(exc))
+    results = [run(args.fixture, settings) for _ in range(args.repeats)]
     cgroup = Path("/sys/fs/cgroup")
     report = {
         "planned": args.repeats,
@@ -106,6 +115,12 @@ def main():
             )
         },
         "limits": "One repeated geometry, not worst-case, cloud or whole-service latency",
+        "endToEndPerformanceTarget": {
+            "seconds": 30,
+            "scope": "upload-to-quote for files up to 10MiB",
+            "status": "NOT_MEASURED",
+            "controlsExecution": False,
+        },
     }
     with args.output.open("x", encoding="utf-8") as stream:
         json.dump(report, stream, indent=2, allow_nan=False)

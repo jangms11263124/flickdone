@@ -52,10 +52,10 @@ describe('PgListener', () => {
   const pings = (client: FakeClient) =>
     client.query.mock.calls.filter(([text]) => text === 'SELECT 1').length;
 
-  it('연결되면 두 채널을 LISTEN하고 신호를 채널별로 전달한다', async () => {
+  it('연결되면 세 채널을 LISTEN하고 신호를 채널별로 전달한다', async () => {
     await listener.onApplicationBootstrap();
     expect(clients[0]!.query).toHaveBeenCalledWith(
-      'LISTEN analysis_events; LISTEN quote_events',
+      'LISTEN analysis_events; LISTEN quote_events; LISTEN model_job_events',
     );
     const quotes: string[] = [];
     listener.channel('quote_events').subscribe((no) => quotes.push(no));

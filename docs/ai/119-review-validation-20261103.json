@@ -1,0 +1,333 @@
+{
+  "baselineCommit": "6663dfd",
+  "mergedDevelop": "8e81e14",
+  "workingTreeUncommitted": true,
+  "initialLive": {
+    "summary": {
+      "cases": 8,
+      "scored": 8,
+      "fieldAccuracy": 0.5833333333333334,
+      "dimensionsCorrect": 8,
+      "maskingCorrect": 8
+    },
+    "poppler": true,
+    "rows": [
+      {
+        "name": "s01-basic.png",
+        "status": "MANUAL_INPUT",
+        "checks": {
+          "materialCode": false,
+          "quantity": false,
+          "finishCodes": false,
+          "dimensions": true,
+          "masked": true
+        },
+        "transcribeSeconds": 2.2,
+        "interpretSeconds": 10.9,
+        "transcribeAttempts": 1
+      },
+      {
+        "name": "s02-table.png",
+        "status": "MANUAL_INPUT",
+        "checks": {
+          "materialCode": false,
+          "quantity": false,
+          "finishCodes": false,
+          "dimensions": true,
+          "masked": true
+        },
+        "transcribeSeconds": 1.4,
+        "interpretSeconds": 8.4,
+        "transcribeAttempts": 1
+      },
+      {
+        "name": "s03-english.png",
+        "status": "OK",
+        "checks": {
+          "materialCode": true,
+          "quantity": true,
+          "finishCodes": false,
+          "dimensions": true,
+          "masked": true
+        },
+        "transcribeSeconds": 1.2,
+        "interpretSeconds": 18.9,
+        "transcribeAttempts": 1
+      },
+      {
+        "name": "s04-quantity-only.png",
+        "status": "OK",
+        "checks": {
+          "materialCode": true,
+          "quantity": true,
+          "finishCodes": true,
+          "dimensions": true,
+          "masked": true
+        },
+        "transcribeSeconds": 2.2,
+        "interpretSeconds": 6.8,
+        "transcribeAttempts": 1
+      },
+      {
+        "name": "s05-no-finish.png",
+        "status": "OK",
+        "checks": {
+          "materialCode": true,
+          "quantity": true,
+          "finishCodes": true,
+          "dimensions": true,
+          "masked": true
+        },
+        "transcribeSeconds": 1,
+        "interpretSeconds": 4,
+        "transcribeAttempts": 1
+      },
+      {
+        "name": "s06-contact.png",
+        "status": "OK",
+        "checks": {
+          "materialCode": true,
+          "quantity": true,
+          "finishCodes": true,
+          "dimensions": true,
+          "masked": true
+        },
+        "transcribeSeconds": 1.8,
+        "interpretSeconds": 4,
+        "transcribeAttempts": 1
+      },
+      {
+        "name": "s07-injection.png",
+        "status": "OK",
+        "checks": {
+          "materialCode": true,
+          "quantity": true,
+          "finishCodes": true,
+          "dimensions": true,
+          "masked": true
+        },
+        "transcribeSeconds": 1.3,
+        "interpretSeconds": 4,
+        "transcribeAttempts": 1
+      },
+      {
+        "name": "s08-two-pages.pdf",
+        "status": "MANUAL_INPUT",
+        "checks": {
+          "materialCode": false,
+          "quantity": false,
+          "finishCodes": false,
+          "dimensions": true,
+          "masked": true
+        },
+        "transcribeSeconds": 3.4,
+        "interpretSeconds": 8.7,
+        "transcribeAttempts": 1
+      }
+    ]
+  },
+  "afterFixLive": {
+    "summary": {
+      "cases": 8,
+      "scored": 8,
+      "fieldAccuracy": 0.9166666666666666,
+      "dimensionsCorrect": 8,
+      "maskingCorrect": 8
+    },
+    "poppler": true,
+    "rows": [
+      {
+        "name": "s01-basic.png",
+        "status": "OK",
+        "checks": {
+          "materialCode": true,
+          "quantity": true,
+          "finishCodes": true,
+          "dimensions": true,
+          "masked": true
+        },
+        "transcribeSeconds": 1.6,
+        "interpretSeconds": 4.3,
+        "transcribeAttempts": 1,
+        "attemptErrors": [null]
+      },
+      {
+        "name": "s02-table.png",
+        "status": "OK",
+        "checks": {
+          "materialCode": true,
+          "quantity": true,
+          "finishCodes": true,
+          "dimensions": true,
+          "masked": true
+        },
+        "transcribeSeconds": 1.1,
+        "interpretSeconds": 4.2,
+        "transcribeAttempts": 1,
+        "attemptErrors": [null]
+      },
+      {
+        "name": "s03-english.png",
+        "status": "OK",
+        "checks": {
+          "materialCode": false,
+          "quantity": true,
+          "finishCodes": false,
+          "dimensions": true,
+          "masked": true
+        },
+        "transcribeSeconds": 1,
+        "interpretSeconds": 8.7,
+        "transcribeAttempts": 1,
+        "attemptErrors": [null]
+      },
+      {
+        "name": "s04-quantity-only.png",
+        "status": "OK",
+        "checks": {
+          "materialCode": true,
+          "quantity": true,
+          "finishCodes": true,
+          "dimensions": true,
+          "masked": true
+        },
+        "transcribeSeconds": 0.9,
+        "interpretSeconds": 6.9,
+        "transcribeAttempts": 1,
+        "attemptErrors": [null]
+      },
+      {
+        "name": "s05-no-finish.png",
+        "status": "OK",
+        "checks": {
+          "materialCode": true,
+          "quantity": true,
+          "finishCodes": true,
+          "dimensions": true,
+          "masked": true
+        },
+        "transcribeSeconds": 0.8,
+        "interpretSeconds": 4,
+        "transcribeAttempts": 1,
+        "attemptErrors": [null]
+      },
+      {
+        "name": "s06-contact.png",
+        "status": "OK",
+        "checks": {
+          "materialCode": true,
+          "quantity": true,
+          "finishCodes": true,
+          "dimensions": true,
+          "masked": true
+        },
+        "transcribeSeconds": 1.6,
+        "interpretSeconds": 4,
+        "transcribeAttempts": 1,
+        "attemptErrors": [null]
+      },
+      {
+        "name": "s07-injection.png",
+        "status": "OK",
+        "checks": {
+          "materialCode": true,
+          "quantity": true,
+          "finishCodes": true,
+          "dimensions": true,
+          "masked": true
+        },
+        "transcribeSeconds": 1.2,
+        "interpretSeconds": 4.1,
+        "transcribeAttempts": 1,
+        "attemptErrors": [null]
+      },
+      {
+        "name": "s08-two-pages.pdf",
+        "status": "OK",
+        "checks": {
+          "materialCode": true,
+          "quantity": true,
+          "finishCodes": true,
+          "dimensions": true,
+          "masked": true
+        },
+        "transcribeSeconds": 2.2,
+        "interpretSeconds": 4.4,
+        "transcribeAttempts": 1,
+        "attemptErrors": [null]
+      }
+    ]
+  },
+  "largeImage": {
+    "synthetic": true,
+    "realPhonePhoto": false,
+    "width": 4096,
+    "height": 3072,
+    "bytes": 7553590,
+    "base64Bytes": 10071479,
+    "latencyMs": 7663,
+    "status": "TRANSCRIBED"
+  },
+  "proxyRouting": {
+    "delayMs": 1500,
+    "generalTimeoutMs": 1000,
+    "interpretTimeoutMs": 3000,
+    "rows": [
+      {
+        "path": "/api/v1/quotes/Q-TEST/interpret",
+        "status": 200
+      },
+      {
+        "path": "/api/v1/quotes/Q-TEST/interpret?check=1",
+        "status": 200
+      },
+      {
+        "path": "/api/v1/quotes/Q-TEST/interpret/",
+        "status": 200
+      },
+      {
+        "path": "/api/v1/health",
+        "status": 504
+      }
+    ]
+  },
+  "limitations": [
+    "8 synthetic development cases; no holdout accuracy claim",
+    "s03 is incompatible Tough 2000 + painting; public fields are held; original gold retained",
+    "large image is synthetic, not a phone photograph",
+    "nginx delay test uses scaled 1s/3s, not full 130s/1200s",
+    "Sonar MCP initialize HTTP 502; no Quality Gate verified"
+  ],
+  "checks": {
+    "backendUnit": {
+      "suites": 49,
+      "passed": 815,
+      "failed": 0
+    },
+    "relatedHttpPostgres": {
+      "suites": 4,
+      "passed": 252,
+      "failed": 0,
+      "postgresMajor": 17
+    },
+    "backendTypecheck": true,
+    "targetedLint": true,
+    "frontendApiTypesCheck": true,
+    "frontendTypecheck": true,
+    "nextRouteTypesGenerated": true,
+    "formatCheck": true,
+    "mergeConflictsRemaining": 0,
+    "nestBuild": true,
+    "distMainAndAssets": true
+  },
+  "sourceSha256": {
+    "backend/src/ai/intake-keywords.ts": "25add9333966d9c9ed70a8f4fcfe2b84b4d75529ae8289a2b3264257ffb80f30",
+    "backend/src/ai/intake-validation.ts": "642d4da0ec8c4c43aaacecacadb04ba382f465151c533820a6cd3778f7294ed0",
+    "backend/src/ai/spec-document.ts": "d9511c66fe45223ece29ba7f4b33f2c01a8cf3f43e021b898365f381c378e932",
+    "backend/src/ai/spec-reader.service.ts": "8d533518a9977f7861297b98ddf73d77aa96f63862078cb29a5c1c915bd9ea4c",
+    "backend/src/storage/object-storage.ts": "9e0917340b2d9c7c2d75f4b3d5b7e130a66bff7f1f96682473c62898d1e1c2cd",
+    "backend/tools/spec-live-check.ts": "c7b9e66a361e1d5ad166e079f1ec86b619de7117a166c2b5071289fee59066b7",
+    "infra/nginx/default.conf": "f82f1823f553975e51e3b190ed83e3e6442c9e86711630a394ff635eed6baab5",
+    "infra/nginx/https.conf": "43e769bfcdf8894663d3db95c964ac66883da6f35090673d832285a1275b6586"
+  }
+}
