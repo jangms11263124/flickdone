@@ -1,0 +1,120 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  Post,
+  Req,
+  Res,
+  Sse,
+} from '@nestjs/common';
+import {
+  ApiBearerAuth,
+  ApiBody,
+  ApiHeader,
+  ApiOkResponse,
+  ApiOperation,
+  ApiResponse,
+  ApiTags,
+} from '@nestjs/swagger';
+import type { Request, Response } from 'express';
+import { ApiErrors, openApiSchema } from '../common/openapi';
+import {
+  modelJobCreateSchema,
+  modelJobResponseSchema,
+} from './model-jobs.schema';
+import { ModelJobsService } from './model-jobs.service';
+
+/** docs/api.md 14장 자연어 3D 작업 (회원 고객만) */
+@ApiTags('자연어 3D 작업')
+@ApiBearerAuth()
+@ApiErrors({
+  401: 'LOGIN_REQUIRED · UNAUTHORIZED',
+  403: 'FORBIDDEN (고객이 아닌 계정)',
+  404: 'NOT_FOUND (없거나 남의 작업·파일)',
+})
+@Controller('model-jobs')
+export class ModelJobsController {
+  constructor(private readonly jobs: ModelJobsService) {}
+
+  @Post()
+  @ApiBody({ schema: openApiSchema(modelJobCreateSchema) })
+  @ApiHeader({ name: 'Idempotency-Key', required: false })
+  @ApiResponse({
+    status: 202,
+    description:
+      '확정한 계획으로 작업 접수. 결과는 조회로 확인한다. 같은 키 재요청은 최초 응답 재생',
+    schema: openApiSchema(modelJobResponseSchema, 'output'),
+  })
+  @ApiErrors({
+    400: 'VALIDATION_FAILED (계획 범위·원본 파일·크기)',
+    409: 'MODEL_JOB_IN_PROGRESS · IDEMPOTENCY_KEY_REUSED · IDEMPOTENCY_KEY_IN_PROGRESS',
+    410: 'FILE_DELETED',
+    422: 'FILE_INVALID',
+    429: 'RATE_LIMITED (details.reason: RATE_LIMIT 시간당 접수 한도 · QUEUE_FULL GPU 대기열 가득, details.queued)',
+  })
+  async create(
+    @Req() request: Request,
+    @Body() body: unknown,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const result = await this.jobs.create(request, body);
+    response.status(result.status);
+    if (result.replayed) response.setHeader('Idempotent-Replayed', 'true');
+    return result.body;
+  }
+
+  // ':jobId'보다 먼저 등록해야 'active'가 작업 번호로 잡히지 않는다
+  @Get('active')
+  @ApiOperation({
+    summary:
+      '진행 중인 내 작업 (없으면 204). 접수 응답을 놓쳤을 때 작업 번호를 되찾는다',
+  })
+  @ApiOkResponse({ schema: openApiSchema(modelJobResponseSchema, 'output') })
+  @ApiResponse({ status: 204, description: '진행 중인 작업 없음' })
+  async active(
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const job = await this.jobs.active(request);
+    if (!job) response.status(204);
+    return job ?? undefined;
+  }
+
+  @Get(':jobId')
+  @ApiOkResponse({ schema: openApiSchema(modelJobResponseSchema, 'output') })
+  get(@Req() request: Request, @Param('jobId') jobId: string) {
+    return this.jobs.get(request, jobId);
+  }
+
+  @Sse(':jobId/events')
+  @ApiOperation({
+    summary:
+      '작업 변경 신호 (SSE). MODEL_JOB_UPDATED를 받으면 GET /model-jobs/{jobId}로 다시 조회',
+    description:
+      '상태·진행 단계가 바뀔 때와 신호 연결이 다시 붙을 때 보낸다. 30초마다 {"type":"PING"} 이벤트를 보낸다(주석 줄이 아니라 화면이 감시할 수 있음). 화면은 연결을 먼저 열고 조회하며, 열릴 때마다 다시 조회하고, 60초 동안 이벤트가 없으면 다시 연결한다. 고정 간격 조회는 하지 않는다',
+  })
+  @ApiResponse({
+    status: 200,
+    content: {
+      'text/event-stream': {
+        schema: {
+          type: 'string',
+          example: 'data: {"type":"MODEL_JOB_UPDATED"}',
+        },
+      },
+    },
+  })
+  events(@Req() request: Request, @Param('jobId') jobId: string) {
+    return this.jobs.events(request, jobId);
+  }
+
+  @Post(':jobId/cancel')
+  @HttpCode(200)
+  @ApiOkResponse({ schema: openApiSchema(modelJobResponseSchema, 'output') })
+  @ApiErrors({ 409: 'MODEL_JOB_FINISHED (이미 끝난 작업)' })
+  cancel(@Req() request: Request, @Param('jobId') jobId: string) {
+    return this.jobs.cancel(request, jobId);
+  }
+}

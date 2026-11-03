@@ -33,5 +33,8 @@ export const PASSWORD_RESET_MAILS_PER_HOUR = 3;
 export const PASSWORD_RESET_TOKEN_TTL_SECONDS = 60 * 60;
 export const PASSWORD_RESET_LIMIT = SIGNUP_LIMIT;
 
+/** 탈퇴 계정의 익명 이메일 도메인 (`deleted+{publicId}@…`, ERD 5.11). 가입·초대에 못 쓰게 막아 탈퇴가 이메일 충돌로 실패하지 않는다 */
+export const WITHDRAWN_EMAIL_DOMAIN = 'withdrawn.invalid';
+
 export const PASSWORD_MIN = 8;
 export const PASSWORD_MAX = 128;

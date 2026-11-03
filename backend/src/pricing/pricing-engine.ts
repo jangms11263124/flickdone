@@ -66,15 +66,17 @@ function invalid(itemNo: number, message: string, code = 'VALIDATION_FAILED') {
   return new ApiError(HttpStatus.BAD_REQUEST, code, message, { itemNo });
 }
 
-/** 5번 RAG 계수: 불량을 뺀 유사도 가중 평균 → [min, max]로 자르고 소수 4자리 */
+/** 5번 RAG 계수: 불량·유사도 0 이하를 뺀 유사도 가중 평균 → [min, max]로 자르고 소수 4자리 */
 function ragFactors(policy: PolicySnapshot, matches: RagHistory[]) {
   const { clamp_min, clamp_max, default_when_no_match } = policy.settings.RAG;
   const rows = matches.map((m) => ({
     m,
     time: new D(m.actualPrintSeconds).div(m.predictedPrintSeconds),
     material: new D(m.actualMaterialMm3).div(m.predictedMaterialMm3),
+    // 형상 벡터가 표준화 값이라 코사인 유사도가 0 이하일 수 있다
+    excluded: m.defect || new D(m.similarity).lte(0),
   }));
-  const used = rows.filter((r) => !r.m.defect && new D(r.m.similarity).gt(0));
+  const used = rows.filter((r) => !r.excluded);
   const weight = sum(used.map((r) => r.m.similarity));
   const factor = (pick: (r: (typeof rows)[number]) => Decimal) => {
     if (used.length === 0)
@@ -101,7 +103,7 @@ function ragFactors(policy: PolicySnapshot, matches: RagHistory[]) {
       similarity: new D(r.m.similarity).toNumber(),
       timeRatio: dp4(r.time),
       materialRatio: dp4(r.material),
-      excluded: r.m.defect,
+      excluded: r.excluded,
     })),
     timeFactorRaw: time.raw && dp4(time.raw),
     materialFactorRaw: material.raw && dp4(material.raw),
