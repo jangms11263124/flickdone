@@ -1,0 +1,26 @@
+# Server environment orinu_alchemy_c (SSAFY L40S, Python 3.12.6, CUDA 12.4), as bundles 19-26 built it.
+# Install torch first from https://download.pytorch.org/whl/cu124.
+torch==2.6.0+cu124
+torchvision==0.21.0+cu124
+transformers==5.19.0
+diffusers==0.41.0
+safetensors>=0.8.0
+trimesh
+pillow
+numpy
+scipy
+opencv-python-headless
+imageio
+tqdm
+easydict
+zstandard
+einops
+scikit-learn
+psutil
+kornia
+timm
+# installed with --no-deps
+utils3d @ git+https://github.com/EasternJournalist/utils3d.git@9a4eb15e4021b67b12c460c7057d642626897ec8
+# flash-attn 2.7.3 (cu12, torch 2.6, cp312) wheel, and CuMesh, FlexGEMM and o_voxel built from the
+# TRELLIS.2 source pinned in models.json (o_voxel imports its submodules lazily, see models.json).
+# BiRefNet_HR runs in another Python (transformers 4.57.1): NL3D_GPU_CUTOUT_PYTHON.
