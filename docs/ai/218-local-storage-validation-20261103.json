@@ -1,0 +1,421 @@
+{
+  "date": "2026-11-03",
+  "baseDevelop": "e843015",
+  "previousFeatureHead": "b9b02b6",
+  "validationBeforeCommit": true,
+  "analyzerVersion": "0.2.1",
+  "wallVersion": "wall-0.4.4",
+  "normalPaths": {
+    "planned": 8,
+    "executed": 8,
+    "completion": "COMPLETE",
+    "cases": [
+      {
+        "case": "MM",
+        "fileId": "fil_1x2n79KFbv",
+        "jobId": "01a19fa4-d439-7953-81a9-7753044aecb3",
+        "sourceBytes": 684,
+        "completeRequestToEstimateSeconds": 12.9713795,
+        "worker": {
+          "reused": false,
+          "succeeded": true,
+          "parseFailed": false
+        },
+        "status": "SUCCEEDED",
+        "attemptCount": 1,
+        "featureState": "NOT_RUN",
+        "localState": "PROBED",
+        "calcStatus": "NOT_COMPUTED",
+        "finalState": "IN_REVIEW",
+        "reviewRequired": true,
+        "outputDownloadStatus": null,
+        "sourcePreserved": true,
+        "analysisId": "01a19fa5-0297-74c9-b8d9-3e945a666e53"
+      },
+      {
+        "case": "INCH",
+        "fileId": "fil_qTw6BHcMYe",
+        "jobId": "01a19fa5-07f1-75b2-9912-609d5ab43bed",
+        "sourceBytes": 684,
+        "completeRequestToEstimateSeconds": 14.186671700000003,
+        "worker": {
+          "reused": false,
+          "succeeded": true,
+          "parseFailed": false
+        },
+        "status": "SUCCEEDED",
+        "attemptCount": 1,
+        "featureState": "NOT_RUN",
+        "localState": "PROBED",
+        "calcStatus": "NOT_COMPUTED",
+        "finalState": "IN_REVIEW",
+        "reviewRequired": true,
+        "outputDownloadStatus": 200,
+        "sourcePreserved": true,
+        "analysisId": "01a19fa5-3c56-7636-bdf3-37044c0cf647"
+      },
+      {
+        "case": "REPAIRED",
+        "fileId": "fil_IefWf5UjmY",
+        "jobId": "01a19fa5-4131-7acf-82c6-5881621fdfa0",
+        "sourceBytes": 634,
+        "completeRequestToEstimateSeconds": 17.120296799999995,
+        "worker": {
+          "reused": false,
+          "succeeded": true,
+          "parseFailed": false
+        },
+        "status": "SUCCEEDED",
+        "attemptCount": 1,
+        "featureState": "NOT_RUN",
+        "localState": "PROBED",
+        "calcStatus": "NOT_COMPUTED",
+        "finalState": "IN_REVIEW",
+        "reviewRequired": true,
+        "outputDownloadStatus": 200,
+        "sourcePreserved": true,
+        "analysisId": "01a19fa5-806d-71d4-8f2c-18737668f863"
+      },
+      {
+        "case": "PREVIEW",
+        "fileId": "fil_e4IYMHoUsU",
+        "jobId": "01a19fa5-86c9-714d-a217-d0fed01dc544",
+        "sourceBytes": 16000084,
+        "completeRequestToEstimateSeconds": 47.8080598,
+        "worker": {
+          "reused": false,
+          "succeeded": true,
+          "parseFailed": false
+        },
+        "status": "SUCCEEDED",
+        "attemptCount": 1,
+        "featureState": "NOT_RUN",
+        "localState": "PROBED",
+        "calcStatus": "NOT_COMPUTED",
+        "finalState": "IN_REVIEW",
+        "reviewRequired": true,
+        "outputDownloadStatus": 200,
+        "sourcePreserved": true,
+        "analysisId": "01a19fa6-3dc3-7e33-afc4-49e906e38d4f"
+      },
+      {
+        "case": "REUSE",
+        "fileId": "fil_dxsUYQ7XFM",
+        "jobId": "01a19fa6-44ba-75d7-87b9-8c9dee79a768",
+        "sourceBytes": 684,
+        "completeRequestToEstimateSeconds": 3.9249916999999988,
+        "worker": {
+          "reused": true,
+          "succeeded": false,
+          "parseFailed": false
+        },
+        "status": "SUCCEEDED",
+        "attemptCount": 1,
+        "featureState": "NOT_RUN",
+        "localState": "PROBED",
+        "calcStatus": "NOT_COMPUTED",
+        "finalState": "IN_REVIEW",
+        "reviewRequired": true,
+        "outputDownloadStatus": null,
+        "sourcePreserved": true,
+        "analysisId": "01a19fa5-0297-74c9-b8d9-3e945a666e53"
+      },
+      {
+        "case": "PARALLEL_A",
+        "fileId": "fil_KwTWyp2rTR",
+        "jobId": "01a19fa6-564c-7428-ac98-be0614e3d4c2",
+        "sourceBytes": 10465284,
+        "completeRequestToEstimateSeconds": 28.440370100000013,
+        "worker": {
+          "reused": false,
+          "succeeded": true,
+          "parseFailed": false
+        },
+        "status": "SUCCEEDED",
+        "attemptCount": 1,
+        "featureState": "NOT_RUN",
+        "localState": "PROBED",
+        "calcStatus": "NOT_COMPUTED",
+        "finalState": "IN_REVIEW",
+        "reviewRequired": true,
+        "outputDownloadStatus": null,
+        "sourcePreserved": true,
+        "analysisId": "01a19fa6-c25e-7a68-a8bd-f267bcb95b4b"
+      },
+      {
+        "case": "PARALLEL_B",
+        "fileId": "fil_iQAr4PcLWO",
+        "jobId": "01a19fa6-584f-72b0-9753-a22f709ffab7",
+        "sourceBytes": 10465284,
+        "completeRequestToEstimateSeconds": 28.556270199999986,
+        "worker": {
+          "reused": false,
+          "succeeded": true,
+          "parseFailed": false
+        },
+        "status": "SUCCEEDED",
+        "attemptCount": 1,
+        "featureState": "NOT_RUN",
+        "localState": "PROBED",
+        "calcStatus": "NOT_COMPUTED",
+        "finalState": "IN_REVIEW",
+        "reviewRequired": true,
+        "outputDownloadStatus": null,
+        "sourcePreserved": true,
+        "analysisId": "01a19fa6-c221-77c2-a3f7-f0a059a71be1"
+      },
+      {
+        "case": "DELAYED",
+        "fileId": "fil_LTow1vCP7f",
+        "jobId": "01a19fa6-c9c9-7e5b-ae63-37fba91ef726",
+        "sourceBytes": 684,
+        "completeRequestToEstimateSeconds": 43.67115899999998,
+        "worker": {
+          "reused": false,
+          "succeeded": true,
+          "parseFailed": false
+        },
+        "status": "SUCCEEDED",
+        "attemptCount": 1,
+        "featureState": "NOT_RUN",
+        "localState": "PROBED",
+        "calcStatus": "NOT_COMPUTED",
+        "finalState": "IN_REVIEW",
+        "reviewRequired": true,
+        "outputDownloadStatus": null,
+        "sourcePreserved": true,
+        "analysisId": "01a19fa7-71f0-7cdd-a69c-99a71a9e3400"
+      }
+    ],
+    "analyzerVersion": "0.2.1",
+    "transport": "Actual Nest HTTP + MinIO S3 + PostgreSQL17 + Python Docker child, local outbox polling",
+    "cloudPubSubTested": false,
+    "actualVmTested": false,
+    "policyVersion": "2026.10-dummy-v1",
+    "policySha256": "8c361194557b88a442aa05eb76db412fcdad7615c261091b4f049162eb6e6b32",
+    "twoWorkerBatchSeconds": 28.8092218,
+    "successful": true,
+    "delayAndSubsequentProcessingSeconds": 43.6410937,
+    "configuredQueueWaitSeconds": 31,
+    "delayMetricNote": "Raw injectedQueueWaitSeconds included subsequent processing; renamed here without changing its measured value"
+  },
+  "failurePaths": {
+    "planned": 2,
+    "executed": 2,
+    "completion": "COMPLETE",
+    "cases": [
+      {
+        "case": "STORAGE_RETRY",
+        "fileId": "fil_aBP955xZxE",
+        "jobId": "01a19fa9-1bf7-7eef-89ad-d4231126ffb5",
+        "sourceBytes": 684,
+        "completeRequestToEstimateSeconds": 16.9145815,
+        "worker": {
+          "reused": false,
+          "succeeded": true,
+          "parseFailed": false
+        },
+        "status": "SUCCEEDED",
+        "attemptCount": 2,
+        "featureState": "NOT_RUN",
+        "localState": "PROBED",
+        "calcStatus": "NOT_COMPUTED",
+        "finalState": "IN_REVIEW",
+        "reviewRequired": true,
+        "outputDownloadStatus": null,
+        "sourcePreserved": true,
+        "analysisId": "01a19fa9-5b65-7c46-ab5a-cec8965df270",
+        "firstAttemptError": "STORAGE_UNAVAILABLE",
+        "retryTimestampAdvancedForTest": true
+      },
+      {
+        "case": "PARSE_FAILURE",
+        "fileId": "fil_HrlSKLawd3",
+        "jobId": "01a19fa9-5f26-77cb-b588-f8fd0167a34a",
+        "status": "FAILED",
+        "failureReason": "PARSE_ERROR",
+        "attemptCount": 1,
+        "computable": false,
+        "finalizeStatus": 422
+      }
+    ],
+    "analyzerVersion": "0.2.1",
+    "transport": "Actual Nest HTTP + MinIO S3 + PostgreSQL17 + Python Docker child, local outbox polling",
+    "cloudPubSubTested": false,
+    "actualVmTested": false,
+    "policyVersion": "2026.10-dummy-v1",
+    "policySha256": "8c361194557b88a442aa05eb76db412fcdad7615c261091b4f049162eb6e6b32",
+    "successful": true
+  },
+  "concurrency": {
+    "independentContainers": 2,
+    "cpuLimitEach": 2,
+    "memoryLimitEachGiB": 5,
+    "swapEnabled": false,
+    "parallelJobIntervals": [
+      {
+        "id": "01a19fa6-564c-7428-ac98-be0614e3d4c2",
+        "file_id": "01a19fa6-54f7-753b-8048-d0a2fe1e097e",
+        "status": "SUCCEEDED",
+        "attempt_id": "01a19fa6-6358-7a5a-9c9e-656329eb36be",
+        "attempts": 1,
+        "attempt_started_at": "2026-11-03T13:24:04.203752+09:00",
+        "finished_at": "2026-11-03T13:24:28.512747+09:00",
+        "last_error": null
+      },
+      {
+        "id": "01a19fa6-584f-72b0-9753-a22f709ffab7",
+        "file_id": "01a19fa6-56f5-7ad6-8f2b-5fa24ad6b379",
+        "status": "SUCCEEDED",
+        "attempt_id": "01a19fa6-63aa-784e-b09e-37bb5ade423d",
+        "attempts": 1,
+        "attempt_started_at": "2026-11-03T13:24:04.27766+09:00",
+        "finished_at": "2026-11-03T13:24:28.456956+09:00",
+        "last_error": null
+      }
+    ],
+    "attemptOverlapSeconds": 24.179296,
+    "maximumInstantSnapshotRunning": 1,
+    "proof": "Overlap is established by stored attempt timestamps; polling started after peak overlap",
+    "memoryPeakMeasured": false,
+    "actualWorkerVmTested": false
+  },
+  "storedReviewReasons": [
+    [
+      {
+        "code": "ANALYSIS_FAILED",
+        "itemNo": 1
+      }
+    ],
+    [
+      {
+        "code": "ANALYSIS_FAILED",
+        "itemNo": 1
+      }
+    ],
+    [
+      {
+        "code": "ANALYSIS_FAILED",
+        "itemNo": 1
+      }
+    ],
+    [
+      {
+        "code": "ANALYSIS_FAILED",
+        "itemNo": 1
+      }
+    ],
+    [
+      {
+        "code": "ANALYSIS_FAILED",
+        "itemNo": 1
+      }
+    ],
+    [
+      {
+        "code": "ANALYSIS_FAILED",
+        "itemNo": 1
+      }
+    ],
+    [
+      {
+        "code": "ANALYSIS_FAILED",
+        "itemNo": 1
+      }
+    ],
+    [
+      {
+        "code": "ANALYSIS_FAILED",
+        "itemNo": 1
+      }
+    ]
+  ],
+  "backendUnitTests": {
+    "passed": 721,
+    "failed": 0,
+    "suites": 43,
+    "typecheck": "PASS",
+    "initialSandboxRun": "Local test-server calls denied with EACCES; rerun with loopback access passed"
+  },
+  "previousAi359SourceHashesMatch": true,
+  "aiFullSuiteRerunThisPhase": false,
+  "minio": {
+    "source": "https://github.com/minio/minio/tree/7aac2a2c5b7c882e68c1ce017d8256be2feea27f",
+    "sourceCommit": "7aac2a2c5b7c882e68c1ce017d8256be2feea27f",
+    "localImage": "orinu-minio-local-check:218",
+    "imageDigest": "sha256:e8da02e0d544cd8be621c888e4b0536bb7ea184da844389ef9d36a83452ecfc0",
+    "scope": "Temporary local verification, not a production infrastructure change"
+  },
+  "limits": [
+    "Local outbox polling, not KakaoCloud Pub/Sub",
+    "Source Nest server via ts-node, not production build/deployment",
+    "Feature NOT_RUN intentionally produces NOT_COMPUTED/null price and IN_REVIEW; automatic priced quote target not demonstrated",
+    "Synthetic fixtures, few runs, parallel request timings join both workers before estimate; no production p95 or VM memory peak",
+    "Cloud configuration and coordinated BE/worker/environment deployment still unverified"
+  ],
+  "sonar": {
+    "initialization": "HTTP_502",
+    "currentBranchQualityGate": "UNVERIFIED"
+  },
+  "sourceSha256": {
+    "AI\\mesh_measurement\\mesh_measurement\\__init__.py": "57e260c0fa5a7e094e32b29d502f9fce5e178ea8c131b50ff5f6791421622c75",
+    "AI\\mesh_measurement\\mesh_measurement\\__main__.py": "18914491036a137288d1d9d9d2fbcc68cc31a05f1641dd79aa2212f5f1be0355",
+    "AI\\mesh_measurement\\mesh_measurement\\analysis_artifacts.py": "0ec8d91990c34100a26ea546ffb5dbe40ee4f96c9c6e0081021e505bd62a120d",
+    "AI\\mesh_measurement\\mesh_measurement\\analysis_budget.py": "259617bf37c6f25cab70c6b46a9c31844a79712f452f327cfb092d4fad88660b",
+    "AI\\mesh_measurement\\mesh_measurement\\cavity_analysis.py": "357d54e799ec170554a1e2ba0977cebb0a2daaa9471fade8966b151ec1df5a3c",
+    "AI\\mesh_measurement\\mesh_measurement\\cavity_budget.py": "169b06109f9dc9c8720f1186c35f722fd88cdf6c06d078e5e46ec66a69ad6e3c",
+    "AI\\mesh_measurement\\mesh_measurement\\cavity_cli.py": "3ceb4cbda5cd075578cc0eca048287e48074f24ae51d2ac985f8b813eed429fb",
+    "AI\\mesh_measurement\\mesh_measurement\\cavity_containment.py": "e3fbe92322c400ebd267e3c77f75e2b2ee9746e57d59b05721f2f8af8ddac899",
+    "AI\\mesh_measurement\\mesh_measurement\\cavity_settings.py": "bcc1c173462e0cabaedc263b7cd295944572d344b90237be3eda830f0b203d99",
+    "AI\\mesh_measurement\\mesh_measurement\\cavity_shells.py": "04e4d7e22ac840904e71f91297c702074e3c6a3891d92131656ced9108592d90",
+    "AI\\mesh_measurement\\mesh_measurement\\dataset_evaluation.py": "124d5616897cd37f9299d75be4370111dc7a62e150c662e23b7739a2d9479703",
+    "AI\\mesh_measurement\\mesh_measurement\\exact_intersections.py": "a2fd171265c317e7c38fc0aa15dee3c8ad15040fb05ff9615547c05f4dff0746",
+    "AI\\mesh_measurement\\mesh_measurement\\feature_absence.py": "8ebbdbbf0680f4559613f2b7186f094065d0b1469948851358fa771e1d7350be",
+    "AI\\mesh_measurement\\mesh_measurement\\feature_analysis.py": "912b01bc3ba8bf25fc9a59b9374e007553cb25067639e97a1e8c729def3d6d81",
+    "AI\\mesh_measurement\\mesh_measurement\\feature_attachment.py": "dd01bfd663b480832dc0bde9d98bd94d447b24864ac212ccebd0a21acf599e69",
+    "AI\\mesh_measurement\\mesh_measurement\\feature_boundaries.py": "cf4b184d6177db0c27683152fd547132852359e7bfb072b3c10dfdbda299e84c",
+    "AI\\mesh_measurement\\mesh_measurement\\feature_caps.py": "88f0906ea86c4f0f1cdfe96eeeac5b1d1838bd6d2fb56433e4a98f07650007c6",
+    "AI\\mesh_measurement\\mesh_measurement\\feature_cli.py": "dcdaeeff495092d0e45743455e20f6c74d7e7ab72471fd22a34e40c47ccba22f",
+    "AI\\mesh_measurement\\mesh_measurement\\feature_polygon.py": "5b113f8f55d69ce9351c8260e6e211f288ff9cf191722f8ab786caa83e7a4672",
+    "AI\\mesh_measurement\\mesh_measurement\\feature_settings.py": "b251e2caa22eda98d06d8bd9b4660b2d479d2016de3afccde58cf6ec44fb826c",
+    "AI\\mesh_measurement\\mesh_measurement\\inspect_cli.py": "95485f0a3081540cd8cd7fec5ef559950069be78b8bdb042a6e58b02c4e7e5f2",
+    "AI\\mesh_measurement\\mesh_measurement\\inspection.py": "05631ca5af7201d252c903b722b351a2ec93a68d66a15a786da942adb624407a",
+    "AI\\mesh_measurement\\mesh_measurement\\inspection_settings.py": "861895609f8fb3a3178ded92d5c6ed8fa4a1bed68e2482cf43776bb466c4b630",
+    "AI\\mesh_measurement\\mesh_measurement\\integrated_analysis.py": "860db4b28ecf239111af333568cb2b5b60720a6325988e33b6b322e01434ddcc",
+    "AI\\mesh_measurement\\mesh_measurement\\local_wall.py": "91ec315822aafac887c28f3af05c855d85203a81adfe6822853f63cb7edd189c",
+    "AI\\mesh_measurement\\mesh_measurement\\measurement.py": "9067737aec2449c9f951f8f8d96d3dbf86aa9cb28e7acd7661b8209134d64d84",
+    "AI\\mesh_measurement\\mesh_measurement\\mesh_diagnostics.py": "6f3998fa9a3e9d9a0d363a0f25564395d93b094920b1c6ee1cf98525107a968c",
+    "AI\\mesh_measurement\\mesh_measurement\\mesh_repair.py": "04c1bb9802a26f71c78dc26c6b6385bb643888f73e069e71797b017a46efe589",
+    "AI\\mesh_measurement\\mesh_measurement\\obj_polygons.py": "3c10e781188711c6a7cab205f11cc7858e369e3f3511a9b2f1d01de44d961f1b",
+    "AI\\mesh_measurement\\mesh_measurement\\orientations.py": "c5b55b4f6da8c37f93c5af3c8511e43b239933f1344e97a97d4d3b0debde0187",
+    "AI\\mesh_measurement\\mesh_measurement\\output_files.py": "6da2ee005b907fa54e1683459e03f3e4b436af6f6b8e4ceb2de77a10695ead77",
+    "AI\\mesh_measurement\\mesh_measurement\\shape_features.py": "a4c2e1780ab1992c8daaef2e0bbae0c926892b37cf47fd5861bedd4ea8e02a1a",
+    "AI\\mesh_measurement\\mesh_measurement\\shared_filters.py": "153f8021a8fd78dae77406fd6eca7d9690129bad80306aca40c747a6c2e0c7c3",
+    "AI\\mesh_measurement\\mesh_measurement\\shared_intersections.py": "2d26e0466a6d78b6e517572b555a74075ce7337e063b2f21b07cb20ccbd45b02",
+    "AI\\mesh_measurement\\mesh_measurement\\spatial_intersections.py": "77232071abf7f6661184f01c972391d4a71d4be049d4d07a63ba272bf84f5569",
+    "AI\\mesh_measurement\\mesh_measurement\\surface_samples.py": "515ce4fbddebbcb2a35fec892d72decf1a76042e13b1f264d902f7bdb01fc31c",
+    "AI\\mesh_measurement\\mesh_measurement\\wall_analysis.py": "a4eebd85f7a23af164be51bf79c70bb337b279ecaa3af56049ed3097fde30ee1",
+    "AI\\mesh_measurement\\mesh_measurement\\wall_cli.py": "3805f4c989ffbc69adcc82069e713811302f2b3bbc93b43be7888732ceeded8e",
+    "AI\\mesh_measurement\\mesh_measurement\\wall_contract.py": "13692ff2eda9aa89b1176c0608f1131604dc5cb84d3f9c97ef7090b25adcaa67",
+    "AI\\mesh_measurement\\mesh_measurement\\wall_hit_evidence.py": "504f46915b3ed13e8e7ef78ee572c7383f75734cb1ee1054de0aae84a1be63e0",
+    "AI\\mesh_measurement\\mesh_measurement\\wall_rays.py": "0dddef954be25be7c2a405804234340ccf1ca94de07cd2b41872cd2c6864bc6a",
+    "AI\\mesh_measurement\\mesh_measurement\\wall_resolution.py": "d591a5538f94d2e45978e1dbfdf99639cd1bd65e4b77e240116ffef9eaa4292a",
+    "AI\\mesh_measurement\\mesh_measurement\\wall_settings.py": "daca707eba0976538aea7ac0199f145b17b1ae78401356b5fe954a5117a2ed47",
+    "AI\\mesh_measurement\\mesh_measurement\\wall_thickness.py": "cb30ece74adfbf41aae5be8cfa45cdf7c5e8640f9b92e045c7166a33893d78d7",
+    "backend\\worker\\analysis_worker\\__init__.py": "40c73ac9d1de3e395dc738c92597ae5930c5cab0739deac3a827723fc75094c1",
+    "backend\\worker\\analysis_worker\\__main__.py": "c73efd755b29a8967206f9e78b4967b3aab931078c8cd4ca626971d7db2f8cae",
+    "backend\\worker\\analysis_worker\\child.py": "ff42c1215c2fec7161424878eea5da146b9cbd0781d17b8247ac3ac055a6c769",
+    "backend\\worker\\analysis_worker\\config.py": "a62a187d00af45be61af70d76a296d9e1a96312d5569f4315991038a9bf8bdbc",
+    "backend\\worker\\analysis_worker\\lease.py": "910829961d637161dfb959e01a0978f111fe2e712d9bdf7d514b20163e31e77e",
+    "backend\\worker\\analysis_worker\\local.py": "fc2375c2903b0a453b2a62727e49e1943e28ddf4dbbf08e29cb7b5c1cdaf1d35",
+    "backend\\worker\\analysis_worker\\mesh_analyzer.py": "e5c54afcfe4ad9d6b29a9af48824e61a8a6bc504eb737648d95b41cd30fbe08b",
+    "backend\\worker\\analysis_worker\\models.py": "900f8a801cd67f4569d441074a24d85c2dc2e74a0f5dad125028553b58b65ca4",
+    "backend\\worker\\analysis_worker\\process.py": "cc3734c3b13e87e2a0f0db9fe2929fd230311048ee0de12bba402498e556b702",
+    "backend\\worker\\analysis_worker\\process_memory.py": "d8d100738a582a07512d5f078ffd3349d4f0b23e444989b1db68ea49689ebe9a",
+    "backend\\worker\\analysis_worker\\pubsub.py": "657ea799481083c9538ce3ac2374f0f376f6b5064ccae259ddfcbfc88adc3d70",
+    "backend\\worker\\analysis_worker\\repository.py": "10b669962d222809251b7178a107c56830c4dc2bb6b4260bd474be8ab58b9d3c",
+    "backend\\worker\\analysis_worker\\results.py": "14aadead8c6d957041482d3a8acb8bbe4d0dda7dcf67685471815d5000c03c5d",
+    "backend\\worker\\analysis_worker\\service.py": "3420e83fa12ef47b846ac41106c50d0ccba4dd18079375ede1c830d27622a48d",
+    "backend\\worker\\analysis_worker\\storage.py": "8ff9443a6f2366958f2427cd7ae85c69bf48da56b6e7491454998238503e0bb9"
+  }
+}

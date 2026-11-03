@@ -93,7 +93,7 @@ class WallBeReplyTests(unittest.TestCase):
 
     def test_batch_timeout_discards_partial_minimum(self):
         inspection = inspect_geometry(self.mesh, "MM")
-        clock = iter((0, 0, 0, 0, 31)).__next__
+        clock = iter((0, 0, 0, 0, 121)).__next__
         result = inspect_local_wall(
             self.mesh, inspection, WallSettings(local_batch_faces=1), clock
         )

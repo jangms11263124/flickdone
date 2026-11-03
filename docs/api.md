@@ -707,13 +707,19 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 
 보낸 품목은 그 옵션으로, 안 보낸 품목은 저장된 옵션으로 **견적서 전체**를 계산한다. 저장하지 않는다. `DRAFT`·`QUOTED`(미만료)에서 쓴다.
 
+**준비된 품목만 계산한다**(S15P31D110-239). 아래 품목은 오류 대신 `calcStatus: NOT_COMPUTED`·`price: null`로 주고 나머지 품목을 계산하며, `summary.partial: true`다. 견적 받기·옵션 변경·검토 조정은 그대로 `409 QUOTE_NOT_READY`·`400 VALIDATION_FAILED`다.
+
+- 분석이 대기·처리 중인 품목: `analysis.status`가 `QUEUED`(분석 작업이 아직 없을 때 포함)·`RUNNING`이다. 이전 시도의 DFM 판정은 보여 주지 않는다(`dfm.verdict: null`). FE는 분석 상태를 다시 조회하고 끝나면 미리보기를 다시 부른다
+- 재질·수량이 빈 품목(저장된 옵션). 보낸 값이 잘못된 경우(비활성 재질, 수량 범위, 후공정 조합, 레이어 두께)는 그대로 `400`
+- `reviewRequired`·`reviewItemNos`는 계산한 품목과 견적 공통 사유로만 판정한다. 분석 중인 품목은 `ANALYSIS_FAILED`로 세지 않으므로, `partial`이면 분석이 끝난 뒤 바뀔 수 있다
+
 | 요청 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
 | `items[]` | array |  | 바꿔 볼 품목. 안 보낸 품목은 저장된 옵션 |
 | `items[].itemNo` | int | O | 품목 번호 |
 | `items[].materialCode` `quantity` `finishCodes` | int / string[] | O | 옵션 |
 | `items[].layerHeightMm` | number \| null |  | 레이어 두께. 보낸 품목에서 빼거나 `null`이면 기본 두께(아래 공통 규칙)로 계산하고, 저장된 두께를 이어받지 않는다 |
-| `requestedDueDate` | date |  | 희망 납기 |
+| `requestedDueDate` | date \| null |  | 희망 납기. 빼면 저장된 희망 납기, `null`이면 희망 납기 없이 계산한다. 어느 쪽이든 저장하지 않는다 |
 
 **응답 `200`** (검토가 필요한 변경 — [계산 공식](./pricing-formula.md) 샘플 Q04: 견적서 합계 300만 원 이상)
 
@@ -738,7 +744,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 - 계산 가능한 결과가 없는 품목은 아래 공통 규칙의 "분석 상태에 따른 처리"
 - `reviewRequired`는 견적 상태에 맞는 사유 목록으로 판정한다: `DRAFT`는 견적 받기 기준, `QUOTED`는 옵션 변경 기준(수동 단가 품목이 있으면 `MANUAL_PRICE_CHANGE`로 항상 `true`)
 
-**에러**: `400 MATERIAL_FINISH_INCOMPATIBLE` · `400 VALIDATION_FAILED` (수량 범위, 지원하지 않는 레이어 두께, 비활성 재질) (둘 다 `details.itemNo`) · `403 FORBIDDEN` · `409 QUOTE_NOT_EDITABLE` (`DRAFT`·미만료 `QUOTED`가 아님) · `409 QUOTE_NOT_READY` (`details.itemNos`) · `409 FILE_NOT_READY` · `410 QUOTE_EXPIRED` · `410 FILE_DELETED` · `422 FILE_INVALID` (`details.itemNo`) · `429 RATE_LIMITED` (`details.reason: RATE_LIMIT`) · `503 POLICY_UNAVAILABLE` (활성 단가 정책 없음)
+**에러**: `400 MATERIAL_FINISH_INCOMPATIBLE` · `400 VALIDATION_FAILED` (수량 범위, 지원하지 않는 레이어 두께, 비활성 재질) (둘 다 `details.itemNo`) · `403 FORBIDDEN` · `409 QUOTE_NOT_EDITABLE` (`DRAFT`·미만료 `QUOTED`가 아님) · `409 QUOTE_NOT_READY` (계산하는 동안 품목이 바뀜, `details.itemNos`. 분석 중에는 쓰지 않음) · `409 FILE_NOT_READY` · `410 QUOTE_EXPIRED` · `410 FILE_DELETED` · `422 FILE_INVALID` (`details.itemNo`) · `429 RATE_LIMITED` (`details.reason: RATE_LIMIT`) · `503 POLICY_UNAVAILABLE` (활성 단가 정책 없음)
 
 ### `POST /quotes/{quoteNo}/finalize` — 견적 받기
 
@@ -813,13 +819,13 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 
 **옵션 값**
 - **수량**: 품목마다 1 ~ 10,000개. 벗어나면 `400 VALIDATION_FAILED` (`details.itemNo`)
-- **레이어 두께**: `layerHeightMm`를 생략하면 장비 기본값 0.1, 그 재질이 지원하지 않으면 지원하는 값 중 가장 두꺼운 것. 보낸 값이 그 재질의 선택 가능한 두께(`GET /materials`의 `layerHeightsMm`)에 없으면 `400 VALIDATION_FAILED`
+- **레이어 두께**: `layerHeightMm`를 생략하거나 `null`이면 장비 기본값 0.1, 그 재질이 지원하지 않으면 지원하는 값 중 가장 두꺼운 것. 보낸 값이 그 재질의 선택 가능한 두께(`GET /materials`의 `layerHeightsMm`)에 없으면 `400 VALIDATION_FAILED`
 - **필수 후공정**: `required = true`인 후공정(기본 후처리, 서포트 제거)은 `finishCodes`에 없어도 서버가 항상 포함해 계산한다
 
 **합계**: `total` = 품목 합계(공급가)의 합을 100원 단위로 1번 반올림한 견적서 합계(공급가). `vat` = `total` × 10% (원 단위). `totalWithVat` = 청구 금액. 주문은 이 값을 그대로 복사한다 ([ERD 설계서](./erd.md) 4장 견적).
 
 **분석 상태에 따른 처리**
-- 분석이 대기·처리 중인 품목이 있는 견적: 미리보기·견적 받기·옵션 변경·검토 조정 모두 `409 QUOTE_NOT_READY` (`details.itemNos`)
+- 분석이 대기·처리 중인 품목이 있는 견적: 견적 받기·옵션 변경·검토 조정은 `409 QUOTE_NOT_READY` (`details.itemNos`). 미리보기는 그 품목만 `price: null`(`analysis.status: QUEUED`·`RUNNING`)로 두고 나머지를 계산한다(`summary.partial: true`)
 - 분석이 끝났는데 계산 가능한 결과가 없는 품목(작업 실패·기한 초과·수리 실패·측정 미완료): 미리보기는 그 품목을 계산하지 않고 `calcStatus: NOT_COMPUTED`, 견적 전체 `reviewRequired: true` + 안내 문구
 - 파일이 `INVALID`면 미리보기도 `422 FILE_INVALID`
 
@@ -876,7 +882,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 
 - **요청 원문**: 옵션을 정한 품목은 요청 원문(`requestedMaterialText`·`requestedFinishText`)을 지운다(새 리비전에 복사하지 않음). 원문이 남은 품목을 `options` 없이 두면 `400` (`details.itemNo`)
 - **작업용 품목**: `options`를 준 품목은 작업용 품목(`quote_items`)도 그 옵션으로 바꾼다 → 고객의 다음 미리보기·옵션 변경이 조정된 옵션에서 시작한다
-- **분석 중**: 계산 가능한 결과 없이 분석이 대기·처리 중인 품목이 있으면 `409 QUOTE_NOT_READY` (`details.itemNos`, 미리보기와 같음)
+- **분석 중**: 계산 가능한 결과 없이 분석이 대기·처리 중인 품목이 있으면 `409 QUOTE_NOT_READY` (`details.itemNos`, 견적 받기와 같음)
 - **INCH 파일**: 파일 단위가 `INCH`인데 출력 파일을 정하는 결과(이 경우 그 파일의 현재 버전 가장 최근 `SUCCEEDED`: 수리 실패·측정 미완료)가 없거나 mm 출력용 파일이 없으면 조정할 수 없다 → `409 UNIT_CONVERSION_REQUIRED` (재분석하거나 반려)
 - **출력 파일 기록**: 모든 리비전 품목에 출력 파일을 정하는 분석 결과를 기록한다. 계산 가능한 결과가 있으면 계산에 쓴 결과와 같은 것, 없을 때만 현재 버전 가장 최근 `SUCCEEDED`(수리 실패, 국소 벽 두께·미세 피처 미측정) → 계산한 형상과 출력 형상이 같고, 계산은 못 했어도 MES에는 그 결과의 mm 출력용 파일(INCH 변환·수리본)이 나간다
 - **`MANUAL` 단가**: 최종 개당 단가(수량 할인 1.0). `lineTotal = unitPrice × quantity + lineFixedCost` (`lineFixedCost` = 정책의 품목당 후공정비). 고객 응답에서는 원가·마진 내역만 빼고 `unitPrice`·`lineFixedCost`·`lineTotal`은 보여 준다. 견적서 합계·부가세는 품목 합계로 다시 계산한다
@@ -1312,7 +1318,7 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 | `409 ATTEMPT_STALE` | GPU 워커 내부 API: 보낸 `attemptId`가 현재 점유가 아님(점유 만료로 다른 실행이 가져감, 취소, 대기열로 되돌린 뒤 `fail` 재전송 등) | `status`. 워커는 그 작업을 버림 |
 | `409 GPU_OUTPUT_MISSING` | GPU 워커 `complete` 때 NestJS가 정한 결과 키(`baked.glb`·`concept.png`)가 저장소에 없거나 비어 있음 | 업로드 후 같은 `attemptId`로 다시 |
 | `409 QUOTE_NOT_EDITABLE` | `IN_REVIEW`·`ACCEPTED` 등 수정 불가 상태에서 품목 추가·수정·빼기·버리기·확정, 또는 다른 요청이 먼저 확정함 | |
-| `409 QUOTE_NOT_READY` | 계산 가능한 분석 결과가 없고 분석 대기·처리 중인 품목이 있는데 미리보기·견적 받기·옵션 변경·검토 조정 | `itemNos` |
+| `409 QUOTE_NOT_READY` | 계산 가능한 분석 결과가 없고 분석 대기·처리 중인 품목이 있는데 견적 받기·옵션 변경·검토 조정(미리보기는 그 품목만 `price: null`), 또는 계산하는 동안 품목이 바뀜 | `itemNos` |
 | `409 QUOTE_REVISION_CHANGED` | 구매·옵션 변경의 기준 리비전이 최신이 아님 | 화면 새로고침 |
 | `409 REVIEW_CONFIRMATION_REQUIRED` | 옵션 변경 결과가 검토 대상인데 `acceptReview` 없음 | `reviewItemNos` |
 | `409 QUOTE_PRICE_REQUIRED` | 가격 없는 품목이 있는 리비전을 그대로 승인 (조정 필요) | `itemNos` |
@@ -1355,7 +1361,7 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
   "fileId": "0192f39e-...",
   "storageKey": "files/7c1d4e2a9b3f41c8.stl",
   "unit": "MM",
-  "analyzerVersion": "0.2.0",
+  "analyzerVersion": "0.2.1",
   "settings": { "repair": true, "wallPercentile": 1, "overhangAngleDeg": 45 },
   "settingsHash": "a1b2c3"
 }
@@ -1397,7 +1403,7 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 
 ```json
 {
-  "analyzerVersion": "0.2.0",
+  "analyzerVersion": "0.2.1",
   "measuredTarget": "ORIGINAL",
   "repairStatus": "NOT_NEEDED",
   "outputStorageKey": null,

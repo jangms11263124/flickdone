@@ -1,5 +1,7 @@
 # 112: 실제 기하 분석기와 Python 워커 연결
 
+> 218 후속: 현재 코드의 통합 버전은 0.2.1(벽 두께 내부 wall-0.4.4, 기본 보호 기한 120초)이다. 이 문서의 112 당시 0.2.0 시험·샘플은 보존하며, 현재 검증은 [218 재검증](218-integrated-check-20261103.md)을 따른다. 배포 환경도 BE·워커와 함께 버전을 맞춰야 한다.
+
 ## 현재 상태
 
 최초 기준은 `develop`의 `6243c57`이며, 후속 검증에서는 BE219·220이 병합된 `62d3975`를 반영했다. 기존 107·108·110·111·114 측정을 하나의 실행 함수로 묶고 BE160의 자식 프로세스 인터페이스에 연결했다. 운영 활성화·실제 Pub/Sub·Object Storage를 포함한 전체 통합 시험은 아직 하지 않았다.
@@ -66,7 +68,7 @@ Linux의 `PYTHONPATH` 구분자는 `:`다. 다음은 현재 코드와 일치하�
 
 ```text
 WORKER_ANALYZER=analysis_worker.mesh_analyzer:analyze
-WORKER_ANALYZER_VERSION=0.2.0
+WORKER_ANALYZER_VERSION=0.2.1
 ```
 
 BE 요청 버전·모듈 버전·실행 환경 버전이 모두 같아야 한다. DB·큐·저장소 인증은 부모에만 필요하며 기존 허용 목록 외 환경값은 자식에 전달하지 않는다. 단독 `analyze_file` 호출에는 `AnalysisBudget(time.monotonic() + seconds)`를 명시한다. 부모 기한 없는 4인자 워커 플러그인 직접 호출은 거절한다.
