@@ -285,7 +285,7 @@ function OrderNoLink({
     <Link
       href={orderDetailPath(orderNo)}
       className={cn(
-        'font-bold whitespace-nowrap tabular-nums underline underline-offset-4 hover:text-primary',
+        'font-mono font-bold whitespace-nowrap tabular-nums underline underline-offset-4 hover:text-primary',
         stretched && 'after:absolute after:inset-0 after:rounded-card',
       )}
     >

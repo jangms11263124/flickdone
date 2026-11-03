@@ -7,9 +7,12 @@ import { cn } from '@/lib/utils';
 import type { QuoteSheet } from '../api/quote-sheet-api';
 import { itemTitle, minimumOrderAmount, warnCount } from '../utils/quote-sheet';
 
-/** 금액 한 줄 (왼쪽 이름 · 오른쪽 금액). 05-3 주문 요약도 쓴다 */
+/**
+ * 금액 한 줄 (왼쪽 이름 · 오른쪽 금액). 05-3 주문 요약도 쓴다.
+ * min-w-0: 그리드 안에서도 긴 이름이 줄어들어 금액이 칸 밖으로 밀리지 않게
+ */
 export const AMOUNT_ROW =
-  'flex items-baseline justify-between gap-3 text-right [&>dt]:text-left';
+  'flex min-w-0 items-baseline justify-between gap-3 text-right [&>dt]:text-left';
 
 /** 공급가(부가세 별도) 한 줄. 02 금액 자세히도 같은 줄을 쓴다 */
 export function SupplyRow({

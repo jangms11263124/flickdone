@@ -38,7 +38,7 @@ export function QuoteItemDetail({
           id="quote-item-title"
           ref={headingRef}
           tabIndex={-1}
-          className="scroll-mt-4 text-section [overflow-wrap:anywhere]"
+          className="scroll-mt-4 font-mono text-section [overflow-wrap:anywhere]"
         >
           {itemTitle(item)}
         </h2>

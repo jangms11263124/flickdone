@@ -120,7 +120,7 @@ function OrderForm({
             <h1 className="text-page">주문 정보 확인</h1>
             <p className="text-body text-muted-foreground">
               견적서{' '}
-              <span className="whitespace-nowrap tabular-nums">
+              <span className="font-mono whitespace-nowrap tabular-nums">
                 {quote.quoteNo}
               </span>{' '}
               · {revisionLabel(quote.revisionNo)}
@@ -270,7 +270,9 @@ function OrderItems({
               className="flex items-baseline justify-between gap-3"
             >
               <p className="min-w-0 text-body [overflow-wrap:anywhere]">
-                <span className="font-semibold">{itemTitle(item)}</span>{' '}
+                <span className="font-mono font-semibold">
+                  {itemTitle(item)}
+                </span>{' '}
                 <span className="text-muted-foreground">
                   {parts.join(' · ')}
                 </span>
