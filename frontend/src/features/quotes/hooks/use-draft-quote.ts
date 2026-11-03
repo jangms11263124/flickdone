@@ -152,7 +152,10 @@ export function useDraftQuote(quoteNo: string) {
         return;
       }
       setSaveError(quoteEditErrorMessage(error, nameOf));
-      void reload(); // 화면에 먼저 바꾼 값을 서버 값으로 되돌린다
+      // 화면에 먼저 바꾼 값을 서버 값으로 되돌린다. 되돌리는 동안에도 저장 중으로 두어
+      // 서버에 없는 화면 값으로 미리보기 · 견적 받기를 하지 않게 한다
+      setSavingCount((count) => count + 1);
+      void reload().finally(() => setSavingCount((count) => count - 1));
     },
     [nameOf, quotePage, reload, router],
   );

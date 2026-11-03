@@ -83,9 +83,23 @@ function previewKey(quote: DraftQuote, readiness: readonly ItemReadiness[]) {
 }
 
 /**
+ * 저장이 끝난 뒤에 불러야 하는지. 재질 · 수량이 빈 품목은 서버가 저장된 값으로 계산하는데, 저장 중이면 그 값이 화면과 다를 수 있다
+ * (다른 파일 조건을 '모든 파일에 같은 조건'으로 비우는 저장이 늦을 때 예전 재질로 금액이 더해진다)
+ */
+function waitsForSave(quote: DraftQuote, saving: boolean) {
+  return (
+    saving &&
+    quote.items.some(
+      ({ options }) => !options.materialCode || !options.quantity,
+    )
+  );
+}
+
+/**
  * 화면에 보이는 조건 그대로 계산한다. 저장을 기다리지 않아도 견적 받기 판정과 같다:
  * 견적 받기는 저장이 끝나야 누를 수 있고, 저장이 실패하면 화면이 서버 값으로 돌아가 다시 부른다.
  * 재질 · 수량이 빈 품목은 보낼 수 없어 빼고, 서버는 저장된 값으로 보고 그 품목만 price=null로 둔다(docs/api.md 5장 estimate).
+ * 그래서 빈 품목은 저장이 끝나야 화면과 같게 계산된다(waitsForSave).
  * 적층 두께는 null(기본 두께)도 그대로 보낸다. 서버는 저장된 두께를 이어받지 않고 기본 두께로 계산한다(docs/api.md 5장 estimate).
  * 그래서 고정밀을 끄고 저장이 늦어도 화면 값으로 계산된다
  */
@@ -190,8 +204,12 @@ export function useEstimatePreview(
   readiness: readonly ItemReadiness[],
   /** 미리보기를 부를 수 있음 (계산할 수 있는 파일이 있고 바꿔야 할 파일이 없음) */
   enabled: boolean,
+  /** 견적에 저장 중인 값이 있음. 재질 · 수량이 빈 품목이 있으면 저장이 끝난 뒤 부른다 */
+  saving = false,
 ): EstimatePreviewState {
   const key = quote && enabled ? previewKey(quote, readiness) : null;
+  // 기다리는 동안은 계산하는 중으로 보이고, 저장이 끝나면 같은 값이어도 부른다
+  const waiting = quote !== null && waitsForSave(quote, saving);
   const [last, setLast] = useState<(EstimateResult & { key: string }) | null>(
     null,
   );
@@ -246,7 +264,7 @@ export function useEstimatePreview(
   );
 
   useEffect(() => {
-    if (!key || settledKey.current === key) return;
+    if (!key || waiting || settledKey.current === key) return;
     const controller = new AbortController();
     const timer = setTimeout(() => {
       // 기다리는 사이 견적 받기를 눌러 check가 이미 받았으면 부르지 않는다
@@ -278,7 +296,7 @@ export function useEstimatePreview(
       clearTimeout(timer);
       controller.abort();
     };
-  }, [key, attempt]);
+  }, [key, attempt, waiting]);
 
   // 서버가 아직 다 계산하지 못했으면 잠시 뒤 다시 부른다. 받은 결과가 있어도 다시 부르게 받은 표시를 지운다
   useEffect(() => {

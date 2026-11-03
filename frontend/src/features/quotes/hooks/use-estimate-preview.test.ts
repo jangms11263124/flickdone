@@ -144,12 +144,13 @@ type Props = {
   quote: DraftQuote | null;
   readiness: ItemReadiness[];
   enabled: boolean;
+  saving?: boolean;
 };
 
 function renderPreview(initial: Partial<Props> = {}) {
   return renderHook(
-    ({ quote, readiness, enabled }: Props) =>
-      useEstimatePreview(quote, readiness, enabled),
+    ({ quote, readiness, enabled, saving }: Props) =>
+      useEstimatePreview(quote, readiness, enabled, saving),
     {
       initialProps: {
         quote: draft(),
@@ -222,6 +223,55 @@ describe('useEstimatePreview', () => {
       ],
       requestedDueDate: '2026-11-20',
     });
+  });
+
+  it('재질 · 수량을 비운 저장이 끝나기 전에는 부르지 않고, 저장이 끝나면 그 조건으로 다시 계산한다', async () => {
+    // 서버처럼 보내지 않은 품목은 저장된 옵션으로 계산한다. 품목 2를 비우는 저장(PATCH)이 늦게 끝난다
+    let item2Saved = true;
+    const calls = fakeBackend({
+      [ESTIMATE]: (call) => {
+        const body = call.body as { items: { itemNo: number }[] };
+        const item2 = body.items.some((i) => i.itemNo === 2) || item2Saved;
+        return json(200, priced(item2 ? 10_000 : 5000));
+      },
+    });
+    const { result, rerender } = renderPreview();
+    await wait();
+    expect(result.current.result?.estimate.summary.total).toBe(10_000);
+
+    // '모든 파일에 같은 조건'으로 품목 2의 재질이 비었다. 화면은 바로 비고, 서버에는 아직 예전 재질이 있다
+    const blank = draft();
+    blank.items[1].options.materialCode = null;
+    rerender({
+      quote: blank,
+      readiness: ['ready', 'needsMaterial'],
+      enabled: true,
+      saving: true,
+    });
+    await wait(NOT_READY_RETRY_MAX_MS);
+    expect(countCalls(calls, ESTIMATE)).toBe(1);
+    expect(result.current.pending).toBe(true);
+    expect(result.current.known).toBe(false);
+
+    // 저장이 끝나면 화면 값이 그대로여도 다시 부른다
+    item2Saved = false;
+    rerender({
+      quote: blank,
+      readiness: ['ready', 'needsMaterial'],
+      enabled: true,
+      saving: false,
+    });
+    await wait();
+    expect(countCalls(calls, ESTIMATE)).toBe(2);
+    expect(result.current.known).toBe(true);
+    expect(result.current.result?.estimate.summary.total).toBe(5000);
+  });
+
+  it('빈 품목이 없으면 저장 중이어도 기다리지 않는다(보낸 값으로 계산한다)', async () => {
+    const calls = fakeBackend({ [ESTIMATE]: () => json(200, NO_REVIEW) });
+    renderPreview({ saving: true });
+    await wait();
+    expect(countCalls(calls, ESTIMATE)).toBe(1);
   });
 
   it('고정밀을 끄면 저장을 기다리지 않고 적층 두께 null을 보내 다시 부르고, 서버는 기본 두께로 계산한다', async () => {
