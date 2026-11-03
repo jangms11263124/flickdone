@@ -12,6 +12,7 @@ import { NotificationsModule } from './notifications/notifications.module';
 import { OrdersModule } from './orders/orders.module';
 import { PolicyModule } from './policy/policy.module';
 import { ReviewModule } from './review/review.module';
+import { StatsModule } from './stats/stats.module';
 import { UsersModule } from './users/users.module';
 import { QuotesModule } from './quotes/quotes.module';
 
@@ -32,6 +33,7 @@ import { QuotesModule } from './quotes/quotes.module';
     OrdersModule.withAuth(),
     PolicyModule,
     ReviewModule,
+    StatsModule,
     UsersModule,
     AiIntakeModule,
     QuotesModule,

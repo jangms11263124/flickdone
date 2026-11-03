@@ -1233,7 +1233,30 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 
 ### 통계 — `/admin/stats/summary`, `/admin/stats/timeseries` (P1)
 
-매출(공급가)은 결제일·환불일 기준으로 아래처럼 계산한다.
+운영자·관리자. 날짜는 KST 달력의 `YYYY-MM-DD`이고 `from`·`to` 모두 포함한다. 없는 날짜, 2000-01-01 이전, `from > to`는 `400 VALIDATION_FAILED`(`details.fields[].path`).
+
+**`GET /admin/stats/summary?from&to`** — 기본 `to` = 오늘, `from` = `to`가 속한 달 1일
+
+```json
+{
+  "from": "2026-11-01", "to": "2026-11-03",
+  "statusCounts": { "RECEIVED": 3, "REVIEWING": 1, "QUEUED": 2, "PRINTING": 1, "COMPLETED": 0, "SHIPPED": 5, "CANCELLED": 1, "REJECTED": 0 },
+  "orderCount": 7,
+  "revenue": { "orderKrw": 540000, "remakeKrw": 12000, "refundKrw": 27000, "netKrw": 525000 }
+}
+```
+
+- `statusCounts`: 지금 상태별 주문 수. 기간과 상관없고 8개 상태가 모두 온다
+- `orderCount`: 기간 안에 접수된(`orders.created_at`) 주문 수. 취소·반려 포함
+- `revenue`: 아래 매출의 세 항목과 순매출(`netKrw`). 모두 공급가
+
+**`GET /admin/stats/timeseries?metric&granularity&from&to`**
+
+- `metric`(필수): `ORDERS` 접수 건수 · `REVENUE` 순매출. `granularity`: `DAY`(기본) · `WEEK`(월요일 시작) · `MONTH`
+- 기본 기간: `to`(기본 오늘)까지 구간 30개(일)·12개(주·월). 구간이 366개를 넘으면 `400`
+- 응답 `{ metric, granularity, from, to, points: [{ start, value }] }`. `points`는 오래된 순, 빈 구간은 `0`. 첫·끝 구간은 `from`~`to` 안의 값만 세므로 같은 범위의 합은 요약과 같다
+
+**매출**(공급가)은 결제일·환불일 기준으로 아래처럼 계산한다.
 
 ```text
 매출 = 결제 확인된 주문의 orders.total_krw 합
@@ -1241,7 +1264,10 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
      − 환불 완료된 주문의 orders.total_krw 합
 ```
 
-`payments.amount_krw`는 부가세가 포함된 청구 금액이라 집계에 직접 쓰지 않는다.
+- `payments.amount_krw`는 부가세가 포함된 청구 금액이라 집계에 직접 쓰지 않는다
+- 재제작 입금 행에는 공급가가 없어 주문별 n번째 고객 귀책 청구(0원 제외)와 n번째 재제작 입금(기록 순)을 짝짓는다. 미납 청구가 있으면 다시 출력할 수 없어 청구와 입금이 번갈아 생기므로 정확하다. 미납 청구는 매출이 아니다
+- 환불 요청(`REFUND_REQUESTED`)만 된 주문은 아직 빼지 않는다
+- 인덱스 없이 주문·결제 전체를 읽는다. 데이터가 커지면 `orders.created_at`·`payments.occurred_at` 인덱스를 둔다
 
 ### `POST /admin/stats/ask` — 자연어 통계 조회 (P2)
 
