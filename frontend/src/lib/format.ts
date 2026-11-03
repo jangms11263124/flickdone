@@ -38,12 +38,25 @@ const KST_DATE_TIME = new Intl.DateTimeFormat('ko-KR', {
   hourCycle: 'h23',
 });
 
-/** API 일시(UTC ISO) → 한국 시간 '2026-11-03 14:30'. 읽을 수 없으면 받은 값 그대로 */
-export function formatKstDateTime(iso: string) {
+// 한국 시간의 연 · 월 · 일 · 시 · 분. 읽을 수 없는 일시면 null
+function kstParts(iso: string): Record<string, string> | null {
   const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  const part = Object.fromEntries(
+  if (Number.isNaN(date.getTime())) return null;
+  return Object.fromEntries(
     KST_DATE_TIME.formatToParts(date).map(({ type, value }) => [type, value]),
   );
+}
+
+/** API 일시(UTC ISO) → 한국 시간 '2026-11-03 14:30'. 읽을 수 없으면 받은 값 그대로 */
+export function formatKstDateTime(iso: string) {
+  const part = kstParts(iso);
+  if (!part) return iso;
   return `${part.year}-${part.month}-${part.day} ${part.hour}:${part.minute}`;
+}
+
+/** API 일시(UTC ISO) → 한국 날짜 '2026-11-03'. 읽을 수 없으면 받은 값 그대로 */
+export function formatKstDate(iso: string) {
+  const part = kstParts(iso);
+  if (!part) return iso;
+  return `${part.year}-${part.month}-${part.day}`;
 }

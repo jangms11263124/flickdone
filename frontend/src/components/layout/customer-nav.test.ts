@@ -5,6 +5,7 @@ import {
   headerLoginHref,
   isQuoteEditing,
   navAriaCurrent,
+  navDecidedByPage,
 } from './customer-nav';
 
 describe('headerLoginHref', () => {
@@ -71,6 +72,24 @@ describe('navAriaCurrent', () => {
     expect(navAriaCurrent(quote, '/orders')).toBeUndefined();
     expect(navAriaCurrent(history, '/quote/new')).toBeUndefined();
     expect(navAriaCurrent(quote, '/login')).toBeUndefined();
+  });
+
+  it('강조할 메뉴를 받으면(반려 · 주문한 견적) 주소보다 그 메뉴를 따른다', () => {
+    const rejected = '/quotes/Q-261020-0008';
+    expect(navAriaCurrent(quote, rejected, 'history')).toBeUndefined();
+    expect(navAriaCurrent(history, rejected, 'history')).toBe('true');
+    // 아직 정하지 않았으면(처음 연 견적서를 불러오는 중) 어느 메뉴도 강조하지 않는다
+    expect(navAriaCurrent(quote, rejected, null)).toBeUndefined();
+  });
+});
+
+describe('navDecidedByPage', () => {
+  it('견적서만 화면이 상태를 보고 메뉴를 정한다', () => {
+    expect(navDecidedByPage('/quotes/Q-261020-0007')).toBe(true);
+    expect(navDecidedByPage('/quotes')).toBe(false);
+    expect(navDecidedByPage('/quotes/Q-261020-0007/edit')).toBe(false);
+    expect(navDecidedByPage('/quotes/Q-261020-0007/order')).toBe(false);
+    expect(navDecidedByPage('/quote/new')).toBe(false);
   });
 });
 

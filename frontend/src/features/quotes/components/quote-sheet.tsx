@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowRight, Download } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
+import { useHeaderNavSection } from '@/components/layout/nav-section-store';
 import { QuoteStatusBadge } from '@/components/status/status-badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Sentences } from '@/components/ui/sentences';
@@ -23,10 +24,15 @@ import {
   orderBlockedReason,
   revisionLabel,
 } from '../utils/quote-sheet';
-import { decodeQuoteNo } from '../utils/quote-route';
+import {
+  decodeQuoteNo,
+  quoteEditPath,
+  quoteOrderPath,
+} from '../utils/quote-route';
 import { QuoteItemDetail } from './quote-item-detail';
 import { QuoteItemList } from './quote-item-list';
 import { QuoteLoadError } from './quote-load-error';
+import { QuoteReview } from './quote-review';
 import { QuoteSteps } from './quote-steps';
 import { QuoteSummary } from './quote-summary';
 
@@ -36,9 +42,9 @@ const SIDE_BY_SIDE = '(min-width: 64rem)';
 /**
  * 05 견적서 · DFM 결과 (F2-02, F2-03, F2-07). 같은 주소에서 상태에 따라 나눈다
  * - DRAFT: 아직 견적을 받지 않았으니 제작 조건(/quotes/[quoteNo]/edit)으로 보낸다
- * - IN_REVIEW · REJECTED: 06 검토 중 · 반려 안내(F2-09, 별도 작업) 자리
+ * - IN_REVIEW · REJECTED: 06 검토 중 · 06-2 반려 안내 (F2-09, QuoteReview)
  * - 그 밖: 견적서. AI 설명(F2-04)과 조건 바꾸기(05-2) 대화상자는 별도 작업
- * 위에 단계 표시(03 견적 확인)를 둔다. 이미 주문한 견적(ACCEPTED)과 DRAFT는 뺀다
+ * 위에 단계 표시(03 견적 확인)를 둔다. 견적 흐름 밖(검토 중 · 반려 · 이미 주문)과 DRAFT, 불러오는 중에는 뺀다
  */
 export function QuoteSheet() {
   const { quoteNo } = useParams<{ quoteNo: string }>();
@@ -49,10 +55,18 @@ export function QuoteSheet() {
 
 function QuoteSheetLoader({ quoteNo }: { quoteNo: string }) {
   const { state, reload } = useQuoteSheet(quoteNo);
-  // 단계는 05 · 06 모두 03 견적 확인. 이미 주문한 견적은 남은 단계가 없고, DRAFT는 제작 조건(02)으로 옮기는 중이라 뺀다
-  const showSteps =
-    state.status !== 'draft' &&
-    !(state.status === 'ready' && state.quote.status === 'ACCEPTED');
+  // 검토 중 · 반려 · 이미 주문한 견적은 고객이 이어 갈 단계가 없어 견적 흐름 밖이다(docs/screens.md 5장 10번).
+  // 위 단계 표시를 빼고 헤더도 내 주문 · 견적으로 둔다(와이어프레임 06 · 06-2)
+  const outOfFlow =
+    state.status === 'ready' &&
+    (isReviewStatus(state.quote.status) || state.quote.status === 'ACCEPTED');
+  // 불러오는 중에는 어느 쪽인지 몰라 헤더는 직전 강조를 두고 단계 표시도 뺀다. 보였다 사라지지 않게
+  const loading = state.status === 'loading';
+  const navSection = outOfFlow ? 'history' : 'quote';
+  // 불러오지 못해도 상태를 모르니 헤더는 직전 강조 그대로
+  useHeaderNavSection(loading || state.status === 'error' ? null : navSection);
+  // 05 견적서는 03 견적 확인. DRAFT는 제작 조건(02)으로 옮기는 중이라 뺀다
+  const showSteps = !loading && state.status !== 'draft' && !outOfFlow;
   return (
     <>
       {showSteps && <QuoteSteps current="review" />}
@@ -71,7 +85,7 @@ function QuoteSheetBody({
   reload: () => void;
 }) {
   const router = useRouter();
-  const editPath = `/quotes/${encodeURIComponent(quoteNo)}/edit`;
+  const editPath = quoteEditPath(quoteNo);
   const isDraft = state.status === 'draft';
 
   useEffect(() => {
@@ -91,7 +105,7 @@ function QuoteSheetBody({
     return <QuoteLoadError {...state} onRetry={reload} />;
   }
   if (isReviewStatus(state.quote.status)) {
-    return <QuoteReviewPlaceholder quote={state.quote} />;
+    return <QuoteReview quote={state.quote} names={state.names} />;
   }
   return <QuoteSheetContent quote={state.quote} names={state.names} />;
 }
@@ -113,7 +127,10 @@ function QuoteHeading({
             {quote.quoteNo}
           </span>
         </h1>
-        <QuoteStatusBadge status={expired ? 'EXPIRED' : quote.status} />
+        <QuoteStatusBadge
+          status={expired ? 'EXPIRED' : quote.status}
+          icon={null}
+        />
       </div>
       <p className="text-body text-muted-foreground">
         {revisionLabel(quote.revisionNo)}
@@ -128,20 +145,6 @@ function QuoteHeading({
         )}
       </p>
     </header>
-  );
-}
-
-// 06 검토 중 · 06-2 반려 안내 (F2-09)는 별도 작업에서 이 자리를 채운다
-function QuoteReviewPlaceholder({ quote }: { quote: Quote }) {
-  return (
-    <div className="grid gap-4 py-6 md:py-8">
-      <QuoteHeading quote={quote} />
-      <p className="text-body">
-        {quote.status === 'IN_REVIEW'
-          ? (quote.review?.message ?? '운영자가 견적을 확인하고 있어요.')
-          : '이 견적은 반려되었어요.'}
-      </p>
-    </div>
   );
 }
 
@@ -203,7 +206,7 @@ function QuoteSheetContent({
 
 /**
  * 아래에 붙는 주문 영역 (02 제작 조건과 같은 sticky footer).
- * PDF(P1)는 준비 중, 조건 바꾸기(05-2)는 별도 작업이라 준비 중. 주문하기는 05-3으로 간다
+ * 조건 바꾸기(05-2)는 별도 작업이라 준비 중. PDF(P1)는 버튼을 두지 않는다(docs/screens.md 5장 15번). 주문하기는 05-3으로 간다
  */
 function QuoteSheetActions({
   quote,
@@ -214,7 +217,7 @@ function QuoteSheetActions({
 }) {
   const guest = useSessionStore((state) => state.status === 'guest');
   const blocked = orderBlockedReason(quote, expired);
-  const orderPath = `/quotes/${encodeURIComponent(quote.quoteNo)}/order`;
+  const orderPath = quoteOrderPath(quote.quoteNo);
   // 만료 안내는 위 배너에 있으니 여기서 되풀이하지 않는다.
   // 비회원은 주문 확정(05-3)에서 로그인한다. 뒤 문장은 와이어프레임 v1.0 05 아래 문구 그대로
   const note = expired
@@ -235,10 +238,6 @@ function QuoteSheetActions({
         </p>
       )}
       <div className="flex flex-wrap gap-2 max-md:[&>*]:flex-1 lg:ml-auto">
-        <Button disabled>
-          <Download aria-hidden="true" />
-          PDF · 준비 중
-        </Button>
         <Button disabled>조건 바꾸기 · 준비 중</Button>
         {expired ? (
           <Link

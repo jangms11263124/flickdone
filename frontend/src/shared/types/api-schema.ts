@@ -3203,7 +3203,8 @@ export interface operations {
             materialCode: string;
             quantity: number;
             finishCodes: string[];
-            layerHeightMm?: number;
+            /** @description 생략하거나 null이면 기본 두께. 저장된 두께를 이어받지 않음 */
+            layerHeightMm?: number | null;
           }[];
           /** Format: date */
           requestedDueDate?: string | null;
@@ -8044,12 +8045,13 @@ export interface operations {
         'application/json': {
           items: {
             itemNo: number;
-            /** @description 재질·수량·후공정 전체. 레이어 두께는 생략하면 기본값 */
+            /** @description 재질·수량·후공정 전체. 레이어 두께는 생략하거나 null이면 기본값 */
             options?: {
               materialCode: string;
               quantity: number;
               finishCodes: string[];
-              layerHeightMm?: number;
+              /** @description 생략하거나 null이면 기본 두께. 저장된 두께를 이어받지 않음 */
+              layerHeightMm?: number | null;
             };
             /** @description 최종 개당 단가 → MANUAL (수량 할인 없음) */
             unitPrice?: number;
