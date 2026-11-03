@@ -1355,7 +1355,7 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
   "fileId": "0192f39e-...",
   "storageKey": "files/7c1d4e2a9b3f41c8.stl",
   "unit": "MM",
-  "analyzerVersion": "0.2.0",
+  "analyzerVersion": "0.2.1",
   "settings": { "repair": true, "wallPercentile": 1, "overhangAngleDeg": 45 },
   "settingsHash": "a1b2c3"
 }
@@ -1397,7 +1397,7 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 
 ```json
 {
-  "analyzerVersion": "0.2.0",
+  "analyzerVersion": "0.2.1",
   "measuredTarget": "ORIGINAL",
   "repairStatus": "NOT_NEEDED",
   "outputStorageKey": null,

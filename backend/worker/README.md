@@ -1,6 +1,6 @@
 # 형상 분석 Python Pull 워커
 
-AI112의 실제 플러그인은 `analysis_worker.mesh_analyzer:analyze`다. 전용 의존성은 `requirements-mesh.txt`로 설치한다. BE219·220이 반영됐고 BE 요청·Python 분석기·`.env.example`의 외부 버전은 `0.2.0`으로 맞췄다. 실제 배포 환경도 같은 버전으로 함께 전환해야 한다. [112 통합 안내](../../docs/ai/112-worker-integration.md)에 동일 선택 메시·출력/미리보기 분리·남은 기한·RSS 감시·실제 PostgreSQL 시험과 미검증 운영 범위를 정리했다. 아래 기본 인터페이스 설명과 대역 시험은 실제 운영 전체 검증과 구분한다.
+AI112의 실제 플러그인은 `analysis_worker.mesh_analyzer:analyze`다. 전용 의존성은 `requirements-mesh.txt`로 설치한다. BE219·220이 반영됐고 BE 요청·Python 분석기·`.env.example`의 외부 버전은 `0.2.1`으로 맞췄다. 실제 배포 환경도 같은 버전으로 함께 전환해야 한다. [112 통합 안내](../../docs/ai/112-worker-integration.md)에 동일 선택 메시·출력/미리보기 분리·남은 기한·RSS 감시·실제 PostgreSQL 시험과 미검증 운영 범위를 정리했다. 아래 기본 인터페이스 설명과 대역 시험은 실제 운영 전체 검증과 구분한다.
 
 S15P31D110-160. Python 3.12 실행 기반이며 기존 [API 12.1](../../docs/api.md#121-형상-분석--nestjs--pubsub--python-워커)·[ERD 3장](../../docs/erd.md#3-파일분석)을 따른다. NestJS가 DFM·가격을 판정하고 이 워커는 측정 함수를 실행해 공통 PostgreSQL에 결과를 저장한다. 새 DB·HTTP API·마이그레이션은 없다.
 
@@ -42,7 +42,7 @@ node --env-file=.env -e "const {spawnSync}=require('node:child_process'); const 
 | `WORKER_ANALYZER`                                                                              | 배포된 신뢰할 수 있는 Python 함수 `패키지.모듈:함수`           |
 | `WORKER_ANALYZER_VERSION`                                                                      | 모듈 상수·요청 작업의 `analyzerVersion`과 일치하는 실행 버전   |
 
-Pub/Sub·저장소는 HTTPS를 사용한다. HTTP는 로컬 시험용 loopback 주소에만 허용한다. 사설 네트워크의 접근 주소와 TLS 구성은 인프라 담당이 정한다. Python 측정 모듈은 같은 환경에 설치하거나 `PYTHONPATH`로 제공한다. 104의 `basic-0.2.1`은 기본 측정 전용이다. 실제 통합 플러그인은 BE 요청·모듈·워커 환경의 `0.2.0`을 함께 사용한다. 옛 `0.1.0` 작업을 새 버전인 것처럼 DB에서 바꾸지 않으며, 기존 버전 처리 또는 BE의 정식 재분석 경로로 정리한다.
+Pub/Sub·저장소는 HTTPS를 사용한다. HTTP는 로컬 시험용 loopback 주소에만 허용한다. 사설 네트워크의 접근 주소와 TLS 구성은 인프라 담당이 정한다. Python 측정 모듈은 같은 환경에 설치하거나 `PYTHONPATH`로 제공한다. 104의 `basic-0.2.1`은 기본 측정 전용이다. 실제 통합 플러그인은 BE 요청·모듈·워커 환경의 `0.2.1`을 함께 사용한다. 옛 `0.1.0` 작업을 새 버전인 것처럼 DB에서 바꾸지 않으며, 기존 버전 처리 또는 BE의 정식 재분석 경로로 정리한다.
 
 ## 인프라 없이 로컬 실행 (163)
 

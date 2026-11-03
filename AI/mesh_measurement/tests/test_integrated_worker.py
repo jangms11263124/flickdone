@@ -152,15 +152,16 @@ class IntegratedWorkerTests(unittest.TestCase):
             "WORKER_ANALYZER=analysis_worker.mesh_analyzer:analyze\n", example
         )
 
-    def test_shared_v2_sample_passes_real_worker_contract(self):
+    def check_sample(self, sample_name, expected_version):
         import hashlib
         import json
 
-        sample = ROOT / "docs/ai/samples/112-v2"
+        sample = ROOT / "docs/ai/samples" / sample_name
         result = json.loads((sample / "result.json").read_text(encoding="utf-8"))
         manifest = json.loads((sample / "manifest.json").read_text(encoding="utf-8"))
         self.assertIs(validate_measurements(result), result)
-        self.assertEqual(result["analyzerVersion"], ANALYZER_VERSION)
+        self.assertEqual(result["analyzerVersion"], expected_version)
+        self.assertEqual(manifest["analyzerVersion"], expected_version)
         self.assertEqual(result["bboxMm"], {"x": 25.4, "y": 25.4, "z": 25.4})
         self.assertEqual(
             hashlib.sha256((sample / result["outputPath"]).read_bytes()).hexdigest(),
@@ -170,6 +171,12 @@ class IntegratedWorkerTests(unittest.TestCase):
             hashlib.sha256((sample / manifest["sourceFile"]).read_bytes()).hexdigest(),
             manifest["sourceSha256"],
         )
+
+    def test_archived_v2_sample_still_passes_its_original_contract(self):
+        self.check_sample("112-v2", "0.2.0")
+
+    def test_current_v2_sample_passes_real_worker_contract(self):
+        self.check_sample("218-v2", ANALYZER_VERSION)
 
 
 if __name__ == "__main__":

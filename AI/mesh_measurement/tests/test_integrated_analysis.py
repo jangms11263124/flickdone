@@ -12,6 +12,7 @@ import trimesh
 
 from mesh_measurement.analysis_budget import AnalysisBudget, AnalysisDeadlineExceeded
 from mesh_measurement import cavity_analysis, feature_analysis, inspection
+from mesh_measurement import integrated_analysis
 from mesh_measurement.integrated_analysis import analyze_file, request_settings
 from mesh_measurement.wall_settings import WallMeasurementError
 from mesh_measurement.measurement import (
@@ -245,6 +246,62 @@ class IntegratedAnalysisTests(unittest.TestCase):
         budget = AnalysisBudget(100, clock=lambda: 95)
         self.assertEqual(budget.stage_seconds(300), 5)
         self.assertEqual(budget.stage_seconds(2), 2)
+
+    def test_local_stage_uses_resource_limit_or_remaining_attempt(self):
+        original = integrated_analysis.inspect_local_wall
+        for remaining, expected in ((300, 120), (45, 45)):
+            with (
+                self.subTest(remaining=remaining),
+                tempfile.TemporaryDirectory() as folder,
+            ):
+                directory = Path(folder)
+                source = directory / "source.stl"
+                trimesh.creation.box().export(source)
+                with patch.object(
+                    integrated_analysis, "inspect_local_wall", wraps=original
+                ) as local:
+                    result = analyze_file(
+                        source,
+                        "MM",
+                        SETTINGS,
+                        directory,
+                        budget=AnalysisBudget(remaining, clock=lambda: 0),
+                    )
+                self.assertEqual(
+                    local.call_args.args[2].local_timeout_seconds, expected
+                )
+                self.assertEqual(result["wallLocalMinMm"], 1)
+
+    def test_thirty_seconds_is_not_an_integrated_failure_boundary(self):
+        original = integrated_analysis.inspect_local_wall
+        elapsed = [0]
+
+        def completes_after_target(*args):
+            result = original(*args)
+            elapsed[0] = 31
+            return result
+
+        with tempfile.TemporaryDirectory() as folder:
+            directory = Path(folder)
+            source = directory / "source.stl"
+            trimesh.creation.box().export(source)
+            with patch.object(
+                integrated_analysis,
+                "inspect_local_wall",
+                side_effect=completes_after_target,
+            ):
+                result = analyze_file(
+                    source,
+                    "MM",
+                    SETTINGS,
+                    directory,
+                    budget=AnalysisBudget(300, clock=lambda: elapsed[0]),
+                )
+        self.assertEqual(
+            result["measurementStatus"]["wallLocalMinMm"]["state"], "PROBED"
+        )
+        self.assertEqual(result["wallLocalMinMm"], 1)
+        # Injected elapsed time verifies policy, not real 31-second performance.
 
     def test_invalid_settings_cannot_override_unagreed_limits(self):
         for value in (
