@@ -3,6 +3,7 @@
 import { X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { MiddleTruncate } from '@/components/ui/middle-truncate';
 import { Sentences } from '@/components/ui/sentences';
 import { cn } from '@/lib/utils';
 import { formatFileSize } from '../utils/model-file';
@@ -74,11 +75,8 @@ function UploadRow({
     >
       <div className="flex items-center gap-3">
         <div className="grid min-w-0 flex-1 gap-0.5">
-          <p
-            className="truncate font-mono text-label font-semibold"
-            title={item.name}
-          >
-            {item.name}
+          <p className="min-w-0 font-mono text-label font-semibold">
+            <MiddleTruncate text={item.name} />
           </p>
           <p className="text-caption text-muted-foreground">
             {formatFileSize(item.sizeBytes)}

@@ -77,6 +77,7 @@
   - `success`·`warning`·`danger`에는 아이콘이 기본으로 붙는다. `icon`으로 바꾸거나 `icon={null}`로 뺀다.
   - `lavender`는 `AI 제안` 배지에만 쓴다.
   - `plain`(진행 중)·`muted`(끝난 것)는 배경 없이 글자만 보인다(글자 크기는 다른 배지와 같다). 고객 화면 상태에 쓴다(`docs/screens.md` 5장 27번).
+- **MiddleTruncate**: 폭이 정해진 칸의 파일명. 길면 끝 10글자(버전·확장자)를 남기고 가운데를 줄인다(`housing_cover_assemb…ly_v12.stl`). 끝을 자르면 `v12`·`v13`이 같아 보이기 때문. 글꼴은 감싸는 쪽에서 `font-mono`로 준다.
 - **상태 배지**(`src/components/status/`): 견적·주문·결제·DFM 상태값은 문구를 직접 만들지 말고 아래 배지를 쓴다. 문구는 와이어프레임 v1.0이고, 톤은 화면마다 다르다(`docs/screens.md` 5장 27번).
 
   ```

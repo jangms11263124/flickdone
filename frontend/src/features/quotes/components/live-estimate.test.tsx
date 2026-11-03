@@ -212,7 +212,12 @@ describe('EstimateTotal', () => {
     const detail = document.getElementById(
       button.getAttribute('aria-controls') ?? '',
     );
-    expect(detail?.textContent).toBe(
+    // 가운데를 줄인 파일 이름은 화면 읽기용 전체 이름과 보이는 글자가 함께 있다. 읽히는 글자만 본다
+    const spoken = detail?.cloneNode(true) as HTMLElement | undefined;
+    spoken
+      ?.querySelectorAll('[aria-hidden="true"]')
+      .forEach((hidden) => hidden.remove());
+    expect(spoken?.textContent).toBe(
       'bracket.stl202,675원housing.obj263,025원' +
         '공급가 (부가세 별도)100원 단위 반올림465,700원' +
         '최소 주문 금액 (부가세 별도)470,000원' +
