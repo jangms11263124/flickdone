@@ -167,6 +167,15 @@ workerDescribe('163 로컬 Python 저장 → NestJS 분석 조회·DFM 견적', 
       .from(s.analysisJobs)
       .where(eq(s.analysisJobs.id, f.job.id));
     expect(job?.meshAnalysisId).toBeNull();
-    await quoteRequest(context, f, 'estimate').expect(409);
+    await quoteRequest(context, f, 'finalize').expect(409);
+    const preview = estimateResult(
+      (await quoteRequest(context, f, 'estimate').expect(200)).body,
+    );
+    expect(preview.items[0]).toMatchObject({
+      calcStatus: 'NOT_COMPUTED',
+      price: null,
+      analysis: { status: 'QUEUED' },
+    });
+    expect(preview.summary.partial).toBe(true);
   });
 });
