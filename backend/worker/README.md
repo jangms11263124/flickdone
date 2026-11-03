@@ -1,5 +1,7 @@
 # 형상 분석 Python Pull 워커
 
+AI112의 실제 플러그인은 `analysis_worker.mesh_analyzer:analyze`다. 전용 의존성은 `requirements-mesh.txt`로 설치한다. BE219·220이 반영됐고 BE 요청·Python 분석기·`.env.example`의 외부 버전은 `0.2.1`으로 맞췄다. 실제 배포 환경도 같은 버전으로 함께 전환해야 한다. [112 통합 안내](../../docs/ai/112-worker-integration.md)에 동일 선택 메시·출력/미리보기 분리·남은 기한·RSS 감시·실제 PostgreSQL 시험과 미검증 운영 범위를 정리했다. 아래 기본 인터페이스 설명과 대역 시험은 실제 운영 전체 검증과 구분한다.
+
 S15P31D110-160. Python 3.12 실행 기반이며 기존 [API 12.1](../../docs/api.md#121-형상-분석--nestjs--pubsub--python-워커)·[ERD 3장](../../docs/erd.md#3-파일분석)을 따른다. NestJS가 DFM·가격을 판정하고 이 워커는 측정 함수를 실행해 공통 PostgreSQL에 결과를 저장한다. 새 DB·HTTP API·마이그레이션은 없다.
 
 ## 담당과 연결
@@ -40,7 +42,7 @@ node --env-file=.env -e "const {spawnSync}=require('node:child_process'); const 
 | `WORKER_ANALYZER`                                                                              | 배포된 신뢰할 수 있는 Python 함수 `패키지.모듈:함수`           |
 | `WORKER_ANALYZER_VERSION`                                                                      | 모듈 상수·요청 작업의 `analyzerVersion`과 일치하는 실행 버전   |
 
-Pub/Sub·저장소는 HTTPS를 사용한다. HTTP는 로컬 시험용 loopback 주소에만 허용한다. 사설 네트워크의 접근 주소와 TLS 구성은 인프라 담당이 정한다. Python 측정 모듈은 같은 환경에 설치하거나 `PYTHONPATH`로 제공한다. 현재 104의 `basic-0.2.1`은 최종 분석기가 아니며, NestJS 요청 설정의 예시 버전 `0.1.0`과 함께 실제 배포 버전을 맞춰야 한다.
+Pub/Sub·저장소는 HTTPS를 사용한다. HTTP는 로컬 시험용 loopback 주소에만 허용한다. 사설 네트워크의 접근 주소와 TLS 구성은 인프라 담당이 정한다. Python 측정 모듈은 같은 환경에 설치하거나 `PYTHONPATH`로 제공한다. 104의 `basic-0.2.1`은 기본 측정 전용이다. 실제 통합 플러그인은 BE 요청·모듈·워커 환경의 `0.2.1`을 함께 사용한다. 옛 `0.1.0` 작업을 새 버전인 것처럼 DB에서 바꾸지 않으며, 기존 버전 처리 또는 BE의 정식 재분석 경로로 정리한다.
 
 ## 인프라 없이 로컬 실행 (163)
 
@@ -87,20 +89,26 @@ AI107의 메시 진단·수리·방향별 측정도 AI112 최종 어댑터의 �
 ```python
 ANALYZER_VERSION = "합의한 실행 버전"
 
-def analyze(source_path, unit, settings, workdir):
+def analyze(source_path, unit, settings, workdir, *, remaining_seconds):
     # source_path: 다운로드한 로컬 STL/OBJ Path
     # unit: 원본 입력 단위 MM/INCH. 결과 치수·출력용 파일은 mm
     # settings: durable outbox와 대조한 분석 설정
     # workdir: 이번 시도의 임시 디렉터리
+    # remaining_seconds: 이 함수가 쓸 수 있는 초. 단계별 기한은 이 안에서 나눈다
     # return: 아래 형식의 dict
     ...
 ```
+
+- `remaining_seconds` = 측정 마감 시각(시도 기한 − 업로드·저장 여유 60초)까지 남은 초. 워커가 마감 시각(`time.monotonic()` 기준, 같은 머신의 프로세스가 공유)을 넘기고, 자식이 측정 함수를 부르기 직전에 잰다 → 파이썬 시작·모듈 불러오기 시간이 빠진다. 이 인자(또는 `**kwargs`)를 선언한 함수에만 넘긴다. 112 통합 분석기는 반드시 선언한다. 선언하지 않은 4개 인자 함수(검사 도구·104)는 지금처럼 불리고, 시간이 다 되면 강제 종료될 뿐이다
+- 남은 측정 시간이 60초보다 적으면 측정을 시작하지 않고(워커가 자식을 띄우기 전에 한 번, 자식이 측정 함수를 부르기 직전에 다시 확인) 일시 오류 `ANALYSIS_TIME_EXHAUSTED`로 재시도한다. 짧은 예산으로 잰 미측정 결과가 성공으로 저장돼 같은 분석 키로 계속 재사용되는 것을 막는다
+- 소프트 기한을 넘긴 단계는 `FAILED`로 내고 사유를 `*_TIMEOUT`처럼 구분한다. 형식이 맞는 미측정은 재시도 없이 저장·재사용되므로(결정 DFM-08) 단계 기한을 너무 짧게 잡지 않는다. 시도 기한 강제 종료는 그대로다
 
 - 반환값은 API 12.1의 최종 측정 JSON에 `analyzerVersion`·`triangleCount`·`measurementStatus`를 포함한다. 함수와 요청 버전이 다르면 실행·저장을 중단한다.
 - 출력용 파일·미리보기는 `workdir` 안에 생성하고 `outputPath`·`previewPath`로 경로를 반환한다. 측정 모듈은 Object Storage 키·DB 연결을 직접 만들지 않는다. 워커가 `analyses/{analysisKey}/{attemptId}/`에 업로드하고 저장 키를 결정한다.
 - INCH 또는 수리 성공이면 mm 출력용 파일이 필수다. 원본이 10MiB를 초과하면 미리보기가 필수다. 생성 알고리즘·mm 정확도·미리보기 품질은 AI112에서 실제 파일로 검증한다.
 - 읽을 수 없는 파일이 확실한 경우에만 `analysis_worker.models.ParseFailure`를 발생시킨다. 104의 `MeasurementError`를 전부 이 오류로 바꾸지 않는다. `FILE_READ_ERROR`·일시 장애·미지원 측정은 고객 파일 결함으로 확정하지 않는다. 일반 예외는 오류 원문 없이 일시 실행 실패로 처리한다.
-- 기본 측정만 된 `BASIC_MEASURED`·`quoteReady=false`, 필수 값 null·누락, `FAILED`·`NOT_RUN` 피처는 성공 결과로 저장하지 않는다. 일시 실패로 재시도하고 총 3회 소진 시 `FAILED/WORKER_ERROR`가 된다. 완전한 결과 또는 명시적인 수리 실패 근거만 성공 저장한다(2026-10-27 BE 담당 결정).
+- 기본 측정만 된 `BASIC_MEASURED`·`quoteReady=false`, 필수 값 null·누락은 성공 결과로 저장하지 않는다. 일시 실패로 재시도하고 총 3회 소진 시 `FAILED/WORKER_ERROR`가 된다. 완전한 결과 또는 명시적인 수리 실패 근거만 성공 저장한다(2026-10-27 BE 담당 결정).
+- 예외: 미세 피처 `minFeatureMm`과 v2 국소 벽 두께 `wallLocalMinMm`의 형식이 맞는 `NOT_RUN`·`FAILED`는 재시도해도 같은 결과라 재시도 없이 성공 저장한다. 판정은 BE가 미완료·검토로 보낸다. 형식 오류(`INVALID_MEASUREMENT_STATUS`)는 재시도한다 (결정 DFM-08).
 - `NONE_DETECTED`는 검사 완료·지원 범위·0건 근거가 있어야 저장한다. 저장 자체가 DFM PASS를 뜻하지 않는다. 실제 승인 프로파일이 없으면 BE109는 계속 보류한다.
 - `tests.fixtures`는 합성 입력용이다. 실제 STL/OBJ 분석이나 운영 분석기로 사용하지 않는다. 현재 104만으로 자동 견적이 가능하다고 보고하지 않는다.
 

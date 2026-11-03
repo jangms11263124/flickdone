@@ -11,3 +11,13 @@ export function decodeQuoteNo(segment: string) {
 export function quoteSheetPath(quoteNo: string) {
   return `/quotes/${encodeURIComponent(quoteNo)}`;
 }
+
+/** 제작 조건(02) 주소 */
+export function quoteEditPath(quoteNo: string) {
+  return `${quoteSheetPath(quoteNo)}/edit`;
+}
+
+/** 주문 정보 · 확정(05-3) 주소 */
+export function quoteOrderPath(quoteNo: string) {
+  return `${quoteSheetPath(quoteNo)}/order`;
+}

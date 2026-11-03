@@ -14,6 +14,7 @@ from tests.fixtures import (
     ANALYZER_VERSION,
     FakeStorage,
     measurement,
+    unmeasured_feature,
 )
 
 
@@ -153,6 +154,34 @@ class LocalSubscriptionTests(unittest.TestCase):
         self.assertEqual(self.database.row(value["jobId"])["attempts"], 1)
         row = self.sql("SELECT status FROM outbox_events").fetchone()
         self.assertEqual(row["status"], "PENDING")
+
+    def test_unmeasured_feature_succeeds_on_first_attempt_and_is_reused(self):
+        value = self.database.fixture()
+        result = unmeasured_feature()
+        worker = self.worker(execute=lambda *_: result)
+        self.assertEqual(worker.handle(self.queue.pull()[0]), "SUCCEEDED")
+        row = self.database.row(value["jobId"])
+        self.assertEqual((row["status"], row["attempts"]), ("SUCCEEDED", 1))
+        stored = self.sql(
+            "SELECT min_feature_mm, measurement_status FROM mesh_analyses"
+        ).fetchone()
+        self.assertIsNone(stored["min_feature_mm"])
+        self.assertEqual(stored["measurement_status"], result["measurementStatus"])
+        # 같은 파일을 다시 분석하면 측정하지 않고 저장된 미측정 결과를 쓴다
+        again = self.database.fixture()
+        worker = self.worker(execute=lambda *_: self.fail("측정을 다시 하면 안 됨"))
+        self.assertEqual(worker.handle(self.queue.pull()[0]), "REUSED")
+        self.assertEqual(self.database.row(again["jobId"])["status"], "SUCCEEDED")
+
+    def test_unmeasured_feature_with_copied_number_is_retried(self):
+        value = self.database.fixture()
+        result = unmeasured_feature()
+        result["minFeatureMm"] = 0.27
+        worker = self.worker(execute=lambda *_: result)
+        self.assertEqual(worker.handle(self.queue.pull()[0]), "QUEUED")
+        row = self.database.row(value["jobId"])
+        self.assertEqual((row["status"], row["attempts"]), ("QUEUED", 1))
+        self.assertEqual(self.database.count(), 0)
 
     def test_two_local_workers_share_the_existing_atomic_claim(self):
         value = self.database.fixture()

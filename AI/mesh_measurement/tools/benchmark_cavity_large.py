@@ -26,6 +26,7 @@ from mesh_measurement.measurement import Limits
 
 # (outer subdivisions, inner subdivisions, inner centers along x)
 CASES = {
+    "goal-10mib": (0, None, ()),
     "medium": (7, 7, (0.0,)),
     "large-solid": (8, None, ()),
     "near-limit": (8, 7, (-12.0, 12.0)),
@@ -33,6 +34,10 @@ CASES = {
 
 
 def build(case):
+    if case == "goal-10mib":
+        return trimesh.creation.torus(
+            major_radius=20, minor_radius=5, major_sections=408, minor_sections=256
+        ), 0
     outer_level, inner_level, centers = CASES[case]
     parts = [trimesh.creation.icosphere(subdivisions=outer_level, radius=30.0)]
     for x in centers:
@@ -48,10 +53,13 @@ def write(case, path):
     mesh.export(path)
 
 
-def run(case):
+def run(case, fixed_timeout=False):
     centers = CASES[case][2]
     expected_cavities = len(centers)
     limits = Limits()
+    settings = (
+        CavitySettings(timeout_seconds=30.0) if fixed_timeout else CavitySettings()
+    )
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / f"{case}.stl"
         subprocess.run(
@@ -63,7 +71,7 @@ def run(case):
         size = path.stat().st_size
         faces = (size - 84) // 50
         started = time.monotonic()
-        result = inspect_cavity_file(path, "MM")
+        result = inspect_cavity_file(path, "MM", settings)
         seconds = time.monotonic() - started
     return {
         "case": case,
@@ -79,7 +87,11 @@ def run(case):
         "hasEnclosedCavity": result["hasEnclosedCavity"],
         "cavityCount": result["cavityCount"],
         "seconds": round(seconds, 2),
-        "softDeadlineSeconds": CavitySettings().timeout_seconds,
+        "softDeadlineSeconds": result["timeBudget"]["effectiveSeconds"],
+        "timeBudget": result["timeBudget"],
+        "fixedTimeoutControl": fixed_timeout,
+        "passed": result["state"] == "MEASURED"
+        and result["cavityCount"] == expected_cavities,
         "peakRssMiB": round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024),
     }
 
@@ -88,6 +100,11 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--case", choices=sorted(CASES))
     parser.add_argument("--output", type=Path)
+    parser.add_argument(
+        "--fixed-timeout",
+        action="store_true",
+        help="Use the old 30-second budget as a comparison control",
+    )
     parser.add_argument("--write", choices=sorted(CASES), help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     if args.write:
@@ -98,7 +115,7 @@ def main(argv=None):
         parser.error("--case and --output are required")
     if args.output.exists():
         parser.error(f"refusing to overwrite {args.output}")
-    record = run(args.case)
+    record = run(args.case, args.fixed_timeout)
     args.output.write_text(
         json.dumps(record, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )

@@ -294,7 +294,7 @@ erDiagram
 | `preview_storage_key` | varchar | 원본이 10MiB를 넘으면 간략화한 미리보기 메시. 아니면 null |
 | `created_at` | timestamptz | |
 
-`measurement_status`는 수치 측정 열·RAG 숫자 특징값 `features`·판정 결과 `dfm_results`와 별도로 보관한다. `0010_dfm_measurement_status`는 nullable 열만 추가하며 기존 값을 추정하거나 채우지 않는다. BE는 [API 12.1](api.md)의 v1 JSON을 검증해 소비한다. v1은 `schemaVersion=1`·`minFeatureMm` 객체만 정의하며 신규 MEASURED는 양수만 허용한다. 상태 없는 기존 수치는 기존 판정(0mm→WARN)을 유지하고 기존 null은 미완료다. NONE_DETECTED는 명시적 부재 근거와 BE가 제공한 승인 프로파일·분석기 버전·설정 일치가 확인될 때만 해당 규칙 PASS로 처리한다. 기본 승인 목록은 비어 있으며 임의 JSON으로 부재를 승인하지 않는다. 확정한 계약과 남은 연동은 [DFM-01~05](history/decisions.md)를 따른다. v2(`schemaVersion=2`)는 국소 벽 두께 `wallLocalMinMm` 상태를 더한다. 형식과 판정은 [API 12.1](api.md)의 측정 상태 v2를 따른다.
+`measurement_status`는 수치 측정 열·RAG 숫자 특징값 `features`·판정 결과 `dfm_results`와 별도로 보관한다. `0010_dfm_measurement_status`는 nullable 열만 추가하며 기존 값을 추정하거나 채우지 않는다. BE는 [API 12.1](api.md)의 v1 JSON을 검증해 소비한다. v1은 `schemaVersion=1`·`minFeatureMm` 객체만 정의하며 신규 MEASURED는 양수만 허용한다. 상태 없는 기존 수치는 기존 판정(0mm→WARN)을 유지하고 기존 null은 미완료다. NONE_DETECTED는 명시적 부재 근거와 BE가 제공한 승인 프로파일·분석기 버전·설정 일치가 확인될 때만 해당 규칙 PASS로 처리한다. 승인 목록은 BE 코드 상수(`backend/src/dfm/verified-feature-profiles.ts`, 결정 DFM-09)이고 지금은 비어 있으며 임의 JSON으로 부재를 승인하지 않는다. 확정한 계약과 남은 연동은 [DFM-01~05](history/decisions.md)를 따른다. v2(`schemaVersion=2`)는 국소 벽 두께 `wallLocalMinMm` 상태를 더한다. 형식과 판정은 [API 12.1](api.md)의 측정 상태 v2를 따른다.
 
 #### `outbox_events` — 발행 대기 이벤트
 
@@ -415,7 +415,7 @@ RAG 보정의 비교 대상.
 
 **계산 가능한 분석 결과**
 - = 그 파일의 `SUCCEEDED` 작업에 연결되어 단위·분석기·분석 키가 일치하며, BE DFM 소비 검증에서 `canCalculate=true`인 결과. `repair_status=FAILED`·필수 측정 누락·상태 모순은 제외한다 (DFM-06, S15P31D110-156)
-- 파일 분석 화면의 `computable`은 측정값을 보여 줄 수 있는지(현재 버전·수리 성공)만 본다. DFM `canCalculate`와 다르다. 국소 벽 두께 미측정 결과는 화면에서 `computable`이지만 견적은 검토로 간다
+- 파일 분석 화면의 `computable`은 측정값을 보여 줄 수 있는지(현재 버전·수리 성공)만 본다. DFM `canCalculate`와 다르다. 국소 벽 두께·미세 피처 미측정 결과는 화면에서 `computable`이지만 견적은 검토로 간다
 - 분석기 버전은 BE의 현재 요청 버전(`ANALYZER_VERSION`)과 같아야 한다. 측정 상태 v2 전환처럼 버전이 바뀌면 옛 결과는 완전해도 쓰지 않고 재분석한다 (3.12). 옛 v1 결과가 국소 벽 두께 없이 P01만으로 얇은 벽을 통과시키지 않게 한다 (S15P31D110-208)
 - 수리에 실패한 메시(세 조건 중 하나라도 남음)는 부피가 정해지지 않아 계산하지 않는다 → `MESH_ERROR = FAIL`로 검토 큐 (`calc_status = NOT_COMPUTED`)
 
@@ -471,6 +471,7 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 - 시도 기한(`attempt_deadline_at` = 시도 시작 + 15분, 작업 전체 기한을 넘지 않음)이 되면 워커가 분석 프로세스를 강제 종료한다
   - 점유 결과로 받은 남은 시간 `remaining`을 워커의 단조 시계로 잰다 → 워커 VM 시계 차이와 무관
   - 점유도 그 시각에 만료되므로 감시기가 재시도 또는 실패 처리한다
+- 측정 마감 시각 = 시도 기한 − 업로드·저장 여유 60초. 자식이 측정 함수를 부르기 직전에 잰 남은 초를 넘긴다 (`remaining_seconds`, 선언한 함수만, 자식 시작 시간이 빠짐). 자식을 띄우기 전과 호출 직전에 60초 미만이면 측정하지 않고 일시 오류 `ANALYSIS_TIME_EXHAUSTED` → 짧은 예산의 미측정이 성공 저장·재사용되지 않게
 - 점유 실패(이미 끝났거나, 다른 실행이 유효하게 점유 중이거나, 재시도 대기 전이거나, 한도·전체 기한 초과) → 처리하지 않고 ACK
 - Pub/Sub의 ACK 기한 연장 기능에 의존하지 않는다
 
@@ -747,7 +748,7 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 | `calc_status` | calc_status | `COMPUTED` `NOT_COMPUTED` (형상·엔진 계산 여부) |
 | `pricing_source` | pricing_source | `ENGINE` `MANUAL` 또는 null (가격 출처) |
 | `mesh_analysis_id` | uuid FK → mesh_analyses | 그 파일의 가장 최근 계산 가능한 결과. 없으면 null |
-| `output_mesh_analysis_id` | uuid FK → mesh_analyses | 출력 파일을 정하는 결과. `mesh_analysis_id`가 있으면 같은 값, 없으면 최근 `SUCCEEDED`(수리 실패) |
+| `output_mesh_analysis_id` | uuid FK → mesh_analyses | 출력 파일을 정하는 결과 = 견적에 쓴 결과. 계산 가능한 결과가 있으면 그것(계산한 품목이면 `mesh_analysis_id`와 같음), 없으면 현재 버전 최근 `SUCCEEDED`(수리 실패·측정 미완료) |
 | `material_code` | varchar | 옵션 미확정 시 null |
 | `requested_material_text` | text | 마스터에 없는 재질 요청 원문 |
 | `requested_finish_text` | text | 마스터에 없는 후공정 요청 원문 |
@@ -941,7 +942,7 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 - 수동 단가로 확정된 견적을 재분석하는 중이어도 같다
 - 화면은 그 품목의 분석 진행을 표시한다
 
-**분석이 끝났는데 계산 가능한 결과가 없는 품목** (작업 실패·기한 초과·수리 실패)
+**분석이 끝났는데 계산 가능한 결과가 없는 품목** (작업 실패·기한 초과·수리 실패·측정 미완료)
 - 미리보기는 그 품목을 계산하지 않고 `calcStatus = NOT_COMPUTED`, 견적 전체 `reviewRequired = true`를 반환한다
 - 이런 품목이 있는 상태에서 옵션을 바꾸면 새 리비전은 `IN_REVIEW` (사유 `ANALYSIS_FAILED` + `itemNo`)
 - 판단 기준은 `calc_status`가 아니라 계산 가능한 결과가 있는지다
@@ -959,8 +960,8 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 
 리비전 품목을 만들 때 `mesh_analysis_id`와 `output_mesh_analysis_id`를 같은 트랜잭션에서 한 번에 정한다.
 
-- 계산 가능한 결과가 있으면 `output_mesh_analysis_id = mesh_analysis_id` → 가격을 계산한 형상과 출력하는 형상이 항상 같다
-- 없을 때만 그 파일의 가장 최근 `SUCCEEDED` 결과(수리 실패)를 쓴다 → 계산은 못 했어도 출력은 mm 파일로 나간다
+- 계산 가능한 결과가 있으면 그 결과. 계산한 품목은 `output_mesh_analysis_id = mesh_analysis_id` → 가격을 계산한 형상과 출력하는 형상이 항상 같다 (옵션 미정 등으로 계산하지 않은 품목은 `mesh_analysis_id`만 null)
+- 없을 때만 그 파일의 현재 분석기 버전 가장 최근 `SUCCEEDED` 결과(수리 실패, 국소 벽 두께·미세 피처 미측정)를 쓴다 → 계산은 못 했어도 출력은 그 결과의 mm 출력용 파일(INCH 변환·수리본)로 나간다. 운영자가 검토에서 그 형상을 보고 단가를 정한다
 - 그것도 없으면 null (원본 출력, `MM` 파일만)
 - 구매 시 주문 품목으로 복사한다
 
@@ -1041,7 +1042,7 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 | `RAG_UNAVAILABLE` | 품목 | 대상 메시의 임베딩 생성 실패, 또는 같은 재질 이력이 있는데 활성 버전 이력 임베딩이 없어 보정 불가 |
 | `KEYWORD` | 견적서 | 주의 키워드(의료·식품·인증 등). 견적 받기 때 요청 글·사양서 해석 결과를 검사. 사양서가 붙었는데 해석 결과가 없으면 사양서 미확인으로 포함 |
 | `PROHIBITED_KEYWORD` | 견적서 | 금지 키워드(총기·무기 등) → 운영자가 반려 |
-| `ANALYSIS_FAILED` | 품목 | 계산 가능한 형상 분석 결과 없음 (작업 실패·기한 초과·수리 실패·국소 벽 두께 미측정) |
+| `ANALYSIS_FAILED` | 품목 | 계산 가능한 형상 분석 결과 없음 (작업 실패·기한 초과·수리 실패·국소 벽 두께·미세 피처 미측정) |
 | `MIN_WALL_UNCERTAIN` | 품목 | 벽 두께 제외 관측 때문에 `MIN_WALL` 판정이 좋아짐 (4.12 벽 두께). 가격은 계산한다 |
 | `MANUAL_PRICE_CHANGE` | 견적서 | 운영자 수동 단가 견적의 옵션 변경 |
 
@@ -1227,9 +1228,14 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 - `ACTIVE` 계정만 재설정할 수 있다
 - 재설정 요청 응답은 이메일이 있든 없든 같다
 - 이메일 단위로 시간당 3번. 넘어도 같은 `202` 응답이고 메일만 보내지 않는다 (`user_tokens.created_at`으로 셈)
+  - 같은 이메일로 동시에 와도 넘지 않게 계정 행을 `FOR NO KEY UPDATE`로 잠그고 센다
+- 링크는 1시간, 한 번만 쓸 수 있다. 새로 요청하면 그 전 링크를 폐기한다 (마지막 링크만 유효)
+- IP 단위로 요청·변경을 합쳐 1시간 10번 (가입과 같게). 넘으면 `429`
+- 변경은 초대 수락과 같은 순서로 처리한다: 사용자 잠금 → 토큰 사용 처리 → 비밀번호·`token_version` +1 → 토큰 전부 폐기 (5.9)
 
 **초대·재설정 메일**
 - 토큰을 만든 트랜잭션이 커밋된 뒤 바로 보낸다
+- 재설정 메일은 발송을 기다리지 않고 `202`로 응답한다 → 발송 시간만큼 계정이 있을 때만 늦어지지 않게. 실패한 발송도 시간당 3번에 센다
 - 원문 토큰은 메모리에만 두고 DB에는 해시만 저장한다
 - `notifications`·outbox를 쓰지 않는다
 - 발송이 실패하면 사용자가 재요청하거나 관리자가 재초대한다

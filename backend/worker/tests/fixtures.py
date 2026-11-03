@@ -37,7 +37,7 @@ def message(value=None):
     )
 
 
-def claim(value=None, remaining=30):
+def claim(value=None, remaining=900):
     return Claim(
         AnalysisRequest.parse(value or payload()), uuid4(), remaining, "STL", 5
     )
@@ -110,6 +110,19 @@ def measurement_v2(state="PROBED"):
     return value
 
 
+def unmeasured_feature(state="NOT_RUN", base=None):
+    """미세 피처 미측정. 형식이 맞으면 재시도 없이 저장한다 (docs/api.md 12.1, 110 BE 합의)"""
+    value = base or measurement()
+    value["minFeatureMm"] = None
+    value["measurementStatus"]["minFeatureMm"] = {
+        "state": state,
+        "method": "synthetic-test",
+        "reasonCode": "PARTIAL_FEATURE_SCOPE",
+        "evidence": None,
+    }
+    return value
+
+
 def witness():
     return {
         "sourceFaceId": 12,
@@ -124,6 +137,20 @@ def analyze(source: Path, unit, settings, directory: Path):
     if source.read_bytes() != b"input":
         raise ParseFailure("INVALID_FIXTURE_INPUT")
     return measurement()
+
+
+def budgeted_analyze(source, unit, settings, directory, *, remaining_seconds):
+    """남은 시간을 받는 측정 함수(112 방식). 받은 값과 불린 시각을 결과에 담아 시험에서 본다"""
+    import time
+
+    return measurement() | {
+        "remainingSeconds": remaining_seconds,
+        "calledAt": time.monotonic(),
+    }
+
+
+def options_analyze(source, unit, settings, directory, **options):
+    return measurement() | {"options": options}
 
 
 def slow_analyze(*_):

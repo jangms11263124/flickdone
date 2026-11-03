@@ -521,4 +521,42 @@ describeIfDb('견적 검토 조정 API (e2e)', () => {
       dfmVerdict: 'FAIL',
     });
   });
+
+  it('측정 미완료로 계산하지 못한 INCH 품목도 그 결과의 mm 파일로 조정된다 (ERD 4.10)', async () => {
+    const f = await inReview({ count: 2, failed: [2] });
+    const second = f.files[1]!;
+    await context.db
+      .update(s.uploadedFiles)
+      .set({ unit: 'INCH' })
+      .where(eq(s.uploadedFiles.id, second.id));
+    // 워커가 미세 피처 미측정을 성공으로 저장한 결과 (S15P31D110-219). 수리본·mm 파일은 있다
+    const { analysis } = await measured(context, second, {
+      unit: 'INCH',
+      measuredTarget: 'REPAIRED',
+      repairStatus: 'SUCCEEDED',
+      outputStorageKey: `out/${second.id}.stl`,
+      minFeatureMm: null,
+      measurementStatus: {
+        schemaVersion: 1,
+        minFeatureMm: {
+          state: 'NOT_RUN',
+          method: null,
+          reasonCode: 'PARTIAL_FEATURE_SCOPE',
+          evidence: null,
+        },
+      },
+    });
+
+    await adjust(f.taskId, {
+      items: [{ itemNo: 2, ...manual }],
+      reason,
+    }).expect(200);
+    const [, item] = await revisionItems(f.quote.id, 2);
+    expect(item).toMatchObject({
+      calcStatus: 'NOT_COMPUTED',
+      pricingSource: 'MANUAL',
+      meshAnalysisId: null,
+      outputMeshAnalysisId: analysis.id,
+    });
+  });
 });

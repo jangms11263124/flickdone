@@ -18,7 +18,7 @@ AI 고도화 트랙이 원인 분석·재현 자료를 주었고, 최신 develop
 
 - `wall_rays.ray_thickness(..., defer_refinement_check=True)`이면 예외 대신 측정점별 불일치 표시를 근거(`evidence_out`)로 돌려준다. 근거 없이 미루기를 요청하면 `WALL_REFINEMENT_EVIDENCE_REQUIRED`로 거절한다.
 - 국소 측정(`local_wall`)만 이 옵션을 쓴다. **인정 대상 측정점이 하나라도 어긋나면 지금처럼 `RAY_REFINEMENT_MISMATCH`로 실패**한다.
-- 제외 대상의 불일치는 실패시키지 않고 `excludedRefinementMismatchCount`로 센다. 이 측정점들은 **버리지 않고** float64 값으로 `excludedObservation` 후보에 그대로 남긴다. 버리면 BE의 `MIN_WALL_UNCERTAIN` 검토 근거가 줄어들 수 있어서, 보수적인 쪽을 택했다. 불일치 크기는 재현에서 최대 약 0.0005mm였다.
+- 제외 대상의 불일치는 실패시키지 않고 `excludedRefinementMismatchCount`로 센다. 이 측정점들은 **버리지 않고** float64 값으로 `excludedObservation` 후보에 그대로 남긴다. 버리면 BE의 `MIN_WALL_UNCERTAIN` 검토 근거가 줄어들 수 있어서 남겼다. 이 값은 판정에 쓰지 않는다. float32가 첫 충돌 면을 잘못 고르면 실제보다 클 수도 있어 "보수적"인 값은 아니다(215에서 표현을 고치고 `excludedObservation.refinement`로 출처를 적는다). 불일치 크기는 재현에서 최대 약 0.0005mm였다.
 - P01 전역 경로 등 다른 호출은 바꾸지 않고 모든 측정점 비교를 유지한다.
 - 판정 기준(인정 조건, 0.001mm 보고 분해능)은 그대로다. BE strict 스키마로 가는 `wallLocalMinMm` 형식도 그대로이고, 새 개수 필드는 AI 진단에만 있다.
 

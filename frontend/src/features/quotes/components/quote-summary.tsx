@@ -1,5 +1,4 @@
 import Link from 'next/link';
-import { TriangleAlert } from 'lucide-react';
 import { Money } from '@/components/ui/amount';
 import { buttonVariants } from '@/components/ui/button';
 import { Sentences } from '@/components/ui/sentences';
@@ -85,8 +84,7 @@ export function QuoteSummary({
 
       {showOrderWarnings && warnTotal > 0 && (
         <div className="grid gap-1 rounded-card border border-warning p-3">
-          <p className="flex items-center gap-1.5 text-label font-semibold text-warning">
-            <TriangleAlert aria-hidden="true" className="size-4" />
+          <p className="text-label font-semibold text-warning">
             확인할 경고 {warnTotal}개
           </p>
           <p className="text-caption text-muted-foreground [overflow-wrap:anywhere]">
@@ -99,10 +97,12 @@ export function QuoteSummary({
   );
 }
 
+/** 예상 납기 · 희망 납기를 금액 아래 같은 줄 모양으로 두고, 최소 주문 금액 안내를 그 아래에 둔다 */
 function DeliveryNote({ quote }: { quote: QuoteSheet }) {
   const { summary } = quote;
   return (
-    <div className="grid gap-2">
+    <div className="grid gap-3">
+      <DueDates quote={quote} />
       {summary.minimumOrderMet ? (
         <p className="text-caption text-muted-foreground">
           최소 주문 금액 충족
@@ -121,29 +121,39 @@ function DeliveryNote({ quote }: { quote: QuoteSheet }) {
           </Link>
         </div>
       )}
-      <DueDates quote={quote} />
     </div>
   );
 }
 
-/** 예상 납기 (N영업일) · 희망 납기. 05 · 05-3 요약에서 쓴다 */
+/**
+ * 예상 납기 (N영업일) · 희망 납기. 금액 다음으로 주문을 정하는 값이라 금액과 같은 줄 모양으로 둔다.
+ * 05 · 05-3 요약에서 쓴다 (docs/screens.md 5장 24번)
+ */
 export function DueDates({ quote }: { quote: QuoteSheet }) {
   const { summary, requestedDueDate } = quote;
+  if (!summary.expectedDueDate && !requestedDueDate) return null;
   return (
-    <>
+    <dl className="grid gap-2 border-t border-border pt-3 text-body">
       {summary.expectedDueDate && (
-        <p className="text-caption text-muted-foreground">
-          예상 납기{' '}
-          <span className="tabular-nums">{summary.expectedDueDate}</span>
-          {summary.leadTimeBusinessDays !== null &&
-            ` (${summary.leadTimeBusinessDays}영업일)`}
-        </p>
+        <div className={AMOUNT_ROW}>
+          <dt className="text-muted-foreground">예상 납기</dt>
+          <dd className="tabular-nums">
+            <span className="font-semibold">{summary.expectedDueDate}</span>
+            {summary.leadTimeBusinessDays !== null && (
+              <span className="text-muted-foreground">
+                {' '}
+                ({summary.leadTimeBusinessDays}영업일)
+              </span>
+            )}
+          </dd>
+        </div>
       )}
       {requestedDueDate && (
-        <p className="text-caption text-muted-foreground">
-          희망 납기 <span className="tabular-nums">{requestedDueDate}</span>
-        </p>
+        <div className={AMOUNT_ROW}>
+          <dt className="text-muted-foreground">희망 납기</dt>
+          <dd className="tabular-nums">{requestedDueDate}</dd>
+        </div>
       )}
-    </>
+    </dl>
   );
 }

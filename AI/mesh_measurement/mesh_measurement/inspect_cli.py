@@ -13,7 +13,7 @@ def main():
     parser.add_argument("file")
     parser.add_argument("--unit", required=True, choices=("MM", "INCH"))
     parser.add_argument(
-        "--output", help="New .obj path, required for INCH or successful repair"
+        "--output", help="New .obj or .stl path, required for INCH or successful repair"
     )
     parser.add_argument("--no-repair", action="store_true")
     args = parser.parse_args()

@@ -6,7 +6,7 @@ import tempfile
 
 from .lease import Lease
 from .models import LeaseLost, ParseFailure, WorkerError, analysis_key
-from .process import run_analyzer
+from .process import ANALYZER_RESERVE_SECONDS, MIN_ANALYZER_SECONDS, run_analyzer
 from .results import artifact_path, row_measurements, validate_measurements
 
 logger = logging.getLogger(__name__)
@@ -83,7 +83,17 @@ class AnalysisWorker:
             if previous is not None:
                 self._reuse(claim, key, previous, lease)
                 return "REUSED"
-            result = self.execute(self.analyzer, source, claim, directory, lease)
+            # 자식을 띄우기 전에 한 번, 자식이 측정 함수를 부르기 직전에 다시 확인한다 (child.py)
+            if lease.remaining() - ANALYZER_RESERVE_SECONDS < MIN_ANALYZER_SECONDS:
+                raise WorkerError("ANALYSIS_TIME_EXHAUSTED")
+            result = self.execute(
+                self.analyzer,
+                source,
+                claim,
+                directory,
+                lease,
+                lease.deadline - ANALYZER_RESERVE_SECONDS,
+            )
             if result.get("analyzerVersion") != self.analyzer_version:
                 raise WorkerError("ANALYZER_VERSION_MISMATCH")
             measurements = dict(validate_measurements(result))
@@ -146,6 +156,8 @@ class AnalysisWorker:
 
 SAFE_ERRORS = frozenset(
     {
+        "ANALYZER_MEMORY_LIMIT",
+        "ANALYZER_RESOURCE_CHECK_FAILED",
         "INVALID_SOURCE_SIZE",
         "SOURCE_SIZE_MISMATCH",
         "STORAGE_UNAVAILABLE",
@@ -160,6 +172,7 @@ SAFE_ERRORS = frozenset(
         "INVALID_ANALYZER_RESULT",
         "ANALYZER_EXECUTION_FAILED",
         "ANALYZER_VERSION_MISMATCH",
+        "ANALYSIS_TIME_EXHAUSTED",
         "OUTPUT_ARTIFACT_REQUIRED",
         "PREVIEW_ARTIFACT_REQUIRED",
     }

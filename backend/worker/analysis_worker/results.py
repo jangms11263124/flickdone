@@ -106,8 +106,11 @@ def _feature_complete(value):
     entry, number = _status_entry(value["measurementStatus"]), value["minFeatureMm"]
     state = entry["state"]
     if state in ("FAILED", "NOT_RUN"):
+        # 형식이 맞는 미측정은 재시도해도 같은 결과라 완결된 결과로 저장한다. 판정은 BE가 미완료·검토로 (110 BE 합의)
+        # shortcut: 측정 내부 기한 초과(FAILED)도 분석 키로 재사용돼 같은 파일은 다시 재지 않는다,
+        # 부재 프로파일 승인 등으로 미세 피처가 자동 견적을 열게 되면 기한 초과 사유는 재사용에서 빼기
         _failed_feature(entry, number)
-        return False
+        return True
     if not _identifier(entry["method"]) or entry["reasonCode"] is not None:
         raise WorkerError("INVALID_MEASUREMENT_STATUS")
     if state == "MEASURED":

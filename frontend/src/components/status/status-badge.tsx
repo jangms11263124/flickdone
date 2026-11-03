@@ -3,6 +3,7 @@ import { Badge } from '@/components/ui/badge';
 import {
   dfmCheckDisplay,
   dfmVerdictDisplay,
+  orderProgressDisplay,
   orderStatusDisplay,
   paymentStatusDisplay,
   quoteStatusDisplay,
@@ -15,10 +16,8 @@ import {
   type StatusDisplay,
 } from './status-display';
 
-type BadgeProps = Omit<
-  React.ComponentProps<typeof Badge>,
-  'tone' | 'icon' | 'children'
->;
+/** icon={null}이면 아이콘 없이 글자만 (고객 견적 화면, docs/screens.md 5장 19번) */
+type BadgeProps = Omit<React.ComponentProps<typeof Badge>, 'tone' | 'children'>;
 
 type AudienceProps = {
   /** 기본 customer(한글). 운영자 화면은 operator(상태 코드 그대로) */
@@ -85,6 +84,21 @@ function PaymentStatusBadge({
   );
 }
 
+/** 고객 목록(08 주문 탭)의 상태 한 칸: 주문 상태 + 결제를 한 줄로 (orderProgressDisplay) */
+function OrderProgressStatus({
+  status,
+  paymentStatus,
+  ...props
+}: BadgeProps & { status: OrderStatus; paymentStatus: PaymentStatus }) {
+  return (
+    <DisplayBadge
+      display={orderProgressDisplay(status, paymentStatus)}
+      data-status={status}
+      {...props}
+    />
+  );
+}
+
 type DfmBadgeProps = BadgeProps &
   AudienceProps & {
     verdict: DfmVerdict | null;
@@ -121,6 +135,7 @@ function DfmCheckBadge({
 export {
   DfmBadge,
   DfmCheckBadge,
+  OrderProgressStatus,
   OrderStatusBadge,
   PaymentStatusBadge,
   QuoteStatusBadge,
