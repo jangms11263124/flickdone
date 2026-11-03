@@ -1315,7 +1315,7 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 - 묶음 폐기(로그아웃·탈취 감지·`token_version` 불일치): 그 묶음 행에 `revoked_at`을 기록한 뒤 그 묶음의 토큰을 폐기한다
 - 사용자 전체 폐기(비밀번호 재설정·탈퇴·비활성화·역할 변경): 그 사용자의 묶음 행 전체에 기록한다
 - 그래서 폐기와 교체가 차례로 처리되고, 폐기하는 동안 동시 교체로 새로 생긴 토큰이 살아남지 않는다
-- 잠금 순서: 사용자 → 로그인 묶음
+- 잠금 순서: 사용자 → 로그인 묶음. 교체도 회원 행을 먼저 `FOR KEY SHARE`로 잡는다(새 토큰의 회원 FK 확인이 잡는 잠금) → 회원 행을 배타 잠금한 탈퇴와 교착하지 않음
 
 **발급 시점 `token_version`**
 - 토큰마다 발급 시점의 `token_version`을 저장한다
@@ -1377,14 +1377,15 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 
 ### 5.11 탈퇴
 
-1. 현재 비밀번호를 다시 확인한다. 틀리면 `401 INVALID_CREDENTIALS`. 로그인 실패 제한과 같은 단위로 센다
-2. `users` 행을 배타 잠금으로 잡고 확인한다
+1. `users` 행을 배타 잠금으로 잡고 확인한다 (5.10 사용자 행 자체를 고치는 요청)
+2. 잠근 행의 비밀번호 해시로 현재 비밀번호를 다시 확인한다. 틀리면 `401 INVALID_CREDENTIALS`(아래 409보다 먼저). 로그인 실패 제한과 같은 단위로 센다. 잠근 뒤 확인하므로 확인과 잠금 사이에 비밀번호가 바뀌는 틈이 없다
 3. 아래 중 하나라도 있으면 거부한다 (`409 ACCOUNT_HAS_ACTIVE_ITEMS`, `details.reason`으로 구분)
    - 끝나지 않은 주문 (출고·취소·반려 전)
    - 환불 대기(`REFUND_REQUESTED`) 주문
    - 검토 중(`IN_REVIEW`) 견적
-4. 개인정보를 익명화한다 (`notifications.recipient_email` 포함)
+4. 개인정보를 익명화한다 (`notifications.recipient_email` 포함): 이메일 → `deleted+{public_id}@withdrawn.invalid`(고유·형식 유지, 같은 이메일 재가입 가능. 이 도메인은 가입·초대 이메일 검증에서 거부한다. 거부 전에 같은 주소로 가입한 계정이 있으면 `deleted+{public_id}.{무작위 hex 12자}@withdrawn.invalid`), 이름·전화·비밀번호 해시 → null, `deleted_at`, `token_version` +1. `status`는 그대로 두고 탈퇴 여부는 `deleted_at`으로 본다
 5. 보내지 않은 `PENDING`·`SENDING` 알림은 `CANCELLED`
+   - 보장 범위: 발송기의 보내기 직전 점유 연장(7.4 보내기 2)보다 먼저 취소된 알림만 보내지 않는다. 이미 그 확인을 지나 보내는 중이던 메일은 탈퇴 뒤에 도착할 수 있고, 메일 서버가 받은 메일은 회수하지 않는다
 6. 아래 표대로 고객이 쓴 글과 파일을 정리한다
 
 | 대상 | 처리 |
@@ -1770,7 +1771,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 | `template` | varchar | |
 | `recipient_email` | varchar | 발송 당시 주소. 탈퇴 시 익명화 |
 | `dedupe_key` | varchar UK | 같은 알림 중복 방지 |
-| `status` | notification_status | `PENDING` `SENDING` `SENT` `FAILED` `CANCELLED`(탈퇴) |
+| `status` | notification_status | `PENDING` `SENDING` `SENT` `FAILED` `CANCELLED`(탈퇴로 발송 전에 취소. 보내는 중이던 메일이 나간 경우도 있음) |
 | `lease_until` | timestamptz | 발송기 점유 만료 |
 | `send_token` | uuid | 이번 발송 점유 식별자. 집을 때마다 새로 발급 |
 | `attempts` | int | 최대 5번 |

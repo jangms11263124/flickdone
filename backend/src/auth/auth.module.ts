@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import type { Env } from '../config/env';
 import { MailModule } from '../mail/mail.module';
+import { AccountWithdrawal } from './account-withdrawal';
 import { AuthKeys } from './auth-crypto';
 import { ACCESS_TOKEN_TTL_SECONDS } from './auth.constants';
 import { AuthController } from './auth.controller';
@@ -57,6 +58,7 @@ const authKeys = {
     RateLimitService,
     GuestCleanup,
     RecordCleanup,
+    AccountWithdrawal,
   ],
   // 다른 모듈의 컨트롤러가 @UseGuards(AuthGuard)·@RequireRoles·@RequireScopes를 쓰려면 이 모듈을 import
   exports: [

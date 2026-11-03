@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   Patch,
@@ -31,15 +32,30 @@ import {
   REFRESH_COOKIE_PATH,
   REFRESH_TOKEN_TTL_SECONDS,
   TRUSTED_DEVICE_TTL_SECONDS,
+  WITHDRAWN_EMAIL_DOMAIN,
 } from './auth.constants';
-import { AuthGuard, CurrentUser, type AuthUser } from './auth.guard';
+import { AccountWithdrawal } from './account-withdrawal';
+import {
+  AuthGuard,
+  CurrentUser,
+  RequireRoles,
+  type AuthUser,
+} from './auth.guard';
 import { AuthService, type Cookie, type SessionResult } from './auth.service';
 import { RequireCsrfHeader } from './csrf.guard';
 
 export const emailSchema = z
   .string()
   .transform(normalizeEmail)
-  .pipe(z.email().max(255))
+  .pipe(
+    z
+      .email()
+      .max(255)
+      .refine(
+        (email) => !email.endsWith(`@${WITHDRAWN_EMAIL_DOMAIN}`),
+        '탈퇴 계정용 주소는 쓸 수 없습니다',
+      ),
+  )
   .meta({ format: 'email', maxLength: 255 }); // 변환이 있어 문서(input)에 이메일 제약이 빠지지 않게
 const password = z.string().min(PASSWORD_MIN).max(PASSWORD_MAX);
 const name = z.string().trim().min(1).max(100);
@@ -53,6 +69,9 @@ const signupSchema = z.object({
 const loginSchema = z.object({
   email: emailSchema,
   password: z.string().min(1).max(PASSWORD_MAX),
+});
+const withdrawSchema = z.object({
+  password: z.string().min(1).max(PASSWORD_MAX).describe('현재 비밀번호'),
 });
 const acceptInviteSchema = z.object({
   token: z.string().min(1).max(200).describe('초대 메일 링크의 token'),
@@ -117,7 +136,10 @@ const refreshCookie: CookieOptions = {
 @ApiTags('인증·회원')
 @Controller()
 export class AuthController {
-  constructor(private readonly auth: AuthService) {}
+  constructor(
+    private readonly auth: AuthService,
+    private readonly withdrawal: AccountWithdrawal,
+  ) {}
 
   @Post('auth/signup')
   @RequireCsrfHeader()
@@ -272,6 +294,33 @@ export class AuthController {
     @Body(new ZodBody(updateMeSchema)) body: z.infer<typeof updateMeSchema>,
   ) {
     return this.auth.updateMe(user, body);
+  }
+
+  // Authorization으로 인증하고 쿠키는 지우기만 해 CSRF 헤더 검사 대상이 아니다 (docs/api.md 0장 인증)
+  @Delete('me')
+  @HttpCode(204)
+  @RequireRoles('CUSTOMER')
+  @ApiBearerAuth()
+  @ApiBody({ schema: openApiSchema(withdrawSchema) })
+  @ApiNoContentResponse({
+    description:
+      '탈퇴. 개인정보 익명화, 주문되지 않은 견적의 글·파일 정리, 토큰 전부 폐기, refresh 쿠키 삭제. 주문 기록은 유지',
+  })
+  @ApiErrors({
+    400: 'VALIDATION_FAILED',
+    401: 'LOGIN_REQUIRED · UNAUTHORIZED · INVALID_CREDENTIALS (로그인 실패로 셈)',
+    403: 'FORBIDDEN (고객만)',
+    409: 'ACCOUNT_HAS_ACTIVE_ITEMS (details.reason: ORDER_IN_PROGRESS · REFUND_PENDING · QUOTE_IN_REVIEW)',
+    429: 'RATE_LIMITED (로그인 실패 제한)',
+  })
+  async withdraw(
+    @CurrentUser() user: AuthUser,
+    @Body(new ZodBody(withdrawSchema)) body: z.infer<typeof withdrawSchema>,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<void> {
+    await this.withdrawal.withdraw(user, body.password, clientIp(req));
+    res.clearCookie(REFRESH_COOKIE, refreshCookie);
   }
 
   private sendSession(

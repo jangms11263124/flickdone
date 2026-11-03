@@ -110,7 +110,7 @@ export interface paths {
     get: operations['AuthController_me'];
     put?: never;
     post?: never;
-    delete?: never;
+    delete: operations['AuthController_withdraw'];
     options?: never;
     head?: never;
     patch: operations['AuthController_updateMe'];
@@ -1516,6 +1516,116 @@ export interface operations {
       };
       /** @description LOGIN_REQUIRED · UNAUTHORIZED */
       401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  AuthController_withdraw: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @description 현재 비밀번호 */
+          password: string;
+        };
+      };
+    };
+    responses: {
+      /** @description 탈퇴. 개인정보 익명화, 주문되지 않은 견적의 글·파일 정리, 토큰 전부 폐기, refresh 쿠키 삭제. 주문 기록은 유지 */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description VALIDATION_FAILED */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED · INVALID_CREDENTIALS (로그인 실패로 셈) */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN (고객만) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description ACCOUNT_HAS_ACTIVE_ITEMS (details.reason: ORDER_IN_PROGRESS · REFUND_PENDING · QUOTE_IN_REVIEW) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description RATE_LIMITED (로그인 실패 제한) */
+      429: {
         headers: {
           [name: string]: unknown;
         };
