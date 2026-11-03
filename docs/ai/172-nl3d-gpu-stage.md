@@ -8,7 +8,7 @@
 | --- | --- |
 | 작업 하나를 실행하는 `run_job`: 생성(GENERATE)·형태 편집(SHAPE_EDIT)의 GPU 단계, 계약 단계 이름·실패 코드·산출물 이름 | NestJS Pull(`claim`·`transfer-urls`·`heartbeat`·`complete`·`fail`)과 워커 반복 실행 → 173 |
 | 계획 C 모델 배치(`ModelHost`), BiRefNet 사이드카, 형태 편집 원본 변환·`mmPerUnit` | 출력용 정리·DFM 판정 → 212(`AI/nl3d_cpu`) |
-| 노트북 없이 서버에서 실행하는 명령줄(`python -m nl3d_gpu`), GPU 없는 시험 23개 | 서버 설치 스크립트(환경은 실험 묶음 19~26에서 이미 만듦) |
+| 노트북 없이 서버에서 실행하는 명령줄(`python -m nl3d_gpu`), GPU 없는 시험 24개 | 서버 설치 스크립트(환경은 실험 묶음 19~26에서 이미 만듦) |
 
 바탕은 실험 묶음 26(GPU 워커 실행 코어)이다. L40S에서 2차·3차 실행 모두 6건씩, 12건 모두 성공한 코드다(작업당 GPU 44~97초). 노트북 셀과 서버 경로에 묶인 부분만 바꾸고 처리 내용은 그대로 옮겼다.
 
@@ -22,6 +22,7 @@
 | 모델 로더가 `ModelHost` 안에 고정 | 로더를 넘겨받는다(`server_loaders`) | 가짜 모델로 배치·교체를 시험한다 |
 | 실패 코드 `GENERATION_FAILED`·`OUT_OF_MEMORY`·`CUDA_ERROR` | 계약의 4개 코드 + `transient`·`restartWorker` | `fail` API에 그대로 보낸다 |
 | torch 전 환경 변수를 노트북 첫 셀에서 설정 | `RUNTIME_ENV`를 명령줄이 먼저 설정 | 어텐션·희소 합성곱 백엔드와 메모리 설정이 빠지면 결과·메모리가 달라진다 |
+| Blender 경로 `BLENDER_PATH`를 노트북 환경에서 넣어 줌 | `load_alchemy`가 `NL3D_GPU_BLENDER`로 직접 설정 | Alchemy3D가 import될 때 이 값을 확인하고, 원본을 읽을 때 Blender를 실행한다. 서버 1차 확인에서 이 값이 없어 모델 로드 중 멈췄다 |
 | `Image.open` 파일을 열어 둔 채 사용 | 읽고 바로 닫는다 | 작업 폴더를 지우거나 다시 쓸 때 걸리지 않게 |
 
 굽기(`glb_bake.py`)와 Blender 렌더(`blender_render.py`)는 코드를 바꾸지 않고 서식만 맞췄다.
@@ -61,7 +62,7 @@
 
 ## 검증
 
-- GPU 없는 시험 23개(`unittest`)
+- GPU 없는 시험 24개(`unittest`)
   - 단계 순서와 산출물
   - 형태 편집 배율(mm·inch)과 축 변환
   - 원본 파일 불변
@@ -71,6 +72,7 @@
   - 사이드카 통신(정상·오류·종료·시작 실패)과 BiRefNet 파일 확인
   - 환경 변수 누락 안내
 - ruff check·format을 통과했다.
+- 서버 1차 확인(27번): FLUX·TRELLIS.2는 불러왔고, Alchemy3D를 불러오다 `BLENDER_PATH`가 없어 멈췄다. 고친 뒤 같은 상황을 재현하는 시험(`test_loaders`)을 넣었다.
 - **서버 실행 확인은 아직이다.** 같은 서버에서 26번 묶음의 생성 1건과 형태 편집 1건을 이 모듈로 다시 돌려 단계 시간과 결과를 비교한다.
 
 ## 남은 일

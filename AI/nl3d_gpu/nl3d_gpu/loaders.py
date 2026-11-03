@@ -5,9 +5,11 @@ Two upstream patches, both applied at import time and neither edits the shared s
   them an RGBA image already cut out by BiRefNet_HR, so RMBG-2.0 is never loaded.
 - TRELLIS.2 reads DINOv3 blocks at `model.layer` (transformers 4.x); transformers 5.19 moved them
   to `model.model.layer`, and every bundle 22 generation failed on it.
-Alchemy3D's hub helpers are replaced so a missing local file fails instead of downloading.
+Alchemy3D's hub helpers are replaced so a missing local file fails instead of downloading, and
+BLENDER_PATH is set from NL3D_GPU_BLENDER before Alchemy3D is imported.
 """
 
+import os
 from pathlib import Path
 import sys
 
@@ -78,6 +80,9 @@ def load_trellis(paths):
 
 
 def load_alchemy(paths):
+    # Alchemy3D's dump_pbr asserts BLENDER_PATH on import and runs Blender to read the source GLB
+    # (the bundle notebooks exported it; without it the worker stopped while loading).
+    os.environ["BLENDER_PATH"] = str(paths.blender)
     _source_on_path(paths.alchemy_source)
     import alchemy3d.pipelines.rembg as rembg
     import alchemy3d.utils.hub as hub
