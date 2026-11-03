@@ -9268,10 +9268,23 @@ export interface operations {
               code: string;
               message: string;
               retryable: boolean;
+              /** @default {} */
+              details: {
+                /** @enum {string} */
+                reason?: 'QUEUE';
+                fields?: {
+                  path: string;
+                  reason: string;
+                }[];
+                operationIndex?: number;
+              };
             } | null;
             resultFileId: string | null;
+            queueAhead: number | null;
             /** Format: date-time */
             createdAt: string;
+            /** Format: date-time */
+            startedAt: string | null;
             /** Format: date-time */
             updatedAt: string;
             /** Format: date-time */
@@ -9544,10 +9557,23 @@ export interface operations {
               code: string;
               message: string;
               retryable: boolean;
+              /** @default {} */
+              details: {
+                /** @enum {string} */
+                reason?: 'QUEUE';
+                fields?: {
+                  path: string;
+                  reason: string;
+                }[];
+                operationIndex?: number;
+              };
             } | null;
             resultFileId: string | null;
+            queueAhead: number | null;
             /** Format: date-time */
             createdAt: string;
+            /** Format: date-time */
+            startedAt: string | null;
             /** Format: date-time */
             updatedAt: string;
             /** Format: date-time */
@@ -9744,10 +9770,23 @@ export interface operations {
               code: string;
               message: string;
               retryable: boolean;
+              /** @default {} */
+              details: {
+                /** @enum {string} */
+                reason?: 'QUEUE';
+                fields?: {
+                  path: string;
+                  reason: string;
+                }[];
+                operationIndex?: number;
+              };
             } | null;
             resultFileId: string | null;
+            queueAhead: number | null;
             /** Format: date-time */
             createdAt: string;
+            /** Format: date-time */
+            startedAt: string | null;
             /** Format: date-time */
             updatedAt: string;
             /** Format: date-time */
@@ -10009,10 +10048,23 @@ export interface operations {
               code: string;
               message: string;
               retryable: boolean;
+              /** @default {} */
+              details: {
+                /** @enum {string} */
+                reason?: 'QUEUE';
+                fields?: {
+                  path: string;
+                  reason: string;
+                }[];
+                operationIndex?: number;
+              };
             } | null;
             resultFileId: string | null;
+            queueAhead: number | null;
             /** Format: date-time */
             createdAt: string;
+            /** Format: date-time */
+            startedAt: string | null;
             /** Format: date-time */
             updatedAt: string;
             /** Format: date-time */
