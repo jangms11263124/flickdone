@@ -47,15 +47,77 @@ describe('Button', () => {
     expect(button('disabled')).toBeUndefined();
   });
 
-  it('아이콘 버튼은 처리 중에 아이콘 대신 진행 표시만 둔다 (이름은 aria-label)', () => {
-    const html = renderToStaticMarkup(
-      <Button size="icon" aria-label="새로고침" loading>
-        <svg data-testid="refresh" />
-      </Button>,
-    );
+  it.each(['icon', 'icon-sm'] as const)(
+    '아이콘 버튼(%s)은 처리 중에 아이콘 대신 진행 표시만 둔다 (이름은 aria-label)',
+    (size) => {
+      const html = renderToStaticMarkup(
+        <Button size={size} aria-label="새로고침" loading>
+          <svg data-testid="refresh" />
+        </Button>,
+      );
 
-    expect(attrsOf(html, 'button')('aria-label')).toBe('새로고침');
-    expect(html).not.toContain('data-testid="refresh"');
+      expect(attrsOf(html, 'button')('aria-label')).toBe('새로고침');
+      expect(html).not.toContain('data-testid="refresh"');
+    },
+  );
+
+  it('작은 아이콘 버튼은 32px로 보이지만 누르는 영역은 사방으로 넓혀 44px를 지킨다', () => {
+    const classes =
+      attrsOf(
+        renderToStaticMarkup(
+          <Button variant="quiet" size="icon-sm" aria-label="빼기">
+            <svg />
+          </Button>,
+        ),
+        'button',
+      )('class')?.split(' ') ?? [];
+
+    expect(classes).toEqual(
+      expect.arrayContaining([
+        'size-8',
+        'relative',
+        'after:absolute',
+        'after:-inset-1.75',
+      ]),
+    );
+    expect(classes).not.toContain('size-11');
+  });
+
+  it('soft는 테두리 없이 옅은 파란 바탕이다', () => {
+    const button = attrsOf(
+      renderToStaticMarkup(<Button variant="soft">다시 시도</Button>),
+      'button',
+    );
+    const classes = button('class')?.split(' ') ?? [];
+
+    expect(button('data-variant')).toBe('soft');
+    expect(classes).toEqual(
+      expect.arrayContaining([
+        'border-transparent',
+        'bg-accent',
+        'text-accent-foreground',
+      ]),
+    );
+  });
+
+  it('작은 버튼은 36px로 보이지만 누르는 영역은 위아래로 넓혀 44px를 지킨다', () => {
+    const button = attrsOf(
+      renderToStaticMarkup(<Button size="sm">다시 시도</Button>),
+      'button',
+    );
+    const classes = button('class')?.split(' ') ?? [];
+
+    expect(button('data-size')).toBe('sm');
+    expect(classes).toEqual(
+      expect.arrayContaining([
+        'rounded-button',
+        'min-h-9',
+        'relative',
+        'after:absolute',
+        'after:-inset-y-1.25',
+      ]),
+    );
+    expect(classes).not.toContain('min-h-12');
   });
 
   it('링크를 버튼 모양으로 쓸 때는 buttonVariants 클래스를 붙인다', () => {
