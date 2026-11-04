@@ -1,0 +1,1616 @@
+{
+  "suite": "218-performance-target-resource-timeout-separation-v1",
+  "baseRevision": "b2b0535",
+  "branch": "feature/218-analysis-timeout-policy",
+  "analyzerVersion": "wall-0.4.3",
+  "status": "AI_IMPLEMENTED_INTEGRATION_PENDING",
+  "runtime": {
+    "python": "Linux 3.12 Docker",
+    "cpus": 2,
+    "memoryGiB": 5,
+    "swap": false,
+    "network": false
+  },
+  "regression": {
+    "executed": 262,
+    "failed": 0,
+    "errors": 0,
+    "skipped": 0,
+    "successful": true,
+    "elapsedSeconds": 96.70341752600007,
+    "sourceSha256": {
+      "mesh_measurement/__init__.py": "57e260c0fa5a7e094e32b29d502f9fce5e178ea8c131b50ff5f6791421622c75",
+      "mesh_measurement/__main__.py": "18914491036a137288d1d9d9d2fbcc68cc31a05f1641dd79aa2212f5f1be0355",
+      "mesh_measurement/cavity_analysis.py": "3c00fc3ae1eaf680920d3d3e03e2094c0089ae9e59d99c8ebff119c64af92897",
+      "mesh_measurement/cavity_cli.py": "3ceb4cbda5cd075578cc0eca048287e48074f24ae51d2ac985f8b813eed429fb",
+      "mesh_measurement/cavity_containment.py": "e3fbe92322c400ebd267e3c77f75e2b2ee9746e57d59b05721f2f8af8ddac899",
+      "mesh_measurement/cavity_settings.py": "899567233acc01c4ea5f68b1804f5b8c098b83a9867b3c208fd19609da25a0ab",
+      "mesh_measurement/cavity_shells.py": "04e4d7e22ac840904e71f91297c702074e3c6a3891d92131656ced9108592d90",
+      "mesh_measurement/dataset_evaluation.py": "124d5616897cd37f9299d75be4370111dc7a62e150c662e23b7739a2d9479703",
+      "mesh_measurement/exact_intersections.py": "a2fd171265c317e7c38fc0aa15dee3c8ad15040fb05ff9615547c05f4dff0746",
+      "mesh_measurement/inspect_cli.py": "100fecc59012e839334341596d9cee075afe357b5094b332ad56a87f6941e1b8",
+      "mesh_measurement/inspection.py": "05631ca5af7201d252c903b722b351a2ec93a68d66a15a786da942adb624407a",
+      "mesh_measurement/inspection_settings.py": "861895609f8fb3a3178ded92d5c6ed8fa4a1bed68e2482cf43776bb466c4b630",
+      "mesh_measurement/local_wall.py": "4ecb5949acacf377c7a30a21e7701242186b7e4c632560c436afc5689b70d19b",
+      "mesh_measurement/measurement.py": "0bcf3c65b01a73b57a923188e9c6694cdacfb1fbe65dbc811018f6d007113673",
+      "mesh_measurement/mesh_diagnostics.py": "6f3998fa9a3e9d9a0d363a0f25564395d93b094920b1c6ee1cf98525107a968c",
+      "mesh_measurement/mesh_repair.py": "04c1bb9802a26f71c78dc26c6b6385bb643888f73e069e71797b017a46efe589",
+      "mesh_measurement/obj_polygons.py": "3c10e781188711c6a7cab205f11cc7858e369e3f3511a9b2f1d01de44d961f1b",
+      "mesh_measurement/orientations.py": "c5b55b4f6da8c37f93c5af3c8511e43b239933f1344e97a97d4d3b0debde0187",
+      "mesh_measurement/output_files.py": "bebb910fda10197220f66cc3675f4b4248edb779cacde2908638e43e8c2c64c8",
+      "mesh_measurement/shape_features.py": "a4c2e1780ab1992c8daaef2e0bbae0c926892b37cf47fd5861bedd4ea8e02a1a",
+      "mesh_measurement/shared_filters.py": "153f8021a8fd78dae77406fd6eca7d9690129bad80306aca40c747a6c2e0c7c3",
+      "mesh_measurement/shared_intersections.py": "2d26e0466a6d78b6e517572b555a74075ce7337e063b2f21b07cb20ccbd45b02",
+      "mesh_measurement/spatial_intersections.py": "77232071abf7f6661184f01c972391d4a71d4be049d4d07a63ba272bf84f5569",
+      "mesh_measurement/surface_samples.py": "515ce4fbddebbcb2a35fec892d72decf1a76042e13b1f264d902f7bdb01fc31c",
+      "mesh_measurement/wall_analysis.py": "a4eebd85f7a23af164be51bf79c70bb337b279ecaa3af56049ed3097fde30ee1",
+      "mesh_measurement/wall_cli.py": "3805f4c989ffbc69adcc82069e713811302f2b3bbc93b43be7888732ceeded8e",
+      "mesh_measurement/wall_contract.py": "13692ff2eda9aa89b1176c0608f1131604dc5cb84d3f9c97ef7090b25adcaa67",
+      "mesh_measurement/wall_hit_evidence.py": "83fd494a6cafb32e3560ea9e65d534cfa3900c2087edcaede0849dd976bb25ce",
+      "mesh_measurement/wall_rays.py": "3d65f34e50eac1dca471affb4607c3144f796a44db4ecd4b52f4d8319a6167dd",
+      "mesh_measurement/wall_resolution.py": "d591a5538f94d2e45978e1dbfdf99639cd1bd65e4b77e240116ffef9eaa4292a",
+      "mesh_measurement/wall_settings.py": "767f4e5c18f15108077c7d7a85393e88b1318a7652752ac3535f9e181db5e8a4",
+      "mesh_measurement/wall_thickness.py": "cb30ece74adfbf41aae5be8cfa45cdf7c5e8640f9b92e045c7166a33893d78d7"
+    }
+  },
+  "inverseTest": {
+    "method": "Inject explicit old 30-second setting in memory into new 31-second completion regression",
+    "executed": 1,
+    "expectedFailures": 1,
+    "errors": 0,
+    "productionSourcesChanged": false
+  },
+  "officialSummary": {
+    "suite": "official-provisional-opposing-wall-guard-v1",
+    "runAt": "2026-11-02T04:06:40.650146+00:00",
+    "analyzerVersion": "wall-0.4.3",
+    "comparisonContract": "BE_REPLY_20261030",
+    "archiveSha256": "a0dc87cdac2c5e9723fa3c44324c65b4ccdc8561b37dbda92168092f9e840d4e",
+    "manifestSha256": "c77d834328fd3b9ea024906725552535bd9e82b203ab4552bf1f55775f94eb3f",
+    "policySha256": "8c361194557b88a442aa05eb76db412fcdad7615c261091b4f049162eb6e6b32",
+    "policyVersion": "2026.10-dummy-v1",
+    "planned": 100,
+    "scope": "Measurement and proposed wall-only comparison, not BE execution or whole DFM accuracy",
+    "executed": 100,
+    "unexecuted": 0,
+    "completion": "COMPLETE",
+    "probed": 93,
+    "notRun": 4,
+    "failed": 3,
+    "newFailCases": [],
+    "reviewRequiredCases": [
+      "SHP-023_sphere.stl",
+      "SHP-050_knob_cap.stl",
+      "SHP-069_hook.stl",
+      "SHP-070_hook.stl",
+      "SHP-073_dfm_thin_wall.stl",
+      "SHP-074_dfm_thin_wall.stl",
+      "SHP-075_dfm_thin_wall.stl",
+      "SHP-076_dfm_thin_wall.stl",
+      "SHP-081_dfm_fine_feature.stl",
+      "SHP-082_dfm_fine_feature.stl",
+      "SHP-083_dfm_fine_feature.stl",
+      "SHP-084_dfm_fine_feature.stl",
+      "SHP-089_dfm_sealed_cavity.stl",
+      "SHP-090_dfm_sealed_cavity.stl",
+      "SHP-091_dfm_sealed_cavity.stl",
+      "SHP-092_dfm_sealed_cavity.stl"
+    ],
+    "overallPassContradictions": [],
+    "thinWallExecuted": 8,
+    "thinWallMatched": 8,
+    "globalDfmAccuracy": null,
+    "measurementAcceptedForProduction": false,
+    "reviewReasonCounts": {
+      "DFM_FAIL": 8,
+      "ANALYSIS_FAILED": 7,
+      "MIN_WALL_UNCERTAIN": 1
+    }
+  },
+  "explicit30Comparison": {
+    "executed": 100,
+    "localRecordsP01AndReviewDecisionsEqual": true,
+    "sameRuntimeAndCodeExceptTimeoutSetting": true,
+    "historicalArchivesOverwritten": false
+  },
+  "officialResults": [
+    {
+      "file": "SHP-001_block.stl",
+      "sourceSha256": "aada5b79e87461c6f74afe4e16a5f651aed47fd6638a50a225e35760a8010c3b",
+      "sourcePreserved": true,
+      "p01Mm": 10.0,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 10.0,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-002_block.stl",
+      "sourceSha256": "72ef5eb6fa71aa76c48c77c0043aa534fe14adba8507c81b76c2e684be789783",
+      "sourcePreserved": true,
+      "p01Mm": 20.0,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 20.0,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-003_block.stl",
+      "sourceSha256": "facab9f50c4395c8d41f19b824fba96dc8bae823efb5b3f708fae53fae69f5f5",
+      "sourcePreserved": true,
+      "p01Mm": 10.0,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 10.0,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-004_block.stl",
+      "sourceSha256": "10936db1fe055eb1c2b2c8a06e255862f8d1fd7319b1e7ae094d68b93fac8f76",
+      "sourcePreserved": true,
+      "p01Mm": 15.0,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 15.0,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-005_block.stl",
+      "sourceSha256": "1d8281f5fd6b13404b154374caedea53b313788ec7eaadde1ba28cbcfd940095",
+      "sourcePreserved": true,
+      "p01Mm": 5.0,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 5.0,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-006_block.stl",
+      "sourceSha256": "f852caf06cb1ecfa34289e576ddb00445d5d28dfb9c8c00a347b4587c95b06a8",
+      "sourcePreserved": true,
+      "p01Mm": 20.0,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 20.0,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-007_block.stl",
+      "sourceSha256": "e62d52577aa71272869bea9c921cc2f8c76374704e3fe31dd047f9cb5d36b59c",
+      "sourcePreserved": true,
+      "p01Mm": 10.0,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 10.0,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-008_block.stl",
+      "sourceSha256": "e6c650830f37a2544c7775f19a3a0acdc3fbfee6954ac2fa512912f4bb3a5949",
+      "sourcePreserved": true,
+      "p01Mm": 25.0,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 25.0,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-009_block.stl",
+      "sourceSha256": "8898f5f2e59b35568ac4b7d85f72c9981c39cd5d8eb2e96265dc366f15e51666",
+      "sourcePreserved": true,
+      "p01Mm": 8.0,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 8.0,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-010_cylinder.stl",
+      "sourceSha256": "e37f787092f321a64c1862f70f9006c6bff1d72cddc0fb7646f8357385d4df8b",
+      "sourcePreserved": true,
+      "p01Mm": 4.994,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 4.994,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-011_cylinder.stl",
+      "sourceSha256": "7cb809690eb86c413dedc38a1a629d5fc3b84e968ea2c6aed7ed54e422d7d45e",
+      "sourcePreserved": true,
+      "p01Mm": 7.99,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 7.99,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-012_cylinder.stl",
+      "sourceSha256": "53841f35d171e955e81356e20470fb318be510d26551333ab276856763dbcaf9",
+      "sourcePreserved": true,
+      "p01Mm": 9.988,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 9.988,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-013_cylinder.stl",
+      "sourceSha256": "e88b9b5f9a546f4f3cc6e15d533ce194ac0d3b88ac171570f06411ea8dbd9f49",
+      "sourcePreserved": true,
+      "p01Mm": 14.982,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 14.982,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-014_cylinder.stl",
+      "sourceSha256": "d158b96a1b39e8e2ea97d7419e8b5d37ec469b9a09fe28d19c19444791ec7ee6",
+      "sourcePreserved": true,
+      "p01Mm": 19.976,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 19.976,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-015_cylinder.stl",
+      "sourceSha256": "ce9a28bf254b9cfc224fdd17692e6520b4af033a65009a1025e8722176f7d2c2",
+      "sourcePreserved": true,
+      "p01Mm": 10.0,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 10.0,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-016_cylinder.stl",
+      "sourceSha256": "dd8c4de7dfb3a4837b8fa424166d87d511c82f89dccae2700ec72702976e9e27",
+      "sourcePreserved": true,
+      "p01Mm": 39.952,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 39.952,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-017_cylinder.stl",
+      "sourceSha256": "8d76721a9ad58af72708d80429aa77c4d216d78a25fc66d8b7dc4cb91fa9ac92",
+      "sourcePreserved": true,
+      "p01Mm": 11.986,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 11.986,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-018_cylinder.stl",
+      "sourceSha256": "b5be1438fb94726e3390b2c875fcdd0fd1393bf61cdcd5b01a3752bf54365269",
+      "sourcePreserved": true,
+      "p01Mm": 25.0,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 25.0,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-019_sphere.stl",
+      "sourceSha256": "fd403f85c55a93bc1e69b8dd0e5d24e752ccf1277655367d0cfc51a5a7756a05",
+      "sourcePreserved": true,
+      "p01Mm": 9.986,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 9.985,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-020_sphere.stl",
+      "sourceSha256": "e9d7178eda2f755e315e1fc88e74dff950b9e98d55efd8c82f3d1cdbd2adb48b",
+      "sourcePreserved": true,
+      "p01Mm": 19.971,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 19.969,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-021_sphere.stl",
+      "sourceSha256": "4a1359bca3b44699d5d3dd84218cdd4040fdaece44939077ddc48410b036d062",
+      "sourcePreserved": true,
+      "p01Mm": 29.957,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 29.954,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-022_sphere.stl",
+      "sourceSha256": "b424bcee985a7fbc3fa4b53f0a5d5907f5b53880893b71dddbbaaaf0708c9595",
+      "sourcePreserved": true,
+      "p01Mm": 49.928,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 49.923,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-023_sphere.stl",
+      "sourceSha256": "709dbfbc82537d31acca42c0e42628a78de1001f34d0e53c5c436de8b9180f0d",
+      "sourcePreserved": true,
+      "p01Mm": 2.868,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 10.13,
+      "reviewReasons": ["MIN_WALL_UNCERTAIN"]
+    },
+    {
+      "file": "SHP-024_mount_plate.stl",
+      "sourceSha256": "0733171079ca48f9c08f6024f19f275ce938d24753d4b895b314d40dadee23ae",
+      "sourcePreserved": true,
+      "p01Mm": 3.0,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 3.0,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-025_mount_plate.stl",
+      "sourceSha256": "548f236977ccfef9f3b2b5b9a40ded8a209d93a08daa2affe3b1d09aae08f291",
+      "sourcePreserved": true,
+      "p01Mm": 4.0,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 4.0,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-026_mount_plate.stl",
+      "sourceSha256": "218c268dd3b2c0b4910412085730142c4fffea361d78c0d4b7951d158bee267b",
+      "sourcePreserved": true,
+      "p01Mm": 5.0,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 5.0,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-027_mount_plate.stl",
+      "sourceSha256": "d1643be77e827b26b20691f285552280b96cc5791886652e815812b1d7cc2419",
+      "sourcePreserved": true,
+      "p01Mm": 3.0,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 3.0,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-028_mount_plate.stl",
+      "sourceSha256": "b695e9ab1a6a505cd799c32f13ce7078418ddc555143b76e662d2315b01c2225",
+      "sourcePreserved": true,
+      "p01Mm": 2.0,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 2.0,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-029_mount_plate.stl",
+      "sourceSha256": "2f028fed41409251dceb281b561c63e1e8d568e1a3a970075c8804be15ae1d18",
+      "sourcePreserved": true,
+      "p01Mm": 6.0,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 6.0,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-030_mount_plate.stl",
+      "sourceSha256": "14ae3cdb0e227f1690420e5e84f3c6c166632d0471e3d8dcc6dd54d50ede7753",
+      "sourcePreserved": true,
+      "p01Mm": 4.0,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 4.0,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-031_mount_plate.stl",
+      "sourceSha256": "2294dc7e8ecf2e42d34ba96b6e8d88ce6922922ed05e0d192a9cf3e1d03ade32",
+      "sourcePreserved": true,
+      "p01Mm": 3.0,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 3.0,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-032_l_bracket.stl",
+      "sourceSha256": "0845a8b61b22bb3ae509fb893c7bc3d73747c3e910da455abdafe29fff6df32c",
+      "sourcePreserved": true,
+      "p01Mm": 3.0,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 3.0,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-033_l_bracket.stl",
+      "sourceSha256": "5690d18d7745f23a89eab4d8c1930c37468381a66551d7182f8bdc513b85b519",
+      "sourcePreserved": true,
+      "p01Mm": 4.0,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 4.0,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-034_l_bracket.stl",
+      "sourceSha256": "d72ee102d0801f5537b06933c9ed97f1c057cfe4699d892f5bc4416f00ad5676",
+      "sourcePreserved": true,
+      "p01Mm": 3.0,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 3.0,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-035_l_bracket.stl",
+      "sourceSha256": "3760c1422494ebae1fd038766fb668f55d5a5dfeec8b6fa2fa61764c6fa2022a",
+      "sourcePreserved": true,
+      "p01Mm": 2.0,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 2.0,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-036_l_bracket.stl",
+      "sourceSha256": "cf52d0e06683377d9aa60429aa4a156ecf768ff5ab6687c71a33bdda46519b86",
+      "sourcePreserved": true,
+      "p01Mm": 5.0,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 5.0,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-037_l_bracket.stl",
+      "sourceSha256": "05916aa8f09801c1c7ebd3b33bec2dc87cf4dca785575a57b6aac86c2c59db6f",
+      "sourcePreserved": true,
+      "p01Mm": 3.0,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 3.0,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-038_l_bracket.stl",
+      "sourceSha256": "faffe74c52101876e89cbdb7901e2b4666c666cb02711d52bca1d123cc12dede",
+      "sourcePreserved": true,
+      "p01Mm": 4.0,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 4.0,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-039_l_bracket.stl",
+      "sourceSha256": "0a7dce105c0acffd27d1e7fac76c64100a7fedcdf599e2275c25f90303bb1be6",
+      "sourcePreserved": true,
+      "p01Mm": 6.0,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 6.0,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-040_housing.stl",
+      "sourceSha256": "7c4d635d362fddd21d4f31aced15c7aebc6426e44220ee79c672c1c7e3142413",
+      "sourcePreserved": true,
+      "p01Mm": 2.0,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 2.0,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-041_housing.stl",
+      "sourceSha256": "6f9af69d2c41e315e622b3d6728a8081bd643993592f9e8a0ec021e5064c60c5",
+      "sourcePreserved": true,
+      "p01Mm": 2.0,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 2.0,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-042_housing.stl",
+      "sourceSha256": "e81b0503d8d17e6b2a720d4e8f220698d4570337f14ee38e5c328a472b0dc8e0",
+      "sourcePreserved": true,
+      "p01Mm": 2.5,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 2.5,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-043_housing.stl",
+      "sourceSha256": "86b1540f25e2edf3c0ae9d4f9d0a0c5bb14419336edd11f01d4e649981ce6a35",
+      "sourcePreserved": true,
+      "p01Mm": 3.0,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 3.0,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-044_housing.stl",
+      "sourceSha256": "d078d6589ea02a3ffbf0768ba63ca1400f5f5a4612df8edc6ca8105d9501b34b",
+      "sourcePreserved": true,
+      "p01Mm": 3.0,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 3.0,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-045_housing.stl",
+      "sourceSha256": "07d80be2260297a3e82823eb220125039cb20c4ddcbb9c73e2374ceecd375ee4",
+      "sourcePreserved": true,
+      "p01Mm": 1.5,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 1.5,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-046_housing.stl",
+      "sourceSha256": "e3faa21b88cfabeae32325e9ba07e12e034e18716769147cea1dc690f13fd765",
+      "sourcePreserved": true,
+      "p01Mm": 3.0,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 3.0,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-047_housing.stl",
+      "sourceSha256": "588fb29211e7982e96971bedb45c5fe0060f8a9a88f70be4cfeae31c16c6ccf6",
+      "sourcePreserved": true,
+      "p01Mm": 2.0,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 2.0,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-048_knob_cap.stl",
+      "sourceSha256": "a5744f726d44f7cb41475388b36806b20510fa2ecae17337996fbd226dec6f11",
+      "sourcePreserved": true,
+      "p01Mm": 1.998,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 1.998,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-049_knob_cap.stl",
+      "sourceSha256": "3537c0eac2bcc9d4ff60eeaa613f3121617fbde63c4d5a84ae56f85f7f2ca517",
+      "sourcePreserved": true,
+      "p01Mm": 1.998,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 1.998,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-050_knob_cap.stl",
+      "sourceSha256": "c60d776c3a693877f0933c6408d67e758e3674704c922a7745ef4ec17543b8d3",
+      "sourcePreserved": true,
+      "p01Mm": 2.497,
+      "localState": "FAILED",
+      "localReason": "RAY_REFINEMENT_OUTSIDE_TRIANGLE",
+      "localMinimumMm": null,
+      "reviewReasons": ["ANALYSIS_FAILED"]
+    },
+    {
+      "file": "SHP-051_knob_cap.stl",
+      "sourceSha256": "a96f0905db0db53fddf2d57c319fba299df943bf6527adfc6ae283e6f3a8a1bc",
+      "sourcePreserved": true,
+      "p01Mm": 2.996,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 2.996,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-052_knob_cap.stl",
+      "sourceSha256": "2781e46f07a39f9eed60212237085e100a20008be99b11519986bb92cc9e7524",
+      "sourcePreserved": true,
+      "p01Mm": 1.998,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 1.998,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-053_knob_cap.stl",
+      "sourceSha256": "8f6e59eac455af563b704575373d1c13511bbb1f25cf79a98fb81f3b4cbd6fab",
+      "sourcePreserved": true,
+      "p01Mm": 1.498,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 1.498,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-054_gear.stl",
+      "sourceSha256": "f8d4a0ef1d9e5f23d6b2bd501b7660070bf4df94a5df6ff87a345b29c4ec7907",
+      "sourcePreserved": true,
+      "p01Mm": 2.618,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 5.0,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-055_gear.stl",
+      "sourceSha256": "b41b11f4d49cb27287ae2e77b3ba28e2c7d08ada93c5833b5bf48b144ccb205a",
+      "sourcePreserved": true,
+      "p01Mm": 2.578,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 2.61,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-056_gear.stl",
+      "sourceSha256": "99000a93346602d4b71abb0ba5fa825af3abbce13b8ce91c21eb38d13afaca01",
+      "sourcePreserved": true,
+      "p01Mm": 3.405,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 8.0,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-057_gear.stl",
+      "sourceSha256": "485e8c5b6155aeee460e6af1507ee18cf895387c191b45bf6a4401caa432abe5",
+      "sourcePreserved": true,
+      "p01Mm": 2.794,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 2.818,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-058_gear.stl",
+      "sourceSha256": "0f5256957a1f3f19f2dfadc2e61f10df932cc1a147aca40a5f9f8927016478bd",
+      "sourcePreserved": true,
+      "p01Mm": 4.0,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 4.0,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-059_gear.stl",
+      "sourceSha256": "834ddd44f9dc24c0439746d2d32e70e22a5252db6513bc080a87bde002daf460",
+      "sourcePreserved": true,
+      "p01Mm": 2.259,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 2.288,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-060_gear.stl",
+      "sourceSha256": "5051e0c1f9e2f442d2c8abb1b7412b24b92a2c8cc3971cf6ef3fbfb6272fef1a",
+      "sourcePreserved": true,
+      "p01Mm": 3.132,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 12.0,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-061_gear.stl",
+      "sourceSha256": "344321351b92977f1e8ab1ec732d318c525e99782f696ac2b0b549fe10be9d71",
+      "sourcePreserved": true,
+      "p01Mm": 6.0,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 6.0,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-062_tube.stl",
+      "sourceSha256": "f4e2bca9e549f4c850a9939c15a5e98764b8f7302a7aac57e641a488c6839069",
+      "sourcePreserved": true,
+      "p01Mm": 0.999,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 0.999,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-063_tube.stl",
+      "sourceSha256": "37d0696a76d25851f2d8fb5c546b3ed39daa5daacbcdbafd500a60c33ae7e3b6",
+      "sourcePreserved": true,
+      "p01Mm": 1.998,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 1.998,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-064_tube.stl",
+      "sourceSha256": "3913dd90144664d0324e5f1b111fc0329bec9992fac48cb0be64a54f2a243184",
+      "sourcePreserved": true,
+      "p01Mm": 1.998,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 1.998,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-065_tube.stl",
+      "sourceSha256": "f2a913b90cb7981f04ef99fc47b1645331b024081c940c96f0a9ee5ce5006a52",
+      "sourcePreserved": true,
+      "p01Mm": 2.996,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 2.996,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-066_tube.stl",
+      "sourceSha256": "5d41484525b542372fd1826e0f39195364f8117b1905ea821bad61d1ce01fc6f",
+      "sourcePreserved": true,
+      "p01Mm": 2.996,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 2.996,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-067_tube.stl",
+      "sourceSha256": "9c364ed74462debaccd7de999c38a1b77db04e144b391a5ff8f05b8ff4a4cc30",
+      "sourcePreserved": true,
+      "p01Mm": 1.998,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 1.998,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-068_hook.stl",
+      "sourceSha256": "d37f01e1003154fdf3df8c37ee8e791aa98a58e6a532bc256e2d095e1e787dd5",
+      "sourcePreserved": true,
+      "p01Mm": 4.0,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 4.0,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-069_hook.stl",
+      "sourceSha256": "9e878278a0b50ef9b1dba9602e8add799b34a55061afd24b2fec535877926db3",
+      "sourcePreserved": true,
+      "p01Mm": 5.2,
+      "localState": "FAILED",
+      "localReason": "RAY_REFINEMENT_OUTSIDE_TRIANGLE",
+      "localMinimumMm": null,
+      "reviewReasons": ["ANALYSIS_FAILED"]
+    },
+    {
+      "file": "SHP-070_hook.stl",
+      "sourceSha256": "715d0e6f57278f46f16155a63221a25289329de9019ca34e88569c8ba7cf66ff",
+      "sourcePreserved": true,
+      "p01Mm": 6.4,
+      "localState": "FAILED",
+      "localReason": "RAY_REFINEMENT_OUTSIDE_TRIANGLE",
+      "localMinimumMm": null,
+      "reviewReasons": ["ANALYSIS_FAILED"]
+    },
+    {
+      "file": "SHP-071_hook.stl",
+      "sourceSha256": "c7f3ac9673878b5ce909c7fb2309519581014496d5b974ebd1213662fac54fb2",
+      "sourcePreserved": true,
+      "p01Mm": 8.0,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 8.0,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-072_hook.stl",
+      "sourceSha256": "0ad3df6da75e22c88ccd3f874170d2275c623c1d321ac5bbd4b32cfe824c387b",
+      "sourcePreserved": true,
+      "p01Mm": 10.0,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 10.0,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-073_dfm_thin_wall.stl",
+      "sourceSha256": "f0f31afed28be0381b6181c38d70239ed1defecb7cd33ce1c3ac95097d5aa4d4",
+      "sourcePreserved": true,
+      "p01Mm": 0.3,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 0.3,
+      "reviewReasons": ["DFM_FAIL"]
+    },
+    {
+      "file": "SHP-074_dfm_thin_wall.stl",
+      "sourceSha256": "f5e513f1603ec281073c234000075b9a6c48e426cfe21821639eccc27686ab5b",
+      "sourcePreserved": true,
+      "p01Mm": 0.3,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 0.3,
+      "reviewReasons": ["DFM_FAIL"]
+    },
+    {
+      "file": "SHP-075_dfm_thin_wall.stl",
+      "sourceSha256": "24e7e0f2d44a0094e6696de1e4b0e16462ba181e32e117ce1337defcd5a53eb1",
+      "sourcePreserved": true,
+      "p01Mm": 0.3,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 0.3,
+      "reviewReasons": ["DFM_FAIL"]
+    },
+    {
+      "file": "SHP-076_dfm_thin_wall.stl",
+      "sourceSha256": "3628aae030ee5c29b3822330ea9c4bfc997a61392e0e3ddd799dbc5abcda65ab",
+      "sourcePreserved": true,
+      "p01Mm": 0.3,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 0.3,
+      "reviewReasons": ["DFM_FAIL"]
+    },
+    {
+      "file": "SHP-077_dfm_thin_wall.stl",
+      "sourceSha256": "40a1ff14314c1221977ff8abe9611524c80bf2aeed94193a4d5bc0fc8a5f8cba",
+      "sourcePreserved": true,
+      "p01Mm": 0.5,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 0.5,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-078_dfm_thin_wall.stl",
+      "sourceSha256": "46fc47faf9fdb2675f0e78a353d8abc0b676216b7de93a3a737d00839d9bec5f",
+      "sourcePreserved": true,
+      "p01Mm": 0.5,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 0.5,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-079_dfm_thin_wall.stl",
+      "sourceSha256": "d49da13bd1b6aa7977ecd6ee9300c1c71102c6a0bf823c923eac6f7aa13a5e0a",
+      "sourcePreserved": true,
+      "p01Mm": 0.5,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 0.5,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-080_dfm_thin_wall.stl",
+      "sourceSha256": "2bf5326a69ad64cf869315b2a3fa9826943532d05985f9a9287e5db8e9d8932e",
+      "sourcePreserved": true,
+      "p01Mm": 0.5,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 0.5,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-081_dfm_fine_feature.stl",
+      "sourceSha256": "ae3eb7ef174cb805dbc2424e835cdc23a67675794f071823b09aeec16baaa6c4",
+      "sourcePreserved": true,
+      "p01Mm": 0.145,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 0.145,
+      "reviewReasons": ["DFM_FAIL"]
+    },
+    {
+      "file": "SHP-082_dfm_fine_feature.stl",
+      "sourceSha256": "27cbb87d672988356de08dc9af66d32a7f3cf1ef375b5c3b2708ef1fe774613e",
+      "sourcePreserved": true,
+      "p01Mm": 0.193,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 0.193,
+      "reviewReasons": ["DFM_FAIL"]
+    },
+    {
+      "file": "SHP-083_dfm_fine_feature.stl",
+      "sourceSha256": "956182691d45190ac848b7de51f6e944719aada3e2a763b42e3b6e6634834596",
+      "sourcePreserved": true,
+      "p01Mm": 0.241,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 0.241,
+      "reviewReasons": ["DFM_FAIL"]
+    },
+    {
+      "file": "SHP-084_dfm_fine_feature.stl",
+      "sourceSha256": "0dcbdc56d4eb2d61ec494ca2dbeb66a74212d2fe160711910a106dffd4e9b8ba",
+      "sourcePreserved": true,
+      "p01Mm": 0.27,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 0.27,
+      "reviewReasons": ["DFM_FAIL"]
+    },
+    {
+      "file": "SHP-085_dfm_oversize.stl",
+      "sourceSha256": "67663ce40080138e18bba7b687dd418d17b8186d9189f1506dd7626697e29648",
+      "sourcePreserved": true,
+      "p01Mm": 10.0,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 10.0,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-086_dfm_oversize.stl",
+      "sourceSha256": "f8a572e39501d9cbbfb575cdc7da4398b07e4a1e26081cbe81317a53b6565fbc",
+      "sourcePreserved": true,
+      "p01Mm": 10.0,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 10.0,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-087_dfm_oversize.stl",
+      "sourceSha256": "18974446a653c063df0ad8ceba9b5abbc19a5879f60f46498c1651b9b8f2da9f",
+      "sourcePreserved": true,
+      "p01Mm": 150.0,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 150.0,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-088_dfm_oversize.stl",
+      "sourceSha256": "1aa73b476d61b8c9f22685909f1fabb0cdde6aa0e8e5c8418408ba83d97b1378",
+      "sourcePreserved": true,
+      "p01Mm": 30.0,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 30.0,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-089_dfm_sealed_cavity.stl",
+      "sourceSha256": "d542e9a74753ce4f2043791270133210b0d934adee8442d465fa186b49b52c9e",
+      "sourcePreserved": true,
+      "p01Mm": null,
+      "localState": "NOT_RUN",
+      "localReason": "MULTIPLE_SHELLS_UNSUPPORTED",
+      "localMinimumMm": null,
+      "reviewReasons": ["ANALYSIS_FAILED"]
+    },
+    {
+      "file": "SHP-090_dfm_sealed_cavity.stl",
+      "sourceSha256": "8fcb4bc3f84bcb317a256d0f4dc15131814c5a962a7283d96da235c61f79ad61",
+      "sourcePreserved": true,
+      "p01Mm": null,
+      "localState": "NOT_RUN",
+      "localReason": "MULTIPLE_SHELLS_UNSUPPORTED",
+      "localMinimumMm": null,
+      "reviewReasons": ["ANALYSIS_FAILED"]
+    },
+    {
+      "file": "SHP-091_dfm_sealed_cavity.stl",
+      "sourceSha256": "36f8e1e05c3e46342641a58676814531a3a4297669f9b53421ecccc080bd844a",
+      "sourcePreserved": true,
+      "p01Mm": null,
+      "localState": "NOT_RUN",
+      "localReason": "MULTIPLE_SHELLS_UNSUPPORTED",
+      "localMinimumMm": null,
+      "reviewReasons": ["ANALYSIS_FAILED"]
+    },
+    {
+      "file": "SHP-092_dfm_sealed_cavity.stl",
+      "sourceSha256": "185c33582e62c0585fc99788cfe56d4ccdf1045fd9b5f6c0ce1b8880d303aa67",
+      "sourcePreserved": true,
+      "p01Mm": null,
+      "localState": "NOT_RUN",
+      "localReason": "MULTIPLE_SHELLS_UNSUPPORTED",
+      "localMinimumMm": null,
+      "reviewReasons": ["ANALYSIS_FAILED"]
+    },
+    {
+      "file": "SHP-093_dfm_overhang.stl",
+      "sourceSha256": "dcd8b9f5611b786b152c5980183e10b871ae9a7f8c712e8a1d6e01378e1cd20f",
+      "sourcePreserved": true,
+      "p01Mm": 4.0,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 4.0,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-094_dfm_overhang.stl",
+      "sourceSha256": "f40948f4ea95dc118b64cede74e4da32a2f8ad339538d0d4095bec4c4693bd4d",
+      "sourcePreserved": true,
+      "p01Mm": 4.0,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 4.0,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-095_dfm_overhang.stl",
+      "sourceSha256": "5c4303c2a0e05bfc9d2329e6a2e9ee367eda95d501338e4e4c2d49d8a58dbeee",
+      "sourcePreserved": true,
+      "p01Mm": 4.0,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 4.0,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-096_dfm_overhang.stl",
+      "sourceSha256": "2bc216b9c0bcf8bdb43c1fcbd4e0496b089662c4faeed4538c83f9116219b7d7",
+      "sourcePreserved": true,
+      "p01Mm": 4.0,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 4.0,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-097_dfm_broken_mesh.stl",
+      "sourceSha256": "af8b426c5e3d56ea997986ae24b8c25f4f92b280642b7cb68f6664118f2adcaa",
+      "sourcePreserved": true,
+      "p01Mm": 20.0,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 20.0,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-098_dfm_broken_mesh.stl",
+      "sourceSha256": "67c75397d687f592aa7787c08966a51eccb8b7286ec9ef3e6041097cd997addb",
+      "sourcePreserved": true,
+      "p01Mm": 10.0,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 10.0,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-099_dfm_broken_mesh.stl",
+      "sourceSha256": "2dcf3744acf57fcdad7b173b61c7a4adf034ba13bab1bddeb7d167258a962f53",
+      "sourcePreserved": true,
+      "p01Mm": 30.0,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 30.0,
+      "reviewReasons": []
+    },
+    {
+      "file": "SHP-100_dfm_broken_mesh.stl",
+      "sourceSha256": "6b34b0cc4103c9bc6d3e19c94915ea30345b7f11cd5edd9de26d498d9e9bfdee",
+      "sourcePreserved": true,
+      "p01Mm": 15.0,
+      "localState": "PROBED",
+      "localReason": null,
+      "localMinimumMm": 15.0,
+      "reviewReasons": []
+    }
+  ],
+  "benchmarks": {
+    "torus20000Faces": {
+      "planned": 1,
+      "executed": 1,
+      "passed": 1,
+      "results": [
+        {
+          "scope": "Actual inspection + P01 + local calls, no BE child/PubSub/DB",
+          "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.36",
+          "analyzerVersion": "wall-0.4.3",
+          "settings": {
+            "sample_count": 4096,
+            "seed": 0,
+            "max_numeric_error_mm": 0.001,
+            "local_max_faces": 1000000,
+            "local_timeout_seconds": 120.0,
+            "local_normal_dot_max": -0.5,
+            "local_batch_faces": 2048,
+            "report_resolution_mm": 0.001
+          },
+          "fixture": "torus",
+          "triangleCount": 20000,
+          "geometrySha256": "d92328693935093a9bce63c369e1ba05806df22095fa6b9bb258e046191c2886",
+          "diagnosticsComplete": true,
+          "diagnosisSeconds": 2.8193432629999506,
+          "p01Seconds": 0.03729721400009112,
+          "localSeconds": 0.8178110630000219,
+          "totalSeconds": 3.6744515400000637,
+          "p01State": "MEASURED",
+          "p01Mm": 3.9960554018374297,
+          "local": {
+            "state": "PROBED",
+            "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+            "measuredTarget": "ORIGINAL",
+            "faceIdSpace": "SELECTED_NORMALIZED_MM_MESH",
+            "reasonCode": null,
+            "allFaceProbesCompleted": true,
+            "globalCoverageVerified": false,
+            "faceCount": 20000,
+            "probeCount": 140000,
+            "minimumObservedMm": 3.996055401837427,
+            "numericResolutionEstimateMm": 4.57763671875e-5,
+            "witness": {
+              "sourceFaceId": 698,
+              "hitFaceIds": [799],
+              "pointMm": [
+                7.856496472863999, 1.524288576583962, 0.11930198710569492
+              ],
+              "direction": [
+                0.975435680697792, 0.21803570699876537, -0.031395275045526215
+              ],
+              "hitPointMm": [
+                11.754391493861378, 2.3955713413298207, -0.006155271332151879
+              ],
+              "normalDotRange": [-1.0000000000000004, -1.0000000000000004]
+            },
+            "normalDotMax": -0.5,
+            "acceptedProbeCount": 140000,
+            "excludedProbeCount": 0,
+            "excludedRefinementMismatchCount": 0,
+            "rawMinimumObservedMm": 3.996055401837427,
+            "rawWitness": {
+              "sourceFaceId": 698,
+              "hitFaceIds": [799],
+              "pointMm": [
+                7.856496472863999, 1.524288576583962, 0.11930198710569492
+              ],
+              "direction": [
+                0.975435680697792, 0.21803570699876537, -0.031395275045526215
+              ],
+              "hitPointMm": [
+                11.754391493861378, 2.3955713413298207, -0.006155271332151879
+              ],
+              "normalDotRange": [-1.0000000000000004, -1.0000000000000004]
+            },
+            "excludedObservation": null
+          },
+          "partialResult": true,
+          "quoteReady": false
+        }
+      ],
+      "cgroup": {
+        "memory.peak": "244953088",
+        "memory.max": "5368709120",
+        "memory.swap.max": "0",
+        "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+        "cpu.max": "200000 100000"
+      },
+      "sourceHashes": {
+        "__init__.py": "57e260c0fa5a7e094e32b29d502f9fce5e178ea8c131b50ff5f6791421622c75",
+        "__main__.py": "18914491036a137288d1d9d9d2fbcc68cc31a05f1641dd79aa2212f5f1be0355",
+        "cavity_analysis.py": "3c00fc3ae1eaf680920d3d3e03e2094c0089ae9e59d99c8ebff119c64af92897",
+        "cavity_cli.py": "3ceb4cbda5cd075578cc0eca048287e48074f24ae51d2ac985f8b813eed429fb",
+        "cavity_containment.py": "e3fbe92322c400ebd267e3c77f75e2b2ee9746e57d59b05721f2f8af8ddac899",
+        "cavity_settings.py": "899567233acc01c4ea5f68b1804f5b8c098b83a9867b3c208fd19609da25a0ab",
+        "cavity_shells.py": "04e4d7e22ac840904e71f91297c702074e3c6a3891d92131656ced9108592d90",
+        "dataset_evaluation.py": "124d5616897cd37f9299d75be4370111dc7a62e150c662e23b7739a2d9479703",
+        "exact_intersections.py": "a2fd171265c317e7c38fc0aa15dee3c8ad15040fb05ff9615547c05f4dff0746",
+        "inspect_cli.py": "100fecc59012e839334341596d9cee075afe357b5094b332ad56a87f6941e1b8",
+        "inspection.py": "05631ca5af7201d252c903b722b351a2ec93a68d66a15a786da942adb624407a",
+        "inspection_settings.py": "861895609f8fb3a3178ded92d5c6ed8fa4a1bed68e2482cf43776bb466c4b630",
+        "local_wall.py": "4ecb5949acacf377c7a30a21e7701242186b7e4c632560c436afc5689b70d19b",
+        "measurement.py": "0bcf3c65b01a73b57a923188e9c6694cdacfb1fbe65dbc811018f6d007113673",
+        "mesh_diagnostics.py": "6f3998fa9a3e9d9a0d363a0f25564395d93b094920b1c6ee1cf98525107a968c",
+        "mesh_repair.py": "04c1bb9802a26f71c78dc26c6b6385bb643888f73e069e71797b017a46efe589",
+        "obj_polygons.py": "3c10e781188711c6a7cab205f11cc7858e369e3f3511a9b2f1d01de44d961f1b",
+        "orientations.py": "c5b55b4f6da8c37f93c5af3c8511e43b239933f1344e97a97d4d3b0debde0187",
+        "output_files.py": "bebb910fda10197220f66cc3675f4b4248edb779cacde2908638e43e8c2c64c8",
+        "shape_features.py": "a4c2e1780ab1992c8daaef2e0bbae0c926892b37cf47fd5861bedd4ea8e02a1a",
+        "shared_filters.py": "153f8021a8fd78dae77406fd6eca7d9690129bad80306aca40c747a6c2e0c7c3",
+        "shared_intersections.py": "2d26e0466a6d78b6e517572b555a74075ce7337e063b2f21b07cb20ccbd45b02",
+        "spatial_intersections.py": "77232071abf7f6661184f01c972391d4a71d4be049d4d07a63ba272bf84f5569",
+        "surface_samples.py": "515ce4fbddebbcb2a35fec892d72decf1a76042e13b1f264d902f7bdb01fc31c",
+        "wall_analysis.py": "a4eebd85f7a23af164be51bf79c70bb337b279ecaa3af56049ed3097fde30ee1",
+        "wall_cli.py": "3805f4c989ffbc69adcc82069e713811302f2b3bbc93b43be7888732ceeded8e",
+        "wall_contract.py": "13692ff2eda9aa89b1176c0608f1131604dc5cb84d3f9c97ef7090b25adcaa67",
+        "wall_hit_evidence.py": "83fd494a6cafb32e3560ea9e65d534cfa3900c2087edcaede0849dd976bb25ce",
+        "wall_rays.py": "3d65f34e50eac1dca471affb4607c3144f796a44db4ecd4b52f4d8319a6167dd",
+        "wall_resolution.py": "d591a5538f94d2e45978e1dbfdf99639cd1bd65e4b77e240116ffef9eaa4292a",
+        "wall_settings.py": "767f4e5c18f15108077c7d7a85393e88b1318a7652752ac3535f9e181db5e8a4",
+        "wall_thickness.py": "cb30ece74adfbf41aae5be8cfa45cdf7c5e8640f9b92e045c7166a33893d78d7"
+      },
+      "limits": "One repeated geometry, not worst-case, cloud or whole-service latency",
+      "endToEndPerformanceTarget": {
+        "seconds": 30,
+        "scope": "upload-to-quote for files up to 10MiB",
+        "status": "NOT_MEASURED",
+        "controlsExecution": false
+      }
+    },
+    "binaryStlNear10MiB": {
+      "completed": true,
+      "analyzerVersion": "wall-0.4.3",
+      "settings": {
+        "sample_count": 4096,
+        "seed": 0,
+        "max_numeric_error_mm": 0.001,
+        "local_max_faces": 1000000,
+        "local_timeout_seconds": 120.0,
+        "local_normal_dot_max": -0.5,
+        "local_batch_faces": 2048,
+        "report_resolution_mm": 0.001
+      },
+      "internalSettingsHash": "aae430ba0a5b3385b2d5f07706241f5946d26296bf3d103159a49b11218ca934",
+      "unitInterpretation": "MM_ASSUMED_FOR_STL_COORDINATES_NOT_INFERRED",
+      "sourceSha256": "88dbf68c0e160b0e293a81ac35277de1fba390036bd72b6729975deb9be6d08e",
+      "sourcePreserved": true,
+      "inputTriangleCount": 209664,
+      "triangleCount": 209664,
+      "bboxMm": {
+        "x": 24.0,
+        "y": 24.0,
+        "z": 3.9996395111083984
+      },
+      "diagnosticsComplete": true,
+      "repairStatus": "NOT_NEEDED",
+      "measuredTarget": "ORIGINAL",
+      "selectedDiagnostics": {
+        "isWatertight": true,
+        "isManifold": true,
+        "hasSelfIntersection": false,
+        "selfIntersectionCheck": {
+          "method": "aabb-shared-interval-exact-o3d019-v2",
+          "state": "MEASURED",
+          "reasonCode": null,
+          "triangleCount": 209664,
+          "triangleLimit": 2097150,
+          "nodePairsVisited": 153898,
+          "leafBlocksChecked": 36686,
+          "exactPairsChecked": 0,
+          "nativePositivePairsRejected": 0,
+          "intersectionPair": null,
+          "negativeSearchComplete": true,
+          "sharedVertexPairsExcluded": false,
+          "negativePredicateVerifiedExactly": false,
+          "inputSimplified": false,
+          "workingMemoryEstimateIsRssLimit": false,
+          "workingMemoryEstimateBytes": 101477376,
+          "sharedPairSearchComplete": true,
+          "sharedPairsVisited": 1257984,
+          "sharedPairsCertified": 1257984,
+          "sharedPairsExactChecked": 0,
+          "sharedDegeneratePairsExcluded": 0,
+          "sharedPairCandidatesTotal": 1572480,
+          "sharedPairElapsedSeconds": 1.6398555089999718,
+          "elapsedSeconds": 4.6986498379999375
+        },
+        "isEdgeManifold": true,
+        "isVertexManifold": true,
+        "isWindingConsistent": true,
+        "degenerateFaceCount": 0,
+        "duplicateFaceCount": 0,
+        "hasMultipleShells": false,
+        "signedVolumeMm3": 789.447590705639
+      },
+      "p01Mm": 3.9995413336246015,
+      "p01State": "MEASURED",
+      "p01Reason": null,
+      "exceedsOld20000FaceLimit": true,
+      "oldLimitReference": {
+        "state": "NOT_RUN",
+        "reasonCode": "LOCAL_WALL_FACE_LIMIT"
+      },
+      "local": {
+        "state": "PROBED",
+        "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+        "measuredTarget": "ORIGINAL",
+        "faceIdSpace": "SELECTED_NORMALIZED_MM_MESH",
+        "reasonCode": null,
+        "allFaceProbesCompleted": true,
+        "globalCoverageVerified": false,
+        "faceCount": 209664,
+        "probeCount": 1467648,
+        "minimumObservedMm": 3.9995406224249272,
+        "numericResolutionEstimateMm": 4.57763671875e-5,
+        "witness": {
+          "sourceFaceId": 38609,
+          "hitFaceIds": [38842],
+          "pointMm": [
+            3.1699729561805725, 7.345151662826538, 0.0026847992092373313
+          ],
+          "direction": [
+            0.40199878990795807, 0.9155418538692687, -0.013419639568937481
+          ],
+          "hitPointMm": [
+            4.777783446583115, 11.006898498906905, -0.05098759438502906
+          ],
+          "normalDotRange": [-0.999999999994142, -0.999999999994142]
+        },
+        "normalDotMax": -0.5,
+        "acceptedProbeCount": 1467648,
+        "excludedProbeCount": 0,
+        "excludedRefinementMismatchCount": 0,
+        "rawMinimumObservedMm": 3.9995406224249272,
+        "rawWitness": {
+          "sourceFaceId": 38609,
+          "hitFaceIds": [38842],
+          "pointMm": [
+            3.1699729561805725, 7.345151662826538, 0.0026847992092373313
+          ],
+          "direction": [
+            0.40199878990795807, 0.9155418538692687, -0.013419639568937481
+          ],
+          "hitPointMm": [
+            4.777783446583115, 11.006898498906905, -0.05098759438502906
+          ],
+          "normalDotRange": [-0.999999999994142, -0.999999999994142]
+        },
+        "excludedObservation": null
+      },
+      "wallContractFragment": {
+        "wall_local_min_mm": 3.9995406224249272,
+        "wallLocalMinMm": {
+          "state": "PROBED",
+          "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+          "reasonCode": null,
+          "witness": {
+            "sourceFaceId": 38609,
+            "hitFaceIds": [38842],
+            "pointMm": [
+              3.1699729561805725, 7.345151662826538, 0.0026847992092373313
+            ],
+            "direction": [
+              0.40199878990795807, 0.9155418538692687, -0.013419639568937481
+            ],
+            "hitPointMm": [
+              4.777783446583115, 11.006898498906905, -0.05098759438502906
+            ]
+          },
+          "excludedObservation": null
+        }
+      },
+      "materialReviewReferences": {
+        "STD_GREY": {
+          "p01OnlyVerdict": "PASS",
+          "proposedWallVerdict": "PASS",
+          "combinedObservedMm": 3.9995406224249272,
+          "failBelowMm": 0.4,
+          "materialWarnBelowMm": 0.6,
+          "newFail": false,
+          "newWarn": false,
+          "conflictsWithOverallPassLabel": false,
+          "thinWallReferenceMatched": null,
+          "meaning": "10/30 BE reply wall-only reference; not BE/DB execution or whole DFM",
+          "candidateWallVerdict": "PASS",
+          "unfilteredWallVerdict": "PASS",
+          "requiresReview": false,
+          "reviewReason": null,
+          "analysisIncomplete": false,
+          "reviewReasons": [],
+          "quoteStateReference": "NORMAL_FLOW",
+          "workerOutcomeReference": "SUCCEEDED_WITH_MEASUREMENT_STATUS",
+          "automaticRetryReference": false
+        },
+        "STD_WHITE": {
+          "p01OnlyVerdict": "PASS",
+          "proposedWallVerdict": "PASS",
+          "combinedObservedMm": 3.9995406224249272,
+          "failBelowMm": 0.4,
+          "materialWarnBelowMm": 0.6,
+          "newFail": false,
+          "newWarn": false,
+          "conflictsWithOverallPassLabel": false,
+          "thinWallReferenceMatched": null,
+          "meaning": "10/30 BE reply wall-only reference; not BE/DB execution or whole DFM",
+          "candidateWallVerdict": "PASS",
+          "unfilteredWallVerdict": "PASS",
+          "requiresReview": false,
+          "reviewReason": null,
+          "analysisIncomplete": false,
+          "reviewReasons": [],
+          "quoteStateReference": "NORMAL_FLOW",
+          "workerOutcomeReference": "SUCCEEDED_WITH_MEASUREMENT_STATUS",
+          "automaticRetryReference": false
+        },
+        "CLEAR": {
+          "p01OnlyVerdict": "PASS",
+          "proposedWallVerdict": "PASS",
+          "combinedObservedMm": 3.9995406224249272,
+          "failBelowMm": 0.4,
+          "materialWarnBelowMm": 0.6,
+          "newFail": false,
+          "newWarn": false,
+          "conflictsWithOverallPassLabel": false,
+          "thinWallReferenceMatched": null,
+          "meaning": "10/30 BE reply wall-only reference; not BE/DB execution or whole DFM",
+          "candidateWallVerdict": "PASS",
+          "unfilteredWallVerdict": "PASS",
+          "requiresReview": false,
+          "reviewReason": null,
+          "analysisIncomplete": false,
+          "reviewReasons": [],
+          "quoteStateReference": "NORMAL_FLOW",
+          "workerOutcomeReference": "SUCCEEDED_WITH_MEASUREMENT_STATUS",
+          "automaticRetryReference": false
+        },
+        "TOUGH_2000": {
+          "p01OnlyVerdict": "PASS",
+          "proposedWallVerdict": "PASS",
+          "combinedObservedMm": 3.9995406224249272,
+          "failBelowMm": 0.4,
+          "materialWarnBelowMm": 0.8,
+          "newFail": false,
+          "newWarn": false,
+          "conflictsWithOverallPassLabel": false,
+          "thinWallReferenceMatched": null,
+          "meaning": "10/30 BE reply wall-only reference; not BE/DB execution or whole DFM",
+          "candidateWallVerdict": "PASS",
+          "unfilteredWallVerdict": "PASS",
+          "requiresReview": false,
+          "reviewReason": null,
+          "analysisIncomplete": false,
+          "reviewReasons": [],
+          "quoteStateReference": "NORMAL_FLOW",
+          "workerOutcomeReference": "SUCCEEDED_WITH_MEASUREMENT_STATUS",
+          "automaticRetryReference": false
+        },
+        "DURABLE": {
+          "p01OnlyVerdict": "PASS",
+          "proposedWallVerdict": "PASS",
+          "combinedObservedMm": 3.9995406224249272,
+          "failBelowMm": 0.4,
+          "materialWarnBelowMm": 0.8,
+          "newFail": false,
+          "newWarn": false,
+          "conflictsWithOverallPassLabel": false,
+          "thinWallReferenceMatched": null,
+          "meaning": "10/30 BE reply wall-only reference; not BE/DB execution or whole DFM",
+          "candidateWallVerdict": "PASS",
+          "unfilteredWallVerdict": "PASS",
+          "requiresReview": false,
+          "reviewReason": null,
+          "analysisIncomplete": false,
+          "reviewReasons": [],
+          "quoteStateReference": "NORMAL_FLOW",
+          "workerOutcomeReference": "SUCCEEDED_WITH_MEASUREMENT_STATUS",
+          "automaticRetryReference": false
+        },
+        "FLEXIBLE_80A": {
+          "p01OnlyVerdict": "PASS",
+          "proposedWallVerdict": "PASS",
+          "combinedObservedMm": 3.9995406224249272,
+          "failBelowMm": 0.4,
+          "materialWarnBelowMm": 1.0,
+          "newFail": false,
+          "newWarn": false,
+          "conflictsWithOverallPassLabel": false,
+          "thinWallReferenceMatched": null,
+          "meaning": "10/30 BE reply wall-only reference; not BE/DB execution or whole DFM",
+          "candidateWallVerdict": "PASS",
+          "unfilteredWallVerdict": "PASS",
+          "requiresReview": false,
+          "reviewReason": null,
+          "analysisIncomplete": false,
+          "reviewReasons": [],
+          "quoteStateReference": "NORMAL_FLOW",
+          "workerOutcomeReference": "SUCCEEDED_WITH_MEASUREMENT_STATUS",
+          "automaticRetryReference": false
+        },
+        "HIGH_TEMP": {
+          "p01OnlyVerdict": "PASS",
+          "proposedWallVerdict": "PASS",
+          "combinedObservedMm": 3.9995406224249272,
+          "failBelowMm": 0.4,
+          "materialWarnBelowMm": 0.8,
+          "newFail": false,
+          "newWarn": false,
+          "conflictsWithOverallPassLabel": false,
+          "thinWallReferenceMatched": null,
+          "meaning": "10/30 BE reply wall-only reference; not BE/DB execution or whole DFM",
+          "candidateWallVerdict": "PASS",
+          "unfilteredWallVerdict": "PASS",
+          "requiresReview": false,
+          "reviewReason": null,
+          "analysisIncomplete": false,
+          "reviewReasons": [],
+          "quoteStateReference": "NORMAL_FLOW",
+          "workerOutcomeReference": "SUCCEEDED_WITH_MEASUREMENT_STATUS",
+          "automaticRetryReference": false
+        }
+      },
+      "seconds": {
+        "load": 0.11158939000006285,
+        "diagnostics": 11.61182434699981,
+        "p01": 0.22689781000008225,
+        "local": 16.115567098999918,
+        "total": 28.065878645999874
+      },
+      "cgroup": {
+        "memory.peak": "547549184",
+        "memory.max": "5368709120",
+        "memory.swap.max": "0",
+        "cpu.max": "200000 100000",
+        "memory.events": {
+          "low": "0",
+          "high": "0",
+          "max": "0",
+          "oom": "0",
+          "oom_kill": "0",
+          "oom_group_kill": "0"
+        }
+      },
+      "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.36",
+      "productionIntegrationTested": false,
+      "wallGroundTruthAvailable": false,
+      "fileBytes": 10483284,
+      "performanceTarget": {
+        "seconds": 30,
+        "scope": "upload-to-quote",
+        "status": "NOT_MEASURED",
+        "controlsExecution": false
+      },
+      "sourceHashes": {
+        "cavity_analysis.py": "3c00fc3ae1eaf680920d3d3e03e2094c0089ae9e59d99c8ebff119c64af92897",
+        "cavity_cli.py": "3ceb4cbda5cd075578cc0eca048287e48074f24ae51d2ac985f8b813eed429fb",
+        "cavity_containment.py": "e3fbe92322c400ebd267e3c77f75e2b2ee9746e57d59b05721f2f8af8ddac899",
+        "cavity_settings.py": "899567233acc01c4ea5f68b1804f5b8c098b83a9867b3c208fd19609da25a0ab",
+        "cavity_shells.py": "04e4d7e22ac840904e71f91297c702074e3c6a3891d92131656ced9108592d90",
+        "dataset_evaluation.py": "124d5616897cd37f9299d75be4370111dc7a62e150c662e23b7739a2d9479703",
+        "exact_intersections.py": "a2fd171265c317e7c38fc0aa15dee3c8ad15040fb05ff9615547c05f4dff0746",
+        "inspection.py": "05631ca5af7201d252c903b722b351a2ec93a68d66a15a786da942adb624407a",
+        "inspection_settings.py": "861895609f8fb3a3178ded92d5c6ed8fa4a1bed68e2482cf43776bb466c4b630",
+        "inspect_cli.py": "100fecc59012e839334341596d9cee075afe357b5094b332ad56a87f6941e1b8",
+        "local_wall.py": "4ecb5949acacf377c7a30a21e7701242186b7e4c632560c436afc5689b70d19b",
+        "measurement.py": "0bcf3c65b01a73b57a923188e9c6694cdacfb1fbe65dbc811018f6d007113673",
+        "mesh_diagnostics.py": "6f3998fa9a3e9d9a0d363a0f25564395d93b094920b1c6ee1cf98525107a968c",
+        "mesh_repair.py": "04c1bb9802a26f71c78dc26c6b6385bb643888f73e069e71797b017a46efe589",
+        "obj_polygons.py": "3c10e781188711c6a7cab205f11cc7858e369e3f3511a9b2f1d01de44d961f1b",
+        "orientations.py": "c5b55b4f6da8c37f93c5af3c8511e43b239933f1344e97a97d4d3b0debde0187",
+        "output_files.py": "bebb910fda10197220f66cc3675f4b4248edb779cacde2908638e43e8c2c64c8",
+        "shape_features.py": "a4c2e1780ab1992c8daaef2e0bbae0c926892b37cf47fd5861bedd4ea8e02a1a",
+        "shared_filters.py": "153f8021a8fd78dae77406fd6eca7d9690129bad80306aca40c747a6c2e0c7c3",
+        "shared_intersections.py": "2d26e0466a6d78b6e517572b555a74075ce7337e063b2f21b07cb20ccbd45b02",
+        "spatial_intersections.py": "77232071abf7f6661184f01c972391d4a71d4be049d4d07a63ba272bf84f5569",
+        "surface_samples.py": "515ce4fbddebbcb2a35fec892d72decf1a76042e13b1f264d902f7bdb01fc31c",
+        "wall_analysis.py": "a4eebd85f7a23af164be51bf79c70bb337b279ecaa3af56049ed3097fde30ee1",
+        "wall_cli.py": "3805f4c989ffbc69adcc82069e713811302f2b3bbc93b43be7888732ceeded8e",
+        "wall_contract.py": "13692ff2eda9aa89b1176c0608f1131604dc5cb84d3f9c97ef7090b25adcaa67",
+        "wall_hit_evidence.py": "83fd494a6cafb32e3560ea9e65d534cfa3900c2087edcaede0849dd976bb25ce",
+        "wall_rays.py": "3d65f34e50eac1dca471affb4607c3144f796a44db4ecd4b52f4d8319a6167dd",
+        "wall_resolution.py": "d591a5538f94d2e45978e1dbfdf99639cd1bd65e4b77e240116ffef9eaa4292a",
+        "wall_settings.py": "767f4e5c18f15108077c7d7a85393e88b1318a7652752ac3535f9e181db5e8a4",
+        "wall_thickness.py": "cb30ece74adfbf41aae5be8cfa45cdf7c5e8640f9b92e045c7166a33893d78d7",
+        "__init__.py": "57e260c0fa5a7e094e32b29d502f9fce5e178ea8c131b50ff5f6791421622c75",
+        "__main__.py": "18914491036a137288d1d9d9d2fbcc68cc31a05f1641dd79aa2212f5f1be0355"
+      }
+    }
+  },
+  "limitations": [
+    "Only wall-related stages measured; upload-to-quote target is NOT_MEASURED",
+    "One trial per benchmark, no p95 or operational concurrency conclusion",
+    "Local timeout is cooperative resource protection, not a native-call hard deadline",
+    "110 feature and 216 cavity changes pending independent review, absent from this base",
+    "112 end-to-end DB/PubSub and remaining-attempt deadline integration pending",
+    "Sonar MCP before and after server HTTP 502; current Quality Gate unverified"
+  ],
+  "mrPreparationBaseRevision": "088f18c",
+  "mrPreparationSourceHashesMatchRegression": true
+}

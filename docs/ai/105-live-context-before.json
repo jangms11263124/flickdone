@@ -1,0 +1,77 @@
+{
+  "implementation": "105 NestJS core",
+  "maxModelCallsIncludingRetries": 6,
+  "planned": 3,
+  "executed": 3,
+  "passed": 2,
+  "complete": true,
+  "cases": [
+    {
+      "id": "current-options",
+      "text": "직접 수정한 옵션 그대로 진행해 주세요.",
+      "expected": {
+        "materialCode": "STD_GREY",
+        "quantity": 7,
+        "finishCodes": ["SANDING"]
+      },
+      "fields": null,
+      "pass": false,
+      "attempts": [
+        {
+          "attemptNo": 1,
+          "schemaValid": false,
+          "error": "STALE_MATERIAL_OVERRIDE,STALE_QUANTITY_OVERRIDE",
+          "latencyMs": 4287
+        },
+        {
+          "attemptNo": 2,
+          "schemaValid": false,
+          "error": "STALE_MATERIAL_OVERRIDE,STALE_QUANTITY_OVERRIDE",
+          "latencyMs": 4106
+        }
+      ]
+    },
+    {
+      "id": "basic-clear",
+      "text": "투명 레진 2개",
+      "expected": {
+        "materialCode": "CLEAR",
+        "quantity": 2
+      },
+      "fields": {
+        "materialCode": "CLEAR",
+        "quantity": 2
+      },
+      "pass": true,
+      "attempts": [
+        {
+          "attemptNo": 1,
+          "schemaValid": true,
+          "error": null,
+          "latencyMs": 4079
+        }
+      ]
+    },
+    {
+      "id": "basic-grey",
+      "text": "회색 재질 3개",
+      "expected": {
+        "materialCode": "STD_GREY",
+        "quantity": 3
+      },
+      "fields": {
+        "materialCode": "STD_GREY",
+        "quantity": 3
+      },
+      "pass": true,
+      "attempts": [
+        {
+          "attemptNo": 1,
+          "schemaValid": true,
+          "error": null,
+          "latencyMs": 4188
+        }
+      ]
+    }
+  ]
+}

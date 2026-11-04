@@ -1,0 +1,3 @@
+-r ../mesh_measurement/requirements-inspection.txt
+scikit-image==0.26.0
+manifold3d==3.5.4

@@ -1,0 +1,3 @@
+psycopg[binary]==3.2.12
+boto3==1.40.61
+httpx==0.28.1

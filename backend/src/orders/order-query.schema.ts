@@ -1,0 +1,210 @@
+import { z } from 'zod';
+import { normalizeEmail } from '../auth/auth-crypto';
+import {
+  actorType,
+  dfmRuleCode,
+  eventSource,
+  notAppliedReason,
+  orderStatus,
+  orientation,
+  paymentStatus,
+  remakeFault,
+} from '../db/schema';
+
+const pageInteger = z
+  .string()
+  .regex(/^[1-9]\d{0,15}$/)
+  .transform(Number)
+  .pipe(z.int().positive());
+export const paging = {
+  page: pageInteger.default(1),
+  size: pageInteger.pipe(z.int().max(100)).default(20),
+};
+const calendarDate = z.iso
+  .date()
+  .refine((value) => !value.startsWith('0000'), '연도는 1 이상');
+
+export const orderListQuerySchema = z
+  .object({
+    ...paging,
+    status: z
+      .union([z.enum(orderStatus.enumValues), z.literal('ALL')])
+      .optional(),
+    paymentStatus: z.enum(paymentStatus.enumValues).optional(),
+    from: calendarDate.optional(),
+    to: calendarDate.optional(),
+    q: z.string().trim().max(128).optional(),
+    email: z
+      .string()
+      .transform(normalizeEmail)
+      .pipe(
+        z
+          .string()
+          .min(1)
+          .max(255)
+          .regex(/^\S+$/, '검색어에 공백을 포함할 수 없습니다'),
+      )
+      .optional(),
+    due: z.enum(['UPCOMING', 'OVERDUE', 'UNSPECIFIED', 'ALL']).optional(),
+  })
+  .superRefine((value, context) => {
+    if (!Number.isSafeInteger((value.page - 1) * value.size))
+      context.addIssue({
+        code: 'custom',
+        path: ['page'],
+        message: '페이지 범위가 너무 큽니다',
+      });
+    if (value.from && value.to && value.from > value.to)
+      context.addIssue({
+        code: 'custom',
+        path: ['to'],
+        message: '종료일은 시작일 이상이어야 합니다',
+      });
+  });
+
+export const orderEventQuerySchema = z
+  .object(paging)
+  .refine((value) => Number.isSafeInteger((value.page - 1) * value.size), {
+    path: ['page'],
+    message: '페이지 범위가 너무 큽니다',
+  });
+
+const money = z.int().nonnegative();
+const timestamp = z.iso.datetime();
+const productionSummary = {
+  orderNo: z.string(),
+  status: z.enum(orderStatus.enumValues),
+  remakeCount: z.int().nonnegative(),
+  requestedDueDate: z.iso.date().nullable(),
+  itemsCount: z.int().nonnegative(),
+  createdAt: timestamp,
+};
+const memberSummary = {
+  ...productionSummary,
+  paymentStatus: z.enum(paymentStatus.enumValues),
+  chargeAmount: money,
+  currency: z.string(),
+};
+export const pageResponse = {
+  page: z.int().positive(),
+  size: z.int().min(1).max(100),
+  total: z.int().nonnegative(),
+};
+export const orderListResponseSchema = z.union([
+  z.strictObject({
+    items: z.array(z.strictObject(memberSummary)),
+    ...pageResponse,
+  }),
+  z.strictObject({
+    items: z.array(z.strictObject(productionSummary)),
+    ...pageResponse,
+  }),
+]);
+
+const productionItem = {
+  itemNo: z.string(),
+  materialCode: z.string(),
+  quantity: z.int().positive(),
+  layerHeightMm: z.number().positive(),
+  finishCodes: z.array(z.string()),
+  orientation: z.enum(orientation.enumValues),
+  requestedDueDate: z.iso.date().nullable(),
+  remakeCount: z.int().nonnegative(),
+  acknowledgedWarnRules: z.array(z.enum(dfmRuleCode.enumValues)),
+  externalRef: z.string().nullable(),
+};
+const productionDetail = {
+  ...productionSummary,
+  statusOccurredAt: timestamp,
+  productionStartedAt: timestamp.nullable(),
+  printingStartedAt: timestamp.nullable(),
+  updatedAt: timestamp,
+  unit: z.literal('MM'),
+};
+export const orderDetailResponseSchema = z.union([
+  z.strictObject({
+    ...productionDetail,
+    ...memberSummary,
+    quote: z.strictObject({
+      quoteNo: z.string(),
+      revisionNo: z.int().positive(),
+    }),
+    itemsTotal: money,
+    total: money,
+    vat: money,
+    vatRate: z.number().nonnegative(),
+    leadTimeBusinessDays: z.int().nonnegative().nullable(),
+    reviewFlags: z.array(z.string()),
+    dfmWarnAcknowledgedAt: timestamp.nullable(),
+    remakeCharge: z.strictObject({
+      totalKrw: money,
+      vatKrw: money,
+      paidKrw: money,
+      pending: z.boolean(),
+      dueDate: z.iso.date().nullable(),
+    }),
+    customer: z
+      .strictObject({
+        publicId: z.string(),
+        name: z.string().nullable(),
+        email: z.string(),
+        phone: z.string().nullable(),
+      })
+      .optional(),
+    items: z.array(
+      z.strictObject({
+        ...productionItem,
+        fileName: z.string().nullable(),
+        unitPrice: money,
+        quantityDiscountRate: z.number().nonnegative(),
+        lineFixedCost: money,
+        lineTotal: money,
+        currency: z.string(),
+      }),
+    ),
+  }),
+  z.strictObject({
+    ...productionDetail,
+    items: z.array(z.strictObject(productionItem)),
+  }),
+]);
+
+const productionEvent = {
+  seq: z.int().positive(),
+  fromStatus: z.enum(orderStatus.enumValues).nullable(),
+  toStatus: z.enum(orderStatus.enumValues),
+  applied: z.boolean(),
+  notAppliedReason: z.enum(notAppliedReason.enumValues).nullable(),
+  isRollback: z.boolean(),
+  rollbackItemNos: z.array(z.string()).nullable(),
+  reason: z.string().nullable(),
+  source: z.enum(eventSource.enumValues),
+  occurredAt: timestamp,
+  recordedAt: timestamp,
+};
+export const orderEventsResponseSchema = z.union([
+  z.strictObject({
+    items: z.array(
+      z.strictObject({
+        ...productionEvent,
+        actorType: z.enum(actorType.enumValues),
+        fault: z.enum(remakeFault.enumValues).nullable(),
+        remakeChargeKrw: money.nullable(),
+        remakeDueDate: z.iso.date().nullable(),
+      }),
+    ),
+    ...pageResponse,
+  }),
+  z.strictObject({
+    items: z.array(z.strictObject(productionEvent)),
+    ...pageResponse,
+  }),
+]);
+
+export const productionFileResponseSchema = z.strictObject({
+  url: z.url(),
+  expiresAt: z.iso.datetime(),
+  unit: z.literal('MM'),
+});
+
+export type OrderListQuery = z.infer<typeof orderListQuerySchema>;

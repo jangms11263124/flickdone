@@ -1,0 +1,95 @@
+# Jira 101: 주문 → 검토 → 수동 결제 확인 → 제작 대기 → 결제 내역 조회
+# 실제 API의 수동 호출 예시다. 토큰·견적·주문 번호는 로컬 테스트 값으로 교체한다.
+# 견적 생성/확정 API와 화면은 별도 작업이다. 본인 소유의 QUOTED·미만료 최신 견적이 필요하다.
+# 직원 역할은 OPERATOR 또는 ADMIN이다. 고객 토큰으로 직원 동작을 요청하면 403이다.
+# 실제 입금을 확인한 후에만 결제 확인을 실행한다. PG 결제 요청이 아니다.
+
+@baseUrl = http://localhost:3000/api/v1
+@customerToken = REPLACE_WITH_CUSTOMER_ACCESS_TOKEN
+@staffToken = REPLACE_WITH_STAFF_ACCESS_TOKEN
+@quoteNo = REPLACE_WITH_CONFIRMED_QUOTE_NO
+@revisionNo = 1
+@orderNo = REPLACE_WITH_CREATED_ORDER_NO
+# 주문 생성 응답의 chargeAmount(부가세 포함)를 그대로 입력한다. 아래 금액은 예시다.
+@chargeAmount = 29700
+# 각 동작에 별개의 새 UUID를 넣는다. 같은 동작 재시도에는 최초 키와 본문을 유지한다.
+# 같은 사용자에게 이미 사용한 키를 다른 동작/본문에 쓰면 409 IDEMPOTENCY_KEY_REUSED다.
+@createKey = REPLACE_WITH_CREATE_UUID
+@reviewKey = REPLACE_WITH_REVIEW_UUID
+@paymentKey = REPLACE_WITH_PAYMENT_UUID
+@queueKey = REPLACE_WITH_QUEUE_UUID
+
+### 1. 고객 주문 생성: 201, RECEIVED / UNPAID
+# 응답 orderNo와 chargeAmount를 위 변수에 복사한다.
+# acknowledgeDfmWarnings=true는 고객이 경고를 확인·동의했을 때만 보낸다.
+POST {{baseUrl}}/orders
+Authorization: Bearer {{customerToken}}
+Idempotency-Key: {{createKey}}
+Content-Type: application/json
+
+{
+  "quoteNo": "{{quoteNo}}",
+  "revisionNo": {{revisionNo}},
+  "acknowledgeDfmWarnings": false
+}
+
+### 2. 직원 검토 시작: 201, REVIEWING
+POST {{baseUrl}}/orders/{{orderNo}}/status-events
+Authorization: Bearer {{staffToken}}
+Idempotency-Key: {{reviewKey}}
+Content-Type: application/json
+
+{
+  "toStatus": "REVIEWING"
+}
+
+### 3. 직원 수동 입금 확인: 201, REVIEWING / PAID (제작 대기로 자동 이동하지 않음)
+# paidAt을 실제 입금 시각(UTC Z)에 맞춰 교체한다. 예시는 테스트 시각이다.
+# 실패 응답은 공통 error.code로 확인한다. 금액 불일치는 400 PAYMENT_AMOUNT_MISMATCH다.
+POST {{baseUrl}}/orders/{{orderNo}}/payments/confirm
+Authorization: Bearer {{staffToken}}
+Idempotency-Key: {{paymentKey}}
+Content-Type: application/json
+
+{
+  "amountKrw": {{chargeAmount}},
+  "method": "BANK_TRANSFER",
+  "paidAt": "2026-10-20T01:00:00Z",
+  "purpose": "ORDER",
+  "memo": "로컬 연동 테스트"
+}
+
+### 4. 직원 제작 대기 이동: 201, QUEUED / PAID
+# 미결제면 409 PAYMENT_REQUIRED, 검토를 생략하면 409 INVALID_STATUS_TRANSITION이다.
+# 결제 성공 후 이 요청만 실패했다면 결제 확인을 새로 하지 않고 이 동작만 재시도한다.
+POST {{baseUrl}}/orders/{{orderNo}}/status-events
+Authorization: Bearer {{staffToken}}
+Idempotency-Key: {{queueKey}}
+Content-Type: application/json
+
+{
+  "toStatus": "QUEUED"
+}
+
+### 5. 고객 결제 내역 조회: 200, total=1 / 직원 메모는 고객에게 미노출
+GET {{baseUrl}}/orders/{{orderNo}}/payments?page=1&size=20
+Authorization: Bearer {{customerToken}}
+
+### 6. 직원 결제 내역 조회: 200, 메모 포함
+GET {{baseUrl}}/orders/{{orderNo}}/payments?page=1&size=20
+Authorization: Bearer {{staffToken}}
+
+### 7. 쓰기 후 최신 주문 상태 재조회: QUEUED / PAID
+GET {{baseUrl}}/orders/{{orderNo}}
+Authorization: Bearer {{customerToken}}
+
+### 8. 주문 상태 이력 조회: 접수 → 검토 → 제작 대기
+GET {{baseUrl}}/orders/{{orderNo}}/status-events?page=1&size=20
+Authorization: Bearer {{customerToken}}
+
+# 성공한 POST를 같은 키·본문으로 다시 보내면 최초 상태 코드/본문과
+# Idempotent-Replayed: true가 반환되며 주문·결제·이력이 추가되지 않는다.
+# 최초 응답은 당시의 결과다. 과거 응답을 재생받아 현재 주문 상태로 덮어쓰지 않는다.
+# 목록·상세·상태 이력의 추가 조회 예시는 order-query.http를 참고한다. 화면 연동은 별도다.
+# 새 키로 같은 상태를 보고하면 200 + applied=false + DUPLICATE 이력이 남는다.
+# 새 키로 같은 견적을 재주문하거나 같은 입금을 재확인하면 409다.

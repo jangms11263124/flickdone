@@ -1,0 +1,205 @@
+import { create } from 'zustand';
+import {
+  isApiError,
+  onSessionExpired,
+  refreshAccessToken,
+  resetGuestSession,
+  setAccessToken,
+} from '@/lib/api';
+import { claimGuestQuote, fetchMe, requestLogout } from '../api/auth-api';
+import type { SessionStatus, SessionUser } from '../types/session';
+
+type SessionState = { status: SessionStatus; user: SessionUser | null };
+
+/** 로그인 상태. 고객 헤더·백오피스·로그인 필요 화면이 같이 본다 */
+export const useSessionStore = create<SessionState>(() => ({
+  status: 'loading',
+  user: null,
+}));
+
+function endLocalSession(): void {
+  setAccessToken(null);
+  // 다음에 이 탭에서 로그인하는 사람에게 앞 사람의 비회원 견적을 옮기지 않게
+  setPendingClaim(null);
+  setFailedClaim(null);
+  useSessionStore.setState({ status: 'guest', user: null });
+}
+
+// 가져오기 견적 번호는 이 탭에만 둔다(새로고침해도 남고 탭을 닫으면 사라짐).
+// 저장소를 못 쓰면(사생활 보호 모드 등) 없는 것으로 보고, 새로고침 뒤 다시 가져오기만 빠진다
+// - 남은 것: 로그인 직후 가져오기가 연결 · 서버 오류로 끝나 새로고침 뒤 다시 가져올 견적
+// - 포기한 것: 복원에서 몇 번 실패해 포기한 견적. 그 견적 화면이 "다시 가져오기"를 보인다
+const PENDING_CLAIM_KEY = 'flickdone:pending-claim';
+const FAILED_CLAIM_KEY = 'flickdone:failed-claim';
+
+function readTab(key: string): string | null {
+  try {
+    return globalThis.sessionStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeTab(key: string, quoteNo: string | null): void {
+  try {
+    if (quoteNo) globalThis.sessionStorage.setItem(key, quoteNo);
+    else globalThis.sessionStorage.removeItem(key);
+  } catch {
+    // 위 설명대로 없는 것으로 본다
+  }
+}
+
+const pendingClaim = () => readTab(PENDING_CLAIM_KEY);
+const setPendingClaim = (quoteNo: string | null) =>
+  writeTab(PENDING_CLAIM_KEY, quoteNo);
+const setFailedClaim = (quoteNo: string | null) =>
+  writeTab(FAILED_CLAIM_KEY, quoteNo);
+
+/** 가져올 것이 없는 응답(404 남의 견적 · 409 세션 없음 · 403 운영자 계정 등 4xx) */
+function nothingToClaim(error: unknown): boolean {
+  return isApiError(error) && error.status >= 400 && error.status < 500;
+}
+
+// 쓰는 도중 refresh가 401로 거절되면(다른 기기 로그아웃·토큰 폐기) 비회원으로
+onSessionExpired(endLocalSession);
+
+// 한 탭에서 로그아웃하면 다른 탭도 메모리의 accessToken을 바로 지운다 (그대로 두면 최대 15분 더 요청 가능)
+const SIGNED_OUT = 'signed-out';
+const authChannel =
+  globalThis.window === undefined ? null : new BroadcastChannel('auth');
+authChannel?.addEventListener('message', (event: MessageEvent) => {
+  if (event.data === SIGNED_OUT) endLocalSession();
+});
+
+let restoring: Promise<void> | null = null;
+// 앱을 연 뒤 복원에서 남은 견적 가져오기가 실패한 횟수. 이만큼 실패하면 가져오기를 포기하고 로그인한다
+let restoreClaimFailures = 0;
+const RESTORE_CLAIM_TRIES = 3;
+
+/**
+ * 앱을 열 때 refresh 쿠키로 로그인 상태를 되살린다. 여러 번 불려도 한 번만 실행.
+ * 401이면 비회원, 네트워크·서버 오류면 loading으로 두고 오류를 던진다(부르는 쪽이 다시 시도).
+ * 로그인 직후 가져오지 못한 견적이 이 탭에 남아 있으면 로그인 상태로 바꾸기 전에 먼저 가져온다.
+ * 로그인 화면은 로그인 상태가 되자마자 그 견적으로 옮겨 가므로, 가져오기가 끝나기 전에는 로그인 상태로 두지 않는다.
+ * 가져오기만 계속 실패하면(서버 오류) 이 탭이 빈 화면에 머물지 않게 몇 번 뒤 포기하고 로그인한다
+ */
+export function restoreSession(): Promise<void> {
+  restoring ??= (async () => {
+    const token = await refreshAccessToken(); // 401이면 null
+    if (!token) {
+      endLocalSession();
+      return;
+    }
+    const quoteNo = pendingClaim();
+    try {
+      await claimQuote(quoteNo);
+    } catch (error) {
+      restoreClaimFailures += 1;
+      if (restoreClaimFailures < RESTORE_CLAIM_TRIES) throw error;
+      // 포기한다. 그 견적은 비회원 세션에 남고, 회원으로 열면 그 화면이 "다시 가져오기"를 보인다
+      setPendingClaim(null);
+      setFailedClaim(quoteNo);
+    }
+    await loadUser();
+  })().catch((error: unknown) => {
+    restoring = null;
+    throw error;
+  });
+  return restoring;
+}
+
+/**
+ * 비회원으로 만든 견적을 방금 로그인한 계정으로 가져온다 (docs/api.md 2장 가져오기).
+ * 가져올 것이 없으면(404 남의 견적 · 409 세션 없음 · 403 운영자 계정 등 4xx) 넘어간다.
+ * 연결 · 서버 오류면 견적 번호를 남겨 두고 던진다. 넘어가면 돌아간 견적 화면이 회원 요청으로 404가 된다.
+ * 이미 옮겨졌는데 응답만 잃었으면 서버가 다시 200을 준다(같은 요청 재시도)
+ */
+async function claimQuote(quoteNo: string | null): Promise<void> {
+  if (!quoteNo) return;
+  try {
+    await claimGuestQuote(quoteNo);
+  } catch (error) {
+    if (!nothingToClaim(error)) throw error;
+  }
+  setPendingClaim(null);
+}
+
+/** 복원에서 가져오기를 포기한 견적 번호(이 탭). 없으면 null */
+export function failedClaimQuoteNo(): string | null {
+  return readTab(FAILED_CLAIM_KEY);
+}
+
+/**
+ * 포기했던 견적을 고객이 직접 다시 가져온다(견적 화면의 "다시 가져오기").
+ * 옮겼으면 true, 가져올 것이 없으면(4xx: 비회원 세션이 끝남 등) false이고 둘 다 포기 기록을 지운다.
+ * 연결 · 서버 오류는 기록을 남긴 채 던진다(다시 누를 수 있게)
+ */
+export async function retryFailedClaim(quoteNo: string): Promise<boolean> {
+  try {
+    await claimGuestQuote(quoteNo);
+  } catch (error) {
+    if (!nothingToClaim(error)) throw error;
+    setFailedClaim(null);
+    return false;
+  }
+  setFailedClaim(null);
+  return true;
+}
+
+/**
+ * 로그인·가입 응답의 accessToken으로 세션을 시작한다. 끝나면 status가 authenticated이고,
+ * 바로 뒤 GET /me가 401이면 guest로 끝난다(오류는 던지지 않음). 네트워크·서버 오류는 토큰을 지우고 던진다.
+ * claimQuoteNo가 있으면 비회원으로 만들던 그 견적을 먼저 계정으로 가져온다(claimQuote).
+ * 로그인 상태가 되면 곧바로 그 견적 화면으로 옮겨 가 읽으므로 상태를 바꾸기 전에 끝낸다.
+ * 가져오기가 연결 · 서버 오류면 로그인을 끝내지 않고 던진다. 서버는 이미 refresh 쿠키를 내렸으므로
+ * 새로고침하면 restoreSession이 남겨 둔 견적을 다시 가져온 뒤 로그인 상태로 바꾼다
+ */
+export async function startSession(
+  accessToken: string,
+  claimQuoteNo?: string | null,
+): Promise<void> {
+  setAccessToken(accessToken);
+  // 가져오기로 비회원 세션이 닫힐 수 있어, 로그아웃 뒤 비회원 요청은 세션부터 다시 연다
+  resetGuestSession();
+  // 이번 로그인이 가져올 견적만 남긴다(없으면 앞에 남은 것도 지운다). 앞 로그인에서 포기한 기록도 지운다
+  setPendingClaim(claimQuoteNo ?? null);
+  setFailedClaim(null);
+  try {
+    await claimQuote(claimQuoteNo ?? null);
+    await loadUser();
+  } catch (error) {
+    // 화면은 로그인 전인데 토큰만 남아 요청이 로그인한 사람으로 나가지 않게
+    setAccessToken(null);
+    throw error;
+  }
+}
+
+/**
+ * 로그아웃. refresh 쿠키는 httpOnly라 서버만 지울 수 있으므로 서버 요청이 성공해야 끝난 것으로 본다.
+ * 실패하면 로그인 상태를 그대로 두고 오류를 던진다(지우면 새로고침 때 다시 로그인돼 공용 PC에서 위험).
+ * leave(페이지를 새로 여는 이동)를 주면 이 탭은 토큰만 지우고 화면 상태는 그대로 둔 채 떠난다
+ * (비회원으로 먼저 바꾸면 로그인 필요 화면이 본문을 비우고 /login?next=로 보내 leave의 이동과 겹친다)
+ */
+export async function signOut(leave?: () => void): Promise<void> {
+  await requestLogout();
+  authChannel?.postMessage(SIGNED_OUT);
+  if (!leave) {
+    endLocalSession();
+    return;
+  }
+  setAccessToken(null);
+  leave();
+}
+
+async function loadUser(): Promise<void> {
+  try {
+    const user = await fetchMe();
+    useSessionStore.setState({ status: 'authenticated', user });
+  } catch (error) {
+    if (isApiError(error) && error.status === 401) {
+      endLocalSession();
+      return;
+    }
+    throw error;
+  }
+}

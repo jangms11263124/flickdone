@@ -1,0 +1,18 @@
+{
+  "extraction-candidate-schema.json": {
+    "source": "experience/order_intake_db_eval/prompts/intake_output_schema_v1_1_candidate.json",
+    "sha256": "ef25318640c09719cc3c44479b05e4234aa2b9515b265db0b6330e827d429670"
+  },
+  "candidate-prompt.md": {
+    "source": "experience/order_intake_db_eval/prompts/manufacturing_request_interpreter_v1_1_candidate.md",
+    "sha256": "71f875b7f1d2eccfb2a45b05c952e6a522e9b93449fdf73363a9dffbcca0d389"
+  },
+  "aliases.json": {
+    "source": "experience/qwen_order_eval_notebook/configs/aliases.json",
+    "sha256": "fb8dcaa453aba17f8204e4a8f3a2e184a65463a6fe2ee6592adb10960d6b11fe"
+  },
+  "pricing-policy.json": {
+    "source": "orinu_ssafy_dummy_data_v1/orinu_ssafy_dummy_data_v1/pricing_policy.json",
+    "sha256": "8c361194557b88a442aa05eb76db412fcdad7615c261091b4f049162eb6e6b32"
+  }
+}

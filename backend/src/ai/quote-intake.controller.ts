@@ -1,0 +1,147 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  HttpCode,
+  Param,
+  ParseIntPipe,
+  Patch,
+  Post,
+  Req,
+} from '@nestjs/common';
+import {
+  ApiBearerAuth,
+  ApiBody,
+  ApiOperation,
+  ApiTags,
+  ApiResponse,
+  ApiHeader,
+} from '@nestjs/swagger';
+import type { Request } from 'express';
+import { openApiSchema } from '../common/openapi';
+import {
+  commonPatchSchema,
+  interpretSchema,
+  itemCreateSchema,
+  optionPatchSchema,
+  quoteCreateSchema,
+  interpretResponseSchema,
+  quoteResponseSchema,
+  addItemResponseSchema,
+} from './quote-intake.schema';
+import { QuoteIntakeService } from './quote-intake.service';
+
+@ApiTags('견적 AI 접수')
+@ApiBearerAuth()
+@ApiHeader({
+  name: 'X-Requested-With',
+  required: false,
+  description: '비회원 세션 사용 시 XMLHttpRequest 필수',
+})
+@Controller('quotes')
+export class QuoteIntakeController {
+  constructor(private readonly intake: QuoteIntakeService) {}
+
+  @Post()
+  @ApiResponse({
+    status: 201,
+    schema: openApiSchema(quoteResponseSchema, 'output'),
+  })
+  @ApiBody({ schema: openApiSchema(quoteCreateSchema) })
+  @ApiOperation({
+    summary: 'AI 접수용 DRAFT 견적 생성 (가격 계산은 후속 모듈)',
+  })
+  create(@Req() request: Request, @Body() body: unknown) {
+    return this.intake.create(request, body);
+  }
+
+  @Post(':quoteNo/items')
+  @ApiResponse({
+    status: 201,
+    schema: openApiSchema(addItemResponseSchema, 'output'),
+  })
+  @ApiBody({ schema: openApiSchema(itemCreateSchema) })
+  add(
+    @Req() request: Request,
+    @Param('quoteNo') quoteNo: string,
+    @Body() body: unknown,
+  ) {
+    return this.intake.addItem(request, quoteNo, body);
+  }
+
+  @Delete(':quoteNo/items/:itemNo')
+  @ApiOperation({ summary: 'DRAFT 품목 빼기 (원본 파일은 유지)' })
+  @ApiResponse({
+    status: 200,
+    schema: openApiSchema(quoteResponseSchema, 'output'),
+  })
+  @ApiResponse({ status: 404, description: '견적 또는 활성 품목 없음' })
+  @ApiResponse({ status: 409, description: 'QUOTE_NOT_EDITABLE' })
+  removeItem(
+    @Req() request: Request,
+    @Param('quoteNo') quoteNo: string,
+    @Param('itemNo', ParseIntPipe) itemNo: number,
+  ) {
+    return this.intake.removeItem(request, quoteNo, itemNo);
+  }
+
+  @Delete(':quoteNo')
+  @HttpCode(204)
+  @ApiOperation({ summary: 'DRAFT 견적 버리기 (soft delete)' })
+  @ApiResponse({ status: 204, description: '견적 삭제 표시 완료, 본문 없음' })
+  @ApiResponse({ status: 404, description: '견적 없음 또는 이미 버림' })
+  @ApiResponse({ status: 409, description: 'QUOTE_NOT_EDITABLE' })
+  discard(@Req() request: Request, @Param('quoteNo') quoteNo: string) {
+    return this.intake.discard(request, quoteNo);
+  }
+
+  @Patch(':quoteNo/items/:itemNo')
+  @ApiResponse({
+    status: 200,
+    schema: openApiSchema(quoteResponseSchema, 'output'),
+  })
+  @ApiBody({ schema: openApiSchema(optionPatchSchema) })
+  patch(
+    @Req() request: Request,
+    @Param('quoteNo') quoteNo: string,
+    @Param('itemNo', ParseIntPipe) itemNo: number,
+    @Body() body: unknown,
+  ) {
+    return this.intake.patchItem(request, quoteNo, itemNo, body);
+  }
+
+  @Patch(':quoteNo')
+  @ApiResponse({
+    status: 200,
+    schema: openApiSchema(quoteResponseSchema, 'output'),
+  })
+  @ApiBody({ schema: openApiSchema(commonPatchSchema) })
+  @ApiOperation({
+    summary: '접수 메모·공통 납기 수정 (사양서 교체는 F1-04에서 연결)',
+  })
+  patchCommon(
+    @Req() request: Request,
+    @Param('quoteNo') quoteNo: string,
+    @Body() body: unknown,
+  ) {
+    return this.intake.patchCommon(request, quoteNo, body);
+  }
+
+  @Post(':quoteNo/interpret')
+  @HttpCode(200)
+  @ApiResponse({
+    status: 200,
+    schema: openApiSchema(interpretResponseSchema, 'output'),
+  })
+  @ApiBody({ schema: openApiSchema(interpretSchema) })
+  @ApiOperation({
+    summary: 'AI 제안만 반환. 고객 PATCH 전에는 품목 옵션을 저장하지 않음',
+  })
+  interpret(
+    @Req() request: Request,
+    @Param('quoteNo') quoteNo: string,
+    @Body() body: unknown,
+  ) {
+    return this.intake.interpret(request, quoteNo, body);
+  }
+}

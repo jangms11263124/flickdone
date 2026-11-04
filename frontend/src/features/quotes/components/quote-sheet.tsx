@@ -1,0 +1,269 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import Link from 'next/link';
+import { useParams, useRouter } from 'next/navigation';
+import { ArrowRight } from 'lucide-react';
+import { useHeaderNavSection } from '@/components/layout/nav-section-store';
+import { QuoteStatusBadge } from '@/components/status/status-badge';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { Sentences } from '@/components/ui/sentences';
+import { useSessionStore } from '@/features/auth/stores/session-store';
+import { formatKstDateTime } from '@/lib/format';
+import type { CatalogNames, QuoteSheet as Quote } from '../api/quote-sheet-api';
+import {
+  useQuoteSheet,
+  useTimePassed,
+  type QuoteSheetState,
+} from '../hooks/use-quote-sheet';
+import {
+  EXPIRED_NOTICE,
+  isExpired,
+  isReviewStatus,
+  orderBlockedReason,
+  revisionLabel,
+} from '../utils/quote-sheet';
+import {
+  decodeQuoteNo,
+  quoteEditPath,
+  quoteOrderPath,
+} from '../utils/quote-route';
+import { QuoteItemDetail } from './quote-item-detail';
+import { QuoteItemList } from './quote-item-list';
+import { QuoteLoadError } from './quote-load-error';
+import { QuoteReview } from './quote-review';
+import { QuoteSteps } from './quote-steps';
+import { QuoteSummary } from './quote-summary';
+
+// 품목 목록과 상세가 나란히 놓이는 너비(Tailwind lg). 그보다 좁으면 상세가 목록 아래에 있다
+const SIDE_BY_SIDE = '(min-width: 64rem)';
+
+/**
+ * 05 견적서 · DFM 결과 (F2-02, F2-03, F2-07). 같은 주소에서 상태에 따라 나눈다
+ * - DRAFT: 아직 견적을 받지 않았으니 제작 조건(/quotes/[quoteNo]/edit)으로 보낸다
+ * - IN_REVIEW · REJECTED: 06 검토 중 · 06-2 반려 안내 (F2-09, QuoteReview)
+ * - 그 밖: 견적서. AI 설명(F2-04)과 조건 바꾸기(05-2) 대화상자는 별도 작업
+ * 위에 단계 표시(03 견적 확인)를 둔다. 견적 흐름 밖(검토 중 · 반려 · 이미 주문)과 DRAFT, 불러오는 중에는 뺀다
+ */
+export function QuoteSheet() {
+  const { quoteNo } = useParams<{ quoteNo: string }>();
+  const decoded = decodeQuoteNo(quoteNo);
+  // 다른 견적으로 옮기면 처음부터 불러온다
+  return <QuoteSheetLoader key={decoded} quoteNo={decoded} />;
+}
+
+function QuoteSheetLoader({ quoteNo }: { quoteNo: string }) {
+  const { state, reload } = useQuoteSheet(quoteNo);
+  // 검토 중 · 반려 · 이미 주문한 견적은 고객이 이어 갈 단계가 없어 견적 흐름 밖이다(docs/screens.md 5장 10번).
+  // 위 단계 표시를 빼고 헤더도 내 주문 · 견적으로 둔다(와이어프레임 06 · 06-2)
+  const outOfFlow =
+    state.status === 'ready' &&
+    (isReviewStatus(state.quote.status) || state.quote.status === 'ACCEPTED');
+  // 불러오는 중에는 어느 쪽인지 몰라 헤더는 직전 강조를 두고 단계 표시도 뺀다. 보였다 사라지지 않게
+  const loading = state.status === 'loading';
+  const navSection = outOfFlow ? 'history' : 'quote';
+  // 불러오지 못해도 상태를 모르니 헤더는 직전 강조 그대로
+  useHeaderNavSection(loading || state.status === 'error' ? null : navSection);
+  // 05 견적서는 03 견적 확인. DRAFT는 제작 조건(02)으로 옮기는 중이라 뺀다
+  const showSteps = !loading && state.status !== 'draft' && !outOfFlow;
+  return (
+    <>
+      {showSteps && <QuoteSteps current="review" />}
+      <QuoteSheetBody quoteNo={quoteNo} state={state} reload={reload} />
+    </>
+  );
+}
+
+function QuoteSheetBody({
+  quoteNo,
+  state,
+  reload,
+}: {
+  quoteNo: string;
+  state: QuoteSheetState;
+  reload: () => void;
+}) {
+  const router = useRouter();
+  const editPath = quoteEditPath(quoteNo);
+  const isDraft = state.status === 'draft';
+
+  useEffect(() => {
+    if (isDraft) router.replace(editPath);
+  }, [isDraft, router, editPath]);
+
+  if (state.status === 'loading' || state.status === 'draft') {
+    return (
+      <p role="status" className="py-12 text-body text-muted-foreground">
+        {isDraft
+          ? '제작 조건 화면으로 옮기는 중이에요'
+          : '견적서를 불러오는 중이에요'}
+      </p>
+    );
+  }
+  if (state.status === 'error') {
+    return <QuoteLoadError {...state} onRetry={reload} />;
+  }
+  if (isReviewStatus(state.quote.status)) {
+    return <QuoteReview quote={state.quote} names={state.names} />;
+  }
+  return <QuoteSheetContent quote={state.quote} names={state.names} />;
+}
+
+function QuoteHeading({
+  quote,
+  expired = false,
+}: {
+  quote: Quote;
+  /** 화면을 연 채 유효기간이 지나면 배지도 만료로 바꾼다 */
+  expired?: boolean;
+}) {
+  return (
+    <header className="grid gap-1">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <h1 className="text-page">
+          견적서{' '}
+          <span className="font-mono whitespace-nowrap tabular-nums">
+            {quote.quoteNo}
+          </span>
+        </h1>
+        <QuoteStatusBadge
+          status={expired ? 'EXPIRED' : quote.status}
+          icon={null}
+        />
+      </div>
+      <p className="text-body text-muted-foreground">
+        {revisionLabel(quote.revisionNo)}
+        {quote.expiresAt && (
+          <>
+            {' · 유효기간 '}
+            <span className="tabular-nums">
+              {formatKstDateTime(quote.expiresAt)}
+            </span>
+            까지
+          </>
+        )}
+      </p>
+    </header>
+  );
+}
+
+function QuoteSheetContent({
+  quote,
+  names,
+}: {
+  quote: Quote;
+  names: CatalogNames | null;
+}) {
+  const [selectedNo, setSelectedNo] = useState(quote.items[0]?.itemNo);
+  const selected =
+    quote.items.find((item) => item.itemNo === selectedNo) ?? quote.items[0];
+  const expired = isExpired(quote, useTimePassed(quote.expiresAt));
+  const detailHeadingRef = useRef<HTMLHeadingElement>(null);
+
+  // 좁은 화면은 상세가 목록 아래라 골라도 바뀐 게 안 보인다. 바뀐 상세 제목으로 포커스와 스크롤을 옮긴다
+  function selectItem(itemNo: number) {
+    flushSync(() => setSelectedNo(itemNo));
+    if (window.matchMedia(SIDE_BY_SIDE).matches) return;
+    const heading = detailHeadingRef.current;
+    heading?.focus({ preventScroll: true });
+    heading?.scrollIntoView({ block: 'start' });
+  }
+
+  return (
+    <div className="grid gap-6 pt-6 md:pt-8">
+      <QuoteHeading quote={quote} expired={expired} />
+      {expired && (
+        <p className="rounded-card bg-warning-bg p-4 text-body text-warning">
+          <Sentences text={EXPIRED_NOTICE} />
+        </p>
+      )}
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[14rem_minmax(0,1fr)] xl:grid-cols-[15rem_minmax(0,1fr)_20rem]">
+        <QuoteItemList
+          items={quote.items}
+          names={names}
+          selectedNo={selected?.itemNo}
+          onSelect={selectItem}
+        />
+        {selected ? (
+          <QuoteItemDetail
+            item={selected}
+            names={names}
+            headingRef={detailHeadingRef}
+          />
+        ) : (
+          <p className="text-body text-muted-foreground">품목이 없어요.</p>
+        )}
+        <QuoteSummary
+          quote={quote}
+          showOrderWarnings={quote.status === 'QUOTED' && !expired}
+        />
+      </div>
+      <QuoteSheetActions quote={quote} expired={expired} />
+    </div>
+  );
+}
+
+/**
+ * 아래에 붙는 주문 영역 (02 제작 조건과 같은 sticky footer).
+ * 조건 바꾸기(05-2)는 별도 작업이라 준비 중. PDF(P1)는 버튼을 두지 않는다(docs/screens.md 5장 15번). 주문하기는 05-3으로 간다
+ */
+function QuoteSheetActions({
+  quote,
+  expired,
+}: {
+  quote: Quote;
+  expired: boolean;
+}) {
+  const guest = useSessionStore((state) => state.status === 'guest');
+  const blocked = orderBlockedReason(quote, expired);
+  const orderPath = quoteOrderPath(quote.quoteNo);
+  // 만료 안내는 위 배너에 있으니 여기서 되풀이하지 않는다.
+  // 비회원은 주문 확정(05-3)에서 로그인한다. 뒤 문장은 와이어프레임 v1.0 05 아래 문구 그대로
+  const note = expired
+    ? null
+    : (blocked ??
+      (guest
+        ? '주문하기를 누르면 경고 확인과 주문 내용을 한 번 더 봐요. 비회원이면 로그인 후 이어져요.'
+        : '주문하기를 누르면 경고 확인과 주문 내용을 한 번 더 봐요.'));
+
+  return (
+    <footer className="sticky bottom-0 z-10 -mx-4 grid gap-3 border-t border-border bg-background px-4 py-3 md:-mx-8 md:px-8 lg:flex lg:items-center lg:gap-4">
+      {note && (
+        <p
+          id="quote-order-note"
+          className="text-caption text-muted-foreground lg:flex-1"
+        >
+          <Sentences text={note} />
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2 max-md:[&>*]:flex-1 lg:ml-auto">
+        <Button disabled>조건 바꾸기 · 준비 중</Button>
+        {expired ? (
+          <Link
+            href="/quote/new"
+            className={buttonVariants({ variant: 'primary' })}
+          >
+            새 견적 받기
+          </Link>
+        ) : blocked ? (
+          <Button
+            variant="primary"
+            disabled
+            aria-describedby="quote-order-note"
+          >
+            주문하기
+          </Button>
+        ) : (
+          <Link
+            href={orderPath}
+            className={buttonVariants({ variant: 'primary' })}
+          >
+            주문하기
+            <ArrowRight aria-hidden="true" />
+          </Link>
+        )}
+      </div>
+    </footer>
+  );
+}

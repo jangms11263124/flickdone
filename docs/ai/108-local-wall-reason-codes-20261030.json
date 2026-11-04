@@ -1,0 +1,177 @@
+{
+  "scope": "wallLocalMinMm.reasonCode / localWallInspection.reasonCode, wall-0.4.0",
+  "probedReasonCode": null,
+  "measurementReasonCodeCount": 25,
+  "measurementReasons": [
+    {
+      "code": "DIAGNOSTICS_INCOMPLETE",
+      "state": "NOT_RUN",
+      "origin": "wall_thickness.py:_precondition",
+      "descriptionKo": "기본 기하 진단 미완료"
+    },
+    {
+      "code": "FLOAT32_GEOMETRY_COLLAPSE",
+      "state": "FAILED",
+      "origin": "wall_rays.py",
+      "descriptionKo": "float32 변환 후 일부 삼각형 붕괴"
+    },
+    {
+      "code": "ILL_CONDITIONED_HIT_TRIANGLE",
+      "state": "FAILED",
+      "origin": "wall_rays.py",
+      "descriptionKo": "도착 삼각형 좌표 계산이 수치적으로 불안정"
+    },
+    {
+      "code": "INCOMPLETE_RAY_COVERAGE",
+      "state": "FAILED",
+      "origin": "wall_rays.py",
+      "descriptionKo": "유한한 양의 교차 거리가 없는 광선 존재"
+    },
+    {
+      "code": "INVALID_LOCAL_WALL_SAMPLES",
+      "state": "FAILED",
+      "origin": "local_wall.py",
+      "descriptionKo": "국소 거리 수·유한성·양수 조건 위반"
+    },
+    {
+      "code": "INVALID_RAY_HIT",
+      "state": "FAILED",
+      "origin": "wall_rays.py",
+      "descriptionKo": "도착 면 ID가 범위 밖이거나 출발 면과 같음"
+    },
+    {
+      "code": "INVALID_WALL_HIT_NORMAL",
+      "state": "FAILED",
+      "origin": "wall_hit_evidence.py",
+      "descriptionKo": "도착 면 법선 비교 값이 유한하지 않음"
+    },
+    {
+      "code": "INVALID_WALL_SURFACE",
+      "state": "NOT_RUN",
+      "origin": "wall_thickness.py:_precondition",
+      "descriptionKo": "닫힌 매니폴드 표면 조건 미충족"
+    },
+    {
+      "code": "LOCAL_WALL_FACE_LIMIT",
+      "state": "NOT_RUN",
+      "origin": "local_wall.py",
+      "descriptionKo": "국소 면 수 한도 초과"
+    },
+    {
+      "code": "LOCAL_WALL_HIT_EVIDENCE_MISSING",
+      "state": "FAILED",
+      "origin": "local_wall.py",
+      "descriptionKo": "도착 면 법선 근거 누락·개수 불일치"
+    },
+    {
+      "code": "LOCAL_WALL_PROBE_FAILED",
+      "state": "FAILED",
+      "origin": "local_wall.py",
+      "descriptionKo": "분류되지 않은 국소 실행 오류"
+    },
+    {
+      "code": "LOCAL_WALL_TIME_LIMIT",
+      "state": "FAILED",
+      "origin": "local_wall.py",
+      "descriptionKo": "협력적 국소 시간 기한 도달"
+    },
+    {
+      "code": "MULTIPLE_SHELLS_UNSUPPORTED",
+      "state": "NOT_RUN",
+      "origin": "wall_thickness.py:_precondition",
+      "descriptionKo": "현재 벽 측정에서 지원하지 않는 여러 셸"
+    },
+    {
+      "code": "NO_OPPOSING_WALL_OBSERVATION",
+      "state": "NOT_RUN",
+      "origin": "local_wall.py",
+      "descriptionKo": "인정 가능한 마주 보는 면 관측 없음"
+    },
+    {
+      "code": "NUMERIC_RANGE_UNSUPPORTED",
+      "state": "FAILED",
+      "origin": "wall_rays.py",
+      "descriptionKo": "좌표 범위에 비해 수치 해상도 보호값 초과"
+    },
+    {
+      "code": "RAY_ORIGINS_NOT_INSIDE",
+      "state": "FAILED",
+      "origin": "wall_rays.py",
+      "descriptionKo": "일부 안쪽 이동 시작점의 내부 판별 실패"
+    },
+    {
+      "code": "RAY_REFINEMENT_MISMATCH",
+      "state": "FAILED",
+      "origin": "wall_rays.py",
+      "descriptionKo": "빠른 거리와 정밀 재계산 거리 차이가 허용 범위 초과"
+    },
+    {
+      "code": "RAY_REFINEMENT_OUTSIDE_TRIANGLE",
+      "state": "FAILED",
+      "origin": "wall_rays.py",
+      "descriptionKo": "도착 면·인접 면에서 유효한 정밀 교차 확보 실패"
+    },
+    {
+      "code": "REPAIR_FAILED",
+      "state": "NOT_RUN",
+      "origin": "wall_thickness.py:_precondition",
+      "descriptionKo": "검증된 자동 수리본 확보 실패"
+    },
+    {
+      "code": "SELF_INTERSECTION_UNVERIFIED",
+      "state": "NOT_RUN",
+      "origin": "wall_thickness.py:_precondition",
+      "descriptionKo": "자기 교차 없음 미확인"
+    },
+    {
+      "code": "WALL_BELOW_NUMERIC_RESOLUTION",
+      "state": "FAILED",
+      "origin": "wall_rays.py",
+      "descriptionKo": "관측 거리가 수치 보호 해상도보다 너무 작음"
+    },
+    {
+      "code": "WALL_HIT_EVIDENCE_MISMATCH",
+      "state": "FAILED",
+      "origin": "wall_hit_evidence.py",
+      "descriptionKo": "정밀 거리와 도착 면 근거 불일치"
+    },
+    {
+      "code": "WALL_HIT_EVIDENCE_UNRESOLVED",
+      "state": "FAILED",
+      "origin": "wall_hit_evidence.py",
+      "descriptionKo": "정밀 거리와 일치하는 도착 면 후보 복원 실패"
+    },
+    {
+      "code": "WALL_ORIENTATION_UNVERIFIED",
+      "state": "NOT_RUN",
+      "origin": "wall_thickness.py:_precondition",
+      "descriptionKo": "면 방향·양의 부피 미확인"
+    },
+    {
+      "code": "WALL_SCENE_CONTEXT_MISMATCH",
+      "state": "FAILED",
+      "origin": "wall_rays.py",
+      "descriptionKo": "재사용 장면·메시·수치 설정 불일치(내부 방어)"
+    }
+  ],
+  "excludedObservationReasonCodes": [
+    {
+      "code": "NON_OPPOSING_NORMAL",
+      "descriptionKo": "정밀 도착 면의 법선 조건 미충족으로 제외한 관측"
+    }
+  ],
+  "adapterExceptionsNotMeasurementReasons": [
+    "INVALID_WALL_CONTRACT_EXCLUSION",
+    "INVALID_WALL_CONTRACT_INCOMPLETE",
+    "INVALID_WALL_CONTRACT_METHOD",
+    "INVALID_WALL_CONTRACT_STATE",
+    "INVALID_WALL_CONTRACT_VALUE",
+    "INVALID_WALL_CONTRACT_WITNESS",
+    "WALL_CONTRACT_EVIDENCE_MISSING"
+  ],
+  "p01OnlyErrorsNotLocalReasonCodes": [
+    "INVALID_THICKNESS_SAMPLES",
+    "WALL_RAYCAST_FAILED"
+  ],
+  "note": "Internal defensive codes included. Unknown future codes must not be treated as safe or PASS."
+}

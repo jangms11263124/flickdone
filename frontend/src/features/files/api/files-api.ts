@@ -1,0 +1,107 @@
+import {
+  ApiError,
+  NETWORK_ERROR,
+  apiRequest,
+  withGuestSession,
+} from '@/lib/api';
+import type { ApiRequestBody, ApiResponse } from '@/shared/types/api';
+
+export type UploadUrlRequest = ApiRequestBody<'/files/upload-url', 'post'>;
+export type UploadUrl = ApiResponse<'/files/upload-url', 'post'>;
+export type UploadedFile = ApiResponse<'/files/{fileId}/complete', 'post'>;
+export type FileAnalysis = ApiResponse<'/files/{fileId}/analysis', 'get'>;
+
+/** 분석 상태 · 측정값 (GET /files/{fileId}/analysis). 측정값은 mm, 아직 없으면 null */
+export function fetchFileAnalysis(
+  fileId: string,
+  signal?: AbortSignal,
+): Promise<FileAnalysis> {
+  return apiRequest<FileAnalysis>(
+    `/files/${encodeURIComponent(fileId)}/analysis`,
+    { signal },
+  );
+}
+
+/** 서명 URL로 저장소에 보내다 실패함. 저장소는 우리 API가 아니라 에러 본문이 없다 */
+export const STORAGE_UPLOAD_FAILED = 'STORAGE_UPLOAD_FAILED';
+
+/**
+ * 업로드용 서명 PUT URL(5분) 받기 (POST /files/upload-url).
+ * 로그인하지 않았으면 먼저 비회원 세션을 연다 — 업로드 URL 발급은 세션을 만들지 않는다 (docs/api.md 2장 비회원 세션)
+ */
+export function requestUploadUrl(
+  body: UploadUrlRequest,
+  signal?: AbortSignal,
+): Promise<UploadUrl> {
+  return withGuestSession(() =>
+    apiRequest<UploadUrl>('/files/upload-url', {
+      method: 'POST',
+      body,
+      signal,
+    }),
+  );
+}
+
+/** 업로드 완료 알리기 → 형식·크기 확인, MODEL이면 분석 시작 (POST /files/{fileId}/complete) */
+export function completeUpload(
+  fileId: string,
+  signal?: AbortSignal,
+): Promise<UploadedFile> {
+  return apiRequest<UploadedFile>(
+    `/files/${encodeURIComponent(fileId)}/complete`,
+    { method: 'POST', signal },
+  );
+}
+
+/**
+ * 서명 URL로 저장소에 파일을 직접 올린다. 진행률을 보여 주려고 fetch 대신 XHR을 쓴다.
+ * Content-Type은 서명에 고정된 값(upload-url 응답의 contentType)이어야 한다 (.stl·.obj는 File.type이 비어 있을 수 있음)
+ */
+export function putToStorage(
+  { uploadUrl, contentType }: Pick<UploadUrl, 'uploadUrl' | 'contentType'>,
+  file: Blob,
+  {
+    onProgress,
+    signal,
+  }: { onProgress?: (ratio: number) => void; signal?: AbortSignal } = {},
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new DOMException('업로드를 멈췄어요.', 'AbortError'));
+      return;
+    }
+    const xhr = new XMLHttpRequest();
+    const abort = () => xhr.abort();
+    const done = () => signal?.removeEventListener('abort', abort);
+
+    xhr.open('PUT', uploadUrl);
+    xhr.setRequestHeader('Content-Type', contentType);
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable) onProgress?.(event.loaded / event.total);
+    };
+    xhr.onload = () => {
+      done();
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve();
+      } else {
+        reject(
+          new ApiError(
+            xhr.status,
+            STORAGE_UPLOAD_FAILED,
+            '파일을 저장소로 보내지 못했습니다.',
+          ),
+        );
+      }
+    };
+    xhr.onerror = () => {
+      done();
+      reject(new ApiError(0, NETWORK_ERROR, '서버에 연결할 수 없습니다.'));
+    };
+    xhr.onabort = () => {
+      done();
+      reject(new DOMException('업로드를 멈췄어요.', 'AbortError'));
+    };
+    signal?.addEventListener('abort', abort, { once: true });
+    xhr.send(file);
+  });
+}

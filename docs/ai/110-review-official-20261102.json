@@ -1,0 +1,3287 @@
+{
+  "suite": "110-official-attached-observations-v2",
+  "analyzerVersion": "feature-0.2.2",
+  "measurementDefinition": "CONVEX_MIN_CALIPER_WIDTH",
+  "referenceComparisonNote": "Dataset design values are preserved verbatim. A faceted pin's design circumdiameter is not its minimum caliper width; absoluteDifferenceMm is a raw reference difference, not an accuracy or DFM pass metric.",
+  "metadataSha256": "2e310b63aba796dde9cfa35c9c2e295588d5f48facbe43c9337c55b83487f0b4",
+  "planned": 100,
+  "executed": 100,
+  "unexecuted": 0,
+  "completion": "COMPLETE",
+  "fullDfmAccuracy": null,
+  "globalFeatureValidationComplete": false,
+  "results": [
+    {
+      "shapeId": "SHP-001",
+      "category": "block",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 10.0,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": {
+        "profileId": "box-no-attached-prism-v1-provisional",
+        "state": "CANDIDATE_NOT_APPROVED",
+        "definition": "NO_ATTACHED_STRAIGHT_PRISM_ON_EXACT_BOX",
+        "inspectionCompleted": true,
+        "scopeSupported": true,
+        "detectedCount": 0,
+        "proof": {
+          "planarRectangularFaceCount": 6,
+          "faceCentersMm": [
+            [-5.0, 0.0, 5.0],
+            [0.0, -5.0, 5.0],
+            [0.0, 0.0, 0.0],
+            [0.0, 0.0, 10.0],
+            [0.0, 5.0, 5.0],
+            [5.0, 0.0, 5.0]
+          ]
+        },
+        "productionApproved": false
+      },
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 6,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "aada5b79e87461c6f74afe4e16a5f651aed47fd6638a50a225e35760a8010c3b",
+      "sourcePreserved": true,
+      "elapsedSeconds": 3.2523055340000155
+    },
+    {
+      "shapeId": "SHP-002",
+      "category": "block",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 20.0,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": {
+        "profileId": "box-no-attached-prism-v1-provisional",
+        "state": "CANDIDATE_NOT_APPROVED",
+        "definition": "NO_ATTACHED_STRAIGHT_PRISM_ON_EXACT_BOX",
+        "inspectionCompleted": true,
+        "scopeSupported": true,
+        "detectedCount": 0,
+        "proof": {
+          "planarRectangularFaceCount": 6,
+          "faceCentersMm": [
+            [-10.0, 0.0, 10.0],
+            [0.0, -10.0, 10.0],
+            [0.0, 0.0, 0.0],
+            [0.0, 0.0, 20.0],
+            [0.0, 10.0, 10.0],
+            [10.0, 0.0, 10.0]
+          ]
+        },
+        "productionApproved": false
+      },
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 6,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "72ef5eb6fa71aa76c48c77c0043aa534fe14adba8507c81b76c2e684be789783",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.0215854829999671
+    },
+    {
+      "shapeId": "SHP-003",
+      "category": "block",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 10.0,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": {
+        "profileId": "box-no-attached-prism-v1-provisional",
+        "state": "CANDIDATE_NOT_APPROVED",
+        "definition": "NO_ATTACHED_STRAIGHT_PRISM_ON_EXACT_BOX",
+        "inspectionCompleted": true,
+        "scopeSupported": true,
+        "detectedCount": 0,
+        "proof": {
+          "planarRectangularFaceCount": 6,
+          "faceCentersMm": [
+            [-15.0, 0.0, 5.0],
+            [0.0, -10.0, 5.0],
+            [0.0, 0.0, 0.0],
+            [0.0, 0.0, 10.0],
+            [0.0, 10.0, 5.0],
+            [15.0, 0.0, 5.0]
+          ]
+        },
+        "productionApproved": false
+      },
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 6,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "facab9f50c4395c8d41f19b824fba96dc8bae823efb5b3f708fae53fae69f5f5",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.026255181999999877
+    },
+    {
+      "shapeId": "SHP-004",
+      "category": "block",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 15.0,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": {
+        "profileId": "box-no-attached-prism-v1-provisional",
+        "state": "CANDIDATE_NOT_APPROVED",
+        "definition": "NO_ATTACHED_STRAIGHT_PRISM_ON_EXACT_BOX",
+        "inspectionCompleted": true,
+        "scopeSupported": true,
+        "detectedCount": 0,
+        "proof": {
+          "planarRectangularFaceCount": 6,
+          "faceCentersMm": [
+            [-20.0, 0.0, 7.5],
+            [0.0, -15.0, 7.5],
+            [0.0, 0.0, 0.0],
+            [0.0, 0.0, 15.0],
+            [0.0, 15.0, 7.5],
+            [20.0, 0.0, 7.5]
+          ]
+        },
+        "productionApproved": false
+      },
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 6,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "10936db1fe055eb1c2b2c8a06e255862f8d1fd7319b1e7ae094d68b93fac8f76",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.030346483000016633
+    },
+    {
+      "shapeId": "SHP-005",
+      "category": "block",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 5.0,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": {
+        "profileId": "box-no-attached-prism-v1-provisional",
+        "state": "CANDIDATE_NOT_APPROVED",
+        "definition": "NO_ATTACHED_STRAIGHT_PRISM_ON_EXACT_BOX",
+        "inspectionCompleted": true,
+        "scopeSupported": true,
+        "detectedCount": 0,
+        "proof": {
+          "planarRectangularFaceCount": 6,
+          "faceCentersMm": [
+            [-25.0, 0.0, 2.5],
+            [0.0, -25.0, 2.5],
+            [0.0, 0.0, 0.0],
+            [0.0, 0.0, 5.0],
+            [0.0, 25.0, 2.5],
+            [25.0, 0.0, 2.5]
+          ]
+        },
+        "productionApproved": false
+      },
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 6,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "1d8281f5fd6b13404b154374caedea53b313788ec7eaadde1ba28cbcfd940095",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.025859914999955436
+    },
+    {
+      "shapeId": "SHP-006",
+      "category": "block",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 20.0,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": {
+        "profileId": "box-no-attached-prism-v1-provisional",
+        "state": "CANDIDATE_NOT_APPROVED",
+        "definition": "NO_ATTACHED_STRAIGHT_PRISM_ON_EXACT_BOX",
+        "inspectionCompleted": true,
+        "scopeSupported": true,
+        "detectedCount": 0,
+        "proof": {
+          "planarRectangularFaceCount": 6,
+          "faceCentersMm": [
+            [-30.0, 0.0, 10.0],
+            [0.0, -10.0, 10.0],
+            [0.0, 0.0, 0.0],
+            [0.0, 0.0, 20.0],
+            [0.0, 10.0, 10.0],
+            [30.0, 0.0, 10.0]
+          ]
+        },
+        "productionApproved": false
+      },
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 6,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "f852caf06cb1ecfa34289e576ddb00445d5d28dfb9c8c00a347b4587c95b06a8",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.021733685000015157
+    },
+    {
+      "shapeId": "SHP-007",
+      "category": "block",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 10.0,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": {
+        "profileId": "box-no-attached-prism-v1-provisional",
+        "state": "CANDIDATE_NOT_APPROVED",
+        "definition": "NO_ATTACHED_STRAIGHT_PRISM_ON_EXACT_BOX",
+        "inspectionCompleted": true,
+        "scopeSupported": true,
+        "detectedCount": 0,
+        "proof": {
+          "planarRectangularFaceCount": 6,
+          "faceCentersMm": [
+            [-40.0, 0.0, 5.0],
+            [0.0, -20.0, 5.0],
+            [0.0, 0.0, 0.0],
+            [0.0, 0.0, 10.0],
+            [0.0, 20.0, 5.0],
+            [40.0, 0.0, 5.0]
+          ]
+        },
+        "productionApproved": false
+      },
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 6,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "e62d52577aa71272869bea9c921cc2f8c76374704e3fe31dd047f9cb5d36b59c",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.024037132000046313
+    },
+    {
+      "shapeId": "SHP-008",
+      "category": "block",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 25.0,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": {
+        "profileId": "box-no-attached-prism-v1-provisional",
+        "state": "CANDIDATE_NOT_APPROVED",
+        "definition": "NO_ATTACHED_STRAIGHT_PRISM_ON_EXACT_BOX",
+        "inspectionCompleted": true,
+        "scopeSupported": true,
+        "detectedCount": 0,
+        "proof": {
+          "planarRectangularFaceCount": 6,
+          "faceCentersMm": [
+            [-12.5, 0.0, 25.0],
+            [0.0, -12.5, 25.0],
+            [0.0, 0.0, 0.0],
+            [0.0, 0.0, 50.0],
+            [0.0, 12.5, 25.0],
+            [12.5, 0.0, 25.0]
+          ]
+        },
+        "productionApproved": false
+      },
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 6,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "e6c650830f37a2544c7775f19a3a0acdc3fbfee6954ac2fa512912f4bb3a5949",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.02142472300005238
+    },
+    {
+      "shapeId": "SHP-009",
+      "category": "block",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 8.0,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": {
+        "profileId": "box-no-attached-prism-v1-provisional",
+        "state": "CANDIDATE_NOT_APPROVED",
+        "definition": "NO_ATTACHED_STRAIGHT_PRISM_ON_EXACT_BOX",
+        "inspectionCompleted": true,
+        "scopeSupported": true,
+        "detectedCount": 0,
+        "proof": {
+          "planarRectangularFaceCount": 6,
+          "faceCentersMm": [
+            [-50.0, 0.0, 4.0],
+            [0.0, -30.0, 4.0],
+            [0.0, 0.0, 0.0],
+            [0.0, 0.0, 8.0],
+            [0.0, 30.0, 4.0],
+            [50.0, 0.0, 4.0]
+          ]
+        },
+        "productionApproved": false
+      },
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 6,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "8898f5f2e59b35568ac4b7d85f72c9981c39cd5d8eb2e96265dc366f15e51666",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.028609943000049043
+    },
+    {
+      "shapeId": "SHP-010",
+      "category": "cylinder",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 4.993977217040632,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 2,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "e37f787092f321a64c1862f70f9006c6bff1d72cddc0fb7646f8357385d4df8b",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.14663272499996083
+    },
+    {
+      "shapeId": "SHP-011",
+      "category": "cylinder",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 7.990363494890551,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 2,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "7cb809690eb86c413dedc38a1a629d5fc3b84e968ea2c6aed7ed54e422d7d45e",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.12787412300002643
+    },
+    {
+      "shapeId": "SHP-012",
+      "category": "cylinder",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 9.987954434081264,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 2,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "53841f35d171e955e81356e20470fb318be510d26551333ab276856763dbcaf9",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.1385448409999981
+    },
+    {
+      "shapeId": "SHP-013",
+      "category": "cylinder",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 14.981931665442202,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 2,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "e88b9b5f9a546f4f3cc6e15d533ce194ac0d3b88ac171570f06411ea8dbd9f49",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.1533248690000164
+    },
+    {
+      "shapeId": "SHP-014",
+      "category": "cylinder",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 19.975908868162527,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 2,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "d158b96a1b39e8e2ea97d7419e8b5d37ec469b9a09fe28d19c19444791ec7ee6",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.13613180999999486
+    },
+    {
+      "shapeId": "SHP-015",
+      "category": "cylinder",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 29.963863330884404,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 2,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "ce9a28bf254b9cfc224fdd17692e6520b4af033a65009a1025e8722176f7d2c2",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.1466770990000441
+    },
+    {
+      "shapeId": "SHP-016",
+      "category": "cylinder",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 39.951817736325054,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 2,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "dd8c4de7dfb3a4837b8fa424166d87d511c82f89dccae2700ec72702976e9e27",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.12980618299997104
+    },
+    {
+      "shapeId": "SHP-017",
+      "category": "cylinder",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 11.985545418988165,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 2,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "8d76721a9ad58af72708d80429aa77c4d216d78a25fc66d8b7dc4cb91fa9ac92",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.1870602689999714
+    },
+    {
+      "shapeId": "SHP-018",
+      "category": "cylinder",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 49.93977233396829,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 2,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "b5be1438fb94726e3390b2c875fcdd0fd1393bf61cdcd5b01a3752bf54365269",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.12640607000003
+    },
+    {
+      "shapeId": "SHP-019",
+      "category": "sphere",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": null,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "NOT_RUN",
+      "reasonCode": "NO_SUPPORTED_FEATURE_OBSERVATION",
+      "observationCount": 0,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "NO_SUPPORTED_FEATURE_OBSERVATION",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "fd403f85c55a93bc1e69b8dd0e5d24e752ccf1277655367d0cfc51a5a7756a05",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.26494562599998517
+    },
+    {
+      "shapeId": "SHP-020",
+      "category": "sphere",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": null,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "NOT_RUN",
+      "reasonCode": "NO_SUPPORTED_FEATURE_OBSERVATION",
+      "observationCount": 0,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "NO_SUPPORTED_FEATURE_OBSERVATION",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "e9d7178eda2f755e315e1fc88e74dff950b9e98d55efd8c82f3d1cdbd2adb48b",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.22386071099998617
+    },
+    {
+      "shapeId": "SHP-021",
+      "category": "sphere",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": null,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "NOT_RUN",
+      "reasonCode": "NO_SUPPORTED_FEATURE_OBSERVATION",
+      "observationCount": 0,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "NO_SUPPORTED_FEATURE_OBSERVATION",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "4a1359bca3b44699d5d3dd84218cdd4040fdaece44939077ddc48410b036d062",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.23640380900002356
+    },
+    {
+      "shapeId": "SHP-022",
+      "category": "sphere",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": null,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "NOT_RUN",
+      "reasonCode": "NO_SUPPORTED_FEATURE_OBSERVATION",
+      "observationCount": 0,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "NO_SUPPORTED_FEATURE_OBSERVATION",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "b424bcee985a7fbc3fa4b53f0a5d5907f5b53880893b71dddbbaaaf0708c9595",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.28492099100003543
+    },
+    {
+      "shapeId": "SHP-023",
+      "category": "sphere",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": null,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "NOT_RUN",
+      "reasonCode": "NO_SUPPORTED_FEATURE_OBSERVATION",
+      "observationCount": 0,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "NO_SUPPORTED_FEATURE_OBSERVATION",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "709dbfbc82537d31acca42c0e42628a78de1001f34d0e53c5c436de8b9180f0d",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.20260267600002635
+    },
+    {
+      "shapeId": "SHP-024",
+      "category": "mount_plate",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 3.0,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 4,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "0733171079ca48f9c08f6024f19f275ce938d24753d4b895b314d40dadee23ae",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.4936621310000078
+    },
+    {
+      "shapeId": "SHP-025",
+      "category": "mount_plate",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 4.0,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 4,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "548f236977ccfef9f3b2b5b9a40ded8a209d93a08daa2affe3b1d09aae08f291",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.46549770100000387
+    },
+    {
+      "shapeId": "SHP-026",
+      "category": "mount_plate",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 5.0,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 4,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "218c268dd3b2c0b4910412085730142c4fffea361d78c0d4b7951d158bee267b",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.47585437600002933
+    },
+    {
+      "shapeId": "SHP-027",
+      "category": "mount_plate",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 3.0,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 4,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "d1643be77e827b26b20691f285552280b96cc5791886652e815812b1d7cc2419",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.473747397000011
+    },
+    {
+      "shapeId": "SHP-028",
+      "category": "mount_plate",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 2.0,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 4,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "b695e9ab1a6a505cd799c32f13ce7078418ddc555143b76e662d2315b01c2225",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.5030815249999705
+    },
+    {
+      "shapeId": "SHP-029",
+      "category": "mount_plate",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 6.0,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 4,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "2f028fed41409251dceb281b561c63e1e8d568e1a3a970075c8804be15ae1d18",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.470743189000018
+    },
+    {
+      "shapeId": "SHP-030",
+      "category": "mount_plate",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 4.0,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 4,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "14ae3cdb0e227f1690420e5e84f3c6c166632d0471e3d8dcc6dd54d50ede7753",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.5042527929999778
+    },
+    {
+      "shapeId": "SHP-031",
+      "category": "mount_plate",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 3.0,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 4,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "2294dc7e8ecf2e42d34ba96b6e8d88ce6922922ed05e0d192a9cf3e1d03ade32",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.46082916299997123
+    },
+    {
+      "shapeId": "SHP-032",
+      "category": "l_bracket",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 3.0,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 2,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "0845a8b61b22bb3ae509fb893c7bc3d73747c3e910da455abdafe29fff6df32c",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.17699892900003533
+    },
+    {
+      "shapeId": "SHP-033",
+      "category": "l_bracket",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 4.0,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 2,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "5690d18d7745f23a89eab4d8c1930c37468381a66551d7182f8bdc513b85b519",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.15497136599998385
+    },
+    {
+      "shapeId": "SHP-034",
+      "category": "l_bracket",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 3.0,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 2,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "d72ee102d0801f5537b06933c9ed97f1c057cfe4699d892f5bc4416f00ad5676",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.1586182980000217
+    },
+    {
+      "shapeId": "SHP-035",
+      "category": "l_bracket",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 2.0,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 2,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "3760c1422494ebae1fd038766fb668f55d5a5dfeec8b6fa2fa61764c6fa2022a",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.23857248199999503
+    },
+    {
+      "shapeId": "SHP-036",
+      "category": "l_bracket",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 5.0,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 2,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "cf52d0e06683377d9aa60429aa4a156ecf768ff5ab6687c71a33bdda46519b86",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.21055825799999184
+    },
+    {
+      "shapeId": "SHP-037",
+      "category": "l_bracket",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 3.0,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 2,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "05916aa8f09801c1c7ebd3b33bec2dc87cf4dca785575a57b6aac86c2c59db6f",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.16761610700001484
+    },
+    {
+      "shapeId": "SHP-038",
+      "category": "l_bracket",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 4.0,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 2,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "faffe74c52101876e89cbdb7901e2b4666c666cb02711d52bca1d123cc12dede",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.17933423400000947
+    },
+    {
+      "shapeId": "SHP-039",
+      "category": "l_bracket",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 6.0,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 2,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "0a7dce105c0acffd27d1e7fac76c64100a7fedcdf599e2275c25f90303bb1be6",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.16944152299998905
+    },
+    {
+      "shapeId": "SHP-040",
+      "category": "housing",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 20.0,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 5,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "7c4d635d362fddd21d4f31aced15c7aebc6426e44220ee79c672c1c7e3142413",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.03138620999999375
+    },
+    {
+      "shapeId": "SHP-041",
+      "category": "housing",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 25.0,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 5,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "6f9af69d2c41e315e622b3d6728a8081bd643993592f9e8a0ec021e5064c60c5",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.02724628600003598
+    },
+    {
+      "shapeId": "SHP-042",
+      "category": "housing",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 30.0,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 5,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "e81b0503d8d17e6b2a720d4e8f220698d4570337f14ee38e5c328a472b0dc8e0",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.033543441999995594
+    },
+    {
+      "shapeId": "SHP-043",
+      "category": "housing",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 40.0,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 5,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "86b1540f25e2edf3c0ae9d4f9d0a0c5bb14419336edd11f01d4e649981ce6a35",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.029770383000027323
+    },
+    {
+      "shapeId": "SHP-044",
+      "category": "housing",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 35.0,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 5,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "d078d6589ea02a3ffbf0768ba63ca1400f5f5a4612df8edc6ca8105d9501b34b",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.026302769999972497
+    },
+    {
+      "shapeId": "SHP-045",
+      "category": "housing",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 20.0,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 5,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "07d80be2260297a3e82823eb220125039cb20c4ddcbb9c73e2374ceecd375ee4",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.03088742199997796
+    },
+    {
+      "shapeId": "SHP-046",
+      "category": "housing",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 40.0,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 5,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "e3faa21b88cfabeae32325e9ba07e12e034e18716769147cea1dc690f13fd765",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.04548518300003934
+    },
+    {
+      "shapeId": "SHP-047",
+      "category": "housing",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 15.0,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 5,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "588fb29211e7982e96971bedb45c5fe0060f8a9a88f70be4cfeae31c16c6ccf6",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.06728875600003903
+    },
+    {
+      "shapeId": "SHP-048",
+      "category": "knob_cap",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 19.975908868162527,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 1,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "a5744f726d44f7cb41475388b36806b20510fa2ecae17337996fbd226dec6f11",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.32243747799998346
+    },
+    {
+      "shapeId": "SHP-049",
+      "category": "knob_cap",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 24.969886166984146,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 1,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "3537c0eac2bcc9d4ff60eeaa613f3121617fbde63c4d5a84ae56f85f7f2ca517",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.2616309769999816
+    },
+    {
+      "shapeId": "SHP-050",
+      "category": "knob_cap",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 29.963863330884404,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 1,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "c60d776c3a693877f0933c6408d67e758e3674704c922a7745ef4ec17543b8d3",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.24037352700003112
+    },
+    {
+      "shapeId": "SHP-051",
+      "category": "knob_cap",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 34.95784088316119,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 1,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "a96f0905db0db53fddf2d57c319fba299df943bf6527adfc6ae283e6f3a8a1bc",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.26321544400002495
+    },
+    {
+      "shapeId": "SHP-052",
+      "category": "knob_cap",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 39.951817736325054,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 1,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "2781e46f07a39f9eed60212237085e100a20008be99b11519986bb92cc9e7524",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.25423550800002204
+    },
+    {
+      "shapeId": "SHP-053",
+      "category": "knob_cap",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 14.981931665442202,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 1,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "8f6e59eac455af563b704575373d1c13511bbb1f25cf79a98fb81f3b4cbd6fab",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.28341542700002265
+    },
+    {
+      "shapeId": "SHP-054",
+      "category": "gear",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": 1.5,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": null,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "NOT_RUN",
+      "reasonCode": "NO_SUPPORTED_FEATURE_OBSERVATION",
+      "observationCount": 0,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "NO_SUPPORTED_FEATURE_OBSERVATION",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "f8d4a0ef1d9e5f23d6b2bd501b7660070bf4df94a5df6ff87a345b29c4ec7907",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.37751054699998576
+    },
+    {
+      "shapeId": "SHP-055",
+      "category": "gear",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": 2.0,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": null,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "NOT_RUN",
+      "reasonCode": "NO_SUPPORTED_FEATURE_OBSERVATION",
+      "observationCount": 0,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "NO_SUPPORTED_FEATURE_OBSERVATION",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "b41b11f4d49cb27287ae2e77b3ba28e2c7d08ada93c5833b5bf48b144ccb205a",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.47397311599996783
+    },
+    {
+      "shapeId": "SHP-056",
+      "category": "gear",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": 2.0,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": null,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "NOT_RUN",
+      "reasonCode": "NO_SUPPORTED_FEATURE_OBSERVATION",
+      "observationCount": 0,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "NO_SUPPORTED_FEATURE_OBSERVATION",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "99000a93346602d4b71abb0ba5fa825af3abbce13b8ce91c21eb38d13afaca01",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.5165445609999892
+    },
+    {
+      "shapeId": "SHP-057",
+      "category": "gear",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": 2.5,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": null,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "NOT_RUN",
+      "reasonCode": "NO_SUPPORTED_FEATURE_OBSERVATION",
+      "observationCount": 0,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "NO_SUPPORTED_FEATURE_OBSERVATION",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "485e8c5b6155aeee460e6af1507ee18cf895387c191b45bf6a4401caa432abe5",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.4914526200000182
+    },
+    {
+      "shapeId": "SHP-058",
+      "category": "gear",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": 1.2,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": null,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "NOT_RUN",
+      "reasonCode": "NO_SUPPORTED_FEATURE_OBSERVATION",
+      "observationCount": 0,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "NO_SUPPORTED_FEATURE_OBSERVATION",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "0f5256957a1f3f19f2dfadc2e61f10df932cc1a147aca40a5f9f8927016478bd",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.41180911700001843
+    },
+    {
+      "shapeId": "SHP-059",
+      "category": "gear",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": 3.0,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": null,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "NOT_RUN",
+      "reasonCode": "NO_SUPPORTED_FEATURE_OBSERVATION",
+      "observationCount": 0,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "NO_SUPPORTED_FEATURE_OBSERVATION",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "834ddd44f9dc24c0439746d2d32e70e22a5252db6513bc080a87bde002daf460",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.5526748849999876
+    },
+    {
+      "shapeId": "SHP-060",
+      "category": "gear",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": 2.0,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": null,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "NOT_RUN",
+      "reasonCode": "NO_SUPPORTED_FEATURE_OBSERVATION",
+      "observationCount": 0,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "NO_SUPPORTED_FEATURE_OBSERVATION",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "5051e0c1f9e2f442d2c8abb1b7412b24b92a2c8cc3971cf6ef3fbfb6272fef1a",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.45786544300000287
+    },
+    {
+      "shapeId": "SHP-061",
+      "category": "gear",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": 1.5,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": null,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "NOT_RUN",
+      "reasonCode": "NO_SUPPORTED_FEATURE_OBSERVATION",
+      "observationCount": 0,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "NO_SUPPORTED_FEATURE_OBSERVATION",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "344321351b92977f1e8ab1ec732d318c525e99782f696ac2b0b549fe10be9d71",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.41734725699996034
+    },
+    {
+      "shapeId": "SHP-062",
+      "category": "tube",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": null,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "NOT_RUN",
+      "reasonCode": "NO_SUPPORTED_FEATURE_OBSERVATION",
+      "observationCount": 0,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "NO_SUPPORTED_FEATURE_OBSERVATION",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "f4e2bca9e549f4c850a9939c15a5e98764b8f7302a7aac57e641a488c6839069",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.35849218399999927
+    },
+    {
+      "shapeId": "SHP-063",
+      "category": "tube",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": null,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "NOT_RUN",
+      "reasonCode": "NO_SUPPORTED_FEATURE_OBSERVATION",
+      "observationCount": 0,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "NO_SUPPORTED_FEATURE_OBSERVATION",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "37d0696a76d25851f2d8fb5c546b3ed39daa5daacbcdbafd500a60c33ae7e3b6",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.2532857709999803
+    },
+    {
+      "shapeId": "SHP-064",
+      "category": "tube",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": null,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "NOT_RUN",
+      "reasonCode": "NO_SUPPORTED_FEATURE_OBSERVATION",
+      "observationCount": 0,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "NO_SUPPORTED_FEATURE_OBSERVATION",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "3913dd90144664d0324e5f1b111fc0329bec9992fac48cb0be64a54f2a243184",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.26629437499997266
+    },
+    {
+      "shapeId": "SHP-065",
+      "category": "tube",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": null,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "NOT_RUN",
+      "reasonCode": "NO_SUPPORTED_FEATURE_OBSERVATION",
+      "observationCount": 0,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "NO_SUPPORTED_FEATURE_OBSERVATION",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "f2a913b90cb7981f04ef99fc47b1645331b024081c940c96f0a9ee5ce5006a52",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.29947309900001073
+    },
+    {
+      "shapeId": "SHP-066",
+      "category": "tube",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": null,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "NOT_RUN",
+      "reasonCode": "NO_SUPPORTED_FEATURE_OBSERVATION",
+      "observationCount": 0,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "NO_SUPPORTED_FEATURE_OBSERVATION",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "5d41484525b542372fd1826e0f39195364f8117b1905ea821bad61d1ce01fc6f",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.3210896350000212
+    },
+    {
+      "shapeId": "SHP-067",
+      "category": "tube",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": null,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "NOT_RUN",
+      "reasonCode": "NO_SUPPORTED_FEATURE_OBSERVATION",
+      "observationCount": 0,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "NO_SUPPORTED_FEATURE_OBSERVATION",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "9c364ed74462debaccd7de999c38a1b77db04e144b391a5ff8f05b8ff4a4cc30",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.32008403300000055
+    },
+    {
+      "shapeId": "SHP-068",
+      "category": "hook",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 4.0,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 5,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "d37f01e1003154fdf3df8c37ee8e791aa98a58e6a532bc256e2d095e1e787dd5",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.04660271900002044
+    },
+    {
+      "shapeId": "SHP-069",
+      "category": "hook",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 5.200000286102295,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 5,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "9e878278a0b50ef9b1dba9602e8add799b34a55061afd24b2fec535877926db3",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.03167786300002717
+    },
+    {
+      "shapeId": "SHP-070",
+      "category": "hook",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 6.399999618530273,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 5,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "715d0e6f57278f46f16155a63221a25289329de9019ca34e88569c8ba7cf66ff",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.07550934699997924
+    },
+    {
+      "shapeId": "SHP-071",
+      "category": "hook",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 8.0,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 5,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "c7f3ac9673878b5ce909c7fb2309519581014496d5b974ebd1213662fac54fb2",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.02468589699998347
+    },
+    {
+      "shapeId": "SHP-072",
+      "category": "hook",
+      "expectedOverallDfm": "PASS",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 10.0,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 5,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "0ad3df6da75e22c88ccd3f874170d2275c623c1d321ac5bbd4b32cfe824c387b",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.023512774999971953
+    },
+    {
+      "shapeId": "SHP-073",
+      "category": "dfm_thin_wall",
+      "expectedOverallDfm": "FAIL",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 20.0,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 5,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "f0f31afed28be0381b6181c38d70239ed1defecb7cd33ce1c3ac95097d5aa4d4",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.024174009000034857
+    },
+    {
+      "shapeId": "SHP-074",
+      "category": "dfm_thin_wall",
+      "expectedOverallDfm": "FAIL",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 25.0,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 5,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "f5e513f1603ec281073c234000075b9a6c48e426cfe21821639eccc27686ab5b",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.02774253300003693
+    },
+    {
+      "shapeId": "SHP-075",
+      "category": "dfm_thin_wall",
+      "expectedOverallDfm": "FAIL",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 30.0,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 5,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "24e7e0f2d44a0094e6696de1e4b0e16462ba181e32e117ce1337defcd5a53eb1",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.03442193699999052
+    },
+    {
+      "shapeId": "SHP-076",
+      "category": "dfm_thin_wall",
+      "expectedOverallDfm": "FAIL",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 15.0,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 5,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "3628aae030ee5c29b3822330ea9c4bfc997a61392e0e3ddd799dbc5abcda65ab",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.03612970399996129
+    },
+    {
+      "shapeId": "SHP-077",
+      "category": "dfm_thin_wall",
+      "expectedOverallDfm": "WARN",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 20.0,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 5,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "40a1ff14314c1221977ff8abe9611524c80bf2aeed94193a4d5bc0fc8a5f8cba",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.03495834399996056
+    },
+    {
+      "shapeId": "SHP-078",
+      "category": "dfm_thin_wall",
+      "expectedOverallDfm": "WARN",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 25.0,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 5,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "46fc47faf9fdb2675f0e78a353d8abc0b676216b7de93a3a737d00839d9bec5f",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.060290614000052756
+    },
+    {
+      "shapeId": "SHP-079",
+      "category": "dfm_thin_wall",
+      "expectedOverallDfm": "WARN",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 30.0,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 5,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "d49da13bd1b6aa7977ecd6ee9300c1c71102c6a0bf823c923eac6f7aa13a5e0a",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.03713267900002393
+    },
+    {
+      "shapeId": "SHP-080",
+      "category": "dfm_thin_wall",
+      "expectedOverallDfm": "WARN",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 15.0,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 5,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "2bf5326a69ad64cf869315b2a3fa9826943532d05985f9a9287e5db8e9d8932e",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.026900460000035764
+    },
+    {
+      "shapeId": "SHP-081",
+      "category": "dfm_fine_feature",
+      "expectedOverallDfm": "WARN",
+      "referenceFeatureMm": 0.15,
+      "observedFeatureMm": 0.14488865670102347,
+      "minimumCapSizeMm": 0.14488865670102347,
+      "attachedObservationCount": 49,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": 0.005111343298976528,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 54,
+      "witness": {
+        "diameterMm": 0.14999999799851474,
+        "acrossFlatsMm": 0.14488865670102347,
+        "thicknessMm": 0.14488865670102347,
+        "sideCount": 12,
+        "profileType": "REGULAR_POLYGON",
+        "measurementDefinition": "CONVEX_MIN_CALIPER_WIDTH",
+        "widthDirection": [-0.9659268344857926, -0.25881528243180735, 0.0],
+        "attachment": {
+          "state": "ATTACHED_PRISM",
+          "reasonCode": null,
+          "heightMm": 1.5,
+          "rootFaceIds": [
+            175, 176, 177, 178, 179, 180, 590, 591, 592, 593, 594, 930
+          ],
+          "rootCenterMm": [-12.0, -3.999999980131785, 3.0]
+        },
+        "observedSideDepthMm": 1.5,
+        "centerMm": [-12.0, -3.999999980131785, 4.5],
+        "axis": [0.0, -0.0, 1.0],
+        "capFaceIds": [
+          247, 236, 237, 238, 239, 240, 241, 242, 243, 244, 245, 246
+        ],
+        "sideFaceIds": [
+          224, 229, 225, 230, 226, 231, 227, 232, 228, 235, 233, 234
+        ]
+      },
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "ae3eb7ef174cb805dbc2424e835cdc23a67675794f071823b09aeec16baaa6c4",
+      "sourcePreserved": true,
+      "elapsedSeconds": 2.3516644159999487
+    },
+    {
+      "shapeId": "SHP-082",
+      "category": "dfm_fine_feature",
+      "expectedOverallDfm": "WARN",
+      "referenceFeatureMm": 0.2,
+      "observedFeatureMm": 0.19318496918411007,
+      "minimumCapSizeMm": 0.19318496918411007,
+      "attachedObservationCount": 49,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": 0.006815030815889939,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 54,
+      "witness": {
+        "diameterMm": 0.20000000113529406,
+        "acrossFlatsMm": 0.19318496918411007,
+        "thicknessMm": 0.19318496918411007,
+        "sideCount": 12,
+        "profileType": "REGULAR_POLYGON",
+        "measurementDefinition": "CONVEX_MIN_CALIPER_WIDTH",
+        "widthDirection": [-0.7071067811865476, -0.7071067811865476, 0.0],
+        "attachment": {
+          "state": "ATTACHED_PRISM",
+          "reasonCode": null,
+          "heightMm": 1.4999999999999998,
+          "rootFaceIds": [3, 4, 5, 18, 181, 182, 183, 184, 336, 337, 338, 339],
+          "rootCenterMm": [-12.0, -12.0, 3.0000000000000004]
+        },
+        "observedSideDepthMm": 1.4999999999999998,
+        "centerMm": [-12.0, -12.0, 4.5],
+        "axis": [0.0, -0.0, 0.9999999999999999],
+        "capFaceIds": [58, 65, 64, 63, 62, 61, 60, 59, 57, 56, 55, 54],
+        "sideFaceIds": [43, 44, 42, 47, 45, 48, 46, 49, 50, 53, 51, 52]
+      },
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "27cbb87d672988356de08dc9af66d32a7f3cf1ef375b5c3b2708ef1fe774613e",
+      "sourcePreserved": true,
+      "elapsedSeconds": 2.1268886689999817
+    },
+    {
+      "shapeId": "SHP-083",
+      "category": "dfm_fine_feature",
+      "expectedOverallDfm": "WARN",
+      "referenceFeatureMm": 0.25,
+      "observedFeatureMm": 0.24148138006753161,
+      "minimumCapSizeMm": 0.24148138006753161,
+      "attachedObservationCount": 49,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": 0.008518619932468385,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 54,
+      "witness": {
+        "diameterMm": 0.2499999375341774,
+        "acrossFlatsMm": 0.24148138006753161,
+        "thicknessMm": 0.24148138006753161,
+        "sideCount": 12,
+        "profileType": "REGULAR_POLYGON",
+        "measurementDefinition": "CONVEX_MIN_CALIPER_WIDTH",
+        "widthDirection": [0.7071067811865475, 0.7071067811865475, 0.0],
+        "attachment": {
+          "state": "ATTACHED_PRISM",
+          "reasonCode": null,
+          "heightMm": 1.5,
+          "rootFaceIds": [
+            467, 468, 469, 470, 471, 472, 473, 490, 491, 492, 493, 494
+          ],
+          "rootCenterMm": [-3.9999999602635703, -3.9999999602635703, 3.0]
+        },
+        "observedSideDepthMm": 1.5,
+        "centerMm": [-3.9999999602635703, -3.9999999602635703, 4.5],
+        "axis": [0.0, -0.0, 1.0],
+        "capFaceIds": [
+          538, 541, 540, 539, 537, 536, 534, 533, 532, 531, 530, 535
+        ],
+        "sideFaceIds": [
+          518, 521, 520, 522, 519, 523, 524, 527, 525, 529, 526, 528
+        ]
+      },
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "956182691d45190ac848b7de51f6e944719aada3e2a763b42e3b6e6634834596",
+      "sourcePreserved": true,
+      "elapsedSeconds": 2.1929644219999886
+    },
+    {
+      "shapeId": "SHP-084",
+      "category": "dfm_fine_feature",
+      "expectedOverallDfm": "WARN",
+      "referenceFeatureMm": 0.28,
+      "observedFeatureMm": 0.27045868711792365,
+      "minimumCapSizeMm": 0.27045868711792365,
+      "attachedObservationCount": 49,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": 0.00954131288207638,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 54,
+      "witness": {
+        "diameterMm": 0.2799999334456326,
+        "acrossFlatsMm": 0.27045868711792365,
+        "thicknessMm": 0.27045868711792365,
+        "sideCount": 12,
+        "profileType": "REGULAR_POLYGON",
+        "measurementDefinition": "CONVEX_MIN_CALIPER_WIDTH",
+        "widthDirection": [-0.7071067811865476, -0.7071067811865476, 0.0],
+        "attachment": {
+          "state": "ATTACHED_PRISM",
+          "reasonCode": null,
+          "heightMm": 1.5,
+          "rootFaceIds": [3, 4, 5, 18, 181, 182, 183, 184, 336, 337, 338, 339],
+          "rootCenterMm": [-12.0, -12.0, 3.0]
+        },
+        "observedSideDepthMm": 1.5,
+        "centerMm": [-12.0, -12.0, 4.5],
+        "axis": [-0.0, 0.0, 1.0],
+        "capFaceIds": [58, 65, 64, 63, 62, 61, 60, 59, 57, 56, 55, 54],
+        "sideFaceIds": [43, 44, 42, 47, 45, 48, 46, 49, 50, 53, 51, 52]
+      },
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "0dcbdc56d4eb2d61ec494ca2dbeb66a74212d2fe160711910a106dffd4e9b8ba",
+      "sourcePreserved": true,
+      "elapsedSeconds": 1.9422794620000445
+    },
+    {
+      "shapeId": "SHP-085",
+      "category": "dfm_oversize",
+      "expectedOverallDfm": "FAIL",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 10.0,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": {
+        "profileId": "box-no-attached-prism-v1-provisional",
+        "state": "CANDIDATE_NOT_APPROVED",
+        "definition": "NO_ATTACHED_STRAIGHT_PRISM_ON_EXACT_BOX",
+        "inspectionCompleted": true,
+        "scopeSupported": true,
+        "detectedCount": 0,
+        "proof": {
+          "planarRectangularFaceCount": 6,
+          "faceCentersMm": [
+            [-125.0, 0.0, 5.0],
+            [0.0, -10.0, 5.0],
+            [0.0, 0.0, 0.0],
+            [0.0, 0.0, 10.0],
+            [0.0, 10.0, 5.0],
+            [125.0, 0.0, 5.0]
+          ]
+        },
+        "productionApproved": false
+      },
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 6,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "67663ce40080138e18bba7b687dd418d17b8186d9189f1506dd7626697e29648",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.023598583000023154
+    },
+    {
+      "shapeId": "SHP-086",
+      "category": "dfm_oversize",
+      "expectedOverallDfm": "FAIL",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 10.0,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": {
+        "profileId": "box-no-attached-prism-v1-provisional",
+        "state": "CANDIDATE_NOT_APPROVED",
+        "definition": "NO_ATTACHED_STRAIGHT_PRISM_ON_EXACT_BOX",
+        "inspectionCompleted": true,
+        "scopeSupported": true,
+        "detectedCount": 0,
+        "proof": {
+          "planarRectangularFaceCount": 6,
+          "faceCentersMm": [
+            [-115.0, 0.0, 5.0],
+            [0.0, -70.0, 5.0],
+            [0.0, 0.0, 0.0],
+            [0.0, 0.0, 10.0],
+            [0.0, 70.0, 5.0],
+            [115.0, 0.0, 5.0]
+          ]
+        },
+        "productionApproved": false
+      },
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 6,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "f8a572e39501d9cbbfb575cdc7da4398b07e4a1e26081cbe81317a53b6565fbc",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.023838403000013386
+    },
+    {
+      "shapeId": "SHP-087",
+      "category": "dfm_oversize",
+      "expectedOverallDfm": "FAIL",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 150.0,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": {
+        "profileId": "box-no-attached-prism-v1-provisional",
+        "state": "CANDIDATE_NOT_APPROVED",
+        "definition": "NO_ATTACHED_STRAIGHT_PRISM_ON_EXACT_BOX",
+        "inspectionCompleted": true,
+        "scopeSupported": true,
+        "detectedCount": 0,
+        "proof": {
+          "planarRectangularFaceCount": 6,
+          "faceCentersMm": [
+            [-75.0, 0.0, 110.0],
+            [0.0, -75.0, 110.0],
+            [0.0, 0.0, 0.0],
+            [0.0, 0.0, 220.0],
+            [0.0, 75.0, 110.0],
+            [75.0, 0.0, 110.0]
+          ]
+        },
+        "productionApproved": false
+      },
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 6,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "18974446a653c063df0ad8ceba9b5abbc19a5879f60f46498c1651b9b8f2da9f",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.030235439999955815
+    },
+    {
+      "shapeId": "SHP-088",
+      "category": "dfm_oversize",
+      "expectedOverallDfm": "FAIL",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 30.0,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": {
+        "profileId": "box-no-attached-prism-v1-provisional",
+        "state": "CANDIDATE_NOT_APPROVED",
+        "definition": "NO_ATTACHED_STRAIGHT_PRISM_ON_EXACT_BOX",
+        "inspectionCompleted": true,
+        "scopeSupported": true,
+        "detectedCount": 0,
+        "proof": {
+          "planarRectangularFaceCount": 6,
+          "faceCentersMm": [
+            [-150.0, 0.0, 15.0],
+            [0.0, -15.0, 15.0],
+            [0.0, 0.0, 0.0],
+            [0.0, 0.0, 30.0],
+            [0.0, 15.0, 15.0],
+            [150.0, 0.0, 15.0]
+          ]
+        },
+        "productionApproved": false
+      },
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 6,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "1aa73b476d61b8c9f22685909f1fabb0cdde6aa0e8e5c8418408ba83d97b1378",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.01906655900000942
+    },
+    {
+      "shapeId": "SHP-089",
+      "category": "dfm_sealed_cavity",
+      "expectedOverallDfm": "WARN",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": null,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "NOT_RUN",
+      "reasonCode": "NO_SUPPORTED_FEATURE_OBSERVATION",
+      "observationCount": 0,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "NO_SUPPORTED_FEATURE_OBSERVATION",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "d542e9a74753ce4f2043791270133210b0d934adee8442d465fa186b49b52c9e",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.5258964310000351
+    },
+    {
+      "shapeId": "SHP-090",
+      "category": "dfm_sealed_cavity",
+      "expectedOverallDfm": "WARN",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": null,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "NOT_RUN",
+      "reasonCode": "NO_SUPPORTED_FEATURE_OBSERVATION",
+      "observationCount": 0,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "NO_SUPPORTED_FEATURE_OBSERVATION",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "8fcb4bc3f84bcb317a256d0f4dc15131814c5a962a7283d96da235c61f79ad61",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.6229239230000303
+    },
+    {
+      "shapeId": "SHP-091",
+      "category": "dfm_sealed_cavity",
+      "expectedOverallDfm": "WARN",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": null,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "NOT_RUN",
+      "reasonCode": "NO_SUPPORTED_FEATURE_OBSERVATION",
+      "observationCount": 0,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "NO_SUPPORTED_FEATURE_OBSERVATION",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "36f8e1e05c3e46342641a58676814531a3a4297669f9b53421ecccc080bd844a",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.6326224480000064
+    },
+    {
+      "shapeId": "SHP-092",
+      "category": "dfm_sealed_cavity",
+      "expectedOverallDfm": "WARN",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": 40.0,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 6,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "185c33582e62c0585fc99788cfe56d4ccdf1045fd9b5f6c0ce1b8880d303aa67",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.037134602000037376
+    },
+    {
+      "shapeId": "SHP-093",
+      "category": "dfm_overhang",
+      "expectedOverallDfm": "WARN",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": 5.987153357980547,
+      "minimumCapSizeMm": 4.0,
+      "attachedObservationCount": 1,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 6,
+      "witness": {
+        "diameterMm": 5.99999993273106,
+        "acrossFlatsMm": 5.987153357980547,
+        "thicknessMm": 5.987153357980547,
+        "sideCount": 48,
+        "profileType": "REGULAR_POLYGON",
+        "measurementDefinition": "CONVEX_MIN_CALIPER_WIDTH",
+        "widthDirection": [0.7518396575348835, 0.6593459860784998, 0.0],
+        "attachment": {
+          "state": "ATTACHED_PRISM",
+          "reasonCode": null,
+          "heightMm": 20.0,
+          "rootFaceIds": [
+            147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 158, 160,
+            161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 177, 178,
+            179, 180, 181, 182, 183, 184, 185, 186, 187, 188, 191, 192, 193,
+            194, 195, 196, 197, 198, 199, 200, 201, 202
+          ],
+          "rootCenterMm": [0.0, 0.0, 20.0]
+        },
+        "observedSideDepthMm": 20.0,
+        "centerMm": [0.0, 0.0, 0.0],
+        "axis": [0.0, -0.0, -1.0],
+        "capFaceIds": [
+          0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 36, 37, 38, 39, 40, 41, 42, 43,
+          47, 46, 45, 44, 72, 73, 74, 75, 76, 77, 78, 79, 108, 109, 110, 111,
+          80, 81, 82, 83, 119, 118, 117, 116, 115, 114, 113, 112
+        ],
+        "sideFaceIds": [
+          16, 48, 15, 49, 14, 50, 13, 51, 12, 52, 21, 53, 22, 54, 23, 55, 17,
+          56, 18, 57, 19, 58, 20, 59, 84, 123, 85, 124, 86, 125, 87, 126, 88,
+          120, 89, 121, 90, 122, 91, 131, 92, 130, 93, 129, 94, 128, 95, 127
+        ]
+      },
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "dcd8b9f5611b786b152c5980183e10b871ae9a7f8c712e8a1d6e01378e1cd20f",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.17500682200000028
+    },
+    {
+      "shapeId": "SHP-094",
+      "category": "dfm_overhang",
+      "expectedOverallDfm": "WARN",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": 7.98287121740992,
+      "minimumCapSizeMm": 4.0,
+      "attachedObservationCount": 1,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 6,
+      "witness": {
+        "diameterMm": 7.999999923851614,
+        "acrossFlatsMm": 7.98287121740992,
+        "thicknessMm": 7.98287121740992,
+        "sideCount": 48,
+        "profileType": "REGULAR_POLYGON",
+        "measurementDefinition": "CONVEX_MIN_CALIPER_WIDTH",
+        "widthDirection": [0.9469300914388354, 0.32143957741329676, 0.0],
+        "attachment": {
+          "state": "ATTACHED_PRISM",
+          "reasonCode": null,
+          "heightMm": 30.0,
+          "rootFaceIds": [
+            147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 158, 160,
+            161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 178, 179,
+            180, 181, 182, 183, 184, 185, 186, 187, 188, 189, 191, 192, 193,
+            194, 195, 196, 197, 198, 199, 200, 201, 202
+          ],
+          "rootCenterMm": [0.0, 0.0, 30.0]
+        },
+        "observedSideDepthMm": 30.0,
+        "centerMm": [0.0, 0.0, 0.0],
+        "axis": [0.0, 0.0, -1.0],
+        "capFaceIds": [
+          0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 36, 37, 38, 39, 40, 41, 42, 43,
+          47, 46, 45, 44, 72, 73, 74, 75, 76, 77, 78, 79, 108, 109, 110, 111,
+          80, 81, 82, 83, 119, 118, 117, 116, 115, 114, 113, 112
+        ],
+        "sideFaceIds": [
+          14, 48, 13, 49, 12, 50, 22, 51, 18, 52, 19, 53, 20, 54, 21, 55, 23,
+          56, 15, 57, 16, 58, 17, 59, 84, 126, 85, 127, 86, 128, 87, 120, 88,
+          122, 89, 123, 90, 124, 91, 125, 92, 121, 93, 131, 94, 130, 95, 129
+        ]
+      },
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "f40948f4ea95dc118b64cede74e4da32a2f8ad339538d0d4095bec4c4693bd4d",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.12787750299997924
+    },
+    {
+      "shapeId": "SHP-095",
+      "category": "dfm_overhang",
+      "expectedOverallDfm": "WARN",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": 4.989294534830173,
+      "minimumCapSizeMm": 4.0,
+      "attachedObservationCount": 1,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 6,
+      "witness": {
+        "diameterMm": 4.999999989238398,
+        "acrossFlatsMm": 4.989294534830173,
+        "thicknessMm": 4.989294534830173,
+        "sideCount": 48,
+        "profileType": "REGULAR_POLYGON",
+        "measurementDefinition": "CONVEX_MIN_CALIPER_WIDTH",
+        "widthDirection": [0.9469302071049869, 0.32143923667173324, 0.0],
+        "attachment": {
+          "state": "ATTACHED_PRISM",
+          "reasonCode": null,
+          "heightMm": 15.0,
+          "rootFaceIds": [
+            146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 158,
+            159, 160, 161, 162, 163, 164, 165, 168, 169, 170, 171, 177, 178,
+            179, 180, 184, 185, 186, 187, 188, 189, 190, 191, 192, 193, 194,
+            195, 196, 197, 198, 199, 200, 201, 202, 203
+          ],
+          "rootCenterMm": [0.0, 0.0, 15.0]
+        },
+        "observedSideDepthMm": 15.0,
+        "centerMm": [0.0, 0.0, 0.0],
+        "axis": [0.0, 0.0, -1.0],
+        "capFaceIds": [
+          0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 36, 37, 38, 39, 40, 41, 42, 43,
+          47, 46, 45, 44, 72, 73, 74, 75, 76, 77, 78, 79, 108, 109, 110, 111,
+          80, 81, 82, 83, 119, 118, 117, 116, 115, 114, 113, 112
+        ],
+        "sideFaceIds": [
+          16, 48, 15, 49, 14, 50, 18, 51, 17, 52, 12, 53, 13, 54, 20, 55, 21,
+          56, 19, 57, 22, 58, 23, 59, 84, 120, 85, 121, 86, 124, 87, 122, 88,
+          123, 89, 130, 90, 131, 91, 126, 92, 125, 93, 129, 94, 128, 95, 127
+        ]
+      },
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "5c4303c2a0e05bfc9d2329e6a2e9ee367eda95d501338e4e4c2d49d8a58dbeee",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.17962516199997935
+    },
+    {
+      "shapeId": "SHP-096",
+      "category": "dfm_overhang",
+      "expectedOverallDfm": "WARN",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": 9.978589069660346,
+      "minimumCapSizeMm": 4.0,
+      "attachedObservationCount": 1,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "OBSERVED",
+      "reasonCode": "PARTIAL_FEATURE_SCOPE",
+      "observationCount": 6,
+      "witness": {
+        "diameterMm": 9.999999978476795,
+        "acrossFlatsMm": 9.978589069660346,
+        "thicknessMm": 9.978589069660346,
+        "sideCount": 48,
+        "profileType": "REGULAR_POLYGON",
+        "measurementDefinition": "CONVEX_MIN_CALIPER_WIDTH",
+        "widthDirection": [0.9469302071049869, 0.32143923667173324, 0.0],
+        "attachment": {
+          "state": "ATTACHED_PRISM",
+          "reasonCode": null,
+          "heightMm": 25.0,
+          "rootFaceIds": [
+            147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 158, 160,
+            161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 177, 178,
+            179, 180, 181, 182, 183, 184, 185, 186, 187, 188, 191, 192, 193,
+            194, 195, 196, 197, 198, 199, 200, 201, 202
+          ],
+          "rootCenterMm": [0.0, 0.0, 25.0]
+        },
+        "observedSideDepthMm": 25.0,
+        "centerMm": [0.0, 0.0, 0.0],
+        "axis": [0.0, 0.0, -1.0],
+        "capFaceIds": [
+          0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 36, 37, 38, 39, 40, 41, 42, 43,
+          47, 46, 45, 44, 72, 73, 74, 75, 76, 77, 78, 79, 108, 109, 110, 111,
+          80, 81, 82, 83, 119, 118, 117, 116, 115, 114, 113, 112
+        ],
+        "sideFaceIds": [
+          19, 48, 18, 49, 17, 50, 16, 51, 13, 52, 12, 53, 15, 54, 14, 55, 20,
+          56, 21, 57, 22, 58, 23, 59, 84, 120, 85, 121, 86, 122, 87, 123, 88,
+          129, 89, 128, 90, 131, 91, 130, 92, 127, 93, 126, 94, 125, 95, 124
+        ]
+      },
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "2bc216b9c0bcf8bdb43c1fcbd4e0496b089662c4faeed4538c83f9116219b7d7",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.14934499499997855
+    },
+    {
+      "shapeId": "SHP-097",
+      "category": "dfm_broken_mesh",
+      "expectedOverallDfm": "WARN",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": null,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "FAILED",
+      "reasonCode": "FEATURE_INVALID_MESH",
+      "observationCount": 0,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "FAILED",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "FEATURE_INVALID_MESH",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "af8b426c5e3d56ea997986ae24b8c25f4f92b280642b7cb68f6664118f2adcaa",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.012987889999976687
+    },
+    {
+      "shapeId": "SHP-098",
+      "category": "dfm_broken_mesh",
+      "expectedOverallDfm": "WARN",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": null,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "FAILED",
+      "reasonCode": "FEATURE_INVALID_MESH",
+      "observationCount": 0,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "FAILED",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "FEATURE_INVALID_MESH",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "67c75397d687f592aa7787c08966a51eccb8b7286ec9ef3e6041097cd997addb",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.012869746999967902
+    },
+    {
+      "shapeId": "SHP-099",
+      "category": "dfm_broken_mesh",
+      "expectedOverallDfm": "WARN",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": null,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "FAILED",
+      "reasonCode": "FEATURE_INVALID_MESH",
+      "observationCount": 0,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "FAILED",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "FEATURE_INVALID_MESH",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "2dcf3744acf57fcdad7b173b61c7a4adf034ba13bab1bddeb7d167258a962f53",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.01695828800001209
+    },
+    {
+      "shapeId": "SHP-100",
+      "category": "dfm_broken_mesh",
+      "expectedOverallDfm": "WARN",
+      "referenceFeatureMm": null,
+      "observedFeatureMm": null,
+      "minimumCapSizeMm": null,
+      "attachedObservationCount": 0,
+      "absenceProfileCandidate": null,
+      "absoluteDifferenceMm": null,
+      "observationState": "FAILED",
+      "reasonCode": "FEATURE_INVALID_MESH",
+      "observationCount": 0,
+      "witness": null,
+      "measurementStatus": {
+        "schemaVersion": 1,
+        "minFeatureMm": {
+          "state": "FAILED",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "FEATURE_INVALID_MESH",
+          "evidence": null
+        }
+      },
+      "settingsHash": "1b01c921b0e436cde17672cfcb0f47922be5a735cc936f80acc5db482a72ec30",
+      "sourceSha256": "6b34b0cc4103c9bc6d3e19c94915ea30345b7f11cd5edd9de26d498d9e9bfdee",
+      "sourcePreserved": true,
+      "elapsedSeconds": 0.02949995299996999
+    }
+  ],
+  "elapsedSeconds": 38.481377146
+}

@@ -1,0 +1,23 @@
+services:
+  nginx:
+    ports:
+      - '127.0.0.1:8080:80'
+
+  frontend:
+    image: d110-frontend:local
+    build:
+      context: ..
+      dockerfile: frontend/Dockerfile
+
+  backend:
+    image: d110-backend:local
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    env_file:
+      - ../.env
+
+networks:
+  default:
+    external: true
+    name: d110-web-local

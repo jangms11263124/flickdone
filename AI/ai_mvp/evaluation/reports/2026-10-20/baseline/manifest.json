@@ -1,0 +1,19 @@
+{
+  "runId": "live-2026-10-20T01-41-08-099Z-12758d",
+  "promptVersion": "intake-service-v1.1-20261020",
+  "createdAt": "2026-10-20T01:45:27.253Z",
+  "realModel": true,
+  "caseCount": 36,
+  "calls": 36,
+  "casesReviewedByHuman": 0,
+  "storage": "SQLite evaluation only",
+  "sha256": {
+    "src/model.ts": "1c9c1a7021e652790572cd7777941d972dc25127f09fbe8b1008c974dd45bdc3",
+    "src/service.ts": "64b94f478ccee058181461f225289f36bf94abed4d8f65dcdaea848d60153b4d",
+    "src/assets.ts": "5754fafd6e896733a5417e9de5ecb03fce61d5181111b942ebefee767a5da785"
+  },
+  "inputSha256": "70accd68fa9793a4c340f18137ffac6b741ff395115a7d8dfff7c7b2c16445fa",
+  "policySha256": "377ecef7ee46fae94efe32f477b1698847902e246d9f625eba8c44f0e2181875",
+  "sqliteLogCount": 36,
+  "archiveNote": "Historical execution before repository packaging; hashes identify original source, not the current packaged source."
+}

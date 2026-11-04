@@ -1,0 +1,498 @@
+{
+  "suite": "115-rag-evaluation-v1",
+  "scope": "Dummy print history through the real BE search (pgvector) and pricing engine; not production accuracy",
+  "embeddingVersion": "shape-feature-v1",
+  "policyVersion": "2026.10-dummy-v1",
+  "topK": 5,
+  "clamp": [0.8, 1.5],
+  "dataset": {
+    "historyRows": 400,
+    "withVector": 400,
+    "withoutFeatures": 0,
+    "defectRows": 13,
+    "targets": 387,
+    "defectTargets": 13,
+    "materials": {
+      "CLEAR": 37,
+      "DURABLE": 38,
+      "FLEXIBLE_80A": 22,
+      "HIGH_TEMP": 27,
+      "STD_GREY": 181,
+      "STD_WHITE": 28,
+      "TOUGH_2000": 67
+    }
+  },
+  "leakedMatches": 0,
+  "isolationViolations": 0,
+  "modes": {
+    "SELF": {
+      "targets": 387,
+      "unavailable": 0,
+      "noSameMaterialHistory": 0,
+      "defaultFactorAllDefect": 0,
+      "defaultFactorNoPositive": 0,
+      "boundary": 0,
+      "defectShown": 62,
+      "nonPositiveShown": 2,
+      "meanUsedMatches": 4.8,
+      "meanTop1Similarity": 0.959,
+      "meanSimilarity": 0.888,
+      "rankDiffersFromBruteForce": 0,
+      "similarityDiffersFromBruteForce": 0,
+      "mae": {
+        "factorOne": {
+          "time": 0.0592,
+          "material": 0.0615
+        },
+        "materialMean": {
+          "time": 0.0485,
+          "material": 0.0484
+        },
+        "rag": {
+          "time": 0.0432,
+          "material": 0.0363
+        }
+      },
+      "improvementPercent": {
+        "time": 27,
+        "material": 41
+      },
+      "absoluteError": {
+        "factorOne": {
+          "timeMinutes": 1.75,
+          "materialMl": 12.224
+        },
+        "rag": {
+          "timeMinutes": 1.201,
+          "materialMl": 7.165
+        }
+      }
+    },
+    "SAME_SHAPE": {
+      "targets": 387,
+      "unavailable": 0,
+      "noSameMaterialHistory": 0,
+      "defaultFactorAllDefect": 0,
+      "defaultFactorNoPositive": 0,
+      "boundary": 0,
+      "defectShown": 50,
+      "nonPositiveShown": 4,
+      "meanUsedMatches": 4.82,
+      "meanTop1Similarity": 0.921,
+      "meanSimilarity": 0.848,
+      "rankDiffersFromBruteForce": 0,
+      "similarityDiffersFromBruteForce": 0,
+      "mae": {
+        "factorOne": {
+          "time": 0.0592,
+          "material": 0.0615
+        },
+        "materialMean": {
+          "time": 0.0488,
+          "material": 0.0489
+        },
+        "rag": {
+          "time": 0.0447,
+          "material": 0.0386
+        }
+      },
+      "improvementPercent": {
+        "time": 24.5,
+        "material": 37.2
+      },
+      "absoluteError": {
+        "factorOne": {
+          "timeMinutes": 1.75,
+          "materialMl": 12.224
+        },
+        "rag": {
+          "timeMinutes": 1.308,
+          "materialMl": 7.373
+        }
+      }
+    },
+    "PAST_ONLY": {
+      "targets": 387,
+      "unavailable": 0,
+      "noSameMaterialHistory": 8,
+      "defaultFactorAllDefect": 0,
+      "defaultFactorNoPositive": 6,
+      "boundary": 0,
+      "defectShown": 57,
+      "nonPositiveShown": 58,
+      "meanUsedMatches": 4.24,
+      "meanTop1Similarity": 0.882,
+      "meanSimilarity": 0.71,
+      "rankDiffersFromBruteForce": 0,
+      "similarityDiffersFromBruteForce": 0,
+      "mae": {
+        "factorOne": {
+          "time": 0.0592,
+          "material": 0.0615
+        },
+        "materialMean": {
+          "time": 0.0502,
+          "material": 0.05
+        },
+        "rag": {
+          "time": 0.0485,
+          "material": 0.0413
+        }
+      },
+      "improvementPercent": {
+        "time": 18.1,
+        "material": 32.8
+      },
+      "absoluteError": {
+        "factorOne": {
+          "timeMinutes": 1.75,
+          "materialMl": 12.224
+        },
+        "rag": {
+          "timeMinutes": 1.358,
+          "materialMl": 8.284
+        }
+      }
+    }
+  },
+  "includingDefectTargets": {
+    "SELF": {
+      "factorOne": {
+        "time": 0.0593,
+        "material": 0.0614
+      },
+      "materialMean": {
+        "time": 0.0482,
+        "material": 0.0485
+      },
+      "rag": {
+        "time": 0.0429,
+        "material": 0.0363
+      }
+    },
+    "SAME_SHAPE": {
+      "factorOne": {
+        "time": 0.0593,
+        "material": 0.0614
+      },
+      "materialMean": {
+        "time": 0.0485,
+        "material": 0.049
+      },
+      "rag": {
+        "time": 0.0445,
+        "material": 0.0386
+      }
+    },
+    "PAST_ONLY": {
+      "factorOne": {
+        "time": 0.0593,
+        "material": 0.0614
+      },
+      "materialMean": {
+        "time": 0.0497,
+        "material": 0.0501
+      },
+      "rag": {
+        "time": 0.0486,
+        "material": 0.0414
+      }
+    }
+  },
+  "offline114": {
+    "source": "docs/ai/114-rag-leave-one-out.json",
+    "SELF": {
+      "time": 0.0429,
+      "material": 0.0363
+    },
+    "SAME_SHAPE": {
+      "time": 0.0445,
+      "material": 0.0386
+    }
+  },
+  "defectCases": [
+    {
+      "historyNo": "PH-0001",
+      "matched": ["PH-0362", "PH-0257", "PH-0005", "PH-0216", "PH-0212"],
+      "defects": 2
+    },
+    {
+      "historyNo": "PH-0010",
+      "matched": ["PH-0102", "PH-0192", "PH-0237", "PH-0238", "PH-0276"],
+      "defects": 1
+    },
+    {
+      "historyNo": "PH-0016",
+      "matched": ["PH-0100", "PH-0202", "PH-0318", "PH-0376", "PH-0377"],
+      "defects": 1
+    },
+    {
+      "historyNo": "PH-0027",
+      "matched": ["PH-0102", "PH-0192", "PH-0237", "PH-0238", "PH-0276"],
+      "defects": 1
+    },
+    {
+      "historyNo": "PH-0030",
+      "matched": ["PH-0059", "PH-0261", "PH-0126", "PH-0116", "PH-0120"],
+      "defects": 1
+    },
+    {
+      "historyNo": "PH-0038",
+      "matched": ["PH-0100", "PH-0202", "PH-0318", "PH-0376", "PH-0377"],
+      "defects": 1
+    },
+    {
+      "historyNo": "PH-0039",
+      "matched": ["PH-0157", "PH-0159", "PH-0095", "PH-0114", "PH-0235"],
+      "defects": 1
+    },
+    {
+      "historyNo": "PH-0043",
+      "matched": ["PH-0291", "PH-0362", "PH-0257", "PH-0212", "PH-0001"],
+      "defects": 2
+    },
+    {
+      "historyNo": "PH-0046",
+      "matched": ["PH-0102", "PH-0192", "PH-0237", "PH-0238", "PH-0276"],
+      "defects": 1
+    },
+    {
+      "historyNo": "PH-0048",
+      "matched": ["PH-0100", "PH-0202", "PH-0318", "PH-0376", "PH-0377"],
+      "defects": 1
+    },
+    {
+      "historyNo": "PH-0058",
+      "matched": ["PH-0059", "PH-0261", "PH-0126", "PH-0116", "PH-0120"],
+      "defects": 1
+    },
+    {
+      "historyNo": "PH-0074",
+      "matched": ["PH-0102", "PH-0192", "PH-0237", "PH-0238", "PH-0276"],
+      "defects": 1
+    },
+    {
+      "historyNo": "PH-0086",
+      "matched": ["PH-0059", "PH-0261", "PH-0126", "PH-0116", "PH-0120"],
+      "defects": 1
+    },
+    {
+      "historyNo": "PH-0117",
+      "matched": ["PH-0201", "PH-0370", "PH-0048", "PH-0385", "PH-0051"],
+      "defects": 1
+    },
+    {
+      "historyNo": "PH-0134",
+      "matched": ["PH-0270", "PH-0092", "PH-0281", "PH-0042", "PH-0288"],
+      "defects": 2
+    },
+    {
+      "historyNo": "PH-0144",
+      "matched": ["PH-0008", "PH-0116", "PH-0120", "PH-0307", "PH-0356"],
+      "defects": 1
+    },
+    {
+      "historyNo": "PH-0151",
+      "matched": ["PH-0059", "PH-0261", "PH-0126", "PH-0116", "PH-0120"],
+      "defects": 1
+    },
+    {
+      "historyNo": "PH-0157",
+      "matched": ["PH-0095", "PH-0114", "PH-0235", "PH-0389", "PH-0003"],
+      "defects": 1
+    },
+    {
+      "historyNo": "PH-0158",
+      "matched": ["PH-0291", "PH-0362", "PH-0257", "PH-0212", "PH-0001"],
+      "defects": 2
+    },
+    {
+      "historyNo": "PH-0159",
+      "matched": ["PH-0095", "PH-0114", "PH-0235", "PH-0389", "PH-0003"],
+      "defects": 1
+    },
+    {
+      "historyNo": "PH-0160",
+      "matched": ["PH-0362", "PH-0257", "PH-0005", "PH-0216", "PH-0212"],
+      "defects": 2
+    },
+    {
+      "historyNo": "PH-0162",
+      "matched": ["PH-0100", "PH-0202", "PH-0318", "PH-0376", "PH-0377"],
+      "defects": 1
+    },
+    {
+      "historyNo": "PH-0169",
+      "matched": ["PH-0270", "PH-0092", "PH-0281", "PH-0042", "PH-0288"],
+      "defects": 2
+    },
+    {
+      "historyNo": "PH-0185",
+      "matched": ["PH-0301", "PH-0084", "PH-0228", "PH-0190", "PH-0384"],
+      "defects": 1
+    },
+    {
+      "historyNo": "PH-0191",
+      "matched": ["PH-0281", "PH-0363", "PH-0278", "PH-0092", "PH-0042"],
+      "defects": 2
+    },
+    {
+      "historyNo": "PH-0214",
+      "matched": ["PH-0362", "PH-0257", "PH-0005", "PH-0216", "PH-0212"],
+      "defects": 2
+    },
+    {
+      "historyNo": "PH-0228",
+      "matched": ["PH-0185", "PH-0084", "PH-0047", "PH-0293", "PH-0364"],
+      "defects": 1
+    },
+    {
+      "historyNo": "PH-0233",
+      "matched": ["PH-0183", "PH-0279", "PH-0345", "PH-0349", "PH-0374"],
+      "defects": 1
+    },
+    {
+      "historyNo": "PH-0257",
+      "matched": ["PH-0212", "PH-0362", "PH-0001", "PH-0160", "PH-0214"],
+      "defects": 2
+    },
+    {
+      "historyNo": "PH-0259",
+      "matched": ["PH-0102", "PH-0192", "PH-0237", "PH-0238", "PH-0276"],
+      "defects": 1
+    },
+    {
+      "historyNo": "PH-0270",
+      "matched": ["PH-0134", "PH-0169", "PH-0351", "PH-0092", "PH-0136"],
+      "defects": 2
+    },
+    {
+      "historyNo": "PH-0278",
+      "matched": ["PH-0092", "PH-0136", "PH-0281", "PH-0191", "PH-0042"],
+      "defects": 3
+    },
+    {
+      "historyNo": "PH-0280",
+      "matched": ["PH-0201", "PH-0370", "PH-0048", "PH-0385", "PH-0051"],
+      "defects": 1
+    },
+    {
+      "historyNo": "PH-0281",
+      "matched": ["PH-0092", "PH-0191", "PH-0042", "PH-0288", "PH-0278"],
+      "defects": 2
+    },
+    {
+      "historyNo": "PH-0285",
+      "matched": ["PH-0116", "PH-0120", "PH-0307", "PH-0126", "PH-0030"],
+      "defects": 1
+    },
+    {
+      "historyNo": "PH-0288",
+      "matched": ["PH-0281", "PH-0092", "PH-0191", "PH-0278", "PH-0134"],
+      "defects": 1
+    },
+    {
+      "historyNo": "PH-0291",
+      "matched": ["PH-0362", "PH-0043", "PH-0158", "PH-0257", "PH-0001"],
+      "defects": 1
+    },
+    {
+      "historyNo": "PH-0301",
+      "matched": ["PH-0185", "PH-0129", "PH-0190", "PH-0384", "PH-0084"],
+      "defects": 1
+    },
+    {
+      "historyNo": "PH-0302",
+      "matched": ["PH-0201", "PH-0370", "PH-0048", "PH-0385", "PH-0051"],
+      "defects": 1
+    },
+    {
+      "historyNo": "PH-0311",
+      "matched": ["PH-0008", "PH-0116", "PH-0120", "PH-0307", "PH-0356"],
+      "defects": 1
+    },
+    {
+      "historyNo": "PH-0329",
+      "matched": ["PH-0045", "PH-0172", "PH-0042", "PH-0288", "PH-0056"],
+      "defects": 1
+    },
+    {
+      "historyNo": "PH-0334",
+      "matched": ["PH-0183", "PH-0279", "PH-0345", "PH-0349", "PH-0374"],
+      "defects": 1
+    },
+    {
+      "historyNo": "PH-0337",
+      "matched": ["PH-0183", "PH-0279", "PH-0345", "PH-0349", "PH-0374"],
+      "defects": 1
+    },
+    {
+      "historyNo": "PH-0344",
+      "matched": ["PH-0059", "PH-0261", "PH-0126", "PH-0116", "PH-0120"],
+      "defects": 1
+    },
+    {
+      "historyNo": "PH-0357",
+      "matched": ["PH-0008", "PH-0116", "PH-0120", "PH-0307", "PH-0356"],
+      "defects": 1
+    },
+    {
+      "historyNo": "PH-0365",
+      "matched": ["PH-0362", "PH-0257", "PH-0005", "PH-0216", "PH-0212"],
+      "defects": 2
+    },
+    {
+      "historyNo": "PH-0368",
+      "matched": ["PH-0040", "PH-0056", "PH-0136", "PH-0092", "PH-0278"],
+      "defects": 2
+    },
+    {
+      "historyNo": "PH-0380",
+      "matched": ["PH-0100", "PH-0202", "PH-0318", "PH-0376", "PH-0377"],
+      "defects": 1
+    },
+    {
+      "historyNo": "PH-0385",
+      "matched": ["PH-0100", "PH-0202", "PH-0318", "PH-0376", "PH-0377"],
+      "defects": 1
+    },
+    {
+      "historyNo": "PH-0394",
+      "matched": ["PH-0102", "PH-0192", "PH-0237", "PH-0238", "PH-0276"],
+      "defects": 1
+    }
+  ],
+  "noUsableCases": [
+    {
+      "mode": "PAST_ONLY",
+      "historyNo": "PH-0006",
+      "matched": ["PH-0003", "PH-0004"]
+    },
+    {
+      "mode": "PAST_ONLY",
+      "historyNo": "PH-0013",
+      "matched": ["PH-0011", "PH-0002", "PH-0008"]
+    },
+    {
+      "mode": "PAST_ONLY",
+      "historyNo": "PH-0021",
+      "matched": ["PH-0014"]
+    },
+    {
+      "mode": "PAST_ONLY",
+      "historyNo": "PH-0028",
+      "matched": ["PH-0007", "PH-0023"]
+    },
+    {
+      "mode": "PAST_ONLY",
+      "historyNo": "PH-0062",
+      "matched": ["PH-0009", "PH-0031", "PH-0054"]
+    },
+    {
+      "mode": "PAST_ONLY",
+      "historyNo": "PH-0134",
+      "matched": ["PH-0092", "PH-0042", "PH-0040", "PH-0056", "PH-0105"]
+    }
+  ],
+  "boundaryCases": []
+}

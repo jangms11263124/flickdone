@@ -1,0 +1,181 @@
+import { z } from 'zod';
+import { modelJobKind, modelJobStatus } from '../db/schema';
+
+/**
+ * 자연어 3D 작업 요청·응답 (docs/api.md 14장, docs/ai/213-nl3d-contract.md).
+ * 계획 검증 범위는 계약 5.4와 같다. CPU 단계(AI/nl3d_cpu/plan.py)도 같은 규칙으로 다시 검사한다.
+ */
+const face = z.enum(['TOP', 'BOTTOM', 'FRONT', 'BACK', 'LEFT', 'RIGHT']);
+const between = (min: number, max: number) => z.number().min(min).max(max);
+
+const resize = z.strictObject({
+  op: z.literal('RESIZE'),
+  axis: z.enum(['X', 'Y', 'Z', 'LONGEST']),
+  targetMm: between(1, 210),
+  keepProportions: z.boolean().optional(),
+});
+const hole = z
+  .strictObject({
+    op: z.literal('HOLE'),
+    face: face.optional(),
+    diameterMm: between(0.8, 50),
+    depthMm: between(0.5, 210).optional(),
+    through: z.boolean().optional(),
+    offsetMm: z
+      .strictObject({ u: z.number().optional(), v: z.number().optional() })
+      .optional(),
+  })
+  .refine((op) => (op.through === true) !== (op.depthMm !== undefined), {
+    message: 'depthMm와 through 중 하나만 있어야 합니다',
+    path: ['depthMm'],
+  });
+const keyringLoop = z.strictObject({
+  op: z.literal('KEYRING_LOOP'),
+  face: face.optional(),
+  holeDiameterMm: between(2, 10).optional(),
+  bandThicknessMm: between(1, 5).optional(),
+});
+export const operationSchema = z.union([resize, hole, keyringLoop]);
+
+const promptEn = z
+  .string()
+  .trim()
+  .refine(
+    (text) => {
+      const words = text.split(/\s+/).filter(Boolean).length;
+      return words >= 4 && words <= 80;
+    },
+    { message: '영어 4~80단어여야 합니다' },
+  );
+export const generativeSchema = z.strictObject({
+  mode: z.enum(['GENERATE', 'SHAPE_EDIT']),
+  promptEn,
+  subject: z.string().max(200).optional(),
+});
+
+export const planSchema = z
+  .strictObject({
+    generative: generativeSchema.nullable(),
+    operations: z.array(operationSchema).max(5).default([]),
+  })
+  .refine((plan) => plan.generative !== null || plan.operations.length > 0, {
+    message: '생성형 단계가 없으면 연산이 1개 이상 필요합니다',
+    path: ['operations'],
+  });
+export type ModelJobPlan = z.infer<typeof planSchema>;
+
+export const modelJobCreateSchema = z
+  .strictObject({
+    plan: planSchema,
+    sourceFileId: z.string().min(1).max(24).nullable().optional(),
+    interpretationId: z.string().min(1).max(64).optional(),
+    output: z
+      .strictObject({
+        maxDimensionMm: between(5, 200).optional(),
+        minWallMm: between(0.4, 2).optional(),
+      })
+      .default({}),
+  })
+  .superRefine((body, ctx) => {
+    const generate = body.plan.generative?.mode === 'GENERATE';
+    if (generate && body.sourceFileId)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['sourceFileId'],
+        message: '새로 만들 때는 원본 파일을 보내지 않습니다',
+      });
+    if (!generate && !body.sourceFileId)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['sourceFileId'],
+        message: '편집할 원본 파일이 필요합니다',
+      });
+    if (generate && body.output.maxDimensionMm === undefined)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['output', 'maxDimensionMm'],
+        message: '새로 만들 때는 크기(5~200mm)가 필요합니다',
+      });
+  });
+export type ModelJobCreate = z.infer<typeof modelJobCreateSchema>;
+
+/** 계획에서 작업 종류를 정한다: 생성형 단계 모드, 없으면 정밀 편집 */
+export function modelJobKindOf(plan: ModelJobPlan): ModelJobKind {
+  return plan.generative?.mode ?? 'PRECISE_EDIT';
+}
+export type ModelJobKind = (typeof modelJobKind.enumValues)[number];
+
+const dfmCheckSchema = z.object({
+  ruleCode: z.string(),
+  verdict: z.enum(['PASS', 'WARN', 'FAIL', 'UNMEASURED']),
+  measured: z.unknown().optional(),
+  threshold: z.number().optional(),
+  autoFixed: z.boolean().optional(),
+  note: z.string().optional(),
+});
+/** 고객에게 보이는 결과. 저장소 키·로컬 경로·내부 보고서는 빼고 계약 7.1의 공개 항목만 */
+export const modelJobResultSchema = z.object({
+  files: z.array(
+    z.object({
+      name: z.string(),
+      role: z.enum(['PRINT', 'PREVIEW', 'CONCEPT_IMAGE']),
+      contentType: z.string(),
+      sizeBytes: z.int(),
+    }),
+  ),
+  mesh: z.object({
+    bboxMm: z.object({ x: z.number(), y: z.number(), z: z.number() }),
+    volumeMm3: z.number(),
+    triangleCount: z.int(),
+    isWatertight: z.boolean(),
+    components: z.int(),
+  }),
+  dfmPreview: z.object({
+    verdict: z.enum(['PASS', 'WARN', 'FAIL']),
+    unmeasured: z.array(z.string()),
+    checks: z.array(dfmCheckSchema),
+  }),
+  warnings: z.array(z.object({ code: z.string(), message: z.string() })),
+});
+/**
+ * 실패의 공개 상세 (계약 7.2). 아는 키만 내보낸다: `reason`(QUEUE: GPU를 쓰기 전에 마감이 지남),
+ * `fields`(PLAN_INVALID에서 어긴 계획 위치, `400 VALIDATION_FAILED`와 같은 모양), `operationIndex`(OPERATION_FAILED의 연산 순서)
+ */
+export const failureDetailsSchema = z.object({
+  reason: z.enum(['QUEUE']).optional(),
+  fields: z
+    .array(z.object({ path: z.string(), reason: z.string() }))
+    .optional(),
+  operationIndex: z.int().nonnegative().optional(),
+});
+export type ModelJobFailureDetails = z.infer<typeof failureDetailsSchema>;
+export const modelJobFailureSchema = z.object({
+  code: z.string(),
+  message: z.string(),
+  retryable: z.boolean(),
+  details: failureDetailsSchema.default({}),
+});
+
+export const modelJobResponseSchema = z.strictObject({
+  jobId: z.string(),
+  kind: z.enum(modelJobKind.enumValues),
+  status: z.enum(modelJobStatus.enumValues),
+  stage: z.string().nullable(),
+  plan: planSchema,
+  output: z.object({
+    maxDimensionMm: z.number().optional(),
+    minWallMm: z.number(),
+  }),
+  sourceFileId: z.string().nullable(),
+  result: modelJobResultSchema.nullable(),
+  failure: modelJobFailureSchema.nullable(),
+  resultFileId: z.string().nullable(),
+  // WAITING_GPU일 때 내 앞에서 GPU를 쓸 작업 수(실행 중 + 먼저 접수된 대기). 그 밖의 상태는 null
+  queueAhead: z.int().nonnegative().nullable(),
+  createdAt: z.iso.datetime(),
+  // 워커가 처음 점유한 시각(생성·형태 편집은 GPU, 정밀 편집은 CPU). 다시 점유해도 바뀌지 않는다
+  startedAt: z.iso.datetime().nullable(),
+  updatedAt: z.iso.datetime(),
+  finishedAt: z.iso.datetime().nullable(),
+});
+export type ModelJobResponse = z.infer<typeof modelJobResponseSchema>;

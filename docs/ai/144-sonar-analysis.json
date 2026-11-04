@@ -1,0 +1,274 @@
+{
+  "issue": "S15P31D110-144",
+  "date": "2026-10-23",
+  "baseCommit": "895a8352f886f7d51e1e6f6f14d8356aff0e75c9",
+  "branch": "feature/144-ai-prototype-sonar",
+  "tool": "SonarQube MCP analyze_code_snippet via existing read-only stdio server",
+  "analysisScope": "four complete files, MAIN scope; not a branch scan or server Quality Gate",
+  "serverBranchMetadata": {
+    "projectKey": "S15P31D110",
+    "totalBranches": 1,
+    "branches": [
+      {
+        "name": "main",
+        "isMain": true,
+        "qualityGateStatus": "ERROR",
+        "analysisDate": "2026-10-22T16:07:57+0000",
+        "branchId": "ef627a4f-3c60-44b8-a233-5657eeac2f3a"
+      }
+    ]
+  },
+  "requestedServerIssueBranch": "develop",
+  "serverIssueResponse": {
+    "issues": [],
+    "paging": {
+      "pageIndex": 1,
+      "pageSize": 100,
+      "total": 0
+    }
+  },
+  "serverIssueInterpretation": "Empty response does not prove a develop analysis exists; branch inventory contains only main, actual server Git revision unknown. No fallback main issue query was performed.",
+  "comparisons": [
+    {
+      "file": "AI/ai_mvp/src/service.ts",
+      "beforeSha256": "7c8919e597409393fd46d6980f9c108a444254e26cebaf4dc3842b7cca1a366a",
+      "afterSha256": "f4037dc2a8caecccb37661e03c2a4c26ba55f61f51901267b22cebca746bbb70",
+      "beforeIssueCount": 3,
+      "afterIssueCount": 0,
+      "beforeIssues": [
+        {
+          "ruleKey": "typescript:S3776",
+          "primaryMessage": "Refactor this function to reduce its Cognitive Complexity from 35 to the 15 allowed.",
+          "severity": "CRITICAL",
+          "cleanCodeAttribute": "FOCUSED",
+          "impacts": "{MAINTAINABILITY=HIGH}",
+          "hasQuickFixes": false,
+          "textRange": {
+            "startLine": 98,
+            "endLine": 98
+          }
+        },
+        {
+          "ruleKey": "typescript:S3776",
+          "primaryMessage": "Refactor this function to reduce its Cognitive Complexity from 19 to the 15 allowed.",
+          "severity": "CRITICAL",
+          "cleanCodeAttribute": "FOCUSED",
+          "impacts": "{MAINTAINABILITY=HIGH}",
+          "hasQuickFixes": false,
+          "textRange": {
+            "startLine": 296,
+            "endLine": 296
+          }
+        },
+        {
+          "ruleKey": "typescript:S3776",
+          "primaryMessage": "Refactor this function to reduce its Cognitive Complexity from 91 to the 15 allowed.",
+          "severity": "CRITICAL",
+          "cleanCodeAttribute": "FOCUSED",
+          "impacts": "{MAINTAINABILITY=HIGH}",
+          "hasQuickFixes": false,
+          "textRange": {
+            "startLine": 936,
+            "endLine": 936
+          }
+        }
+      ],
+      "afterIssues": []
+    },
+    {
+      "file": "AI/ai_mvp/src/http.ts",
+      "beforeSha256": "14357ff31ff0ee32902885c95d3da23bf3eb850f81ce2e6cb1046ee26a06a264",
+      "afterSha256": "c49ad638c743e893db92dbd4e6f3e9b169688423d644e0ebdd3541ec8eda0f05",
+      "beforeIssueCount": 3,
+      "afterIssueCount": 0,
+      "beforeIssues": [
+        {
+          "ruleKey": "typescript:S3776",
+          "primaryMessage": "Refactor this function to reduce its Cognitive Complexity from 65 to the 15 allowed.",
+          "severity": "CRITICAL",
+          "cleanCodeAttribute": "FOCUSED",
+          "impacts": "{MAINTAINABILITY=HIGH}",
+          "hasQuickFixes": false,
+          "textRange": {
+            "startLine": 65,
+            "endLine": 65
+          }
+        },
+        {
+          "ruleKey": "typescript:S4325",
+          "primaryMessage": "This assertion is unnecessary since the receiver accepts the original type of the expression.",
+          "severity": "MINOR",
+          "cleanCodeAttribute": "CLEAR",
+          "impacts": "{MAINTAINABILITY=LOW}",
+          "hasQuickFixes": true,
+          "textRange": {
+            "startLine": 174,
+            "endLine": 174
+          }
+        },
+        {
+          "ruleKey": "typescript:S4325",
+          "primaryMessage": "This assertion is unnecessary since the receiver accepts the original type of the expression.",
+          "severity": "MINOR",
+          "cleanCodeAttribute": "CLEAR",
+          "impacts": "{MAINTAINABILITY=LOW}",
+          "hasQuickFixes": true,
+          "textRange": {
+            "startLine": 202,
+            "endLine": 202
+          }
+        }
+      ],
+      "afterIssues": []
+    },
+    {
+      "file": "AI/ai_mvp/src/validation.ts",
+      "beforeSha256": "56013966845320f9732f66a1d4cbee66fceec81587caaa7f975f424e0ee180bb",
+      "afterSha256": "a2dc05ac7177299a375e2cdbd3d8391bac629c6c821bd9994668c5991e7f1930",
+      "beforeIssueCount": 2,
+      "afterIssueCount": 0,
+      "beforeIssues": [
+        {
+          "ruleKey": "typescript:S3776",
+          "primaryMessage": "Refactor this function to reduce its Cognitive Complexity from 45 to the 15 allowed.",
+          "severity": "CRITICAL",
+          "cleanCodeAttribute": "FOCUSED",
+          "impacts": "{MAINTAINABILITY=HIGH}",
+          "hasQuickFixes": false,
+          "textRange": {
+            "startLine": 55,
+            "endLine": 55
+          }
+        },
+        {
+          "ruleKey": "typescript:S3776",
+          "primaryMessage": "Refactor this function to reduce its Cognitive Complexity from 18 to the 15 allowed.",
+          "severity": "CRITICAL",
+          "cleanCodeAttribute": "FOCUSED",
+          "impacts": "{MAINTAINABILITY=HIGH}",
+          "hasQuickFixes": false,
+          "textRange": {
+            "startLine": 282,
+            "endLine": 282
+          }
+        }
+      ],
+      "afterIssues": []
+    },
+    {
+      "file": "AI/ai_mvp/web/app.ts",
+      "beforeSha256": "3cf4fa937ba115bd0788ebd3784de49b692b7207c92f4e05c5c585c2e47230fd",
+      "afterSha256": "c7c05d817b60bb197e96904738f688c3331df995a790b8b4f1e93d2fd678c657",
+      "beforeIssueCount": 6,
+      "afterIssueCount": 0,
+      "beforeIssues": [
+        {
+          "ruleKey": "typescript:S3776",
+          "primaryMessage": "Refactor this function to reduce its Cognitive Complexity from 46 to the 15 allowed.",
+          "severity": "CRITICAL",
+          "cleanCodeAttribute": "FOCUSED",
+          "impacts": "{MAINTAINABILITY=HIGH}",
+          "hasQuickFixes": false,
+          "textRange": {
+            "startLine": 63,
+            "endLine": 63
+          }
+        },
+        {
+          "ruleKey": "typescript:S4325",
+          "primaryMessage": "This assertion is unnecessary since it does not change the type of the expression.",
+          "severity": "MINOR",
+          "cleanCodeAttribute": "CLEAR",
+          "impacts": "{MAINTAINABILITY=LOW}",
+          "hasQuickFixes": true,
+          "textRange": {
+            "startLine": 333,
+            "endLine": 333
+          }
+        },
+        {
+          "ruleKey": "typescript:S4325",
+          "primaryMessage": "This assertion is unnecessary since it does not change the type of the expression.",
+          "severity": "MINOR",
+          "cleanCodeAttribute": "CLEAR",
+          "impacts": "{MAINTAINABILITY=LOW}",
+          "hasQuickFixes": true,
+          "textRange": {
+            "startLine": 335,
+            "endLine": 335
+          }
+        },
+        {
+          "ruleKey": "typescript:S4325",
+          "primaryMessage": "This assertion is unnecessary since it does not change the type of the expression.",
+          "severity": "MINOR",
+          "cleanCodeAttribute": "CLEAR",
+          "impacts": "{MAINTAINABILITY=LOW}",
+          "hasQuickFixes": true,
+          "textRange": {
+            "startLine": 338,
+            "endLine": 338
+          }
+        },
+        {
+          "ruleKey": "typescript:S4325",
+          "primaryMessage": "This assertion is unnecessary since it does not change the type of the expression.",
+          "severity": "MINOR",
+          "cleanCodeAttribute": "CLEAR",
+          "impacts": "{MAINTAINABILITY=LOW}",
+          "hasQuickFixes": true,
+          "textRange": {
+            "startLine": 341,
+            "endLine": 341
+          }
+        },
+        {
+          "ruleKey": "typescript:S4325",
+          "primaryMessage": "This assertion is unnecessary since it does not change the type of the expression.",
+          "severity": "MINOR",
+          "cleanCodeAttribute": "CLEAR",
+          "impacts": "{MAINTAINABILITY=LOW}",
+          "hasQuickFixes": true,
+          "textRange": {
+            "startLine": 344,
+            "endLine": 344
+          }
+        }
+      ],
+      "afterIssues": []
+    }
+  ],
+  "beforeIssueCount": 14,
+  "afterIssueCount": 0,
+  "verification": {
+    "tests": {
+      "passed": 87,
+      "failed": 0
+    },
+    "httpInvalidRequestCombinations": 14,
+    "typecheck": true,
+    "noUnusedParameters": true,
+    "archiveCases": {
+      "baseline": 36,
+      "final-r5": 36,
+      "identicalScores": true
+    },
+    "metricsMatch": true,
+    "differential": {
+      "base": "6e014b6",
+      "validations": 1920,
+      "suggestions": 1920,
+      "options": 1200,
+      "allEqual": true
+    },
+    "browserFlow": "fileless proposal grey quantity 2 -> accept -> explicitly bind to file -> manual quantity 5 -> save -> reload: quantity 5 and ready state retained",
+    "newQwenCalls": 0
+  },
+  "limitations": [
+    "Single-file tool is deprecated and lacks cross-file type context.",
+    "Intermediate service analysis failed engine initialization after one retry; final changed source was successfully analyzed.",
+    "Local results do not update server issue status or prove full-project Quality Gate success."
+  ],
+  "originalComparisonCommit": "6e014b6e9ebff4a6eed55dab31a9d25d7de0f59d",
+  "baseSourcesUnchangedAfterDevelopSync": true
+}

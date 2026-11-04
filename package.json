@@ -1,0 +1,22 @@
+{
+  "name": "s15p31d110",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@11.15.1",
+  "description": "AI 자동 견적·온디맨드 3D프린팅 주문 서비스 (SSAFY 15기 자율 프로젝트, 오리누)",
+  "scripts": {
+    "prepare": "husky"
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "11.15.1",
+      "onFail": "download"
+    }
+  },
+  "devDependencies": {
+    "@commitlint/cli": "^21.2.3",
+    "@commitlint/config-conventional": "^21.2.3",
+    "husky": "^9.1.7"
+  }
+}

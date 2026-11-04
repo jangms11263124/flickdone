@@ -1,0 +1,105 @@
+"""Plan validation, contract 5.4. The same rules run before a job is created and again in the
+CPU stage, which never trusts a stored plan blindly."""
+
+from .precise_ops import FACES
+
+MAX_OPERATIONS = 5
+OPS = ("RESIZE", "HOLE", "KEYRING_LOOP")
+LIMITS = {
+    "targetMm": (1.0, 210.0),
+    "diameterMm": (0.8, 50.0),
+    "depthMm": (0.5, 210.0),
+    "holeDiameterMm": (2.0, 10.0),
+    "bandThicknessMm": (1.0, 5.0),
+}
+REQUIRED = {"RESIZE": ("targetMm",), "HOLE": ("diameterMm",), "KEYRING_LOOP": ()}
+FIELDS = {
+    "RESIZE": {"op", "axis", "targetMm", "keepProportions"},
+    "HOLE": {"op", "face", "diameterMm", "depthMm", "through", "offsetMm"},
+    "KEYRING_LOOP": {"op", "face", "holeDiameterMm", "bandThicknessMm"},
+}
+PROMPT_WORDS = (4, 80)
+
+
+def _number(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _check_generative(generative):
+    if generative is None:
+        return []
+    if not isinstance(generative, dict):
+        return [("plan.generative", "객체여야 합니다.")]
+    errors = []
+    if generative.get("mode") not in ("GENERATE", "SHAPE_EDIT"):
+        errors.append(
+            ("plan.generative.mode", "GENERATE·SHAPE_EDIT 중 하나여야 합니다.")
+        )
+    prompt = generative.get("promptEn")
+    words = len(prompt.split()) if isinstance(prompt, str) else 0
+    if not PROMPT_WORDS[0] <= words <= PROMPT_WORDS[1]:
+        errors.append(("plan.generative.promptEn", "영어 4~80단어여야 합니다."))
+    return errors
+
+
+def _check_operation(base, op):
+    if not isinstance(op, dict) or op.get("op") not in OPS:
+        return [(f"{base}.op", "RESIZE·HOLE·KEYRING_LOOP 중 하나여야 합니다.")]
+    kind = op["op"]
+    errors = [
+        (f"{base}.{name}", "알 수 없는 필드입니다.")
+        for name in op
+        if name not in FIELDS[kind]
+    ]
+    if kind == "RESIZE":
+        if op.get("axis") not in ("X", "Y", "Z", "LONGEST"):
+            errors.append((f"{base}.axis", "X·Y·Z·LONGEST 중 하나여야 합니다."))
+        if not isinstance(op.get("keepProportions", True), bool):
+            errors.append((f"{base}.keepProportions", "true·false여야 합니다."))
+    elif op.get("face", "TOP") not in FACES:
+        errors.append(
+            (f"{base}.face", "TOP·BOTTOM·FRONT·BACK·LEFT·RIGHT 중 하나여야 합니다.")
+        )
+    if kind == "HOLE":
+        through = op.get("through", False)
+        if not isinstance(through, bool):
+            errors.append((f"{base}.through", "true·false여야 합니다."))
+        elif through == ("depthMm" in op):
+            errors.append(
+                (f"{base}.depthMm", "depthMm와 through 중 하나만 있어야 합니다.")
+            )
+        offset = op.get("offsetMm", {})
+        if (
+            not isinstance(offset, dict)
+            or set(offset) - {"u", "v"}
+            or not all(_number(v) for v in offset.values())
+        ):
+            errors.append((f"{base}.offsetMm", "{ u, v } 숫자여야 합니다."))
+    for name, (low, high) in LIMITS.items():
+        if name not in FIELDS[kind]:
+            continue
+        value = op.get(name)
+        if value is None:
+            if name in REQUIRED[kind]:
+                errors.append((f"{base}.{name}", "값이 필요합니다."))
+        elif not _number(value) or not low <= value <= high:
+            errors.append((f"{base}.{name}", f"{low}~{high} 사이여야 합니다."))
+    return errors
+
+
+def validate_plan(plan):
+    """Field errors as [{"path", "reason"}] (contract PLAN_INVALID / VALIDATION_FAILED)."""
+    if not isinstance(plan, dict):
+        return [{"path": "plan", "reason": "객체여야 합니다."}]
+    errors = _check_generative(plan.get("generative"))
+    operations = plan.get("operations", [])
+    if not isinstance(operations, list) or len(operations) > MAX_OPERATIONS:
+        errors.append(("plan.operations", f"0~{MAX_OPERATIONS}개 목록이어야 합니다."))
+    else:
+        if plan.get("generative") is None and not operations:
+            errors.append(
+                ("plan.operations", "생성형 단계가 없으면 연산이 1개 이상 필요합니다.")
+            )
+        for i, op in enumerate(operations):
+            errors += _check_operation(f"plan.operations.{i}", op)
+    return [{"path": path, "reason": reason} for path, reason in errors]

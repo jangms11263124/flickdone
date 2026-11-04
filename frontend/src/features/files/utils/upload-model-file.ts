@@ -1,0 +1,93 @@
+import { NETWORK_ERROR, isApiError } from '@/lib/api';
+import {
+  completeUpload,
+  putToStorage,
+  requestUploadUrl,
+  type UploadedFile,
+} from '../api/files-api';
+import type { LengthUnit } from './model-file';
+
+/** 저장 마무리(complete)가 일시적으로 실패했을 때 자동으로 다시 부르는 횟수 */
+export const COMPLETE_RETRY_LIMIT = 3;
+
+/** 다시 부르기 전에 기다리는 시간 (와이어프레임 14 "업로드 마무리 실패 · 3초 뒤 다시 시도해요") */
+export const COMPLETE_RETRY_DELAY_MS = 3000;
+
+/** sending: 저장소로 보내는 중 · finishing: 서버가 확인하는 중 · retrying: 확인이 실패해 다시 하기 전 */
+export type UploadStage = 'sending' | 'finishing' | 'retrying';
+
+export type UploadEvents = {
+  onStage?: (stage: UploadStage) => void;
+  onProgress?: (ratio: number) => void;
+  /** 다시 부르기 전 기다리기. 화면의 "지금 다시"로 일찍 끝낼 수 있게 밖에서 넘긴다 */
+  waitBeforeRetry: (signal?: AbortSignal) => Promise<void>;
+  signal?: AbortSignal;
+};
+
+export type UploadDeps = {
+  requestUploadUrl: typeof requestUploadUrl;
+  putToStorage: typeof putToStorage;
+  completeUpload: typeof completeUpload;
+};
+
+const defaultDeps: UploadDeps = {
+  requestUploadUrl,
+  putToStorage,
+  completeUpload,
+};
+
+/** 서버가 롤백해 파일이 UPLOADING으로 남는 실패. 같은 complete를 다시 부르면 된다 (docs/api.md 3장) */
+function isRetryableComplete(error: unknown) {
+  return (
+    isApiError(error, 'STORAGE_UNAVAILABLE') || isApiError(error, NETWORK_ERROR)
+  );
+}
+
+/**
+ * 3D 모델 하나를 올린다: 서명 URL 받기 → 저장소 PUT → 완료 알리기 (docs/api.md 3장).
+ * 완료 알리기가 일시적인 실패면 같은 파일로 다시 부르고, 서버가 올린 파일을 못 찾으면(UPLOAD_NOT_FOUND)
+ * 서명 URL이 아직 유효할 때 같은 URL로 한 번 다시 보낸다. 그 밖의 실패는 그대로 던지고,
+ * 고객이 다시 올리면 처음부터 새 파일로 시작한다 (남은 UPLOADING 파일은 서버가 1시간 뒤 정리)
+ */
+export async function uploadModelFile(
+  file: File,
+  unit: LengthUnit,
+  events: UploadEvents,
+  deps: UploadDeps = defaultDeps,
+): Promise<UploadedFile> {
+  const { signal } = events;
+  events.onStage?.('sending');
+  const target = await deps.requestUploadUrl(
+    { fileName: file.name, sizeBytes: file.size, kind: 'MODEL', unit },
+    signal,
+  );
+  const send = () =>
+    deps.putToStorage(target, file, { onProgress: events.onProgress, signal });
+  await send();
+
+  events.onStage?.('finishing');
+  let resent = false;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await deps.completeUpload(target.fileId, signal);
+    } catch (error) {
+      if (
+        !resent &&
+        isApiError(error, 'UPLOAD_NOT_FOUND') &&
+        Date.now() < Date.parse(target.expiresAt)
+      ) {
+        resent = true;
+        events.onStage?.('sending');
+        await send();
+        events.onStage?.('finishing');
+        continue;
+      }
+      if (!isRetryableComplete(error) || attempt > COMPLETE_RETRY_LIMIT) {
+        throw error;
+      }
+      events.onStage?.('retrying');
+      await events.waitBeforeRetry(signal);
+      events.onStage?.('finishing');
+    }
+  }
+}

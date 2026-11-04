@@ -1,0 +1,490 @@
+import { assertActiveActor } from '../auth/auth.guard';
+import { HttpStatus, Inject, Injectable } from '@nestjs/common';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
+import type { Db } from '../db/drizzle.module';
+import { DRIZZLE } from '../db/drizzle.module';
+import type { Request } from 'express';
+import { ApiError } from '../common/api-error';
+import { retryOnceOnDeadlock } from '../common/deadlock';
+import { IdempotencyService } from '../common/idempotency.service';
+import type { IdempotentResponse, Tx } from '../common/idempotency.service';
+import { parseBody } from '../common/validation';
+import { uuidv7 as uuidV7 } from '../common/uuid';
+import { OrderAuthentication } from './order-authentication';
+import type { OrderActor } from './order-authentication';
+import {
+  orderCreationSchema,
+  orderQuoteTargetSchema,
+} from './order-creation.schema';
+import type { CreateOrderCommand, OrderCreated } from './order-creation.schema';
+import {
+  resolveProductionFile,
+  unitConversionRequired,
+} from './production-file';
+import {
+  dailySequences,
+  dfmResults,
+  meshAnalyses,
+  notifications,
+  orderItems,
+  orders,
+  orderStatusEvents,
+  policySettings,
+  quoteRevisionItems,
+  quoteRevisions,
+  quotes,
+  uploadedFiles,
+  users,
+} from '../db/schema';
+import { isQuoteExpired } from '../quotes/quote-expiry-rule';
+
+export type { OrderCreated } from './order-creation.schema';
+
+type Revision = typeof quoteRevisions.$inferSelect;
+type RevisionItem = typeof quoteRevisionItems.$inferSelect;
+type UploadedFile = typeof uploadedFiles.$inferSelect;
+type MeshAnalysis = typeof meshAnalyses.$inferSelect;
+
+// 기존 문자열 정렬 순서를 보존하고 실행 환경의 로케일에 의존하지 않는다.
+function compareText(left: string, right: string): number {
+  if (left === right) return 0;
+  return left < right ? -1 : 1;
+}
+
+function assertFileCanBeOrdered(
+  item: RevisionItem,
+  file: UploadedFile | undefined,
+  outputs: Map<string, MeshAnalysis>,
+  customerId: string,
+): void {
+  if (file?.ownerId !== customerId || file.kind !== 'MODEL')
+    fail(404, 'NOT_FOUND');
+  if (file.deletedAt) fail(410, 'FILE_DELETED', { itemNo: item.itemNo });
+  if (file.status !== 'UPLOADED')
+    fail(422, 'FILE_INVALID', { itemNo: item.itemNo });
+  if (!file.storageKey) fail(410, 'FILE_DELETED', { itemNo: item.itemNo });
+  const output = item.outputMeshAnalysisId
+    ? outputs.get(item.outputMeshAnalysisId)
+    : undefined;
+  if (
+    !resolveProductionFile({
+      unit: file.unit,
+      storageKey: file.storageKey,
+      outputStorageKey: output?.outputStorageKey,
+    })
+  )
+    throw unitConversionRequired({ itemNo: item.itemNo });
+}
+
+function fail(
+  status: HttpStatus,
+  code: string,
+  details: Record<string, unknown> = {},
+): never {
+  const messages: Record<string, string> = {
+    UNAUTHORIZED: '인증이 필요합니다',
+    FORBIDDEN: '고객만 주문할 수 있습니다',
+    NOT_FOUND: '견적 또는 파일을 찾을 수 없습니다',
+    QUOTE_EXPIRED: '견적 유효기간이 지났습니다',
+    QUOTE_NOT_PURCHASABLE: '구매할 수 없는 견적입니다',
+    QUOTE_REVISION_CHANGED: '최신 견적을 다시 확인해 주세요',
+    FILE_DELETED: '주문에 사용할 파일이 삭제되었습니다',
+    FILE_INVALID: '주문에 사용할 수 없는 파일입니다',
+    MINIMUM_ORDER_NOT_MET: '최소 주문 공급가에 미달합니다',
+    DFM_WARN_NOT_ACKNOWLEDGED: '제작 경고를 확인하고 동의해 주세요',
+  };
+  throw new ApiError(status, code, messages[code] ?? code, details);
+}
+
+function present<T>(value: T | null | undefined): T {
+  // 확정 스냅샷 불완전은 고객 입력 400이 아니라 공통 필터의 서버 오류로 처리한다.
+  if (value === null || value === undefined)
+    throw new Error('확정 견적 스냅샷의 필수 값이 없습니다.');
+  return value;
+}
+
+function money(value: number | null): number {
+  const n = present(value);
+  if (!Number.isSafeInteger(n) || n < 0)
+    throw new Error('확정 금액이 안전한 정수 범위를 벗어났습니다.');
+  return n;
+}
+
+function dateOnly(value: Date): string {
+  return value.toISOString().slice(0, 10);
+}
+
+export function expectedDueDate(
+  bizDate: string,
+  days: number,
+  holidays: string[],
+): string {
+  if (!Number.isInteger(days) || days < 0 || days > 36600)
+    throw new Error('확정 납기 데이터가 올바르지 않습니다.');
+  const d = new Date(`${bizDate}T00:00:00Z`);
+  const excluded = new Set(holidays);
+  for (let counted = 0; counted < days;) {
+    d.setUTCDate(d.getUTCDate() + 1);
+    if (![0, 6].includes(d.getUTCDay()) && !excluded.has(dateOnly(d)))
+      counted++;
+  }
+  return dateOnly(d);
+}
+
+/** 상태·만료·리비전의 오류 우선순위. 만료 작업 실행 여부에 따라 응답이 달라지지 않는다. */
+export function assertQuoteCanBePurchased(
+  quote: Pick<
+    typeof quotes.$inferSelect,
+    'status' | 'expiresAt' | 'currentRevisionNo'
+  >,
+  revisionNo: number,
+  now: Date,
+): void {
+  if (isQuoteExpired(quote, now)) fail(410, 'QUOTE_EXPIRED');
+  if (quote.status !== 'QUOTED') fail(409, 'QUOTE_NOT_PURCHASABLE');
+  if (quote.currentRevisionNo !== revisionNo)
+    fail(409, 'QUOTE_REVISION_CHANGED');
+}
+
+@Injectable()
+export class OrderCreationService {
+  constructor(
+    @Inject(DRIZZLE) private readonly db: Db,
+    private readonly authentication: OrderAuthentication,
+    private readonly idempotency: IdempotencyService,
+  ) {}
+
+  async create(request: Request, body: unknown): Promise<IdempotentResponse> {
+    const actor = await this.authentication.authenticate(request);
+    const [account] = await this.db
+      .select()
+      .from(users)
+      .where(eq(users.id, actor.userId));
+    assertActiveActor(account, actor);
+    if (actor.role !== 'CUSTOMER') fail(HttpStatus.FORBIDDEN, 'FORBIDDEN');
+    const { quoteNo } = parseBody(orderQuoteTargetSchema, body);
+    const [owned] = await this.db
+      .select({ id: quotes.id })
+      .from(quotes)
+      .where(
+        and(
+          eq(quotes.quoteNo, quoteNo),
+          eq(quotes.customerId, actor.userId),
+          isNull(quotes.deletedAt),
+        ),
+      );
+    if (!owned) fail(HttpStatus.NOT_FOUND, 'NOT_FOUND');
+    return retryOnceOnDeadlock(() =>
+      this.idempotency.execute(
+        {
+          scope: { type: 'USER', id: actor.userId },
+          key: request.get('Idempotency-Key'),
+          required: true,
+          method: request.method,
+          path: request.path,
+          body,
+        },
+        async (tx) => {
+          const command = parseBody(orderCreationSchema, body);
+          return {
+            status: 201,
+            body: await this.createFromQuote(tx, actor, command),
+          };
+        },
+      ),
+    );
+  }
+
+  private async createFromQuote(
+    tx: Tx,
+    actor: OrderActor,
+    command: CreateOrderCommand,
+  ): Promise<OrderCreated> {
+    const [account] = await tx
+      .select()
+      .from(users)
+      .where(eq(users.id, actor.userId))
+      .for('share');
+    assertActiveActor(account, actor);
+
+    const [initial] = await tx
+      .select()
+      .from(quotes)
+      .where(
+        and(
+          eq(quotes.quoteNo, command.quoteNo),
+          eq(quotes.customerId, account.id),
+        ),
+      );
+    if (!initial || initial.deletedAt) fail(404, 'NOT_FOUND');
+
+    // 공유 파일 잠금은 견적 배타 잠금보다 먼저 잡는다(ERD 전역 잠금 순서).
+    const initialItems = await tx
+      .select({ fileId: quoteRevisionItems.fileId })
+      .from(quoteRevisions)
+      .innerJoin(
+        quoteRevisionItems,
+        eq(quoteRevisionItems.quoteRevisionId, quoteRevisions.id),
+      )
+      .where(
+        and(
+          eq(quoteRevisions.quoteId, initial.id),
+          eq(quoteRevisions.revisionNo, command.revisionNo),
+        ),
+      );
+    const fileIds = [...new Set(initialItems.map((item) => item.fileId))].sort(
+      compareText,
+    );
+    const files = fileIds.length
+      ? await tx
+          .select()
+          .from(uploadedFiles)
+          .where(inArray(uploadedFiles.id, fileIds))
+          .orderBy(uploadedFiles.id)
+          .for('share')
+      : [];
+
+    const [quote] = await tx
+      .select()
+      .from(quotes)
+      .where(eq(quotes.id, initial.id))
+      .for('update');
+    if (!quote || quote.customerId !== account.id || quote.deletedAt)
+      fail(404, 'NOT_FOUND');
+    const [clock] = (
+      await tx.execute(sql`SELECT t.now::text AS now,
+      (t.now AT TIME ZONE 'Asia/Seoul')::date::text AS "bizDate"
+      FROM (SELECT clock_timestamp() AS now) t`)
+    ).rows as { now: string; bizDate: string }[];
+    if (!clock) throw new Error('DB clock is unavailable');
+    const { now: dbNow, bizDate } = clock;
+    const now = new Date(dbNow);
+    assertQuoteCanBePurchased(quote, command.revisionNo, now);
+    const [revision] = await tx
+      .select()
+      .from(quoteRevisions)
+      .where(
+        and(
+          eq(quoteRevisions.quoteId, quote.id),
+          eq(quoteRevisions.revisionNo, command.revisionNo),
+        ),
+      );
+    if (!revision) throw new Error('확정 견적 리비전이 없습니다.');
+    const items = await tx
+      .select()
+      .from(quoteRevisionItems)
+      .where(eq(quoteRevisionItems.quoteRevisionId, revision.id))
+      .orderBy(quoteRevisionItems.itemNo);
+    if (!items.length) throw new Error('확정 견적에 품목이 없습니다.');
+    if (items.some((item) => item.quoteId !== quote.id))
+      throw new Error('확정 리비전의 품목 관계가 견적과 일치하지 않습니다.');
+    const fileMap = new Map(files.map((file) => [file.id, file]));
+    await this.verifyFiles(tx, items, fileMap, account.id);
+
+    const total = money(revision.totalKrw);
+    if (total < 20000)
+      fail(409, 'MINIMUM_ORDER_NOT_MET', {
+        total,
+        shortfallKrw: 20000 - total,
+      });
+    const warnings = await tx
+      .select()
+      .from(dfmResults)
+      .where(
+        and(
+          inArray(
+            dfmResults.quoteRevisionItemId,
+            items.map((item) => item.id),
+          ),
+          eq(dfmResults.verdict, 'WARN'),
+        ),
+      );
+    const warningItems = items
+      .map((item) => ({
+        itemNo: item.itemNo,
+        ruleCodes: [
+          ...new Set(
+            warnings
+              .filter((warning) => warning.quoteRevisionItemId === item.id)
+              .map((warning) => warning.ruleCode),
+          ),
+        ].sort(compareText),
+      }))
+      .filter((item) => item.ruleCodes.length > 0);
+    if (warningItems.length && command.acknowledgeDfmWarnings !== true)
+      fail(422, 'DFM_WARN_NOT_ACKNOWLEDGED', { items: warningItems });
+
+    const itemsTotal = money(revision.itemsTotalKrw);
+    const vat = money(revision.vatKrw);
+    const chargeAmount = money(total + vat);
+    const { days, reviewFlags } = await this.reviewDeadline(
+      tx,
+      revision,
+      bizDate,
+    );
+    const [counter] = await tx
+      .insert(dailySequences)
+      .values({
+        prefix: 'ORD',
+        bizDate: new Date(`${bizDate}T00:00:00Z`),
+        lastValue: 1,
+      })
+      .onConflictDoUpdate({
+        target: [dailySequences.prefix, dailySequences.bizDate],
+        set: { lastValue: sql`${dailySequences.lastValue} + 1` },
+      })
+      .returning();
+    if (!counter) throw new Error('Order sequence allocation failed');
+    const orderNo = `ORD-${bizDate.replaceAll('-', '').slice(2)}-${String(counter.lastValue).padStart(4, '0')}`;
+    const orderId = uuidV7();
+    await tx.insert(orders).values({
+      id: orderId,
+      orderNo,
+      customerId: account.id,
+      quoteId: quote.id,
+      quoteRevisionId: revision.id,
+      status: 'RECEIVED',
+      statusOccurredAt: now,
+      paymentStatus: 'UNPAID',
+      itemsTotalKrw: itemsTotal,
+      totalKrw: total,
+      vatKrw: vat,
+      vatRate: revision.vatRate,
+      currency: revision.currency,
+      reviewFlags,
+      leadTimeBusinessDays: days,
+      dfmWarnAcknowledgedAt: warningItems.length ? now : null,
+    });
+    const storedItems = items.map((item) => ({
+      id: uuidV7(),
+      itemNo: `${orderNo}-${String(item.itemNo).padStart(2, '0')}`,
+      orderId,
+      quoteRevisionItemId: item.id,
+      fileId: item.fileId,
+      outputMeshAnalysisId: item.outputMeshAnalysisId,
+      materialCode: present(item.materialCode),
+      quantity: present(item.quantity),
+      layerHeightMm: present(item.layerHeightMm),
+      finishCodes: item.finishCodes,
+      orientation: present(item.orientation),
+      requestedDueDate: revision.requestedDueDate,
+      unitPriceKrw: money(item.unitPriceKrw),
+      quantityDiscountRate: present(item.quantityDiscountRate),
+      pricingSource: present(item.pricingSource),
+      lineFixedCostKrw: money(item.lineFixedCostKrw),
+      lineTotalKrw: money(item.lineTotalKrw),
+      currency: revision.currency,
+      acknowledgedWarnRules:
+        warningItems.find((warning) => warning.itemNo === item.itemNo)
+          ?.ruleCodes ?? [],
+    }));
+    if (
+      storedItems.reduce((sum, item) => sum + item.lineTotalKrw, 0) !==
+      itemsTotal
+    )
+      throw new Error('확정 견적의 품목 합계가 일치하지 않습니다.');
+    await tx.insert(orderItems).values(storedItems);
+    await tx.insert(orderStatusEvents).values({
+      id: uuidV7(),
+      orderId,
+      seq: 1,
+      fromStatus: null,
+      toStatus: 'RECEIVED',
+      applied: true,
+      actorType: 'CUSTOMER',
+      actorUserId: account.id,
+      source: 'WEB',
+      occurredAt: now,
+    });
+    await tx.insert(notifications).values({
+      id: uuidV7(),
+      userId: account.id,
+      orderId,
+      channel: 'EMAIL',
+      template: 'ORDER_RECEIVED',
+      recipientEmail: account.email,
+      dedupeKey: `ORDER:${orderId}:1`,
+      status: 'PENDING',
+    });
+    await tx
+      .update(quotes)
+      .set({ status: 'ACCEPTED', updatedAt: now })
+      .where(eq(quotes.id, quote.id));
+    const response: OrderCreated = {
+      orderNo,
+      status: 'RECEIVED',
+      paymentStatus: 'UNPAID',
+      currency: revision.currency,
+      quote: { quoteNo: quote.quoteNo, revisionNo: revision.revisionNo },
+      items: storedItems.map((item) => ({
+        itemNo: item.itemNo,
+        fileName: fileMap.get(item.fileId)?.originalName ?? null,
+        materialCode: item.materialCode,
+        quantity: item.quantity,
+        lineTotal: item.lineTotalKrw,
+      })),
+      itemsTotal,
+      total,
+      vat,
+      chargeAmount,
+      reviewFlags,
+      leadTimeBusinessDays: days,
+    };
+    return response;
+  }
+
+  private async verifyFiles(
+    tx: Tx,
+    items: RevisionItem[],
+    files: Map<string, UploadedFile>,
+    customerId: string,
+  ): Promise<void> {
+    const outputIds = [
+      ...new Set(
+        items.flatMap((item) =>
+          item.outputMeshAnalysisId ? [item.outputMeshAnalysisId] : [],
+        ),
+      ),
+    ];
+    const outputs = outputIds.length
+      ? await tx
+          .select()
+          .from(meshAnalyses)
+          .where(inArray(meshAnalyses.id, outputIds))
+      : [];
+    const outputMap = new Map(outputs.map((output) => [output.id, output]));
+    for (const item of items) {
+      assertFileCanBeOrdered(
+        item,
+        files.get(item.fileId),
+        outputMap,
+        customerId,
+      );
+    }
+  }
+
+  private async reviewDeadline(tx: Tx, revision: Revision, bizDate: string) {
+    const days = present(revision.leadTimeBusinessDays);
+    if (!Number.isInteger(days) || days < 0 || days > 36600)
+      throw new Error('확정 납기 데이터가 올바르지 않습니다.');
+    const reviewFlags: string[] = [];
+    if (revision.requestedDueDate) {
+      const [calendar] = await tx
+        .select()
+        .from(policySettings)
+        .where(eq(policySettings.key, 'CALENDAR'));
+      const holidays = calendar?.value.holidays;
+      if (
+        !Array.isArray(holidays) ||
+        !holidays.every((h) => typeof h === 'string')
+      )
+        throw new Error('영업일 달력 설정이 없습니다.');
+      if (
+        expectedDueDate(bizDate, days, holidays) >
+        dateOnly(revision.requestedDueDate)
+      )
+        reviewFlags.push('DUE_DATE_AT_RISK');
+    }
+    return { days, reviewFlags };
+  }
+}

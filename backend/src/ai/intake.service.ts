@@ -1,0 +1,70 @@
+import { Injectable } from '@nestjs/common';
+import {
+  extractionSchema,
+  IntakeProvider,
+  emptyProposal,
+  type Attempt,
+  type IntakeInput,
+} from './intake.types';
+import { toProposal } from './intake-diagnostics';
+import { validateExtraction } from './intake-validation';
+import { attachSpecPages } from './spec-document';
+
+@Injectable()
+export class AiIntakeService {
+  constructor(private readonly provider: IntakeProvider) {}
+
+  /** HTTP·DB에 의존하지 않는 팀 12.2 해석 어댑터. 재시도는 같은 회차의 두 번째 시도다. */
+  async parseOrderRequest(input: IntakeInput) {
+    const attempts: Attempt[] = [];
+    let errors: string[] = [];
+    for (let attemptNo = 1; attemptNo <= 2; attemptNo++) {
+      const started = performance.now();
+      let rawOutput = '';
+      let model = 'unavailable';
+      let latencyMs = 0;
+      try {
+        const result = await this.provider.complete(input, errors);
+        ({ rawOutput, model, latencyMs } = result);
+        const raw = extractionSchema.parse(JSON.parse(rawOutput) as unknown);
+        errors = validateExtraction(raw, input);
+        if (errors.length) throw new Error('MODEL_SEMANTIC_INVALID');
+        attempts.push({
+          attemptNo,
+          rawOutput,
+          model,
+          latencyMs,
+          schemaValid: true,
+          error: null,
+        });
+        return {
+          ...attachSpecPages(
+            toProposal(raw, input),
+            [input.text, ...input.history.map((h) => h.answer)].join('\n'),
+            input.specPages,
+          ),
+          rawOutput,
+          attempts,
+          manualInputRequired: false,
+        };
+      } catch {
+        // 외부 예외의 message·응답 본문은 URL·키를 포함할 수 있어 저장하지 않는다.
+        errors = errors.length ? errors : ['MODEL_OUTPUT_OR_CALL_FAILED'];
+        attempts.push({
+          attemptNo,
+          rawOutput,
+          model,
+          latencyMs: latencyMs || Math.round(performance.now() - started),
+          schemaValid: false,
+          error: errors.join(',').slice(0, 255),
+        });
+      }
+    }
+    return {
+      ...emptyProposal(input),
+      rawOutput: attempts.at(-1)?.rawOutput ?? '',
+      attempts,
+      manualInputRequired: true,
+    };
+  }
+}

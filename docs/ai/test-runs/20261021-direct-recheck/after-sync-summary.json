@@ -1,0 +1,44 @@
+{
+  "runDate": "2026-10-21",
+  "sourceRevision": "88956a91cea4749dd4860d4cf8bb4878f369ffdf",
+  "developRevision": "7aee131870e212e324b4268ea8e8b71e94a2dc56",
+  "productionChangeFromSync": false,
+  "unit": {
+    "passed": 148,
+    "total": 148,
+    "success": true
+  },
+  "integration": {
+    "passed": 105,
+    "total": 105,
+    "success": true,
+    "suites": [
+      {
+        "name": "order-creation.e2e-spec.ts",
+        "passed": 71,
+        "total": 71
+      },
+      {
+        "name": "ai-intake.e2e-spec.ts",
+        "passed": 15,
+        "total": 15
+      },
+      {
+        "name": "order-workflow.e2e-spec.ts",
+        "passed": 13,
+        "total": 13
+      },
+      {
+        "name": "openapi.e2e-spec.ts",
+        "passed": 6,
+        "total": 6
+      }
+    ]
+  },
+  "typecheck": true,
+  "changedCodeLint": true,
+  "nestBuild": true,
+  "additionalQwenCalls": 0,
+  "realQwenEvidence": "summary.json, 106-live-results.json, direct-http-results.json",
+  "note": "최신 develop에서 들어온 변경은 주문 통합 테스트이며, 실제 Qwen 실행 이후 AI 운영 소스는 변경하지 않았다"
+}

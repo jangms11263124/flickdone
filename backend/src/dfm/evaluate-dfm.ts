@@ -1,0 +1,412 @@
+import { HttpStatus } from '@nestjs/common';
+import Decimal from 'decimal.js';
+import { z } from 'zod';
+import { ApiError } from '../common/api-error';
+import {
+  policySnapshotSchema,
+  type PolicySnapshot,
+} from '../policy/policy.schema';
+import {
+  chooseBuildOrientation,
+  OrientationDimensionsMismatchError,
+} from './build-orientation';
+import {
+  checkResult,
+  checkMinWall,
+  checkMinFeature,
+  checkVerifiedFeatureAbsence,
+  checkOverhang,
+  checkCavity,
+  type DfmCheck,
+  type DfmVerdict,
+} from './dfm-rules';
+import { dfmMeasurementsSchema, dfmSourceSchema } from './dfm.schema';
+import type { DfmEvaluationOptions } from './measurement-status.schema';
+import { assessMinFeature } from './min-feature-measurement';
+import { VERIFIED_FEATURE_PROFILES } from './verified-feature-profiles';
+import { assessWallLocal } from './wall-local-measurement';
+
+const inputSchema = z.object({
+  itemNo: z.int().positive(),
+  materialCode: z.string().min(1),
+  source: dfmSourceSchema.nullable(),
+  analysis: dfmMeasurementsSchema.nullable(),
+});
+export type DfmInput = z.input<typeof inputSchema>;
+type Analysis = z.infer<typeof dfmMeasurementsSchema>;
+type Selection = ReturnType<typeof chooseBuildOrientation>;
+/** 측정 상태에서 읽은 판정 조건 */
+type StatusFacts = { featureAbsenceVerified: boolean; wallComplete: boolean };
+const VERDICT_RANK: Record<DfmVerdict, number> = { PASS: 0, WARN: 1, FAIL: 2 };
+
+function meshCheck(a: Analysis, missing: Set<string>) {
+  if (a.repairStatus === 'FAILED')
+    return checkResult(
+      'MESH_ERROR',
+      'FAIL',
+      '메시를 자동으로 수리하지 못했어요. 파일 보완과 운영자 확인이 필요해요.',
+    );
+  for (const name of [
+    'isWatertight',
+    'isManifold',
+    'hasSelfIntersection',
+  ] as const)
+    if (a[name] === null) missing.add(name);
+  if (a.repairStatus === 'SUCCEEDED') {
+    if (a.measuredTarget !== 'REPAIRED') missing.add('measuredTarget');
+    return checkResult(
+      'MESH_ERROR',
+      'WARN',
+      '원본 메시의 오류를 자동 수리했어요. 수리된 형상과 출력 파일을 확인해 주세요.',
+    );
+  }
+  if (a.measuredTarget !== 'ORIGINAL') missing.add('measuredTarget');
+  if (
+    a.isWatertight !== true ||
+    a.isManifold !== true ||
+    a.hasSelfIntersection !== false
+  ) {
+    missing.add('meshRepairVerification');
+    return null;
+  }
+  return checkResult(
+    'MESH_ERROR',
+    'PASS',
+    '원본 메시의 밀폐성·매니폴드·자기교차 검사를 통과했어요.',
+  );
+}
+
+function buildCheck(selection: Selection) {
+  const descriptions = {
+    PASS: '원본 방향으로 장비 크기 안에 들어가요.',
+    WARN: '원본 방향은 장비 크기를 넘어요. 권장 방향으로 회전해 출력하는 방법을 확인해 주세요.',
+    FAIL: '축 정렬 6방향 후보가 모두 장비 크기를 넘어요. 분할 출력 등 가능한 방법을 운영자가 검토해야 해요.',
+  };
+  return checkResult(
+    'BUILD_VOLUME',
+    selection.buildVolume,
+    descriptions[selection.buildVolume],
+  );
+}
+
+/**
+ * MIN_WALL은 min(P01, 인정 국소값)으로 판정한다. v1·상태 없는 행은 국소값이 없어 P01만 쓴다.
+ * 국소 측정이 미완료면 P01로 완료 판정을 대신하지 않고 확인한 FAIL만 남긴다 (108 BE 회신)
+ */
+function minWallCheck(
+  a: Analysis,
+  limits: PolicySnapshot['settings']['DFM'],
+  materialWall: number,
+  wallComplete: boolean,
+  missing: Set<string>,
+) {
+  if (a.wallThicknessP01Mm === null) missing.add('wallThicknessP01Mm');
+  const values = [a.wallThicknessP01Mm, a.wallLocalMinMm ?? null].filter(
+    (v): v is Decimal => v !== null,
+  );
+  if (!values.length) return null;
+  const check = checkMinWall(
+    Decimal.min(...values),
+    new Decimal(limits.min_wall_fail_mm),
+    new Decimal(materialWall),
+  );
+  const complete = wallComplete && a.wallThicknessP01Mm !== null;
+  return complete || check.verdict === 'FAIL' ? check : null;
+}
+
+/** 제외 관측 때문에 판정이 좋아졌는지 (제외 최솟값을 넣어 다시 판정하면 더 나쁨: FAIL→WARN·PASS, WARN→PASS) */
+function excludedImprovesVerdict(
+  checks: DfmCheck[],
+  excludedMm: number | null,
+  policy: PolicySnapshot,
+  materialWall: number,
+) {
+  const wall = checks.find((c) => c.ruleCode === 'MIN_WALL');
+  if (excludedMm === null || !wall?.rawMeasured) return false;
+  const unfiltered = checkMinWall(
+    Decimal.min(wall.rawMeasured, excludedMm),
+    new Decimal(policy.settings.DFM.min_wall_fail_mm),
+    new Decimal(materialWall),
+  );
+  return VERDICT_RANK[unfiltered.verdict] > VERDICT_RANK[wall.verdict];
+}
+
+function scalarChecks(
+  a: Analysis,
+  policy: PolicySnapshot,
+  materialWall: number,
+  selection: Selection | null,
+  missing: Set<string>,
+  facts: StatusFacts,
+) {
+  const checks: DfmCheck[] = [];
+  const limits = policy.settings.DFM;
+  const wall = minWallCheck(
+    a,
+    limits,
+    materialWall,
+    facts.wallComplete,
+    missing,
+  );
+  if (wall) checks.push(wall);
+  if (facts.featureAbsenceVerified)
+    checks.push(
+      checkVerifiedFeatureAbsence(new Decimal(limits.min_feature_warn_mm)),
+    );
+  else if (a.minFeatureMm === null) missing.add('minFeatureMm');
+  else
+    checks.push(
+      checkMinFeature(a.minFeatureMm, new Decimal(limits.min_feature_warn_mm)),
+    );
+  if (a.hasEnclosedCavity === null) missing.add('hasEnclosedCavity');
+  else checks.push(checkCavity(a.hasEnclosedCavity));
+  if (selection?.overhangRatio === undefined)
+    missing.add('selectedOrientation.overhangRatio');
+  else
+    checks.push(
+      checkOverhang(
+        new Decimal(selection.overhangRatio),
+        new Decimal(limits.overhang_warn_ratio),
+      ),
+    );
+  return checks;
+}
+
+/** 원본 수치가 서로 다른 결과와 섞이지 않도록 원본 후보와 bbox·오버행을 확인한다. */
+function selectOrientation(
+  a: Analysis,
+  machine: PolicySnapshot['machineProfiles'][number],
+  missing: Set<string>,
+) {
+  if (!a.bboxMm) missing.add('bboxMm');
+  if (!a.orientations) missing.add('orientations');
+  if (a.overhangRatio === null) missing.add('overhangRatio');
+  if (!a.bboxMm || !a.orientations || a.overhangRatio === null) return null;
+  const original = a.orientations.find((o) => o.code === 'ORIGINAL');
+  if (
+    !original ||
+    !['x', 'y', 'z'].every((axis) => {
+      const key = axis as keyof typeof original.bboxMm;
+      return original.bboxMm[key].eq(a.bboxMm![key]);
+    }) ||
+    !original.overhangRatio.eq(a.overhangRatio)
+  ) {
+    missing.add('originalOrientationMismatch');
+    return null;
+  }
+  try {
+    return chooseBuildOrientation(
+      a.bboxMm,
+      machine,
+      a.orientations.map((o) => ({
+        code: o.code,
+        bboxMm: {
+          x: o.bboxMm.x.toFixed(),
+          y: o.bboxMm.y.toFixed(),
+          z: o.bboxMm.z.toFixed(),
+        },
+        overhangRatio: o.overhangRatio.toFixed(),
+      })),
+    );
+  } catch (error) {
+    if (!(error instanceof OrientationDimensionsMismatchError)) throw error;
+    missing.add('orientationDimensionsMismatch');
+    return null;
+  }
+}
+
+function aggregate(checks: DfmCheck[], complete: boolean): DfmVerdict | null {
+  if (checks.some((c) => c.verdict === 'FAIL')) return 'FAIL';
+  if (!complete) return null;
+  return checks.some((c) => c.verdict === 'WARN') ? 'WARN' : 'PASS';
+}
+
+function pricingGeometry(a: Analysis, complete: boolean) {
+  if (
+    !complete ||
+    !a.bboxMm ||
+    !a.volumeMm3 ||
+    !a.surfaceAreaMm2 ||
+    a.overhangRatio === null ||
+    !a.orientations
+  )
+    return null;
+  return {
+    bboxXMm: a.bboxMm.x.toString(),
+    bboxYMm: a.bboxMm.y.toString(),
+    bboxZMm: a.bboxMm.z.toString(),
+    volumeMm3: a.volumeMm3.toString(),
+    surfaceAreaMm2: a.surfaceAreaMm2.toString(),
+    overhangRatio: a.overhangRatio.toString(),
+    orientations: a.orientations.map((o) => ({
+      code: o.code,
+      bboxMm: {
+        x: o.bboxMm.x.toFixed(),
+        y: o.bboxMm.y.toFixed(),
+        z: o.bboxMm.z.toFixed(),
+      },
+      overhangRatio: o.overhangRatio.toFixed(),
+    })),
+  };
+}
+
+function inspectAnalysis(
+  analysis: Analysis,
+  source: z.infer<typeof dfmSourceSchema> | null,
+  policy: PolicySnapshot,
+  material: PolicySnapshot['materials'][number],
+  machine: PolicySnapshot['machineProfiles'][number],
+  missing: Set<string>,
+  facts: StatusFacts,
+) {
+  const checks: DfmCheck[] = [];
+  let selection: Selection | null = null;
+  const mesh = meshCheck(analysis, missing);
+  if (mesh) checks.push(mesh);
+  if (analysis.volumeMm3 === null) missing.add('volumeMm3');
+  if (analysis.surfaceAreaMm2 === null) missing.add('surfaceAreaMm2');
+  if (
+    (source?.unit === 'INCH' || analysis.repairStatus === 'SUCCEEDED') &&
+    !analysis.outputStorageKey
+  )
+    missing.add('outputStorageKey');
+  selection = selectOrientation(analysis, machine, missing);
+  if (selection) checks.push(buildCheck(selection));
+  checks.push(
+    ...scalarChecks(
+      analysis,
+      policy,
+      material.minWallMm,
+      selection,
+      missing,
+      facts,
+    ),
+  );
+  return { checks, selection };
+}
+
+function parseMeasurementInput(
+  input: DfmInput,
+  options?: DfmEvaluationOptions,
+) {
+  const { analysis } = input;
+  if (!analysis)
+    return { parsed: inputSchema.parse(input), feature: null, wall: null };
+  const feature = assessMinFeature(
+    analysis.minFeatureMm,
+    analysis.measurementStatus,
+    input.source,
+    // 견적·조정 경로는 목록을 넘기지 않는다 → 승인 목록을 여기 한 곳에서 쓴다 (DFM-09)
+    options?.verifiedFeatureProfiles ?? VERIFIED_FEATURE_PROFILES,
+  );
+  const wall = assessWallLocal(
+    analysis.wallLocalMinMm ?? null,
+    analysis.measurementStatus,
+  );
+  const normalized = {
+    ...input,
+    analysis: {
+      ...analysis,
+      minFeatureMm: feature.value,
+      wallLocalMinMm: wall.value,
+    },
+  };
+  return { parsed: inputSchema.parse(normalized), feature, wall };
+}
+
+/**
+ * F2-03. 검증된 측정과 불변 정책 스냅샷으로 판정하는 순수 함수.
+ * 고객이 보낸 측정값을 받는 공개 API가 아니다. 소유·작업·파일 관계는 호출 계층에서 확인한다.
+ * 미측정은 판정 enum에 추가하지 않고 complete=false / verdict=null로 보류한다.
+ */
+export function evaluateDfm(
+  policyInput: PolicySnapshot,
+  input: DfmInput,
+  options?: DfmEvaluationOptions,
+) {
+  const policy = policySnapshotSchema.parse(policyInput);
+  const { parsed, feature, wall } = parseMeasurementInput(input, options);
+  const { itemNo, materialCode, source, analysis } = parsed;
+  const material = policy.materials.find(
+    (m) => m.active && m.code === materialCode,
+  );
+  const machine = policy.machineProfiles.find(
+    (m) => m.active && m.code === policy.settings.PRICING.default_machine_code,
+  );
+  if (!material)
+    throw new ApiError(
+      HttpStatus.BAD_REQUEST,
+      'VALIDATION_FAILED',
+      '선택할 수 없는 재질입니다',
+      { itemNo },
+    );
+  if (!machine) throw new Error('정책에 활성 기본 장비가 없습니다.');
+  const missing = new Set<string>();
+  if (!source) missing.add('source');
+  if (!analysis) missing.add('analysis');
+  const issues = [feature?.issue, wall?.issue].filter((issue) => !!issue);
+  for (const issue of issues)
+    missing.add(`measurementStatus.${issue.field}.${issue.code}`);
+  const { checks, selection } = analysis
+    ? inspectAnalysis(analysis, source, policy, material, machine, missing, {
+        featureAbsenceVerified: feature?.absenceVerified ?? false,
+        wallComplete: wall?.complete ?? true,
+      })
+    : { checks: [], selection: null };
+  const complete =
+    missing.size === 0 &&
+    checks.length === 6 &&
+    analysis?.repairStatus !== 'FAILED';
+  const verdict = aggregate(checks, complete);
+  const uncertain = excludedImprovesVerdict(
+    checks,
+    wall?.excludedMm ?? null,
+    policy,
+    material.minWallMm,
+  );
+  const reviewReasons: (
+    'ANALYSIS_FAILED' | 'DFM_FAIL' | 'MIN_WALL_UNCERTAIN'
+  )[] = [];
+  if (!complete) reviewReasons.push('ANALYSIS_FAILED');
+  if (verdict === 'FAIL') reviewReasons.push('DFM_FAIL');
+  // 판정은 그대로 두고 관리자가 제외된 짧은 거리를 확인한다 (108 BE 회신)
+  if (uncertain) reviewReasons.push('MIN_WALL_UNCERTAIN');
+  return {
+    itemNo,
+    materialCode,
+    pricingPolicyVersion: policy.version,
+    machineProfileCode: machine.code,
+    source: source
+      ? { ...source, measuredTarget: analysis?.measuredTarget ?? null }
+      : null,
+    verdict,
+    complete,
+    canCalculate: complete,
+    autoQuoteAllowed: complete && verdict !== 'FAIL' && !uncertain,
+    checks,
+    warnRuleCodes: checks
+      .filter((c) => c.verdict === 'WARN')
+      .map((c) => c.ruleCode),
+    reviewReasons,
+    incompleteMeasurements: [...missing],
+    measurementIssues: issues,
+    buildLimitMm: {
+      x: machine.buildXMm,
+      y: machine.buildYMm,
+      z: machine.buildZMm,
+    },
+    selectedOrientation: selection
+      ? {
+          code: selection.code,
+          measurementCode: selection.measurementCode,
+          bboxMm: {
+            x: selection.w.toNumber(),
+            y: selection.d.toNumber(),
+            z: selection.h.toNumber(),
+          },
+          overhangRatio: selection.overhangRatio,
+        }
+      : null,
+    geometry: analysis ? pricingGeometry(analysis, complete) : null,
+  };
+}

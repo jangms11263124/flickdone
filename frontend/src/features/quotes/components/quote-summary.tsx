@@ -1,0 +1,180 @@
+import Link from 'next/link';
+import { Money } from '@/components/ui/amount';
+import { buttonVariants } from '@/components/ui/button';
+import { Sentences } from '@/components/ui/sentences';
+import { formatMoney } from '@/lib/format';
+import { cn } from '@/lib/utils';
+import type { QuoteSheet } from '../api/quote-sheet-api';
+import { itemTitle, minimumOrderAmount, warnCount } from '../utils/quote-sheet';
+
+/**
+ * 금액 한 줄 (왼쪽 이름 · 오른쪽 금액). 05-3 주문 요약도 쓴다.
+ * min-w-0: 그리드 안에서도 긴 이름이 줄어들어 금액이 칸 밖으로 밀리지 않게
+ */
+export const AMOUNT_ROW =
+  'flex min-w-0 items-baseline justify-between gap-3 text-right [&>dt]:text-left';
+
+/** 공급가(부가세 별도) 한 줄. 02 금액 자세히도 같은 줄을 쓴다 */
+export function SupplyRow({
+  total,
+  className,
+}: Readonly<{ total: number; className?: string }>) {
+  return (
+    <div className={cn(AMOUNT_ROW, className)}>
+      <dt>
+        공급가 (부가세 별도)
+        <span className="block text-caption text-muted-foreground">
+          100원 단위 반올림
+        </span>
+      </dt>
+      <dd className="font-semibold">
+        <Money amount={total} />
+      </dd>
+    </div>
+  );
+}
+
+/** 부가세 한 줄. 02 금액 자세히도 같은 줄을 쓴다 */
+export function VatRow({ vat }: Readonly<{ vat: number }>) {
+  return (
+    <div className={AMOUNT_ROW}>
+      <dt className="text-muted-foreground">부가세 (10%)</dt>
+      <dd>
+        <Money amount={vat} />
+      </dd>
+    </div>
+  );
+}
+
+/**
+ * 오른쪽: 품목 금액 합계 · 공급가(부가세 별도) · 부가세 · 합계, 최소 주문 금액 · 예상 납기, 확인할 경고.
+ * 금액이 정해지지 않은 품목이 있으면(partial) 납기 · 최소 주문 금액을 확정해 안내하지 않는다 (docs/quote-api-guide.md)
+ */
+export function QuoteSummary({
+  quote,
+  showOrderWarnings,
+}: {
+  quote: QuoteSheet;
+  /** 주문할 수 있는 견적(QUOTED · 만료 전)에만 '주문할 때 확인할 경고'를 보인다 */
+  showOrderWarnings: boolean;
+}) {
+  const { summary, items } = quote;
+  const pricedCount = items.filter((item) => item.price !== null).length;
+  const warned = items.filter((item) => warnCount(item.dfm) > 0);
+  const warnTotal = warned.reduce((sum, item) => sum + warnCount(item.dfm), 0);
+
+  return (
+    <aside
+      aria-labelledby="quote-summary-title"
+      className="grid content-start gap-4 rounded-card border border-border bg-card p-4 lg:col-start-2 xl:col-start-auto"
+    >
+      <h2 id="quote-summary-title" className="text-title">
+        견적 금액
+      </h2>
+      <dl className="grid gap-2 text-body">
+        <div className={AMOUNT_ROW}>
+          <dt className="text-muted-foreground">
+            {summary.partial
+              ? `품목 금액 합계 (${items.length}품목 중 ${pricedCount}품목)`
+              : `품목 금액 합계 (${items.length}품목)`}
+          </dt>
+          <dd>
+            <Money amount={summary.itemsTotal} />
+          </dd>
+        </div>
+        <SupplyRow total={summary.total} />
+        <VatRow vat={summary.vat} />
+        <div className={`${AMOUNT_ROW} mt-1 border-t border-border pt-3`}>
+          {/* 금액 미정 품목이 빠진 값이라 확정 청구 금액처럼 보이지 않게 한다 (와이어프레임 14 '부분 합계') */}
+          <dt className="text-title">
+            {summary.partial ? '부분 합계' : '합계'}
+          </dt>
+          <dd>
+            <Money amount={summary.totalWithVat} className="text-price" />
+          </dd>
+        </div>
+      </dl>
+
+      {summary.partial ? (
+        <p className="text-caption text-muted-foreground">
+          <Sentences text="금액이 정해지지 않은 품목은 합계에 넣지 않았어요. 운영자가 확인하면 합계와 예상 납기를 다시 알려드려요." />
+        </p>
+      ) : (
+        <DeliveryNote quote={quote} />
+      )}
+
+      {showOrderWarnings && warnTotal > 0 && (
+        <div className="grid gap-1 rounded-card border border-warning p-3">
+          <p className="text-label font-semibold text-warning">
+            확인할 경고 {warnTotal}개
+          </p>
+          <p className="text-caption text-muted-foreground [overflow-wrap:anywhere]">
+            {warned.map(itemTitle).join(', ')}의 경고는 주문할 때 하나씩
+            확인해요.
+          </p>
+        </div>
+      )}
+    </aside>
+  );
+}
+
+/** 예상 납기 · 희망 납기를 금액 아래 같은 줄 모양으로 두고, 최소 주문 금액 안내를 그 아래에 둔다 */
+function DeliveryNote({ quote }: { quote: QuoteSheet }) {
+  const { summary } = quote;
+  return (
+    <div className="grid gap-3">
+      <DueDates quote={quote} />
+      {summary.minimumOrderMet ? (
+        <p className="text-caption text-muted-foreground">
+          최소 주문 금액 충족
+        </p>
+      ) : (
+        // 조건 바꾸기(05-2)가 아직 없어 품목 · 수량을 늘려 새로 견적을 받게 한다
+        <div className="grid justify-items-start gap-3 rounded-card bg-warning-bg p-3">
+          <p className="text-caption text-warning">
+            최소 주문 금액 {formatMoney(minimumOrderAmount(summary))}(공급가
+            기준)까지 <strong>{formatMoney(summary.shortfallKrw)}</strong>이
+            모자라요. <br />
+            품목이나 수량을 늘려 새 견적을 받으면 주문할 수 있어요.
+          </p>
+          <Link href="/quote/new" className={buttonVariants()}>
+            새 견적 받기
+          </Link>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * 예상 납기 (N영업일) · 희망 납기. 금액 다음으로 주문을 정하는 값이라 금액과 같은 줄 모양으로 둔다.
+ * 05 · 05-3 요약에서 쓴다 (docs/screens.md 5장 24번)
+ */
+export function DueDates({ quote }: { quote: QuoteSheet }) {
+  const { summary, requestedDueDate } = quote;
+  if (!summary.expectedDueDate && !requestedDueDate) return null;
+  return (
+    <dl className="grid gap-2 border-t border-border pt-3 text-body">
+      {summary.expectedDueDate && (
+        <div className={AMOUNT_ROW}>
+          <dt className="text-muted-foreground">예상 납기</dt>
+          <dd className="tabular-nums">
+            <span className="font-semibold">{summary.expectedDueDate}</span>
+            {summary.leadTimeBusinessDays !== null && (
+              <span className="text-muted-foreground">
+                {' '}
+                ({summary.leadTimeBusinessDays}영업일)
+              </span>
+            )}
+          </dd>
+        </div>
+      )}
+      {requestedDueDate && (
+        <div className={AMOUNT_ROW}>
+          <dt className="text-muted-foreground">희망 납기</dt>
+          <dd className="tabular-nums">{requestedDueDate}</dd>
+        </div>
+      )}
+    </dl>
+  );
+}

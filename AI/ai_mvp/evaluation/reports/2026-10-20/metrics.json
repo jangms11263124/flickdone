@@ -1,0 +1,46 @@
+{
+  "source": "Archived 2026-10-20 first-request runs, after validation and retry",
+  "newModelCalls": 0,
+  "coreAccuracyFields": [
+    "material",
+    "quantity",
+    "finishes",
+    "due"
+  ],
+  "evaluatedOutsideCoreDenominator": [
+    "layer_height_mm",
+    "file_ref"
+  ],
+  "unnecessaryQuestionUnit": "Target/field entries in score.reask, not distinct sentences",
+  "latencyScope": "Per-case text interpretation including validation/retry; not upload-to-quote or customer response waiting time",
+  "runs": {
+    "baseline": {
+      "cases": 36,
+      "requiredQuestionCases": 23,
+      "allRequiredQuestionsVerifiedCases": 18,
+      "unnecessaryQuestionCases": 3,
+      "unnecessaryTargetFieldEntries": 6,
+      "falseReadyCases": 0,
+      "latencyMs": {
+        "measuredCases": 36,
+        "median": 7623,
+        "p95NearestRank": 11099,
+        "max": 15509
+      }
+    },
+    "final-r5": {
+      "cases": 36,
+      "requiredQuestionCases": 23,
+      "allRequiredQuestionsVerifiedCases": 23,
+      "unnecessaryQuestionCases": 0,
+      "unnecessaryTargetFieldEntries": 0,
+      "falseReadyCases": 0,
+      "latencyMs": {
+        "measuredCases": 36,
+        "median": 7664,
+        "p95NearestRank": 15966,
+        "max": 22251
+      }
+    }
+  }
+}

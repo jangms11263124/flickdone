@@ -1,0 +1,406 @@
+"""One CPU stage run: input mesh + confirmed plan -> result.stl, preview.glb and a result dict.
+
+Order: printable cleanup with the second wall pass -> precise operations -> DFM preview -> for
+generated output that an edit spoiled or whose wall is still thin, one more grid pass and
+preview (for a thin wall it is kept only if it helps). Contract 5.2 lists the
+second wall pass after the operations; here it runs inside the cleanup, before them, so the
+operations' exact numbers survive (docs/ai/212-nl3d-cpu-stage.md, differences). Leading RESIZE operations that keep proportions are folded into the cleanup scale,
+so walls are thickened at the final size, and then applied again exactly (a factor close to 1)
+to meet the ±0.1 mm promise. No database, storage or queue here: the worker adapter feeds this
+function and stores what it returns.
+"""
+
+from dataclasses import dataclass, field
+import hashlib
+import math
+from pathlib import Path
+import time
+
+import numpy as np
+import trimesh
+
+from . import STAGE_VERSION
+from .dfm_preview import RANK, DfmRules, preview
+from .limits import MAX_STL_BYTES, fits_build_volume
+from .plan import validate_plan
+from .precise_ops import OperationError, apply_operations, resize, resize_factors
+from .printable import OutputTooLarge, PrintableSettings, make_printable
+
+SOURCE_KINDS = ("GPU_BAKED", "UPLOAD")
+MM_PER_UNIT = {"MM": 1.0, "INCH": 25.4}
+
+
+class StageFailure(Exception):
+    """Contract 7.2 failure: code, Korean message, retryable, details."""
+
+    def __init__(self, code, message, retryable=False, details=None):
+        super().__init__(message)
+        self.code, self.message = code, message
+        self.retryable, self.details = retryable, details or {}
+
+    def to_dict(self):
+        return {
+            "code": self.code,
+            "message": self.message,
+            "retryable": self.retryable,
+            "details": self.details,
+        }
+
+
+@dataclass(frozen=True)
+class StageRequest:
+    """What the worker adapter reads from model_jobs for one run.
+
+    GPU_BAKED: the GPU worker's baked.glb (glTF, +Y up). GENERATE output is normalised, so
+    max_dimension_mm sets the size; SHAPE_EDIT keeps the source's scale through mm_per_unit.
+    UPLOAD: the customer's STL/OBJ in `unit` (precise edits only).
+    """
+
+    source_path: Path
+    source_kind: str
+    plan: dict
+    unit: str = "MM"
+    mm_per_unit: float | None = None
+    max_dimension_mm: float | None = None
+    min_wall_mm: float = 0.6
+    printable: PrintableSettings = field(default_factory=PrintableSettings)
+    rules: DfmRules = field(default_factory=DfmRules)
+
+
+def _warn(code, message):
+    return {"code": code, "message": message}
+
+
+def load_source(request):
+    path = Path(request.source_path)
+    if request.source_kind not in SOURCE_KINDS:
+        raise StageFailure("SOURCE_UNREADABLE", "알 수 없는 입력 종류입니다.")
+    if not path.is_file() or path.stat().st_size > MAX_STL_BYTES:
+        raise StageFailure("SOURCE_UNREADABLE", "입력 파일이 없거나 100MiB를 넘습니다.")
+    try:
+        mesh = trimesh.load(path, force="mesh")
+    except (ValueError, KeyError, IndexError, OSError) as error:
+        raise StageFailure("SOURCE_UNREADABLE", "입력 파일을 읽지 못했어요.") from error
+    if not isinstance(mesh, trimesh.Trimesh) or len(mesh.faces) == 0:
+        raise StageFailure("SOURCE_UNREADABLE", "입력 파일에 삼각형이 없어요.")
+    extents = np.asarray(mesh.extents, float)
+    if not np.all(np.isfinite(extents)) or extents.max() <= 0:
+        raise StageFailure(
+            "SOURCE_UNREADABLE", "입력 파일의 크기가 0이거나 올바르지 않아요."
+        )
+    if request.source_kind == "GPU_BAKED":
+        # glTF is +Y up; the contract (and face names) use +Z up.
+        v = np.asarray(mesh.vertices)
+        mesh = trimesh.Trimesh(
+            np.column_stack([v[:, 0], -v[:, 2], v[:, 1]]), mesh.faces, process=False
+        )
+    return mesh
+
+
+def base_scale(request, mesh):
+    """mm per input unit before the plan's own RESIZE operations."""
+    generative = request.plan.get("generative")
+    if request.source_kind == "UPLOAD":
+        if generative is not None or request.unit not in MM_PER_UNIT:
+            raise StageFailure(
+                "PLAN_INVALID", "업로드 파일에는 정밀 편집만 쓸 수 있어요."
+            )
+        return MM_PER_UNIT[request.unit]
+    if generative is None:
+        raise StageFailure("PLAN_INVALID", "생성형 결과에는 생성형 계획이 필요해요.")
+    if generative["mode"] == "SHAPE_EDIT":
+        scale = request.mm_per_unit
+        if scale is None or not math.isfinite(scale) or scale <= 0:
+            raise StageFailure("PLAN_INVALID", "형태 편집 결과의 원본 배율이 없어요.")
+        return float(request.mm_per_unit)
+    size = request.max_dimension_mm
+    if size is None or not math.isfinite(size) or not 5 <= size <= 200:
+        raise StageFailure("PLAN_INVALID", "생성 결과의 크기(5~200mm)가 필요해요.")
+    return request.max_dimension_mm / float(mesh.extents.max())
+
+
+def folded_scale(extents_mm, operations):
+    """Extra uniform scale from the leading RESIZE operations that keep proportions."""
+    factor, extents = 1.0, np.asarray(extents_mm, float)
+    for index, op in enumerate(operations):
+        if op["op"] != "RESIZE" or not op.get("keepProportions", True):
+            break
+        _, scale = resize_factors(extents, op, index)
+        factor *= float(scale[0])
+        extents = extents * scale
+    return factor
+
+
+def sha256(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as stream:
+        for chunk in iter(lambda: stream.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def write_outputs(mesh, workdir):
+    stl, glb = workdir / "result.stl", workdir / "preview.glb"
+    mesh.export(stl, file_type="stl")
+    v = np.asarray(mesh.vertices)
+    view = trimesh.Trimesh(
+        np.column_stack([v[:, 0], v[:, 2], -v[:, 1]]), mesh.faces, process=False
+    )
+    view.export(glb, file_type="glb")
+    files = []
+    for name, role, content_type, path in (
+        ("result.stl", "PRINT", "model/stl", stl),
+        ("preview.glb", "PREVIEW", "model/gltf-binary", glb),
+    ):
+        files.append(
+            {
+                "name": name,
+                "role": role,
+                "contentType": content_type,
+                "path": str(path),
+                "sizeBytes": path.stat().st_size,
+                "sha256": sha256(path),
+            }
+        )
+    return files
+
+
+def mark_auto_fixed(dfm, report):
+    fixed = {
+        "BUILD_VOLUME": report.fit_factor < 1.0,
+        "MESH_ERROR": report.path == "voxel" and not report.input_watertight,
+        "MIN_WALL": report.thickened_mm3 > 0,
+        "MIN_FEATURE": False,  # measured, but this stage never thickens fine features
+        "ENCLOSED_CAVITY": report.cavity_filled_mm3 > 0,
+        "OVERHANG": False,
+    }
+    for check in dfm["checks"]:
+        check["autoFixed"] = fixed[check["ruleCode"]]
+    return dfm
+
+
+def _verdicts(dfm):
+    return {c["ruleCode"]: c["verdict"] for c in dfm["checks"]}
+
+
+def broken(dfm):
+    """Not returned as a result: a FAIL, or a mesh the service inspection would not pass."""
+    return dfm["verdict"] == "FAIL" or _verdicts(dfm)["MESH_ERROR"] != "PASS"
+
+
+def needs_repair(dfm):
+    """Broken, or the local wall check could not finish (the service would send it to review)."""
+    return broken(dfm) or _verdicts(dfm)["MIN_WALL"] == "UNMEASURED"
+
+
+def thin_only(dfm):
+    """Printable but a wall under the material minimum: a WARN the customer must accept before
+    ordering (orders.acknowledgedWarnRules), on a result we say we thickened."""
+    return not needs_repair(dfm) and _verdicts(dfm)["MIN_WALL"] == "WARN"
+
+
+def _wall_mm(dfm):
+    return next(c for c in dfm["checks"] if c["ruleCode"] == "MIN_WALL").get("measured")
+
+
+def improved(before, after):
+    """The repair pass is kept for a thin wall only if it is no worse anywhere and thicker."""
+    if broken(after) or RANK[after["verdict"]] > RANK[before["verdict"]]:
+        return False
+    return (_wall_mm(after) or 0) > (_wall_mm(before) or 0)
+
+
+def judge(result, workdir, request, report, timing):
+    files = write_outputs(result, workdir)
+    clock = time.perf_counter()
+    dfm = preview(
+        workdir / "result.stl", workdir / "checker", request.min_wall_mm, request.rules
+    )
+    timing["dfm"] = round(timing.get("dfm", 0) + time.perf_counter() - clock, 2)
+    return files, mark_auto_fixed(dfm, report)
+
+
+def baseline(mesh, workdir, request, report, timing):
+    """The same judgement for the upload before its edits (only asked when an edit went bad)."""
+    before = workdir / "before"
+    before.mkdir(exist_ok=True)
+    mesh.export(before / "before.stl", file_type="stl")
+    clock = time.perf_counter()
+    dfm = preview(before / "before.stl", before, request.min_wall_mm, request.rules)
+    timing["dfm"] = round(timing.get("dfm", 0) + time.perf_counter() - clock, 2)
+    return mark_auto_fixed(dfm, report)
+
+
+def _run(request, workdir, timing):
+    clock = time.perf_counter()
+    errors = validate_plan(request.plan)
+    if errors:
+        raise StageFailure(
+            "PLAN_INVALID", "계획이 허용 범위를 벗어났어요.", details={"fields": errors}
+        )
+    mesh = load_source(request)
+    operations = request.plan.get("operations", [])
+    factor = base_scale(request, mesh)
+    try:
+        factor *= folded_scale(mesh.extents * factor, operations)
+    except OperationError as error:
+        raise StageFailure(
+            "OPERATION_FAILED", str(error), details={"operationIndex": error.index}
+        ) from error
+    try:
+        printable, report = make_printable(
+            mesh,
+            mm_per_unit=factor,
+            min_wall_mm=request.min_wall_mm,
+            force_remesh=request.source_kind == "GPU_BAKED",
+            settings=request.printable,
+        )
+    except OutputTooLarge as error:
+        raise StageFailure("OUTPUT_TOO_LARGE", str(error)) from error
+    if not (report.watertight and report.winding_consistent):
+        raise StageFailure(
+            "NOT_REPAIRABLE",
+            "출력 가능한 형태로 고치지 못했어요. 문장을 바꿔 다시 시도해 주세요.",
+            retryable=request.source_kind == "GPU_BAKED",
+        )
+    timing["printable"] = round(time.perf_counter() - clock, 2)
+    clock = time.perf_counter()
+    generative = request.plan.get("generative") or {}
+    leading_resize = bool(operations) and operations[0]["op"] == "RESIZE"
+    # The grid moves the surface by a fraction of a voxel; land the size exactly.
+    exact = None
+    if (
+        generative.get("mode") == "GENERATE"
+        and not leading_resize
+        and report.fit_factor == 1
+    ):
+        exact = {
+            "op": "RESIZE",
+            "axis": "LONGEST",
+            "targetMm": request.max_dimension_mm,
+        }
+        printable, _ = resize(printable, exact)
+    try:
+        result, details = apply_operations(printable, operations)
+    except OperationError as error:
+        raise StageFailure(
+            "OPERATION_FAILED", str(error), details={"operationIndex": error.index}
+        ) from error
+    timing["operations"] = round(time.perf_counter() - clock, 2)
+    if not fits_build_volume(result.extents):
+        raise StageFailure(
+            "OUT_OF_BUILD_VOLUME", "결과가 장비 크기(200×125×210mm)를 넘어요."
+        )
+    warnings = list(report.warnings)
+    files, dfm = judge(result, workdir, request, report, timing)
+    edited = any(op["op"] != "RESIZE" for op in operations)
+    spoiled_edit = edited and needs_repair(dfm)
+    # A wall the service still calls thin after the cleanup (the exact size shrinks it a
+    # little, a ring adds new walls) gets the same second grid pass, kept only if it helps.
+    thin = thin_only(dfm)
+    if request.source_kind == "GPU_BAKED" and (spoiled_edit or thin):
+        # A hole on a curved surface leaves a knife-edge rim, and a boolean can leave faces
+        # the inspection calls self-intersecting. Generated output is a remeshed surface
+        # anyway, so it goes through the grid once more (verify -> repair -> verify again).
+        before = (result, dfm, list(warnings), report.thickened_mm3)
+        clock = time.perf_counter()
+        # back to the edited size (body and ring together), not to maxDimensionMm: that
+        # would shrink the ring and the walls with it
+        edited_size = {
+            "op": "RESIZE",
+            "axis": "LONGEST",
+            "targetMm": float(result.extents.max()),
+        }
+        result, again = make_printable(
+            result,
+            mm_per_unit=1.0,
+            min_wall_mm=request.min_wall_mm,
+            force_remesh=True,
+            settings=request.printable,
+        )
+        result, _ = apply_operations(result, [edited_size])
+        report.thickened_mm3 = round(report.thickened_mm3 + again.thickened_mm3, 2)
+        report.repair_pass = {**again.to_dict(), "kept": True}
+        timing["repair"] = round(time.perf_counter() - clock, 2)
+        warnings = [w for w in warnings if w["code"] != "REMESHED"]
+        warnings.append(
+            _warn(
+                "REMESHED",
+                "출력할 수 있게 격자로 다시 만들었어요. 작은 세부와 구멍·고리 치수가 0.1mm 정도 달라질 수 있어요.",
+            )
+        )
+        files, dfm = judge(result, workdir, request, report, timing)
+        if thin and not spoiled_edit and not improved(before[1], dfm):
+            result, dfm, warnings, report.thickened_mm3 = before
+            report.repair_pass["kept"] = False
+            files = write_outputs(result, workdir)
+    # The customer's own file measured fine but the edited one does not: the edit made it
+    # unmeasurable (a knife-edge hole rim), which the service would send to manual review.
+    spoiled = (
+        request.source_kind == "UPLOAD"
+        and edited
+        and needs_repair(dfm)
+        and not broken(dfm)
+        and not needs_repair(baseline(printable, workdir, request, report, timing))
+    )
+    if broken(dfm) or spoiled:
+        message = (
+            "출력할 수 없는 부분을 고치지 못했어요. 문장을 바꿔 다시 시도해 주세요."
+        )
+        if edited:
+            message = "편집한 부분이 출력하기 어려운 모양이 됐어요. 위치나 크기를 바꿔 다시 시도해 주세요."
+        raise StageFailure(
+            "NOT_REPAIRABLE",
+            message,
+            retryable=request.source_kind == "GPU_BAKED",
+            details={"dfmPreview": dfm},
+        )
+    if request.plan.get("generative") is not None:
+        warnings.append(
+            _warn(
+                "DIMENSIONS_APPROXIMATE",
+                "생성 모델의 세부 치수는 정확하지 않을 수 있어요. 전체 크기와 연산은 정확히 맞춥니다.",
+            )
+        )
+    components = len(result.split(only_watertight=False))
+    if components > 1:
+        warnings.append(
+            _warn(
+                "MULTIPLE_PARTS",
+                f"서로 떨어진 부분이 {components}개 있어 따로 출력돼요.",
+            )
+        )
+    return {
+        "stageVersion": STAGE_VERSION,
+        "files": files,
+        "mesh": {
+            "bboxMm": dict(zip("xyz", (round(float(v), 3) for v in result.extents))),
+            "volumeMm3": round(float(result.volume), 2),
+            "triangleCount": int(len(result.faces)),
+            "isWatertight": bool(result.is_watertight),
+            "components": components,
+        },
+        "appliedPlan": request.plan,
+        "operations": details,
+        "dfmPreview": dfm,
+        "warnings": warnings,
+        "printable": report.to_dict(),
+    }
+
+
+def run_stage(request, workdir):
+    """Run one stage. Returns {"result": ...} or {"failure": ...}; never half of both.
+
+    Only StageFailure becomes a contract failure. Anything else propagates so the worker treats
+    it as a transient error and retries, as the analysis worker does (BE160).
+    """
+    workdir = Path(workdir)
+    workdir.mkdir(parents=True, exist_ok=True)
+    timing, clock = {}, time.perf_counter()
+    try:
+        result = _run(request, workdir, timing)
+    except StageFailure as failure:
+        return {"failure": failure.to_dict(), "timingSeconds": timing}
+    timing["total"] = round(time.perf_counter() - clock, 2)
+    result["timingSeconds"] = timing
+    return {"result": result}

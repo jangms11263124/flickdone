@@ -1,0 +1,47 @@
+"""A monotonic deadline and DB lease apply to download, execution and upload."""
+
+import threading
+import time
+
+from .models import LeaseLost
+
+
+class Lease:
+    def __init__(self, repository, claim, *, interval=60, clock=time.monotonic):
+        self.repository, self.claim = repository, claim
+        self.interval, self.clock = interval, clock
+        self.deadline = (
+            claim.deadline if claim.deadline is not None else clock() + claim.remaining
+        )
+        self.stopped = threading.Event()
+        self.lost = threading.Event()
+        self.thread = threading.Thread(target=self._renew, daemon=True)
+
+    def __enter__(self):
+        self.check()
+        self.thread.start()
+        return self
+
+    def _renew(self):
+        while not self.stopped.wait(
+            min(self.interval, max(0, self.deadline - self.clock()))
+        ):
+            try:
+                self.check()
+                self.repository.heartbeat(self.claim)
+            except Exception:
+                # DB connectivity loss is a fencing failure, not permission to continue.
+                self.lost.set()
+                return
+
+    def check(self):
+        if self.lost.is_set() or self.clock() >= self.deadline:
+            raise LeaseLost()
+
+    def remaining(self):
+        """Seconds until this attempt's deadline (never negative)."""
+        return max(0.0, self.deadline - self.clock())
+
+    def __exit__(self, *_):
+        self.stopped.set()
+        self.thread.join(timeout=8)

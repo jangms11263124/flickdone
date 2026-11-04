@@ -1,0 +1,493 @@
+{
+  "issue": "S15P31D110-170",
+  "runAt": "2026-10-29T05:01:10.124648+00:00",
+  "branch": "feature/170-spatial-self-intersection",
+  "baseCommit": "232107a",
+  "observedOriginDevelop": "746df2535e4fd4eca2ad0d9be934944c431265d0",
+  "latestDevelopMerged": false,
+  "note": "Relevant BE worker and analysis-request source matched observed origin/develop; no merge commit created",
+  "agreement": {
+    "source": "BE and Infra replies pasted by user, not deployment telemetry",
+    "independentWorkers": 2,
+    "jobsPerWorker": 1,
+    "infraInitialSpecAccepted": true,
+    "workerCodeChangeRequired": false,
+    "deploymentVerified": false,
+    "memoryLimitFinalApproval": false,
+    "shutdownGraceApproved": false,
+    "actualPubsubVerified": false
+  },
+  "experiments": {
+    "singleFourThreads": {
+      "analyzerVersion": "inspection-0.3.0",
+      "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.36",
+      "scope": "Actual BE child + real file inspection; not complete DFM or cloud integration",
+      "completed": true,
+      "inputBytes": 104545684,
+      "inputSha256": "010d3bfbe658a57463486d26b4ab3560ff4455da3ce579eb4dc7868c01ff3112",
+      "triangleCount": 2090912,
+      "diagnosticsComplete": true,
+      "quoteReady": false,
+      "partialResultRejected": true,
+      "repairStatus": "NOT_NEEDED",
+      "selfIntersectionCheck": {
+        "method": "aabb-o3d019-exact-dyadic-positive-v1",
+        "state": "MEASURED",
+        "reasonCode": null,
+        "triangleCount": 2090912,
+        "triangleLimit": 2097150,
+        "nodePairsVisited": 1283396,
+        "leafBlocksChecked": 311054,
+        "exactPairsChecked": 157,
+        "nativePositivePairsRejected": 157,
+        "intersectionPair": null,
+        "negativeSearchComplete": true,
+        "sharedVertexPairsExcluded": true,
+        "negativePredicateVerifiedExactly": false,
+        "inputSimplified": false,
+        "workingMemoryEstimateIsRssLimit": false,
+        "workingMemoryEstimateBytes": 903274112,
+        "elapsedSeconds": 41.40199933800068
+      },
+      "processSeconds": 122.88031066800067,
+      "cgroupMemory": {
+        "peakBytes": 3660722176,
+        "swapPeakBytes": 0,
+        "memoryLimitBytes": 5368709120,
+        "swapLimitBytes": 0,
+        "events": {
+          "low": "0",
+          "high": "0",
+          "max": "0",
+          "oom": "0",
+          "oom_kill": "0",
+          "oom_group_kill": "0"
+        }
+      },
+      "cgroupCpu": {
+        "cpuSeconds": 115.707367,
+        "averageCpusUsed": 0.941626582574481,
+        "cpuMax": "400000 100000",
+        "ompThreads": "4",
+        "openblasThreads": "4",
+        "scope": "Whole cgroup CPU usage during this invocation, not thread count"
+      }
+    },
+    "singleTwoThreads": {
+      "analyzerVersion": "inspection-0.3.0",
+      "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.36",
+      "scope": "Actual BE child + real file inspection; not complete DFM or cloud integration",
+      "completed": true,
+      "inputBytes": 104545684,
+      "inputSha256": "010d3bfbe658a57463486d26b4ab3560ff4455da3ce579eb4dc7868c01ff3112",
+      "triangleCount": 2090912,
+      "diagnosticsComplete": true,
+      "quoteReady": false,
+      "partialResultRejected": true,
+      "repairStatus": "NOT_NEEDED",
+      "selfIntersectionCheck": {
+        "method": "aabb-o3d019-exact-dyadic-positive-v1",
+        "state": "MEASURED",
+        "reasonCode": null,
+        "triangleCount": 2090912,
+        "triangleLimit": 2097150,
+        "nodePairsVisited": 1283396,
+        "leafBlocksChecked": 311054,
+        "exactPairsChecked": 157,
+        "nativePositivePairsRejected": 157,
+        "intersectionPair": null,
+        "negativeSearchComplete": true,
+        "sharedVertexPairsExcluded": true,
+        "negativePredicateVerifiedExactly": false,
+        "inputSimplified": false,
+        "workingMemoryEstimateIsRssLimit": false,
+        "workingMemoryEstimateBytes": 903274112,
+        "elapsedSeconds": 38.17687132900028
+      },
+      "processSeconds": 113.93620463699881,
+      "cgroupMemory": {
+        "peakBytes": 3157028864,
+        "swapPeakBytes": 0,
+        "memoryLimitBytes": 5368709120,
+        "swapLimitBytes": 0,
+        "events": {
+          "low": "0",
+          "high": "0",
+          "max": "0",
+          "oom": "0",
+          "oom_kill": "0",
+          "oom_group_kill": "0"
+        }
+      },
+      "cgroupCpu": {
+        "cpuSeconds": 108.857767,
+        "averageCpusUsed": 0.9554273582029633,
+        "cpuMax": "400000 100000",
+        "ompThreads": "2",
+        "openblasThreads": "2",
+        "scope": "Whole cgroup CPU usage during this invocation, not thread count"
+      }
+    },
+    "independentNormal": {
+      "scope": "Two independent geometry-child containers; no Pull/DB/cloud integration",
+      "planned": 2,
+      "executed": 2,
+      "passed": 2,
+      "wallSecondsIncludingDocker": 122.92199999990407,
+      "perContainer": {
+        "cpuQuota": 2,
+        "memoryBytes": 5368709120,
+        "swapBytes": 0,
+        "ompThreads": 2,
+        "openblasThreads": 2
+      },
+      "sumIndividualPeaksUpperBoundBytes": 6295760896,
+      "memoryMeaning": "Sum of individual maxima is an upper bound, not simultaneous group peak",
+      "jobs": [
+        {
+          "exitCode": 0,
+          "wallSecondsIncludingDocker": 122.92199999990407,
+          "result": {
+            "analyzerVersion": "inspection-0.3.0",
+            "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.36",
+            "scope": "Actual BE child + real file inspection; not complete DFM or cloud integration",
+            "completed": true,
+            "inputBytes": 104545684,
+            "inputSha256": "010d3bfbe658a57463486d26b4ab3560ff4455da3ce579eb4dc7868c01ff3112",
+            "triangleCount": 2090912,
+            "diagnosticsComplete": true,
+            "quoteReady": false,
+            "partialResultRejected": true,
+            "repairStatus": "NOT_NEEDED",
+            "selfIntersectionCheck": {
+              "method": "aabb-o3d019-exact-dyadic-positive-v1",
+              "state": "MEASURED",
+              "reasonCode": null,
+              "triangleCount": 2090912,
+              "triangleLimit": 2097150,
+              "nodePairsVisited": 1283396,
+              "leafBlocksChecked": 311054,
+              "exactPairsChecked": 157,
+              "nativePositivePairsRejected": 157,
+              "intersectionPair": null,
+              "negativeSearchComplete": true,
+              "sharedVertexPairsExcluded": true,
+              "negativePredicateVerifiedExactly": false,
+              "inputSimplified": false,
+              "workingMemoryEstimateIsRssLimit": false,
+              "workingMemoryEstimateBytes": 903274112,
+              "elapsedSeconds": 42.01327781799955
+            },
+            "processSeconds": 119.28866369100069,
+            "cgroupMemory": {
+              "peakBytes": 3139678208,
+              "swapPeakBytes": 0,
+              "memoryLimitBytes": 5368709120,
+              "swapLimitBytes": 0,
+              "events": {
+                "low": "0",
+                "high": "0",
+                "max": "0",
+                "oom": "0",
+                "oom_kill": "0",
+                "oom_group_kill": "0"
+              }
+            },
+            "cgroupCpu": {
+              "cpuSeconds": 117.172663,
+              "averageCpusUsed": 0.9822615106454552,
+              "cpuMax": "200000 100000",
+              "ompThreads": "2",
+              "openblasThreads": "2",
+              "scope": "Whole cgroup CPU usage during this invocation, not thread count"
+            }
+          }
+        },
+        {
+          "exitCode": 0,
+          "wallSecondsIncludingDocker": 122.84399999992456,
+          "result": {
+            "analyzerVersion": "inspection-0.3.0",
+            "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.36",
+            "scope": "Actual BE child + real file inspection; not complete DFM or cloud integration",
+            "completed": true,
+            "inputBytes": 104545684,
+            "inputSha256": "831674358ee29571127bb13ad214dac1bd0643ddff70f337b8d021ac73523a77",
+            "triangleCount": 2090912,
+            "diagnosticsComplete": true,
+            "quoteReady": false,
+            "partialResultRejected": true,
+            "repairStatus": "NOT_NEEDED",
+            "selfIntersectionCheck": {
+              "method": "aabb-o3d019-exact-dyadic-positive-v1",
+              "state": "MEASURED",
+              "reasonCode": null,
+              "triangleCount": 2090912,
+              "triangleLimit": 2097150,
+              "nodePairsVisited": 1283396,
+              "leafBlocksChecked": 311054,
+              "exactPairsChecked": 157,
+              "nativePositivePairsRejected": 157,
+              "intersectionPair": null,
+              "negativeSearchComplete": true,
+              "sharedVertexPairsExcluded": true,
+              "negativePredicateVerifiedExactly": false,
+              "inputSimplified": false,
+              "workingMemoryEstimateIsRssLimit": false,
+              "workingMemoryEstimateBytes": 903274112,
+              "elapsedSeconds": 41.920216995000374
+            },
+            "processSeconds": 119.18227869700058,
+            "cgroupMemory": {
+              "peakBytes": 3156082688,
+              "swapPeakBytes": 0,
+              "memoryLimitBytes": 5368709120,
+              "swapLimitBytes": 0,
+              "events": {
+                "low": "0",
+                "high": "0",
+                "max": "0",
+                "oom": "0",
+                "oom_kill": "0",
+                "oom_group_kill": "0"
+              }
+            },
+            "cgroupCpu": {
+              "cpuSeconds": 116.926482,
+              "averageCpusUsed": 0.9810727171718578,
+              "cpuMax": "200000 100000",
+              "ompThreads": "2",
+              "openblasThreads": "2",
+              "scope": "Whole cgroup CPU usage during this invocation, not thread count"
+            }
+          }
+        }
+      ]
+    },
+    "independentRepairAndTorus": {
+      "scope": "Two independent geometry-child containers; no Pull/DB/cloud integration",
+      "planned": 2,
+      "executed": 2,
+      "passed": 2,
+      "wallSecondsIncludingDocker": 190.06199999991804,
+      "perContainer": {
+        "cpuQuota": 2,
+        "memoryBytes": 5368709120,
+        "swapBytes": 0,
+        "ompThreads": 2,
+        "openblasThreads": 2
+      },
+      "sumIndividualPeaksUpperBoundBytes": 5135089664,
+      "memoryMeaning": "Sum of individual maxima is an upper bound, not simultaneous group peak",
+      "jobs": [
+        {
+          "exitCode": 0,
+          "wallSecondsIncludingDocker": 190.06199999991804,
+          "result": {
+            "analyzerVersion": "inspection-0.3.0",
+            "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.36",
+            "scope": "Actual BE child + real file inspection; not complete DFM or cloud integration",
+            "completed": true,
+            "inputBytes": 104545634,
+            "inputSha256": "b5d3c7b3128adced7e0218e5886431c29d6d691e8e28cdd13eeb71d1e51d0584",
+            "triangleCount": 2090912,
+            "diagnosticsComplete": true,
+            "quoteReady": false,
+            "partialResultRejected": true,
+            "repairStatus": "SUCCEEDED",
+            "selfIntersectionCheck": {
+              "method": "aabb-o3d019-exact-dyadic-positive-v1",
+              "state": "MEASURED",
+              "reasonCode": null,
+              "triangleCount": 2090912,
+              "triangleLimit": 2097150,
+              "nodePairsVisited": 1282286,
+              "leafBlocksChecked": 311054,
+              "exactPairsChecked": 160,
+              "nativePositivePairsRejected": 160,
+              "intersectionPair": null,
+              "negativeSearchComplete": true,
+              "sharedVertexPairsExcluded": true,
+              "negativePredicateVerifiedExactly": false,
+              "inputSimplified": false,
+              "workingMemoryEstimateIsRssLimit": false,
+              "workingMemoryEstimateBytes": 903274112,
+              "elapsedSeconds": 37.638490266999725
+            },
+            "processSeconds": 185.59342972899867,
+            "cgroupMemory": {
+              "peakBytes": 3411664896,
+              "swapPeakBytes": 0,
+              "memoryLimitBytes": 5368709120,
+              "swapLimitBytes": 0,
+              "events": {
+                "low": "0",
+                "high": "0",
+                "max": "0",
+                "oom": "0",
+                "oom_kill": "0",
+                "oom_group_kill": "0"
+              }
+            },
+            "cgroupCpu": {
+              "cpuSeconds": 180.039359,
+              "averageCpusUsed": 0.9700739905657831,
+              "cpuMax": "200000 100000",
+              "ompThreads": "2",
+              "openblasThreads": "2",
+              "scope": "Whole cgroup CPU usage during this invocation, not thread count"
+            }
+          }
+        },
+        {
+          "exitCode": 0,
+          "wallSecondsIncludingDocker": 64.76599999994505,
+          "result": {
+            "analyzerVersion": "inspection-0.3.0",
+            "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.36",
+            "scope": "Actual BE child + real file inspection; not complete DFM or cloud integration",
+            "completed": true,
+            "inputBytes": 52428884,
+            "inputSha256": "c72976447eedb40df79cf36b2473fb31d0d30cb6d7f6f7e01232d23738f5014b",
+            "triangleCount": 1048576,
+            "diagnosticsComplete": true,
+            "quoteReady": false,
+            "partialResultRejected": true,
+            "repairStatus": "NOT_NEEDED",
+            "selfIntersectionCheck": {
+              "method": "aabb-o3d019-exact-dyadic-positive-v1",
+              "state": "MEASURED",
+              "reasonCode": null,
+              "triangleCount": 1048576,
+              "triangleLimit": 2097150,
+              "nodePairsVisited": 622796,
+              "leafBlocksChecked": 149542,
+              "exactPairsChecked": 0,
+              "nativePositivePairsRejected": 0,
+              "intersectionPair": null,
+              "negativeSearchComplete": true,
+              "sharedVertexPairsExcluded": true,
+              "negativePredicateVerifiedExactly": false,
+              "inputSimplified": false,
+              "workingMemoryEstimateIsRssLimit": false,
+              "workingMemoryEstimateBytes": 452984832,
+              "elapsedSeconds": 20.38206179000008
+            },
+            "processSeconds": 60.32913746700069,
+            "cgroupMemory": {
+              "peakBytes": 1723424768,
+              "swapPeakBytes": 0,
+              "memoryLimitBytes": 5368709120,
+              "swapLimitBytes": 0,
+              "events": {
+                "low": "0",
+                "high": "0",
+                "max": "0",
+                "oom": "0",
+                "oom_kill": "0",
+                "oom_group_kill": "0"
+              }
+            },
+            "cgroupCpu": {
+              "cpuSeconds": 56.602499,
+              "averageCpusUsed": 0.9382282156936337,
+              "cpuMax": "200000 100000",
+              "ompThreads": "2",
+              "openblasThreads": "2",
+              "scope": "Whole cgroup CPU usage during this invocation, not thread count"
+            }
+          }
+        }
+      ]
+    }
+  },
+  "fixtures": [
+    {
+      "name": "170-be-followup-repair-large.stl",
+      "bytes": 104545634,
+      "triangles": 2090911,
+      "purpose": "One missing triangle in 99.7MiB sphere; repair needed",
+      "sha256": "b5d3c7b3128adced7e0218e5886431c29d6d691e8e28cdd13eeb71d1e51d0584"
+    },
+    {
+      "name": "170-be-followup-torus.stl",
+      "bytes": 52428884,
+      "triangles": 1048576,
+      "purpose": "Closed genus-one torus; complex curved surface",
+      "sha256": "c72976447eedb40df79cf36b2473fb31d0d30cb6d7f6f7e01232d23738f5014b"
+    }
+  ],
+  "cpuEvidence": "cgroup usage delta / wall duration, not configured thread count",
+  "interpretation": {
+    "trialsPerConfiguration": 1,
+    "executionOrder": [
+      "single4t",
+      "single2t",
+      "independentNormal",
+      "independentRepairAndTorus"
+    ],
+    "coldCacheOrHostLoadControlled": false,
+    "throughputSpeedupCausallyProven": false,
+    "smallFixtureGenerationOverlappedNormalRun": true,
+    "negativePredicateAllPairsExact": false,
+    "manufacturingValidated": false,
+    "completeDfmVerified": false
+  },
+  "sourceSha256": {
+    "AI/mesh_measurement/tools/benchmark_spatial_worker.py": "8eb3fbc0f07c3e9224a4ee2a073ef5af58c6c99e73ee493ca664ba671130a21d",
+    "AI/mesh_measurement/tools/benchmark_container_workers.py": "71ff9e7b6f469adbecd0f06d080be5c915558b4cac5e000f89adb60cdec06792",
+    "AI/mesh_measurement/tools/inspection_worker_probe.py": "1a1358b3aa18ac2e87b28dea7170e228a6ffa084f1d1454aff0a7d13e691d5da",
+    "AI/mesh_measurement/tests/test_container_capacity.py": "ca1fda9677a4c58ff4979353544ecb15da1f3dbba14e008aafae02acda2f6038",
+    "AI/mesh_measurement/mesh_measurement/inspection_settings.py": "d75bc5a4e917ceede33af20b28ccc7a50e5290b5493e867d1dce369d0ea8b4ac",
+    "AI/mesh_measurement/mesh_measurement/spatial_intersections.py": "66ebcebd69c63916eb4fe171c11ad9bb92abd090715962934149835361086481",
+    "AI/mesh_measurement/mesh_measurement/exact_intersections.py": "e7ff49eacc69e0ce43828667f2432c8ff4dfb8b0e72ae0f603d396f68669f7f0",
+    "backend/worker/analysis_worker/service.py": "65fe0374d6581e429ada988bab2b2afe54d3faa5a8b8cb891159b2a6d09a5262",
+    "backend/worker/analysis_worker/repository.py": "c70be210ad02622cfd70aee5b05650eaca68aa652c6bbc5b5ec0e1b8da00092f",
+    "backend/worker/analysis_worker/lease.py": "e166885a2377782c7194ab0783f3fde04c8b1bbe2047de5ba588c5f070f7080e",
+    "backend/worker/analysis_worker/__main__.py": "c73efd755b29a8967206f9e78b4967b3aab931078c8cd4ca626971d7db2f8cae",
+    "backend/worker/analysis_worker/process.py": "5411741e85d34cecfc4d882856ac5f4328d126ac9f13016cb1d709dd0dbe61b3",
+    "backend/src/files/analysis-request.ts": "810632f6a3251b19ecc1716d68294d3352c20c0bc6068086cb5dca8edd61e334"
+  },
+  "algorithmFilesUnchanged": {
+    "AI/mesh_measurement/mesh_measurement/inspection_settings.py": true,
+    "AI/mesh_measurement/mesh_measurement/spatial_intersections.py": true,
+    "AI/mesh_measurement/mesh_measurement/exact_intersections.py": true,
+    "AI/mesh_measurement/mesh_measurement/inspection.py": true,
+    "AI/mesh_measurement/mesh_measurement/mesh_diagnostics.py": true,
+    "AI/mesh_measurement/mesh_measurement/mesh_repair.py": true
+  },
+  "previousEvidencePreserved": {
+    "docs/ai/170-infra-capacity.json": "19968319f0a735c8b7f6d29126ea513755b1998e8970c68255c528d281460f27",
+    "docs/ai/170-local-review-validation.json": "7e5868ca349cc559506fb6ba6c40b88680d8171f9b2bdfc7ab2cb12c8b508202",
+    "docs/ai/170-spatial-validation.json": "e12d2f112d6d5ac1f9da9484df4ac9be5106491a40d0ffbf4501c6702c333438"
+  },
+  "checks": {
+    "windowsTests": 119,
+    "linuxTests": 119,
+    "logsSha256": {
+      "tmp/170-be-followup-windows-tests.log": "f4dae0ea11a86da77e1cfeec61fba2d814a1429a349d03ac7de32d6c09fb78c1",
+      "tmp/170-be-followup-linux-tests.log": "1012cc3f9b3bbe87397df38c16b9c86ae4d3c8a747b03591926c5e3c01989d45"
+    },
+    "ruff": "passed",
+    "format": "passed",
+    "compileall": "passed",
+    "pipCheck": "passed"
+  },
+  "currentBeTimers": {
+    "attemptSeconds": 900,
+    "leaseSeconds": 180,
+    "heartbeatSeconds": 60,
+    "retryDelaySeconds": 60,
+    "defaultMaxAttempts": 3,
+    "initialQueueSeconds": 1800,
+    "totalJobSeconds": 5400
+  },
+  "deploymentChanges": false,
+  "backendCodeChanges": false,
+  "retryPolicyChanges": false,
+  "sonar": {
+    "retried": false,
+    "reason": "User requested local review while server unavailable",
+    "branchQualityGateVerified": false
+  }
+}

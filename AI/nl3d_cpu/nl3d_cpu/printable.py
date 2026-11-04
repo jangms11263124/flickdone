@@ -1,0 +1,559 @@
+"""Turn a triangle mesh into a watertight, single-piece mesh in millimetres for resin printing.
+
+Two paths:
+- keep: the input is already watertight and consistently wound (most uploaded STL/OBJ parts).
+  Nothing is remeshed, so sharp edges and exact dimensions survive.
+- voxel: anything else, and every generator/editor output (force_remesh). The surface is
+  rasterised into a voxel grid, everything not reachable from outside becomes solid, DFM fixes are
+  applied in the grid (cavities filled, thin parts grown) and the solid is contoured with marching
+  cubes. The result is closed by construction; detail finer than one voxel is lost.
+
+A second pass measures walls the way the service's wall check does (rays along inward normals)
+and reinforces what it would call thin. Experiment bundles 22-25 (L40S, 16 cases) chose these
+settings; see docs/ai/212-nl3d-cpu-stage.md.
+"""
+
+from dataclasses import asdict, dataclass, field
+import time
+
+import numpy as np
+from scipy import ndimage
+import trimesh
+
+from .limits import MAX_STL_FACES, build_volume_verdict, fit_factor, stl_bytes
+
+
+class OutputTooLarge(ValueError):
+    """The printable result would not fit in an upload-sized STL."""
+
+
+@dataclass(frozen=True)
+class PrintableSettings:
+    voxels_per_longest: int = 384
+    min_voxel_mm: float = 0.08
+    target_faces: int = 300_000
+    # Thin spots are grown to the material minimum plus this margin, so the contour smoothing
+    # does not leave them just under the line (bundle 25: target 0.7 for 0.6 mm resin).
+    wall_margin_mm: float = 0.1
+    extra_wall_passes: int = 3
+    min_part_share: float = 0.05
+
+
+@dataclass
+class PrintableReport:
+    path: str = ""
+    input_faces: int = 0
+    input_watertight: bool = False
+    output_faces: int = 0
+    stl_bytes: int = 0
+    watertight: bool = False
+    winding_consistent: bool = False
+    components: int = 0
+    dropped_components: int = 0
+    dropped_volume_share: float = 0.0
+    bbox_mm: list = field(default_factory=list)
+    volume_mm3: float = 0.0
+    voxel_mm: float | None = None
+    contour_step: int | None = None
+    wrap_mm: float | None = None
+    fit_factor: float = 1.0
+    cavity_filled_mm3: float = 0.0
+    min_wall_target_mm: float | None = None
+    thickened_mm3: float = 0.0
+    wall_passes: list = field(default_factory=list)
+    wall_pass_used: int | None = None
+    # mesh_measurement WALL_VERSION whose probes and opposing-wall rule the wall passes used
+    wall_probe_version: str | None = None
+    # the stage's second grid pass after precise edits or a thin wall (`kept`: used or not)
+    repair_pass: dict | None = None
+    build_volume: str = ""  # PASS·WARN·FAIL as the service judges BUILD_VOLUME
+    seconds: dict = field(default_factory=dict)
+    warnings: list = field(default_factory=list)
+
+    def to_dict(self):
+        return asdict(self)
+
+
+def _lap(seconds, name, clock):
+    now = time.perf_counter()
+    seconds[name] = round(now - clock, 3)
+    return now
+
+
+def is_clean_solid(mesh):
+    return bool(mesh.is_watertight and mesh.is_winding_consistent and mesh.volume > 0)
+
+
+def surface_points(mesh, pitch):
+    """Points no farther than pitch/2 apart on every triangle."""
+    tri = mesh.triangles
+    edges = np.linalg.norm(tri[:, [1, 2, 0]] - tri, axis=2).max(axis=1)
+    steps = np.maximum(np.ceil(edges / (pitch * 0.5)).astype(np.int64), 1)
+    points = [mesh.vertices]
+    small = 64  # generator output: almost every triangle; large ones go one at a time
+    groups = [(n, tri[steps == n]) for n in np.unique(steps[steps <= small])]
+    groups += [(int(steps[k]), tri[k : k + 1]) for k in np.flatnonzero(steps > small)]
+    for n, chunk in groups:
+        i, j = np.meshgrid(np.arange(n + 1), np.arange(n + 1), indexing="ij")
+        keep = (i + j) <= n
+        a = (i[keep] / n)[None, :, None]
+        b = (j[keep] / n)[None, :, None]
+        pts = (
+            chunk[:, None, 0] * (1 - a - b)
+            + chunk[:, None, 1] * a
+            + chunk[:, None, 2] * b
+        )
+        points.append(pts.reshape(-1, 3))
+    return np.concatenate(points)
+
+
+def parity_occupancy(mesh, lo, shape, pitch, axis):
+    """Inside/outside by counting surface crossings along grid columns parallel to `axis`.
+
+    Holes in the surface only spoil the columns through them; the three-axis vote outvotes them.
+    """
+    b, c = [i for i in range(3) if i != axis]
+    tri = (mesh.triangles - lo) / pitch - 0.5  # grid units, voxel centres on integers
+    tri[:, :, b] += 1e-4  # keep column centres off shared edges and vertices
+    tri[:, :, c] += 2e-4
+    toggles = np.zeros(
+        tuple(n + 1 if i == axis else n for i, n in enumerate(shape)), dtype=np.int8
+    )
+    low = np.ceil(tri[:, :, [b, c]].min(axis=1)).astype(np.int64)
+    high = np.floor(tri[:, :, [b, c]].max(axis=1)).astype(np.int64)
+    size = (high - low + 1).clip(min=0).max(axis=1)
+    for n in np.unique(size[size > 0]):
+        sel = np.flatnonzero(size == n)
+        t = tri[sel]
+        gi, gj = np.meshgrid(np.arange(n), np.arange(n), indexing="ij")
+        pb = low[sel, 0, None] + gi.ravel()[None]
+        pc = low[sel, 1, None] + gj.ravel()[None]
+        x0, y0 = t[:, 0, b, None], t[:, 0, c, None]
+        x1, y1 = t[:, 1, b, None] - x0, t[:, 1, c, None] - y0
+        x2, y2 = t[:, 2, b, None] - x0, t[:, 2, c, None] - y0
+        det = x1 * y2 - x2 * y1
+        px, py = pb - x0, pc - y0
+        # degenerate projections give nan, filtered by `hit`
+        with np.errstate(divide="ignore", invalid="ignore"):
+            u = (px * y2 - x2 * py) / det
+            v = (x1 * py - px * y1) / det
+            hit = (np.abs(det) > 1e-12) & (u >= 0) & (v >= 0) & (u + v <= 1)
+            depth = (
+                t[:, 0, axis, None]
+                + u * (t[:, 1, axis, None] - t[:, 0, axis, None])
+                + v * (t[:, 2, axis, None] - t[:, 0, axis, None])
+            )
+        k = np.floor(depth[hit]).astype(np.int64) + 1
+        cols_b, cols_c = pb[hit], pc[hit]
+        ok = (cols_b >= 0) & (cols_b < shape[b]) & (cols_c >= 0) & (cols_c < shape[c])
+        index = [None, None, None]
+        index[axis] = np.clip(k[ok], 0, shape[axis])
+        index[b], index[c] = cols_b[ok], cols_c[ok]
+        np.add.at(toggles, tuple(index), 1)
+    parity = np.cumsum(toggles, axis=axis, dtype=np.int32) % 2
+    return np.take(parity, np.arange(shape[axis]), axis=axis).astype(bool)
+
+
+def wrapped_solid(shell, radius):
+    """Everything a ball of `radius` voxels rolling in from outside cannot reach.
+
+    Seals holes narrower than about 2*radius and fills hollow shells with pinholes.
+    """
+    ball = ndimage.generate_binary_structure(3, 1)
+    grown = ndimage.binary_dilation(shell, structure=ball, iterations=radius)
+    labels, _ = ndimage.label(~grown)
+    sides = [
+        labels[0],
+        labels[-1],
+        labels[:, 0],
+        labels[:, -1],
+        labels[:, :, 0],
+        labels[:, :, -1],
+    ]
+    border = np.unique(np.concatenate([s.ravel() for s in sides]))
+    outside = np.isin(labels, border[border > 0])
+    outside = ndimage.binary_dilation(outside, structure=ball, iterations=radius)
+    return ~(outside & ~shell)
+
+
+def voxel_solid(mesh, pitch, wrap_mm=(0.4, 0.8, 1.2), min_interior=0.5):
+    """Boolean solid grid, its origin, and the wrap radius used (mm, None if not needed).
+
+    Union of a one-voxel shell (keeps sheets thinner than a voxel), a three-axis parity vote
+    (solid interiors where the surface has holes) and a wrap that grows through `wrap_mm`
+    until the interior is at least `min_interior` times the shell (double-walled editor output).
+    """
+    radii = [max(2, int(round(mm / pitch))) for mm in wrap_mm]
+    pad = radii[-1] + 3
+    lo = mesh.bounds[0] - pad * pitch
+    span = np.ceil((mesh.bounds[1] - mesh.bounds[0]) / pitch).astype(int)
+    shape = tuple(int(n) for n in span + 2 * pad + 1)
+    shell = np.zeros(shape, dtype=bool)
+    idx = np.floor((surface_points(mesh, pitch) - lo) / pitch).astype(np.int64)
+    idx = np.clip(idx, 0, np.array(shape) - 1)
+    shell[idx[:, 0], idx[:, 1], idx[:, 2]] = True
+    shell = ndimage.binary_dilation(shell, iterations=1)
+    votes = sum(
+        parity_occupancy(mesh, lo, shape, pitch, axis).astype(np.uint8)
+        for axis in range(3)
+    )
+    base = shell | (votes >= 2)
+    shell_count = int(shell.sum())
+    if int((base & ~shell).sum()) >= min_interior * shell_count:
+        return base, lo, None
+    for radius in radii:
+        solid = base | wrapped_solid(shell, radius)
+        if int((solid & ~shell).sum()) >= min_interior * shell_count:
+            break
+    return solid, lo, round(radius * pitch, 3)
+
+
+# The solid grid sits this far outside the true surface (see contour_solid).
+SURFACE_OFFSET_VOXELS = 1.5
+
+
+def fill_cavities(solid):
+    """Close voids with no opening to the outside (DFM ENCLOSED_CAVITY: trapped resin)."""
+    filled = ndimage.binary_fill_holes(solid)
+    return filled, int((filled & ~solid).sum())
+
+
+def thicken(solid, pitch, min_mm):
+    """Grow parts thinner than `min_mm` to about that thickness; thicker parts stay.
+
+    A voxel is in a thin part when no point of the solid near it lies deeper than half the
+    target: a wing has no deep point nearby, while the edge of a thick body does. The middle
+    (ridge) of each thin part is grown by that half-thickness.
+    """
+    radius = (min_mm / pitch + 2 * SURFACE_OFFSET_VOXELS) / 2
+    inside = ndimage.distance_transform_edt(solid)
+    # look a little farther than `radius`: depth grows slowly in the first voxels under the
+    # surface, so a window of exactly `radius` called the top of a 5 mm block thin
+    reach = int(np.ceil(radius + 2 * SURFACE_OFFSET_VOXELS))
+    deepest_nearby = ndimage.maximum_filter(inside, size=2 * reach + 1)
+    thin = solid & (deepest_nearby < radius)
+    # Only thin parts the final surface keeps: voxel noise that the contour smoothing would
+    # erase must not be grown into blocks.
+    outside = ndimage.distance_transform_edt(~solid)
+    sdf = ndimage.gaussian_filter((outside - inside).astype(np.float32), 0.6)
+    kept = thin & (sdf <= -SURFACE_OFFSET_VOXELS)
+    ridge = kept & (inside >= ndimage.maximum_filter(inside, size=3) - 0.5)
+    if not ridge.any():
+        return solid, 0
+    grown = ndimage.distance_transform_edt(~ridge) <= radius
+    return solid | grown, int((grown & ~solid).sum())
+
+
+def ray_thickness(mesh):
+    """Wall thickness as the service's local wall check sees it (mesh_measurement local_wall):
+    from its seven probe points on every face, along the inward normal, to the first surface
+    hit (float32 unit-box scene). Only a hit on a wall facing back counts as a wall there, as
+    the service keeps only opposing hits; a ray from near a corner that runs into the
+    neighbouring face of a crease measures no wall. With four probes and every hit counted, a
+    finished wall pass still measured 0.03-0.11 mm thicker than the service (bundle 26: 0.59
+    and 0.596 mm, WARN).
+
+    Returns probe points, inward directions, thickness in mm (inf when nothing is hit), the
+    area each probe stands for and whether the hit faces the probe (an opposing wall).
+    """
+    import open3d as o3d
+    from mesh_measurement.wall_settings import LOCAL_PROBE_WEIGHTS, WallSettings
+
+    weights = np.asarray(LOCAL_PROBE_WEIGHTS, dtype=np.float64)
+    k = len(weights)
+    normals = np.asarray(mesh.face_normals)
+    points = np.einsum("pi,fij->fpj", weights, mesh.triangles).reshape(-1, 3)
+    inward = -np.repeat(normals, k, axis=0)
+    area = np.repeat(np.asarray(mesh.area_faces) / k, k)
+    centre, scale = mesh.bounds.mean(axis=0), float(mesh.extents.max())
+    scene = o3d.t.geometry.RaycastingScene(nthreads=0)
+    scene.add_triangles(
+        o3d.core.Tensor(((mesh.vertices - centre) / scale).astype(np.float32)),
+        o3d.core.Tensor(np.asarray(mesh.faces, dtype=np.uint32)),
+    )
+    offset = 1e-5  # start just inside the face so the ray does not hit its own face
+    origins = ((points - centre) / scale + inward * offset).astype(np.float32)
+    rays = np.hstack([origins, inward.astype(np.float32)])
+    hits = scene.cast_rays(o3d.core.Tensor(rays))
+    thickness = (hits["t_hit"].numpy().astype(np.float64) + offset) * scale
+    hit_ids = hits["primitive_ids"].numpy().astype(np.int64)
+    hit = np.isfinite(thickness) & (hit_ids >= 0) & (hit_ids < len(normals))
+    facing = np.zeros(len(points), dtype=bool)
+    facing[hit] = (
+        np.einsum("ij,ij->i", -inward[hit], normals[hit_ids[hit]])
+        <= WallSettings().local_normal_dot_max
+    )
+    return points, inward, thickness, area, facing
+
+
+def weighted_percentile(values, weights, q):
+    finite = np.isfinite(values)
+    values, weights = values[finite], weights[finite]
+    if not len(values):
+        return None
+    order = np.argsort(values)
+    cumulative = np.cumsum(weights[order])
+    index = np.searchsorted(cumulative, q / 100 * cumulative[-1])
+    return float(values[order][index])
+
+
+def wall_stats(mesh, target):
+    """P01 over every probe (the service's sampled P01 keeps every hit); the minimum and the
+    thin spots over opposing walls only, like the service's local minimum."""
+    points, inward, thickness, area, facing = ray_thickness(mesh)
+    thin = facing & (thickness < target)
+    p01 = weighted_percentile(thickness, area, 1)
+    walls = thickness[facing]
+    stats = {
+        "p01_mm": None if p01 is None else round(p01, 3),
+        "min_mm": round(float(np.min(walls)), 3) if len(walls) else None,
+        "thin_area_share": round(float(area[thin].sum() / area.sum()), 5),
+    }
+    return stats, (points[thin], inward[thin], thickness[thin])
+
+
+def reinforce_thin_spots(solid, lo, pitch, probes, target, ball=None):
+    """Grow a ball around the middle of every wall the rays found thinner than `target`.
+
+    The grid pass (thicken) misses fins right next to a thick body; the service measures along
+    surface normals and fails them (bundle 24: P01 0.23-0.40 mm on 3 of 16), so the thin spots
+    come from that same kind of measurement. The radius includes the grid's surface offset so
+    the final wall is about `ball` (default `target`).
+    """
+    points, inward, thickness = probes
+    thin = np.isfinite(thickness) & (thickness < target)
+    if not thin.any():
+        return solid, 0
+    middles = points[thin] + inward[thin] * (thickness[thin, None] / 2)
+    index = np.floor((middles - lo) / pitch).astype(np.int64)
+    index = np.clip(index, 0, np.array(solid.shape) - 1)
+    seeds = np.zeros_like(solid)
+    seeds[index[:, 0], index[:, 1], index[:, 2]] = True
+    # +0.5: the contour smoothing shaves a little
+    radius = (ball or target) / (2 * pitch) + SURFACE_OFFSET_VOXELS + 0.5
+    grown = ndimage.distance_transform_edt(~seeds) <= radius
+    return solid | grown, int((grown & ~solid).sum())
+
+
+def float32_clean(mesh):
+    """The mesh as an STL reader sees it: float32 coordinates, corners closer than 1 micron
+    merged and collapsed triangles removed. The service's inspection repairs degenerate faces
+    (PASS -> WARN) and its wall check refuses float32-collapsed ones."""
+    vertices = np.asarray(mesh.vertices, np.float32).astype(np.float64)
+    out = trimesh.Trimesh(vertices, mesh.faces, process=False)
+    out.merge_vertices(digits_vertex=3)
+    f = out.faces
+    keep = (
+        (f[:, 0] != f[:, 1])
+        & (f[:, 1] != f[:, 2])
+        & (f[:, 0] != f[:, 2])
+        & (out.area_faces > 0)
+    )
+    if not keep.all():
+        out.update_faces(keep)
+        out.remove_unreferenced_vertices()
+    return out
+
+
+def contour_solid(
+    solid, lo, pitch, target_faces, shrink=SURFACE_OFFSET_VOXELS, sigma=0.6
+):
+    """Watertight surface of a solid grid, and the marching-cubes step used.
+
+    The face count is controlled by marching on every 2nd, 3rd... sample instead of simplifying
+    afterwards: edge-collapse simplification made self-intersections the service's inspection
+    could not repair (bundle 24: MESH_ERROR FAIL).
+    """
+    from skimage import measure
+
+    inside = ndimage.distance_transform_edt(solid)
+    signed = (ndimage.distance_transform_edt(~solid) - inside).astype(np.float32)
+    limit = min(target_faces, MAX_STL_FACES)
+    for step in (1, 2, 3, 4):
+        # Coarser steps alias features into slivers the wall probe fails, so low-pass first.
+        sdf = ndimage.gaussian_filter(signed, sigma * step)
+        # Samples (almost) on the level make ~1e-6 mm2 slivers whose inward probes start
+        # outside (RAY_ORIGINS_NOT_INSIDE); push them 0.05 voxel off the level.
+        delta = sdf + shrink
+        near = np.abs(delta) < 0.05
+        sdf[near] = -shrink + np.where(delta[near] < 0, -0.05, 0.05)
+        verts, faces, _, _ = measure.marching_cubes(
+            sdf,
+            level=-shrink,
+            spacing=(pitch,) * 3,
+            allow_degenerate=False,
+            step_size=step,
+        )
+        if len(faces) <= limit * 1.15:
+            break
+    mesh = float32_clean(trimesh.Trimesh(verts + lo, faces[:, ::-1], process=False))
+    if mesh.volume < 0:
+        mesh.invert()
+    return mesh, step
+
+
+def keep_main_parts(mesh, min_share):
+    """Drop floating pieces smaller than min_share of the total volume (they print loose and
+    the service measures walls on a single shell only: MULTIPLE_SHELLS_UNSUPPORTED)."""
+    parts = mesh.split(only_watertight=False)
+    if len(parts) <= 1:
+        return mesh, 0, 0.0
+    volumes = np.array([abs(p.volume) for p in parts])
+    keep = volumes >= min_share * volumes.sum()
+    kept = trimesh.util.concatenate([p for p, k in zip(parts, keep) if k])
+    return kept, int((~keep).sum()), float(volumes[~keep].sum() / volumes.sum())
+
+
+def _warn(report, code, message):
+    report.warnings.append({"code": code, "message": message})
+
+
+def _wall_passes(report, out, solid, lo, pitch, target, settings):
+    """Measure like the service, reinforce what it calls thin, measure again; keep the result
+    with the thickest minimum (a re-contour can open a new sliver elsewhere, bundle 25 s05)."""
+
+    def thinnest(stats):
+        return np.inf if stats["min_mm"] is None else stats["min_mm"]
+
+    from mesh_measurement.wall_settings import WALL_VERSION
+
+    report.wall_probe_version = WALL_VERSION
+    stats, probes = wall_stats(out, target)
+    report.wall_passes = [{"pass": 1, **stats}]
+    best = (thinnest(stats), 1, out, report.contour_step, report.dropped_components)
+    best_share = report.dropped_volume_share
+    for attempt in range(2, 2 + settings.extra_wall_passes):
+        if stats["thin_area_share"] == 0:
+            break
+        # spots still thin after a pass get a 25 % bigger ball each time
+        ball = target * (1 + 0.25 * (attempt - 2))
+        solid, added = reinforce_thin_spots(solid, lo, pitch, probes, target, ball=ball)
+        out, report.contour_step = contour_solid(
+            solid, lo, pitch, settings.target_faces
+        )
+        out, dropped, share = keep_main_parts(out, settings.min_part_share)
+        stats, probes = wall_stats(out, target)
+        added_mm3 = round(added * pitch**3, 2)
+        report.wall_passes.append({"pass": attempt, "added_mm3": added_mm3, **stats})
+        report.thickened_mm3 = round(report.thickened_mm3 + added_mm3, 2)
+        if thinnest(stats) > best[0]:
+            best = (thinnest(stats), attempt, out, report.contour_step, dropped)
+            best_share = share
+    _, report.wall_pass_used, out, report.contour_step, report.dropped_components = best
+    report.dropped_volume_share = best_share
+    return out
+
+
+def make_printable(
+    mesh,
+    *,
+    mm_per_unit=None,
+    longest_mm=None,
+    min_wall_mm=None,
+    force_remesh=False,
+    settings=PrintableSettings(),
+):
+    """Return (watertight mesh in mm, PrintableReport).
+
+    Units: mm_per_unit (1.0 for an mm STL, 25.4 for inches) or longest_mm (scale so the longest
+    side has that length, for normalised generator output). Remeshed output is also fixed for
+    the service DFM where that keeps what the customer asked for: no enclosed cavities, walls
+    at least `min_wall_mm` (+ margin). Only generated output (force_remesh) is scaled down to
+    fit the build volume in its original orientation. An upload keeps its dimensions on either
+    path: shrinking a customer's part is worse than the service's rotate-to-fit WARN, and one
+    that fits no orientation fails in the stage (OUT_OF_BUILD_VOLUME).
+    """
+    seconds, clock = {}, time.perf_counter()
+    mesh = mesh.copy()
+    mesh.merge_vertices()
+    report = PrintableReport(
+        input_faces=int(len(mesh.faces)), input_watertight=bool(mesh.is_watertight)
+    )
+    extent = float(mesh.extents.max())
+    if extent <= 0:
+        raise ValueError("빈 메시입니다.")
+    factor = (longest_mm / extent) if longest_mm else (mm_per_unit or 1.0)
+    keep = is_clean_solid(mesh) and not force_remesh
+    if force_remesh:
+        report.fit_factor = round(fit_factor(mesh.extents * factor), 4)
+        if report.fit_factor < 1.0:
+            factor *= report.fit_factor
+            _warn(
+                report,
+                "SCALED_TO_FIT",
+                f"장비 크기(200×125×210mm)에 맞추려고 {report.fit_factor * 100:.0f}%로 줄였어요.",
+            )
+    mesh.apply_scale(factor)
+    clock = _lap(seconds, "load_scale", clock)
+    if keep:
+        report.path = "keep"
+        out, report.dropped_components, report.dropped_volume_share = keep_main_parts(
+            mesh, settings.min_part_share
+        )
+        clock = _lap(seconds, "parts", clock)
+    else:
+        report.path = "voxel"
+        pitch = max(
+            float(mesh.extents.max()) / settings.voxels_per_longest,
+            settings.min_voxel_mm,
+        )
+        report.voxel_mm = round(pitch, 4)
+        solid, lo, report.wrap_mm = voxel_solid(mesh, pitch)
+        clock = _lap(seconds, "voxelize", clock)
+        solid, filled = fill_cavities(solid)
+        report.cavity_filled_mm3 = round(filled * pitch**3, 2)
+        target = min_wall_mm + settings.wall_margin_mm if min_wall_mm else None
+        if target:
+            solid, grown = thicken(solid, pitch, target)
+            report.min_wall_target_mm = round(target, 3)
+            report.thickened_mm3 = round(grown * pitch**3, 2)
+        clock = _lap(seconds, "dfm_fix", clock)
+        out, report.contour_step = contour_solid(
+            solid, lo, pitch, settings.target_faces
+        )
+        out, report.dropped_components, report.dropped_volume_share = keep_main_parts(
+            out, settings.min_part_share
+        )
+        clock = _lap(seconds, "contour", clock)
+        if target:
+            out = _wall_passes(report, out, solid, lo, pitch, target, settings)
+            clock = _lap(seconds, "wall_passes", clock)
+            if report.thickened_mm3 > 0:
+                _warn(
+                    report,
+                    "THICKENED",
+                    f"{min_wall_mm}mm보다 얇은 부분을 출력할 수 있게 두껍게 만들었어요.",
+                )
+        if report.fit_factor < 1.0 and fit_factor(out.extents) < 1.0:
+            # the contour sits a fraction of a voxel outside the scaled input
+            out.apply_scale(fit_factor(out.extents))
+        _warn(
+            report,
+            "REMESHED",
+            f"{pitch:.2f}mm 격자로 다시 만들어 그보다 작은 세부는 사라질 수 있어요.",
+        )
+    if report.dropped_components:
+        _warn(
+            report,
+            "LOOSE_PARTS_REMOVED",
+            f"떨어진 작은 조각 {report.dropped_components}개를 지웠어요.",
+        )
+    describe(out, report)
+    report.seconds = seconds
+    return out, report
+
+
+def describe(out, report):
+    """Fill the output fields of `report`; raise OutputTooLarge past the upload limit."""
+    report.output_faces = int(len(out.faces))
+    report.stl_bytes = stl_bytes(report.output_faces)
+    if report.output_faces > MAX_STL_FACES:
+        raise OutputTooLarge(
+            f"결과가 {report.stl_bytes / 2**20:.0f}MiB로 업로드 상한 100MiB를 넘습니다."
+        )
+    report.watertight = bool(out.is_watertight)
+    report.winding_consistent = bool(out.is_winding_consistent)
+    report.components = len(out.split(only_watertight=False))
+    report.bbox_mm = [round(float(v), 3) for v in out.extents]
+    report.volume_mm3 = round(float(out.volume), 2)
+    report.build_volume = build_volume_verdict(out.extents)

@@ -1,0 +1,4 @@
+-r requirements-inspection.txt
+# test_feature_worker_contract imports the actual worker fixtures (including Pub/Sub).
+-r ../../backend/worker/requirements.txt
+ruff==0.14.2
