@@ -1,0 +1,120 @@
+import { RotateCcw } from 'lucide-react';
+import type {
+  StatusAudience,
+  StatusDisplay,
+} from '@/components/status/status-display';
+import { formatMoney, formatMonthDay } from '@/lib/format';
+import type {
+  ActorType,
+  NotAppliedReason,
+  RemakeFault,
+  StatusEvent,
+} from '../types';
+
+const ACTOR_LABEL: Record<ActorType, string> = {
+  CUSTOMER: '고객',
+  OPERATOR: '운영자',
+  SYSTEM: '시스템',
+  EXTERNAL: '외부 시스템',
+};
+const FAULT_LABEL: Record<RemakeFault, string> = {
+  COMPANY: '회사 귀책',
+  CUSTOMER: '고객 귀책',
+};
+const NOT_APPLIED_LABEL: Record<NotAppliedReason, string> = {
+  LATE: '미반영 · 늦게 도착',
+  DUPLICATE: '미반영 · 중복 보고',
+};
+
+// 명세에 없는 값이 와도 화면이 깨지지 않게 코드 그대로 보인다 (status-display.ts와 같은 방침)
+function labelOf<K extends string>(map: Record<K, string>, key: string) {
+  return Object.hasOwn(map, key) ? map[key as K] : key;
+}
+
+/** 처리 주체. 운영자 화면은 요청 경로(WEB·MES)를 함께 보인다. 작업자 개인은 응답에 없다. */
+export function actorDisplay(event: StatusEvent, audience: StatusAudience) {
+  if (event.actorType === null) return '—';
+  const actor = labelOf(ACTOR_LABEL, event.actorType);
+  return audience === 'operator' ? `${actor} · ${event.source}` : actor;
+}
+
+/**
+ * 이벤트가 주문 상태에 어떻게 쓰였는지. 표에서 배지 한 칸으로 보인다.
+ * 고객 화면은 글자만(5장 27번), 운영자 화면은 되돌림만 노랑으로 눈에 띄게 한다.
+ */
+export function eventResultDisplay(
+  event: StatusEvent,
+  audience: StatusAudience,
+): StatusDisplay {
+  const operator = audience === 'operator';
+  if (!event.applied) {
+    return {
+      label: event.notAppliedReason
+        ? labelOf(NOT_APPLIED_LABEL, event.notAppliedReason)
+        : '미반영',
+      tone: operator ? 'neutral' : 'muted',
+      icon: null,
+    };
+  }
+  if (event.isRollback) {
+    return operator
+      ? { label: '재제작 되돌림', tone: 'warning', icon: RotateCcw }
+      : { label: '재제작 되돌림', tone: 'plain', icon: null };
+  }
+  return { label: '반영됨', tone: operator ? 'neutral' : 'muted', icon: null };
+}
+
+function notAppliedNote(
+  reason: NotAppliedReason | null,
+  audience: StatusAudience,
+) {
+  const operator = audience === 'operator';
+  if (reason === 'LATE') {
+    return operator
+      ? '발생 시각이 마지막 반영 시각보다 이른 보고라 주문 상태에 반영하지 않았어요.'
+      : '제작 장비의 보고가 늦게 도착해서 주문 상태에는 반영하지 않았어요.';
+  }
+  if (reason === 'DUPLICATE') {
+    return operator
+      ? '이미 반영된 보고가 다시 와서 주문 상태에 반영하지 않았어요.'
+      : '같은 내용이 한 번 더 도착해서 주문 상태에는 반영하지 않았어요.';
+  }
+  return '주문 상태에는 반영하지 않은 기록이에요.';
+}
+
+// 품목 번호는 전체 문자열(ORD-…-NN)로 오므로 끝 번호만 보인다
+function itemSuffix(itemNo: string) {
+  return itemNo.slice(itemNo.lastIndexOf('-') + 1);
+}
+
+/** 재제작할 품목. null이면 전 품목 (docs/erd.md order_status_events.rollback_item_nos) */
+export function rollbackScope(itemNos: readonly string[] | null) {
+  return itemNos === null
+    ? '전 품목'
+    : `품목 ${itemNos.map(itemSuffix).join(', ')}`;
+}
+
+/** 시각·상태 말고 이벤트에 딸린 설명: 반영되지 않은 이유, 재제작 귀책·범위·청구·납기, 사유 */
+export function eventNotes(
+  event: StatusEvent,
+  audience: StatusAudience,
+): string[] {
+  const notes: string[] = [];
+  if (!event.applied) {
+    notes.push(notAppliedNote(event.notAppliedReason, audience));
+  }
+  if (event.isRollback) {
+    const fault = event.fault ? labelOf(FAULT_LABEL, event.fault) : null;
+    notes.push(
+      [fault, rollbackScope(event.rollbackItemNos)].filter(Boolean).join(' · '),
+    );
+    if (event.remakeChargeKrw !== null) {
+      notes.push(`추가 청구 ${formatMoney(event.remakeChargeKrw)} (공급가)`);
+    }
+    if (event.remakeDueDate !== null) {
+      notes.push(`새 예상 납기 ${formatMonthDay(event.remakeDueDate)}`);
+    }
+  }
+  if (event.reason) notes.push(`사유: ${event.reason}`);
+  return notes;
+}
