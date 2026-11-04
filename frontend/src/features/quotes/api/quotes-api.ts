@@ -8,6 +8,11 @@ export type CreateQuoteRequest = ApiRequestBody<'/quotes', 'post'>;
 /** 작성 중(DRAFT) 견적: 접수 옵션만 있고 가격 · DFM은 없다 */
 export type DraftQuote = ApiResponse<'/quotes', 'post'>;
 export type DraftQuoteItem = DraftQuote['items'][number];
+/**
+ * 마지막 AI 해석 회차의 회차 · 되물음 · 진행 여부. 새로고침 때 이것으로 되살린다. 품목별 제안은 없다
+ * (docs/api.md 5장 interpret "새로고침 때 되살리기"). 해석한 적이 없으면 DraftQuote의 값이 null
+ */
+export type QuoteInterpretation = NonNullable<DraftQuote['interpretation']>;
 export type ItemOptionsPatch = ApiRequestBody<
   '/quotes/{quoteNo}/items/{itemNo}',
   'patch'

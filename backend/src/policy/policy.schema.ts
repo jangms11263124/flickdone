@@ -104,7 +104,7 @@ export const settingSchemas = {
   REVIEW: z.strictObject({
     quote_total_krw_gte: krw,
     item_quantity_gte: z.int().positive(),
-    ai_clarification_max_rounds: z.int().min(0),
+    ai_clarification_max_rounds: z.int().min(0), // 옛 스냅샷도 읽게 넓게 둔다. 저장은 settingWriteSchemas
     resin_tank_mm3: z.number().positive(),
     keywords: z.array(z.string().trim().min(1)),
     prohibited_keywords: z.array(z.string().trim().min(1)),
@@ -114,6 +114,17 @@ export const settingSchemas = {
   CALENDAR: z.strictObject({ holidays: z.array(z.iso.date()) }),
   ORDER: z.strictObject({ auto_queue_on_paid: z.boolean() }),
 } satisfies Record<(typeof policySettingKey.enumValues)[number], z.ZodType>;
+
+/** 자연어 견적 해석(quote-intake)이 읽는 되물음 최대 횟수. 저장·시드·AI가 이 범위 하나를 쓴다 */
+export const clarificationMaxRounds = z.int().min(1).max(10);
+
+/** 저장 요청의 설정 형식. 읽기 형식(settingSchemas)보다 좁은 항목만 바꾼다 */
+export const settingWriteSchemas = {
+  ...settingSchemas,
+  REVIEW: settingSchemas.REVIEW.extend({
+    ai_clarification_max_rounds: clarificationMaxRounds,
+  }),
+};
 
 export type SettingKey = keyof typeof settingSchemas;
 export const settingKeySchema = z.enum(policySettingKey.enumValues);
@@ -154,12 +165,12 @@ export const policyPatchSchema = z.strictObject({
   machineProfiles: z.array(machinePatch).optional(),
   settings: z
     .strictObject({
-      PRICING: settingSchemas.PRICING.optional(),
-      RAG: settingSchemas.RAG.optional(),
-      DFM: settingSchemas.DFM.optional(),
-      REVIEW: settingSchemas.REVIEW.optional(),
-      CALENDAR: settingSchemas.CALENDAR.optional(),
-      ORDER: settingSchemas.ORDER.optional(),
+      PRICING: settingWriteSchemas.PRICING.optional(),
+      RAG: settingWriteSchemas.RAG.optional(),
+      DFM: settingWriteSchemas.DFM.optional(),
+      REVIEW: settingWriteSchemas.REVIEW.optional(),
+      CALENDAR: settingWriteSchemas.CALENDAR.optional(),
+      ORDER: settingWriteSchemas.ORDER.optional(),
     })
     .optional(),
 });
@@ -189,7 +200,7 @@ export const machinePatchSchema = z.strictObject({
 });
 export const settingPatchSchema = z.strictObject({
   ...base,
-  value: z.unknown(), // 키별 형식은 경로의 key를 보고 검사 (settingSchemas)
+  value: z.unknown(), // 키별 형식은 경로의 key를 보고 검사 (settingWriteSchemas)
 });
 
 /** 저장 1번에 반영할 변경. 모든 수정 API가 이 형식으로 바꿔 같은 저장 함수를 쓴다 */

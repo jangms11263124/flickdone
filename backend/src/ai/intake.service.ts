@@ -8,6 +8,7 @@ import {
 } from './intake.types';
 import { toProposal } from './intake-diagnostics';
 import { validateExtraction } from './intake-validation';
+import { attachSpecPages } from './spec-document';
 
 @Injectable()
 export class AiIntakeService {
@@ -37,7 +38,11 @@ export class AiIntakeService {
           error: null,
         });
         return {
-          ...toProposal(raw, input),
+          ...attachSpecPages(
+            toProposal(raw, input),
+            [input.text, ...input.history.map((h) => h.answer)].join('\n'),
+            input.specPages,
+          ),
           rawOutput,
           attempts,
           manualInputRequired: false,

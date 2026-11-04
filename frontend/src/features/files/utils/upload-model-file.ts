@@ -19,21 +19,41 @@ export type UploadStage = 'sending' | 'finishing' | 'retrying';
 export type UploadEvents = {
   onStage?: (stage: UploadStage) => void;
   onProgress?: (ratio: number) => void;
-  /** 다시 부르기 전 기다리기. 화면의 "지금 다시"로 일찍 끝낼 수 있게 밖에서 넘긴다 */
-  waitBeforeRetry: (signal?: AbortSignal) => Promise<void>;
   signal?: AbortSignal;
 };
 
+/** 저장 마무리를 다시 부르기 전에 기다린다. 업로드를 멈추면(signal) 기다리지 않고 AbortError로 끝난다 */
+export function waitBeforeRetry(signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new DOMException('업로드를 멈췄어요.', 'AbortError'));
+      return;
+    }
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new DOMException('업로드를 멈췄어요.', 'AbortError'));
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, COMPLETE_RETRY_DELAY_MS);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+/** 서버 · 저장소 호출과 기다리기. 시험에서 바꿔 끼운다 */
 export type UploadDeps = {
   requestUploadUrl: typeof requestUploadUrl;
   putToStorage: typeof putToStorage;
   completeUpload: typeof completeUpload;
+  waitBeforeRetry: typeof waitBeforeRetry;
 };
 
 const defaultDeps: UploadDeps = {
   requestUploadUrl,
   putToStorage,
   completeUpload,
+  waitBeforeRetry,
 };
 
 /** 서버가 롤백해 파일이 UPLOADING으로 남는 실패. 같은 complete를 다시 부르면 된다 (docs/api.md 3장) */
@@ -86,7 +106,7 @@ export async function uploadModelFile(
         throw error;
       }
       events.onStage?.('retrying');
-      await events.waitBeforeRetry(signal);
+      await deps.waitBeforeRetry(signal);
       events.onStage?.('finishing');
     }
   }

@@ -9,6 +9,7 @@ export {
   createIdempotencyKey,
   type ApiRequestOptions,
 } from './client';
+export { openEventStream, type EventStreamHandlers } from './event-stream';
 export {
   getAccessToken,
   onSessionExpired,

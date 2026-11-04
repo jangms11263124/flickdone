@@ -71,6 +71,7 @@ export const envSchema = z
     // 분석 요청 발행 (docs/api.md 12.1). KakaoCloud Pub/Sub v2. 토픽 ID가 없으면 발행기를 켜지 않는다(로컬은 워커 --mode local).
     // 주소·키 이름은 Python 워커와 같고, 키는 그 토픽의 발행 권한이 있어야 한다
     PUBSUB_TOPIC_ID: z.string().min(1).optional(),
+    PUBSUB_MODEL_JOB_TOPIC_ID: z.string().min(1).optional(),
     PUBSUB_ENDPOINT: z
       .url({ protocol: /^https?$/ })
       // 키가 평문으로 오가지 않게: http는 같은 PC의 에뮬레이터만. /v2/...는 코드가 붙인다
@@ -103,6 +104,13 @@ export const envSchema = z
       .min(100)
       .max(60000)
       .default(25000),
+    // 사양서 전사 한 번의 제한 시간(ms). 쪽 이미지가 여럿이라 해석보다 길다 (F1-04)
+    AI_SPEC_TIMEOUT_MS: z.coerce
+      .number()
+      .int()
+      .min(1000)
+      .max(300000)
+      .default(120000),
   })
   .refine(
     (env) => env.REVIEW_BUSINESS_START_HOUR < env.REVIEW_BUSINESS_END_HOUR,
@@ -126,6 +134,24 @@ export const envSchema = z
     {
       message: `PUBSUB_TOPIC_ID를 넣으면 ${PUBSUB_REQUIRED.join('·')}도 넣어야 합니다`,
       path: ['PUBSUB_TOPIC_ID'],
+    },
+  )
+  .refine(
+    (env) =>
+      env.PUBSUB_MODEL_JOB_TOPIC_ID === undefined ||
+      PUBSUB_REQUIRED.every((key) => env[key] !== undefined),
+    {
+      message: 'CPU 단계 토픽은 Pub/Sub 공통 연결 설정이 필요합니다',
+      path: ['PUBSUB_MODEL_JOB_TOPIC_ID'],
+    },
+  )
+  .refine(
+    (env) =>
+      env.PUBSUB_MODEL_JOB_TOPIC_ID === undefined ||
+      env.PUBSUB_MODEL_JOB_TOPIC_ID !== env.PUBSUB_TOPIC_ID,
+    {
+      message: '형상 분석과 CPU 단계는 서로 다른 토픽을 사용해야 합니다',
+      path: ['PUBSUB_MODEL_JOB_TOPIC_ID'],
     },
   )
   .refine(

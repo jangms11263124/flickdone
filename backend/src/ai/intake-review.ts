@@ -3,6 +3,8 @@ import type { Proposal } from './intake.types';
 export function shouldReviewIntake(input: {
   alreadyNeedsReview: boolean;
   specUnreviewed: boolean;
+  // 사양서 치수와 올린 파일 크기가 다름(F1-04). 회차와 상관없이 검토
+  specDimensionMismatch?: boolean;
   round: number;
   maxRounds: number;
   proposal: Proposal;
@@ -20,6 +22,7 @@ export function shouldReviewIntake(input: {
   return (
     input.alreadyNeedsReview ||
     input.specUnreviewed ||
+    input.specDimensionMismatch === true ||
     proposal.flaggedKeywords.length > 0 ||
     (input.round >= input.maxRounds && unresolved)
   );

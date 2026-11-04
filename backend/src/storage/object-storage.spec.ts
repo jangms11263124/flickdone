@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { Readable } from 'node:stream';
 import { Logger, type ArgumentsHost } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ApiExceptionFilter } from '../common/api-exception.filter';
@@ -7,6 +8,7 @@ import type { Env } from '../config/env';
 import {
   attachmentDisposition,
   newObjectKey,
+  readBoundedObject,
   S3ObjectStorage,
   StorageUnavailableError,
 } from './object-storage';
@@ -52,6 +54,43 @@ const s3Error = (code: string) =>
   `<?xml version="1.0" encoding="UTF-8"?><Error><Code>${code}</Code><Message>x</Message></Error>`;
 
 describe('ObjectStorage 도우미', () => {
+  it('크기 초과가 알려진 본문은 읽지 않고 닫는다', async () => {
+    const read = jest.fn();
+    const body = new Readable({ read });
+    await expect(readBoundedObject(body, 20, 60)).rejects.toThrow(
+      'OBJECT_TOO_LARGE',
+    );
+    expect(read).not.toHaveBeenCalled();
+    expect(body.destroyed).toBe(true);
+  });
+
+  it.each([undefined, 1])(
+    '크기 정보가 %s여도 스트리밍 상한에서 중단한다',
+    async (length) => {
+      let chunks = 0;
+      const body = Readable.from(
+        (function* () {
+          for (let i = 0; i < 100; i++) {
+            chunks++;
+            yield Buffer.alloc(10);
+          }
+        })(),
+        { highWaterMark: 1 },
+      );
+      await expect(readBoundedObject(body, 20, length)).rejects.toThrow(
+        'OBJECT_TOO_LARGE',
+      );
+      expect(chunks).toBeLessThan(100);
+      expect(body.destroyed).toBe(true);
+    },
+  );
+
+  it('상한과 같은 본문은 원문 그대로 반환한다', async () => {
+    const body = Readable.from([Buffer.from('ab'), Buffer.from('cd')]);
+    await expect(readBoundedObject(body, 4, 4)).resolves.toEqual(
+      Buffer.from('abcd'),
+    );
+  });
   it('키는 접두어/32자리 임의 값.확장자이고 매번 다르다', () => {
     const a = newObjectKey('uploads', 'STL');
     expect(a).toMatch(/^uploads\/[0-9a-f]{32}\.stl$/);
@@ -182,6 +221,16 @@ describe('S3ObjectStorage 저장소 응답 처리', () => {
   afterEach(async () => {
     await Promise.all(
       servers.splice(0).map((s) => new Promise((resolve) => s.close(resolve))),
+    );
+  });
+
+  it('GET 스트림은 상한 이하만 읽고 큰 파일은 거절한다', async () => {
+    const { storage } = await serve(200, 'abcdef');
+    await expect(storage.read('spec/a.pdf', 6)).resolves.toEqual(
+      Buffer.from('abcdef'),
+    );
+    await expect(storage.read('spec/a.pdf', 5)).rejects.toThrow(
+      'OBJECT_TOO_LARGE',
     );
   });
 

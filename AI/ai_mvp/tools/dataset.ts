@@ -38,24 +38,26 @@ export function readCsv(text: string): string[][] {
   }
   return rows;
 }
-export function loadDataset() {
+/** 117: 새 미공개(holdout) 사례는 별도 폴더에 둔다. 기본 개발 사례 4개 파일의 보관 해시는 바꾸지 않는다 */
+export const datasetDir = (): string =>
+  process.env.AI_MVP_DATASET_DIR
+    ? resolve(process.env.AI_MVP_DATASET_DIR)
+    : DATASET;
+export function loadDataset(dir: string = datasetDir()) {
   const inputs = new Map(
-    readJsonl<InputRow>(resolve(DATASET, 'inputs.jsonl')).map((r) => [
+    readJsonl<InputRow>(resolve(dir, 'inputs.jsonl')).map((r) => [
       r.case_id,
       r.input,
     ]),
   );
   const gold = new Map(
-    readJsonl<GoldRow>(resolve(DATASET, 'gold.jsonl')).map((r) => [
+    readJsonl<GoldRow>(resolve(dir, 'gold.jsonl')).map((r) => [
       r.case_id,
       r.gold,
     ]),
   );
   const meta = new Map(
-    readJsonl<MetaRow>(resolve(DATASET, 'meta.jsonl')).map((r) => [
-      r.case_id,
-      r,
-    ]),
+    readJsonl<MetaRow>(resolve(dir, 'meta.jsonl')).map((r) => [r.case_id, r]),
   );
   if (
     !inputs.size ||
@@ -65,10 +67,7 @@ export function loadDataset() {
   )
     throw new Error('Dataset case IDs do not agree');
   const [header, ...csv] = readCsv(
-    readFileSync(resolve(DATASET, 'reviews.csv'), 'utf8').replace(
-      /^\uFEFF/,
-      '',
-    ),
+    readFileSync(resolve(dir, 'reviews.csv'), 'utf8').replace(/^\uFEFF/, ''),
   );
   const reviews = csv
     .map((cells) =>

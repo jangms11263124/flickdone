@@ -1,6 +1,7 @@
 import { samplePolicyFile } from '../../test/support/policy-file.sample';
 import { ApiError } from '../common/api-error';
 import { toSnapshot } from '../db/seed/import-policy';
+import { policyFileSchema } from '../db/seed/policy-file';
 import {
   applyChanges,
   selectableLayerHeights,
@@ -10,6 +11,7 @@ import {
   policyPatchSchema,
   policySnapshotSchema,
   settingSchemas,
+  settingWriteSchemas,
   type Material,
   type PolicyChanges,
 } from './policy.schema';
@@ -158,6 +160,23 @@ describe('정책 수정 적용·저장 시 검증 (docs/erd.md 8.2)', () => {
       'machineProfiles.SLA_F4.defaultLayerHeightMm',
     );
   });
+
+  it('옛 스냅샷의 되물음 0회도 읽히고, 다른 항목 저장을 막지 않는다 (Jira 241)', () => {
+    const old = policySnapshotSchema.parse({
+      ...base,
+      settings: {
+        ...base.settings,
+        REVIEW: { ...base.settings.REVIEW, ai_clarification_max_rounds: 0 },
+      },
+    });
+    expect(() =>
+      validatePolicy(
+        applyChanges(old, {
+          update: { materials: [{ code: 'STD_GREY', pricePerCm3Krw: 400 }] },
+        }),
+      ),
+    ).not.toThrow();
+  });
 });
 
 describe('고를 수 있는 레이어 두께 (docs/erd.md 8.5)', () => {
@@ -196,6 +215,44 @@ describe('요청 형식 검증 (zod)', () => {
       '0.10': 4,
       '0.05': 3.5,
     });
+  });
+
+  it('되물음 최대 횟수는 저장 요청·시드 파일에서 AI 해석이 읽는 1~10만 받는다 (Jira 241)', () => {
+    const review = (rounds: number, extra = {}) => ({
+      ...base.settings.REVIEW,
+      ai_clarification_max_rounds: rounds,
+      ...extra,
+    });
+    const seed = (rounds: number) =>
+      policyFileSchema.safeParse({
+        ...samplePolicyFile,
+        review_rules: {
+          ...samplePolicyFile.review_rules,
+          ai_clarification_max_rounds: rounds,
+        },
+      }).success;
+    for (const rounds of [0, 11]) {
+      expect(settingWriteSchemas.REVIEW.safeParse(review(rounds)).success).toBe(
+        false,
+      );
+      expect(
+        policyPatchSchema.safeParse({
+          baseVersion: 'v',
+          settings: { REVIEW: review(rounds) },
+        }).success,
+      ).toBe(false);
+      expect(seed(rounds)).toBe(false);
+    }
+    for (const rounds of [1, 10]) {
+      expect(settingWriteSchemas.REVIEW.safeParse(review(rounds)).success).toBe(
+        true,
+      );
+      expect(seed(rounds)).toBe(true);
+    }
+    // 좁힌 형식도 모르는 필드는 그대로 거부
+    expect(
+      settingWriteSchemas.REVIEW.safeParse(review(2, { nope: 1 })).success,
+    ).toBe(false);
   });
 
   it('설정 값은 키별 형식으로 검사한다 (RAG clamp_min ≤ clamp_max)', () => {

@@ -6,11 +6,18 @@ import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import {
-  NativeSelect,
-  NativeSelectOption,
-} from '@/components/ui/native-select';
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 import { ORDER_SEARCH_MAX_LENGTH } from '../utils/history-url';
+
+// 상태 칸의 '전체'. 선택 상자 항목은 빈 값을 쓸 수 없어 따로 두고, 조회할 때는 조건 없음('')으로 바꾼다.
+// 상태 값(대문자 영문)과 겹치지 않게 소문자로 둔다
+const ALL_STATUS = 'all';
 
 /** 폼에서 고른 값. 빈 칸은 '' (조건 없음) */
 export type HistoryFilterValues = {
@@ -74,19 +81,24 @@ export function HistoryFilterForm({
     setUrlStatus(values.status);
     setStatus(values.status ?? '');
   }
+  const formRef = useRef<HTMLFormElement>(null);
   const toRef = useRef<HTMLInputElement>(null);
+  // 목록에서 고른 상태로 조회하다 기간이 거꾸로였는지. 열린 목록은 포커스를 안에 가두고 닫히며 상태 칸으로 돌려보내,
+  // 기간 종료로 옮기는 것은 목록이 닫힐 때 한다
+  const periodFocusOnCloseRef = useRef(false);
   const periodErrorId = useId();
   const panelId = useId();
 
-  // 폼의 지금 값으로 조회한다. 기간이 거꾸로면 막고 기간 종료로 포커스를 옮긴다. 반영했으면 true
-  const search = (form: HTMLFormElement) => {
+  // 고른 상태와 폼의 기간 · 검색 칸 값으로 조회한다. 기간이 거꾸로면 막고 기간 종료로 포커스를 옮긴다. 반영했으면 true.
+  // 상태는 폼에서 읽지 않고 넘겨받는다. 선택 상자가 폼에 남기는 숨은 값은 고른 뒤에 늦게 바뀐다
+  const search = (form: HTMLFormElement, nextStatus: string) => {
     const data = new FormData(form);
-    const text = (name: keyof HistoryFilterValues) => {
+    const text = (name: Exclude<keyof HistoryFilterValues, 'status'>) => {
       const value = data.get(name);
       return typeof value === 'string' ? value.trim() : '';
     };
     const next = {
-      status: text('status'),
+      status: nextStatus,
       from: text('from'),
       to: text('to'),
       q: text('q'),
@@ -104,7 +116,7 @@ export function HistoryFilterForm({
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (search(event.currentTarget)) setOpen(false);
+    if (search(event.currentTarget, status)) setOpen(false);
   };
 
   const statusField = (
@@ -112,29 +124,47 @@ export function HistoryFilterForm({
       label="상태"
       className={withPeriodAndSearch ? 'col-span-2 md:col-span-1' : undefined}
     >
-      <NativeSelect
-        name="status"
-        value={status}
+      <Select
+        value={status || ALL_STATUS}
         // 고르면 바로 반영한다. 기간 · 검색 칸에 쓴 값도 함께 담는다
-        onChange={(event) => {
-          const { form } = event.currentTarget;
-          setStatus(event.currentTarget.value);
-          if (form) search(form);
+        onValueChange={(value) => {
+          const nextStatus = value === ALL_STATUS ? '' : value;
+          setStatus(nextStatus);
+          if (formRef.current && !search(formRef.current, nextStatus)) {
+            periodFocusOnCloseRef.current = true;
+          }
+        }}
+        // 닫힌 칸에서 글자로 고르다 막힌 것은 그 자리에서 옮겼으니, 다음에 열 때 지운다
+        onOpenChange={(opened) => {
+          if (opened) periodFocusOnCloseRef.current = false;
         }}
       >
-        <NativeSelectOption value="">전체</NativeSelectOption>
-        {statusOptions.map((option) => (
-          <NativeSelectOption key={option.value} value={option.value}>
-            {option.label}
-          </NativeSelectOption>
-        ))}
-      </NativeSelect>
+        <SelectTrigger>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent
+          onCloseAutoFocus={(event) => {
+            if (!periodFocusOnCloseRef.current) return;
+            periodFocusOnCloseRef.current = false;
+            event.preventDefault();
+            toRef.current?.focus();
+          }}
+        >
+          <SelectItem value={ALL_STATUS}>전체</SelectItem>
+          {statusOptions.map((option) => (
+            <SelectItem key={option.value} value={option.value}>
+              {option.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
     </Field>
   );
 
   if (!withPeriodAndSearch) {
     return (
       <form
+        ref={formRef}
         role="search"
         aria-label={label}
         noValidate
@@ -148,6 +178,7 @@ export function HistoryFilterForm({
 
   return (
     <form
+      ref={formRef}
       role="search"
       aria-label={label}
       noValidate
