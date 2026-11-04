@@ -1,7 +1,9 @@
 """Plan validation, contract 5.4. The same rules run before a job is created and again in the
 CPU stage, which never trusts a stored plan blindly."""
 
-from .precise_ops import FACES
+import math
+
+from .faces import FACES
 
 MAX_OPERATIONS = 5
 OPS = ("RESIZE", "HOLE", "KEYRING_LOOP")
@@ -22,7 +24,12 @@ PROMPT_WORDS = (4, 80)
 
 
 def _number(value):
-    return isinstance(value, (int, float)) and not isinstance(value, bool)
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
 
 
 def _check_generative(generative):
@@ -56,7 +63,9 @@ def _check_operation(base, op):
             errors.append((f"{base}.axis", "X·Y·Z·LONGEST 중 하나여야 합니다."))
         if not isinstance(op.get("keepProportions", True), bool):
             errors.append((f"{base}.keepProportions", "true·false여야 합니다."))
-    elif op.get("face", "TOP") not in FACES:
+    elif (
+        not isinstance(op.get("face", "TOP"), str) or op.get("face", "TOP") not in FACES
+    ):
         errors.append(
             (f"{base}.face", "TOP·BOTTOM·FRONT·BACK·LEFT·RIGHT 중 하나여야 합니다.")
         )
@@ -79,7 +88,7 @@ def _check_operation(base, op):
         if name not in FIELDS[kind]:
             continue
         value = op.get(name)
-        if value is None:
+        if name not in op:
             if name in REQUIRED[kind]:
                 errors.append((f"{base}.{name}", "값이 필요합니다."))
         elif not _number(value) or not low <= value <= high:
