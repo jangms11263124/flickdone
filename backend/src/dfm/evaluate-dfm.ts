@@ -14,6 +14,7 @@ import {
   checkResult,
   checkMinWall,
   checkMinFeature,
+  checkUnmeasuredFeature,
   checkVerifiedFeatureAbsence,
   checkOverhang,
   checkCavity,
@@ -36,7 +37,11 @@ export type DfmInput = z.input<typeof inputSchema>;
 type Analysis = z.infer<typeof dfmMeasurementsSchema>;
 type Selection = ReturnType<typeof chooseBuildOrientation>;
 /** 측정 상태에서 읽은 판정 조건 */
-type StatusFacts = { featureAbsenceVerified: boolean; wallComplete: boolean };
+type StatusFacts = {
+  featureAbsenceVerified: boolean;
+  featureNotRun: boolean;
+  wallComplete: boolean;
+};
 const VERDICT_RANK: Record<DfmVerdict, number> = { PASS: 0, WARN: 1, FAIL: 2 };
 
 function meshCheck(a: Analysis, missing: Set<string>) {
@@ -152,6 +157,10 @@ function scalarChecks(
   if (facts.featureAbsenceVerified)
     checks.push(
       checkVerifiedFeatureAbsence(new Decimal(limits.min_feature_warn_mm)),
+    );
+  else if (facts.featureNotRun)
+    checks.push(
+      checkUnmeasuredFeature(new Decimal(limits.min_feature_warn_mm)),
     );
   else if (a.minFeatureMm === null) missing.add('minFeatureMm');
   else
@@ -350,6 +359,7 @@ export function evaluateDfm(
   const { checks, selection } = analysis
     ? inspectAnalysis(analysis, source, policy, material, machine, missing, {
         featureAbsenceVerified: feature?.absenceVerified ?? false,
+        featureNotRun: feature?.notRun ?? false,
         wallComplete: wall?.complete ?? true,
       })
     : { checks: [], selection: null };

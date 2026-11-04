@@ -22,6 +22,7 @@ export type FeatureMeasurementIssue = {
 type Assessment = {
   value: FeatureValue;
   absenceVerified: boolean;
+  notRun?: true;
   issue: FeatureMeasurementIssue | null;
 };
 
@@ -58,8 +59,9 @@ export function assessMinFeature(
   if (value !== null) return incomplete('STATE_VALUE_CONFLICT');
   if (status.state === 'FAILED')
     return incomplete('MEASUREMENT_FAILED', status.reasonCode);
+  // 미완료가 아니라 측정값 없는 WARN으로 판정한다 (S15P31D110-243)
   if (status.state === 'NOT_RUN')
-    return incomplete('MEASUREMENT_NOT_RUN', status.reasonCode);
+    return { value: null, absenceVerified: false, notRun: true, issue: null };
 
   const evidence = status.evidence;
   if (
