@@ -29,13 +29,22 @@ export async function apiRequest<T>(
   path: string,
   options: ApiRequestOptions = {},
 ): Promise<T> {
-  const auth = options.auth ?? true;
-  const sentToken = auth ? getAccessToken() : null;
+  if (options.auth === false) return sendOnce<T>(path, options, null);
+  return withTokenRenewal((token) => sendOnce<T>(path, options, token));
+}
+
+/**
+ * 로그인 토큰을 붙여 보내고, 401이 토큰 만료면 갱신한 뒤 한 번만 다시 보낸다.
+ * apiRequest와 SSE 연결(openEventStream)이 같은 규칙을 쓴다
+ */
+export async function withTokenRenewal<T>(
+  attempt: (token: string | null) => Promise<T>,
+): Promise<T> {
+  const sentToken = getAccessToken();
   try {
-    return await sendOnce<T>(path, options, sentToken);
+    return await attempt(sentToken);
   } catch (error) {
     const renewable =
-      auth &&
       isApiError(error) &&
       error.status === 401 &&
       RENEWABLE_CODES.has(error.code);
@@ -45,7 +54,7 @@ export async function apiRequest<T>(
     const token =
       current && current !== sentToken ? current : await refreshAccessToken();
     if (!token) throw error;
-    return sendOnce<T>(path, options, token);
+    return attempt(token);
   }
 }
 

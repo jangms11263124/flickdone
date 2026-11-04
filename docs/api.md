@@ -602,7 +602,11 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 
 `DRAFT`일 때만(아니면 `409 QUOTE_NOT_EDITABLE`). `specFileId`는 `POST /quotes`와 같은 검증. 바꾸거나 뺀 이전 사양서는 삭제 처리한다.
 
-**구현 현황**: 지금은 `customerNote`·`requestedDueDate`만 받는다(`null`이면 비움). `specFileId`를 보내면 `400 VALIDATION_FAILED`. 사양서 교체는 F1-04에서 연결한다. 응답은 접수용 형식(`POST /quotes`와 같음).
+- `customerNote`·`requestedDueDate`: `null`이면 비운다
+- `specFileId` (S15P31D110-119, F1-04): 다른 사양서 ID면 교체, `null`이면 뺀다. 같은 ID면 그대로. 바꾸거나 뺀 이전 사양서는 같은 트랜잭션에서 `deleted_at`을 기록해 다시 붙일 수 없다(`410 FILE_DELETED`). 다른 견적에 붙은 사양서는 `400 VALIDATION_FAILED`(같은 주인이어도), 3D 파일이면 `400`, 남의 파일이면 `404`
+- 응답은 접수용 형식(`POST /quotes`와 같음)
+
+**에러**: `400 VALIDATION_FAILED` · `404 NOT_FOUND` · `409 QUOTE_NOT_EDITABLE` · `409 FILE_NOT_READY` · `410 FILE_DELETED` · `422 FILE_INVALID`
 
 ### `DELETE /quotes/{quoteNo}` — 견적 버리기
 
@@ -654,6 +658,15 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 - 품목별 제안: 수량·재질·후공정·레이어 두께. 품목 번호로 가리킨다 (서버가 견적의 품목 목록을 AI에 넘김)
 - 공통 제안: 납기. 상대 날짜는 오늘(KST) 기준으로 바꾼다
 - AI에 넘기는 것: 요청 글·사양서, 품목별 파일 이름·바운딩박스·현재 옵션, 이전 회차의 질문·답변, 재질별 레이어 두께 목록, 오늘 날짜 (12.2)
+
+**사양서 읽기** (S15P31D110-119, F1-04)
+
+- 사양서(`specFileId`)가 붙어 있으면 해석 전에 쪽 이미지를 내부 VLM(Qwen)으로 전사해 쪽별 글을 해석에 함께 넘긴다. PDF는 서버에서 쪽마다 PNG로 바꾸고(최대 8쪽, 20MiB), PNG·JPG는 그대로 1쪽이다. 이미지·서명 URL은 내부 AI 서버에만 보낸다(ERD 1.7)
+- 전사는 연락처 등을 가린 글로 `ai_call_logs`(`SPEC_READ`, `input_file_id`)에 저장하고 같은 사양서의 다음 회차에서 다시 쓴다. 실패한 읽기는 기록만 하고 다음 회차에 다시 읽는다
+- 쪽 구분이 맞지 않으면 한 번 다시 전사한다. 그래도 안 되거나, 8쪽·20MiB를 넘거나, 읽을 수 없는 PDF·모델 꺼짐이면 사양서 없이 글만 해석하고 `specUnreviewed: true`로 검토한다
+- 첫 해석은 전사 시간만큼 느려진다(전사 제한 `AI_SPEC_TIMEOUT_MS`, 기본 120초). 화면은 진행 표시를 유지한다
+- 근거가 고객 글·답변에 없고 사양서에만 있으면 `evidence`에 쪽 번호 `page`를 붙인다
+- **문서 치수**: 한 쪽에 `X 50mm Y 30mm Z 20mm`처럼 축마다 mm 값이 하나씩 가까이 있으면 문서 치수로 본다. 품목이 하나면 그 품목, 여럿이면 그 쪽에 파일 이름이 적힌 품목의 바운딩박스와 축 순서와 상관없이 비교한다(축마다 max(0.5mm, 2%) 허용). 다르면 `conflicts`에 `{ itemNo, field: "dimensions", message, options: [], choices: [] }`를 넣고 회차와 상관없이 검토 표시한다. 인치 숫자를 mm로 적은 것처럼 25.4배로 맞으면 그 내용을 메시지로 알린다. 문서 치수는 문서의 주장일 뿐이며 측정값·견적을 바꾸지 않는다. 분석 전이라 바운딩박스가 없으면 비교하지 않는다
 - 레이어 두께는 "고정밀" 요청이고 그 재질이 0.05를 지원할 때만 0.05를 제안한다
 
 **회차와 검토 표시**: 2회 후에도 미확정이면 `needs_review` 표시. 스키마 검증·AI 호출이 재시도까지 실패한 회차가 2회여도 `needs_review` 표시(실패한 회차도 회차로 센다). 실패한 회차는 `200` + `manualInputRequired: true` (고객이 직접 입력).
@@ -680,11 +693,11 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 | `needsReview` | 검토 표시. `needs_review`도 같은 값으로 함께 준다 |
 | `round` | 이번 회차 번호. 한도에 걸려 AI를 부르지 않았으면 마지막 회차 번호 |
 | `baseVersion` | 응답이 기준으로 한 견적 판 (`POST /quotes`의 `baseVersion`) |
-| `stale` | AI 호출 중 견적·품목이 바뀌어 요청 때 판과 달라짐 → 제안은 비우고 `manualInputRequired: true`. AI를 부른 응답에만 들어간다 |
+| `stale` | AI 호출 중 견적·품목이 바뀌어 요청 때 판과 달라졌거나, 이 회차가 20분을 넘겨 다음 해석이 포기로 닫았음 → 제안은 비우고 `manualInputRequired: true`(포기된 회차는 기록을 덮지 않는다). AI를 부른 응답에만 들어간다 |
 | `roundLimitReached` | 회차 한도(`REVIEW` 설정 `ai_clarification_max_rounds`)에 걸려 AI를 부르지 않음 → 빈 제안 + `manualInputRequired: true`. 이 경우에만 들어간다 |
-| `specUnreviewed` | 사양서(`specFileId`)가 붙어 있음. 지금은 해석이 `text`만 보고 사양서 파일은 읽지 않으므로(F1-04에서 연결) 사양서가 있으면 항상 `true`이고 검토 표시로 이어진다 |
+| `specUnreviewed` | 사양서(`specFileId`)가 붙어 있는데 이번 회차에 읽지 못함(위 "사양서 읽기"). `true`이면 검토 표시로 이어진다. 사양서가 없거나 읽었으면 `false` |
 
-**에러**: `409 QUOTE_NOT_EDITABLE` · `409 INTERPRET_IN_PROGRESS` (같은 견적의 해석이 진행 중, 5분 안에 시작한 회차) · `429 RATE_LIMITED` (`details.reason: RATE_LIMIT`) · `503 AI_POLICY_NOT_CONFIGURED` (AI 해석 설정 없음)
+**에러**: `409 QUOTE_NOT_EDITABLE` · `409 INTERPRET_IN_PROGRESS` (같은 견적의 해석이 진행 중, 20분 안에 시작한 회차) · `429 RATE_LIMITED` (`details.reason: RATE_LIMIT`) · `503 AI_POLICY_NOT_CONFIGURED` (AI 해석 설정 없음)
 
 **새로고침 때 되살리기 — 접수용 형식의 `interpretation`** (S15P31D110-161)
 
@@ -698,7 +711,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 | `manualInputRequired` | 그 회차가 실패·`stale`이었거나 결과 없이 끝났으면(포기 등) `true` |
 | `stale` | 그 회차의 해석 중에 견적이 바뀌어 제안을 비웠음. 해석 뒤 견적이 바뀐 것은 반영하지 않는다(아래 `baseVersion`으로 비교) |
 | `baseVersion` | 그 회차가 기준으로 한 견적 판(해석 응답의 `baseVersion`과 같음). 지금 견적의 `baseVersion`과 다르면 해석 뒤 견적이 바뀐 것이다(옵션·품목 수정, 형상 분석 결과 반영). 고객이 직접 수정했거나 질문이 해결됐다는 뜻은 아니다. 분석 완료·재분석만으로도 달라질 수 있으므로 FE는 질문 표시 정책을 별도로 정한다. 진행 중·포기한 회차와 이 필드가 생기기 전 기록은 `null`(모름). 해석 끝의 `needsReview` 갱신은 판을 바꾸지 않는다 |
-| `inProgress` | 5분 안에 시작한 그 회차가 아직 진행 중. 이때 `questions`는 비고 `manualInputRequired`는 `false`, `interpret`는 `409 INTERPRET_IN_PROGRESS` |
+| `inProgress` | 20분 안에 시작한 그 회차가 아직 진행 중. 이때 `questions`는 비고 `manualInputRequired`는 `false`, `interpret`는 `409 INTERPRET_IN_PROGRESS` |
 | `roundLimitReached` | `round >= maxRounds` → 다음 `interpret`는 AI를 부르지 않는다 |
 
 ### `POST /quotes/{quoteNo}/estimate` — 가격 미리보기
@@ -1310,7 +1323,7 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 | `409 UPLOAD_NOT_FOUND` | `complete` 때 임시 객체 없음 (PUT이 안 끝남) | 서명 URL이 유효하면 같은 URL로 다시 PUT, 지났으면 새로 업로드 |
 | `409 ANALYSIS_IN_PROGRESS` | 분석 진행 중에 재분석 요청 | |
 | `409 ANALYSIS_NOT_RETRYABLE` | 재분석 대상이 아닌 상태. 고객: 이미 결과가 있거나 파싱 실패 / 운영자: 업로드가 끝나지 않아 원본 키 없음 | |
-| `409 INTERPRET_IN_PROGRESS` | 같은 견적의 AI 해석이 진행 중(5분 안에 시작한 미완료 회차)인데 다시 해석 요청 | 잠시 후 다시 |
+| `409 INTERPRET_IN_PROGRESS` | 같은 견적의 AI 해석이 진행 중(20분 안에 시작한 미완료 회차)인데 다시 해석 요청 | 잠시 후 다시 |
 | `409 INVALID_STATUS_TRANSITION` | 상태 전이 규칙 위반. 외부 시스템의 뒤로 가는 전이·중간 단계 건너뛰기, 끝난 상태에서 다른 상태로, 취소·반려 주문의 결제 확인, `REVIEWING`이 아닌 주문의 반려 포함 | |
 | `409 ORDER_NOT_IN_PRODUCTION` | 제작 단계가 아닌 주문(취소·반려·출고 등)의 출력용 파일 요청 | `orderStatus` |
 | `409 MODEL_JOB_IN_PROGRESS` | 진행 중인 자연어 3D 작업이 있는데 새로 접수 (고객당 1건) | 끝나거나 취소한 뒤 다시 |
@@ -1701,7 +1714,9 @@ evaluateReviewRules(policy, quote, context): ReviewReason[]
   "result": null,
   "failure": null,
   "resultFileId": null,
+  "queueAhead": 2,
   "createdAt": "2026-11-02T00:00:00.000Z",
+  "startedAt": null,
   "updatedAt": "2026-11-02T00:00:00.000Z",
   "finishedAt": null
 }
@@ -1714,7 +1729,12 @@ evaluateReviewRules(policy, quote, context): ReviewReason[]
 - 본인 작업만. 없는 작업과 남의 작업은 같은 `404 NOT_FOUND`.
 - `status`: `WAITING_GPU` → `GPU_RUNNING` → `WAITING_CPU` → `CPU_RUNNING` → `SUCCEEDED` / `FAILED` / `CANCELED`. `stage`는 화면 진행 문구용(계약 4.2).
 - `result`(성공): 파일 목록(`name`·`role`·`contentType`·`sizeBytes`), `mesh`, `dfmPreview`(규칙별 `verdict`·`autoFixed`, 측정 못 한 규칙은 `unmeasured`), `warnings`. **저장소 키·내부 경로·정리 보고서는 내보내지 않는다.** 파일 내려받기·미리보기 URL과 견적용 등록은 175에서 붙인다.
-- `failure`(실패): `code`·`message`(화면에 그대로)·`retryable`. 코드는 계약 7.2.
+- `failure`(실패): `code`·`message`·`retryable`·`details`. 코드는 계약 7.2. `details`는 아는 키만 담고 없으면 `{}`다.
+  - `reason: QUEUE`: `TIMEOUT` 중 GPU를 한 번도 쓰지 못하고 마감이 지난 경우(대기열이 밀림). 화면이 코드별 문구를 쓸 때 이 값으로 대기열 문구를 고른다.
+  - `fields`(`PLAN_INVALID`, 어긴 계획 위치 `[{ path, reason }]`, `400 VALIDATION_FAILED`와 같은 모양)·`operationIndex`(`OPERATION_FAILED`, 실패한 연산 순서, 0부터): CPU 단계(212)가 채운다.
+  - 워커가 보낸 원문, `attemptId`, 그 밖의 키는 내보내지 않는다. 모양이 틀린 키는 그 키만 빼고 실패는 그대로 보인다.
+- `queueAhead`: `WAITING_GPU`일 때 내 앞에서 GPU를 쓸 작업 수(실행 중 + 먼저 접수되고 마감 전인 대기 작업). 그 밖의 상태는 `null`. 워커가 올라온 모델과 같은 종류를 먼저 집으므로(14.2 `claim`) 순서는 대략이다. 화면은 건당 약 2~3분으로 예상 시간을 계산한다(계약 9장).
+- `startedAt`: 워커가 처음 점유한 시각(생성·형태 편집은 GPU, 정밀 편집은 CPU). 점유 전이면 `null`. 일시 실패로 대기열에 돌아갔다가 다시 점유해도 바뀌지 않는다. 화면의 경과 시간은 이 값부터, 없으면 `createdAt`부터 잰다.
 
 ### `GET /model-jobs/active` — 진행 중인 내 작업
 
@@ -1751,14 +1771,14 @@ SSAFY GPU 서버는 NAT 뒤라 서버가 먼저 부를 수 없다. GPU 워커가
 | `POST {jobId}/complete` | `{ attemptId, seed, mmPerUnit?(형태 편집 필수), timingSeconds? }` | `200 { jobId, status: WAITING_CPU }`. 파일 키는 받지 않는다: NestJS가 `model-jobs/{jobId}/{attemptId}/baked.glb`·`concept.png`를 직접 정해 HEAD로 확인하고(없으면 `409 GPU_OUTPUT_MISSING`), 같은 트랜잭션에 outbox `MODEL_JOB_CPU_REQUESTED`(`payload.jobPublicId`)를 쌓는다. 같은 `attemptId` 재전송은 처음 결과 그대로 |
 | `POST {jobId}/fail` | `{ attemptId, code: GENERATION_FAILED·SOURCE_UNREADABLE·OUT_OF_MEMORY·CUDA_ERROR, message, transient }` | `200 { jobId, status }`. `transient`이고 시도가 남았으면 `WAITING_GPU`로, 아니면 `FAILED`. `FAILED`로 끝난 `fail`은 같은 `attemptId` 재전송에 처음 결과 그대로지만, 대기열로 되돌린 `fail`은 점유가 풀렸으므로 재전송하면 `409 ATTEMPT_STALE`(`details.status: WAITING_GPU` 등)이다. 워커는 `fail` 재전송의 409를 오류로 보지 않고 작업을 버린다. 고객에게는 `GENERATION_FAILED`(다시 시도 가능) 또는 `SOURCE_UNREADABLE`로 보이고 워커 원문은 내부에만 남는다 |
 
-- `claim`은 가장 오래 기다린 `WAITING_GPU` 작업을 `FOR UPDATE SKIP LOCKED`로 점유한다. `loaded`가 있으면 같은 종류(TRELLIS → 생성, ALCHEMY → 형태 편집)를 먼저 주되, 60초 넘게 기다린 다른 종류가 있으면 그것부터 준다.
+- `claim`은 가장 오래 기다린 `WAITING_GPU` 작업을 `FOR UPDATE SKIP LOCKED`로 점유하고, 처음 점유면 `startedAt`을 기록한다. `loaded`가 있으면 같은 종류(TRELLIS → 생성, ALCHEMY → 형태 편집)를 먼저 주되, 60초 넘게 기다린 다른 종류가 있으면 그것부터 준다.
 - 진행 단계(`stage`): `DOWNLOADING_SOURCE`·`RENDERING_SOURCE`·`GENERATING_IMAGE`·`EDITING_IMAGE`·`REMOVING_BACKGROUND`·`BUILDING_3D`·`EDITING_3D`·`BAKING`·`UPLOADING_RESULT`. 바뀔 때만 고객 SSE에 신호를 보낸다.
 
 **감시기** (15초마다, 인스턴스가 여러 대여도 조건부 한 문장씩)
 
 | 조건 | 처리 |
 |---|---|
-| 접수 후 30분(`jobDeadlineAt`) 넘김 | `FAILED` `TIMEOUT`. GPU를 쓰기 전이면 "대기 중인 작업이 많아…" 문구. 자동으로 다시 접수하지 않는다 |
+| 접수 후 30분(`jobDeadlineAt`) 넘김 | `FAILED` `TIMEOUT`. GPU를 쓰기 전이면 "대기 중인 작업이 많아…" 문구와 `details.reason: QUEUE`. 자동으로 다시 접수하지 않는다 |
 | 점유 기한 + 15초 지남 + 그 단계 3회 실행 | `FAILED` `WORKER_LOST` |
 | 점유 기한 + 15초 지남 + 시도 남음 | GPU → `WAITING_GPU`, CPU → `WAITING_CPU` + outbox를 다시 `PENDING`(한 문장, 발행기가 다시 보낸다) |
 

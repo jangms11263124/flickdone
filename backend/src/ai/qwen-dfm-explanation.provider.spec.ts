@@ -66,6 +66,62 @@ describe('113 Qwen transport (fetch replacement, no live calls)', () => {
     expect(options.body).not.toContain('quoteRevisionItemId');
   });
 
+  it('sends only JSON Schema keywords the Qwen server accepts (242)', async () => {
+    const fakeFetch = jest
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(modelResponse());
+    await new QwenDfmExplanationProvider(config).complete(
+      {
+        ...request,
+        checks: [
+          ...request.checks,
+          {
+            ruleCode: 'ENCLOSED_CAVITY',
+            verdict: 'WARN',
+            measured: null,
+            threshold: null,
+            unit: null,
+            defaultExplanation: '기본 문구',
+          },
+        ],
+      },
+      new AbortController().signal,
+    );
+    const options = fakeFetch.mock.calls[0]?.[1];
+    if (typeof options?.body !== 'string') throw new Error('body missing');
+    const body = JSON.parse(options.body) as {
+      response_format: { json_schema: { schema: unknown } };
+    };
+    // 2026-11-03 실제 서버에서 받아들인 키만 허용한다. uniqueItems는 400 Unimplemented keys
+    const accepted = new Set([
+      'type',
+      'properties',
+      'required',
+      'additionalProperties',
+      'const',
+      'enum',
+      'anyOf',
+      'items',
+      'minItems',
+      'maxItems',
+    ]);
+    const used = new Set<string>();
+    const walk = (node: unknown) => {
+      if (Array.isArray(node)) return node.forEach(walk);
+      if (!node || typeof node !== 'object') return;
+      for (const [key, value] of Object.entries(node)) {
+        used.add(key);
+        // properties 아래의 이름은 필드 이름이라 키워드가 아니다
+        if (key === 'properties') Object.values(value as object).forEach(walk);
+        else if (key !== 'const' && key !== 'enum' && key !== 'required')
+          walk(value);
+      }
+    };
+    walk(body.response_format.json_schema.schema);
+    expect([...used].filter((key) => !accepted.has(key))).toEqual([]);
+    expect(used).toContain('anyOf');
+  });
+
   it.each([
     [{ ...config, enabled: false }, 'MODEL_DISABLED'],
     [

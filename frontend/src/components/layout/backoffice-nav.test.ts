@@ -13,10 +13,16 @@ const [reviews, orders] = work.items;
 const [masters, reviewRules] = admin.items;
 
 describe('backofficeNavFor', () => {
-  it('운영자는 업무 메뉴만 본다(정책 화면 메뉴 없음)', () => {
+  it('운영자는 업무·정책 조회 메뉴를 보고 사용자 관리는 보지 못한다', () => {
     const groups = backofficeNavFor('OPERATOR');
-    expect(groups.map((group) => group.label)).toEqual(['업무']);
-    expect(labels(groups)).toEqual(['견적 검토', '주문 관리', '주문 현황']);
+    expect(groups.map((group) => group.label)).toEqual(['업무', '관리']);
+    expect(labels(groups)).toEqual([
+      '견적 검토',
+      '주문 관리',
+      '주문 현황',
+      '재질 · 후공정 · 단가',
+      '검토 조건',
+    ]);
   });
 
   it('관리자는 업무와 관리 메뉴를 모두 본다', () => {
@@ -32,10 +38,9 @@ describe('backofficeNavFor', () => {
     ]);
   });
 
-  it('로그인 상태를 되살리기 전에는 업무 메뉴만 둔다', () => {
-    expect(backofficeNavFor(null).map((group) => group.label)).toEqual([
-      '업무',
-    ]);
+  it('로그인 상태를 되살리기 전·비회원은 메뉴가 없다', () => {
+    expect(backofficeNavFor(null)).toEqual([]);
+    expect(backofficeNavFor(undefined)).toEqual([]);
   });
 
   it('고객이면 메뉴가 없다', () => {

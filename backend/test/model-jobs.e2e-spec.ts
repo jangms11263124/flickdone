@@ -120,6 +120,9 @@ describe('자연어 3D 작업 API — 실제 인증·일회용 PostgreSQL, GPU·
       status: 'WAITING_CPU',
       sourceFileId: file.publicId,
       output: { minWallMm: 0.8 },
+      // GPU 대기열에 서지 않고, CPU가 점유하기 전이다
+      queueAhead: null,
+      startedAt: null,
     });
     const [row] = await context.db
       .select()
@@ -320,6 +323,64 @@ describe('자연어 3D 작업 API — 실제 인증·일회용 PostgreSQL, GPU·
         sizeBytes: 84,
       },
     ]);
+  });
+
+  it('실패 상세는 공개 키만 내보내고, 모양이 틀린 키가 있어도 실패 자체는 보인다', async () => {
+    const customer = await registerAndLogin(context);
+    const created = job((await post(customer, generate).expect(202)).body);
+    const failWith = async (details: unknown) => {
+      await context.db
+        .update(s.modelJobs)
+        .set({
+          status: 'FAILED',
+          finishedAt: new Date(),
+          failure: {
+            code: 'PLAN_INVALID',
+            message: '계획이 허용 범위를 벗어났어요.',
+            retryable: false,
+            attemptId: randomUUID(),
+            detail: 'worker raw text',
+            details,
+          },
+        })
+        .where(eq(s.modelJobs.publicId, created.jobId));
+      return (
+        (await get(customer, created.jobId).expect(200)).body as {
+          failure: unknown;
+        }
+      ).failure;
+    };
+    const fields = [
+      { path: 'plan.operations.0.holeDiameterMm', reason: '2~10' },
+    ];
+    expect(
+      await failWith({
+        fields,
+        operationIndex: 0,
+        dfmPreview: { verdict: 'FAIL' },
+      }),
+    ).toEqual({
+      code: 'PLAN_INVALID',
+      message: '계획이 허용 범위를 벗어났어요.',
+      retryable: false,
+      details: { fields, operationIndex: 0 },
+    });
+    // 경로·사유 쌍(파이썬 튜플)처럼 모양이 틀린 키는 그 키만 버린다
+    expect(
+      await failWith({
+        fields: [['plan.operations.0.holeDiameterMm', '2~10']],
+        reason: 'OTHER',
+        operationIndex: 1,
+      }),
+    ).toEqual(
+      expect.objectContaining({
+        code: 'PLAN_INVALID',
+        details: { operationIndex: 1 },
+      }),
+    );
+    expect(await failWith('not an object')).toEqual(
+      expect.objectContaining({ code: 'PLAN_INVALID', details: {} }),
+    );
   });
 
   it('로그인 없이는 401, 고객이 아닌 계정은 403', async () => {

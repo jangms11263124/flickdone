@@ -344,6 +344,25 @@ describe('buildAsks', () => {
       )?.answer,
     ).toBe('bracket.stl: 고강도(Tough) 재질로 요청 후공정 유지');
   });
+
+  it('누락이 없는데 오는 누락 질문(새로고침 뒤 되살린 결과)은 받은 그대로 묻는다', () => {
+    const restored = interpretResult({
+      questions: ['2번 품목의 재질을 알려 주세요.', '도색 색상을 알려 주세요.'],
+    });
+    expect(
+      buildAsks(restored, draftQuote(), materials, new Map()).map(
+        (a) => a.message,
+      ),
+    ).toEqual(['2번 품목의 재질을 알려 주세요.', '도색 색상을 알려 주세요.']);
+    // 다른 품목 · 칸의 누락만 있으면 겹치지 않으므로 그대로 묻는다
+    const other = interpretResult({
+      missing: [{ itemNo: 2, field: 'quantity' }],
+      questions: ['2번 품목의 재질을 알려 주세요.'],
+    });
+    expect(
+      buildAsks(other, draftQuote(), materials, new Map()).map((a) => a.key),
+    ).toEqual(['missing:2:quantity', 'question:0']);
+  });
 });
 
 describe('interpretNotice', () => {
@@ -370,6 +389,16 @@ describe('interpretNotice', () => {
       title: '이대로 받으면 운영자 확인이 필요해요',
     });
     expect(interpretNotice(interpretResult())).toBeNull();
+  });
+
+  it('새로고침 뒤 되살린 결과에는 보낸 요청 글이 칸에 남아 있지 않아 그 말을 뺀다', () => {
+    const failed = interpretResult({ manualInputRequired: true });
+    expect(interpretNotice(failed)?.body).toBe(
+      '아래 칸을 직접 골라주세요. 써주신 요청 글은 그대로 있어요.',
+    );
+    expect(interpretNotice(failed, { restored: true })?.body).toBe(
+      '아래 칸을 직접 골라주세요.',
+    );
   });
 
   it('아래 바가 운영자 확인 안내를 보이는 중이면 같은 안내를 빼고, 회차 한도 안내는 둔다', () => {

@@ -332,9 +332,25 @@ export type Ask = {
   answer: string | null;
 };
 
-// 서버가 누락(missing)마다 만드는 질문. 파일 이름을 붙인 물음으로 따로 보여 주므로 겹치지 않게 뺀다 (backend intake-diagnostics)
-const MISSING_QUESTION = /^\d+번 품목의 (재질|수량)을 알려 ?주세요\.?$/;
+// 서버가 누락(missing)마다 만드는 질문 (backend intake-diagnostics)
+const MISSING_QUESTION = /^(\d+)번 품목의 (재질|수량)을 알려 ?주세요\.?$/;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * 누락 물음으로 따로 보이는 질문인지. 파일 이름을 붙인 물음과 겹치지 않게 뺀다.
+ * 되살린 결과처럼 그 누락이 없으면 받은 질문 그대로 보인다
+ */
+function coveredByMissing(
+  question: string,
+  missing: InterpretResult['missing'],
+) {
+  const match = MISSING_QUESTION.exec(question);
+  if (!match) return false;
+  const field = match[2] === '재질' ? 'materialCode' : 'quantity';
+  return missing.some(
+    (m) => m.itemNo === Number(match[1]) && m.field === field,
+  );
+}
 
 /**
  * 되물음 목록. 재질 누락은 재질을, 모순은 서버가 준 선택지를 고르게 한다.
@@ -429,7 +445,9 @@ export function buildAsks(
 
   const covered = new Set(result.conflicts.map((c) => c.message));
   result.questions.forEach((question, index) => {
-    if (covered.has(question) || MISSING_QUESTION.test(question)) return;
+    if (covered.has(question) || coveredByMissing(question, result.missing)) {
+      return;
+    }
     asks.push({
       key: `question:${index}`,
       itemNo: null,
@@ -466,11 +484,15 @@ export type InterpretNotice = {
 /**
  * 해석 결과 안내. 회차 한도 · 판이 바뀜(stale) · 해석 실패는 직접 입력을, 검토 표시는 운영자 확인을 알린다
  * (docs/api.md interpret 응답의 manualInputRequired · stale · roundLimitReached · needsReview).
- * 아래 바가 운영자 확인 안내를 보이는 중이면(reviewShown) 같은 말을 두 번 보이지 않게 검토 안내는 뺀다
+ * 아래 바가 운영자 확인 안내를 보이는 중이면(reviewShown) 같은 말을 두 번 보이지 않게 검토 안내는 뺀다.
+ * 새로고침 뒤 되살린 결과(restored)는 보낸 요청 글이 칸에 남아 있지 않다
  */
 export function interpretNotice(
   result: InterpretResult,
-  { reviewShown = false }: { reviewShown?: boolean } = {},
+  {
+    reviewShown = false,
+    restored = false,
+  }: { reviewShown?: boolean; restored?: boolean } = {},
 ): InterpretNotice | null {
   if (result.roundLimitReached) {
     // 한도에 닿아도 서버는 키워드 · 사양서가 없으면 검토를 켜지 않으므로, 켜졌을 때만 운영자 확인을 알린다
@@ -490,7 +512,9 @@ export function interpretNotice(
   if (result.manualInputRequired) {
     return {
       title: 'AI가 요청을 해석하지 못했어요.',
-      body: '아래 칸을 직접 골라주세요. 써주신 요청 글은 그대로 있어요.',
+      body: restored
+        ? '아래 칸을 직접 골라주세요.'
+        : '아래 칸을 직접 골라주세요. 써주신 요청 글은 그대로 있어요.',
     };
   }
   // 아래 바의 견적 받기 전 안내(FinalizeStatus)와 같은 말 · 같은 경고색

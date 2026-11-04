@@ -691,7 +691,7 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 | 컬럼 | 타입 | 설명 |
 |---|---|---|
 | `id` | uuid PK | |
-| `kind` | ai_call_kind | `INTERPRET` `DFM_EXPLAIN` `EMBED` |
+| `kind` | ai_call_kind | `INTERPRET` `SPEC_READ` `DFM_EXPLAIN` `EMBED`. `SPEC_READ`는 사양서 쪽 이미지 전사(F1-04): `input_file_id` = 사양서, `result` = `{ pages: [{ page, text, dimensions }] }`(가린 글). 성공 행을 같은 사양서의 다음 해석에서 재사용 |
 | `quote_id` | uuid FK → quotes | 견적 관련 호출이면. `EMBED`는 null |
 | `mesh_analysis_id` | uuid FK → mesh_analyses | `EMBED` 대상 (분석 결과) |
 | `print_history_id` | uuid FK → print_history | `EMBED` 대상 (이력 백필·가져오기) |
@@ -2120,10 +2120,11 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 | `attempt_id`·`attempts`·`lease_until` | uuid·int·timestamptz | 지금 단계를 점유한 실행(점유할 때마다 새로 발급하는 펜싱 토큰), 그 단계의 실행 횟수(최대 3), 점유 만료(GPU 90초, 하트비트로 연장). 단계가 바뀌면 비우고 횟수를 0으로 |
 | `gpu_output` | jsonb | GPU 단계 결과: 보고한 `attemptId`(재전송 판별), `seed`, `mmPerUnit`(형태 편집), `files`(`baked.glb`·`concept.png`의 키·크기), `timingSeconds` |
 | `result` | jsonb | CPU 단계 결과 (계약 7.1). 고객 응답에는 공개 항목만 |
-| `failure` | jsonb | 실패 (계약 7.2) |
+| `failure` | jsonb | 실패 (계약 7.2). `code`·`message`·`retryable`·공개 `details`, 내부용 `attemptId`·`detail`(워커 원문) |
 | `result_file_id` | uuid FK `uploaded_files` | 고객이 확정해 등록한 결과 파일 (175) |
 | `job_deadline_at` | timestamptz | 접수 + 30분. 넘으면 감시기가 `TIMEOUT` |
 | `created_at`·`updated_at`·`finished_at` | timestamptz | |
+| `started_at` | timestamptz | 워커가 처음 점유한 시각(생성·형태 편집은 GPU, 정밀 편집은 CPU). 다시 점유해도 `COALESCE`로 유지. 화면 경과 시간용 (S15P31D110-244) |
 
 - 인덱스: `(customer_id, created_at)`, GPU 대기 작업 찾기용 부분 인덱스 `(created_at) WHERE status = 'WAITING_GPU'`.
 - 정밀 편집만인 작업은 접수 트랜잭션에서 `outbox_events`에 `MODEL_JOB_CPU_REQUESTED`(`payload.jobPublicId`)를 함께 만든다. 형상 분석 발행기는 `ANALYSIS_REQUESTED`만 집으므로 섞이지 않는다. 이 이벤트의 발행기는 CPU 단계 워커 연결(212)에서 붙이고, 발행할 때 작업이 아직 `WAITING_CPU`인지 확인한다(취소된 작업은 보내지 않음).

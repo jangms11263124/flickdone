@@ -57,6 +57,7 @@ export const quoteStatus = pgEnum('quote_status', [
 ]); // 정의서 8.1
 export const aiCallKind = pgEnum('ai_call_kind', [
   'INTERPRET',
+  'SPEC_READ', // 사양서 쪽 이미지 전사(F1-04). input_file_id = 사양서
   'DFM_EXPLAIN',
   'EMBED',
 ]);

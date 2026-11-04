@@ -3,10 +3,10 @@ import { QuoteStatusBadge } from '@/components/status/status-badge';
 import { Money } from '@/components/ui/amount';
 import type { RecentQuotes as RecentQuotesData } from '../hooks/use-recent-quotes';
 import {
-  missingTotalLabel,
   quoteListAction,
   quoteListPath,
   quoteValidity,
+  recentExpiryText,
   recentQuoteNote,
   shownQuoteStatus,
   type QuoteListItem,
@@ -28,9 +28,10 @@ export function RecentQuotes({ quotes, loadedAt }: RecentQuotesData) {
         <h2 id="recent-quotes-title" className="text-section">
           최근 견적 이어 하기
         </h2>
+        {/* 카드 안 할 일 링크(이어 하기 · 주문하기)와 같은 모양 */}
         <Link
           href="/quotes"
-          className="inline-flex min-h-11 items-center text-label font-semibold underline underline-offset-4 hover:text-primary"
+          className="inline-flex min-h-11 items-center text-label font-semibold whitespace-nowrap text-primary hover:underline"
         >
           전체 보기
         </Link>
@@ -52,7 +53,11 @@ export function RecentQuotes({ quotes, loadedAt }: RecentQuotesData) {
   );
 }
 
-/** 최근 견적 한 장. 카드 어디를 눌러도 견적으로 가고, 할 일이 있으면(주문하기 · 이어 하기) 오른쪽 아래에 둔다 */
+/**
+ * 최근 견적 한 장. 카드 어디를 눌러도 견적으로 가고, 할 일이 있으면(주문하기 · 이어 하기) 오른쪽 아래에 둔다.
+ * 오른쪽 위는 금액이 있을 때만 쓰고, 오른쪽 아래 칸은 버튼이 없어도 유효기간 배지 높이를 지켜 카드 높이를 맞춘다.
+ * 버튼의 누르는 영역(44px)은 위아래로 넘치게 두어 카드가 그만큼 높아지지 않게 한다 (AI 대화 칸에서 아래 인사가 밀리지 않게)
+ */
 function RecentQuoteCard({
   quote,
   now,
@@ -62,8 +67,9 @@ function RecentQuoteCard({
 }) {
   const status = shownQuoteStatus(quote, now);
   const action = quoteListAction(quote.quoteNo, status);
-  const missingTotal = missingTotalLabel(status);
+  const note = recentQuoteNote(status, quote);
   const validity = quoteValidity(status, quote.expiresAt, now);
+  const expiry = validity && recentExpiryText(validity);
 
   return (
     <li className="relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 rounded-card border border-border bg-card px-4 py-3 transition-colors hover:bg-secondary">
@@ -77,27 +83,29 @@ function RecentQuoteCard({
         <QuoteStatusBadge status={status} className="text-label" />
       </p>
       <p className="text-right font-bold whitespace-nowrap">
-        {quote.totalWithVat === null ? (
-          missingTotal
-        ) : (
+        {quote.totalWithVat !== null && (
           <Money amount={quote.totalWithVat} currency={quote.currency} />
         )}
       </p>
       <p className="flex flex-wrap items-center gap-x-2 text-label text-muted-foreground">
-        {recentQuoteNote(status, quote)}
-        {validity && !validity.ended && (
+        {note}
+        {validity && expiry && (
           <>
-            <span aria-hidden="true">·</span>
-            <QuoteValidity validity={validity} className="text-label" />
+            {note && <span aria-hidden="true">·</span>}
+            <QuoteValidity
+              validity={validity}
+              label={expiry}
+              className="text-label"
+            />
           </>
         )}
       </p>
-      <p className="text-right">
+      <p className="flex min-h-7.5 items-center justify-end">
         {action && (
           <Link
             href={action.href}
             aria-label={`${quote.quoteNo} ${action.label}`}
-            className="relative inline-flex min-h-11 items-center text-label font-semibold whitespace-nowrap text-primary hover:underline"
+            className="relative -my-2.5 inline-flex min-h-11 items-center text-label font-semibold whitespace-nowrap text-primary hover:underline"
           >
             {action.label}
           </Link>

@@ -3347,6 +3347,7 @@ export interface operations {
     requestBody: {
       content: {
         'application/json': {
+          specFileId?: string | null;
           customerNote?: string | null;
           /** Format: date */
           requestedDueDate?: string | null;
@@ -8085,7 +8086,7 @@ export interface operations {
             };
             aiCalls: {
               /** @enum {string} */
-              kind: 'INTERPRET' | 'DFM_EXPLAIN' | 'EMBED';
+              kind: 'INTERPRET' | 'SPEC_READ' | 'DFM_EXPLAIN' | 'EMBED';
               round: number | null;
               attemptNo: number | null;
               model: string | null;
@@ -9268,10 +9269,23 @@ export interface operations {
               code: string;
               message: string;
               retryable: boolean;
+              /** @default {} */
+              details: {
+                /** @enum {string} */
+                reason?: 'QUEUE';
+                fields?: {
+                  path: string;
+                  reason: string;
+                }[];
+                operationIndex?: number;
+              };
             } | null;
             resultFileId: string | null;
+            queueAhead: number | null;
             /** Format: date-time */
             createdAt: string;
+            /** Format: date-time */
+            startedAt: string | null;
             /** Format: date-time */
             updatedAt: string;
             /** Format: date-time */
@@ -9544,10 +9558,23 @@ export interface operations {
               code: string;
               message: string;
               retryable: boolean;
+              /** @default {} */
+              details: {
+                /** @enum {string} */
+                reason?: 'QUEUE';
+                fields?: {
+                  path: string;
+                  reason: string;
+                }[];
+                operationIndex?: number;
+              };
             } | null;
             resultFileId: string | null;
+            queueAhead: number | null;
             /** Format: date-time */
             createdAt: string;
+            /** Format: date-time */
+            startedAt: string | null;
             /** Format: date-time */
             updatedAt: string;
             /** Format: date-time */
@@ -9744,10 +9771,23 @@ export interface operations {
               code: string;
               message: string;
               retryable: boolean;
+              /** @default {} */
+              details: {
+                /** @enum {string} */
+                reason?: 'QUEUE';
+                fields?: {
+                  path: string;
+                  reason: string;
+                }[];
+                operationIndex?: number;
+              };
             } | null;
             resultFileId: string | null;
+            queueAhead: number | null;
             /** Format: date-time */
             createdAt: string;
+            /** Format: date-time */
+            startedAt: string | null;
             /** Format: date-time */
             updatedAt: string;
             /** Format: date-time */
@@ -10009,10 +10049,23 @@ export interface operations {
               code: string;
               message: string;
               retryable: boolean;
+              /** @default {} */
+              details: {
+                /** @enum {string} */
+                reason?: 'QUEUE';
+                fields?: {
+                  path: string;
+                  reason: string;
+                }[];
+                operationIndex?: number;
+              };
             } | null;
             resultFileId: string | null;
+            queueAhead: number | null;
             /** Format: date-time */
             createdAt: string;
+            /** Format: date-time */
+            startedAt: string | null;
             /** Format: date-time */
             updatedAt: string;
             /** Format: date-time */

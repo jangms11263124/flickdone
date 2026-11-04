@@ -1,0 +1,1 @@
+ALTER TYPE "public"."ai_call_kind" ADD VALUE 'SPEC_READ' BEFORE 'DFM_EXPLAIN';

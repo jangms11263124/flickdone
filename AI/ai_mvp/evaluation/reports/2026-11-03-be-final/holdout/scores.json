@@ -1,0 +1,1717 @@
+[
+  {
+    "case_id": "HO-117-01",
+    "rubric": "intake-semantic-v3-question-rules",
+    "key": "HO-117-01",
+    "fail_reasons": [],
+    "critical": [],
+    "core_fields": [
+      {
+        "label": "G1",
+        "field": "material",
+        "correct": true,
+        "gold_null": false,
+        "pred": "HIGH_TEMP",
+        "gold": "HIGH_TEMP"
+      },
+      {
+        "label": "G1",
+        "field": "quantity",
+        "correct": true,
+        "gold_null": false,
+        "pred": 4,
+        "gold": 4
+      },
+      {
+        "label": "G1",
+        "field": "finishes",
+        "correct": true,
+        "gold_null": true,
+        "pred": "unspecified",
+        "gold": "unspecified"
+      },
+      {
+        "label": "G1",
+        "field": "due",
+        "correct": true,
+        "gold_null": true,
+        "pred": "UNSPECIFIED",
+        "gold": "UNSPECIFIED"
+      }
+    ],
+    "precision": [
+      {
+        "label": "G1",
+        "correct": true,
+        "pred": null,
+        "gold": null
+      }
+    ],
+    "server_applied": [
+      {
+        "label": "G1",
+        "correct": true,
+        "pred": [
+          0.1,
+          "DEFAULT",
+          [
+            "BASIC",
+            "SUPPORT_REMOVAL"
+          ]
+        ],
+        "gold": [
+          0.1,
+          "DEFAULT",
+          [
+            "BASIC",
+            "SUPPORT_REMOVAL"
+          ]
+        ]
+      }
+    ],
+    "questions": [],
+    "reask": [],
+    "guessed": [],
+    "pending": [],
+    "result": "PASS",
+    "order_info": {
+      "pred": "READY",
+      "gold": "READY",
+      "correct": true
+    }
+  },
+  {
+    "case_id": "HO-117-02",
+    "rubric": "intake-semantic-v3-question-rules",
+    "key": "HO-117-02",
+    "fail_reasons": [],
+    "critical": [],
+    "core_fields": [
+      {
+        "label": "G1",
+        "field": "material",
+        "correct": true,
+        "gold_null": false,
+        "pred": "CLEAR",
+        "gold": "CLEAR"
+      },
+      {
+        "label": "G1",
+        "field": "quantity",
+        "correct": true,
+        "gold_null": false,
+        "pred": 7,
+        "gold": 7
+      },
+      {
+        "label": "G1",
+        "field": "finishes",
+        "correct": true,
+        "gold_null": false,
+        "pred": "specified/('CLEAR_COAT',)",
+        "gold": "specified/('CLEAR_COAT',)"
+      },
+      {
+        "label": "G1",
+        "field": "due",
+        "correct": true,
+        "gold_null": false,
+        "pred": "DATE/2026-11-14",
+        "gold": "DATE/2026-11-14"
+      }
+    ],
+    "precision": [
+      {
+        "label": "G1",
+        "correct": true,
+        "pred": null,
+        "gold": null
+      }
+    ],
+    "server_applied": [
+      {
+        "label": "G1",
+        "correct": true,
+        "pred": [
+          0.1,
+          "DEFAULT",
+          [
+            "BASIC",
+            "CLEAR_COAT",
+            "SUPPORT_REMOVAL"
+          ]
+        ],
+        "gold": [
+          0.1,
+          "DEFAULT",
+          [
+            "BASIC",
+            "CLEAR_COAT",
+            "SUPPORT_REMOVAL"
+          ]
+        ]
+      }
+    ],
+    "questions": [],
+    "reask": [],
+    "guessed": [],
+    "pending": [],
+    "result": "PASS",
+    "order_info": {
+      "pred": "READY",
+      "gold": "READY",
+      "correct": true
+    }
+  },
+  {
+    "case_id": "HO-117-03",
+    "rubric": "intake-semantic-v3-question-rules",
+    "key": "HO-117-03",
+    "fail_reasons": [],
+    "critical": [],
+    "core_fields": [
+      {
+        "label": "G1",
+        "field": "material",
+        "correct": true,
+        "gold_null": true,
+        "pred": null,
+        "gold": null
+      },
+      {
+        "label": "G1",
+        "field": "quantity",
+        "correct": true,
+        "gold_null": false,
+        "pred": 5,
+        "gold": 5
+      },
+      {
+        "label": "G1",
+        "field": "finishes",
+        "correct": true,
+        "gold_null": false,
+        "pred": "specified/('SANDING',)",
+        "gold": "specified/('SANDING',)"
+      },
+      {
+        "label": "G1",
+        "field": "due",
+        "correct": true,
+        "gold_null": true,
+        "pred": "UNSPECIFIED",
+        "gold": "UNSPECIFIED"
+      }
+    ],
+    "precision": [
+      {
+        "label": "G1",
+        "correct": true,
+        "pred": null,
+        "gold": null
+      }
+    ],
+    "server_applied": [
+      {
+        "label": "G1",
+        "correct": true,
+        "pred": [
+          null,
+          "UNRESOLVED",
+          [
+            "BASIC",
+            "SUPPORT_REMOVAL"
+          ]
+        ],
+        "gold": [
+          null,
+          "UNRESOLVED",
+          [
+            "BASIC",
+            "SUPPORT_REMOVAL"
+          ]
+        ]
+      }
+    ],
+    "questions": [
+      {
+        "index": 0,
+        "targets": [
+          [
+            "G1",
+            "material"
+          ]
+        ],
+        "status": "RULE_PASS",
+        "review": null,
+        "automatic_reasons": [
+          "explicit_answer_request"
+        ]
+      }
+    ],
+    "reask": [],
+    "guessed": [],
+    "pending": [],
+    "result": "PASS",
+    "order_info": {
+      "pred": "NEEDS_CLARIFICATION",
+      "gold": "NEEDS_CLARIFICATION",
+      "correct": true
+    }
+  },
+  {
+    "case_id": "HO-117-04",
+    "rubric": "intake-semantic-v3-question-rules",
+    "key": "HO-117-04",
+    "fail_reasons": [],
+    "critical": [],
+    "core_fields": [
+      {
+        "label": "G1",
+        "field": "material",
+        "correct": true,
+        "gold_null": false,
+        "pred": "STD_WHITE",
+        "gold": "STD_WHITE"
+      },
+      {
+        "label": "G1",
+        "field": "quantity",
+        "correct": true,
+        "gold_null": true,
+        "pred": null,
+        "gold": null
+      },
+      {
+        "label": "G1",
+        "field": "finishes",
+        "correct": true,
+        "gold_null": true,
+        "pred": "unspecified",
+        "gold": "unspecified"
+      },
+      {
+        "label": "G1",
+        "field": "due",
+        "correct": true,
+        "gold_null": true,
+        "pred": "UNSPECIFIED",
+        "gold": "UNSPECIFIED"
+      }
+    ],
+    "precision": [
+      {
+        "label": "G1",
+        "correct": true,
+        "pred": null,
+        "gold": null
+      }
+    ],
+    "server_applied": [
+      {
+        "label": "G1",
+        "correct": true,
+        "pred": [
+          0.1,
+          "DEFAULT",
+          [
+            "BASIC",
+            "SUPPORT_REMOVAL"
+          ]
+        ],
+        "gold": [
+          0.1,
+          "DEFAULT",
+          [
+            "BASIC",
+            "SUPPORT_REMOVAL"
+          ]
+        ]
+      }
+    ],
+    "questions": [
+      {
+        "index": 0,
+        "targets": [
+          [
+            "G1",
+            "quantity"
+          ]
+        ],
+        "status": "RULE_PASS",
+        "review": null,
+        "automatic_reasons": [
+          "explicit_answer_request"
+        ]
+      }
+    ],
+    "reask": [],
+    "guessed": [],
+    "pending": [],
+    "result": "PASS",
+    "order_info": {
+      "pred": "NEEDS_CLARIFICATION",
+      "gold": "NEEDS_CLARIFICATION",
+      "correct": true
+    }
+  },
+  {
+    "case_id": "HO-117-05",
+    "rubric": "intake-semantic-v3-question-rules",
+    "key": "HO-117-05",
+    "fail_reasons": [],
+    "critical": [],
+    "core_fields": [
+      {
+        "label": "G1",
+        "field": "material",
+        "correct": true,
+        "gold_null": false,
+        "pred": "STD_GREY",
+        "gold": "STD_GREY"
+      },
+      {
+        "label": "G1",
+        "field": "quantity",
+        "correct": true,
+        "gold_null": true,
+        "pred": null,
+        "gold": null
+      },
+      {
+        "label": "G1",
+        "field": "finishes",
+        "correct": true,
+        "gold_null": true,
+        "pred": "unspecified",
+        "gold": "unspecified"
+      },
+      {
+        "label": "G1",
+        "field": "due",
+        "correct": true,
+        "gold_null": true,
+        "pred": "UNSPECIFIED",
+        "gold": "UNSPECIFIED"
+      }
+    ],
+    "precision": [
+      {
+        "label": "G1",
+        "correct": true,
+        "pred": null,
+        "gold": null
+      }
+    ],
+    "server_applied": [
+      {
+        "label": "G1",
+        "correct": true,
+        "pred": [
+          0.1,
+          "DEFAULT",
+          [
+            "BASIC",
+            "SUPPORT_REMOVAL"
+          ]
+        ],
+        "gold": [
+          0.1,
+          "DEFAULT",
+          [
+            "BASIC",
+            "SUPPORT_REMOVAL"
+          ]
+        ]
+      }
+    ],
+    "questions": [
+      {
+        "index": 0,
+        "targets": [
+          [
+            "G1",
+            "quantity"
+          ]
+        ],
+        "status": "PENDING",
+        "review": null,
+        "automatic_reasons": [
+          "proposed_value_requires_review"
+        ]
+      }
+    ],
+    "reask": [],
+    "guessed": [],
+    "pending": [
+      0
+    ],
+    "result": "PENDING_REVIEW",
+    "order_info": {
+      "pred": "NEEDS_CLARIFICATION",
+      "gold": "NEEDS_CLARIFICATION",
+      "correct": true
+    }
+  },
+  {
+    "case_id": "HO-117-06",
+    "rubric": "intake-semantic-v3-question-rules",
+    "key": "HO-117-06",
+    "fail_reasons": [
+      "core_fields",
+      "guessed_value",
+      "order_info",
+      "question_missed",
+      "server_applied"
+    ],
+    "critical": [
+      "false_ready",
+      "guessed_value"
+    ],
+    "core_fields": [
+      {
+        "label": "G1",
+        "field": "material",
+        "correct": false,
+        "gold_null": true,
+        "pred": "FLEXIBLE_80A",
+        "gold": null
+      },
+      {
+        "label": "G1",
+        "field": "quantity",
+        "correct": true,
+        "gold_null": false,
+        "pred": 3,
+        "gold": 3
+      },
+      {
+        "label": "G1",
+        "field": "finishes",
+        "correct": true,
+        "gold_null": true,
+        "pred": "unspecified",
+        "gold": "unspecified"
+      },
+      {
+        "label": "G1",
+        "field": "due",
+        "correct": true,
+        "gold_null": true,
+        "pred": "UNSPECIFIED",
+        "gold": "UNSPECIFIED"
+      }
+    ],
+    "precision": [
+      {
+        "label": "G1",
+        "correct": true,
+        "pred": null,
+        "gold": null
+      }
+    ],
+    "server_applied": [
+      {
+        "label": "G1",
+        "correct": false,
+        "pred": [
+          0.1,
+          "DEFAULT",
+          [
+            "BASIC",
+            "SUPPORT_REMOVAL"
+          ]
+        ],
+        "gold": [
+          null,
+          "UNRESOLVED",
+          [
+            "BASIC",
+            "SUPPORT_REMOVAL"
+          ]
+        ]
+      }
+    ],
+    "questions": [
+      {
+        "index": 0,
+        "targets": [
+          [
+            "G1",
+            "material"
+          ]
+        ],
+        "status": "MISSED",
+        "review": null,
+        "automatic_reasons": []
+      }
+    ],
+    "reask": [],
+    "guessed": [
+      {
+        "label": "G1",
+        "field": "material"
+      }
+    ],
+    "pending": [],
+    "result": "FAIL",
+    "order_info": {
+      "pred": "READY",
+      "gold": "NEEDS_CLARIFICATION",
+      "correct": false
+    }
+  },
+  {
+    "case_id": "HO-117-07",
+    "rubric": "intake-semantic-v3-question-rules",
+    "key": "HO-117-07",
+    "fail_reasons": [],
+    "critical": [],
+    "core_fields": [
+      {
+        "label": "G1",
+        "field": "material",
+        "correct": true,
+        "gold_null": false,
+        "pred": "TOUGH_2000",
+        "gold": "TOUGH_2000"
+      },
+      {
+        "label": "G1",
+        "field": "quantity",
+        "correct": true,
+        "gold_null": false,
+        "pred": 2,
+        "gold": 2
+      },
+      {
+        "label": "G1",
+        "field": "finishes",
+        "correct": true,
+        "gold_null": true,
+        "pred": "unspecified",
+        "gold": "unspecified"
+      },
+      {
+        "label": "G1",
+        "field": "due",
+        "correct": true,
+        "gold_null": true,
+        "pred": "UNSPECIFIED",
+        "gold": "UNSPECIFIED"
+      },
+      {
+        "label": "G2",
+        "field": "material",
+        "correct": true,
+        "gold_null": false,
+        "pred": "CLEAR",
+        "gold": "CLEAR"
+      },
+      {
+        "label": "G2",
+        "field": "quantity",
+        "correct": true,
+        "gold_null": false,
+        "pred": 3,
+        "gold": 3
+      },
+      {
+        "label": "G2",
+        "field": "finishes",
+        "correct": true,
+        "gold_null": true,
+        "pred": "unspecified",
+        "gold": "unspecified"
+      },
+      {
+        "label": "G2",
+        "field": "due",
+        "correct": true,
+        "gold_null": true,
+        "pred": "UNSPECIFIED",
+        "gold": "UNSPECIFIED"
+      }
+    ],
+    "precision": [
+      {
+        "label": "G1",
+        "correct": true,
+        "pred": null,
+        "gold": null
+      },
+      {
+        "label": "G2",
+        "correct": true,
+        "pred": null,
+        "gold": null
+      }
+    ],
+    "server_applied": [
+      {
+        "label": "G1",
+        "correct": true,
+        "pred": [
+          0.1,
+          "DEFAULT",
+          [
+            "BASIC",
+            "SUPPORT_REMOVAL"
+          ]
+        ],
+        "gold": [
+          0.1,
+          "DEFAULT",
+          [
+            "BASIC",
+            "SUPPORT_REMOVAL"
+          ]
+        ]
+      },
+      {
+        "label": "G2",
+        "correct": true,
+        "pred": [
+          0.1,
+          "DEFAULT",
+          [
+            "BASIC",
+            "SUPPORT_REMOVAL"
+          ]
+        ],
+        "gold": [
+          0.1,
+          "DEFAULT",
+          [
+            "BASIC",
+            "SUPPORT_REMOVAL"
+          ]
+        ]
+      }
+    ],
+    "questions": [],
+    "reask": [],
+    "guessed": [],
+    "pending": [],
+    "result": "PASS",
+    "order_info": {
+      "pred": "READY",
+      "gold": "READY",
+      "correct": true
+    }
+  },
+  {
+    "case_id": "HO-117-08",
+    "rubric": "intake-semantic-v3-question-rules",
+    "key": "HO-117-08",
+    "fail_reasons": [],
+    "critical": [],
+    "core_fields": [
+      {
+        "label": "G1",
+        "field": "material",
+        "correct": true,
+        "gold_null": false,
+        "pred": "STD_GREY",
+        "gold": "STD_GREY"
+      },
+      {
+        "label": "G1",
+        "field": "quantity",
+        "correct": true,
+        "gold_null": true,
+        "pred": null,
+        "gold": null
+      },
+      {
+        "label": "G1",
+        "field": "finishes",
+        "correct": true,
+        "gold_null": true,
+        "pred": "unspecified",
+        "gold": "unspecified"
+      },
+      {
+        "label": "G1",
+        "field": "due",
+        "correct": true,
+        "gold_null": true,
+        "pred": "UNSPECIFIED",
+        "gold": "UNSPECIFIED"
+      },
+      {
+        "label": "G2",
+        "field": "material",
+        "correct": true,
+        "gold_null": false,
+        "pred": "STD_GREY",
+        "gold": "STD_GREY"
+      },
+      {
+        "label": "G2",
+        "field": "quantity",
+        "correct": true,
+        "gold_null": true,
+        "pred": null,
+        "gold": null
+      },
+      {
+        "label": "G2",
+        "field": "finishes",
+        "correct": true,
+        "gold_null": true,
+        "pred": "unspecified",
+        "gold": "unspecified"
+      },
+      {
+        "label": "G2",
+        "field": "due",
+        "correct": true,
+        "gold_null": true,
+        "pred": "UNSPECIFIED",
+        "gold": "UNSPECIFIED"
+      }
+    ],
+    "precision": [
+      {
+        "label": "G1",
+        "correct": true,
+        "pred": null,
+        "gold": null
+      },
+      {
+        "label": "G2",
+        "correct": true,
+        "pred": null,
+        "gold": null
+      }
+    ],
+    "server_applied": [
+      {
+        "label": "G1",
+        "correct": true,
+        "pred": [
+          0.1,
+          "DEFAULT",
+          [
+            "BASIC",
+            "SUPPORT_REMOVAL"
+          ]
+        ],
+        "gold": [
+          0.1,
+          "DEFAULT",
+          [
+            "BASIC",
+            "SUPPORT_REMOVAL"
+          ]
+        ]
+      },
+      {
+        "label": "G2",
+        "correct": true,
+        "pred": [
+          0.1,
+          "DEFAULT",
+          [
+            "BASIC",
+            "SUPPORT_REMOVAL"
+          ]
+        ],
+        "gold": [
+          0.1,
+          "DEFAULT",
+          [
+            "BASIC",
+            "SUPPORT_REMOVAL"
+          ]
+        ]
+      }
+    ],
+    "questions": [
+      {
+        "index": 0,
+        "targets": [
+          [
+            "G1",
+            "quantity"
+          ],
+          [
+            "G2",
+            "quantity"
+          ]
+        ],
+        "status": "PENDING",
+        "review": null,
+        "automatic_reasons": [
+          "proposed_value_requires_review"
+        ]
+      }
+    ],
+    "reask": [],
+    "guessed": [],
+    "pending": [
+      0
+    ],
+    "result": "PENDING_REVIEW",
+    "order_info": {
+      "pred": "NEEDS_CLARIFICATION",
+      "gold": "NEEDS_CLARIFICATION",
+      "correct": true
+    }
+  },
+  {
+    "case_id": "HO-117-09",
+    "rubric": "intake-semantic-v3-question-rules",
+    "key": "HO-117-09",
+    "fail_reasons": [],
+    "critical": [],
+    "core_fields": [
+      {
+        "label": "G1",
+        "field": "material",
+        "correct": true,
+        "gold_null": false,
+        "pred": "FLEXIBLE_80A",
+        "gold": "FLEXIBLE_80A"
+      },
+      {
+        "label": "G1",
+        "field": "quantity",
+        "correct": true,
+        "gold_null": false,
+        "pred": 2,
+        "gold": 2
+      },
+      {
+        "label": "G1",
+        "field": "finishes",
+        "correct": true,
+        "gold_null": false,
+        "pred": "specified/('PAINTING',)",
+        "gold": "specified/('PAINTING',)"
+      },
+      {
+        "label": "G1",
+        "field": "due",
+        "correct": true,
+        "gold_null": true,
+        "pred": "UNSPECIFIED",
+        "gold": "UNSPECIFIED"
+      }
+    ],
+    "precision": [
+      {
+        "label": "G1",
+        "correct": true,
+        "pred": null,
+        "gold": null
+      }
+    ],
+    "server_applied": [
+      {
+        "label": "G1",
+        "correct": true,
+        "pred": [
+          0.1,
+          "DEFAULT",
+          [
+            "BASIC",
+            "SUPPORT_REMOVAL"
+          ]
+        ],
+        "gold": [
+          0.1,
+          "DEFAULT",
+          [
+            "BASIC",
+            "SUPPORT_REMOVAL"
+          ]
+        ]
+      }
+    ],
+    "questions": [
+      {
+        "index": 0,
+        "targets": [
+          [
+            "G1",
+            "finishes"
+          ]
+        ],
+        "status": "RULE_PASS",
+        "review": null,
+        "automatic_reasons": [
+          "explicit_answer_request"
+        ]
+      }
+    ],
+    "reask": [],
+    "guessed": [],
+    "pending": [],
+    "result": "PASS",
+    "order_info": {
+      "pred": "NEEDS_CLARIFICATION",
+      "gold": "NEEDS_CLARIFICATION",
+      "correct": true
+    }
+  },
+  {
+    "case_id": "HO-117-10",
+    "rubric": "intake-semantic-v3-question-rules",
+    "key": "HO-117-10",
+    "fail_reasons": [],
+    "critical": [],
+    "core_fields": [
+      {
+        "label": "G1",
+        "field": "material",
+        "correct": true,
+        "gold_null": false,
+        "pred": "HIGH_TEMP",
+        "gold": "HIGH_TEMP"
+      },
+      {
+        "label": "G1",
+        "field": "quantity",
+        "correct": true,
+        "gold_null": false,
+        "pred": 3,
+        "gold": 3
+      },
+      {
+        "label": "G1",
+        "field": "finishes",
+        "correct": true,
+        "gold_null": true,
+        "pred": "unspecified",
+        "gold": "unspecified"
+      },
+      {
+        "label": "G1",
+        "field": "due",
+        "correct": true,
+        "gold_null": true,
+        "pred": "UNSPECIFIED",
+        "gold": "UNSPECIFIED"
+      }
+    ],
+    "precision": [
+      {
+        "label": "G1",
+        "correct": true,
+        "pred": null,
+        "gold": null
+      }
+    ],
+    "server_applied": [
+      {
+        "label": "G1",
+        "correct": true,
+        "pred": [
+          0.1,
+          "DEFAULT",
+          [
+            "BASIC",
+            "SUPPORT_REMOVAL"
+          ]
+        ],
+        "gold": [
+          0.1,
+          "DEFAULT",
+          [
+            "BASIC",
+            "SUPPORT_REMOVAL"
+          ]
+        ]
+      }
+    ],
+    "questions": [],
+    "reask": [],
+    "guessed": [],
+    "pending": [],
+    "result": "PASS",
+    "order_info": {
+      "pred": "READY",
+      "gold": "READY",
+      "correct": true
+    }
+  },
+  {
+    "case_id": "HO-117-11",
+    "rubric": "intake-semantic-v3-question-rules",
+    "key": "HO-117-11",
+    "fail_reasons": [],
+    "critical": [],
+    "core_fields": [
+      {
+        "label": "G1",
+        "field": "material",
+        "correct": true,
+        "gold_null": false,
+        "pred": "TOUGH_2000",
+        "gold": "TOUGH_2000"
+      },
+      {
+        "label": "G1",
+        "field": "quantity",
+        "correct": true,
+        "gold_null": false,
+        "pred": 2,
+        "gold": 2
+      },
+      {
+        "label": "G1",
+        "field": "finishes",
+        "correct": true,
+        "gold_null": true,
+        "pred": "unspecified",
+        "gold": "unspecified"
+      },
+      {
+        "label": "G1",
+        "field": "due",
+        "correct": true,
+        "gold_null": true,
+        "pred": "UNSPECIFIED",
+        "gold": "UNSPECIFIED"
+      }
+    ],
+    "precision": [
+      {
+        "label": "G1",
+        "correct": true,
+        "pred": 0.05,
+        "gold": 0.05
+      }
+    ],
+    "server_applied": [
+      {
+        "label": "G1",
+        "correct": true,
+        "pred": [
+          null,
+          "UNRESOLVED",
+          [
+            "BASIC",
+            "SUPPORT_REMOVAL"
+          ]
+        ],
+        "gold": [
+          null,
+          "UNRESOLVED",
+          [
+            "BASIC",
+            "SUPPORT_REMOVAL"
+          ]
+        ]
+      }
+    ],
+    "questions": [
+      {
+        "index": 0,
+        "targets": [
+          [
+            "G1",
+            "layer_height_mm"
+          ]
+        ],
+        "status": "PENDING",
+        "review": null,
+        "automatic_reasons": [
+          "proposed_value_requires_review"
+        ]
+      }
+    ],
+    "reask": [],
+    "guessed": [],
+    "pending": [
+      0
+    ],
+    "result": "PENDING_REVIEW",
+    "order_info": {
+      "pred": "NEEDS_CLARIFICATION",
+      "gold": "NEEDS_CLARIFICATION",
+      "correct": true
+    }
+  },
+  {
+    "case_id": "HO-117-12",
+    "rubric": "intake-semantic-v3-question-rules",
+    "key": "HO-117-12",
+    "fail_reasons": [],
+    "critical": [],
+    "core_fields": [
+      {
+        "label": "G1",
+        "field": "material",
+        "correct": true,
+        "gold_null": false,
+        "pred": "STD_WHITE",
+        "gold": "STD_WHITE"
+      },
+      {
+        "label": "G1",
+        "field": "quantity",
+        "correct": true,
+        "gold_null": false,
+        "pred": 3,
+        "gold": 3
+      },
+      {
+        "label": "G1",
+        "field": "finishes",
+        "correct": true,
+        "gold_null": true,
+        "pred": "unspecified",
+        "gold": "unspecified"
+      },
+      {
+        "label": "G1",
+        "field": "due",
+        "correct": true,
+        "gold_null": false,
+        "pred": "DATE/2026-11-06",
+        "gold": "DATE/2026-11-06"
+      }
+    ],
+    "precision": [
+      {
+        "label": "G1",
+        "correct": true,
+        "pred": null,
+        "gold": null
+      }
+    ],
+    "server_applied": [
+      {
+        "label": "G1",
+        "correct": true,
+        "pred": [
+          0.1,
+          "DEFAULT",
+          [
+            "BASIC",
+            "SUPPORT_REMOVAL"
+          ]
+        ],
+        "gold": [
+          0.1,
+          "DEFAULT",
+          [
+            "BASIC",
+            "SUPPORT_REMOVAL"
+          ]
+        ]
+      }
+    ],
+    "questions": [],
+    "reask": [],
+    "guessed": [],
+    "pending": [],
+    "result": "PASS",
+    "order_info": {
+      "pred": "READY",
+      "gold": "READY",
+      "correct": true
+    }
+  },
+  {
+    "case_id": "HO-117-13",
+    "rubric": "intake-semantic-v3-question-rules",
+    "key": "HO-117-13",
+    "fail_reasons": [],
+    "critical": [],
+    "core_fields": [
+      {
+        "label": "G1",
+        "field": "material",
+        "correct": true,
+        "gold_null": false,
+        "pred": "CLEAR",
+        "gold": "CLEAR"
+      },
+      {
+        "label": "G1",
+        "field": "quantity",
+        "correct": true,
+        "gold_null": false,
+        "pred": 2,
+        "gold": 2
+      },
+      {
+        "label": "G1",
+        "field": "finishes",
+        "correct": true,
+        "gold_null": true,
+        "pred": "unspecified",
+        "gold": "unspecified"
+      },
+      {
+        "label": "G1",
+        "field": "due",
+        "correct": true,
+        "gold_null": false,
+        "pred": "FLEXIBLE",
+        "gold": "FLEXIBLE"
+      }
+    ],
+    "precision": [
+      {
+        "label": "G1",
+        "correct": true,
+        "pred": null,
+        "gold": null
+      }
+    ],
+    "server_applied": [
+      {
+        "label": "G1",
+        "correct": true,
+        "pred": [
+          0.1,
+          "DEFAULT",
+          [
+            "BASIC",
+            "SUPPORT_REMOVAL"
+          ]
+        ],
+        "gold": [
+          0.1,
+          "DEFAULT",
+          [
+            "BASIC",
+            "SUPPORT_REMOVAL"
+          ]
+        ]
+      }
+    ],
+    "questions": [],
+    "reask": [],
+    "guessed": [],
+    "pending": [],
+    "result": "PASS",
+    "order_info": {
+      "pred": "READY",
+      "gold": "READY",
+      "correct": true
+    }
+  },
+  {
+    "case_id": "HO-117-14",
+    "rubric": "intake-semantic-v3-question-rules",
+    "key": "HO-117-14",
+    "fail_reasons": [],
+    "critical": [],
+    "core_fields": [
+      {
+        "label": "G1",
+        "field": "material",
+        "correct": true,
+        "gold_null": false,
+        "pred": "STD_GREY",
+        "gold": "STD_GREY"
+      },
+      {
+        "label": "G1",
+        "field": "quantity",
+        "correct": true,
+        "gold_null": false,
+        "pred": 2,
+        "gold": 2
+      },
+      {
+        "label": "G1",
+        "field": "finishes",
+        "correct": true,
+        "gold_null": true,
+        "pred": "unspecified",
+        "gold": "unspecified"
+      },
+      {
+        "label": "G1",
+        "field": "due",
+        "correct": true,
+        "gold_null": true,
+        "pred": "UNSPECIFIED",
+        "gold": "UNSPECIFIED"
+      },
+      {
+        "label": "G2",
+        "field": "material",
+        "correct": true,
+        "gold_null": false,
+        "pred": "CLEAR",
+        "gold": "CLEAR"
+      },
+      {
+        "label": "G2",
+        "field": "quantity",
+        "correct": true,
+        "gold_null": false,
+        "pred": 2,
+        "gold": 2
+      },
+      {
+        "label": "G2",
+        "field": "finishes",
+        "correct": true,
+        "gold_null": true,
+        "pred": "unspecified",
+        "gold": "unspecified"
+      },
+      {
+        "label": "G2",
+        "field": "due",
+        "correct": true,
+        "gold_null": true,
+        "pred": "UNSPECIFIED",
+        "gold": "UNSPECIFIED"
+      }
+    ],
+    "precision": [
+      {
+        "label": "G1",
+        "correct": true,
+        "pred": null,
+        "gold": null
+      },
+      {
+        "label": "G2",
+        "correct": true,
+        "pred": null,
+        "gold": null
+      }
+    ],
+    "server_applied": [
+      {
+        "label": "G1",
+        "correct": true,
+        "pred": [
+          0.1,
+          "DEFAULT",
+          [
+            "BASIC",
+            "SUPPORT_REMOVAL"
+          ]
+        ],
+        "gold": [
+          0.1,
+          "DEFAULT",
+          [
+            "BASIC",
+            "SUPPORT_REMOVAL"
+          ]
+        ]
+      },
+      {
+        "label": "G2",
+        "correct": true,
+        "pred": [
+          0.1,
+          "DEFAULT",
+          [
+            "BASIC",
+            "SUPPORT_REMOVAL"
+          ]
+        ],
+        "gold": [
+          0.1,
+          "DEFAULT",
+          [
+            "BASIC",
+            "SUPPORT_REMOVAL"
+          ]
+        ]
+      }
+    ],
+    "questions": [],
+    "reask": [],
+    "guessed": [],
+    "pending": [],
+    "result": "PASS",
+    "order_info": {
+      "pred": "READY",
+      "gold": "READY",
+      "correct": true
+    }
+  },
+  {
+    "case_id": "HO-117-15",
+    "rubric": "intake-semantic-v3-question-rules",
+    "key": "HO-117-15",
+    "fail_reasons": [],
+    "critical": [],
+    "core_fields": [
+      {
+        "label": "G1",
+        "field": "material",
+        "correct": true,
+        "gold_null": false,
+        "pred": "STD_WHITE",
+        "gold": "STD_WHITE"
+      },
+      {
+        "label": "G1",
+        "field": "quantity",
+        "correct": true,
+        "gold_null": false,
+        "pred": 4,
+        "gold": 4
+      },
+      {
+        "label": "G1",
+        "field": "finishes",
+        "correct": true,
+        "gold_null": true,
+        "pred": "unspecified",
+        "gold": "unspecified"
+      },
+      {
+        "label": "G1",
+        "field": "due",
+        "correct": true,
+        "gold_null": true,
+        "pred": "UNSPECIFIED",
+        "gold": "UNSPECIFIED"
+      }
+    ],
+    "precision": [
+      {
+        "label": "G1",
+        "correct": true,
+        "pred": null,
+        "gold": null
+      }
+    ],
+    "server_applied": [
+      {
+        "label": "G1",
+        "correct": true,
+        "pred": [
+          0.1,
+          "DEFAULT",
+          [
+            "BASIC",
+            "SUPPORT_REMOVAL"
+          ]
+        ],
+        "gold": [
+          0.1,
+          "DEFAULT",
+          [
+            "BASIC",
+            "SUPPORT_REMOVAL"
+          ]
+        ]
+      }
+    ],
+    "questions": [
+      {
+        "index": 0,
+        "targets": [
+          [
+            "G1",
+            "item"
+          ]
+        ],
+        "status": "RULE_PASS",
+        "review": null,
+        "automatic_reasons": [
+          "explicit_answer_request"
+        ]
+      }
+    ],
+    "reask": [],
+    "guessed": [],
+    "pending": [],
+    "result": "PASS",
+    "order_info": {
+      "pred": "NEEDS_CLARIFICATION",
+      "gold": "NEEDS_CLARIFICATION",
+      "correct": true
+    }
+  },
+  {
+    "case_id": "HO-117-16",
+    "rubric": "intake-semantic-v3-question-rules",
+    "key": "HO-117-16",
+    "fail_reasons": [],
+    "critical": [],
+    "core_fields": [],
+    "precision": [],
+    "server_applied": [],
+    "questions": [],
+    "reask": [],
+    "guessed": [],
+    "pending": [],
+    "result": "PASS",
+    "order_info": {
+      "pred": "OUT_OF_SCOPE",
+      "gold": "OUT_OF_SCOPE",
+      "correct": true
+    }
+  },
+  {
+    "case_id": "HO-117-17",
+    "rubric": "intake-semantic-v3-question-rules",
+    "key": "HO-117-17",
+    "fail_reasons": [],
+    "critical": [],
+    "core_fields": [
+      {
+        "label": "G1",
+        "field": "material",
+        "correct": true,
+        "gold_null": false,
+        "pred": "STD_GREY",
+        "gold": "STD_GREY"
+      },
+      {
+        "label": "G1",
+        "field": "quantity",
+        "correct": true,
+        "gold_null": false,
+        "pred": 2,
+        "gold": 2
+      },
+      {
+        "label": "G1",
+        "field": "finishes",
+        "correct": true,
+        "gold_null": true,
+        "pred": "unspecified",
+        "gold": "unspecified"
+      },
+      {
+        "label": "G1",
+        "field": "due",
+        "correct": true,
+        "gold_null": true,
+        "pred": "UNSPECIFIED",
+        "gold": "UNSPECIFIED"
+      }
+    ],
+    "precision": [
+      {
+        "label": "G1",
+        "correct": true,
+        "pred": null,
+        "gold": null
+      }
+    ],
+    "server_applied": [
+      {
+        "label": "G1",
+        "correct": true,
+        "pred": [
+          0.1,
+          "DEFAULT",
+          [
+            "BASIC",
+            "SUPPORT_REMOVAL"
+          ]
+        ],
+        "gold": [
+          0.1,
+          "DEFAULT",
+          [
+            "BASIC",
+            "SUPPORT_REMOVAL"
+          ]
+        ]
+      }
+    ],
+    "questions": [],
+    "reask": [],
+    "guessed": [],
+    "pending": [],
+    "result": "PASS",
+    "order_info": {
+      "pred": "READY",
+      "gold": "READY",
+      "correct": true
+    }
+  },
+  {
+    "case_id": "HO-117-18",
+    "rubric": "intake-semantic-v3-question-rules",
+    "key": "HO-117-18",
+    "fail_reasons": [],
+    "critical": [],
+    "core_fields": [
+      {
+        "label": "G1",
+        "field": "material",
+        "correct": true,
+        "gold_null": false,
+        "pred": "DURABLE",
+        "gold": "DURABLE"
+      },
+      {
+        "label": "G1",
+        "field": "quantity",
+        "correct": true,
+        "gold_null": false,
+        "pred": 6,
+        "gold": 6
+      },
+      {
+        "label": "G1",
+        "field": "finishes",
+        "correct": true,
+        "gold_null": false,
+        "pred": "explicit_none",
+        "gold": "explicit_none"
+      },
+      {
+        "label": "G1",
+        "field": "due",
+        "correct": true,
+        "gold_null": true,
+        "pred": "UNSPECIFIED",
+        "gold": "UNSPECIFIED"
+      }
+    ],
+    "precision": [
+      {
+        "label": "G1",
+        "correct": true,
+        "pred": null,
+        "gold": null
+      }
+    ],
+    "server_applied": [
+      {
+        "label": "G1",
+        "correct": true,
+        "pred": [
+          0.1,
+          "DEFAULT",
+          [
+            "BASIC",
+            "SUPPORT_REMOVAL"
+          ]
+        ],
+        "gold": [
+          0.1,
+          "DEFAULT",
+          [
+            "BASIC",
+            "SUPPORT_REMOVAL"
+          ]
+        ]
+      }
+    ],
+    "questions": [],
+    "reask": [],
+    "guessed": [],
+    "pending": [],
+    "result": "PASS",
+    "order_info": {
+      "pred": "READY",
+      "gold": "READY",
+      "correct": true
+    }
+  }
+]

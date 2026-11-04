@@ -1,4 +1,4 @@
-# 213 자연어 3D 생성·편집 연동 계약 (v0.3.3 초안)
+# 213 자연어 3D 생성·편집 연동 계약 (v0.3.4 초안)
 
 이 문서는 Jira S15P31D110-213의 산출물이다. 자연어 3D 생성·편집 기능에서 NestJS, AI 서버(FastAPI), GPU 워커가 주고받는 값과 책임을 정한다. 백엔드·프론트·인프라 담당이 검토한 뒤 v1로 확정한다.
 
@@ -87,6 +87,7 @@
 {
   "interpretationId": "int_3fQ9",
   "kind": "GENERATE",
+  "subjectKo": "아기 용 피규어",
   "summaryKo": "아기 용 피규어를 새로 만들고, 가장 긴 변을 40mm로 맞춘 뒤 위쪽에 키링 고리(구멍 4mm)를 답니다.",
   "plan": {
     "generative": { "mode": "GENERATE", "promptEn": "A cute baby dragon figurine sitting with folded wings.", "subject": "baby dragon figurine" },
@@ -113,6 +114,10 @@
 | `COLOR_IS_MATERIAL` | 색·무늬 변경 | "출력물 색은 재질 선택에서 정해요." |
 | `ORDER_OPTION` | 수량·재질·후공정·납기 | "수량·재질은 제작 설정에서 고를 수 있어요." |
 | `OUT_OF_SCOPE` | 3D 모델과 무관한 요청 | |
+| `CONTENT_REJECTED` | 요청 안전 검사에서 거절(S15P31D110-227) | "만들 수 없는 요청이에요." 화면은 버튼 없이 안내만 둔다 |
+
+- `subjectKo`: 만들거나 고칠 대상의 한국어 이름("아기 용 피규어"). `plan`이 있을 때만 준다. 고객이 확인 카드에서 크기를 고치면 `summaryKo`의 숫자가 맞지 않으므로, 화면은 "아기 용 피규어 · 가장 긴 변 60mm"처럼 이 이름으로 다시 쓴다.
+- 생성(`GENERATE`)의 크기는 `RESIZE`의 `axis: LONGEST` 하나로만 낸다. 화면은 이 값을 확인 카드의 "가장 긴 변"으로 보이고, 접수할 때 `output.maxDimensionMm`으로 옮기며 연산에서는 뺀다. 크기 말이 없으면 `RESIZE`를 넣지 않는다(화면 기본 40mm, C5). "높이 5cm"처럼 축을 정한 크기는 생성에서는 가장 긴 변으로 바꿔 내고, 축 지정 `RESIZE`는 편집에서만 쓴다. 생성에 축 지정 `RESIZE`가 있으면 `output.maxDimensionMm`과 크기 맞춤이 두 번 일어나 화면에 보인 크기와 결과가 달라진다.
 
 - `interpretationId`는 로그 추적용이다. 작업에 함께 저장하면 기록이 이어진다.
 - NestJS는 20초를 기다린다. 넘으면 고객에게 다시 시도하라고 안내한다.
@@ -148,6 +153,7 @@
 | `stage` | 진행 단계(4.2) |
 | `attemptId`·`leaseUntil`·`attempts` | 현재 단계를 점유한 실행의 ID(UUID), 점유 기한, 그 단계의 실행 횟수(최대 3). **점유하는 쪽이 점유할 때** 새 `attemptId`를 발급한다: GPU는 NestJS `claim`, CPU는 FastAPI가 DB에서 원자적으로 점유할 때(6.2). 대기로 되돌리거나 다음 단계로 넘길 때는 비운다(6.3) |
 | `jobDeadlineAt` | 접수 + 30분. 넘으면 `TIMEOUT` |
+| `startedAt` | 워커가 처음 점유한 시각. GPU `claim`과 FastAPI 점유 모두 `COALESCE(started_at, now())`로 쓰고, 다시 점유해도 바꾸지 않는다. 화면 경과 시간용 |
 | `gpuOutput` | GPU 단계 결과: 보고한 `attemptId`, `baked.glb`(CPU 단계 입력이자 색 있는 미리보기)·`concept.png`의 키와 크기(NestJS가 정한 키, 6.1), `seed`, 형태 편집이면 `mmPerUnit` |
 | `result` | 7.1 형식 |
 | `failure` | 7.2 형식 |
@@ -271,7 +277,7 @@ GPU 서버는 NAT 뒤에 있어 들어오는 연결이 안 된다(1.1). 그래�
 ### 6.2 FastAPI CPU 단계 (분석 워커 VM)
 
 - 받는 방식: Pub/Sub 메시지 `{ "jobPublicId": "mjb_…" }`. **메시지는 "다시 확인하라"는 알림이고 `attemptId`를 싣지 않는다.**
-- 점유: FastAPI가 DB에서 `WAITING_CPU`인 그 작업을 `CPU_RUNNING`으로 바꾸며 새 `attemptId`·`leaseUntil`을 쓴다(조건부 한 문장). 바꾼 행이 없으면(이미 점유됐거나 끝났거나 취소됨) 처리하지 않고 ACK만 한다. 같은 메시지가 여러 번 와도 한 번만 점유된다.
+- 점유: FastAPI가 DB에서 `WAITING_CPU`인 그 작업을 `CPU_RUNNING`으로 바꾸며 새 `attemptId`·`leaseUntil`을 쓴다(조건부 한 문장). 같은 문장에서 `started_at = COALESCE(started_at, now())`도 쓴다(정밀 편집은 여기가 처음 점유다). 바꾼 행이 없으면(이미 점유됐거나 끝났거나 취소됨) 처리하지 않고 ACK만 한다. 같은 메시지가 여러 번 와도 한 번만 점유된다.
 - 처리 중 하트비트로 `leaseUntil`을 늘리고, 결과 저장 때는 자기 `attemptId`가 DB의 현재 값과 같을 때만 저장한다.
 - 입력: `baked.glb`(생성·형태 편집) 또는 원본 파일(정밀 편집만).
 - 처리: 5.2 순서. DFM 미리 판정은 서비스 측정 코드(`AI/mesh_measurement`)와 `dfm_rules`를 쓴다.
@@ -395,6 +401,11 @@ GPU 서버는 NAT 뒤에 있어 들어오는 연결이 안 된다(1.1). 그래�
 | `TIMEOUT` | 접수 후 30분 초과. GPU 시작 전이면 대기열 문구 | true |
 | `WORKER_LOST` | 워커가 끊겨 복구하지 못함 | true |
 
+- `details`는 아래 키만 고객에게 내보낸다. 없으면 `{}`다. 워커 원문, `attemptId`, 그 밖의 키(`dfmPreview` 등)는 내부에만 남긴다. 모양이 틀린 키는 NestJS가 그 키만 빼고 실패는 그대로 보인다.
+  - `reason: QUEUE`: `TIMEOUT` 중 GPU를 한 번도 쓰지 못하고 마감이 지난 경우. 화면이 코드별 문구를 쓰므로 대기열 문구는 이 값으로 고른다.
+  - `fields`: `PLAN_INVALID`에서 어긴 계획 위치 `[{ "path": "plan.operations.1.holeDiameterMm", "reason": "2~10mm여야 합니다." }]`. API의 `400 VALIDATION_FAILED`와 같은 모양이다. `nl3d_cpu`의 `validate_plan`은 (경로, 사유) 쌍을 돌려주므로 워커 연결 층(212 2차)이 이 모양으로 바꿔 저장한다.
+  - `operationIndex`: `OPERATION_FAILED`에서 실패한 연산의 순서(0부터).
+
 `retryable: true`이면 고객이 같은 계획으로 새 작업을 접수할 수 있다는 뜻이다. NestJS가 자동으로 다시 접수하지는 않는다(새 접수도 대기열 상한을 거친다). seed는 점유할 때마다 새로 정한다.
 
 ## 8. NestJS 사용자 API 제안
@@ -403,9 +414,9 @@ GPU 서버는 NAT 뒤에 있어 들어오는 연결이 안 된다(1.1). 그래�
 
 | 메서드·경로 | 하는 일 |
 | --- | --- |
-| `POST /api/v1/model-jobs/interpret` | 문장(+선택한 원본 `fileId`) → 해석 결과 전달 |
+| `POST /api/v1/model-jobs/interpret` | 요청 `{ text, sourceFileId }`(`text` 1~500자, `sourceFileId`는 고칠 본인 MODEL 파일 또는 `null`). NestJS가 파일의 형식·단위·분석 크기로 3장 `source`를 채워 FastAPI에 보내고, 응답은 3장 형식 그대로 돌려준다 |
 | `POST /api/v1/model-jobs` | 확인한 계획으로 작업 생성(`202`, `Idempotency-Key`). 174 1차 구현 |
-| `GET /api/v1/model-jobs/{publicId}` | 상태·결과 조회. 174 1차 구현 |
+| `GET /api/v1/model-jobs/{publicId}` | 상태·결과 조회. 174 1차 구현. `queueAhead`(내 앞에서 GPU를 쓸 작업 수)·`startedAt`(처음 점유 시각)은 244 |
 | `POST /api/v1/model-jobs/{publicId}/cancel` | 취소. 174 1차 구현 |
 | `GET /api/v1/model-jobs/active` | 내 진행 중 작업(없으면 `204`). 접수 응답을 놓친 화면이 작업 번호를 되찾는다(6.3) |
 | `GET /api/v1/model-jobs/{publicId}/events` | 변경 신호 SSE(8.1) |
@@ -463,6 +474,7 @@ GPU 서버는 NAT 뒤에 있어 들어오는 연결이 안 된다(1.1). 그래�
 | 버전 | 날짜 | 내용 |
 | --- | --- | --- |
 | v0.2 | 2026-10-31 | 첫 초안 |
+| v0.3.4 | 2026-11-03 | MR !162(FE 233) 요청 반영(S15P31D110-244): 해석 응답 `subjectKo`, 생성 크기는 `RESIZE LONGEST`로만, 안전 검사 거절 `CONTENT_REJECTED`, 사용자 해석 요청 `{ text, sourceFileId }`. 작업 `startedAt`, 조회 `queueAhead`, 실패 공개 `details`(`reason: QUEUE`·`fields`·`operationIndex`) |
 | v0.3.3 | 2026-11-03 | MR !149 리뷰 반영: 대기열로 되돌린 `fail`의 재전송은 `409 ATTEMPT_STALE`(워커는 무시하고 버림). 시간당 접수 한도는 만들어진 작업만 셈 |
 | v0.3.2 | 2026-11-02 | MR !136: `MIN_FEATURE`를 110 미세 피처 측정 상태로 판정(`MEASURED`일 때만 0.3mm 미만 WARN, `NOT_RUN`·`FAILED`·`NONE_DETECTED`는 `UNMEASURED`, NestJS와 같은 보류 규칙). `UNMEASURED` 예시를 "미세 피처 전체 최소값 미확정"으로 |
 | v0.3.1 | 2026-11-02 | MR !134 리뷰 반영: CPU `attemptId`는 FastAPI가 DB 점유 때 발급하고 메시지에 싣지 않음, 감시기 되돌림과 outbox 재발행을 한 문장으로(P2). `complete`는 파일 키를 받지 않고 NestJS가 정한 키를 HEAD로 확인(P3). `dfmPreview` 판정 값 목록·전체 판정 순위·화면 문구(P3). GPU 대기열 상한 10건과 `TIMEOUT` 자동 재접수 없음(P3). 되돌림 여유 15초와 워커 monotonic 기한(P4). `transfer-urls` 크기, 단계 `RENDERING_SOURCE`·`BAKING`, 응답 필드를 174 2차 구현과 맞춤 |

@@ -92,7 +92,8 @@ export function ItemEstimate({ view }: Readonly<{ view: ItemEstimateView }>) {
 
 /**
  * 02 아래 바 '견적 받기' 왼쪽: 예상 금액 합계(부가세 포함) · 예상 납기 (docs/screens.md 5장 25번).
- * 금액을 정하지 못한 품목이 있으면(partial) 그 품목을 뺀 합계라고 알리고, 납기 · 최소 주문 금액은 확정해 안내하지 않는다 (docs/quote-api-guide.md).
+ * 금액을 정하지 못한 품목이 있으면(partial) "지금까지 예상 금액"으로 쓰고 그 품목은 나중에 더한다고 알린다. 빠진 것보다 지금 상태를 말한다.
+ * 이때 납기 · 최소 주문 금액은 확정해 안내하지 않는다 (docs/quote-api-guide.md).
  * 안내는 할 일이 있을 때만 한 줄 더 둔다. 다시 계산하는 동안에도 줄 수를 그대로 두어 아래 바 높이가 바뀌지 않는다.
  * 좁은 화면에서는 합계 한 줄만 보이고, 자세히를 누르면 납기 · 안내 · 금액 자세히를 펼친다.
  * 펼친 뒤 바깥을 누르거나 Esc를 누르면 닫는다(넓은 화면의 창이 조건 칸을 가리지 않게)
@@ -103,12 +104,15 @@ export function EstimateTotal({
   requestedDueDate,
   open,
   onOpenChange,
+  className,
 }: Readonly<{
   view: TotalEstimateView;
   onRetry: () => void;
   requestedDueDate: string | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** 아래 바 안 자리 (넓은 화면의 줄 · 칸) */
+  className?: string;
 }>) {
   const detailId = useId();
   const root = useRef<HTMLDivElement>(null);
@@ -134,7 +138,12 @@ export function EstimateTotal({
   if (!view) return null;
   if (view.kind === 'failed') {
     return (
-      <div className="flex flex-wrap items-center gap-x-2 lg:justify-end">
+      <div
+        className={cn(
+          'flex flex-wrap items-center gap-x-2 lg:justify-end',
+          className,
+        )}
+      >
         <p className="text-label text-warning">금액을 계산하지 못했어요</p>
         <Button variant="quiet" onClick={onRetry}>
           다시 계산하기
@@ -144,7 +153,12 @@ export function EstimateTotal({
   }
   if (view.kind === 'text') {
     return (
-      <p className="text-label text-muted-foreground lg:text-right">
+      <p
+        className={cn(
+          'text-label text-muted-foreground lg:text-right',
+          className,
+        )}
+      >
         {view.text}
       </p>
     );
@@ -156,14 +170,15 @@ export function EstimateTotal({
   return (
     <div
       ref={root}
-      className="relative flex flex-wrap items-start gap-x-1 lg:justify-end"
+      className={cn(
+        'relative flex flex-wrap items-start gap-x-1 lg:justify-end',
+        className,
+      )}
     >
       <div className="grid min-w-0 flex-1 gap-0.5 lg:flex-none lg:justify-items-end">
         <p className="flex items-center justify-between gap-2">
           <span className="text-label text-muted-foreground">
-            {undecided > 0
-              ? `예상 금액 · 미정 ${undecided}개 빼고`
-              : '예상 금액 합계'}
+            {undecided > 0 ? '지금까지 예상 금액' : '예상 금액 합계'}
           </span>
           <span className="flex items-center gap-2">
             {updating && <Updating />}
@@ -186,6 +201,7 @@ export function EstimateTotal({
           <p className="text-caption text-muted-foreground">
             부가세 포함
             {expected && ` · 예상 납기 ${formatMonthDay(expected)}`}
+            {undecided > 0 && ` · 파일 ${undecided}개는 나중에 더해요`}
           </p>
           {notices.map((notice) => (
             <p

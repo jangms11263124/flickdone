@@ -5,6 +5,7 @@ import {
   hasAnalyzingFile,
   itemReadiness,
   readinessSummary,
+  type ItemReadiness,
 } from './item-readiness';
 
 function item(
@@ -125,6 +126,7 @@ describe('readinessSummary', () => {
     expect(summary).toEqual({
       readyCount: 1,
       allReady: false,
+      estimable: false,
       hasNote: true,
       text: '준비된 파일 1 / 4 · 재질을 골라주세요 · gear_old.stl을 바꿔주세요 · 분석이 끝날 때까지 기다려주세요',
     });
@@ -144,5 +146,19 @@ describe('readinessSummary', () => {
       readinessSummary([{ name: 'a.stl', readiness: 'ready' }]).allReady,
     ).toBe(true);
     expect(readinessSummary([]).allReady).toBe(false);
+  });
+
+  it('준비된 파일이 하나라도 있으면 다른 파일이 분석 중 · 재질 필요여도 미리 계산하고, 바꿔야 할 파일이 있으면 하지 않는다', () => {
+    const estimable = (...readiness: ItemReadiness[]) =>
+      readinessSummary(
+        readiness.map((r, i) => ({ name: `${i}.stl`, readiness: r })),
+      ).estimable;
+
+    expect(estimable('ready', 'analyzing', 'needsMaterial')).toBe(true);
+    expect(estimable('review', 'needsQuantity')).toBe(true);
+    expect(estimable('checkFailed')).toBe(true);
+    expect(estimable('analyzing', 'needsMaterial')).toBe(false);
+    expect(estimable('ready', 'replace')).toBe(false);
+    expect(estimable()).toBe(false);
   });
 });
