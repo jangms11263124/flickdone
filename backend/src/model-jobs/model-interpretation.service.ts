@@ -1,0 +1,206 @@
+import { HttpStatus, Inject, Injectable } from '@nestjs/common';
+import { and, desc, eq } from 'drizzle-orm';
+import type { Request } from 'express';
+import { AccessTokenAuthenticator, type AuthUser } from '../auth/auth.guard';
+import { publicId } from '../auth/auth-crypto';
+import { RateLimitService } from '../auth/rate-limit.service';
+import { ApiError } from '../common/api-error';
+import { parseBody } from '../common/validation';
+import { uuidv7 } from '../common/uuid';
+import { DRIZZLE, type Db } from '../db/drizzle.module';
+import {
+  aiCallLogs,
+  analysisJobs,
+  meshAnalyses,
+  uploadedFiles,
+} from '../db/schema';
+import { maskIntakeLog } from '../ai/intake-log';
+import {
+  interpretNl3d,
+  InterpretationFailure,
+  type InterpretationAttempt,
+} from '../ai/nl3d-interpretation';
+import {
+  Nl3dInterpretationProvider,
+  NL3D_PROMPT_VERSION,
+  NL3D_TIMEOUT_MS,
+  interpretationRequestSchema,
+  type InterpretationInput,
+} from '../ai/nl3d-interpretation.types';
+
+export const MODEL_INTERPRET_HOURLY_LIMIT = 30;
+function unavailable() {
+  return new (class extends ApiError {
+    override readonly retryAfterSeconds = 5;
+  })(
+    HttpStatus.SERVICE_UNAVAILABLE,
+    'AI_UNAVAILABLE',
+    'AI 해석을 사용할 수 없습니다. 잠시 뒤 다시 시도해 주세요.',
+  );
+}
+
+/** 해석만 수행한다. model_jobs 접수·상태·GPU/CPU 경로는 바꾸지 않는다. */
+@Injectable()
+export class ModelInterpretationService {
+  constructor(
+    @Inject(DRIZZLE) private readonly db: Db,
+    private readonly access: AccessTokenAuthenticator,
+    private readonly rateLimit: RateLimitService,
+    private readonly provider: Nl3dInterpretationProvider,
+  ) {}
+
+  async interpret(request: Request, body: unknown) {
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        this.execute(request, body, controller.signal),
+        new Promise<never>((_resolve, reject) => {
+          timer = setTimeout(() => {
+            controller.abort();
+            reject(unavailable());
+          }, NL3D_TIMEOUT_MS);
+        }),
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  private async execute(request: Request, body: unknown, signal: AbortSignal) {
+    const actor = await this.access.authenticate(request);
+    if (actor.role !== 'CUSTOMER')
+      throw new ApiError(
+        HttpStatus.FORBIDDEN,
+        'FORBIDDEN',
+        '고객만 3D 해석을 요청할 수 있습니다',
+      );
+    const command = parseBody(interpretationRequestSchema, body);
+    const input: InterpretationInput = {
+      text: command.text,
+      source: command.sourceFileId
+        ? await this.source(actor, command.sourceFileId)
+        : null,
+    };
+    await this.rateLimit.consume(
+      `model-interpret:${actor.id}`,
+      MODEL_INTERPRET_HOURLY_LIMIT,
+      3600,
+    );
+    if (signal.aborted) throw unavailable();
+    const interpretationId = publicId('int');
+    let result: Awaited<ReturnType<typeof interpretNl3d>>;
+    try {
+      result = await interpretNl3d(this.provider, input, signal);
+    } catch (error) {
+      if (!(error instanceof InterpretationFailure)) throw error;
+      await this.record(input, interpretationId, error.attempts);
+      throw unavailable();
+    }
+    await this.record(input, interpretationId, result.attempts);
+    return { interpretationId, ...result.answer };
+  }
+
+  private async record(
+    input: InterpretationInput,
+    interpretationId: string,
+    attempts: InterpretationAttempt[],
+  ) {
+    await this.db.insert(aiCallLogs).values(
+      attempts.map((attempt) => ({
+        id: uuidv7(),
+        kind: 'NL3D_INTERPRET' as const,
+        attemptNo: attempt.attemptNo,
+        inputText: maskIntakeLog(input.text),
+        rawOutput: null,
+        result: {
+          interpretationId,
+          category: attempt.category,
+          outcome: attempt.schemaValid
+            ? attempt.category
+              ? 'REJECTED'
+              : 'SUCCESS'
+            : 'FAILED',
+        },
+        schemaValid: attempt.schemaValid,
+        model: attempt.model,
+        promptVersion: NL3D_PROMPT_VERSION,
+        latencyMs: attempt.latencyMs,
+        error: attempt.error,
+      })),
+    );
+  }
+
+  private async source(
+    actor: AuthUser,
+    fileId: string,
+  ): Promise<NonNullable<InterpretationInput['source']>> {
+    const [file] = await this.db
+      .select()
+      .from(uploadedFiles)
+      .where(eq(uploadedFiles.publicId, fileId));
+    if (file?.ownerId !== actor.id || file.kind !== 'MODEL')
+      throw new ApiError(
+        HttpStatus.NOT_FOUND,
+        'NOT_FOUND',
+        '파일을 찾을 수 없습니다',
+      );
+    if (file.deletedAt)
+      throw new ApiError(
+        HttpStatus.GONE,
+        'FILE_DELETED',
+        '원본 파일이 삭제되었습니다',
+      );
+    if (file.status !== 'UPLOADED' || !['STL', 'OBJ'].includes(file.format))
+      throw new ApiError(
+        HttpStatus.UNPROCESSABLE_ENTITY,
+        'FILE_INVALID',
+        '편집에 쓸 수 없는 파일입니다',
+      );
+    if (!file.storageKey)
+      throw new ApiError(
+        HttpStatus.GONE,
+        'FILE_DELETED',
+        '원본 파일이 삭제되었습니다',
+      );
+    const [row] = await this.db
+      .select({ mesh: meshAnalyses })
+      .from(analysisJobs)
+      .innerJoin(meshAnalyses, eq(meshAnalyses.id, analysisJobs.meshAnalysisId))
+      .where(
+        and(
+          eq(analysisJobs.fileId, file.id),
+          eq(analysisJobs.status, 'SUCCEEDED'),
+          eq(meshAnalyses.unit, file.unit),
+        ),
+      )
+      .orderBy(desc(analysisJobs.finishedAt), desc(analysisJobs.id))
+      .limit(1);
+    const mesh = row?.mesh;
+    const sizes = [mesh?.bboxXMm, mesh?.bboxYMm, mesh?.bboxZMm];
+    if (
+      !mesh ||
+      sizes.some(
+        (value) =>
+          value === null ||
+          value === undefined ||
+          !Number.isFinite(Number(value)) ||
+          Number(value) <= 0,
+      )
+    )
+      throw new ApiError(
+        HttpStatus.CONFLICT,
+        'FILE_NOT_READY',
+        '원본 파일의 크기 분석이 아직 완료되지 않았습니다',
+      );
+    return {
+      format: file.format as 'STL' | 'OBJ',
+      unit: file.unit,
+      bboxMm: {
+        x: Number(mesh.bboxXMm),
+        y: Number(mesh.bboxYMm),
+        z: Number(mesh.bboxZMm),
+      },
+    };
+  }
+}
