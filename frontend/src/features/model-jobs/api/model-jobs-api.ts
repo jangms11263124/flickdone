@@ -124,8 +124,9 @@ export function fetchModelJobPreviewUrls(jobId: string, signal?: AbortSignal) {
 }
 
 /**
- * 문장 해석 (계약 8장 제안 `POST /model-jobs/interpret`, S15P31D110-177). 아직 BE에 없어
- * 개발 스위치(model-jobs-flag.ts)를 켰을 때만 부른다. 생기면 생성 타입으로 바꾼다
+ * 문장 해석 `POST /model-jobs/interpret` (S15P31D110-177로 BE에 있음, 요청 `{ text, sourceFileId }`).
+ * 결과 등록 · 미리보기 주소가 아직 없어 입구를 막아 둔 동안(model-jobs-flag.ts)은 개발 스위치를 켰을 때만 부른다.
+ * 다 만든 결과를 고칠 때 보내는 sourceJobId는 BE 요청(계약 8.2 제안)이라 지금 BE는 400으로 거절한다
  */
 export function interpretModelText(
   body: ModelInterpretRequest,

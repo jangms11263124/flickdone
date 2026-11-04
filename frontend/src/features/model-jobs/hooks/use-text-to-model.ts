@@ -207,8 +207,8 @@ export function useTextToModel({
   };
 
   /**
-   * 글을 해석한다. 해석 API(계약 8장 제안)는 개발 스위치를 켰을 때만 부른다.
-   * base가 있으면 그 모양을 원본으로 고친다(sourceJobId, BE 요청 제안), 없으면 올린 파일(있으면) 또는 새로 만들기.
+   * 글을 해석한다(입구가 개발 스위치로 막혀 있는 동안은 켰을 때만 불린다).
+   * base가 있으면 그 모양을 원본으로 고친다(sourceJobId, 계약 8.2 제안), 없으면 올린 파일(있으면) 또는 새로 만들기.
    * 실패하면 보던 카드(확인 · 되물음)로 돌아가 고른 값 · 처음 글을 잃지 않게 한다
    */
   const run = async (text: string, base?: number): Promise<boolean> => {

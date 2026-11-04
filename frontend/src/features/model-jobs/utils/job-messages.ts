@@ -90,7 +90,7 @@ export function failureCopy(failure: ModelJobFailure): FailureCopy {
   );
 }
 
-/** 글 해석 실패 (계약 8장 제안 POST /model-jobs/interpret). 다시 보내도 풀리지 않는 실패는 할 일을 따로 알린다 */
+/** 글 해석 실패 (POST /model-jobs/interpret). 다시 보내도 풀리지 않는 실패는 할 일을 따로 알린다 */
 export function interpretErrorMessage(error: unknown): string {
   if (isApiError(error, 'RATE_LIMITED')) return '잠시 후 다시 보내주세요.';
   if (

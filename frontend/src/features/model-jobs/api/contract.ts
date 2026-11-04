@@ -1,8 +1,10 @@
+import type { ApiRequestBody } from '@/shared/types/api';
 import type { ModelJobCreate, ModelJobPlan } from './model-jobs-api';
 
 /**
- * 생성 API 타입(api-schema.ts)에 아직 없는 값. docs/ai/213-nl3d-contract.md 기준으로 따로 두고,
- * BE가 OpenAPI에 넣으면 생성 타입으로 바꾼다 (S15P31D110-177 해석 · -175 결과 등록).
+ * 생성 API 타입(api-schema.ts)으로 다 나타내지 못하는 값. docs/ai/213-nl3d-contract.md 기준으로 따로 둔다.
+ * - 해석(S15P31D110-177)은 BE에 있다. 응답은 생성 타입보다 넓은 아래 형식으로 받는다(생성 응답을 그대로 넣을 수 있음)
+ * - 결과 등록 · 미리보기 주소(-175)와 sourceJobId(계약 8.2)는 제안이라 BE가 OpenAPI에 넣으면 생성 타입으로 바꾼다
  */
 
 /** 진행 단계 (계약 4.2). 생성 타입은 string이라 화면 문구용으로 좁힌다 */
@@ -31,7 +33,7 @@ export type InterpretationKind =
 
 export type ContractWarning = { code: string; message: string };
 
-/** 문장 해석 결과 (계약 3장, 사용자 API는 8장 제안 `POST /model-jobs/interpret`) */
+/** 문장 해석 결과 (계약 3장, `POST /model-jobs/interpret` 응답) */
 export type ModelInterpretation = {
   interpretationId: string;
   kind: InterpretationKind;
@@ -50,20 +52,21 @@ export type ModelInterpretation = {
 /** 해석에 보내는 글 길이 상한 (BE 화면 흐름 문서 ② "고객 문장 1~500자") */
 export const MAX_MODEL_TEXT = 500;
 
-/** BE 화면 흐름 문서(2026-11-03) ② 형식. 이름 · 형식은 S15P31D110-177에서 확정한다 */
-export type ModelInterpretRequest = {
-  /** 고객 문장 1~MAX_MODEL_TEXT자 */
-  text: string;
-  /** 올린 파일을 고칠 때 그 파일, 새로 만들면 null */
-  sourceFileId: string | null;
+/**
+ * 해석 요청. 문장(1~MAX_MODEL_TEXT자)과 고칠 올린 파일(새로 만들면 null)은 생성 타입 그대로다
+ */
+export type ModelInterpretRequest = ApiRequestBody<
+  '/model-jobs/interpret',
+  'post'
+> & {
   /**
-   * BE 요청(제안): 다 만든 내 작업의 결과를 고칠 때 그 작업 (말로 고치기, S15P31D110-234).
+   * BE 요청(계약 8.2 제안, 아직 없음): 다 만든 내 작업의 결과를 고칠 때 그 작업 (말로 고치기, S15P31D110-234).
    * 결과는 accept 전에는 파일이 아니라 sourceFileId로 넘길 수 없다. 원본 크기는 그 작업의 result.mesh.bboxMm을 쓴다
    */
   sourceJobId?: string | null;
 };
 
-/** 작업 접수 본문. 말로 고치기는 원본으로 다 만든 작업(sourceJobId, BE 요청 제안)을 넘긴다 */
+/** 작업 접수 본문. 말로 고치기는 원본으로 다 만든 작업(sourceJobId, 계약 8.2 제안)을 넘긴다 */
 export type ModelJobCreateBody = ModelJobCreate & { sourceJobId?: string };
 
 /** 결과 등록 (계약 8장 제안 `POST /model-jobs/{jobId}/accept`, S15P31D110-175). 두 번 불러도 같은 fileId */
