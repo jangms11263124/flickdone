@@ -63,7 +63,7 @@ export function headerLoginHref(pathname: string): string {
 }
 
 /**
- * 02 파일 올리기 · 제작 조건 화면인지. 헤더의 "만들던 견적"은 이 밖에서만 보인다
+ * 02 모델 준비 · 제작 조건 화면인지. 헤더의 "만들던 견적"은 이 밖에서만 보인다
  * (와이어프레임 00 버튼별 연결: 만들던 견적이 있을 때, 02 밖에서)
  */
 export function isQuoteEditing(pathname: string): boolean {

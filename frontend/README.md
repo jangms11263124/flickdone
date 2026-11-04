@@ -40,6 +40,7 @@
 
 디자인 시스템(design-system-samsung v1.2.1)의 토큰·글꼴을 Tailwind 테마와 shadcn/ui에 연결해 두었다. 선정 이유는 [docs/library-comparison.md](../docs/library-comparison.md).
 
+- 고객 화면을 만들거나 고치기 전에 [docs/ui-rules.md](../docs/ui-rules.md)(화면 규칙: 버튼 위계, 카드, 상태 표시, 휴대폰 배치, 문구)를 먼저 읽는다. 운영 화면은 그 문서 1장의 범위를 따른다.
 - 토큰 원본은 `src/styles/tokens.json`, `tokens.css`는 생성본이라 직접 고치지 않는다. 값을 바꾸면 `pnpm --filter frontend tokens`로 다시 만든다(색 대비 검사 포함).
 - `src/styles/globals.css`가 토큰을 Tailwind 이름에 잇는다. 색·크기를 숫자로 쓰지 말고 아래 클래스를 쓴다.
   - 색: shadcn 이름(`bg-background` `text-foreground` `bg-primary` `text-muted-foreground` `border-input` …)과 디자인 시스템 이름(`bg-canvas` `bg-stage` `text-success`/`bg-success-bg` `warning` `danger` `info` `lavender` …)
@@ -48,7 +49,7 @@
   - 글자: `text-display` `text-page` `text-section` `text-title` `text-body` `text-label` `text-caption` `text-price`
   - 그 밖: `shadow-surface` `shadow-dialog` `max-w-content`. 간격은 Tailwind 기본(`p-4` = 16px)이 디자인 시스템 간격 단위와 같다
 - **다크 화면이 기본이다**(와이어프레임 v1.0). 루트 레이아웃이 `<html data-theme="dark">`로 켜고, 색 클래스는 그대로 다크 토큰 값으로 바뀐다. 다크에서만 모양을 바꿀 때는 `dark:` 접두사를 쓴다. 인쇄는 라이트 색으로 나온다.
-- 글꼴은 Pretendard 서브셋 3개(`src/assets/fonts/`)를 우리 서버에서 준다.
+- 글꼴은 Pretendard 서브셋 3개와 JetBrains Mono 서브셋 2개(`src/assets/fonts/`)를 우리 서버에서 준다. 파일명·견적번호처럼 글자를 하나씩 읽어야 하는 값은 `font-mono`(JetBrains Mono, 한글은 Pretendard)를 쓴다. 금액·수량은 `font-mono` 대신 `tabular-nums`로 자릿수를 맞춘다.
 - 컴포넌트는 `pnpm --filter frontend exec shadcn add <이름>`으로 `src/components/ui/`에 받은 뒤, 디자인 시스템의 컴포넌트 계약(버튼은 알약형·48px 등)에 맞게 고쳐 쓴다.
   - 받은 파일의 `import { cn } from 'cn'`은 `@/lib/utils`로 바꾼다(안 바꾸면 lint 오류). 이 `cn`은 디자인 토큰 이름을 알고 있어서 `text-label`(글자 크기)과 `text-foreground`(색)를 함께 남긴다. `globals.css`에 토큰 이름을 더하면 `src/lib/utils.ts`에도 더한다(`utils.test.ts`가 확인).
 
@@ -69,14 +70,26 @@
   - 폼을 실수로 제출하지 않도록 `type` 기본값이 `button`이다. 제출 버튼은 `type="submit"`.
   - 요청 중에는 `loading`(+ `loadingText`)을 준다. 누를 수 없게 되어 두 번 제출되지 않고, `aria-busy`와 처리 중 문구가 붙는다.
   - 링크를 버튼 모양으로: `<Link href="/quote/new" className={buttonVariants({ variant: 'primary' })}>`.
-- **Field**: `label`·`description`·`error`를 주면 안의 입력(`Input`·`Textarea`·`NativeSelect`)에 `id`·`aria-describedby`·`aria-invalid`가 자동으로 붙는다. Field 하나에 입력 하나를 넣고, `id`가 필요하면 입력에 준다(없으면 자동).
+- **Field**: `label`·`description`·`error`를 주면 안의 입력(`Input`·`Textarea`·`Select`·`NativeSelect`)에 `id`·`aria-describedby`·`aria-invalid`가 자동으로 붙는다(`Select`는 열기 칸 `SelectTrigger`에). Field 하나에 입력 하나를 넣고, `id`가 필요하면 입력에 준다(없으면 자동).
   - 오류가 나도 사용자가 입력한 값은 지우지 않는다. `disabled`·`readOnly`는 입력에 그대로 준다.
   - 오류 문구는 입력에 연결돼 읽히고 바로 소리 내 알리지는 않는다(`role="alert"` 없음). 제출할 때 첫 오류 입력으로 포커스를 옮긴다.
-  - 선택 상자는 휴대폰 기본 선택 화면이 열리는 `NativeSelect`·`NativeSelectOption`을 쓴다.
+  - 고객 화면의 선택 상자는 `Select`(`src/components/ui/select.tsx`)를 쓴다. 브라우저 기본 목록 대신 칸과 같은 너비의 카드 색 목록이 칸 바로 아래에 열린다. 휴대폰에서도 같은 목록이 열리고, 선택지가 10개 이하라 충분하다(`docs/screens.md` 5장 26번).
+    - `<Select value onValueChange><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value>…</SelectItem></SelectContent></Select>`.
+    - `SelectItem`의 `value`는 빈 문자열을 쓸 수 없다. '전체'처럼 조건 없음은 따로 정한 값으로 넣고, 주소 · 조회에서 조건 없음으로 바꾼다.
+    - 고른 값은 `onValueChange`로 받는다. 폼에 남는 숨은 값은 늦게 바뀌니 `FormData`로 읽지 않는다.
+    - 테스트(jsdom)에서는 `src/components/ui/test-select.ts`의 `fillSelectDom()`을 파일 맨 위에서 부르고 `chooseOption(열기 칸, '항목')`으로 고른다.
+  - 운영 화면(09 · 10)은 아직 휴대폰 기본 선택 화면이 열리는 `NativeSelect`·`NativeSelectOption`을 쓴다. 운영 화면 디자인을 맞출 때 `Select`로 함께 바꾼다.
 - **Badge**: `tone`은 `neutral`(기본)·`success`·`info`·`warning`·`danger`·`lavender`·`plain`·`muted`. 상태는 색만으로 구분하지 않고 항상 문구로 쓴다(예: `PASS · 제작 가능`).
   - `success`·`warning`·`danger`에는 아이콘이 기본으로 붙는다. `icon`으로 바꾸거나 `icon={null}`로 뺀다.
   - `lavender`는 `AI 제안` 배지에만 쓴다.
   - `plain`(진행 중)·`muted`(끝난 것)는 배경 없이 글자만 보인다(글자 크기는 다른 배지와 같다). 고객 화면 상태에 쓴다(`docs/screens.md` 5장 27번).
+- **MiddleTruncate**: 폭이 정해진 칸의 파일명. 길면 끝 10글자(버전·확장자)를 남기고 가운데를 줄인다(`housing_cover_assemb…ly_v12.stl`). 끝을 자르면 `v12`·`v13`이 같아 보이기 때문. 글꼴은 감싸는 쪽에서 `font-mono`로 준다.
+- **TabList**(`src/components/ui/tabs.tsx`): 칸을 반씩 나눈 탭. 패널에는 `tabPanelProps(id, value, selected)`를 펼쳐 붙이면 탭과 이어지고 고르지 않은 패널은 숨는다. 화살표 · Home · End로 옮긴다.
+- **AI 대화 부품**(`src/components/chat/`, 02 · 말로 만들기가 같이 쓴다):
+  - `ChatComposer`: 탭 아래 입력창. 값은 부르는 쪽이 들고(`value` · `onValueChange`, 예시 칩이 채움), `onSend`는 앞뒤 공백을 뺀 글을 받는다. Enter로 보내고 Shift+Enter · 한글 조합 중 Enter는 보내지 않으며, 터치 화면은 Enter가 줄바꿈이다. `keyHint`를 주면 아래에 "Enter 보내기 · Shift+Enter 줄바꿈"을 키보드 화면에만 보이고(터치 화면은 숨김, 입력 칸 설명으로 잇지 않음), `hint`는 늘 보이는 안내로 입력 칸 설명(`aria-describedby`)에 잇는다.
+  - `ChatLog`: 대화 목록. 처음부터 있는 안내(인사 · 최근 견적)는 `intro`에, 새 메시지는 `children`에 넣는다(children만 `role="log"`로 읽힘). `scrollKey`가 바뀌면 맨 아래로 내린다.
+  - `ChatBubble`(고객 글) · `ChatCard`(AI 카드, `tone="quiet"`는 배경 없음. 제목 앞 아이콘은 기본으로 없고 `icon`을 줄 때만 붙는다. AI 표시 반짝이는 탭에만 둔다, `docs/screens.md` 5장 19번) · `ChatNote`(카드 안 작은 안내, 앞에 ⓘ).
+  - `ExampleChips`: 눌러서 입력창을 채우는 예시(보내지 않는다). `ChoiceChips`: 하나만 고르는 선택지(라디오). 고르는 칩 모양은 `choiceClassName`을 같이 쓴다.
 - **상태 배지**(`src/components/status/`): 견적·주문·결제·DFM 상태값은 문구를 직접 만들지 말고 아래 배지를 쓴다. 문구는 와이어프레임 v1.0이고, 톤은 화면마다 다르다(`docs/screens.md` 5장 27번).
 
   ```
@@ -185,6 +198,7 @@
       if (isApiError(error, 'QUOTE_EXPIRED')) { … }
 
 - 로그인 토큰은 자동으로 붙고, 만료되면 refresh를 한 번만 부른 뒤 다시 보낸다. 공개 API는 `auth: false`.
+- 로그인이 필요한 변경 신호(SSE)는 `openEventStream(path, { onOpen, onMessage, signal })`으로 연다. 브라우저 `EventSource`는 `Authorization` 헤더를 붙일 수 없어 fetch로 읽는다. 다시 연결 · 무신호 감시는 부르는 쪽이 정한다(예: `features/model-jobs/hooks/use-model-job.ts`).
 - 로그인 상태는 `@/features/auth/hooks/use-session`의 `useSession()`(`status`: `loading`·`authenticated`·`guest`, `user.role`)으로 읽는다. 앱을 열 때 루트 레이아웃이 refresh 쿠키로 되살린다.
 - 로그인이 필요한 화면은 `@/features/auth/components/require-auth`의 `<RequireAuth roles={['CUSTOMER']}>`처럼 감싼다. 비회원이면 `/login?next=<지금 주소>`로, 역할이 맞지 않으면 그 역할의 기본 화면(`homePathFor`)으로 보낸다.
 - 로그인 후 이동은 `safeNextPath()`로 우리 사이트(같은 출처) 경로만 허용한다. 문자열로 검사하지 말고 이 함수를 쓴다(탭·줄바꿈·`\` 우회).

@@ -43,6 +43,7 @@ export const modelJobs = pgTable(
     resultFileId: uuid().references(() => uploadedFiles.id), // 고객이 확정해 등록한 MODEL 파일 (175)
     jobDeadlineAt: ts().notNull(), // 접수 + 30분. 넘으면 TIMEOUT
     createdAt: createdAt(),
+    startedAt: ts(), // 워커가 처음 점유한 시각. 다시 점유해도 바꾸지 않는다 (화면 경과 시간)
     updatedAt: ts().notNull().defaultNow(),
     finishedAt: ts(),
   },

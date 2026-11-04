@@ -152,8 +152,8 @@ export const outboxEvents = pgTable(
   'outbox_events',
   {
     id: id(),
-    eventType: varchar({ length: 40 }).notNull(), // ANALYSIS_REQUESTED
-    aggregateId: uuid().notNull(), // analysis_jobs.id
+    eventType: varchar({ length: 40 }).notNull(), // ANALYSIS_REQUESTED | MODEL_JOB_CPU_REQUESTED
+    aggregateId: uuid().notNull(), // eventType에 따라 analysis_jobs.id | model_jobs.id
     payload: jsonb().$type<Record<string, unknown>>().notNull(),
     status: outboxStatus().notNull().default('PENDING'),
     publishAttempts: integer().notNull().default(0),

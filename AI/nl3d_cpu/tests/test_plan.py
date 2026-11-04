@@ -19,6 +19,37 @@ def paths(plan):
 
 
 class PlanTests(unittest.TestCase):
+    def test_malformed_faces_and_null_optional_numbers_are_rejected(self):
+        for face in ([], {}, None, True):
+            hole = {"op": "HOLE", "face": face, "diameterMm": 3, "through": True}
+            self.assertEqual(
+                paths({"generative": None, "operations": [hole]}),
+                ["plan.operations.0.face"],
+            )
+        for field in ("holeDiameterMm", "bandThicknessMm"):
+            self.assertEqual(
+                paths(
+                    {
+                        "generative": None,
+                        "operations": [{"op": "KEYRING_LOOP", field: None}],
+                    }
+                ),
+                [f"plan.operations.0.{field}"],
+            )
+
+    def test_nonfinite_and_unrepresentable_offsets_are_rejected(self):
+        for value in (float("inf"), float("nan"), 10**400):
+            hole = {
+                "op": "HOLE",
+                "diameterMm": 3,
+                "through": True,
+                "offsetMm": {"u": value},
+            }
+            self.assertEqual(
+                paths({"generative": None, "operations": [hole]}),
+                ["plan.operations.0.offsetMm"],
+            )
+
     def test_contract_examples_are_valid(self):
         self.assertEqual(validate_plan(GENERATE), [])
         hole = {"op": "HOLE", "face": "TOP", "diameterMm": 5.0, "through": True}

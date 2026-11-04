@@ -15,7 +15,11 @@ export function validateExtraction(
 ): string[] {
   const errors: string[] = [];
   const refs = new Set<string>();
-  const source = [input.text, ...input.history.map((h) => h.answer)].join('\n');
+  const source = [
+    input.text,
+    ...input.history.map((h) => h.answer),
+    ...(input.specPages ?? []).map((page) => page.text),
+  ].join('\n');
   for (const line of raw.items) {
     if (refs.has(line.line_ref)) errors.push('DUPLICATE_LINE');
     refs.add(line.line_ref);
@@ -56,6 +60,17 @@ export function validateExtraction(
     input.items.some((item) => !refs.has(`ITEM-${item.itemNo}`))
   )
     errors.push('OMITTED_CURRENT_ITEM');
+  // 재질·수량도 문제도 없는 NEW 라인은 고객이 요청하지 않은 빈 품목이다 (S15P31D110-250, NEW-D-T07a)
+  if (
+    raw.items.some(
+      (line) =>
+        line.line_ref.startsWith('NEW-') &&
+        line.material === null &&
+        line.quantity === null &&
+        !raw.issues.some((issue) => issue.line_ref === line.line_ref),
+    )
+  )
+    errors.push('EMPTY_NEW_LINE');
   return [...new Set(errors)];
 }
 
@@ -113,6 +128,14 @@ function evidence(context: LineContext, errors: string[]): void {
 
 function currentValues(context: LineContext, errors: string[]): void {
   const { line, input, current } = context;
+  // An empty option list is not an explicit refusal. A cited spec may fill that initial blank,
+  // while a nonempty customer selection still requires a correction in the latest answer.
+  const finishQuote = line.raw_fields.finishes;
+  const initialSpecFinish =
+    current?.current.finishCodes.length === 0 &&
+    finishQuote !== null &&
+    finishQuote.length > 0 &&
+    input.specPages?.some((page) => page.text.includes(finishQuote));
   if (
     current?.current.materialCode &&
     line.material &&
@@ -132,6 +155,7 @@ function currentValues(context: LineContext, errors: string[]): void {
     ['specified', 'explicit_none'].includes(line.finishes.mode) &&
     JSON.stringify(line.finishes.codes) !==
       JSON.stringify(current.current.finishCodes) &&
+    !initialSpecFinish &&
     !input.text.includes(line.raw_fields.finishes ?? '\u0000')
   )
     errors.push('STALE_FINISH_OVERRIDE');
@@ -203,14 +227,38 @@ function droppedSelections(context: LineContext, errors: string[]): void {
     !localIssues.some((issue) => issue.field === 'material')
   )
     errors.push('DROPPED_EXPLICIT_MATERIAL');
+  // 새로 고른 재질은 원문에 승인 별칭·정책 재질 이름·코드가 있어야 한다. '말랑한'처럼 목록에 없는
+  // 성질 표현을 비슷한 재질로 추측하지 않는다 (S15P31D110-250, 117 HO-117-06)
   if (
-    line.finishes.mode === 'specified' &&
+    line.material &&
+    line.material !== context.current?.current.materialCode &&
+    materialQuote &&
+    ![
+      line.material,
+      ...(aliases.materials[line.material] ?? []),
+      ...input.materials
+        .filter((material) => material.code === line.material)
+        .map((material) => material.name),
+    ].some((name) => materialQuote.includes(compact(name)))
+  )
+    errors.push('UNAPPROVED_MATERIAL_EXPRESSION');
+  const requestedFinish = Object.values(aliases.finishes)
+    .flat()
+    .some((name) =>
+      compact(line.raw_fields.finishes ?? '').includes(compact(name)),
+    );
+  // 확인 필요(needs_confirmation)는 모순·모호한 후공정에만 쓴다. 명확히 요청한 미지원 후공정은
+  // 코드를 보존하고 unsupported로 남겨야 재질 대안 선택지가 생긴다 (S15P31D110-250, NEW-D-T06b)
+  const undecidedFinish = localIssues.some(
+    (issue) =>
+      issue.field === 'finishes' &&
+      (issue.type === 'conflict' || issue.type === 'ambiguous'),
+  );
+  if (
+    requestedFinish &&
     line.finishes.codes.length === 0 &&
-    Object.values(aliases.finishes)
-      .flat()
-      .some((name) =>
-        compact(line.raw_fields.finishes ?? '').includes(compact(name)),
-      )
+    (line.finishes.mode === 'specified' ||
+      (line.finishes.mode === 'needs_confirmation' && !undecidedFinish))
   )
     errors.push('DROPPED_REQUESTED_FINISH');
 }

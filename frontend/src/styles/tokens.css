@@ -37,7 +37,7 @@
   --sf-color-kakao: #FEE500;
   --sf-color-kakao-text: #191919;
   --sf-font-body: "Pretendard Variable", Pretendard, "Malgun Gothic", system-ui, sans-serif;
-  --sf-font-mono: Consolas, ui-monospace, monospace;
+  --sf-font-mono: "JetBrains Mono Variable", Consolas, ui-monospace, "Pretendard Variable", monospace;
   --sf-space-1: 4px;
   --sf-space-2: 8px;
   --sf-space-3: 12px;

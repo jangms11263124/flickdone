@@ -1,0 +1,159 @@
+import { NETWORK_ERROR, isApiError } from '@/lib/api';
+import { RATE_LIMITED_MESSAGE } from '@/features/files/utils/upload-error-message';
+import type { ModelJob, ModelJobFailure } from '../api/model-jobs-api';
+
+export type FailureCopy = { title: string; action: string };
+
+const NETWORK_MESSAGE =
+  '서버에 연결할 수 없어요. 연결을 확인하고 다시 시도해주세요.';
+
+/** 실패 코드별 문구 (계약 7.2). 서버 message 대신 화면 문구를 쓴다 */
+const FAILURE_COPY: Record<string, FailureCopy> = {
+  SOURCE_UNREADABLE: {
+    title: '원본 파일을 읽지 못했어요',
+    action: '파일을 다시 올려주세요.',
+  },
+  PLAN_INVALID: {
+    title: '만들 수 없는 치수예요',
+    action: '크기나 구멍 치수를 바꿔주세요.',
+  },
+  OPERATION_FAILED: {
+    title: '구멍이나 고리를 넣지 못했어요',
+    action: '위치나 크기를 바꿔주세요.',
+  },
+  NOT_REPAIRABLE: {
+    title: '출력할 수 있는 모양으로 다듬지 못했어요',
+    action: '다시 만들거나 글을 바꿔주세요.',
+  },
+  OUT_OF_BUILD_VOLUME: {
+    title: '출력 장비보다 커요',
+    action: '크기를 줄여주세요.',
+  },
+  OUTPUT_TOO_LARGE: {
+    title: '모양이 너무 복잡해요',
+    action: '더 단순한 모양으로 다시 적어주세요.',
+  },
+  GENERATION_FAILED: {
+    title: '모양을 만들지 못했어요',
+    action: '다시 만들어주세요.',
+  },
+  // 할 일은 서버 문구가 없을 때만 쓴다 (failureCopy의 TIMEOUT)
+  TIMEOUT: {
+    title: '시간 안에 만들지 못했어요',
+    action: '잠시 후 다시 만들어주세요.',
+  },
+  WORKER_LOST: {
+    title: '만드는 중에 멈췄어요',
+    action: '다시 만들어주세요.',
+  },
+};
+
+/**
+ * 수치만 고치면 되는 실패인지: 확인 카드로 돌아가 크기 · 고리 값을 고친다 (BE 화면 흐름 문서 ⑥ "문장 · 수치 고치기").
+ * 확인 카드는 새로 만들기의 크기와 키링 고리만 고치므로, 그 값이 없는 작업(형태 · 정밀 편집의 크기 · 구멍)은 돌려보내지 않는다.
+ * 정밀 편집 값 고치기는 S15P31D110-235에서 더한다
+ */
+export function canEditValues(
+  failure: ModelJobFailure,
+  job: Pick<ModelJob, 'kind' | 'plan'>,
+): boolean {
+  const size = job.kind === 'GENERATE';
+  const keyring = (job.plan.operations ?? []).some(
+    (op) => op.op === 'KEYRING_LOOP',
+  );
+  switch (failure.code) {
+    // 생성형 결과는 자동으로 줄이므로 크기를 직접 키운 경우만 온다 (계약 7.2)
+    case 'OUT_OF_BUILD_VOLUME':
+      return size;
+    case 'OPERATION_FAILED':
+      return keyring;
+    case 'PLAN_INVALID':
+      return size || keyring;
+    default:
+      return false;
+  }
+}
+
+export function failureCopy(failure: ModelJobFailure): FailureCopy {
+  // 대기열에서 GPU를 쓰기 전에 마감이 지난 경우와 처리 중 시간 초과를 BE가 문구로 나눠 보낸다(계약 4.1).
+  // 응답에 failure.details가 열리면(계약 7.2) 그 값으로 화면 문구를 나누고, 그 전까지는 서버 문구를 쓴다
+  if (failure.code === 'TIMEOUT' && failure.message.trim()) {
+    return { title: FAILURE_COPY.TIMEOUT.title, action: failure.message };
+  }
+  return (
+    FAILURE_COPY[failure.code] ?? {
+      title: '모양을 만들지 못했어요',
+      action: failure.retryable
+        ? '다시 만들어주세요.'
+        : '글을 바꿔 다시 적어주세요.',
+    }
+  );
+}
+
+/** 글 해석 실패 (계약 8장 제안 POST /model-jobs/interpret). 다시 보내도 풀리지 않는 실패는 할 일을 따로 알린다 */
+export function interpretErrorMessage(error: unknown): string {
+  if (isApiError(error, 'RATE_LIMITED')) return '잠시 후 다시 보내주세요.';
+  if (
+    isApiError(error, 'LOGIN_REQUIRED') ||
+    isApiError(error, 'UNAUTHORIZED') ||
+    isApiError(error, 'FORBIDDEN')
+  ) {
+    return '고객 계정으로 로그인해주세요.';
+  }
+  if (isApiError(error, NETWORK_ERROR)) return NETWORK_MESSAGE;
+  return '글을 읽지 못했어요. 다시 보내주세요.';
+}
+
+/** 작업 접수 실패 (docs/api.md 14장 POST /model-jobs 에러) */
+export function createJobErrorMessage(error: unknown): string {
+  if (isApiError(error, 'MODEL_JOB_IN_PROGRESS')) {
+    return '만들고 있는 모양이 있어요. 다 만든 뒤 다시 만들어주세요.';
+  }
+  if (isApiError(error, 'RATE_LIMITED')) {
+    switch (error.details.reason) {
+      case 'RATE_LIMIT':
+        return '한 시간에 10번까지 만들 수 있어요. 잠시 후 다시 만들어주세요.';
+      // GPU 대기열 10건 (이유 문장은 붙이지 않는다, 토스 라이팅)
+      case 'QUEUE_FULL':
+        return '잠시 후 다시 만들어주세요.';
+      default:
+        return RATE_LIMITED_MESSAGE;
+    }
+  }
+  if (isApiError(error, 'VALIDATION_FAILED')) {
+    return '크기와 고리 치수를 다시 확인해주세요.';
+  }
+  if (
+    isApiError(error, 'NOT_FOUND') ||
+    isApiError(error, 'FILE_DELETED') ||
+    isApiError(error, 'FILE_INVALID')
+  ) {
+    return '원본 파일을 쓸 수 없어요. 파일을 다시 올려주세요.';
+  }
+  if (
+    isApiError(error, 'LOGIN_REQUIRED') ||
+    isApiError(error, 'UNAUTHORIZED') ||
+    isApiError(error, 'FORBIDDEN')
+  ) {
+    return '고객 계정으로 로그인해주세요.';
+  }
+  if (isApiError(error, NETWORK_ERROR)) return NETWORK_MESSAGE;
+  return '만들기를 시작하지 못했어요. 잠시 후 다시 시도해주세요.';
+}
+
+/** 그만 만들기 실패. 이미 끝난 작업(409 MODEL_JOB_FINISHED)은 오류로 보이지 않고 다시 조회한다 */
+export function cancelJobErrorMessage(error: unknown): string {
+  if (isApiError(error, NETWORK_ERROR)) return NETWORK_MESSAGE;
+  return '그만두지 못했어요. 다시 시도해주세요.';
+}
+
+/** 작업을 불러오지 못함 (조회 · 변경 신호 연결) */
+export function loadJobErrorMessage(error: unknown): string {
+  if (isApiError(error, 'NOT_FOUND')) return '만들던 모양을 찾지 못했어요.';
+  // 갱신까지 실패한 로그인 만료 · 고객이 아닌 계정은 다시 불러와도 풀리지 않는다
+  if (isApiError(error) && (error.status === 401 || error.status === 403)) {
+    return '다시 로그인해주세요.';
+  }
+  if (isApiError(error, NETWORK_ERROR)) return NETWORK_MESSAGE;
+  return '진행 상황을 불러오지 못했어요. 다시 시도해주세요.';
+}

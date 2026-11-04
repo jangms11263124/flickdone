@@ -180,7 +180,9 @@ describe('Jira 109 — DFM 측정 상태 DB 저장·소비', () => {
     },
     { state: 'FAILED' as const, value: null, complete: false, verdict: null },
     { state: 'FAILED' as const, value: '1', complete: false, verdict: null },
-    { state: 'NOT_RUN' as const, value: null, complete: false, verdict: null },
+    // 미세 피처는 0.3mm 미만도 WARN뿐이라 못 잰 경우도 WARN으로 끝낸다 (S15P31D110-243)
+    { state: 'NOT_RUN' as const, value: null, complete: true, verdict: 'WARN' },
+    { state: 'NOT_RUN' as const, value: '1', complete: false, verdict: null },
   ])(
     '$state・$value의 저장/재조회 후 판정과 원본 근거를 보존한다',
     async ({ state, value, complete, verdict }) => {

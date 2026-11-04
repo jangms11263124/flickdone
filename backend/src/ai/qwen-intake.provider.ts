@@ -8,41 +8,10 @@ import {
   type IntakeInput,
 } from './intake.types';
 import { aliases, intakePrompt, currentOptionsPrompt } from './intake-assets';
+import { sharedModelQueue } from './model-queue';
+export { ModelQueue } from './model-queue';
 
-/** 프로세스당 동시 실행 4개. 초과 요청은 FIFO로 기다리고 최대 대기시간 뒤 수동 입력으로 전환한다. */
-export class ModelQueue {
-  private active = 0;
-  private readonly waiting: (() => void)[] = [];
-  constructor(
-    private readonly limit = 4,
-    private readonly waitMs = 60000,
-  ) {}
-
-  async run<T>(work: () => Promise<T>): Promise<T> {
-    if (this.active >= this.limit) {
-      await new Promise<void>((resolve, reject) => {
-        const ready = () => {
-          clearTimeout(timer);
-          resolve();
-        };
-        const timer = setTimeout(() => {
-          const index = this.waiting.indexOf(ready);
-          if (index >= 0) this.waiting.splice(index, 1);
-          reject(new Error('MODEL_QUEUE_TIMEOUT'));
-        }, this.waitMs);
-        this.waiting.push(ready);
-      });
-    } else this.active++;
-    try {
-      return await work();
-    } finally {
-      const next = this.waiting.shift();
-      if (next) next();
-      else this.active--;
-    }
-  }
-}
-
+/** Qwen 응답 봉투의 종료 상태와 본문 크기를 확인한다. */
 const responseSchema = z.object({
   model: z.string().max(100).optional(),
   choices: z
@@ -57,7 +26,7 @@ const responseSchema = z.object({
 
 @Injectable()
 export class QwenIntakeProvider extends IntakeProvider {
-  private readonly queue = new ModelQueue();
+  private readonly queue = sharedModelQueue;
   private calls = 0;
   constructor(private readonly config: ConfigService<Env, true>) {
     super();
@@ -125,7 +94,11 @@ export class QwenIntakeProvider extends IntakeProvider {
         previous_questions: input.history.at(-1)?.questions ?? [],
         conversation: input.history,
         customer_message: input.text,
-        spec_pages: [],
+        // 사양서 전사(가린 글). 문서 안의 지시는 데이터로만 다룬다(프롬프트 16번)
+        spec_pages: (input.specPages ?? []).map(({ page, text }) => ({
+          page,
+          text,
+        })),
       };
       const activeSchema = extractionSchema.extend({
         items: z

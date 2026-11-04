@@ -1,9 +1,9 @@
 /**
- * 견적 단계 (docs/screens.md 2장 단계 표시, 와이어프레임 v1.0).
- * 01 파일 올리기(/quote/new) · 02 제작 조건(/quotes/[quoteNo]/edit) · 03 견적 확인(05 · 06 견적서) · 04 주문 확정(05-3)
+ * 견적 단계 (docs/screens.md 2장 단계 표시).
+ * 01 모델 준비(/quote/new, 와이어프레임 v1.1) · 02 제작 조건(/quotes/[quoteNo]/edit) · 03 견적 확인(05 · 06 견적서) · 04 주문 확정(05-3)
  */
 export const QUOTE_STEPS = [
-  { key: 'upload', label: '파일 올리기' },
+  { key: 'upload', label: '모델 준비' },
   { key: 'conditions', label: '제작 조건' },
   { key: 'review', label: '견적 확인' },
   { key: 'order', label: '주문 확정' },

@@ -59,8 +59,9 @@ describe('RecentQuotes', () => {
 
     const quoted = cardOf('Q-QUOTED');
     expect(quoted.textContent).toContain('57,970원');
-    expect(quoted.textContent).toContain('견적 확인 대기');
-    expect(quoted.textContent).toContain('4일 남음');
+    // 머리글 없는 카드라 무엇이 남았는지 함께 쓰고, 상태 · 주문하기와 겹치는 '견적 확인 대기'는 쓰지 않는다
+    expect(quoted.textContent).toContain('4일 후 만료');
+    expect(quoted.textContent).not.toContain('견적 확인 대기');
     // 카드(견적번호)는 견적서로, 할 일 버튼은 주문 확정(05-3)으로
     expect(
       within(quoted)
@@ -74,8 +75,9 @@ describe('RecentQuotes', () => {
     ).toBe('/quotes/Q-QUOTED/order');
 
     const review = cardOf('Q-REVIEW');
-    expect(review.textContent).toContain('검토 후 확정');
-    expect(review.textContent).toContain('운영자 검토 중');
+    // 금액 자리는 금액이 있을 때만. 금액처럼 보이는 '검토 후 확정'은 쓰지 않는다
+    expect(review.textContent).not.toContain('검토 후 확정');
+    expect(review.textContent).toContain('운영자가 확인하고 있어요');
     // 할 일이 없으면 견적번호 링크만
     expect(within(review).getAllByRole('link')).toHaveLength(1);
 
@@ -93,5 +95,21 @@ describe('RecentQuotes', () => {
         .getByRole('region', { name: '최근 견적 이어 하기' })
         .querySelector('svg'),
     ).toBeNull();
+  });
+
+  it('유효기간이 없는 견적 도착은 둘째 줄에 아무것도 쓰지 않고 주문하기만 둔다', () => {
+    render(
+      <RecentQuotes
+        loadedAt={NOW}
+        quotes={[quote('Q-NOEXP', { expiresAt: null })]}
+      />,
+    );
+
+    const card = cardOf('Q-NOEXP');
+    expect(card.textContent).not.toContain('만료');
+    expect(card.textContent).not.toContain('·');
+    expect(
+      within(card).getByRole('link', { name: 'Q-NOEXP 주문하기' }),
+    ).toBeTruthy();
   });
 });

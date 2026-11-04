@@ -63,7 +63,7 @@ function CustomerHeaderContent() {
     status === 'authenticated' && user?.role === 'CUSTOMER'
       ? user.publicId
       : null;
-  // 02 파일 올리기 · 제작 조건에서는 부르지 않는다(헤더에 보이지 않는다)
+  // 02 모델 준비 · 제작 조건에서는 부르지 않는다(헤더에 보이지 않는다)
   const draft = useLatestDraftQuote(
     isQuoteEditing(pathname) ? null : customerId,
     pathname,

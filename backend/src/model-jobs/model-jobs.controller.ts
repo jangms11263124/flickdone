@@ -25,6 +25,11 @@ import {
   modelJobResponseSchema,
 } from './model-jobs.schema';
 import { ModelJobsService } from './model-jobs.service';
+import { ModelInterpretationService } from './model-interpretation.service';
+import {
+  interpretationRequestSchema,
+  interpretationResponseSchema,
+} from '../ai/nl3d-interpretation.types';
 
 /** docs/api.md 14장 자연어 3D 작업 (회원 고객만) */
 @ApiTags('자연어 3D 작업')
@@ -36,7 +41,29 @@ import { ModelJobsService } from './model-jobs.service';
 })
 @Controller('model-jobs')
 export class ModelJobsController {
-  constructor(private readonly jobs: ModelJobsService) {}
+  constructor(
+    private readonly jobs: ModelJobsService,
+    private readonly interpretation: ModelInterpretationService,
+  ) {}
+
+  @Post('interpret')
+  @HttpCode(200)
+  @ApiOperation({ summary: '고객 문장을 3D 작업 계획·되물음·지원 불가로 해석' })
+  @ApiBody({ schema: openApiSchema(interpretationRequestSchema) })
+  @ApiOkResponse({
+    schema: openApiSchema(interpretationResponseSchema, 'output'),
+  })
+  @ApiErrors({
+    400: 'VALIDATION_FAILED',
+    409: 'FILE_NOT_READY',
+    410: 'FILE_DELETED',
+    422: 'FILE_INVALID',
+    429: 'RATE_LIMITED (details.reason: RATE_LIMIT, 시간당 30회)',
+    503: 'AI_UNAVAILABLE (Retry-After: 5)',
+  })
+  interpret(@Req() request: Request, @Body() body: unknown) {
+    return this.interpretation.interpret(request, body);
+  }
 
   @Post()
   @ApiBody({ schema: openApiSchema(modelJobCreateSchema) })

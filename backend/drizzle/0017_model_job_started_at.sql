@@ -1,0 +1,1 @@
+ALTER TABLE "model_jobs" ADD COLUMN "started_at" timestamp with time zone;

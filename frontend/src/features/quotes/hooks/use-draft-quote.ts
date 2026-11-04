@@ -48,6 +48,8 @@ function enqueue<T>(
  * - 같은 품목 · 희망일의 저장은 차례대로 보내 서버에 마지막 값이 남게 하고, 가장 최근 요청의 응답만 화면에 반영한다
  * - 다시 읽기는 가장 최근 요청의 응답만 받아들이고, 다시 읽는 사이에 바꿨거나 저장 중이던 품목 · 희망일은 화면 값을 지킨다
  * - 저장이 실패하면 서버 값으로 되돌린다. 처음 불러오기 실패만 화면 전체 오류이고, 그 뒤 다시 읽기 실패는 안내만 한다
+ * - 견적 판(baseVersion)은 저장 응답의 값으로 맞춘다. AI 해석 뒤 견적이 바뀌었는지 볼 때 쓴다(되살린 되물음 숨기기).
+ *   다른 곳의 저장 응답이 엇갈려 오면 가장 새 판이 아닐 수 있지만, 저장한 뒤의 판인 것은 같다
  * 견적 받기(finalize)는 저장된 옵션으로 계산하므로 저장 중에는 누를 수 없게 saving을 준다 (docs/quote-api-guide.md)
  */
 export function useDraftQuote(quoteNo: string) {
@@ -152,7 +154,10 @@ export function useDraftQuote(quoteNo: string) {
         return;
       }
       setSaveError(quoteEditErrorMessage(error, nameOf));
-      void reload(); // 화면에 먼저 바꾼 값을 서버 값으로 되돌린다
+      // 화면에 먼저 바꾼 값을 서버 값으로 되돌린다. 되돌리는 동안에도 저장 중으로 두어
+      // 서버에 없는 화면 값으로 미리보기 · 견적 받기를 하지 않게 한다
+      setSavingCount((count) => count + 1);
+      void reload().finally(() => setSavingCount((count) => count - 1));
     },
     [nameOf, quotePage, reload, router],
   );
@@ -186,7 +191,13 @@ export function useDraftQuote(quoteNo: string) {
         if (!request.isLatest()) return;
         const saved = next.items.find((item) => item.itemNo === itemNo);
         if (saved)
-          setQuote((prev) => prev && replaceItem(prev, itemNo, () => saved));
+          setQuote(
+            (prev) =>
+              prev && {
+                ...replaceItem(prev, itemNo, () => saved),
+                baseVersion: next.baseVersion,
+              },
+          );
       } catch (error) {
         handleSaveError(error);
       }
@@ -205,7 +216,11 @@ export function useDraftQuote(quoteNo: string) {
         if (!request.isLatest()) return;
         setQuote(
           (prev) =>
-            prev && { ...prev, requestedDueDate: next.requestedDueDate },
+            prev && {
+              ...prev,
+              requestedDueDate: next.requestedDueDate,
+              baseVersion: next.baseVersion,
+            },
         );
       } catch (error) {
         handleSaveError(error);

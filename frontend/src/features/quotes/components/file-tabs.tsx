@@ -2,6 +2,7 @@
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { MiddleTruncate } from '@/components/ui/middle-truncate';
 import { cn } from '@/lib/utils';
 import type { DraftQuoteItem } from '../api/quotes-api';
 import { READINESS_LABEL, type ItemReadiness } from '../utils/item-readiness';
@@ -52,9 +53,7 @@ export function FileTabs({
                 target && 'bg-warning-bg hover:bg-warning-bg',
               )}
             >
-              <span className="truncate" title={item.file.name}>
-                {item.file.name}
-              </span>
+              <MiddleTruncate text={item.file.name} className="font-mono" />
               {label && (
                 <Badge tone={label.tone} icon={null}>
                   {label.text}
@@ -66,7 +65,7 @@ export function FileTabs({
       })}
       <li>
         <Button onClick={onAdd} disabled={addDisabled} className="min-h-11">
-          추가
+          파일 추가
         </Button>
       </li>
     </ul>

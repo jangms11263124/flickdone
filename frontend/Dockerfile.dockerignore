@@ -9,6 +9,8 @@
 !frontend/tsconfig.json
 !frontend/src/
 !frontend/src/**
+!frontend/public/
+!frontend/public/**
 
 # Keep secrets excluded even inside an allowed directory.
 **/.env

@@ -1,6 +1,7 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
-import { and, count, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gt, inArray, lt, or, sql } from 'drizzle-orm';
 import type { Request } from 'express';
+import { z } from 'zod';
 import {
   AccessTokenAuthenticator,
   assertActiveActor,
@@ -20,11 +21,13 @@ import { DRIZZLE, type Db } from '../db/drizzle.module';
 import { PgListener } from '../db/pg-listener';
 import { modelJobs, outboxEvents, uploadedFiles, users } from '../db/schema';
 import {
+  failureDetailsSchema,
   modelJobCreateSchema,
   modelJobFailureSchema,
   modelJobKindOf,
   modelJobResultSchema,
   type ModelJobCreate,
+  type ModelJobFailureDetails,
   type ModelJobResponse,
 } from './model-jobs.schema';
 import { modelJobEventStream, notifyModelJob } from './model-job-events';
@@ -111,10 +114,35 @@ function publicResult(result: ModelJob['result']): ModelJobResponse['result'] {
 function publicFailure(
   failure: ModelJob['failure'],
 ): ModelJobResponse['failure'] {
-  const parsed = modelJobFailureSchema.safeParse(failure);
+  const parsed = modelJobFailureSchema
+    .omit({ details: true })
+    .safeParse(failure);
   if (!parsed.success) return null;
   const { code, message, retryable } = parsed.data;
-  return { code, message, retryable };
+  return { code, message, retryable, details: publicDetails(failure?.details) };
+}
+
+/**
+ * 워커가 쓴 상세에서 공개 키를 하나씩 고른다. 모양이 틀린 키(예: 경로·사유 쌍으로 쓴 fields)는 그 키만 버려,
+ * 상세 때문에 실패 자체가 응답에서 사라지지 않게 한다. 그 밖의 키(dfmPreview 등)는 내보내지 않는다
+ */
+function publicDetails(details: unknown): ModelJobFailureDetails {
+  const source = z.record(z.string(), z.unknown()).safeParse(details);
+  if (!source.success) return {};
+  const { shape } = failureDetailsSchema;
+  const reason = shape.reason.safeParse(source.data.reason);
+  const fields = shape.fields.safeParse(source.data.fields);
+  const operationIndex = shape.operationIndex.safeParse(
+    source.data.operationIndex,
+  );
+  return {
+    ...(reason.success && reason.data && { reason: reason.data }),
+    ...(fields.success && fields.data && { fields: fields.data }),
+    ...(operationIndex.success &&
+      operationIndex.data !== undefined && {
+        operationIndex: operationIndex.data,
+      }),
+  };
 }
 
 /** 자연어 3D 작업 접수·조회·취소 (docs/api.md 14장). 긴 추론은 GPU·CPU 워커가 따로 처리한다 */
@@ -360,9 +388,33 @@ export class ModelJobsService {
       result: publicResult(job.result),
       failure: publicFailure(job.failure),
       resultFileId: publicIdOf(job.resultFileId),
+      queueAhead: await this.queueAhead(db, job),
       createdAt: job.createdAt.toISOString(),
+      startedAt: iso(job.startedAt),
       updatedAt: job.updatedAt.toISOString(),
       finishedAt: iso(job.finishedAt),
     };
+  }
+
+  /**
+   * 내 앞에서 GPU를 쓸 작업 수: 실행 중인 작업 + 먼저 접수되고 마감 전인 대기 작업.
+   * 워커는 올라온 모델과 같은 종류를 먼저 집으므로(gpu-jobs.service) 순서는 대략이다
+   */
+  private async queueAhead(db: Db | Tx, job: ModelJob): Promise<number | null> {
+    if (job.status !== 'WAITING_GPU') return null;
+    const [ahead] = await db
+      .select({ count: count() })
+      .from(modelJobs)
+      .where(
+        or(
+          eq(modelJobs.status, 'GPU_RUNNING'),
+          and(
+            eq(modelJobs.status, 'WAITING_GPU'),
+            lt(modelJobs.createdAt, job.createdAt),
+            gt(modelJobs.jobDeadlineAt, sql`statement_timestamp()`),
+          ),
+        ),
+      );
+    return ahead?.count ?? 0;
   }
 }

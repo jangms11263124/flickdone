@@ -6,7 +6,7 @@ import {
   type OnModuleDestroy,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { sql } from 'drizzle-orm';
+import { sql, type SQL } from 'drizzle-orm';
 import { loggableError } from '../common/api-exception.filter';
 import type { Env } from '../config/env';
 import { DRIZZLE, type Db } from '../db/drizzle.module';
@@ -24,21 +24,38 @@ const SHUTDOWN_WAIT_MS = 15_000; // 발행 호출(10초) + 결과 기록
 export class AnalysisPublisher
   implements OnApplicationBootstrap, OnModuleDestroy
 {
-  private readonly logger = new Logger(AnalysisPublisher.name);
+  private readonly logger = new Logger(this.constructor.name);
   private timer: NodeJS.Timeout | undefined;
   private running: Promise<unknown> | undefined;
 
   constructor(
-    @Inject(DRIZZLE) private readonly db: Db,
+    @Inject(DRIZZLE) protected readonly db: Db,
     private readonly pubsub: PubSub,
     private readonly config: ConfigService<Env, true>,
   ) {}
+
+  protected get eventType(): string {
+    return 'ANALYSIS_REQUESTED';
+  }
+  protected get topicConfigKey(): string {
+    return 'PUBSUB_TOPIC_ID';
+  }
+  protected get eligible(): SQL {
+    return sql`EXISTS (SELECT 1 FROM analysis_jobs j WHERE j.id = e.aggregate_id AND j.status IN ('QUEUED', 'RUNNING'))`;
+  }
+  protected async published(ids: string[]): Promise<void> {
+    await this.db.execute(
+      sql`UPDATE analysis_jobs SET last_published_at = now() WHERE id = ANY(${sql.param(ids)}::uuid[])`,
+    );
+  }
 
   onApplicationBootstrap(): void {
     // 테스트는 runOnce를 직접 부른다
     if (this.config.get('NODE_ENV', { infer: true }) === 'test') return;
     if (!this.pubsub.configured) {
-      this.logger.warn('PUBSUB_TOPIC_ID가 없어 분석 요청 발행기를 켜지 않음');
+      this.logger.warn(
+        `${this.topicConfigKey}가 없어 분석 요청 발행기를 켜지 않음`,
+      );
       return;
     }
     this.timer = setInterval(() => {
@@ -74,10 +91,9 @@ export class AnalysisPublisher
       UPDATE outbox_events SET available_at = now() + interval '30 seconds'
        WHERE id IN (
                SELECT e.id FROM outbox_events e
-                WHERE e.status = 'PENDING' AND e.event_type = 'ANALYSIS_REQUESTED'
+                WHERE e.status = 'PENDING' AND e.event_type = ${this.eventType}
                   AND e.available_at <= now()
-                  AND EXISTS (SELECT 1 FROM analysis_jobs j
-                               WHERE j.id = e.aggregate_id AND j.status IN ('QUEUED', 'RUNNING'))
+                  AND ${this.eligible}
                 ORDER BY e.available_at
                 LIMIT ${BATCH}
                   FOR UPDATE SKIP LOCKED)
@@ -110,9 +126,7 @@ export class AnalysisPublisher
              publish_attempts = publish_attempts + 1, last_error = NULL
        WHERE ${mine}
       RETURNING aggregate_id`);
-    await this.db.execute(sql`
-      UPDATE analysis_jobs SET last_published_at = now()
-       WHERE id = ANY(${sql.param(sent.rows.map((row) => row.aggregate_id))}::uuid[])`);
+    await this.published(sent.rows.map((row) => row.aggregate_id));
     return claimed.rows.length;
   }
 }

@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useHistoryCounts } from '../hooks/use-history-counts';
 
@@ -21,8 +20,8 @@ type HistoryHeaderProps = {
 };
 
 /**
- * 08 머리: 제목 · 새 견적 받기 · 주문/견적 탭 (와이어프레임 08). 탭은 각자 주소(/orders · /quotes)로 가는 링크.
- * 고객 화면이라 장식 아이콘(+) 없이 글자만 (docs/screens.md 5장 19번)
+ * 08 머리: 제목 · 주문/견적 탭 (와이어프레임 08). 두 탭이 같이 쓰고, 탭은 각자 주소(/orders · /quotes)로 가는 링크.
+ * 견적 받기 버튼은 두지 않는다. 하나도 없으면 빈 상태 카드가, 그 밖에는 고객 메뉴가 맡는다 (docs/screens.md 5장 26번)
  */
 export function HistoryHeader({
   current,
@@ -33,15 +32,7 @@ export function HistoryHeader({
 
   return (
     <div className="grid gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-page">내 주문 · 견적</h1>
-        <Link
-          href="/quote/new"
-          className={buttonVariants({ variant: 'primary' })}
-        >
-          새 견적 받기
-        </Link>
-      </div>
+      <h1 className="text-page">내 주문 · 견적</h1>
       <nav aria-label="주문 · 견적 이력" className="border-b border-border">
         <ul className="flex">
           {TABS.map((tab) => {

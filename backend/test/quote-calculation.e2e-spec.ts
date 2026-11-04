@@ -1824,7 +1824,52 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
     }
   });
 
-  it.each(['FAILED', 'NOT_RUN', 'NONE_DETECTED'] as const)(
+  it('미세 피처 NOT_RUN은 경고로 자동 견적하고 구매 시 그 경고에 동의받는다 (S15P31D110-243)', async () => {
+    const f = await quoteFixture(context);
+    const { analysis } = await measured(context, f.files[0]!, {
+      minFeatureMm: null,
+      measurementStatus: featureStatus('NOT_RUN'),
+    });
+    const result = quoteResult(
+      (await quoteRequest(context, f, 'finalize').expect(201)).body,
+    );
+    expect(result.status).toBe('QUOTED');
+    expect(result.items[0]?.calcStatus).toBe('COMPUTED');
+    expect(
+      result.items[0]?.dfm.checks.find((c) => c.ruleCode === 'MIN_FEATURE'),
+    ).toMatchObject({ verdict: 'WARN', measured: null, threshold: 0.3 });
+    const [saved] = await context.db
+      .select()
+      .from(s.quoteRevisionItems)
+      .where(eq(s.quoteRevisionItems.quoteId, f.quote.id));
+    expect(saved).toMatchObject({
+      meshAnalysisId: analysis.id,
+      dfmVerdict: 'WARN',
+    });
+    const order = (acknowledgeDfmWarnings?: boolean) =>
+      request(context.app.getHttpServer())
+        .post('/api/v1/orders')
+        .set('Authorization', f.customer.authorization)
+        .set('Idempotency-Key', randomUUID())
+        .send({
+          quoteNo: f.quoteNo,
+          revisionNo: result.revisionNo,
+          acknowledgeDfmWarnings,
+        });
+    error((await order().expect(422)).body, 'DFM_WARN_NOT_ACKNOWLEDGED');
+    await order(true).expect(201);
+    const [created] = await context.db
+      .select({ id: s.orders.id })
+      .from(s.orders)
+      .where(eq(s.orders.quoteId, f.quote.id));
+    const items = await context.db
+      .select({ rules: s.orderItems.acknowledgedWarnRules })
+      .from(s.orderItems)
+      .where(eq(s.orderItems.orderId, created!.id));
+    expect(items).toEqual([{ rules: ['MIN_FEATURE'] }]);
+  });
+
+  it.each(['FAILED', 'NONE_DETECTED'] as const)(
     '검증되지 않은 %s는 자동 견적으로 통과시키지 않는다',
     async (state) => {
       const f = await quoteFixture(context);

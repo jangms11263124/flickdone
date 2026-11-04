@@ -10,17 +10,9 @@ import math
 import numpy as np
 import trimesh
 
+from .faces import FACES
 from .limits import MAX_STL_FACES
 from .printable import float32_clean
-
-FACES = {  # face: (outward normal, u axis, v axis), contract 5.3
-    "TOP": ((0, 0, 1), (1, 0, 0), (0, 1, 0)),
-    "BOTTOM": ((0, 0, -1), (1, 0, 0), (0, -1, 0)),
-    "FRONT": ((0, -1, 0), (1, 0, 0), (0, 0, 1)),
-    "BACK": ((0, 1, 0), (-1, 0, 0), (0, 0, 1)),
-    "RIGHT": ((1, 0, 0), (0, 1, 0), (0, 0, 1)),
-    "LEFT": ((-1, 0, 0), (0, -1, 0), (0, 0, 1)),
-}
 
 
 BLOCKED_OPENING_SHARE = 0.01  # share of the ring opening the body may touch

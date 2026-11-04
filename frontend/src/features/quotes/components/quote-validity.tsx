@@ -8,12 +8,16 @@ import type { Validity } from '../utils/quote-list';
  */
 export function QuoteValidity({
   validity,
+  label,
   className,
 }: {
   validity: Validity;
+  /** validity.text 대신 보일 말 (02 최근 견적 '3일 후 만료') */
+  label?: string;
   className?: string;
 }) {
-  const { text, date, soon, ended } = validity;
+  const { date, soon, ended } = validity;
+  const text = label ?? validity.text;
   const until = ended ? null : <span className="sr-only"> ({date}까지)</span>;
   if (soon) {
     return (

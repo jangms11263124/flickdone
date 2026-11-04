@@ -1,0 +1,41 @@
+{
+  "suite": "be-intake-final-v1",
+  "runner": "backend AiIntakeService.parseOrderRequest (운영 BE 해석 경로, HTTP·DB 제외)",
+  "mode": "LIVE",
+  "realModelCall": true,
+  "promptVersion": "intake-r5-be-diag-ctx-r1",
+  "policyVersion": "2026.10-dummy-v1",
+  "datasetDir": "./AI/ai_mvp/evaluation/datasets-117-holdout",
+  "datasetSha256": {
+    "inputs.jsonl": "7bca9671e0be8e96fe39338b176c8734a07489b25bc36b17a2cdd338d4b47462",
+    "gold.jsonl": "0ae524125f83f5fdc35dc6daaef0e5471feb39d73b30b31e4e0f5d6578c1c177",
+    "meta.jsonl": "b469d0b02849c7b42cc038b624cc639d52b28f2f10a56344db5e5acaf05779c9"
+  },
+  "caseIds": [
+    "HO-117-01",
+    "HO-117-02",
+    "HO-117-03",
+    "HO-117-04",
+    "HO-117-05",
+    "HO-117-06",
+    "HO-117-07",
+    "HO-117-08",
+    "HO-117-09",
+    "HO-117-10",
+    "HO-117-11",
+    "HO-117-12",
+    "HO-117-13",
+    "HO-117-14",
+    "HO-117-15",
+    "HO-117-16",
+    "HO-117-17",
+    "HO-117-18"
+  ],
+  "expectedCases": 18,
+  "maxModelCalls": 36,
+  "startedAt": "2026-11-03T07:59:04.325Z",
+  "status": "COMPLETED",
+  "stopReason": null,
+  "finishedAt": "2026-11-03T08:00:52.629Z",
+  "executedCases": 18
+}

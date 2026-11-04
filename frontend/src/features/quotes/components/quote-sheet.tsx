@@ -29,6 +29,7 @@ import {
   quoteEditPath,
   quoteOrderPath,
 } from '../utils/quote-route';
+import { ConditionChangeDialog } from './condition-change-dialog';
 import { QuoteItemDetail } from './quote-item-detail';
 import { QuoteItemList } from './quote-item-list';
 import { QuoteLoadError } from './quote-load-error';
@@ -43,7 +44,7 @@ const SIDE_BY_SIDE = '(min-width: 64rem)';
  * 05 견적서 · DFM 결과 (F2-02, F2-03, F2-07). 같은 주소에서 상태에 따라 나눈다
  * - DRAFT: 아직 견적을 받지 않았으니 제작 조건(/quotes/[quoteNo]/edit)으로 보낸다
  * - IN_REVIEW · REJECTED: 06 검토 중 · 06-2 반려 안내 (F2-09, QuoteReview)
- * - 그 밖: 견적서. AI 설명(F2-04)과 조건 바꾸기(05-2) 대화상자는 별도 작업
+ * - 그 밖: 견적서와 조건 바꾸기(05-2) 대화상자. AI 설명(F2-04)은 별도 작업
  * 위에 단계 표시(03 견적 확인)를 둔다. 견적 흐름 밖(검토 중 · 반려 · 이미 주문)과 DRAFT, 불러오는 중에는 뺀다
  */
 export function QuoteSheet() {
@@ -107,7 +108,13 @@ function QuoteSheetBody({
   if (isReviewStatus(state.quote.status)) {
     return <QuoteReview quote={state.quote} names={state.names} />;
   }
-  return <QuoteSheetContent quote={state.quote} names={state.names} />;
+  return (
+    <QuoteSheetContent
+      quote={state.quote}
+      names={state.names}
+      reload={reload}
+    />
+  );
 }
 
 function QuoteHeading({
@@ -123,7 +130,7 @@ function QuoteHeading({
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <h1 className="text-page">
           견적서{' '}
-          <span className="whitespace-nowrap tabular-nums">
+          <span className="font-mono whitespace-nowrap tabular-nums">
             {quote.quoteNo}
           </span>
         </h1>
@@ -151,9 +158,11 @@ function QuoteHeading({
 function QuoteSheetContent({
   quote,
   names,
+  reload,
 }: {
   quote: Quote;
   names: CatalogNames | null;
+  reload: () => void;
 }) {
   const [selectedNo, setSelectedNo] = useState(quote.items[0]?.itemNo);
   const selected =
@@ -199,21 +208,31 @@ function QuoteSheetContent({
           showOrderWarnings={quote.status === 'QUOTED' && !expired}
         />
       </div>
-      <QuoteSheetActions quote={quote} expired={expired} />
+      <QuoteSheetActions
+        quote={quote}
+        expired={expired}
+        selectedNo={selected?.itemNo}
+        reload={reload}
+      />
     </div>
   );
 }
 
 /**
  * 아래에 붙는 주문 영역 (02 제작 조건과 같은 sticky footer).
- * 조건 바꾸기(05-2)는 별도 작업이라 준비 중. PDF(P1)는 버튼을 두지 않는다(docs/screens.md 5장 15번). 주문하기는 05-3으로 간다
+ * 조건 바꾸기(05-2)는 유효기간 안의 QUOTED 견적에만 보인다(API 5장 estimate · revisions). 05에서 고른 품목 탭으로 연다.
+ * PDF(P1)는 버튼을 두지 않는다(docs/screens.md 5장 15번). 주문하기는 05-3으로 간다
  */
 function QuoteSheetActions({
   quote,
   expired,
+  selectedNo,
+  reload,
 }: {
   quote: Quote;
   expired: boolean;
+  selectedNo: number | undefined;
+  reload: () => void;
 }) {
   const guest = useSessionStore((state) => state.status === 'guest');
   const blocked = orderBlockedReason(quote, expired);
@@ -238,7 +257,14 @@ function QuoteSheetActions({
         </p>
       )}
       <div className="flex flex-wrap gap-2 max-md:[&>*]:flex-1 lg:ml-auto">
-        <Button disabled>조건 바꾸기 · 준비 중</Button>
+        {quote.status === 'QUOTED' && (
+          <ConditionChangeDialog
+            quote={quote}
+            initialItemNo={selectedNo}
+            expired={expired}
+            onReload={reload}
+          />
+        )}
         {expired ? (
           <Link
             href="/quote/new"

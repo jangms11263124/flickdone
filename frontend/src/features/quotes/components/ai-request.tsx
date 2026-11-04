@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Label } from '@/components/ui/label';
+import { MiddleTruncate } from '@/components/ui/middle-truncate';
 import { Sentences } from '@/components/ui/sentences';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
@@ -63,7 +64,8 @@ type AiRequestProps = {
  * 요청 글 · AI 제안 · 되물음 (와이어프레임 02 "어떤 아이디어인가요?", F1-03 · F1-05).
  * 제안은 고객이 "제안대로 바꾸기"를 눌러야 저장하고, 해석을 요청한 뒤 고객이 고친 칸의 제안은 보여 주지 않는다.
  * 버튼은 쓴 글을 보내는 자리(입력 칸 오른쪽 아래)에 두고, 보낼 글이 있을 때만 켠다.
- * 결과를 받으면 요청 글은 한 줄로 접어 입력 칸을 하나만 보이게 한다. 안내 · 오류는 문장마다 줄을 바꾼다(Sentences)
+ * 결과를 받으면 요청 글은 한 줄로 접어 입력 칸을 하나만 보이게 한다. 안내 · 오류는 문장마다 줄을 바꾼다(Sentences).
+ * 새로고침 뒤에는 마지막 회차의 안내 · 되물음만 되살아난다(ai.restored, 제안 · 보낸 요청 글 없음)
  */
 export function AiRequest({
   ai,
@@ -84,7 +86,7 @@ export function AiRequest({
   const [editing, setEditing] = useState(false);
   const textId = useId();
   const textRef = useRef<HTMLTextAreaElement>(null);
-  const { result } = ai;
+  const { result, restored } = ai;
   const limitReached = result?.roundLimitReached === true;
   // 마지막 결과가 제안을 받지 못한 응답(조건 바뀜 · 해석 실패)이면 같은 글로 바로 다시 받을 수 있게 편다.
   // "다시 제안 받기" · "답 보내기" 어느 쪽으로 받은 결과든 같다
@@ -97,9 +99,11 @@ export function AiRequest({
     (retryable || trimmed !== sentText) &&
     !limitReached &&
     !sendDisabled;
-  // 회차 한도면 더 보낼 수 없으므로 고치던 중이어도 접는다
+  // 회차 한도면 더 보낼 수 없으므로 고치던 중이어도 접는다.
+  // 새로고침 뒤 되살린 결과에는 보낸 요청 글이 없어 접지 않고, 회차 한도면 요청 글 칸을 두지 않는다
+  const inputHidden = restored && limitReached;
   const collapsed =
-    result !== null && (limitReached || (!editing && !retryable));
+    result !== null && !restored && (limitReached || (!editing && !retryable));
 
   const submit = () => {
     void ai.request(trimmed).then((next) => {
@@ -119,10 +123,13 @@ export function AiRequest({
 
   return (
     <div className="grid gap-3 rounded-card border border-border bg-card p-4">
-      <Label htmlFor={collapsed ? undefined : textId} className="text-title">
+      <Label
+        htmlFor={collapsed || inputHidden ? undefined : textId}
+        className="text-title"
+      >
         어떤 아이디어인가요?
       </Label>
-      {collapsed ? (
+      {collapsed && (
         // 긴 요청 글이 카드 폭을 밀어내지 않게 이 줄도 줄어들 수 있어야 한다 (min-w-0)
         <div className="flex min-w-0 items-center gap-3">
           <p className="min-w-0 flex-1 truncate text-label text-muted-foreground">
@@ -140,7 +147,8 @@ export function AiRequest({
             </Button>
           )}
         </div>
-      ) : (
+      )}
+      {!collapsed && !inputHidden && (
         <>
           <Textarea
             ref={textRef}
@@ -159,7 +167,7 @@ export function AiRequest({
                 {sendWait}
               </p>
             )}
-            {result && !retryable && (
+            {result && editing && !retryable && (
               <Button
                 variant="quiet"
                 aria-label="요청 글 고치기 취소"
@@ -214,22 +222,32 @@ export function AiRequest({
   );
 }
 
-/** 파일 이름. 누르면 그 파일을 고른다 */
+/**
+ * 파일 이름. 누르면 그 파일을 고른다.
+ * truncateMiddle이면 한 줄에 넣고 길 때 가운데를 줄여 끝(판 표시 · 확장자)을 남긴다.
+ * 이때도 버튼에 truncate를 줘야 그리드 칸보다 넓어지지 않는다
+ */
 function FileName({
   name,
   onSelect,
   className,
-}: Readonly<{ name: string; onSelect: () => void; className?: string }>) {
+  truncateMiddle = false,
+}: Readonly<{
+  name: string;
+  onSelect: () => void;
+  className?: string;
+  truncateMiddle?: boolean;
+}>) {
   return (
     <button
       type="button"
       onClick={onSelect}
       className={cn(
-        'rounded-badge text-left underline-offset-2 hover:underline focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none',
+        'rounded-badge text-left font-mono underline-offset-2 hover:underline focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none',
         className,
       )}
     >
-      {name}
+      {truncateMiddle ? <MiddleTruncate text={name} /> : name}
     </button>
   );
 }
@@ -260,10 +278,18 @@ function InterpretView({
     minDueDate: tomorrow(),
   });
   const asks = buildAsks(result, quote, materials, ai.chosen);
-  const notice = interpretNotice(result, { reviewShown });
-  // 바꾼 값이 그대로일 때만 안내 · 되돌리기를 보인다 (저장이 실패해 되돌아갔거나 그 뒤에 고쳤으면 숨김)
+  const notice = interpretNotice(result, {
+    reviewShown,
+    restored: ai.restored,
+  });
+  // 바꾼 값이 그대로일 때만 안내 · 되돌리기를 보인다 (저장이 실패해 되돌아갔거나 그 뒤에 고쳤으면 숨김).
+  // 앞서 받은 결과에서 바꾼 것은 다른 탭이 보낸 더 나중 회차를 되살리면 숨긴다
   const applied =
-    ai.applied && isStillApplied(ai.applied, quote) ? ai.applied : null;
+    ai.applied && !ai.restored && isStillApplied(ai.applied, quote)
+      ? ai.applied
+      : null;
+  // 되살린 결과에는 제안이 없다. 안내 · 되물음도 없으면 보일 것이 없다
+  if (ai.restored && !notice && !applied && asks.length === 0) return null;
 
   // 바꾼 제안은 화면 값이 같아져 목록에서 빠지고, 저장이 실패해 되돌아가면 다시 보인다
   const apply = (targets: Suggestion[]) => {
@@ -352,7 +378,9 @@ function InterpretView({
         suggestions={suggestions}
         quote={quote}
         catalog={catalog}
-        quiet={notice !== null || asks.length > 0 || applied !== null}
+        quiet={
+          notice !== null || asks.length > 0 || applied !== null || ai.restored
+        }
         onApply={apply}
         applyRef={applyRef}
         onSelectItem={onSelectItem}
@@ -433,6 +461,7 @@ function Suggestions({
             <FileName
               name={item.file.name}
               onSelect={() => onSelectItem(item.itemNo)}
+              truncateMiddle
               className="max-w-full justify-self-start truncate text-caption text-muted-foreground"
             />
           )}

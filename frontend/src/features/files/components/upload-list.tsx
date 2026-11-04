@@ -1,9 +1,8 @@
 'use client';
 
 import { X } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Sentences } from '@/components/ui/sentences';
+import { MiddleTruncate } from '@/components/ui/middle-truncate';
 import { cn } from '@/lib/utils';
 import { formatFileSize } from '../utils/model-file';
 import type { UploadItem } from '../utils/upload-items';
@@ -11,7 +10,6 @@ import type { UploadItem } from '../utils/upload-items';
 type UploadListProps = {
   items: UploadItem[];
   onRetry: (key: string) => void;
-  onRetryNow: (key: string) => void;
   onRemove: (key: string) => void;
   /** 견적을 만드는 중처럼 목록을 바꾸면 안 될 때 */
   disabled?: boolean;
@@ -27,7 +25,6 @@ const STATUS_TEXT: Partial<Record<UploadItem['status'], string>> = {
 export function UploadList({
   items,
   onRetry,
-  onRetryNow,
   onRemove,
   disabled = false,
 }: Readonly<UploadListProps>) {
@@ -40,7 +37,6 @@ export function UploadList({
           key={item.key}
           item={item}
           onRetry={onRetry}
-          onRetryNow={onRetryNow}
           onRemove={onRemove}
           disabled={disabled}
         />
@@ -52,17 +48,18 @@ export function UploadList({
 function UploadRow({
   item,
   onRetry,
-  onRetryNow,
   onRemove,
   disabled,
 }: Readonly<
-  Omit<UploadListProps, 'items' | 'disabled'> & {
+  Pick<UploadListProps, 'onRetry' | 'onRemove'> & {
     item: UploadItem;
     disabled: boolean;
   }
 >) {
   const percent = Math.round(item.progress * 100);
   const problem = item.status === 'rejected' || item.status === 'failed';
+  const message = item.message ?? STATUS_TEXT[item.status];
+  const retry = item.status === 'failed';
 
   return (
     <li
@@ -72,36 +69,27 @@ function UploadRow({
         problem && 'border-danger',
       )}
     >
-      <div className="flex items-center gap-3">
+      {/* 윗줄: 파일 정보와 빼기. 빼기는 보조 행동이라 평소에는 아이콘만 보인다 */}
+      <div className="flex items-start gap-3">
         <div className="grid min-w-0 flex-1 gap-0.5">
-          <p className="truncate text-label font-semibold" title={item.name}>
-            {item.name}
+          <p className="min-w-0 font-mono text-label font-semibold">
+            <MiddleTruncate text={item.name} />
+            {/* 화면에는 배지를 두지 않고(문구가 없으면 끝난 것), 화면 읽기에만 끝났다고 알린다 */}
+            {item.status === 'done' && <span className="sr-only"> 올림</span>}
           </p>
           <p className="text-caption text-muted-foreground">
             {formatFileSize(item.sizeBytes)}
           </p>
         </div>
-        {item.status === 'done' && (
-          <Badge tone="muted" icon={null}>
-            올림
-          </Badge>
-        )}
-        {item.status === 'retrying' && (
-          <Button onClick={() => onRetryNow(item.key)} disabled={disabled}>
-            지금 다시
-          </Button>
-        )}
-        {item.status === 'failed' && (
-          <Button onClick={() => onRetry(item.key)} disabled={disabled}>
-            다시 시도
-          </Button>
-        )}
+        {/* 파일 이름 줄 가운데에 맞추고, X 원의 중심을 아랫줄 다시 시도의 오른쪽 반원 중심에 맞춘다(32px 원 · 36px 버튼이라 2px).
+            꺼지면 quiet 버튼 규칙대로 원 없이 흐리게만 보인다 */}
         <Button
           variant="quiet"
-          size="icon"
+          size="icon-sm"
           aria-label={`${item.name} 빼기`}
           onClick={() => onRemove(item.key)}
           disabled={disabled}
+          className="-mt-1.5 mr-0.5 focus-visible:bg-accent"
         >
           <X aria-hidden="true" />
         </Button>
@@ -128,21 +116,37 @@ function UploadRow({
         </div>
       )}
 
-      {/* 02는 장식 아이콘을 쓰지 않는다. 문제는 색과 함께 문구로 알린다 (docs/screens.md 5장 19번) */}
-      <p
-        aria-live="polite"
+      {/* 아랫줄: 문구 바로 옆에 다시 시도를 둔다. 좁으면 문구는 줄을 바꾸고, 그래도 모자라면 버튼만 아래로 내린다 */}
+      <div
         className={cn(
-          'text-caption text-muted-foreground empty:hidden',
-          problem && 'text-danger',
-          item.status === 'retrying' && 'text-warning',
+          'flex flex-wrap items-center gap-x-3 gap-y-2',
+          !message && !retry && 'hidden',
         )}
       >
-        {item.message === null ? (
-          STATUS_TEXT[item.status]
-        ) : (
-          <Sentences text={item.message} />
+        {/* 02는 장식 아이콘을 쓰지 않는다. 문제는 색과 함께 문구로 알린다 (docs/screens.md 5장 19번).
+            두 문장이어도 한 줄로 이어 쓴다 (S15P31D110-238 민석 결정) */}
+        <p
+          aria-live="polite"
+          className={cn(
+            'min-w-0 grow basis-40 text-label text-muted-foreground',
+            problem && 'text-danger',
+            item.status === 'retrying' && 'text-warning',
+          )}
+        >
+          {message}
+        </p>
+        {retry && (
+          <Button
+            variant="soft"
+            size="sm"
+            className="ml-auto"
+            onClick={() => onRetry(item.key)}
+            disabled={disabled}
+          >
+            다시 시도
+          </Button>
         )}
-      </p>
+      </div>
     </li>
   );
 }

@@ -398,7 +398,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 
 ### `GET /files/{fileId}/analysis` — 분석 상태·결과
 
-분석 작업 상태 + 가장 최근 **계산 가능한 결과**(= 현재 분석기 버전으로 `SUCCEEDED`이면서 수리에 실패하지 않은 결과). 이 `computable`은 측정값을 보여 줄 수 있다는 뜻이고 견적 DFM의 `canCalculate`와는 다르다. 예를 들어 국소 벽 두께(v2)·미세 피처 미측정(`NOT_RUN`·`FAILED`)이면 여기서는 `true`이지만 견적은 `ANALYSIS_FAILED`로 검토에 간다. 다시 분석해도 같은 결과라 재분석 대상이 아니다. 계산 가능한 결과가 없으면 가장 최근 성공 결과의 측정값(바운딩박스 등)을 `computable: false`로 함께 준다 → 수리에 실패한 메시도 3D 미리보기에 치수를 보여 준다. 사양서(`SPEC_DOC`)는 `404`.
+분석 작업 상태 + 가장 최근 **계산 가능한 결과**(= 현재 분석기 버전으로 `SUCCEEDED`이면서 수리에 실패하지 않은 결과). 이 `computable`은 측정값을 보여 줄 수 있다는 뜻이고 견적 DFM의 `canCalculate`와는 다르다. 예를 들어 국소 벽 두께(v2) `NOT_RUN`·`FAILED`, 미세 피처 `FAILED`이면 여기서는 `true`이지만 견적은 `ANALYSIS_FAILED`로 검토에 간다(미세 피처 `NOT_RUN`은 경고로 계산한다, 12.1). 다시 분석해도 같은 결과라 재분석 대상이 아니다. 계산 가능한 결과가 없으면 가장 최근 성공 결과의 측정값(바운딩박스 등)을 `computable: false`로 함께 준다 → 수리에 실패한 메시도 3D 미리보기에 치수를 보여 준다. 사양서(`SPEC_DOC`)는 `404`.
 
 ```json
 200 OK
@@ -602,7 +602,11 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 
 `DRAFT`일 때만(아니면 `409 QUOTE_NOT_EDITABLE`). `specFileId`는 `POST /quotes`와 같은 검증. 바꾸거나 뺀 이전 사양서는 삭제 처리한다.
 
-**구현 현황**: 지금은 `customerNote`·`requestedDueDate`만 받는다(`null`이면 비움). `specFileId`를 보내면 `400 VALIDATION_FAILED`. 사양서 교체는 F1-04에서 연결한다. 응답은 접수용 형식(`POST /quotes`와 같음).
+- `customerNote`·`requestedDueDate`: `null`이면 비운다
+- `specFileId` (S15P31D110-119, F1-04): 다른 사양서 ID면 교체, `null`이면 뺀다. 같은 ID면 그대로. 바꾸거나 뺀 이전 사양서는 같은 트랜잭션에서 `deleted_at`을 기록해 다시 붙일 수 없다(`410 FILE_DELETED`). 다른 견적에 붙은 사양서는 `400 VALIDATION_FAILED`(같은 주인이어도), 3D 파일이면 `400`, 남의 파일이면 `404`
+- 응답은 접수용 형식(`POST /quotes`와 같음)
+
+**에러**: `400 VALIDATION_FAILED` · `404 NOT_FOUND` · `409 QUOTE_NOT_EDITABLE` · `409 FILE_NOT_READY` · `410 FILE_DELETED` · `422 FILE_INVALID`
 
 ### `DELETE /quotes/{quoteNo}` — 견적 버리기
 
@@ -654,6 +658,15 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 - 품목별 제안: 수량·재질·후공정·레이어 두께. 품목 번호로 가리킨다 (서버가 견적의 품목 목록을 AI에 넘김)
 - 공통 제안: 납기. 상대 날짜는 오늘(KST) 기준으로 바꾼다
 - AI에 넘기는 것: 요청 글·사양서, 품목별 파일 이름·바운딩박스·현재 옵션, 이전 회차의 질문·답변, 재질별 레이어 두께 목록, 오늘 날짜 (12.2)
+
+**사양서 읽기** (S15P31D110-119, F1-04)
+
+- 사양서(`specFileId`)가 붙어 있으면 해석 전에 쪽 이미지를 내부 VLM(Qwen)으로 전사해 쪽별 글을 해석에 함께 넘긴다. PDF는 서버에서 쪽마다 PNG로 바꾸고(최대 8쪽, 20MiB), PNG·JPG는 그대로 1쪽이다. 이미지·서명 URL은 내부 AI 서버에만 보낸다(ERD 1.7)
+- 전사는 연락처 등을 가린 글로 `ai_call_logs`(`SPEC_READ`, `input_file_id`)에 저장하고 같은 사양서의 다음 회차에서 다시 쓴다. 실패한 읽기는 기록만 하고 다음 회차에 다시 읽는다
+- 쪽 구분이 맞지 않으면 한 번 다시 전사한다. 그래도 안 되거나, 8쪽·20MiB를 넘거나, 읽을 수 없는 PDF·모델 꺼짐이면 사양서 없이 글만 해석하고 `specUnreviewed: true`로 검토한다
+- 첫 해석은 전사 시간만큼 느려진다(전사 제한 `AI_SPEC_TIMEOUT_MS`, 기본 120초). 화면은 진행 표시를 유지한다
+- 근거가 고객 글·답변에 없고 사양서에만 있으면 `evidence`에 쪽 번호 `page`를 붙인다
+- **문서 치수**: 한 쪽에 `X 50mm Y 30mm Z 20mm`처럼 축마다 mm 값이 하나씩 가까이 있으면 문서 치수로 본다. 품목이 하나면 그 품목, 여럿이면 그 쪽에 파일 이름이 적힌 품목의 바운딩박스와 축 순서와 상관없이 비교한다(축마다 max(0.5mm, 2%) 허용). 다르면 `conflicts`에 `{ itemNo, field: "dimensions", message, options: [], choices: [] }`를 넣고 회차와 상관없이 검토 표시한다. 인치 숫자를 mm로 적은 것처럼 25.4배로 맞으면 그 내용을 메시지로 알린다. 문서 치수는 문서의 주장일 뿐이며 측정값·견적을 바꾸지 않는다. 분석 전이라 바운딩박스가 없으면 비교하지 않는다
 - 레이어 두께는 "고정밀" 요청이고 그 재질이 0.05를 지원할 때만 0.05를 제안한다
 
 **회차와 검토 표시**: 2회 후에도 미확정이면 `needs_review` 표시. 스키마 검증·AI 호출이 재시도까지 실패한 회차가 2회여도 `needs_review` 표시(실패한 회차도 회차로 센다). 실패한 회차는 `200` + `manualInputRequired: true` (고객이 직접 입력).
@@ -680,11 +693,11 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 | `needsReview` | 검토 표시. `needs_review`도 같은 값으로 함께 준다 |
 | `round` | 이번 회차 번호. 한도에 걸려 AI를 부르지 않았으면 마지막 회차 번호 |
 | `baseVersion` | 응답이 기준으로 한 견적 판 (`POST /quotes`의 `baseVersion`) |
-| `stale` | AI 호출 중 견적·품목이 바뀌어 요청 때 판과 달라짐 → 제안은 비우고 `manualInputRequired: true`. AI를 부른 응답에만 들어간다 |
+| `stale` | AI 호출 중 견적·품목이 바뀌어 요청 때 판과 달라졌거나, 이 회차가 20분을 넘겨 다음 해석이 포기로 닫았음 → 제안은 비우고 `manualInputRequired: true`(포기된 회차는 기록을 덮지 않는다). AI를 부른 응답에만 들어간다 |
 | `roundLimitReached` | 회차 한도(`REVIEW` 설정 `ai_clarification_max_rounds`)에 걸려 AI를 부르지 않음 → 빈 제안 + `manualInputRequired: true`. 이 경우에만 들어간다 |
-| `specUnreviewed` | 사양서(`specFileId`)가 붙어 있음. 지금은 해석이 `text`만 보고 사양서 파일은 읽지 않으므로(F1-04에서 연결) 사양서가 있으면 항상 `true`이고 검토 표시로 이어진다 |
+| `specUnreviewed` | 사양서(`specFileId`)가 붙어 있는데 이번 회차에 읽지 못함(위 "사양서 읽기"). `true`이면 검토 표시로 이어진다. 사양서가 없거나 읽었으면 `false` |
 
-**에러**: `409 QUOTE_NOT_EDITABLE` · `409 INTERPRET_IN_PROGRESS` (같은 견적의 해석이 진행 중, 5분 안에 시작한 회차) · `429 RATE_LIMITED` (`details.reason: RATE_LIMIT`) · `503 AI_POLICY_NOT_CONFIGURED` (AI 해석 설정 없음)
+**에러**: `409 QUOTE_NOT_EDITABLE` · `409 INTERPRET_IN_PROGRESS` (같은 견적의 해석이 진행 중, 20분 안에 시작한 회차) · `429 RATE_LIMITED` (`details.reason: RATE_LIMIT`) · `503 AI_POLICY_NOT_CONFIGURED` (AI 해석 설정 없음)
 
 **새로고침 때 되살리기 — 접수용 형식의 `interpretation`** (S15P31D110-161)
 
@@ -698,7 +711,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 | `manualInputRequired` | 그 회차가 실패·`stale`이었거나 결과 없이 끝났으면(포기 등) `true` |
 | `stale` | 그 회차의 해석 중에 견적이 바뀌어 제안을 비웠음. 해석 뒤 견적이 바뀐 것은 반영하지 않는다(아래 `baseVersion`으로 비교) |
 | `baseVersion` | 그 회차가 기준으로 한 견적 판(해석 응답의 `baseVersion`과 같음). 지금 견적의 `baseVersion`과 다르면 해석 뒤 견적이 바뀐 것이다(옵션·품목 수정, 형상 분석 결과 반영). 고객이 직접 수정했거나 질문이 해결됐다는 뜻은 아니다. 분석 완료·재분석만으로도 달라질 수 있으므로 FE는 질문 표시 정책을 별도로 정한다. 진행 중·포기한 회차와 이 필드가 생기기 전 기록은 `null`(모름). 해석 끝의 `needsReview` 갱신은 판을 바꾸지 않는다 |
-| `inProgress` | 5분 안에 시작한 그 회차가 아직 진행 중. 이때 `questions`는 비고 `manualInputRequired`는 `false`, `interpret`는 `409 INTERPRET_IN_PROGRESS` |
+| `inProgress` | 20분 안에 시작한 그 회차가 아직 진행 중. 이때 `questions`는 비고 `manualInputRequired`는 `false`, `interpret`는 `409 INTERPRET_IN_PROGRESS` |
 | `roundLimitReached` | `round >= maxRounds` → 다음 `interpret`는 AI를 부르지 않는다 |
 
 ### `POST /quotes/{quoteNo}/estimate` — 가격 미리보기
@@ -763,7 +776,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 | 어느 품목의 파일이든 `INVALID`(파싱 실패) 또는 원본 삭제 | `422 FILE_INVALID` / `410 FILE_DELETED` + `details.itemNo`. 검토 큐로 보내지 않음 |
 | 계산 가능한 분석 결과가 없고 작업이 `QUEUED`·`RUNNING`인 품목이 있음 | `409 QUOTE_NOT_READY` + `details.itemNos` ("분석 중") |
 | 모든 품목에 계산 가능한 분석 결과 있음 + 옵션 완비 | 현재 정책으로 품목별 계산·DFM 판정·검토 조건 평가, 합계 계산 → `QUOTED` 또는 `IN_REVIEW` |
-| 계산 가능한 분석 결과 없음 + 작업 `FAILED`(`WORKER_ERROR`·`QUEUE_TIMEOUT`), 수리 실패, 또는 작업은 `SUCCEEDED`지만 측정 미완료(국소 벽 두께·미세 피처 미측정 등)인 품목 | 그 품목은 계산 없이(`NOT_COMPUTED`) 검토 요청 → `IN_REVIEW`, 사유 `ANALYSIS_FAILED`(수리 실패면 `DFM_FAIL`도) + 품목 번호. 작업 실패면 고객이 먼저 `reanalyze`를 시도할 수도 있음 |
+| 계산 가능한 분석 결과 없음 + 작업 `FAILED`(`WORKER_ERROR`·`QUEUE_TIMEOUT`), 수리 실패, 또는 작업은 `SUCCEEDED`지만 측정 미완료(국소 벽 두께 미측정·미세 피처 측정 실패 등. 미세 피처 `NOT_RUN`은 경고로 계산)인 품목 | 그 품목은 계산 없이(`NOT_COMPUTED`) 검토 요청 → `IN_REVIEW`, 사유 `ANALYSIS_FAILED`(수리 실패면 `DFM_FAIL`도) + 품목 번호. 작업 실패면 고객이 먼저 `reanalyze`를 시도할 수도 있음 |
 | `needs_review = true`이고 재질·수량 미확정 품목 있음 | 옵션 일부가 비어 있어도 검토 요청 → `IN_REVIEW`, 사유 `AI_UNRESOLVED` |
 | `needs_review = true`이고 옵션은 모두 채워짐 (실패 회차 뒤 고객이 직접 입력 등) | 견적은 계산하되 검토 요청 → `IN_REVIEW`, 사유 `AI_UNRESOLVED` |
 | `requestedMaterialText`·`requestedFinishText`가 있는 품목 (마스터에 없는 요청) | 그 품목은 계산 없이 검토 요청 → `IN_REVIEW`, 사유 `UNKNOWN_MATERIAL_OR_FINISH` + 품목 번호 |
@@ -855,9 +868,11 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 
 ### `POST /admin/review-tasks/{taskId}/approve` — 승인
 
-요청 `{ note? }` → 견적 `QUOTED`. 모든 품목에 가격이 있는 리비전만 승인할 수 있다(없으면 조정). 검토 중에 어느 품목의 재질·후공정이 비활성화됐으면 승인할 수 없다 → 활성 재질로 조정하거나 반려.
+요청 `{ note? }` → 견적 `QUOTED`. 모든 품목에 가격이 있는 리비전만 승인할 수 있다(없으면 조정). 검토 중에 어느 품목의 재질·후공정이 비활성화됐으면 승인할 수 없다 → 활성 재질로 조정하거나 반려. 사유에 `PROHIBITED_KEYWORD`가 있으면 다른 사유와 섞여도 반려만 할 수 있다(결정 A2, 조정도 같음).
 
-**에러**: `400 VALIDATION_FAILED` (비활성화된 재질·후공정 품목이 있음) · `409 QUOTE_PRICE_REQUIRED` (`details.itemNos`) · `409 REVIEW_ALREADY_RESOLVED` · `422 FILE_INVALID` (`details.itemNo`) · `410 FILE_DELETED`
+**판정 순서**: 검토 건 `404` → 처리됨 `409 REVIEW_ALREADY_RESOLVED` → 금지 키워드 `409 PROHIBITED_KEYWORD_REJECT_ONLY` → 파일(삭제 `410` → `INVALID` `422`) → 가격 없음 `409` → 비활성 재질·후공정 `400`
+
+**에러**: `400 VALIDATION_FAILED` (비활성화된 재질·후공정 품목이 있음) · `409 QUOTE_PRICE_REQUIRED` (`details.itemNos`) · `409 REVIEW_ALREADY_RESOLVED` · `409 PROHIBITED_KEYWORD_REJECT_ONLY` · `422 FILE_INVALID` (`details.itemNo`) · `410 FILE_DELETED`
 
 ### `POST /admin/review-tasks/{taskId}/adjust` — 품목 조정
 
@@ -887,9 +902,9 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 - **출력 파일 기록**: 모든 리비전 품목에 출력 파일을 정하는 분석 결과를 기록한다. 계산 가능한 결과가 있으면 계산에 쓴 결과와 같은 것, 없을 때만 현재 버전 가장 최근 `SUCCEEDED`(수리 실패, 국소 벽 두께·미세 피처 미측정) → 계산한 형상과 출력 형상이 같고, 계산은 못 했어도 MES에는 그 결과의 mm 출력용 파일(INCH 변환·수리본)이 나간다
 - **`MANUAL` 단가**: 최종 개당 단가(수량 할인 1.0). `lineTotal = unitPrice × quantity + lineFixedCost` (`lineFixedCost` = 정책의 품목당 후공정비). 고객 응답에서는 원가·마진 내역만 빼고 `unitPrice`·`lineFixedCost`·`lineTotal`은 보여 준다. 견적서 합계·부가세는 품목 합계로 다시 계산한다
 
-**판정 순서**: 검토 건 `404` → 처리됨 `409 REVIEW_ALREADY_RESOLVED` → 품목 번호·요청 원문 `400` → 파일(삭제 `410` → `INVALID` `422`) → 분석 중 `409 QUOTE_NOT_READY` → 옵션 `400` → 품목별 수동 입력 `400` → INCH `409 UNIT_CONVERSION_REQUIRED`
+**판정 순서**: 검토 건 `404` → 처리됨 `409 REVIEW_ALREADY_RESOLVED` → 금지 키워드 `409 PROHIBITED_KEYWORD_REJECT_ONLY` → 품목 번호·요청 원문 `400` → 파일(삭제 `410` → `INVALID` `422`) → 분석 중 `409 QUOTE_NOT_READY` → 옵션 `400` → 품목별 수동 입력 `400` → INCH `409 UNIT_CONVERSION_REQUIRED`
 
-**에러**: `400 VALIDATION_FAILED` (품목 번호, 수동 입력 누락, 계산한 품목의 납기·방향, 비활성 재질·후공정, 지원하지 않는 레이어 두께, `unitPrice`가 1 미만이거나 `int` 범위 밖. 품목 오류는 `details.itemNo`) · `400 MATERIAL_FINISH_INCOMPATIBLE` · `409 QUOTE_NOT_READY` · `409 UNIT_CONVERSION_REQUIRED` · `409 REVIEW_ALREADY_RESOLVED` · `422 FILE_INVALID` (`details.itemNo`) · `410 FILE_DELETED` · `503 POLICY_UNAVAILABLE` (활성 단가 정책 없음)
+**에러**: `400 VALIDATION_FAILED` (품목 번호, 수동 입력 누락, 계산한 품목의 납기·방향, 비활성 재질·후공정, 지원하지 않는 레이어 두께, `unitPrice`가 1 미만이거나 `int` 범위 밖. 품목 오류는 `details.itemNo`) · `400 MATERIAL_FINISH_INCOMPATIBLE` · `409 QUOTE_NOT_READY` · `409 UNIT_CONVERSION_REQUIRED` · `409 REVIEW_ALREADY_RESOLVED` · `409 PROHIBITED_KEYWORD_REJECT_ONLY` · `422 FILE_INVALID` (`details.itemNo`) · `410 FILE_DELETED` · `503 POLICY_UNAVAILABLE` (활성 단가 정책 없음)
 
 ### `POST /admin/review-tasks/{taskId}/reject` — 반려
 
@@ -1229,7 +1244,7 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 
 ### `PATCH /admin/settings/{key}` — 설정 수정
 
-본문 `{ baseVersion, changeNote?, value }`. `value`는 그 키의 값 **전체**로 교체한다(부분 병합 없음). `key`: `PRICING` `RAG` `DFM` `REVIEW` `CALENDAR` `ORDER`. 키별 항목은 [ERD 설계서](./erd.md) 8 마스터·정책. `REVIEW`(검토 조건 설정)는 P1, 나머지는 P0.
+본문 `{ baseVersion, changeNote?, value }`. `value`는 그 키의 값 **전체**로 교체한다(부분 병합 없음). `REVIEW.ai_clarification_max_rounds`는 자연어 견적 해석이 읽는 1~10만 저장된다(범위 밖은 형식 오류 `400`, `PATCH /admin/policy`의 `settings`도 같음. 조회는 옛 버전 값도 그대로 보여 준다). `key`: `PRICING` `RAG` `DFM` `REVIEW` `CALENDAR` `ORDER`. 키별 항목은 [ERD 설계서](./erd.md) 8 마스터·정책. `REVIEW`(검토 조건 설정)는 P1, 나머지는 P0.
 
 ### 통계 — `/admin/stats/summary`, `/admin/stats/timeseries` (P1)
 
@@ -1336,7 +1351,7 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 | `409 UPLOAD_NOT_FOUND` | `complete` 때 임시 객체 없음 (PUT이 안 끝남) | 서명 URL이 유효하면 같은 URL로 다시 PUT, 지났으면 새로 업로드 |
 | `409 ANALYSIS_IN_PROGRESS` | 분석 진행 중에 재분석 요청 | |
 | `409 ANALYSIS_NOT_RETRYABLE` | 재분석 대상이 아닌 상태. 고객: 이미 결과가 있거나 파싱 실패 / 운영자: 업로드가 끝나지 않아 원본 키 없음 | |
-| `409 INTERPRET_IN_PROGRESS` | 같은 견적의 AI 해석이 진행 중(5분 안에 시작한 미완료 회차)인데 다시 해석 요청 | 잠시 후 다시 |
+| `409 INTERPRET_IN_PROGRESS` | 같은 견적의 AI 해석이 진행 중(20분 안에 시작한 미완료 회차)인데 다시 해석 요청 | 잠시 후 다시 |
 | `409 INVALID_STATUS_TRANSITION` | 상태 전이 규칙 위반. 외부 시스템의 뒤로 가는 전이·중간 단계 건너뛰기, 끝난 상태에서 다른 상태로, 취소·반려 주문의 결제 확인, `REVIEWING`이 아닌 주문의 반려 포함 | |
 | `409 ORDER_NOT_IN_PRODUCTION` | 제작 단계가 아닌 주문(취소·반려·출고 등)의 출력용 파일 요청 | `orderStatus` |
 | `409 MODEL_JOB_IN_PROGRESS` | 진행 중인 자연어 3D 작업이 있는데 새로 접수 (고객당 1건) | 끝나거나 취소한 뒤 다시 |
@@ -1355,6 +1370,7 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 | `409 MINIMUM_ORDER_NOT_MET` | 견적서 합계(공급가)가 최소 주문 금액(2만 원) 미만인데 구매 | `total`, `shortfallKrw` |
 | `409 QUOTE_NOT_PURCHASABLE` | 내 견적이지만 `QUOTED`가 아니거나 이미 구매됨 | |
 | `409 REVIEW_ALREADY_RESOLVED` | 다른 운영자가 먼저 처리한 검토 건 | |
+| `409 PROHIBITED_KEYWORD_REJECT_ONLY` | 사유에 `PROHIBITED_KEYWORD`가 있는 검토 건을 승인·조정 (반려만 가능) | |
 | `409 ACCOUNT_HAS_ACTIVE_ITEMS` | 끝나지 않은 주문, 환불 대기 주문, 검토 중 견적이 있어 탈퇴 불가 | `reason` |
 | `409 IDEMPOTENCY_KEY_REUSED` | 같은 키인데 메서드·경로·본문 중 하나가 다름 | |
 | `409 IDEMPOTENCY_KEY_IN_PROGRESS` | 같은 키의 요청이 아직 처리 중 | |
@@ -1500,7 +1516,7 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 | `MEASURED` | 유한한 양수 mm | 필수 | null | null | 기존 0.3mm 기본 정책과 비교 |
 | `NONE_DETECTED` | null | 필수 | null | 아래 근거 필수 | 검증 성공 시 MIN_FEATURE만 PASS |
 | `FAILED` | null | 식별자 또는 null | 필수 | null | 워커는 `SUCCEEDED`로 저장(재시도 안 함). 미완료·자동 견적 금지 |
-| `NOT_RUN` | null | 식별자 또는 null | 필수 | null | 워커는 `SUCCEEDED`로 저장(재시도 안 함). 미완료·자동 견적 금지 |
+| `NOT_RUN` | null | 식별자 또는 null | 필수 | null | 워커는 `SUCCEEDED`로 저장(재시도 안 함). MIN_FEATURE **WARN**(측정값 null)으로 판정 완료 — 0.3mm 미만도 WARN뿐이므로 (DFM-10) |
 
 - `method`·`profileId`는 공백을 정리한 1~128자 식별자다. `reasonCode`는 대문자로 시작하는 대문자·숫자·밑줄 1~64자로 제한하고 줄바꿈·오류 원문을 허용하지 않는다.
 - 부재 `evidence`의 정확한 키는 `{ profileId, inspectionCompleted, scopeSupported, detectedCount }`다. 완료·지원 여부가 모두 true이고 검출 개수가 정수 0이어야 한다.
@@ -1508,10 +1524,10 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 - 신규 `MEASURED`의 0·음수·비유한 값·null은 `INVALID_MEASURED_VALUE`다. 나머지 상태에 잔여 수치가 있으면 0도 포함해 `STATE_VALUE_CONFLICT`로 보류한다. 수치를 0으로 덮어쓰거나 부재로 바꾸지 않는다.
 - 상태 없는 기존 행(SQL NULL 또는 이전 호출의 필드 누락)은 기존 수치 판정을 유지한다(0mm → WARN 포함). 기존 `min_feature_mm=null`은 미완료이며 부재로 일괄 보정하지 않는다.
 - 부재 PASS도 다른 규칙의 FAIL·필수 측정 누락을 덮어쓰지 않는다. 미완료면 `geometry=null`, `canCalculate=false`, `autoQuoteAllowed=false`, `ANALYSIS_FAILED` 근거를 반환하고, 확인한 FAIL은 `DFM_FAIL`과 함께 보존한다.
-- 내부 판정 결과의 `measurementIssues`는 `{ field: 'minFeatureMm' | 'wallLocalMinMm', code, reasonCode }[]`다 (`wallLocalMinMm`은 아래 v2). 코드: `INVALID_STATUS_JSON`, `INVALID_MEASURED_VALUE`, `STATE_VALUE_CONFLICT`, `MEASUREMENT_FAILED`, `MEASUREMENT_NOT_RUN`, `ABSENCE_EVIDENCE_INCOMPLETE`, `UNAPPROVED_ABSENCE_PROFILE`. 검증 실패는 500 예외로 전파하지 않고 미완료 근거로 반환한다. 원본 근거는 DB 행에 보존한다.
+- 내부 판정 결과의 `measurementIssues`는 `{ field: 'minFeatureMm' | 'wallLocalMinMm', code, reasonCode }[]`다 (`wallLocalMinMm`은 아래 v2). 코드: `INVALID_STATUS_JSON`, `INVALID_MEASURED_VALUE`, `STATE_VALUE_CONFLICT`, `MEASUREMENT_FAILED`, `MEASUREMENT_NOT_RUN`(국소 벽 두께만. 미세 피처 `NOT_RUN`은 미완료가 아니라 여기 없다), `ABSENCE_EVIDENCE_INCOMPLETE`, `UNAPPROVED_ABSENCE_PROFILE`. 검증 실패는 500 예외로 전파하지 않고 미완료 근거로 반환한다. 원본 근거는 DB 행에 보존한다.
 - `evaluateDfm(policy, input, options?)`, `evaluateMeshAnalysis(policy, item, row, options?)`는 `options.verifiedFeatureProfiles`를 주지 않으면 위 승인 목록을 쓴다 → 견적 미리보기·확정·운영자 조정이 모두 같은 목록으로 판정한다. 등록은 그 파일을 바꾸는 MR 리뷰로 한다: `profileId`·`method`는 `-provisional` 없이 고정, `analyzerVersion`·`settingsHash`는 BE 요청 값(`analysis-request.ts`)을 문자열 그대로(AI 내부 버전·해시 금지), `validationRef`에 AI 검증 근거. 통합 버전·설정이 바뀌면 시험이 실패해 다시 승인한다. 시험용 프로파일을 운영에 등록하지 않는다.
 - 견적 소비 경계는 DFM-06으로 확정했다. 156은 가장 최근의 **완전한 기존 결과**를 선택하며, 새 부분 결과를 계산·임베딩에 사용하지 않는다. 완전한 결과가 없으면 분석 중에는 대기하고, 최종 종료 후 `finalize`에서 `IN_REVIEW`·검토 건·사유·대상 품목을 원자적으로 저장한다. 완료 후처리·자동 호출은 112·155에서 별도 검증한다. 정의서 7·11장의 실패 검토 요구는 유지한다.
-- **워커 성공 저장 경계(2026-10-27 BE 담당 결정)**: 신규 워커는 완전한 최종 측정 결과와 명시적인 수리 실패 근거만 `SUCCEEDED`로 저장한다. 기본 측정만 완료된 결과·필수 측정 실패/미실행/누락은 부분 성공으로 저장하지 않고 재시도하며, 첫 실행 포함 총 3회 소진 시 `FAILED/WORKER_ERROR`로 종료한다. 0·false·부재로 대신하지 않는다. 기존 부분 행은 수정하지 않고 DFM-06의 선택 규칙을 유지한다. `NONE_DETECTED`의 근거 저장과 BE 승인 프로파일에 따른 PASS 여부는 분리한다. 예외: 미세 피처 `minFeatureMm`과 v2 국소 벽 두께의 `NOT_RUN`·`FAILED`는 형식이 맞으면 재시도 없이 `SUCCEEDED`로 저장한다 (재시도해도 같은 결과이고 다른 측정값·RAG 특징값을 버리게 되므로. S15P31D110-219, MR !121 110 BE 협의안 6번). 판정은 위 표대로 미완료 → `ANALYSIS_FAILED` 검토이고, 분석 조회 `computable`은 true다. 형식 오류(`INVALID_MEASUREMENT_STATUS`)·프로세스 예외·외부 기한 초과는 재시도한다. 112는 110 결과의 최상위 `quoteReady: false`·관측 JSON을 옮기지 않고 `minFeatureMm` 상태 객체만 넣는다.
+- **워커 성공 저장 경계(2026-10-27 BE 담당 결정)**: 신규 워커는 완전한 최종 측정 결과와 명시적인 수리 실패 근거만 `SUCCEEDED`로 저장한다. 기본 측정만 완료된 결과·필수 측정 실패/미실행/누락은 부분 성공으로 저장하지 않고 재시도하며, 첫 실행 포함 총 3회 소진 시 `FAILED/WORKER_ERROR`로 종료한다. 0·false·부재로 대신하지 않는다. 기존 부분 행은 수정하지 않고 DFM-06의 선택 규칙을 유지한다. `NONE_DETECTED`의 근거 저장과 BE 승인 프로파일에 따른 PASS 여부는 분리한다. 예외: 미세 피처 `minFeatureMm`과 v2 국소 벽 두께의 `NOT_RUN`·`FAILED`는 형식이 맞으면 재시도 없이 `SUCCEEDED`로 저장한다 (재시도해도 같은 결과이고 다른 측정값·RAG 특징값을 버리게 되므로. S15P31D110-219, MR !121 110 BE 협의안 6번). 판정은 위 표대로(미세 피처 `NOT_RUN`은 MIN_FEATURE WARN, 그 밖은 미완료 → `ANALYSIS_FAILED` 검토)이고, 분석 조회 `computable`은 true다. 형식 오류(`INVALID_MEASUREMENT_STATUS`)·프로세스 예외·외부 기한 초과는 재시도한다. 112는 110 결과의 최상위 `quoteReady: false`·관측 JSON을 옮기지 않고 `minFeatureMm` 상태 객체만 넣는다.
 
 **DFM 측정 상태 v2 — 국소 벽 두께 (S15P31D110-208, 2026-10-30)**
 
@@ -1620,7 +1636,7 @@ interface AiService {
 
 **호출 규칙**: 스키마 검증에 실패하면 1번 재시도하고, 그래도 실패하면 수동 입력으로 유도한다. 내부 Qwen API는 JSON Schema structured output을 지원한다. 동시 요청은 4~8 이내로, AI 모듈 안에서 세마포어로 제한하고 넘치면 기다린다.
 
-**호출 로그 (`ai_call_logs`)**: 모든 AI 호출을 기록한다. 종류(`INTERPRET`·`DFM_EXPLAIN`·`EMBED`), 대상(견적 또는 분석 결과), 회차·시도 순번, 모델·프롬프트 버전, 지연시간, 입력·원출력. 입력과 원출력은 **둘 다 개인정보를 마스킹한 뒤 저장**한다.
+**호출 로그 (`ai_call_logs`)**: 모든 AI 호출을 기록한다. 종류(`INTERPRET`·`DFM_EXPLAIN`·`EMBED`·`SPEC_READ`·`NL3D_INTERPRET`), 대상(견적 또는 분석 결과), 회차·시도 순번, 모델·프롬프트 버전, 지연시간, 입력·원출력. 입력과 원출력은 **둘 다 개인정보를 마스킹한 뒤 저장**한다. 14장 자연어 3D 해석은 별도 `NL3D_INTERPRET`로 기록하며 모델 원출력은 저장하지 않고 result에 추적 ID·결과 분류만 둔다.
 
 **RAG 검색**
 - pgvector top-k 검색은 백엔드 리포지토리 계층, 보정계수 계산은 단가 엔진이 맡는다
@@ -1692,11 +1708,40 @@ evaluateReviewRules(policy, quote, context): ReviewReason[]
 
 ## 14. 자연어 3D 작업
 
-구현: S15P31D110-174(접수·조회·취소·진행 중 조회·변경 신호 SSE, GPU 워커 내부 API 14.2, 점유·마감 감시기). 고객 문장 해석(177), CPU 단계 발행·워커(212), 결과 등록(175)은 이어서 붙인다. 각 구성의 경계와 결과 형식은 [자연어 3D 연동 계약](./ai/213-nl3d-contract.md)을 따른다.
+구현: S15P31D110-174(접수·조회·취소·진행 중 조회·변경 신호 SSE, GPU 워커 내부 API 14.2, 점유·마감 감시기), 177·227(고객 문장 해석·요청 안전 검사). CPU 단계 발행·워커(212), 결과 등록(175)은 이어서 붙인다. 각 구성의 경계와 결과 형식은 [자연어 3D 연동 계약](./ai/213-nl3d-contract.md)을 따른다.
 
 - 회원 **고객**만 쓴다(`401 LOGIN_REQUIRED` · `403 FORBIDDEN`). 비회원 허용은 시연 뒤 정한다.
 - 긴 추론은 요청에 붙잡아 두지 않는다. 접수는 `202`로 바로 돌려주고, 화면은 변경 신호 SSE(`GET /model-jobs/{jobId}/events`)를 받을 때 조회한다. 고정 간격 조회는 하지 않는다(계약 8.1).
 - 남용 방지(잠정, 계약 C4): 고객당 진행 중 작업 1건(`409 MODEL_JOB_IN_PROGRESS`), 시간당 접수 10건(`429 RATE_LIMITED`, `details.reason: RATE_LIMIT`. 실제로 만들어진 작업만 센다: 거절된 요청과 같은 `Idempotency-Key` 재요청은 세지 않는다), GPU 대기열 10건(`WAITING_GPU`+`GPU_RUNNING`, 생성·형태 편집만, `429 RATE_LIMITED`, `details.reason: QUEUE_FULL`). GPU는 1건씩 약 1.5~3분이라 10건이면 30분 마감에 닿는다. 동시 접수로 한두 건 넘을 수 있다.
+
+### `POST /model-jobs/interpret` — 고객 문장 해석 (177·227)
+
+회원 고객만 사용한다. FastAPI를 거치지 않고 NestJS가 기업 Qwen을 직접 호출한다. 해석은 작업 접수와 별개이며 `model_jobs`를 만들지 않는다.
+
+| 요청 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `text` | string | O | 앞뒤 공백 제거 후 1~500자 |
+| `sourceFileId` | string 또는 null | O | 편집할 본인 MODEL 파일의 공개 ID. 새로 만들기는 null |
+
+추가 필드는 400이다. 요청에 고객이 단위·bbox·파일 소유자를 직접 넣지 않는다. 서버가 파일 소유·상태를 확인하고 성공한 분석 결과의 mm 크기를 읽는다. 재분석 실패 시 이전 성공 결과의 크기를 사용할 수 있으나 유효한 양수·유한 bbox가 없으면 409다. inch 원본도 bbox는 이미 mm이므로 다시 변환하지 않는다.
+
+**응답 200**: `{ interpretationId, kind, subjectKo?, summaryKo, plan, questionsKo, warnings }`. `interpretationId`는 서버가 만든 64자 이하 추적 ID다. 내부 안전 분류·주소·AI 원문은 반환하지 않는다.
+
+| kind | plan·후속 행동 |
+|---|---|
+| `GENERATE` | generative.mode=GENERATE, 원본 없음. 크기는 RESIZE LONGEST 최대 1개(5~200mm), 화면이 output.maxDimensionMm으로 옮기고 연산에서는 뺀다. 크기 지정이 없을 때 기본 40mm는 FE가 정한다 |
+| `SHAPE_EDIT` | generative.mode=SHAPE_EDIT, 본인 원본 필요 |
+| `PRECISE_EDIT` | generative=null, 연산 1~5개, 본인 원본 필요 |
+| `NEEDS_CLARIFICATION` | plan=null, 질문 1~3개. 원본 유무와 종류가 어긋나도 이 형태로 확인 |
+| `UNSUPPORTED` | plan=null. 첫 warning은 COLOR_IS_MATERIAL·ORDER_OPTION·OUT_OF_SCOPE·CONTENT_REJECTED 중 하나 |
+
+생성·형태 편집은 DIMENSIONS_APPROXIMATE 경고를 포함한다. 같은 `planSchema`로 검증하므로 해석과 작업 접수의 구조·수치 범위는 같다. 실제 형상 연산과 표면 적합성은 CPU 워커가 다시 확인한다. 유해 요청은 `200 UNSUPPORTED`, 실행 계획 없이 `CONTENT_REJECTED`와 중립 문구를 준다. Qwen 판단 불가는 503이며 성공 계획으로 대체하지 않는다.
+
+- 제한: 고객당 시간당 30회(잠정 상수 `MODEL_INTERPRET_HOURLY_LIMIT`). 유효한 요청으로 파일 확인까지 통과하면 실패·거절도 센다. 형식·권한·파일 오류는 세지 않는다. 접수 10회 한도와 별개다.
+- 처리 순서: 20초 전체 기한 시작 → 인증·고객 확인 → 본문 검증 → 파일 소유·삭제·업로드 상태·분석 크기 → 해석 한도 → 안전 선검사 → 공용 대기열의 Qwen 호출·문맥 안전 검사 → `planSchema`·종류 관계 검증 → 필요 시 형식 오류 재질문 1회 → 마스킹된 호출 기록 → 응답.
+- Qwen 미설정이어도 앱은 뜬다. 실제 호출에는 기존 AI 활성화 설정이 필요하다. 호출 기록은 `NL3D_INTERPRET`, 안전 선검사는 attemptNo=0, 모델 호출은 1·2다. 원본 모델 출력은 저장하지 않는다.
+- 에러: 400 VALIDATION_FAILED · 401 LOGIN_REQUIRED/UNAUTHORIZED · 403 FORBIDDEN · 404 NOT_FOUND(없음·남의 파일·MODEL 아님) · 409 FILE_NOT_READY · 410 FILE_DELETED · 422 FILE_INVALID · 429 RATE_LIMITED(details.reason=RATE_LIMIT) · 503 AI_UNAVAILABLE(Retry-After: 5). 연결 실패·429/5xx·시간 초과는 재시도하지 않고, 출력 형식·검증 오류만 20초 안에서 한 번 다시 묻는다.
+- 이번 변경은 기존 작업 접수 API에 해석 결과 강제·고객 수정 계획 재안전검사 장치를 추가하지 않는다. 임의 계획의 직접 접수 차단은 [227 후속](ai/227-nl3d-safety.md)을 참고한다.
 
 ### `POST /model-jobs` — 작업 접수
 
@@ -1710,6 +1755,8 @@ evaluateReviewRules(policy, quote, context): ReviewReason[]
 
 - 작업 종류는 계획으로 정한다: `generative.mode`가 `GENERATE`·`SHAPE_EDIT`, 없으면 `PRECISE_EDIT`.
 - 상태는 생성형 단계가 있으면 `WAITING_GPU`, 정밀 편집만이면 `WAITING_CPU`로 시작한다. `WAITING_CPU`는 같은 트랜잭션에 outbox `MODEL_JOB_CPU_REQUESTED`를 남긴다(형상 분석 발행기는 `ANALYSIS_REQUESTED`만 보낸다).
+- CPU 발행기는 `PUBSUB_MODEL_JOB_TOPIC_ID`로 위 이벤트를 발행한다. Python `nl3d_worker`는 별도 `PUBSUB_MODEL_JOB_SUBSCRIPTION_ID`를 Pull하고 DB에서 `WAITING_CPU`를 원자 점유한다. 형상 분석의 토픽·구독과 분리하며 새 HTTP API는 추가하지 않는다.
+- CPU는 점유 90초/별도 하트비트 20초/총 3회/시도 최대 600초(작업 마감 우선)/잠정 RSS 5GiB다. 결과·계약 실패·일시 오류 재예약을 DB에 확정한 **뒤** ACK한다. 형상 분석(12.1)의 점유 후 ACK와 다르다. 일시 오류의 작업 재대기와 outbox 1분 뒤 발행은 같은 SQL 문장에서 저장한다. 결과·단계 변경은 `model_job_events`로 알린다. [상세 계약 6.2·6.3](./ai/213-nl3d-contract.md#62-cpu-단계-python-워커pubsub-pull-분석-워커-vm)
 - `Idempotency-Key` 권장. 같은 키 재요청은 처음 응답(`Idempotent-Replayed: true`).
 - 처리 순서: 인증·고객 확인 → (멱등 트랜잭션) 본문 검증 → 계정 행 잠금 → 진행 중 작업 확인 → GPU 대기열 상한(생성·형태 편집) → 원본 파일 공유 잠금·소유·상태 확인 → 시간당 접수 한도(같은 트랜잭션에서 세므로 앞에서 거절되거나 롤백되면 세지 않음) → 작업(+ outbox) 생성. 같은 키 재요청은 처음 응답을 돌려주고 한도를 쓰지 않는다. 동시 접수의 마지막 방어는 부분 unique `model_jobs_active_customer_uq`.
 
@@ -1727,7 +1774,9 @@ evaluateReviewRules(policy, quote, context): ReviewReason[]
   "result": null,
   "failure": null,
   "resultFileId": null,
+  "queueAhead": 2,
   "createdAt": "2026-11-02T00:00:00.000Z",
+  "startedAt": null,
   "updatedAt": "2026-11-02T00:00:00.000Z",
   "finishedAt": null
 }
@@ -1740,7 +1789,12 @@ evaluateReviewRules(policy, quote, context): ReviewReason[]
 - 본인 작업만. 없는 작업과 남의 작업은 같은 `404 NOT_FOUND`.
 - `status`: `WAITING_GPU` → `GPU_RUNNING` → `WAITING_CPU` → `CPU_RUNNING` → `SUCCEEDED` / `FAILED` / `CANCELED`. `stage`는 화면 진행 문구용(계약 4.2).
 - `result`(성공): 파일 목록(`name`·`role`·`contentType`·`sizeBytes`), `mesh`, `dfmPreview`(규칙별 `verdict`·`autoFixed`, 측정 못 한 규칙은 `unmeasured`), `warnings`. **저장소 키·내부 경로·정리 보고서는 내보내지 않는다.** 파일 내려받기·미리보기 URL과 견적용 등록은 175에서 붙인다.
-- `failure`(실패): `code`·`message`(화면에 그대로)·`retryable`. 코드는 계약 7.2.
+- `failure`(실패): `code`·`message`·`retryable`·`details`. 코드는 계약 7.2. `details`는 아는 키만 담고 없으면 `{}`다.
+  - `reason: QUEUE`: `TIMEOUT` 중 GPU를 한 번도 쓰지 못하고 마감이 지난 경우(대기열이 밀림). 화면이 코드별 문구를 쓸 때 이 값으로 대기열 문구를 고른다.
+  - `fields`(`PLAN_INVALID`, 어긴 계획 위치 `[{ path, reason }]`, `400 VALIDATION_FAILED`와 같은 모양)·`operationIndex`(`OPERATION_FAILED`, 실패한 연산 순서, 0부터): CPU 단계(212)가 채운다.
+  - 워커가 보낸 원문, `attemptId`, 그 밖의 키는 내보내지 않는다. 모양이 틀린 키는 그 키만 빼고 실패는 그대로 보인다.
+- `queueAhead`: `WAITING_GPU`일 때 내 앞에서 GPU를 쓸 작업 수(실행 중 + 먼저 접수되고 마감 전인 대기 작업). 그 밖의 상태는 `null`. 워커가 올라온 모델과 같은 종류를 먼저 집으므로(14.2 `claim`) 순서는 대략이다. 화면은 건당 약 2~3분으로 예상 시간을 계산한다(계약 9장).
+- `startedAt`: 워커가 처음 점유한 시각(생성·형태 편집은 GPU, 정밀 편집은 CPU). 점유 전이면 `null`. 일시 실패로 대기열에 돌아갔다가 다시 점유해도 바뀌지 않는다. 화면의 경과 시간은 이 값부터, 없으면 `createdAt`부터 잰다.
 
 ### `GET /model-jobs/active` — 진행 중인 내 작업
 
@@ -1777,14 +1831,14 @@ SSAFY GPU 서버는 NAT 뒤라 서버가 먼저 부를 수 없다. GPU 워커가
 | `POST {jobId}/complete` | `{ attemptId, seed, mmPerUnit?(형태 편집 필수), timingSeconds? }` | `200 { jobId, status: WAITING_CPU }`. 파일 키는 받지 않는다: NestJS가 `model-jobs/{jobId}/{attemptId}/baked.glb`·`concept.png`를 직접 정해 HEAD로 확인하고(없으면 `409 GPU_OUTPUT_MISSING`), 같은 트랜잭션에 outbox `MODEL_JOB_CPU_REQUESTED`(`payload.jobPublicId`)를 쌓는다. 같은 `attemptId` 재전송은 처음 결과 그대로 |
 | `POST {jobId}/fail` | `{ attemptId, code: GENERATION_FAILED·SOURCE_UNREADABLE·OUT_OF_MEMORY·CUDA_ERROR, message, transient }` | `200 { jobId, status }`. `transient`이고 시도가 남았으면 `WAITING_GPU`로, 아니면 `FAILED`. `FAILED`로 끝난 `fail`은 같은 `attemptId` 재전송에 처음 결과 그대로지만, 대기열로 되돌린 `fail`은 점유가 풀렸으므로 재전송하면 `409 ATTEMPT_STALE`(`details.status: WAITING_GPU` 등)이다. 워커는 `fail` 재전송의 409를 오류로 보지 않고 작업을 버린다. 고객에게는 `GENERATION_FAILED`(다시 시도 가능) 또는 `SOURCE_UNREADABLE`로 보이고 워커 원문은 내부에만 남는다 |
 
-- `claim`은 가장 오래 기다린 `WAITING_GPU` 작업을 `FOR UPDATE SKIP LOCKED`로 점유한다. `loaded`가 있으면 같은 종류(TRELLIS → 생성, ALCHEMY → 형태 편집)를 먼저 주되, 60초 넘게 기다린 다른 종류가 있으면 그것부터 준다.
+- `claim`은 가장 오래 기다린 `WAITING_GPU` 작업을 `FOR UPDATE SKIP LOCKED`로 점유하고, 처음 점유면 `startedAt`을 기록한다. `loaded`가 있으면 같은 종류(TRELLIS → 생성, ALCHEMY → 형태 편집)를 먼저 주되, 60초 넘게 기다린 다른 종류가 있으면 그것부터 준다.
 - 진행 단계(`stage`): `DOWNLOADING_SOURCE`·`RENDERING_SOURCE`·`GENERATING_IMAGE`·`EDITING_IMAGE`·`REMOVING_BACKGROUND`·`BUILDING_3D`·`EDITING_3D`·`BAKING`·`UPLOADING_RESULT`. 바뀔 때만 고객 SSE에 신호를 보낸다.
 
 **감시기** (15초마다, 인스턴스가 여러 대여도 조건부 한 문장씩)
 
 | 조건 | 처리 |
 |---|---|
-| 접수 후 30분(`jobDeadlineAt`) 넘김 | `FAILED` `TIMEOUT`. GPU를 쓰기 전이면 "대기 중인 작업이 많아…" 문구. 자동으로 다시 접수하지 않는다 |
+| 접수 후 30분(`jobDeadlineAt`) 넘김 | `FAILED` `TIMEOUT`. GPU를 쓰기 전이면 "대기 중인 작업이 많아…" 문구와 `details.reason: QUEUE`. 자동으로 다시 접수하지 않는다 |
 | 점유 기한 + 15초 지남 + 그 단계 3회 실행 | `FAILED` `WORKER_LOST` |
 | 점유 기한 + 15초 지남 + 시도 남음 | GPU → `WAITING_GPU`, CPU → `WAITING_CPU` + outbox를 다시 `PENDING`(한 문장, 발행기가 다시 보낸다) |
 

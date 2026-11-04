@@ -479,6 +479,31 @@ describeIfDb('견적 검토 큐 API (e2e)', () => {
     ).toEqual(['QUOTE_REJECTED']);
   });
 
+  it('금지어 사유가 있으면 승인 409(다른 사유와 섞여도), 반려만 된다. 주의어만 있으면 승인된다 (결정 A2)', async () => {
+    const prohibited = await createTask([
+      { code: 'KEYWORD' },
+      { code: 'PROHIBITED_KEYWORD' },
+      { code: 'HIGH_AMOUNT' },
+    ]);
+    const caution = await createTask([{ code: 'KEYWORD' }]);
+    await quoteSignals();
+    const res = await post(`/${prohibited.taskId}/approve`).expect(409);
+    expect(code(res)).toBe('PROHIBITED_KEYWORD_REJECT_ONLY');
+    expect((await taskRow(prohibited.taskId))?.status).toBe('OPEN');
+    expect((await quoteRow(prohibited.quote.id))?.status).toBe('IN_REVIEW');
+    expect(await notificationsOf(prohibited.quote.id)).toEqual([]);
+    expect(await quoteSignals()).toEqual([]);
+
+    await post(`/${caution.taskId}/approve`).expect(200);
+    await post(`/${prohibited.taskId}/reject`, { reason: '금지 품목' }).expect(
+      200,
+    );
+    // 처리된 건은 금지어보다 처리됨이 먼저
+    expect(code(await post(`/${prohibited.taskId}/approve`).expect(409))).toBe(
+      'REVIEW_ALREADY_RESOLVED',
+    );
+  });
+
   it('반려: 사유 필수, 검토 건·견적 REJECTED', async () => {
     const t = await createTask();
     for (const body of [{}, { reason: '   ' }, { reason: 'x', extra: 1 }]) {

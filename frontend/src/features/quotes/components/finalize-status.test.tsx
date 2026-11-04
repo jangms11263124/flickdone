@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { FinalizeStatus } from './finalize-status';
+import { FinalizeStatus, finalizeStatusKind } from './finalize-status';
 
 const NOTICE =
   '운영자가 확인 중입니다. 확인이 끝나면 견적 결과를 안내해 드려요.';
@@ -104,5 +104,31 @@ describe('FinalizeStatus', () => {
     expect(screen.getByRole('status').textContent).toBe(
       '이대로 받으면 운영자 확인이 필요해요',
     );
+  });
+
+  it('아래 바 자리를 정하는 className을 받는다', () => {
+    render(
+      <FinalizeStatus
+        summary={{ allReady: false, hasNote: true, text: '준비된 파일 1 / 2' }}
+        review={null}
+        className="lg:row-start-3"
+      />,
+    );
+    expect(screen.getByRole('status').className).toContain('lg:row-start-3');
+  });
+});
+
+describe('finalizeStatusKind', () => {
+  const ready = { allReady: true, hasNote: false, text: '준비된 파일 2 / 2' };
+  const waiting = { allReady: false, hasNote: true, text: '준비된 파일 1 / 2' };
+
+  it('운영자 확인이면 상자, 할 일 · 확인 실패가 있으면 글, 모두 준비되고 알릴 말이 없으면 읽는 사람에게만', () => {
+    expect(
+      finalizeStatusKind(ready, { notice: NOTICE, itemNos: new Set() }),
+    ).toBe('review');
+    expect(finalizeStatusKind(waiting, null)).toBe('text');
+    expect(finalizeStatusKind(ready, null, true)).toBe('text');
+    expect(finalizeStatusKind({ ...ready, hasNote: true }, null)).toBe('text');
+    expect(finalizeStatusKind(ready, null)).toBe('quiet');
   });
 });
