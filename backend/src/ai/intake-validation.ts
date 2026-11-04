@@ -60,6 +60,17 @@ export function validateExtraction(
     input.items.some((item) => !refs.has(`ITEM-${item.itemNo}`))
   )
     errors.push('OMITTED_CURRENT_ITEM');
+  // 재질·수량도 문제도 없는 NEW 라인은 고객이 요청하지 않은 빈 품목이다 (S15P31D110-250, NEW-D-T07a)
+  if (
+    raw.items.some(
+      (line) =>
+        line.line_ref.startsWith('NEW-') &&
+        line.material === null &&
+        line.quantity === null &&
+        !raw.issues.some((issue) => issue.line_ref === line.line_ref),
+    )
+  )
+    errors.push('EMPTY_NEW_LINE');
   return [...new Set(errors)];
 }
 
@@ -216,6 +227,21 @@ function droppedSelections(context: LineContext, errors: string[]): void {
     !localIssues.some((issue) => issue.field === 'material')
   )
     errors.push('DROPPED_EXPLICIT_MATERIAL');
+  // 새로 고른 재질은 원문에 승인 별칭·정책 재질 이름·코드가 있어야 한다. '말랑한'처럼 목록에 없는
+  // 성질 표현을 비슷한 재질로 추측하지 않는다 (S15P31D110-250, 117 HO-117-06)
+  if (
+    line.material &&
+    line.material !== context.current?.current.materialCode &&
+    materialQuote &&
+    ![
+      line.material,
+      ...(aliases.materials[line.material] ?? []),
+      ...input.materials
+        .filter((material) => material.code === line.material)
+        .map((material) => material.name),
+    ].some((name) => materialQuote.includes(compact(name)))
+  )
+    errors.push('UNAPPROVED_MATERIAL_EXPRESSION');
   if (
     line.finishes.mode === 'specified' &&
     line.finishes.codes.length === 0 &&

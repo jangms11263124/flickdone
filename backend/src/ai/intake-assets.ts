@@ -12,7 +12,7 @@ export const aliases = aliasesSchema.parse(
   ) as unknown,
 );
 export const intakePrompt = readFileSync(
-  join(__dirname, 'assets/service-prompt-r5.md'),
+  join(__dirname, 'assets/service-prompt-r6.md'),
   'utf8',
 );
 export const currentOptionsPrompt = readFileSync(

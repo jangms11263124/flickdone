@@ -1,0 +1,103 @@
+{
+  "cases": 18,
+  "results": {
+    "PASS": 13,
+    "PENDING_REVIEW": 5
+  },
+  "core_field_correct": 80,
+  "core_field_total": 80,
+  "core_field_accuracy": 1,
+  "schema_valid": 18,
+  "normalizer_accepted_cases": 18,
+  "all_core_fields_correct_cases": 18,
+  "critical_counts": {},
+  "pending_questions": 5,
+  "false_ready": 0,
+  "human_dataset_reviews": 16,
+  "independent_holdout_cases": 18,
+  "by_field": {
+    "material": {
+      "correct": 20,
+      "total": 20
+    },
+    "quantity": {
+      "correct": 20,
+      "total": 20
+    },
+    "finishes": {
+      "correct": 20,
+      "total": 20
+    },
+    "due": {
+      "correct": 20,
+      "total": 20
+    }
+  },
+  "case_latency_ms": {
+    "median": 7117,
+    "p95_nearest_rank": 12998,
+    "max": 12998
+  },
+  "note": "예정 사례 전체 실행 완료. 자동 판정 결과이며 정답·질문 의미 검수와 독립 평가가 필요함.",
+  "planned_cases": 18,
+  "executed_cases": 18,
+  "not_executed_cases": 0,
+  "planned_case_ids": [
+    "HO-117-01",
+    "HO-117-02",
+    "HO-117-03",
+    "HO-117-04",
+    "HO-117-05",
+    "HO-117-06",
+    "HO-117-07",
+    "HO-117-08",
+    "HO-117-09",
+    "HO-117-10",
+    "HO-117-11",
+    "HO-117-12",
+    "HO-117-13",
+    "HO-117-14",
+    "HO-117-15",
+    "HO-117-16",
+    "HO-117-17",
+    "HO-117-18"
+  ],
+  "not_executed_case_ids": [],
+  "completion_status": "COMPLETED",
+  "manifest_status": "COMPLETED",
+  "stop_reason": null,
+  "evaluation_scope": "FULL_DATASET",
+  "full_dataset_cases": 18,
+  "plan_source": "MANIFEST",
+  "summary_version": "intake-run-summary-v2",
+  "executed_core_field_accuracy": 1,
+  "partial_result": false,
+  "rubric": "intake-semantic-v3-question-rules",
+  "automatic_question_results": {
+    "RULE_PASS": 3,
+    "PENDING": 5
+  },
+  "human_question_reviews": {
+    "reviewed": 0,
+    "not_reviewed": 8,
+    "note": "RULE_PASS는 자동 규칙 통과이며 사람의 의미 검수가 아님. 사람 질문 검수 기록은 아직 연결하지 않음."
+  },
+  "first_attempt": {
+    "cases": 18,
+    "results": {
+      "PASS": 13,
+      "PENDING_REVIEW": 5
+    },
+    "schema_valid": 18,
+    "core_field_correct": 80,
+    "core_field_total": 80,
+    "core_field_accuracy": 1,
+    "executed_core_field_accuracy": 1,
+    "planned_cases": 18,
+    "not_executed_cases": 0,
+    "partial_result": false
+  },
+  "retried_cases": 0,
+  "attempted_cases": 18,
+  "attempted_without_final_response_cases": 0
+}

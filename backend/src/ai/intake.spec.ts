@@ -12,6 +12,7 @@ import { maskEmails } from '@orinu/log-redaction';
 import { AiIntakeService } from './intake.service';
 import { extractionSchema } from './intake.types';
 import { ModelQueue } from './qwen-intake.provider';
+import { intakePrompt } from './intake-assets';
 
 function fixtureItem<T>(value: T | undefined): T {
   if (value === undefined) throw new Error('테스트의 첫 품목이 없습니다.');
@@ -232,6 +233,70 @@ describe('팀 AI 계약 어댑터', () => {
         'DROPPED_REQUESTED_FINISH',
       ]),
     );
+  });
+  it('승인 별칭·재질 이름이 없는 성질 표현으로 재질을 고르면 재시도한다 (250)', () => {
+    const input = intakeInput();
+    input.text = '부드러운 재질로 3개요';
+    const guessed = intakeExtraction({
+      material: 'CLEAR',
+      quantity: 3,
+      raw_fields: {
+        material: '부드러운 재질',
+        quantity: '3개',
+        finishes: null,
+        due: null,
+      },
+    });
+    expect(validateExtraction(guessed, input)).toContain(
+      'UNAPPROVED_MATERIAL_EXPRESSION',
+    );
+    input.text = '투명 레진으로 3개요';
+    const approved = intakeExtraction({
+      material: 'CLEAR',
+      quantity: 3,
+      raw_fields: {
+        material: '투명 레진',
+        quantity: '3개',
+        finishes: null,
+        due: null,
+      },
+    });
+    expect(validateExtraction(approved, input)).not.toContain(
+      'UNAPPROVED_MATERIAL_EXPRESSION',
+    );
+  });
+  it('r6 프롬프트는 117 검수에서 나온 규칙을 담는다 (250)', () => {
+    expect(intakePrompt).toContain("'말랑한·부드러운·튼튼한'");
+    expect(intakePrompt).toContain("'추가 후공정 없이'");
+    expect(intakePrompt).toContain("'파일은 내일 올릴게요'");
+    expect(intakePrompt).toContain("'빠르게·빨리·급하게'");
+    expect(intakePrompt).toContain("'bracket_v3.stl로 회색 2개'");
+    expect(intakePrompt).toContain("'1개 이상의 정수'");
+    expect(intakePrompt).toContain('빈 NEW 라인을 만들지 않는다');
+  });
+  it('값도 문제도 없는 빈 NEW 라인은 재시도한다 (250)', () => {
+    const input = intakeInput();
+    const raw = intakeExtraction();
+    const fileRef = raw.items[0]?.file_ref ?? null;
+    raw.items.push({
+      line_ref: 'NEW-1',
+      file_ref: fileRef,
+      material: null,
+      quantity: null,
+      layer_height_mm: null,
+      finishes: { mode: 'explicit_none', codes: [] },
+      due: { mode: 'UNSPECIFIED', date: null },
+      raw_fields: { material: null, quantity: null, finishes: null, due: null },
+    });
+    expect(validateExtraction(raw, input)).toContain('EMPTY_NEW_LINE');
+    raw.issues.push({
+      field: 'quantity',
+      type: 'missing',
+      evidence: '',
+      line_ref: 'NEW-1',
+      file_ref: fileRef,
+    });
+    expect(validateExtraction(raw, input)).not.toContain('EMPTY_NEW_LINE');
   });
   it('후공정 모순과 질문의 다른 파일 참조를 차단한다', () => {
     const input = intakeInput();

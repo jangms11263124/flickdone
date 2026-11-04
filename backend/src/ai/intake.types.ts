@@ -1,6 +1,6 @@
 import { findKeywords } from './intake-keywords';
 import { z } from 'zod';
-export const PROMPT_VERSION = 'intake-r5-be-diag-ctx-r1';
+export const PROMPT_VERSION = 'intake-r6-be-diag-ctx-r1';
 export type Fields = {
   materialCode?: string;
   quantity?: number;
