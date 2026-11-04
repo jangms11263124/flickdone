@@ -242,14 +242,23 @@ function droppedSelections(context: LineContext, errors: string[]): void {
     ].some((name) => materialQuote.includes(compact(name)))
   )
     errors.push('UNAPPROVED_MATERIAL_EXPRESSION');
+  const requestedFinish = Object.values(aliases.finishes)
+    .flat()
+    .some((name) =>
+      compact(line.raw_fields.finishes ?? '').includes(compact(name)),
+    );
+  // 확인 필요(needs_confirmation)는 모순·모호한 후공정에만 쓴다. 명확히 요청한 미지원 후공정은
+  // 코드를 보존하고 unsupported로 남겨야 재질 대안 선택지가 생긴다 (S15P31D110-250, NEW-D-T06b)
+  const undecidedFinish = localIssues.some(
+    (issue) =>
+      issue.field === 'finishes' &&
+      (issue.type === 'conflict' || issue.type === 'ambiguous'),
+  );
   if (
-    line.finishes.mode === 'specified' &&
+    requestedFinish &&
     line.finishes.codes.length === 0 &&
-    Object.values(aliases.finishes)
-      .flat()
-      .some((name) =>
-        compact(line.raw_fields.finishes ?? '').includes(compact(name)),
-      )
+    (line.finishes.mode === 'specified' ||
+      (line.finishes.mode === 'needs_confirmation' && !undecidedFinish))
   )
     errors.push('DROPPED_REQUESTED_FINISH');
 }

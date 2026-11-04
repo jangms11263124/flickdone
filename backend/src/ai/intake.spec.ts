@@ -6,6 +6,7 @@ import {
   intakeInput,
 } from '../../test/support/intake.fixture';
 import { toProposal } from './intake-adapter';
+import { toProposal as diagnose } from './intake-diagnostics';
 import { validateExtraction } from './intake-validation';
 import { maskIntakeLog } from './intake-log';
 import { maskEmails } from '@orinu/log-redaction';
@@ -273,6 +274,73 @@ describe('팀 AI 계약 어댑터', () => {
     expect(intakePrompt).toContain("'bracket_v3.stl로 회색 2개'");
     expect(intakePrompt).toContain("'1개 이상의 정수'");
     expect(intakePrompt).toContain('빈 NEW 라인을 만들지 않는다');
+  });
+  it('미지원 후공정 요청 코드를 확인 필요로 지우면 재시도한다 (250, NEW-D-T06b)', () => {
+    const input = intakeInput();
+    input.text = 'Durable로 3개, 표면 연마 추가해 주세요.';
+    input.materials.push({
+      code: 'DURABLE',
+      name: '내마모·연성',
+      layerHeightsMm: [0.1],
+      allowedFinishCodes: [],
+    });
+    const line = {
+      material: 'DURABLE',
+      quantity: 3,
+      raw_fields: {
+        material: 'Durable',
+        quantity: '3개',
+        finishes: '표면 연마 추가해 주세요.',
+        due: null,
+      },
+    };
+    const unsupported = {
+      field: 'finishes' as const,
+      type: 'unsupported' as const,
+      evidence: '표면 연마',
+      line_ref: 'ITEM-1',
+      file_ref: 'fil_case',
+    };
+    // 250 최종 실행의 실제 Qwen 답: 요청 코드를 지우고 확인 필요로 둠
+    const dropped = intakeExtraction({
+      ...line,
+      finishes: { mode: 'needs_confirmation', codes: [] },
+    });
+    dropped.issues.push(unsupported);
+    expect(validateExtraction(dropped, input)).toContain(
+      'DROPPED_REQUESTED_FINISH',
+    );
+    // 요청 코드를 보존하면 통과하고, 샌딩을 유지하는 재질 대안이 선택지로 나온다
+    const kept = intakeExtraction({
+      ...line,
+      finishes: { mode: 'specified', codes: ['SANDING'] },
+    });
+    kept.issues.push(unsupported);
+    expect(validateExtraction(kept, input)).not.toContain(
+      'DROPPED_REQUESTED_FINISH',
+    );
+    const conflict = diagnose(kept, input).conflicts.find(
+      (item) => item.field === 'options',
+    );
+    expect(
+      conflict?.choices.map((choice) => choice.fields.materialCode),
+    ).toEqual(expect.arrayContaining(['STD_GREY', 'CLEAR']));
+    // 모순(도색 + 후공정 없음)은 기존처럼 확인 필요가 맞다
+    input.text = '회색 2개, 도색해 주시고 후처리는 하나도 필요 없어요.';
+    const contradiction = intakeExtraction({
+      material: 'STD_GREY',
+      finishes: { mode: 'needs_confirmation', codes: [] },
+      raw_fields: {
+        material: '회색',
+        quantity: '2개',
+        finishes: '도색해 주시고 후처리는 하나도 필요 없어요.',
+        due: null,
+      },
+    });
+    contradiction.issues.push({ ...unsupported, type: 'conflict' });
+    expect(validateExtraction(contradiction, input)).not.toContain(
+      'DROPPED_REQUESTED_FINISH',
+    );
   });
   it('값도 문제도 없는 빈 NEW 라인은 재시도한다 (250)', () => {
     const input = intakeInput();

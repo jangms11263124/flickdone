@@ -6,7 +6,7 @@
 
 - 117 검수에서 나온 다섯 가지를 프롬프트 `intake-r6-be-diag-ctx-r1`(r6)과 서버 검사 두 개로 고쳤다. 실제 Qwen으로 세 번 돌려 다섯 가지 모두 세 번 다 고쳐진 것을 확인했다.
 - 최종(r6) 성적: 개발 PASS 26 · 검수 대기 8 · FAIL 2 / 핵심 값 167/168, 미공개 PASS 13 · 검수 대기 5 · FAIL 0 / 80/80. 117(r5)은 개발 29·4·3 / 166/168, 미공개(v2) 13·4·1 / 79/80.
-- PASS가 줄어든 것은 질문 문장이 바뀌어 사람 확인 전에는 "검수 대기"로 잡히기 때문이다. 값이 틀린 사례는 개발 1건(NEW-D-T06b, 실행마다 흔들림)이다. 개발 FAIL 2건 중 NEW-D-T11a는 정답 쪽 문제로 보여 수정을 제안했다.
+- PASS가 줄어든 것은 질문 문장이 바뀌어 사람 확인 전에는 "검수 대기"로 잡히기 때문이다. 값이 틀린 사례는 개발 1건(NEW-D-T06b, 실행마다 흔들림)이며 리뷰 뒤 서버 검사로 막았다(아래). 개발 FAIL 2건 중 NEW-D-T11a는 정답 쪽 문제로 보여 수정을 제안했다.
 - 검수: [250 검수표](../../AI/ai_mvp/evaluation/reviews/2026-11-04-250/README.md) 17건. 사람 검수 전이다.
 
 ## 고친 것
@@ -37,13 +37,21 @@
 
 1·2차는 같은 버전 이름의 초안이다. 버전 이름은 병합 전이라 올리지 않았고, 최종 실행만 r6 결과로 쓴다.
 
-**실행마다 흔들림**: 같은 프롬프트·온도 0에서도 1~2건씩 답이 달라졌다(2차 NEW-D-T07a 빈 줄, 최종 NEW-D-T06b 후공정 확인 처리). 프롬프트로 이것을 다 없앨 수는 없어서, 위험한 경우(추측한 재질, 빈 품목)는 서버 검사로 막고 실패하면 재시도·수동 입력으로 간다. 거짓 READY는 세 번 모두 0건.
+**실행마다 흔들림**: 같은 프롬프트·온도 0에서도 1~2건씩 답이 달라졌다(2차 NEW-D-T07a 빈 줄, 최종 NEW-D-T06b 후공정 확인 처리). 프롬프트로 이것을 다 없앨 수는 없어서, 위험한 경우(추측한 재질, 빈 품목, 요청 후공정 유실)는 서버 검사로 막고 실패하면 재시도·수동 입력으로 간다. 거짓 READY는 세 번 모두 0건.
 
 ## 바꾼 코드
 
 - `backend/src/ai/assets/service-prompt-r6.md`(새 파일, r5 + 규칙), `intake-assets.ts`(r6 사용), `intake.types.ts`(`PROMPT_VERSION`)
-- `intake-validation.ts`: `UNAPPROVED_MATERIAL_EXPRESSION`, `EMPTY_NEW_LINE`
-- `intake.spec.ts`: 시험 3개. BE 단위 시험 전체 통과, `ai-intake` e2e 23 통과
+- `intake-validation.ts`: `UNAPPROVED_MATERIAL_EXPRESSION`, `EMPTY_NEW_LINE`, `DROPPED_REQUESTED_FINISH` 확장
+- `intake.spec.ts`: 시험 4개. BE 단위 820 통과, `ai-intake` e2e 23 통과
+
+### 리뷰 반영: 미지원 후공정 요청 코드 유실 (!183 P2)
+
+최종 실행의 NEW-D-T06b("Durable로 3개, 표면 연마 추가")는 후공정을 `needs_confirmation`·코드 없음으로 냈다. 요청은 명확하므로 `SANDING`을 보존하고 `unsupported`로 남겨야 샌딩을 유지하는 재질 대안 선택지가 생긴다. 기존 `DROPPED_REQUESTED_FINISH`는 `specified`일 때만 검사해 이 답을 통과시켰다.
+
+- 원문에 승인 후공정 별칭이 있는데 코드가 비었고, `specified`이거나 모순·모호 문제 없이 `needs_confirmation`이면 재시도한다. 모순(도색 + 후공정 없음, NEW-D-T07a)은 그대로 확인 필요다
+- 기록된 실제 Qwen 답 288개(117·250 전부)에 적용하면 이 답 1건만 걸린다. 평가를 다시 돌리지는 않았다(이 답은 실제 서비스에서 재시도된다)
+- 회귀 시험: 유실 답 거절, 보존 답 통과·재질 대안(`STD_GREY`, `CLEAR`) 선택지, 모순 답 통과
 
 ## 다시 돌리기
 
