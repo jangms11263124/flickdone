@@ -184,5 +184,9 @@ describe('QuoteHistory', () => {
     expect(
       screen.getByRole('link', { name: '견적 받기' }).getAttribute('href'),
     ).toBe('/quote/new');
+    // 머리에 버튼이 없어 견적 받기 주 버튼은 빈 상태 카드 하나 (docs/screens.md 5장 26번)
+    expect(document.body.querySelectorAll('a[href="/quote/new"]')).toHaveLength(
+      1,
+    );
   });
 });

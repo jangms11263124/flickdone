@@ -151,11 +151,10 @@ describe('OrderHistory', () => {
     const cards = screen.getByRole('list', { name: '주문 목록' });
     expect(within(cards).getAllByRole('listitem')).toHaveLength(4);
 
-    // 고객 화면이라 배지 · 버튼은 장식 아이콘 없이 글자만 (docs/screens.md 5장 19번)
+    // 고객 화면이라 배지는 장식 아이콘 없이 글자만 (docs/screens.md 5장 19번)
     expect(document.body.querySelector('[data-slot=badge] svg')).toBeNull();
-    expect(
-      screen.getByRole('link', { name: '새 견적 받기' }).querySelector('svg'),
-    ).toBeNull();
+    // 머리에 견적 받기 버튼이 없다. 목록이 있으면 고객 메뉴가 맡는다 (5장 26번)
+    expect(document.body.querySelector('a[href="/quote/new"]')).toBeNull();
   });
 
   it('탭은 조건 없는 전체 건수. 조건 없는 목록이면 그 total을 쓰고 다른 탭만 따로 부른다', async () => {
@@ -371,6 +370,10 @@ describe('OrderHistory', () => {
     expect(
       screen.getByRole('link', { name: '견적 받기' }).getAttribute('href'),
     ).toBe('/quote/new');
+    // 머리에 버튼이 없어 견적 받기 주 버튼은 빈 상태 카드 하나 (docs/screens.md 5장 26번)
+    expect(document.body.querySelectorAll('a[href="/quote/new"]')).toHaveLength(
+      1,
+    );
   });
 
   it('조건에 맞는 주문이 없으면 필터 초기화, 없는 페이지면 첫 페이지로', async () => {
