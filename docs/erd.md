@@ -304,8 +304,8 @@ erDiagram
 | 컬럼 | 타입 | 설명 |
 |---|---|---|
 | `id` | uuid PK | |
-| `event_type` | varchar | `ANALYSIS_REQUESTED` |
-| `aggregate_id` | uuid | `analysis_jobs.id` (FK 없음) |
+| `event_type` | varchar | `ANALYSIS_REQUESTED`, `MODEL_JOB_CPU_REQUESTED`(10장 CPU 단계) |
+| `aggregate_id` | uuid | 이벤트에 따라 `analysis_jobs.id` 또는 `model_jobs.id` (FK 없음) |
 | `payload` | jsonb | |
 | `status` | outbox_status | `PENDING` `PUBLISHED` |
 | `publish_attempts` | int | |
@@ -2127,8 +2127,10 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 | `started_at` | timestamptz | 워커가 처음 점유한 시각(생성·형태 편집은 GPU, 정밀 편집은 CPU). 다시 점유해도 `COALESCE`로 유지. 화면 경과 시간용 (S15P31D110-244) |
 
 - 인덱스: `(customer_id, created_at)`, GPU 대기 작업 찾기용 부분 인덱스 `(created_at) WHERE status = 'WAITING_GPU'`.
-- 정밀 편집만인 작업은 접수 트랜잭션에서 `outbox_events`에 `MODEL_JOB_CPU_REQUESTED`(`payload.jobPublicId`)를 함께 만든다. 형상 분석 발행기는 `ANALYSIS_REQUESTED`만 집으므로 섞이지 않는다. 이 이벤트의 발행기는 CPU 단계 워커 연결(212)에서 붙이고, 발행할 때 작업이 아직 `WAITING_CPU`인지 확인한다(취소된 작업은 보내지 않음).
+- 정밀 편집만인 작업은 접수 트랜잭션에서 `outbox_events`에 `MODEL_JOB_CPU_REQUESTED`(`payload.jobPublicId`)를 함께 만든다. 형상 분석 발행기는 `ANALYSIS_REQUESTED`만 집으므로 섞이지 않는다. CPU 발행기(212 2차)는 `WAITING_CPU`·`CPU_RUNNING` 작업의 해당 이벤트만 CPU 전용 `PUBSUB_MODEL_JOB_TOPIC_ID`로 보낸다(취소·종료 작업 제외). 형상 분석의 `last_published_at`은 CPU 테이블에 추가하지 않으며 발행 시각은 outbox에만 기록한다.
 - GPU 결과가 보고되면(`complete`) 같은 트랜잭션에 `WAITING_CPU`로 바꾸고 같은 outbox 이벤트를 만든다.
+- Python CPU 워커는 별도 구독 `PUBSUB_MODEL_JOB_SUBSCRIPTION_ID`를 Pull한다. `attempts < 3`·마감 전 `WAITING_CPU`를 원자 점유하고 새 attempt/90초 점유/최초 started_at을 저장한다. 하트비트는 20초, 결과 저장은 같은 attempt·CPU_RUNNING·살아 있는 점유·마감 전 조건이다. 점유·단계·종료/재대기 커밋에서 `model_job_events`를 알리고 **DB 확정 후 ACK**한다.
+- 일시 오류는 같은 SQL 문장에서 작업을 재대기시키고 outbox `PENDING`·1분 뒤 발행을 기록한다. 재예약 표시는 이미 배달된 중복 메시지도 즉시 재점유하지 못하게 한다. 로컬 개발 모드는 outbox의 발행 상태/횟수/발행 시각을 유지하고 예약 시각·오류만 갱신한다. 마이그레이션은 추가하지 않았다.
 - 감시기(15초): 접수 후 30분 넘김 → `TIMEOUT`, 점유 기한 + 15초 지남 + 3회 실행 → `WORKER_LOST`, 점유 기한 + 15초 지남 + 시도 남음 → 대기로 되돌림(CPU였으면 같은 문장에서 outbox를 다시 `PENDING`). [API 14.2](./api.md)
 - 접수 때 GPU 대기열(`WAITING_GPU`+`GPU_RUNNING`)이 10건이면 생성·형태 편집을 거절한다(`429`, `QUEUE_FULL`).
 - 상태·진행 단계가 바뀌면 `pg_notify('model_job_events', public_id)`. 고객 SSE(`GET /model-jobs/{jobId}/events`)가 받는다.

@@ -4,6 +4,25 @@ const DB_URL = 'postgres://user:pass@localhost:5432/orinu';
 const JWT_SECRET = 'x'.repeat(32);
 
 describe('validateEnv', () => {
+  it('CPU 토픽은 공통 인증을 요구하며 형상 분석 토픽과 분리한다', () => {
+    const base = {
+      DATABASE_URL: DB_URL,
+      JWT_SECRET,
+      PUBSUB_MODEL_JOB_TOPIC_ID: 'cpu',
+    };
+    expect(() => validateEnv(base)).toThrow(/CPU 단계 토픽/);
+    const connection = {
+      PUBSUB_ENDPOINT: 'https://queue.example.invalid',
+      PUBSUB_ACCESS_KEY: 'test',
+      PUBSUB_SECRET_KEY: 'test',
+    };
+    expect(
+      validateEnv({ ...base, ...connection }).PUBSUB_MODEL_JOB_TOPIC_ID,
+    ).toBe('cpu');
+    expect(() =>
+      validateEnv({ ...base, ...connection, PUBSUB_TOPIC_ID: 'cpu' }),
+    ).toThrow(/서로 다른 토픽/);
+  });
   it('필수 값이 있으면 기본값을 채워 돌려준다', () => {
     const env = validateEnv({ DATABASE_URL: DB_URL, JWT_SECRET });
     expect(env.PORT).toBe(3000);
