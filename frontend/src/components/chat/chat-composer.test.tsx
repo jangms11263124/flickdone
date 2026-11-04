@@ -1,0 +1,108 @@
+// @vitest-environment jsdom
+import { useState } from 'react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ChatComposer } from './chat-composer';
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+function Composer({
+  onSend,
+  initial = '',
+  disabled,
+}: Readonly<{
+  onSend: (text: string) => void;
+  initial?: string;
+  disabled?: boolean;
+}>) {
+  const [value, setValue] = useState(initial);
+  return (
+    <ChatComposer
+      label="AI에게 보낼 글"
+      hint="사진도 함께 보낼 수 있어요"
+      value={value}
+      onValueChange={setValue}
+      onSend={onSend}
+      disabled={disabled}
+    />
+  );
+}
+
+const input = () => screen.getByRole('textbox', { name: 'AI에게 보낼 글' });
+const sendButton = () => screen.getByRole('button', { name: '보내기' });
+
+describe('ChatComposer', () => {
+  it('보낼 글이 있을 때만 보내기 버튼이 켜지고, 앞뒤 공백을 뺀 글을 보낸다', () => {
+    const onSend = vi.fn();
+    render(<Composer onSend={onSend} />);
+
+    expect((sendButton() as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(input(), { target: { value: '   ' } });
+    expect((sendButton() as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.change(input(), { target: { value: '  흰색 5개  ' } });
+    fireEvent.click(sendButton());
+    expect(onSend).toHaveBeenCalledWith('흰색 5개');
+  });
+
+  it('Enter로 보내고, Shift+Enter · 한글 조합 중 Enter는 보내지 않는다', () => {
+    const onSend = vi.fn();
+    render(<Composer onSend={onSend} initial="금요일까지" />);
+
+    fireEvent.keyDown(input(), { key: 'Enter', shiftKey: true });
+    fireEvent.keyDown(input(), { key: 'Enter', isComposing: true });
+    expect(onSend).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(input(), { key: 'Enter' });
+    expect(onSend).toHaveBeenCalledWith('금요일까지');
+  });
+
+  it('터치 화면(휴대폰)에서는 Enter가 줄바꿈이고 버튼으로만 보낸다', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(pointer: coarse)',
+    }));
+    const onSend = vi.fn();
+    render(<Composer onSend={onSend} initial="5개" />);
+
+    fireEvent.keyDown(input(), { key: 'Enter' });
+    expect(onSend).not.toHaveBeenCalled();
+    fireEvent.click(sendButton());
+    expect(onSend).toHaveBeenCalledWith('5개');
+  });
+
+  it('입력 칸 아래 안내를 입력 칸 설명으로 잇는다', () => {
+    render(<Composer onSend={vi.fn()} />);
+    const hint = screen.getByText('사진도 함께 보낼 수 있어요');
+
+    expect(input().getAttribute('aria-describedby')).toBe(hint.id);
+  });
+
+  it('키 안내는 키보드 화면에만 보이고, 입력 칸 설명으로 잇지 않는다 (터치 화면은 Enter가 줄바꿈)', () => {
+    render(
+      <ChatComposer
+        label="AI에게 보낼 글"
+        keyHint
+        value=""
+        onValueChange={vi.fn()}
+        onSend={vi.fn()}
+      />,
+    );
+    const keys = screen.getByText('Enter 보내기 · Shift+Enter 줄바꿈');
+
+    expect(keys.className).toContain('pointer-coarse:hidden');
+    expect(input().getAttribute('aria-describedby')).toBeNull();
+  });
+
+  it('잠기면 쓰지도 보내지도 못한다', () => {
+    const onSend = vi.fn();
+    render(<Composer onSend={onSend} initial="5개" disabled />);
+
+    expect((input() as HTMLTextAreaElement).disabled).toBe(true);
+    expect((sendButton() as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.keyDown(input(), { key: 'Enter' });
+    expect(onSend).not.toHaveBeenCalled();
+  });
+});
