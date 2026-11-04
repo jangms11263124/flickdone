@@ -20,7 +20,10 @@ type FieldProps = {
   /** 오류 문구. 있으면 입력에 aria-invalid가 붙고 설명과 함께 읽힌다 */
   error?: React.ReactNode;
   className?: string;
-  /** 입력 하나 (Input · Textarea · NativeSelect). id는 입력에 주고, 없으면 자동으로 만든다 */
+  /**
+   * 입력 하나 (Input · Textarea · NativeSelect · Select). id는 입력에 주고, 없으면 자동으로 만든다.
+   * Select는 열기 칸(SelectTrigger)이 id를 받는다
+   */
   children: React.ReactNode;
 };
 
@@ -114,7 +117,7 @@ function joinIds(...ids: (string | undefined)[]): string | undefined {
   return ids.filter(Boolean).join(' ') || undefined;
 }
 
-// Input · Textarea · NativeSelect 공통 모양 (디자인 시스템 .sf-input)
+// Input · Textarea · NativeSelect · Select 열기 칸 공통 모양 (디자인 시스템 .sf-input)
 const controlClassName =
   'min-h-12 w-full min-w-0 rounded-field border border-input bg-background px-3.5 py-3 text-body text-foreground transition-colors placeholder:text-muted-foreground aria-invalid:border-danger aria-invalid:inset-ring aria-invalid:inset-ring-danger disabled:cursor-not-allowed disabled:bg-disabled disabled:text-disabled-text [&[readonly]]:bg-secondary';
 
