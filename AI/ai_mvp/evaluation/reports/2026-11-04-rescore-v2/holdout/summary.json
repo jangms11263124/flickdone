@@ -1,8 +1,8 @@
 {
   "cases": 18,
   "results": {
-    "PASS": 14,
-    "PENDING_REVIEW": 3,
+    "PASS": 13,
+    "PENDING_REVIEW": 4,
     "FAIL": 1
   },
   "core_field_correct": 79,
@@ -15,9 +15,9 @@
     "false_ready": 1,
     "guessed_value": 1
   },
-  "pending_questions": 3,
+  "pending_questions": 4,
   "false_ready": 1,
-  "human_dataset_reviews": 6,
+  "human_dataset_reviews": 16,
   "independent_holdout_cases": 18,
   "by_field": {
     "material": {
@@ -78,8 +78,8 @@
   "partial_result": false,
   "rubric": "intake-semantic-v3-question-rules",
   "automatic_question_results": {
-    "RULE_PASS": 4,
-    "PENDING": 3,
+    "RULE_PASS": 3,
+    "PENDING": 4,
     "MISSED": 1
   },
   "human_question_reviews": {
@@ -90,8 +90,8 @@
   "first_attempt": {
     "cases": 18,
     "results": {
-      "PASS": 14,
-      "PENDING_REVIEW": 3,
+      "PASS": 13,
+      "PENDING_REVIEW": 4,
       "FAIL": 1
     },
     "schema_valid": 18,

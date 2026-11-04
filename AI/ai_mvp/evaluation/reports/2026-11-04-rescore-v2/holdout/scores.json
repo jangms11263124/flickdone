@@ -1515,17 +1515,20 @@
             "item"
           ]
         ],
-        "status": "RULE_PASS",
+        "status": "PENDING",
         "review": null,
         "automatic_reasons": [
-          "explicit_answer_request"
+          "explicit_answer_request",
+          "required_context_missing"
         ]
       }
     ],
     "reask": [],
     "guessed": [],
-    "pending": [],
-    "result": "PASS",
+    "pending": [
+      0
+    ],
+    "result": "PENDING_REVIEW",
     "order_info": {
       "pred": "NEEDS_CLARIFICATION",
       "gold": "NEEDS_CLARIFICATION",
