@@ -314,7 +314,6 @@ export function QuoteEdit() {
               <UploadList
                 items={uploads.items}
                 onRetry={uploads.retry}
-                onRetryNow={uploads.retryNow}
                 onRemove={(key) => uploads.remove([key])}
                 disabled={locked}
               />

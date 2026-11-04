@@ -183,7 +183,6 @@ export function QuoteStart() {
               <UploadList
                 items={uploads.items}
                 onRetry={uploads.retry}
-                onRetryNow={uploads.retryNow}
                 onRemove={removeFile}
                 disabled={locked}
               />
