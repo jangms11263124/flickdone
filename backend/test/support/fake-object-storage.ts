@@ -1,7 +1,12 @@
 import { ObjectStorage } from '../../src/storage/object-storage';
 
-type StoredObject = { sizeBytes: number; contentType: string | null };
-type Operation = 'presignPut' | 'presignGet' | 'head' | 'copy' | 'delete';
+type StoredObject = {
+  sizeBytes: number;
+  contentType: string | null;
+  bytes?: Buffer;
+};
+type Operation =
+  'presignPut' | 'presignGet' | 'head' | 'copy' | 'read' | 'delete';
 type GetOptions = { contentType: string; fileName: string };
 
 /**
@@ -19,8 +24,18 @@ export class FakeObjectStorage extends ObjectStorage {
   /** 복사 직전에 원본이 사라진 것처럼 */
   vanishBeforeCopy = false;
 
-  put(key: string, sizeBytes: number, contentType: string | null) {
-    this.objects.set(key, { sizeBytes, contentType });
+  /** bytes를 주면 `read`가 그 내용을 돌려준다(사양서 시험). 없으면 크기만 흉내 낸다 */
+  put(
+    key: string,
+    sizeBytes: number,
+    contentType: string | null,
+    bytes?: Buffer,
+  ) {
+    this.objects.set(key, {
+      sizeBytes,
+      contentType,
+      ...(bytes ? { bytes } : {}),
+    });
   }
 
   reset() {
@@ -45,8 +60,25 @@ export class FakeObjectStorage extends ObjectStorage {
     );
   }
 
-  head(key: string): Promise<StoredObject | null> {
-    return this.run('head', key, () => this.objects.get(key) ?? null);
+  head(
+    key: string,
+  ): Promise<{ sizeBytes: number; contentType: string | null } | null> {
+    return this.run('head', key, () => {
+      const object = this.objects.get(key);
+      return object
+        ? { sizeBytes: object.sizeBytes, contentType: object.contentType }
+        : null;
+    });
+  }
+
+  read(key: string, maxBytes: number): Promise<Buffer | null> {
+    return this.run('read', key, () => {
+      const object = this.objects.get(key);
+      if (!object) return null;
+      const bytes = object.bytes ?? Buffer.alloc(object.sizeBytes);
+      if (bytes.length > maxBytes) throw new Error('OBJECT_TOO_LARGE');
+      return bytes;
+    });
   }
 
   copy(from: string, to: string): Promise<boolean> {

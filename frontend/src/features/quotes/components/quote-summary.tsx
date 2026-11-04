@@ -3,12 +3,48 @@ import { Money } from '@/components/ui/amount';
 import { buttonVariants } from '@/components/ui/button';
 import { Sentences } from '@/components/ui/sentences';
 import { formatMoney } from '@/lib/format';
+import { cn } from '@/lib/utils';
 import type { QuoteSheet } from '../api/quote-sheet-api';
 import { itemTitle, minimumOrderAmount, warnCount } from '../utils/quote-sheet';
 
-/** 금액 한 줄 (왼쪽 이름 · 오른쪽 금액). 05-3 주문 요약도 쓴다 */
+/**
+ * 금액 한 줄 (왼쪽 이름 · 오른쪽 금액). 05-3 주문 요약도 쓴다.
+ * min-w-0: 그리드 안에서도 긴 이름이 줄어들어 금액이 칸 밖으로 밀리지 않게
+ */
 export const AMOUNT_ROW =
-  'flex items-baseline justify-between gap-3 text-right [&>dt]:text-left';
+  'flex min-w-0 items-baseline justify-between gap-3 text-right [&>dt]:text-left';
+
+/** 공급가(부가세 별도) 한 줄. 02 금액 자세히도 같은 줄을 쓴다 */
+export function SupplyRow({
+  total,
+  className,
+}: Readonly<{ total: number; className?: string }>) {
+  return (
+    <div className={cn(AMOUNT_ROW, className)}>
+      <dt>
+        공급가 (부가세 별도)
+        <span className="block text-caption text-muted-foreground">
+          100원 단위 반올림
+        </span>
+      </dt>
+      <dd className="font-semibold">
+        <Money amount={total} />
+      </dd>
+    </div>
+  );
+}
+
+/** 부가세 한 줄. 02 금액 자세히도 같은 줄을 쓴다 */
+export function VatRow({ vat }: Readonly<{ vat: number }>) {
+  return (
+    <div className={AMOUNT_ROW}>
+      <dt className="text-muted-foreground">부가세 (10%)</dt>
+      <dd>
+        <Money amount={vat} />
+      </dd>
+    </div>
+  );
+}
 
 /**
  * 오른쪽: 품목 금액 합계 · 공급가(부가세 별도) · 부가세 · 합계, 최소 주문 금액 · 예상 납기, 확인할 경고.
@@ -46,23 +82,8 @@ export function QuoteSummary({
             <Money amount={summary.itemsTotal} />
           </dd>
         </div>
-        <div className={AMOUNT_ROW}>
-          <dt>
-            공급가 (부가세 별도)
-            <span className="block text-caption text-muted-foreground">
-              100원 단위 반올림
-            </span>
-          </dt>
-          <dd className="font-semibold">
-            <Money amount={summary.total} />
-          </dd>
-        </div>
-        <div className={AMOUNT_ROW}>
-          <dt className="text-muted-foreground">부가세 (10%)</dt>
-          <dd>
-            <Money amount={summary.vat} />
-          </dd>
-        </div>
+        <SupplyRow total={summary.total} />
+        <VatRow vat={summary.vat} />
         <div className={`${AMOUNT_ROW} mt-1 border-t border-border pt-3`}>
           {/* 금액 미정 품목이 빠진 값이라 확정 청구 금액처럼 보이지 않게 한다 (와이어프레임 14 '부분 합계') */}
           <dt className="text-title">

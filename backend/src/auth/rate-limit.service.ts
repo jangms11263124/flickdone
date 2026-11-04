@@ -1,6 +1,7 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { ApiError } from '../common/api-error';
+import type { Tx } from '../common/idempotency.service';
 import { DRIZZLE, type Db } from '../db/drizzle.module';
 
 /** 가장 긴 창(견적 생성 하루 한도). 매일 정리는 이보다 오래된 행만 지운다 */
@@ -14,13 +15,21 @@ const MAX_WINDOW_SECONDS = 24 * 60 * 60;
 export class RateLimitService {
   constructor(@Inject(DRIZZLE) private readonly db: Db) {}
 
-  /** 한 번 세고, 창 안에서 `limit`을 넘으면 `429 RATE_LIMITED` (`reason: RATE_LIMIT`) */
-  async consume(key: string, limit: number, windowSeconds: number) {
+  /**
+   * 한 번 세고, 창 안에서 `limit`을 넘으면 `429 RATE_LIMITED` (`reason: RATE_LIMIT`).
+   * `db`에 업무 트랜잭션을 주면 그 트랜잭션이 롤백될 때 센 것도 되돌린다 (만들어진 것만 셀 때)
+   */
+  async consume(
+    key: string,
+    limit: number,
+    windowSeconds: number,
+    db: Db | Tx = this.db,
+  ) {
     // 더 긴 창은 매일 정리가 살아 있는 카운터를 지워 한도가 풀린다
     if (windowSeconds > MAX_WINDOW_SECONDS)
       throw new Error(`호출 제한 창은 ${MAX_WINDOW_SECONDS}초 이하여야 합니다`);
     const expired = sql`rate_limit_counters.window_started_at <= now() - make_interval(secs => ${windowSeconds})`;
-    const { rows } = await this.db.execute<{ count: number }>(sql`
+    const { rows } = await db.execute<{ count: number }>(sql`
       INSERT INTO rate_limit_counters (counter_key, window_started_at, count)
       VALUES (${key}, now(), 1)
       ON CONFLICT (counter_key) DO UPDATE SET

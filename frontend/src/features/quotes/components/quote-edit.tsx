@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { ArrowRight } from 'lucide-react';
+import { Money } from '@/components/ui/amount';
 import { Button } from '@/components/ui/button';
 import { Sentences } from '@/components/ui/sentences';
 import { UploadList } from '@/features/files/components/upload-list';
@@ -42,7 +43,7 @@ import { decodeQuoteNo } from '../utils/quote-route';
 import { AiRequest } from './ai-request';
 import { FileTabs } from './file-tabs';
 import { FinalizeConfirm } from './finalize-confirm';
-import { FinalizeStatus } from './finalize-status';
+import { FinalizeStatus, finalizeStatusKind } from './finalize-status';
 import { ItemConditions } from './item-conditions';
 import { EstimateTotal, ItemEstimate } from './live-estimate';
 
@@ -72,6 +73,8 @@ export function QuoteEdit() {
   const [catalogAttempt, setCatalogAttempt] = useState(0);
   const [selectedNo, setSelectedNo] = useState<number>();
   const [unit, setUnit] = useState<LengthUnit>('MM');
+  // 아래 바 금액 자세히 (좁은 화면에서는 아래 바를 펼친다)
+  const [detailOpen, setDetailOpen] = useState(false);
   const unitName = useId();
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -117,13 +120,17 @@ export function QuoteEdit() {
       });
     },
   });
-  // 모든 파일이 준비되면 화면 조건으로 가격을 미리 계산해 예상 금액을 보이고, 운영자 확인이 필요한지도 미리 본다.
-  // 저장 · 올리기를 기다리지 않는다(견적 받기는 저장 · 올리기가 끝나야 눌린다)
+  // 준비된 파일이 있으면 화면 조건으로 가격을 미리 계산해 예상 금액을 보인다. 분석 중 · 재질 · 수량이 빈 파일은 빼고 계산한다.
+  // 저장 · 올리기를 기다리지 않는다(견적 받기는 저장 · 올리기가 끝나야 눌린다).
+  // 다만 재질 · 수량이 빈 파일이 있으면 서버가 저장된 값으로 계산해서, 저장 중에는 끝난 뒤 부른다
   const estimate = useEstimatePreview(
     draft.quote,
     entries.map((e) => e.readiness),
-    summary.allReady,
+    summary.estimable,
+    draft.saving,
   );
+  // 운영자 확인 미리 안내는 모든 파일이 준비된 뒤에만 보인다. 분석 중인 파일은 검토 사유로 세지 않아 끝나면 바뀔 수 있다(docs/api.md 5장 estimate)
+  const review = summary.allReady ? estimate.preview : null;
   // 검토 대상이면 견적 받기 전에 한 번 더 묻는다. 판정을 기다리는 동안에는 조건을 고치지 못하게 잠근다
   const gate = useFinalizeGate(estimate, draft.finalize);
   // AI가 요청 글을 읽는 동안에도 조건 · 파일을 잠근다. 그사이 견적이 바뀌면 서버가 결과를 버리고(stale) 회차만 쓰며,
@@ -163,6 +170,17 @@ export function QuoteEdit() {
 
   const selectedIndex = selected ? items.indexOf(selected) : -1;
   const selectedEntry = entries[selectedIndex];
+  const selectedEstimate =
+    selected && selectedEntry
+      ? itemEstimateView(estimate, selected, selectedEntry.readiness)
+      : null;
+  const totalView = totalEstimateView(estimate);
+  // 아래 바 상태 줄이 글 한 줄이면 넓은 화면에서 요약 줄 아래로 내린다(요약 줄이 없으면 그대로)
+  const statusBelow =
+    selected !== undefined &&
+    finalizeStatusKind(summary, review, estimate.checkFailed) === 'text';
+  // 합계가 없어지면(실패 · 분석 중) 자세히도 닫는다. 다시 합계가 와도 저절로 펼쳐지지 않게
+  if (detailOpen && totalView?.kind !== 'total') setDetailOpen(false);
   const goNext = () => {
     const next = items[(selectedIndex + 1) % items.length];
     if (next) setSelectedNo(next.itemNo);
@@ -208,7 +226,7 @@ export function QuoteEdit() {
                 onSelect={setSelectedNo}
                 onAdd={() => fileInput.current?.click()}
                 addDisabled={locked || items.length >= MAX_QUOTE_ITEMS}
-                reviewItemNos={estimate.preview?.itemNos}
+                reviewItemNos={review?.itemNos}
               />
             </div>
             <input
@@ -337,7 +355,7 @@ export function QuoteEdit() {
               }
               onDueDateChange={(date) => void draft.setDueDate(date)}
               onSelectItem={setSelectedNo}
-              reviewShown={estimate.preview !== null}
+              reviewShown={review !== null}
               // 저장은 금방 끝나 까닭을 보이지 않고, 올리기 · 분석은 기다리는 까닭을 보인다
               sendDisabled={draft.saving || sendWait !== undefined}
               sendWait={sendWait}
@@ -357,15 +375,7 @@ export function QuoteEdit() {
                 onApplyToAll={items.length > 1 ? applyToAll : undefined}
                 disabled={locked}
               />
-              {selectedEntry && (
-                <ItemEstimate
-                  view={itemEstimateView(
-                    estimate,
-                    selected,
-                    selectedEntry.readiness,
-                  )}
-                />
-              )}
+              {selectedEstimate && <ItemEstimate view={selectedEstimate} />}
             </>
           ) : (
             !catalogError && (
@@ -377,29 +387,70 @@ export function QuoteEdit() {
         </section>
       </div>
 
-      {/* 넓은 화면에서는 요약 줄을 상태 · 금액 · 버튼과 같은 줄에 맞추고, 작은 설명만 그 위에 둔다.
+      {/* 넓은 화면에서는 요약 줄을 금액 · 버튼과 같은 줄에 맞추고, 작은 설명만 그 위에 둔다.
+          준비 상태 글은 요약 줄 아래에 두고 금액 · 버튼은 두 줄 가운데에 맞춘다. 운영자 확인 상자는 금액 왼쪽(2열)에 둔다.
           금액이 없을 때도 버튼은 오른쪽 끝(4열)에 둔다 */}
       <footer className="sticky bottom-0 z-10 -mx-4 grid gap-3 border-t border-border bg-background px-4 py-3 md:-mx-8 md:px-8 lg:grid-cols-[minmax(0,1fr)_auto_auto_auto] lg:items-center lg:gap-x-4 lg:gap-y-0.5">
+        {/* 좁은 화면에서는 요약 줄을 읽는 사람에게만 남긴다(바로 위 조건 칸과 같은 내용) */}
         {selected && (
-          <div className="min-w-0 lg:contents">
+          <div className="min-w-0 max-lg:sr-only lg:contents">
             <p className="text-caption text-muted-foreground lg:col-span-4">
               나의 제작 요청 · 파일 {selectedIndex + 1} / {items.length}
             </p>
-            <p className="min-w-0 truncate text-title font-semibold">
-              {requestLine(selected, catalog, draft.quote.requestedDueDate)}
+            <p className="flex min-w-0 items-baseline gap-1 text-body font-medium">
+              <span className="min-w-0 truncate">
+                {selected.file.name && (
+                  <>
+                    <span className="font-mono">{selected.file.name}</span>
+                    {' · '}
+                  </>
+                )}
+                {requestConditions(
+                  selected,
+                  catalog,
+                  draft.quote.requestedDueDate,
+                )}
+              </span>
+              {selectedEstimate?.kind === 'price' && (
+                <span
+                  className={cn(
+                    'shrink-0 text-muted-foreground',
+                    selectedEstimate.updating && 'opacity-60',
+                  )}
+                >
+                  ·{' '}
+                  <Money
+                    amount={selectedEstimate.price.lineTotal}
+                    className="font-semibold text-foreground"
+                  />
+                </span>
+              )}
             </p>
           </div>
         )}
         <FinalizeStatus
           summary={summary}
-          review={estimate.preview}
+          review={review}
           checkFailed={estimate.checkFailed}
+          compact={!detailOpen}
+          className={cn(statusBelow && 'lg:col-start-1 lg:row-start-3')}
         />
         <EstimateTotal
-          view={totalEstimateView(estimate)}
+          view={totalView}
           onRetry={estimate.retry}
+          requestedDueDate={draft.quote.requestedDueDate}
+          open={detailOpen}
+          onOpenChange={setDetailOpen}
+          className={cn(
+            statusBelow && 'lg:col-start-3 lg:row-span-2 lg:row-start-2',
+          )}
         />
-        <div className="grid grid-cols-[auto_1fr] gap-2 lg:col-start-4 lg:flex">
+        <div
+          className={cn(
+            'grid grid-cols-[auto_1fr] gap-2 lg:col-start-4 lg:flex',
+            statusBelow && 'lg:row-span-2 lg:row-start-2',
+          )}
+        >
           <Button onClick={goNext} disabled={items.length < 2}>
             다음 파일
           </Button>
@@ -496,8 +547,11 @@ function Measurements({
   );
 }
 
-/** 아래 요약 한 줄: "bracket_v3.stl · 스탠다드 화이트 · 5개 · 연마 · 10-30" (와이어프레임 02) */
-function requestLine(
+/**
+ * 아래 요약 한 줄 "bracket_v3.stl · 스탠다드 화이트 · 5개 · 연마 · 10-30"(와이어프레임 02)에서
+ * 파일 이름 뒤의 조건. 파일 이름은 고정폭 글꼴로 따로 감싼다
+ */
+function requestConditions(
   item: DraftQuoteItem,
   catalog: { materials: Material[]; finishes: Finish[] } | null,
   dueDate: string | null,
@@ -510,7 +564,6 @@ function requestLine(
     .map((code) => catalog?.finishes.find((f) => f.code === code)?.name ?? code)
     .join(' · ');
   return [
-    item.file.name,
     material?.name ?? '재질 선택 필요',
     options.quantity ? `${options.quantity}개` : '수량 선택 필요',
     finishNames || '기본 후처리',

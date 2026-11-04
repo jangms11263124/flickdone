@@ -123,7 +123,7 @@ function QuoteHeading({
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <h1 className="text-page">
           견적서{' '}
-          <span className="whitespace-nowrap tabular-nums">
+          <span className="font-mono whitespace-nowrap tabular-nums">
             {quote.quoteNo}
           </span>
         </h1>

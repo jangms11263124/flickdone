@@ -9,7 +9,8 @@ export const API_BASE = '/api/v1';
  */
 export async function send(path: string, init: RequestInit): Promise<Response> {
   const headers = new Headers(init.headers);
-  headers.set('Accept', 'application/json');
+  // SSE 연결은 text/event-stream을 따로 준다 (event-stream.ts)
+  if (!headers.has('Accept')) headers.set('Accept', 'application/json');
   headers.set('X-Requested-With', 'XMLHttpRequest');
   try {
     return await fetch(`${API_BASE}${path}`, {

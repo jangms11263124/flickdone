@@ -106,6 +106,34 @@
       "when": 1793501086738,
       "tag": "0014_file_guest_cleanup",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1793600176163,
+      "tag": "0015_model_jobs",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1793600481029,
+      "tag": "0016_gpu_worker_scope",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1793690692979,
+      "tag": "0017_model_job_started_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1793695509035,
+      "tag": "0018_ai_call_spec_read",
+      "breakpoints": true
     }
   ]
 }

@@ -48,7 +48,7 @@
   - 글자: `text-display` `text-page` `text-section` `text-title` `text-body` `text-label` `text-caption` `text-price`
   - 그 밖: `shadow-surface` `shadow-dialog` `max-w-content`. 간격은 Tailwind 기본(`p-4` = 16px)이 디자인 시스템 간격 단위와 같다
 - **다크 화면이 기본이다**(와이어프레임 v1.0). 루트 레이아웃이 `<html data-theme="dark">`로 켜고, 색 클래스는 그대로 다크 토큰 값으로 바뀐다. 다크에서만 모양을 바꿀 때는 `dark:` 접두사를 쓴다. 인쇄는 라이트 색으로 나온다.
-- 글꼴은 Pretendard 서브셋 3개(`src/assets/fonts/`)를 우리 서버에서 준다.
+- 글꼴은 Pretendard 서브셋 3개와 JetBrains Mono 서브셋 2개(`src/assets/fonts/`)를 우리 서버에서 준다. 파일명·견적번호처럼 글자를 하나씩 읽어야 하는 값은 `font-mono`(JetBrains Mono, 한글은 Pretendard)를 쓴다. 금액·수량은 `font-mono` 대신 `tabular-nums`로 자릿수를 맞춘다.
 - 컴포넌트는 `pnpm --filter frontend exec shadcn add <이름>`으로 `src/components/ui/`에 받은 뒤, 디자인 시스템의 컴포넌트 계약(버튼은 알약형·48px 등)에 맞게 고쳐 쓴다.
   - 받은 파일의 `import { cn } from 'cn'`은 `@/lib/utils`로 바꾼다(안 바꾸면 lint 오류). 이 `cn`은 디자인 토큰 이름을 알고 있어서 `text-label`(글자 크기)과 `text-foreground`(색)를 함께 남긴다. `globals.css`에 토큰 이름을 더하면 `src/lib/utils.ts`에도 더한다(`utils.test.ts`가 확인).
 
@@ -77,6 +77,7 @@
   - `success`·`warning`·`danger`에는 아이콘이 기본으로 붙는다. `icon`으로 바꾸거나 `icon={null}`로 뺀다.
   - `lavender`는 `AI 제안` 배지에만 쓴다.
   - `plain`(진행 중)·`muted`(끝난 것)는 배경 없이 글자만 보인다(글자 크기는 다른 배지와 같다). 고객 화면 상태에 쓴다(`docs/screens.md` 5장 27번).
+- **MiddleTruncate**: 폭이 정해진 칸의 파일명. 길면 끝 10글자(버전·확장자)를 남기고 가운데를 줄인다(`housing_cover_assemb…ly_v12.stl`). 끝을 자르면 `v12`·`v13`이 같아 보이기 때문. 글꼴은 감싸는 쪽에서 `font-mono`로 준다.
 - **상태 배지**(`src/components/status/`): 견적·주문·결제·DFM 상태값은 문구를 직접 만들지 말고 아래 배지를 쓴다. 문구는 와이어프레임 v1.0이고, 톤은 화면마다 다르다(`docs/screens.md` 5장 27번).
 
   ```
@@ -185,6 +186,7 @@
       if (isApiError(error, 'QUOTE_EXPIRED')) { … }
 
 - 로그인 토큰은 자동으로 붙고, 만료되면 refresh를 한 번만 부른 뒤 다시 보낸다. 공개 API는 `auth: false`.
+- 로그인이 필요한 변경 신호(SSE)는 `openEventStream(path, { onOpen, onMessage, signal })`으로 연다. 브라우저 `EventSource`는 `Authorization` 헤더를 붙일 수 없어 fetch로 읽는다. 다시 연결 · 무신호 감시는 부르는 쪽이 정한다(예: `features/model-jobs/hooks/use-model-job.ts`).
 - 로그인 상태는 `@/features/auth/hooks/use-session`의 `useSession()`(`status`: `loading`·`authenticated`·`guest`, `user.role`)으로 읽는다. 앱을 열 때 루트 레이아웃이 refresh 쿠키로 되살린다.
 - 로그인이 필요한 화면은 `@/features/auth/components/require-auth`의 `<RequireAuth roles={['CUSTOMER']}>`처럼 감싼다. 비회원이면 `/login?next=<지금 주소>`로, 역할이 맞지 않으면 그 역할의 기본 화면(`homePathFor`)으로 보낸다.
 - 로그인 후 이동은 `safeNextPath()`로 우리 사이트(같은 출처) 경로만 허용한다. 문자열로 검사하지 말고 이 함수를 쓴다(탭·줄바꿈·`\` 우회).

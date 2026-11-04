@@ -57,6 +57,7 @@ export const quoteStatus = pgEnum('quote_status', [
 ]); // 정의서 8.1
 export const aiCallKind = pgEnum('ai_call_kind', [
   'INTERPRET',
+  'SPEC_READ', // 사양서 쪽 이미지 전사(F1-04). input_file_id = 사양서
   'DFM_EXPLAIN',
   'EMBED',
 ]);
@@ -102,6 +103,7 @@ export const serviceScope = pgEnum('service_scope', [
   'PRODUCTION_READ',
   'PRODUCTION_EVENT_WRITE',
   'SHIPMENT_WRITE',
+  'GPU_WORKER', // 자연어 3D GPU 워커 내부 API (docs/ai/213-nl3d-contract.md 6.1)
 ]);
 
 // ---- 주문·결제·알림 (ERD 6·7장)
@@ -168,4 +170,20 @@ export const policySettingKey = pgEnum('policy_setting_key', [
   'REVIEW',
   'CALENDAR',
   'ORDER',
+]);
+
+// ---- 자연어 3D 작업 (ERD 10장, docs/ai/213-nl3d-contract.md)
+export const modelJobKind = pgEnum('model_job_kind', [
+  'GENERATE',
+  'SHAPE_EDIT',
+  'PRECISE_EDIT',
+]);
+export const modelJobStatus = pgEnum('model_job_status', [
+  'WAITING_GPU',
+  'GPU_RUNNING',
+  'WAITING_CPU',
+  'CPU_RUNNING',
+  'SUCCEEDED',
+  'FAILED',
+  'CANCELED',
 ]);

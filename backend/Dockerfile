@@ -33,6 +33,10 @@ CMD ["pnpm", "--filter", "backend", "db:migrate"]
 FROM node:24-bookworm-slim AS runtime
 WORKDIR /app/backend
 ENV NODE_ENV=production
+# 사양서(PDF) 쪽 이미지 변환(F1-04). pdfinfo·pdftoppm을 별도 프로세스로 실행한다
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends poppler-utils \
+    && rm -rf /var/lib/apt/lists/*
 
 COPY --from=build /app/backend/dist ./dist
 # pnpm 링크가 가리키는 경로에 패키지를 배치한다. 개발 도구와 테스트는 제외한다.

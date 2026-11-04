@@ -47,6 +47,8 @@ export type IntakeInput = {
     prohibited: string[];
   };
   keywordTexts?: string[]; // 백엔드 메모·미지원 옵션 원문. 키워드 재검사용이며 모델 지시가 아니다.
+  // 사양서 쪽별 전사(F1-04, 개인정보를 가린 글). 근거 확인 범위에 들어가고 근거에 쪽 번호를 붙인다
+  specPages?: { page: number; text: string }[];
 };
 export type Choice = {
   label: string;

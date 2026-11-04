@@ -61,9 +61,17 @@
 - 선정: Pretendard Variable v1.3.9 (SIL OFL 1.1). 디자인 시스템의 unicode-range 서브셋 3개(라틴 120KB · 자주 쓰는 한글 400KB · 나머지 한글 1.3MB)를 `frontend/src/assets/fonts/`에 두고 우리 서버에서 제공한다. 화면에 쓰인 글자가 있는 조각만 받는다. 외부 CDN에 의존하지 않고, 한글·영문·숫자를 같은 글꼴로 맞춘다. 라이선스 파일을 함께 둔다
 - `next/font/local`은 파일마다 다른 `unicode-range`를 줄 수 없어서, 디자인 시스템의 `@font-face`(`pretendard.css`)를 전역 CSS에서 불러온다
 
+## 고정폭 글꼴 — JetBrains Mono 선정 (2026-11-03, FE)
+
+- 후보: Consolas(기존 토큰), JetBrains Mono, D2Coding
+- 선정: JetBrains Mono Variable (SIL OFL 1.1, `@fontsource-variable/jetbrains-mono` 5.3.0의 라틴 40KB · 라틴 확장 15KB 서브셋. 화면에 쓰인 글자가 있는 조각만 받는다). Consolas는 Windows에만 있어 macOS·휴대폰에서는 다른 글꼴로 보인다. JetBrains Mono는 `0/O`, `1/l/I` 모양이 뚜렷해 파일명·견적번호를 읽기 쉽다. D2Coding은 한글까지 들어 있지만 웹 글꼴이 크고 영문이 Pretendard와 덜 어울린다
+- 파일은 Pretendard처럼 `frontend/src/assets/fonts/`에 두고 `jetbrains-mono.css`를 전역 CSS에서 불러온다. npm 의존성은 늘리지 않는다
+- 토큰 순서: `"JetBrains Mono Variable", Consolas, ui-monospace, "Pretendard Variable", monospace`. 한글은 고정폭 글꼴에 없으므로 Pretendard로 보인다
+
 ## 화면 표시 규칙 (2026-10-20, FE)
 
 - 금액: `84,000원`(천 단위 쉼표 + 원). `₩`·`KRW` 표기는 쓰지 않는다. 데이터는 정수 + `currency`(정의서 9.2)로 두고, 화면 표시는 공통 함수 하나로만 만든다(영문 지원 P2 때 여기만 바꾼다). 금액·수량에는 `tabular-nums`.
+- 견적번호·주문번호·파일명: 글자를 하나씩 읽어야 하는 값이라 `font-mono`(JetBrains Mono, 한글은 Pretendard). 문장 속 파일명(안내·오류 문구)은 본문 글꼴 그대로 둔다. (2026-11-03)
 - 견적 단계 표시: 02~05 화면 위에 단계 표시(1 파일 업로드·요청 ~ 5 주문 확정)를 두고, 금액 옆 상태 배지도 함께 쓴다. 화면 주소를 02~05로 나눴기 때문(docs/screens.md). 디자인 시스템 v1.2.1의 "단계 표시 없음"에서 바꿨다.
 
 ## OpenAPI 문서 — @nestjs/swagger (2026-10-20, BE)

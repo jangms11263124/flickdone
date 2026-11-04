@@ -196,7 +196,7 @@ export const reviewTaskDetailResponseSchema = z.strictObject({
           similarity: z.number(),
           timeRatio: z.number(),
           materialRatio: z.number(),
-          excluded: z.boolean().describe('불량 이력이라 계수에서 뺌'),
+          excluded: z.boolean().describe('계수에서 뺌 (불량·유사도 0 이하)'),
         }),
       ),
     }),

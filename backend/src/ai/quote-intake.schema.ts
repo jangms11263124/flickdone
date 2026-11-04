@@ -19,6 +19,8 @@ export const quoteCreateSchema = z.strictObject({
   items: z.array(itemCreateSchema).max(99).default([]),
 });
 export const commonPatchSchema = z.strictObject({
+  // 사양서 교체(F1-04). null이면 뺀다. 이전 사양서는 삭제 처리된다
+  specFileId: z.string().min(1).max(24).nullable().optional(),
   customerNote: z.string().max(2000).nullable().optional(),
   requestedDueDate: z.iso.date().nullable().optional(),
 });

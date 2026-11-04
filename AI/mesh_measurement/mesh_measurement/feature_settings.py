@@ -11,7 +11,7 @@ from .inspection_settings import INSPECTOR_VERSION
 from .measurement import Limits
 from .feature_absence import PROFILE_ID
 
-FEATURE_VERSION = "feature-0.2.2"
+FEATURE_VERSION = "feature-0.2.3"
 FEATURE_METHOD = "convex-cap-caliper-prismatic-root-v3-provisional"
 
 

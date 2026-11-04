@@ -29,6 +29,7 @@
     "admin:invite": "node --env-file-if-exists=../.env -r ts-node/register src/users/admin-invite.ts",
     "openapi:export": "ts-node -r tsconfig-paths/register src/openapi-export.ts",
     "test:ai": "jest --runInBand --runTestsByPath src/ai/intake.spec.ts src/ai/intake-diagnostics.spec.ts src/ai/qwen-intake.provider.spec.ts",
+    "ai:spec-live": "node --env-file=../.env -r ts-node/register tools/spec-live-check.ts",
     "test:ai-integration": "node --env-file=../.env node_modules/jest/bin/jest.js --config ./test/jest-e2e.json --runInBand --runTestsByPath test/ai-intake.e2e-spec.ts"
   },
   "dependencies": {

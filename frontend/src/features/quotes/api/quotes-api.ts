@@ -19,7 +19,7 @@ export type FinalizedQuote = ApiResponse<'/quotes/{quoteNo}/finalize', 'post'>;
 /** 저장하지 않는 가격 미리보기. 검토 대상이면 reviewRequired · reviewItemNos · reviewNotice (docs/api.md 5장 estimate) */
 export type QuoteEstimate = ApiResponse<'/quotes/{quoteNo}/estimate', 'post'>;
 export type QuoteEstimateItem = QuoteEstimate['items'][number];
-/** 미리보기에 바꿔 볼 옵션. 안 보낸 품목 · 칸은 저장된 값으로 계산한다 */
+/** 미리보기에 바꿔 볼 옵션. 보낸 품목은 그 옵션으로, 안 보낸 품목은 저장된 옵션으로 계산한다. 보낸 품목의 적층 두께를 빼거나 null이면 기본 두께 (docs/api.md 5장 estimate) */
 export type EstimateRequest = ApiRequestBody<
   '/quotes/{quoteNo}/estimate',
   'post'

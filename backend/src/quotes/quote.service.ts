@@ -303,7 +303,14 @@ export class QuoteService {
       );
     const { id: policyId, policy } = await activeQuotePolicy(tx);
     const patched = this.previewOptions(items, input);
-    const entries = await this.measurements(tx, quote, policy, patched, files);
+    const entries = await this.measurements(
+      tx,
+      quote,
+      policy,
+      patched,
+      files,
+      !finalize,
+    );
     const extra = await this.reviewReasons(
       tx,
       quote,
@@ -321,6 +328,7 @@ export class QuoteService {
       entries,
       quote.status === 'DRAFT' && quote.needsReview,
       extra,
+      !finalize,
     );
     return {
       quote,
@@ -334,7 +342,8 @@ export class QuoteService {
 
   /**
    * 품목마다 파일 확인 → 계산에 쓸 분석 선택 → RAG 검색. 미리보기·확정과 운영자 조정(ERD 4.15)이 같이 쓴다.
-   * 계산 가능한 결과 없이 분석 중인 품목이 있으면 409 QUOTE_NOT_READY
+   * 계산 가능한 결과 없이 분석 중인 품목이 있으면 409 QUOTE_NOT_READY.
+   * preview(가격 미리보기)면 그 품목을 analysisPending으로 넘기고 나머지를 계산한다
    */
   async measurements(
     tx: Tx,
@@ -342,6 +351,7 @@ export class QuoteService {
     policy: PolicySnapshot,
     items: QuoteItem[],
     files: ModelFile[],
+    preview = false,
   ) {
     const candidates = await analysisCandidates(
       tx,
@@ -378,22 +388,23 @@ export class QuoteService {
       const job =
         jobs.find((j) => j.id === file.currentAnalysisJobId) ??
         candidates.find((c) => c.job.fileId === file.id)?.job;
-      if (
+      const analysisPending =
         !selected.complete &&
-        (!job || job.status === 'QUEUED' || job.status === 'RUNNING')
-      )
-        pending.push(item.itemNo);
+        (!job || job.status === 'QUEUED' || job.status === 'RUNNING');
+      if (analysisPending) pending.push(item.itemNo);
       entries.push({
         item,
         file,
         analysis: selected.analysis,
         analysisComplete: selected.complete,
-        dfm: material ? selected.dfm : null,
-        analysisStatus: job?.status ?? null,
+        // 분석 중이면 이전 시도의 DFM 판정을 보여 주지 않는다.
+        dfm: material && !analysisPending ? selected.dfm : null,
+        analysisStatus: job?.status ?? (analysisPending ? 'QUEUED' : null),
+        analysisPending,
         rag: { available: false, embeddingVersion: null, matches: [] },
       });
     }
-    if (pending.length)
+    if (pending.length && !preview)
       throw new ApiError(409, 'QUOTE_NOT_READY', '파일을 분석하고 있습니다', {
         itemNos: pending,
       });
@@ -401,7 +412,7 @@ export class QuoteService {
       const options = validateQuoteOptions(
         policy,
         entry.item,
-        quote.status === 'DRAFT' && quote.needsReview,
+        (quote.status === 'DRAFT' && quote.needsReview) || preview,
       );
       if (
         entry.dfm?.canCalculate &&

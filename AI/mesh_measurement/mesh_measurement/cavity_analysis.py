@@ -30,6 +30,15 @@ def inspect_cavity_geometry(
     *,
     source_size_bytes=None,
 ):
+    return _inspect_cavity_geometry(
+        geometry, unit, settings, limits, source_size_bytes=source_size_bytes
+    )
+
+
+def _inspect_cavity_geometry(
+    geometry, unit, settings, limits, *, source_size_bytes=None, diagnostics=None
+):
+    """Internal orchestration entry; diagnostics must describe this selected mesh."""
     start = time.monotonic()
     result = {
         "schemaVersion": "mesh-cavity-inspection-v1",
@@ -59,7 +68,8 @@ def inspect_cavity_geometry(
         )
         result["timeBudget"] = budget
         deadline = start + budget["effectiveSeconds"]
-        diagnostics = diagnose_mesh(mesh, InspectionSettings(repair=False))
+        if diagnostics is None:
+            diagnostics = diagnose_mesh(mesh, InspectionSettings(repair=False))
         result["diagnostics"] = diagnostics
         check_cavity_deadline(deadline)
         if mesh_problem_codes(diagnostics):

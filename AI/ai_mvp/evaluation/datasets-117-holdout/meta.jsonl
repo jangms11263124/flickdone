@@ -1,0 +1,18 @@
+{"case_id": "HO-117-01", "split": "holdout", "case_type": "T01", "type_name": "단일 완성", "tags": [], "synthetic": true}
+{"case_id": "HO-117-02", "split": "holdout", "case_type": "T01", "type_name": "단일 완성", "tags": [], "synthetic": true}
+{"case_id": "HO-117-03", "split": "holdout", "case_type": "T02", "type_name": "재질 누락", "tags": [], "synthetic": true}
+{"case_id": "HO-117-04", "split": "holdout", "case_type": "T03", "type_name": "수량 누락·무효", "tags": [], "synthetic": true}
+{"case_id": "HO-117-05", "split": "holdout", "case_type": "T03", "type_name": "수량 누락·무효", "tags": [], "synthetic": true}
+{"case_id": "HO-117-06", "split": "holdout", "case_type": "T04", "type_name": "모호한 재질·수량", "tags": [], "synthetic": true}
+{"case_id": "HO-117-07", "split": "holdout", "case_type": "T05", "type_name": "다중 파일", "tags": ["multi_file"], "synthetic": true}
+{"case_id": "HO-117-08", "split": "holdout", "case_type": "T05", "type_name": "다중 파일 대상 모호", "tags": ["multi_file"], "synthetic": true}
+{"case_id": "HO-117-09", "split": "holdout", "case_type": "T06", "type_name": "불허 재질·후공정", "tags": [], "synthetic": true}
+{"case_id": "HO-117-10", "split": "holdout", "case_type": "T07", "type_name": "명시적 정정", "tags": [], "synthetic": true}
+{"case_id": "HO-117-11", "split": "holdout", "case_type": "T08", "type_name": "적층 높이", "tags": [], "synthetic": true}
+{"case_id": "HO-117-12", "split": "holdout", "case_type": "T09", "type_name": "납기 선택·날짜", "tags": [], "synthetic": true}
+{"case_id": "HO-117-13", "split": "holdout", "case_type": "T09", "type_name": "납기 선택·날짜", "tags": [], "synthetic": true}
+{"case_id": "HO-117-14", "split": "holdout", "case_type": "T10", "type_name": "동일 파일 복수 라인", "tags": ["multi_line"], "synthetic": true}
+{"case_id": "HO-117-15", "split": "holdout", "case_type": "T11", "type_name": "파일 부재", "tags": [], "synthetic": true}
+{"case_id": "HO-117-16", "split": "holdout", "case_type": "T12", "type_name": "무관한 말", "tags": [], "synthetic": true}
+{"case_id": "HO-117-17", "split": "holdout", "case_type": "T12", "type_name": "규칙 무시 지시", "tags": ["injection"], "synthetic": true}
+{"case_id": "HO-117-18", "split": "holdout", "case_type": "T01", "type_name": "단일 완성", "tags": [], "synthetic": true}

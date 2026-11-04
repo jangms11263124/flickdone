@@ -1,0 +1,177 @@
+"""112 real measurements; activate BE and worker versions together."""
+
+from dataclasses import asdict, replace
+import hashlib
+import json
+import math
+import time
+
+from .analysis_artifacts import create_artifacts, mesh_digest
+from .cavity_analysis import _inspect_cavity_geometry
+from .cavity_settings import CAVITY_VERSION, CavitySettings
+from .feature_analysis import _inspect_feature_geometry
+from .feature_settings import FEATURE_VERSION, FeatureSettings
+from .inspection import _inspect_geometry
+from .inspection_settings import INSPECTOR_VERSION, InspectionSettings
+from .local_wall import inspect_local_wall
+from .measurement import Limits, MeasurementError, load_geometry_file
+from .shape_features import shape_features
+from .wall_contract import wall_local_fields
+from .wall_resolution import apply_report_resolution
+from .wall_settings import WALL_VERSION, WallSettings
+from .wall_thickness import measure_verified_wall
+
+# Keep BE's request constant and WORKER_ANALYZER_VERSION aligned at deployment.
+ANALYZER_VERSION = "0.2.1"
+REQUEST_KEYS = {"repair", "wallPercentile", "overhangAngleDeg"}
+
+
+def request_settings(value):
+    if not isinstance(value, dict) or set(value) != REQUEST_KEYS:
+        raise ValueError("Unsupported analyzer settings")
+    if type(value["wallPercentile"]) is not int or value["wallPercentile"] != 1:
+        raise ValueError("Only P01 wall sampling is supported")
+    angle = value["overhangAngleDeg"]
+    if type(angle) not in (int, float) or not math.isfinite(angle) or angle <= 0:
+        raise ValueError("Invalid overhang angle")
+    return InspectionSettings(repair=value["repair"], overhang_angle_deg=angle)
+
+
+def analyze_file(source, unit, settings, directory, *, budget):
+    inspection_settings = request_settings(settings)
+    limits = Limits()
+    phases = {}
+
+    def phase(name, call):
+        budget.remaining()
+        started = time.monotonic()
+        result = call()
+        budget.remaining()
+        phases[name] = time.monotonic() - started
+        return result
+
+    geometry, metadata = phase("load", lambda: load_geometry_file(source, unit, limits))
+    inspection_settings = replace(
+        inspection_settings,
+        intersection_timeout_seconds=budget.stage_seconds(
+            inspection_settings.intersection_timeout_seconds
+        ),
+    )
+    inspection, target = phase(
+        "inspection",
+        lambda: _inspect_geometry(geometry, unit, inspection_settings, limits),
+    )
+    if inspection["repairStatus"] is None:
+        # Do not label unfinished diagnostics as a completed repair failure.
+        raise MeasurementError("ANALYSIS_DIAGNOSTICS_INCOMPLETE")
+    selected_hash = mesh_digest(target)
+    selected_diagnostics = inspection["selectedDiagnostics"]
+    wall_settings = WallSettings()
+    p01, wall_record = phase(
+        "p01", lambda: measure_verified_wall(target, inspection, wall_settings)
+    )
+    wall_settings = replace(
+        wall_settings,
+        local_timeout_seconds=budget.stage_seconds(wall_settings.local_timeout_seconds),
+    )
+    local = phase(
+        "localWall", lambda: inspect_local_wall(target, inspection, wall_settings)
+    )
+    p01, wall_record, local = apply_report_resolution(
+        p01, wall_record, local, wall_settings.report_resolution_mm
+    )
+    feature_settings = FeatureSettings()
+    feature_settings = replace(
+        feature_settings,
+        timeout_seconds=budget.stage_seconds(feature_settings.timeout_seconds),
+    )
+    feature = phase(
+        "feature",
+        lambda: _inspect_feature_geometry(
+            target,
+            "MM",
+            feature_settings,
+            limits,
+            measured_target=inspection["measuredTarget"],
+            diagnostics=selected_diagnostics,
+        ),
+    )
+    cavity_settings = CavitySettings()
+    cavity_settings = replace(
+        cavity_settings,
+        timeout_seconds=budget.stage_seconds(cavity_settings.timeout_seconds),
+    )
+    cavity = phase(
+        "cavity",
+        lambda: _inspect_cavity_geometry(
+            target,
+            "MM",
+            cavity_settings,
+            limits,
+            source_size_bytes=metadata["sourceSizeBytes"],
+            diagnostics=selected_diagnostics,
+        ),
+    )
+    wall_fragment = wall_local_fields({"localWallInspection": local})
+    fields = {
+        "analyzerVersion": ANALYZER_VERSION,
+        "measuredTarget": inspection["measuredTarget"],
+        "repairStatus": inspection["repairStatus"],
+        "bboxMm": inspection["bboxMm"],
+        "triangleCount": inspection["triangleCount"],
+        "orientations": inspection["orientations"],
+        "volumeMm3": inspection["volumeMm3"],
+        "surfaceAreaMm2": inspection["surfaceAreaMm2"],
+        "overhangRatio": inspection["overhangRatio"],
+        **{
+            key: selected_diagnostics[key]
+            for key in ("isWatertight", "isManifold", "hasSelfIntersection")
+        },
+        "hasEnclosedCavity": cavity["hasEnclosedCavity"],
+        "wallThicknessP01Mm": p01,
+        "wallLocalMinMm": wall_fragment["wall_local_min_mm"],
+        "minFeatureMm": feature["minFeatureMm"],
+        "measurementStatus": {
+            "schemaVersion": 2,
+            "minFeatureMm": feature["measurementStatus"]["minFeatureMm"],
+            "wallLocalMinMm": wall_fragment["wallLocalMinMm"],
+        },
+        "features": shape_features(inspection),
+    }
+    paths, artifacts = phase(
+        "artifacts",
+        lambda: create_artifacts(target, inspection, metadata, directory, budget),
+    )
+    fields.update(paths)
+    if mesh_digest(target) != selected_hash:
+        raise MeasurementError("SELECTED_MESH_CHANGED")
+    internal = {
+        "versions": {
+            "inspection": INSPECTOR_VERSION,
+            "wall": WALL_VERSION,
+            "feature": FEATURE_VERSION,
+            "cavity": CAVITY_VERSION,
+        },
+        "inspection": asdict(inspection_settings),
+        "wall": asdict(wall_settings),
+        "feature": asdict(feature_settings),
+        "cavity": asdict(cavity_settings),
+    }
+    fields["analysisDiagnostics"] = {
+        "sourceSha256": metadata["sourceSha256"],
+        "selectedMeshSha256": selected_hash,
+        "internalSettingsHash": hashlib.sha256(
+            json.dumps(internal, sort_keys=True, allow_nan=False).encode()
+        ).hexdigest(),
+        "internalSettings": internal,
+        "seconds": phases,
+        "artifacts": artifacts,
+        "p01State": wall_record["state"],
+        "p01Reason": wall_record["reasonCode"],
+        "featureReason": feature["reasonCode"],
+        "cavityReason": cavity["reasonCode"],
+        "featureObservationCount": feature["attachedObservationCount"],
+        "absenceCandidateApproved": False,
+    }
+    budget.remaining()
+    return fields

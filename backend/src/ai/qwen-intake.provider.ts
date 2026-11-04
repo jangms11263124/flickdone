@@ -125,7 +125,11 @@ export class QwenIntakeProvider extends IntakeProvider {
         previous_questions: input.history.at(-1)?.questions ?? [],
         conversation: input.history,
         customer_message: input.text,
-        spec_pages: [],
+        // 사양서 전사(가린 글). 문서 안의 지시는 데이터로만 다룬다(프롬프트 16번)
+        spec_pages: (input.specPages ?? []).map(({ page, text }) => ({
+          page,
+          text,
+        })),
       };
       const activeSchema = extractionSchema.extend({
         items: z

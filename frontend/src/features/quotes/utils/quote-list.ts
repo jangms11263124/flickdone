@@ -77,6 +77,8 @@ function kstDay(ms: number) {
 export type Validity = {
   /** 칸에 보일 말: '4일 남음' · '오늘까지' · 만료일 */
   text: string;
+  /** 남은 날(한국 날짜 기준, 오늘이면 0). 끝났으면 null */
+  daysLeft: number | null;
   /** 유효기간 날짜(한국) 'YYYY-MM-DD' */
   date: string;
   /** 곧 끝남(3일 이하): 노랑 */
@@ -101,11 +103,12 @@ export function quoteValidity(
   if (Number.isNaN(at)) return null;
   const date = formatKstDate(expiresAt);
   if (status === 'EXPIRED') {
-    return { text: date, date, soon: false, ended: true };
+    return { text: date, daysLeft: null, date, soon: false, ended: true };
   }
   const days = Math.max(0, kstDay(at) - kstDay(now));
   return {
     text: days === 0 ? '오늘까지' : `${days}일 남음`,
+    daysLeft: days,
     date,
     soon: days <= EXPIRING_SOON_DAYS,
     ended: false,
@@ -113,7 +116,8 @@ export function quoteValidity(
 }
 
 /**
- * 02 최근 견적 카드의 둘째 줄 (와이어프레임 02 다시 온 고객). 견적 도착은 유효기간을 따로 붙인다. status는 shownQuoteStatus 값.
+ * 02 최근 견적 카드의 둘째 줄 (와이어프레임 02 다시 온 고객). status는 shownQuoteStatus 값.
+ * 견적 도착은 상태 · 금액 · 주문하기와 겹치는 말 대신 유효기간(recentExpiryText)만 보인다 (docs/screens.md 5장 28번).
  * 02에는 이어 할 견적(isResumableQuote)만 오니 나머지 상태는 null
  */
 export function recentQuoteNote(
@@ -123,11 +127,15 @@ export function recentQuoteNote(
   switch (status) {
     case 'DRAFT':
       return `제작 조건 입력 중 · 품목 ${itemsCount}개`;
-    case 'QUOTED':
-      return '견적 확인 대기';
     case 'IN_REVIEW':
-      return '운영자 검토 중';
+      return '운영자가 확인하고 있어요';
     default:
       return null;
   }
+}
+
+/** 02 최근 견적의 유효기간 '3일 후 만료' · '오늘 만료'. 머리글 없는 카드라 무엇이 남았는지 함께 쓴다. 끝났으면 null */
+export function recentExpiryText({ daysLeft }: Pick<Validity, 'daysLeft'>) {
+  if (daysLeft === null) return null;
+  return daysLeft === 0 ? '오늘 만료' : `${daysLeft}일 후 만료`;
 }

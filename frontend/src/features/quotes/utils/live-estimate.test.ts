@@ -6,6 +6,7 @@ import type {
 } from '../api/quotes-api';
 import type { EstimatePreviewState } from '../hooks/use-estimate-preview';
 import {
+  isServerAnalyzing,
   itemEstimateView,
   itemSignature,
   totalEstimateView,
@@ -54,6 +55,11 @@ function line(
   };
 }
 
+/** 서버가 아직 분석 중이라 계산하지 않은 품목 */
+function analyzingLine(itemNo: number): QuoteEstimateItem {
+  return { ...line(itemNo, null), analysis: { status: 'RUNNING' } };
+}
+
 const SUMMARY: QuoteEstimate['summary'] = {
   itemsTotal: 44_000,
   total: 44_000,
@@ -66,11 +72,14 @@ const SUMMARY: QuoteEstimate['summary'] = {
   partial: false,
 };
 
-/** 품목 1 · 2를 계산한 미리보기 상태. 계산한 조건은 수량 5 */
+/** 품목 1 · 2를 계산한 미리보기 상태. 계산한 조건은 수량 5. 서버가 분석 중이라고 한 품목은 lines에서 읽는다 */
 function state(
   overrides: Partial<EstimatePreviewState> = {},
   lines = [line(1), line(2)],
 ): EstimatePreviewState {
+  const analyzingItemNos = new Set(
+    lines.filter(isServerAnalyzing).map((l) => l.itemNo),
+  );
   return {
     preview: null,
     known: true,
@@ -90,10 +99,11 @@ function state(
         [2, itemSignature(item(2))],
       ]),
       review: null,
+      analyzingItemNos,
     },
     pending: false,
     failed: false,
-    analyzingItemNos: new Set(),
+    analyzingItemNos,
     retry: () => undefined,
     ...overrides,
   };
@@ -128,21 +138,15 @@ describe('itemEstimateView', () => {
     });
   });
 
-  it('서버가 분석 중이라고 한 품목(409 QUOTE_NOT_READY)은 분석 중', () => {
-    const analyzing = state({
-      known: false,
-      result: null,
-      analyzingItemNos: new Set([2]),
-    });
+  it('서버가 분석 중이라 계산하지 않은 품목은 금액 미정이 아니라 분석 중, 나머지 품목은 금액을 보인다', () => {
+    const analyzing = state({}, [line(1), analyzingLine(2)]);
     expect(itemEstimateView(analyzing, item(2), 'checkFailed')).toEqual({
       kind: 'text',
       text: '분석 중',
     });
-    // 나머지 품목은 그 파일 때문에 계산을 기다린다
-    expect(itemEstimateView(analyzing, item(1), 'ready')).toEqual({
-      kind: 'text',
-      text: '다른 파일이 준비되면 계산해요',
-    });
+    expect(itemEstimateView(analyzing, item(1), 'ready')).toEqual(
+      expect.objectContaining({ kind: 'price', price: PRICE }),
+    );
   });
 
   it('금액을 정하지 못한 품목(price=null)은 0원이 아니라 미정', () => {
@@ -173,14 +177,14 @@ describe('itemEstimateView', () => {
     );
   });
 
-  it('다른 파일이 준비되지 않아 부를 수 없으면, 조건이 그대로인 품목만 금액을 남긴다', () => {
+  it('다른 파일을 바꿔야 해 부를 수 없으면, 조건이 그대로인 품목만 금액을 남긴다', () => {
     const blocked = state({ known: false });
     expect(itemEstimateView(blocked, item(1), 'ready')).toEqual(
       expect.objectContaining({ kind: 'price', updating: false }),
     );
     expect(itemEstimateView(blocked, item(1, 6), 'ready')).toEqual({
       kind: 'text',
-      text: '다른 파일이 준비되면 계산해요',
+      text: '다른 파일을 바꾸면 계산해요',
     });
   });
 
@@ -196,13 +200,32 @@ describe('itemEstimateView', () => {
 });
 
 describe('totalEstimateView', () => {
-  it('지금 값의 결과면 합계를 보인다', () => {
+  it('지금 값의 결과면 합계와 파일별 금액(금액 자세히)을 보인다', () => {
     expect(totalEstimateView(state())).toEqual({
       kind: 'total',
       summary: SUMMARY,
       undecided: 0,
+      lines: [
+        { itemNo: 1, name: '1.stl', lineTotal: 22_000 },
+        { itemNo: 2, name: '2.stl', lineTotal: 22_000 },
+      ],
       updating: false,
     });
+  });
+
+  it('금액을 정하지 못한 파일은 금액 없이, 이름이 없는 파일은 이름 없는 파일로 준다', () => {
+    const nameless = {
+      ...line(2, null),
+      file: { fileId: 'fil_2', name: null },
+    };
+    expect(totalEstimateView(state({}, [line(1), nameless]))).toEqual(
+      expect.objectContaining({
+        lines: [
+          { itemNo: 1, name: '1.stl', lineTotal: 22_000 },
+          { itemNo: 2, name: '이름 없는 파일', lineTotal: null },
+        ],
+      }),
+    );
   });
 
   it('금액을 정하지 못한 품목 수를 함께 준다', () => {
@@ -220,16 +243,36 @@ describe('totalEstimateView', () => {
     ).toEqual({ kind: 'text', text: '계산하는 중' });
   });
 
-  it('분석 중 · 실패 · 준비 전', () => {
+  it('분석 중인 품목은 빼고 합한 합계를 미정으로 세어 보인다', () => {
+    expect(totalEstimateView(state({}, [line(1), analyzingLine(2)]))).toEqual(
+      expect.objectContaining({
+        kind: 'total',
+        undecided: 1,
+        lines: [
+          { itemNo: 1, name: '1.stl', lineTotal: 22_000 },
+          { itemNo: 2, name: '2.stl', lineTotal: null },
+        ],
+      }),
+    );
+  });
+
+  it('금액이 있는 품목이 하나도 없으면 0원 합계 대신 감춘다', () => {
+    const waiting = [line(1, null), analyzingLine(2)];
+    expect(totalEstimateView(state({}, waiting))).toBeNull();
     expect(
-      totalEstimateView(
-        state({ known: false, analyzingItemNos: new Set([2]) }),
-      ),
-    ).toEqual({ kind: 'text', text: '분석이 끝나면 계산해요' });
+      totalEstimateView(state({ known: false, pending: true }, waiting)),
+    ).toBeNull();
+    // 운영자가 정하는 품목만 있어도 같다
+    expect(
+      totalEstimateView(state({}, [line(1, null), line(2, null)])),
+    ).toBeNull();
+  });
+
+  it('실패 · 부르지 않음', () => {
     expect(totalEstimateView(state({ known: false, failed: true }))).toEqual({
       kind: 'failed',
     });
-    // 파일이 아직 준비되지 않아 부르지 않았으면 보이지 않는다
+    // 계산할 수 있는 파일이 없거나 바꿔야 할 파일이 있어 부르지 않았으면 보이지 않는다
     expect(totalEstimateView(state({ known: false }))).toBeNull();
   });
 });
