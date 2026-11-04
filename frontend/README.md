@@ -40,6 +40,7 @@
 
 디자인 시스템(design-system-samsung v1.2.1)의 토큰·글꼴을 Tailwind 테마와 shadcn/ui에 연결해 두었다. 선정 이유는 [docs/library-comparison.md](../docs/library-comparison.md).
 
+- 화면을 만들거나 고치기 전에 [docs/ui-rules.md](../docs/ui-rules.md)(화면 규칙: 버튼 위계, 카드, 상태 표시, 휴대폰 배치, 문구)를 먼저 읽는다.
 - 토큰 원본은 `src/styles/tokens.json`, `tokens.css`는 생성본이라 직접 고치지 않는다. 값을 바꾸면 `pnpm --filter frontend tokens`로 다시 만든다(색 대비 검사 포함).
 - `src/styles/globals.css`가 토큰을 Tailwind 이름에 잇는다. 색·크기를 숫자로 쓰지 말고 아래 클래스를 쓴다.
   - 색: shadcn 이름(`bg-background` `text-foreground` `bg-primary` `text-muted-foreground` `border-input` …)과 디자인 시스템 이름(`bg-canvas` `bg-stage` `text-success`/`bg-success-bg` `warning` `danger` `info` `lavender` …)
