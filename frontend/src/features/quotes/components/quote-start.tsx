@@ -26,7 +26,7 @@ import { useRecentQuotes } from '../hooks/use-recent-quotes';
 import { createQuoteErrorMessage } from '../utils/create-quote-error-message';
 import { MAX_INTERPRET_TEXT } from '../utils/interpret';
 import { quoteEditPath } from '../utils/quote-route';
-import { startRequestText } from '../utils/start-request';
+import { addExample, startRequestText } from '../utils/start-request';
 import {
   ASSISTANT_COMPOSER,
   AssistantPanel,
@@ -139,9 +139,9 @@ export function QuoteStart() {
     setDraft('');
     setTab('chat');
   };
-  // 예시는 보내지 않고 입력창만 채운다. 고객이 고쳐서 보낼 수 있게 입력 칸으로 옮긴다
+  // 예시는 보내지 않고 입력창에 더한다(쓰던 글은 지우지 않음). 고객이 고쳐서 보낼 수 있게 입력 칸으로 옮긴다
   const pickExample = (text: string) => {
-    setDraft(text);
+    setDraft((prev) => addExample(prev, text));
     composerRef.current?.focus();
   };
 
@@ -216,7 +216,11 @@ export function QuoteStart() {
                     <FirstGreeting />
                   ))
                 }
-                scrollKey={notes.length}
+                // 최근 견적이 보낸 글보다 늦게 오면 그때도 맨 아래로 내려 보낸 글이 밀려 안 보이지 않게 한다.
+                // 보낸 글이 없으면 내리지 않는다(최근 견적부터 보이게)
+                scrollKey={
+                  notes.length > 0 ? `${notes.length}:${recent === null}` : 0
+                }
                 className="flex-1 px-4"
               >
                 {notes.map((note) => (

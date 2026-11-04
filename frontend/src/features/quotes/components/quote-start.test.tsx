@@ -153,6 +153,12 @@ describe('QuoteStart', () => {
     expect(composer().value).toBe('흰색으로 5개');
     expect(document.activeElement).toBe(composer());
     expect(within(log()).queryByText(/보낸 글/)).toBeNull();
+
+    // 쓰던 글은 지우지 않고 뒤에 잇는다
+    fireEvent.click(
+      screen.getByRole('button', { name: '“다음 주 금요일까지”' }),
+    );
+    expect(composer().value).toBe('흰색으로 5개, 다음 주 금요일까지');
   });
 
   it('모델 없이 보낸 글은 말풍선으로 남기고, 파일을 올리면 이 글로 채운다고 답한다', () => {
@@ -299,5 +305,36 @@ describe('QuoteStart', () => {
     expect(panel().textContent).toBe('');
     expect(screen.queryByRole('group', { name: '눌러서 채우기' })).toBeNull();
     expect(composer().disabled).toBe(false);
+  });
+
+  it('최근 견적이 보낸 글보다 늦게 오면 대화를 맨 아래로 내리고, 보낸 글이 없으면 그대로 둔다', () => {
+    // jsdom은 스크롤하지 않아 scrollTop에 값을 넣는지만 본다
+    const scrolled = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, 'scrollTop', {
+      configurable: true,
+      get: () => 0,
+      set: scrolled,
+    });
+    const loaded = (): RecentQuotes => ({ quotes: [], loadedAt: 0 });
+    try {
+      recent.value = null;
+      const first = render(<QuoteStart />);
+      scrolled.mockClear();
+      recent.value = loaded();
+      first.rerender(<QuoteStart />);
+      expect(scrolled).not.toHaveBeenCalled();
+      first.unmount();
+
+      recent.value = null;
+      const second = render(<QuoteStart />);
+      fireEvent.change(composer(), { target: { value: '흰색으로 5개' } });
+      fireEvent.click(screen.getByRole('button', { name: '보내기' }));
+      scrolled.mockClear();
+      recent.value = loaded();
+      second.rerender(<QuoteStart />);
+      expect(scrolled).toHaveBeenCalled();
+    } finally {
+      Reflect.deleteProperty(HTMLElement.prototype, 'scrollTop');
+    }
   });
 });

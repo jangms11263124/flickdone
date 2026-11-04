@@ -74,13 +74,20 @@ describe('ModelDropZone', () => {
     render(
       <ModelDropZone unit="MM" onUnitChange={vi.fn()} onFiles={vi.fn()} />,
     );
+    const button = screen.getByRole('button', { name: '파일 선택' });
+    button.focus();
 
     act(() => {
       globalThis.dispatchEvent(fileDrag('dragenter', FILES));
     });
 
     expect(screen.getByText('놓으면 바로 올라가요')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: '파일 선택' })).toBeNull();
+    // 안내는 원래 내용 위에 겹친다. 내용을 빼지 않아야 끌고 나간 것을 놓치지 않고 포커스도 그대로다
+    expect(button.isConnected).toBe(true);
+    expect(document.activeElement).toBe(button);
+    expect(
+      screen.getByText('놓으면 바로 올라가요').closest('.pointer-events-none'),
+    ).toBeTruthy();
     expect(
       screen.getByRole('heading', { name: '미리보기' }).parentElement
         ?.textContent,
@@ -105,6 +112,23 @@ describe('ModelDropZone', () => {
 
     expect(onFiles).toHaveBeenCalledWith(FILES);
     expect(screen.getByText('모델이 놓일 자리예요')).toBeTruthy();
+    expect(screen.queryByText('놓으면 바로 올라가요')).toBeNull();
+  });
+
+  it('끌고 들어왔다가 놓지 않고 나가면 안내를 거둔다', () => {
+    render(
+      <ModelDropZone unit="MM" onUnitChange={vi.fn()} onFiles={vi.fn()} />,
+    );
+
+    act(() => {
+      globalThis.dispatchEvent(fileDrag('dragenter', FILES));
+    });
+    act(() => {
+      globalThis.dispatchEvent(fileDrag('dragleave', FILES));
+    });
+
+    expect(screen.queryByText('놓으면 바로 올라가요')).toBeNull();
+    expect(screen.getByRole('button', { name: '파일 선택' })).toBeTruthy();
   });
 
   it('잠기면 파일 선택 · 단위를 막고 놓아도 올리지 않는다', () => {

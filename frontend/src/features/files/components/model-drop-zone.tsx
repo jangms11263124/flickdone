@@ -67,59 +67,61 @@ export function ModelDropZone({
         </h2>
       </div>
 
+      {/* 끄는 동안 안내는 원래 내용 위에 겹쳐 그린다(같은 칸). 원래 내용을 빼면 커서 아래 요소가 문서에서 떨어져
+          끌고 나간 것을 놓치고(안내가 남음), '파일 선택' 버튼의 키보드 포커스도 사라진다 */}
       <div className="grid min-h-0 flex-1 overflow-y-auto bg-stage p-3">
-        {dragging ? (
-          <div className="grid place-content-center justify-items-center gap-3 rounded-stage border-2 border-dashed border-primary bg-info-bg/40 p-6 text-center">
-            <span className="grid size-14 place-items-center rounded-full bg-primary text-primary-foreground">
-              <Upload className="size-6" aria-hidden="true" />
-            </span>
-            <p className="text-title font-semibold">놓으면 바로 올라가요</p>
-            <p className="text-label text-muted-foreground">
-              STL · OBJ만 올라가요
-            </p>
-          </div>
-        ) : (
-          <div
-            className={cn(
-              'grid place-content-center justify-items-center gap-3 p-6 text-center',
-              disabled && 'opacity-60',
-            )}
+        <div
+          className={cn(
+            'col-start-1 row-start-1 grid place-content-center justify-items-center gap-3 p-6 text-center',
+            disabled && 'opacity-60',
+          )}
+        >
+          {!compact && (
+            <ModelPlaceholder className="mb-2 size-28 text-primary" />
+          )}
+          <p className="text-title font-semibold">모델이 놓일 자리예요</p>
+          {/* 터치 화면은 끌어다 놓기가 없어 '고르거나'로 쓴다. 말로 만들기 칸은 좁으면 아래, 넓으면 오른쪽 */}
+          <p className="text-label text-muted-foreground">
+            파일을 <span className="pointer-coarse:hidden">끌어다 놓거나</span>
+            <span className="hidden pointer-coarse:inline">고르거나</span>,{' '}
+            <span className="lg:hidden">아래에서</span>
+            <span className="hidden lg:inline">오른쪽에서</span> 말로
+            만들어보세요.
+          </p>
+          <Button
+            variant="primary"
+            disabled={disabled}
+            aria-describedby={hintId}
+            onClick={() => inputRef.current?.click()}
+            className="mt-2"
           >
-            {!compact && (
-              <ModelPlaceholder className="mb-2 size-28 text-primary" />
-            )}
-            <p className="text-title font-semibold">모델이 놓일 자리예요</p>
-            {/* 터치 화면은 끌어다 놓기가 없어 '고르거나'로 쓴다. 말로 만들기 칸은 좁으면 아래, 넓으면 오른쪽 */}
-            <p className="text-label text-muted-foreground">
-              파일을{' '}
-              <span className="pointer-coarse:hidden">끌어다 놓거나</span>
-              <span className="hidden pointer-coarse:inline">
-                고르거나
-              </span>, <span className="lg:hidden">아래에서</span>
-              <span className="hidden lg:inline">오른쪽에서</span> 말로
-              만들어보세요.
-            </p>
-            <Button
-              variant="primary"
-              disabled={disabled}
-              aria-describedby={hintId}
-              onClick={() => inputRef.current?.click()}
-              className="mt-2"
-            >
-              파일 선택
-            </Button>
-            {/* accept로 확장자를 거르면 iOS Safari가 STL · OBJ를 고를 수 없게 막아서 두지 않는다. 형식은 checkModelFile이 거른다 */}
-            <input
-              ref={inputRef}
-              type="file"
-              multiple
-              hidden
-              onChange={(event) => {
-                pick(event.currentTarget.files);
-                // 같은 파일을 다시 골라도 onChange가 오도록 비운다
-                event.currentTarget.value = '';
-              }}
-            />
+            파일 선택
+          </Button>
+          {/* accept로 확장자를 거르면 iOS Safari가 STL · OBJ를 고를 수 없게 막아서 두지 않는다. 형식은 checkModelFile이 거른다 */}
+          <input
+            ref={inputRef}
+            type="file"
+            multiple
+            hidden
+            onChange={(event) => {
+              pick(event.currentTarget.files);
+              // 같은 파일을 다시 골라도 onChange가 오도록 비운다
+              event.currentTarget.value = '';
+            }}
+          />
+        </div>
+        {dragging && (
+          // 아래 내용이 비치지 않게 칸 바탕을 깔고, 마우스는 아래 요소로 그대로 보낸다
+          <div className="pointer-events-none col-start-1 row-start-1 rounded-stage bg-stage">
+            <div className="grid h-full place-content-center justify-items-center gap-3 rounded-stage border-2 border-dashed border-primary bg-info-bg/40 p-6 text-center">
+              <span className="grid size-14 place-items-center rounded-full bg-primary text-primary-foreground">
+                <Upload className="size-6" aria-hidden="true" />
+              </span>
+              <p className="text-title font-semibold">놓으면 바로 올라가요</p>
+              <p className="text-label text-muted-foreground">
+                STL · OBJ만 올라가요
+              </p>
+            </div>
           </div>
         )}
       </div>
