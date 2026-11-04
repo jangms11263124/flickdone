@@ -3,6 +3,7 @@ import { formatKstDateTime } from '@/lib/format';
 import type { ReviewTaskDetail } from '../types';
 import { aiCallKindLabel } from '../utils/review-labels';
 import { DetailValue } from './review-detail-value';
+import { ReviewDisclosure } from './review-disclosure';
 
 type AiCall = ReviewTaskDetail['aiCalls'][number];
 
@@ -12,24 +13,38 @@ export function ReviewAiCalls({
 }: {
   calls: ReviewTaskDetail['aiCalls'];
 }) {
-  return (
-    <section
-      aria-label="AI 호출 기록"
-      className="grid gap-3 border-t border-border pt-5"
-    >
-      <h3 className="text-body font-bold">AI 호출 기록 · {calls.length}건</h3>
-      {calls.length === 0 ? (
+  if (calls.length === 0)
+    return (
+      <section
+        aria-label="AI 호출 기록"
+        className="grid gap-3 border-t border-border pt-5"
+      >
+        <h3 className="text-body font-bold">AI 호출 기록 · 0건</h3>
         <p className="text-label text-muted-foreground">
           이 견적에는 AI 호출 기록이 없어요.
         </p>
-      ) : (
-        <ul className="grid gap-3">
-          {calls.map((call, index) => (
-            <AiCallRow key={`${call.createdAt}-${index}`} call={call} />
-          ))}
-        </ul>
-      )}
-    </section>
+      </section>
+    );
+  const problems = calls.filter(
+    (call) => call.error !== null || call.schemaValid === false,
+  ).length;
+  return (
+    // 처리 판단에 늘 필요한 정보가 아니라 접어 둔다. 오류가 있으면 접힌 줄에서 알아볼 수 있다
+    <ReviewDisclosure
+      level="section"
+      title="AI 호출 기록"
+      hint={
+        problems > 0
+          ? `${calls.length}건 · 확인 필요 ${problems}건`
+          : `${calls.length}건`
+      }
+    >
+      <ul className="grid gap-3">
+        {calls.map((call, index) => (
+          <AiCallRow key={`${call.createdAt}-${index}`} call={call} />
+        ))}
+      </ul>
+    </ReviewDisclosure>
   );
 }
 

@@ -617,6 +617,11 @@ describe('다른 운영자의 처리 반영 (다시 조회)', () => {
     open(source);
     const summary = await within(selected()).findByText('응답 내용');
     const opened = summary.closest('details')!;
+    // 접어 둔 AI 호출 기록 전체와 그 안의 응답 원문을 모두 펼쳐 둔다
+    const section = within(selected())
+      .getByRole('region', { name: 'AI 호출 기록' })
+      .querySelector('details')!;
+    section.open = true;
     opened.open = true;
 
     source.detail.mockResolvedValueOnce(
@@ -629,6 +634,12 @@ describe('다른 운영자의 처리 반영 (다시 조회)', () => {
     // 같은 요소가 그대로 남아 있어야 편집 중인 입력도 지워지지 않는다
     expect(after).toBe(opened);
     expect(after.open).toBe(true);
+    expect(
+      within(selected())
+        .getByRole('region', { name: 'AI 호출 기록' })
+        .querySelector('details'),
+    ).toBe(section);
+    expect(section.open).toBe(true);
   });
 
   it('탭에 돌아오면 마지막 조회가 30초 이상 지났을 때만 조용히 다시 조회한다', async () => {
@@ -773,5 +784,78 @@ describe('다른 운영자의 처리 반영 (다시 조회)', () => {
     expect(
       within(selected()).getByText('검토할 견적을 선택해주세요'),
     ).toBeTruthy();
+  });
+});
+
+describe('검토 건 선택 시 스크롤', () => {
+  const scrollIntoView = vi.fn();
+  const media = (matches: boolean) =>
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn(() => ({ matches })),
+    );
+  beforeEach(() => {
+    scrollIntoView.mockClear();
+    Object.defineProperty(Element.prototype, 'scrollIntoView', {
+      value: scrollIntoView,
+      configurable: true,
+      writable: true,
+    });
+  });
+  afterEach(() => {
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+  });
+
+  it('나란한 화면에서는 상세가 채워진 뒤에 처리 영역이 보이게 한 번만 맞춘다', async () => {
+    media(false);
+    navigation.search = '?taskId=first';
+    const pending = deferred<ReviewTaskDetail>();
+    const source = sourceFor();
+    source.detail.mockReturnValueOnce(pending.promise);
+    open(source);
+    await reviewList();
+    // 불러오는 중에는 패널이 짧아 다 보이므로 움직이지 않는다
+    expect(scrollIntoView).not.toHaveBeenCalled();
+
+    await act(async () => pending.resolve(detail('first')));
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(scrollIntoView).toHaveBeenCalledWith({
+      block: 'nearest',
+      behavior: 'smooth',
+    });
+
+    // 조용한 다시 조회는 화면을 다시 움직이지 않는다
+    fireEvent.click(refreshButton());
+    await act(async () => {});
+    expect(source.detail).toHaveBeenCalledTimes(2);
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+  });
+
+  it('쌓이는 화면에서는 선택 즉시 상세 맨 위로 맞추고 불러온 뒤 다시 움직이지 않는다', async () => {
+    media(true);
+    navigation.search = '?taskId=first';
+    const pending = deferred<ReviewTaskDetail>();
+    const source = sourceFor();
+    source.detail.mockReturnValueOnce(pending.promise);
+    open(source);
+    await act(async () => {});
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(scrollIntoView).toHaveBeenCalledWith({
+      block: 'start',
+      behavior: 'smooth',
+    });
+
+    await act(async () => pending.resolve(detail('first')));
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+  });
+
+  it('선택한 건이 없으면 어느 화면에서도 스크롤하지 않는다', async () => {
+    for (const stacked of [true, false]) {
+      media(stacked);
+      const view = open(sourceFor());
+      await reviewList();
+      view.unmount();
+    }
+    expect(scrollIntoView).not.toHaveBeenCalled();
   });
 });

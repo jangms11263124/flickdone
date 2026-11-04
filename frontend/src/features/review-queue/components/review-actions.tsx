@@ -1,4 +1,5 @@
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import type { ReviewTaskDetail } from '../types';
 import { reviewActionAvailability } from '../utils/review-labels';
 
@@ -8,6 +9,7 @@ type ReviewActionsProps = {
   onApprove?: () => void;
   onAdjust?: () => void;
   onReject?: () => void;
+  className?: string;
 };
 
 const nos = (itemNos: number[]) => itemNos.join(', ');
@@ -15,12 +17,14 @@ const nos = (itemNos: number[]) => itemNos.join(', ');
 /**
  * 승인·조정·반려로 들어가는 영역. 데이터로 처리 가능 여부와 막힌 이유를 정하고 (docs/api.md 6장 공통 규칙),
  * 실제 처리 동작은 핸들러를 받는 쪽에서 붙인다. 막힌 처리는 핸들러가 있어도 누를 수 없다.
+ * 상세가 길어도 버튼이 늘 보이도록 상세 아래쪽에 고정해 쓴다(className으로 sticky를 준다).
  */
 export function ReviewActions({
   task,
   onApprove,
   onAdjust,
   onReject,
+  className,
 }: ReviewActionsProps) {
   const availability = reviewActionAvailability(task);
   const reasons: string[] = [];
@@ -40,17 +44,20 @@ export function ReviewActions({
   return (
     <section
       aria-label="검토 처리"
-      className="grid gap-3 border-t border-border pt-5"
+      className={cn(
+        'grid gap-2 border-t border-border bg-card px-4 py-3 md:px-6',
+        className,
+      )}
     >
-      <h3 className="text-body font-bold">처리</h3>
+      <h3 className="sr-only">처리</h3>
       {reasons.length > 0 && (
-        <ul className="grid gap-1 text-label text-muted-foreground">
+        <ul className="grid gap-0.5 text-caption text-muted-foreground">
           {reasons.map((reason) => (
             <li key={reason}>{reason}</li>
           ))}
         </ul>
       )}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Button
           variant="primary"
           disabled={!availability.canApprove || !onApprove}
@@ -71,12 +78,12 @@ export function ReviewActions({
         >
           반려
         </Button>
+        {availability.open && !ready && (
+          <p className="text-caption text-muted-foreground">
+            승인·조정·반려 처리는 아직 연결되지 않았어요.
+          </p>
+        )}
       </div>
-      {availability.open && !ready && (
-        <p className="text-caption text-muted-foreground">
-          승인·조정·반려 처리는 아직 연결되지 않았어요.
-        </p>
-      )}
     </section>
   );
 }

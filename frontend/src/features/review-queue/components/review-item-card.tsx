@@ -16,6 +16,7 @@ import {
   pricingSourceLabel,
 } from '../utils/review-labels';
 import { DetailValue, OptionalMoney } from './review-detail-value';
+import { ReviewDisclosure } from './review-disclosure';
 
 type Item = ReviewTaskDetail['items'][number];
 
@@ -221,48 +222,60 @@ function ItemPrice({ item }: { item: Item }) {
         </DetailValue>
         <DetailValue label="납기">{lead}</DetailValue>
       </dl>
-      <section
-        aria-label="원가·마진 (운영자용)"
-        className="grid gap-2 rounded-field bg-secondary p-3 text-label"
+      {/* 원가·마진은 접어 두되, 판단에 쓰는 원가와 마진율은 접힌 줄에서도 읽힌다 */}
+      <ReviewDisclosure
+        title="원가·마진 (운영자용)"
+        hint={
+          manual ? (
+            '수동 단가 · 원가 항목 없음'
+          ) : price.cost !== null && price.marginRate !== null ? (
+            <>
+              원가 <Money amount={price.cost} /> · 마진율{' '}
+              {formatPercent(price.marginRate)}
+            </>
+          ) : undefined
+        }
       >
-        {manual && (
-          <p className="text-muted-foreground">
-            수동 단가라 원가 항목은 계산하지 않았어요.
-          </p>
-        )}
-        <dl className="grid gap-2">
-          <DetailValue label="재료비">
-            <OptionalMoney amount={price.materialCost} />
-          </DetailValue>
-          <DetailValue label="장비비">
-            <OptionalMoney amount={price.machineCost} />
-          </DetailValue>
-          <DetailValue label="후공정비">
-            <OptionalMoney amount={price.finishCost} />
-          </DetailValue>
-          <DetailValue label="RAG 시간 계수">
-            {price.ragTimeFactor === null
-              ? '없음'
-              : formatFactor(price.ragTimeFactor)}
-          </DetailValue>
-          <DetailValue label="RAG 재료 계수">
-            {price.ragMaterialFactor === null
-              ? '없음'
-              : formatFactor(price.ragMaterialFactor)}
-          </DetailValue>
-          <DetailValue label="원가">
-            <OptionalMoney amount={price.cost} />
-          </DetailValue>
-          <DetailValue label="마진율">
-            {price.marginRate === null
-              ? '없음'
-              : formatPercent(price.marginRate)}
-          </DetailValue>
-          <DetailValue label="마진">
-            <OptionalMoney amount={price.margin} />
-          </DetailValue>
-        </dl>
-      </section>
+        <div className="grid gap-2 rounded-field bg-secondary p-3 text-label">
+          {manual && (
+            <p className="text-muted-foreground">
+              수동 단가라 원가 항목은 계산하지 않았어요.
+            </p>
+          )}
+          <dl className="grid gap-2">
+            <DetailValue label="재료비">
+              <OptionalMoney amount={price.materialCost} />
+            </DetailValue>
+            <DetailValue label="장비비">
+              <OptionalMoney amount={price.machineCost} />
+            </DetailValue>
+            <DetailValue label="후공정비">
+              <OptionalMoney amount={price.finishCost} />
+            </DetailValue>
+            <DetailValue label="RAG 시간 계수">
+              {price.ragTimeFactor === null
+                ? '없음'
+                : formatFactor(price.ragTimeFactor)}
+            </DetailValue>
+            <DetailValue label="RAG 재료 계수">
+              {price.ragMaterialFactor === null
+                ? '없음'
+                : formatFactor(price.ragMaterialFactor)}
+            </DetailValue>
+            <DetailValue label="원가">
+              <OptionalMoney amount={price.cost} />
+            </DetailValue>
+            <DetailValue label="마진율">
+              {price.marginRate === null
+                ? '없음'
+                : formatPercent(price.marginRate)}
+            </DetailValue>
+            <DetailValue label="마진">
+              <OptionalMoney amount={price.margin} />
+            </DetailValue>
+          </dl>
+        </div>
+      </ReviewDisclosure>
     </Part>
   );
 }
@@ -274,116 +287,135 @@ function ItemDfm({
   checks: Item['dfm']['checks'];
   verdict: Item['dfm']['verdict'];
 }) {
-  return (
-    <Part title="DFM 규칙별 결과">
-      {checks.length === 0 ? (
+  if (checks.length === 0)
+    return (
+      <Part title="DFM 규칙별 결과">
         <p className="text-label text-muted-foreground">
           {verdict === null
             ? '판정하지 못한 품목이라 규칙별 결과가 없어요.'
             : '규칙별 판정 기록이 없어요.'}
         </p>
-      ) : (
-        <ul className="grid gap-2">
-          {checks.map((check) => (
-            <li
-              key={check.ruleCode}
-              className="grid gap-1 rounded-field bg-secondary p-3 text-label"
-            >
-              <p className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-semibold">
-                  {dfmRuleLabel(check.ruleCode)}
-                </span>
-                <DfmCheckBadge verdict={check.verdict} audience="operator" />
+      </Part>
+    );
+  const warnCount = checks.filter((check) => check.verdict === 'WARN').length;
+  const failCount = checks.filter((check) => check.verdict === 'FAIL').length;
+  const hint = [
+    `${checks.length}개 규칙`,
+    failCount > 0 ? `FAIL ${failCount}` : null,
+    warnCount > 0 ? `WARN ${warnCount}` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  return (
+    // 경고·실패가 있으면 바로 읽어야 하므로 펼쳐 두고, 모두 통과면 접는다
+    <ReviewDisclosure
+      title="DFM 규칙별 결과"
+      hint={hint}
+      defaultOpen={checks.some((check) => check.verdict !== 'PASS')}
+    >
+      <ul className="grid gap-2">
+        {checks.map((check) => (
+          <li
+            key={check.ruleCode}
+            className="grid gap-1 rounded-field bg-secondary p-3 text-label"
+          >
+            <p className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-semibold">
+                {dfmRuleLabel(check.ruleCode)}
+              </span>
+              <DfmCheckBadge verdict={check.verdict} audience="operator" />
+            </p>
+            <p className="font-mono text-caption text-muted-foreground wrap-anywhere">
+              {check.ruleCode}
+            </p>
+            {(check.measured !== null || check.threshold !== null) && (
+              <p className="tabular-nums">
+                측정 {check.measured ?? '없음'} · 기준{' '}
+                {check.threshold ?? '없음'}
               </p>
-              <p className="font-mono text-caption text-muted-foreground wrap-anywhere">
-                {check.ruleCode}
+            )}
+            {check.explanation && (
+              <p className="whitespace-pre-wrap wrap-anywhere">
+                {check.explanation}
               </p>
-              {(check.measured !== null || check.threshold !== null) && (
-                <p className="tabular-nums">
-                  측정 {check.measured ?? '없음'} · 기준{' '}
-                  {check.threshold ?? '없음'}
-                </p>
-              )}
-              {check.explanation && (
-                <p className="whitespace-pre-wrap wrap-anywhere">
-                  {check.explanation}
-                </p>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-    </Part>
+            )}
+          </li>
+        ))}
+      </ul>
+    </ReviewDisclosure>
   );
 }
 
 function ItemRag({ matches }: { matches: Item['ragMatches'] }) {
-  return (
-    <Part title={`유사 이력 근거 · ${matches.length}건`}>
-      {matches.length === 0 ? (
+  const title = `유사 이력 근거 · ${matches.length}건`;
+  if (matches.length === 0)
+    return (
+      <Part title={title}>
         <p className="text-label text-muted-foreground">
           참고한 유사 이력이 없어요.
         </p>
-      ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-md border-collapse text-left text-label tabular-nums">
-            <caption className="sr-only">유사 이력 근거</caption>
-            <thead className="text-caption text-muted-foreground">
-              <tr>
-                <th scope="col" className="py-1 pr-3 font-semibold">
-                  순위
-                </th>
-                <th scope="col" className="py-1 pr-3 font-semibold">
-                  이력 번호
-                </th>
-                <th scope="col" className="py-1 pr-3 font-semibold">
-                  유사도
-                </th>
-                <th scope="col" className="py-1 pr-3 font-semibold">
-                  시간 비율
-                </th>
-                <th scope="col" className="py-1 pr-3 font-semibold">
-                  재료 비율
-                </th>
-                <th scope="col" className="py-1 font-semibold">
-                  계수 반영
-                </th>
+      </Part>
+    );
+  const excluded = matches.filter((match) => match.excluded).length;
+  return (
+    <ReviewDisclosure
+      title={title}
+      hint={excluded > 0 ? `계수 제외 ${excluded}건` : undefined}
+    >
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-md border-collapse text-left text-label tabular-nums">
+          <caption className="sr-only">유사 이력 근거</caption>
+          <thead className="text-caption text-muted-foreground">
+            <tr>
+              <th scope="col" className="py-1 pr-3 font-semibold">
+                순위
+              </th>
+              <th scope="col" className="py-1 pr-3 font-semibold">
+                이력 번호
+              </th>
+              <th scope="col" className="py-1 pr-3 font-semibold">
+                유사도
+              </th>
+              <th scope="col" className="py-1 pr-3 font-semibold">
+                시간 비율
+              </th>
+              <th scope="col" className="py-1 pr-3 font-semibold">
+                재료 비율
+              </th>
+              <th scope="col" className="py-1 font-semibold">
+                계수 반영
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {matches.map((match) => (
+              <tr
+                key={`${match.historyNo}-${match.rank}`}
+                className="border-t border-border"
+              >
+                <td className="py-1.5 pr-3">{match.rank}</td>
+                <td className="py-1.5 pr-3 font-mono wrap-anywhere">
+                  {match.historyNo}
+                </td>
+                <td className="py-1.5 pr-3">{formatRatio(match.similarity)}</td>
+                <td className="py-1.5 pr-3">{formatRatio(match.timeRatio)}</td>
+                <td className="py-1.5 pr-3">
+                  {formatRatio(match.materialRatio)}
+                </td>
+                <td className="py-1.5">
+                  {match.excluded ? (
+                    <Badge tone="neutral" icon={null}>
+                      제외
+                    </Badge>
+                  ) : (
+                    '반영'
+                  )}
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {matches.map((match) => (
-                <tr
-                  key={`${match.historyNo}-${match.rank}`}
-                  className="border-t border-border"
-                >
-                  <td className="py-1.5 pr-3">{match.rank}</td>
-                  <td className="py-1.5 pr-3 font-mono wrap-anywhere">
-                    {match.historyNo}
-                  </td>
-                  <td className="py-1.5 pr-3">
-                    {formatRatio(match.similarity)}
-                  </td>
-                  <td className="py-1.5 pr-3">
-                    {formatRatio(match.timeRatio)}
-                  </td>
-                  <td className="py-1.5 pr-3">
-                    {formatRatio(match.materialRatio)}
-                  </td>
-                  <td className="py-1.5">
-                    {match.excluded ? (
-                      <Badge tone="neutral" icon={null}>
-                        제외
-                      </Badge>
-                    ) : (
-                      '반영'
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </Part>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </ReviewDisclosure>
   );
 }

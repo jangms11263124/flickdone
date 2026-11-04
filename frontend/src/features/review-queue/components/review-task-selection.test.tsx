@@ -170,8 +170,13 @@ describe('검토 상세: 운영자용 정보', () => {
     const costs = within(price).getByRole('region', {
       name: '원가·마진 (운영자용)',
     });
-    expect(costs.textContent).not.toContain('0원');
-    expect(costs.textContent?.match(/없음/g)).toHaveLength(8);
+    // 접힌 줄에서도 원가 항목이 없는 이유를 알 수 있다
+    expect(costs.querySelector('summary')?.textContent).toContain(
+      '수동 단가 · 원가 항목 없음',
+    );
+    const rows = costs.querySelector('dl')!;
+    expect(rows.textContent).not.toContain('0원');
+    expect(rows.textContent?.match(/없음/g)).toHaveLength(8);
     const file = part(3, '파일');
     expect(file.textContent).toContain('파일명 없음');
     expect(file.textContent).toContain('원본 파일이 삭제돼');
@@ -199,7 +204,8 @@ describe('검토 상세: 운영자용 정보', () => {
   it('AI 호출 기록을 보이고 응답 원문은 접어 두며 HTML을 실행하지 않는다', () => {
     renderSelection(ready(richDetail()));
     const calls = screen.getByRole('region', { name: 'AI 호출 기록' });
-    expect(calls.textContent).toContain('AI 호출 기록 · 2건');
+    expect(calls.textContent).toContain('AI 호출 기록');
+    expect(calls.textContent).toContain('2건 · 확인 필요 1건');
     expect(calls.textContent).toContain('요청 해석');
     expect(calls.textContent).toContain('qwen-plus');
     expect(calls.textContent).toContain('interpret-v3');
@@ -210,11 +216,23 @@ describe('검토 상세: 운영자용 정보', () => {
     expect(calls.textContent).toContain('형식 불일치');
     expect(calls.textContent).toContain('응답 형식이 맞지 않습니다.');
     expect(calls.textContent).toContain('기록 없음');
+    // 바깥(기록 전체)과 안쪽(응답 원문) 모두 접혀 있다
     const details = calls.querySelectorAll('details');
-    expect(details).toHaveLength(1);
+    expect(details).toHaveLength(2);
     expect(details[0].open).toBe(false);
-    expect(details[0].textContent).toContain('<img src=x onerror=alert(1)>');
+    expect(details[1].open).toBe(false);
+    expect(details[1].textContent).toContain('<img src=x onerror=alert(1)>');
     expect(calls.querySelector('img')).toBeNull();
+  });
+
+  it('AI 호출 오류가 없으면 건수만 보이고 확인 필요를 붙이지 않는다', () => {
+    const [first] = richDetail().aiCalls;
+    renderSelection(ready(richDetail({ aiCalls: [first] })));
+    const calls = screen.getByRole('region', { name: 'AI 호출 기록' });
+    expect(calls.querySelector('summary')?.textContent).toContain('1건');
+    expect(calls.querySelector('summary')?.textContent).not.toContain(
+      '확인 필요',
+    );
   });
 
   it('AI 호출 기록이 없으면 없다고 알린다', () => {
@@ -245,6 +263,111 @@ describe('검토 상세: 운영자용 정보', () => {
     expect(totals.textContent).toContain('검토 후 확정');
     expect(totals.textContent).toContain('미정');
     expect(totals.textContent).not.toContain('0원');
+  });
+});
+
+describe('검토 상세: 처리 영역까지의 거리', () => {
+  const check = (
+    ruleCode: 'BUILD_VOLUME' | 'MIN_WALL' | 'OVERHANG',
+    verdict: 'PASS' | 'WARN' | 'FAIL',
+  ) => ({
+    ruleCode,
+    verdict,
+    measured: 1,
+    threshold: 2,
+    explanation: null,
+  });
+  const dfmOf = (no: number) =>
+    part(no, 'DFM 규칙별 결과').querySelector('details');
+
+  it('원가·마진은 접어 두되 접힌 줄에서 원가와 마진율을 읽을 수 있다', () => {
+    renderSelection(ready(richDetail()));
+    const cost = part(1, '원가·마진 (운영자용)');
+    expect(cost.querySelector('details')!.open).toBe(false);
+    expect(cost.querySelector('summary')!.textContent).toContain(
+      '원가 9,828원 · 마진율 35%',
+    );
+    // 접어 두어도 값은 문서 안에 있어 펼치면 바로 읽는다
+    expect(cost.textContent).toContain('3,440원');
+  });
+
+  it('DFM은 경고·실패가 있으면 펼치고 모두 통과면 접는다', () => {
+    renderSelection(
+      ready(
+        richDetail({
+          items: [
+            pricedItem({ itemNo: 1 }),
+            pricedItem({
+              itemNo: 2,
+              dfm: { verdict: 'PASS', checks: [check('MIN_WALL', 'PASS')] },
+            }),
+            pricedItem({
+              itemNo: 3,
+              dfm: {
+                verdict: 'FAIL',
+                checks: [
+                  check('BUILD_VOLUME', 'FAIL'),
+                  check('OVERHANG', 'WARN'),
+                ],
+              },
+            }),
+          ],
+        }),
+      ),
+    );
+    expect(dfmOf(1)!.open).toBe(true);
+    expect(dfmOf(2)!.open).toBe(false);
+    expect(dfmOf(3)!.open).toBe(true);
+    const hint = (no: number) =>
+      part(no, 'DFM 규칙별 결과').querySelector('summary')!.textContent;
+    expect(hint(1)).toContain('2개 규칙 · WARN 1');
+    expect(hint(2)).toContain('1개 규칙');
+    expect(hint(2)).not.toContain('WARN');
+    expect(hint(3)).toContain('2개 규칙 · FAIL 1 · WARN 1');
+  });
+
+  it('유사 이력은 접어 두고 계수에서 뺀 건수를 접힌 줄에 보인다', () => {
+    renderSelection(ready(richDetail()));
+    const rag = part(1, '유사 이력 근거 · 2건');
+    expect(rag.querySelector('details')!.open).toBe(false);
+    expect(rag.querySelector('summary')!.textContent).toContain(
+      '계수 제외 1건',
+    );
+  });
+
+  it('접을 내용이 없는 영역은 접지 않고 이유만 보인다', () => {
+    renderSelection(ready(richDetail()));
+    // 품목 2: 판정하지 못했고 유사 이력도 없다
+    expect(dfmOf(2)).toBeNull();
+    expect(part(2, 'DFM 규칙별 결과').textContent).toContain(
+      '판정하지 못한 품목이라',
+    );
+    expect(part(2, '유사 이력 근거 · 0건').querySelector('details')).toBeNull();
+    // 품목 3: 유사 이력이 없다
+    expect(part(3, '유사 이력 근거 · 0건').querySelector('details')).toBeNull();
+  });
+
+  it('처리 영역은 본문 뒤 패널 맨 아래에 고정되어 스크롤해도 보인다', () => {
+    renderSelection(ready(richDetail()));
+    const bar = screen.getByRole('region', { name: '검토 처리' });
+    expect(bar.className).toContain('sticky');
+    expect(bar.className).toContain('bottom-0');
+    const calls = screen.getByRole('region', { name: 'AI 호출 기록' });
+    expect(
+      calls.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    // 스크롤되는 본문 칸 밖, 상세의 마지막 칸이어야 아래쪽에 붙는다
+    expect(bar.nextElementSibling).toBeNull();
+    const content = bar.parentElement!.firstElementChild!;
+    expect(content.contains(calls)).toBe(true);
+    expect(content.contains(bar)).toBe(false);
+  });
+
+  it('이미 처리된 건에서도 같은 자리에서 처리할 수 없는 이유를 보인다', () => {
+    renderSelection(ready(richDetail({ status: 'REJECTED' })));
+    const bar = screen.getByRole('region', { name: '검토 처리' });
+    expect(bar.className).toContain('sticky');
+    expect(bar.textContent).toContain('이미 처리된 검토 건이라');
   });
 });
 

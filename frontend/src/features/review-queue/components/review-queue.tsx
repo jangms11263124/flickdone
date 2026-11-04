@@ -61,12 +61,28 @@ export function ReviewQueue({
     source.detail(taskId!, signal),
   );
   const detailRef = useRef<HTMLElement>(null);
+  // 다시 조회(refresh)는 ready를 유지하므로 이 값을 바꾸지 않는다. 선택·재시도로 다시 불러올 때만 바뀐다.
+  const detailReady = detail.state.status === 'ready';
   useEffect(() => {
-    // 세로로 쌓이는 화면에서는 선택한 상세가 긴 목록 아래에 가려지지 않게 한다.
-    if (taskId && globalThis.matchMedia?.('(max-width: 1279px)').matches) {
-      detailRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    const stacked = globalThis.matchMedia?.('(max-width: 1279px)');
+    if (!taskId || !stacked) return;
+    if (stacked.matches) {
+      // 세로로 쌓이는 화면: 선택한 상세가 긴 목록 아래에 가려지지 않게 선택 즉시 맨 위로 맞춘다.
+      if (!detailReady)
+        detailRef.current?.scrollIntoView({
+          block: 'start',
+          behavior: 'smooth',
+        });
+      return;
     }
-  }, [taskId]);
+    // 나란한 화면: 패널은 필터 아래에서 시작해 처리 영역이 화면 아래에 걸친다. 선택 직후에는 불러오는 중이라
+    // 패널이 짧아 다 보이므로, 내용이 채워져 길어진 뒤 가려질 때만 최소한으로 스크롤해 처리 영역까지 보이게 한다.
+    if (detailReady)
+      detailRef.current?.scrollIntoView({
+        block: 'nearest',
+        behavior: 'smooth',
+      });
+  }, [taskId, detailReady]);
   // 목록과 선택한 상세를 함께 다시 조회한다. 앞 화면은 그대로 두고 응답이 오면 바꾼다.
   const refreshing =
     (list.state.status === 'ready' && list.state.refreshing) ||
