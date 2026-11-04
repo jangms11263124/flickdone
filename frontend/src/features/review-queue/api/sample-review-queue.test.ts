@@ -30,14 +30,14 @@ describe('명세 형태의 검토 샘플 응답', () => {
   it('상태와 사유를 함께 거른 뒤 페이지를 나누고 전체 수를 반환한다', async () => {
     const filtered = await response(
       source.list(
-        { ...query, status: 'APPROVED', reason: 'HIGH_AMOUNT' },
+        { ...query, status: 'APPROVED', reason: 'MANUAL_PRICE_CHANGE' },
         signal(),
       ),
     );
     expect(filtered.total).toBe(1);
     expect(filtered.items[0]).toMatchObject({
       status: 'APPROVED',
-      reasonCodes: ['HIGH_AMOUNT'],
+      reasonCodes: ['MANUAL_PRICE_CHANGE'],
     });
     const empty = await response(
       source.list({ ...query, reason: 'NEW_REASON' }, signal()),

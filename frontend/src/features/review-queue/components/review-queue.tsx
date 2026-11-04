@@ -21,6 +21,7 @@ import {
 } from '../hooks/use-review-resource';
 import type {
   ReviewQueueSource,
+  ReviewTask,
   ReviewTaskPage,
   ReviewTaskQuery,
 } from '../types';
@@ -32,6 +33,7 @@ import {
   reviewReasonLabel,
   selectedReviewTask,
 } from '../utils/review-queue-url';
+import { formatWaitTime } from '../utils/review-wait-time';
 import {
   ReviewEmpty,
   ReviewLoadError,
@@ -139,7 +141,8 @@ export function ReviewQueue({
             초기화
           </Link>
         </form>
-        <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.2fr)_minmax(20rem,1fr)]">
+        {/* 목록은 카드가 읽히는 폭으로 고정하고, 유사 이력·처리 폼이 붙는 상세가 남는 폭을 쓴다 */}
+        <div className="grid items-start gap-6 xl:grid-cols-[minmax(18rem,22rem)_minmax(0,1fr)]">
           <section aria-label="검토 목록" className="grid min-w-0 gap-4">
             <ReviewListResults
               state={list.state}
@@ -194,6 +197,7 @@ function ReviewListResults({
     );
   if (state.status !== 'ready') return null;
   const { items, page, size, total } = state.data;
+  const { loadedAt } = state;
   const outOfRange = items.length === 0 && total > 0 && query.page > 1;
   return (
     <>
@@ -227,83 +231,17 @@ function ReviewListResults({
           </Link>
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-card border border-border bg-card">
-          <table className="w-full min-w-3xl border-collapse text-left text-label">
-            <caption className="sr-only">견적 검토 목록</caption>
-            <thead className="bg-secondary text-caption text-muted-foreground">
-              <tr>
-                {[
-                  '견적번호 / 상태',
-                  '검토 사유 / 대상',
-                  '합계 (공급가)',
-                  '접수일 / 예상 회신',
-                ].map((label) => (
-                  <th
-                    key={label}
-                    scope="col"
-                    className={cn(
-                      'px-4 py-3 font-semibold',
-                      label === '합계 (공급가)' && 'text-right',
-                    )}
-                  >
-                    {label}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((task) => (
-                <tr
-                  key={task.taskId}
-                  className={cn(
-                    'border-t border-border align-top transition-colors hover:bg-secondary',
-                    task.taskId === taskId && 'bg-primary/10',
-                  )}
-                >
-                  <th scope="row" className="px-4 py-4 text-left font-normal">
-                    <Link
-                      href={reviewQueueHref(query, task.taskId)}
-                      scroll={false}
-                      aria-current={task.taskId === taskId ? 'true' : undefined}
-                      className="inline-flex min-h-11 items-center font-mono font-bold whitespace-nowrap underline underline-offset-4 hover:text-primary"
-                    >
-                      {task.quoteNo}
-                    </Link>
-                    <div>
-                      <ReviewTaskStatusBadge status={task.status} />
-                    </div>
-                  </th>
-                  <td className="max-w-64 px-4 py-4">
-                    <ul className="grid gap-1">
-                      {task.reasonCodes.map((code) => (
-                        <li key={code} title={code} className="wrap-anywhere">
-                          {reviewReasonLabel(code)}
-                        </li>
-                      ))}
-                    </ul>
-                    <p className="mt-2 text-caption text-muted-foreground">
-                      {task.reviewItemNos.length > 0
-                        ? `품목 ${task.reviewItemNos.join(', ')}`
-                        : '견적 전체'}
-                    </p>
-                  </td>
-                  <td className="px-4 py-4 text-right whitespace-nowrap">
-                    <ReviewTotal amount={task.total} />
-                  </td>
-                  <td className="px-4 py-4 whitespace-nowrap tabular-nums">
-                    <p>{formatKstDateTime(task.createdAt)}</p>
-                    <p className="mt-2 text-caption text-muted-foreground">
-                      회신 ·{' '}
-                      {task.expectedReplyAt
-                        ? formatKstDateTime(task.expectedReplyAt)
-                        : '미정'}
-                    </p>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <ul aria-label="견적 검토 목록" className="grid gap-3">
+          {items.map((task) => (
+            <ReviewTaskCard
+              key={task.taskId}
+              task={task}
+              href={reviewQueueHref(query, task.taskId)}
+              selected={task.taskId === taskId}
+              now={loadedAt}
+            />
+          ))}
+        </ul>
       )}
       <Pagination
         page={page}
@@ -312,5 +250,67 @@ function ReviewListResults({
         hrefFor={(number) => reviewQueueHref({ ...query, page: number })}
       />
     </>
+  );
+}
+
+/** 검토 건 하나. 카드 어디를 눌러도 상세가 선택된다 */
+function ReviewTaskCard({
+  task,
+  href,
+  selected,
+  now,
+}: {
+  task: ReviewTask;
+  href: string;
+  selected: boolean;
+  now: number;
+}) {
+  const wait =
+    task.status === 'OPEN' ? formatWaitTime(task.createdAt, now) : null;
+  return (
+    <li
+      className={cn(
+        'relative grid gap-3 rounded-card border bg-card p-4 transition-colors hover:bg-secondary focus-within:ring-2 focus-within:ring-ring',
+        selected ? 'border-primary bg-primary/10' : 'border-border',
+      )}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <Link
+          href={href}
+          scroll={false}
+          aria-current={selected ? 'true' : undefined}
+          className="min-w-0 font-mono font-bold tabular-nums underline underline-offset-4 wrap-anywhere after:absolute after:inset-0 after:rounded-card hover:text-primary focus-visible:outline-none"
+        >
+          {task.quoteNo}
+        </Link>
+        <ReviewTaskStatusBadge status={task.status} />
+      </div>
+      <div className="flex items-baseline justify-between gap-3 text-label">
+        <p className="text-muted-foreground tabular-nums">
+          {wait ? `대기 ${wait}` : `접수 ${formatKstDateTime(task.createdAt)}`}
+        </p>
+        <p className="font-bold whitespace-nowrap">
+          <span className="sr-only">공급가 </span>
+          <ReviewTotal amount={task.total} />
+        </p>
+      </div>
+      <ul
+        aria-label={`${task.quoteNo} 검토 사유`}
+        className="flex flex-wrap gap-1.5"
+      >
+        {task.reasonCodes.map((code) => (
+          <li key={code} className="min-w-0">
+            <Badge className="whitespace-normal wrap-anywhere">
+              {reviewReasonLabel(code)}
+            </Badge>
+          </li>
+        ))}
+      </ul>
+      <p className="text-caption text-muted-foreground">
+        {task.reviewItemNos.length > 0
+          ? `품목 ${task.reviewItemNos.join(', ')}`
+          : '견적 전체'}
+      </p>
+    </li>
   );
 }

@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useEffectEvent, useState } from 'react';
 
 export type ReviewResourceState<T> =
-  { status: 'idle' | 'loading' | 'error' } | { status: 'ready'; data: T };
+  | { status: 'idle' | 'loading' | 'error' }
+  | { status: 'ready'; data: T; loadedAt: number };
 
 /** 목록 조건·선택이 바뀌면 앞 응답을 숨기고 취소한다. 취소를 무시한 지연 응답도 반영하지 않는다. */
 export function useReviewResource<T>(
@@ -27,7 +28,8 @@ export function useReviewResource<T>(
     void (async () => {
       try {
         const data = await request(controller.signal);
-        if (!controller.signal.aborted) setState({ status: 'ready', data });
+        if (!controller.signal.aborted)
+          setState({ status: 'ready', data, loadedAt: Date.now() });
       } catch {
         if (!controller.signal.aborted) setState({ status: 'error' });
       }

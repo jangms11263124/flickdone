@@ -55,6 +55,10 @@ describe('검토 목록 주소', () => {
 
   it('정의되지 않은 사유와 객체의 기본 속성명도 코드 그대로 보인다', () => {
     expect(reviewReasonLabel('HIGH_AMOUNT')).toBe('고액 견적');
+    expect(reviewReasonLabel('MIN_WALL_UNCERTAIN')).toBe('벽 두께 판정 불확실');
+    expect(reviewReasonLabel('MANUAL_PRICE_CHANGE')).toBe(
+      '수동 단가 옵션 변경',
+    );
     expect(reviewReasonLabel('NEW_REASON')).toBe('NEW_REASON');
     expect(reviewReasonLabel('constructor')).toBe('constructor');
   });

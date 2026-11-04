@@ -138,7 +138,7 @@ function open(source: ReviewQueueSource) {
     },
   };
 }
-const listTable = () => screen.findByRole('table', { name: '견적 검토 목록' });
+const reviewList = () => screen.findByRole('list', { name: '견적 검토 목록' });
 const selected = () => screen.getByRole('region', { name: '검토 상세' });
 
 beforeEach(() => {
@@ -148,9 +148,39 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 describe('견적 검토 큐', () => {
+  it('카드에 대기 시간·공급가·사유 칩을 보이고 처리된 건은 접수 일시를 보인다', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-02T03:20:00Z'));
+    const source = sourceFor([
+      task('waiting', {
+        reasonCodes: ['MIN_WALL_UNCERTAIN', 'MANUAL_PRICE_CHANGE', 'NEW_CODE'],
+      }),
+      task('done', { status: 'APPROVED' }),
+    ]);
+    open(source);
+    const list = await reviewList();
+    const card = (quoteNo: string) =>
+      within(list).getByRole('link', { name: quoteNo }).closest('li')!;
+    const waiting = card('Q-waiting');
+    const done = card('Q-done');
+    expect(waiting.textContent).toContain('대기 3시간 20분');
+    expect(waiting.textContent).not.toContain('접수');
+    for (const label of [
+      '벽 두께 판정 불확실',
+      '수동 단가 옵션 변경',
+      'NEW_CODE',
+    ]) {
+      expect(waiting.textContent).toContain(label);
+    }
+    expect(done.textContent).toContain('접수 2026-11-02 09:00');
+    expect(done.textContent).not.toContain('대기');
+    expect(list.textContent).not.toContain('회신');
+  });
+
   it('기본 OPEN 목록·공급가·품목 대상·KST 일시와 선택 전 안내를 보인다', async () => {
     const source = sourceFor([
       task('first'),
@@ -158,20 +188,19 @@ describe('견적 검토 큐', () => {
       task('zero', { total: 0 }),
     ]);
     open(source);
-    const table = await listTable();
+    const list = await reviewList();
     expect(source.list.mock.calls[0][0]).toEqual({
       status: 'OPEN',
       page: 1,
       size: 20,
     });
     expect(source.detail).not.toHaveBeenCalled();
-    expect(table.textContent).toContain('3,200,000원');
-    expect(table.textContent).toContain('0원');
-    expect(table.textContent).toContain('검토 후 확정');
-    expect(table.textContent).toContain('품목 2, 3');
-    expect(table.textContent).toContain('견적 전체');
-    expect(table.textContent).toContain('2026-11-02 09:00');
-    expect(table.textContent).toContain('회신 · 미정');
+    expect(list.textContent).toContain('3,200,000원');
+    expect(list.textContent).toContain('0원');
+    expect(list.textContent).toContain('검토 후 확정');
+    expect(list.textContent).toContain('품목 2, 3');
+    expect(list.textContent).toContain('견적 전체');
+    expect(list.textContent).toContain('고액 견적');
     expect(screen.getByText('샘플 데이터')).toBeTruthy();
     expect(
       within(selected()).getByText('검토할 견적을 선택해주세요'),
@@ -186,7 +215,7 @@ describe('견적 검토 큐', () => {
     expect(screen.getByText('검토 목록을 불러오는 중이에요')).toBeTruthy();
     await act(async () => pending.resolve(page([])));
     expect(screen.getByText('검토 대기 건이 없어요')).toBeTruthy();
-    expect(screen.queryByRole('table')).toBeNull();
+    expect(screen.queryByRole('list', { name: '견적 검토 목록' })).toBeNull();
     expect(
       screen.queryByRole('navigation', { name: '페이지 이동' }),
     ).toBeNull();
@@ -201,7 +230,7 @@ describe('견적 검토 큐', () => {
       page([task('first')], { page: 2, total: 45 }),
     );
     open(source);
-    await listTable();
+    await reviewList();
     expect(source.list.mock.calls[0][0]).toEqual({
       status: 'APPROVED',
       reason: 'HIGH_AMOUNT',
@@ -231,9 +260,9 @@ describe('견적 검토 큐', () => {
   it('선택한 건만 불러오고 품목·견적 사유와 미확정 금액을 상세에 표시한다', async () => {
     const source = sourceFor();
     const view = open(source);
-    const table = await listTable();
+    const list = await reviewList();
     view.navigate(
-      within(table)
+      within(list)
         .getByRole('link', { name: 'Q-second' })
         .getAttribute('href')!,
     );
@@ -241,7 +270,7 @@ describe('견적 검토 큐', () => {
     await within(panel).findByRole('heading', { name: 'Q-second' });
     expect(source.detail.mock.calls.map(([id]) => id)).toEqual(['second']);
     expect(
-      within(table)
+      within(list)
         .getByRole('link', { name: 'Q-second' })
         .getAttribute('aria-current'),
     ).toBe('true');
@@ -274,7 +303,7 @@ describe('견적 검토 큐', () => {
       id === 'first' ? first.promise : second.promise,
     );
     const view = open(source);
-    await listTable();
+    await reviewList();
     view.navigate('/ops/reviews?taskId=first');
     expect(
       within(selected()).getByText('검토 상세를 불러오는 중이에요'),
@@ -334,7 +363,7 @@ describe('견적 검토 큐', () => {
     await act(async () =>
       pending.resolve(page([task('retried')], { page: 2, total: 21 })),
     );
-    await listTable();
+    await reviewList();
     expect(source.list).toHaveBeenCalledTimes(2);
     expect(source.list.mock.calls[1][0]).toEqual(source.list.mock.calls[0][0]);
   });
@@ -345,7 +374,7 @@ describe('견적 검토 큐', () => {
     source.detail.mockRejectedValueOnce(new Error('missing'));
     open(source);
     await within(selected()).findByRole('alert');
-    expect(await listTable()).toBeTruthy();
+    expect(await reviewList()).toBeTruthy();
     fireEvent.click(
       within(selected()).getByRole('button', { name: '다시 불러오기' }),
     );
@@ -368,8 +397,8 @@ describe('견적 검토 큐', () => {
     const signal = source.list.mock.calls[0][1];
     view.navigate('/ops/reviews?status=REJECTED');
     expect(signal.aborted).toBe(true);
-    expect(screen.queryByRole('table')).toBeNull();
-    await listTable();
+    expect(screen.queryByRole('list', { name: '견적 검토 목록' })).toBeNull();
+    await reviewList();
     await act(async () => pending.resolve(page([task('old')])));
     expect(screen.queryByRole('link', { name: 'Q-old' })).toBeNull();
     expect(screen.getByRole('link', { name: 'Q-rejected' })).toBeTruthy();

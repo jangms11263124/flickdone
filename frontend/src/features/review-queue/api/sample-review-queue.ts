@@ -13,6 +13,7 @@ const QUOTE_REASONS = new Set([
   'KEYWORD',
   'PROHIBITED_KEYWORD',
   'AI_UNRESOLVED',
+  'MANUAL_PRICE_CHANGE',
 ]);
 
 /** 실제 고객 정보가 없는 OpenAPI 응답 형태의 샘플. OPEN 24건으로 2페이지를 검증한다. */

@@ -20,6 +20,8 @@ export const REVIEW_REASONS = {
   UNKNOWN_MATERIAL_OR_FINISH: '재질·후공정 확인',
   ANALYSIS_FAILED: '형상 분석 실패',
   RAG_UNAVAILABLE: '유사 이력 조회 실패',
+  MIN_WALL_UNCERTAIN: '벽 두께 판정 불확실',
+  MANUAL_PRICE_CHANGE: '수동 단가 옵션 변경',
 } as const;
 
 export function reviewReasonLabel(code: string): string {
