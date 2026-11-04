@@ -7,11 +7,16 @@ import {
   createIdempotencyKey,
   isApiError,
 } from '@/lib/api';
-import { MAX_MODEL_TEXT, type ModelInterpretation } from '../api/contract';
+import {
+  MAX_MODEL_TEXT,
+  type ModelInterpretation,
+  type ModelJobCreateBody,
+} from '../api/contract';
 import {
   createModelJob,
   fetchActiveModelJob,
   interpretModelText,
+  isFinished,
   type ModelJob,
   type ModelJobCreate,
 } from '../api/model-jobs-api';
@@ -19,6 +24,12 @@ import {
   createJobErrorMessage,
   interpretErrorMessage,
 } from '../utils/job-messages';
+import {
+  addVersion,
+  hasResult,
+  pickableVersions,
+  type ModelVersion,
+} from '../utils/model-versions';
 import { draftFromJob, type GenDraft } from '../utils/plan-draft';
 import { useModelJob } from './use-model-job';
 
@@ -26,17 +37,24 @@ import { useModelJob } from './use-model-job';
  * 말로 만들기 흐름: 글 해석 → 확인 카드(GenConfirm) → 접수 → 대기 · 만드는 중 · 결과 · 실패.
  * - reply: 되물음(NEEDS_CLARIFICATION) · 하지 않는 요청(UNSUPPORTED)이라 대화에 답만 보인다
  * - job: 접수한 작업. 진행은 useModelJob이 변경 신호로 따라간다
+ * - base: 다 만든 모양을 말로 고치는 중이면 그 모양의 순서(versions). 새로 만들면 없다
  */
 export type TextToModelStep =
   | { step: 'idle' }
-  | { step: 'interpreting'; text: string }
-  | { step: 'reply'; text: string; interpretation: ModelInterpretation }
+  | { step: 'interpreting'; text: string; base?: number }
+  | {
+      step: 'reply';
+      text: string;
+      interpretation: ModelInterpretation;
+      base?: number;
+    }
   | {
       step: 'confirm';
       text: string;
       interpretation: ModelInterpretation;
       /** 그만두거나 치수 때문에 실패한 뒤 돌아왔으면 그때 고른 값 */
       draft?: GenDraft;
+      base?: number;
     }
   | {
       step: 'job';
@@ -44,16 +62,22 @@ export type TextToModelStep =
       /** 되찾은 작업(resume)이면 글 · 해석이 없다 */
       text?: string;
       interpretation?: ModelInterpretation;
+      base?: number;
     };
+
+type JobContext = Omit<
+  Extract<TextToModelStep, { step: 'job' }>,
+  'step' | 'jobId'
+>;
 
 const CONFIRMABLE = new Set(['GENERATE', 'SHAPE_EDIT', 'PRECISE_EDIT']);
 
-/** 이 화면이 보낸 작업인지 알아보는 표시. 서버가 계획을 다시 만들어 돌려주므로 문장 · 원본 파일만 견준다 */
+/** 이 화면이 보낸 작업인지 알아보는 표시. 서버가 계획을 다시 만들어 돌려주므로 문장 · 원본만 견준다 */
 function signature(
   plan: ModelJobCreate['plan'],
-  sourceFileId?: string | null,
+  source: { sourceFileId?: string | null; sourceJobId?: string | null },
 ): string {
-  return `${plan.generative?.promptEn ?? ''}|${sourceFileId ?? ''}`;
+  return `${plan.generative?.promptEn ?? ''}|${source.sourceFileId ?? ''}|${source.sourceJobId ?? ''}`;
 }
 
 /** 접수 결과를 모르는 실패: 응답을 놓쳤거나(연결 · 알 수 없는 응답) 이미 진행 중인 작업이 있다 */
@@ -65,12 +89,17 @@ function outcomeUnknown(error: unknown) {
   );
 }
 
-/** 실패한 작업을 같은 계획으로 다시 접수하는 본문 (계약 7.2 retryable: 새 작업, 새 키) */
-function retryBody(job: ModelJob): ModelJobCreate {
+/**
+ * 실패한 작업을 같은 계획으로 다시 접수하는 본문 (계약 7.2 retryable: 새 작업, 새 키).
+ * 고친 모양의 원본 작업은 조회 응답에 없을 수 있어(BE 요청 제안) 바탕 모양의 작업으로 채운다
+ */
+function retryBody(job: ModelJob, baseJobId?: string): ModelJobCreateBody {
+  const sourceJobId = job.sourceJobId ?? baseJobId;
   return {
     plan: job.plan,
     output: job.output,
     ...(job.sourceFileId ? { sourceFileId: job.sourceFileId } : {}),
+    ...(sourceJobId && job.kind !== 'GENERATE' ? { sourceJobId } : {}),
   };
 }
 
@@ -82,6 +111,9 @@ export function useTextToModel({
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [interpretError, setInterpretError] = useState<string | null>(null);
+  // 다 만든 모양들(처음 모양 · 수정 N)과 모델 칸에서 고른 모양. 화면에 있는 동안만 들고 있다
+  const [versions, setVersions] = useState<readonly ModelVersion[]>([]);
+  const [selected, setSelected] = useState(0);
   // 같은 본문을 다시 보낼 때는 같은 키를 써야 응답을 놓쳤어도 같은 작업을 돌려받는다 (계약 6.3)
   const pendingKey = useRef<{ body: string; key: string } | null>(null);
   // 이 확인 카드에서 보낸 접수들. 진행 중인 작업이 이 중 하나면 놓친 응답으로 보고 되찾는다
@@ -93,7 +125,41 @@ export function useTextToModel({
     created,
   );
 
-  const keyFor = (body: ModelJobCreate) => {
+  // 작업을 다 만들면 모양 목록 끝에 붙이고 그 모양을 고른다 (렌더 중 상태 맞추기).
+  // 새로 만든 모양(GENERATE)은 앞 모양을 고친 것이 아니라 바탕이 없다(다시 만들기 원본 · 고리 여부에 쓰지 않음)
+  const finished = state.step === 'job' ? tracked.job : null;
+  if (
+    state.step === 'job' &&
+    finished &&
+    hasResult(finished) &&
+    !versions.some((v) => v.job.jobId === finished.jobId)
+  ) {
+    const base =
+      finished.kind !== 'GENERATE' &&
+      state.base !== undefined &&
+      state.base < versions.length
+        ? state.base
+        : null;
+    setVersions(
+      addVersion(versions, {
+        job: finished,
+        text: state.text,
+        interpretation: state.interpretation,
+        base,
+      }),
+    );
+    setSelected(versions.length);
+  }
+
+  /** 되찾은 작업이 다 만든 모양을 고친 것이면 그 모양을 바탕으로 (다시 만들기 원본 · 고리 여부) */
+  const baseContext = (job: ModelJob): JobContext => {
+    const base = job.sourceJobId
+      ? versions.findIndex((v) => v.job.jobId === job.sourceJobId)
+      : -1;
+    return base >= 0 ? { base } : {};
+  };
+
+  const keyFor = (body: ModelJobCreateBody) => {
     const json = JSON.stringify(body);
     if (pendingKey.current?.body !== json) {
       pendingKey.current = { body: json, key: createIdempotencyKey() };
@@ -101,34 +167,35 @@ export function useTextToModel({
     return pendingKey.current.key;
   };
 
-  const submit = async (
-    body: ModelJobCreate,
-    next: Omit<Extract<TextToModelStep, { step: 'job' }>, 'step' | 'jobId'>,
-  ) => {
+  const submit = async (body: ModelJobCreateBody, next: JobContext) => {
     if (busy.current.creating) return false;
     busy.current.creating = true;
     setCreating(true);
     setCreateError(null);
-    const enter = (job: ModelJob, context: typeof next = next) => {
+    const enter = (job: ModelJob, context: JobContext = next) => {
       pendingKey.current = null;
       sent.current.clear();
       setCreated(job);
       setState({ step: 'job', jobId: job.jobId, ...context });
       return true;
     };
-    sent.current.add(signature(body.plan, body.sourceFileId));
+    sent.current.add(signature(body.plan, body));
+    // 조회 응답이 원본 작업(sourceJobId, BE 요청 제안)을 돌려주지 않아도 놓친 접수를 알아보게 한다
+    if (body.sourceJobId) {
+      sent.current.add(
+        signature(body.plan, { sourceFileId: body.sourceFileId }),
+      );
+    }
     try {
       return enter(await createModelJob(body, keyFor(body)));
     } catch (error) {
       // 응답을 놓쳤거나 이미 진행 중인 작업이 있으면 그 작업으로 간다 (고객당 1건, 계약 6.3 · BE 화면 흐름 문서 ④).
-      // 이 카드에서 보낸 작업이면 글 · 해석을 이어 붙이고, 다른 작업이면 그 작업만 보인다
+      // 이 카드에서 보낸 작업이면 글 · 해석을 이어 붙이고, 다른 작업이면 그 작업만(고친 모양이면 바탕 모양과) 보인다
       if (outcomeUnknown(error)) {
         const active = await fetchActiveModelJob().catch(() => null);
         if (active) {
-          const ours = sent.current.has(
-            signature(active.plan, active.sourceFileId),
-          );
-          return enter(active, ours ? next : {});
+          const ours = sent.current.has(signature(active.plan, active));
+          return enter(active, ours ? next : baseContext(active));
         }
       }
       setCreateError(createJobErrorMessage(error));
@@ -140,26 +207,40 @@ export function useTextToModel({
   };
 
   /**
-   * 글을 해석한다. 해석 API(계약 8장 제안)는 개발 스위치를 켰을 때만 부른다.
+   * 글을 해석한다(입구가 개발 스위치로 막혀 있는 동안은 켰을 때만 불린다).
+   * base가 있으면 그 모양을 원본으로 고친다(sourceJobId, 계약 8.2 제안), 없으면 올린 파일(있으면) 또는 새로 만들기.
    * 실패하면 보던 카드(확인 · 되물음)로 돌아가 고른 값 · 처음 글을 잃지 않게 한다
    */
-  const interpret = async (text: string): Promise<boolean> => {
+  const run = async (text: string, base?: number): Promise<boolean> => {
     if (busy.current.interpreting) return false;
+    // 만드는 동안 해석으로 넘어가면 그 작업을 더는 따라가지 않는다(다 만들어도 모양 목록에 붙지 않음)
+    // 불러오지 못한 작업(없어짐 등)은 따라갈 수 없으니 막지 않는다
+    if (
+      state.step === 'job' &&
+      !tracked.error &&
+      !(tracked.job && isFinished(tracked.job))
+    ) {
+      setInterpretError('다 만든 뒤 다시 보내주세요.');
+      return false;
+    }
     busy.current.interpreting = true;
     const before = state;
-    setState({ step: 'interpreting', text });
+    const source = base === undefined ? undefined : versions[base];
+    setState({ step: 'interpreting', text, base });
     setInterpretError(null);
     setCreateError(null);
     sent.current.clear();
     try {
-      const interpretation = await interpretModelText({
-        text,
-        sourceFileId: sourceFileId ?? null,
-      });
+      const interpretation = await interpretModelText(
+        source
+          ? { text, sourceFileId: null, sourceJobId: source.job.jobId }
+          : { text, sourceFileId: sourceFileId ?? null },
+      );
       setState({
         step: CONFIRMABLE.has(interpretation.kind) ? 'confirm' : 'reply',
         text,
         interpretation,
+        base,
       });
       return true;
     } catch (error) {
@@ -174,7 +255,7 @@ export function useTextToModel({
   /** 작업에서 확인 카드로 돌아간다. 고객이 고른 값을 되살리고, 해석이 없으면(되찾은 작업) 처음으로 */
   const backToConfirm = () => {
     if (state.step !== 'job') return;
-    const { text, interpretation } = state;
+    const { text, interpretation, base } = state;
     const job = tracked.job;
     // 실패 카드의 '다시 만들기' 접수 실패 문구가 확인 카드에 남지 않게 한다
     setCreateError(null);
@@ -185,9 +266,29 @@ export function useTextToModel({
             text,
             interpretation,
             draft: job ? draftFromJob(job, interpretation) : undefined,
+            base,
           }
         : { step: 'idle' },
     );
+  };
+
+  /** 처음 글에 더 쓴 글을 덧붙여 다시 해석한다 (확인 · 되물음 단계에서만) */
+  const appendText = (more: string): Promise<boolean> => {
+    if (state.step !== 'reply' && state.step !== 'confirm') {
+      return Promise.resolve(false);
+    }
+    const text = `${state.text} ${more.trim()}`;
+    if (text.length > MAX_MODEL_TEXT) {
+      setInterpretError('글을 더 짧게 써주세요.');
+      return Promise.resolve(false);
+    }
+    return run(text, state.base);
+  };
+
+  /** 다 만든 모양(모델 칸에서 고른 것)을 말로 고친다: 수정 N이 된다 */
+  const edit = (text: string): Promise<boolean> => {
+    if (versions.length === 0) return Promise.resolve(false);
+    return run(text, Math.min(selected, versions.length - 1));
   };
 
   return {
@@ -197,48 +298,64 @@ export function useTextToModel({
     interpretError,
     creating,
     createError,
-    interpret,
+
+    /** 새로 해석한다(새로 만들기 · 올린 파일 고치기). 다 만든 모양이 있을 때 입력창 글은 send(→ edit)로 보낸다 */
+    interpret: (text: string) => run(text),
 
     /**
      * 처음 글에 더 쓴 글을 덧붙여 다시 해석한다: 되물음의 답, 확인 카드를 본 뒤 입력창에 쓴 "더 바꿀 점" (BE 화면 흐름 문서 ②).
      * 카드에 '글 고치기'를 두지 않고 입력창으로 고친다. 합친 글이 500자를 넘으면 보내지 않고 오류만 보인다
      */
-    appendText(more: string): Promise<boolean> {
-      if (state.step !== 'reply' && state.step !== 'confirm') {
-        return Promise.resolve(false);
+    appendText,
+
+    edit,
+
+    /**
+     * 입력창에 쓴 글을 보낸다(02 입력창, S15P31D110-236): 확인 · 되물음 단계면 처음 글에 덧붙이고,
+     * 다 만든 모양이 있으면 고른 모양을 고치고, 그 밖이면 새로 해석한다
+     */
+    send(text: string): Promise<boolean> {
+      if (state.step === 'reply' || state.step === 'confirm') {
+        return appendText(text);
       }
-      const text = `${state.text} ${more.trim()}`;
-      if (text.length > MAX_MODEL_TEXT) {
-        setInterpretError('글을 더 짧게 써주세요.');
-        return Promise.resolve(false);
-      }
-      return interpret(text);
+      return versions.length > 0 ? edit(text) : run(text);
     },
 
-    /** 확인 카드의 '이대로 만들기'. 올린 파일을 고치면 그 파일을 여기서 붙인다(새로 만들기는 보내지 않음) */
+    /** 확인 카드의 '이대로 만들기'. 고치는 원본(고른 모양 · 올린 파일)을 여기서 붙인다(새로 만들기는 보내지 않음) */
     confirm(body: ModelJobCreate) {
       if (state.step !== 'confirm') return Promise.resolve(false);
-      const { text, interpretation } = state;
-      const edit = body.plan.generative?.mode !== 'GENERATE';
-      return submit(edit && sourceFileId ? { ...body, sourceFileId } : body, {
-        text,
-        interpretation,
-      });
+      const { text, interpretation, base } = state;
+      const editing = body.plan.generative?.mode !== 'GENERATE';
+      const version = base === undefined ? undefined : versions[base];
+      let full: ModelJobCreateBody = body;
+      if (editing && version) {
+        // 고른 모양을 고치면 올린 파일 대신 그 작업을 원본으로 보낸다 (undefined 칸은 보내지 않는다)
+        full = {
+          ...body,
+          sourceFileId: undefined,
+          sourceJobId: version.job.jobId,
+        };
+      } else if (editing && sourceFileId) {
+        full = { ...body, sourceFileId };
+      }
+      return submit(full, { text, interpretation, base });
     },
 
     /** 실패 카드의 '다시 만들기': 같은 계획으로 새 작업 */
     retry() {
       const job = tracked.job;
       if (state.step !== 'job' || !job) return Promise.resolve(false);
-      const { text, interpretation } = state;
+      const { text, interpretation, base } = state;
+      const baseJobId =
+        base === undefined ? undefined : versions[base]?.job.jobId;
       return submit(
         {
-          ...retryBody(job),
+          ...retryBody(job, baseJobId),
           ...(interpretation && {
             interpretationId: interpretation.interpretationId,
           }),
         },
-        { text, interpretation },
+        { text, interpretation, base },
       );
     },
 
@@ -255,7 +372,16 @@ export function useTextToModel({
     /** 진행 중인 작업을 되찾아 이어서 보인다 (GET /model-jobs/active 등) */
     resume(job: ModelJob) {
       setCreated(job);
-      setState({ step: 'job', jobId: job.jobId });
+      setState({ step: 'job', jobId: job.jobId, ...baseContext(job) });
+    },
+
+    /** 다 만든 모양들 (처음 모양 · 수정 N) */
+    versions,
+    /** 모델 칸에서 고른 모양의 순서. 결과 카드 버튼 · 말로 고치기가 이 모양을 쓴다 */
+    selected: Math.min(selected, Math.max(versions.length - 1, 0)),
+    /** 처음 모양이나 가장 최근 수정만 고른다 (이력 고르기 두 칸과 같게, pickableVersions) */
+    select(index: number) {
+      if (pickableVersions(versions.length).includes(index)) setSelected(index);
     },
   };
 }
