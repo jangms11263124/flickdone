@@ -59,7 +59,10 @@ describe('QuoteLoadError', () => {
     renderAs({ status: 'guest', user: null }, false);
     expect(router.replace).not.toHaveBeenCalled();
     expect(screen.getByText('견적을 불러오지 못했어요')).toBeTruthy();
-    expect(screen.getByRole('button', { name: '다시 시도' })).toBeTruthy();
+    const retry = screen.getByRole('button', { name: '다시 시도' });
+    // 제자리에서 다시 하는 버튼은 테두리 버튼, 글자를 되풀이하는 아이콘 없이 (docs/ui-rules.md 2.3 · 2.7)
+    expect(retry.dataset.variant).toBe('secondary');
+    expect(retry.querySelector('svg')).toBeNull();
   });
 });
 
@@ -86,7 +89,10 @@ describe('QuoteLoadError — 로그인 직후 가져오기를 포기한 견적',
     renderFailedClaim(onRetry);
 
     expect(screen.getByText('견적을 가져오지 못했어요')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: '다시 가져오기' }));
+    const claim = screen.getByRole('button', { name: '다시 가져오기' });
+    expect(claim.dataset.variant).toBe('secondary');
+    expect(claim.querySelector('svg')).toBeNull();
+    fireEvent.click(claim);
 
     await waitFor(() => expect(onRetry).toHaveBeenCalledTimes(1));
     expect(calls[0].body).toEqual({ quoteNo: 'Q-1' });

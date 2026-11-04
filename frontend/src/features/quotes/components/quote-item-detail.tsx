@@ -94,9 +94,9 @@ function PriceBreakdown({ item }: { item: QuoteSheetItem }) {
   return (
     <section
       aria-labelledby="price-breakdown-title"
-      className="grid gap-3 rounded-card border border-border p-4"
+      className="grid gap-3 rounded-card border border-border bg-card p-4"
     >
-      <h3 id="price-breakdown-title" className="text-title">
+      <h3 id="price-breakdown-title" className="text-title font-semibold">
         단가 내역
       </h3>
       {item.price ? (
@@ -167,10 +167,10 @@ function DfmChecks({ item }: { item: QuoteSheetItem }) {
   return (
     <section
       aria-labelledby="dfm-title"
-      className="grid gap-3 rounded-card border border-border p-4"
+      className="grid gap-3 rounded-card border border-border bg-card p-4"
     >
       {/* 판정은 규칙 줄마다 있어 제목 옆에 되풀이하지 않는다 (docs/screens.md 5장 4번) */}
-      <h3 id="dfm-title" className="text-title">
+      <h3 id="dfm-title" className="text-title font-semibold">
         제작 가능 여부 검사
       </h3>
       {checks.length === 0 ? (

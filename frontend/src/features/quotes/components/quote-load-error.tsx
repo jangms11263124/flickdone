@@ -3,14 +3,7 @@
 import { useEffect, useState, useTransition, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import {
-  ArrowRight,
-  CircleAlert,
-  FileInput,
-  RefreshCw,
-  SearchX,
-  type LucideIcon,
-} from 'lucide-react';
+import { CircleAlert, FileInput, SearchX, type LucideIcon } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import {
   failedClaimQuoteNo,
@@ -85,12 +78,11 @@ export function QuoteLoadError({
         }
         action={
           <Button
-            variant="primary"
+            variant="secondary"
             loading={claiming}
             loadingText="가져오는 중"
             onClick={claimAgain}
           >
-            <RefreshCw aria-hidden="true" />
             다시 가져오기
           </Button>
         }
@@ -111,7 +103,6 @@ export function QuoteLoadError({
             className={buttonVariants({ variant: 'primary' })}
           >
             내 견적 보기
-            <ArrowRight aria-hidden="true" />
           </Link>
         }
         secondary={
@@ -127,8 +118,7 @@ export function QuoteLoadError({
       title="견적을 불러오지 못했어요"
       description="잠시 후 다시 시도해주세요"
       action={
-        <Button variant="primary" onClick={onRetry}>
-          <RefreshCw aria-hidden="true" />
+        <Button variant="secondary" onClick={onRetry}>
           다시 시도
         </Button>
       }
@@ -145,7 +135,8 @@ const TONE_CLASS = {
 
 /**
  * 본문 자리를 대신하는 안내: 상자 없이 여백만 두고 가운데에 색 원 아이콘 · 무슨 일인지(제목) · 한 줄 설명 ·
- * 할 일 버튼 하나와, 막다른 화면이 되지 않게 빠져나갈 글자 링크 하나. 버튼은 글자 폭에 맞춘다
+ * 할 일 버튼 하나와, 막다른 화면이 되지 않게 빠져나갈 글자 링크 하나. 버튼은 글자 폭에 맞춘다.
+ * 제자리에서 다시 하는 버튼(다시 시도 · 다시 가져오기)은 꽉 찬 파랑 대신 테두리 버튼으로, 아이콘 없이 둔다 (docs/ui-rules.md 2.3)
  */
 function LoadNotice({
   tone,

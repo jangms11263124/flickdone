@@ -443,7 +443,7 @@ describe('OrderHistory', () => {
     expect(screen.queryByRole('link', { name: '첫 페이지로' })).toBeNull();
   });
 
-  it('불러오지 못하면 다시 시도로 같은 조건을 다시 부른다', async () => {
+  it('불러오지 못하면 다시 시도(테두리 버튼)로 같은 조건을 다시 부른다', async () => {
     let fail = true;
     const calls = backend(() =>
       fail
@@ -455,8 +455,11 @@ describe('OrderHistory', () => {
     expect((await screen.findByRole('alert')).textContent).toContain(
       '주문 목록을 불러오지 못했어요',
     );
+    const retry = screen.getByRole('button', { name: '다시 시도' });
+    // 화면 전체 실패의 다시 시도는 꽉 찬 파랑이 아니다 (docs/ui-rules.md 2.3)
+    expect(retry.dataset.variant).toBe('secondary');
     fail = false;
-    fireEvent.click(screen.getByRole('button', { name: '다시 시도' }));
+    fireEvent.click(retry);
 
     await screen.findByRole('table', { name: '주문 목록' });
     expect(listCalls(calls)).toHaveLength(2);

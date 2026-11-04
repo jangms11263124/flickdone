@@ -49,6 +49,7 @@ import {
   EstimateTotal,
   ItemEstimate,
 } from './live-estimate';
+import { RetryAlert } from './retry-alert';
 
 type ConditionChangeDialogProps = {
   quote: QuoteSheet;
@@ -315,15 +316,11 @@ function ConditionChangeContent({
                   </>
                 )}
                 {catalogError ? (
-                  <div
-                    role="alert"
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-card bg-danger-bg p-3"
-                  >
-                    <p className="text-label text-danger">
-                      재질 · 후처리 목록을 불러오지 못했어요.
-                    </p>
-                    <Button onClick={retryCatalog}>다시 불러오기</Button>
-                  </div>
+                  <RetryAlert
+                    message="재질 · 후처리 목록을 불러오지 못했어요."
+                    actionLabel="다시 불러오기"
+                    onRetry={retryCatalog}
+                  />
                 ) : (
                   !catalog && (
                     <p className="text-label text-muted-foreground">

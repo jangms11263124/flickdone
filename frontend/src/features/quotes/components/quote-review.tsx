@@ -74,7 +74,7 @@ export function QuoteReview({
       >
         <h2
           id="review-notice-title"
-          className={cn('text-title', notice.titleClassName)}
+          className={cn('text-title font-semibold', notice.titleClassName)}
         >
           {notice.title}
         </h2>
@@ -160,7 +160,7 @@ function ReviewItems({
   return (
     <section aria-labelledby="review-items-title" className="grid gap-3">
       <div className="grid gap-1">
-        <h2 id="review-items-title" className="text-title">
+        <h2 id="review-items-title" className="text-title font-semibold">
           견적 품목{' '}
           <span className="font-normal text-muted-foreground">
             {quote.items.length}개

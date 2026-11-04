@@ -20,8 +20,15 @@ export function HistoryStatus({ message }: { message: string }) {
 }
 
 /**
+ * 목록 자리를 대신하는 안내(빈 목록 · 불러오기 실패): 05 견적서 불러오기 실패(quote-load-error.tsx)처럼
+ * 상자 없이 여백만 두고 가운데에 제목 · 설명 · 버튼을 둔다 (docs/ui-rules.md 3.4).
+ * 글자 크기 · 간격은 08이 쓰던 값 그대로다(제목 위 아이콘을 둘지는 정하지 않음, 9.3)
+ */
+const NOTICE = 'grid justify-items-center gap-2 px-4 py-12 text-center';
+
+/**
  * 목록을 불러오지 못함. 같은 조건으로 다시 부른다. 빈 목록 안내와 같은 모양으로 두고
- * 다시 시도를 주 버튼으로 (빨간 바탕 위의 버튼은 눈에 잘 띄지 않는다, 05 견적서 불러오기 실패와 같은 문구)
+ * 다시 시도는 테두리 버튼으로 (화면 전체 실패의 다시 시도, docs/ui-rules.md 2.3. 05 견적서 불러오기 실패와 같은 문구)
  */
 export function HistoryLoadError({
   message,
@@ -31,15 +38,12 @@ export function HistoryLoadError({
   onRetry: () => void;
 }) {
   return (
-    <div
-      role="alert"
-      className="grid justify-items-center gap-2 rounded-card border border-border px-4 py-12 text-center"
-    >
-      <p className="text-title font-bold">{message}</p>
+    <div role="alert" className={NOTICE}>
+      <p className="text-title font-semibold">{message}</p>
       <p className="text-body text-muted-foreground">
         잠시 후 다시 시도해주세요
       </p>
-      <Button variant="primary" onClick={onRetry} className="mt-2">
+      <Button variant="secondary" onClick={onRetry} className="mt-2">
         다시 시도
       </Button>
     </div>
@@ -58,8 +62,8 @@ export function HistoryEmpty({
   action: { label: string; href: string; primary?: boolean };
 }) {
   return (
-    <div className="grid justify-items-center gap-2 rounded-card border border-border px-4 py-12 text-center">
-      <p className="text-title font-bold">{title}</p>
+    <div className={NOTICE}>
+      <p className="text-title font-semibold">{title}</p>
       {description && (
         <p className="text-body text-muted-foreground">{description}</p>
       )}

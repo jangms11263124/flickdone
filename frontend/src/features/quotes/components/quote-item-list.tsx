@@ -36,7 +36,7 @@ export function QuoteItemList({
       aria-labelledby="quote-items-title"
       className="grid min-w-0 content-start gap-3"
     >
-      <h2 id="quote-items-title" className="text-title">
+      <h2 id="quote-items-title" className="text-title font-semibold">
         품목{' '}
         <span className="font-normal text-muted-foreground">
           {items.length}개
