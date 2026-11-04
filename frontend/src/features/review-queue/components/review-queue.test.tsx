@@ -806,7 +806,8 @@ describe('검토 건 선택 시 스크롤', () => {
     delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
   });
 
-  it('나란한 화면에서는 상세가 채워진 뒤에 처리 영역이 보이게 한 번만 맞춘다', async () => {
+  it('나란한 화면에서는 스크롤하지 않는다(높이를 맞춰 처리 영역이 이미 보인다)', async () => {
+    // 스크롤로 맞추면 새로고침 때 브라우저가 load 뒤 이전 위치(0)를 복원해 덮어쓴다
     media(false);
     navigation.search = '?taskId=first';
     const pending = deferred<ReviewTaskDetail>();
@@ -814,21 +815,13 @@ describe('검토 건 선택 시 스크롤', () => {
     source.detail.mockReturnValueOnce(pending.promise);
     open(source);
     await reviewList();
-    // 불러오는 중에는 패널이 짧아 다 보이므로 움직이지 않는다
     expect(scrollIntoView).not.toHaveBeenCalled();
 
     await act(async () => pending.resolve(detail('first')));
-    expect(scrollIntoView).toHaveBeenCalledTimes(1);
-    expect(scrollIntoView).toHaveBeenCalledWith({
-      block: 'nearest',
-      behavior: 'smooth',
-    });
-
-    // 조용한 다시 조회는 화면을 다시 움직이지 않는다
     fireEvent.click(refreshButton());
     await act(async () => {});
     expect(source.detail).toHaveBeenCalledTimes(2);
-    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(scrollIntoView).not.toHaveBeenCalled();
   });
 
   it('쌓이는 화면에서는 선택 즉시 상세 맨 위로 맞추고 불러온 뒤 다시 움직이지 않는다', async () => {
