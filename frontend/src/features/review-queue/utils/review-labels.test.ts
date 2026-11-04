@@ -4,7 +4,6 @@ import {
   aiCallKindLabel,
   analysisFailureLabel,
   analysisStatusLabel,
-  dfmRuleLabel,
   fileStatusLabel,
   formatFactor,
   formatPercent,
@@ -61,8 +60,6 @@ const item = (itemNo: number, patch: Partial<Item> = {}): Item => ({
 
 describe('코드 라벨', () => {
   it('정의된 코드는 한글로, 모르는 코드는 코드 그대로 보인다', () => {
-    expect(dfmRuleLabel('MIN_WALL')).toBe('최소 벽 두께');
-    expect(dfmRuleLabel('NEW_RULE')).toBe('NEW_RULE');
     expect(aiCallKindLabel('SPEC_READ')).toBe('사양서 판독');
     expect(aiCallKindLabel('NEW_KIND')).toBe('NEW_KIND');
     expect(analysisStatusLabel('FAILED')).toBe('분석 실패');
@@ -74,7 +71,7 @@ describe('코드 라벨', () => {
   });
 
   it('객체 기본 속성 이름을 코드로 잘못 찾지 않는다', () => {
-    expect(dfmRuleLabel('constructor')).toBe('constructor');
+    expect(aiCallKindLabel('constructor')).toBe('constructor');
     expect(fileStatusLabel('toString')).toBe('toString');
   });
 });

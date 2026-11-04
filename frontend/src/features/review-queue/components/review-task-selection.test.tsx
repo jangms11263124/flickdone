@@ -104,11 +104,13 @@ describe('검토 상세: 운영자용 정보', () => {
   it('DFM 규칙별 판정과 측정값·기준값·설명을 보인다', () => {
     renderSelection(ready(richDetail()));
     const dfm = part(1, 'DFM 규칙별 결과');
-    expect(dfm.textContent).toContain('오버행');
+    // 규칙 이름·단위는 05 견적서와 같다(오버행은 %, 벽 두께는 mm)
+    expect(dfm.textContent).toContain('과다 서포트');
     expect(dfm.textContent).toContain('OVERHANG');
-    expect(dfm.textContent).toContain('측정 0.411 · 기준 0.3');
+    expect(dfm.textContent).toContain('측정 41% · 기준 30%');
     expect(dfm.textContent).toContain('서포트 자국이 남을 수 있어요');
     expect(dfm.textContent).toContain('최소 벽 두께');
+    expect(dfm.textContent).toContain('측정 1.2 mm · 기준 0.8 mm');
     expect(dfm.querySelector('[data-status="WARN"]')).toBeTruthy();
     expect(dfm.querySelector('[data-status="PASS"]')).toBeTruthy();
     // 설명이 없는 규칙에 빈 문단을 만들지 않는다
@@ -116,6 +118,65 @@ describe('검토 상세: 운영자용 정보', () => {
     expect(part(2, 'DFM 규칙별 결과').textContent).toContain(
       '판정하지 못한 품목이라 규칙별 결과가 없어요.',
     );
+  });
+
+  it('DFM 규칙 이름과 측정값 단위가 05 견적서와 같다', () => {
+    const rule = (
+      ruleCode:
+        | 'BUILD_VOLUME'
+        | 'MESH_ERROR'
+        | 'MIN_WALL'
+        | 'MIN_FEATURE'
+        | 'OVERHANG'
+        | 'ENCLOSED_CAVITY',
+      measured: number | null,
+      threshold: number | null,
+    ) => ({
+      ruleCode,
+      verdict: 'WARN' as const,
+      measured,
+      threshold,
+      explanation: null,
+    });
+    renderSelection(
+      ready(
+        richDetail({
+          items: [
+            pricedItem({
+              dfm: {
+                verdict: 'WARN',
+                checks: [
+                  rule('BUILD_VOLUME', 120, 256),
+                  rule('MESH_ERROR', 0, null),
+                  rule('MIN_WALL', 0.35, 0.4),
+                  rule('MIN_FEATURE', 0.2, 0.3),
+                  rule('OVERHANG', 0.411, 0.3),
+                  rule('ENCLOSED_CAVITY', null, null),
+                ],
+              },
+            }),
+          ],
+        }),
+      ),
+    );
+    const dfm = part(1, 'DFM 규칙별 결과');
+    const row = (code: string) => within(dfm).getByText(code).closest('li')!;
+    expect(row('BUILD_VOLUME').textContent).toContain('빌드 사이즈');
+    expect(row('BUILD_VOLUME').textContent).toContain('측정 120 · 기준 256');
+    expect(row('BUILD_VOLUME').textContent).not.toContain('mm');
+    expect(row('MESH_ERROR').textContent).toContain('메시 오류');
+    // 0은 값이 없는 것과 다르다
+    expect(row('MESH_ERROR').textContent).toContain('측정 0');
+    expect(row('MIN_WALL').textContent).toContain('최소 벽 두께');
+    expect(row('MIN_WALL').textContent).toContain('측정 0.35 mm · 기준 0.4 mm');
+    expect(row('MIN_FEATURE').textContent).toContain('미세 피처');
+    expect(row('MIN_FEATURE').textContent).toContain(
+      '측정 0.2 mm · 기준 0.3 mm',
+    );
+    expect(row('OVERHANG').textContent).toContain('과다 서포트');
+    expect(row('OVERHANG').textContent).toContain('측정 41% · 기준 30%');
+    expect(row('ENCLOSED_CAVITY').textContent).toContain('밀폐 공동');
+    expect(row('ENCLOSED_CAVITY').textContent).not.toContain('측정');
   });
 
   it('RAG 근거를 표로 보이고 계수에서 뺀 건을 구분한다', () => {

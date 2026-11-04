@@ -2,11 +2,14 @@ import type { ReactNode } from 'react';
 import { DfmBadge, DfmCheckBadge } from '@/components/status/status-badge';
 import { Money, Quantity } from '@/components/ui/amount';
 import { Badge } from '@/components/ui/badge';
+import {
+  dfmMeasureText,
+  dfmRuleName,
+} from '@/features/quotes/utils/quote-sheet';
 import type { ReviewTaskDetail } from '../types';
 import {
   analysisFailureLabel,
   analysisStatusLabel,
-  dfmRuleLabel,
   fileStatusLabel,
   formatFactor,
   formatPercent,
@@ -314,33 +317,32 @@ function ItemDfm({
       defaultOpen={checks.some((check) => check.verdict !== 'PASS')}
     >
       <ul className="grid gap-2">
-        {checks.map((check) => (
-          <li
-            key={check.ruleCode}
-            className="grid gap-1 rounded-field bg-secondary p-3 text-label"
-          >
-            <p className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-semibold">
-                {dfmRuleLabel(check.ruleCode)}
-              </span>
-              <DfmCheckBadge verdict={check.verdict} audience="operator" />
-            </p>
-            <p className="font-mono text-caption text-muted-foreground wrap-anywhere">
-              {check.ruleCode}
-            </p>
-            {(check.measured !== null || check.threshold !== null) && (
-              <p className="tabular-nums">
-                측정 {check.measured ?? '없음'} · 기준{' '}
-                {check.threshold ?? '없음'}
+        {checks.map((check) => {
+          // 규칙 이름과 측정값 단위는 05 견적서 화면과 같은 함수를 쓴다(오버행은 %, 벽 두께는 mm)
+          const measure = dfmMeasureText(check);
+          return (
+            <li
+              key={check.ruleCode}
+              className="grid gap-1 rounded-field bg-secondary p-3 text-label"
+            >
+              <p className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold">
+                  {dfmRuleName(check.ruleCode)}
+                </span>
+                <DfmCheckBadge verdict={check.verdict} audience="operator" />
               </p>
-            )}
-            {check.explanation && (
-              <p className="whitespace-pre-wrap wrap-anywhere">
-                {check.explanation}
+              <p className="font-mono text-caption text-muted-foreground wrap-anywhere">
+                {check.ruleCode}
               </p>
-            )}
-          </li>
-        ))}
+              {measure && <p className="tabular-nums">{measure}</p>}
+              {check.explanation && (
+                <p className="whitespace-pre-wrap wrap-anywhere">
+                  {check.explanation}
+                </p>
+              )}
+            </li>
+          );
+        })}
       </ul>
     </ReviewDisclosure>
   );

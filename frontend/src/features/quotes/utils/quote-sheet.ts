@@ -106,8 +106,15 @@ function formatDfmValue(ruleCode: string, value: number) {
   return DECIMAL.format(value);
 }
 
-/** 규칙의 측정값 · 기준값 문구 ('측정 41% · 기준 30%'). 둘 다 없으면 null */
-export function dfmMeasureText({ ruleCode, measured, threshold }: DfmCheck) {
+/**
+ * 규칙의 측정값 · 기준값 문구 ('측정 41% · 기준 30%'). 둘 다 없으면 null.
+ * 세 값만 쓰므로 견적서 응답과 검토 큐 응답(explanation이 null일 수 있음)이 같이 쓴다
+ */
+export function dfmMeasureText({
+  ruleCode,
+  measured,
+  threshold,
+}: Pick<DfmCheck, 'ruleCode' | 'measured' | 'threshold'>) {
   const parts = [
     measured === null ? null : `측정 ${formatDfmValue(ruleCode, measured)}`,
     threshold === null ? null : `기준 ${formatDfmValue(ruleCode, threshold)}`,

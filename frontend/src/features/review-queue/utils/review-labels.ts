@@ -7,15 +7,7 @@ function labelOf(map: Record<string, string>, code: string): string {
   return Object.hasOwn(map, code) ? map[code] : code;
 }
 
-const DFM_RULES: Record<string, string> = {
-  BUILD_VOLUME: '출력 가능 크기',
-  MESH_ERROR: '메시 오류',
-  MIN_WALL: '최소 벽 두께',
-  MIN_FEATURE: '최소 피처 크기',
-  OVERHANG: '오버행',
-  ENCLOSED_CAVITY: '닫힌 내부 공간',
-};
-export const dfmRuleLabel = (code: string) => labelOf(DFM_RULES, code);
+// DFM 규칙 이름·측정값 문구는 05 견적서와 같게 features/quotes/utils/quote-sheet.ts의 dfmRuleName·dfmMeasureText를 쓴다
 
 const AI_CALL_KINDS: Record<string, string> = {
   NL3D_INTERPRET: '자연어 3D 해석',
