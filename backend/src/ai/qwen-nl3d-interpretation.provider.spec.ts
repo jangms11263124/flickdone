@@ -1,4 +1,5 @@
 import { ModelQueue } from './model-queue';
+import { Logger } from '@nestjs/common';
 import {
   QwenNl3dInterpretationProvider,
   type Nl3dModelConfig,
@@ -25,6 +26,62 @@ const reply = () =>
   );
 describe('3D 해석 Qwen 공급자 (fetch 대체)', () => {
   afterEach(() => jest.restoreAllMocks());
+  it('80번째까지 전송하고 81번째부터는 추가 전송 없이 내부 상한 코드로 차단', async () => {
+    const warn = jest
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => undefined);
+    const fetch = jest
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(() => Promise.resolve(reply()));
+    const provider = new QwenNl3dInterpretationProvider({
+      ...config,
+      maxCalls: 80,
+    });
+    for (let i = 0; i < 80; i++)
+      await provider.complete(input, new AbortController().signal, []);
+    for (let i = 0; i < 2; i++)
+      await expect(
+        provider.complete(input, new AbortController().signal, []),
+      ).rejects.toMatchObject({ code: 'MODEL_CALL_LIMIT' });
+    expect(fetch).toHaveBeenCalledTimes(80);
+    expect(provider.attemptedModelCalls).toBe(80);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]?.[0])).toContain('80/80');
+    expect(String(warn.mock.calls[0]?.[0])).not.toContain(config.baseUrl);
+  });
+  it('실패한 전송도 상한을 사용하고 새 공급자에서만 누적 횟수가 초기화', async () => {
+    jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const fetch = jest
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(() =>
+        Promise.resolve(new Response('실패', { status: 503 })),
+      );
+    const settings = { ...config, maxCalls: 1 };
+    const provider = new QwenNl3dInterpretationProvider(settings);
+    await expect(
+      provider.complete(input, new AbortController().signal, []),
+    ).rejects.toMatchObject({ code: 'MODEL_UNAVAILABLE' });
+    expect(provider.attemptedModelCalls).toBe(1);
+    jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 3600001);
+    await expect(
+      provider.complete(input, new AbortController().signal, []),
+    ).rejects.toMatchObject({ code: 'MODEL_CALL_LIMIT' });
+    fetch.mockImplementation(() => Promise.resolve(reply()));
+    const restarted = new QwenNl3dInterpretationProvider(settings);
+    expect(restarted.attemptedModelCalls).toBe(0);
+    await restarted.complete(input, new AbortController().signal, []);
+    expect(restarted.attemptedModelCalls).toBe(1);
+    expect(provider.attemptedModelCalls).toBe(1);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+  it.each([0, -1, 1.5, Infinity, NaN])(
+    '사용 불가한 호출 상한은 초기화 단계에서 거절: %s',
+    (maxCalls) => {
+      expect(
+        () => new QwenNl3dInterpretationProvider({ ...config, maxCalls }),
+      ).toThrow('3D 해석 호출 상한');
+    },
+  );
   it('242 키 허용 목록·strict·thinking 비활성화·온도·리다이렉트 계약', async () => {
     const fetch = jest.spyOn(globalThis, 'fetch').mockResolvedValue(reply());
     await new QwenNl3dInterpretationProvider(config).complete(

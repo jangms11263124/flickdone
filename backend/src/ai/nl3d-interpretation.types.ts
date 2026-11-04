@@ -57,7 +57,10 @@ export abstract class Nl3dInterpretationProvider {
 export class Nl3dModelError extends Error {
   constructor(
     readonly code:
-      'MODEL_UNAVAILABLE' | 'MODEL_TIMEOUT' | 'MODEL_INVALID_OUTPUT',
+      | 'MODEL_UNAVAILABLE'
+      | 'MODEL_TIMEOUT'
+      | 'MODEL_INVALID_OUTPUT'
+      | 'MODEL_CALL_LIMIT',
   ) {
     super(code);
   }

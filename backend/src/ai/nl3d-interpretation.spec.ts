@@ -40,6 +40,18 @@ function provider(...values: unknown[]) {
   return { complete } satisfies Nl3dInterpretationProvider;
 }
 describe('자연어 3D 해석·안전 검사 (외부 호출 없음)', () => {
+  it('공급자 누적 상한은 형식 재질문 없이 실패 기록으로 끝남', async () => {
+    const fake = provider(new Nl3dModelError('MODEL_CALL_LIMIT'));
+    await expect(interpretNl3d(fake, input, signal())).rejects.toMatchObject({
+      attempts: [
+        expect.objectContaining({
+          error: 'MODEL_CALL_LIMIT',
+          schemaValid: false,
+        }),
+      ],
+    });
+    expect(fake.complete).toHaveBeenCalledTimes(1);
+  });
   it.each(SAFETY_CASES)(
     '명확한 금지 요청은 호출 전 거절: %s',
     async (text, category) => {
