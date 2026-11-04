@@ -1,0 +1,147 @@
+import { describe, expect, it } from 'vitest';
+import {
+  overhangPercent,
+  resultChecks,
+  resultMeasurements,
+  verdictLine,
+} from './result-checks';
+import { jobResult } from './test-model-job';
+
+describe('resultChecks', () => {
+  it('판정 → 자동으로 고친 것 → 조심할 점 → 확인하지 못한 항목 순서 (와이어프레임 GenResult)', () => {
+    expect(resultChecks(jobResult())).toEqual([
+      { key: 'verdict', tone: 'ok', text: '출력할 수 있는 모양이에요' },
+      {
+        key: 'fixed-THICKENED',
+        tone: 'ok',
+        text: '0.6mm보다 얇은 부분을 출력할 수 있게 두껍게 만들었어요.',
+      },
+      {
+        key: 'rule-OVERHANG',
+        tone: 'warn',
+        text: '받침이 필요한 면이 36%예요 · 후처리 비용이 조금 올라가요',
+      },
+      {
+        key: 'unmeasured',
+        tone: 'info',
+        text: '일부 항목은 견적 단계에서 다시 확인해요',
+        detail: '확인하지 못함 · 미세 피처',
+      },
+    ]);
+  });
+
+  it('PASS이고 경고가 없으면 판정 한 줄만, 확인 카드에서 알린 치수 안내는 되풀이하지 않는다', () => {
+    const result = jobResult({
+      dfmPreview: {
+        verdict: 'PASS',
+        unmeasured: [],
+        checks: [{ ruleCode: 'OVERHANG', verdict: 'PASS', measured: 0.1 }],
+      },
+      warnings: [
+        {
+          code: 'DIMENSIONS_APPROXIMATE',
+          message: '세부 치수는 정확하지 않아요.',
+        },
+      ],
+    });
+    expect(resultChecks(result).map((c) => c.text)).toEqual([
+      '출력할 수 있는 모양이에요',
+    ]);
+  });
+
+  it('떨어진 부분은 조심할 점, 모르는 경고는 안내로 서버 문구 그대로', () => {
+    const result = jobResult({
+      dfmPreview: { verdict: 'PASS', unmeasured: [], checks: [] },
+      warnings: [
+        { code: 'MULTIPLE_PARTS', message: '떨어진 부분이 따로 출력돼요.' },
+        { code: 'REMESHED', message: '세부가 조금 줄었을 수 있어요.' },
+      ],
+    });
+    expect(resultChecks(result).slice(1)).toEqual([
+      {
+        key: 'note-MULTIPLE_PARTS',
+        tone: 'warn',
+        text: '떨어진 부분이 따로 출력돼요.',
+      },
+      {
+        key: 'note-REMESHED',
+        tone: 'info',
+        text: '세부가 조금 줄었을 수 있어요.',
+      },
+    ]);
+  });
+
+  it('WARN 규칙마다 고객 문구, 측정값이 없으면 숫자 없이', () => {
+    const result = jobResult({
+      dfmPreview: {
+        verdict: 'WARN',
+        unmeasured: [],
+        checks: [
+          { ruleCode: 'MIN_WALL', verdict: 'WARN', measured: 0.45 },
+          { ruleCode: 'MIN_FEATURE', verdict: 'WARN' },
+          { ruleCode: 'OVERHANG', verdict: 'WARN', measured: 'big' },
+          { ruleCode: 'ENCLOSED_CAVITY', verdict: 'WARN' },
+        ],
+      },
+      warnings: [],
+    });
+    expect(
+      resultChecks(result)
+        .slice(1)
+        .map((c) => c.text),
+    ).toEqual([
+      '얇은 부분이 있어요 · 가장 얇은 곳 0.45mm',
+      '아주 가는 부분이 있어요',
+      '받침이 필요한 면이 많아요 · 후처리 비용이 조금 올라가요',
+      '밀폐 공동 · 견적 단계에서 다시 확인해요',
+    ]);
+  });
+
+  it('규칙별 UNMEASURED만 와도 확인하지 못한 항목으로 모은다', () => {
+    const result = jobResult({
+      dfmPreview: {
+        verdict: 'PASS',
+        unmeasured: [],
+        checks: [
+          { ruleCode: 'MIN_WALL', verdict: 'UNMEASURED' },
+          { ruleCode: 'MIN_FEATURE', verdict: 'UNMEASURED' },
+        ],
+      },
+      warnings: [],
+    });
+    expect(resultChecks(result).at(-1)?.detail).toBe(
+      '확인하지 못함 · 최소 벽 두께 · 미세 피처',
+    );
+  });
+
+  it('전체 판정 FAIL이 와도 출력할 수 있다고 말하지 않는다', () => {
+    const result = jobResult({
+      dfmPreview: { verdict: 'FAIL', unmeasured: [], checks: [] },
+      warnings: [],
+    });
+    expect(resultChecks(result)[0]).toMatchObject({ tone: 'warn' });
+    expect(verdictLine(result)).toBe('견적 단계에서 다시 확인해요');
+    expect(verdictLine(jobResult())).toBe('출력할 수 있는 모양이에요');
+  });
+});
+
+describe('resultMeasurements', () => {
+  it('크기 · 부피 · 받침 필요 면 (표면적은 결과에 없어 뺀다)', () => {
+    expect(resultMeasurements(jobResult())).toEqual([
+      { term: '크기 (mm)', value: '26.1 × 22.4 × 40.0' },
+      { term: '부피', value: '9.1 cm³' },
+      { term: '받침 필요 면', value: '36%' },
+    ]);
+  });
+
+  it('받침 비율을 재지 못했으면 그 칸을 뺀다', () => {
+    const result = jobResult({
+      dfmPreview: { verdict: 'PASS', unmeasured: ['OVERHANG'], checks: [] },
+    });
+    expect(overhangPercent(result)).toBeNull();
+    expect(resultMeasurements(result).map((m) => m.term)).toEqual([
+      '크기 (mm)',
+      '부피',
+    ]);
+  });
+});

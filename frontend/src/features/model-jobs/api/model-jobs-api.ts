@@ -3,6 +3,9 @@ import type { ApiRequestBody, ApiResponse } from '@/shared/types/api';
 import type {
   ModelInterpretRequest,
   ModelInterpretation,
+  ModelJobAccepted,
+  ModelJobCreateBody,
+  ModelJobPreviewUrls,
   ModelJobProposedFields,
 } from './contract';
 
@@ -28,7 +31,10 @@ export function isFinished(job: Pick<ModelJob, 'status'>): boolean {
 }
 
 /** 확인한 계획으로 작업을 접수한다(202). 다시 보낼 때는 같은 키를 넘겨야 같은 작업을 돌려받는다 */
-export function createModelJob(body: ModelJobCreate, idempotencyKey: string) {
+export function createModelJob(
+  body: ModelJobCreateBody,
+  idempotencyKey: string,
+) {
   return apiRequest<ModelJob>('/model-jobs', {
     method: 'POST',
     body,
@@ -96,6 +102,25 @@ function parseEvent(data: string): ModelJobEvent | null {
     // 모르는 형식은 건너뛴다
   }
   return null;
+}
+
+/**
+ * 다 만든 결과(result.stl)를 내 MODEL 파일로 등록한다 (계약 8장 제안, S15P31D110-175). 받은 fileId를 견적 품목으로 넣는다.
+ * 아직 BE에 없어 개발 스위치를 켰을 때만 부른다
+ */
+export function acceptModelJob(jobId: string) {
+  return apiRequest<ModelJobAccepted>(
+    `/model-jobs/${encodeURIComponent(jobId)}/accept`,
+    { method: 'POST' },
+  );
+}
+
+/** 미리보기 파일 서명 URL (계약 8장 제안, S15P31D110-175). 아직 BE에 없어 개발 스위치를 켰을 때만 부른다 */
+export function fetchModelJobPreviewUrls(jobId: string, signal?: AbortSignal) {
+  return apiRequest<ModelJobPreviewUrls>(
+    `/model-jobs/${encodeURIComponent(jobId)}/preview-url`,
+    { signal },
+  );
 }
 
 /**

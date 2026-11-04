@@ -1,4 +1,4 @@
-import type { ModelJobPlan } from './model-jobs-api';
+import type { ModelJobCreate, ModelJobPlan } from './model-jobs-api';
 
 /**
  * 생성 API 타입(api-schema.ts)에 아직 없는 값. docs/ai/213-nl3d-contract.md 기준으로 따로 두고,
@@ -56,14 +56,38 @@ export type ModelInterpretRequest = {
   text: string;
   /** 올린 파일을 고칠 때 그 파일, 새로 만들면 null */
   sourceFileId: string | null;
+  /**
+   * BE 요청(제안): 다 만든 내 작업의 결과를 고칠 때 그 작업 (말로 고치기, S15P31D110-234).
+   * 결과는 accept 전에는 파일이 아니라 sourceFileId로 넘길 수 없다. 원본 크기는 그 작업의 result.mesh.bboxMm을 쓴다
+   */
+  sourceJobId?: string | null;
+};
+
+/** 작업 접수 본문. 말로 고치기는 원본으로 다 만든 작업(sourceJobId, BE 요청 제안)을 넘긴다 */
+export type ModelJobCreateBody = ModelJobCreate & { sourceJobId?: string };
+
+/** 결과 등록 (계약 8장 제안 `POST /model-jobs/{jobId}/accept`, S15P31D110-175). 두 번 불러도 같은 fileId */
+export type ModelJobAccepted = { fileId: string };
+
+/**
+ * 미리보기 서명 URL (계약 8장 제안 `GET /model-jobs/{jobId}/preview-url`, S15P31D110-175). 형식은 FE 제안이다.
+ * 몇 분 동안만 열려 expiresAt 전에 다시 받는다. 정밀 편집은 GPU 단계가 없어 색 있는 모양 · 그림이 null이다
+ */
+export type ModelJobPreviewUrls = {
+  /** 출력될 모습(회색) preview.glb. 두께 보강 · 고리가 들어간 모양 */
+  previewGlbUrl: string;
+  /** AI가 이해한 모습(색) baked.glb. 텍스처 색은 출력물 색이 아니라 화면은 쓰지 않는다(색은 재질에서 고름, 2026-11-04 민석) */
+  bakedGlbUrl: string | null;
+  /** AI가 먼저 그린 그림 concept.png */
+  conceptImageUrl: string | null;
+  expiresAt: string;
 };
 
 /**
- * BE 요청(제안): 작업 조회 응답에 더해 주었으면 하는 값. model_jobs에 없다.
- * - queueAhead: WAITING_GPU일 때 내 앞의 GPU 대기 건수. 화면은 건당 2~3분으로 예상 시간을 계산한다(계약 9장)
- * - startedAt: GPU(정밀 편집이면 CPU)가 처음 점유한 시각. 없으면 접수 시각(createdAt)부터 잰다
+ * BE 요청(제안): 작업 조회 응답에 더해 주었으면 하는 값. 대기 앞 건수(queueAhead) · 시작 시각(startedAt)은
+ * S15P31D110-244로 생성 타입에 들어왔다
  */
 export type ModelJobProposedFields = {
-  queueAhead?: number | null;
-  startedAt?: string | null;
+  /** 말로 고치기의 원본 작업 (접수 본문 sourceJobId를 그대로 돌려준다) */
+  sourceJobId?: string | null;
 };
