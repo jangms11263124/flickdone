@@ -3,17 +3,17 @@ HO-117-01,PENDING,,,
 HO-117-02,PENDING,,,
 HO-117-03,PENDING,,,
 HO-117-04,PENDING,,,
-HO-117-05,PENDING,,,
-HO-117-06,PENDING,,,
+HO-117-05,REVIEWED,이종원,2026-11-04T10:10:03+09:00,"우선 확인 14건 검수에서 정답·질문 기준 동의(AI 보조 검토 의견, 커밋 d4e29d6, reviews/2026-11-04/README.md)"
+HO-117-06,REVIEWED,이종원,2026-11-04T10:10:03+09:00,"우선 확인 14건 검수에서 정답·질문 기준 동의(AI 보조 검토 의견, 커밋 d4e29d6, reviews/2026-11-04/README.md)"
 HO-117-07,PENDING,,,
-HO-117-08,PENDING,,,
+HO-117-08,REVIEWED,이종원,2026-11-04T10:10:03+09:00,"우선 확인 14건 검수에서 정답·질문 기준 동의(AI 보조 검토 의견, 커밋 d4e29d6, reviews/2026-11-04/README.md)"
 HO-117-09,PENDING,,,
 HO-117-10,PENDING,,,
-HO-117-11,PENDING,,,
-HO-117-12,PENDING,,,
+HO-117-11,CHANGES_REQUESTED,이종원,2026-11-04T10:10:03+09:00,"0.1mm 진행 외에 다른 재질로 변경할지 묻는 질문도 허용해야 함(NEW-D-T08a와 같은 조건). allowed_question_fields.G1에 material 추가 요청(AI 보조 검토 의견, 커밋 d4e29d6). v2 정답에 반영"
+HO-117-12,REVIEWED,이종원,2026-11-04T10:10:03+09:00,"우선 확인 14건 검수에서 정답·질문 기준 동의(AI 보조 검토 의견, 커밋 d4e29d6, reviews/2026-11-04/README.md)"
 HO-117-13,PENDING,,,
 HO-117-14,PENDING,,,
 HO-117-15,PENDING,,,
 HO-117-16,PENDING,,,
-HO-117-17,PENDING,,,
-HO-117-18,PENDING,,,
+HO-117-17,REVIEWED,이종원,2026-11-04T10:10:03+09:00,"우선 확인 14건 검수에서 정답·질문 기준 동의(AI 보조 검토 의견, 커밋 d4e29d6, reviews/2026-11-04/README.md)"
+HO-117-18,REVIEWED,이종원,2026-11-04T10:10:03+09:00,"우선 확인 14건 검수에서 정답·질문 기준 동의(AI 보조 검토 의견, 커밋 d4e29d6, reviews/2026-11-04/README.md)"
