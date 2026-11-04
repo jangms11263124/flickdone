@@ -1,12 +1,15 @@
 // @vitest-environment jsdom
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  within,
-} from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  QUOTE_STATUSES,
+  quoteStatusDisplay,
+} from '@/components/status/status-display';
+import {
+  chooseOption,
+  fillSelectDom,
+  optionNames,
+} from '@/components/ui/test-select';
 import type { QuoteListItem } from '@/features/quotes/utils/quote-list';
 import { setAccessToken } from '@/lib/api';
 import { fakeBackend, json, type BackendCall } from '@/lib/api/test-backend';
@@ -50,6 +53,7 @@ function backend(items: QuoteListItem[], total = items.length) {
 const listCalls = (calls: BackendCall[]) =>
   calls.filter((call) => /\/quotes\?.*size=20/.test(call.path));
 
+fillSelectDom();
 beforeEach(() => {
   setAccessToken('token');
   navigation.search = '';
@@ -169,8 +173,19 @@ describe('QuoteHistory', () => {
 
     // 상태 하나만 고르니 조회 버튼 없이 고르면 바로 반영한다
     expect(screen.queryByRole('button', { name: '조회' })).toBeNull();
-    fireEvent.change(screen.getByLabelText('상태'), { target: { value: '' } });
-    expect(navigation.router.push).toHaveBeenCalledWith('/quotes');
+    const select = screen.getByRole('combobox', { name: '상태' });
+    expect(select.textContent).toBe('견적 도착');
+    expect(optionNames(select)).toEqual([
+      '전체',
+      ...QUOTE_STATUSES.map((status) => quoteStatusDisplay(status).label),
+    ]);
+    chooseOption(select, '반려');
+    expect(navigation.router.push).toHaveBeenLastCalledWith(
+      '/quotes?status=REJECTED',
+    );
+    // 전체는 조건 없음이다
+    chooseOption(select, '전체');
+    expect(navigation.router.push).toHaveBeenLastCalledWith('/quotes');
   });
 
   it('견적이 하나도 없으면 견적 받기를 안내한다', async () => {

@@ -69,10 +69,15 @@
   - 폼을 실수로 제출하지 않도록 `type` 기본값이 `button`이다. 제출 버튼은 `type="submit"`.
   - 요청 중에는 `loading`(+ `loadingText`)을 준다. 누를 수 없게 되어 두 번 제출되지 않고, `aria-busy`와 처리 중 문구가 붙는다.
   - 링크를 버튼 모양으로: `<Link href="/quote/new" className={buttonVariants({ variant: 'primary' })}>`.
-- **Field**: `label`·`description`·`error`를 주면 안의 입력(`Input`·`Textarea`·`NativeSelect`)에 `id`·`aria-describedby`·`aria-invalid`가 자동으로 붙는다. Field 하나에 입력 하나를 넣고, `id`가 필요하면 입력에 준다(없으면 자동).
+- **Field**: `label`·`description`·`error`를 주면 안의 입력(`Input`·`Textarea`·`Select`·`NativeSelect`)에 `id`·`aria-describedby`·`aria-invalid`가 자동으로 붙는다(`Select`는 열기 칸 `SelectTrigger`에). Field 하나에 입력 하나를 넣고, `id`가 필요하면 입력에 준다(없으면 자동).
   - 오류가 나도 사용자가 입력한 값은 지우지 않는다. `disabled`·`readOnly`는 입력에 그대로 준다.
   - 오류 문구는 입력에 연결돼 읽히고 바로 소리 내 알리지는 않는다(`role="alert"` 없음). 제출할 때 첫 오류 입력으로 포커스를 옮긴다.
-  - 선택 상자는 휴대폰 기본 선택 화면이 열리는 `NativeSelect`·`NativeSelectOption`을 쓴다.
+  - 고객 화면의 선택 상자는 `Select`(`src/components/ui/select.tsx`)를 쓴다. 브라우저 기본 목록 대신 칸과 같은 너비의 카드 색 목록이 칸 바로 아래에 열린다. 휴대폰에서도 같은 목록이 열리고, 선택지가 10개 이하라 충분하다(`docs/screens.md` 5장 26번).
+    - `<Select value onValueChange><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value>…</SelectItem></SelectContent></Select>`.
+    - `SelectItem`의 `value`는 빈 문자열을 쓸 수 없다. '전체'처럼 조건 없음은 따로 정한 값으로 넣고, 주소 · 조회에서 조건 없음으로 바꾼다.
+    - 고른 값은 `onValueChange`로 받는다. 폼에 남는 숨은 값은 늦게 바뀌니 `FormData`로 읽지 않는다.
+    - 테스트(jsdom)에서는 `src/components/ui/test-select.ts`의 `fillSelectDom()`을 파일 맨 위에서 부르고 `chooseOption(열기 칸, '항목')`으로 고른다.
+  - 운영 화면(09 · 10)은 아직 휴대폰 기본 선택 화면이 열리는 `NativeSelect`·`NativeSelectOption`을 쓴다. 운영 화면 디자인을 맞출 때 `Select`로 함께 바꾼다.
 - **Badge**: `tone`은 `neutral`(기본)·`success`·`info`·`warning`·`danger`·`lavender`·`plain`·`muted`. 상태는 색만으로 구분하지 않고 항상 문구로 쓴다(예: `PASS · 제작 가능`).
   - `success`·`warning`·`danger`에는 아이콘이 기본으로 붙는다. `icon`으로 바꾸거나 `icon={null}`로 뺀다.
   - `lavender`는 `AI 제안` 배지에만 쓴다.
