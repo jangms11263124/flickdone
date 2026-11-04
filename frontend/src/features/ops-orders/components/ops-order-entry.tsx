@@ -69,13 +69,13 @@ export function OpsOrderEntry() {
           주문 목록으로
         </Link>
         <h2 className="font-mono text-section font-bold">{orderNo}</h2>
-        {!state && <p role="status">주문을 불러오는 중입니다.</p>}
+        {!state && <p role="status">주문을 불러오는 중이에요.</p>}
         {state?.status === 'missing' && (
-          <p role="alert">주문을 찾을 수 없습니다.</p>
+          <p role="alert">주문을 찾을 수 없어요.</p>
         )}
         {state?.status === 'error' && (
           <div role="alert" className="grid justify-items-start gap-4">
-            <p>주문을 불러오지 못했습니다.</p>
+            <p>주문을 불러오지 못했어요.</p>
             <Button
               onClick={() => {
                 setResult(undefined);

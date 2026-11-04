@@ -6,7 +6,6 @@ import {
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { Sentences } from '@/components/ui/sentences';
 import {
   NativeSelect,
   NativeSelectOption,
@@ -113,10 +112,7 @@ export function OpsOrderFilterForm({
             onChange={(event) => onChange({ q: event.target.value })}
           />
         </Field>
-        <Field
-          label="고객 이메일"
-          description="이메일의 시작 부분으로 검색합니다."
-        >
+        <Field label="고객 이메일">
           <Input
             type="search"
             value={filters.email}
@@ -149,10 +145,7 @@ export function OpsOrderFilterForm({
           {error}
         </p>
       )}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-caption text-muted-foreground">
-          <Sentences text="조건은 함께 적용됩니다. 전체 이력은 전체 상태·전체 납기를 선택해주세요." />
-        </p>
+      <div className="flex justify-end">
         <Button type="submit" disabled={Boolean(error)}>
           조회
         </Button>

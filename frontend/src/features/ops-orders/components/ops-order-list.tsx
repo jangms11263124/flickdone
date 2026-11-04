@@ -11,7 +11,6 @@ import {
 import { Money } from '@/components/ui/amount';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Pagination } from '@/components/ui/pagination';
-import { Sentences } from '@/components/ui/sentences';
 import type { OrderListPage } from '@/features/orders/api/order-list-api';
 import { formatKstDateTime } from '@/lib/format';
 import { useOpsOrderList } from '../hooks/use-ops-order-list';
@@ -31,16 +30,35 @@ export function OpsOrderList() {
   const url = params.toString();
   const router = useRouter();
   const [seenUrl, setSeenUrl] = useState(url);
+  // 내가 router로 보냈지만 아직 화면에 반영되지 않은 주소. 도착한 주소가 여기 있으면 입력 중인 값을 덮어쓰지 않는다
+  const [sentUrls, setSentUrls] = useState<string[]>([]);
+  // 뒤로 가기·바로가기처럼 밖에서 주소가 바뀐 횟수. 이때만 기다리던 주소 반영을 취소한다
+  const [outsideCount, setOutsideCount] = useState(0);
   const [filters, setFilters] = useState(() => parseOpsOrderFilters(params));
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   if (seenUrl !== url) {
+    const mine = sentUrls.indexOf(url);
     setSeenUrl(url);
-    setFilters(parseOpsOrderFilters(params));
+    if (mine >= 0) setSentUrls(sentUrls.slice(mine + 1));
+    else {
+      setSentUrls([]);
+      setOutsideCount(outsideCount + 1);
+      setFilters(parseOpsOrderFilters(params));
+    }
   }
   const { state, reload, invalidate } = useOpsOrderList(filters);
   const error = opsFilterError(filters);
 
-  useEffect(() => () => clearTimeout(timer.current), [url]);
+  useEffect(() => () => clearTimeout(timer.current), [outsideCount]);
+
+  const go = (method: 'push' | 'replace', href: string) => {
+    const sent = new URL(
+      href,
+      'https://orders.invalid',
+    ).searchParams.toString();
+    setSentUrls((urls) => (urls.includes(sent) ? urls : [...urls, sent]));
+    router[method](href, { scroll: false });
+  };
 
   const change = (values: Partial<OpsOrderFilters>, immediate = false) => {
     clearTimeout(timer.current);
@@ -58,8 +76,7 @@ export function OpsOrderList() {
       invalidate();
     setFilters(next);
     if (opsFilterError(next)) return;
-    const navigate = () =>
-      router.replace(opsOrdersHref(next), { scroll: false });
+    const navigate = () => go('replace', opsOrdersHref(next));
     if (immediate) navigate();
     else timer.current = setTimeout(navigate, 300);
   };
@@ -102,25 +119,23 @@ export function OpsOrderList() {
           onSubmit={() => {
             clearTimeout(timer.current);
             if (error) return;
-            router.push(opsOrdersHref(filters), { scroll: false });
+            go('push', opsOrdersHref(filters));
             reload();
           }}
         />
         <p role="status" className="sr-only">
           {!error && state.status === 'loading'
-            ? '주문 목록을 불러오는 중입니다.'
+            ? '주문 목록을 불러오는 중이에요.'
             : ''}
         </p>
         {!error && state.status === 'loading' && (
           <p className="py-10 text-center text-muted-foreground">
-            주문 목록을 불러오는 중입니다.
+            주문 목록을 불러오는 중이에요.
           </p>
         )}
         {!error && state.status === 'error' && (
           <div role="alert" className="grid justify-items-center gap-4 py-10">
-            <p>
-              <Sentences text="주문 목록을 불러오지 못했습니다. 다시 시도해주세요." />
-            </p>
+            <p>주문 목록을 불러오지 못했어요.</p>
             <Button onClick={reload}>다시 시도</Button>
           </div>
         )}
@@ -144,8 +159,8 @@ function OpsOrderResults({
       <div className="grid justify-items-center gap-4 py-10">
         <p>
           {filters.page > 1 && data.total > 0
-            ? '이 페이지에는 주문이 없습니다.'
-            : '조회 조건에 맞는 주문이 없습니다.'}
+            ? '이 페이지에는 주문이 없어요.'
+            : '조건에 맞는 주문이 없어요.'}
         </p>
         <Link href={opsOrdersHref(filters, 1)} className={buttonVariants()}>
           첫 페이지

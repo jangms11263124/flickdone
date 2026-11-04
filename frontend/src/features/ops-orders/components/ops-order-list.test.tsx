@@ -288,16 +288,96 @@ describe('운영자 주문 목록', () => {
     render(<OpsOrderList />);
     await advance();
     expect(screen.getByRole('alert').textContent).toContain(
-      '불러오지 못했습니다',
+      '불러오지 못했어요',
     );
     fail = false;
     fireEvent.click(screen.getByRole('button', { name: '다시 시도' }));
     await advance();
     expect(calls[0].path).toBe(calls[1].path);
-    expect(screen.getByText('이 페이지에는 주문이 없습니다.')).toBeTruthy();
+    expect(screen.getByText('이 페이지에는 주문이 없어요.')).toBeTruthy();
     expect(
       screen.getByRole('link', { name: '첫 페이지' }).getAttribute('href'),
     ).toBe('/ops/orders?status=ALL&due=ALL&email=ap');
     expect(screen.queryByRole('table')).toBeNull();
+  });
+
+  describe('주소 반영', () => {
+    const field = (label: string) =>
+      screen.getByLabelText(label) as HTMLInputElement;
+
+    it('내가 보낸 주소가 늦게 도착해도 그 사이에 입력한 값을 덮어쓰지 않는다', async () => {
+      fakeBackend({ 'GET /api/v1/orders': () => json(200, page()) });
+      const view = render(<OpsOrderList />);
+      await advance();
+      fireEvent.change(field('주문·품목 번호'), { target: { value: '00' } });
+      await advance();
+      expect(navigation.router.replace).toHaveBeenLastCalledWith(
+        '/ops/orders?q=00',
+        { scroll: false },
+      );
+      // 주소가 바뀌기 전에 다음 글자를 입력하고, 그 뒤에 이전 주소가 도착한다
+      fireEvent.change(field('주문·품목 번호'), { target: { value: '001' } });
+      navigation.search = 'q=00';
+      view.rerender(<OpsOrderList />);
+      expect(field('주문·품목 번호').value).toBe('001');
+      // 도착한 주소 때문에 기다리던 반영이 취소되지 않고, 계속 입력해도 값이 남는다
+      await advance();
+      expect(navigation.router.replace).toHaveBeenLastCalledWith(
+        '/ops/orders?q=001',
+        { scroll: false },
+      );
+      fireEvent.change(field('주문·품목 번호'), { target: { value: '0012' } });
+      navigation.search = 'q=001';
+      view.rerender(<OpsOrderList />);
+      expect(field('주문·품목 번호').value).toBe('0012');
+      await advance();
+      navigation.search = 'q=0012';
+      view.rerender(<OpsOrderList />);
+      expect(field('주문·품목 번호').value).toBe('0012');
+    });
+
+    it('정리된 이메일 주소가 돌아와도 입력 칸의 글자를 바꾸지 않는다', async () => {
+      fakeBackend({ 'GET /api/v1/orders': () => json(200, page()) });
+      const view = render(<OpsOrderList />);
+      await advance();
+      fireEvent.change(field('고객 이메일'), { target: { value: 'Ap ' } });
+      await advance();
+      expect(navigation.router.replace).toHaveBeenLastCalledWith(
+        '/ops/orders?email=ap',
+        { scroll: false },
+      );
+      navigation.search = 'email=ap';
+      view.rerender(<OpsOrderList />);
+      expect(field('고객 이메일').value).toBe('Ap ');
+    });
+
+    it('뒤로 가기·바로가기처럼 밖에서 바뀐 주소는 이전에 보낸 주소와 같아도 다시 읽는다', async () => {
+      fakeBackend({ 'GET /api/v1/orders': () => json(200, page()) });
+      const view = render(<OpsOrderList />);
+      await advance();
+      fireEvent.change(field('주문·품목 번호'), { target: { value: '00' } });
+      await advance();
+      navigation.search = 'q=00';
+      view.rerender(<OpsOrderList />);
+      navigation.search = '';
+      view.rerender(<OpsOrderList />);
+      expect(field('주문·품목 번호').value).toBe('');
+      navigation.search = 'q=00';
+      view.rerender(<OpsOrderList />);
+      expect(field('주문·품목 번호').value).toBe('00');
+    });
+
+    it('입력 뒤 300ms 안에 밖에서 주소가 바뀌면 기다리던 주소 반영을 취소한다', async () => {
+      fakeBackend({ 'GET /api/v1/orders': () => json(200, page()) });
+      const view = render(<OpsOrderList />);
+      await advance();
+      fireEvent.change(field('주문·품목 번호'), { target: { value: '00' } });
+      await advance(100);
+      navigation.search = 'status=ALL&due=OVERDUE';
+      view.rerender(<OpsOrderList />);
+      await advance();
+      expect(navigation.router.replace).not.toHaveBeenCalled();
+      expect(field('주문·품목 번호').value).toBe('');
+    });
   });
 });
