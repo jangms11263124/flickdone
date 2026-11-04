@@ -367,6 +367,24 @@ describeIfDb('견적 검토 조정 API (e2e)', () => {
     expect((await quoteOf(f.quote.id)).status).toBe('QUOTED');
   });
 
+  it('금지어 사유가 있으면 조정 409이고 아무것도 바꾸지 않는다 (결정 A2)', async () => {
+    const f = await inReview({ quantity: 100 });
+    const task = await taskOf(f.taskId);
+    await context.db
+      .update(s.reviewTasks)
+      .set({ reasons: [...task.reasons, { code: 'PROHIBITED_KEYWORD' }] })
+      .where(eq(s.reviewTasks.id, task.id));
+    const res = await adjust(f.taskId, {
+      items: [{ itemNo: 99, ...manual }],
+      reason,
+    }).expect(409);
+    // 품목 번호 검사(400)보다 먼저 거부한다
+    expect(code(res)).toBe('PROHIBITED_KEYWORD_REJECT_ONLY');
+    expect(await revisionCount(f.quote.id)).toBe(1);
+    expect((await taskOf(f.taskId)).status).toBe('OPEN');
+    expect((await quoteOf(f.quote.id)).status).toBe('IN_REVIEW');
+  });
+
   it('요청 검증 실패는 400이고 아무것도 바꾸지 않는다', async () => {
     const f = await inReview({ count: 2, failed: [2] });
     const item2 = { itemNo: 2, ...manual };
