@@ -61,7 +61,7 @@ afterEach(() => {
 });
 
 describe('운영자 주문 목록', () => {
-  it('샘플 응답의 요약·KST 접수일·상태 코드와 상세 링크를 표시한다', async () => {
+  it('샘플 응답의 요약·KST 접수일·상태 코드와 주문번호 링크를 표시한다', async () => {
     const calls = fakeBackend({
       'GET /api/v1/orders': () => json(200, page()),
     });
@@ -81,9 +81,20 @@ describe('운영자 주문 목록', () => {
         .getByRole('link', { name: sample.orderNo })
         .getAttribute('href'),
     ).toBe('/ops/orders/ORD-261022-0003?returnTo=%2Fops%2Forders');
+    // 상세 열은 없다. 주문번호 링크 하나로 연다
     expect(
-      within(table).getByRole('link', { name: `${sample.orderNo} 상세` }),
+      within(table).queryByRole('columnheader', { name: '상세' }),
+    ).toBeNull();
+    expect(within(table).getAllByRole('link')).toHaveLength(1);
+    expect(
+      within(table).getByRole('columnheader', { name: '청구 금액' }),
     ).toBeTruthy();
+    expect(
+      within(table).getByRole('columnheader', { name: '접수일' }),
+    ).toBeTruthy();
+    expect(table.getAttribute('aria-describedby')).toBe(
+      screen.getByText('청구 금액은 VAT 포함, 접수일은 한국 시간이에요.').id,
+    );
     expect(calls[0].headers.get('Authorization')).toBe('Bearer test-token');
     expect(queryOf(calls[0].path).get('status')).toBeNull();
     expect(queryOf(calls[0].path).get('due')).toBe('UPCOMING');

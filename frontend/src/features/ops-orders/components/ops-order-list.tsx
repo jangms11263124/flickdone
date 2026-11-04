@@ -176,7 +176,10 @@ function OpsOrderResults({
   return (
     <>
       <div className="overflow-x-auto rounded-card border border-border bg-card">
-        <table className="w-full text-left text-label whitespace-nowrap">
+        <table
+          aria-describedby="ops-order-table-note"
+          className="w-full text-left text-label whitespace-nowrap"
+        >
           <caption className="sr-only">운영자 주문 목록</caption>
           <thead className="border-b border-border bg-secondary text-muted-foreground">
             <tr>
@@ -184,12 +187,11 @@ function OpsOrderResults({
                 '주문번호',
                 '주문 상태',
                 '결제 상태',
-                '청구 금액 (VAT 포함)',
+                '청구 금액',
                 '품목 수',
                 '희망 납기',
                 '재제작',
-                '접수일 (한국 시간)',
-                '상세',
+                '접수일',
               ].map((label) => (
                 <th key={label} scope="col" className="px-4 py-3 font-medium">
                   {label}
@@ -238,20 +240,17 @@ function OpsOrderResults({
                 <td className="px-4 py-4 tabular-nums">
                   {formatKstDateTime(order.createdAt)}
                 </td>
-                <td className="px-4 py-4">
-                  <Link
-                    href={opsOrderDetailHref(order.orderNo, filters)}
-                    aria-label={`${order.orderNo} 상세`}
-                    className="underline underline-offset-4 hover:text-primary"
-                  >
-                    상세
-                  </Link>
-                </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+      <p
+        id="ops-order-table-note"
+        className="text-caption text-muted-foreground"
+      >
+        청구 금액은 VAT 포함, 접수일은 한국 시간이에요.
+      </p>
       <Pagination
         page={filters.page}
         size={data.size}
