@@ -72,6 +72,28 @@ describe('MIN_WALL v2: min(P01, 인정 국소값)', () => {
     },
   );
 
+  it('미세 피처 NOT_RUN이 WARN이어도 국소 벽 NOT_RUN은 미완료로 남긴다 (S15P31D110-243)', () => {
+    const result = run(
+      {
+        ...wallStatus('NOT_RUN'),
+        minFeatureMm: featureStatus('NOT_RUN').minFeatureMm,
+      },
+      null,
+      { minFeatureMm: null },
+    );
+    expect(result).toMatchObject({
+      complete: false,
+      verdict: null,
+      reviewReasons: ['ANALYSIS_FAILED'],
+      measurementIssues: [
+        { field: 'wallLocalMinMm', code: 'MEASUREMENT_NOT_RUN' },
+      ],
+    });
+    expect(
+      result.checks.find((c) => c.ruleCode === 'MIN_FEATURE'),
+    ).toMatchObject({ verdict: 'WARN', measured: null });
+  });
+
   it('국소 미완료여도 P01에서 확인한 FAIL은 남긴다', () => {
     const result = run(wallStatus('NOT_RUN'), null, {
       wallThicknessP01Mm: 0.3,

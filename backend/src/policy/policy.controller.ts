@@ -31,7 +31,7 @@ import {
   policySnapshotSchema,
   settingKeySchema,
   settingPatchSchema,
-  settingSchemas,
+  settingWriteSchemas,
 } from './policy.schema';
 
 // 응답 형식 (문서용이자 e2e에서 실제 응답을 이 스키마로 확인)
@@ -271,7 +271,7 @@ export class AdminPolicyController {
     const key = parseBody(z.object({ key: settingKeySchema }), {
       key: rawKey,
     }).key;
-    const { value } = parseBody(z.object({ value: settingSchemas[key] }), {
+    const { value } = parseBody(z.object({ value: settingWriteSchemas[key] }), {
       value: body.value,
     });
     return this.policy.save(user, body.baseVersion, body.changeNote, {

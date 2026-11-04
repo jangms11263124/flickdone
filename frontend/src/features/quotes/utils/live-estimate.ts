@@ -91,8 +91,16 @@ export type TotalEstimateView =
       summary: QuoteEstimate['summary'];
       /** 금액을 정하지 못해 합계에서 빠진 품목 수 */
       undecided: number;
-      /** 금액 자세히: 파일별 금액(공급가). 정하지 못한 파일은 null */
-      lines: { itemNo: number; name: string; lineTotal: number | null }[];
+      /**
+       * 금액 자세히: 파일별 금액(공급가). 정하지 못한 파일은 null.
+       * change는 05-2 조건 바꾸기에서 지금 견적서보다 바뀐 금액(모르거나 그대로면 없음)
+       */
+      lines: {
+        itemNo: number;
+        name: string;
+        lineTotal: number | null;
+        change?: number | null;
+      }[];
       updating: boolean;
     }
   | { kind: 'text'; text: string }

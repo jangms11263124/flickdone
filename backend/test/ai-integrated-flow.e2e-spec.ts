@@ -377,7 +377,7 @@ workerDescribe(
       complete.mockReset();
     });
 
-    it('다중 품목: 해석 → 되물음·후속 답변 → 고객 확정·직접 수정 → 실제 분석 → DFM·검토까지 저장·재조회된다', async () => {
+    it('다중 품목: 해석 → 되물음·후속 답변 → 고객 확정·직접 수정 → 실제 분석 → DFM·자동 견적까지 저장·재조회된다', async () => {
       const customer = await registerAndLogin(context);
       const a = await uploaded(customer, box(40, 20, 30), 'bracket.stl');
       const b = await uploaded(customer, box(12, 12, 6), 'cap.stl');
@@ -490,24 +490,33 @@ workerDescribe(
         'SUCCEEDED',
         'SUCCEEDED',
       ]);
-      // 미세 피처는 NOT_RUN(240)이라 판정을 만들지 않는다. PASS로 채우지 않고 미측정으로 남긴다 (evaluate-dfm)
-      for (const item of estimate.items)
-        expect(item.dfm.checks.map((check) => check.ruleCode).sort()).toEqual([
+      // 미세 피처는 NOT_RUN(240)이다. PASS로 채우지 않고 측정값 없는 WARN으로 남긴다 (DFM-10, S15P31D110-243)
+      for (const item of estimate.items) {
+        expect(
+          item.dfm.checks
+            .map((check) => check.ruleCode)
+            .sort((x, y) => x.localeCompare(y)),
+        ).toEqual([
           'BUILD_VOLUME',
           'ENCLOSED_CAVITY',
           'MESH_ERROR',
+          'MIN_FEATURE',
           'MIN_WALL',
           'OVERHANG',
         ]);
+        expect(
+          item.dfm.checks.find((check) => check.ruleCode === 'MIN_FEATURE'),
+        ).toMatchObject({ verdict: 'WARN', measured: null });
+      }
       expect(mesh.minFeatureMm).toBeNull();
-      // 그래서 자동 가격을 내지 않고 두 품목 모두 검토로 보낸다
+      // 정의서상 0.3mm 미만도 WARN뿐이라 못 잰 것만으로는 검토로 보내지 않고 자동 가격을 낸다
       expect(estimate.items.map((item) => item.calcStatus)).toEqual([
-        'NOT_COMPUTED',
-        'NOT_COMPUTED',
+        'COMPUTED',
+        'COMPUTED',
       ]);
       expect(estimate).toMatchObject({
-        reviewRequired: true,
-        reviewItemNos: [1, 2],
+        reviewRequired: false,
+        reviewItemNos: [],
       });
 
       // 분석 후처리가 실제 메시 특징값으로 활성 버전 임베딩을 저장했다
@@ -520,12 +529,10 @@ workerDescribe(
       const finalized = quoteResult(
         (await quoteRequest(q, 'finalize', randomUUID()).expect(201)).body,
       );
-      expect(finalized).toMatchObject({ status: 'IN_REVIEW' });
-      const task = await openTask(q.quoteNo);
-      expect(task).toMatchObject({ status: 'OPEN', reviewItemNos: [1, 2] });
-      expect(task?.reasonCodes).toContain('ANALYSIS_FAILED');
+      expect(finalized).toMatchObject({ status: 'QUOTED' });
+      expect(await openTask(q.quoteNo)).toBeUndefined();
       const refreshed = await finalizedDetail(q);
-      expect(refreshed.status).toBe('IN_REVIEW');
+      expect(refreshed.status).toBe('QUOTED');
       expect(refreshed.items.map((item) => item.options.quantity)).toEqual([
         3, 5,
       ]);
@@ -628,9 +635,8 @@ workerDescribe(
       if (!pg17) return;
       await quoteRequest(q, 'finalize', randomUUID()).expect(201);
       const task = await openTask(q.quoteNo);
-      expect(task?.reasonCodes).toEqual(
-        expect.arrayContaining(['AI_UNRESOLVED', 'ANALYSIS_FAILED']),
-      );
+      // 분석은 성공했고 미세 피처 미측정은 WARN이라 검토 사유는 AI 미해결만 남는다 (S15P31D110-243)
+      expect(task?.reasonCodes).toEqual(['AI_UNRESOLVED']);
     });
 
     it('손상 메시는 실제 파싱 실패로 저장되고 재업로드 안내(422)로 견적이 막힌다', async () => {

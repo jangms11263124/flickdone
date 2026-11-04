@@ -83,11 +83,15 @@ function validateComparison(fact: FactFields, context: z.RefinementCtx): void {
     )
   )
     return;
-  const absencePass =
+  // Only MIN_FEATURE may end without a value: approved absence PASS or unmeasured NOT_RUN WARN (S15P31D110-243)
+  const featureWithoutValue =
     fact.ruleCode === 'MIN_FEATURE' &&
-    fact.verdict === 'PASS' &&
+    fact.verdict !== 'FAIL' &&
     fact.measured === null;
-  if (fact.threshold === null || (fact.measured === null && !absencePass))
+  if (
+    fact.threshold === null ||
+    (fact.measured === null && !featureWithoutValue)
+  )
     issue(context, '확정된 수치 판정의 값이 필요합니다');
   if (fact.measured === null || fact.threshold === null) return;
   const pass = numericPass(

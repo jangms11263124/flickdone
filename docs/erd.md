@@ -416,7 +416,7 @@ RAG 보정의 비교 대상.
 
 **계산 가능한 분석 결과**
 - = 그 파일의 `SUCCEEDED` 작업에 연결되어 단위·분석기·분석 키가 일치하며, BE DFM 소비 검증에서 `canCalculate=true`인 결과. `repair_status=FAILED`·필수 측정 누락·상태 모순은 제외한다 (DFM-06, S15P31D110-156)
-- 파일 분석 화면의 `computable`은 측정값을 보여 줄 수 있는지(현재 버전·수리 성공)만 본다. DFM `canCalculate`와 다르다. 국소 벽 두께·미세 피처 미측정 결과는 화면에서 `computable`이지만 견적은 검토로 간다
+- 파일 분석 화면의 `computable`은 측정값을 보여 줄 수 있는지(현재 버전·수리 성공)만 본다. DFM `canCalculate`와 다르다. 국소 벽 두께 미측정·미세 피처 측정 실패 결과는 화면에서 `computable`이지만 견적은 검토로 간다(미세 피처 `NOT_RUN`은 경고로 계산, 결정 DFM-10)
 - 분석기 버전은 BE의 현재 요청 버전(`ANALYZER_VERSION`)과 같아야 한다. 측정 상태 v2 전환처럼 버전이 바뀌면 옛 결과는 완전해도 쓰지 않고 재분석한다 (3.12). 옛 v1 결과가 국소 벽 두께 없이 P01만으로 얇은 벽을 통과시키지 않게 한다 (S15P31D110-208)
 - 수리에 실패한 메시(세 조건 중 하나라도 남음)는 부피가 정해지지 않아 계산하지 않는다 → `MESH_ERROR = FAIL`로 검토 큐 (`calc_status = NOT_COMPUTED`)
 
@@ -962,7 +962,7 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 리비전 품목을 만들 때 `mesh_analysis_id`와 `output_mesh_analysis_id`를 같은 트랜잭션에서 한 번에 정한다.
 
 - 계산 가능한 결과가 있으면 그 결과. 계산한 품목은 `output_mesh_analysis_id = mesh_analysis_id` → 가격을 계산한 형상과 출력하는 형상이 항상 같다 (옵션 미정 등으로 계산하지 않은 품목은 `mesh_analysis_id`만 null)
-- 없을 때만 그 파일의 현재 분석기 버전 가장 최근 `SUCCEEDED` 결과(수리 실패, 국소 벽 두께·미세 피처 미측정)를 쓴다 → 계산은 못 했어도 출력은 그 결과의 mm 출력용 파일(INCH 변환·수리본)로 나간다. 운영자가 검토에서 그 형상을 보고 단가를 정한다
+- 없을 때만 그 파일의 현재 분석기 버전 가장 최근 `SUCCEEDED` 결과(수리 실패, 국소 벽 두께 미측정·미세 피처 측정 실패)를 쓴다 → 계산은 못 했어도 출력은 그 결과의 mm 출력용 파일(INCH 변환·수리본)로 나간다. 운영자가 검토에서 그 형상을 보고 단가를 정한다
 - 그것도 없으면 null (원본 출력, `MM` 파일만)
 - 구매 시 주문 품목으로 복사한다
 
@@ -1042,7 +1042,7 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 | `RAG_BOUNDARY` | 품목 | 자르기·반올림 전 RAG 보정계수(시간·재료 중 하나라도)가 0.8 이하 또는 1.5 이상 ([계산 공식](./pricing-formula.md) 5번) |
 | `RAG_UNAVAILABLE` | 품목 | 대상 메시의 임베딩 생성 실패, 또는 같은 재질 이력이 있는데 활성 버전 이력 임베딩이 없어 보정 불가 |
 | `KEYWORD` | 견적서 | 주의 키워드(의료·식품·인증 등). 견적 받기 때 요청 글·사양서 해석 결과를 검사. 사양서가 붙었는데 해석 결과가 없으면 사양서 미확인으로 포함 |
-| `PROHIBITED_KEYWORD` | 견적서 | 금지 키워드(총기·무기 등) → 운영자가 반려 |
+| `PROHIBITED_KEYWORD` | 견적서 | 금지 키워드(총기·무기 등) → 운영자가 반려 (승인·조정은 `409 PROHIBITED_KEYWORD_REJECT_ONLY`) |
 | `ANALYSIS_FAILED` | 품목 | 계산 가능한 형상 분석 결과 없음 (작업 실패·기한 초과·수리 실패·국소 벽 두께·미세 피처 미측정) |
 | `MIN_WALL_UNCERTAIN` | 품목 | 벽 두께 제외 관측 때문에 `MIN_WALL` 판정이 좋아짐 (4.12 벽 두께). 가격은 계산한다 |
 | `MANUAL_PRICE_CHANGE` | 견적서 | 운영자 수동 단가 견적의 옵션 변경 |
@@ -2041,7 +2041,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
   - 검토 조건 임계값
     - `quote_total_krw_gte` 3,000,000. 견적서 합계 기준. 더미의 `order_amount_krw_gte`에서 가져옴
     - `item_quantity_gte` 100
-    - `ai_clarification_max_rounds` 2
+    - `ai_clarification_max_rounds` 2. 저장 요청·시드는 1~10만 받는다(AI 해석이 읽는 범위). 옛 스냅샷을 읽을 때는 검사하지 않는다
     - 더미의 `lead_time_business_days_lt`는 쓰지 않는다. 납기 검토는 희망 납기 < 예상 납기(품목 최대)로 판정
   - 레진 탱크 용량 `resin_tank_mm3` 5,000,000
   - 주의·금지 키워드 `keywords`·`prohibited_keywords`

@@ -390,9 +390,7 @@ describe('QuoteSheet (05 · 06 단계 표시 · 헤더 메뉴)', () => {
       ).getByText('확인할 경고 1개'),
     ).toBeTruthy();
     expect(screen.queryByRole('button', { name: /PDF/ })).toBeNull();
-    expect(
-      screen.getByRole('button', { name: '조건 바꾸기 · 준비 중' }),
-    ).toBeTruthy();
+    expect(screen.getByRole('button', { name: '조건 바꾸기' })).toBeTruthy();
   });
 
   it('REJECTED 견적은 흐름이 끝나 단계 표시 없이 반려 안내를 보여 준다', async () => {

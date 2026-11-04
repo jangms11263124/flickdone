@@ -11,6 +11,7 @@ import { uuidv7 } from '../common/uuid';
 import { parseBody } from '../common/validation';
 import { DRIZZLE, type Db } from '../db/drizzle.module';
 import * as s from '../db/schema';
+import { clarificationMaxRounds } from '../policy/policy.schema';
 import {
   IntakeAuthentication,
   type IntakeActor,
@@ -39,7 +40,7 @@ type File = typeof s.uploadedFiles.$inferSelect;
 const reviewSchema = z.object({
   keywords: z.array(z.string()),
   prohibited_keywords: z.array(z.string()),
-  ai_clarification_max_rounds: z.number().int().min(1).max(10).default(2),
+  ai_clarification_max_rounds: clarificationMaxRounds.default(2),
 });
 const logStateSchema = z.object({ questions: z.array(z.string()).default([]) });
 // 회차 기록의 result (질문은 가려서 저장됨). 실패·포기 회차는 result가 없을 수 있다
