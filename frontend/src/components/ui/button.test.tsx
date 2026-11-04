@@ -120,6 +120,39 @@ describe('Button', () => {
     expect(classes).not.toContain('min-h-12');
   });
 
+  it('꺼진 primary는 회색으로 채우고, 다른 버튼은 제 모양을 둔 채 흐리게 한다', () => {
+    expect(buttonVariants({ variant: 'primary' })).toContain(
+      'disabled:bg-disabled',
+    );
+    for (const variant of ['secondary', 'quiet', 'danger', 'soft'] as const) {
+      const className = buttonVariants({ variant });
+      expect(className).toContain('disabled:opacity-60');
+      expect(className).not.toContain('disabled:bg-disabled');
+    }
+  });
+
+  it('꺼진 soft는 옅은 파란 바탕을 둔 채 흐려지고, 마우스를 올려도 바탕이 바뀌지 않는다', () => {
+    const button = attrsOf(
+      renderToStaticMarkup(
+        <Button variant="soft" size="sm" disabled>
+          다시 시도
+        </Button>,
+      ),
+      'button',
+    );
+    const classes = button('class')?.split(' ') ?? [];
+
+    expect(button('disabled')).toBe('');
+    expect(classes).toEqual(
+      expect.arrayContaining([
+        'bg-accent',
+        'disabled:opacity-60',
+        'disabled:hover:bg-accent',
+      ]),
+    );
+    expect(classes).not.toContain('disabled:bg-disabled');
+  });
+
   it('링크를 버튼 모양으로 쓸 때는 buttonVariants 클래스를 붙인다', () => {
     const className = buttonVariants({ variant: 'primary' });
 

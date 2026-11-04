@@ -6,11 +6,16 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { MiddleTruncate } from '@/components/ui/middle-truncate';
 import { cn } from '@/lib/utils';
 import type { Finish, Material } from '../api/catalog-api';
 import type { DraftQuoteItem, ItemOptionsPatch } from '../api/quotes-api';
 import { tomorrow } from '../utils/due-date';
-import { HIGH_PRECISION_MM, patchForMaterial } from '../utils/item-options';
+import {
+  HIGH_PRECISION_MM,
+  materialLabel,
+  patchForMaterial,
+} from '../utils/item-options';
 
 /** 수량 범위 (docs/quote-api-guide.md "수량 1~10,000") */
 const MIN_QUANTITY = 1;
@@ -31,6 +36,8 @@ type ItemConditionsProps = {
   onDueDateChange: (date: string | null) => void;
   /** 파일이 둘 이상일 때만: 지금 조건을 모든 파일에 (docs/screens.md 5장 6번) */
   onApplyToAll?: () => void;
+  /** 모든 파일이 이미 이 조건이다. 적용 버튼을 끈다 */
+  appliedToAll?: boolean;
   disabled?: boolean;
 };
 
@@ -46,6 +53,7 @@ export function ItemConditions({
   onChange,
   onDueDateChange,
   onApplyToAll,
+  appliedToAll = false,
   disabled = false,
 }: Readonly<ItemConditionsProps>) {
   const { options } = item;
@@ -64,14 +72,16 @@ export function ItemConditions({
   return (
     <div className="grid gap-6">
       {onApplyToAll && (
-        <Button
-          variant="quiet"
-          onClick={onApplyToAll}
-          disabled={disabled}
-          className="justify-self-start"
-        >
-          모든 파일에 같은 조건
-        </Button>
+        // 파일이 여럿이면 어느 파일의 조건인지 이름을 두고, 그 조건을 옮기는 버튼을 같은 줄 오른쪽에 둔다
+        <div className="flex items-center gap-3">
+          <MiddleTruncate
+            text={item.file.name}
+            className="min-w-0 flex-1 font-mono text-label font-semibold"
+          />
+          <Button onClick={onApplyToAll} disabled={disabled || appliedToAll}>
+            모든 파일에 적용
+          </Button>
+        </div>
       )}
 
       <fieldset className="grid gap-3" disabled={disabled}>
@@ -83,26 +93,41 @@ export function ItemConditions({
             </Badge>
           )}
         </legend>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {materials.map((m) => (
-            <label
-              key={m.code}
-              className={cn(
-                choiceClassName,
-                'flex min-h-14 items-center rounded-card px-3 py-2.5 text-label font-semibold',
-              )}
-            >
-              <input
-                type="radio"
-                name={materialName}
-                value={m.code}
-                checked={m.code === options.materialCode}
-                onChange={() => onChange(patchForMaterial(m, options))}
-                className="sr-only"
-              />
-              {m.name}
-            </label>
-          ))}
+        {/* 칸 폭이 넉넉하면 4열(재질 7개가 4 + 3으로 고르게 찬다). 조건이 오른쪽 좁은 칸에 있는 lg는 3열.
+            오른쪽 칸(lg · xl)은 카드가 좁아 사이 · 안 여백을 줄여 "스탠다드 그레이"까지 이름이 한 줄에 들게 한다 */}
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-3 xl:grid-cols-4 xl:gap-1.5">
+          {materials.map((m) => {
+            const { main, sub } = materialLabel(m.name);
+            return (
+              <label
+                key={m.code}
+                className={cn(
+                  choiceClassName,
+                  'flex min-h-16 flex-col justify-center rounded-card px-3 py-2 text-label font-semibold lg:px-2.5 xl:px-2',
+                )}
+              >
+                <input
+                  type="radio"
+                  name={materialName}
+                  value={m.code}
+                  checked={m.code === options.materialCode}
+                  onChange={() => onChange(patchForMaterial(m, options))}
+                  // 두 줄로 나눠 보여도 화면 읽기 프로그램은 원래 이름 그대로 읽는다
+                  aria-label={m.name}
+                  className="sr-only"
+                />
+                <span aria-hidden="true">{main}</span>
+                {sub && (
+                  <span
+                    aria-hidden="true"
+                    className="text-caption font-normal text-muted-foreground"
+                  >
+                    {sub}
+                  </span>
+                )}
+              </label>
+            );
+          })}
         </div>
         {material?.layerHeightsMm.includes(HIGH_PRECISION_MM) && (
           <label
@@ -128,7 +153,8 @@ export function ItemConditions({
         )}
       </fieldset>
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      {/* 두 칸 제목이 같은 줄에 서게 위에 맞춘다 (늘이면 설명이 있는 수령일 높이에 수량 칸이 벌어진다) */}
+      <div className="grid items-start gap-4 sm:grid-cols-2">
         <QuantityField
           key={item.itemNo}
           value={options.quantity}
@@ -151,23 +177,8 @@ export function ItemConditions({
             </span>
           )}
         </legend>
+        {/* 늘 들어가는 후처리는 제목 옆 안내로만 알린다 (고를 수 없는 칩을 두면 같은 말을 두 번 한다) */}
         <div className="flex flex-wrap gap-2">
-          {required.length > 0 && (
-            <label
-              className={cn(
-                choiceClassName,
-                'inline-flex min-h-11 items-center gap-2 rounded-button px-3.5 text-label',
-              )}
-            >
-              <input
-                type="checkbox"
-                checked
-                disabled
-                className="size-4 accent-primary"
-              />
-              기본 후처리
-            </label>
-          )}
           {optional.map((finish) =>
             !material || material.finishes.includes(finish.code) ? (
               <label

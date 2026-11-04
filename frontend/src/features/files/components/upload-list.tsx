@@ -87,14 +87,14 @@ function UploadRow({
           </p>
         </div>
         {/* 파일 이름 줄 가운데에 맞추고, X 원의 중심을 아랫줄 다시 시도의 오른쪽 반원 중심에 맞춘다(32px 원 · 36px 버튼이라 2px).
-            꺼져도 원을 채우지 않고 흐리게만 한다 */}
+            꺼지면 quiet 버튼 규칙대로 원 없이 흐리게만 보인다 */}
         <Button
           variant="quiet"
           size="icon-sm"
           aria-label={`${item.name} 빼기`}
           onClick={() => onRemove(item.key)}
           disabled={disabled}
-          className="-mt-1.5 mr-0.5 focus-visible:bg-accent disabled:bg-transparent disabled:opacity-50"
+          className="-mt-1.5 mr-0.5 focus-visible:bg-accent"
         >
           <X aria-hidden="true" />
         </Button>

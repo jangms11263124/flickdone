@@ -27,7 +27,9 @@ import {
   FUTURE_DATE,
   catalog,
   draftQuote,
+  draftWith,
   interpretResult,
+  interpretation,
 } from '../utils/test-interpret';
 import { AiRequest } from './ai-request';
 
@@ -51,8 +53,9 @@ function Screen({
   initial,
   sendWait,
 }: Readonly<{ saves: Saves; initial: DraftQuote; sendWait?: string }>) {
-  const ai = useQuoteInterpret('Q-1');
   const [quote, setQuote] = useState(initial);
+  // 새로고침 뒤처럼 견적에 마지막 해석 회차(interpretation)가 붙어 있으면 그것으로 되살린다
+  const ai = useQuoteInterpret('Q-1', { quote });
   const edit = (patch: ItemOptionsPatch) => {
     ai.markEdited(editedKeys(quote.items[0], patch));
     setQuote((prev) => applyOptionsPatch(prev, 1, patch));
@@ -493,5 +496,124 @@ describe('AiRequest', () => {
       'disabled',
       false,
     );
+  });
+});
+
+describe('AiRequest 새로고침 뒤', () => {
+  // 개인정보를 가려 저장한 질문과 서버가 누락마다 만드는 질문 (받은 그대로 보인다)
+  const QUESTIONS = [
+    '[이름]님, 원하는 색을 알려 주세요.',
+    '2번 품목의 수량을 알려 주세요.',
+  ];
+
+  it('마지막 회차의 질문을 되살려 직접 답할 수 있고, 화면을 열 때 interpret를 부르지 않는다', async () => {
+    const { calls } = renderScreen(
+      () => json(200, interpretResult({ round: 2 })),
+      draftWith(interpretation({ round: 1, questions: QUESTIONS })),
+    );
+
+    expect(screen.getByText('답이 필요해요')).toBeTruthy();
+    for (const question of QUESTIONS) {
+      expect(screen.getByText(question)).toBeTruthy();
+    }
+    // 제안은 저장하지 않아 되살리지 않는다. "다른 제안이 없어요"로 오해하게 두지 않는다
+    expect(screen.queryByText('AI 제안')).toBeNull();
+    expect(screen.queryByText('지금 조건과 다른 제안이 없어요')).toBeNull();
+    // 보낸 요청 글은 남아 있지 않아 요청 글 칸을 펴 둔다
+    expect(requestBox()).toBeTruthy();
+    expect(
+      screen.queryByRole('button', { name: '요청 글 고치기 취소' }),
+    ).toBeNull();
+    expect(countCalls(calls, INTERPRET)).toBe(0);
+
+    fireEvent.change(screen.getByLabelText('직접 답하기'), {
+      target: { value: '검정 3개요' },
+    });
+    click('답 보내기');
+    await waitFor(() => expect(countCalls(calls, INTERPRET)).toBe(1));
+    expect(calls[0].body).toEqual({ text: '검정 3개요' });
+    await waitFor(() => expect(screen.queryByText('답이 필요해요')).toBeNull());
+  });
+
+  it('해석이 진행 중이면 읽는 중으로 보이고 보내지 않는다', () => {
+    const { calls } = renderScreen(
+      () => json(200, interpretResult()),
+      draftWith(
+        interpretation({ round: 2, inProgress: true, baseVersion: null }),
+      ),
+    );
+
+    expect(screen.getByRole('status').textContent).toContain(
+      'AI가 요청 글을 읽고 있어요.',
+    );
+    expect(
+      (screen.getByLabelText('어떤 아이디어인가요?') as HTMLTextAreaElement)
+        .disabled,
+    ).toBe(true);
+    expect(isDisabled('읽는 중')).toBe(true);
+    expect(countCalls(calls, INTERPRET)).toBe(0);
+  });
+
+  it('회차 한도에 닿았으면 질문 대신 직접 입력 안내를 보이고 요청 글 칸을 두지 않는다', () => {
+    const { calls } = renderScreen(() => json(200, interpretResult()), {
+      ...draftWith(
+        interpretation({
+          round: 2,
+          questions: QUESTIONS,
+          roundLimitReached: true,
+        }),
+      ),
+      needsReview: true,
+    });
+
+    expect(screen.getByText('AI 제안은 여기까지예요.')).toBeTruthy();
+    expect(
+      screen.getByText(
+        '남은 칸은 직접 골라주세요. 견적을 받으면 운영자가 한 번 더 확인해요.',
+        { exact: false },
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(QUESTIONS[0])).toBeNull();
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.queryByRole('button', { name: /제안 받기/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: '답 보내기' })).toBeNull();
+    expect(countCalls(calls, INTERPRET)).toBe(0);
+  });
+
+  it('직접 입력해야 하는 회차면 안내하고, 보낸 요청 글은 남아 있지 않으니 그 말은 빼고 다시 받게 한다', async () => {
+    const { calls } = renderScreen(
+      () => json(200, interpretResult({ round: 2 })),
+      draftWith(
+        interpretation({ manualInputRequired: true, questions: QUESTIONS }),
+      ),
+    );
+
+    expect(screen.getByText('AI가 요청을 해석하지 못했어요.')).toBeTruthy();
+    expect(screen.queryByText('써주신 요청 글은 그대로 있어요.')).toBeNull();
+    expect(screen.queryByText(QUESTIONS[0])).toBeNull();
+
+    write('흰색 3개');
+    click('다시 제안 받기');
+    await waitFor(() => expect(countCalls(calls, INTERPRET)).toBe(1));
+  });
+
+  it('해석 뒤 조건이 바뀌었으면(판이 다름) 질문을 숨기고, 판을 모르면 숨기지 않는다', () => {
+    renderScreen(() => json(200, interpretResult()), {
+      ...draftWith(interpretation({ baseVersion: 'v1', questions: QUESTIONS })),
+      baseVersion: 'v2',
+    });
+
+    expect(screen.queryByText('답이 필요해요')).toBeNull();
+    expect(screen.queryByText(QUESTIONS[0])).toBeNull();
+    // 받을 수 있는 제안 · 안내가 없으면 요청 글 칸만 남는다
+    expect(requestBox()).toBeTruthy();
+    expect(isDisabled('다시 제안 받기')).toBe(true);
+    cleanup();
+
+    renderScreen(() => json(200, interpretResult()), {
+      ...draftWith(interpretation({ baseVersion: null, questions: QUESTIONS })),
+      baseVersion: 'v2',
+    });
+    expect(screen.getByText(QUESTIONS[0])).toBeTruthy();
   });
 });

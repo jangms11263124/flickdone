@@ -122,7 +122,7 @@ describe('UploadList', () => {
     expect(messageRowHidden()).toBe(false);
   });
 
-  it('목록을 잠그면 모든 버튼을 끄고, 빼기는 꺼져도 원을 채우지 않는다', () => {
+  it('목록을 잠그면 모든 버튼을 끄고, 빼기 · 다시 시도는 원이나 회색을 채우지 않고 흐리게만 한다', () => {
     renderList(
       [item('failed', '실패했어요.'), item('retrying', '기다려요.')],
       true,
@@ -131,8 +131,10 @@ describe('UploadList', () => {
     for (const button of screen.getAllByRole('button')) {
       expect(button.hasAttribute('disabled')).toBe(true);
     }
-    expect(
-      screen.getByRole('button', { name: 'failed.stl 빼기' }).className,
-    ).toContain('disabled:bg-transparent');
+    for (const name of ['failed.stl 빼기', '다시 시도']) {
+      const classes = screen.getByRole('button', { name }).className.split(' ');
+      expect(classes).toContain('disabled:opacity-60');
+      expect(classes).not.toContain('disabled:bg-disabled');
+    }
   });
 });
