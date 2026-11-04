@@ -1607,7 +1607,7 @@ interface AiService {
 
 **호출 규칙**: 스키마 검증에 실패하면 1번 재시도하고, 그래도 실패하면 수동 입력으로 유도한다. 내부 Qwen API는 JSON Schema structured output을 지원한다. 동시 요청은 4~8 이내로, AI 모듈 안에서 세마포어로 제한하고 넘치면 기다린다.
 
-**호출 로그 (`ai_call_logs`)**: 모든 AI 호출을 기록한다. 종류(`INTERPRET`·`DFM_EXPLAIN`·`EMBED`), 대상(견적 또는 분석 결과), 회차·시도 순번, 모델·프롬프트 버전, 지연시간, 입력·원출력. 입력과 원출력은 **둘 다 개인정보를 마스킹한 뒤 저장**한다.
+**호출 로그 (`ai_call_logs`)**: 모든 AI 호출을 기록한다. 종류(`INTERPRET`·`DFM_EXPLAIN`·`EMBED`·`SPEC_READ`·`NL3D_INTERPRET`), 대상(견적 또는 분석 결과), 회차·시도 순번, 모델·프롬프트 버전, 지연시간, 입력·원출력. 입력과 원출력은 **둘 다 개인정보를 마스킹한 뒤 저장**한다. 14장 자연어 3D 해석은 별도 `NL3D_INTERPRET`로 기록하며 모델 원출력은 저장하지 않고 result에 추적 ID·결과 분류만 둔다.
 
 **RAG 검색**
 - pgvector top-k 검색은 백엔드 리포지토리 계층, 보정계수 계산은 단가 엔진이 맡는다
@@ -1679,11 +1679,40 @@ evaluateReviewRules(policy, quote, context): ReviewReason[]
 
 ## 14. 자연어 3D 작업
 
-구현: S15P31D110-174(접수·조회·취소·진행 중 조회·변경 신호 SSE, GPU 워커 내부 API 14.2, 점유·마감 감시기). 고객 문장 해석(177), CPU 단계 발행·워커(212), 결과 등록(175)은 이어서 붙인다. 각 구성의 경계와 결과 형식은 [자연어 3D 연동 계약](./ai/213-nl3d-contract.md)을 따른다.
+구현: S15P31D110-174(접수·조회·취소·진행 중 조회·변경 신호 SSE, GPU 워커 내부 API 14.2, 점유·마감 감시기), 177·227(고객 문장 해석·요청 안전 검사). CPU 단계 발행·워커(212), 결과 등록(175)은 이어서 붙인다. 각 구성의 경계와 결과 형식은 [자연어 3D 연동 계약](./ai/213-nl3d-contract.md)을 따른다.
 
 - 회원 **고객**만 쓴다(`401 LOGIN_REQUIRED` · `403 FORBIDDEN`). 비회원 허용은 시연 뒤 정한다.
 - 긴 추론은 요청에 붙잡아 두지 않는다. 접수는 `202`로 바로 돌려주고, 화면은 변경 신호 SSE(`GET /model-jobs/{jobId}/events`)를 받을 때 조회한다. 고정 간격 조회는 하지 않는다(계약 8.1).
 - 남용 방지(잠정, 계약 C4): 고객당 진행 중 작업 1건(`409 MODEL_JOB_IN_PROGRESS`), 시간당 접수 10건(`429 RATE_LIMITED`, `details.reason: RATE_LIMIT`. 실제로 만들어진 작업만 센다: 거절된 요청과 같은 `Idempotency-Key` 재요청은 세지 않는다), GPU 대기열 10건(`WAITING_GPU`+`GPU_RUNNING`, 생성·형태 편집만, `429 RATE_LIMITED`, `details.reason: QUEUE_FULL`). GPU는 1건씩 약 1.5~3분이라 10건이면 30분 마감에 닿는다. 동시 접수로 한두 건 넘을 수 있다.
+
+### `POST /model-jobs/interpret` — 고객 문장 해석 (177·227)
+
+회원 고객만 사용한다. FastAPI를 거치지 않고 NestJS가 기업 Qwen을 직접 호출한다. 해석은 작업 접수와 별개이며 `model_jobs`를 만들지 않는다.
+
+| 요청 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `text` | string | O | 앞뒤 공백 제거 후 1~500자 |
+| `sourceFileId` | string 또는 null | O | 편집할 본인 MODEL 파일의 공개 ID. 새로 만들기는 null |
+
+추가 필드는 400이다. 요청에 고객이 단위·bbox·파일 소유자를 직접 넣지 않는다. 서버가 파일 소유·상태를 확인하고 성공한 분석 결과의 mm 크기를 읽는다. 재분석 실패 시 이전 성공 결과의 크기를 사용할 수 있으나 유효한 양수·유한 bbox가 없으면 409다. inch 원본도 bbox는 이미 mm이므로 다시 변환하지 않는다.
+
+**응답 200**: `{ interpretationId, kind, subjectKo?, summaryKo, plan, questionsKo, warnings }`. `interpretationId`는 서버가 만든 64자 이하 추적 ID다. 내부 안전 분류·주소·AI 원문은 반환하지 않는다.
+
+| kind | plan·후속 행동 |
+|---|---|
+| `GENERATE` | generative.mode=GENERATE, 원본 없음. 크기는 RESIZE LONGEST 최대 1개(5~200mm), 화면이 output.maxDimensionMm으로 옮기고 연산에서는 뺀다. 크기 지정이 없을 때 기본 40mm는 FE가 정한다 |
+| `SHAPE_EDIT` | generative.mode=SHAPE_EDIT, 본인 원본 필요 |
+| `PRECISE_EDIT` | generative=null, 연산 1~5개, 본인 원본 필요 |
+| `NEEDS_CLARIFICATION` | plan=null, 질문 1~3개. 원본 유무와 종류가 어긋나도 이 형태로 확인 |
+| `UNSUPPORTED` | plan=null. 첫 warning은 COLOR_IS_MATERIAL·ORDER_OPTION·OUT_OF_SCOPE·CONTENT_REJECTED 중 하나 |
+
+생성·형태 편집은 DIMENSIONS_APPROXIMATE 경고를 포함한다. 같은 `planSchema`로 검증하므로 해석과 작업 접수의 구조·수치 범위는 같다. 실제 형상 연산과 표면 적합성은 CPU 워커가 다시 확인한다. 유해 요청은 `200 UNSUPPORTED`, 실행 계획 없이 `CONTENT_REJECTED`와 중립 문구를 준다. Qwen 판단 불가는 503이며 성공 계획으로 대체하지 않는다.
+
+- 제한: 고객당 시간당 30회(잠정 상수 `MODEL_INTERPRET_HOURLY_LIMIT`). 유효한 요청으로 파일 확인까지 통과하면 실패·거절도 센다. 형식·권한·파일 오류는 세지 않는다. 접수 10회 한도와 별개다.
+- 처리 순서: 20초 전체 기한 시작 → 인증·고객 확인 → 본문 검증 → 파일 소유·삭제·업로드 상태·분석 크기 → 해석 한도 → 안전 선검사 → 공용 대기열의 Qwen 호출·문맥 안전 검사 → `planSchema`·종류 관계 검증 → 필요 시 형식 오류 재질문 1회 → 마스킹된 호출 기록 → 응답.
+- Qwen 미설정이어도 앱은 뜬다. 실제 호출에는 기존 AI 활성화 설정이 필요하다. 호출 기록은 `NL3D_INTERPRET`, 안전 선검사는 attemptNo=0, 모델 호출은 1·2다. 원본 모델 출력은 저장하지 않는다.
+- 에러: 400 VALIDATION_FAILED · 401 LOGIN_REQUIRED/UNAUTHORIZED · 403 FORBIDDEN · 404 NOT_FOUND(없음·남의 파일·MODEL 아님) · 409 FILE_NOT_READY · 410 FILE_DELETED · 422 FILE_INVALID · 429 RATE_LIMITED(details.reason=RATE_LIMIT) · 503 AI_UNAVAILABLE(Retry-After: 5). 연결 실패·429/5xx·시간 초과는 재시도하지 않고, 출력 형식·검증 오류만 20초 안에서 한 번 다시 묻는다.
+- 이번 변경은 기존 작업 접수 API에 해석 결과 강제·고객 수정 계획 재안전검사 장치를 추가하지 않는다. 임의 계획의 직접 접수 차단은 [227 후속](ai/227-nl3d-safety.md)을 참고한다.
 
 ### `POST /model-jobs` — 작업 접수
 
