@@ -2,6 +2,7 @@
 
 import { useEffect, useEffectEvent, useId, useState } from 'react';
 import { Minus, Plus } from 'lucide-react';
+import { choiceClassName } from '@/components/chat/choice-chips';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
@@ -22,10 +23,6 @@ const MIN_QUANTITY = 1;
 const MAX_QUANTITY = 10_000;
 /** 입력을 멈추고 이만큼 지나면 저장한다 */
 const QUANTITY_SAVE_DELAY_MS = 500;
-
-// 고르는 칸 공통 모양: 고르면 파란 테두리 (와이어프레임 02 재질 카드 · 후처리 칩)
-const choiceClassName =
-  'cursor-pointer border border-input bg-background transition-colors hover:bg-secondary has-checked:border-primary has-checked:bg-info-bg has-focus-visible:ring-3 has-focus-visible:ring-ring has-disabled:cursor-not-allowed has-disabled:opacity-60';
 
 type ItemConditionsProps = {
   item: DraftQuoteItem;

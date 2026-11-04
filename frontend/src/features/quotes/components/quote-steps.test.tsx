@@ -23,7 +23,7 @@ describe('QuoteSteps', () => {
   it('화면 읽기 프로그램에 지난 · 현재 · 남은 단계를 글자로 알린다', () => {
     const html = renderToStaticMarkup(<QuoteSteps current="conditions" />);
 
-    expect(html).toContain('파일 올리기</span><span class="sr-only">완료');
+    expect(html).toContain('모델 준비</span><span class="sr-only">완료');
     expect(html).toContain('제작 조건</span><span class="sr-only">현재 단계');
     expect(html).toContain('견적 확인</span><span class="sr-only">남은 단계');
   });
