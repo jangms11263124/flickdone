@@ -5,7 +5,7 @@ import { reviewActionAvailability } from '../utils/review-labels';
 
 type ReviewActionsProps = {
   task: Pick<ReviewTaskDetail, 'status' | 'items'>;
-  /** 처리 기능이 붙는 후속 작업(승인·반려, 품목 조정)이 넘긴다. 없으면 해당 버튼은 누를 수 없다 */
+  /** 각 처리를 시작하는 핸들러(대화상자 열기 등). 아직 붙지 않은 처리는 넘기지 않으며, 그 버튼은 누를 수 없다 */
   onApprove?: () => void;
   onAdjust?: () => void;
   onReject?: () => void;
@@ -40,7 +40,11 @@ export function ReviewActions({
         `품목 ${nos(availability.noPriceItemNos)}에 가격이 없어 승인할 수 없어요. 조정에서 단가를 정해주세요.`,
       );
   }
-  const ready = Boolean(onApprove ?? onAdjust ?? onReject);
+  const unconnected = [
+    onApprove ? null : '승인',
+    onAdjust ? null : '조정',
+    onReject ? null : '반려',
+  ].filter((name) => name !== null);
   return (
     <section
       aria-label="검토 처리"
@@ -78,9 +82,9 @@ export function ReviewActions({
         >
           반려
         </Button>
-        {availability.open && !ready && (
+        {availability.open && unconnected.length > 0 && (
           <p className="text-caption text-muted-foreground">
-            승인·조정·반려 처리는 아직 연결되지 않았어요.
+            {unconnected.join('·')} 처리는 아직 연결되지 않았어요.
           </p>
         )}
       </div>

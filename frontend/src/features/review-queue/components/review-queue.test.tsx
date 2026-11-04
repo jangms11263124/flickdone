@@ -5,6 +5,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -12,12 +13,13 @@ import { ApiError } from '@/lib/api/api-error';
 import { REVIEW_REVALIDATE_AFTER_MS } from '../hooks/use-review-resource';
 import type {
   ReviewQueueSource,
+  ReviewResolution,
   ReviewTask,
   ReviewTaskDetail,
   ReviewTaskPage,
 } from '../types';
 import { ReviewQueue } from './review-queue';
-import { richDetail } from './review-queue.fixtures';
+import { pricedItem, richDetail } from './review-queue.fixtures';
 
 const navigation = vi.hoisted(() => ({
   search: '',
@@ -116,12 +118,31 @@ const detail = (
   aiCalls: [],
   ...patch,
 });
+const resolution = (
+  status: ReviewResolution['status'],
+  patch: Partial<ReviewResolution['quote']> = {},
+): ReviewResolution => ({
+  taskId: 'first',
+  status,
+  quote: {
+    quoteNo: 'Q-first',
+    status: status === 'REJECTED' ? 'REJECTED' : 'QUOTED',
+    expiresAt: status === 'REJECTED' ? null : '2026-11-30T14:59:00Z',
+    ...patch,
+  },
+});
 function sourceFor(items: ReviewTask[] = [task('first'), task('second')]) {
   return {
     list: vi.fn<ReviewQueueSource['list']>().mockResolvedValue(page(items)),
     detail: vi
       .fn<ReviewQueueSource['detail']>()
       .mockImplementation(async (id) => detail(id)),
+    approve: vi
+      .fn<ReviewQueueSource['approve']>()
+      .mockResolvedValue(resolution('APPROVED')),
+    reject: vi
+      .fn<ReviewQueueSource['reject']>()
+      .mockResolvedValue(resolution('REJECTED')),
   };
 }
 function deferred<T>() {
@@ -286,12 +307,12 @@ describe('견적 검토 큐', () => {
     expect(panel.textContent).toContain('검토 후 확정');
     expect(panel.textContent).not.toContain('0원');
     expect(panel.textContent).toContain('미판정');
-    // 처리 진입 영역은 있지만 처리 기능이 연결되기 전이라 누를 수 없다
-    for (const name of ['승인', '품목 조정', '반려']) {
-      expect(
-        within(panel).getByRole<HTMLButtonElement>('button', { name }).disabled,
-      ).toBe(true);
-    }
+    // 이 건은 가격 없는 품목이 있어 승인할 수 없고, 품목 조정은 아직 연결되지 않았다. 반려는 누를 수 있다
+    const disabled = (name: string) =>
+      within(panel).getByRole<HTMLButtonElement>('button', { name }).disabled;
+    expect(disabled('승인')).toBe(true);
+    expect(disabled('품목 조정')).toBe(true);
+    expect(disabled('반려')).toBe(false);
     view.navigate(
       within(panel)
         .getByRole('link', { name: '선택 해제' })
@@ -549,6 +570,109 @@ describe('조회 실패 종류별 안내', () => {
     expect((await within(region).findByRole('alert')).textContent).toBe(
       '검토 목록을 불러오지 못했어요',
     );
+  });
+});
+
+describe('승인·반려 처리 후 갱신', () => {
+  // 가격이 모두 있어 승인할 수 있는 건
+  const approvable = (id: string, patch: Partial<ReviewTaskDetail> = {}) =>
+    detail(id, { items: [pricedItem()], ...patch });
+  const sourceForProcessing = () => {
+    const source = sourceFor();
+    source.detail.mockImplementation(async (id) => approvable(id));
+    return source;
+  };
+  const act1 = async (name: string) => {
+    fireEvent.click(await screen.findByRole('button', { name }));
+  };
+
+  it('승인하면 목록과 상세를 다시 조회하고 처리된 상태·결과를 보인다', async () => {
+    navigation.search = '?taskId=first';
+    const source = sourceForProcessing();
+    open(source);
+    await within(selected()).findByRole('heading', { name: 'Q-first' });
+    await act1('승인');
+    fireEvent.change(screen.getByLabelText(/운영자 메모/), {
+      target: { value: '확인 완료' },
+    });
+    source.detail.mockResolvedValue(
+      approvable('first', {
+        status: 'APPROVED',
+        resolvedAt: '2026-11-04T01:00:00Z',
+        resolutionNote: '확인 완료',
+      }),
+    );
+    source.list.mockResolvedValue(page([task('second')]));
+    fireEvent.click(screen.getByRole('button', { name: '승인하기' }));
+
+    await waitFor(() =>
+      expect(source.approve).toHaveBeenCalledWith('first', {
+        note: '확인 완료',
+      }),
+    );
+    await within(selected()).findByText('운영자 메모 · 확인 완료');
+    expect(source.list).toHaveBeenCalledTimes(2);
+    expect(source.detail).toHaveBeenCalledTimes(2);
+    // 처리된 건은 선택된 채 결과가 남고, OPEN 목록에서는 빠진다
+    const list = await reviewList();
+    expect(within(list).queryByRole('link', { name: 'Q-first' })).toBeNull();
+    expect(within(selected()).getByRole('status').textContent).toContain(
+      '승인했어요',
+    );
+    expect(
+      within(selected()).getByText(
+        '이미 처리된 검토 건이라 다시 처리할 수 없어요.',
+      ),
+    ).toBeTruthy();
+    expect(
+      within(selected()).getByRole<HTMLButtonElement>('button', {
+        name: '승인',
+      }).disabled,
+    ).toBe(true);
+  });
+
+  it('다른 운영자가 먼저 처리했다면(409) 안내하고 최신 상태로 바꾼다', async () => {
+    navigation.search = '?taskId=first';
+    const source = sourceForProcessing();
+    source.reject.mockRejectedValue(
+      new ApiError(409, 'REVIEW_ALREADY_RESOLVED', '이미 처리됨'),
+    );
+    open(source);
+    await within(selected()).findByRole('heading', { name: 'Q-first' });
+    await act1('반려');
+    fireEvent.change(screen.getByLabelText(/반려 사유/), {
+      target: { value: '사유' },
+    });
+    source.detail.mockResolvedValue(
+      approvable('first', {
+        status: 'REJECTED',
+        rejectionReason: '다른 운영자의 사유',
+      }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: '반려하기' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await within(selected()).findByText('반려 사유 · 다른 운영자의 사유');
+    expect(within(selected()).getByRole('status').textContent).toContain(
+      '다른 운영자가 이미 처리한 검토 건이에요',
+    );
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(source.detail).toHaveBeenCalledTimes(2);
+  });
+
+  it('처리 실패(네트워크)는 화면을 다시 조회하지 않고 대화상자에서 다시 시도하게 한다', async () => {
+    navigation.search = '?taskId=first';
+    const source = sourceForProcessing();
+    source.approve.mockRejectedValue(new ApiError(0, 'NETWORK_ERROR', ''));
+    open(source);
+    await within(selected()).findByRole('heading', { name: 'Q-first' });
+    await act1('승인');
+    fireEvent.click(screen.getByRole('button', { name: '승인하기' }));
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      '서버에 연결할 수 없어요',
+    );
+    expect(source.list).toHaveBeenCalledTimes(1);
+    expect(source.detail).toHaveBeenCalledTimes(1);
   });
 });
 
