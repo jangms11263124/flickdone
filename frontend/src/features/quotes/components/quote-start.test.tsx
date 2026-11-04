@@ -48,7 +48,6 @@ vi.mock('@/features/files/hooks/use-model-uploads', async () => {
       ...summarizeUploads(uploads.items),
       add: uploads.add,
       retry: vi.fn(),
-      retryNow: vi.fn(),
       remove: vi.fn(),
       removeProblems: vi.fn(),
       fail: vi.fn(),

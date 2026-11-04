@@ -1,9 +1,10 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, NETWORK_ERROR } from '@/lib/api';
 import type { UploadedFile } from '../api/files-api';
 import {
   COMPLETE_RETRY_LIMIT,
   uploadModelFile,
+  waitBeforeRetry,
   type UploadDeps,
   type UploadStage,
 } from './upload-model-file';
@@ -30,13 +31,14 @@ function fakeDeps(
       },
     ),
     completeUpload: vi.fn(complete),
+    // 시험이 3초씩 기다리지 않게 바로 끝낸다 (기다리는 시간은 맨 아래 시험이 실제 함수로 본다)
+    waitBeforeRetry: vi.fn<UploadDeps['waitBeforeRetry']>(async () => {}),
   };
 }
 
 function run(deps: UploadDeps) {
   const stages: UploadStage[] = [];
   const progress: number[] = [];
-  const waitBeforeRetry = vi.fn(async () => {});
   const file = new File(['solid a'], 'bracket.stl');
   const result = uploadModelFile(
     file,
@@ -44,12 +46,15 @@ function run(deps: UploadDeps) {
     {
       onStage: (stage) => stages.push(stage),
       onProgress: (ratio) => progress.push(ratio),
-      waitBeforeRetry,
     },
     deps,
   );
-  return { result, stages, progress, waitBeforeRetry };
+  return { result, stages, progress };
 }
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe('uploadModelFile', () => {
   it('서명 URL → 저장소 PUT → 완료 알리기 순서로 올린다', async () => {
@@ -76,12 +81,12 @@ describe('uploadModelFile', () => {
       if (calls < 3) throw new ApiError(503, 'STORAGE_UNAVAILABLE', '');
       return uploaded;
     });
-    const { result, stages, waitBeforeRetry } = run(deps);
+    const { result, stages } = run(deps);
 
     await expect(result).resolves.toBe(uploaded);
     expect(deps.requestUploadUrl).toHaveBeenCalledTimes(1);
     expect(deps.putToStorage).toHaveBeenCalledTimes(1);
-    expect(waitBeforeRetry).toHaveBeenCalledTimes(2);
+    expect(deps.waitBeforeRetry).toHaveBeenCalledTimes(2);
     expect(stages).toEqual([
       'sending',
       'finishing',
@@ -119,11 +124,11 @@ describe('uploadModelFile', () => {
     const deps = fakeDeps(async () => {
       throw new ApiError(413, 'FILE_TOO_LARGE', '');
     });
-    const { result, waitBeforeRetry } = run(deps);
+    const { result } = run(deps);
 
     await expect(result).rejects.toMatchObject({ code: 'FILE_TOO_LARGE' });
     expect(deps.completeUpload).toHaveBeenCalledTimes(1);
-    expect(waitBeforeRetry).not.toHaveBeenCalled();
+    expect(deps.waitBeforeRetry).not.toHaveBeenCalled();
   });
 
   it('서버가 올린 파일을 못 찾으면 유효한 같은 URL로 한 번만 다시 보낸다', async () => {
@@ -180,5 +185,52 @@ describe('uploadModelFile', () => {
       code: 'STORAGE_UPLOAD_FAILED',
     });
     expect(deps.completeUpload).not.toHaveBeenCalled();
+  });
+
+  it('마무리가 저장소 문제면 3초 뒤 저절로 다시 부른다', async () => {
+    vi.useFakeTimers();
+    let calls = 0;
+    const deps = {
+      ...fakeDeps(async () => {
+        calls += 1;
+        if (calls === 1) throw new ApiError(503, 'STORAGE_UNAVAILABLE', '');
+        return uploaded;
+      }),
+      waitBeforeRetry,
+    };
+    const { result, stages } = run(deps);
+
+    // 화면 문구(RETRYING_MESSAGE)가 '3초 뒤'라 상수 대신 3000ms를 그대로 쓴다
+    await vi.advanceTimersByTimeAsync(2999);
+    expect(deps.completeUpload).toHaveBeenCalledTimes(1);
+    expect(stages.at(-1)).toBe('retrying');
+
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(result).resolves.toBe(uploaded);
+    expect(deps.completeUpload).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('waitBeforeRetry', () => {
+  it('업로드를 멈추면 기다리지 않고 AbortError로 끝난다', async () => {
+    vi.useFakeTimers();
+    const controller = new AbortController();
+    const waiting = waitBeforeRetry(controller.signal);
+
+    controller.abort();
+
+    await expect(waiting).rejects.toMatchObject({ name: 'AbortError' });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('이미 멈춘 업로드는 기다리지 않는다', async () => {
+    vi.useFakeTimers();
+    const controller = new AbortController();
+    controller.abort();
+
+    await expect(waitBeforeRetry(controller.signal)).rejects.toMatchObject({
+      name: 'AbortError',
+    });
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

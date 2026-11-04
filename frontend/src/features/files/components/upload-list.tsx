@@ -10,11 +10,6 @@ import type { UploadItem } from '../utils/upload-items';
 type UploadListProps = {
   items: UploadItem[];
   onRetry: (key: string) => void;
-  /**
-   * 쓰지 않는다. 마무리 재시도는 3초 뒤 저절로 하므로 '지금 다시' 버튼을 두지 않는다 (S15P31D110-238).
-   * 넘기는 화면(quote-start · quote-edit)을 정리하면 지운다
-   */
-  onRetryNow?: (key: string) => void;
   onRemove: (key: string) => void;
   /** 견적을 만드는 중처럼 목록을 바꾸면 안 될 때 */
   disabled?: boolean;
