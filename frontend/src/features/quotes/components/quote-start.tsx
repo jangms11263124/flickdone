@@ -50,12 +50,13 @@ const CONDITION_EXAMPLES = [
   '표면은 매끈하게',
 ];
 
-function startExamples(returning: boolean) {
-  const examples = modelJobsPreviewEnabled()
-    ? SHAPE_EXAMPLES
-    : CONDITION_EXAMPLES;
+function startExamples(returning: boolean, textToModel: boolean) {
+  const examples = textToModel ? SHAPE_EXAMPLES : CONDITION_EXAMPLES;
   return returning ? examples.slice(0, 2) : examples;
 }
+
+/** 말로 만들기가 닫혀 있을 때(운영 빌드) 입력창 안 글. 모양을 만들어 준다고 하지 않는다 (docs/screens.md 5장 39번) */
+const CONDITION_PLACEHOLDER = '원하는 조건을 적어주세요';
 
 /** 모델이 생기면 AI가 채우는 조건 (와이어프레임 v1.1 QuoteNewCondPreview). 칸 번호는 빼고 제목만 쓴다 (docs/screens.md 5장 5번) */
 const CONDITIONS = [
@@ -72,9 +73,11 @@ type Note = { key: number; text: string };
  * 왼쪽에서 파일을 올리고, 오른쪽 'AI 대화 / 제작 조건' 탭 아래 입력창에 모양 · 조건을 적는다.
  * 파일이 모두 올라가면 DRAFT 견적을 만들고 제작 조건으로 넘어간다. 올리지 못한 파일이 있으면 멈추고, 고객이 빼거나 다시 올린 뒤 계속한다.
  * 모델 없이 보낸 글은 들고 있다가 견적을 만들 때 요청 글로 넘긴다. 말로 만들기가 연결되기 전에는 모든 글을 조건 글로 본다 (docs/screens.md 5장 37번).
+ * 말로 만들기가 닫혀 있으면(운영 빌드) 제목 · 인사 · 입력창 · 미리보기 칸 모두 파일 중심으로 쓴다(할 수 없는 일을 안내하지 않음, 5장 39 · 40번).
  * 다시 온 고객(최근 견적이 있음)에게는 AI 대화 탭 맨 위에 최근 견적을 보여 준다. 불러오는 동안은 대화를 비워 둔다
  */
 export function QuoteStart() {
+  const textToModel = modelJobsPreviewEnabled();
   const router = useRouter();
   const { status, user } = useSession();
   const recent = useRecentQuotes(
@@ -155,7 +158,9 @@ export function QuoteStart() {
       <div className="flex flex-col gap-3 xl:flex-row-reverse xl:items-center xl:justify-between xl:gap-8">
         <QuoteSteps current="upload" className="py-0" />
         <h1 className="text-page">
-          파일을 올리거나, 만들고 싶은 걸 말해주세요
+          {textToModel
+            ? '파일을 올리거나, 만들고 싶은 걸 말해주세요'
+            : '만들 파일을 올려주세요'}
         </h1>
       </div>
 
@@ -171,6 +176,7 @@ export function QuoteStart() {
           onUnitChange={setUnit}
           onFiles={addFiles}
           disabled={locked}
+          textToModel={textToModel}
         >
           {hasProgress && (
             <>
@@ -206,15 +212,15 @@ export function QuoteStart() {
               <ChatLog
                 label="AI 대화"
                 intro={
-                  recent !== null &&
-                  (returning ? (
+                  recent !== null && (
                     <>
-                      <RecentQuotes {...recent} />
-                      <ReturningGreeting />
+                      {returning && <RecentQuotes {...recent} />}
+                      <Greeting
+                        returning={returning}
+                        textToModel={textToModel}
+                      />
                     </>
-                  ) : (
-                    <FirstGreeting />
-                  ))
+                  )
                 }
                 // 최근 견적이 보낸 글보다 늦게 오면 그때도 맨 아래로 내려 보낸 글이 밀려 안 보이지 않게 한다.
                 // 보낸 글이 없으면 내리지 않는다(최근 견적부터 보이게)
@@ -231,7 +237,7 @@ export function QuoteStart() {
               {recent !== null && notes.length === 0 && (
                 <ExampleChips
                   label="눌러서 채우기"
-                  examples={startExamples(returning)}
+                  examples={startExamples(returning, textToModel)}
                   onPick={pickExample}
                   disabled={locked}
                   className="px-4"
@@ -243,6 +249,11 @@ export function QuoteStart() {
           composer={
             <ChatComposer
               {...ASSISTANT_COMPOSER}
+              placeholder={
+                textToModel
+                  ? ASSISTANT_COMPOSER.placeholder
+                  : CONDITION_PLACEHOLDER
+              }
               value={draft}
               onValueChange={setDraft}
               onSend={send}
@@ -257,7 +268,30 @@ export function QuoteStart() {
   );
 }
 
-/** 처음 온 고객 인사 (와이어프레임 v1.1 QuoteNewEmpty) */
+/** AI 대화 탭 인사. 말로 만들기가 닫혀 있으면 처음 · 다시 온 고객 모두 조건 인사 (docs/screens.md 5장 39번) */
+function Greeting({
+  returning,
+  textToModel,
+}: Readonly<{ returning: boolean; textToModel: boolean }>) {
+  if (!textToModel) return <ConditionGreeting />;
+  return returning ? <ReturningGreeting /> : <FirstGreeting />;
+}
+
+/**
+ * 말로 만들기가 닫혀 있을 때(운영 빌드) 인사. 보낸 글은 조건으로만 쓰므로 3D 모델을 만들어 준다고 하지 않고,
+ * 조건은 적지 않아도 된다고 알린다. AI가 채우는 건 글을 적었을 때뿐이라 '적어주시면'으로 조건을 붙인다
+ */
+function ConditionGreeting() {
+  return (
+    <ChatCard title="원하는 조건을 적어주세요">
+      <p className="text-foreground">
+        <Sentences text="적어주시면 파일을 올린 뒤 ‘제작 조건’ 탭을 AI가 채워드려요. 조건 없이 파일만 올려도 돼요." />
+      </p>
+    </ChatCard>
+  );
+}
+
+/** 처음 온 고객 인사 (말로 만들기가 열려 있을 때, 와이어프레임 v1.1 QuoteNewEmpty) */
 function FirstGreeting() {
   return (
     <>
@@ -280,7 +314,7 @@ function FirstGreeting() {
   );
 }
 
-/** 다시 온 고객 인사 (와이어프레임 v1.1 QuoteNewEmptyBack). 최근 견적 카드 아래에 둔다 */
+/** 다시 온 고객 인사 (말로 만들기가 열려 있을 때, 와이어프레임 v1.1 QuoteNewEmptyBack). 최근 견적 카드 아래에 둔다 */
 function ReturningGreeting() {
   return (
     <ChatCard title="새로 만들 것도 말해주세요">

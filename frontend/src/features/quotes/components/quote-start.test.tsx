@@ -88,14 +88,33 @@ const log = () => screen.getByRole('log', { name: 'AI 대화' });
 // 고른 탭의 패널 (AI 대화 탭이면 인사 · 최근 견적 · 대화 목록)
 const panel = () => screen.getByRole('tabpanel');
 
+// 최근 견적이 하나 있는 고객으로 로그인
+function returningCustomer() {
+  session.status = 'authenticated';
+  session.user = { publicId: 'usr_1', role: 'CUSTOMER' };
+  recent.value = {
+    loadedAt: Date.parse('2026-11-03T01:00:00Z'),
+    quotes: [
+      {
+        quoteNo: 'Q-261012-0003',
+        status: 'QUOTED',
+        revisionNo: 1,
+        itemsCount: 2,
+        totalWithVat: 57970,
+        currency: 'KRW',
+        expiresAt: '2026-11-06T05:30:00Z',
+        createdAt: '2026-10-12T06:10:00Z',
+      },
+    ],
+  };
+}
+
 describe('QuoteStart', () => {
-  it('처음 온 고객: 단계는 01 모델 준비, AI 대화 탭에 인사와 예시 칩 3개', () => {
+  it('처음 온 고객: 단계는 01 모델 준비, AI 대화 탭에 조건 인사와 예시 칩 3개', () => {
     render(<QuoteStart />);
 
     expect(
-      screen.getByRole('heading', {
-        name: '파일을 올리거나, 만들고 싶은 걸 말해주세요',
-      }),
+      screen.getByRole('heading', { name: '만들 파일을 올려주세요' }),
     ).toBeTruthy();
     const current = screen
       .getByRole('list', { name: '견적 단계' })
@@ -107,21 +126,21 @@ describe('QuoteStart', () => {
         .getByRole('tab', { name: /AI 대화/ })
         .getAttribute('aria-selected'),
     ).toBe('true');
-    const greeting = within(panel()).getByText('무엇을 만들어 볼까요?');
+    const greeting = within(panel()).getByText('원하는 조건을 적어주세요');
     // 반짝이는 AI 대화 탭에만 두고 카드 제목에는 되풀이하지 않는다 (5장 19번)
     expect(greeting.parentElement?.querySelector('svg')).toBeNull();
     expect(
       screen.getByRole('tab', { name: /AI 대화/ }).querySelector('svg'),
     ).toBeTruthy();
     // 인사는 처음부터 있는 안내라 새 메시지 알림 영역(log)에 넣지 않는다
-    expect(within(log()).queryByText('무엇을 만들어 볼까요?')).toBeNull();
-    // ⓘ 안내는 할 일 한 문장만 (이유 문장은 두지 않는다)
+    expect(within(log()).queryByText('원하는 조건을 적어주세요')).toBeNull();
     expect(
-      within(panel()).getByText(
-        '치수가 정확해야 하는 부품은 파일로 올려주세요.',
-      ),
+      within(panel()).getByText(/조건 없이 파일만 올려도 돼요/),
     ).toBeTruthy();
-    // 말로 만들기가 닫혀 있으면 보낸 글을 조건으로만 쓰므로 예시도 조건 (5장 39번)
+    // 말로 만들기가 닫혀 있으면(운영 빌드) 3D 모델을 만들어 준다고 하지 않는다 (5장 39 · 40번)
+    expect(document.body.textContent).not.toMatch(/말로|3D 모델|만들고 싶은/);
+    expect(composer().placeholder).toBe('원하는 조건을 적어주세요');
+    // 보낸 글을 조건으로만 쓰므로 예시도 조건 (5장 39번)
     expect(
       within(screen.getByRole('group', { name: '눌러서 채우기' }))
         .getAllByRole('button')
@@ -131,10 +150,26 @@ describe('QuoteStart', () => {
     expect(within(panel()).queryByText(/흰색으로 5개.*처럼/)).toBeNull();
   });
 
-  it('말로 만들기가 열려 있으면 예시 칩은 모양 예시', () => {
+  it('말로 만들기가 열려 있으면 제목 · 인사 · 입력창 · 미리보기 칸에서 말로 만들기를 안내하고, 예시 칩은 모양 예시', () => {
     flag.modelJobs = true;
     render(<QuoteStart />);
 
+    expect(
+      screen.getByRole('heading', {
+        name: '파일을 올리거나, 만들고 싶은 걸 말해주세요',
+      }),
+    ).toBeTruthy();
+    expect(within(panel()).getByText('무엇을 만들어 볼까요?')).toBeTruthy();
+    // ⓘ 안내는 할 일 한 문장만 (이유 문장은 두지 않는다)
+    expect(
+      within(panel()).getByText(
+        '치수가 정확해야 하는 부품은 파일로 올려주세요.',
+      ),
+    ).toBeTruthy();
+    expect(composer().placeholder).toBe(
+      '만들고 싶은 모양이나 원하는 조건을 적어주세요',
+    );
+    expect(screen.getByText(/말로\s+만들어보세요/)).toBeTruthy();
     expect(
       within(screen.getByRole('group', { name: '눌러서 채우기' }))
         .getAllByRole('button')
@@ -260,23 +295,7 @@ describe('QuoteStart', () => {
   });
 
   it('다시 온 고객: AI 대화 탭 맨 위에 최근 견적, 그 아래 인사와 예시 칩 2개', () => {
-    session.status = 'authenticated';
-    session.user = { publicId: 'usr_1', role: 'CUSTOMER' };
-    recent.value = {
-      loadedAt: Date.parse('2026-11-03T01:00:00Z'),
-      quotes: [
-        {
-          quoteNo: 'Q-261012-0003',
-          status: 'QUOTED',
-          revisionNo: 1,
-          itemsCount: 2,
-          totalWithVat: 57970,
-          currency: 'KRW',
-          expiresAt: '2026-11-06T05:30:00Z',
-          createdAt: '2026-10-12T06:10:00Z',
-        },
-      ],
-    };
+    returningCustomer();
     render(<QuoteStart />);
 
     const recentCard = within(panel()).getByRole('region', {
@@ -285,10 +304,10 @@ describe('QuoteStart', () => {
     expect(recentCard.textContent).toContain('Q-261012-0003');
     expect(
       recentCard.compareDocumentPosition(
-        within(panel()).getByText('새로 만들 것도 말해주세요'),
+        within(panel()).getByText('원하는 조건을 적어주세요'),
       ) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-    expect(within(panel()).queryByText('무엇을 만들어 볼까요?')).toBeNull();
+    expect(within(panel()).queryByText('새로 만들 것도 말해주세요')).toBeNull();
     // 늦게 불러온 최근 견적이 새 메시지처럼 읽히지 않게 알림 영역 밖에 둔다
     expect(log().contains(recentCard)).toBe(false);
     expect(
@@ -296,6 +315,15 @@ describe('QuoteStart', () => {
         'button',
       ),
     ).toHaveLength(2);
+  });
+
+  it('말로 만들기가 열려 있으면 다시 온 고객에게 새로 만들 것도 말해 달라고 인사한다', () => {
+    flag.modelJobs = true;
+    returningCustomer();
+    render(<QuoteStart />);
+
+    expect(within(panel()).getByText('새로 만들 것도 말해주세요')).toBeTruthy();
+    expect(within(panel()).queryByText('원하는 조건을 적어주세요')).toBeNull();
   });
 
   it('최근 견적을 불러오는 동안은 인사 · 예시를 비워 둔다(처음 온 고객 인사가 깜빡이지 않게)', () => {

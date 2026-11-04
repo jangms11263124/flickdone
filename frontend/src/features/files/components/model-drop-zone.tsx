@@ -17,6 +17,8 @@ type ModelDropZoneProps = {
   onUnitChange: (unit: LengthUnit) => void;
   onFiles: (files: File[]) => void;
   disabled?: boolean;
+  /** 같은 화면에서 말로 만들기를 쓸 수 있으면 가운데 문장에서 말로 만들기도 안내한다. 닫혀 있으면(운영 빌드) 파일만 안내한다 */
+  textToModel?: boolean;
   /** 미리보기 아래, 기준 줄 위에 둘 것 (올리는 파일 목록 · 다음 할 일) */
   children?: ReactNode;
   className?: string;
@@ -27,6 +29,7 @@ type ModelDropZoneProps = {
  * 가운데 '파일 선택', 아래 줄에 형식 · 용량 · 올리기 기준과 단위. 단위는 올리기 전에 고른다(업로드 뒤 못 바꿈, docs/screens.md 5장 36번).
  * 파일은 화면 어디에 놓아도 올라가고, 끌고 있는 동안 이 칸 전체를 파란 점선으로 바꾼다.
  * 끌어다 놓기 안내는 가운데 문장 하나만 둔다(머리 줄에 안내 · 끄는 파일 수를 되풀이하지 않음, 터치 화면은 '고르거나', docs/screens.md 5장 40번).
+ * 말로 만들기가 닫혀 있으면 할 수 없는 일을 안내하지 않게 파일 고르기만 쓴다.
  * 끌어다 놓기는 마우스 전용이라 같은 일을 '파일 선택' 버튼으로도 한다 (14 접근성 규칙 1).
  * 아이콘은 빈 칸 그림 · 기준 줄 문서 · 끌 때 위 화살표처럼 뜻이 있는 것만 둔다(머리 상자 · 버튼 +는 뺌, 5장 19번)
  */
@@ -35,6 +38,7 @@ export function ModelDropZone({
   onUnitChange,
   onFiles,
   disabled = false,
+  textToModel = false,
   children,
   className,
 }: Readonly<ModelDropZoneProps>) {
@@ -81,13 +85,23 @@ export function ModelDropZone({
           )}
           <p className="text-title font-semibold">모델이 놓일 자리예요</p>
           {/* 터치 화면은 끌어다 놓기가 없어 '고르거나'로 쓴다. 말로 만들기 칸은 좁으면 아래, 넓으면 오른쪽 */}
-          <p className="text-label text-muted-foreground">
-            파일을 <span className="pointer-coarse:hidden">끌어다 놓거나</span>
-            <span className="hidden pointer-coarse:inline">고르거나</span>,{' '}
-            <span className="lg:hidden">아래에서</span>
-            <span className="hidden lg:inline">오른쪽에서</span> 말로
-            만들어보세요.
-          </p>
+          {textToModel ? (
+            <p className="text-label text-muted-foreground">
+              파일을{' '}
+              <span className="pointer-coarse:hidden">끌어다 놓거나</span>
+              <span className="hidden pointer-coarse:inline">
+                고르거나
+              </span>, <span className="lg:hidden">아래에서</span>
+              <span className="hidden lg:inline">오른쪽에서</span> 말로
+              만들어보세요.
+            </p>
+          ) : (
+            <p className="text-label text-muted-foreground">
+              파일을{' '}
+              <span className="pointer-coarse:hidden">끌어다 놓거나 </span>
+              골라주세요.
+            </p>
+          )}
           <Button
             variant="primary"
             disabled={disabled}

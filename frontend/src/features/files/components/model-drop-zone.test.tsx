@@ -49,13 +49,14 @@ describe('ModelDropZone', () => {
     );
     // 끌어다 놓기 안내는 가운데 문장 하나만 (머리 줄에 되풀이하지 않는다)
     expect(screen.getAllByText(/끌어다 놓/)).toHaveLength(1);
-    // 터치 화면은 끌어다 놓기가 없어 '고르거나'를 대신 보인다 (5장 40번)
+    // 말로 만들기를 쓸 수 없으면 파일 고르기만 안내한다. 터치 화면은 끌어다 놓기를 숨겨 "파일을 골라주세요." (5장 40번)
+    expect(screen.getByText(/골라주세요/).textContent).toBe(
+      '파일을 끌어다 놓거나 골라주세요.',
+    );
     expect(screen.getByText('끌어다 놓거나').className).toContain(
       'pointer-coarse:hidden',
     );
-    expect(screen.getByText('고르거나').className).toContain(
-      'pointer-coarse:inline',
-    );
+    expect(document.body.textContent).not.toContain('말로');
     // 글자 옆에서 같은 말을 되풀이하는 아이콘은 두지 않는다 (머리 상자 · 버튼 +, 5장 19번)
     expect(button.querySelector('svg')).toBeNull();
     expect(
@@ -68,6 +69,25 @@ describe('ModelDropZone', () => {
     expect(unit).toBeTruthy();
     fireEvent.click(screen.getByRole('radio', { name: 'inch' }));
     expect(onUnitChange).toHaveBeenCalledWith('INCH');
+  });
+
+  it('말로 만들기를 쓸 수 있으면 가운데 문장에서 말로 만들기도 안내한다 (터치 화면은 고르거나)', () => {
+    render(
+      <ModelDropZone
+        unit="MM"
+        onUnitChange={vi.fn()}
+        onFiles={vi.fn()}
+        textToModel
+      />,
+    );
+
+    expect(screen.getByText(/말로\s+만들어보세요/)).toBeTruthy();
+    expect(screen.getByText('끌어다 놓거나').className).toContain(
+      'pointer-coarse:hidden',
+    );
+    expect(screen.getByText('고르거나').className).toContain(
+      'pointer-coarse:inline',
+    );
   });
 
   it('파일을 끌고 들어오면 칸 전체가 놓는 자리로 바뀐다 (머리 줄은 제목만, 5장 40번)', () => {
