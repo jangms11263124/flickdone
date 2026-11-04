@@ -1,0 +1,136 @@
+import type { ReviewTaskDetail } from '../types';
+
+type Item = ReviewTaskDetail['items'][number];
+
+/** 명세에 없는 코드가 와도 화면이 깨지지 않게 코드 그대로 보인다. 'constructor' 같은 기본 속성 이름은 찾지 않는다. */
+function labelOf(map: Record<string, string>, code: string): string {
+  return Object.hasOwn(map, code) ? map[code] : code;
+}
+
+const DFM_RULES: Record<string, string> = {
+  BUILD_VOLUME: '출력 가능 크기',
+  MESH_ERROR: '메시 오류',
+  MIN_WALL: '최소 벽 두께',
+  MIN_FEATURE: '최소 피처 크기',
+  OVERHANG: '오버행',
+  ENCLOSED_CAVITY: '닫힌 내부 공간',
+};
+export const dfmRuleLabel = (code: string) => labelOf(DFM_RULES, code);
+
+const AI_CALL_KINDS: Record<string, string> = {
+  NL3D_INTERPRET: '자연어 3D 해석',
+  INTERPRET: '요청 해석',
+  SPEC_READ: '사양서 판독',
+  DFM_EXPLAIN: 'DFM 설명',
+  EMBED: '임베딩',
+};
+export const aiCallKindLabel = (code: string) => labelOf(AI_CALL_KINDS, code);
+
+const ANALYSIS_STATUSES: Record<string, string> = {
+  QUEUED: '분석 대기',
+  RUNNING: '분석 중',
+  SUCCEEDED: '분석 완료',
+  FAILED: '분석 실패',
+};
+export const analysisStatusLabel = (code: string) =>
+  labelOf(ANALYSIS_STATUSES, code);
+
+const ANALYSIS_FAILURES: Record<string, string> = {
+  PARSE_ERROR: '파일을 해석하지 못함',
+  WORKER_ERROR: '분석 작업 오류',
+  QUEUE_TIMEOUT: '분석 대기 시간 초과',
+};
+export const analysisFailureLabel = (code: string) =>
+  labelOf(ANALYSIS_FAILURES, code);
+
+const FILE_STATUSES: Record<string, string> = {
+  UPLOADING: '업로드 중',
+  UPLOADED: '업로드 완료',
+  INVALID: '사용할 수 없는 파일',
+};
+export const fileStatusLabel = (code: string) => labelOf(FILE_STATUSES, code);
+
+const ORIENTATIONS: Record<string, string> = {
+  ORIGINAL: '원본 방향',
+  X_UP: 'X축 세움',
+  Y_UP: 'Y축 세움',
+};
+export const orientationLabel = (code: string) => labelOf(ORIENTATIONS, code);
+
+const PRICING_SOURCES: Record<string, string> = {
+  ENGINE: '엔진 계산',
+  MANUAL: '운영자 수동 단가',
+};
+export const pricingSourceLabel = (code: string) =>
+  labelOf(PRICING_SOURCES, code);
+
+const REVISION_AUTHORS: Record<string, string> = {
+  CUSTOMER: '고객 요청',
+  OPERATOR: '운영자 조정',
+};
+export const revisionAuthorLabel = (code: string) =>
+  labelOf(REVISION_AUTHORS, code);
+
+/** 마진율 0.35 → '35%'. 소수점 둘째 자리까지 보이되 끝의 0은 지운다. */
+export function formatPercent(rate: number): string {
+  return `${Number((rate * 100).toFixed(2))}%`;
+}
+
+/** 수량 할인·RAG 계수처럼 곱하는 값: 1.2048 → '×1.2048' */
+export function formatFactor(value: number): string {
+  return `×${Number(value.toFixed(4))}`;
+}
+
+/** 0~1 유사도: 0.8731 → '0.8731' */
+export function formatRatio(value: number): string {
+  return String(Number(value.toFixed(4)));
+}
+
+/**
+ * 승인할 수 없게 막는 품목 조건 (docs/api.md 6장).
+ * 가격 없는 품목은 조정으로 가격을 정해야 하고, 파일이 삭제됐거나 INVALID이면 승인·조정 모두 할 수 없다.
+ */
+export type ReviewItemBlock = 'NO_PRICE' | 'FILE_DELETED' | 'FILE_INVALID';
+
+export function itemBlocks(item: Item): ReviewItemBlock[] {
+  const blocks: ReviewItemBlock[] = [];
+  if (item.price === null) blocks.push('NO_PRICE');
+  if (item.file.deleted) blocks.push('FILE_DELETED');
+  else if (item.file.status === 'INVALID') blocks.push('FILE_INVALID');
+  return blocks;
+}
+
+export type ReviewActionAvailability = {
+  /** 열린 검토 건이 아니면 처리할 수 없다 */
+  open: boolean;
+  /** 가격이 없는 품목 번호. 있으면 승인할 수 없고 조정으로 가격을 정해야 한다 */
+  noPriceItemNos: number[];
+  /** 원본이 삭제됐거나 INVALID인 품목 번호. 있으면 승인·조정 모두 할 수 없고 반려만 가능하다 */
+  unusableFileItemNos: number[];
+  canApprove: boolean;
+  canAdjust: boolean;
+  canReject: boolean;
+};
+
+export function reviewActionAvailability(
+  task: Pick<ReviewTaskDetail, 'status' | 'items'>,
+): ReviewActionAvailability {
+  const open = task.status === 'OPEN';
+  const noPriceItemNos: number[] = [];
+  const unusableFileItemNos: number[] = [];
+  for (const item of task.items) {
+    const blocks = itemBlocks(item);
+    if (blocks.includes('NO_PRICE')) noPriceItemNos.push(item.itemNo);
+    if (blocks.includes('FILE_DELETED') || blocks.includes('FILE_INVALID'))
+      unusableFileItemNos.push(item.itemNo);
+  }
+  const filesUsable = unusableFileItemNos.length === 0;
+  return {
+    open,
+    noPriceItemNos,
+    unusableFileItemNos,
+    canApprove: open && filesUsable && noPriceItemNos.length === 0,
+    canAdjust: open && filesUsable,
+    canReject: open,
+  };
+}

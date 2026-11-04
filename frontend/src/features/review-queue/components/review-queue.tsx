@@ -3,9 +3,10 @@
 import { useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { RefreshCw } from 'lucide-react';
 import { PageHeader } from '@/components/layout/page-header';
 import { Badge } from '@/components/ui/badge';
-import { buttonVariants } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import {
   NativeSelect,
@@ -14,7 +15,7 @@ import {
 import { Pagination } from '@/components/ui/pagination';
 import { formatKstDateTime } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import { sampleReviewQueueSource } from '../api/sample-review-queue';
+import { reviewQueueApi } from '../api/review-queue-api';
 import {
   useReviewResource,
   type ReviewResourceState,
@@ -38,12 +39,13 @@ import {
   ReviewEmpty,
   ReviewLoadError,
   ReviewLoading,
+  ReviewStaleNotice,
 } from './review-queue-states';
 import { ReviewTaskSelection, ReviewTotal } from './review-task-selection';
 import { ReviewTaskStatusBadge } from './review-task-status';
 
 export function ReviewQueue({
-  source = sampleReviewQueueSource,
+  source = reviewQueueApi,
 }: {
   source?: ReviewQueueSource;
 }) {
@@ -65,6 +67,14 @@ export function ReviewQueue({
       detailRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
     }
   }, [taskId]);
+  // 목록과 선택한 상세를 함께 다시 조회한다. 앞 화면은 그대로 두고 응답이 오면 바꾼다.
+  const refreshing =
+    (list.state.status === 'ready' && list.state.refreshing) ||
+    (detail.state.status === 'ready' && detail.state.refreshing);
+  const refreshAll = () => {
+    list.refresh();
+    detail.refresh();
+  };
 
   return (
     <>
@@ -75,12 +85,19 @@ export function ReviewQueue({
             ? `${list.state.data.total}건 · 먼저 접수된 순`
             : '먼저 접수된 순'
         }
-        actions={<Badge icon={null}>샘플 데이터</Badge>}
+        actions={
+          <Button
+            size="sm"
+            onClick={refreshAll}
+            loading={refreshing}
+            loadingText="불러오는 중"
+          >
+            <RefreshCw aria-hidden="true" />
+            새로고침
+          </Button>
+        }
       />
       <div className="grid gap-6 p-4 md:p-8">
-        <p className="text-label text-muted-foreground">
-          샘플 견적의 검토 목록과 상세를 확인할 수 있어요.
-        </p>
         <form
           aria-label="검토 조회 조건"
           onSubmit={(event) => event.preventDefault()}
@@ -147,6 +164,7 @@ export function ReviewQueue({
             <ReviewListResults
               state={list.state}
               retry={list.reload}
+              refresh={list.refresh}
               query={query}
               taskId={taskId}
             />
@@ -154,7 +172,7 @@ export function ReviewQueue({
           <section
             ref={detailRef}
             aria-labelledby="review-detail-title"
-            className="min-w-0 scroll-mt-4 rounded-card border border-border bg-card xl:sticky xl:top-6"
+            className="min-w-0 scroll-mt-4 rounded-card border border-border bg-card xl:sticky xl:top-6 xl:max-h-[calc(100dvh-3rem)] xl:overflow-y-auto"
           >
             <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3 md:px-6">
               <h2 id="review-detail-title" className="text-body font-bold">
@@ -170,7 +188,12 @@ export function ReviewQueue({
                 </Link>
               )}
             </div>
-            <ReviewTaskSelection state={detail.state} retry={detail.reload} />
+            <ReviewTaskSelection
+              state={detail.state}
+              retry={detail.reload}
+              refresh={detail.refresh}
+              clearHref={listKey}
+            />
           </section>
         </div>
       </div>
@@ -181,11 +204,13 @@ export function ReviewQueue({
 function ReviewListResults({
   state,
   retry,
+  refresh,
   query,
   taskId,
 }: {
   state: ReviewResourceState<ReviewTaskPage>;
   retry: () => void;
+  refresh: () => void;
   query: ReviewTaskQuery;
   taskId: string | null;
 }) {
@@ -193,7 +218,11 @@ function ReviewListResults({
     return <ReviewLoading label="검토 목록을 불러오는 중이에요" />;
   if (state.status === 'error')
     return (
-      <ReviewLoadError message="검토 목록을 불러오지 못했어요" retry={retry} />
+      <ReviewLoadError
+        message="검토 목록을 불러오지 못했어요"
+        kind={state.kind}
+        retry={retry}
+      />
     );
   if (state.status !== 'ready') return null;
   const { items, page, size, total } = state.data;
@@ -201,6 +230,9 @@ function ReviewListResults({
   const outOfRange = items.length === 0 && total > 0 && query.page > 1;
   return (
     <>
+      {state.stale && (
+        <ReviewStaleNotice retry={refresh} refreshing={state.refreshing} />
+      )}
       {items.length === 0 ? (
         <div className="rounded-card border border-border bg-card text-center">
           <ReviewEmpty
