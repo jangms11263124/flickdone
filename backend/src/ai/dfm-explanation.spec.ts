@@ -250,6 +250,11 @@ describe('113 DFM explanation core', () => {
       measured: null,
       threshold: '0.3',
     });
+    // 측정 뒤 WARN 문장('작은 돌출부가…')으로 바뀌지 않고 못 쟀다는 안내가 최종 설명에 남는다
+    expect(done.checks[0]?.explanation).toMatch(
+      /^돌출부 두께는 자동 검사 범위 밖이라 확인하지 못했어요\. 가는 핀이나 리브가 있으면 출력 중 부러지거나 뭉개질 수 있어요\./,
+    );
+    expect(done.checks[0]?.explanation).not.toContain('가장 가는 돌출부는');
   });
 
   it('does not share mutable input or initial output with the pending model job', async () => {
