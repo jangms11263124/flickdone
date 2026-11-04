@@ -68,7 +68,7 @@ export function fitToMaterial(
   return fitted;
 }
 
-/** 다른 파일에 그대로 옮길 조건 ("모든 파일에 같은 조건") */
+/** 다른 파일에 그대로 옮길 조건 ("모든 파일에 적용") */
 export function copyableOptions(options: Options): ItemOptionsPatch {
   return {
     materialCode: options.materialCode,
@@ -76,6 +76,34 @@ export function copyableOptions(options: Options): ItemOptionsPatch {
     finishCodes: options.finishCodes,
     layerHeightMm: options.layerHeightMm,
   };
+}
+
+/** 재질 카드에 보일 이름. 괄호 속 영문(Tough · Flexible 80A)은 작은 글자로 아래 줄에 둔다 */
+export function materialLabel(name: string): {
+  main: string;
+  sub: string | null;
+} {
+  const open = name.lastIndexOf('(');
+  const main = name.slice(0, open).trim();
+  const sub = name.slice(open + 1, -1).trim();
+  const split =
+    open > 0 &&
+    name.endsWith(')') &&
+    main !== '' &&
+    sub !== '' &&
+    !/[()]/.test(sub);
+  return split ? { main, sub } : { main: name, sub: null };
+}
+
+/** 두 품목의 조건이 같은지. 후처리는 고른 순서를 따지지 않는다 */
+export function sameOptions(a: Options, b: Options) {
+  return (
+    a.materialCode === b.materialCode &&
+    a.quantity === b.quantity &&
+    a.layerHeightMm === b.layerHeightMm &&
+    a.finishCodes.length === b.finishCodes.length &&
+    a.finishCodes.every((code) => b.finishCodes.includes(code))
+  );
 }
 
 /** 보낸 칸만 바꾼 품목 옵션 (저장 전에 화면에 먼저 보여 줄 때) */

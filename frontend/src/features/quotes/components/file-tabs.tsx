@@ -65,7 +65,7 @@ export function FileTabs({
       })}
       <li>
         <Button onClick={onAdd} disabled={addDisabled} className="min-h-11">
-          추가
+          파일 추가
         </Button>
       </li>
     </ul>

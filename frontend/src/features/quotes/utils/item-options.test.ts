@@ -5,6 +5,8 @@ import {
   applyOptionsPatch,
   fitToMaterial,
   patchForMaterial,
+  materialLabel,
+  sameOptions,
 } from './item-options';
 
 const clear: Material = {
@@ -101,5 +103,55 @@ describe('applyOptionsPatch', () => {
   it('null은 값을 비운다', () => {
     const next = applyOptionsPatch(quote, 1, { layerHeightMm: null });
     expect(next.items[0]?.options.layerHeightMm).toBeNull();
+  });
+});
+
+describe('sameOptions', () => {
+  const options = {
+    materialCode: 'STD_GREY',
+    quantity: 5,
+    finishCodes: ['SANDING', 'PAINTING'],
+    layerHeightMm: null,
+  };
+
+  it('후처리는 고른 순서를 따지지 않고, 칸 하나라도 다르면 다르다', () => {
+    expect(
+      sameOptions(options, {
+        ...options,
+        finishCodes: ['PAINTING', 'SANDING'],
+      }),
+    ).toBe(true);
+    expect(sameOptions(options, { ...options, quantity: 6 })).toBe(false);
+    expect(sameOptions(options, { ...options, finishCodes: ['SANDING'] })).toBe(
+      false,
+    );
+    expect(sameOptions(options, { ...options, layerHeightMm: 0.05 })).toBe(
+      false,
+    );
+  });
+});
+
+describe('materialLabel', () => {
+  it('괄호 속 영문은 아래 줄로 나누고, 괄호가 없으면 그대로 둔다', () => {
+    expect(materialLabel('연질(Flexible 80A)')).toEqual({
+      main: '연질',
+      sub: 'Flexible 80A',
+    });
+    expect(materialLabel('내마모·연성 (Durable)')).toEqual({
+      main: '내마모·연성',
+      sub: 'Durable',
+    });
+    expect(materialLabel('스탠다드 그레이')).toEqual({
+      main: '스탠다드 그레이',
+      sub: null,
+    });
+    for (const name of [
+      '(Tough)',
+      '고강도()',
+      'A(B(C))',
+      '고강도(Tough) 레진',
+    ]) {
+      expect(materialLabel(name)).toEqual({ main: name, sub: null });
+    }
   });
 });
