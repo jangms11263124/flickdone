@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import sysconfig
 
 from .models import ParseFailure, WorkerError, compact_json
 from .process_memory import resident_bytes
@@ -27,6 +28,8 @@ def run_analyzer(
     deadline=None,
     *,
     memory_limit_bytes=None,
+    metrics=None,
+    direct_python=False,
 ):
     if memory_limit_bytes is None and analyzer == MESH_ANALYZER:
         memory_limit_bytes = MESH_MAX_RSS_BYTES
@@ -76,6 +79,18 @@ def run_analyzer(
         str(request_path),
         str(result_path),
     ]
+    # Windows venv 실행기는 별도 Python 자식을 띄운다. CPU 워커는 실제 계산 PID의
+    # RSS·종료를 제어하도록 같은 버전의 기본 실행기에 현재 venv 패키지만 연결한다.
+    # 기존 분석 워커의 실행 방식은 기본값으로 유지한다.
+    if direct_python and os.name == "nt" and sys._base_executable != sys.executable:
+        command = [
+            sys._base_executable,
+            "-c",
+            "import runpy,site,sys;site.addsitedir(sys.argv.pop(1));runpy.run_module('analysis_worker.child',run_name='__main__')",
+            sysconfig.get_path("purelib"),
+            str(request_path),
+            str(result_path),
+        ]
     with subprocess.Popen(
         command,
         stdin=subprocess.DEVNULL,
@@ -89,7 +104,12 @@ def run_analyzer(
                 lease.check()
                 if memory_limit_bytes is not None and process.poll() is None:
                     try:
-                        exceeded = resident_bytes(process.pid) > memory_limit_bytes
+                        rss = resident_bytes(process.pid)
+                        if metrics is not None:
+                            metrics["peakRssBytes"] = max(
+                                metrics.get("peakRssBytes", 0), rss
+                            )
+                        exceeded = rss > memory_limit_bytes
                     except OSError as exc:
                         # /proc may lose VmRSS just before waitpid can reap the
                         # child. Confirm exit before treating that as a broken

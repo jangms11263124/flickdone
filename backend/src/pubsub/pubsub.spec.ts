@@ -2,7 +2,7 @@ import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { ConfigService } from '@nestjs/config';
 import type { Env } from '../config/env';
-import { KakaoPubSub, PubSubError } from './pubsub';
+import { KakaoModelJobPubSub, KakaoPubSub, PubSubError } from './pubsub';
 
 type Received = { req: IncomingMessage; body: string };
 
@@ -55,6 +55,28 @@ describe('KakaoPubSub', () => {
     server?.closeAllConnections();
     await new Promise((resolve) => server?.close(resolve) ?? resolve(null));
     server = undefined;
+  });
+
+  it('CPU 작업은 형상 분석과 다른 토픽으로 보낸다', async () => {
+    const fake = await fakePubSub(200, '{"messageIds":["m1"]}');
+    server = fake.server;
+    const values: Partial<Env> = {
+      PUBSUB_ENDPOINT: fake.url,
+      PUBSUB_TOPIC_ID: 'analysis',
+      PUBSUB_MODEL_JOB_TOPIC_ID: 'model-cpu',
+      PUBSUB_ACCESS_KEY: 'test-access',
+      PUBSUB_SECRET_KEY: 'test-secret',
+    };
+    const config = {
+      get: (key: keyof Env) => values[key],
+    } as unknown as ConfigService<Env, true>;
+    await new KakaoModelJobPubSub(config).publish([
+      { jobPublicId: 'mjb_test' },
+    ]);
+    expect(fake.received[0]?.req.url).toBe('/v2/topics/model-cpu/publish');
+    delete values.PUBSUB_MODEL_JOB_TOPIC_ID;
+    expect(new KakaoModelJobPubSub(config).configured).toBe(false);
+    expect(new KakaoPubSub(config).configured).toBe(true);
   });
 
   it('설정이 없으면 configured=false, 발행은 PUBSUB_NOT_CONFIGURED', async () => {

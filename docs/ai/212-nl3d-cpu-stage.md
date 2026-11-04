@@ -172,8 +172,29 @@ S15P31D110-110(미세 피처 측정 `feature-0.2.2`)이 develop에 머지되어 
 
 ## 남은 일
 
-- **워커 연결(같은 이슈 후속 MR):** `model_jobs` 확정 후 BE160 방식(Pub/Sub Pull, DB 대조, 원자 점유, 하트비트, 1분 뒤 재시도, 총 3회)으로 `run_stage`를 감싼다. 측정은 별도 프로세스에서 돌려 시간·메모리를 강제로 제한한다.
+- **워커 연결:** 2차에서 구현했다(아래). 실제 카카오 구독·분석 VM 배포·GPU 결과와의 전체 연결은 176·179 및 C7·C10에서 검증한다.
 - **분석 워커 VM 메모리(계약 C10):** 누적 최대 약 3.3GB를 관측했다(로컬 Windows, 위 표). 16GB VM에서 형상 분석과 동시에 돌릴 때의 상한을 인프라와 정한다.
 - **측정 코드 의존:** MR !122·!123 머지 전에는 위 표의 MIN_WALL·ENCLOSED_CAVITY가 미측정으로 나온다. 머지 뒤 develop 기준으로 다시 확인한다.
 - **고객 업로드의 구멍 위치:** 곡면 피규어에 바닥이 평평한 구멍은 대부분 거절된다. 화면에서 위치를 고르게 하거나, 고객 동의를 받아 업로드도 격자로 다시 만드는 선택지를 FE·기획과 정한다.
 - **`WALL_BELOW_NUMERIC_RESOLUTION`:** 곡면 구멍 테두리에서 실제로 나왔다. !122 리뷰 P3 의견의 근거로 측정 담당에게 전달한다.
+
+## 워커 연결(2차, 2026-11-04)
+
+구조와 실행법은 [워커 README](../../backend/worker/README.md#자연어-3d-cpu-워커-212-2차)를 따른다. 새 FastAPI·GPU API를 추가하지 않는다.
+
+| 구성 | 구현 |
+| --- | --- |
+| Nest 발행기 | `ModelJobCpuPublisher`: 기존 outbox 발행 로직을 재사용하되 CPU 이벤트·토픽·model_jobs 상태를 별도로 선택. 1초/10건/발행 점유 30초, 실패 5·30·60초 |
+| Python 연결 | `backend/worker/nl3d_worker`: DB 원자 점유 → 입력 선택 → 하위 프로세스 → S3 → 짧은 결과 트랜잭션 → ACK |
+| 점유·하트비트 | 90초/별도 스레드 20초. `started_at` 최초 값 유지. 만료·취소·다른 attempt는 저장 금지 |
+| 실행 제한 | 최대 600초와 작업 마감 중 이른 시각, 잠정 RSS 5GiB. 이전 관측 3.3~3.8GB에 여유. VM 하드 제한은 C10 후속 |
+| 재시도 | 총 3회. 일시 오류는 작업 재대기+outbox 1분 뒤 발행을 하나의 SQL 문장으로 저장. 이전 메시지가 즉시 다시 점유하지 못하도록 DB의 재예약 표시 확인 |
+| 완료 신호 | 상태 변경과 같은 트랜잭션의 `pg_notify('model_job_events', publicId)`. 기존 Nest LISTEN/SSE 사용(C3 해결) |
+| 진행 단계 | 콜백이 없으므로 점유 시 `MAKING_PRINTABLE`, 업로드 전 `UPLOADING_RESULT`만 기록 |
+| 정책 | DB 활성 스냅샷의 `settings.DFM`·기본 장비. 활성 정책이 없을 때만 문서화된 CPU 기본값. 미리 판정이며 최종 견적 DFM은 NestJS 권한 |
+| 계약 실패 | `StageFailure`는 즉시 FAILED. PLAN_INVALID의 fields·OPERATION_FAILED의 operationIndex 보존. SHAPE_EDIT 배율 부재는 SOURCE_UNREADABLE·retryable=false |
+| 산출물 | 시도별 STL/GLB 키·크기·SHA-256·MIME 저장. 로컬 path 제거. 고아 객체는 175 정리 정책 후속까지 보관 |
+
+기하 알고리즘은 유지했다. 보관된 177 패치 중 CPU 계획 검증 부분만 복원해 비문자열 face·명시적 null 숫자·NaN/Infinity를 거절하고 FACES를 분리했다.
+
+**검증 경계:** 로컬 일회용 PostgreSQL과 실제 Python 자식 프로세스·기하 함수·고객 API로 성공/실패를 확인한다. S3는 서명 검증 없는 로컬 시험 대역, Pub/Sub는 시험 대역이다. 실제 기업 Qwen·SSAFY GPU·카카오 Pub/Sub·운영 VM을 호출하지 않는다. 상세 명령·수치는 저장소 밖 `codex_기획/212_2차_결과보고.md`에 기록한다.

@@ -1,4 +1,4 @@
-# 213 자연어 3D 생성·편집 연동 계약 (v0.3.5 초안)
+# 213 자연어 3D 생성·편집 연동 계약 (v0.3.6 초안)
 
 이 문서는 Jira S15P31D110-213의 산출물이다. 자연어 3D 생성·편집 기능에서 NestJS, CPU 단계 Python 워커, GPU 워커가 주고받는 값과 책임을 정한다. 백엔드·프론트·인프라 담당이 검토한 뒤 v1로 확정한다.
 
@@ -271,6 +271,11 @@ GPU 서버는 NAT 뒤에 있어 들어오는 연결이 안 된다(1.1). 그래�
 
 ### 6.2 CPU 단계 Python 워커(Pub/Sub Pull, 분석 워커 VM)
 
+- 212 2차 구현: CPU 전용 토픽 `PUBSUB_MODEL_JOB_TOPIC_ID`·구독 `PUBSUB_MODEL_JOB_SUBSCRIPTION_ID`를 형상 분석과 분리한다. Nest 발행기는 1초/10건, 발행 점유 30초, 발행 오류 재시도 5·30·60초다. `WAITING_CPU`·`CPU_RUNNING` 작업의 해당 이벤트만 발행한다.
+- 워커는 동시 1건, 점유 90초·별도 하트비트 20초·총 3회·시도 최대 600초와 작업 마감 중 이른 쪽·잠정 RSS 5GiB다. 실제 VM의 동시 실행 메모리/CPU 한도는 C10에서 추가 합의한다.
+- 진행 콜백이 없어 점유 시 `MAKING_PRINTABLE`, 업로드 전 `UPLOADING_RESULT`만 알린다. `pg_notify` 채널은 `model_job_events`이며 기존 Nest LISTEN에 연결한다.
+- 입력의 배율·재질별 WARN 두께를 추측하지 않는다. 형태 편집 `mmPerUnit` 부재는 `SOURCE_UNREADABLE`·`retryable=false`. 최소 벽은 `output.minWallMm`(없으면 0.6), 판정 정책은 DB 활성 스냅샷의 DFM·기본 장비를 사용한다. 활성 정책이 없을 때만 CPU 모듈 기본값을 쓴다.
+
 - 받는 방식: Pub/Sub 메시지 `{ "jobPublicId": "mjb_…" }`. **메시지는 "다시 확인하라"는 알림이고 `attemptId`를 싣지 않는다.**
 - 점유: CPU 워커가 DB에서 `WAITING_CPU`인 그 작업을 `CPU_RUNNING`으로 바꾸며 새 `attemptId`·`leaseUntil`을 쓴다(조건부 한 문장). 같은 문장에서 `started_at = COALESCE(started_at, now())`도 쓴다(정밀 편집은 여기가 처음 점유다). 바꾼 행이 없으면(이미 점유됐거나 끝났거나 취소됨) 처리하지 않고 ACK만 한다. 같은 메시지가 여러 번 와도 한 번만 점유된다.
 - 처리 중 하트비트로 `leaseUntil`을 늘리고, 결과 저장 때는 자기 `attemptId`가 DB의 현재 값과 같을 때만 저장한다.
@@ -283,6 +288,9 @@ GPU 서버는 NAT 뒤에 있어 들어오는 연결이 안 된다(1.1). 그래�
 - 26번 실험의 CPU 단계 시간(42~76초, 최대 메모리 1.7~3.8GB)은 GPU 서버 CPU에서 4스레드로 잰 값이다. 분석 워커 VM에서 다시 잰다(C10).
 
 ### 6.3 장애와 재시도
+
+- CPU 일시 오류(예외·시간·RSS·저장소)는 시도가 남으면 같은 SQL 문장에서 `WAITING_CPU`와 outbox `PENDING`(1분 뒤)을 기록한다. 이미 배달된 중복 메시지도 이 1분 대기를 우회하지 않는다. 3회 소진은 `WORKER_LOST`다. `StageFailure`는 즉시 FAILED이며 `retryable`은 고객이 새 작업을 시도할 수 있는지를 뜻한다.
+- CPU 결과 저장은 현재 `CPU_RUNNING`·동일 attempt·살아 있는 점유·작업 마감을 조건으로 한다. 취소·만료로 조건이 어긋나면 저장하지 않고 ACK한다. DB 확정을 확인할 수 없으면 ACK하지 않는다. 이미 올린 시도별 객체는 바로 삭제하지 않으며 175 정리 정책과 연결한다.
 
 원칙: 작업 상태는 DB에만 있고, 모든 단계는 같은 일을 두 번 해도 결과가 같게 만든다.
 
@@ -454,7 +462,7 @@ GPU 서버는 NAT 뒤에 있어 들어오는 연결이 안 된다(1.1). 그래�
 | 번호 | 내용 | 정할 사람 |
 | --- | --- | --- |
 | C1 | SSAFY GPU 서버에서 Object Storage 서명 URL로 내려받기·올리기가 되는지. NestJS 공개 HTTPS(도메인)는 2026-11-02 확인(TLS 1.3, `/api/v1/health` 200) | 인프라·AI |
-| C3 | CPU 워커 → NestJS 완료 신호. 제안: 형상 분석처럼 결과 저장 트랜잭션에서 `pg_notify('model_job_events', publicId)`, NestJS `pg-listener.ts`에 채널 추가 | 백엔드 |
+| C3 (해결) | 212 2차에서 점유·단계 변경·종료/재대기 트랜잭션의 `pg_notify('model_job_events', publicId)`를 구현했다. 기존 Nest LISTEN/SSE 경로 사용 | 백엔드 |
 | C4 | 결과 등록 시점(`accept` 또는 즉시), 비회원 허용. 횟수 제한은 잠정: 고객당 진행 중 1건, 시간당 10건, GPU 대기열 10건(4.1, 174 2차 구현) | 백엔드 |
 | C5 | 생성 결과의 기본 `maxDimensionMm`(키링 40mm, 피규어 60mm 등)과 화면 입력 방식 | 프론트·기획 |
 | C6 | 색 없는 STL·OBJ의 `SHAPE_EDIT` 지원 범위와 원본 크기 상한. 정해질 때까지 시험 기능으로 표시 | AI |
@@ -467,6 +475,7 @@ GPU 서버는 NAT 뒤에 있어 들어오는 연결이 안 된다(1.1). 그래�
 
 | 버전 | 날짜 | 내용 |
 | --- | --- | --- |
+| v0.3.6 | 2026-11-04 | 212 CPU 전용 토픽·구독, 점유/하트비트·실행 한도, 결과 후 ACK, 1분 재시도·계약 실패, 배율 부재·고아 객체 정책, C3 해결을 2차 구현과 동기화 |
 | v0.3.5 | 2026-11-04 | 해석·안전 검사를 NestJS 직접 Qwen 호출로 구현(177·227). FastAPI 해석·계획 검증·health·서비스 토큰 제거. CPU 단계는 Pub/Sub Pull·DB 직접 점유 Python 워커로 유지. C9 해결, C7을 워커 자원 접근으로 변경 |
 | v0.2 | 2026-10-31 | 첫 초안 |
 | v0.3.4 | 2026-11-03 | MR !162(FE 233) 요청 반영(S15P31D110-244): 해석 응답 `subjectKo`, 생성 크기는 `RESIZE LONGEST`로만, 안전 검사 거절 `CONTENT_REJECTED`, 사용자 해석 요청 `{ text, sourceFileId }`. 작업 `startedAt`, 조회 `queueAhead`, 실패 공개 `details`(`reason: QUEUE`·`fields`·`operationIndex`) |
