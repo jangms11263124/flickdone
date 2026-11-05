@@ -132,6 +132,32 @@ describe('승인', () => {
     expect(source.approve).not.toHaveBeenCalled();
   });
 
+  it('결과 메일과 새 유효기간을 안내한다', () => {
+    setup();
+    fireEvent.click(button('승인'));
+    const text = screen.getByRole('dialog').textContent;
+    expect(text).toContain('고객에게 견적이 도착하고 유효기간이 새로 시작돼요');
+    expect(text).toContain('고객에게 결과 메일이 가요');
+  });
+
+  it('금지 키워드 건은 승인을 열 수 없고 반려만 할 수 있다고 알린다', () => {
+    setup(
+      {},
+      richDetail({
+        items: [pricedItem()],
+        reasons: [{ code: 'HIGH_AMOUNT' }, { code: 'PROHIBITED_KEYWORD' }],
+      }),
+    );
+    expect(button('승인').disabled).toBe(true);
+    expect(button('품목 조정').disabled).toBe(true);
+    expect(button('반려').disabled).toBe(false);
+    expect(
+      screen.getByText('금지 키워드가 있는 견적이라 반려만 할 수 있어요.'),
+    ).toBeTruthy();
+    fireEvent.click(button('승인'));
+    expect(dialog()).toBeNull();
+  });
+
   it('가격 없는 품목이 있으면 승인을 열 수 없다', () => {
     setup({}, richDetail({ items: [pricedItem(), unpricedItem()] }));
     expect(button('승인').disabled).toBe(true);
@@ -141,6 +167,18 @@ describe('승인', () => {
 });
 
 describe('반려', () => {
+  it('사유는 고객 반려 메일에 전달되고 메모는 고객에게 보이지 않는다고 구분해 안내한다', () => {
+    setup();
+    fireEvent.click(button('반려'));
+    const dialogText = screen.getByRole('dialog').textContent;
+    expect(dialogText).toContain('고객에게 반려 메일로 전달돼요');
+    expect(dialogText).toContain('고객이 이해할 수 있게 적어주세요');
+    expect(dialogText).toContain('고객에게는 보이지 않아요');
+    expect(dialogText).toContain('고객에게 반려 메일이 가요');
+    // 사유 칸 설명은 사유 입력에 연결돼 함께 읽힌다
+    expect(field(/반려 사유/).getAttribute('aria-describedby')).toBeTruthy();
+  });
+
   it('사유가 비어 있으면 보내지 않고 사유 입력으로 포커스를 옮긴다', () => {
     const { source } = setup();
     fireEvent.click(button('반려'));
@@ -277,7 +315,7 @@ describe('요청 중과 실패', () => {
     expect(source.approve).toHaveBeenCalledTimes(1);
   });
 
-  it('네트워크 오류는 대화상자에 알리고 다시 조회하지 않으며 다시 시도할 수 있다', async () => {
+  it('네트워크 오류는 대화상자에 알리고 처리 여부를 확인하려고 다시 조회하며 다시 시도할 수 있다', async () => {
     const approve = vi
       .fn<ReviewQueueSource['approve']>()
       .mockRejectedValueOnce(apiError(0, NETWORK_ERROR))
@@ -287,11 +325,85 @@ describe('요청 중과 실패', () => {
     fireEvent.click(button('승인하기'));
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('서버에 연결할 수 없어요');
-    expect(onResolved).not.toHaveBeenCalled();
+    expect(onResolved).toHaveBeenCalledTimes(1);
     fireEvent.click(button('승인하기'));
     await waitFor(() => expect(dialog()).toBeNull());
     expect(approve).toHaveBeenCalledTimes(2);
-    expect(onResolved).toHaveBeenCalledTimes(1);
+    expect(onResolved).toHaveBeenCalledTimes(2);
+  });
+
+  it('금지 키워드 거절(409)은 대화상자에 알리고 다시 조회하지 않는다', async () => {
+    const { onResolved } = setup({
+      approve: vi
+        .fn<ReviewQueueSource['approve']>()
+        .mockRejectedValue(apiError(409, 'PROHIBITED_KEYWORD_REJECT_ONLY')),
+    });
+    fireEvent.click(button('승인'));
+    fireEvent.click(button('승인하기'));
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      '금지 키워드가 있는 견적이라 반려만 할 수 있어요.',
+    );
+    expect(dialog()).not.toBeNull();
+    expect(onResolved).not.toHaveBeenCalled();
+  });
+
+  it('다시 조회한 결과 이미 처리된 건이면 열려 있던 대화상자를 닫고 알린다', async () => {
+    const approve = vi
+      .fn<ReviewQueueSource['approve']>()
+      .mockRejectedValue(apiError(0, NETWORK_ERROR));
+    const onResolved = vi.fn();
+    const detail = richDetail({ items: [pricedItem()] });
+    const view = render(
+      <ReviewProcessing
+        task={{ ...detail, taskId: 'task-1' }}
+        source={{ approve, reject: vi.fn() }}
+        onResolved={onResolved}
+      />,
+    );
+    fireEvent.click(button('승인'));
+    fireEvent.click(button('승인하기'));
+    await screen.findByRole('alert');
+    // 요청이 서버에서는 처리됐고, 다시 조회한 상세가 처리된 상태로 온다
+    view.rerender(
+      <ReviewProcessing
+        task={{ ...detail, taskId: 'task-1', status: 'APPROVED' }}
+        source={{ approve, reject: vi.fn() }}
+        onResolved={onResolved}
+      />,
+    );
+    await waitFor(() => expect(dialog()).toBeNull());
+    expect(screen.getByRole('status').textContent).toBe(
+      '이미 처리된 검토 건이에요. 최신 상태를 불러왔어요.',
+    );
+    expect(
+      screen.getByText('이미 처리된 검토 건이라 다시 처리할 수 없어요.'),
+    ).toBeTruthy();
+  });
+
+  it('요청 중에 처리된 상태가 와도 응답이 올 때까지 대화상자를 두고 응답이 안내를 정한다', async () => {
+    const pending = deferred<ReviewResolution>();
+    const approve = vi.fn<ReviewQueueSource['approve']>(() => pending.promise);
+    const detail = richDetail({ items: [pricedItem()] });
+    const view = render(
+      <ReviewProcessing
+        task={{ ...detail, taskId: 'task-1' }}
+        source={{ approve, reject: vi.fn() }}
+        onResolved={vi.fn()}
+      />,
+    );
+    fireEvent.click(button('승인'));
+    fireEvent.click(button('승인하기'));
+    view.rerender(
+      <ReviewProcessing
+        task={{ ...detail, taskId: 'task-1', status: 'APPROVED' }}
+        source={{ approve, reject: vi.fn() }}
+        onResolved={vi.fn()}
+      />,
+    );
+    expect(dialog()).not.toBeNull();
+    await act(async () => pending.resolve(approved));
+    await waitFor(() => expect(dialog()).toBeNull());
+    expect(screen.getByRole('status').textContent).toContain('승인했어요');
   });
 
   it('다시 열면 앞선 오류와 완료 안내는 지워진다', async () => {

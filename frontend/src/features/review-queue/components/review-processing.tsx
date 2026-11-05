@@ -34,6 +34,8 @@ function successText(action: ReviewResolveAction, result: ReviewResolution) {
  * - 요청 중에는 대화상자가 닫히지 않고 버튼이 잠겨 같은 건을 두 번 보내지 않는다.
  * - 성공하거나 다른 운영자가 먼저 처리했으면(409) 대화상자를 닫고 안내를 남긴 뒤 `onResolved`로 목록·상세를 다시 조회한다.
  * - 가격·파일·재질이 서버 판단과 달랐던 실패도 다시 조회해 승인 불가 사유를 최신으로 맞춘다. 입력은 그대로 둬 다시 시도하게 한다.
+ * - 네트워크 오류는 서버에 닿았는지 모르므로 다시 조회해 처리 여부를 확인한다(GET이라 부작용이 없고, 실패해도 앞 화면을 둔 채 stale로만 알린다).
+ *   처리된 것으로 확인되면 열려 있던 대화상자를 닫고 안내해, 운영자가 새로고침하지 않아도 되게 한다.
  * 검토 건이 바뀌면 부모가 key로 새로 만들어 입력·안내를 비운다.
  */
 export function ReviewProcessing({
@@ -42,7 +44,7 @@ export function ReviewProcessing({
   onResolved,
   className,
 }: {
-  task: Pick<ReviewTaskDetail, 'taskId' | 'status' | 'items'> & {
+  task: Pick<ReviewTaskDetail, 'taskId' | 'status' | 'items' | 'reasons'> & {
     quote: Pick<ReviewTaskDetail['quote'], 'quoteNo'>;
   };
   /** 없으면 처리 버튼은 누를 수 없다 */
@@ -63,6 +65,16 @@ export function ReviewProcessing({
     setNotice(null);
     setAction(next);
   };
+
+  // 다시 조회한 결과 이미 처리된 건이면(요청이 실제로 처리됐거나 다른 운영자가 처리) 대화상자를 닫고 알린다.
+  // 요청 중에는 응답(성공·409)이 안내를 정하므로 끝난 뒤에 본다.
+  if (action !== null && !pending && task.status !== 'OPEN') {
+    setAction(null);
+    setNotice({
+      tone: 'warning',
+      text: '이미 처리된 검토 건이에요. 최신 상태를 불러왔어요.',
+    });
+  }
 
   const submit = async (form: ReviewResolveForm) => {
     if (!source || !action || inFlight.current) return;

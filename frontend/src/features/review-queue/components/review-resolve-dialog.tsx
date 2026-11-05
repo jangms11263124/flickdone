@@ -30,7 +30,7 @@ const COPY = {
   approve: {
     title: '이 견적을 승인할까요?',
     description:
-      '승인하면 견적이 확정되고 유효기간이 새로 시작돼요. 승인한 뒤에는 이 화면에서 되돌릴 수 없어요.',
+      '승인하면 고객에게 견적이 도착하고 유효기간이 새로 시작돼요. 고객에게 결과 메일이 가요. 승인한 뒤에는 이 화면에서 되돌릴 수 없어요.',
     submit: '승인하기',
     submitting: '승인하는 중',
     variant: 'primary',
@@ -38,7 +38,7 @@ const COPY = {
   reject: {
     title: '이 견적을 반려할까요?',
     description:
-      '반려하면 견적이 반려 상태가 돼요. 반려한 뒤에는 이 화면에서 되돌릴 수 없어요.',
+      '반려하면 견적이 반려 상태가 되고 고객에게 반려 메일이 가요. 반려한 뒤에는 이 화면에서 되돌릴 수 없어요.',
     submit: '반려하기',
     submitting: '반려하는 중',
     variant: 'danger',
@@ -153,7 +153,7 @@ function ResolveForm({
           <Field
             label="반려 사유 (필수)"
             error={reasonError}
-            description="반려하는 이유를 적어주세요."
+            description="고객에게 반려 메일로 전달돼요. 고객이 이해할 수 있게 적어주세요."
           >
             <Textarea
               name="reason"

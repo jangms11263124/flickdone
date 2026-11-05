@@ -78,11 +78,29 @@ describe('reviewResolveFailure', () => {
     expect(message('RATE_LIMITED', 429)).toContain('요청이 많아요');
   });
 
-  it('네트워크 오류는 처리됐는지 먼저 확인하라고 안내한다', () => {
+  it('네트워크 오류는 처리 여부를 확인하려고 화면을 다시 불러온다고 안내한다', () => {
     const result = reviewResolveFailure(fail(0, NETWORK_ERROR), 'approve');
     expect(result.message).toContain('서버에 연결할 수 없어요');
-    expect(result.message).toContain('새로고침으로 상태를 먼저 확인');
-    expect(result.alreadyResolved).toBe(false);
+    expect(result.message).toContain(
+      '처리됐는지 확인하려고 화면을 다시 불러올게요',
+    );
+    expect(result).toMatchObject({ alreadyResolved: false, outdated: true });
+  });
+
+  it('금지 키워드 검토 건의 승인·조정 거절(409)은 반려만 할 수 있다고 안내한다', () => {
+    // details가 없고, 다시 시도해도 계속 실패하므로 다시 조회하지 않는다
+    for (const action of ['approve', 'reject'] as const) {
+      expect(
+        reviewResolveFailure(
+          fail(409, 'PROHIBITED_KEYWORD_REJECT_ONLY'),
+          action,
+        ),
+      ).toEqual({
+        message: '금지 키워드가 있는 견적이라 반려만 할 수 있어요.',
+        alreadyResolved: false,
+        outdated: false,
+      });
+    }
   });
 
   it('알 수 없는 오류는 서버 메시지를 보이지 않고 일반 문구를 쓴다', () => {

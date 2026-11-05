@@ -660,7 +660,7 @@ describe('승인·반려 처리 후 갱신', () => {
     expect(source.detail).toHaveBeenCalledTimes(2);
   });
 
-  it('처리 실패(네트워크)는 화면을 다시 조회하지 않고 대화상자에서 다시 시도하게 한다', async () => {
+  it('처리 실패(네트워크)는 처리 여부를 확인하려고 화면을 다시 조회하고 대화상자에서 다시 시도하게 한다', async () => {
     navigation.search = '?taskId=first';
     const source = sourceForProcessing();
     source.approve.mockRejectedValue(new ApiError(0, 'NETWORK_ERROR', ''));
@@ -671,8 +671,39 @@ describe('승인·반려 처리 후 갱신', () => {
     expect((await screen.findByRole('alert')).textContent).toContain(
       '서버에 연결할 수 없어요',
     );
-    expect(source.list).toHaveBeenCalledTimes(1);
-    expect(source.detail).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(source.detail).toHaveBeenCalledTimes(2));
+    expect(source.list).toHaveBeenCalledTimes(2);
+    // 아직 열린 건이면 대화상자와 입력이 그대로라 다시 시도할 수 있다
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(
+      screen.getByRole<HTMLButtonElement>('button', { name: '승인하기' })
+        .disabled,
+    ).toBe(false);
+  });
+
+  it('네트워크 오류였지만 실제로 처리됐다면 다시 조회해 대화상자를 닫고 처리된 상태를 보인다', async () => {
+    navigation.search = '?taskId=first';
+    const source = sourceForProcessing();
+    source.approve.mockRejectedValue(new ApiError(0, 'NETWORK_ERROR', ''));
+    open(source);
+    await within(selected()).findByRole('heading', { name: 'Q-first' });
+    await act1('승인');
+    source.detail.mockResolvedValue(
+      approvable('first', {
+        status: 'APPROVED',
+        resolvedAt: '2026-11-04T01:00:00Z',
+      }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: '승인하기' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(within(selected()).getByRole('status').textContent).toBe(
+      '이미 처리된 검토 건이에요. 최신 상태를 불러왔어요.',
+    );
+    expect(
+      within(selected()).getByText(
+        '이미 처리된 검토 건이라 다시 처리할 수 없어요.',
+      ),
+    ).toBeTruthy();
   });
 });
 

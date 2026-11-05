@@ -6,7 +6,10 @@ export type ReviewResolveFailure = {
   message: string;
   /** 다른 운영자가 먼저 처리했다(409). 대화상자를 닫고 최신 상태를 보여 줘야 한다 */
   alreadyResolved: boolean;
-  /** 화면에 보이던 품목·파일 상태가 서버와 달랐다. 다시 조회해 승인 불가 사유를 갱신해야 한다 */
+  /**
+   * 화면 상태가 서버와 달랐거나 달라졌을 수 있다. 다시 조회해 승인 불가 사유를 갱신하거나,
+   * 처리됐는지 모르는 네트워크 오류에서 처리 여부를 확인해야 한다
+   */
   outdated: boolean;
 };
 
@@ -50,6 +53,9 @@ export function reviewResolveFailure(
         '다른 운영자가 이미 처리한 검토 건이에요. 최신 상태를 불러왔어요.',
         { alreadyResolved: true },
       );
+    case 'PROHIBITED_KEYWORD_REJECT_ONLY':
+      // details가 없다. 사유는 상세에 이미 있어 다시 조회해도 달라지지 않고, 다시 시도해도 계속 실패한다
+      return failure('금지 키워드가 있는 견적이라 반려만 할 수 있어요.');
     case 'QUOTE_PRICE_REQUIRED':
       return failure(
         `${itemsText(nos)}에 가격이 없어 승인할 수 없어요. 품목 조정으로 단가를 정해주세요.`,
@@ -83,8 +89,10 @@ export function reviewResolveFailure(
     case 'RATE_LIMITED':
       return failure('요청이 많아요. 잠시 후 다시 시도해주세요.');
     case NETWORK_ERROR:
+      // 요청이 서버에 닿았는지 모른다. 화면을 다시 조회해 처리 여부를 확인한다
       return failure(
-        '서버에 연결할 수 없어요. 연결을 확인하고 다시 시도해주세요. 처리됐는지 확실하지 않으면 새로고침으로 상태를 먼저 확인해주세요.',
+        '서버에 연결할 수 없어요. 처리됐는지 확인하려고 화면을 다시 불러올게요. 연결을 확인하고 다시 시도해주세요.',
+        { outdated: true },
       );
     default:
       return failure(GENERIC);

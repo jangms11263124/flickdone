@@ -4,7 +4,7 @@ import type { ReviewTaskDetail } from '../types';
 import { reviewActionAvailability } from '../utils/review-labels';
 
 type ReviewActionsProps = {
-  task: Pick<ReviewTaskDetail, 'status' | 'items'>;
+  task: Pick<ReviewTaskDetail, 'status' | 'items' | 'reasons'>;
   /** 각 처리를 시작하는 핸들러(대화상자 열기 등). 아직 붙지 않은 처리는 넘기지 않으며, 그 버튼은 누를 수 없다 */
   onApprove?: () => void;
   onAdjust?: () => void;
@@ -30,6 +30,9 @@ export function ReviewActions({
   const reasons: string[] = [];
   if (!availability.open) {
     reasons.push('이미 처리된 검토 건이라 다시 처리할 수 없어요.');
+  } else if (availability.prohibitedKeyword) {
+    // 서버도 이 사유를 먼저 판정한다. 승인·조정이 막힌 이유는 이것 하나라 다른 사유는 따로 보이지 않는다
+    reasons.push('금지 키워드가 있는 견적이라 반려만 할 수 있어요.');
   } else {
     if (availability.unusableFileItemNos.length > 0)
       reasons.push(
