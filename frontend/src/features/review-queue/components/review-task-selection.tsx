@@ -32,8 +32,8 @@ export function ReviewTaskSelection({
   refresh: () => void;
   /** 선택을 해제하는 주소. 없는 검토 건(404)에서 목록으로 돌아가는 데 쓴다 */
   clearHref: string;
-  /** 승인·반려를 처리하는 경계. 없으면 처리 버튼은 누를 수 없다 */
-  source?: Pick<ReviewQueueSource, 'approve' | 'reject'>;
+  /** 승인·반려·조정을 처리하는 경계. 없으면 처리 버튼은 누를 수 없다 */
+  source?: Pick<ReviewQueueSource, 'approve' | 'reject' | 'adjust'>;
   /** 처리 결과가 서버와 맞춰져 목록·상세를 다시 조회해야 할 때 */
   onResolved?: () => void;
 }) {
