@@ -104,6 +104,26 @@ export function interpretErrorMessage(error: unknown): string {
   return '글을 읽지 못했어요. 다시 보내주세요.';
 }
 
+/**
+ * 접수한 생성형 단계가 받은 해석과 맞지 않음: 400 VALIDATION_FAILED의 `details.fields[].path`가 `interpretationId`
+ * (docs/api.md 14장 POST /model-jobs, S15P31D110-258). 배포 전에 받은 해석이나 서명 키를 바꾼 뒤에 생긴다.
+ * 확인 카드 값을 고쳐도 풀리지 않아 글을 다시 해석해야 한다
+ */
+export function isInterpretationMismatch(error: unknown): boolean {
+  if (!isApiError(error, 'VALIDATION_FAILED')) return false;
+  const { fields } = error.details;
+  return (
+    Array.isArray(fields) &&
+    fields.some(
+      (field: unknown) =>
+        typeof field === 'object' &&
+        field !== null &&
+        'path' in field &&
+        field.path === 'interpretationId',
+    )
+  );
+}
+
 /** 작업 접수 실패 (docs/api.md 14장 POST /model-jobs 에러) */
 export function createJobErrorMessage(error: unknown): string {
   if (isApiError(error, 'MODEL_JOB_IN_PROGRESS')) {
@@ -120,6 +140,7 @@ export function createJobErrorMessage(error: unknown): string {
         return RATE_LIMITED_MESSAGE;
     }
   }
+  if (isInterpretationMismatch(error)) return '글을 다시 보내주세요.';
   if (isApiError(error, 'VALIDATION_FAILED')) {
     return '크기와 고리 치수를 다시 확인해주세요.';
   }

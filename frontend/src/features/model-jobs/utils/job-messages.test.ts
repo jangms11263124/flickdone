@@ -7,6 +7,7 @@ import {
   createJobErrorMessage,
   failureCopy,
   interpretErrorMessage,
+  isInterpretationMismatch,
   loadJobErrorMessage,
 } from './job-messages';
 import { modelJob } from './test-model-job';
@@ -164,6 +165,52 @@ describe('createJobErrorMessage', () => {
     expect(createJobErrorMessage(new Error('?'))).toBe(
       '만들기를 시작하지 못했어요. 잠시 후 다시 시도해주세요.',
     );
+  });
+
+  it('해석과 맞지 않으면 글을 다시 보내게 하고, 그 밖의 형식 오류는 치수를 확인하게 한다', () => {
+    const mismatch = error(400, 'VALIDATION_FAILED', {
+      fields: [
+        {
+          path: 'interpretationId',
+          reason: '해석 결과와 다른 계획입니다. 문장을 다시 해석해 주세요',
+        },
+      ],
+    });
+    expect(isInterpretationMismatch(mismatch)).toBe(true);
+    expect(createJobErrorMessage(mismatch)).toBe('글을 다시 보내주세요.');
+
+    const range = error(400, 'VALIDATION_FAILED', {
+      fields: [{ path: 'output.maxDimensionMm', reason: '5~200' }],
+    });
+    expect(isInterpretationMismatch(range)).toBe(false);
+    expect(createJobErrorMessage(range)).toBe(
+      '크기와 고리 치수를 다시 확인해주세요.',
+    );
+    expect(createJobErrorMessage(error(400, 'VALIDATION_FAILED'))).toBe(
+      '크기와 고리 치수를 다시 확인해주세요.',
+    );
+  });
+
+  it('VALIDATION_FAILED가 아니거나 fields 형식이 다르면 해석 대조 실패로 보지 않는다', () => {
+    const field = { path: 'interpretationId', reason: '?' };
+    expect(
+      isInterpretationMismatch(
+        error(409, 'IDEMPOTENCY_KEY_REUSED', { fields: [field] }),
+      ),
+    ).toBe(false);
+    expect(
+      isInterpretationMismatch(
+        error(400, 'VALIDATION_FAILED', { fields: 'interpretationId' }),
+      ),
+    ).toBe(false);
+    expect(
+      isInterpretationMismatch(
+        error(400, 'VALIDATION_FAILED', {
+          fields: [null, 'interpretationId', { reason: '?' }],
+        }),
+      ),
+    ).toBe(false);
+    expect(isInterpretationMismatch(new Error('interpretationId'))).toBe(false);
   });
 });
 
