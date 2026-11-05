@@ -927,6 +927,38 @@ export interface paths {
     patch: operations['AdminUsersController_update'];
     trace?: never;
   };
+  '/api/v1/admin/service-clients': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['ServiceClientsController_list'];
+    put?: never;
+    post: operations['ServiceClientsController_issue'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/service-clients/{clientId}/revoke': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['ServiceClientsController_revoke'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/model-jobs/interpret': {
     parameters: {
       query?: never;
@@ -9817,6 +9849,263 @@ export interface operations {
       };
       /** @description ROLE_CHANGE_NOT_ALLOWED · INVALID_STATUS_TRANSITION · LAST_ADMIN (자기 자신) */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  ServiceClientsController_list: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description 폐기한 것까지 만든 순서로. 토큰·해시는 없다 */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            items: {
+              clientId: string;
+              name: string;
+              scopes: (
+                | 'PRODUCTION_READ'
+                | 'PRODUCTION_EVENT_WRITE'
+                | 'SHIPMENT_WRITE'
+                | 'GPU_WORKER'
+              )[];
+              /**
+               * Format: date-time
+               * @description 폐기 시각. null이면 사용 중
+               */
+              revokedAt: string | null;
+            }[];
+          };
+        };
+      };
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN (관리자만) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  ServiceClientsController_issue: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @description 구분용 이름 (예: MES). 같은 이름도 된다 */
+          name: string;
+          scopes: (
+            | 'PRODUCTION_READ'
+            | 'PRODUCTION_EVENT_WRITE'
+            | 'SHIPMENT_WRITE'
+            | 'GPU_WORKER'
+          )[];
+        };
+      };
+    };
+    responses: {
+      /** @description 토큰 발급. 토큰 원문은 이 응답에서 한 번만 보여 주고 DB에는 해시만 저장한다. 같은 요청을 다시 보내면 토큰이 하나 더 생긴다 */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            clientId: string;
+            name: string;
+            scopes: (
+              | 'PRODUCTION_READ'
+              | 'PRODUCTION_EVENT_WRITE'
+              | 'SHIPMENT_WRITE'
+              | 'GPU_WORKER'
+            )[];
+            /**
+             * Format: date-time
+             * @description 폐기 시각. null이면 사용 중
+             */
+            revokedAt: string | null;
+            /** @description svc_로 시작하는 토큰. 이 응답에서 한 번만 보여 주고 다시 조회할 수 없다 */
+            token: string;
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN (관리자만) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  ServiceClientsController_revoke: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        clientId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description 폐기. 그 토큰은 다음 요청부터 401. 이미 폐기했으면 처음 폐기 시각 그대로. 주소에는 토큰이 아니라 clientId를 쓴다 */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            clientId: string;
+            name: string;
+            scopes: (
+              | 'PRODUCTION_READ'
+              | 'PRODUCTION_EVENT_WRITE'
+              | 'SHIPMENT_WRITE'
+              | 'GPU_WORKER'
+            )[];
+            /**
+             * Format: date-time
+             * @description 폐기 시각. null이면 사용 중
+             */
+            revokedAt: string | null;
+          };
+        };
+      };
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN (관리자만) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
         headers: {
           [name: string]: unknown;
         };
