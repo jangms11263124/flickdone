@@ -1,4 +1,4 @@
-# 213 자연어 3D 생성·편집 연동 계약 (v0.3.7 초안)
+# 213 자연어 3D 생성·편집 연동 계약 (v0.3.8 초안)
 
 이 문서는 Jira S15P31D110-213의 산출물이다. 자연어 3D 생성·편집 기능에서 NestJS, CPU 단계 Python 워커, GPU 워커가 주고받는 값과 책임을 정한다. 백엔드·프론트·인프라 담당이 검토한 뒤 v1로 확정한다.
 
@@ -230,7 +230,7 @@ GPU 서버는 NAT 뒤에 있어 들어오는 연결이 안 된다(1.1). 그래�
 
 | 메서드·경로 | 요청 | 응답 |
 | --- | --- | --- |
-| `POST /internal/gpu/jobs/claim` | `{ "workerId", "loaded": "TRELLIS" \| "ALCHEMY" \| null }` | `200 { jobId, attemptId, leaseSeconds, kind, generative: { mode, promptEn }, seed, source: { format } \| null }`. 대기 작업이 없으면 `204` |
+| `POST /internal/gpu/jobs/claim` | `{ "workerId", "loaded": "TRELLIS" \| "ALCHEMY" \| null }` | `200 { jobId, attemptId, leaseSeconds, kind, generative: { mode, promptEn }, seed, source: { format, unit: MM·INCH } \| null }`. 대기 작업이 없으면 `204` |
 | `POST /internal/gpu/jobs/{id}/transfer-urls` | `{ attemptId, upload: [{ name: "baked.glb" \| "concept.png", sizeBytes }] }` | `200 { sourceGetUrl \| null, uploads: [{ name, url, contentType }], expiresAt }`. PUT 서명에 형식·크기를 고정하므로 파일을 만든 뒤 크기와 함께 요청한다(원본만 받을 때는 `upload` 생략). 만료되면 다시 부른다 |
 | `POST /internal/gpu/jobs/{id}/heartbeat` | `{ attemptId, stage? }` | `200 { leaseUntil, canceled }` |
 | `POST /internal/gpu/jobs/{id}/complete` | `{ attemptId, seed, mmPerUnit?, timingSeconds? }` | `200 { jobId, status }`. 파일 키는 받지 않는다(아래). NestJS가 `WAITING_CPU`로 바꾸고 같은 트랜잭션에 outbox를 쌓는다(Pub/Sub 발행은 발행기가 한다) |
@@ -241,7 +241,9 @@ GPU 서버는 NAT 뒤에 있어 들어오는 연결이 안 된다(1.1). 그래�
 - 전체 경로는 `/api/v1/internal/gpu/jobs/...`이고, 인증은 서비스 토큰(`svc_…`, `service_clients`에 해시만 저장) + 범위 `GPU_WORKER`다.
 - **결과 파일 키는 NestJS가 정한다.** `transfer-urls`가 `model-jobs/{jobId}/{attemptId}/{name}`(이름은 `baked.glb`·`concept.png`만)으로 PUT URL을 만들고, `complete` 때 같은 규칙으로 키를 다시 만들어 HEAD로 있는지·크기가 0보다 큰지 확인한다. 없으면 `409 GPU_OUTPUT_MISSING`. 워커가 키를 보내지 않으므로 토큰이 새거나 워커에 버그가 있어도 다른 작업·다른 시도의 파일을 가리킬 수 없다.
 - `loaded`는 워커에 지금 올라와 있는 3D 모델이다. NestJS는 같은 종류 작업(TRELLIS → 생성, ALCHEMY → 형태 편집)을 먼저 준다(모델 교체 11~17초 절감, 26번 실측). 다른 종류가 60초 넘게 기다렸으면 그것부터 준다.
-- 받는 것: `attemptId`, `plan.generative`(영어 프롬프트, 모드), `seed`, 편집이면 원본 형식.
+- 받는 것: `attemptId`, `plan.generative`(영어 프롬프트, 모드), `seed`, 편집이면 원본 형식·단위. `source.unit`은 `uploaded_files.unit`이며 GPU의 `GpuJob.source_unit`으로 그대로 전달한다. 인치 파일을 임의로 mm로 해석하지 않는다.
+- 173 Pull 워커는 204 뒤 5초 대기, claim 일시 오류는 2·4·8초부터 최대 60초와 작은 흔들림으로 재시도한다. 인증 401·403은 설정 오류로 종료한다. 서명 전송에는 서비스 토큰을 보내지 않고 리다이렉트를 따라가지 않는다.
+- 결과/실패 보고 직전 하트비트를 갱신한 뒤 주기 스레드를 멈추고 같은 attempt로 재전송한다. 이미 complete가 처리된 뒤 heartbeat의 409가 응답 유실 재전송을 가로막지 않도록 한다. 재전송 중에도 자기 기한을 검사한다.
 - 하는 일: 모델 실행 → 굽기 → `baked.glb`·`concept.png` 업로드 → `complete`.
 - 원출력 메시(`raw.glb`)는 만들지 않는다. 약 700만 면이라 저장에만 약 30초가 들고 쓰는 곳이 없다(26번 1차 실측).
 - 출력용 정리와 판정은 하지 않는다.
@@ -491,6 +493,7 @@ GPU 서버는 NAT 뒤에 있어 들어오는 연결이 안 된다(1.1). 그래�
 
 | 버전 | 날짜 | 내용 |
 | --- | --- | --- |
+| v0.3.8 | 2026-11-05 | 173 GPU Pull 연결. claim source.unit(MM·INCH)과 GpuJob 전달, 요청 송신 기준 자기 기한·결과 보고 재전송, 서비스 토큰 도구·서버 실행 절차 |
 | v0.3.7 | 2026-11-04 | MR !191(FE 234) 리뷰 반영: 다 만든 결과를 원본으로 고치기 제안(8.2 `sourceJobId`)과 C12. `accept` 결과를 견적 품목으로 쓰는 경로 |
 | v0.3.6 | 2026-11-04 | 212 CPU 전용 토픽·구독, 점유/하트비트·실행 한도, 결과 후 ACK, 1분 재시도·계약 실패, 배율 부재·고아 객체 정책, C3 해결을 2차 구현과 동기화 |
 | v0.3.5 | 2026-11-04 | 해석·안전 검사를 NestJS 직접 Qwen 호출로 구현(177·227). FastAPI 해석·계획 검증·health·서비스 토큰 제거. CPU 단계는 Pub/Sub Pull·DB 직접 점유 Python 워커로 유지. C9 해결, C7을 워커 자원 접근으로 변경 |
