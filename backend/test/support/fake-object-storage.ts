@@ -23,6 +23,8 @@ export class FakeObjectStorage extends ObjectStorage {
   copySizeDelta = 0;
   /** 복사 직전에 원본이 사라진 것처럼 */
   vanishBeforeCopy = false;
+  /** 주면 copy가 이 함수가 돌려준 약속이 풀릴 때까지 멈춘다(복사 중에 다른 요청을 끼우는 동시성 시험) */
+  copyGate: (() => Promise<void>) | null = null;
 
   /** bytes를 주면 `read`가 그 내용을 돌려준다(사양서 시험). 없으면 크기만 흉내 낸다 */
   put(
@@ -45,6 +47,7 @@ export class FakeObjectStorage extends ObjectStorage {
       delete this.failures[op];
     this.copySizeDelta = 0;
     this.vanishBeforeCopy = false;
+    this.copyGate = null;
   }
 
   presignPut(key: string): Promise<string> {
@@ -81,7 +84,8 @@ export class FakeObjectStorage extends ObjectStorage {
     });
   }
 
-  copy(from: string, to: string): Promise<boolean> {
+  async copy(from: string, to: string): Promise<boolean> {
+    if (this.copyGate) await this.copyGate();
     return this.run('copy', from, () => {
       if (this.vanishBeforeCopy) this.objects.delete(from);
       const source = this.objects.get(from);
