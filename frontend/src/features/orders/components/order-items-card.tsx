@@ -1,10 +1,15 @@
 import { useId, type ReactNode } from 'react';
+import type { StatusAudience } from '@/components/status/status-display';
 import { Money } from '@/components/ui/amount';
 import { MiddleTruncate } from '@/components/ui/middle-truncate';
 import type { CatalogNames } from '@/features/quotes/api/quote-sheet-api';
 import { formatMonthDay, formatQuantity } from '@/lib/format';
 import type { OrderDetail } from '../api/order-detail-api';
-import { itemConditionParts, orientationLabel } from '../utils/order-detail';
+import {
+  acknowledgedRuleText,
+  itemConditionParts,
+  orientationLabel,
+} from '../utils/order-detail';
 
 /**
  * 품목 · 제작 조건. 구매할 때 복사한 제작 지시 스냅샷이라 지금 견적과 다를 수 있다.
@@ -13,9 +18,12 @@ import { itemConditionParts, orientationLabel } from '../utils/order-detail';
 export function OrderItemsCard({
   items,
   names,
+  audience = 'customer',
 }: {
   items: OrderDetail['items'];
   names: CatalogNames | null;
+  /** 운영자 화면(10)은 제작 지시를 위해 품목 번호 · DFM 경고 동의 · 외부 참조도 보인다 */
+  audience?: StatusAudience;
 }) {
   const titleId = useId();
   return (
@@ -58,6 +66,25 @@ export function OrderItemsCard({
                   : '미입력'}
               </Detail>
               <Detail label="재제작">{item.remakeCount}회</Detail>
+              {audience === 'operator' && (
+                <>
+                  <Detail label="품목 번호">
+                    <span className="font-mono">{item.itemNo}</span>
+                  </Detail>
+                  {item.externalRef && (
+                    <Detail label="외부 참조">
+                      <span className="font-mono [overflow-wrap:anywhere]">
+                        {item.externalRef}
+                      </span>
+                    </Detail>
+                  )}
+                  {acknowledgedRuleText(item) && (
+                    <Detail label="DFM 경고 동의">
+                      {acknowledgedRuleText(item)}
+                    </Detail>
+                  )}
+                </>
+              )}
             </dl>
           </li>
         ))}

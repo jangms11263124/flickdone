@@ -1,5 +1,8 @@
 import type { OrderStatusEventPage, OrderTimelineSource } from '../types';
 
+// 테스트 전용 샘플 상태 이력. 주문번호별 시나리오(ORD-SAMPLE-…)를 가짜 source로 읽어 타임라인·이력 표 화면 상태를 확인한다.
+// 화면(운영 코드)에서는 쓰지 않는다. 실제 주문은 apiOrderTimelineSource로 읽는다.
+
 type SampleEvent = Extract<
   OrderStatusEventPage['items'][number],
   { actorType: string }
@@ -152,10 +155,6 @@ const SCENARIOS: Record<string, SampleEvent[]> = {
 };
 /** 불러오기 실패 화면을 보기 위한 주문번호 */
 const FAILING_ORDER_NO = 'ORD-SAMPLE-ERROR';
-
-export function isSampleOrderNo(orderNo: string) {
-  return orderNo === FAILING_ORDER_NO || Object.hasOwn(SCENARIOS, orderNo);
-}
 
 /** 샘플에서도 비동기 로딩·요청 취소를 거친다. 전역 fetch나 공통 API 모듈은 바꾸지 않는다. */
 function sampleResponse<T>(signal: AbortSignal, read: () => T): Promise<T> {
