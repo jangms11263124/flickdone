@@ -2,6 +2,20 @@
 
 새 라이브러리를 들일 때 후보·이유·라이선스를 여기에 적는다 (MR 템플릿 체크리스트).
 
+## 3D 미리보기 — Three.js + React Three Fiber 선정 (2026-11-05, FE, S15P31D110-48)
+
+| 후보                         | 장점                                                             | 이번 작업에서의 판단                                                    | 라이선스   |
+| ---------------------------- | ---------------------------------------------------------------- | ----------------------------------------------------------------------- | ---------- |
+| Three.js + React Three Fiber | React에서 scene·material 수명을 관리하고 필요할 때만 렌더링 가능 | 기존 오리누 테스트 페이지와 같은 구성이라 조작·조명·성능 설정을 재사용  | 모두 MIT   |
+| Three.js 직접 사용           | React용 renderer 없이 필요한 코드만 구성                         | Canvas 생성·크기 변경·렌더링·정리를 직접 이어야 해 기존 시제품과 달라짐 | MIT        |
+| Babylon.js                   | 엔진·도구·로더가 함께 있는 기능이 풍부한 구성                    | STL·OBJ 하나를 확인하는 범위에 비해 도입·기존 동작 이식 범위가 큼       | Apache-2.0 |
+
+- 패키지: `three` 0.187.0, `@react-three/fiber` 9.8.2, `@types/three` 0.187.0(개발 의존성, MIT). Fiber 9는 React 19와 짝을 맞춘다.
+- 참조: [오리누 카메라 테스트 페이지](https://orinu-camera-lab-1019.inchihyeong.chatgpt.site/quote/). 공개 배포 번들에서 Fiber `Canvas`, `OrbitControls`, `frameloop="demand"`, DPR 1~1.5, STL·OBJ 파싱 및 최대 길이 3 정규화를 확인했다. 기존과 같은 조명·회색 레진 재질·카메라 방향을 적용하며, 초기 거리는 화면 비율과 모델 반경으로 계산한다.
+- [공식 설치 문서](https://r3f.docs.pmnd.rs/getting-started/installation), [필요할 때만 렌더링](https://r3f.docs.pmnd.rs/advanced/scaling-performance). `OrbitControls`는 Three.js addon을 직접 써 추가 controls 패키지는 들이지 않는다. 실제 형식의 로더와 Canvas는 동적으로 불러온다.
+- 형상은 표시용으로만 중심 이동·크기 정규화한다. 화면 치수는 전달받은 `bboxMm`를 그대로 표시한다. MTL·텍스처·OBJ에 적힌 외부 경로는 요청하지 않는다.
+- 구현·사용 예시·검증 범위는 [48번 인계 문서](./48-model-viewer.md). API·인증 연결은 -56, 대용량 미리보기 및 첫 표시 3초 검증은 -57 범위다.
+
 ## DB 접근 (ORM) — Drizzle 선정 (2026-10-19, BE)
 
 | 기준                                                                                                                                     | Drizzle ORM                                                       | Prisma                                                                  |
@@ -116,6 +130,12 @@
 - 후보: `nodemailer`, 메일 서비스 SDK(SES·SendGrid 등), 직접 SMTP 구현
 - 선정: `nodemailer` 10.0.16 (MIT-0, 의존성 없음, 타입 포함). 정의서가 알림을 이메일로 정했고 발송처가 아직 정해지지 않아, 어느 메일 서버든 `SMTP_URL` 하나로 붙는 SMTP 방식을 쓴다. 서비스 SDK는 그 서비스에 묶인다
 - 로컬은 `axllent/mailpit` v1.31.4 컨테이너(MIT)가 SMTP로 받아 웹 화면(http://localhost:8025)에 보여 준다. 실제 주소로 나가지 않아 개발 중 초대 메일을 안전하게 확인할 수 있다
+
+## 견적서·주문서 PDF — pdfkit, 글꼴 나눔고딕 (2026-11-05, BE)
+
+- 후보: `pdfkit`, `pdfmake`(pdfkit 위의 선언형 표), `pdf-lib`, 브라우저 렌더링(Puppeteer)
+- 선정: `pdfkit` 0.20.2 (MIT, 의존성 fontkit·linebreak·fflate 등 모두 MIT) + `@types/pdfkit` 0.17.7. TTF를 넣고 쓴 글자만 담는다(서브셋). Puppeteer는 서버 이미지에 Chromium이 필요하고, `pdf-lib`은 줄바꿈·글자 폭 계산이 없다. 표는 쪽마다 제목 줄을 다시 그리려고 직접 그린다(`pdfkit` 표는 쪽이 넘어가도 제목 줄을 반복하지 않음)
+- 글꼴: 나눔고딕 Regular·Bold (SIL OFL 1.1, `backend/src/documents/assets/`, 라이선스 `OFL.txt` 함께). 서버 이미지(Debian slim)에 한글 글꼴이 없어 파일을 넣는다. 맑은 고딕은 Microsoft 글꼴이라 파일을 저장소·이미지에 넣어 배포할 수 없다(글꼴 안 사용권 문구). FE의 Pretendard는 화면용 `unicode-range` 조각이라 PDF 한 글꼴로 쓸 수 없다
 
 ## 파일 저장소 — AWS SDK v3 (2026-10-26, BE)
 

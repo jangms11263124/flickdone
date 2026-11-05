@@ -25,6 +25,15 @@ const approved: ReviewResolution = {
     expiresAt: '2026-11-30T14:59:00Z',
   },
 };
+const adjusted: ReviewResolution = {
+  taskId: 'task-1',
+  status: 'ADJUSTED',
+  quote: {
+    quoteNo: 'Q-1',
+    status: 'QUOTED',
+    expiresAt: '2026-11-30T14:59:00Z',
+  },
+};
 const rejected: ReviewResolution = {
   taskId: 'task-1',
   status: 'REJECTED',
@@ -32,12 +41,13 @@ const rejected: ReviewResolution = {
 };
 
 function setup(
-  patch: Partial<Pick<ReviewQueueSource, 'approve' | 'reject'>> = {},
+  patch: Partial<Pick<ReviewQueueSource, 'approve' | 'reject' | 'adjust'>> = {},
   detail = richDetail({ items: [pricedItem()] }),
 ) {
   const source = {
     approve: vi.fn<ReviewQueueSource['approve']>().mockResolvedValue(approved),
     reject: vi.fn<ReviewQueueSource['reject']>().mockResolvedValue(rejected),
+    adjust: vi.fn<ReviewQueueSource['adjust']>().mockResolvedValue(adjusted),
     ...patch,
   };
   const onResolved = vi.fn();
@@ -356,7 +366,7 @@ describe('요청 중과 실패', () => {
     const view = render(
       <ReviewProcessing
         task={{ ...detail, taskId: 'task-1' }}
-        source={{ approve, reject: vi.fn() }}
+        source={{ approve, reject: vi.fn(), adjust: vi.fn() }}
         onResolved={onResolved}
       />,
     );
@@ -367,7 +377,7 @@ describe('요청 중과 실패', () => {
     view.rerender(
       <ReviewProcessing
         task={{ ...detail, taskId: 'task-1', status: 'APPROVED' }}
-        source={{ approve, reject: vi.fn() }}
+        source={{ approve, reject: vi.fn(), adjust: vi.fn() }}
         onResolved={onResolved}
       />,
     );
@@ -387,7 +397,7 @@ describe('요청 중과 실패', () => {
     const view = render(
       <ReviewProcessing
         task={{ ...detail, taskId: 'task-1' }}
-        source={{ approve, reject: vi.fn() }}
+        source={{ approve, reject: vi.fn(), adjust: vi.fn() }}
         onResolved={vi.fn()}
       />,
     );
@@ -396,7 +406,7 @@ describe('요청 중과 실패', () => {
     view.rerender(
       <ReviewProcessing
         task={{ ...detail, taskId: 'task-1', status: 'APPROVED' }}
-        source={{ approve, reject: vi.fn() }}
+        source={{ approve, reject: vi.fn(), adjust: vi.fn() }}
         onResolved={vi.fn()}
       />,
     );
@@ -435,11 +445,22 @@ describe('처리 기능이 없을 때', () => {
 });
 
 describe('안내', () => {
-  it('승인과 반려는 연결됐고 조정만 아직이라고 알린다', () => {
+  it('승인·조정·반려가 모두 연결되면 연결 전 안내를 보이지 않는다', () => {
     setup();
+    expect(screen.queryByText(/아직 연결되지 않았어요/)).toBeNull();
+    expect(button('품목 조정').disabled).toBe(false);
+  });
+
+  it('품목 조정을 누르면 조정 대화상자가 열린다', () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise(() => {})),
+    );
+    setup();
+    fireEvent.click(button('품목 조정'));
     expect(
-      screen.getByText('조정 처리는 아직 연결되지 않았어요.'),
+      screen.getByRole('heading', { name: '품목을 조정할까요?' }),
     ).toBeTruthy();
-    expect(button('품목 조정').disabled).toBe(true);
+    vi.unstubAllGlobals();
   });
 });

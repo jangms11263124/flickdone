@@ -564,7 +564,7 @@ function Asks({
   return (
     <section
       aria-labelledby={titleId}
-      className="grid gap-3 rounded-card border border-border p-3"
+      className="grid gap-3 rounded-card bg-secondary px-3 py-2.5"
     >
       <h3 id={titleId}>
         <Badge tone="warning" icon={null}>

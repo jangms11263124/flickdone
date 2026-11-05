@@ -1,3 +1,8 @@
+import type { INestApplication } from '@nestjs/common';
+import { AuthKeys } from '../../src/auth/auth-crypto';
+import { signInterpretationId } from '../../src/model-jobs/interpretation-id';
+import { planSchema } from '../../src/model-jobs/model-jobs.schema';
+
 /** 실제 호출 없이 시험하는 213 계약의 대표 응답. */
 export const NL3D_SOURCE = {
   format: 'STL' as const,
@@ -53,3 +58,24 @@ export const NORMAL_CASES = [
   'Original fantasy creature figurine',
   'A household tool holder',
 ] as const;
+
+/**
+ * 생성형 계획에 /interpret를 거친 것처럼 서명한 해석 ID를 붙인다 (S15P31D110-258).
+ * 해석 ID를 이미 넣었거나 생성형 단계가 없는(또는 틀린) 계획은 그대로 보낸다
+ */
+export function interpreted(
+  app: INestApplication,
+  customerId: string,
+  body: object,
+): object {
+  if ('interpretationId' in body) return body;
+  const plan = planSchema.safeParse((body as { plan?: unknown }).plan);
+  if (!plan.success || !plan.data.generative) return body;
+  const interpretationId = signInterpretationId(
+    app.get(AuthKeys),
+    'int_e2eTest001',
+    customerId,
+    plan.data.generative,
+  );
+  return { ...body, interpretationId };
+}

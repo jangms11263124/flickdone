@@ -270,6 +270,8 @@ describe('조건 바꾸기 대화상자 (05-2)', () => {
     const retry = await within(dialog).findByRole('button', {
       name: '다시 불러오기',
     });
+    // 다시 할 수 있는 오류: 빨간 상자 없이 문구 옆 옅은 파랑 작은 버튼 (docs/ui-rules.md 2.3)
+    expect(retry.dataset.variant).toBe('soft');
 
     fail = false;
     const before = countCalls(calls, 'GET /api/v1/materials');

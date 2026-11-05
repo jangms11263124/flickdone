@@ -36,4 +36,10 @@ export const reviewQueueApi: ReviewQueueSource = {
       { method: 'POST', body: input },
     );
   },
+  adjust(taskId, input) {
+    return apiRequest<ReviewResolution>(
+      `/admin/review-tasks/${encodeURIComponent(taskId)}/adjust`,
+      { method: 'POST', body: input },
+    );
+  },
 };

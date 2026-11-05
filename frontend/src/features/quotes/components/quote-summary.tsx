@@ -68,7 +68,7 @@ export function QuoteSummary({
       aria-labelledby="quote-summary-title"
       className="grid content-start gap-4 rounded-card border border-border bg-card p-4 lg:col-start-2 xl:col-start-auto"
     >
-      <h2 id="quote-summary-title" className="text-title">
+      <h2 id="quote-summary-title" className="text-title font-semibold">
         견적 금액
       </h2>
       <dl className="grid gap-2 text-body">
@@ -104,7 +104,8 @@ export function QuoteSummary({
       )}
 
       {showOrderWarnings && warnTotal > 0 && (
-        <div className="grid gap-1 rounded-card border border-warning p-3">
+        // 카드 안 상태 안내는 테두리 없이 상태 색 바탕으로 (docs/ui-rules.md 3.2)
+        <div className="grid gap-1 rounded-card bg-warning-bg px-3 py-2.5">
           <p className="text-label font-semibold text-warning">
             확인할 경고 {warnTotal}개
           </p>

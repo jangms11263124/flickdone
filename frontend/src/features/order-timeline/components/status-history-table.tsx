@@ -11,9 +11,65 @@ import {
   eventResultDisplay,
 } from '../utils/status-event-display';
 
+type RowProps = { event: StatusEvent; audience: StatusAudience };
+
+function NoValue() {
+  return (
+    <span className="text-muted-foreground">
+      <span aria-hidden="true">—</span>
+      <span className="sr-only">없음</span>
+    </span>
+  );
+}
+
+/** 이전 상태 → 바뀐 상태. 첫 이벤트는 이전 상태가 없다 */
+function StatusChange({ event, audience }: RowProps) {
+  return (
+    <div className="flex items-center gap-2 whitespace-nowrap">
+      {event.fromStatus ? (
+        <OrderStatusBadge status={event.fromStatus} audience={audience} />
+      ) : (
+        <span className="text-muted-foreground">
+          <span aria-hidden="true">—</span>
+          <span className="sr-only">이전 상태 없음</span>
+        </span>
+      )}
+      <ArrowRight
+        role="img"
+        aria-label="다음 상태로"
+        className="size-4 shrink-0 text-muted-foreground"
+      />
+      <OrderStatusBadge status={event.toStatus} audience={audience} />
+    </div>
+  );
+}
+
+function ResultBadge({ event, audience }: RowProps) {
+  const result = eventResultDisplay(event, audience);
+  return (
+    <Badge tone={result.tone} icon={result.icon}>
+      {result.label}
+    </Badge>
+  );
+}
+
+function Notes({ notes }: { notes: string[] }) {
+  return (
+    <div className="grid gap-1 text-caption text-muted-foreground">
+      {notes.map((note) => (
+        <p key={note} className="[overflow-wrap:anywhere]">
+          {note}
+        </p>
+      ))}
+    </div>
+  );
+}
+
 /**
- * 상태 이력 표(GET /orders/{orderNo}/status-events, seq 오름차순). 반영되지 않은 보고도 사유와 함께 모두 보인다.
+ * 상태 이력(GET /orders/{orderNo}/status-events, seq 오름차순). 반영되지 않은 보고도 사유와 함께 모두 보인다.
  * 고객 화면은 시각·상태 변경·처리 결과·처리 주체·사유, 운영자 화면은 순번과 서버 기록 시각을 더한다.
+ * 카드 안에 놓이므로 표에 따로 테두리를 두지 않는다. 고객 화면은 좁으면(lg 미만) 표 대신 구분선 목록으로 바꾼다
+ * (옆으로 밀어 보게 하지 않는다, docs/ui-rules.md 7.4)
  */
 export function StatusHistoryTable({
   events,
@@ -33,123 +89,137 @@ export function StatusHistoryTable({
     '사유·상세',
   ];
   return (
-    <div
-      role="region"
-      aria-label="주문 상태 이력 표"
-      tabIndex={0}
-      // relative: 표 안의 sr-only(절대 위치)가 가로 스크롤 칸 밖으로 새어 페이지를 넘치게 하지 않는다
-      className="relative overflow-x-auto rounded-card border border-border bg-card"
-    >
-      <table className="w-full text-left text-label">
-        <caption className="sr-only">주문 상태 이력</caption>
-        <thead className="border-b border-border bg-secondary text-muted-foreground">
-          <tr>
-            {headers.map((label) => (
-              <th
-                key={label}
-                scope="col"
-                className="px-4 py-3 font-medium whitespace-nowrap"
-              >
-                {label}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-border">
-          {events.map((event) => {
-            const result = eventResultDisplay(event, audience);
-            const notes = eventNotes(event, audience);
-            const occurred = (
-              <time dateTime={event.occurredAt}>
-                {formatKstDateTime(event.occurredAt)}
-              </time>
-            );
-            return (
-              <tr
-                key={event.seq}
-                data-applied={event.applied}
-                data-rollback={event.isRollback}
-                className={cn(
-                  'align-top hover:bg-secondary',
-                  !event.applied && 'text-muted-foreground',
-                )}
-              >
-                {operator ? (
-                  <>
+    <>
+      {!operator && <StatusHistoryList events={events} audience={audience} />}
+      <div
+        role="region"
+        aria-label="주문 상태 이력 표"
+        tabIndex={0}
+        // relative: 표 안의 sr-only(절대 위치)가 가로 스크롤 칸 밖으로 새어 페이지를 넘치게 하지 않는다
+        className={cn('relative overflow-x-auto', !operator && 'max-lg:hidden')}
+      >
+        <table className="w-full text-left text-label">
+          <caption className="sr-only">주문 상태 이력</caption>
+          <thead className="border-b border-border text-muted-foreground">
+            <tr>
+              {headers.map((label) => (
+                <th
+                  key={label}
+                  scope="col"
+                  className="px-3 py-3 font-medium whitespace-nowrap first:pl-0 last:pr-0"
+                >
+                  {label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {events.map((event) => {
+              const notes = eventNotes(event, audience);
+              const occurred = (
+                <time dateTime={event.occurredAt}>
+                  {formatKstDateTime(event.occurredAt)}
+                </time>
+              );
+              return (
+                <tr
+                  key={event.seq}
+                  data-applied={event.applied}
+                  data-rollback={event.isRollback}
+                  className={cn(
+                    'align-top',
+                    !event.applied && 'text-muted-foreground',
+                  )}
+                >
+                  {operator ? (
+                    <>
+                      <th
+                        scope="row"
+                        className="py-4 pr-3 font-mono font-normal tabular-nums"
+                      >
+                        {event.seq}
+                      </th>
+                      <td className="px-3 py-4 whitespace-nowrap tabular-nums">
+                        {occurred}
+                      </td>
+                      <td className="px-3 py-4 whitespace-nowrap tabular-nums">
+                        <time dateTime={event.recordedAt}>
+                          {formatKstDateTime(event.recordedAt)}
+                        </time>
+                      </td>
+                    </>
+                  ) : (
                     <th
                       scope="row"
-                      className="px-4 py-4 font-mono font-normal tabular-nums"
+                      className="py-4 pr-3 font-normal whitespace-nowrap tabular-nums"
                     >
-                      {event.seq}
-                    </th>
-                    <td className="px-4 py-4 whitespace-nowrap tabular-nums">
                       {occurred}
-                    </td>
-                    <td className="px-4 py-4 whitespace-nowrap tabular-nums">
-                      <time dateTime={event.recordedAt}>
-                        {formatKstDateTime(event.recordedAt)}
-                      </time>
-                    </td>
-                  </>
-                ) : (
-                  <th
-                    scope="row"
-                    className="px-4 py-4 font-normal whitespace-nowrap tabular-nums"
-                  >
-                    {occurred}
-                  </th>
-                )}
-                <td className="px-4 py-4">
-                  <div className="flex items-center gap-2 whitespace-nowrap">
-                    {event.fromStatus ? (
-                      <OrderStatusBadge
-                        status={event.fromStatus}
-                        audience={audience}
-                      />
-                    ) : (
-                      <span className="text-muted-foreground">
-                        <span aria-hidden="true">—</span>
-                        <span className="sr-only">이전 상태 없음</span>
-                      </span>
-                    )}
-                    <ArrowRight
-                      role="img"
-                      aria-label="다음 상태로"
-                      className="size-4 shrink-0 text-muted-foreground"
-                    />
-                    <OrderStatusBadge
-                      status={event.toStatus}
-                      audience={audience}
-                    />
-                  </div>
-                </td>
-                <td className="px-4 py-4 whitespace-nowrap">
-                  <Badge tone={result.tone} icon={result.icon}>
-                    {result.label}
-                  </Badge>
-                </td>
-                <td className="px-4 py-4 whitespace-nowrap">
-                  {actorDisplay(event, audience)}
-                </td>
-                <td className="min-w-64 px-4 py-4">
-                  {notes.length === 0 ? (
-                    <span className="text-muted-foreground">
-                      <span aria-hidden="true">—</span>
-                      <span className="sr-only">없음</span>
-                    </span>
-                  ) : (
-                    <div className="grid gap-1 text-caption text-muted-foreground">
-                      {notes.map((note) => (
-                        <p key={note}>{note}</p>
-                      ))}
-                    </div>
+                    </th>
                   )}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+                  <td className="px-3 py-4">
+                    <StatusChange event={event} audience={audience} />
+                  </td>
+                  <td className="px-3 py-4 whitespace-nowrap">
+                    <ResultBadge event={event} audience={audience} />
+                  </td>
+                  <td className="px-3 py-4 whitespace-nowrap">
+                    {actorDisplay(event, audience)}
+                  </td>
+                  <td className="min-w-48 py-4 pl-3">
+                    {notes.length === 0 ? <NoValue /> : <Notes notes={notes} />}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
+/** 고객 화면의 좁은 폭(lg 미만) 이력. 카드 안에서 줄마다 상자를 두지 않고 구분선으로 나눈다 (docs/ui-rules.md 4.4) */
+function StatusHistoryList({
+  events,
+  audience,
+}: {
+  events: readonly StatusEvent[];
+  audience: StatusAudience;
+}) {
+  return (
+    <ul
+      aria-label="주문 상태 이력 목록"
+      className="grid divide-y divide-border lg:hidden"
+    >
+      {events.map((event) => {
+        const notes = eventNotes(event, audience);
+        return (
+          <li
+            key={event.seq}
+            data-applied={event.applied}
+            data-rollback={event.isRollback}
+            className={cn(
+              'grid gap-2 py-4 first:pt-0 last:pb-0',
+              !event.applied && 'text-muted-foreground',
+            )}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+              <time
+                dateTime={event.occurredAt}
+                className="text-label tabular-nums"
+              >
+                {formatKstDateTime(event.occurredAt)}
+              </time>
+              <ResultBadge event={event} audience={audience} />
+            </div>
+            <StatusChange event={event} audience={audience} />
+            <p className="text-caption text-muted-foreground">
+              {actorDisplay(event, audience)}
+            </p>
+            {notes.length > 0 && <Notes notes={notes} />}
+          </li>
+        );
+      })}
+    </ul>
   );
 }

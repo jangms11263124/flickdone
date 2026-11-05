@@ -121,48 +121,51 @@ const productionDetail = {
   updatedAt: timestamp,
   unit: z.literal('MM'),
 };
-export const orderDetailResponseSchema = z.union([
-  z.strictObject({
-    ...productionDetail,
-    ...memberSummary,
-    quote: z.strictObject({
-      quoteNo: z.string(),
-      revisionNo: z.int().positive(),
-    }),
-    itemsTotal: money,
-    total: money,
-    vat: money,
-    vatRate: z.number().nonnegative(),
-    leadTimeBusinessDays: z.int().nonnegative().nullable(),
-    reviewFlags: z.array(z.string()),
-    dfmWarnAcknowledgedAt: timestamp.nullable(),
-    remakeCharge: z.strictObject({
-      totalKrw: money,
-      vatKrw: money,
-      paidKrw: money,
-      pending: z.boolean(),
-      dueDate: z.iso.date().nullable(),
-    }),
-    customer: z
-      .strictObject({
-        publicId: z.string(),
-        name: z.string().nullable(),
-        email: z.string(),
-        phone: z.string().nullable(),
-      })
-      .optional(),
-    items: z.array(
-      z.strictObject({
-        ...productionItem,
-        fileName: z.string().nullable(),
-        unitPrice: money,
-        quantityDiscountRate: z.number().nonnegative(),
-        lineFixedCost: money,
-        lineTotal: money,
-        currency: z.string(),
-      }),
-    ),
+/** 회원·직원이 보는 주문 상세 (고객정보는 직원만) */
+export const memberOrderDetailSchema = z.strictObject({
+  ...productionDetail,
+  ...memberSummary,
+  quote: z.strictObject({
+    quoteNo: z.string(),
+    revisionNo: z.int().positive(),
   }),
+  itemsTotal: money,
+  total: money,
+  vat: money,
+  vatRate: z.number().nonnegative(),
+  leadTimeBusinessDays: z.int().nonnegative().nullable(),
+  reviewFlags: z.array(z.string()),
+  dfmWarnAcknowledgedAt: timestamp.nullable(),
+  remakeCharge: z.strictObject({
+    totalKrw: money,
+    vatKrw: money,
+    paidKrw: money,
+    pending: z.boolean(),
+    dueDate: z.iso.date().nullable(),
+  }),
+  customer: z
+    .strictObject({
+      publicId: z.string(),
+      name: z.string().nullable(),
+      email: z.string(),
+      phone: z.string().nullable(),
+    })
+    .optional(),
+  items: z.array(
+    z.strictObject({
+      ...productionItem,
+      fileName: z.string().nullable(),
+      unitPrice: money,
+      quantityDiscountRate: z.number().nonnegative(),
+      lineFixedCost: money,
+      lineTotal: money,
+      currency: z.string(),
+    }),
+  ),
+});
+export type MemberOrderDetail = z.infer<typeof memberOrderDetailSchema>;
+export const orderDetailResponseSchema = z.union([
+  memberOrderDetailSchema,
   z.strictObject({
     ...productionDetail,
     items: z.array(z.strictObject(productionItem)),

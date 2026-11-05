@@ -73,10 +73,31 @@ describe('reviewQueueApi', () => {
     });
   });
 
+  it('조정은 품목 목록과 사유를 본문으로 POST하고 응답을 그대로 돌려준다', async () => {
+    const resolution = {
+      taskId: 'a/b',
+      status: 'ADJUSTED',
+      quote: { quoteNo: 'Q-1', status: 'QUOTED', expiresAt: null },
+    };
+    request.mockResolvedValue(resolution);
+    const input = {
+      items: [{ itemNo: 1, unitPrice: 12000 }],
+      reason: '단가 조정',
+    };
+    await expect(reviewQueueApi.adjust('a/b', input)).resolves.toBe(resolution);
+    expect(request).toHaveBeenCalledWith('/admin/review-tasks/a%2Fb/adjust', {
+      method: 'POST',
+      body: input,
+    });
+  });
+
   it('처리 API의 오류도 그대로 던져 화면이 코드를 구분하게 한다', async () => {
     const error = new ApiError(409, 'REVIEW_ALREADY_RESOLVED', '이미 처리됨');
     request.mockRejectedValue(error);
     await expect(reviewQueueApi.approve('x', {})).rejects.toBe(error);
+    await expect(
+      reviewQueueApi.adjust('x', { items: [], reason: '사유' }),
+    ).rejects.toBe(error);
     await expect(reviewQueueApi.reject('x', { reason: '사유' })).rejects.toBe(
       error,
     );
