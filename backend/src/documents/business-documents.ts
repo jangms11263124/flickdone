@@ -1,0 +1,280 @@
+import { HttpStatus } from '@nestjs/common';
+import { inArray } from 'drizzle-orm';
+import { ApiError } from '../common/api-error';
+import type { Tx } from '../common/idempotency.service';
+import type { Db } from '../db/drizzle.module';
+import { finishes, materials } from '../db/schema';
+import type { MemberOrderDetail } from '../orders/order-query.schema';
+import type { FinalizedQuote } from '../quotes/quote.schema';
+import type { PdfCell, PdfColumn, PdfModel } from './pdf-renderer';
+
+/** 재질·후공정 코드 → 이름. 비활성 마스터도 이름은 보여 준다 */
+export type MasterNames = Map<string, string>;
+
+export async function loadMasterNames(
+  db: Db | Tx,
+  materialCodes: string[],
+  finishCodes: string[],
+): Promise<MasterNames> {
+  const [m, f] = await Promise.all([
+    materialCodes.length
+      ? db
+          .select({ code: materials.code, name: materials.name })
+          .from(materials)
+          .where(inArray(materials.code, materialCodes))
+      : [],
+    finishCodes.length
+      ? db
+          .select({ code: finishes.code, name: finishes.name })
+          .from(finishes)
+          .where(inArray(finishes.code, finishCodes))
+      : [],
+  ]);
+  return new Map([
+    ...m.map((r) => [`M:${r.code}`, r.name] as const),
+    ...f.map((r) => [`F:${r.code}`, r.name] as const),
+  ]);
+}
+
+// 화면 표기와 같게 (frontend/src/components/status/status-display.ts)
+const QUOTE_STATUS: Record<string, string> = {
+  QUOTED: '견적 도착',
+  ACCEPTED: '주문됨',
+  EXPIRED: '만료',
+};
+const ORDER_STATUS: Record<MemberOrderDetail['status'], string> = {
+  RECEIVED: '접수',
+  REVIEWING: '확인 중',
+  QUEUED: '제작 대기',
+  PRINTING: '제작 중',
+  COMPLETED: '제작 완료',
+  SHIPPED: '출고',
+  CANCELLED: '취소',
+  REJECTED: '반려',
+};
+const PAYMENT_STATUS: Record<MemberOrderDetail['paymentStatus'], string> = {
+  UNPAID: '결제 대기',
+  PAID: '결제 완료',
+  REFUND_REQUESTED: '환불 대기',
+  REFUNDED: '환불 완료',
+};
+
+const COLUMNS: PdfColumn[] = [
+  { title: '번호', width: 26, align: 'center' },
+  { title: '품목 · 조건' },
+  { title: '수량', width: 40, align: 'right' },
+  { title: '단가(원)', width: 64, align: 'right' },
+  { title: '수량 할인', width: 44, align: 'right' },
+  { title: '후공정비(원)', width: 62, align: 'right' },
+  { title: '품목 합계(원)', width: 72, align: 'right' },
+];
+const AMOUNT_NOTE =
+  '금액은 공급가(부가세 별도)이고, 합계는 공급가에 부가세를 더한 청구 금액이에요.';
+
+const won = (krw: number) => krw.toLocaleString('ko-KR');
+/** quantityDiscountRate는 가격에 곱하는 계수(0.95 = 5% 할인, 1 = 할인 없음). 화면과 같게 소수 한 자리 */
+const discount = (rate: number) => {
+  const percent = Math.round((1 - rate) * 1000) / 10;
+  return percent > 0 ? `${percent}%` : '-';
+};
+const kst = (iso: string | Date, time = false) =>
+  new Intl.DateTimeFormat('ko-KR', {
+    timeZone: 'Asia/Seoul',
+    dateStyle: 'long',
+    ...(time ? { timeStyle: 'short' as const } : {}),
+  }).format(new Date(iso));
+
+type Line = {
+  no: string;
+  fileName: string | null;
+  materialCode: string;
+  finishCodes: string[];
+  layerHeightMm: number;
+  quantity: number;
+  unitPrice: number;
+  quantityDiscountRate: number;
+  lineFixedCost: number;
+  lineTotal: number;
+};
+/** 후공정은 세 개씩 한 줄. 많아도 줄 단위로 다음 쪽에 이어 그릴 수 있다 (MR !197 리뷰) */
+function finishLines(names: string[]): string[] {
+  if (!names.length) return ['후공정: 없음'];
+  const lines: string[] = [];
+  for (let i = 0; i < names.length; i += 3)
+    lines.push(names.slice(i, i + 3).join(', '));
+  return lines.map(
+    (text, i) =>
+      `${i === 0 ? '후공정: ' : ''}${text}${i < lines.length - 1 ? ',' : ''}`,
+  );
+}
+function row(line: Line, names: MasterNames): PdfCell[] {
+  const material = names.get(`M:${line.materialCode}`) ?? line.materialCode;
+  return [
+    line.no,
+    [
+      line.fileName ?? '(이름 없는 파일)',
+      `${material} · 레이어 ${line.layerHeightMm}mm`,
+      ...finishLines(
+        line.finishCodes.map((code) => names.get(`F:${code}`) ?? code),
+      ),
+    ],
+    won(line.quantity),
+    won(line.unitPrice),
+    discount(line.quantityDiscountRate),
+    won(line.lineFixedCost),
+    won(line.lineTotal),
+  ];
+}
+
+/** 견적서는 가격이 확정된 리비전만 (api.md 5장 목록의 totalWithVat와 같은 기준) */
+export function issuedQuote(
+  detail: FinalizedQuote | { status: string },
+): FinalizedQuote {
+  const priced =
+    'revisionNo' in detail &&
+    detail.status in QUOTE_STATUS &&
+    detail.items.every((item) => item.price !== null);
+  if (!priced)
+    throw new ApiError(
+      HttpStatus.CONFLICT,
+      'QUOTE_PDF_UNAVAILABLE',
+      '가격이 확정된 견적만 견적서를 받을 수 있습니다',
+      { status: detail.status },
+    );
+  return detail;
+}
+
+export function quoteCodes(quote: FinalizedQuote) {
+  return {
+    materials: quote.items.flatMap((i) => i.options.materialCode ?? []),
+    finishes: quote.items.flatMap((i) => i.options.finishCodes),
+  };
+}
+
+export function quoteDocument(
+  quote: FinalizedQuote,
+  names: MasterNames,
+  now: Date,
+): PdfModel {
+  const { summary } = quote;
+  return {
+    title: '견적서',
+    number: `${quote.quoteNo} (r${quote.revisionNo})`,
+    meta: [
+      ['상태', QUOTE_STATUS[quote.status] ?? quote.status],
+      ['출력일', kst(now)],
+      ['유효기한', quote.expiresAt ? kst(quote.expiresAt, true) : '-'],
+      ['희망 납기', quote.requestedDueDate ?? '없음'],
+      [
+        '예상 납기',
+        summary.expectedDueDate
+          ? `${summary.expectedDueDate} (영업일 ${summary.leadTimeBusinessDays}일)`
+          : '-',
+      ],
+    ],
+    columns: COLUMNS,
+    rows: quote.items.map((item) => {
+      // issuedQuote가 가격·옵션이 다 있는 품목만 남긴다
+      const { price, options } = item;
+      return row(
+        {
+          no: String(item.itemNo),
+          fileName: item.file.name,
+          materialCode: options.materialCode ?? '-',
+          finishCodes: options.finishCodes,
+          layerHeightMm: options.layerHeightMm ?? 0,
+          quantity: options.quantity ?? 0,
+          unitPrice: price!.unitPrice,
+          quantityDiscountRate: price!.quantityDiscountRate,
+          lineFixedCost: price!.lineFixedCost,
+          lineTotal: price!.lineTotal,
+        },
+        names,
+      );
+    }),
+    totals: [
+      ['품목 합계', won(summary.itemsTotal)],
+      ['공급가 (100원 단위 반올림)', won(summary.total)],
+      ['부가세', won(summary.vat)],
+      ['합계', `${won(summary.totalWithVat)}원`],
+    ],
+    notes: [
+      AMOUNT_NOTE,
+      ...(summary.minimumOrderMet
+        ? []
+        : [
+            `최소 주문 금액에 ${won(summary.shortfallKrw)}원 모자라 이대로는 주문할 수 없어요.`,
+          ]),
+      ...(quote.status === 'EXPIRED'
+        ? ['유효기한이 지난 견적서예요. 주문하려면 견적을 다시 받아 주세요.']
+        : []),
+    ],
+  };
+}
+
+export function orderCodes(order: MemberOrderDetail) {
+  return {
+    materials: order.items.map((i) => i.materialCode),
+    finishes: order.items.flatMap((i) => i.finishCodes),
+  };
+}
+
+export function orderDocument(
+  order: MemberOrderDetail,
+  names: MasterNames,
+  now: Date,
+): PdfModel {
+  const settled = ['CANCELLED', 'REJECTED'].includes(order.status);
+  const remake = order.remakeCharge.totalKrw + order.remakeCharge.vatKrw;
+  return {
+    title: '주문서',
+    number: order.orderNo,
+    meta: [
+      ['상태', ORDER_STATUS[order.status]],
+      [
+        '결제',
+        // 결제 전에 취소·반려된 주문은 받을 돈이 없다 (화면 표기와 같음)
+        settled && order.paymentStatus === 'UNPAID'
+          ? '결제 없음'
+          : PAYMENT_STATUS[order.paymentStatus],
+      ],
+      ['주문일', kst(order.createdAt)],
+      ['출력일', kst(now)],
+      ['견적번호', `${order.quote.quoteNo} (r${order.quote.revisionNo})`],
+      ['희망 납기', order.requestedDueDate ?? '없음'],
+      // 재제작 추가 청구는 아래 합계(청구 금액)와 따로 받는다
+      ...(remake > 0
+        ? [
+            [
+              '재제작 추가 청구',
+              `${won(remake)}원 (부가세 포함, ${order.remakeCharge.pending ? '입금 대기' : '입금 완료'})`,
+            ] satisfies [string, string],
+          ]
+        : []),
+      [
+        '제작 기간',
+        order.leadTimeBusinessDays === null
+          ? '-'
+          : `영업일 ${order.leadTimeBusinessDays}일`,
+      ],
+    ],
+    columns: COLUMNS,
+    rows: order.items.map((item) =>
+      row(
+        {
+          ...item,
+          // ORD-261020-0003-01 → 01 (주문번호는 위에 있다)
+          no: item.itemNo.slice(item.itemNo.lastIndexOf('-') + 1),
+        },
+        names,
+      ),
+    ),
+    totals: [
+      ['품목 합계', won(order.itemsTotal)],
+      ['공급가 (100원 단위 반올림)', won(order.total)],
+      ['부가세', won(order.vat)],
+      ['합계', `${won(order.chargeAmount)}원`],
+    ],
+    notes: [AMOUNT_NOTE],
+  };
+}

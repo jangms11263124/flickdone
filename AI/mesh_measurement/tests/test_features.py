@@ -14,7 +14,7 @@ from mesh_measurement.feature_analysis import (
     inspect_feature_geometry,
 )
 from mesh_measurement.feature_settings import FeatureSettings, feature_settings_hash
-from mesh_measurement.measurement import MeasurementError
+from mesh_measurement.measurement import Limits, MeasurementError
 from tools.feature_rule_preview import preview_feature_rule
 
 
@@ -132,6 +132,35 @@ class FeatureTests(unittest.TestCase):
             self.assertEqual(result["reasonCode"], "FEATURE_INVALID_MESH")
             self.assertIsNone(result["minimumObservedFeatureMm"])
 
+    def test_face_cap_is_the_common_parser_limit(self):
+        # 240: no feature-only 20,000-face cap; 100 MiB binary STL (2,097,150 faces) applies
+        self.assertEqual(FeatureSettings().max_triangles, Limits().max_triangles)
+        self.assertEqual(Limits().max_triangles, 2_097_150)
+
+    def test_face_cap_boundary_is_inclusive(self):
+        faces = len(pin(0.3).faces)
+        at_cap = inspect_feature_geometry(
+            pin(0.3), "MM", FeatureSettings(max_triangles=faces)
+        )
+        self.assertNotEqual(at_cap["reasonCode"], "FEATURE_TRIANGLE_LIMIT_EXCEEDED")
+        over = inspect_feature_geometry(
+            pin(0.3), "MM", FeatureSettings(max_triangles=faces - 1)
+        )
+        self.assertEqual(over["reasonCode"], "FEATURE_TRIANGLE_LIMIT_EXCEEDED")
+
+    def test_meshes_over_the_old_cap_are_observed_like_small_ones(self):
+        small = pin(0.3)
+        large = small
+        while len(large.faces) <= 20_000:
+            large = large.subdivide()
+        expected = inspect_feature_geometry(small, "MM")
+        result = inspect_feature_geometry(large, "MM")
+        self.assertEqual(result["observationState"], expected["observationState"])
+        self.assertEqual(result["reasonCode"], expected["reasonCode"])
+        self.assertAlmostEqual(
+            result["minimumObservedFeatureMm"], expected["minimumObservedFeatureMm"]
+        )
+
     def test_triangle_limit_and_timeout_never_leave_values(self):
         result = inspect_feature_geometry(
             pin(0.3), "MM", FeatureSettings(max_triangles=1)
@@ -176,6 +205,7 @@ class FeatureTests(unittest.TestCase):
     def test_settings_validate_and_hash_changes(self):
         for kwargs in (
             {"max_triangles": True},
+            {"max_triangles": Limits().max_triangles + 1},
             {"normal_tolerance": float("nan")},
             {"max_cap_vertices": 3},
             {"max_cap_vertices": 257},

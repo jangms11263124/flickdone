@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   HttpCode,
   Param,
   Post,
@@ -9,6 +10,7 @@ import {
   Req,
   Res,
   Sse,
+  StreamableFile,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
@@ -87,6 +89,33 @@ export class QuotesController {
   })
   get(@Req() req: Request, @Param('quoteNo') quoteNo: string) {
     return this.quotes.get(req, quoteNo);
+  }
+
+  @Get(':quoteNo/pdf')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({
+    summary: '견적서 PDF (P1). 가격이 확정된 QUOTED·ACCEPTED·EXPIRED만',
+    description:
+      '품목별 단가·수량 할인·후공정비·품목 합계와 공급가·부가세·합계. 직원이 받아도 원가·마진은 넣지 않는다',
+  })
+  @ApiResponse({
+    status: 200,
+    content: {
+      'application/pdf': { schema: { type: 'string', format: 'binary' } },
+    },
+  })
+  @ApiErrors({
+    401: 'GUEST_SESSION_REQUIRED · UNAUTHORIZED',
+    403: 'FORBIDDEN',
+    404: 'NOT_FOUND',
+    409: 'QUOTE_PDF_UNAVAILABLE',
+  })
+  async pdf(@Req() req: Request, @Param('quoteNo') quoteNo: string) {
+    const { fileName, body } = await this.quotes.pdf(req, quoteNo);
+    return new StreamableFile(body, {
+      type: 'application/pdf',
+      disposition: `attachment; filename="${fileName}"`,
+    });
   }
 
   @Sse(':quoteNo/events')

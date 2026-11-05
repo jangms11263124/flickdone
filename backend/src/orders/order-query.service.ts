@@ -36,6 +36,12 @@ import {
   uploadedFiles,
   users,
 } from '../db/schema';
+import {
+  loadMasterNames,
+  orderCodes,
+  orderDocument,
+} from '../documents/business-documents';
+import { renderPdf } from '../documents/pdf-renderer';
 import { fileDeleted } from '../files/file-errors';
 import {
   CONTENT_TYPES,
@@ -46,6 +52,7 @@ import {
 } from '../storage/object-storage';
 import { OrderAuthentication, type OrderActor } from './order-authentication';
 import {
+  memberOrderDetailSchema,
   orderDetailResponseSchema,
   orderEventQuerySchema,
   orderEventsResponseSchema,
@@ -171,6 +178,10 @@ export class OrderQueryService {
         );
       return { kind: 'SERVICE' };
     }
+    return this.userActor(request);
+  }
+
+  private async userActor(request: Request) {
     const user = await this.authentication.authenticate(request);
     if (!['CUSTOMER', 'OPERATOR', 'ADMIN'].includes(user.role))
       throw new ApiError(
@@ -178,7 +189,7 @@ export class OrderQueryService {
         'FORBIDDEN',
         '조회 권한이 없습니다',
       );
-    return { kind: 'USER', user };
+    return { kind: 'USER', user } as const;
   }
 
   private scope(actor: ReadActor): SQL | undefined {
@@ -373,6 +384,30 @@ export class OrderQueryService {
     );
   }
 
+  /** 주문서 PDF (P1). 회원·직원 전용(외부 시스템 토큰은 다른 회원 API처럼 401), 직원도 고객용 값만 */
+  async pdf(request: Request, orderNo: string) {
+    const actor = await this.userActor(request);
+    const order = await this.db.transaction(
+      async (tx) =>
+        this.memberDetail(
+          tx,
+          (await this.target(tx, actor, orderNo)).id,
+          false,
+        ),
+      { isolationLevel: 'repeatable read', accessMode: 'read only' },
+    );
+    const codes = orderCodes(order);
+    const names = await loadMasterNames(
+      this.db,
+      codes.materials,
+      codes.finishes,
+    );
+    return {
+      fileName: `order-${order.orderNo}.pdf`,
+      body: await renderPdf(orderDocument(order, names, new Date())),
+    };
+  }
+
   private async productionDetail(tx: Tx, id: string) {
     const [row] = await tx
       .select({
@@ -482,7 +517,7 @@ export class OrderQueryService {
       ...base
     } = row;
     const paidKrw = Number(paid?.total ?? 0);
-    return orderDetailResponseSchema.parse({
+    return memberOrderDetailSchema.parse({
       ...base,
       total,
       vat,

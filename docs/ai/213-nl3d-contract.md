@@ -119,7 +119,7 @@
 - `subjectKo`: 만들거나 고칠 대상의 한국어 이름("아기 용 피규어"). `plan`이 있을 때만 준다. 고객이 확인 카드에서 크기를 고치면 `summaryKo`의 숫자가 맞지 않으므로, 화면은 "아기 용 피규어 · 가장 긴 변 60mm"처럼 이 이름으로 다시 쓴다.
 - 생성(`GENERATE`)의 크기는 `RESIZE`의 `axis: LONGEST` 하나로만 낸다. 화면은 이 값을 확인 카드의 "가장 긴 변"으로 보이고, 접수할 때 `output.maxDimensionMm`으로 옮기며 연산에서는 뺀다. 크기 말이 없으면 `RESIZE`를 넣지 않는다(화면 기본 40mm, C5). "높이 5cm"처럼 축을 정한 크기는 생성에서는 가장 긴 변으로 바꿔 내고, 축 지정 `RESIZE`는 편집에서만 쓴다. 생성에 축 지정 `RESIZE`가 있으면 `output.maxDimensionMm`과 크기 맞춤이 두 번 일어나 화면에 보인 크기와 결과가 달라진다.
 
-- `interpretationId`는 로그 추적용이다. 작업에 함께 저장하면 기록이 이어진다.
+- `interpretationId`는 로그 추적과 접수 대조에 쓴다. 생성·형태 편집은 접수 때 이 ID가 필요하고, 서버가 생성형 단계가 해석 그대로인지 확인한다(S15P31D110-258).
 - NestJS는 20초를 기다린다. 넘으면 고객에게 다시 시도하라고 안내한다.
 - 에러: `400 VALIDATION_FAILED`, `401 UNAUTHORIZED`, `503 AI_UNAVAILABLE`(기업 Qwen 실패·시간 초과, `Retry-After`)
 
@@ -140,7 +140,7 @@
 | --- | --- |
 | `publicId` | `mjb_…`. 고객 API와 멱등성 키 |
 | `ownerType`·`ownerId` | 기존 회원·비회원 소유 규칙 |
-| `interpretationId` | 추적용 |
+| `interpretationId` | 추적·접수 대조에 쓴 해석 ID |
 | `plan` | 고객이 확정한 계획(3장 형식, JSON) |
 | `output` | `maxDimensionMm`(생성이면 필수, 5~200), `minWallMm`(기본 0.6, 재질을 골랐으면 그 재질의 `min_wall_mm`, 0.4~2.0) |
 | `sourceFileId` | 편집이면 원본 MODEL 파일 |

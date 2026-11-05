@@ -826,7 +826,9 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 
 - `GET /quotes/{quoteNo}/revisions`: 리비전 목록
 - `GET /quotes/{quoteNo}/revisions/{revisionNo}`: 리비전 상세(품목별). 운영자·관리자 응답에는 품목별 RAG 근거(`ragMatches`: 유사 이력·유사도·시간·재료 계수, 계수 제외 표시 — 불량·유사도 0 이하)를 넣는다
-- `GET /quotes/{quoteNo}/pdf` (P1): 견적서 PDF. 품목별 내역 + 합계
+- `GET /quotes/{quoteNo}/pdf` (P1): 견적서 PDF(7장 주문서 PDF의 "PDF 공통"). 가격이 확정된 `QUOTED`·`ACCEPTED`·`EXPIRED`(기한이 지난 `QUOTED` 포함)만. 권한은 상세 조회와 같다(비회원 포함, 남의 견적 `404`). 파일 이름 `quote-{quoteNo}-r{revisionNo}.pdf`. 표 위에 상태·출력일·유효기한·희망 납기·예상 납기
+
+**에러**: `401 GUEST_SESSION_REQUIRED`·`UNAUTHORIZED` · `404 NOT_FOUND` · `409 QUOTE_PDF_UNAVAILABLE` (`DRAFT`·`IN_REVIEW`·`REJECTED` 또는 가격 없는 품목, `details.status`)
 
 ### 공통 규칙
 
@@ -1100,6 +1102,12 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 
 ### `GET /orders/{orderNo}/pdf` — 주문서 PDF (P1)
 
+고객 본인·운영자·관리자. 모든 상태(취소·반려 포함). 파일 이름 `order-{orderNo}.pdf`. 표 위에 상태·결제 상태·주문일·출력일·견적번호(리비전)·희망 납기·제작 기간, 재제작 추가 청구가 있으면 그 금액(부가세 포함)과 입금 여부. 재제작 추가 청구는 아래 합계(청구 금액)에 넣지 않는다.
+
+**PDF 공통**(견적서·주문서): `200 application/pdf`, `Content-Disposition: attachment`, `Cache-Control: no-store`. A4, 나눔고딕. 요청할 때마다 만들고 저장하지 않는다. 품목마다 파일 이름·재질 이름·레이어 두께·후공정 이름·수량·단가·수량 할인·후공정비·품목 합계, 아래에 품목 합계 / 공급가(100원 단위 반올림) / 부가세 / 합계. 직원이 받아도 고객 문서와 같다(원가·마진·RAG 계수·고객정보 없음, [ERD](./erd.md) 마진 노출). 품목이 많으면 여러 쪽에 나뉘고 쪽마다 표 제목을 다시 그린다. 한 품목이 한 쪽보다 길면(긴 파일 이름·후공정이 많음) 번호·금액은 첫 쪽에 두고 품목·조건 칸을 줄 단위로 다음 쪽에 이어 그린다(번호는 다시 씀). 수량 할인은 `1 − quantityDiscountRate`(화면과 같음)
+
+**에러**: `401 LOGIN_REQUIRED`·`UNAUTHORIZED` (외부 시스템 토큰도 `401`) · `403 FORBIDDEN` · `404 NOT_FOUND` (남의 주문)
+
 ## 8. 결제·외부 연동·알림
 
 | 메서드 | 경로 | 하는 일 | 권한 |
@@ -1248,7 +1256,30 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 
 ### 통계 — `/admin/stats/summary`, `/admin/stats/timeseries` (P1)
 
-매출(공급가)은 결제일·환불일 기준으로 아래처럼 계산한다.
+운영자·관리자. 날짜는 KST 달력의 `YYYY-MM-DD`이고 `from`·`to` 모두 포함한다. 없는 날짜, 2000-01-01 이전, `from > to`는 `400 VALIDATION_FAILED`(`details.fields[].path`).
+
+**`GET /admin/stats/summary?from&to`** — 기본 `to` = 오늘, `from` = `to`가 속한 달 1일
+
+```json
+{
+  "from": "2026-11-01", "to": "2026-11-03",
+  "statusCounts": { "RECEIVED": 3, "REVIEWING": 1, "QUEUED": 2, "PRINTING": 1, "COMPLETED": 0, "SHIPPED": 5, "CANCELLED": 1, "REJECTED": 0 },
+  "orderCount": 7,
+  "revenue": { "orderKrw": 540000, "remakeKrw": 12000, "refundKrw": 27000, "netKrw": 525000 }
+}
+```
+
+- `statusCounts`: 지금 상태별 주문 수. 기간과 상관없고 8개 상태가 모두 온다
+- `orderCount`: 기간 안에 접수된(`orders.created_at`) 주문 수. 취소·반려 포함
+- `revenue`: 아래 매출의 세 항목과 순매출(`netKrw`). 모두 공급가
+
+**`GET /admin/stats/timeseries?metric&granularity&from&to`**
+
+- `metric`(필수): `ORDERS` 접수 건수 · `REVENUE` 순매출. `granularity`: `DAY`(기본) · `WEEK`(월요일 시작) · `MONTH`
+- 기본 기간: `to`(기본 오늘)까지 구간 30개(일)·12개(주·월). 구간이 366개를 넘으면 `400`
+- 응답 `{ metric, granularity, from, to, points: [{ start, value }] }`. `points`는 오래된 순, 빈 구간은 `0`. 첫·끝 구간은 `from`~`to` 안의 값만 세므로 같은 범위의 합은 요약과 같다
+
+**매출**(공급가)은 결제일·환불일 기준으로 아래처럼 계산한다.
 
 ```text
 매출 = 결제 확인된 주문의 orders.total_krw 합
@@ -1256,7 +1287,10 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
      − 환불 완료된 주문의 orders.total_krw 합
 ```
 
-`payments.amount_krw`는 부가세가 포함된 청구 금액이라 집계에 직접 쓰지 않는다.
+- `payments.amount_krw`는 부가세가 포함된 청구 금액이라 집계에 직접 쓰지 않는다
+- 재제작 입금 행에는 공급가가 없어 주문별 n번째 고객 귀책 청구(0원 제외)와 n번째 재제작 입금(기록 순)을 짝짓는다. 미납 청구가 있으면 다시 출력할 수 없어 청구와 입금이 번갈아 생기므로 정확하다. 미납 청구는 매출이 아니다
+- 환불 요청(`REFUND_REQUESTED`)만 된 주문은 아직 빼지 않는다
+- 인덱스 없이 주문·결제 전체를 읽는다. 데이터가 커지면 `orders.created_at`·`payments.occurred_at` 인덱스를 둔다
 
 ### `POST /admin/stats/ask` — 자연어 통계 조회 (P2)
 
@@ -1336,6 +1370,7 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 | `409 QUOTE_NOT_READY` | 계산 가능한 분석 결과가 없고 분석 대기·처리 중인 품목이 있는데 견적 받기·옵션 변경·검토 조정(미리보기는 그 품목만 `price: null`), 또는 계산하는 동안 품목이 바뀜 | `itemNos` |
 | `409 QUOTE_REVISION_CHANGED` | 구매·옵션 변경의 기준 리비전이 최신이 아님 | 화면 새로고침 |
 | `409 REVIEW_CONFIRMATION_REQUIRED` | 옵션 변경 결과가 검토 대상인데 `acceptReview` 없음 | `reviewItemNos` |
+| `409 QUOTE_PDF_UNAVAILABLE` | 가격이 확정되지 않은 견적(`DRAFT`·`IN_REVIEW`·`REJECTED`)의 견적서 PDF | `status` |
 | `409 QUOTE_PRICE_REQUIRED` | 가격 없는 품목이 있는 리비전을 그대로 승인 (조정 필요) | `itemNos` |
 | `409 UNIT_CONVERSION_REQUIRED` | 출력용 mm 파일이 없는 INCH 파일을 수동 단가로 조정하거나 구매, 출력용 파일 요청 | 재분석 필요 |
 | `409 PAYMENT_REQUIRED` | `UNPAID` 주문을 `QUEUED`로, 또는 고객 귀책 재제작 추가 청구 미납 주문을 `PRINTING`으로 | 재제작 미납이면 `reason: REMAKE_CHARGE` |
@@ -1377,7 +1412,7 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
   "fileId": "0192f39e-...",
   "storageKey": "files/7c1d4e2a9b3f41c8.stl",
   "unit": "MM",
-  "analyzerVersion": "0.2.1",
+  "analyzerVersion": "0.2.2",
   "settings": { "repair": true, "wallPercentile": 1, "overhangAngleDeg": 45 },
   "settingsHash": "a1b2c3"
 }
@@ -1419,7 +1454,7 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 
 ```json
 {
-  "analyzerVersion": "0.2.1",
+  "analyzerVersion": "0.2.2",
   "measuredTarget": "ORIGINAL",
   "repairStatus": "NOT_NEEDED",
   "outputStorageKey": null,
@@ -1699,7 +1734,7 @@ evaluateReviewRules(policy, quote, context): ReviewReason[]
 
 추가 필드는 400이다. 요청에 고객이 단위·bbox·파일 소유자를 직접 넣지 않는다. 서버가 파일 소유·상태를 확인하고 성공한 분석 결과의 mm 크기를 읽는다. 재분석 실패 시 이전 성공 결과의 크기를 사용할 수 있으나 유효한 양수·유한 bbox가 없으면 409다. inch 원본도 bbox는 이미 mm이므로 다시 변환하지 않는다.
 
-**응답 200**: `{ interpretationId, kind, subjectKo?, summaryKo, plan, questionsKo, warnings }`. `interpretationId`는 서버가 만든 64자 이하 추적 ID다. 내부 안전 분류·주소·AI 원문은 반환하지 않는다.
+**응답 200**: `{ interpretationId, kind, subjectKo?, summaryKo, plan, questionsKo, warnings }`. `interpretationId`는 서버가 만든 64자 이하 ID(`int_번호.서명`)로, 기록 추적과 작업 접수 때 계획 대조에 쓴다. 내부 안전 분류·주소·AI 원문은 반환하지 않는다.
 
 | kind | plan·후속 행동 |
 |---|---|
@@ -1715,7 +1750,7 @@ evaluateReviewRules(policy, quote, context): ReviewReason[]
 - 처리 순서: 20초 전체 기한 시작 → 인증·고객 확인 → 본문 검증 → 파일 소유·삭제·업로드 상태·분석 크기 → 해석 한도 → 안전 선검사 → 공용 대기열의 Qwen 호출·문맥 안전 검사 → `planSchema`·종류 관계 검증 → 필요 시 형식 오류 재질문 1회 → 마스킹된 호출 기록 → 응답.
 - Qwen 미설정이어도 앱은 뜬다. 실제 호출에는 기존 AI 활성화 설정이 필요하다. 호출 기록은 `NL3D_INTERPRET`, 안전 선검사는 attemptNo=0, 모델 호출은 1·2다. 원본 모델 출력은 저장하지 않는다.
 - 에러: 400 VALIDATION_FAILED · 401 LOGIN_REQUIRED/UNAUTHORIZED · 403 FORBIDDEN · 404 NOT_FOUND(없음·남의 파일·MODEL 아님) · 409 FILE_NOT_READY · 410 FILE_DELETED · 422 FILE_INVALID · 429 RATE_LIMITED(details.reason=RATE_LIMIT) · 503 AI_UNAVAILABLE(Retry-After: 5). 연결 실패·429/5xx·시간 초과는 재시도하지 않고, 출력 형식·검증 오류만 20초 안에서 한 번 다시 묻는다.
-- 이번 변경은 기존 작업 접수 API에 해석 결과 강제·고객 수정 계획 재안전검사 장치를 추가하지 않는다. 임의 계획의 직접 접수 차단은 [227 후속](ai/227-nl3d-safety.md)을 참고한다.
+- 작업 접수는 생성형 단계가 이 해석이 낸 것과 같을 때만 받는다(아래 `POST /model-jobs`의 `interpretationId`). 문장을 바꾸려면 다시 해석한다.
 
 ### `POST /model-jobs` — 작업 접수
 
@@ -1725,14 +1760,14 @@ evaluateReviewRules(policy, quote, context): ReviewReason[]
 | `sourceFileId` | string | 편집이면 O | 본인 `MODEL` 파일(업로드 완료). 생성(`GENERATE`)이면 보내지 않는다 |
 | `output.maxDimensionMm` | number | 생성이면 O | 결과 본체의 가장 긴 변 5~200mm (키링 고리는 그 밖에 붙는다) |
 | `output.minWallMm` | number |  | 자동 보강 목표 0.4~2.0, 기본 0.6(표준 레진). 재질을 골랐으면 그 재질의 최소 두께 |
-| `interpretationId` | string |  | 해석 응답의 추적 ID |
+| `interpretationId` | string | 생성형 단계가 있으면 O | 해석 응답의 ID. 서버가 그 고객이 받은 해석의 생성형 단계(`mode`·`promptEn`·`subject`)와 같은지 확인한다. 연산·크기는 고쳐도 된다. 없으면 같은 생성형 단계로 접수했던 내 작업의 해석 ID를 쓴다(다시 만들기). 정밀 편집은 추적용 |
 
 - 작업 종류는 계획으로 정한다: `generative.mode`가 `GENERATE`·`SHAPE_EDIT`, 없으면 `PRECISE_EDIT`.
 - 상태는 생성형 단계가 있으면 `WAITING_GPU`, 정밀 편집만이면 `WAITING_CPU`로 시작한다. `WAITING_CPU`는 같은 트랜잭션에 outbox `MODEL_JOB_CPU_REQUESTED`를 남긴다(형상 분석 발행기는 `ANALYSIS_REQUESTED`만 보낸다).
 - CPU 발행기는 `PUBSUB_MODEL_JOB_TOPIC_ID`로 위 이벤트를 발행한다. Python `nl3d_worker`는 별도 `PUBSUB_MODEL_JOB_SUBSCRIPTION_ID`를 Pull하고 DB에서 `WAITING_CPU`를 원자 점유한다. 형상 분석의 토픽·구독과 분리하며 새 HTTP API는 추가하지 않는다.
 - CPU는 점유 90초/별도 하트비트 20초/총 3회/시도 최대 600초(작업 마감 우선)/잠정 RSS 5GiB다. 결과·계약 실패·일시 오류 재예약을 DB에 확정한 **뒤** ACK한다. 형상 분석(12.1)의 점유 후 ACK와 다르다. 일시 오류의 작업 재대기와 outbox 1분 뒤 발행은 같은 SQL 문장에서 저장한다. 결과·단계 변경은 `model_job_events`로 알린다. [상세 계약 6.2·6.3](./ai/213-nl3d-contract.md#62-cpu-단계-python-워커pubsub-pull-분석-워커-vm)
 - `Idempotency-Key` 권장. 같은 키 재요청은 처음 응답(`Idempotent-Replayed: true`).
-- 처리 순서: 인증·고객 확인 → (멱등 트랜잭션) 본문 검증 → 계정 행 잠금 → 진행 중 작업 확인 → GPU 대기열 상한(생성·형태 편집) → 원본 파일 공유 잠금·소유·상태 확인 → 시간당 접수 한도(같은 트랜잭션에서 세므로 앞에서 거절되거나 롤백되면 세지 않음) → 작업(+ outbox) 생성. 같은 키 재요청은 처음 응답을 돌려주고 한도를 쓰지 않는다. 동시 접수의 마지막 방어는 부분 unique `model_jobs_active_customer_uq`.
+- 처리 순서: 인증·고객 확인 → (멱등 트랜잭션) 본문 검증 → 해석 대조(생성형 단계) → 계정 행 잠금 → 진행 중 작업 확인 → GPU 대기열 상한(생성·형태 편집) → 원본 파일 공유 잠금·소유·상태 확인 → 시간당 접수 한도(같은 트랜잭션에서 세므로 앞에서 거절되거나 롤백되면 세지 않음) → 작업(+ outbox) 생성. 같은 키 재요청은 처음 응답을 돌려주고 한도를 쓰지 않는다. 동시 접수의 마지막 방어는 부분 unique `model_jobs_active_customer_uq`.
 
 **응답 `202`** (조회·취소와 같은 형식)
 
@@ -1756,7 +1791,7 @@ evaluateReviewRules(policy, quote, context): ReviewReason[]
 }
 ```
 
-**에러**: `400 VALIDATION_FAILED`(계획 범위, 생성인데 크기 없음·원본 있음, 편집인데 원본 없음) · `404 NOT_FOUND`(없거나 남의 파일) · `409 MODEL_JOB_IN_PROGRESS` · `409 IDEMPOTENCY_KEY_REUSED` · `409 IDEMPOTENCY_KEY_IN_PROGRESS` · `410 FILE_DELETED` · `422 FILE_INVALID`(업로드가 끝나지 않은 파일) · `429 RATE_LIMITED`(`RATE_LIMIT`·`QUEUE_FULL`)
+**에러**: `400 VALIDATION_FAILED`(계획 범위, 생성인데 크기 없음·원본 있음, 편집인데 원본 없음, 생성형 단계가 해석과 다르거나 해석 ID 없음 → `fields[].path`=`interpretationId`) · `404 NOT_FOUND`(없거나 남의 파일) · `409 MODEL_JOB_IN_PROGRESS` · `409 IDEMPOTENCY_KEY_REUSED` · `409 IDEMPOTENCY_KEY_IN_PROGRESS` · `410 FILE_DELETED` · `422 FILE_INVALID`(업로드가 끝나지 않은 파일) · `429 RATE_LIMITED`(`RATE_LIMIT`·`QUEUE_FULL`)
 
 ### `GET /model-jobs/{jobId}` — 상태·결과 조회
 

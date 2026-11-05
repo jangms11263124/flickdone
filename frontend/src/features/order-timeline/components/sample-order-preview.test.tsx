@@ -21,11 +21,11 @@ const flush = () =>
     await vi.advanceTimersByTimeAsync(200);
   });
 
-describe('샘플 주문 미리보기', () => {
+describe('샘플 주문 미리보기 (운영자 주문 상세)', () => {
   it('실제 주문번호는 기존 화면 그대로이고 샘플 이력을 요청하지 않는다', async () => {
     navigation.orderNo = 'ORD-261022-0003';
     render(
-      <SampleOrderPreview audience="customer">
+      <SampleOrderPreview>
         <p>기존 화면</p>
       </SampleOrderPreview>,
     );
@@ -36,30 +36,10 @@ describe('샘플 주문 미리보기', () => {
     expect(screen.queryByText('샘플 데이터')).toBeNull();
   });
 
-  it('고객 화면의 샘플 주문번호는 주문번호와 타임라인을 보인다', async () => {
-    navigation.orderNo = 'ORD-SAMPLE-SHIPPED';
-    render(
-      <SampleOrderPreview audience="customer">
-        <p>기존 화면</p>
-      </SampleOrderPreview>,
-    );
-    await flush();
-
-    expect(screen.queryByText('기존 화면')).toBeNull();
-    expect(
-      screen.getByRole('heading', { level: 1, name: '주문 상세' }),
-    ).toBeTruthy();
-    expect(screen.getByText('ORD-SAMPLE-SHIPPED')).toBeTruthy();
-    expect(
-      screen.getByRole('list', { name: '주문 상태 타임라인' }),
-    ).toBeTruthy();
-    expect(screen.getAllByText('출고').length).toBeGreaterThan(0);
-  });
-
-  it('운영자 화면의 샘플 주문번호는 샘플 데이터임을 알리고 상태 코드로 보인다', async () => {
+  it('샘플 주문번호는 샘플 데이터임을 알리고 상태 코드로 보인다', async () => {
     navigation.orderNo = 'ORD-SAMPLE-REJECTED';
     render(
-      <SampleOrderPreview audience="operator">
+      <SampleOrderPreview>
         <p>기존 화면</p>
       </SampleOrderPreview>,
     );
@@ -70,6 +50,7 @@ describe('샘플 주문 미리보기', () => {
       screen.getByRole('heading', { level: 1, name: '주문 상세' }),
     ).toBeTruthy();
     expect(screen.getByText('샘플 데이터')).toBeTruthy();
+    expect(screen.getByText('ORD-SAMPLE-REJECTED')).toBeTruthy();
     expect(screen.getAllByText('REJECTED').length).toBeGreaterThan(0);
   });
 });
