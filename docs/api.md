@@ -103,7 +103,7 @@ GET /api/v1/quotes?page=1&size=20
 ### 호출 제한
 
 - 대상: 공개 인증 API(가입·로그인·재설정·초대 수락), 비회원 세션 시작, 업로드 URL 발급, 견적 생성, 미리보기(`estimate`), AI 해석. IP·계정·비회원 세션 기준으로 세고, 넘으면 `429 RATE_LIMITED`
-- 로그인 실패: IP·(이메일, IP)·이메일·기기 단위, 이메일 단위는 신뢰 기기 제외. 비회원 세션 시작: 새 세션 IP 1시간 60번. 업로드 URL 발급: 회원·비회원 세션 1분 60번, IP 1분 120번. 견적 생성: 하루 회원 100건, 비회원 세션·IP 50건 (버린 견적 포함)
+- 로그인 실패: IP·(이메일, IP)·이메일·기기 단위, 이메일 단위는 신뢰 기기 제외. 비회원 세션 시작: 새 세션 IP 1시간 60번. 업로드 URL 발급: 회원·비회원 세션 1분 60번, IP 1분 120번. 견적 생성: 하루 회원 100건, 비회원 세션·IP 50건 (버린 견적·[다시 견적](#post-ordersordernoreorder--다시-견적-p1) 포함, 넘으면 `reason: DAILY_QUOTE_LIMIT`)
 - 카운터는 API 인스턴스가 함께 보는 DB(`rate_limit_counters`)에서 센다. IP·이메일은 서버 비밀 키 HMAC으로 해시한다
 
 ### 파일 저장소
@@ -531,7 +531,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
   - 올린 지 24시간이 지나도록 견적에 붙지 않은 사양서는 정리 작업이 삭제한다 → 그 뒤 붙이면 `410 FILE_DELETED`. 사양서는 견적을 만들기 직전에 올린다
 - 상한: 진행 중 `DRAFT` 회원 50, 비회원 20. 하루 생성 한도([호출 제한](#호출-제한))
 
-**응답 `201`**: 접수용 형식 — `quoteNo`·`status`·`requestText`·`customerNote`·`requestedDueDate`·`needsReview`·`baseVersion`·`items[{ itemNo, file: { fileId, name }, options: { materialCode, quantity, finishCodes, layerHeightMm } }]`·`interpretation`(마지막 AI 해석 회차 상태, [`interpret`](#post-quotesquotenointerpret--사양서답변-ai-해석) 참고. 해석 전이면 `null`). `GET /quotes/{quoteNo}`의 확정 전 형식, `PATCH /quotes/{quoteNo}`·품목 옵션 수정 응답과 같다. `baseVersion`은 견적 수정 시각 + 품목 목록의 sha256 해시로, AI 해석이 어느 판을 기준으로 했는지 비교하는 데 쓴다(`interpret`의 `stale`).
+**응답 `201`**: 접수용 형식 — `quoteNo`·`status`·`requestText`·`customerNote`·`requestedDueDate`·`needsReview`·`baseVersion`·`items[{ itemNo, file: { fileId, name }, options: { materialCode, quantity, finishCodes, layerHeightMm }, draftOptions }]`·`interpretation`(마지막 AI 해석 회차 상태, [`interpret`](#post-quotesquotenointerpret--사양서답변-ai-해석) 참고. 해석 전이면 `null`). `GET /quotes/{quoteNo}`의 확정 전 형식, `PATCH /quotes/{quoteNo}`·품목 옵션 수정 응답과 같다. `baseVersion`은 견적 수정 시각 + 품목 목록의 sha256 해시로, AI 해석이 어느 판을 기준으로 했는지 비교하는 데 쓴다(`interpret`의 `stale`). `draftOptions`는 [다시 견적](#post-ordersordernoreorder--다시-견적-p1)으로 만든 품목의 원래 주문 옵션(같은 모양, 참고용)이고 그 밖에는 `null`이다. `baseVersion`에는 넣지 않는다.
 
 **에러**: `400 VALIDATION_FAILED` (품목 파일이 사양서, `specFileId`가 조건에 맞지 않음. 품목이면 `details.itemIndex`) · `409 FILE_NOT_READY`·`422 FILE_INVALID`·`410 FILE_DELETED` (`details.itemIndex`) · `429 RATE_LIMITED` (`details.reason: DRAFT_LIMIT`·`GUEST_DRAFT_LIMIT`·`DAILY_QUOTE_LIMIT`)
 
@@ -561,7 +561,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 상태, 품목별 파일·분석 상태·옵션·현재 리비전의 가격·DFM, 합계(공급가 / 부가세 / 합계, `minimumOrderMet`·`shortfallKrw`), 검토 중이면 검토 대상 품목 `reviewItemNos`.
 
 **확정 전과 후의 형식이 다르다**
-- 확정 전(`DRAFT`, 현재 리비전 없음): 접수용 형식만 반환한다 — `quoteNo`·`status`·`requestText`·`customerNote`·`requestedDueDate`·`needsReview`·`baseVersion`·`items[{ itemNo, file, options }]`·`interpretation` (`POST /quotes` 응답과 같음). 품목 분석 상태·가격·DFM·`summary`·`review`는 없다. 운영자·관리자가 조회해도 같다
+- 확정 전(`DRAFT`, 현재 리비전 없음): 접수용 형식만 반환한다 — `quoteNo`·`status`·`requestText`·`customerNote`·`requestedDueDate`·`needsReview`·`baseVersion`·`items[{ itemNo, file, options, draftOptions }]`·`interpretation` (`POST /quotes` 응답과 같음). 품목 분석 상태·가격·DFM·`summary`·`review`는 없다. 운영자·관리자가 조회해도 같다
 - 확정 후(현재 리비전 있음): 아래 형식. `currency`·`expiresAt`·`revisionNo`와 품목별 `analysis`·`calcStatus`·`pricingSource`·`price`·`leadTimeBusinessDays`·`dfm`, `summary`·`review`는 이 형식에만 있다
 
 **응답 `200`** (고객 응답, 확정된 견적서, 품목 3개 — [계산 공식](./pricing-formula.md) 샘플 Q02)
@@ -1098,7 +1098,23 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 
 ### `POST /orders/{orderNo}/reorder` — 다시 견적 (P1)
 
+구현: S15P31D110-193 (정의서 F3-06 재주문 시 현재 단가정책으로 재견적). 회원 고객만, 내 주문만. 주문 상태와 상관없이(취소·반려 포함) 쓸 수 있다.
+
 `{ itemNos? }`로 고른 품목을 같은 파일로 새 `DRAFT` 견적 1장에 담고, 원래 옵션을 `draftOptions`로 돌려준다. 가격은 견적 받기 때 현재 정책으로 계산. `DRAFT` 상한 대신 하루 생성 한도만 적용.
+
+| 요청 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `itemNos` | string[] |  | 주문 품목 전체 번호(`ORD-261020-0003-01`) 1~99개, 중복 불가. 생략하면(본문 없음 포함) 전 품목 |
+
+- 새 견적: 품목은 주문 품목 번호 순으로 1번부터, 파일은 원래 품목과 같은 파일. `quotes.source_order_id` = 원래 주문. 요청 글·메모·희망 납기·사양서는 옮기지 않는다
+- 품목 옵션(`options`): 원래 주문 옵션 중 **지금 정책에서 고를 수 있는 값만** 넣는다. 재질이 비활성·없음이면 재질·후공정·두께를 비우고 수량만, 후공정은 그 재질에서 고를 수 있는 것(활성·허용·필수 아님)만, 두께는 재질 지원 ∩ 기본 장비 두께일 때만(아니면 기본값 `null`). 필수 후공정은 계산 때 서버가 넣는다
+- `draftOptions`: 원래 주문 품목에 쓴 재질·수량·후공정(필수 포함)·두께 그대로 (참고용, 고객이 옵션 화면에서 비교)
+- 원래 주문·견적은 바뀌지 않는다. 같은 요청을 다시 보내면 견적이 하나 더 생긴다(멱등성 키 없음, `POST /quotes`와 같음)
+- 하루 생성 한도는 `POST /quotes`와 같은 카운터를 쓰고, 견적이 만들어진 요청만 센다(파일 오류 등으로 실패하면 세지 않음)
+
+**응답 `201`**: `POST /quotes`와 같은 접수용 형식
+
+**에러** (이 순서로 판정): `401 LOGIN_REQUIRED`·`UNAUTHORIZED` (비회원 세션으로는 안 됨) · `403 FORBIDDEN` (운영자·관리자) · `404 NOT_FOUND` (남의 주문·없는 주문. 본문이 틀려도 404) · `400 VALIDATION_FAILED` (`itemNos` 형식·중복·이 주문에 없는 번호 `details.fields[path: itemNos]`) · `410 FILE_DELETED`·`422 FILE_INVALID` (`details.itemNo` = 주문 품목 번호. 그 품목을 빼고 다시 요청) · `503 AI_POLICY_NOT_CONFIGURED` · `429 RATE_LIMITED` (`details.reason: DAILY_QUOTE_LIMIT`)
 
 ### `GET /orders/{orderNo}/pdf` — 주문서 PDF (P1)
 

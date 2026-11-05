@@ -43,6 +43,7 @@ function initialQuote(): DraftQuote {
     items: [1, 2].map((itemNo) => ({
       itemNo,
       file: { fileId: `fil_${itemNo}`, name: `${itemNo}.stl` },
+      draftOptions: null,
       options: {
         materialCode: 'STD_GREY',
         quantity: 5,
@@ -97,6 +98,7 @@ function quoteBackend({
       server.items.push({
         itemNo: 3,
         file: { fileId, name: '3.stl' },
+        draftOptions: null,
         options: initialQuote().items[0].options,
       });
       return json(201, { itemNo: 3 });
