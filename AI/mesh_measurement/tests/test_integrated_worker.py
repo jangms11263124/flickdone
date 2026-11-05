@@ -181,8 +181,11 @@ class IntegratedWorkerTests(unittest.TestCase):
     def test_240_v2_sample_still_passes_its_original_contract(self):
         self.check_sample("240-v2", "0.2.2")
 
+    def test_261_v2_sample_still_passes_its_original_contract(self):
+        self.check_sample("261-v2", "0.2.3")
+
     def test_current_v2_sample_passes_real_worker_contract(self):
-        self.check_sample("261-v2", ANALYZER_VERSION)
+        self.check_sample("265-v2", ANALYZER_VERSION)
 
 
 if __name__ == "__main__":

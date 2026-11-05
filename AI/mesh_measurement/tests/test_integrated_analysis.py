@@ -276,8 +276,8 @@ class IntegratedAnalysisTests(unittest.TestCase):
         original = integrated_analysis.inspect_local_wall
         elapsed = [0]
 
-        def completes_after_target(*args):
-            result = original(*args)
+        def completes_after_target(*args, **kwargs):
+            result = original(*args, **kwargs)
             elapsed[0] = 31
             return result
 
