@@ -1,4 +1,4 @@
-# 213 자연어 3D 생성·편집 연동 계약 (v0.3.9 초안)
+# 213 자연어 3D 생성·편집 연동 계약 (v0.3.10 초안)
 
 이 문서는 Jira S15P31D110-213의 산출물이다. 자연어 3D 생성·편집 기능에서 NestJS, CPU 단계 Python 워커, GPU 워커가 주고받는 값과 책임을 정한다. 백엔드·프론트·인프라 담당이 검토한 뒤 v1로 확정한다.
 
@@ -449,17 +449,25 @@ GPU 서버는 NAT 뒤에 있어 들어오는 연결이 안 된다(1.1). 그래�
 - 위 규칙으로 놓친 신호를 메우므로 **고정 간격 폴링은 하지 않는다.**
 - nginx는 견적 SSE와 같은 `/api/` 경로를 쓴다(`proxy_read_timeout 130s` > ping 30초). 버퍼링 설정은 인프라와 확인한다.
 
-### 8.2 다 만든 결과를 원본으로 고치기 (FE 234 제안, 백엔드 미합의)
+### 8.2 다 만든 결과를 원본으로 고치기 (FE 234 제안, 178 구현)
 
 고객이 말로 만든 결과를 다시 말로 고칠 때(예: "구멍 뚫어 줘") 원본을 넘기는 방법이다. 지금 해석·접수는 올린 MODEL 파일(`sourceFileId`)만 원본으로 받고, 결과는 `accept` 전에는 파일이 아니라 넘길 수 없다. 두 요청 스키마가 엄격 객체라 아래 칸을 보내면 지금은 `400 VALIDATION_FAILED`다. FE(S15P31D110-234)는 이 형식으로 만들어 개발 스위치로만 확인했고, 02 입구 연결(S15P31D110-236) 전에 정한다.
 
 | 위치 | 제안 |
 | --- | --- |
 | `POST /model-jobs/interpret` 요청 | `sourceJobId`(선택): 원본으로 쓸 본인 `SUCCEEDED` 작업. 이때 `sourceFileId`는 `null`. 3장 `source`의 크기는 그 작업의 `result.mesh.bboxMm` |
-| `POST /model-jobs` 본문 | `sourceJobId`: 형태 편집은 그 작업의 `baked.glb`, 정밀 편집은 `result.stl`을 원본으로 쓴다. 편집이면 `sourceFileId`와 `sourceJobId` 중 하나가 있어야 한다 |
+| `POST /model-jobs` 본문 | `sourceJobId`: 형태 편집·정밀 편집 모두 그 작업의 `result.stl`(mm·수밀)을 원본으로 쓴다(178 결정, 아래). 편집이면 `sourceFileId`와 `sourceJobId` 중 하나가 있어야 한다 |
 | `GET /model-jobs/{publicId}` 응답 | 받은 `sourceJobId`를 돌려준다(없으면 `null`). 화면이 '다시 만들기'와 놓친 접수 되찾기에 쓴다 |
 
-- 검증: 없거나 남의 작업이면 `404`, `SUCCEEDED`가 아니면 `409`(코드 이름은 백엔드가 정한다). `sourceFileId`와 함께 오면 `400`
+- 검증: 없거나 남의 작업이면 `404 NOT_FOUND`, `SUCCEEDED`가 아니면 `409 MODEL_JOB_NOT_SUCCEEDED`(`details.status`), 저장된 결과에 출력 파일이 없으면 `410 MODEL_JOB_RESULT_GONE`. `sourceFileId`와 함께 오면 `400`
+- **178 구현**
+  - DB: `model_jobs.source_job_id`(같은 테이블 참조)를 더했다. 생성은 원본이 없고, 편집은 원본 파일과 원본 작업 중 정확히 하나다(검사 제약 `model_jobs_source_kind`·`model_jobs_one_source`, 마이그레이션 0020).
+  - 형태 편집의 원본을 제안의 `baked.glb` 대신 `result.stl`로 정했다. 이유는 두 가지다.
+    - `result.stl`은 mm 크기가 정해진 STL이다. 생성 작업의 `baked.glb`에는 mm 배율이 없어(`mmPerUnit`은 형태 편집 결과에만 있다) 크기를 새로 정해야 한다.
+    - GPU 모듈(`source.py`)이 이미 STL·OBJ 원본(이전 `result.stl` 포함)을 받는다. 그래서 GPU 워커는 바뀌지 않는다. claim의 `source`는 `{ format: STL, unit: MM }`이고, `transfer-urls`의 `sourceGetUrl`이 원본 작업의 `result.stl`을 가리킨다.
+  - 그 대가: `result.stl`은 두께 보강·고리가 이미 들어간 "출력될 모습"이다. 고리를 다시 붙이지 않는 것은 화면·계획이 맡고(234 `baseContext`의 고리 여부), 백엔드는 고리가 있는지 알아보지 않는다. 형태 편집의 원본은 업로드 STL처럼 색이 없다(C6).
+  - CPU 워커는 정밀 편집의 원본 작업 `result.stl`을 업로드 파일과 같은 입력(`sourceKind: UPLOAD`, 단위 MM)으로 받고, 저장된 sha256으로 내려받은 내용을 확인한다. 키가 그 작업의 시도별 키 규칙과 다르거나 해시가 없으면 `SOURCE_UNREADABLE`.
+  - 원본 결과가 접수 뒤 사라지면 GPU `transfer-urls`는 `410 MODEL_JOB_RESULT_GONE`, 워커는 `SOURCE_UNREADABLE`로 실패를 보고한다.
 - 등록 시점(C4)과의 관계: 고치는 동안에는 파일을 만들지 않고 '이 모양으로 진행' 때만 `accept`한다. 고객이 버린 수정은 파일 등록·형상 분석을 하지 않는다
 - 수정의 바탕이 되는 결과 파일(`baked.glb`·`result.stl`)은 `accept` 전에도 지우지 않는다. 보관 기간은 백엔드가 정한다
 - 다른 방법(C12): 결과를 먼저 `accept`하고 받은 `fileId`를 `sourceFileId`로 넘긴다. 새 칸은 필요 없지만 수정마다 파일 등록·형상 분석이 돌고(분석이 끝나야 해석할 수 있다), 형태 편집의 원본이 색 없는 STL이 된다(C6). 이 방법을 고르면 FE 흐름(고치기 전에 `accept`)이 바뀐다
@@ -487,12 +495,13 @@ GPU 서버는 NAT 뒤에 있어 들어오는 연결이 안 된다(1.1). 그래�
 | C8 | GPU 워커용 내부 API를 공개 주소에 둘 때의 인증. 워커 전용 토큰에 더해, GPU 서버의 NAT 송신 IP가 고정이면 nginx에서 `/internal/gpu/*`를 그 IP만 허용한다(고정 여부는 SSAFY에 확인, 주소는 문서·커밋에 쓰지 않는다) | 백엔드·인프라 |
 | C10 | 분석 워커 VM(16GB)에서 형상 분석과 CPU 단계를 함께 돌릴 때의 메모리 상한 | 인프라·AI |
 | C11 | 감시기: 174 2차에서 NestJS `ModelJobWatcher`(15초마다, 여유 15초, 되돌림과 outbox 재발행을 한 문장으로)로 구현했다. 형상 분석 감시기와 합칠지는 리뷰에서 정한다 | 백엔드 |
-| C12 | 다 만든 결과를 말로 고칠 때 원본 넘기기: `sourceJobId`(8.2 제안) 또는 먼저 `accept`한 `fileId`를 `sourceFileId`로. 02 입구 연결(S15P31D110-236) 전에 정한다 | 백엔드·프론트 |
+| C12 (해결) | 다 만든 결과를 말로 고칠 때 원본 넘기기: `sourceJobId`(8.2)로 정하고 178에서 구현했다. 형태 편집·정밀 편집 모두 원본 작업의 `result.stl`을 쓴다 | 백엔드·프론트 |
 
 ## 11. 변경 이력
 
 | 버전 | 날짜 | 내용 |
 | --- | --- | --- |
+| v0.3.10 | 2026-11-05 | 178 다 만든 결과 다시 고치기(`sourceJobId`) 구현: 해석·접수·조회·GPU claim·transfer-urls·CPU 워커, 원본은 `result.stl`(mm), C12 해결 |
 | v0.3.9 | 2026-11-05 | 175 결과 등록(`accept`: 새 불변 키로 복사·단위 MM·형상 분석·재등록 규칙)과 미리보기 서명 URL 구현, C4 등록 시점 결정 |
 | v0.3.8 | 2026-11-05 | 173 GPU Pull 연결. claim source.unit(MM·INCH)과 GpuJob 전달, 요청 송신 기준 자기 기한·결과 보고 재전송, 서비스 토큰 도구·서버 실행 절차 |
 | v0.3.7 | 2026-11-04 | MR !191(FE 234) 리뷰 반영: 다 만든 결과를 원본으로 고치기 제안(8.2 `sourceJobId`)과 C12. `accept` 결과를 견적 품목으로 쓰는 경로 |

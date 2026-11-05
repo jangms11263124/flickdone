@@ -1407,8 +1407,8 @@ POST /svc_8Kd2xQaP1z/revoke → 200
 | `409 ORDER_NOT_IN_PRODUCTION` | 제작 단계가 아닌 주문(취소·반려·출고 등)의 출력용 파일 요청 | `orderStatus` |
 | `409 MODEL_JOB_IN_PROGRESS` | 진행 중인 자연어 3D 작업이 있는데 새로 접수 (고객당 1건) | 끝나거나 취소한 뒤 다시 |
 | `409 MODEL_JOB_FINISHED` | 이미 끝난(`SUCCEEDED`·`FAILED`·`CANCELED`) 자연어 3D 작업 취소 | `status` |
-| `409 MODEL_JOB_NOT_SUCCEEDED` | 다 만들지 않았거나 실패·취소한 자연어 3D 작업의 결과 등록·미리보기 요청 | `status` |
-| `410 MODEL_JOB_RESULT_GONE` | 자연어 3D 작업의 결과 파일이 저장소에 없거나 저장된 결과에 그 파일이 없음 | 같은 문장으로 다시 만들기 |
+| `409 MODEL_JOB_NOT_SUCCEEDED` | 다 만들지 않았거나 실패·취소한 자연어 3D 작업의 결과 등록·미리보기 요청, 또는 그런 작업을 원본(`sourceJobId`)으로 고치려 함 | `status` |
+| `410 MODEL_JOB_RESULT_GONE` | 자연어 3D 작업(또는 원본 작업)의 결과 파일이 저장소에 없거나 저장된 결과에 그 파일이 없음 | 같은 문장으로 다시 만들기 |
 | `409 ATTEMPT_STALE` | GPU 워커 내부 API: 보낸 `attemptId`가 현재 점유가 아님(점유 만료로 다른 실행이 가져감, 취소, 대기열로 되돌린 뒤 `fail` 재전송 등) | `status`. 워커는 그 작업을 버림 |
 | `409 GPU_OUTPUT_MISSING` | GPU 워커 `complete` 때 NestJS가 정한 결과 키(`baked.glb`·`concept.png`)가 저장소에 없거나 비어 있음 | 업로드 후 같은 `attemptId`로 다시 |
 | `409 QUOTE_NOT_EDITABLE` | `IN_REVIEW`·`ACCEPTED` 등 수정 불가 상태에서 품목 추가·수정·빼기·버리기·확정, 또는 다른 요청이 먼저 확정함 | |
@@ -1775,7 +1775,8 @@ evaluateReviewRules(policy, quote, context): ReviewReason[]
 | 요청 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
 | `text` | string | O | 앞뒤 공백 제거 후 1~500자 |
-| `sourceFileId` | string 또는 null | O | 편집할 본인 MODEL 파일의 공개 ID. 새로 만들기는 null |
+| `sourceFileId` | string 또는 null | O | 편집할 본인 MODEL 파일의 공개 ID. 새로 만들기·원본 작업으로 고치기는 null |
+| `sourceJobId` | string 또는 null |  | 다 만든 결과를 다시 고칠 때 원본으로 쓸 본인 `SUCCEEDED` 작업(178, 계약 8.2). `sourceFileId`와 함께 보내면 400. 원본 크기는 그 작업 결과의 `mesh.bboxMm`(mm, STL) |
 
 추가 필드는 400이다. 요청에 고객이 단위·bbox·파일 소유자를 직접 넣지 않는다. 서버가 파일 소유·상태를 확인하고 성공한 분석 결과의 mm 크기를 읽는다. 재분석 실패 시 이전 성공 결과의 크기를 사용할 수 있으나 유효한 양수·유한 bbox가 없으면 409다. inch 원본도 bbox는 이미 mm이므로 다시 변환하지 않는다.
 
@@ -1794,7 +1795,7 @@ evaluateReviewRules(policy, quote, context): ReviewReason[]
 - 제한: 고객당 시간당 30회(잠정 상수 `MODEL_INTERPRET_HOURLY_LIMIT`). 유효한 요청으로 파일 확인까지 통과하면 실패·거절도 센다. 형식·권한·파일 오류는 세지 않는다. 접수 10회 한도와 별개다.
 - 처리 순서: 20초 전체 기한 시작 → 인증·고객 확인 → 본문 검증 → 파일 소유·삭제·업로드 상태·분석 크기 → 해석 한도 → 안전 선검사 → 공용 대기열의 Qwen 호출·문맥 안전 검사 → `planSchema`·종류 관계 검증 → 필요 시 형식 오류 재질문 1회 → 마스킹된 호출 기록 → 응답.
 - Qwen 미설정이어도 앱은 뜬다. 실제 호출에는 기존 AI 활성화 설정이 필요하다. 호출 기록은 `NL3D_INTERPRET`, 안전 선검사는 attemptNo=0, 모델 호출은 1·2다. 원본 모델 출력은 저장하지 않는다.
-- 에러: 400 VALIDATION_FAILED · 401 LOGIN_REQUIRED/UNAUTHORIZED · 403 FORBIDDEN · 404 NOT_FOUND(없음·남의 파일·MODEL 아님) · 409 FILE_NOT_READY · 410 FILE_DELETED · 422 FILE_INVALID · 429 RATE_LIMITED(details.reason=RATE_LIMIT) · 503 AI_UNAVAILABLE(Retry-After: 5). 연결 실패·429/5xx·시간 초과는 재시도하지 않고, 출력 형식·검증 오류만 20초 안에서 한 번 다시 묻는다.
+- 에러: 400 VALIDATION_FAILED · 401 LOGIN_REQUIRED/UNAUTHORIZED · 403 FORBIDDEN · 404 NOT_FOUND(없음·남의 파일·MODEL 아님·남의 작업) · 409 FILE_NOT_READY · 409 MODEL_JOB_NOT_SUCCEEDED(원본 작업) · 410 FILE_DELETED · 410 MODEL_JOB_RESULT_GONE(원본 작업 결과 없음) · 422 FILE_INVALID · 429 RATE_LIMITED(details.reason=RATE_LIMIT) · 503 AI_UNAVAILABLE(Retry-After: 5). 연결 실패·429/5xx·시간 초과는 재시도하지 않고, 출력 형식·검증 오류만 20초 안에서 한 번 다시 묻는다.
 - 작업 접수는 생성형 단계가 이 해석이 낸 것과 같을 때만 받는다(아래 `POST /model-jobs`의 `interpretationId`). 문장을 바꾸려면 다시 해석한다.
 
 ### `POST /model-jobs` — 작업 접수
@@ -1802,7 +1803,8 @@ evaluateReviewRules(policy, quote, context): ReviewReason[]
 | 요청 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
 | `plan` | object | O | 고객이 확인한 계획. `generative`(`null` 또는 `{ mode: GENERATE·SHAPE_EDIT, promptEn, subject? }`)와 `operations`(최대 5개, `RESIZE`·`HOLE`·`KEYRING_LOOP`). 범위는 계약 5.4 |
-| `sourceFileId` | string | 편집이면 O | 본인 `MODEL` 파일(업로드 완료). 생성(`GENERATE`)이면 보내지 않는다 |
+| `sourceFileId` | string | 편집이면 이것 또는 `sourceJobId` | 본인 `MODEL` 파일(업로드 완료). 생성(`GENERATE`)이면 보내지 않는다 |
+| `sourceJobId` | string | 편집이면 이것 또는 `sourceFileId` | 다 만든 결과를 다시 고칠 때 원본으로 쓸 본인 `SUCCEEDED` 작업(178). 형태 편집·정밀 편집 모두 그 작업의 `result.stl`(mm·수밀)을 원본으로 쓴다. 둘 다 보내거나 생성에 보내면 400 |
 | `output.maxDimensionMm` | number | 생성이면 O | 결과 본체의 가장 긴 변 5~200mm (키링 고리는 그 밖에 붙는다) |
 | `output.minWallMm` | number |  | 자동 보강 목표 0.4~2.0, 기본 0.6(표준 레진). 재질을 골랐으면 그 재질의 최소 두께 |
 | `interpretationId` | string | 생성형 단계가 있으면 O | 해석 응답의 ID. 서버가 그 고객이 받은 해석의 생성형 단계(`mode`·`promptEn`·`subject`)와 같은지 확인한다. 연산·크기는 고쳐도 된다. 없으면 같은 생성형 단계로 접수했던 내 작업의 해석 ID를 쓴다(다시 만들기). 정밀 편집은 추적용 |
@@ -1836,7 +1838,7 @@ evaluateReviewRules(policy, quote, context): ReviewReason[]
 }
 ```
 
-**에러**: `400 VALIDATION_FAILED`(계획 범위, 생성인데 크기 없음·원본 있음, 편집인데 원본 없음, 생성형 단계가 해석과 다르거나 해석 ID 없음 → `fields[].path`=`interpretationId`) · `404 NOT_FOUND`(없거나 남의 파일) · `409 MODEL_JOB_IN_PROGRESS` · `409 IDEMPOTENCY_KEY_REUSED` · `409 IDEMPOTENCY_KEY_IN_PROGRESS` · `410 FILE_DELETED` · `422 FILE_INVALID`(업로드가 끝나지 않은 파일) · `429 RATE_LIMITED`(`RATE_LIMIT`·`QUEUE_FULL`)
+**에러**: `400 VALIDATION_FAILED`(계획 범위, 생성인데 크기 없음·원본 있음, 편집인데 원본 없음, 원본 파일·원본 작업을 함께 보냄, 생성형 단계가 해석과 다르거나 해석 ID 없음 → `fields[].path`=`interpretationId`) · `404 NOT_FOUND`(없거나 남의 파일·작업) · `409 MODEL_JOB_IN_PROGRESS` · `409 MODEL_JOB_NOT_SUCCEEDED`(원본 작업이 다 만들어지지 않음, `details.status`) · `410 MODEL_JOB_RESULT_GONE`(원본 작업 결과 없음) · `409 IDEMPOTENCY_KEY_REUSED` · `409 IDEMPOTENCY_KEY_IN_PROGRESS` · `410 FILE_DELETED` · `422 FILE_INVALID`(업로드가 끝나지 않은 파일) · `429 RATE_LIMITED`(`RATE_LIMIT`·`QUEUE_FULL`)
 
 ### `GET /model-jobs/{jobId}` — 상태·결과 조회
 
@@ -1848,6 +1850,7 @@ evaluateReviewRules(policy, quote, context): ReviewReason[]
   - `fields`(`PLAN_INVALID`, 어긴 계획 위치 `[{ path, reason }]`, `400 VALIDATION_FAILED`와 같은 모양)·`operationIndex`(`OPERATION_FAILED`, 실패한 연산 순서, 0부터): CPU 단계(212)가 채운다.
   - 워커가 보낸 원문, `attemptId`, 그 밖의 키는 내보내지 않는다. 모양이 틀린 키는 그 키만 빼고 실패는 그대로 보인다.
 - `queueAhead`: `WAITING_GPU`일 때 내 앞에서 GPU를 쓸 작업 수(실행 중 + 먼저 접수되고 마감 전인 대기 작업). 그 밖의 상태는 `null`. 워커가 올라온 모델과 같은 종류를 먼저 집으므로(14.2 `claim`) 순서는 대략이다. 화면은 건당 약 2~3분으로 예상 시간을 계산한다(계약 9장).
+- `sourceJobId`: 다 만든 결과를 고친 작업이면 그 원본 작업 번호, 아니면 `null`(178). 화면이 '다시 만들기'와 놓친 접수 되찾기에 쓴다.
 - `startedAt`: 워커가 처음 점유한 시각(생성·형태 편집은 GPU, 정밀 편집은 CPU). 점유 전이면 `null`. 일시 실패로 대기열에 돌아갔다가 다시 점유해도 바뀌지 않는다. 화면의 경과 시간은 이 값부터, 없으면 `createdAt`부터 잰다.
 
 ### `GET /model-jobs/active` — 진행 중인 내 작업
