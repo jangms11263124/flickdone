@@ -134,14 +134,14 @@ function UserResults({
       <div className="grid justify-items-center gap-4 py-10">
         <p>
           {filters.page > 1 && data.total > 0
-            ? '이 쪽에는 사용자가 없어요.'
+            ? '이 페이지에는 사용자가 없어요.'
             : filtered
               ? '조건에 맞는 사용자가 없어요.'
               : '아직 사용자가 없어요.'}
         </p>
         {filters.page > 1 && data.total > 0 && (
           <Link href={userListHref(filters, 1)} className={buttonVariants()}>
-            첫 쪽
+            첫 페이지
           </Link>
         )}
         {filtered && (
@@ -174,10 +174,17 @@ function UserResults({
               const status = USER_STATUS_DISPLAY[user.status];
               return (
                 <tr key={user.publicId} className="hover:bg-secondary">
-                  <th scope="row" className="px-4 py-4 font-normal">
+                  <th
+                    scope="row"
+                    title={user.email}
+                    className="max-w-xs truncate px-4 py-4 font-normal"
+                  >
                     {user.email}
                   </th>
-                  <td className="px-4 py-4">
+                  <td
+                    title={user.name ?? undefined}
+                    className="max-w-xs truncate px-4 py-4"
+                  >
                     {user.name ?? (
                       <span className="text-muted-foreground">이름 없음</span>
                     )}

@@ -163,14 +163,32 @@ describe('관리자 사용자 목록', () => {
     expect(screen.queryByRole('link', { name: '조회 조건 초기화' })).toBeNull();
   });
 
-  it('끝을 넘은 쪽이면 첫 쪽으로 돌아가는 링크를 보인다', async () => {
+  it('끝을 넘은 페이지이면 첫 페이지로 돌아가는 링크를 보인다', async () => {
     navigation.search = 'role=ADMIN&page=9';
     fakeBackend({ 'GET /api/v1/admin/users': () => json(200, page([], 3)) });
     render(<AdminUserList />);
-    expect(await screen.findByText('이 쪽에는 사용자가 없어요.')).toBeTruthy();
     expect(
-      screen.getByRole('link', { name: '첫 쪽' }).getAttribute('href'),
+      await screen.findByText('이 페이지에는 사용자가 없어요.'),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('link', { name: '첫 페이지' }).getAttribute('href'),
     ).toBe('/admin/users?role=ADMIN');
+  });
+
+  it('긴 이메일·이름은 칸에서 줄여 보이고 전체는 title로 남긴다', async () => {
+    const longEmail = `${'a'.repeat(70)}@example.com`;
+    const longName = '가'.repeat(60);
+    fakeBackend({
+      'GET /api/v1/admin/users': () =>
+        json(200, page([{ ...admin, email: longEmail, name: longName }])),
+    });
+    render(<AdminUserList />);
+    const cell = await screen.findByRole('rowheader', { name: longEmail });
+    expect(cell.getAttribute('title')).toBe(longEmail);
+    expect(cell.className).toContain('truncate');
+    const name = screen.getByText(longName);
+    expect(name.getAttribute('title')).toBe(longName);
+    expect(name.className).toContain('truncate');
   });
 
   it('조회에 실패하면 안내하고 다시 시도로 다시 조회한다', async () => {
