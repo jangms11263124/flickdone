@@ -1,20 +1,26 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { ArrowRight } from 'lucide-react';
+import { ChatComposer } from '@/components/chat/chat-composer';
+import { ChatCard } from '@/components/chat/chat-message';
 import { Money } from '@/components/ui/amount';
 import { Button } from '@/components/ui/button';
 import { Sentences } from '@/components/ui/sentences';
 import { useSessionStore } from '@/features/auth/stores/session-store';
-import { FileModelViewer } from '@/features/model-viewer/components/file-model-viewer';
+import { UnitField } from '@/features/files/components/unit-field';
 import { UploadList } from '@/features/files/components/upload-list';
 import { useFileAnalyses } from '@/features/files/hooks/use-file-analyses';
 import { useModelUploads } from '@/features/files/hooks/use-model-uploads';
 import { useWindowFileDrop } from '@/features/files/hooks/use-window-file-drop';
 import type { FileAnalysis } from '@/features/files/api/files-api';
+import {
+  setUploadUnit,
+  useUploadUnit,
+} from '@/features/files/stores/upload-unit-store';
 import { describeMeasurements } from '@/features/files/utils/measurements';
-import type { LengthUnit } from '@/features/files/utils/model-file';
+import { FileModelViewer } from '@/features/model-viewer/components/file-model-viewer';
 import { cn } from '@/lib/utils';
 import {
   fetchFinishes,
@@ -27,14 +33,20 @@ import {
   type DraftQuoteItem,
   type ItemOptionsPatch,
 } from '../api/quotes-api';
+import { useConditionsChat } from '../hooks/use-conditions-chat';
 import { useDraftQuote } from '../hooks/use-draft-quote';
 import { useEstimatePreview } from '../hooks/use-estimate-preview';
 import { useFinalizeGate } from '../hooks/use-finalize-gate';
 import { useQuoteInterpret } from '../hooks/use-quote-interpret';
-import { DUE_KEY, editedKeys } from '../utils/interpret';
+import { itemConditionsLine, recommendedFields } from '../utils/chat-reply';
+import {
+  DUE_KEY,
+  MAX_INTERPRET_TEXT,
+  editedKeys,
+  isStillApplied,
+} from '../utils/interpret';
 import { copyableOptions, sameOptions } from '../utils/item-options';
 import { itemEstimateView, totalEstimateView } from '../utils/live-estimate';
-import { QuoteLoadError } from './quote-load-error';
 import {
   hasAnalyzingFile,
   isAnalyzing,
@@ -42,23 +54,32 @@ import {
   readinessSummary,
 } from '../utils/item-readiness';
 import { decodeQuoteNo } from '../utils/quote-route';
-import { AiRequest } from './ai-request';
+import { addExample } from '../utils/start-request';
+import {
+  ASSISTANT_COMPOSER,
+  AssistantPanel,
+  CONDITION_PLACEHOLDER,
+  type AssistantTab,
+} from './assistant-panel';
+import { ConditionsChat } from './conditions-chat';
 import { FileTabs } from './file-tabs';
 import { FinalizeConfirm } from './finalize-confirm';
 import { FinalizeStatus, finalizeStatusKind } from './finalize-status';
 import { ItemConditions } from './item-conditions';
 import { EstimateTotal, ItemEstimate } from './live-estimate';
+import { QuoteLoadError } from './quote-load-error';
 import { RetryAlert } from './retry-alert';
 
-const UNITS: { value: LengthUnit; label: string }[] = [
-  { value: 'MM', label: 'mm' },
-  { value: 'INCH', label: 'inch' },
-];
+/** 제작 조건 탭에서 쓸 때 입력창 안 글 (와이어프레임 v1.1 QuoteNewConditions) */
+const CONDITIONS_TAB_PLACEHOLDER =
+  '조건도 말로 바꿀 수 있어요. 예: 10개로 바꿔줘';
 
 /**
- * 02 모델 준비 · 제작 조건 (F1-06, F2-01, F1-04는 P1). 파일마다 조건을 고르면 바로 저장하고,
+ * 02 모델 준비 · 제작 조건 (F1-06, F2-01, F1-04는 P1, 와이어프레임 v1.1 QuoteNew · QuoteNewConditions).
+ * 왼쪽은 모델 미리보기, 오른쪽은 'AI 대화 / 제작 조건' 탭과 탭 아래 입력창 하나.
+ * 입력창에 쓴 글은 AI가 읽어 조건을 바로 채우고(되돌릴 수 있음), 애매한 것은 대화에서 되묻는다(F1-03 · F1-05, docs/screens.md 5장 46 · 47번).
+ * 첫 화면에서 쓴 글은 파일 분석이 끝나면 한 번 읽는다(5장 37번). 파일마다 조건을 고르면 바로 저장하고,
  * 모든 파일이 준비되면 조건을 바꿀 때마다 예상 금액을 다시 계산해 보이고(F2-06), 견적 받기(finalize) → 견적서(/quotes/[quoteNo])로 간다.
- * AI 해석 · 되물음(F1-03 · F1-05)은 제안만 보여 주고, 고객이 고친 칸은 ai.markEdited로 알려 그 칸의 제안을 보여 주지 않게 한다.
  * 선택 파일의 3D 미리보기는 파일 API에 연결하고 치수는 기존 분석 조회 결과를 쓴다 (S15P31D110-56)
  */
 export function QuoteEdit() {
@@ -102,11 +123,15 @@ function QuoteEditSession({
   const [catalogError, setCatalogError] = useState(false);
   const [catalogAttempt, setCatalogAttempt] = useState(0);
   const [selectedNo, setSelectedNo] = useState<number>();
-  const [unit, setUnit] = useState<LengthUnit>('MM');
+  // 첫 화면에서 고른 단위를 이어 쓴다 (docs/screens.md 5장 36번)
+  const unit = useUploadUnit();
   // 아래 바 금액 자세히 (좁은 화면에서는 아래 바를 펼친다)
   const [detailOpen, setDetailOpen] = useState(false);
-  const unitName = useId();
+  // 고객이 고른 탭. 고르기 전에는 나눌 대화가 있으면 AI 대화, 없으면 제작 조건
+  const [chosenTab, setChosenTab] = useState<AssistantTab | null>(null);
+  const [message, setMessage] = useState('');
   const fileInput = useRef<HTMLInputElement>(null);
+  const composerRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -170,22 +195,35 @@ function QuoteEditSession({
   const review = summary.allReady ? estimate.preview : null;
   // 검토 대상이면 견적 받기 전에 한 번 더 묻는다. 판정을 기다리는 동안에는 조건을 고치지 못하게 잠근다
   const gate = useFinalizeGate(estimate, draft.finalize);
-  // AI가 요청 글을 읽는 동안에도 조건 · 파일을 잠근다. 그사이 견적이 바뀌면 서버가 결과를 버리고(stale) 회차만 쓰며,
+  // AI가 글을 읽는 동안에도 조건 · 파일을 잠근다. 그사이 견적이 바뀌면 서버가 결과를 버리고(stale) 회차만 쓰며,
   // 마지막 회차면 운영자 확인으로 고정된다 (docs/screens.md 5장 22번)
   const locked = draft.finalizing || gate.checking || ai.interpreting;
-  // 해석 중에 판이 바뀌지 않게, 판을 바꾸는 일(저장 · 파일 올리기 · 파일 분석)이 끝난 뒤에 해석을 보낸다.
-  // 분석이 끝나면 서버가 품목에 크기(bboxMm)를 넣어 판이 바뀐다 (docs/screens.md 5장 22번)
-  let sendWait: string | undefined;
-  if (uploads.busy) sendWait = '파일을 다 올리면 보낼 수 있어요';
-  else if (
-    hasAnalyzingFile(
-      items.map((item) => item.file.fileId),
-      analyses,
-      unavailable,
-    )
-  ) {
-    sendWait = '파일 분석이 끝나면 보낼 수 있어요';
-  }
+  // 해석 중에 판이 바뀌지 않게, 판을 바꾸는 일(저장 · 파일 올리기 · 파일 분석)이 끝난 뒤에 보낸다.
+  // 분석이 끝나면 서버가 품목에 크기(bboxMm)를 넣어 판이 바뀐다 (docs/screens.md 5장 22번). 그동안 보낸 글은 들고 있다가 보낸다
+  const analyzing = hasAnalyzingFile(
+    items.map((item) => item.file.fileId),
+    analyses,
+    unavailable,
+  );
+  let waitText: string | undefined;
+  if (uploads.busy) waitText = '파일을 다 올리면 이 글로 조건을 채워드려요';
+  else if (analyzing) waitText = '파일 분석이 끝나면 이 글로 조건을 채워드려요';
+  const chat = useConditionsChat({
+    ai,
+    quote: draft.quote,
+    catalog,
+    ready:
+      items.length > 0 &&
+      waitText === undefined &&
+      !draft.saving &&
+      (catalog !== null || catalogError) &&
+      !draft.finalizing &&
+      !gate.checking,
+    saving: draft.saving,
+    reviewShown: review !== null,
+    onUpdateItem: (itemNo, patch) => void draft.updateItem(itemNo, patch),
+    onDueDateChange: (date) => void draft.setDueDate(date),
+  });
   const addFiles = (files: File[]) => uploads.add(files, unit);
   const { dragging } = useWindowFileDrop(addFiles, !locked);
 
@@ -205,6 +243,7 @@ function QuoteEditSession({
     );
   }
 
+  const quote = draft.quote;
   const selectedIndex = selected ? items.indexOf(selected) : -1;
   const selectedEntry = entries[selectedIndex];
   const selectedEstimate =
@@ -218,6 +257,25 @@ function QuoteEditSession({
     finalizeStatusKind(summary, review, estimate.checkFailed) === 'text';
   // 합계가 없어지면(실패 · 분석 중) 자세히도 닫는다. 다시 합계가 와도 저절로 펼쳐지지 않게
   if (detailOpen && totalView?.kind !== 'total') setDetailOpen(false);
+  const tab: AssistantTab =
+    chosenTab ??
+    (quote.requestText?.trim() || quote.interpretation ? 'chat' : 'conditions');
+  // AI가 이 화면에서 채운 값 (새로고침 뒤에는 무엇을 채웠는지 남지 않는다)
+  const filled = ai.restored ? null : ai.applied;
+  const filledShown = filled !== null && isStillApplied(filled, quote);
+  // 원문: 이 화면에서 마지막으로 보낸 글, 없으면 첫 화면에서 쓴 글
+  const sourceText = chat.lastText ?? (quote.requestText?.trim() || null);
+  const unanswered = chat.asks.filter((ask) => ask.answer === null).length;
+  // 회차 한도면 서버가 AI를 부르지 않아 더 보내도 소용없어 입력창을 막는다.
+  // 한 번 남으면 글을 쓰는 자리(입력창 아래)에서 미리 알린다 (docs/screens.md 5장 49번)
+  let composerHint: string | undefined;
+  if (ai.limitReached) {
+    composerHint =
+      tab === 'conditions'
+        ? '조건은 위 칸에서 골라주세요'
+        : '조건은 ‘제작 조건’ 탭에서 골라주세요';
+  } else if (ai.roundsLeft === 1)
+    composerHint = '한 번 더 보낼 수 있어요. 남은 조건을 모두 적어주세요';
   const goNext = () => {
     const next = items[(selectedIndex + 1) % items.length];
     if (next) setSelectedNo(next.itemNo);
@@ -238,18 +296,38 @@ function QuoteEditSession({
       if (item.itemNo !== selected.itemNo) editItem(item, patch);
     }
   };
+  // 글은 어느 탭에서 보내도 AI 대화 탭에서 답을 본다
+  const send = (text: string) => {
+    chat.send(text);
+    setMessage('');
+    setChosenTab('chat');
+  };
+  // 예시는 보내지 않고 입력창에 더한다(쓰던 글은 지우지 않음). 고객이 고쳐서 보낼 수 있게 입력 칸으로 옮긴다
+  const pickExample = (text: string) => {
+    setMessage((prev) => addExample(prev, text));
+    composerRef.current?.focus();
+  };
+  // 되물음 선택지 금액은 분석이 끝난 파일만 계산한다
+  const priceable = (itemNo: number) => {
+    const item = items.find((i) => i.itemNo === itemNo);
+    const analysis = item && analyses[item.file.fileId];
+    return (
+      analysis !== undefined &&
+      analysis.status === 'SUCCEEDED' &&
+      analysis.computable !== false
+    );
+  };
 
   return (
     <div className="grid gap-6 pt-6 md:pt-8">
       {/* 화면 이름은 위 단계 표시(02 제작 조건)가 보여 준다 (와이어프레임 02) */}
       <h1 className="sr-only">제작 조건</h1>
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-        {/* 넓은 화면에서는 조건을 내려 고르는 동안에도 미리보기가 보이게 붙여 둔다.
-            화면보다 길어지면(올리는 파일 목록 등) 아래 바에 가리지 않게 안에서 내려 본다 */}
+      {/* 넓은 화면은 두 칸 높이를 화면에 맞추고, 칸마다 안에서 내려 본다(입력창이 늘 보이게) */}
+      <div className="grid gap-6 lg:h-[clamp(34rem,calc(100dvh-17rem),52rem)] lg:grid-cols-[minmax(0,1fr)_minmax(0,28.75rem)]">
         <section
           aria-labelledby="preview-title"
-          className="grid grid-cols-[minmax(0,1fr)] overflow-hidden rounded-board border border-border bg-stage lg:sticky lg:top-6 lg:max-h-[calc(100dvh-10rem)] lg:overflow-y-auto"
+          className="flex min-w-0 flex-col overflow-hidden rounded-board border border-border bg-stage lg:min-h-0 lg:overflow-y-auto"
         >
           <div className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-3">
             <h2
@@ -301,30 +379,13 @@ function QuoteEditSession({
           {/* 파일을 더 올릴 때 쓰는 단위는 왼쪽, 준비 중인 사양서 첨부는 오른쪽에 둔다.
               화면 어디에 끌어다 놓아도 올라가지만 안내 문구는 두지 않는다(끌면 "놓으면 파일이 추가돼요"가 뜬다) */}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border px-4 py-2">
-            <fieldset className="flex items-center gap-3" disabled={locked}>
-              <legend className="sr-only">추가할 파일 단위</legend>
-              <span
-                aria-hidden="true"
-                className="text-caption text-muted-foreground"
-              >
-                추가할 파일 단위
-              </span>
-              {UNITS.map((option) => (
-                <label
-                  key={option.value}
-                  className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-label"
-                >
-                  <input
-                    type="radio"
-                    name={unitName}
-                    checked={unit === option.value}
-                    onChange={() => setUnit(option.value)}
-                    className="size-4 accent-primary"
-                  />
-                  {option.label}
-                </label>
-              ))}
-            </fieldset>
+            <UnitField
+              label="추가할 파일 단위"
+              value={unit}
+              onValueChange={setUploadUnit}
+              disabled={locked}
+              className="gap-3"
+            />
             {/* 사양서 첨부는 PATCH /quotes/{quoteNo}의 specFileId가 붙으면 연다 (P1).
                 '준비 중'은 꺼진 버튼 글자 안에 붙인다 (docs/ui-rules.md 2.8) */}
             <Button variant="quiet" disabled className="min-h-11 sm:ml-auto">
@@ -344,71 +405,132 @@ function QuoteEditSession({
           )}
         </section>
 
-        <section aria-labelledby="conditions-title" className="grid gap-4">
-          <h2 id="conditions-title" className="text-page">
-            어떻게 제작할까요?
-          </h2>
-          {draft.saveError && (
-            <p
-              role="alert"
-              className="rounded-card bg-danger-bg p-3 text-label text-danger"
-            >
-              <Sentences text={draft.saveError} />
-            </p>
-          )}
-          {catalogError && (
-            <RetryAlert
-              message="재질 · 후처리 목록을 불러오지 못했어요."
-              actionLabel="다시 불러오기"
-              onRetry={() => {
-                setCatalogError(false);
-                setCatalogAttempt((attempt) => attempt + 1);
-              }}
-            />
-          )}
-          {items.length > 0 && (
-            <AiRequest
+        <AssistantPanel
+          tab={tab}
+          onTabChange={setChosenTab}
+          // 답할 물음이 남으면 탭 이름 옆에 노란 점. 노랑은 고객이 할 일 색이다 (docs/ui-rules.md 5.6)
+          conditionsBadge={
+            unanswered > 0 && (
+              <>
+                <span
+                  aria-hidden="true"
+                  className="size-2 shrink-0 rounded-full bg-warning"
+                />
+                <span className="sr-only">답할 물음이 있어요</span>
+              </>
+            )
+          }
+          chat={
+            <ConditionsChat
+              chat={chat}
               ai={ai}
-              quote={draft.quote}
+              quote={quote}
               catalog={catalog}
+              priceable={priceable}
+              waitText={waitText}
               onUpdateItem={(itemNo, patch) =>
                 void draft.updateItem(itemNo, patch)
               }
               onDueDateChange={(date) => void draft.setDueDate(date)}
-              onSelectItem={setSelectedNo}
-              reviewShown={review !== null}
-              // 저장은 금방 끝나 까닭을 보이지 않고, 올리기 · 분석은 기다리는 까닭을 보인다
-              sendDisabled={draft.saving || sendWait !== undefined}
-              sendWait={sendWait}
+              onSelectItem={(itemNo) => setSelectedNo(itemNo)}
+              onPickExample={pickExample}
               disabled={locked}
             />
-          )}
-          {selected && catalog ? (
-            <>
-              <ItemConditions
-                key={selected.itemNo}
-                item={selected}
-                materials={catalog.materials}
-                finishes={catalog.finishes}
-                dueDate={draft.quote.requestedDueDate}
-                onChange={(patch) => editItem(selected, patch)}
-                onDueDateChange={editDueDate}
-                onApplyToAll={items.length > 1 ? applyToAll : undefined}
-                appliedToAll={items.every((item) =>
-                  sameOptions(item.options, selected.options),
-                )}
-                disabled={locked}
-              />
-              {selectedEstimate && <ItemEstimate view={selectedEstimate} />}
-            </>
-          ) : (
-            !catalogError && (
-              <p className="text-label text-muted-foreground">
-                {selected ? '조건을 불러오는 중이에요' : '파일을 추가해주세요'}
+          }
+          conditions={
+            <div className="grid gap-6 pb-4">
+              {ai.interpreting && (
+                // 읽는 동안 조건 · 파일은 잠근다 (그사이 견적이 바뀌면 결과가 버려지고 회차만 쓰인다)
+                <p role="status" className="text-label text-muted-foreground">
+                  <Sentences text="AI가 요청 글을 읽고 있어요. 다 읽으면 조건을 고칠 수 있어요." />
+                </p>
+              )}
+              {sourceText && (
+                <ChatCard
+                  title={
+                    filledShown ? 'AI가 내 글을 보고 채웠어요' : '내가 쓴 글'
+                  }
+                >
+                  <p className="line-clamp-3 whitespace-pre-wrap text-muted-foreground">
+                    {sourceText}
+                  </p>
+                </ChatCard>
+              )}
+              {catalogError && (
+                <RetryAlert
+                  message="재질 · 후처리 목록을 불러오지 못했어요."
+                  actionLabel="다시 불러오기"
+                  onRetry={() => {
+                    setCatalogError(false);
+                    setCatalogAttempt((attempt) => attempt + 1);
+                  }}
+                />
+              )}
+              {selected && catalog ? (
+                <>
+                  <ItemConditions
+                    key={selected.itemNo}
+                    item={selected}
+                    materials={catalog.materials}
+                    finishes={catalog.finishes}
+                    dueDate={quote.requestedDueDate}
+                    onChange={(patch) => editItem(selected, patch)}
+                    onDueDateChange={editDueDate}
+                    onApplyToAll={items.length > 1 ? applyToAll : undefined}
+                    appliedToAll={items.every((item) =>
+                      sameOptions(item.options, selected.options),
+                    )}
+                    recommended={recommendedFields(
+                      filled,
+                      quote,
+                      selected.itemNo,
+                    )}
+                    disabled={locked}
+                  />
+                  {selectedEstimate && <ItemEstimate view={selectedEstimate} />}
+                </>
+              ) : (
+                !catalogError && (
+                  <p className="text-label text-muted-foreground">
+                    {selected
+                      ? '조건을 불러오는 중이에요'
+                      : '파일을 추가해주세요'}
+                  </p>
+                )
+              )}
+            </div>
+          }
+          // 저장 실패는 AI가 채운 값에서도 생겨 어느 탭에서든 보이게 입력창 위에 둔다
+          alert={
+            draft.saveError && (
+              <p
+                role="alert"
+                className="rounded-card bg-danger-bg p-3 text-label text-danger"
+              >
+                <Sentences text={draft.saveError} />
               </p>
             )
-          )}
-        </section>
+          }
+          composer={
+            <ChatComposer
+              {...ASSISTANT_COMPOSER}
+              // 말로 만들기는 아직 이 화면에 잇지 않아 모양을 만들어 준다고 하지 않는다 (docs/screens.md 5장 46번)
+              placeholder={
+                tab === 'conditions'
+                  ? CONDITIONS_TAB_PLACEHOLDER
+                  : CONDITION_PLACEHOLDER
+              }
+              value={message}
+              onValueChange={setMessage}
+              onSend={send}
+              inputRef={composerRef}
+              hint={composerHint}
+              disabled={draft.finalizing || gate.checking || ai.limitReached}
+              sending={ai.interpreting}
+              maxLength={MAX_INTERPRET_TEXT}
+            />
+          }
+        />
       </div>
 
       {/* 넓은 화면에서는 요약 줄을 금액 · 버튼과 같은 줄에 맞추고, 작은 설명만 그 위에 둔다.
@@ -420,7 +542,7 @@ function QuoteEditSession({
         {selected && (
           <div className="min-w-0 max-lg:sr-only lg:contents">
             <p className="text-caption text-muted-foreground lg:col-span-4">
-              나의 제작 요청 · 파일 {selectedIndex + 1} / {items.length}
+              나의 제작 요청 · 모델 {selectedIndex + 1} / {items.length}
             </p>
             <p className="flex min-w-0 items-baseline gap-1 text-body font-medium">
               <span className="min-w-0 truncate">
@@ -430,11 +552,7 @@ function QuoteEditSession({
                     {' · '}
                   </>
                 )}
-                {requestConditions(
-                  selected,
-                  catalog,
-                  draft.quote.requestedDueDate,
-                )}
+                {itemConditionsLine(selected, catalog, quote.requestedDueDate)}
               </span>
               {selectedEstimate?.kind === 'price' && (
                 <span
@@ -463,7 +581,7 @@ function QuoteEditSession({
         <EstimateTotal
           view={totalView}
           onRetry={estimate.retry}
-          requestedDueDate={draft.quote.requestedDueDate}
+          requestedDueDate={quote.requestedDueDate}
           open={detailOpen}
           onOpenChange={setDetailOpen}
           className={cn(
@@ -477,8 +595,8 @@ function QuoteEditSession({
             statusBelow && 'lg:row-span-2 lg:row-start-2',
           )}
         >
-          {/* 파일이 하나면 넘어갈 파일이 없어 두지 않는다 */}
-          {items.length > 1 && <Button onClick={goNext}>다음 파일</Button>}
+          {/* 파일이 하나면 넘어갈 모델이 없어 두지 않는다 */}
+          {items.length > 1 && <Button onClick={goNext}>다음 모델</Button>}
           <Button
             variant="primary"
             onClick={gate.request}
@@ -486,7 +604,8 @@ function QuoteEditSession({
               !summary.allReady ||
               draft.saving ||
               uploads.busy ||
-              ai.interpreting
+              ai.interpreting ||
+              chat.pending !== null
             }
             loading={draft.finalizing || gate.checking}
             loadingText={gate.checking ? '확인하는 중' : '견적 받는 중'}
@@ -570,30 +689,4 @@ function Measurements({
       ))}
     </dl>
   );
-}
-
-/**
- * 아래 요약 한 줄 "bracket_v3.stl · 스탠다드 화이트 · 5개 · 연마 · 10-30"(와이어프레임 02)에서
- * 파일 이름 뒤의 조건. 파일 이름은 고정폭 글꼴로 따로 감싼다
- */
-function requestConditions(
-  item: DraftQuoteItem,
-  catalog: { materials: Material[]; finishes: Finish[] } | null,
-  dueDate: string | null,
-) {
-  const { options } = item;
-  const material = catalog?.materials.find(
-    (m) => m.code === options.materialCode,
-  );
-  const finishNames = options.finishCodes
-    .map((code) => catalog?.finishes.find((f) => f.code === code)?.name ?? code)
-    .join(' · ');
-  return [
-    material?.name ?? '재질 선택 필요',
-    options.quantity ? `${options.quantity}개` : '수량 선택 필요',
-    finishNames || '기본 후처리',
-    dueDate?.slice(5),
-  ]
-    .filter(Boolean)
-    .join(' · ');
 }
