@@ -59,6 +59,19 @@ export function numberError(
   return parsed;
 }
 
+/**
+ * 비율(0.35)을 입력 칸에 보일 퍼센트 글자('35')로 바꾼다.
+ * 0.35 * 100 같은 부동소수 오차는 소수 4자리로 반올림해서 없앤다.
+ */
+export function percentText(ratio: number): string {
+  return String(Number((ratio * 100).toFixed(4)));
+}
+
+/** 퍼센트 값(35)을 서버가 받는 비율(0.35)로 바꾼다. 퍼센트는 소수 4자리까지만 받으므로 비율은 6자리면 정확하다 */
+export function ratioFromPercent(percent: number): number {
+  return Number((percent / 100).toFixed(6));
+}
+
 export const CODE_PATTERN = /^[A-Z0-9_]{1,32}$/;
 export const CODE_HINT = '대문자·숫자·밑줄(_)로 32자 이내';
 export const NAME_MAX = 100;
