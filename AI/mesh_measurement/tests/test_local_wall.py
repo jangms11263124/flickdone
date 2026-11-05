@@ -94,6 +94,21 @@ class LocalWallTests(unittest.TestCase):
                 )
                 self.assertFalse(local["globalCoverageVerified"])
 
+    def test_face_limit_boundary_is_inclusive(self):
+        # 261: a mesh with exactly local_max_faces faces is probed; one fewer allowed stops
+        mesh = stepped_slab(0.01)
+        faces = len(mesh.faces)
+        at_cap = inspect_wall_geometry(
+            mesh, "MM", wall_settings=WallSettings(local_max_faces=faces)
+        )["localWallInspection"]
+        self.assertNotEqual(at_cap["reasonCode"], "LOCAL_WALL_FACE_LIMIT")
+        self.assertEqual(at_cap["state"], "PROBED")
+        over = inspect_wall_geometry(
+            mesh, "MM", wall_settings=WallSettings(local_max_faces=faces - 1)
+        )["localWallInspection"]
+        self.assertEqual(over["state"], "NOT_RUN")
+        self.assertEqual(over["reasonCode"], "LOCAL_WALL_FACE_LIMIT")
+
     def test_face_budget_never_becomes_verified_absence(self):
         with patch("mesh_measurement.local_wall.ray_thickness") as ray:
             result = inspect_wall_geometry(
@@ -174,7 +189,7 @@ class LocalWallTests(unittest.TestCase):
             with self.subTest(settings=settings), self.assertRaises(ValueError):
                 WallSettings(**settings)
         base = WallSettings()
-        self.assertEqual(WALL_VERSION, "wall-0.4.4")
+        self.assertEqual(WALL_VERSION, "wall-0.4.5")
         self.assertNotEqual(
             wall_settings_hash("inspection", base),
             wall_settings_hash("inspection", replace(base, local_max_faces=1)),

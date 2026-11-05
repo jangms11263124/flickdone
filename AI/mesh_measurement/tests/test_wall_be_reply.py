@@ -11,6 +11,7 @@ import trimesh
 from mesh_measurement.inspection import inspect_geometry
 from mesh_measurement.local_wall import face_probes, inspect_local_wall
 from mesh_measurement.wall_analysis import inspect_wall_geometry
+from mesh_measurement.measurement import Limits
 from mesh_measurement.wall_contract import WITNESS_KEYS, wall_local_fields
 from mesh_measurement.wall_settings import WallMeasurementError, WallSettings
 from tools.local_wall_review import compare_be_reply
@@ -101,8 +102,10 @@ class WallBeReplyTests(unittest.TestCase):
         self.assertIsNone(result["minimumObservedMm"])
         self.assertFalse(result["allFaceProbesCompleted"])
 
-    def test_batch_size_and_experimental_face_limit_validation(self):
-        self.assertEqual(WallSettings().local_max_faces, 1_000_000)
+    def test_batch_size_and_face_limit_validation(self):
+        # 261: the default is the common parser limit, no longer a smaller local cap
+        self.assertEqual(WallSettings().local_max_faces, Limits().max_triangles)
+        self.assertEqual(WallSettings().local_max_faces, 2_097_150)
         for size in (True, 0, 4097, 1.5):
             with self.assertRaises(ValueError):
                 WallSettings(local_batch_faces=size)
@@ -116,7 +119,7 @@ class WallBeReplyTests(unittest.TestCase):
     def test_default_face_limit_rejects_before_bvh_or_probe_allocation(self):
         from types import SimpleNamespace
 
-        oversized = SimpleNamespace(faces=range(1_000_001))
+        oversized = SimpleNamespace(faces=range(2_097_151))
         with (
             patch("mesh_measurement.local_wall._precondition", return_value=None),
             patch("mesh_measurement.local_wall.WallRayScene") as scene,
