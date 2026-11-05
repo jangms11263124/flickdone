@@ -2,9 +2,10 @@ import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { Readable } from 'node:stream';
 import { Logger, type ArgumentsHost } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { Test } from '@nestjs/testing';
 import { ApiExceptionFilter } from '../common/api-exception.filter';
-import type { Env } from '../config/env';
+import { validateEnv, type Env } from '../config/env';
 import {
   attachmentDisposition,
   newObjectKey,
@@ -18,6 +19,7 @@ const BUCKET = 'test-bucket';
 function storageAt(
   endpoint?: string,
   publicEndpoint?: string,
+  signatureBucket?: string,
 ): S3ObjectStorage {
   const env: Partial<Env> = endpoint
     ? {
@@ -27,6 +29,7 @@ function storageAt(
         STORAGE_ACCESS_KEY: 'test-access',
         STORAGE_SECRET_KEY: 'test-secret',
         ...(publicEndpoint && { STORAGE_PUBLIC_ENDPOINT: publicEndpoint }),
+        ...(signatureBucket && { STORAGE_SIGNATURE_BUCKET: signatureBucket }),
       }
     : { STORAGE_REGION: 'us-east-1' };
   // ConfigService는 없는 키를 process.env에서 찾으므로, 셸의 STORAGE_*가 섞이지 않게 가짜를 쓴다
@@ -200,14 +203,107 @@ describe('S3ObjectStorage 서명 URL', () => {
     );
   });
 
-  it('공개 주소가 없으면 STORAGE_ENDPOINT로 서명한다', async () => {
-    const url = new URL(
-      await storageAt('http://127.0.0.1:9000').presignPut('uploads/a.stl', {
+  it('공개 주소·서명 버킷이 없으면 STORAGE_ENDPOINT·STORAGE_BUCKET으로 서명한다', async () => {
+    const storage = storageAt('http://127.0.0.1:9000');
+    const put = new URL(
+      await storage.presignPut('uploads/a.stl', {
         contentType: 'model/stl',
         sizeBytes: 1,
       }),
     );
-    expect(url.origin).toBe('http://127.0.0.1:9000');
+    const get = new URL(
+      await storage.presignGet('files/a.pdf', {
+        contentType: 'application/pdf',
+        fileName: 'a.pdf',
+      }),
+    );
+    expect(put.origin).toBe('http://127.0.0.1:9000');
+    expect(put.pathname).toBe(`/${BUCKET}/uploads/a.stl`);
+    expect(get.pathname).toBe(`/${BUCKET}/files/a.pdf`);
+  });
+
+  it('실제 ConfigService: 서명 버킷이 빈 값(KEY=)이면 STORAGE_BUCKET으로 서명한다', async () => {
+    // 검증은 빈 값을 빼지만 ConfigService.get은 process.env의 ''를 다시 돌려준다
+    const env = jest.replaceProperty(process, 'env', {
+      DATABASE_URL: 'postgres://user:pass@localhost:5432/orinu',
+      JWT_SECRET: 'x'.repeat(32),
+      STORAGE_ENDPOINT: 'http://127.0.0.1:9000',
+      STORAGE_BUCKET: BUCKET,
+      STORAGE_ACCESS_KEY: 'test-access',
+      STORAGE_SECRET_KEY: 'test-secret',
+      STORAGE_SIGNATURE_BUCKET: '',
+    });
+    try {
+      const app = await Test.createTestingModule({
+        imports: [
+          ConfigModule.forRoot({ ignoreEnvFile: true, validate: validateEnv }),
+        ],
+      }).compile();
+      const config = app.get<ConfigService<Env, true>>(ConfigService);
+      expect(config.get('STORAGE_SIGNATURE_BUCKET', { infer: true })).toBe('');
+      const url = new URL(
+        await new S3ObjectStorage(config).presignPut('uploads/a.stl', {
+          contentType: 'model/stl',
+          sizeBytes: 1,
+        }),
+      );
+      expect(url.pathname).toBe(`/${BUCKET}/uploads/a.stl`);
+    } finally {
+      env.restore();
+    }
+  });
+});
+
+describe('S3ObjectStorage 서명 버킷 분리', () => {
+  const SIGNATURE_BUCKET = `project-1:${BUCKET}`;
+  let fake: Awaited<ReturnType<typeof fakeS3>>;
+  let storage: S3ObjectStorage;
+  beforeEach(async () => {
+    fake = await fakeS3(
+      200,
+      '<CopyObjectResult><ETag>"x"</ETag></CopyObjectResult>',
+    );
+    storage = storageAt(fake.url, undefined, SIGNATURE_BUCKET);
+  });
+  afterEach(() => new Promise((resolve) => fake.server.close(resolve)));
+
+  it('서명 PUT·GET URL만 서명 버킷을 쓴다', async () => {
+    const put = new URL(
+      await storage.presignPut('uploads/a.stl', {
+        contentType: 'model/stl',
+        sizeBytes: 1,
+      }),
+    );
+    const get = new URL(
+      await storage.presignGet('files/a.pdf', {
+        contentType: 'application/pdf',
+        fileName: 'a.pdf',
+      }),
+    );
+    expect(decodeURIComponent(put.pathname)).toBe(
+      `/${SIGNATURE_BUCKET}/uploads/a.stl`,
+    );
+    expect(decodeURIComponent(get.pathname)).toBe(
+      `/${SIGNATURE_BUCKET}/files/a.pdf`,
+    );
+  });
+
+  it('조회·복사·읽기·삭제·헬스체크는 STORAGE_BUCKET 그대로', async () => {
+    await storage.head('uploads/a.stl');
+    await storage.copy('uploads/a.stl', 'files/b.stl');
+    await storage.read('files/b.stl', 1_000);
+    await storage.delete('files/b.stl');
+    await storage.ping(1_000);
+    expect(fake.requests.map((r) => r.url?.split('?')[0])).toEqual([
+      `/${BUCKET}/uploads/a.stl`,
+      `/${BUCKET}/files/b.stl`,
+      `/${BUCKET}/files/b.stl`,
+      `/${BUCKET}/files/b.stl`,
+      `/${BUCKET}/`,
+    ]);
+    expect(fake.requests[1]?.headers['x-amz-copy-source']).toBe(
+      `${BUCKET}/uploads/a.stl`,
+    );
   });
 });
 

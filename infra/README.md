@@ -63,6 +63,7 @@ pnpm --filter backend start:dev
 - MinIO 커뮤니티판은 버킷 단위 CORS 설정을 받지 않습니다(PutBucketCors → 501, 2025-09 공식 이미지로 확인). MinIO에서는 서버 환경변수 `MINIO_API_CORS_ALLOW_ORIGIN`으로 허용 출처를 정합니다. 수명 규칙은 버킷 설정으로 됩니다.
 - 운영 KakaoCloud는 `STORAGE_REGION`에 그 리전 값을 넣습니다. 비우면 MinIO 기본값 `us-east-1`로 서명해 거절될 수 있습니다.
 - 백엔드가 Docker 안에서 저장소에 붙을 때(예: `http://minio:9000`)는 브라우저가 접속할 주소를 `STORAGE_PUBLIC_ENDPOINT`에 따로 넣습니다. 서명에 접속 주소가 들어가서 나중에 주소만 바꿀 수 없습니다.
+- 운영 KakaoCloud에서 브라우저 CORS가 통하려면 서명 URL의 버킷이 `<프로젝트ID>:<버킷명>`이어야 합니다. 이 값은 `STORAGE_SIGNATURE_BUCKET`에만 넣고 `STORAGE_BUCKET`은 버킷명 그대로 둡니다. 서버의 조회·복사·삭제와 Python 워커는 `STORAGE_BUCKET`을 쓰고, 여기에 프로젝트 ID를 붙이면 `NoSuchBucket`이 납니다(2026-11 Dev 확인). 두 값이 다른 버킷이면 백엔드가 시작하지 않습니다.
 - `GET /api/v1/health`는 DB와 저장소까지 확인해 하나라도 실패하면 503입니다. 이 값으로 컨테이너를 재시작하거나 트래픽에서 빼면 저장소 장애 하나로 파일과 무관한 기능까지 멈추므로, 모니터링·알림에 씁니다.
 
 ## AI·주문 통합 테스트의 DB 분리
