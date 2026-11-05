@@ -29,6 +29,7 @@ const quote: DraftQuote = {
   items: [1, 2].map((itemNo) => ({
     itemNo,
     file: { fileId: `fil_${itemNo}`, name: `${itemNo}.stl` },
+    draftOptions: null,
     options: {
       materialCode: 'STD_GREY',
       quantity: 5,
