@@ -2,9 +2,10 @@ import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { Readable } from 'node:stream';
 import { Logger, type ArgumentsHost } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { Test } from '@nestjs/testing';
 import { ApiExceptionFilter } from '../common/api-exception.filter';
-import type { Env } from '../config/env';
+import { validateEnv, type Env } from '../config/env';
 import {
   attachmentDisposition,
   newObjectKey,
@@ -219,6 +220,37 @@ describe('S3ObjectStorage 서명 URL', () => {
     expect(put.origin).toBe('http://127.0.0.1:9000');
     expect(put.pathname).toBe(`/${BUCKET}/uploads/a.stl`);
     expect(get.pathname).toBe(`/${BUCKET}/files/a.pdf`);
+  });
+
+  it('실제 ConfigService: 서명 버킷이 빈 값(KEY=)이면 STORAGE_BUCKET으로 서명한다', async () => {
+    // 검증은 빈 값을 빼지만 ConfigService.get은 process.env의 ''를 다시 돌려준다
+    const env = jest.replaceProperty(process, 'env', {
+      DATABASE_URL: 'postgres://user:pass@localhost:5432/orinu',
+      JWT_SECRET: 'x'.repeat(32),
+      STORAGE_ENDPOINT: 'http://127.0.0.1:9000',
+      STORAGE_BUCKET: BUCKET,
+      STORAGE_ACCESS_KEY: 'test-access',
+      STORAGE_SECRET_KEY: 'test-secret',
+      STORAGE_SIGNATURE_BUCKET: '',
+    });
+    try {
+      const app = await Test.createTestingModule({
+        imports: [
+          ConfigModule.forRoot({ ignoreEnvFile: true, validate: validateEnv }),
+        ],
+      }).compile();
+      const config = app.get<ConfigService<Env, true>>(ConfigService);
+      expect(config.get('STORAGE_SIGNATURE_BUCKET', { infer: true })).toBe('');
+      const url = new URL(
+        await new S3ObjectStorage(config).presignPut('uploads/a.stl', {
+          contentType: 'model/stl',
+          sizeBytes: 1,
+        }),
+      );
+      expect(url.pathname).toBe(`/${BUCKET}/uploads/a.stl`);
+    } finally {
+      env.restore();
+    }
   });
 });
 

@@ -209,9 +209,10 @@ export class S3ObjectStorage extends ObjectStorage {
         ? new S3Client({ ...options, endpoint: publicEndpoint })
         : client,
       bucket,
-      // 서명 URL만 `<프로젝트ID>:<버킷>`을 쓸 수 있다. 서버 요청은 STORAGE_BUCKET (env.ts)
+      // 서명 URL만 `<프로젝트ID>:<버킷>`을 쓸 수 있다. 서버 요청은 STORAGE_BUCKET (env.ts).
+      // ConfigService는 검증에서 뺀 빈 값(KEY=)을 process.env에서 다시 돌려주므로 ??가 아닌 ||
       signerBucket:
-        config.get('STORAGE_SIGNATURE_BUCKET', { infer: true }) ?? bucket,
+        config.get('STORAGE_SIGNATURE_BUCKET', { infer: true }) || bucket,
     };
     this.configured = true;
   }
