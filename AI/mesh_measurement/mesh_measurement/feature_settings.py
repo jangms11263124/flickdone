@@ -8,16 +8,19 @@ import math
 import trimesh
 
 from .inspection_settings import INSPECTOR_VERSION
-from .measurement import Limits
+from .measurement import MAX_BINARY_TRIANGLES, Limits
 from .feature_absence import PROFILE_ID
 
-FEATURE_VERSION = "feature-0.2.3"
+FEATURE_VERSION = "feature-0.2.4"
 FEATURE_METHOD = "convex-cap-caliper-prismatic-root-v3-provisional"
 
 
 @dataclass(frozen=True)
 class FeatureSettings:
-    max_triangles: int = 20_000
+    # No feature-only face cap: the common parser limit (100 MiB binary STL, about two
+    # million faces) applies, like cavity. The 30-second soft deadline protects large
+    # files: a timeout is NOT_RUN, judged as MIN_FEATURE WARN by BE (S15P31D110-240).
+    max_triangles: int = MAX_BINARY_TRIANGLES
     timeout_seconds: float = 30.0
     max_cap_vertices: int = 256
     coordinate_tolerance_mm: float = 0.00001
@@ -28,6 +31,8 @@ class FeatureSettings:
         for name in ("max_triangles", "max_cap_vertices"):
             if type(getattr(self, name)) is not int or getattr(self, name) <= 0:
                 raise ValueError("Feature count limits must be positive integers")
+        if self.max_triangles > MAX_BINARY_TRIANGLES:
+            raise ValueError("Feature face cap exceeds the common parser limit")
         for name in (
             "timeout_seconds",
             "coordinate_tolerance_mm",
