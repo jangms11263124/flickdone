@@ -16,7 +16,8 @@ import { QuoteValidity } from './quote-validity';
 /**
  * 02 다시 온 고객의 최근 견적 이어 하기 (와이어프레임 v1.1 QuoteNewEmptyBack).
  * AI 대화 탭 맨 위에 카드로 둔다. 이어 할 견적만 오고(useRecentQuotes), 전체 보기는 08 견적 탭으로.
- * 상태는 글자만(할 일 · 문제만 색, docs/screens.md 5장 27번), 버튼은 할 일이 있는 견적에만(5장 26번)
+ * 상태는 글자만(할 일 · 문제만 색, docs/screens.md 5장 27번), 버튼은 할 일이 있는 견적에만(5장 26번).
+ * 견적 줄마다 상자를 두지 않고 카드 하나 안에서 구분선으로 나눈다(06 견적 품목과 같음, docs/ui-rules.md 4.4)
  */
 export function RecentQuotes({ quotes, loadedAt }: RecentQuotesData) {
   return (
@@ -36,7 +37,7 @@ export function RecentQuotes({ quotes, loadedAt }: RecentQuotesData) {
           전체 보기
         </Link>
       </div>
-      <ul className="grid gap-2">
+      <ul className="divide-y divide-border">
         {quotes.map((quote) => (
           <RecentQuoteCard key={quote.quoteNo} quote={quote} now={loadedAt} />
         ))}
@@ -46,9 +47,9 @@ export function RecentQuotes({ quotes, loadedAt }: RecentQuotesData) {
 }
 
 /**
- * 최근 견적 한 장. 카드 어디를 눌러도 견적으로 가고, 할 일이 있으면(주문하기 · 이어 하기) 오른쪽 아래에 둔다.
- * 오른쪽 위는 금액이 있을 때만 쓰고, 오른쪽 아래 칸은 버튼이 없어도 유효기간 배지 높이를 지켜 카드 높이를 맞춘다.
- * 버튼의 누르는 영역(44px)은 위아래로 넘치게 두어 카드가 그만큼 높아지지 않게 한다 (AI 대화 칸에서 아래 인사가 밀리지 않게)
+ * 최근 견적 한 줄. 줄 어디를 눌러도 견적으로 가고, 할 일이 있으면(주문하기 · 이어 하기) 오른쪽 아래에 둔다.
+ * 오른쪽 위는 금액이 있을 때만 쓰고, 오른쪽 아래 칸은 버튼이 없어도 유효기간 배지 높이를 지켜 줄 높이를 맞춘다.
+ * 버튼의 누르는 영역(44px)은 위아래로 넘치게 두어 줄이 그만큼 높아지지 않게 한다 (AI 대화 칸에서 아래 인사가 밀리지 않게)
  */
 function RecentQuoteCard({
   quote,
@@ -64,11 +65,11 @@ function RecentQuoteCard({
   const expiry = validity && recentExpiryText(validity);
 
   return (
-    <li className="relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 rounded-card border border-border bg-card px-4 py-3 transition-colors hover:bg-secondary">
+    <li className="relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 py-3">
       <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
         <Link
           href={quoteListPath(quote.quoteNo, status)}
-          className="font-mono font-bold tabular-nums after:absolute after:inset-0 after:rounded-card hover:text-primary"
+          className="font-mono font-bold tabular-nums after:absolute after:inset-0 hover:text-primary"
         >
           {quote.quoteNo}
         </Link>

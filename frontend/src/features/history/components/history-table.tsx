@@ -33,7 +33,8 @@ export function HistoryTable({
       <ul aria-label={caption} className="grid gap-3 md:hidden">
         {cards}
       </ul>
-      <div className="overflow-x-auto rounded-card border border-border max-md:hidden">
+      {/* 내용이 있는 표 상자는 좁은 화면의 카드처럼 바탕을 칠한다 (docs/ui-rules.md 3.4) */}
+      <div className="overflow-x-auto rounded-card border border-border bg-card max-md:hidden">
         <table className="w-full min-w-4xl table-fixed border-collapse text-left text-body">
           <caption className="sr-only">{caption}</caption>
           {children}
