@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { Logger } from '@nestjs/common';
 import { z } from 'zod';
 import { ModelQueue, sharedModelQueue } from './model-queue';
 import {
@@ -38,11 +39,19 @@ const prompt = readFileSync(promptPath, 'utf8');
 /** 주소·키·원문 오류를 예외에 담지 않는다. 해석 재질문은 호출 서비스가 한 번만 결정한다. */
 export class QwenNl3dInterpretationProvider extends Nl3dInterpretationProvider {
   private calls = 0;
+  private limitReported = false;
+  private readonly logger = new Logger(QwenNl3dInterpretationProvider.name);
+  /** 실제 전송을 시도한 누적 횟수. 고객용 API로 노출하지 않는다. */
+  get attemptedModelCalls(): number {
+    return this.calls;
+  }
   constructor(
     private readonly config: Nl3dModelConfig,
     private readonly queue: ModelQueue = sharedModelQueue,
   ) {
     super();
+    if (!Number.isSafeInteger(config.maxCalls) || config.maxCalls < 1)
+      throw new Error('3D 해석 호출 상한은 양의 안전한 정수여야 합니다');
   }
 
   async complete(
@@ -65,8 +74,16 @@ export class QwenNl3dInterpretationProvider extends Nl3dInterpretationProvider {
       )
         throw new Nl3dModelError('MODEL_UNAVAILABLE');
       return await this.queue.run(async () => {
-        if (this.calls >= this.config.maxCalls)
-          throw new Nl3dModelError('MODEL_UNAVAILABLE');
+        if (this.calls >= this.config.maxCalls) {
+          if (!this.limitReported) {
+            this.limitReported = true;
+            this.logger.warn(
+              `MODEL_CALL_LIMIT: 3D 해석 누적 호출 ${this.calls}/${this.config.maxCalls}. ` +
+                '시간이 지나도 초기화되지 않습니다. 배포 설정과 공급자 재생성 절차를 확인하세요.',
+            );
+          }
+          throw new Nl3dModelError('MODEL_CALL_LIMIT');
+        }
         this.calls++;
         const response = await fetch(url, {
           method: 'POST',
