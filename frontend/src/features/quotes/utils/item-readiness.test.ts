@@ -14,6 +14,7 @@ function item(
   return {
     itemNo: 1,
     file: { fileId: 'fil_1', name: 'bracket.stl' },
+    draftOptions: null,
     options: {
       materialCode: 'STD_GREY',
       quantity: 5,
