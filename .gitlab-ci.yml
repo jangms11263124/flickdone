@@ -11,6 +11,67 @@ stages:
   - migration
   - deploy
 
+runner-image-inventory:
+  stage: check
+  tags: [d110]
+  needs: []
+  rules:
+    - if: '$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME == "feature/171-deployment-pipeline"'
+      when: manual
+      allow_failure: true
+  script:
+    - find "$HOME/d110-images" -maxdepth 3 -type f -printf '%P %s bytes\n'
+    - docker image ls --filter 'reference=d110-*' --format '{{.Repository}}:{{.Tag}} {{.ID}} {{.Size}}'
+    - docker ps -a --format '{{.Names}} {{.Image}} {{.Status}}'
+
+runner-image-cleanup:
+  stage: check
+  tags: [d110]
+  needs: []
+  rules:
+    - if: '$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME == "feature/171-deployment-pipeline"'
+      when: manual
+      allow_failure: true
+  script:
+    - |
+      python3 - <<'PY'
+      import pathlib, subprocess
+      home = pathlib.Path.home().resolve()
+      root = home / 'd110-images'
+      assert not root.is_symlink() and root.resolve().parent == home
+      previous = [
+          ('fc4242a0d4cce59e044b09a8cd20b80fd84f3220', '265586'),
+          ('6c624160626abc906a4a85f98780e397970f5898', '269970'),
+          ('0b0c69e57f3bfd59aadb950a7e1f2c1ab5263ccf', '270947'),
+      ]
+      containers = subprocess.run(['docker', 'ps', '-aq'], capture_output=True, text=True, check=True).stdout.split()
+      used = set()
+      if containers:
+          used = set(subprocess.run(['docker', 'inspect', '--format', '{{.Image}}', *containers], capture_output=True, text=True, check=True).stdout.split())
+      removed_bytes = 0
+      for sha, pipeline in previous:
+          directory = root / sha / pipeline
+          assert not directory.parent.is_symlink() and not directory.is_symlink()
+          assert directory.resolve().is_relative_to(root.resolve())
+          for image in ['frontend', 'backend', 'backend-migration']:
+              for extension in ['tar.gz', 'tar.gz.sha256', 'txt']:
+                  file = directory / f'{image}-image.{extension}'
+                  assert not file.is_symlink()
+                  if file.is_file():
+                      removed_bytes += file.stat().st_size
+                      file.unlink()
+              reference = f'd110-{image}:{sha[:8]}'
+              result = subprocess.run(['docker', 'image', 'inspect', '--format', '{{.Id}}', reference], capture_output=True, text=True)
+              if result.returncode == 0 and result.stdout.strip() not in used:
+                  subprocess.run(['docker', 'image', 'rm', reference], check=True)
+          if directory.is_dir() and not any(directory.iterdir()):
+              directory.rmdir()
+          if directory.parent.is_dir() and not any(directory.parent.iterdir()):
+              directory.parent.rmdir()
+      print(f'Removed legacy CI archive bytes: {removed_bytes}')
+      print('Version tags, container-referenced images and BuildKit caches were preserved')
+      PY
+
 .deploy-ssh-check:
   stage: check
   tags:
