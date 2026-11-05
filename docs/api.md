@@ -103,7 +103,7 @@ GET /api/v1/quotes?page=1&size=20
 ### 호출 제한
 
 - 대상: 공개 인증 API(가입·로그인·재설정·초대 수락), 비회원 세션 시작, 업로드 URL 발급, 견적 생성, 미리보기(`estimate`), AI 해석. IP·계정·비회원 세션 기준으로 세고, 넘으면 `429 RATE_LIMITED`
-- 로그인 실패: IP·(이메일, IP)·이메일·기기 단위, 이메일 단위는 신뢰 기기 제외. 비회원 세션 시작: 새 세션 IP 1시간 60번. 업로드 URL 발급: 회원·비회원 세션 1분 60번, IP 1분 120번. 견적 생성: 하루 회원 100건, 비회원 세션·IP 50건 (버린 견적 포함)
+- 로그인 실패: IP·(이메일, IP)·이메일·기기 단위, 이메일 단위는 신뢰 기기 제외. 비회원 세션 시작: 새 세션 IP 1시간 60번. 업로드 URL 발급: 회원·비회원 세션 1분 60번, IP 1분 120번. 견적 생성: 하루 회원 100건, 비회원 세션·IP 50건 (버린 견적·[다시 견적](#post-ordersordernoreorder--다시-견적-p1) 포함, 넘으면 `reason: DAILY_QUOTE_LIMIT`)
 - 카운터는 API 인스턴스가 함께 보는 DB(`rate_limit_counters`)에서 센다. IP·이메일은 서버 비밀 키 HMAC으로 해시한다
 
 ### 파일 저장소
@@ -1114,7 +1114,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 
 **응답 `201`**: `POST /quotes`와 같은 접수용 형식
 
-**에러** (이 순서로 판정): `401 LOGIN_REQUIRED`·`UNAUTHORIZED` (비회원 세션으로는 안 됨) · `403 FORBIDDEN` (운영자·관리자) · `404 NOT_FOUND` (남의 주문·없는 주문. 본문이 틀려도 404) · `400 VALIDATION_FAILED` (`itemNos` 형식·중복·이 주문에 없는 번호 `details.fields[path: itemNos]`) · `410 FILE_DELETED`·`422 FILE_INVALID` (`details.itemNo` = 주문 품목 번호. 그 품목을 빼고 다시 요청) · `429 RATE_LIMITED` (`details.reason: DAILY_QUOTE_LIMIT`) · `503 AI_POLICY_NOT_CONFIGURED`
+**에러** (이 순서로 판정): `401 LOGIN_REQUIRED`·`UNAUTHORIZED` (비회원 세션으로는 안 됨) · `403 FORBIDDEN` (운영자·관리자) · `404 NOT_FOUND` (남의 주문·없는 주문. 본문이 틀려도 404) · `400 VALIDATION_FAILED` (`itemNos` 형식·중복·이 주문에 없는 번호 `details.fields[path: itemNos]`) · `410 FILE_DELETED`·`422 FILE_INVALID` (`details.itemNo` = 주문 품목 번호. 그 품목을 빼고 다시 요청) · `503 AI_POLICY_NOT_CONFIGURED` · `429 RATE_LIMITED` (`details.reason: DAILY_QUOTE_LIMIT`)
 
 ### `GET /orders/{orderNo}/pdf` — 주문서 PDF (P1)
 
