@@ -1,5 +1,12 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setAccessToken } from '@/lib/api';
 import {
@@ -7,15 +14,29 @@ import {
   countCalls,
   fakeBackend,
   json,
+  type BackendCall,
 } from '@/lib/api/test-backend';
 import type { FileAnalysis } from '@/features/files/api/files-api';
-import type { DraftQuote } from '../api/quotes-api';
+import type {
+  DraftQuote,
+  InterpretResult,
+  ItemOptionsPatch,
+} from '../api/quotes-api';
+import { readFilledVersion } from '../utils/filled-version';
+import { applyOptionsPatch } from '../utils/item-options';
 import {
+  FUTURE_DATE,
+  draftQuote,
   draftWith,
   finishes,
+  interpretResult,
   interpretation,
   materials,
 } from '../utils/test-interpret';
+import {
+  setUploadUnit,
+  useUploadUnitStore,
+} from '@/features/files/stores/upload-unit-store';
 import { QuoteEdit } from './quote-edit';
 
 const router = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn() }));
@@ -26,6 +47,8 @@ vi.mock('next/navigation', () => ({
 }));
 
 const INTERPRET = 'POST /api/v1/quotes/Q-1/interpret';
+const ESTIMATE = 'POST /api/v1/quotes/Q-1/estimate';
+const PATCH_ITEM_1 = 'PATCH /api/v1/quotes/Q-1/items/1';
 
 const ANALYSIS: FileAnalysis = {
   status: 'SUCCEEDED',
@@ -44,6 +67,15 @@ const ANALYSIS: FileAnalysis = {
   notice: null,
   canRetry: false,
 };
+const RUNNING: FileAnalysis = { ...ANALYSIS, status: 'RUNNING' };
+
+/** 재질마다 다른 품목 금액 (되물음 선택지 금액) */
+const LINE_TOTALS: Record<string, number> = {
+  STD_GREY: 10_000,
+  STD_WHITE: 12_000,
+  TOUGH: 18_000,
+  CLEAR: 15_000,
+};
 
 /** 두 파일 모두 재질 · 수량을 고른 견적. 잠금이 아니면 견적 받기를 누를 수 있다 */
 function readyQuote(saved: Parameters<typeof draftWith>[0]): DraftQuote {
@@ -52,18 +84,137 @@ function readyQuote(saved: Parameters<typeof draftWith>[0]): DraftQuote {
   return quote;
 }
 
-/** 02 화면이 부르는 것만 답하는 가짜 백엔드. 금액 미리보기는 실패로 두어 화면만 본다 */
-function renderScreen(quote: DraftQuote) {
+/** 파일이 하나인 견적 */
+function singleQuote(overrides: Partial<DraftQuote> = {}): DraftQuote {
+  const quote = draftQuote();
+  return { ...quote, items: [quote.items[0]], ...overrides };
+}
+
+type EstimateBody = {
+  items?: {
+    itemNo: number;
+    materialCode: string;
+    quantity: number;
+    finishCodes: string[];
+    layerHeightMm?: number | null;
+  }[];
+};
+
+/** 미리보기 응답: 보낸 품목마다 재질 금액(LINE_TOTALS)으로 계산한다 */
+function estimateReply(call: BackendCall) {
+  const sent = (call.body as EstimateBody).items ?? [];
+  const total = sent.reduce(
+    (sum, item) => sum + (LINE_TOTALS[item.materialCode] ?? 0),
+    0,
+  );
+  return json(200, {
+    currency: 'KRW',
+    items: sent.map((item) => ({
+      itemNo: item.itemNo,
+      file: { fileId: `fil_${item.itemNo}`, name: 'bracket.stl' },
+      analysis: { status: 'SUCCEEDED' },
+      calcStatus: 'COMPUTED',
+      pricingSource: 'ENGINE',
+      options: {
+        materialCode: item.materialCode,
+        quantity: item.quantity,
+        finishCodes: item.finishCodes,
+        layerHeightMm: item.layerHeightMm ?? 0.1,
+        orientation: 'ORIGINAL',
+      },
+      price: {
+        unitPrice: 1,
+        quantityDiscountRate: 1,
+        lineFixedCost: 0,
+        lineTotal: LINE_TOTALS[item.materialCode],
+      },
+      leadTimeBusinessDays: 5,
+      dfm: { verdict: 'PASS', checks: [] },
+    })),
+    summary: {
+      itemsTotal: total,
+      total,
+      vat: total / 10,
+      totalWithVat: total * 1.1,
+      minimumOrderMet: true,
+      shortfallKrw: 0,
+      leadTimeBusinessDays: 5,
+      expectedDueDate: '2099-11-11',
+      partial: false,
+    },
+    reviewRequired: false,
+    reviewItemNos: [],
+    reviewNotice: null,
+  });
+}
+
+type ScreenOptions = {
+  /** 분석 상태 응답. 함수면 부를 때마다 정한다(늦게 답하기 등) */
+  analysis?: FileAnalysis | (() => Promise<Response>);
+  interpret?: (call: BackendCall) => Response | Promise<Response>;
+  /** 1번 품목 저장 응답 (저장 실패 등) */
+  patchItem1?: (call: BackendCall) => Response | Promise<Response>;
+  /** 1번 품목 저장은 서버가 바로 처리하되 응답은 이 약속이 풀린 뒤 돌려준다 (응답 순서 바꾸기) */
+  holdItem1?: Promise<void>;
+};
+
+/** 가짜 백엔드가 들고 있는 지금 견적 (새로고침을 흉내 낼 때 다시 그린다) */
+let server: DraftQuote;
+
+/** 02 화면이 부르는 것을 답하는 가짜 백엔드. 저장하면 견적 값과 판(baseVersion)을 바꿔 돌려준다 */
+function renderScreen(quote: DraftQuote, options: ScreenOptions = {}) {
+  server = quote;
+  let version = 1;
+  const saved = (next: DraftQuote) => {
+    version += 1;
+    server = { ...next, baseVersion: `v${version}` };
+    return json(200, server);
+  };
+  const patchItem = (itemNo: number) => (call: BackendCall) =>
+    saved(applyOptionsPatch(server, itemNo, call.body as ItemOptionsPatch));
+  const analysis = () =>
+    typeof options.analysis === 'function'
+      ? options.analysis()
+      : json(200, options.analysis ?? ANALYSIS);
   const calls = fakeBackend({
-    'GET /api/v1/quotes/Q-1': () => json(200, quote),
+    'GET /api/v1/quotes/Q-1': () => json(200, server),
     'GET /api/v1/materials': () => json(200, { items: materials }),
     'GET /api/v1/finishes': () => json(200, { items: finishes }),
-    'GET /api/v1/files/fil_1/analysis': () => json(200, ANALYSIS),
-    'GET /api/v1/files/fil_2/analysis': () => json(200, ANALYSIS),
+    'GET /api/v1/files/fil_1/analysis': analysis,
+    'GET /api/v1/files/fil_2/analysis': analysis,
+    [PATCH_ITEM_1]:
+      options.patchItem1 ??
+      (async (call) => {
+        const response = patchItem(1)(call);
+        await options.holdItem1;
+        return response;
+      }),
+    'PATCH /api/v1/quotes/Q-1/items/2': patchItem(2),
+    'PATCH /api/v1/quotes/Q-1': (call) =>
+      saved({ ...server, ...(call.body as Partial<DraftQuote>) }),
+    [ESTIMATE]: estimateReply,
+    [INTERPRET]: options.interpret ?? (() => json(200, interpretResult())),
   });
   render(<QuoteEdit />);
   return calls;
 }
+
+const reply = (result: Partial<InterpretResult>) => () =>
+  json(200, interpretResult(result));
+const chatPanel = () => screen.getByRole('tabpanel', { name: /AI 대화/ });
+/** 견적을 불러온 뒤 AI 대화 탭 */
+const findChat = async () =>
+  within(await screen.findByRole('tabpanel', { name: /AI 대화/ }));
+const showConditions = () =>
+  fireEvent.click(screen.getByRole('tab', { name: /제작 조건/ }));
+const send = (text: string) => {
+  fireEvent.change(screen.getByLabelText('AI에게 보낼 글'), {
+    target: { value: text },
+  });
+  fireEvent.click(screen.getByRole('button', { name: '보내기' }));
+};
+const callsTo = (calls: BackendCall[], key: string) =>
+  calls.filter((c) => `${c.method} ${c.path.split('?')[0]}` === key);
 
 // 잠긴 fieldset 안의 칸도 잠긴 것으로 친다 (input.disabled는 제 속성만 본다)
 const isDisabled = (element: HTMLElement) => element.matches(':disabled');
@@ -73,6 +224,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
+  sessionStorage.clear();
 });
 
 describe('QuoteEdit 새로고침 뒤 AI 해석', () => {
@@ -83,7 +235,11 @@ describe('QuoteEdit 새로고침 뒤 AI 해석', () => {
       ),
     );
 
-    await screen.findByText('AI가 요청 글을 읽고 있어요.', { exact: false });
+    await within(await screen.findByRole('log')).findByText(
+      'AI가 요청 글을 읽고 있어요.',
+      { exact: false },
+    );
+    showConditions();
     const material = await screen.findByRole('radio', {
       name: '스탠다드 그레이',
     });
@@ -103,6 +259,7 @@ describe('QuoteEdit 새로고침 뒤 AI 해석', () => {
     );
 
     await screen.findByText('도색 색상을 알려 주세요.');
+    showConditions();
     const material = await screen.findByRole('radio', {
       name: '스탠다드 그레이',
     });
@@ -120,6 +277,458 @@ describe('QuoteEdit 새로고침 뒤 AI 해석', () => {
       screen.queryByText('AI가 요청 글을 읽고 있어요.', { exact: false }),
     ).toBeNull();
     expect(countCalls(calls, INTERPRET)).toBe(0);
+  });
+
+  it('첫 화면 글이 있어도 해석한 회차가 있으면 다시 보내지 않고, 원문 · 지금 조건 · 마지막 질문을 보인다', async () => {
+    const calls = renderScreen(
+      singleQuote({
+        requestText: '흰색으로 2개',
+        interpretation: interpretation({
+          questions: ['도색 색상을 알려 주세요.'],
+        }),
+      }),
+    );
+
+    const log = await findChat();
+    await log.findByText('도색 색상을 알려 주세요.');
+    expect(log.getByText('흰색으로 2개')).toBeTruthy();
+    expect(log.getByText('지금 조건이에요')).toBeTruthy();
+    // 재질 목록을 받으면 이름으로 보인다
+    await log.findByText('스탠다드 그레이 · 2개 · 도색');
+    expect(countCalls(calls, INTERPRET)).toBe(0);
+  });
+
+  it('회차 한도에 닿은 회차를 되살리면 제작 조건 탭에서 고르라고 하고 입력창을 막는다', async () => {
+    renderScreen(
+      singleQuote({
+        interpretation: interpretation({ round: 2, roundLimitReached: true }),
+      }),
+    );
+
+    const log = await findChat();
+    await log.findByText('AI 제안은 여기까지예요.');
+    expect(
+      log.getByText('남은 칸은 ‘제작 조건’ 탭에서 골라주세요.'),
+    ).toBeTruthy();
+    expect(isDisabled(screen.getByLabelText('AI에게 보낼 글'))).toBe(true);
+  });
+});
+
+describe('QuoteEdit 저장 실패 · 단위', () => {
+  afterEach(() => setUploadUnit('MM'));
+
+  it('AI가 채운 값을 저장하지 못하면 AI 대화 탭을 보는 중에도 오류를 보인다', async () => {
+    renderScreen(singleQuote({ requestText: '10개' }), {
+      interpret: reply({
+        items: [{ itemNo: 1, fields: { quantity: 10 }, evidence: {} }],
+      }),
+      patchItem1: () => apiError(500, 'INTERNAL_ERROR'),
+    });
+
+    // 숨긴 탭 안의 요소는 찾지 못한다: 보이는 자리에 있어야 한다
+    const alert = await screen.findByRole('alert');
+    expect(alert.closest('[role="tabpanel"]')).toBeNull();
+    expect(
+      screen
+        .getByRole('tab', { name: /AI 대화/ })
+        .getAttribute('aria-selected'),
+    ).toBe('true');
+  });
+
+  it('첫 화면에서 고른 단위를 추가할 파일 단위로 이어 쓰고, 여기서 바꾸면 함께 바뀐다', async () => {
+    setUploadUnit('INCH');
+    renderScreen(singleQuote());
+
+    const group = await screen.findByRole('group', {
+      name: '추가할 파일 단위',
+    });
+    const inch = within(group).getByRole('radio', { name: 'inch' });
+    expect((inch as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(within(group).getByRole('radio', { name: 'mm' }));
+    expect(useUploadUnitStore.getState().unit).toBe('MM');
+  });
+});
+
+describe('QuoteEdit 채운 판 기록', () => {
+  it('여러 품목 · 수령일을 채운 저장의 응답 순서가 바뀌어도 서버의 지금 판을 적는다', async () => {
+    let release!: () => void;
+    const hold = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const calls = renderScreen(
+      { ...draftQuote(), requestText: '3개씩, 다음 주 금요일까지' },
+      {
+        interpret: reply({
+          items: [
+            { itemNo: 1, fields: { quantity: 3 }, evidence: {} },
+            { itemNo: 2, fields: { quantity: 3 }, evidence: {} },
+          ],
+          common: { requestedDueDate: FUTURE_DATE, evidence: {} },
+        }),
+        // 서버는 1번 품목(v2) → 2번 품목(v3) → 수령일(v4) 순서로 처리했지만 1번 응답이 가장 늦게 온다
+        holdItem1: hold,
+      },
+    );
+
+    await waitFor(() => {
+      expect(callsTo(calls, 'PATCH /api/v1/quotes/Q-1/items/2')).toHaveLength(
+        1,
+      );
+      expect(callsTo(calls, 'PATCH /api/v1/quotes/Q-1')).toHaveLength(1);
+    });
+    release();
+
+    await waitFor(() =>
+      expect(readFilledVersion('Q-1')).toEqual({
+        round: 1,
+        baseVersion: 'v4',
+      }),
+    );
+    expect(server.baseVersion).toBe('v4');
+  });
+});
+
+describe('QuoteEdit 남은 회차 안내', () => {
+  it('한 번 남으면 입력창 아래에 알리고, 다 쓰면 입력창을 막고 제작 조건 탭에서 고르라고 한다', async () => {
+    let round = 0;
+    const calls = renderScreen(singleQuote({ requestText: '흰색으로 5개' }), {
+      // 서버처럼 해석한 회차를 견적 조회 응답에 남긴다 (한도 2회)
+      interpret: () => {
+        round += 1;
+        server = {
+          ...server,
+          interpretation: interpretation({
+            round,
+            maxRounds: 2,
+            baseVersion: server.baseVersion,
+          }),
+        };
+        return json(200, interpretResult({ round }));
+      },
+    });
+
+    await screen.findByText(
+      '한 번 더 보낼 수 있어요. 남은 조건을 모두 적어주세요',
+    );
+    expect(isDisabled(screen.getByLabelText('AI에게 보낼 글'))).toBe(false);
+
+    send('10개로 바꿔줘');
+    await screen.findByText('조건은 ‘제작 조건’ 탭에서 골라주세요');
+    expect(isDisabled(screen.getByLabelText('AI에게 보낼 글'))).toBe(true);
+    expect(
+      screen.queryByText(
+        '한 번 더 보낼 수 있어요. 남은 조건을 모두 적어주세요',
+      ),
+    ).toBeNull();
+    expect(callsTo(calls, INTERPRET)).toHaveLength(2);
+    // 제작 조건 탭에서는 그 탭을 가리키지 않는다
+    showConditions();
+    expect(screen.getByText('조건은 위 칸에서 골라주세요')).toBeTruthy();
+  });
+});
+
+describe('QuoteEdit 첫 화면 글 자동 해석', () => {
+  it('파일 분석이 끝나면 첫 화면 글로 한 번 해석하고, 받은 제안을 바로 채운다', async () => {
+    const calls = renderScreen(singleQuote({ requestText: '흰색으로 5개' }), {
+      interpret: reply({
+        items: [
+          {
+            itemNo: 1,
+            fields: { materialCode: 'STD_WHITE', quantity: 5 },
+            evidence: {},
+          },
+        ],
+      }),
+    });
+
+    const log = await findChat();
+    await log.findByText('제작 조건을 채웠어요');
+    expect(callsTo(calls, INTERPRET).map((c) => c.body)).toEqual([
+      { text: '흰색으로 5개' },
+    ]);
+    await waitFor(() =>
+      expect(callsTo(calls, PATCH_ITEM_1).map((c) => c.body)).toEqual([
+        { materialCode: 'STD_WHITE', quantity: 5 },
+      ]),
+    );
+    expect(log.getByText('스탠다드 화이트')).toBeTruthy();
+    expect(log.getByText('5개')).toBeTruthy();
+
+    // 제작 조건 탭: 원문을 그대로 보이고, AI가 채운 칸에 '추천'
+    showConditions();
+    const conditions = within(
+      screen.getByRole('tabpanel', { name: /제작 조건/ }),
+    );
+    expect(conditions.getByText('AI가 내 글을 보고 채웠어요')).toBeTruthy();
+    expect(conditions.getByText('흰색으로 5개')).toBeTruthy();
+    expect(conditions.getAllByText('추천').length).toBeGreaterThanOrEqual(2);
+
+    // 다시 그려져도 다시 보내지 않는다
+    await waitFor(() => expect(countCalls(calls, INTERPRET)).toBe(1));
+  });
+
+  it('채운 뒤 새로고침해도 원문 · 지금 조건과 함께 마지막 질문을 되살린다 (채운 판을 적어 둠)', async () => {
+    renderScreen(singleQuote({ requestText: '5개, 도색 색은?' }), {
+      interpret: reply({
+        items: [{ itemNo: 1, fields: { quantity: 5 }, evidence: {} }],
+        questions: ['도색 색상을 알려 주세요.'],
+      }),
+    });
+    await (await findChat()).findByText('제작 조건을 채웠어요');
+    await waitFor(() => expect(sessionStorage.length).toBe(1));
+    cleanup();
+
+    // 서버는 해석 때의 판(v1)을 기록했고, 채운 저장으로 견적 판은 v2가 됐다
+    renderScreen({
+      ...server,
+      interpretation: interpretation({
+        baseVersion: 'v1',
+        questions: ['도색 색상을 알려 주세요.'],
+      }),
+    });
+    const log = await findChat();
+    await log.findByText('도색 색상을 알려 주세요.');
+    expect(log.getByText('5개, 도색 색은?')).toBeTruthy();
+    expect(log.getByText('지금 조건이에요')).toBeTruthy();
+  });
+
+  it('분석을 기다리는 동안 고객이 고른 칸은 첫 화면 글의 제안으로 덮지 않는다', async () => {
+    let finishAnalysis: () => void = () => undefined;
+    const analyzed = new Promise<void>((resolve) => {
+      finishAnalysis = resolve;
+    });
+    const calls = renderScreen(singleQuote({ requestText: '흰색으로 5개' }), {
+      analysis: () => analyzed.then(() => json(200, ANALYSIS)),
+      interpret: reply({
+        items: [
+          {
+            itemNo: 1,
+            fields: { materialCode: 'STD_WHITE', quantity: 5 },
+            evidence: {},
+          },
+        ],
+      }),
+    });
+
+    fireEvent.click(await screen.findByRole('tab', { name: /제작 조건/ }));
+    fireEvent.click(await screen.findByRole('radio', { name: /^고강도/ }));
+    await waitFor(() => expect(countCalls(calls, PATCH_ITEM_1)).toBe(1));
+    expect(countCalls(calls, INTERPRET)).toBe(0);
+    finishAnalysis();
+
+    // 고객이 고른 제작 조건 탭에 그대로 있고, 채운 것은 원문 카드 · '추천'으로 알린다
+    await screen.findByText('AI가 내 글을 보고 채웠어요');
+    await waitFor(() =>
+      expect(callsTo(calls, PATCH_ITEM_1).at(-1)?.body).toEqual({
+        quantity: 5,
+      }),
+    );
+    expect(server.items[0].options.materialCode).toBe('TOUGH');
+  });
+
+  it('첫 화면 글을 해석하지 못하면 그 글을 다시 보낼 수 있다', async () => {
+    let attempt = 0;
+    const calls = renderScreen(singleQuote({ requestText: '흰색으로 5개' }), {
+      interpret: () => {
+        attempt += 1;
+        return attempt === 1
+          ? apiError(503, 'AI_POLICY_NOT_CONFIGURED')
+          : json(200, interpretResult());
+      },
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: '다시 보내기' }));
+    await (await findChat()).findByText('채울 조건을 찾지 못했어요');
+    expect(callsTo(calls, INTERPRET).map((c) => c.body)).toEqual([
+      { text: '흰색으로 5개' },
+      { text: '흰색으로 5개' },
+    ]);
+  });
+
+  it('파일을 분석하는 동안은 보내지 않고 기다린다고 알린다', async () => {
+    const calls = renderScreen(singleQuote({ requestText: '흰색으로 5개' }), {
+      analysis: RUNNING,
+    });
+
+    await (
+      await findChat()
+    ).findByText('파일 분석이 끝나면 이 글로 조건을 채워드려요');
+    expect(countCalls(calls, INTERPRET)).toBe(0);
+  });
+
+  it('되돌리면 채우기 전 값으로 다시 저장하고, 다시 채울 수 있다', async () => {
+    const calls = renderScreen(singleQuote({ requestText: '5개' }), {
+      interpret: reply({
+        items: [{ itemNo: 1, fields: { quantity: 5 }, evidence: {} }],
+      }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: '되돌리기' }));
+    await waitFor(() =>
+      expect(callsTo(calls, PATCH_ITEM_1).map((c) => c.body)).toEqual([
+        { quantity: 5 },
+        { quantity: 2 },
+      ]),
+    );
+    fireEvent.click(screen.getByRole('button', { name: '다시 채우기' }));
+    await waitFor(() => expect(callsTo(calls, PATCH_ITEM_1)).toHaveLength(3));
+    expect(countCalls(calls, INTERPRET)).toBe(1);
+  });
+});
+
+describe('QuoteEdit 채팅으로 조건 채우기', () => {
+  it('재질이 빠졌으면 재질마다 금액을 붙여 되묻고, 고르면 바로 저장한다', async () => {
+    const quote = singleQuote();
+    quote.items[0].options.materialCode = null;
+    const calls = renderScreen(quote, {
+      interpret: reply({
+        missing: [{ itemNo: 1, field: 'materialCode' }],
+        questions: ['1번 품목의 재질을 알려 주세요.'],
+      }),
+    });
+
+    // 나눈 대화가 없으면 제작 조건 탭부터 보인다
+    expect(
+      (await screen.findByRole('tab', { name: /제작 조건/ })).getAttribute(
+        'aria-selected',
+      ),
+    ).toBe('true');
+    await screen.findByRole('radio', { name: '스탠다드 그레이' });
+    send('튼튼하게 만들어줘');
+
+    const white = await screen.findByRole('radio', {
+      name: /^스탠다드 화이트/,
+    });
+    const log = within(chatPanel());
+    // 재질마다 그 재질로 만들 때의 금액 (보낸 품목 하나씩 미리보기)
+    for (const price of ['10,000원', '12,000원', '18,000원', '15,000원']) {
+      expect(await log.findByText(price)).toBeTruthy();
+    }
+    expect(log.getByText('2개 기준 · 부가세 별도')).toBeTruthy();
+    // 재질 누락 질문을 서버 질문과 겹쳐 보이지 않는다
+    expect(
+      log.getByText('재질을 골라주세요', { selector: 'span' }),
+    ).toBeTruthy();
+    expect(log.queryByText('1번 품목의 재질을 알려 주세요.')).toBeNull();
+    for (const material of materials) {
+      expect(
+        callsTo(calls, ESTIMATE).some(
+          (c) =>
+            (c.body as EstimateBody).items?.[0]?.materialCode === material.code,
+        ),
+      ).toBe(true);
+    }
+    // 제작 조건 탭에 답할 물음 수
+    // 제작 조건 탭 이름 옆 노란 점 (화면 읽기 프로그램에는 글로)
+    expect(
+      screen.getByRole('tab', { name: /답할 물음이 있어요/ }),
+    ).toBeTruthy();
+
+    fireEvent.click(white);
+    await waitFor(() =>
+      expect(callsTo(calls, PATCH_ITEM_1).at(-1)?.body).toEqual({
+        materialCode: 'STD_WHITE',
+        finishCodes: ['PAINTING'],
+        layerHeightMm: 0.05,
+      }),
+    );
+    expect(countCalls(calls, INTERPRET)).toBe(1);
+  });
+
+  it('다음 글을 보내면 고른 답을 앞에 붙여 보내고, 지난 답은 글로만 남긴다', async () => {
+    let round = 0;
+    const calls = renderScreen(singleQuote(), {
+      interpret: () => {
+        round += 1;
+        return json(
+          200,
+          round === 1
+            ? interpretResult({
+                missing: [{ itemNo: 1, field: 'materialCode' }],
+              })
+            : interpretResult({
+                round: 2,
+                items: [{ itemNo: 1, fields: { quantity: 3 }, evidence: {} }],
+              }),
+        );
+      },
+    });
+
+    await screen.findByRole('radio', { name: '스탠다드 그레이' });
+    send('튼튼하게');
+    fireEvent.click(
+      await screen.findByRole('radio', { name: /^고강도\(Tough\)/ }),
+    );
+    await waitFor(() =>
+      expect(callsTo(calls, PATCH_ITEM_1).at(-1)?.body).toMatchObject({
+        materialCode: 'TOUGH',
+      }),
+    );
+    send('3개로 바꿔줘');
+
+    await within(chatPanel()).findByText('제작 조건을 채웠어요');
+    expect(callsTo(calls, INTERPRET).at(-1)?.body).toEqual({
+      text: 'bracket.stl 재질: 고강도(Tough)\n3개로 바꿔줘',
+    });
+    // 지난 답은 물음만 글로 남고 고를 수 없다
+    const log = within(chatPanel());
+    expect(log.getByText('답이 필요해요')).toBeTruthy();
+    expect(log.queryByRole('radio')).toBeNull();
+  });
+
+  it('채울 조건을 찾지 못하면 적을 조건을 알리고, 준비 중이라고 하지 않는다', async () => {
+    renderScreen(singleQuote());
+
+    await screen.findByRole('radio', { name: '스탠다드 그레이' });
+    send('고양이 모양으로 만들어줘');
+
+    const log = within(chatPanel());
+    await log.findByText('채울 조건을 찾지 못했어요');
+    expect(
+      log.getByText('재질 · 수량 · 후처리 · 희망 수령일을 적어주세요.'),
+    ).toBeTruthy();
+    expect(log.queryByText(/준비 중/)).toBeNull();
+  });
+
+  it('해석하지 못하면 알리고, 같은 글을 다시 보낼 수 있다', async () => {
+    let attempt = 0;
+    const calls = renderScreen(singleQuote(), {
+      interpret: () => {
+        attempt += 1;
+        return attempt === 1
+          ? apiError(503, 'AI_POLICY_NOT_CONFIGURED')
+          : json(200, interpretResult());
+      },
+    });
+
+    await screen.findByRole('radio', { name: '스탠다드 그레이' });
+    send('5개');
+    fireEvent.click(await screen.findByRole('button', { name: '다시 보내기' }));
+
+    await within(chatPanel()).findByText('채울 조건을 찾지 못했어요');
+    expect(callsTo(calls, INTERPRET).map((c) => c.body)).toEqual([
+      { text: '5개' },
+      { text: '5개' },
+    ]);
+  });
+});
+
+describe('QuoteEdit 아직 없는 것', () => {
+  it('출력 방식은 레진이 골라져 있고 필라멘트는 고를 수 없으며, 준비 중 글 · 말로 만들기 입구는 두지 않는다', async () => {
+    const calls = renderScreen(singleQuote());
+
+    const resin = await screen.findByRole('radio', { name: '레진' });
+    expect((resin as HTMLInputElement).checked).toBe(true);
+    const filament = screen.getByRole('radio', { name: '필라멘트' });
+    expect(isDisabled(filament)).toBe(true);
+    fireEvent.click(filament);
+    expect((filament as HTMLInputElement).checked).toBe(false);
+    expect((resin as HTMLInputElement).checked).toBe(true);
+    expect(screen.queryByRole('button', { name: /말로 만들기/ })).toBeNull();
+    expect(screen.queryByText('준비 중', { selector: 'label *' })).toBeNull();
+    // 출력 방식은 서버에 보내지 않는다
+    fireEvent.click(resin);
+    expect(countCalls(calls, PATCH_ITEM_1)).toBe(0);
   });
 });
 

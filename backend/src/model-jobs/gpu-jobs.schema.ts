@@ -45,7 +45,12 @@ export const gpuClaimResponseSchema = z.strictObject({
   kind: z.enum(modelJobKind.enumValues),
   generative: generativeSchema,
   seed: z.int(),
-  source: z.strictObject({ format: z.enum(['STL', 'OBJ']) }).nullable(),
+  source: z
+    .strictObject({
+      format: z.enum(['STL', 'OBJ']),
+      unit: z.enum(['MM', 'INCH']),
+    })
+    .nullable(),
 });
 
 export const gpuTransferUrlsSchema = z.strictObject({
