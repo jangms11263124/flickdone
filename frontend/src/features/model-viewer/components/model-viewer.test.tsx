@@ -88,7 +88,7 @@ describe('뷰어 상태와 요청 수명', () => {
       />,
     );
     await screen.findByRole('alert');
-    expect(onLoadError).toHaveBeenCalledWith('a');
+    expect(onLoadError).toHaveBeenCalledWith('a', 'DOWNLOAD_FAILED');
     expect(screen.getByText('치수를 아직 확인할 수 없어요.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '다시 불러오기' }));
     await screen.findByTestId('scene');

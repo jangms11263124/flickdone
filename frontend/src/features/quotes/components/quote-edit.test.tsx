@@ -2,6 +2,11 @@
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setAccessToken } from '@/lib/api';
+import { useSessionStore } from '@/features/auth/stores/session-store';
+import {
+  previewFile,
+  previewDownload,
+} from '@/features/model-viewer/utils/test-preview';
 import {
   apiError,
   countCalls,
@@ -23,6 +28,12 @@ vi.mock('next/navigation', () => ({
   useRouter: () => router,
   useParams: () => ({ quoteNo: 'Q-1' }),
   usePathname: () => '/quotes/Q-1/edit',
+}));
+vi.mock('next/dynamic', () => ({
+  default: () =>
+    function Scene() {
+      return <div data-testid="connected-scene" />;
+    },
 }));
 
 const INTERPRET = 'POST /api/v1/quotes/Q-1/interpret';
@@ -68,7 +79,19 @@ function renderScreen(quote: DraftQuote) {
 // 잠긴 fieldset 안의 칸도 잠긴 것으로 친다 (input.disabled는 제 속성만 본다)
 const isDisabled = (element: HTMLElement) => element.matches(':disabled');
 
-beforeEach(() => setAccessToken('token'));
+beforeEach(() => {
+  setAccessToken('token');
+  useSessionStore.setState({
+    status: 'authenticated',
+    user: {
+      publicId: 'usr_1',
+      email: 'test@example.test',
+      name: null,
+      phone: null,
+      role: 'CUSTOMER',
+    },
+  });
+});
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -152,5 +175,40 @@ describe('QuoteEdit 준비 중 기능', () => {
       name: '도면 · 사양서 첨부 · 준비 중',
     });
     expect(isDisabled(spec)).toBe(true);
+  });
+});
+
+describe('QuoteEdit 3D 뷰어 연결', () => {
+  it('선택 파일만 미리 보고 기존 분석 조회로 계산 불가 bboxMm도 한 번만 표시한다', async () => {
+    const calls = fakeBackend({
+      'GET /api/v1/quotes/Q-1': () => json(200, readyQuote(null)),
+      'GET /api/v1/materials': () => json(200, { items: materials }),
+      'GET /api/v1/finishes': () => json(200, { items: finishes }),
+      'GET /api/v1/files/fil_1/analysis': () =>
+        json(200, { ...ANALYSIS, computable: false }),
+      'GET /api/v1/files/fil_2/analysis': () => json(200, ANALYSIS),
+      'GET /api/v1/files/fil_1': () =>
+        json(200, { ...previewFile, format: 'STL' }),
+      'GET /api/v1/files/fil_1/download-url': () =>
+        json(200, previewDownload('ORIGINAL')),
+      'GET /preview': () =>
+        new Response(
+          'solid sample\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 1\nendloop\nendfacet\nendsolid sample',
+        ),
+    });
+    render(<QuoteEdit />);
+    await screen.findByTestId('connected-scene');
+    expect(screen.getAllByText('42.0 × 30.0 × 18.0')).toHaveLength(1);
+    expect(screen.getByText('원본 파일 단위: inch')).toBeTruthy();
+    expect(countCalls(calls, 'GET /api/v1/files/fil_1/analysis')).toBe(1);
+    expect(countCalls(calls, 'GET /api/v1/files/fil_2/analysis')).toBe(1);
+    // 처음 분석 응답을 받으면 서버 미리보기 생성 여부를 한 번 더 확인할 수 있습니다.
+    expect(
+      countCalls(calls, 'GET /api/v1/files/fil_1/download-url'),
+    ).toBeGreaterThanOrEqual(1);
+    expect(
+      countCalls(calls, 'GET /api/v1/files/fil_1/download-url'),
+    ).toBeLessThanOrEqual(2);
+    expect(countCalls(calls, 'GET /api/v1/files/fil_2/download-url')).toBe(0);
   });
 });

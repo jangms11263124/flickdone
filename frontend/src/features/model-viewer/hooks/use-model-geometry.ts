@@ -2,14 +2,17 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { PreviewGeometry } from '../utils/parse-model';
-import type { ViewerModel } from '../types';
+import type { ModelLoadFailure, ViewerModel } from '../types';
 
-type Loaded = { preview: PreviewGeometry | null; error: string | null };
+type Loaded = {
+  preview: PreviewGeometry | null;
+  error: ModelLoadFailure | null;
+};
 
 /** 한 번의 모델 로딩 수명. 호출 컴포넌트는 모델 식별자·URL·재시도가 바뀌면 key로 재생성합니다. */
 export function useModelGeometry(
   model: ViewerModel,
-  onLoadError?: (key: string) => void,
+  onLoadError?: (key: string, reason: ModelLoadFailure) => void,
 ) {
   const [loaded, setLoaded] = useState<Loaded>({ preview: null, error: null });
   const errorCallback = useRef(onLoadError);
@@ -27,10 +30,23 @@ export function useModelGeometry(
           fetch(model.url!, { signal: controller.signal, credentials: 'omit' }),
           import('../utils/parse-model'),
         ]);
-        if (!response.ok) throw new Error('DOWNLOAD_FAILED');
+        if (!response.ok)
+          throw new Error(
+            response.status === 401 || response.status === 403
+              ? 'URL_REJECTED'
+              : 'DOWNLOAD_FAILED',
+          );
         const buffer = await response.arrayBuffer();
         if (controller.signal.aborted) return;
-        const preview = await parseModel(buffer, model.format);
+        const preview = await parseModel(buffer, model.format).catch(
+          (error: unknown) => {
+            throw new Error(
+              error instanceof Error && error.message === 'MODEL_TOO_COMPLEX'
+                ? 'MODEL_TOO_COMPLEX'
+                : 'INVALID_MODEL',
+            );
+          },
+        );
         if (controller.signal.aborted) {
           preview.geometry.dispose();
           return;
@@ -39,14 +55,15 @@ export function useModelGeometry(
         setLoaded({ preview, error: null });
       } catch (error) {
         if (controller.signal.aborted) return;
-        setLoaded({
-          preview: null,
-          error:
-            error instanceof Error && error.message === 'MODEL_TOO_COMPLEX'
-              ? 'MODEL_TOO_COMPLEX'
-              : 'LOAD_FAILED',
-        });
-        errorCallback.current?.(model.key);
+        const reason: ModelLoadFailure =
+          error instanceof Error &&
+          (error.message === 'URL_REJECTED' ||
+            error.message === 'MODEL_TOO_COMPLEX' ||
+            error.message === 'INVALID_MODEL')
+            ? error.message
+            : 'DOWNLOAD_FAILED';
+        setLoaded({ preview: null, error: reason });
+        errorCallback.current?.(model.key, reason);
       }
     }
     void load();

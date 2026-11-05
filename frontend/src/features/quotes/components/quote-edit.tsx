@@ -6,6 +6,8 @@ import { ArrowRight } from 'lucide-react';
 import { Money } from '@/components/ui/amount';
 import { Button } from '@/components/ui/button';
 import { Sentences } from '@/components/ui/sentences';
+import { useSessionStore } from '@/features/auth/stores/session-store';
+import { FileModelViewer } from '@/features/model-viewer/components/file-model-viewer';
 import { UploadList } from '@/features/files/components/upload-list';
 import { useFileAnalyses } from '@/features/files/hooks/use-file-analyses';
 import { useModelUploads } from '@/features/files/hooks/use-model-uploads';
@@ -57,11 +59,35 @@ const UNITS: { value: LengthUnit; label: string }[] = [
  * 02 모델 준비 · 제작 조건 (F1-06, F2-01, F1-04는 P1). 파일마다 조건을 고르면 바로 저장하고,
  * 모든 파일이 준비되면 조건을 바꿀 때마다 예상 금액을 다시 계산해 보이고(F2-06), 견적 받기(finalize) → 견적서(/quotes/[quoteNo])로 간다.
  * AI 해석 · 되물음(F1-03 · F1-05)은 제안만 보여 주고, 고객이 고친 칸은 ai.markEdited로 알려 그 칸의 제안을 보여 주지 않게 한다.
- * 3D 뷰어는 치형 담당 컴포넌트(S15P31D110-48 · 56)가 오면 자리에 끼운다
+ * 선택 파일의 3D 미리보기는 파일 API에 연결하고 치수는 기존 분석 조회 결과를 쓴다 (S15P31D110-56)
  */
 export function QuoteEdit() {
+  const sessionStatus = useSessionStore((state) => state.status);
+  const userId = useSessionStore((state) => state.user?.publicId);
+  const viewerScope = `${sessionStatus}:${userId ?? ''}`;
+  const sessionReady = sessionStatus !== 'loading';
   const { quoteNo: rawQuoteNo } = useParams<{ quoteNo: string }>();
   const quoteNo = decodeQuoteNo(rawQuoteNo);
+  // 가져오기 완료·로그아웃·계정 변경 뒤에는 견적도 새 권한으로 다시 읽습니다.
+  return (
+    <QuoteEditSession
+      key={JSON.stringify([quoteNo, viewerScope])}
+      quoteNo={quoteNo}
+      viewerScope={viewerScope}
+      sessionReady={sessionReady}
+    />
+  );
+}
+
+function QuoteEditSession({
+  quoteNo,
+  viewerScope,
+  sessionReady,
+}: {
+  quoteNo: string;
+  viewerScope: string;
+  sessionReady: boolean;
+}) {
   const draft = useDraftQuote(quoteNo);
   // 새로고침해도 interpret를 다시 부르지 않고 불러온 견적의 interpretation으로 회차 · 되물음을 되살린다
   const ai = useQuoteInterpret(quoteNo, {
@@ -97,8 +123,15 @@ export function QuoteEdit() {
 
   const items = draft.quote?.items ?? [];
   const selected = items.find((i) => i.itemNo === selectedNo) ?? items[0];
-  const { analyses, unavailable } = useFileAnalyses(
+  const {
+    analyses,
+    unavailable,
+    inaccessible,
+    retry: retryAnalyses,
+  } = useFileAnalyses(
     items.map((i) => i.file.fileId),
+    viewerScope,
+    sessionReady,
   );
   const entries = items.map((item) => ({
     item,
@@ -216,7 +249,7 @@ export function QuoteEdit() {
             화면보다 길어지면(올리는 파일 목록 등) 아래 바에 가리지 않게 안에서 내려 본다 */}
         <section
           aria-labelledby="preview-title"
-          className="grid overflow-hidden rounded-board border border-border bg-stage lg:sticky lg:top-6 lg:max-h-[calc(100dvh-10rem)] lg:overflow-y-auto"
+          className="grid grid-cols-[minmax(0,1fr)] overflow-hidden rounded-board border border-border bg-stage lg:sticky lg:top-6 lg:max-h-[calc(100dvh-10rem)] lg:overflow-y-auto"
         >
           <div className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-3">
             <h2
@@ -225,7 +258,7 @@ export function QuoteEdit() {
             >
               미리보기
             </h2>
-            <div className="ml-auto">
+            <div className="ml-auto min-w-0 max-w-full">
               <FileTabs
                 items={entries}
                 selectedNo={selected?.itemNo}
@@ -248,16 +281,17 @@ export function QuoteEdit() {
             />
           </div>
 
-          {/* 3D 뷰어 자리: 치형 담당 컴포넌트(S15P31D110-48 · 56)를 여기에 끼운다.
-              뷰어가 오기 전까지 휴대폰에서는 낮게 두어 AI 카드 · 조건이 첫 화면에 보이게 한다 */}
-          <div
-            data-slot="model-viewer"
-            className="grid min-h-36 place-items-center bg-canvas px-4 py-6 text-center sm:min-h-64 sm:py-10 md:min-h-80"
-          >
-            <p className="text-label text-muted-foreground">
-              3D 미리보기는 준비 중이에요
-            </p>
-          </div>
+          <FileModelViewer
+            file={selected?.file ?? null}
+            analysis={selected && analyses[selected.file.fileId]}
+            inaccessible={!!selected && inaccessible.has(selected.file.fileId)}
+            analysisUnavailable={
+              !!selected && unavailable.has(selected.file.fileId)
+            }
+            onRetryAnalysis={retryAnalyses}
+            enabled={sessionReady}
+            scopeKey={viewerScope}
+          />
 
           <Measurements
             analysis={selected && analyses[selected.file.fileId]}
