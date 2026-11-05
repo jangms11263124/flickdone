@@ -79,7 +79,7 @@ async function generateJob(customer?: OrderLogin) {
   return { owner, job: modelJobResponseSchema.parse(res.body) };
 }
 
-async function shapeEditJob() {
+async function shapeEditJob(unit: 'MM' | 'INCH' = 'MM') {
   const owner = await registerAndLogin(context);
   const id = randomUUID();
   await context.db.insert(s.uploadedFiles).values({
@@ -88,7 +88,7 @@ async function shapeEditJob() {
     ownerId: owner.user.id,
     kind: 'MODEL',
     format: 'STL',
-    unit: 'MM',
+    unit,
     status: 'UPLOADED',
     originalName: 'dragon.stl',
     uploadKey: `uploads/${id}`,
@@ -145,6 +145,13 @@ async function clearQueue() {
 }
 
 describe('자연어 3D GPU 워커 내부 API (e2e)', () => {
+  it.each(['MM', 'INCH'] as const)(
+    'claim이 원본 %s 단위를 보존한다',
+    async (unit) => {
+      await shapeEditJob(unit);
+      expect((await claim()).source).toEqual({ format: 'STL', unit });
+    },
+  );
   beforeAll(async () => {
     context = await createOrderAuthHarness((builder) =>
       builder.overrideProvider(ObjectStorage).useValue(storage),
@@ -309,7 +316,7 @@ describe('자연어 3D GPU 워커 내부 API (e2e)', () => {
     await clearQueue();
     const edit = await shapeEditJob();
     const second = await claim();
-    expect(second.source).toEqual({ format: 'STL' });
+    expect(second.source).toEqual({ format: 'STL', unit: 'MM' });
     const sourceUrls = await gpu(`${second.jobId}/transfer-urls`, {
       attemptId: second.attemptId,
     }).expect(200);
