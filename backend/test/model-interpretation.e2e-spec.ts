@@ -320,6 +320,22 @@ describe('3D 해석 API — 실제 인증·일회용 DB, Qwen만 대체', () => 
       .where(eq(s.aiCallLogs.kind, 'NL3D_INTERPRET'));
     expect(log?.error).toBe('MODEL_UNAVAILABLE');
   });
+  it('누적 호출 상한은 고객에게 기존 503, 내부 기록에는 상한 코드만 보관', async () => {
+    complete.mockRejectedValue(new Nl3dModelError('MODEL_CALL_LIMIT'));
+    const response = await send({
+      text: '용 만들어 줘',
+      sourceFileId: null,
+    }).expect(503);
+    expect(response.headers['retry-after']).toBe('5');
+    expect(errorOf(response.body).code).toBe('AI_UNAVAILABLE');
+    expect(JSON.stringify(response.body)).not.toContain('MODEL_CALL_LIMIT');
+    expect(complete).toHaveBeenCalledTimes(1);
+    const [log] = await context.db
+      .select()
+      .from(s.aiCallLogs)
+      .where(eq(s.aiCallLogs.kind, 'NL3D_INTERPRET'));
+    expect(log?.error).toBe('MODEL_CALL_LIMIT');
+  });
   it('시간당 30회 이후 429, 실패·거절도 요청 한도 사용', async () => {
     for (let i = 0; i < 30; i++)
       await send({ text: '피카츄 만들어 줘', sourceFileId: null }).expect(200);
