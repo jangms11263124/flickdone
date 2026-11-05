@@ -131,6 +131,12 @@
 - 선정: `nodemailer` 10.0.16 (MIT-0, 의존성 없음, 타입 포함). 정의서가 알림을 이메일로 정했고 발송처가 아직 정해지지 않아, 어느 메일 서버든 `SMTP_URL` 하나로 붙는 SMTP 방식을 쓴다. 서비스 SDK는 그 서비스에 묶인다
 - 로컬은 `axllent/mailpit` v1.31.4 컨테이너(MIT)가 SMTP로 받아 웹 화면(http://localhost:8025)에 보여 준다. 실제 주소로 나가지 않아 개발 중 초대 메일을 안전하게 확인할 수 있다
 
+## 견적서·주문서 PDF — pdfkit, 글꼴 나눔고딕 (2026-11-05, BE)
+
+- 후보: `pdfkit`, `pdfmake`(pdfkit 위의 선언형 표), `pdf-lib`, 브라우저 렌더링(Puppeteer)
+- 선정: `pdfkit` 0.20.2 (MIT, 의존성 fontkit·linebreak·fflate 등 모두 MIT) + `@types/pdfkit` 0.17.7. TTF를 넣고 쓴 글자만 담는다(서브셋). Puppeteer는 서버 이미지에 Chromium이 필요하고, `pdf-lib`은 줄바꿈·글자 폭 계산이 없다. 표는 쪽마다 제목 줄을 다시 그리려고 직접 그린다(`pdfkit` 표는 쪽이 넘어가도 제목 줄을 반복하지 않음)
+- 글꼴: 나눔고딕 Regular·Bold (SIL OFL 1.1, `backend/src/documents/assets/`, 라이선스 `OFL.txt` 함께). 서버 이미지(Debian slim)에 한글 글꼴이 없어 파일을 넣는다. 맑은 고딕은 Microsoft 글꼴이라 파일을 저장소·이미지에 넣어 배포할 수 없다(글꼴 안 사용권 문구). FE의 Pretendard는 화면용 `unicode-range` 조각이라 PDF 한 글꼴로 쓸 수 없다
+
 ## 파일 저장소 — AWS SDK v3 (2026-10-26, BE)
 
 - 후보: AWS SDK v3(`@aws-sdk/client-s3` + `@aws-sdk/s3-request-presigner`), `minio` npm 패키지

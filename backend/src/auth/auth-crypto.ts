@@ -96,6 +96,7 @@ export class AuthKeys {
   readonly jwt: string;
   private readonly subject: Buffer;
   private readonly device: Buffer;
+  private readonly interpretation: Buffer;
 
   constructor(secret: string) {
     const derive = (label: string) =>
@@ -103,6 +104,14 @@ export class AuthKeys {
     this.jwt = derive('jwt').toString('hex');
     this.subject = derive('subject');
     this.device = derive('device');
+    this.interpretation = derive('nl3d-interpretation');
+  }
+
+  /** 자연어 3D 해석 ID 서명 (model-jobs/interpretation-id.ts) */
+  interpretationSignature(value: string): string {
+    return createHmac('sha256', this.interpretation)
+      .update(value)
+      .digest('base64url');
   }
 
   /** IP·이메일 같은 식별자를 원문 없이 키로 쓸 때 (ERD 1장: 서버 비밀 키 HMAC) */

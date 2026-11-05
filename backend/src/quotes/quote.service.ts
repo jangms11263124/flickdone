@@ -11,6 +11,13 @@ import { parseBody } from '../common/validation';
 import { DRIZZLE, type Db } from '../db/drizzle.module';
 import { PgListener } from '../db/pg-listener';
 import * as s from '../db/schema';
+import {
+  issuedQuote,
+  loadMasterNames,
+  quoteCodes,
+  quoteDocument,
+} from '../documents/business-documents';
+import { renderPdf } from '../documents/pdf-renderer';
 import type { PolicySnapshot } from '../policy/policy.schema';
 import { QuoteAccess, type QuoteActor } from './quote-access';
 import { quoteEventStream } from './quote-events';
@@ -89,17 +96,17 @@ export class QuoteService {
     return this.db.transaction(async (tx) => {
       const context = await this.context(tx, actor, quoteNo, input, false);
       const { calculation } = context;
+      const notice =
+        PREVIEW_REVIEW_NOTICE[
+          context.quote.status === 'QUOTED' ? 'QUOTED' : 'DRAFT'
+        ];
       return {
         currency: 'KRW' as const,
         items: calculation.items.map((i) => i.response),
         summary: calculation.summary,
         reviewRequired: calculation.reasons.length > 0,
         reviewItemNos: this.reviewItems(calculation.reasons),
-        reviewNotice: calculation.reasons.length
-          ? PREVIEW_REVIEW_NOTICE[
-              context.quote.status === 'QUOTED' ? 'QUOTED' : 'DRAFT'
-            ]
-          : null,
+        reviewNotice: calculation.reasons.length ? notice : null,
       };
     });
   }
@@ -267,6 +274,21 @@ export class QuoteService {
     return result ?? this.intake.get(request, quoteNo);
   }
 
+  /** 견적서 PDF (P1). 권한은 상세 조회와 같고, 직원이 받아도 고객용 값만 그린다 */
+  async pdf(request: Request, quoteNo: string) {
+    const quote = issuedQuote(await this.get(request, quoteNo));
+    const codes = quoteCodes(quote);
+    const names = await loadMasterNames(
+      this.db,
+      codes.materials,
+      codes.finishes,
+    );
+    return {
+      fileName: `quote-${quote.quoteNo}-r${quote.revisionNo}.pdf`,
+      body: await renderPdf(quoteDocument(quote, names, new Date())),
+    };
+  }
+
   private async context(
     tx: Tx,
     actor: QuoteActor,
@@ -366,69 +388,91 @@ export class QuoteService {
           .from(s.analysisJobs)
           .where(inArray(s.analysisJobs.id, currentIds))
       : [];
-    const entries: CalculationItem[] = [];
-    const pending: number[] = [];
-    for (const item of items) {
-      const file = files.find((f) => f.id === item.fileId)!;
-      this.validateFile(file, quote, item.itemNo);
-      const material = policy.materials.find(
-        (m) => m.active && m.code === item.materialCode,
-      );
-      // 재질 미확정이면 완료 여부만 검사하고 임의 재질의 DFM 결과는 공개·저장하지 않는다.
-      const supported =
-        material?.code ?? policy.materials.find((m) => m.active)?.code;
-      if (!supported)
-        throw new ApiError(503, 'POLICY_UNAVAILABLE', '활성 재질이 없습니다');
-      const selected = selectQuoteAnalysis(
-        policy,
-        { ...item, materialCode: supported },
-        file,
-        candidates,
-      );
-      const job =
-        jobs.find((j) => j.id === file.currentAnalysisJobId) ??
-        candidates.find((c) => c.job.fileId === file.id)?.job;
-      const analysisPending =
-        !selected.complete &&
-        (!job || job.status === 'QUEUED' || job.status === 'RUNNING');
-      if (analysisPending) pending.push(item.itemNo);
-      entries.push({
-        item,
-        file,
-        analysis: selected.analysis,
-        analysisComplete: selected.complete,
-        // 분석 중이면 이전 시도의 DFM 판정을 보여 주지 않는다.
-        dfm: material && !analysisPending ? selected.dfm : null,
-        analysisStatus: job?.status ?? (analysisPending ? 'QUEUED' : null),
-        analysisPending,
-        rag: { available: false, embeddingVersion: null, matches: [] },
-      });
-    }
+    const entries = items.map((item) =>
+      this.measurement(quote, policy, item, files, jobs, candidates),
+    );
+    const pending = entries
+      .filter((entry) => entry.analysisPending)
+      .map((entry) => entry.item.itemNo);
     if (pending.length && !preview)
       throw new ApiError(409, 'QUOTE_NOT_READY', '파일을 분석하고 있습니다', {
         itemNos: pending,
       });
-    for (const entry of entries) {
-      const options = validateQuoteOptions(
-        policy,
-        entry.item,
-        (quote.status === 'DRAFT' && quote.needsReview) || preview,
-      );
-      if (
-        entry.dfm?.canCalculate &&
-        entry.analysis &&
-        options &&
-        !options.unknown &&
-        entry.item.quantity !== null
-      )
-        entry.rag = await this.rag.search(
-          tx,
-          entry.analysis,
-          options.material.code,
-          policy.settings.RAG.top_k,
-        );
-    }
+    for (const entry of entries)
+      await this.searchRag(tx, quote, policy, entry, preview);
     return entries;
+  }
+
+  /** 품목 하나: 파일 확인 → 계산에 쓸 분석 선택 (measurements) */
+  private measurement(
+    quote: QuoteRow,
+    policy: PolicySnapshot,
+    item: QuoteItem,
+    files: ModelFile[],
+    jobs: (typeof s.analysisJobs.$inferSelect)[],
+    candidates: Awaited<ReturnType<typeof analysisCandidates>>,
+  ): CalculationItem {
+    const file = files.find((f) => f.id === item.fileId)!;
+    this.validateFile(file, quote, item.itemNo);
+    const material = policy.materials.find(
+      (m) => m.active && m.code === item.materialCode,
+    );
+    // 재질 미확정이면 완료 여부만 검사하고 임의 재질의 DFM 결과는 공개·저장하지 않는다.
+    const supported =
+      material?.code ?? policy.materials.find((m) => m.active)?.code;
+    if (!supported)
+      throw new ApiError(503, 'POLICY_UNAVAILABLE', '활성 재질이 없습니다');
+    const selected = selectQuoteAnalysis(
+      policy,
+      { ...item, materialCode: supported },
+      file,
+      candidates,
+    );
+    const job =
+      jobs.find((j) => j.id === file.currentAnalysisJobId) ??
+      candidates.find((c) => c.job.fileId === file.id)?.job;
+    const analysisPending =
+      !selected.complete &&
+      (!job || job.status === 'QUEUED' || job.status === 'RUNNING');
+    return {
+      item,
+      file,
+      analysis: selected.analysis,
+      analysisComplete: selected.complete,
+      // 분석 중이면 이전 시도의 DFM 판정을 보여 주지 않는다.
+      dfm: material && !analysisPending ? selected.dfm : null,
+      analysisStatus: job?.status ?? (analysisPending ? 'QUEUED' : null),
+      analysisPending,
+      rag: { available: false, embeddingVersion: null, matches: [] },
+    };
+  }
+
+  /** 가격을 계산할 수 있는 품목만 같은 재질 출력 이력을 찾는다 (measurements) */
+  private async searchRag(
+    tx: Tx,
+    quote: QuoteRow,
+    policy: PolicySnapshot,
+    entry: CalculationItem,
+    preview: boolean,
+  ) {
+    const options = validateQuoteOptions(
+      policy,
+      entry.item,
+      (quote.status === 'DRAFT' && quote.needsReview) || preview,
+    );
+    if (
+      entry.dfm?.canCalculate &&
+      entry.analysis &&
+      options &&
+      !options.unknown &&
+      entry.item.quantity !== null
+    )
+      entry.rag = await this.rag.search(
+        tx,
+        entry.analysis,
+        options.material.code,
+        policy.settings.RAG.top_k,
+      );
   }
 
   private previewOptions(items: QuoteItem[], input: EstimateCommand) {

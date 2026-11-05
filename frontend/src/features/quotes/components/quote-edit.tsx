@@ -46,6 +46,7 @@ import { FinalizeConfirm } from './finalize-confirm';
 import { FinalizeStatus, finalizeStatusKind } from './finalize-status';
 import { ItemConditions } from './item-conditions';
 import { EstimateTotal, ItemEstimate } from './live-estimate';
+import { RetryAlert } from './retry-alert';
 
 const UNITS: { value: LengthUnit; label: string }[] = [
   { value: 'MM', label: 'mm' },
@@ -290,23 +291,11 @@ export function QuoteEdit() {
                 </label>
               ))}
             </fieldset>
-            {/* 사양서 첨부는 PATCH /quotes/{quoteNo}의 specFileId가 붙으면 연다 (P1, 준비 중) */}
-            <span className="flex items-center gap-2 sm:ml-auto">
-              <Button
-                variant="quiet"
-                disabled
-                aria-describedby="spec-pending"
-                className="min-h-11"
-              >
-                도면 · 사양서 첨부
-              </Button>
-              <span
-                id="spec-pending"
-                className="text-caption text-muted-foreground"
-              >
-                준비 중
-              </span>
-            </span>
+            {/* 사양서 첨부는 PATCH /quotes/{quoteNo}의 specFileId가 붙으면 연다 (P1).
+                '준비 중'은 꺼진 버튼 글자 안에 붙인다 (docs/ui-rules.md 2.8) */}
+            <Button variant="quiet" disabled className="min-h-11 sm:ml-auto">
+              도면 · 사양서 첨부 · 준비 중
+            </Button>
           </div>
 
           {uploads.items.length > 0 && (
@@ -334,22 +323,14 @@ export function QuoteEdit() {
             </p>
           )}
           {catalogError && (
-            <div
-              role="alert"
-              className="flex flex-wrap items-center justify-between gap-3 rounded-card bg-danger-bg p-3"
-            >
-              <p className="text-label text-danger">
-                재질 · 후처리 목록을 불러오지 못했어요.
-              </p>
-              <Button
-                onClick={() => {
-                  setCatalogError(false);
-                  setCatalogAttempt((attempt) => attempt + 1);
-                }}
-              >
-                다시 불러오기
-              </Button>
-            </div>
+            <RetryAlert
+              message="재질 · 후처리 목록을 불러오지 못했어요."
+              actionLabel="다시 불러오기"
+              onRetry={() => {
+                setCatalogError(false);
+                setCatalogAttempt((attempt) => attempt + 1);
+              }}
+            />
           )}
           {items.length > 0 && (
             <AiRequest

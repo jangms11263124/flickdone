@@ -2,7 +2,12 @@
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setAccessToken } from '@/lib/api';
-import { countCalls, fakeBackend, json } from '@/lib/api/test-backend';
+import {
+  apiError,
+  countCalls,
+  fakeBackend,
+  json,
+} from '@/lib/api/test-backend';
 import type { FileAnalysis } from '@/features/files/api/files-api';
 import type { DraftQuote } from '../api/quotes-api';
 import {
@@ -115,5 +120,37 @@ describe('QuoteEdit 새로고침 뒤 AI 해석', () => {
       screen.queryByText('AI가 요청 글을 읽고 있어요.', { exact: false }),
     ).toBeNull();
     expect(countCalls(calls, INTERPRET)).toBe(0);
+  });
+});
+
+describe('QuoteEdit 재질 · 후처리 목록 실패', () => {
+  it('빨간 상자 없이 문구 옆에 옅은 파랑 다시 불러오기를 둔다', async () => {
+    fakeBackend({
+      'GET /api/v1/quotes/Q-1': () => json(200, readyQuote(null)),
+      'GET /api/v1/materials': () => apiError(503, 'SERVICE_UNAVAILABLE'),
+      'GET /api/v1/finishes': () => json(200, { items: finishes }),
+      'GET /api/v1/files/fil_1/analysis': () => json(200, ANALYSIS),
+      'GET /api/v1/files/fil_2/analysis': () => json(200, ANALYSIS),
+    });
+    render(<QuoteEdit />);
+
+    const retry = await screen.findByRole('button', { name: '다시 불러오기' });
+    // 다시 할 수 있는 오류는 빨간 상자 안에 버튼을 두지 않는다 (docs/ui-rules.md 2.3)
+    expect(retry.dataset.variant).toBe('soft');
+    expect(retry.closest('[role="alert"]')?.className).not.toContain(
+      'bg-danger-bg',
+    );
+  });
+});
+
+describe('QuoteEdit 준비 중 기능', () => {
+  it("도면 · 사양서 첨부는 꺼진 버튼 글자 안에 '준비 중'을 붙인다", async () => {
+    renderScreen(readyQuote(null));
+
+    // 옆에 따로 적지 않고 버튼 이름에 함께 읽힌다 (docs/ui-rules.md 2.8)
+    const spec = await screen.findByRole('button', {
+      name: '도면 · 사양서 첨부 · 준비 중',
+    });
+    expect(isDisabled(spec)).toBe(true);
   });
 });
