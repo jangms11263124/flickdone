@@ -4,11 +4,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { isApiError } from '@/lib/api';
 import {
+  fetchQuote,
   interpretQuote,
+  isDraftQuote,
   type DraftQuote,
   type InterpretResult,
 } from '../api/quotes-api';
 import { interpretErrorMessage, type AppliedChange } from '../utils/interpret';
+import { readFilledVersion } from '../utils/filled-version';
 import { interpretState } from '../utils/restore-interpretation';
 
 /** 새로고침 전에 보낸 해석이 끝나기를 기다릴 때 견적을 다시 읽는 간격 */
@@ -50,6 +53,8 @@ type Options = {
  * - 해석하는 동안 화면은 조건 · 파일을 잠근다. 그사이 견적이 바뀌면 서버가 결과를 버리고(stale) 회차만 쓴다
  * - edited: 지금 보이는 결과를 받은 뒤 고객이 고친 칸. 이 칸의 제안은 보여 주지 않는다.
  *   새 결과를 받으면 비우고, 요청이 실패하면 보이던 결과의 기록을 그대로 둔다
+ * - roundsLeft: 더 보낼 수 있는 회차. 한도(maxRounds)는 조회 응답의 interpretation에만 있어, 해석 기록 없이 연 화면은
+ *   이 화면에서 처음 해석한 뒤 견적을 한 번 읽어 알아 둔다. 모르면 null (docs/screens.md 5장 49번)
  */
 export function useQuoteInterpret(
   quoteNo: string,
@@ -72,6 +77,11 @@ export function useQuoteInterpret(
   // 지금 기다리기를 시작할 때의 다시 읽은 횟수
   const waitStart = useRef<number | null>(null);
   const inFlight = useRef(false);
+  // 해석한 뒤 따로 읽어 온 회차 한도. 한 화면에서 한 번만 읽는다 (서버 설정이라 자주 바뀌지 않는다)
+  const [loadedMaxRounds, setLoadedMaxRounds] = useState<number | null>(null);
+  const maxRoundsAsked = useRef(false);
+  const maxRounds = quote?.interpretation?.maxRounds ?? loadedMaxRounds;
+  const needMaxRounds = quote !== null && maxRounds === null;
   // 화면이 그릴 때마다 새 reload를 넘겨도 기다리는 간격이 처음부터 다시 시작되지 않게 마지막 것을 쓴다
   const reloadRef = useRef(reload);
   useEffect(() => {
@@ -79,9 +89,15 @@ export function useQuoteInterpret(
   }, [reload]);
   const canReload = reload !== undefined;
 
-  // 견적이 그대로면 같은 결과를 준다 (결과로 effect를 거는 화면이 그릴 때마다 다시 돌지 않게)
+  // 견적이 그대로면 같은 결과를 준다 (결과로 effect를 거는 화면이 그릴 때마다 다시 돌지 않게).
+  // 화면이 해석 결과를 채워 바뀐 판은 이 탭에 적어 두어, 되살릴 때 '해석 뒤 견적이 바뀜'으로 치지 않는다
   const state = useMemo(
-    () => interpretState(quote, received),
+    () =>
+      interpretState(
+        quote,
+        received,
+        quote ? readFilledVersion(quote.quoteNo) : null,
+      ),
     [quote, received],
   );
   // 내가 보낸 해석을 기다리는 중이면 그 응답을 기다린다 (그사이 읽은 조회 응답은 진행 중으로 보인다)
@@ -125,6 +141,18 @@ export function useQuoteInterpret(
         setApplied(null);
         setChosen(new Map());
         onResult?.(next);
+        if (needMaxRounds && !maxRoundsAsked.current) {
+          maxRoundsAsked.current = true;
+          // 못 읽으면 회차 안내 없이 두고, 한도에 닿으면 서버 응답(roundLimitReached)으로 막는다
+          fetchQuote(quoteNo).then(
+            (loaded) => {
+              // 견적을 이미 받았으면 화면이 견적서로 옮기므로 한도는 쓰지 않는다
+              if (isDraftQuote(loaded))
+                setLoadedMaxRounds(loaded.interpretation?.maxRounds ?? null);
+            },
+            () => undefined,
+          );
+        }
         return next;
       } catch (err) {
         if (isApiError(err, 'QUOTE_NOT_EDITABLE')) {
@@ -143,7 +171,7 @@ export function useQuoteInterpret(
         setSending(false);
       }
     },
-    [onResult, quoteNo, reload, router, waiting],
+    [needMaxRounds, onResult, quoteNo, reload, router, waiting],
   );
 
   /** 고객이 칸을 고쳤다 (제안대로 바꾸기 · 되돌리기는 고친 칸이 아니다) */
@@ -162,9 +190,17 @@ export function useQuoteInterpret(
     setChosen((prev) => new Map(prev).set(askKey, label));
   }, []);
 
+  // 마지막 회차는 보이는 결과의 회차 (실패 · 포기한 회차도 센다). 해석 전이면 0회차
+  const lastRound = state.result?.round ?? quote?.interpretation?.round ?? 0;
+  const roundsLeft =
+    maxRounds === null ? null : Math.max(0, maxRounds - lastRound);
+
   return {
     result: state.result,
     restored: state.restored,
+    roundsLeft,
+    /** 회차 한도에 닿아 더 보내도 서버가 AI를 부르지 않는다 */
+    limitReached: state.result?.roundLimitReached === true || roundsLeft === 0,
     /** 해석을 보내 응답을 기다리거나, 다른 곳에서 보낸 해석이 끝나기를 기다리는 중 */
     interpreting: sending || waiting,
     error,
