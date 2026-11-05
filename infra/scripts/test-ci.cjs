@@ -36,6 +36,7 @@ for (const [file, expected] of [
   ['frontend/public/icons/google.svg', ['frontend-build']],
   ['backend/src/main.ts', ['backend-build', 'backend-migration-build']],
   ['backend/drizzle/0013_example.sql', ['backend-migration-build']],
+  ['backend/tools/migration-plan.cjs', ['backend-migration-build']],
   ['pnpm-lock.yaml', jobs],
   ['docs/example.md', []],
 ]) {

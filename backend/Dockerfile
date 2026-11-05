@@ -29,6 +29,7 @@ WORKDIR /app/backend
 
 COPY backend/drizzle.config.ts ./
 COPY backend/drizzle/ ./drizzle/
+COPY backend/tools/migration-plan.cjs ./tools/migration-plan.cjs
 
 USER node
 CMD ["pnpm", "--filter", "backend", "db:migrate"]
