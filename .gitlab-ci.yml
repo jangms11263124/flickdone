@@ -4,11 +4,48 @@ stages:
   - frontend
   - migration
 
+.deploy-ssh-check:
+  stage: check
+  tags:
+    - d110
+  needs: []
+  rules:
+    - if: '$CI_COMMIT_REF_PROTECTED == "true"'
+      when: manual
+      allow_failure: true
+  script:
+    - test -n "$DEPLOY_HOST"
+    - test -f "$DEPLOY_SSH_KEY"
+    - test -f "$SSH_KNOWN_HOSTS"
+    - chmod 600 "$DEPLOY_SSH_KEY"
+    - >-
+      ssh -F /dev/null
+      -i "$DEPLOY_SSH_KEY"
+      -o BatchMode=yes
+      -o IdentitiesOnly=yes
+      -o ConnectTimeout=10
+      -o StrictHostKeyChecking=yes
+      -o "UserKnownHostsFile=$SSH_KNOWN_HOSTS"
+      "deploy@$DEPLOY_HOST"
+      'docker info --format "{{.ServerVersion}}" && docker ps --format "table {{.Names}}\t{{.Status}}"'
+
+dev-ssh-check:
+  extends: .deploy-ssh-check
+  variables:
+    DEPLOY_HOST: $DEV_DEPLOY_HOST
+    DEPLOY_SSH_KEY: $DEV_DEPLOY_SSH_KEY
+
+qa-ssh-check:
+  extends: .deploy-ssh-check
+  variables:
+    DEPLOY_HOST: $QA_DEPLOY_HOST
+    DEPLOY_SSH_KEY: $QA_DEPLOY_SSH_KEY
+
 # shortcut: 한 Runner의 디스크에 수동 보관하며, Runner를 늘리면 공용 저장소로 전환한다
 runner-check:
   stage: check
   tags:
-    - d110-temp
+    - d110
   script:
     - echo "Runner connection OK"
     - docker --version
@@ -21,7 +58,7 @@ runner-check:
 backend-build:
   stage: backend
   tags:
-    - d110-temp
+    - d110
   rules:
     - if: '$CI_COMMIT_TAG'
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH'
@@ -56,7 +93,7 @@ backend-build:
 backend-migration-build:
   stage: migration
   tags:
-    - d110-temp
+    - d110
   rules:
     - if: '$CI_COMMIT_TAG'
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH'
@@ -94,7 +131,7 @@ backend-migration-build:
 frontend-build:
   stage: frontend
   tags:
-    - d110-temp
+    - d110
   rules:
     - if: '$CI_COMMIT_TAG'
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH'
