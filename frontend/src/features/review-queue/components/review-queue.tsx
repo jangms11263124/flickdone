@@ -197,6 +197,8 @@ export function ReviewQueue({
               retry={detail.reload}
               refresh={detail.refresh}
               clearHref={listKey}
+              source={source}
+              onResolved={refreshAll}
             />
           </section>
         </div>

@@ -1,5 +1,19 @@
-import { Controller, Get, Param, Query, Req } from '@nestjs/common';
-import { ApiBearerAuth, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
+import {
+  Controller,
+  Get,
+  Header,
+  Param,
+  Query,
+  Req,
+  StreamableFile,
+} from '@nestjs/common';
+import {
+  ApiBearerAuth,
+  ApiOperation,
+  ApiQuery,
+  ApiResponse,
+  ApiTags,
+} from '@nestjs/swagger';
 import type { Request } from 'express';
 import { ApiErrors, openApiSchema } from '../common/openapi';
 import { orderStatus, paymentStatus } from '../db/schema';
@@ -103,6 +117,32 @@ export class OrderQueriesController {
   })
   detail(@Req() request: Request, @Param('orderNo') orderNo: string) {
     return this.queries.detail(request, orderNo);
+  }
+
+  @Get(':orderNo/pdf')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({
+    summary: '주문서 PDF (P1). 고객 본인·운영자·관리자, 모든 상태',
+    description:
+      '품목별 단가·수량 할인·후공정비·품목 합계와 공급가·부가세·합계(청구 금액). 고객정보·원가·마진은 넣지 않는다',
+  })
+  @ApiResponse({
+    status: 200,
+    content: {
+      'application/pdf': { schema: { type: 'string', format: 'binary' } },
+    },
+  })
+  @ApiErrors({
+    401: 'LOGIN_REQUIRED · UNAUTHORIZED (외부 시스템 토큰 포함)',
+    403: 'FORBIDDEN',
+    404: 'NOT_FOUND',
+  })
+  async pdf(@Req() request: Request, @Param('orderNo') orderNo: string) {
+    const { fileName, body } = await this.queries.pdf(request, orderNo);
+    return new StreamableFile(body, {
+      type: 'application/pdf',
+      disposition: `attachment; filename="${fileName}"`,
+    });
   }
 
   @Get(':orderNo/status-events')

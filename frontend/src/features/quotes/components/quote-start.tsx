@@ -8,7 +8,7 @@ import {
   useTransition,
 } from 'react';
 import { useRouter } from 'next/navigation';
-import { LoaderCircle, TriangleAlert } from 'lucide-react';
+import { LoaderCircle } from 'lucide-react';
 import { ChatComposer } from '@/components/chat/chat-composer';
 import { ChatLog } from '@/components/chat/chat-log';
 import { ChatBubble, ChatCard, ChatNote } from '@/components/chat/chat-message';
@@ -34,6 +34,7 @@ import {
 } from './assistant-panel';
 import { QuoteSteps } from './quote-steps';
 import { RecentQuotes } from './recent-quotes';
+import { RetryAlert } from './retry-alert';
 
 /**
  * 눌러서 입력창을 채우는 예시. 다시 온 고객에게는 앞의 둘만.
@@ -362,7 +363,8 @@ function ConditionsPreview() {
           </li>
         ))}
       </ul>
-      <ChatNote>조건을 미리 적어두셔도 돼요.</ChatNote>
+      {/* 대화 카드 밖(카드 바탕 위)이라 옅은 바탕으로 묶는다. 대화 카드 안에서는 기본 바탕 (docs/ui-rules.md 3.2) */}
+      <ChatNote className="bg-secondary">조건을 미리 적어두셔도 돼요.</ChatNote>
     </div>
   );
 }
@@ -399,19 +401,11 @@ function NextStep({
   }
   if (createError) {
     return (
-      <div
-        role="alert"
-        className="flex flex-wrap items-center justify-between gap-3 rounded-card bg-danger-bg p-4"
-      >
-        <p className="flex items-start gap-1.5 text-label text-danger">
-          <TriangleAlert
-            className="mt-0.5 size-4 shrink-0"
-            aria-hidden="true"
-          />
-          <Sentences text={createError} />
-        </p>
-        <Button onClick={onRetryCreate}>다시 시도</Button>
-      </div>
+      <RetryAlert
+        message={createError}
+        actionLabel="다시 시도"
+        onRetry={onRetryCreate}
+      />
     );
   }
   if (canSkipProblems) {

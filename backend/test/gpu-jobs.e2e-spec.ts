@@ -25,6 +25,7 @@ import {
 } from '../src/model-jobs/model-jobs.service';
 import { ObjectStorage } from '../src/storage/object-storage';
 import { FakeObjectStorage } from './support/fake-object-storage';
+import { interpreted } from './support/nl3d.fixture';
 import {
   createOrderAuthHarness,
   createServiceClient,
@@ -74,7 +75,12 @@ async function generateJob(customer?: OrderLogin) {
   const res = await api()
     .post('/api/v1/model-jobs')
     .set('Authorization', owner.authorization)
-    .send({ plan: DRAGON, output: { maxDimensionMm: 40 } })
+    .send(
+      interpreted(context.app, owner.user.id, {
+        plan: DRAGON,
+        output: { maxDimensionMm: 40 },
+      }),
+    )
     .expect(202);
   return { owner, job: modelJobResponseSchema.parse(res.body) };
 }
@@ -97,7 +103,12 @@ async function shapeEditJob(unit: 'MM' | 'INCH' = 'MM') {
   const res = await api()
     .post('/api/v1/model-jobs')
     .set('Authorization', owner.authorization)
-    .send({ plan: WINGS, sourceFileId: `fil_${id.slice(0, 18)}` })
+    .send(
+      interpreted(context.app, owner.user.id, {
+        plan: WINGS,
+        sourceFileId: `fil_${id.slice(0, 18)}`,
+      }),
+    )
     .expect(202);
   return {
     owner,
@@ -600,7 +611,12 @@ describe('자연어 3D GPU 워커 내부 API (e2e)', () => {
     const full = await api()
       .post('/api/v1/model-jobs')
       .set('Authorization', customer.authorization)
-      .send({ plan: DRAGON, output: { maxDimensionMm: 40 } })
+      .send(
+        interpreted(context.app, customer.user.id, {
+          plan: DRAGON,
+          output: { maxDimensionMm: 40 },
+        }),
+      )
       .expect(429);
     expect(full.body).toMatchObject({
       error: { code: 'RATE_LIMITED', details: { reason: 'QUEUE_FULL' } },
@@ -642,14 +658,24 @@ describe('자연어 3D GPU 워커 내부 API (e2e)', () => {
       .post('/api/v1/model-jobs')
       .set('Authorization', owner.authorization)
       .set('Idempotency-Key', 'mjb-retry-1')
-      .send({ plan: DRAGON, output: { maxDimensionMm: 40 } })
+      .send(
+        interpreted(context.app, owner.user.id, {
+          plan: DRAGON,
+          output: { maxDimensionMm: 40 },
+        }),
+      )
       .expect(202);
     for (let i = 0; i < 10; i++) {
       const again = await api()
         .post('/api/v1/model-jobs')
         .set('Authorization', owner.authorization)
         .set('Idempotency-Key', 'mjb-retry-1')
-        .send({ plan: DRAGON, output: { maxDimensionMm: 40 } })
+        .send(
+          interpreted(context.app, owner.user.id, {
+            plan: DRAGON,
+            output: { maxDimensionMm: 40 },
+          }),
+        )
         .expect(202);
       expect(again.headers['idempotent-replayed']).toBe('true');
       expect(modelJobResponseSchema.parse(again.body).jobId).toBe(

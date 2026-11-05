@@ -129,8 +129,8 @@ MR !97 P1 보완의 현재 AI 내부 분석기는 `wall-0.4.4`이다(판정용 �
 
 ## 110 미세 피처 관측 추가
 
-`python -m mesh_measurement.feature_cli --file <경로> --unit MM`으로 원형 핀·볼록 다각형 단면의 사각 돌기·리브를 관측하고, 몸체 연결 근거를 확인할 수 있다. 현재 `feature-0.2.3`이며 모든 볼록 단면을 최소 평행 폭으로 관측한다. 0.2.3은 판정은 그대로 두고 처리 속도만 바꿨다(2만 면 약 19초 → 0.3초, [240](../../docs/ai/240-feature-limits.md)). 외접 지름은 진단값이다. [MR !121 리뷰 반영](../../docs/ai/110-review-followup-20261102.md)을 먼저 확인한다. 최신 [추가 반례 검증·진단 미완료 수정](../../docs/ai/110-additional-verification.md), [110 v2 구현·시험](../../docs/ai/110-feature-profiles-v2.md)과 [BE 지원 범위 협의안](../../docs/ai/110-BE-feature-scope-proposal.md)을 참고한다.
+`python -m mesh_measurement.feature_cli --file <경로> --unit MM`으로 원형 핀·볼록 다각형 단면의 사각 돌기·리브를 관측하고, 몸체 연결 근거를 확인할 수 있다. 현재 `feature-0.2.4`이며 모든 볼록 단면을 최소 평행 폭으로 관측한다. 0.2.3은 판정은 그대로 두고 처리 속도만 바꿨다(2만 면 약 19초 → 0.3초). 0.2.4는 미세 피처 전용 2만 면 상한을 없애고 공통 상한(100MiB 바이너리 STL, 2,097,150면)과 30초 보호 기한을 쓴다([240](../../docs/ai/240-feature-limits.md)). 외접 지름은 진단값이다. [MR !121 리뷰 반영](../../docs/ai/110-review-followup-20261102.md)을 먼저 확인한다. 최신 [추가 반례 검증·진단 미완료 수정](../../docs/ai/110-additional-verification.md), [110 v2 구현·시험](../../docs/ai/110-feature-profiles-v2.md)과 [BE 지원 범위 협의안](../../docs/ai/110-BE-feature-scope-proposal.md)을 참고한다.
 
 `minimumAttachedFeatureMm`는 연결을 확인한 돌출부의 관측 최소값이다. 전체 검사 완료가 아니므로 `minFeatureMm=null`·상태 `NOT_RUN/FAILED`·`quoteReady=false`를 유지한다. 직육면체의 부재 프로파일도 미승인 검토 후보이며 자동 PASS로 사용하지 않는다. 108 구현이나 BE·DB·운영 워커 연결을 포함하지 않는다.
 
-110의 Python 진입점은 `measured_target="REPAIRED"`를 명시해 112가 선택한 수리본도 받을 수 있다. 기본은 ORIGINAL이며 자동 수리·대체는 하지 않는다. `measurementStatus.minFeatureMm`만 통합 v2로 옮기고, BE 미측정 저장 예외를 먼저 배포해야 한다. 현재 20,000면 상한·전체 최소 미확정·부재 미승인 제한은 유지한다.
+110의 Python 진입점은 `measured_target="REPAIRED"`를 명시해 112가 선택한 수리본도 받을 수 있다. 기본은 ORIGINAL이며 자동 수리·대체는 하지 않는다. `measurementStatus.minFeatureMm`만 통합 v2로 옮기고, BE 미측정 저장 예외를 먼저 배포해야 한다. 전체 최소 미확정·부재 미승인 제한은 유지한다. 미세 피처 전용 2만 면 상한은 240에서 공통 상한으로 바꿨다.

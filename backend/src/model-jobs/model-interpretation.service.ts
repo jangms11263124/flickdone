@@ -2,7 +2,7 @@ import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { and, desc, eq } from 'drizzle-orm';
 import type { Request } from 'express';
 import { AccessTokenAuthenticator, type AuthUser } from '../auth/auth.guard';
-import { publicId } from '../auth/auth-crypto';
+import { AuthKeys, publicId } from '../auth/auth-crypto';
 import { RateLimitService } from '../auth/rate-limit.service';
 import { ApiError } from '../common/api-error';
 import { parseBody } from '../common/validation';
@@ -27,6 +27,7 @@ import {
   interpretationRequestSchema,
   type InterpretationInput,
 } from '../ai/nl3d-interpretation.types';
+import { signInterpretationId } from './interpretation-id';
 
 export const MODEL_INTERPRET_HOURLY_LIMIT = 30;
 function unavailable() {
@@ -47,6 +48,7 @@ export class ModelInterpretationService {
     private readonly access: AccessTokenAuthenticator,
     private readonly rateLimit: RateLimitService,
     private readonly provider: Nl3dInterpretationProvider,
+    private readonly keys: AuthKeys,
   ) {}
 
   async interpret(request: Request, body: unknown) {
@@ -88,15 +90,22 @@ export class ModelInterpretationService {
       3600,
     );
     if (signal.aborted) throw unavailable();
-    const interpretationId = publicId('int');
+    const traceId = publicId('int');
     let result: Awaited<ReturnType<typeof interpretNl3d>>;
     try {
       result = await interpretNl3d(this.provider, input, signal);
     } catch (error) {
       if (!(error instanceof InterpretationFailure)) throw error;
-      await this.record(input, interpretationId, error.attempts);
+      await this.record(input, traceId, error.attempts);
       throw unavailable();
     }
+    // 접수 때 이 해석이 낸 생성형 단계 그대로인지 확인하는 서명을 붙인다
+    const interpretationId = signInterpretationId(
+      this.keys,
+      traceId,
+      actor.id,
+      result.answer.plan?.generative ?? null,
+    );
     await this.record(input, interpretationId, result.attempts);
     return { interpretationId, ...result.answer };
   }
