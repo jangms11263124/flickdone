@@ -10,6 +10,35 @@ export type UploadUrlRequest = ApiRequestBody<'/files/upload-url', 'post'>;
 export type UploadUrl = ApiResponse<'/files/upload-url', 'post'>;
 export type UploadedFile = ApiResponse<'/files/{fileId}/complete', 'post'>;
 export type FileAnalysis = ApiResponse<'/files/{fileId}/analysis', 'get'>;
+export type FileDetails = ApiResponse<'/files/{fileId}', 'get'>;
+export type FileDownloadUrl = ApiResponse<
+  '/files/{fileId}/download-url',
+  'get'
+>;
+
+/** 원본 형식·단위·삭제 상태. 파일 이름이나 서명 URL에서 형식을 추측하지 않습니다. */
+export function fetchFile(
+  fileId: string,
+  signal?: AbortSignal,
+): Promise<FileDetails> {
+  return apiRequest<FileDetails>(`/files/${encodeURIComponent(fileId)}`, {
+    signal,
+  });
+}
+
+/** 회원 토큰 또는 기존 비회원 쿠키로 조회합니다. PREVIEW의 실제 형식은 항상 STL입니다. */
+export function fetchFilePreviewUrl(
+  fileId: string,
+  signal?: AbortSignal,
+): Promise<FileDownloadUrl> {
+  return apiRequest<FileDownloadUrl>(
+    `/files/${encodeURIComponent(fileId)}/download-url`,
+    {
+      query: { purpose: 'PREVIEW' },
+      signal,
+    },
+  );
+}
 
 /** 분석 상태 · 측정값 (GET /files/{fileId}/analysis). 측정값은 mm, 아직 없으면 null */
 export function fetchFileAnalysis(
