@@ -54,7 +54,8 @@ describe('상태 이벤트 표시', () => {
   it('처리 주체: 운영자 화면은 요청 경로를 함께, 모르는 값은 코드 그대로 보인다', () => {
     const mes = statusEvent(1, { actorType: 'EXTERNAL', source: 'MES' });
 
-    expect(actorDisplay(mes, 'customer')).toBe('외부 시스템');
+    // 고객에게 '외부 시스템'은 무엇인지 알 수 없어 '제작 시스템'
+    expect(actorDisplay(mes, 'customer')).toBe('제작 시스템');
     expect(actorDisplay(mes, 'operator')).toBe('외부 시스템 · MES');
     expect(actorDisplay(statusEvent(2, { actorType: null }), 'operator')).toBe(
       '—',

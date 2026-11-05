@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useEffectEvent, useState } from 'react';
+import { useAsyncResource } from '@/shared/hooks/use-async-resource';
 import { loadStatusEvents } from '../api/load-status-events';
 import type { OrderTimelineSource, StatusEvent } from '../types';
 
@@ -8,39 +8,23 @@ export type StatusEventsState =
   { status: 'loading' | 'error' } | { status: 'ready'; events: StatusEvent[] };
 
 /**
- * 주문의 상태 이력 전체. 주문이 바뀌면 앞 주문의 이력을 숨기고 이전 요청을 취소한다.
- * 취소를 무시한 지연 응답도 반영하지 않는다. source가 바뀌어도 다시 부르지 않는다(주문번호가 같으면 같은 이력).
+ * 주문의 상태 이력 전체. 주문이 바뀌면 앞 주문의 이력을 숨기고 이전 요청을 취소한다(useAsyncResource).
+ * source가 바뀌어도 다시 부르지 않는다(주문번호가 같으면 같은 이력).
+ * refreshToken이 바뀌면 보이던 이력을 둔 채 조용히 다시 받는다.
  */
 export function useOrderStatusEvents(
   source: OrderTimelineSource,
   orderNo: string,
+  refreshToken = 0,
 ) {
-  const [state, setState] = useState<StatusEventsState>({ status: 'loading' });
-  const [shownOrderNo, setShownOrderNo] = useState(orderNo);
-  const [attempt, setAttempt] = useState(0);
-  if (shownOrderNo !== orderNo) {
-    setShownOrderNo(orderNo);
-    setState({ status: 'loading' });
-  }
-  const load = useEffectEvent((signal: AbortSignal) =>
-    loadStatusEvents(source, orderNo, signal),
+  const { state, reload } = useAsyncResource(
+    orderNo,
+    (signal) => loadStatusEvents(source, orderNo, signal),
+    refreshToken,
   );
-  useEffect(() => {
-    const controller = new AbortController();
-    // 동기 예외도 오류 화면으로 보낸다.
-    void (async () => {
-      try {
-        const events = await load(controller.signal);
-        if (!controller.signal.aborted) setState({ status: 'ready', events });
-      } catch {
-        if (!controller.signal.aborted) setState({ status: 'error' });
-      }
-    })();
-    return () => controller.abort();
-  }, [orderNo, attempt]);
-  const reload = useCallback(() => {
-    setState({ status: 'loading' });
-    setAttempt((value) => value + 1);
-  }, []);
-  return { state, reload };
+  const events: StatusEventsState =
+    state.status === 'ready'
+      ? { status: 'ready', events: state.data }
+      : { status: state.status };
+  return { state: events, reload };
 }
