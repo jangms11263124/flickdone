@@ -5,14 +5,17 @@ import { IntakeAuthentication } from './intake-authentication';
 import { AiIntakeService } from './intake.service';
 import { IntakeProvider } from './intake.types';
 import { QwenIntakeProvider } from './qwen-intake.provider';
-import { QuoteIntakeController } from './quote-intake.controller';
+import {
+  OrderReorderController,
+  QuoteIntakeController,
+} from './quote-intake.controller';
 import { QuoteIntakeService } from './quote-intake.service';
 import { SpecReaderService } from './spec-reader.service';
 import { QwenSpecTranscriber, SpecTranscriber } from './spec-transcriber';
 
 @Module({
   imports: [AuthModule, StorageModule],
-  controllers: [QuoteIntakeController],
+  controllers: [QuoteIntakeController, OrderReorderController],
   providers: [
     IntakeAuthentication,
     AiIntakeService,

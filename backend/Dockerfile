@@ -1,6 +1,7 @@
 FROM node:24-bookworm-slim AS base
 WORKDIR /app
 RUN npm install --global pnpm@11.15.1
+ARG PNPM_CACHE_SCOPE=local
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY backend/package.json ./backend/package.json
@@ -8,10 +9,12 @@ COPY backend/package.json ./backend/package.json
 COPY packages/log-redaction/package.json ./packages/log-redaction/package.json
 
 FROM base AS production-deps
-RUN pnpm --filter backend... install --prod --frozen-lockfile --ignore-scripts
+RUN --mount=type=cache,id=d110-pnpm-${PNPM_CACHE_SCOPE},target=/pnpm/store \
+    pnpm --filter backend... install --store-dir /pnpm/store --prod --frozen-lockfile --ignore-scripts
 
 FROM base AS build
-RUN HUSKY=0 pnpm --filter backend... install --frozen-lockfile
+RUN --mount=type=cache,id=d110-pnpm-${PNPM_CACHE_SCOPE},target=/pnpm/store \
+    HUSKY=0 pnpm --filter backend... install --store-dir /pnpm/store --frozen-lockfile
 
 # BE 컴파일에 필요한 타입 선언과 마스킹 코드를 복사한다.
 # Dockerfile.dockerignore에서 허용한 파일만 복사된다.

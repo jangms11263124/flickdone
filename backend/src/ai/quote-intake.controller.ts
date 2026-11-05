@@ -18,7 +18,7 @@ import {
   ApiHeader,
 } from '@nestjs/swagger';
 import type { Request } from 'express';
-import { openApiSchema } from '../common/openapi';
+import { ApiErrors, openApiSchema } from '../common/openapi';
 import {
   commonPatchSchema,
   interpretSchema,
@@ -28,6 +28,7 @@ import {
   interpretResponseSchema,
   quoteResponseSchema,
   addItemResponseSchema,
+  reorderSchema,
 } from './quote-intake.schema';
 import { QuoteIntakeService } from './quote-intake.service';
 
@@ -143,5 +144,41 @@ export class QuoteIntakeController {
     @Body() body: unknown,
   ) {
     return this.intake.interpret(request, quoteNo, body);
+  }
+}
+
+/** 다시 견적은 주문 경로지만 견적을 만드는 규칙(번호·한도·파일 확인)이 이 모듈에 있어 여기 둔다 */
+@ApiTags('주문')
+@ApiBearerAuth()
+@Controller('orders')
+export class OrderReorderController {
+  constructor(private readonly intake: QuoteIntakeService) {}
+
+  @Post(':orderNo/reorder')
+  @ApiBody({ schema: openApiSchema(reorderSchema), required: false })
+  @ApiOperation({
+    summary:
+      '같은 파일로 다시 견적: 고른 주문 품목(생략 = 전 품목)을 새 DRAFT 견적 1장에. 원래 옵션은 items[].draftOptions, 작업 옵션은 지금 정책에서 고를 수 있는 값만. 가격은 견적 받기 때 현재 정책으로 계산. DRAFT 상한 없이 하루 생성 한도만',
+  })
+  @ApiResponse({
+    status: 201,
+    schema: openApiSchema(quoteResponseSchema, 'output'),
+  })
+  @ApiErrors({
+    400: 'VALIDATION_FAILED (itemNos 형식·중복·이 주문에 없는 번호)',
+    401: 'LOGIN_REQUIRED · UNAUTHORIZED (비회원 불가)',
+    403: 'FORBIDDEN (직원)',
+    404: 'NOT_FOUND (남의 주문)',
+    410: 'FILE_DELETED (details.itemNo)',
+    422: 'FILE_INVALID (details.itemNo)',
+    429: 'RATE_LIMITED (details.reason: DAILY_QUOTE_LIMIT)',
+    503: 'AI_POLICY_NOT_CONFIGURED',
+  })
+  reorder(
+    @Req() request: Request,
+    @Param('orderNo') orderNo: string,
+    @Body() body: unknown,
+  ) {
+    return this.intake.reorder(request, orderNo, body);
   }
 }

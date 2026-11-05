@@ -13,6 +13,7 @@ import { GpuJobsService } from './gpu-jobs.service';
 import { ModelJobWatcher } from './model-job-watcher';
 import { ModelJobsController } from './model-jobs.controller';
 import { ModelJobsService } from './model-jobs.service';
+import { ModelJobResultsService } from './model-job-results.service';
 
 /** 자연어 3D 작업 (ERD 10장): 고객·GPU API, 점유·마감 감시기, CPU 단계 전용 발행기 */
 @Module({
@@ -20,6 +21,7 @@ import { ModelJobsService } from './model-jobs.service';
   controllers: [ModelJobsController, GpuJobsController],
   providers: [
     ModelJobsService,
+    ModelJobResultsService,
     GpuJobsService,
     ModelJobWatcher,
     ModelJobCpuPublisher,
