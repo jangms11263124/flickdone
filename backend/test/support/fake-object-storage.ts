@@ -1,12 +1,19 @@
-import { ObjectStorage } from '../../src/storage/object-storage';
+import {
+  ObjectStorage,
+  type ObjectPage,
+} from '../../src/storage/object-storage';
 
 type StoredObject = {
   sizeBytes: number;
   contentType: string | null;
   bytes?: Buffer;
+  /** 고아 정리 시험은 이 값을 과거로 바꿔 오래된 객체를 만든다 */
+  modifiedAt: Date;
 };
 type Operation =
-  'presignPut' | 'presignGet' | 'head' | 'copy' | 'read' | 'delete';
+  'presignPut' | 'presignGet' | 'head' | 'copy' | 'read' | 'delete' | 'list';
+/** S3 ListObjectsV2 한 쪽 최대 개수 */
+const LIST_PAGE = 1000;
 type GetOptions = { contentType: string; fileName: string };
 
 /**
@@ -37,6 +44,7 @@ export class FakeObjectStorage extends ObjectStorage {
       sizeBytes,
       contentType,
       ...(bytes ? { bytes } : {}),
+      modifiedAt: new Date(),
     });
   }
 
@@ -93,6 +101,7 @@ export class FakeObjectStorage extends ObjectStorage {
       this.objects.set(to, {
         ...source,
         sizeBytes: source.sizeBytes + this.copySizeDelta,
+        modifiedAt: new Date(),
       });
       return true;
     });
@@ -101,6 +110,25 @@ export class FakeObjectStorage extends ObjectStorage {
   delete(key: string): Promise<void> {
     return this.run('delete', key, () => {
       this.objects.delete(key);
+    });
+  }
+
+  /** next는 앞 쪽의 마지막 키 (실제 S3는 불투명한 토큰) */
+  list(prefix: string, next: string | null): Promise<ObjectPage> {
+    return this.run('list', prefix, () => {
+      const keys = [...this.objects.keys()]
+        .filter(
+          (key) => key.startsWith(prefix) && (next === null || key > next),
+        )
+        .sort((a, b) => (a < b ? -1 : 1));
+      const page = keys.slice(0, LIST_PAGE);
+      return {
+        objects: page.map((key) => ({
+          key,
+          modifiedAt: this.objects.get(key)!.modifiedAt,
+        })),
+        next: keys.length > LIST_PAGE ? (page.at(-1) ?? null) : null,
+      };
     });
   }
 

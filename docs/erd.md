@@ -600,6 +600,10 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 **고아 객체 정리**
 - 하루 한 번 `files/`·`analyses/`에서 1일 지난 객체를 DB(`uploaded_files.storage_key`, `mesh_analyses.output_storage_key`·`preview_storage_key`)와 대조한다
 - 기록되지 않은 객체를 삭제한다 (롤백된 업로드 복사본, 점유를 잃었거나 `analysis_key` 충돌에서 진 시도의 출력 파일)
+- 1일 안 된 객체는 아직 커밋 전일 수 있어 남긴다. 기록된 키는 삭제 표시된 파일도 남긴다 (원본 삭제는 1.3)
+- `uploads/`는 버킷 수명 규칙(1일)이, `model-jobs/`는 자연어 3D 결과 정책(175 후속)이 맡는다
+- 버킷을 그 DB만 쓰는 배포에서만 켠다 (`STORAGE_ORPHAN_CLEANUP=1`, 기본 꺼짐). 다른 DB가 같은 버킷을 쓰면 그 DB의 객체를 고아로 보고 지운다
+- 저장소 장애면 그 회차를 멈추고 다음 날 다시 한다. 그 밖의 삭제 오류는 그 객체만 건너뛴다
 
 ### 3.15 임베딩·RAG 검색
 
