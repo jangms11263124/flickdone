@@ -540,6 +540,10 @@ Docker는 모의 처리하며 성공·헬스체크 실패 복구·체크섬 오�
   무관한 nobody 계정은 읽을 수 없음을 확인했다. 환경파일 내용은 출력하지 않았다.
 - deploy 계정으로 Compose 설정 검사·서비스 조회를 통과했다. FE·BE는 healthy이며
   Nginx는 실행 중이다. 이번 권한 준비에서 컨테이너를 교체하거나 DB를 변경하지 않았다.
-- QA의 배포 계정 접근·파일 권한은 아직 검증하지 않았다.
+- Dev의 실제 CI 배포 경로에서 필수 명령, Compose 설정과 Nginx 설정 검사를 통과했다.
+- 사용자가 제공한 QA 호스트 공개키로 SSH 접속을 검증했다. 기존 QA Compose 입력 파일,
+  백엔드 환경파일과 서버 설정 파일이 있으며 FE·BE는 healthy, Nginx는 실행 중이다.
+  QA deploy 계정은 Compose 입력 파일과 백엔드 환경파일을 읽을 수 없어 권한 준비가 필요하다.
+  QA 권한 변경·컨테이너 교체·DB 변경은 수행하지 않았다.
 - GitLab의 `Pipelines must succeed` 활성화와 skipped pipeline 성공 처리 해제를 별도로 적용해야 한다.
 - SonarQube 도구가 연결되지 않아 새 분석과 현재 커밋의 Quality Gate는 확인하지 못했다.
