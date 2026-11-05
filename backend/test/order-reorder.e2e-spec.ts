@@ -285,6 +285,13 @@ describeIfDb('주문 품목 다시 견적 API (e2e)', () => {
       'RATE_LIMITED',
       { reason: 'DAILY_QUOTE_LIMIT' },
     ]);
+    // 같은 카운터라 새 견적도 같은 사유로 막힌다
+    const created = await http()
+      .post('/api/v1/quotes')
+      .set('Authorization', f.customer.authorization)
+      .send({})
+      .expect(429);
+    expect(details(created.body)).toEqual({ reason: 'DAILY_QUOTE_LIMIT' });
     expect(await quoteCount(f.customer.user.id)).toBe(before);
     const drafts = await context.db
       .select({ n: count() })

@@ -62,13 +62,6 @@ const kstDate = () =>
   );
 const notFound = () =>
   new ApiError(404, 'NOT_FOUND', '견적 또는 파일을 찾을 수 없습니다');
-/** 견적 생성 하루 한도 (api.md 호출 제한). 새 견적·다시 견적이 같은 카운터를 쓴다 */
-const dailyQuoteLimit = (actor: IntakeActor) =>
-  [
-    `quote-create:${actor.kind}:${actor.id}`,
-    actor.kind === 'USER' ? 100 : 50,
-    86400,
-  ] as const;
 @Injectable()
 export class QuoteIntakeService {
   constructor(
@@ -462,7 +455,7 @@ export class QuoteIntakeService {
   async create(request: Request, body: unknown) {
     const actor = await this.auth.authenticate(request);
     const input = parseBody(quoteCreateSchema, body);
-    await this.rate.consume(...dailyQuoteLimit(actor));
+    await this.consumeDailyQuote(actor);
     return this.db.transaction(async (tx) => {
       await this.lockActor(tx, actor, true);
       const [drafts] = await tx
@@ -606,11 +599,7 @@ export class QuoteIntakeService {
       );
       const { materials } = await this.policy(tx);
       // 만들어진 견적만 센다 (이 트랜잭션이 롤백되면 센 것도 되돌아감)
-      await this.rate.consume(
-        ...dailyQuoteLimit(actor),
-        tx,
-        'DAILY_QUOTE_LIMIT',
-      );
+      await this.consumeDailyQuote(actor, tx);
       const quote = await this.insertQuote(tx, actor, {
         sourceOrderId: chosen[0]!.orderId,
       });
@@ -636,6 +625,19 @@ export class QuoteIntakeService {
       );
       return this.response(tx, quote);
     });
+  }
+  /**
+   * 견적 생성 하루 한도 (api.md 호출 제한, 넘으면 429 reason DAILY_QUOTE_LIMIT).
+   * 새 견적·다시 견적이 같은 카운터를 쓴다. `tx`를 주면 그 트랜잭션이 롤백될 때 센 것도 되돌린다
+   */
+  private consumeDailyQuote(actor: IntakeActor, tx?: Tx) {
+    return this.rate.consume(
+      `quote-create:${actor.kind}:${actor.id}`,
+      actor.kind === 'USER' ? 100 : 50,
+      86400,
+      tx,
+      'DAILY_QUOTE_LIMIT',
+    );
   }
   /** 견적 번호(Q-YYMMDD-NNNN)를 발급하고 DRAFT 견적 행을 만든다 */
   private async insertQuote(
