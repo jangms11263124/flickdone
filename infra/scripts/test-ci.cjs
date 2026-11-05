@@ -3,6 +3,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { gunzipSync } = require('node:zlib');
+const { createHash } = require('node:crypto');
 const { createRequire } = require('node:module');
 
 const backend = createRequire(path.resolve('backend/package.json'));
@@ -25,11 +27,7 @@ assert.ok(
 assert.equal(ci['runner-check'].rules[0].when, 'on_success');
 for (const name of jobs) {
   assert.equal(ci[name].allow_failure, false);
-  assert.ok(
-    ci[name].rules.some((rule) =>
-      rule.if.includes('$CI_COMMIT_BRANCH == "develop"'),
-    ),
-  );
+  assert.equal(ci[name].rules.length, 1);
   assert.ok(
     ci[name].rules.some((rule) => rule.if === mrCondition && rule.changes),
   );
@@ -51,6 +49,7 @@ for (const [file, expected] of [
   );
 }
 for (const name of ['dev-deploy', 'qa-deploy']) {
+  assert.equal(ci[name].script[0], 'bash infra/scripts/build-release.sh');
   assert.ok(
     ci[name].rules.every((rule) =>
       rule.if.includes('$CI_COMMIT_REF_PROTECTED == "true"'),
@@ -59,6 +58,14 @@ for (const name of ['dev-deploy', 'qa-deploy']) {
   assert.ok(
     ci[name].rules.every((rule) => !rule.if.includes('merge_request_event')),
   );
+}
+for (const dockerfile of ['backend/Dockerfile', 'frontend/Dockerfile']) {
+  const contents = fs.readFileSync(dockerfile, 'utf8');
+  assert.ok(contents.includes('ARG PNPM_CACHE_SCOPE=local'));
+  assert.ok(
+    contents.includes('id=d110-pnpm-${PNPM_CACHE_SCOPE},target=/pnpm/store'),
+  );
+  assert.ok(contents.includes('--store-dir /pnpm/store'));
 }
 
 const bash =
@@ -75,7 +82,12 @@ try {
   fs.mkdirSync(bin);
   fs.writeFileSync(
     path.join(bin, 'docker'),
-    '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> docker.log\nexit "${MOCK_BUILD_EXIT:-0}"\n',
+    '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> docker.log\nif [[ $1 == save ]]; then printf "%s" "$2"; exit "${MOCK_SAVE_EXIT:-0}"; fi\nexit "${MOCK_BUILD_EXIT:-0}"\n',
+    { mode: 0o700 },
+  );
+  fs.writeFileSync(
+    path.join(bin, 'install'),
+    '#!/usr/bin/env bash\n[[ $1 == -d ]] || exit 2\nshift 3\nmkdir -p "$@"\n',
     { mode: 0o700 },
   );
   for (const name of jobs) {
@@ -110,11 +122,79 @@ try {
         .split('\n');
       assert.equal(log.length, 1);
       assert.ok(log[0].startsWith('build '));
+      assert.ok(log[0].includes('PNPM_CACHE_SCOPE=mr'));
       assert.ok(!fs.readdirSync(work).some((file) => file.endsWith('.tar.gz')));
     }
   }
+  for (const saveExit of [0, 42]) {
+    const work = path.join(temporary, `release-${saveExit}`);
+    fs.mkdirSync(work);
+    const storage = path.join(work, 'images');
+    const script = path.join(work, 'run.sh');
+    const contents = fs
+      .readFileSync('infra/scripts/build-release.sh', 'utf8')
+      .replace('$HOME/d110-images', posix(storage));
+    fs.writeFileSync(script, `export PATH="${posix(bin)}:$PATH"\n${contents}`);
+    const result = spawnSync(bash, ['--noprofile', '--norc', posix(script)], {
+      cwd: work,
+      encoding: 'utf8',
+      timeout: 15000,
+      env: {
+        ...process.env,
+        CI_COMMIT_REF_PROTECTED: 'true',
+        CI_COMMIT_BRANCH: 'develop',
+        CI_COMMIT_TAG: '',
+        CI_COMMIT_SHA: 'a'.repeat(40),
+        CI_COMMIT_SHORT_SHA: 'aaaaaaaa',
+        CI_PIPELINE_ID: '100',
+        MOCK_BUILD_EXIT: '0',
+        MOCK_SAVE_EXIT: String(saveExit),
+      },
+    });
+    assert.equal(
+      result.status,
+      saveExit,
+      result.stderr || result.error?.message,
+    );
+    const directory = path.join(storage, 'a'.repeat(40), '100');
+    if (saveExit) {
+      assert.ok(
+        !fs.existsSync(path.join(directory, 'backend-image.tar.gz.sha256')),
+      );
+      assert.ok(!fs.existsSync(path.join(directory, 'backend-image.txt')));
+      continue;
+    }
+    assert.equal(fs.readdirSync(directory).length, 9);
+    for (const image of ['backend', 'backend-migration', 'frontend']) {
+      const archive = fs.readFileSync(
+        path.join(directory, `${image}-image.tar.gz`),
+      );
+      assert.equal(gunzipSync(archive).toString(), `d110-${image}:aaaaaaaa`);
+      assert.equal(
+        fs.readFileSync(path.join(directory, `${image}-image.txt`), 'utf8'),
+        `d110-${image}:aaaaaaaa\n`,
+      );
+      assert.ok(
+        fs
+          .readFileSync(
+            path.join(directory, `${image}-image.tar.gz.sha256`),
+            'utf8',
+          )
+          .startsWith(createHash('sha256').update(archive).digest('hex')),
+      );
+    }
+    const builds = fs
+      .readFileSync(path.join(work, 'docker.log'), 'utf8')
+      .split('\n')
+      .filter((line) => line.startsWith('build '));
+    assert.equal(builds.length, 3);
+    assert.ok(
+      builds.every((line) => line.includes('PNPM_CACHE_SCOPE=protected')),
+    );
+    assert.ok(builds[1].includes('--target migration'));
+  }
   console.log(
-    'PASS: MR path selection, protected deployment rules, six mock MR builds; failures stop and archives are skipped',
+    'PASS: MR rules and six mock builds; release archives, checksums, cache isolation and save failure handling',
   );
 } finally {
   fs.rmSync(temporary, { recursive: true, force: true });

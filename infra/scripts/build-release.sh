@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 027
+
+[[ ${CI_COMMIT_REF_PROTECTED:-} == true ]] || exit 2
+[[ ${CI_COMMIT_SHA:-} =~ ^[0-9a-f]{40}$ && ${CI_PIPELINE_ID:-} =~ ^[0-9]+$ ]] || exit 2
+if [[ -n ${CI_COMMIT_TAG:-} ]]; then
+  [[ $CI_COMMIT_TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
+  git fetch --depth=1 origin main
+  [[ $(git rev-parse FETCH_HEAD) == "$CI_COMMIT_SHA" ]] || exit 1
+else
+  [[ ${CI_COMMIT_BRANCH:-} == develop ]] || exit 2
+fi
+image_tag=${CI_COMMIT_TAG:-$CI_COMMIT_SHORT_SHA}
+image_tag=${image_tag#v}
+[[ $image_tag =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$ ]] || exit 2
+image_dir="$HOME/d110-images/$CI_COMMIT_SHA/$CI_PIPELINE_ID"
+install -d -m 2750 "$image_dir"
+for image in backend backend-migration frontend; do
+  dockerfile=backend/Dockerfile
+  target=()
+  if [[ $image == frontend ]]; then dockerfile=frontend/Dockerfile; fi
+  if [[ $image == backend-migration ]]; then target=(--target migration); fi
+  docker build --progress=plain --build-arg PNPM_CACHE_SCOPE=protected \
+    "${target[@]}" -f "$dockerfile" -t "d110-$image:$image_tag" .
+  docker save "d110-$image:$image_tag" | gzip > "$image_dir/$image-image.tar.gz.partial"
+  mv -- "$image_dir/$image-image.tar.gz.partial" "$image_dir/$image-image.tar.gz"
+  (cd -- "$image_dir" && sha256sum "$image-image.tar.gz" > "$image-image.tar.gz.sha256")
+  printf '%s\n' "d110-$image:$image_tag" > "$image_dir/$image-image.txt"
+done
+echo "Saved image files to $image_dir"
