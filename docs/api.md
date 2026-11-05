@@ -1076,6 +1076,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 **MES가 지킬 것**
 - 앞 이벤트가 성공 응답을 받은 뒤 다음을 보낸다
 - `PRINTING`이 `201` 또는 `200 DUPLICATE`일 때만 실제 출력을 시작한다. `LATE`면 출력하지 않는다 (`applied`·`notAppliedReason`으로 판단)
+- 시계를 서버와 맞춘다(NTP). `occurredAt`이 주문의 마지막 적용 시각보다 이르면 `LATE`라서, MES 시계가 늦으면 운영자가 방금 바꾼 상태 바로 뒤의 보고(예: `QUEUED` 직후 `PRINTING`)도 `LATE`가 되어 출력하지 못한다
 - 재전송 응답(`Idempotent-Replayed: true`)이면 출력 전에 `GET /orders/{orderNo}`로 상태·`remakeCount`를 다시 본다
 - 재제작은 주문이 `GET /orders?status=QUEUED`에 다시 나타나는 것으로 알고, 품목별 `remakeCount`로 어떤 품목인지 본다
 
