@@ -1,8 +1,15 @@
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_TAG && $CI_COMMIT_REF_PROTECTED == "true"'
+    - if: '($CI_COMMIT_BRANCH == "develop" || $CI_COMMIT_BRANCH == "main") && $CI_COMMIT_REF_PROTECTED == "true"'
+
 stages:
   - check
   - backend
   - frontend
   - migration
+  - deploy
 
 .deploy-ssh-check:
   stage: check
@@ -46,6 +53,8 @@ runner-check:
   stage: check
   tags:
     - d110
+  rules:
+    - when: on_success
   script:
     - echo "Runner connection OK"
     - docker --version
@@ -59,9 +68,11 @@ backend-build:
   stage: backend
   tags:
     - d110
+  allow_failure: false
   rules:
     - if: '$CI_COMMIT_TAG'
-    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH'
+    - if: '$CI_COMMIT_BRANCH == "develop" && $CI_COMMIT_REF_PROTECTED == "true"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       changes:
         - .gitlab-ci.yml
         - package.json
@@ -81,6 +92,7 @@ backend-build:
     - IMAGE_TAG="${CI_COMMIT_TAG:-$CI_COMMIT_SHORT_SHA}"
     - IMAGE_TAG="${IMAGE_TAG#v}"
     - docker build --progress=plain -f backend/Dockerfile -t "d110-backend:$IMAGE_TAG" .
+    - if [ "$CI_PIPELINE_SOURCE" = merge_request_event ]; then exit 0; fi
     - docker save --output backend-image.tar "d110-backend:$IMAGE_TAG"
     - gzip backend-image.tar
     - sha256sum backend-image.tar.gz > backend-image.tar.gz.sha256
@@ -94,9 +106,11 @@ backend-migration-build:
   stage: migration
   tags:
     - d110
+  allow_failure: false
   rules:
     - if: '$CI_COMMIT_TAG'
-    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH'
+    - if: '$CI_COMMIT_BRANCH == "develop" && $CI_COMMIT_REF_PROTECTED == "true"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       changes:
         - .gitlab-ci.yml
         - package.json
@@ -119,6 +133,7 @@ backend-migration-build:
     - IMAGE_TAG="${CI_COMMIT_TAG:-$CI_COMMIT_SHORT_SHA}"
     - IMAGE_TAG="${IMAGE_TAG#v}"
     - docker build --progress=plain --target migration -f backend/Dockerfile -t "d110-backend-migration:$IMAGE_TAG" .
+    - if [ "$CI_PIPELINE_SOURCE" = merge_request_event ]; then exit 0; fi
     - docker save --output backend-migration-image.tar "d110-backend-migration:$IMAGE_TAG"
     - gzip backend-migration-image.tar
     - sha256sum backend-migration-image.tar.gz > backend-migration-image.tar.gz.sha256
@@ -132,9 +147,11 @@ frontend-build:
   stage: frontend
   tags:
     - d110
+  allow_failure: false
   rules:
     - if: '$CI_COMMIT_TAG'
-    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH'
+    - if: '$CI_COMMIT_BRANCH == "develop" && $CI_COMMIT_REF_PROTECTED == "true"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       changes:
         - .gitlab-ci.yml
         - package.json
@@ -151,6 +168,7 @@ frontend-build:
     - IMAGE_TAG="${CI_COMMIT_TAG:-$CI_COMMIT_SHORT_SHA}"
     - IMAGE_TAG="${IMAGE_TAG#v}"
     - docker build --progress=plain -f frontend/Dockerfile -t "d110-frontend:$IMAGE_TAG" .
+    - if [ "$CI_PIPELINE_SOURCE" = merge_request_event ]; then exit 0; fi
     - docker save --output frontend-image.tar "d110-frontend:$IMAGE_TAG"
     - gzip frontend-image.tar
     - sha256sum frontend-image.tar.gz > frontend-image.tar.gz.sha256
@@ -159,3 +177,35 @@ frontend-build:
     - install -d -m 2750 "$IMAGE_DIR"
     - install -m 640 frontend-image.tar.gz frontend-image.tar.gz.sha256 frontend-image.txt "$IMAGE_DIR/"
     - echo "Saved image files to $IMAGE_DIR"
+
+dev-deploy:
+  stage: deploy
+  tags:
+    - d110
+  resource_group: dev-deployment
+  environment:
+    name: dev
+  variables:
+    DEPLOY_HOST: $DEV_DEPLOY_HOST
+    DEPLOY_SSH_KEY: $DEV_DEPLOY_SSH_KEY
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "develop" && $CI_COMMIT_REF_PROTECTED == "true"'
+      when: manual
+      allow_failure: true
+  script:
+    - bash infra/scripts/deploy-from-runner.sh dev
+
+qa-deploy:
+  stage: deploy
+  tags:
+    - d110
+  resource_group: qa-deployment
+  environment:
+    name: qa
+  variables:
+    DEPLOY_HOST: $QA_DEPLOY_HOST
+    DEPLOY_SSH_KEY: $QA_DEPLOY_SSH_KEY
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/ && $CI_COMMIT_REF_PROTECTED == "true"'
+  script:
+    - bash infra/scripts/deploy-from-runner.sh qa
