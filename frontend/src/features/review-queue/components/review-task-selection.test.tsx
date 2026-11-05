@@ -410,7 +410,10 @@ describe('검토 상세: 처리 영역까지의 거리', () => {
 
   it('처리 영역은 본문 뒤 패널 맨 아래에 고정되어 스크롤해도 보인다', () => {
     renderSelection(ready(richDetail()));
-    const bar = screen.getByRole('region', { name: '검토 처리' });
+    // 고정은 처리 안내·결과를 함께 담는 바깥 묶음이 맡는다
+    const bar = screen.getByRole('region', {
+      name: '검토 처리',
+    }).parentElement!;
     expect(bar.className).toContain('sticky');
     expect(bar.className).toContain('bottom-0');
     const calls = screen.getByRole('region', { name: 'AI 호출 기록' });
@@ -427,7 +430,7 @@ describe('검토 상세: 처리 영역까지의 거리', () => {
   it('이미 처리된 건에서도 같은 자리에서 처리할 수 없는 이유를 보인다', () => {
     renderSelection(ready(richDetail({ status: 'REJECTED' })));
     const bar = screen.getByRole('region', { name: '검토 처리' });
-    expect(bar.className).toContain('sticky');
+    expect(bar.parentElement!.className).toContain('sticky');
     expect(bar.textContent).toContain('이미 처리된 검토 건이라');
   });
 });
