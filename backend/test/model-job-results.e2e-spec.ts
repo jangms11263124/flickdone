@@ -309,6 +309,49 @@ describe('자연어 3D 결과 등록·미리보기 (e2e)', () => {
     await accept(owner, jobId).expect(200);
   });
 
+  it('복사 중 탈퇴가 끼어들면 탈퇴는 등록 커밋을 기다렸다가 새 파일까지 지운다', async () => {
+    const owner = await registerAndLogin(context);
+    const { jobId } = await storedJob(owner);
+    let reached!: () => void;
+    let release!: () => void;
+    const paused = new Promise<void>((resolve) => (reached = resolve));
+    storage.copyGate = () => {
+      reached();
+      return new Promise<void>((resolve) => (release = resolve));
+    };
+    // 등록이 계정 공유 잠금을 쥔 채 복사에서 멈춘 사이 탈퇴를 보낸다
+    const accepting = accept(owner, jobId).then((res) => res);
+    await paused;
+    let withdrawn = false;
+    const withdrawing = api()
+      .delete('/api/v1/me')
+      .set('Authorization', owner.authorization)
+      .send({ password: owner.password })
+      .then((res) => {
+        withdrawn = true;
+        return res;
+      });
+    let withdrawnWhilePaused: boolean;
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      withdrawnWhilePaused = withdrawn;
+    } finally {
+      // 단언이 실패해도 멈춘 복사를 풀어야 요청·앱 종료가 끝난다
+      storage.copyGate = null;
+      release();
+    }
+    const [accepted, withdrawal] = await Promise.all([accepting, withdrawing]);
+    expect(withdrawnWhilePaused).toBe(false); // 탈퇴의 배타 잠금이 등록 커밋을 기다린다
+    expect(accepted.status).toBe(200);
+    expect(withdrawal.status).toBe(204);
+    const { fileId } = modelJobAcceptedSchema.parse(accepted.body);
+    const [file] = await context.db
+      .select()
+      .from(s.uploadedFiles)
+      .where(eq(s.uploadedFiles.publicId, fileId));
+    expect(file!.deletedAt).not.toBeNull();
+  });
+
   it('생성 결과는 세 미리보기 URL을 5분 기한으로 준다', async () => {
     const owner = await registerAndLogin(context);
     const { jobId } = await storedJob(owner);

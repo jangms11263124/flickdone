@@ -2,7 +2,11 @@ import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { and, eq, sql } from 'drizzle-orm';
 import type { Request } from 'express';
 import { z } from 'zod';
-import { AccessTokenAuthenticator, type AuthUser } from '../auth/auth.guard';
+import {
+  AccessTokenAuthenticator,
+  lockActor,
+  type AuthUser,
+} from '../auth/auth.guard';
 import { publicId } from '../auth/auth-crypto';
 import { ApiError } from '../common/api-error';
 import type { Tx } from '../common/idempotency.service';
@@ -97,6 +101,9 @@ export class ModelJobResultsService {
   async accept(request: Request, jobId: string): Promise<ModelJobAccepted> {
     const actor = await this.customer(request);
     return this.db.transaction(async (tx) => {
+      // 쓰기 트랜잭션의 첫 단계(docs/api.md 0장 동시성): 요청자 행을 공유 잠금해 비활성·탈퇴면 401.
+      // 복사(최대 100MiB) 중 탈퇴가 끼어들면 탈퇴는 이 커밋을 기다렸다가 새 파일까지 지운다
+      await lockActor(tx, actor);
       const job = await this.owned(tx, actor, jobId, true);
       const kept = await this.keptFile(tx, job.resultFileId);
       if (kept) return { fileId: kept };
