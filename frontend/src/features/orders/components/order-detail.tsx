@@ -8,6 +8,7 @@ import {
 import type { CatalogNames } from '@/features/quotes/api/quote-sheet-api';
 import { apiOrderTimelineSource } from '@/features/order-timeline/api/order-timeline-api';
 import { OrderTimeline } from '@/features/order-timeline/components/order-timeline';
+import { RefreshFailedNotice } from '@/components/ui/refresh-failed-notice';
 import { isApiError } from '@/lib/api';
 import { formatKstDateTime } from '@/lib/format';
 import type { AsyncResource } from '@/shared/hooks/use-async-resource';
@@ -61,9 +62,12 @@ export function OrderDetail() {
   return (
     <OrderDetailView
       order={detail.state.data}
+      stale={detail.state.stale}
       names={names}
       payments={payments.state}
+      onRefresh={detail.refresh}
       onRetryPayments={payments.reload}
+      onRefreshPayments={payments.refresh}
       refreshToken={refreshToken}
     />
   );
@@ -71,15 +75,22 @@ export function OrderDetail() {
 
 function OrderDetailView({
   order,
+  stale,
   names,
   payments,
+  onRefresh,
   onRetryPayments,
+  onRefreshPayments,
   refreshToken,
 }: {
   order: OrderDetailData;
+  /** 주문 상세를 다시 받다 실패해 이 주문 정보가 최신이 아닐 수 있다 */
+  stale: boolean;
   names: CatalogNames | null;
   payments: AsyncResource<OrderPayment[]>;
+  onRefresh: () => void;
   onRetryPayments: () => void;
+  onRefreshPayments: () => void;
   refreshToken: number;
 }) {
   return (
@@ -110,6 +121,12 @@ function OrderDetailView({
             />
           </span>
         </p>
+        {stale && (
+          <RefreshFailedNotice
+            message="최신 주문 정보를 확인하지 못했어요. 결제 상태가 바뀌었을 수 있어요."
+            onRefresh={onRefresh}
+          />
+        )}
       </header>
       {/* grid-cols-1(= minmax(0,1fr)): 긴 내용이 있어도 열이 화면보다 넓어지지 않게 한다 */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
@@ -127,7 +144,9 @@ function OrderDetailView({
           <OrderPaymentCard
             order={order}
             payments={payments}
+            detailStale={stale}
             onRetry={onRetryPayments}
+            onRefresh={onRefreshPayments}
           />
           {hasRemake(order) && <OrderRemakeCard order={order} />}
         </div>

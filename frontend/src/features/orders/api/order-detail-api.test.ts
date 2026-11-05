@@ -60,6 +60,76 @@ describe('결제 · 환불 내역 조회', () => {
     );
   });
 
+  it('101건이면 두 번째 쪽까지 받아 뒤쪽 환불 기록이 빠지지 않는다', async () => {
+    // 최신순이라 환불은 가장 오래된 101번째에 있다
+    const rows = Array.from({ length: 101 }, (_, index) =>
+      index === 100
+        ? orderPayment({ kind: 'REFUND', createdAt: '2026-10-01T00:00:00Z' })
+        : orderPayment({
+            createdAt: `2026-10-${String(30 - (index % 29)).padStart(2, '0')}T00:00:00Z`,
+          }),
+    );
+    const calls = fakeBackend({
+      'GET /api/v1/orders/ORD-1/payments': (call) => {
+        const page = Number(
+          new URL(call.path, 'http://x').searchParams.get('page'),
+        );
+        const items = rows.slice((page - 1) * 100, page * 100);
+        return json(200, { items, page, size: 100, total: 101 });
+      },
+    });
+
+    const payments = await fetchOrderPayments('ORD-1');
+
+    expect(payments).toHaveLength(101);
+    expect(payments[100].kind).toBe('REFUND');
+    expect(calls.map((call) => call.path)).toEqual([
+      '/api/v1/orders/ORD-1/payments?page=1&size=100',
+      '/api/v1/orders/ORD-1/payments?page=2&size=100',
+    ]);
+  });
+
+  it('total이 실제보다 커도 빈 쪽이 오면 멈춘다', async () => {
+    const calls = fakeBackend({
+      'GET /api/v1/orders/ORD-1/payments': (call) => {
+        const page = Number(
+          new URL(call.path, 'http://x').searchParams.get('page'),
+        );
+        return json(200, {
+          items: page === 1 ? [orderPayment()] : [],
+          page,
+          size: 100,
+          total: 500,
+        });
+      },
+    });
+
+    expect(await fetchOrderPayments('ORD-1')).toHaveLength(1);
+    expect(calls).toHaveLength(2);
+  });
+
+  it('중간 쪽이 실패하면 받은 일부를 내놓지 않고 오류를 던진다', async () => {
+    fakeBackend({
+      'GET /api/v1/orders/ORD-1/payments': (call) => {
+        const page = Number(
+          new URL(call.path, 'http://x').searchParams.get('page'),
+        );
+        return page === 1
+          ? json(200, {
+              items: Array(100).fill(orderPayment()),
+              page,
+              size: 100,
+              total: 150,
+            })
+          : apiError(500, 'INTERNAL_ERROR');
+      },
+    });
+
+    await expect(fetchOrderPayments('ORD-1')).rejects.toMatchObject({
+      status: 500,
+    });
+  });
+
   it('권한 오류를 그대로 던진다', async () => {
     fakeBackend({
       'GET /api/v1/orders/ORD-1/payments': () => apiError(403, 'FORBIDDEN'),

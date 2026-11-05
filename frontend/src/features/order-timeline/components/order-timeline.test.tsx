@@ -533,7 +533,7 @@ describe('주문 상태 타임라인 요청 관리', () => {
     expect(timelineItems()[1].getAttribute('aria-current')).toBe('step');
   });
 
-  it('조용히 다시 받다 실패해도 보이던 이력을 지우지 않는다', async () => {
+  it('조용히 다시 받다 실패해도 보이던 이력은 지우지 않고 최신이 아닐 수 있다고 알리며, 다시 확인하면 풀린다', async () => {
     let fail = false;
     const read = vi.fn<OrderTimelineSource['events']>(async () => {
       if (fail) throw new Error('network');
@@ -557,6 +557,18 @@ describe('주문 상태 타임라인 요청 관리', () => {
         source={{ events: read }}
         refreshToken={1}
       />,
+    );
+    await flush(0);
+
+    const alert = screen.getByRole('alert');
+    expect(alert.textContent).toContain('최신 상태 이력을 확인하지 못했어요');
+    expect(timelineItems()[0].textContent).toContain('접수');
+    // 처음 받기 실패 화면으로 바뀌지 않는다
+    expect(screen.queryByText('상태 이력을 불러오지 못했어요')).toBeNull();
+
+    fail = false;
+    fireEvent.click(
+      within(alert).getByRole('button', { name: '다시 확인하기' }),
     );
     await flush(0);
 

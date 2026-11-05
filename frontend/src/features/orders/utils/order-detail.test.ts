@@ -8,6 +8,7 @@ import {
   paymentAmountText,
   paymentLabel,
   remakeChargeTotal,
+  shouldAskPayment,
   vatPercent,
 } from './order-detail';
 import { orderDetail, orderItem, orderPayment } from './test-order';
@@ -84,6 +85,61 @@ describe('금액 · 납기', () => {
     };
     expect(hasRemake(charged)).toBe(true);
     expect(remakeChargeTotal(charged)).toBe(92_400);
+  });
+});
+
+describe('결제 안내를 보일지', () => {
+  const ready = (items = [orderPayment()]) =>
+    ({ status: 'ready', data: items, stale: false }) as const;
+  const unpaid = { status: 'RECEIVED', paymentStatus: 'UNPAID' } as const;
+
+  it('결제 전 진행 중 주문이고 결제 기록이 없으면 보인다', () => {
+    expect(shouldAskPayment(unpaid, ready([]), false)).toBe(true);
+    expect(shouldAskPayment(unpaid, { status: 'loading' }, false)).toBe(true);
+    expect(
+      shouldAskPayment(
+        unpaid,
+        { status: 'error', error: new Error('x') },
+        false,
+      ),
+    ).toBe(true);
+  });
+
+  it('주문 상세를 최신으로 받지 못했으면 결제 상태가 바뀌었을 수 있어 보이지 않는다', () => {
+    expect(shouldAskPayment(unpaid, ready([]), true)).toBe(false);
+  });
+
+  it('성공한 주문 대금 결제 기록이 있으면 상세가 UNPAID여도 보이지 않는다', () => {
+    expect(shouldAskPayment(unpaid, ready(), false)).toBe(false);
+  });
+
+  it('실패한 결제 · 환불 · 재제작 추가 결제 기록만으로는 숨기지 않는다', () => {
+    expect(
+      shouldAskPayment(
+        unpaid,
+        ready([
+          orderPayment({ status: 'FAILED' }),
+          orderPayment({ kind: 'REFUND' }),
+          orderPayment({ purpose: 'REMAKE' }),
+        ]),
+        false,
+      ),
+    ).toBe(true);
+  });
+
+  it('결제가 끝났거나 취소 · 반려된 주문은 보이지 않는다', () => {
+    expect(
+      shouldAskPayment(
+        { status: 'RECEIVED', paymentStatus: 'PAID' },
+        ready([]),
+        false,
+      ),
+    ).toBe(false);
+    for (const status of ['CANCELLED', 'REJECTED'] as const) {
+      expect(
+        shouldAskPayment({ status, paymentStatus: 'UNPAID' }, ready([]), false),
+      ).toBe(false);
+    }
   });
 });
 

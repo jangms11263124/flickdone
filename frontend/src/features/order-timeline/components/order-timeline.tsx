@@ -2,6 +2,7 @@
 
 import { useId } from 'react';
 import type { StatusAudience } from '@/components/status/status-display';
+import { RefreshFailedNotice } from '@/components/ui/refresh-failed-notice';
 import { useOrderStatusEvents } from '../hooks/use-order-status-events';
 import type { OrderTimelineSource, StatusEvent } from '../types';
 import { unappliedCount } from '../utils/order-timeline';
@@ -36,7 +37,11 @@ export function OrderTimeline({
   source,
   refreshToken,
 }: OrderTimelineProps) {
-  const { state, reload } = useOrderStatusEvents(source, orderNo, refreshToken);
+  const { state, reload, refresh } = useOrderStatusEvents(
+    source,
+    orderNo,
+    refreshToken,
+  );
   return (
     <div className="grid grid-cols-1 gap-6">
       <p role="status" className="sr-only">
@@ -44,6 +49,12 @@ export function OrderTimeline({
       </p>
       {state.status === 'loading' && <TimelineLoading />}
       {state.status === 'error' && <TimelineLoadError onRetry={reload} />}
+      {state.status === 'ready' && state.stale && (
+        <RefreshFailedNotice
+          message="최신 상태 이력을 확인하지 못했어요. 주문 상태가 바뀌었을 수 있어요."
+          onRefresh={refresh}
+        />
+      )}
       {state.status === 'ready' &&
         (state.events.length === 0 ? (
           <TimelineEmpty />

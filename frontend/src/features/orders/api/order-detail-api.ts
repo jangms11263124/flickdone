@@ -12,7 +12,7 @@ export type OrderItem = OrderDetail['items'][number];
 export type OrderPaymentPage = ApiResponse<'/orders/{orderNo}/payments', 'get'>;
 export type OrderPayment = OrderPaymentPage['items'][number];
 
-/** GET /orders/{orderNo}/payments의 size 최대값. 한 주문의 결제 · 환불 기록은 이 안에 든다 */
+/** GET /orders/{orderNo}/payments의 size 최대값 */
 export const PAYMENT_PAGE_SIZE = 100;
 
 /**
@@ -33,14 +33,23 @@ export async function fetchOrderDetail(
   return order;
 }
 
-/** 결제 · 환불 내역 (GET /orders/{orderNo}/payments). 발생 시각 최신순 */
+/**
+ * 결제 · 환불 내역 (GET /orders/{orderNo}/payments). 발생 시각 최신순.
+ * 100건(API 최대)씩 total까지 이어서 받아 쪽을 넘어가도 기록이 빠지지 않게 한다. 중간 쪽이 실패하면 일부만 내놓지 않고 오류를 던진다.
+ */
 export async function fetchOrderPayments(
   orderNo: string,
   signal?: AbortSignal,
 ): Promise<OrderPayment[]> {
-  const { items } = await apiRequest<OrderPaymentPage>(
-    `/orders/${encodeURIComponent(orderNo)}/payments`,
-    { query: { page: 1, size: PAYMENT_PAGE_SIZE }, signal },
-  );
-  return items;
+  const payments: OrderPayment[] = [];
+  for (let page = 1; ; page += 1) {
+    const result = await apiRequest<OrderPaymentPage>(
+      `/orders/${encodeURIComponent(orderNo)}/payments`,
+      { query: { page, size: PAYMENT_PAGE_SIZE }, signal },
+    );
+    payments.push(...result.items);
+    // 빈 쪽이 오면 total이 어긋나도 멈춘다.
+    if (result.items.length === 0 || payments.length >= result.total) break;
+  }
+  return payments;
 }

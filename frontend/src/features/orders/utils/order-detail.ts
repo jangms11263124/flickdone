@@ -1,5 +1,6 @@
 import type { CatalogNames } from '@/features/quotes/api/quote-sheet-api';
 import { formatMoney, formatMonthDay } from '@/lib/format';
+import type { AsyncResource } from '@/shared/hooks/use-async-resource';
 import type {
   OrderDetail,
   OrderItem,
@@ -67,6 +68,37 @@ export function hasRemake(
 /** 재제작 추가 청구 합계(공급가 + 부가세) */
 export function remakeChargeTotal(order: Pick<OrderDetail, 'remakeCharge'>) {
   return order.remakeCharge.totalKrw + order.remakeCharge.vatKrw;
+}
+
+const ENDED_STATUSES = new Set<OrderDetail['status']>([
+  'CANCELLED',
+  'REJECTED',
+]);
+
+/**
+ * "결제할 금액 · 결제가 확인되면 제작을 시작해요" 안내를 보일지. 결제 전인 진행 중 주문(UNPAID)에만 보이되,
+ * 아래 둘이면 보이지 않는다. 결제를 이미 한 고객이 다시 결제해야 한다고 오해하지 않게 하기 위해서다.
+ * - 주문 상세를 최신으로 받지 못했다(detailStale): 결제 상태가 이미 바뀌었을 수 있다
+ * - 결제 내역에 성공한 주문 대금 결제가 있다: 상세가 UNPAID로 남아 있어도 결제 기록이 더 새롭다
+ */
+export function shouldAskPayment(
+  order: Pick<OrderDetail, 'status' | 'paymentStatus'>,
+  payments: AsyncResource<OrderPayment[]>,
+  detailStale: boolean,
+) {
+  if (order.paymentStatus !== 'UNPAID' || ENDED_STATUSES.has(order.status)) {
+    return false;
+  }
+  if (detailStale) return false;
+  return !(
+    payments.status === 'ready' &&
+    payments.data.some(
+      (payment) =>
+        payment.kind === 'PAYMENT' &&
+        payment.purpose === 'ORDER' &&
+        payment.status === 'SUCCEEDED',
+    )
+  );
 }
 
 const PAYMENT_LABEL = {
