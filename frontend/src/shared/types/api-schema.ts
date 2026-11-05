@@ -5340,6 +5340,7 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description MES(서비스 토큰)는 필수, 사람 사용자는 선택 */
         'Idempotency-Key'?: string;
       };
       path: {
@@ -5371,7 +5372,7 @@ export interface operations {
       };
     };
     responses: {
-      /** @description 이미 그 상태 → 기록만 (applied: false, notAppliedReason) */
+      /** @description 기록만 (applied: false). DUPLICATE = 이미 그 상태, LATE = MES 보고가 마지막 적용 시각보다 이름(상태 유지, 출력하지 않음) */
       200: {
         headers: {
           /** @description 같은 Idempotency-Key 재요청이면 true (처음 응답을 그대로 돌려줌) */
@@ -5405,11 +5406,11 @@ export interface operations {
             /** Format: date-time */
             recordedAt: string;
             /** @enum {string} */
-            notAppliedReason?: 'DUPLICATE';
+            notAppliedReason?: 'DUPLICATE' | 'LATE';
           };
         };
       };
-      /** @description 적용됨. 고객은 RECEIVED·REVIEWING → CANCELLED, 운영자는 검토·제작 진행·반려(사유 필수)·취소(출력 전)·재제작 되돌림(PRINTING·COMPLETED → QUEUED, 사유·fault 필수, itemNos 생략 = 전 품목, remakeChargeKrw는 CUSTOMER만). MES 경로는 아직 없음 */
+      /** @description 적용됨. 고객은 RECEIVED·REVIEWING → CANCELLED, 운영자는 검토·제작 진행·반려(사유 필수)·취소(출력 전)·재제작 되돌림(PRINTING·COMPLETED → QUEUED, 사유·fault 필수, itemNos 생략 = 전 품목, remakeChargeKrw는 CUSTOMER만). MES(서비스 토큰)는 PRINTING·COMPLETED(PRODUCTION_EVENT_WRITE)·SHIPPED(SHIPMENT_WRITE)만, occurredAt 필수, 제작 대기가 된 적 있는 주문만 */
       201: {
         headers: {
           /** @description 같은 Idempotency-Key 재요청이면 true (처음 응답을 그대로 돌려줌) */
@@ -5443,11 +5444,11 @@ export interface operations {
             /** Format: date-time */
             recordedAt: string;
             /** @enum {string} */
-            notAppliedReason?: 'DUPLICATE';
+            notAppliedReason?: 'DUPLICATE' | 'LATE';
           };
         };
       };
-      /** @description VALIDATION_FAILED (반려·되돌림 사유, 되돌림 귀책 없음, 이 주문이 아닌 itemNos 포함) */
+      /** @description VALIDATION_FAILED (반려·되돌림 사유, 되돌림 귀책 없음, 이 주문이 아닌 itemNos 포함, MES occurredAt 없음·5분 넘게 미래) · IDEMPOTENCY_KEY_REQUIRED (MES) */
       400: {
         headers: {
           [name: string]: unknown;
@@ -5464,7 +5465,7 @@ export interface operations {
           };
         };
       };
-      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED (폐기·모르는 서비스 토큰 포함) */
       401: {
         headers: {
           [name: string]: unknown;
@@ -5481,7 +5482,7 @@ export interface operations {
           };
         };
       };
-      /** @description FORBIDDEN (고객이 CANCELLED 외 요청) */
+      /** @description FORBIDDEN (고객이 CANCELLED 외 요청, MES가 범위 밖 상태·권한 범위 없음) */
       403: {
         headers: {
           [name: string]: unknown;
@@ -5498,7 +5499,7 @@ export interface operations {
           };
         };
       };
-      /** @description NOT_FOUND (고객은 내 주문만) */
+      /** @description NOT_FOUND (고객은 내 주문만, MES는 제작 대기가 된 적 있는 주문만) */
       404: {
         headers: {
           [name: string]: unknown;
