@@ -1,0 +1,344 @@
+import { randomUUID } from 'node:crypto';
+import { eq } from 'drizzle-orm';
+import request from 'supertest';
+import * as s from '../src/db/schema';
+import {
+  modelJobAcceptedSchema,
+  modelJobPreviewUrlsSchema,
+  modelJobResponseSchema,
+} from '../src/model-jobs/model-jobs.schema';
+import { fileResponseSchema } from '../src/files/files.schema';
+import { ObjectStorage } from '../src/storage/object-storage';
+import { FakeObjectStorage } from './support/fake-object-storage';
+import {
+  createOrderAuthHarness,
+  registerAndLogin,
+  type OrderAuthHarness,
+  type OrderLogin,
+} from './support/order-auth.fixture';
+
+/**
+ * 175: 다 만든 결과 등록(accept)·미리보기 서명 URL (docs/ai/213-nl3d-contract.md 7.1·8장, docs/api.md 14장).
+ * 실제 인증·일회용 PostgreSQL. 저장소는 메모리 가짜이고, 결과는 CPU 워커가 저장한 모양 그대로 DB에 넣는다
+ */
+let context: OrderAuthHarness;
+const storage = new FakeObjectStorage();
+const api = () => request(context.app.getHttpServer());
+const code = (body: unknown) =>
+  (body as { error: { code: string } }).error.code;
+
+const PRINT_BYTES = 8_123_456;
+const PLAN = {
+  generative: { mode: 'GENERATE', promptEn: 'A small toy box.' },
+  operations: [],
+};
+
+type Kind = 'GENERATE' | 'PRECISE_EDIT';
+type Status = (typeof s.modelJobStatus.enumValues)[number];
+
+/** CPU 워커(nl3d_worker/execution.py)·GPU complete가 저장하는 결과 모양으로 작업을 만든다 */
+async function storedJob(
+  owner: OrderLogin,
+  {
+    kind = 'GENERATE',
+    status = 'SUCCEEDED',
+    putObjects = true,
+  }: { kind?: Kind; status?: Status; putObjects?: boolean } = {},
+) {
+  const jobId = `mjb_${randomUUID().replaceAll('-', '').slice(0, 18)}`;
+  const attempt = randomUUID();
+  const key = (name: string) => `model-jobs/${jobId}/${attempt}/${name}`;
+  let sourceFileId: string | null = null;
+  if (kind === 'PRECISE_EDIT') {
+    sourceFileId = randomUUID();
+    await context.db.insert(s.uploadedFiles).values({
+      id: sourceFileId,
+      publicId: `fil_${sourceFileId.slice(0, 18)}`,
+      ownerId: owner.user.id,
+      kind: 'MODEL',
+      format: 'STL',
+      unit: 'MM',
+      status: 'UPLOADED',
+      originalName: 'box.stl',
+      uploadKey: `uploads/${sourceFileId}`,
+      storageKey: `files/${sourceFileId}`,
+    });
+  }
+  const sha = 'a'.repeat(64);
+  await context.db.insert(s.modelJobs).values({
+    id: randomUUID(),
+    publicId: jobId,
+    customerId: owner.user.id,
+    kind,
+    sourceFileId,
+    plan:
+      kind === 'GENERATE'
+        ? PLAN
+        : { generative: null, operations: [{ op: 'KEYRING_LOOP' }] },
+    output: { maxDimensionMm: 40, minWallMm: 0.6 },
+    status,
+    jobDeadlineAt: new Date(Date.now() + 30 * 60_000),
+    finishedAt: status === 'SUCCEEDED' ? new Date() : null,
+    gpuOutput:
+      kind === 'GENERATE'
+        ? {
+            attemptId: randomUUID(),
+            seed: 7,
+            files: {
+              'baked.glb': { key: key('baked.glb'), sizeBytes: 4_000_000 },
+              'concept.png': { key: key('concept.png'), sizeBytes: 900_000 },
+            },
+            timingSeconds: {},
+          }
+        : null,
+    result:
+      status === 'SUCCEEDED'
+        ? {
+            files: [
+              {
+                name: 'result.stl',
+                role: 'PRINT',
+                contentType: 'model/stl',
+                key: key('result.stl'),
+                sizeBytes: PRINT_BYTES,
+                sha256: sha,
+              },
+              {
+                name: 'preview.glb',
+                role: 'PREVIEW',
+                contentType: 'model/gltf-binary',
+                key: key('preview.glb'),
+                sizeBytes: 4_133_280,
+                sha256: sha,
+              },
+            ],
+            mesh: {
+              bboxMm: { x: 26.1, y: 22.4, z: 40 },
+              volumeMm3: 9120.5,
+              triangleCount: 300000,
+              isWatertight: true,
+              components: 1,
+            },
+            dfmPreview: { verdict: 'PASS', unmeasured: [], checks: [] },
+            warnings: [],
+          }
+        : null,
+  });
+  if (putObjects) {
+    storage.put(key('result.stl'), PRINT_BYTES, 'model/stl');
+    storage.put(key('preview.glb'), 4_133_280, 'model/gltf-binary');
+  }
+  return { jobId, resultKey: key('result.stl') };
+}
+
+const accept = (owner: OrderLogin, jobId: string) =>
+  api()
+    .post(`/api/v1/model-jobs/${jobId}/accept`)
+    .set('Authorization', owner.authorization);
+const previewUrls = (owner: OrderLogin, jobId: string) =>
+  api()
+    .get(`/api/v1/model-jobs/${jobId}/preview-url`)
+    .set('Authorization', owner.authorization);
+
+describe('자연어 3D 결과 등록·미리보기 (e2e)', () => {
+  beforeAll(async () => {
+    context = await createOrderAuthHarness((builder) =>
+      builder.overrideProvider(ObjectStorage).useValue(storage),
+    );
+  }, 60_000);
+  afterAll(async () => {
+    await context?.close();
+  });
+  beforeEach(async () => {
+    storage.reset();
+    // 시험마다 고객을 새로 가입시키므로 가입·로그인 횟수 제한을 비운다
+    await context.db.delete(s.rateLimitCounters);
+  });
+
+  it('결과를 새 불변 키로 복사해 MM 파일로 등록하고 형상 분석을 건다', async () => {
+    const owner = await registerAndLogin(context);
+    const { jobId, resultKey } = await storedJob(owner);
+    const res = await accept(owner, jobId).expect(200);
+    const { fileId } = modelJobAcceptedSchema.parse(res.body);
+
+    const [file] = await context.db
+      .select()
+      .from(s.uploadedFiles)
+      .where(eq(s.uploadedFiles.publicId, fileId));
+    expect(file).toMatchObject({
+      ownerId: owner.user.id,
+      kind: 'MODEL',
+      format: 'STL',
+      unit: 'MM',
+      status: 'UPLOADED',
+      sizeBytes: PRINT_BYTES,
+      uploadKey: resultKey,
+      deletedAt: null,
+    });
+    // 작업 결과 키를 그대로 가리키지 않는다(파일을 지워도 작업 결과는 남는다)
+    expect(file!.storageKey).toMatch(/^files\/[0-9a-f]{32}\.stl$/);
+    expect(storage.objects.get(file!.storageKey!)?.sizeBytes).toBe(PRINT_BYTES);
+    expect(storage.objects.has(resultKey)).toBe(true);
+
+    const [analysis] = await context.db
+      .select()
+      .from(s.analysisJobs)
+      .where(eq(s.analysisJobs.fileId, file!.id));
+    expect(analysis).toMatchObject({ status: 'QUEUED', trigger: 'UPLOAD' });
+    expect(file!.currentAnalysisJobId).toBe(analysis!.id);
+
+    const fileView = fileResponseSchema.parse(
+      (
+        await api()
+          .get(`/api/v1/files/${fileId}`)
+          .set('Authorization', owner.authorization)
+          .expect(200)
+      ).body,
+    );
+    expect(fileView).toMatchObject({
+      fileId,
+      unit: 'MM',
+      status: 'UPLOADED',
+      analysis: { status: 'QUEUED' },
+    });
+
+    const job = modelJobResponseSchema.parse(
+      (
+        await api()
+          .get(`/api/v1/model-jobs/${jobId}`)
+          .set('Authorization', owner.authorization)
+          .expect(200)
+      ).body,
+    );
+    expect(job.resultFileId).toBe(fileId);
+  });
+
+  it('다시 부르면 같은 fileId이고 파일을 하나만 만든다', async () => {
+    const owner = await registerAndLogin(context);
+    const { jobId } = await storedJob(owner);
+    const [first, second] = await Promise.all([
+      accept(owner, jobId).expect(200),
+      accept(owner, jobId).expect(200),
+    ]);
+    const third = await accept(owner, jobId).expect(200);
+    const ids = [first, second, third].map(
+      (res) => modelJobAcceptedSchema.parse(res.body).fileId,
+    );
+    expect(new Set(ids).size).toBe(1);
+    const files = await context.db
+      .select()
+      .from(s.uploadedFiles)
+      .where(eq(s.uploadedFiles.ownerId, owner.user.id));
+    expect(files).toHaveLength(1);
+    expect(storage.calls.filter((call) => call.op === 'copy')).toHaveLength(1);
+  });
+
+  it('등록한 파일을 지웠으면 새 파일을 등록한다', async () => {
+    const owner = await registerAndLogin(context);
+    const { jobId } = await storedJob(owner);
+    const { fileId } = modelJobAcceptedSchema.parse(
+      (await accept(owner, jobId).expect(200)).body,
+    );
+    await context.db
+      .update(s.uploadedFiles)
+      .set({ deletedAt: new Date() })
+      .where(eq(s.uploadedFiles.publicId, fileId));
+    const again = modelJobAcceptedSchema.parse(
+      (await accept(owner, jobId).expect(200)).body,
+    );
+    expect(again.fileId).not.toBe(fileId);
+  });
+
+  it.each(['WAITING_GPU', 'CPU_RUNNING', 'FAILED', 'CANCELED'] as const)(
+    '%s 작업은 등록·미리보기 모두 409 MODEL_JOB_NOT_SUCCEEDED',
+    async (status) => {
+      const owner = await registerAndLogin(context);
+      const { jobId } = await storedJob(owner, { status });
+      const res = await accept(owner, jobId).expect(409);
+      expect(code(res.body)).toBe('MODEL_JOB_NOT_SUCCEEDED');
+      expect(
+        (res.body as { error: { details: { status: string } } }).error.details
+          .status,
+      ).toBe(status);
+      expect(code((await previewUrls(owner, jobId).expect(409)).body)).toBe(
+        'MODEL_JOB_NOT_SUCCEEDED',
+      );
+    },
+  );
+
+  it('남의 작업과 없는 작업은 404, 로그인 없으면 401', async () => {
+    const owner = await registerAndLogin(context);
+    const other = await registerAndLogin(context);
+    const { jobId } = await storedJob(owner);
+    expect(code((await accept(other, jobId).expect(404)).body)).toBe(
+      'NOT_FOUND',
+    );
+    expect(code((await previewUrls(other, jobId).expect(404)).body)).toBe(
+      'NOT_FOUND',
+    );
+    await accept(owner, 'mjb_doesnotexist000000').expect(404);
+    await api().post(`/api/v1/model-jobs/${jobId}/accept`).expect(401);
+  });
+
+  it('결과 객체가 저장소에 없으면 410이고 파일을 만들지 않는다', async () => {
+    const owner = await registerAndLogin(context);
+    const { jobId } = await storedJob(owner, { putObjects: false });
+    expect(code((await accept(owner, jobId).expect(410)).body)).toBe(
+      'MODEL_JOB_RESULT_GONE',
+    );
+    const files = await context.db
+      .select()
+      .from(s.uploadedFiles)
+      .where(eq(s.uploadedFiles.ownerId, owner.user.id));
+    expect(files).toHaveLength(0);
+  });
+
+  it('복사본 크기가 다르면 503으로 롤백하고 다시 부르면 등록된다', async () => {
+    const owner = await registerAndLogin(context);
+    const { jobId } = await storedJob(owner);
+    storage.copySizeDelta = 1;
+    expect(code((await accept(owner, jobId).expect(503)).body)).toBe(
+      'STORAGE_UNAVAILABLE',
+    );
+    const [job] = await context.db
+      .select()
+      .from(s.modelJobs)
+      .where(eq(s.modelJobs.publicId, jobId));
+    expect(job!.resultFileId).toBeNull();
+    storage.copySizeDelta = 0;
+    await accept(owner, jobId).expect(200);
+  });
+
+  it('생성 결과는 세 미리보기 URL을 5분 기한으로 준다', async () => {
+    const owner = await registerAndLogin(context);
+    const { jobId } = await storedJob(owner);
+    const before = Date.now();
+    const urls = modelJobPreviewUrlsSchema.parse(
+      (await previewUrls(owner, jobId).expect(200)).body,
+    );
+    expect(urls.previewGlbUrl).toContain(`model-jobs/${jobId}/`);
+    expect(urls.previewGlbUrl).toContain('preview.glb');
+    expect(urls.bakedGlbUrl).toContain('baked.glb');
+    expect(urls.conceptImageUrl).toContain('concept.png');
+    const ttl = Date.parse(urls.expiresAt) - before;
+    expect(ttl).toBeGreaterThan(290_000);
+    expect(ttl).toBeLessThanOrEqual(305_000);
+    const signed = storage.calls.filter((call) => call.op === 'presignGet');
+    expect(signed.map((call) => call.options?.contentType)).toEqual([
+      'model/gltf-binary',
+      'model/gltf-binary',
+      'image/png',
+    ]);
+  });
+
+  it('정밀 편집 결과는 색 있는 모양·그림이 null이다', async () => {
+    const owner = await registerAndLogin(context);
+    const { jobId } = await storedJob(owner, { kind: 'PRECISE_EDIT' });
+    const urls = modelJobPreviewUrlsSchema.parse(
+      (await previewUrls(owner, jobId).expect(200)).body,
+    );
+    expect(urls.previewGlbUrl).toContain('preview.glb');
+    expect(urls.bakedGlbUrl).toBeNull();
+    expect(urls.conceptImageUrl).toBeNull();
+  });
+});
