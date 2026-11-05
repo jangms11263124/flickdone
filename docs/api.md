@@ -1203,15 +1203,42 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 
 ### 외부 시스템 토큰 — `/admin/service-clients`
 
+구현: S15P31D110-44. 관리자(A)만. 같은 동작을 운영자 CLI(`backend/tools/service-token.ts`, [173 문서](./ai/173-nl3d-gpu-worker.md))로도 할 수 있다(같은 함수).
+
 `POST`는 `{ name, scopes }`를 받고 토큰을 이 응답에서 1번만 보여 준다. `GET`은 토큰 값을 뺀 목록, `POST /{clientId}/revoke`는 토큰 폐기.
+
+| 요청 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `name` | string | O | 구분용 이름(예: `MES`). 앞뒤 공백을 뺀 1~100자, 제어 문자 없이. 같은 이름도 된다 |
+| `scopes` | enum[] | O | 아래 범위 1개 이상, 중복 불가 |
 
 | scope | 할 수 있는 일 |
 |---|---|
 | `PRODUCTION_READ` | 조회, 출력용 파일 |
 | `PRODUCTION_EVENT_WRITE` | 제작 이벤트 `PRINTING`·`COMPLETED` |
 | `SHIPMENT_WRITE` | 출고 `SHIPPED` |
+| `GPU_WORKER` | 자연어 3D GPU 워커 내부 API (14장) |
 
 범위 밖 요청은 `403`.
+
+```json
+201 Created  (Cache-Control: no-store)
+{ "clientId": "svc_8Kd2xQaP1z", "name": "MES", "scopes": ["PRODUCTION_READ", "PRODUCTION_EVENT_WRITE", "SHIPMENT_WRITE"], "revokedAt": null, "token": "svc_…(43자)" }
+
+GET 200
+{ "items": [ { "clientId": "svc_8Kd2xQaP1z", "name": "MES", "scopes": ["PRODUCTION_READ"], "revokedAt": null } ] }
+
+POST /svc_8Kd2xQaP1z/revoke → 200
+{ "clientId": "svc_8Kd2xQaP1z", "name": "MES", "scopes": ["PRODUCTION_READ"], "revokedAt": "2026-11-05T07:10:00.000Z" }
+```
+
+- 토큰은 `svc_` + 무작위 32바이트(base64url). DB에는 SHA-256만 저장하고, 잃어버리면 다시 볼 수 없으니 폐기하고 새로 발급한다
+- 같은 발급 요청을 다시 보내면 토큰이 하나 더 생긴다(멱등성 키를 쓰지 않음: 응답을 저장하면 토큰 원문이 DB에 남는다)
+- 목록은 폐기한 것까지 만든 순서로 보여 준다. 토큰·해시는 없다
+- 폐기하면 그 토큰은 다음 요청부터 `401`. 이미 폐기한 것을 다시 폐기하면 처음 폐기 시각을 그대로 돌려준다
+- 폐기 주소에는 **토큰이 아니라 `clientId`**를 쓴다. 둘 다 `svc_`로 시작하지만 토큰을 주소에 넣으면 접근 로그에 남을 수 있다(서버는 `404`)
+
+**에러**: `400 VALIDATION_FAILED` (발급 본문) · `401 LOGIN_REQUIRED`·`UNAUTHORIZED` (서비스 토큰으로는 안 됨) · `403 FORBIDDEN` (고객·운영자) · `404 NOT_FOUND` (없는 `clientId`)
 
 **MES(S) 조회 범위**: 서버가 쿼리와 상관없이 **한 번이라도 제작 대기가 된 주문(취소 포함)**으로 고정한다. `GET /orders`, `GET /orders/{orderNo}`, `status-events`, `production-file` 모두 같은 범위다.
 - 응답은 제작 지시 필드만. 고객 개인정보(이름·연락처·회사·이메일)와 작업자 식별자는 뺀다

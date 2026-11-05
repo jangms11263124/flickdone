@@ -6,7 +6,7 @@ import { delimiter, join, resolve } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { eq } from 'drizzle-orm';
 import request from 'supertest';
-import { issueServiceToken } from '../tools/service-token';
+import { issueServiceToken } from '../src/auth/service-clients';
 import * as s from '../src/db/schema';
 import { ANALYZER_VERSION } from '../src/files/analysis-request';
 import { modelJobResponseSchema } from '../src/model-jobs/model-jobs.schema';
