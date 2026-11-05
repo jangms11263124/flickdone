@@ -50,6 +50,35 @@ def _unit(vectors):
     return vectors / np.linalg.norm(vectors, axis=1)[:, None]
 
 
+def _has_free_end(scene, centre, axis, inward, across, along, cross, ratio):
+    """A protrusion must stay narrow near at least one axial exit.
+
+    Both ends widening into a body describes a bridge/handle, not a pin. Sample
+    inside the exit rather than on its float32 boundary. Ambiguous exits stay
+    walls; the test is positive evidence for a free tip, not topology proof.
+    """
+    free = np.zeros(len(centre), dtype=bool)
+    width = np.minimum(along, cross)
+    for direction in (axis, -axis):
+        distance = _first_hit(scene, centre, direction)
+        valid = np.isfinite(distance) & (distance > 0) & (width > 0)
+        setback = np.minimum(width * 0.25, distance * 0.5)
+        travel = np.where(valid, distance - setback, 0)
+        tip = centre + direction * travel[:, None]
+        a = _chord(scene, tip, inward)
+        b = _chord(scene, tip, across)
+        free |= (
+            valid
+            & np.isfinite(a)
+            & np.isfinite(b)
+            & (a > 0)
+            & (b > 0)
+            & (a <= ratio * along)
+            & (b <= ratio * cross)
+        )
+    return free
+
+
 def _centred_test(scene, middle, inward, axis, settings):
     """Centre in the cross-section across `axis`; return (pin, width)."""
     across = _unit(np.cross(inward, axis))
@@ -70,6 +99,7 @@ def _centred_test(scene, middle, inward, axis, settings):
         & (cross <= ratio * along)
         & (along <= ratio * cross)
     )
+    pin &= _has_free_end(scene, centre, axis, inward, across, along, cross, ratio)
     width = np.minimum(along, cross)
     for k in range(1, settings.pin_directions):
         angle = np.pi * k / settings.pin_directions
@@ -210,6 +240,12 @@ class PinSplitter:
             self.decided[face] = strong
         return self.decided[face]
 
+    def classify_faces(self, faces):
+        """Bound temporary ray arrays while avoiding one scene call per face."""
+        faces = list(dict.fromkeys(int(f) for f in faces))
+        for start in range(0, len(faces), self.BLOCK):
+            self._classify(faces[start : start + self.BLOCK])
+
     def first_wall(self, mask):
         """Smallest stored probe in mask that is not on a pin face.
 
@@ -258,6 +294,7 @@ def split_p01(value, record, samples, splitter, settings):
     faces, values = samples["faceIds"], samples["values"]
     low = np.unique(faces[values < settings.pin_candidate_max_mm])
     try:
+        splitter.classify_faces(low)
         for face in low:
             splitter.is_pin_face(face)
     except PinSplitAbandoned as exc:
@@ -271,6 +308,8 @@ def split_p01(value, record, samples, splitter, settings):
     on_pin = np.isin(faces, np.fromiter(pins, dtype=np.int64, count=len(pins)))
     if not on_pin.any() or on_pin.all():
         record["pinSplit"]["state"] = "NOT_NEEDED" if not on_pin.any() else "ABANDONED"
+        if on_pin.all():
+            record["pinSplit"]["reasonCode"] = "NO_WALL_LEFT"
         return value, record
     kept = values[~on_pin]
     p01 = float(np.quantile(kept, 0.01, method="linear"))

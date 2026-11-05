@@ -50,6 +50,21 @@ def _pin_split_summary(local, wall_record):
     }
 
 
+def _guard_pin_feature_evidence(local, wall_record, feature):
+    """Do not let future feature PASS evidence silently discard detected pins."""
+    applied = any(
+        (record.get("pinSplit") or {}).get("state") == "APPLIED"
+        for record in (local, wall_record)
+    )
+    entry = feature["measurementStatus"]["minFeatureMm"]
+    if applied and entry["state"] not in {"NOT_RUN", "FAILED"}:
+        feature["minFeatureMm"] = None
+        feature["reasonCode"] = "PIN_FEATURE_EVIDENCE_CONFLICT"
+        entry.update(
+            state="FAILED", reasonCode="PIN_FEATURE_EVIDENCE_CONFLICT", evidence=None
+        )
+
+
 def analyze_file(source, unit, settings, directory, *, budget):
     inspection_settings = request_settings(settings)
     limits = Limits()
@@ -121,6 +136,7 @@ def analyze_file(source, unit, settings, directory, *, budget):
             diagnostics=selected_diagnostics,
         ),
     )
+    _guard_pin_feature_evidence(local, wall_record, feature)
     cavity_settings = CavitySettings()
     cavity_settings = replace(
         cavity_settings,

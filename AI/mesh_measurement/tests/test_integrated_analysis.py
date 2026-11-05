@@ -25,6 +25,70 @@ SETTINGS = {"repair": True, "wallPercentile": 1, "overhangAngleDeg": 45}
 
 
 class IntegratedAnalysisTests(unittest.TestCase):
+    def test_real_pin_split_cannot_silently_use_future_feature_pass(self):
+        from tests.test_wall_pins import stepped, polygon
+
+        original = integrated_analysis._inspect_feature_geometry
+
+        def future_feature(*args, **kwargs):
+            feature = original(*args, **kwargs)
+            feature["minFeatureMm"] = 1.0
+            feature["measurementStatus"]["minFeatureMm"].update(
+                state="MEASURED", reasonCode=None, evidence={}
+            )
+            return feature
+
+        with patch.object(
+            integrated_analysis, "_inspect_feature_geometry", side_effect=future_feature
+        ):
+            result = self.run_mesh(stepped(polygon(0.2)))
+        self.assertEqual(result["analysisDiagnostics"]["pinSplit"]["state"], "APPLIED")
+        self.assertIsNone(result["minFeatureMm"])
+        self.assertEqual(
+            result["measurementStatus"]["minFeatureMm"]["reasonCode"],
+            "PIN_FEATURE_EVIDENCE_CONFLICT",
+        )
+
+    def test_pin_split_rejects_future_feature_pass_evidence(self):
+        for state in ("MEASURED", "NONE_DETECTED"):
+            for local_applied in (True, False):
+                local = {
+                    "pinSplit": {"state": "APPLIED" if local_applied else "NO_PIN"}
+                }
+                p01 = {
+                    "pinSplit": {"state": "NOT_APPLIED" if local_applied else "APPLIED"}
+                }
+                feature = {
+                    "minFeatureMm": 1.0,
+                    "reasonCode": None,
+                    "measurementStatus": {
+                        "minFeatureMm": {
+                            "state": state,
+                            "method": "future",
+                            "reasonCode": None,
+                            "evidence": {},
+                        }
+                    },
+                }
+                integrated_analysis._guard_pin_feature_evidence(local, p01, feature)
+                self.assertIsNone(feature["minFeatureMm"])
+                self.assertEqual(
+                    feature["measurementStatus"]["minFeatureMm"]["state"], "FAILED"
+                )
+                self.assertEqual(feature["reasonCode"], "PIN_FEATURE_EVIDENCE_CONFLICT")
+
+    def test_pin_guard_preserves_current_incomplete_feature_states(self):
+        for state in ("NOT_RUN", "FAILED"):
+            entry = {"state": state, "reasonCode": "ORIGINAL", "evidence": None}
+            feature = {
+                "minFeatureMm": None,
+                "measurementStatus": {"minFeatureMm": entry.copy()},
+            }
+            integrated_analysis._guard_pin_feature_evidence(
+                {"pinSplit": {"state": "APPLIED"}}, {}, feature
+            )
+            self.assertEqual(feature["measurementStatus"]["minFeatureMm"], entry)
+
     def run_mesh(self, mesh, unit="MM", verify=None):
         with tempfile.TemporaryDirectory() as folder:
             directory = Path(folder)

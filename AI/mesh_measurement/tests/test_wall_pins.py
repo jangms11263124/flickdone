@@ -95,6 +95,47 @@ def rectangle(width, length):
     )
 
 
+def bridge(width=0.3, height=0.4):
+    """One closed shell: base and two posts joined by a narrow horizontal bar."""
+    axes = [
+        [-3.5, -2.5, 2.5, 3.5],
+        [-1.5, -width / 2, width / 2, 1.5],
+        [0, 1, 2.5 - height / 2, 2.5 + height / 2, 3],
+    ]
+    cells = {
+        (i, j, k)
+        for i in range(3)
+        for j in range(3)
+        for k in range(4)
+        if k == 0 or i in (0, 2) or (j == 1 and k == 2)
+    }
+    vertices, faces = [], []
+    for cell in sorted(cells):
+        for axis in range(3):
+            other = [a for a in range(3) if a != axis]
+            for step in (-1, 1):
+                neighbour = list(cell)
+                neighbour[axis] += step
+                if tuple(neighbour) in cells:
+                    continue
+                quad = []
+                for a, b in ((0, 0), (1, 0), (1, 1), (0, 1)):
+                    point = list(cell)
+                    point[axis] += step == 1
+                    point[other[0]] += a
+                    point[other[1]] += b
+                    quad.append([axes[d][point[d]] for d in range(3)])
+                offset = len(vertices)
+                vertices.extend(quad)
+                faces.extend(
+                    [[offset, offset + 1, offset + 2], [offset, offset + 2, offset + 3]]
+                )
+    mesh = trimesh.Trimesh(vertices=vertices, faces=faces)
+    mesh.fix_normals()
+    assert mesh.is_watertight and mesh.is_volume
+    return mesh
+
+
 def local(mesh, settings=WallSettings(), clock=None):
     inspection = inspect_geometry(mesh, "MM", InspectionSettings(repair=False))
     args = (
@@ -106,6 +147,51 @@ def local(mesh, settings=WallSettings(), clock=None):
 
 
 class PinSplitTests(unittest.TestCase):
+    def test_p01_preclassification_uses_bounded_batches(self):
+        splitter = wall_pins.PinSplitter.__new__(wall_pins.PinSplitter)
+        with patch.object(splitter, "_classify") as classify:
+            splitter.classify_faces(range(splitter.BLOCK * 2 + 1))
+        self.assertEqual(
+            [len(call.args[0]) for call in classify.call_args_list],
+            [splitter.BLOCK, splitter.BLOCK, 1],
+        )
+
+    def test_bridge_attached_at_both_ends_stays_a_wall(self):
+        for width, height in ((0.3, 0.4), (0.25, 0.3)):
+            for angle in (0, 0.37):
+                mesh = bridge(width, height)
+                mesh.apply_transform(
+                    trimesh.transformations.rotation_matrix(angle, [0, 0, 1])
+                )
+                result = inspect_wall_geometry(mesh, "MM")
+                self.assertLess(result["wallThicknessP01Mm"], 0.4)
+                self.assertAlmostEqual(
+                    result["localWallInspection"]["minimumObservedMm"], width, places=3
+                )
+
+    def test_subdivided_bridge_stays_a_wall(self):
+        mesh = bridge()
+        vertices, faces = trimesh.remesh.subdivide_to_size(
+            mesh.vertices, mesh.faces, max_edge=0.3
+        )
+        mesh = trimesh.Trimesh(vertices=vertices, faces=faces)
+        result = local(mesh)
+        self.assertAlmostEqual(result["minimumObservedMm"], 0.3, places=3)
+
+    def test_split_keeps_current_raw_evidence_consistent(self):
+        for sides in (5, 24):
+            record = local(
+                stepped(polygon(0.2, sides)),
+                replace(WallSettings(), local_normal_dot_max=-0.9),
+            )
+            excluded = record["excludedObservation"]
+            minimum = record["minimumObservedMm"]
+            if excluded is not None:
+                minimum = min(minimum, excluded["minimumMm"])
+            self.assertAlmostEqual(record["rawMinimumObservedMm"], minimum)
+            if excluded is None:
+                self.assertEqual(record["excludedProbeCount"], 0)
+
     def test_fixture_is_one_closed_shell(self):
         for inner in (polygon(0.2), rectangle(0.25, 4)):
             mesh = stepped(inner)
@@ -233,6 +319,9 @@ class PinSplitTests(unittest.TestCase):
                 self.decided = {1: True}
                 self.asked = []
 
+            def classify_faces(self, faces):
+                self.batched = list(faces)
+
             def is_pin_face(self, face):
                 face = int(face)
                 self.asked.append(face)
@@ -254,6 +343,7 @@ class PinSplitTests(unittest.TestCase):
             WallSettings(),
         )
         self.assertEqual(sorted(set(splitter.asked)), [1, 2, 3])
+        self.assertEqual(splitter.batched, [1, 2, 3])
         self.assertEqual(record["pinSplit"]["state"], "APPLIED")
         self.assertEqual(record["pinSplit"]["excludedSampleCount"], 100)
         self.assertEqual(record["pinSplit"]["unsplitP01Mm"], 0.2)
@@ -261,6 +351,9 @@ class PinSplitTests(unittest.TestCase):
 
     def test_p01_split_abandoned_keeps_the_value(self):
         class Late:
+            def classify_faces(self, faces):
+                raise wall_pins.PinSplitAbandoned("PIN_TIME_LIMIT")
+
             def is_pin_face(self, face):
                 raise wall_pins.PinSplitAbandoned("PIN_TIME_LIMIT")
 
@@ -274,6 +367,27 @@ class PinSplitTests(unittest.TestCase):
         )
         self.assertEqual(p01, 0.2)
         self.assertEqual(record["pinSplit"]["state"], "ABANDONED")
+
+    def test_p01_all_pin_samples_explain_why_split_is_abandoned(self):
+        class AllPins:
+            def classify_faces(self, faces):
+                pass
+
+            def is_pin_face(self, face):
+                return True
+
+            def pin_faces(self):
+                return {1}
+
+        value, record = wall_pins.split_p01(
+            0.2,
+            {"evidence": {}},
+            {"faceIds": np.array([1]), "values": np.array([0.2])},
+            AllPins(),
+            WallSettings(),
+        )
+        self.assertEqual(value, 0.2)
+        self.assertEqual(record["pinSplit"]["reasonCode"], "NO_WALL_LEFT")
 
     def test_inch_input_is_split_in_millimetres(self):
         mesh = stepped(polygon(0.2))

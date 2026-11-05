@@ -79,6 +79,20 @@ const rule = (
 ) => evaluated.checks.find((c) => c.ruleCode === code);
 
 describe('S15P31D110-265 미세 핀 실제 워커 결과 → BE DFM 판정', () => {
+  it('양 끝이 붙은 0.3mm 막대를 벽에 남기면 FAIL·검토를 유지한다', () => {
+    // AI test_bridge_attached_at_both_ends_stays_a_wall의 측정값을 소비한다.
+    const evaluated = evaluateMeshAnalysis(
+      samplePricingPolicy,
+      item,
+      row({ wallThicknessP01Mm: '0.3', wallLocalMinMm: '0.3' }),
+    );
+    expect(evaluated).toMatchObject({
+      verdict: 'FAIL',
+      autoQuoteAllowed: false,
+      reviewReasons: ['DFM_FAIL'],
+    });
+  });
+
   it('핀을 뺀 벽 두께와 미세 피처 미측정으로 정답 WARN·자동 견적이 된다', () => {
     expect(manifest.analyzerVersion).toBe('0.2.4');
     const evaluated = evaluateMeshAnalysis(samplePricingPolicy, item, row());

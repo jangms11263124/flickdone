@@ -395,6 +395,19 @@ def _split_pins(
         excluded = above_excluded
     total["minimumObservedMm"], total["witness"] = accepted
     total["excludedObservation"] = excluded
+    # These are current wall evidence, not the pre-split pin observations.
+    if excluded is None or accepted[0] <= excluded["minimumMm"]:
+        total["rawMinimumObservedMm"], total["rawWitness"] = accepted
+    else:
+        total["rawMinimumObservedMm"] = excluded["minimumMm"]
+        total["rawWitness"] = excluded["witness"]
+    split["unsplitExcludedProbeCount"] = total["excludedProbeCount"]
+    excluded_pins = sum(
+        int((~splitter.c["keep"][slice(*splitter.rows[f])]).sum()) for f in pins
+    )
+    total["excludedProbeCount"] -= excluded_pins
+    if excluded is None:
+        total["excludedProbeCount"] = 0
     width = splitter.minimum_pin_width()
     split.update(
         state="APPLIED",
