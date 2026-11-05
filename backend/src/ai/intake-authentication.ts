@@ -20,15 +20,21 @@ export class IntakeAuthentication {
 
   async authenticate(request: Request): Promise<IntakeActor> {
     // Authorization가 있으면 실패한 토큰도 guest 쿠키로 우회하지 않는다.
-    if (request.headers.authorization !== undefined) {
-      const user = await this.accessToken.authenticate(request);
-      if (user.role !== 'CUSTOMER')
-        throw new ApiError(403, 'FORBIDDEN', '고객만 요청할 수 있습니다');
-      return { kind: 'USER', id: user.id, tokenVersion: user.tokenVersion };
-    }
+    if (request.headers.authorization !== undefined)
+      return this.customer(request);
     assertCsrfHeader(request);
     const session = await touchGuestSession(this.db, request);
     if (!session) throw guestSessionRequired();
     return { kind: 'GUEST', id: session };
+  }
+
+  /** 회원 고객만 (재주문처럼 비회원이 쓸 수 없는 요청). 토큰 없음·무효 401, 직원 403 */
+  async customer(
+    request: Request,
+  ): Promise<Extract<IntakeActor, { kind: 'USER' }>> {
+    const user = await this.accessToken.authenticate(request);
+    if (user.role !== 'CUSTOMER')
+      throw new ApiError(403, 'FORBIDDEN', '고객만 요청할 수 있습니다');
+    return { kind: 'USER', id: user.id, tokenVersion: user.tokenVersion };
   }
 }

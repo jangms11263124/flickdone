@@ -18,6 +18,17 @@ export const quoteCreateSchema = z.strictObject({
   specFileId: z.string().min(1).max(24).optional(),
   items: z.array(itemCreateSchema).max(99).default([]),
 });
+/** 다시 견적 (api.md 7장). 품목 번호는 주문 품목 전체 번호(ORD-…-01), 생략하면 전 품목 */
+export const reorderSchema = z.strictObject({
+  itemNos: z
+    .array(z.string().min(1).max(28))
+    .min(1)
+    .max(99)
+    .refine((nos) => new Set(nos).size === nos.length, {
+      message: '품목 번호가 중복됩니다',
+    })
+    .optional(),
+});
 export const commonPatchSchema = z.strictObject({
   // 사양서 교체(F1-04). null이면 뺀다. 이전 사양서는 삭제 처리된다
   specFileId: z.string().min(1).max(24).nullable().optional(),
@@ -90,6 +101,12 @@ export const interpretResponseSchema = z.strictObject({
   roundLimitReached: z.boolean().optional(),
   specUnreviewed: z.boolean(),
 });
+const itemOptionsSchema = z.strictObject({
+  materialCode: z.string().nullable(),
+  quantity: z.number().int().nullable(),
+  finishCodes: z.array(z.string()),
+  layerHeightMm: z.number().nullable(),
+});
 export const quoteResponseSchema = z.strictObject({
   quoteNo: z.string(),
   status: z.string(),
@@ -102,12 +119,9 @@ export const quoteResponseSchema = z.strictObject({
     z.strictObject({
       itemNo: z.number().int(),
       file: z.strictObject({ fileId: z.string(), name: z.string() }),
-      options: z.strictObject({
-        materialCode: z.string().nullable(),
-        quantity: z.number().int().nullable(),
-        finishCodes: z.array(z.string()),
-        layerHeightMm: z.number().nullable(),
-      }),
+      options: itemOptionsSchema,
+      // 다시 견적으로 만든 품목의 원래 주문 옵션 (참고용, ERD 6.10). 그 밖에는 null
+      draftOptions: itemOptionsSchema.nullable(),
     }),
   ),
   // 마지막 AI 해석 회차 상태 (S15P31D110-161). 해석 전이면 null. 질문은 개인정보를 가린 값
