@@ -11,6 +11,13 @@ import { parseBody } from '../common/validation';
 import { DRIZZLE, type Db } from '../db/drizzle.module';
 import { PgListener } from '../db/pg-listener';
 import * as s from '../db/schema';
+import {
+  issuedQuote,
+  loadMasterNames,
+  quoteCodes,
+  quoteDocument,
+} from '../documents/business-documents';
+import { renderPdf } from '../documents/pdf-renderer';
 import type { PolicySnapshot } from '../policy/policy.schema';
 import { QuoteAccess, type QuoteActor } from './quote-access';
 import { quoteEventStream } from './quote-events';
@@ -265,6 +272,21 @@ export class QuoteService {
       };
     });
     return result ?? this.intake.get(request, quoteNo);
+  }
+
+  /** 견적서 PDF (P1). 권한은 상세 조회와 같고, 직원이 받아도 고객용 값만 그린다 */
+  async pdf(request: Request, quoteNo: string) {
+    const quote = issuedQuote(await this.get(request, quoteNo));
+    const codes = quoteCodes(quote);
+    const names = await loadMasterNames(
+      this.db,
+      codes.materials,
+      codes.finishes,
+    );
+    return {
+      fileName: `quote-${quote.quoteNo}-r${quote.revisionNo}.pdf`,
+      body: await renderPdf(quoteDocument(quote, names, new Date())),
+    };
   }
 
   private async context(

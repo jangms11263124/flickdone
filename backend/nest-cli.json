@@ -4,6 +4,9 @@
   "sourceRoot": "src",
   "compilerOptions": {
     "deleteOutDir": true,
-    "assets": [{ "include": "ai/assets/**/*", "watchAssets": true }]
+    "assets": [
+      { "include": "ai/assets/**/*", "watchAssets": true },
+      { "include": "documents/assets/**/*" }
+    ]
   }
 }
