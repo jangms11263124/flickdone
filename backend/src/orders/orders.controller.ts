@@ -25,7 +25,8 @@ export const statusEventResponseSchema = z.strictObject({
   toStatus: z.enum(orderStatus.enumValues),
   applied: z.boolean(),
   recordedAt: z.iso.datetime(),
-  notAppliedReason: z.enum(['DUPLICATE']).optional(), // MES 경로가 생기면 LATE 추가
+  // DUPLICATE: 이미 그 상태, LATE: MES 보고가 마지막 적용 시각보다 이름 (둘 다 기록만)
+  notAppliedReason: z.enum(['DUPLICATE', 'LATE']).optional(),
 });
 const replayedHeader = {
   'Idempotent-Replayed': {
@@ -75,25 +76,30 @@ export class OrdersController {
 
   @Post(':orderNo/status-events')
   @ApiBody({ schema: openApiSchema(orderStatusSchema) })
-  @ApiHeader({ name: 'Idempotency-Key', required: false })
+  @ApiHeader({
+    name: 'Idempotency-Key',
+    required: false,
+    description: 'MES(서비스 토큰)는 필수, 사람 사용자는 선택',
+  })
   @ApiResponse({
     status: 201,
     description:
-      '적용됨. 고객은 RECEIVED·REVIEWING → CANCELLED, 운영자는 검토·제작 진행·반려(사유 필수)·취소(출력 전)·재제작 되돌림(PRINTING·COMPLETED → QUEUED, 사유·fault 필수, itemNos 생략 = 전 품목, remakeChargeKrw는 CUSTOMER만). MES 경로는 아직 없음',
+      '적용됨. 고객은 RECEIVED·REVIEWING → CANCELLED, 운영자는 검토·제작 진행·반려(사유 필수)·취소(출력 전)·재제작 되돌림(PRINTING·COMPLETED → QUEUED, 사유·fault 필수, itemNos 생략 = 전 품목, remakeChargeKrw는 CUSTOMER만). MES(서비스 토큰)는 PRINTING·COMPLETED(PRODUCTION_EVENT_WRITE)·SHIPPED(SHIPMENT_WRITE)만, occurredAt 필수, 제작 대기가 된 적 있는 주문만',
     schema: openApiSchema(statusEventResponseSchema, 'output'),
     headers: replayedHeader,
   })
   @ApiResponse({
     status: 200,
-    description: '이미 그 상태 → 기록만 (applied: false, notAppliedReason)',
+    description:
+      '기록만 (applied: false). DUPLICATE = 이미 그 상태, LATE = MES 보고가 마지막 적용 시각보다 이름(상태 유지, 출력하지 않음)',
     schema: openApiSchema(statusEventResponseSchema, 'output'),
     headers: replayedHeader,
   })
   @ApiErrors({
-    400: 'VALIDATION_FAILED (반려·되돌림 사유, 되돌림 귀책 없음, 이 주문이 아닌 itemNos 포함)',
-    401: 'LOGIN_REQUIRED · UNAUTHORIZED',
-    403: 'FORBIDDEN (고객이 CANCELLED 외 요청)',
-    404: 'NOT_FOUND (고객은 내 주문만)',
+    400: 'VALIDATION_FAILED (반려·되돌림 사유, 되돌림 귀책 없음, 이 주문이 아닌 itemNos 포함, MES occurredAt 없음·5분 넘게 미래) · IDEMPOTENCY_KEY_REQUIRED (MES)',
+    401: 'LOGIN_REQUIRED · UNAUTHORIZED (폐기·모르는 서비스 토큰 포함)',
+    403: 'FORBIDDEN (고객이 CANCELLED 외 요청, MES가 범위 밖 상태·권한 범위 없음)',
+    404: 'NOT_FOUND (고객은 내 주문만, MES는 제작 대기가 된 적 있는 주문만)',
     409: 'PAYMENT_REQUIRED · INVALID_STATUS_TRANSITION · IDEMPOTENCY_KEY_REUSED · IDEMPOTENCY_KEY_IN_PROGRESS',
   })
   async changeStatus(
