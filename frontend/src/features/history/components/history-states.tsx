@@ -28,7 +28,7 @@ const NOTICE = 'grid justify-items-center gap-2 px-4 py-12 text-center';
 
 /**
  * 목록을 불러오지 못함. 같은 조건으로 다시 부른다. 빈 목록 안내와 같은 모양으로 두고
- * 다시 시도는 테두리 버튼으로 (화면 전체 실패의 다시 시도, docs/ui-rules.md 2.3. 05 견적서 불러오기 실패와 같은 문구)
+ * 할 일이 다시 시도 하나뿐이라 꽉 찬 파랑으로 둔다 (화면 전체 실패, docs/ui-rules.md 2.1 · 2.3. 05 견적서 불러오기 실패와 같은 문구)
  */
 export function HistoryLoadError({
   message,
@@ -43,7 +43,7 @@ export function HistoryLoadError({
       <p className="text-body text-muted-foreground">
         잠시 후 다시 시도해주세요
       </p>
-      <Button variant="secondary" onClick={onRetry} className="mt-2">
+      <Button variant="primary" onClick={onRetry} className="mt-2">
         다시 시도
       </Button>
     </div>
