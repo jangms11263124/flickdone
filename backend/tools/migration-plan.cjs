@@ -3,6 +3,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { readMigrationFiles } = require('drizzle-orm/migrator');
 const { Client } = require('pg');
+const { drizzle } = require('drizzle-orm/node-postgres');
+const { migrate } = require('drizzle-orm/node-postgres/migrator');
 
 function migrationsFrom(folder) {
   const journal = JSON.parse(
@@ -84,20 +86,51 @@ async function readHistory(client) {
   }
 }
 
+async function applyApproved(migrations, client, approvalHash, execute) {
+  const lock = await client.query(
+    'SELECT pg_try_advisory_lock(1712026) AS locked',
+  );
+  if (!lock.rows[0].locked) throw new Error('MIGRATION_LOCK_BUSY');
+  try {
+    const plan = planFrom(migrations, await readHistory(client));
+    if (plan.approvalHash !== approvalHash)
+      throw new Error('MIGRATION_PLAN_CHANGED');
+    if (plan.pending.length) await execute();
+    const completed = planFrom(migrations, await readHistory(client));
+    if (completed.pending.length) throw new Error('MIGRATION_NOT_COMPLETE');
+    return completed;
+  } finally {
+    await client.query('SELECT pg_advisory_unlock(1712026)');
+  }
+}
+
 async function main() {
+  const args = process.argv.slice(2);
+  if (
+    args.length &&
+    (args.length !== 2 ||
+      args[0] !== '--apply' ||
+      !/^[0-9a-f]{64}$/.test(args[1]))
+  ) {
+    throw new Error('INVALID_MIGRATION_APPROVAL');
+  }
   if (!process.env.DATABASE_URL) throw new Error('MISSING_DATABASE_URL');
-  const migrations = migrationsFrom(path.join(__dirname, '../drizzle'));
+  const folder = path.join(__dirname, '../drizzle');
+  const migrations = migrationsFrom(folder);
   const client = new Client({
     connectionString: process.env.DATABASE_URL,
     connectionTimeoutMillis: 10000,
-    statement_timeout: 10000,
-    query_timeout: 15000,
+    statement_timeout: args.length ? 300000 : 10000,
+    query_timeout: args.length ? 310000 : 15000,
   });
   try {
     await client.connect();
-    process.stdout.write(
-      `${JSON.stringify(planFrom(migrations, await readHistory(client)))}\n`,
-    );
+    const result = args.length
+      ? await applyApproved(migrations, client, args[1], () =>
+          migrate(drizzle(client), { migrationsFolder: folder }),
+        )
+      : planFrom(migrations, await readHistory(client));
+    process.stdout.write(`${JSON.stringify(result)}\n`);
   } finally {
     await client.end();
   }
@@ -109,6 +142,10 @@ if (require.main === module) {
       'INVALID_MIGRATION_JOURNAL',
       'MIGRATION_HISTORY_DRIFT',
       'MISSING_DATABASE_URL',
+      'INVALID_MIGRATION_APPROVAL',
+      'MIGRATION_LOCK_BUSY',
+      'MIGRATION_PLAN_CHANGED',
+      'MIGRATION_NOT_COMPLETE',
     ];
     process.stderr.write(
       `${known.includes(error.message) ? error.message : 'MIGRATION_INSPECTION_FAILED'}\n`,
@@ -117,4 +154,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { migrationsFrom, planFrom, readHistory };
+module.exports = { migrationsFrom, planFrom, readHistory, applyApproved };

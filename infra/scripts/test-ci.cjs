@@ -50,6 +50,15 @@ for (const [file, expected] of [
   );
 }
 for (const name of ['dev-deploy', 'qa-deploy']) {
+  assert.deepEqual(ci[name].artifacts.paths, [
+    'deployment-child.yml',
+    'deployment-plan.json',
+    'migration-review.md',
+  ]);
+  const child = ci[name.replace('-deploy', '-rollout')];
+  assert.deepEqual(child.needs, [name]);
+  assert.equal(child.trigger.include[0].job, name);
+  assert.equal(child.trigger.strategy, 'depend');
   assert.equal(ci[name].script[0], 'bash infra/scripts/build-release.sh');
   assert.ok(
     ci[name].rules.every((rule) =>

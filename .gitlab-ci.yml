@@ -10,6 +10,7 @@ stages:
   - frontend
   - migration
   - deploy
+  - rollout
 
 .deploy-ssh-check:
   stage: check
@@ -163,6 +164,21 @@ dev-deploy:
   script:
     - bash infra/scripts/build-release.sh
     - bash infra/scripts/deploy-from-runner.sh dev
+  artifacts:
+    paths: [deployment-child.yml, deployment-plan.json, migration-review.md]
+    expire_in: 7 days
+
+dev-rollout:
+  stage: rollout
+  needs: [dev-deploy]
+  allow_failure: true
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "develop" && $CI_COMMIT_REF_PROTECTED == "true"'
+  trigger:
+    include:
+      - artifact: deployment-child.yml
+        job: dev-deploy
+    strategy: depend
 
 qa-deploy:
   stage: deploy
@@ -179,3 +195,17 @@ qa-deploy:
   script:
     - bash infra/scripts/build-release.sh
     - bash infra/scripts/deploy-from-runner.sh qa
+  artifacts:
+    paths: [deployment-child.yml, deployment-plan.json, migration-review.md]
+    expire_in: 7 days
+
+qa-rollout:
+  stage: rollout
+  needs: [qa-deploy]
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/ && $CI_COMMIT_REF_PROTECTED == "true"'
+  trigger:
+    include:
+      - artifact: deployment-child.yml
+        job: qa-deploy
+    strategy: depend

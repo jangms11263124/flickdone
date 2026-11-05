@@ -1,8 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-[[ $# == 1 && $1 =~ ^(dev|qa)$ ]] || exit 2
+[[ $# -ge 1 && $# -le 4 && $1 =~ ^(dev|qa)$ ]] || exit 2
 environment=$1
+action=${2:-prepare}
+release_pipeline=${3:-$CI_PIPELINE_ID}
+approval_hash=${4:-}
+[[ $action =~ ^(prepare|apply)$ && $release_pipeline =~ ^[0-9]{1,18}$ ]] || exit 2
+[[ -z $approval_hash || $approval_hash =~ ^[0-9a-f]{64}$ ]] || exit 2
 [[ ${CI_COMMIT_SHA:-} =~ ^[0-9a-f]{40}$ ]] || exit 2
 [[ ${CI_PIPELINE_ID:-} =~ ^[0-9]+$ ]] || exit 2
 [[ -n ${DEPLOY_HOST:-} && $DEPLOY_HOST =~ ^[a-zA-Z0-9.-]+$ ]] || exit 2
@@ -21,12 +26,17 @@ fi
 image_tag=${CI_COMMIT_TAG:-$CI_COMMIT_SHORT_SHA}
 image_tag=${image_tag#v}
 [[ $image_tag =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$ ]] || exit 2
-image_dir="$HOME/d110-images/$CI_COMMIT_SHA/$CI_PIPELINE_ID"
-remote_dir="d110-deploy/releases/$CI_COMMIT_SHA/$CI_PIPELINE_ID"
+image_dir="$HOME/d110-images/$CI_COMMIT_SHA/$release_pipeline"
+remote_dir="d110-deploy/releases/$CI_COMMIT_SHA/$release_pipeline"
 chmod 600 "$DEPLOY_SSH_KEY"
 ssh_options=(-F /dev/null -i "$DEPLOY_SSH_KEY" -o BatchMode=yes
   -o IdentitiesOnly=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=yes
   -o "UserKnownHostsFile=$SSH_KNOWN_HOSTS")
+if [[ $action == apply ]]; then
+  ssh "${ssh_options[@]}" "deploy@$DEPLOY_HOST" \
+    "bash '$remote_dir/deploy-release.sh' '$environment.compose.env' '$image_tag' '$release_pipeline' '$approval_hash'"
+  exit 0
+fi
 files=()
 for image in frontend backend backend-migration; do
   for extension in tar.gz tar.gz.sha256 txt; do
@@ -38,6 +48,9 @@ done
 ssh "${ssh_options[@]}" "deploy@$DEPLOY_HOST" \
   "test -r d110-deploy/$environment.compose.env && mkdir -p '$remote_dir'"
 scp "${ssh_options[@]}" "${files[@]}" infra/scripts/deploy-release.sh \
+  infra/scripts/release-context.sh infra/scripts/prepare-release.sh \
   "deploy@$DEPLOY_HOST:$remote_dir/"
 ssh "${ssh_options[@]}" "deploy@$DEPLOY_HOST" \
-  "bash '$remote_dir/deploy-release.sh' '$environment.compose.env' '$image_tag' '$CI_PIPELINE_ID'"
+  "bash '$remote_dir/prepare-release.sh' '$environment.compose.env' '$image_tag' '$release_pipeline'"
+scp "${ssh_options[@]}" "deploy@$DEPLOY_HOST:$remote_dir/migration-plan.json" deployment-plan.json
+python3 infra/scripts/create-rollout.py "$environment" deployment-plan.json "$release_pipeline"
