@@ -128,7 +128,12 @@ export abstract class ObjectStorage {
   abstract ping(timeoutMs: number): Promise<void>;
 }
 
-type Connection = { client: S3Client; signer: S3Client; bucket: string };
+type Connection = {
+  client: S3Client;
+  signer: S3Client;
+  bucket: string;
+  signerBucket: string;
+};
 
 function sdkMetadata(error: unknown): { httpStatusCode?: number } | undefined {
   return (error as { $metadata?: { httpStatusCode?: number } } | null)
@@ -204,6 +209,9 @@ export class S3ObjectStorage extends ObjectStorage {
         ? new S3Client({ ...options, endpoint: publicEndpoint })
         : client,
       bucket,
+      // 서명 URL만 `<프로젝트ID>:<버킷>`을 쓸 수 있다. 서버 요청은 STORAGE_BUCKET (env.ts)
+      signerBucket:
+        config.get('STORAGE_SIGNATURE_BUCKET', { infer: true }) ?? bucket,
     };
     this.configured = true;
   }
@@ -212,11 +220,11 @@ export class S3ObjectStorage extends ObjectStorage {
     key: string,
     object: { contentType: string; sizeBytes: number },
   ): Promise<string> {
-    const { signer, bucket } = this.connection();
+    const { signer, signerBucket } = this.connection();
     return getSignedUrl(
       signer,
       new PutObjectCommand({
-        Bucket: bucket,
+        Bucket: signerBucket,
         Key: key,
         ContentType: object.contentType,
         ContentLength: object.sizeBytes,
@@ -233,11 +241,11 @@ export class S3ObjectStorage extends ObjectStorage {
     key: string,
     object: { contentType: string; fileName: string },
   ): Promise<string> {
-    const { signer, bucket } = this.connection();
+    const { signer, signerBucket } = this.connection();
     return getSignedUrl(
       signer,
       new GetObjectCommand({
-        Bucket: bucket,
+        Bucket: signerBucket,
         Key: key,
         ResponseContentType: object.contentType,
         ResponseContentDisposition: attachmentDisposition(object.fileName),

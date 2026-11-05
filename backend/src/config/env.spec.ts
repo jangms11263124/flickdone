@@ -76,6 +76,32 @@ describe('validateEnv', () => {
     ).toThrow(/STORAGE_ENDPOINT와 함께/);
   });
 
+  it('서명 버킷은 STORAGE_BUCKET과 같거나 <프로젝트ID>:<STORAGE_BUCKET>만 (다른 버킷이면 시작 실패)', () => {
+    const base = {
+      DATABASE_URL: DB_URL,
+      JWT_SECRET,
+      STORAGE_ENDPOINT: 'http://127.0.0.1:9000',
+      STORAGE_BUCKET: 'files',
+      STORAGE_ACCESS_KEY: 'key',
+      STORAGE_SECRET_KEY: 'secret',
+    };
+    for (const ok of ['', 'files', 'project-1:files'])
+      expect(() =>
+        validateEnv({ ...base, STORAGE_SIGNATURE_BUCKET: ok }),
+      ).not.toThrow();
+    for (const bad of ['other', 'project-1:other', ':files', 'xfiles'])
+      expect(() =>
+        validateEnv({ ...base, STORAGE_SIGNATURE_BUCKET: bad }),
+      ).toThrow(/STORAGE_SIGNATURE_BUCKET/);
+    expect(() =>
+      validateEnv({
+        DATABASE_URL: DB_URL,
+        JWT_SECRET,
+        STORAGE_SIGNATURE_BUCKET: 'project-1:files',
+      }),
+    ).toThrow(/STORAGE_SIGNATURE_BUCKET/);
+  });
+
   it('저장소 주소는 http(s)만, 리전은 소문자·숫자·하이픈만 (첫 호출 전에 막는다)', () => {
     const base = {
       DATABASE_URL: DB_URL,
