@@ -282,11 +282,25 @@ describe('3D 해석 API — 실제 인증·일회용 DB, Qwen만 대체', () => 
       .select()
       .from(s.aiCallLogs)
       .where(eq(s.aiCallLogs.kind, 'NL3D_INTERPRET'));
+    const { interpretationId } = interpretationResponseSchema.parse(
+      response.body,
+    );
     expect(log?.result).toMatchObject({
+      interpretationId,
       category: 'WEAPON',
       outcome: 'REJECTED',
     });
     expect(log?.rawOutput).toBeNull();
+    // 거절된 해석의 ID로는 생성 계획을 접수할 수 없다 (227 후속, S15P31D110-258)
+    await request(context.app.getHttpServer())
+      .post('/api/v1/model-jobs')
+      .set('Authorization', customer.authorization)
+      .send({
+        interpretationId,
+        plan: NL3D_GENERATE,
+        output: { maxDimensionMm: 40 },
+      })
+      .expect(400);
   });
   it('형식 실패 기록과 재질문 성공 기록을 함께 저장·연락처 마스킹', async () => {
     complete.mockResolvedValueOnce({
