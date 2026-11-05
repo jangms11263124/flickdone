@@ -14,6 +14,23 @@ const minimatch = eslint('minimatch');
 const ci = yaml.load(fs.readFileSync('.gitlab-ci.yml', 'utf8'));
 const jobs = ['backend-build', 'frontend-build', 'backend-migration-build'];
 const mrCondition = '$CI_PIPELINE_SOURCE == "merge_request_event"';
+const worker = ci['cpu-worker-build'];
+assert.equal(worker.allow_failure, false);
+assert.equal(worker.rules[0].if, mrCondition);
+for (const file of [
+  'backend/worker/analysis_worker/service.py',
+  'backend/worker/nl3d_worker/service.py',
+  'AI/nl3d_cpu/requirements.txt',
+]) {
+  assert.ok(
+    worker.rules[0].changes.some((pattern) => minimatch(file, pattern)),
+  );
+}
+assert.ok(
+  !worker.rules[0].changes.some((pattern) =>
+    minimatch('frontend/src/app/page.tsx', pattern),
+  ),
+);
 assert.equal(ci['dev-deploy'].rules[0].when, 'manual');
 assert.equal(ci['dev-deploy'].rules[0].allow_failure, true);
 assert.equal(ci['qa-deploy'].rules[0].when, undefined);

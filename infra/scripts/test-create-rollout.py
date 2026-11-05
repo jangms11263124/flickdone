@@ -36,6 +36,15 @@ class RolloutTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 module.rollout(environment, plan, pipeline)
 
+    def test_workers_wait_for_matching_application_deployment(self):
+        for pending in [True, False]:
+            child = module.rollout('dev', self.plan(pending), '100')
+            worker = child['deploy-cpu-workers']
+            self.assertEqual(worker['when'], 'manual')
+            self.assertEqual(worker['needs'], ['approve-migrations-and-deploy' if pending else 'deploy-app'])
+            self.assertEqual(worker['resource_group'], 'dev-deployment')
+            self.assertIn('dev 100', worker['script'][0])
+
 
 if __name__ == '__main__':
     unittest.main()

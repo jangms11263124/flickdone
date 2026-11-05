@@ -20,7 +20,7 @@ def rollout(environment, plan, pipeline_id):
     name = 'approve-migrations-and-deploy' if pending else 'deploy-app'
     return {
         'workflow': {'rules': [{'if': '$CI_PIPELINE_SOURCE == "parent_pipeline"'}]},
-        'stages': ['deploy'],
+        'stages': ['deploy', 'worker'],
         name: {
             'stage': 'deploy', 'tags': ['d110'],
             'when': 'manual' if pending else 'on_success', 'allow_failure': False,
@@ -29,6 +29,20 @@ def rollout(environment, plan, pipeline_id):
             'variables': {'DEPLOY_HOST': f'${environment.upper()}_DEPLOY_HOST',
                           'DEPLOY_SSH_KEY': f'${environment.upper()}_DEPLOY_SSH_KEY'},
             'script': [command],
+        },
+        'deploy-cpu-workers': {
+            'stage': 'worker', 'tags': ['d110'], 'needs': [name],
+            'when': 'manual', 'allow_failure': True,
+            'resource_group': f'{environment}-deployment',
+            'environment': {'name': environment},
+            'variables': {
+                'DEPLOY_HOST': f'${environment.upper()}_DEPLOY_HOST',
+                'DEPLOY_SSH_KEY': f'${environment.upper()}_DEPLOY_SSH_KEY',
+                'WORKER_DEPLOY_HOST': f'${environment.upper()}_WORKER_DEPLOY_HOST',
+                'WORKER_DEPLOY_USER': f'${environment.upper()}_WORKER_DEPLOY_USER',
+                'WORKER_DEPLOY_SSH_KEY': f'${environment.upper()}_WORKER_DEPLOY_SSH_KEY',
+            },
+            'script': [shlex.join(['bash', 'infra/scripts/deploy-worker-from-runner.sh', environment, pipeline_id])],
         },
     }
 

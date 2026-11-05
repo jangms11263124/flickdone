@@ -517,9 +517,16 @@ Docker는 모의 처리하며 성공·헬스체크 실패 복구·체크섬 오�
 재사용하지 말고 새 파이프라인을 실행한다. Dev의 선택적 배포는 상위 파이프라인이 성공이어도
 실패하거나 대기 중일 수 있으므로 배포 작업과 하위 파이프라인 상태를 직접 확인한다.
 
+CPU 워커 2종은 앱 배포 성공 후 같은 하위 파이프라인의 별도 수동 작업에서 배포한다.
+준비할 환경파일·SSH 변수·Pub/Sub 정보는 [WORKER.md](WORKER.md)를 따른다.
+
 검증: `node --test backend/tools/migration-plan.test.cjs`와 Linux의
 `python3 infra/scripts/test-create-rollout.py`, `python3 infra/scripts/test-deploy-release.py`.
 실제 DB 마이그레이션·GitLab 하위 파이프라인 실행 결과와 모의 검증을 구분한다.
+
+2026-11-05 승인 흐름 검증: 마이그레이션 계획·잠금 단위 테스트 10건과 Linux 배포 모의 회귀
+9건을 통과했다. 승인 누락·계획 변경·마이그레이션 실패 시 앱 교체 중단과 앱 실패 시 이전 이미지
+복구를 검사했다. 실제 서버 DB 변경과 GitLab 승인 버튼 실행 검증은 아직 수행하지 않았다.
 
 1. Dev부터 진행한다. Runner에서 PC로 내려받은 이미지·체크섬·이미지 이름 txt를 기존 PC의
    SSH 접속 경로로 서버의 태그별 폴더에 전송한다. 개발 배포는 변경된 이미지당 3개 파일만,
