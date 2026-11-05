@@ -29,10 +29,8 @@ import {
 import { ModelJobsService } from './model-jobs.service';
 import { ModelJobResultsService } from './model-job-results.service';
 import { ModelInterpretationService } from './model-interpretation.service';
-import {
-  interpretationRequestSchema,
-  interpretationResponseSchema,
-} from '../ai/nl3d-interpretation.types';
+import { interpretationResponseSchema } from '../ai/nl3d-interpretation.types';
+import { modelInterpretRequestSchema } from './model-interpretation.schema';
 
 /** docs/api.md 14장 자연어 3D 작업 (회원 고객만) */
 @ApiTags('자연어 3D 작업')
@@ -53,7 +51,7 @@ export class ModelJobsController {
   @Post('interpret')
   @HttpCode(200)
   @ApiOperation({ summary: '고객 문장을 3D 작업 계획·되물음·지원 불가로 해석' })
-  @ApiBody({ schema: openApiSchema(interpretationRequestSchema) })
+  @ApiBody({ schema: openApiSchema(modelInterpretRequestSchema) })
   @ApiOkResponse({
     schema: openApiSchema(interpretationResponseSchema, 'output'),
   })

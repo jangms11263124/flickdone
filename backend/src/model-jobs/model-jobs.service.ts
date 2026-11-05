@@ -43,6 +43,7 @@ import {
 } from './model-jobs.schema';
 import { modelJobEventStream, notifyModelJob } from './model-job-events';
 import { isInterpretationOf } from './interpretation-id';
+import { storedResultFile } from './model-job-stored-result';
 
 type ModelJob = typeof modelJobs.$inferSelect;
 
@@ -67,6 +68,10 @@ const MESSAGES: Record<string, string> = {
   MODEL_JOB_IN_PROGRESS:
     '진행 중인 3D 작업이 있어요. 끝나거나 취소한 뒤 다시 요청해 주세요',
   MODEL_JOB_FINISHED: '이미 끝난 작업입니다',
+  MODEL_JOB_NOT_SUCCEEDED:
+    '고칠 원본 작업을 아직 다 만들지 않았거나 실패했습니다',
+  MODEL_JOB_RESULT_GONE:
+    '원본 작업의 결과 파일을 찾을 수 없습니다. 다시 만든 뒤 고쳐 주세요',
   RATE_LIMITED: '대기 중인 3D 작업이 많아요. 잠시 뒤 다시 요청해 주세요',
 };
 function fail(
@@ -241,6 +246,9 @@ export class ModelJobsService {
     const sourceFileId = command.sourceFileId
       ? await this.sourceFile(tx, actor, command.sourceFileId)
       : null;
+    const sourceJobId = command.sourceJobId
+      ? await this.sourceJob(tx, actor, command.sourceJobId)
+      : null;
     // 시간당 접수 한도는 만들어지는 작업만 센다: 같은 트랜잭션이라 거절·롤백되면 센 것도 되돌리고,
     // 같은 Idempotency-Key 재요청은 이 콜백을 다시 돌지 않는다
     await this.rateLimit.consume(
@@ -260,6 +268,7 @@ export class ModelJobsService {
         customerId: actor.id,
         kind,
         sourceFileId,
+        sourceJobId,
         interpretationId,
         plan: command.plan,
         output: {
@@ -347,6 +356,35 @@ export class ModelJobsService {
     if (file.status !== 'UPLOADED')
       fail(HttpStatus.UNPROCESSABLE_ENTITY, 'FILE_INVALID');
     return file.id;
+  }
+
+  /**
+   * 편집 원본으로 쓸 다 만든 내 작업 (178, 계약 8.2). 그 작업의 result.stl(mm)을 GPU·CPU 단계가 원본으로 받는다.
+   * 남의 작업·없는 작업은 404, 다 만들지 않았으면 409, 저장된 결과에 출력 파일이 없으면 410
+   */
+  private async sourceJob(
+    tx: Tx,
+    actor: AuthUser,
+    jobPublicId: string,
+  ): Promise<string> {
+    const [source] = await tx
+      .select()
+      .from(modelJobs)
+      .where(
+        and(
+          eq(modelJobs.publicId, jobPublicId),
+          eq(modelJobs.customerId, actor.id),
+        ),
+      )
+      .for('share');
+    if (!source) fail(HttpStatus.NOT_FOUND, 'NOT_FOUND');
+    if (source.status !== 'SUCCEEDED')
+      fail(HttpStatus.CONFLICT, 'MODEL_JOB_NOT_SUCCEEDED', {
+        status: source.status,
+      });
+    if (!storedResultFile(source, 'PRINT'))
+      fail(HttpStatus.GONE, 'MODEL_JOB_RESULT_GONE');
+    return source.id;
   }
 
   async get(request: Request, jobId: string): Promise<ModelJobResponse> {
@@ -438,6 +476,12 @@ export class ModelJobsService {
       : [];
     const publicIdOf = (value: string | null) =>
       files.find((file) => file.id === value)?.publicId ?? null;
+    const [sourceJob] = job.sourceJobId
+      ? await db
+          .select({ publicId: modelJobs.publicId })
+          .from(modelJobs)
+          .where(eq(modelJobs.id, job.sourceJobId))
+      : [];
     const output = job.output as ModelJobResponse['output'];
     return {
       jobId: job.publicId,
@@ -447,6 +491,7 @@ export class ModelJobsService {
       plan: job.plan as ModelJobResponse['plan'],
       output,
       sourceFileId: publicIdOf(job.sourceFileId),
+      sourceJobId: sourceJob?.publicId ?? null,
       result: publicResult(job.result),
       failure: publicFailure(job.failure),
       resultFileId: publicIdOf(job.resultFileId),

@@ -1,7 +1,6 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { and, eq, sql } from 'drizzle-orm';
 import type { Request } from 'express';
-import { z } from 'zod';
 import {
   AccessTokenAuthenticator,
   lockActor,
@@ -22,6 +21,7 @@ import {
   StorageUnavailableError,
 } from '../storage/object-storage';
 import { notifyModelJob } from './model-job-events';
+import { storedGpuFileKey, storedResultFile } from './model-job-stored-result';
 import type {
   ModelJobAccepted,
   ModelJobPreviewUrls,
@@ -44,42 +44,14 @@ function fail(
   throw new ApiError(status, code, MESSAGES[code] ?? code, details);
 }
 
-/**
- * CPU 워커가 저장한 결과 파일 (계약 7.1, `nl3d_worker/execution.py`). 저장소 키가 있어 고객 응답에는 쓰지 않는다
- * (공개 형식은 model-jobs.schema의 modelJobResultSchema)
- */
-const storedResultSchema = z.object({
-  files: z.array(
-    z.object({
-      name: z.string(),
-      role: z.string(),
-      key: z.string().min(1),
-      sizeBytes: z.int().positive(),
-    }),
-  ),
-});
-/** GPU 단계 결과 (gpu-jobs.service complete). 생성·형태 편집만 있다 */
-const storedGpuOutputSchema = z.object({
-  files: z.record(
-    z.string(),
-    z.object({ key: z.string().min(1), sizeBytes: z.int() }),
-  ),
-});
-
 /** 저장된 결과에서 역할의 파일. 없거나 형식이 틀리면 결과를 쓸 수 없다(410) */
 function resultFile(job: ModelJob, role: 'PRINT' | 'PREVIEW') {
-  const parsed = storedResultSchema.safeParse(job.result);
-  const file = parsed.success
-    ? parsed.data.files.find((entry) => entry.role === role)
-    : undefined;
+  const file = storedResultFile(job, role);
   if (!file) fail(HttpStatus.GONE, 'MODEL_JOB_RESULT_GONE');
   return file;
 }
 
-function gpuFileKey(job: ModelJob, name: 'baked.glb' | 'concept.png') {
-  const parsed = storedGpuOutputSchema.safeParse(job.gpuOutput);
-  return parsed.success ? (parsed.data.files[name]?.key ?? null) : null;
-}
+const gpuFileKey = storedGpuFileKey;
 
 /**
  * 다 만든 결과의 등록·미리보기 (S15P31D110-175, 계약 8장). 등록은 고객이 '이 모양으로 진행'할 때만 한다(C4):

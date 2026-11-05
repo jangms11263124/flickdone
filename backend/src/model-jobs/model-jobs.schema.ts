@@ -68,6 +68,8 @@ export const modelJobCreateSchema = z
   .strictObject({
     plan: planSchema,
     sourceFileId: z.string().min(1).max(24).nullable().optional(),
+    // 다 만든 내 작업의 결과를 원본으로 고친다 (178, 계약 8.2). 원본 파일과 둘 중 하나만
+    sourceJobId: z.string().min(1).max(24).nullable().optional(),
     interpretationId: z.string().min(1).max(64).optional(),
     output: z
       .strictObject({
@@ -84,7 +86,19 @@ export const modelJobCreateSchema = z
         path: ['sourceFileId'],
         message: '새로 만들 때는 원본 파일을 보내지 않습니다',
       });
-    if (!generate && !body.sourceFileId)
+    if (generate && body.sourceJobId)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['sourceJobId'],
+        message: '새로 만들 때는 원본 작업을 보내지 않습니다',
+      });
+    if (body.sourceFileId && body.sourceJobId)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['sourceJobId'],
+        message: '원본 파일과 원본 작업 중 하나만 보냅니다',
+      });
+    if (!generate && !body.sourceFileId && !body.sourceJobId)
       ctx.addIssue({
         code: 'custom',
         path: ['sourceFileId'],
@@ -167,6 +181,8 @@ export const modelJobResponseSchema = z.strictObject({
     minWallMm: z.number(),
   }),
   sourceFileId: z.string().nullable(),
+  // 다 만든 결과를 고친 작업이면 그 원본 작업 (178, 계약 8.2). 화면의 '다시 만들기'·놓친 접수 되찾기에 쓴다
+  sourceJobId: z.string().nullable(),
   result: modelJobResultSchema.nullable(),
   failure: modelJobFailureSchema.nullable(),
   resultFileId: z.string().nullable(),

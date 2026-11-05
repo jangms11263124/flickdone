@@ -4,7 +4,8 @@ import type { ModelJobCreate, ModelJobPlan } from './model-jobs-api';
 /**
  * 생성 API 타입(api-schema.ts)으로 다 나타내지 못하는 값. docs/ai/213-nl3d-contract.md 기준으로 따로 둔다.
  * - 해석(S15P31D110-177)은 BE에 있다. 응답은 생성 타입보다 넓은 아래 형식으로 받는다(생성 응답을 그대로 넣을 수 있음)
- * - 결과 등록 · 미리보기 주소(-175)와 sourceJobId(계약 8.2)는 제안이라 BE가 OpenAPI에 넣으면 생성 타입으로 바꾼다
+ * - 결과 등록 · 미리보기 주소(-175)와 sourceJobId(계약 8.2, -178)는 BE에 들어왔다. 아래 제안 타입은 생성 타입과 같은지
+ *   contract.test-d.ts로 묶어 두었다
  */
 
 /** 진행 단계 (계약 4.2). 생성 타입은 string이라 화면 문구용으로 좁힌다 */
@@ -60,14 +61,14 @@ export type ModelInterpretRequest = ApiRequestBody<
   'post'
 > & {
   /**
-   * BE 요청(계약 8.2 제안, 아직 없음): 다 만든 내 작업의 결과를 고칠 때 그 작업 (말로 고치기, S15P31D110-234).
+   * 다 만든 내 작업의 결과를 고칠 때 그 작업 (말로 고치기 S15P31D110-234, BE는 -178). 이때 sourceFileId는 null이다.
    * 결과는 accept 전에는 파일이 아니라 sourceFileId로 넘길 수 없다. 원본 크기는 그 작업의 result.mesh.bboxMm을 쓴다
    */
   sourceJobId?: string | null;
 };
 
-/** 작업 접수 본문. 말로 고치기는 원본으로 다 만든 작업(sourceJobId, 계약 8.2 제안)을 넘긴다 */
-export type ModelJobCreateBody = ModelJobCreate & { sourceJobId?: string };
+/** 작업 접수 본문. 말로 고치기는 원본으로 다 만든 작업(sourceJobId, 계약 8.2)을 넘긴다. 생성 타입에 들어왔다(-178) */
+export type ModelJobCreateBody = ModelJobCreate;
 
 /** 결과 등록 (계약 8장 제안 `POST /model-jobs/{jobId}/accept`, S15P31D110-175). 두 번 불러도 같은 fileId */
 export type ModelJobAccepted = { fileId: string };
@@ -87,8 +88,8 @@ export type ModelJobPreviewUrls = {
 };
 
 /**
- * BE 요청(제안): 작업 조회 응답에 더해 주었으면 하는 값. 대기 앞 건수(queueAhead) · 시작 시각(startedAt)은
- * S15P31D110-244로 생성 타입에 들어왔다
+ * BE 요청(제안)으로 작업 조회 응답에 더한 값. 대기 앞 건수(queueAhead) · 시작 시각(startedAt)은 S15P31D110-244,
+ * sourceJobId는 -178로 생성 타입에 들어왔다
  */
 export type ModelJobProposedFields = {
   /** 말로 고치기의 원본 작업 (접수 본문 sourceJobId를 그대로 돌려준다) */
