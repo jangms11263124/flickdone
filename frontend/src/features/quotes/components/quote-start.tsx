@@ -19,7 +19,10 @@ import { useSession } from '@/features/auth/hooks/use-session';
 import { ModelDropZone } from '@/features/files/components/model-drop-zone';
 import { UploadList } from '@/features/files/components/upload-list';
 import { useModelUploads } from '@/features/files/hooks/use-model-uploads';
-import type { LengthUnit } from '@/features/files/utils/model-file';
+import {
+  setUploadUnit,
+  useUploadUnit,
+} from '@/features/files/stores/upload-unit-store';
 import { modelJobsPreviewEnabled } from '@/features/model-jobs/utils/model-jobs-flag';
 import { MAX_QUOTE_ITEMS, createQuote } from '../api/quotes-api';
 import { useRecentQuotes } from '../hooks/use-recent-quotes';
@@ -30,6 +33,8 @@ import { addExample, startRequestText } from '../utils/start-request';
 import {
   ASSISTANT_COMPOSER,
   AssistantPanel,
+  CONDITION_EXAMPLES,
+  CONDITION_PLACEHOLDER,
   type AssistantTab,
 } from './assistant-panel';
 import { QuoteSteps } from './quote-steps';
@@ -45,19 +50,11 @@ const SHAPE_EXAMPLES = [
   '책상용 이어폰 거치대',
   '이름 새긴 명판 10cm',
 ];
-const CONDITION_EXAMPLES = [
-  '흰색으로 5개',
-  '다음 주 금요일까지',
-  '표면은 매끈하게',
-];
 
 function startExamples(returning: boolean, textToModel: boolean) {
   const examples = textToModel ? SHAPE_EXAMPLES : CONDITION_EXAMPLES;
   return returning ? examples.slice(0, 2) : examples;
 }
-
-/** 말로 만들기가 닫혀 있을 때(운영 빌드) 입력창 안 글. 모양을 만들어 준다고 하지 않는다 (docs/screens.md 5장 39번) */
-const CONDITION_PLACEHOLDER = '원하는 조건을 적어주세요';
 
 /** 모델이 생기면 AI가 채우는 조건 (와이어프레임 v1.1 QuoteNewCondPreview). 칸 번호는 빼고 제목만 쓴다 (docs/screens.md 5장 5번) */
 const CONDITIONS = [
@@ -87,7 +84,8 @@ export function QuoteStart() {
       : null,
   );
   const uploads = useModelUploads({ maxFiles: MAX_QUOTE_ITEMS });
-  const [unit, setUnit] = useState<LengthUnit>('MM');
+  // 고른 단위는 제작 조건 화면에서 파일을 더 올릴 때도 쓴다 (docs/screens.md 5장 36번)
+  const unit = useUploadUnit();
   const [creating, startCreating] = useTransition();
   const [createError, setCreateError] = useState<string | null>(null);
   const [tab, setTab] = useState<AssistantTab>('chat');
@@ -174,7 +172,7 @@ export function QuoteStart() {
       <div className="grid gap-6 lg:h-[clamp(32rem,calc(100dvh-13rem),48rem)] lg:grid-cols-[minmax(0,1fr)_minmax(0,28.75rem)]">
         <ModelDropZone
           unit={unit}
-          onUnitChange={setUnit}
+          onUnitChange={setUploadUnit}
           onFiles={addFiles}
           disabled={locked}
           textToModel={textToModel}

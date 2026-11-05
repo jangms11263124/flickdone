@@ -89,7 +89,9 @@
   - `ChatComposer`: 탭 아래 입력창. 값은 부르는 쪽이 들고(`value` · `onValueChange`, 예시 칩이 채움), `onSend`는 앞뒤 공백을 뺀 글을 받는다. Enter로 보내고 Shift+Enter · 한글 조합 중 Enter는 보내지 않으며, 터치 화면은 Enter가 줄바꿈이다. `keyHint`를 주면 아래에 "Enter 보내기 · Shift+Enter 줄바꿈"을 키보드 화면에만 보이고(터치 화면은 숨김, 입력 칸 설명으로 잇지 않음), `hint`는 늘 보이는 안내로 입력 칸 설명(`aria-describedby`)에 잇는다.
   - `ChatLog`: 대화 목록. 처음부터 있는 안내(인사 · 최근 견적)는 `intro`에, 새 메시지는 `children`에 넣는다(children만 `role="log"`로 읽힘). `scrollKey`가 바뀌면 맨 아래로 내린다.
   - `ChatBubble`(고객 글) · `ChatCard`(AI 카드, `tone="quiet"`는 배경 없음. 제목 앞 아이콘은 기본으로 없고 `icon`을 줄 때만 붙는다. AI 표시 반짝이는 탭에만 둔다, `docs/screens.md` 5장 19번) · `ChatNote`(카드 안 작은 안내, 앞에 ⓘ).
-  - `ExampleChips`: 눌러서 입력창을 채우는 예시(보내지 않는다). `ChoiceChips`: 하나만 고르는 선택지(라디오). 고르는 칩 모양은 `choiceClassName`을 같이 쓴다.
+  - `ExampleChips`: 눌러서 입력창을 채우는 예시(보내지 않는다). `ChoiceChips`: 하나만 고르는 선택지(라디오). 이름 아래 작은 글은 `detail`(02 되물음은 재질 금액 · 받는 동안 '계산 중'). 고르는 칩 모양은 `choiceClassName`을 같이 쓴다.
+  - 02 제작 조건 화면의 대화 상태(보낼 글 대기 · 첫 화면 글 자동 해석 · AI가 채운 조건 저장)는 `features/quotes/hooks/use-conditions-chat.ts`, 화면은 `conditions-chat.tsx`다(`docs/screens.md` 5장 46번).
+- **단위 칸**(`features/files/components/unit-field.tsx`): 올릴 파일의 mm · inch. 첫 화면과 제작 조건 화면이 같이 쓰고, 고른 값은 `useUploadUnit()` · `setUploadUnit()`(탭 안에서만 기억)으로 두 화면이 나눈다(`docs/screens.md` 5장 36번).
 - **상태 배지**(`src/components/status/`): 견적·주문·결제·DFM 상태값은 문구를 직접 만들지 말고 아래 배지를 쓴다. 문구는 와이어프레임 v1.0이고, 톤은 화면마다 다르다(`docs/screens.md` 5장 27번).
 
   ```
