@@ -25,6 +25,7 @@ import {
   type GpuTransferUrlsResponse,
 } from './gpu-jobs.schema';
 import { notifyModelJob } from './model-job-events';
+import { storedResultFile } from './model-job-stored-result';
 import { generativeSchema } from './model-jobs.schema';
 import { MODEL_JOB_CPU_REQUESTED } from './model-jobs.service';
 
@@ -41,6 +42,7 @@ const MESSAGES: Record<string, string> = {
   NOT_FOUND: '작업을 찾을 수 없습니다',
   ATTEMPT_STALE: '이 실행은 더 이상 작업을 점유하지 않습니다',
   FILE_DELETED: '원본 파일이 삭제되었습니다',
+  MODEL_JOB_RESULT_GONE: '원본 작업의 결과 파일을 찾을 수 없습니다',
   GPU_OUTPUT_MISSING: '올린 결과 파일을 찾을 수 없습니다',
 };
 function fail(
@@ -125,9 +127,11 @@ export class GpuJobsService {
         .returning();
       if (!job?.attemptId) throw new Error('GPU 작업 점유 저장 실패');
       await notifyModelJob(tx, job.publicId);
+      // 원본: 올린 파일이면 그 형식·단위, 다 만든 작업이면 그 result.stl(STL·mm, 178)
       const source = job.sourceFileId
         ? await this.sourceFile(tx, job.sourceFileId)
         : null;
+      const fromJob = job.sourceJobId !== null;
       const generative = generativeSchema.parse(
         (job.plan as { generative: unknown }).generative,
       );
@@ -138,10 +142,13 @@ export class GpuJobsService {
         kind: job.kind,
         generative,
         seed: randomInt(0, 2 ** 31 - 1),
-        source: source && {
-          format: source.format === 'OBJ' ? ('OBJ' as const) : ('STL' as const),
-          unit: source.unit,
-        },
+        source: fromJob
+          ? { format: 'STL' as const, unit: 'MM' as const }
+          : source && {
+              format:
+                source.format === 'OBJ' ? ('OBJ' as const) : ('STL' as const),
+              unit: source.unit,
+            },
       };
     });
   }
@@ -162,6 +169,12 @@ export class GpuJobsService {
         contentType: CONTENT_TYPES[source.format],
         fileName:
           source.originalName ?? `source.${source.format.toLowerCase()}`,
+      });
+    } else if (job.sourceJobId) {
+      const print = await this.sourceJobPrint(this.db, job.sourceJobId);
+      sourceGetUrl = await this.storage.presignGet(print.key, {
+        contentType: CONTENT_TYPES.STL,
+        fileName: 'source.stl',
       });
     }
     const names = new Set<GpuOutputName>();
@@ -360,6 +373,17 @@ export class GpuJobsService {
     const job = await this.locked(db, jobId, false);
     this.assertCurrent(job, attemptId);
     return job;
+  }
+
+  /** 원본 작업의 출력 파일(result.stl). 접수 때 확인했으므로 없으면 410(결과가 지워진 경우) */
+  private async sourceJobPrint(db: Db | Tx, sourceJobId: string) {
+    const [source] = await db
+      .select({ result: modelJobs.result })
+      .from(modelJobs)
+      .where(eq(modelJobs.id, sourceJobId));
+    const print = source ? storedResultFile(source, 'PRINT') : null;
+    if (!print) fail(HttpStatus.GONE, 'MODEL_JOB_RESULT_GONE');
+    return print;
   }
 
   private async sourceFile(db: Db | Tx, fileId: string) {
