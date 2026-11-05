@@ -6,7 +6,7 @@ import type { Db } from '../db/drizzle.module';
 import { finishes, materials } from '../db/schema';
 import type { MemberOrderDetail } from '../orders/order-query.schema';
 import type { FinalizedQuote } from '../quotes/quote.schema';
-import type { PdfColumn, PdfModel } from './pdf-renderer';
+import type { PdfCell, PdfColumn, PdfModel } from './pdf-renderer';
 
 /** 재질·후공정 코드 → 이름. 비활성 마스터도 이름은 보여 준다 */
 export type MasterNames = Map<string, string>;
@@ -72,8 +72,11 @@ const AMOUNT_NOTE =
   '금액은 공급가(부가세 별도)이고, 합계는 공급가에 부가세를 더한 청구 금액이에요.';
 
 const won = (krw: number) => krw.toLocaleString('ko-KR');
-const percent = (rate: number) =>
-  rate === 0 ? '-' : `${Number((rate * 100).toFixed(2))}%`;
+/** quantityDiscountRate는 가격에 곱하는 계수(0.95 = 5% 할인, 1 = 할인 없음). 화면과 같게 소수 한 자리 */
+const discount = (rate: number) => {
+  const percent = Math.round((1 - rate) * 1000) / 10;
+  return percent > 0 ? `${percent}%` : '-';
+};
 const kst = (iso: string | Date, time = false) =>
   new Intl.DateTimeFormat('ko-KR', {
     timeZone: 'Asia/Seoul',
@@ -93,21 +96,31 @@ type Line = {
   lineFixedCost: number;
   lineTotal: number;
 };
-function row(line: Line, names: MasterNames): string[] {
+/** 후공정은 세 개씩 한 줄. 많아도 줄 단위로 다음 쪽에 이어 그릴 수 있다 (MR !197 리뷰) */
+function finishLines(names: string[]): string[] {
+  if (!names.length) return ['후공정: 없음'];
+  const lines: string[] = [];
+  for (let i = 0; i < names.length; i += 3)
+    lines.push(names.slice(i, i + 3).join(', '));
+  return lines.map(
+    (text, i) =>
+      `${i === 0 ? '후공정: ' : ''}${text}${i < lines.length - 1 ? ',' : ''}`,
+  );
+}
+function row(line: Line, names: MasterNames): PdfCell[] {
   const material = names.get(`M:${line.materialCode}`) ?? line.materialCode;
-  const finish = line.finishCodes
-    .map((code) => names.get(`F:${code}`) ?? code)
-    .join(', ');
   return [
     line.no,
     [
       line.fileName ?? '(이름 없는 파일)',
       `${material} · 레이어 ${line.layerHeightMm}mm`,
-      `후공정: ${finish || '없음'}`,
-    ].join('\n'),
+      ...finishLines(
+        line.finishCodes.map((code) => names.get(`F:${code}`) ?? code),
+      ),
+    ],
     won(line.quantity),
     won(line.unitPrice),
-    percent(line.quantityDiscountRate),
+    discount(line.quantityDiscountRate),
     won(line.lineFixedCost),
     won(line.lineTotal),
   ];

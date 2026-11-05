@@ -7,13 +7,16 @@ export type PdfColumn = {
   width?: number;
   align?: 'left' | 'center' | 'right';
 };
+/** 표 한 칸. 줄 목록이면 한 쪽에 다 안 들어갈 때 줄 단위로 다음 쪽에 이어 그린다 */
+export type PdfCell = string | string[];
 /** 견적서·주문서 한 장의 내용. 값은 화면에 보일 글자 그대로 (금액·날짜 서식은 만드는 쪽) */
 export type PdfModel = {
   title: string;
   number: string;
   meta: [string, string][];
   columns: PdfColumn[];
-  rows: string[][];
+  /** 첫 칸(번호)은 이어 그린 쪽에도 다시 쓴다 */
+  rows: PdfCell[][];
   totals: [string, string][];
   notes: string[];
 };
@@ -70,26 +73,19 @@ export function renderPdf(model: PdfModel): Promise<Buffer> {
   const widths = model.columns.map(
     (c) => c.width ?? (width - fixed) / Math.max(free, 1),
   );
-  const drawRow = (cells: string[], font: 'regular' | 'bold') => {
-    doc.font(font).fontSize(8.5);
-    const height =
-      Math.max(
-        ...cells.map((cell, i) =>
-          doc.heightOfString(cell, { width: widths[i]! - PAD * 2 }),
-        ),
-      ) +
-      PAD * 2;
-    if (doc.y + height > bottom()) {
-      doc.addPage();
-      // 쪽이 넘어가도 열 제목을 다시 그린다
-      if (font === 'regular')
-        drawRow(
-          model.columns.map((c) => c.title),
-          'bold',
-        );
-      doc.font(font).fontSize(8.5);
-    }
+  const titles = model.columns.map((c) => c.title);
+  const heightOf = (cells: string[]) =>
+    Math.max(
+      ...cells.map((cell, i) =>
+        doc.heightOfString(cell, { width: widths[i]! - PAD * 2 }),
+      ),
+    ) +
+    PAD * 2;
+  /** 칸들을 지금 위치에 그리고 내려간다. 행이 끝날 때만 밑줄 */
+  const drawCells = (cells: string[], bold: boolean, underline: boolean) => {
+    doc.font(bold ? 'bold' : 'regular').fontSize(8.5);
     const y = doc.y;
+    const height = heightOf(cells);
     let x = left;
     cells.forEach((cell, i) => {
       doc.text(cell, x + PAD, y + PAD, {
@@ -98,20 +94,60 @@ export function renderPdf(model: PdfModel): Promise<Buffer> {
       });
       x += widths[i]!;
     });
-    doc
-      .moveTo(left, y + height)
-      .lineTo(left + width, y + height)
-      .strokeColor(LINE)
-      .lineWidth(font === 'bold' ? 1 : 0.5)
-      .stroke();
+    if (underline)
+      doc
+        .moveTo(left, y + height)
+        .lineTo(left + width, y + height)
+        .strokeColor(LINE)
+        .lineWidth(bold ? 1 : 0.5)
+        .stroke();
     doc.x = left;
     doc.y = y + height;
   };
-  drawRow(
-    model.columns.map((c) => c.title),
-    'bold',
-  );
-  for (const row of model.rows) drawRow(row, 'regular');
+  let pageEmpty = true; // 이 쪽에 품목 행이 아직 없음
+  const newPage = () => {
+    doc.addPage();
+    // 쪽이 넘어가도 열 제목을 다시 그린다
+    drawCells(titles, true, true);
+    pageEmpty = true;
+  };
+  const drawRow = (cells: PdfCell[]) => {
+    // 칸마다 줄 목록으로 다룬다. 첫 칸(번호)은 이어 그린 쪽에도 다시 쓴다
+    let rest = cells.map((cell) => (Array.isArray(cell) ? cell : [cell]));
+    const first = rest[0] ?? [];
+    const part = (n?: number) =>
+      rest.map((lines) => lines.slice(0, n ?? lines.length).join('\n'));
+    for (;;) {
+      doc.font('regular').fontSize(8.5); // 새 쪽의 표 제목이 굵은 글꼴로 바꿔 둔다
+      const room = bottom() - doc.y;
+      const whole = part();
+      const lines = Math.max(...rest.map((cell) => cell.length));
+      // 다 들어가거나, 더 나눌 수 없으면 그대로 그린다
+      if (heightOf(whole) <= room || (lines <= 1 && pageEmpty)) {
+        drawCells(whole, false, true);
+        pageEmpty = false;
+        return;
+      }
+      // 새 쪽에 통째로 들어가면 넘긴다
+      if (!pageEmpty && heightOf(whole) <= bottom() - MARGIN - headerHeight) {
+        newPage();
+        continue;
+      }
+      // 한 쪽보다 긴 행: 들어가는 만큼 줄을 그리고 나머지는 다음 쪽에 이어 그린다
+      let fit = lines - 1;
+      while (fit > 1 && heightOf(part(fit)) > room) fit--;
+      if (heightOf(part(fit)) > room && !pageEmpty) {
+        newPage();
+        continue;
+      }
+      drawCells(part(fit), false, false);
+      rest = rest.map((cell, i) => (i === 0 ? first : cell.slice(fit)));
+      newPage();
+    }
+  };
+  drawCells(titles, true, true);
+  const headerHeight = heightOf(titles); // 굵은 글꼴로 잰 표 제목 줄 높이 (쪽마다 같다)
+  for (const row of model.rows) drawRow(row);
 
   doc.moveDown(1);
   if (doc.y + model.totals.length * 16 > bottom()) doc.addPage();

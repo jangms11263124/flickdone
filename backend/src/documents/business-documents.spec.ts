@@ -6,6 +6,7 @@ import {
   quoteDocument,
   type MasterNames,
 } from './business-documents';
+import PDFDocument from 'pdfkit';
 import { renderPdf } from './pdf-renderer';
 
 const NOW = new Date('2026-11-05T01:00:00Z');
@@ -32,7 +33,7 @@ function quote(patch: Partial<FinalizedQuote> = {}): FinalizedQuote {
     // 직원 응답처럼 원가·마진이 들어 있어도 문서에는 나오면 안 된다
     price: {
       unitPrice: 12345,
-      quantityDiscountRate: 0.07,
+      quantityDiscountRate: 0.95,
       lineFixedCost: 5000,
       lineTotal: 1234567,
       materialCost: 777111,
@@ -116,7 +117,7 @@ function order(patch: Partial<MemberOrderDetail> = {}): MemberOrderDetail {
         externalRef: null,
         fileName: 'cap.stl',
         unitPrice: 8337,
-        quantityDiscountRate: 0,
+        quantityDiscountRate: 1,
         lineFixedCost: 0,
         lineTotal: 25012,
         currency: 'KRW',
@@ -160,10 +161,10 @@ describe('194 견적서·주문서 PDF 내용', () => {
     expect(doc.number).toBe('Q-261105-0001 (r2)');
     expect(doc.rows[0]).toEqual([
       '1',
-      'bracket-1.stl\n일반 회색 레진 · 레이어 0.1mm\n후공정: 샌딩, 도색',
+      ['bracket-1.stl', '일반 회색 레진 · 레이어 0.1mm', '후공정: 샌딩, 도색'],
       '1,200',
       '12,345',
-      '7%',
+      '5%',
       '5,000',
       '1,234,567',
     ]);
@@ -206,7 +207,7 @@ describe('194 견적서·주문서 PDF 내용', () => {
     expect(doc.rows).toEqual([
       [
         '01',
-        'cap.stl\n일반 회색 레진 · 레이어 0.05mm\n후공정: 없음',
+        ['cap.stl', '일반 회색 레진 · 레이어 0.05mm', '후공정: 없음'],
         '3',
         '8,337',
         '-',
@@ -269,5 +270,77 @@ describe('194 견적서·주문서 PDF 내용', () => {
     expect(text).toMatch(/\/BaseFont \/[A-Z]{6}\+NanumGothic\b/);
     expect(text).toMatch(/\/BaseFont \/[A-Z]{6}\+NanumGothicBold\b/);
     expect(text.match(/\/Type \/Page\b/g)?.length).toBeGreaterThan(3);
+  });
+
+  it('후공정은 세 개씩 한 줄로 나눠 쪽을 넘길 수 있게 한다', () => {
+    const codes = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
+    const item = quote().items[0]!;
+    const doc = quoteDocument(
+      quote({
+        items: [{ ...item, options: { ...item.options, finishCodes: codes } }],
+      }),
+      new Map(),
+      NOW,
+    );
+    expect(doc.rows[0]![1]).toEqual([
+      'bracket-1.stl',
+      'STD_GREY · 레이어 0.1mm',
+      '후공정: A, B, C,',
+      'D, E, F,',
+      'G',
+    ]);
+  });
+
+  it('PDF: 한 쪽보다 긴 품목은 번호·금액을 첫 쪽에, 나머지 줄은 표 제목·번호와 함께 다음 쪽에 (255자 파일 이름 + 100자 후공정 20개, MR !197 리뷰)', async () => {
+    const finishes = Array.from({ length: 20 }, (_, i) => `F${i}`);
+    const longNames: MasterNames = new Map(
+      finishes.map((code, i) => [
+        `F:${code}`,
+        `${i}-${'아주 긴 후공정 이름 '.repeat(9)}`.slice(0, 100),
+      ]),
+    );
+    const item = quote().items[0]!;
+    const long = {
+      ...item,
+      itemNo: 2,
+      file: { fileId: 'f', name: `${'가'.repeat(251)}.stl` },
+      options: { ...item.options, quantity: 77, finishCodes: finishes },
+      price: { ...item.price!, lineTotal: 7777777 },
+    };
+    const doc = quoteDocument(
+      quote({ items: [item, long, { ...item, itemNo: 3 }] }),
+      longNames,
+      NOW,
+    );
+    // 글자를 그린 쪽 번호 = 그 전에 넘긴 쪽 수 + 1
+    const text = jest.spyOn(PDFDocument.prototype, 'text');
+    const addPage = jest.spyOn(PDFDocument.prototype, 'addPage');
+    try {
+      await renderPdf(doc);
+      const turns = addPage.mock.invocationCallOrder;
+      const drawn = text.mock.calls.map((args, k) => ({
+        text: String(args[0]),
+        page:
+          1 + turns.filter((t) => t < text.mock.invocationCallOrder[k]!).length,
+      }));
+      const pagesOf = (match: (t: string) => boolean) => [
+        ...new Set(drawn.filter((d) => match(d.text)).map((d) => d.page)),
+      ];
+      const start = pagesOf((t) => t.startsWith('가가가'));
+      const last = pagesOf((t) => t.includes('19-아주'));
+      expect(start).toHaveLength(1);
+      expect(last[0]).toBeGreaterThan(start[0]!);
+      // 번호·수량·금액은 품목 첫 줄과 같은 쪽에 한 번만
+      expect(pagesOf((t) => t === '77')).toEqual(start);
+      expect(pagesOf((t) => t === '7,777,777')).toEqual(start);
+      // 이어 그린 쪽마다 표 제목과 번호를 다시 쓴다
+      for (let page = start[0]! + 1; page <= last[0]!; page++) {
+        expect(pagesOf((t) => t === '품목 · 조건')).toContain(page);
+        expect(pagesOf((t) => t === '2')).toContain(page);
+      }
+    } finally {
+      text.mockRestore();
+      addPage.mockRestore();
+    }
   });
 });
