@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Money } from '@/components/ui/amount';
 import type { Finish, Material } from '../api/masters-api';
 import { layerKey } from '../utils/material-form';
+import { materialToggleBlock } from '../utils/toggle-block';
 
 type MaterialListProps = {
   materials: readonly Material[];
@@ -14,19 +15,6 @@ type MaterialListProps = {
   onEdit: (material: Material) => void;
   onToggleActive: (material: Material) => void;
 };
-
-/** 비활성화할 수 없는 이유. 없으면 null (활성 재질이 1개 이상 남아야 한다, docs/api.md 9장) */
-export function materialDeactivateBlock(
-  material: Material,
-  materials: readonly Material[],
-): string | null {
-  const otherActive = materials.some(
-    (m) => m.active && m.code !== material.code,
-  );
-  return material.active && !otherActive
-    ? '활성 재질이 1개 이상 있어야 해서 마지막 재질은 비활성화할 수 없어요.'
-    : null;
-}
 
 export function MaterialList({
   materials,
@@ -47,7 +35,7 @@ export function MaterialList({
   return (
     <ul aria-label="재질 목록" className="grid gap-3">
       {materials.map((material) => {
-        const block = materialDeactivateBlock(material, materials);
+        const block = materialToggleBlock(material, materials, finishes);
         const toggleLabel = material.active ? '비활성화' : '다시 활성화';
         const layers = Object.entries(material.secPerLayer).sort(
           ([a], [b]) => Number(a) - Number(b),

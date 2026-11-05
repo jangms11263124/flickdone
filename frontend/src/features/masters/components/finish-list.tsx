@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Money } from '@/components/ui/amount';
 import type { Finish } from '../api/masters-api';
 import { PRICING_TYPE_LABEL } from '../utils/finish-form';
+import { finishToggleBlock } from '../utils/toggle-block';
 
 type FinishListProps = {
   finishes: readonly Finish[];
@@ -13,13 +14,6 @@ type FinishListProps = {
   onEdit: (finish: Finish) => void;
   onToggleActive: (finish: Finish) => void;
 };
-
-/** 비활성화할 수 없는 이유. 없으면 null (필수 후공정은 비활성화 불가, docs/api.md 9장) */
-export function finishDeactivateBlock(finish: Finish): string | null {
-  return finish.active && finish.required
-    ? '필수 후공정은 비활성화할 수 없어요.'
-    : null;
-}
 
 export function FinishList({
   finishes,
@@ -38,7 +32,7 @@ export function FinishList({
   return (
     <ul aria-label="후공정 목록" className="grid gap-3">
       {finishes.map((finish) => {
-        const block = finishDeactivateBlock(finish);
+        const block = finishToggleBlock(finish);
         const toggleLabel = finish.active ? '비활성화' : '다시 활성화';
         const perItem = finish.pricingType === 'PER_ITEM';
         return (

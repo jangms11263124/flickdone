@@ -12,6 +12,20 @@ export type NumberRule = {
   integer?: boolean;
 };
 
+/**
+ * 금액(원) 입력 상한 2,147,483,647. 단가·비용 컬럼이 Postgres `integer`(backend/src/db/schema/master.ts)라서
+ * 이보다 큰 값은 서버 검증(`z.int()`, 약 9천조까지 통과)을 지나도 저장 단계에서 500이 난다.
+ * 서버 검증이 이 범위로 좁혀지기 전까지는 화면이 먼저 막는다.
+ */
+export const MAX_KRW = 2_147_483_647;
+
+const NUMBER_TEXT = new Intl.NumberFormat('ko-KR', {
+  maximumFractionDigits: 3,
+});
+
+/** 금액 칸 안내 문구 (입력하기 전에 상한을 알 수 있게) */
+export const KRW_HINT = `소수 없이 정수로, 최대 ${NUMBER_TEXT.format(MAX_KRW)}원까지 입력할 수 있어요.`;
+
 /** 소수 자릿수가 digits 이하인지 (0.1 + 0.2 같은 부동소수 오차는 무시) */
 function withinDecimals(value: number, digits: number): boolean {
   const scaled = value * 10 ** digits;
@@ -36,7 +50,8 @@ export function numberError(
     return fail(`${rule.moreThan}보다 큰 값을 입력해주세요.`);
   }
   if (rule.max !== undefined && parsed > rule.max) {
-    return fail(`${rule.max} 이하로 입력해주세요.`);
+    // 큰 금액은 천 단위로 끊어 읽기 쉽게 보인다 (2,147,483,647)
+    return fail(`${NUMBER_TEXT.format(rule.max)} 이하로 입력해주세요.`);
   }
   if (rule.digits !== undefined && !withinDecimals(parsed, rule.digits)) {
     return fail(`소수 ${rule.digits}자리까지 입력할 수 있어요.`);

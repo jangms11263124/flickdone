@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { samplePolicy } from '../api/sample-policy';
+import { samplePolicy } from '../test/sample-policy';
 import {
   changedMaterialFields,
   changedMaterialFormFields,
@@ -98,6 +98,23 @@ describe('재질 입력 검증', () => {
     expect(errorsOf({ ...valid, pricePerCm3Krw: '1e3' }).pricePerCm3Krw).toBe(
       '0 이상의 숫자로 입력해주세요.',
     );
+  });
+
+  it('단가는 DB 정수 컬럼 한계(2,147,483,647)까지만 받는다 (서버는 그 위 값에서 400이 아니라 500이 난다)', () => {
+    const ok = validateMaterialForm(
+      { ...valid, pricePerCm3Krw: '2147483647' },
+      context,
+    );
+    expect(ok.ok).toBe(true);
+    for (const text of [
+      '2147483648',
+      '9007199254740991',
+      '99999999999999999999',
+    ]) {
+      expect(errorsOf({ ...valid, pricePerCm3Krw: text }).pricePerCm3Krw).toBe(
+        '2,147,483,647 이하로 입력해주세요.',
+      );
+    }
   });
 
   it('레이어 줄은 1개 이상, 두께 중복 없이, 두께·시간 모두 양수여야 한다', () => {

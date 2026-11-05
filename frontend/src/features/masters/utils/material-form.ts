@@ -1,6 +1,7 @@
 import type { Finish, Material, MaterialPatch } from '../api/masters-api';
 import {
   codeError,
+  MAX_KRW,
   nameError,
   normalizeCode,
   numberError,
@@ -92,7 +93,7 @@ export type MaterialValidation =
   { ok: true; value: Material } | { ok: false; errors: MaterialErrors };
 
 // 범위는 서버 검증(backend/src/policy/policy.schema.ts)과 같다
-const PRICE: NumberRule = { integer: true };
+const PRICE: NumberRule = { integer: true, max: MAX_KRW };
 const DENSITY: NumberRule = { moreThan: 0, max: 999.999, digits: 3 };
 const SUPPORT: NumberRule = { max: 99.999, digits: 3 };
 const WALL: NumberRule = { moreThan: 0, max: 99.99, digits: 2 };

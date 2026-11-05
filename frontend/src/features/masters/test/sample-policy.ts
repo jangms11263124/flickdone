@@ -1,4 +1,4 @@
-import type { Policy } from './masters-api';
+import type { Policy } from '../api/masters-api';
 
 /**
  * 화면·검증 시험에 쓰는 샘플 정책. 형식은 `GET /admin/policy` 응답(docs/api.md 9장)이고

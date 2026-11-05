@@ -18,7 +18,7 @@ import {
   type BackendCall,
 } from '@/lib/api/test-backend';
 import type { Policy } from '../api/masters-api';
-import { samplePolicy } from '../api/sample-policy';
+import { samplePolicy } from '../test/sample-policy';
 import { MastersScreen } from './masters-screen';
 
 const POLICY = 'GET /api/v1/admin/policy';
@@ -242,6 +242,10 @@ describe('재질 추가 · 편집', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: '추가' }));
 
     expect(within(dialog).getByText('코드를 입력해주세요.')).toBeTruthy();
+    // 금액 칸은 입력하기 전에 상한을 안내한다
+    expect(
+      within(dialog).getByText(/최대 2,147,483,647원까지 입력할 수 있어요/),
+    ).toBeTruthy();
     expect(within(dialog).getByText('이름을 입력해주세요.')).toBeTruthy();
     expect(
       within(dialog).getAllByText('0 이상의 숫자로 입력해주세요.').length,
@@ -427,6 +431,59 @@ describe('비활성화 · 다시 활성화', () => {
     expect(button.disabled).toBe(true);
     expect(screen.getByText(/활성 재질이 1개 이상 있어야 해서/)).toBeTruthy();
     expect(button.getAttribute('aria-describedby')).toBe('STD_GREY-block');
+  });
+
+  it('필수 후공정을 허용하지 않는 비활성 재질은 활성화를 막고, 편집에서 허용하면 활성화할 수 있다', async () => {
+    // 비활성 재질은 필수 후공정(기본 후처리)을 빼고도 저장할 수 있어서 이런 상태가 생긴다
+    const lacking: Policy = {
+      ...samplePolicy,
+      materials: samplePolicy.materials.map((m) =>
+        m.code === 'FLEX' ? { ...m, finishesAllowed: [] } : m,
+      ),
+    };
+    const allowed = savedPolicy({
+      materials: lacking.materials.map((m) =>
+        m.code === 'FLEX' ? { ...m, finishesAllowed: ['BASIC'] } : m,
+      ),
+    });
+    const calls = fakeBackend({
+      [POLICY]: () => json(200, lacking),
+      'PATCH /api/v1/admin/materials': () => json(200, allowed),
+    });
+    await openScreen();
+    const button = screen.getByRole('button', {
+      name: '다시 활성화 플렉시블',
+    }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    expect(button.getAttribute('aria-describedby')).toBe('FLEX-block');
+    const reason = screen.getByText(
+      /필수 후공정\(기본 후처리\)이 허용 후공정에 없어서/,
+    );
+    expect(reason.textContent).toContain('편집에서 먼저 허용해주세요');
+
+    // 안내대로 편집에서 허용한다 (비활성 재질이라 필수 후공정 체크도 바꿀 수 있다)
+    fireEvent.click(screen.getByRole('button', { name: '편집 플렉시블' }));
+    const dialog = await screen.findByRole('dialog', { name: '재질 편집' });
+    const basic = within(dialog).getByRole('checkbox', {
+      name: /기본 후처리/,
+    }) as HTMLInputElement;
+    expect(basic.disabled).toBe(false);
+    fireEvent.click(basic);
+    fireEvent.click(within(dialog).getByRole('button', { name: '저장' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(bodyOf(calls, 'PATCH /api/v1/admin/materials')).toEqual({
+      baseVersion: samplePolicy.version,
+      materials: [{ code: 'FLEX', finishesAllowed: ['BASIC'] }],
+    });
+    expect(
+      (
+        screen.getByRole('button', {
+          name: '다시 활성화 플렉시블',
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(false);
+    expect(screen.queryByText(/허용 후공정에 없어서/)).toBeNull();
   });
 
   it('재질 비활성화는 영향을 알리는 확인을 거친 뒤 active=false로 저장한다', async () => {

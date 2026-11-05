@@ -6,6 +6,7 @@ import type {
 } from '../api/masters-api';
 import {
   codeError,
+  MAX_KRW,
   nameError,
   normalizeCode,
   numberError,
@@ -93,7 +94,7 @@ type ValidationContext = {
 export type FinishValidation =
   { ok: true; value: Finish } | { ok: false; errors: FinishErrors };
 
-const KRW: NumberRule = { integer: true };
+const KRW: NumberRule = { integer: true, max: MAX_KRW };
 const OVERHANG: NumberRule = { max: 99.99, digits: 2 };
 const LEAD_DAYS: NumberRule = { integer: true, max: 365 };
 
