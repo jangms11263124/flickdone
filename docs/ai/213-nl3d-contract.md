@@ -1,4 +1,4 @@
-# 213 자연어 3D 생성·편집 연동 계약 (v0.3.8 초안)
+# 213 자연어 3D 생성·편집 연동 계약 (v0.3.9 초안)
 
 이 문서는 Jira S15P31D110-213의 산출물이다. 자연어 3D 생성·편집 기능에서 NestJS, CPU 단계 Python 워커, GPU 워커가 주고받는 값과 책임을 정한다. 백엔드·프론트·인프라 담당이 검토한 뒤 v1로 확정한다.
 
@@ -425,8 +425,8 @@ GPU 서버는 NAT 뒤에 있어 들어오는 연결이 안 된다(1.1). 그래�
 | `POST /api/v1/model-jobs/{publicId}/cancel` | 취소. 174 1차 구현 |
 | `GET /api/v1/model-jobs/active` | 내 진행 중 작업(없으면 `204`). 접수 응답을 놓친 화면이 작업 번호를 되찾는다(6.3) |
 | `GET /api/v1/model-jobs/{publicId}/events` | 변경 신호 SSE(8.1) |
-| `POST /api/v1/model-jobs/{publicId}/accept` | `result.stl`을 MODEL 파일로 등록하고 `fileId`를 돌려준다. 이후 견적 품목으로 쓴다(`POST /quotes` 또는 `POST /quotes/{quoteNo}/items`. 02 화면은 파일 없이 시작해도 '이대로 만들기' 때 빈 견적을 만들어 두므로 그 견적에 품목을 추가한다). 두 번 불러도 같은 `fileId` |
-| `GET /api/v1/model-jobs/{publicId}/preview-url` | `baked.glb`·`concept.png`(생성·형태 편집)·`preview.glb` 서명 URL |
+| `POST /api/v1/model-jobs/{publicId}/accept` | `result.stl`을 MODEL 파일로 등록하고 `fileId`를 돌려준다. 이후 견적 품목으로 쓴다(`POST /quotes` 또는 `POST /quotes/{quoteNo}/items`. 02 화면은 파일 없이 시작해도 '이대로 만들기' 때 빈 견적을 만들어 두므로 그 견적에 품목을 추가한다). 두 번 불러도 같은 `fileId`. **175 구현**: `result.stl`을 새 불변 키 `files/…`로 복사해 단위 `MM` 파일로 등록하고 형상 분석을 건다. 등록한 파일을 지웠으면 새로 등록한다. 다 만들지 않았으면 `409 MODEL_JOB_NOT_SUCCEEDED`, 결과 객체가 없으면 `410 MODEL_JOB_RESULT_GONE` |
+| `GET /api/v1/model-jobs/{publicId}/preview-url` | `baked.glb`·`concept.png`(생성·형태 편집)·`preview.glb` 서명 URL. **175 구현**: `{ previewGlbUrl, bakedGlbUrl | null, conceptImageUrl | null, expiresAt }`(FE 234 제안 형식, 5분) |
 
 - 고객이 버린 결과까지 분석하지 않도록 등록은 `accept` 시점을 추천한다.
 - 비회원 허용과 하루 횟수 제한(GPU 비용), 대기열 상한은 NestJS가 정한다.
@@ -480,7 +480,7 @@ GPU 서버는 NAT 뒤에 있어 들어오는 연결이 안 된다(1.1). 그래�
 | --- | --- | --- |
 | C1 | SSAFY GPU 서버에서 Object Storage 서명 URL로 내려받기·올리기가 되는지. NestJS 공개 HTTPS(도메인)는 2026-11-02 확인(TLS 1.3, `/api/v1/health` 200) | 인프라·AI |
 | C3 (해결) | 212 2차에서 점유·단계 변경·종료/재대기 트랜잭션의 `pg_notify('model_job_events', publicId)`를 구현했다. 기존 Nest LISTEN/SSE 경로 사용 | 백엔드 |
-| C4 | 결과 등록 시점(`accept` 또는 즉시), 비회원 허용. 횟수 제한은 잠정: 고객당 진행 중 1건, 시간당 10건, GPU 대기열 10건(4.1, 174 2차 구현) | 백엔드 |
+| C4 | 결과 등록 시점은 `accept`로 정함(175 구현, 고객이 버린 결과는 파일·형상 분석을 만들지 않음). 비회원 허용은 시연 뒤. 횟수 제한은 잠정: 고객당 진행 중 1건, 시간당 10건, GPU 대기열 10건(4.1, 174 2차 구현). 결과 객체(`model-jobs/…`) 보관 기간은 미정(지금은 지우지 않음) | 백엔드 |
 | C5 | 생성 결과의 기본 `maxDimensionMm`(키링 40mm, 피규어 60mm 등)과 화면 입력 방식 | 프론트·기획 |
 | C6 | 색 없는 STL·OBJ의 `SHAPE_EDIT` 지원 범위와 원본 크기 상한. 정해질 때까지 시험 기능으로 표시 | AI |
 | C7 | CPU 워커 VM → PostgreSQL·Object Storage·Pub/Sub 접근과 보안 그룹 확인. 별도 해석 HTTP 포트는 열지 않는다 | 인프라 |
@@ -493,6 +493,7 @@ GPU 서버는 NAT 뒤에 있어 들어오는 연결이 안 된다(1.1). 그래�
 
 | 버전 | 날짜 | 내용 |
 | --- | --- | --- |
+| v0.3.9 | 2026-11-05 | 175 결과 등록(`accept`: 새 불변 키로 복사·단위 MM·형상 분석·재등록 규칙)과 미리보기 서명 URL 구현, C4 등록 시점 결정 |
 | v0.3.8 | 2026-11-05 | 173 GPU Pull 연결. claim source.unit(MM·INCH)과 GpuJob 전달, 요청 송신 기준 자기 기한·결과 보고 재전송, 서비스 토큰 도구·서버 실행 절차 |
 | v0.3.7 | 2026-11-04 | MR !191(FE 234) 리뷰 반영: 다 만든 결과를 원본으로 고치기 제안(8.2 `sourceJobId`)과 C12. `accept` 결과를 견적 품목으로 쓰는 경로 |
 | v0.3.6 | 2026-11-04 | 212 CPU 전용 토픽·구독, 점유/하트비트·실행 한도, 결과 후 ACK, 1분 재시도·계약 실패, 배율 부재·고아 객체 정책, C3 해결을 2차 구현과 동기화 |

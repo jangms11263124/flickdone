@@ -1407,6 +1407,8 @@ POST /svc_8Kd2xQaP1z/revoke → 200
 | `409 ORDER_NOT_IN_PRODUCTION` | 제작 단계가 아닌 주문(취소·반려·출고 등)의 출력용 파일 요청 | `orderStatus` |
 | `409 MODEL_JOB_IN_PROGRESS` | 진행 중인 자연어 3D 작업이 있는데 새로 접수 (고객당 1건) | 끝나거나 취소한 뒤 다시 |
 | `409 MODEL_JOB_FINISHED` | 이미 끝난(`SUCCEEDED`·`FAILED`·`CANCELED`) 자연어 3D 작업 취소 | `status` |
+| `409 MODEL_JOB_NOT_SUCCEEDED` | 다 만들지 않았거나 실패·취소한 자연어 3D 작업의 결과 등록·미리보기 요청 | `status` |
+| `410 MODEL_JOB_RESULT_GONE` | 자연어 3D 작업의 결과 파일이 저장소에 없거나 저장된 결과에 그 파일이 없음 | 같은 문장으로 다시 만들기 |
 | `409 ATTEMPT_STALE` | GPU 워커 내부 API: 보낸 `attemptId`가 현재 점유가 아님(점유 만료로 다른 실행이 가져감, 취소, 대기열로 되돌린 뒤 `fail` 재전송 등) | `status`. 워커는 그 작업을 버림 |
 | `409 GPU_OUTPUT_MISSING` | GPU 워커 `complete` 때 NestJS가 정한 결과 키(`baked.glb`·`concept.png`)가 저장소에 없거나 비어 있음 | 업로드 후 같은 `attemptId`로 다시 |
 | `409 QUOTE_NOT_EDITABLE` | `IN_REVIEW`·`ACCEPTED` 등 수정 불가 상태에서 품목 추가·수정·빼기·버리기·확정, 또는 다른 요청이 먼저 확정함 | |
@@ -1455,7 +1457,7 @@ POST /svc_8Kd2xQaP1z/revoke → 200
   "fileId": "0192f39e-...",
   "storageKey": "files/7c1d4e2a9b3f41c8.stl",
   "unit": "MM",
-  "analyzerVersion": "0.2.2",
+  "analyzerVersion": "0.2.3",
   "settings": { "repair": true, "wallPercentile": 1, "overhangAngleDeg": 45 },
   "settingsHash": "a1b2c3"
 }
@@ -1497,7 +1499,7 @@ POST /svc_8Kd2xQaP1z/revoke → 200
 
 ```json
 {
-  "analyzerVersion": "0.2.2",
+  "analyzerVersion": "0.2.3",
   "measuredTarget": "ORIGINAL",
   "repairStatus": "NOT_NEEDED",
   "outputStorageKey": null,
@@ -1760,7 +1762,7 @@ evaluateReviewRules(policy, quote, context): ReviewReason[]
 
 ## 14. 자연어 3D 작업
 
-구현: S15P31D110-174(접수·조회·취소·진행 중 조회·변경 신호 SSE, GPU 워커 내부 API 14.2, 점유·마감 감시기), 177·227(고객 문장 해석·요청 안전 검사). CPU 단계 발행·워커(212), 결과 등록(175)은 이어서 붙인다. 각 구성의 경계와 결과 형식은 [자연어 3D 연동 계약](./ai/213-nl3d-contract.md)을 따른다.
+구현: S15P31D110-174(접수·조회·취소·진행 중 조회·변경 신호 SSE, GPU 워커 내부 API 14.2, 점유·마감 감시기), 177·227(고객 문장 해석·요청 안전 검사), 212(CPU 단계 발행·워커), 173(GPU Pull 워커), 175(결과 등록·미리보기 URL). 각 구성의 경계와 결과 형식은 [자연어 3D 연동 계약](./ai/213-nl3d-contract.md)을 따른다.
 
 - 회원 **고객**만 쓴다(`401 LOGIN_REQUIRED` · `403 FORBIDDEN`). 비회원 허용은 시연 뒤 정한다.
 - 긴 추론은 요청에 붙잡아 두지 않는다. 접수는 `202`로 바로 돌려주고, 화면은 변경 신호 SSE(`GET /model-jobs/{jobId}/events`)를 받을 때 조회한다. 고정 간격 조회는 하지 않는다(계약 8.1).
@@ -1840,7 +1842,7 @@ evaluateReviewRules(policy, quote, context): ReviewReason[]
 
 - 본인 작업만. 없는 작업과 남의 작업은 같은 `404 NOT_FOUND`.
 - `status`: `WAITING_GPU` → `GPU_RUNNING` → `WAITING_CPU` → `CPU_RUNNING` → `SUCCEEDED` / `FAILED` / `CANCELED`. `stage`는 화면 진행 문구용(계약 4.2).
-- `result`(성공): 파일 목록(`name`·`role`·`contentType`·`sizeBytes`), `mesh`, `dfmPreview`(규칙별 `verdict`·`autoFixed`, 측정 못 한 규칙은 `unmeasured`), `warnings`. **저장소 키·내부 경로·정리 보고서는 내보내지 않는다.** 파일 내려받기·미리보기 URL과 견적용 등록은 175에서 붙인다.
+- `result`(성공): 파일 목록(`name`·`role`·`contentType`·`sizeBytes`), `mesh`, `dfmPreview`(규칙별 `verdict`·`autoFixed`, 측정 못 한 규칙은 `unmeasured`), `warnings`. **저장소 키·내부 경로·정리 보고서는 내보내지 않는다.** 미리보기는 `GET /model-jobs/{jobId}/preview-url`, 견적용 등록은 `POST /model-jobs/{jobId}/accept`(등록하면 `resultFileId`가 채워진다).
 - `failure`(실패): `code`·`message`·`retryable`·`details`. 코드는 계약 7.2. `details`는 아는 키만 담고 없으면 `{}`다.
   - `reason: QUEUE`: `TIMEOUT` 중 GPU를 한 번도 쓰지 못하고 마감이 지난 경우(대기열이 밀림). 화면이 코드별 문구를 쓸 때 이 값으로 대기열 문구를 고른다.
   - `fields`(`PLAN_INVALID`, 어긴 계획 위치 `[{ path, reason }]`, `400 VALIDATION_FAILED`와 같은 모양)·`operationIndex`(`OPERATION_FAILED`, 실패한 연산 순서, 0부터): CPU 단계(212)가 채운다.
@@ -1864,6 +1866,37 @@ evaluateReviewRules(policy, quote, context): ReviewReason[]
 
 - 끝나지 않은 작업만 `CANCELED`로 바꾸고 `200`으로 현재 작업을 돌려준다. 이미 끝났으면 `409 MODEL_JOB_FINISHED`(`details.status`).
 - 실행 중인 워커는 점유 연장·결과 저장 때 취소를 보고 멈춘다(내부 API에서 확인). 취소하면 같은 고객이 바로 새 작업을 접수할 수 있다.
+
+### `POST /model-jobs/{jobId}/accept` — 결과를 내 파일로 등록 (175)
+
+고객이 '이 모양으로 진행'할 때 부른다. 받은 `fileId`를 견적 품목으로 넣는다(`POST /quotes` 또는 `POST /quotes/{quoteNo}/items`, 업로드한 파일과 같다). 고객이 버린 결과까지 파일로 만들고 형상 분석하지 않도록 등록은 이 시점에만 한다(계약 C4).
+
+- 본인 작업만(`404 NOT_FOUND`). `SUCCEEDED`가 아니면 `409 MODEL_JOB_NOT_SUCCEEDED`(`details.status`).
+- CPU 단계가 만든 `result.stl`(역할 `PRINT`)을 **새 불변 키 `files/…`로 복사**해 본인 `MODEL` 파일로 등록한다. 작업 결과 키를 그대로 가리키지 않으므로, 고객이 이 파일을 지워도(원본 삭제) 작업 결과(미리보기·다시 고치기의 바탕)는 남는다.
+  - 단위는 `MM`이다. 생성 모델 좌표를 mm로 맞추는 일(배율 `mmPerUnit`, 크기 지정)은 GPU·CPU 단계가 맡고, `result.stl`은 mm·수밀로 나온다(계약 7.1). 이 경계 밖에서 다시 단위를 바꾸지 않는다.
+  - 업로드 완료와 같은 형상 분석(`trigger: UPLOAD`)을 같은 트랜잭션에 건다. 견적의 DFM·가격은 이 분석 결과를 쓰고, 결과의 `dfmPreview`는 미리 보기일 뿐이다.
+  - `uploadKey`에는 출처인 작업 결과 키를 남긴다(서명 PUT을 거치지 않음). `originalName`은 `{jobId}.stl`.
+- 작업 행을 잠가 동시에 눌러도 한 번만 등록한다. 다시 부르면 같은 `fileId`. 등록한 파일을 고객이 지웠으면 새로 등록하고 `resultFileId`를 바꾼다(그 결과를 다시 견적에 쓸 수 있게).
+- 등록하면 `model_jobs.result_file_id`를 채우고 변경 신호(`MODEL_JOB_UPDATED`)를 보낸다. 조회 응답의 `resultFileId`가 이 값이다.
+- 결과 객체가 저장소에 없으면 `410 MODEL_JOB_RESULT_GONE`(파일을 만들지 않음). 복사본 크기가 다르거나 저장소 장애면 `503 STORAGE_UNAVAILABLE`로 롤백한다(다시 부르면 된다. 남은 복사본은 고아 정리가 지운다).
+
+**응답 `200`**: `{ "fileId": "fil_8Kd2xQ" }`
+
+### `GET /model-jobs/{jobId}/preview-url` — 결과 미리보기 서명 URL (175)
+
+```json
+{
+  "previewGlbUrl": "https://…/model-jobs/mjb_…/…/preview.glb?…",
+  "bakedGlbUrl": "https://…/baked.glb?…",
+  "conceptImageUrl": "https://…/concept.png?…",
+  "expiresAt": "2026-11-05T05:05:00.000Z"
+}
+```
+
+- 본인의 `SUCCEEDED` 작업만(`404`·`409 MODEL_JOB_NOT_SUCCEEDED`). 5분짜리 서명 GET URL이며 `expiresAt` 전에 다시 받는다.
+- `previewGlbUrl`: 출력될 모습(회색, 두께 보강·고리 반영). `bakedGlbUrl`·`conceptImageUrl`: AI가 이해한 모습과 먼저 그린 그림(GPU 단계). 정밀 편집은 GPU 단계가 없어 `null`이다. 텍스처 색은 출력물 색이 아니다(계약 7.1).
+- 서명만 하고 객체가 있는지는 확인하지 않는다. 저장된 결과에 미리보기 파일 항목이 없으면 `410 MODEL_JOB_RESULT_GONE`.
+- 결과 객체(`model-jobs/…`)의 보관 기간은 아직 정하지 않았다. 지금은 지우지 않는다.
 
 ### 14.2 GPU 워커 내부 API
 

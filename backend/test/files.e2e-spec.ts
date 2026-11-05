@@ -942,6 +942,71 @@ describeIfDb('파일 업로드 API (e2e)', () => {
   describe('GET /files/{fileId}/download-url', () => {
     const getCall = () => storage.calls.find((c) => c.op === 'presignGet');
 
+    it('가져오기 뒤에는 회원만 같은 미리보기와 mm 분석 결과를 조회한다', async () => {
+      const session = await guest();
+      const member = await registerAndLogin(harness);
+      const fileId = await completed(session, {
+        fileName: 'part.obj',
+        unit: 'INCH',
+      });
+      await finishJob(fileId, {
+        mesh: {
+          previewStorageKey: 'analyses/claim/preview.stl',
+          bboxXMm: '50.8',
+        },
+      });
+      // 이 테스트는 견적 생성 정책 대신 가져오기와 두 조회 API의 권한을 검증한다.
+      async function seedDraft(quoteNo: string, publicFileId: string) {
+        const quoteId = uuidv7();
+        await harness.db.insert(s.quotes).values({
+          id: quoteId,
+          quoteNo,
+          guestSessionId: session.id,
+          status: 'DRAFT',
+        });
+        await harness.db.insert(s.quoteItems).values({
+          id: uuidv7(),
+          quoteId,
+          itemNo: 1,
+          fileId: (await row(publicFileId)).id,
+        });
+      }
+      const quoteNo = 'Q-261105-0056';
+      await seedDraft(quoteNo, fileId);
+      // 다른 견적이 남아 세션이 닫히지 않는 경우에도 가져온 파일의 권한은 사라져야 한다.
+      const other = await completed(session);
+      await seedDraft('Q-261105-0057', other);
+
+      const preview = (actor: Actor) =>
+        downloadUrl(actor, fileId, '?purpose=PREVIEW');
+      const before = downloadUrlResponseSchema.parse(
+        (await preview(session).expect(200)).body,
+      );
+      const measured = analysisBody(
+        await analysisOf(session, fileId).expect(200),
+      );
+      expect(before.source).toBe('PREVIEW');
+      expect(measured.bboxMm).toEqual({ x: 50.8, y: 20, z: 30 });
+      await preview(member).expect(404);
+      await analysisOf(member, fileId).expect(404);
+
+      await as(http().post('/api/v1/guest-session/claim'), member)
+        .set('Cookie', session.cookie)
+        .send({ quoteNo })
+        .expect(200);
+
+      await preview(session).expect(404);
+      await analysisOf(session, fileId).expect(404);
+      const after = downloadUrlResponseSchema.parse(
+        (await preview(member).expect(200)).body,
+      );
+      expect(after.source).toBe('PREVIEW');
+      expect(
+        analysisBody(await analysisOf(member, fileId).expect(200)).bboxMm,
+      ).toEqual(measured.bboxMm);
+      await getFile(session, other).expect(200);
+    });
+
     it('원본: 5분짜리 URL, 형식별 Content-Type·원본 이름', async () => {
       const fileId = await completed(customer, { fileName: '브래킷.stl' });
       const before = Date.now();

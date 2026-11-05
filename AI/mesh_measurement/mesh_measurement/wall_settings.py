@@ -5,7 +5,9 @@ import hashlib
 import json
 import math
 
-WALL_VERSION = "wall-0.4.4"
+from .measurement import MAX_BINARY_TRIANGLES
+
+WALL_VERSION = "wall-0.4.5"
 LOCAL_WALL_RESOURCE_TIMEOUT_SECONDS = 120.0
 WALL_METHOD = "area-stratified-inward-normal-ray-f64-refinement-v1"
 LOCAL_WALL_METHOD = "all-faces-seven-opposing-refined-targets-provisional-v2"
@@ -29,7 +31,11 @@ class WallSettings:
     sample_count: int = 4096
     seed: int = 0
     max_numeric_error_mm: float = 0.001
-    local_max_faces: int = 1_000_000
+    # Same as the common parser limit (100 MiB binary STL, 2,097,150 faces) like the
+    # cavity and feature checks (S15P31D110-261). The 120-second cooperative deadline
+    # and the worker memory cap protect large files; a timeout returns
+    # FAILED (LOCAL_WALL_TIME_LIMIT) with no measured value and goes to operator review.
+    local_max_faces: int = MAX_BINARY_TRIANGLES
     # Provisional resource protection, independent of the upload-to-quote target.
     # Keep the existing allowed maximum; worker remaining time still takes priority.
     local_timeout_seconds: float = LOCAL_WALL_RESOURCE_TIMEOUT_SECONDS
@@ -50,7 +56,7 @@ class WallSettings:
             raise ValueError("Wall seed must be a uint32 integer")
         if (
             type(self.local_max_faces) is not int
-            or not 1 <= self.local_max_faces <= 2_097_150
+            or not 1 <= self.local_max_faces <= MAX_BINARY_TRIANGLES
         ):
             raise ValueError("Local face limit must be in [1,2097150]")
         if (
