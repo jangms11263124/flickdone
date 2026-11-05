@@ -826,7 +826,9 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 
 - `GET /quotes/{quoteNo}/revisions`: 리비전 목록
 - `GET /quotes/{quoteNo}/revisions/{revisionNo}`: 리비전 상세(품목별). 운영자·관리자 응답에는 품목별 RAG 근거(`ragMatches`: 유사 이력·유사도·시간·재료 계수, 계수 제외 표시 — 불량·유사도 0 이하)를 넣는다
-- `GET /quotes/{quoteNo}/pdf` (P1): 견적서 PDF. 품목별 내역 + 합계
+- `GET /quotes/{quoteNo}/pdf` (P1): 견적서 PDF(7장 주문서 PDF의 "PDF 공통"). 가격이 확정된 `QUOTED`·`ACCEPTED`·`EXPIRED`(기한이 지난 `QUOTED` 포함)만. 권한은 상세 조회와 같다(비회원 포함, 남의 견적 `404`). 파일 이름 `quote-{quoteNo}-r{revisionNo}.pdf`. 표 위에 상태·출력일·유효기한·희망 납기·예상 납기
+
+**에러**: `401 GUEST_SESSION_REQUIRED`·`UNAUTHORIZED` · `404 NOT_FOUND` · `409 QUOTE_PDF_UNAVAILABLE` (`DRAFT`·`IN_REVIEW`·`REJECTED` 또는 가격 없는 품목, `details.status`)
 
 ### 공통 규칙
 
@@ -1100,6 +1102,12 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 
 ### `GET /orders/{orderNo}/pdf` — 주문서 PDF (P1)
 
+고객 본인·운영자·관리자. 모든 상태(취소·반려 포함). 파일 이름 `order-{orderNo}.pdf`. 표 위에 상태·결제 상태·주문일·출력일·견적번호(리비전)·희망 납기·제작 기간, 재제작 추가 청구가 있으면 그 금액(부가세 포함)과 입금 여부. 재제작 추가 청구는 아래 합계(청구 금액)에 넣지 않는다.
+
+**PDF 공통**(견적서·주문서): `200 application/pdf`, `Content-Disposition: attachment`, `Cache-Control: no-store`. A4, 나눔고딕. 요청할 때마다 만들고 저장하지 않는다. 품목마다 파일 이름·재질 이름·레이어 두께·후공정 이름·수량·단가·수량 할인·후공정비·품목 합계, 아래에 품목 합계 / 공급가(100원 단위 반올림) / 부가세 / 합계. 직원이 받아도 고객 문서와 같다(원가·마진·RAG 계수·고객정보 없음, [ERD](./erd.md) 마진 노출). 품목이 많으면 여러 쪽에 나뉘고 쪽마다 표 제목을 다시 그린다. 한 품목이 한 쪽보다 길면(긴 파일 이름·후공정이 많음) 번호·금액은 첫 쪽에 두고 품목·조건 칸을 줄 단위로 다음 쪽에 이어 그린다(번호는 다시 씀). 수량 할인은 `1 − quantityDiscountRate`(화면과 같음)
+
+**에러**: `401 LOGIN_REQUIRED`·`UNAUTHORIZED` (외부 시스템 토큰도 `401`) · `403 FORBIDDEN` · `404 NOT_FOUND` (남의 주문)
+
 ## 8. 결제·외부 연동·알림
 
 | 메서드 | 경로 | 하는 일 | 권한 |
@@ -1362,6 +1370,7 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 | `409 QUOTE_NOT_READY` | 계산 가능한 분석 결과가 없고 분석 대기·처리 중인 품목이 있는데 견적 받기·옵션 변경·검토 조정(미리보기는 그 품목만 `price: null`), 또는 계산하는 동안 품목이 바뀜 | `itemNos` |
 | `409 QUOTE_REVISION_CHANGED` | 구매·옵션 변경의 기준 리비전이 최신이 아님 | 화면 새로고침 |
 | `409 REVIEW_CONFIRMATION_REQUIRED` | 옵션 변경 결과가 검토 대상인데 `acceptReview` 없음 | `reviewItemNos` |
+| `409 QUOTE_PDF_UNAVAILABLE` | 가격이 확정되지 않은 견적(`DRAFT`·`IN_REVIEW`·`REJECTED`)의 견적서 PDF | `status` |
 | `409 QUOTE_PRICE_REQUIRED` | 가격 없는 품목이 있는 리비전을 그대로 승인 (조정 필요) | `itemNos` |
 | `409 UNIT_CONVERSION_REQUIRED` | 출력용 mm 파일이 없는 INCH 파일을 수동 단가로 조정하거나 구매, 출력용 파일 요청 | 재분석 필요 |
 | `409 PAYMENT_REQUIRED` | `UNPAID` 주문을 `QUEUED`로, 또는 고객 귀책 재제작 추가 청구 미납 주문을 `PRINTING`으로 | 재제작 미납이면 `reason: REMAKE_CHARGE` |
