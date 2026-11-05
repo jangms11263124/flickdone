@@ -447,4 +447,41 @@ describe('S3ObjectStorage 저장소 응답 처리', () => {
     const { storage } = await serve(204);
     await expect(storage.delete('files/a.stl')).resolves.toBeUndefined();
   });
+
+  it('목록: 접두어·이어 받기 토큰을 보내고, 잘린 쪽에서만 다음 토큰을 준다', async () => {
+    const page = (truncated: boolean) =>
+      `<?xml version="1.0" encoding="UTF-8"?><ListBucketResult><Name>${BUCKET}</Name><Prefix>files/</Prefix>` +
+      `<KeyCount>1</KeyCount><MaxKeys>1000</MaxKeys><IsTruncated>${truncated}</IsTruncated>` +
+      (truncated
+        ? '<NextContinuationToken>tok-2</NextContinuationToken>'
+        : '') +
+      '<Contents><Key>files/a.stl</Key><LastModified>2026-11-01T00:00:00.000Z</LastModified><Size>3</Size></Contents>' +
+      '</ListBucketResult>';
+    const first = await serve(200, page(true));
+    await expect(first.storage.list('files/', null)).resolves.toEqual({
+      objects: [
+        { key: 'files/a.stl', modifiedAt: new Date('2026-11-01T00:00:00Z') },
+      ],
+      next: 'tok-2',
+    });
+    const query = (url = '') => new URL(url, 'https://x').searchParams;
+    expect(query(first.requests[0]?.url).get('list-type')).toBe('2');
+    expect(query(first.requests[0]?.url).get('prefix')).toBe('files/');
+    expect(query(first.requests[0]?.url).has('continuation-token')).toBe(false);
+
+    const last = await serve(200, page(false));
+    await expect(last.storage.list('files/', 'tok-2')).resolves.toMatchObject({
+      next: null,
+    });
+    expect(query(last.requests[0]?.url).get('continuation-token')).toBe(
+      'tok-2',
+    );
+  });
+
+  it('목록도 5xx면 503', async () => {
+    const { storage } = await serve(503, s3Error('SlowDown'));
+    await expect(storage.list('files/', null)).rejects.toBeInstanceOf(
+      StorageUnavailableError,
+    );
+  });
 });
