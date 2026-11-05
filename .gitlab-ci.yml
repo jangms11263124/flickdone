@@ -9,7 +9,9 @@ stages:
   - backend
   - frontend
   - migration
+  - worker
   - deploy
+  - rollout
 
 .deploy-ssh-check:
   stage: check
@@ -116,6 +118,7 @@ backend-migration-build:
         - backend/drizzle.config.ts
         - backend/drizzle/*.sql
         - backend/drizzle/meta/_journal.json
+        - backend/tools/migration-plan.cjs
   script:
     - IMAGE_TAG="${CI_COMMIT_TAG:-$CI_COMMIT_SHORT_SHA}"
     - IMAGE_TAG="${IMAGE_TAG#v}"
@@ -145,6 +148,26 @@ frontend-build:
     - IMAGE_TAG="${IMAGE_TAG#v}"
     - docker build --progress=plain --build-arg PNPM_CACHE_SCOPE=mr -f frontend/Dockerfile -t "d110-frontend:$IMAGE_TAG" .
 
+cpu-worker-build:
+  stage: worker
+  tags: [d110]
+  allow_failure: false
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - .gitlab-ci.yml
+        - backend/worker/Dockerfile
+        - backend/worker/Dockerfile.dockerignore
+        - backend/worker/requirements.txt
+        - backend/worker/analysis_worker/**/*.py
+        - backend/worker/nl3d_worker/**/*.py
+        - AI/mesh_measurement/requirements*.txt
+        - AI/mesh_measurement/mesh_measurement/**/*.py
+        - AI/nl3d_cpu/requirements.txt
+        - AI/nl3d_cpu/nl3d_cpu/**/*.py
+  script:
+    - docker build --progress=plain --build-arg PIP_CACHE_SCOPE=mr -f backend/worker/Dockerfile -t "d110-cpu-worker:$CI_COMMIT_SHORT_SHA" .
+
 dev-deploy:
   stage: deploy
   tags:
@@ -162,6 +185,21 @@ dev-deploy:
   script:
     - bash infra/scripts/build-release.sh
     - bash infra/scripts/deploy-from-runner.sh dev
+  artifacts:
+    paths: [deployment-child.yml, deployment-plan.json, migration-review.md]
+    expire_in: 7 days
+
+dev-rollout:
+  stage: rollout
+  needs: [dev-deploy]
+  allow_failure: true
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "develop" && $CI_COMMIT_REF_PROTECTED == "true"'
+  trigger:
+    include:
+      - artifact: deployment-child.yml
+        job: dev-deploy
+    strategy: depend
 
 qa-deploy:
   stage: deploy
@@ -178,3 +216,17 @@ qa-deploy:
   script:
     - bash infra/scripts/build-release.sh
     - bash infra/scripts/deploy-from-runner.sh qa
+  artifacts:
+    paths: [deployment-child.yml, deployment-plan.json, migration-review.md]
+    expire_in: 7 days
+
+qa-rollout:
+  stage: rollout
+  needs: [qa-deploy]
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/ && $CI_COMMIT_REF_PROTECTED == "true"'
+  trigger:
+    include:
+      - artifact: deployment-child.yml
+        job: qa-deploy
+    strategy: depend

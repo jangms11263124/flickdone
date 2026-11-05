@@ -1,33 +1,38 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-[[ $# == 3 && $1 =~ ^(dev|qa)\.compose\.env$ ]] || exit 2
-[[ $2 =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$ && $3 =~ ^[0-9]+$ ]] || exit 2
-env_file=$1
-image_tag=$2
-pipeline_id=$3
-release_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-deploy_dir=$(cd -- "$release_dir/../../.." && pwd)
-cd -- "$deploy_dir"
-exec 9>.deploy.lock
-flock -n 9 || { echo 'Another deployment is running.' >&2; exit 1; }
-[[ -r $env_file && -w . ]] || exit 1
-# shortcut: one Runner stores all build outputs; use shared storage before adding Runners.
-if [[ -f .deployed-pipeline ]] && (( pipeline_id < $(cat .deployed-pipeline) )); then
-  echo 'Refusing an older pipeline deployment.' >&2
-  exit 1
-fi
-compose=(docker compose --env-file "$env_file"
-  -f infra/compose.base.yml -f infra/compose.server.yml)
-"${compose[@]}" config --quiet
-for image in frontend backend backend-migration; do
-  [[ $(cat "$release_dir/$image-image.txt") == "d110-$image:$image_tag" ]] || exit 1
-  (cd -- "$release_dir" && sha256sum --check "$image-image.tar.gz.sha256")
-done
+source "$(dirname -- "${BASH_SOURCE[0]}")/release-context.sh" "$@"
 for image in frontend backend backend-migration; do
   docker load --input "$release_dir/$image-image.tar.gz"
 done
 "${compose[@]}" exec -T nginx nginx -t
+[[ -f "$release_dir/migration-plan.json" ]] || { echo 'Migration plan missing.' >&2; exit 1; }
+migration_plan "$release_dir/current-plan.json"
+pending_count=$(python3 - "$release_dir/migration-plan.json" "$release_dir/current-plan.json" "$approval_hash" <<'PY'
+import json,sys
+saved=json.load(open(sys.argv[1]))
+current=json.load(open(sys.argv[2]))
+if saved['approvalHash'] != current['approvalHash']:
+    sys.exit('MIGRATION_PLAN_CHANGED: prepare a new deployment')
+if current['pending'] and sys.argv[3] != saved['approvalHash']:
+    sys.exit('MIGRATION_APPROVAL_REQUIRED')
+print(len(current['pending']))
+PY
+)
+if (( pending_count > 0 )); then
+  if ! BACKEND_IMAGE="d110-backend-migration:$image_tag" "${compose[@]}" run --rm --no-deps -T backend \
+    node tools/migration-plan.cjs --apply "$approval_hash" \
+    > "$release_dir/migration-result.json" 2> "$release_dir/migration-apply.log"; then
+    echo 'Migration failed; application containers were not changed. Inspect the private server log.' >&2
+    exit 1
+  fi
+  migration_plan "$release_dir/completed-plan.json"
+  python3 - "$release_dir/completed-plan.json" <<'PY'
+import json,sys
+if json.load(open(sys.argv[1]))['pending']:
+    sys.exit('MIGRATION_NOT_COMPLETE')
+PY
+fi
 backup="$release_dir/compose.env.before"
 [[ ! -e $backup ]] || { echo 'This release was already attempted; use a new pipeline.' >&2; exit 1; }
 install -m 600 "$env_file" "$backup"
@@ -70,4 +75,4 @@ PY
 "${compose[@]}" exec -T nginx nginx -s reload
 printf '%s\n' "$pipeline_id" > .deployed-pipeline
 trap - ERR INT TERM HUP
-echo 'Application deployment completed; database migrations were not executed.'
+echo 'Application deployment completed; required migrations were verified before app replacement.'

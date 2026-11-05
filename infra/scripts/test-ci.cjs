@@ -14,6 +14,23 @@ const minimatch = eslint('minimatch');
 const ci = yaml.load(fs.readFileSync('.gitlab-ci.yml', 'utf8'));
 const jobs = ['backend-build', 'frontend-build', 'backend-migration-build'];
 const mrCondition = '$CI_PIPELINE_SOURCE == "merge_request_event"';
+const worker = ci['cpu-worker-build'];
+assert.equal(worker.allow_failure, false);
+assert.equal(worker.rules[0].if, mrCondition);
+for (const file of [
+  'backend/worker/analysis_worker/service.py',
+  'backend/worker/nl3d_worker/service.py',
+  'AI/nl3d_cpu/requirements.txt',
+]) {
+  assert.ok(
+    worker.rules[0].changes.some((pattern) => minimatch(file, pattern)),
+  );
+}
+assert.ok(
+  !worker.rules[0].changes.some((pattern) =>
+    minimatch('frontend/src/app/page.tsx', pattern),
+  ),
+);
 assert.equal(ci['dev-deploy'].rules[0].when, 'manual');
 assert.equal(ci['dev-deploy'].rules[0].allow_failure, true);
 assert.equal(ci['qa-deploy'].rules[0].when, undefined);
@@ -36,6 +53,7 @@ for (const [file, expected] of [
   ['frontend/public/icons/google.svg', ['frontend-build']],
   ['backend/src/main.ts', ['backend-build', 'backend-migration-build']],
   ['backend/drizzle/0013_example.sql', ['backend-migration-build']],
+  ['backend/tools/migration-plan.cjs', ['backend-migration-build']],
   ['pnpm-lock.yaml', jobs],
   ['docs/example.md', []],
 ]) {
@@ -49,6 +67,15 @@ for (const [file, expected] of [
   );
 }
 for (const name of ['dev-deploy', 'qa-deploy']) {
+  assert.deepEqual(ci[name].artifacts.paths, [
+    'deployment-child.yml',
+    'deployment-plan.json',
+    'migration-review.md',
+  ]);
+  const child = ci[name.replace('-deploy', '-rollout')];
+  assert.deepEqual(child.needs, [name]);
+  assert.equal(child.trigger.include[0].job, name);
+  assert.equal(child.trigger.strategy, 'depend');
   assert.equal(ci[name].script[0], 'bash infra/scripts/build-release.sh');
   assert.ok(
     ci[name].rules.every((rule) =>
