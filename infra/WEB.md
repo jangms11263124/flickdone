@@ -409,33 +409,31 @@ CI에 서버 접속 키나 DB 비밀값을 추가하지 않는다.
 개발 브랜치에서는 변경된 이미지의 파일만 생기며, 변경하지 않은 서비스는 기존 이미지 태그를 유지한다.
 정식 릴리스 태그 pipeline은 세 이미지를 모두 만든다.
 
-결과물은 임시 Runner의 `/srv/d110-images/<전체 커밋 SHA>/<pipeline ID>/`에 저장한다.
+결과물은 Runner 작업 계정의 `$HOME/d110-images/<전체 커밋 SHA>/<pipeline ID>/`에 저장한다.
 커밋과 pipeline별로 폴더를 나누어 다른 실행의 파일이 섞이는 것을 방지한다.
 CI 로그의 `Saved image files to ...`에서 정확한 폴더를 확인하고,
-MobaXterm의 SFTP에서 해당 폴더 파일을 PC로 내려받는다. GitLab에는 대용량 파일을 업로드하지 않는다.
+해당 폴더를 읽을 권한이 있는 SSH 계정이 있다면 SFTP로 PC에 내려받는다.
+Runner SSH 권한이 없다면 담당자에게 파일 전달을 요청하거나 후속 배포 작업에서 전송해야 한다.
+GitLab에는 대용량 파일을 업로드하지 않는다.
 
-#### Runner에서 한 번 준비
+#### CI에서 보관 폴더 준비
 
-임시 Runner 서버의 일반 SSH 사용자(현재 ubuntu)로 Ubuntu Bash에서 실행한다.
-`gitlab-runner` 셸에 들어가 있다면 먼저 `exit`로 돌아온다.
-실행 중인 CI 작업이 없는 때에 설정하고 서비스를 재시작해 새 그룹 권한을 적용한다.
+`runner-check`가 작업 계정의 홈 아래에 보관 폴더를 직접 만든다.
+관리자의 디렉터리 생성이나 Runner 서비스 재시작은 필요하지 않다.
 
 ```bash
-sudo -n usermod -aG "$(id -gn)" gitlab-runner
-sudo -n install -d -o gitlab-runner -g "$(id -gn)" -m 2750 /srv/d110-images
-sudo -n systemctl restart gitlab-runner
-sudo -n -u gitlab-runner test -w /srv/d110-images
-ls -ld /srv/d110-images
+mkdir -p -m 750 "$HOME/d110-images"
+test -w "$HOME/d110-images"
 ```
 
-소유자 gitlab-runner는 저장할 수 있고 SSH 사용자의 그룹은 읽고 내려받을 수 있다.
-`2750`의 앞 `2`는 하위 폴더·파일에 같은 그룹을 물려주는 설정이다.
-파일은 `640`으로 저장해 다른 사용자에게 공개하지 않는다. 준비하지 않으면 `runner-check`에서 실패한다.
+작업 계정이 폴더를 소유하며, 파일은 `640`으로 저장한다.
+다른 SSH 계정의 읽기 권한은 자동으로 부여하지 않는다.
+홈 폴더에 쓰기 권한이 없거나 디스크가 가득 차면 작업은 실패한다.
 
 이 폴더는 CI checkout 밖에 있어 checkout 정리와 별개로 유지되며 자동 만료되지 않는다.
 용량을 주기적으로 확인하고 배포·롤백에 필요한 버전을 남긴 뒤 불필요한 결과물만 수동 정리한다.
 작업 재시도는 같은 pipeline 폴더의 해당 이미지 파일을 덮어쓰므로, 성공 완료를 확인한 뒤 다운로드한다.
-현재는 태그 `d110-temp`가 한 Runner를 가리킨다는 전제다.
+현재는 태그 `d110`이 한 Runner를 가리킨다는 전제다.
 Runner를 옮기면 필요한 파일도 이전해야 하며, 여러 Runner를 쓸 때는 Registry나 공용 저장소로 전환한다.
 
 ### 수동 배포 순서

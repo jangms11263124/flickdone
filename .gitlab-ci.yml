@@ -51,8 +51,8 @@ runner-check:
     - docker --version
     - docker buildx version
     - docker info --format '{{.ServerVersion}}'
-    - test -d /srv/d110-images
-    - test -w /srv/d110-images
+    - mkdir -p -m 750 "$HOME/d110-images"
+    - test -w "$HOME/d110-images"
 
 # shortcut: 태그 선택만 적용하며, 정식 릴리스 전에 같은 버전의 재발행 방지를 추가한다
 backend-build:
@@ -85,7 +85,7 @@ backend-build:
     - gzip backend-image.tar
     - sha256sum backend-image.tar.gz > backend-image.tar.gz.sha256
     - printf '%s\n' "d110-backend:$IMAGE_TAG" > backend-image.txt
-    - IMAGE_DIR="/srv/d110-images/$CI_COMMIT_SHA/$CI_PIPELINE_ID"
+    - IMAGE_DIR="$HOME/d110-images/$CI_COMMIT_SHA/$CI_PIPELINE_ID"
     - install -d -m 2750 "$IMAGE_DIR"
     - install -m 640 backend-image.tar.gz backend-image.tar.gz.sha256 backend-image.txt "$IMAGE_DIR/"
     - echo "Saved image files to $IMAGE_DIR"
@@ -123,7 +123,7 @@ backend-migration-build:
     - gzip backend-migration-image.tar
     - sha256sum backend-migration-image.tar.gz > backend-migration-image.tar.gz.sha256
     - printf '%s\n' "d110-backend-migration:$IMAGE_TAG" > backend-migration-image.txt
-    - IMAGE_DIR="/srv/d110-images/$CI_COMMIT_SHA/$CI_PIPELINE_ID"
+    - IMAGE_DIR="$HOME/d110-images/$CI_COMMIT_SHA/$CI_PIPELINE_ID"
     - install -d -m 2750 "$IMAGE_DIR"
     - install -m 640 backend-migration-image.tar.gz backend-migration-image.tar.gz.sha256 backend-migration-image.txt "$IMAGE_DIR/"
     - echo "Saved image files to $IMAGE_DIR"
@@ -155,7 +155,7 @@ frontend-build:
     - gzip frontend-image.tar
     - sha256sum frontend-image.tar.gz > frontend-image.tar.gz.sha256
     - printf '%s\n' "d110-frontend:$IMAGE_TAG" > frontend-image.txt
-    - IMAGE_DIR="/srv/d110-images/$CI_COMMIT_SHA/$CI_PIPELINE_ID"
+    - IMAGE_DIR="$HOME/d110-images/$CI_COMMIT_SHA/$CI_PIPELINE_ID"
     - install -d -m 2750 "$IMAGE_DIR"
     - install -m 640 frontend-image.tar.gz frontend-image.tar.gz.sha256 frontend-image.txt "$IMAGE_DIR/"
     - echo "Saved image files to $IMAGE_DIR"
