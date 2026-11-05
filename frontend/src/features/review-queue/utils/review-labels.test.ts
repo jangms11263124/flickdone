@@ -95,6 +95,7 @@ describe('처리 가능 여부', () => {
   it('가격이 있고 파일이 정상이면 승인·조정·반려 모두 가능하다', () => {
     const availability = reviewActionAvailability({
       status: 'OPEN',
+      reasons: [],
       items: [item(1), item(2)],
     });
     expect(availability).toMatchObject({
@@ -110,6 +111,7 @@ describe('처리 가능 여부', () => {
   it('가격 없는 품목이 있으면 승인할 수 없고 조정·반려는 가능하다', () => {
     const availability = reviewActionAvailability({
       status: 'OPEN',
+      reasons: [],
       items: [item(1), item(3, { price: null, calcStatus: 'NOT_COMPUTED' })],
     });
     expect(availability.noPriceItemNos).toEqual([3]);
@@ -127,6 +129,7 @@ describe('처리 가능 여부', () => {
     });
     const availability = reviewActionAvailability({
       status: 'OPEN',
+      reasons: [],
       items: [deleted, invalid, item(3)],
     });
     expect(availability.unusableFileItemNos).toEqual([1, 2]);
@@ -137,10 +140,36 @@ describe('처리 가능 여부', () => {
     });
   });
 
+  it('금지 키워드 사유가 있으면 다른 사유와 섞여도 승인·조정을 막고 반려만 가능하다', () => {
+    for (const reasons of [
+      [{ code: 'PROHIBITED_KEYWORD' }],
+      [{ code: 'HIGH_AMOUNT' }, { code: 'PROHIBITED_KEYWORD' }],
+    ]) {
+      const availability = reviewActionAvailability({
+        status: 'OPEN',
+        reasons,
+        items: [item(1)],
+      });
+      expect(availability).toMatchObject({
+        prohibitedKeyword: true,
+        canApprove: false,
+        canAdjust: false,
+        canReject: true,
+      });
+    }
+    expect(
+      reviewActionAvailability({
+        status: 'OPEN',
+        reasons: [{ code: 'KEYWORD' }],
+        items: [item(1)],
+      }),
+    ).toMatchObject({ prohibitedKeyword: false, canApprove: true });
+  });
+
   it('이미 처리된 건은 아무것도 할 수 없다', () => {
     for (const status of ['APPROVED', 'ADJUSTED', 'REJECTED'] as const) {
       expect(
-        reviewActionAvailability({ status, items: [item(1)] }),
+        reviewActionAvailability({ status, reasons: [], items: [item(1)] }),
       ).toMatchObject({
         open: false,
         canApprove: false,
