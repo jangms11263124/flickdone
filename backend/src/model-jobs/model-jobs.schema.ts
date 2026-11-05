@@ -179,3 +179,19 @@ export const modelJobResponseSchema = z.strictObject({
   finishedAt: z.iso.datetime().nullable(),
 });
 export type ModelJobResponse = z.infer<typeof modelJobResponseSchema>;
+
+/** `POST /model-jobs/{jobId}/accept` 응답: 등록한 MODEL 파일 (견적 품목에 넣는다) */
+export const modelJobAcceptedSchema = z.strictObject({ fileId: z.string() });
+export type ModelJobAccepted = z.infer<typeof modelJobAcceptedSchema>;
+
+/**
+ * `GET /model-jobs/{jobId}/preview-url` 응답 (계약 8장). 서명 GET URL은 5분짜리다.
+ * 정밀 편집은 GPU 단계가 없어 색 있는 모양(baked.glb)·그림(concept.png)이 null이다
+ */
+export const modelJobPreviewUrlsSchema = z.strictObject({
+  previewGlbUrl: z.string(),
+  bakedGlbUrl: z.string().nullable(),
+  conceptImageUrl: z.string().nullable(),
+  expiresAt: z.iso.datetime(),
+});
+export type ModelJobPreviewUrls = z.infer<typeof modelJobPreviewUrlsSchema>;
