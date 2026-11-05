@@ -1,0 +1,460 @@
+"""NAT 뒤의 GPU에서 먼저 NestJS에 연결하는 순차 Pull 워커. HTTP 서버를 열지 않는다."""
+
+import argparse
+import math
+import random
+import re
+import signal
+import threading
+import time
+from uuid import UUID
+
+from .api import ApiError, NestApi, SignedTransfers
+from .failures import GpuFailure, JobStopped, classify, failure_record
+from .heartbeat import Heartbeat
+from .pipeline import GpuJob, OUTPUT_FILES, run_job
+from .worker_config import ConfigurationError, WorkerConfig
+from .worker_files import WorkFolders, log_event, safe_failure
+
+MIME = {"baked.glb": "model/gltf-binary", "concept.png": "image/png"}
+
+
+def identity(value):
+    if (
+        not isinstance(value, dict)
+        or not isinstance(value.get("jobId"), str)
+        or not re.fullmatch(r"mjb_[A-Za-z0-9_-]{1,20}", value["jobId"])
+    ):
+        return False
+    try:
+        return str(UUID(value["attemptId"])) == value["attemptId"]
+    except (ValueError, TypeError, KeyError, AttributeError):
+        return False
+
+
+def valid_claim(value):
+    if not identity(value):
+        return False
+    kind, source, gen = value.get("kind"), value.get("source"), value.get("generative")
+    return (
+        isinstance(kind, str)
+        and kind in {"GENERATE", "SHAPE_EDIT"}
+        and isinstance(gen, dict)
+        and gen.get("mode") == kind
+        and isinstance(gen.get("promptEn"), str)
+        and 4 <= len(gen["promptEn"].split()) <= 80
+        and type(value.get("seed")) is int
+        and 0 <= value["seed"] < 2**31
+        and type(value.get("leaseSeconds")) is int
+        and 1 <= value["leaseSeconds"] <= 3600
+        and (
+            (kind == "GENERATE" and source is None)
+            or (
+                kind == "SHAPE_EDIT"
+                and isinstance(source, dict)
+                and isinstance(source.get("format"), str)
+                and source["format"] in {"STL", "OBJ"}
+                and isinstance(source.get("unit"), str)
+                and source["unit"] in {"MM", "INCH"}
+            )
+        )
+    )
+
+
+class PullWorker:
+    def __init__(
+        self,
+        config,
+        parts,
+        *,
+        api=None,
+        transfers=None,
+        stop=None,
+        clock=time.monotonic,
+        sleep=time.sleep,
+        jitter=random.random,
+        heartbeat_factory=Heartbeat,
+    ):
+        self.config, self.parts = config, parts
+        self.api = NestApi(config) if api is None else api
+        self.transfers = SignedTransfers() if transfers is None else transfers
+        self.stop = threading.Event() if stop is None else stop
+        self.clock, self.sleep, self.jitter = clock, sleep, jitter
+        self.heartbeat_factory = heartbeat_factory
+        self.folders = WorkFolders(config.directory)
+
+    def call(self, claim, operation, body, monitor=None):
+        for attempt in range(3):
+            if monitor:
+                monitor.check()
+            try:
+                timeout = (
+                    min(5, max(0.01, monitor.deadline - self.clock())) if monitor else 5
+                )
+                value = self.api.post(
+                    claim["jobId"] + "/" + operation, body, timeout=timeout
+                )
+                if operation in {"complete", "fail"}:
+                    allowed = (
+                        {
+                            "WAITING_CPU",
+                            "CPU_RUNNING",
+                            "SUCCEEDED",
+                            "FAILED",
+                            "CANCELED",
+                        }
+                        if operation == "complete"
+                        else {"WAITING_GPU", "FAILED", "CANCELED"}
+                    )
+                    if (
+                        not isinstance(value, dict)
+                        or value.get("jobId") != claim["jobId"]
+                        or not isinstance(value.get("status"), str)
+                        or value["status"] not in allowed
+                    ):
+                        raise ApiError(502, "INVALID_RESPONSE")
+                return value
+            except ApiError as error:
+                if error.status in {401, 403}:
+                    raise ConfigurationError() from None
+                if error.status == 404 or (
+                    error.status == 409 and error.code == "ATTEMPT_STALE"
+                ):
+                    raise JobStopped() from None
+                if not error.retryable or attempt == 2:
+                    raise
+                self.sleep(
+                    min(
+                        2 ** (attempt + 1),
+                        max(0, monitor.deadline - self.clock()) if monitor else 15,
+                    )
+                )
+
+    def download(self, claim, folder, monitor):
+        monitor.on_stage("DOWNLOADING_SOURCE")
+        source = folder / ("source." + claim["source"]["format"].lower())
+        for attempt in range(3):
+            try:
+                value = self.call(
+                    claim, "transfer-urls", {"attemptId": claim["attemptId"]}, monitor
+                )
+                if not isinstance(value, dict) or not isinstance(
+                    value.get("sourceGetUrl"), str
+                ):
+                    raise GpuFailure(
+                        "SOURCE_UNREADABLE", "원본 파일을 읽을 수 없습니다."
+                    )
+                self.transfers.download(value["sourceGetUrl"], source, monitor.check)
+                return source
+            except ApiError as error:
+                if error.status == 410 or error.status in {400, 404}:
+                    raise GpuFailure(
+                        "SOURCE_UNREADABLE", "원본 파일을 읽을 수 없습니다."
+                    ) from None
+                if (error.status != 403 and not error.retryable) or attempt == 2:
+                    raise
+                self.sleep(2**attempt)
+
+    def upload(self, claim, folder, monitor):
+        monitor.on_stage("UPLOADING_RESULT")
+        entries = []
+        for name in OUTPUT_FILES:
+            path = folder / name
+            maximum = (100 if name == "baked.glb" else 20) * 1024**2
+            if (
+                path.is_symlink()
+                or not path.is_file()
+                or not 0 < path.stat().st_size <= maximum
+            ):
+                raise GpuFailure("GENERATION_FAILED", "결과 파일을 확인할 수 없습니다.")
+            entries.append({"name": name, "sizeBytes": path.stat().st_size})
+        for attempt in range(3):
+            monitor.check()
+            value = self.call(
+                claim,
+                "transfer-urls",
+                {"attemptId": claim["attemptId"], "upload": entries},
+                monitor,
+            )
+            uploads = value.get("uploads") if isinstance(value, dict) else None
+            if (
+                not isinstance(uploads, list)
+                or len(uploads) != 2
+                or any(not isinstance(item, dict) for item in uploads)
+            ):
+                raise ApiError(502, "INVALID_RESPONSE")
+            if {item.get("name") for item in uploads} != set(OUTPUT_FILES):
+                raise ApiError(502, "INVALID_RESPONSE")
+            try:
+                for item in uploads:
+                    name = item["name"]
+                    if item.get("contentType") != MIME[name] or not isinstance(
+                        item.get("url"), str
+                    ):
+                        raise ApiError(502, "INVALID_RESPONSE")
+                    monitor.check()
+                    self.transfers.upload(
+                        item["url"], folder / name, item["contentType"], monitor.check
+                    )
+                return
+            except ApiError as error:
+                if (error.status != 403 and not error.retryable) or attempt == 2:
+                    raise
+                self.sleep(2**attempt)
+
+    def report_failure(self, claim, value, monitor=None):
+        if monitor:
+            monitor.renew()
+            monitor.stop_reporting()  # 보고 응답 유실 뒤 heartbeat 409가 재전송을 가로막지 않게 한다.
+        self.call(
+            claim,
+            "fail",
+            {"attemptId": claim["attemptId"], **safe_failure(value)},
+            monitor,
+        )
+
+    def write_record(self, claim, folder, record):
+        try:
+            self.folders.write(folder, record)
+        except OSError:
+            log_event(claim, None, "RECORD_WRITE_FAILED")
+
+    def handle(self, claim, sent):
+        if not valid_claim(claim):
+            if identity(claim):
+                try:
+                    self.report_failure(
+                        claim, {"code": "GENERATION_FAILED", "transient": False}
+                    )
+                except JobStopped:
+                    pass
+            log_event(claim if identity(claim) else {}, None, "INVALID_CLAIM")
+            return 0
+        folder, record, restart = None, None, False
+        began = self.clock()
+        with self.heartbeat_factory(self.api, claim, sent, clock=self.clock) as monitor:
+            try:
+                folder = self.folders.create(claim)
+                source = (
+                    self.download(claim, folder, monitor)
+                    if claim["kind"] == "SHAPE_EDIT"
+                    else None
+                )
+                job = GpuJob(
+                    claim["jobId"],
+                    claim["kind"],
+                    claim["generative"]["promptEn"],
+                    claim["seed"],
+                    source_path=source,
+                    source_unit=claim["source"]["unit"] if source else "MM",
+                )
+
+                def stage(name):
+                    monitor.on_stage(name)
+                    log_event(claim, name, "RUNNING", self.clock() - began)
+
+                record = run_job(job, folder, self.parts, stage)
+                restart = record["restartWorker"]
+                self.write_record(claim, folder, record)
+                monitor.check()
+                if restart or record["status"] != "SUCCEEDED":
+                    failure = (
+                        record.get("failure")
+                        or record.get("cleanupFailure")
+                        or {"code": "CUDA_ERROR", "transient": True}
+                    )
+                    self.report_failure(claim, failure, monitor)
+                    log_event(
+                        claim,
+                        monitor.stage,
+                        "RESTART" if restart else "FAILED",
+                        self.clock() - began,
+                    )
+                    return 75 if restart else 0
+                self.upload(claim, folder, monitor)
+                monitor.renew()
+                monitor.stop_reporting()
+                output = record["gpuOutput"]
+                body = {
+                    "attemptId": claim["attemptId"],
+                    "seed": claim["seed"],
+                    "timingSeconds": {
+                        r["stage"]: r["seconds"]
+                        for r in record["stages"]
+                        if type(r.get("seconds")) in {int, float}
+                        and math.isfinite(r["seconds"])
+                        and r["seconds"] >= 0
+                    },
+                }
+                if claim["kind"] == "SHAPE_EDIT":
+                    scale = output.get("mmPerUnit")
+                    if (
+                        type(scale) not in {int, float}
+                        or not math.isfinite(scale)
+                        or scale <= 0
+                    ):
+                        raise GpuFailure(
+                            "GENERATION_FAILED", "형태 편집 배율을 확인할 수 없습니다."
+                        )
+                    body["mmPerUnit"] = scale
+                for attempt in range(2):
+                    try:
+                        self.call(claim, "complete", body, monitor)
+                        break
+                    except ApiError as error:
+                        if error.code != "GPU_OUTPUT_MISSING":
+                            raise
+                        if attempt == 1:
+                            raise GpuFailure(
+                                "GENERATION_FAILED",
+                                "결과 전송을 확인할 수 없습니다.",
+                                transient=True,
+                            ) from None
+                        self.upload(claim, folder, monitor)
+                try:
+                    self.folders.remove(folder)
+                except (OSError, ValueError):
+                    log_event(claim, None, "CLEANUP_FAILED")
+                log_event(claim, "UPLOADING_RESULT", "SUCCEEDED", self.clock() - began)
+            except JobStopped:
+                log_event(claim, monitor.stage, "STOPPED", self.clock() - began)
+                return 75 if restart else (2 if monitor.fatal else 0)
+            except ConfigurationError:
+                return 75 if restart else 2
+            except Exception as error:
+                failure = (
+                    GpuFailure("SOURCE_UNREADABLE", "원본 파일을 읽을 수 없습니다.")
+                    if isinstance(error, ApiError) and error.status == 410
+                    else GpuFailure(
+                        "GENERATION_FAILED", "전송에 실패했습니다.", transient=True
+                    )
+                    if isinstance(error, ApiError)
+                    else classify(error)
+                )
+                restart = restart or failure.restart_worker
+                record = record or {
+                    "jobId": claim["jobId"],
+                    "status": "FAILED",
+                    "failure": failure_record(failure, error),
+                    "restartWorker": restart,
+                }
+                if folder:
+                    record["workerFailure"] = safe_failure(failure_record(failure))
+                    self.write_record(claim, folder, record)
+                try:
+                    self.report_failure(claim, failure_record(failure), monitor)
+                except JobStopped:
+                    pass
+                except ConfigurationError:
+                    return 75 if restart else 2
+                except ApiError:
+                    log_event(claim, monitor.stage, "REPORT_UNCERTAIN")
+                return 75 if restart else 0
+            finally:
+                try:
+                    self.folders.prune()
+                except (OSError, ValueError):
+                    log_event(claim, None, "CLEANUP_FAILED")
+        return 0
+
+    def run(self, *, once=False):
+        try:
+            self.folders.prune()
+            return self._run(once=once)
+        finally:
+            self.folders.close()
+
+    def _run(self, *, once=False):
+        delay, errors = 2, 0
+        while not self.stop.is_set():
+            try:
+                sent = self.clock()
+                claim = self.api.post(
+                    "claim",
+                    {
+                        "workerId": self.config.worker_id,
+                        "loaded": self.parts.host.loaded,
+                    },
+                )
+                delay, errors = 2, 0
+                if claim is None:
+                    if once:
+                        return 0
+                    self.stop.wait(5)
+                    continue
+                code = self.handle(claim, sent)
+                if code or once:
+                    return code
+            except ConfigurationError:
+                return 2
+            except JobStopped:
+                if once:
+                    return 0
+            except ApiError as error:
+                if error.status in {401, 403}:
+                    return 2
+                if not error.retryable:
+                    log_event({}, None, "CLAIM_REJECTED")
+                    return 2
+                errors += 1
+                if once and errors >= 3:
+                    return 1
+                self.stop.wait(min(60, delay * (1 + 0.1 * self.jitter())))
+                delay = min(60, delay * 2)
+        return 0
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--once", action="store_true")
+    parser.add_argument("--check-config", action="store_true")
+    args = parser.parse_args(argv)
+    try:
+        config = WorkerConfig.from_env()
+    except ConfigurationError:
+        print("GPU_WORKER_CONFIG_INVALID", flush=True)
+        return 2
+    if args.check_config:
+        print("GPU_WORKER_CONFIG_VALID", flush=True)
+        return 0
+    stop, signals, parts = threading.Event(), [0], None
+    previous = {}
+
+    def shutdown(_signum, _frame):
+        signals[0] += 1
+        if signals[0] > 1:
+            try:
+                if parts and getattr(parts.cutout, "process", None):
+                    parts.cutout.process.kill()
+            except OSError:
+                pass
+            raise SystemExit(0)
+        stop.set()
+
+    for signum in (signal.SIGINT, signal.SIGTERM):
+        previous[signum] = signal.signal(signum, shutdown)
+    try:
+        from .__main__ import start_parts
+
+        parts, _startup = start_parts(config.directory)
+        return PullWorker(config, parts, stop=stop).run(once=args.once)
+    except Exception:
+        print("GPU_WORKER_START_OR_RUN_FAILED", flush=True)
+        return 2
+    finally:
+        if parts:
+            try:
+                parts.cutout.close()
+            except Exception:
+                print("GPU_WORKER_CUTOUT_CLOSE_FAILED", flush=True)
+                try:
+                    if getattr(parts.cutout, "process", None):
+                        parts.cutout.process.kill()
+                except OSError:
+                    pass
+        for signum, handler in previous.items():
+            signal.signal(signum, handler)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

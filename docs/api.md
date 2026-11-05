@@ -1834,7 +1834,7 @@ SSAFY GPU 서버는 NAT 뒤라 서버가 먼저 부를 수 없다. GPU 워커가
 
 | 메서드·경로 | 요청 | 응답 |
 |---|---|---|
-| `POST claim` | `{ workerId, loaded?: TRELLIS·ALCHEMY·null }` | `200 { jobId, attemptId, leaseSeconds, kind, generative, seed, source: { format } \| null }`. 대기 작업이 없으면 `204`(5초 뒤 다시) |
+| `POST claim` | `{ workerId, loaded?: TRELLIS·ALCHEMY·null }` | `200 { jobId, attemptId, leaseSeconds, kind, generative, seed, source: { format, unit: MM·INCH } \| null }`. 대기 작업이 없으면 `204`(5초 뒤 다시) |
 | `POST {jobId}/transfer-urls` | `{ attemptId, upload?: [{ name: baked.glb·concept.png, sizeBytes }] }` | `200 { sourceGetUrl \| null, uploads: [{ name, url, contentType }], expiresAt }`. 이름이 겹치거나 크기 상한(`baked.glb` 100MiB, `concept.png` 20MiB)을 넘으면 `400 VALIDATION_FAILED`(`details.fields: [{ path: upload.N.name·upload.N.sizeBytes, reason }]`). 서명 URL 5분, PUT은 형식·크기를 서명에 고정하므로 파일을 만든 뒤 요청한다. 키는 `model-jobs/{jobId}/{attemptId}/{name}` |
 | `POST {jobId}/heartbeat` | `{ attemptId, stage? }` | `200 { leaseUntil, canceled: false }`. 고객이 취소했으면 `{ leaseUntil: null, canceled: true }` → 멈추고 결과를 올리지 않는다 |
 | `POST {jobId}/complete` | `{ attemptId, seed, mmPerUnit?(형태 편집 필수), timingSeconds? }` | `200 { jobId, status: WAITING_CPU }`. 파일 키는 받지 않는다: NestJS가 `model-jobs/{jobId}/{attemptId}/baked.glb`·`concept.png`를 직접 정해 HEAD로 확인하고(없으면 `409 GPU_OUTPUT_MISSING`), 같은 트랜잭션에 outbox `MODEL_JOB_CPU_REQUESTED`(`payload.jobPublicId`)를 쌓는다. 같은 `attemptId` 재전송은 처음 결과 그대로 |

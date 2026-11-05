@@ -6,11 +6,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useWindowFileDrop } from '../hooks/use-window-file-drop';
 import type { LengthUnit } from '../utils/model-file';
-
-const UNITS: { value: LengthUnit; label: string }[] = [
-  { value: 'MM', label: 'mm' },
-  { value: 'INCH', label: 'inch' },
-];
+import { UnitField } from './unit-field';
 
 type ModelDropZoneProps = {
   unit: LengthUnit;
@@ -45,8 +41,6 @@ export function ModelDropZone({
   const inputRef = useRef<HTMLInputElement>(null);
   const titleId = useId();
   const hintId = useId();
-  // 같은 화면에 다른 단위 라디오가 있어도 그룹이 섞이지 않게 name을 따로 만든다
-  const unitName = useId();
   const { dragging } = useWindowFileDrop(onFiles, !disabled);
   // 올리는 파일 목록이 있으면 그림을 빼고 목록에 자리를 준다
   const compact = Boolean(children);
@@ -160,28 +154,11 @@ export function ModelDropZone({
             수 없는 물건은 받지 않아요
           </p>
         </div>
-        <fieldset className="flex items-center gap-4" disabled={disabled}>
-          <legend className="sr-only">단위</legend>
-          <span aria-hidden="true" className="text-label text-muted-foreground">
-            단위
-          </span>
-          {UNITS.map((option) => (
-            <label
-              key={option.value}
-              className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-label"
-            >
-              <input
-                type="radio"
-                name={unitName}
-                value={option.value}
-                checked={unit === option.value}
-                onChange={() => onUnitChange(option.value)}
-                className="size-4 accent-primary"
-              />
-              {option.label}
-            </label>
-          ))}
-        </fieldset>
+        <UnitField
+          value={unit}
+          onValueChange={onUnitChange}
+          disabled={disabled}
+        />
       </div>
     </section>
   );

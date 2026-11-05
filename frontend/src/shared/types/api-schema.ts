@@ -10894,6 +10894,8 @@ export interface operations {
             source: {
               /** @enum {string} */
               format: 'STL' | 'OBJ';
+              /** @enum {string} */
+              unit: 'MM' | 'INCH';
             } | null;
           };
         };

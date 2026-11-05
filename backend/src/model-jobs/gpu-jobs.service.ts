@@ -140,6 +140,7 @@ export class GpuJobsService {
         seed: randomInt(0, 2 ** 31 - 1),
         source: source && {
           format: source.format === 'OBJ' ? ('OBJ' as const) : ('STL' as const),
+          unit: source.unit,
         },
       };
     });
