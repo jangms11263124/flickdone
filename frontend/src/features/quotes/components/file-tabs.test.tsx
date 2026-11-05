@@ -11,6 +11,7 @@ function entry(itemNo: number, readiness: ItemReadiness) {
   const item: DraftQuoteItem = {
     itemNo,
     file: { fileId: `fil_${itemNo}`, name: `${itemNo}.stl` },
+    draftOptions: null,
     options: {
       materialCode: 'STD_GREY',
       quantity: 5,
