@@ -22,8 +22,10 @@ import type {
   InterpretResult,
   ItemOptionsPatch,
 } from '../api/quotes-api';
+import { readFilledVersion } from '../utils/filled-version';
 import { applyOptionsPatch } from '../utils/item-options';
 import {
+  FUTURE_DATE,
   draftQuote,
   draftWith,
   finishes,
@@ -152,6 +154,8 @@ type ScreenOptions = {
   interpret?: (call: BackendCall) => Response | Promise<Response>;
   /** 1번 품목 저장 응답 (저장 실패 등) */
   patchItem1?: (call: BackendCall) => Response | Promise<Response>;
+  /** 1번 품목 저장은 서버가 바로 처리하되 응답은 이 약속이 풀린 뒤 돌려준다 (응답 순서 바꾸기) */
+  holdItem1?: Promise<void>;
 };
 
 /** 가짜 백엔드가 들고 있는 지금 견적 (새로고침을 흉내 낼 때 다시 그린다) */
@@ -178,7 +182,13 @@ function renderScreen(quote: DraftQuote, options: ScreenOptions = {}) {
     'GET /api/v1/finishes': () => json(200, { items: finishes }),
     'GET /api/v1/files/fil_1/analysis': analysis,
     'GET /api/v1/files/fil_2/analysis': analysis,
-    [PATCH_ITEM_1]: options.patchItem1 ?? patchItem(1),
+    [PATCH_ITEM_1]:
+      options.patchItem1 ??
+      (async (call) => {
+        const response = patchItem(1)(call);
+        await options.holdItem1;
+        return response;
+      }),
     'PATCH /api/v1/quotes/Q-1/items/2': patchItem(2),
     'PATCH /api/v1/quotes/Q-1': (call) =>
       saved({ ...server, ...(call.body as Partial<DraftQuote>) }),
@@ -336,6 +346,45 @@ describe('QuoteEdit 저장 실패 · 단위', () => {
     expect((inch as HTMLInputElement).checked).toBe(true);
     fireEvent.click(within(group).getByRole('radio', { name: 'mm' }));
     expect(useUploadUnitStore.getState().unit).toBe('MM');
+  });
+});
+
+describe('QuoteEdit 채운 판 기록', () => {
+  it('여러 품목 · 수령일을 채운 저장의 응답 순서가 바뀌어도 서버의 지금 판을 적는다', async () => {
+    let release!: () => void;
+    const hold = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const calls = renderScreen(
+      { ...draftQuote(), requestText: '3개씩, 다음 주 금요일까지' },
+      {
+        interpret: reply({
+          items: [
+            { itemNo: 1, fields: { quantity: 3 }, evidence: {} },
+            { itemNo: 2, fields: { quantity: 3 }, evidence: {} },
+          ],
+          common: { requestedDueDate: FUTURE_DATE, evidence: {} },
+        }),
+        // 서버는 1번 품목(v2) → 2번 품목(v3) → 수령일(v4) 순서로 처리했지만 1번 응답이 가장 늦게 온다
+        holdItem1: hold,
+      },
+    );
+
+    await waitFor(() => {
+      expect(callsTo(calls, 'PATCH /api/v1/quotes/Q-1/items/2')).toHaveLength(
+        1,
+      );
+      expect(callsTo(calls, 'PATCH /api/v1/quotes/Q-1')).toHaveLength(1);
+    });
+    release();
+
+    await waitFor(() =>
+      expect(readFilledVersion('Q-1')).toEqual({
+        round: 1,
+        baseVersion: 'v4',
+      }),
+    );
+    expect(server.baseVersion).toBe('v4');
   });
 });
 

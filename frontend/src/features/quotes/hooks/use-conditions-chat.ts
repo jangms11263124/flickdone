@@ -2,10 +2,12 @@
 
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { Finish, Material } from '../api/catalog-api';
-import type {
-  DraftQuote,
-  InterpretResult,
-  ItemOptionsPatch,
+import {
+  fetchQuote,
+  isDraftQuote,
+  type DraftQuote,
+  type InterpretResult,
+  type ItemOptionsPatch,
 } from '../api/quotes-api';
 import { editedSince, pastReply, type PastReply } from '../utils/chat-reply';
 import { tomorrow } from '../utils/due-date';
@@ -65,7 +67,7 @@ type Options = {
  *   글을 쓴 뒤 보내기 전까지(분석을 기다리는 동안) 고객이 고친 칸은 채우지 않는다
  * - 첫 화면에서 쓴 글(requestText)은 해석한 적이 없을 때만 파일 분석이 끝나면 한 번 보낸다.
  *   해석하면 견적에 회차가 남아 새로고침해도 다시 보내지 않는다 (docs/screens.md 5장 37번)
- * - 채운 저장이 끝나면 그 판을 이 탭에 적어, 새로고침 때 마지막 질문을 숨기지 않게 한다 (filled-version)
+ * - 채운 저장이 끝나면 서버의 지금 판을 읽어 이 탭에 적어, 새로고침 때 마지막 질문을 숨기지 않게 한다 (filled-version)
  * - 다음 글을 보내면 지금 답은 글로만 남기고(누르는 것 없음), 새 답만 고를 수 있다. 대화는 화면에 있는 동안만 남는다
  * - 되물음에 고른 답은 다음 글 앞에 줄마다 붙여 보낸다 (docs/screens.md 5장 21번)
  */
@@ -180,20 +182,34 @@ export function useConditionsChat({
     if (queue && queue.id > sentId.current && canSend) sendNow(queue);
   }, [queue, canSend]);
 
-  // 채운 저장이 모두 끝나면 그 판을 적어 둔다 (새로고침 때 마지막 질문을 숨기지 않게).
-  // 그사이 고객이 고친 칸이 있으면 그 판은 AI가 채운 판이 아니라 적지 않는다(새로고침 때 질문이 숨는다)
+  // 채운 저장이 모두 끝나면 서버의 지금 판을 읽어 적어 둔다 (새로고침 때 마지막 질문을 숨기지 않게).
+  // 품목 · 수령일 저장은 따로 나가 응답이 서버가 처리한 순서와 다르게 올 수 있어, 화면의 판(마지막에 도착한 응답의 판)은
+  // 최신이 아닐 수 있다. 판은 수정 시각 + 해시라 화면이 앞뒤를 가릴 수 없어 다시 읽는다.
+  // 읽기를 받을 때까지 고객이 고친 칸이 있으면 그 판은 AI가 채운 판이 아니라 적지 않는다(새로고침 때 질문이 숨는다)
   const editedAfterFill = ai.edited.size > 0;
+  const editedRef = useRef(editedAfterFill);
+  // 마지막으로 보낸 판 읽기. 늦게 온 앞 읽기가 다음 회차의 기록을 덮지 않게 한다
+  const versionRead = useRef(0);
+  useEffect(() => {
+    editedRef.current = editedAfterFill;
+  }, [editedAfterFill]);
   useEffect(() => {
     if (fillRound.current === null || saving || !quote) return;
-    if (editedAfterFill) {
-      fillRound.current = null;
-      return;
-    }
-    writeFilledVersion(quote.quoteNo, {
-      round: fillRound.current,
-      baseVersion: quote.baseVersion,
-    });
+    const round = fillRound.current;
     fillRound.current = null;
+    versionRead.current += 1;
+    const read = versionRead.current;
+    if (editedAfterFill) return;
+    const { quoteNo } = quote;
+    // 못 읽으면 적지 않는다 (새로고침 때 질문만 숨는다)
+    fetchQuote(quoteNo).then(
+      (loaded) => {
+        if (read !== versionRead.current || editedRef.current) return;
+        if (!isDraftQuote(loaded)) return;
+        writeFilledVersion(quoteNo, { round, baseVersion: loaded.baseVersion });
+      },
+      () => undefined,
+    );
   }, [saving, quote, editedAfterFill]);
 
   const enqueue = (text: string, since: DraftQuote) => {
