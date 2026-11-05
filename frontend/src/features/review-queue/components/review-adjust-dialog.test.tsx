@@ -47,7 +47,11 @@ const computed = pricedItem({
 });
 /** 계산하지 못한 품목(품목 2): 옵션·단가·납기·출력 방향을 모두 입력해야 한다 */
 const manual = unpricedItem();
-const task = { quote: { quoteNo: 'Q-1' }, items: [computed, manual] };
+const task = {
+  quote: { quoteNo: 'Q-1' },
+  items: [computed, manual],
+  reasons: [{ code: 'ANALYSIS_FAILED', itemNo: 2 }],
+};
 
 function setup(
   props: Partial<{

@@ -56,9 +56,21 @@ export type AdjustItemKind = {
   manualPrice: boolean;
 };
 
-export function adjustItemKind(item: Item): AdjustItemKind {
+/**
+ * 품목의 성격. "계산하지 못한 품목"은 calcStatus가 아니라 상세 reasons의 ANALYSIS_FAILED로 정한다.
+ * calcStatus는 요청 원문이 남았거나 수량이 비었거나 재질이 비활성이어도 NOT_COMPUTED인데,
+ * 이때 서버는 분석 결과로 계산할 수 있다고 보고(analysisComplete) 납기·방향을 엔진이 정한다(보내면 400).
+ * 서버는 분석 결과로 계산할 수 없고 분석 중도 아닐 때만 ANALYSIS_FAILED를 남긴다.
+ */
+export function adjustItemKind(
+  item: Item,
+  reasons: ReviewTaskDetail['reasons'],
+): AdjustItemKind {
   return {
-    manual: item.calcStatus !== 'COMPUTED',
+    manual: reasons.some(
+      (reason) =>
+        reason.code === 'ANALYSIS_FAILED' && reason.itemNo === item.itemNo,
+    ),
     needsOptions: Boolean(
       item.requestedMaterialText?.trim() || item.requestedFinishText?.trim(),
     ),
@@ -110,9 +122,12 @@ const text = (value: number | null | undefined) =>
   value === null || value === undefined ? '' : String(value);
 
 /** 품목의 지금 값으로 채운 입력. 필수 후공정은 입력에서 뺀다 */
-export function initialAdjustForm(item: Item, policy: Policy): AdjustItemForm {
+export function initialAdjustForm(
+  item: Item,
+  policy: Policy,
+  kind: AdjustItemKind,
+): AdjustItemForm {
   const required = new Set(requiredFinishes(policy).map((f) => f.code));
-  const kind = adjustItemKind(item);
   return {
     materialCode: item.options.materialCode ?? '',
     quantity: text(item.options.quantity),

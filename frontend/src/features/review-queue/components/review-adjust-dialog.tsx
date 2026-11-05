@@ -29,7 +29,7 @@ import {
 import type { ReviewResolveFailure } from '../utils/review-resolve-error';
 import { ReviewAdjustItem } from './review-adjust-item';
 
-type Task = Pick<ReviewTaskDetail, 'items'> & {
+type Task = Pick<ReviewTaskDetail, 'items' | 'reasons'> & {
   quote: Pick<ReviewTaskDetail['quote'], 'quoteNo'>;
 };
 
@@ -178,9 +178,16 @@ function AdjustForm({
     reloadPolicy: () => void;
   }
 >) {
+  // 품목 성격은 상세의 reasons로 정해진다 (adjustItemKind)
+  const kinds = Object.fromEntries(
+    task.items.map((item) => [item.itemNo, adjustItemKind(item, task.reasons)]),
+  );
   const [initials] = useState(() =>
     Object.fromEntries(
-      task.items.map((item) => [item.itemNo, initialAdjustForm(item, policy)]),
+      task.items.map((item) => [
+        item.itemNo,
+        initialAdjustForm(item, policy, kinds[item.itemNo]),
+      ]),
     ),
   );
   const [forms, setForms] = useState<Record<number, AdjustItemForm>>(
@@ -195,7 +202,7 @@ function AdjustForm({
     itemNo: item.itemNo,
     form: forms[item.itemNo],
     initial: initials[item.itemNo],
-    kind: adjustItemKind(item),
+    kind: kinds[item.itemNo],
   }));
   const validation = validateAdjust(inputs, reason, note, policy);
   const rejected = new Set(failure?.itemNos ?? []);
@@ -246,7 +253,7 @@ function AdjustForm({
                 policy={policy}
                 form={form}
                 initial={initials[item.itemNo]}
-                kind={adjustItemKind(item)}
+                kind={kinds[item.itemNo]}
                 errors={showErrors ? (validation.items[item.itemNo] ?? {}) : {}}
                 serverRejected={rejected.has(item.itemNo)}
                 disabled={pending}

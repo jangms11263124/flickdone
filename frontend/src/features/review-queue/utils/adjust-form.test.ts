@@ -51,13 +51,20 @@ const computed = (patch: Partial<Item> = {}): Item =>
     ...patch,
   });
 
+/** 상세 reasons: 분석 실패는 품목 2뿐이다 (richDetail과 같다) */
+const reasons: ReviewTaskDetail['reasons'] = [
+  { code: 'ANALYSIS_FAILED', itemNo: 2 },
+];
+const kindOf = (item: Item) => adjustItemKind(item, reasons);
+const initialOf = (item: Item) => initialAdjustForm(item, policy, kindOf(item));
+
 function inputFor(item: Item, patch: Partial<AdjustFormInput['form']> = {}) {
-  const initial = initialAdjustForm(item, policy);
+  const initial = initialOf(item);
   return {
     itemNo: item.itemNo,
     form: { ...initial, ...patch },
     initial,
-    kind: adjustItemKind(item),
+    kind: kindOf(item),
   } satisfies AdjustFormInput;
 }
 
@@ -95,7 +102,7 @@ describe('정책 기준 선택지', () => {
 
 describe('초기 입력', () => {
   it('엔진이 계산한 품목은 단가를 비워 두고 필수 후공정은 입력에서 뺀다', () => {
-    const form = initialAdjustForm(computed(), policy);
+    const form = initialOf(computed());
     expect(form).toEqual({
       materialCode: 'STD_GREY',
       quantity: '10',
@@ -109,12 +116,12 @@ describe('초기 입력', () => {
 
   it('수동 단가 품목은 지금 단가를 채워 두어 다시 보낼 수 있게 한다', () => {
     const item = computed({ pricingSource: 'MANUAL' });
-    expect(initialAdjustForm(item, policy).unitPrice).toBe('13268');
-    expect(adjustItemKind(item)).toMatchObject({ manualPrice: true });
+    expect(initialOf(item).unitPrice).toBe('13268');
+    expect(kindOf(item)).toMatchObject({ manualPrice: true });
   });
 
   it('계산하지 못한 품목은 있는 값만 채우고 나머지는 비운다', () => {
-    const form = initialAdjustForm(unpricedItem(), policy);
+    const form = initialOf(unpricedItem());
     expect(form).toMatchObject({
       materialCode: '',
       quantity: '',
@@ -122,22 +129,35 @@ describe('초기 입력', () => {
       leadTimeBusinessDays: '',
       orientation: '',
     });
-    expect(adjustItemKind(unpricedItem())).toMatchObject({
+    expect(kindOf(unpricedItem())).toMatchObject({
       manual: true,
       needsOptions: true,
     });
   });
 
+  it('계산하지 못했어도 분석 결과로 계산할 수 있는 품목(요청 원문)은 직접 입력 필요가 아니다', () => {
+    // 분석 성공 + 고객이 재질을 글로 요청: calcStatus는 NOT_COMPUTED지만 reasons에 ANALYSIS_FAILED가 없다
+    const item = unpricedItem({
+      analysis: { status: 'SUCCEEDED', failureReason: null, error: null },
+    });
+    expect(item.calcStatus).toBe('NOT_COMPUTED');
+    expect(
+      adjustItemKind(item, [{ code: 'UNKNOWN_MATERIAL_OR_FINISH', itemNo: 2 }]),
+    ).toEqual({ manual: false, needsOptions: true, manualPrice: false });
+    // 다른 품목의 분석 실패는 이 품목에 영향이 없다
+    expect(
+      adjustItemKind(item, [{ code: 'ANALYSIS_FAILED', itemNo: 7 }]).manual,
+    ).toBe(false);
+  });
+
   it('원본이 삭제됐어도 입력은 만들 수 있다(조정은 막히지만 입력 로직은 같다)', () => {
-    expect(initialAdjustForm(manualDeletedItem(), policy).quantity).not.toBe(
-      undefined,
-    );
+    expect(initialOf(manualDeletedItem()).quantity).not.toBe(undefined);
   });
 });
 
 describe('재질 바꾸기', () => {
   it('새 재질에서 쓸 수 없는 후공정과 두께를 뺀다', () => {
-    const form = initialAdjustForm(computed(), policy);
+    const form = initialOf(computed());
     expect(changeMaterial(form, policy, 'TOUGH')).toMatchObject({
       materialCode: 'TOUGH',
       finishCodes: [],
@@ -147,7 +167,7 @@ describe('재질 바꾸기', () => {
 
   it('새 재질도 지원하는 후공정과 두께는 그대로 둔다', () => {
     const form = {
-      ...initialAdjustForm(computed(), policy),
+      ...initialOf(computed()),
       layerHeightMm: '0.1',
     };
     expect(changeMaterial(form, policy, 'STD_GREY')).toMatchObject({
@@ -162,7 +182,7 @@ describe('바뀐 칸', () => {
     const item = computed({
       options: { ...computed().options, finishCodes: ['POLISH', 'PAINT'] },
     });
-    const initial = initialAdjustForm(item, policy);
+    const initial = initialOf(item);
     expect(
       changedFields({ ...initial, finishCodes: ['PAINT', 'POLISH'] }, initial),
     ).toEqual([]);
@@ -275,7 +295,7 @@ describe('요청 만들기', () => {
   const reason = '  수량을 늘렸어요  ';
 
   it('바꾼 품목만 보내고 계산한 품목에는 납기·출력 방향을 넣지 않는다', () => {
-    const other = computed({ itemNo: 2 });
+    const other = computed({ itemNo: 5 });
     const request = buildAdjustRequest(
       [inputFor(computed(), { quantity: ' 20 ' }), inputFor(other)],
       reason,
@@ -319,13 +339,13 @@ describe('요청 만들기', () => {
   it('수동 단가 품목은 다른 품목만 바꿔도 단가를 다시 보내 유지한다', () => {
     const manual = computed({ pricingSource: 'MANUAL' });
     const request = buildAdjustRequest(
-      [inputFor(manual), inputFor(computed({ itemNo: 2 }), { quantity: '3' })],
+      [inputFor(manual), inputFor(computed({ itemNo: 5 }), { quantity: '3' })],
       reason,
       '',
     );
     expect(request.items).toEqual([
       { itemNo: 1, unitPrice: 13268 },
-      expect.objectContaining({ itemNo: 2 }),
+      expect.objectContaining({ itemNo: 5 }),
     ]);
   });
 
@@ -370,10 +390,62 @@ describe('요청 만들기', () => {
     ]);
   });
 
+  it('요청 원문이 남은 분석 성공 품목은 옵션만 보내고 납기·출력 방향은 보내지 않는다', () => {
+    const item = unpricedItem({
+      analysis: { status: 'SUCCEEDED', failureReason: null, error: null },
+    });
+    const kind = adjustItemKind(item, []);
+    const initial = initialAdjustForm(item, policy, kind);
+    const input = {
+      itemNo: item.itemNo,
+      initial,
+      kind,
+      form: { ...initial, materialCode: 'TOUGH', quantity: '5' },
+    } satisfies AdjustFormInput;
+    // 납기·방향 칸이 비어 있어도 오류가 아니다
+    expect(validateAdjust([input], '재질을 정했어요', '', policy).valid).toBe(
+      true,
+    );
+    expect(buildAdjustRequest([input], '재질을 정했어요', '')).toEqual({
+      items: [
+        {
+          itemNo: 2,
+          options: {
+            materialCode: 'TOUGH',
+            quantity: 5,
+            finishCodes: [],
+            layerHeightMm: null,
+          },
+        },
+      ],
+      reason: '재질을 정했어요',
+    });
+  });
+
+  it('요청 원문이 남은 품목은 재질을 정하기 전에는 제출할 수 없다', () => {
+    const item = unpricedItem({
+      analysis: { status: 'SUCCEEDED', failureReason: null, error: null },
+    });
+    const kind = adjustItemKind(item, []);
+    const initial = initialAdjustForm(item, policy, kind);
+    const validation = validateAdjust(
+      [{ itemNo: 2, initial, kind, form: initial }],
+      '사유',
+      '',
+      policy,
+    );
+    expect(validation.items[2]).toMatchObject({
+      materialCode: expect.any(String),
+      quantity: expect.any(String),
+    });
+    expect(validation.items[2]).not.toHaveProperty('leadTimeBusinessDays');
+    expect(validation.items[2]).not.toHaveProperty('orientation');
+  });
+
   it('고객 요청 원문이 남은 계산 품목은 바꾸지 않아도 옵션을 보낸다', () => {
     const item = computed({ requestedMaterialText: '내열 소재' });
     const request = buildAdjustRequest(
-      [inputFor(item), inputFor(computed({ itemNo: 2 }), { quantity: '3' })],
+      [inputFor(item), inputFor(computed({ itemNo: 5 }), { quantity: '3' })],
       reason,
       '',
     );
