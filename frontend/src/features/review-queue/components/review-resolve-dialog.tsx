@@ -14,7 +14,8 @@ import {
 } from '@/components/ui/dialog';
 import { Field } from '@/components/ui/field';
 import { Textarea } from '@/components/ui/textarea';
-import type { ReviewResolveAction } from '../utils/review-resolve-error';
+/** 이 대화상자가 맡는 처리. 품목 조정은 전용 대화상자(ReviewAdjustDialog)가 맡는다 */
+type ResolveAction = 'approve' | 'reject';
 
 /** 서버 검증(docs/api.md 6장)과 같다: 공백을 뺀 1~2000자 */
 export const REVIEW_TEXT_MAX = 2000;
@@ -46,7 +47,7 @@ const COPY = {
 } as const;
 
 type Props = {
-  action: ReviewResolveAction | null;
+  action: ResolveAction | null;
   quoteNo: string;
   /** 요청 중이면 닫기·중복 제출을 막는다 */
   pending: boolean;
@@ -98,7 +99,7 @@ function ResolveForm({
   onSubmit,
 }: Readonly<
   Pick<Props, 'quoteNo' | 'pending' | 'error' | 'onSubmit'> & {
-    action: ReviewResolveAction;
+    action: ResolveAction;
   }
 >) {
   const copy = COPY[action];

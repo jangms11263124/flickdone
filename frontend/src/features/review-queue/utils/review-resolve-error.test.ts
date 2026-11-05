@@ -103,6 +103,78 @@ describe('reviewResolveFailure', () => {
     }
   });
 
+  it('조정의 파일 오류는 조정할 수 없다고 안내하고 그 품목을 가리킨다', () => {
+    const deleted = reviewResolveFailure(
+      fail(410, 'FILE_DELETED', { itemNo: 3 }),
+      'adjust',
+    );
+    expect(deleted.message).toContain(
+      '품목 3의 원본 파일이 삭제돼 조정할 수 없어요',
+    );
+    expect(deleted.itemNos).toEqual([3]);
+    const invalid = reviewResolveFailure(
+      fail(422, 'FILE_INVALID', { itemNo: 4 }),
+      'adjust',
+    );
+    expect(invalid.message).toContain(
+      '품목 4의 파일을 읽을 수 없어 조정할 수 없어요',
+    );
+    expect(invalid.itemNos).toEqual([4]);
+  });
+
+  it('조정의 400은 정책이 바뀌었을 수 있다고 보고 최신 정책을 다시 받게 한다', () => {
+    const result = reviewResolveFailure(
+      fail(400, 'VALIDATION_FAILED', { itemNo: 2 }),
+      'adjust',
+    );
+    expect(result.message).toContain(
+      '품목 2의 입력을 서버가 받아들이지 않았어요',
+    );
+    expect(result).toMatchObject({ policyStale: true, itemNos: [2] });
+    // 품목을 가리키지 않는 400은 입력 형식 오류다
+    expect(
+      reviewResolveFailure(fail(400, 'VALIDATION_FAILED'), 'adjust'),
+    ).toEqual({
+      message: '입력한 내용을 다시 확인해주세요.',
+      alreadyResolved: false,
+      outdated: false,
+    });
+  });
+
+  it('재질과 후공정이 맞지 않으면 그 품목에서 후공정을 다시 고르게 한다', () => {
+    const result = reviewResolveFailure(
+      fail(400, 'MATERIAL_FINISH_INCOMPATIBLE', { itemNo: 1 }),
+      'adjust',
+    );
+    expect(result.message).toContain('품목 1: 고른 재질에서 쓸 수 없는 후공정');
+    expect(result).toMatchObject({ policyStale: true, itemNos: [1] });
+  });
+
+  it('분석 중(409)·INCH 변환 필요(409)·정책 없음(503)을 안내한다', () => {
+    const notReady = reviewResolveFailure(
+      fail(409, 'QUOTE_NOT_READY', { itemNos: [1, 2] }),
+      'adjust',
+    );
+    expect(notReady.message).toContain(
+      '품목 1, 2의 분석이 아직 끝나지 않았어요',
+    );
+    expect(notReady).toMatchObject({ outdated: true, itemNos: [1, 2] });
+    const inch = reviewResolveFailure(
+      fail(409, 'UNIT_CONVERSION_REQUIRED', { itemNo: 5 }),
+      'adjust',
+    );
+    expect(inch.message).toContain(
+      '품목 5는 INCH 파일인데 mm 출력용 파일이 없어',
+    );
+    expect(inch.itemNos).toEqual([5]);
+    const policy = reviewResolveFailure(
+      fail(503, 'POLICY_UNAVAILABLE'),
+      'adjust',
+    );
+    expect(policy.message).toContain('활성 단가 정책이 없어 조정할 수 없어요');
+    expect(policy.itemNos).toBeUndefined();
+  });
+
   it('알 수 없는 오류는 서버 메시지를 보이지 않고 일반 문구를 쓴다', () => {
     const generic = '처리하지 못했어요. 잠시 후 다시 시도해주세요.';
     expect(
