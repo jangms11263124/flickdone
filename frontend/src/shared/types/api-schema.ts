@@ -10136,6 +10136,7 @@ export interface operations {
         'application/json': {
           text: string;
           sourceFileId: string | null;
+          sourceJobId?: string | null;
         };
       };
     };
@@ -10430,6 +10431,7 @@ export interface operations {
             )[];
           };
           sourceFileId?: string | null;
+          sourceJobId?: string | null;
           interpretationId?: string;
           /** @default {} */
           output?: {
@@ -10517,6 +10519,7 @@ export interface operations {
               minWallMm: number;
             };
             sourceFileId: string | null;
+            sourceJobId: string | null;
             result: {
               files: {
                 name: string;
@@ -10806,6 +10809,7 @@ export interface operations {
               minWallMm: number;
             };
             sourceFileId: string | null;
+            sourceJobId: string | null;
             result: {
               files: {
                 name: string;
@@ -11019,6 +11023,7 @@ export interface operations {
               minWallMm: number;
             };
             sourceFileId: string | null;
+            sourceJobId: string | null;
             result: {
               files: {
                 name: string;
@@ -11297,6 +11302,7 @@ export interface operations {
               minWallMm: number;
             };
             sourceFileId: string | null;
+            sourceJobId: string | null;
             result: {
               files: {
                 name: string;
