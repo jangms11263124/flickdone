@@ -5,7 +5,11 @@ import { setAccessToken } from '@/lib/api';
 import { apiError, countCalls, json } from '@/lib/api/test-backend';
 import type { ModelJobCreate } from '../api/model-jobs-api';
 import { createBody, initialDraft } from '../utils/plan-draft';
-import { interpretation, modelJob } from '../utils/test-model-job';
+import {
+  interpretation,
+  modelJob,
+  succeededJob,
+} from '../utils/test-model-job';
 import { sseBackend } from '../utils/test-sse';
 import { useTextToModel } from './use-text-to-model';
 
@@ -223,7 +227,7 @@ describe('useTextToModel', () => {
   });
 
   it('이미 진행 중인 작업이 있으면 그 작업으로 가고, 같은 문장일 때만 글 · 해석을 이어 붙인다', async () => {
-    let active = modelJob({ jobId: 'mjb_9', status: 'GPU_RUNNING' });
+    const active = modelJob({ jobId: 'mjb_9', status: 'GPU_RUNNING' });
     const server = sseBackend({
       [INTERPRET]: () => json(200, interpretation()),
       [CREATE]: () => apiError(409, 'MODEL_JOB_IN_PROGRESS'),
@@ -242,9 +246,10 @@ describe('useTextToModel', () => {
     expect(result.current.state).toMatchObject({ step: 'job', jobId: 'mjb_9' });
     expect(result.current.createError).toBeNull();
     expect(countCalls(server.calls, 'GET /api/v1/model-jobs/active')).toBe(1);
+  });
 
-    // 다른 문장의 작업이어도 그 작업으로 가되, 이 카드의 글 · 해석은 붙이지 않는다
-    active = modelJob({
+  it('다른 문장의 진행 중인 작업이면 그 작업으로 가되, 이 카드의 글 · 해석은 붙이지 않는다', async () => {
+    const active = modelJob({
       jobId: 'mjb_8',
       plan: {
         generative: {
@@ -254,6 +259,13 @@ describe('useTextToModel', () => {
         operations: [],
       },
     });
+    sseBackend({
+      [INTERPRET]: () => json(200, interpretation()),
+      [CREATE]: () => apiError(409, 'MODEL_JOB_IN_PROGRESS'),
+      'GET /api/v1/model-jobs/active': () => json(200, active),
+      'GET /api/v1/model-jobs/mjb_8': () => json(200, active),
+    });
+    const { result } = renderHook(() => useTextToModel());
     await act(async () => {
       await result.current.interpret('아기 고양이 키링');
     });
@@ -391,5 +403,337 @@ describe('useTextToModel', () => {
       text: '아기 고양이 키링',
       draft: { size: '300', keyring: { enabled: true, hole: '4', band: '2' } },
     });
+  });
+});
+
+describe('useTextToModel 결과 · 말로 고치기', () => {
+  const shapeEdit = () =>
+    interpretation({
+      interpretationId: 'int_2',
+      kind: 'SHAPE_EDIT',
+      summaryKo: '꼬리를 위로 말아 올려요.',
+      plan: {
+        generative: { mode: 'SHAPE_EDIT', promptEn: 'Curl the tail up.' },
+        operations: [],
+      },
+      warnings: [],
+    });
+
+  function editServer() {
+    let created = 0;
+    return sseBackend({
+      [INTERPRET]: (call) =>
+        json(
+          200,
+          (call.body as { sourceJobId?: string }).sourceJobId
+            ? shapeEdit()
+            : interpretation(),
+        ),
+      [CREATE]: () => {
+        created += 1;
+        return json(
+          202,
+          modelJob({
+            jobId: `mjb_${created}`,
+            kind: created === 1 ? 'GENERATE' : 'SHAPE_EDIT',
+          }),
+        );
+      },
+      'GET /api/v1/model-jobs/mjb_1': () => json(200, succeededJob()),
+      'GET /api/v1/model-jobs/mjb_2': () =>
+        json(
+          200,
+          succeededJob({
+            jobId: 'mjb_2',
+            kind: 'SHAPE_EDIT',
+            sourceJobId: 'mjb_1',
+            plan: {
+              generative: { mode: 'SHAPE_EDIT', promptEn: 'Curl the tail up.' },
+              operations: [],
+            },
+          }),
+        ),
+      'GET /api/v1/model-jobs/mjb_3': () =>
+        json(
+          200,
+          succeededJob({
+            jobId: 'mjb_3',
+            kind: 'SHAPE_EDIT',
+            sourceJobId: 'mjb_1',
+          }),
+        ),
+    });
+  }
+
+  it('다 만들면 처음 모양으로 남기고, 고른 모양을 원본으로 고쳐 수정 1을 붙인다', async () => {
+    const server = editServer();
+    const { result } = renderHook(() =>
+      useTextToModel({ sourceFileId: 'fil_1' }),
+    );
+    await act(async () => {
+      await result.current.interpret('아기 고양이 키링');
+    });
+    await act(async () => {
+      await result.current.confirm(body());
+    });
+    await waitFor(() => expect(result.current.versions).toHaveLength(1));
+    expect(result.current.versions[0]).toMatchObject({
+      text: '아기 고양이 키링',
+      base: null,
+    });
+    expect(result.current.selected).toBe(0);
+
+    // 결과가 있으면 입력창 글은 고른 모양을 고친다 (올린 파일 대신 그 작업이 원본)
+    await act(async () => {
+      await result.current.send('꼬리를 위로 말아 올려 줘');
+    });
+    const interpretCalls = server.calls.filter(
+      (c) => `${c.method} ${c.path}` === INTERPRET,
+    );
+    expect(interpretCalls[1]?.body).toEqual({
+      text: '꼬리를 위로 말아 올려 줘',
+      sourceFileId: null,
+      sourceJobId: 'mjb_1',
+    });
+    expect(result.current.state).toMatchObject({ step: 'confirm', base: 0 });
+
+    // 확인 · 되물음 단계의 더 쓴 글은 같은 모양을 원본으로 덧붙여 다시 해석한다
+    await act(async () => {
+      await result.current.send('조금만');
+    });
+    expect(result.current.state).toMatchObject({
+      step: 'confirm',
+      text: '꼬리를 위로 말아 올려 줘 조금만',
+      base: 0,
+    });
+
+    await act(async () => {
+      await result.current.confirm(
+        createBody(shapeEdit(), initialDraft(shapeEdit())),
+      );
+    });
+    const createCalls = server.calls.filter(
+      (c) => `${c.method} ${c.path}` === CREATE,
+    );
+    expect(createCalls[1]?.body).toMatchObject({ sourceJobId: 'mjb_1' });
+    expect(createCalls[1]?.body).not.toHaveProperty('sourceFileId');
+
+    await waitFor(() => expect(result.current.versions).toHaveLength(2));
+    expect(result.current.versions[1]).toMatchObject({
+      text: '꼬리를 위로 말아 올려 줘 조금만',
+      base: 0,
+    });
+    expect(result.current.selected).toBe(1);
+  });
+
+  it('처음 모양을 고르면 다음 고치기는 처음 모양을 원본으로 한다', async () => {
+    const server = editServer();
+    const { result } = renderHook(() => useTextToModel());
+    await act(async () => {
+      await result.current.interpret('아기 고양이 키링');
+    });
+    await act(async () => {
+      await result.current.confirm(body());
+    });
+    await waitFor(() => expect(result.current.versions).toHaveLength(1));
+    await act(async () => {
+      await result.current.edit('꼬리를 위로');
+    });
+    await act(async () => {
+      await result.current.confirm(
+        createBody(shapeEdit(), initialDraft(shapeEdit())),
+      );
+    });
+    await waitFor(() => expect(result.current.versions).toHaveLength(2));
+
+    act(() => result.current.select(0));
+    expect(result.current.selected).toBe(0);
+    act(() => result.current.select(7));
+    expect(result.current.selected).toBe(0);
+
+    await act(async () => {
+      await result.current.edit('귀를 크게');
+    });
+    expect(server.calls.at(-1)?.body).toMatchObject({ sourceJobId: 'mjb_1' });
+    expect(result.current.state).toMatchObject({ step: 'confirm', base: 0 });
+
+    // 수정이 둘이 되면 처음 모양 · 가장 최근 수정만 고를 수 있다 (중간 수정 1은 고르지 않음)
+    await act(async () => {
+      await result.current.confirm(
+        createBody(shapeEdit(), initialDraft(shapeEdit())),
+      );
+    });
+    await waitFor(() => expect(result.current.versions).toHaveLength(3));
+    expect(result.current.selected).toBe(2);
+    act(() => result.current.select(1));
+    expect(result.current.selected).toBe(2);
+    act(() => result.current.select(0));
+    expect(result.current.selected).toBe(0);
+  });
+
+  it('만드는 동안 보낸 글은 해석하지 않고, 진행 중인 작업을 계속 따라간다', async () => {
+    const server = sseBackend({
+      [INTERPRET]: () => json(200, interpretation()),
+      [CREATE]: () => json(202, modelJob()),
+      'GET /api/v1/model-jobs/mjb_1': () =>
+        json(200, modelJob({ status: 'GPU_RUNNING' })),
+    });
+    const { result } = renderHook(() => useTextToModel());
+    await act(async () => {
+      await result.current.interpret('아기 고양이 키링');
+    });
+    await act(async () => {
+      await result.current.confirm(body());
+    });
+    await waitFor(() =>
+      expect(result.current.tracked.job?.status).toBe('GPU_RUNNING'),
+    );
+
+    let sent = true;
+    await act(async () => {
+      sent = await result.current.send('꼬리를 위로');
+    });
+    expect(sent).toBe(false);
+    expect(result.current.state).toMatchObject({ step: 'job', jobId: 'mjb_1' });
+    expect(result.current.interpretError).toBe('다 만든 뒤 다시 보내주세요.');
+    expect(countCalls(server.calls, INTERPRET)).toBe(1);
+  });
+
+  it('고친 모양의 다시 만들기는 조회 응답에 원본 작업이 없어도 바탕 모양을 원본으로 보낸다', async () => {
+    let created = 0;
+    const server = sseBackend({
+      [INTERPRET]: (call) =>
+        json(
+          200,
+          (call.body as { sourceJobId?: string }).sourceJobId
+            ? shapeEdit()
+            : interpretation(),
+        ),
+      [CREATE]: () => {
+        created += 1;
+        return json(202, modelJob({ jobId: `mjb_${created}` }));
+      },
+      'GET /api/v1/model-jobs/mjb_1': () => json(200, succeededJob()),
+      // 원본 작업(sourceJobId)을 돌려주지 않는 응답
+      'GET /api/v1/model-jobs/mjb_2': () =>
+        json(
+          200,
+          modelJob({
+            jobId: 'mjb_2',
+            kind: 'SHAPE_EDIT',
+            status: 'FAILED',
+            plan: {
+              generative: { mode: 'SHAPE_EDIT', promptEn: 'Curl the tail up.' },
+              operations: [],
+            },
+            output: { minWallMm: 0.6 },
+            failure: {
+              code: 'GENERATION_FAILED',
+              message: '',
+              retryable: true,
+              details: {},
+            },
+          }),
+        ),
+    });
+    const { result } = renderHook(() => useTextToModel());
+    await act(async () => {
+      await result.current.interpret('아기 고양이 키링');
+    });
+    await act(async () => {
+      await result.current.confirm(body());
+    });
+    await waitFor(() => expect(result.current.versions).toHaveLength(1));
+    await act(async () => {
+      await result.current.edit('꼬리를 위로');
+    });
+    await act(async () => {
+      await result.current.confirm(
+        createBody(shapeEdit(), initialDraft(shapeEdit())),
+      );
+    });
+    await waitFor(() =>
+      expect(result.current.tracked.job?.status).toBe('FAILED'),
+    );
+
+    await act(async () => {
+      await result.current.retry();
+    });
+    const creates = server.calls.filter(
+      (c) => `${c.method} ${c.path}` === CREATE,
+    );
+    expect(creates[2]?.body).toMatchObject({ sourceJobId: 'mjb_1' });
+    expect(result.current.state).toMatchObject({ step: 'job', base: 0 });
+  });
+
+  it('고치는 중 새로 만들기로 해석돼 만든 모양은 바탕이 없다', async () => {
+    let created = 0;
+    sseBackend({
+      [INTERPRET]: () => json(200, interpretation()),
+      [CREATE]: () => {
+        created += 1;
+        return json(202, modelJob({ jobId: `mjb_${created}` }));
+      },
+      'GET /api/v1/model-jobs/mjb_1': () => json(200, succeededJob()),
+      'GET /api/v1/model-jobs/mjb_2': () =>
+        json(200, succeededJob({ jobId: 'mjb_2' })),
+    });
+    const { result } = renderHook(() => useTextToModel());
+    await act(async () => {
+      await result.current.interpret('아기 고양이 키링');
+    });
+    await act(async () => {
+      await result.current.confirm(body());
+    });
+    await waitFor(() => expect(result.current.versions).toHaveLength(1));
+    await act(async () => {
+      await result.current.edit('로봇 피규어로 새로 만들어줘');
+    });
+    await act(async () => {
+      await result.current.confirm(body());
+    });
+    await waitFor(() => expect(result.current.versions).toHaveLength(2));
+    expect(result.current.versions[1]?.base).toBeNull();
+  });
+
+  it('되찾은 작업이 고른 모양을 고친 것이면 그 모양을 바탕으로 이어 본다', async () => {
+    const editing = modelJob({
+      jobId: 'mjb_7',
+      kind: 'SHAPE_EDIT',
+      status: 'GPU_RUNNING',
+      sourceJobId: 'mjb_1',
+    });
+    sseBackend({
+      [INTERPRET]: () => json(200, interpretation()),
+      [CREATE]: () => json(202, modelJob()),
+      'GET /api/v1/model-jobs/mjb_1': () => json(200, succeededJob()),
+      'GET /api/v1/model-jobs/mjb_7': () => json(200, editing),
+    });
+    const { result } = renderHook(() => useTextToModel());
+    await act(async () => {
+      await result.current.interpret('아기 고양이 키링');
+    });
+    await act(async () => {
+      await result.current.confirm(body());
+    });
+    await waitFor(() => expect(result.current.versions).toHaveLength(1));
+
+    act(() => result.current.resume(editing));
+    expect(result.current.state).toEqual({
+      step: 'job',
+      jobId: 'mjb_7',
+      base: 0,
+    });
+  });
+
+  it('모양이 없으면 edit는 보내지 않는다', async () => {
+    const server = editServer();
+    const { result } = renderHook(() => useTextToModel());
+    let sent = true;
+    await act(async () => {
+      sent = await result.current.edit('꼬리를 위로');
+    });
+    expect(sent).toBe(false);
+    expect(server.calls).toHaveLength(0);
   });
 });

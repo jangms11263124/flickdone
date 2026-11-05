@@ -17,19 +17,24 @@ export abstract class PubSub {
   /** 메시지(JSON)들을 한 요청으로 발행한다. 실패하면 PubSubError */
   abstract publish(messages: readonly unknown[]): Promise<void>;
 }
+export const MODEL_JOB_PUBSUB = Symbol('MODEL_JOB_PUBSUB');
 
 type Connection = { url: string; headers: Record<string, string> };
 
 /** KakaoCloud Pub/Sub v2 REST 발행. Python 워커의 Pull과 같은 인증 헤더를 쓴다 */
 @Injectable()
 export class KakaoPubSub extends PubSub {
+  protected get topicConfigKey():
+    'PUBSUB_TOPIC_ID' | 'PUBSUB_MODEL_JOB_TOPIC_ID' {
+    return 'PUBSUB_TOPIC_ID';
+  }
   private readonly connection: Connection | undefined;
   /** 테스트가 줄인다 */
   timeoutMs = PUBLISH_TIMEOUT_MS;
 
   constructor(config: ConfigService<Env, true>) {
     super();
-    const topic = config.get('PUBSUB_TOPIC_ID', { infer: true });
+    const topic = config.get(this.topicConfigKey, { infer: true });
     const endpoint = config.get('PUBSUB_ENDPOINT', { infer: true });
     const accessKey = config.get('PUBSUB_ACCESS_KEY', { infer: true });
     const secretKey = config.get('PUBSUB_SECRET_KEY', { infer: true });
@@ -84,5 +89,12 @@ export class KakaoPubSub extends PubSub {
     const ids = (result as { messageIds?: unknown } | null)?.messageIds;
     if (!Array.isArray(ids) || ids.length !== messages.length)
       throw new PubSubError('PUBSUB_INVALID_RESPONSE');
+  }
+}
+
+/** 형상 분석 토픽과 섞지 않는 CPU 단계 전용 발행 연결. */
+export class KakaoModelJobPubSub extends KakaoPubSub {
+  protected override get topicConfigKey(): 'PUBSUB_MODEL_JOB_TOPIC_ID' {
+    return 'PUBSUB_MODEL_JOB_TOPIC_ID';
   }
 }

@@ -88,13 +88,23 @@ export function allowedAdvice(fact: ExplanationFact): AdviceCode[] {
 export function reasonCode(fact: ExplanationFact): string {
   return `${fact.ruleCode}_${fact.verdict}`;
 }
+/** 못 잰 미세 피처 WARN(NOT_RUN). 측정 뒤 WARN과 구분되게 미측정임을 남긴다 (S15P31D110-243) */
+const unmeasuredFeature =
+  '돌출부 두께는 자동 검사 범위 밖이라 확인하지 못했어요. 가는 핀이나 리브가 있으면 출력 중 부러지거나 뭉개질 수 있어요.';
 /** 시험용: 모든 규칙·판정의 원인 문장 */
 export function allReasonTexts(): string[] {
-  return Object.values(reasons).flatMap((byVerdict) =>
-    Object.values(byVerdict),
-  );
+  return [
+    ...Object.values(reasons).flatMap((byVerdict) => Object.values(byVerdict)),
+    unmeasuredFeature,
+  ];
 }
 export function reasonText(fact: ExplanationFact): string {
+  if (
+    fact.ruleCode === 'MIN_FEATURE' &&
+    fact.verdict === 'WARN' &&
+    fact.measured === null
+  )
+    return unmeasuredFeature;
   return reasons[fact.ruleCode][fact.verdict];
 }
 export function renderExplanation(

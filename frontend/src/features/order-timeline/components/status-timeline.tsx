@@ -1,0 +1,114 @@
+import {
+  orderStatusDisplay,
+  type StatusAudience,
+} from '@/components/status/status-display';
+import { formatKstDateTime } from '@/lib/format';
+import { cn } from '@/lib/utils';
+import type { StatusEvent } from '../types';
+import { buildTimeline, type TimelineNode } from '../utils/order-timeline';
+import { eventNotes } from '../utils/status-event-display';
+
+function dotClass(node: TimelineNode) {
+  if (node.kind === 'upcoming') return 'border-2 border-input bg-card';
+  if (node.current) {
+    return node.event.toStatus === 'REJECTED'
+      ? 'bg-danger ring-4 ring-danger/30'
+      : 'bg-primary ring-4 ring-primary/30';
+  }
+  return node.event.isRollback ? 'bg-warning' : 'bg-muted-foreground';
+}
+
+/**
+ * 06 · 07의 진행 타임라인(docs/screens.md 5장 10번): 숫자 없이 점과 선, 시각이 붙는다.
+ * 반영된 이벤트만 발생 순서로 이어 보이고, 끝나지 않은 주문은 남은 단계가 점선·'예정'으로 뒤따른다.
+ * 반영되지 않은 보고는 상태를 바꾸지 않았으므로 여기 없고 상태 이력 표에만 있다.
+ */
+export function StatusTimeline({
+  events,
+  audience,
+}: {
+  events: readonly StatusEvent[];
+  audience: StatusAudience;
+}) {
+  const nodes = buildTimeline(events);
+  return (
+    <ol aria-label="주문 상태 타임라인" className="grid">
+      {nodes.map((node, index) => {
+        const next = nodes[index + 1];
+        const event = node.kind === 'event' ? node.event : null;
+        const status =
+          node.kind === 'event' ? node.event.toStatus : node.status;
+        const current = node.kind === 'event' && node.current;
+        const notes = event ? eventNotes(event, audience) : [];
+        return (
+          <li
+            key={event ? event.seq : `upcoming-${status}`}
+            aria-current={current ? 'step' : undefined}
+            data-node={node.kind}
+            className={cn(
+              'relative grid grid-cols-[1.5rem_minmax(0,1fr)] gap-x-3',
+              next && 'pb-6',
+            )}
+          >
+            <span aria-hidden="true" className="flex justify-center pt-1.5">
+              <span className={cn('size-3 rounded-full', dotClass(node))} />
+            </span>
+            {next && (
+              <span
+                aria-hidden="true"
+                className={cn(
+                  'absolute top-6 bottom-0 left-3 -translate-x-1/2',
+                  next.kind === 'upcoming'
+                    ? 'w-0 border-l border-dashed border-input'
+                    : 'w-px bg-border',
+                )}
+              />
+            )}
+            <div
+              className={cn(
+                'grid min-w-0 gap-1',
+                node.kind === 'upcoming' && 'text-muted-foreground',
+              )}
+            >
+              <div className="flex flex-wrap items-baseline gap-x-2">
+                <span
+                  className={cn(
+                    'text-body',
+                    current && 'font-bold',
+                    current && status === 'REJECTED' && 'text-danger',
+                  )}
+                >
+                  {orderStatusDisplay(status, audience).label}
+                </span>
+                {event?.isRollback && (
+                  <span className="text-caption text-warning">
+                    재제작으로 되돌림
+                  </span>
+                )}
+                {current && (
+                  <span className="text-caption text-primary">현재</span>
+                )}
+                {node.kind === 'upcoming' && (
+                  <span className="text-caption">예정</span>
+                )}
+              </div>
+              {event && (
+                <time
+                  dateTime={event.occurredAt}
+                  className="text-caption text-muted-foreground tabular-nums"
+                >
+                  {formatKstDateTime(event.occurredAt)}
+                </time>
+              )}
+              {notes.map((note) => (
+                <p key={note} className="text-caption text-muted-foreground">
+                  {note}
+                </p>
+              ))}
+            </div>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}

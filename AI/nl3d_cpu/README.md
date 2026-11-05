@@ -9,7 +9,7 @@
   → 서비스 측정 코드(AI/mesh_measurement)로 DFM 미리 판정 → 결과 또는 실패
 ```
 
-이 모듈은 DB·Object Storage·Pub/Sub에 연결하지 않는다. `run_stage`가 결과 dict(계약 7.1) 또는 실패(7.2)를 돌려주고, 저장·재시도는 워커 연결 층이 맡는다(`model_jobs` 확정 후 구현).
+이 모듈은 DB·Object Storage·Pub/Sub에 연결하지 않는다. `run_stage`가 결과 dict(계약 7.1) 또는 실패(7.2)를 돌려주고, 저장·재시도는 [CPU 워커 연결 층](../../backend/worker/README.md#자연어-3d-cpu-워커-212-2차)이 맡는다(212 2차 구현).
 
 | 파일 | 내용 |
 | --- | --- |

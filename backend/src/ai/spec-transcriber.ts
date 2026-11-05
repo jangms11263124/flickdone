@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { z } from 'zod';
 import type { Env } from '../config/env';
-import { ModelQueue } from './qwen-intake.provider';
+import { sharedModelQueue } from './model-queue';
 import { SPEC_OCR_INSTRUCTION, type SpecImage } from './spec-document';
 
 /** 사양서 쪽 이미지 → 글 전사(F1-04). 해석(IntakeProvider)과 따로 바꿔 끼울 수 있게 분리한다 */
@@ -31,7 +31,7 @@ const responseSchema = z.object({
  */
 @Injectable()
 export class QwenSpecTranscriber extends SpecTranscriber {
-  private readonly queue = new ModelQueue();
+  private readonly queue = sharedModelQueue;
   private calls = 0;
   constructor(private readonly config: ConfigService<Env, true>) {
     super();

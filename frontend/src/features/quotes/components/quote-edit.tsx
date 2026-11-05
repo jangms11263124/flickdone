@@ -30,7 +30,7 @@ import { useEstimatePreview } from '../hooks/use-estimate-preview';
 import { useFinalizeGate } from '../hooks/use-finalize-gate';
 import { useQuoteInterpret } from '../hooks/use-quote-interpret';
 import { DUE_KEY, editedKeys } from '../utils/interpret';
-import { copyableOptions } from '../utils/item-options';
+import { copyableOptions, sameOptions } from '../utils/item-options';
 import { itemEstimateView, totalEstimateView } from '../utils/live-estimate';
 import { QuoteLoadError } from './quote-load-error';
 import {
@@ -53,7 +53,7 @@ const UNITS: { value: LengthUnit; label: string }[] = [
 ];
 
 /**
- * 02 파일 올리기 · 제작 조건 (F1-06, F2-01, F1-04는 P1). 파일마다 조건을 고르면 바로 저장하고,
+ * 02 모델 준비 · 제작 조건 (F1-06, F2-01, F1-04는 P1). 파일마다 조건을 고르면 바로 저장하고,
  * 모든 파일이 준비되면 조건을 바꿀 때마다 예상 금액을 다시 계산해 보이고(F2-06), 견적 받기(finalize) → 견적서(/quotes/[quoteNo])로 간다.
  * AI 해석 · 되물음(F1-03 · F1-05)은 제안만 보여 주고, 고객이 고친 칸은 ai.markEdited로 알려 그 칸의 제안을 보여 주지 않게 한다.
  * 3D 뷰어는 치형 담당 컴포넌트(S15P31D110-48 · 56)가 오면 자리에 끼운다
@@ -62,9 +62,12 @@ export function QuoteEdit() {
   const { quoteNo: rawQuoteNo } = useParams<{ quoteNo: string }>();
   const quoteNo = decodeQuoteNo(rawQuoteNo);
   const draft = useDraftQuote(quoteNo);
-  const ai = useQuoteInterpret(quoteNo, (result) =>
-    draft.setNeedsReview(result.needsReview),
-  );
+  // 새로고침해도 interpret를 다시 부르지 않고 불러온 견적의 interpretation으로 회차 · 되물음을 되살린다
+  const ai = useQuoteInterpret(quoteNo, {
+    quote: draft.quote,
+    reload: draft.reload,
+    onResult: (result) => draft.setNeedsReview(result.needsReview),
+  });
   const [catalog, setCatalog] = useState<{
     materials: Material[];
     finishes: Finish[];
@@ -208,9 +211,11 @@ export function QuoteEdit() {
       <h1 className="sr-only">제작 조건</h1>
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+        {/* 넓은 화면에서는 조건을 내려 고르는 동안에도 미리보기가 보이게 붙여 둔다.
+            화면보다 길어지면(올리는 파일 목록 등) 아래 바에 가리지 않게 안에서 내려 본다 */}
         <section
           aria-labelledby="preview-title"
-          className="grid overflow-hidden rounded-board border border-border bg-stage"
+          className="grid overflow-hidden rounded-board border border-border bg-stage lg:sticky lg:top-6 lg:max-h-[calc(100dvh-10rem)] lg:overflow-y-auto"
         >
           <div className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-3">
             <h2
@@ -242,10 +247,11 @@ export function QuoteEdit() {
             />
           </div>
 
-          {/* 3D 뷰어 자리: 치형 담당 컴포넌트(S15P31D110-48 · 56)를 여기에 끼운다 */}
+          {/* 3D 뷰어 자리: 치형 담당 컴포넌트(S15P31D110-48 · 56)를 여기에 끼운다.
+              뷰어가 오기 전까지 휴대폰에서는 낮게 두어 AI 카드 · 조건이 첫 화면에 보이게 한다 */}
           <div
             data-slot="model-viewer"
-            className="grid min-h-64 place-items-center bg-canvas px-4 py-10 text-center md:min-h-80"
+            className="grid min-h-36 place-items-center bg-canvas px-4 py-6 text-center sm:min-h-64 sm:py-10 md:min-h-80"
           >
             <p className="text-label text-muted-foreground">
               3D 미리보기는 준비 중이에요
@@ -257,14 +263,16 @@ export function QuoteEdit() {
             unavailable={!!selected && unavailable.has(selected.file.fileId)}
           />
 
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border px-4 py-3">
+          {/* 파일을 더 올릴 때 쓰는 단위는 왼쪽, 준비 중인 사양서 첨부는 오른쪽에 둔다.
+              화면 어디에 끌어다 놓아도 올라가지만 안내 문구는 두지 않는다(끌면 "놓으면 파일이 추가돼요"가 뜬다) */}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border px-4 py-2">
             <fieldset className="flex items-center gap-3" disabled={locked}>
               <legend className="sr-only">추가할 파일 단위</legend>
               <span
                 aria-hidden="true"
                 className="text-caption text-muted-foreground"
               >
-                단위
+                추가할 파일 단위
               </span>
               {UNITS.map((option) => (
                 <label
@@ -283,23 +291,22 @@ export function QuoteEdit() {
               ))}
             </fieldset>
             {/* 사양서 첨부는 PATCH /quotes/{quoteNo}의 specFileId가 붙으면 연다 (P1, 준비 중) */}
-            <Button
-              variant="quiet"
-              disabled
-              aria-describedby="spec-pending"
-              className="min-h-11"
-            >
-              도면 · 사양서 첨부
-            </Button>
-            <span
-              id="spec-pending"
-              className="text-caption text-muted-foreground"
-            >
-              준비 중
+            <span className="flex items-center gap-2 sm:ml-auto">
+              <Button
+                variant="quiet"
+                disabled
+                aria-describedby="spec-pending"
+                className="min-h-11"
+              >
+                도면 · 사양서 첨부
+              </Button>
+              <span
+                id="spec-pending"
+                className="text-caption text-muted-foreground"
+              >
+                준비 중
+              </span>
             </span>
-            <p className="ml-auto text-caption text-muted-foreground">
-              다른 파일은 화면 어디에 끌어다 놓아도 올라가요
-            </p>
           </div>
 
           {uploads.items.length > 0 && (
@@ -307,7 +314,6 @@ export function QuoteEdit() {
               <UploadList
                 items={uploads.items}
                 onRetry={uploads.retry}
-                onRetryNow={uploads.retryNow}
                 onRemove={(key) => uploads.remove([key])}
                 disabled={locked}
               />
@@ -373,6 +379,9 @@ export function QuoteEdit() {
                 onChange={(patch) => editItem(selected, patch)}
                 onDueDateChange={editDueDate}
                 onApplyToAll={items.length > 1 ? applyToAll : undefined}
+                appliedToAll={items.every((item) =>
+                  sameOptions(item.options, selected.options),
+                )}
                 disabled={locked}
               />
               {selectedEstimate && <ItemEstimate view={selectedEstimate} />}
@@ -389,8 +398,9 @@ export function QuoteEdit() {
 
       {/* 넓은 화면에서는 요약 줄을 금액 · 버튼과 같은 줄에 맞추고, 작은 설명만 그 위에 둔다.
           준비 상태 글은 요약 줄 아래에 두고 금액 · 버튼은 두 줄 가운데에 맞춘다. 운영자 확인 상자는 금액 왼쪽(2열)에 둔다.
-          금액이 없을 때도 버튼은 오른쪽 끝(4열)에 둔다 */}
-      <footer className="sticky bottom-0 z-10 -mx-4 grid gap-3 border-t border-border bg-background px-4 py-3 md:-mx-8 md:px-8 lg:grid-cols-[minmax(0,1fr)_auto_auto_auto] lg:items-center lg:gap-x-4 lg:gap-y-0.5">
+          금액이 없을 때도 버튼은 오른쪽 끝(4열)에 둔다.
+          내용은 본문 폭에 맞추고, 바탕 · 위 선만 화면 끝까지 칠한다(border-image 바깥 칠은 가로 스크롤을 만들지 않는다) */}
+      <footer className="sticky bottom-0 z-10 grid gap-3 py-3 [border-image:linear-gradient(var(--color-border)_0_1px,var(--color-background)_0)_fill_0//0_100vmax] lg:grid-cols-[minmax(0,1fr)_auto_auto_auto] lg:items-center lg:gap-x-4 lg:gap-y-0.5">
         {/* 좁은 화면에서는 요약 줄을 읽는 사람에게만 남긴다(바로 위 조건 칸과 같은 내용) */}
         {selected && (
           <div className="min-w-0 max-lg:sr-only lg:contents">
@@ -447,13 +457,13 @@ export function QuoteEdit() {
         />
         <div
           className={cn(
-            'grid grid-cols-[auto_1fr] gap-2 lg:col-start-4 lg:flex',
+            'grid gap-2 lg:col-start-4 lg:flex',
+            items.length > 1 && 'grid-cols-[auto_1fr]',
             statusBelow && 'lg:row-span-2 lg:row-start-2',
           )}
         >
-          <Button onClick={goNext} disabled={items.length < 2}>
-            다음 파일
-          </Button>
+          {/* 파일이 하나면 넘어갈 파일이 없어 두지 않는다 */}
+          {items.length > 1 && <Button onClick={goNext}>다음 파일</Button>}
           <Button
             variant="primary"
             onClick={gate.request}

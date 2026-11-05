@@ -54,8 +54,11 @@ function initialQuote(): DraftQuote {
   };
 }
 
+/** 저장할 때마다 바뀌는 견적 판: v1 → v2 → … */
+const nextVersion = (version: string) => `v${Number(version.slice(1)) + 1}`;
+
 /**
- * 견적 하나를 들고 있는 가짜 백엔드. 문(gate)이 있으면 열릴 때까지 응답을 붙잡는다(undefined는 바로 응답).
+ * 견적 하나를 들고 있는 가짜 백엔드. 저장하면 견적 판(baseVersion)이 바뀐다. 문(gate)이 있으면 열릴 때까지 응답을 붙잡는다(undefined는 바로 응답).
  * GET은 요청받은 순간의 값을, PATCH는 문이 열려 처리된 뒤의 값을 돌려준다
  */
 function quoteBackend({
@@ -79,12 +82,14 @@ function quoteBackend({
       if (rejectItemPatch) return apiError(400, 'MATERIAL_FINISH_INCOMPATIBLE');
       const item = server.items[0];
       item.options = { ...item.options, ...(call.body as ItemOptionsPatch) };
+      server.baseVersion = nextVersion(server.baseVersion);
       return json(200, structuredClone(server));
     },
     'PATCH /api/v1/quotes/Q-1': async (call) => {
       await patches.shift()?.opened;
       server.requestedDueDate =
         (call.body as QuotePatch).requestedDueDate ?? null;
+      server.baseVersion = nextVersion(server.baseVersion);
       return json(200, structuredClone(server));
     },
     'POST /api/v1/quotes/Q-1/items': (call) => {
@@ -189,6 +194,17 @@ describe('useDraftQuote', () => {
     expect(result.current.quote?.needsReview).toBe(true);
     expect(result.current.quote?.items).toEqual(before?.items);
     expect(countCalls(calls, 'GET /api/v1/quotes/Q-1')).toBe(1);
+  });
+
+  it('저장 응답의 견적 판(baseVersion)으로 맞춘다 (AI 해석 뒤 견적이 바뀌었는지 보게)', async () => {
+    quoteBackend();
+    const { result } = await renderLoaded();
+    expect(result.current.quote?.baseVersion).toBe('v1');
+
+    await act(() => result.current.updateItem(1, { quantity: 10 }));
+    expect(result.current.quote?.baseVersion).toBe('v2');
+    await act(() => result.current.setDueDate('2099-11-06'));
+    expect(result.current.quote?.baseVersion).toBe('v3');
   });
 
   it('저장이 실패하면 안내하고 화면을 서버 값으로 되돌린다', async () => {

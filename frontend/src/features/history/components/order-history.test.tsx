@@ -8,6 +8,11 @@ import {
   within,
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  chooseOption,
+  fillSelectDom,
+  optionNames,
+} from '@/components/ui/test-select';
 import type { OrderSummary } from '@/features/orders/api/order-list-api';
 import { setAccessToken } from '@/lib/api';
 import {
@@ -71,6 +76,10 @@ const countCallPaths = (calls: BackendCall[]) =>
     .filter((call) => /[?&]size=1(&|$)/.test(call.path))
     .map((call) => call.path);
 
+/** 상태 칸(선택 상자의 열기 칸) */
+const statusSelect = () => screen.getByRole('combobox', { name: '상태' });
+
+fillSelectDom();
 beforeEach(() => {
   setAccessToken('token');
   navigation.search = '';
@@ -151,11 +160,10 @@ describe('OrderHistory', () => {
     const cards = screen.getByRole('list', { name: '주문 목록' });
     expect(within(cards).getAllByRole('listitem')).toHaveLength(4);
 
-    // 고객 화면이라 배지 · 버튼은 장식 아이콘 없이 글자만 (docs/screens.md 5장 19번)
+    // 고객 화면이라 배지는 장식 아이콘 없이 글자만 (docs/screens.md 5장 19번)
     expect(document.body.querySelector('[data-slot=badge] svg')).toBeNull();
-    expect(
-      screen.getByRole('link', { name: '새 견적 받기' }).querySelector('svg'),
-    ).toBeNull();
+    // 머리에 견적 받기 버튼이 없다. 목록이 있으면 고객 메뉴가 맡는다 (5장 26번)
+    expect(document.body.querySelector('a[href="/quote/new"]')).toBeNull();
   });
 
   it('탭은 조건 없는 전체 건수. 조건 없는 목록이면 그 total을 쓰고 다른 탭만 따로 부른다', async () => {
@@ -210,7 +218,7 @@ describe('OrderHistory', () => {
       '/api/v1/orders?status=PRINTING&from=2026-10-01&page=2&size=20',
     );
     // 폼은 주소의 조건으로 시작한다
-    expect(screen.getByLabelText('상태')).toHaveProperty('value', 'PRINTING');
+    expect(statusSelect().textContent).toBe('제작 중');
     expect(screen.getByLabelText('기간 시작')).toHaveProperty(
       'value',
       '2026-10-01',
@@ -220,12 +228,11 @@ describe('OrderHistory', () => {
       '/orders?status=PRINTING&from=2026-10-01',
     );
 
-    fireEvent.change(screen.getByLabelText('상태'), {
-      target: { value: 'SHIPPED' },
-    });
+    chooseOption(statusSelect(), '출고');
     expect(navigation.router.push).toHaveBeenLastCalledWith(
       '/orders?status=SHIPPED&from=2026-10-01',
     );
+    expect(statusSelect().textContent).toBe('출고');
 
     fireEvent.change(screen.getByLabelText('검색'), {
       target: { value: ' 0003 ' },
@@ -250,24 +257,26 @@ describe('OrderHistory', () => {
     expect(listCalls(calls)[0].path).toBe(
       '/api/v1/orders?paymentStatus=UNPAID&page=1&size=20',
     );
-    const select = screen.getByLabelText('상태');
-    expect(select).toHaveProperty('value', 'UNPAID');
+    const select = statusSelect();
+    expect(select.textContent).toBe('결제 대기');
     // 고객이 할 일이라 전체 다음 맨 앞에 둔다
-    expect(
-      Array.from(
-        select.querySelectorAll('option'),
-        (option) => option.text,
-      ).slice(0, 3),
-    ).toEqual(['전체', '결제 대기', '접수']);
+    expect(optionNames(select).slice(0, 3)).toEqual([
+      '전체',
+      '결제 대기',
+      '접수',
+    ]);
 
-    fireEvent.change(select, { target: { value: 'RECEIVED' } });
+    chooseOption(select, '접수');
     expect(navigation.router.push).toHaveBeenLastCalledWith(
       '/orders?status=RECEIVED',
     );
-    fireEvent.change(select, { target: { value: 'UNPAID' } });
+    chooseOption(select, '결제 대기');
     expect(navigation.router.push).toHaveBeenLastCalledWith(
       '/orders?paymentStatus=UNPAID',
     );
+    // 전체는 조건 없음이다
+    chooseOption(select, '전체');
+    expect(navigation.router.push).toHaveBeenLastCalledWith('/orders');
   });
 
   it('상태를 고르면 폼을 다시 만들지 않아 상태 칸에 포커스가 남고, 펼친 조건도 그대로', async () => {
@@ -277,19 +286,19 @@ describe('OrderHistory', () => {
 
     const toggle = screen.getByRole('button', { name: /조회 조건/ });
     fireEvent.click(toggle);
-    const select = screen.getByLabelText('상태') as HTMLSelectElement;
-    select.focus();
-    // 키보드 화살표로 고르면 바뀔 때마다 change가 온다
-    fireEvent.change(select, { target: { value: 'RECEIVED' } });
+    const select = statusSelect();
+    // 고르면 목록이 닫히고 상태 칸으로 포커스가 돌아온다
+    chooseOption(select, '접수');
     expect(navigation.router.push).toHaveBeenLastCalledWith(
       '/orders?status=RECEIVED',
     );
+    await waitFor(() => expect(document.activeElement).toBe(select));
 
     navigation.search = 'status=RECEIVED';
     view.rerender(<OrderHistory />);
-    expect(screen.getByLabelText('상태')).toBe(select);
+    expect(statusSelect()).toBe(select);
     expect(document.activeElement).toBe(select);
-    expect(select.value).toBe('RECEIVED');
+    expect(select.textContent).toBe('접수');
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
 
     // 조회를 누르면 반영하고 다시 접는다
@@ -311,7 +320,7 @@ describe('OrderHistory', () => {
 
     navigation.search = 'paymentStatus=UNPAID';
     view.rerender(<OrderHistory />);
-    expect(screen.getByLabelText('상태')).toHaveProperty('value', 'UNPAID');
+    expect(statusSelect().textContent).toBe('결제 대기');
   });
 
   it('휴대폰에서는 조회 조건을 접어 두고 지금 조건을 한 줄로 보인다', async () => {
@@ -334,6 +343,34 @@ describe('OrderHistory', () => {
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
     expect(panel?.className).not.toContain('max-md:hidden');
     expect(toggle.textContent).toContain('접기');
+  });
+
+  it('기간이 거꾸로인 채 상태를 고르면 조회하지 않고, 목록이 닫힌 뒤 기간 종료로 포커스를 옮긴다', async () => {
+    backend(() => json(200, page([order('ORD-1')])));
+    render(<OrderHistory />);
+    await screen.findByRole('table', { name: '주문 목록' });
+
+    fireEvent.change(screen.getByLabelText('기간 시작'), {
+      target: { value: '2026-10-22' },
+    });
+    const to = screen.getByLabelText('기간 종료');
+    fireEvent.change(to, { target: { value: '2026-10-01' } });
+    chooseOption(statusSelect(), '접수');
+
+    expect(navigation.router.push).not.toHaveBeenCalled();
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(to.getAttribute('aria-invalid')).toBe('true');
+    // 목록이 닫히며 상태 칸으로 돌려보내는 포커스보다 오류 칸이 이긴다
+    await waitFor(() => expect(document.activeElement).toBe(to));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(document.activeElement).toBe(to);
+    expect(statusSelect().textContent).toBe('접수');
+
+    // 다음에 열고 닫을 때는 다시 상태 칸으로 돌아온다
+    const select = statusSelect();
+    fireEvent.click(select);
+    fireEvent.keyDown(screen.getByRole('listbox'), { key: 'Escape' });
+    await waitFor(() => expect(document.activeElement).toBe(select));
   });
 
   it('기간 시작이 종료보다 늦으면 조회하지 않고 기간 종료에 안내를 붙인다', async () => {
@@ -371,6 +408,10 @@ describe('OrderHistory', () => {
     expect(
       screen.getByRole('link', { name: '견적 받기' }).getAttribute('href'),
     ).toBe('/quote/new');
+    // 머리에 버튼이 없어 견적 받기 주 버튼은 빈 상태 카드 하나 (docs/screens.md 5장 26번)
+    expect(document.body.querySelectorAll('a[href="/quote/new"]')).toHaveLength(
+      1,
+    );
   });
 
   it('조건에 맞는 주문이 없으면 필터 초기화, 없는 페이지면 첫 페이지로', async () => {

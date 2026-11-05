@@ -56,12 +56,26 @@ const alreadyResolved = () =>
     'REVIEW_ALREADY_RESOLVED',
     '다른 운영자가 먼저 처리한 검토 건입니다',
   );
+/** 결정 A2: 금지 키워드 견적은 운영자가 반려만 한다 (승인·조정 불가) */
+function assertNotProhibited(reasons: { code: string }[]) {
+  if (reasons.some((r) => r.code === 'PROHIBITED_KEYWORD'))
+    throw new ApiError(
+      HttpStatus.CONFLICT,
+      'PROHIBITED_KEYWORD_REJECT_ONLY',
+      '금지 키워드가 있는 견적은 반려만 할 수 있습니다',
+    );
+}
 const iso = (d: Date | null) => d?.toISOString() ?? null;
 const num = (v: string | null) => (v === null ? null : Number(v));
 // 유효기간 = QUOTED가 된 시각 + 일수 × 24시간 (api.md 5장)
 const validFor = (days: number) =>
   sql`now() + make_interval(hours => ${days * 24})`;
-type OpenTask = { id: string; quoteId: string; quoteRevisionId: string };
+type OpenTask = {
+  id: string;
+  quoteId: string;
+  quoteRevisionId: string;
+  reasons: { code: string }[];
+};
 
 /**
  * 견적 검토 큐 (docs/api.md 6장, docs/erd.md 4.14·4.15).
@@ -304,11 +318,12 @@ export class ReviewTaskService {
     };
   }
 
-  /** 승인 → 견적 QUOTED, 유효기간을 지금부터 다시 시작. 품목 확인 순서: 파일 → 가격 → 재질·후공정 활성 */
+  /** 승인 → 견적 QUOTED, 유효기간을 지금부터 다시 시작. 확인 순서: 금지 키워드 → 파일 → 가격 → 재질·후공정 활성 */
   async approve(actor: AuthUser, taskId: string, note?: string) {
     return this.db.transaction(async (tx) => {
       await lockActor(tx, actor);
       const task = await this.lockOpenTask(tx, taskId, true);
+      assertNotProhibited(task.reasons);
       const items = await tx
         .select({
           itemNo: quoteRevisionItems.itemNo,
@@ -402,17 +417,23 @@ export class ReviewTaskService {
   }
 
   /**
-   * 조정 → 운영자 리비전 1개를 만들고 견적 QUOTED (ERD 4.15). 검토 사유는 다시 보지 않는다(운영자가 판단).
-   * 확인 순서: 품목 번호·요청 원문 → 파일(삭제·INVALID) → 분석 중 → 옵션 → 품목별 수동 입력 → INCH 출력 파일
+   * 조정 → 운영자 리비전 1개를 만들고 견적 QUOTED (ERD 4.15). 금지 키워드 외의 검토 사유는 다시 보지 않는다(운영자가 판단).
+   * 확인 순서: 금지 키워드 → 품목 번호·요청 원문 → 파일(삭제·INVALID) → 분석 중 → 옵션 → 품목별 수동 입력 → INCH 출력 파일
    */
   async adjust(actor: AuthUser, taskId: string, input: AdjustInput) {
     const [found] = await this.db
-      .select({ quoteId: reviewTasks.quoteId, status: reviewTasks.status })
+      .select({
+        quoteId: reviewTasks.quoteId,
+        status: reviewTasks.status,
+        reasons: reviewTasks.reasons,
+      })
       .from(reviewTasks)
       .where(eq(reviewTasks.publicId, taskId));
     if (!found) throw notFound();
     // 처리된 건은 요청 검증·임베딩 준비 전에 409 (최종 판정은 아래 잠금 안에서 다시)
     if (found.status !== 'OPEN') throw alreadyResolved();
+    // 사유는 검토 건을 만들 때 정해지고 바뀌지 않아 여기서 한 번만 본다
+    assertNotProhibited(found.reasons);
     // 계산할 품목의 형상 임베딩은 잠금 밖에서 먼저 만든다 (ERD 4.12)
     const analyses = await this.db.transaction(async (tx) =>
       computableAnalyses(
@@ -557,11 +578,12 @@ export class ReviewTaskService {
       .select({
         id: reviewTasks.id,
         status: reviewTasks.status,
+        reasons: reviewTasks.reasons,
       })
       .from(reviewTasks)
       .where(eq(reviewTasks.publicId, taskId));
     if (task?.status !== 'OPEN') throw alreadyResolved();
-    return { ...found, id: task.id };
+    return { ...found, id: task.id, reasons: task.reasons };
   }
 
   private async resolve(

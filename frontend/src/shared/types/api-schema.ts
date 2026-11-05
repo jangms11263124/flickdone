@@ -838,6 +838,23 @@ export interface paths {
     patch: operations['AdminUsersController_update'];
     trace?: never;
   };
+  '/api/v1/model-jobs/interpret': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** 고객 문장을 3D 작업 계획·되물음·지원 불가로 해석 */
+    post: operations['ModelJobsController_interpret'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/model-jobs': {
     parameters: {
       query?: never;
@@ -8086,7 +8103,12 @@ export interface operations {
             };
             aiCalls: {
               /** @enum {string} */
-              kind: 'INTERPRET' | 'SPEC_READ' | 'DFM_EXPLAIN' | 'EMBED';
+              kind:
+                | 'NL3D_INTERPRET'
+                | 'INTERPRET'
+                | 'SPEC_READ'
+                | 'DFM_EXPLAIN'
+                | 'EMBED';
               round: number | null;
               attemptNo: number | null;
               model: string | null;
@@ -8270,7 +8292,7 @@ export interface operations {
           };
         };
       };
-      /** @description QUOTE_PRICE_REQUIRED (details.itemNos) · REVIEW_ALREADY_RESOLVED */
+      /** @description QUOTE_PRICE_REQUIRED (details.itemNos) · REVIEW_ALREADY_RESOLVED · PROHIBITED_KEYWORD_REJECT_ONLY (금지 키워드 사유, 반려만 가능) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -8460,7 +8482,7 @@ export interface operations {
           };
         };
       };
-      /** @description REVIEW_ALREADY_RESOLVED · QUOTE_NOT_READY (분석 중, details.itemNos) · UNIT_CONVERSION_REQUIRED (details.itemNo) */
+      /** @description REVIEW_ALREADY_RESOLVED · PROHIBITED_KEYWORD_REJECT_ONLY (금지 키워드 사유, 반려만 가능) · QUOTE_NOT_READY (분석 중, details.itemNos) · UNIT_CONVERSION_REQUIRED (details.itemNo) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -9070,6 +9092,259 @@ export interface operations {
       };
       /** @description ROLE_CHANGE_NOT_ALLOWED · INVALID_STATUS_TRANSITION · LAST_ADMIN (자기 자신) */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  ModelJobsController_interpret: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          text: string;
+          sourceFileId: string | null;
+        };
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @enum {string} */
+            kind:
+              | 'GENERATE'
+              | 'SHAPE_EDIT'
+              | 'PRECISE_EDIT'
+              | 'NEEDS_CLARIFICATION'
+              | 'UNSUPPORTED';
+            subjectKo?: string;
+            summaryKo: string;
+            plan: {
+              generative: {
+                /** @enum {string} */
+                mode: 'GENERATE' | 'SHAPE_EDIT';
+                promptEn: string;
+                subject?: string;
+              } | null;
+              /** @default [] */
+              operations: (
+                | {
+                    /** @enum {string} */
+                    op: 'RESIZE';
+                    /** @enum {string} */
+                    axis: 'X' | 'Y' | 'Z' | 'LONGEST';
+                    targetMm: number;
+                    keepProportions?: boolean;
+                  }
+                | {
+                    /** @enum {string} */
+                    op: 'HOLE';
+                    /** @enum {string} */
+                    face?:
+                      | 'TOP'
+                      | 'BOTTOM'
+                      | 'FRONT'
+                      | 'BACK'
+                      | 'LEFT'
+                      | 'RIGHT';
+                    diameterMm: number;
+                    depthMm?: number;
+                    through?: boolean;
+                    offsetMm?: {
+                      u?: number;
+                      v?: number;
+                    };
+                  }
+                | {
+                    /** @enum {string} */
+                    op: 'KEYRING_LOOP';
+                    /** @enum {string} */
+                    face?:
+                      | 'TOP'
+                      | 'BOTTOM'
+                      | 'FRONT'
+                      | 'BACK'
+                      | 'LEFT'
+                      | 'RIGHT';
+                    holeDiameterMm?: number;
+                    bandThicknessMm?: number;
+                  }
+              )[];
+            } | null;
+            questionsKo: string[];
+            warnings: {
+              /** @enum {string} */
+              code:
+                | 'DIMENSIONS_APPROXIMATE'
+                | 'COLOR_IS_MATERIAL'
+                | 'ORDER_OPTION'
+                | 'OUT_OF_SCOPE'
+                | 'CONTENT_REJECTED';
+              message: string;
+            }[];
+            interpretationId: string;
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN (고객이 아닌 계정) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND (없거나 남의 작업·파일) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FILE_NOT_READY */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FILE_DELETED */
+      410: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FILE_INVALID */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description RATE_LIMITED (details.reason: RATE_LIMIT, 시간당 30회) */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description AI_UNAVAILABLE (Retry-After: 5) */
+      503: {
         headers: {
           [name: string]: unknown;
         };

@@ -128,6 +128,8 @@ def analyze(source_path, unit, settings, workdir, *, remaining_seconds):
 
 ## 검증
 
+212 2차 이후 전체 Python 시험에는 `AI/nl3d_cpu/requirements-dev.txt`도 설치하고, 아래 CPU 워커 절처럼 `AI/nl3d_cpu`·`AI/mesh_measurement`를 `PYTHONPATH`에 넣는다. 형상 분석만의 가벼운 설치 환경과 구분한다.
+
 ```powershell
 backend/worker/.venv/Scripts/ruff.exe check backend/worker
 backend/worker/.venv/Scripts/ruff.exe format --check backend/worker
@@ -144,3 +146,66 @@ node --env-file=.env backend/node_modules/jest/bin/jest.js --config backend/test
 ```
 
 외부 규격: [KakaoCloud Pub/Sub v2](https://docs.kakaocloud.com/en/service/analytics/pub-sub/api/pub-sub-api-v2), [psycopg 트랜잭션](https://www.psycopg.org/psycopg3/docs/basic/transactions.html).
+
+## 자연어 3D CPU 워커 (212 2차)
+
+`analysis_worker`는 업로드 메시 측정, `nl3d_worker`는 확정 계획의 출력용 정리·정밀 편집을 맡는다. 별도 프로세스로 실행하고 **서로 다른 토픽·구독**을 쓴다. CPU 워커는 Qwen이나 GPU를 호출하지 않는다.
+
+```text
+WAITING_CPU + MODEL_JOB_CPU_REQUESTED outbox
+  → Nest ModelJobCpuPublisher → CPU 전용 토픽 → nl3d_worker Pull
+  → DB 원자 점유(CPU_RUNNING) → 원본 다운로드 → run_stage 자식 프로세스
+  → result.stl·preview.glb 업로드 → DB 확정 + model_job_events → ACK
+```
+
+### 설치·실행
+
+Python 3.11 또는 3.12를 사용한다. 저장소 루트에서 실행할 준비를 한다. 실제 접속 정보는 배포 환경에서 주입하며 `.env`를 자동 탐색하거나 로그로 출력하지 않는다.
+
+```powershell
+python -m venv backend/worker/.venv
+backend/worker/.venv/Scripts/python.exe -m pip install -r backend/worker/requirements.txt -r AI/nl3d_cpu/requirements.txt
+$env:PYTHONPATH = (Resolve-Path AI/nl3d_cpu).Path + [IO.Path]::PathSeparator + (Resolve-Path AI/mesh_measurement).Path
+cd backend/worker
+.venv/Scripts/python.exe -m nl3d_worker --check-config
+.venv/Scripts/python.exe -m nl3d_worker
+```
+
+Linux에서는 venv의 `bin/python`과 `PYTHONPATH` 구분자 `:`를 쓴다. `backend/worker`를 작업 디렉터리로 하고 Python 경로에 `AI/nl3d_cpu`, `AI/mesh_measurement`의 **절대 경로**를 넣는다. 자식 프로세스에도 해당 경로를 전달한다. 운영 이미지·서비스 등록은 인프라 담당과 별도로 진행한다.
+
+| 설정 | 역할 |
+| --- | --- |
+| `DATABASE_URL`, `STORAGE_*` | 기존 DB·S3 연결. DB는 model_jobs·원본 파일·활성 정책 조회와 작업/outbox 갱신 권한 필요 |
+| `PUBSUB_MODEL_JOB_TOPIC_ID` | Nest CPU 발행 토픽. 없으면 CPU 발행기만 꺼짐 |
+| `PUBSUB_MODEL_JOB_SUBSCRIPTION_ID` | Python CPU Pull/ACK 구독. 기존 `PUBSUB_SUBSCRIPTION_ID`와 같은 값 거절 |
+| `PUBSUB_ENDPOINT`, `PUBSUB_ACCESS_KEY`, `PUBSUB_SECRET_KEY` | 공통 인증 키 이름. API에는 CPU 토픽 발행, 워커에는 CPU 구독 Pull/ACK 권한만 부여 |
+| `NL3D_WORKER_ATTEMPT_SECONDS` | 기본 600초, 설정 범위 120~600. 작업 마감까지 남은 시간과 이른 쪽 |
+| `NL3D_WORKER_RSS_LIMIT_MIB` | 기본 5120MiB, 설정 범위 256~5120. 자식 RSS 감시용 잠정값 |
+
+`WORKER_ANALYZER`·`WORKER_ANALYZER_VERSION`은 기존 형상 분석 워커용이다. CPU 워커는 고정 어댑터 `nl3d_worker.child:analyze`와 `nl3d_cpu.STAGE_VERSION`을 쓰므로 이 두 값을 요구하지 않는다.
+
+### 로컬 모드와 시험
+
+```powershell
+.venv/Scripts/python.exe -m nl3d_worker --mode local --check-config
+.venv/Scripts/python.exe -m nl3d_worker --mode local --once
+.venv/Scripts/python.exe -m nl3d_worker --mode local
+```
+
+- DB 호스트는 localhost·루프백만, `NODE_ENV`는 미설정·빈 문자열·`development`만 허용한다. libpq의 우회 주소·서비스 설정으로 원격에 붙는 경우도 막는다.
+- `--once`는 한 건을 확인하고 종료, 평상시에는 1초마다 조회한다. Pub/Sub가 없어도 되지만 실제 저장소 설정은 필요하다. `--check-config`는 DB·저장소·큐에 접속하지 않는다.
+- 발행 상태(`status`, `published_at`, `publish_attempts`)는 로컬 모드에서 바꾸지 않는다. 일시 실패의 재시도 예약 시각·오류 코드는 기록해 중복 신호가 1분 대기를 우회하지 못하게 한다.
+- `test/model-job-cpu-worker.e2e-spec.ts`는 서명 검증 없는 루프백 S3 시험 대역(`test/support/fake-worker-s3.ts`)을 사용한다. **실제 STL 업로드 API·형상 분석·기하 편집·CPU CLI·DB·고객 조회는 실제 실행**한다. 실제 카카오 S3 인증·Pub/Sub Pull의 연결 성공을 뜻하지 않는다.
+- 테스트는 `WORKER_TEST_PYTHON`을 지정한 경우에만 실행한다. `backend/`에서 환경을 주입한 Node로 Jest e2e를 실행한다. Python 시험에는 위 Python 경로에 `backend/worker`도 추가한다.
+
+### 저장·장애 보장
+
+- 점유 90초·별도 하트비트 20초·첫 실행 포함 최대 3회. 처리 중 전체 마감·시도 상한·점유권을 함께 확인한다. `started_at`은 최초 값 유지.
+- 원본 키·단위·크기는 DB에서 읽는다. GPU 굽기 키는 현재 작업/해당 GPU 시도의 `baked.glb`인지 확인한다. 형태 편집 배율이 없으면 `SOURCE_UNREADABLE`·재시도 불가로 종료한다.
+- `MAKING_PRINTABLE`은 점유 시, `UPLOADING_RESULT`는 CPU 처리 후에 기록하고 각각 알린다. 단계 콜백이 없어 중간 단계를 추측하지 않는다.
+- 성공·계약 실패·일시 실패 재예약 모두 DB 확정 후 ACK. DB 저장 결과를 확인할 수 없으면 ACK하지 않는다. 취소·늦은 저장은 현재 시도/기한 조건으로 막는다.
+- 시간·RSS·저장소 등 일시 오류는 같은 SQL 문장에서 `WAITING_CPU`와 outbox 1분 뒤 `PENDING`을 기록한다. 3회 소진은 `WORKER_LOST`. 계약 실패는 자동 재시도하지 않는다(`retryable`은 고객의 새 작업 재시도 가능 여부).
+- 산출물은 시도별 키에 업로드하고 로컬 경로를 제거한다. 취소·DB 실패 뒤 남은 객체는 즉시 삭제하지 않는다. 175번의 시도별 객체 정리 정책에 넘기며, 공유 키를 지우지 않는다.
+- 활성 가격 정책의 `snapshot.settings.DFM`와 기본 장비 크기를 사용한다. 활성 정책이 **없는 개발 DB만** DfmRules 기본값(0.4mm·0.3mm·0.3·200×125×210mm)을 쓴다. 존재하는 정책이 손상되면 임의 기본값으로 성공시키지 않는다.
+- 자식에는 DB·S3·Pub/Sub·Qwen 비밀을 주지 않는다. Windows venv 실행기 아래 생기는 실제 Python PID를 직접 실행하도록 CPU 경로만 선택 옵션을 사용한다. RSS 감시·강제 종료가 실행기만 감시하는 일을 막는다.
+- 5GiB RSS는 기존 3.3~3.8GB 관측에 여유를 둔 잠정값이다. 16GB VM에서 두 워커를 같이 돌릴 때 하드 컨테이너 한도·동시 실행·임시 디스크·CPU 스레드는 C10으로 확정해야 한다. 각 워커 동시 처리 1건이라도 두 워커 합계는 2건이다.

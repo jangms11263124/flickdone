@@ -65,6 +65,17 @@ export function checkMinFeature(value: Decimal, limit: Decimal) {
   );
 }
 /** DFM-01. 호출 계층에서 검사 완료·부재 근거를 검증한 경우에만 사용한다. */
+/** 정의서상 0.3mm 미만도 WARN뿐이라, 못 잰(`NOT_RUN`) 경우를 그보다 엄하게 검토로 막지 않는다 (S15P31D110-243) */
+export function checkUnmeasuredFeature(limit: Decimal) {
+  return checkResult(
+    'MIN_FEATURE',
+    'WARN',
+    '돌출부 두께는 자동 검사 범위 밖이라 확인하지 못했어요. 가는 핀이나 리브가 있으면 출력 중 손상될 수 있어요.',
+    null,
+    limit,
+    'MM',
+  );
+}
 export function checkVerifiedFeatureAbsence(limit: Decimal) {
   return checkResult(
     'MIN_FEATURE',

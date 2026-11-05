@@ -172,7 +172,7 @@ export function queueWaitMinutes(ahead: number): [number, number] | null {
 
 /**
  * AI 대화에 남길 카드 제목 (와이어프레임 GenQueue "순서에 올렸어요" · GenProgress "만들기 시작했어요").
- * 다 만든 결과의 제목("처음 모양을 만들었어요" · "수정 1을 만들었어요")은 결과 화면(S15P31D110-234)이 정한다
+ * 다 만든 결과의 제목("처음 모양을 만들었어요" · "수정 1을 만들었어요")은 결과 카드(versionTitle)가 정한다
  */
 export function jobChatTitle(job: Pick<ModelJob, 'status'>): string | null {
   switch (jobPhase(job)) {

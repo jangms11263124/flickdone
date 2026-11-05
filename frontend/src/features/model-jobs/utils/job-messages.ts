@@ -90,7 +90,7 @@ export function failureCopy(failure: ModelJobFailure): FailureCopy {
   );
 }
 
-/** 글 해석 실패 (계약 8장 제안 POST /model-jobs/interpret). 다시 보내도 풀리지 않는 실패는 할 일을 따로 알린다 */
+/** 글 해석 실패 (POST /model-jobs/interpret). 다시 보내도 풀리지 않는 실패는 할 일을 따로 알린다 */
 export function interpretErrorMessage(error: unknown): string {
   if (isApiError(error, 'RATE_LIMITED')) return '잠시 후 다시 보내주세요.';
   if (
@@ -145,6 +145,43 @@ export function createJobErrorMessage(error: unknown): string {
 export function cancelJobErrorMessage(error: unknown): string {
   if (isApiError(error, NETWORK_ERROR)) return NETWORK_MESSAGE;
   return '그만두지 못했어요. 다시 시도해주세요.';
+}
+
+/**
+ * '이 모양으로 진행' 실패: 결과 등록(accept, 계약 8장 제안) · 품목 추가(docs/api.md POST /quotes/{quoteNo}/items).
+ * 같은 코드라도 어느 단계에서 났는지(step)에 따라 할 일이 달라 나눈다
+ */
+export function acceptErrorMessage(
+  error: unknown,
+  step: 'accept' | 'add',
+): string {
+  if (isApiError(error, 'NOT_FOUND')) {
+    return step === 'accept'
+      ? '만든 모양을 찾지 못했어요.'
+      : '견적을 찾지 못했어요. 새로고침해주세요.';
+  }
+  if (isApiError(error, 'QUOTE_NOT_EDITABLE')) {
+    return '이미 견적을 받은 요청이에요.';
+  }
+  // 품목 번호 99 초과 (docs/api.md POST /quotes/{quoteNo}/items)
+  if (step === 'add' && isApiError(error, 'VALIDATION_FAILED')) {
+    return '모델은 99개까지 넣을 수 있어요.';
+  }
+  if (isApiError(error, 'FILE_NOT_READY')) {
+    return '파일을 준비하고 있어요. 잠시 후 다시 눌러주세요.';
+  }
+  if (isApiError(error, 'RATE_LIMITED')) return RATE_LIMITED_MESSAGE;
+  if (isApiError(error) && (error.status === 401 || error.status === 403)) {
+    return '다시 로그인해주세요.';
+  }
+  if (isApiError(error, NETWORK_ERROR)) return NETWORK_MESSAGE;
+  return '견적에 넣지 못했어요. 다시 시도해주세요.';
+}
+
+/** 미리보기 주소를 받지 못함 (계약 8장 제안 preview-url) */
+export function previewErrorMessage(error: unknown): string {
+  if (isApiError(error, NETWORK_ERROR)) return NETWORK_MESSAGE;
+  return '미리보기를 불러오지 못했어요. 다시 시도해주세요.';
 }
 
 /** 작업을 불러오지 못함 (조회 · 변경 신호 연결) */
