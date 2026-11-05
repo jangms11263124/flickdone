@@ -200,6 +200,100 @@ class PinSplitTests(unittest.TestCase):
             result["wallThicknessMeasurement"]["pinSplit"]["state"], "NOT_APPLIED"
         )
 
+    def test_lone_short_pin_has_no_wall_left_and_keeps_its_value(self):
+        # The whole part is one 0.2 x 0.25 pin: every probe is a pin, so the
+        # split is abandoned and the wall value stays (operator review as before).
+        mesh = trimesh.creation.cylinder(radius=0.1, height=0.25, sections=24)
+        record = local(mesh)
+        self.assertEqual(record["pinSplit"]["state"], "ABANDONED")
+        self.assertEqual(record["pinSplit"]["reasonCode"], "NO_WALL_LEFT")
+        self.assertLess(record["minimumObservedMm"], 0.21)
+
+    def test_excluded_observation_on_a_pin_follows_the_split(self):
+        # A pentagon has no parallel opposite sides; with a strict normal cutoff
+        # its probes become excluded (non-opposing) observations on the pin.
+        settings = replace(WallSettings(), local_normal_dot_max=-0.9)
+        record = local(stepped(polygon(0.2, 5)), settings)
+        split = record["pinSplit"]
+        self.assertEqual(split["state"], "APPLIED")
+        self.assertLess(split["unsplitExcludedMinimumMm"], 0.3)
+        excluded = record["excludedObservation"]
+        self.assertTrue(excluded is None or excluded["minimumMm"] >= 0.6)
+        self.assertGreaterEqual(record["minimumObservedMm"], 0.99)
+
+    def test_excluded_observation_off_a_pin_is_kept(self):
+        settings = replace(WallSettings(), local_normal_dot_max=-0.9)
+        record = local(stepped(rectangle(0.25, 4.0)), settings)
+        self.assertNotEqual(record["pinSplit"]["state"], "APPLIED")
+        self.assertAlmostEqual(record["minimumObservedMm"], 0.25, places=4)
+
+    def test_p01_classifies_low_samples_on_faces_the_local_split_skipped(self):
+        class Splitter:
+            def __init__(self):
+                self.decided = {1: True}
+                self.asked = []
+
+            def is_pin_face(self, face):
+                face = int(face)
+                self.asked.append(face)
+                self.decided.setdefault(face, face == 2)
+                return self.decided[face]
+
+            def pin_faces(self):
+                return {f for f, pin in self.decided.items() if pin}
+
+        splitter = Splitter()
+        values = np.array([0.2, 0.25, 0.3, 1.0, 1.0, 1.0] * 50)
+        faces = np.array([1, 2, 3, 4, 4, 4] * 50)
+        record = {"evidence": {"sampleP01Mm": 0.2, "sampleMinMm": 0.2}}
+        p01, record = wall_pins.split_p01(
+            0.2,
+            record,
+            {"faceIds": faces, "values": values},
+            splitter,
+            WallSettings(),
+        )
+        self.assertEqual(sorted(set(splitter.asked)), [1, 2, 3])
+        self.assertEqual(record["pinSplit"]["state"], "APPLIED")
+        self.assertEqual(record["pinSplit"]["excludedSampleCount"], 100)
+        self.assertEqual(record["pinSplit"]["unsplitP01Mm"], 0.2)
+        self.assertAlmostEqual(p01, 0.3)  # face 3 (not a pin) stays a wall
+
+    def test_p01_split_abandoned_keeps_the_value(self):
+        class Late:
+            def is_pin_face(self, face):
+                raise wall_pins.PinSplitAbandoned("PIN_TIME_LIMIT")
+
+        record = {"evidence": {}}
+        p01, record = wall_pins.split_p01(
+            0.2,
+            record,
+            {"faceIds": np.array([1]), "values": np.array([0.2])},
+            Late(),
+            WallSettings(),
+        )
+        self.assertEqual(p01, 0.2)
+        self.assertEqual(record["pinSplit"]["state"], "ABANDONED")
+
+    def test_inch_input_is_split_in_millimetres(self):
+        mesh = stepped(polygon(0.2))
+        mesh.apply_scale(1 / 25.4)
+        result = inspect_wall_geometry(mesh, "INCH")
+        split = result["localWallInspection"]["pinSplit"]
+        self.assertEqual(split["state"], "APPLIED")
+        self.assertAlmostEqual(split["minimumPinWidthMm"], 0.2, delta=0.01)
+        self.assertGreaterEqual(result["wallThicknessP01Mm"], 0.99)
+
+    def test_repaired_target_is_split(self):
+        mesh = stepped(polygon(0.2))
+        mesh.faces[0] = mesh.faces[0][::-1]  # one reversed face: repair needed
+        result = inspect_wall_geometry(mesh, "MM")
+        self.assertEqual(result["measuredTarget"], "REPAIRED")
+        self.assertEqual(result["localWallInspection"]["pinSplit"]["state"], "APPLIED")
+        self.assertGreaterEqual(
+            result["localWallInspection"]["minimumObservedMm"], 0.99
+        )
+
     def test_settings_validation(self):
         for field, value in (
             ("pin_split", 1),
