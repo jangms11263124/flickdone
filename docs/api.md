@@ -1734,7 +1734,7 @@ evaluateReviewRules(policy, quote, context): ReviewReason[]
 
 추가 필드는 400이다. 요청에 고객이 단위·bbox·파일 소유자를 직접 넣지 않는다. 서버가 파일 소유·상태를 확인하고 성공한 분석 결과의 mm 크기를 읽는다. 재분석 실패 시 이전 성공 결과의 크기를 사용할 수 있으나 유효한 양수·유한 bbox가 없으면 409다. inch 원본도 bbox는 이미 mm이므로 다시 변환하지 않는다.
 
-**응답 200**: `{ interpretationId, kind, subjectKo?, summaryKo, plan, questionsKo, warnings }`. `interpretationId`는 서버가 만든 64자 이하 추적 ID다. 내부 안전 분류·주소·AI 원문은 반환하지 않는다.
+**응답 200**: `{ interpretationId, kind, subjectKo?, summaryKo, plan, questionsKo, warnings }`. `interpretationId`는 서버가 만든 64자 이하 ID(`int_번호.서명`)로, 기록 추적과 작업 접수 때 계획 대조에 쓴다. 내부 안전 분류·주소·AI 원문은 반환하지 않는다.
 
 | kind | plan·후속 행동 |
 |---|---|
@@ -1750,7 +1750,7 @@ evaluateReviewRules(policy, quote, context): ReviewReason[]
 - 처리 순서: 20초 전체 기한 시작 → 인증·고객 확인 → 본문 검증 → 파일 소유·삭제·업로드 상태·분석 크기 → 해석 한도 → 안전 선검사 → 공용 대기열의 Qwen 호출·문맥 안전 검사 → `planSchema`·종류 관계 검증 → 필요 시 형식 오류 재질문 1회 → 마스킹된 호출 기록 → 응답.
 - Qwen 미설정이어도 앱은 뜬다. 실제 호출에는 기존 AI 활성화 설정이 필요하다. 호출 기록은 `NL3D_INTERPRET`, 안전 선검사는 attemptNo=0, 모델 호출은 1·2다. 원본 모델 출력은 저장하지 않는다.
 - 에러: 400 VALIDATION_FAILED · 401 LOGIN_REQUIRED/UNAUTHORIZED · 403 FORBIDDEN · 404 NOT_FOUND(없음·남의 파일·MODEL 아님) · 409 FILE_NOT_READY · 410 FILE_DELETED · 422 FILE_INVALID · 429 RATE_LIMITED(details.reason=RATE_LIMIT) · 503 AI_UNAVAILABLE(Retry-After: 5). 연결 실패·429/5xx·시간 초과는 재시도하지 않고, 출력 형식·검증 오류만 20초 안에서 한 번 다시 묻는다.
-- 이번 변경은 기존 작업 접수 API에 해석 결과 강제·고객 수정 계획 재안전검사 장치를 추가하지 않는다. 임의 계획의 직접 접수 차단은 [227 후속](ai/227-nl3d-safety.md)을 참고한다.
+- 작업 접수는 생성형 단계가 이 해석이 낸 것과 같을 때만 받는다(아래 `POST /model-jobs`의 `interpretationId`). 문장을 바꾸려면 다시 해석한다.
 
 ### `POST /model-jobs` — 작업 접수
 
@@ -1760,14 +1760,14 @@ evaluateReviewRules(policy, quote, context): ReviewReason[]
 | `sourceFileId` | string | 편집이면 O | 본인 `MODEL` 파일(업로드 완료). 생성(`GENERATE`)이면 보내지 않는다 |
 | `output.maxDimensionMm` | number | 생성이면 O | 결과 본체의 가장 긴 변 5~200mm (키링 고리는 그 밖에 붙는다) |
 | `output.minWallMm` | number |  | 자동 보강 목표 0.4~2.0, 기본 0.6(표준 레진). 재질을 골랐으면 그 재질의 최소 두께 |
-| `interpretationId` | string |  | 해석 응답의 추적 ID |
+| `interpretationId` | string | 생성형 단계가 있으면 O | 해석 응답의 ID. 서버가 그 고객이 받은 해석의 생성형 단계(`mode`·`promptEn`·`subject`)와 같은지 확인한다. 연산·크기는 고쳐도 된다. 없으면 같은 생성형 단계로 접수했던 내 작업의 해석 ID를 쓴다(다시 만들기). 정밀 편집은 추적용 |
 
 - 작업 종류는 계획으로 정한다: `generative.mode`가 `GENERATE`·`SHAPE_EDIT`, 없으면 `PRECISE_EDIT`.
 - 상태는 생성형 단계가 있으면 `WAITING_GPU`, 정밀 편집만이면 `WAITING_CPU`로 시작한다. `WAITING_CPU`는 같은 트랜잭션에 outbox `MODEL_JOB_CPU_REQUESTED`를 남긴다(형상 분석 발행기는 `ANALYSIS_REQUESTED`만 보낸다).
 - CPU 발행기는 `PUBSUB_MODEL_JOB_TOPIC_ID`로 위 이벤트를 발행한다. Python `nl3d_worker`는 별도 `PUBSUB_MODEL_JOB_SUBSCRIPTION_ID`를 Pull하고 DB에서 `WAITING_CPU`를 원자 점유한다. 형상 분석의 토픽·구독과 분리하며 새 HTTP API는 추가하지 않는다.
 - CPU는 점유 90초/별도 하트비트 20초/총 3회/시도 최대 600초(작업 마감 우선)/잠정 RSS 5GiB다. 결과·계약 실패·일시 오류 재예약을 DB에 확정한 **뒤** ACK한다. 형상 분석(12.1)의 점유 후 ACK와 다르다. 일시 오류의 작업 재대기와 outbox 1분 뒤 발행은 같은 SQL 문장에서 저장한다. 결과·단계 변경은 `model_job_events`로 알린다. [상세 계약 6.2·6.3](./ai/213-nl3d-contract.md#62-cpu-단계-python-워커pubsub-pull-분석-워커-vm)
 - `Idempotency-Key` 권장. 같은 키 재요청은 처음 응답(`Idempotent-Replayed: true`).
-- 처리 순서: 인증·고객 확인 → (멱등 트랜잭션) 본문 검증 → 계정 행 잠금 → 진행 중 작업 확인 → GPU 대기열 상한(생성·형태 편집) → 원본 파일 공유 잠금·소유·상태 확인 → 시간당 접수 한도(같은 트랜잭션에서 세므로 앞에서 거절되거나 롤백되면 세지 않음) → 작업(+ outbox) 생성. 같은 키 재요청은 처음 응답을 돌려주고 한도를 쓰지 않는다. 동시 접수의 마지막 방어는 부분 unique `model_jobs_active_customer_uq`.
+- 처리 순서: 인증·고객 확인 → (멱등 트랜잭션) 본문 검증 → 해석 대조(생성형 단계) → 계정 행 잠금 → 진행 중 작업 확인 → GPU 대기열 상한(생성·형태 편집) → 원본 파일 공유 잠금·소유·상태 확인 → 시간당 접수 한도(같은 트랜잭션에서 세므로 앞에서 거절되거나 롤백되면 세지 않음) → 작업(+ outbox) 생성. 같은 키 재요청은 처음 응답을 돌려주고 한도를 쓰지 않는다. 동시 접수의 마지막 방어는 부분 unique `model_jobs_active_customer_uq`.
 
 **응답 `202`** (조회·취소와 같은 형식)
 
@@ -1791,7 +1791,7 @@ evaluateReviewRules(policy, quote, context): ReviewReason[]
 }
 ```
 
-**에러**: `400 VALIDATION_FAILED`(계획 범위, 생성인데 크기 없음·원본 있음, 편집인데 원본 없음) · `404 NOT_FOUND`(없거나 남의 파일) · `409 MODEL_JOB_IN_PROGRESS` · `409 IDEMPOTENCY_KEY_REUSED` · `409 IDEMPOTENCY_KEY_IN_PROGRESS` · `410 FILE_DELETED` · `422 FILE_INVALID`(업로드가 끝나지 않은 파일) · `429 RATE_LIMITED`(`RATE_LIMIT`·`QUEUE_FULL`)
+**에러**: `400 VALIDATION_FAILED`(계획 범위, 생성인데 크기 없음·원본 있음, 편집인데 원본 없음, 생성형 단계가 해석과 다르거나 해석 ID 없음 → `fields[].path`=`interpretationId`) · `404 NOT_FOUND`(없거나 남의 파일) · `409 MODEL_JOB_IN_PROGRESS` · `409 IDEMPOTENCY_KEY_REUSED` · `409 IDEMPOTENCY_KEY_IN_PROGRESS` · `410 FILE_DELETED` · `422 FILE_INVALID`(업로드가 끝나지 않은 파일) · `429 RATE_LIMITED`(`RATE_LIMIT`·`QUEUE_FULL`)
 
 ### `GET /model-jobs/{jobId}` — 상태·결과 조회
 
