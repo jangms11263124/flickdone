@@ -33,7 +33,8 @@ class WallSettings:
     max_numeric_error_mm: float = 0.001
     # Same as the common parser limit (100 MiB binary STL, 2,097,150 faces) like the
     # cavity and feature checks (S15P31D110-261). The 120-second cooperative deadline
-    # and the worker memory cap protect large files; a timeout stays NOT_RUN.
+    # and the worker memory cap protect large files; a timeout returns
+    # FAILED (LOCAL_WALL_TIME_LIMIT) with no measured value and goes to operator review.
     local_max_faces: int = MAX_BINARY_TRIANGLES
     # Provisional resource protection, independent of the upload-to-quote target.
     # Keep the existing allowed maximum; worker remaining time still takes priority.
