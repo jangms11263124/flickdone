@@ -13,6 +13,7 @@ import { modelJobResponseSchema } from '../src/model-jobs/model-jobs.schema';
 import { ObjectStorage } from '../src/storage/object-storage';
 import { FakeObjectStorage } from './support/fake-object-storage';
 import { fakeWorkerS3 } from './support/fake-worker-s3';
+import { interpreted } from './support/nl3d.fixture';
 import {
   createOrderAuthHarness,
   registerAndLogin,
@@ -157,15 +158,17 @@ describeWorker('173 GPU Pull → 212 CPU → 고객 결과 (모델만 대역)', 
       const response = await request(context.app.getHttpServer())
         .post('/api/v1/model-jobs')
         .set('Authorization', owner.authorization)
-        .send({
-          plan: {
-            generative: { mode: kind, promptEn: 'A small simple toy box.' },
-            operations: kind === 'GENERATE' ? [{ op: 'KEYRING_LOOP' }] : [],
-          },
-          ...(fileId
-            ? { sourceFileId: fileId }
-            : { output: { maxDimensionMm: 40 } }),
-        })
+        .send(
+          interpreted(context.app, owner.user.id, {
+            plan: {
+              generative: { mode: kind, promptEn: 'A small simple toy box.' },
+              operations: kind === 'GENERATE' ? [{ op: 'KEYRING_LOOP' }] : [],
+            },
+            ...(fileId
+              ? { sourceFileId: fileId }
+              : { output: { maxDimensionMm: 40 } }),
+          }),
+        )
         .expect(202);
       const jobId = modelJobResponseSchema.parse(response.body).jobId;
       await run([resolve(__dirname, 'support/gpu-worker-entry.py')]);
@@ -178,10 +181,9 @@ describeWorker('173 GPU Pull → 212 CPU → 고객 결과 (모델만 대역)', 
         files: Record<string, { key: string; sizeBytes: number }>;
         mmPerUnit?: number;
       };
-      expect(Object.keys(output.files).sort()).toEqual([
-        'baked.glb',
-        'concept.png',
-      ]);
+      expect(
+        Object.keys(output.files).sort((a, b) => a.localeCompare(b)),
+      ).toEqual(['baked.glb', 'concept.png']);
       for (const entry of Object.values(output.files))
         expect(
           storage.objects.get(entry.key)?.bytes?.length === entry.sizeBytes,
