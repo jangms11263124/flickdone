@@ -31,9 +31,15 @@ function labelOf<K extends string>(map: Record<K, string>, key: string) {
   return Object.hasOwn(map, key) ? map[key as K] : key;
 }
 
-/** 처리 주체. 운영자 화면은 요청 경로(WEB·MES)를 함께 보인다. 작업자 개인은 응답에 없다. */
+/**
+ * 처리 주체. 운영자 화면은 요청 경로(WEB·MES)를 함께 보인다. 작업자 개인은 응답에 없다.
+ * 고객에게 '외부 시스템'은 무엇인지 알 수 없어 제작 현장의 시스템이라는 뜻으로 '제작 시스템'이라 쓴다.
+ */
 export function actorDisplay(event: StatusEvent, audience: StatusAudience) {
   if (event.actorType === null) return '—';
+  if (audience === 'customer' && event.actorType === 'EXTERNAL') {
+    return '제작 시스템';
+  }
   const actor = labelOf(ACTOR_LABEL, event.actorType);
   return audience === 'operator' ? `${actor} · ${event.source}` : actor;
 }

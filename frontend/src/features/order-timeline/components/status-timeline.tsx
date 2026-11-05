@@ -8,14 +8,17 @@ import type { StatusEvent } from '../types';
 import { buildTimeline, type TimelineNode } from '../utils/order-timeline';
 import { eventNotes } from '../utils/status-event-display';
 
-function dotClass(node: TimelineNode) {
+function dotClass(node: TimelineNode, audience: StatusAudience) {
   if (node.kind === 'upcoming') return 'border-2 border-input bg-card';
   if (node.current) {
     return node.event.toStatus === 'REJECTED'
       ? 'bg-danger ring-4 ring-danger/30'
       : 'bg-primary ring-4 ring-primary/30';
   }
-  return node.event.isRollback ? 'bg-warning' : 'bg-muted-foreground';
+  // 고객 화면의 노랑은 고객이 할 일 · 곧 끝남에만 쓴다 (docs/ui-rules.md 5.1). 되돌림은 운영자 화면에서만 노랑
+  return node.event.isRollback && audience === 'operator'
+    ? 'bg-warning'
+    : 'bg-muted-foreground';
 }
 
 /**
@@ -51,7 +54,9 @@ export function StatusTimeline({
             )}
           >
             <span aria-hidden="true" className="flex justify-center pt-1.5">
-              <span className={cn('size-3 rounded-full', dotClass(node))} />
+              <span
+                className={cn('size-3 rounded-full', dotClass(node, audience))}
+              />
             </span>
             {next && (
               <span
@@ -81,7 +86,14 @@ export function StatusTimeline({
                   {orderStatusDisplay(status, audience).label}
                 </span>
                 {event?.isRollback && (
-                  <span className="text-caption text-warning">
+                  <span
+                    className={cn(
+                      'text-caption',
+                      audience === 'operator'
+                        ? 'text-warning'
+                        : 'text-muted-foreground',
+                    )}
+                  >
                     재제작으로 되돌림
                   </span>
                 )}
