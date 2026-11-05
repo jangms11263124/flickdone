@@ -48,13 +48,12 @@ SSE가 명세에 없어 58번과 같은 방식입니다: 탭이 다시 보이거
 
 ### 실행 결과
 
-| 검증                                                     | 결과                                                                                                 |
-| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `vitest run` (전체)                                      | 130개 파일 1,365개 테스트 통과, 타입 오류 없음. 3D 뷰어 테스트 2개 파일은 `three` 미설치로 실행 불가 |
-| `tsc --noEmit`                                           | 이번 변경 범위 오류 없음(3D 뷰어의 `three` 모듈 누락 오류만 있음)                                    |
-| `eslint` (`ops-orders`·`orders`·`order-timeline`·페이지) | 통과                                                                                                 |
-
-3D 뷰어 관련 실패는 이 작업 폴더에 `three`·`@react-three/fiber`가 설치되어 있지 않아서이며 이번 변경과 무관합니다. `pnpm install` 뒤 전체 `build`와 함께 다시 확인이 필요합니다.
+| 검증                                       | 결과                                            |
+| ------------------------------------------ | ----------------------------------------------- |
+| `pnpm --filter frontend test`              | 132개 파일, 1,378개 테스트 통과, 타입 오류 없음 |
+| `pnpm --filter frontend exec tsc --noEmit` | 통과                                            |
+| `pnpm --filter frontend lint`              | 통과                                            |
+| `pnpm --filter frontend build`             | 통과: `/ops/orders/[orderNo]` 포함              |
 
 ```powershell
 pnpm --filter frontend exec vitest run src/features/ops-orders src/features/orders src/features/order-timeline
