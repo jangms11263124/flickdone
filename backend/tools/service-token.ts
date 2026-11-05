@@ -19,10 +19,62 @@ type Options = {
   confirmDatabase?: string;
 };
 
+const COMMANDS: readonly string[] = ['issue', 'revoke', 'list'];
+const VALUE_FLAGS: readonly string[] = [
+  '--name',
+  '--scope',
+  '--confirm-database',
+];
+
+function invalidArguments(): never {
+  throw new Error('INVALID_ARGUMENTS');
+}
+
+/** --yes·--allow-remote는 한 번만 받는다. */
+function applySwitch(options: Options, key: '--yes' | '--allow-remote') {
+  const field = key === '--yes' ? 'yes' : 'allowRemote';
+  if (options[field]) invalidArguments();
+  options[field] = true;
+}
+
+/** 값이 있는 옵션. 값이 비었거나 다음 옵션이거나 줄바꿈·NUL이 있으면 거부한다. */
+function applyValue(options: Options, key: string, value: string | undefined) {
+  if (!value || value.startsWith('--') || /[\r\n\0]/.test(value))
+    invalidArguments();
+  if (key === '--scope') {
+    const scope = value as Scope;
+    if (
+      !schema.serviceScope.enumValues.includes(scope) ||
+      options.scopes.includes(scope)
+    )
+      throw new Error('INVALID_SCOPE');
+    options.scopes.push(scope);
+    return;
+  }
+  const field = key === '--name' ? 'name' : 'confirmDatabase';
+  if (options[field]) invalidArguments();
+  options[field] = field === 'name' ? value.trim() : value;
+}
+
+/** 명령별 필수 값과 다른 명령에 붙으면 안 되는 값을 검사한다. */
+function hasValidCommandOptions(options: Options): boolean {
+  if (options.command === 'issue')
+    return (
+      !!options.name &&
+      options.name.length <= 100 &&
+      options.scopes.length > 0 &&
+      !options.publicId
+    );
+  if (options.name || options.scopes.length) return false;
+  return (
+    options.command === 'list' ||
+    /^svc_[A-Za-z0-9_-]{1,20}$/.test(options.publicId ?? '')
+  );
+}
+
 export function parseArguments(args: string[]): Options {
   const [command, ...rest] = args.filter((value) => value !== '--');
-  if (!['issue', 'revoke', 'list'].includes(command ?? ''))
-    throw new Error('INVALID_ARGUMENTS');
+  if (!COMMANDS.includes(command ?? '')) invalidArguments();
   const options: Options = {
     command: command as Options['command'],
     scopes: [],
@@ -30,56 +82,19 @@ export function parseArguments(args: string[]): Options {
     allowRemote: false,
   };
   for (let i = 0; i < rest.length; i++) {
-    const key = rest[i];
-    if (key === '--yes') {
-      if (options.yes) throw new Error('INVALID_ARGUMENTS');
-      options.yes = true;
-    } else if (key === '--allow-remote') {
-      if (options.allowRemote) throw new Error('INVALID_ARGUMENTS');
-      options.allowRemote = true;
-    } else if (
-      key === '--name' ||
-      key === '--scope' ||
-      key === '--confirm-database'
-    ) {
-      const value = rest[++i];
-      if (!value || value.startsWith('--') || /[\r\n\0]/.test(value))
-        throw new Error('INVALID_ARGUMENTS');
-      if (key === '--name') {
-        if (options.name) throw new Error('INVALID_ARGUMENTS');
-        options.name = value.trim();
-      } else if (key === '--confirm-database') {
-        if (options.confirmDatabase) throw new Error('INVALID_ARGUMENTS');
-        options.confirmDatabase = value;
-      } else {
-        if (
-          !schema.serviceScope.enumValues.includes(value as Scope) ||
-          options.scopes.includes(value as Scope)
-        )
-          throw new Error('INVALID_SCOPE');
-        options.scopes.push(value as Scope);
-      }
-    } else if (
-      command === 'revoke' &&
+    const key = rest[i] ?? '';
+    if (key === '--yes' || key === '--allow-remote') applySwitch(options, key);
+    else if (VALUE_FLAGS.includes(key)) applyValue(options, key, rest[++i]);
+    else if (
+      options.command === 'revoke' &&
       !options.publicId &&
       key &&
       !key.startsWith('--')
     )
       options.publicId = key;
-    else throw new Error('INVALID_ARGUMENTS');
+    else invalidArguments();
   }
-  if (
-    (command === 'issue' &&
-      (!options.name ||
-        options.name.length > 100 ||
-        options.scopes.length === 0 ||
-        options.publicId)) ||
-    (command === 'revoke' &&
-      (!options.publicId ||
-        !/^svc_[A-Za-z0-9_-]{1,20}$/.test(options.publicId))) ||
-    (command !== 'issue' && (options.name || options.scopes.length))
-  )
-    throw new Error('INVALID_ARGUMENTS');
+  if (!hasValidCommandOptions(options)) invalidArguments();
   return options;
 }
 

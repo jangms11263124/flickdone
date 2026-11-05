@@ -103,8 +103,9 @@ describeDb('173 서비스 토큰 발급·폐기와 실제 인증', () => {
     expect(
       listed.every(
         (value) =>
-          Object.keys(value).sort().join(',') ===
-          'name,publicId,revoked,scopes',
+          Object.keys(value)
+            .sort((a, b) => a.localeCompare(b))
+            .join(',') === 'name,publicId,revoked,scopes',
       ),
     ).toBe(true);
     expect(await revokeServiceToken(context.db, issued.publicId)).toBe(true);
