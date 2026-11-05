@@ -2,6 +2,20 @@
 
 새 라이브러리를 들일 때 후보·이유·라이선스를 여기에 적는다 (MR 템플릿 체크리스트).
 
+## 3D 미리보기 — Three.js + React Three Fiber 선정 (2026-11-05, FE, S15P31D110-48)
+
+| 후보                         | 장점                                                             | 이번 작업에서의 판단                                                    | 라이선스   |
+| ---------------------------- | ---------------------------------------------------------------- | ----------------------------------------------------------------------- | ---------- |
+| Three.js + React Three Fiber | React에서 scene·material 수명을 관리하고 필요할 때만 렌더링 가능 | 기존 오리누 테스트 페이지와 같은 구성이라 조작·조명·성능 설정을 재사용  | 모두 MIT   |
+| Three.js 직접 사용           | React용 renderer 없이 필요한 코드만 구성                         | Canvas 생성·크기 변경·렌더링·정리를 직접 이어야 해 기존 시제품과 달라짐 | MIT        |
+| Babylon.js                   | 엔진·도구·로더가 함께 있는 기능이 풍부한 구성                    | STL·OBJ 하나를 확인하는 범위에 비해 도입·기존 동작 이식 범위가 큼       | Apache-2.0 |
+
+- 패키지: `three` 0.187.0, `@react-three/fiber` 9.8.2, `@types/three` 0.187.0(개발 의존성, MIT). Fiber 9는 React 19와 짝을 맞춘다.
+- 참조: [오리누 카메라 테스트 페이지](https://orinu-camera-lab-1019.inchihyeong.chatgpt.site/quote/). 공개 배포 번들에서 Fiber `Canvas`, `OrbitControls`, `frameloop="demand"`, DPR 1~1.5, STL·OBJ 파싱 및 최대 길이 3 정규화를 확인했다. 기존과 같은 조명·회색 레진 재질·카메라 방향을 적용하며, 초기 거리는 화면 비율과 모델 반경으로 계산한다.
+- [공식 설치 문서](https://r3f.docs.pmnd.rs/getting-started/installation), [필요할 때만 렌더링](https://r3f.docs.pmnd.rs/advanced/scaling-performance). `OrbitControls`는 Three.js addon을 직접 써 추가 controls 패키지는 들이지 않는다. 실제 형식의 로더와 Canvas는 동적으로 불러온다.
+- 형상은 표시용으로만 중심 이동·크기 정규화한다. 화면 치수는 전달받은 `bboxMm`를 그대로 표시한다. MTL·텍스처·OBJ에 적힌 외부 경로는 요청하지 않는다.
+- 구현·사용 예시·검증 범위는 [48번 인계 문서](./48-model-viewer.md). API·인증 연결은 -56, 대용량 미리보기 및 첫 표시 3초 검증은 -57 범위다.
+
 ## DB 접근 (ORM) — Drizzle 선정 (2026-10-19, BE)
 
 | 기준                                                                                                                                     | Drizzle ORM                                                       | Prisma                                                                  |
