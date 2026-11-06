@@ -195,13 +195,34 @@ describe('07 고객 주문 취소', () => {
     },
   );
 
-  it.each(['QUEUED', 'PRINTING', 'SHIPPED', 'CANCELLED'] as const)(
-    '%s 주문에는 취소 버튼을 표시하지 않는다',
-    async (status) => {
-      backend({}, orderDetail({ status, printingStartedAt: null }));
+  it.each([
+    ['QUEUED', null],
+    ['PRINTING', null],
+    ['COMPLETED', null],
+    ['REVIEWING', '2026-10-21T01:00:00Z'],
+  ] as const)(
+    '%s 상태이거나 출력 이력이 있는 주문에는 취소 불가 안내를 표시한다',
+    async (status, printingStartedAt) => {
+      backend({}, orderDetail({ status, printingStartedAt }));
       render(<OrderDetail />);
       await loaded();
       expect(screen.queryByRole('button', { name: '주문 취소' })).toBeNull();
+      expect(
+        screen.getByText(
+          '제작이 시작되어 취소할 수 없어요. 접수 · 결제 · 파일 확인 단계에서만 취소할 수 있어요.',
+        ),
+      ).toBeTruthy();
+    },
+  );
+
+  it.each(['SHIPPED', 'CANCELLED', 'REJECTED'] as const)(
+    '%s로 끝난 주문에는 출력 이력이 있어도 취소 안내를 표시하지 않는다',
+    async (status) => {
+      backend({}, orderDetail({ status }));
+      render(<OrderDetail />);
+      await loaded();
+      expect(screen.queryByRole('button', { name: '주문 취소' })).toBeNull();
+      expect(screen.queryByText(/제작이 시작되어 취소할 수 없어요/)).toBeNull();
     },
   );
 

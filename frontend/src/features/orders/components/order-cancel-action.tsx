@@ -13,6 +13,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
+import { Sentences } from '@/components/ui/sentences';
 import { createIdempotencyKey, isApiError } from '@/lib/api';
 import { cancelOrder, type OrderDetail } from '../api/order-detail-api';
 
@@ -23,6 +24,8 @@ type CancelFailure = {
 };
 
 const STATUS_CHANGED = '주문 상태가 바뀌어 취소할 수 없어요.';
+const PRODUCTION_STARTED =
+  '제작이 시작되어 취소할 수 없어요. 접수 · 결제 · 파일 확인 단계에서만 취소할 수 있어요.';
 const UNCONFIRMED: CancelFailure = {
   message: '취소 여부를 확인하지 못했어요. 잠시 후 다시 시도해주세요.',
   blocked: false,
@@ -85,9 +88,18 @@ export function OrderCancelAction({
   const sending = useRef(false);
   const attemptKey = useRef<string | null>(null);
   const resultRef = useRef<HTMLParagraphElement>(null);
+  const productionStarted =
+    order.printingStartedAt !== null ||
+    order.status === 'QUEUED' ||
+    order.status === 'PRINTING' ||
+    order.status === 'COMPLETED';
+  const ended =
+    order.status === 'SHIPPED' ||
+    order.status === 'CANCELLED' ||
+    order.status === 'REJECTED';
   const cancellable =
     (order.status === 'RECEIVED' || order.status === 'REVIEWING') &&
-    order.printingStartedAt === null;
+    !productionStarted;
   const canSubmit = cancellable && !stale && !failure?.blocked;
   const message =
     failure?.blocked || cancellable
@@ -141,6 +153,11 @@ export function OrderCancelAction({
       {result && (
         <p ref={resultRef} tabIndex={-1} role="status" className="text-label">
           {result}
+        </p>
+      )}
+      {productionStarted && !ended && !result && (
+        <p className="justify-self-end text-label text-muted-foreground">
+          <Sentences text={PRODUCTION_STARTED} />
         </p>
       )}
       <Dialog
