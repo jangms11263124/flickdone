@@ -107,3 +107,28 @@ export function resetPasswordFailure(
   }
   return { message: NETWORK_MESSAGE };
 }
+
+/** 초대 수락도 IP당 1시간 10회라(docs/api.md 2장) 막히면 최대 1시간이 걸린다 */
+export const ACCEPT_RATE_LIMITED_MESSAGE = RESET_RATE_LIMITED_MESSAGE;
+/** 초대 링크가 무효 · 만료 · 사용됨 · 계정이 초대 대기가 아님. 화면은 폼 대신 안내한다 */
+export const INVITE_LINK_INVALID = 'invite-link-invalid';
+
+/**
+ * 초대 수락 실패를 고객 문구로 바꾼다 (docs/api.md 2장 POST /auth/accept-invite 에러).
+ * 링크를 쓸 수 없으면(400 TOKEN_INVALID, 주소를 잘라 붙여 token 형식이 틀린 400 VALIDATION_FAILED) INVITE_LINK_INVALID
+ */
+export function acceptInviteFailure(
+  error: unknown,
+): AuthFailure<'password'> | typeof INVITE_LINK_INVALID {
+  const fields = invalidFields(error);
+  if (isApiError(error, 'TOKEN_INVALID') || fields.includes('token')) {
+    return INVITE_LINK_INVALID;
+  }
+  if (isApiError(error, 'RATE_LIMITED')) {
+    return { message: ACCEPT_RATE_LIMITED_MESSAGE };
+  }
+  if (fields.includes('password')) {
+    return { message: PASSWORD_LENGTH_MESSAGE, field: 'password' };
+  }
+  return { message: NETWORK_MESSAGE };
+}

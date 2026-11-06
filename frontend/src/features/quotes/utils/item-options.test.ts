@@ -37,6 +37,7 @@ const quote: DraftQuote = {
       layerHeightMm: 0.05,
     },
   })),
+  specFile: null,
   interpretation: null,
 };
 

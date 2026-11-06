@@ -79,7 +79,8 @@ export function ItemConditions({
     recommended.has(field) && <RecommendedBadge />;
 
   return (
-    <div className="grid gap-6">
+    // 열 최소 폭을 0으로 둔다(grid-cols-1 = minmax(0, 1fr)). 열을 정하지 않으면 줄이기 전 긴 파일 이름 폭만큼 열이 늘어 탭 칸이 옆으로 넘친다
+    <div className="grid grid-cols-1 gap-6">
       {onApplyToAll && (
         // 파일이 여럿이면 어느 파일의 조건인지 이름을 두고, 그 조건을 옮기는 버튼을 같은 줄 오른쪽에 둔다
         <div className="flex items-center gap-3">

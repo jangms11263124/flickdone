@@ -66,11 +66,18 @@ export function validateLogin({
   const errors: FieldErrors<LoginField> = {};
   const emailProblem = emailError(email);
   if (emailProblem) errors.email = emailProblem;
-  if (!password) errors.password = '비밀번호를 입력해주세요.';
-  else if (password.length > PASSWORD_MAX) {
-    errors.password = PASSWORD_TOO_LONG_MESSAGE;
-  }
+  const passwordProblem = currentPasswordError(password);
+  if (passwordProblem) errors.password = passwordProblem;
   return errors;
+}
+
+/**
+ * 지금 비밀번호 칸 검증(로그인 · 탈퇴 재확인). 길이 규칙(8자 이상)은 가입에서만 안내하고 비었는지와 서버 한도만 본다
+ */
+export function currentPasswordError(password: string): string | undefined {
+  if (!password) return '비밀번호를 입력해주세요.';
+  if (password.length > PASSWORD_MAX) return PASSWORD_TOO_LONG_MESSAGE;
+  return undefined;
 }
 
 /** 가입 입력 검증: 이메일 형식, 비밀번호 8 ~ 128자, 비밀번호 확인 일치, 필수 약관 동의 */

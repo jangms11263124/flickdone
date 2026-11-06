@@ -6,6 +6,8 @@ export const SIGNUP_PATH = '/signup';
 export const PASSWORD_RESET_PATH = '/password-reset';
 /** 비밀번호를 바꾼 뒤 로그인 화면으로 보낼 때의 reason. 로그인 화면이 바꿨다는 안내를 보인다 (login-notice) */
 export const PASSWORD_CHANGED_REASON = 'password-changed';
+/** 초대를 수락한 뒤 로그인 화면으로 보낼 때의 reason. 로그인 화면이 활성화했다는 안내를 보인다 (login-notice) */
+export const INVITE_ACCEPTED_REASON = 'invite-accepted';
 
 /** 로그인 후 기본으로 갈 화면. 고객은 견적 시작, 운영자·관리자는 견적 검토 큐 */
 export function homePathFor(role: UserRole): string {
@@ -105,4 +107,9 @@ export function safeNextPath(
   // 이동할 때 이 경로가 다시 해석되므로 그때도 같은 출처여야 한다
   if (new URL(path, base).origin !== base.origin) return fallback;
   return path;
+}
+
+/** 초대를 수락한 뒤 갈 로그인 주소. 링크로 온 화면이라 돌아갈 주소(next)는 없다 */
+export function loginAfterInviteAcceptHref(): string {
+  return `${LOGIN_PATH}?reason=${INVITE_ACCEPTED_REASON}`;
 }

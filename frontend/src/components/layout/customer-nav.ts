@@ -12,6 +12,9 @@ export const CUSTOMER_NAV = [
 
 export type CustomerNavItem = (typeof CUSTOMER_NAV)[number];
 
+/** 내 정보 · 탈퇴 (docs/screens.md 3장). 헤더의 계정(이메일)을 눌러 간다. 주 메뉴에는 두지 않는다 */
+export const MY_ACCOUNT_PATH = '/me';
+
 /**
  * 지금 주소가 속한 메뉴. 02 · 05 · 05-3 · 06(견적 만들기)은 견적 받기, 07 · 08(주문 · 견적 이력)은 내 주문 · 견적.
  * `/quotes`는 08 견적 탭이고 `/quotes/[quoteNo]`부터는 견적 화면이다.

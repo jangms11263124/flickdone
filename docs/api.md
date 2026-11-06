@@ -531,7 +531,9 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
   - 올린 지 24시간이 지나도록 견적에 붙지 않은 사양서는 정리 작업이 삭제한다 → 그 뒤 붙이면 `410 FILE_DELETED`. 사양서는 견적을 만들기 직전에 올린다
 - 상한: 진행 중 `DRAFT` 회원 50, 비회원 20. 하루 생성 한도([호출 제한](#호출-제한))
 
-**응답 `201`**: 접수용 형식 — `quoteNo`·`status`·`requestText`·`customerNote`·`requestedDueDate`·`needsReview`·`baseVersion`·`items[{ itemNo, file: { fileId, name }, options: { materialCode, quantity, finishCodes, layerHeightMm }, draftOptions }]`·`interpretation`(마지막 AI 해석 회차 상태, [`interpret`](#post-quotesquotenointerpret--사양서답변-ai-해석) 참고. 해석 전이면 `null`). `GET /quotes/{quoteNo}`의 확정 전 형식, `PATCH /quotes/{quoteNo}`·품목 옵션 수정 응답과 같다. `baseVersion`은 견적 수정 시각 + 품목 목록의 sha256 해시로, AI 해석이 어느 판을 기준으로 했는지 비교하는 데 쓴다(`interpret`의 `stale`). `draftOptions`는 [다시 견적](#post-ordersordernoreorder--다시-견적-p1)으로 만든 품목의 원래 주문 옵션(같은 모양, 참고용)이고 그 밖에는 `null`이다. `baseVersion`에는 넣지 않는다.
+**응답 `201`**: 접수용 형식 — `quoteNo`·`status`·`requestText`·`customerNote`·`requestedDueDate`·`needsReview`·`baseVersion`·`items[{ itemNo, file: { fileId, name }, options: { materialCode, quantity, finishCodes, layerHeightMm }, draftOptions }]`·`specFile`·`interpretation`(마지막 AI 해석 회차 상태, [`interpret`](#post-quotesquotenointerpret--사양서답변-ai-해석) 참고. 해석 전이면 `null`). `GET /quotes/{quoteNo}`의 확정 전 형식, `PATCH /quotes/{quoteNo}`·품목 옵션 수정 응답과 같다. `baseVersion`은 견적 수정 시각 + 품목 목록의 sha256 해시로, AI 해석이 어느 판을 기준으로 했는지 비교하는 데 쓴다(`interpret`의 `stale`). `draftOptions`는 [다시 견적](#post-ordersordernoreorder--다시-견적-p1)으로 만든 품목의 원래 주문 옵션(같은 모양, 참고용)이고 그 밖에는 `null`이다. `baseVersion`에는 넣지 않는다.
+
+`specFile` (S15P31D110-276): 붙은 사양서 `{ fileId, name, interpreted }`. 붙은 사양서가 없거나 삭제됐으면 `null`, 이름이 없으면 공개 id. `interpreted`는 **지금 붙은 사양서로 성공한 해석**(그 사양서를 넘긴 `interpret` 회차의 결과가 형식에 맞음)이 있는지다. 견적 받기의 판정(사양서가 붙었는데 성공한 해석이 없으면 키워드 검토)과 같은 함수로 판정하므로, `false`인 채로 견적을 받으면 운영자 검토로 간다. 사양서를 바꾸면 새 사양서 기준으로 다시 `false`가 된다. 사양서를 읽지 못해(`specUnreviewed`) 글만 해석한 회차와, 해석하는 사이 조건이 바뀌어 결과를 버린 회차(`stale`)는 사양서 해석으로 치지 않는다 (S15P31D110-281).
 
 **에러**: `400 VALIDATION_FAILED` (품목 파일이 사양서, `specFileId`가 조건에 맞지 않음. 품목이면 `details.itemIndex`) · `409 FILE_NOT_READY`·`422 FILE_INVALID`·`410 FILE_DELETED` (`details.itemIndex`) · `429 RATE_LIMITED` (`details.reason: DRAFT_LIMIT`·`GUEST_DRAFT_LIMIT`·`DAILY_QUOTE_LIMIT`)
 
@@ -564,7 +566,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 상태, 품목별 파일·분석 상태·옵션·현재 리비전의 가격·DFM, 합계(공급가 / 부가세 / 합계, `minimumOrderMet`·`shortfallKrw`), 검토 중이면 검토 대상 품목 `reviewItemNos`.
 
 **확정 전과 후의 형식이 다르다**
-- 확정 전(`DRAFT`, 현재 리비전 없음): 접수용 형식만 반환한다 — `quoteNo`·`status`·`requestText`·`customerNote`·`requestedDueDate`·`needsReview`·`baseVersion`·`items[{ itemNo, file, options, draftOptions }]`·`interpretation` (`POST /quotes` 응답과 같음). 품목 분석 상태·가격·DFM·`summary`·`review`는 없다. 운영자·관리자가 조회해도 같다
+- 확정 전(`DRAFT`, 현재 리비전 없음): 접수용 형식만 반환한다 — `quoteNo`·`status`·`requestText`·`customerNote`·`requestedDueDate`·`needsReview`·`baseVersion`·`items[{ itemNo, file, options, draftOptions }]`·`specFile`·`interpretation` (`POST /quotes` 응답과 같음). 품목 분석 상태·가격·DFM·`summary`·`review`는 없다. 운영자·관리자가 조회해도 같다
 - 확정 후(현재 리비전 있음): 아래 형식. `currency`·`expiresAt`·`revisionNo`와 품목별 `analysis`·`calcStatus`·`pricingSource`·`price`·`leadTimeBusinessDays`·`dfm`, `summary`·`review`는 이 형식에만 있다
 
 **응답 `200`** (고객 응답, 확정된 견적서, 품목 3개 — [계산 공식](./pricing-formula.md) 샘플 Q02)
@@ -1085,7 +1087,9 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 **MES가 지킬 것**
 - 앞 이벤트가 성공 응답을 받은 뒤 다음을 보낸다
 - `PRINTING`이 `201` 또는 `200 DUPLICATE`일 때만 실제 출력을 시작한다. `LATE`면 출력하지 않는다 (`applied`·`notAppliedReason`으로 판단)
-- 시계를 서버와 맞춘다(NTP). `occurredAt`이 주문의 마지막 적용 시각보다 이르면 `LATE`라서, MES 시계가 늦으면 운영자가 방금 바꾼 상태 바로 뒤의 보고(예: `QUEUED` 직후 `PRINTING`)도 `LATE`가 되어 출력하지 못한다
+- 시계를 서버와 맞춘다(NTP). 늦어도 앞서도 안 된다. 서버 시각 + 5분까지 받는 것은 `400` 기준일 뿐, 그 안의 오차에서 `LATE` 판정이 맞는다는 뜻이 아니다
+  - 늦으면: `occurredAt`이 주문의 마지막 적용 시각보다 이르면 `LATE`라서, 운영자가 방금 바꾼 상태 바로 뒤의 보고(예: `QUEUED` 직후 `PRINTING`)도 `LATE`가 되어 출력하지 못한다
+  - 앞서면: 운영자 전이·되돌림은 마지막 적용 시각을 서버 시각으로 다시 정한다. 앞선 시각으로 보고한 뒤 운영자가 되돌리면 마지막 적용 시각이 그 보고들보다 이르게 되어, 1차 출력의 늦은 `PRINTING`이 `LATE`가 아니라 `201`로 적용되고 늦은 `COMPLETED`는 `409`를 받는다
 - 재전송 응답(`Idempotent-Replayed: true`)이면 출력 전에 `GET /orders/{orderNo}`로 상태·`remakeCount`를 다시 본다
 - 재제작은 주문이 `GET /orders?status=QUEUED`에 다시 나타나는 것으로 알고, 품목별 `remakeCount`로 어떤 품목인지 본다
 
@@ -1801,6 +1805,29 @@ evaluateReviewRules(policy, quote, context): ReviewReason[]
 | 14 | DFM WARN 품목(샘플 P09, `BUILD_VOLUME` 회전 권고)이 있는 견적서를 `acknowledgeDfmWarnings` 없이 `POST /orders` → 새 키로 `true`를 보내 다시 구매 | 첫 요청 `422 DFM_WARN_NOT_ACKNOWLEDGED`(`details.items`에 그 품목과 `BUILD_VOLUME`), 견적 `QUOTED` 유지. 두 번째 `201`, 그 품목 `acknowledgedWarnRules = [BUILD_VOLUME]`, 나머지 품목은 빈 배열 |
 | 15 | 품목 2개 주문(품목 합계 12,593·254,092)에서 `fault: CUSTOMER`, `itemNos: [두 번째 품목]`, `remakeChargeKrw` 생략으로 되돌림 / `fault: COMPANY`에 `remakeChargeKrw` 보냄 | 첫째 `201`, 청구액 254,092(부가세 25,409), `remakeCharge.dueDate` = 되돌림 일자 기준 그 품목 납기. 둘째 `400 VALIDATION_FAILED` |
 | 16 | `PRINTING` 주문에 MES가 `QUEUED`(되돌림) 전송 / `COMPLETED` 주문에 `occurredAt`이 과거인 `PRINTING` 전송 | 둘 다 `409 INVALID_STATUS_TRANSITION`, 이력 없음, 상태 그대로 (되돌림·뒤로 가기는 시각과 상관없이 거부) |
+
+### 시나리오별 시험 위치 (S15P31D110-195)
+
+BE e2e는 실제 PostgreSQL 일회용 DB로 돈다. 워커 시험은 `backend/worker/tests`(저장소 시험은 실제 PostgreSQL, `test_execution.py`는 가짜 저장소 단위 시험). 시험 이름이 `시나리오 N`으로 시작하는 것은 그 이름으로 찾는다.
+
+| # | 시험 위치 | 담당 |
+|---|---|---|
+| 1 | 감시기: `backend/test/analysis-queue.e2e-spec.ts` 「16: 점유 만료 + 시도 남음 …」·「15: 점유가 만료됐고 시도를 다 썼으면 WORKER_ERROR」 / 워커: `backend/worker/tests/test_local.py` `test_running_work_is_skipped_and_expired_lease_is_reclaimed`, `test_repository.py` `test_retry_backoff_and_total_three_attempts` | BE(감시기 -155), 워커 이종원(-160·-163) |
+| 2 | `backend/worker/tests/test_repository.py` `test_old_owner_loses_all_write_permissions`·`test_deadline_blocks_heartbeat_and_late_success_even_without_replacement`, `test_execution.py` `test_lost_lease_never_stores_failure_or_success`. 「새 시도 결과만 남음」(새 점유자의 저장)은 아직 시험 없음 | 워커 이종원(-160) |
+| 3 | `backend/test/order-creation.e2e-spec.ts` 「시나리오 3」 3건 | BE |
+| 4 | `backend/test/quote-revisions.e2e-spec.ts` 「오래된 baseRevisionNo는 409 …」 | BE |
+| 5 | `backend/test/order-mes-status.e2e-spec.ts` 「시나리오 5」 | BE |
+| 6 | 후처리 재시도: `backend/test/analysis-events.e2e-spec.ts` 「감시기 5」 12번 / 화면 재조회: `frontend/src/features/files/hooks/use-file-analyses.test.ts` 「3초마다 분석을 조회하고 …」 | BE, FE |
+| 7 | `backend/test/notifications.e2e-spec.ts` 「시나리오 7」 | BE |
+| 8 | `backend/test/files.e2e-spec.ts` 「비회원 20개 상한: 동시에 30번 …」 | BE |
+| 9 | `backend/test/order-mes-status.e2e-spec.ts` 「시나리오 9」(API로 같은 순서) / 스텁 명령: `backend/test/mes-stub.e2e-spec.ts` | BE |
+| 10 | `backend/test/order-refund.e2e-spec.ts` 「시나리오 10」 2건 | BE |
+| 11 | `backend/test/quote-calculation.e2e-spec.ts` 「시나리오 11」 | BE |
+| 12 | `backend/test/order-creation.e2e-spec.ts` 「시나리오 12」 | BE |
+| 13 | `backend/test/order-mes-status.e2e-spec.ts` 「시나리오 13」 | BE |
+| 14 | `backend/test/quote-calculation.e2e-spec.ts` 「시나리오 14」 | BE |
+| 15 | `backend/test/order-transitions.e2e-spec.ts` 「시나리오 15」 | BE |
+| 16 | `backend/test/order-mes-status.e2e-spec.ts` 「시나리오 16」 | BE |
 
 ## 14. 자연어 3D 작업
 

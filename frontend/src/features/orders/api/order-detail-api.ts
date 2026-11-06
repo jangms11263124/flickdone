@@ -1,5 +1,5 @@
 import { apiRequest } from '@/lib/api';
-import type { ApiResponse } from '@/shared/types/api';
+import type { ApiRequestBody, ApiResponse } from '@/shared/types/api';
 
 type OrderDetailResponse = ApiResponse<'/orders/{orderNo}', 'get'>;
 /** 회원(고객 · 직원) 응답. MES 응답은 금액 · 결제 칸이 없어 뺀다 (docs/order-api-guide.md 4장) */
@@ -31,6 +31,16 @@ export async function fetchOrderDetail(
     throw new Error('금액이 없는 주문 상세 응답은 이 화면에서 쓰지 않습니다.');
   }
   return order;
+}
+
+/** 고객의 주문 취소는 사유 없이 CANCELLED 전이만 보낸다. */
+export function cancelOrder(orderNo: string, idempotencyKey: string) {
+  type Path = '/orders/{orderNo}/status-events';
+  const body: ApiRequestBody<Path, 'post'> = { toStatus: 'CANCELLED' };
+  return apiRequest<ApiResponse<Path, 'post'>>(
+    `/orders/${encodeURIComponent(orderNo)}/status-events`,
+    { method: 'POST', body, idempotencyKey },
+  );
 }
 
 /**

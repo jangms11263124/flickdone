@@ -26,6 +26,7 @@ import {
 } from './support/dfm-measurement-status.fixture';
 import { accountChangePatch } from './support/order-account-change';
 import { unresolvedMaterialCases } from './support/quote-review-cases';
+import { reviewResolutionResponseSchema } from '../src/review/review-task.schema';
 
 let context: Awaited<ReturnType<typeof createOrderAuthHarness>>;
 const provider = {
@@ -1430,6 +1431,88 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
         itemNo: 1,
       });
     });
+  });
+
+  it('시나리오 11: 3개 품목 중 하나만 수량 100이면 견적 전체 검토·그 품목만 검토 대상, 승인 뒤 QUOTED·유효기간 새로 시작', async () => {
+    const f = await quoteFixture(context, 3);
+    for (const file of f.files) await measured(context, file);
+    await request(context.app.getHttpServer())
+      .patch(`/api/v1/quotes/${f.quoteNo}/items/2`)
+      .set('Authorization', f.customer.authorization)
+      .send({ quantity: 100 })
+      .expect(200);
+    const result = quoteResult(
+      (await quoteRequest(context, f, 'finalize').expect(201)).body,
+    );
+    expect(result.status).toBe('IN_REVIEW');
+    expect(result.review?.reviewItemNos).toEqual([2]);
+    const task = await reviewTask(f.quote.id);
+    expect(task?.reasons).toContainEqual({ code: 'QUANTITY_LIMIT', itemNo: 2 });
+    const staff = await registerAndLogin(context, 'OPERATOR');
+    const approved = reviewResolutionResponseSchema.parse(
+      (
+        await request(context.app.getHttpServer())
+          .post(`/api/v1/admin/review-tasks/${task!.publicId}/approve`)
+          .set('Authorization', staff.authorization)
+          .send({})
+          .expect(200)
+      ).body,
+    );
+    expect(approved.quote.status).toBe('QUOTED');
+    const [quote] = await context.db
+      .select({ expiresAt: s.quotes.expiresAt })
+      .from(s.quotes)
+      .where(eq(s.quotes.id, f.quote.id));
+    const resolved = await reviewTask(f.quote.id);
+    expect(quote!.expiresAt!.getTime() - resolved!.resolvedAt!.getTime()).toBe(
+      14 * 24 * 3600 * 1000,
+    );
+  });
+
+  it('시나리오 14: BUILD_VOLUME 회전 권고(WARN) 품목은 동의 없이 주문하면 422·견적 QUOTED 그대로, 새 키로 동의하면 그 품목만 경고 기록', async () => {
+    const f = await quoteFixture(context, 2);
+    await measured(
+      context,
+      f.files[0]!,
+      geometryMeasurement({ x: 150, y: 150, z: 100 }),
+    );
+    await measured(context, f.files[1]!);
+    const quote = quoteResult(
+      (await quoteRequest(context, f, 'finalize').expect(201)).body,
+    );
+    expect(quote.status).toBe('QUOTED');
+    const order = (key: string, acknowledgeDfmWarnings?: boolean) =>
+      request(context.app.getHttpServer())
+        .post('/api/v1/orders')
+        .set('Authorization', f.customer.authorization)
+        .set('Idempotency-Key', key)
+        .send({
+          quoteNo: f.quoteNo,
+          revisionNo: quote.revisionNo,
+          acknowledgeDfmWarnings,
+        });
+    const denied = await order(randomUUID()).expect(422);
+    expect(denied.body).toMatchObject({
+      error: {
+        code: 'DFM_WARN_NOT_ACKNOWLEDGED',
+        details: { items: [{ itemNo: 1, ruleCodes: ['BUILD_VOLUME'] }] },
+      },
+    });
+    const [kept] = await context.db
+      .select({ status: s.quotes.status })
+      .from(s.quotes)
+      .where(eq(s.quotes.id, f.quote.id));
+    expect(kept?.status).toBe('QUOTED');
+    const created = await order(randomUUID(), true).expect(201);
+    const items = await context.db
+      .select({ rules: s.orderItems.acknowledgedWarnRules })
+      .from(s.orderItems)
+      .innerJoin(s.orders, eq(s.orders.id, s.orderItems.orderId))
+      .where(
+        eq(s.orders.orderNo, (created.body as { orderNo: string }).orderNo),
+      )
+      .orderBy(s.orderItems.itemNo);
+    expect(items.map((item) => item.rules)).toEqual([['BUILD_VOLUME'], []]);
   });
 
   it('2개 품목 중 1개 실패면 전체 검토, 정상 품목 가격은 보존한다', async () => {
