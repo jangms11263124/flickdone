@@ -166,7 +166,8 @@ function LoadNotice({
       >
         <Icon className="size-6" aria-hidden="true" />
       </span>
-      <h2 className="mt-5 text-title font-semibold text-balance">{title}</h2>
+      {/* 본문 전체를 대신하는 안내라 화면 제목(h1)이다 (docs/ui-rules.md 10.4) */}
+      <h1 className="mt-5 text-title font-semibold text-balance">{title}</h1>
       <p className="mt-1.5 text-label text-balance text-muted-foreground">
         {description}
       </p>

@@ -830,12 +830,20 @@ function QuoteEditBody({
           conditions={
             // 열 최소 폭 0: 안의 긴 글(파일 이름 등)이 열을 넓혀 탭 칸이 옆으로 넘치지 않게 (docs/ui-rules.md 4.2)
             <div className="grid grid-cols-1 gap-6 pb-4">
-              {ai.interpreting && (
-                // 읽는 동안 조건 · 파일은 잠근다 (그사이 견적이 바뀌면 결과가 버려지고 회차만 쓰인다)
-                <p role="status" className="text-label text-muted-foreground">
+              {/* 읽는 동안 조건 · 파일은 잠근다 (그사이 견적이 바뀌면 결과가 버려지고 회차만 쓰인다).
+                  문구와 함께 새로 그리면 읽히지 않아 상태 영역은 늘 두고 글만 바꾼다 (docs/ui-rules.md 10.4) */}
+              <p
+                role="status"
+                className={
+                  ai.interpreting
+                    ? 'text-label text-muted-foreground'
+                    : 'sr-only'
+                }
+              >
+                {ai.interpreting && (
                   <Sentences text="AI가 요청 글을 읽고 있어요. 다 읽으면 조건을 고칠 수 있어요." />
-                </p>
-              )}
+                )}
+              </p>
               {sourceText && (
                 // 휴대폰은 제목 줄만 두고 '원문 보기'로 펼친다. 넓은 화면은 늘 세 줄까지 보인다
                 <ChatCard
@@ -1005,16 +1013,17 @@ function QuoteEditBody({
                 {itemConditionsLine(selected, catalog, quote.requestedDueDate)}
               </span>
               {selectedEstimate?.kind === 'price' && (
-                <span
-                  className={cn(
-                    'shrink-0 text-muted-foreground',
-                    selectedEstimate.updating && 'opacity-60',
-                  )}
-                >
+                <span className="shrink-0 text-muted-foreground">
                   ·{' '}
                   <Money
                     amount={selectedEstimate.price.lineTotal}
-                    className="font-semibold text-foreground"
+                    // 다시 계산하는 동안은 투명도 대신 흐린 글자색 (docs/ui-rules.md 10.3)
+                    className={cn(
+                      'font-semibold',
+                      selectedEstimate.updating
+                        ? 'text-muted-foreground'
+                        : 'text-foreground',
+                    )}
                   />
                 </span>
               )}

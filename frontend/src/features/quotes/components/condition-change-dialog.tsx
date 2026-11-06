@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import Link from 'next/link';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -304,6 +305,7 @@ function ConditionChangeContent({
                 <ItemActions
                   itemChanged={changed.has(selected.itemNo)}
                   onRevert={revertSelected}
+                  fallbackId={itemHeadingId}
                   onApplyToAll={() =>
                     setDraft((current) => applyToAll(current, selected.itemNo))
                   }
@@ -321,6 +323,8 @@ function ConditionChangeContent({
               >
                 <h3
                   id={itemHeadingId}
+                  // '이 품목 되돌리기'가 사라질 때 포커스를 받는 자리
+                  tabIndex={-1}
                   className={cn(
                     'min-w-0 font-mono text-label font-semibold',
                     several && 'sr-only',
@@ -332,6 +336,7 @@ function ConditionChangeContent({
                   <ItemActions
                     itemChanged={changed.has(selected.itemNo)}
                     onRevert={revertSelected}
+                    fallbackId={itemHeadingId}
                   />
                 )}
               </div>
@@ -405,6 +410,10 @@ function ConditionChangeContent({
       <DialogFooter divider className="items-end">
         {/* 본문을 내려야 보이면 지나치기 쉬워 합계 바로 위에 둔다 (02 아래 바와 같은 자리) */}
         {review && <ReviewNotice review={review} />}
+        {/* 안내는 계산이 끝난 뒤 새로 생겨, 처음부터 있는 영역에서 읽어 준다 (docs/ui-rules.md 10.4) */}
+        <p role="status" className="sr-only">
+          {review ? '이대로 바꾸면 운영자 확인이 필요해요' : ''}
+        </p>
         <EstimateTotal
           view={total}
           onRetry={estimate.retry}
@@ -465,21 +474,33 @@ function ConditionChangeContent({
 function ItemActions({
   itemChanged,
   onRevert,
+  fallbackId,
   onApplyToAll,
   allSame = false,
 }: {
   itemChanged: boolean;
   onRevert: () => void;
+  /** 되돌리면 버튼이 사라져, 옆에 누를 버튼이 없을 때 포커스를 옮길 곳(품목 제목) */
+  fallbackId: string;
   /** 품목이 여럿일 때만 */
   onApplyToAll?: () => void;
   /** 모든 품목이 이미 같은 조건이라 적용할 것이 없다 */
   allSame?: boolean;
 }) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  // 누른 버튼이 사라지므로 옆 '모든 품목에 적용'이나 품목 제목으로 포커스를 옮긴다 (docs/ui-rules.md 10.2)
+  const revert = () => {
+    flushSync(onRevert);
+    const next = rootRef.current?.querySelector<HTMLButtonElement>(
+      'button:not(:disabled)',
+    );
+    (next ?? document.getElementById(fallbackId))?.focus();
+  };
   if (!onApplyToAll && !itemChanged) return null;
   return (
-    <div className="flex shrink-0 gap-2 max-sm:ml-auto">
+    <div ref={rootRef} className="flex shrink-0 gap-2 max-sm:ml-auto">
       {itemChanged && (
-        <Button variant="quiet" onClick={onRevert}>
+        <Button variant="quiet" onClick={revert}>
           이 품목 되돌리기
         </Button>
       )}
@@ -611,7 +632,8 @@ function ItemTabs({
               aria-current={selected || undefined}
               onClick={() => onSelect(item.itemNo)}
               className={cn(
-                'inline-flex min-h-11 max-w-64 items-center gap-2 rounded-button border border-input py-1 pl-3.5 text-label transition-colors',
+                // 넘침을 숨긴 줄이라 포커스 선을 안쪽에 긋는다 (docs/ui-rules.md 10.1)
+                'inline-flex min-h-11 max-w-64 items-center gap-2 rounded-button border border-input py-1 pl-3.5 text-label transition-colors focus-visible:-outline-offset-2',
                 'hover:bg-secondary',
                 label ? 'pr-2' : 'pr-3.5',
                 selected && 'border-primary bg-info-bg font-semibold',

@@ -27,7 +27,7 @@ import { MmInput, ValueRow } from './value-row';
 
 // 선택지 칩: 고르면 파란 테두리 (02 AI 제안 칩 · 후처리 칩과 같은 모양)
 const chipClassName =
-  'inline-flex min-h-11 min-w-11 items-center justify-center rounded-button border border-input bg-background px-3.5 text-label tabular-nums transition-colors hover:bg-secondary aria-pressed:border-primary aria-pressed:bg-info-bg focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60';
+  'inline-flex min-h-11 min-w-11 items-center justify-center rounded-button border border-input bg-background px-3.5 text-label tabular-nums transition-colors hover:bg-secondary aria-pressed:border-primary aria-pressed:bg-info-bg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60';
 
 /** 해석이 세부 치수 안내(DIMENSIONS_APPROXIMATE)를 붙이면 화면 문구로 대신 쓴다 */
 const APPROXIMATE = 'DIMENSIONS_APPROXIMATE';
