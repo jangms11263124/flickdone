@@ -1,9 +1,6 @@
 export type ModelDimensionsMm = { x: number; y: number; z: number };
 export type ModelLoadFailure =
-  | 'URL_REJECTED'
-  | 'DOWNLOAD_FAILED'
-  | 'INVALID_MODEL'
-  | 'MODEL_TOO_COMPLEX';
+  'URL_REJECTED' | 'DOWNLOAD_FAILED' | 'INVALID_MODEL' | 'MODEL_TOO_COMPLEX';
 
 export type ViewerModel = {
   /** 파일 또는 분석 결과가 바뀌면 함께 바꿉니다. */
@@ -25,5 +22,7 @@ export type ModelViewerProps = {
   onRetry?: () => void;
   /** 주변 화면이 이미 치수·부피를 표시하면 중복 표시를 피합니다. 기본 true */
   showDimensions?: boolean;
+  /** 넓은 화면에서 상위 flex 칸의 남은 높이를 채웁니다. */
+  fillDesktop?: boolean;
   className?: string;
 };

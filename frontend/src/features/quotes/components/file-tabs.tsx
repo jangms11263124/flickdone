@@ -97,7 +97,8 @@ export function FileTabs({
               data-item-no={item.itemNo}
               onClick={() => onSelect(item.itemNo)}
               className={cn(
-                'inline-flex min-h-11 min-w-0 items-center gap-2 rounded-button py-1 pl-3.5',
+                // 전체 이름을 담은 sr-only 텍스트를 탭의 스크롤 영역 안에 둔다.
+                'relative inline-flex min-h-11 min-w-0 items-center gap-2 rounded-button py-1 pl-3.5',
                 tabPadding,
               )}
             >

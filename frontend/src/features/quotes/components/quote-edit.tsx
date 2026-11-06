@@ -418,10 +418,10 @@ function QuoteEditSession({
       {/* 화면 이름은 위 단계 표시(02 제작 조건)가 보여 준다 (와이어프레임 02) */}
       <h1 className="sr-only">제작 조건</h1>
 
-      {/* 넓은 화면은 두 칸 높이를 화면에 맞추고, 칸마다 안에서 내려 본다(입력창이 늘 보이게).
+      {/* 넓은 화면은 오른쪽 칸 안에서 조건을 내려 보며, 왼쪽은 파일·치수·첨부 줄을 두고 뷰어가 남은 높이를 채운다.
           휴대폰은 위에서부터 모델 칩 → 미리보기 → 치수 → 단위 → 탭으로 쌓고, 두 칸 모두 틀 없이 화면 끝까지 채운다
           (와이어프레임 v1.1 QuoteNewMobile, docs/ui-rules.md 7.3, docs/screens.md 5장 58번) */}
-      <div className="grid gap-6 lg:h-[clamp(34rem,calc(100dvh-17rem),52rem)] lg:grid-cols-[minmax(0,1fr)_minmax(0,28.75rem)]">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,28.75rem)]">
         {/* 파일이 없으면(마지막 파일을 뺐거나 파일 없이 만든 견적) 첫 화면과 같은 파일 올리기 칸을 둔다 (docs/screens.md 5장 56번) */}
         <div ref={previewRef} className="contents">
           {empty ? (
@@ -443,10 +443,10 @@ function QuoteEditSession({
           ) : (
             <section
               aria-labelledby="preview-title"
-              className="flex min-w-0 flex-col overflow-hidden rounded-board border border-border bg-stage max-md:-mx-4 max-md:rounded-none max-md:border-x-0 lg:min-h-0 lg:overflow-y-auto"
+              className="flex min-w-0 flex-col overflow-hidden rounded-board border border-border bg-stage max-md:-mx-4 max-md:rounded-none max-md:border-x-0 lg:overflow-clip"
             >
               {/* 휴대폰은 '미리보기' 제목을 읽는 사람에게만 두고 모델 칩 줄이 화면 끝에서 끝까지 옆으로 밀린다 */}
-              <div className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-3 max-md:px-0 max-md:py-1">
+              <div className="flex shrink-0 flex-wrap items-center gap-3 border-b border-border px-4 py-3 max-md:px-0 max-md:py-1">
                 <h2
                   id="preview-title"
                   className="text-label font-semibold text-muted-foreground max-md:sr-only"
@@ -501,7 +501,7 @@ function QuoteEditSession({
 
               {/* 파일을 더 올릴 때 쓰는 단위는 왼쪽, 사양서 첨부는 오른쪽에 둔다.
               화면 어디에 끌어다 놓아도 올라가지만 안내 문구는 두지 않는다(끌면 "놓으면 파일이 추가돼요"가 뜬다) */}
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border px-4 py-2">
+              <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-t border-border px-4 py-2">
                 <UnitField
                   label="추가할 파일 단위"
                   value={unit}
@@ -519,7 +519,7 @@ function QuoteEditSession({
               </div>
 
               {uploads.items.length > 0 && (
-                <div className="border-t border-border p-4">
+                <div className="shrink-0 border-t border-border p-4">
                   <UploadList
                     items={uploads.items}
                     onRetry={uploads.retry}
@@ -534,7 +534,7 @@ function QuoteEditSession({
 
         <AssistantPanel
           // 휴대폰은 틀 없이 화면 끝까지 채우고 내용 높이대로 둔다 (docs/ui-rules.md 7.3). 첫 화면(QuoteStart)은 그대로
-          className="max-md:-mx-4 max-md:min-h-0 max-md:rounded-none max-md:border-0 max-md:bg-background"
+          className="max-md:-mx-4 max-md:min-h-0 max-md:rounded-none max-md:border-0 max-md:bg-background lg:h-[clamp(34rem,calc(100dvh-17rem),52rem)]"
           tab={tab}
           onTabChange={setChosenTab}
           // 답할 물음이 남으면 탭 이름 옆에 노란 점. 노랑은 고객이 할 일 색이다 (docs/ui-rules.md 5.6)
@@ -848,7 +848,7 @@ function Measurements({
   return (
     <dl
       className={cn(
-        'grid border-t border-border',
+        'grid shrink-0 border-t border-border',
         MEASUREMENT_COLUMNS[rows.length],
       )}
     >

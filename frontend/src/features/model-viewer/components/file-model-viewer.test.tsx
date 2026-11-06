@@ -91,7 +91,7 @@ describe('파일 API와 실제 뷰어 로딩 연결', () => {
     },
   );
 
-  it('10MiB를 넘는 원본은 받지 않고 분석 완료 후 서버 미리보기 STL을 연다', async () => {
+  it('분석 완료 후에도 10MiB 초과 원본은 받지 않고 서버 미리보기 STL이 생기면 연다', async () => {
     let source: 'ORIGINAL' | 'PREVIEW' = 'ORIGINAL';
     const calls = fakeBackend({
       ...routes(),
@@ -102,7 +102,7 @@ describe('파일 API와 실제 뷰어 로딩 연결', () => {
     const view = render(
       <FileModelViewer
         {...props}
-        analysis={{ ...previewAnalysis, status: 'RUNNING', bboxMm: null }}
+        analysis={{ ...previewAnalysis, attempts: 2 }}
       />,
     );
     await screen.findByText('이 파일은 미리보기가 준비된 뒤 볼 수 있어요.');
@@ -209,28 +209,27 @@ describe('파일 API와 실제 뷰어 로딩 연결', () => {
     expect(screen.getByText(/자동 견적이 어려운 형상이에요\./)).toBeTruthy();
   });
 
-  it('분석 조회 실패는 모델과 별도로 재시도할 수 있다', async () => {
-    fakeBackend(routes());
+  it('분석 조회에 실패하면 미리보기 대신 분석 조회를 다시 시도할 수 있다', () => {
+    const calls = fakeBackend(routes());
     const retry = vi.fn();
     render(
       <FileModelViewer
         {...props}
+        analysis={undefined}
         analysisUnavailable
         onRetryAnalysis={retry}
       />,
     );
-    await screen.findByTestId('scene');
-    expect(screen.getByText('분석 정보를 불러오지 못했어요.')).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toContain(
+      '분석 정보를 불러오지 못했어요.',
+    );
+    expect(countCalls(calls, URL_REQUEST)).toBe(0);
     fireEvent.click(screen.getByRole('button', { name: '다시 불러오기' }));
     expect(retry).toHaveBeenCalledOnce();
   });
 
-  it('분석 완료 때 미리보기 메시를 다시 조회하고 치수 변경만으로 이전 형식을 고정하지 않는다', async () => {
-    let source: 'ORIGINAL' | 'PREVIEW' = 'ORIGINAL';
-    const calls = fakeBackend({
-      ...routes(),
-      [URL_REQUEST]: () => json(200, previewDownload(source)),
-    });
+  it('분석 중에는 기존 지연 안내를 표시하고, 완료된 뒤에만 서버 미리보기를 요청한다', async () => {
+    const calls = fakeBackend(routes());
     const view = render(
       <FileModelViewer
         {...props}
@@ -239,17 +238,36 @@ describe('파일 API와 실제 뷰어 로딩 연결', () => {
           status: 'RUNNING',
           bboxMm: null,
           computable: false,
+          notice: { code: 'SLOW', message: '평소보다 오래 걸리고 있어요.' },
         }}
       />,
     );
-    await screen.findByTestId('scene');
-    expect(parseModel.mock.calls[0][1]).toBe('obj');
-    source = 'PREVIEW';
+    expect(screen.getByText('평소보다 오래 걸리고 있어요.')).toBeTruthy();
+    expect(screen.getByText('분석이 끝날 때까지 기다려주세요.')).toBeTruthy();
+    expect(countCalls(calls, URL_REQUEST)).toBe(0);
     view.rerender(<FileModelViewer {...props} />);
-    await waitFor(() => expect(parseModel).toHaveBeenCalledTimes(2));
-    expect(parseModel.mock.calls[1][1]).toBe('stl');
-    expect(countCalls(calls, URL_REQUEST)).toBe(2);
+    await screen.findByTestId('scene');
+    expect(parseModel.mock.calls[0][1]).toBe('stl');
+    expect(countCalls(calls, URL_REQUEST)).toBe(1);
   });
+
+  it.each([
+    ['WORKER_ERROR', '분석하지 못했어요.'],
+    ['PARSE_ERROR', '파일을 읽지 못했어요.'],
+  ] as const)(
+    '분석이 %s로 끝나면 미리보기 대신 상태를 알린다',
+    (failureReason, message) => {
+      const calls = fakeBackend(routes());
+      render(
+        <FileModelViewer
+          {...props}
+          analysis={{ ...previewAnalysis, status: 'FAILED', failureReason }}
+        />,
+      );
+      expect(screen.getByRole('alert').textContent).toContain(message);
+      expect(countCalls(calls, URL_REQUEST)).toBe(0);
+    },
+  );
 
   it('비회원 견적을 로그인하며 가져온 뒤 이전 메시를 정리하고 회원 토큰으로 다시 조회한다', async () => {
     let claimed = false;
