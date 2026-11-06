@@ -51,6 +51,7 @@ function initialQuote(): DraftQuote {
         layerHeightMm: null,
       },
     })),
+    specFile: null,
     interpretation: null,
   };
 }

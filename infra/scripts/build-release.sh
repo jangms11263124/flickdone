@@ -23,6 +23,11 @@ for image in backend backend-migration frontend; do
   if [[ $image == backend-migration ]]; then target=(--target migration); fi
   docker build --progress=plain --build-arg PNPM_CACHE_SCOPE=protected \
     "${target[@]}" -f "$dockerfile" -t "d110-$image:$image_tag" .
+  if [[ $image == backend-migration ]]; then
+    docker run --rm --network none \
+      --mount "type=bind,source=$PWD/backend/tools/migration-plan.test.cjs,target=/app/backend/tools/migration-plan.test.cjs,readonly" \
+      --entrypoint node "d110-$image:$image_tag" --test tools/migration-plan.test.cjs
+  fi
   docker save "d110-$image:$image_tag" | gzip > "$image_dir/$image-image.tar.gz.partial"
   mv -- "$image_dir/$image-image.tar.gz.partial" "$image_dir/$image-image.tar.gz"
   (cd -- "$image_dir" && sha256sum "$image-image.tar.gz" > "$image-image.tar.gz.sha256")

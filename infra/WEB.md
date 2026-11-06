@@ -655,3 +655,38 @@ Nginx는 포트·마운트 변경도 반영하도록 재생성하며, 복구 시
 검증은 `python3 infra/scripts/test-deploy-release.py`와 `python3 infra/scripts/test-release-config.py`로 실행한다.
 파일 손상·설정 오류·앱/Nginx 기동 실패·Dev/QA 설정 패키징을 확인한다. 실제 DB 변경과 서비스 교체 검증은 별도다.
 이 검사를 MR에서 자동 실행하려면 S15P31D110-266의 `infra-check`를 먼저 반영한다.
+
+## 배포 자동 검증 (S15P31D110-266)
+
+`infra-check`는 CI 설정·배포 스크립트·Compose를 바꾼 MR과 보호 브랜치/태그에서 실행한다.
+`infra/scripts`의 Bash 파일 구문과 `infra/scripts/test-*.py` 회귀 검사를 확인하며, 실패하면 후속 빌드·배포를 중단한다.
+검사는 임시 파일과 모의 Docker·SSH를 사용하며 실제 서비스 DB나 클라우드 비밀값을 사용하지 않는다.
+
+```bash
+for script in infra/scripts/*.sh; do bash -n "$script" || exit; done
+for test in infra/scripts/test-*.py; do python3 "$test" || exit; done
+```
+
+마이그레이션 MR 빌드와 실제 릴리스 빌드는 생성한 migration 이미지에 테스트 파일만 읽기 전용으로 연결해
+`node --test tools/migration-plan.test.cjs`를 실행한다. 네트워크는 차단하고, 검사가 실패하면 해당 이미지의
+릴리스 보관·전송을 중단한다. 테스트 코드를 최종 이미지에 추가하거나 Runner 호스트에 Node 패키지를 설치하지 않는다.
+
+CI 작업 조건·모의 빌드·실패 전파를 확인하는 `test-ci.cjs`는 현재 CI 자동 실행 대상이 아닌 수동 검사다.
+자동 연결은 후속 이슈 S15P31D110-275에서 진행한다. FE·BE 검사 연결(#272)과 별도 범위다.
+기존 개발 의존성 설치 후 아래 명령으로 로컬 검사를 재현한다.
+
+```bash
+node infra/scripts/test-ci.cjs
+node --test backend/tools/migration-plan.test.cjs
+```
+
+FE·BE 전체 lint·단위 테스트의 CI 연결은 S15P31D110-272에서 진행한다.
+실제 DB 마이그레이션·서비스 배포·워커 작업 처리는 위 회귀 검사의 검증 범위가 아니다.
+
+## Runner 장애 중 MR 빌드 임시 중단
+
+GitLab 프로젝트 Settings → CI/CD → Variables에 `MR_IMAGE_BUILDS_ENABLED=false`를 설정하면 FE·BE·마이그레이션·CPU 워커의 MR Docker 빌드가 생성되지 않는다.
+이 값은 공개 제어값이며 Type은 Variable, 환경 범위는 `*`, Protected·Masked는 해제해 MR 파이프라인에서도 사용한다. 비밀값은 넣지 않는다.
+YAML 기본값은 `true`로 유지한다. 배포 작업과 Runner 확인은 유지하며, 복구 후 프로젝트 변수만 삭제하면 이 규칙을 포함한 모든 브랜치의 새 파이프라인에서 변경 경로별 빌드가 다시 실행된다.
+이미 생성된 파이프라인은 자동 변경되지 않는다. 중단 조건 자체가 없는 예전 브랜치는 먼저 수정된 develop을 반영해야 한다.
+머지의 파이프라인 성공 필수 조건은 이 코드 변경으로 해제되지 않는다. 빌드 중단 기간에는 자동 빌드 검증 보장이 없다.

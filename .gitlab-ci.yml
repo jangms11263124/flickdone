@@ -1,3 +1,7 @@
+variables:
+  # 임시 중단은 프로젝트 CI/CD 변수 false로 제어하고, 복구 후 해당 변수를 삭제합니다.
+  MR_IMAGE_BUILDS_ENABLED: 'true'
+
 workflow:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
@@ -12,6 +16,21 @@ stages:
   - worker
   - deploy
   - rollout
+
+infra-check:
+  stage: check
+  tags: [d110]
+  allow_failure: false
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - .gitlab-ci.yml
+        - infra/scripts/**/*
+        - infra/compose*.yml
+    - if: '$CI_COMMIT_REF_PROTECTED == "true"'
+  script:
+    - for script in infra/scripts/*.sh; do bash -n "$script" || exit; done
+    - for test in infra/scripts/test-*.py; do python3 "$test" || exit; done
 
 .deploy-ssh-check:
   stage: check
@@ -81,7 +100,7 @@ backend-build:
     - d110
   allow_failure: false
   rules:
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $MR_IMAGE_BUILDS_ENABLED != "false"'
       changes:
         - .gitlab-ci.yml
         - package.json
@@ -108,7 +127,7 @@ backend-migration-build:
     - d110
   allow_failure: false
   rules:
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $MR_IMAGE_BUILDS_ENABLED != "false"'
       changes:
         - .gitlab-ci.yml
         - package.json
@@ -128,9 +147,15 @@ backend-migration-build:
         - backend/drizzle/*.sql
         - backend/drizzle/meta/_journal.json
         - backend/tools/migration-plan.cjs
+        - backend/tools/migration-plan.test.cjs
   script:
     - IMAGE_TAG="mr-$CI_COMMIT_SHORT_SHA-$CI_JOB_ID"
     - docker build --progress=plain --build-arg PNPM_CACHE_SCOPE=mr --target migration -f backend/Dockerfile -t "d110-backend-migration:$IMAGE_TAG" .
+    - >-
+      docker run --rm --network none
+      --mount "type=bind,source=$CI_PROJECT_DIR/backend/tools/migration-plan.test.cjs,target=/app/backend/tools/migration-plan.test.cjs,readonly"
+      --entrypoint node "d110-backend-migration:$IMAGE_TAG"
+      --test tools/migration-plan.test.cjs
 
 frontend-build:
   extends: .mr-image-cleanup
@@ -139,7 +164,7 @@ frontend-build:
     - d110
   allow_failure: false
   rules:
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $MR_IMAGE_BUILDS_ENABLED != "false"'
       changes:
         - .gitlab-ci.yml
         - package.json
@@ -162,7 +187,7 @@ cpu-worker-build:
   tags: [d110]
   allow_failure: false
   rules:
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $MR_IMAGE_BUILDS_ENABLED != "false"'
       changes:
         - .gitlab-ci.yml
         - backend/worker/Dockerfile
