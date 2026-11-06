@@ -21,6 +21,14 @@ describe('상태 바꾸기 실패 문구', () => {
       outdated: true,
       closeDialog: true,
     });
+    // 이 화면은 toStatus만 보내므로 400은 입력 오류가 아니라 상태가 바뀐 경우다
+    // (화면은 REVIEWING인데 실제 PRINTING·COMPLETED면 서버가 QUEUED를 사유 없는 재제작 되돌림으로 본다)
+    expect(statusChangeFailure(apiError(400, 'VALIDATION_FAILED'))).toEqual({
+      message:
+        '주문 상태가 바뀌어 지금은 이 처리를 할 수 없어요. 최신 내용을 불러왔어요.',
+      outdated: true,
+      closeDialog: true,
+    });
     expect(statusChangeFailure(apiError(404, 'NOT_FOUND'))).toMatchObject({
       outdated: true,
       closeDialog: true,
@@ -51,11 +59,6 @@ describe('상태 바꾸기 실패 문구', () => {
       409,
       'IDEMPOTENCY_KEY_REUSED',
       '요청을 새로 만들었어요. 한 번 더 눌러주세요.',
-    ],
-    [
-      400,
-      'VALIDATION_FAILED',
-      '요청을 처리하지 못했어요. 화면을 새로 불러온 뒤 다시 시도해주세요.',
     ],
     [
       500,

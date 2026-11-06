@@ -5,6 +5,8 @@ import type { StatusTarget } from '../api/order-status-api';
 /** 화면에 보이는 한 단계 전이의 문구 */
 export type TransitionCopy = {
   to: StatusTarget;
+  /** 이 전이가 떠나는 상태. 성공 직후 새 상세가 오기 전까지 이 상태에서는 버튼을 숨긴다 */
+  from: OrderDetail['status'];
   /** 버튼 글자 */
   button: string;
   dialogTitle: string;
@@ -22,6 +24,7 @@ const label = (status: OrderDetail['status']) =>
 
 const REVIEW: TransitionCopy = {
   to: 'REVIEWING',
+  from: 'RECEIVED',
   button: '검토 시작',
   dialogTitle: '검토를 시작할까요?',
   dialogDescription: `주문 상태가 ${label('RECEIVED')}에서 ${label('REVIEWING')}으로 바뀌어요. 이 화면에서 되돌릴 수 없어요.`,
@@ -32,6 +35,7 @@ const REVIEW: TransitionCopy = {
 
 const QUEUE: TransitionCopy = {
   to: 'QUEUED',
+  from: 'REVIEWING',
   button: '제작 대기로 전환',
   dialogTitle: '제작 대기로 바꿀까요?',
   dialogDescription: `결제가 확인된 주문이에요. 주문 상태가 ${label('REVIEWING')}에서 ${label('QUEUED')}로 바뀌고 출력할 수 있게 돼요. 이 화면에서 되돌릴 수 없어요.`,

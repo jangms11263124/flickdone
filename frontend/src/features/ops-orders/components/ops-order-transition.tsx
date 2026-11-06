@@ -59,7 +59,9 @@ export function OpsOrderTransition({
         // applied:false는 이미 그 상태(다른 운영자가 먼저 처리, DUPLICATE)
         text: result.change.applied ? copyFor(to).done : alreadyDone(to),
       });
-      setDoneFrom(order.status);
+      // 성공 응답이 온 순간의 화면 상태(order.status)가 아니라 전이의 출발 상태를 기억한다.
+      // 그 사이 화면이 이미 도착 상태로 다시 받아졌어도(연결 실패 뒤 재조회, 다른 운영자가 먼저 처리) 다음 버튼이 가려지지 않는다
+      setDoneFrom(copyFor(to).from);
       setTarget(null);
       onChanged();
       return;

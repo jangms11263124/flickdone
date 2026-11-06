@@ -337,6 +337,65 @@ describe('10 주문 처리: 성공', () => {
     await waitFor(() => expect(countCalls(calls, `GET ${PATH}`)).toBe(2));
   });
 
+  it('서버는 처리했는데 응답을 못 받아 화면이 먼저 REVIEWING이 된 뒤 같은 키로 재생된 성공을 받아도 제작 대기 버튼이 나온다', async () => {
+    let connected = false;
+    const { calls } = setup({ paymentStatus: 'PAID' }, (call, state) => {
+      if (!connected) {
+        apply(call, state); // 서버는 처리했다
+        throw new TypeError('Failed to fetch'); // 응답은 못 받았다
+      }
+      return json(201, {
+        seq: 2,
+        fromStatus: 'RECEIVED',
+        toStatus: 'REVIEWING',
+        applied: true,
+        recordedAt: '2026-11-06T05:00:00Z',
+      }); // 같은 키 재생: 처음 응답 그대로
+    });
+    await openReview();
+    confirm(REVIEW_TITLE, '검토 시작하기');
+    await within(dialog(REVIEW_TITLE)).findByRole('alert');
+    // 재조회로 화면은 이미 REVIEWING이다
+    await waitFor(() => expect(countCalls(calls, `GET ${PATH}`)).toBe(2));
+
+    connected = true;
+    confirm(REVIEW_TITLE, '검토 시작하기');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(queueButton()).not.toBeNull());
+    expect(reviewButton()).toBeNull();
+    const keys = posts(calls).map((call) =>
+      call.headers.get('Idempotency-Key'),
+    );
+    expect(keys[1]).toBe(keys[0]);
+  });
+
+  it('대화상자를 열어 둔 사이 다른 운영자가 검토를 시작해 화면이 REVIEWING이 된 뒤 DUPLICATE를 받아도 제작 대기 버튼이 나온다', async () => {
+    const { calls, state } = setup({ paymentStatus: 'PAID' }, () =>
+      json(200, {
+        seq: 3,
+        fromStatus: 'REVIEWING',
+        toStatus: 'REVIEWING',
+        applied: false,
+        notAppliedReason: 'DUPLICATE',
+        recordedAt: '2026-11-06T05:00:00Z',
+      }),
+    );
+    await openReview();
+    // 다른 운영자가 먼저 검토를 시작했고, 이 탭은 재방문 재조회로 REVIEWING을 받았다
+    state.order = { ...state.order, status: 'REVIEWING' };
+    await returnToTab();
+    await waitFor(() => expect(countCalls(calls, `GET ${PATH}`)).toBe(2));
+
+    confirm(REVIEW_TITLE, '검토 시작하기');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(
+      screen.getByText(
+        '이미 확인 중(REVIEWING) 상태예요. 최신 내용을 불러왔어요.',
+      ),
+    ).toBeTruthy();
+    await waitFor(() => expect(queueButton()).not.toBeNull());
+  });
+
   it('요청 중에는 버튼이 잠기고 중복 요청 · 닫기가 막힌다', async () => {
     let release: () => void = () => undefined;
     const gate = new Promise<void>((resolve) => {
@@ -413,6 +472,28 @@ describe('10 주문 처리: 실패', () => {
     ).toBeTruthy();
     await waitFor(() => expect(countCalls(calls, `GET ${PATH}`)).toBe(2));
     await waitFor(() => expect(reviewButton()).toBeNull());
+  });
+
+  it('오래된 화면에서 보낸 제작 대기 요청이 400 VALIDATION_FAILED로 거절돼도(서버는 이미 제작 중이면 재제작 되돌림으로 봄) 상태가 바뀐 것으로 닫고 안내하며 최신 내용을 받는다', async () => {
+    const { calls } = setup(
+      { status: 'REVIEWING', paymentStatus: 'PAID' },
+      (_call, state) => {
+        // 화면은 REVIEWING이지만 실제 주문은 이미 출력 중이다
+        state.order = { ...state.order, status: 'PRINTING' };
+        return apiError(400, 'VALIDATION_FAILED');
+      },
+    );
+    await openQueue();
+    confirm(QUEUE_TITLE, '제작 대기로 바꾸기');
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(
+      screen.getByText(
+        '주문 상태가 바뀌어 지금은 이 처리를 할 수 없어요. 최신 내용을 불러왔어요.',
+      ),
+    ).toBeTruthy();
+    await waitFor(() => expect(countCalls(calls, `GET ${PATH}`)).toBe(2));
+    await waitFor(() => expect(queueButton()).toBeNull());
   });
 
   it('주문이 없으면(404) 닫고 안내한다', async () => {
