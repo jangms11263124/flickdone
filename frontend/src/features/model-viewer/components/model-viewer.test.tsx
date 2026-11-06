@@ -1,0 +1,142 @@
+// @vitest-environment jsdom
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
+import { BufferGeometry } from 'three';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ModelViewer } from './model-viewer';
+import type { ViewerModel } from '../types';
+
+const { parseModel } = vi.hoisted(() => ({ parseModel: vi.fn() }));
+vi.mock('../utils/parse-model', () => ({ parseModel }));
+vi.mock('next/dynamic', () => ({
+  default: () =>
+    function Scene() {
+      return <div data-testid="scene" />;
+    },
+}));
+
+const model: ViewerModel = {
+  key: 'a',
+  url: 'https://example.test/a.stl?private-signature=hidden',
+  format: 'stl',
+  label: '예시 모델',
+};
+const geometry = () => {
+  const value = new BufferGeometry();
+  vi.spyOn(value, 'dispose');
+  return value;
+};
+const response = () => ({
+  ok: true,
+  arrayBuffer: async () => new ArrayBuffer(1),
+});
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+beforeEach(() => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response()));
+  parseModel.mockReset();
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe('뷰어 상태와 요청 수명', () => {
+  it('파일 없음과 주소 대기를 구분하고 불필요한 요청을 하지 않는다', () => {
+    const view = render(<ModelViewer model={null} />);
+    expect(screen.getByText('미리 볼 파일을 선택해주세요.')).toBeTruthy();
+    view.rerender(<ModelViewer model={{ ...model, url: null }} />);
+    expect(screen.getByText('3D 모델을 불러오고 있어요.')).toBeTruthy();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('모델과 독립적으로 전달받은 mm 치수만 표시하고 제거 시 자원을 정리한다', async () => {
+    const mesh = geometry();
+    parseModel.mockResolvedValue({ geometry: mesh });
+    const view = render(
+      <ModelViewer model={model} dimensionsMm={{ x: 123.4, y: 50, z: 0.5 }} />,
+    );
+    expect(screen.getByText('3D 모델을 불러오고 있어요.')).toBeTruthy();
+    await screen.findByTestId('scene');
+    expect(screen.getByText('123.4 × 50.0 × 0.5 mm')).toBeTruthy();
+    expect(document.body.textContent).not.toContain('private-signature');
+    view.unmount();
+    expect(mesh.dispose).toHaveBeenCalledOnce();
+  });
+
+  it('실패를 알리고 같은 주소를 수동으로 다시 불러올 수 있다', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce({ ok: false } as Response);
+    parseModel.mockResolvedValue({ geometry: geometry() });
+    const onLoadError = vi.fn();
+    render(
+      <ModelViewer
+        model={model}
+        onLoadError={onLoadError}
+        dimensionsMm={{ x: NaN, y: 3, z: 2 }}
+      />,
+    );
+    await screen.findByRole('alert');
+    expect(onLoadError).toHaveBeenCalledWith('a', 'DOWNLOAD_FAILED');
+    expect(screen.getByText('치수를 아직 확인할 수 없어요.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '다시 불러오기' }));
+    await screen.findByTestId('scene');
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('모델 교체 시 요청을 취소하고 뒤늦은 파싱 결과를 버린다', async () => {
+    const old = deferred<{ geometry: BufferGeometry }>();
+    const oldMesh = geometry();
+    const nextMesh = geometry();
+    parseModel
+      .mockReturnValueOnce(old.promise)
+      .mockResolvedValueOnce({ geometry: nextMesh });
+    const view = render(<ModelViewer model={model} />);
+    await waitFor(() => expect(parseModel).toHaveBeenCalledOnce());
+    const firstOptions = vi.mocked(fetch).mock.calls[0][1];
+    view.rerender(
+      <ModelViewer
+        model={{
+          ...model,
+          key: 'b',
+          url: 'https://example.test/b.obj',
+          format: 'obj',
+        }}
+      />,
+    );
+    await screen.findByTestId('scene');
+    expect(firstOptions?.signal?.aborted).toBe(true);
+    await act(async () => {
+      old.resolve({ geometry: oldMesh });
+    });
+    expect(oldMesh.dispose).toHaveBeenCalledOnce();
+    expect(nextMesh.dispose).not.toHaveBeenCalled();
+    view.unmount();
+    expect(nextMesh.dispose).toHaveBeenCalledOnce();
+  });
+
+  it('완료된 모델을 교체하면 이전 geometry를 정리한다', async () => {
+    const oldMesh = geometry();
+    const nextMesh = geometry();
+    parseModel
+      .mockResolvedValueOnce({ geometry: oldMesh })
+      .mockResolvedValueOnce({ geometry: nextMesh });
+    const view = render(<ModelViewer model={model} />);
+    await screen.findByTestId('scene');
+    view.rerender(<ModelViewer model={{ ...model, key: 'new-version' }} />);
+    await screen.findByTestId('scene');
+    expect(oldMesh.dispose).toHaveBeenCalledOnce();
+    expect(nextMesh.dispose).not.toHaveBeenCalled();
+  });
+});

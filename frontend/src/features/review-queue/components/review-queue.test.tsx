@@ -10,6 +10,7 @@ import {
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/lib/api/api-error';
+import { samplePolicy } from '@/features/masters/test/sample-policy';
 import { REVIEW_REVALIDATE_AFTER_MS } from '../hooks/use-review-resource';
 import type {
   ReviewQueueSource,
@@ -20,6 +21,10 @@ import type {
 } from '../types';
 import { ReviewQueue } from './review-queue';
 import { pricedItem, richDetail } from './review-queue.fixtures';
+
+// 품목 조정 대화상자가 쓰는 정책 조회. 이 시험의 관심사가 아니라 샘플 정책으로 대체한다
+const policyApi = vi.hoisted(() => ({ fetchPolicy: vi.fn() }));
+vi.mock('@/features/masters/api/masters-api', () => policyApi);
 
 const navigation = vi.hoisted(() => ({
   search: '',
@@ -143,6 +148,9 @@ function sourceFor(items: ReviewTask[] = [task('first'), task('second')]) {
     reject: vi
       .fn<ReviewQueueSource['reject']>()
       .mockResolvedValue(resolution('REJECTED')),
+    adjust: vi
+      .fn<ReviewQueueSource['adjust']>()
+      .mockResolvedValue(resolution('ADJUSTED')),
   };
 }
 function deferred<T>() {
@@ -168,6 +176,7 @@ const selected = () => screen.getByRole('region', { name: '검토 상세' });
 beforeEach(() => {
   navigation.search = '';
   vi.clearAllMocks();
+  policyApi.fetchPolicy.mockResolvedValue(samplePolicy);
 });
 afterEach(() => {
   cleanup();
@@ -307,11 +316,11 @@ describe('견적 검토 큐', () => {
     expect(panel.textContent).toContain('검토 후 확정');
     expect(panel.textContent).not.toContain('0원');
     expect(panel.textContent).toContain('미판정');
-    // 이 건은 가격 없는 품목이 있어 승인할 수 없고, 품목 조정은 아직 연결되지 않았다. 반려는 누를 수 있다
+    // 이 건은 가격 없는 품목이 있어 승인할 수 없다. 조정(단가를 정함)과 반려는 누를 수 있다
     const disabled = (name: string) =>
       within(panel).getByRole<HTMLButtonElement>('button', { name }).disabled;
     expect(disabled('승인')).toBe(true);
-    expect(disabled('품목 조정')).toBe(true);
+    expect(disabled('품목 조정')).toBe(false);
     expect(disabled('반려')).toBe(false);
     view.navigate(
       within(panel)
@@ -704,6 +713,106 @@ describe('승인·반려 처리 후 갱신', () => {
         '이미 처리된 검토 건이라 다시 처리할 수 없어요.',
       ),
     ).toBeTruthy();
+  });
+});
+
+describe('품목 조정 후 갱신', () => {
+  /** 정책(샘플)의 재질·두께·후공정으로 조정할 수 있는 건 */
+  const adjustable = (id: string, patch: Partial<ReviewTaskDetail> = {}) =>
+    detail(id, {
+      items: [
+        pricedItem({
+          options: {
+            materialCode: 'STD_GREY',
+            layerHeightMm: 0.05,
+            quantity: 10,
+            finishCodes: ['BASIC', 'POLISH'],
+            orientation: 'X_UP',
+          },
+          requestedFinishText: null,
+        }),
+      ],
+      ...patch,
+    });
+
+  it('조정하면 바꾼 품목을 보내고 목록과 상세를 다시 조회해 결과를 보인다', async () => {
+    navigation.search = '?taskId=first';
+    const source = sourceFor();
+    source.detail.mockImplementation(async (id) => adjustable(id));
+    open(source);
+    await within(selected()).findByRole('heading', { name: 'Q-first' });
+    fireEvent.click(await screen.findByRole('button', { name: '품목 조정' }));
+    await screen.findByRole('list', { name: '조정할 품목' });
+    fireEvent.change(screen.getByLabelText(/^수량/), {
+      target: { value: '25' },
+    });
+    fireEvent.change(screen.getByLabelText(/조정 사유/), {
+      target: { value: '수량을 맞췄어요' },
+    });
+    source.detail.mockResolvedValue(
+      adjustable('first', {
+        status: 'ADJUSTED',
+        resolvedAt: '2026-11-04T01:00:00Z',
+      }),
+    );
+    source.list.mockResolvedValue(page([task('second')]));
+    fireEvent.click(screen.getByRole('button', { name: '조정하기' }));
+
+    await waitFor(() =>
+      expect(source.adjust).toHaveBeenCalledWith('first', {
+        items: [
+          {
+            itemNo: 1,
+            options: {
+              materialCode: 'STD_GREY',
+              quantity: 25,
+              finishCodes: ['POLISH'],
+              layerHeightMm: 0.05,
+            },
+          },
+        ],
+        reason: '수량을 맞췄어요',
+      }),
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(source.detail).toHaveBeenCalledTimes(2));
+    expect(source.list).toHaveBeenCalledTimes(2);
+    expect(within(selected()).getByRole('status').textContent).toContain(
+      '조정했어요',
+    );
+    expect(
+      within(selected()).getByText(
+        '이미 처리된 검토 건이라 다시 처리할 수 없어요.',
+      ),
+    ).toBeTruthy();
+  });
+
+  it('다른 운영자가 먼저 처리했다면(409) 안내하고 최신 상태로 바꾼다', async () => {
+    navigation.search = '?taskId=first';
+    const source = sourceFor();
+    source.detail.mockImplementation(async (id) => adjustable(id));
+    source.adjust.mockRejectedValue(
+      new ApiError(409, 'REVIEW_ALREADY_RESOLVED', '이미 처리됨'),
+    );
+    open(source);
+    await within(selected()).findByRole('heading', { name: 'Q-first' });
+    fireEvent.click(await screen.findByRole('button', { name: '품목 조정' }));
+    await screen.findByRole('list', { name: '조정할 품목' });
+    fireEvent.change(screen.getByLabelText(/^수량/), {
+      target: { value: '25' },
+    });
+    fireEvent.change(screen.getByLabelText(/조정 사유/), {
+      target: { value: '사유' },
+    });
+    source.detail.mockResolvedValue(
+      adjustable('first', { status: 'ADJUSTED' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: '조정하기' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(within(selected()).getByRole('status').textContent).toContain(
+      '다른 운영자가 이미 처리한 검토 건',
+    );
+    expect(source.detail).toHaveBeenCalledTimes(2);
   });
 });
 

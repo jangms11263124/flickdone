@@ -18,6 +18,11 @@ export type ReviewRejectInput = ApiRequestBody<
   '/admin/review-tasks/{taskId}/reject',
   'post'
 >;
+export type ReviewAdjustInput = ApiRequestBody<
+  '/admin/review-tasks/{taskId}/adjust',
+  'post'
+>;
+export type ReviewAdjustItem = ReviewAdjustInput['items'][number];
 /** 승인·반려 성공 응답. 처리 뒤 견적 상태와 새 유효기간(승인)을 알려 준다 */
 export type ReviewResolution = ApiResponse<
   '/admin/review-tasks/{taskId}/approve',
@@ -30,4 +35,5 @@ export interface ReviewQueueSource {
   detail(taskId: string, signal: AbortSignal): Promise<ReviewTaskDetail>;
   approve(taskId: string, input: ReviewApproveInput): Promise<ReviewResolution>;
   reject(taskId: string, input: ReviewRejectInput): Promise<ReviewResolution>;
+  adjust(taskId: string, input: ReviewAdjustInput): Promise<ReviewResolution>;
 }

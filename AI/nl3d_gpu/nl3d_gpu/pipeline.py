@@ -17,7 +17,7 @@ from pathlib import Path
 import time
 
 from . import GPU_STAGE_VERSION
-from .failures import GpuFailure, classify, failure_record
+from .failures import GpuFailure, JobStopped, classify, failure_record
 from .settings import EDIT_KEEP_SUFFIX, IMAGE_STYLE_SUFFIX, GpuSettings
 from .source import prepare_edit_source
 from .trace import Trace
@@ -166,6 +166,8 @@ def _steps(job, workdir, parts, trace):
 def run_job(job, workdir, parts, on_stage=None):
     """Run one job into `workdir`. Never raises for a job failure: the record says what happened.
 
+    취소·점유 상실을 뜻하는 JobStopped만 호출자에게 다시 던진다.
+
     Returns {"status": SUCCEEDED|FAILED, "gpuOutput" | "failure", "stages", "moves",
     "restartWorker", ...}. `restartWorker` true means the caller must exit and be started again
     (CUDA context), whether the job itself failed with CUDA_ERROR or only the clean-up after it did.
@@ -184,6 +186,13 @@ def run_job(job, workdir, parts, on_stage=None):
     restart = False
     try:
         record.update(status="SUCCEEDED", **_steps(job, workdir, parts, trace))
+    except JobStopped:
+        # 단계 시작 콜백의 취소를 일반 모델 실패로 덮지 않는다.
+        try:
+            parts.host.cuda.release()
+        except Exception:
+            pass
+        raise
     except Exception as error:
         failure = classify(error)
         record.update(status="FAILED", failure=failure_record(failure, error))

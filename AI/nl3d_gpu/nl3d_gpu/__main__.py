@@ -59,25 +59,18 @@ def write_json(path, value):
     path.write_text(json.dumps(value, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-def main(argv=None):
-    parser = argparse.ArgumentParser(prog="nl3d_gpu")
-    parser.add_argument("--job", required=True, action="append", type=Path)
-    parser.add_argument("--out", required=True, type=Path)
-    args = parser.parse_args(argv)
-    jobs = [read_job(path) for path in args.job]
-    pending = [j for j in jobs if not (args.out / j.job_id / "job.json").is_file()]
-    if not pending:
-        print("남은 작업 없음", flush=True)
-        return 0
-    gpus = chosen_gpus()  # the sidecar and Blender inherit it
-    for key, value in RUNTIME_ENV.items():  # before any torch import
+def start_parts(directory):
+    """일괄 실행과 Pull 워커가 공유하는 시작 순서. torch를 불러오기 전에 GPU·환경을 정한다."""
+    gpus = chosen_gpus()
+    for key, value in RUNTIME_ENV.items():
         os.environ.setdefault(key, value)
     paths = GpuPaths.from_env().check()
-    args.out.mkdir(parents=True, exist_ok=True)
+    directory = Path(directory)
+    directory.mkdir(parents=True, exist_ok=True)
     clock = time.perf_counter()
     stamp = time.strftime("%Y%m%dT%H%M%S")
     cutout = Cutout(
-        paths.cutout_python, paths.birefnet_dir, args.out / f"cutout_{stamp}.log"
+        paths.cutout_python, paths.birefnet_dir, directory / f"cutout_{stamp}.log"
     )
     try:
         host = ModelHost(server_loaders(paths))
@@ -88,9 +81,27 @@ def main(argv=None):
             **host.loads,
             "gpu": gpu_state(),
         }
+        return WorkerParts(host, cutout, BlenderRenderer(paths.blender), bake), startup
+    except BaseException:
+        cutout.close()
+        raise
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="nl3d_gpu")
+    parser.add_argument("--job", required=True, action="append", type=Path)
+    parser.add_argument("--out", required=True, type=Path)
+    args = parser.parse_args(argv)
+    jobs = [read_job(path) for path in args.job]
+    pending = [j for j in jobs if not (args.out / j.job_id / "job.json").is_file()]
+    if not pending:
+        print("남은 작업 없음", flush=True)
+        return 0
+    stamp = time.strftime("%Y%m%dT%H%M%S")
+    parts, startup = start_parts(args.out)
+    try:
         write_json(args.out / f"startup_{stamp}.json", startup)
         print("워커 시작:", json.dumps(startup, ensure_ascii=False), flush=True)
-        parts = WorkerParts(host, cutout, BlenderRenderer(paths.blender), bake)
         for job in pending:
             print(f"\n=== {job.job_id} [{job.kind}]", flush=True)
             folder = args.out / job.job_id
@@ -111,7 +122,7 @@ def main(argv=None):
                 print("CUDA 오류: 프로세스를 새로 시작해야 합니다.", flush=True)
                 return RESTART_EXIT_CODE
     finally:
-        cutout.close()
+        parts.cutout.close()
     return 0
 
 

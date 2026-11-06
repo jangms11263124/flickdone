@@ -1,12 +1,19 @@
-import { ObjectStorage } from '../../src/storage/object-storage';
+import {
+  ObjectStorage,
+  type ObjectPage,
+} from '../../src/storage/object-storage';
 
 type StoredObject = {
   sizeBytes: number;
   contentType: string | null;
   bytes?: Buffer;
+  /** 고아 정리 시험은 이 값을 과거로 바꿔 오래된 객체를 만든다 */
+  modifiedAt: Date;
 };
 type Operation =
-  'presignPut' | 'presignGet' | 'head' | 'copy' | 'read' | 'delete';
+  'presignPut' | 'presignGet' | 'head' | 'copy' | 'read' | 'delete' | 'list';
+/** S3 ListObjectsV2 한 쪽 최대 개수 */
+const LIST_PAGE = 1000;
 type GetOptions = { contentType: string; fileName: string };
 
 /**
@@ -23,6 +30,8 @@ export class FakeObjectStorage extends ObjectStorage {
   copySizeDelta = 0;
   /** 복사 직전에 원본이 사라진 것처럼 */
   vanishBeforeCopy = false;
+  /** 주면 copy가 이 함수가 돌려준 약속이 풀릴 때까지 멈춘다(복사 중에 다른 요청을 끼우는 동시성 시험) */
+  copyGate: (() => Promise<void>) | null = null;
 
   /** bytes를 주면 `read`가 그 내용을 돌려준다(사양서 시험). 없으면 크기만 흉내 낸다 */
   put(
@@ -35,6 +44,7 @@ export class FakeObjectStorage extends ObjectStorage {
       sizeBytes,
       contentType,
       ...(bytes ? { bytes } : {}),
+      modifiedAt: new Date(),
     });
   }
 
@@ -45,6 +55,7 @@ export class FakeObjectStorage extends ObjectStorage {
       delete this.failures[op];
     this.copySizeDelta = 0;
     this.vanishBeforeCopy = false;
+    this.copyGate = null;
   }
 
   presignPut(key: string): Promise<string> {
@@ -81,7 +92,8 @@ export class FakeObjectStorage extends ObjectStorage {
     });
   }
 
-  copy(from: string, to: string): Promise<boolean> {
+  async copy(from: string, to: string): Promise<boolean> {
+    if (this.copyGate) await this.copyGate();
     return this.run('copy', from, () => {
       if (this.vanishBeforeCopy) this.objects.delete(from);
       const source = this.objects.get(from);
@@ -89,6 +101,7 @@ export class FakeObjectStorage extends ObjectStorage {
       this.objects.set(to, {
         ...source,
         sizeBytes: source.sizeBytes + this.copySizeDelta,
+        modifiedAt: new Date(),
       });
       return true;
     });
@@ -97,6 +110,25 @@ export class FakeObjectStorage extends ObjectStorage {
   delete(key: string): Promise<void> {
     return this.run('delete', key, () => {
       this.objects.delete(key);
+    });
+  }
+
+  /** next는 앞 쪽의 마지막 키 (실제 S3는 불투명한 토큰) */
+  list(prefix: string, next: string | null): Promise<ObjectPage> {
+    return this.run('list', prefix, () => {
+      const keys = [...this.objects.keys()]
+        .filter(
+          (key) => key.startsWith(prefix) && (next === null || key > next),
+        )
+        .sort((a, b) => (a < b ? -1 : 1));
+      const page = keys.slice(0, LIST_PAGE);
+      return {
+        objects: page.map((key) => ({
+          key,
+          modifiedAt: this.objects.get(key)!.modifiedAt,
+        })),
+        next: keys.length > LIST_PAGE ? (page.at(-1) ?? null) : null,
+      };
     });
   }
 

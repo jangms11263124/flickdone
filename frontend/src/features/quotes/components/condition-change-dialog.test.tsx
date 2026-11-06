@@ -159,6 +159,9 @@ describe('조건 바꾸기 대화상자 (05-2)', () => {
 
     const detail = within(dialog).getByRole('region', { name: '금액 자세히' });
     expect(toggle.getAttribute('aria-controls')).toBe(detail.id);
+    // 대화상자 안 상자는 테두리 없이 옅은 바탕 (docs/ui-rules.md 3.2)
+    expect(detail.className).toContain('bg-secondary');
+    expect(detail.className).not.toContain('border');
     expect(within(detail).getByText('part-1.stl')).toBeTruthy();
     // 합계 · 예상 납기는 아래 줄에 늘 보이니 자세히에는 없다
     expect(within(detail).queryByText('합계')).toBeNull();
@@ -270,6 +273,8 @@ describe('조건 바꾸기 대화상자 (05-2)', () => {
     const retry = await within(dialog).findByRole('button', {
       name: '다시 불러오기',
     });
+    // 다시 할 수 있는 오류: 빨간 상자 없이 문구 옆 옅은 파랑 작은 버튼 (docs/ui-rules.md 2.3)
+    expect(retry.dataset.variant).toBe('soft');
 
     fail = false;
     const before = countCalls(calls, 'GET /api/v1/materials');
@@ -425,13 +430,14 @@ describe('조건 바꾸기 대화상자 (05-2)', () => {
       within(dialog).getByRole('button', { name: '모든 품목에 적용' }),
     );
 
-    fireEvent.click(
-      await within(dialog).findByRole(
-        'button',
-        { name: '견적서 다시 불러오기' },
-        AFTER_ESTIMATE,
-      ),
+    const reload = await within(dialog).findByRole(
+      'button',
+      { name: '견적서 다시 불러오기' },
+      AFTER_ESTIMATE,
     );
+    // 본문이 안내로 바뀌어 할 일이 이것 하나라 꽉 찬 파랑 (docs/ui-rules.md 2.1)
+    expect(reload.dataset.variant).toBe('primary');
+    fireEvent.click(reload);
 
     expect(
       await screen.findByRole('button', { name: '조건 바꾸기' }),

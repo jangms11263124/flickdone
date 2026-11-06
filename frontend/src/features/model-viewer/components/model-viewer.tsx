@@ -1,0 +1,196 @@
+'use client';
+
+import { Component, useId, useState } from 'react';
+import type { ReactNode } from 'react';
+import dynamic from 'next/dynamic';
+import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
+import { useModelGeometry } from '../hooks/use-model-geometry';
+import type {
+  ModelDimensionsMm,
+  ModelLoadFailure,
+  ModelViewerProps,
+  ViewerModel,
+} from '../types';
+
+const ModelScene = dynamic(() => import('./model-scene'), {
+  ssr: false,
+  loading: () => <ViewerMessage>3D 미리보기를 준비하고 있어요.</ViewerMessage>,
+});
+
+function ViewerMessage({
+  children,
+  error = false,
+}: {
+  children: ReactNode;
+  error?: boolean;
+}) {
+  return (
+    <div
+      role={error ? 'alert' : 'status'}
+      className="grid h-full place-content-center gap-3 px-6 text-center text-label text-muted-foreground"
+    >
+      {children}
+    </div>
+  );
+}
+
+class SceneBoundary extends Component<
+  { children: ReactNode },
+  { failed: boolean }
+> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    return this.state.failed ? (
+      <ViewerMessage error>
+        이 환경에서는 3D 미리보기를 열 수 없어요.
+      </ViewerMessage>
+    ) : (
+      this.props.children
+    );
+  }
+}
+
+function ViewerSession({
+  model,
+  onLoadError,
+  onRetry,
+}: {
+  model: ViewerModel;
+  onLoadError?: (key: string, reason: ModelLoadFailure) => void;
+  onRetry?: () => void;
+}) {
+  const [attempt, setAttempt] = useState(0);
+  return (
+    <LoadedViewer
+      key={attempt}
+      model={model}
+      onLoadError={onLoadError}
+      onRetry={onRetry ?? (() => setAttempt((value) => value + 1))}
+    />
+  );
+}
+
+function LoadedViewer({
+  model,
+  onLoadError,
+  onRetry,
+}: {
+  model: ViewerModel;
+  onLoadError?: (key: string, reason: ModelLoadFailure) => void;
+  onRetry: () => void;
+}) {
+  const { preview, error } = useModelGeometry(model, onLoadError);
+  const [reset, setReset] = useState(0);
+  const hintId = useId();
+  if (error) {
+    return (
+      <ViewerMessage error>
+        <p>
+          {error === 'MODEL_TOO_COMPLEX'
+            ? '미리보기로 열기에는 복잡한 모델이에요.'
+            : '3D 미리보기를 불러오지 못했어요.'}
+        </p>
+        <Button
+          variant="secondary"
+          className="justify-self-center"
+          onClick={onRetry}
+        >
+          다시 불러오기
+        </Button>
+      </ViewerMessage>
+    );
+  }
+  if (!preview)
+    return <ViewerMessage>3D 모델을 불러오고 있어요.</ViewerMessage>;
+  return (
+    <div className="relative h-full">
+      <SceneBoundary>
+        <ModelScene
+          geometry={preview.geometry}
+          reset={reset}
+          label={model.label}
+          hintId={hintId}
+        />
+      </SceneBoundary>
+      <Button
+        variant="secondary"
+        size="sm"
+        className="absolute top-3 right-3"
+        onClick={() => setReset((value) => value + 1)}
+      >
+        시점 초기화
+      </Button>
+      <p
+        id={hintId}
+        className="pointer-events-none absolute right-3 bottom-3 left-3 text-center text-caption text-muted-foreground"
+      >
+        <span className="[@media(pointer:coarse)]:hidden">
+          드래그로 회전 · 스크롤로 확대 · 우클릭으로 이동
+          <span className="sr-only">
+            . 키보드 화살표로 회전, 더하기·빼기로 확대·축소, Home으로 시점
+            초기화
+          </span>
+        </span>
+        <span className="[@media(pointer:fine)]:hidden">
+          한 손가락으로 회전 · 두 손가락으로 확대·이동
+        </span>
+      </p>
+    </div>
+  );
+}
+
+function Dimensions({
+  value,
+}: {
+  value: ModelDimensionsMm | null | undefined;
+}) {
+  const valid =
+    value &&
+    [value.x, value.y, value.z].every(
+      (axis) => Number.isFinite(axis) && axis >= 0,
+    );
+  return (
+    <dl className="border-t border-border px-4 py-3 text-label">
+      <dt className="text-caption text-muted-foreground">크기 (X × Y × Z)</dt>
+      <dd className="mt-1 tabular-nums">
+        {valid
+          ? `${value.x.toFixed(1)} × ${value.y.toFixed(1)} × ${value.z.toFixed(1)} mm`
+          : '치수를 아직 확인할 수 없어요.'}
+      </dd>
+    </dl>
+  );
+}
+
+export function ModelViewer({
+  model,
+  dimensionsMm,
+  onLoadError,
+  onRetry,
+  showDimensions = true,
+  className,
+}: Readonly<ModelViewerProps>) {
+  return (
+    <section
+      aria-label={model ? `${model.label} 모델 보기` : '모델 보기'}
+      className={cn('w-full overflow-hidden bg-canvas', className)}
+    >
+      <div className="h-80 w-full md:h-96" aria-busy={!!model && !model.url}>
+        {model ? (
+          <ViewerSession
+            key={`${model.key}:${model.format}:${model.url}`}
+            model={model}
+            onLoadError={onLoadError}
+            onRetry={onRetry}
+          />
+        ) : (
+          <ViewerMessage>미리 볼 파일을 선택해주세요.</ViewerMessage>
+        )}
+      </div>
+      {model && showDimensions && <Dimensions value={dimensionsMm} />}
+    </section>
+  );
+}

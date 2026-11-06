@@ -1,5 +1,16 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
-import { and, count, desc, eq, gt, inArray, lt, or, sql } from 'drizzle-orm';
+import {
+  and,
+  count,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  lt,
+  or,
+  sql,
+} from 'drizzle-orm';
 import type { Request } from 'express';
 import { z } from 'zod';
 import {
@@ -7,7 +18,7 @@ import {
   assertActiveActor,
   type AuthUser,
 } from '../auth/auth.guard';
-import { publicId } from '../auth/auth-crypto';
+import { AuthKeys, publicId } from '../auth/auth-crypto';
 import { RateLimitService } from '../auth/rate-limit.service';
 import { ApiError } from '../common/api-error';
 import {
@@ -31,6 +42,8 @@ import {
   type ModelJobResponse,
 } from './model-jobs.schema';
 import { modelJobEventStream, notifyModelJob } from './model-job-events';
+import { isInterpretationOf } from './interpretation-id';
+import { storedResultFile } from './model-job-stored-result';
 
 type ModelJob = typeof modelJobs.$inferSelect;
 
@@ -55,6 +68,10 @@ const MESSAGES: Record<string, string> = {
   MODEL_JOB_IN_PROGRESS:
     '진행 중인 3D 작업이 있어요. 끝나거나 취소한 뒤 다시 요청해 주세요',
   MODEL_JOB_FINISHED: '이미 끝난 작업입니다',
+  MODEL_JOB_NOT_SUCCEEDED:
+    '고칠 원본 작업을 아직 다 만들지 않았거나 실패했습니다',
+  MODEL_JOB_RESULT_GONE:
+    '원본 작업의 결과 파일을 찾을 수 없습니다. 다시 만든 뒤 고쳐 주세요',
   RATE_LIMITED: '대기 중인 3D 작업이 많아요. 잠시 뒤 다시 요청해 주세요',
 };
 function fail(
@@ -154,6 +171,7 @@ export class ModelJobsService {
     private readonly idempotency: IdempotencyService,
     private readonly rateLimit: RateLimitService,
     private readonly listener: PgListener,
+    private readonly keys: AuthKeys,
   ) {}
 
   private async customer(request: Request): Promise<AuthUser> {
@@ -192,6 +210,11 @@ export class ModelJobsService {
     actor: AuthUser,
     command: ModelJobCreate,
   ): Promise<ModelJob> {
+    const interpretationId = await this.checkedInterpretationId(
+      tx,
+      actor,
+      command,
+    );
     // 계정을 잠가 같은 고객의 동시 접수를 줄 세운다 (진행 중 1건 확인이 겹치지 않게)
     const [account] = await tx
       .select()
@@ -223,6 +246,9 @@ export class ModelJobsService {
     const sourceFileId = command.sourceFileId
       ? await this.sourceFile(tx, actor, command.sourceFileId)
       : null;
+    const sourceJobId = command.sourceJobId
+      ? await this.sourceJob(tx, actor, command.sourceJobId)
+      : null;
     // 시간당 접수 한도는 만들어지는 작업만 센다: 같은 트랜잭션이라 거절·롤백되면 센 것도 되돌리고,
     // 같은 Idempotency-Key 재요청은 이 콜백을 다시 돌지 않는다
     await this.rateLimit.consume(
@@ -242,7 +268,8 @@ export class ModelJobsService {
         customerId: actor.id,
         kind,
         sourceFileId,
-        interpretationId: command.interpretationId ?? null,
+        sourceJobId,
+        interpretationId,
         plan: command.plan,
         output: {
           ...(command.output.maxDimensionMm === undefined
@@ -267,6 +294,50 @@ export class ModelJobsService {
     return job;
   }
 
+  /**
+   * 생성형 단계(promptEn)는 금지 내용 검사를 거친 해석 그대로만 받는다 (227 후속, S15P31D110-258).
+   * 해석 ID가 없으면 같은 단계로 접수했던 내 작업의 해석 ID를 쓴다: 화면의 '다시 만들기'는 작업 계획만 다시 보낸다
+   */
+  private async checkedInterpretationId(
+    tx: Tx,
+    actor: AuthUser,
+    command: ModelJobCreate,
+  ): Promise<string | null> {
+    const { generative } = command.plan;
+    if (!generative) return command.interpretationId ?? null;
+    let id = command.interpretationId ?? null;
+    if (!id) {
+      const [earlier] = await tx
+        .select({ id: modelJobs.interpretationId })
+        .from(modelJobs)
+        .where(
+          and(
+            eq(modelJobs.customerId, actor.id),
+            isNotNull(modelJobs.interpretationId),
+            sql`${modelJobs.plan}->'generative' = ${JSON.stringify(generative)}::jsonb`,
+          ),
+        )
+        .orderBy(desc(modelJobs.createdAt))
+        .limit(1);
+      id = earlier?.id ?? null;
+    }
+    if (id && isInterpretationOf(this.keys, id, actor.id, generative))
+      return id;
+    throw new ApiError(
+      HttpStatus.BAD_REQUEST,
+      'VALIDATION_FAILED',
+      '요청 형식이 올바르지 않습니다',
+      {
+        fields: [
+          {
+            path: 'interpretationId',
+            reason: '해석 결과와 다른 계획입니다. 문장을 다시 해석해 주세요',
+          },
+        ],
+      },
+    );
+  }
+
   /** 편집 원본: 본인 MODEL 파일, 업로드 완료, 삭제 전 (주문의 파일 확인과 같은 기준) */
   private async sourceFile(
     tx: Tx,
@@ -285,6 +356,35 @@ export class ModelJobsService {
     if (file.status !== 'UPLOADED')
       fail(HttpStatus.UNPROCESSABLE_ENTITY, 'FILE_INVALID');
     return file.id;
+  }
+
+  /**
+   * 편집 원본으로 쓸 다 만든 내 작업 (178, 계약 8.2). 그 작업의 result.stl(mm)을 GPU·CPU 단계가 원본으로 받는다.
+   * 남의 작업·없는 작업은 404, 다 만들지 않았으면 409, 저장된 결과에 출력 파일이 없으면 410
+   */
+  private async sourceJob(
+    tx: Tx,
+    actor: AuthUser,
+    jobPublicId: string,
+  ): Promise<string> {
+    const [source] = await tx
+      .select()
+      .from(modelJobs)
+      .where(
+        and(
+          eq(modelJobs.publicId, jobPublicId),
+          eq(modelJobs.customerId, actor.id),
+        ),
+      )
+      .for('share');
+    if (!source) fail(HttpStatus.NOT_FOUND, 'NOT_FOUND');
+    if (source.status !== 'SUCCEEDED')
+      fail(HttpStatus.CONFLICT, 'MODEL_JOB_NOT_SUCCEEDED', {
+        status: source.status,
+      });
+    if (!storedResultFile(source, 'PRINT'))
+      fail(HttpStatus.GONE, 'MODEL_JOB_RESULT_GONE');
+    return source.id;
   }
 
   async get(request: Request, jobId: string): Promise<ModelJobResponse> {
@@ -376,6 +476,12 @@ export class ModelJobsService {
       : [];
     const publicIdOf = (value: string | null) =>
       files.find((file) => file.id === value)?.publicId ?? null;
+    const [sourceJob] = job.sourceJobId
+      ? await db
+          .select({ publicId: modelJobs.publicId })
+          .from(modelJobs)
+          .where(eq(modelJobs.id, job.sourceJobId))
+      : [];
     const output = job.output as ModelJobResponse['output'];
     return {
       jobId: job.publicId,
@@ -385,6 +491,7 @@ export class ModelJobsService {
       plan: job.plan as ModelJobResponse['plan'],
       output,
       sourceFileId: publicIdOf(job.sourceFileId),
+      sourceJobId: sourceJob?.publicId ?? null,
       result: publicResult(job.result),
       failure: publicFailure(job.failure),
       resultFileId: publicIdOf(job.resultFileId),

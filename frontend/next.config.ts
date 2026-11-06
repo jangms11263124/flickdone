@@ -28,6 +28,27 @@ const nextConfig: NextConfig = {
       { source: '/api/v1/:path*', destination: `${API_ORIGIN}/api/v1/:path*` },
     ];
   },
+  // 보안 응답 헤더. 다른 사이트 iframe에 끼우는 클릭재킹을 막는다. HSTS는 nginx 몫
+  headers() {
+    return [
+      {
+        source: '/:path*',
+        headers: [
+          { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" },
+          { key: 'X-Frame-Options', value: 'DENY' },
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          {
+            key: 'Referrer-Policy',
+            value: 'strict-origin-when-cross-origin',
+          },
+          {
+            key: 'Permissions-Policy',
+            value: 'camera=(), microphone=(), geolocation=()',
+          },
+        ],
+      },
+    ];
+  },
 };
 
 export default nextConfig;

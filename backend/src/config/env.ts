@@ -66,8 +66,13 @@ export const envSchema = z
       .regex(/^[a-z0-9-]+$/)
       .default('us-east-1'),
     STORAGE_BUCKET: z.string().min(3).optional(),
+    // 서명 URL에만 쓰는 버킷 이름. KakaoCloud는 서명 없는 CORS 사전 요청에서 프로젝트를 알 수 없어
+    // `<프로젝트ID>:<버킷>`이 필요하지만, 서버의 조회·복사·삭제는 이 이름이면 NoSuchBucket. 비우면 STORAGE_BUCKET
+    STORAGE_SIGNATURE_BUCKET: z.string().min(3).optional(),
     STORAGE_ACCESS_KEY: z.string().min(1).optional(),
     STORAGE_SECRET_KEY: z.string().min(1).optional(),
+    // 고아 객체 정리 (docs/erd.md 3.14). 버킷을 이 DB와 대조해 기록 없는 객체를 지우므로, 버킷을 이 DB만 쓰는 배포에서만 1
+    STORAGE_ORPHAN_CLEANUP: z.enum(['0', '1']).default('0'),
     // 분석 요청 발행 (docs/api.md 12.1). KakaoCloud Pub/Sub v2. 토픽 ID가 없으면 발행기를 켜지 않는다(로컬은 워커 --mode local).
     // 주소·키 이름은 Python 워커와 같고, 키는 그 토픽의 발행 권한이 있어야 한다
     PUBSUB_TOPIC_ID: z.string().min(1).optional(),
@@ -160,6 +165,19 @@ export const envSchema = z
       message:
         'STORAGE_PUBLIC_ENDPOINT는 STORAGE_ENDPOINT와 함께 넣어야 합니다',
       path: ['STORAGE_PUBLIC_ENDPOINT'],
+    },
+  )
+  // 다른 버킷이면 브라우저는 A에 올리고 서버는 B를 조회해 업로드 완료가 늘 실패한다
+  .refine(
+    ({ STORAGE_SIGNATURE_BUCKET: signature, STORAGE_BUCKET: bucket }) =>
+      !signature ||
+      (bucket !== undefined &&
+        (signature === bucket ||
+          (signature.endsWith(`:${bucket}`) && !signature.startsWith(':')))),
+    {
+      message:
+        'STORAGE_SIGNATURE_BUCKET은 STORAGE_BUCKET과 같거나 <프로젝트ID>:<STORAGE_BUCKET>이어야 합니다',
+      path: ['STORAGE_SIGNATURE_BUCKET'],
     },
   );
 

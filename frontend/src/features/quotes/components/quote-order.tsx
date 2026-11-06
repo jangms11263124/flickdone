@@ -30,7 +30,7 @@ import { QuoteSteps } from './quote-steps';
 import { AMOUNT_ROW, DueDates } from './quote-summary';
 
 // 제목을 테두리 위가 아니라 카드 안에 둔다 (띄운 legend는 일반 칸처럼 놓인다)
-const LEGEND = 'float-left text-title';
+const LEGEND = 'float-left text-title font-semibold';
 
 /**
  * 05-3 주문 정보 · 확정 (F3-02). 주문할 수 있는 견적(QUOTED · 만료 전 · 금액 확정 · 최소 금액 충족)만 들어오고,
@@ -159,7 +159,7 @@ function OrderForm({
           <PaymentSteps />
           <fieldset
             disabled={placing || expired}
-            className="grid gap-2 rounded-card border border-border p-4"
+            className="grid gap-2 rounded-card border border-border bg-card p-4"
           >
             <legend className={LEGEND}>동의</legend>
             <label className="flex items-start gap-2 text-label">
@@ -249,8 +249,11 @@ function OrderItems({
       aria-labelledby="order-items-title"
       className="grid gap-3 rounded-card border border-border bg-card p-4"
     >
-      <h2 id="order-items-title" className="text-title">
-        제작 조건 · 품목 {quote.items.length}개
+      <h2 id="order-items-title" className="text-title font-semibold">
+        제작 조건 · 품목{' '}
+        <span className="font-normal text-muted-foreground">
+          {quote.items.length}개
+        </span>
       </h2>
       <ul className="grid gap-2">
         {quote.items.map((item) => {
@@ -311,7 +314,7 @@ function WarningChecks({
     >
       <legend className={`${LEGEND} flex items-center gap-2`}>
         제작 경고 확인{' '}
-        <span className="text-warning tabular-nums">
+        <span className="font-normal text-warning tabular-nums">
           {checked.size} / {total}
         </span>
       </legend>
@@ -374,7 +377,7 @@ function OrderSummary({ quote }: { quote: QuoteSheet }) {
       aria-labelledby="order-summary-title"
       className="grid gap-4 rounded-card border border-border bg-card p-4"
     >
-      <h2 id="order-summary-title" className="text-title">
+      <h2 id="order-summary-title" className="text-title font-semibold">
         주문 요약
       </h2>
       <dl className="grid gap-2 text-body">

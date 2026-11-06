@@ -1,4 +1,5 @@
 import type { CatalogNames } from '@/features/quotes/api/quote-sheet-api';
+import { dfmRuleName } from '@/features/quotes/utils/quote-sheet';
 import { formatMoney, formatMonthDay } from '@/lib/format';
 import type { AsyncResource } from '@/shared/hooks/use-async-resource';
 import type {
@@ -36,6 +37,26 @@ export function itemConditionParts(
     ...finishes,
     `레이어 ${DECIMAL.format(item.layerHeightMm)} mm`,
   ];
+}
+
+const REVIEW_FLAG_LABEL: Record<string, string> = {
+  DUE_DATE_AT_RISK: '예상 납기가 희망 납기보다 늦어요',
+};
+
+/** 검토 표시(reviewFlags) 문구. 명세에 없는 값이 와도 화면이 깨지지 않게 코드 그대로 보인다 */
+export function reviewFlagLabel(code: string) {
+  return Object.hasOwn(REVIEW_FLAG_LABEL, code)
+    ? REVIEW_FLAG_LABEL[code]
+    : code;
+}
+
+/** 품목 DFM 경고 동의 규칙 이름들('최소 벽 두께 · 과다 서포트'). 동의한 규칙이 없으면 null */
+export function acknowledgedRuleText(
+  item: Pick<OrderItem, 'acknowledgedWarnRules'>,
+) {
+  return item.acknowledgedWarnRules.length === 0
+    ? null
+    : item.acknowledgedWarnRules.map(dfmRuleName).join(' · ');
 }
 
 /** 0.1 → '10%' */
