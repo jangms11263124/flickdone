@@ -36,7 +36,7 @@
 - 사용자: `Authorization: Bearer <accessToken>`. accessToken은 JWT 15분(`sub`는 사용자 `publicId`, `tokenVersion` 포함). refresh 토큰은 httpOnly·Secure·SameSite=Strict 쿠키, `/api/v1/auth` 경로 한정, 14일, 교체형. 신뢰 기기 쿠키는 같은 속성, 90일, 로그인 실패 제한에 쓴다
 - 외부 시스템: `Authorization: Bearer <serviceToken>` + 허용 범위(`scopes`). 서비스 토큰은 `svc_`로 시작하고 DB에는 해시만 저장. 헤더가 없거나 폐기된 토큰·모르는 토큰은 `401 UNAUTHORIZED`, 허용 범위 밖은 `403 FORBIDDEN`
 - 역할 검사: 표의 권한(C 고객 · O 운영자 · A 관리자) 밖이면 `403 FORBIDDEN`. 역할은 토큰이 아니라 요청마다 DB에서 읽는다 → 강등이 바로 반영
-- 인증 가드는 요청마다 사용자의 `status`(=`ACTIVE`)·`deleted_at`·`tokenVersion`을 확인한다(짧은 캐시) → 비활성·강등·탈퇴가 즉시 반영. 쓰기 요청은 업무 트랜잭션 안에서 한 번 더 확인한다 ([동시성](#동시성))
+- 인증 가드는 요청마다 사용자의 `status`(=`ACTIVE`)·`deleted_at`·`tokenVersion`을 확인한다(캐시 없이 요청마다 DB 조회) → 비활성·강등·탈퇴가 즉시 반영. 쓰기 요청은 업무 트랜잭션 안에서 한 번 더 확인한다 ([동시성](#동시성))
 - CSRF: 쿠키를 받거나 쓰는 요청은 SameSite=Strict 쿠키에 더해 `X-Requested-With` 헤더 필수(비어 있지 않은 값, 프론트는 `XMLHttpRequest`). 없으면 `403 FORBIDDEN`. 대상은 가입·로그인·`/auth/refresh`·`/auth/logout`·`/auth/password-reset`, 그리고 Authorization 없이 비회원 쿠키로 보내는 요청(회원·비회원 겸용 API는 Authorization이 없을 때만 검사). 탈퇴(`DELETE /me`)는 Authorization으로 인증하고 refresh 쿠키를 지우기만 해 대상이 아니다(쿠키를 읽어 쓰지 않으므로 위조 요청이 할 수 있는 것이 없다)
 
 ### 요청 주체·로그인
@@ -77,7 +77,7 @@ GET /api/v1/quotes?page=1&size=20
 
 ### 처리 순서
 
-모든 엔드포인트가 이 순서를 따른다.
+원칙은 이 순서다. 예외: 품목 옵션 수정·`PATCH /quotes/{quoteNo}`는 `DRAFT` 검사(`409 QUOTE_NOT_EDITABLE`)를 본문 검증(`400`)보다 먼저 하고, `GET /files/{fileId}/download-url`은 `purpose` 검증(`400`)을 소유 확인(`404`)보다 먼저 한다.
 
 1. 인증·허용 범위
 2. 소유 확인 (남의 것은 `404`)
@@ -183,7 +183,7 @@ sequenceDiagram
 
 ### `POST /auth/signup` — 가입
 
-이메일·비밀번호로 가입한다. 역할은 `CUSTOMER` 고정. 이메일은 공백을 지우고 소문자로 정규화한다. 가입하면 바로 로그인 상태가 되고 응답·쿠키는 로그인과 같다.
+이메일·비밀번호로 가입한다. 역할은 `CUSTOMER` 고정. 이메일은 공백을 지우고 소문자로 정규화한다. 가입하면 바로 로그인 상태가 되고 응답 본문·쿠키는 로그인과 같다(상태는 `201`, 로그인은 `200`).
 
 | 요청 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
@@ -362,7 +362,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 **처리 순서**
 1. 주체 행(사용자·비회원 세션) 공유 잠금 → `UPLOADING → UPLOADED` 조건부 갱신(`deleted_at IS NULL`)으로 파일 행 잠금. 이긴 요청만 진행하고, 진 요청·재호출은 상태로 판단 (아래 "다시 호출하면")
 2. 임시 객체 크기를 HEAD로 먼저 확인한다. 100MB 초과면 복사하지 않는다
-3. 통과하면 **매번 새로 만든 불변 키**(`files/{임의 값}`, 경로에 내부 id 없음)로 서버 측 복사하고, 복사본의 크기·확장자를 다시 확인한다
+3. 통과하면 **매번 새로 만든 불변 키**(`files/{임의 값}`, 경로에 내부 id 없음)로 서버 측 복사하고, 복사본의 크기를 다시 확인한다
 4. 같은 트랜잭션에서 `storage_key`·`size_bytes`를 기록하고, `MODEL`이면 분석 작업·outbox를 만든다 → 커밋 → 임시 키 삭제
 
 **실패할 때**
@@ -535,7 +535,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 
 `specFile` (S15P31D110-276): 붙은 사양서 `{ fileId, name, interpreted }`. 붙은 사양서가 없거나 삭제됐으면 `null`, 이름이 없으면 공개 id. `interpreted`는 **지금 붙은 사양서로 성공한 해석**(그 사양서를 넘긴 `interpret` 회차의 결과가 형식에 맞음)이 있는지다. 견적 받기의 판정(사양서가 붙었는데 성공한 해석이 없으면 키워드 검토)과 같은 함수로 판정하므로, `false`인 채로 견적을 받으면 운영자 검토로 간다. 사양서를 바꾸면 새 사양서 기준으로 다시 `false`가 된다. 사양서를 읽지 못해(`specUnreviewed`) 글만 해석한 회차와, 해석하는 사이 조건이 바뀌어 결과를 버린 회차(`stale`)는 사양서 해석으로 치지 않는다 (S15P31D110-281).
 
-**에러**: `400 VALIDATION_FAILED` (품목 파일이 사양서, `specFileId`가 조건에 맞지 않음. 품목이면 `details.itemIndex`) · `409 FILE_NOT_READY`·`422 FILE_INVALID`·`410 FILE_DELETED` (`details.itemIndex`) · `429 RATE_LIMITED` (`details.reason: DRAFT_LIMIT`·`GUEST_DRAFT_LIMIT`·`DAILY_QUOTE_LIMIT`)
+**에러**: `400 VALIDATION_FAILED` (품목 파일이 사양서, `specFileId`가 조건에 맞지 않음. 품목이면 `details.itemIndex`) · `400 MATERIAL_FINISH_INCOMPATIBLE` (`details.itemNo`) · `409 FILE_NOT_READY`·`422 FILE_INVALID`·`410 FILE_DELETED` (`details.itemIndex`) · `429 RATE_LIMITED` (`details.reason: DRAFT_LIMIT`·`GUEST_DRAFT_LIMIT`·`DAILY_QUOTE_LIMIT`) · `503 AI_POLICY_NOT_CONFIGURED` (재질·검토 설정·기본 장비 없음)
 
 - `itemIndex`는 요청 `items[]`의 위치(0부터). 사양서 파일 오류에는 없다. 없거나 남의 파일(`404`)에는 위치를 붙이지 않는다(파일이 있다는 것도 알리지 않음)
 - 판정 순서(S15P31D110-274): 없거나 남의 파일 `404` → 파일 종류 `400` → 품목·사양서 파일을 함께 [ERD 1.9](./erd.md) 순서(삭제 `410` → 업로드 중 `409` → 해석 불가 `422`, 같은 오류면 앞 항목). 수량 범위(1~10,000)는 본문 형식 오류라 이보다 먼저 `400 VALIDATION_FAILED`(`details.fields`)이고, 정책 옵션 오류(비활성 재질·후공정 조합·레이어 두께)는 그 뒤 `details.itemNo`(배열 위치 + 1). 하루 생성 한도(`DAILY_QUOTE_LIMIT`)는 맨 끝에서 세므로 앞의 거절은 한도를 쓰지 않는다(S15P31D110-282)
@@ -633,13 +633,15 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 
 응답은 `itemNo`.
 
-**처리 순서**: 파일 행 공유 잠금 → 견적 행 배타 잠금 (공통 잠금 순서, [ERD 설계서](./erd.md) 1장 공통 규칙) → `DRAFT`인지 → 파일 검증(`POST /quotes`와 같음) → 다음 `itemNo` = 발급된 최대 번호 + 1 (뺀 품목 포함). 99를 넘으면 `400 VALIDATION_FAILED`
+**처리 순서**: 파일 행 공유 잠금·파일 검증(`POST /quotes`와 같음) → 견적 행 배타 잠금 (공통 잠금 순서, [ERD 설계서](./erd.md) 1장 공통 규칙) → `DRAFT`인지 → 다음 `itemNo` = 발급된 최대 번호 + 1 (뺀 품목 포함). 99를 넘으면 `400 VALIDATION_FAILED`. 파일 오류를 `DRAFT`보다 먼저 보므로, `DRAFT`가 아닌 견적에 삭제된 파일을 담으면 `410 FILE_DELETED`
 
-**에러**: `400 VALIDATION_FAILED` (품목 번호 99 초과, 사양서 파일) · `409 QUOTE_NOT_EDITABLE` · `409 FILE_NOT_READY` · `422 FILE_INVALID` · `410 FILE_DELETED`
+**에러**: `400 VALIDATION_FAILED` (품목 번호 99 초과, 사양서 파일) · `400 MATERIAL_FINISH_INCOMPATIBLE` (`details.itemNo`) · `409 QUOTE_NOT_EDITABLE` · `409 FILE_NOT_READY` · `422 FILE_INVALID` · `410 FILE_DELETED` · `503 AI_POLICY_NOT_CONFIGURED` (재질·검토 설정·기본 장비 없음)
 
 ### `PATCH /quotes/{quoteNo}/items/{itemNo}` — 품목 옵션 수정
 
 재질·수량·후공정·레이어 두께를 바꾼다. 마스터에 없는 재질·후공정은 `requestedMaterialText`·`requestedFinishText`로 보낸다. `DRAFT`에서만.
+
+**에러**: `400 VALIDATION_FAILED` (형식 오류·수량 범위는 `details.fields`, 비활성 재질·지원하지 않는 레이어 두께는 `details.itemNo`) · `400 MATERIAL_FINISH_INCOMPATIBLE` (`details.itemNo`) · `404 NOT_FOUND` (없거나 남의 견적, 없거나 뺀 품목) · `409 QUOTE_NOT_EDITABLE` · `503 AI_POLICY_NOT_CONFIGURED` (재질·검토 설정·기본 장비 없음)
 
 ### `DELETE /quotes/{quoteNo}/items/{itemNo}` — 품목 빼기
 
@@ -660,6 +662,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 
 사양서·되물음 답변을 AI가 해석해 **제안만** 돌려준다. 반영은 고객이 `PATCH /quotes/{quoteNo}/items/{itemNo}`로 한다. `DRAFT`에서만 (아니면 `409 QUOTE_NOT_EDITABLE`).
 
+- 요청 본문은 `{ text }`(요청 글·되물음 답변) 하나. 앞뒤 공백을 지운 뒤 1~20,000자, 다른 필드가 있으면 `400 VALIDATION_FAILED`
 - 품목별 제안: 수량·재질·후공정·레이어 두께. 품목 번호로 가리킨다 (서버가 견적의 품목 목록을 AI에 넘김)
 - 공통 제안: 납기. 상대 날짜는 오늘(KST) 기준으로 바꾼다
 - AI에 넘기는 것: 요청 글·사양서, 품목별 파일 이름·바운딩박스·현재 옵션, 이전 회차의 질문·답변, 재질별 레이어 두께 목록, 오늘 날짜 (12.2)
@@ -702,7 +705,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 | `roundLimitReached` | 회차 한도(`REVIEW` 설정 `ai_clarification_max_rounds`)에 걸려 AI를 부르지 않음 → 빈 제안 + `manualInputRequired: true`. 이 경우에만 들어간다 |
 | `specUnreviewed` | 사양서(`specFileId`)가 붙어 있는데 이번 회차에 읽지 못함(위 "사양서 읽기"). `true`이면 검토 표시로 이어진다. 사양서가 없거나 읽었으면 `false` |
 
-**에러**: `409 QUOTE_NOT_EDITABLE` · `409 INTERPRET_IN_PROGRESS` (같은 견적의 해석이 진행 중, 20분 안에 시작한 회차) · `429 RATE_LIMITED` (`details.reason: RATE_LIMIT`) · `503 AI_POLICY_NOT_CONFIGURED` (AI 해석 설정 없음)
+**에러**: `400 VALIDATION_FAILED` · `409 QUOTE_NOT_EDITABLE` · `409 INTERPRET_IN_PROGRESS` (같은 견적의 해석이 진행 중, 20분 안에 시작한 회차) · `429 RATE_LIMITED` (`details.reason: RATE_LIMIT`) · `503 AI_POLICY_NOT_CONFIGURED` (AI 해석 설정 없음)
 
 **새로고침 때 되살리기 — 접수용 형식의 `interpretation`** (S15P31D110-161)
 
@@ -729,7 +732,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 
 - 분석이 대기·처리 중인 품목: `analysis.status`가 `QUEUED`(분석 작업이 아직 없을 때 포함)·`RUNNING`이다. 이전 시도의 DFM 판정은 보여 주지 않는다(`dfm.verdict: null`). FE는 분석 상태를 다시 조회하고 끝나면 미리보기를 다시 부른다
 - 재질·수량이 빈 품목(저장된 옵션). 보낸 값이 잘못된 경우(비활성 재질, 수량 범위, 후공정 조합, 레이어 두께)는 그대로 `400`
-- `reviewRequired`·`reviewItemNos`는 계산한 품목과 견적 공통 사유로만 판정한다. 분석 중인 품목은 `ANALYSIS_FAILED`로 세지 않으므로, `partial`이면 분석이 끝난 뒤 바뀔 수 있다
+- `reviewRequired`·`reviewItemNos`는 견적 공통 사유와, 계산하지 않은 품목의 사유(`ANALYSIS_FAILED`·`UNKNOWN_MATERIAL_OR_FINISH`·DFM 사유)도 넣어 판정한다. 분석 중인 품목은 DFM·`ANALYSIS_FAILED` 사유를 세지 않으므로, `partial`이면 분석이 끝난 뒤 바뀔 수 있다
 
 | 요청 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
@@ -885,7 +888,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 
 **판정 순서**: 검토 건 `404` → 처리됨 `409 REVIEW_ALREADY_RESOLVED` → 금지 키워드 `409 PROHIBITED_KEYWORD_REJECT_ONLY` → 파일(모든 품목을 [ERD 1.9](./erd.md) 순서로: 삭제 `410` → 업로드 중 `409` → `INVALID` `422`) → 가격 없음 `409` → 비활성 재질·후공정 `400`
 
-**에러**: `400 VALIDATION_FAILED` (비활성화된 재질·후공정 품목이 있음) · `409 QUOTE_PRICE_REQUIRED` (`details.itemNos`) · `409 REVIEW_ALREADY_RESOLVED` · `409 PROHIBITED_KEYWORD_REJECT_ONLY` · `422 FILE_INVALID`·`409 FILE_NOT_READY`·`410 FILE_DELETED` (`details.itemNo`)
+**에러**: `400 VALIDATION_FAILED` (비활성화된 재질·후공정 품목이 있음, `details.itemNos`) · `409 QUOTE_PRICE_REQUIRED` (`details.itemNos`) · `409 REVIEW_ALREADY_RESOLVED` · `409 PROHIBITED_KEYWORD_REJECT_ONLY` · `422 FILE_INVALID`·`409 FILE_NOT_READY`·`410 FILE_DELETED` (`details.itemNo`)
 
 ### `POST /admin/review-tasks/{taskId}/adjust` — 품목 조정
 
@@ -915,7 +918,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 - **출력 파일 기록**: 모든 리비전 품목에 출력 파일을 정하는 분석 결과를 기록한다. 계산 가능한 결과가 있으면 계산에 쓴 결과와 같은 것, 없을 때만 현재 버전 가장 최근 `SUCCEEDED`(수리 실패, 국소 벽 두께·미세 피처 미측정) → 계산한 형상과 출력 형상이 같고, 계산은 못 했어도 MES에는 그 결과의 mm 출력용 파일(INCH 변환·수리본)이 나간다
 - **`MANUAL` 단가**: 최종 개당 단가(수량 할인 1.0). `lineTotal = unitPrice × quantity + lineFixedCost` (`lineFixedCost` = 정책의 품목당 후공정비). 고객 응답에서는 원가·마진 내역만 빼고 `unitPrice`·`lineFixedCost`·`lineTotal`은 보여 준다. 견적서 합계·부가세는 품목 합계로 다시 계산한다
 
-**판정 순서**: 검토 건 `404` → 처리됨 `409 REVIEW_ALREADY_RESOLVED` → 금지 키워드 `409 PROHIBITED_KEYWORD_REJECT_ONLY` → 품목 번호·요청 원문 `400` → 파일(삭제 `410` → `INVALID` `422`) → 분석 중 `409 QUOTE_NOT_READY` → 옵션 `400` → 품목별 수동 입력 `400` → INCH `409 UNIT_CONVERSION_REQUIRED`
+**판정 순서**: 검토 건 `404` → 처리됨 `409 REVIEW_ALREADY_RESOLVED` → 금지 키워드 `409 PROHIBITED_KEYWORD_REJECT_ONLY` → 품목 번호·요청 원문 `400` → 활성 정책 없음 `503 POLICY_UNAVAILABLE` → 파일(삭제 `410` → `INVALID` `422`) → 분석 중 `409 QUOTE_NOT_READY` → 옵션 `400` → 품목별 수동 입력 `400` → INCH `409 UNIT_CONVERSION_REQUIRED`
 
 **에러**: `400 VALIDATION_FAILED` (품목 번호, 수동 입력 누락, 계산한 품목의 납기·방향, 비활성 재질·후공정, 지원하지 않는 레이어 두께, `unitPrice`가 1 미만이거나 `int` 범위 밖. 품목 오류는 `details.itemNo`) · `400 MATERIAL_FINISH_INCOMPATIBLE` · `409 QUOTE_NOT_READY` · `409 UNIT_CONVERSION_REQUIRED` · `409 REVIEW_ALREADY_RESOLVED` · `409 PROHIBITED_KEYWORD_REJECT_ONLY` · `422 FILE_INVALID` (`details.itemNo`) · `410 FILE_DELETED` · `503 POLICY_UNAVAILABLE` (활성 단가 정책 없음)
 
@@ -968,7 +971,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 - `total` = 공급가(100원 단위), `chargeAmount` = 공급가 + 부가세. 운영자 결제 확인 금액은 `chargeAmount`와 같아야 한다
 
 **처리 순서**
-1. 내 견적인지(`404`) → 멱등성 키(같은 키·본문이면 처음 주문 반환) → 요청 형식(`quoteNo`·`revisionNo` 형식, `acknowledgeDfmWarnings`는 boolean)
+1. 인증(`401`) → 고객 아님(`403`) → `quoteNo` 형식(`400`) → 내 견적인지(`404`) → 멱등성 키(같은 키·본문이면 처음 주문 반환) → 요청 형식(`quoteNo`·`revisionNo` 형식, `acknowledgeDfmWarnings`는 boolean)
 2. 사용자 행 공유 잠금·계정 재확인 → 견적 행 잠금 → `QUOTED`·만료 전·최신 리비전·품목 파일 정상·INCH면 mm 출력 파일 있음
 3. 공급가가 그 리비전 정책의 최소 주문 금액(`PRICING.minimum_order_krw`, 기본 2만 원) 미만이면 거부(견적 화면의 `minimumOrderMet`과 같은 값). 경고 품목이 있는데 동의가 없으면 거부, 있으면 품목마다 WARN 규칙 코드를 `acknowledgedWarnRules`로, 주문에 확인 시각을 저장
 4. 지금 기준 예상 납기가 희망 납기보다 늦으면 `reviewFlags`에 `DUE_DATE_AT_RISK` (300만 원은 견적 단계에서 이미 검토)
@@ -977,7 +980,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 - 주문은 `UNPAID`로 생긴다. 취소·반려 때 `PAID`였으면 같은 트랜잭션에서 `REFUND_REQUESTED`, 운영자가 외부 환불 후 `refund-complete`로 `REFUNDED` (8장). 전액 환불만
 - 주문이 취소·반려돼도 견적은 되살리지 않는다
 
-**에러**: `400 VALIDATION_FAILED` · `400 IDEMPOTENCY_KEY_REQUIRED` · `404 NOT_FOUND` · `409 QUOTE_NOT_PURCHASABLE` · `410 QUOTE_EXPIRED` · `409 QUOTE_REVISION_CHANGED` · `410 FILE_DELETED`·`409 FILE_NOT_READY`·`422 FILE_INVALID`(품목 파일, [ERD 1.9](./erd.md) 순서)·`409 UNIT_CONVERSION_REQUIRED` (`details.itemNo`) · `409 MINIMUM_ORDER_NOT_MET` (`details: { total, shortfallKrw }`, 예: 7,200원이면 `shortfallKrw` 12,800) · `422 DFM_WARN_NOT_ACKNOWLEDGED` (`details.items: [{ itemNo, ruleCodes }]`)
+**에러**: `400 VALIDATION_FAILED` · `400 IDEMPOTENCY_KEY_REQUIRED` · `401 UNAUTHORIZED` · `403 FORBIDDEN` (고객이 아님) · `404 NOT_FOUND` · `409 QUOTE_NOT_PURCHASABLE` · `410 QUOTE_EXPIRED` · `409 QUOTE_REVISION_CHANGED` · `410 FILE_DELETED`·`409 FILE_NOT_READY`·`422 FILE_INVALID`(품목 파일, [ERD 1.9](./erd.md) 순서)·`409 UNIT_CONVERSION_REQUIRED` (`details.itemNo`) · `409 MINIMUM_ORDER_NOT_MET` (`details: { total, shortfallKrw }`, 예: 7,200원이면 `shortfallKrw` 12,800) · `422 DFM_WARN_NOT_ACKNOWLEDGED` (`details.items: [{ itemNo, ruleCodes }]`)
 
 ### `GET /orders` — 주문 목록
 
@@ -1171,7 +1174,7 @@ node -r ts-node/register tools/mes-stub.ts run <주문번호>                 # 
 
 ### `GET /orders?status=QUEUED` — MES 제작 대기 조회
 
-MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주문도 포함하고 품목별 `remakeCount`를 보여 준다. **미정**: MES 수신 방식은 MES가 주기적으로 조회(pull)하는 것을 기본값으로 둔다.
+MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주문도 포함하고 주문 단위 `remakeCount`를 보여 준다. 품목별 `remakeCount`는 `GET /orders/{orderNo}`의 `items[].remakeCount`로 본다. **미정**: MES 수신 방식은 MES가 주기적으로 조회(pull)하는 것을 기본값으로 둔다.
 
 ### `GET /orders/{orderNo}/payments` — 결제·환불 내역
 
@@ -1201,7 +1204,7 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 |---|---|---|---|
 | `amountKrw` | int | O | 확인한 금액 |
 | `method` | string | O | 결제 수단 |
-| `paidAt` | datetime | O | 입금 시각 |
+| `paidAt` | datetime | O | 입금 시각. UTC ISO 8601(`Z`로 끝남)만 받는다. `+09:00` 같은 오프셋은 `400` |
 | `purpose` | enum |  | `ORDER`(기본) `REMAKE` |
 | `memo` | string |  | 메모 |
 
@@ -1279,7 +1282,7 @@ POST /svc_8Kd2xQaP1z/revoke → 200
 
 ### 알림
 
-이메일만 보낸다. 알림 행은 업무 트랜잭션 안에서 만든다. 발송기가 알림을 점유해 동시 발송을 막고, 알림당 최대 5번 시도한다. 보낸 직후 장애가 나면 드물게 중복 발송될 수 있다. 대상: 주문 접수, 고객에게 의미 있는 주문 전이(7장), 결제·추가 청구 입금 확인, 환불 완료, 견적 검토 결과(승인·반려). 실패하면 1·5·15·60분 간격으로 다시 보내고, `SMTP_URL`이 없으면 보내지 않고 쌓아 둔다. 자세한 규칙: [ERD 설계서](./erd.md) 7.4.
+이메일만 보낸다. 알림 행은 업무 트랜잭션 안에서 만든다. 발송기가 알림을 점유해 동시 발송을 막고, 알림당 최대 5번 시도한다. 보낸 직후 장애가 나면 드물게 중복 발송될 수 있다. 대상: 주문 접수, 고객에게 의미 있는 주문 전이(7장), 결제·추가 청구 입금 확인, 환불 완료, 견적 검토 결과(승인·조정·반려), 고객 귀책 재제작 안내(`ORDER_REMAKE_CHARGE`). 실패하면 1·5·15·60분 간격으로 다시 보내고, `SMTP_URL`이 없으면 보내지 않고 쌓아 둔다. 자세한 규칙: [ERD 설계서](./erd.md) 7.4.
 
 ### `POST /webhooks/payments/{provider}` — PG 웹훅 (P2)
 
@@ -1319,6 +1322,7 @@ POST /svc_8Kd2xQaP1z/revoke → 200
 
 **저장 시 검증** (어기면 `400 VALIDATION_FAILED`)
 - 모든 활성 재질의 허용 후공정에 필수 후공정이 들어 있는지
+- 재질의 허용 후공정(`finishesAllowed`)에 정책에 없는 후공정 코드가 없는지
 - 필수 후공정이 활성인지 (필수 후공정은 비활성화 불가)
 - 활성 재질·활성 장비가 각각 1개 이상인지
 - `PRICING.default_machine_code`가 활성 장비이고, 그 장비의 `defaultLayerHeightMm`이 `layerHeightsMm`에 있는지
@@ -1379,7 +1383,7 @@ POST /svc_8Kd2xQaP1z/revoke → 200
   - 행 크기는 DB에서 막는다: 아주 큰 칸이 Node로 오면 드라이버가 문자열 최대 길이를 넘겨 잡을 수 없는 예외로 백엔드 프로세스가 죽는다. 괄호 균형 검사는 감싼 괄호를 닫고 `UNION`으로 이 검사를 피하지 못하게 한다
 - 볼 수 있는 것: `stats` 스키마 뷰 `orders`·`order_items`·`quotes`·`revenue`만(마이그레이션 0021). 개인정보·고객이 쓴 글·소유자 id는 넣지 않는다. `stats.revenue`는 위 매출 규칙의 원장이며 `/admin/stats/*`도 이 뷰를 읽는다
 - 읽기 로그인은 `orinu_stats_reader` 역할의 멤버이고 다른 권한이 없어야 한다. 앱 계정에서 `SET ROLE`로 바꾸는 방식은 쓰지 않는다(문장 안의 `set_config('role', …)`·`query_to_xml`로 앱 권한을 되찾을 수 있음). 앱 계정·슈퍼유저이거나, 다른 역할의 멤버이거나, 역할·DB를 만들 수 있는 계정으로 설정돼 있으면 실행하지 않고 `503`. 만드는 법: backend/README.md
-- 호출 제한 사용자별 1분 10번. 모든 호출을 `ai_call_logs`(`STATS_ASK`)에 남긴다. 질문·원출력·SQL·이유는 개인정보를 가린 글
+- 호출 제한 사용자별 1분 10번. 호출 제한을 통과한 호출을 `ai_call_logs`(`STATS_ASK`)에 남긴다(`429`·형식 `400`은 남기지 않음). 질문·원출력·SQL·이유는 개인정보를 가린 글
 
 **판정 순서**: `401`·`403` → 형식 `400` → 호출 제한 `429` → 모델(`503`, 답할 수 없음 `422`) → 사전 검사 `422` → 실행(접속·설정·실행 중 끊김 `503`, 권한·시간·크기·SQL 오류 `422`)
 
@@ -1434,7 +1438,7 @@ POST /svc_8Kd2xQaP1z/revoke → 200
 | `400 TOKEN_INVALID` | 초대·비밀번호 재설정 토큰이 무효·만료·사용됨, 또는 계정 상태가 맞지 않음 | |
 | `401 UNAUTHORIZED` | Authorization 헤더 토큰 만료·폐기·무효, 비활성 계정, `tokenVersion` 불일치(refresh 토큰의 발급 시점 버전 포함), refresh 토큰 탈취 감지 | 프론트는 갱신 시도, 실패하면 로그인 화면 |
 | `401 REFRESH_TOKEN_ROTATED` | 다른 탭이 방금 refresh 토큰을 교체함 | 한 번 다시 시도 |
-| `401 INVALID_CREDENTIALS` | 로그인 실패. 계정이 있든 없든 같은 응답 | |
+| `401 INVALID_CREDENTIALS` | 로그인 실패(계정이 있든 없든 같은 응답), 탈퇴(`DELETE /me`)의 비밀번호 확인 실패 | |
 | `401 LOGIN_REQUIRED` | Authorization 헤더 없이(비회원 포함) 회원 전용 API·로그인 필요 행위 요청. 예: 구매, 검토 대상 견적 받기·옵션 변경 | 프론트는 로그인 안내 |
 | `401 GUEST_SESSION_REQUIRED` | 로그인도 유효한 비회원 세션도 없이 비회원 가능 API(업로드 URL 발급·견적 API 등) 요청 | `POST /guest-session` 후 다시 요청 |
 | `402 PAYMENT_FAILED` | 결제 실패 (실제 PG 연동 때, P2. 미구현) | |
@@ -1444,7 +1448,7 @@ POST /svc_8Kd2xQaP1z/revoke → 200
 | `409 GUEST_SESSION_NOT_CLAIMABLE` | 가져오기인데 비회원 쿠키가 없거나 모르는 토큰, 만료·닫힌 세션 | |
 | `409 LAST_ADMIN` | 자기 자신 또는 마지막 활성 관리자의 역할·상태 변경 | |
 | `409 ROLE_CHANGE_NOT_ALLOWED` | 고객 ↔ 직원 역할 변경 | |
-| `409 FILE_NOT_READY` | 업로드 완료(`complete`) 전 파일로 품목 추가·사양서 지정·다운로드 URL | |
+| `409 FILE_NOT_READY` | 업로드 완료(`complete`) 전 파일로 품목 추가·사양서 지정·다운로드 URL, 그런 품목 파일이 있는 견적의 미리보기·견적 받기·옵션 변경·구매, 검토 승인·조정 | |
 | `409 UPLOAD_NOT_FOUND` | `complete` 때 임시 객체 없음 (PUT이 안 끝남) | 서명 URL이 유효하면 같은 URL로 다시 PUT, 지났으면 새로 업로드 |
 | `409 ANALYSIS_IN_PROGRESS` | 분석 진행 중에 재분석 요청 | |
 | `409 ANALYSIS_NOT_RETRYABLE` | 재분석 대상이 아닌 상태. 고객: 이미 결과가 있거나 파싱 실패 / 운영자: 업로드가 끝나지 않아 원본 키 없음 | |
@@ -1463,9 +1467,9 @@ POST /svc_8Kd2xQaP1z/revoke → 200
 | `409 REVIEW_CONFIRMATION_REQUIRED` | 옵션 변경 결과가 검토 대상인데 `acceptReview` 없음 | `reviewItemNos` |
 | `409 QUOTE_PDF_UNAVAILABLE` | 가격이 확정되지 않은 견적(`DRAFT`·`IN_REVIEW`·`REJECTED`)의 견적서 PDF | `status` |
 | `409 QUOTE_PRICE_REQUIRED` | 가격 없는 품목이 있는 리비전을 그대로 승인 (조정 필요) | `itemNos` |
-| `409 UNIT_CONVERSION_REQUIRED` | 출력용 mm 파일이 없는 INCH 파일을 수동 단가로 조정하거나 구매, 출력용 파일 요청 | 재분석 필요 |
+| `409 UNIT_CONVERSION_REQUIRED` | 출력용 mm 파일이 없는 INCH 품목이 있는 견적의 검토 조정(수동 단가 여부와 상관없이 조정 전체를 거절)이나 구매, 출력용 파일 요청 | 재분석 필요 |
 | `409 PAYMENT_REQUIRED` | `UNPAID` 주문을 `QUEUED`로, 또는 고객 귀책 재제작 추가 청구 미납 주문을 `PRINTING`으로 | 재제작 미납이면 `reason: REMAKE_CHARGE` |
-| `409 PAYMENT_ALREADY_CONFIRMED` | 이미 결제 확인된 주문 | |
+| `409 PAYMENT_ALREADY_CONFIRMED` | 이미 결제 확인된 주문, 또는 `REMAKE` 입금인데 미납 추가 청구가 없음 | |
 | `409 REFUND_NOT_PENDING` | 환불 대기(`REFUND_REQUESTED`)가 아닌 주문에 환불 완료 기록 | |
 | `409 MINIMUM_ORDER_NOT_MET` | 견적서 합계(공급가)가 그 리비전 정책의 최소 주문 금액(기본 2만 원) 미만인데 구매 | `total`, `shortfallKrw` |
 | `409 QUOTE_NOT_PURCHASABLE` | 내 견적이지만 `QUOTED`가 아니거나 이미 구매됨 | |
@@ -1485,7 +1489,7 @@ POST /svc_8Kd2xQaP1z/revoke → 200
 | `503 STORAGE_UNAVAILABLE` | `complete`의 저장소 호출(HEAD 5초·복사 30초) 시간 초과 또는 저장소 오류(5xx·연결 실패). 업로드·다운로드 URL은 저장소 설정이 없을 때 | 롤백했으므로 `Retry-After` 뒤 같은 요청을 다시 호출 |
 | `503 POLICY_UNAVAILABLE` | 활성(`ACTIVE`) 단가 정책이 없거나 정책에 활성 재질이 없어 미리보기·견적 받기·검토 조정을 계산할 수 없음 | 관리자가 정책을 저장한 뒤 다시 |
 | `503 AI_POLICY_NOT_CONFIGURED` | AI 해석에 필요한 설정이 없음(`REVIEW` 설정, `PRICING`의 기본 장비, 활성 재질 중 하나라도 없음) | 관리자가 정책·설정을 저장한 뒤 다시 |
-| `503 AI_UNAVAILABLE` | 자연어 3D 해석(`POST /model-jobs/interpret`)에서 모델 연결 실패·시간 초과, 또는 형식 오류가 다시 물어도 남음 | `Retry-After: 5` 뒤 다시 ([14장](#14-자연어-3d-작업)) |
+| `503 AI_UNAVAILABLE` | 자연어 3D 해석(`POST /model-jobs/interpret`)에서 모델 연결 실패·시간 초과, 또는 형식 오류가 다시 물어도 남음. 모델 꺼짐(`AI_MVP_ENABLE_MODEL`)·`QWEN_*` 없음·누적 호출 상한(`AI_MVP_MAX_MODEL_CALLS`) 도달도 같은 응답인데, 이때는 `Retry-After` 뒤 다시 보내도 풀리지 않는다(상한은 서버 재시작 전까지) | `Retry-After: 5` 뒤 다시 ([14장](#14-자연어-3d-작업)) |
 
 ## 12. 내부 계약
 
@@ -1512,7 +1516,7 @@ POST /svc_8Kd2xQaP1z/revoke → 200
 
 **워커 처리 순서** — DB가 작업 상태의 기준이고 메시지는 깨우는 신호일 뿐이다. SQL은 [ERD 설계서](./erd.md) 3 파일·분석.
 
-1. Pull로 받은 뒤 **작업 점유를 한 문장으로 시도**한다. 대상은 재시도 대기 시간이 지난 `QUEUED` 또는 점유가 만료된 `RUNNING`(시도 한도·작업 전체 기한 안). `RUNNING`, 새 `attempt_id`, `attempt_started_at`, `attempt_deadline_at`(시작 + 15분, 전체 기한 이하), `lease_until`(실제 시각 + 3분, 전체 기한 이하), `attempts + 1`을 설정하고 결과로 `attempt_id`·`attempt_deadline_at`·`lease_until`·남은 시간을 받는다
+1. Pull로 받은 뒤 메시지의 `analyzerVersion`이 워커 버전과 다르면 점유도 ACK도 하지 않고 예외로 끝내며, 워커는 5초 뒤 다시 Pull한다(그 작업의 기한은 감시기가 처리). 같으면 **작업 점유를 한 문장으로 시도**한다. 대상은 재시도 대기 시간이 지난 `QUEUED`(첫 시도는 첫 대기 기한 안) 또는 점유가 만료된 `RUNNING`(시도 한도·작업 전체 기한 안)이고, 파일이 삭제되지 않았고 `storage_key`·`unit`·`analyzer_version`과 outbox `ANALYSIS_REQUESTED`의 payload가 메시지와 같아야 한다. `RUNNING`, 새 `attempt_id`, `attempt_started_at`, `attempt_deadline_at`(시작 + 15분, 전체 기한 이하), `lease_until`(실제 시각 + 3분, 전체 기한 이하), `attempts + 1`을 설정하고 결과로 `attempt_id`·남은 시간(시도 기한까지)·파일 형식·크기를 받는다
 2. 점유 실패(이미 끝남, 다른 실행이 유효하게 점유 중, 재시도 대기 전, 한도·기한 초과)면 처리하지 않고 ACK
 3. 점유 문장이 **커밋된 뒤 ACK**한다 (Pub/Sub ACK 기한 연장에 기대지 않음). 분석은 DB 트랜잭션 밖 별도 프로세스로 실행하고, 점유가 유효하고 시도 기한 안일 때만 1분마다 `lease_until`을 연장한다. 연장이 0행이거나 시도 기한이 되면 분석 프로세스를 강제 종료하고 아무것도 쓰지 않는다. 시도 기한은 점유 결과의 남은 시간을 워커의 단조 시계로 잰다
 4. **불변 키**에서 파일을 읽으며 sha256 계산. 같은 `analysis_key`의 성공 결과가 있으면 측정 없이 연결, 없으면 측정. 측정 마감 시각은 시도 기한 − 업로드·저장 여유 60초이고, 측정 함수를 부르기 직전에 잰 남은 초를 `remaining_seconds`로 넘긴다(그 인자를 선언한 함수만. 자식 프로세스 시작 시간이 빠짐). 이 값이 60초보다 적으면(자식을 띄우기 전과 측정 함수 호출 직전에 확인) 측정하지 않고 일시 오류 `ANALYSIS_TIME_EXHAUSTED`로 끝낸다 → 짧은 시간에 잰 미측정 결과가 성공으로 저장돼 같은 파일에 재사용되지 않게 (S15P31D110-221)
@@ -1563,14 +1567,22 @@ POST /svc_8Kd2xQaP1z/revoke → 200
   "hasSelfIntersection": false,
   "triangleCount": 2048,
   "wallThicknessP01Mm": 0.52,
+  "wallLocalMinMm": 0.8,
   "minFeatureMm": 0.8,
   "measurementStatus": {
-    "schemaVersion": 1,
+    "schemaVersion": 2,
     "minFeatureMm": {
       "state": "MEASURED",
       "method": "example-protrusion-method",
       "reasonCode": null,
       "evidence": null
+    },
+    "wallLocalMinMm": {
+      "state": "PROBED",
+      "method": "example-opposing-wall-method",
+      "reasonCode": null,
+      "witness": { "sourceFaceId": 12, "hitFaceIds": [34], "pointMm": [0, 0, 1], "direction": [0, 0, -1], "hitPointMm": [0, 0, 0.8] },
+      "excludedObservation": null
     }
   },
   "hasEnclosedCavity": false,
@@ -1632,7 +1644,7 @@ POST /svc_8Kd2xQaP1z/revoke → 200
 
 **DFM 측정 상태 v2 — 국소 벽 두께 (S15P31D110-208, 2026-10-30)**
 
-v2는 v1의 `minFeatureMm`에 국소 벽 두께 `wallLocalMinMm` 상태를 더한다. 합의 근거는 [108 BE 회신](./ai/108-BE-reply-20261030.md)·[AI 보완 회신](./ai/108-BE-second-response-20261030.md)이다. 측정 결과 최상위에는 수치 `wallLocalMinMm`(인정 국소 최솟값, mm)을 넣고, 워커가 `mesh_analyses.wall_local_min_mm`에 저장한다. 워커와 BE는 v1·v2를 모두 받는다. 배포 순서는 BE 먼저, 그다음 112가 v2 출력으로 바꾼다. 112는 AI `wall_contract.wall_local_fields`의 `wall_local_min_mm`을 최상위 `wallLocalMinMm`에 넣는다.
+v2는 v1의 `minFeatureMm`에 국소 벽 두께 `wallLocalMinMm` 상태를 더한다. 합의 근거는 [108 BE 회신](./ai/108-BE-reply-20261030.md)·[AI 보완 회신](./ai/108-BE-second-response-20261030.md)이다. 측정 결과 최상위에는 수치 `wallLocalMinMm`(인정 국소 최솟값, mm)을 넣고, 워커가 `mesh_analyses.wall_local_min_mm`에 저장한다. 워커와 BE는 v1·v2를 모두 받는다. 분석기 0.2.4부터 v2로 출력한다(BE를 먼저 배포한 뒤 112가 바꿈, 끝난 일). 112는 AI `wall_contract.wall_local_fields`의 `wall_local_min_mm`을 최상위 `wallLocalMinMm`에 넣는다.
 
 ```json
 {
@@ -1679,19 +1691,19 @@ v2는 v1의 `minFeatureMm`에 국소 벽 두께 `wallLocalMinMm` 상태를 더�
 
 ### 12.2 AI 모듈
 
-- **미정**: 아래는 제안이며 AI 담당과 합의가 필요하다
+- 아래는 처음 제안한 계약을 지금 코드에 맞춘 것이다. 구현하지 않은 부분은 그 자리에 **미구현**으로 적는다
 - AI 기능은 백엔드 저장소 안의 NestJS 모듈(TypeScript)로 두고 AI 담당이 소유한다. 필수 스택이 TypeScript이고, Python은 3D 메시 연산 모듈(trimesh)에만 허용되기 때문이다
-- 모델: 기본은 오리누 GPU 서버의 Qwen 계열 LLM·VLM (OpenAI 호환 API). SSAFY GMS 등 외부 API는 비교 기준선·백업 용도로만 쓴다
+- 모델: 기본은 오리누 GPU 서버의 Qwen 계열 LLM·VLM (OpenAI 호환 API). SSAFY GMS 등 외부 API는 비교 기준선·백업 용도로만 쓴다(백업 경로는 미구현. 코드는 `QWEN_*` 내부 서버만 부른다)
 - 평가: 요청문 테스트셋 30건 이상으로 필드 단위 정확도 90% 이상. 테스트셋·방법·결과는 AI 담당 문서에 둔다
 
-**외부 API를 백업으로 쓸 때**: **마스킹한 글만** 보낸다. 사양서 파일(PDF·이미지)과 그 서명 URL은 외부로 보내지 않는다. 그래서 내부 서버 장애 중에는 글만 외부로 해석하고 사양서는 미확인으로 남긴다 (로그의 `input_file_id`는 null → 견적 받기 때 "사양서 미확인"으로 검토). 백업이 글 해석에 성공하면 정상 회차, 백업도 실패하면 실패 회차로 센다. 고객 안내: "사양서는 지금 확인할 수 없어 운영자가 검토합니다. 요청을 글로 적거나 옵션을 직접 입력할 수 있어요"
+**외부 API를 백업으로 쓸 때** (**미구현**, 계획): **마스킹한 글만** 보낸다. 사양서 파일(PDF·이미지)과 그 서명 URL은 외부로 보내지 않는다. 그래서 내부 서버 장애 중에는 글만 외부로 해석하고 사양서는 미확인으로 남긴다 (로그의 `input_file_id`는 null → 견적 받기 때 "사양서 미확인"으로 검토). 백업이 글 해석에 성공하면 정상 회차, 백업도 실패하면 실패 회차로 센다. 고객 안내: "사양서는 지금 확인할 수 없어 운영자가 검토합니다. 요청을 글로 적거나 옵션을 직접 입력할 수 있어요"
 
 ```ts
 interface AiService {
   // F1-03, F1-04: 요청문·사양서 → 주문 폼 제안
   parseOrderRequest(input: {
     text?: string;
-    specFileUrl?: string; // 내부 AI 서버에만 넘기는 짧은 서명 URL (외부 API로는 보내지 않음)
+    specPages?: { page: number; text: string }[]; // 사양서 쪽별 전사(개인정보를 가린 글). 쪽 이미지는 앞의 전사(SPEC_READ)에서만 내부 AI 서버로 보낸다
     today: string; // 날짜 해석 기준일 (KST, YYYY-MM-DD). "다음 주 금요일" 같은 상대 날짜는 이 날 기준
     items: {
       itemNo: number;
@@ -1706,23 +1718,25 @@ interface AiService {
   }): Promise<{
     items: {
       itemNo: number; // input.items의 번호만
-      fields: { quantity?: number; materialCode?: string; finishCodes?: string[]; layerHeightMm?: number; dimensionsMm?: { x: number; y: number; z: number } };
+      fields: { quantity?: number; materialCode?: string; finishCodes?: string[]; layerHeightMm?: number };
       // layerHeightMm: "고정밀"·"정밀" 요청이면 0.05, 그 재질의 layerHeightsMm에 있을 때만. 없으면 conflicts로 안내
       evidence: Record<string, { page?: number; quote: string }>; // 필드별 근거
     }[];
     common: { requestedDueDate?: string; evidence: Record<string, { page?: number; quote: string }> }; // 견적 공통 (납기, today 기준으로 YYYY-MM-DD)
-    // dimensionsMm: 사양서에 적힌 치수(F1-04, 안내용). 바운딩박스가 있으면 세 치수를 크기순으로 정렬해 비교하고,
+    // 문서 치수: 사양서에 적힌 치수(F1-04, 안내용. 반환 필드는 없고 conflicts로만 알린다). 바운딩박스가 있으면 세 치수를 크기순으로 정렬해 비교하고,
     // 축마다 max(0.5mm, REVIEW.dimension_tolerance(기본 ±10%) × 파일 치수)를 넘는 축이 하나라도 있으면 conflicts에 "치수·단위 확인" 안내(약 25.4배 차이면 인치 의심).
     // 바운딩박스가 아직 없으면 건너뛰고 분석 뒤 다음 해석 때 비교. 검토 사유는 아니며, 단위가 틀렸으면 올바른 단위로 다시 올려 새 견적(단위 변경 API 없음)
     // evidence: 사양서 추출 근거 = 페이지 번호 + 원문 인용. 글 해석이면 page 없이 인용만
     missing: { itemNo: number; field: 'quantity' | 'materialCode' }[]; // 현재 옵션과 제안을 합쳐도 비는 필수 필드
-    conflicts: { itemNo?: number; field: string; message: string; options: string[] }[]; // itemNo 없음 = 견적 공통
+    conflicts: { itemNo?: number; field: string; message: string; options: string[]; choices: { label: string; fields: { materialCode?: string | null; quantity?: number | null; finishCodes?: string[]; layerHeightMm?: number | null } }[] }[]; // itemNo 없음 = 견적 공통. choices는 고르면 그 fields를 품목 옵션 수정으로 보냄
     questions: string[];
     flaggedKeywords: string[];
+    unboundCandidates: { candidateRef: string; fileRef: string | null; fields: { quantity?: number; materialCode?: string; finishCodes?: string[]; layerHeightMm?: number }; evidence: Record<string, { page?: number; quote: string }> }[]; // 찾았지만 어느 품목인지 정하지 못한 후보
     rawOutput: string; // 로그 저장용 원출력
   }>;
 
   // F2-04: DFM 결과 → 고객 언어 설명 (확정 후 비동기 호출, 시간 제한)
+  // 미구현: DfmExplanationService는 어느 모듈에도 연결되지 않아 DFM_EXPLAIN 호출이 없고, 설명은 항상 규칙의 기본 문구다
   explainDfm(input: {
     checks: { ruleCode: string; verdict: string; measured?: number; threshold?: number }[];
     materialCode: string;
@@ -1737,7 +1751,7 @@ interface AiService {
 
 **호출 규칙**: 스키마 검증에 실패하면 1번 재시도하고, 그래도 실패하면 수동 입력으로 유도한다. 내부 Qwen API는 JSON Schema structured output을 지원한다. 동시 요청은 4~8 이내로, AI 모듈 안에서 세마포어로 제한하고 넘치면 기다린다.
 
-**호출 로그 (`ai_call_logs`)**: 모든 AI 호출을 기록한다. 종류(`INTERPRET`·`DFM_EXPLAIN`·`EMBED`·`SPEC_READ`·`NL3D_INTERPRET`), 대상(견적 또는 분석 결과), 회차·시도 순번, 모델·프롬프트 버전, 지연시간, 입력·원출력. 입력과 원출력은 **둘 다 개인정보를 마스킹한 뒤 저장**한다. 14장 자연어 3D 해석은 별도 `NL3D_INTERPRET`로 기록하며 모델 원출력은 저장하지 않고 result에 추적 ID·결과 분류만 둔다.
+**호출 로그 (`ai_call_logs`)**: AI 호출을 기록한다(임베딩은 백필·매일 복구만, 통계 질문은 호출 제한을 통과한 것만. [ERD 4.1](./erd.md#41-테이블)). 종류(`INTERPRET`·`DFM_EXPLAIN`·`EMBED`·`SPEC_READ`·`NL3D_INTERPRET`·`STATS_ASK`), 대상(견적 또는 분석 결과), 회차·시도 순번, 모델·프롬프트 버전, 지연시간, 입력·원출력. 입력과 원출력은 **둘 다 개인정보를 마스킹한 뒤 저장**한다. 14장 자연어 3D 해석은 별도 `NL3D_INTERPRET`로 기록하며 모델 원출력은 저장하지 않고 result에 추적 ID·결과 분류만 둔다.
 
 **RAG 검색**
 - pgvector top-k 검색은 백엔드 리포지토리 계층, 보정계수 계산은 단가 엔진이 맡는다
@@ -1750,9 +1764,8 @@ interface AiService {
 외부 의존 없는 순수 함수로 작성해 단위 테스트를 쉽게 한다.
 
 ```ts
-calculateQuote(policy: PricingPolicySnapshot, input: QuoteInput): QuoteCalculation
-evaluateDfm(policy, material, machine, measurement): DfmCheck[]
-evaluateReviewRules(policy, quote, context): ReviewReason[]
+calculateQuote(policy: PolicySnapshot, input: QuoteInput): QuoteCalculation
+evaluateDfm(policy, input, options?): { verdict, checks, reviewReasons, canCalculate, autoQuoteAllowed, geometry, ... }
 ```
 
 **기준 세트**: 구현 전에 "계산 공식 한 세트"를 먼저 정한다: [계산 공식](./pricing-formula.md)(v1.0) + 기대 결과 [pricing-fixtures.json](./pricing-fixtures.json). 개발자마다 다르게 구현하지 않도록 이 세트를 단위 테스트 기준으로 쓴다. 금액은 Decimal로 계산한다 (JS `number` 금지).
@@ -1774,17 +1787,17 @@ evaluateReviewRules(policy, quote, context): ReviewReason[]
 
 **함수 규칙**
 - `calculateQuote`는 견적서 전체(품목 목록)를 받아 품목별 결과와 합계(`itemsTotal`·`total`·`vat`·`minimumOrderMet`·`shortfallKrw`)를 돌려준다
-- `evaluateReviewRules`는 품목 사유(`itemNo` 포함)와 견적 사유(`HIGH_AMOUNT`·`DUE_DATE_TOO_SHORT` 등)를 함께 돌려준다
+- 검토 사유를 따로 내는 함수는 없다. 계산한 품목의 사유(`itemNo` 포함)와 견적 사유(`HIGH_AMOUNT`·`DUE_DATE_TOO_SHORT`)는 `calculateQuote`가 `reviewReasons`로 함께 돌려준다
 - 필수 후공정은 입력에 없어도 엔진이 넣는다. 기본 후처리는 품목당 1번
 - 서포트 제거비 = 15 × 표면적(cm²) × (1 + 오버행 비율 × (2.0 − 1))
 - RAG 재료 보정계수는 `print_history`의 실제/예측 재료량(mm³), 시간 계수는 실제/예측 출력시간(초)으로 낸다. 불량 이력과 유사도 0 이하 이력은 계수에서 빼고 운영자 화면에 표시한다(`excluded`)
 - `shapes_metadata.csv`의 `expected_dfm` 100건을 `evaluateDfm` 회귀 테스트로 쓴다
 - 계산에 쓴 정책 버전·장비 코드·임베딩 버전은 리비전에 기록한다
-- 상태 전이 단위 테스트는 주문 단위 전이표(호출자 × 현재 상태 × `toStatus` → 허용·`DUPLICATE`·`LATE`·`403`·`409`)로 한다
+- 상태 전이의 순수 함수 판정표는 MES용 `mesDecision`(현재 상태 × `toStatus` × 늦은 보고 여부 → `APPLY`·`DUPLICATE`·`LATE`·`INVALID`)뿐이고 단위 테스트로 확인한다. 검토 전이·첫 제작 대기 전이는 개별 검사 함수로 단위 테스트한다. 호출자 축과 `403`은 e2e(`test/order-transitions.e2e-spec.ts`)에서 확인한다
 
 ## 13. 구현 검증 시나리오
 
-**단위 테스트** (필수): 견적 계산은 [pricing-fixtures.json](./pricing-fixtures.json), DFM은 더미 형상 100종의 `expected_dfm`, 상태 전이는 전이표 기반 순수 함수 (허용 여부·`DUPLICATE`·`LATE`·`403`/`409` 판정).
+**단위 테스트** (필수): 견적 계산은 [pricing-fixtures.json](./pricing-fixtures.json), DFM은 더미 형상 100종의 `expected_dfm`, 상태 전이는 MES용 순수 함수 `mesDecision`의 판정표(`APPLY`·`DUPLICATE`·`LATE`·`INVALID`). 호출자 축과 `403`은 e2e(`test/order-transitions.e2e-spec.ts`)에서 확인한다.
 
 **통합 테스트**: 문서의 동시성·복구 규칙이 실제로 작동하는지 P0 구현과 함께 실제 PostgreSQL(테스트 컨테이너)로 확인한다.
 
@@ -1864,7 +1877,7 @@ BE e2e는 실제 PostgreSQL 일회용 DB로 돈다. 워커 시험은 `backend/wo
 
 - 제한: 고객당 시간당 30회(잠정 상수 `MODEL_INTERPRET_HOURLY_LIMIT`). 유효한 요청으로 파일 확인까지 통과하면 실패·거절도 센다. 형식·권한·파일 오류는 세지 않는다. 접수 10회 한도와 별개다.
 - 처리 순서: 20초 전체 기한 시작 → 인증·고객 확인 → 본문 검증 → 파일 소유·삭제·업로드 상태·분석 크기 → 해석 한도 → 안전 선검사 → 공용 대기열의 Qwen 호출·문맥 안전 검사 → `planSchema`·종류 관계 검증 → 필요 시 형식 오류 재질문 1회 → 마스킹된 호출 기록 → 응답.
-- Qwen 미설정이어도 앱은 뜬다. 실제 호출에는 기존 AI 활성화 설정이 필요하다. 호출 기록은 `NL3D_INTERPRET`, 안전 선검사는 attemptNo=0, 모델 호출은 1·2다. 원본 모델 출력은 저장하지 않는다.
+- Qwen 미설정이어도 앱은 뜬다. 실제 호출에는 기존 AI 활성화 설정이 필요하다. 호출 기록은 `NL3D_INTERPRET`, 안전 선검사가 거절했을 때만 attemptNo=0으로 남고, 모델 호출은 1·2다. 원본 모델 출력은 저장하지 않는다.
 - 에러: 400 VALIDATION_FAILED · 401 LOGIN_REQUIRED/UNAUTHORIZED · 403 FORBIDDEN · 404 NOT_FOUND(없음·남의 파일·MODEL 아님·남의 작업) · 409 FILE_NOT_READY · 409 MODEL_JOB_NOT_SUCCEEDED(원본 작업) · 410 FILE_DELETED · 410 MODEL_JOB_RESULT_GONE(원본 작업 결과 없음) · 422 FILE_INVALID · 429 RATE_LIMITED(details.reason=RATE_LIMIT) · 503 AI_UNAVAILABLE(Retry-After: 5). 연결 실패·429/5xx·시간 초과는 재시도하지 않고, 출력 형식·검증 오류만 20초 안에서 한 번 다시 묻는다.
 - 작업 접수는 생성형 단계가 이 해석이 낸 것과 같을 때만 받는다(아래 `POST /model-jobs`의 `interpretationId`). 문장을 바꾸려면 다시 해석한다.
 
@@ -1897,6 +1910,7 @@ BE e2e는 실제 PostgreSQL 일회용 DB로 돈다. 워커 시험은 `backend/wo
   "plan": { "generative": { "mode": "GENERATE", "promptEn": "A cute baby dragon figurine sitting." }, "operations": [{ "op": "KEYRING_LOOP" }] },
   "output": { "maxDimensionMm": 40, "minWallMm": 0.6 },
   "sourceFileId": null,
+  "sourceJobId": null,
   "result": null,
   "failure": null,
   "resultFileId": null,
@@ -1908,7 +1922,7 @@ BE e2e는 실제 PostgreSQL 일회용 DB로 돈다. 워커 시험은 `backend/wo
 }
 ```
 
-**에러**: `400 VALIDATION_FAILED`(계획 범위, 생성인데 크기 없음·원본 있음, 편집인데 원본 없음, 원본 파일·원본 작업을 함께 보냄, 생성형 단계가 해석과 다르거나 해석 ID 없음 → `fields[].path`=`interpretationId`) · `404 NOT_FOUND`(없거나 남의 파일·작업) · `409 MODEL_JOB_IN_PROGRESS` · `409 MODEL_JOB_NOT_SUCCEEDED`(원본 작업이 다 만들어지지 않음, `details.status`) · `410 MODEL_JOB_RESULT_GONE`(원본 작업 결과 없음) · `409 IDEMPOTENCY_KEY_REUSED` · `409 IDEMPOTENCY_KEY_IN_PROGRESS` · `410 FILE_DELETED` · `422 FILE_INVALID`(업로드가 끝나지 않은 파일) · `429 RATE_LIMITED`(`RATE_LIMIT`·`QUEUE_FULL`)
+**에러**: `400 VALIDATION_FAILED`(계획 범위, 생성인데 크기 없음·원본 있음, 편집인데 원본 없음, 원본 파일·원본 작업을 함께 보냄, 생성형 단계가 해석과 다르거나 해석 ID 없음 → `fields[].path`=`interpretationId`) · `404 NOT_FOUND`(없거나 남의 파일·작업) · `409 MODEL_JOB_IN_PROGRESS` · `409 MODEL_JOB_NOT_SUCCEEDED`(원본 작업이 다 만들어지지 않음, `details.status`) · `410 MODEL_JOB_RESULT_GONE`(원본 작업 결과 없음) · `409 IDEMPOTENCY_KEY_REUSED` · `409 IDEMPOTENCY_KEY_IN_PROGRESS` · `410 FILE_DELETED` · `422 FILE_INVALID`(업로드가 끝나지 않은 파일) · `429 RATE_LIMITED`(`RATE_LIMIT`·`QUEUE_FULL`. `QUEUE_FULL`이면 `details.queued`에 대기열 건수)
 
 ### `GET /model-jobs/{jobId}` — 상태·결과 조회
 
@@ -1979,15 +1993,15 @@ SSAFY GPU 서버는 NAT 뒤라 서버가 먼저 부를 수 없다. GPU 워커가
 - 경로: `/api/v1/internal/gpu/jobs/...`. 주소는 도메인으로 쓴다(IP는 인증서 이름이 맞지 않음).
 - **`attemptId`(펜싱 토큰)**: 점유할 때마다 새로 발급한다. 아래 API는 보낸 `attemptId`가 DB의 현재 값과 같고 상태가 `GPU_RUNNING`일 때만 받는다. 아니면 `409 ATTEMPT_STALE`(`details.status`)이고, 워커는 그 작업을 버린다. 점유가 만료돼 다른 실행이 가져간 뒤 도착한 옛 실행의 보고를 막는다.
 - 점유 기한 90초, 워커는 20초마다 하트비트(별도 스레드). 단계별 최대 3회 실행.
-- 워커는 **마지막으로 하트비트에 성공한 시각부터 자기 시계(monotonic)로** 90초를 재고, 그 안에 하트비트가 한 번도 성공하지 못하면 스스로 멈춘다. 서버 `leaseUntil`(서버 시계)과 비교하지 않는다.
+- 워커는 **마지막으로 성공한 하트비트의 요청을 보낸 시각(처음엔 `claim` 요청을 보낸 시각)부터 자기 시계(monotonic)로** 90초를 재고, 그 안에 하트비트가 한 번도 성공하지 못하면 스스로 멈춘다. 서버 `leaseUntil`(서버 시계)과 비교하지 않는다.
 
 | 메서드·경로 | 요청 | 응답 |
 |---|---|---|
 | `POST claim` | `{ workerId, loaded?: TRELLIS·ALCHEMY·null }` | `200 { jobId, attemptId, leaseSeconds, kind, generative, seed, source: { format, unit: MM·INCH } \| null }`. 대기 작업이 없으면 `204`(5초 뒤 다시) |
-| `POST {jobId}/transfer-urls` | `{ attemptId, upload?: [{ name: baked.glb·concept.png, sizeBytes }] }` | `200 { sourceGetUrl \| null, uploads: [{ name, url, contentType }], expiresAt }`. 이름이 겹치거나 크기 상한(`baked.glb` 100MiB, `concept.png` 20MiB)을 넘으면 `400 VALIDATION_FAILED`(`details.fields: [{ path: upload.N.name·upload.N.sizeBytes, reason }]`). 서명 URL 5분, PUT은 형식·크기를 서명에 고정하므로 파일을 만든 뒤 요청한다. 키는 `model-jobs/{jobId}/{attemptId}/{name}` |
+| `POST {jobId}/transfer-urls` | `{ attemptId, upload?: [{ name: baked.glb·concept.png, sizeBytes }] }` | `200 { sourceGetUrl \| null, uploads: [{ name, url, contentType }], expiresAt }`. 이름이 겹치거나 크기 상한(`baked.glb` 100MiB, `concept.png` 20MiB)을 넘으면 `400 VALIDATION_FAILED`(`details.fields: [{ path: upload.N.name·upload.N.sizeBytes, reason }]`). 서명 URL 5분, PUT은 형식·크기를 서명에 고정하므로 파일을 만든 뒤 요청한다. 키는 `model-jobs/{jobId}/{attemptId}/{name}`. 점유가 아니면 `409 ATTEMPT_STALE`, 원본 파일이 삭제됐으면 `410 FILE_DELETED`, 원본 작업의 결과 파일이 없으면 `410 MODEL_JOB_RESULT_GONE` |
 | `POST {jobId}/heartbeat` | `{ attemptId, stage? }` | `200 { leaseUntil, canceled: false }`. 고객이 취소했으면 `{ leaseUntil: null, canceled: true }` → 멈추고 결과를 올리지 않는다 |
 | `POST {jobId}/complete` | `{ attemptId, seed, mmPerUnit?(형태 편집 필수), timingSeconds? }` | `200 { jobId, status: WAITING_CPU }`. 파일 키는 받지 않는다: NestJS가 `model-jobs/{jobId}/{attemptId}/baked.glb`·`concept.png`를 직접 정해 HEAD로 확인하고(없으면 `409 GPU_OUTPUT_MISSING`), 같은 트랜잭션에 outbox `MODEL_JOB_CPU_REQUESTED`(`payload.jobPublicId`)를 쌓는다. 같은 `attemptId` 재전송은 처음 결과 그대로 |
-| `POST {jobId}/fail` | `{ attemptId, code: GENERATION_FAILED·SOURCE_UNREADABLE·OUT_OF_MEMORY·CUDA_ERROR, message, transient }` | `200 { jobId, status }`. `transient`이고 시도가 남았으면 `WAITING_GPU`로, 아니면 `FAILED`. `FAILED`로 끝난 `fail`은 같은 `attemptId` 재전송에 처음 결과 그대로지만, 대기열로 되돌린 `fail`은 점유가 풀렸으므로 재전송하면 `409 ATTEMPT_STALE`(`details.status: WAITING_GPU` 등)이다. 워커는 `fail` 재전송의 409를 오류로 보지 않고 작업을 버린다. 고객에게는 `GENERATION_FAILED`(다시 시도 가능) 또는 `SOURCE_UNREADABLE`로 보이고 워커 원문은 내부에만 남는다 |
+| `POST {jobId}/fail` | `{ attemptId, code: GENERATION_FAILED·SOURCE_UNREADABLE·OUT_OF_MEMORY·CUDA_ERROR, message, transient }` | `200 { jobId, status }`. `transient`이고 시도가 남았으면 `WAITING_GPU`로, 아니면 `FAILED`. `SOURCE_UNREADABLE`은 `transient`여도 되돌리지 않고 `FAILED`. `FAILED`로 끝난 `fail`은 같은 `attemptId` 재전송에 처음 결과 그대로지만, 대기열로 되돌린 `fail`은 점유가 풀렸으므로 재전송하면 `409 ATTEMPT_STALE`(`details.status: WAITING_GPU` 등)이다. 워커는 `fail` 재전송의 409를 오류로 보지 않고 작업을 버린다. 고객에게는 `GENERATION_FAILED`(다시 시도 가능) 또는 `SOURCE_UNREADABLE`로 보이고 워커 원문은 내부에만 남는다 |
 
 - `claim`은 가장 오래 기다린 `WAITING_GPU` 작업을 `FOR UPDATE SKIP LOCKED`로 점유하고, 처음 점유면 `startedAt`을 기록한다. `loaded`가 있으면 같은 종류(TRELLIS → 생성, ALCHEMY → 형태 편집)를 먼저 주되, 60초 넘게 기다린 다른 종류가 있으면 그것부터 준다.
 - 진행 단계(`stage`): `DOWNLOADING_SOURCE`·`RENDERING_SOURCE`·`GENERATING_IMAGE`·`EDITING_IMAGE`·`REMOVING_BACKGROUND`·`BUILDING_3D`·`EDITING_3D`·`BAKING`·`UPLOADING_RESULT`. 바뀔 때만 고객 SSE에 신호를 보낸다.

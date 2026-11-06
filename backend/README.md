@@ -17,10 +17,11 @@ pnpm --filter backend admin:invite -- <이메일>  # 첫 관리자 초대 링크
 pnpm --filter backend start:dev                # http://localhost:3000/api/v1/health
 ```
 
-- DB·MinIO·Mailpit 구성과 종료 방법은 [로컬 환경 안내](../infra/README.md)를 따른다. 받은 메일은 http://localhost:8025 에서 본다.
+- 로컬 compose는 DB·Mailpit을 띄운다. 구성과 종료 방법은 [로컬 환경 안내](../infra/README.md)를 따른다. 받은 메일은 http://localhost:8025 에서 본다.
+- S3 호환 저장소는 따로 준비한다([파일 저장소](../infra/README.md#파일-저장소-s3-호환)). `STORAGE_*`가 없으면 업로드가 `503`이고 워커 로컬 모드도 띄울 수 없다.
 - Nest와 Drizzle 명령은 `backend/.env`, 루트 `.env` 순서로 값을 읽고, 이미 전달된 환경변수가 우선한다.
 - `db:migrate`는 그 `DATABASE_URL`이 가리키는 DB에 적용하므로 대상을 먼저 확인한다. 적용 이력을 기록해 다시 실행해도 중복 적용하지 않는다.
-- 형상 분석 워커는 [워커 안내](worker/README.md)의 로컬 모드(`--mode local`)로 띄운다. 워커가 없으면 업로드한 모델이 분석 대기에 머문다.
+- 형상 분석 워커는 [워커 안내](worker/README.md)의 로컬 모드(`--mode local`)로 띄운다. 워커가 없으면 업로드한 모델이 분석 대기로 있다가 30분 뒤 분석 실패가 된다.
 
 ## 환경 변수
 
@@ -42,13 +43,13 @@ pnpm --filter backend start:dev                # http://localhost:3000/api/v1/he
 | `STORAGE_SIGNATURE_BUCKET`                                                    | `STORAGE_BUCKET`                       | 서명 URL에만 쓰는 버킷 이름. KakaoCloud는 `<프로젝트ID>:<STORAGE_BUCKET>`                                                                                                     |
 | `STORAGE_ORPHAN_CLEANUP`                                                      | `0`                                    | `1`이면 하루 한 번 DB에 기록 없는 객체를 지운다([ERD 3.14](../docs/erd.md)). 버킷을 이 DB만 쓰는 배포에서만 `1`                                                               |
 | `PUBSUB_TOPIC_ID`                                                             | 없음                                   | 형상 분석 요청 토픽. 있으면 발행기를 켜고 아래 주소·키가 필요하다. 없으면 워커 로컬 모드로만 분석한다                                                                         |
-| `PUBSUB_MODEL_JOB_TOPIC_ID`                                                   | 없음                                   | 자연어 3D CPU 단계 토픽. 형상 분석 토픽과 달라야 한다                                                                                                                         |
+| `PUBSUB_MODEL_JOB_TOPIC_ID`                                                   | 없음                                   | 자연어 3D CPU 단계 토픽. 형상 분석 토픽과 달라야 하고, 넣으면 아래 주소·키가 필요하다                                                                                         |
 | `PUBSUB_ENDPOINT`·`PUBSUB_ACCESS_KEY`·`PUBSUB_SECRET_KEY`                     | 없음                                   | KakaoCloud Pub/Sub v2. 주소는 경로 없는 `https://` 기본 주소(http는 루프백만), 키는 토픽 발행 권한                                                                            |
-| `QWEN_BASE_URL`·`QWEN_API_KEY`                                                | 없음                                   | OpenAI 호환 모델 서버. 견적 접수 해석·사양서 전사·DFM 설명·자연어 3D 해석·통계 질문이 같이 쓴다                                                                               |
+| `QWEN_BASE_URL`·`QWEN_API_KEY`                                                | 없음                                   | OpenAI 호환 모델 서버. 견적 접수 해석·사양서 전사·자연어 3D 해석·통계 질문이 같이 쓴다                                                                                        |
 | `QWEN_MODEL`                                                                  | `qwen3.8-27b`                          |                                                                                                                                                                               |
 | `AI_MVP_ENABLE_MODEL`                                                         | `0`                                    | `1`이어야 모델을 부른다. `0`이면 부르지 않고 기능마다 모델 실패 때와 같게 처리한다                                                                                            |
-| `AI_MVP_MAX_MODEL_CALLS`                                                      | `80`                                   | 프로세스가 살아 있는 동안 공급자별 누적 호출 상한(시간 단위 초기화 아님)                                                                                                      |
-| `AI_MVP_MODEL_TIMEOUT_MS`·`AI_SPEC_TIMEOUT_MS`                                | `25000`·`120000`                       | 모델 호출 한 번·사양서 전사 한 번의 제한 시간                                                                                                                                 |
+| `AI_MVP_MAX_MODEL_CALLS`                                                      | `80`                                   | 프로세스가 살아 있는 동안 공급자별 누적 호출 상한(시간 단위 초기화 아님). 통계 질문 모델에는 상한이 없다                                                                      |
+| `AI_MVP_MODEL_TIMEOUT_MS`·`AI_SPEC_TIMEOUT_MS`                                | `25000`·`120000`                       | 모델 호출 한 번·사양서 전사 한 번의 제한 시간. 자연어 3D 해석은 이 값과 무관하게 20초 고정                                                                                    |
 | `STATS_DATABASE_URL`                                                          | 없음                                   | 자연어 통계 조회 전용 읽기 로그인([아래](#자연어-통계-조회-읽기-계정-0021)). 없으면 그 API만 `503`                                                                            |
 | `REVIEW_BUSINESS_START_HOUR`·`REVIEW_BUSINESS_END_HOUR`                       | `9`·`18`                               | 검토 회신 목표 계산용 KST 영업시간                                                                                                                                            |
 
@@ -58,28 +59,31 @@ pnpm --filter backend start:dev                # http://localhost:3000/api/v1/he
 
 서버 Compose(`infra/compose.server.yml`)는 `BACKEND_ENV_FILE`이 가리키는 파일(권한 600)을 백엔드에 넣는다. `NODE_ENV=production`·`PORT=3000`·`TRUST_PROXY_HOPS=1`은 `infra/compose.base.yml`이 넣으므로 그 파일에 쓰지 않는다. 배포 절차는 [WEB.md](../infra/WEB.md)를 따른다.
 
-| 이름                                                                          | 넣을 값                                                    | 빠지면                                          |
-| ----------------------------------------------------------------------------- | ---------------------------------------------------------- | ----------------------------------------------- |
-| `DATABASE_URL`, `JWT_SECRET`                                                  | 서버 DB 주소, 환경마다 다른 32자 이상 난수                 | 서버가 뜨지 않음                                |
-| `APP_ORIGIN`                                                                  | `https://dev.flickdone.co.kr`·`https://qa.flickdone.co.kr` | 메일 링크가 localhost로 감                      |
-| `SMTP_URL`, `MAIL_FROM`                                                       | 발송 서비스 SMTP 주소, 인증한 도메인의 보내는 주소         | 메일을 보내지 않음(알림은 쌓이기만 함)          |
-| `STORAGE_ENDPOINT`·`STORAGE_BUCKET`·`STORAGE_ACCESS_KEY`·`STORAGE_SECRET_KEY` | KakaoCloud Object Storage                                  | 업로드·다운로드·분석이 `503`                    |
-| `STORAGE_SIGNATURE_BUCKET`, `STORAGE_REGION`                                  | `<프로젝트ID>:<버킷>`, 저장소 지역                         | 브라우저 업로드 CORS 실패                       |
-| `STORAGE_ORPHAN_CLEANUP`                                                      | `1` (버킷을 그 환경 DB만 쓸 때)                            | 남은 객체를 지우지 않음                         |
-| `PUBSUB_ENDPOINT`·`PUBSUB_TOPIC_ID`·`PUBSUB_ACCESS_KEY`·`PUBSUB_SECRET_KEY`   | 형상 분석 토픽과 발행 키                                   | 분석 요청을 보내지 않아 견적이 분석 대기에 머묾 |
-| `PUBSUB_MODEL_JOB_TOPIC_ID`                                                   | 자연어 3D CPU 토픽                                         | 자연어 3D 작업이 CPU 단계에서 멈춤              |
-| `QWEN_BASE_URL`·`QWEN_API_KEY`·`QWEN_MODEL`, `AI_MVP_ENABLE_MODEL=1`          | 모델 서버                                                  | AI 해석·사양서 전사·자연어 3D·통계 질문이 실패  |
-| `STATS_DATABASE_URL`                                                          | 읽기 전용 로그인 주소                                      | 자연어 통계 조회만 `503`                        |
+| 이름                                                                          | 넣을 값                                                    | 빠지면                                                             |
+| ----------------------------------------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------ |
+| `DATABASE_URL`, `JWT_SECRET`                                                  | 서버 DB 주소, 환경마다 다른 32자 이상 난수                 | 서버가 뜨지 않음                                                   |
+| `APP_ORIGIN`                                                                  | `https://dev.flickdone.co.kr`·`https://qa.flickdone.co.kr` | 메일 링크가 localhost로 감                                         |
+| `SMTP_URL`, `MAIL_FROM`                                                       | 발송 서비스 SMTP 주소, 인증한 도메인의 보내는 주소         | 메일을 보내지 않음(알림은 쌓이기만 함)                             |
+| `STORAGE_ENDPOINT`·`STORAGE_BUCKET`·`STORAGE_ACCESS_KEY`·`STORAGE_SECRET_KEY` | KakaoCloud Object Storage                                  | 업로드·다운로드·분석이 `503`                                       |
+| `STORAGE_SIGNATURE_BUCKET`                                                    | `<프로젝트ID>:<버킷>`                                      | 브라우저 업로드 CORS 실패                                          |
+| `STORAGE_REGION`                                                              | 저장소 지역                                                | `us-east-1`로 서명해 저장소 호출이 거절될 수 있음                  |
+| `STORAGE_ORPHAN_CLEANUP`                                                      | `1` (버킷을 그 환경 DB만 쓸 때)                            | 남은 객체를 지우지 않음                                            |
+| `PUBSUB_ENDPOINT`·`PUBSUB_TOPIC_ID`·`PUBSUB_ACCESS_KEY`·`PUBSUB_SECRET_KEY`   | 형상 분석 토픽과 발행 키                                   | 분석 요청을 보내지 않아 30분 뒤 분석 실패                          |
+| `PUBSUB_MODEL_JOB_TOPIC_ID`                                                   | 자연어 3D CPU 토픽                                         | 자연어 3D 작업이 CPU 단계에서 기다리다 접수 30분 뒤 `TIMEOUT` 실패 |
+| `QWEN_BASE_URL`·`QWEN_API_KEY`·`QWEN_MODEL`, `AI_MVP_ENABLE_MODEL=1`          | 모델 서버                                                  | AI 해석·사양서 전사·자연어 3D·통계 질문이 실패                     |
+| `STATS_DATABASE_URL`                                                          | 읽기 전용 로그인 주소                                      | 자연어 통계 조회만 `503`                                           |
 
 서버를 처음 띄운 뒤 한 번 할 일:
 
 1. 마이그레이션은 CI 배포가 미적용 SQL을 보여 주고 승인(`approve-migrations-and-deploy`) 뒤 마이그레이션 이미지로 적용한다([WEB.md](../infra/WEB.md))
-2. 그 DB의 `DATABASE_URL`을 넣고 `db:seed <정책 파일>`로 첫 단가 정책 등록. 저장소 기본값은 `AI/ai_mvp/assets/pricing-policy.json`, 같은 버전이 있으면 건너뛴다
+2. 그 DB의 `DATABASE_URL`을 넣고 `db:seed <정책 파일>`로 첫 단가 정책 등록. `backend/`에서 실행되므로 저장소 기본값은 `../AI/ai_mvp/assets/pricing-policy.json`, 같은 버전이 있으면 건너뛴다
 3. 통계 읽기 로그인 만들기([아래](#자연어-통계-조회-읽기-계정-0021))
-4. 같은 방법으로 `admin:invite -- <이메일>`을 실행해 첫 관리자 초대(`APP_ORIGIN`이 링크 주소). 다음 직원은 화면(`/admin/users`)에서 초대한다
-5. 관리자가 `POST /admin/service-clients`로 GPU 워커(`GPU_WORKER`)·MES(`PRODUCTION_*`) 토큰을 발급해 각 서버에 넣는다([API 8장](../docs/api.md#외부-시스템-토큰--adminservice-clients))
+4. 그 DB의 `DATABASE_URL`과 `APP_ORIGIN`을 넣고 `admin:invite -- <이메일>`을 실행해 첫 관리자 초대(`APP_ORIGIN`이 없으면 링크가 localhost로 감). 다음 직원은 화면(`/admin/users`)에서 초대한다
+5. 관리자가 `POST /admin/service-clients`로 GPU 워커(`GPU_WORKER`)·MES(`PRODUCTION_READ`·`PRODUCTION_EVENT_WRITE`·`SHIPMENT_WRITE`) 토큰을 발급해 각 서버에 넣는다([API 8장](../docs/api.md#외부-시스템-토큰--adminservice-clients))
 
-형상 분석 워커·자연어 3D CPU 워커·GPU 워커는 따로 띄운다: [워커 안내](worker/README.md), [WORKER.md](../infra/WORKER.md). 워커의 `WORKER_ANALYZER_VERSION`은 백엔드 분석 요청 버전과 같아야 한다.
+2·4는 저장소 체크아웃에서 대상 DB 환경 값으로 실행한다. 실행 이미지에는 ts-node·`src/`가 없고, 마이그레이션 이미지에는 정책 JSON이 없다.
+
+형상 분석 워커·자연어 3D CPU 워커는 따로 띄운다: [워커 안내](worker/README.md), [WORKER.md](../infra/WORKER.md). GPU 워커는 WORKER.md에 없고 [GPU 단계 안내](../AI/nl3d_gpu/README.md)·[173 실행 절차](../docs/ai/173-nl3d-gpu-worker.md)를 따른다. 워커의 `WORKER_ANALYZER_VERSION`은 백엔드 분석 요청 버전과 같아야 한다.
 
 ## 자연어 통계 조회 읽기 계정 (`0021`)
 
