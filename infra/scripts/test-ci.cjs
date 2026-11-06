@@ -49,6 +49,26 @@ assert.ok(
     .every((rule) => rule.if.includes('$CI_COMMIT_REF_PROTECTED == "true"')),
 );
 assert.equal(ci['runner-check'].rules[0].when, 'on_success');
+const maintenance = 'python3 infra/scripts/maintain-runner-storage.py';
+assert.ok(ci['runner-check'].script.includes(maintenance));
+assert.ok(
+  !ci['runner-check'].script.some((command) =>
+    command.includes('--require-free'),
+  ),
+);
+assert.ok(
+  ci['.mr-image-cleanup'].before_script.includes(
+    `${maintenance} --require-free`,
+  ),
+);
+for (const file of ['build-release.sh', 'deploy-worker-from-runner.sh']) {
+  const script = fs.readFileSync(`infra/scripts/${file}`, 'utf8');
+  assert.ok(script.includes(`${maintenance} --require-free`));
+  assert.ok(
+    script.indexOf(`${maintenance} --require-free`) <
+      script.indexOf('docker build '),
+  );
+}
 const infra = ci['infra-check'];
 assert.equal(infra.stage, 'check');
 assert.equal(infra.allow_failure, false);
@@ -150,12 +170,16 @@ try {
     '#!/usr/bin/env bash\n[[ $1 == -d ]] || exit 2\nshift 3\nmkdir -p "$@"\n',
     { mode: 0o700 },
   );
-  fs.writeFileSync(path.join(bin, 'python3'), '#!/usr/bin/env bash\nexit 0\n', {
-    mode: 0o700,
-  });
   fs.writeFileSync(
-    path.join(bin, 'sha256sum'),
-    '#!/usr/bin/env bash\nif [[ $1 == -c && ${MOCK_CHECKSUM_EXIT:-0} != 0 ]]; then exit "$MOCK_CHECKSUM_EXIT"; fi\ncommand -p sha256sum "$@"\n',
+    path.join(bin, 'python3'),
+    '#!/usr/bin/env bash\nexit "${MOCK_MAINT_EXIT:-0}"\n',
+    {
+      mode: 0o700,
+    },
+  );
+  fs.writeFileSync(
+    path.join(bin, 'gzip'),
+    '#!/usr/bin/env bash\nif [[ $1 == -t && ${MOCK_ARCHIVE_EXIT:-0} != 0 ]]; then exit "$MOCK_ARCHIVE_EXIT"; fi\ncommand -p gzip "$@"\n',
     { mode: 0o700 },
   );
   for (const [name, syntax, expected] of [
@@ -193,7 +217,7 @@ try {
       assert.equal(failed.status, 42, failed.stderr);
       fs.writeFileSync(
         path.join(bin, 'python3'),
-        '#!/usr/bin/env bash\nexit 0\n',
+        '#!/usr/bin/env bash\nexit "${MOCK_MAINT_EXIT:-0}"\n',
         { mode: 0o700 },
       );
       const failedContainer = spawnSync(bash, [posix(script)], {
@@ -281,15 +305,16 @@ try {
       assert.ok(!fs.readdirSync(work).some((file) => file.endsWith('.tar.gz')));
     }
   }
-  for (const [saveExit, runExit, checksumExit] of [
-    [0, 0, 0],
-    [42, 0, 0],
-    [0, 43, 0],
-    [0, 0, 44],
+  for (const [saveExit, runExit, archiveExit, maintenanceExit] of [
+    [0, 0, 0, 0],
+    [42, 0, 0, 0],
+    [0, 43, 0, 0],
+    [0, 0, 44, 0],
+    [0, 0, 0, 45],
   ]) {
     const work = path.join(
       temporary,
-      `release-${saveExit}-${runExit}-${checksumExit}`,
+      `release-${saveExit}-${runExit}-${archiveExit}-${maintenanceExit}`,
     );
     fs.mkdirSync(work);
     const storage = path.join(work, 'images');
@@ -313,15 +338,20 @@ try {
         MOCK_BUILD_EXIT: '0',
         MOCK_SAVE_EXIT: String(saveExit),
         MOCK_RUN_EXIT: String(runExit),
-        MOCK_CHECKSUM_EXIT: String(checksumExit),
+        MOCK_ARCHIVE_EXIT: String(archiveExit),
+        MOCK_MAINT_EXIT: String(maintenanceExit),
       },
     });
     assert.equal(
       result.status,
-      runExit || saveExit || checksumExit,
+      maintenanceExit || runExit || saveExit || archiveExit,
       result.stderr || result.error?.message,
     );
     const directory = path.join(storage, 'a'.repeat(40), '100');
+    if (maintenanceExit) {
+      assert.ok(!fs.existsSync(path.join(work, 'docker.log')));
+      continue;
+    }
     const log = fs
       .readFileSync(path.join(work, 'docker.log'), 'utf8')
       .trim()
@@ -331,7 +361,7 @@ try {
       removed,
       (runExit
         ? ['backend']
-        : saveExit || checksumExit
+        : saveExit || archiveExit
           ? []
           : ['backend', 'backend-migration', 'frontend']
       ).map((image) => `image rm d110-${image}:aaaaaaaa`),
@@ -340,15 +370,13 @@ try {
       const reference = removedImage.slice('image rm '.length);
       assert.ok(log.indexOf(`save ${reference}`) < log.indexOf(removedImage));
     }
-    if (saveExit || runExit || checksumExit) {
+    if (saveExit || runExit || archiveExit) {
       const failedImage = runExit ? 'backend-migration' : 'backend';
-      if (!checksumExit) {
-        assert.ok(
-          !fs.existsSync(
-            path.join(directory, `${failedImage}-image.tar.gz.sha256`),
-          ),
-        );
-      }
+      assert.ok(
+        !fs.existsSync(
+          path.join(directory, `${failedImage}-image.tar.gz.sha256`),
+        ),
+      );
       assert.ok(
         !fs.existsSync(path.join(directory, `${failedImage}-image.txt`)),
       );

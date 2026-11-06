@@ -1,4 +1,5 @@
 """Retain recent deployment archives; reclaim unused build cache under disk pressure."""
+import argparse
 import os
 import pathlib
 import re
@@ -47,11 +48,14 @@ def expired_releases(root, now):
             if path not in newest and path not in deployed and not versioned and now - updated > 7 * 86400]
 
 
-def main():
+def main(require_free=False):
     if os.environ.get('CI') != 'true':
         raise ValueError('This maintenance command runs only in CI')
     root = pathlib.Path.home() / 'd110-images'
     root.mkdir(exist_ok=True)
+    if not require_free:
+        print(f'Runner free disk: {shutil.disk_usage(root).free // 1024**2} MiB')
+        return
     for release in expired_releases(root, time.time()):
         if not release.resolve().is_relative_to(root.resolve()):
             raise ValueError('Archive path escaped its root')
@@ -68,4 +72,6 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--require-free', action='store_true', help='Clean storage and require 8 GiB before building')
+    main(parser.parse_args().require_free)
