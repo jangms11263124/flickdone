@@ -66,6 +66,8 @@ describe('파일 API와 실제 뷰어 로딩 연결', () => {
     async (source) => {
       const calls = fakeBackend({
         ...routes(),
+        'GET /api/v1/files/fil_1': () =>
+          json(200, { ...previewFile, sizeBytes: 10 * 1024 * 1024 }),
         [URL_REQUEST]: () => json(200, previewDownload(source)),
       });
       render(<FileModelViewer {...props} />);
@@ -88,6 +90,36 @@ describe('파일 API와 실제 뷰어 로딩 연결', () => {
       expect(storage.headers.has('Authorization')).toBe(false);
     },
   );
+
+  it('10MiB를 넘는 원본은 받지 않고 분석 완료 후 서버 미리보기 STL을 연다', async () => {
+    let source: 'ORIGINAL' | 'PREVIEW' = 'ORIGINAL';
+    const calls = fakeBackend({
+      ...routes(),
+      'GET /api/v1/files/fil_1': () =>
+        json(200, { ...previewFile, sizeBytes: 10 * 1024 * 1024 + 1 }),
+      [URL_REQUEST]: () => json(200, previewDownload(source)),
+    });
+    const view = render(
+      <FileModelViewer
+        {...props}
+        analysis={{ ...previewAnalysis, status: 'RUNNING', bboxMm: null }}
+      />,
+    );
+    await screen.findByText('이 파일은 미리보기가 준비된 뒤 볼 수 있어요.');
+    expect(countCalls(calls, 'GET /preview')).toBe(0);
+    expect(parseModel).not.toHaveBeenCalled();
+    expect(screen.getByText('원본 파일 단위: inch')).toBeTruthy();
+
+    source = 'PREVIEW';
+    view.rerender(<FileModelViewer {...props} />);
+    await screen.findByTestId('scene');
+    expect(countCalls(calls, URL_REQUEST)).toBe(2);
+    expect(countCalls(calls, 'GET /preview')).toBe(1);
+    expect(parseModel).toHaveBeenCalledExactlyOnceWith(
+      expect.any(ArrayBuffer),
+      'stl',
+    );
+  });
 
   it('파일 없음·인증 복원 중·접근 거절 상태에서 서명 주소를 요청하지 않는다', () => {
     const calls = fakeBackend(routes());
