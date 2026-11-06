@@ -81,7 +81,21 @@ export function GenResultCard({
               <Sentences text={proceedError} />
             </p>
           )}
-          <div className="flex flex-wrap gap-2">
+          {/* 주 버튼은 줄 오른쪽 끝, 보조 버튼은 그 왼쪽 (docs/ui-rules.md 2.5). 좁은 화면은 같은 폭으로 쌓는다 */}
+          <div className="grid gap-2 sm:flex sm:flex-wrap sm:justify-end">
+            {versions.length > 1 && (
+              <Button
+                onClick={() => onSelect(picked === 0 ? index : 0)}
+                disabled={proceeding}
+              >
+                {picked === 0 ? (
+                  <Redo2 aria-hidden="true" />
+                ) : (
+                  <Undo2 aria-hidden="true" />
+                )}
+                {picked === 0 ? versionDirection(index) : '처음 모양으로'}
+              </Button>
+            )}
             {onProceed ? (
               <Button
                 variant="primary"
@@ -98,19 +112,6 @@ export function GenResultCard({
             ) : (
               <Button variant="primary" disabled>
                 이 모양으로 진행 · 준비 중
-              </Button>
-            )}
-            {versions.length > 1 && (
-              <Button
-                onClick={() => onSelect(picked === 0 ? index : 0)}
-                disabled={proceeding}
-              >
-                {picked === 0 ? (
-                  <Redo2 aria-hidden="true" />
-                ) : (
-                  <Undo2 aria-hidden="true" />
-                )}
-                {picked === 0 ? versionDirection(index) : '처음 모양으로'}
               </Button>
             )}
           </div>

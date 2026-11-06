@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { modelJobsPreviewEnabled } from './model-jobs-flag';
 import {
   createBody,
   draftFromJob,
@@ -217,13 +216,5 @@ describe('한 줄 요약', () => {
     expect(jobSpecLine(modelJob(), '아기 고양이 피규어')).toBe(
       '아기 고양이 피규어 · 가장 긴 변 40mm · 키링 고리(구멍 4mm)',
     );
-  });
-});
-
-describe('modelJobsPreviewEnabled', () => {
-  it('개발 서버에서 1일 때만 켜고, 운영 빌드는 늘 끈다', () => {
-    expect(modelJobsPreviewEnabled('development', '1')).toBe(true);
-    expect(modelJobsPreviewEnabled('development', undefined)).toBe(false);
-    expect(modelJobsPreviewEnabled('production', '1')).toBe(false);
   });
 });

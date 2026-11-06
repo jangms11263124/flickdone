@@ -16,8 +16,20 @@ const { parseModel } = vi.hoisted(() => ({ parseModel: vi.fn() }));
 vi.mock('../utils/parse-model', () => ({ parseModel }));
 vi.mock('next/dynamic', () => ({
   default: () =>
-    function Scene() {
-      return <div data-testid="scene" />;
+    function Scene({
+      geometry,
+      viewKey,
+    }: {
+      geometry: BufferGeometry;
+      viewKey?: string;
+    }) {
+      return (
+        <div
+          data-testid="scene"
+          data-geometry={geometry.uuid}
+          data-view-key={viewKey}
+        />
+      );
     },
 }));
 
@@ -138,5 +150,39 @@ describe('뷰어 상태와 요청 수명', () => {
     await screen.findByTestId('scene');
     expect(oldMesh.dispose).toHaveBeenCalledOnce();
     expect(nextMesh.dispose).not.toHaveBeenCalled();
+  });
+
+  it('누르는 동안 처음 모양을 보이고 시점 기준(viewKey)은 고른 모양 그대로 둔다', async () => {
+    const selected = geometry();
+    const first = geometry();
+    parseModel
+      .mockResolvedValueOnce({ geometry: selected })
+      .mockResolvedValueOnce({ geometry: first });
+    const hold: ViewerModel = {
+      key: 'first',
+      url: 'https://example.test/first.glb',
+      format: 'glb',
+      label: '처음 모양',
+    };
+    const corner = <button type="button">처음 모양 단추</button>;
+    // 시험 도구가 가짜 해석기를 동시에 두 번 불러오면 한쪽에 진짜를 주어, 고른 모양을 다 불러온 뒤 처음 모양을 더한다
+    const view = render(<ModelViewer model={model} corner={corner} />);
+    await screen.findByTestId('scene');
+    view.rerender(
+      <ModelViewer model={model} holdModel={hold} corner={corner} />,
+    );
+    await waitFor(() => expect(parseModel).toHaveBeenCalledTimes(2));
+    const scene = screen.getByTestId('scene');
+    expect(scene.dataset.geometry).toBe(selected.uuid);
+    expect(scene.dataset.viewKey).toBe('a');
+    expect(screen.getByRole('button', { name: '처음 모양 단추' })).toBeTruthy();
+    view.rerender(
+      <ModelViewer model={model} holdModel={hold} holding corner={corner} />,
+    );
+    expect(screen.getByTestId('scene').dataset.geometry).toBe(first.uuid);
+    expect(screen.getByTestId('scene').dataset.viewKey).toBe('a');
+    view.unmount();
+    expect(selected.dispose).toHaveBeenCalledOnce();
+    expect(first.dispose).toHaveBeenCalledOnce();
   });
 });
