@@ -1,6 +1,6 @@
 variables:
-  # Runner 디스크 복구 후 true로 되돌립니다.
-  MR_IMAGE_BUILDS_ENABLED: 'false'
+  # 임시 중단은 프로젝트 CI/CD 변수 false로 제어하고, 복구 후 해당 변수를 삭제합니다.
+  MR_IMAGE_BUILDS_ENABLED: 'true'
 
 workflow:
   rules:

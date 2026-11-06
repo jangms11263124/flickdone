@@ -634,7 +634,8 @@ CPU 워커 2종은 앱 배포 성공 후 같은 하위 파이프라인의 별도
 
 ## Runner 장애 중 MR 빌드 임시 중단
 
-.gitlab-ci.yml의 MR_IMAGE_BUILDS_ENABLED를 false로 설정하면 FE·BE·마이그레이션·CPU 워커의 MR Docker 빌드가 생성되지 않는다.
-배포 작업과 Runner 확인은 유지한다. 복구 후 같은 값을 true로 바꾸면 변경 경로별 빌드가 다시 실행된다.
-이전 YAML로 생성된 파이프라인은 자동 변경되지 않으며, 기존 브랜치는 수정된 develop을 반영해야 한다.
+GitLab 프로젝트 Settings → CI/CD → Variables에 `MR_IMAGE_BUILDS_ENABLED=false`를 설정하면 FE·BE·마이그레이션·CPU 워커의 MR Docker 빌드가 생성되지 않는다.
+이 값은 공개 제어값이며 Type은 Variable, 환경 범위는 `*`, Protected·Masked는 해제해 MR 파이프라인에서도 사용한다. 비밀값은 넣지 않는다.
+YAML 기본값은 `true`로 유지한다. 배포 작업과 Runner 확인은 유지하며, 복구 후 프로젝트 변수만 삭제하면 이 규칙을 포함한 모든 브랜치의 새 파이프라인에서 변경 경로별 빌드가 다시 실행된다.
+이미 생성된 파이프라인은 자동 변경되지 않는다. 중단 조건 자체가 없는 예전 브랜치는 먼저 수정된 develop을 반영해야 한다.
 머지의 파이프라인 성공 필수 조건은 이 코드 변경으로 해제되지 않는다. 빌드 중단 기간에는 자동 빌드 검증 보장이 없다.

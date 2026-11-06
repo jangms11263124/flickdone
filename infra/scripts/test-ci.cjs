@@ -20,7 +20,7 @@ const jobs = [
 ];
 const mrCondition = '$CI_PIPELINE_SOURCE == "merge_request_event"';
 const mrBuildCondition = `${mrCondition} && $MR_IMAGE_BUILDS_ENABLED != "false"`;
-assert.equal(ci.variables.MR_IMAGE_BUILDS_ENABLED, 'false');
+assert.equal(ci.variables.MR_IMAGE_BUILDS_ENABLED, 'true');
 const worker = ci['cpu-worker-build'];
 assert.equal(worker.allow_failure, false);
 assert.equal(worker.rules[0].if, mrBuildCondition);
