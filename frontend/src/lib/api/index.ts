@@ -9,6 +9,11 @@ export {
   createIdempotencyKey,
   type ApiRequestOptions,
 } from './client';
+export {
+  apiDownload,
+  fileNameFromDisposition,
+  type DownloadedFile,
+} from './download';
 export { openEventStream, type EventStreamHandlers } from './event-stream';
 export {
   getAccessToken,

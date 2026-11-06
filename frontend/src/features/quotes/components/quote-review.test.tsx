@@ -366,7 +366,7 @@ describe('QuoteSheet (05 · 06 단계 표시 · 헤더 메뉴)', () => {
     ]);
   });
 
-  it('05 경고 개수는 견적 금액 상자에만: 검사 제목 옆 판정 배지와 PDF 버튼은 없다 (docs/screens.md 5장 4 · 15번)', async () => {
+  it('05 경고 개수는 견적 금액 상자에만: 검사 제목 옆 판정 배지는 없고, 견적서 PDF 받기는 견적 금액 카드 아래 (docs/screens.md 5장 4 · 78번)', async () => {
     setAccessToken('token');
     fakeBackend({
       'GET /api/v1/quotes/Q-1': () =>
@@ -384,13 +384,47 @@ describe('QuoteSheet (05 · 06 단계 표시 · 헤더 메뉴)', () => {
     });
     // 규칙 줄의 경고 하나만 있고, 제목 옆에 판정 배지를 되풀이하지 않는다
     expect(checks.querySelectorAll('[data-slot=badge]')).toHaveLength(1);
-    expect(
-      within(
-        screen.getByRole('complementary', { name: '견적 금액' }),
-      ).getByText('확인할 경고 1개'),
-    ).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /PDF/ })).toBeNull();
+    const summary = screen.getByRole('complementary', { name: '견적 금액' });
+    expect(within(summary).getByText('확인할 경고 1개')).toBeTruthy();
+    // 주 버튼(주문하기)과 다투지 않게 아래 바가 아닌 금액 카드에 테두리 버튼으로 둔다
+    const pdf = within(summary).getByRole('button', {
+      name: '견적서 PDF 받기',
+    });
+    expect(pdf.dataset.variant).toBe('secondary');
+    expect(pdf.closest('footer')).toBeNull();
     expect(screen.getByRole('button', { name: '조건 바꾸기' })).toBeTruthy();
+  });
+
+  it.each(['ACCEPTED', 'EXPIRED'] as const)(
+    '%s 견적도 가격이 확정돼 견적서 PDF를 받을 수 있다',
+    async (status) => {
+      setAccessToken('token');
+      fakeBackend({
+        'GET /api/v1/quotes/Q-1': () =>
+          json(200, quoteSheetFixture({ status })),
+      });
+      render(<QuoteSheet />);
+
+      const summary = await screen.findByRole('complementary', {
+        name: '견적 금액',
+      });
+      expect(
+        within(summary).getByRole('button', { name: '견적서 PDF 받기' }),
+      ).toBeTruthy();
+    },
+  );
+
+  it('금액이 빠진 품목이 있으면 견적서 PDF 버튼을 두지 않는다(서버 409)', async () => {
+    setAccessToken('token');
+    const quote = quoteSheetFixture();
+    fakeBackend({
+      'GET /api/v1/quotes/Q-1': () =>
+        json(200, { ...quote, summary: { ...quote.summary, partial: true } }),
+    });
+    render(<QuoteSheet />);
+
+    await screen.findByRole('complementary', { name: '견적 금액' });
+    expect(screen.queryByRole('button', { name: /PDF/ })).toBeNull();
   });
 
   it('REJECTED 견적은 흐름이 끝나 단계 표시 없이 반려 안내를 보여 준다', async () => {
