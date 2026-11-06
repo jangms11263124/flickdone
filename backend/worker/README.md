@@ -1,6 +1,6 @@
 # 형상 분석 Python Pull 워커
 
-AI112의 실제 플러그인은 `analysis_worker.mesh_analyzer:analyze`다. 전용 의존성은 `requirements-mesh.txt`로 설치한다. BE219·220이 반영됐고 BE 요청·Python 분석기·`.env.example`의 외부 버전은 `0.2.1`으로 맞췄다. 실제 배포 환경도 같은 버전으로 함께 전환해야 한다. [112 통합 안내](../../docs/ai/112-worker-integration.md)에 동일 선택 메시·출력/미리보기 분리·남은 기한·RSS 감시·실제 PostgreSQL 시험과 미검증 운영 범위를 정리했다. 아래 기본 인터페이스 설명과 대역 시험은 실제 운영 전체 검증과 구분한다.
+AI112의 실제 플러그인은 `analysis_worker.mesh_analyzer:analyze`다. 전용 의존성은 `requirements-mesh.txt`로 설치한다. 261·265 후속을 포함한 현재 BE 요청·Python 통합 분석기·`.env.example`의 외부 버전은 **`0.2.4`**다. 실제 배포 환경도 같은 버전으로 함께 전환해야 한다. [현행 운영 안내](../../docs/ai/273-runtime-guide.md)에 버전·면 상한·기한·배포 확인을, [112 통합 안내](../../docs/ai/112-worker-integration.md)에 선택 메시·출력/미리보기 분리·남은 기한·RSS 감시·과거 PostgreSQL 시험을 정리했다. 아래 기본 인터페이스 설명과 대역 시험은 실제 운영 전체 검증과 구분한다.
 
 S15P31D110-160. Python 3.12 실행 기반이며 기존 [API 12.1](../../docs/api.md#121-형상-분석--nestjs--pubsub--python-워커)·[ERD 3장](../../docs/erd.md#3-파일분석)을 따른다. NestJS가 DFM·가격을 판정하고 이 워커는 측정 함수를 실행해 공통 PostgreSQL에 결과를 저장한다. 새 DB·HTTP API·마이그레이션은 없다.
 
@@ -42,7 +42,7 @@ node --env-file=.env -e "const {spawnSync}=require('node:child_process'); const 
 | `WORKER_ANALYZER`                                                                              | 배포된 신뢰할 수 있는 Python 함수 `패키지.모듈:함수`           |
 | `WORKER_ANALYZER_VERSION`                                                                      | 모듈 상수·요청 작업의 `analyzerVersion`과 일치하는 실행 버전   |
 
-Pub/Sub·저장소는 HTTPS를 사용한다. HTTP는 로컬 시험용 loopback 주소에만 허용한다. 사설 네트워크의 접근 주소와 TLS 구성은 인프라 담당이 정한다. Python 측정 모듈은 같은 환경에 설치하거나 `PYTHONPATH`로 제공한다. 104의 `basic-0.2.1`은 기본 측정 전용이다. 실제 통합 플러그인은 BE 요청·모듈·워커 환경의 `0.2.1`을 함께 사용한다. 옛 `0.1.0` 작업을 새 버전인 것처럼 DB에서 바꾸지 않으며, 기존 버전 처리 또는 BE의 정식 재분석 경로로 정리한다.
+Pub/Sub·저장소는 HTTPS를 사용한다. HTTP는 로컬 시험용 loopback 주소에만 허용한다. 사설 네트워크의 접근 주소와 TLS 구성은 인프라 담당이 정한다. Python 측정 모듈은 같은 환경에 설치하거나 `PYTHONPATH`로 제공한다. 104의 `basic-0.2.1`은 기본 측정 전용이다. 실제 통합 플러그인은 BE 요청·모듈·워커 환경의 `0.2.4`를 함께 사용한다. 옛 버전 작업을 새 버전인 것처럼 DB에서 바꾸지 않으며, 기존 버전 처리 또는 BE의 정식 재분석 경로로 정리한다.
 
 ## 인프라 없이 로컬 실행 (163)
 
@@ -173,14 +173,14 @@ cd backend/worker
 
 Linux에서는 venv의 `bin/python`과 `PYTHONPATH` 구분자 `:`를 쓴다. `backend/worker`를 작업 디렉터리로 하고 Python 경로에 `AI/nl3d_cpu`, `AI/mesh_measurement`의 **절대 경로**를 넣는다. 자식 프로세스에도 해당 경로를 전달한다. 운영 이미지·서비스 등록은 인프라 담당과 별도로 진행한다.
 
-| 설정 | 역할 |
-| --- | --- |
-| `DATABASE_URL`, `STORAGE_*` | 기존 DB·S3 연결. DB는 model_jobs·원본 파일·활성 정책 조회와 작업/outbox 갱신 권한 필요 |
-| `PUBSUB_MODEL_JOB_TOPIC_ID` | Nest CPU 발행 토픽. 없으면 CPU 발행기만 꺼짐 |
-| `PUBSUB_MODEL_JOB_SUBSCRIPTION_ID` | Python CPU Pull/ACK 구독. 기존 `PUBSUB_SUBSCRIPTION_ID`와 같은 값 거절 |
-| `PUBSUB_ENDPOINT`, `PUBSUB_ACCESS_KEY`, `PUBSUB_SECRET_KEY` | 공통 인증 키 이름. API에는 CPU 토픽 발행, 워커에는 CPU 구독 Pull/ACK 권한만 부여 |
-| `NL3D_WORKER_ATTEMPT_SECONDS` | 기본 600초, 설정 범위 120~600. 작업 마감까지 남은 시간과 이른 쪽 |
-| `NL3D_WORKER_RSS_LIMIT_MIB` | 기본 5120MiB, 설정 범위 256~5120. 자식 RSS 감시용 잠정값 |
+| 설정                                                        | 역할                                                                                   |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `DATABASE_URL`, `STORAGE_*`                                 | 기존 DB·S3 연결. DB는 model_jobs·원본 파일·활성 정책 조회와 작업/outbox 갱신 권한 필요 |
+| `PUBSUB_MODEL_JOB_TOPIC_ID`                                 | Nest CPU 발행 토픽. 없으면 CPU 발행기만 꺼짐                                           |
+| `PUBSUB_MODEL_JOB_SUBSCRIPTION_ID`                          | Python CPU Pull/ACK 구독. 기존 `PUBSUB_SUBSCRIPTION_ID`와 같은 값 거절                 |
+| `PUBSUB_ENDPOINT`, `PUBSUB_ACCESS_KEY`, `PUBSUB_SECRET_KEY` | 공통 인증 키 이름. API에는 CPU 토픽 발행, 워커에는 CPU 구독 Pull/ACK 권한만 부여       |
+| `NL3D_WORKER_ATTEMPT_SECONDS`                               | 기본 600초, 설정 범위 120~600. 작업 마감까지 남은 시간과 이른 쪽                       |
+| `NL3D_WORKER_RSS_LIMIT_MIB`                                 | 기본 5120MiB, 설정 범위 256~5120. 자식 RSS 감시용 잠정값                               |
 
 `WORKER_ANALYZER`·`WORKER_ANALYZER_VERSION`은 기존 형상 분석 워커용이다. CPU 워커는 고정 어댑터 `nl3d_worker.child:analyze`와 `nl3d_cpu.STAGE_VERSION`을 쓰므로 이 두 값을 요구하지 않는다.
 

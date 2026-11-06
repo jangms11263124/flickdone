@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError, NETWORK_ERROR, UNEXPECTED_RESPONSE } from '@/lib/api';
+import { INVALID_EMAIL_MESSAGE } from '@/shared/utils/email';
 import {
   RESET_LINK_INVALID,
   RESET_RATE_LIMITED_MESSAGE,
@@ -8,10 +9,7 @@ import {
   resetPasswordFailure,
   signupFailure,
 } from './auth-error-message';
-import {
-  INVALID_EMAIL_MESSAGE,
-  PASSWORD_LENGTH_MESSAGE,
-} from './auth-validation';
+import { PASSWORD_LENGTH_MESSAGE } from './auth-validation';
 
 const invalid = (...paths: string[]) =>
   new ApiError(400, 'VALIDATION_FAILED', '', {

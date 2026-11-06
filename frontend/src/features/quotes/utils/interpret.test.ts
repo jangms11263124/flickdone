@@ -300,6 +300,41 @@ describe('buildAsks', () => {
     expect(asks.every((a) => a.answer === null)).toBe(true);
   });
 
+  it('재질이 애매하다는 물음(선택지 없음)은 재질 이름으로 고르게 하고, 고른 재질이 저장돼야 답으로 친다', () => {
+    const ambiguous = interpretResult({
+      conflicts: [
+        {
+          itemNo: 1,
+          field: 'material',
+          message: '요청하신 재질 조건을 다시 확인해 주세요.',
+          options: [],
+          choices: [],
+        },
+      ],
+    });
+    const quote = draftQuote();
+    const [ask] = buildAsks(ambiguous, quote, materials, new Map());
+    expect(ask.choices.map((c) => c.label)).toEqual(
+      materials.map((m) => m.name),
+    );
+    // 지금 재질(스탠다드 그레이)이어도 고르기 전에는 답이 아니다
+    expect(ask.answer).toBeNull();
+    expect(ask.choices[1].patch).toEqual({
+      materialCode: 'STD_WHITE',
+      finishCodes: ['PAINTING'],
+      layerHeightMm: 0.05,
+    });
+
+    quote.items[0].options.materialCode = 'STD_WHITE';
+    const [answered] = buildAsks(
+      ambiguous,
+      quote,
+      materials,
+      new Map([['conflict:0', '스탠다드 화이트']]),
+    );
+    expect(answered.answer).toBe('bracket.stl: 스탠다드 화이트');
+  });
+
   it('고른 선택지와 채운 칸이 답이 되고, 직접 쓴 답과 함께 보낸다', () => {
     const quote = draftQuote();
     quote.items[1].options.materialCode = 'STD_WHITE';
@@ -370,12 +405,12 @@ describe('interpretNotice', () => {
     const limit = { roundLimitReached: true, manualInputRequired: true };
     // 한도에 닿아도 서버가 검토를 켜지 않을 수 있다 (키워드 · 사양서가 없으면)
     expect(interpretNotice(interpretResult(limit))?.body).toBe(
-      '남은 칸은 직접 골라주세요.',
+      '남은 칸은 ‘제작 조건’ 탭에서 골라주세요.',
     );
     expect(
       interpretNotice(interpretResult({ ...limit, needsReview: true }))?.body,
     ).toBe(
-      '남은 칸은 직접 골라주세요. 견적을 받으면 운영자가 한 번 더 확인해요.',
+      '남은 칸은 ‘제작 조건’ 탭에서 골라주세요. 견적을 받으면 운영자가 한 번 더 확인해요.',
     );
     expect(
       interpretNotice(
@@ -391,14 +426,22 @@ describe('interpretNotice', () => {
     expect(interpretNotice(interpretResult())).toBeNull();
   });
 
-  it('새로고침 뒤 되살린 결과에는 보낸 요청 글이 칸에 남아 있지 않아 그 말을 뺀다', () => {
-    const failed = interpretResult({ manualInputRequired: true });
-    expect(interpretNotice(failed)?.body).toBe(
-      '아래 칸을 직접 골라주세요. 써주신 요청 글은 그대로 있어요.',
-    );
-    expect(interpretNotice(failed, { restored: true })?.body).toBe(
-      '아래 칸을 직접 골라주세요.',
-    );
+  it('대화 탭에 보이므로 고를 곳을 제작 조건 탭으로 안내하고, 글을 다시 보낼 수 있다고 알린다', () => {
+    expect(
+      interpretNotice(interpretResult({ manualInputRequired: true }))?.body,
+    ).toBe('글을 다시 보내거나 ‘제작 조건’ 탭에서 골라주세요.');
+    expect(
+      interpretNotice(
+        interpretResult({ stale: true, manualInputRequired: true }),
+      )?.body,
+    ).toBe('글을 다시 보내거나 ‘제작 조건’ 탭에서 골라주세요.');
+    // 회차를 다 써 입력창이 막혔으면 다시 보내라고 하지 않는다
+    expect(
+      interpretNotice(
+        interpretResult({ stale: true, manualInputRequired: true }),
+        { canResend: false },
+      )?.body,
+    ).toBe('‘제작 조건’ 탭에서 골라주세요.');
   });
 
   it('아래 바가 운영자 확인 안내를 보이는 중이면 같은 안내를 빼고, 회차 한도 안내는 둔다', () => {
@@ -412,6 +455,45 @@ describe('interpretNotice', () => {
         shown,
       )?.title,
     ).toBe('AI 제안은 여기까지예요.');
+  });
+
+  it('사양서를 읽지 못했거나 사양서 치수가 파일 크기와 다르면, 아래 바가 운영자 확인을 보여도 따로 알린다', () => {
+    const shown = { reviewShown: true };
+    expect(
+      interpretNotice(
+        interpretResult({ specUnreviewed: true, needsReview: true }),
+        shown,
+      ),
+    ).toEqual({
+      title: '사양서를 읽지 못했어요.',
+      body: '견적을 받으면 운영자가 사양서를 확인해요.',
+    });
+    const dimensions = {
+      itemNo: 1,
+      field: 'dimensions',
+      message: '사양서 치수와 파일 크기가 달라요',
+      options: [],
+      choices: [],
+    };
+    expect(
+      interpretNotice(
+        interpretResult({ conflicts: [dimensions], needsReview: true }),
+        shown,
+      )?.title,
+    ).toBe('사양서 치수와 파일 크기가 달라요.');
+  });
+});
+
+describe('buildAsks 사양서 치수', () => {
+  it('사양서 치수 모순은 답할 물음으로 보이지 않고, 같은 글의 질문도 빼낸다', () => {
+    const message = '1번 품목: 사양서 치수 50 × 30 × 20mm와 파일 크기가 달라요';
+    const result = interpretResult({
+      conflicts: [
+        { itemNo: 1, field: 'dimensions', message, options: [], choices: [] },
+      ],
+      questions: [message],
+    });
+    expect(buildAsks(result, draftQuote(), materials, new Map())).toEqual([]);
   });
 });
 

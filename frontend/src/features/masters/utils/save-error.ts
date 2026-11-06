@@ -83,6 +83,32 @@ export function mapServerIssues<F extends string>(
   return { fields, general };
 }
 
+/**
+ * 설정 저장(PATCH /admin/settings/{key}) 오류 경로를 입력 칸에 연결한다.
+ * 형식: 본문 형식 오류는 `value.<필드>[.<순번>.<하위>]`, 저장 시 규칙 오류는 `settings.<KEY>.<필드>`.
+ * 다른 키·다른 항목(장비 등)의 오류와 모르는 이름은 칸에 붙이지 않고 general로 보낸다.
+ * @param key 지금 저장하는 설정 키
+ * @param fieldOf 서버 필드 이름 → 화면 입력 칸
+ */
+export function mapSettingIssues<F extends string>(
+  issues: readonly ServerIssue[],
+  key: string,
+  fieldOf: Readonly<Record<string, F>>,
+): MappedIssues<F> {
+  const fields: Partial<Record<F, string>> = {};
+  const general: string[] = [];
+  for (const { path, reason } of issues) {
+    const parts = path.split('.');
+    let name: string | undefined;
+    if (parts[0] === 'value') name = parts[1];
+    else if (parts[0] === 'settings' && parts[1] === key) name = parts[2];
+    const target = name ? fieldOf[name] : undefined;
+    if (target && !fields[target]) fields[target] = reason;
+    else if (!general.includes(reason)) general.push(reason);
+  }
+  return { fields, general };
+}
+
 /** 재질 서버 필드 이름 → 재질 입력 칸 */
 export const MATERIAL_SERVER_FIELDS = {
   code: 'code',

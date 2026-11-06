@@ -600,6 +600,10 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 **고아 객체 정리**
 - 하루 한 번 `files/`·`analyses/`에서 1일 지난 객체를 DB(`uploaded_files.storage_key`, `mesh_analyses.output_storage_key`·`preview_storage_key`)와 대조한다
 - 기록되지 않은 객체를 삭제한다 (롤백된 업로드 복사본, 점유를 잃었거나 `analysis_key` 충돌에서 진 시도의 출력 파일)
+- 1일 안 된 객체는 아직 커밋 전일 수 있어 남긴다. 기록된 키는 삭제 표시된 파일도 남긴다 (원본 삭제는 1.3)
+- `uploads/`는 버킷 수명 규칙(1일)이, `model-jobs/`는 자연어 3D 결과 정책(175 후속)이 맡는다
+- 버킷을 그 DB만 쓰는 배포에서만 켠다 (`STORAGE_ORPHAN_CLEANUP=1`, 기본 꺼짐). 다른 DB가 같은 버킷을 쓰면 그 DB의 객체를 고아로 보고 지운다
+- 저장소 장애면 그 회차를 멈추고 다음 날 다시 한다. 그 밖의 삭제 오류는 그 객체만 건너뛴다
 
 ### 3.15 임베딩·RAG 검색
 
@@ -691,8 +695,8 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 | 컬럼 | 타입 | 설명 |
 |---|---|---|
 | `id` | uuid PK | |
-| `kind` | ai_call_kind | `INTERPRET` `SPEC_READ` `DFM_EXPLAIN` `EMBED` `NL3D_INTERPRET`. `SPEC_READ`는 사양서 쪽 이미지 전사(F1-04): `input_file_id` = 사양서, `result` = `{ pages: [{ page, text, dimensions }] }`(가린 글). 성공 행을 같은 사양서의 다음 해석에서 재사용. `NL3D_INTERPRET`는 177·227 자연어 3D 해석·안전 검사로 견적 FK는 null, result에는 interpretationId·category·outcome, 원출력은 null. 선검사는 attempt_no=0, Qwen 호출은 1·2 |
-| `quote_id` | uuid FK → quotes | 견적 관련 호출이면. `EMBED`·`NL3D_INTERPRET`는 null |
+| `kind` | ai_call_kind | `INTERPRET` `SPEC_READ` `DFM_EXPLAIN` `EMBED` `NL3D_INTERPRET` `STATS_ASK`. `STATS_ASK`는 197 자연어 통계 조회로 견적 FK는 null, input_text = 가린 질문, result = `{ sql, rowCount, truncated }` 또는 `{ sql: null, unsupportedReason }`. `SPEC_READ`는 사양서 쪽 이미지 전사(F1-04): `input_file_id` = 사양서, `result` = `{ pages: [{ page, text, dimensions }] }`(가린 글). 성공 행을 같은 사양서의 다음 해석에서 재사용. `NL3D_INTERPRET`는 177·227 자연어 3D 해석·안전 검사로 견적 FK는 null, result에는 interpretationId·category·outcome, 원출력은 null. 선검사는 attempt_no=0, Qwen 호출은 1·2 |
+| `quote_id` | uuid FK → quotes | 견적 관련 호출이면. `EMBED`·`NL3D_INTERPRET`·`STATS_ASK`는 null |
 | `mesh_analysis_id` | uuid FK → mesh_analyses | `EMBED` 대상 (분석 결과) |
 | `print_history_id` | uuid FK → print_history | `EMBED` 대상 (이력 백필·가져오기) |
 | `embedding_version` | varchar | `EMBED`일 때 요청한(활성) 버전. 실패 행에도 기록 |
@@ -1690,6 +1694,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 
 - 앞 이벤트가 성공 응답을 받은 뒤 다음 이벤트를 보낸다
 - `PRINTING`이 `201` 또는 `200 DUPLICATE`를 받은 뒤에만 실제 출력을 시작한다. `LATE`면 출력하지 않는다
+- 시계를 서버와 맞춘다(NTP). `occurredAt`이 주문의 마지막 적용 시각보다 이르면 `LATE`라서, MES 시계가 늦으면 운영자가 방금 바꾼 상태 바로 뒤의 보고(예: `QUEUED` 직후 `PRINTING`)도 `LATE`가 되어 출력하지 못한다
 - 재전송 응답(`Idempotent-Replayed: true`)을 받았으면 출력 전에 `GET /orders/{orderNo}`로 현재 상태·`remakeCount`를 확인한다
 - 재제작은 주문이 `GET /orders?status=QUEUED`에 다시 나타나는 것으로 안다
 
@@ -1700,7 +1705,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 
 ### 6.10 재주문 (P1)
 
-고른 품목을 같은 파일로 새 `DRAFT` 견적 1장에 담고, 원래 옵션을 `draft_options`에 미리 채우고 응답에도 돌려준다. 가격은 견적 받기 때 현재 정책으로 계산한다. `DRAFT` 개수 상한 대신 하루 생성 한도만 적용한다.
+고른 품목을 같은 파일로 새 `DRAFT` 견적 1장에 담고, 원래 옵션을 `draft_options`에 미리 채우고 응답에도 돌려준다. 가격은 견적 받기 때 현재 정책으로 계산한다. `DRAFT` 개수 상한 대신 하루 생성 한도만 적용한다. 작업 품목의 옵션(`material_code` 등)에는 원래 옵션 중 지금 정책에서 고를 수 있는 값만 넣는다(못 쓰는 재질이면 재질·후공정·두께를 비움, 필수 후공정은 계산 때 추가). 하루 한도는 새 견적 생성과 같은 카운터이고 견적이 만들어진 요청만 센다 (api.md 7장, S15P31D110-193).
 
 ## 7. 결제·외부 연동·알림·발번
 

@@ -277,6 +277,21 @@ describe('GenConfirm', () => {
     expect(
       screen.getByText('AI가 고친 부분은 세부 치수가 정확하지 않을 수 있어요.'),
     ).toBeTruthy();
+    // 시험 표시는 색 없는 올린 파일의 형태 편집이라고 넘길 때만 (계약 C6)
+    expect(screen.queryByText('모양 바꾸기는 시험 기능이에요.')).toBeNull();
+    cleanup();
+
+    renderConfirm(
+      interpretation({
+        kind: 'SHAPE_EDIT',
+        plan: {
+          generative: { mode: 'SHAPE_EDIT', promptEn: 'Round the edges.' },
+          operations: [],
+        },
+      }),
+      { sourceName: 'bracket_v3.stl', trial: true },
+    );
+    expect(screen.getByText('모양 바꾸기는 시험 기능이에요.')).toBeTruthy();
     cleanup();
 
     renderConfirm(undefined, { sourceName: 'chess_knight.stl' });

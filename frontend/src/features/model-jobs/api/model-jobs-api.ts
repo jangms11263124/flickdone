@@ -1,4 +1,5 @@
 import { apiRequest, openEventStream } from '@/lib/api';
+import type { DraftQuote } from '@/features/quotes/api/quotes-api';
 import type { ApiRequestBody, ApiResponse } from '@/shared/types/api';
 import type {
   ModelInterpretRequest,
@@ -7,6 +8,7 @@ import type {
   ModelJobCreateBody,
   ModelJobPreviewUrls,
   ModelJobProposedFields,
+  QuoteItemFileReplace,
 } from './contract';
 
 /** 말로 만들기 작업 (docs/api.md 14장). 조회 · 접수 · 취소 응답이 같은 형식이다 */
@@ -105,8 +107,8 @@ function parseEvent(data: string): ModelJobEvent | null {
 }
 
 /**
- * 다 만든 결과(result.stl)를 내 MODEL 파일로 등록한다 (계약 8장 제안, S15P31D110-175). 받은 fileId를 견적 품목으로 넣는다.
- * 아직 BE에 없어 개발 스위치를 켰을 때만 부른다
+ * 다 만든 결과(result.stl)를 내 MODEL 파일로 등록한다 (S15P31D110-175). 받은 fileId를 견적 품목으로 넣는다.
+ * 02 입구 연결(S15P31D110-236) 전이라 입구는 개발 스위치를 켰을 때만 연다(model-jobs-flag.ts)
  */
 export function acceptModelJob(jobId: string) {
   return apiRequest<ModelJobAccepted>(
@@ -115,7 +117,22 @@ export function acceptModelJob(jobId: string) {
   );
 }
 
-/** 미리보기 파일 서명 URL (계약 8장 제안, S15P31D110-175). 아직 BE에 없어 개발 스위치를 켰을 때만 부른다 */
+/**
+ * 견적 품목의 파일을 다 만든 결과 파일로 바꾼다 (BE 요청 제안, S15P31D110-235 '견적에 수정 N 쓰기').
+ * 품목 번호 · 조건은 그대로 두고 다시 분석 · 계산한다. 아직 BE에 없어 개발 스위치를 켰을 때만 부른다
+ */
+export function replaceQuoteItemFile(
+  quoteNo: string,
+  itemNo: number,
+  body: QuoteItemFileReplace,
+) {
+  return apiRequest<DraftQuote>(
+    `/quotes/${encodeURIComponent(quoteNo)}/items/${itemNo}/file`,
+    { method: 'PUT', body },
+  );
+}
+
+/** 미리보기 파일 서명 URL (S15P31D110-175). 5분짜리라 expiresAt 전에 다시 받는다(useModelJobPreview) */
 export function fetchModelJobPreviewUrls(jobId: string, signal?: AbortSignal) {
   return apiRequest<ModelJobPreviewUrls>(
     `/model-jobs/${encodeURIComponent(jobId)}/preview-url`,
@@ -126,7 +143,7 @@ export function fetchModelJobPreviewUrls(jobId: string, signal?: AbortSignal) {
 /**
  * 문장 해석 `POST /model-jobs/interpret` (S15P31D110-177로 BE에 있음, 요청 `{ text, sourceFileId }`).
  * 결과 등록 · 미리보기 주소가 아직 없어 입구를 막아 둔 동안(model-jobs-flag.ts)은 개발 스위치를 켰을 때만 부른다.
- * 다 만든 결과를 고칠 때 보내는 sourceJobId는 BE 요청(계약 8.2 제안)이라 지금 BE는 400으로 거절한다
+ * 다 만든 결과를 고칠 때 보내는 sourceJobId(계약 8.2)는 S15P31D110-178로 BE가 받는다
  */
 export function interpretModelText(
   body: ModelInterpretRequest,

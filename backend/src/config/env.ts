@@ -43,6 +43,8 @@ export const envSchema = z
       .max(24)
       .default(18),
     DATABASE_URL: z.url(),
+    // 자연어 통계 조회(197) 전용 읽기 로그인. orinu_stats_reader 멤버만, 앱 계정 불가. 없으면 그 API만 503
+    STATS_DATABASE_URL: z.url().optional(),
     // 인증 비밀 키. 여기서 JWT 서명·식별자 해시·신뢰 기기 서명 키를 용도별로 나눠 만든다 (auth/auth-crypto.ts)
     JWT_SECRET: z.string().min(32),
     // 리버스 프록시 홉 수. 0이면 X-Forwarded-For를 믿지 않음(직접 접속 IP). 배포 구성에 맞춰 인프라가 정함
@@ -71,6 +73,8 @@ export const envSchema = z
     STORAGE_SIGNATURE_BUCKET: z.string().min(3).optional(),
     STORAGE_ACCESS_KEY: z.string().min(1).optional(),
     STORAGE_SECRET_KEY: z.string().min(1).optional(),
+    // 고아 객체 정리 (docs/erd.md 3.14). 버킷을 이 DB와 대조해 기록 없는 객체를 지우므로, 버킷을 이 DB만 쓰는 배포에서만 1
+    STORAGE_ORPHAN_CLEANUP: z.enum(['0', '1']).default('0'),
     // 분석 요청 발행 (docs/api.md 12.1). KakaoCloud Pub/Sub v2. 토픽 ID가 없으면 발행기를 켜지 않는다(로컬은 워커 --mode local).
     // 주소·키 이름은 Python 워커와 같고, 키는 그 토픽의 발행 권한이 있어야 한다
     PUBSUB_TOPIC_ID: z.string().min(1).optional(),

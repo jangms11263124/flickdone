@@ -16,6 +16,7 @@ function item(itemNo: number, quantity = 5): DraftQuoteItem {
   return {
     itemNo,
     file: { fileId: `fil_${itemNo}`, name: `${itemNo}.stl` },
+    draftOptions: null,
     options: {
       materialCode: 'STD_GREY',
       quantity,

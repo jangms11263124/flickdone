@@ -1,6 +1,7 @@
 import { NETWORK_ERROR, isApiError } from '@/lib/api';
+import { INVALID_EMAIL_MESSAGE } from '@/shared/utils/email';
+import { invalidFields } from '@/shared/utils/api-validation';
 import {
-  INVALID_EMAIL_MESSAGE,
   PASSWORD_LENGTH_MESSAGE,
   type LoginField,
   type SignupField,
@@ -105,19 +106,4 @@ export function resetPasswordFailure(
     return { message: PASSWORD_LENGTH_MESSAGE, field: 'password' };
   }
   return { message: NETWORK_MESSAGE };
-}
-
-/** 400 VALIDATION_FAILED의 `details.fields[].path` (backend common/validation.ts) */
-function invalidFields(error: unknown): string[] {
-  if (!isApiError(error, 'VALIDATION_FAILED')) return [];
-  const { fields } = error.details;
-  if (!Array.isArray(fields)) return [];
-  return fields.flatMap((field: unknown) =>
-    typeof field === 'object' &&
-    field !== null &&
-    'path' in field &&
-    typeof field.path === 'string'
-      ? [field.path]
-      : [],
-  );
 }

@@ -23,6 +23,7 @@ import {
 import {
   createJobErrorMessage,
   interpretErrorMessage,
+  isInterpretationMismatch,
 } from '../utils/job-messages';
 import {
   addVersion,
@@ -30,7 +31,12 @@ import {
   pickableVersions,
   type ModelVersion,
 } from '../utils/model-versions';
-import { draftFromJob, type GenDraft } from '../utils/plan-draft';
+import {
+  createBody,
+  draftFromJob,
+  initialDraft,
+  type GenDraft,
+} from '../utils/plan-draft';
 import { useModelJob } from './use-model-job';
 
 /**
@@ -54,6 +60,11 @@ export type TextToModelStep =
       interpretation: ModelInterpretation;
       /** 그만두거나 치수 때문에 실패한 뒤 돌아왔으면 그때 고른 값 */
       draft?: GenDraft;
+      /**
+       * 돌아온 작업(그만둔 · 실패한 작업). 수치 고치기 카드가 그 계획 · 실패한 칸으로 채운다.
+       * 확인 단계 카드는 preciseValues면 PreciseValues, 아니면 GenConfirm (02 입구 연결 S15P31D110-236)
+       */
+      from?: ModelJob;
       base?: number;
     }
   | {
@@ -71,6 +82,32 @@ type JobContext = Omit<
 >;
 
 const CONFIRMABLE = new Set(['GENERATE', 'SHAPE_EDIT', 'PRECISE_EDIT']);
+
+/**
+ * 입력창 글을 처음 글에 덧붙일 단계인지: 확인 카드를 본 뒤 더 쓴 글, 되물음의 답.
+ * 하지 않는 요청(색 · 조건 · 거절) 뒤에 쓴 글은 새 요청이라 덧붙이지 않는다(덧붙이면 거절한 글까지 다시 읽는다)
+ */
+export function appendsToText(state: TextToModelStep): boolean {
+  return (
+    state.step === 'confirm' ||
+    (state.step === 'reply' &&
+      state.interpretation.kind === 'NEEDS_CLARIFICATION')
+  );
+}
+
+/**
+ * 칸 순서를 고정한 JSON. 같은 본문을 다른 길(바로 접수 · 수치 고치기 카드)로 만들어 칸 순서가 달라도 같은 글이 되게 한다
+ */
+function stableJson(value: unknown): string {
+  return JSON.stringify(value, (_key, item: unknown) => {
+    if (item === null || typeof item !== 'object' || Array.isArray(item)) {
+      return item;
+    }
+    return Object.fromEntries(
+      Object.entries(item).sort(([a], [b]) => (a < b ? -1 : 1)),
+    );
+  });
+}
 
 /** 이 화면이 보낸 작업인지 알아보는 표시. 서버가 계획을 다시 만들어 돌려주므로 문장 · 원본만 견준다 */
 function signature(
@@ -105,7 +142,15 @@ function retryBody(job: ModelJob, baseJobId?: string): ModelJobCreateBody {
 
 export function useTextToModel({
   sourceFileId,
-}: { sourceFileId?: string } = {}) {
+  preciseWithoutConfirm = false,
+}: {
+  sourceFileId?: string;
+  /**
+   * 정밀 편집(PRECISE_EDIT)은 확인 카드 없이 바로 접수한다 (올린 파일 고치기, 와이어프레임 EditUploaded, S15P31D110-235).
+   * 접수가 안 되면 수치 고치기 카드(preciseValues)로 남아 다시 보낸다
+   */
+  preciseWithoutConfirm?: boolean;
+} = {}) {
   const [state, setState] = useState<TextToModelStep>({ step: 'idle' });
   const [created, setCreated] = useState<ModelJob | null>(null);
   const [creating, setCreating] = useState(false);
@@ -160,15 +205,43 @@ export function useTextToModel({
   };
 
   const keyFor = (body: ModelJobCreateBody) => {
-    const json = JSON.stringify(body);
+    const json = stableJson(body);
     if (pendingKey.current?.body !== json) {
       pendingKey.current = { body: json, key: createIdempotencyKey() };
     }
     return pendingKey.current.key;
   };
 
-  const submit = async (body: ModelJobCreateBody, next: JobContext) => {
-    if (busy.current.creating) return false;
+  /**
+   * 고치는 원본을 붙인다: 다 만든 모양을 고치면 그 작업(sourceJobId, 계약 8.2 · -178), 아니면 올린 파일.
+   * 새로 만들기는 원본을 보내지 않는다(undefined 칸은 보내지 않는다)
+   */
+  const withSource = (
+    body: ModelJobCreate,
+    base: number | undefined,
+  ): ModelJobCreateBody => {
+    if (body.plan.generative?.mode === 'GENERATE') return body;
+    const version = base === undefined ? undefined : versions[base];
+    if (version) {
+      return {
+        ...body,
+        sourceFileId: undefined,
+        sourceJobId: version.job.jobId,
+      };
+    }
+    return sourceFileId ? { ...body, sourceFileId } : body;
+  };
+
+  /**
+   * 접수한다. 결과: entered(작업으로 감) · failed(접수 실패 문구) · restart(해석과 맞지 않아 처음 입력으로 돌아감).
+   * fromInterpret: 해석 바로 뒤에 접수하는 정밀 편집(preciseWithoutConfirm)이라 해석 중이어도 그 해석의 접수다
+   */
+  const submitJob = async (
+    body: ModelJobCreateBody,
+    next: JobContext,
+    fromInterpret = false,
+  ): Promise<'entered' | 'failed' | 'restart'> => {
+    if (busy.current.creating) return 'failed';
     busy.current.creating = true;
     setCreating(true);
     setCreateError(null);
@@ -177,10 +250,10 @@ export function useTextToModel({
       sent.current.clear();
       setCreated(job);
       setState({ step: 'job', jobId: job.jobId, ...context });
-      return true;
+      return 'entered' as const;
     };
     sent.current.add(signature(body.plan, body));
-    // 조회 응답이 원본 작업(sourceJobId, BE 요청 제안)을 돌려주지 않아도 놓친 접수를 알아보게 한다
+    // 조회 응답에 원본 작업(sourceJobId, -178)이 비어 있어도 놓친 접수를 알아보게 한다
     if (body.sourceJobId) {
       sent.current.add(
         signature(body.plan, { sourceFileId: body.sourceFileId }),
@@ -198,17 +271,29 @@ export function useTextToModel({
           return enter(active, ours ? next : baseContext(active));
         }
       }
-      setCreateError(createJobErrorMessage(error));
-      return false;
+      // 받은 해석과 맞지 않으면(S15P31D110-258) 확인 카드 값을 고치거나 다시 만들어도 풀리지 않는다.
+      // 처음 입력으로 돌아가 입력창에 안내를 보이고, 다시 보낸 글은 새로 해석한다(다 만든 모양이 있으면 고른 모양을 고친다).
+      // 기다리는 동안 입력창 글로 새로 해석하고 있으면 그 해석(새 해석 ID)이 이어받으니 건드리지 않는다
+      if (isInterpretationMismatch(error)) {
+        if (busy.current.interpreting && !fromInterpret) return 'failed';
+        setState({ step: 'idle' });
+        setInterpretError(createJobErrorMessage(error));
+        return 'restart';
+      }
+      setCreateError(createJobErrorMessage(error, !body.plan.generative));
+      return 'failed';
     } finally {
       busy.current.creating = false;
       setCreating(false);
     }
   };
 
+  const submit = async (body: ModelJobCreateBody, next: JobContext) =>
+    (await submitJob(body, next)) === 'entered';
+
   /**
    * 글을 해석한다(입구가 개발 스위치로 막혀 있는 동안은 켰을 때만 불린다).
-   * base가 있으면 그 모양을 원본으로 고친다(sourceJobId, 계약 8.2 제안), 없으면 올린 파일(있으면) 또는 새로 만들기.
+   * base가 있으면 그 모양을 원본으로 고친다(sourceJobId, 계약 8.2 · -178), 없으면 올린 파일(있으면) 또는 새로 만들기.
    * 실패하면 보던 카드(확인 · 되물음)로 돌아가 고른 값 · 처음 글을 잃지 않게 한다
    */
   const run = async (text: string, base?: number): Promise<boolean> => {
@@ -236,6 +321,14 @@ export function useTextToModel({
           ? { text, sourceFileId: null, sourceJobId: source.job.jobId }
           : { text, sourceFileId: sourceFileId ?? null },
       );
+      if (preciseWithoutConfirm && interpretation.kind === 'PRECISE_EDIT') {
+        // 해석한 계획 그대로 바로 접수한다. 접수가 안 되면 수치 고치기 카드(접수 실패 문구)로 남는다
+        const next = { text, interpretation, base };
+        const body = createBody(interpretation, initialDraft(interpretation));
+        const outcome = await submitJob(withSource(body, base), next, true);
+        if (outcome === 'failed') setState({ step: 'confirm', ...next });
+        return outcome === 'entered';
+      }
       setState({
         step: CONFIRMABLE.has(interpretation.kind) ? 'confirm' : 'reply',
         text,
@@ -266,6 +359,7 @@ export function useTextToModel({
             text,
             interpretation,
             draft: job ? draftFromJob(job, interpretation) : undefined,
+            from: job ?? undefined,
             base,
           }
         : { step: 'idle' },
@@ -295,8 +389,10 @@ export function useTextToModel({
     state,
     /** 접수한 작업의 상태 · 그만 만들기 */
     tracked,
+    /** 입력창 아래 문구: 글 해석 실패, 만드는 동안 보냄, 해석과 맞지 않아 처음으로 돌아옴. 다시 보내면 지운다 */
     interpretError,
     creating,
+    /** 확인 카드 · 실패 카드의 접수 실패 문구 */
     createError,
 
     /** 새로 해석한다(새로 만들기 · 올린 파일 고치기). 다 만든 모양이 있을 때 입력창 글은 send(→ edit)로 보낸다 */
@@ -312,33 +408,27 @@ export function useTextToModel({
 
     /**
      * 입력창에 쓴 글을 보낸다(02 입력창, S15P31D110-236): 확인 · 되물음 단계면 처음 글에 덧붙이고,
-     * 다 만든 모양이 있으면 고른 모양을 고치고, 그 밖이면 새로 해석한다
+     * 다 만든 모양이 있으면 고른 모양을 고치고, 그 밖이면(하지 않는 요청 뒤 포함) 새로 해석한다
      */
     send(text: string): Promise<boolean> {
-      if (state.step === 'reply' || state.step === 'confirm') {
-        return appendText(text);
-      }
+      if (appendsToText(state)) return appendText(text);
       return versions.length > 0 ? edit(text) : run(text);
     },
+
+    /**
+     * 확인 단계에 둘 카드가 수치 고치기 카드(PreciseValues)인지. 정밀 편집에서 그만두거나 실패해 돌아왔을 때,
+     * 확인 카드 없이 접수하는 흐름(preciseWithoutConfirm)이면 늘. 아니면 확인 카드(GenConfirm)
+     */
+    preciseValues:
+      state.step === 'confirm' &&
+      state.interpretation.kind === 'PRECISE_EDIT' &&
+      (state.from !== undefined || preciseWithoutConfirm),
 
     /** 확인 카드의 '이대로 만들기'. 고치는 원본(고른 모양 · 올린 파일)을 여기서 붙인다(새로 만들기는 보내지 않음) */
     confirm(body: ModelJobCreate) {
       if (state.step !== 'confirm') return Promise.resolve(false);
       const { text, interpretation, base } = state;
-      const editing = body.plan.generative?.mode !== 'GENERATE';
-      const version = base === undefined ? undefined : versions[base];
-      let full: ModelJobCreateBody = body;
-      if (editing && version) {
-        // 고른 모양을 고치면 올린 파일 대신 그 작업을 원본으로 보낸다 (undefined 칸은 보내지 않는다)
-        full = {
-          ...body,
-          sourceFileId: undefined,
-          sourceJobId: version.job.jobId,
-        };
-      } else if (editing && sourceFileId) {
-        full = { ...body, sourceFileId };
-      }
-      return submit(full, { text, interpretation, base });
+      return submit(withSource(body, base), { text, interpretation, base });
     },
 
     /** 실패 카드의 '다시 만들기': 같은 계획으로 새 작업 */

@@ -64,3 +64,19 @@ export type StatsSummaryQuery = z.infer<typeof statsSummaryQuerySchema>;
 export type StatsTimeseriesQuery = z.infer<typeof statsTimeseriesQuerySchema>;
 export type StatsSummary = z.infer<typeof statsSummaryResponseSchema>;
 export type StatsTimeseries = z.infer<typeof statsTimeseriesResponseSchema>;
+
+/** POST /admin/stats/ask (P2, S15P31D110-197) */
+export const statsAskSchema = z.strictObject({
+  question: z.string().trim().min(1).max(500).describe('통계 질문 (한국어)'),
+});
+export const statsAskResponseSchema = z.strictObject({
+  question: z.string(),
+  sql: z.string().describe('실행한 SQL (stats 스키마 뷰만, 읽기 전용 계정)'),
+  columns: z.array(z.string()),
+  rows: z
+    .array(z.array(z.union([z.string(), z.number(), z.boolean(), z.null()])))
+    .describe('최대 200행. 날짜·시각·배열은 DB 글자 그대로(시각은 KST)'),
+  truncated: z.boolean().describe('200행에서 잘렸으면 true'),
+});
+export type StatsAskCommand = z.infer<typeof statsAskSchema>;
+export type StatsAskResponse = z.infer<typeof statsAskResponseSchema>;

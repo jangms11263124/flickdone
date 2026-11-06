@@ -7,6 +7,47 @@ export type Material = Policy['materials'][number];
 export type Finish = Policy['finishes'][number];
 export type PricingType = Finish['pricingType'];
 
+export type MachineProfile = Policy['machineProfiles'][number];
+export type MachinePatch = Omit<
+  ApiRequestBody<'/admin/machine-profiles/{code}', 'patch'>,
+  'baseVersion' | 'changeNote'
+>;
+
+export function addMachine(
+  meta: SaveMeta,
+  machineProfile: MachineProfile,
+): Promise<Policy> {
+  const body: ApiRequestBody<'/admin/machine-profiles', 'post'> = {
+    ...meta,
+    machineProfile,
+  };
+  return apiRequest<Policy>('/admin/machine-profiles', {
+    method: 'POST',
+    body,
+  });
+}
+
+export function patchMachine(
+  meta: SaveMeta,
+  code: string,
+  patch: MachinePatch,
+): Promise<Policy> {
+  const body: ApiRequestBody<'/admin/machine-profiles/{code}', 'patch'> = {
+    ...meta,
+    ...patch,
+  };
+  return apiRequest<Policy>(
+    `/admin/machine-profiles/${encodeURIComponent(code)}`,
+    { method: 'PATCH', body },
+  );
+}
+export type Settings = Policy['settings'];
+/** 이 화면(단가 정책)에서 고치는 설정 키. DFM·REVIEW는 검토 조건 화면, ORDER는 자동 제작 대기 설정 화면의 몫이다 */
+export type EditableSettingKey = 'PRICING' | 'RAG' | 'CALENDAR';
+export type PricingSetting = Settings['PRICING'];
+export type RagSetting = Settings['RAG'];
+export type CalendarSetting = Settings['CALENDAR'];
+
 export type MaterialPatch = ApiRequestBody<
   '/admin/materials',
   'patch'
@@ -21,6 +62,25 @@ export type SaveMeta = { baseVersion: string; changeNote?: string };
 
 export function fetchPolicy(signal?: AbortSignal): Promise<Policy> {
   return apiRequest<Policy>('/admin/policy', { signal });
+}
+
+/**
+ * 설정 키 하나의 값을 통째로 바꾼다(부분 병합 없음). 저장 1번 = 정책 버전 1개.
+ * `value`는 그 키의 전체 값이어야 하므로 고치지 않은 항목도 현재 값 그대로 담아 보낸다.
+ */
+export function patchSetting<K extends EditableSettingKey>(
+  key: K,
+  meta: SaveMeta,
+  value: Settings[K],
+): Promise<Policy> {
+  const body: ApiRequestBody<'/admin/settings/{key}', 'patch'> = {
+    ...meta,
+    value,
+  };
+  return apiRequest<Policy>(`/admin/settings/${key}`, {
+    method: 'PATCH',
+    body,
+  });
 }
 
 export function addMaterial(

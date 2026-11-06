@@ -15,6 +15,8 @@
 !backend/drizzle/*.sql
 !backend/drizzle/meta/
 !backend/drizzle/meta/_journal.json
+!backend/tools/
+!backend/tools/migration-plan.cjs
 !packages/
 !packages/log-redaction/
 !packages/log-redaction/package.json
