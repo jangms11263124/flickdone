@@ -11,6 +11,7 @@ import { isApiError } from '@/lib/api';
 import { formatKstDateTime } from '@/lib/format';
 import type { Policy } from '../api/masters-api';
 import { usePolicy } from '../hooks/use-policy';
+import { sortDates } from '../utils/calendar-form';
 import { percentText } from '../utils/number-input';
 import { CalendarDialog } from './calendar-dialog';
 import { PricingDialog } from './pricing-dialog';
@@ -267,7 +268,7 @@ function RagSection({ policy, canEdit, onEdit }: SectionProps) {
 }
 
 function CalendarSection({ policy, canEdit, onEdit }: SectionProps) {
-  const holidays = [...policy.settings.CALENDAR.holidays].sort();
+  const holidays = sortDates(policy.settings.CALENDAR.holidays);
   return (
     <Section
       title="휴일"

@@ -43,6 +43,7 @@ export const PRICING_FIELD_LABEL: Record<PricingField, string> = {
 /**
  * 입력 범위. 서버(backend/src/policy/policy.schema.ts)가 정하는 것은 하한과 비율 상한(마진율 1000%, 부가세율·할인율 100%)이고,
  * 날짜·간격의 상한(365일, 100mm)은 엉뚱한 큰 값이 견적 계산(유효기간 날짜·영업일 계산)을 깨뜨리지 않게 화면에서 거는 한도다.
+ * 수량 할인의 최소 수량 상한(10,000)은 품목 수량 범위에 맞춘 화면 한도다.
  */
 export const PRICING_LIMITS = {
   marginPercent: 1000,
@@ -50,6 +51,8 @@ export const PRICING_LIMITS = {
   discountPercent: 100,
   days: 365,
   nestingGapMm: 100,
+  /** 견적 품목 하나의 수량은 1~10,000개(backend/src/pricing/pricing-engine.ts)라 이보다 큰 구간은 적용될 수 없다 */
+  itemQuantity: 10_000,
   percentDigits: 4,
 } as const;
 
@@ -206,7 +209,7 @@ function readDiscounts(
       prefix: `${label} 최소 수량`,
       integer: true,
       moreThan: 0,
-      max: MAX_KRW,
+      max: PRICING_LIMITS.itemQuantity,
     });
     const percent = numberError(row.discountPercent, {
       prefix: `${label} 할인율`,

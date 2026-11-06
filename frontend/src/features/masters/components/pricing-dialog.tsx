@@ -17,6 +17,7 @@ import {
   PRICING_SERVER_FIELDS,
   pricingToForm,
   validatePricingForm,
+  type DiscountRow,
   type PricingField,
 } from '../utils/pricing-form';
 import { KRW_HINT } from '../utils/number-input';
@@ -76,6 +77,20 @@ export function PricingDialog({
           (field: Exclude<PricingField, 'discounts' | 'defaultMachineCode'>) =>
           (event: { target: { value: string } }) =>
             update({ [field]: event.target.value }, [field]);
+        // 할인 구간 줄 하나만 바꾸거나 지운다
+        const updateRow = (index: number, patch: Partial<DiscountRow>) =>
+          update(
+            {
+              discounts: form.discounts.map((row, i) =>
+                i === index ? { ...row, ...patch } : row,
+              ),
+            },
+            ['discounts'],
+          );
+        const removeRow = (index: number) =>
+          update({ discounts: form.discounts.filter((_, i) => i !== index) }, [
+            'discounts',
+          ]);
         // 기본 장비가 지금은 쓰지 않는 장비여도 현재 값은 목록에 남겨 무엇이 골라져 있는지 보이게 한다
         const machines = policy.machineProfiles.filter(
           (m) => m.active || m.code === form.defaultMachineCode,
@@ -109,7 +124,7 @@ export function PricingDialog({
               </Field>
               <Field
                 label="최소 주문 금액 (원)"
-                description={`이보다 작으면 최소 금액으로 청구해요. ${KRW_HINT}`}
+                description={`공급가 합계(부가세 별도)가 이보다 작으면 주문할 수 없어요. 모자란 금액을 채워 받지는 않아요. ${KRW_HINT}`}
                 error={errors.minimumOrderKrw}
               >
                 <Input
@@ -193,7 +208,7 @@ export function PricingDialog({
 
             <GroupFieldset
               legend="수량 할인"
-              description="주문 수량이 ‘최소 수량’ 이상이면 가장 큰 구간의 할인율을 적용해요. 구간이 없으면 할인하지 않아요. 같은 수량은 한 번만 쓸 수 있어요."
+              description={`품목(파일) 하나의 수량이 ‘최소 수량’ 이상이면 가장 큰 구간의 할인율을 적용해요. 파일 여러 개의 수량을 합쳐서 보지는 않아요. 품목 수량은 1~${PRICING_LIMITS.itemQuantity.toLocaleString('ko-KR')}개라 최소 수량도 그 안에서 정해요. 구간이 없으면 할인하지 않아요. 같은 수량은 한 번만 쓸 수 있어요.`}
               error={errors.discounts}
               errorId={`${idBase}-discounts-error`}
             >
@@ -217,16 +232,7 @@ export function PricingDialog({
                         aria-invalid={errors.discounts ? true : undefined}
                         value={row.minQty}
                         onChange={(event) =>
-                          update(
-                            {
-                              discounts: form.discounts.map((r, i) =>
-                                i === index
-                                  ? { ...r, minQty: event.target.value }
-                                  : r,
-                              ),
-                            },
-                            ['discounts'],
-                          )
+                          updateRow(index, { minQty: event.target.value })
                         }
                       />
                       <Input
@@ -237,35 +243,16 @@ export function PricingDialog({
                         aria-invalid={errors.discounts ? true : undefined}
                         value={row.discountPercent}
                         onChange={(event) =>
-                          update(
-                            {
-                              discounts: form.discounts.map((r, i) =>
-                                i === index
-                                  ? {
-                                      ...r,
-                                      discountPercent: event.target.value,
-                                    }
-                                  : r,
-                              ),
-                            },
-                            ['discounts'],
-                          )
+                          updateRow(index, {
+                            discountPercent: event.target.value,
+                          })
                         }
                       />
                       <Button
                         size="icon"
                         variant="quiet"
                         aria-label={`${index + 1}번째 구간 삭제`}
-                        onClick={() =>
-                          update(
-                            {
-                              discounts: form.discounts.filter(
-                                (_, i) => i !== index,
-                              ),
-                            },
-                            ['discounts'],
-                          )
-                        }
+                        onClick={() => removeRow(index)}
                       >
                         <Trash2 aria-hidden="true" />
                       </Button>

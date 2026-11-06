@@ -126,7 +126,7 @@ describe('단가 정책 입력 검증', () => {
     );
   });
 
-  it('금액은 DB 정수 한계(2,147,483,647)까지만 받는다', () => {
+  it('금액은 화면 한도(2,147,483,647)까지만 받는다', () => {
     expect(
       errorsOf({ ...form, minimumOrderKrw: '2147483648' }, ctx).minimumOrderKrw,
     ).toBe('2,147,483,647 이하로 입력해주세요.');
@@ -171,6 +171,19 @@ describe('단가 정책 입력 검증', () => {
     ).toContain('두 번');
     // 구간이 없는 것은 할인하지 않는다는 뜻이라 허용
     expect(validatePricingForm({ ...form, discounts: [] }, ctx).ok).toBe(true);
+  });
+
+  it('할인 구간의 최소 수량은 품목 수량 상한(10,000)까지만 받는다', () => {
+    const rows = (minQty: string) => [{ minQty, discountPercent: '5' }];
+    const message = errorsOf(
+      { ...form, discounts: rows('10001') },
+      ctx,
+    ).discounts;
+    expect(message).toContain('1번째 구간 최소 수량');
+    expect(message).toContain('10,000 이하로 입력해주세요.');
+    expect(
+      validatePricingForm({ ...form, discounts: rows('10000') }, ctx).ok,
+    ).toBe(true);
   });
 
   it('기본 장비는 사용 중이고 기본 레이어 두께가 유효한 장비만 받는다', () => {

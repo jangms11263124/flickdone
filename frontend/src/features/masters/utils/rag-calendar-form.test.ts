@@ -110,19 +110,38 @@ describe('휴일(CALENDAR) 입력', () => {
 
   it('저장 값은 날짜순이고 없는 날짜가 섞여 있으면 막는다', () => {
     expect(
-      validateCalendarForm({ holidays: ['2026-12-25', '2026-10-09'] }),
+      validateCalendarForm({
+        holidays: ['2026-12-25', '2026-10-09'],
+        draft: '',
+      }),
     ).toEqual({
       ok: true,
       value: { holidays: ['2026-10-09', '2026-12-25'] },
     });
-    expect(validateCalendarForm({ holidays: ['2026-02-30'] })).toMatchObject({
+    expect(
+      validateCalendarForm({ holidays: ['2026-02-30'], draft: '' }),
+    ).toMatchObject({
       ok: false,
       errors: { holidays: expect.stringContaining('2026-02-30') },
     });
-    expect(validateCalendarForm({ holidays: [] })).toEqual({
+    expect(validateCalendarForm({ holidays: [], draft: '' })).toEqual({
       ok: true,
       value: { holidays: [] },
     });
+  });
+
+  it('고른 날짜를 목록에 넣지 않았으면 저장을 막고 이유를 알려 준다', () => {
+    const result = validateCalendarForm({
+      holidays: ['2026-10-09'],
+      draft: '2026-11-11',
+    });
+    expect(result).toMatchObject({
+      ok: false,
+      errors: { holidays: expect.stringContaining('휴일 추가') },
+    });
+    expect(!result.ok && result.errors.holidays).toContain('2026-11-11');
+    // 공백뿐인 값은 고른 날짜가 아니다
+    expect(validateCalendarForm({ holidays: [], draft: '  ' }).ok).toBe(true);
   });
 
   it('순서만 다르면 바뀐 것으로 보지 않는다', () => {
@@ -132,12 +151,22 @@ describe('휴일(CALENDAR) 입력', () => {
     expect(initial.holidays).toEqual(['2026-10-09', '2026-12-25']);
     expect(
       changedCalendarFormFields(
-        { holidays: ['2026-12-25', '2026-10-09'] },
+        { holidays: ['2026-12-25', '2026-10-09'], draft: '' },
         initial,
       ),
     ).toEqual([]);
     expect(
-      changedCalendarFormFields({ holidays: ['2026-10-09'] }, initial),
+      changedCalendarFormFields(
+        { holidays: ['2026-10-09'], draft: '' },
+        initial,
+      ),
+    ).toEqual(['holidays']);
+  });
+
+  it('목록에 넣지 않은 날짜가 남아 있으면 바뀐 것으로 본다 (저장 버튼이 꺼지지 않게)', () => {
+    const initial = calendarToForm({ holidays: ['2026-10-09'] });
+    expect(
+      changedCalendarFormFields({ ...initial, draft: '2026-11-11' }, initial),
     ).toEqual(['holidays']);
   });
 });

@@ -12,6 +12,7 @@ import {
   calendarToForm,
   changedCalendarFormFields,
   validateCalendarForm,
+  type CalendarForm,
 } from '../utils/calendar-form';
 import { GroupFieldset } from './form-parts';
 import { SettingDialog } from './setting-dialog';
@@ -51,8 +52,9 @@ export function CalendarDialog({
       {({ form, errors, update }) => (
         <HolidayEditor
           holidays={form.holidays}
+          draft={form.draft}
           error={errors.holidays}
-          onChange={(holidays) => update({ holidays }, ['holidays'])}
+          onChange={(patch) => update(patch, ['holidays'])}
         />
       )}
     </SettingDialog>
@@ -61,15 +63,17 @@ export function CalendarDialog({
 
 function HolidayEditor({
   holidays,
+  draft,
   error,
   onChange,
 }: Readonly<{
   holidays: readonly string[];
+  /** 날짜 칸에 골라 둔 날짜. 휴일 추가를 눌러야 목록에 들어간다 */
+  draft: string;
   error?: string;
-  onChange: (holidays: string[]) => void;
+  onChange: (patch: Partial<CalendarForm>) => void;
 }>) {
   const idBase = useId();
-  const [draft, setDraft] = useState('');
   const [draftError, setDraftError] = useState<string>();
 
   const add = () => {
@@ -79,13 +83,13 @@ function HolidayEditor({
       return;
     }
     setDraftError(undefined);
-    setDraft('');
-    onChange(result.holidays);
+    onChange({ holidays: result.holidays, draft: '' });
   };
 
   return (
     <GroupFieldset
       legend="휴일 목록"
+      description="날짜를 고른 뒤 ‘휴일 추가’를 눌러야 목록에 들어가요."
       error={error ?? draftError}
       errorId={`${idBase}-holidays-error`}
     >
@@ -98,7 +102,7 @@ function HolidayEditor({
           aria-invalid={error || draftError ? true : undefined}
           value={draft}
           onChange={(event) => {
-            setDraft(event.target.value);
+            onChange({ draft: event.target.value });
             setDraftError(undefined);
           }}
           onKeyDown={(event) => {
@@ -131,7 +135,9 @@ function HolidayEditor({
                 size="icon"
                 variant="quiet"
                 aria-label={`${date} 휴일 삭제`}
-                onClick={() => onChange(holidays.filter((d) => d !== date))}
+                onClick={() =>
+                  onChange({ holidays: holidays.filter((d) => d !== date) })
+                }
               >
                 <Trash2 aria-hidden="true" />
               </Button>

@@ -581,7 +581,8 @@ describe('휴일 수정', () => {
         within(dialog).getByRole('list', { name: '등록된 휴일' }),
       ).getAllByRole('listitem'),
     ).toHaveLength(2);
-    // 바뀐 게 없으니 저장은 막혀 있다
+    // 날짜 칸을 비우면 바뀐 게 없으니 저장은 막혀 있다
+    change(within(dialog).getByLabelText('추가할 휴일 날짜'), '');
     expect(
       (
         within(dialog).getByRole('button', {
@@ -589,6 +590,50 @@ describe('휴일 수정', () => {
         }) as HTMLButtonElement
       ).disabled,
     ).toBe(true);
+  });
+
+  it('날짜만 고르고 휴일 추가를 누르지 않으면 저장하지 않고 안내한다', async () => {
+    const calls = fakeBackend({ [POLICY]: () => json(200, withHolidays) });
+    const dialog = await openDialog(NAME);
+    const save = within(dialog).getByRole('button', {
+      name: '저장',
+    }) as HTMLButtonElement;
+    // 입력 칸 옆에 먼저 알려 준다
+    expect(
+      within(dialog).getByText(
+        '날짜를 고른 뒤 ‘휴일 추가’를 눌러야 목록에 들어가요.',
+      ),
+    ).toBeTruthy();
+    expect(save.disabled).toBe(true);
+
+    // 다른 변경이 없어도 저장 버튼이 꺼지지 않고, 눌러 보면 이유가 나온다
+    const date = within(dialog).getByLabelText('추가할 휴일 날짜');
+    change(date, '2026-11-11');
+    expect(save.disabled).toBe(false);
+    fireEvent.click(save);
+    expect(
+      await within(dialog).findByText(
+        /고른 날짜 ‘2026-11-11’가 아직 목록에 없어요/,
+      ),
+    ).toBeTruthy();
+    expect(countOf(calls, SETTING('CALENDAR'))).toBe(0);
+    expect(document.activeElement).toBe(date);
+
+    // 날짜를 바꾸면 안내가 사라진다
+    change(date, '2026-11-12');
+    expect(within(dialog).queryByText(/아직 목록에 없어요/)).toBeNull();
+  });
+
+  it('휴일을 지운 채 날짜만 남겨 두어도 그 날짜가 조용히 빠지지 않는다', async () => {
+    const calls = fakeBackend({ [POLICY]: () => json(200, withHolidays) });
+    const dialog = await openDialog(NAME);
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: '2026-10-09 휴일 삭제' }),
+    );
+    change(within(dialog).getByLabelText('추가할 휴일 날짜'), '2026-11-11');
+    fireEvent.click(within(dialog).getByRole('button', { name: '저장' }));
+    expect(await within(dialog).findByText(/아직 목록에 없어요/)).toBeTruthy();
+    expect(countOf(calls, SETTING('CALENDAR'))).toBe(0);
   });
 
   it('날짜 칸에서 Enter를 누르면 저장이 아니라 휴일 추가가 된다', async () => {
