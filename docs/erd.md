@@ -703,7 +703,7 @@ RETURNING j.attempt_id, j.attempt_deadline_at - clock_timestamp() AS remaining,
 
 #### `ai_call_logs` — AI 호출 로그
 
-사양서 해석·임베딩 호출을 기록한다. 임베딩은 백필·매일 복구 호출만 남긴다(분석 후처리·미리보기·견적 경로는 남기지 않음). DFM 설명은 미구현이라 `DFM_EXPLAIN` 행이 없다(4.12).
+사양서 해석(`INTERPRET`)·사양서 전사(`SPEC_READ`)·자연어 3D 해석(`NL3D_INTERPRET`)·통계 질문(`STATS_ASK`)·임베딩 호출을 기록한다. 임베딩은 백필·매일 복구 호출만 남긴다(분석 후처리·미리보기·견적 경로는 남기지 않음). DFM 설명은 미구현이라 `DFM_EXPLAIN` 행이 없다(4.12).
 
 | 컬럼 | 타입 | 설명 |
 |---|---|---|
@@ -910,7 +910,7 @@ RETURNING j.attempt_id, j.attempt_deadline_at - clock_timestamp() AS remaining,
 - → 탈퇴·가져오기를 오래 막지 않고, 탈퇴 뒤 원문 로그가 새로 저장되지 않는다
 
 **AI 호출 로그**
-- `ai_call_logs` 하나에 사양서 해석(`INTERPRET`)과 임베딩(`EMBED`, 백필·매일 복구만)을 기록한다. DFM 설명(`DFM_EXPLAIN`)은 미구현이라 기록이 없다 (4.12)
+- `ai_call_logs` 하나에 사양서 해석(`INTERPRET`)·사양서 전사(`SPEC_READ`)와 임베딩(`EMBED`, 백필·매일 복구만)을 기록한다(자연어 3D·통계 질문도 같은 표). DFM 설명(`DFM_EXPLAIN`)은 미구현이라 기록이 없다 (4.12)
 - 같은 회차의 재시도는 `attempt_no`로 구분한다
 - 입력·원출력은 저장 전에 개인정보를 마스킹한다 (1장 공통 규칙)
 
@@ -1322,7 +1322,7 @@ RETURNING j.attempt_id, j.attempt_deadline_at - clock_timestamp() AS remaining,
 
 - 역할·상태·비밀번호가 바뀌거나 탈퇴하면 `token_version` +1
 - access token에 `token_version`을 담는다. JWT `sub`는 내부 `id`가 아니라 `public_id`
-- 인증 가드가 요청마다 사용자의 `status`·`deleted_at`·`token_version`을 확인한다 (캐시 없이 요청마다 PK 조회)
+- 인증 가드가 요청마다 사용자의 `status`·`deleted_at`·`token_version`을 확인한다 (캐시 없이 요청마다 `public_id`로 조회)
 - 그래서 비활성·강등·탈퇴가 15분을 기다리지 않고 바로 반영된다
 
 ### 5.8 refresh 토큰

@@ -77,7 +77,7 @@ GET /api/v1/quotes?page=1&size=20
 
 ### 처리 순서
 
-원칙은 이 순서다. 예외: 품목 옵션 수정·`PATCH /quotes/{quoteNo}`는 `DRAFT` 검사(`409 QUOTE_NOT_EDITABLE`)를 본문 검증(`400`)보다 먼저 하고, `GET /files/{fileId}/download-url`은 `purpose` 검증(`400`)을 소유 확인(`404`)보다 먼저 한다.
+원칙은 이 순서이고, 엔드포인트마다 적은 판정 순서가 있으면 그것을 따른다. 예: `POST /orders`는 `quoteNo` 형식 `400`을, `POST /model-jobs/interpret`는 본문 `400`을 `404`보다 먼저 보고, 상태 이벤트의 남의 `itemNos`는 멱등성 확인 전에 `400`이다. 품목 옵션 수정·`PATCH /quotes/{quoteNo}`는 `DRAFT` 검사(`409 QUOTE_NOT_EDITABLE`)를 본문 검증(`400`)보다 먼저 하고, `GET /files/{fileId}/download-url`은 `purpose` 검증(`400`)을 소유 확인(`404`)보다 먼저 한다.
 
 1. 인증·허용 범위
 2. 소유 확인 (남의 것은 `404`)
@@ -674,7 +674,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 - 쪽 구분이 맞지 않으면 한 번 다시 전사한다. 그래도 안 되거나, 8쪽·20MiB를 넘거나, 읽을 수 없는 PDF·모델 꺼짐이면 사양서 없이 글만 해석하고 `specUnreviewed: true`로 검토한다
 - 첫 해석은 전사 시간만큼 느려진다(전사 제한 `AI_SPEC_TIMEOUT_MS`, 기본 120초). 화면은 진행 표시를 유지한다
 - 근거가 고객 글·답변에 없고 사양서에만 있으면 `evidence`에 쪽 번호 `page`를 붙인다
-- **문서 치수**: 한 쪽에 `X 50mm Y 30mm Z 20mm`처럼 축마다 mm 값이 하나씩 가까이 있으면 문서 치수로 본다. 품목이 하나면 그 품목, 여럿이면 그 쪽에 파일 이름이 적힌 품목의 바운딩박스와 축 순서와 상관없이 비교한다(축마다 max(0.5mm, 2%) 허용). 다르면 `conflicts`에 `{ itemNo, field: "dimensions", message, options: [], choices: [] }`를 넣고 회차와 상관없이 검토 표시한다. 인치 숫자를 mm로 적은 것처럼 25.4배로 맞으면 그 내용을 메시지로 알린다. 문서 치수는 문서의 주장일 뿐이며 측정값·견적을 바꾸지 않는다. 분석 전이라 바운딩박스가 없으면 비교하지 않는다
+- **문서 치수**: 한 쪽에 `X 50mm Y 30mm Z 20mm`처럼 축마다 mm 값이 하나씩 가까이 있으면 문서 치수로 본다. 품목이 하나면 그 품목, 여럿이면 그 쪽에 파일 이름이 적힌 품목의 바운딩박스와 축 순서와 상관없이 비교한다(축마다 max(0.5mm, `REVIEW.dimension_tolerance`(기본 10%) × 파일 치수) 허용). 다르면 `conflicts`에 `{ itemNo, field: "dimensions", message, options: [], choices: [] }`를 넣고 회차와 상관없이 검토 표시한다. 인치 숫자를 mm로 적은 것처럼 25.4배로 맞으면 그 내용을 메시지로 알린다. 문서 치수는 문서의 주장일 뿐이며 측정값·견적을 바꾸지 않는다. 분석 전이라 바운딩박스가 없으면 비교하지 않는다
 - 레이어 두께는 "고정밀" 요청이고 그 재질이 0.05를 지원할 때만 0.05를 제안한다
 
 **회차와 검토 표시**: 2회 후에도 미확정이면 `needs_review` 표시. 스키마 검증·AI 호출이 재시도까지 실패한 회차가 2회여도 `needs_review` 표시(실패한 회차도 회차로 센다). 실패한 회차는 `200` + `manualInputRequired: true` (고객이 직접 입력).
@@ -797,7 +797,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 - `DUE_DATE_TOO_SHORT`는 품목 중 가장 긴 예상 납기와 비교한다
 - 견적서 합계가 최소 주문 금액(그 리비전 정책의 `PRICING.minimum_order_krw`, 기본 2만 원) 미만이어도 확정은 된다. 응답에 `minimumOrderMet: false`, `shortfallKrw`. 구매는 `409 MINIMUM_ORDER_NOT_MET`
 - 키워드 검사·검토 사유 코드 목록: [ERD 설계서](./erd.md) 4장 견적
-- AI 호출을 확정에서 떼어 낸다: AI DFM 설명은 이 트랜잭션 안에서 부르지 않고 기본 문구로 저장한 뒤 커밋 후 비동기로 채운다. 임베딩도 분석 직후 비동기로 만들어 두고, 없으면 잠금 밖에서 5초 안에 한 번 시도한다 → 확정이 AI 지연·장애에 묶이지 않는다
+- AI 호출을 확정에서 떼어 낸다: AI DFM 설명은 부르지 않고 기본 문구로 저장한다(AI 설명은 미구현, ERD 4.12). 임베딩도 분석 직후 비동기로 만들어 두고, 없으면 잠금 밖에서 5초 안에 한 번 시도한다 → 확정이 AI 지연·장애에 묶이지 않는다
 
 **에러**: `400 VALIDATION_FAILED` (품목 0개, 옵션 누락, 수량·레이어 두께 범위, 비활성 재질) · `400 MATERIAL_FINISH_INCOMPATIBLE` (둘 다 `details.itemNo`) · `401 LOGIN_REQUIRED` (`details.reason: REVIEW_REQUIRED`) · `409 QUOTE_NOT_EDITABLE` · `409 QUOTE_NOT_READY` (`details.itemNos`) · `422 FILE_INVALID`·`410 FILE_DELETED` (`details.itemNo`) · `503 POLICY_UNAVAILABLE` (활성 단가 정책 없음)
 
@@ -918,7 +918,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 - **출력 파일 기록**: 모든 리비전 품목에 출력 파일을 정하는 분석 결과를 기록한다. 계산 가능한 결과가 있으면 계산에 쓴 결과와 같은 것, 없을 때만 현재 버전 가장 최근 `SUCCEEDED`(수리 실패, 국소 벽 두께·미세 피처 미측정) → 계산한 형상과 출력 형상이 같고, 계산은 못 했어도 MES에는 그 결과의 mm 출력용 파일(INCH 변환·수리본)이 나간다
 - **`MANUAL` 단가**: 최종 개당 단가(수량 할인 1.0). `lineTotal = unitPrice × quantity + lineFixedCost` (`lineFixedCost` = 정책의 품목당 후공정비). 고객 응답에서는 원가·마진 내역만 빼고 `unitPrice`·`lineFixedCost`·`lineTotal`은 보여 준다. 견적서 합계·부가세는 품목 합계로 다시 계산한다
 
-**판정 순서**: 검토 건 `404` → 처리됨 `409 REVIEW_ALREADY_RESOLVED` → 금지 키워드 `409 PROHIBITED_KEYWORD_REJECT_ONLY` → 품목 번호·요청 원문 `400` → 활성 정책 없음 `503 POLICY_UNAVAILABLE` → 파일(삭제 `410` → `INVALID` `422`) → 분석 중 `409 QUOTE_NOT_READY` → 옵션 `400` → 품목별 수동 입력 `400` → INCH `409 UNIT_CONVERSION_REQUIRED`
+**판정 순서**: 검토 건 `404` → 처리됨 `409 REVIEW_ALREADY_RESOLVED` → 금지 키워드 `409 PROHIBITED_KEYWORD_REJECT_ONLY` → 품목 번호·요청 원문 `400` → 활성 정책 없음 `503 POLICY_UNAVAILABLE` → 파일(삭제 `410` → 업로드 중 `409 FILE_NOT_READY` → `INVALID` `422`) → 분석 중 `409 QUOTE_NOT_READY` → 옵션 `400` → 품목별 수동 입력 `400` → INCH `409 UNIT_CONVERSION_REQUIRED`
 
 **에러**: `400 VALIDATION_FAILED` (품목 번호, 수동 입력 누락, 계산한 품목의 납기·방향, 비활성 재질·후공정, 지원하지 않는 레이어 두께, `unitPrice`가 1 미만이거나 `int` 범위 밖. 품목 오류는 `details.itemNo`) · `400 MATERIAL_FINISH_INCOMPATIBLE` · `409 QUOTE_NOT_READY` · `409 UNIT_CONVERSION_REQUIRED` · `409 REVIEW_ALREADY_RESOLVED` · `409 PROHIBITED_KEYWORD_REJECT_ONLY` · `422 FILE_INVALID` (`details.itemNo`) · `410 FILE_DELETED` · `503 POLICY_UNAVAILABLE` (활성 단가 정책 없음)
 
@@ -980,7 +980,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 - 주문은 `UNPAID`로 생긴다. 취소·반려 때 `PAID`였으면 같은 트랜잭션에서 `REFUND_REQUESTED`, 운영자가 외부 환불 후 `refund-complete`로 `REFUNDED` (8장). 전액 환불만
 - 주문이 취소·반려돼도 견적은 되살리지 않는다
 
-**에러**: `400 VALIDATION_FAILED` · `400 IDEMPOTENCY_KEY_REQUIRED` · `401 UNAUTHORIZED` · `403 FORBIDDEN` (고객이 아님) · `404 NOT_FOUND` · `409 QUOTE_NOT_PURCHASABLE` · `410 QUOTE_EXPIRED` · `409 QUOTE_REVISION_CHANGED` · `410 FILE_DELETED`·`409 FILE_NOT_READY`·`422 FILE_INVALID`(품목 파일, [ERD 1.9](./erd.md) 순서)·`409 UNIT_CONVERSION_REQUIRED` (`details.itemNo`) · `409 MINIMUM_ORDER_NOT_MET` (`details: { total, shortfallKrw }`, 예: 7,200원이면 `shortfallKrw` 12,800) · `422 DFM_WARN_NOT_ACKNOWLEDGED` (`details.items: [{ itemNo, ruleCodes }]`)
+**에러**: `400 VALIDATION_FAILED` · `400 IDEMPOTENCY_KEY_REQUIRED` · `401 LOGIN_REQUIRED`(헤더 없음)·`UNAUTHORIZED`(토큰 무효) · `403 FORBIDDEN` (고객이 아님) · `404 NOT_FOUND` · `409 QUOTE_NOT_PURCHASABLE` · `410 QUOTE_EXPIRED` · `409 QUOTE_REVISION_CHANGED` · `410 FILE_DELETED`·`409 FILE_NOT_READY`·`422 FILE_INVALID`(품목 파일, [ERD 1.9](./erd.md) 순서)·`409 UNIT_CONVERSION_REQUIRED` (`details.itemNo`) · `409 MINIMUM_ORDER_NOT_MET` (`details: { total, shortfallKrw }`, 예: 7,200원이면 `shortfallKrw` 12,800) · `422 DFM_WARN_NOT_ACKNOWLEDGED` (`details.items: [{ itemNo, ruleCodes }]`)
 
 ### `GET /orders` — 주문 목록
 
@@ -1446,7 +1446,7 @@ POST /svc_8Kd2xQaP1z/revoke → 200
 | `404 NOT_FOUND` | 리소스 없음. 남의 리소스, 외부 시스템 조회 범위 밖도 항상 `404` | |
 | `409 EMAIL_ALREADY_EXISTS` | 이미 가입된 이메일 | |
 | `409 GUEST_SESSION_NOT_CLAIMABLE` | 가져오기인데 비회원 쿠키가 없거나 모르는 토큰, 만료·닫힌 세션 | |
-| `409 LAST_ADMIN` | 자기 자신 또는 마지막 활성 관리자의 역할·상태 변경 | |
+| `409 LAST_ADMIN` | 관리자가 자기 자신의 역할·상태를 바꾸려 함(활성 관리자 수는 세지 않고 자기 변경을 막아 1명 이상 남김) | |
 | `409 ROLE_CHANGE_NOT_ALLOWED` | 고객 ↔ 직원 역할 변경 | |
 | `409 FILE_NOT_READY` | 업로드 완료(`complete`) 전 파일로 품목 추가·사양서 지정·다운로드 URL, 그런 품목 파일이 있는 견적의 미리보기·견적 받기·옵션 변경·구매, 검토 승인·조정 | |
 | `409 UPLOAD_NOT_FOUND` | `complete` 때 임시 객체 없음 (PUT이 안 끝남) | 서명 URL이 유효하면 같은 URL로 다시 PUT, 지났으면 새로 업로드 |
@@ -1488,7 +1488,7 @@ POST /svc_8Kd2xQaP1z/revoke → 200
 | `500 INTERNAL_ERROR` | 예상하지 못한 서버 오류. 내부 내용은 응답에 담지 않음 | 재시도 |
 | `503 STORAGE_UNAVAILABLE` | `complete`의 저장소 호출(HEAD 5초·복사 30초) 시간 초과 또는 저장소 오류(5xx·연결 실패). 업로드·다운로드 URL은 저장소 설정이 없을 때 | 롤백했으므로 `Retry-After` 뒤 같은 요청을 다시 호출 |
 | `503 POLICY_UNAVAILABLE` | 활성(`ACTIVE`) 단가 정책이 없거나 정책에 활성 재질이 없어 미리보기·견적 받기·검토 조정을 계산할 수 없음 | 관리자가 정책을 저장한 뒤 다시 |
-| `503 AI_POLICY_NOT_CONFIGURED` | AI 해석에 필요한 설정이 없음(`REVIEW` 설정, `PRICING`의 기본 장비, 활성 재질 중 하나라도 없음) | 관리자가 정책·설정을 저장한 뒤 다시 |
+| `503 AI_POLICY_NOT_CONFIGURED` | AI 해석·견적 생성·품목 추가·품목 옵션 수정·다시 견적에 필요한 설정이 없음(`REVIEW` 설정, `PRICING`의 기본 장비, 활성 재질 중 하나라도 없음) | 관리자가 정책·설정을 저장한 뒤 다시 |
 | `503 AI_UNAVAILABLE` | 자연어 3D 해석(`POST /model-jobs/interpret`)에서 모델 연결 실패·시간 초과, 또는 형식 오류가 다시 물어도 남음. 모델 꺼짐(`AI_MVP_ENABLE_MODEL`)·`QWEN_*` 없음·누적 호출 상한(`AI_MVP_MAX_MODEL_CALLS`) 도달도 같은 응답인데, 이때는 `Retry-After` 뒤 다시 보내도 풀리지 않는다(상한은 서버 재시작 전까지) | `Retry-After: 5` 뒤 다시 ([14장](#14-자연어-3d-작업)) |
 
 ## 12. 내부 계약
@@ -1725,7 +1725,7 @@ interface AiService {
     common: { requestedDueDate?: string; evidence: Record<string, { page?: number; quote: string }> }; // 견적 공통 (납기, today 기준으로 YYYY-MM-DD)
     // 문서 치수: 사양서에 적힌 치수(F1-04, 안내용. 반환 필드는 없고 conflicts로만 알린다). 바운딩박스가 있으면 세 치수를 크기순으로 정렬해 비교하고,
     // 축마다 max(0.5mm, REVIEW.dimension_tolerance(기본 ±10%) × 파일 치수)를 넘는 축이 하나라도 있으면 conflicts에 "치수·단위 확인" 안내(약 25.4배 차이면 인치 의심).
-    // 바운딩박스가 아직 없으면 건너뛰고 분석 뒤 다음 해석 때 비교. 검토 사유는 아니며, 단위가 틀렸으면 올바른 단위로 다시 올려 새 견적(단위 변경 API 없음)
+    // 바운딩박스가 아직 없으면 건너뛰고 분석 뒤 다음 해석 때 비교. 다르면 회차와 상관없이 needs_review(견적 받기 때 AI_UNRESOLVED), 단위가 틀렸으면 올바른 단위로 다시 올려 새 견적(단위 변경 API 없음)
     // evidence: 사양서 추출 근거 = 페이지 번호 + 원문 인용. 글 해석이면 page 없이 인용만
     missing: { itemNo: number; field: 'quantity' | 'materialCode' }[]; // 현재 옵션과 제안을 합쳐도 비는 필수 필드
     conflicts: { itemNo?: number; field: string; message: string; options: string[]; choices: { label: string; fields: { materialCode?: string | null; quantity?: number | null; finishCodes?: string[]; layerHeightMm?: number | null } }[] }[]; // itemNo 없음 = 견적 공통. choices는 고르면 그 fields를 품목 옵션 수정으로 보냄
@@ -1764,7 +1764,7 @@ interface AiService {
 외부 의존 없는 순수 함수로 작성해 단위 테스트를 쉽게 한다.
 
 ```ts
-calculateQuote(policy: PolicySnapshot, input: QuoteInput): QuoteCalculation
+calculateQuote(policy: PolicySnapshot, input: QuoteInput): { lines, ...합계, reviewReasons, reviewReasonCodes }
 evaluateDfm(policy, input, options?): { verdict, checks, reviewReasons, canCalculate, autoQuoteAllowed, geometry, ... }
 ```
 
@@ -1787,7 +1787,7 @@ evaluateDfm(policy, input, options?): { verdict, checks, reviewReasons, canCalcu
 
 **함수 규칙**
 - `calculateQuote`는 견적서 전체(품목 목록)를 받아 품목별 결과와 합계(`itemsTotal`·`total`·`vat`·`minimumOrderMet`·`shortfallKrw`)를 돌려준다
-- 검토 사유를 따로 내는 함수는 없다. 계산한 품목의 사유(`itemNo` 포함)와 견적 사유(`HIGH_AMOUNT`·`DUE_DATE_TOO_SHORT`)는 `calculateQuote`가 `reviewReasons`로 함께 돌려준다
+- 계산한 품목의 사유(`itemNo` 포함)와 견적 사유(`HIGH_AMOUNT`·`DUE_DATE_TOO_SHORT`)는 `calculateQuote`가 `reviewReasons`로 돌려준다. 견적 단위로 모으는 것은 `calculateQuoteResult`(`ANALYSIS_FAILED`·`UNKNOWN_MATERIAL_OR_FINISH`·`RAG_UNAVAILABLE`·`AI_UNRESOLVED` 추가)와 `QuoteService`의 키워드 판정(`KEYWORD`)이다
 - 필수 후공정은 입력에 없어도 엔진이 넣는다. 기본 후처리는 품목당 1번
 - 서포트 제거비 = 15 × 표면적(cm²) × (1 + 오버행 비율 × (2.0 − 1))
 - RAG 재료 보정계수는 `print_history`의 실제/예측 재료량(mm³), 시간 계수는 실제/예측 출력시간(초)으로 낸다. 불량 이력과 유사도 0 이하 이력은 계수에서 빼고 운영자 화면에 표시한다(`excluded`)
