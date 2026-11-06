@@ -171,14 +171,25 @@ export function ModelViewer({
   onLoadError,
   onRetry,
   showDimensions = true,
+  fillDesktop = false,
   className,
 }: Readonly<ModelViewerProps>) {
   return (
     <section
       aria-label={model ? `${model.label} 모델 보기` : '모델 보기'}
-      className={cn('w-full overflow-hidden bg-canvas', className)}
+      className={cn(
+        'w-full overflow-hidden bg-canvas',
+        fillDesktop && 'lg:flex lg:flex-1 lg:flex-col',
+        className,
+      )}
     >
-      <div className="h-80 w-full md:h-96" aria-busy={!!model && !model.url}>
+      <div
+        className={cn(
+          'h-80 w-full md:h-96',
+          fillDesktop && 'lg:h-auto lg:flex-1',
+        )}
+        aria-busy={!!model && !model.url}
+      >
         {model ? (
           <ViewerSession
             key={`${model.key}:${model.format}:${model.url}`}

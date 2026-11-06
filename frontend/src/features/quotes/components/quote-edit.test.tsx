@@ -1123,10 +1123,20 @@ describe('QuoteEdit 3D 뷰어 연결', () => {
       'GET /api/v1/finishes': () => json(200, { items: finishes }),
       'GET /api/v1/files/fil_1/analysis': () =>
         json(200, { ...ANALYSIS, computable: false }),
-      'GET /api/v1/files/fil_2/analysis': () => json(200, ANALYSIS),
+      'GET /api/v1/files/fil_2/analysis': () =>
+        json(200, { ...ANALYSIS, bboxMm: { x: 10, y: 20, z: 30 } }),
       'GET /api/v1/files/fil_1': () =>
         json(200, { ...previewFile, format: 'STL' }),
       'GET /api/v1/files/fil_1/download-url': () =>
+        json(200, previewDownload('ORIGINAL')),
+      'GET /api/v1/files/fil_2': () =>
+        json(200, {
+          ...previewFile,
+          fileId: 'fil_2',
+          format: 'STL',
+          unit: 'MM',
+        }),
+      'GET /api/v1/files/fil_2/download-url': () =>
         json(200, previewDownload('ORIGINAL')),
       'GET /preview': () =>
         new Response(
@@ -1139,14 +1149,21 @@ describe('QuoteEdit 3D 뷰어 연결', () => {
     expect(screen.getByText('원본 파일 단위: inch')).toBeTruthy();
     expect(countCalls(calls, 'GET /api/v1/files/fil_1/analysis')).toBe(1);
     expect(countCalls(calls, 'GET /api/v1/files/fil_2/analysis')).toBe(1);
-    // 처음 분석 응답을 받으면 서버 미리보기 생성 여부를 한 번 더 확인할 수 있습니다.
-    expect(
-      countCalls(calls, 'GET /api/v1/files/fil_1/download-url'),
-    ).toBeGreaterThanOrEqual(1);
-    expect(
-      countCalls(calls, 'GET /api/v1/files/fil_1/download-url'),
-    ).toBeLessThanOrEqual(2);
+    // 원본을 먼저 요청했으면 분석 완료 응답을 받은 뒤 서버 미리보기 주소를 한 번 더 확인한다.
+    const firstFileRequests = countCalls(
+      calls,
+      'GET /api/v1/files/fil_1/download-url',
+    );
+    expect(firstFileRequests).toBeGreaterThanOrEqual(1);
+    expect(firstFileRequests).toBeLessThanOrEqual(2);
     expect(countCalls(calls, 'GET /api/v1/files/fil_2/download-url')).toBe(0);
+
+    fireEvent.click(screen.getByRole('button', { name: /lid\.stl/ }));
+    await screen.findByTestId('connected-scene');
+    expect(screen.getAllByText('10.0 × 20.0 × 30.0')).toHaveLength(1);
+    expect(screen.getByText('원본 파일 단위: mm')).toBeTruthy();
+    expect(screen.queryByText('42.0 × 30.0 × 18.0')).toBeNull();
+    expect(countCalls(calls, 'GET /api/v1/files/fil_2/download-url')).toBe(1);
   });
 });
 

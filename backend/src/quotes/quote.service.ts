@@ -49,6 +49,7 @@ import {
   type QuoteRow,
 } from './quote.repository';
 import { quotedPastExpiry } from './quote-expiry-rule';
+import { firstFileProblem, type FileProblem } from '../files/file-errors';
 import {
   estimateSchema,
   finalizeSchema,
@@ -67,6 +68,11 @@ import {
 import { newFileIds, revisedItems } from './quote-revision';
 
 const PRICED = new Set<QuoteRow['status']>(['QUOTED', 'ACCEPTED', 'EXPIRED']);
+const FILE_PROBLEM_MESSAGES: Record<FileProblem, string> = {
+  FILE_DELETED: '원본 파일을 사용할 수 없습니다',
+  FILE_NOT_READY: '파일 업로드를 완료해 주세요',
+  FILE_INVALID: '파일을 다시 업로드해 주세요',
+};
 // 만료 작업(ERD 4.17)이 아직 돌지 않았어도 기한이 지난 QUOTED는 EXPIRED로 보여 준다
 const LISTED_STATUS = sql<
   QuoteRow['status']
@@ -549,6 +555,7 @@ export class QuoteService {
     files: ModelFile[],
     preview = false,
   ) {
+    this.validateFiles(quote, items, files);
     const candidates = await analysisCandidates(
       tx,
       items.map((i) => i.fileId),
@@ -563,7 +570,7 @@ export class QuoteService {
           .where(inArray(s.analysisJobs.id, currentIds))
       : [];
     const entries = items.map((item) =>
-      this.measurement(quote, policy, item, files, jobs, candidates),
+      this.measurement(policy, item, files, jobs, candidates),
     );
     const pending = entries
       .filter((entry) => entry.analysisPending)
@@ -577,9 +584,8 @@ export class QuoteService {
     return entries;
   }
 
-  /** 품목 하나: 파일 확인 → 계산에 쓸 분석 선택 (measurements) */
+  /** 품목 하나: 계산에 쓸 분석 선택 (measurements. 파일은 validateFiles가 먼저 확인) */
   private measurement(
-    quote: QuoteRow,
     policy: PolicySnapshot,
     item: QuoteItem,
     files: ModelFile[],
@@ -587,7 +593,6 @@ export class QuoteService {
     candidates: Awaited<ReturnType<typeof analysisCandidates>>,
   ): CalculationItem {
     const file = files.find((f) => f.id === item.fileId)!;
-    this.validateFile(file, quote, item.itemNo);
     const material = policy.materials.find(
       (m) => m.active && m.code === item.materialCode,
     );
@@ -672,38 +677,34 @@ export class QuoteService {
     });
   }
 
-  private validateFile(
-    file: typeof s.uploadedFiles.$inferSelect,
+  /** 품목 파일 전체: 남의 파일·3D가 아닌 파일 404 → 파일 상태(ERD 1.9 순서, 같은 종류면 앞 품목) */
+  private validateFiles(
     quote: QuoteRow,
-    itemNo: number,
+    items: QuoteItem[],
+    files: ModelFile[],
   ) {
-    if (
-      file.ownerId !== quote.customerId ||
-      file.guestSessionId !== quote.guestSessionId ||
-      file.kind !== 'MODEL'
-    )
+    const entries = items.map((item) => ({
+      itemNo: item.itemNo,
+      file: files.find((f) => f.id === item.fileId)!,
+    }));
+    const foreign = entries.find(
+      ({ file }) =>
+        file.ownerId !== quote.customerId ||
+        file.guestSessionId !== quote.guestSessionId ||
+        file.kind !== 'MODEL',
+    );
+    if (foreign)
       throw new ApiError(404, 'NOT_FOUND', '품목 파일을 찾을 수 없습니다', {
-        itemNo,
+        itemNo: foreign.itemNo,
       });
-    if (
-      file.deletedAt ||
-      file.purgedAt ||
-      (file.status === 'UPLOADED' && !file.storageKey)
-    )
+    const problem = firstFileProblem(entries, (entry) => entry.file);
+    if (problem)
       throw new ApiError(
-        410,
-        'FILE_DELETED',
-        '원본 파일을 사용할 수 없습니다',
-        { itemNo },
+        problem.status,
+        problem.code,
+        FILE_PROBLEM_MESSAGES[problem.code],
+        { itemNo: problem.entry.itemNo },
       );
-    if (file.status === 'UPLOADING')
-      throw new ApiError(409, 'FILE_NOT_READY', '파일 업로드를 완료해 주세요', {
-        itemNo,
-      });
-    if (file.status === 'INVALID')
-      throw new ApiError(422, 'FILE_INVALID', '파일을 다시 업로드해 주세요', {
-        itemNo,
-      });
   }
 
   private async reviewReasons(
