@@ -7,7 +7,9 @@ import math
 
 from .measurement import MAX_BINARY_TRIANGLES
 
-WALL_VERSION = "wall-0.4.5"
+PIN_SPLIT_METHOD = "cross-section-chord-pin-split-v1"
+
+WALL_VERSION = "wall-0.5.0"
 LOCAL_WALL_RESOURCE_TIMEOUT_SECONDS = 120.0
 WALL_METHOD = "area-stratified-inward-normal-ray-f64-refinement-v1"
 LOCAL_WALL_METHOD = "all-faces-seven-opposing-refined-targets-provisional-v2"
@@ -42,6 +44,15 @@ class WallSettings:
     local_normal_dot_max: float = -0.5
     local_batch_faces: int = 2048
     report_resolution_mm: float = 0.001
+    # S15P31D110-265: thin pins leave the wall verdict inputs and are judged as fine
+    # features. Only probes below the cutoff (current material minimum wall, 0.6 mm)
+    # can change a verdict, so only they are classified; above it a pin is judged
+    # as a wall exactly as before.
+    pin_split: bool = True
+    pin_candidate_max_mm: float = 0.6
+    pin_width_ratio: float = 1.5
+    pin_directions: int = 8
+    pin_candidate_limit: int = 1_000_000
 
     def __post_init__(self):
         if (
@@ -76,6 +87,27 @@ class WallSettings:
             or not 0 < self.max_numeric_error_mm <= 0.01
         ):
             raise ValueError("Numeric error limit must be in (0,0.01] mm")
+        if type(self.pin_split) is not bool:
+            raise ValueError("Pin split must be a boolean")
+        if (
+            type(self.pin_candidate_max_mm) not in (int, float)
+            or not math.isfinite(self.pin_candidate_max_mm)
+            or not 0 < self.pin_candidate_max_mm <= 2
+        ):
+            raise ValueError("Pin candidate cutoff must be in (0,2] mm")
+        if (
+            type(self.pin_width_ratio) not in (int, float)
+            or not math.isfinite(self.pin_width_ratio)
+            or not 1 <= self.pin_width_ratio <= 3
+        ):
+            raise ValueError("Pin width ratio must be in [1,3]")
+        if type(self.pin_directions) is not int or not 4 <= self.pin_directions <= 32:
+            raise ValueError("Pin directions must be an integer in [4,32]")
+        if (
+            type(self.pin_candidate_limit) is not int
+            or not 1 <= self.pin_candidate_limit <= 1_000_000
+        ):
+            raise ValueError("Pin candidate limit must be in [1,1000000]")
         if self.report_resolution_mm != 0.001:
             raise ValueError(
                 "Report resolution is fixed at 0.001 mm (P2 boundary policy)"
@@ -95,6 +127,7 @@ def wall_settings_hash(inspection_hash, settings):
         "localWallMethod": LOCAL_WALL_METHOD,
         "localProbeWeights": LOCAL_PROBE_WEIGHTS,
         "localGlobalCoverageVerified": False,
+        "pinSplitMethod": PIN_SPLIT_METHOD if settings.pin_split else None,
     }
     return hashlib.sha256(
         json.dumps(value, sort_keys=True, allow_nan=False).encode()
