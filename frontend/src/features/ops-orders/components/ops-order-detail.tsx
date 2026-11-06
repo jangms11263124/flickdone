@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
 import { PageHeader } from '@/components/layout/page-header';
@@ -34,19 +35,24 @@ import { useRevalidateOnFocus } from '@/shared/hooks/use-revalidate-on-focus';
 import { opsOrderReturnHref } from '../utils/ops-order-query';
 import { OpsOrderCustomerCard } from './ops-order-customer-card';
 import { OpsOrderReviewCard } from './ops-order-review-card';
+import { OpsPaymentConfirm } from './ops-payment-confirm';
 
 /**
  * 10 운영자 주문 상세 조회 (F4-03). 주문 상세 · 상태 이력 · 결제 내역을 실제 API로 읽는다.
  * 고객 주문 상세(07, S15P31D110-58)의 조회 훅과 카드를 그대로 쓰고, 운영자만 보는 고객 정보 · 검토 정보 · 제작 지시를 더한다.
  * 다른 운영자 · MES가 바꾼 상태는 SSE가 없어, 탭이 다시 보일 때 세 가지를 같은 때에 조용히 다시 받는다.
- * 상태 변경(검토 시작 · 제작 대기 등)은 S15P31D110-66 이후 작업이다.
+ * 입금 확인(S15P31D110-71)은 결제 카드에서 한다. 그 밖의 상태 변경(검토 시작 · 제작 대기 등)은 S15P31D110-66 이후 작업이다.
  */
 export function OpsOrderDetail() {
   const { orderNo: segment } = useParams<{ orderNo: string }>();
   const orderNo = decodeOrderNo(segment);
   const params = useSearchParams();
   const returnHref = opsOrderReturnHref(params.get('returnTo'));
-  const refreshToken = useRevalidateOnFocus();
+  const focusToken = useRevalidateOnFocus();
+  // 이 화면에서 입금을 확인했거나 화면이 서버와 달랐다고 드러났을 때도 탭 재방문과 같은 조용한 재조회를 한다.
+  // 둘 다 커지기만 하는 숫자라 합이 달라지면 주문 · 결제 · 이력이 같은 때에 다시 받아진다.
+  const [changes, setChanges] = useState(0);
+  const refreshToken = focusToken + changes;
   const detail = useOrderDetail(orderNo, refreshToken);
   const payments = useOrderPayments(orderNo, refreshToken);
   const names = useCatalogNames();
@@ -84,6 +90,7 @@ export function OpsOrderDetail() {
             onRefresh={detail.refresh}
             onRetryPayments={payments.reload}
             onRefreshPayments={payments.refresh}
+            onChanged={() => setChanges((value) => value + 1)}
             refreshToken={refreshToken}
           />
         )}
@@ -100,6 +107,7 @@ function OpsOrderView({
   onRefresh,
   onRetryPayments,
   onRefreshPayments,
+  onChanged,
   refreshToken,
 }: {
   order: OrderDetail;
@@ -110,6 +118,8 @@ function OpsOrderView({
   onRefresh: () => void;
   onRetryPayments: () => void;
   onRefreshPayments: () => void;
+  /** 입금 확인처럼 이 화면에서 주문을 바꿨을 때 주문 · 결제 · 이력을 다시 받는다 */
+  onChanged: () => void;
   refreshToken: number;
 }) {
   return (
@@ -170,6 +180,14 @@ function OpsOrderView({
             onRetry={onRetryPayments}
             onRefresh={onRefreshPayments}
             audience="operator"
+            actions={
+              <OpsPaymentConfirm
+                order={order}
+                payments={payments}
+                detailStale={stale}
+                onChanged={onChanged}
+              />
+            }
           />
           {hasRemake(order) && (
             <OrderRemakeCard order={order} audience="operator" />
