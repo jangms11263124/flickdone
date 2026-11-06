@@ -762,7 +762,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 - 계산 가능한 결과가 없는 품목은 아래 공통 규칙의 "분석 상태에 따른 처리"
 - `reviewRequired`는 견적 상태에 맞는 사유 목록으로 판정한다: `DRAFT`는 견적 받기 기준, `QUOTED`는 옵션 변경 기준(수동 단가 품목이 있으면 `MANUAL_PRICE_CHANGE`로 항상 `true`)
 
-**에러**: `400 MATERIAL_FINISH_INCOMPATIBLE` · `400 VALIDATION_FAILED` (수량 범위, 지원하지 않는 레이어 두께, 비활성 재질) (둘 다 `details.itemNo`) · `403 FORBIDDEN` · `409 QUOTE_NOT_EDITABLE` (`DRAFT`·미만료 `QUOTED`가 아님) · `409 QUOTE_NOT_READY` (계산하는 동안 품목이 바뀜, `details.itemNos`. 분석 중에는 쓰지 않음) · `409 FILE_NOT_READY` · `410 QUOTE_EXPIRED` · `410 FILE_DELETED` · `422 FILE_INVALID` (`details.itemNo`) · `429 RATE_LIMITED` (`details.reason: RATE_LIMIT`) · `503 POLICY_UNAVAILABLE` (활성 단가 정책 없음)
+**에러**: `400 MATERIAL_FINISH_INCOMPATIBLE` (`details.itemNo`) · `400 VALIDATION_FAILED` (수량 범위는 형식 오류라 `details.fields`, 지원하지 않는 레이어 두께·비활성 재질은 `details.itemNo`) · `403 FORBIDDEN` · `409 QUOTE_NOT_EDITABLE` (`DRAFT`·미만료 `QUOTED`가 아님) · `409 QUOTE_NOT_READY` (계산하는 동안 품목이 바뀜, `details.itemNos`. 분석 중에는 쓰지 않음) · `409 FILE_NOT_READY` · `410 QUOTE_EXPIRED` · `410 FILE_DELETED` · `422 FILE_INVALID` (`details.itemNo`) · `429 RATE_LIMITED` (`details.reason: RATE_LIMIT`) · `503 POLICY_UNAVAILABLE` (활성 단가 정책 없음)
 
 ### `POST /quotes/{quoteNo}/finalize` — 견적 받기
 
@@ -830,7 +830,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 
 검토가 반려되면 견적은 `REJECTED`로 끝나고 직전 리비전으로 되돌리지 않는다. 원래 견적을 지키고 싶으면 같은 파일로 새 견적을 받는다.
 
-**에러**: `400 VALIDATION_FAILED` (형식 오류, 새 품목 번호 99 초과, 수량·레이어 두께 범위, 비활성 재질) · `400 MATERIAL_FINISH_INCOMPATIBLE` (둘 다 `details.itemNo`) · `401 LOGIN_REQUIRED` · `409 QUOTE_NOT_EDITABLE` · `410 QUOTE_EXPIRED` · `409 QUOTE_REVISION_CHANGED` · `409 QUOTE_NOT_READY` (`details.itemNos`) · `409 REVIEW_CONFIRMATION_REQUIRED` (`details.reviewNotice`·`details.reviewItemNos`) · `409 FILE_NOT_READY` (새 품목 파일) · `422 FILE_INVALID`·`410 FILE_DELETED` (`details.itemNo`)
+**에러**: `400 VALIDATION_FAILED` (형식 오류·수량 범위는 `details.fields`, 새 품목 번호 99 초과·레이어 두께·비활성 재질은 `details.itemNo`) · `400 MATERIAL_FINISH_INCOMPATIBLE` (`details.itemNo`) · `401 LOGIN_REQUIRED` · `409 QUOTE_NOT_EDITABLE` · `410 QUOTE_EXPIRED` · `409 QUOTE_REVISION_CHANGED` · `409 QUOTE_NOT_READY` (`details.itemNos`) · `409 REVIEW_CONFIRMATION_REQUIRED` (`details.reviewNotice`·`details.reviewItemNos`) · `409 FILE_NOT_READY` (새 품목 파일) · `422 FILE_INVALID`·`410 FILE_DELETED` (`details.itemNo`)
 
 ### 리비전 조회·PDF
 
@@ -844,7 +844,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 ### 공통 규칙
 
 **옵션 값**
-- **수량**: 품목마다 1 ~ 10,000개. 벗어나면 `400 VALIDATION_FAILED` (`details.itemNo`)
+- **수량**: 품목마다 1 ~ 10,000개. 벗어나면 본문 형식 오류로 `400 VALIDATION_FAILED` (`details.fields`의 `path`가 `items.N.quantity`)
 - **레이어 두께**: `layerHeightMm`를 생략하거나 `null`이면 장비 기본값 0.1, 그 재질이 지원하지 않으면 지원하는 값 중 가장 두꺼운 것. 보낸 값이 그 재질의 선택 가능한 두께(`GET /materials`의 `layerHeightsMm`)에 없으면 `400 VALIDATION_FAILED`
 - **필수 후공정**: `required = true`인 후공정(기본 후처리, 서포트 제거)은 `finishCodes`에 없어도 서버가 항상 포함해 계산한다. 견적 작성 중 편집(견적 생성·품목 추가·품목 옵션 수정)에 보내도 거절하지 않고 저장에서 뺀다(S15P31D110-282)
 
