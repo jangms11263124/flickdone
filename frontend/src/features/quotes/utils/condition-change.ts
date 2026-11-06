@@ -3,6 +3,7 @@ import type {
   EstimateRequest,
   ItemOptionsPatch,
   QuoteEstimate,
+  ReviseRequest,
 } from '../api/quotes-api';
 import type { QuoteSheet, QuoteSheetItem } from '../api/quote-sheet-api';
 import { copyableOptions, fitToMaterial, sameOptions } from './item-options';
@@ -125,6 +126,31 @@ export function estimateBody(
         : [];
     }),
   };
+}
+
+/**
+ * 다음 차수 견적 받기(POST /revisions)에 보낼 값: 견적서의 **모든** 품목과 화면에 보이던 차수.
+ * 목록에 없는 품목은 견적서에서 빠지므로 바꾸지 않은 품목도 지금 조건 그대로 넣는다. 적층 두께는 빼거나 null이면
+ * 기본 두께가 되므로(저장된 두께를 이어받지 않음) 지금 값을 그대로 보낸다. 희망 납기는 빼서 저장된 값으로 둔다.
+ * 재질 · 수량이 빈 품목이 있으면 보낼 수 없어 null (docs/api.md 5장 revisions)
+ */
+export function revisionBody(
+  quote: QuoteSheet,
+  draft: ConditionDraft,
+): Omit<ReviseRequest, 'acceptReview'> | null {
+  const items: ReviseRequest['items'] = [];
+  for (const { itemNo } of quote.items) {
+    const options = draft.get(itemNo);
+    if (!options?.materialCode || !options.quantity) return null;
+    items.push({
+      itemNo,
+      materialCode: options.materialCode,
+      quantity: options.quantity,
+      finishCodes: options.finishCodes,
+      layerHeightMm: options.layerHeightMm,
+    });
+  }
+  return { baseRevisionNo: quote.revisionNo, items };
 }
 
 /** 대화상자 금액 계산 상태 (useConditionEstimate) */

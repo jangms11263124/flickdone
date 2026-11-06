@@ -58,7 +58,14 @@ export function useQuoteSheet(quoteNo: string) {
     setAttempt((n) => n + 1);
   }, []);
 
-  return { state, reload };
+  /** 받은 견적서로 바로 바꾼다 (조건 바꾸기로 받은 다음 차수). 재질 · 후공정 이름은 그대로 쓴다 */
+  const replace = useCallback((quote: QuoteSheet) => {
+    setState((current) =>
+      current.status === 'ready' ? { ...current, quote } : current,
+    );
+  }, []);
+
+  return { state, reload, replace };
 }
 
 /** 화면을 연 채 iso 시각(유효기간)이 지나면 true가 된다 */
