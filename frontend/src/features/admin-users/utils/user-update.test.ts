@@ -87,6 +87,8 @@ describe('변경 결과 알림', () => {
     );
     expect(notice).toContain('초대 대기로 되돌렸어요');
     expect(notice).toContain('초대 메일을 다시 보내야');
+    // 로그인할 수 없는 계정이라 다시 로그인하라는 말은 붙이지 않는다
+    expect(notice).not.toContain('로그인');
   });
 
   it('수락 전 계정은 로그인한 적이 없어 로그아웃 안내를 붙이지 않는다', () => {

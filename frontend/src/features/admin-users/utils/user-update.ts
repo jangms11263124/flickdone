@@ -63,8 +63,13 @@ export function updateNotice(
         : `${who} 계정을 다시 활성화했어요.`,
     );
   }
-  // 로그인이 풀리는 변경만 알린다. 수락 전 계정은 로그인한 적이 없다
-  if (before.status !== 'INVITED' && parts.length > 0)
+  // 로그인이 풀리는 변경만 알린다. 수락 전 계정은 로그인한 적이 없고,
+  // 초대 대기로 돌아온 계정은 비밀번호가 없어 로그인할 수 없다
+  if (
+    before.status !== 'INVITED' &&
+    after.status !== 'INVITED' &&
+    parts.length > 0
+  )
     parts.push('이 계정은 다시 로그인해야 해요.');
   return parts.join(' ');
 }

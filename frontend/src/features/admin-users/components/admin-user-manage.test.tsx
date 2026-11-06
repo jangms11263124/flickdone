@@ -194,6 +194,7 @@ describe('역할·상태 변경', () => {
     fireEvent.click(screen.getByRole('button', { name: '저장' }));
     const notice = await screen.findByText(/초대 대기로 되돌렸어요/);
     expect(notice.textContent).toContain('초대 메일을 다시 보내야');
+    expect(notice.textContent).not.toContain('로그인');
   });
 
   it('초대 대기 계정은 비활성으로만 바꿀 수 있다', async () => {
