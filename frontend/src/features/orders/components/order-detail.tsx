@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import { useParams } from 'next/navigation';
 import {
   OrderStatusBadge,
@@ -25,6 +26,7 @@ import {
 import { hasRemake } from '../utils/order-detail';
 import { decodeOrderNo } from '../utils/order-route';
 import { OrderAmountCard } from './order-amount-card';
+import { OrderCancelAction } from './order-cancel-action';
 import { OrderItemsCard } from './order-items-card';
 import { OrderLoadError } from './order-load-error';
 import { OrderPaymentCard } from './order-payment-card';
@@ -33,15 +35,27 @@ import { OrderRemakeCard } from './order-remake-card';
 /**
  * 07 주문 상세 · 상태 추적 (F3-02, F3-03). 주문 상세 · 상태 이력 · 결제 내역을 실제 API로 읽는다.
  * 다른 운영자 · MES가 바꾼 상태를 알려 주는 신호(SSE)가 명세에 없어, 탭이 다시 보일 때 세 가지를 같은 때에 조용히 다시 받는다.
- * 고객 취소(F3-05)는 S15P31D110-59에서 붙인다.
+ * 고객 취소(F3-05) 결과를 받은 뒤에도 같은 세 가지를 다시 받는다.
  */
 export function OrderDetail() {
   const { orderNo: segment } = useParams<{ orderNo: string }>();
   const orderNo = decodeOrderNo(segment);
-  const refreshToken = useRevalidateOnFocus();
+  const names = useCatalogNames();
+  return <OrderDetailSession key={orderNo} orderNo={orderNo} names={names} />;
+}
+
+function OrderDetailSession({
+  orderNo,
+  names,
+}: {
+  orderNo: string;
+  names: CatalogNames | null;
+}) {
+  const focusToken = useRevalidateOnFocus();
+  const [changes, setChanges] = useState(0);
+  const refreshToken = focusToken + changes;
   const detail = useOrderDetail(orderNo, refreshToken);
   const payments = useOrderPayments(orderNo, refreshToken);
-  const names = useCatalogNames();
 
   if (detail.state.status === 'loading') {
     return (
@@ -66,6 +80,7 @@ export function OrderDetail() {
       names={names}
       payments={payments.state}
       onRefresh={detail.refresh}
+      onRefreshOrder={() => setChanges((value) => value + 1)}
       onRetryPayments={payments.reload}
       onRefreshPayments={payments.refresh}
       refreshToken={refreshToken}
@@ -79,6 +94,7 @@ function OrderDetailView({
   names,
   payments,
   onRefresh,
+  onRefreshOrder,
   onRetryPayments,
   onRefreshPayments,
   refreshToken,
@@ -89,10 +105,14 @@ function OrderDetailView({
   names: CatalogNames | null;
   payments: AsyncResource<OrderPayment[]>;
   onRefresh: () => void;
+  onRefreshOrder: () => void;
   onRetryPayments: () => void;
   onRefreshPayments: () => void;
   refreshToken: number;
 }) {
+  const [cancelled, setCancelled] = useState(false);
+  // 취소 응답에는 결제 상태가 없어 최신 상세가 올 때까지 결제 안내를 숨긴다.
+  const awaitingCancellationRefresh = cancelled && order.status !== 'CANCELLED';
   return (
     <div className="grid gap-6 py-6 md:py-8">
       <header className="grid gap-2">
@@ -110,21 +130,25 @@ function OrderDetailView({
         <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-label">
           <span className="flex items-center gap-1.5">
             <span className="text-muted-foreground">주문 상태</span>
-            <OrderStatusBadge status={order.status} />
+            <OrderStatusBadge status={cancelled ? 'CANCELLED' : order.status} />
           </span>
           <span className="flex items-center gap-1.5">
             <span className="text-muted-foreground">결제</span>
-            <PaymentStatusBadge
-              status={order.paymentStatus}
-              orderStatus={order.status}
-              remakePending={order.remakeCharge.pending}
-            />
+            {awaitingCancellationRefresh ? (
+              <span>{stale ? '확인 필요' : '상태 확인 중'}</span>
+            ) : (
+              <PaymentStatusBadge
+                status={order.paymentStatus}
+                orderStatus={order.status}
+                remakePending={order.remakeCharge.pending}
+              />
+            )}
           </span>
         </p>
         {stale && (
           <RefreshFailedNotice
             message="최신 주문 정보를 확인하지 못했어요. 결제 상태가 바뀌었을 수 있어요."
-            onRefresh={onRefresh}
+            onRefresh={awaitingCancellationRefresh ? onRefreshOrder : onRefresh}
           />
         )}
       </header>
@@ -144,13 +168,22 @@ function OrderDetailView({
           <OrderPaymentCard
             order={order}
             payments={payments}
-            detailStale={stale}
+            detailStale={stale || awaitingCancellationRefresh}
             onRetry={onRetryPayments}
             onRefresh={onRefreshPayments}
           />
           {hasRemake(order) && <OrderRemakeCard order={order} />}
         </div>
       </div>
+      <OrderCancelAction
+        order={order}
+        stale={stale}
+        onRefreshOrder={onRefreshOrder}
+        onCancelled={() => {
+          setCancelled(true);
+          onRefreshOrder();
+        }}
+      />
     </div>
   );
 }
