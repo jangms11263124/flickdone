@@ -535,6 +535,9 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 
 **에러**: `400 VALIDATION_FAILED` (품목 파일이 사양서, `specFileId`가 조건에 맞지 않음. 품목이면 `details.itemIndex`) · `409 FILE_NOT_READY`·`422 FILE_INVALID`·`410 FILE_DELETED` (`details.itemIndex`) · `429 RATE_LIMITED` (`details.reason: DRAFT_LIMIT`·`GUEST_DRAFT_LIMIT`·`DAILY_QUOTE_LIMIT`)
 
+- `itemIndex`는 요청 `items[]`의 위치(0부터). 사양서 파일 오류에는 없다. 없거나 남의 파일(`404`)에는 위치를 붙이지 않는다(파일이 있다는 것도 알리지 않음)
+- 판정 순서(S15P31D110-274): 없거나 남의 파일 `404` → 파일 종류 `400` → 품목·사양서 파일을 함께 [ERD 1.9](./erd.md) 순서(삭제 `410` → 업로드 중 `409` → 해석 불가 `422`, 같은 오류면 앞 항목). 옵션 오류(수량 범위 등)는 그 뒤이며 지금처럼 `details.itemNo`(배열 위치 + 1)
+
 ### `GET /quotes` — 내 견적 목록
 
 비회원은 현재 세션의 견적. 버린 견적은 빼고 최신 생성순으로 보여 준다. 운영자·관리자는 `403`(검토 큐를 쓴다).
@@ -972,7 +975,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 - 주문은 `UNPAID`로 생긴다. 취소·반려 때 `PAID`였으면 같은 트랜잭션에서 `REFUND_REQUESTED`, 운영자가 외부 환불 후 `refund-complete`로 `REFUNDED` (8장). 전액 환불만
 - 주문이 취소·반려돼도 견적은 되살리지 않는다
 
-**에러**: `400 VALIDATION_FAILED` · `400 IDEMPOTENCY_KEY_REQUIRED` · `404 NOT_FOUND` · `409 QUOTE_NOT_PURCHASABLE` · `410 QUOTE_EXPIRED` · `409 QUOTE_REVISION_CHANGED` · `422 FILE_INVALID`·`410 FILE_DELETED`·`409 UNIT_CONVERSION_REQUIRED` (`details.itemNo`) · `409 MINIMUM_ORDER_NOT_MET` (`details: { total, shortfallKrw }`, 예: 7,200원이면 `shortfallKrw` 12,800) · `422 DFM_WARN_NOT_ACKNOWLEDGED` (`details.items: [{ itemNo, ruleCodes }]`)
+**에러**: `400 VALIDATION_FAILED` · `400 IDEMPOTENCY_KEY_REQUIRED` · `404 NOT_FOUND` · `409 QUOTE_NOT_PURCHASABLE` · `410 QUOTE_EXPIRED` · `409 QUOTE_REVISION_CHANGED` · `410 FILE_DELETED`·`409 FILE_NOT_READY`·`422 FILE_INVALID`(품목 파일, [ERD 1.9](./erd.md) 순서)·`409 UNIT_CONVERSION_REQUIRED` (`details.itemNo`) · `409 MINIMUM_ORDER_NOT_MET` (`details: { total, shortfallKrw }`, 예: 7,200원이면 `shortfallKrw` 12,800) · `422 DFM_WARN_NOT_ACKNOWLEDGED` (`details.items: [{ itemNo, ruleCodes }]`)
 
 ### `GET /orders` — 주문 목록
 

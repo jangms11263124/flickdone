@@ -557,13 +557,14 @@ describe('Jira 29 견적 기반 주문 생성 — 실제 공통 모듈·PostgreS
         .where(eq(s.uploadedFiles.id, file(f, 1).id));
       const before = await state(f);
       const response = await send(f);
-      expectError(
-        response,
-        ['DELETED', 'STORAGE_MISSING'].includes(mode) ? 410 : 422,
-        ['DELETED', 'STORAGE_MISSING'].includes(mode)
-          ? 'FILE_DELETED'
-          : 'FILE_INVALID',
-      );
+      // ERD 1.9 판정 (S15P31D110-274): 업로드 중은 409 FILE_NOT_READY
+      const [status, code] = {
+        INVALID: [422, 'FILE_INVALID'],
+        UPLOADING: [409, 'FILE_NOT_READY'],
+        DELETED: [410, 'FILE_DELETED'],
+        STORAGE_MISSING: [410, 'FILE_DELETED'],
+      }[mode] as [number, string];
+      expectError(response, status, code);
       expect(response.body as unknown).toMatchObject({
         error: { details: { itemNo: 3 } },
       });
