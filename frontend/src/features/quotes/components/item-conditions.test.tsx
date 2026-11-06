@@ -10,6 +10,7 @@ function renderLongName() {
   const [first] = draftQuote().items;
   return render(
     <ItemConditions
+      quoteNo="Q-1"
       item={{ ...first, file: { ...first.file, name: LONG } }}
       materials={catalog.materials}
       finishes={catalog.finishes}
