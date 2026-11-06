@@ -792,7 +792,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 
 - `IN_REVIEW`로 가면 **해당하는 사유를 모두 모아** 검토 건에 기록한다(품목 사유는 품목 번호와 함께). 키워드 검사는 계산 여부와 상관없이 항상 한다 → 계산 없이 검토로 가도 `PROHIBITED_KEYWORD`가 빠지지 않는다
 - `DUE_DATE_TOO_SHORT`는 품목 중 가장 긴 예상 납기와 비교한다
-- 견적서 합계가 최소 주문 금액(2만 원) 미만이어도 확정은 된다. 응답에 `minimumOrderMet: false`, `shortfallKrw`. 구매는 `409 MINIMUM_ORDER_NOT_MET`
+- 견적서 합계가 최소 주문 금액(그 리비전 정책의 `PRICING.minimum_order_krw`, 기본 2만 원) 미만이어도 확정은 된다. 응답에 `minimumOrderMet: false`, `shortfallKrw`. 구매는 `409 MINIMUM_ORDER_NOT_MET`
 - 키워드 검사·검토 사유 코드 목록: [ERD 설계서](./erd.md) 4장 견적
 - AI 호출을 확정에서 떼어 낸다: AI DFM 설명은 이 트랜잭션 안에서 부르지 않고 기본 문구로 저장한 뒤 커밋 후 비동기로 채운다. 임베딩도 분석 직후 비동기로 만들어 두고, 없으면 잠금 밖에서 5초 안에 한 번 시도한다 → 확정이 AI 지연·장애에 묶이지 않는다
 
@@ -970,7 +970,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 **처리 순서**
 1. 내 견적인지(`404`) → 멱등성 키(같은 키·본문이면 처음 주문 반환) → 요청 형식(`quoteNo`·`revisionNo` 형식, `acknowledgeDfmWarnings`는 boolean)
 2. 사용자 행 공유 잠금·계정 재확인 → 견적 행 잠금 → `QUOTED`·만료 전·최신 리비전·품목 파일 정상·INCH면 mm 출력 파일 있음
-3. 공급가 2만 원 미만이면 거부. 경고 품목이 있는데 동의가 없으면 거부, 있으면 품목마다 WARN 규칙 코드를 `acknowledgedWarnRules`로, 주문에 확인 시각을 저장
+3. 공급가가 그 리비전 정책의 최소 주문 금액(`PRICING.minimum_order_krw`, 기본 2만 원) 미만이면 거부(견적 화면의 `minimumOrderMet`과 같은 값). 경고 품목이 있는데 동의가 없으면 거부, 있으면 품목마다 WARN 규칙 코드를 `acknowledgedWarnRules`로, 주문에 확인 시각을 저장
 4. 지금 기준 예상 납기가 희망 납기보다 늦으면 `reviewFlags`에 `DUE_DATE_AT_RISK` (300만 원은 견적 단계에서 이미 검토)
 5. 주문·품목(리비전 품목에서 제작 지시 값 복사)·첫 이벤트(`RECEIVED`)·접수 알림(`PENDING`) 저장, 견적 `ACCEPTED`, 멱등성 응답 기록 → 커밋. `orders.quote_id` unique라 중복 주문은 DB에서도 막힘
 
@@ -1467,7 +1467,7 @@ POST /svc_8Kd2xQaP1z/revoke → 200
 | `409 PAYMENT_REQUIRED` | `UNPAID` 주문을 `QUEUED`로, 또는 고객 귀책 재제작 추가 청구 미납 주문을 `PRINTING`으로 | 재제작 미납이면 `reason: REMAKE_CHARGE` |
 | `409 PAYMENT_ALREADY_CONFIRMED` | 이미 결제 확인된 주문 | |
 | `409 REFUND_NOT_PENDING` | 환불 대기(`REFUND_REQUESTED`)가 아닌 주문에 환불 완료 기록 | |
-| `409 MINIMUM_ORDER_NOT_MET` | 견적서 합계(공급가)가 최소 주문 금액(2만 원) 미만인데 구매 | `total`, `shortfallKrw` |
+| `409 MINIMUM_ORDER_NOT_MET` | 견적서 합계(공급가)가 그 리비전 정책의 최소 주문 금액(기본 2만 원) 미만인데 구매 | `total`, `shortfallKrw` |
 | `409 QUOTE_NOT_PURCHASABLE` | 내 견적이지만 `QUOTED`가 아니거나 이미 구매됨 | |
 | `409 REVIEW_ALREADY_RESOLVED` | 다른 운영자가 먼저 처리한 검토 건 | |
 | `409 PROHIBITED_KEYWORD_REJECT_ONLY` | 사유에 `PROHIBITED_KEYWORD`가 있는 검토 건을 승인·조정 (반려만 가능) | |
