@@ -634,7 +634,7 @@ CPU 워커 2종은 앱 배포 성공 후 같은 하위 파이프라인의 별도
 ## 배포 자동 검증 (S15P31D110-266)
 
 `infra-check`는 CI 설정·배포 스크립트·Compose를 바꾼 MR과 보호 브랜치/태그에서 실행한다.
-모든 Bash 파일의 구문과 `infra/scripts/test-*.py` 회귀 검사를 확인하며, 실패하면 후속 빌드·배포를 중단한다.
+`infra/scripts`의 Bash 파일 구문과 `infra/scripts/test-*.py` 회귀 검사를 확인하며, 실패하면 후속 빌드·배포를 중단한다.
 검사는 임시 파일과 모의 Docker·SSH를 사용하며 실제 서비스 DB나 클라우드 비밀값을 사용하지 않는다.
 
 ```bash
@@ -646,7 +646,9 @@ for test in infra/scripts/test-*.py; do python3 "$test" || exit; done
 `node --test tools/migration-plan.test.cjs`를 실행한다. 네트워크는 차단하고, 검사가 실패하면 해당 이미지의
 릴리스 보관·전송을 중단한다. 테스트 코드를 최종 이미지에 추가하거나 Runner 호스트에 Node 패키지를 설치하지 않는다.
 
-CI 작업 조건·모의 빌드·실패 전파 회귀 검사는 기존 개발 의존성 설치 후 아래 명령으로 확인한다.
+CI 작업 조건·모의 빌드·실패 전파를 확인하는 `test-ci.cjs`는 현재 CI 자동 실행 대상이 아닌 수동 검사다.
+자동 연결은 후속 이슈 S15P31D110-275에서 진행한다. FE·BE 검사 연결(#272)과 별도 범위다.
+기존 개발 의존성 설치 후 아래 명령으로 로컬 검사를 재현한다.
 
 ```bash
 node infra/scripts/test-ci.cjs
