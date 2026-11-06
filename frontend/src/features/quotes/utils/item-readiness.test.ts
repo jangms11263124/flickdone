@@ -149,6 +149,17 @@ describe('readinessSummary', () => {
     expect(readinessSummary([]).allReady).toBe(false);
   });
 
+  it('파일이 없으면(마지막 파일을 뺌) 개수 대신 파일을 올려달라고 한다', () => {
+    expect(readinessSummary([])).toEqual(
+      expect.objectContaining({
+        allReady: false,
+        estimable: false,
+        hasNote: true,
+        text: '파일을 올려주세요',
+      }),
+    );
+  });
+
   it('준비된 파일이 하나라도 있으면 다른 파일이 분석 중 · 재질 필요여도 미리 계산하고, 바꿔야 할 파일이 있으면 하지 않는다', () => {
     const estimable = (...readiness: ItemReadiness[]) =>
       readinessSummary(
