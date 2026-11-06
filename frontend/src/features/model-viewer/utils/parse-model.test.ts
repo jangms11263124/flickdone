@@ -4,6 +4,61 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseModel } from './parse-model';
 
 const encode = (text: string) => new TextEncoder().encode(text).buffer;
+
+/** 삼각형 mesh만 담은 최소 GLB (JSON 덩어리 + BIN 덩어리) */
+function glb(meshes: { positions: number[]; translation: number[] }[]) {
+  const floats = meshes.flatMap((mesh) => mesh.positions);
+  const bin = new Float32Array(floats).buffer;
+  let offset = 0;
+  const views = meshes.map((mesh) => {
+    const byteLength = mesh.positions.length * 4;
+    const view = { buffer: 0, byteOffset: offset, byteLength };
+    offset += byteLength;
+    return view;
+  });
+  const json = JSON.stringify({
+    asset: { version: '2.0' },
+    scene: 0,
+    scenes: [{ nodes: meshes.map((_, index) => index) }],
+    nodes: meshes.map((mesh, index) => ({
+      mesh: index,
+      translation: mesh.translation,
+    })),
+    meshes: meshes.map((_, index) => ({
+      primitives: [{ attributes: { POSITION: index } }],
+    })),
+    accessors: meshes.map((mesh, index) => {
+      const axis = (n: number) => mesh.positions.filter((_, i) => i % 3 === n);
+      return {
+        bufferView: index,
+        componentType: 5126,
+        count: mesh.positions.length / 3,
+        type: 'VEC3',
+        min: [0, 1, 2].map((n) => Math.min(...axis(n))),
+        max: [0, 1, 2].map((n) => Math.max(...axis(n))),
+      };
+    }),
+    bufferViews: views,
+    buffers: [{ byteLength: bin.byteLength }],
+  });
+  const jsonBytes = new TextEncoder().encode(
+    json.padEnd(Math.ceil(json.length / 4) * 4, ' '),
+  );
+  const total = 12 + 8 + jsonBytes.byteLength + 8 + bin.byteLength;
+  const out = new ArrayBuffer(total);
+  const data = new DataView(out);
+  data.setUint32(0, 0x46546c67, true);
+  data.setUint32(4, 2, true);
+  data.setUint32(8, total, true);
+  data.setUint32(12, jsonBytes.byteLength, true);
+  data.setUint32(16, 0x4e4f534a, true);
+  new Uint8Array(out, 20).set(jsonBytes);
+  const binStart = 20 + jsonBytes.byteLength;
+  data.setUint32(binStart, bin.byteLength, true);
+  data.setUint32(binStart + 4, 0x004e4942, true);
+  new Uint8Array(out, binStart + 8).set(new Uint8Array(bin));
+  return out;
+}
 const owned: BufferGeometry[] = [];
 afterEach(() => {
   owned.splice(0).forEach((geometry) => geometry.dispose());
@@ -61,6 +116,28 @@ describe('실제 샘플 모델 파싱', () => {
     expect(geometry.boundingBox!.getSize(new Vector3()).toArray()).toEqual([
       2, 2, 3,
     ]);
+  });
+
+  it('GLB(말로 만든 결과)의 여러 mesh를 위치 그대로 합친다', async () => {
+    const { geometry } = await parseModel(
+      glb([
+        { positions: [0, 0, 0, 2, 0, 0, 0, 2, 0], translation: [0, 0, 0] },
+        { positions: [0, 0, 0, 2, 0, 0, 0, 2, 0], translation: [0, 0, 4] },
+      ]),
+      'glb',
+    );
+    owned.push(geometry);
+    geometry.computeBoundingBox();
+    const size = geometry.boundingBox!.getSize(new Vector3());
+    // 가장 긴 변(z 4)을 3으로 맞춘다
+    expect(size.toArray().map((value) => +value.toFixed(3))).toEqual([
+      1.5, 1.5, 3,
+    ]);
+    expect(geometry.getAttribute('color')).toBeUndefined();
+  });
+
+  it('GLB가 아니면 거절한다', async () => {
+    await expect(parseModel(encode('not a glb'), 'glb')).rejects.toThrow();
   });
 
   it.each([

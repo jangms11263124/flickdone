@@ -60,7 +60,10 @@ afterEach(() => {
 function renderStage(versions: readonly ModelVersion[], selected: number) {
   const onSelect = vi.fn();
   const viewer = vi.fn((props: ModelViewerProps) => (
-    <p>{`${props.model.label}=${props.model.url ?? '…'}`}</p>
+    <div>
+      <p>{`${props.model.label}=${props.model.url ?? '…'}`}</p>
+      {props.corner}
+    </div>
   ));
   const view = render(
     <GenResultStage
@@ -84,7 +87,7 @@ function renderStage(versions: readonly ModelVersion[], selected: number) {
 }
 
 describe('GenResultStage', () => {
-  it('처음 모양 하나: 출력될 모습(회색) 미리보기 · 격자 10mm · 치수, 고르기 없음', async () => {
+  it('처음 모양 하나: 출력될 모습(회색) 미리보기 · 치수, 고르기 · 처음 모양 단추 없음', async () => {
     const { last } = renderStage([first], 0);
 
     await waitFor(() =>
@@ -96,7 +99,10 @@ describe('GenResultStage', () => {
       }),
     );
     expect(last()?.gridMm).toBe(10);
-    expect(screen.getByText('바닥 격자 한 칸 = 10mm')).toBeTruthy();
+    // 지금 뷰어에는 바닥 격자가 없어 격자 안내를 두지 않는다
+    expect(screen.queryByText(/바닥 격자/)).toBeNull();
+    expect(last()?.holdModel).toBeNull();
+    expect(screen.queryByRole('button', { name: /처음 모양/ })).toBeNull();
     expect(screen.getByText('26.1 × 22.4 × 40.0')).toBeTruthy();
     expect(screen.getByText('36%')).toBeTruthy();
     expect(screen.queryByRole('group', { name: '모양 고르기' })).toBeNull();
@@ -120,7 +126,8 @@ describe('GenResultStage', () => {
       }),
     );
     expect(screen.queryByRole('button', { name: /전후 비교/ })).toBeNull();
-    expect(countCalls(calls, PREVIEW_1)).toBe(0);
+    // 누르는 동안 보일 처음 모양 주소만 더 받는다
+    expect(countCalls(calls, PREVIEW_1)).toBe(1);
     const radios = screen.getAllByRole('radio');
     expect(radios.map((r) => r.closest('label')?.textContent)).toEqual([
       '처음 모양',
@@ -134,6 +141,41 @@ describe('GenResultStage', () => {
     select(0);
     fireEvent.click(screen.getByRole('radio', { name: '수정 2' }));
     expect(onSelect).toHaveBeenLastCalledWith(2);
+  });
+
+  it('수정을 보는 동안 누르고 있으면 처음 모양, 떼면 고른 모양 (카메라는 뷰어가 그대로 둔다)', async () => {
+    const { last, select } = renderStage([first, shape], 1);
+    await waitFor(() =>
+      expect(last()?.holdModel).toEqual({
+        key: 'mjb_1',
+        url: 'https://storage.example/mjb_1/preview.glb',
+        format: 'glb',
+        label: '처음 모양',
+      }),
+    );
+    const button = screen.getByRole('button', {
+      name: '누르고 있으면 처음 모양',
+    });
+    expect(last()?.holding).toBe(false);
+
+    fireEvent.pointerDown(button);
+    expect(last()?.holding).toBe(true);
+    expect(button.getAttribute('aria-pressed')).toBe('true');
+    expect(last()?.model.label).toBe('수정 1');
+    fireEvent.pointerUp(button);
+    expect(last()?.holding).toBe(false);
+
+    // 키보드는 Space를 누르는 동안
+    fireEvent.keyDown(button, { key: ' ' });
+    expect(last()?.holding).toBe(true);
+    fireEvent.keyUp(button, { key: ' ' });
+    expect(last()?.holding).toBe(false);
+
+    // 누른 채 처음 모양을 고르면 단추가 사라지고 누르던 것도 놓는다
+    fireEvent.pointerDown(button);
+    select(0);
+    expect(last()?.holding).toBe(false);
+    expect(screen.queryByRole('button', { name: /처음 모양/ })).toBeNull();
   });
 
   it('뷰어가 못 열면 그 모양의 주소를 다시 받는다', async () => {
