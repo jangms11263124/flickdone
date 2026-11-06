@@ -568,7 +568,8 @@ function QuoteEditSession({
             />
           }
           conditions={
-            <div className="grid gap-6 pb-4">
+            // 열 최소 폭 0: 안의 긴 글(파일 이름 등)이 열을 넓혀 탭 칸이 옆으로 넘치지 않게 (docs/ui-rules.md 4.2)
+            <div className="grid grid-cols-1 gap-6 pb-4">
               {ai.interpreting && (
                 // 읽는 동안 조건 · 파일은 잠근다 (그사이 견적이 바뀌면 결과가 버려지고 회차만 쓰인다)
                 <p role="status" className="text-label text-muted-foreground">
