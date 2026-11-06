@@ -140,6 +140,27 @@ describe('revisedItems 옵션 변경 품목 목록 (ERD 4.16)', () => {
     ).toEqual([status, code]);
   });
 
+  it('새 파일 중 남의 파일이 있으면 앞 품목의 종류 오류보다 먼저 404 (ERD 1.9의 앞 단계)', () => {
+    expect(
+      fail(() =>
+        revisedItems(
+          current,
+          3,
+          [
+            { fileId: 'fil_spec', ...same },
+            { fileId: 'fil_other', ...same },
+          ],
+          [
+            file('fil_spec', { kind: 'SPEC_DOC' }),
+            file('fil_other', { ownerId: 'other' }),
+          ],
+          quote,
+          now,
+        ),
+      ),
+    ).toEqual([404, 'NOT_FOUND']);
+  });
+
   it('새 품목 번호가 99를 넘으면 400', () => {
     const items = [{ fileId: 'fil_new', ...same }];
     expect(

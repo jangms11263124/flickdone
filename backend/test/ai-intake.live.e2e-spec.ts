@@ -105,6 +105,7 @@ async function file(ownerId: string, originalName: string) {
     unit: 'MM',
     status: 'UPLOADED',
     uploadKey: `test/${id}`,
+    storageKey: `files/${id}`, // 업로드 완료 파일은 원본 키가 있다 (없으면 삭제로 판정, ERD 1.9)
     originalName,
   });
   return publicId;
