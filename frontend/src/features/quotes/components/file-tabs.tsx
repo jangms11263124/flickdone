@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -7,6 +8,11 @@ import { MiddleTruncate } from '@/components/ui/middle-truncate';
 import { cn } from '@/lib/utils';
 import type { DraftQuoteItem } from '../api/quotes-api';
 import { READINESS_LABEL, type ItemReadiness } from '../utils/item-readiness';
+
+/** 휴대폰 칩 줄 오른쪽 끝 흐림 폭 (pr-10 = 2.5rem) */
+const FADE_PX = 40;
+/** 휴대폰 칩 줄 왼쪽 여백 (pl-4) */
+const GUTTER_PX = 16;
 
 type FileTabsProps = {
   items: { item: DraftQuoteItem; readiness: ItemReadiness }[];
@@ -28,6 +34,9 @@ type FileTabsProps = {
  * 검토 대상 품목은 06 검토 중 화면처럼 연한 경고색 바탕에 '검토 대상'을 쓴다.
  * 고른 탭 안 오른쪽 끝에 빼기 ✕를 둔다(구분선 없이 탭 하나, 5장 8번 · docs/ui-rules.md 4.1).
  * 탭 버튼 안에 버튼을 넣을 수 없어 탭 테두리는 목록 칸(li)이 그리고, 그 안에 탭 버튼과 ✕를 나란히 둔다.
+ * 휴대폰은 한 줄로 두고 옆으로 밀어 보며, 오른쪽 끝을 흐려 더 있음을 알린다(와이어프레임 v1.1 QuoteNewMobile, docs/screens.md 5장 58번).
+ * 끝까지 밀면 마지막 칩이 흐린 자리를 벗어나도록 오른쪽 여백을 흐림 폭만큼 두고, 포커스 선(3px + 3px 띄움)이 잘리지 않게 위아래 여백을 둔다.
+ * 다른 곳('다음 모델' · 대화의 파일 이름)에서 고르면 고른 칩이 보이게 줄만 옆으로 민다.
  * 와이어프레임 v1.1의 '말로 만들기' 입구는 말로 만들기를 이 화면에 잇는 S15P31D110-236에서 붙인다('준비 중'으로 두지 않는다, 5장 46번)
  */
 export function FileTabs({
@@ -40,8 +49,27 @@ export function FileTabs({
   addDisabled = false,
   reviewItemNos,
 }: Readonly<FileTabsProps>) {
+  const listRef = useRef<HTMLUListElement>(null);
+  // 고른 칩이 줄 밖(또는 흐린 끝)에 있으면 줄만 옆으로 민다. scrollIntoView는 화면 전체를 위로 끌어올려 쓰지 않는다
+  useEffect(() => {
+    const list = listRef.current;
+    const chip = list?.querySelector('[aria-current]');
+    if (!list || !chip || list.scrollWidth <= list.clientWidth) return;
+    const box = list.getBoundingClientRect();
+    const rect = chip.getBoundingClientRect();
+    if (rect.left < box.left + GUTTER_PX) {
+      list.scrollLeft -= box.left + GUTTER_PX - rect.left;
+    } else if (rect.right > box.right - FADE_PX) {
+      list.scrollLeft += rect.right - (box.right - FADE_PX);
+    }
+  }, [selectedNo]);
+
   return (
-    <ul aria-label="올린 파일" className="flex flex-wrap items-center gap-1.5">
+    <ul
+      ref={listRef}
+      aria-label="올린 파일"
+      className="flex flex-wrap items-center gap-1.5 max-md:flex-nowrap max-md:overflow-x-auto max-md:py-2 max-md:pr-10 max-md:pl-4 max-md:mask-r-from-[calc(100%-2.5rem)] max-md:[scrollbar-width:none]"
+    >
       {items.map(({ item, readiness }) => {
         const selected = item.itemNo === selectedNo;
         const target = reviewItemNos?.has(item.itemNo) ?? false;
@@ -56,7 +84,7 @@ export function FileTabs({
           <li
             key={item.itemNo}
             className={cn(
-              'flex min-h-11 max-w-64 items-center rounded-button border border-input text-label transition-colors',
+              'flex min-h-11 max-w-64 shrink-0 items-center rounded-button border border-input text-label transition-colors',
               'hover:bg-secondary',
               selected && 'border-primary bg-info-bg font-semibold',
               target && 'bg-warning-bg hover:bg-warning-bg',
@@ -95,7 +123,7 @@ export function FileTabs({
           </li>
         );
       })}
-      <li>
+      <li className="shrink-0">
         <Button onClick={onAdd} disabled={addDisabled} className="min-h-11">
           파일 추가
         </Button>
