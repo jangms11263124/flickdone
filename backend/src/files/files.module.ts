@@ -12,6 +12,7 @@ import { FileAnalysisService } from './file-analysis.service';
 import { FilePurge } from './file-purge';
 import { FilesController } from './files.controller';
 import { FilesService } from './files.service';
+import { OrphanObjectCleanup } from './orphan-object-cleanup';
 import { UploadCleanup } from './upload-cleanup';
 
 @Module({
@@ -24,6 +25,7 @@ import { UploadCleanup } from './upload-cleanup';
     FileAnalysisService,
     UploadCleanup,
     FilePurge,
+    OrphanObjectCleanup,
     AnalysisPublisher,
     AnalysisWatcher,
     AnalysisPostProcessor,

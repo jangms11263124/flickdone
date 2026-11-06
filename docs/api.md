@@ -103,7 +103,7 @@ GET /api/v1/quotes?page=1&size=20
 ### 호출 제한
 
 - 대상: 공개 인증 API(가입·로그인·재설정·초대 수락), 비회원 세션 시작, 업로드 URL 발급, 견적 생성, 미리보기(`estimate`), AI 해석. IP·계정·비회원 세션 기준으로 세고, 넘으면 `429 RATE_LIMITED`
-- 로그인 실패: IP·(이메일, IP)·이메일·기기 단위, 이메일 단위는 신뢰 기기 제외. 비회원 세션 시작: 새 세션 IP 1시간 60번. 업로드 URL 발급: 회원·비회원 세션 1분 60번, IP 1분 120번. 견적 생성: 하루 회원 100건, 비회원 세션·IP 50건 (버린 견적 포함)
+- 로그인 실패: IP·(이메일, IP)·이메일·기기 단위, 이메일 단위는 신뢰 기기 제외. 비회원 세션 시작: 새 세션 IP 1시간 60번. 업로드 URL 발급: 회원·비회원 세션 1분 60번, IP 1분 120번. 견적 생성: 하루 회원 100건, 비회원 세션·IP 50건 (버린 견적·[다시 견적](#post-ordersordernoreorder--다시-견적-p1) 포함, 넘으면 `reason: DAILY_QUOTE_LIMIT`)
 - 카운터는 API 인스턴스가 함께 보는 DB(`rate_limit_counters`)에서 센다. IP·이메일은 서버 비밀 키 HMAC으로 해시한다
 
 ### 파일 저장소
@@ -531,7 +531,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
   - 올린 지 24시간이 지나도록 견적에 붙지 않은 사양서는 정리 작업이 삭제한다 → 그 뒤 붙이면 `410 FILE_DELETED`. 사양서는 견적을 만들기 직전에 올린다
 - 상한: 진행 중 `DRAFT` 회원 50, 비회원 20. 하루 생성 한도([호출 제한](#호출-제한))
 
-**응답 `201`**: 접수용 형식 — `quoteNo`·`status`·`requestText`·`customerNote`·`requestedDueDate`·`needsReview`·`baseVersion`·`items[{ itemNo, file: { fileId, name }, options: { materialCode, quantity, finishCodes, layerHeightMm } }]`·`interpretation`(마지막 AI 해석 회차 상태, [`interpret`](#post-quotesquotenointerpret--사양서답변-ai-해석) 참고. 해석 전이면 `null`). `GET /quotes/{quoteNo}`의 확정 전 형식, `PATCH /quotes/{quoteNo}`·품목 옵션 수정 응답과 같다. `baseVersion`은 견적 수정 시각 + 품목 목록의 sha256 해시로, AI 해석이 어느 판을 기준으로 했는지 비교하는 데 쓴다(`interpret`의 `stale`).
+**응답 `201`**: 접수용 형식 — `quoteNo`·`status`·`requestText`·`customerNote`·`requestedDueDate`·`needsReview`·`baseVersion`·`items[{ itemNo, file: { fileId, name }, options: { materialCode, quantity, finishCodes, layerHeightMm }, draftOptions }]`·`interpretation`(마지막 AI 해석 회차 상태, [`interpret`](#post-quotesquotenointerpret--사양서답변-ai-해석) 참고. 해석 전이면 `null`). `GET /quotes/{quoteNo}`의 확정 전 형식, `PATCH /quotes/{quoteNo}`·품목 옵션 수정 응답과 같다. `baseVersion`은 견적 수정 시각 + 품목 목록의 sha256 해시로, AI 해석이 어느 판을 기준으로 했는지 비교하는 데 쓴다(`interpret`의 `stale`). `draftOptions`는 [다시 견적](#post-ordersordernoreorder--다시-견적-p1)으로 만든 품목의 원래 주문 옵션(같은 모양, 참고용)이고 그 밖에는 `null`이다. `baseVersion`에는 넣지 않는다.
 
 **에러**: `400 VALIDATION_FAILED` (품목 파일이 사양서, `specFileId`가 조건에 맞지 않음. 품목이면 `details.itemIndex`) · `409 FILE_NOT_READY`·`422 FILE_INVALID`·`410 FILE_DELETED` (`details.itemIndex`) · `429 RATE_LIMITED` (`details.reason: DRAFT_LIMIT`·`GUEST_DRAFT_LIMIT`·`DAILY_QUOTE_LIMIT`)
 
@@ -561,7 +561,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 상태, 품목별 파일·분석 상태·옵션·현재 리비전의 가격·DFM, 합계(공급가 / 부가세 / 합계, `minimumOrderMet`·`shortfallKrw`), 검토 중이면 검토 대상 품목 `reviewItemNos`.
 
 **확정 전과 후의 형식이 다르다**
-- 확정 전(`DRAFT`, 현재 리비전 없음): 접수용 형식만 반환한다 — `quoteNo`·`status`·`requestText`·`customerNote`·`requestedDueDate`·`needsReview`·`baseVersion`·`items[{ itemNo, file, options }]`·`interpretation` (`POST /quotes` 응답과 같음). 품목 분석 상태·가격·DFM·`summary`·`review`는 없다. 운영자·관리자가 조회해도 같다
+- 확정 전(`DRAFT`, 현재 리비전 없음): 접수용 형식만 반환한다 — `quoteNo`·`status`·`requestText`·`customerNote`·`requestedDueDate`·`needsReview`·`baseVersion`·`items[{ itemNo, file, options, draftOptions }]`·`interpretation` (`POST /quotes` 응답과 같음). 품목 분석 상태·가격·DFM·`summary`·`review`는 없다. 운영자·관리자가 조회해도 같다
 - 확정 후(현재 리비전 있음): 아래 형식. `currency`·`expiresAt`·`revisionNo`와 품목별 `analysis`·`calcStatus`·`pricingSource`·`price`·`leadTimeBusinessDays`·`dfm`, `summary`·`review`는 이 형식에만 있다
 
 **응답 `200`** (고객 응답, 확정된 견적서, 품목 3개 — [계산 공식](./pricing-formula.md) 샘플 Q02)
@@ -1000,7 +1000,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 
 ### `POST /orders/{orderNo}/status-events` — 상태 바꾸기
 
-**구현 현황**: 지금은 사람 사용자 경로(운영자·관리자의 전이·반려·취소·되돌림, 고객 취소)만 있고 `Idempotency-Key`는 선택이다. MES 서비스 토큰 경로, `occurredAt`(지금은 보내도 무시하고 서버 시각), `200 LATE` 판정, 멱등성 키 필수는 Jira S15P31D110-130에서 연결한다. 아래 설계는 그대로 둔다.
+**구현 현황**: 사람 사용자 경로(운영자·관리자의 전이·반려·취소·되돌림, 고객 취소)와 MES 서비스 토큰 경로(S15P31D110-130)가 모두 있다. 사람 사용자는 `Idempotency-Key` 선택이고 시각은 서버 시각, MES는 `Idempotency-Key`·`occurredAt` 필수이고 아래 판정표대로 `DUPLICATE`·`LATE`를 가린다. 시연은 아래 [스텁](#mes-스텁으로-시연).
 
 주문 상태를 바꾸는 요청은 모두 이것으로 보낸다. 상태는 주문 단위다.
 
@@ -1022,7 +1022,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 |---|---|---|---|
 | `toStatus` | enum | 모두 | 바꿀 상태 |
 | `reason` | string | 모두 | 반려·되돌림이면 필수 |
-| `occurredAt` | datetime | MES만 | 실제 일어난 시각. 서버 시각 + 5분보다 미래면 `400`. 다른 호출자는 서버 시각 |
+| `occurredAt` | datetime | MES만 | 실제 일어난 시각(MES는 **필수**, 시간대 표기 포함). 서버 시각 + 5분보다 미래면 `400`. 적용되면 주문의 마지막 적용 시각, 처음 `PRINTING`이면 출력 시작 시각도 이 값. 다른 호출자는 보내도 무시하고 서버 시각 |
 | `source` | string | MES | 보내도 무시. 출처는 서비스 토큰으로 서버가 정함 |
 | `itemNos` | string[] | 운영자 되돌림 | 재제작할 품목 전체 번호. 생략하면 전 품목 |
 | `fault` | enum | 운영자 되돌림 | `COMPANY` `CUSTOMER` (필수) |
@@ -1076,8 +1076,27 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 **MES가 지킬 것**
 - 앞 이벤트가 성공 응답을 받은 뒤 다음을 보낸다
 - `PRINTING`이 `201` 또는 `200 DUPLICATE`일 때만 실제 출력을 시작한다. `LATE`면 출력하지 않는다 (`applied`·`notAppliedReason`으로 판단)
+- 시계를 서버와 맞춘다(NTP). `occurredAt`이 주문의 마지막 적용 시각보다 이르면 `LATE`라서, MES 시계가 늦으면 운영자가 방금 바꾼 상태 바로 뒤의 보고(예: `QUEUED` 직후 `PRINTING`)도 `LATE`가 되어 출력하지 못한다
 - 재전송 응답(`Idempotent-Replayed: true`)이면 출력 전에 `GET /orders/{orderNo}`로 상태·`remakeCount`를 다시 본다
 - 재제작은 주문이 `GET /orders?status=QUEUED`에 다시 나타나는 것으로 알고, 품목별 `remakeCount`로 어떤 품목인지 본다
+
+**MES 허용 범위**: `PRINTING`·`COMPLETED`는 `PRODUCTION_EVENT_WRITE`, `SHIPPED`는 `SHIPMENT_WRITE`. 되돌림 요청(`RECEIVED`·`REVIEWING`·`QUEUED`)은 쓰기 범위가 있으면 판정표대로 `409`, 없으면 `403`. 그 밖의 상태(`CANCELLED`·`REJECTED`·모르는 값)는 `403`. 이력은 `actorType: EXTERNAL`·`source: MES`(본문의 `source`는 무시)·외부 시스템 ID로 남는다. 알림은 사람 경로와 같다(첫 `PRINTING`·첫 `COMPLETED`·출고만, `DUPLICATE`·`LATE`는 보내지 않음).
+
+#### MES 스텁으로 시연
+
+`backend/tools/mes-stub.ts`는 실제 MES가 아니라 MES가 부를 순서를 보여 주는 스크립트다. 관리자가 [외부 시스템 토큰](#외부-시스템-토큰--adminservice-clients)을 `PRODUCTION_READ`·`PRODUCTION_EVENT_WRITE`·`SHIPMENT_WRITE`로 발급하고, backend 폴더에서 실행한다(토큰은 셸 기록에 남기지 않게 `read -rs MES_TOKEN && export MES_TOKEN`으로 넣는다).
+
+```bash
+export MES_API_BASE_URL=http://localhost:3000/api/v1
+node -r ts-node/register tools/mes-stub.ts queued                       # 제작 대기 목록
+node -r ts-node/register tools/mes-stub.ts report <주문번호> PRINTING     # 상태 하나 보고
+node -r ts-node/register tools/mes-stub.ts run <주문번호>                 # 출력 파일 확인 → PRINTING → COMPLETED → SHIPPED
+```
+
+- `report`는 쓴 멱등성 키와 시각을 `[--key … --occurred-at …]`로 함께 보여 준다. 재전송은 그 두 값을 그대로 넣으면 처음 응답(`(재전송 응답)`)을 받는다. 시각만 바꾸면 `409 IDEMPOTENCY_KEY_REUSED`
+- 늦은 보고는 `--occurred-at`에 되돌림 이전 시각을 넣어 새 키로 보낸다 → `200 … 기록만 LATE`
+- 토큰·서명 URL은 출력하지 않는다. 종료 코드 0 성공, 1 API 거절·늦은 보고, 2 사용법·설정 오류
+- 통합 시나리오 9: ① 운영자 결제 확인·`QUEUED` ② `queued` ③ `report … PRINTING`·`report … COMPLETED` ④ ③의 `COMPLETED`를 출력된 키·시각 그대로 재전송 ⑤ 운영자 되돌림 ⑥ `report … COMPLETED --occurred-at <되돌림 이전>` ⑦ `report … PRINTING`·`COMPLETED` ⑧ `report … SHIPPED`
 
 **알림**: 주문 접수, 결제 확인, 첫 `PRINTING`, 첫 `COMPLETED`, 출고, 취소·반려, 환불 완료, 고객 귀책 되돌림의 재제작 안내(추가 청구·새 납기)와 그 추가 청구 입금 확인. 회사 귀책 되돌림·중복·늦은 이벤트로는 보내지 않는다 ([ERD 설계서](./erd.md) 6.9)
 
@@ -1098,7 +1117,23 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 
 ### `POST /orders/{orderNo}/reorder` — 다시 견적 (P1)
 
+구현: S15P31D110-193 (정의서 F3-06 재주문 시 현재 단가정책으로 재견적). 회원 고객만, 내 주문만. 주문 상태와 상관없이(취소·반려 포함) 쓸 수 있다.
+
 `{ itemNos? }`로 고른 품목을 같은 파일로 새 `DRAFT` 견적 1장에 담고, 원래 옵션을 `draftOptions`로 돌려준다. 가격은 견적 받기 때 현재 정책으로 계산. `DRAFT` 상한 대신 하루 생성 한도만 적용.
+
+| 요청 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `itemNos` | string[] |  | 주문 품목 전체 번호(`ORD-261020-0003-01`) 1~99개, 중복 불가. 생략하면(본문 없음 포함) 전 품목 |
+
+- 새 견적: 품목은 주문 품목 번호 순으로 1번부터, 파일은 원래 품목과 같은 파일. `quotes.source_order_id` = 원래 주문. 요청 글·메모·희망 납기·사양서는 옮기지 않는다
+- 품목 옵션(`options`): 원래 주문 옵션 중 **지금 정책에서 고를 수 있는 값만** 넣는다. 재질이 비활성·없음이면 재질·후공정·두께를 비우고 수량만, 후공정은 그 재질에서 고를 수 있는 것(활성·허용·필수 아님)만, 두께는 재질 지원 ∩ 기본 장비 두께일 때만(아니면 기본값 `null`). 필수 후공정은 계산 때 서버가 넣는다
+- `draftOptions`: 원래 주문 품목에 쓴 재질·수량·후공정(필수 포함)·두께 그대로 (참고용, 고객이 옵션 화면에서 비교)
+- 원래 주문·견적은 바뀌지 않는다. 같은 요청을 다시 보내면 견적이 하나 더 생긴다(멱등성 키 없음, `POST /quotes`와 같음)
+- 하루 생성 한도는 `POST /quotes`와 같은 카운터를 쓰고, 견적이 만들어진 요청만 센다(파일 오류 등으로 실패하면 세지 않음)
+
+**응답 `201`**: `POST /quotes`와 같은 접수용 형식
+
+**에러** (이 순서로 판정): `401 LOGIN_REQUIRED`·`UNAUTHORIZED` (비회원 세션으로는 안 됨) · `403 FORBIDDEN` (운영자·관리자) · `404 NOT_FOUND` (남의 주문·없는 주문. 본문이 틀려도 404) · `400 VALIDATION_FAILED` (`itemNos` 형식·중복·이 주문에 없는 번호 `details.fields[path: itemNos]`) · `410 FILE_DELETED`·`422 FILE_INVALID` (`details.itemNo` = 주문 품목 번호. 그 품목을 빼고 다시 요청) · `503 AI_POLICY_NOT_CONFIGURED` · `429 RATE_LIMITED` (`details.reason: DAILY_QUOTE_LIMIT`)
 
 ### `GET /orders/{orderNo}/pdf` — 주문서 PDF (P1)
 
@@ -1187,15 +1222,42 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 
 ### 외부 시스템 토큰 — `/admin/service-clients`
 
+구현: S15P31D110-44. 관리자(A)만. 같은 동작을 운영자 CLI(`backend/tools/service-token.ts`, [173 문서](./ai/173-nl3d-gpu-worker.md))로도 할 수 있다(같은 함수).
+
 `POST`는 `{ name, scopes }`를 받고 토큰을 이 응답에서 1번만 보여 준다. `GET`은 토큰 값을 뺀 목록, `POST /{clientId}/revoke`는 토큰 폐기.
+
+| 요청 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `name` | string | O | 구분용 이름(예: `MES`). 앞뒤 공백을 뺀 1~100자, 제어 문자 없이. 같은 이름도 된다 |
+| `scopes` | enum[] | O | 아래 범위 1개 이상, 중복 불가 |
 
 | scope | 할 수 있는 일 |
 |---|---|
 | `PRODUCTION_READ` | 조회, 출력용 파일 |
 | `PRODUCTION_EVENT_WRITE` | 제작 이벤트 `PRINTING`·`COMPLETED` |
 | `SHIPMENT_WRITE` | 출고 `SHIPPED` |
+| `GPU_WORKER` | 자연어 3D GPU 워커 내부 API (14장) |
 
 범위 밖 요청은 `403`.
+
+```json
+201 Created  (Cache-Control: no-store)
+{ "clientId": "svc_8Kd2xQaP1z", "name": "MES", "scopes": ["PRODUCTION_READ", "PRODUCTION_EVENT_WRITE", "SHIPMENT_WRITE"], "revokedAt": null, "token": "svc_…(43자)" }
+
+GET 200
+{ "items": [ { "clientId": "svc_8Kd2xQaP1z", "name": "MES", "scopes": ["PRODUCTION_READ"], "revokedAt": null } ] }
+
+POST /svc_8Kd2xQaP1z/revoke → 200
+{ "clientId": "svc_8Kd2xQaP1z", "name": "MES", "scopes": ["PRODUCTION_READ"], "revokedAt": "2026-11-05T07:10:00.000Z" }
+```
+
+- 토큰은 `svc_` + 무작위 32바이트(base64url). DB에는 SHA-256만 저장하고, 잃어버리면 다시 볼 수 없으니 폐기하고 새로 발급한다
+- 같은 발급 요청을 다시 보내면 토큰이 하나 더 생긴다(멱등성 키를 쓰지 않음: 응답을 저장하면 토큰 원문이 DB에 남는다)
+- 목록은 폐기한 것까지 만든 순서로 보여 준다. 토큰·해시는 없다
+- 폐기하면 그 토큰은 다음 요청부터 `401`. 이미 폐기한 것을 다시 폐기하면 처음 폐기 시각을 그대로 돌려준다
+- 폐기 주소에는 **토큰이 아니라 `clientId`**를 쓴다. 둘 다 `svc_`로 시작하지만 토큰을 주소에 넣으면 접근 로그에 남을 수 있다(서버는 `404`)
+
+**에러**: `400 VALIDATION_FAILED` (발급 본문) · `401 LOGIN_REQUIRED`·`UNAUTHORIZED` (서비스 토큰으로는 안 됨) · `403 FORBIDDEN` (고객·운영자) · `404 NOT_FOUND` (없는 `clientId`)
 
 **MES(S) 조회 범위**: 서버가 쿼리와 상관없이 **한 번이라도 제작 대기가 된 주문(취소 포함)**으로 고정한다. `GET /orders`, `GET /orders/{orderNo}`, `status-events`, `production-file` 모두 같은 범위다.
 - 응답은 제작 지시 필드만. 고객 개인정보(이름·연락처·회사·이메일)와 작업자 식별자는 뺀다
@@ -1364,6 +1426,8 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 | `409 ORDER_NOT_IN_PRODUCTION` | 제작 단계가 아닌 주문(취소·반려·출고 등)의 출력용 파일 요청 | `orderStatus` |
 | `409 MODEL_JOB_IN_PROGRESS` | 진행 중인 자연어 3D 작업이 있는데 새로 접수 (고객당 1건) | 끝나거나 취소한 뒤 다시 |
 | `409 MODEL_JOB_FINISHED` | 이미 끝난(`SUCCEEDED`·`FAILED`·`CANCELED`) 자연어 3D 작업 취소 | `status` |
+| `409 MODEL_JOB_NOT_SUCCEEDED` | 다 만들지 않았거나 실패·취소한 자연어 3D 작업의 결과 등록·미리보기 요청, 또는 그런 작업을 원본(`sourceJobId`)으로 고치려 함 | `status` |
+| `410 MODEL_JOB_RESULT_GONE` | 자연어 3D 작업(또는 원본 작업)의 결과 파일이 저장소에 없거나 저장된 결과에 그 파일이 없음 | 같은 문장으로 다시 만들기 |
 | `409 ATTEMPT_STALE` | GPU 워커 내부 API: 보낸 `attemptId`가 현재 점유가 아님(점유 만료로 다른 실행이 가져감, 취소, 대기열로 되돌린 뒤 `fail` 재전송 등) | `status`. 워커는 그 작업을 버림 |
 | `409 GPU_OUTPUT_MISSING` | GPU 워커 `complete` 때 NestJS가 정한 결과 키(`baked.glb`·`concept.png`)가 저장소에 없거나 비어 있음 | 업로드 후 같은 `attemptId`로 다시 |
 | `409 QUOTE_NOT_EDITABLE` | `IN_REVIEW`·`ACCEPTED` 등 수정 불가 상태에서 품목 추가·수정·빼기·버리기·확정, 또는 다른 요청이 먼저 확정함 | |
@@ -1412,7 +1476,7 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
   "fileId": "0192f39e-...",
   "storageKey": "files/7c1d4e2a9b3f41c8.stl",
   "unit": "MM",
-  "analyzerVersion": "0.2.2",
+  "analyzerVersion": "0.2.4",
   "settings": { "repair": true, "wallPercentile": 1, "overhangAngleDeg": 45 },
   "settingsHash": "a1b2c3"
 }
@@ -1454,7 +1518,7 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 
 ```json
 {
-  "analyzerVersion": "0.2.2",
+  "analyzerVersion": "0.2.4",
   "measuredTarget": "ORIGINAL",
   "repairStatus": "NOT_NEEDED",
   "outputStorageKey": null,
@@ -1717,7 +1781,7 @@ evaluateReviewRules(policy, quote, context): ReviewReason[]
 
 ## 14. 자연어 3D 작업
 
-구현: S15P31D110-174(접수·조회·취소·진행 중 조회·변경 신호 SSE, GPU 워커 내부 API 14.2, 점유·마감 감시기), 177·227(고객 문장 해석·요청 안전 검사). CPU 단계 발행·워커(212), 결과 등록(175)은 이어서 붙인다. 각 구성의 경계와 결과 형식은 [자연어 3D 연동 계약](./ai/213-nl3d-contract.md)을 따른다.
+구현: S15P31D110-174(접수·조회·취소·진행 중 조회·변경 신호 SSE, GPU 워커 내부 API 14.2, 점유·마감 감시기), 177·227(고객 문장 해석·요청 안전 검사), 212(CPU 단계 발행·워커), 173(GPU Pull 워커), 175(결과 등록·미리보기 URL). 각 구성의 경계와 결과 형식은 [자연어 3D 연동 계약](./ai/213-nl3d-contract.md)을 따른다.
 
 - 회원 **고객**만 쓴다(`401 LOGIN_REQUIRED` · `403 FORBIDDEN`). 비회원 허용은 시연 뒤 정한다.
 - 긴 추론은 요청에 붙잡아 두지 않는다. 접수는 `202`로 바로 돌려주고, 화면은 변경 신호 SSE(`GET /model-jobs/{jobId}/events`)를 받을 때 조회한다. 고정 간격 조회는 하지 않는다(계약 8.1).
@@ -1730,7 +1794,8 @@ evaluateReviewRules(policy, quote, context): ReviewReason[]
 | 요청 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
 | `text` | string | O | 앞뒤 공백 제거 후 1~500자 |
-| `sourceFileId` | string 또는 null | O | 편집할 본인 MODEL 파일의 공개 ID. 새로 만들기는 null |
+| `sourceFileId` | string 또는 null | O | 편집할 본인 MODEL 파일의 공개 ID. 새로 만들기·원본 작업으로 고치기는 null |
+| `sourceJobId` | string 또는 null |  | 다 만든 결과를 다시 고칠 때 원본으로 쓸 본인 `SUCCEEDED` 작업(178, 계약 8.2). `sourceFileId`와 함께 보내면 400. 원본 크기는 그 작업 결과의 `mesh.bboxMm`(mm, STL) |
 
 추가 필드는 400이다. 요청에 고객이 단위·bbox·파일 소유자를 직접 넣지 않는다. 서버가 파일 소유·상태를 확인하고 성공한 분석 결과의 mm 크기를 읽는다. 재분석 실패 시 이전 성공 결과의 크기를 사용할 수 있으나 유효한 양수·유한 bbox가 없으면 409다. inch 원본도 bbox는 이미 mm이므로 다시 변환하지 않는다.
 
@@ -1749,7 +1814,7 @@ evaluateReviewRules(policy, quote, context): ReviewReason[]
 - 제한: 고객당 시간당 30회(잠정 상수 `MODEL_INTERPRET_HOURLY_LIMIT`). 유효한 요청으로 파일 확인까지 통과하면 실패·거절도 센다. 형식·권한·파일 오류는 세지 않는다. 접수 10회 한도와 별개다.
 - 처리 순서: 20초 전체 기한 시작 → 인증·고객 확인 → 본문 검증 → 파일 소유·삭제·업로드 상태·분석 크기 → 해석 한도 → 안전 선검사 → 공용 대기열의 Qwen 호출·문맥 안전 검사 → `planSchema`·종류 관계 검증 → 필요 시 형식 오류 재질문 1회 → 마스킹된 호출 기록 → 응답.
 - Qwen 미설정이어도 앱은 뜬다. 실제 호출에는 기존 AI 활성화 설정이 필요하다. 호출 기록은 `NL3D_INTERPRET`, 안전 선검사는 attemptNo=0, 모델 호출은 1·2다. 원본 모델 출력은 저장하지 않는다.
-- 에러: 400 VALIDATION_FAILED · 401 LOGIN_REQUIRED/UNAUTHORIZED · 403 FORBIDDEN · 404 NOT_FOUND(없음·남의 파일·MODEL 아님) · 409 FILE_NOT_READY · 410 FILE_DELETED · 422 FILE_INVALID · 429 RATE_LIMITED(details.reason=RATE_LIMIT) · 503 AI_UNAVAILABLE(Retry-After: 5). 연결 실패·429/5xx·시간 초과는 재시도하지 않고, 출력 형식·검증 오류만 20초 안에서 한 번 다시 묻는다.
+- 에러: 400 VALIDATION_FAILED · 401 LOGIN_REQUIRED/UNAUTHORIZED · 403 FORBIDDEN · 404 NOT_FOUND(없음·남의 파일·MODEL 아님·남의 작업) · 409 FILE_NOT_READY · 409 MODEL_JOB_NOT_SUCCEEDED(원본 작업) · 410 FILE_DELETED · 410 MODEL_JOB_RESULT_GONE(원본 작업 결과 없음) · 422 FILE_INVALID · 429 RATE_LIMITED(details.reason=RATE_LIMIT) · 503 AI_UNAVAILABLE(Retry-After: 5). 연결 실패·429/5xx·시간 초과는 재시도하지 않고, 출력 형식·검증 오류만 20초 안에서 한 번 다시 묻는다.
 - 작업 접수는 생성형 단계가 이 해석이 낸 것과 같을 때만 받는다(아래 `POST /model-jobs`의 `interpretationId`). 문장을 바꾸려면 다시 해석한다.
 
 ### `POST /model-jobs` — 작업 접수
@@ -1757,7 +1822,8 @@ evaluateReviewRules(policy, quote, context): ReviewReason[]
 | 요청 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
 | `plan` | object | O | 고객이 확인한 계획. `generative`(`null` 또는 `{ mode: GENERATE·SHAPE_EDIT, promptEn, subject? }`)와 `operations`(최대 5개, `RESIZE`·`HOLE`·`KEYRING_LOOP`). 범위는 계약 5.4 |
-| `sourceFileId` | string | 편집이면 O | 본인 `MODEL` 파일(업로드 완료). 생성(`GENERATE`)이면 보내지 않는다 |
+| `sourceFileId` | string | 편집이면 이것 또는 `sourceJobId` | 본인 `MODEL` 파일(업로드 완료). 생성(`GENERATE`)이면 보내지 않는다 |
+| `sourceJobId` | string | 편집이면 이것 또는 `sourceFileId` | 다 만든 결과를 다시 고칠 때 원본으로 쓸 본인 `SUCCEEDED` 작업(178). 형태 편집·정밀 편집 모두 그 작업의 `result.stl`(mm·수밀)을 원본으로 쓴다. 둘 다 보내거나 생성에 보내면 400 |
 | `output.maxDimensionMm` | number | 생성이면 O | 결과 본체의 가장 긴 변 5~200mm (키링 고리는 그 밖에 붙는다) |
 | `output.minWallMm` | number |  | 자동 보강 목표 0.4~2.0, 기본 0.6(표준 레진). 재질을 골랐으면 그 재질의 최소 두께 |
 | `interpretationId` | string | 생성형 단계가 있으면 O | 해석 응답의 ID. 서버가 그 고객이 받은 해석의 생성형 단계(`mode`·`promptEn`·`subject`)와 같은지 확인한다. 연산·크기는 고쳐도 된다. 없으면 같은 생성형 단계로 접수했던 내 작업의 해석 ID를 쓴다(다시 만들기). 정밀 편집은 추적용 |
@@ -1791,18 +1857,19 @@ evaluateReviewRules(policy, quote, context): ReviewReason[]
 }
 ```
 
-**에러**: `400 VALIDATION_FAILED`(계획 범위, 생성인데 크기 없음·원본 있음, 편집인데 원본 없음, 생성형 단계가 해석과 다르거나 해석 ID 없음 → `fields[].path`=`interpretationId`) · `404 NOT_FOUND`(없거나 남의 파일) · `409 MODEL_JOB_IN_PROGRESS` · `409 IDEMPOTENCY_KEY_REUSED` · `409 IDEMPOTENCY_KEY_IN_PROGRESS` · `410 FILE_DELETED` · `422 FILE_INVALID`(업로드가 끝나지 않은 파일) · `429 RATE_LIMITED`(`RATE_LIMIT`·`QUEUE_FULL`)
+**에러**: `400 VALIDATION_FAILED`(계획 범위, 생성인데 크기 없음·원본 있음, 편집인데 원본 없음, 원본 파일·원본 작업을 함께 보냄, 생성형 단계가 해석과 다르거나 해석 ID 없음 → `fields[].path`=`interpretationId`) · `404 NOT_FOUND`(없거나 남의 파일·작업) · `409 MODEL_JOB_IN_PROGRESS` · `409 MODEL_JOB_NOT_SUCCEEDED`(원본 작업이 다 만들어지지 않음, `details.status`) · `410 MODEL_JOB_RESULT_GONE`(원본 작업 결과 없음) · `409 IDEMPOTENCY_KEY_REUSED` · `409 IDEMPOTENCY_KEY_IN_PROGRESS` · `410 FILE_DELETED` · `422 FILE_INVALID`(업로드가 끝나지 않은 파일) · `429 RATE_LIMITED`(`RATE_LIMIT`·`QUEUE_FULL`)
 
 ### `GET /model-jobs/{jobId}` — 상태·결과 조회
 
 - 본인 작업만. 없는 작업과 남의 작업은 같은 `404 NOT_FOUND`.
 - `status`: `WAITING_GPU` → `GPU_RUNNING` → `WAITING_CPU` → `CPU_RUNNING` → `SUCCEEDED` / `FAILED` / `CANCELED`. `stage`는 화면 진행 문구용(계약 4.2).
-- `result`(성공): 파일 목록(`name`·`role`·`contentType`·`sizeBytes`), `mesh`, `dfmPreview`(규칙별 `verdict`·`autoFixed`, 측정 못 한 규칙은 `unmeasured`), `warnings`. **저장소 키·내부 경로·정리 보고서는 내보내지 않는다.** 파일 내려받기·미리보기 URL과 견적용 등록은 175에서 붙인다.
+- `result`(성공): 파일 목록(`name`·`role`·`contentType`·`sizeBytes`), `mesh`, `dfmPreview`(규칙별 `verdict`·`autoFixed`, 측정 못 한 규칙은 `unmeasured`), `warnings`. **저장소 키·내부 경로·정리 보고서는 내보내지 않는다.** 미리보기는 `GET /model-jobs/{jobId}/preview-url`, 견적용 등록은 `POST /model-jobs/{jobId}/accept`(등록하면 `resultFileId`가 채워진다).
 - `failure`(실패): `code`·`message`·`retryable`·`details`. 코드는 계약 7.2. `details`는 아는 키만 담고 없으면 `{}`다.
   - `reason: QUEUE`: `TIMEOUT` 중 GPU를 한 번도 쓰지 못하고 마감이 지난 경우(대기열이 밀림). 화면이 코드별 문구를 쓸 때 이 값으로 대기열 문구를 고른다.
   - `fields`(`PLAN_INVALID`, 어긴 계획 위치 `[{ path, reason }]`, `400 VALIDATION_FAILED`와 같은 모양)·`operationIndex`(`OPERATION_FAILED`, 실패한 연산 순서, 0부터): CPU 단계(212)가 채운다.
   - 워커가 보낸 원문, `attemptId`, 그 밖의 키는 내보내지 않는다. 모양이 틀린 키는 그 키만 빼고 실패는 그대로 보인다.
 - `queueAhead`: `WAITING_GPU`일 때 내 앞에서 GPU를 쓸 작업 수(실행 중 + 먼저 접수되고 마감 전인 대기 작업). 그 밖의 상태는 `null`. 워커가 올라온 모델과 같은 종류를 먼저 집으므로(14.2 `claim`) 순서는 대략이다. 화면은 건당 약 2~3분으로 예상 시간을 계산한다(계약 9장).
+- `sourceJobId`: 다 만든 결과를 고친 작업이면 그 원본 작업 번호, 아니면 `null`(178). 화면이 '다시 만들기'와 놓친 접수 되찾기에 쓴다.
 - `startedAt`: 워커가 처음 점유한 시각(생성·형태 편집은 GPU, 정밀 편집은 CPU). 점유 전이면 `null`. 일시 실패로 대기열에 돌아갔다가 다시 점유해도 바뀌지 않는다. 화면의 경과 시간은 이 값부터, 없으면 `createdAt`부터 잰다.
 
 ### `GET /model-jobs/active` — 진행 중인 내 작업
@@ -1821,6 +1888,37 @@ evaluateReviewRules(policy, quote, context): ReviewReason[]
 
 - 끝나지 않은 작업만 `CANCELED`로 바꾸고 `200`으로 현재 작업을 돌려준다. 이미 끝났으면 `409 MODEL_JOB_FINISHED`(`details.status`).
 - 실행 중인 워커는 점유 연장·결과 저장 때 취소를 보고 멈춘다(내부 API에서 확인). 취소하면 같은 고객이 바로 새 작업을 접수할 수 있다.
+
+### `POST /model-jobs/{jobId}/accept` — 결과를 내 파일로 등록 (175)
+
+고객이 '이 모양으로 진행'할 때 부른다. 받은 `fileId`를 견적 품목으로 넣는다(`POST /quotes` 또는 `POST /quotes/{quoteNo}/items`, 업로드한 파일과 같다). 고객이 버린 결과까지 파일로 만들고 형상 분석하지 않도록 등록은 이 시점에만 한다(계약 C4).
+
+- 본인 작업만(`404 NOT_FOUND`). `SUCCEEDED`가 아니면 `409 MODEL_JOB_NOT_SUCCEEDED`(`details.status`).
+- CPU 단계가 만든 `result.stl`(역할 `PRINT`)을 **새 불변 키 `files/…`로 복사**해 본인 `MODEL` 파일로 등록한다. 작업 결과 키를 그대로 가리키지 않으므로, 고객이 이 파일을 지워도(원본 삭제) 작업 결과(미리보기·다시 고치기의 바탕)는 남는다.
+  - 단위는 `MM`이다. 생성 모델 좌표를 mm로 맞추는 일(배율 `mmPerUnit`, 크기 지정)은 GPU·CPU 단계가 맡고, `result.stl`은 mm·수밀로 나온다(계약 7.1). 이 경계 밖에서 다시 단위를 바꾸지 않는다.
+  - 업로드 완료와 같은 형상 분석(`trigger: UPLOAD`)을 같은 트랜잭션에 건다. 견적의 DFM·가격은 이 분석 결과를 쓰고, 결과의 `dfmPreview`는 미리 보기일 뿐이다.
+  - `uploadKey`에는 출처인 작업 결과 키를 남긴다(서명 PUT을 거치지 않음). `originalName`은 `{jobId}.stl`.
+- 작업 행을 잠가 동시에 눌러도 한 번만 등록한다. 다시 부르면 같은 `fileId`. 등록한 파일을 고객이 지웠으면 새로 등록하고 `resultFileId`를 바꾼다(그 결과를 다시 견적에 쓸 수 있게).
+- 등록하면 `model_jobs.result_file_id`를 채우고 변경 신호(`MODEL_JOB_UPDATED`)를 보낸다. 조회 응답의 `resultFileId`가 이 값이다.
+- 결과 객체가 저장소에 없으면 `410 MODEL_JOB_RESULT_GONE`(파일을 만들지 않음). 복사본 크기가 다르거나 저장소 장애면 `503 STORAGE_UNAVAILABLE`로 롤백한다(다시 부르면 된다. 남은 복사본은 고아 정리가 지운다).
+
+**응답 `200`**: `{ "fileId": "fil_8Kd2xQ" }`
+
+### `GET /model-jobs/{jobId}/preview-url` — 결과 미리보기 서명 URL (175)
+
+```json
+{
+  "previewGlbUrl": "https://…/model-jobs/mjb_…/…/preview.glb?…",
+  "bakedGlbUrl": "https://…/baked.glb?…",
+  "conceptImageUrl": "https://…/concept.png?…",
+  "expiresAt": "2026-11-05T05:05:00.000Z"
+}
+```
+
+- 본인의 `SUCCEEDED` 작업만(`404`·`409 MODEL_JOB_NOT_SUCCEEDED`). 5분짜리 서명 GET URL이며 `expiresAt` 전에 다시 받는다.
+- `previewGlbUrl`: 출력될 모습(회색, 두께 보강·고리 반영). `bakedGlbUrl`·`conceptImageUrl`: AI가 이해한 모습과 먼저 그린 그림(GPU 단계). 정밀 편집은 GPU 단계가 없어 `null`이다. 텍스처 색은 출력물 색이 아니다(계약 7.1).
+- 서명만 하고 객체가 있는지는 확인하지 않는다. 저장된 결과에 미리보기 파일 항목이 없으면 `410 MODEL_JOB_RESULT_GONE`.
+- 결과 객체(`model-jobs/…`)의 보관 기간은 아직 정하지 않았다. 지금은 지우지 않는다.
 
 ### 14.2 GPU 워커 내부 API
 

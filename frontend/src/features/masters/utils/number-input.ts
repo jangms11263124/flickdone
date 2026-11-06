@@ -13,9 +13,11 @@ export type NumberRule = {
 };
 
 /**
- * 금액(원) 입력 상한 2,147,483,647. 단가·비용 컬럼이 Postgres `integer`(backend/src/db/schema/master.ts)라서
- * 이보다 큰 값은 서버 검증(`z.int()`, 약 9천조까지 통과)을 지나도 저장 단계에서 500이 난다.
- * 서버 검증이 이 범위로 좁혀지기 전까지는 화면이 먼저 막는다.
+ * 금액(원) 입력 상한 2,147,483,647.
+ * - 재질 단가·후공정 비용: 컬럼이 Postgres `integer`(backend/src/db/schema/master.ts)라서 이보다 큰 값은
+ *   서버 검증(`z.int()`, 약 9천조까지 통과)을 지나도 저장 단계에서 500이 난다. 서버 검증이 좁혀지기 전까지 화면이 먼저 막는다.
+ * - 단가 정책(최소 주문 금액 등): 값이 jsonb로 저장되고 견적·주문 합계도 bigint라 이 한계 때문에 500이 나지는 않는다.
+ *   터무니없는 값을 막는 화면 한도로만 같은 상한을 쓴다.
  */
 export const MAX_KRW = 2_147_483_647;
 
@@ -57,6 +59,19 @@ export function numberError(
     return fail(`소수 ${rule.digits}자리까지 입력할 수 있어요.`);
   }
   return parsed;
+}
+
+/**
+ * 비율(0.35)을 입력 칸에 보일 퍼센트 글자('35')로 바꾼다.
+ * 0.35 * 100 같은 부동소수 오차는 소수 4자리로 반올림해서 없앤다.
+ */
+export function percentText(ratio: number): string {
+  return String(Number((ratio * 100).toFixed(4)));
+}
+
+/** 퍼센트 값(35)을 서버가 받는 비율(0.35)로 바꾼다. 퍼센트는 소수 4자리까지만 받으므로 비율은 6자리면 정확하다 */
+export function ratioFromPercent(percent: number): number {
+  return Number((percent / 100).toFixed(6));
 }
 
 export const CODE_PATTERN = /^[A-Z0-9_]{1,32}$/;

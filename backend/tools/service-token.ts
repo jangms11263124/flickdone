@@ -1,12 +1,13 @@
 /** 운영자 전용 서비스 토큰 도구. 평문은 발급 때 stdout에 한 번만, DB에는 SHA-256만 저장한다. */
-import { randomBytes } from 'node:crypto';
-import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
-import { publicId, sha256Hex } from '../src/auth/auth-crypto';
+import {
+  issueServiceToken,
+  listServiceClients,
+  revokeServiceToken,
+} from '../src/auth/service-clients';
 import type { Db } from '../src/db/drizzle.module';
 import * as schema from '../src/db/schema';
-import { uuidv7 } from '../src/common/uuid';
 
 type Scope = (typeof schema.serviceScope.enumValues)[number];
 type Options = {
@@ -128,51 +129,13 @@ export function checkedDatabase(
   }
 }
 
-export async function issueServiceToken(db: Db, name: string, scopes: Scope[]) {
-  if (
-    !name.trim() ||
-    name.trim().length > 100 ||
-    /[\r\n\0]/.test(name) ||
-    !scopes.length ||
-    scopes.some((scope) => !schema.serviceScope.enumValues.includes(scope))
-  )
-    throw new Error('INVALID_ARGUMENTS');
-  const token = 'svc_' + randomBytes(32).toString('base64url');
-  const identifier = publicId('svc');
-  await db.insert(schema.serviceClients).values({
-    id: uuidv7(),
-    publicId: identifier,
-    name: name.trim(),
-    scopes: [...new Set(scopes)],
-    tokenHash: sha256Hex(token),
-  });
-  return { publicId: identifier, token };
-}
-
-export async function revokeServiceToken(db: Db, identifier: string) {
-  const rows = await db
-    .update(schema.serviceClients)
-    .set({ revokedAt: new Date() })
-    .where(eq(schema.serviceClients.publicId, identifier))
-    .returning({ publicId: schema.serviceClients.publicId });
-  return rows.length > 0;
-}
-
+/** CLI 목록 출력 형식 (운영 문서 docs/ai/173과 같음): 폐기 여부만 */
 export async function listServiceTokens(db: Db) {
-  const rows = await db
-    .select({
-      publicId: schema.serviceClients.publicId,
-      name: schema.serviceClients.name,
-      scopes: schema.serviceClients.scopes,
-      revokedAt: schema.serviceClients.revokedAt,
-    })
-    .from(schema.serviceClients);
-  return rows.map(({ revokedAt, ...row }) => ({
+  return (await listServiceClients(db)).map(({ revokedAt, ...row }) => ({
     ...row,
     revoked: revokedAt !== null,
   }));
 }
-
 export async function main(args = process.argv.slice(2)): Promise<number> {
   let pool: Pool | undefined;
   try {

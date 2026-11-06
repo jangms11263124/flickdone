@@ -4,11 +4,13 @@ import { resolve } from 'node:path';
 import { eq } from 'drizzle-orm';
 import request from 'supertest';
 import {
-  checkedDatabase,
   issueServiceToken,
+  revokeServiceToken,
+} from '../src/auth/service-clients';
+import {
+  checkedDatabase,
   listServiceTokens,
   parseArguments,
-  revokeServiceToken,
 } from '../tools/service-token';
 import { serviceClients } from '../src/db/schema';
 import {
@@ -108,7 +110,9 @@ describeDb('173 서비스 토큰 발급·폐기와 실제 인증', () => {
             .join(',') === 'name,publicId,revoked,scopes',
       ),
     ).toBe(true);
-    expect(await revokeServiceToken(context.db, issued.publicId)).toBe(true);
+    expect(
+      (await revokeServiceToken(context.db, issued.publicId))?.revokedAt,
+    ).toBeInstanceOf(Date);
     await request(context.app.getHttpServer())
       .post('/api/v1/internal/gpu/jobs/claim')
       .set('Authorization', 'Bearer ' + issued.token)

@@ -14,7 +14,7 @@
 | 재질·후공정 이름      | `GET /materials`, `GET /finishes`                      | 실패하면 code 그대로 보임                               |
 
 - 조회 함수·훅은 65번이 그대로 쓰도록 `features/orders/`(`api/order-detail-api.ts`, `hooks/use-order-detail.ts`)와 `shared/hooks/`(`use-async-resource.ts`, `use-revalidate-on-focus.ts`)에 두었습니다. 상태 이력 source는 `features/order-timeline/api/order-timeline-api.ts`의 `apiOrderTimelineSource`입니다.
-- 고객 주소의 샘플 분기(`ORD-SAMPLE-…`)는 지웠습니다. 샘플은 운영자 주문 상세에서만 남고, 65번에서 `SampleOrderPreview`와 샘플 파일을 함께 지웁니다.
+- 고객 주소의 샘플 분기(`ORD-SAMPLE-…`)는 지웠습니다. 운영자 주문 상세의 샘플 분기와 `SampleOrderPreview`는 65번에서 지웠습니다(샘플 이력은 테스트 전용 자료로만 남음).
 
 ## 화면
 

@@ -178,8 +178,38 @@ class IntegratedWorkerTests(unittest.TestCase):
     def test_218_v2_sample_still_passes_its_original_contract(self):
         self.check_sample("218-v2", "0.2.1")
 
+    def test_240_v2_sample_still_passes_its_original_contract(self):
+        self.check_sample("240-v2", "0.2.2")
+
+    def test_261_v2_sample_still_passes_its_original_contract(self):
+        self.check_sample("261-v2", "0.2.3")
+
+    def test_265_fine_pin_sample_splits_pins_from_the_wall(self):
+        import hashlib
+        import json
+
+        sample = ROOT / "docs/ai/samples/265-fine-pin"
+        result = json.loads((sample / "result.json").read_text(encoding="utf-8"))
+        manifest = json.loads((sample / "manifest.json").read_text(encoding="utf-8"))
+        self.assertIs(validate_measurements(result), result)
+        self.assertEqual(result["analyzerVersion"], ANALYZER_VERSION)
+        self.assertEqual(
+            hashlib.sha256((sample / manifest["sourceFile"]).read_bytes()).hexdigest(),
+            manifest["sourceSha256"],
+        )
+        # SHP-081: 0.15 mm pins on a 3 mm base. The wall inputs no longer see the
+        # pins; the fine-feature status stays NOT_RUN (BE: MIN_FEATURE WARN).
+        self.assertGreaterEqual(result["wallThicknessP01Mm"], 2.9)
+        self.assertGreaterEqual(result["wallLocalMinMm"], 2.9)
+        self.assertEqual(
+            result["measurementStatus"]["minFeatureMm"]["state"], "NOT_RUN"
+        )
+        split = result["analysisDiagnostics"]["pinSplit"]
+        self.assertEqual((split["state"], split["p01State"]), ("APPLIED", "APPLIED"))
+        self.assertLess(split["minimumPinWidthMm"], 0.15)
+
     def test_current_v2_sample_passes_real_worker_contract(self):
-        self.check_sample("240-v2", ANALYZER_VERSION)
+        self.check_sample("265-v2", ANALYZER_VERSION)
 
 
 if __name__ == "__main__":

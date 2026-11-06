@@ -23,6 +23,7 @@ import {
 import {
   createJobErrorMessage,
   interpretErrorMessage,
+  isInterpretationMismatch,
 } from '../utils/job-messages';
 import {
   addVersion,
@@ -198,6 +199,15 @@ export function useTextToModel({
           return enter(active, ours ? next : baseContext(active));
         }
       }
+      // 받은 해석과 맞지 않으면(S15P31D110-258) 확인 카드 값을 고치거나 다시 만들어도 풀리지 않는다.
+      // 처음 입력으로 돌아가 입력창에 안내를 보이고, 다시 보낸 글은 새로 해석한다(다 만든 모양이 있으면 고른 모양을 고친다).
+      // 기다리는 동안 입력창 글로 새로 해석하고 있으면 그 해석(새 해석 ID)이 이어받으니 건드리지 않는다
+      if (isInterpretationMismatch(error)) {
+        if (busy.current.interpreting) return false;
+        setState({ step: 'idle' });
+        setInterpretError(createJobErrorMessage(error));
+        return false;
+      }
       setCreateError(createJobErrorMessage(error));
       return false;
     } finally {
@@ -295,8 +305,10 @@ export function useTextToModel({
     state,
     /** 접수한 작업의 상태 · 그만 만들기 */
     tracked,
+    /** 입력창 아래 문구: 글 해석 실패, 만드는 동안 보냄, 해석과 맞지 않아 처음으로 돌아옴. 다시 보내면 지운다 */
     interpretError,
     creating,
+    /** 확인 카드 · 실패 카드의 접수 실패 문구 */
     createError,
 
     /** 새로 해석한다(새로 만들기 · 올린 파일 고치기). 다 만든 모양이 있을 때 입력창 글은 send(→ edit)로 보낸다 */

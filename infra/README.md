@@ -64,6 +64,7 @@ pnpm --filter backend start:dev
 - 운영 KakaoCloud는 `STORAGE_REGION`에 그 리전 값을 넣습니다. 비우면 MinIO 기본값 `us-east-1`로 서명해 거절될 수 있습니다.
 - 백엔드가 Docker 안에서 저장소에 붙을 때(예: `http://minio:9000`)는 브라우저가 접속할 주소를 `STORAGE_PUBLIC_ENDPOINT`에 따로 넣습니다. 서명에 접속 주소가 들어가서 나중에 주소만 바꿀 수 없습니다.
 - 운영 KakaoCloud에서 브라우저 CORS가 통하려면 서명 URL의 버킷이 `<프로젝트ID>:<버킷명>`이어야 합니다. 이 값은 `STORAGE_SIGNATURE_BUCKET`에만 넣고 `STORAGE_BUCKET`은 버킷명 그대로 둡니다. 서버의 조회·복사·삭제와 Python 워커는 `STORAGE_BUCKET`을 쓰고, 여기에 프로젝트 ID를 붙이면 `NoSuchBucket`이 납니다(2026-11 Dev 확인). 두 값이 다른 버킷이면 백엔드가 시작하지 않습니다.
+- 운영처럼 버킷을 한 DB만 쓰는 배포는 `STORAGE_ORPHAN_CLEANUP=1`을 넣습니다. 백엔드가 하루 한 번 `files/`·`analyses/`에서 1일 지난 객체를 DB와 대조해 기록 없는 객체(롤백된 복사본, 실패한 분석 시도의 출력 파일)를 지웁니다(docs/erd.md 3.14). 목록 조회 권한(ListBucket)을 씁니다. 로컬처럼 여러 DB가 한 버킷을 쓰면 켜지 않습니다. 다른 DB의 파일을 고아로 보고 지웁니다.
 - `GET /api/v1/health`는 DB와 저장소까지 확인해 하나라도 실패하면 503입니다. 이 값으로 컨테이너를 재시작하거나 트래픽에서 빼면 저장소 장애 하나로 파일과 무관한 기능까지 멈추므로, 모니터링·알림에 씁니다.
 
 ## AI·주문 통합 테스트의 DB 분리

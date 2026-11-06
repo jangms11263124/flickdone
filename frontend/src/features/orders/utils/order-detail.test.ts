@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CatalogNames } from '@/features/quotes/api/quote-sheet-api';
 import {
+  acknowledgedRuleText,
   expectedDueText,
   hasRemake,
   itemConditionParts,
@@ -8,6 +9,7 @@ import {
   paymentAmountText,
   paymentLabel,
   remakeChargeTotal,
+  reviewFlagLabel,
   shouldAskPayment,
   vatPercent,
 } from './order-detail';
@@ -54,6 +56,25 @@ describe('품목 조건', () => {
     expect(orientationLabel('Y_UP')).toBe('Y축 세움');
     expect(orientationLabel('Z_UP')).toBe('Z_UP');
     expect(orientationLabel('constructor')).toBe('constructor');
+  });
+});
+
+describe('검토 표시 · DFM 경고 동의', () => {
+  it('검토 표시: 알려진 값은 문구로, 명세에 없는 값은 코드 그대로 보인다', () => {
+    expect(reviewFlagLabel('DUE_DATE_AT_RISK')).toBe(
+      '예상 납기가 희망 납기보다 늦어요',
+    );
+    expect(reviewFlagLabel('NEW_FLAG')).toBe('NEW_FLAG');
+    expect(reviewFlagLabel('constructor')).toBe('constructor');
+  });
+
+  it('동의한 DFM 경고 규칙: 이름을 · 로 잇고 없으면 null', () => {
+    expect(acknowledgedRuleText(orderItem())).toBeNull();
+    expect(
+      acknowledgedRuleText(
+        orderItem({ acknowledgedWarnRules: ['MIN_WALL', 'ENCLOSED_CAVITY'] }),
+      ),
+    ).toBe('최소 벽 두께 · 밀폐 공동');
   });
 });
 

@@ -20,6 +20,7 @@ export function modelJob(overrides: Partial<ModelJob> = {}): ModelJob {
     },
     output: { maxDimensionMm: 40, minWallMm: 0.6 },
     sourceFileId: null,
+    sourceJobId: null,
     result: null,
     failure: null,
     resultFileId: null,

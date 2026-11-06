@@ -1,0 +1,30 @@
+name: d110-cpu-workers
+services:
+  analysis-worker:
+    image: ${CPU_WORKER_IMAGE:?CPU_WORKER_IMAGE is required}
+    command: [python, -m, analysis_worker]
+    env_file: ./analysis.env
+    restart: unless-stopped
+    init: true
+    mem_limit: 3g
+    memswap_limit: 3g
+    stop_grace_period: 16m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: '3' }
+  nl3d-worker:
+    image: ${CPU_WORKER_IMAGE:?CPU_WORKER_IMAGE is required}
+    command: [python, -m, nl3d_worker]
+    env_file: ./nl3d.env
+    restart: unless-stopped
+    init: true
+    mem_limit: 6g
+    memswap_limit: 6g
+    stop_grace_period: 11m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: '3' }

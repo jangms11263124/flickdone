@@ -16,7 +16,7 @@ export class RateLimitService {
   constructor(@Inject(DRIZZLE) private readonly db: Db) {}
 
   /**
-   * 한 번 세고, 창 안에서 `limit`을 넘으면 `429 RATE_LIMITED` (`reason: RATE_LIMIT`).
+   * 한 번 세고, 창 안에서 `limit`을 넘으면 `429 RATE_LIMITED` (`details.reason`, 기본 `RATE_LIMIT`).
    * `db`에 업무 트랜잭션을 주면 그 트랜잭션이 롤백될 때 센 것도 되돌린다 (만들어진 것만 셀 때)
    */
   async consume(
@@ -24,6 +24,7 @@ export class RateLimitService {
     limit: number,
     windowSeconds: number,
     db: Db | Tx = this.db,
+    reason = 'RATE_LIMIT',
   ) {
     // 더 긴 창은 매일 정리가 살아 있는 카운터를 지워 한도가 풀린다
     if (windowSeconds > MAX_WINDOW_SECONDS)
@@ -41,7 +42,7 @@ export class RateLimitService {
         HttpStatus.TOO_MANY_REQUESTS,
         'RATE_LIMITED',
         '요청이 너무 많습니다. 잠시 후 다시 시도하세요',
-        { reason: 'RATE_LIMIT' },
+        { reason },
       );
     }
   }

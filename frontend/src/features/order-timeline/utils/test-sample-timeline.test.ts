@@ -1,10 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { buildTimeline, currentStatus } from '../utils/order-timeline';
-import { loadStatusEvents } from './load-status-events';
-import {
-  isSampleOrderNo,
-  sampleOrderTimelineSource,
-} from './sample-order-timeline';
+import { buildTimeline, currentStatus } from './order-timeline';
+import { loadStatusEvents } from '../api/load-status-events';
+import { sampleOrderTimelineSource } from './test-sample-timeline';
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
@@ -88,15 +85,6 @@ describe('샘플 주문 이력', () => {
   it('오류 샘플과 샘플에 없는 주문은 요청이 실패한다', async () => {
     expect(await load('ORD-SAMPLE-ERROR')).toHaveProperty('error');
     expect(await load('ORD-261020-0003')).toHaveProperty('error');
-  });
-
-  it('샘플 주문번호만 샘플로 알아본다 (실제 주문번호와 prototype 이름은 아니다)', () => {
-    expect(isSampleOrderNo('ORD-SAMPLE-SHIPPED')).toBe(true);
-    expect(isSampleOrderNo('ORD-SAMPLE-ERROR')).toBe(true);
-    expect(isSampleOrderNo('ORD-SAMPLE-UNKNOWN')).toBe(false);
-    expect(isSampleOrderNo('ORD-261020-0003')).toBe(false);
-    expect(isSampleOrderNo('constructor')).toBe(false);
-    expect(isSampleOrderNo('')).toBe(false);
   });
 
   it('요청을 취소하면 지연 응답을 내지 않고 AbortError로 거부한다', async () => {
