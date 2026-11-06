@@ -227,7 +227,7 @@ export class FilesService {
 
   /**
    * 이긴 complete: DB 연결 없이 저장소를 확인·복사하고 기록한다. 저장소 장애·임시 객체 없음은 UPLOADING으로 되돌리고 던진다.
-   * shortcut: 복사 중 프로세스가 죽으면 UPLOADED·키 없음으로 남아 다시 부를 수 없음, 보이면 updated_at 기준 재선점 추가
+   * 복사 중 프로세스가 죽으면 UPLOADED·키 없음으로 남고, 업로드 정리(1시간)가 지운다 (ERD 3.2)
    */
   private async fix(file: UploadedFile): Promise<Completion> {
     // 선점한 상태 그대로일 때만 기록한다 (그 사이 탈퇴·정리로 삭제됐으면 건드리지 않음)
@@ -242,15 +242,16 @@ export class FilesService {
       if (!temp) throw uploadNotFound();
       const reason = rejectReasonOf(temp, file);
       if (reason) {
-        await this.db
+        const [rejected] = await this.db
           .update(uploadedFiles)
           .set({
             status: 'INVALID',
             rejectReason: reason,
             deletedAt: sql`now()`,
           })
-          .where(claimed);
-        return { kind: 'rejected', reason };
+          .where(claimed)
+          .returning({ id: uploadedFiles.id });
+        return rejected ? { kind: 'rejected', reason } : { kind: 'settled' };
       }
       const storageKey = newObjectKey('files', file.format);
       if (!(await this.storage.copy(file.uploadKey, storageKey)))
@@ -292,7 +293,10 @@ export class FilesService {
     }
   }
 
-  /** 진 요청·재호출: 저장소를 건드리지 않고 상태로 답한다. 거절된 파일은 처음과 같은 오류, 그 밖에 삭제됐으면 410 */
+  /**
+   * 진 요청·재호출: 저장소를 건드리지 않고 상태로 답한다. 거절된 파일은 처음과 같은 오류, 그 밖에 삭제됐으면 410,
+   * 다른 요청이 아직 복사 중(또는 되돌려 UPLOADING)이면 409 FILE_NOT_READY → 잠시 뒤 다시 부른다
+   */
   private async settled(
     actor: FileActor,
     fileId: string,
@@ -301,6 +305,8 @@ export class FilesService {
     if (!row) throw fileNotFound();
     if (row.file.rejectReason) throw rejection(row.file.rejectReason);
     if (row.file.deletedAt) throw fileDeleted();
+    if (row.file.status === 'UPLOADING' || !row.file.storageKey)
+      throw fileNotReady();
     return toResponse(row.file, row.job);
   }
 

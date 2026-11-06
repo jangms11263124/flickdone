@@ -12,6 +12,8 @@ import { DRIZZLE, type Db } from '../db/drizzle.module';
 
 const INTERVAL_MS = 5 * 60_000;
 const BATCH = 500;
+/** 아직 complete가 끝나지 않은 파일 (UPLOADING, 또는 선점 뒤 복사 중에 끊긴 UPLOADED·키 없음) */
+const unfinished = sql`(status = 'UPLOADING' OR (status = 'UPLOADED' AND storage_key IS NULL)) AND deleted_at IS NULL`;
 
 /**
  * 업로드 URL을 받고 1시간 안에 complete되지 않은 파일 정리 (docs/api.md 3장 업로드 정리, ERD 1.6·3.2).
@@ -53,18 +55,21 @@ export class UploadCleanup implements OnApplicationBootstrap, OnModuleDestroy {
     return { uploads: await this.uploads(), specs: await this.specs() };
   }
 
-  /** complete되지 않은 업로드. complete가 상태를 바꾸므로 한 문장의 재확인으로 충분하다 */
+  /**
+   * complete되지 않은 업로드: UPLOADING이거나, complete가 선점한 뒤 복사 중에 끊겨 키 없이 UPLOADED로 남은 파일 (ERD 3.2).
+   * complete가 상태를 바꾸므로 한 문장의 재확인으로 충분하다
+   */
   private async uploads(): Promise<number> {
     const result = await this.db.execute(sql`
       UPDATE uploaded_files SET deleted_at = now()
        WHERE id IN (
                SELECT id FROM uploaded_files
-                WHERE status = 'UPLOADING' AND deleted_at IS NULL
+                WHERE ${unfinished}
                   AND created_at < now() - interval '1 hour'
                 ORDER BY created_at
                 LIMIT ${BATCH}
                   FOR UPDATE SKIP LOCKED)
-         AND status = 'UPLOADING' AND deleted_at IS NULL`);
+         AND ${unfinished}`);
     return result.rowCount ?? 0;
   }
 

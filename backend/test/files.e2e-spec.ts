@@ -572,13 +572,22 @@ describeIfDb('파일 업로드 API (e2e)', () => {
       expect(await jobsOf(fileId)).toHaveLength(1);
     });
 
-    it('동시에 두 번 불러도 한 요청만 복사하고 작업은 하나', async () => {
+    it('동시에 두 번 불러도 한 요청만 복사하고 작업은 하나. 진 요청은 복사가 끝났으면 같은 응답, 아직이면 409', async () => {
       const { fileId } = await uploaded(customer);
       const [a, b] = await Promise.all([
         complete(customer, fileId),
         complete(customer, fileId),
       ]);
-      expect([a.status, b.status]).toEqual([200, 200]);
+      const statuses = [a.status, b.status].toSorted((x, y) => x - y);
+      expect([
+        [200, 200],
+        [200, 409],
+      ]).toContainEqual(statuses);
+      for (const res of [a, b]) {
+        if (res.status === 200)
+          expect(res.body).toMatchObject({ analysis: { status: 'QUEUED' } });
+        else expect(code(res).code).toBe('FILE_NOT_READY');
+      }
       expect(storage.calls.filter((c) => c.op === 'copy')).toHaveLength(1);
       expect(await jobsOf(fileId)).toHaveLength(1);
     });
@@ -631,22 +640,28 @@ describeIfDb('파일 업로드 API (e2e)', () => {
   });
 
   describe('1시간 미완료 정리', () => {
-    it('1시간 지난 업로드 중 파일만 삭제 처리 → 비회원 자리가 풀리고 늦은 complete는 410', async () => {
+    it('1시간 지난 업로드 중·복사 중 끊긴 파일만 삭제 처리 → 비회원 자리가 풀리고 늦은 complete는 410', async () => {
       const session = await guest();
       const stale = await uploaded(session);
+      const stuck = await uploaded(session); // complete가 선점한 뒤 복사 중에 죽은 파일
       const fresh = await uploaded(session);
       const done = await uploaded(session);
       await complete(session, done.fileId).expect(200);
       await harness.db
         .update(s.uploadedFiles)
+        .set({ status: 'UPLOADED' })
+        .where(eq(s.uploadedFiles.publicId, stuck.fileId));
+      await harness.db
+        .update(s.uploadedFiles)
         .set({ createdAt: sql`now() - interval '61 minutes'` })
         .where(
-          sql`${s.uploadedFiles.publicId} IN (${stale.fileId}, ${done.fileId})`,
+          sql`${s.uploadedFiles.publicId} IN (${stale.fileId}, ${stuck.fileId}, ${done.fileId})`,
         );
 
       await harness.app.get(UploadCleanup).runOnce();
 
       expect((await row(stale.fileId)).deletedAt).not.toBeNull();
+      expect((await row(stuck.fileId)).deletedAt).not.toBeNull();
       expect((await row(fresh.fileId)).deletedAt).toBeNull();
       expect((await row(done.fileId)).deletedAt).toBeNull();
       const late = await complete(session, stale.fileId).expect(410);
