@@ -349,7 +349,10 @@ function CurrentReply({
       {applied && (
         <ChatCard
           title={FILLED_TITLE}
-          aside={!named && <ItemNameAside item={quote.items[0]} />}
+          // 마지막 파일을 빼고 희망 수령일만 남으면 붙일 파일 이름이 없다
+          aside={
+            !named && quote.items[0] && <ItemNameAside item={quote.items[0]} />
+          }
         >
           <div ref={filledRef} tabIndex={-1} className="focus:outline-none">
             <GroupedRows

@@ -11,11 +11,15 @@ import {
   isDraftQuote,
   patchQuote,
   patchQuoteItem,
+  removeQuoteItem,
   type DraftQuote,
   type ItemOptionsPatch,
   type QuoteDetail,
 } from '../api/quotes-api';
-import { quoteEditErrorMessage } from '../utils/finalize-error-message';
+import {
+  quoteEditErrorMessage,
+  removeItemErrorMessage,
+} from '../utils/finalize-error-message';
 import { applyOptionsPatch, replaceItem } from '../utils/item-options';
 
 /** 견적을 처음 불러오지 못함. 문구는 QuoteLoadError가 정한다(02 · 05 · 05-3 같은 문구) */
@@ -29,6 +33,21 @@ function loadErrorOf(error: unknown): DraftLoadError {
       isApiError(error, 'FORBIDDEN') ||
       isApiError(error, 'GUEST_SESSION_REQUIRED'),
   };
+}
+
+/**
+ * 품목 빼기 결과. removed: 뺐다, gone: 이미 빠져 있어 화면에서도 뺐다(404),
+ * reloaded: 견적을 받은 요청이라 안내하고 다시 읽었다(409), failed: 다시 빼볼 수 있는 실패
+ */
+export type RemoveItemResult =
+  | { status: 'removed' | 'gone' | 'reloaded' }
+  | { status: 'failed'; message: string };
+
+/** 아직 응답을 기다리는 저장이 있는 곳 */
+function busyTargets(pending: ReadonlyMap<string, number>) {
+  return new Set(
+    [...pending].filter(([, count]) => count > 0).map(([target]) => target),
+  );
 }
 
 /** 같은 key의 작업을 앞 작업이 끝난 뒤에 실행한다 (앞 작업이 실패해도 이어서) */
@@ -69,6 +88,8 @@ export function useDraftQuote(quoteNo: string) {
   const pending = useRef(new Map<string, number>());
   const loadSeq = useRef(0);
   const loaded = useRef(false);
+  // 이 화면에서 뺀 품목 번호
+  const removed = useRef(new Set<number>());
   // 같은 견적 받기 시도는 같은 키로 (서버가 거절하면 새 키) — docs/quote-api-guide.md
   const finalizeKey = useRef<string | null>(null);
   const quotePage = `/quotes/${encodeURIComponent(quoteNo)}`;
@@ -95,6 +116,10 @@ export function useDraftQuote(quoteNo: string) {
           .filter(([target, seq]) => seq > startedAt || busy.has(target))
           .map(([target]) => target),
       );
+      // 뺀 품목은 늦게 온 예전 목록에 있어도 되살리지 않는다 (번호는 다시 쓰지 않는다)
+      const items = next.items.filter(
+        (item) => !removed.current.has(item.itemNo),
+      );
       setQuote((prev) =>
         prev
           ? {
@@ -102,13 +127,13 @@ export function useDraftQuote(quoteNo: string) {
               requestedDueDate: keep.has('due')
                 ? prev.requestedDueDate
                 : next.requestedDueDate,
-              items: next.items.map((item) =>
+              items: items.map((item) =>
                 keep.has(`item:${item.itemNo}`)
                   ? (prev.items.find((p) => p.itemNo === item.itemNo) ?? item)
                   : item,
               ),
             }
-          : next,
+          : { ...next, items },
       );
       setLoadError(null);
     },
@@ -120,11 +145,7 @@ export function useDraftQuote(quoteNo: string) {
     loadSeq.current += 1;
     const seq = loadSeq.current;
     const startedAt = requestSeq.current;
-    const busy = new Set(
-      [...pending.current]
-        .filter(([, count]) => count > 0)
-        .map(([target]) => target),
-    );
+    const busy = busyTargets(pending.current);
     return fetchQuote(quoteNo).then(
       (next) => {
         if (seq === loadSeq.current) applyLoaded(next, startedAt, busy);
@@ -173,6 +194,7 @@ export function useDraftQuote(quoteNo: string) {
     setSaveError(null);
     setSavingCount((count) => count + 1);
     return {
+      seq,
       isLatest: () => lastRequest.current.get(target) === seq,
       done: enqueue(queues.current, target, request).finally(() => {
         counts.set(target, (counts.get(target) ?? 1) - 1);
@@ -239,6 +261,49 @@ export function useDraftQuote(quoteNo: string) {
     );
   }, []);
 
+  /**
+   * 품목을 뺀다. 그 품목에 저장 중인 값이 있으면 그 저장이 끝난 뒤 보낸다.
+   * 응답(빼고 난 견적 전체)으로 화면을 맞추되, 그사이 바꿨거나 저장 중인 다른 품목 · 희망일은 화면 값을 지킨다.
+   * 없거나 이미 뺀 품목(404) · 견적을 받은 요청(409)은 안내를 띄우고 다시 읽는다(받은 견적이면 견적서로 간다).
+   * 그 밖의 실패는 문구만 돌려주어 확인 창에서 다시 누를 수 있게 한다
+   */
+  const removeItem = useCallback(
+    async (itemNo: number): Promise<RemoveItemResult> => {
+      const request = save(`item:${itemNo}`, () =>
+        removeQuoteItem(quoteNo, itemNo),
+      );
+      try {
+        const next = await request.done;
+        removed.current.add(itemNo);
+        applyLoaded(next, request.seq, busyTargets(pending.current));
+        return { status: 'removed' };
+      } catch (error) {
+        const message = removeItemErrorMessage(error);
+        if (isApiError(error, 'NOT_FOUND')) {
+          // 이미 빠졌다(다른 탭 등). 화면에서도 바로 빼고 다시 읽는다.
+          // 견적까지 없어져 다시 읽기가 실패하면 그 안내(최신 내용을 불러오지 못함)를 남긴다
+          removed.current.add(itemNo);
+          setQuote(
+            (prev) =>
+              prev && {
+                ...prev,
+                items: prev.items.filter((item) => item.itemNo !== itemNo),
+              },
+          );
+          void reload().then(() => setSaveError((prev) => prev ?? message));
+          return { status: 'gone' };
+        }
+        if (isApiError(error, 'QUOTE_NOT_EDITABLE')) {
+          setSaveError(message);
+          void reload();
+          return { status: 'reloaded' };
+        }
+        return { status: 'failed', message };
+      }
+    },
+    [applyLoaded, quoteNo, reload, save],
+  );
+
   /** 올린 파일을 품목으로 넣고 목록을 다시 읽는다 (POST 응답은 품목 번호뿐) */
   const addFile = useCallback(
     async (fileId: string) => {
@@ -298,6 +363,7 @@ export function useDraftQuote(quoteNo: string) {
     setDueDate,
     setNeedsReview,
     addFile,
+    removeItem,
     finalize,
   };
 }

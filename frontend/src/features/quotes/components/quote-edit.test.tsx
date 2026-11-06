@@ -167,6 +167,11 @@ type ScreenOptions = {
   patchItem1?: (call: BackendCall) => Response | Promise<Response>;
   /** 1번 품목 저장은 서버가 바로 처리하되 응답은 이 약속이 풀린 뒤 돌려준다 (응답 순서 바꾸기) */
   holdItem1?: Promise<void>;
+  /** 품목 빼기 응답. 없으면 서버 견적에서 빼고 견적 전체를 돌려준다 */
+  removeItem?: (
+    itemNo: number,
+    call: BackendCall,
+  ) => Response | Promise<Response>;
 };
 
 /** 가짜 백엔드가 들고 있는 지금 견적 (새로고침을 흉내 낼 때 다시 그린다) */
@@ -183,6 +188,13 @@ function renderScreen(quote: DraftQuote, options: ScreenOptions = {}) {
   };
   const patchItem = (itemNo: number) => (call: BackendCall) =>
     saved(applyOptionsPatch(server, itemNo, call.body as ItemOptionsPatch));
+  const removeItem = (itemNo: number) => (call: BackendCall) =>
+    options.removeItem
+      ? options.removeItem(itemNo, call)
+      : saved({
+          ...server,
+          items: server.items.filter((item) => item.itemNo !== itemNo),
+        });
   const analysis = () =>
     typeof options.analysis === 'function'
       ? options.analysis()
@@ -201,6 +213,8 @@ function renderScreen(quote: DraftQuote, options: ScreenOptions = {}) {
         return response;
       }),
     'PATCH /api/v1/quotes/Q-1/items/2': patchItem(2),
+    'DELETE /api/v1/quotes/Q-1/items/1': removeItem(1),
+    'DELETE /api/v1/quotes/Q-1/items/2': removeItem(2),
     'PATCH /api/v1/quotes/Q-1': (call) =>
       saved({ ...server, ...(call.body as Partial<DraftQuote>) }),
     [ESTIMATE]: estimateReply,
@@ -821,5 +835,212 @@ describe('QuoteEdit 3D 뷰어 연결', () => {
       countCalls(calls, 'GET /api/v1/files/fil_1/download-url'),
     ).toBeLessThanOrEqual(2);
     expect(countCalls(calls, 'GET /api/v1/files/fil_2/download-url')).toBe(0);
+  });
+});
+
+describe('QuoteEdit 파일 빼기', () => {
+  const DELETE_ITEM_1 = 'DELETE /api/v1/quotes/Q-1/items/1';
+  // 확인 창이 열려 있으면 뒤 화면이 접근성 트리에서 빠져서 탭은 품목 번호로 찾는다
+  const tabOf = (itemNo: number) =>
+    document.querySelector<HTMLButtonElement>(`[data-item-no="${itemNo}"]`);
+  const askRemove = async (name: string) => {
+    const remove = await screen.findByRole('button', { name: `${name} 빼기` });
+    // 누른 버튼에 포커스가 있어야 닫힐 때 돌아갈 곳을 안다 (jsdom은 눌러도 포커스를 옮기지 않는다)
+    remove.focus();
+    fireEvent.click(remove);
+    return within(
+      await screen.findByRole('dialog', { name: '파일을 뺄까요?' }),
+    );
+  };
+  const dropFromServer = (itemNo: number) => {
+    server = {
+      ...server,
+      items: server.items.filter((item) => item.itemNo !== itemNo),
+    };
+  };
+
+  it('고른 탭의 ✕ → 확인 창 → 빼기로 품목을 빼고, 이웃 파일을 골라 화면을 다시 그린다', async () => {
+    const calls = renderScreen(readyQuote(null));
+    const dialog = await askRemove('bracket.stl');
+    expect(dialog.getAllByText('bracket.stl').length).toBeGreaterThan(0);
+    // 확인 창은 덜 위험한 '취소'에 먼저 포커스를 둔다
+    expect(document.activeElement?.textContent).toBe('취소');
+    expect(countCalls(calls, DELETE_ITEM_1)).toBe(0);
+    fireEvent.click(dialog.getByRole('button', { name: '빼기' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(countCalls(calls, DELETE_ITEM_1)).toBe(1);
+    expect(tabOf(1)).toBeNull();
+    const lid = tabOf(2);
+    expect(lid?.getAttribute('aria-current')).toBe('true');
+    // 닫힌 뒤 포커스는 새로 고른 탭으로 (뺀 탭은 없어졌다)
+    await waitFor(() => expect(document.activeElement).toBe(lid));
+    expect(screen.getByRole('button', { name: 'lid.stl 빼기' })).toBeTruthy();
+    // 파일이 하나 남으면 '다음 모델'을 두지 않고, 예상 금액은 남은 파일로 다시 계산한다
+    expect(screen.queryByRole('button', { name: '다음 모델' })).toBeNull();
+    await waitFor(() => {
+      const last = callsTo(calls, ESTIMATE).at(-1);
+      const sent = (last?.body as EstimateBody | undefined)?.items ?? [];
+      expect(sent.map((item) => item.itemNo)).toEqual([2]);
+    });
+  });
+
+  it('취소하면 빼지 않고 ✕로 포커스가 돌아간다', async () => {
+    const calls = renderScreen(readyQuote(null));
+    const dialog = await askRemove('bracket.stl');
+    fireEvent.click(dialog.getByRole('button', { name: '취소' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(countCalls(calls, DELETE_ITEM_1)).toBe(0);
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'bracket.stl 빼기' }),
+    );
+  });
+
+  it('마지막 파일을 빼면 파일 올리기 칸과 "파일을 올려주세요"를 보인다', async () => {
+    renderScreen(singleQuote());
+    const dialog = await askRemove('bracket.stl');
+    fireEvent.click(dialog.getByRole('button', { name: '빼기' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const pick = await screen.findByRole('button', { name: '파일 선택' });
+    expect(screen.getByText('모델이 놓일 자리예요')).toBeTruthy();
+    expect(screen.getByText('파일을 올려주세요')).toBeTruthy();
+    expect(
+      (screen.getByRole('button', { name: /견적 받기/ }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+    await waitFor(() => expect(document.activeElement).toBe(pick));
+  });
+
+  it('다시 할 수 있는 실패는 확인 창 안에 알리고, 다시 누르면 뺀다', async () => {
+    let fail = true;
+    const calls = renderScreen(readyQuote(null), {
+      removeItem: (itemNo) => {
+        if (fail) return apiError(503, 'SERVICE_UNAVAILABLE');
+        dropFromServer(itemNo);
+        return json(200, server);
+      },
+    });
+    const dialog = await askRemove('bracket.stl');
+    fireEvent.click(dialog.getByRole('button', { name: '빼기' }));
+    expect((await dialog.findByRole('alert')).textContent).toContain(
+      '파일을 빼지 못했어요.',
+    );
+    expect(tabOf(1)).toBeTruthy();
+    fail = false;
+    fireEvent.click(dialog.getByRole('button', { name: '빼기' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(countCalls(calls, DELETE_ITEM_1)).toBe(2);
+    expect(tabOf(1)).toBeNull();
+  });
+
+  it('이미 빠진 품목(404)이면 안내하고 견적을 다시 읽는다', async () => {
+    const calls = renderScreen(readyQuote(null), {
+      removeItem: (itemNo) => {
+        // 다른 탭에서 먼저 뺐다
+        dropFromServer(itemNo);
+        return apiError(404, 'NOT_FOUND');
+      },
+    });
+    const dialog = await askRemove('bracket.stl');
+    const loads = countCalls(calls, 'GET /api/v1/quotes/Q-1');
+    fireEvent.click(dialog.getByRole('button', { name: '빼기' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(
+      (await screen.findByText('이미 빠진 파일이에요.')).closest(
+        '[role=alert]',
+      ),
+    ).toBeTruthy();
+    expect(countCalls(calls, 'GET /api/v1/quotes/Q-1')).toBe(loads + 1);
+    await waitFor(() => expect(tabOf(1)).toBeNull());
+    // 이미 빠져 있었던 것도 뺀 것과 같이 이웃 파일을 고르고 그 탭으로 포커스를 옮긴다
+    expect(tabOf(2)?.getAttribute('aria-current')).toBe('true');
+    await waitFor(() => expect(document.activeElement).toBe(tabOf(2)));
+  });
+
+  it('견적을 받은 요청(409)이면 안내하고 다시 읽어 견적서로 간다', async () => {
+    renderScreen(readyQuote(null), {
+      removeItem: () => {
+        server = { ...server, revisionNo: 1 } as DraftQuote;
+        return apiError(409, 'QUOTE_NOT_EDITABLE');
+      },
+    });
+    const dialog = await askRemove('bracket.stl');
+    fireEvent.click(dialog.getByRole('button', { name: '빼기' }));
+    expect(
+      await screen.findByText('이미 견적을 받은 요청이에요.', {
+        exact: false,
+      }),
+    ).toBeTruthy();
+    await waitFor(() =>
+      expect(router.replace).toHaveBeenCalledWith('/quotes/Q-1'),
+    );
+  });
+
+  it('그 품목의 저장이 끝난 뒤 빼고, 늦게 온 저장 응답이 뺀 품목을 되살리지 않는다', async () => {
+    let release = () => {};
+    const hold = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const calls = renderScreen(readyQuote(null), { holdItem1: hold });
+    await screen.findByRole('tab', { name: /제작 조건/ });
+    showConditions();
+    fireEvent.click(await screen.findByRole('button', { name: '수량 늘리기' }));
+    const dialog = await askRemove('bracket.stl');
+    fireEvent.click(dialog.getByRole('button', { name: '빼기' }));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(countCalls(calls, DELETE_ITEM_1)).toBe(0);
+    release();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const order = calls
+      .map((c) => `${c.method} ${c.path}`)
+      .filter((key) => key.endsWith('/items/1'));
+    expect(order).toEqual([
+      'PATCH /api/v1/quotes/Q-1/items/1',
+      'DELETE /api/v1/quotes/Q-1/items/1',
+    ]);
+    expect(tabOf(1)).toBeNull();
+  });
+
+  it('AI가 채운 파일을 빼면 남은 희망 수령일만 되돌릴 수 있다 (마지막 파일이어도)', async () => {
+    const calls = renderScreen(
+      singleQuote({ requestText: '5개, 다음 주까지' }),
+      {
+        interpret: reply({
+          items: [{ itemNo: 1, fields: { quantity: 5 }, evidence: {} }],
+          common: { requestedDueDate: FUTURE_DATE, evidence: {} },
+        }),
+      },
+    );
+    await screen.findByRole('button', { name: '되돌리기' });
+    const dialog = await askRemove('bracket.stl');
+    fireEvent.click(dialog.getByRole('button', { name: '빼기' }));
+    await screen.findByRole('button', { name: '파일 선택' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    fireEvent.click(
+      await (await findChat()).findByRole('button', { name: '되돌리기' }),
+    );
+    await waitFor(() =>
+      expect(
+        callsTo(calls, 'PATCH /api/v1/quotes/Q-1').map((c) => c.body),
+      ).toEqual([
+        { requestedDueDate: FUTURE_DATE },
+        { requestedDueDate: null },
+      ]),
+    );
+    // 뺀 파일은 되돌리지 않는다 (없는 품목에 저장하지 않음)
+    expect(callsTo(calls, PATCH_ITEM_1)).toHaveLength(1);
+  });
+
+  it('AI가 글을 읽는 동안에는 ✕를 누를 수 없다', async () => {
+    renderScreen(
+      readyQuote(
+        interpretation({ round: 1, inProgress: true, baseVersion: null }),
+      ),
+    );
+    const remove = await screen.findByRole('button', {
+      name: 'bracket.stl 빼기',
+    });
+    expect(isDisabled(remove)).toBe(true);
   });
 });
