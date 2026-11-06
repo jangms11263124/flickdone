@@ -127,6 +127,7 @@ export function useDraftQuote(quoteNo: string) {
               requestedDueDate: keep.has('due')
                 ? prev.requestedDueDate
                 : next.requestedDueDate,
+              specFile: keep.has('spec') ? prev.specFile : next.specFile,
               items: items.map((item) =>
                 keep.has(`item:${item.itemNo}`)
                   ? (prev.items.find((p) => p.itemNo === item.itemNo) ?? item)
@@ -254,6 +255,7 @@ export function useDraftQuote(quoteNo: string) {
 
   /**
    * 사양서를 붙이거나(파일 ID) 뺀다(null). 바꾸거나 뺀 이전 사양서는 서버가 지운다 (docs/api.md 5장 PATCH `specFileId`).
+   * 붙은 사양서(이름 · AI가 읽었는지)는 응답의 specFile로 맞춘다.
    * 실패는 사양서 칸이 문구로 알리게 그대로 던진다(조건 저장 실패 안내와 섞지 않는다). 견적을 더 고칠 수 없으면 견적서로 간다
    */
   const setSpecFile = useCallback(
@@ -261,7 +263,14 @@ export function useDraftQuote(quoteNo: string) {
       const request = save('spec', () => patchQuote(quoteNo, { specFileId }));
       try {
         const next = await request.done;
-        setQuote((prev) => prev && { ...prev, baseVersion: next.baseVersion });
+        setQuote(
+          (prev) =>
+            prev && {
+              ...prev,
+              specFile: next.specFile,
+              baseVersion: next.baseVersion,
+            },
+        );
       } catch (error) {
         if (isApiError(error, 'QUOTE_NOT_EDITABLE')) router.replace(quotePage);
         throw error;
@@ -269,6 +278,18 @@ export function useDraftQuote(quoteNo: string) {
     },
     [quoteNo, quotePage, router, save],
   );
+
+  /**
+   * AI가 붙은 사양서를 읽었다. 서버도 같은 해석으로 specFile.interpreted를 true로 하므로 다시 읽지 않고 화면 값만 맞춘다.
+   * 그사이 사양서를 바꿨으면(다른 파일 ID) 새 사양서는 아직 읽지 않았다
+   */
+  const markSpecInterpreted = useCallback((fileId: string) => {
+    setQuote((prev) =>
+      prev?.specFile?.fileId === fileId && !prev.specFile.interpreted
+        ? { ...prev, specFile: { ...prev.specFile, interpreted: true } }
+        : prev,
+    );
+  }, []);
 
   /** AI 해석이 서버에 저장한 운영자 확인 여부를 화면 값에 맞춘다 (interpret 응답 needsReview) */
   const setNeedsReview = useCallback((needsReview: boolean) => {
@@ -380,6 +401,7 @@ export function useDraftQuote(quoteNo: string) {
     updateItem,
     setDueDate,
     setSpecFile,
+    markSpecInterpreted,
     setNeedsReview,
     addFile,
     removeItem,
