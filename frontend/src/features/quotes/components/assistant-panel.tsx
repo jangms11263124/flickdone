@@ -44,6 +44,8 @@ type AssistantPanelProps = {
   alert?: ReactNode;
   /** 제작 조건 탭 이름 옆 표시 (예: 답할 질문 수) */
   conditionsBadge?: ReactNode;
+  /** 탭 위에 둘 것 (휴대폰 시트의 손잡이) */
+  top?: ReactNode;
   className?: string;
 };
 
@@ -59,6 +61,7 @@ export function AssistantPanel({
   composer,
   alert,
   conditionsBadge,
+  top,
   className,
 }: Readonly<AssistantPanelProps>) {
   const id = useId();
@@ -70,6 +73,7 @@ export function AssistantPanel({
         className,
       )}
     >
+      {top}
       <TabList
         id={id}
         label="AI 대화 · 제작 조건"

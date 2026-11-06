@@ -58,7 +58,7 @@ export function QuoteSheet() {
 
 function QuoteSheetLoader({ quoteNo }: { quoteNo: string }) {
   const { state, reload, replace } = useQuoteSheet(quoteNo);
-  // 조건 바꾸기로 받은 차수. 화면 읽기 프로그램에 받았다고 알린다(화면에는 바뀐 차수 · 금액만, docs/screens.md 5장 77번)
+  // 조건 바꾸기로 받은 차수. 화면 읽기 프로그램에 받았다고 알린다(화면에는 바뀐 차수 · 금액만, docs/screens.md 5장 82번)
   const [revisedNo, setRevisedNo] = useState<number | null>(null);
   const topRef = useRef<HTMLDivElement>(null);
   // 받은 견적서로 바로 다시 그린다(검토로 넘어갔으면 06). 아래 바에서 열었으니 바뀐 차수 · 06 안내가 보이게 맨 위로 올린다

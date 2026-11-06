@@ -54,15 +54,26 @@ class SceneBoundary extends Component<
   }
 }
 
+/** 누르는 동안 보일 모델이 없을 때. 주소가 없어 불러오지 않는다 */
+const NO_HOLD_MODEL: ViewerModel = {
+  key: '',
+  url: null,
+  format: 'stl',
+  label: '',
+};
+
+type HoldProps = Pick<ModelViewerProps, 'holdModel' | 'holding' | 'corner'>;
+
 function ViewerSession({
   model,
   onLoadError,
   onRetry,
+  ...hold
 }: {
   model: ViewerModel;
   onLoadError?: (key: string, reason: ModelLoadFailure) => void;
   onRetry?: () => void;
-}) {
+} & HoldProps) {
   const [attempt, setAttempt] = useState(0);
   return (
     <LoadedViewer
@@ -70,6 +81,7 @@ function ViewerSession({
       model={model}
       onLoadError={onLoadError}
       onRetry={onRetry ?? (() => setAttempt((value) => value + 1))}
+      {...hold}
     />
   );
 }
@@ -78,12 +90,17 @@ function LoadedViewer({
   model,
   onLoadError,
   onRetry,
+  holdModel,
+  holding = false,
+  corner,
 }: {
   model: ViewerModel;
   onLoadError?: (key: string, reason: ModelLoadFailure) => void;
   onRetry: () => void;
-}) {
+} & HoldProps) {
   const { preview, error } = useModelGeometry(model, onLoadError);
+  // 누르는 동안 보일 모델은 미리 불러 둔다. 못 불러오면 고른 모델을 그대로 보인다
+  const held = useModelGeometry(holdModel ?? NO_HOLD_MODEL, onLoadError);
   const [reset, setReset] = useState(0);
   const hintId = useId();
   if (error) {
@@ -110,12 +127,16 @@ function LoadedViewer({
     <div className="relative h-full">
       <SceneBoundary>
         <ModelScene
-          geometry={preview.geometry}
+          geometry={
+            holding && held.preview ? held.preview.geometry : preview.geometry
+          }
           reset={reset}
           label={model.label}
           hintId={hintId}
+          viewKey={model.key}
         />
       </SceneBoundary>
+      {corner && <div className="absolute top-3 left-3">{corner}</div>}
       <Button
         variant="secondary"
         size="sm"
@@ -172,6 +193,9 @@ export function ModelViewer({
   onRetry,
   showDimensions = true,
   fillDesktop = false,
+  holdModel,
+  holding,
+  corner,
   className,
 }: Readonly<ModelViewerProps>) {
   return (
@@ -196,6 +220,9 @@ export function ModelViewer({
             model={model}
             onLoadError={onLoadError}
             onRetry={onRetry}
+            holdModel={holdModel}
+            holding={holding}
+            corner={corner}
           />
         ) : (
           <ViewerMessage>미리 볼 파일을 선택해주세요.</ViewerMessage>

@@ -8,7 +8,11 @@ import {
   succeededJob,
 } from '../utils/test-model-job';
 import { EditResultCard } from './edit-result-card';
-import { GenExampleChips, uploadedExamples } from './gen-example-chips';
+import { ExampleChips } from '@/components/chat/example-chips';
+import {
+  MODEL_EXAMPLES_LABEL,
+  uploadedExamples,
+} from '../utils/model-examples';
 
 afterEach(cleanup);
 
@@ -196,7 +200,11 @@ describe('uploadedExamples', () => {
   it('크기 바꾸기 · 키링 고리 달기 · 모양 바꾸기 · 시험, 고리가 있으면 고리 크기', () => {
     const onPick = vi.fn();
     render(
-      <GenExampleChips examples={uploadedExamples(false)} onPick={onPick} />,
+      <ExampleChips
+        label={MODEL_EXAMPLES_LABEL}
+        examples={uploadedExamples(false)}
+        onPick={onPick}
+      />,
     );
 
     expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual([

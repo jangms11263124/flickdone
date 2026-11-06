@@ -271,6 +271,15 @@ const callsTo = (calls: BackendCall[], key: string) =>
 
 // 잠긴 fieldset 안의 칸도 잠긴 것으로 친다 (input.disabled는 제 속성만 본다)
 const isDisabled = (element: HTMLElement) => element.matches(':disabled');
+/** '추가 ▾' 메뉴를 열어 '파일' 항목을 찾는다. 막혀 있으면 aria-disabled (Radix 메뉴) */
+async function addFileItem() {
+  fireEvent.keyDown(screen.getByRole('button', { name: '추가' }), {
+    key: 'Enter',
+  });
+  return screen.findByRole('menuitem', { name: '파일' });
+}
+const isMenuDisabled = (element: HTMLElement) =>
+  element.getAttribute('aria-disabled') === 'true';
 
 beforeEach(() => {
   setAccessToken('token');
@@ -309,9 +318,7 @@ describe('QuoteEdit 새로고침 뒤 AI 해석', () => {
       name: '스탠다드 그레이',
     });
     expect(isDisabled(material)).toBe(true);
-    expect(isDisabled(screen.getByRole('button', { name: '파일 추가' }))).toBe(
-      true,
-    );
+    expect(isMenuDisabled(await addFileItem())).toBe(true);
     expect(isDisabled(screen.getByRole('button', { name: /견적 받기/ }))).toBe(
       true,
     );
@@ -329,9 +336,8 @@ describe('QuoteEdit 새로고침 뒤 AI 해석', () => {
       name: '스탠다드 그레이',
     });
     expect(isDisabled(material)).toBe(false);
-    expect(isDisabled(screen.getByRole('button', { name: '파일 추가' }))).toBe(
-      false,
-    );
+    expect(isMenuDisabled(await addFileItem())).toBe(false);
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
     // 두 파일이 준비됐으니 분석 상태를 받으면 견적 받기를 누를 수 있다 (잠금 단언이 다른 까닭으로 통과하지 않게)
     await waitFor(() =>
       expect(

@@ -1,5 +1,6 @@
 import { NETWORK_ERROR, isApiError } from '@/lib/api';
 import { RATE_LIMITED_MESSAGE } from '@/features/files/utils/upload-error-message';
+import type { ModelInterpretation } from '../api/contract';
 import type { ModelJob, ModelJobFailure } from '../api/model-jobs-api';
 
 export type FailureCopy = { title: string; action: string };
@@ -245,4 +246,18 @@ export function loadJobErrorMessage(error: unknown): string {
   }
   if (isApiError(error, NETWORK_ERROR)) return NETWORK_MESSAGE;
   return '진행 상황을 불러오지 못했어요. 다시 시도해주세요.';
+}
+
+/**
+ * 모양이 아니라 제작 조건을 적은 글인지 (해석 UNSUPPORTED의 COLOR_IS_MATERIAL · ORDER_OPTION).
+ * 모델이 없는 첫 화면은 이 글을 조건 글로 들고 있다가 견적의 요청 글로 넘긴다 (docs/screens.md 5장 37번, S15P31D110-236)
+ */
+export function isConditionText(
+  interpretation: Pick<ModelInterpretation, 'kind' | 'warnings'>,
+): boolean {
+  const code = interpretation.warnings[0]?.code;
+  return (
+    interpretation.kind === 'UNSUPPORTED' &&
+    (code === 'COLOR_IS_MATERIAL' || code === 'ORDER_OPTION')
+  );
 }

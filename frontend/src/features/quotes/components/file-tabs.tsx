@@ -1,9 +1,10 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { X } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
+import { ChevronDown, X } from 'lucide-react';
+import { Badge, type BadgeTone } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Menu } from '@/components/ui/menu';
 import { MiddleTruncate } from '@/components/ui/middle-truncate';
 import { cn } from '@/lib/utils';
 import type { DraftQuoteItem } from '../api/quotes-api';
@@ -27,6 +28,21 @@ type FileTabsProps = {
   addDisabled?: boolean;
   /** 이대로 받으면 운영자 확인으로 가는 품목 (가격 미리보기 reviewItemNos) */
   reviewItemNos?: ReadonlySet<number>;
+  /** 말로 만드는 모델 칩. 아직 견적 품목이 아니라 파일 칩 뒤에 하나만 둔다 (S15P31D110-236) */
+  gen?: GenChip;
+  /** '추가' 메뉴의 '말로 만들기'. 있으면 '파일 추가' 대신 '추가 ▾' 메뉴(파일 · 말로 만들기)를 둔다 */
+  onAddText?: () => void;
+};
+
+type GenChip = {
+  name: string;
+  badge: { text: string; tone: BadgeTone } | null;
+  /** 다 만들었는데 아직 안 본 결과가 있으면 점 (useDoneNotice.unseen) */
+  dot: boolean;
+  selected: boolean;
+  onSelect: () => void;
+  /** 고른 칩의 ✕. 없으면 두지 않는다 (만드는 중에는 '그만 만들기'를 쓴다) */
+  onRemove?: () => void;
 };
 
 /**
@@ -37,7 +53,8 @@ type FileTabsProps = {
  * 휴대폰은 한 줄로 두고 옆으로 밀어 보며, 오른쪽 끝을 흐려 더 있음을 알린다(와이어프레임 v1.1 QuoteNewMobile, docs/screens.md 5장 58번).
  * 끝까지 밀면 마지막 칩이 흐린 자리를 벗어나도록 오른쪽 여백을 흐림 폭만큼 두고, 포커스 선(3px + 3px 띄움)이 잘리지 않게 위아래 여백을 둔다.
  * 다른 곳('다음 모델' · 대화의 파일 이름)에서 고르면 고른 칩이 보이게 줄만 옆으로 민다.
- * 와이어프레임 v1.1의 '말로 만들기' 입구는 말로 만들기를 이 화면에 잇는 S15P31D110-236에서 붙인다('준비 중'으로 두지 않는다, 5장 46번)
+ * 말로 만드는 모델은 파일 칩 뒤에 칩 하나로 둔다(배지 '확인 필요' · '만드는 중' · '확정 필요', 안 본 결과면 점).
+ * 맨 끝 '추가 ▾' 메뉴에서 파일을 더 올리거나 말로 만들기를 시작한다 (와이어프레임 v1.1, S15P31D110-236)
  */
 export function FileTabs({
   items,
@@ -48,6 +65,8 @@ export function FileTabs({
   removeDisabled = false,
   addDisabled = false,
   reviewItemNos,
+  gen,
+  onAddText,
 }: Readonly<FileTabsProps>) {
   const listRef = useRef<HTMLUListElement>(null);
   // 고른 칩이 줄 밖(또는 흐린 끝)에 있으면 줄만 옆으로 민다. scrollIntoView는 화면 전체를 위로 끌어올려 쓰지 않는다
@@ -62,7 +81,7 @@ export function FileTabs({
     } else if (rect.right > box.right - FADE_PX) {
       list.scrollLeft += rect.right - (box.right - FADE_PX);
     }
-  }, [selectedNo]);
+  }, [selectedNo, gen?.selected]);
 
   return (
     <ul
@@ -124,11 +143,96 @@ export function FileTabs({
           </li>
         );
       })}
+      {gen && <GenTab {...gen} removeDisabled={removeDisabled} />}
       <li className="shrink-0">
-        <Button onClick={onAdd} disabled={addDisabled} className="min-h-11">
-          파일 추가
-        </Button>
+        {onAddText ? (
+          <Menu
+            trigger={
+              <Button className="min-h-11">
+                추가
+                <ChevronDown aria-hidden="true" />
+              </Button>
+            }
+            items={[
+              {
+                id: 'file',
+                label: '파일',
+                onSelect: onAdd,
+                disabled: addDisabled,
+              },
+              { id: 'text', label: '말로 만들기', onSelect: onAddText },
+            ]}
+          />
+        ) : (
+          <Button onClick={onAdd} disabled={addDisabled} className="min-h-11">
+            파일 추가
+          </Button>
+        )}
       </li>
     </ul>
+  );
+}
+
+/** 말로 만드는 모델 칩. 파일 칩과 같은 모양이고, 이름은 파일 이름이 아니라 고정폭 글꼴을 쓰지 않는다 */
+function GenTab({
+  name,
+  badge,
+  dot,
+  selected,
+  onSelect,
+  onRemove,
+  removeDisabled,
+}: Readonly<GenChip & { removeDisabled: boolean }>) {
+  const removable = selected && onRemove !== undefined;
+  let tabPadding = 'pr-3.5';
+  if (removable) tabPadding = 'pr-1';
+  else if (badge) tabPadding = 'pr-2';
+  return (
+    <li
+      className={cn(
+        'flex min-h-11 max-w-64 shrink-0 items-center rounded-button border border-input text-label transition-colors',
+        'hover:bg-secondary',
+        selected && 'border-primary bg-info-bg font-semibold hover:bg-info-bg',
+      )}
+    >
+      <button
+        type="button"
+        aria-current={selected || undefined}
+        data-gen-chip=""
+        onClick={onSelect}
+        className={cn(
+          'relative inline-flex min-h-11 min-w-0 items-center gap-2 rounded-button py-1 pl-3.5',
+          tabPadding,
+        )}
+      >
+        {dot && (
+          <>
+            <span
+              aria-hidden="true"
+              className="size-2 shrink-0 rounded-full bg-primary"
+            />
+            <span className="sr-only">새 결과 </span>
+          </>
+        )}
+        <span className="min-w-0 truncate">{name}</span>
+        {badge && (
+          <Badge tone={badge.tone} icon={null}>
+            {badge.text}
+          </Badge>
+        )}
+      </button>
+      {removable && (
+        <Button
+          variant="quiet"
+          size="icon-sm"
+          aria-label={`${name} 빼기`}
+          disabled={removeDisabled}
+          onClick={onRemove}
+          className="mr-1.5 text-foreground"
+        >
+          <X aria-hidden="true" />
+        </Button>
+      )}
+    </li>
   );
 }
