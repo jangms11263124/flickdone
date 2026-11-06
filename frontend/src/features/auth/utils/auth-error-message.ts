@@ -67,7 +67,7 @@ export function signupFailure(error: unknown): AuthFailure<SignupField> {
 }
 
 /** 400 VALIDATION_FAILED의 `details.fields[].path` (backend common/validation.ts) */
-function invalidFields(error: unknown): string[] {
+export function invalidFields(error: unknown): string[] {
   if (!isApiError(error, 'VALIDATION_FAILED')) return [];
   const { fields } = error.details;
   if (!Array.isArray(fields)) return [];
