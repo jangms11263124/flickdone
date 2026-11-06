@@ -93,6 +93,24 @@ export function validateMachineForm(
   else if (!errors.layerHeightsMm && !layers.includes(defaultLayer)) {
     errors.defaultLayerHeightMm = '지원 레이어 두께 중 하나를 입력해주세요.';
   }
+  if (
+    original?.code === policy.settings.PRICING.default_machine_code &&
+    !errors.layerHeightsMm
+  ) {
+    // 견적 계산과 같은 교집합: 장비 두께를 numeric(4,2) 형식의 재질 키와 비교한다.
+    const unavailable = policy.materials.filter(
+      (material) =>
+        material.active &&
+        !layers.some((height) => height.toFixed(2) in material.secPerLayer),
+    );
+    if (unavailable.length) {
+      const affected =
+        unavailable.length === 1
+          ? unavailable[0].code
+          : `${unavailable[0].code} 외 ${unavailable.length - 1}개 재질`;
+      errors.layerHeightsMm = `${affected}에서 고를 수 있는 두께가 없어져요. 각 활성 재질이 지원하는 두께를 하나 이상 포함해주세요.`;
+    }
+  }
   if (Object.keys(errors).length || typeof defaultLayer === 'string')
     return { ok: false, errors };
   return {

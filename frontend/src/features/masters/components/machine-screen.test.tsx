@@ -65,7 +65,7 @@ it('코드 경로와 변경 필드·baseVersion·사유로 편집하고 서버 �
   });
   await open();
   const first = screen.getAllByRole('button', {
-    name: '비활성화',
+    name: `비활성화 ${machine.name}`,
   })[0] as HTMLButtonElement;
   expect(first.disabled).toBe(true);
   fireEvent.click(screen.getByRole('button', { name: '편집 두 번째 장비' }));
@@ -113,7 +113,9 @@ it('추가는 machineProfile 객체를 보내고 상태 변경은 별도 확인 
     baseVersion: policy.version,
     machineProfile: { code: 'NEW', active: true, layerHeightsMm: [0.05, 0.1] },
   });
-  fireEvent.click(screen.getAllByRole('button', { name: '비활성화' })[1]);
+  fireEvent.click(
+    screen.getByRole('button', { name: `비활성화 ${second.name}` }),
+  );
   fireEvent.click(
     within(screen.getByRole('dialog')).getByRole('button', {
       name: '비활성화',
@@ -155,4 +157,19 @@ it('400 필드 오류를 연결하고 409 충돌에서는 재조회 뒤 입력�
   );
   await screen.findByRole('list', { name: '장비 목록' });
   expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+it('기본 장비에서 재질이 고를 두께가 없어지면 필드 오류에 포커스하고 PATCH를 보내지 않는다', async () => {
+  const calls = fakeBackend({ [POLICY]: () => json(200, policy) });
+  await open();
+  fireEvent.click(screen.getByRole('button', { name: `편집 ${machine.name}` }));
+  change('지원 레이어 두께 (mm)', '0.2');
+  change('기본 레이어 두께 (mm)', '0.2');
+  fireEvent.click(screen.getByRole('button', { name: '저장' }));
+  await screen.findByText(/STD_GREY에서 고를 수 있는 두께가 없어져요/);
+  expect(document.activeElement).toBe(
+    screen.getByLabelText('지원 레이어 두께 (mm)'),
+  );
+  expect(calls.filter((call) => call.method === 'PATCH')).toHaveLength(0);
+  expect(screen.getByRole('dialog')).toBeTruthy();
 });

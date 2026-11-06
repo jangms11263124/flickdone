@@ -22,6 +22,7 @@ export function MachineList({
     <ul aria-label="장비 목록" className="grid gap-3">
       {policy.machineProfiles.map((machine) => {
         const block = machineToggleBlock(machine, policy);
+        const toggleLabel = machine.active ? '비활성화' : '다시 활성화';
         return (
           <li
             key={machine.code}
@@ -42,32 +43,42 @@ export function MachineList({
             </div>
             <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <div>
-                <dt>빌드 크기 (X × Y × Z)</dt>
-                <dd>
+                <dt className="text-label text-muted-foreground">
+                  빌드 크기 (X × Y × Z)
+                </dt>
+                <dd className="tabular-nums">
                   {machine.buildXMm} × {machine.buildYMm} × {machine.buildZMm}{' '}
                   mm
                 </dd>
               </div>
               <div>
-                <dt>설정 시간</dt>
-                <dd>{machine.setupSeconds}초</dd>
+                <dt className="text-label text-muted-foreground">설정 시간</dt>
+                <dd className="tabular-nums">{machine.setupSeconds}초</dd>
               </div>
               <div>
-                <dt>시간당 요금</dt>
-                <dd>
+                <dt className="text-label text-muted-foreground">
+                  시간당 요금
+                </dt>
+                <dd className="tabular-nums">
                   <Money amount={machine.hourlyRateKrw} />
                 </dd>
               </div>
               <div>
-                <dt>지원 레이어 두께</dt>
-                <dd>
+                <dt className="text-label text-muted-foreground">
+                  지원 레이어 두께
+                </dt>
+                <dd className="tabular-nums">
                   {machine.layerHeightsMm.map((n) => n.toFixed(2)).join(', ')}{' '}
                   mm
                 </dd>
               </div>
               <div>
-                <dt>기본 레이어 두께</dt>
-                <dd>{machine.defaultLayerHeightMm.toFixed(2)} mm</dd>
+                <dt className="text-label text-muted-foreground">
+                  기본 레이어 두께
+                </dt>
+                <dd className="tabular-nums">
+                  {machine.defaultLayerHeightMm.toFixed(2)} mm
+                </dd>
               </div>
             </dl>
             {canEdit && (
@@ -83,12 +94,13 @@ export function MachineList({
                   <Button
                     size="sm"
                     disabled={!!block}
+                    aria-label={`${toggleLabel} ${machine.name}`}
                     aria-describedby={
                       block ? `machine-block-${machine.code}` : undefined
                     }
                     onClick={() => onToggleActive(machine)}
                   >
-                    {machine.active ? '비활성화' : '다시 활성화'}
+                    {toggleLabel}
                   </Button>
                 </div>
                 {block && (
