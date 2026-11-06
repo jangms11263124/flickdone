@@ -8,7 +8,7 @@ from .wall_rays import ray_thickness
 from .wall_settings import WALL_METHOD, WallMeasurementError, WallSettings
 
 
-def measure_verified_wall(mesh, inspection, settings=WallSettings()):
+def measure_verified_wall(mesh, inspection, settings=WallSettings(), samples_out=None):
     record = {
         "state": "NOT_RUN",
         "method": WALL_METHOD,
@@ -48,6 +48,8 @@ def measure_verified_wall(mesh, inspection, settings=WallSettings()):
         **summary,
     )
     record.update(state="MEASURED")
+    if samples_out is not None:
+        samples_out.update(faceIds=np.asarray(faces), values=np.asarray(values))
     return summary["sampleP01Mm"], record
 
 

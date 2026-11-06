@@ -17,12 +17,13 @@ from .local_wall import inspect_local_wall
 from .measurement import Limits, MeasurementError, load_geometry_file
 from .shape_features import shape_features
 from .wall_contract import wall_local_fields
+from .wall_pins import split_p01
 from .wall_resolution import apply_report_resolution
 from .wall_settings import WALL_VERSION, WallSettings
 from .wall_thickness import measure_verified_wall
 
 # Keep BE's request constant and WORKER_ANALYZER_VERSION aligned at deployment.
-ANALYZER_VERSION = "0.2.3"
+ANALYZER_VERSION = "0.2.4"
 REQUEST_KEYS = {"repair", "wallPercentile", "overhangAngleDeg"}
 
 
@@ -35,6 +36,33 @@ def request_settings(value):
     if type(angle) not in (int, float) or not math.isfinite(angle) or angle <= 0:
         raise ValueError("Invalid overhang angle")
     return InspectionSettings(repair=value["repair"], overhang_angle_deg=angle)
+
+
+def _pin_split_summary(local, wall_record):
+    """AI diagnostics only; the BE contract fields stay wall values (265)."""
+    split = local.get("pinSplit") or {}
+    return {
+        "state": split.get("state"),
+        "reasonCode": split.get("reasonCode"),
+        "pinFaceCount": split.get("pinFaceCount", 0),
+        "minimumPinWidthMm": split.get("minimumPinWidthMm"),
+        "p01State": (wall_record.get("pinSplit") or {}).get("state"),
+    }
+
+
+def _guard_pin_feature_evidence(local, wall_record, feature):
+    """Do not let future feature PASS evidence silently discard detected pins."""
+    applied = any(
+        (record.get("pinSplit") or {}).get("state") == "APPLIED"
+        for record in (local, wall_record)
+    )
+    entry = feature["measurementStatus"]["minFeatureMm"]
+    if applied and entry["state"] not in {"NOT_RUN", "FAILED"}:
+        feature["minFeatureMm"] = None
+        feature["reasonCode"] = "PIN_FEATURE_EVIDENCE_CONFLICT"
+        entry.update(
+            state="FAILED", reasonCode="PIN_FEATURE_EVIDENCE_CONFLICT", evidence=None
+        )
 
 
 def analyze_file(source, unit, settings, directory, *, budget):
@@ -67,15 +95,27 @@ def analyze_file(source, unit, settings, directory, *, budget):
     selected_hash = mesh_digest(target)
     selected_diagnostics = inspection["selectedDiagnostics"]
     wall_settings = WallSettings()
+    p01_samples = {}
     p01, wall_record = phase(
-        "p01", lambda: measure_verified_wall(target, inspection, wall_settings)
+        "p01",
+        lambda: measure_verified_wall(
+            target, inspection, wall_settings, samples_out=p01_samples
+        ),
     )
     wall_settings = replace(
         wall_settings,
         local_timeout_seconds=budget.stage_seconds(wall_settings.local_timeout_seconds),
     )
+    pin_out = {}
     local = phase(
-        "localWall", lambda: inspect_local_wall(target, inspection, wall_settings)
+        "localWall",
+        lambda: inspect_local_wall(target, inspection, wall_settings, pin_out=pin_out),
+    )
+    p01, wall_record = phase(
+        "pinSplit",
+        lambda: split_p01(
+            p01, wall_record, p01_samples, pin_out.get("splitter"), wall_settings
+        ),
     )
     p01, wall_record, local = apply_report_resolution(
         p01, wall_record, local, wall_settings.report_resolution_mm
@@ -96,6 +136,7 @@ def analyze_file(source, unit, settings, directory, *, budget):
             diagnostics=selected_diagnostics,
         ),
     )
+    _guard_pin_feature_evidence(local, wall_record, feature)
     cavity_settings = CavitySettings()
     cavity_settings = replace(
         cavity_settings,
@@ -171,6 +212,7 @@ def analyze_file(source, unit, settings, directory, *, budget):
         "featureReason": feature["reasonCode"],
         "cavityReason": cavity["reasonCode"],
         "featureObservationCount": feature["attachedObservationCount"],
+        "pinSplit": _pin_split_summary(local, wall_record),
         "absenceCandidateApproved": False,
     }
     budget.remaining()

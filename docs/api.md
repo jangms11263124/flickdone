@@ -1457,7 +1457,7 @@ POST /svc_8Kd2xQaP1z/revoke → 200
   "fileId": "0192f39e-...",
   "storageKey": "files/7c1d4e2a9b3f41c8.stl",
   "unit": "MM",
-  "analyzerVersion": "0.2.3",
+  "analyzerVersion": "0.2.4",
   "settings": { "repair": true, "wallPercentile": 1, "overhangAngleDeg": 45 },
   "settingsHash": "a1b2c3"
 }
@@ -1499,7 +1499,7 @@ POST /svc_8Kd2xQaP1z/revoke → 200
 
 ```json
 {
-  "analyzerVersion": "0.2.3",
+  "analyzerVersion": "0.2.4",
   "measuredTarget": "ORIGINAL",
   "repairStatus": "NOT_NEEDED",
   "outputStorageKey": null,
