@@ -881,9 +881,9 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 
 요청 `{ note? }` → 견적 `QUOTED`. 모든 품목에 가격이 있는 리비전만 승인할 수 있다(없으면 조정). 검토 중에 어느 품목의 재질·후공정이 비활성화됐으면 승인할 수 없다 → 활성 재질로 조정하거나 반려. 사유에 `PROHIBITED_KEYWORD`가 있으면 다른 사유와 섞여도 반려만 할 수 있다(결정 A2, 조정도 같음).
 
-**판정 순서**: 검토 건 `404` → 처리됨 `409 REVIEW_ALREADY_RESOLVED` → 금지 키워드 `409 PROHIBITED_KEYWORD_REJECT_ONLY` → 파일(삭제 `410` → `INVALID` `422`) → 가격 없음 `409` → 비활성 재질·후공정 `400`
+**판정 순서**: 검토 건 `404` → 처리됨 `409 REVIEW_ALREADY_RESOLVED` → 금지 키워드 `409 PROHIBITED_KEYWORD_REJECT_ONLY` → 파일(모든 품목을 [ERD 1.9](./erd.md) 순서로: 삭제 `410` → 업로드 중 `409` → `INVALID` `422`) → 가격 없음 `409` → 비활성 재질·후공정 `400`
 
-**에러**: `400 VALIDATION_FAILED` (비활성화된 재질·후공정 품목이 있음) · `409 QUOTE_PRICE_REQUIRED` (`details.itemNos`) · `409 REVIEW_ALREADY_RESOLVED` · `409 PROHIBITED_KEYWORD_REJECT_ONLY` · `422 FILE_INVALID` (`details.itemNo`) · `410 FILE_DELETED`
+**에러**: `400 VALIDATION_FAILED` (비활성화된 재질·후공정 품목이 있음) · `409 QUOTE_PRICE_REQUIRED` (`details.itemNos`) · `409 REVIEW_ALREADY_RESOLVED` · `409 PROHIBITED_KEYWORD_REJECT_ONLY` · `422 FILE_INVALID`·`409 FILE_NOT_READY`·`410 FILE_DELETED` (`details.itemNo`)
 
 ### `POST /admin/review-tasks/{taskId}/adjust` — 품목 조정
 

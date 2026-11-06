@@ -196,6 +196,44 @@ describe('274 파일 오류 판정 순서·견적 생성 품목 위치', () => {
     },
   );
 
+  describe('옵션 변경 POST /quotes/{quoteNo}/revisions', () => {
+    const revise = (f: QuoteFixture, items: object[]) =>
+      server()
+        .post(`/api/v1/quotes/${f.quoteNo}/revisions`)
+        .set('Authorization', f.customer.authorization)
+        .send({ baseRevisionNo: 1, items });
+
+    it('기존 1번 해석 불가 + 2번 삭제 → 2번의 410', async () => {
+      const { f } = await quoted(1);
+      await breakFiles(f);
+      const response = await revise(f, [
+        { itemNo: 1, ...opt },
+        { itemNo: 2, ...opt },
+      ]).expect(410);
+      error(response.body, 'FILE_DELETED', { itemNo: 2 });
+    });
+
+    it('새 파일: 내 사양서 + 남의 파일 → 종류 400보다 먼저 404', async () => {
+      const { f } = await quoted(1);
+      const other = await registerAndLogin(context);
+      const spec = await ownFile(f.customer, {
+        kind: 'SPEC_DOC',
+        format: 'PDF',
+      });
+      const theirs = await ownFile(other);
+      error(
+        (
+          await revise(f, [
+            { itemNo: 1, ...opt },
+            { fileId: spec.publicId, ...opt },
+            { fileId: theirs.publicId, ...opt },
+          ]).expect(404)
+        ).body,
+        'NOT_FOUND',
+      );
+    });
+  });
+
   it('구매: 1번 해석 불가 + 2번 삭제 → 2번의 410', async () => {
     const { f, result } = await quoted(1);
     expect(result.status).toBe('QUOTED');
