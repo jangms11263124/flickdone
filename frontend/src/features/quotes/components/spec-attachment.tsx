@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { MiddleTruncate } from '@/components/ui/middle-truncate';
@@ -24,6 +24,17 @@ export function SpecAttachment({
 }>) {
   const input = useRef<HTMLInputElement>(null);
   const { spec, upload, removing, error } = state;
+  // 붙이기 · 빼기를 누르면 그 버튼이 진행 표시 · 첨부 버튼으로 바뀌어 포커스를 잃는다.
+  // 끝나서 줄이 자리를 잡으면 그 줄의 버튼(빼기 X · 첨부)으로 포커스를 돌려준다 (docs/ui-rules.md 10.2)
+  const actionRef = useRef<HTMLButtonElement>(null);
+  const focusAfter = useRef(false);
+  const settled = upload ? null : spec ? 'attached' : 'empty';
+  useEffect(() => {
+    if (settled === null || !focusAfter.current) return;
+    focusAfter.current = false;
+    const active = document.activeElement;
+    if (!active || active === document.body) actionRef.current?.focus();
+  }, [settled]);
 
   let body;
   if (upload) {
@@ -37,9 +48,6 @@ export function SpecAttachment({
         >
           {upload.progress < 1 ? `올리는 중 ${percent}%` : '붙이는 중'}
         </span>
-        <span role="status" className="sr-only">
-          {upload.progress < 1 ? '사양서 올리는 중' : '사양서 붙이는 중'}
-        </span>
       </SpecName>
     );
   } else if (spec) {
@@ -47,10 +55,14 @@ export function SpecAttachment({
       <SpecName name={spec.name}>
         {/* 빼기는 덜 중요한 행동이라 평소에는 아이콘만 (docs/ui-rules.md 2.2) */}
         <Button
+          ref={actionRef}
           variant="quiet"
           size="icon-sm"
           aria-label={`사양서 ${spec.name} 빼기`}
-          onClick={() => void state.remove()}
+          onClick={() => {
+            focusAfter.current = true;
+            void state.remove();
+          }}
           disabled={disabled || removing}
           className="shrink-0 focus-visible:bg-accent"
         >
@@ -61,6 +73,7 @@ export function SpecAttachment({
   } else {
     body = (
       <Button
+        ref={actionRef}
         variant="quiet"
         onClick={() => input.current?.click()}
         disabled={disabled}
@@ -76,6 +89,14 @@ export function SpecAttachment({
       <div className="flex min-w-0 max-w-full items-center sm:ml-auto">
         {body}
       </div>
+      {/* 처음부터 있는 알림 영역. 줄과 함께 새로 그리면 첫 문구를 놓친다 (docs/ui-rules.md 10.4) */}
+      <span role="status" className="sr-only">
+        {upload
+          ? upload.progress < 1
+            ? '사양서 올리는 중'
+            : '사양서 붙이는 중'
+          : ''}
+      </span>
       <input
         ref={input}
         type="file"
@@ -85,6 +106,7 @@ export function SpecAttachment({
           const file = event.currentTarget.files?.[0];
           event.currentTarget.value = '';
           if (!file) return;
+          focusAfter.current = true;
           void state.attach(file).then((attached) => {
             if (attached) onAttached?.();
           });

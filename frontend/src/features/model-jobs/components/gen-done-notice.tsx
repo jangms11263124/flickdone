@@ -73,7 +73,12 @@ export function GenDoneNotice({
             ))}
           </p>
         </div>
-        <Button onClick={onView} className="shrink-0">
+        {/* '보기'만으로는 무엇을 보는지 몰라 알림 제목을 설명으로 잇는다 (docs/ui-rules.md 10.4) */}
+        <Button
+          onClick={onView}
+          aria-describedby={titleId}
+          className="shrink-0"
+        >
           보기
         </Button>
         <Button

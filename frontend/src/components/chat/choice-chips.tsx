@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils';
 
 /** 고르는 칩 · 카드 공통 모양. 고른 것은 파란 테두리 · 배경으로, 키보드 포커스는 링으로 보인다 */
 export const choiceClassName =
-  'cursor-pointer border border-input bg-background transition-colors hover:bg-secondary has-checked:border-primary has-checked:bg-info-bg has-focus-visible:ring-3 has-focus-visible:ring-ring has-disabled:cursor-not-allowed has-disabled:opacity-60';
+  'cursor-pointer border border-input bg-background transition-colors hover:bg-secondary has-checked:border-primary has-checked:bg-info-bg has-focus-visible:ring-2 has-focus-visible:ring-ring has-disabled:cursor-not-allowed has-disabled:opacity-60';
 
 export type ChoiceOption<T extends string> = {
   value: T;

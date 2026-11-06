@@ -28,6 +28,10 @@ const POINTER_FOCUS: FocusOptions & { focusVisible?: boolean } = {
   focusVisible: false,
 };
 
+/** 목록의 data-input 값. 마우스 · 손가락이면 pointer, 아니면 keyboard */
+const inputMode = (byPointer: boolean | undefined) =>
+  byPointer ? 'pointer' : 'keyboard';
+
 function Select(props: React.ComponentProps<typeof SelectPrimitive.Root>) {
   // 렌더할 때 읽지 않고 이벤트에서만 바꾸는 값이라 상태 대신 ref로 둔다
   const focusRef = React.useRef<SelectFocus>({
@@ -119,19 +123,34 @@ type SelectContentProps = Omit<
   'position'
 >;
 
-/** 목록. 칸과 같은 너비로 6px 아래에 열리고, 화면보다 길면 안에서 스크롤된다 */
+/**
+ * 목록. 칸과 같은 너비로 6px 아래에 열리고, 화면보다 길면 안에서 스크롤된다.
+ * 마지막 조작이 키보드인지 마우스 · 손가락인지 data-input에 둔다. 브라우저는 목록 안 포커스를 마우스로 짚어도
+ * :focus-visible로 보므로, 항목의 포커스 선은 이 값으로 키보드일 때만 보인다
+ */
 function SelectContent({
   className,
   children,
   sideOffset = 6,
   collisionPadding = 16,
+  ref,
   onKeyDown,
   onPointerDown,
+  onPointerMove,
   onPointerDownOutside,
   onCloseAutoFocus,
   ...props
 }: SelectContentProps) {
   const focusRef = React.useContext(SelectFocusContext);
+  // 열릴 때는 열기 칸을 다룬 방식을 따른다
+  const setRef = React.useCallback(
+    (node: HTMLDivElement | null) => {
+      if (node) node.dataset.input = inputMode(focusRef?.current.byPointer);
+      if (typeof ref === 'function') ref(node);
+      else if (ref) ref.current = node;
+    },
+    [focusRef, ref],
+  );
 
   // Radix는 닫을 때 열기 칸에 포커스를 그냥 돌려보내, 마우스로 열고 바깥(열기 칸 포함)을 눌러 닫아도 브라우저가 링을 그린다.
   // 마지막 조작이 마우스 · 손가락이면 링 없이 돌려보낸다
@@ -157,15 +176,22 @@ function SelectContent({
           className,
         )}
         {...props}
+        ref={setRef}
         // 타입에서 빼도 펼친 props로는 들어올 수 있어 마지막에 고정한다
         position="popper"
         onKeyDown={(event) => {
           if (focusRef) focusRef.current.byPointer = false;
+          event.currentTarget.dataset.input = inputMode(false);
           onKeyDown?.(event);
         }}
         onPointerDown={(event) => {
           if (focusRef) focusRef.current.byPointer = true;
           onPointerDown?.(event);
+        }}
+        onPointerMove={(event) => {
+          if (focusRef) focusRef.current.byPointer = true;
+          event.currentTarget.dataset.input = inputMode(true);
+          onPointerMove?.(event);
         }}
         onPointerDownOutside={(event) => {
           if (focusRef) focusRef.current.byPointer = true;
@@ -185,7 +211,10 @@ function SelectContent({
 
 /**
  * 항목. 높이 44px 이상이고, 마우스 · 키보드로 짚은 항목은 옅은 바탕,
- * 고른 항목은 파란 바탕 · 굵은 글자 · 오른쪽 체크로 색 말고도 구분한다
+ * 고른 항목은 파란 바탕 · 굵은 글자 · 오른쪽 체크로 색 말고도 구분한다.
+ * 옅은 바탕은 목록 바탕과 거의 같아 키보드로 옮긴 항목은 안쪽에 포커스 선(전역 :focus-visible)을 더 긋는다.
+ * 목록 밖으로 그리면 옆 항목 · 목록 가장자리에 가려져 안쪽으로 당기고, 마우스 · 손가락으로 짚을 때는 긋지 않는다
+ * (SelectContent의 data-input, docs/ui-rules.md 2.10 · 10.1)
  */
 function SelectItem({
   className,
@@ -197,7 +226,7 @@ function SelectItem({
       data-slot="select-item"
       className={cn(
         // 모서리는 목록(card 16px)에서 안쪽 여백 6px를 뺀 10px라 목록 모서리와 나란하다
-        'relative flex min-h-11 w-full cursor-pointer items-center rounded-[calc(var(--radius-card)_-_6px)] py-2.5 pr-10 pl-3 text-body outline-none select-none data-disabled:pointer-events-none data-disabled:text-disabled-text data-[state=checked]:bg-accent data-[state=checked]:font-semibold data-[state=checked]:text-accent-foreground data-[state=unchecked]:data-highlighted:bg-secondary',
+        'relative flex min-h-11 w-full cursor-pointer items-center rounded-[calc(var(--radius-card)_-_6px)] py-2.5 pr-10 pl-3 text-body select-none focus-visible:-outline-offset-2 in-data-[input=pointer]:outline-none data-disabled:pointer-events-none data-disabled:text-disabled-text data-[state=checked]:bg-accent data-[state=checked]:font-semibold data-[state=checked]:text-accent-foreground data-[state=unchecked]:data-highlighted:bg-secondary',
         className,
       )}
       {...props}

@@ -1,8 +1,9 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Sentences } from '@/components/ui/sentences';
+import { refocusWithin } from '@/lib/focus';
 import type { FileAnalysis } from '@/features/files/api/files-api';
 import {
   previewRevision,
@@ -29,6 +30,17 @@ const PROBLEMS: Record<PreviewProblem, string> = {
   unsupported: 'STL · OBJ 파일만 미리 볼 수 있어요.',
   unavailable: '미리보기를 불러오지 못했어요.',
 };
+
+/**
+ * 다시 불러오면 안내가 미리보기로 바뀌어 누른 버튼이 사라진다. 그 자리에 생기는 3D 화면 · 버튼으로
+ * 포커스를 옮긴다 (docs/ui-rules.md 10.2)
+ */
+function retryHere(event: MouseEvent<HTMLButtonElement>, retry: () => void) {
+  const notice = event.currentTarget.closest('[role="alert"], [role="status"]');
+  retry();
+  const anchor = notice?.parentElement;
+  if (notice && anchor) refocusWithin(anchor, notice.previousElementSibling);
+}
 
 function PreviewMessage({
   error = false,
@@ -92,7 +104,7 @@ function FilePreviewSession({
             <Button
               variant="secondary"
               className="justify-self-center"
-              onClick={preview.retry}
+              onClick={(event) => retryHere(event, preview.retry)}
             >
               다시 불러오기
             </Button>
@@ -146,7 +158,11 @@ function PreviewContent({
         <p className="text-danger">분석 정보를 불러오지 못했어요.</p>
         {onRetryAnalysis && (
           <div>
-            <Button variant="soft" size="sm" onClick={onRetryAnalysis}>
+            <Button
+              variant="soft"
+              size="sm"
+              onClick={(event) => retryHere(event, onRetryAnalysis)}
+            >
               다시 불러오기
             </Button>
           </div>

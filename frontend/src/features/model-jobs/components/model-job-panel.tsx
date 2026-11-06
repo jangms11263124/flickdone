@@ -1,6 +1,13 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import { refocusWithin } from '@/lib/focus';
 import { RetryAlert } from '@/features/quotes/components/retry-alert';
 import type { ModelJob, ModelJobFailure } from '../api/model-jobs-api';
 import { canEditValues } from '../utils/job-messages';
@@ -130,12 +137,30 @@ export function ModelJobPanel({
         </div>
       )}
       {/* 대기 → 만드는 중 → 실패로 바뀔 때 툭 바뀌지 않게 짧게 나타낸다 (움직임 줄이기면 globals.css가 끈다) */}
-      <div
-        key={phase ?? 'loading'}
-        className="animate-in duration-200 fade-in-0"
-      >
-        {body}
-      </div>
+      <PhaseCard key={phase ?? 'loading'}>{body}</PhaseCard>
+    </div>
+  );
+}
+
+/**
+ * 단계마다 새로 그리는 카드. 바뀌는 순간 포커스가 카드 안(그만 만들기 등)에 있었으면
+ * 새 카드의 첫 누를 곳으로 옮긴다. 그대로 두면 포커스가 문서 밖으로 빠진다 (docs/ui-rules.md 10.2)
+ */
+function PhaseCard({ children }: Readonly<{ children: ReactNode }>) {
+  const ref = useRef<HTMLDivElement>(null);
+  // 정리 함수는 DOM에서 빼기 전에 돌아 그때는 아직 포커스가 카드 안에 있다
+  useLayoutEffect(() => {
+    const root = ref.current;
+    if (!root) return;
+    return () => {
+      const anchor = root.parentElement;
+      if (anchor && root.contains(root.ownerDocument.activeElement))
+        refocusWithin(anchor, root.previousElementSibling);
+    };
+  }, []);
+  return (
+    <div ref={ref} className="animate-in duration-200 fade-in-0">
+      {children}
     </div>
   );
 }

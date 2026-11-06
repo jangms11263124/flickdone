@@ -667,7 +667,7 @@ function FileName({
       type="button"
       onClick={() => onSelect(item.itemNo)}
       className={cn(
-        'rounded-badge text-left font-mono text-caption text-muted-foreground underline-offset-2 hover:underline focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none',
+        'rounded-badge text-left font-mono text-caption text-muted-foreground underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
         truncateMiddle && 'max-w-full justify-self-start truncate',
       )}
     >

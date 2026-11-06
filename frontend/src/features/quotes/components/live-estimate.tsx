@@ -174,7 +174,10 @@ export function EstimateTotal({
           className,
         )}
       >
-        <p className="text-label text-warning">금액을 계산하지 못했어요</p>
+        {/* 새로 생기는 실패 안내라 alert로 읽힌다 (docs/ui-rules.md 10.4) */}
+        <p role="alert" className="text-label text-warning">
+          금액을 계산하지 못했어요
+        </p>
         <Button variant="quiet" onClick={onRetry}>
           다시 계산하기
         </Button>
@@ -207,7 +210,10 @@ export function EstimateTotal({
         className,
       )}
     >
+      {/* 합계 · 차액 · 안내가 바뀌면 읽어 준다(펼침 버튼은 빼고). 다시 계산하는 동안은 기다렸다 읽는다 */}
       <div
+        aria-live="polite"
+        aria-busy={updating}
         className={cn(
           'grid min-w-0 flex-1 gap-0.5 lg:flex-none',
           end && 'lg:justify-items-end',
@@ -248,7 +254,6 @@ export function EstimateTotal({
             'grid gap-0.5',
             end && 'lg:justify-items-end',
             !open && !external && 'max-lg:sr-only',
-            updating && 'opacity-60',
           )}
         >
           <p className="text-caption text-muted-foreground">
@@ -310,7 +315,13 @@ export function EstimateBreakdown({
       <h3 id={headingId} className="text-label font-semibold">
         금액 자세히
       </h3>
-      <dl className={cn('grid gap-2 text-label', updating && 'opacity-60')}>
+      <dl
+        className={cn(
+          'grid gap-2 text-label',
+          // 투명도로 흐리면 대비가 모자라 흐린 글자색으로 둔다 (docs/ui-rules.md 10.3)
+          updating && 'text-muted-foreground',
+        )}
+      >
         <DetailRows summary={summary} lines={lines} />
       </dl>
     </section>

@@ -1,8 +1,10 @@
 'use client';
 
+import type { MouseEvent } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Sentences } from '@/components/ui/sentences';
+import { refocusWithin } from '@/lib/focus';
 import type { ModelJobOperation } from '../api/model-jobs-api';
 import {
   makingSeconds,
@@ -80,13 +82,16 @@ export function EditResultCard({
           {!applied && (
             <div className="grid gap-2 sm:flex sm:flex-wrap sm:justify-end">
               {onOriginal ? (
-                <Button onClick={() => onSelect(number)} disabled={locked}>
+                <Button
+                  onClick={(event) => selectHere(event, () => onSelect(number))}
+                  disabled={locked}
+                >
                   {versionDirection(number)}
                 </Button>
               ) : (
                 <>
                   <Button
-                    onClick={() => onSelect(0)}
+                    onClick={(event) => selectHere(event, () => onSelect(0))}
                     disabled={using || locked}
                   >
                     원본 그대로
@@ -114,6 +119,16 @@ export function EditResultCard({
       )}
     </ResultCard>
   );
+}
+
+/**
+ * 원본 · 수정을 오가면 버튼 줄이 다른 버튼으로 바뀌어 누른 버튼이 사라진다.
+ * 같은 줄의 첫 버튼으로 포커스를 옮긴다 (docs/ui-rules.md 10.2)
+ */
+function selectHere(event: MouseEvent<HTMLButtonElement>, select: () => void) {
+  const row = event.currentTarget.parentElement;
+  select();
+  if (row) refocusWithin(row);
 }
 
 /** 마지막 카드의 안내: 수정을 보고 있으면 원본이 남는다는 것, 원본을 보고 있거나 이미 썼으면 견적에 무엇이 들어 있는지 */

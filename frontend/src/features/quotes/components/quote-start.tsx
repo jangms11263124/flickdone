@@ -16,6 +16,7 @@ import { ChatBubble, ChatCard, ChatNote } from '@/components/chat/chat-message';
 import { ExampleChips } from '@/components/chat/example-chips';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Sentences } from '@/components/ui/sentences';
+import { refocusWithin } from '@/lib/focus';
 import { useSession } from '@/features/auth/hooks/use-session';
 import { loginHref } from '@/features/auth/utils/login-redirect';
 import { ModelDropZone } from '@/features/files/components/model-drop-zone';
@@ -488,7 +489,17 @@ function NextStep({
             text={`올리지 못한 파일이 ${problemCount}개 있어요. 빼거나 다시 올리면 나머지 파일로 계속할 수 있어요.`}
           />
         </p>
-        <Button variant="primary" onClick={onSkipProblems}>
+        <Button
+          variant="primary"
+          onClick={(event) => {
+            // 누르면 이 줄이 '만드는 중'으로 바뀌어 버튼이 사라진다. 실패하면 생기는 '다시 시도'로 포커스를 옮긴다 (docs/ui-rules.md 10.2)
+            const row = event.currentTarget.parentElement;
+            const anchor = row?.parentElement;
+            onSkipProblems();
+            if (row && anchor)
+              refocusWithin(anchor, row.previousElementSibling);
+          }}
+        >
           올린 파일로 계속
         </Button>
       </div>
