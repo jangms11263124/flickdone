@@ -50,7 +50,9 @@ docker build --progress=plain --build-arg PIP_CACHE_SCOPE=protected \
 docker save "d110-cpu-worker:$image_tag" | gzip > "$image_dir/cpu-worker-image.tar.gz.partial"
 mv "$image_dir/cpu-worker-image.tar.gz.partial" "$image_dir/cpu-worker-image.tar.gz"
 (cd -- "$image_dir" && sha256sum cpu-worker-image.tar.gz > cpu-worker-image.tar.gz.sha256)
+(cd -- "$image_dir" && sha256sum -c cpu-worker-image.tar.gz.sha256)
 printf 'd110-cpu-worker:%s\n' "$image_tag" > "$image_dir/cpu-worker-image.txt"
+docker image rm "d110-cpu-worker:$image_tag"
 remote_dir="d110-worker-deploy/releases/$CI_COMMIT_SHA/$release_pipeline"
 ssh -F "$ssh_config" worker "mkdir -p '$remote_dir'"
 scp -F "$ssh_config" "$image_dir/cpu-worker-image.tar.gz" \

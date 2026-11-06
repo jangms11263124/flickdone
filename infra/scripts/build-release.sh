@@ -31,6 +31,8 @@ for image in backend backend-migration frontend; do
   docker save "d110-$image:$image_tag" | gzip > "$image_dir/$image-image.tar.gz.partial"
   mv -- "$image_dir/$image-image.tar.gz.partial" "$image_dir/$image-image.tar.gz"
   (cd -- "$image_dir" && sha256sum "$image-image.tar.gz" > "$image-image.tar.gz.sha256")
+  (cd -- "$image_dir" && sha256sum -c "$image-image.tar.gz.sha256")
   printf '%s\n' "d110-$image:$image_tag" > "$image_dir/$image-image.txt"
+  docker image rm "d110-$image:$image_tag"
 done
 echo "Saved image files to $image_dir"
