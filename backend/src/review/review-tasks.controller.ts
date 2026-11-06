@@ -97,7 +97,7 @@ export class ReviewTasksController {
   @ApiErrors({
     400: 'VALIDATION_FAILED (비활성화된 재질·후공정 품목, details.itemNos)',
     404: 'NOT_FOUND',
-    409: 'QUOTE_PRICE_REQUIRED (details.itemNos) · REVIEW_ALREADY_RESOLVED · PROHIBITED_KEYWORD_REJECT_ONLY (금지 키워드 사유, 반려만 가능)',
+    409: 'QUOTE_PRICE_REQUIRED (details.itemNos) · REVIEW_ALREADY_RESOLVED · PROHIBITED_KEYWORD_REJECT_ONLY (금지 키워드 사유, 반려만 가능) · FILE_NOT_READY (details.itemNo)',
     410: 'FILE_DELETED (details.itemNo)',
     422: 'FILE_INVALID (details.itemNo)',
   })

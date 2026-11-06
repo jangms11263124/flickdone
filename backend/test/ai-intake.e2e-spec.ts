@@ -94,6 +94,7 @@ async function fixture(
       unit: 'MM',
       status: 'UPLOADED',
       uploadKey: `test/${fileId}`,
+      storageKey: `files/${fileId}`,
       originalName: `case-${index}.stl`,
     });
     files.push({ id: fileId, publicId: publicFileId });
@@ -261,6 +262,7 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
       unit: 'MM',
       status: 'UPLOADED',
       uploadKey: `test/${fileId}`,
+      storageKey: `files/${fileId}`,
     });
     await request(app.getHttpServer())
       .post(`/api/v1/quotes/${f.quote.quoteNo}/items`)
@@ -881,6 +883,7 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
       unit: 'MM',
       status: 'UPLOADED',
       uploadKey: `test/${id}`,
+      storageKey: `files/${id}`,
     });
     const payload = {
       requestText: '투명 레진 2개',

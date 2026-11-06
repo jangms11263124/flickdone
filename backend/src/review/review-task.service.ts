@@ -39,6 +39,7 @@ import {
   quoteFiles,
   quoteItems as currentItems,
 } from '../quotes/quote.repository';
+import { firstFileProblem, type FileProblem } from '../files/file-errors';
 import { readRagMatches } from '../quotes/quote-read';
 import { QuoteService } from '../quotes/quote.service';
 import { adjustedItems, manualPrices } from './review-adjust';
@@ -47,6 +48,11 @@ import type {
   reviewTaskListQuerySchema,
 } from './review-task.schema';
 
+const APPROVE_FILE_MESSAGES: Record<FileProblem, string> = {
+  FILE_DELETED: '원본이 삭제된 파일이 있어 승인할 수 없습니다',
+  FILE_NOT_READY: '업로드가 끝나지 않은 파일이 있어 승인할 수 없습니다',
+  FILE_INVALID: '읽을 수 없는 파일이 있어 승인할 수 없습니다',
+};
 const notFound = () =>
   new ApiError(HttpStatus.NOT_FOUND, 'NOT_FOUND', '검토 건을 찾을 수 없습니다');
 const alreadyResolved = () =>
@@ -316,8 +322,7 @@ export class ReviewTaskService {
           finishCodes: quoteRevisionItems.finishCodes,
           unitPrice: quoteRevisionItems.unitPriceKrw,
           lineTotal: quoteRevisionItems.lineTotalKrw,
-          fileStatus: uploadedFiles.status,
-          fileDeletedAt: uploadedFiles.deletedAt,
+          file: uploadedFiles,
         })
         .from(quoteRevisionItems)
         .innerJoin(
@@ -326,23 +331,15 @@ export class ReviewTaskService {
         )
         .where(eq(quoteRevisionItems.quoteRevisionId, task.quoteRevisionId))
         .orderBy(asc(quoteRevisionItems.itemNo));
-      // 구매할 수 없는 확정 견적을 만들지 않는다 → 반려만 가능 (erd 4.14). 삭제를 먼저 본다 (erd 1.9)
-      for (const i of items) {
-        if (i.fileDeletedAt)
-          throw new ApiError(
-            HttpStatus.GONE,
-            'FILE_DELETED',
-            '원본이 삭제된 파일이 있어 승인할 수 없습니다',
-            { itemNo: i.itemNo },
-          );
-        if (i.fileStatus === 'INVALID')
-          throw new ApiError(
-            HttpStatus.UNPROCESSABLE_ENTITY,
-            'FILE_INVALID',
-            '읽을 수 없는 파일이 있어 승인할 수 없습니다',
-            { itemNo: i.itemNo },
-          );
-      }
+      // 구매할 수 없는 확정 견적을 만들지 않는다 → 반려만 가능 (erd 4.14). 겹치면 erd 1.9 순서
+      const problem = firstFileProblem(items, (i) => i.file);
+      if (problem)
+        throw new ApiError(
+          problem.status,
+          problem.code,
+          APPROVE_FILE_MESSAGES[problem.code],
+          { itemNo: problem.entry.itemNo },
+        );
       const unpriced = items
         .filter((i) => i.unitPrice === null || i.lineTotal === null)
         .map((i) => i.itemNo);

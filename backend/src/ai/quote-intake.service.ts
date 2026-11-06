@@ -11,6 +11,7 @@ import { uuidv7 } from '../common/uuid';
 import { parseBody } from '../common/validation';
 import { DRIZZLE, type Db } from '../db/drizzle.module';
 import * as s from '../db/schema';
+import { firstFileProblem, type FileProblem } from '../files/file-errors';
 import { clarificationMaxRounds } from '../policy/policy.schema';
 import {
   IntakeAuthentication,
@@ -39,6 +40,11 @@ import { SpecReaderService, type SpecReading } from './spec-reader.service';
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 type Quote = typeof s.quotes.$inferSelect;
 type File = typeof s.uploadedFiles.$inferSelect;
+const FILE_PROBLEM_MESSAGES: Record<FileProblem, string> = {
+  FILE_DELETED: '삭제된 파일입니다',
+  FILE_NOT_READY: '파일 업로드를 완료해 주세요',
+  FILE_INVALID: '사용할 수 없는 파일입니다',
+};
 const reviewSchema = z.object({
   keywords: z.array(z.string()),
   prohibited_keywords: z.array(z.string()),
@@ -137,16 +143,22 @@ export class QuoteIntakeService {
       return work(tx, quote);
     });
   }
+  /**
+   * 요청 파일(공개 id)을 UUID 순으로 잠그고 확인한다. 판정 순서: 없거나 남의 파일 404 → 종류 400
+   * → 파일 상태(ERD 1.9: 삭제 410 → 업로드 중 409 → 해석 불가 422, 같은 종류면 앞 항목).
+   * details: 어느 품목인지 (견적 생성 { itemIndex }, 다시 견적 { itemNo }). 404에는 붙이지 않는다
+   */
   private async files(
     tx: Tx,
     actor: IntakeActor,
-    ids: string[],
-    kind: 'MODEL' | 'SPEC_DOC',
-    // 삭제·무효 파일이 어느 품목인지 알릴 때 (다시 견적: { itemNo })
-    details?: (index: number) => Record<string, unknown>,
+    entries: {
+      id: string;
+      kind: 'MODEL' | 'SPEC_DOC';
+      details?: Record<string, unknown>;
+    }[],
   ) {
-    const result = new Map<string, File>();
-    // 파일을 UUID 순으로 잠근다. 외부 ID를 SQL 값으로만 사용한다.
+    const ids = entries.map((entry) => entry.id);
+    // 외부 ID를 SQL 값으로만 사용한다.
     const rows = await tx
       .select()
       .from(s.uploadedFiles)
@@ -162,8 +174,8 @@ export class QuoteIntakeService {
       )
       .orderBy(asc(s.uploadedFiles.id))
       .for('share');
-    for (const [index, id] of ids.entries()) {
-      const row = rows.find((file) => file.publicId === id);
+    const found = entries.map((entry) => {
+      const row = rows.find((file) => file.publicId === entry.id);
       if (
         !row ||
         (actor.kind === 'USER'
@@ -171,35 +183,25 @@ export class QuoteIntakeService {
           : row.guestSessionId !== actor.id)
       )
         throw notFound();
-      if (row.deletedAt || row.purgedAt)
-        throw new ApiError(
-          410,
-          'FILE_DELETED',
-          '삭제된 파일입니다',
-          details?.(index),
-        );
-      if (row.kind !== kind)
-        throw new ApiError(
-          400,
-          'VALIDATION_FAILED',
-          '파일 종류가 맞지 않습니다',
-        );
-      if (row.status === 'INVALID')
-        throw new ApiError(
-          422,
-          'FILE_INVALID',
-          '사용할 수 없는 파일입니다',
-          details?.(index),
-        );
-      if (row.status !== 'UPLOADED')
-        throw new ApiError(
-          409,
-          'FILE_NOT_READY',
-          '파일 업로드를 완료해 주세요',
-        );
-      result.set(id, row);
-    }
-    return result;
+      return { ...entry, row };
+    });
+    const wrongKind = found.find((entry) => entry.row.kind !== entry.kind);
+    if (wrongKind)
+      throw new ApiError(
+        400,
+        'VALIDATION_FAILED',
+        '파일 종류가 맞지 않습니다',
+        wrongKind.details,
+      );
+    const problem = firstFileProblem(found, (entry) => entry.row);
+    if (problem)
+      throw new ApiError(
+        problem.status,
+        problem.code,
+        FILE_PROBLEM_MESSAGES[problem.code],
+        problem.entry.details,
+      );
+    return new Map<string, File>(found.map((entry) => [entry.id, entry.row]));
   }
   private async policy(tx: Tx) {
     // 하나의 트랜잭션 연결에서 쿼리를 동시에 실행하지 않는다 (pg 9 호환).
@@ -498,16 +500,19 @@ export class QuoteIntakeService {
         )
         .orderBy(asc(s.uploadedFiles.id))
         .for('update');
-      const files = await this.files(
-        tx,
-        actor,
-        input.items.map((item) => item.fileId),
-        'MODEL',
-      );
+      // 품목·사양서를 함께 판정한다 (ERD 1.9). 품목 오류는 요청 배열 위치(itemIndex, 0부터)
+      const files = await this.files(tx, actor, [
+        ...input.items.map((item, itemIndex) => ({
+          id: item.fileId,
+          kind: 'MODEL' as const,
+          details: { itemIndex },
+        })),
+        ...(input.specFileId
+          ? [{ id: input.specFileId, kind: 'SPEC_DOC' as const }]
+          : []),
+      ]);
       if (input.specFileId) {
-        spec = (
-          await this.files(tx, actor, [input.specFileId], 'SPEC_DOC')
-        ).get(input.specFileId);
+        spec = files.get(input.specFileId);
         const used = await tx
           .select({ id: s.quotes.id })
           .from(s.quotes)
@@ -593,9 +598,11 @@ export class QuoteIntakeService {
       const files = await this.files(
         tx,
         actor,
-        chosen.map((item) => item.fileRef),
-        'MODEL',
-        (index) => ({ itemNo: chosen[index]!.itemNo }),
+        chosen.map((item) => ({
+          id: item.fileRef,
+          kind: 'MODEL' as const,
+          details: { itemNo: item.itemNo },
+        })),
       );
       const { materials } = await this.policy(tx);
       // 만들어진 견적만 센다 (이 트랜잭션이 롤백되면 센 것도 되돌아감)
@@ -676,7 +683,9 @@ export class QuoteIntakeService {
     const patch = parseBody(itemCreateSchema, body);
     return this.db.transaction(async (tx) => {
       await this.lockActor(tx, actor);
-      const files = await this.files(tx, actor, [patch.fileId], 'MODEL');
+      const files = await this.files(tx, actor, [
+        { id: patch.fileId, kind: 'MODEL' },
+      ]);
       const quote = await this.ownedQuote(tx, actor, quoteNo, true);
       this.editable(quote);
       const policy = await this.policy(tx);
@@ -825,7 +834,9 @@ export class QuoteIntakeService {
       const patch = parseBody(commonPatchSchema, body);
       if (patch.specFileId)
         spec = (
-          await this.files(tx, actor, [patch.specFileId], 'SPEC_DOC')
+          await this.files(tx, actor, [
+            { id: patch.specFileId, kind: 'SPEC_DOC' },
+          ])
         ).get(patch.specFileId)!;
       else if (patch.specFileId === null) spec = null;
       const previousSpecId = quote.specFileId;

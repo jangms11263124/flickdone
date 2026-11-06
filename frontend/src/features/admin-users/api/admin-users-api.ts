@@ -33,3 +33,19 @@ export function reinviteAdminUser(userId: string): Promise<void> {
     { method: 'POST' },
   );
 }
+
+export type AdminUserUpdate = ApiRequestBody<'/admin/users/{userId}', 'patch'>;
+
+/**
+ * 역할·상태 변경 (PATCH /admin/users/{userId}). 바뀌면 그 계정의 로그인이 모두 풀린다.
+ * 비밀번호를 설정한 적 없는 초대 계정을 다시 활성화하면 응답 상태가 INVITED로 돌아온다 (docs/api.md 9장)
+ */
+export function updateAdminUser(
+  userId: string,
+  body: AdminUserUpdate,
+): Promise<AdminUser> {
+  return apiRequest<AdminUser>(`/admin/users/${encodeURIComponent(userId)}`, {
+    method: 'PATCH',
+    body,
+  });
+}

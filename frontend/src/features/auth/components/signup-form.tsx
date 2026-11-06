@@ -11,12 +11,10 @@ import {
 import { flushSync } from 'react-dom';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { Check } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { PasswordInput } from '@/components/ui/password-input';
 import { requestSignup, type AuthSession } from '../api/auth-api';
 import { useSignedInRedirect } from '../hooks/use-signed-in-redirect';
 import { startSession, useSessionStore } from '../stores/session-store';
@@ -27,11 +25,8 @@ import {
 } from '../utils/auth-error-message';
 import {
   EMPTY_SIGNUP,
-  PASSWORD_MIN,
   SIGNUP_FIELDS,
   firstErrorField,
-  passwordLongEnough,
-  passwordsMatch,
   toSignupBody,
   validateSignup,
   type FieldErrors,
@@ -42,6 +37,7 @@ import { focusField } from '../utils/focus-field';
 import { handOverLoginEmail } from '../utils/login-email';
 import { loginHref, quoteNoFromNext } from '../utils/login-redirect';
 import { AUTH_BUTTON_SHAPE, AuthCard, FormAlert } from './auth-card';
+import { NewPasswordFields } from './new-password-fields';
 import { PrivacyConsent } from './privacy-consent';
 import { SocialSignIn } from './social-sign-in';
 
@@ -194,51 +190,7 @@ export function SignupForm() {
             onChange={change('email')}
           />
         </Field>
-        <Field
-          label="비밀번호"
-          description={
-            // 오류가 있으면 오류만 보인다(같은 말을 두 줄로 되풀이하지 않게). 길이를 채우면 비밀번호 확인 칸처럼 바로 알린다
-            errors.password ? undefined : passwordLongEnough(
-                values.password,
-              ) ? (
-              <span className="inline-flex items-center gap-1.5 text-success">
-                <Check className="size-3.5" aria-hidden="true" />
-                사용할 수 있는 비밀번호예요
-              </span>
-            ) : (
-              `${PASSWORD_MIN}자 이상 입력해주세요`
-            )
-          }
-          error={errors.password}
-        >
-          <PasswordInput
-            name="password"
-            autoComplete="new-password"
-            value={values.password}
-            onChange={change('password')}
-          />
-        </Field>
-        <Field
-          label="비밀번호 확인"
-          description={
-            passwordsMatch(values) && (
-              <span className="inline-flex items-center gap-1.5 text-success">
-                <Check className="size-3.5" aria-hidden="true" />
-                비밀번호가 같아요
-              </span>
-            )
-          }
-          error={errors.passwordConfirm}
-        >
-          <PasswordInput
-            name="passwordConfirm"
-            // 보기 버튼을 위 칸과 구분한다("다시 입력한 비밀번호 보기")
-            toggleName="다시 입력한 비밀번호"
-            autoComplete="new-password"
-            value={values.passwordConfirm}
-            onChange={change('passwordConfirm')}
-          />
-        </Field>
+        <NewPasswordFields values={values} errors={errors} onChange={change} />
 
         {/* 제목은 테두리 위가 아니라 상자 안에 둔다 (와이어프레임 01-2, 띄운 legend는 일반 칸처럼 놓인다) */}
         <fieldset className="grid gap-1 rounded-field border border-border px-3.5 py-3">

@@ -6,7 +6,8 @@ export default function AuthLayout({ children }: LayoutProps<'/'>) {
   return (
     <>
       <CustomerHeader />
-      <main className="mx-auto w-full max-w-content flex-1 px-4 md:px-8">
+      {/* 짧은 화면(비밀번호 재설정)이 남은 높이를 채워 카드를 세로 가운데에 둘 수 있게 flex로 둔다 */}
+      <main className="mx-auto flex w-full max-w-content flex-1 flex-col px-4 md:px-8">
         {children}
       </main>
     </>
