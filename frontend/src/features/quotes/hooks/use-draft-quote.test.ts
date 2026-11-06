@@ -89,8 +89,14 @@ function quoteBackend({
     },
     'PATCH /api/v1/quotes/Q-1': async (call) => {
       await patches.shift()?.opened;
-      server.requestedDueDate =
-        (call.body as QuotePatch).requestedDueDate ?? null;
+      const body = call.body as QuotePatch;
+      if (body.specFileId !== undefined) {
+        server.specFile = body.specFileId
+          ? { fileId: body.specFileId, name: 'spec.pdf', interpreted: false }
+          : null;
+      } else {
+        server.requestedDueDate = body.requestedDueDate ?? null;
+      }
       server.baseVersion = nextVersion(server.baseVersion);
       return json(200, structuredClone(server));
     },
@@ -183,6 +189,43 @@ describe('useDraftQuote', () => {
 
     expect(result.current.quote?.items).toHaveLength(3);
     expect(result.current.quote?.requestedDueDate).toBe('2026-11-20');
+  });
+
+  it('사양서는 붙이기 응답의 specFile로 맞추고, 붙이는 사이 읽은 예전 견적이 늦게 와도 지킨다', async () => {
+    const attachSpec = gate();
+    const staleGet = gate();
+    const { calls } = quoteBackend({
+      gets: [undefined, staleGet],
+      patches: [attachSpec],
+    });
+    const { result } = await renderLoaded();
+
+    let attached: Promise<void> | undefined;
+    act(() => {
+      attached = result.current.setSpecFile('fil_spec');
+      void result.current.reload();
+    });
+    // 다시 읽기는 사양서를 붙이기 전에 읽어 specFile이 null이다
+    await waitFor(() =>
+      expect(countCalls(calls, 'GET /api/v1/quotes/Q-1')).toBe(2),
+    );
+    await act(async () => {
+      attachSpec.open();
+      await attached;
+    });
+    const spec = { fileId: 'fil_spec', name: 'spec.pdf', interpreted: false };
+    expect(result.current.quote?.specFile).toEqual(spec);
+    await act(async () => staleGet.open());
+    expect(result.current.quote?.specFile).toEqual(spec);
+
+    // AI가 다른 사양서를 읽은 것으로는 바꾸지 않는다
+    act(() => result.current.markSpecInterpreted('fil_other'));
+    expect(result.current.quote?.specFile?.interpreted).toBe(false);
+    act(() => result.current.markSpecInterpreted('fil_spec'));
+    expect(result.current.quote?.specFile?.interpreted).toBe(true);
+
+    await act(() => result.current.setSpecFile(null));
+    expect(result.current.quote?.specFile).toBeNull();
   });
 
   it('AI 해석이 저장한 운영자 확인 여부를 다시 읽지 않고 화면 값에 맞춘다', async () => {
