@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -17,10 +17,10 @@ import {
   NativeSelect,
   NativeSelectOption,
 } from '@/components/ui/native-select';
+import { EMAIL_MAX } from '@/shared/utils/email';
 import { inviteAdminUser, type AdminUser } from '../api/admin-users-api';
 import {
   buildInviteRequest,
-  EMAIL_MAX,
   EMPTY_INVITE_FORM,
   INVITE_ROLES,
   inviteFailure,
@@ -54,6 +54,16 @@ export function InviteDialog({ onClose, onInvited, onUncertain }: Props) {
   const sending = useRef(false);
   const emailInput = useRef<HTMLInputElement>(null);
   const nameInput = useRef<HTMLInputElement>(null);
+  const focusAfterRequest = useRef<'email' | 'name' | null>(null);
+
+  useEffect(() => {
+    if (pending || !focusAfterRequest.current) return;
+    (focusAfterRequest.current === 'email'
+      ? emailInput
+      : nameInput
+    ).current?.focus();
+    focusAfterRequest.current = null;
+  }, [pending]);
 
   const edit = (values: Partial<InviteForm>) => {
     setForm((current) => ({ ...current, ...values }));
@@ -77,9 +87,10 @@ export function InviteDialog({ onClose, onInvited, onUncertain }: Props) {
       onInvited(await inviteAdminUser(buildInviteRequest(form)));
     } catch (error) {
       const result = inviteFailure(error);
-      if (result.field === 'email') {
-        setErrors({ email: result.message });
-        emailInput.current?.focus();
+      if (result.field) {
+        setErrors({ [result.field]: result.message });
+        // 요청 중에는 칸이 비활성이라 포커스가 가지 않는다. 요청이 끝난 뒤 옮긴다
+        focusAfterRequest.current = result.field;
       } else {
         setFailure(result);
       }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError, NETWORK_ERROR } from '@/lib/api';
+import { INVALID_EMAIL_MESSAGE } from '@/shared/utils/email';
 import {
   buildInviteRequest,
   EMPTY_INVITE_FORM,
@@ -20,8 +21,8 @@ describe('초대 입력 검사', () => {
     expect(validateInvite(form({ email: '  ' })).email).toBe(
       '이메일을 입력해주세요.',
     );
-    expect(validateInvite(form({ email: 'op@example' })).email).toContain(
-      '형식',
+    expect(validateInvite(form({ email: 'op@example' })).email).toBe(
+      INVALID_EMAIL_MESSAGE,
     );
     expect(
       validateInvite(form({ email: `${'a'.repeat(251)}@b.co` })).email,
@@ -55,6 +56,24 @@ describe('초대 실패 문구', () => {
     const failure = inviteFailure(apiError(409, 'EMAIL_ALREADY_EXISTS'));
     expect(failure.field).toBe('email');
     expect(failure.message).toContain('이미');
+  });
+
+  it('서버가 거절한 칸이 있으면 그 칸의 오류로 보인다', () => {
+    const invalid = (...paths: string[]) =>
+      new ApiError(400, 'VALIDATION_FAILED', '', {
+        fields: paths.map((path) => ({ path, reason: 'Invalid' })),
+      });
+    expect(inviteFailure(invalid('email'))).toEqual({
+      field: 'email',
+      message: INVALID_EMAIL_MESSAGE,
+    });
+    expect(inviteFailure(invalid('name')).field).toBe('name');
+    // 이메일과 이름이 함께 틀리면 위에 있는 이메일부터
+    expect(inviteFailure(invalid('name', 'email')).field).toBe('email');
+    // 칸을 알 수 없으면 대화상자 위쪽 알림
+    const unknown = inviteFailure(invalid('role'));
+    expect(unknown.field).toBeUndefined();
+    expect(unknown.message).toContain('확인');
   });
 
   it('권한·검증 오류는 이유를 알리고, 네트워크 오류는 결과를 모른다고 알린다', () => {

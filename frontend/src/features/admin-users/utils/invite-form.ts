@@ -1,7 +1,12 @@
 import { NETWORK_ERROR, isApiError } from '@/lib/api';
+import { invalidFields } from '@/shared/utils/api-validation';
+import {
+  EMAIL_MAX,
+  INVALID_EMAIL_MESSAGE,
+  isEmailFormat,
+} from '@/shared/utils/email';
 import type { AdminUserInvite } from '../api/admin-users-api';
 
-export const EMAIL_MAX = 255;
 export const NAME_MAX = 100;
 
 /** 초대할 수 있는 역할. 고객 계정은 초대하지 않는다 */
@@ -17,17 +22,13 @@ export const EMPTY_INVITE_FORM: InviteForm = {
   role: 'OPERATOR',
 };
 
-// 서버(zod email)가 최종 판단한다. 여기서는 빠뜨리거나 오타 낸 것만 먼저 알려 준다
-const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
 export function validateInvite(form: InviteForm): InviteFormErrors {
   const errors: InviteFormErrors = {};
   const email = form.email.trim();
   if (!email) errors.email = '이메일을 입력해주세요.';
   else if (email.length > EMAIL_MAX)
     errors.email = `이메일은 ${EMAIL_MAX}자까지 쓸 수 있어요.`;
-  else if (!EMAIL_SHAPE.test(email))
-    errors.email = '이메일 형식이 맞는지 확인해주세요.';
+  else if (!isEmailFormat(email)) errors.email = INVALID_EMAIL_MESSAGE;
   if (form.name.trim().length > NAME_MAX)
     errors.name = `이름은 ${NAME_MAX}자까지 쓸 수 있어요.`;
   return errors;
@@ -45,8 +46,8 @@ export function buildInviteRequest(form: InviteForm): AdminUserInvite {
 
 export type InviteFailure = {
   message: string;
-  /** 입력 칸에 붙일 오류(이메일 중복). 없으면 대화상자 위쪽에 알린다 */
-  field?: 'email';
+  /** 입력 칸에 붙일 오류(이메일 중복, 서버가 거절한 칸). 없으면 대화상자 위쪽에 알린다 */
+  field?: 'email' | 'name';
   /** 서버에 닿았는지 알 수 없어 계정이 만들어졌을 수 있다. 목록을 다시 불러와 확인해야 한다 */
   uncertain?: boolean;
 };
@@ -59,8 +60,18 @@ export function inviteFailure(error: unknown): InviteFailure {
       message:
         '이미 가입했거나 초대한 이메일이에요. 초대 대기 계정이면 목록에서 다시 보낼 수 있어요.',
     };
-  if (isApiError(error, 'VALIDATION_FAILED'))
+  if (isApiError(error, 'VALIDATION_FAILED')) {
+    // 프론트 검사를 통과해도 서버가 더 엄격하다(예약 도메인, 연속 점 등). 틀린 칸을 알려 준다
+    const fields = invalidFields(error);
+    if (fields.includes('email'))
+      return { field: 'email', message: INVALID_EMAIL_MESSAGE };
+    if (fields.includes('name'))
+      return {
+        field: 'name',
+        message: `이름은 1자 이상 ${NAME_MAX}자까지 쓸 수 있어요.`,
+      };
     return { message: '입력한 내용을 확인해주세요.' };
+  }
   if (isApiError(error) && error.status === 403)
     return { message: '운영자 초대는 관리자만 할 수 있어요.' };
   if (isApiError(error) && error.status === 401)

@@ -16,6 +16,7 @@ import {
   fakeBackend,
   json,
 } from '@/lib/api/test-backend';
+import { INVALID_EMAIL_MESSAGE } from '@/shared/utils/email';
 import type { AdminUser } from '../api/admin-users-api';
 import { AdminUserList } from './admin-user-list';
 
@@ -98,7 +99,7 @@ describe('운영자 초대', () => {
     expect(document.activeElement).toBe(screen.getByLabelText('이메일'));
     type('이메일', 'op@example');
     submit();
-    expect(await screen.findByText(/형식/)).toBeTruthy();
+    expect(await screen.findByText(INVALID_EMAIL_MESSAGE)).toBeTruthy();
     expect(posts(calls)).toHaveLength(0);
   });
 
@@ -170,6 +171,32 @@ describe('운영자 초대', () => {
         .getByRole('button', { name: '초대 메일 보내기' })
         .hasAttribute('disabled'),
     ).toBe(false);
+  });
+
+  it('서버만 거절하는 이메일이면 이메일 칸에 알리고 포커스를 옮긴다', async () => {
+    fakeBackend({
+      [LIST]: () => json(200, page([admin])),
+      [INVITE]: () =>
+        json(400, {
+          error: {
+            code: 'VALIDATION_FAILED',
+            message: 'VALIDATION_FAILED',
+            details: { fields: [{ path: 'email', reason: 'Invalid email' }] },
+          },
+        }),
+    });
+    render(<AdminUserList />);
+    await openInvite();
+    type('이메일', 'someone@withdrawn.invalid');
+    // 이름 칸으로 포커스가 가 있어도 이메일 칸으로 돌아온다
+    screen.getByLabelText('이름 (선택)').focus();
+    submit();
+    expect(await screen.findByText(INVALID_EMAIL_MESSAGE)).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    const email = screen.getByLabelText('이메일');
+    expect(email.getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(email);
+    expect(screen.getByRole('dialog')).toBeTruthy();
   });
 
   it('서버에 닿았는지 모를 때는 알리고 목록을 다시 불러온다', async () => {
