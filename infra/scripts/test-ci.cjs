@@ -12,7 +12,12 @@ const eslint = createRequire(backend.resolve('eslint'));
 const yaml = createRequire(eslint.resolve('@eslint/eslintrc'))('js-yaml');
 const minimatch = eslint('minimatch');
 const ci = yaml.load(fs.readFileSync('.gitlab-ci.yml', 'utf8'));
-const jobs = ['backend-build', 'frontend-build', 'backend-migration-build'];
+const jobs = [
+  'backend-build',
+  'frontend-build',
+  'backend-migration-build',
+  'cpu-worker-build',
+];
 const mrCondition = '$CI_PIPELINE_SOURCE == "merge_request_event"';
 const worker = ci['cpu-worker-build'];
 assert.equal(worker.allow_failure, false);
@@ -43,6 +48,7 @@ assert.ok(
 );
 assert.equal(ci['runner-check'].rules[0].when, 'on_success');
 for (const name of jobs) {
+  assert.equal(ci[name].extends, '.mr-image-cleanup');
   assert.equal(ci[name].allow_failure, false);
   assert.equal(ci[name].rules.length, 1);
   assert.ok(
@@ -54,7 +60,7 @@ for (const [file, expected] of [
   ['backend/src/main.ts', ['backend-build', 'backend-migration-build']],
   ['backend/drizzle/0013_example.sql', ['backend-migration-build']],
   ['backend/tools/migration-plan.cjs', ['backend-migration-build']],
-  ['pnpm-lock.yaml', jobs],
+  ['pnpm-lock.yaml', jobs.filter((name) => name !== 'cpu-worker-build')],
   ['docs/example.md', []],
 ]) {
   assert.deepEqual(
@@ -109,7 +115,7 @@ try {
   fs.mkdirSync(bin);
   fs.writeFileSync(
     path.join(bin, 'docker'),
-    '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> docker.log\nif [[ $1 == save ]]; then printf "%s" "$2"; exit "${MOCK_SAVE_EXIT:-0}"; fi\nexit "${MOCK_BUILD_EXIT:-0}"\n',
+    '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> docker.log\nif [[ $1 == save ]]; then printf "%s" "$2"; exit "${MOCK_SAVE_EXIT:-0}"; fi\nif [[ $1 == build ]]; then exit "${MOCK_BUILD_EXIT:-0}"; fi\nif [[ $1 == image && $2 == inspect && ${MOCK_BUILD_EXIT:-0} != 0 ]]; then exit 1; fi\nexit 0\n',
     { mode: 0o700 },
   );
   fs.writeFileSync(
@@ -117,6 +123,9 @@ try {
     '#!/usr/bin/env bash\n[[ $1 == -d ]] || exit 2\nshift 3\nmkdir -p "$@"\n',
     { mode: 0o700 },
   );
+  fs.writeFileSync(path.join(bin, 'python3'), '#!/usr/bin/env bash\nexit 0\n', {
+    mode: 0o700,
+  });
   for (const name of jobs) {
     for (const exitCode of [0, 42]) {
       const work = path.join(temporary, `${name}-${exitCode}`);
@@ -124,7 +133,7 @@ try {
       const script = path.join(work, 'run.sh');
       fs.writeFileSync(
         script,
-        `set -eu\nexport PATH="${posix(bin)}:$PATH"\n${ci[name].script.join('\n')}\n`,
+        `set -eu\nexport PATH="${posix(bin)}:$PATH"\n${ci['.mr-image-cleanup'].before_script.join('\n')}\n${ci[name].script.join('\n')}\n`,
       );
       const result = spawnSync(bash, ['--noprofile', '--norc', posix(script)], {
         cwd: work,
@@ -135,6 +144,8 @@ try {
           CI_PIPELINE_SOURCE: 'merge_request_event',
           CI_COMMIT_TAG: '',
           CI_COMMIT_SHORT_SHA: 'aabbccdd',
+          CI_JOB_ID: '123',
+          CI_JOB_NAME: name,
           MOCK_BUILD_EXIT: String(exitCode),
         },
       });
@@ -149,7 +160,41 @@ try {
         .split('\n');
       assert.equal(log.length, 1);
       assert.ok(log[0].startsWith('build '));
-      assert.ok(log[0].includes('PNPM_CACHE_SCOPE=mr'));
+      assert.ok(
+        log[0].includes(
+          name === 'cpu-worker-build'
+            ? 'PIP_CACHE_SCOPE=mr'
+            : 'PNPM_CACHE_SCOPE=mr',
+        ),
+      );
+      assert.ok(
+        log[0].includes(`d110-${name.replace(/-build$/, '')}:mr-aabbccdd-123`),
+      );
+      const cleanup = path.join(work, 'cleanup.sh');
+      fs.writeFileSync(
+        cleanup,
+        `set -eu\nexport PATH="${posix(bin)}:$PATH"\n${ci['.mr-image-cleanup'].after_script.join('\n')}\n`,
+      );
+      const cleaned = spawnSync(
+        bash,
+        ['--noprofile', '--norc', posix(cleanup)],
+        {
+          cwd: work,
+          encoding: 'utf8',
+          timeout: 15000,
+          env: {
+            ...process.env,
+            CI_COMMIT_SHORT_SHA: 'aabbccdd',
+            CI_JOB_ID: '123',
+            CI_JOB_NAME: name,
+            MOCK_BUILD_EXIT: String(exitCode),
+          },
+        },
+      );
+      assert.equal(cleaned.status, 0, cleaned.stderr);
+      const cleanupLog = fs.readFileSync(path.join(work, 'docker.log'), 'utf8');
+      assert.equal(cleanupLog.includes('image rm '), exitCode === 0);
+      assert.ok(!cleanupLog.includes('image rm -f'));
       assert.ok(!fs.readdirSync(work).some((file) => file.endsWith('.tar.gz')));
     }
   }
@@ -221,7 +266,7 @@ try {
     assert.ok(builds[1].includes('--target migration'));
   }
   console.log(
-    'PASS: MR rules and six mock builds; release archives, checksums, cache isolation and save failure handling',
+    'PASS: MR rules and eight mock builds with isolated image cleanup; release archives, checksums, cache isolation and save failure handling',
   );
 } finally {
   fs.rmSync(temporary, { recursive: true, force: true });
