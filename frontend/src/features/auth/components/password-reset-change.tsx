@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  useLayoutEffect,
   useRef,
   useState,
   useTransition,
@@ -37,6 +38,12 @@ import {
 import { AuthFrame, FormAlert } from './auth-card';
 import { NewPasswordFields } from './new-password-fields';
 
+/** 새 비밀번호 두 칸을 비운다. 이미 비었으면 그대로 */
+const withoutPasswords = (current: NewPasswordValues): NewPasswordValues =>
+  current.password || current.passwordConfirm
+    ? { password: '', passwordConfirm: '' }
+    : current;
+
 /**
  * 재설정 메일 링크(`/password-reset?token=…`)로 와서 새 비밀번호를 정한다. 바꾸면 로그인 화면으로 보내고
  * 로그인 화면은 "비밀번호를 바꿨어요"를 안내한다. 링크는 1시간 동안 한 번만 쓸 수 있다 (docs/api.md 2장).
@@ -61,6 +68,10 @@ export function PasswordResetChange({ token }: Readonly<{ token: string }>) {
   // 다른 계정으로 로그인한 채 바꿈. 그 사람의 기본 화면 주소를 두고 바꿨다는 안내를 보인다
   const [signedInHome, setSignedInHome] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+
+  // 다른 화면으로 옮겨도 이 화면은 숨은 채 DOM에 남으므로(cacheComponents · Activity) 바꾸면 옮기기 전에(submit),
+  // 링크 · 뒤로 가기로 떠나면 숨을 때 새 비밀번호 두 칸을 비운다 (login-form과 같음)
+  useLayoutEffect(() => () => setValues(withoutPasswords), []);
 
   const change =
     (field: NewPasswordField) => (event: ChangeEvent<HTMLInputElement>) => {
@@ -107,7 +118,9 @@ export function PasswordResetChange({ token }: Readonly<{ token: string }>) {
         submitting.current = false;
         return;
       }
+      // 바꿨으면 입력한 새 비밀번호는 더 쓰지 않는다. 실패해 이 화면에 머물면 위에서 그대로 둔다
       setChanged(true);
+      setValues(withoutPasswords);
       // 로그인한 채 그 계정을 바꿨으면 서버가 로그인을 폐기했다. 로그인 화면이 옛 상태로 다른 화면에 보내지 않게 먼저 확인한다
       await recheckSession();
       const { status, user } = useSessionStore.getState();
