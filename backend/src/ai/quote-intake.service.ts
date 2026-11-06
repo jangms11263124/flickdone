@@ -53,6 +53,8 @@ const reviewSchema = z.object({
   keywords: z.array(z.string()),
   prohibited_keywords: z.array(z.string()),
   ai_clarification_max_rounds: clarificationMaxRounds.default(2),
+  // 사양서 치수 비교 허용 비율 (정책 REVIEW.dimension_tolerance, 시드 기본 0.1)
+  dimension_tolerance: z.number().min(0).max(1).default(0.1),
 });
 const logStateSchema = z.object({ questions: z.array(z.string()).default([]) });
 // 회차 기록의 result (질문은 가려서 저장됨). 실패·포기 회차는 result가 없을 수 있다
@@ -263,6 +265,7 @@ export class QuoteIntakeService {
         prohibited: review.data.prohibited_keywords,
       },
       maxRounds: review.data.ai_clarification_max_rounds,
+      dimensionTolerance: review.data.dimension_tolerance,
     };
   }
   private async snapshot(tx: Tx, quote: Quote) {
@@ -1043,6 +1046,7 @@ export class QuoteIntakeService {
         input,
         ...snapshot,
         maxRounds: policy.maxRounds,
+        dimensionTolerance: policy.dimensionTolerance,
         round: lastRound + 1,
         logId,
         specFile: specFile ?? null,
@@ -1104,7 +1108,13 @@ export class QuoteIntakeService {
         };
       const stale = latest.baseVersion !== reserved.baseVersion;
       const specConflicts =
-        specPages && !stale ? dimensionConflicts(specPages, latest.items) : [];
+        specPages && !stale
+          ? dimensionConflicts(
+              specPages,
+              latest.items,
+              reserved.dimensionTolerance,
+            )
+          : [];
       const needsReview = shouldReviewIntake({
         alreadyNeedsReview: quote.needsReview,
         specUnreviewed,

@@ -1711,7 +1711,7 @@ interface AiService {
     }[];
     common: { requestedDueDate?: string; evidence: Record<string, { page?: number; quote: string }> }; // 견적 공통 (납기, today 기준으로 YYYY-MM-DD)
     // dimensionsMm: 사양서에 적힌 치수(F1-04, 안내용). 바운딩박스가 있으면 세 치수를 크기순으로 정렬해 비교하고,
-    // 하나라도 허용 비율(REVIEW.dimension_tolerance, 기본 ±10%) 밖이면 conflicts에 "치수·단위 확인" 안내(약 25.4배 차이면 인치 의심).
+    // 축마다 max(0.5mm, REVIEW.dimension_tolerance(기본 ±10%) × 파일 치수)를 넘는 축이 하나라도 있으면 conflicts에 "치수·단위 확인" 안내(약 25.4배 차이면 인치 의심).
     // 바운딩박스가 아직 없으면 건너뛰고 분석 뒤 다음 해석 때 비교. 검토 사유는 아니며, 단위가 틀렸으면 올바른 단위로 다시 올려 새 견적(단위 변경 API 없음)
     // evidence: 사양서 추출 근거 = 페이지 번호 + 원문 인용. 글 해석이면 page 없이 인용만
     missing: { itemNo: number; field: 'quantity' | 'materialCode' }[]; // 현재 옵션과 제안을 합쳐도 비는 필수 필드

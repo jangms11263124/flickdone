@@ -2058,7 +2058,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
   - 레진 탱크 용량 `resin_tank_mm3` 5,000,000
   - 주의·금지 키워드 `keywords`·`prohibited_keywords`
   - 검토 회신 목표 시간 `reply_target_business_hours`
-  - 사양서 치수 비교 허용 비율 `dimension_tolerance` (±10%)
+  - 사양서 치수 비교 허용 비율 `dimension_tolerance` (±10%). 축마다 max(0.5mm, 비율 × 파일 치수)까지 같은 크기로 본다
 - `CALENDAR`
   - 영업일 계산에 쓰는 휴일 목록
 - `ORDER`
