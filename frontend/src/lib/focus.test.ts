@@ -58,4 +58,38 @@ describe('refocusWithin', () => {
 
     expect(document.activeElement).toBe(input);
   });
+
+  it('대화상자 틀로 저절로 옮겨진 포커스는 잃은 것으로 보고 새 칸으로 옮긴다', async () => {
+    document.body.innerHTML =
+      '<div role="dialog" tabindex="-1"><div id="anchor"><p>불러오는 중</p></div></div>';
+    const dialog = document.querySelector<HTMLElement>('[role=dialog]')!;
+    const anchor = document.getElementById('anchor')!;
+    dialog.focus();
+    refocusWithin(anchor);
+    await frame();
+    expect(document.activeElement).toBe(dialog);
+
+    const input = document.createElement('input');
+    anchor.append(input);
+    await tick();
+
+    expect(document.activeElement).toBe(input);
+  });
+
+  it('고객이 다른 곳으로 옮겼으면 나중에 body로 돌아와도 다시 옮기지 않는다', async () => {
+    document.body.innerHTML =
+      '<input aria-label="검색" /><div id="anchor"><p>불러오는 중</p></div>';
+    const anchor = document.getElementById('anchor')!;
+    refocusWithin(anchor);
+    await frame();
+    const input = document.querySelector('input')!;
+    input.focus();
+    input.blur();
+    expect(document.activeElement).toBe(document.body);
+
+    anchor.append(document.createElement('button'));
+    await tick();
+
+    expect(document.activeElement).toBe(document.body);
+  });
 });
