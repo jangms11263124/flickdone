@@ -1283,7 +1283,7 @@ POST /svc_8Kd2xQaP1z/revoke → 200
 
 ### `POST /webhooks/payments/{provider}` — PG 웹훅 (P2)
 
-실제 PG 연동 때 쓴다. 서명을 검증한다.
+실제 PG 연동 때 쓴다. 서명을 검증한다. **미구현**: 지금은 운영자가 입금을 확인해 [결제 확인](#post-ordersordernopaymentsconfirm--결제-확인)으로 기록한다(`provider = MANUAL`).
 
 ## 9. 마스터·정책·통계·사용자
 
@@ -1437,7 +1437,7 @@ POST /svc_8Kd2xQaP1z/revoke → 200
 | `401 INVALID_CREDENTIALS` | 로그인 실패. 계정이 있든 없든 같은 응답 | |
 | `401 LOGIN_REQUIRED` | Authorization 헤더 없이(비회원 포함) 회원 전용 API·로그인 필요 행위 요청. 예: 구매, 검토 대상 견적 받기·옵션 변경 | 프론트는 로그인 안내 |
 | `401 GUEST_SESSION_REQUIRED` | 로그인도 유효한 비회원 세션도 없이 비회원 가능 API(업로드 URL 발급·견적 API 등) 요청 | `POST /guest-session` 후 다시 요청 |
-| `402 PAYMENT_FAILED` | 결제 실패 (실제 PG 연동 때, P2) | |
+| `402 PAYMENT_FAILED` | 결제 실패 (실제 PG 연동 때, P2. 미구현) | |
 | `403 FORBIDDEN` | 역할 권한 없음, 외부 시스템 허용 범위(`scopes`) 밖, `X-Requested-With` 헤더 없음 ([CSRF](#인증)) | |
 | `404 NOT_FOUND` | 리소스 없음. 남의 리소스, 외부 시스템 조회 범위 밖도 항상 `404` | |
 | `409 EMAIL_ALREADY_EXISTS` | 이미 가입된 이메일 | |
@@ -1485,6 +1485,7 @@ POST /svc_8Kd2xQaP1z/revoke → 200
 | `503 STORAGE_UNAVAILABLE` | `complete`의 저장소 호출(HEAD 5초·복사 30초) 시간 초과 또는 저장소 오류(5xx·연결 실패). 업로드·다운로드 URL은 저장소 설정이 없을 때 | 롤백했으므로 `Retry-After` 뒤 같은 요청을 다시 호출 |
 | `503 POLICY_UNAVAILABLE` | 활성(`ACTIVE`) 단가 정책이 없거나 정책에 활성 재질이 없어 미리보기·견적 받기·검토 조정을 계산할 수 없음 | 관리자가 정책을 저장한 뒤 다시 |
 | `503 AI_POLICY_NOT_CONFIGURED` | AI 해석에 필요한 설정이 없음(`REVIEW` 설정, `PRICING`의 기본 장비, 활성 재질 중 하나라도 없음) | 관리자가 정책·설정을 저장한 뒤 다시 |
+| `503 AI_UNAVAILABLE` | 자연어 3D 해석(`POST /model-jobs/interpret`)에서 모델 연결 실패·시간 초과, 또는 형식 오류가 다시 물어도 남음 | `Retry-After: 5` 뒤 다시 ([14장](#14-자연어-3d-작업)) |
 
 ## 12. 내부 계약
 

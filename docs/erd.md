@@ -2108,7 +2108,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 | `quotes (spec_file_id)` unique (null 제외) | 사양서 파일은 견적 1건 전용 |
 | 견적 생성·품목 추가·가져오기 시 견적·품목 파일·사양서 소유자 일치 검증 | 소유가 갈리지 않음 |
 | `order_status_events` UPDATE·DELETE 차단 트리거 | append-only |
-| `model_jobs`: `kind = GENERATE`이면 `source_file_id` NULL, 아니면 NOT NULL (CHECK) | 생성은 원본 없이, 편집은 원본 파일과 함께 |
+| `model_jobs`: `kind = GENERATE`이면 `source_file_id`·`source_job_id` 둘 다 NULL, 아니면 둘 중 정확히 하나만 NOT NULL (CHECK 2개) | 생성은 원본 없이, 편집은 올린 파일 또는 다 만든 작업 하나를 원본으로 |
 | `model_jobs (customer_id)` 부분 unique (`status`가 `SUCCEEDED`·`FAILED`·`CANCELED`가 아닌 행만) | 고객당 진행 중 작업 1개 (GPU 1장을 나눠 씀) |
 
 ## 10. 자연어 3D 작업
@@ -2124,6 +2124,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 | `customer_id` | uuid FK `users` | 회원 고객만 |
 | `kind` | enum `model_job_kind` | `GENERATE`·`SHAPE_EDIT`·`PRECISE_EDIT` |
 | `source_file_id` | uuid FK `uploaded_files` | 편집 원본 `MODEL` 파일. 생성이면 NULL (CHECK) |
+| `source_job_id` | uuid FK `model_jobs` | 다 만든 내 작업의 결과(`result.stl`, mm)를 다시 고칠 때 그 원본 작업(178, 계약 8.2). 편집은 `source_file_id`와 이것 중 정확히 하나, 생성이면 둘 다 NULL (CHECK) |
 | `interpretation_id` | varchar(64) | AI 해석 추적용 |
 | `plan` | jsonb | 고객이 확정한 계획 (계약 3장 형식) |
 | `output` | jsonb | `maxDimensionMm`(생성), `minWallMm`(기본 0.6) |
