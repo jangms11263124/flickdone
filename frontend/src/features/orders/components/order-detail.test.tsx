@@ -83,6 +83,233 @@ const returnToTab = async () => {
 const card = (name: string | RegExp) => screen.getByRole('region', { name });
 const text = (element: HTMLElement) => element.textContent;
 
+describe('07 고객 주문 취소', () => {
+  const POST_CANCEL = `POST /api/v1/orders/${ORDER_NO}/status-events`;
+  const opener = () => screen.getByRole('button', { name: '주문 취소' });
+  const openDialog = async () => {
+    await loaded();
+    opener().focus();
+    fireEvent.click(opener());
+    return screen.findByRole('dialog', { name: '주문을 취소할까요?' });
+  };
+  const confirm = (dialog: HTMLElement) =>
+    within(dialog).getByRole('button', { name: '주문 취소하기' });
+  const cancellation = {
+    seq: 2,
+    fromStatus: 'RECEIVED',
+    toStatus: 'CANCELLED',
+    applied: true,
+    recordedAt: '2026-10-20T02:00:00Z',
+  };
+
+  it.each([
+    {
+      from: 'RECEIVED',
+      payment: 'UNPAID',
+      nextPayment: 'UNPAID',
+      label: '결제 없음',
+    },
+    {
+      from: 'REVIEWING',
+      payment: 'PAID',
+      nextPayment: 'REFUND_REQUESTED',
+      label: '환불 대기',
+    },
+  ] as const)(
+    '$from에서 취소하면 상태·이력·결제 세 가지를 새로 받는다',
+    async ({ from, payment, nextPayment, label }) => {
+      const before = orderDetail({
+        status: from,
+        paymentStatus: payment,
+        printingStartedAt: null,
+      });
+      const after = {
+        ...before,
+        status: 'CANCELLED' as const,
+        paymentStatus: nextPayment,
+      };
+      const pending = deferred<Response>();
+      const updatedDetail = deferred<Response>();
+      let applied = false;
+      const history = [statusEvent(1, { actorType: 'CUSTOMER' })];
+      const calls = backend({
+        [BASE]: () => (applied ? updatedDetail.promise : json(200, before)),
+        [`${BASE}/status-events`]: () =>
+          eventsBody(
+            applied
+              ? [
+                  ...history,
+                  statusEvent(2, {
+                    fromStatus: from,
+                    toStatus: 'CANCELLED',
+                    actorType: 'CUSTOMER',
+                  }),
+                ]
+              : history,
+          ),
+        [`${BASE}/payments`]: () =>
+          paymentsBody(payment === 'PAID' ? [orderPayment()] : []),
+        [POST_CANCEL]: () => pending.promise,
+      });
+      render(<OrderDetail />);
+      const dialog = await openDialog();
+      expect(document.activeElement).toBe(
+        within(dialog).getByRole('button', { name: '돌아가기' }),
+      );
+      expect(dialog.textContent?.includes('취소 후 환불 대기')).toBe(
+        payment === 'PAID',
+      );
+      const button = confirm(dialog);
+      act(() => {
+        fireEvent.click(button);
+        fireEvent.click(button);
+      });
+      expect(countCalls(calls, POST_CANCEL)).toBe(1);
+      const request = calls.find((call) => call.method === 'POST')!;
+      expect(request.body).toEqual({ toStatus: 'CANCELLED' });
+      expect(request.headers.get('Idempotency-Key')).toBeTruthy();
+      expect(
+        within(dialog).getByRole('button', { name: '취소하는 중' }),
+      ).toHaveProperty('disabled', true);
+
+      applied = true;
+      await act(async () =>
+        pending.resolve(json(201, { ...cancellation, fromStatus: from })),
+      );
+      await screen.findByText('주문을 취소했어요.');
+      expect(screen.queryByRole('button', { name: '주문 취소' })).toBeNull();
+      expect(screen.queryByText(/결제할 금액/)).toBeNull();
+      expect(screen.getByText('상태 확인 중')).toBeTruthy();
+
+      await act(async () => updatedDetail.resolve(json(200, after)));
+      await screen.findByText(label);
+      expect(screen.getByText('주문을 취소했어요.')).toBeTruthy();
+      expect(countCalls(calls, BASE)).toBe(2);
+      expect(countCalls(calls, `${BASE}/status-events`)).toBe(2);
+      expect(countCalls(calls, `${BASE}/payments`)).toBe(2);
+      expect(
+        within(
+          screen.getByRole('list', { name: '주문 상태 타임라인' }),
+        ).getByText('취소'),
+      ).toBeTruthy();
+    },
+  );
+
+  it.each(['QUEUED', 'PRINTING', 'SHIPPED', 'CANCELLED'] as const)(
+    '%s 주문에는 취소 버튼을 표시하지 않는다',
+    async (status) => {
+      backend({}, orderDetail({ status, printingStartedAt: null }));
+      render(<OrderDetail />);
+      await loaded();
+      expect(screen.queryByRole('button', { name: '주문 취소' })).toBeNull();
+    },
+  );
+
+  it('취소 확인창에서 돌아가면 주문을 유지한다', async () => {
+    const calls = backend(
+      {},
+      orderDetail({ status: 'RECEIVED', printingStartedAt: null }),
+    );
+    render(<OrderDetail />);
+    const dialog = await openDialog();
+    fireEvent.click(within(dialog).getByRole('button', { name: '돌아가기' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(opener()).toBeTruthy();
+    expect(countCalls(calls, POST_CANCEL)).toBe(0);
+  });
+
+  it('취소 사이에 제작 대기로 바뀌면 이유를 표시하고 세 가지를 다시 받는다', async () => {
+    let queued = false;
+    const calls = backend({
+      [BASE]: () =>
+        json(
+          200,
+          orderDetail({
+            status: queued ? 'QUEUED' : 'REVIEWING',
+            printingStartedAt: null,
+          }),
+        ),
+      [POST_CANCEL]: () => {
+        queued = true;
+        return apiError(409, 'INVALID_STATUS_TRANSITION');
+      },
+    });
+    render(<OrderDetail />);
+    const dialog = await openDialog();
+    fireEvent.click(confirm(dialog));
+    expect(
+      await within(dialog).findByText('주문 상태가 바뀌어 취소할 수 없어요.'),
+    ).toBeTruthy();
+    expect(confirm(dialog)).toHaveProperty('disabled', true);
+    fireEvent.click(within(dialog).getByRole('button', { name: '돌아가기' }));
+    expect(document.body.textContent).toContain('주문 상태제작 대기');
+    expect(screen.queryByRole('button', { name: '주문 취소' })).toBeNull();
+    expect(countCalls(calls, POST_CANCEL)).toBe(1);
+    expect(countCalls(calls, BASE)).toBe(2);
+    expect(countCalls(calls, `${BASE}/status-events`)).toBe(2);
+    expect(countCalls(calls, `${BASE}/payments`)).toBe(2);
+  });
+
+  it('응답을 받지 못한 취소는 같은 키로 재시도하고 이미 취소된 응답을 처리한다', async () => {
+    let attempts = 0;
+    const calls = backend({
+      [BASE]: () =>
+        json(
+          200,
+          orderDetail({
+            status: attempts > 1 ? 'CANCELLED' : 'RECEIVED',
+            printingStartedAt: null,
+          }),
+        ),
+      [POST_CANCEL]: () => {
+        if (++attempts === 1) throw new TypeError('network lost');
+        return json(200, {
+          ...cancellation,
+          fromStatus: 'CANCELLED',
+          applied: false,
+          notAppliedReason: 'DUPLICATE',
+        });
+      },
+    });
+    render(<OrderDetail />);
+    const dialog = await openDialog();
+    fireEvent.click(confirm(dialog));
+    await within(dialog).findByText(/취소 여부를 확인하지 못했어요/);
+    fireEvent.click(confirm(dialog));
+    await screen.findByText('이미 취소된 주문이에요.');
+    const keys = calls
+      .filter((call) => call.method === 'POST')
+      .map((call) => call.headers.get('Idempotency-Key'));
+    expect(keys).toHaveLength(2);
+    expect(keys[0]).toBeTruthy();
+    expect(keys[1]).toBe(keys[0]);
+    expect(screen.queryByRole('button', { name: '주문 취소' })).toBeNull();
+  });
+
+  it.each([
+    [403, 'FORBIDDEN', '이 주문을 취소할 권한이 없어요.'],
+    [
+      404,
+      'NOT_FOUND',
+      '주문을 찾을 수 없어요. 내 주문 목록에서 다시 확인해주세요.',
+    ],
+  ] as const)(
+    'API가 %s를 반환하면 취소를 잠그고 상태를 다시 조회한다',
+    async (status, code, message) => {
+      const calls = backend(
+        { [POST_CANCEL]: () => apiError(status, code) },
+        orderDetail({ status: 'RECEIVED', printingStartedAt: null }),
+      );
+      render(<OrderDetail />);
+      const dialog = await openDialog();
+      fireEvent.click(confirm(dialog));
+      await within(dialog).findByText(message);
+      expect(confirm(dialog)).toHaveProperty('disabled', true);
+      expect(countCalls(calls, BASE)).toBe(2);
+    },
+  );
+});
+
 describe('07 주문 상세 (고객)', () => {
   it('불러오는 동안 안내하고, 끝나면 주문 정보를 실제 응답으로 보인다', async () => {
     backend();
