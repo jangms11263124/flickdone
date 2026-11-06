@@ -3317,6 +3317,13 @@ export interface operations {
                 layerHeightMm: number | null;
               } | null;
             }[];
+            specFile: {
+              fileId: string;
+              /** @description 파일 이름. 없으면 공개 id */
+              name: string;
+              /** @description 이 사양서로 성공한 해석이 있음. false면 견적 받기가 운영자 검토(KEYWORD)로 간다 */
+              interpreted: boolean;
+            } | null;
             interpretation: {
               round: number;
               maxRounds: number | null;
@@ -3380,6 +3387,13 @@ export interface operations {
                     layerHeightMm: number | null;
                   } | null;
                 }[];
+                specFile: {
+                  fileId: string;
+                  /** @description 파일 이름. 없으면 공개 id */
+                  name: string;
+                  /** @description 이 사양서로 성공한 해석이 있음. false면 견적 받기가 운영자 검토(KEYWORD)로 간다 */
+                  interpreted: boolean;
+                } | null;
                 interpretation: {
                   round: number;
                   maxRounds: number | null;
@@ -3639,6 +3653,13 @@ export interface operations {
                 layerHeightMm: number | null;
               } | null;
             }[];
+            specFile: {
+              fileId: string;
+              /** @description 파일 이름. 없으면 공개 id */
+              name: string;
+              /** @description 이 사양서로 성공한 해석이 있음. false면 견적 받기가 운영자 검토(KEYWORD)로 간다 */
+              interpreted: boolean;
+            } | null;
             interpretation: {
               round: number;
               maxRounds: number | null;
@@ -4998,6 +5019,13 @@ export interface operations {
                 layerHeightMm: number | null;
               } | null;
             }[];
+            specFile: {
+              fileId: string;
+              /** @description 파일 이름. 없으면 공개 id */
+              name: string;
+              /** @description 이 사양서로 성공한 해석이 있음. false면 견적 받기가 운영자 검토(KEYWORD)로 간다 */
+              interpreted: boolean;
+            } | null;
             interpretation: {
               round: number;
               maxRounds: number | null;
@@ -5086,6 +5114,13 @@ export interface operations {
                 layerHeightMm: number | null;
               } | null;
             }[];
+            specFile: {
+              fileId: string;
+              /** @description 파일 이름. 없으면 공개 id */
+              name: string;
+              /** @description 이 사양서로 성공한 해석이 있음. false면 견적 받기가 운영자 검토(KEYWORD)로 간다 */
+              interpreted: boolean;
+            } | null;
             interpretation: {
               round: number;
               maxRounds: number | null;
@@ -5253,6 +5288,13 @@ export interface operations {
                 layerHeightMm: number | null;
               } | null;
             }[];
+            specFile: {
+              fileId: string;
+              /** @description 파일 이름. 없으면 공개 id */
+              name: string;
+              /** @description 이 사양서로 성공한 해석이 있음. false면 견적 받기가 운영자 검토(KEYWORD)로 간다 */
+              interpreted: boolean;
+            } | null;
             interpretation: {
               round: number;
               maxRounds: number | null;
