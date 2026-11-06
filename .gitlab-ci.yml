@@ -27,6 +27,8 @@ infra-check:
         - .gitlab-ci.yml
         - infra/scripts/**/*
         - infra/compose*.yml
+        - backend/Dockerfile
+        - frontend/Dockerfile
         - packages/ci-checks/**/*
         - package.json
         - pnpm-lock.yaml

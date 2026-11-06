@@ -58,6 +58,8 @@ for (const file of [
   'infra/scripts/deploy-release.sh',
   'infra/scripts/test-create-rollout.py',
   'infra/compose.worker.yml',
+  'backend/Dockerfile',
+  'frontend/Dockerfile',
   'packages/ci-checks/package.json',
   'pnpm-lock.yaml',
   'pnpm-workspace.yaml',
