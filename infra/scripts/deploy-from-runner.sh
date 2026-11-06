@@ -49,11 +49,23 @@ for image in frontend backend backend-migration; do
     files+=("$file")
   done
 done
+install -d -m 750 "$image_dir/config/infra/nginx"
+cp infra/compose.base.yml infra/compose.server.yml "$image_dir/config/infra/"
+cp infra/nginx/default.conf "$image_dir/config/infra/nginx/"
+sed "s/dev\.flickdone\.co\.kr/$environment.flickdone.co.kr/g" \
+  infra/nginx/https.conf > "$image_dir/config/infra/nginx/https.conf"
+(cd -- "$image_dir/config" && sha256sum infra/compose.base.yml infra/compose.server.yml \
+  infra/nginx/default.conf infra/nginx/https.conf > ../config.sha256)
 ssh "${ssh_options[@]}" "deploy@$DEPLOY_HOST" \
-  "test -r d110-deploy/$environment.compose.env && mkdir -p '$remote_dir'"
+  "test -r d110-deploy/$environment.compose.env && test ! -e '$remote_dir/migration-plan.json' && mkdir -p '$remote_dir/config/infra/nginx'"
 scp "${ssh_options[@]}" "${files[@]}" infra/scripts/deploy-release.sh \
   infra/scripts/release-context.sh infra/scripts/prepare-release.sh \
   "deploy@$DEPLOY_HOST:$remote_dir/"
+scp "${ssh_options[@]}" "$image_dir/config.sha256" "deploy@$DEPLOY_HOST:$remote_dir/"
+scp "${ssh_options[@]}" "$image_dir/config/infra/compose.base.yml" \
+  "$image_dir/config/infra/compose.server.yml" "deploy@$DEPLOY_HOST:$remote_dir/config/infra/"
+scp "${ssh_options[@]}" "$image_dir/config/infra/nginx/default.conf" \
+  "$image_dir/config/infra/nginx/https.conf" "deploy@$DEPLOY_HOST:$remote_dir/config/infra/nginx/"
 ssh "${ssh_options[@]}" "deploy@$DEPLOY_HOST" \
   "bash '$remote_dir/prepare-release.sh' '$environment.compose.env' '$image_tag' '$release_pipeline'"
 scp "${ssh_options[@]}" "deploy@$DEPLOY_HOST:$remote_dir/migration-plan.json" deployment-plan.json
