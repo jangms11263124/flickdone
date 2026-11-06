@@ -26,9 +26,7 @@ describe('자연어 3D 결과 등록 · 미리보기 응답 타입', () => {
 // 다 만든 결과를 원본으로 고치기(sourceJobId, 계약 8.2)는 S15P31D110-178로 BE 명세에 들어왔다
 describe('자연어 3D 원본 작업 sourceJobId 타입', () => {
   it('해석 · 접수 요청이 FE가 보내는 sourceJobId를 받는다', () => {
-    expectTypeOf<
-      ModelInterpretRequest['sourceJobId']
-    >().toEqualTypeOf<
+    expectTypeOf<ModelInterpretRequest['sourceJobId']>().toEqualTypeOf<
       ApiRequestBody<'/model-jobs/interpret', 'post'>['sourceJobId']
     >();
     expectTypeOf<ModelJobCreateBody>().toExtend<
