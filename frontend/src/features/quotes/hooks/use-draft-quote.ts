@@ -230,6 +230,24 @@ export function useDraftQuote(quoteNo: string) {
     [handleSaveError, quoteNo, save],
   );
 
+  /**
+   * 사양서를 붙이거나(파일 ID) 뺀다(null). 바꾸거나 뺀 이전 사양서는 서버가 지운다 (docs/api.md 5장 PATCH `specFileId`).
+   * 실패는 사양서 칸이 문구로 알리게 그대로 던진다(조건 저장 실패 안내와 섞지 않는다). 견적을 더 고칠 수 없으면 견적서로 간다
+   */
+  const setSpecFile = useCallback(
+    async (specFileId: string | null) => {
+      const request = save('spec', () => patchQuote(quoteNo, { specFileId }));
+      try {
+        const next = await request.done;
+        setQuote((prev) => prev && { ...prev, baseVersion: next.baseVersion });
+      } catch (error) {
+        if (isApiError(error, 'QUOTE_NOT_EDITABLE')) router.replace(quotePage);
+        throw error;
+      }
+    },
+    [quoteNo, quotePage, router, save],
+  );
+
   /** AI 해석이 서버에 저장한 운영자 확인 여부를 화면 값에 맞춘다 (interpret 응답 needsReview) */
   const setNeedsReview = useCallback((needsReview: boolean) => {
     setQuote((prev) =>
@@ -296,6 +314,7 @@ export function useDraftQuote(quoteNo: string) {
     reload,
     updateItem,
     setDueDate,
+    setSpecFile,
     setNeedsReview,
     addFile,
     finalize,
