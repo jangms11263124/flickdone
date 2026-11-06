@@ -1,12 +1,13 @@
 import type { ApiRequestBody } from '@/shared/types/api';
+import {
+  EMAIL_MAX,
+  INVALID_EMAIL_MESSAGE,
+  isEmailFormat,
+} from '@/shared/utils/email';
 
 /** 가입 요청 검증과 같은 한도 (docs/api.md 2장 POST /auth/signup) */
 export const PASSWORD_MIN = 8;
 export const PASSWORD_MAX = 128;
-const EMAIL_MAX = 255;
-
-// 형식만 대략 본다. 더 엄격한 서버 검증에 걸리면 400 VALIDATION_FAILED를 이메일 칸 오류로 보여 준다
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export type FieldErrors<F extends string> = Partial<Record<F, string>>;
 
@@ -41,7 +42,6 @@ export const EMPTY_SIGNUP: SignupValues = {
 };
 
 // 문구는 토스 UX 라이팅을 따른다: 할 일을 먼저, 긍정형 · 능동형, 예시처럼 칸에 이미 보이는 말은 되풀이하지 않는다
-export const INVALID_EMAIL_MESSAGE = '이메일 주소를 정확하게 입력해주세요.';
 export const PASSWORD_LENGTH_MESSAGE = `비밀번호를 ${PASSWORD_MIN}자 이상 입력해주세요.`;
 export const PASSWORD_TOO_LONG_MESSAGE = `비밀번호는 ${PASSWORD_MAX}자까지 쓸 수 있어요.`;
 
@@ -121,7 +121,7 @@ export function toSignupBody(
 function emailError(email: string): string | undefined {
   const value = email.trim();
   if (!value) return '이메일을 입력해주세요.';
-  if (value.length > EMAIL_MAX || !EMAIL_PATTERN.test(value)) {
+  if (value.length > EMAIL_MAX || !isEmailFormat(value)) {
     return INVALID_EMAIL_MESSAGE;
   }
   return undefined;
