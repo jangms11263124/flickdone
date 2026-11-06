@@ -109,3 +109,16 @@ export function requestLogout(): Promise<void> {
     auth: false,
   });
 }
+
+/**
+ * 초대 메일 링크의 token으로 비밀번호를 정하고 계정을 활성화한다 (POST /auth/accept-invite `{ token, password }`, 204).
+ * 공개 API라 토큰을 붙이지 않는다. 로그인은 따로 한다 (docs/api.md 2장)
+ */
+export function acceptInvite(
+  body: ApiRequestBody<'/auth/accept-invite', 'post'>,
+): Promise<void> {
+  return apiRequest<ApiResponse<'/auth/accept-invite', 'post'>>(
+    '/auth/accept-invite',
+    { method: 'POST', body, auth: false },
+  );
+}

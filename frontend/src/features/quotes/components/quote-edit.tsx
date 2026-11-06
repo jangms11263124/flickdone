@@ -121,7 +121,11 @@ function QuoteEditSession({
 }) {
   const draft = useDraftQuote(quoteNo);
   // 사양서 첨부 (F1-04, docs/screens.md 5장 63번)
-  const spec = useSpecAttachment(quoteNo, { setSpecFile: draft.setSpecFile });
+  const spec = useSpecAttachment({
+    spec: draft.quote?.specFile ?? null,
+    setSpecFile: draft.setSpecFile,
+    markSpecInterpreted: draft.markSpecInterpreted,
+  });
   // 새로고침해도 interpret를 다시 부르지 않고 불러온 견적의 interpretation으로 회차 · 되물음을 되살린다
   const ai = useQuoteInterpret(quoteNo, {
     quote: draft.quote,
@@ -219,8 +223,10 @@ function QuoteEditSession({
     entries.map((e) => e.readiness),
     summary.estimable,
     draft.saving,
-    // 사양서를 붙이거나 AI가 읽으면 서버의 검토 판정이 바뀐다 (사양서를 읽지 않으면 운영자 확인)
-    spec.spec ? `${spec.spec.fileId}:${ai.result?.round ?? ''}` : '',
+    // 사양서를 붙이거나 AI가 읽으면(다른 탭에서 읽은 것을 다시 읽어 알아도) 서버의 검토 판정이 바뀐다 (사양서를 읽지 않으면 운영자 확인)
+    spec.spec
+      ? `${spec.spec.fileId}:${spec.spec.interpreted}:${ai.result?.round ?? ''}`
+      : '',
   );
   // 운영자 확인 미리 안내는 모든 파일이 준비된 뒤에만 보인다. 분석 중인 파일은 검토 사유로 세지 않아 끝나면 바뀔 수 있다(docs/api.md 5장 estimate)
   const review = summary.allReady ? estimate.preview : null;

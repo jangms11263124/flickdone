@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { ApiError, NETWORK_ERROR, UNEXPECTED_RESPONSE } from '@/lib/api';
 import { INVALID_EMAIL_MESSAGE } from '@/shared/utils/email';
 import {
+  ACCEPT_RATE_LIMITED_MESSAGE,
+  INVITE_LINK_INVALID,
+  acceptInviteFailure,
   RESET_LINK_INVALID,
   RESET_RATE_LIMITED_MESSAGE,
   loginFailure,
@@ -151,6 +154,37 @@ describe('resetPasswordFailure', () => {
       message: '잠시 후 다시 시도해주세요.',
     });
     expect(resetPasswordFailure(invalid(''))).toEqual({
+      message: '잠시 후 다시 시도해주세요.',
+    });
+  });
+});
+
+describe('acceptInviteFailure', () => {
+  it('무효 · 만료 · 사용된 링크와 형식이 틀린 token은 링크를 쓸 수 없음', () => {
+    expect(acceptInviteFailure(new ApiError(400, 'TOKEN_INVALID', ''))).toBe(
+      INVITE_LINK_INVALID,
+    );
+    expect(acceptInviteFailure(invalid('token'))).toBe(INVITE_LINK_INVALID);
+  });
+
+  it('유효한 링크라도 호출 제한이면 최대 1시간 뒤 다시 시도 안내', () => {
+    expect(acceptInviteFailure(new ApiError(429, 'RATE_LIMITED', ''))).toEqual({
+      message: ACCEPT_RATE_LIMITED_MESSAGE,
+    });
+  });
+
+  it('서버가 비밀번호 길이를 거절하면 비밀번호 칸 오류', () => {
+    expect(acceptInviteFailure(invalid('password'))).toEqual({
+      message: PASSWORD_LENGTH_MESSAGE,
+      field: 'password',
+    });
+  });
+
+  it('연결 실패 · 그 밖의 오류는 잠시 후 다시 시도', () => {
+    expect(acceptInviteFailure(new ApiError(0, NETWORK_ERROR, ''))).toEqual({
+      message: '잠시 후 다시 시도해주세요.',
+    });
+    expect(acceptInviteFailure(invalid(''))).toEqual({
       message: '잠시 후 다시 시도해주세요.',
     });
   });
