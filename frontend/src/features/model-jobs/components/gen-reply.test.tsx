@@ -90,17 +90,19 @@ describe('GenReply', () => {
     fireEvent.click(
       screen.getByRole('button', { name: '제작 조건에서 재질 보기' }),
     );
-    expect(onOpenConditions).toHaveBeenCalledTimes(1);
+    // 재질 칸을 바로 보이게 한다 (와이어프레임 EditUploaded "제작 조건에서 재질 보기")
+    expect(onOpenConditions).toHaveBeenCalledWith('material');
     expect(screen.queryByRole('button', { name: '글 고치기' })).toBeNull();
   });
 
   it('조건 요청은 서버 안내를 그대로 보이고 제작 조건 보기', () => {
+    const onOpenConditions = vi.fn();
     renderReply(
       unsupported(
         'ORDER_OPTION',
         '수량 · 재질은 제작 설정에서 고를 수 있어요.',
       ),
-      { onOpenConditions: vi.fn() },
+      { onOpenConditions },
     );
 
     expect(
@@ -109,7 +111,8 @@ describe('GenReply', () => {
     expect(
       screen.getByText('수량 · 재질은 제작 설정에서 고를 수 있어요.'),
     ).toBeTruthy();
-    expect(screen.getByRole('button', { name: '제작 조건 보기' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '제작 조건 보기' }));
+    expect(onOpenConditions).toHaveBeenCalledWith(undefined);
   });
 
   it('안전 검사 거절 · 모르는 이유는 버튼 없이 안내만 둔다', () => {
