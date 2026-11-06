@@ -208,9 +208,11 @@ function QuoteSheetContent({
   const selected =
     quote.items.find((item) => item.itemNo === selectedNo) ?? quote.items[0];
   // 조건 바꾸기에서 서버가 만료라고 했으면(410) 시계가 아직이어도 만료로 둔다. 주문하기를 눌러야 알게 되지 않게
-  const [serverExpired, setServerExpired] = useState(false);
+  // 그 차수에만 둔다. 다음 차수를 받으면 새 유효기간으로 다시 본다
+  const [serverExpiredNo, setServerExpiredNo] = useState<number | null>(null);
   const timePassed = useTimePassed(quote.expiresAt);
-  const expired = serverExpired || isExpired(quote, timePassed);
+  const expired =
+    serverExpiredNo === quote.revisionNo || isExpired(quote, timePassed);
   const detailHeadingRef = useRef<HTMLHeadingElement>(null);
 
   // 좁은 화면은 상세가 목록 아래라 골라도 바뀐 게 안 보인다. 바뀐 상세 제목으로 포커스와 스크롤을 옮긴다
@@ -262,7 +264,7 @@ function QuoteSheetContent({
         selectedNo={selected?.itemNo}
         reload={reload}
         onRevised={onRevised}
-        onExpired={() => setServerExpired(true)}
+        onExpired={() => setServerExpiredNo(quote.revisionNo)}
       />
     </div>
   );

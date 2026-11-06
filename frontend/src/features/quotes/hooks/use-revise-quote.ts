@@ -50,8 +50,13 @@ export function useReviseQuote({
   } | null>(null);
   // 같은 틱에 두 번 눌려도 요청은 하나만 (버튼이 잠기기 전). 받은 뒤에는 닫히는 동안에도 다시 보내지 않는다
   const busy = useRef(false);
-  // 보낸 조건과 그 키. 조건이 바뀌면 새 키
-  const attempt = useRef<{ signature: string; key: string } | null>(null);
+  // 보낸 조건과 그 키, 그 조건에 받은 운영자 확인 동의. 조건이 바뀌면 새 키 · 동의도 새로 받는다.
+  // 같은 키는 같은 본문으로만 다시 보낼 수 있어(다르면 409 IDEMPOTENCY_KEY_REUSED) 동의를 키와 함께 둔다
+  const attempt = useRef<{
+    signature: string;
+    key: string;
+    acceptReview: boolean;
+  } | null>(null);
 
   const body = revisionBody(quote, draft);
   const signature = body ? JSON.stringify(body) : null;
@@ -64,15 +69,19 @@ export function useReviseQuote({
     busy.current = true;
     setSending(true);
     setFailure(null);
-    const current =
-      attempt.current?.signature === signature
-        ? attempt.current
-        : { signature, key: createIdempotencyKey() };
+    const previous =
+      attempt.current?.signature === signature ? attempt.current : null;
+    // 같은 조건에 이미 동의했으면(응답을 못 받은 재시도 등) 그 동의를 그대로 실어 처음 요청과 같은 본문으로 보낸다
+    const current = {
+      signature,
+      key: previous?.key ?? createIdempotencyKey(),
+      acceptReview: acceptReview || (previous?.acceptReview ?? false),
+    };
     attempt.current = current;
     try {
       const revised = await reviseQuote(
         quote.quoteNo,
-        acceptReview ? { ...body, acceptReview } : body,
+        current.acceptReview ? { ...body, acceptReview: true } : body,
         current.key,
       );
       onRevised(revised);

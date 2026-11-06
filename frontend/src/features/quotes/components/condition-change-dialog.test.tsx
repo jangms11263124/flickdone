@@ -906,6 +906,76 @@ describe('다음 차수 견적 받기 (POST /revisions)', () => {
     },
   );
 
+  it('받는 동안 지난 차수의 유효기간이 지나도, 새 차수를 받으면 새 유효기간으로 주문 · 조건 바꾸기를 할 수 있다', async () => {
+    let answer: (response: Response) => void = () => undefined;
+    backend(
+      twoItems({ expiresAt: new Date(Date.now() + 1500).toISOString() }),
+      undefined,
+      () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+    );
+    const dialog = await openDialog();
+    applyAll(dialog);
+    fireEvent.click(save(dialog));
+    // 받는 중에 지난 차수가 만료된다
+    await screen.findByRole(
+      'alertdialog',
+      { name: '유효기간이 지났어요' },
+      { timeout: 3000 },
+    );
+
+    answer(json(201, revised()));
+
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(
+      screen.getByRole('heading', { level: 1 }).closest('header')?.textContent,
+    ).toContain('3차 견적 · 유효기간');
+    expect(screen.queryByText('만료')).toBeNull();
+    expect(screen.getByRole('button', { name: '조건 바꾸기' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /주문하기/ })).toBeTruthy();
+  });
+
+  it('운영자 확인에 동의한 요청의 응답을 못 받으면, 다시 누를 때 같은 키 · 같은 본문(acceptReview 포함)으로 보낸다', async () => {
+    let lost = true;
+    const calls = backend(twoItems(), undefined, (call) => {
+      if (!sentAccept(call)) {
+        return failure(409, 'REVIEW_CONFIRMATION_REQUIRED', {
+          reviewNotice: REVIEW_NOTICE,
+          reviewItemNos: [2],
+        });
+      }
+      if (lost) {
+        lost = false;
+        return Promise.reject(new TypeError('Failed to fetch'));
+      }
+      return json(201, revised('IN_REVIEW'));
+    });
+    const dialog = await openDialog();
+    applyAll(dialog);
+    // 미리보기를 받기 전에 눌러 서버가 확인을 요구한다
+    fireEvent.click(save(dialog));
+    await confirmReview();
+    expect((await within(dialog).findByRole('alert')).textContent).toBe(
+      '서버에 연결할 수 없어요. 연결을 확인하고 다시 시도해주세요.',
+    );
+
+    fireEvent.click(save(dialog));
+
+    expect(
+      await screen.findByRole('heading', { name: '운영자가 확인하고 있어요' }),
+    ).toBeTruthy();
+    const [first, agreed, retried] = reviseCalls(calls);
+    expect(first && sentAccept(first)).toBe(false);
+    // 응답을 잃은 요청과 다시 보낸 요청은 키 · 본문이 같다 (서버가 저장한 첫 응답을 돌려줄 수 있다)
+    expect(retried?.headers.get('Idempotency-Key')).toBe(
+      agreed?.headers.get('Idempotency-Key'),
+    );
+    expect(retried?.body).toEqual(agreed?.body);
+    expect(retried && sentAccept(retried)).toBe(true);
+  });
+
   it('연결이 끊기면 알리고, 같은 조건은 같은 키로 다시 보낸다', async () => {
     let fail = true;
     const calls = backend(twoItems(), undefined, () =>
