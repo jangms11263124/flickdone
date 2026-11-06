@@ -49,6 +49,12 @@ import {
   type InterpretNotice,
   type Suggestion,
 } from '../utils/interpret';
+import {
+  SPEC_EXAMPLE,
+  specEvidence,
+  type AttachedSpec,
+  type SpecEvidence,
+} from '../utils/spec-file';
 import { CONDITION_EXAMPLES } from './assistant-panel';
 import { RetryAlert } from './retry-alert';
 
@@ -63,6 +69,8 @@ type ConditionsChatProps = {
   priceable: (itemNo: number) => boolean;
   /** 보낸 글을 바로 보내지 못하고 기다리는 까닭 (예: "파일 분석이 끝나면 이 글로 조건을 채워드려요") */
   waitText?: string;
+  /** 붙였지만 AI에게 아직 보내지 않은 사양서. 있으면 읽히는 법을 보인다 (docs/screens.md 5장 64번) */
+  spec?: AttachedSpec | null;
   /** 품목 옵션 저장 (되돌리기 · 다시 채우기 · 되물음 선택지) */
   onUpdateItem: (itemNo: number, patch: ItemOptionsPatch) => void;
   onDueDateChange: (date: string | null) => void;
@@ -87,6 +95,7 @@ export function ConditionsChat({
   catalog,
   priceable,
   waitText,
+  spec = null,
   onUpdateItem,
   onDueDateChange,
   onSelectItem,
@@ -97,10 +106,21 @@ export function ConditionsChat({
   const quiet =
     opening === null && !chat.restoredAtStart && chat.entries.length === 0;
   const named = quote.items.length > 1;
+  // 붙인 사양서를 읽히는 법: 보낼 글을 기다리거나 읽는 중이 아닐 때 대화 맨 아래에
+  const specShown = spec !== null && !ai.interpreting && chat.pending === null;
+  // 사양서 예시 칩은 다시 보낼 수 있을 때만 (회차를 다 썼으면 운영자가 사양서를 확인한다)
+  const specChip = specShown && !ai.limitReached;
+  let examples: string[] | null = null;
+  if (chat.pending === null) {
+    if (specChip)
+      examples = quiet ? [SPEC_EXAMPLE, ...CONDITION_EXAMPLES] : [SPEC_EXAMPLE];
+    else if (quiet) examples = CONDITION_EXAMPLES;
+  }
 
   let current = null;
   if (ai.interpreting) {
-    current = <ReadingCard />;
+    // 처음 읽는 사양서는 글로 옮기느라 오래 걸린다(최대 2분, docs/api.md 5장 interpret 사양서 읽기)
+    current = <ReadingCard withSpec={spec !== null} />;
   } else if (chat.pending !== null) {
     // 올리기 · 분석을 기다리면 그 까닭을, 저장 · 목록 불러오기처럼 곧 끝나면 보내는 중으로 보인다
     current = (
@@ -146,7 +166,7 @@ export function ConditionsChat({
         label="AI 대화"
         intro={
           <>
-            {quiet && (
+            {quiet && !specShown && (
               <ChatCard title="원하는 조건을 적어주세요">
                 <p className="text-foreground">
                   적어주시면 AI가 ‘제작 조건’ 탭을 채워드려요.
@@ -165,7 +185,7 @@ export function ConditionsChat({
           </>
         }
         // 새 글 · 새 답이 붙거나 읽기 시작 · 끝날 때 맨 아래로 내린다
-        scrollKey={`${chat.entries.length}:${chat.pending !== null}:${ai.interpreting}:${chat.result?.round ?? ''}:${ai.error ?? ''}`}
+        scrollKey={`${chat.entries.length}:${chat.pending !== null}:${ai.interpreting}:${chat.result?.round ?? ''}:${ai.error ?? ''}:${specShown ? spec.fileId : ''}`}
         className="flex-1 px-4"
       >
         {chat.entries.map((entry) =>
@@ -176,11 +196,12 @@ export function ConditionsChat({
           ),
         )}
         {current}
+        {specShown && <SpecCard spec={spec} canSend={!ai.limitReached} />}
       </ChatLog>
-      {quiet && chat.pending === null && (
+      {examples && (
         <ExampleChips
           label="눌러서 채우기"
-          examples={CONDITION_EXAMPLES}
+          examples={examples}
           onPick={onPickExample}
           disabled={disabled}
           className="px-4"
@@ -219,7 +240,7 @@ function SendError({
 }
 
 /** AI가 글을 읽는 동안. 조건 · 파일은 잠긴다 (docs/screens.md 5장 22번) */
-function ReadingCard() {
+function ReadingCard({ withSpec = false }: Readonly<{ withSpec?: boolean }>) {
   return (
     <ChatCard tone="quiet">
       <p className="flex items-start gap-2 text-muted-foreground">
@@ -227,9 +248,97 @@ function ReadingCard() {
           className="mt-0.5 size-4 shrink-0 animate-spin"
           aria-hidden="true"
         />
-        <Sentences text="AI가 요청 글을 읽고 있어요. 다 읽으면 조건을 고칠 수 있어요." />
+        <Sentences
+          text={
+            withSpec
+              ? 'AI가 요청 글과 사양서를 읽고 있어요. 사양서는 2분까지 걸릴 수 있어요.'
+              : 'AI가 요청 글을 읽고 있어요. 다 읽으면 조건을 고칠 수 있어요.'
+          }
+        />
       </p>
     </ChatCard>
+  );
+}
+
+/**
+ * 붙였지만 AI에게 아직 보내지 않은 사양서 (docs/screens.md 5장 64번, 2026-11-05 민석 안 B).
+ * 서버는 글 없이 해석하지 않아, 글을 보내면 사양서도 함께 읽는다고 알리고 예시 칩으로 글을 채우게 한다.
+ * 입력창과 같은 일을 하는 버튼은 두지 않는다 (docs/ui-rules.md 2.6).
+ * 보내지 않고 견적을 받으면 운영자가 사양서를 확인한다 (docs/api.md 5장 finalize)
+ */
+function SpecCard({
+  spec,
+  canSend,
+}: Readonly<{ spec: AttachedSpec; canSend: boolean }>) {
+  return (
+    <ChatCard title="사양서를 붙였어요">
+      <p className="min-w-0 font-mono text-muted-foreground">
+        <MiddleTruncate text={spec.name} />
+      </p>
+      <p className="text-foreground">
+        {canSend
+          ? '글을 보내면 사양서도 함께 읽고 조건을 채워드려요.'
+          : '조건은 ‘제작 조건’ 탭에서 골라주세요.'}
+      </p>
+      <ChatNote>
+        {canSend
+          ? '보내지 않고 견적을 받으면 운영자가 사양서를 확인해요.'
+          : '견적을 받으면 운영자가 사양서를 확인해요.'}
+      </ChatNote>
+    </ChatCard>
+  );
+}
+
+/**
+ * 사양서에서 찾은 근거 묶음 (F1-04 추출 근거, docs/screens.md 5장 65번, 2026-11-05 민석 안 B).
+ * 칸 · 값 아래 옅은 바탕 상자에 칸 이름 · 쪽 번호 · 사양서 글을 모은다. 고객 글에서 찾은 근거는 보이지 않는다
+ */
+function EvidenceGroup({
+  rows,
+  evidence,
+  quote,
+  named,
+}: Readonly<{
+  rows: FilledRow[];
+  evidence: ReadonlyMap<string, SpecEvidence>;
+  quote: DraftQuote;
+  /** 파일이 여럿이면 파일 이름 아래에 그 파일의 근거를 모은다 */
+  named: boolean;
+}>) {
+  const found = rows.flatMap((row) => {
+    const item = evidence.get(row.key);
+    return item ? [{ row, item }] : [];
+  });
+  if (found.length === 0) return null;
+  return (
+    <div className="grid gap-1.5 rounded-field bg-card px-3 py-2.5 text-caption text-muted-foreground">
+      <p className="font-semibold">사양서에서 찾았어요</p>
+      <ul className="grid gap-1">
+        {found.map(({ row, item }, index) => {
+          const file =
+            named &&
+            row.itemNo !== null &&
+            found[index - 1]?.row.itemNo !== row.itemNo
+              ? quote.items.find((i) => i.itemNo === row.itemNo)
+              : undefined;
+          return (
+            <li key={row.key} className="grid gap-1">
+              {file && (
+                <span className="min-w-0 font-mono">
+                  <MiddleTruncate text={file.file.name} />
+                </span>
+              )}
+              <span className="flex items-baseline gap-2">
+                <span className="w-20 shrink-0">
+                  {row.label} · {item.page}쪽
+                </span>
+                <span className="min-w-0 break-words">“{item.quote}”</span>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }
 
@@ -279,7 +388,7 @@ function PastReplyCard({ reply }: Readonly<{ reply: PastReply }>) {
 
 type CurrentReplyProps = Omit<
   ConditionsChatProps,
-  'waitText' | 'onPickExample'
+  'waitText' | 'onPickExample' | 'spec'
 > & { named: boolean };
 
 /** 지금 답: 안내 · 채운 조건 · 남은 제안 · 되물음. 아무것도 없으면 찾지 못했다고 알린다 */
@@ -301,6 +410,8 @@ function CurrentReply({
   const { result, notice, applied, suggestions, asks } = chat;
   if (!result) return null;
   const materials = catalog?.materials ?? [];
+  const evidence = specEvidence(result);
+  const filled = applied ? filledRows(applied, catalog) : [];
 
   // 되돌린 제안을 다시 채운다 (저장이 실패해 값이 되돌아갔을 때도)
   const fill = (targets: Suggestion[]) => {
@@ -349,16 +460,25 @@ function CurrentReply({
       {applied && (
         <ChatCard
           title={FILLED_TITLE}
-          aside={!named && <ItemNameAside item={quote.items[0]} />}
+          // 마지막 파일을 빼고 희망 수령일만 남으면 붙일 파일 이름이 없다
+          aside={
+            !named && quote.items[0] && <ItemNameAside item={quote.items[0]} />
+          }
         >
           <div ref={filledRef} tabIndex={-1} className="focus:outline-none">
             <GroupedRows
-              rows={filledRows(applied, catalog)}
+              rows={filled}
               quote={quote}
               named={named}
               onSelectItem={onSelectItem}
             />
           </div>
+          <EvidenceGroup
+            rows={filled}
+            evidence={evidence}
+            quote={quote}
+            named={named}
+          />
           {unusable.length > 0 && (
             <UnusableRows suggestions={unusable} catalog={catalog} />
           )}
@@ -382,6 +502,12 @@ function CurrentReply({
             quote={quote}
             named={named}
             onSelectItem={onSelectItem}
+          />
+          <EvidenceGroup
+            rows={usable.map((s) => suggestionRow(s, catalog))}
+            evidence={evidence}
+            quote={quote}
+            named={named}
           />
           {unusable.length > 0 && (
             <UnusableRows suggestions={unusable} catalog={catalog} />

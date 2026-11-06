@@ -6,6 +6,8 @@ import { apiError, countCalls, json } from '@/lib/api/test-backend';
 import type { ModelJobCreate } from '../api/model-jobs-api';
 import { createBody, initialDraft } from '../utils/plan-draft';
 import {
+  holeInterpretation,
+  holeJob,
   interpretation,
   modelJob,
   succeededJob,
@@ -98,6 +100,47 @@ describe('useTextToModel', () => {
     expect(result.current.interpretError).toBe(
       '글을 읽지 못했어요. 다시 보내주세요.',
     );
+  });
+
+  it('하지 않는 요청(색) 뒤 입력창 글은 덧붙이지 않고 새로 해석한다 (되물음의 답만 덧붙인다)', async () => {
+    let color = true;
+    const server = sseBackend({
+      [INTERPRET]: () =>
+        json(
+          200,
+          color
+            ? interpretation({
+                kind: 'UNSUPPORTED',
+                plan: null,
+                warnings: [
+                  {
+                    code: 'COLOR_IS_MATERIAL',
+                    message: '출력물 색은 재질 선택에서 정해요.',
+                  },
+                ],
+              })
+            : interpretation(),
+        ),
+    });
+    const { result } = renderHook(() => useTextToModel());
+    await act(async () => {
+      await result.current.interpret('빨간색으로 만들어 줘');
+    });
+    expect(result.current.state.step).toBe('reply');
+
+    color = false;
+    await act(async () => {
+      await result.current.send('아기 고양이 키링');
+    });
+
+    expect(server.calls[1]?.body).toEqual({
+      text: '아기 고양이 키링',
+      sourceFileId: null,
+    });
+    expect(result.current.state).toMatchObject({
+      step: 'confirm',
+      text: '아기 고양이 키링',
+    });
   });
 
   it('처음 글 해석이 실패하면 처음으로, 다시 보내도 풀리지 않는 실패는 할 일을 알린다', async () => {
@@ -536,6 +579,48 @@ describe('useTextToModel', () => {
       text: '아기 고양이 키링',
       draft: { size: '300', keyring: { enabled: true, hole: '4', band: '2' } },
     });
+  });
+});
+
+describe('useTextToModel 정밀 편집', () => {
+  it('기본은 확인 카드로 가고, 수치로 실패해 돌아오면 수치 고치기 카드', async () => {
+    sseBackend({
+      [INTERPRET]: () => json(200, holeInterpretation()),
+      [CREATE]: () =>
+        json(
+          202,
+          holeJob({
+            status: 'FAILED',
+            failure: {
+              code: 'OPERATION_FAILED',
+              message: '',
+              retryable: false,
+              details: { operationIndex: 0 },
+            },
+          }),
+        ),
+    });
+    const { result } = renderHook(() =>
+      useTextToModel({ sourceFileId: 'fil_1' }),
+    );
+    await act(async () => {
+      await result.current.interpret('구멍 뚫어 줘');
+    });
+    expect(result.current.state.step).toBe('confirm');
+    expect(result.current.preciseValues).toBe(false);
+
+    await act(async () => {
+      await result.current.confirm(
+        createBody(holeInterpretation(), initialDraft(holeInterpretation())),
+      );
+    });
+    act(() => result.current.editValues());
+
+    expect(result.current.state).toMatchObject({
+      step: 'confirm',
+      from: { failure: { code: 'OPERATION_FAILED' } },
+    });
+    expect(result.current.preciseValues).toBe(true);
   });
 });
 

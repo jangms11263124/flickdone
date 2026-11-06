@@ -1364,6 +1364,20 @@ POST /svc_8Kd2xQaP1z/revoke → 200
 
 자연어를 SQL로 바꿔 통계를 조회한다. 읽기 전용 DB 역할로 집계용 뷰만 조회할 수 있다.
 
+구현: S15P31D110-197. 운영자·관리자, 성공 `200`.
+
+- 요청 `{ question }`(앞뒤 공백 제거 후 1~500자). 응답 `{ question, sql, columns, rows, truncated }`
+  - `rows`는 최대 200행(넘으면 잘라 `truncated: true`), 행 하나는 글자로 64KB 이하. 숫자는 number(안전 정수 밖·NaN이면 `422 INVALID`), 참거짓은 boolean, 날짜·시각·배열은 DB 글자 그대로(시각은 KST)
+- 처리: Qwen(다른 AI 호출과 같은 대기열, `AI_MVP_MODEL_TIMEOUT_MS`)이 SQL 한 문장 또는 답할 수 없는 이유를 낸다 → 사전 검사(`SELECT`·`WITH`로 시작, `;`·주석 없음, 4,000자 이하, 문자열 밖 괄호 균형, `E'…'`·`$`·`\` 없음) → 읽기 전용 로그인(`STATS_DATABASE_URL`)으로 `SELECT * FROM (<sql>) WHERE <행 64KB 넘으면 오류> LIMIT 201`을 한 문장(확장 프로토콜)으로 실행. 문장 3초, 항상 롤백하는 읽기 전용 트랜잭션(문장 안의 `pg_notify`가 앱이 듣는 신호로 나가지 않게), 요청마다 새 접속
+  - 행 크기는 DB에서 막는다: 아주 큰 칸이 Node로 오면 드라이버가 문자열 최대 길이를 넘겨 잡을 수 없는 예외로 백엔드 프로세스가 죽는다. 괄호 균형 검사는 감싼 괄호를 닫고 `UNION`으로 이 검사를 피하지 못하게 한다
+- 볼 수 있는 것: `stats` 스키마 뷰 `orders`·`order_items`·`quotes`·`revenue`만(마이그레이션 0021). 개인정보·고객이 쓴 글·소유자 id는 넣지 않는다. `stats.revenue`는 위 매출 규칙의 원장이며 `/admin/stats/*`도 이 뷰를 읽는다
+- 읽기 로그인은 `orinu_stats_reader` 역할의 멤버이고 다른 권한이 없어야 한다. 앱 계정에서 `SET ROLE`로 바꾸는 방식은 쓰지 않는다(문장 안의 `set_config('role', …)`·`query_to_xml`로 앱 권한을 되찾을 수 있음). 앱 계정·슈퍼유저이거나, 다른 역할의 멤버이거나, 역할·DB를 만들 수 있는 계정으로 설정돼 있으면 실행하지 않고 `503`. 만드는 법: backend/README.md
+- 호출 제한 사용자별 1분 10번. 모든 호출을 `ai_call_logs`(`STATS_ASK`)에 남긴다. 질문·원출력·SQL·이유는 개인정보를 가린 글
+
+**판정 순서**: `401`·`403` → 형식 `400` → 호출 제한 `429` → 모델(`503`, 답할 수 없음 `422`) → 사전 검사 `422` → 실행(접속·설정·실행 중 끊김 `503`, 권한·시간·크기·SQL 오류 `422`)
+
+**에러**: `400 VALIDATION_FAILED` · `422 STATS_QUESTION_UNSUPPORTED` (`details.reason`: 모델이 쓴 이유) · `422 STATS_QUERY_REJECTED` (`details.reason`: `LENGTH`·`NOT_SELECT`·`MULTIPLE_OR_COMMENT`·`UNBALANCED`·`UNSUPPORTED_QUOTING`) · `422 STATS_QUERY_FAILED` (`details.reason`: `PERMISSION`·`TIMEOUT`·`TOO_LARGE`·`INVALID`, DB 오류 글은 주지 않음) · `429 RATE_LIMITED` · `503 STATS_ASK_UNAVAILABLE` (`details.reason`: `NOT_CONFIGURED`·`MODEL_FAILED`·`MODEL_TIMEOUT`·`DB_UNAVAILABLE`)
+
 ### `POST /admin/users/invite` — 운영자 초대
 
 초대 메일을 보내고 계정을 `INVITED`로 만든다. 이미 있는 이메일이면 `409 EMAIL_ALREADY_EXISTS`.

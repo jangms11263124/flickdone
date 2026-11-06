@@ -1,5 +1,6 @@
 'use client';
 
+import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { PageHeader } from '@/components/layout/page-header';
@@ -12,8 +13,14 @@ import {
 } from '@/components/ui/native-select';
 import { Pagination } from '@/components/ui/pagination';
 import { formatKstDate } from '@/lib/format';
-import type { AdminUserPage } from '../api/admin-users-api';
+import {
+  reinviteAdminUser,
+  type AdminUser,
+  type AdminUserPage,
+} from '../api/admin-users-api';
 import { useAdminUserList } from '../hooks/use-admin-user-list';
+import { reinviteFailure } from '../utils/invite-form';
+import { InviteDialog } from './invite-dialog';
 import {
   USER_ROLE_LABEL,
   USER_ROLES,
@@ -27,7 +34,9 @@ import {
   type UserListFilters,
 } from '../utils/user-list-query';
 
-const COLUMNS = ['이메일', '이름', '역할', '상태', '등록일'];
+const COLUMNS = ['이메일', '이름', '역할', '상태', '등록일', '관리'];
+
+type Notice = { tone: 'success' | 'error'; text: string };
 
 /**
  * 관리자 사용자 목록 (F4-04, GET /admin/users). 역할·상태 조건과 쪽은 주소에 두어
@@ -39,6 +48,33 @@ export function AdminUserList() {
   const router = useRouter();
   const filters = parseUserListFilters(params);
   const { state, reload } = useAdminUserList(filters);
+  const [inviting, setInviting] = useState(false);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  // 재발송은 한 번에 하나만 보낸다. 상태 갱신 전에 다시 눌러도 두 번 보내지 않는다
+  const [resendingId, setResendingId] = useState<string | null>(null);
+  const resending = useRef(false);
+
+  const resend = async (user: AdminUser) => {
+    if (resending.current) return;
+    resending.current = true;
+    setResendingId(user.publicId);
+    setNotice(null);
+    try {
+      await reinviteAdminUser(user.publicId);
+      setNotice({
+        tone: 'success',
+        text: `${user.email}에 초대 메일을 다시 보냈어요. 이전 초대 링크는 쓸 수 없어요.`,
+      });
+      reload();
+    } catch (error) {
+      const failure = reinviteFailure(error, user.email);
+      setNotice({ tone: 'error', text: failure.message });
+      if (failure.outdated) reload();
+    } finally {
+      resending.current = false;
+      setResendingId(null);
+    }
+  };
 
   // 조건을 바꾸면 1쪽부터 다시 본다
   const change = (values: Partial<UserListFilters>) =>
@@ -54,6 +90,19 @@ export function AdminUserList() {
           state.status === 'ready'
             ? `조회 결과 ${state.data.total}명`
             : undefined
+        }
+        actions={
+          !(state.status === 'error' && state.forbidden) && (
+            <Button
+              variant="primary"
+              onClick={() => {
+                setNotice(null);
+                setInviting(true);
+              }}
+            >
+              운영자 초대
+            </Button>
+          )
         }
       />
       <div className="grid gap-6 p-4 md:p-8">
@@ -96,6 +145,18 @@ export function AdminUserList() {
             </NativeSelect>
           </Field>
         </form>
+        {notice && (
+          <p
+            role={notice.tone === 'error' ? 'alert' : 'status'}
+            className={
+              notice.tone === 'error'
+                ? 'rounded-field bg-danger-bg px-4 py-3 text-label text-danger'
+                : 'rounded-field bg-success-bg px-4 py-3 text-label text-success'
+            }
+          >
+            {notice.text}
+          </p>
+        )}
         <p role="status" className="sr-only">
           {state.status === 'loading' ? '사용자 목록을 불러오는 중이에요.' : ''}
         </p>
@@ -117,9 +178,28 @@ export function AdminUserList() {
           </div>
         )}
         {state.status === 'ready' && (
-          <UserResults data={state.data} filters={filters} />
+          <UserResults
+            data={state.data}
+            filters={filters}
+            resendingId={resendingId}
+            onResend={resend}
+          />
         )}
       </div>
+      {inviting && (
+        <InviteDialog
+          onClose={() => setInviting(false)}
+          onInvited={(user) => {
+            setInviting(false);
+            setNotice({
+              tone: 'success',
+              text: `${user.email}에 초대 메일을 보냈어요. 메일이 오지 않으면 목록에서 다시 보내주세요.`,
+            });
+            reload();
+          }}
+          onUncertain={reload}
+        />
+      )}
     </>
   );
 }
@@ -127,7 +207,14 @@ export function AdminUserList() {
 function UserResults({
   data,
   filters,
-}: Readonly<{ data: AdminUserPage; filters: UserListFilters }>) {
+  resendingId,
+  onResend,
+}: Readonly<{
+  data: AdminUserPage;
+  filters: UserListFilters;
+  resendingId: string | null;
+  onResend: (user: AdminUser) => void;
+}>) {
   if (data.items.length === 0) {
     const filtered = Boolean(filters.role || filters.status);
     return (
@@ -195,6 +282,20 @@ function UserResults({
                   </td>
                   <td className="px-4 py-4 tabular-nums">
                     {formatKstDate(user.createdAt)}
+                  </td>
+                  <td className="px-4 py-2">
+                    {user.status === 'INVITED' && (
+                      <Button
+                        size="sm"
+                        aria-label={`${user.email} 초대 다시 보내기`}
+                        loading={resendingId === user.publicId}
+                        loadingText="보내는 중"
+                        disabled={resendingId !== null}
+                        onClick={() => onResend(user)}
+                      >
+                        다시 보내기
+                      </Button>
+                    )}
                   </td>
                 </tr>
               );

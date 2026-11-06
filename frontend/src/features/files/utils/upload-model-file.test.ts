@@ -3,6 +3,7 @@ import { ApiError, NETWORK_ERROR } from '@/lib/api';
 import type { UploadedFile } from '../api/files-api';
 import {
   COMPLETE_RETRY_LIMIT,
+  uploadFile,
   uploadModelFile,
   waitBeforeRetry,
   type UploadDeps,
@@ -232,5 +233,21 @@ describe('waitBeforeRetry', () => {
       name: 'AbortError',
     });
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('uploadFile', () => {
+  it('사양서는 SPEC_DOC으로 같은 순서를 밟는다 (단위는 MM)', async () => {
+    const deps = fakeDeps(async () => uploaded);
+    const file = new File(['%PDF'], 'spec.pdf');
+
+    await expect(
+      uploadFile(file, { kind: 'SPEC_DOC', unit: 'MM' }, {}, deps),
+    ).resolves.toBe(uploaded);
+    expect(deps.requestUploadUrl).toHaveBeenCalledWith(
+      { fileName: 'spec.pdf', sizeBytes: 4, kind: 'SPEC_DOC', unit: 'MM' },
+      undefined,
+    );
+    expect(deps.completeUpload).toHaveBeenCalledWith('fil_1', undefined);
   });
 });

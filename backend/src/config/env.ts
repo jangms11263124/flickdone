@@ -43,6 +43,8 @@ export const envSchema = z
       .max(24)
       .default(18),
     DATABASE_URL: z.url(),
+    // 자연어 통계 조회(197) 전용 읽기 로그인. orinu_stats_reader 멤버만, 앱 계정 불가. 없으면 그 API만 503
+    STATS_DATABASE_URL: z.url().optional(),
     // 인증 비밀 키. 여기서 JWT 서명·식별자 해시·신뢰 기기 서명 키를 용도별로 나눠 만든다 (auth/auth-crypto.ts)
     JWT_SECRET: z.string().min(32),
     // 리버스 프록시 홉 수. 0이면 X-Forwarded-For를 믿지 않음(직접 접속 IP). 배포 구성에 맞춰 인프라가 정함

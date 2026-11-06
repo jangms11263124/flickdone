@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, type ReactNode } from 'react';
 import type { StatusAudience } from '@/components/status/status-display';
 import { Money } from '@/components/ui/amount';
 import { Button } from '@/components/ui/button';
@@ -25,10 +25,13 @@ export function OrderPaymentCard({
   onRetry,
   onRefresh,
   audience = 'customer',
+  actions,
 }: {
   order: OrderDetail;
-  /** 운영자 화면(10)은 고객용 결제 안내를 보이지 않는다. 입금 확인은 71번에서 붙인다 */
+  /** 운영자 화면(10)은 고객용 결제 안내를 보이지 않는다 */
   audience?: StatusAudience;
+  /** 제목 아래에 놓는 처리 영역. 운영자 화면의 입금 확인(S15P31D110-71)이 들어온다 */
+  actions?: ReactNode;
   payments: AsyncResource<OrderPayment[]>;
   /** 주문 상세를 다시 받다 실패해 order가 최신이 아닐 수 있다 */
   detailStale: boolean;
@@ -46,6 +49,7 @@ export function OrderPaymentCard({
       <h2 id={titleId} className="text-title font-semibold">
         결제
       </h2>
+      {actions}
       {audience === 'customer' &&
         shouldAskPayment(order, payments, detailStale) && (
           <div className="grid gap-1 rounded-card bg-secondary px-3 py-2.5 text-label">

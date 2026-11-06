@@ -8,6 +8,39 @@ export type Finish = Policy['finishes'][number];
 export type PricingType = Finish['pricingType'];
 
 export type MachineProfile = Policy['machineProfiles'][number];
+export type MachinePatch = Omit<
+  ApiRequestBody<'/admin/machine-profiles/{code}', 'patch'>,
+  'baseVersion' | 'changeNote'
+>;
+
+export function addMachine(
+  meta: SaveMeta,
+  machineProfile: MachineProfile,
+): Promise<Policy> {
+  const body: ApiRequestBody<'/admin/machine-profiles', 'post'> = {
+    ...meta,
+    machineProfile,
+  };
+  return apiRequest<Policy>('/admin/machine-profiles', {
+    method: 'POST',
+    body,
+  });
+}
+
+export function patchMachine(
+  meta: SaveMeta,
+  code: string,
+  patch: MachinePatch,
+): Promise<Policy> {
+  const body: ApiRequestBody<'/admin/machine-profiles/{code}', 'patch'> = {
+    ...meta,
+    ...patch,
+  };
+  return apiRequest<Policy>(
+    `/admin/machine-profiles/${encodeURIComponent(code)}`,
+    { method: 'PATCH', body },
+  );
+}
 export type Settings = Policy['settings'];
 /** 이 화면(단가 정책)에서 고치는 설정 키. DFM·REVIEW는 검토 조건 화면, ORDER는 자동 제작 대기 설정 화면의 몫이다 */
 export type EditableSettingKey = 'PRICING' | 'RAG' | 'CALENDAR';

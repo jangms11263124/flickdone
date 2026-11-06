@@ -21,6 +21,7 @@ type Props = {
 };
 const PROBLEMS: Record<PreviewProblem, string> = {
   waiting: '파일이 준비되면 미리보기를 보여드릴게요.',
+  'preview-not-ready': '이 파일은 미리보기가 준비된 뒤 볼 수 있어요.',
   deleted: '삭제된 파일이에요. 다른 파일을 올려주세요.',
   inaccessible: '이 파일을 볼 수 없어요. 접근 권한을 확인해주세요.',
   invalid: '파일을 읽지 못했어요. 다른 파일을 올려주세요.',
@@ -40,15 +41,18 @@ function FilePreviewSession({
     file.name,
     previewRevision(analysis),
   );
+  const waiting =
+    preview.problem === 'waiting' || preview.problem === 'preview-not-ready';
   return (
     <div data-slot="model-viewer">
       {preview.problem ? (
         <div
-          role={preview.problem === 'waiting' ? 'status' : 'alert'}
+          role={waiting ? 'status' : 'alert'}
           className="grid min-h-80 place-content-center gap-3 px-6 py-10 text-center text-label text-muted-foreground"
         >
           <Sentences text={PROBLEMS[preview.problem]} />
-          {preview.problem === 'unavailable' && (
+          {(preview.problem === 'unavailable' ||
+            preview.problem === 'preview-not-ready') && (
             <Button
               variant="secondary"
               className="justify-self-center"
