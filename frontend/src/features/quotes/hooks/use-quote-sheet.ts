@@ -58,12 +58,22 @@ export function useQuoteSheet(quoteNo: string) {
     setAttempt((n) => n + 1);
   }, []);
 
-  return { state, reload };
+  /** 받은 견적서로 바로 바꾼다 (조건 바꾸기로 받은 다음 차수). 재질 · 후공정 이름은 그대로 쓴다 */
+  const replace = useCallback((quote: QuoteSheet) => {
+    setState((current) =>
+      current.status === 'ready' ? { ...current, quote } : current,
+    );
+  }, []);
+
+  return { state, reload, replace };
 }
 
-/** 화면을 연 채 iso 시각(유효기간)이 지나면 true가 된다 */
+/**
+ * 화면을 연 채 iso 시각(유효기간)이 지나면 true가 된다.
+ * 지난 시각을 함께 기억해, 새 시각을 받으면(조건 바꾸기로 받은 다음 차수의 새 유효기간) 다시 false에서 센다
+ */
 export function useTimePassed(iso: string | null) {
-  const [passed, setPassed] = useState(false);
+  const [passedIso, setPassedIso] = useState<string | null>(null);
 
   useEffect(() => {
     if (iso === null) return;
@@ -71,9 +81,9 @@ export function useTimePassed(iso: string | null) {
     if (Number.isNaN(at)) return;
     const delay = Math.max(0, at - Date.now());
     if (delay > MAX_TIMEOUT_MS) return;
-    const timer = setTimeout(() => setPassed(true), delay);
+    const timer = setTimeout(() => setPassedIso(iso), delay);
     return () => clearTimeout(timer);
   }, [iso]);
 
-  return passed;
+  return iso !== null && passedIso === iso;
 }

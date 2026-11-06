@@ -57,7 +57,20 @@ export function QuoteSheet() {
 }
 
 function QuoteSheetLoader({ quoteNo }: { quoteNo: string }) {
-  const { state, reload } = useQuoteSheet(quoteNo);
+  const { state, reload, replace } = useQuoteSheet(quoteNo);
+  // 조건 바꾸기로 받은 차수. 화면 읽기 프로그램에 받았다고 알린다(화면에는 바뀐 차수 · 금액만, docs/screens.md 5장 82번)
+  const [revisedNo, setRevisedNo] = useState<number | null>(null);
+  const topRef = useRef<HTMLDivElement>(null);
+  // 받은 견적서로 바로 다시 그린다(검토로 넘어갔으면 06). 아래 바에서 열었으니 바뀐 차수 · 06 안내가 보이게 맨 위로 올린다
+  const revise = (quote: Quote) => {
+    replace(quote);
+    setRevisedNo(quote.revisionNo);
+    topRef.current?.scrollIntoView?.({ block: 'start' });
+  };
+  const reloadAll = () => {
+    setRevisedNo(null);
+    reload();
+  };
   // 검토 중 · 반려 · 이미 주문한 견적은 고객이 이어 갈 단계가 없어 견적 흐름 밖이다(docs/screens.md 5장 10번).
   // 위 단계 표시를 빼고 헤더도 내 주문 · 견적으로 둔다(와이어프레임 06 · 06-2)
   const outOfFlow =
@@ -72,20 +85,42 @@ function QuoteSheetLoader({ quoteNo }: { quoteNo: string }) {
   const showSteps = !loading && state.status !== 'draft' && !outOfFlow;
   return (
     <>
+      {/* 맨 위 기준점. 단계 표시는 06에서 빠져 그 자리에 둘 수 없다 */}
+      <div ref={topRef} className="scroll-mt-16" />
       {showSteps && <QuoteSteps current="review" />}
-      <QuoteSheetBody quoteNo={quoteNo} state={state} reload={reload} />
+      {/* 처음부터 있는 알림 영역. 05가 06으로 바뀌어도 남아 있어 받은 결과를 읽어 준다 */}
+      <p role="status" className="sr-only">
+        {state.status === 'ready' && revisedNo === state.quote.revisionNo
+          ? revisedMessage(state.quote)
+          : ''}
+      </p>
+      <QuoteSheetBody
+        quoteNo={quoteNo}
+        state={state}
+        reload={reloadAll}
+        onRevised={revise}
+      />
     </>
   );
+}
+
+/** 조건 바꾸기로 받은 결과 */
+function revisedMessage(quote: Quote) {
+  return isReviewStatus(quote.status)
+    ? '운영자가 확인하고 있어요'
+    : `${revisionLabel(quote.revisionNo)}을 받았어요`;
 }
 
 function QuoteSheetBody({
   quoteNo,
   state,
   reload,
+  onRevised,
 }: {
   quoteNo: string;
   state: QuoteSheetState;
   reload: () => void;
+  onRevised: (quote: Quote) => void;
 }) {
   const router = useRouter();
   const editPath = quoteEditPath(quoteNo);
@@ -115,6 +150,7 @@ function QuoteSheetBody({
       quote={state.quote}
       names={state.names}
       reload={reload}
+      onRevised={onRevised}
     />
   );
 }
@@ -161,15 +197,22 @@ function QuoteSheetContent({
   quote,
   names,
   reload,
+  onRevised,
 }: {
   quote: Quote;
   names: CatalogNames | null;
   reload: () => void;
+  onRevised: (quote: Quote) => void;
 }) {
   const [selectedNo, setSelectedNo] = useState(quote.items[0]?.itemNo);
   const selected =
     quote.items.find((item) => item.itemNo === selectedNo) ?? quote.items[0];
-  const expired = isExpired(quote, useTimePassed(quote.expiresAt));
+  // 조건 바꾸기에서 서버가 만료라고 했으면(410) 시계가 아직이어도 만료로 둔다. 주문하기를 눌러야 알게 되지 않게
+  // 그 차수에만 둔다. 다음 차수를 받으면 새 유효기간으로 다시 본다
+  const [serverExpiredNo, setServerExpiredNo] = useState<number | null>(null);
+  const timePassed = useTimePassed(quote.expiresAt);
+  const expired =
+    serverExpiredNo === quote.revisionNo || isExpired(quote, timePassed);
   const detailHeadingRef = useRef<HTMLHeadingElement>(null);
 
   // 좁은 화면은 상세가 목록 아래라 골라도 바뀐 게 안 보인다. 바뀐 상세 제목으로 포커스와 스크롤을 옮긴다
@@ -220,6 +263,8 @@ function QuoteSheetContent({
         expired={expired}
         selectedNo={selected?.itemNo}
         reload={reload}
+        onRevised={onRevised}
+        onExpired={() => setServerExpiredNo(quote.revisionNo)}
       />
     </div>
   );
@@ -235,11 +280,15 @@ function QuoteSheetActions({
   expired,
   selectedNo,
   reload,
+  onRevised,
+  onExpired,
 }: {
   quote: Quote;
   expired: boolean;
   selectedNo: number | undefined;
   reload: () => void;
+  onRevised: (quote: Quote) => void;
+  onExpired: () => void;
 }) {
   const guest = useSessionStore((state) => state.status === 'guest');
   const blocked = orderBlockedReason(quote, expired);
@@ -270,6 +319,8 @@ function QuoteSheetActions({
             initialItemNo={selectedNo}
             expired={expired}
             onReload={reload}
+            onRevised={onRevised}
+            onExpired={onExpired}
           />
         )}
         {expired ? (
