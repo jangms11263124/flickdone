@@ -202,6 +202,7 @@
       if (isApiError(error, 'QUOTE_EXPIRED')) { … }
 
 - 로그인 토큰은 자동으로 붙고, 만료되면 refresh를 한 번만 부른 뒤 다시 보낸다. 공개 API는 `auth: false`.
+- 파일(견적서 · 주문서 PDF)은 `apiDownload(path)`로 받는다. 회원은 토큰을 헤더로 보내야 해서 링크(`<a href>`)로 바로 열지 않는다. `{ blob, fileName }`(이름은 `Content-Disposition`, 없으면 `null`)을 돌려주고 실패는 `apiRequest`와 같은 `ApiError`다. 저장은 `@/lib/save-file`의 `saveFile(blob, fileName)`(예: `features/quotes/hooks/use-quote-pdf.ts`).
 - 로그인이 필요한 변경 신호(SSE)는 `openEventStream(path, { onOpen, onMessage, signal })`으로 연다. 브라우저 `EventSource`는 `Authorization` 헤더를 붙일 수 없어 fetch로 읽는다. 다시 연결 · 무신호 감시는 부르는 쪽이 정한다(예: `features/model-jobs/hooks/use-model-job.ts`).
 - 로그인 상태는 `@/features/auth/hooks/use-session`의 `useSession()`(`status`: `loading`·`authenticated`·`guest`, `user.role`)으로 읽는다. 앱을 열 때 루트 레이아웃이 refresh 쿠키로 되살린다.
 - 로그인이 필요한 화면은 `@/features/auth/components/require-auth`의 `<RequireAuth roles={['CUSTOMER']}>`처럼 감싼다. 비회원이면 `/login?next=<지금 주소>`로, 역할이 맞지 않으면 그 역할의 기본 화면(`homePathFor`)으로 보낸다.

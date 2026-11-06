@@ -73,7 +73,7 @@ describe('Jira 148 전액 수동 환불 — 실제 JWT·결제·취소·PostgreS
   });
 
   it.each(['CANCELLED', 'REJECTED'] as const)(
-    '%s 주문의 전액 환불은 주문·가격·상태 이력을 유지한다',
+    '시나리오 10: %s 주문은 환불 대기 목록에 나오고, 전액 환불은 주문·가격·상태 이력을 유지한다',
     async (status) => {
       const f = await fixture(
         status,
@@ -81,6 +81,17 @@ describe('Jira 148 전액 수동 환불 — 실제 JWT·결제·취소·PostgreS
       );
       const before = await state(f);
       expect(before.order?.paymentStatus).toBe('REFUND_REQUESTED');
+      const listed = async (paymentStatus: 'REFUND_REQUESTED' | 'REFUNDED') =>
+        JSON.stringify(
+          (
+            await request(context.app.getHttpServer())
+              .get('/api/v1/orders')
+              .set('Authorization', f.staff.authorization)
+              .query({ status: 'ALL', due: 'ALL', paymentStatus, q: f.orderNo })
+              .expect(200)
+          ).body,
+        ).includes(f.orderNo);
+      expect(await listed('REFUND_REQUESTED')).toBe(true);
       const response = await send(f, {
         ...body(),
         method: '  BANK_TRANSFER  ',
@@ -153,23 +164,13 @@ describe('Jira 148 전액 수동 환불 — 실제 JWT·결제·취소·PostgreS
           expect(parsed.items[0]).not.toHaveProperty('memo');
         else expect(parsed.items[0]?.memo).toBe('외부 환불 확인');
       }
-      const pending = await request(context.app.getHttpServer())
-        .get('/api/v1/orders')
-        .set('Authorization', f.staff.authorization)
-        .query({ status: 'ALL', due: 'ALL', paymentStatus: 'REFUND_REQUESTED' })
-        .expect(200);
-      expect(JSON.stringify(pending.body)).not.toContain(f.orderNo);
-      const finished = await request(context.app.getHttpServer())
-        .get('/api/v1/orders')
-        .set('Authorization', f.staff.authorization)
-        .query({ status: 'ALL', due: 'ALL', paymentStatus: 'REFUNDED' })
-        .expect(200);
-      expect(JSON.stringify(finished.body)).toContain(f.orderNo);
+      expect(await listed('REFUND_REQUESTED')).toBe(false);
+      expect(await listed('REFUNDED')).toBe(true);
     },
   );
 
   it.each([29699, 29701, 27000])(
-    '실제 결제액과 다른 %i원은 거절하고 같은 키로 수정할 수 있다',
+    '시나리오 10: 실제 결제액과 다른 %i원은 거절하고 같은 키로 수정할 수 있다',
     async (amountKrw) => {
       const f = await fixture();
       const before = await state(f);
