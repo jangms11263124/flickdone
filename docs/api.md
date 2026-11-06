@@ -360,17 +360,17 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 임시 객체를 불변 키로 옮기고, `MODEL`이면 분석 작업을 만든다.
 
 **처리 순서**
-1. 주체 행(사용자·비회원 세션) 공유 잠금 → `UPLOADING → UPLOADED` 조건부 갱신(`deleted_at IS NULL`)으로 파일 행 잠금. 이긴 요청만 진행하고, 진 요청·재호출은 상태로 판단 (아래 "다시 호출하면")
+1. 주체 행(사용자·비회원 세션) 공유 잠금 → `UPLOADING → UPLOADED` 조건부 갱신(`deleted_at IS NULL`)으로 파일 행을 선점하고 바로 커밋한다(잠금·DB 연결을 저장소 작업 동안 쥐지 않음). 이긴 요청만 진행하고, 진 요청·재호출은 상태로 판단 (아래 "다시 호출하면")
 2. 임시 객체 크기를 HEAD로 먼저 확인한다. 100MB 초과면 복사하지 않는다
 3. 통과하면 **매번 새로 만든 불변 키**(`files/{임의 값}`, 경로에 내부 id 없음)로 서버 측 복사하고, 복사본의 크기·확장자를 다시 확인한다
-4. 같은 트랜잭션에서 `storage_key`·`size_bytes`를 기록하고, `MODEL`이면 분석 작업·outbox를 만든다 → 커밋 → 임시 키 삭제
+4. 두 번째 트랜잭션에서 `storage_key`·`size_bytes`를 기록하고, `MODEL`이면 분석 작업·outbox를 만든다 → 커밋 → 임시 키 삭제. 복사 중(`UPLOADED`인데 `storage_key` 없음)에 파일을 쓰는 다른 요청은 `409 FILE_NOT_READY`
 
 **실패할 때**
-- 저장소 시간 제한은 HEAD 5초, 복사 30초. 넘거나 저장소 오류(5xx·연결 실패)면 롤백 + `503 STORAGE_UNAVAILABLE`·`Retry-After` → 그 뒤 같은 `complete`를 다시 호출
-- 임시 객체가 없으면(PUT이 안 끝남) 롤백 + `409 UPLOAD_NOT_FOUND`. 서명 URL이 아직 유효하면 같은 URL로 다시 PUT, 지났으면 새로 업로드
-- 임시 객체의 크기(100MB 초과)·`Content-Type`(형식별 값과 다름)이 어긋나면 복사하지 않고, 같은 트랜잭션에서 파일을 `INVALID` + `rejectReason` + `deleted_at`으로 커밋한다(`storage_key` 없음). 임시 키는 즉시 삭제 → `413 FILE_TOO_LARGE` / `400 UNSUPPORTED_FILE_FORMAT`
-- 복사 직전에 임시 객체가 사라졌으면 `409 UPLOAD_NOT_FOUND`. 복사본이 없거나 크기가 원본과 다르면 저장소 문제로 보고 롤백 + `503 STORAGE_UNAVAILABLE`(남은 복사본은 고아 정리)
-- 커밋 전에 실패하면 전부 롤백한다. 파일은 `UPLOADING`으로 남아 다시 호출할 수 있다
+- 저장소 시간 제한은 HEAD 5초, 복사 30초. 넘거나 저장소 오류(5xx·연결 실패)면 `UPLOADING`으로 되돌리고 `503 STORAGE_UNAVAILABLE`·`Retry-After` → 그 뒤 같은 `complete`를 다시 호출
+- 임시 객체가 없으면(PUT이 안 끝남) `UPLOADING`으로 되돌리고 `409 UPLOAD_NOT_FOUND`. 서명 URL이 아직 유효하면 같은 URL로 다시 PUT, 지났으면 새로 업로드
+- 임시 객체의 크기(100MB 초과)·`Content-Type`(형식별 값과 다름)이 어긋나면 복사하지 않고, 파일을 `INVALID` + `rejectReason` + `deleted_at`으로 기록한다(`storage_key` 없음). 임시 키는 즉시 삭제 → `413 FILE_TOO_LARGE` / `400 UNSUPPORTED_FILE_FORMAT`
+- 복사 직전에 임시 객체가 사라졌으면 `409 UPLOAD_NOT_FOUND`. 복사본이 없거나 크기가 원본과 다르면 저장소 문제로 보고 되돌린 뒤 `503 STORAGE_UNAVAILABLE`(남은 복사본은 고아 정리)
+- 기록 전에 실패하면 `UPLOADING`으로 되돌린다. 파일은 다시 호출할 수 있다
 
 **응답**: `200` + 파일 상태(`GET /files/{fileId}`와 같은 형식). `MODEL`이면 `analysis.status: QUEUED`.
 

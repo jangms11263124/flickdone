@@ -273,8 +273,10 @@ export class S3ObjectStorage extends ObjectStorage {
           abortSignal,
         }),
       );
+      // 크기 없는 HEAD 응답(프록시가 헤더를 떼는 등)을 0으로 기록하면 워커가 매번 크기 불일치로 실패한다 → 저장소 문제로 본다
+      if (out.ContentLength === undefined) throw new StorageUnavailableError();
       return {
-        sizeBytes: out.ContentLength ?? 0,
+        sizeBytes: out.ContentLength,
         contentType: out.ContentType ?? null,
       };
     } catch (error) {

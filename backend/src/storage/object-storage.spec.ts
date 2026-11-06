@@ -259,10 +259,9 @@ describe('S3ObjectStorage 서명 버킷 분리', () => {
   let fake: Awaited<ReturnType<typeof fakeS3>>;
   let storage: S3ObjectStorage;
   beforeEach(async () => {
-    fake = await fakeS3(
-      200,
-      '<CopyObjectResult><ETag>"x"</ETag></CopyObjectResult>',
-    );
+    // HEAD 응답에도 크기가 있어야 한다 (없으면 저장소 문제로 503)
+    const body = '<CopyObjectResult><ETag>"x"</ETag></CopyObjectResult>';
+    fake = await fakeS3(200, body, { 'content-length': String(body.length) });
     storage = storageAt(fake.url, undefined, SIGNATURE_BUCKET);
   });
   afterEach(() => new Promise((resolve) => fake.server.close(resolve)));
@@ -344,6 +343,13 @@ describe('S3ObjectStorage 저장소 응답 처리', () => {
   it('HEAD: 없으면 null', async () => {
     const { storage } = await serve(404);
     await expect(storage.head('uploads/a.stl')).resolves.toBeNull();
+  });
+
+  it('HEAD: 크기(Content-Length)가 없으면 0이 아니라 저장소 문제 503', async () => {
+    const { storage } = await serve(200, '', { 'content-type': 'model/stl' });
+    await expect(storage.head('uploads/a.stl')).rejects.toBeInstanceOf(
+      StorageUnavailableError,
+    );
   });
 
   it('5xx는 재시도 없이 한 번만 부르고 503', async () => {

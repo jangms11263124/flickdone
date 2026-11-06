@@ -559,13 +559,14 @@ describe('Jira 29 견적 기반 주문 생성 — 실제 공통 모듈·PostgreS
     ]);
   });
 
-  it.each(['INVALID', 'UPLOADING', 'DELETED', 'STORAGE_MISSING'] as const)(
+  it.each(['INVALID', 'UPLOADING', 'DELETED', 'COPYING'] as const)(
     '두 번째 파일의 %s 오류도 주문 전체를 막는다',
     async (mode) => {
       const f = await fixture();
       let patch: Partial<typeof s.uploadedFiles.$inferInsert>;
       if (mode === 'DELETED') patch = { deletedAt: new Date() };
-      else if (mode === 'STORAGE_MISSING') patch = { storageKey: null };
+      // complete가 선점하고 복사하는 중: UPLOADED인데 키가 없다 (ERD 3.2)
+      else if (mode === 'COPYING') patch = { storageKey: null };
       else patch = { status: mode };
       await context.db
         .update(s.uploadedFiles)
@@ -573,12 +574,12 @@ describe('Jira 29 견적 기반 주문 생성 — 실제 공통 모듈·PostgreS
         .where(eq(s.uploadedFiles.id, file(f, 1).id));
       const before = await state(f);
       const response = await send(f);
-      // ERD 1.9 판정 (S15P31D110-274): 업로드 중은 409 FILE_NOT_READY
+      // ERD 1.9 판정 (S15P31D110-274): 업로드 중·복사 중은 409 FILE_NOT_READY
       const [status, code] = {
         INVALID: [422, 'FILE_INVALID'],
         UPLOADING: [409, 'FILE_NOT_READY'],
         DELETED: [410, 'FILE_DELETED'],
-        STORAGE_MISSING: [410, 'FILE_DELETED'],
+        COPYING: [409, 'FILE_NOT_READY'],
       }[mode] as [number, string];
       expectError(response, status, code);
       expect(response.body as unknown).toMatchObject({

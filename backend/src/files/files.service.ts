@@ -4,7 +4,6 @@ import type { Request } from 'express';
 import { AuthKeys, publicId } from '../auth/auth-crypto';
 import { RateLimitService } from '../auth/rate-limit.service';
 import { ApiError } from '../common/api-error';
-import type { Tx } from '../common/idempotency.service';
 import { uuidv7 } from '../common/uuid';
 import { parseBody } from '../common/validation';
 import { DRIZZLE, type Db } from '../db/drizzle.module';
@@ -63,16 +62,11 @@ const uploadNotFound = () =>
     '업로드가 끝나지 않았습니다. 같은 업로드 URL로 다시 올리거나, 만료됐으면 새로 업로드하세요',
   );
 
-/** complete 트랜잭션 결과: 이미 처리됨 / 크기·형식 거절 / 고정 완료 */
+/** complete 결과: 이미 처리됨 / 크기·형식 거절 / 고정 완료 */
 type Completion =
   | { kind: 'settled' }
-  | { kind: 'rejected'; reason: RejectReason; uploadKey: string }
-  | {
-      kind: 'fixed';
-      file: UploadedFile;
-      job: AnalysisJob | null;
-      uploadKey: string;
-    };
+  | { kind: 'rejected'; reason: RejectReason }
+  | { kind: 'fixed'; file: UploadedFile; job: AnalysisJob | null };
 
 /** 파일 업로드·조회 (docs/api.md 3장, ERD 3.2) */
 @Injectable()
@@ -156,14 +150,15 @@ export class FilesService {
   }
 
   /**
-   * POST /files/{fileId}/complete (ERD 3.2): UPLOADING → UPLOADED 조건부 갱신으로 이긴 요청만 임시 객체를 확인·복사하고,
-   * 같은 트랜잭션에 불변 키와 (3D 파일이면) 분석 작업을 기록한다. 진 요청·재호출은 파일 상태로 답한다
+   * POST /files/{fileId}/complete (ERD 3.2): UPLOADING → UPLOADED 조건부 갱신으로 이긴 요청만 선점한 뒤,
+   * 잠금과 DB 연결을 놓은 채 임시 객체를 확인·복사하고, 두 번째 트랜잭션에 불변 키와 (3D 파일이면) 분석 작업을 기록한다.
+   * 진 요청·재호출은 파일 상태로 답한다 (복사 중이면 UPLOADED·키 없음 → 409 FILE_NOT_READY)
    */
   async complete(request: Request, fileId: string): Promise<FileResponse> {
     const actor = await this.actors.customer(request);
-    const done = await this.db.transaction(async (tx): Promise<Completion> => {
+    const file = await this.db.transaction(async (tx) => {
       await lockFileActor(tx, actor);
-      const [file] = await tx
+      const [claimed] = await tx
         .update(uploadedFiles)
         .set({ status: 'UPLOADED' })
         .where(
@@ -175,12 +170,13 @@ export class FilesService {
           ),
         )
         .returning();
-      return file ? this.fix(tx, file) : { kind: 'settled' };
+      return claimed;
     });
+    const done = file ? await this.fix(file) : { kind: 'settled' as const };
     if (done.kind === 'settled') return this.settled(actor, fileId);
-    // 임시 객체는 커밋 뒤에 지운다. 실패해도 uploads/ 1일 수명 규칙이 지운다
+    // 임시 객체는 기록 뒤에 지운다. 실패해도 uploads/ 1일 수명 규칙이 지운다
     await this.storage
-      .delete(done.uploadKey)
+      .delete(file!.uploadKey)
       .catch((error: unknown) =>
         this.logger.warn(`임시 객체 삭제 실패: ${describeStorageError(error)}`),
       );
@@ -229,44 +225,71 @@ export class FilesService {
     return latest?.mesh.previewStorageKey ?? null;
   }
 
-  /** 이긴 complete: 저장소 확인·복사 후 기록. 저장소 장애·임시 객체 없음은 던져서 롤백한다 */
-  private async fix(tx: Tx, file: UploadedFile): Promise<Completion> {
-    const temp = await this.storage.head(file.uploadKey);
-    if (!temp) throw uploadNotFound();
-    const reason = rejectReasonOf(temp, file);
-    if (reason) {
-      await tx
+  /**
+   * 이긴 complete: DB 연결 없이 저장소를 확인·복사하고 기록한다. 저장소 장애·임시 객체 없음은 UPLOADING으로 되돌리고 던진다.
+   * shortcut: 복사 중 프로세스가 죽으면 UPLOADED·키 없음으로 남아 다시 부를 수 없음, 보이면 updated_at 기준 재선점 추가
+   */
+  private async fix(file: UploadedFile): Promise<Completion> {
+    // 선점한 상태 그대로일 때만 기록한다 (그 사이 탈퇴·정리로 삭제됐으면 건드리지 않음)
+    const claimed = and(
+      eq(uploadedFiles.id, file.id),
+      eq(uploadedFiles.status, 'UPLOADED'),
+      isNull(uploadedFiles.storageKey),
+      isNull(uploadedFiles.deletedAt),
+    );
+    try {
+      const temp = await this.storage.head(file.uploadKey);
+      if (!temp) throw uploadNotFound();
+      const reason = rejectReasonOf(temp, file);
+      if (reason) {
+        await this.db
+          .update(uploadedFiles)
+          .set({
+            status: 'INVALID',
+            rejectReason: reason,
+            deletedAt: sql`now()`,
+          })
+          .where(claimed);
+        return { kind: 'rejected', reason };
+      }
+      const storageKey = newObjectKey('files', file.format);
+      if (!(await this.storage.copy(file.uploadKey, storageKey)))
+        throw uploadNotFound();
+      const copy = await this.storage.head(storageKey);
+      // 복사본이 없거나 크기가 다르면 파일이 아니라 저장소 문제 → 되돌리고 다시 시도하게 한다 (남은 복사본은 고아 정리)
+      if (copy?.sizeBytes !== temp.sizeBytes)
+        throw new StorageUnavailableError();
+      return await this.db.transaction(async (tx): Promise<Completion> => {
+        const [saved] = await tx
+          .update(uploadedFiles)
+          .set({ storageKey, sizeBytes: temp.sizeBytes })
+          .where(claimed)
+          .returning();
+        if (!saved) return { kind: 'settled' };
+        const job =
+          saved.kind === 'MODEL'
+            ? await enqueueAnalysis(
+                tx,
+                { id: saved.id, storageKey, unit: saved.unit },
+                'UPLOAD',
+              )
+            : null;
+        return {
+          kind: 'fixed',
+          file: { ...saved, currentAnalysisJobId: job?.id ?? null },
+          job,
+        };
+      });
+    } catch (error) {
+      await this.db
         .update(uploadedFiles)
-        .set({ status: 'INVALID', rejectReason: reason, deletedAt: sql`now()` })
-        .where(eq(uploadedFiles.id, file.id));
-      return { kind: 'rejected', reason, uploadKey: file.uploadKey };
+        .set({ status: 'UPLOADING' })
+        .where(claimed)
+        .catch((e: unknown) =>
+          this.logger.warn(`선점 되돌리기 실패: ${describeStorageError(e)}`),
+        );
+      throw error;
     }
-    const storageKey = newObjectKey('files', file.format);
-    if (!(await this.storage.copy(file.uploadKey, storageKey)))
-      throw uploadNotFound();
-    const copy = await this.storage.head(storageKey);
-    // 복사본이 없거나 크기가 다르면 파일이 아니라 저장소 문제 → 롤백하고 다시 시도하게 한다 (남은 복사본은 고아 정리)
-    if (copy?.sizeBytes !== temp.sizeBytes) throw new StorageUnavailableError();
-    const [saved] = await tx
-      .update(uploadedFiles)
-      .set({ storageKey, sizeBytes: temp.sizeBytes })
-      .where(eq(uploadedFiles.id, file.id))
-      .returning();
-    if (!saved) throw new Error('업로드 파일 기록 실패');
-    const job =
-      saved.kind === 'MODEL'
-        ? await enqueueAnalysis(
-            tx,
-            { id: saved.id, storageKey, unit: saved.unit },
-            'UPLOAD',
-          )
-        : null;
-    return {
-      kind: 'fixed',
-      file: { ...saved, currentAnalysisJobId: job?.id ?? null },
-      job,
-      uploadKey: file.uploadKey,
-    };
   }
 
   /** 진 요청·재호출: 저장소를 건드리지 않고 상태로 답한다. 거절된 파일은 처음과 같은 오류, 그 밖에 삭제됐으면 410 */

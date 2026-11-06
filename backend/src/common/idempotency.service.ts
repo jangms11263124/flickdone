@@ -57,7 +57,7 @@ export class IdempotencyService {
           'Idempotency-Key 헤더가 필요합니다',
         );
       }
-      return { ...(await this.db.transaction(work)), replayed: false };
+      return { ...(await this.transaction(work)), replayed: false };
     }
     if (req.key.length > MAX_KEY_LENGTH) {
       throw new ApiError(
@@ -78,10 +78,7 @@ export class IdempotencyService {
     if (stored) return { ...stored, replayed: true };
 
     try {
-      return await this.db.transaction(async (tx) => {
-        await tx.execute(
-          sql.raw(`SET LOCAL transaction_timeout = '${TX_TIMEOUT}'`),
-        );
+      return await this.transaction(async (tx) => {
         const result = await work(tx);
         await this.complete(tx, req.scope, req.key!, owner, result);
         return { ...result, replayed: false };
@@ -102,6 +99,16 @@ export class IdempotencyService {
       }
       throw err;
     }
+  }
+
+  /** 업무 트랜잭션. 키가 없어도 잠금을 쥔 채 무한정 기다리지 않게 transaction_timeout을 건다 */
+  private transaction<T>(work: (tx: Tx) => Promise<T>): Promise<T> {
+    return this.db.transaction(async (tx) => {
+      await tx.execute(
+        sql.raw(`SET LOCAL transaction_timeout = '${TX_TIMEOUT}'`),
+      );
+      return work(tx);
+    });
   }
 
   /** 보관이 끝난 키를 지우고 그 수를 돌려준다 (매일 정리). 확인 중이라 잠긴 키는 건너뛴다 */
