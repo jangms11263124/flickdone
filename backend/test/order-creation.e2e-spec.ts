@@ -743,6 +743,37 @@ describe('Jira 29 견적 기반 주문 생성 — 실제 공통 모듈·PostgreS
     expect((await saved(f)).events).toHaveLength(1);
   });
 
+  it('시나리오 3: 같은 키 요청이 처리 중이면 409 IDEMPOTENCY_KEY_IN_PROGRESS, 끝난 뒤 재전송은 처음 응답', async () => {
+    const f = await fixture();
+    const key = randomUUID();
+    await context.pool.query(
+      `CREATE FUNCTION creation_slow() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_sleep(1); RETURN NEW; END $$`,
+    );
+    await context.pool.query(
+      'CREATE TRIGGER creation_slow BEFORE INSERT ON orders FOR EACH ROW EXECUTE FUNCTION creation_slow()',
+    );
+    let first: request.Response;
+    try {
+      const pending = send(f, f.command, key).then((response) => response);
+      for (let i = 0; i < 100 && !(await keyRow(f, key)); i++)
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      expectError(
+        await send(f, f.command, key),
+        409,
+        'IDEMPOTENCY_KEY_IN_PROGRESS',
+      );
+      first = await pending;
+    } finally {
+      await context.pool.query('DROP TRIGGER creation_slow ON orders');
+      await context.pool.query('DROP FUNCTION creation_slow()');
+    }
+    expect(first.status).toBe(201);
+    const replay = await send(f, f.command, key).expect(201);
+    expect(replay.headers['idempotent-replayed'] as unknown).toBe('true');
+    expect(replay.body as unknown).toEqual(first.body as unknown);
+    expect((await saved(f)).events).toHaveLength(1);
+  });
+
   it('인증과 소유 확인 후 계정이 바뀌면 잠금 단계에서 거부한다', async () => {
     const f = await fixture();
     const key = randomUUID();

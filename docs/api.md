@@ -1804,16 +1804,16 @@ evaluateReviewRules(policy, quote, context): ReviewReason[]
 
 ### 시나리오별 시험 위치 (S15P31D110-195)
 
-BE 시험은 실제 PostgreSQL 일회용 DB로 돈다(`backend`의 e2e, 워커는 `backend/worker/tests`). 시험 이름이 `시나리오 N`으로 시작하는 것은 그 이름으로 찾는다.
+BE e2e는 실제 PostgreSQL 일회용 DB로 돈다. 워커 시험은 `backend/worker/tests`(저장소 시험은 실제 PostgreSQL, `test_execution.py`는 가짜 저장소 단위 시험). 시험 이름이 `시나리오 N`으로 시작하는 것은 그 이름으로 찾는다.
 
 | # | 시험 위치 | 담당 |
 |---|---|---|
 | 1 | 감시기: `backend/test/analysis-queue.e2e-spec.ts` 「16: 점유 만료 + 시도 남음 …」·「15: 점유가 만료됐고 시도를 다 썼으면 WORKER_ERROR」 / 워커: `backend/worker/tests/test_local.py` `test_running_work_is_skipped_and_expired_lease_is_reclaimed`, `test_repository.py` `test_retry_backoff_and_total_three_attempts` | BE(감시기 -155), 워커 이종원(-160·-163) |
-| 2 | `backend/worker/tests/test_repository.py` `test_old_owner_loses_all_write_permissions`·`test_deadline_blocks_heartbeat_and_late_success_even_without_replacement`, `test_execution.py` `test_lost_lease_never_stores_failure_or_success` | 워커 이종원(-160) |
-| 3 | `backend/test/order-creation.e2e-spec.ts` 「시나리오 3」 2건 | BE |
+| 2 | `backend/worker/tests/test_repository.py` `test_old_owner_loses_all_write_permissions`·`test_deadline_blocks_heartbeat_and_late_success_even_without_replacement`, `test_execution.py` `test_lost_lease_never_stores_failure_or_success`. 「새 시도 결과만 남음」(새 점유자의 저장)은 아직 시험 없음 | 워커 이종원(-160) |
+| 3 | `backend/test/order-creation.e2e-spec.ts` 「시나리오 3」 3건 | BE |
 | 4 | `backend/test/quote-revisions.e2e-spec.ts` 「오래된 baseRevisionNo는 409 …」 | BE |
 | 5 | `backend/test/order-mes-status.e2e-spec.ts` 「시나리오 5」 | BE |
-| 6 | 후처리 재시도: `backend/test/analysis-events.e2e-spec.ts` 「감시기 5」 12번 / 화면 재조회는 FE 시험 | BE, FE |
+| 6 | 후처리 재시도: `backend/test/analysis-events.e2e-spec.ts` 「감시기 5」 12번 / 화면 재조회: `frontend/src/features/files/hooks/use-file-analyses.test.ts` 「3초마다 분석을 조회하고 …」 | BE, FE |
 | 7 | `backend/test/notifications.e2e-spec.ts` 「시나리오 7」 | BE |
 | 8 | `backend/test/files.e2e-spec.ts` 「비회원 20개 상한: 동시에 30번 …」 | BE |
 | 9 | `backend/test/order-mes-status.e2e-spec.ts` 「시나리오 9」(API로 같은 순서) / 스텁 명령: `backend/test/mes-stub.e2e-spec.ts` | BE |

@@ -398,7 +398,7 @@ describeIfDb('이메일 알림 발송기 (e2e)', () => {
     });
 
     it('시나리오 7: 발송기 A가 멈춘 사이 B가 같은 알림을 다시 집어 보내면, A의 늦은 결과는 0행이고 B의 결과만 남는다', async () => {
-      jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+      const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
       const row = await notification();
       const b = new NotificationSender(
         db(),
@@ -422,6 +422,9 @@ describeIfDb('이메일 알림 발송기 (e2e)', () => {
       expect(afterB).toMatchObject({ status: 'SENT', attempts: 2 });
       expect(afterB!.sendToken).not.toBe(tokenA);
       expect(await get(row.id)).toEqual(afterB);
+      expect(warn).toHaveBeenCalledWith(
+        `알림이 취소됐거나 점유를 잃음(보냈지만 SENT로 기록하지 못함) ${row.id} ORDER_PRINTING`,
+      );
     });
 
     it('모르는 종류(template)면 참조 행을 읽지 않고 보내지 않으며, 배포 중일 수 있어 재시도한다', async () => {

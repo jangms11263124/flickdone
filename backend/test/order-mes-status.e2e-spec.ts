@@ -25,6 +25,9 @@ const details = (res: Response) => (res.body as ErrorBody).error.details;
 /** 지금부터 초 단위로 떨어진 시각. 보고 순서를 분명히 하려고 쓴다 */
 const at = (seconds: number) =>
   new Date(Date.now() + seconds * 1000).toISOString();
+/** DB에 기록된 시각에서 ms만큼 뒤. 서버는 DB 시계로 판정하므로 PC·Docker 시계가 어긋나도 순서가 맞는다 */
+const plusMs = (base: Date, ms: number) =>
+  new Date(base.getTime() + ms).toISOString();
 
 describeIfDb('MES 상태 보고 (e2e)', () => {
   let context: OrderAuthHarness;
@@ -271,24 +274,31 @@ describeIfDb('MES 상태 보고 (e2e)', () => {
         .items.find((order) => order.orderNo === f.orderNo);
     expect(await waiting()).toMatchObject({ status: 'QUEUED', remakeCount: 0 });
     // ③ PRINTING → COMPLETED, ④ 같은 키·시각 재전송은 처음 응답
+    const queuedAt = (await orderRow(f.orderId)).statusOccurredAt;
     await report(f.orderNo, {
       toStatus: 'PRINTING',
-      occurredAt: at(0.5),
+      occurredAt: plusMs(queuedAt, 1),
     }).expect(201);
-    const completed = { toStatus: 'COMPLETED', occurredAt: at(1) };
+    const completed = {
+      toStatus: 'COMPLETED',
+      occurredAt: plusMs(queuedAt, 2),
+    };
     const key = randomUUID();
     const first = await report(f.orderNo, completed, { key }).expect(201);
     const replay = await report(f.orderNo, completed, { key }).expect(201);
     expect(replay.headers['idempotent-replayed']).toBe('true');
     expect(replay.body).toEqual(first.body);
     // ⑤ 운영자 되돌림 (품목 01, 회사 귀책). 되돌아온 주문은 다시 대기 목록에 나온다
-    await new Promise((resolve) => setTimeout(resolve, 1_200));
     const [item01] = await itemsOf(f.orderId);
     await rollback(f, { itemNos: [item01!.itemNo], fault: 'COMPANY' }).expect(
       201,
     );
+    const rolledBackAt = (await orderRow(f.orderId)).statusOccurredAt;
+    expect(rolledBackAt.getTime()).toBeGreaterThan(
+      Date.parse(completed.occurredAt),
+    );
     expect(await waiting()).toMatchObject({ status: 'QUEUED', remakeCount: 1 });
-    // ⑥ 새 키, 되돌림 이전 시각의 COMPLETED는 기록만
+    // ⑥ 1차 출력의 COMPLETED(되돌림 이전 시각)를 새 키로 보내면 기록만
     const late = await report(f.orderNo, completed).expect(200);
     expect(late.body).toMatchObject({
       fromStatus: 'QUEUED',
@@ -297,14 +307,15 @@ describeIfDb('MES 상태 보고 (e2e)', () => {
       notAppliedReason: 'LATE',
     });
     // ⑦ PRINTING → COMPLETED, ⑧ SHIPPED
-    for (const [toStatus, seconds] of [
-      ['PRINTING', 0.5],
-      ['COMPLETED', 1],
-      ['SHIPPED', 1.5],
+    for (const [toStatus, ms] of [
+      ['PRINTING', 1],
+      ['COMPLETED', 2],
+      ['SHIPPED', 3],
     ] as const)
-      await report(f.orderNo, { toStatus, occurredAt: at(seconds) }).expect(
-        201,
-      );
+      await report(f.orderNo, {
+        toStatus,
+        occurredAt: plusMs(rolledBackAt, ms),
+      }).expect(201);
     const order = await orderRow(f.orderId);
     expect([order.status, order.remakeCount]).toEqual(['SHIPPED', 1]);
     expect((await itemsOf(f.orderId)).map((item) => item.remakeCount)).toEqual([
@@ -424,9 +435,10 @@ describeIfDb('MES 상태 보고 (e2e)', () => {
 
   it('시나리오 16: PRINTING 주문에 QUEUED, COMPLETED 주문에 과거 PRINTING은 시각과 상관없이 409, 이력·상태 그대로', async () => {
     const f = await queued();
+    const queuedAt = (await orderRow(f.orderId)).statusOccurredAt;
     await report(f.orderNo, {
       toStatus: 'PRINTING',
-      occurredAt: at(0.5),
+      occurredAt: plusMs(queuedAt, 1),
     }).expect(201);
     for (const occurredAt of [at(1), at(-3600)])
       expect(
@@ -439,7 +451,7 @@ describeIfDb('MES 상태 보고 (e2e)', () => {
     expect((await orderRow(f.orderId)).status).toBe('PRINTING');
     await report(f.orderNo, {
       toStatus: 'COMPLETED',
-      occurredAt: at(1),
+      occurredAt: plusMs(queuedAt, 2),
     }).expect(201);
     for (const occurredAt of [at(-3600), at(2)])
       expect(

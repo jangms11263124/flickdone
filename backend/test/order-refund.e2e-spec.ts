@@ -87,7 +87,7 @@ describe('Jira 148 전액 수동 환불 — 실제 JWT·결제·취소·PostgreS
             await request(context.app.getHttpServer())
               .get('/api/v1/orders')
               .set('Authorization', f.staff.authorization)
-              .query({ status: 'ALL', due: 'ALL', paymentStatus })
+              .query({ status: 'ALL', due: 'ALL', paymentStatus, q: f.orderNo })
               .expect(200)
           ).body,
         ).includes(f.orderNo);
