@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import type { INestApplication } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
@@ -1217,6 +1217,129 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
     expect((await fileRow(second.id)).deletedAt).not.toBeNull();
     // 본문 오류는 지금처럼 400
     await patch({ specFileId: 3 }).expect(400);
+  });
+
+  describe('정의서와 다르던 접수 동작 (S15P31D110-282)', () => {
+    const dailyCount = async (key: string) => {
+      const [row] = await context.db
+        .select({ count: s.rateLimitCounters.count })
+        .from(s.rateLimitCounters)
+        .where(eq(s.rateLimitCounters.counterKey, key));
+      return row?.count ?? 0;
+    };
+    const guest = async () => {
+      const token = `guest-${randomUUID()}`;
+      await context.db.insert(s.guestSessions).values({
+        id: randomUUID(),
+        tokenHash: sha256Hex(token),
+        lastSeenAt: new Date(),
+        expiresAt: new Date(Date.now() + 86400000),
+      });
+      return (body: object) =>
+        request(app.getHttpServer())
+          .post('/api/v1/quotes')
+          .set('Cookie', `${GUEST_COOKIE}=${token}`)
+          .set('X-Requested-With', 'XMLHttpRequest')
+          .send(body);
+    };
+
+    it('견적 생성 하루 한도는 만들어진 견적만 센다', async () => {
+      const f = await fixture();
+      const key = `quote-create:USER:${f.id}`;
+      expect(await dailyCount(key)).toBe(1);
+      await request(app.getHttpServer())
+        .post('/api/v1/quotes')
+        .auth(f.token, { type: 'bearer' })
+        .send({ items: [{ fileId: 'fil_missing' }] })
+        .expect(404);
+      expect(await dailyCount(key)).toBe(1);
+    });
+
+    it('비회원은 세션을 바꿔도 같은 IP에서 하루 50건까지만 만든다', async () => {
+      await (await guest())({}).expect(201);
+      const ipKeys = sql`${s.rateLimitCounters.counterKey} LIKE 'quote-create:IP:%'`;
+      // 같은 IP의 다른 세션들이 이미 50건을 만든 상태
+      await context.db
+        .update(s.rateLimitCounters)
+        .set({ count: 50 })
+        .where(ipKeys);
+      const blocked = await (await guest())({}).expect(429);
+      expect(blocked.body).toMatchObject({
+        error: {
+          code: 'RATE_LIMITED',
+          details: { reason: 'DAILY_QUOTE_LIMIT' },
+        },
+      });
+      // 회원은 IP로 세지 않는다
+      await fixture();
+      await context.db.delete(s.rateLimitCounters).where(ipKeys);
+    });
+
+    it('견적을 버리면 그 견적의 사양서도 삭제 처리하고 품목 파일은 둔다', async () => {
+      const f = await fixture();
+      const specId = randomUUID();
+      await context.db.insert(s.uploadedFiles).values({
+        id: specId,
+        publicId: `fil_${specId.slice(0, 18)}`,
+        ownerId: f.id,
+        kind: 'SPEC_DOC',
+        format: 'PDF',
+        unit: 'MM',
+        status: 'UPLOADED',
+        uploadKey: `test/${specId}`,
+        storageKey: `files/${specId}`,
+        originalName: 'spec.pdf',
+      });
+      await request(app.getHttpServer())
+        .patch(`/api/v1/quotes/${f.quote.quoteNo}`)
+        .auth(f.token, { type: 'bearer' })
+        .send({ specFileId: `fil_${specId.slice(0, 18)}` })
+        .expect(200);
+      await request(app.getHttpServer())
+        .delete(`/api/v1/quotes/${f.quote.quoteNo}`)
+        .auth(f.token, { type: 'bearer' })
+        .expect(204);
+      const deletedAt = async (id: string) =>
+        (
+          await context.db
+            .select({ deletedAt: s.uploadedFiles.deletedAt })
+            .from(s.uploadedFiles)
+            .where(eq(s.uploadedFiles.id, id))
+        )[0]?.deletedAt;
+      expect(await deletedAt(specId)).not.toBeNull();
+      expect(await deletedAt(f.files[0]!.id)).toBeNull();
+    });
+
+    it('필수 후공정 코드를 보내도 받아 주고 저장하지 않는다', async () => {
+      const f = await fixture({
+        files: 2,
+        current: {
+          materialCode: 'STD_GREY',
+          quantity: 1,
+          finishCodes: ['BASIC', 'SANDING'],
+        },
+      });
+      const items = () =>
+        context.db
+          .select({
+            itemNo: s.quoteItems.itemNo,
+            finishCodes: s.quoteItems.finishCodes,
+          })
+          .from(s.quoteItems)
+          .innerJoin(s.quotes, eq(s.quotes.id, s.quoteItems.quoteId))
+          .where(eq(s.quotes.quoteNo, f.quote.quoteNo))
+          .orderBy(s.quoteItems.itemNo);
+      expect(await items()).toEqual([
+        { itemNo: 1, finishCodes: ['SANDING'] },
+        { itemNo: 2, finishCodes: ['SANDING'] },
+      ]);
+      await request(app.getHttpServer())
+        .patch(`/api/v1/quotes/${f.quote.quoteNo}/items/1`)
+        .auth(f.token, { type: 'bearer' })
+        .send({ finishCodes: ['SUPPORT_REMOVAL', 'BASIC'] })
+        .expect(200);
+      expect((await items())[0]).toEqual({ itemNo: 1, finishCodes: [] });
+    });
   });
 });
 

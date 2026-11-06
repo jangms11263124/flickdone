@@ -103,7 +103,7 @@ GET /api/v1/quotes?page=1&size=20
 ### 호출 제한
 
 - 대상: 공개 인증 API(가입·로그인·재설정·초대 수락), 비회원 세션 시작, 업로드 URL 발급, 견적 생성, 미리보기(`estimate`), AI 해석. IP·계정·비회원 세션 기준으로 세고, 넘으면 `429 RATE_LIMITED`
-- 로그인 실패: IP·(이메일, IP)·이메일·기기 단위, 이메일 단위는 신뢰 기기 제외. 비회원 세션 시작: 새 세션 IP 1시간 60번. 업로드 URL 발급: 회원·비회원 세션 1분 60번, IP 1분 120번. 견적 생성: 하루 회원 100건, 비회원 세션·IP 50건 (버린 견적·[다시 견적](#post-ordersordernoreorder--다시-견적-p1) 포함, 넘으면 `reason: DAILY_QUOTE_LIMIT`)
+- 로그인 실패: IP·(이메일, IP)·이메일·기기 단위, 이메일 단위는 신뢰 기기 제외. 비회원 세션 시작: 새 세션 IP 1시간 60번. 업로드 URL 발급: 회원·비회원 세션 1분 60번, IP 1분 120번. 견적 생성: 하루 회원 100건, 비회원 세션·IP 50건 (만들어진 견적만 센다. 버린 견적·[다시 견적](#post-ordersordernoreorder--다시-견적-p1) 포함, 넘으면 `reason: DAILY_QUOTE_LIMIT`)
 - 카운터는 API 인스턴스가 함께 보는 DB(`rate_limit_counters`)에서 센다. IP·이메일은 서버 비밀 키 HMAC으로 해시한다
 
 ### 파일 저장소
@@ -538,7 +538,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 **에러**: `400 VALIDATION_FAILED` (품목 파일이 사양서, `specFileId`가 조건에 맞지 않음. 품목이면 `details.itemIndex`) · `409 FILE_NOT_READY`·`422 FILE_INVALID`·`410 FILE_DELETED` (`details.itemIndex`) · `429 RATE_LIMITED` (`details.reason: DRAFT_LIMIT`·`GUEST_DRAFT_LIMIT`·`DAILY_QUOTE_LIMIT`)
 
 - `itemIndex`는 요청 `items[]`의 위치(0부터). 사양서 파일 오류에는 없다. 없거나 남의 파일(`404`)에는 위치를 붙이지 않는다(파일이 있다는 것도 알리지 않음)
-- 판정 순서(S15P31D110-274): 없거나 남의 파일 `404` → 파일 종류 `400` → 품목·사양서 파일을 함께 [ERD 1.9](./erd.md) 순서(삭제 `410` → 업로드 중 `409` → 해석 불가 `422`, 같은 오류면 앞 항목). 옵션 오류(수량 범위 등)는 그 뒤이며 지금처럼 `details.itemNo`(배열 위치 + 1)
+- 판정 순서(S15P31D110-274): 없거나 남의 파일 `404` → 파일 종류 `400` → 품목·사양서 파일을 함께 [ERD 1.9](./erd.md) 순서(삭제 `410` → 업로드 중 `409` → 해석 불가 `422`, 같은 오류면 앞 항목). 수량 범위(1~10,000)는 본문 형식 오류라 이보다 먼저 `400 VALIDATION_FAILED`(`details.fields`)이고, 정책 옵션 오류(비활성 재질·후공정 조합·레이어 두께)는 그 뒤 `details.itemNo`(배열 위치 + 1). 하루 생성 한도(`DAILY_QUOTE_LIMIT`)는 맨 끝에서 세므로 앞의 거절은 한도를 쓰지 않는다(S15P31D110-282)
 
 ### `GET /quotes` — 내 견적 목록
 
@@ -620,7 +620,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 구현: S15P31D110-203. 성공은 `204`(본문 없음). 파일·품목·AI 해석 기록은 물리 삭제하지 않는다. 조회·목록에서 제외되며, 없는 견적·다른 소유자의 견적·이미 버린 견적은 `404 NOT_FOUND`다.
 
 - 진행 중이던 AI 해석 기록(`IN_PROGRESS`)은 버릴 때 `ABANDONED`로 닫는다. 모델 응답이 늦게 와도 저장 단계에서 404로 끝난다.
-- 버린 견적에 붙어 있던 사양서는 그 견적에 남는다. 사양서는 견적 1건 전용(`quotes_spec_file_uq`)이므로 새 견적에는 다시 붙일 수 없고(`400 VALIDATION_FAILED`), 사양서를 새로 올려야 한다.
+- 버린 견적에 붙어 있던 사양서는 같은 트랜잭션에서 삭제 처리한다(`deleted_at`, S15P31D110-282). 사양서는 견적 1건 전용(`quotes_spec_file_uq`)이라 다시 쓸 곳이 없다. 새 견적에는 사양서를 새로 올린다. 품목 파일은 그대로 두어 새 견적에 다시 담을 수 있다.
 
 ### `POST /quotes/{quoteNo}/items` — 품목 추가
 
@@ -846,7 +846,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 **옵션 값**
 - **수량**: 품목마다 1 ~ 10,000개. 벗어나면 `400 VALIDATION_FAILED` (`details.itemNo`)
 - **레이어 두께**: `layerHeightMm`를 생략하거나 `null`이면 장비 기본값 0.1, 그 재질이 지원하지 않으면 지원하는 값 중 가장 두꺼운 것. 보낸 값이 그 재질의 선택 가능한 두께(`GET /materials`의 `layerHeightsMm`)에 없으면 `400 VALIDATION_FAILED`
-- **필수 후공정**: `required = true`인 후공정(기본 후처리, 서포트 제거)은 `finishCodes`에 없어도 서버가 항상 포함해 계산한다
+- **필수 후공정**: `required = true`인 후공정(기본 후처리, 서포트 제거)은 `finishCodes`에 없어도 서버가 항상 포함해 계산한다. 견적 작성 중 편집(견적 생성·품목 추가·품목 옵션 수정)에 보내도 거절하지 않고 저장에서 뺀다(S15P31D110-282)
 
 **합계**: `total` = 품목 합계(공급가)의 합을 100원 단위로 1번 반올림한 견적서 합계(공급가). `vat` = `total` × 10% (원 단위). `totalWithVat` = 청구 금액. 주문은 이 값을 그대로 복사한다 ([ERD 설계서](./erd.md) 4장 견적).
 
