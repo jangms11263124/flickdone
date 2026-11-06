@@ -64,9 +64,18 @@ runner-check:
     - docker info --format '{{.ServerVersion}}'
     - mkdir -p -m 750 "$HOME/d110-images"
     - test -w "$HOME/d110-images"
+    - python3 infra/scripts/maintain-runner-storage.py
+
+.mr-image-cleanup:
+  before_script:
+    - python3 infra/scripts/maintain-runner-storage.py
+  after_script:
+    - image="d110-${CI_JOB_NAME%-build}:mr-$CI_COMMIT_SHORT_SHA-$CI_JOB_ID"
+    - if docker image inspect "$image" >/dev/null 2>&1; then docker image rm "$image"; fi
 
 # shortcut: 태그 선택만 적용하며, 정식 릴리스 전에 같은 버전의 재발행 방지를 추가한다
 backend-build:
+  extends: .mr-image-cleanup
   stage: backend
   tags:
     - d110
@@ -89,11 +98,11 @@ backend-build:
         - packages/log-redaction/email-mask.js
         - packages/log-redaction/email-mask.d.ts
   script:
-    - IMAGE_TAG="${CI_COMMIT_TAG:-$CI_COMMIT_SHORT_SHA}"
-    - IMAGE_TAG="${IMAGE_TAG#v}"
+    - IMAGE_TAG="mr-$CI_COMMIT_SHORT_SHA-$CI_JOB_ID"
     - docker build --progress=plain --build-arg PNPM_CACHE_SCOPE=mr -f backend/Dockerfile -t "d110-backend:$IMAGE_TAG" .
 
 backend-migration-build:
+  extends: .mr-image-cleanup
   stage: migration
   tags:
     - d110
@@ -120,11 +129,11 @@ backend-migration-build:
         - backend/drizzle/meta/_journal.json
         - backend/tools/migration-plan.cjs
   script:
-    - IMAGE_TAG="${CI_COMMIT_TAG:-$CI_COMMIT_SHORT_SHA}"
-    - IMAGE_TAG="${IMAGE_TAG#v}"
+    - IMAGE_TAG="mr-$CI_COMMIT_SHORT_SHA-$CI_JOB_ID"
     - docker build --progress=plain --build-arg PNPM_CACHE_SCOPE=mr --target migration -f backend/Dockerfile -t "d110-backend-migration:$IMAGE_TAG" .
 
 frontend-build:
+  extends: .mr-image-cleanup
   stage: frontend
   tags:
     - d110
@@ -144,11 +153,11 @@ frontend-build:
         - frontend/src/**/*
         - frontend/public/**/*
   script:
-    - IMAGE_TAG="${CI_COMMIT_TAG:-$CI_COMMIT_SHORT_SHA}"
-    - IMAGE_TAG="${IMAGE_TAG#v}"
+    - IMAGE_TAG="mr-$CI_COMMIT_SHORT_SHA-$CI_JOB_ID"
     - docker build --progress=plain --build-arg PNPM_CACHE_SCOPE=mr -f frontend/Dockerfile -t "d110-frontend:$IMAGE_TAG" .
 
 cpu-worker-build:
+  extends: .mr-image-cleanup
   stage: worker
   tags: [d110]
   allow_failure: false
@@ -166,7 +175,7 @@ cpu-worker-build:
         - AI/nl3d_cpu/requirements.txt
         - AI/nl3d_cpu/nl3d_cpu/**/*.py
   script:
-    - docker build --progress=plain --build-arg PIP_CACHE_SCOPE=mr -f backend/worker/Dockerfile -t "d110-cpu-worker:$CI_COMMIT_SHORT_SHA" .
+    - docker build --progress=plain --build-arg PIP_CACHE_SCOPE=mr -f backend/worker/Dockerfile -t "d110-cpu-worker:mr-$CI_COMMIT_SHORT_SHA-$CI_JOB_ID" .
 
 dev-deploy:
   stage: deploy
