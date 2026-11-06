@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { Activity } from 'react';
 import {
   cleanup,
   fireEvent,
@@ -202,5 +203,48 @@ describe('PasswordResetChange', () => {
     ).toBeNull();
     expect(router.replace).not.toHaveBeenCalled();
     expect(useSessionStore.getState().status).toBe('authenticated');
+  });
+
+  it('바꾸면 로그인 화면으로 옮기기 전에 새 비밀번호 두 칸을 비운다', async () => {
+    fakeBackend({ [RESET]: noContent });
+    render(<PasswordResetChange token="mail-token" />);
+
+    fill(PASSWORD);
+    submit();
+
+    await waitFor(() => expect(router.replace).toHaveBeenCalled());
+    expect(passwordInput('password').value).toBe('');
+    expect(passwordInput('passwordConfirm').value).toBe('');
+  });
+
+  it('바꾸지 못해 이 화면에 머물면 새 비밀번호를 그대로 둔다', async () => {
+    fakeBackend({ [RESET]: () => apiError(429, 'RATE_LIMITED') });
+    render(<PasswordResetChange token="mail-token" />);
+
+    fill(PASSWORD);
+    submit();
+
+    expect(await screen.findByText(RESET_RATE_LIMITED_MESSAGE)).toBeTruthy();
+    expect(passwordInput('password').value).toBe(PASSWORD);
+    expect(passwordInput('passwordConfirm').value).toBe(PASSWORD);
+  });
+
+  it('바꾸지 않고 다른 화면으로 옮기면 숨을 때 새 비밀번호 두 칸을 비운다', () => {
+    // Next가 다른 화면으로 옮기며 지난 화면을 숨기듯(cacheComponents) Activity로 감싼다
+    const view = render(
+      <Activity mode="visible">
+        <PasswordResetChange token="mail-token" />
+      </Activity>,
+    );
+    fill(PASSWORD);
+
+    view.rerender(
+      <Activity mode="hidden">
+        <PasswordResetChange token="mail-token" />
+      </Activity>,
+    );
+
+    expect(passwordInput('password').value).toBe('');
+    expect(passwordInput('passwordConfirm').value).toBe('');
   });
 });
