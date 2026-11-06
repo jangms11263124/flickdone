@@ -31,4 +31,13 @@ describe('LoginForm', () => {
     render(<LoginForm />);
     expect(emailInput().value).toBe('');
   });
+
+  it('비밀번호 찾기는 준비 중이 아니라 재설정 화면으로 간다', () => {
+    render(<LoginForm />);
+
+    expect(
+      screen.getByRole('link', { name: '비밀번호 찾기' }).getAttribute('href'),
+    ).toBe('/password-reset');
+    expect(screen.getAllByText('준비 중')).toHaveLength(1); // 로그인 유지만
+  });
 });
