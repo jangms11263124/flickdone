@@ -17,6 +17,10 @@ GPU_FAILURE_CODES = (
 MESSAGE_LIMIT = 2000
 
 
+class JobStopped(Exception):
+    """취소·점유 상실. 모델 실패로 바꾸거나 서버에 실패 보고하지 않는다."""
+
+
 class GpuFailure(Exception):
     def __init__(self, code, message, transient=False):
         if code not in GPU_FAILURE_CODES:

@@ -206,8 +206,16 @@ export function useEstimatePreview(
   enabled: boolean,
   /** 견적에 저장 중인 값이 있음. 재질 · 수량이 빈 품목이 있으면 저장이 끝난 뒤 부른다 */
   saving = false,
+  /**
+   * 견적 값에는 없지만 검토 판정을 바꾸는 것. 바뀌면 다시 부른다.
+   * 예: 붙인 사양서 · AI 해석 회차 (사양서를 붙이고 읽지 않으면 운영자 확인, docs/api.md 5장 finalize)
+   */
+  reviewInputs = '',
 ): EstimatePreviewState {
-  const key = quote && enabled ? previewKey(quote, readiness) : null;
+  const key =
+    quote && enabled
+      ? `${previewKey(quote, readiness)}${reviewInputs && `|${reviewInputs}`}`
+      : null;
   // 기다리는 동안은 계산하는 중으로 보이고, 저장이 끝나면 같은 값이어도 부른다
   const waiting = quote !== null && waitsForSave(quote, saving);
   const [last, setLast] = useState<(EstimateResult & { key: string }) | null>(

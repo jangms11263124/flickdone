@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils';
 import { useModelGeometry } from '../hooks/use-model-geometry';
 import type {
   ModelDimensionsMm,
+  ModelLoadFailure,
   ModelViewerProps,
   ViewerModel,
 } from '../types';
@@ -56,9 +57,11 @@ class SceneBoundary extends Component<
 function ViewerSession({
   model,
   onLoadError,
+  onRetry,
 }: {
   model: ViewerModel;
-  onLoadError?: (key: string) => void;
+  onLoadError?: (key: string, reason: ModelLoadFailure) => void;
+  onRetry?: () => void;
 }) {
   const [attempt, setAttempt] = useState(0);
   return (
@@ -66,7 +69,7 @@ function ViewerSession({
       key={attempt}
       model={model}
       onLoadError={onLoadError}
-      onRetry={() => setAttempt((value) => value + 1)}
+      onRetry={onRetry ?? (() => setAttempt((value) => value + 1))}
     />
   );
 }
@@ -77,7 +80,7 @@ function LoadedViewer({
   onRetry,
 }: {
   model: ViewerModel;
-  onLoadError?: (key: string) => void;
+  onLoadError?: (key: string, reason: ModelLoadFailure) => void;
   onRetry: () => void;
 }) {
   const { preview, error } = useModelGeometry(model, onLoadError);
@@ -166,25 +169,39 @@ export function ModelViewer({
   model,
   dimensionsMm,
   onLoadError,
+  onRetry,
+  showDimensions = true,
+  fillDesktop = false,
   className,
 }: Readonly<ModelViewerProps>) {
   return (
     <section
       aria-label={model ? `${model.label} 모델 보기` : '모델 보기'}
-      className={cn('w-full overflow-hidden bg-canvas', className)}
+      className={cn(
+        'w-full overflow-hidden bg-canvas',
+        fillDesktop && 'lg:flex lg:flex-1 lg:flex-col',
+        className,
+      )}
     >
-      <div className="h-80 w-full md:h-96" aria-busy={!!model && !model.url}>
+      <div
+        className={cn(
+          'h-80 w-full md:h-96',
+          fillDesktop && 'lg:h-auto lg:flex-1',
+        )}
+        aria-busy={!!model && !model.url}
+      >
         {model ? (
           <ViewerSession
             key={`${model.key}:${model.format}:${model.url}`}
             model={model}
             onLoadError={onLoadError}
+            onRetry={onRetry}
           />
         ) : (
           <ViewerMessage>미리 볼 파일을 선택해주세요.</ViewerMessage>
         )}
       </div>
-      {model && <Dimensions value={dimensionsMm} />}
+      {model && showDimensions && <Dimensions value={dimensionsMm} />}
     </section>
   );
 }

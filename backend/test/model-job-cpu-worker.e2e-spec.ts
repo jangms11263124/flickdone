@@ -310,6 +310,36 @@ describeWorker('212 CPU 발행·실제 Python 워커·고객 조회', () => {
             0,
           );
         expect(JSON.stringify(job.result)).not.toContain('model-jobs/');
+
+        // 178: 다 만든 결과를 원본으로 한 번 더 고친다(sourceJobId). CPU 워커가 그 result.stl(mm)을 받는다
+        const again = await request(context.app.getHttpServer())
+          .post('/api/v1/model-jobs')
+          .set('Authorization', owner.authorization)
+          .send({
+            plan: {
+              generative: null,
+              operations: [
+                { op: 'HOLE', face: 'FRONT', diameterMm: 3, through: true },
+              ],
+            },
+            sourceJobId: jobId,
+          })
+          .expect(202);
+        const againId = modelJobResponseSchema.parse(again.body).jobId;
+        await runWorker('nl3d_worker');
+        const chained = modelJobResponseSchema.parse(
+          (
+            await request(context.app.getHttpServer())
+              .get(`/api/v1/model-jobs/${againId}`)
+              .set('Authorization', owner.authorization)
+              .expect(200)
+          ).body,
+        );
+        expect(chained).toMatchObject({
+          status: 'SUCCEEDED',
+          sourceJobId: jobId,
+          sourceFileId: null,
+        });
       }
       const [event] = await context.db
         .select()

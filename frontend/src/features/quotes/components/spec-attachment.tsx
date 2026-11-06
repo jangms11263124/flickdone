@@ -1,0 +1,119 @@
+'use client';
+
+import { useRef, type ReactNode } from 'react';
+import { X } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { MiddleTruncate } from '@/components/ui/middle-truncate';
+import type { SpecAttachment as SpecState } from '../hooks/use-spec-attachment';
+import { SPEC_ACCEPT } from '../utils/spec-file';
+
+/**
+ * 02 미리보기 아래 줄 오른쪽의 사양서 첨부 (docs/screens.md 5장 63번, 2026-11-05 민석 안 A).
+ * 붙이기 전에는 글자 버튼, 올리는 동안은 이름과 진행률, 붙인 뒤에는 이름과 빼기(X)를 같은 줄에 둔다.
+ * 오류는 줄 아래에 빨간 문구로 두고, 다시 붙이기는 같은 버튼으로 한다
+ */
+export function SpecAttachment({
+  state,
+  onAttached,
+  disabled = false,
+}: Readonly<{
+  state: SpecState;
+  /** 붙였을 때 (AI 대화 탭으로 넘겨 읽히는 법을 보인다) */
+  onAttached?: () => void;
+  disabled?: boolean;
+}>) {
+  const input = useRef<HTMLInputElement>(null);
+  const { spec, upload, removing, error } = state;
+
+  let body;
+  if (upload) {
+    const percent = Math.round(upload.progress * 100);
+    body = (
+      <SpecName name={upload.name}>
+        {/* 퍼센트가 바뀔 때마다 읽히지 않게 글자는 숨기고, 올리기 · 붙이기가 바뀔 때만 읽는다 */}
+        <span
+          aria-hidden="true"
+          className="shrink-0 text-label text-muted-foreground tabular-nums"
+        >
+          {upload.progress < 1 ? `올리는 중 ${percent}%` : '붙이는 중'}
+        </span>
+        <span role="status" className="sr-only">
+          {upload.progress < 1 ? '사양서 올리는 중' : '사양서 붙이는 중'}
+        </span>
+      </SpecName>
+    );
+  } else if (spec) {
+    body = (
+      <SpecName name={spec.name}>
+        {/* 빼기는 덜 중요한 행동이라 평소에는 아이콘만 (docs/ui-rules.md 2.2) */}
+        <Button
+          variant="quiet"
+          size="icon-sm"
+          aria-label={`사양서 ${spec.name} 빼기`}
+          onClick={() => void state.remove()}
+          disabled={disabled || removing}
+          className="shrink-0 focus-visible:bg-accent"
+        >
+          <X aria-hidden="true" />
+        </Button>
+      </SpecName>
+    );
+  } else {
+    body = (
+      <Button
+        variant="quiet"
+        onClick={() => input.current?.click()}
+        disabled={disabled}
+        className="min-h-11"
+      >
+        도면 · 사양서 첨부
+      </Button>
+    );
+  }
+
+  return (
+    <>
+      <div className="flex min-w-0 max-w-full items-center sm:ml-auto">
+        {body}
+      </div>
+      <input
+        ref={input}
+        type="file"
+        accept={SPEC_ACCEPT}
+        hidden
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = '';
+          if (!file) return;
+          void state.attach(file).then((attached) => {
+            if (attached) onAttached?.();
+          });
+        }}
+      />
+      {error && (
+        <p
+          role="alert"
+          className="basis-full pb-1 text-label text-danger sm:text-right"
+        >
+          {error}
+        </p>
+      )}
+    </>
+  );
+}
+
+/** '사양서 파일이름' + 오른쪽 덧붙임(진행률 · 빼기). 긴 이름은 가운데를 줄인다 (docs/ui-rules.md 4.2) */
+function SpecName({
+  name,
+  children,
+}: Readonly<{ name: string; children: ReactNode }>) {
+  return (
+    <div className="flex min-h-11 min-w-0 items-center gap-2">
+      <span className="shrink-0 text-label text-muted-foreground">사양서</span>
+      <span className="min-w-0 font-mono text-label font-semibold">
+        <MiddleTruncate text={name} />
+      </span>
+      {children}
+    </div>
+  );
+}

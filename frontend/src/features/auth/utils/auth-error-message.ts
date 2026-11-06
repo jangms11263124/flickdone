@@ -1,6 +1,7 @@
 import { NETWORK_ERROR, isApiError } from '@/lib/api';
+import { INVALID_EMAIL_MESSAGE } from '@/shared/utils/email';
+import { invalidFields } from '@/shared/utils/api-validation';
 import {
-  INVALID_EMAIL_MESSAGE,
   PASSWORD_LENGTH_MESSAGE,
   type LoginField,
   type SignupField,
@@ -66,17 +67,43 @@ export function signupFailure(error: unknown): AuthFailure<SignupField> {
   return { message: '잠시 후 다시 가입해주세요.' };
 }
 
-/** 400 VALIDATION_FAILED의 `details.fields[].path` (backend common/validation.ts) */
-export function invalidFields(error: unknown): string[] {
-  if (!isApiError(error, 'VALIDATION_FAILED')) return [];
-  const { fields } = error.details;
-  if (!Array.isArray(fields)) return [];
-  return fields.flatMap((field: unknown) =>
-    typeof field === 'object' &&
-    field !== null &&
-    'path' in field &&
-    typeof field.path === 'string'
-      ? [field.path]
-      : [],
-  );
+/**
+ * 재설정은 요청 · 변경을 합쳐 IP당 1시간 10회라, 막히면 그 IP의 첫 호출부터 1시간이 지나야 풀린다 (docs/api.md 2장).
+ * 유효한 링크로 바꿀 때도 날 수 있다
+ */
+export const RESET_RATE_LIMITED_MESSAGE =
+  '잠시 후 다시 시도해주세요. 최대 1시간이 걸려요.';
+/** 재설정 링크가 무효 · 만료 · 사용됨. 화면은 폼 대신 메일을 다시 받으라고 안내한다 */
+export const RESET_LINK_INVALID = 'link-invalid';
+
+/** 재설정 메일 요청 실패를 고객 문구로 바꾼다 (docs/api.md 2장 POST /auth/password-reset 에러) */
+export function resetMailFailure(error: unknown): AuthFailure<'email'> {
+  if (isApiError(error, 'RATE_LIMITED')) {
+    return { message: RESET_RATE_LIMITED_MESSAGE };
+  }
+  // 탈퇴 계정용 주소처럼 서버만 아는 형식 오류도 이메일 칸에 보인다
+  if (invalidFields(error).includes('email')) {
+    return { message: INVALID_EMAIL_MESSAGE, field: 'email' };
+  }
+  return { message: NETWORK_MESSAGE };
+}
+
+/**
+ * 새 비밀번호로 바꾸기 실패를 고객 문구로 바꾼다 (docs/api.md 2장 POST /auth/password-reset 에러).
+ * 링크를 쓸 수 없으면(400 TOKEN_INVALID, 주소를 잘라 붙여 token 형식이 틀린 400 VALIDATION_FAILED) RESET_LINK_INVALID
+ */
+export function resetPasswordFailure(
+  error: unknown,
+): AuthFailure<'password'> | typeof RESET_LINK_INVALID {
+  const fields = invalidFields(error);
+  if (isApiError(error, 'TOKEN_INVALID') || fields.includes('token')) {
+    return RESET_LINK_INVALID;
+  }
+  if (isApiError(error, 'RATE_LIMITED')) {
+    return { message: RESET_RATE_LIMITED_MESSAGE };
+  }
+  if (fields.includes('password')) {
+    return { message: PASSWORD_LENGTH_MESSAGE, field: 'password' };
+  }
+  return { message: NETWORK_MESSAGE };
 }

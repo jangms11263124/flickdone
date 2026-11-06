@@ -3,6 +3,7 @@ import { ApiError } from '../common/api-error';
 import { unitConversionRequired } from '../orders/production-file';
 import type { QuoteItem } from '../quotes/quote-analysis';
 import type { CalculationItem, ManualPrice } from '../quotes/quote-calculation';
+import { withOptions } from '../quotes/quote-revision';
 import type { AdjustInput } from './review-task.schema';
 
 /** 운영자 조정의 품목별 규칙 (docs/erd.md 4.15). DB를 읽지 않는 순수 함수 */
@@ -32,14 +33,7 @@ export function adjustedItems(
     throw invalid('이 견적의 품목을 중복 없이 지정해주세요');
   return items.map((item) => {
     const options = adjust.find((a) => a.itemNo === item.itemNo)?.options;
-    if (options)
-      return {
-        ...item,
-        ...options,
-        layerHeightMm: options.layerHeightMm?.toString() ?? null,
-        requestedMaterialText: null,
-        requestedFinishText: null,
-      };
+    if (options) return withOptions(item, options);
     if (item.requestedMaterialText?.trim() || item.requestedFinishText?.trim())
       throw invalid('요청 원문이 있는 품목은 옵션을 정해주세요', item.itemNo);
     return item;

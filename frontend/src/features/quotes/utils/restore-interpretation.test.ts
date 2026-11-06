@@ -50,6 +50,26 @@ describe('restoredResult', () => {
     ).toEqual(QUESTIONS);
   });
 
+  it('그 회차의 제안을 화면이 채워 바뀐 판이면 바뀌지 않은 것으로 보고 질문을 둔다', () => {
+    const quote = { ...draftQuote(), baseVersion: 'v3' };
+    const saved = interpretation({
+      round: 1,
+      baseVersion: 'v1',
+      questions: QUESTIONS,
+    });
+
+    expect(
+      restoredResult(saved, quote, { round: 1, baseVersion: 'v3' }).questions,
+    ).toEqual(QUESTIONS);
+    // 채운 뒤 고객이 또 고쳤거나(판이 다름) 다른 회차를 채운 기록이면 숨긴다
+    expect(
+      restoredResult(saved, quote, { round: 1, baseVersion: 'v2' }).questions,
+    ).toEqual([]);
+    expect(
+      restoredResult(saved, quote, { round: 2, baseVersion: 'v3' }).questions,
+    ).toEqual([]);
+  });
+
   it('회차 한도에 닿았거나 직접 입력해야 하면 질문 대신 직접 입력 안내를 보이게 질문을 비운다', () => {
     const limit = restoredResult(
       interpretation({

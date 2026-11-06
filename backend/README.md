@@ -47,6 +47,19 @@ ORDER BY indexname;
 
 이메일 접두어 검색은 직원 권한으로 `GET /api/v1/orders?email=ap&status=ALL&due=ALL`을 호출합니다. 실제 등록된 테스트 고객의 이메일 시작 문자열로 바꾸고 URL 인코딩합니다. `a`·`ap`·`appr`처럼 입력을 늘리면 일치하는 고객의 범위가 좁아집니다. 빈 검색어는 `email` 매개변수를 생략합니다. 개발 환경 구성은 [로컬 환경 안내](../infra/README.md), 조회 계약은 [프론트 연동 가이드](../docs/order-api-guide.md)를 따릅니다.
 
+## 자연어 통계 조회 읽기 계정 (`0021`)
+
+`POST /api/v1/admin/stats/ask`(S15P31D110-197)는 모델이 만든 SQL을 **앱 계정이 아닌 읽기 전용 로그인**으로 실행합니다. `0021_stats_ask`가 `stats` 스키마 뷰 4개와 로그인 없는 역할 `orinu_stats_reader`(그 뷰의 SELECT만)를 만들고, 로그인 계정은 DB 관리자(슈퍼유저)가 한 번 만듭니다.
+
+```sql
+CREATE ROLE orinu_stats_login LOGIN PASSWORD '<새 비밀번호>' IN ROLE orinu_stats_reader;
+```
+
+- 서버 환경 파일에 `STATS_DATABASE_URL=postgresql://orinu_stats_login:<비밀번호>@<DB 주소>/<DB 이름>`을 넣습니다. 비밀번호는 저장소·대화에 남기지 않습니다
+- 이 계정에 다른 권한(테이블 GRANT, 다른 역할 멤버십, 슈퍼유저·CREATEROLE·CREATEDB 등)을 주지 않습니다. 앱 계정(`DATABASE_URL`)이나 그런 계정을 넣으면 API가 실행하지 않고 `503 STATS_ASK_UNAVAILABLE`(`NOT_CONFIGURED`)을 줍니다
+- 비워 두면 이 API만 `503`이고 나머지 기능에는 영향이 없습니다. 모델은 다른 AI 호출과 같은 `QWEN_*`·`AI_MVP_ENABLE_MODEL`을 씁니다
+- 마이그레이션 계정에 역할을 만들 권한(`CREATEROLE` 또는 슈퍼유저)이 있어야 `0021`이 적용됩니다
+
 ## DFM 측정·판정 정밀도 적용
 
 `0007_dfm_measurement_precision`은 측정·판정 근거 8개 열을 `numeric(30,18)`로 확장했고, 후속 `0009_dfm_unconstrained_numeric`은 동일한 열을 **precision·scale 제한이 없는 `numeric`**으로 변경합니다. 소수 18자리도 워커의 `0.0031415926535897933`을 반올림하여 `orientations` JSON의 원본 값과 달라질 수 있기 때문입니다. 측정값은 표시용으로 반올림하기 전에 판정해야 합니다. 기존 `0007`과 알림 인덱스 `0008_notifications_due_index`는 수정하지 않으며 이미 적용한 환경도 `0009`를 적용합니다.

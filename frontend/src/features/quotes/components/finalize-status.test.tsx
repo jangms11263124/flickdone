@@ -52,6 +52,19 @@ describe('FinalizeStatus', () => {
     );
   });
 
+  it('붙인 사양서를 AI에게 보내지 않았으면 운영자 확인 안내에 할 일을 덧붙인다', () => {
+    render(
+      <FinalizeStatus
+        summary={{ allReady: true, hasNote: false, text: '준비된 파일 2 / 2' }}
+        review={{ notice: NOTICE, itemNos: new Set([2]) }}
+        specNote="AI 대화로 사양서를 먼저 보내주세요."
+      />,
+    );
+    expect(screen.getByRole('status').textContent).toBe(
+      `이대로 받으면 운영자 확인이 필요해요${NOTICE}AI 대화로 사양서를 먼저 보내주세요.`,
+    );
+  });
+
   it('견적 받기를 눌렀는데 판정을 못 받았으면 한 번 더 누르면 받는다고 알린다', () => {
     render(
       <FinalizeStatus

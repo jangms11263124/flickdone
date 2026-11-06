@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import type { StatusAudience } from '@/components/status/status-display';
 import { Money } from '@/components/ui/amount';
 import { formatMonthDay } from '@/lib/format';
 import type { OrderDetail } from '../api/order-detail-api';
@@ -9,7 +10,13 @@ import { AMOUNT_ROW } from './order-amount-card';
  * 재제작. 주문이 제작 대기로 되돌아간 횟수와, 고객 귀책이면 추가 청구와 새 예상 납기.
  * 회사 귀책이면 추가 비용 · 납기 변경이 없어 횟수만 보인다. 추가 청구는 입금이 확인돼야 다시 제작을 시작한다 (docs/api.md 7장 되돌림)
  */
-export function OrderRemakeCard({ order }: { order: OrderDetail }) {
+export function OrderRemakeCard({
+  order,
+  audience = 'customer',
+}: {
+  order: OrderDetail;
+  audience?: StatusAudience;
+}) {
   const titleId = useId();
   const { remakeCharge } = order;
   const charged = remakeCharge.totalKrw > 0;
@@ -65,7 +72,9 @@ export function OrderRemakeCard({ order }: { order: OrderDetail }) {
       </dl>
       {remakeCharge.pending && (
         <p className="rounded-card bg-warning-bg px-3 py-2.5 text-label text-warning">
-          추가 결제가 확인되면 다시 제작을 시작해요
+          {audience === 'operator'
+            ? '추가 결제 입금 확인을 기다리고 있어요'
+            : '추가 결제가 확인되면 다시 제작을 시작해요'}
         </p>
       )}
     </section>

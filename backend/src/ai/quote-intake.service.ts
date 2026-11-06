@@ -11,6 +11,7 @@ import { uuidv7 } from '../common/uuid';
 import { parseBody } from '../common/validation';
 import { DRIZZLE, type Db } from '../db/drizzle.module';
 import * as s from '../db/schema';
+import { firstFileProblem, type FileProblem } from '../files/file-errors';
 import { clarificationMaxRounds } from '../policy/policy.schema';
 import {
   IntakeAuthentication,
@@ -31,12 +32,19 @@ import {
   itemCreateSchema,
   optionPatchSchema,
   quoteCreateSchema,
+  reorderSchema,
 } from './quote-intake.schema';
+import { reorderOptions, type OrderedOptions } from './reorder-options';
 import { dimensionConflicts } from './spec-document';
 import { SpecReaderService, type SpecReading } from './spec-reader.service';
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 type Quote = typeof s.quotes.$inferSelect;
 type File = typeof s.uploadedFiles.$inferSelect;
+const FILE_PROBLEM_MESSAGES: Record<FileProblem, string> = {
+  FILE_DELETED: '삭제된 파일입니다',
+  FILE_NOT_READY: '파일 업로드를 완료해 주세요',
+  FILE_INVALID: '사용할 수 없는 파일입니다',
+};
 const reviewSchema = z.object({
   keywords: z.array(z.string()),
   prohibited_keywords: z.array(z.string()),
@@ -135,14 +143,22 @@ export class QuoteIntakeService {
       return work(tx, quote);
     });
   }
+  /**
+   * 요청 파일(공개 id)을 UUID 순으로 잠그고 확인한다. 판정 순서: 없거나 남의 파일 404 → 종류 400
+   * → 파일 상태(ERD 1.9: 삭제 410 → 업로드 중 409 → 해석 불가 422, 같은 종류면 앞 항목).
+   * details: 어느 품목인지 (견적 생성 { itemIndex }, 다시 견적 { itemNo }). 404에는 붙이지 않는다
+   */
   private async files(
     tx: Tx,
     actor: IntakeActor,
-    ids: string[],
-    kind: 'MODEL' | 'SPEC_DOC',
+    entries: {
+      id: string;
+      kind: 'MODEL' | 'SPEC_DOC';
+      details?: Record<string, unknown>;
+    }[],
   ) {
-    const result = new Map<string, File>();
-    // 파일을 UUID 순으로 잠근다. 외부 ID를 SQL 값으로만 사용한다.
+    const ids = entries.map((entry) => entry.id);
+    // 외부 ID를 SQL 값으로만 사용한다.
     const rows = await tx
       .select()
       .from(s.uploadedFiles)
@@ -158,8 +174,8 @@ export class QuoteIntakeService {
       )
       .orderBy(asc(s.uploadedFiles.id))
       .for('share');
-    for (const id of ids) {
-      const row = rows.find((file) => file.publicId === id);
+    const found = entries.map((entry) => {
+      const row = rows.find((file) => file.publicId === entry.id);
       if (
         !row ||
         (actor.kind === 'USER'
@@ -167,25 +183,25 @@ export class QuoteIntakeService {
           : row.guestSessionId !== actor.id)
       )
         throw notFound();
-      if (row.deletedAt || row.purgedAt)
-        throw new ApiError(410, 'FILE_DELETED', '삭제된 파일입니다');
-      if (row.kind !== kind)
-        throw new ApiError(
-          400,
-          'VALIDATION_FAILED',
-          '파일 종류가 맞지 않습니다',
-        );
-      if (row.status === 'INVALID')
-        throw new ApiError(422, 'FILE_INVALID', '사용할 수 없는 파일입니다');
-      if (row.status !== 'UPLOADED')
-        throw new ApiError(
-          409,
-          'FILE_NOT_READY',
-          '파일 업로드를 완료해 주세요',
-        );
-      result.set(id, row);
-    }
-    return result;
+      return { ...entry, row };
+    });
+    const wrongKind = found.find((entry) => entry.row.kind !== entry.kind);
+    if (wrongKind)
+      throw new ApiError(
+        400,
+        'VALIDATION_FAILED',
+        '파일 종류가 맞지 않습니다',
+        wrongKind.details,
+      );
+    const problem = firstFileProblem(found, (entry) => entry.row);
+    if (problem)
+      throw new ApiError(
+        problem.status,
+        problem.code,
+        FILE_PROBLEM_MESSAGES[problem.code],
+        problem.entry.details,
+      );
+    return new Map<string, File>(found.map((entry) => [entry.id, entry.row]));
   }
   private async policy(tx: Tx) {
     // 하나의 트랜잭션 연결에서 쿼리를 동시에 실행하지 않는다 (pg 9 호환).
@@ -300,7 +316,11 @@ export class QuoteIntakeService {
         item.requestedFinishText,
       ])
       .filter((text): text is string => text !== null);
-    return { items, baseVersion, keywordTexts };
+    // 원래 주문 옵션은 AI 입력·baseVersion에 넣지 않고 응답에만 쓴다 (items와 같은 순서)
+    const draftOptions = rows.map(
+      ({ item }) => (item.draftOptions as OrderedOptions | null) ?? null,
+    );
+    return { items, baseVersion, keywordTexts, draftOptions };
   }
   private async response(tx: Tx, quote: Quote) {
     const snapshot = await this.snapshot(tx, quote);
@@ -313,10 +333,11 @@ export class QuoteIntakeService {
         quote.requestedDueDate?.toISOString().slice(0, 10) ?? null,
       needsReview: quote.needsReview,
       baseVersion: snapshot.baseVersion,
-      items: snapshot.items.map((item) => ({
+      items: snapshot.items.map((item, index) => ({
         itemNo: item.itemNo,
         file: { fileId: item.fileRef, name: item.fileName },
         options: item.current,
+        draftOptions: snapshot.draftOptions[index] ?? null,
       })),
       interpretation: await this.interpretation(tx, quote),
     };
@@ -436,11 +457,7 @@ export class QuoteIntakeService {
   async create(request: Request, body: unknown) {
     const actor = await this.auth.authenticate(request);
     const input = parseBody(quoteCreateSchema, body);
-    await this.rate.consume(
-      `quote-create:${actor.kind}:${actor.id}`,
-      actor.kind === 'USER' ? 100 : 50,
-      86400,
-    );
+    await this.consumeDailyQuote(actor);
     return this.db.transaction(async (tx) => {
       await this.lockActor(tx, actor, true);
       const [drafts] = await tx
@@ -483,16 +500,19 @@ export class QuoteIntakeService {
         )
         .orderBy(asc(s.uploadedFiles.id))
         .for('update');
-      const files = await this.files(
-        tx,
-        actor,
-        input.items.map((item) => item.fileId),
-        'MODEL',
-      );
+      // 품목·사양서를 함께 판정한다 (ERD 1.9). 품목 오류는 요청 배열 위치(itemIndex, 0부터)
+      const files = await this.files(tx, actor, [
+        ...input.items.map((item, itemIndex) => ({
+          id: item.fileId,
+          kind: 'MODEL' as const,
+          details: { itemIndex },
+        })),
+        ...(input.specFileId
+          ? [{ id: input.specFileId, kind: 'SPEC_DOC' as const }]
+          : []),
+      ]);
       if (input.specFileId) {
-        spec = (
-          await this.files(tx, actor, [input.specFileId], 'SPEC_DOC')
-        ).get(input.specFileId);
+        spec = files.get(input.specFileId);
         const used = await tx
           .select({ id: s.quotes.id })
           .from(s.quotes)
@@ -507,33 +527,14 @@ export class QuoteIntakeService {
       const policy = await this.policy(tx);
       for (const [index, item] of input.items.entries())
         this.validateOptions(this.options(item), policy, index + 1);
-      const today = kstDate();
-      const [sequence] = await tx
-        .insert(s.dailySequences)
-        .values({ prefix: 'Q', bizDate: new Date(today), lastValue: 1 })
-        .onConflictDoUpdate({
-          target: [s.dailySequences.prefix, s.dailySequences.bizDate],
-          set: { lastValue: sql`${s.dailySequences.lastValue} + 1` },
-        })
-        .returning();
-      const quoteNo = `Q-${today.slice(2).replaceAll('-', '')}-${String(sequence!.lastValue).padStart(4, '0')}`;
-      const [quote] = await tx
-        .insert(s.quotes)
-        .values({
-          id: uuidv7(),
-          quoteNo,
-          ...(actor.kind === 'USER'
-            ? { customerId: actor.id }
-            : { guestSessionId: actor.id }),
-          requestText: input.requestText ?? null,
-          customerNote: input.customerNote ?? null,
-          requestedDueDate: input.requestedDueDate
-            ? new Date(input.requestedDueDate)
-            : null,
-          specFileId: spec?.id ?? null,
-        })
-        .returning();
-      if (!quote) throw new Error('QUOTE_CREATE_FAILED');
+      const quote = await this.insertQuote(tx, actor, {
+        requestText: input.requestText ?? null,
+        customerNote: input.customerNote ?? null,
+        requestedDueDate: input.requestedDueDate
+          ? new Date(input.requestedDueDate)
+          : null,
+        specFileId: spec?.id ?? null,
+      });
       if (input.items.length)
         await tx.insert(s.quoteItems).values(
           input.items.map((item, index) => ({
@@ -550,6 +551,131 @@ export class QuoteIntakeService {
       return this.response(tx, quote);
     });
   }
+  /**
+   * 다시 견적 (api.md 7장, ERD 6.10): 주문 품목을 같은 파일로 새 DRAFT 견적 1장에 담는다.
+   * 원래 옵션은 draft_options에 두고, 작업 옵션은 지금 정책에서 고를 수 있는 값만 넣는다.
+   * 가격은 견적 받기 때 현재 정책으로 계산한다. DRAFT 상한은 보지 않고 하루 생성 한도만 센다
+   */
+  async reorder(request: Request, orderNo: string, body: unknown) {
+    const actor = await this.auth.customer(request);
+    const ordered = await this.db
+      .select({
+        orderId: s.orders.id,
+        itemNo: s.orderItems.itemNo,
+        fileRef: s.uploadedFiles.publicId,
+        materialCode: s.orderItems.materialCode,
+        quantity: s.orderItems.quantity,
+        finishCodes: s.orderItems.finishCodes,
+        layerHeightMm: s.orderItems.layerHeightMm,
+      })
+      .from(s.orders)
+      .innerJoin(s.orderItems, eq(s.orderItems.orderId, s.orders.id))
+      .innerJoin(s.uploadedFiles, eq(s.uploadedFiles.id, s.orderItems.fileId))
+      .where(
+        and(eq(s.orders.orderNo, orderNo), eq(s.orders.customerId, actor.id)),
+      )
+      .orderBy(asc(s.orderItems.itemNo));
+    // 남의 주문에는 본문 검증 결과를 보여 주지 않는다 (주문에는 품목이 항상 있다)
+    if (!ordered.length)
+      throw new ApiError(404, 'NOT_FOUND', '주문을 찾을 수 없습니다');
+    const { itemNos } = parseBody(reorderSchema, body ?? {});
+    if (itemNos?.some((no) => !ordered.some((item) => item.itemNo === no)))
+      throw new ApiError(
+        400,
+        'VALIDATION_FAILED',
+        '요청 형식이 올바르지 않습니다',
+        {
+          fields: [
+            { path: 'itemNos', reason: '이 주문의 품목 번호가 아닙니다' },
+          ],
+        },
+      );
+    const chosen = itemNos
+      ? ordered.filter((item) => itemNos.includes(item.itemNo))
+      : ordered;
+    return this.db.transaction(async (tx) => {
+      await this.lockActor(tx, actor, true);
+      const files = await this.files(
+        tx,
+        actor,
+        chosen.map((item) => ({
+          id: item.fileRef,
+          kind: 'MODEL' as const,
+          details: { itemNo: item.itemNo },
+        })),
+      );
+      const { materials } = await this.policy(tx);
+      // 만들어진 견적만 센다 (이 트랜잭션이 롤백되면 센 것도 되돌아감)
+      await this.consumeDailyQuote(actor, tx);
+      const quote = await this.insertQuote(tx, actor, {
+        sourceOrderId: chosen[0]!.orderId,
+      });
+      await tx.insert(s.quoteItems).values(
+        chosen.map((item, index) => {
+          const original: OrderedOptions = {
+            materialCode: item.materialCode,
+            quantity: item.quantity,
+            finishCodes: item.finishCodes,
+            layerHeightMm: Number(item.layerHeightMm),
+          };
+          const options = reorderOptions(original, materials);
+          return {
+            id: uuidv7(),
+            quoteId: quote.id,
+            itemNo: index + 1,
+            fileId: files.get(item.fileRef)!.id,
+            ...options,
+            layerHeightMm: options.layerHeightMm?.toFixed(2) ?? null,
+            draftOptions: original,
+          };
+        }),
+      );
+      return this.response(tx, quote);
+    });
+  }
+  /**
+   * 견적 생성 하루 한도 (api.md 호출 제한, 넘으면 429 reason DAILY_QUOTE_LIMIT).
+   * 새 견적·다시 견적이 같은 카운터를 쓴다. `tx`를 주면 그 트랜잭션이 롤백될 때 센 것도 되돌린다
+   */
+  private consumeDailyQuote(actor: IntakeActor, tx?: Tx) {
+    return this.rate.consume(
+      `quote-create:${actor.kind}:${actor.id}`,
+      actor.kind === 'USER' ? 100 : 50,
+      86400,
+      tx,
+      'DAILY_QUOTE_LIMIT',
+    );
+  }
+  /** 견적 번호(Q-YYMMDD-NNNN)를 발급하고 DRAFT 견적 행을 만든다 */
+  private async insertQuote(
+    tx: Tx,
+    actor: IntakeActor,
+    values: Partial<typeof s.quotes.$inferInsert>,
+  ) {
+    const today = kstDate();
+    const [sequence] = await tx
+      .insert(s.dailySequences)
+      .values({ prefix: 'Q', bizDate: new Date(today), lastValue: 1 })
+      .onConflictDoUpdate({
+        target: [s.dailySequences.prefix, s.dailySequences.bizDate],
+        set: { lastValue: sql`${s.dailySequences.lastValue} + 1` },
+      })
+      .returning();
+    const quoteNo = `Q-${today.slice(2).replaceAll('-', '')}-${String(sequence!.lastValue).padStart(4, '0')}`;
+    const [quote] = await tx
+      .insert(s.quotes)
+      .values({
+        ...values,
+        id: uuidv7(),
+        quoteNo,
+        ...(actor.kind === 'USER'
+          ? { customerId: actor.id }
+          : { guestSessionId: actor.id }),
+      })
+      .returning();
+    if (!quote) throw new Error('QUOTE_CREATE_FAILED');
+    return quote;
+  }
   async addItem(request: Request, quoteNo: string, body: unknown) {
     const actor = await this.auth.authenticate(request);
     // 다른 소유자의 요청에는 본문 검증 결과를 노출하지 않는다.
@@ -557,7 +683,9 @@ export class QuoteIntakeService {
     const patch = parseBody(itemCreateSchema, body);
     return this.db.transaction(async (tx) => {
       await this.lockActor(tx, actor);
-      const files = await this.files(tx, actor, [patch.fileId], 'MODEL');
+      const files = await this.files(tx, actor, [
+        { id: patch.fileId, kind: 'MODEL' },
+      ]);
       const quote = await this.ownedQuote(tx, actor, quoteNo, true);
       this.editable(quote);
       const policy = await this.policy(tx);
@@ -706,7 +834,9 @@ export class QuoteIntakeService {
       const patch = parseBody(commonPatchSchema, body);
       if (patch.specFileId)
         spec = (
-          await this.files(tx, actor, [patch.specFileId], 'SPEC_DOC')
+          await this.files(tx, actor, [
+            { id: patch.specFileId, kind: 'SPEC_DOC' },
+          ])
         ).get(patch.specFileId)!;
       else if (patch.specFileId === null) spec = null;
       const previousSpecId = quote.specFileId;

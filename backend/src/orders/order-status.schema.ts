@@ -34,3 +34,15 @@ export const orderStatusSchema = z
   );
 
 export type OrderStatusCommand = z.infer<typeof orderStatusSchema>;
+
+/**
+ * MES(서비스 토큰) 요청 (api.md 7장). `occurredAt`은 실제 일어난 시각으로 필수 → 늦은 보고(LATE) 판정에 쓴다.
+ * `source`는 받아도 무시하고 서버가 MES로 정한다. 되돌림용 필드는 받지 않는다(되돌림은 409)
+ */
+export const mesStatusSchema = z.object({
+  toStatus: z.enum(orderStatus.enumValues),
+  reason: z.string().trim().optional(),
+  occurredAt: z.iso.datetime({ offset: true }),
+  source: z.unknown().optional(),
+});
+export type MesStatusCommand = z.infer<typeof mesStatusSchema>;

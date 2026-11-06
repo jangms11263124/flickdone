@@ -1,0 +1,18 @@
+{
+  "synthetic": false,
+  "sourceFile": "source-mm.stl",
+  "sourceUnit": "MM",
+  "settings": {
+    "repair": true,
+    "wallPercentile": 1,
+    "overhangAngleDeg": 45
+  },
+  "settingsHash": "37c80f02a23d913575b893b2a51c3cb8160384fe0181ae8fa65abc0e0873e4af",
+  "analyzerVersion": "0.2.4",
+  "workerValidation": "PASS",
+  "productionEndToEndTested": false,
+  "sourceSha256": "ae3eb7ef174cb805dbc2424e835cdc23a67675794f071823b09aeec16baaa6c4",
+  "outputSha256": null,
+  "source": "orinu_ssafy_dummy_data_v1/shapes/SHP-081_dfm_fine_feature.stl (기업 더미, 과제 내 자유 이용)",
+  "expectedOverallDfm": "WARN"
+}

@@ -81,6 +81,15 @@ class CpuRepository(JobRepository):
                 (claim.row["source_file_id"], claim.row["customer_id"]),
             ).fetchone()
 
+    def source_job(self, claim):
+        """다 만든 내 작업을 원본으로 고칠 때(178): 그 작업의 저장된 결과. 남의 작업·끝나지 않은 작업은 None."""
+        with self.connect() as conn:
+            return conn.execute(
+                """SELECT public_id, result FROM model_jobs
+                WHERE id = %s AND customer_id = %s AND status = 'SUCCEEDED'""",
+                (claim.row["source_job_id"], claim.row["customer_id"]),
+            ).fetchone()
+
     def policy(self):
         with self.connect() as conn:
             row = conn.execute(

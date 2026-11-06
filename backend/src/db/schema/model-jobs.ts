@@ -8,6 +8,7 @@ import {
   uniqueIndex,
   uuid,
   varchar,
+  type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 import { createdAt, id, ts } from './common';
 import { modelJobKind, modelJobStatus } from './enums';
@@ -29,6 +30,8 @@ export const modelJobs = pgTable(
       .references(() => users.id),
     kind: modelJobKind().notNull(),
     sourceFileId: uuid().references(() => uploadedFiles.id), // 편집의 원본 MODEL 파일. 생성이면 null
+    // 편집의 원본으로 쓴 내 다 만든 작업(178, 계약 8.2). 그 작업의 result.stl(mm)을 원본으로 쓴다. 원본 파일과 둘 중 하나
+    sourceJobId: uuid().references((): AnyPgColumn => modelJobs.id),
     interpretationId: varchar({ length: 64 }), // AI 해석 추적용
     plan: jsonb().$type<Record<string, unknown>>().notNull(), // 고객이 확정한 계획 (계약 3장)
     output: jsonb().$type<Record<string, unknown>>().notNull(), // maxDimensionMm·minWallMm
@@ -48,9 +51,14 @@ export const modelJobs = pgTable(
     finishedAt: ts(),
   },
   (t) => [
+    // 생성은 원본이 없고, 편집은 올린 파일 또는 다 만든 작업 중 정확히 하나가 원본이다
     check(
       'model_jobs_source_kind',
-      sql`(${t.kind} = 'GENERATE') = (${t.sourceFileId} IS NULL)`,
+      sql`(${t.kind} = 'GENERATE') = (${t.sourceFileId} IS NULL AND ${t.sourceJobId} IS NULL)`,
+    ),
+    check(
+      'model_jobs_one_source',
+      sql`${t.sourceFileId} IS NULL OR ${t.sourceJobId} IS NULL`,
     ),
     // 고객당 진행 중 작업 1개 (GPU 1장을 나눠 쓴다)
     uniqueIndex('model_jobs_active_customer_uq')

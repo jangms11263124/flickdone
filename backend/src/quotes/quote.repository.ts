@@ -91,11 +91,34 @@ export async function computableAnalyses(tx: Tx, items: QuoteItem[]) {
   });
   return [...new Map(rows.map((r) => [r.id, r])).values()];
 }
-export function assertEditable(quote: QuoteRow, now: Date, finalize: boolean) {
-  if (finalize && quote.status !== 'DRAFT')
-    throw new ApiError(409, 'QUOTE_NOT_EDITABLE', '변경할 수 없는 견적입니다');
-  if (isQuoteExpired(quote, now))
+/** 요청 품목의 3D 파일 (공개 id). 잠그지 않는다 → 잠금은 quoteFiles로 기존 파일과 함께 id 순 */
+export async function filesByPublicId(tx: Tx, publicIds: string[]) {
+  if (!publicIds.length) return [];
+  return tx
+    .select()
+    .from(s.uploadedFiles)
+    .where(inArray(s.uploadedFiles.publicId, [...new Set(publicIds)]));
+}
+/** 발급된 마지막 품목 번호 (뺀 품목 포함, 번호는 다시 쓰지 않음) */
+export async function lastItemNo(tx: Tx, quoteId: string) {
+  const [row] = await tx
+    .select({
+      max: sql<number>`coalesce(max(${s.quoteItems.itemNo}), 0)::int`,
+    })
+    .from(s.quoteItems)
+    .where(eq(s.quoteItems.quoteId, quoteId));
+  return row?.max ?? 0;
+}
+const EDITABLE = {
+  estimate: ['DRAFT', 'QUOTED'],
+  finalize: ['DRAFT'],
+  revise: ['QUOTED'],
+} as const satisfies Record<string, readonly QuoteRow['status'][]>;
+export type EditMode = keyof typeof EDITABLE;
+export function assertEditable(quote: QuoteRow, now: Date, mode: EditMode) {
+  // 견적 받기는 DRAFT만 받으므로 만료(QUOTED·EXPIRED)보다 상태를 먼저 본다
+  if (mode !== 'finalize' && isQuoteExpired(quote, now))
     throw new ApiError(410, 'QUOTE_EXPIRED', '견적 유효기간이 지났습니다');
-  if (quote.status !== 'DRAFT' && (finalize || quote.status !== 'QUOTED'))
+  if (!(EDITABLE[mode] as readonly string[]).includes(quote.status))
     throw new ApiError(409, 'QUOTE_NOT_EDITABLE', '변경할 수 없는 견적입니다');
 }

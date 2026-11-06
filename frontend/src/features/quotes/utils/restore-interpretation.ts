@@ -3,6 +3,7 @@ import type {
   InterpretResult,
   QuoteInterpretation,
 } from '../api/quotes-api';
+import type { FilledVersion } from './filled-version';
 
 /** 화면에 보일 AI 해석 상태 */
 export type InterpretState = {
@@ -18,14 +19,22 @@ export type InterpretState = {
  * 견적 조회 응답의 마지막 회차로 해석 결과를 만든다 (docs/api.md 5장 interpret "새로고침 때 되살리기").
  * 품목별 제안 · 누락 · 모순은 저장하지 않는 정책이라 비우고, 되물음은 받은 글 그대로 둔다(개인정보를 가린 값).
  * 회차 한도 · 직접 입력이면 더 물을 수 없어 질문 대신 직접 입력 안내를 보이게 질문을 비운다.
- * 해석 뒤 견적이 바뀌었으면(판이 다름) 지금 견적에 맞지 않는 질문일 수 있어 숨기고, 판을 모르면(null) 그대로 둔다
+ * 해석 뒤 견적이 바뀌었으면(판이 다름) 지금 견적에 맞지 않는 질문일 수 있어 숨기고, 판을 모르면(null) 그대로 둔다.
+ * 그 회차의 제안을 화면이 채워 바뀐 판(filled)이면 바뀌지 않은 것으로 본다 (docs/screens.md 5장 46번)
  */
 export function restoredResult(
   saved: QuoteInterpretation,
   quote: DraftQuote,
+  filled: FilledVersion | null = null,
 ): InterpretResult {
+  const filledOnly =
+    filled !== null &&
+    filled.round === saved.round &&
+    filled.baseVersion === quote.baseVersion;
   const changed =
-    saved.baseVersion !== null && saved.baseVersion !== quote.baseVersion;
+    saved.baseVersion !== null &&
+    saved.baseVersion !== quote.baseVersion &&
+    !filledOnly;
   const manualInputRequired =
     saved.manualInputRequired || saved.roundLimitReached;
   return {
@@ -55,6 +64,7 @@ export function restoredResult(
 export function interpretState(
   quote: DraftQuote | null,
   received: InterpretResult | null,
+  filled: FilledVersion | null = null,
 ): InterpretState {
   const saved = quote?.interpretation ?? null;
   if (!quote || !saved || (received && saved.round <= received.round)) {
@@ -64,7 +74,7 @@ export function interpretState(
     return { result: received, restored: false, waiting: true };
   }
   return {
-    result: restoredResult(saved, quote),
+    result: restoredResult(saved, quote, filled),
     restored: true,
     waiting: false,
   };

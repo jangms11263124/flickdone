@@ -1,8 +1,6 @@
 import { isApiError } from '@/lib/api';
-import {
-  invalidFields,
-  type AuthFailure,
-} from '@/features/auth/utils/auth-error-message';
+import type { AuthFailure } from '@/features/auth/utils/auth-error-message';
+import { invalidFields } from '@/shared/utils/api-validation';
 import { PHONE_FORMAT_MESSAGE, type ProfileField } from './profile-form';
 
 // 문구는 토스 UX 라이팅을 따른다: 무엇이 안 됐는지와 할 일만 짧게 (docs/ui-rules.md 8장)

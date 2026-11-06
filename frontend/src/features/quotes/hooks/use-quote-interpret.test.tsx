@@ -419,3 +419,86 @@ describe('useQuoteInterpret 새로고침 뒤 되살리기', () => {
     expect(result.current.ai.result).toEqual(received);
   });
 });
+
+describe('useQuoteInterpret 남은 회차', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('불러온 견적의 회차 한도로 남은 회차를 세고, 다 쓰면 한도로 본다', async () => {
+    const calls = fakeBackend({
+      [GET]: quoteResponses(
+        draftWith(interpretation({ round: 1, maxRounds: 2 })),
+      ),
+      [INTERPRET]: () => json(200, interpretResult({ round: 2 })),
+    });
+    const { result } = renderHook(useRestoredScreen);
+    await wait(0);
+    expect(result.current.ai.roundsLeft).toBe(1);
+    expect(result.current.ai.limitReached).toBe(false);
+
+    await act(async () => {
+      await result.current.ai.request('10개로 바꿔줘');
+    });
+    // 서버는 한도에 닿은 회차의 응답에는 roundLimitReached를 넣지 않는다. 회차로 센다
+    expect(result.current.ai.result?.roundLimitReached).toBeUndefined();
+    expect(result.current.ai.roundsLeft).toBe(0);
+    expect(result.current.ai.limitReached).toBe(true);
+    // 한도를 이미 알아 견적을 다시 읽지 않는다
+    expect(countCalls(calls, GET)).toBe(1);
+  });
+
+  it('해석 기록 없이 연 화면은 처음 해석한 뒤 견적을 한 번만 읽어 한도를 알아 둔다', async () => {
+    let round = 0;
+    const calls = fakeBackend({
+      [GET]: quoteResponses(
+        draftWith(null),
+        draftWith(interpretation({ round: 1, maxRounds: 3 })),
+      ),
+      [INTERPRET]: () => {
+        round += 1;
+        return json(200, interpretResult({ round }));
+      },
+    });
+    const { result } = renderHook(useRestoredScreen);
+    await wait(0);
+    expect(result.current.ai.roundsLeft).toBeNull();
+
+    await act(async () => {
+      await result.current.ai.request('흰색 5개');
+    });
+    await wait(0);
+    expect(result.current.ai.roundsLeft).toBe(2);
+
+    await act(async () => {
+      await result.current.ai.request('10개로 바꿔줘');
+    });
+    await wait(0);
+    expect(result.current.ai.roundsLeft).toBe(1);
+    expect(countCalls(calls, GET)).toBe(2);
+  });
+
+  it('한도를 읽지 못하면 남은 회차를 모르는 채로 두고, 서버가 한도라고 하면 막는다', async () => {
+    fakeBackend({
+      [GET]: quoteResponses(draftWith(interpretation({ maxRounds: null }))),
+      [INTERPRET]: () =>
+        json(
+          200,
+          interpretResult({
+            round: 1,
+            roundLimitReached: true,
+            manualInputRequired: true,
+          }),
+        ),
+    });
+    const { result } = renderHook(useRestoredScreen);
+    await wait(0);
+    expect(result.current.ai.roundsLeft).toBeNull();
+    expect(result.current.ai.limitReached).toBe(false);
+
+    await act(async () => {
+      await result.current.ai.request('10개로 바꿔줘');
+    });
+    expect(result.current.ai.roundsLeft).toBeNull();
+    expect(result.current.ai.limitReached).toBe(true);
+  });
+});
