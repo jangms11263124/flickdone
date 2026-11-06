@@ -171,7 +171,7 @@ describe('Jira 99 수동 결제 확인 — 실제 JWT·PostgreSQL·HTTP', () => 
     });
 
     it.each([
-      ['설정이 꺼져 있으면', false, async () => undefined],
+      ['설정이 꺼져 있으면', false, () => Promise.resolve()],
       [
         '주문에 검토 표시가 있으면',
         true,
