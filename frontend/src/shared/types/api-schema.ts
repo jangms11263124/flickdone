@@ -904,6 +904,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/admin/stats/ask': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * 자연어 통계 조회 (P2)
+     * @description 질문을 모델이 SQL 한 문장으로 바꾸고, 읽기 전용 계정으로 stats 스키마 뷰(orders·order_items·quotes·revenue)만 조회한다. 3초·200행 제한, 모든 호출은 AI 호출 기록에 남는다
+     */
+    post: operations['StatsController_ask'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/admin/users': {
     parameters: {
       query?: never;
@@ -9269,7 +9289,8 @@ export interface operations {
                 | 'INTERPRET'
                 | 'SPEC_READ'
                 | 'DFM_EXPLAIN'
-                | 'EMBED';
+                | 'EMBED'
+                | 'STATS_ASK';
               round: number | null;
               attemptNo: number | null;
               model: string | null;
@@ -10032,6 +10053,143 @@ export interface operations {
       };
       /** @description FORBIDDEN */
       403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  StatsController_ask: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @description 통계 질문 (한국어) */
+          question: string;
+        };
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            question: string;
+            /** @description 실행한 SQL (stats 스키마 뷰만, 읽기 전용 계정) */
+            sql: string;
+            columns: string[];
+            /** @description 최대 200행. 날짜·시각·배열은 DB 글자 그대로(시각은 KST) */
+            rows: (string | number | boolean | null)[][];
+            /** @description 200행에서 잘렸으면 true */
+            truncated: boolean;
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description STATS_QUESTION_UNSUPPORTED (details.reason: 모델이 쓴 이유) · STATS_QUERY_REJECTED (details.reason: LENGTH · NOT_SELECT · MULTIPLE_OR_COMMENT) · STATS_QUERY_FAILED (details.reason: PERMISSION · TIMEOUT · INVALID) */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description RATE_LIMITED */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description STATS_ASK_UNAVAILABLE (details.reason: NOT_CONFIGURED · MODEL_FAILED · MODEL_TIMEOUT · DB_UNAVAILABLE) */
+      503: {
         headers: {
           [name: string]: unknown;
         };
