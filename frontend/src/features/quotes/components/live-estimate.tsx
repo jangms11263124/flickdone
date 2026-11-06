@@ -291,7 +291,9 @@ export function EstimateTotal({
 
 /**
  * 05-2 조건 바꾸기 본문 맨 아래의 금액 자세히. 위 칸과 같은 폭에 두고,
- * 합계 · 예상 납기는 아래 줄(EstimateTotal detailId)에 늘 보이니 되풀이하지 않는다
+ * 합계 · 예상 납기는 아래 줄(EstimateTotal detailId)에 늘 보이니 되풀이하지 않는다.
+ * 대화상자 안 상자라 테두리 없이 옅은 바탕으로 둔다. 대화상자 바탕이 bg-card와 같은 색이라
+ * 테두리 상자에 bg-card를 칠해도 빈 칸처럼 보인다 (docs/ui-rules.md 3.2)
  */
 export function EstimateBreakdown({
   id,
@@ -303,7 +305,7 @@ export function EstimateBreakdown({
     <section
       id={id}
       aria-labelledby={headingId}
-      className="grid gap-3 rounded-card border border-border p-4"
+      className="grid gap-3 rounded-card bg-secondary p-4"
     >
       <h3 id={headingId} className="text-label font-semibold">
         금액 자세히

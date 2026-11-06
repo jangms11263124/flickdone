@@ -15,12 +15,10 @@ import {
   materials,
   notifications,
   policySettings,
-  printHistory,
   quoteItems,
   quoteRevisionItems,
   quoteRevisions,
   quotes,
-  ragMatches,
   reviewTasks,
   uploadedFiles,
   users,
@@ -41,6 +39,7 @@ import {
   quoteFiles,
   quoteItems as currentItems,
 } from '../quotes/quote.repository';
+import { readRagMatches } from '../quotes/quote-read';
 import { QuoteService } from '../quotes/quote.service';
 import { adjustedItems, manualPrices } from './review-adjust';
 import type {
@@ -183,12 +182,7 @@ export class ReviewTaskService {
         .from(dfmResults)
         .where(inArray(dfmResults.quoteRevisionItemId, itemIds))
         .orderBy(asc(dfmResults.ruleCode)),
-      this.db
-        .select({ match: ragMatches, historyNo: printHistory.historyNo })
-        .from(ragMatches)
-        .innerJoin(printHistory, eq(printHistory.id, ragMatches.printHistoryId))
-        .where(inArray(ragMatches.quoteRevisionItemId, itemIds))
-        .orderBy(asc(ragMatches.rank)),
+      readRagMatches(this.db, itemIds),
       this.db
         .select()
         .from(aiCallLogs)
@@ -281,16 +275,7 @@ export class ReviewTaskService {
               explanation: c.explanation,
             })),
         },
-        ragMatches: matches
-          .filter(({ match }) => match.quoteRevisionItemId === i.id)
-          .map(({ match: m, historyNo }) => ({
-            historyNo,
-            rank: m.rank,
-            similarity: Number(m.similarity),
-            timeRatio: Number(m.timeRatio),
-            materialRatio: Number(m.materialRatio),
-            excluded: m.excluded,
-          })),
+        ragMatches: matches.get(i.id) ?? [],
       })),
       summary: {
         itemsTotal: revision.itemsTotalKrw,

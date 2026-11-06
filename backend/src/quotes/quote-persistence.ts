@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import type { Tx } from '../common/idempotency.service';
 import { uuidv7 } from '../common/uuid';
 import * as s from '../db/schema';
@@ -7,6 +7,7 @@ import type { PolicySnapshot } from '../policy/policy.schema';
 import { reviewReplyAt } from './business-time';
 import type { QuoteCalculation, CalculatedItem } from './quote-calculation';
 import type { QuoteRow } from './quote.repository';
+import type { RevisedItems } from './quote-revision';
 import type { QuoteActor } from './quote-access';
 
 function itemSnapshot(
@@ -156,6 +157,38 @@ export async function persistRevision(
   });
   await persistItems(tx, calculation, revisionId, quote.id);
   return { revisionId, revisionNo };
+}
+
+/** 작업 중 품목을 새 리비전과 같게 맞춘다: 뺀 품목 removedAt, 새 품목 추가, 옵션이 바뀐 품목만 갱신 (ERD 4.16) */
+export async function saveRevisedItems(
+  tx: Tx,
+  change: RevisedItems,
+  now: Date,
+) {
+  if (change.removed.length)
+    await tx
+      .update(s.quoteItems)
+      .set({ removedAt: now })
+      .where(
+        inArray(
+          s.quoteItems.id,
+          change.removed.map((i) => i.id),
+        ),
+      );
+  // 리비전 품목이 참조하므로 리비전보다 먼저 저장한다
+  if (change.added.length) await tx.insert(s.quoteItems).values(change.added);
+  for (const item of change.changed)
+    await tx
+      .update(s.quoteItems)
+      .set({
+        materialCode: item.materialCode,
+        quantity: item.quantity,
+        finishCodes: item.finishCodes,
+        layerHeightMm: item.layerHeightMm,
+        requestedMaterialText: null,
+        requestedFinishText: null,
+      })
+      .where(eq(s.quoteItems.id, item.id));
 }
 
 export async function persistQuote(

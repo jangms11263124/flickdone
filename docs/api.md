@@ -795,6 +795,8 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 
 ### `POST /quotes/{quoteNo}/revisions` — 옵션 변경
 
+구현: S15P31D110-202, 성공 `201`로 현재 견적 상세를 반환한다(견적 받기와 같은 형식, `status`는 `QUOTED`·`IN_REVIEW`). 동일 키 재생에는 `Idempotent-Replayed: true`를 붙인다.
+
 `QUOTED`(미만료) 견적의 옵션을 바꿔 새 리비전을 만든다. `Idempotency-Key` 권장.
 
 | 요청 필드 | 타입 | 필수 | 설명 |
@@ -804,9 +806,12 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 | `items[].itemNo` | int | 기존 품목 | 기존 품목 번호 |
 | `items[].fileId` | string | 새 품목 | 새로 넣을 3D 파일 |
 | `items[].materialCode` `quantity` `finishCodes` | int / string[] | O | 옵션 |
-| `items[].layerHeightMm` | number |  | 레이어 두께 |
-| `requestedDueDate` | date |  | 희망 납기 |
+| `items[].layerHeightMm` | number \| null |  | 레이어 두께. 빼거나 `null`이면 기본 두께(미리보기와 같음) |
+| `requestedDueDate` | date \| null |  | 희망 납기. 빼면 저장된 값, `null`이면 지운다(미리보기와 같음) |
 | `acceptReview` | boolean | 검토 대상일 때 | `true`면 결과가 `IN_REVIEW`여도 진행 |
+
+- 한 품목에는 `itemNo`와 `fileId` 중 하나만 보낸다. 옵션이 그대로인 품목도 목록에 넣어야 남는다
+- `409 REVIEW_CONFIRMATION_REQUIRED`는 저장하지 않고 멱등성 키에도 남기지 않는다 → `acceptReview: true`를 붙여 같은 키로 다시 보내도 된다
 
 **처리 순서**
 1. 소유 확인(남의 것은 `404`) → 멱등성 키 → 새 품목 파일 행 공유 잠금(id 순) → 견적 행 배타 잠금 (공통 잠금 순서: 파일 → 견적)
@@ -824,8 +829,9 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 
 ### 리비전 조회·PDF
 
-- `GET /quotes/{quoteNo}/revisions`: 리비전 목록
-- `GET /quotes/{quoteNo}/revisions/{revisionNo}`: 리비전 상세(품목별). 운영자·관리자 응답에는 품목별 RAG 근거(`ragMatches`: 유사 이력·유사도·시간·재료 계수, 계수 제외 표시 — 불량·유사도 0 이하)를 넣는다
+- `GET /quotes/{quoteNo}/revisions`: 리비전 목록 (구현: S15P31D110-202). `{ items: [{ revisionNo, current, createdByType, changeReason, itemsCount, totalWithVat, createdAt }] }`, 오래된 차수부터, 페이지 없음. 확정 전(`DRAFT`)은 빈 목록. `totalWithVat`은 가격 없는 품목이 있으면 `null`. `changeReason`은 운영자 조정 사유(고객 이메일에도 나가는 값)
+- `GET /quotes/{quoteNo}/revisions/{revisionNo}`: 리비전 상세(품목별). `quoteNo`·`revisionNo`·`current`·`createdByType`·`changeReason`·`createdAt`·`requestedDueDate`(평가에 쓴 값)·`currency`와 견적 상세 확정 형식의 `items`·`summary`. 운영자·관리자 응답에는 품목별 원가·마진(견적 상세와 같음)과 RAG 근거(`ragMatches`: 유사 이력·유사도·시간·재료 계수, 계수 제외 표시 — 불량·유사도 0 이하, 검토 건 상세와 같은 모양)를 넣는다. 없는 차수 `404`, 숫자가 아니면 `400`
+- 두 조회 모두 권한은 상세 조회와 같다(비회원 포함 본인, 운영자·관리자는 모든 견적, 남의 견적 `404`)
 - `GET /quotes/{quoteNo}/pdf` (P1): 견적서 PDF(7장 주문서 PDF의 "PDF 공통"). 가격이 확정된 `QUOTED`·`ACCEPTED`·`EXPIRED`(기한이 지난 `QUOTED` 포함)만. 권한은 상세 조회와 같다(비회원 포함, 남의 견적 `404`). 파일 이름 `quote-{quoteNo}-r{revisionNo}.pdf`. 표 위에 상태·출력일·유효기한·희망 납기·예상 납기
 
 **에러**: `401 GUEST_SESSION_REQUIRED`·`UNAUTHORIZED` · `404 NOT_FOUND` · `409 QUOTE_PDF_UNAVAILABLE` (`DRAFT`·`IN_REVIEW`·`REJECTED` 또는 가격 없는 품목, `details.status`)
@@ -1000,7 +1006,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 
 ### `POST /orders/{orderNo}/status-events` — 상태 바꾸기
 
-**구현 현황**: 지금은 사람 사용자 경로(운영자·관리자의 전이·반려·취소·되돌림, 고객 취소)만 있고 `Idempotency-Key`는 선택이다. MES 서비스 토큰 경로, `occurredAt`(지금은 보내도 무시하고 서버 시각), `200 LATE` 판정, 멱등성 키 필수는 Jira S15P31D110-130에서 연결한다. 아래 설계는 그대로 둔다.
+**구현 현황**: 사람 사용자 경로(운영자·관리자의 전이·반려·취소·되돌림, 고객 취소)와 MES 서비스 토큰 경로(S15P31D110-130)가 모두 있다. 사람 사용자는 `Idempotency-Key` 선택이고 시각은 서버 시각, MES는 `Idempotency-Key`·`occurredAt` 필수이고 아래 판정표대로 `DUPLICATE`·`LATE`를 가린다. 시연은 아래 [스텁](#mes-스텁으로-시연).
 
 주문 상태를 바꾸는 요청은 모두 이것으로 보낸다. 상태는 주문 단위다.
 
@@ -1022,7 +1028,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 |---|---|---|---|
 | `toStatus` | enum | 모두 | 바꿀 상태 |
 | `reason` | string | 모두 | 반려·되돌림이면 필수 |
-| `occurredAt` | datetime | MES만 | 실제 일어난 시각. 서버 시각 + 5분보다 미래면 `400`. 다른 호출자는 서버 시각 |
+| `occurredAt` | datetime | MES만 | 실제 일어난 시각(MES는 **필수**, 시간대 표기 포함). 서버 시각 + 5분보다 미래면 `400`. 적용되면 주문의 마지막 적용 시각, 처음 `PRINTING`이면 출력 시작 시각도 이 값. 다른 호출자는 보내도 무시하고 서버 시각 |
 | `source` | string | MES | 보내도 무시. 출처는 서비스 토큰으로 서버가 정함 |
 | `itemNos` | string[] | 운영자 되돌림 | 재제작할 품목 전체 번호. 생략하면 전 품목 |
 | `fault` | enum | 운영자 되돌림 | `COMPANY` `CUSTOMER` (필수) |
@@ -1076,8 +1082,27 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 **MES가 지킬 것**
 - 앞 이벤트가 성공 응답을 받은 뒤 다음을 보낸다
 - `PRINTING`이 `201` 또는 `200 DUPLICATE`일 때만 실제 출력을 시작한다. `LATE`면 출력하지 않는다 (`applied`·`notAppliedReason`으로 판단)
+- 시계를 서버와 맞춘다(NTP). `occurredAt`이 주문의 마지막 적용 시각보다 이르면 `LATE`라서, MES 시계가 늦으면 운영자가 방금 바꾼 상태 바로 뒤의 보고(예: `QUEUED` 직후 `PRINTING`)도 `LATE`가 되어 출력하지 못한다
 - 재전송 응답(`Idempotent-Replayed: true`)이면 출력 전에 `GET /orders/{orderNo}`로 상태·`remakeCount`를 다시 본다
 - 재제작은 주문이 `GET /orders?status=QUEUED`에 다시 나타나는 것으로 알고, 품목별 `remakeCount`로 어떤 품목인지 본다
+
+**MES 허용 범위**: `PRINTING`·`COMPLETED`는 `PRODUCTION_EVENT_WRITE`, `SHIPPED`는 `SHIPMENT_WRITE`. 되돌림 요청(`RECEIVED`·`REVIEWING`·`QUEUED`)은 쓰기 범위가 있으면 판정표대로 `409`, 없으면 `403`. 그 밖의 상태(`CANCELLED`·`REJECTED`·모르는 값)는 `403`. 이력은 `actorType: EXTERNAL`·`source: MES`(본문의 `source`는 무시)·외부 시스템 ID로 남는다. 알림은 사람 경로와 같다(첫 `PRINTING`·첫 `COMPLETED`·출고만, `DUPLICATE`·`LATE`는 보내지 않음).
+
+#### MES 스텁으로 시연
+
+`backend/tools/mes-stub.ts`는 실제 MES가 아니라 MES가 부를 순서를 보여 주는 스크립트다. 관리자가 [외부 시스템 토큰](#외부-시스템-토큰--adminservice-clients)을 `PRODUCTION_READ`·`PRODUCTION_EVENT_WRITE`·`SHIPMENT_WRITE`로 발급하고, backend 폴더에서 실행한다(토큰은 셸 기록에 남기지 않게 `read -rs MES_TOKEN && export MES_TOKEN`으로 넣는다).
+
+```bash
+export MES_API_BASE_URL=http://localhost:3000/api/v1
+node -r ts-node/register tools/mes-stub.ts queued                       # 제작 대기 목록
+node -r ts-node/register tools/mes-stub.ts report <주문번호> PRINTING     # 상태 하나 보고
+node -r ts-node/register tools/mes-stub.ts run <주문번호>                 # 출력 파일 확인 → PRINTING → COMPLETED → SHIPPED
+```
+
+- `report`는 쓴 멱등성 키와 시각을 `[--key … --occurred-at …]`로 함께 보여 준다. 재전송은 그 두 값을 그대로 넣으면 처음 응답(`(재전송 응답)`)을 받는다. 시각만 바꾸면 `409 IDEMPOTENCY_KEY_REUSED`
+- 늦은 보고는 `--occurred-at`에 되돌림 이전 시각을 넣어 새 키로 보낸다 → `200 … 기록만 LATE`
+- 토큰·서명 URL은 출력하지 않는다. 종료 코드 0 성공, 1 API 거절·늦은 보고, 2 사용법·설정 오류
+- 통합 시나리오 9: ① 운영자 결제 확인·`QUEUED` ② `queued` ③ `report … PRINTING`·`report … COMPLETED` ④ ③의 `COMPLETED`를 출력된 키·시각 그대로 재전송 ⑤ 운영자 되돌림 ⑥ `report … COMPLETED --occurred-at <되돌림 이전>` ⑦ `report … PRINTING`·`COMPLETED` ⑧ `report … SHIPPED`
 
 **알림**: 주문 접수, 결제 확인, 첫 `PRINTING`, 첫 `COMPLETED`, 출고, 취소·반려, 환불 완료, 고객 귀책 되돌림의 재제작 안내(추가 청구·새 납기)와 그 추가 청구 입금 확인. 회사 귀책 되돌림·중복·늦은 이벤트로는 보내지 않는다 ([ERD 설계서](./erd.md) 6.9)
 
