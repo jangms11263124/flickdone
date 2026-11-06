@@ -2,6 +2,7 @@
 
 import {
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   useTransition,
@@ -53,6 +54,12 @@ const AGREEMENTS: readonly { name: Agreement; label: string }[] = [
   { name: 'agreePrivacy', label: '[필수] 개인정보 수집 · 이용' },
 ];
 
+/** 비밀번호 두 칸만 비운다(이메일 · 약관 동의는 남긴다). 이미 비었으면 그대로 */
+const withoutPasswords = (current: SignupValues): SignupValues =>
+  current.password || current.passwordConfirm
+    ? { ...current, password: '', passwordConfirm: '' }
+    : current;
+
 /**
  * 01-2 회원가입 (F3-01). 가입하면 바로 로그인 상태가 되어(docs/api.md 2장) 돌아갈 주소나 견적 시작으로 간다.
  * 약관 동의는 화면에서만 확인한다. 가입 API에 받을 칸이 없어 서버 저장 여부는 BE와 확인 중이다 (S15P31D110-125).
@@ -71,6 +78,10 @@ export function SignupForm() {
   // 가입은 됐는데 로그인 상태를 불러오지 못함. 다시 가입하지 않도록 버튼을 잠근다
   const [signedUp, setSignedUp] = useState(false);
   const [pending, startTransition] = useTransition();
+
+  // 다른 화면으로 옮겨도 이 화면은 숨은 채 DOM에 남으므로 가입에 성공하면 옮기기 전에(submit),
+  // 링크 · 뒤로 가기로 떠나면 숨을 때 비밀번호 두 칸을 비운다 (login-form과 같음)
+  useLayoutEffect(() => () => setValues(withoutPasswords), []);
 
   // 고친 입력에는 지난 제출의 실패 알림도 맞지 않으므로 함께 지운다
   const clearErrors = (...fields: SignupField[]) => {
@@ -143,7 +154,10 @@ export function SignupForm() {
       try {
         await startSession(session.accessToken, quoteNoFromNext(next));
         // 성공이면 useSignedInRedirect가 옮기고, 그동안 버튼은 계속 잠가 둔다
-        if (useSessionStore.getState().status === 'authenticated') return;
+        if (useSessionStore.getState().status === 'authenticated') {
+          setValues(withoutPasswords);
+          return;
+        }
       } catch {
         // 아래에서 로그인으로 안내한다
       }

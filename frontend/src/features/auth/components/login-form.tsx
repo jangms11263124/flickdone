@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  useLayoutEffect,
   useRef,
   useState,
   useTransition,
@@ -38,6 +39,10 @@ import { quoteNoFromNext, signupHref } from '../utils/login-redirect';
 import { AUTH_BUTTON_SHAPE, AuthCard, FormAlert } from './auth-card';
 import { SocialSignIn } from './social-sign-in';
 
+/** 비밀번호만 비운다(이메일은 남긴다). 이미 비었으면 그대로 */
+const withoutPassword = (current: LoginValues): LoginValues =>
+  current.password ? { ...current, password: '' } : current;
+
 /**
  * 01 로그인 (F3-01, F4-04). 이메일 · 비밀번호로 로그인하고 돌아갈 주소(next)나 역할별 기본 화면으로 보낸다.
  * 로그인 유지 · 비밀번호 찾기(P1)와 소셜 로그인(기업이 나중에 연결)은 "준비 중"으로 보이되 누를 수 없다 (docs/screens.md 4장 · 5장 15번)
@@ -57,6 +62,11 @@ export function LoginForm() {
   const [errors, setErrors] = useState<FieldErrors<LoginField>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+
+  // cacheComponents라 다른 화면으로 옮겨도 이 화면은 숨은 채 DOM에 남는다(Activity, display: none).
+  // 비밀번호가 다른 화면에서 읽히지 않게 로그인에 성공하면 옮기기 전에(submit), 링크 · 뒤로 가기로 떠나면 숨을 때 비운다.
+  // useLayoutEffect의 정리 함수는 화면이 숨을 때 돈다 (Next 문서 "Preserving UI state")
+  useLayoutEffect(() => () => setValues(withoutPassword), []);
 
   // 가입 화면의 "이미 가입한 이메일 · 로그인하기"로 왔으면 그 이메일을 한 번만 채운다(이미 입력했으면 두지 않는다).
   // 렌더 중에 앞 값과 비교해 맞춘다
@@ -101,8 +111,12 @@ export function LoginForm() {
           password: values.password,
         });
         await startSession(accessToken, quoteNoFromNext(next));
-        // 성공이면 useSignedInRedirect가 옮기고, 그동안 버튼은 계속 잠가 둔다
-        if (useSessionStore.getState().status === 'authenticated') return;
+        // 성공이면 useSignedInRedirect가 옮기고, 그동안 버튼은 계속 잠가 둔다.
+        // 실패해 이 화면에 머물면 다시 입력하지 않게 비밀번호를 그대로 둔다
+        if (useSessionStore.getState().status === 'authenticated') {
+          setValues(withoutPassword);
+          return;
+        }
         setFormError(LOGIN_FAILED_MESSAGE);
       } catch (error) {
         const failure = loginFailure(error);
