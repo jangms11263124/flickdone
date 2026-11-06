@@ -66,6 +66,29 @@ export function fetchMe(signal?: AbortSignal): Promise<SessionUser> {
   return apiRequest<SessionUser>('/me', { signal });
 }
 
+/** 내 정보 고치기 (PATCH /me). 보낸 항목만 바꾸고 null이면 비운다. 응답은 GET /me와 같다 */
+export function updateMe(
+  body: ApiRequestBody<'/me', 'patch'>,
+): Promise<ApiResponse<'/me', 'patch'>> {
+  return apiRequest<ApiResponse<'/me', 'patch'>>('/me', {
+    method: 'PATCH',
+    body,
+  });
+}
+
+/**
+ * 탈퇴 (DELETE /me). 지금 비밀번호를 다시 확인한다. 성공하면 서버가 토큰을 모두 폐기하고 refresh 쿠키를 지운다.
+ * 비밀번호가 틀리면 401 INVALID_CREDENTIALS라 토큰 갱신 대상이 아니다
+ */
+export function withdrawAccount(
+  body: ApiRequestBody<'/me', 'delete'>,
+): Promise<ApiResponse<'/me', 'delete'>> {
+  return apiRequest<ApiResponse<'/me', 'delete'>>('/me', {
+    method: 'DELETE',
+    body,
+  });
+}
+
 /**
  * 비회원으로 만든 그 견적(과 같은 파일을 쓰는 견적 묶음)을 방금 로그인한 계정으로 옮긴다 (POST /guest-session/claim).
  * 로그인 토큰과 비회원 쿠키를 같이 보낸다. 옮긴 견적 번호들을 돌려준다

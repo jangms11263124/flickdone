@@ -531,7 +531,9 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
   - 올린 지 24시간이 지나도록 견적에 붙지 않은 사양서는 정리 작업이 삭제한다 → 그 뒤 붙이면 `410 FILE_DELETED`. 사양서는 견적을 만들기 직전에 올린다
 - 상한: 진행 중 `DRAFT` 회원 50, 비회원 20. 하루 생성 한도([호출 제한](#호출-제한))
 
-**응답 `201`**: 접수용 형식 — `quoteNo`·`status`·`requestText`·`customerNote`·`requestedDueDate`·`needsReview`·`baseVersion`·`items[{ itemNo, file: { fileId, name }, options: { materialCode, quantity, finishCodes, layerHeightMm }, draftOptions }]`·`interpretation`(마지막 AI 해석 회차 상태, [`interpret`](#post-quotesquotenointerpret--사양서답변-ai-해석) 참고. 해석 전이면 `null`). `GET /quotes/{quoteNo}`의 확정 전 형식, `PATCH /quotes/{quoteNo}`·품목 옵션 수정 응답과 같다. `baseVersion`은 견적 수정 시각 + 품목 목록의 sha256 해시로, AI 해석이 어느 판을 기준으로 했는지 비교하는 데 쓴다(`interpret`의 `stale`). `draftOptions`는 [다시 견적](#post-ordersordernoreorder--다시-견적-p1)으로 만든 품목의 원래 주문 옵션(같은 모양, 참고용)이고 그 밖에는 `null`이다. `baseVersion`에는 넣지 않는다.
+**응답 `201`**: 접수용 형식 — `quoteNo`·`status`·`requestText`·`customerNote`·`requestedDueDate`·`needsReview`·`baseVersion`·`items[{ itemNo, file: { fileId, name }, options: { materialCode, quantity, finishCodes, layerHeightMm }, draftOptions }]`·`specFile`·`interpretation`(마지막 AI 해석 회차 상태, [`interpret`](#post-quotesquotenointerpret--사양서답변-ai-해석) 참고. 해석 전이면 `null`). `GET /quotes/{quoteNo}`의 확정 전 형식, `PATCH /quotes/{quoteNo}`·품목 옵션 수정 응답과 같다. `baseVersion`은 견적 수정 시각 + 품목 목록의 sha256 해시로, AI 해석이 어느 판을 기준으로 했는지 비교하는 데 쓴다(`interpret`의 `stale`). `draftOptions`는 [다시 견적](#post-ordersordernoreorder--다시-견적-p1)으로 만든 품목의 원래 주문 옵션(같은 모양, 참고용)이고 그 밖에는 `null`이다. `baseVersion`에는 넣지 않는다.
+
+`specFile` (S15P31D110-276): 붙은 사양서 `{ fileId, name, interpreted }`. 붙은 사양서가 없거나 삭제됐으면 `null`, 이름이 없으면 공개 id. `interpreted`는 **지금 붙은 사양서로 성공한 해석**(그 사양서를 넘긴 `interpret` 회차의 결과가 형식에 맞음)이 있는지다. 견적 받기의 판정(사양서가 붙었는데 성공한 해석이 없으면 키워드 검토)과 같은 함수로 판정하므로, `false`인 채로 견적을 받으면 운영자 검토로 간다. 사양서를 바꾸면 새 사양서 기준으로 다시 `false`가 된다. 사양서를 읽지 못해(`specUnreviewed`) 글만 해석한 회차는 사양서 해석으로 치지 않는다.
 
 **에러**: `400 VALIDATION_FAILED` (품목 파일이 사양서, `specFileId`가 조건에 맞지 않음. 품목이면 `details.itemIndex`) · `409 FILE_NOT_READY`·`422 FILE_INVALID`·`410 FILE_DELETED` (`details.itemIndex`) · `429 RATE_LIMITED` (`details.reason: DRAFT_LIMIT`·`GUEST_DRAFT_LIMIT`·`DAILY_QUOTE_LIMIT`)
 
@@ -564,7 +566,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 상태, 품목별 파일·분석 상태·옵션·현재 리비전의 가격·DFM, 합계(공급가 / 부가세 / 합계, `minimumOrderMet`·`shortfallKrw`), 검토 중이면 검토 대상 품목 `reviewItemNos`.
 
 **확정 전과 후의 형식이 다르다**
-- 확정 전(`DRAFT`, 현재 리비전 없음): 접수용 형식만 반환한다 — `quoteNo`·`status`·`requestText`·`customerNote`·`requestedDueDate`·`needsReview`·`baseVersion`·`items[{ itemNo, file, options, draftOptions }]`·`interpretation` (`POST /quotes` 응답과 같음). 품목 분석 상태·가격·DFM·`summary`·`review`는 없다. 운영자·관리자가 조회해도 같다
+- 확정 전(`DRAFT`, 현재 리비전 없음): 접수용 형식만 반환한다 — `quoteNo`·`status`·`requestText`·`customerNote`·`requestedDueDate`·`needsReview`·`baseVersion`·`items[{ itemNo, file, options, draftOptions }]`·`specFile`·`interpretation` (`POST /quotes` 응답과 같음). 품목 분석 상태·가격·DFM·`summary`·`review`는 없다. 운영자·관리자가 조회해도 같다
 - 확정 후(현재 리비전 있음): 아래 형식. `currency`·`expiresAt`·`revisionNo`와 품목별 `analysis`·`calcStatus`·`pricingSource`·`price`·`leadTimeBusinessDays`·`dfm`, `summary`·`review`는 이 형식에만 있다
 
 **응답 `200`** (고객 응답, 확정된 견적서, 품목 3개 — [계산 공식](./pricing-formula.md) 샘플 Q02)

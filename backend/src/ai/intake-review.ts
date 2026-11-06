@@ -1,5 +1,20 @@
 import type { Proposal } from './intake.types';
 
+/**
+ * 현재 사양서로 성공한 해석(INTERPRET, 그 사양서를 넘기고 결과가 형식에 맞음)이 있는지.
+ * 견적 받기는 없으면 키워드 검토로 보내고(api.md 5장 판정표), 접수 응답은 specFile.interpreted로 알린다
+ */
+export const specInterpreted = (
+  interpretLogs: readonly {
+    inputFileId: string | null;
+    schemaValid: boolean | null;
+  }[],
+  specFileId: string,
+) =>
+  interpretLogs.some(
+    (log) => log.inputFileId === specFileId && log.schemaValid === true,
+  );
+
 export function shouldReviewIntake(input: {
   alreadyNeedsReview: boolean;
   specUnreviewed: boolean;

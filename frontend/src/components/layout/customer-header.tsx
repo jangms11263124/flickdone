@@ -17,6 +17,7 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { Sentences } from '@/components/ui/sentences';
 import { useSession } from '@/features/auth/hooks/use-session';
 import { signOut } from '@/features/auth/stores/session-store';
+import type { SessionUser } from '@/features/auth/types/session';
 import { LOGIN_PATH } from '@/features/auth/utils/login-redirect';
 import {
   useLatestDraftQuote,
@@ -25,6 +26,7 @@ import {
 import { cn } from '@/lib/utils';
 import {
   CUSTOMER_NAV,
+  MY_ACCOUNT_PATH,
   headerLoginHref,
   isQuoteEditing,
   navAriaCurrent,
@@ -123,18 +125,7 @@ function CustomerHeaderContent() {
   const account =
     status === 'loading' ? null : user ? (
       <>
-        <span
-          aria-hidden="true"
-          className="grid size-8 shrink-0 place-items-center rounded-full border border-border bg-background text-muted-foreground"
-        >
-          <UserRound className="size-4" />
-        </span>
-        <span
-          className="min-w-0 truncate text-label text-muted-foreground"
-          title={user.email}
-        >
-          {user.email}
-        </span>
+        <AccountLink user={user} current={pathname === MY_ACCOUNT_PATH} />
         <Button
           variant="quiet"
           className="px-3"
@@ -263,6 +254,52 @@ function HomeLink() {
       className="shrink-0 text-section font-extrabold tracking-tight text-foreground"
     >
       flickdone
+    </Link>
+  );
+}
+
+/**
+ * 로그인한 계정(아이콘 · 이메일). 고객은 눌러서 내 정보(/me)로 간다.
+ * 운영자 · 관리자는 고객 내 정보 화면이 없어(백오피스로 보냄) 글자로만 둔다
+ */
+function AccountLink({
+  user,
+  current,
+}: Readonly<{ user: SessionUser; current: boolean }>) {
+  const content = (
+    <>
+      <span
+        aria-hidden="true"
+        className="grid size-8 shrink-0 place-items-center rounded-full border border-border bg-background text-muted-foreground"
+      >
+        <UserRound className="size-4" />
+      </span>
+      <span className="min-w-0 truncate">{user.email}</span>
+    </>
+  );
+  if (user.role !== 'CUSTOMER') {
+    return (
+      <span
+        className="flex min-w-0 items-center gap-2.5 text-label text-muted-foreground"
+        title={user.email}
+      >
+        {content}
+      </span>
+    );
+  }
+  // 보이는 이메일을 이름 앞에 두고 갈 곳을 덧붙인다(보이는 글자로 부르는 음성 입력도 찾는다)
+  return (
+    <Link
+      href={MY_ACCOUNT_PATH}
+      aria-label={`${user.email} 내 정보`}
+      aria-current={current ? 'page' : undefined}
+      title={user.email}
+      className={cn(
+        'flex min-h-11 min-w-0 items-center gap-2.5 rounded-button pr-2 text-label text-muted-foreground transition-colors hover:text-foreground',
+        current && 'font-bold text-foreground',
+      )}
+    >
+      {content}
     </Link>
   );
 }
