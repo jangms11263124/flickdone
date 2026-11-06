@@ -1,14 +1,15 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
-import { ArrowRight, ChevronDown } from 'lucide-react';
+import { ChevronDown, ArrowRight } from 'lucide-react';
 import { ChatComposer } from '@/components/chat/chat-composer';
 import { ChatCard } from '@/components/chat/chat-message';
 import { Money } from '@/components/ui/amount';
 import { Button } from '@/components/ui/button';
 import { Sentences } from '@/components/ui/sentences';
 import { useSessionStore } from '@/features/auth/stores/session-store';
+import { ModelDropZone } from '@/features/files/components/model-drop-zone';
 import { UnitField } from '@/features/files/components/unit-field';
 import { UploadList } from '@/features/files/components/upload-list';
 import { useFileAnalyses } from '@/features/files/hooks/use-file-analyses';
@@ -74,6 +75,7 @@ import { FinalizeStatus, finalizeStatusKind } from './finalize-status';
 import { ItemConditions } from './item-conditions';
 import { EstimateTotal, ItemEstimate } from './live-estimate';
 import { QuoteLoadError } from './quote-load-error';
+import { RemoveItemConfirm } from './remove-item-confirm';
 import { RetryAlert } from './retry-alert';
 
 /** 제작 조건 탭에서 쓸 때 입력창 안 글 (와이어프레임 v1.1 QuoteNewConditions) */
@@ -143,6 +145,14 @@ function QuoteEditSession({
   const [message, setMessage] = useState('');
   const fileInput = useRef<HTMLInputElement>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
+  // 빼기 확인 창에 띄운 품목 · 빼는 중 · 창 안 실패 문구
+  const [removing, setRemoving] = useState<DraftQuoteItem | null>(null);
+  const [removePending, setRemovePending] = useState(false);
+  const [removeError, setRemoveError] = useState<string | null>(null);
+  // 뺀 뒤 확인 창이 닫히면 포커스를 옮길 탭 (뺀 탭은 없어져 ✕로 돌아갈 수 없다). 'empty'면 '파일 선택'
+  const focusAfterRemove = useRef<number | 'empty' | null>(null);
+  const removeInFlight = useRef(false);
+  const previewRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -236,7 +246,10 @@ function QuoteEditSession({
     onDueDateChange: (date) => void draft.setDueDate(date),
   });
   const addFiles = (files: File[]) => uploads.add(files, unit);
-  const { dragging } = useWindowFileDrop(addFiles, !locked);
+  // 파일이 없으면 파일 올리기 칸(ModelDropZone)이 화면 끌어다 놓기를 맡는다 (두 번 올리지 않게).
+  // 견적을 불러오는 동안은 그 칸이 없어 이 화면이 받는다
+  const empty = draft.quote !== null && items.length === 0;
+  const { dragging } = useWindowFileDrop(addFiles, !locked && !empty);
 
   if (draft.loadError) {
     return (
@@ -327,6 +340,57 @@ function QuoteEditSession({
     setMessage((prev) => addExample(prev, text));
     composerRef.current?.focus();
   };
+  // 파일 빼기: 고른 탭이 빠지면 오른쪽 이웃(없으면 왼쪽)을 고르고, AI가 채운 값 되돌리기에서 그 파일을 뺀다
+  const openRemove = (item: DraftQuoteItem) => {
+    setRemoveError(null);
+    setRemoving(item);
+  };
+  const confirmRemove = async () => {
+    // 다시 그리기 전에 두 번 눌려도 한 번만 보낸다
+    if (!removing || removeInFlight.current) return;
+    removeInFlight.current = true;
+    const { itemNo } = removing;
+    const index = items.findIndex((i) => i.itemNo === itemNo);
+    const neighbor = items[index + 1] ?? items[index - 1];
+    setRemovePending(true);
+    setRemoveError(null);
+    const result = await draft.removeItem(itemNo);
+    removeInFlight.current = false;
+    setRemovePending(false);
+    if (result.status === 'failed') {
+      setRemoveError(result.message);
+      return;
+    }
+    // 이미 빠져 있었던 것(404)도 뺀 것과 같이 이웃을 고른다. 견적을 받은 요청(409)은 견적서로 간다
+    if (result.status !== 'reloaded') {
+      if (selected?.itemNo === itemNo) setSelectedNo(neighbor?.itemNo);
+      focusAfterRemove.current = neighbor?.itemNo ?? 'empty';
+      const applied = ai.applied;
+      if (applied?.items.some((change) => change.itemNo === itemNo)) {
+        const rest = applied.items.filter((change) => change.itemNo !== itemNo);
+        ai.markApplied(
+          rest.length > 0 || applied.dueDate
+            ? { ...applied, items: rest }
+            : null,
+        );
+      }
+    }
+    setRemoving(null);
+  };
+  const focusAfterClose = (event: Event) => {
+    const target = focusAfterRemove.current;
+    focusAfterRemove.current = null;
+    if (target === null) return;
+    const element =
+      target === 'empty'
+        ? previewRef.current?.querySelector<HTMLElement>('button')
+        : previewRef.current?.querySelector<HTMLElement>(
+            `[data-item-no="${target}"]`,
+          );
+    if (!element) return;
+    event.preventDefault();
+    element.focus();
+  };
   // 되물음 선택지 금액은 분석이 끝난 파일만 계산한다
   const priceable = (itemNo: number) => {
     const item = items.find((i) => i.itemNo === itemNo);
@@ -347,86 +411,117 @@ function QuoteEditSession({
           휴대폰은 위에서부터 모델 칩 → 미리보기 → 치수 → 단위 → 탭으로 쌓고, 두 칸 모두 틀 없이 화면 끝까지 채운다
           (와이어프레임 v1.1 QuoteNewMobile, docs/ui-rules.md 7.3, docs/screens.md 5장 58번) */}
       <div className="grid gap-6 lg:h-[clamp(34rem,calc(100dvh-17rem),52rem)] lg:grid-cols-[minmax(0,1fr)_minmax(0,28.75rem)]">
-        <section
-          aria-labelledby="preview-title"
-          className="flex min-w-0 flex-col overflow-hidden rounded-board border border-border bg-stage max-md:-mx-4 max-md:rounded-none max-md:border-x-0 lg:min-h-0 lg:overflow-y-auto"
-        >
-          {/* 휴대폰은 '미리보기' 제목을 읽는 사람에게만 두고 모델 칩 줄이 화면 끝에서 끝까지 옆으로 밀린다 */}
-          <div className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-3 max-md:px-0 max-md:py-1">
-            <h2
-              id="preview-title"
-              className="text-label font-semibold text-muted-foreground max-md:sr-only"
-            >
-              미리보기
-            </h2>
-            <div className="ml-auto min-w-0 max-w-full max-md:w-full">
-              <FileTabs
-                items={entries}
-                selectedNo={selected?.itemNo}
-                onSelect={setSelectedNo}
-                onAdd={() => fileInput.current?.click()}
-                addDisabled={locked || items.length >= MAX_QUOTE_ITEMS}
-                reviewItemNos={review?.itemNos}
-              />
-            </div>
-            <input
-              ref={fileInput}
-              type="file"
-              multiple
-              hidden
-              onChange={(event) => {
-                const files = Array.from(event.currentTarget.files ?? []);
-                if (files.length > 0) addFiles(files);
-                event.currentTarget.value = '';
-              }}
-            />
-          </div>
-
-          <FileModelViewer
-            file={selected?.file ?? null}
-            analysis={selected && analyses[selected.file.fileId]}
-            inaccessible={!!selected && inaccessible.has(selected.file.fileId)}
-            analysisUnavailable={
-              !!selected && unavailable.has(selected.file.fileId)
-            }
-            onRetryAnalysis={retryAnalyses}
-            enabled={sessionReady}
-            scopeKey={viewerScope}
-          />
-
-          <Measurements
-            analysis={selected && analyses[selected.file.fileId]}
-            unavailable={!!selected && unavailable.has(selected.file.fileId)}
-          />
-
-          {/* 파일을 더 올릴 때 쓰는 단위는 왼쪽, 준비 중인 사양서 첨부는 오른쪽에 둔다.
-              화면 어디에 끌어다 놓아도 올라가지만 안내 문구는 두지 않는다(끌면 "놓으면 파일이 추가돼요"가 뜬다) */}
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border px-4 py-2">
-            <UnitField
-              label="추가할 파일 단위"
-              value={unit}
-              onValueChange={setUploadUnit}
+        {/* 파일이 없으면(마지막 파일을 뺐거나 파일 없이 만든 견적) 첫 화면과 같은 파일 올리기 칸을 둔다 (docs/screens.md 5장 56번) */}
+        <div ref={previewRef} className="contents">
+          {empty ? (
+            <ModelDropZone
+              unit={unit}
+              onUnitChange={setUploadUnit}
+              onFiles={addFiles}
               disabled={locked}
-              className="gap-3"
-            />
-            {/* 사양서 첨부는 PATCH /quotes/{quoteNo}의 specFileId가 붙으면 연다 (P1).
-                '준비 중'은 꺼진 버튼 글자 안에 붙인다 (docs/ui-rules.md 2.8) */}
-            <Button variant="quiet" disabled className="min-h-11 sm:ml-auto">
-              도면 · 사양서 첨부 · 준비 중
-            </Button>
-          </div>
+            >
+              {uploads.items.length > 0 && (
+                <UploadList
+                  items={uploads.items}
+                  onRetry={uploads.retry}
+                  onRemove={(key) => uploads.remove([key])}
+                  disabled={locked}
+                />
+              )}
+            </ModelDropZone>
+          ) : (
+            <section
+              aria-labelledby="preview-title"
+              className="flex min-w-0 flex-col overflow-hidden rounded-board border border-border bg-stage max-md:-mx-4 max-md:rounded-none max-md:border-x-0 lg:min-h-0 lg:overflow-y-auto"
+            >
+              {/* 휴대폰은 '미리보기' 제목을 읽는 사람에게만 두고 모델 칩 줄이 화면 끝에서 끝까지 옆으로 밀린다 */}
+              <div className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-3 max-md:px-0 max-md:py-1">
+                <h2
+                  id="preview-title"
+                  className="text-label font-semibold text-muted-foreground max-md:sr-only"
+                >
+                  미리보기
+                </h2>
+                <div className="ml-auto min-w-0 max-w-full max-md:w-full">
+                  <FileTabs
+                    items={entries}
+                    selectedNo={selected?.itemNo}
+                    onSelect={setSelectedNo}
+                    onAdd={() => fileInput.current?.click()}
+                    onRemove={openRemove}
+                    removeDisabled={locked}
+                    addDisabled={locked || items.length >= MAX_QUOTE_ITEMS}
+                    reviewItemNos={review?.itemNos}
+                  />
+                </div>
+                <input
+                  ref={fileInput}
+                  type="file"
+                  multiple
+                  hidden
+                  onChange={(event) => {
+                    const files = Array.from(event.currentTarget.files ?? []);
+                    if (files.length > 0) addFiles(files);
+                    event.currentTarget.value = '';
+                  }}
+                />
+              </div>
 
-          {uploads.items.length > 0 && (
-            <div className="border-t border-border p-4">
-              <UploadList
-                items={uploads.items}
-                onRetry={uploads.retry}
-                onRemove={(key) => uploads.remove([key])}
-                disabled={locked}
+              <FileModelViewer
+                file={selected?.file ?? null}
+                analysis={selected && analyses[selected.file.fileId]}
+                inaccessible={
+                  !!selected && inaccessible.has(selected.file.fileId)
+                }
+                analysisUnavailable={
+                  !!selected && unavailable.has(selected.file.fileId)
+                }
+                onRetryAnalysis={retryAnalyses}
+                enabled={sessionReady}
+                scopeKey={viewerScope}
               />
-            </div>
+
+              <Measurements
+                analysis={selected && analyses[selected.file.fileId]}
+                unavailable={
+                  !!selected && unavailable.has(selected.file.fileId)
+                }
+              />
+
+              {/* 파일을 더 올릴 때 쓰는 단위는 왼쪽, 준비 중인 사양서 첨부는 오른쪽에 둔다.
+              화면 어디에 끌어다 놓아도 올라가지만 안내 문구는 두지 않는다(끌면 "놓으면 파일이 추가돼요"가 뜬다) */}
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border px-4 py-2">
+                <UnitField
+                  label="추가할 파일 단위"
+                  value={unit}
+                  onValueChange={setUploadUnit}
+                  disabled={locked}
+                  className="gap-3"
+                />
+                {/* 사양서 첨부는 PATCH /quotes/{quoteNo}의 specFileId가 붙으면 연다 (P1).
+                '준비 중'은 꺼진 버튼 글자 안에 붙인다 (docs/ui-rules.md 2.8) */}
+                <Button
+                  variant="quiet"
+                  disabled
+                  className="min-h-11 sm:ml-auto"
+                >
+                  도면 · 사양서 첨부 · 준비 중
+                </Button>
+              </div>
+
+              {uploads.items.length > 0 && (
+                <div className="border-t border-border p-4">
+                  <UploadList
+                    items={uploads.items}
+                    onRetry={uploads.retry}
+                    onRemove={(key) => uploads.remove([key])}
+                    disabled={locked}
+                  />
+                </div>
+              )}
+            </section>
           )}
-        </section>
+        </div>
 
         <AssistantPanel
           // 휴대폰은 틀 없이 화면 끝까지 채우고 내용 높이대로 둔다 (docs/ui-rules.md 7.3). 첫 화면(QuoteStart)은 그대로
@@ -687,6 +782,17 @@ function QuoteEditSession({
           <p className="text-title font-semibold">놓으면 파일이 추가돼요</p>
         </div>
       )}
+
+      <RemoveItemConfirm
+        item={removing}
+        pending={removePending}
+        error={removeError}
+        onOpenChange={(open) => {
+          if (!open) setRemoving(null);
+        }}
+        onConfirm={() => void confirmRemove()}
+        onCloseAutoFocus={focusAfterClose}
+      />
 
       <FinalizeConfirm
         open={gate.confirmOpen}
