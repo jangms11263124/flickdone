@@ -21,6 +21,7 @@ const jobs = [
 const mrCondition = '$CI_PIPELINE_SOURCE == "merge_request_event"';
 const worker = ci['cpu-worker-build'];
 assert.equal(worker.allow_failure, false);
+assert.ok(worker.script[0].includes('--output=type=cacheonly'));
 assert.equal(worker.rules[0].if, mrCondition);
 for (const file of [
   'backend/worker/analysis_worker/service.py',

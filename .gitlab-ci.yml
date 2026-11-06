@@ -175,7 +175,7 @@ cpu-worker-build:
         - AI/nl3d_cpu/requirements.txt
         - AI/nl3d_cpu/nl3d_cpu/**/*.py
   script:
-    - docker build --progress=plain --build-arg PIP_CACHE_SCOPE=mr -f backend/worker/Dockerfile -t "d110-cpu-worker:mr-$CI_COMMIT_SHORT_SHA-$CI_JOB_ID" .
+    - docker build --progress=plain --output=type=cacheonly --build-arg PIP_CACHE_SCOPE=mr -f backend/worker/Dockerfile -t "d110-cpu-worker:mr-$CI_COMMIT_SHORT_SHA-$CI_JOB_ID" .
 
 dev-deploy:
   stage: deploy

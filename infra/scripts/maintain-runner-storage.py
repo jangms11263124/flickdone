@@ -58,9 +58,13 @@ def main():
         shutil.rmtree(release)
         print(f'Removed expired release: {release.parent.name}/{release.name}')
     free = shutil.disk_usage(root).free
-    if free < 6 * 1024**3:
-        subprocess.run(['docker', 'buildx', 'prune', '--force', '--max-used-space', '3GB', '--min-free-space', '6GB'], check=True)
-    print(f'Runner free disk: {shutil.disk_usage(root).free // 1024**2} MiB')
+    minimum_free = 8 * 1024**3
+    if free < minimum_free:
+        subprocess.run(['docker', 'buildx', 'prune', '--force', '--max-used-space', '3GB', '--min-free-space', str(minimum_free)], check=True)
+    free = shutil.disk_usage(root).free
+    print(f'Runner free disk: {free // 1024**2} MiB')
+    if free < minimum_free:
+        raise RuntimeError('Runner requires 8 GiB free before building; remove obsolete images or increase the disk.')
 
 
 if __name__ == '__main__':

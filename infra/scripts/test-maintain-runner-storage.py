@@ -4,6 +4,7 @@ import os
 import pathlib
 import tempfile
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location('maintenance', pathlib.Path(__file__).with_name('maintain-runner-storage.py'))
@@ -81,11 +82,19 @@ class MaintenanceTest(unittest.TestCase):
         for free in [8 * 1024**3, 2 * 1024**3]:
             with patch.dict(os.environ, {'CI': 'true'}), patch.object(module.pathlib.Path, 'home', return_value=self.home), \
                     patch.object(module.shutil, 'disk_usage') as usage, patch.object(module.subprocess, 'run') as run:
-                usage.return_value.free = free
+                usage.side_effect = [SimpleNamespace(free=free), SimpleNamespace(free=8 * 1024**3)]
                 module.main()
-                self.assertEqual(run.call_count, int(free < 6 * 1024**3))
+                self.assertEqual(run.call_count, int(free < 8 * 1024**3))
                 if run.called:
-                    self.assertEqual(run.call_args.args[0], ['docker', 'buildx', 'prune', '--force', '--max-used-space', '3GB', '--min-free-space', '6GB'])
+                    self.assertEqual(run.call_args.args[0], ['docker', 'buildx', 'prune', '--force', '--max-used-space', '3GB', '--min-free-space', str(8 * 1024**3)])
+
+    def test_insufficient_disk_after_cleanup_fails_before_build(self):
+        with patch.dict(os.environ, {'CI': 'true'}), patch.object(module.pathlib.Path, 'home', return_value=self.home), \
+                patch.object(module.shutil, 'disk_usage') as usage, patch.object(module.subprocess, 'run') as run:
+            usage.return_value.free = 2 * 1024**3
+            with self.assertRaisesRegex(RuntimeError, '8 GiB'):
+                module.main()
+            run.assert_called_once()
 
 
 if __name__ == '__main__':
