@@ -106,7 +106,33 @@ describeIfDb('MES 스텁 (e2e)', () => {
     const again = await run(resend);
     expect(first.output).toContain('200 SHIPPED → SHIPPED 기록만 DUPLICATE');
     expect(first.output).toContain(`--occurred-at ${occurredAt}`);
+    // DUPLICATE는 MES 규칙상 받아들인 보고라 0
+    expect([first.code, again.code]).toEqual([0, 0]);
     expect(again.output).toContain('(재전송 응답)');
+  }, 60_000);
+
+  it('report: 늦은 보고(200 LATE)는 적용되지 않았으므로 1', async () => {
+    await context.db.delete(s.rateLimitCounters);
+    const f = await authenticatedOrder(context, 'QUEUED');
+    await transition(context, f, f.staff.authorization, randomUUID()).expect(
+      201,
+    );
+    const late = await run([
+      'report',
+      f.orderNo,
+      'PRINTING',
+      '--occurred-at',
+      new Date(Date.now() - 60 * 60_000).toISOString(),
+    ]);
+    expect(late.code).toBe(1);
+    expect(late.output).toContain(
+      `${f.orderNo} PRINTING: 200 QUEUED → PRINTING 기록만 LATE`,
+    );
+    const [order] = await context.db
+      .select({ status: s.orders.status })
+      .from(s.orders)
+      .where(eq(s.orders.id, f.orderId));
+    expect(order!.status).toBe('QUEUED');
   }, 60_000);
 
   it('설정이 없거나 사용법이 틀리면 2', async () => {

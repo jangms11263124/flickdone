@@ -31,6 +31,13 @@ function summary({ status, replayed, body }: Reply): string {
   return `${status} ${String(value.fromStatus)} → ${String(value.toStatus)} ${applied}${reason}${replayed ? ' (재전송 응답)' : ''}`;
 }
 
+/** MES 규칙(ERD 6.8): 201 또는 200 DUPLICATE만 받아들인 보고. LATE(200)·오류는 아니다 */
+function accepted({ status, body }: Reply): boolean {
+  const reason = (body as { notAppliedReason?: unknown } | null)
+    ?.notAppliedReason;
+  return status === 201 || (status === 200 && reason === 'DUPLICATE');
+}
+
 type Print = (line: string) => void;
 
 /** 끝의 '/'를 뗀다 (정규식 대신: 입력 길이에 비례) */
@@ -128,7 +135,7 @@ async function reportOne(
     options['--occurred-at'],
     options['--key'],
   );
-  return reply.status < 300 ? 0 : 1;
+  return accepted(reply) ? 0 : 1;
 }
 
 /** run: 품목별 출력 파일 확인 → PRINTING → COMPLETED → SHIPPED */
@@ -157,12 +164,8 @@ async function runOrder(
     print(`${itemNo} 출력 파일 받음 (mm, 서명 URL ${expiresAt}까지)`);
   }
   for (const toStatus of STATUSES) {
-    const reply = await report(orderNo, toStatus);
-    const duplicate =
-      (reply.body as { notAppliedReason?: unknown } | null)
-        ?.notAppliedReason === 'DUPLICATE';
-    // MES 규칙(ERD 6.8): 201 또는 200 DUPLICATE일 때만 다음으로 (LATE면 출력하지 않는다)
-    if (reply.status !== 201 && !(reply.status === 200 && duplicate)) return 1;
+    // LATE면 출력하지 않으므로 다음 단계로 가지 않는다
+    if (!accepted(await report(orderNo, toStatus))) return 1;
   }
   return 0;
 }
