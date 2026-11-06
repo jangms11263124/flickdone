@@ -29,10 +29,12 @@ import {
   quoteEditPath,
   quoteOrderPath,
 } from '../utils/quote-route';
+import { canDownloadQuotePdf } from '../utils/quote-pdf';
 import { ConditionChangeDialog } from './condition-change-dialog';
 import { QuoteItemDetail } from './quote-item-detail';
 import { QuoteItemList } from './quote-item-list';
 import { QuoteLoadError } from './quote-load-error';
+import { QuotePdfDownload } from './quote-pdf-download';
 import { QuoteReview } from './quote-review';
 import { QuoteSteps } from './quote-steps';
 import { QuoteSummary } from './quote-summary';
@@ -247,6 +249,11 @@ function QuoteSheetContent({
         <QuoteSummary
           quote={quote}
           showOrderWarnings={quote.status === 'QUOTED' && !expired}
+          actions={
+            canDownloadQuotePdf(quote) && (
+              <QuotePdfDownload quote={quote} onReload={reload} />
+            )
+          }
         />
       </div>
       <QuoteSheetActions
@@ -264,7 +271,7 @@ function QuoteSheetContent({
 /**
  * 아래에 붙는 주문 영역 (02 제작 조건과 같은 sticky footer).
  * 조건 바꾸기(05-2)는 유효기간 안의 QUOTED 견적에만 보인다(API 5장 estimate · revisions). 05에서 고른 품목 탭으로 연다.
- * PDF(P1)는 버튼을 두지 않는다(docs/screens.md 5장 15번). 주문하기는 05-3으로 간다
+ * 견적서 PDF는 흐름 밖 행동이라 여기 두지 않고 견적 금액 카드 아래에 둔다(docs/screens.md 5장 78번). 주문하기는 05-3으로 간다
  */
 function QuoteSheetActions({
   quote,

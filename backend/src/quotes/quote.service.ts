@@ -1,8 +1,8 @@
-import { createHash } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { and, count, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { Request } from 'express';
+import { specInterpreted } from '../ai/intake-review';
 import { QuoteIntakeService } from '../ai/quote-intake.service';
 import { RateLimitService } from '../auth/rate-limit.service';
 import { ApiError } from '../common/api-error';
@@ -389,37 +389,8 @@ export class QuoteService {
       if (!stable) throw new Error('견적 조회 중 행이 사라졌습니다');
       if (stable.currentRevisionNo !== null)
         return readFinalizedQuote(tx, stable, actor.kind === 'STAFF');
-      if (actor.kind !== 'STAFF') return null;
-      const items = await quoteItems(tx, quote.id);
-      const files = await quoteFiles(
-        tx,
-        items.map((i) => i.fileId),
-      );
-      return {
-        quoteNo,
-        status: stable.status,
-        requestText: stable.requestText,
-        customerNote: stable.customerNote,
-        requestedDueDate: dateOnly(stable.requestedDueDate),
-        needsReview: stable.needsReview,
-        baseVersion: createHash('sha256')
-          .update(JSON.stringify({ quote: stable.updatedAt, items }))
-          .digest('hex'),
-        items: items.map((i) => ({
-          itemNo: i.itemNo,
-          file: {
-            fileId: files.find((f) => f.id === i.fileId)!.publicId,
-            name: files.find((f) => f.id === i.fileId)!.originalName ?? '',
-          },
-          options: {
-            materialCode: i.materialCode,
-            quantity: i.quantity,
-            finishCodes: i.finishCodes,
-            layerHeightMm:
-              i.layerHeightMm === null ? null : Number(i.layerHeightMm),
-          },
-        })),
-      };
+      // 운영자·관리자도 고객과 같은 접수용 형식 (api.md 5장 "운영자·관리자가 조회해도 같다")
+      return actor.kind === 'STAFF' ? this.intake.response(tx, stable) : null;
     });
     return result ?? this.intake.get(request, quoteNo);
   }
@@ -747,10 +718,7 @@ export class QuoteService {
       reasons.push({ code: 'KEYWORD' });
     if (rules.prohibited_keywords.some((k) => text.includes(normalized(k))))
       reasons.push({ code: 'PROHIBITED_KEYWORD' });
-    if (
-      quote.specFileId &&
-      !logs.some((l) => l.inputFileId === quote.specFileId && l.schemaValid)
-    )
+    if (quote.specFileId && !specInterpreted(logs, quote.specFileId))
       reasons.push({ code: 'KEYWORD' });
     return reasons;
   }

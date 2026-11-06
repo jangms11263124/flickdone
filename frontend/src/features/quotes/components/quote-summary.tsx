@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { Money } from '@/components/ui/amount';
 import { buttonVariants } from '@/components/ui/button';
@@ -53,10 +54,13 @@ export function VatRow({ vat }: Readonly<{ vat: number }>) {
 export function QuoteSummary({
   quote,
   showOrderWarnings,
+  actions,
 }: {
   quote: QuoteSheet;
   /** 주문할 수 있는 견적(QUOTED · 만료 전)에만 '주문할 때 확인할 경고'를 보인다 */
   showOrderWarnings: boolean;
+  /** 카드 맨 아래 보조 행동(견적서 PDF 받기, docs/screens.md 5장 78번) */
+  actions?: ReactNode;
 }) {
   const { summary, items } = quote;
   const pricedCount = items.filter((item) => item.price !== null).length;
@@ -115,6 +119,7 @@ export function QuoteSummary({
           </p>
         </div>
       )}
+      {actions}
     </aside>
   );
 }

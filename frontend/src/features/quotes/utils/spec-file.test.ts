@@ -1,13 +1,6 @@
-// @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { ApiError, NETWORK_ERROR } from '@/lib/api';
-import {
-  checkSpecFile,
-  readAttachedSpec,
-  specErrorMessage,
-  specEvidence,
-  writeAttachedSpec,
-} from './spec-file';
+import { checkSpecFile, specErrorMessage, specEvidence } from './spec-file';
 import { interpretResult } from './test-interpret';
 
 const apiError = (status: number, code: string) =>
@@ -60,24 +53,6 @@ describe('specErrorMessage', () => {
     [new Error('x'), '파일을 올리지 못했어요. 다시 시도해주세요.'],
   ])('%s → 고객 문구', (error, message) => {
     expect(specErrorMessage(error)).toBe(message);
-  });
-});
-
-describe('readAttachedSpec · writeAttachedSpec', () => {
-  afterEach(() => sessionStorage.clear());
-
-  it('견적마다 이 탭에 적고 지운다. 모양이 다르면 없는 것으로 본다', () => {
-    writeAttachedSpec('Q-1', { fileId: 'fil_s', name: 's.pdf', read: false });
-    expect(readAttachedSpec('Q-1')).toEqual({
-      fileId: 'fil_s',
-      name: 's.pdf',
-      read: false,
-    });
-    expect(readAttachedSpec('Q-2')).toBeNull();
-    writeAttachedSpec('Q-1', null);
-    expect(readAttachedSpec('Q-1')).toBeNull();
-    sessionStorage.setItem('flickdone:spec-file:Q-3', '{"fileId":1}');
-    expect(readAttachedSpec('Q-3')).toBeNull();
   });
 });
 

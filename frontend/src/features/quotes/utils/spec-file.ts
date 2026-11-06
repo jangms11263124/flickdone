@@ -1,7 +1,7 @@
 import { isApiError } from '@/lib/api';
 import { MAX_MODEL_BYTES } from '@/features/files/utils/model-file';
 import { uploadErrorMessage } from '@/features/files/utils/upload-error-message';
-import type { InterpretResult } from '../api/quotes-api';
+import type { DraftQuote, InterpretResult } from '../api/quotes-api';
 
 /** 사양서로 붙일 수 있는 형식 (docs/api.md 3장 upload-url `SPEC_DOC`. .jpeg도 JPG) */
 export const SPEC_EXTENSIONS = ['pdf', 'png', 'jpg', 'jpeg'] as const;
@@ -55,53 +55,10 @@ export function specErrorMessage(
 }
 
 /**
- * 견적에 붙인 사양서. 서버 견적 응답에 없어 이 탭에 적어 둔다.
- * read: 이 사양서를 붙인 뒤 AI 해석을 받았다(읽지 못했어도 보낸 것으로 본다)
+ * 견적에 붙은 사양서 (docs/api.md 5장 접수용 형식 specFile).
+ * interpreted: 지금 붙은 사양서로 성공한 해석이 있다. 없으면 견적을 받을 때 운영자가 확인한다
  */
-export type AttachedSpec = { fileId: string; name: string; read: boolean };
-
-const storageKey = (quoteNo: string) => `flickdone:spec-file:${quoteNo}`;
-
-/**
- * 이 탭에 적어 둔 사양서. 견적 조회 응답에 붙은 사양서가 없어 새로고침하면 이름을 알 수 없다
- * (docs/screens.md 5장 63번). 저장소를 못 쓰면(사생활 보호 모드 등) 없는 것으로 본다
- */
-export function readAttachedSpec(quoteNo: string): AttachedSpec | null {
-  try {
-    const raw = globalThis.sessionStorage.getItem(storageKey(quoteNo));
-    if (!raw) return null;
-    const value: unknown = JSON.parse(raw);
-    if (
-      typeof value === 'object' &&
-      value !== null &&
-      'fileId' in value &&
-      'name' in value &&
-      typeof value.fileId === 'string' &&
-      typeof value.name === 'string'
-    ) {
-      const read = 'read' in value && value.read === true;
-      return { fileId: value.fileId, name: value.name, read };
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
-
-export function writeAttachedSpec(quoteNo: string, spec: AttachedSpec | null) {
-  try {
-    if (spec) {
-      globalThis.sessionStorage.setItem(
-        storageKey(quoteNo),
-        JSON.stringify(spec),
-      );
-    } else {
-      globalThis.sessionStorage.removeItem(storageKey(quoteNo));
-    }
-  } catch {
-    // 저장소를 못 쓰면 새로고침 뒤 이름만 보이지 않는다
-  }
-}
+export type AttachedSpec = NonNullable<DraftQuote['specFile']>;
 
 /** 사양서에서 찾은 근거: 쪽 번호와 사양서 글 */
 export type SpecEvidence = { page: number; quote: string };

@@ -187,6 +187,8 @@ type ScreenOptions = {
 
 /** 가짜 백엔드가 들고 있는 지금 견적 (새로고침을 흉내 낼 때 다시 그린다) */
 let server: DraftQuote;
+/** 올린 사양서 파일 ID → 이름 (가짜 백엔드가 specFile.name으로 돌려준다) */
+const specNames = new Map<string, string>();
 
 /** 02 화면이 부르는 것을 답하는 가짜 백엔드. 저장하면 견적 값과 판(baseVersion)을 바꿔 돌려준다 */
 function renderScreen(quote: DraftQuote, options: ScreenOptions = {}) {
@@ -229,10 +231,19 @@ function renderScreen(quote: DraftQuote, options: ScreenOptions = {}) {
     'PATCH /api/v1/quotes/Q-1':
       options.patchQuote ??
       ((call) => {
-        // 사양서(specFileId)는 견적 응답에 없다 (docs/api.md 5장 접수용 형식)
-        const rest = { ...(call.body as Record<string, unknown>) };
-        delete rest.specFileId;
-        return saved({ ...server, ...(rest as Partial<DraftQuote>) });
+        // 사양서는 파일 ID(specFileId)로 붙이고 응답의 specFile로 돌려준다 (docs/api.md 5장 접수용 형식)
+        const { specFileId, ...rest } = call.body as Record<string, unknown>;
+        const next = { ...server, ...(rest as Partial<DraftQuote>) };
+        if (typeof specFileId === 'string') {
+          next.specFile = {
+            fileId: specFileId,
+            name: specNames.get(specFileId) ?? specFileId,
+            interpreted: false,
+          };
+        } else if (specFileId === null) {
+          next.specFile = null;
+        }
+        return saved(next);
       }),
     [ESTIMATE]: estimateReply,
     [INTERPRET]: options.interpret ?? (() => json(200, interpretResult())),
@@ -887,11 +898,17 @@ const pickSpec = (name: string) =>
   fireEvent.change(specInput(), {
     target: { files: [new File(['spec'], name)] },
   });
-const SPEC_KEY = 'flickdone:spec-file:Q-1';
 
 describe('QuoteEdit 사양서 첨부', () => {
   beforeEach(() => {
-    uploadSpec.mockResolvedValue({ fileId: 'fil_spec' });
+    uploadSpec.mockImplementation((file: File) => {
+      specNames.set('fil_spec', file.name);
+      return Promise.resolve({ fileId: 'fil_spec' });
+    });
+  });
+  afterEach(() => {
+    specNames.clear();
+    uploadSpec.mockReset();
   });
 
   it('PDF를 올려 견적에 붙이면 이름 · 빼기를 보이고, AI 대화 탭에서 읽히는 법을 알린다', async () => {
@@ -919,8 +936,13 @@ describe('QuoteEdit 사양서 첨부', () => {
     expect(
       screen.getAllByRole('button', { name: /사양서대로 채워줘/ }),
     ).toHaveLength(1);
-    // 견적 조회 응답에 사양서가 없어 이 탭에 적어 둔다
-    expect(sessionStorage.getItem(SPEC_KEY)).toContain('bracket_spec.pdf');
+    // 이름은 붙이기 응답의 specFile로 보이고, 탭 저장소에는 적지 않는다
+    expect(server.specFile).toEqual({
+      fileId: 'fil_spec',
+      name: 'bracket_spec.pdf',
+      interpreted: false,
+    });
+    expect(sessionStorage.length).toBe(0);
   });
 
   it('PDF · PNG · JPG가 아니면 올리지 않고 알린다', async () => {
@@ -951,7 +973,6 @@ describe('QuoteEdit 사양서 첨부', () => {
     expect(
       screen.getByRole('button', { name: '도면 · 사양서 첨부' }),
     ).toBeTruthy();
-    expect(sessionStorage.getItem(SPEC_KEY)).toBeNull();
   });
 
   it('빼면 specFileId를 null로 보내고 붙이기 전으로 돌아간다', async () => {
@@ -969,7 +990,7 @@ describe('QuoteEdit 사양서 첨부', () => {
       { specFileId: null },
     ]);
     expect(within(chatPanel()).queryByText('사양서를 붙였어요')).toBeNull();
-    expect(sessionStorage.getItem(SPEC_KEY)).toBeNull();
+    expect(server.specFile).toBeNull();
   });
 
   it('보내면 사양서에서 찾은 근거만 쪽 번호와 함께 모아 보이고, 읽히는 법 안내는 거둔다', async () => {
@@ -1000,12 +1021,12 @@ describe('QuoteEdit 사양서 첨부', () => {
     expect(log.getByText('“재질: 백색 레진”')).toBeTruthy();
     expect(log.queryByText('“20개”')).toBeNull();
     expect(log.queryByText('사양서를 붙였어요')).toBeNull();
-    expect(JSON.parse(sessionStorage.getItem(SPEC_KEY)!)).toMatchObject({
-      read: true,
-    });
+    expect(
+      screen.queryByRole('button', { name: /사양서대로 채워줘/ }),
+    ).toBeNull();
   });
 
-  it('사양서를 읽지 못하면 운영자가 확인한다고 알린다', async () => {
+  it('사양서를 읽지 못하면 운영자가 확인한다고 알리고, 읽은 것으로 치지 않아 다시 보낼 수 있다', async () => {
     renderScreen(singleQuote(), {
       interpret: reply({ specUnreviewed: true, needsReview: true }),
     });
@@ -1020,6 +1041,8 @@ describe('QuoteEdit 사양서 첨부', () => {
     expect(
       log.getByText('견적을 받으면 운영자가 사양서를 확인해요.'),
     ).toBeTruthy();
+    // 서버도 이 회차를 사양서 해석으로 치지 않는다 (specFile.interpreted false)
+    expect(log.getByText('사양서를 붙였어요')).toBeTruthy();
   });
 
   it('올리기 단계의 400은 다른 견적에 쓴 사양서가 아니라 파일 이름을 확인하라고 알린다', async () => {
@@ -1061,9 +1084,6 @@ describe('QuoteEdit 사양서 첨부', () => {
     const log = within(chatPanel());
     await log.findByText('AI가 요청을 해석하지 못했어요.');
     expect(log.getByText('사양서를 붙였어요')).toBeTruthy();
-    expect(JSON.parse(sessionStorage.getItem(SPEC_KEY)!)).toMatchObject({
-      read: false,
-    });
 
     send('사양서대로 채워줘');
     await waitFor(() => expect(attempt).toBe(2));
@@ -1101,17 +1121,50 @@ describe('QuoteEdit 사양서 첨부', () => {
     expect(countCalls(calls, ESTIMATE)).toBe(before);
   });
 
-  it('새로고침하면 이 탭에 적어 둔 사양서 이름을 되살리고, 이미 보낸 사양서는 다시 보내라고 하지 않는다', async () => {
-    sessionStorage.setItem(
-      SPEC_KEY,
-      JSON.stringify({ fileId: 'fil_spec', name: 'old_spec.pdf', read: true }),
+  it('견적 응답에 붙은 사양서가 있으면 새 탭에서도 이름 · 빼기를 보이고, AI가 읽었으면 다시 보내라고 하지 않는다', async () => {
+    renderScreen(
+      singleQuote({
+        specFile: {
+          fileId: 'fil_spec',
+          name: 'old_spec.pdf',
+          interpreted: true,
+        },
+      }),
     );
-    renderScreen(singleQuote());
 
     expect(
       await screen.findByRole('button', { name: '사양서 old_spec.pdf 빼기' }),
     ).toBeTruthy();
     expect(screen.queryByText('사양서를 붙였어요')).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: /사양서대로 채워줘/ }),
+    ).toBeNull();
+  });
+
+  it('붙었지만 AI가 아직 읽지 않은 사양서는 새 탭에서도 보내라고 알리고, 빼면 서버에서도 뺀다', async () => {
+    const calls = renderScreen(
+      singleQuote({
+        specFile: {
+          fileId: 'fil_old',
+          name: 'old_spec.pdf',
+          interpreted: false,
+        },
+      }),
+    );
+
+    const removeButton = await screen.findByRole('button', {
+      name: '사양서 old_spec.pdf 빼기',
+    });
+    // 나눈 대화가 없어 제작 조건 탭으로 열린다. AI 대화 탭에 보내라는 안내가 있다
+    fireEvent.click(screen.getByRole('tab', { name: /AI 대화/ }));
+    expect(within(chatPanel()).getByText('사양서를 붙였어요')).toBeTruthy();
+    fireEvent.click(removeButton);
+
+    await screen.findByRole('button', { name: '도면 · 사양서 첨부' });
+    expect(callsTo(calls, PATCH_QUOTE).map((c) => c.body)).toEqual([
+      { specFileId: null },
+    ]);
+    expect(within(chatPanel()).queryByText('사양서를 붙였어요')).toBeNull();
   });
 });
 
