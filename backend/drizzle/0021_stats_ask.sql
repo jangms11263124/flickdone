@@ -70,6 +70,16 @@ SELECT occurred_at, (occurred_at AT TIME ZONE 'Asia/Seoul')::date AS occurred_on
   kind, order_no, amount_krw
 FROM ledger;
 --> statement-breakpoint
+-- 자연어 통계 조회의 행 크기 상한 (stats-sql.ts wrapStatsSql). 큰 칸이 Node로 오면 백엔드 프로세스가 죽으므로 DB에서 오류를 낸다
+CREATE FUNCTION stats.row_too_large() RETURNS boolean LANGUAGE plpgsql VOLATILE AS $$
+BEGIN
+  RAISE EXCEPTION 'STATS_ROW_TOO_LARGE' USING ERRCODE = '54000';
+END $$;
+--> statement-breakpoint
+REVOKE ALL ON FUNCTION stats.row_too_large() FROM PUBLIC;
+--> statement-breakpoint
+GRANT EXECUTE ON FUNCTION stats.row_too_large() TO orinu_stats_reader;
+--> statement-breakpoint
 GRANT USAGE ON SCHEMA stats TO orinu_stats_reader;
 --> statement-breakpoint
 GRANT SELECT ON ALL TABLES IN SCHEMA stats TO orinu_stats_reader;

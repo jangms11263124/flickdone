@@ -52,13 +52,18 @@ export class StatsAskService {
           this.config.get('AI_MVP_MODEL_TIMEOUT_MS', { infer: true }),
         ),
       );
+      // 질문에 쓴 개인정보가 SQL·이유 글로 옮겨 올 수 있어 원출력·SQL·이유도 질문처럼 가려 남긴다
+      const masked = answer.sql === null ? null : maskIntakeLog(answer.sql);
       Object.assign(log, {
         model: answer.model,
-        rawOutput: answer.rawOutput,
+        rawOutput: maskIntakeLog(answer.rawOutput),
         schemaValid: true,
         result: {
-          sql: answer.sql,
-          unsupportedReason: answer.unsupportedReason,
+          sql: masked,
+          unsupportedReason:
+            answer.unsupportedReason === null
+              ? null
+              : maskIntakeLog(answer.unsupportedReason),
         },
       });
       if (answer.sql === null)
@@ -72,7 +77,7 @@ export class StatsAskService {
       const { columns, rows } = await this.runner.run(sql);
       const truncated = rows.length > STATS_ROW_LIMIT;
       log.result = {
-        sql,
+        sql: masked,
         rowCount: Math.min(rows.length, STATS_ROW_LIMIT),
         truncated,
       };

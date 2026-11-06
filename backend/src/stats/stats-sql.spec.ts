@@ -16,6 +16,8 @@ describe('자연어 통계 SQL 사전 검사 (S15P31D110-197)', () => {
     'SELECT count(*) FROM stats.orders',
     '  with m AS (SELECT 1 AS n) select n from m  ',
     "SELECT status FROM stats.orders WHERE status = 'RECEIVED'",
+    `SELECT ')(' AS p, 'it''s (' AS t, "a(b" FROM stats.orders`,
+    "SELECT count(*) FROM stats.orders WHERE created_on >= date'2026-11-01'",
   ])('한 문장 SELECT·WITH는 통과: %s', (sql) => {
     expect(reason(sql)).toBeNull();
     expect(checkStatsSql(sql)).toBe(sql.trim());
@@ -30,14 +32,28 @@ describe('자연어 통계 SQL 사전 검사 (S15P31D110-197)', () => {
     ['SELECT 1 -- ) x', 'MULTIPLE_OR_COMMENT'],
     ['SELECT 1 /* */', 'MULTIPLE_OR_COMMENT'],
     ["SELECT ';'", 'MULTIPLE_OR_COMMENT'],
+    // 감싼 괄호를 닫고 UNION으로 빠져나가 행 크기 검사를 피하려는 문장
+    [
+      "SELECT repeat('x', 9) AS a) AS q UNION ALL SELECT * FROM (SELECT 1 AS a",
+      'UNBALANCED',
+    ],
+    ['SELECT (1', 'UNBALANCED'],
+    ["SELECT 'abc", 'UNBALANCED'],
+    [String.raw`SELECT E'\'') x'`, 'UNSUPPORTED_QUOTING'],
+    ['SELECT $q$)$q$', 'UNSUPPORTED_QUOTING'],
+    [String.raw`SELECT 1 \ 2`, 'UNSUPPORTED_QUOTING'],
   ])('거절: %s → %s', (sql, code) => {
     expect(reason(sql)).toEqual(['STATS_QUERY_REJECTED', code]);
   });
 
-  it('행 상한 + 1개까지 읽도록 감싼다', () => {
-    expect(wrapStatsSql('SELECT 1')).toBe(
-      'SELECT * FROM (\nSELECT 1\n) AS stats_ask LIMIT 201',
-    );
+  it('행 크기를 DB에서 막고 행 상한 + 1개까지 읽도록 감싼다', () => {
+    expect(wrapStatsSql('SELECT 1').split('\n')).toEqual([
+      'SELECT * FROM (',
+      'SELECT 1',
+      ') AS stats_ask',
+      'WHERE CASE WHEN octet_length(ROW(stats_ask.*)::text) > 65536 THEN stats.row_too_large() ELSE true END',
+      'LIMIT 201',
+    ]);
   });
 
   it.each([

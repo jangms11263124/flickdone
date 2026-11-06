@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { desc, eq } from 'drizzle-orm';
-import { Pool } from 'pg';
+import { Client, Pool } from 'pg';
 import request from 'supertest';
 import * as s from '../src/db/schema';
 import { writePolicySnapshot } from '../src/db/seed/import-policy';
@@ -26,6 +26,8 @@ let admin: Pool;
 let operator: Awaited<ReturnType<typeof registerAndLogin>>;
 const login = `stats_login_${randomBytes(6).toString('hex')}`;
 const password = randomBytes(18).toString('hex');
+// 읽기 역할 멤버지만 권한이 넓은 잘못된 계정 (설정 검사용)
+const wide = `stats_wide_${randomBytes(6).toString('hex')}`;
 const appUser = decodeURIComponent(
   new URL(process.env.DATABASE_URL ?? 'postgres://x@localhost/x').username,
 );
@@ -65,6 +67,9 @@ describeIfDb('197 자연어 통계 조회', () => {
     admin = new Pool({ connectionString: process.env.DATABASE_URL });
     // 읽기 전용 로그인은 운영자가 만드는 계정과 같게: 로그인만 되고 orinu_stats_reader 멤버
     await admin.query(`CREATE ROLE ${login} LOGIN PASSWORD '${password}'`);
+    await admin.query(
+      `CREATE ROLE ${wide} LOGIN CREATEDB PASSWORD '${password}'`,
+    );
     harness = await createOrderAuthHarness((builder) =>
       builder
         .overrideProvider(StatsSqlModel)
@@ -72,7 +77,7 @@ describeIfDb('197 자연어 통계 조회', () => {
         .overrideProvider(StatsQueryRunner)
         .useValue(new StatsQueryRunner(asUser(login, password), appUser)),
     );
-    await admin.query(`GRANT orinu_stats_reader TO ${login}`);
+    await admin.query(`GRANT orinu_stats_reader TO ${login}, ${wide}`);
     await harness.db.transaction((tx) =>
       writePolicySnapshot(tx, samplePricingPolicy, {}),
     );
@@ -80,7 +85,7 @@ describeIfDb('197 자연어 통계 조회', () => {
   }, 30000);
   afterAll(async () => {
     await harness?.close();
-    await admin.query(`DROP ROLE IF EXISTS ${login}`);
+    await admin.query(`DROP ROLE IF EXISTS ${login}, ${wide}`);
     await admin.end();
   });
   beforeEach(async () => {
@@ -226,6 +231,27 @@ describeIfDb('197 자연어 통계 조회', () => {
     });
   }, 15000);
 
+  it('행 하나가 64KB를 넘으면 Node로 보내기 전에 DB가 끊고 422 TOO_LARGE, 그 아래는 그대로', async () => {
+    answer("SELECT repeat('x', 100000) AS big");
+    error((await ask('큰 칸').expect(422)).body, 'STATS_QUERY_FAILED', {
+      reason: 'TOO_LARGE',
+    });
+    answer("SELECT repeat('x', 60000) AS fits");
+    const body = statsAskResponseSchema.parse(
+      (await ask('작은 칸').expect(200)).body,
+    );
+    expect(String(body.rows[0]?.[0])).toHaveLength(60000);
+  });
+
+  it('감싼 괄호를 닫고 UNION으로 크기 검사를 피하려는 SQL은 실행 전에 거절한다', async () => {
+    answer(
+      "SELECT repeat('x', 100000) AS a) AS q UNION ALL SELECT * FROM (SELECT 'y' AS a",
+    );
+    error((await ask('우회').expect(422)).body, 'STATS_QUERY_REJECTED', {
+      reason: 'UNBALANCED',
+    });
+  });
+
   it('200행을 넘으면 200행에서 자르고 truncated', async () => {
     answer('SELECT g FROM generate_series(1, 300) AS g');
     const body = statsAskResponseSchema.parse(
@@ -283,10 +309,47 @@ describeIfDb('197 자연어 통계 조회', () => {
       '슈퍼유저로 접속',
       () => new StatsQueryRunner(process.env.DATABASE_URL, 'someone'),
     ],
+    [
+      '읽기 역할 멤버지만 DB를 만들 수 있는 계정',
+      () => new StatsQueryRunner(asUser(wide, password), appUser),
+    ],
   ])('읽기 계정 설정이 잘못되면(%s) 실행하지 않고 503', async (_, runner) => {
     await expect(runner().run('SELECT 1')).rejects.toMatchObject({
       status: 503,
       details: { reason: 'NOT_CONFIGURED' },
     });
+  });
+
+  it('문장 안의 pg_notify는 롤백돼 앱이 듣는 신호로 나가지 않는다', async () => {
+    const listener = new Client({ connectionString: process.env.DATABASE_URL });
+    await listener.connect();
+    const received: string[] = [];
+    listener.on('notification', (n) => received.push(n.channel));
+    try {
+      await listener.query('LISTEN quote_events; LISTEN analysis_events');
+      answer(
+        "SELECT pg_notify('quote_events', 'Q-FAKE') AS a, pg_notify('analysis_events', 'x') AS b FROM generate_series(1, 3)",
+      );
+      await ask('신호').expect(200);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(received).toEqual([]);
+    } finally {
+      await listener.end();
+    }
+  });
+
+  it('질문의 개인정보가 SQL로 옮겨 와도 기록의 원출력·SQL은 가린다', async () => {
+    answer(
+      "SELECT count(*) AS n FROM stats.orders WHERE order_no <> 'kim@example.com'",
+    );
+    await ask('kim@example.com 말고 주문 수').expect(200);
+    const [log] = await harness.db
+      .select()
+      .from(s.aiCallLogs)
+      .where(eq(s.aiCallLogs.kind, 'STATS_ASK'))
+      .orderBy(desc(s.aiCallLogs.createdAt))
+      .limit(1);
+    expect(JSON.stringify(log)).not.toContain('kim@example.com');
+    expect(log?.result).toMatchObject({ rowCount: 1 });
   });
 });

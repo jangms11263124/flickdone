@@ -915,7 +915,7 @@ export interface paths {
     put?: never;
     /**
      * 자연어 통계 조회 (P2)
-     * @description 질문을 모델이 SQL 한 문장으로 바꾸고, 읽기 전용 계정으로 stats 스키마 뷰(orders·order_items·quotes·revenue)만 조회한다. 3초·200행 제한, 모든 호출은 AI 호출 기록에 남는다
+     * @description 질문을 모델이 SQL 한 문장으로 바꾸고, 읽기 전용 계정으로 stats 스키마 뷰(orders·order_items·quotes·revenue)만 조회한다. 3초·200행·행 64KB 제한, 모든 호출은 AI 호출 기록에 남는다
      */
     post: operations['StatsController_ask'];
     delete?: never;
@@ -10154,7 +10154,7 @@ export interface operations {
           };
         };
       };
-      /** @description STATS_QUESTION_UNSUPPORTED (details.reason: 모델이 쓴 이유) · STATS_QUERY_REJECTED (details.reason: LENGTH · NOT_SELECT · MULTIPLE_OR_COMMENT) · STATS_QUERY_FAILED (details.reason: PERMISSION · TIMEOUT · INVALID) */
+      /** @description STATS_QUESTION_UNSUPPORTED (details.reason: 모델이 쓴 이유) · STATS_QUERY_REJECTED (details.reason: LENGTH · NOT_SELECT · MULTIPLE_OR_COMMENT · UNBALANCED · UNSUPPORTED_QUOTING) · STATS_QUERY_FAILED (details.reason: PERMISSION · TIMEOUT · TOO_LARGE · INVALID) */
       422: {
         headers: {
           [name: string]: unknown;

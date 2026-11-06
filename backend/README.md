@@ -56,7 +56,7 @@ CREATE ROLE orinu_stats_login LOGIN PASSWORD '<새 비밀번호>' IN ROLE orinu_
 ```
 
 - 서버 환경 파일에 `STATS_DATABASE_URL=postgresql://orinu_stats_login:<비밀번호>@<DB 주소>/<DB 이름>`을 넣습니다. 비밀번호는 저장소·대화에 남기지 않습니다
-- 이 계정에 다른 권한(테이블 GRANT, 다른 역할 멤버십, 슈퍼유저)을 주지 않습니다. 앱 계정(`DATABASE_URL`)이나 슈퍼유저를 넣으면 API가 실행하지 않고 `503 STATS_ASK_UNAVAILABLE`(`NOT_CONFIGURED`)을 줍니다
+- 이 계정에 다른 권한(테이블 GRANT, 다른 역할 멤버십, 슈퍼유저·CREATEROLE·CREATEDB 등)을 주지 않습니다. 앱 계정(`DATABASE_URL`)이나 그런 계정을 넣으면 API가 실행하지 않고 `503 STATS_ASK_UNAVAILABLE`(`NOT_CONFIGURED`)을 줍니다
 - 비워 두면 이 API만 `503`이고 나머지 기능에는 영향이 없습니다. 모델은 다른 AI 호출과 같은 `QWEN_*`·`AI_MVP_ENABLE_MODEL`을 씁니다
 - 마이그레이션 계정에 역할을 만들 권한(`CREATEROLE` 또는 슈퍼유저)이 있어야 `0021`이 적용됩니다
 
