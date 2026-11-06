@@ -795,6 +795,8 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 
 ### `POST /quotes/{quoteNo}/revisions` — 옵션 변경
 
+구현: S15P31D110-202, 성공 `201`로 현재 견적 상세를 반환한다(견적 받기와 같은 형식, `status`는 `QUOTED`·`IN_REVIEW`). 동일 키 재생에는 `Idempotent-Replayed: true`를 붙인다.
+
 `QUOTED`(미만료) 견적의 옵션을 바꿔 새 리비전을 만든다. `Idempotency-Key` 권장.
 
 | 요청 필드 | 타입 | 필수 | 설명 |
@@ -804,9 +806,12 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 | `items[].itemNo` | int | 기존 품목 | 기존 품목 번호 |
 | `items[].fileId` | string | 새 품목 | 새로 넣을 3D 파일 |
 | `items[].materialCode` `quantity` `finishCodes` | int / string[] | O | 옵션 |
-| `items[].layerHeightMm` | number |  | 레이어 두께 |
-| `requestedDueDate` | date |  | 희망 납기 |
+| `items[].layerHeightMm` | number \| null |  | 레이어 두께. 빼거나 `null`이면 기본 두께(미리보기와 같음) |
+| `requestedDueDate` | date \| null |  | 희망 납기. 빼면 저장된 값, `null`이면 지운다(미리보기와 같음) |
 | `acceptReview` | boolean | 검토 대상일 때 | `true`면 결과가 `IN_REVIEW`여도 진행 |
+
+- 한 품목에는 `itemNo`와 `fileId` 중 하나만 보낸다. 옵션이 그대로인 품목도 목록에 넣어야 남는다
+- `409 REVIEW_CONFIRMATION_REQUIRED`는 저장하지 않고 멱등성 키에도 남기지 않는다 → `acceptReview: true`를 붙여 같은 키로 다시 보내도 된다
 
 **처리 순서**
 1. 소유 확인(남의 것은 `404`) → 멱등성 키 → 새 품목 파일 행 공유 잠금(id 순) → 견적 행 배타 잠금 (공통 잠금 순서: 파일 → 견적)
@@ -824,8 +829,9 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 
 ### 리비전 조회·PDF
 
-- `GET /quotes/{quoteNo}/revisions`: 리비전 목록
-- `GET /quotes/{quoteNo}/revisions/{revisionNo}`: 리비전 상세(품목별). 운영자·관리자 응답에는 품목별 RAG 근거(`ragMatches`: 유사 이력·유사도·시간·재료 계수, 계수 제외 표시 — 불량·유사도 0 이하)를 넣는다
+- `GET /quotes/{quoteNo}/revisions`: 리비전 목록 (구현: S15P31D110-202). `{ items: [{ revisionNo, current, createdByType, changeReason, itemsCount, totalWithVat, createdAt }] }`, 오래된 차수부터, 페이지 없음. 확정 전(`DRAFT`)은 빈 목록. `totalWithVat`은 가격 없는 품목이 있으면 `null`. `changeReason`은 운영자 조정 사유(고객 이메일에도 나가는 값)
+- `GET /quotes/{quoteNo}/revisions/{revisionNo}`: 리비전 상세(품목별). `quoteNo`·`revisionNo`·`current`·`createdByType`·`changeReason`·`createdAt`·`requestedDueDate`(평가에 쓴 값)·`currency`와 견적 상세 확정 형식의 `items`·`summary`. 운영자·관리자 응답에는 품목별 원가·마진(견적 상세와 같음)과 RAG 근거(`ragMatches`: 유사 이력·유사도·시간·재료 계수, 계수 제외 표시 — 불량·유사도 0 이하, 검토 건 상세와 같은 모양)를 넣는다. 없는 차수 `404`, 숫자가 아니면 `400`
+- 두 조회 모두 권한은 상세 조회와 같다(비회원 포함 본인, 운영자·관리자는 모든 견적, 남의 견적 `404`)
 - `GET /quotes/{quoteNo}/pdf` (P1): 견적서 PDF(7장 주문서 PDF의 "PDF 공통"). 가격이 확정된 `QUOTED`·`ACCEPTED`·`EXPIRED`(기한이 지난 `QUOTED` 포함)만. 권한은 상세 조회와 같다(비회원 포함, 남의 견적 `404`). 파일 이름 `quote-{quoteNo}-r{revisionNo}.pdf`. 표 위에 상태·출력일·유효기한·희망 납기·예상 납기
 
 **에러**: `401 GUEST_SESSION_REQUIRED`·`UNAUTHORIZED` · `404 NOT_FOUND` · `409 QUOTE_PDF_UNAVAILABLE` (`DRAFT`·`IN_REVIEW`·`REJECTED` 또는 가격 없는 품목, `details.status`)
