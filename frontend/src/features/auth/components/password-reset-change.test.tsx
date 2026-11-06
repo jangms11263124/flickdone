@@ -160,4 +160,47 @@ describe('PasswordResetChange', () => {
     expect(useSessionStore.getState().status).toBe('guest');
     expect(getAccessToken()).toBeNull();
   });
+
+  it('다른 계정으로 로그인한 채 바꿨으면 로그인 화면으로 보내지 않고 여기서 바꿨다고 알린다', async () => {
+    setAccessToken('other-access-token');
+    useSessionStore.setState({
+      status: 'authenticated',
+      user: {
+        publicId: 'u-2',
+        email: 'other@example.com',
+        role: 'CUSTOMER',
+        name: null,
+        phone: null,
+      },
+    });
+    fakeBackend({
+      [RESET]: noContent,
+      // 바꾼 것은 링크의 계정이라 지금 로그인은 그대로 살아 있다
+      'GET /api/v1/me': () =>
+        json(200, {
+          publicId: 'u-2',
+          email: 'other@example.com',
+          role: 'CUSTOMER',
+          name: null,
+          phone: null,
+        }),
+    });
+    render(<PasswordResetChange token="mail-token" />);
+
+    fill(PASSWORD);
+    submit();
+
+    const title = await screen.findByRole('heading', {
+      name: '비밀번호를 바꿨어요',
+    });
+    expect(document.activeElement).toBe(title);
+    expect(
+      screen.getByRole('link', { name: '계속하기' }).getAttribute('href'),
+    ).toBe('/quote/new');
+    expect(
+      screen.queryByRole('link', { name: '로그인으로 돌아가기' }),
+    ).toBeNull();
+    expect(router.replace).not.toHaveBeenCalled();
+    expect(useSessionStore.getState().status).toBe('authenticated');
+  });
 });

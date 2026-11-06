@@ -11,10 +11,10 @@ import {
 import { flushSync } from 'react-dom';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { MailX } from 'lucide-react';
+import { CircleCheck, MailX, type LucideIcon } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { resetPassword } from '../api/auth-api';
-import { recheckSession } from '../stores/session-store';
+import { recheckSession, useSessionStore } from '../stores/session-store';
 import {
   RESET_LINK_INVALID,
   resetPasswordFailure,
@@ -31,6 +31,7 @@ import { focusField } from '../utils/focus-field';
 import {
   LOGIN_PATH,
   PASSWORD_RESET_PATH,
+  homePathFor,
   loginAfterPasswordChangeHref,
 } from '../utils/login-redirect';
 import { AuthFrame, FormAlert } from './auth-card';
@@ -40,6 +41,7 @@ import { NewPasswordFields } from './new-password-fields';
  * 재설정 메일 링크(`/password-reset?token=…`)로 와서 새 비밀번호를 정한다. 바꾸면 로그인 화면으로 보내고
  * 로그인 화면은 "비밀번호를 바꿨어요"를 안내한다. 링크는 1시간 동안 한 번만 쓸 수 있다 (docs/api.md 2장).
  * 링크를 쓸 수 없으면(400 TOKEN_INVALID) 폼 대신 메일을 다시 받으라는 안내를 보인다.
+ * 다른 계정으로 로그인한 채 바꿨으면 로그인 화면이 그 사람을 바로 다른 화면으로 보내 안내를 못 보므로, 여기서 바꿨다고 알린다(docs/screens.md 5장 66번).
  * 토큰이 맞는지 미리 묻는 API가 없어서 이 안내는 제출한 뒤에 나온다
  */
 export function PasswordResetChange({ token }: Readonly<{ token: string }>) {
@@ -56,6 +58,8 @@ export function PasswordResetChange({ token }: Readonly<{ token: string }>) {
   const [formError, setFormError] = useState<string | null>(null);
   const [linkInvalid, setLinkInvalid] = useState(false);
   const [changed, setChanged] = useState(false);
+  // 다른 계정으로 로그인한 채 바꿈. 그 사람의 기본 화면 주소를 두고 바꿨다는 안내를 보인다
+  const [signedInHome, setSignedInHome] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
   const change =
@@ -106,11 +110,40 @@ export function PasswordResetChange({ token }: Readonly<{ token: string }>) {
       setChanged(true);
       // 로그인한 채 그 계정을 바꿨으면 서버가 로그인을 폐기했다. 로그인 화면이 옛 상태로 다른 화면에 보내지 않게 먼저 확인한다
       await recheckSession();
+      const { status, user } = useSessionStore.getState();
+      if (status === 'authenticated' && user) {
+        flushSync(() => setSignedInHome(homePathFor(user.role)));
+        noticeTitleRef.current?.focus();
+        return;
+      }
       router.replace(loginAfterPasswordChangeHref());
     });
   };
 
-  if (linkInvalid) return <ResetLinkInvalid titleRef={noticeTitleRef} />;
+  if (linkInvalid) {
+    return (
+      <ResetNotice
+        titleRef={noticeTitleRef}
+        icon={MailX}
+        title="링크를 쓸 수 없어요"
+        description="재설정 메일을 다시 받아주세요"
+        action={{ href: PASSWORD_RESET_PATH, label: '메일 다시 받기' }}
+      />
+    );
+  }
+  if (signedInHome) {
+    return (
+      <ResetNotice
+        titleRef={noticeTitleRef}
+        icon={CircleCheck}
+        title="비밀번호를 바꿨어요"
+        description="바꾼 계정으로 쓰려면 로그아웃하고 다시 로그인해주세요"
+        action={{ href: signedInHome, label: '계속하기' }}
+        // 로그인한 사람은 로그인 화면이 바로 다른 화면으로 보내므로 두지 않는다
+        backToLogin={false}
+      />
+    );
+  }
 
   return (
     <AuthFrame>
@@ -148,50 +181,64 @@ export function PasswordResetChange({ token }: Readonly<{ token: string }>) {
 }
 
 /**
- * 링크를 쓸 수 없음(무효 · 만료 · 사용됨, 새로 요청해 폐기된 앞 링크 포함). 폼 자리를 이 안내가 대신하고 할 일은 메일 다시 받기 하나라
- * 그 버튼을 꽉 찬 파랑으로 둔다. 배치는 05 불러오기 실패(quote-load-error)와 같다 (docs/ui-rules.md 2.1 · 2.3 · 3.4).
+ * 폼 자리를 대신하는 안내(링크 오류 · 다른 계정으로 로그인한 채 바꿈). 할 일이 버튼 하나라 꽉 찬 파랑으로 두고,
+ * 아래에 빠져나갈 글자 링크(로그인)를 둔다. 배치는 05 불러오기 실패(quote-load-error)와 같다 (docs/ui-rules.md 2.1 · 2.3 · 3.4).
  * 제출한 뒤에 나타나 폼이 사라지므로 제목으로 포커스를 옮기고, 제목에 설명을 이어 함께 읽힌다.
  * role="alert"를 더하면 같은 안내를 두 번 읽어 두지 않는다
  */
-function ResetLinkInvalid({
+function ResetNotice({
   titleRef,
-}: Readonly<{ titleRef: RefObject<HTMLHeadingElement | null> }>) {
+  icon: Icon,
+  title,
+  description,
+  action,
+  backToLogin = true,
+}: Readonly<{
+  titleRef: RefObject<HTMLHeadingElement | null>;
+  icon: LucideIcon;
+  title: string;
+  description: string;
+  action: { href: string; label: string };
+  backToLogin?: boolean;
+}>) {
   return (
     <section
       aria-labelledby="auth-title"
       className="mx-auto grid w-full max-w-sm justify-items-center text-center"
     >
       <span className="grid size-12 place-items-center rounded-full bg-secondary text-muted-foreground">
-        <MailX className="size-6" aria-hidden="true" />
+        <Icon className="size-6" aria-hidden="true" />
       </span>
       <h1
         ref={titleRef}
         id="auth-title"
         tabIndex={-1}
-        aria-describedby="reset-link-invalid-description"
+        aria-describedby="reset-notice-description"
         className="mt-5 text-title font-semibold text-balance outline-none"
       >
-        링크를 쓸 수 없어요
+        {title}
       </h1>
       <p
-        id="reset-link-invalid-description"
+        id="reset-notice-description"
         className="mt-1.5 text-label text-balance text-muted-foreground"
       >
-        재설정 메일을 다시 받아주세요
+        {description}
       </p>
       <div className="mt-6 grid justify-items-center gap-3">
         <Link
-          href={PASSWORD_RESET_PATH}
+          href={action.href}
           className={buttonVariants({ variant: 'primary' })}
         >
-          메일 다시 받기
+          {action.label}
         </Link>
-        <Link
-          href={LOGIN_PATH}
-          className="inline-flex min-h-11 items-center text-label text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
-        >
-          로그인으로 돌아가기
-        </Link>
+        {backToLogin && (
+          <Link
+            href={LOGIN_PATH}
+            className="inline-flex min-h-11 items-center text-label text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
+          >
+            로그인으로 돌아가기
+          </Link>
+        )}
       </div>
     </section>
   );
