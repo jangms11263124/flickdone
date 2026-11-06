@@ -1,3 +1,7 @@
+variables:
+  # Runner 디스크 복구 후 true로 되돌립니다.
+  MR_IMAGE_BUILDS_ENABLED: 'false'
+
 workflow:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
@@ -81,7 +85,7 @@ backend-build:
     - d110
   allow_failure: false
   rules:
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $MR_IMAGE_BUILDS_ENABLED != "false"'
       changes:
         - .gitlab-ci.yml
         - package.json
@@ -108,7 +112,7 @@ backend-migration-build:
     - d110
   allow_failure: false
   rules:
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $MR_IMAGE_BUILDS_ENABLED != "false"'
       changes:
         - .gitlab-ci.yml
         - package.json
@@ -139,7 +143,7 @@ frontend-build:
     - d110
   allow_failure: false
   rules:
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $MR_IMAGE_BUILDS_ENABLED != "false"'
       changes:
         - .gitlab-ci.yml
         - package.json
@@ -162,7 +166,7 @@ cpu-worker-build:
   tags: [d110]
   allow_failure: false
   rules:
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $MR_IMAGE_BUILDS_ENABLED != "false"'
       changes:
         - .gitlab-ci.yml
         - backend/worker/Dockerfile
