@@ -14,7 +14,7 @@ import {
   reviewTaskStatus,
   revisionCreatedByType,
 } from '../db/schema';
-import { itemOptions } from '../quotes/quote.schema';
+import { itemOptions, ragMatchSchema } from '../quotes/quote.schema';
 
 /** 검토 큐 요청·응답 형식 (docs/api.md 6장). 응답 스키마는 문서용이자 e2e에서 실제 응답 확인용 */
 const note = z.string().trim().min(1).max(2000);
@@ -189,16 +189,7 @@ export const reviewTaskDetailResponseSchema = z.strictObject({
           }),
         ),
       }),
-      ragMatches: z.array(
-        z.strictObject({
-          historyNo: z.string(),
-          rank: z.int(),
-          similarity: z.number(),
-          timeRatio: z.number(),
-          materialRatio: z.number(),
-          excluded: z.boolean().describe('계수에서 뺌 (불량·유사도 0 이하)'),
-        }),
-      ),
+      ragMatches: z.array(ragMatchSchema),
     }),
   ),
   summary: z.strictObject({
