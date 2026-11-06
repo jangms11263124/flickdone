@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { PasswordInput } from '@/components/ui/password-input';
+import { Sentences } from '@/components/ui/sentences';
 import { requestLogin } from '../api/auth-api';
 import { useHandedOverEmail } from '../hooks/use-handed-over-email';
 import { useSignedInRedirect } from '../hooks/use-signed-in-redirect';
@@ -35,7 +36,11 @@ import {
 } from '../utils/auth-validation';
 import { focusField } from '../utils/focus-field';
 import { loginNotice } from '../utils/login-notice';
-import { quoteNoFromNext, signupHref } from '../utils/login-redirect';
+import {
+  PASSWORD_RESET_PATH,
+  quoteNoFromNext,
+  signupHref,
+} from '../utils/login-redirect';
 import { AUTH_BUTTON_SHAPE, AuthCard, FormAlert } from './auth-card';
 import { SocialSignIn } from './social-sign-in';
 
@@ -45,7 +50,8 @@ const withoutPassword = (current: LoginValues): LoginValues =>
 
 /**
  * 01 로그인 (F3-01, F4-04). 이메일 · 비밀번호로 로그인하고 돌아갈 주소(next)나 역할별 기본 화면으로 보낸다.
- * 로그인 유지 · 비밀번호 찾기(P1)와 소셜 로그인(기업이 나중에 연결)은 "준비 중"으로 보이되 누를 수 없다 (docs/screens.md 4장 · 5장 15번)
+ * 비밀번호 찾기는 재설정 화면(/password-reset)으로 간다. 로그인 유지(P1)와 소셜 로그인(기업이 나중에 연결)은
+ * "준비 중"으로 보이되 누를 수 없다 (docs/screens.md 4장 · 5장 15번)
  */
 export function LoginForm() {
   const searchParams = useSearchParams();
@@ -139,7 +145,8 @@ export function LoginForm() {
             className="mt-0.5 size-4 shrink-0 text-info"
             aria-hidden="true"
           />
-          {notice}
+          {/* 두 문장이면(비밀번호를 바꾼 뒤) 문장마다 줄을 바꾼다 (docs/ui-rules.md 6.3) */}
+          <Sentences text={notice} />
         </p>
       )}
 
@@ -194,10 +201,12 @@ export function LoginForm() {
       </form>
 
       <div className="flex flex-wrap items-center justify-between gap-3 text-label text-muted-foreground">
-        <span className="flex items-center gap-2">
+        <Link
+          href={PASSWORD_RESET_PATH}
+          className="inline-flex min-h-11 items-center underline-offset-4 hover:text-foreground hover:underline"
+        >
           비밀번호 찾기
-          <Badge>준비 중</Badge>
-        </span>
+        </Link>
         <Link
           href={signupHref(next)}
           className="inline-flex min-h-11 items-center underline-offset-4 hover:text-foreground hover:underline"

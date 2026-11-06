@@ -12,15 +12,19 @@ import {
   NativeSelectOption,
 } from '@/components/ui/native-select';
 import { Pagination } from '@/components/ui/pagination';
+import { useSession } from '@/features/auth/hooks/use-session';
 import { formatKstDate } from '@/lib/format';
 import {
   reinviteAdminUser,
   type AdminUser,
   type AdminUserPage,
+  type AdminUserUpdate,
 } from '../api/admin-users-api';
 import { useAdminUserList } from '../hooks/use-admin-user-list';
 import { reinviteFailure } from '../utils/invite-form';
+import { canManage, updateNotice } from '../utils/user-update';
 import { InviteDialog } from './invite-dialog';
+import { UserManageDialog } from './user-manage-dialog';
 import {
   USER_ROLE_LABEL,
   USER_ROLES,
@@ -48,7 +52,9 @@ export function AdminUserList() {
   const router = useRouter();
   const filters = parseUserListFilters(params);
   const { state, reload } = useAdminUserList(filters);
+  const { user: me } = useSession();
   const [inviting, setInviting] = useState(false);
+  const [managing, setManaging] = useState<AdminUser | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   // 재발송은 한 번에 하나만 보낸다. 상태 갱신 전에 다시 눌러도 두 번 보내지 않는다
   const [resendingId, setResendingId] = useState<string | null>(null);
@@ -181,8 +187,13 @@ export function AdminUserList() {
           <UserResults
             data={state.data}
             filters={filters}
+            myPublicId={me?.publicId}
             resendingId={resendingId}
             onResend={resend}
+            onManage={(user) => {
+              setNotice(null);
+              setManaging(user);
+            }}
           />
         )}
       </div>
@@ -200,6 +211,26 @@ export function AdminUserList() {
           onUncertain={reload}
         />
       )}
+      {managing && (
+        <UserManageDialog
+          user={managing}
+          onClose={() => setManaging(null)}
+          onUpdated={(after: AdminUser, body: AdminUserUpdate) => {
+            setManaging(null);
+            setNotice({
+              tone: 'success',
+              text: updateNotice(managing, after, body),
+            });
+            reload();
+          }}
+          onOutdated={(message) => {
+            setManaging(null);
+            setNotice({ tone: 'error', text: message });
+            reload();
+          }}
+          onUncertain={reload}
+        />
+      )}
     </>
   );
 }
@@ -207,13 +238,17 @@ export function AdminUserList() {
 function UserResults({
   data,
   filters,
+  myPublicId,
   resendingId,
   onResend,
+  onManage,
 }: Readonly<{
   data: AdminUserPage;
   filters: UserListFilters;
+  myPublicId: string | undefined;
   resendingId: string | null;
   onResend: (user: AdminUser) => void;
+  onManage: (user: AdminUser) => void;
 }>) {
   if (data.items.length === 0) {
     const filtered = Boolean(filters.role || filters.status);
@@ -284,18 +319,32 @@ function UserResults({
                     {formatKstDate(user.createdAt)}
                   </td>
                   <td className="px-4 py-2">
-                    {user.status === 'INVITED' && (
-                      <Button
-                        size="sm"
-                        aria-label={`${user.email} 초대 다시 보내기`}
-                        loading={resendingId === user.publicId}
-                        loadingText="보내는 중"
-                        disabled={resendingId !== null}
-                        onClick={() => onResend(user)}
-                      >
-                        다시 보내기
-                      </Button>
-                    )}
+                    <div className="flex items-center gap-2">
+                      {user.status === 'INVITED' && (
+                        <Button
+                          size="sm"
+                          aria-label={`${user.email} 초대 다시 보내기`}
+                          loading={resendingId === user.publicId}
+                          loadingText="보내는 중"
+                          disabled={resendingId !== null}
+                          onClick={() => onResend(user)}
+                        >
+                          다시 보내기
+                        </Button>
+                      )}
+                      {canManage(user, myPublicId) && (
+                        <Button
+                          size="sm"
+                          aria-label={`${user.email} 계정 관리`}
+                          onClick={() => onManage(user)}
+                        >
+                          관리
+                        </Button>
+                      )}
+                      {user.publicId === myPublicId && (
+                        <span className="text-muted-foreground">내 계정</span>
+                      )}
+                    </div>
                   </td>
                 </tr>
               );

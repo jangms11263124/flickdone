@@ -37,6 +37,7 @@ import {
   users,
 } from '../db/schema';
 import { isQuoteExpired } from '../quotes/quote-expiry-rule';
+import { firstFileProblem } from '../files/file-errors';
 
 export type { OrderCreated } from './order-creation.schema';
 
@@ -51,29 +52,37 @@ function compareText(left: string, right: string): number {
   return left < right ? -1 : 1;
 }
 
-function assertFileCanBeOrdered(
-  item: RevisionItem,
-  file: UploadedFile | undefined,
+/** 품목 파일 전체: 남의 파일·3D가 아님 404 → 파일 상태(ERD 1.9 순서, 같은 종류면 앞 품목) → 출력 파일(단위 변환) */
+function assertFilesCanBeOrdered(
+  items: RevisionItem[],
+  files: Map<string, UploadedFile>,
   outputs: Map<string, MeshAnalysis>,
   customerId: string,
 ): void {
-  if (file?.ownerId !== customerId || file.kind !== 'MODEL')
-    fail(404, 'NOT_FOUND');
-  if (file.deletedAt) fail(410, 'FILE_DELETED', { itemNo: item.itemNo });
-  if (file.status !== 'UPLOADED')
-    fail(422, 'FILE_INVALID', { itemNo: item.itemNo });
-  if (!file.storageKey) fail(410, 'FILE_DELETED', { itemNo: item.itemNo });
-  const output = item.outputMeshAnalysisId
-    ? outputs.get(item.outputMeshAnalysisId)
-    : undefined;
-  if (
-    !resolveProductionFile({
-      unit: file.unit,
-      storageKey: file.storageKey,
-      outputStorageKey: output?.outputStorageKey,
-    })
-  )
-    throw unitConversionRequired({ itemNo: item.itemNo });
+  const entries = items.map((item) => {
+    const file = files.get(item.fileId);
+    if (file?.ownerId !== customerId || file.kind !== 'MODEL')
+      fail(404, 'NOT_FOUND');
+    return { item, file };
+  });
+  const problem = firstFileProblem(entries, (entry) => entry.file);
+  if (problem)
+    fail(problem.status, problem.code, { itemNo: problem.entry.item.itemNo });
+  for (const { item, file } of entries) {
+    // 원본 없음은 위 판정이 FILE_DELETED로 막는다
+    if (!file.storageKey) throw new Error('확인한 파일의 원본 키가 없습니다.');
+    const output = item.outputMeshAnalysisId
+      ? outputs.get(item.outputMeshAnalysisId)
+      : undefined;
+    if (
+      !resolveProductionFile({
+        unit: file.unit,
+        storageKey: file.storageKey,
+        outputStorageKey: output?.outputStorageKey,
+      })
+    )
+      throw unitConversionRequired({ itemNo: item.itemNo });
+  }
 }
 
 function fail(
@@ -89,6 +98,7 @@ function fail(
     QUOTE_NOT_PURCHASABLE: '구매할 수 없는 견적입니다',
     QUOTE_REVISION_CHANGED: '최신 견적을 다시 확인해 주세요',
     FILE_DELETED: '주문에 사용할 파일이 삭제되었습니다',
+    FILE_NOT_READY: '업로드가 끝나지 않은 파일이 있습니다',
     FILE_INVALID: '주문에 사용할 수 없는 파일입니다',
     MINIMUM_ORDER_NOT_MET: '최소 주문 공급가에 미달합니다',
     DFM_WARN_NOT_ACKNOWLEDGED: '제작 경고를 확인하고 동의해 주세요',
@@ -453,14 +463,7 @@ export class OrderCreationService {
           .where(inArray(meshAnalyses.id, outputIds))
       : [];
     const outputMap = new Map(outputs.map((output) => [output.id, output]));
-    for (const item of items) {
-      assertFileCanBeOrdered(
-        item,
-        files.get(item.fileId),
-        outputMap,
-        customerId,
-      );
-    }
+    assertFilesCanBeOrdered(items, files, outputMap, customerId);
   }
 
   private async reviewDeadline(tx: Tx, revision: Revision, bizDate: string) {
