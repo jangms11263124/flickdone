@@ -49,6 +49,19 @@ assert.ok(
     .every((rule) => rule.if.includes('$CI_COMMIT_REF_PROTECTED == "true"')),
 );
 assert.equal(ci['runner-check'].rules[0].when, 'on_success');
+const infra = ci['infra-check'];
+assert.equal(infra.stage, 'check');
+assert.equal(infra.allow_failure, false);
+assert.equal(infra.rules[0].if, mrCondition);
+assert.equal(infra.rules[1].if, '$CI_COMMIT_REF_PROTECTED == "true"');
+for (const file of [
+  '.gitlab-ci.yml',
+  'infra/scripts/deploy-release.sh',
+  'infra/scripts/test-create-rollout.py',
+  'infra/compose.worker.yml',
+]) {
+  assert.ok(infra.rules[0].changes.some((pattern) => minimatch(file, pattern)));
+}
 for (const name of jobs) {
   assert.equal(ci[name].extends, '.mr-image-cleanup');
   assert.equal(ci[name].allow_failure, false);
@@ -62,6 +75,7 @@ for (const [file, expected] of [
   ['backend/src/main.ts', ['backend-build', 'backend-migration-build']],
   ['backend/drizzle/0013_example.sql', ['backend-migration-build']],
   ['backend/tools/migration-plan.cjs', ['backend-migration-build']],
+  ['backend/tools/migration-plan.test.cjs', ['backend-migration-build']],
   ['pnpm-lock.yaml', jobs.filter((name) => name !== 'cpu-worker-build')],
   ['docs/example.md', []],
 ]) {
@@ -117,7 +131,7 @@ try {
   fs.mkdirSync(bin);
   fs.writeFileSync(
     path.join(bin, 'docker'),
-    '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> docker.log\nif [[ $1 == save ]]; then printf "%s" "$2"; exit "${MOCK_SAVE_EXIT:-0}"; fi\nif [[ $1 == build ]]; then exit "${MOCK_BUILD_EXIT:-0}"; fi\nif [[ $1 == image && $2 == inspect && ${MOCK_BUILD_EXIT:-0} != 0 ]]; then exit 1; fi\nexit 0\n',
+    '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> docker.log\nif [[ $1 == save ]]; then printf "%s" "$2"; exit "${MOCK_SAVE_EXIT:-0}"; fi\nif [[ $1 == build ]]; then exit "${MOCK_BUILD_EXIT:-0}"; fi\nif [[ $1 == run ]]; then exit "${MOCK_RUN_EXIT:-0}"; fi\nif [[ $1 == image && $2 == inspect && ${MOCK_BUILD_EXIT:-0} != 0 ]]; then exit 1; fi\nexit 0\n',
     { mode: 0o700 },
   );
   fs.writeFileSync(
@@ -128,6 +142,45 @@ try {
   fs.writeFileSync(path.join(bin, 'python3'), '#!/usr/bin/env bash\nexit 0\n', {
     mode: 0o700,
   });
+  for (const [name, syntax, expected] of [
+    ['valid', 'true\n', 0],
+    ['invalid', 'if then\n', 2],
+  ]) {
+    const work = path.join(temporary, `infra-${name}`);
+    const scripts = path.join(work, 'infra/scripts');
+    fs.mkdirSync(scripts, { recursive: true });
+    fs.writeFileSync(path.join(scripts, 'fixture.sh'), syntax);
+    fs.writeFileSync(path.join(scripts, 'test-fixture.py'), 'fixture');
+    const script = path.join(work, 'run.sh');
+    fs.writeFileSync(
+      script,
+      `set -eu\nexport PATH="${posix(bin)}:$PATH"\n${infra.script.join('\n')}\n`,
+    );
+    const result = spawnSync(bash, [posix(script)], {
+      cwd: work,
+      encoding: 'utf8',
+      timeout: 15000,
+    });
+    assert.equal(result.status, expected, result.stderr);
+    if (expected === 0) {
+      fs.writeFileSync(
+        path.join(bin, 'python3'),
+        '#!/usr/bin/env bash\nexit 42\n',
+        { mode: 0o700 },
+      );
+      const failed = spawnSync(bash, [posix(script)], {
+        cwd: work,
+        encoding: 'utf8',
+        timeout: 15000,
+      });
+      assert.equal(failed.status, 42, failed.stderr);
+      fs.writeFileSync(
+        path.join(bin, 'python3'),
+        '#!/usr/bin/env bash\nexit 0\n',
+        { mode: 0o700 },
+      );
+    }
+  }
   for (const name of jobs) {
     for (const exitCode of [0, 42]) {
       const work = path.join(temporary, `${name}-${exitCode}`);
@@ -148,6 +201,7 @@ try {
           CI_COMMIT_SHORT_SHA: 'aabbccdd',
           CI_JOB_ID: '123',
           CI_JOB_NAME: name,
+          CI_PROJECT_DIR: work,
           MOCK_BUILD_EXIT: String(exitCode),
         },
       });
@@ -160,7 +214,10 @@ try {
         .readFileSync(path.join(work, 'docker.log'), 'utf8')
         .trim()
         .split('\n');
-      assert.equal(log.length, 1);
+      assert.equal(
+        log.length,
+        name === 'backend-migration-build' && exitCode === 0 ? 2 : 1,
+      );
       assert.ok(log[0].startsWith('build '));
       assert.ok(
         log[0].includes(
@@ -200,8 +257,12 @@ try {
       assert.ok(!fs.readdirSync(work).some((file) => file.endsWith('.tar.gz')));
     }
   }
-  for (const saveExit of [0, 42]) {
-    const work = path.join(temporary, `release-${saveExit}`);
+  for (const [saveExit, runExit] of [
+    [0, 0],
+    [42, 0],
+    [0, 43],
+  ]) {
+    const work = path.join(temporary, `release-${saveExit}-${runExit}`);
     fs.mkdirSync(work);
     const storage = path.join(work, 'images');
     const script = path.join(work, 'run.sh');
@@ -223,19 +284,25 @@ try {
         CI_PIPELINE_ID: '100',
         MOCK_BUILD_EXIT: '0',
         MOCK_SAVE_EXIT: String(saveExit),
+        MOCK_RUN_EXIT: String(runExit),
       },
     });
     assert.equal(
       result.status,
-      saveExit,
+      runExit || saveExit,
       result.stderr || result.error?.message,
     );
     const directory = path.join(storage, 'a'.repeat(40), '100');
-    if (saveExit) {
+    if (saveExit || runExit) {
+      const failedImage = runExit ? 'backend-migration' : 'backend';
       assert.ok(
-        !fs.existsSync(path.join(directory, 'backend-image.tar.gz.sha256')),
+        !fs.existsSync(
+          path.join(directory, `${failedImage}-image.tar.gz.sha256`),
+        ),
       );
-      assert.ok(!fs.existsSync(path.join(directory, 'backend-image.txt')));
+      assert.ok(
+        !fs.existsSync(path.join(directory, `${failedImage}-image.txt`)),
+      );
       continue;
     }
     assert.equal(fs.readdirSync(directory).length, 9);
