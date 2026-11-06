@@ -17,33 +17,12 @@ import type {
 } from './stats.schema';
 
 /**
- * 매출 원장 (docs/api.md 9장, 공급가·결제일/환불일 기준).
- * 재제작 입금에는 공급가가 없어 주문별 n번째 고객 귀책 청구(0원 제외)와 n번째 재제작 입금을 짝짓는다.
+ * 매출 원장 (docs/api.md 9장, 공급가·결제일/환불일 기준). 규칙은 뷰 `stats.revenue` 한 곳에 둔다
+ * (마이그레이션 0021, 자연어 통계 조회도 같은 뷰). 재제작 입금은 주문별 n번째 고객 귀책 청구와 짝짓는다:
  * 미납 청구가 있으면 다시 출력하지 못하고(assertRemakePaid) 되돌림은 출력 뒤에만 되므로 청구와 입금이 번갈아 생긴다.
  */
 const revenueLedger = sql`
-  WITH remake_charges AS (
-    SELECT order_id, remake_charge_krw AS amount,
-           row_number() OVER (PARTITION BY order_id ORDER BY seq) AS n
-    FROM order_status_events
-    WHERE is_rollback AND applied AND fault = 'CUSTOMER' AND remake_charge_krw > 0
-  ), remake_payments AS (
-    SELECT order_id, occurred_at,
-           row_number() OVER (PARTITION BY order_id ORDER BY created_at, id) AS n
-    FROM payments
-    WHERE kind = 'PAYMENT' AND purpose = 'REMAKE' AND status = 'SUCCEEDED'
-  ), revenue AS (
-    SELECT p.occurred_at, 'ORDER' AS kind, o.total_krw AS amount
-    FROM payments p JOIN orders o ON o.id = p.order_id
-    WHERE p.kind = 'PAYMENT' AND p.purpose = 'ORDER' AND p.status = 'SUCCEEDED'
-    UNION ALL
-    SELECT rp.occurred_at, 'REMAKE', rc.amount
-    FROM remake_payments rp JOIN remake_charges rc USING (order_id, n)
-    UNION ALL
-    SELECT p.occurred_at, 'REFUND', -o.total_krw
-    FROM payments p JOIN orders o ON o.id = p.order_id
-    WHERE p.kind = 'REFUND' AND p.purpose = 'ORDER' AND p.status = 'SUCCEEDED'
-  )`;
+  WITH revenue AS (SELECT occurred_at, kind, amount_krw AS amount FROM stats.revenue)`;
 
 const createdAt = sql.raw('created_at'); // orders 접수 시각
 const occurredAt = sql.raw('occurred_at'); // revenue 결제·환불 시각

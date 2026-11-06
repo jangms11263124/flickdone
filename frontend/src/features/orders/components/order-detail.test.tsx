@@ -134,6 +134,10 @@ describe('07 주문 상세 (고객)', () => {
     expect(text(first)).toContain('재제작0회');
     // 기본 후공정(서포트 제거)은 뺀다
     expect(text(first)).not.toContain('서포트 제거');
+    // 품목 번호 · 외부 참조 · DFM 경고 동의는 운영자 화면(10)에만 보인다
+    expect(text(first)).not.toContain('품목 번호');
+    expect(text(first)).not.toContain('외부 참조');
+    expect(text(first)).not.toContain('DFM 경고 동의');
     expect(text(second)).toContain('cover_plate.stl');
     expect(text(second)).toContain('ABS 유사 레진 · 레이어 0.1 mm · 2개');
     expect(text(second)).toContain('출력 방향원래 방향');

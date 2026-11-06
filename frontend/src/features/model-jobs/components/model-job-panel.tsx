@@ -1,8 +1,7 @@
 'use client';
 
 import { useEffect, useState, type ReactNode } from 'react';
-import { Button } from '@/components/ui/button';
-import { Sentences } from '@/components/ui/sentences';
+import { RetryAlert } from '@/features/quotes/components/retry-alert';
 import type { ModelJob, ModelJobFailure } from '../api/model-jobs-api';
 import { canEditValues } from '../utils/job-messages';
 import { jobAnnouncement, jobPhase } from '../utils/job-progress';
@@ -120,15 +119,14 @@ export function ModelJobPanel({
       <p role="status" className="sr-only">
         {job ? jobAnnouncement(job) : ''}
       </p>
+      {/* 다시 할 수 있는 오류: 빨간 상자 없이 빨간 문구와 옆 옅은 파란 작은 버튼 (docs/ui-rules.md 2.3) */}
       {loadError && (
-        <div
-          role="alert"
-          className="mx-auto flex w-full max-w-md flex-wrap items-center justify-between gap-3 rounded-card bg-danger-bg p-3"
-        >
-          <p className="text-label text-danger">
-            <Sentences text={loadError} />
-          </p>
-          <Button onClick={onReload}>다시 불러오기</Button>
+        <div className="mx-auto w-full max-w-md">
+          <RetryAlert
+            message={loadError}
+            actionLabel="다시 불러오기"
+            onRetry={onReload}
+          />
         </div>
       )}
       {/* 대기 → 만드는 중 → 실패로 바뀔 때 툭 바뀌지 않게 짧게 나타낸다 (움직임 줄이기면 globals.css가 끈다) */}

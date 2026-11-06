@@ -41,8 +41,11 @@ export function GenReply({
   text: string;
   onAnswer: (reply: string) => void;
   answering?: boolean;
-  /** 색 · 조건 요청일 때 제작 조건 탭으로 보낸다 (02 탭이 붙으면 S15P31D110-236에서 잇는다) */
-  onOpenConditions?: () => void;
+  /**
+   * 색 · 조건 요청일 때 제작 조건 탭으로 보낸다 (02 탭이 붙으면 S15P31D110-236에서 잇는다).
+   * 색 요청이면 'material'을 넘겨 재질 칸을 바로 보이게 한다 (와이어프레임 EditUploaded "제작 조건에서 재질 보기")
+   */
+  onOpenConditions?: (section?: 'material') => void;
 }>) {
   if (interpretation.kind === 'NEEDS_CLARIFICATION') {
     return (
@@ -69,7 +72,13 @@ export function GenReply({
       )}
       {toConditions && (
         <div className="flex flex-wrap gap-2">
-          <Button onClick={onOpenConditions}>
+          <Button
+            onClick={() =>
+              onOpenConditions?.(
+                code === 'COLOR_IS_MATERIAL' ? 'material' : undefined,
+              )
+            }
+          >
             {code === 'COLOR_IS_MATERIAL'
               ? '제작 조건에서 재질 보기'
               : '제작 조건 보기'}

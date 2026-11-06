@@ -1,7 +1,7 @@
+import { INVALID_EMAIL_MESSAGE } from '@/shared/utils/email';
 import { describe, expect, it } from 'vitest';
 import {
   EMPTY_SIGNUP,
-  INVALID_EMAIL_MESSAGE,
   LOGIN_FIELDS,
   PASSWORD_LENGTH_MESSAGE,
   PASSWORD_TOO_LONG_MESSAGE,

@@ -58,6 +58,11 @@ export function versionName(index: number): string {
   return index === 0 ? '처음 모양' : `수정 ${index}`;
 }
 
+/** 올린 파일 고치기의 모양 이름: 0번은 원본, 그 뒤는 수정 1 · 수정 2 (와이어프레임 EditUploaded '원본 · 수정 1') */
+export function uploadedVersionName(index: number): string {
+  return index === 0 ? '원본' : `수정 ${index}`;
+}
+
 /** "처음 모양을" · "수정 1을" · "수정 2를" */
 export function versionObject(index: number): string {
   if (index === 0) return '처음 모양을';

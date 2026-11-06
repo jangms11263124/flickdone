@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError, NETWORK_ERROR, UNEXPECTED_RESPONSE } from '@/lib/api';
 import { loginFailure, signupFailure } from './auth-error-message';
-import { INVALID_EMAIL_MESSAGE } from './auth-validation';
+import { INVALID_EMAIL_MESSAGE } from '@/shared/utils/email';
 
 const invalid = (...paths: string[]) =>
   new ApiError(400, 'VALIDATION_FAILED', '', {

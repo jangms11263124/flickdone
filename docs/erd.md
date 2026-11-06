@@ -695,8 +695,8 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 | 컬럼 | 타입 | 설명 |
 |---|---|---|
 | `id` | uuid PK | |
-| `kind` | ai_call_kind | `INTERPRET` `SPEC_READ` `DFM_EXPLAIN` `EMBED` `NL3D_INTERPRET`. `SPEC_READ`는 사양서 쪽 이미지 전사(F1-04): `input_file_id` = 사양서, `result` = `{ pages: [{ page, text, dimensions }] }`(가린 글). 성공 행을 같은 사양서의 다음 해석에서 재사용. `NL3D_INTERPRET`는 177·227 자연어 3D 해석·안전 검사로 견적 FK는 null, result에는 interpretationId·category·outcome, 원출력은 null. 선검사는 attempt_no=0, Qwen 호출은 1·2 |
-| `quote_id` | uuid FK → quotes | 견적 관련 호출이면. `EMBED`·`NL3D_INTERPRET`는 null |
+| `kind` | ai_call_kind | `INTERPRET` `SPEC_READ` `DFM_EXPLAIN` `EMBED` `NL3D_INTERPRET` `STATS_ASK`. `STATS_ASK`는 197 자연어 통계 조회로 견적 FK는 null, input_text = 가린 질문, result = `{ sql, rowCount, truncated }` 또는 `{ sql: null, unsupportedReason }`. `SPEC_READ`는 사양서 쪽 이미지 전사(F1-04): `input_file_id` = 사양서, `result` = `{ pages: [{ page, text, dimensions }] }`(가린 글). 성공 행을 같은 사양서의 다음 해석에서 재사용. `NL3D_INTERPRET`는 177·227 자연어 3D 해석·안전 검사로 견적 FK는 null, result에는 interpretationId·category·outcome, 원출력은 null. 선검사는 attempt_no=0, Qwen 호출은 1·2 |
+| `quote_id` | uuid FK → quotes | 견적 관련 호출이면. `EMBED`·`NL3D_INTERPRET`·`STATS_ASK`는 null |
 | `mesh_analysis_id` | uuid FK → mesh_analyses | `EMBED` 대상 (분석 결과) |
 | `print_history_id` | uuid FK → print_history | `EMBED` 대상 (이력 백필·가져오기) |
 | `embedding_version` | varchar | `EMBED`일 때 요청한(활성) 버전. 실패 행에도 기록 |
@@ -1694,6 +1694,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 
 - 앞 이벤트가 성공 응답을 받은 뒤 다음 이벤트를 보낸다
 - `PRINTING`이 `201` 또는 `200 DUPLICATE`를 받은 뒤에만 실제 출력을 시작한다. `LATE`면 출력하지 않는다
+- 시계를 서버와 맞춘다(NTP). `occurredAt`이 주문의 마지막 적용 시각보다 이르면 `LATE`라서, MES 시계가 늦으면 운영자가 방금 바꾼 상태 바로 뒤의 보고(예: `QUEUED` 직후 `PRINTING`)도 `LATE`가 되어 출력하지 못한다
 - 재전송 응답(`Idempotent-Replayed: true`)을 받았으면 출력 전에 `GET /orders/{orderNo}`로 현재 상태·`remakeCount`를 확인한다
 - 재제작은 주문이 `GET /orders?status=QUEUED`에 다시 나타나는 것으로 안다
 

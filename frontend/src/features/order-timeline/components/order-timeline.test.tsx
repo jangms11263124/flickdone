@@ -9,7 +9,7 @@ import {
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StatusAudience } from '@/components/status/status-display';
-import { sampleOrderTimelineSource } from '../api/sample-order-timeline';
+import { sampleOrderTimelineSource } from '../utils/test-sample-timeline';
 import type { OrderStatusEventPage, OrderTimelineSource } from '../types';
 import { statusEvent, statusEventPage } from '../utils/test-status-events';
 import { OrderTimeline } from './order-timeline';

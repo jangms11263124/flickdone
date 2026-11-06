@@ -78,7 +78,20 @@ export function patchQuoteItem(
   });
 }
 
-/** 메모 · 희망 납기 수정 (PATCH /quotes/{quoteNo}) */
+/**
+ * 품목 빼기. DRAFT에서만 되고 빼고 난 견적 전체를 돌려준다. 번호는 다시 쓰지 않는다
+ * (DELETE /quotes/{quoteNo}/items/{itemNo}, 없거나 이미 뺀 품목은 404, DRAFT가 아니면 409 QUOTE_NOT_EDITABLE)
+ */
+export function removeQuoteItem(
+  quoteNo: string,
+  itemNo: number,
+): Promise<DraftQuote> {
+  return apiRequest<DraftQuote>(`${quotePath(quoteNo)}/items/${itemNo}`, {
+    method: 'DELETE',
+  });
+}
+
+/** 사양서 · 메모 · 희망 납기 수정 (PATCH /quotes/{quoteNo}). 사양서를 바꾸거나 빼면(null) 이전 것은 서버가 지운다 */
 export function patchQuote(
   quoteNo: string,
   body: QuotePatch,

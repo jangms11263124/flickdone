@@ -1,8 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { Button } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
+import { RetryAlert } from '@/features/quotes/components/retry-alert';
 import { useModelJobPreview } from '../hooks/use-model-job-preview';
 import {
   pickableVersions,
@@ -15,17 +14,11 @@ import {
   type ModelViewerProps,
   type ViewerModel,
 } from './model-viewer-slot';
+import { MeasurementList } from './measurement-list';
 import { VersionPicker } from './version-picker';
 
 /** 바닥 격자 한 칸 (와이어프레임 GenResult "바닥 격자 한 칸 = 10mm") */
 export const GRID_MM = 10;
-
-const MEASUREMENT_COLUMNS = [
-  '',
-  'grid-cols-1',
-  'grid-cols-2',
-  'grid-cols-2 sm:grid-cols-3',
-];
 
 /**
  * 다 만든 모양을 보는 모델 칸 (와이어프레임 GenResult 왼쪽). 3D 뷰어 자리, 그 아래 이력 고르기(처음 모양 · 수정 N)와
@@ -78,13 +71,14 @@ export function GenResultStage({
             바닥 격자 한 칸 = {GRID_MM}mm
           </p>
         </div>
+        {/* 다시 할 수 있는 오류: 빨간 상자 없이 빨간 문구와 옆 옅은 파란 작은 버튼 (docs/ui-rules.md 2.3) */}
         {preview.error && (
-          <div
-            role="alert"
-            className="mx-4 flex flex-wrap items-center justify-between gap-3 rounded-card bg-danger-bg p-3"
-          >
-            <p className="text-label text-danger">{preview.error}</p>
-            <Button onClick={preview.reload}>다시 불러오기</Button>
+          <div className="px-4">
+            <RetryAlert
+              message={preview.error}
+              actionLabel="다시 불러오기"
+              onRetry={preview.reload}
+            />
           </div>
         )}
         {picks.length > 0 ? (
@@ -99,24 +93,7 @@ export function GenResultStage({
           <div className="pb-1" />
         )}
       </div>
-      <dl
-        className={cn(
-          'grid border-t border-border',
-          MEASUREMENT_COLUMNS[measurements.length],
-        )}
-      >
-        {measurements.map((row) => (
-          <div
-            key={row.term}
-            className="grid gap-0.5 border-border px-4 py-2.5 not-first:border-l max-sm:nth-3:col-span-2 max-sm:nth-3:border-t max-sm:nth-3:border-l-0"
-          >
-            <dt className="text-caption text-muted-foreground">{row.term}</dt>
-            <dd className="text-label font-semibold tabular-nums">
-              {row.value}
-            </dd>
-          </div>
-        ))}
-      </dl>
+      <MeasurementList rows={measurements} />
     </div>
   );
 }

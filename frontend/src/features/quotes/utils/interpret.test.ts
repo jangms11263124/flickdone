@@ -456,6 +456,45 @@ describe('interpretNotice', () => {
       )?.title,
     ).toBe('AI 제안은 여기까지예요.');
   });
+
+  it('사양서를 읽지 못했거나 사양서 치수가 파일 크기와 다르면, 아래 바가 운영자 확인을 보여도 따로 알린다', () => {
+    const shown = { reviewShown: true };
+    expect(
+      interpretNotice(
+        interpretResult({ specUnreviewed: true, needsReview: true }),
+        shown,
+      ),
+    ).toEqual({
+      title: '사양서를 읽지 못했어요.',
+      body: '견적을 받으면 운영자가 사양서를 확인해요.',
+    });
+    const dimensions = {
+      itemNo: 1,
+      field: 'dimensions',
+      message: '사양서 치수와 파일 크기가 달라요',
+      options: [],
+      choices: [],
+    };
+    expect(
+      interpretNotice(
+        interpretResult({ conflicts: [dimensions], needsReview: true }),
+        shown,
+      )?.title,
+    ).toBe('사양서 치수와 파일 크기가 달라요.');
+  });
+});
+
+describe('buildAsks 사양서 치수', () => {
+  it('사양서 치수 모순은 답할 물음으로 보이지 않고, 같은 글의 질문도 빼낸다', () => {
+    const message = '1번 품목: 사양서 치수 50 × 30 × 20mm와 파일 크기가 달라요';
+    const result = interpretResult({
+      conflicts: [
+        { itemNo: 1, field: 'dimensions', message, options: [], choices: [] },
+      ],
+      questions: [message],
+    });
+    expect(buildAsks(result, draftQuote(), materials, new Map())).toEqual([]);
+  });
 });
 
 describe('interpretErrorMessage', () => {
