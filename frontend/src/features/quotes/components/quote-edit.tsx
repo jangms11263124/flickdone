@@ -45,6 +45,7 @@ import { useDraftQuote } from '../hooks/use-draft-quote';
 import { useEstimatePreview } from '../hooks/use-estimate-preview';
 import { useFinalizeGate } from '../hooks/use-finalize-gate';
 import { useQuoteInterpret } from '../hooks/use-quote-interpret';
+import { useSpecAttachment } from '../hooks/use-spec-attachment';
 import { itemConditionsLine, recommendedFields } from '../utils/chat-reply';
 import {
   DUE_KEY,
@@ -77,6 +78,7 @@ import { EstimateTotal, ItemEstimate } from './live-estimate';
 import { QuoteLoadError } from './quote-load-error';
 import { RemoveItemConfirm } from './remove-item-confirm';
 import { RetryAlert } from './retry-alert';
+import { SpecAttachment } from './spec-attachment';
 
 /** 제작 조건 탭에서 쓸 때 입력창 안 글 (와이어프레임 v1.1 QuoteNewConditions) */
 const CONDITIONS_TAB_PLACEHOLDER =
@@ -118,11 +120,17 @@ function QuoteEditSession({
   sessionReady: boolean;
 }) {
   const draft = useDraftQuote(quoteNo);
+  // 사양서 첨부 (F1-04, docs/screens.md 5장 63번)
+  const spec = useSpecAttachment(quoteNo, { setSpecFile: draft.setSpecFile });
   // 새로고침해도 interpret를 다시 부르지 않고 불러온 견적의 interpretation으로 회차 · 되물음을 되살린다
   const ai = useQuoteInterpret(quoteNo, {
     quote: draft.quote,
     reload: draft.reload,
-    onResult: (result) => draft.setNeedsReview(result.needsReview),
+    onResult: (result) => {
+      draft.setNeedsReview(result.needsReview);
+      // 붙어 있던 사양서는 이 해석과 함께 AI에게 갔다 (해석 중에는 첨부를 잠근다)
+      spec.markRead(result);
+    },
   });
   const [catalog, setCatalog] = useState<{
     materials: Material[];
@@ -211,6 +219,8 @@ function QuoteEditSession({
     entries.map((e) => e.readiness),
     summary.estimable,
     draft.saving,
+    // 사양서를 붙이거나 AI가 읽으면 서버의 검토 판정이 바뀐다 (사양서를 읽지 않으면 운영자 확인)
+    spec.spec ? `${spec.spec.fileId}:${ai.result?.round ?? ''}` : '',
   );
   // 운영자 확인 미리 안내는 모든 파일이 준비된 뒤에만 보인다. 분석 중인 파일은 검토 사유로 세지 않아 끝나면 바뀔 수 있다(docs/api.md 5장 estimate)
   const review = summary.allReady ? estimate.preview : null;
@@ -228,6 +238,7 @@ function QuoteEditSession({
   );
   let waitText: string | undefined;
   if (uploads.busy) waitText = '파일을 다 올리면 이 글로 조건을 채워드려요';
+  else if (spec.busy) waitText = '사양서를 다 붙이면 이 글로 조건을 채워드려요';
   else if (analyzing) waitText = '파일 분석이 끝나면 이 글로 조건을 채워드려요';
   const chat = useConditionsChat({
     ai,
@@ -488,7 +499,7 @@ function QuoteEditSession({
                 }
               />
 
-              {/* 파일을 더 올릴 때 쓰는 단위는 왼쪽, 준비 중인 사양서 첨부는 오른쪽에 둔다.
+              {/* 파일을 더 올릴 때 쓰는 단위는 왼쪽, 사양서 첨부는 오른쪽에 둔다.
               화면 어디에 끌어다 놓아도 올라가지만 안내 문구는 두지 않는다(끌면 "놓으면 파일이 추가돼요"가 뜬다) */}
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border px-4 py-2">
                 <UnitField
@@ -498,15 +509,13 @@ function QuoteEditSession({
                   disabled={locked}
                   className="gap-3"
                 />
-                {/* 사양서 첨부는 PATCH /quotes/{quoteNo}의 specFileId가 붙으면 연다 (P1).
-                '준비 중'은 꺼진 버튼 글자 안에 붙인다 (docs/ui-rules.md 2.8) */}
-                <Button
-                  variant="quiet"
-                  disabled
-                  className="min-h-11 sm:ml-auto"
-                >
-                  도면 · 사양서 첨부 · 준비 중
-                </Button>
+                {/* 붙이면 AI 대화 탭에서 사양서를 읽히는 법을 보인다 (docs/screens.md 5장 63 · 64번).
+                    AI가 읽는 동안 바꾸면 판이 바뀌어 결과가 버려져 잠근다 */}
+                <SpecAttachment
+                  state={spec}
+                  onAttached={() => setChosenTab('chat')}
+                  disabled={locked}
+                />
               </div>
 
               {uploads.items.length > 0 && (
@@ -548,6 +557,7 @@ function QuoteEditSession({
               catalog={catalog}
               priceable={priceable}
               waitText={waitText}
+              spec={spec.unread ? spec.spec : null}
               onUpdateItem={(itemNo, patch) =>
                 void draft.updateItem(itemNo, patch)
               }
@@ -723,6 +733,11 @@ function QuoteEditSession({
           summary={summary}
           review={review}
           checkFailed={estimate.checkFailed}
+          specNote={
+            spec.unread && !ai.limitReached
+              ? 'AI 대화로 사양서를 먼저 보내주세요.'
+              : undefined
+          }
           compact={!detailOpen}
           className={cn(statusBelow && 'lg:col-start-1 lg:row-start-3')}
         />
@@ -753,6 +768,7 @@ function QuoteEditSession({
               !summary.allReady ||
               draft.saving ||
               uploads.busy ||
+              spec.busy ||
               ai.interpreting ||
               chat.pending !== null
             }

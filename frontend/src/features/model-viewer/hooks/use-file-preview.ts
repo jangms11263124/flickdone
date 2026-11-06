@@ -12,11 +12,14 @@ import type { ModelLoadFailure, ViewerModel } from '../types';
 
 export type PreviewProblem =
   | 'waiting'
+  | 'preview-not-ready'
   | 'deleted'
   | 'inaccessible'
   | 'invalid'
   | 'unsupported'
   | 'unavailable';
+const MAX_ORIGINAL_PREVIEW_BYTES = 10 * 1024 * 1024;
+
 type Loaded = {
   key: string;
   file: FileDetails | null;
@@ -95,6 +98,20 @@ export function useFilePreview(
           !['PREVIEW', 'ORIGINAL'].includes(download.source)
         )
           throw new PreviewError('unavailable');
+        // PREVIEW 요청도 서버 메시가 없으면 원본을 돌려줍니다. 큰 원본은 브라우저에서 열지 않습니다.
+        if (
+          download.source === 'ORIGINAL' &&
+          file.sizeBytes !== null &&
+          file.sizeBytes > MAX_ORIGINAL_PREVIEW_BYTES
+        ) {
+          setLoaded({
+            key,
+            file,
+            download: null,
+            problem: 'preview-not-ready',
+          });
+          return;
+        }
         setLoaded({ key, file, download, problem: null });
         // 한 번 받은 URL은 영구 주소가 아닙니다. 만료 전 재발급하며 실패하면 수동 재시도를 제공합니다.
         timer = setTimeout(

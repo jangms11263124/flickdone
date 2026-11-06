@@ -91,7 +91,7 @@ export function removeQuoteItem(
   });
 }
 
-/** 메모 · 희망 납기 수정 (PATCH /quotes/{quoteNo}) */
+/** 사양서 · 메모 · 희망 납기 수정 (PATCH /quotes/{quoteNo}). 사양서를 바꾸거나 빼면(null) 이전 것은 서버가 지운다 */
 export function patchQuote(
   quoteNo: string,
   body: QuotePatch,
