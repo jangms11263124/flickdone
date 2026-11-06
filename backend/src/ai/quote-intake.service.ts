@@ -360,6 +360,7 @@ export class QuoteIntakeService {
       .select({
         inputFileId: s.aiCallLogs.inputFileId,
         schemaValid: s.aiCallLogs.schemaValid,
+        result: s.aiCallLogs.result,
       })
       .from(s.aiCallLogs)
       .where(

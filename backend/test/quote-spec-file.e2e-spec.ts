@@ -54,8 +54,13 @@ const getQuote = (f: QuoteFixture, authorization = f.customer.authorization) =>
     .get(`/api/v1/quotes/${f.quoteNo}`)
     .set('Authorization', authorization)
     .expect(200);
-/** 그 사양서를 넘긴 해석 회차 기록 (schemaValid: 결과 형식이 맞음 = 성공) */
-const interpretLog = (f: QuoteFixture, fileId: string, schemaValid: boolean) =>
+/** 그 사양서를 넘긴 해석 회차 기록 (schemaValid: 결과 형식이 맞음 = 성공, result.stale: 해석하는 사이 조건이 바뀜) */
+const interpretLog = (
+  f: QuoteFixture,
+  fileId: string,
+  schemaValid: boolean,
+  result: Record<string, unknown> = {},
+) =>
   context.db.insert(s.aiCallLogs).values({
     id: randomUUID(),
     quoteId: f.quote.id,
@@ -64,7 +69,7 @@ const interpretLog = (f: QuoteFixture, fileId: string, schemaValid: boolean) =>
     attemptNo: 1,
     inputFileId: fileId,
     schemaValid,
-    result: {},
+    result,
   });
 
 describe('276 접수 응답의 붙은 사양서', () => {
@@ -160,6 +165,35 @@ describe('276 접수 응답의 붙은 사양서', () => {
     expect(intake((await getQuote(f)).body).specFile?.interpreted).toBe(false);
     await interpretLog(f, spec.id, true);
     expect(intake((await getQuote(f)).body).specFile?.interpreted).toBe(true);
+  });
+
+  it('해석하는 사이 조건이 바뀐 회차(stale)는 읽은 것으로 치지 않는다 (S15P31D110-281)', async () => {
+    const f = await quoteFixture(context);
+    const spec = await specDoc(f);
+    await patchQuote(f, { specFileId: spec.publicId });
+    await interpretLog(f, spec.id, true, { stale: true });
+    expect(intake((await getQuote(f)).body).specFile?.interpreted).toBe(false);
+    await interpretLog(f, spec.id, true, { stale: false });
+    expect(intake((await getQuote(f)).body).specFile?.interpreted).toBe(true);
+  });
+
+  it('stale 회차만 있으면 견적 받기는 사양서 미확인 키워드 검토로 간다 (S15P31D110-281)', async () => {
+    const f = await quoteFixture(context, 1, { quantity: 1 });
+    await measured(context, f.files[0]!);
+    const spec = await specDoc(f);
+    await patchQuote(f, { specFileId: spec.publicId });
+    await interpretLog(f, spec.id, true, { stale: true });
+    const result = quoteResult(
+      (await quoteRequest(context, f, 'finalize').expect(201)).body,
+    );
+    expect(result.status).toBe('IN_REVIEW');
+    const tasks = await context.db
+      .select()
+      .from(s.reviewTasks)
+      .where(eq(s.reviewTasks.quoteId, f.quote.id));
+    expect(tasks.some((t) => t.reasons.some((r) => r.code === 'KEYWORD'))).toBe(
+      true,
+    );
   });
 
   it.each([false, true])(
