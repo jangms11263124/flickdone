@@ -1,4 +1,4 @@
-import { shouldReviewIntake } from './intake-review';
+import { shouldReviewIntake, specInterpreted } from './intake-review';
 import { createHash } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { and, asc, desc, eq, isNull, max, sql } from 'drizzle-orm';
@@ -11,7 +11,11 @@ import { uuidv7 } from '../common/uuid';
 import { parseBody } from '../common/validation';
 import { DRIZZLE, type Db } from '../db/drizzle.module';
 import * as s from '../db/schema';
-import { firstFileProblem, type FileProblem } from '../files/file-errors';
+import {
+  fileProblem,
+  firstFileProblem,
+  type FileProblem,
+} from '../files/file-errors';
 import { clarificationMaxRounds } from '../policy/policy.schema';
 import {
   IntakeAuthentication,
@@ -322,7 +326,8 @@ export class QuoteIntakeService {
     );
     return { items, baseVersion, keywordTexts, draftOptions };
   }
-  private async response(tx: Tx, quote: Quote) {
+  /** 접수용 형식 (api.md 5장). 고객 응답 전부와 운영자·관리자의 확정 전 조회가 같이 쓴다 */
+  async response(tx: Tx, quote: Quote) {
     const snapshot = await this.snapshot(tx, quote);
     return {
       quoteNo: quote.quoteNo,
@@ -339,7 +344,35 @@ export class QuoteIntakeService {
         options: item.current,
         draftOptions: snapshot.draftOptions[index] ?? null,
       })),
+      specFile: await this.specFile(tx, quote),
       interpretation: await this.interpretation(tx, quote),
+    };
+  }
+  /** 붙은 사양서 (S15P31D110-276). 없거나 삭제됐으면 null. interpreted는 견적 받기의 키워드 검토와 같은 판정 */
+  private async specFile(tx: Tx, quote: Quote) {
+    if (!quote.specFileId) return null;
+    const [file] = await tx
+      .select()
+      .from(s.uploadedFiles)
+      .where(eq(s.uploadedFiles.id, quote.specFileId));
+    if (!file || fileProblem(file) === 'FILE_DELETED') return null;
+    const logs = await tx
+      .select({
+        inputFileId: s.aiCallLogs.inputFileId,
+        schemaValid: s.aiCallLogs.schemaValid,
+      })
+      .from(s.aiCallLogs)
+      .where(
+        and(
+          eq(s.aiCallLogs.quoteId, quote.id),
+          eq(s.aiCallLogs.kind, 'INTERPRET'),
+          eq(s.aiCallLogs.inputFileId, file.id),
+        ),
+      );
+    return {
+      fileId: file.publicId,
+      name: file.originalName ?? file.publicId,
+      interpreted: specInterpreted(logs, file.id),
     };
   }
   /**
