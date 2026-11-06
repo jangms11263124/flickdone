@@ -746,33 +746,49 @@ describe('Jira 29 견적 기반 주문 생성 — 실제 공통 모듈·PostgreS
   it('시나리오 3: 같은 키 요청이 처리 중이면 409 IDEMPOTENCY_KEY_IN_PROGRESS, 끝난 뒤 재전송은 처음 응답', async () => {
     const f = await fixture();
     const key = randomUUID();
+    // 첫 요청을 주문 저장 직전에 시험이 쥔 잠금으로 붙잡는다. 409를 확인한 뒤 풀어 시간에 기대지 않는다
+    const lock = 195003;
     await context.pool.query(
-      `CREATE FUNCTION creation_slow() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_sleep(1); RETURN NEW; END $$`,
+      `CREATE FUNCTION creation_hold() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN SET LOCAL lock_timeout = '20s'; PERFORM pg_advisory_xact_lock(${lock}); RETURN NEW; END $$`,
     );
     await context.pool.query(
-      'CREATE TRIGGER creation_slow BEFORE INSERT ON orders FOR EACH ROW EXECUTE FUNCTION creation_slow()',
+      'CREATE TRIGGER creation_hold BEFORE INSERT ON orders FOR EACH ROW EXECUTE FUNCTION creation_hold()',
     );
+    const holder = await context.pool.connect();
     let first: request.Response;
     try {
+      await holder.query('SELECT pg_advisory_lock($1)', [lock]);
       const pending = send(f, f.command, key).then((response) => response);
-      for (let i = 0; i < 100 && !(await keyRow(f, key)); i++)
+      // 첫 요청이 키를 잡고 주문 저장에서 잠금을 기다릴 때까지
+      const waiting = async () =>
+        (
+          await context.pool.query(
+            "SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND objid = $1 AND NOT granted",
+            [lock],
+          )
+        ).rowCount;
+      for (let i = 0; i < 500 && !(await waiting()); i++)
         await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(await waiting()).toBe(1);
       expectError(
         await send(f, f.command, key),
         409,
         'IDEMPOTENCY_KEY_IN_PROGRESS',
       );
+      await holder.query('SELECT pg_advisory_unlock($1)', [lock]);
       first = await pending;
     } finally {
-      await context.pool.query('DROP TRIGGER creation_slow ON orders');
-      await context.pool.query('DROP FUNCTION creation_slow()');
+      await holder.query('SELECT pg_advisory_unlock_all()');
+      holder.release();
+      await context.pool.query('DROP TRIGGER creation_hold ON orders');
+      await context.pool.query('DROP FUNCTION creation_hold()');
     }
     expect(first.status).toBe(201);
     const replay = await send(f, f.command, key).expect(201);
     expect(replay.headers['idempotent-replayed'] as unknown).toBe('true');
     expect(replay.body as unknown).toEqual(first.body as unknown);
     expect((await saved(f)).events).toHaveLength(1);
-  });
+  }, 30_000);
 
   it('인증과 소유 확인 후 계정이 바뀌면 잠금 단계에서 거부한다', async () => {
     const f = await fixture();
