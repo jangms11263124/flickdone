@@ -1,0 +1,70 @@
+import { describe, expect, it } from 'vitest';
+import {
+  PHONE_FORMAT_MESSAGE,
+  profilePatch,
+  profileValues,
+  validateProfile,
+} from './profile-form';
+
+const user = { name: '김오리', phone: '010-1234-5678' };
+
+describe('profileValues', () => {
+  it('비어 있는 항목(null)은 빈 칸으로 연다', () => {
+    expect(profileValues({ name: null, phone: null })).toEqual({
+      name: '',
+      phone: '',
+    });
+    expect(profileValues(user)).toEqual(user);
+  });
+});
+
+describe('profilePatch', () => {
+  it('바뀐 항목만 앞뒤 공백을 빼고 보낸다', () => {
+    expect(
+      profilePatch(user, { name: '  박오리 ', phone: user.phone }),
+    ).toEqual({ name: '박오리' });
+  });
+
+  it('비운 항목은 null로 지운다', () => {
+    expect(profilePatch(user, { name: user.name, phone: '   ' })).toEqual({
+      phone: null,
+    });
+  });
+
+  it('없던 항목을 채우면 보낸다', () => {
+    expect(
+      profilePatch({ name: null, phone: null }, { name: '김오리', phone: '' }),
+    ).toEqual({ name: '김오리' });
+  });
+
+  it('바뀐 것이 없으면(공백만 다름 포함) null — 빈 본문은 서버가 400으로 거절한다', () => {
+    expect(profilePatch(user, { name: '김오리 ', phone: user.phone })).toBe(
+      null,
+    );
+    expect(
+      profilePatch(
+        { name: null, phone: null },
+        profileValues({ name: null, phone: null }),
+      ),
+    ).toBe(null);
+  });
+});
+
+describe('validateProfile', () => {
+  it('둘 다 비워도 된다', () => {
+    expect(validateProfile({ name: '', phone: '' })).toEqual({});
+  });
+
+  it('연락처는 숫자와 전화번호 기호(- + 괄호 공백)만 받는다', () => {
+    for (const phone of [
+      '010-1234-5678',
+      '+82 10 1234 5678',
+      '(02) 123-4567',
+    ]) {
+      expect(validateProfile({ name: '', phone })).toEqual({});
+    }
+    expect(validateProfile({ name: '', phone: '010-abcd' })).toEqual({
+      phone: PHONE_FORMAT_MESSAGE,
+    });
+  });
+});
