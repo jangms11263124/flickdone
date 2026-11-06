@@ -468,6 +468,22 @@ describe('Jira 29 견적 기반 주문 생성 — 실제 공통 모듈·PostgreS
     },
   );
 
+  it('시나리오 12: 합계 7,200원(샘플 Q01) 견적은 409, 부족액 12,800원, 견적은 QUOTED 그대로', async () => {
+    const f = await fixture();
+    await context.db
+      .update(s.quoteRevisions)
+      .set({ totalKrw: 7200, vatKrw: 720 })
+      .where(eq(s.quoteRevisions.id, f.revision.id));
+    const before = await state(f);
+    const response = await send(f);
+    expectError(response, 409, 'MINIMUM_ORDER_NOT_MET');
+    expect(response.body as unknown).toMatchObject({
+      error: { details: { total: 7200, shortfallKrw: 12800 } },
+    });
+    expect(await state(f)).toEqual(before);
+    expect(before?.quote_status).toBe('QUOTED');
+  });
+
   it('부가세를 포함해 2만원이어도 공급가 미달이면 거부한다', async () => {
     const f = await fixture();
     await context.db
@@ -689,7 +705,7 @@ describe('Jira 29 견적 기반 주문 생성 — 실제 공통 모듈·PostgreS
     expect(responses.map((r) => r.status)).toEqual([201, 201]);
   });
 
-  it('다른 키의 동일 견적 동시 요청은 한 번만 구매한다', async () => {
+  it('시나리오 3: 다른 키의 동일 견적 동시 요청은 한 번만 구매한다', async () => {
     const f = await fixture();
     const responses = await Promise.all(
       Array.from({ length: 5 }, () => send(f)),
@@ -701,14 +717,29 @@ describe('Jira 29 견적 기반 주문 생성 — 실제 공통 모듈·PostgreS
     expect((await saved(f)).events).toHaveLength(1);
   });
 
-  it('같은 키 동시 요청은 처리 중 409 또는 최초 응답만 반환한다', async () => {
+  it('시나리오 3: 같은 키 동시 요청은 처리 중 409 또는 최초 응답만, 끝난 뒤 재전송은 처음 응답', async () => {
     const f = await fixture();
     const key = randomUUID();
     const responses = await Promise.all(
       Array.from({ length: 5 }, () => send(f, f.command, key)),
     );
-    expect(responses.every((r) => [201, 409].includes(r.status))).toBe(true);
-    expect(responses.some((r) => r.status === 201)).toBe(true);
+    for (const response of responses.filter((r) => r.status !== 201))
+      expectError(response, 409, 'IDEMPOTENCY_KEY_IN_PROGRESS');
+    const created = responses.filter((r) => r.status === 201);
+    const [first] = created.filter(
+      (r) => r.headers['idempotent-replayed'] === undefined,
+    );
+    expect(first).toBeDefined();
+    for (const response of created)
+      expect(response.body as unknown).toEqual(first!.body as unknown);
+    const replay = await send(f, f.command, key).expect(201);
+    expect(replay.headers['idempotent-replayed'] as unknown).toBe('true');
+    expect(replay.body as unknown).toEqual(first!.body as unknown);
+    const orders = await context.db
+      .select({ id: s.orders.id })
+      .from(s.orders)
+      .where(eq(s.orders.quoteId, f.quote.id));
+    expect(orders).toHaveLength(1);
     expect((await saved(f)).events).toHaveLength(1);
   });
 

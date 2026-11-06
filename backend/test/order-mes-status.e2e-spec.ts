@@ -3,12 +3,15 @@ import { and, asc, eq } from 'drizzle-orm';
 import request, { type Response } from 'supertest';
 import type { ErrorBody } from '../src/common/api-error';
 import * as s from '../src/db/schema';
+import { orderListResponseSchema } from '../src/orders/order-query.schema';
 import { statusEventResponseSchema } from '../src/orders/orders.controller';
+import { renderMail } from './support/notification-render';
 import {
   authenticatedOrder,
   createOrderAuthHarness,
   createServiceClient,
   transition,
+  type AuthenticatedOrder,
   type OrderAuthHarness,
 } from './support/order-auth.fixture';
 
@@ -49,13 +52,14 @@ describeIfDb('MES 상태 보고 (e2e)', () => {
     await transition(context, f, f.staff.authorization, randomUUID()).expect(
       201,
     );
-    const items = await context.db
+    return { ...f, items: await itemsOf(f.orderId) };
+  }
+  const itemsOf = (orderId: string) =>
+    context.db
       .select()
       .from(s.orderItems)
-      .where(eq(s.orderItems.orderId, f.orderId))
+      .where(eq(s.orderItems.orderId, orderId))
       .orderBy(asc(s.orderItems.itemNo));
-    return { ...f, items };
-  }
   const orderRow = async (id: string) =>
     (await context.db.select().from(s.orders).where(eq(s.orders.id, id)))[0]!;
   const events = (orderId: string) =>
@@ -73,10 +77,7 @@ describeIfDb('MES 상태 보고 (e2e)', () => {
     )
       .map((n) => n.template)
       .filter((t) => t.startsWith('ORDER_') && t !== 'ORDER_RECEIVED');
-  const rollback = (
-    f: Awaited<ReturnType<typeof queued>>,
-    body: Record<string, unknown>,
-  ) =>
+  const rollback = (f: AuthenticatedOrder, body: Record<string, unknown>) =>
     http()
       .post(`/api/v1/orders/${f.orderNo}/status-events`)
       .set('Authorization', f.staff.authorization)
@@ -175,7 +176,7 @@ describeIfDb('MES 상태 보고 (e2e)', () => {
     ]);
   });
 
-  it('시나리오 5·9: 되돌림 뒤 1차 출력의 늦은 PRINTING·COMPLETED는 LATE로 기록만, 2차는 정상 적용', async () => {
+  it('시나리오 5: 되돌림 뒤 1차 출력의 늦은 PRINTING·COMPLETED는 LATE로 기록만, 2차는 정상 적용', async () => {
     const f = await queued();
     await report(f.orderNo, { toStatus: 'PRINTING', occurredAt: at(1) }).expect(
       201,
@@ -234,6 +235,83 @@ describeIfDb('MES 상태 보고 (e2e)', () => {
     ]);
   }, 30_000);
 
+  it('시나리오 9: MES 스텁 시연 (결제 확인 → 대기 조회 → 출력·완료 → 같은 키 재전송 → 되돌림 → 늦은 완료 → 재출력 → 출고)', async () => {
+    // ① 운영자가 검토·결제 확인(API)·제작 대기로 보낸다
+    const f = await authenticatedOrder(context, 'REVIEWING');
+    await transition(context, f, f.staff.authorization, randomUUID()).expect(
+      201,
+    );
+    const { totalKrw, vatKrw } = await orderRow(f.orderId);
+    await http()
+      .post(`/api/v1/orders/${f.orderNo}/payments/confirm`)
+      .set('Authorization', f.staff.authorization)
+      .send({
+        amountKrw: totalKrw + vatKrw,
+        method: 'BANK_TRANSFER',
+        paidAt: new Date().toISOString(),
+      })
+      .expect(201);
+    await transition(
+      context,
+      { ...f, target: 'QUEUED' },
+      f.staff.authorization,
+      randomUUID(),
+    ).expect(201);
+    // ② 스텁의 제작 대기 조회
+    const waiting = async () =>
+      orderListResponseSchema
+        .parse(
+          (
+            await http()
+              .get('/api/v1/orders?status=QUEUED&size=100')
+              .set('Authorization', mes.authorization)
+              .expect(200)
+          ).body,
+        )
+        .items.find((order) => order.orderNo === f.orderNo);
+    expect(await waiting()).toMatchObject({ status: 'QUEUED', remakeCount: 0 });
+    // ③ PRINTING → COMPLETED, ④ 같은 키·시각 재전송은 처음 응답
+    await report(f.orderNo, {
+      toStatus: 'PRINTING',
+      occurredAt: at(0.5),
+    }).expect(201);
+    const completed = { toStatus: 'COMPLETED', occurredAt: at(1) };
+    const key = randomUUID();
+    const first = await report(f.orderNo, completed, { key }).expect(201);
+    const replay = await report(f.orderNo, completed, { key }).expect(201);
+    expect(replay.headers['idempotent-replayed']).toBe('true');
+    expect(replay.body).toEqual(first.body);
+    // ⑤ 운영자 되돌림 (품목 01, 회사 귀책). 되돌아온 주문은 다시 대기 목록에 나온다
+    await new Promise((resolve) => setTimeout(resolve, 1_200));
+    const [item01] = await itemsOf(f.orderId);
+    await rollback(f, { itemNos: [item01!.itemNo], fault: 'COMPANY' }).expect(
+      201,
+    );
+    expect(await waiting()).toMatchObject({ status: 'QUEUED', remakeCount: 1 });
+    // ⑥ 새 키, 되돌림 이전 시각의 COMPLETED는 기록만
+    const late = await report(f.orderNo, completed).expect(200);
+    expect(late.body).toMatchObject({
+      fromStatus: 'QUEUED',
+      toStatus: 'COMPLETED',
+      applied: false,
+      notAppliedReason: 'LATE',
+    });
+    // ⑦ PRINTING → COMPLETED, ⑧ SHIPPED
+    for (const [toStatus, seconds] of [
+      ['PRINTING', 0.5],
+      ['COMPLETED', 1],
+      ['SHIPPED', 1.5],
+    ] as const)
+      await report(f.orderNo, { toStatus, occurredAt: at(seconds) }).expect(
+        201,
+      );
+    const order = await orderRow(f.orderId);
+    expect([order.status, order.remakeCount]).toEqual(['SHIPPED', 1]);
+    expect((await itemsOf(f.orderId)).map((item) => item.remakeCount)).toEqual([
+      1, 0,
+    ]);
+  }, 30_000);
+
   it('시나리오 13: 고객 귀책 재제작 청구 미납이면 PRINTING 409, 입금 확인 뒤 201', async () => {
     const f = await queued();
     await report(f.orderNo, { toStatus: 'PRINTING', occurredAt: at(1) }).expect(
@@ -242,6 +320,23 @@ describeIfDb('MES 상태 보고 (e2e)', () => {
     await new Promise((resolve) => setTimeout(resolve, 1_100));
     await rollback(f, { fault: 'CUSTOMER', remakeChargeKrw: 30000 }).expect(
       201,
+    );
+    // 재제작 안내 알림에 새 예상 납기가 들어간다
+    const [rollbackEvent] = (await events(f.orderId)).filter(
+      (e) => e.isRollback,
+    );
+    const dueDate = rollbackEvent!.remakeDueDate!.toISOString().slice(0, 10);
+    const [notice] = await context.db
+      .select()
+      .from(s.notifications)
+      .where(
+        and(
+          eq(s.notifications.orderId, f.orderId),
+          eq(s.notifications.template, 'ORDER_REMAKE_CHARGE'),
+        ),
+      );
+    expect((await renderMail(context.db, notice!))?.text).toContain(
+      `새 예상 납기: ${dueDate}`,
     );
     const unpaid = await report(f.orderNo, {
       toStatus: 'PRINTING',
@@ -264,6 +359,20 @@ describeIfDb('MES 상태 보고 (e2e)', () => {
     await report(f.orderNo, { toStatus: 'PRINTING', occurredAt: at(2) }).expect(
       201,
     );
+    const detail = await http()
+      .get(`/api/v1/orders/${f.orderNo}`)
+      .set('Authorization', f.staff.authorization)
+      .expect(200);
+    expect(detail.body).toMatchObject({
+      status: 'PRINTING',
+      remakeCharge: {
+        totalKrw: 30000,
+        vatKrw: 3000,
+        paidKrw: 33000,
+        pending: false,
+        dueDate,
+      },
+    });
   }, 30_000);
 
   it('판정표 409: 되돌림 요청·앞 상태·끝난 상태에서 다른 상태, 제때 온 건너뛰기 / 늦은 건너뛰기는 LATE', async () => {
@@ -311,6 +420,41 @@ describeIfDb('MES 상태 보고 (e2e)', () => {
         .filter((e) => e.source === 'MES')
         .map((e) => e.toStatus),
     ).toEqual(['COMPLETED', 'PRINTING', 'COMPLETED', 'SHIPPED']);
+  });
+
+  it('시나리오 16: PRINTING 주문에 QUEUED, COMPLETED 주문에 과거 PRINTING은 시각과 상관없이 409, 이력·상태 그대로', async () => {
+    const f = await queued();
+    await report(f.orderNo, {
+      toStatus: 'PRINTING',
+      occurredAt: at(0.5),
+    }).expect(201);
+    for (const occurredAt of [at(1), at(-3600)])
+      expect(
+        code(
+          await report(f.orderNo, { toStatus: 'QUEUED', occurredAt }).expect(
+            409,
+          ),
+        ),
+      ).toBe('INVALID_STATUS_TRANSITION');
+    expect((await orderRow(f.orderId)).status).toBe('PRINTING');
+    await report(f.orderNo, {
+      toStatus: 'COMPLETED',
+      occurredAt: at(1),
+    }).expect(201);
+    for (const occurredAt of [at(-3600), at(2)])
+      expect(
+        code(
+          await report(f.orderNo, { toStatus: 'PRINTING', occurredAt }).expect(
+            409,
+          ),
+        ),
+      ).toBe('INVALID_STATUS_TRANSITION');
+    expect((await orderRow(f.orderId)).status).toBe('COMPLETED');
+    expect(
+      (await events(f.orderId))
+        .filter((e) => e.source === 'MES')
+        .map((e) => e.toStatus),
+    ).toEqual(['PRINTING', 'COMPLETED']);
   });
 
   it('범위·인증: 폐기·모르는 토큰 401, 취소·반려·모르는 상태 403, 쓰기 범위 없음 403, 범위에 없는 상태 403', async () => {

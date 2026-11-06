@@ -1802,6 +1802,29 @@ evaluateReviewRules(policy, quote, context): ReviewReason[]
 | 15 | 품목 2개 주문(품목 합계 12,593·254,092)에서 `fault: CUSTOMER`, `itemNos: [두 번째 품목]`, `remakeChargeKrw` 생략으로 되돌림 / `fault: COMPANY`에 `remakeChargeKrw` 보냄 | 첫째 `201`, 청구액 254,092(부가세 25,409), `remakeCharge.dueDate` = 되돌림 일자 기준 그 품목 납기. 둘째 `400 VALIDATION_FAILED` |
 | 16 | `PRINTING` 주문에 MES가 `QUEUED`(되돌림) 전송 / `COMPLETED` 주문에 `occurredAt`이 과거인 `PRINTING` 전송 | 둘 다 `409 INVALID_STATUS_TRANSITION`, 이력 없음, 상태 그대로 (되돌림·뒤로 가기는 시각과 상관없이 거부) |
 
+### 시나리오별 시험 위치 (S15P31D110-195)
+
+BE 시험은 실제 PostgreSQL 일회용 DB로 돈다(`backend`의 e2e, 워커는 `backend/worker/tests`). 시험 이름이 `시나리오 N`으로 시작하는 것은 그 이름으로 찾는다.
+
+| # | 시험 위치 | 담당 |
+|---|---|---|
+| 1 | 감시기: `backend/test/analysis-queue.e2e-spec.ts` 「16: 점유 만료 + 시도 남음 …」·「15: 점유가 만료됐고 시도를 다 썼으면 WORKER_ERROR」 / 워커: `backend/worker/tests/test_local.py` `test_running_work_is_skipped_and_expired_lease_is_reclaimed`, `test_repository.py` `test_retry_backoff_and_total_three_attempts` | BE(감시기 -155), 워커 이종원(-160·-163) |
+| 2 | `backend/worker/tests/test_repository.py` `test_old_owner_loses_all_write_permissions`·`test_deadline_blocks_heartbeat_and_late_success_even_without_replacement`, `test_execution.py` `test_lost_lease_never_stores_failure_or_success` | 워커 이종원(-160) |
+| 3 | `backend/test/order-creation.e2e-spec.ts` 「시나리오 3」 2건 | BE |
+| 4 | `backend/test/quote-revisions.e2e-spec.ts` 「오래된 baseRevisionNo는 409 …」 | BE |
+| 5 | `backend/test/order-mes-status.e2e-spec.ts` 「시나리오 5」 | BE |
+| 6 | 후처리 재시도: `backend/test/analysis-events.e2e-spec.ts` 「감시기 5」 12번 / 화면 재조회는 FE 시험 | BE, FE |
+| 7 | `backend/test/notifications.e2e-spec.ts` 「시나리오 7」 | BE |
+| 8 | `backend/test/files.e2e-spec.ts` 「비회원 20개 상한: 동시에 30번 …」 | BE |
+| 9 | `backend/test/order-mes-status.e2e-spec.ts` 「시나리오 9」(API로 같은 순서) / 스텁 명령: `backend/test/mes-stub.e2e-spec.ts` | BE |
+| 10 | `backend/test/order-refund.e2e-spec.ts` 「시나리오 10」 2건 | BE |
+| 11 | `backend/test/quote-calculation.e2e-spec.ts` 「시나리오 11」 | BE |
+| 12 | `backend/test/order-creation.e2e-spec.ts` 「시나리오 12」 | BE |
+| 13 | `backend/test/order-mes-status.e2e-spec.ts` 「시나리오 13」 | BE |
+| 14 | `backend/test/quote-calculation.e2e-spec.ts` 「시나리오 14」 | BE |
+| 15 | `backend/test/order-transitions.e2e-spec.ts` 「시나리오 15」 | BE |
+| 16 | `backend/test/order-mes-status.e2e-spec.ts` 「시나리오 16」 | BE |
+
 ## 14. 자연어 3D 작업
 
 구현: S15P31D110-174(접수·조회·취소·진행 중 조회·변경 신호 SSE, GPU 워커 내부 API 14.2, 점유·마감 감시기), 177·227(고객 문장 해석·요청 안전 검사), 212(CPU 단계 발행·워커), 173(GPU Pull 워커), 175(결과 등록·미리보기 URL). 각 구성의 경계와 결과 형식은 [자연어 3D 연동 계약](./ai/213-nl3d-contract.md)을 따른다.
