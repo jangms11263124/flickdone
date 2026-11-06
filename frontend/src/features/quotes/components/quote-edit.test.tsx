@@ -10,6 +10,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setAccessToken } from '@/lib/api';
 import { useSessionStore } from '@/features/auth/stores/session-store';
+import { PHONE_QUERY } from '@/shared/hooks/use-media-query';
 import {
   previewFile,
   previewDownload,
@@ -754,6 +755,76 @@ describe('QuoteEdit 아직 없는 것', () => {
     // 출력 방식은 서버에 보내지 않는다
     fireEvent.click(resin);
     expect(countCalls(calls, PATCH_ITEM_1)).toBe(0);
+  });
+});
+
+describe('QuoteEdit 휴대폰', () => {
+  /** 휴대폰 폭(48rem 미만)으로 본다 */
+  const phone = () =>
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === PHONE_QUERY,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+
+  it('재질을 금액이 붙은 세 줄로 두고, 다른 재질 보기로 펼치며, 고르면 바로 저장한다', async () => {
+    phone();
+    const calls = renderScreen(singleQuote());
+
+    const material = await screen.findByRole('group', { name: '재질' });
+    expect(within(material).getAllByRole('radio')).toHaveLength(3);
+    // 조건을 멈추고 1초 뒤 재질마다 금액을 부른다 (합계 미리보기와 따로)
+    expect(
+      await within(material).findByText('18,000원', undefined, {
+        timeout: 3000,
+      }),
+    ).toBeTruthy();
+    expect(within(material).getByText('2개 기준 · 부가세 별도')).toBeTruthy();
+    fireEvent.click(
+      within(material).getByRole('button', { name: '다른 재질 보기' }),
+    );
+    expect(within(material).getAllByRole('radio')).toHaveLength(4);
+
+    fireEvent.click(within(material).getByRole('radio', { name: /^투명/ }));
+    await waitFor(() => expect(countCalls(calls, PATCH_ITEM_1)).toBe(1));
+    expect(callsTo(calls, PATCH_ITEM_1)[0]!.body).toMatchObject({
+      materialCode: 'CLEAR',
+    });
+  });
+
+  it('제작 조건 탭 맨 위 원문은 접어 두고 원문 보기로 펼친다', async () => {
+    phone();
+    renderScreen(singleQuote({ requestText: '흰색으로 5개' }), {
+      analysis: RUNNING,
+    });
+    await screen.findByRole('tab', { name: /제작 조건/ });
+    showConditions();
+
+    const open = screen.getByRole('button', { name: '원문 보기' });
+    expect(open.getAttribute('aria-expanded')).toBe('false');
+    const source = document.getElementById(
+      open.getAttribute('aria-controls')!,
+    )!;
+    expect(source.className).toContain('max-md:hidden');
+    fireEvent.click(open);
+    expect(
+      screen
+        .getByRole('button', { name: '원문 접기' })
+        .getAttribute('aria-expanded'),
+    ).toBe('true');
+    expect(source.className).not.toContain('max-md:hidden');
+  });
+
+  it('넓은 화면은 금액 없는 재질 카드 그대로 두고 재질 줄을 그리지 않는다', async () => {
+    renderScreen(singleQuote());
+    const material = await screen.findByRole('group', { name: /재질/ });
+
+    // 재질 금액은 휴대폰 재질 줄(MaterialRows)만 부른다. 카드에는 금액 · 펼치기가 없다
+    expect(within(material).getAllByRole('radio')).toHaveLength(4);
+    expect(screen.queryByRole('button', { name: '다른 재질 보기' })).toBeNull();
+    expect(within(material).queryByText('계산 중')).toBeNull();
+    expect(within(material).queryByText(/원$/)).toBeNull();
   });
 });
 

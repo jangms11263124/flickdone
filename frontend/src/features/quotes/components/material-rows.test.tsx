@@ -1,0 +1,278 @@
+// @vitest-environment jsdom
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setAccessToken } from '@/lib/api';
+import {
+  apiError,
+  countCalls,
+  fakeBackend,
+  json,
+  type BackendCall,
+} from '@/lib/api/test-backend';
+import type { DraftQuoteItem } from '../api/quotes-api';
+import {
+  MATERIAL_PRICE_COOLDOWN_MS,
+  MATERIAL_PRICE_DELAY_MS,
+  MATERIAL_PRICE_RETRY_MS,
+  type MaterialPriceCache,
+} from '../hooks/use-material-prices';
+import { draftQuote, materials } from '../utils/test-interpret';
+import { foldedMaterials, MaterialRows } from './material-rows';
+
+const ESTIMATE = 'POST /api/v1/quotes/Q-1/estimate';
+const LINE: Record<string, number> = {
+  STD_GREY: 20_000,
+  STD_WHITE: 21_000,
+  TOUGH: 28_000,
+  CLEAR: 22_000,
+};
+
+/** 스탠다드 그레이 2개 · 도색 · 고정밀(0.05mm) */
+const item = (): DraftQuoteItem => draftQuote().items[0]!;
+
+/** 보낸 재질에 맞춰 품목 금액을 돌려준다 */
+function priced(call: BackendCall) {
+  const body = call.body as {
+    items: { itemNo: number; materialCode: string }[];
+  };
+  const sent = body.items[0]!;
+  return json(200, {
+    items: [
+      { itemNo: sent.itemNo, price: { lineTotal: LINE[sent.materialCode] } },
+    ],
+  });
+}
+
+function show(props: Partial<Parameters<typeof MaterialRows>[0]> = {}) {
+  const onChange = vi.fn();
+  render(
+    <MaterialRows
+      quoteNo="Q-1"
+      item={item()}
+      materials={materials}
+      onChange={onChange}
+      priceable
+      {...props}
+    />,
+  );
+  return onChange;
+}
+
+/** 재질을 기다리는 1초와 응답을 흘려보낸다 */
+async function settle(ms = MATERIAL_PRICE_DELAY_MS) {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  setAccessToken(null);
+});
+
+describe('foldedMaterials', () => {
+  it('목록 앞 세 개를 보이고, 고른 재질이 그 밖이면 셋째 자리를 바꾼다', () => {
+    expect(foldedMaterials(materials, 'STD_WHITE').map((m) => m.code)).toEqual([
+      'STD_GREY',
+      'STD_WHITE',
+      'TOUGH',
+    ]);
+    expect(foldedMaterials(materials, 'CLEAR').map((m) => m.code)).toEqual([
+      'STD_GREY',
+      'STD_WHITE',
+      'CLEAR',
+    ]);
+    expect(foldedMaterials(materials, null)).toHaveLength(3);
+  });
+});
+
+describe('MaterialRows', () => {
+  it('세 줄을 보이고 다른 재질 보기로 나머지를 펼치고 접는다', () => {
+    fakeBackend({ [ESTIMATE]: priced });
+    show({ priceable: false });
+
+    expect(screen.getAllByRole('radio')).toHaveLength(3);
+    expect(screen.getByRole('group', { name: '재질' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '다른 재질 보기' }));
+    expect(screen.getAllByRole('radio')).toHaveLength(4);
+    expect(
+      screen
+        .getByRole('button', { name: '재질 접기' })
+        .getAttribute('aria-expanded'),
+    ).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: '재질 접기' }));
+    expect(screen.getAllByRole('radio')).toHaveLength(3);
+  });
+
+  it('고른 줄은 체크되고 다른 줄을 고르면 그 재질에서 못 쓰는 후처리 · 적층 두께를 뺀다', () => {
+    fakeBackend({ [ESTIMATE]: priced });
+    const onChange = show({ priceable: false });
+
+    expect(
+      (
+        screen.getByRole('radio', {
+          name: '스탠다드 그레이',
+        }) as HTMLInputElement
+      ).checked,
+    ).toBe(true);
+    fireEvent.click(screen.getByRole('radio', { name: '고강도(Tough)' }));
+    expect(onChange).toHaveBeenCalledWith({
+      materialCode: 'TOUGH',
+      finishCodes: [],
+      layerHeightMm: null,
+    });
+  });
+
+  it('조건을 멈추고 1초 뒤 보이는 줄만 금액을 부르고 수량 기준을 적는다', async () => {
+    const calls = fakeBackend({ [ESTIMATE]: priced });
+    show();
+
+    expect(screen.getAllByText('계산 중')).toHaveLength(3);
+    await settle(MATERIAL_PRICE_DELAY_MS - 1);
+    expect(countCalls(calls, ESTIMATE)).toBe(0);
+    await settle(1);
+
+    expect(countCalls(calls, ESTIMATE)).toBe(3);
+    const tough = within(
+      screen.getByRole('radio', { name: /^고강도\(Tough\)/ }).closest('label')!,
+    );
+    expect(tough.getByText('28,000원')).toBeTruthy();
+    expect(screen.getByText('2개 기준 · 부가세 별도')).toBeTruthy();
+    // 고강도는 도색 · 고정밀을 못 써서 빼고 부른다
+    const sent = calls
+      .filter((c) => `${c.method} ${c.path}` === ESTIMATE)
+      .map((c) => (c.body as { items: unknown[] }).items[0]);
+    expect(sent).toContainEqual({
+      itemNo: 1,
+      materialCode: 'TOUGH',
+      quantity: 2,
+      finishCodes: [],
+      layerHeightMm: null,
+    });
+
+    // 펼치면 새로 보이는 줄만 부른다
+    fireEvent.click(screen.getByRole('button', { name: '다른 재질 보기' }));
+    await settle();
+    expect(countCalls(calls, ESTIMATE)).toBe(4);
+    expect(screen.getByText('22,000원')).toBeTruthy();
+  });
+
+  it('분석이 끝나지 않았거나 수량이 없으면 부르지 않는다', async () => {
+    const calls = fakeBackend({ [ESTIMATE]: priced });
+    show({ priceable: false });
+    await settle();
+    cleanup();
+    show({
+      item: { ...item(), options: { ...item().options, quantity: null } },
+    });
+    await settle();
+
+    expect(countCalls(calls, ESTIMATE)).toBe(0);
+    expect(screen.queryByText('계산 중')).toBeNull();
+    expect(screen.queryByText(/기준 · 부가세 별도/)).toBeNull();
+  });
+
+  it('호출 한도(429)면 금액을 비우고 1분 뒤에 다시 부른다', async () => {
+    let limited = true;
+    const calls = fakeBackend({
+      [ESTIMATE]: (call) =>
+        limited ? apiError(429, 'RATE_LIMITED') : priced(call),
+    });
+    show();
+    await settle();
+
+    expect(countCalls(calls, ESTIMATE)).toBe(3);
+    expect(screen.queryByText('계산 중')).toBeNull();
+    expect(screen.queryByText(/원$/)).toBeNull();
+
+    limited = false;
+    await settle(MATERIAL_PRICE_COOLDOWN_MS - 1000);
+    expect(countCalls(calls, ESTIMATE)).toBe(3);
+    await settle(1000);
+    expect(countCalls(calls, ESTIMATE)).toBe(6);
+    expect(screen.getByText('28,000원')).toBeTruthy();
+  });
+
+  it('금액을 받지 못하면(실패 · price=null) 그 줄을 비우고 3초 뒤 한 번만 다시 부른다', async () => {
+    let toughFails = 0;
+    const calls = fakeBackend({
+      [ESTIMATE]: (call) => {
+        const code = (call.body as { items: { materialCode: string }[] })
+          .items[0]!.materialCode;
+        if (code === 'TOUGH') {
+          toughFails += 1;
+          return apiError(500, 'INTERNAL');
+        }
+        // 서버만 아직 분석 중이면 금액 없이 답한다
+        if (code === 'STD_WHITE' && countCalls(calls, ESTIMATE) <= 3)
+          return json(200, { items: [{ itemNo: 1, price: null }] });
+        return priced(call);
+      },
+    });
+    show();
+    await settle();
+
+    expect(screen.getByText('20,000원')).toBeTruthy();
+    const row = (name: RegExp) =>
+      within(screen.getByRole('radio', { name }).closest('label')!);
+    expect(row(/^고강도\(Tough\)/).queryByText(/원$|계산 중/)).toBeNull();
+    expect(row(/^스탠다드 화이트/).queryByText(/원$|계산 중/)).toBeNull();
+
+    await settle(MATERIAL_PRICE_RETRY_MS);
+    expect(countCalls(calls, ESTIMATE)).toBe(5);
+    expect(row(/^스탠다드 화이트/).getByText('21,000원')).toBeTruthy();
+    // 한 번 더 실패하면 그대로 비워 두고 더 부르지 않는다
+    await settle(MATERIAL_PRICE_COOLDOWN_MS);
+    expect(toughFails).toBe(2);
+    expect(countCalls(calls, ESTIMATE)).toBe(5);
+  });
+
+  it('고른 재질은 합계 미리보기 금액을 쓰고 따로 부르지 않는다', async () => {
+    const calls = fakeBackend({ [ESTIMATE]: priced });
+    show({ selectedPrice: { kind: 'price', amount: 19_500 } });
+    await settle();
+
+    expect(countCalls(calls, ESTIMATE)).toBe(2);
+    expect(sentMaterials(calls)).toEqual(['STD_WHITE', 'TOUGH']);
+    expect(screen.getByText('19,500원')).toBeTruthy();
+  });
+
+  it('받은 금액은 화면이 들고 있어 품목을 바꿔 다시 그려도 다시 부르지 않는다', async () => {
+    const calls = fakeBackend({ [ESTIMATE]: priced });
+    const cache: MaterialPriceCache = new Map();
+    show({ priceCache: cache });
+    await settle();
+    expect(countCalls(calls, ESTIMATE)).toBe(3);
+
+    cleanup();
+    show({ priceCache: cache });
+    expect(screen.getByText('28,000원')).toBeTruthy();
+    expect(screen.queryByText('계산 중')).toBeNull();
+    await settle();
+    expect(countCalls(calls, ESTIMATE)).toBe(3);
+  });
+});
+
+/** 재질 금액으로 부른 재질 (부른 순서) */
+function sentMaterials(calls: BackendCall[]) {
+  return calls
+    .filter((c) => `${c.method} ${c.path}` === ESTIMATE)
+    .map(
+      (c) =>
+        (c.body as { items: { materialCode: string }[] }).items[0]!
+          .materialCode,
+    );
+}
