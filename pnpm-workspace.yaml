@@ -3,6 +3,7 @@ packages:
   - frontend
   - AI/ai_mvp
   - packages/log-redaction
+  - packages/ci-checks
 
 # pnpm 11: 설치 때 빌드 스크립트 실행 허용 여부 (true 허용, false 차단)
 allowBuilds:

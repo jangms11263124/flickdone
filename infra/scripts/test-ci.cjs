@@ -7,10 +7,9 @@ const { gunzipSync } = require('node:zlib');
 const { createHash } = require('node:crypto');
 const { createRequire } = require('node:module');
 
-const backend = createRequire(path.resolve('backend/package.json'));
-const eslint = createRequire(backend.resolve('eslint'));
-const yaml = createRequire(eslint.resolve('@eslint/eslintrc'))('js-yaml');
-const minimatch = eslint('minimatch');
+const checks = createRequire(path.resolve('packages/ci-checks/package.json'));
+const yaml = checks('js-yaml');
+const minimatch = checks('minimatch');
 const ci = yaml.load(fs.readFileSync('.gitlab-ci.yml', 'utf8'));
 const jobs = [
   'backend-build',
@@ -59,9 +58,14 @@ for (const file of [
   'infra/scripts/deploy-release.sh',
   'infra/scripts/test-create-rollout.py',
   'infra/compose.worker.yml',
+  'packages/ci-checks/package.json',
+  'pnpm-lock.yaml',
+  'pnpm-workspace.yaml',
+  'package.json',
 ]) {
   assert.ok(infra.rules[0].changes.some((pattern) => minimatch(file, pattern)));
 }
+assert.ok(infra.script.some((command) => command.includes('bash /source/infra/scripts/check-ci.sh')));
 for (const name of jobs) {
   assert.equal(ci[name].extends, '.mr-image-cleanup');
   assert.equal(ci[name].allow_failure, false);
@@ -160,6 +164,7 @@ try {
       cwd: work,
       encoding: 'utf8',
       timeout: 15000,
+      env: { ...process.env, CI_PROJECT_DIR: work },
     });
     assert.equal(result.status, expected, result.stderr);
     if (expected === 0) {
@@ -179,6 +184,13 @@ try {
         '#!/usr/bin/env bash\nexit 0\n',
         { mode: 0o700 },
       );
+      const failedContainer = spawnSync(bash, [posix(script)], {
+        cwd: work,
+        encoding: 'utf8',
+        timeout: 15000,
+        env: { ...process.env, CI_PROJECT_DIR: work, MOCK_RUN_EXIT: '43' },
+      });
+      assert.equal(failedContainer.status, 43, failedContainer.stderr);
     }
   }
   for (const name of jobs) {
