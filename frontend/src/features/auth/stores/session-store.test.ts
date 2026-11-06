@@ -5,8 +5,9 @@ import {
   fakeBackend,
   json,
 } from '@/lib/api/test-backend';
+import type { SessionUser } from '../types/session';
 
-const me = {
+const me: SessionUser = {
   publicId: 'usr_1',
   email: 'test@example.com',
   role: 'CUSTOMER',
@@ -294,5 +295,72 @@ describe('signOut', () => {
     });
     expect(leave).not.toHaveBeenCalled();
     expect(getAccessToken()).toBe('token');
+  });
+});
+
+describe('endWithdrawnSession', () => {
+  it('로그아웃 요청 없이(서버가 이미 쿠키를 지움) 토큰만 지우고 화면 상태는 둔 채 떠난다', async () => {
+    const { endWithdrawnSession, status, getAccessToken } = await signedIn(() =>
+      json(204),
+    );
+    const calls = fakeBackend({});
+    const leave = vi.fn(() => {
+      expect(getAccessToken()).toBeNull();
+    });
+    endWithdrawnSession(leave);
+    expect(leave).toHaveBeenCalledOnce();
+    expect(calls).toHaveLength(0);
+    // 비회원으로 먼저 바꾸면 내 정보 화면이 /login?next=로 보내 홈 이동과 겹친다
+    expect(status()).toBe('authenticated');
+  });
+});
+
+describe('updateSessionUser · refreshSessionUser', () => {
+  it('고친 내 정보로 화면의 사용자를 바꾸고, 다른 계정 응답은 두지 않는다', async () => {
+    const { updateSessionUser, useSessionStore } = await signedIn(() =>
+      json(204),
+    );
+    updateSessionUser({ ...me, name: '김오리' });
+    expect(useSessionStore.getState().user?.name).toBe('김오리');
+    updateSessionUser({ ...me, publicId: 'usr_2', name: '다른 사람' });
+    expect(useSessionStore.getState().user?.name).toBe('김오리');
+  });
+
+  it('다시 받은 GET /me로 맞추되, 기다리는 동안 저장한 정보는 앞 응답으로 덮지 않는다', async () => {
+    const { refreshSessionUser, updateSessionUser, useSessionStore } =
+      await signedIn(() => json(204));
+    const held: { answer?: (response: Response) => void } = {};
+    fakeBackend({
+      'GET /api/v1/me': () =>
+        new Promise<Response>((resolve) => {
+          held.answer = resolve;
+        }),
+    });
+    const refreshing = refreshSessionUser();
+    await vi.waitFor(() => expect(held.answer).toBeDefined());
+    updateSessionUser({ ...me, name: '방금 저장' });
+    held.answer?.(json(200, { ...me, name: '예전 이름' }));
+    await refreshing;
+    expect(useSessionStore.getState().user?.name).toBe('방금 저장');
+
+    fakeBackend({
+      'GET /api/v1/me': () => json(200, { ...me, phone: '010-1111-2222' }),
+    });
+    await refreshSessionUser();
+    expect(useSessionStore.getState().user?.phone).toBe('010-1111-2222');
+  });
+
+  it('다시 받기가 실패하면 보이던 정보를 둔다', async () => {
+    const { refreshSessionUser, useSessionStore } = await signedIn(() =>
+      json(204),
+    );
+    fakeBackend({
+      'GET /api/v1/me': () => apiError(500, 'INTERNAL_ERROR'),
+    });
+    await refreshSessionUser();
+    expect(useSessionStore.getState()).toMatchObject({
+      status: 'authenticated',
+      user: me,
+    });
   });
 });

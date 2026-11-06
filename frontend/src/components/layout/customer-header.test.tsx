@@ -11,7 +11,8 @@ import { signOut, useSessionStore } from '@/features/auth/stores/session-store';
 import type { SessionUser } from '@/features/auth/types/session';
 import { CustomerHeader } from './customer-header';
 
-vi.mock('next/navigation', () => ({ usePathname: () => '/orders' }));
+const nav = vi.hoisted(() => ({ pathname: '/orders' }));
+vi.mock('next/navigation', () => ({ usePathname: () => nav.pathname }));
 vi.mock('@/features/auth/stores/session-store', async (importOriginal) => ({
   ...(await importOriginal<
     typeof import('@/features/auth/stores/session-store')
@@ -35,6 +36,7 @@ const customer: SessionUser = {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  nav.pathname = '/orders';
 });
 
 const logoutButton = () => screen.getByRole('button', { name: '로그아웃' });
@@ -75,5 +77,44 @@ describe('CustomerHeader 로그아웃 실패', () => {
 
     expect(signOut).toHaveBeenCalledTimes(2);
     expect(screen.getByRole('alert')).not.toBe(first);
+  });
+});
+
+describe('CustomerHeader 계정', () => {
+  it('고객은 이메일을 눌러 내 정보로 가고, 내 정보 화면에서는 지금 화면으로 알린다', () => {
+    useSessionStore.setState({ status: 'authenticated', user: customer });
+    render(<CustomerHeader />);
+    // 넓은 화면 · 휴대폰 메뉴(닫혀 있어 숨김)에 하나씩
+    const links = screen.getAllByRole('link', {
+      name: 'customer@example.com 내 정보',
+      hidden: true,
+    });
+    expect(links).toHaveLength(2);
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      '/me',
+      '/me',
+    ]);
+    expect(links[0].getAttribute('aria-current')).toBeNull();
+    cleanup();
+
+    nav.pathname = '/me';
+    render(<CustomerHeader />);
+    expect(
+      screen
+        .getAllByRole('link', { name: 'customer@example.com 내 정보' })[0]
+        .getAttribute('aria-current'),
+    ).toBe('page');
+  });
+
+  it('운영자 · 관리자는 고객 내 정보가 없어 이메일을 글자로만 둔다', () => {
+    useSessionStore.setState({
+      status: 'authenticated',
+      user: { ...customer, email: 'ops@example.com', role: 'OPERATOR' },
+    });
+    render(<CustomerHeader />);
+    expect(screen.getAllByText('ops@example.com')).toHaveLength(2);
+    expect(
+      screen.queryAllByRole('link', { name: /내 정보/, hidden: true }),
+    ).toHaveLength(0);
   });
 });

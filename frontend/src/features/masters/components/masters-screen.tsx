@@ -1,10 +1,11 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { Info, Plus } from 'lucide-react';
 import { Tabs } from 'radix-ui';
 import { PageHeader } from '@/components/layout/page-header';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { useSession } from '@/features/auth/hooks/use-session';
 import { isApiError } from '@/lib/api';
 import { formatKstDateTime } from '@/lib/format';
@@ -89,6 +90,14 @@ export function MastersScreen() {
         meta={policy && `정책 버전 ${formatKstDateTime(policy.version)}`}
       />
       <div className="grid gap-6 p-4 md:p-8">
+        <div className="flex justify-end">
+          <Link
+            href="/admin/pricing-policies"
+            className={buttonVariants({ size: 'sm' })}
+          >
+            단가 정책 · 버전 이력
+          </Link>
+        </div>
         {!canEdit && (
           <p className="flex items-start gap-2 rounded-field bg-secondary px-4 py-3 text-label text-muted-foreground">
             <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />

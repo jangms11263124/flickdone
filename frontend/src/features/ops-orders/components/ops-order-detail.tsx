@@ -35,13 +35,15 @@ import { useRevalidateOnFocus } from '@/shared/hooks/use-revalidate-on-focus';
 import { opsOrderReturnHref } from '../utils/ops-order-query';
 import { OpsOrderCustomerCard } from './ops-order-customer-card';
 import { OpsOrderReviewCard } from './ops-order-review-card';
+import { OpsOrderTransition } from './ops-order-transition';
 import { OpsPaymentConfirm } from './ops-payment-confirm';
 
 /**
  * 10 운영자 주문 상세 조회 (F4-03). 주문 상세 · 상태 이력 · 결제 내역을 실제 API로 읽는다.
  * 고객 주문 상세(07, S15P31D110-58)의 조회 훅과 카드를 그대로 쓰고, 운영자만 보는 고객 정보 · 검토 정보 · 제작 지시를 더한다.
  * 다른 운영자 · MES가 바꾼 상태는 SSE가 없어, 탭이 다시 보일 때 세 가지를 같은 때에 조용히 다시 받는다.
- * 입금 확인(S15P31D110-71)은 결제 카드에서 한다. 그 밖의 상태 변경(검토 시작 · 제작 대기 등)은 S15P31D110-66 이후 작업이다.
+ * 입금 확인(S15P31D110-71)은 결제 카드에서, 검토 시작 · 제작 대기 전환(S15P31D110-66)은 "주문 처리" 카드에서 한다.
+ * 그 밖의 상태 변경(제작 진행 · 반려 · 취소 · 재제작)은 이후 작업이다.
  */
 export function OpsOrderDetail() {
   const { orderNo: segment } = useParams<{ orderNo: string }>();
@@ -118,7 +120,7 @@ function OpsOrderView({
   onRefresh: () => void;
   onRetryPayments: () => void;
   onRefreshPayments: () => void;
-  /** 입금 확인처럼 이 화면에서 주문을 바꿨을 때 주문 · 결제 · 이력을 다시 받는다 */
+  /** 입금 확인 · 상태 전환처럼 이 화면에서 주문을 바꿨을 때 주문 · 결제 · 이력을 다시 받는다 */
   onChanged: () => void;
   refreshToken: number;
 }) {
@@ -171,6 +173,11 @@ function OpsOrderView({
         </div>
         <div className="grid min-w-0 grid-cols-1 content-start gap-6">
           {order.customer && <OpsOrderCustomerCard customer={order.customer} />}
+          <OpsOrderTransition
+            order={order}
+            detailStale={stale}
+            onChanged={onChanged}
+          />
           <OpsOrderReviewCard order={order} />
           <OrderAmountCard order={order} />
           <OrderPaymentCard

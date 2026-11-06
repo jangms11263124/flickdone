@@ -19,9 +19,11 @@ const jobs = [
   'cpu-worker-build',
 ];
 const mrCondition = '$CI_PIPELINE_SOURCE == "merge_request_event"';
+const mrBuildCondition = `${mrCondition} && $MR_IMAGE_BUILDS_ENABLED != "false"`;
+assert.equal(ci.variables.MR_IMAGE_BUILDS_ENABLED, 'true');
 const worker = ci['cpu-worker-build'];
 assert.equal(worker.allow_failure, false);
-assert.equal(worker.rules[0].if, mrCondition);
+assert.equal(worker.rules[0].if, mrBuildCondition);
 for (const file of [
   'backend/worker/analysis_worker/service.py',
   'backend/worker/nl3d_worker/service.py',
@@ -65,7 +67,7 @@ for (const name of jobs) {
   assert.equal(ci[name].allow_failure, false);
   assert.equal(ci[name].rules.length, 1);
   assert.ok(
-    ci[name].rules.some((rule) => rule.if === mrCondition && rule.changes),
+    ci[name].rules.some((rule) => rule.if === mrBuildCondition && rule.changes),
   );
 }
 for (const [file, expected] of [
@@ -80,7 +82,7 @@ for (const [file, expected] of [
   assert.deepEqual(
     jobs.filter((name) =>
       ci[name].rules
-        .find((rule) => rule.if === mrCondition)
+        .find((rule) => rule.if === mrBuildCondition)
         .changes.some((pattern) => minimatch(file, pattern)),
     ),
     expected,
