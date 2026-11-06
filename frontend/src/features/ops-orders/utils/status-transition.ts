@@ -49,7 +49,7 @@ const PRINT: TransitionCopy = {
   from: 'QUEUED',
   button: '출력 시작',
   dialogTitle: '출력을 시작할까요?',
-  dialogDescription: `주문 상태가 ${label('QUEUED')}에서 ${label('PRINTING')}으로 바뀌어요. 출력을 시작하면 이 주문은 더 이상 취소할 수 없어요. 되돌리려면 재제작으로 처리해야 해요.`,
+  dialogDescription: `주문 상태가 ${label('QUEUED')}에서 ${label('PRINTING')}으로 바뀌어요. 되돌리려면 재제작으로 처리해야 해요.`,
   confirm: '출력 시작하기',
   confirming: '시작하는 중',
   done: '출력을 시작했어요.',
@@ -76,6 +76,10 @@ const SHIP: TransitionCopy = {
   confirming: '출고하는 중',
   done: '출고 처리했어요.',
 };
+
+/** 처음 출력할 때만 하는 경고. 서버가 처음 PRINTING이 되면 printing_started_at을 기록하고, 그 뒤로는 누구도 취소하지 못한다 (api.md 7장) */
+const FIRST_PRINT_WARNING =
+  '출력을 시작하면 이 주문은 더 이상 취소할 수 없어요.';
 
 /** 서버가 이미 그 상태라고 답했다(다른 운영자가 먼저 처리, DUPLICATE) */
 export const alreadyDone = (to: StatusTarget) =>
@@ -136,6 +140,21 @@ const COPIES: Record<StatusTarget, TransitionCopy> = {
   COMPLETED: COMPLETE,
   SHIPPED: SHIP,
 };
+
+/**
+ * 확인 대화상자의 설명. 출력 시작은 처음 출력할 때(printingStartedAt 없음)만 취소할 수 없게 된다는 경고를 더한다.
+ * 재제작 되돌림으로 다시 제작 대기가 된 주문은 이미 취소할 수 없어서, 그 경고를 쓰면 지금은 취소할 수 있는 것처럼 읽힌다.
+ */
+export function dialogDescriptionFor(
+  to: StatusTarget,
+  order: Pick<OrderDetail, 'printingStartedAt'>,
+): string {
+  const { dialogDescription } = copyFor(to);
+  if (to !== 'PRINTING' || order.printingStartedAt !== null)
+    return dialogDescription;
+  const [change, ...rest] = dialogDescription.split('. ');
+  return [`${change}.`, FIRST_PRINT_WARNING, ...rest].join(' ');
+}
 
 /** 대화상자를 연 전이의 문구 */
 export function copyFor(to: StatusTarget): TransitionCopy {

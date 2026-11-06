@@ -18,6 +18,7 @@ import { useChangeOrderStatus } from '../hooks/use-change-order-status';
 import {
   alreadyDone,
   copyFor,
+  dialogDescriptionFor,
   transitionOffer,
 } from '../utils/status-transition';
 
@@ -38,7 +39,11 @@ export function OpsOrderTransition({
 }: {
   order: Pick<
     OrderDetail,
-    'orderNo' | 'status' | 'paymentStatus' | 'remakeCharge'
+    | 'orderNo'
+    | 'status'
+    | 'paymentStatus'
+    | 'remakeCharge'
+    | 'printingStartedAt'
   >;
   /** 주문 상세를 다시 받다 실패해 order가 최신이 아닐 수 있다 */
   detailStale: boolean;
@@ -122,6 +127,7 @@ export function OpsOrderTransition({
           {target && copy && (
             <ConfirmBody
               copy={copy}
+              description={dialogDescriptionFor(target, order)}
               orderNo={order.orderNo}
               pending={pending}
               error={failure && !failure.closeDialog ? failure.message : null}
@@ -136,12 +142,14 @@ export function OpsOrderTransition({
 
 function ConfirmBody({
   copy,
+  description,
   orderNo,
   pending,
   error,
   onConfirm,
 }: {
   copy: ReturnType<typeof copyFor>;
+  description: string;
   orderNo: string;
   pending: boolean;
   error: string | null;
@@ -152,8 +160,7 @@ function ConfirmBody({
       <DialogHeader showCloseButton={false}>
         <DialogTitle>{copy.dialogTitle}</DialogTitle>
         <DialogDescription>
-          주문 <span className="font-mono">{orderNo}</span> ·{' '}
-          {copy.dialogDescription}
+          주문 <span className="font-mono">{orderNo}</span> · {description}
         </DialogDescription>
       </DialogHeader>
       {error && (

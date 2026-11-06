@@ -166,8 +166,8 @@ describe('10 제작 진행 버튼', () => {
 });
 
 describe('10 제작 진행 확인 대화상자', () => {
-  it('출력 시작: 취소할 수 없게 된다는 경고를 보이고, 취소하면 요청 없이 닫힌다', async () => {
-    const { calls } = setup({ status: 'QUEUED' });
+  it('처음 출력하는 주문(출력 시작 시각 없음)의 출력 시작: 취소할 수 없게 된다는 경고를 보이고, 취소하면 요청 없이 닫힌다', async () => {
+    const { calls } = setup({ status: 'QUEUED', printingStartedAt: null });
     await open(PRINT);
 
     const box = dialog(PRINT.title);
@@ -179,6 +179,18 @@ describe('10 제작 진행 확인 대화상자', () => {
     fireEvent.click(within(box).getByRole('button', { name: '취소' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(posts(calls)).toHaveLength(0);
+  });
+
+  it('재제작 되돌림으로 다시 제작 대기가 된 주문(이미 출력한 적 있음)에는 취소 불가 경고를 보이지 않는다', async () => {
+    setup({ status: 'QUEUED', printingStartedAt: '2026-10-21T01:00:00Z' });
+    await open(PRINT);
+    const text = dialog(PRINT.title).textContent;
+    expect(text).toContain(
+      '제작 대기(QUEUED)에서 제작 중(PRINTING)으로 바뀌어요',
+    );
+    expect(text).toContain('되돌리려면 재제작으로 처리해야 해요');
+    // 대화상자 전체에는 `취소` 버튼 글자가 있어 경고 문장만 확인한다
+    expect(text).not.toContain('더 이상 취소할 수 없어요');
   });
 
   it('출고: 더 바꿀 수 없다는 경고를 보인다', async () => {
