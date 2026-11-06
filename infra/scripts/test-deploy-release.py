@@ -23,6 +23,21 @@ class DeploymentTest(unittest.TestCase):
         self.write_plan()
         self.original = 'FRONTEND_IMAGE=d110-frontend:old\nBACKEND_IMAGE=d110-backend:old\nJWT_SECRET=fixture-only\n'
         (self.root / 'dev.compose.env').write_text(self.original)
+        self.config_files = ['infra/compose.base.yml', 'infra/compose.server.yml',
+                             'infra/nginx/default.conf', 'infra/nginx/https.conf']
+        checksums = []
+        for name in self.config_files:
+            current, candidate = self.root / name, self.release / 'config' / name
+            current.parent.mkdir(parents=True, exist_ok=True)
+            candidate.parent.mkdir(parents=True, exist_ok=True)
+            current.write_text(f'old {name}\n')
+            candidate.write_text(f'new {name}\n')
+            checksums.append(f'{hashlib.sha256(candidate.read_bytes()).hexdigest()}  {name}\n')
+        (self.release / 'config.sha256').write_text(''.join(checksums))
+        (self.root / 'backend.env').write_text('SECRET=fixture-only\n')
+        certificate = self.root / 'infra/certbot/conf/fixture.pem'
+        certificate.parent.mkdir(parents=True)
+        certificate.write_text('fixture-certificate\n')
         self.bin = self.root / 'bin'
         self.bin.mkdir()
         docker = self.bin / 'docker'
@@ -40,6 +55,11 @@ if [[ " $* " == *" up "* && -f "$TEST_ROOT/fail-next-up" ]]; then
   rm "$TEST_ROOT/fail-next-up"
   exit 1
 fi
+if [[ " $* " == *" run "* && " $* " == *" nginx nginx -t "* && -f "$TEST_ROOT/fail-nginx-config" ]]; then exit 1; fi
+if [[ " $* " == *" up "* && " $* " == *" nginx "* && -f "$TEST_ROOT/fail-nginx-up" ]]; then
+  rm "$TEST_ROOT/fail-nginx-up"; exit 1
+fi
+if [[ " $* " == *" up "* && " $* " == *" nginx "* && -f "$TEST_ROOT/fail-nginx-up-always" ]]; then exit 1; fi
 ''')
         docker.chmod(0o700)
         for image in ['frontend', 'backend', 'backend-migration']:
@@ -71,6 +91,11 @@ fi
         log = (self.root / 'docker.log').read_text()
         self.assertNotIn('--apply', log)
         self.assertIn('nginx -s reload', log)
+        for name in self.config_files:
+            self.assertEqual((self.root / name).read_bytes(), (self.release / 'config' / name).read_bytes())
+        self.assertEqual((self.root / 'backend.env').read_text(), 'SECRET=fixture-only\n')
+        self.assertEqual((self.root / 'infra/certbot/conf/fixture.pem').read_text(), 'fixture-certificate\n')
+        self.assertIn('--force-recreate --wait --wait-timeout 30 nginx', log)
 
     def test_health_failure_restores_previous_images(self):
         (self.root / 'fail-next-up').touch()
@@ -78,7 +103,39 @@ fi
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual((self.root / 'dev.compose.env').read_text(), self.original)
         self.assertFalse((self.root / '.deployed-pipeline').exists())
-        self.assertEqual((self.root / 'docker.log').read_text().count(' up '), 2)
+        self.assertEqual((self.root / 'docker.log').read_text().count(' up '), 3)
+        for name in self.config_files:
+            self.assertEqual((self.root / name).read_text(), f'old {name}\n')
+
+    def test_nginx_start_failure_restores_previous_configuration(self):
+        (self.root / 'fail-nginx-up').touch()
+        self.assertNotEqual(self.run_deploy().returncode, 0)
+        self.assertEqual((self.root / 'dev.compose.env').read_text(), self.original)
+        for name in self.config_files:
+            self.assertEqual((self.root / name).read_text(), f'old {name}\n')
+        self.assertFalse((self.root / '.deployed-pipeline').exists())
+
+    def test_nginx_rollback_failure_reports_operator_intervention(self):
+        (self.root / 'fail-nginx-up-always').touch()
+        result = self.run_deploy()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('Rollback failed; operator intervention is required.', result.stderr)
+        self.assertFalse((self.root / '.deployed-pipeline').exists())
+
+    def test_invalid_nginx_configuration_stops_before_db_and_app_changes(self):
+        self.pending_plan()
+        (self.root / 'fail-nginx-config').touch()
+        self.assertNotEqual(self.run_deploy(approval=self.plan['approvalHash']).returncode, 0)
+        log = (self.root / 'docker.log').read_text()
+        self.assertNotIn('--apply', log)
+        self.assertNotIn(' up ', log)
+        for name in self.config_files:
+            self.assertEqual((self.root / name).read_text(), f'old {name}\n')
+
+    def test_corrupted_configuration_stops_before_loading_images(self):
+        (self.release / 'config/infra/nginx/default.conf').write_text('corrupt')
+        self.assertNotEqual(self.run_deploy().returncode, 0)
+        self.assertNotIn('load --input', (self.root / 'docker.log').read_text())
 
     def test_bad_checksum_does_not_load_images(self):
         (self.release / 'frontend-image.tar.gz').write_bytes(b'corrupt')
