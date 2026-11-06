@@ -671,9 +671,11 @@ for test in infra/scripts/test-*.py; do python3 "$test" || exit; done
 `node --test tools/migration-plan.test.cjs`를 실행한다. 네트워크는 차단하고, 검사가 실패하면 해당 이미지의
 릴리스 보관·전송을 중단한다. 테스트 코드를 최종 이미지에 추가하거나 Runner 호스트에 Node 패키지를 설치하지 않는다.
 
-CI 작업 조건·모의 빌드·실패 전파를 확인하는 `test-ci.cjs`는 현재 CI 자동 실행 대상이 아닌 수동 검사다.
-자동 연결은 후속 이슈 S15P31D110-275에서 진행한다. FE·BE 검사 연결(#272)과 별도 범위다.
-기존 개발 의존성 설치 후 아래 명령으로 로컬 검사를 재현한다.
+CI 작업 조건·모의 빌드·실패 전파를 확인하는 `test-ci.cjs`도 `infra-check`에서 자동 실행한다(S15P31D110-275).
+Node 컨테이너가 잠금 파일 기준으로 `@d110/ci-checks`의 YAML·glob 도구만 설치하고, 소스는 읽기 전용으로 연결한다.
+앱 전체 의존성 설치나 Docker 이미지 빌드는 하지 않는다. 다운로드 캐시는 `d110-ci-checks-pnpm` 볼륨에 보관하며 Runner 호스트에는 Node 패키지를 설치하지 않는다.
+일회성 컨테이너가 실패하면 `infra-check`도 실패한다. MR 이미지 빌드 중단 스위치와 관계없이 이 검사는 실행된다.
+기존 개발 의존성 설치 후 아래 명령으로 로컬 검사를 재현한다. FE·BE 검사 연결(#272)과는 별도 범위다.
 
 ```bash
 node infra/scripts/test-ci.cjs

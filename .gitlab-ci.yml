@@ -27,10 +27,22 @@ infra-check:
         - .gitlab-ci.yml
         - infra/scripts/**/*
         - infra/compose*.yml
+        - backend/Dockerfile
+        - frontend/Dockerfile
+        - packages/ci-checks/**/*
+        - package.json
+        - pnpm-lock.yaml
+        - pnpm-workspace.yaml
     - if: '$CI_COMMIT_REF_PROTECTED == "true"'
   script:
     - for script in infra/scripts/*.sh; do bash -n "$script" || exit; done
     - for test in infra/scripts/test-*.py; do python3 "$test" || exit; done
+    - >-
+      docker run --rm --init
+      --mount "type=bind,source=$CI_PROJECT_DIR,target=/source,readonly"
+      --mount type=volume,source=d110-ci-checks-pnpm,target=/pnpm/store
+      --workdir /tmp/d110-ci-checks node:24-bookworm-slim
+      bash /source/infra/scripts/check-ci.sh
 
 .deploy-ssh-check:
   stage: check
