@@ -1699,7 +1699,9 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 
 - 앞 이벤트가 성공 응답을 받은 뒤 다음 이벤트를 보낸다
 - `PRINTING`이 `201` 또는 `200 DUPLICATE`를 받은 뒤에만 실제 출력을 시작한다. `LATE`면 출력하지 않는다
-- 시계를 서버와 맞춘다(NTP). `occurredAt`이 주문의 마지막 적용 시각보다 이르면 `LATE`라서, MES 시계가 늦으면 운영자가 방금 바꾼 상태 바로 뒤의 보고(예: `QUEUED` 직후 `PRINTING`)도 `LATE`가 되어 출력하지 못한다
+- 시계를 서버와 맞춘다(NTP). 늦어도 앞서도 안 된다. 서버 시각 + 5분까지 받는 것은 `400` 기준일 뿐, 그 안의 오차에서 `LATE` 판정이 맞는다는 뜻이 아니다
+  - 늦으면: `occurredAt`이 주문의 마지막 적용 시각보다 이르면 `LATE`라서, 운영자가 방금 바꾼 상태 바로 뒤의 보고(예: `QUEUED` 직후 `PRINTING`)도 `LATE`가 되어 출력하지 못한다
+  - 앞서면: 운영자 전이·되돌림은 마지막 적용 시각을 서버 시각으로 다시 정한다. 앞선 시각으로 보고한 뒤 운영자가 되돌리면 마지막 적용 시각이 그 보고들보다 이르게 되어, 1차 출력의 늦은 `PRINTING`이 `LATE`가 아니라 `201`로 적용되고 늦은 `COMPLETED`는 `409`를 받는다
 - 재전송 응답(`Idempotent-Replayed: true`)을 받았으면 출력 전에 `GET /orders/{orderNo}`로 현재 상태·`remakeCount`를 확인한다
 - 재제작은 주문이 `GET /orders?status=QUEUED`에 다시 나타나는 것으로 안다
 
