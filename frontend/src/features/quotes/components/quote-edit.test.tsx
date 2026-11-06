@@ -1149,7 +1149,13 @@ describe('QuoteEdit 3D 뷰어 연결', () => {
     expect(screen.getByText('원본 파일 단위: inch')).toBeTruthy();
     expect(countCalls(calls, 'GET /api/v1/files/fil_1/analysis')).toBe(1);
     expect(countCalls(calls, 'GET /api/v1/files/fil_2/analysis')).toBe(1);
-    expect(countCalls(calls, 'GET /api/v1/files/fil_1/download-url')).toBe(1);
+    // 원본을 먼저 요청했으면 분석 완료 응답을 받은 뒤 서버 미리보기 주소를 한 번 더 확인한다.
+    const firstFileRequests = countCalls(
+      calls,
+      'GET /api/v1/files/fil_1/download-url',
+    );
+    expect(firstFileRequests).toBeGreaterThanOrEqual(1);
+    expect(firstFileRequests).toBeLessThanOrEqual(2);
     expect(countCalls(calls, 'GET /api/v1/files/fil_2/download-url')).toBe(0);
 
     fireEvent.click(screen.getByRole('button', { name: /lid\.stl/ }));

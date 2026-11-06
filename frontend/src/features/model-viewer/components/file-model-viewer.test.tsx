@@ -91,7 +91,7 @@ describe('파일 API와 실제 뷰어 로딩 연결', () => {
     },
   );
 
-  it('분석 완료 후에도 10MiB 초과 원본은 받지 않고 서버 미리보기 STL이 생기면 연다', async () => {
+  it('분석 중에는 10MiB 초과 원본을 받지 않고 서버 미리보기 STL이 생기면 연다', async () => {
     let source: 'ORIGINAL' | 'PREVIEW' = 'ORIGINAL';
     const calls = fakeBackend({
       ...routes(),
@@ -102,7 +102,7 @@ describe('파일 API와 실제 뷰어 로딩 연결', () => {
     const view = render(
       <FileModelViewer
         {...props}
-        analysis={{ ...previewAnalysis, attempts: 2 }}
+        analysis={{ ...previewAnalysis, status: 'RUNNING', bboxMm: null }}
       />,
     );
     await screen.findByText('이 파일은 미리보기가 준비된 뒤 볼 수 있어요.');
@@ -119,6 +119,17 @@ describe('파일 API와 실제 뷰어 로딩 연결', () => {
       expect.any(ArrayBuffer),
       'stl',
     );
+  });
+
+  it('파일 자체가 준비 중이면 기존 대기 문구를 표시한다', async () => {
+    const calls = fakeBackend({
+      ...routes(),
+      'GET /api/v1/files/fil_1': () =>
+        json(200, { ...previewFile, status: 'UPLOADING' }),
+    });
+    render(<FileModelViewer {...props} analysis={undefined} />);
+    await screen.findByText('파일이 준비되면 미리보기를 보여드릴게요.');
+    expect(countCalls(calls, URL_REQUEST)).toBe(0);
   });
 
   it('파일 없음·인증 복원 중·접근 거절 상태에서 서명 주소를 요청하지 않는다', () => {
@@ -228,9 +239,26 @@ describe('파일 API와 실제 뷰어 로딩 연결', () => {
     expect(retry).toHaveBeenCalledOnce();
   });
 
-  it('분석 중에는 기존 지연 안내를 표시하고, 완료된 뒤에만 서버 미리보기를 요청한다', async () => {
-    const calls = fakeBackend(routes());
-    const view = render(
+  it('분석 응답 전부터 원본을 열고 대기·실행 중에도 모델을 유지하다 완료 후 서버 미리보기를 확인한다', async () => {
+    let source: 'ORIGINAL' | 'PREVIEW' = 'ORIGINAL';
+    const calls = fakeBackend({
+      ...routes(),
+      [URL_REQUEST]: () => json(200, previewDownload(source)),
+    });
+    const view = render(<FileModelViewer {...props} analysis={undefined} />);
+    await screen.findByTestId('scene');
+    expect(parseModel).toHaveBeenCalledExactlyOnceWith(
+      expect.any(ArrayBuffer),
+      'obj',
+    );
+    view.rerender(
+      <FileModelViewer
+        {...props}
+        analysis={{ ...previewAnalysis, status: 'QUEUED', bboxMm: null }}
+      />,
+    );
+    expect(screen.getByTestId('scene')).toBeTruthy();
+    view.rerender(
       <FileModelViewer
         {...props}
         analysis={{
@@ -242,32 +270,62 @@ describe('파일 API와 실제 뷰어 로딩 연결', () => {
         }}
       />,
     );
+    expect(screen.getByTestId('scene')).toBeTruthy();
     expect(screen.getByText('평소보다 오래 걸리고 있어요.')).toBeTruthy();
-    expect(screen.getByText('분석이 끝날 때까지 기다려주세요.')).toBeTruthy();
-    expect(countCalls(calls, URL_REQUEST)).toBe(0);
+    expect(countCalls(calls, URL_REQUEST)).toBe(1);
+    source = 'PREVIEW';
     view.rerender(<FileModelViewer {...props} />);
     await screen.findByTestId('scene');
-    expect(parseModel.mock.calls[0][1]).toBe('stl');
-    expect(countCalls(calls, URL_REQUEST)).toBe(1);
+    expect(parseModel).toHaveBeenNthCalledWith(
+      2,
+      expect.any(ArrayBuffer),
+      'stl',
+    );
+    expect(countCalls(calls, URL_REQUEST)).toBe(2);
   });
 
-  it.each([
-    ['WORKER_ERROR', '분석하지 못했어요.'],
-    ['PARSE_ERROR', '파일을 읽지 못했어요.'],
-  ] as const)(
-    '분석이 %s로 끝나면 미리보기 대신 상태를 알린다',
-    (failureReason, message) => {
-      const calls = fakeBackend(routes());
-      render(
-        <FileModelViewer
-          {...props}
-          analysis={{ ...previewAnalysis, status: 'FAILED', failureReason }}
-        />,
-      );
-      expect(screen.getByRole('alert').textContent).toContain(message);
-      expect(countCalls(calls, URL_REQUEST)).toBe(0);
-    },
-  );
+  it('일반 분석 실패는 원본 뷰어와 함께 기존 안내를 표시한다', async () => {
+    fakeBackend({
+      ...routes(),
+      [URL_REQUEST]: () => json(200, previewDownload('ORIGINAL')),
+    });
+    render(
+      <FileModelViewer
+        {...props}
+        analysis={{
+          ...previewAnalysis,
+          status: 'FAILED',
+          failureReason: 'WORKER_ERROR',
+          computable: false,
+          notice: { code: 'ANALYSIS_FAILED', message: '분석하지 못했어요.' },
+        }}
+      />,
+    );
+    await screen.findByTestId('scene');
+    expect(parseModel).toHaveBeenCalledExactlyOnceWith(
+      expect.any(ArrayBuffer),
+      'obj',
+    );
+    expect(screen.getByText('분석하지 못했어요.')).toBeTruthy();
+  });
+
+  it('PARSE_ERROR는 원본 주소를 요청하지 않고 교체 안내를 표시한다', () => {
+    const calls = fakeBackend(routes());
+    render(
+      <FileModelViewer
+        {...props}
+        analysis={{
+          ...previewAnalysis,
+          status: 'FAILED',
+          failureReason: 'PARSE_ERROR',
+        }}
+      />,
+    );
+    expect(screen.getByRole('alert').textContent).toContain(
+      '파일을 읽지 못했어요.',
+    );
+    expect(countCalls(calls, URL_REQUEST)).toBe(0);
+  });
 
   it('비회원 견적을 로그인하며 가져온 뒤 이전 메시를 정리하고 회원 토큰으로 다시 조회한다', async () => {
     let claimed = false;

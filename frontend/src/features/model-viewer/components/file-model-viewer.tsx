@@ -73,7 +73,7 @@ function FilePreviewSession({
   analysis,
 }: {
   file: NonNullable<Props['file']>;
-  analysis: FileAnalysis;
+  analysis?: FileAnalysis;
 }) {
   const preview = useFilePreview(
     file.fileId,
@@ -101,7 +101,7 @@ function FilePreviewSession({
       ) : (
         <ModelViewer
           model={preview.model}
-          dimensionsMm={analysis.bboxMm}
+          dimensionsMm={analysis?.bboxMm}
           showDimensions={false}
           fillDesktop
           onLoadError={preview.onLoadError}
@@ -116,7 +116,7 @@ function FilePreviewSession({
               : 'mm'
             : undefined
         }
-        notice={analysis.notice?.message}
+        notice={analysis?.notice?.message}
       />
     </>
   );
@@ -158,24 +158,6 @@ function PreviewContent({
       <PreviewMessage error>
         <Sentences text={analysis.notice?.message ?? PROBLEMS.invalid} />
       </PreviewMessage>
-    );
-  if (analysis?.status === 'FAILED')
-    return (
-      <PreviewMessage error>
-        <Sentences
-          text={
-            analysis.notice?.message ??
-            '분석하지 못했어요. 견적을 받으면 운영자가 확인해요.'
-          }
-        />
-      </PreviewMessage>
-    );
-  if (analysis?.status !== 'SUCCEEDED')
-    return (
-      <>
-        <PreviewMessage>분석이 끝날 때까지 기다려주세요.</PreviewMessage>
-        <PreviewInfo notice={analysis?.notice?.message} />
-      </>
     );
   return (
     <FilePreviewSession
