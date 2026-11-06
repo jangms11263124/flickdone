@@ -64,6 +64,18 @@ export function useMaterialPrices({
   const [retryTick, setRetryTick] = useState(0);
   const asked = useRef(new Set<string>());
   const retried = useRef(new Set<string>());
+  // 다시 부르기 타이머. 화면에서 사라지면 모두 끊어, 사라진 컴포넌트에서 상태를 바꾸지 않게 한다
+  const retryTimers = useRef(new Set<ReturnType<typeof setTimeout>>());
+  const mounted = useRef(false);
+  useEffect(() => {
+    const timers = retryTimers.current;
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      timers.forEach(clearTimeout);
+      timers.clear();
+    };
+  }, []);
 
   const requests = new Map<string, ChoicePriceRequest>();
   const keyOf = new Map<string, string>();
@@ -115,10 +127,13 @@ export function useMaterialPrices({
   useEffect(() => {
     if (!settled || settled !== pendingKey || coolingUntil !== 0) return;
     const miss = (key: string) => {
+      // 응답이 화면이 사라진 뒤에 오면 타이머를 새로 걸지 않는다
+      if (!mounted.current) return;
       setMissed((prev) => new Set(prev).add(key));
       if (retried.current.has(key)) return;
       retried.current.add(key);
-      setTimeout(() => {
+      const timer = setTimeout(() => {
+        retryTimers.current.delete(timer);
         asked.current.delete(key);
         setMissed((prev) => {
           const next = new Set(prev);
@@ -127,6 +142,7 @@ export function useMaterialPrices({
         });
         setRetryTick((tick) => tick + 1);
       }, MATERIAL_PRICE_RETRY_MS);
+      retryTimers.current.add(timer);
     };
     for (const [key, request] of latest.current) {
       if (known.has(key) || asked.current.has(key)) continue;

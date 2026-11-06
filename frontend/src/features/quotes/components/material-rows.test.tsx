@@ -240,6 +240,42 @@ describe('MaterialRows', () => {
     expect(countCalls(calls, ESTIMATE)).toBe(5);
   });
 
+  it('다시 부르기를 기다리는 동안 줄이 사라지면(데스크톱으로 바뀜 등) 타이머를 끊고 더 부르지 않는다', async () => {
+    const calls = fakeBackend({
+      [ESTIMATE]: () => apiError(500, 'INTERNAL'),
+    });
+    show();
+    await settle();
+    expect(countCalls(calls, ESTIMATE)).toBe(3);
+    // 3초 뒤 다시 부르려고 걸어 둔 타이머가 있다
+    expect(vi.getTimerCount()).toBeGreaterThan(0);
+
+    cleanup();
+    expect(vi.getTimerCount()).toBe(0);
+    await settle(MATERIAL_PRICE_RETRY_MS);
+    expect(countCalls(calls, ESTIMATE)).toBe(3);
+  });
+
+  it('응답이 줄이 사라진 뒤에 와도 다시 부르기 타이머를 새로 걸지 않는다', async () => {
+    let answer: (response: Response) => void = () => {};
+    const calls = fakeBackend({
+      [ESTIMATE]: () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+    });
+    show();
+    await settle();
+    expect(countCalls(calls, ESTIMATE)).toBeGreaterThan(0);
+
+    cleanup();
+    await act(async () => {
+      answer(apiError(500, 'INTERNAL'));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('고른 재질은 합계 미리보기 금액을 쓰고 따로 부르지 않는다', async () => {
     const calls = fakeBackend({ [ESTIMATE]: priced });
     show({ selectedPrice: { kind: 'price', amount: 19_500 } });
