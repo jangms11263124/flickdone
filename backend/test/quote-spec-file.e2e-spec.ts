@@ -92,6 +92,12 @@ describe('276 접수 응답의 붙은 사양서', () => {
 
   it('사양서가 없으면 만들기·조회 모두 specFile null', async () => {
     const f = await quoteFixture(context);
+    const created = await server()
+      .post('/api/v1/quotes')
+      .set('Authorization', f.customer.authorization)
+      .send({ requestText: '사양서 없음' })
+      .expect(201);
+    expect(intake(created.body).specFile).toBeNull();
     expect(intake((await getQuote(f)).body).specFile).toBeNull();
   });
 
