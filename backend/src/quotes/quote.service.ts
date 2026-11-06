@@ -56,6 +56,7 @@ import {
   quoteListResponseSchema,
   revisionSchema,
   type EstimateCommand,
+  type RevisionCommand,
 } from './quote.schema';
 import { persistQuote, saveRevisedItems } from './quote-persistence';
 import {
@@ -201,20 +202,8 @@ export class QuoteService {
     await this.prepare(actor, quoteNo, false, body);
     return this.idempotent(request, actor, body, async (tx) => {
       const input = parseBody(revisionSchema, body);
-      const locked = await this.lockQuote(
-        tx,
-        actor,
-        quoteNo,
-        'revise',
-        newFileIds(input),
-      );
+      const locked = await this.lockQuote(tx, actor, quoteNo, 'revise', input);
       const { quote, clock } = locked;
-      if (quote.currentRevisionNo !== input.baseRevisionNo)
-        throw new ApiError(
-          409,
-          'QUOTE_REVISION_CHANGED',
-          '견적이 바뀌었습니다. 새로고침해 주세요',
-        );
       const change = revisedItems(
         locked.items,
         await lastItemNo(tx, quote.id),
@@ -263,12 +252,16 @@ export class QuoteService {
     return this.db.transaction(async (tx) => {
       await this.access.lock(tx, actor);
       const quote = await this.access.owned(tx, actor, quoteNo);
-      const detail = await readRevisionDetail(
-        tx,
-        quote,
-        revisionNo,
-        actor.kind === 'STAFF',
-      );
+      // DB integer 범위 밖 번호는 조회하지 않는다 (범위 오류 500 대신 없는 차수)
+      const detail =
+        revisionNo >= 1 && revisionNo <= 2_147_483_647
+          ? await readRevisionDetail(
+              tx,
+              quote,
+              revisionNo,
+              actor.kind === 'STAFF',
+            )
+          : null;
       if (!detail)
         throw new ApiError(404, 'NOT_FOUND', '리비전을 찾을 수 없습니다');
       return detail;
@@ -449,12 +442,18 @@ export class QuoteService {
     actor: QuoteActor,
     quoteNo: string,
     mode: EditMode,
-    newFiles: string[] = [],
+    revision?: Pick<RevisionCommand, 'baseRevisionNo' | 'items'>,
   ) {
     await this.access.lock(tx, actor);
     const initial = await this.access.owned(tx, actor, quoteNo);
     const before = await quoteItems(tx, initial.id);
-    const requested = await filesByPublicId(tx, newFiles);
+    // 남의 파일은 잠그지 않는다 (404는 revisedItems가 낸다)
+    const newFiles = revision ? newFileIds(revision) : [];
+    const requested = (await filesByPublicId(tx, newFiles)).filter(
+      (f) =>
+        f.ownerId === initial.customerId &&
+        f.guestSessionId === initial.guestSessionId,
+    );
     const files = await quoteFiles(
       tx,
       [
@@ -467,6 +466,13 @@ export class QuoteService {
     const quote = await this.access.owned(tx, actor, quoteNo, true);
     const clock = await quoteClock(tx);
     assertEditable(quote, clock.now, mode);
+    // 잠그는 사이 다른 옵션 변경이 끝났으면 품목 바뀜(다시 시도)이 아니라 새로고침 안내 (api.md 5장 처리 순서 2)
+    if (revision && quote.currentRevisionNo !== revision.baseRevisionNo)
+      throw new ApiError(
+        409,
+        'QUOTE_REVISION_CHANGED',
+        '견적이 바뀌었습니다. 새로고침해 주세요',
+      );
     const items = await quoteItems(tx, quote.id);
     if (!items.length)
       throw new ApiError(400, 'VALIDATION_FAILED', '견적 품목을 추가해 주세요');

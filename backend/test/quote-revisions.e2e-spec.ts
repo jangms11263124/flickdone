@@ -410,22 +410,37 @@ describe('202 옵션 변경·리비전 조회', () => {
     expect(await revisionCount(f.quote.id)).toBe(2);
   });
 
-  it('다른 키로 동시에 바꾸면 하나만 저장한다', async () => {
-    const f = await quoted();
-    const body = { baseRevisionNo: 1, items: [{ itemNo: 1, ...opt(2) }] };
-    const results = await Promise.all([
-      revise(f, body, randomUUID()),
-      revise(f, body, randomUUID()),
-    ]);
-    expect(results.map((r) => r.status).sort((a, b) => a - b)).toEqual([
-      201, 409,
-    ]);
-    error(
-      results.find((r) => r.status === 409)?.body,
-      'QUOTE_REVISION_CHANGED',
-    );
-    expect(await revisionCount(f.quote.id)).toBe(2);
-  });
+  it.each([false, true])(
+    '다른 키로 동시에 바꾸면 하나만 저장하고 나머지는 새로고침 안내 (한쪽이 새 파일 추가: %s)',
+    async (addFile) => {
+      const f = await quoted();
+      const body = { baseRevisionNo: 1, items: [{ itemNo: 1, ...opt(2) }] };
+      const added = await newFile(f);
+      await measured(context, added);
+      // 새 품목이 먼저 저장되면 다른 요청은 잠그지 않은 파일의 품목을 보게 된다 → 그래도 QUOTE_NOT_READY가 아니라 기준 리비전 409
+      const other = addFile
+        ? {
+            baseRevisionNo: 1,
+            items: [
+              { itemNo: 1, ...opt() },
+              { fileId: added.publicId, ...opt() },
+            ],
+          }
+        : body;
+      const results = await Promise.all([
+        revise(f, other, randomUUID()),
+        revise(f, body, randomUUID()),
+      ]);
+      expect(results.map((r) => r.status).sort((a, b) => a - b)).toEqual([
+        201, 409,
+      ]);
+      error(
+        results.find((r) => r.status === 409)?.body,
+        'QUOTE_REVISION_CHANGED',
+      );
+      expect(await revisionCount(f.quote.id)).toBe(2);
+    },
+  );
 
   it.each([
     ['IN_REVIEW', null, 409, 'QUOTE_NOT_EDITABLE'],
@@ -613,6 +628,18 @@ describe('202 옵션 변경·리비전 조회', () => {
         await revise(f, {
           baseRevisionNo: 1,
           items: [
+            { itemNo: 9, ...opt() },
+            { fileId: invalid.publicId, ...opt() },
+          ],
+        }).expect(400)
+      ).body,
+      'VALIDATION_FAILED',
+    );
+    error(
+      (
+        await revise(f, {
+          baseRevisionNo: 1,
+          items: [
             { itemNo: 1, ...opt() },
             { fileId: pending.publicId, ...opt() },
             { fileId: invalid.publicId, ...opt() },
@@ -783,13 +810,16 @@ describe('202 옵션 변경·리비전 조회', () => {
       (await get('', draft.customer.authorization).expect(200)).body,
     ).toEqual({ items: [] });
     error((await get('', other.authorization).expect(404)).body, 'NOT_FOUND');
-    error(
-      (await get('/1', draft.customer.authorization).expect(404)).body,
-      'NOT_FOUND',
-    );
-    error(
-      (await get('/abc', draft.customer.authorization).expect(400)).body,
-      'VALIDATION_FAILED',
-    );
+    // DB integer 범위 밖 번호도 500이 아니라 없는 차수
+    for (const path of ['/1', '/0', '/99999999999'])
+      error(
+        (await get(path, draft.customer.authorization).expect(404)).body,
+        'NOT_FOUND',
+      );
+    for (const path of ['/abc', '/1.5'])
+      error(
+        (await get(path, draft.customer.authorization).expect(400)).body,
+        'VALIDATION_FAILED',
+      );
   });
 });
