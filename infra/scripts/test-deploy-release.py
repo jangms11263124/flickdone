@@ -59,6 +59,7 @@ if [[ " $* " == *" run "* && " $* " == *" nginx nginx -t "* && -f "$TEST_ROOT/fa
 if [[ " $* " == *" up "* && " $* " == *" nginx "* && -f "$TEST_ROOT/fail-nginx-up" ]]; then
   rm "$TEST_ROOT/fail-nginx-up"; exit 1
 fi
+if [[ " $* " == *" up "* && " $* " == *" nginx "* && -f "$TEST_ROOT/fail-nginx-up-always" ]]; then exit 1; fi
 ''')
         docker.chmod(0o700)
         for image in ['frontend', 'backend', 'backend-migration']:
@@ -112,6 +113,13 @@ fi
         self.assertEqual((self.root / 'dev.compose.env').read_text(), self.original)
         for name in self.config_files:
             self.assertEqual((self.root / name).read_text(), f'old {name}\n')
+        self.assertFalse((self.root / '.deployed-pipeline').exists())
+
+    def test_nginx_rollback_failure_reports_operator_intervention(self):
+        (self.root / 'fail-nginx-up-always').touch()
+        result = self.run_deploy()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('Rollback failed; operator intervention is required.', result.stderr)
         self.assertFalse((self.root / '.deployed-pipeline').exists())
 
     def test_invalid_nginx_configuration_stops_before_db_and_app_changes(self):

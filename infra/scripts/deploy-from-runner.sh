@@ -57,7 +57,7 @@ sed "s/dev\.flickdone\.co\.kr/$environment.flickdone.co.kr/g" \
 (cd -- "$image_dir/config" && sha256sum infra/compose.base.yml infra/compose.server.yml \
   infra/nginx/default.conf infra/nginx/https.conf > ../config.sha256)
 ssh "${ssh_options[@]}" "deploy@$DEPLOY_HOST" \
-  "test -r d110-deploy/$environment.compose.env && test ! -e '$remote_dir/migration-plan.json' && mkdir -p '$remote_dir/config/infra/nginx'"
+  "test -r d110-deploy/$environment.compose.env && { test ! -e '$remote_dir/migration-plan.json' || { echo 'An immutable migration plan already exists; use a new pipeline.' >&2; exit 1; }; mkdir -p '$remote_dir/config/infra/nginx'; }"
 scp "${ssh_options[@]}" "${files[@]}" infra/scripts/deploy-release.sh \
   infra/scripts/release-context.sh infra/scripts/prepare-release.sh \
   "deploy@$DEPLOY_HOST:$remote_dir/"

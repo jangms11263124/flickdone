@@ -48,8 +48,8 @@ restore_previous() {
   for file in "${config_files[@]}"; do
     install -m 600 "$release_dir/config.before/$file" "$file"
   done
-  if "${compose[@]}" up -d --no-deps --pull never --wait --wait-timeout 180 frontend backend; then
-    "${compose[@]}" up -d --no-deps --pull never --force-recreate --wait --wait-timeout 30 nginx
+  if "${compose[@]}" up -d --no-deps --pull never --wait --wait-timeout 180 frontend backend &&
+    "${compose[@]}" up -d --no-deps --pull never --force-recreate --wait --wait-timeout 30 nginx; then
     "${compose[@]}" exec -T nginx nginx -t && "${compose[@]}" exec -T nginx nginx -s reload
   else
     echo 'Rollback failed; operator intervention is required.' >&2

@@ -35,7 +35,7 @@ class ReleaseConfigTest(unittest.TestCase):
                 plan = {'version': 1, 'approvalHash': 'a' * 64, 'applied': 1, 'total': 1, 'pending': []}
                 (root / 'fixture-plan.json').write_text(json.dumps(plan))
                 mocks = {
-                    'ssh': '#!/usr/bin/env bash\nexit 0\n',
+                    'ssh': '#!/usr/bin/env bash\nif [[ ${RELEASE_ALREADY_PREPARED:-0} == 1 && $* == *"test -r"* ]]; then bash -c "${@: -1}"; else exit 0; fi\n',
                     'git': '#!/usr/bin/env bash\nif [[ $1 == rev-parse ]]; then printf "%040d\\n" 0 | tr 0 a; fi\n',
                     'scp': '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> "$HOME/scp.log"\nif [[ ${@: -1} == deployment-plan.json ]]; then cp "$HOME/fixture-plan.json" deployment-plan.json; fi\n',
                 }
@@ -43,14 +43,14 @@ class ReleaseConfigTest(unittest.TestCase):
                     executable = binary / name
                     executable.write_text(content)
                     executable.chmod(0o700)
-                result = subprocess.run(['bash', 'infra/scripts/deploy-from-runner.sh', environment],
-                                        cwd=root, capture_output=True, text=True, timeout=20,
-                                        env={**os.environ, 'HOME': str(root), 'PATH': f'{binary}:{os.environ["PATH"]}',
+                variables = {**os.environ, 'HOME': str(root), 'PATH': f'{binary}:{os.environ["PATH"]}',
                                              'CI_COMMIT_SHA': 'a' * 40, 'CI_PIPELINE_ID': '100',
                                              'CI_COMMIT_REF_PROTECTED': 'true', 'CI_COMMIT_BRANCH': 'develop',
                                              'CI_COMMIT_SHORT_SHA': tag, 'CI_COMMIT_TAG': 'v0.1.0' if environment == 'qa' else '',
                                              'DEPLOY_HOST': 'fixture.invalid', 'DEPLOY_SSH_KEY': str(root / 'key'),
-                                             'SSH_KNOWN_HOSTS': str(root / 'known-hosts')})
+                                             'SSH_KNOWN_HOSTS': str(root / 'known-hosts')}
+                result = subprocess.run(['bash', 'infra/scripts/deploy-from-runner.sh', environment],
+                                        cwd=root, capture_output=True, text=True, timeout=20, env=variables)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 config = output / 'config'
                 records = (output / 'config.sha256').read_text().splitlines()
@@ -64,6 +64,14 @@ class ReleaseConfigTest(unittest.TestCase):
                     self.assertNotIn('dev.flickdone.co.kr', https)
                 self.assertNotIn('backend.env', (root / 'scp.log').read_text())
                 self.assertFalse(any(path.name.endswith('.env') for path in config.rglob('*')))
+                remote = root / 'd110-deploy' / 'releases' / ('a' * 40) / '100'
+                remote.mkdir(parents=True)
+                (remote / 'migration-plan.json').write_text('{}')
+                (root / 'd110-deploy' / f'{environment}.compose.env').write_text('fixture')
+                repeated = subprocess.run(result.args, cwd=root, capture_output=True, text=True, timeout=20,
+                                          env={**variables, 'RELEASE_ALREADY_PREPARED': '1'})
+                self.assertNotEqual(repeated.returncode, 0)
+                self.assertIn('An immutable migration plan already exists; use a new pipeline.', repeated.stderr)
 
 
 if __name__ == '__main__':
