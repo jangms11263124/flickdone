@@ -61,11 +61,13 @@ export function draftQuote(): DraftQuote {
     requestedDueDate: null,
     needsReview: false,
     baseVersion: 'v1',
+    specFile: null,
     interpretation: null,
     items: [
       {
         itemNo: 1,
         file: { fileId: 'fil_1', name: 'bracket.stl' },
+        draftOptions: null,
         options: {
           materialCode: 'STD_GREY',
           quantity: 2,
@@ -76,6 +78,7 @@ export function draftQuote(): DraftQuote {
       {
         itemNo: 2,
         file: { fileId: 'fil_2', name: 'lid.stl' },
+        draftOptions: null,
         options: {
           materialCode: null,
           quantity: null,

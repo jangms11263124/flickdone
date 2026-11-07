@@ -48,6 +48,61 @@ describe('reviewQueueApi', () => {
     });
   });
 
+  it('승인은 메모를 본문으로 POST하고 응답을 그대로 돌려준다', async () => {
+    const resolution = {
+      taskId: 'a/b',
+      status: 'APPROVED',
+      quote: { quoteNo: 'Q-1', status: 'QUOTED', expiresAt: null },
+    };
+    request.mockResolvedValue(resolution);
+    await expect(
+      reviewQueueApi.approve('a/b', { note: '단가 확인함' }),
+    ).resolves.toBe(resolution);
+    expect(request).toHaveBeenCalledWith('/admin/review-tasks/a%2Fb/approve', {
+      method: 'POST',
+      body: { note: '단가 확인함' },
+    });
+  });
+
+  it('반려는 사유와 메모를 본문으로 POST한다', async () => {
+    request.mockResolvedValue({ taskId: 'x', status: 'REJECTED' });
+    await reviewQueueApi.reject('x', { reason: '도면 불량', note: '재요청' });
+    expect(request).toHaveBeenCalledWith('/admin/review-tasks/x/reject', {
+      method: 'POST',
+      body: { reason: '도면 불량', note: '재요청' },
+    });
+  });
+
+  it('조정은 품목 목록과 사유를 본문으로 POST하고 응답을 그대로 돌려준다', async () => {
+    const resolution = {
+      taskId: 'a/b',
+      status: 'ADJUSTED',
+      quote: { quoteNo: 'Q-1', status: 'QUOTED', expiresAt: null },
+    };
+    request.mockResolvedValue(resolution);
+    const input = {
+      items: [{ itemNo: 1, unitPrice: 12000 }],
+      reason: '단가 조정',
+    };
+    await expect(reviewQueueApi.adjust('a/b', input)).resolves.toBe(resolution);
+    expect(request).toHaveBeenCalledWith('/admin/review-tasks/a%2Fb/adjust', {
+      method: 'POST',
+      body: input,
+    });
+  });
+
+  it('처리 API의 오류도 그대로 던져 화면이 코드를 구분하게 한다', async () => {
+    const error = new ApiError(409, 'REVIEW_ALREADY_RESOLVED', '이미 처리됨');
+    request.mockRejectedValue(error);
+    await expect(reviewQueueApi.approve('x', {})).rejects.toBe(error);
+    await expect(
+      reviewQueueApi.adjust('x', { items: [], reason: '사유' }),
+    ).rejects.toBe(error);
+    await expect(reviewQueueApi.reject('x', { reason: '사유' })).rejects.toBe(
+      error,
+    );
+  });
+
   it('API 오류는 가공하지 않고 그대로 던진다', async () => {
     const error = new ApiError(403, 'FORBIDDEN', '권한이 없습니다.');
     request.mockRejectedValue(error);

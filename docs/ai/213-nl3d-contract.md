@@ -1,4 +1,4 @@
-# 213 자연어 3D 생성·편집 연동 계약 (v0.3.7 초안)
+# 213 자연어 3D 생성·편집 연동 계약 (v0.3.10 초안)
 
 이 문서는 Jira S15P31D110-213의 산출물이다. 자연어 3D 생성·편집 기능에서 NestJS, CPU 단계 Python 워커, GPU 워커가 주고받는 값과 책임을 정한다. 백엔드·프론트·인프라 담당이 검토한 뒤 v1로 확정한다.
 
@@ -119,7 +119,7 @@
 - `subjectKo`: 만들거나 고칠 대상의 한국어 이름("아기 용 피규어"). `plan`이 있을 때만 준다. 고객이 확인 카드에서 크기를 고치면 `summaryKo`의 숫자가 맞지 않으므로, 화면은 "아기 용 피규어 · 가장 긴 변 60mm"처럼 이 이름으로 다시 쓴다.
 - 생성(`GENERATE`)의 크기는 `RESIZE`의 `axis: LONGEST` 하나로만 낸다. 화면은 이 값을 확인 카드의 "가장 긴 변"으로 보이고, 접수할 때 `output.maxDimensionMm`으로 옮기며 연산에서는 뺀다. 크기 말이 없으면 `RESIZE`를 넣지 않는다(화면 기본 40mm, C5). "높이 5cm"처럼 축을 정한 크기는 생성에서는 가장 긴 변으로 바꿔 내고, 축 지정 `RESIZE`는 편집에서만 쓴다. 생성에 축 지정 `RESIZE`가 있으면 `output.maxDimensionMm`과 크기 맞춤이 두 번 일어나 화면에 보인 크기와 결과가 달라진다.
 
-- `interpretationId`는 로그 추적용이다. 작업에 함께 저장하면 기록이 이어진다.
+- `interpretationId`는 로그 추적과 접수 대조에 쓴다. 생성·형태 편집은 접수 때 이 ID가 필요하고, 서버가 생성형 단계가 해석 그대로인지 확인한다(S15P31D110-258).
 - NestJS는 20초를 기다린다. 넘으면 고객에게 다시 시도하라고 안내한다.
 - 에러: `400 VALIDATION_FAILED`, `401 UNAUTHORIZED`, `503 AI_UNAVAILABLE`(기업 Qwen 실패·시간 초과, `Retry-After`)
 
@@ -140,7 +140,7 @@
 | --- | --- |
 | `publicId` | `mjb_…`. 고객 API와 멱등성 키 |
 | `ownerType`·`ownerId` | 기존 회원·비회원 소유 규칙 |
-| `interpretationId` | 추적용 |
+| `interpretationId` | 추적·접수 대조에 쓴 해석 ID |
 | `plan` | 고객이 확정한 계획(3장 형식, JSON) |
 | `output` | `maxDimensionMm`(생성이면 필수, 5~200), `minWallMm`(기본 0.6, 재질을 골랐으면 그 재질의 `min_wall_mm`, 0.4~2.0) |
 | `sourceFileId` | 편집이면 원본 MODEL 파일 |
@@ -230,7 +230,7 @@ GPU 서버는 NAT 뒤에 있어 들어오는 연결이 안 된다(1.1). 그래�
 
 | 메서드·경로 | 요청 | 응답 |
 | --- | --- | --- |
-| `POST /internal/gpu/jobs/claim` | `{ "workerId", "loaded": "TRELLIS" \| "ALCHEMY" \| null }` | `200 { jobId, attemptId, leaseSeconds, kind, generative: { mode, promptEn }, seed, source: { format } \| null }`. 대기 작업이 없으면 `204` |
+| `POST /internal/gpu/jobs/claim` | `{ "workerId", "loaded": "TRELLIS" \| "ALCHEMY" \| null }` | `200 { jobId, attemptId, leaseSeconds, kind, generative: { mode, promptEn }, seed, source: { format, unit: MM·INCH } \| null }`. 대기 작업이 없으면 `204` |
 | `POST /internal/gpu/jobs/{id}/transfer-urls` | `{ attemptId, upload: [{ name: "baked.glb" \| "concept.png", sizeBytes }] }` | `200 { sourceGetUrl \| null, uploads: [{ name, url, contentType }], expiresAt }`. PUT 서명에 형식·크기를 고정하므로 파일을 만든 뒤 크기와 함께 요청한다(원본만 받을 때는 `upload` 생략). 만료되면 다시 부른다 |
 | `POST /internal/gpu/jobs/{id}/heartbeat` | `{ attemptId, stage? }` | `200 { leaseUntil, canceled }` |
 | `POST /internal/gpu/jobs/{id}/complete` | `{ attemptId, seed, mmPerUnit?, timingSeconds? }` | `200 { jobId, status }`. 파일 키는 받지 않는다(아래). NestJS가 `WAITING_CPU`로 바꾸고 같은 트랜잭션에 outbox를 쌓는다(Pub/Sub 발행은 발행기가 한다) |
@@ -241,7 +241,9 @@ GPU 서버는 NAT 뒤에 있어 들어오는 연결이 안 된다(1.1). 그래�
 - 전체 경로는 `/api/v1/internal/gpu/jobs/...`이고, 인증은 서비스 토큰(`svc_…`, `service_clients`에 해시만 저장) + 범위 `GPU_WORKER`다.
 - **결과 파일 키는 NestJS가 정한다.** `transfer-urls`가 `model-jobs/{jobId}/{attemptId}/{name}`(이름은 `baked.glb`·`concept.png`만)으로 PUT URL을 만들고, `complete` 때 같은 규칙으로 키를 다시 만들어 HEAD로 있는지·크기가 0보다 큰지 확인한다. 없으면 `409 GPU_OUTPUT_MISSING`. 워커가 키를 보내지 않으므로 토큰이 새거나 워커에 버그가 있어도 다른 작업·다른 시도의 파일을 가리킬 수 없다.
 - `loaded`는 워커에 지금 올라와 있는 3D 모델이다. NestJS는 같은 종류 작업(TRELLIS → 생성, ALCHEMY → 형태 편집)을 먼저 준다(모델 교체 11~17초 절감, 26번 실측). 다른 종류가 60초 넘게 기다렸으면 그것부터 준다.
-- 받는 것: `attemptId`, `plan.generative`(영어 프롬프트, 모드), `seed`, 편집이면 원본 형식.
+- 받는 것: `attemptId`, `plan.generative`(영어 프롬프트, 모드), `seed`, 편집이면 원본 형식·단위. `source.unit`은 `uploaded_files.unit`이며 GPU의 `GpuJob.source_unit`으로 그대로 전달한다. 인치 파일을 임의로 mm로 해석하지 않는다.
+- 173 Pull 워커는 204 뒤 5초 대기, claim 일시 오류는 2·4·8초부터 최대 60초와 작은 흔들림으로 재시도한다. 인증 401·403은 설정 오류로 종료한다. 서명 전송에는 서비스 토큰을 보내지 않고 리다이렉트를 따라가지 않는다.
+- 결과/실패 보고 직전 하트비트를 갱신한 뒤 주기 스레드를 멈추고 같은 attempt로 재전송한다. 이미 complete가 처리된 뒤 heartbeat의 409가 응답 유실 재전송을 가로막지 않도록 한다. 재전송 중에도 자기 기한을 검사한다.
 - 하는 일: 모델 실행 → 굽기 → `baked.glb`·`concept.png` 업로드 → `complete`.
 - 원출력 메시(`raw.glb`)는 만들지 않는다. 약 700만 면이라 저장에만 약 30초가 들고 쓰는 곳이 없다(26번 1차 실측).
 - 출력용 정리와 판정은 하지 않는다.
@@ -423,8 +425,8 @@ GPU 서버는 NAT 뒤에 있어 들어오는 연결이 안 된다(1.1). 그래�
 | `POST /api/v1/model-jobs/{publicId}/cancel` | 취소. 174 1차 구현 |
 | `GET /api/v1/model-jobs/active` | 내 진행 중 작업(없으면 `204`). 접수 응답을 놓친 화면이 작업 번호를 되찾는다(6.3) |
 | `GET /api/v1/model-jobs/{publicId}/events` | 변경 신호 SSE(8.1) |
-| `POST /api/v1/model-jobs/{publicId}/accept` | `result.stl`을 MODEL 파일로 등록하고 `fileId`를 돌려준다. 이후 견적 품목으로 쓴다(`POST /quotes` 또는 `POST /quotes/{quoteNo}/items`. 02 화면은 파일 없이 시작해도 '이대로 만들기' 때 빈 견적을 만들어 두므로 그 견적에 품목을 추가한다). 두 번 불러도 같은 `fileId` |
-| `GET /api/v1/model-jobs/{publicId}/preview-url` | `baked.glb`·`concept.png`(생성·형태 편집)·`preview.glb` 서명 URL |
+| `POST /api/v1/model-jobs/{publicId}/accept` | `result.stl`을 MODEL 파일로 등록하고 `fileId`를 돌려준다. 이후 견적 품목으로 쓴다(`POST /quotes` 또는 `POST /quotes/{quoteNo}/items`. 02 화면은 파일 없이 시작해도 '이대로 만들기' 때 빈 견적을 만들어 두므로 그 견적에 품목을 추가한다). 두 번 불러도 같은 `fileId`. **175 구현**: `result.stl`을 새 불변 키 `files/…`로 복사해 단위 `MM` 파일로 등록하고 형상 분석을 건다. 등록한 파일을 지웠으면 새로 등록한다. 다 만들지 않았으면 `409 MODEL_JOB_NOT_SUCCEEDED`, 결과 객체가 없으면 `410 MODEL_JOB_RESULT_GONE` |
+| `GET /api/v1/model-jobs/{publicId}/preview-url` | `baked.glb`·`concept.png`(생성·형태 편집)·`preview.glb` 서명 URL. **175 구현**: `{ previewGlbUrl, bakedGlbUrl | null, conceptImageUrl | null, expiresAt }`(FE 234 제안 형식, 5분) |
 
 - 고객이 버린 결과까지 분석하지 않도록 등록은 `accept` 시점을 추천한다.
 - 비회원 허용과 하루 횟수 제한(GPU 비용), 대기열 상한은 NestJS가 정한다.
@@ -447,17 +449,25 @@ GPU 서버는 NAT 뒤에 있어 들어오는 연결이 안 된다(1.1). 그래�
 - 위 규칙으로 놓친 신호를 메우므로 **고정 간격 폴링은 하지 않는다.**
 - nginx는 견적 SSE와 같은 `/api/` 경로를 쓴다(`proxy_read_timeout 130s` > ping 30초). 버퍼링 설정은 인프라와 확인한다.
 
-### 8.2 다 만든 결과를 원본으로 고치기 (FE 234 제안, 백엔드 미합의)
+### 8.2 다 만든 결과를 원본으로 고치기 (FE 234 제안, 178 구현)
 
 고객이 말로 만든 결과를 다시 말로 고칠 때(예: "구멍 뚫어 줘") 원본을 넘기는 방법이다. 지금 해석·접수는 올린 MODEL 파일(`sourceFileId`)만 원본으로 받고, 결과는 `accept` 전에는 파일이 아니라 넘길 수 없다. 두 요청 스키마가 엄격 객체라 아래 칸을 보내면 지금은 `400 VALIDATION_FAILED`다. FE(S15P31D110-234)는 이 형식으로 만들어 개발 스위치로만 확인했고, 02 입구 연결(S15P31D110-236) 전에 정한다.
 
 | 위치 | 제안 |
 | --- | --- |
 | `POST /model-jobs/interpret` 요청 | `sourceJobId`(선택): 원본으로 쓸 본인 `SUCCEEDED` 작업. 이때 `sourceFileId`는 `null`. 3장 `source`의 크기는 그 작업의 `result.mesh.bboxMm` |
-| `POST /model-jobs` 본문 | `sourceJobId`: 형태 편집은 그 작업의 `baked.glb`, 정밀 편집은 `result.stl`을 원본으로 쓴다. 편집이면 `sourceFileId`와 `sourceJobId` 중 하나가 있어야 한다 |
+| `POST /model-jobs` 본문 | `sourceJobId`: 형태 편집·정밀 편집 모두 그 작업의 `result.stl`(mm·수밀)을 원본으로 쓴다(178 결정, 아래). 편집이면 `sourceFileId`와 `sourceJobId` 중 하나가 있어야 한다 |
 | `GET /model-jobs/{publicId}` 응답 | 받은 `sourceJobId`를 돌려준다(없으면 `null`). 화면이 '다시 만들기'와 놓친 접수 되찾기에 쓴다 |
 
-- 검증: 없거나 남의 작업이면 `404`, `SUCCEEDED`가 아니면 `409`(코드 이름은 백엔드가 정한다). `sourceFileId`와 함께 오면 `400`
+- 검증: 없거나 남의 작업이면 `404 NOT_FOUND`, `SUCCEEDED`가 아니면 `409 MODEL_JOB_NOT_SUCCEEDED`(`details.status`), 저장된 결과에 출력 파일이 없으면 `410 MODEL_JOB_RESULT_GONE`. `sourceFileId`와 함께 오면 `400`
+- **178 구현**
+  - DB: `model_jobs.source_job_id`(같은 테이블 참조)를 더했다. 생성은 원본이 없고, 편집은 원본 파일과 원본 작업 중 정확히 하나다(검사 제약 `model_jobs_source_kind`·`model_jobs_one_source`, 마이그레이션 0020).
+  - 형태 편집의 원본을 제안의 `baked.glb` 대신 `result.stl`로 정했다. 이유는 두 가지다.
+    - `result.stl`은 mm 크기가 정해진 STL이다. 생성 작업의 `baked.glb`에는 mm 배율이 없어(`mmPerUnit`은 형태 편집 결과에만 있다) 크기를 새로 정해야 한다.
+    - GPU 모듈(`source.py`)이 이미 STL·OBJ 원본(이전 `result.stl` 포함)을 받는다. 그래서 GPU 워커는 바뀌지 않는다. claim의 `source`는 `{ format: STL, unit: MM }`이고, `transfer-urls`의 `sourceGetUrl`이 원본 작업의 `result.stl`을 가리킨다.
+  - 그 대가: `result.stl`은 두께 보강·고리가 이미 들어간 "출력될 모습"이다. 고리를 다시 붙이지 않는 것은 화면·계획이 맡고(234 `baseContext`의 고리 여부), 백엔드는 고리가 있는지 알아보지 않는다. 형태 편집의 원본은 업로드 STL처럼 색이 없다(C6).
+  - CPU 워커는 정밀 편집의 원본 작업 `result.stl`을 업로드 파일과 같은 입력(`sourceKind: UPLOAD`, 단위 MM)으로 받고, 저장된 sha256으로 내려받은 내용을 확인한다. 키가 그 작업의 시도별 키 규칙과 다르거나 해시가 없으면 `SOURCE_UNREADABLE`.
+  - 원본 결과가 접수 뒤 사라지면 GPU `transfer-urls`는 `410 MODEL_JOB_RESULT_GONE`, 워커는 `SOURCE_UNREADABLE`로 실패를 보고한다.
 - 등록 시점(C4)과의 관계: 고치는 동안에는 파일을 만들지 않고 '이 모양으로 진행' 때만 `accept`한다. 고객이 버린 수정은 파일 등록·형상 분석을 하지 않는다
 - 수정의 바탕이 되는 결과 파일(`baked.glb`·`result.stl`)은 `accept` 전에도 지우지 않는다. 보관 기간은 백엔드가 정한다
 - 다른 방법(C12): 결과를 먼저 `accept`하고 받은 `fileId`를 `sourceFileId`로 넘긴다. 새 칸은 필요 없지만 수정마다 파일 등록·형상 분석이 돌고(분석이 끝나야 해석할 수 있다), 형태 편집의 원본이 색 없는 STL이 된다(C6). 이 방법을 고르면 FE 흐름(고치기 전에 `accept`)이 바뀐다
@@ -478,19 +488,22 @@ GPU 서버는 NAT 뒤에 있어 들어오는 연결이 안 된다(1.1). 그래�
 | --- | --- | --- |
 | C1 | SSAFY GPU 서버에서 Object Storage 서명 URL로 내려받기·올리기가 되는지. NestJS 공개 HTTPS(도메인)는 2026-11-02 확인(TLS 1.3, `/api/v1/health` 200) | 인프라·AI |
 | C3 (해결) | 212 2차에서 점유·단계 변경·종료/재대기 트랜잭션의 `pg_notify('model_job_events', publicId)`를 구현했다. 기존 Nest LISTEN/SSE 경로 사용 | 백엔드 |
-| C4 | 결과 등록 시점(`accept` 또는 즉시), 비회원 허용. 횟수 제한은 잠정: 고객당 진행 중 1건, 시간당 10건, GPU 대기열 10건(4.1, 174 2차 구현) | 백엔드 |
+| C4 | 결과 등록 시점은 `accept`로 정함(175 구현, 고객이 버린 결과는 파일·형상 분석을 만들지 않음). 비회원 허용은 시연 뒤. 횟수 제한은 잠정: 고객당 진행 중 1건, 시간당 10건, GPU 대기열 10건(4.1, 174 2차 구현). 결과 객체(`model-jobs/…`) 보관 기간은 미정(지금은 지우지 않음) | 백엔드 |
 | C5 | 생성 결과의 기본 `maxDimensionMm`(키링 40mm, 피규어 60mm 등)과 화면 입력 방식 | 프론트·기획 |
 | C6 | 색 없는 STL·OBJ의 `SHAPE_EDIT` 지원 범위와 원본 크기 상한. 정해질 때까지 시험 기능으로 표시 | AI |
 | C7 | CPU 워커 VM → PostgreSQL·Object Storage·Pub/Sub 접근과 보안 그룹 확인. 별도 해석 HTTP 포트는 열지 않는다 | 인프라 |
 | C8 | GPU 워커용 내부 API를 공개 주소에 둘 때의 인증. 워커 전용 토큰에 더해, GPU 서버의 NAT 송신 IP가 고정이면 nginx에서 `/internal/gpu/*`를 그 IP만 허용한다(고정 여부는 SSAFY에 확인, 주소는 문서·커밋에 쓰지 않는다) | 백엔드·인프라 |
 | C10 | 분석 워커 VM(16GB)에서 형상 분석과 CPU 단계를 함께 돌릴 때의 메모리 상한 | 인프라·AI |
 | C11 | 감시기: 174 2차에서 NestJS `ModelJobWatcher`(15초마다, 여유 15초, 되돌림과 outbox 재발행을 한 문장으로)로 구현했다. 형상 분석 감시기와 합칠지는 리뷰에서 정한다 | 백엔드 |
-| C12 | 다 만든 결과를 말로 고칠 때 원본 넘기기: `sourceJobId`(8.2 제안) 또는 먼저 `accept`한 `fileId`를 `sourceFileId`로. 02 입구 연결(S15P31D110-236) 전에 정한다 | 백엔드·프론트 |
+| C12 (해결) | 다 만든 결과를 말로 고칠 때 원본 넘기기: `sourceJobId`(8.2)로 정하고 178에서 구현했다. 형태 편집·정밀 편집 모두 원본 작업의 `result.stl`을 쓴다 | 백엔드·프론트 |
 
 ## 11. 변경 이력
 
 | 버전 | 날짜 | 내용 |
 | --- | --- | --- |
+| v0.3.10 | 2026-11-05 | 178 다 만든 결과 다시 고치기(`sourceJobId`) 구현: 해석·접수·조회·GPU claim·transfer-urls·CPU 워커, 원본은 `result.stl`(mm), C12 해결 |
+| v0.3.9 | 2026-11-05 | 175 결과 등록(`accept`: 새 불변 키로 복사·단위 MM·형상 분석·재등록 규칙)과 미리보기 서명 URL 구현, C4 등록 시점 결정 |
+| v0.3.8 | 2026-11-05 | 173 GPU Pull 연결. claim source.unit(MM·INCH)과 GpuJob 전달, 요청 송신 기준 자기 기한·결과 보고 재전송, 서비스 토큰 도구·서버 실행 절차 |
 | v0.3.7 | 2026-11-04 | MR !191(FE 234) 리뷰 반영: 다 만든 결과를 원본으로 고치기 제안(8.2 `sourceJobId`)과 C12. `accept` 결과를 견적 품목으로 쓰는 경로 |
 | v0.3.6 | 2026-11-04 | 212 CPU 전용 토픽·구독, 점유/하트비트·실행 한도, 결과 후 ACK, 1분 재시도·계약 실패, 배율 부재·고아 객체 정책, C3 해결을 2차 구현과 동기화 |
 | v0.3.5 | 2026-11-04 | 해석·안전 검사를 NestJS 직접 Qwen 호출로 구현(177·227). FastAPI 해석·계획 검증·health·서비스 토큰 제거. CPU 단계는 Pub/Sub Pull·DB 직접 점유 Python 워커로 유지. C9 해결, C7을 워커 자원 접근으로 변경 |

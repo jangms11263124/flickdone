@@ -1,0 +1,157 @@
+'use client';
+
+import { useEffect, useRef } from 'react';
+import { Canvas, useThree } from '@react-three/fiber';
+import { DoubleSide, PerspectiveCamera, Spherical, Vector3 } from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import type { BufferGeometry } from 'three';
+
+type SceneProps = {
+  geometry: BufferGeometry;
+  reset: number;
+  label: string;
+  hintId: string;
+  /**
+   * 바뀔 때만 시점을 다시 맞춘다. 없으면 geometry가 바뀔 때마다 맞춘다.
+   * 같은 모델의 다른 모양(누르는 동안 처음 모양)으로 바꿀 때는 그대로 두어 카메라 각도를 지킨다 (S15P31D110-236)
+   */
+  viewKey?: string;
+};
+
+function Model({ geometry, reset, label, hintId, viewKey }: SceneProps) {
+  // Three.js의 가변 객체는 렌더 중 훅 값에서 고치지 않고, effect에서 store의 get()으로 꺼냅니다.
+  const get = useThree((state) => state.get);
+  const size = useThree((state) => state.size);
+  const controls = useRef<OrbitControls | null>(null);
+  const fit = useRef(() => {});
+  // 마지막으로 시점을 맞춘 조건. 같은 viewKey에서 모양만 바뀌면 다시 맞추지 않는다
+  const fitted = useRef<string | null>(null);
+
+  useEffect(() => {
+    const { camera, gl, invalidate } = get();
+    const orbit = new OrbitControls(camera, gl.domElement);
+    controls.current = orbit;
+    orbit.enableDamping = false;
+    orbit.enablePan = true;
+    orbit.maxPolarAngle = Math.PI * 0.94;
+    const render = () => invalidate();
+    orbit.addEventListener('change', render);
+    const canvas = gl.domElement;
+    canvas.tabIndex = 0;
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-label', `${label} 3D 미리보기`);
+    canvas.setAttribute('aria-describedby', hintId);
+    const onKey = (event: KeyboardEvent) => {
+      if (
+        ![
+          'ArrowLeft',
+          'ArrowRight',
+          'ArrowUp',
+          'ArrowDown',
+          '+',
+          '=',
+          '-',
+          'Home',
+        ].includes(event.key)
+      )
+        return;
+      event.preventDefault();
+      if (event.key === 'Home') return fit.current();
+      const offset = camera.position.clone().sub(orbit.target);
+      const spherical = new Spherical().setFromVector3(offset);
+      if (event.key === 'ArrowLeft') spherical.theta -= 0.12;
+      if (event.key === 'ArrowRight') spherical.theta += 0.12;
+      if (event.key === 'ArrowUp') spherical.phi -= 0.12;
+      if (event.key === 'ArrowDown') spherical.phi += 0.12;
+      if (event.key === '+' || event.key === '=') spherical.radius *= 0.85;
+      if (event.key === '-') spherical.radius /= 0.85;
+      spherical.phi = Math.max(
+        0.05,
+        Math.min(orbit.maxPolarAngle, spherical.phi),
+      );
+      camera.position
+        .copy(orbit.target)
+        .add(offset.setFromSpherical(spherical));
+      orbit.update();
+      invalidate();
+    };
+    canvas.addEventListener('keydown', onKey);
+    return () => {
+      canvas.removeEventListener('keydown', onKey);
+      orbit.removeEventListener('change', render);
+      orbit.dispose();
+      controls.current = null;
+    };
+  }, [get, label, hintId]);
+
+  useEffect(() => {
+    const { camera, invalidate } = get();
+    if (!(camera instanceof PerspectiveCamera)) return;
+    const radius = geometry.boundingSphere?.radius ?? 2.6;
+    const vertical = (camera.fov * Math.PI) / 180;
+    const horizontal =
+      2 * Math.atan(Math.tan(vertical / 2) * (size.width / size.height));
+    const distance =
+      (radius / Math.sin(Math.min(vertical, horizontal) / 2)) * 1.15;
+    const resetView = () => {
+      camera.position.copy(
+        new Vector3(4.4, 2.3, 6.4).normalize().multiplyScalar(distance),
+      );
+      camera.near = Math.max(radius / 100, 0.001);
+      camera.far = distance * 20;
+      camera.updateProjectionMatrix();
+      const orbit = controls.current;
+      if (orbit) {
+        orbit.target.set(0, 0, 0);
+        orbit.minDistance = radius * 0.2;
+        orbit.maxDistance = distance * 5;
+        orbit.update();
+      }
+      invalidate();
+    };
+    fit.current = resetView;
+    const fitKey =
+      viewKey === undefined
+        ? null
+        : `${viewKey}:${reset}:${size.width}:${size.height}:${label}:${hintId}`;
+    if (fitKey !== null && fitted.current === fitKey) return;
+    fitted.current = fitKey;
+    resetView();
+  }, [get, geometry, reset, size.width, size.height, label, hintId, viewKey]);
+
+  return (
+    <mesh>
+      <primitive object={geometry} attach="geometry" dispose={null} />
+      <meshStandardMaterial
+        color="#adb6c6"
+        metalness={0.02}
+        roughness={0.67}
+        side={DoubleSide}
+      />
+    </mesh>
+  );
+}
+
+/** 참조 테스트 페이지와 같은 demand 렌더링·DPR 상한·카메라 방향입니다. */
+export default function ModelScene(props: SceneProps) {
+  return (
+    <Canvas
+      frameloop="demand"
+      dpr={[1, 1.5]}
+      camera={{ position: [4.4, 2.3, 6.4], fov: 34, near: 0.01, far: 200 }}
+      gl={{ antialias: true, alpha: true }}
+      style={{ touchAction: 'none' }}
+      fallback={
+        <p className="p-6 text-label text-muted-foreground">
+          이 브라우저에서는 3D 미리보기를 열 수 없어요.
+        </p>
+      }
+    >
+      <ambientLight intensity={1.15} />
+      <hemisphereLight args={['#e4efff', '#182a45', 1.6]} />
+      <directionalLight position={[-4, 5, 5]} intensity={2.4} color="#eff6ff" />
+      <directionalLight position={[4, 1, -3]} intensity={1.8} color="#3e83ff" />
+      <Model {...props} />
+    </Canvas>
+  );
+}

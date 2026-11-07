@@ -48,7 +48,10 @@ type ButtonProps = React.ComponentProps<'button'> &
     loadingText?: React.ReactNode;
   };
 
-/** 폼 안에서 실수로 제출되지 않도록 type 기본값은 'button'. 제출 버튼은 type="submit"을 준다 */
+/**
+ * 폼 안에서 실수로 제출되지 않도록 type 기본값은 'button'. 제출 버튼은 type="submit"을 준다.
+ * 키보드로 누른 버튼이 처리 중에 꺼졌다 다시 켜지면 포커스를 되돌린다(useFocusBackAfterOff)
+ */
 function Button({
   className,
   variant = 'secondary',
@@ -58,15 +61,27 @@ function Button({
   loadingText,
   disabled,
   children,
+  ref,
   ...props
 }: ButtonProps) {
+  const off = Boolean(disabled || loading);
+  const buttonRef = useFocusBackAfterOff(off);
+  const setRef = React.useCallback(
+    (node: HTMLButtonElement | null) => {
+      buttonRef.current = node;
+      assignRef(ref, node);
+    },
+    [buttonRef, ref],
+  );
+
   return (
     <button
+      ref={setRef}
       type={type}
       data-slot="button"
       data-variant={variant}
       data-size={size}
-      disabled={disabled || loading}
+      disabled={off}
       aria-busy={loading || undefined}
       className={cn(buttonVariants({ variant, size, className }))}
       {...props}
@@ -81,6 +96,44 @@ function Button({
       )}
     </button>
   );
+}
+
+/**
+ * 포커스가 있던 버튼이 꺼지면(처리 중 · disabled) 브라우저는 포커스를 문서(body)로 뺀다. 키보드 · 화면 읽기 프로그램 사용자는
+ * 실패한 뒤 어디에 있는지 잃는다. 꺼질 때 포커스가 이 버튼에 있었으면, 다시 켜질 때 포커스가 아무 데도 없거나
+ * 이 버튼을 감싼 곳(대화상자 틀)으로 빠져 있을 때만 이 버튼으로 되돌린다. 그사이 고객이 옮긴 포커스는 빼앗지 않는다.
+ * 꺼진 직후에는 브라우저가 아직 이 버튼을 포커스로 두므로(blur 없이 다음 그리기에서 뺀다) 그때 확인한다
+ */
+function useFocusBackAfterOff(off: boolean) {
+  const buttonRef = React.useRef<HTMLButtonElement | null>(null);
+  const hadFocus = React.useRef(false);
+
+  React.useLayoutEffect(() => {
+    const button = buttonRef.current;
+    if (!button) return;
+    const doc = button.ownerDocument;
+    if (off) {
+      hadFocus.current = doc.activeElement === button;
+      return;
+    }
+    if (!hadFocus.current) return;
+    hadFocus.current = false;
+    const active = doc.activeElement;
+    const lost =
+      !active ||
+      active === doc.body ||
+      active === button ||
+      active.contains(button);
+    if (lost) button.focus();
+  }, [off]);
+
+  return buttonRef;
+}
+
+/** 밖에서 받은 ref(함수 · 객체)에도 같은 요소를 넘긴다 */
+function assignRef<T>(ref: React.Ref<T> | undefined, node: T | null) {
+  if (typeof ref === 'function') ref(node);
+  else if (ref) ref.current = node;
 }
 
 export { Button, buttonVariants };

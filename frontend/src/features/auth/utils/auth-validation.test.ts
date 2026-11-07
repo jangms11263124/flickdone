@@ -1,7 +1,7 @@
+import { INVALID_EMAIL_MESSAGE } from '@/shared/utils/email';
 import { describe, expect, it } from 'vitest';
 import {
   EMPTY_SIGNUP,
-  INVALID_EMAIL_MESSAGE,
   LOGIN_FIELDS,
   PASSWORD_LENGTH_MESSAGE,
   PASSWORD_TOO_LONG_MESSAGE,
@@ -11,6 +11,8 @@ import {
   passwordsMatch,
   toSignupBody,
   validateLogin,
+  validateNewPassword,
+  validateResetEmail,
   validateSignup,
   type SignupValues,
 } from './auth-validation';
@@ -134,5 +136,50 @@ describe('toSignupBody', () => {
       email: 'Kim@Example.com',
       password: ' pass word ',
     });
+  });
+});
+
+describe('validateNewPassword', () => {
+  it('비었으면 두 칸 모두 입력 안내', () => {
+    expect(validateNewPassword({ password: '', passwordConfirm: '' })).toEqual({
+      password: '비밀번호를 입력해주세요.',
+      passwordConfirm: '비밀번호를 한 번 더 입력해주세요.',
+    });
+  });
+
+  it('서버와 같은 8 ~ 128자, 확인 칸이 다르면 같게 입력 안내', () => {
+    expect(
+      validateNewPassword({
+        password: 'a'.repeat(7),
+        passwordConfirm: 'a'.repeat(7),
+      }),
+    ).toEqual({ password: PASSWORD_LENGTH_MESSAGE });
+    expect(
+      validateNewPassword({
+        password: 'a'.repeat(129),
+        passwordConfirm: 'a'.repeat(129),
+      }),
+    ).toEqual({ password: PASSWORD_TOO_LONG_MESSAGE });
+    expect(
+      validateNewPassword({ password: 'a'.repeat(8), passwordConfirm: 'b' }),
+    ).toEqual({ passwordConfirm: '위 비밀번호와 똑같이 입력해주세요.' });
+    expect(
+      validateNewPassword({
+        password: 'a'.repeat(128),
+        passwordConfirm: 'a'.repeat(128),
+      }),
+    ).toEqual({});
+  });
+});
+
+describe('validateResetEmail', () => {
+  it('로그인 · 가입과 같은 이메일 규칙', () => {
+    expect(validateResetEmail(' ')).toEqual({
+      email: '이메일을 입력해주세요.',
+    });
+    expect(validateResetEmail('kim@example')).toEqual({
+      email: INVALID_EMAIL_MESSAGE,
+    });
+    expect(validateResetEmail(' kim@example.com ')).toEqual({});
   });
 });

@@ -2,13 +2,13 @@ import { DfmBadge, QuoteStatusBadge } from '@/components/status/status-badge';
 import { Money } from '@/components/ui/amount';
 import { formatKstDateTime } from '@/lib/format';
 import type { ReviewResourceState } from '../hooks/use-review-resource';
-import type { ReviewTaskDetail } from '../types';
+import type { ReviewQueueSource, ReviewTaskDetail } from '../types';
 import { revisionAuthorLabel } from '../utils/review-labels';
 import { reviewReasonLabel } from '../utils/review-queue-url';
-import { ReviewActions } from './review-actions';
 import { ReviewAiCalls } from './review-ai-calls';
 import { DetailValue } from './review-detail-value';
 import { ReviewItemCard } from './review-item-card';
+import { ReviewProcessing } from './review-processing';
 import {
   ReviewEmpty,
   ReviewLoadError,
@@ -22,6 +22,8 @@ export function ReviewTaskSelection({
   retry,
   refresh,
   clearHref,
+  source,
+  onResolved = () => {},
 }: {
   state: ReviewResourceState<ReviewTaskDetail>;
   /** 오류 뒤 다시 불러오기(로딩 표시부터) */
@@ -30,6 +32,10 @@ export function ReviewTaskSelection({
   refresh: () => void;
   /** 선택을 해제하는 주소. 없는 검토 건(404)에서 목록으로 돌아가는 데 쓴다 */
   clearHref: string;
+  /** 승인·반려·조정을 처리하는 경계. 없으면 처리 버튼은 누를 수 없다 */
+  source?: Pick<ReviewQueueSource, 'approve' | 'reject' | 'adjust'>;
+  /** 처리 결과가 서버와 맞춰져 목록·상세를 다시 조회해야 할 때 */
+  onResolved?: () => void;
 }) {
   if (state.status === 'idle')
     return (
@@ -210,7 +216,13 @@ export function ReviewTaskSelection({
         )}
       </div>
       {/* 상세가 길어도 승인·조정·반려가 늘 보이도록 패널(1280px 미만은 화면) 아래쪽에 고정한다 */}
-      <ReviewActions task={task} className="sticky bottom-0 z-10" />
+      <ReviewProcessing
+        key={task.taskId}
+        task={task}
+        source={source}
+        onResolved={onResolved}
+        className="sticky bottom-0 z-10"
+      />
     </div>
   );
 }

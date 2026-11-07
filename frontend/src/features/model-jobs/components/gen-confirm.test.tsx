@@ -26,8 +26,12 @@ function renderConfirm(
 
 const sizeInput = () =>
   screen.getByRole<HTMLInputElement>('spinbutton', { name: '가장 긴 변' });
-const pressed = (name: string) =>
-  screen.getByRole('button', { name }).getAttribute('aria-pressed');
+/** 크기는 라디오(30 · 40 · 60 · 직접 입력), 키링 고리 '달기'는 누름 버튼 */
+const pressed = (name: string) => {
+  const radio = screen.queryByRole<HTMLInputElement>('radio', { name });
+  if (radio) return String(radio.checked);
+  return screen.getByRole('button', { name }).getAttribute('aria-pressed');
+};
 /** 굵은 글씨로 나뉜 요약 문단을 글 전체로 찾는다 */
 const summary = (text: string) =>
   screen.getByText(
@@ -76,7 +80,7 @@ describe('GenConfirm', () => {
   it('크기를 고르면 문장을 고친 값으로 다시 쓰고 값을 굵게 한다', () => {
     const { onConfirm } = renderConfirm();
 
-    fireEvent.click(screen.getByRole('button', { name: '60mm' }));
+    fireEvent.click(screen.getByRole('radio', { name: '60mm' }));
 
     expect(pressed('60mm')).toBe('true');
     const line = summary(
@@ -91,7 +95,7 @@ describe('GenConfirm', () => {
 
   it('직접 입력: 칸이 나타나 그리로 가고, 범위를 벗어나면 보내지 않고 오류를 보인다', () => {
     const { onConfirm } = renderConfirm();
-    fireEvent.click(screen.getByRole('button', { name: '직접 입력' }));
+    fireEvent.click(screen.getByRole('radio', { name: '직접 입력' }));
     expect(pressed('직접 입력')).toBe('true');
     expect(pressed('40mm')).toBe('false');
     expect(document.activeElement).toBe(sizeInput());
@@ -197,7 +201,7 @@ describe('GenConfirm', () => {
 
   it('범위를 벗어난 값은 다시 쓴 문장에 넣지 않는다', () => {
     renderConfirm();
-    fireEvent.click(screen.getByRole('button', { name: '직접 입력' }));
+    fireEvent.click(screen.getByRole('radio', { name: '직접 입력' }));
 
     fireEvent.change(sizeInput(), { target: { value: '300' } });
 
@@ -218,7 +222,7 @@ describe('GenConfirm', () => {
     expect(pressed('직접 입력')).toBe('true');
     expect(sizeInput().value).toBe('45');
 
-    fireEvent.click(screen.getByRole('button', { name: '30mm' }));
+    fireEvent.click(screen.getByRole('radio', { name: '30mm' }));
 
     expect(screen.queryByRole('spinbutton', { name: '가장 긴 변' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /이대로 만들기/ }));
@@ -235,7 +239,7 @@ describe('GenConfirm', () => {
     const { rerender } = render(
       <GenConfirm interpretation={interpretation()} {...props} />,
     );
-    fireEvent.click(screen.getByRole('button', { name: '60mm' }));
+    fireEvent.click(screen.getByRole('radio', { name: '60mm' }));
 
     rerender(
       <GenConfirm
@@ -277,6 +281,21 @@ describe('GenConfirm', () => {
     expect(
       screen.getByText('AI가 고친 부분은 세부 치수가 정확하지 않을 수 있어요.'),
     ).toBeTruthy();
+    // 시험 표시는 색 없는 올린 파일의 형태 편집이라고 넘길 때만 (계약 C6)
+    expect(screen.queryByText('모양 바꾸기는 시험 기능이에요.')).toBeNull();
+    cleanup();
+
+    renderConfirm(
+      interpretation({
+        kind: 'SHAPE_EDIT',
+        plan: {
+          generative: { mode: 'SHAPE_EDIT', promptEn: 'Round the edges.' },
+          operations: [],
+        },
+      }),
+      { sourceName: 'bracket_v3.stl', trial: true },
+    );
+    expect(screen.getByText('모양 바꾸기는 시험 기능이에요.')).toBeTruthy();
     cleanup();
 
     renderConfirm(undefined, { sourceName: 'chess_knight.stl' });

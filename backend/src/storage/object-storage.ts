@@ -8,6 +8,7 @@ import {
   GetObjectCommand,
   HeadBucketCommand,
   HeadObjectCommand,
+  ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
@@ -32,6 +33,7 @@ export const SIGNED_URL_TTL_SECONDS = 300;
 const HEAD_TIMEOUT_MS = 5_000;
 const COPY_TIMEOUT_MS = 30_000;
 const DELETE_TIMEOUT_MS = 5_000;
+const LIST_TIMEOUT_MS = 10_000;
 // 사양서 읽기(F1-04). 20MiB 이하만 받으므로 30초면 충분하다
 const READ_TIMEOUT_MS = 30_000;
 
@@ -124,11 +126,23 @@ export abstract class ObjectStorage {
   abstract read(key: string, maxBytes: number): Promise<Buffer | null>;
   /** 없는 키도 성공 */
   abstract delete(key: string): Promise<void>;
+  /** 접두어 아래 객체 한 쪽(최대 1000개, 키 순). `next`를 다시 넘기면 다음 쪽, 마지막 쪽이면 null */
+  abstract list(prefix: string, next: string | null): Promise<ObjectPage>;
   /** 헬스체크용. 오류를 바꾸지 않고 그대로 던진다 */
   abstract ping(timeoutMs: number): Promise<void>;
 }
 
-type Connection = { client: S3Client; signer: S3Client; bucket: string };
+export type ObjectPage = {
+  objects: { key: string; modifiedAt: Date }[];
+  next: string | null;
+};
+
+type Connection = {
+  client: S3Client;
+  signer: S3Client;
+  bucket: string;
+  signerBucket: string;
+};
 
 function sdkMetadata(error: unknown): { httpStatusCode?: number } | undefined {
   return (error as { $metadata?: { httpStatusCode?: number } } | null)
@@ -204,6 +218,10 @@ export class S3ObjectStorage extends ObjectStorage {
         ? new S3Client({ ...options, endpoint: publicEndpoint })
         : client,
       bucket,
+      // 서명 URL만 `<프로젝트ID>:<버킷>`을 쓸 수 있다. 서버 요청은 STORAGE_BUCKET (env.ts).
+      // ConfigService는 검증에서 뺀 빈 값(KEY=)을 process.env에서 다시 돌려주므로 ??가 아닌 ||
+      signerBucket:
+        config.get('STORAGE_SIGNATURE_BUCKET', { infer: true }) || bucket,
     };
     this.configured = true;
   }
@@ -212,11 +230,11 @@ export class S3ObjectStorage extends ObjectStorage {
     key: string,
     object: { contentType: string; sizeBytes: number },
   ): Promise<string> {
-    const { signer, bucket } = this.connection();
+    const { signer, signerBucket } = this.connection();
     return getSignedUrl(
       signer,
       new PutObjectCommand({
-        Bucket: bucket,
+        Bucket: signerBucket,
         Key: key,
         ContentType: object.contentType,
         ContentLength: object.sizeBytes,
@@ -233,11 +251,11 @@ export class S3ObjectStorage extends ObjectStorage {
     key: string,
     object: { contentType: string; fileName: string },
   ): Promise<string> {
-    const { signer, bucket } = this.connection();
+    const { signer, signerBucket } = this.connection();
     return getSignedUrl(
       signer,
       new GetObjectCommand({
-        Bucket: bucket,
+        Bucket: signerBucket,
         Key: key,
         ResponseContentType: object.contentType,
         ResponseContentDisposition: attachmentDisposition(object.fileName),
@@ -312,6 +330,25 @@ export class S3ObjectStorage extends ObjectStorage {
         abortSignal,
       }),
     );
+  }
+
+  async list(prefix: string, next: string | null): Promise<ObjectPage> {
+    const out = await this.run('LIST', LIST_TIMEOUT_MS, (s3, abortSignal) =>
+      s3.client.send(
+        new ListObjectsV2Command({
+          Bucket: s3.bucket,
+          Prefix: prefix,
+          ContinuationToken: next ?? undefined,
+        }),
+        { abortSignal },
+      ),
+    );
+    return {
+      objects: (out.Contents ?? []).flatMap(({ Key, LastModified }) =>
+        Key && LastModified ? [{ key: Key, modifiedAt: LastModified }] : [],
+      ),
+      next: (out.IsTruncated && out.NextContinuationToken) || null,
+    };
   }
 
   async ping(timeoutMs: number): Promise<void> {

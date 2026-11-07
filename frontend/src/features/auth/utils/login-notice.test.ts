@@ -2,6 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { loginNotice } from './login-notice';
 
 describe('loginNotice', () => {
+  it('비밀번호 재설정을 마치고 오면 새 비밀번호로 로그인 안내', () => {
+    expect(loginNotice(null, 'password-changed')).toBe(
+      '비밀번호를 바꿨어요. 새 비밀번호로 로그인해주세요.',
+    );
+  });
+
+  it('초대를 수락하고 오면 활성화했다고 알리고 로그인 안내', () => {
+    expect(loginNotice(null, 'invite-accepted')).toBe(
+      '계정을 활성화했어요. 설정한 비밀번호로 로그인해주세요.',
+    );
+  });
+
   it('견적 받기 결과가 운영자 검토 대상(reason=review)이면 견적 받기 안내', () => {
     expect(loginNotice('/quotes/Q-261027-0001/edit', 'review')).toBe(
       '견적을 받으려면 로그인이 필요해요.',

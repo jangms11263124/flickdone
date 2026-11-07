@@ -19,6 +19,11 @@ type FieldProps = {
   description?: React.ReactNode;
   /** 오류 문구. 있으면 입력에 aria-invalid가 붙고 설명과 함께 읽힌다 */
   error?: React.ReactNode;
+  /**
+   * 제출 단계 없이 바로 저장되는 칸(02 수량 · 희망 수령일): 오류가 생기면 바로 읽는다(role="alert").
+   * 제출할 때 첫 오류 칸으로 포커스를 옮기는 폼은 두지 않는다(포커스와 함께 읽혀 두 번 읽는다)
+   */
+  announceError?: boolean;
   className?: string;
   /**
    * 입력 하나 (Input · Textarea · NativeSelect · Select). id는 입력에 주고, 없으면 자동으로 만든다.
@@ -30,12 +35,14 @@ type FieldProps = {
 /**
  * label · 입력 · 설명 · 오류를 한 묶음으로 둔다 (디자인 시스템 Field 계약).
  * 안의 입력에 id · aria-describedby · aria-invalid를 자동으로 붙인다.
- * 오류 문구는 입력에 연결돼 읽히므로 role="alert"를 쓰지 않는다. 화면에서 제출할 때 첫 오류 입력으로 포커스를 옮긴다
+ * 오류 문구는 입력에 연결돼 읽히므로 role="alert"를 쓰지 않는다. 화면에서 제출할 때 첫 오류 입력으로 포커스를 옮긴다.
+ * 제출 단계가 없는 칸만 announceError로 바로 읽는다 (docs/ui-rules.md 10.4)
  */
 function Field({
   label,
   description,
   error,
+  announceError = false,
   className,
   children,
 }: Readonly<FieldProps>) {
@@ -71,6 +78,7 @@ function Field({
         // 색만으로 오류를 알리지 않도록 아이콘을 붙인다 (와이어프레임 01-2 · 14 접근성 규칙)
         <p
           id={errorId}
+          role={announceError ? 'alert' : undefined}
           data-slot="field-error"
           className="flex items-start gap-1.5 text-label text-danger"
         >

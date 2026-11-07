@@ -1,8 +1,7 @@
 'use client';
 
-import type { ReactNode } from 'react';
-import { Button } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
+import { useState, type ReactNode } from 'react';
+import { RetryAlert } from '@/features/quotes/components/retry-alert';
 import { useModelJobPreview } from '../hooks/use-model-job-preview';
 import {
   pickableVersions,
@@ -15,17 +14,12 @@ import {
   type ModelViewerProps,
   type ViewerModel,
 } from './model-viewer-slot';
+import { HoldButton } from './hold-button';
+import { MeasurementList } from './measurement-list';
 import { VersionPicker } from './version-picker';
 
 /** 바닥 격자 한 칸 (와이어프레임 GenResult "바닥 격자 한 칸 = 10mm") */
 export const GRID_MM = 10;
-
-const MEASUREMENT_COLUMNS = [
-  '',
-  'grid-cols-1',
-  'grid-cols-2',
-  'grid-cols-2 sm:grid-cols-3',
-];
 
 /**
  * 다 만든 모양을 보는 모델 칸 (와이어프레임 GenResult 왼쪽). 3D 뷰어 자리, 그 아래 이력 고르기(처음 모양 · 수정 N)와
@@ -35,6 +29,8 @@ const MEASUREMENT_COLUMNS = [
  * - 출력될 모습 preview.glb(회색, 두께 보강 · 고리 반영)만 보인다. AI가 그린 색(baked.glb)은 출력물 색이 아니고
  *   색은 제작 조건에서 재질로 고르므로 색 모드를 두지 않는다 (2026-11-04 민석)
  * - 미리보기 주소는 뷰어가 있을 때만 받는다(자리 표시만 그릴 때는 쓰지 않는 주소를 받지 않는다)
+ * - 수정을 보는 동안 뷰어 왼쪽 위 '누르고 있으면 처음 모양' 단추: 누르는 동안 처음 모양, 떼면 고른 모양.
+ *   카메라 각도는 그대로다. 휴대폰도 모델 길게 누르기(돌리기와 겹침) 대신 이 단추를 쓴다 (S15P31D110-234 B안 · 236)
  */
 export function GenResultStage({
   versions,
@@ -49,11 +45,19 @@ export function GenResultStage({
   renderViewer?: (props: ModelViewerProps) => ReactNode;
 }>) {
   const version = versions[selected] ?? versions[versions.length - 1];
-  const index = versions.indexOf(version);
+  const index = version ? versions.indexOf(version) : -1;
   const preview = useModelJobPreview(
     renderViewer ? (version?.job.jobId ?? null) : null,
   );
+  // 처음 모양을 고르지 않았으면 누르는 동안 보일 처음 모양도 미리 받아 둔다
+  const firstVersion = index > 0 ? versions[0] : undefined;
+  const firstPreview = useModelJobPreview(
+    renderViewer ? (firstVersion?.job.jobId ?? null) : null,
+  );
+  const [hold, setHold] = useState<{ jobId: string } | null>(null);
   if (!version) return null;
+  // 고른 모양이 바뀌면 누르던 것을 놓는다
+  const holding = hold !== null && hold.jobId === version.job.jobId;
 
   const model: ViewerModel = {
     key: version.job.jobId,
@@ -61,30 +65,51 @@ export function GenResultStage({
     format: 'glb',
     label: versionName(index),
   };
+  const holdModel: ViewerModel | null = firstVersion
+    ? {
+        key: firstVersion.job.jobId,
+        url: firstPreview.urls?.previewGlbUrl ?? null,
+        format: 'glb',
+        label: versionName(0),
+      }
+    : null;
   const measurements = resultMeasurements(version.job.result);
   const picks = pickableVersions(versions.length);
 
   return (
     <div className="grid">
       <div className="grid gap-3 bg-canvas">
-        <div className="relative">
-          <ModelViewerSlot
-            model={model}
-            gridMm={GRID_MM}
-            onLoadError={preview.reload}
-            renderViewer={renderViewer}
-          />
-          <p className="pointer-events-none absolute bottom-2 left-4 text-caption text-muted-foreground">
-            바닥 격자 한 칸 = {GRID_MM}mm
-          </p>
-        </div>
+        <ModelViewerSlot
+          model={model}
+          gridMm={GRID_MM}
+          onLoadError={(key) =>
+            key === holdModel?.key ? firstPreview.reload() : preview.reload()
+          }
+          holdModel={holdModel}
+          holding={holding}
+          corner={
+            holdModel && (
+              <HoldButton
+                holding={holding}
+                onHoldChange={(on) =>
+                  setHold(on ? { jobId: version.job.jobId } : null)
+                }
+              >
+                누르고 있으면 처음 모양
+              </HoldButton>
+            )
+          }
+          renderViewer={renderViewer}
+        />
+        {/* 다시 할 수 있는 오류: 빨간 상자 없이 빨간 문구와 옆 옅은 파란 작은 버튼 (docs/ui-rules.md 2.3) */}
+        {/* 처음 모양을 못 받으면 단추를 눌러도 고른 모양이 그대로 보인다(따로 알리지 않는다) */}
         {preview.error && (
-          <div
-            role="alert"
-            className="mx-4 flex flex-wrap items-center justify-between gap-3 rounded-card bg-danger-bg p-3"
-          >
-            <p className="text-label text-danger">{preview.error}</p>
-            <Button onClick={preview.reload}>다시 불러오기</Button>
+          <div className="px-4">
+            <RetryAlert
+              message={preview.error}
+              actionLabel="다시 불러오기"
+              onRetry={preview.reload}
+            />
           </div>
         )}
         {picks.length > 0 ? (
@@ -99,24 +124,7 @@ export function GenResultStage({
           <div className="pb-1" />
         )}
       </div>
-      <dl
-        className={cn(
-          'grid border-t border-border',
-          MEASUREMENT_COLUMNS[measurements.length],
-        )}
-      >
-        {measurements.map((row) => (
-          <div
-            key={row.term}
-            className="grid gap-0.5 border-border px-4 py-2.5 not-first:border-l max-sm:nth-3:col-span-2 max-sm:nth-3:border-t max-sm:nth-3:border-l-0"
-          >
-            <dt className="text-caption text-muted-foreground">{row.term}</dt>
-            <dd className="text-label font-semibold tabular-nums">
-              {row.value}
-            </dd>
-          </div>
-        ))}
-      </dl>
+      <MeasurementList rows={measurements} />
     </div>
   );
 }

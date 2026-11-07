@@ -20,6 +20,7 @@ export function modelJob(overrides: Partial<ModelJob> = {}): ModelJob {
     },
     output: { maxDimensionMm: 40, minWallMm: 0.6 },
     sourceFileId: null,
+    sourceJobId: null,
     result: null,
     failure: null,
     resultFileId: null,
@@ -141,4 +142,66 @@ export function interpretation(
     subjectKo: '아기 고양이 피규어',
     ...overrides,
   };
+}
+
+/** 테스트용 정밀 편집 연산: 윗면 가운데에 지름 5mm 구멍을 끝까지 (와이어프레임 EditUploaded) */
+export const HOLE_THROUGH = {
+  op: 'HOLE',
+  face: 'TOP',
+  diameterMm: 5,
+  through: true,
+} as const;
+
+/** 테스트용 정밀 편집 해석 (올린 파일 bracket_v3.stl에 구멍) */
+export function holeInterpretation(
+  overrides: Partial<ModelInterpretation> = {},
+): ModelInterpretation {
+  return interpretation({
+    interpretationId: 'int_hole',
+    kind: 'PRECISE_EDIT',
+    summaryKo: '윗면 가운데에 지름 5mm 구멍을 끝까지 뚫어요.',
+    plan: { generative: null, operations: [{ ...HOLE_THROUGH }] },
+    warnings: [],
+    subjectKo: '브래킷',
+    ...overrides,
+  });
+}
+
+/** 테스트용 정밀 편집 작업: 올린 파일 fil_1에 구멍, 접수 05:14:52 · 시작 05:15:00 */
+export function holeJob(overrides: Partial<ModelJob> = {}): ModelJob {
+  return modelJob({
+    kind: 'PRECISE_EDIT',
+    status: 'WAITING_CPU',
+    plan: { generative: null, operations: [{ ...HOLE_THROUGH }] },
+    output: { minWallMm: 0.6 },
+    sourceFileId: 'fil_1',
+    createdAt: '2026-11-03T05:14:52.000Z',
+    updatedAt: '2026-11-03T05:14:52.000Z',
+    ...overrides,
+  });
+}
+
+/** 테스트용 다 만든 정밀 편집: 시작 05:15:00, 끝 05:15:08 (8초), 판정 PASS · 고친 것 없음 */
+export function succeededHoleJob(
+  overrides: Partial<Omit<ModelJob, 'result'>> = {},
+  result: ModelJobResult = jobResult({
+    mesh: {
+      bboxMm: { x: 84, y: 42.5, z: 31.2 },
+      volumeMm3: 37_802.4,
+      triangleCount: 12_000,
+      isWatertight: true,
+      components: 1,
+    },
+    dfmPreview: { verdict: 'PASS', unmeasured: ['MIN_FEATURE'], checks: [] },
+    warnings: [],
+  }),
+) {
+  const job = holeJob({
+    status: 'SUCCEEDED',
+    startedAt: '2026-11-03T05:15:00.000Z',
+    updatedAt: '2026-11-03T05:15:08.000Z',
+    finishedAt: '2026-11-03T05:15:08.000Z',
+    ...overrides,
+  });
+  return { ...job, result };
 }

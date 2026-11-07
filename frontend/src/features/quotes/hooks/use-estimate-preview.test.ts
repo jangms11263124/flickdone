@@ -37,6 +37,7 @@ function draft(quantity = 5): DraftQuote {
     items: [1, 2].map((itemNo) => ({
       itemNo,
       file: { fileId: `fil_${itemNo}`, name: `${itemNo}.stl` },
+      draftOptions: null,
       options: {
         materialCode: 'STD_GREY',
         quantity,
@@ -44,6 +45,7 @@ function draft(quantity = 5): DraftQuote {
         layerHeightMm: null,
       },
     })),
+    specFile: null,
     interpretation: null,
   };
 }

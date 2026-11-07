@@ -11,11 +11,15 @@ import {
   isDraftQuote,
   patchQuote,
   patchQuoteItem,
+  removeQuoteItem,
   type DraftQuote,
   type ItemOptionsPatch,
   type QuoteDetail,
 } from '../api/quotes-api';
-import { quoteEditErrorMessage } from '../utils/finalize-error-message';
+import {
+  quoteEditErrorMessage,
+  removeItemErrorMessage,
+} from '../utils/finalize-error-message';
 import { applyOptionsPatch, replaceItem } from '../utils/item-options';
 
 /** 견적을 처음 불러오지 못함. 문구는 QuoteLoadError가 정한다(02 · 05 · 05-3 같은 문구) */
@@ -29,6 +33,21 @@ function loadErrorOf(error: unknown): DraftLoadError {
       isApiError(error, 'FORBIDDEN') ||
       isApiError(error, 'GUEST_SESSION_REQUIRED'),
   };
+}
+
+/**
+ * 품목 빼기 결과. removed: 뺐다, gone: 이미 빠져 있어 화면에서도 뺐다(404),
+ * reloaded: 견적을 받은 요청이라 안내하고 다시 읽었다(409), failed: 다시 빼볼 수 있는 실패
+ */
+export type RemoveItemResult =
+  | { status: 'removed' | 'gone' | 'reloaded' }
+  | { status: 'failed'; message: string };
+
+/** 아직 응답을 기다리는 저장이 있는 곳 */
+function busyTargets(pending: ReadonlyMap<string, number>) {
+  return new Set(
+    [...pending].filter(([, count]) => count > 0).map(([target]) => target),
+  );
 }
 
 /** 같은 key의 작업을 앞 작업이 끝난 뒤에 실행한다 (앞 작업이 실패해도 이어서) */
@@ -49,7 +68,8 @@ function enqueue<T>(
  * - 다시 읽기는 가장 최근 요청의 응답만 받아들이고, 다시 읽는 사이에 바꿨거나 저장 중이던 품목 · 희망일은 화면 값을 지킨다
  * - 저장이 실패하면 서버 값으로 되돌린다. 처음 불러오기 실패만 화면 전체 오류이고, 그 뒤 다시 읽기 실패는 안내만 한다
  * - 견적 판(baseVersion)은 저장 응답의 값으로 맞춘다. AI 해석 뒤 견적이 바뀌었는지 볼 때 쓴다(되살린 되물음 숨기기).
- *   다른 곳의 저장 응답이 엇갈려 오면 가장 새 판이 아닐 수 있지만, 저장한 뒤의 판인 것은 같다
+ *   다른 곳의 저장 응답이 엇갈려 오면 가장 새 판이 아닐 수 있지만, 저장한 뒤의 판인 것은 같다.
+ *   서버의 지금 판 그대로가 필요하면 저장이 끝난 뒤 다시 읽는다 (AI가 채운 판 기록, use-conditions-chat)
  * 견적 받기(finalize)는 저장된 옵션으로 계산하므로 저장 중에는 누를 수 없게 saving을 준다 (docs/quote-api-guide.md)
  */
 export function useDraftQuote(quoteNo: string) {
@@ -68,6 +88,8 @@ export function useDraftQuote(quoteNo: string) {
   const pending = useRef(new Map<string, number>());
   const loadSeq = useRef(0);
   const loaded = useRef(false);
+  // 이 화면에서 뺀 품목 번호
+  const removed = useRef(new Set<number>());
   // 같은 견적 받기 시도는 같은 키로 (서버가 거절하면 새 키) — docs/quote-api-guide.md
   const finalizeKey = useRef<string | null>(null);
   const quotePage = `/quotes/${encodeURIComponent(quoteNo)}`;
@@ -94,6 +116,10 @@ export function useDraftQuote(quoteNo: string) {
           .filter(([target, seq]) => seq > startedAt || busy.has(target))
           .map(([target]) => target),
       );
+      // 뺀 품목은 늦게 온 예전 목록에 있어도 되살리지 않는다 (번호는 다시 쓰지 않는다)
+      const items = next.items.filter(
+        (item) => !removed.current.has(item.itemNo),
+      );
       setQuote((prev) =>
         prev
           ? {
@@ -101,13 +127,14 @@ export function useDraftQuote(quoteNo: string) {
               requestedDueDate: keep.has('due')
                 ? prev.requestedDueDate
                 : next.requestedDueDate,
-              items: next.items.map((item) =>
+              specFile: keep.has('spec') ? prev.specFile : next.specFile,
+              items: items.map((item) =>
                 keep.has(`item:${item.itemNo}`)
                   ? (prev.items.find((p) => p.itemNo === item.itemNo) ?? item)
                   : item,
               ),
             }
-          : next,
+          : { ...next, items },
       );
       setLoadError(null);
     },
@@ -119,11 +146,7 @@ export function useDraftQuote(quoteNo: string) {
     loadSeq.current += 1;
     const seq = loadSeq.current;
     const startedAt = requestSeq.current;
-    const busy = new Set(
-      [...pending.current]
-        .filter(([, count]) => count > 0)
-        .map(([target]) => target),
-    );
+    const busy = busyTargets(pending.current);
     return fetchQuote(quoteNo).then(
       (next) => {
         if (seq === loadSeq.current) applyLoaded(next, startedAt, busy);
@@ -172,6 +195,7 @@ export function useDraftQuote(quoteNo: string) {
     setSaveError(null);
     setSavingCount((count) => count + 1);
     return {
+      seq,
       isLatest: () => lastRequest.current.get(target) === seq,
       done: enqueue(queues.current, target, request).finally(() => {
         counts.set(target, (counts.get(target) ?? 1) - 1);
@@ -229,6 +253,44 @@ export function useDraftQuote(quoteNo: string) {
     [handleSaveError, quoteNo, save],
   );
 
+  /**
+   * 사양서를 붙이거나(파일 ID) 뺀다(null). 바꾸거나 뺀 이전 사양서는 서버가 지운다 (docs/api.md 5장 PATCH `specFileId`).
+   * 붙은 사양서(이름 · AI가 읽었는지)는 응답의 specFile로 맞춘다.
+   * 실패는 사양서 칸이 문구로 알리게 그대로 던진다(조건 저장 실패 안내와 섞지 않는다). 견적을 더 고칠 수 없으면 견적서로 간다
+   */
+  const setSpecFile = useCallback(
+    async (specFileId: string | null) => {
+      const request = save('spec', () => patchQuote(quoteNo, { specFileId }));
+      try {
+        const next = await request.done;
+        setQuote(
+          (prev) =>
+            prev && {
+              ...prev,
+              specFile: next.specFile,
+              baseVersion: next.baseVersion,
+            },
+        );
+      } catch (error) {
+        if (isApiError(error, 'QUOTE_NOT_EDITABLE')) router.replace(quotePage);
+        throw error;
+      }
+    },
+    [quoteNo, quotePage, router, save],
+  );
+
+  /**
+   * AI가 붙은 사양서를 읽었다. 서버도 같은 해석으로 specFile.interpreted를 true로 하므로 다시 읽지 않고 화면 값만 맞춘다.
+   * 그사이 사양서를 바꿨으면(다른 파일 ID) 새 사양서는 아직 읽지 않았다
+   */
+  const markSpecInterpreted = useCallback((fileId: string) => {
+    setQuote((prev) =>
+      prev?.specFile?.fileId === fileId && !prev.specFile.interpreted
+        ? { ...prev, specFile: { ...prev.specFile, interpreted: true } }
+        : prev,
+    );
+  }, []);
+
   /** AI 해석이 서버에 저장한 운영자 확인 여부를 화면 값에 맞춘다 (interpret 응답 needsReview) */
   const setNeedsReview = useCallback((needsReview: boolean) => {
     setQuote((prev) =>
@@ -237,6 +299,49 @@ export function useDraftQuote(quoteNo: string) {
         : prev,
     );
   }, []);
+
+  /**
+   * 품목을 뺀다. 그 품목에 저장 중인 값이 있으면 그 저장이 끝난 뒤 보낸다.
+   * 응답(빼고 난 견적 전체)으로 화면을 맞추되, 그사이 바꿨거나 저장 중인 다른 품목 · 희망일은 화면 값을 지킨다.
+   * 없거나 이미 뺀 품목(404) · 견적을 받은 요청(409)은 안내를 띄우고 다시 읽는다(받은 견적이면 견적서로 간다).
+   * 그 밖의 실패는 문구만 돌려주어 확인 창에서 다시 누를 수 있게 한다
+   */
+  const removeItem = useCallback(
+    async (itemNo: number): Promise<RemoveItemResult> => {
+      const request = save(`item:${itemNo}`, () =>
+        removeQuoteItem(quoteNo, itemNo),
+      );
+      try {
+        const next = await request.done;
+        removed.current.add(itemNo);
+        applyLoaded(next, request.seq, busyTargets(pending.current));
+        return { status: 'removed' };
+      } catch (error) {
+        const message = removeItemErrorMessage(error);
+        if (isApiError(error, 'NOT_FOUND')) {
+          // 이미 빠졌다(다른 탭 등). 화면에서도 바로 빼고 다시 읽는다.
+          // 견적까지 없어져 다시 읽기가 실패하면 그 안내(최신 내용을 불러오지 못함)를 남긴다
+          removed.current.add(itemNo);
+          setQuote(
+            (prev) =>
+              prev && {
+                ...prev,
+                items: prev.items.filter((item) => item.itemNo !== itemNo),
+              },
+          );
+          void reload().then(() => setSaveError((prev) => prev ?? message));
+          return { status: 'gone' };
+        }
+        if (isApiError(error, 'QUOTE_NOT_EDITABLE')) {
+          setSaveError(message);
+          void reload();
+          return { status: 'reloaded' };
+        }
+        return { status: 'failed', message };
+      }
+    },
+    [applyLoaded, quoteNo, reload, save],
+  );
 
   /** 올린 파일을 품목으로 넣고 목록을 다시 읽는다 (POST 응답은 품목 번호뿐) */
   const addFile = useCallback(
@@ -257,16 +362,32 @@ export function useDraftQuote(quoteNo: string) {
     [handleSaveError, quoteNo, reload],
   );
 
-  const finalize = () =>
+  /**
+   * 견적 받기. 운영자 확인으로 가는 결과는 확인받은 뒤(acceptReview)에만 서버가 저장한다.
+   * 미리보기로 몰랐는데 서버가 확인을 요구하면(409 REVIEW_CONFIRMATION_REQUIRED) onReviewConfirmationRequired로 확인 창을 잇는다
+   */
+  const finalize = (
+    acceptReview = false,
+    onReviewConfirmationRequired?: () => void,
+  ) =>
     startFinalizing(async () => {
       setFinalizeError(null);
       finalizeKey.current ??= createIdempotencyKey();
       try {
-        await finalizeQuote(quoteNo, finalizeKey.current);
+        await finalizeQuote(quoteNo, finalizeKey.current, acceptReview);
         router.push(quotePage);
       } catch (error) {
         if (isApiError(error, 'QUOTE_NOT_EDITABLE')) {
           router.replace(quotePage);
+          return;
+        }
+        // 저장되지 않았으므로 확인받은 뒤 새 키로 다시 보낸다
+        if (
+          isApiError(error, 'REVIEW_CONFIRMATION_REQUIRED') &&
+          onReviewConfirmationRequired
+        ) {
+          finalizeKey.current = null;
+          onReviewConfirmationRequired();
           return;
         }
         // 비회원이 받은 견적이 운영자 검토 대상이면 로그인부터 (docs/api.md 5장 finalize, 질문사항 C11).
@@ -295,8 +416,11 @@ export function useDraftQuote(quoteNo: string) {
     reload,
     updateItem,
     setDueDate,
+    setSpecFile,
+    markSpecInterpreted,
     setNeedsReview,
     addFile,
+    removeItem,
     finalize,
   };
 }

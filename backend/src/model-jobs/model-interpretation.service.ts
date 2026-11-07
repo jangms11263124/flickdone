@@ -2,7 +2,7 @@ import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { and, desc, eq } from 'drizzle-orm';
 import type { Request } from 'express';
 import { AccessTokenAuthenticator, type AuthUser } from '../auth/auth.guard';
-import { publicId } from '../auth/auth-crypto';
+import { AuthKeys, publicId } from '../auth/auth-crypto';
 import { RateLimitService } from '../auth/rate-limit.service';
 import { ApiError } from '../common/api-error';
 import { parseBody } from '../common/validation';
@@ -12,6 +12,7 @@ import {
   aiCallLogs,
   analysisJobs,
   meshAnalyses,
+  modelJobs,
   uploadedFiles,
 } from '../db/schema';
 import { maskIntakeLog } from '../ai/intake-log';
@@ -24,9 +25,11 @@ import {
   Nl3dInterpretationProvider,
   NL3D_PROMPT_VERSION,
   NL3D_TIMEOUT_MS,
-  interpretationRequestSchema,
   type InterpretationInput,
 } from '../ai/nl3d-interpretation.types';
+import { signInterpretationId } from './interpretation-id';
+import { modelInterpretRequestSchema } from './model-interpretation.schema';
+import { storedResultBbox, storedResultFile } from './model-job-stored-result';
 
 export const MODEL_INTERPRET_HOURLY_LIMIT = 30;
 function unavailable() {
@@ -47,6 +50,7 @@ export class ModelInterpretationService {
     private readonly access: AccessTokenAuthenticator,
     private readonly rateLimit: RateLimitService,
     private readonly provider: Nl3dInterpretationProvider,
+    private readonly keys: AuthKeys,
   ) {}
 
   async interpret(request: Request, body: unknown) {
@@ -75,12 +79,14 @@ export class ModelInterpretationService {
         'FORBIDDEN',
         '고객만 3D 해석을 요청할 수 있습니다',
       );
-    const command = parseBody(interpretationRequestSchema, body);
+    const command = parseBody(modelInterpretRequestSchema, body);
     const input: InterpretationInput = {
       text: command.text,
       source: command.sourceFileId
         ? await this.source(actor, command.sourceFileId)
-        : null,
+        : command.sourceJobId
+          ? await this.sourceJob(actor, command.sourceJobId)
+          : null,
     };
     await this.rateLimit.consume(
       `model-interpret:${actor.id}`,
@@ -88,15 +94,22 @@ export class ModelInterpretationService {
       3600,
     );
     if (signal.aborted) throw unavailable();
-    const interpretationId = publicId('int');
+    const traceId = publicId('int');
     let result: Awaited<ReturnType<typeof interpretNl3d>>;
     try {
       result = await interpretNl3d(this.provider, input, signal);
     } catch (error) {
       if (!(error instanceof InterpretationFailure)) throw error;
-      await this.record(input, interpretationId, error.attempts);
+      await this.record(input, traceId, error.attempts);
       throw unavailable();
     }
+    // 접수 때 이 해석이 낸 생성형 단계 그대로인지 확인하는 서명을 붙인다
+    const interpretationId = signInterpretationId(
+      this.keys,
+      traceId,
+      actor.id,
+      result.answer.plan?.generative ?? null,
+    );
     await this.record(input, interpretationId, result.attempts);
     return { interpretationId, ...result.answer };
   }
@@ -129,6 +142,43 @@ export class ModelInterpretationService {
         error: attempt.error,
       })),
     );
+  }
+
+  /**
+   * 다 만든 내 작업을 원본으로 고칠 때(178, 계약 8.2): 그 작업의 result.stl은 mm STL이고 크기는 CPU 단계가 잰 bbox다.
+   * 접수(POST /model-jobs)와 같은 기준으로 404·409·410을 낸다
+   */
+  private async sourceJob(
+    actor: AuthUser,
+    jobId: string,
+  ): Promise<NonNullable<InterpretationInput['source']>> {
+    const [job] = await this.db
+      .select()
+      .from(modelJobs)
+      .where(
+        and(eq(modelJobs.publicId, jobId), eq(modelJobs.customerId, actor.id)),
+      );
+    if (!job)
+      throw new ApiError(
+        HttpStatus.NOT_FOUND,
+        'NOT_FOUND',
+        '작업을 찾을 수 없습니다',
+      );
+    if (job.status !== 'SUCCEEDED')
+      throw new ApiError(
+        HttpStatus.CONFLICT,
+        'MODEL_JOB_NOT_SUCCEEDED',
+        '고칠 원본 작업을 아직 다 만들지 않았거나 실패했습니다',
+        { status: job.status },
+      );
+    const bboxMm = storedResultBbox(job);
+    if (!bboxMm || !storedResultFile(job, 'PRINT'))
+      throw new ApiError(
+        HttpStatus.GONE,
+        'MODEL_JOB_RESULT_GONE',
+        '원본 작업의 결과 파일을 찾을 수 없습니다. 다시 만든 뒤 고쳐 주세요',
+      );
+    return { format: 'STL', unit: 'MM', bboxMm };
   }
 
   private async source(

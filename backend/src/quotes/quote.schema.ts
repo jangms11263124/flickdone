@@ -4,6 +4,7 @@ import {
   dfmVerdict,
   orientation,
   quoteStatus,
+  revisionCreatedByType,
 } from '../db/schema';
 import { quoteResponseSchema } from '../ai/quote-intake.schema';
 import { pageResponse, paging } from '../orders/order-query.schema';
@@ -32,6 +33,38 @@ export const estimateSchema = z.strictObject({
 });
 export const finalizeSchema = z.strictObject({
   requestedDueDate: z.iso.date().nullable().optional(),
+  acceptReview: z
+    .boolean()
+    .optional()
+    .describe('true면 결과가 운영자 검토(IN_REVIEW)여도 진행 (S15P31D110-286)'),
+});
+const revisionOptions = itemOptions.omit({ itemNo: true });
+export const revisionSchema = z.strictObject({
+  baseRevisionNo: z
+    .int()
+    .min(1)
+    .describe('화면에 보이던 리비전. 최신이 아니면 409'),
+  items: z
+    .array(
+      z.union([
+        revisionOptions.extend({ itemNo: z.int().min(1).max(99) }),
+        revisionOptions.extend({
+          fileId: z.string().min(1).max(24).describe('새로 넣을 3D 파일'),
+        }),
+      ]),
+    )
+    .min(1)
+    .max(99)
+    .describe('원하는 품목 전체. 목록에 없는 기존 품목은 빠짐'),
+  requestedDueDate: z.iso
+    .date()
+    .nullable()
+    .optional()
+    .describe('생략하면 저장된 희망 납기, null이면 희망 납기 없음'),
+  acceptReview: z
+    .boolean()
+    .optional()
+    .describe('true면 결과가 운영자 검토(IN_REVIEW)여도 진행'),
 });
 const checkSchema = z.strictObject({
   ruleCode: z.enum(dfmRuleCode.enumValues),
@@ -113,6 +146,37 @@ export const finalizedQuoteSchema = z.strictObject({
       reviewItemNos: z.array(z.int()),
     })
     .nullable(),
+  rejection: z
+    .strictObject({
+      reason: z
+        .string()
+        .describe('운영자가 적은 고객용 반려 사유 (반려 메일과 같음)'),
+      rejectedAt: z.iso.datetime().describe('회신(반려) 시각'),
+    })
+    .nullable()
+    .describe('REJECTED일 때만 (S15P31D110-286)'),
+  timeline: z
+    .strictObject({
+      receivedAt: z.iso.datetime().describe('파일 접수 (견적을 만든 때)'),
+      interpretedAt: z.iso
+        .datetime()
+        .nullable()
+        .describe('이 차수 전 마지막 AI 해석. 해석을 쓰지 않았으면 null'),
+      dfmCheckedAt: z.iso
+        .datetime()
+        .describe('이 차수의 DFM 검토·가격 계산 (리비전 저장 시각)'),
+      reviewRequestedAt: z.iso
+        .datetime()
+        .nullable()
+        .describe('운영자 검토 접수. 검토를 거치지 않았으면 null'),
+      repliedAt: z.iso
+        .datetime()
+        .nullable()
+        .describe(
+          '운영자 회신(승인·조정·반려). 검토 중이거나 검토가 없으면 null',
+        ),
+    })
+    .describe('06 진행 타임라인의 단계별 시각 (S15P31D110-286)'),
 });
 export const quoteDetailSchema = z.union([
   quoteResponseSchema,
@@ -120,6 +184,45 @@ export const quoteDetailSchema = z.union([
 ]);
 export const finalizeResponseSchema = finalizedQuoteSchema.extend({
   status: z.enum(['QUOTED', 'IN_REVIEW']),
+});
+export const ragMatchSchema = z.strictObject({
+  historyNo: z.string(),
+  rank: z.int(),
+  similarity: z.number(),
+  timeRatio: z.number(),
+  materialRatio: z.number(),
+  excluded: z.boolean().describe('계수에서 뺌 (불량·유사도 0 이하)'),
+});
+const revisionInfo = {
+  revisionNo: z.int(),
+  current: z.boolean(),
+  createdByType: z.enum(revisionCreatedByType.enumValues),
+  changeReason: z.string().nullable().describe('운영자 조정 사유'),
+  createdAt: z.iso.datetime(),
+};
+export const revisionListSchema = z.strictObject({
+  items: z.array(
+    z.strictObject({
+      ...revisionInfo,
+      itemsCount: z.int(),
+      totalWithVat: z.int().nullable().describe('가격 없는 품목이 있으면 null'),
+    }),
+  ),
+});
+export const revisionDetailSchema = z.strictObject({
+  quoteNo: z.string(),
+  ...revisionInfo,
+  requestedDueDate: z.iso.date().nullable().describe('평가에 쓴 희망 납기'),
+  currency: z.literal('KRW'),
+  items: z.array(
+    resultItemSchema.extend({
+      ragMatches: z
+        .array(ragMatchSchema)
+        .optional()
+        .describe('운영자·관리자만'),
+    }),
+  ),
+  summary: summarySchema,
 });
 export const quoteListQuerySchema = z
   .object({ ...paging, status: z.enum(quoteStatus.enumValues).optional() })
@@ -140,11 +243,17 @@ export const quoteListResponseSchema = z.strictObject({
       currency: z.literal('KRW'),
       expiresAt: z.iso.datetime().nullable(),
       createdAt: z.iso.datetime(),
+      orderNo: z
+        .string()
+        .nullable()
+        .describe('이 견적으로 한 주문 (견적 1장은 주문 1번만). 없으면 null'),
     }),
   ),
   ...pageResponse,
 });
 export type EstimateCommand = z.infer<typeof estimateSchema>;
+export type RevisionCommand = z.infer<typeof revisionSchema>;
+export type RevisionDetail = z.infer<typeof revisionDetailSchema>;
 export type QuoteResultItem = z.infer<typeof resultItemSchema>;
 export type QuoteSummary = z.infer<typeof summarySchema>;
 export type FinalizedQuote = z.infer<typeof finalizedQuoteSchema>;

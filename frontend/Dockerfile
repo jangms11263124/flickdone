@@ -1,11 +1,13 @@
 FROM node:24-bookworm-slim AS build
 WORKDIR /app
 RUN npm install --global pnpm@11.15.1
+ARG PNPM_CACHE_SCOPE=local
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY frontend/package.json ./frontend/package.json
 
-RUN HUSKY=0 pnpm --filter frontend... install --frozen-lockfile
+RUN --mount=type=cache,id=d110-pnpm-${PNPM_CACHE_SCOPE},target=/pnpm/store \
+    HUSKY=0 pnpm --filter frontend... install --store-dir /pnpm/store --frozen-lockfile
 
 COPY frontend/src/ ./frontend/src/
 COPY frontend/public/ ./frontend/public/

@@ -61,6 +61,7 @@ export const aiCallKind = pgEnum('ai_call_kind', [
   'SPEC_READ', // 사양서 쪽 이미지 전사(F1-04). input_file_id = 사양서
   'DFM_EXPLAIN',
   'EMBED',
+  'STATS_ASK', // 자연어 통계 조회 SQL 생성(197). quote_id는 null
 ]);
 export const calcStatus = pgEnum('calc_status', ['COMPUTED', 'NOT_COMPUTED']);
 export const pricingSource = pgEnum('pricing_source', ['ENGINE', 'MANUAL']);

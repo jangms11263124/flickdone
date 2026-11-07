@@ -1,0 +1,895 @@
+// @vitest-environment jsdom
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { statusEvent } from '@/features/order-timeline/utils/test-status-events';
+import { setAccessToken } from '@/lib/api';
+import {
+  apiError,
+  countCalls,
+  fakeBackend,
+  json,
+} from '@/lib/api/test-backend';
+import { CATALOG, orderDetail, orderPayment } from '../utils/test-order';
+import { OrderDetail } from './order-detail';
+
+const navigation = vi.hoisted(() => ({ orderNo: 'ORD-261020-0003' }));
+vi.mock('next/navigation', () => ({
+  useParams: () => ({ orderNo: navigation.orderNo }),
+}));
+
+type Routes = Parameters<typeof fakeBackend>[0];
+
+const ORDER_NO = 'ORD-261020-0003';
+const BASE = `GET /api/v1/orders/${ORDER_NO}`;
+
+const events = [
+  statusEvent(1, { actorType: 'CUSTOMER' }),
+  statusEvent(2, { fromStatus: 'RECEIVED', toStatus: 'REVIEWING' }),
+  statusEvent(3, { fromStatus: 'REVIEWING', toStatus: 'QUEUED' }),
+  statusEvent(4, { fromStatus: 'QUEUED', toStatus: 'PRINTING' }),
+];
+const eventsBody = (items = events) =>
+  json(200, { items, page: 1, size: 100, total: items.length });
+const paymentsBody = (items = [orderPayment()]) =>
+  json(200, { items, page: 1, size: 100, total: items.length });
+
+function backend(routes: Routes = {}, order = orderDetail()) {
+  return fakeBackend({
+    [BASE]: () => json(200, order),
+    [`${BASE}/status-events`]: () => eventsBody(),
+    [`${BASE}/payments`]: () => paymentsBody(),
+    'GET /api/v1/materials': () => json(200, CATALOG.materials),
+    'GET /api/v1/finishes': () => json(200, CATALOG.finishes),
+    ...routes,
+  });
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+beforeEach(() => {
+  setAccessToken('test-token');
+  navigation.orderNo = ORDER_NO;
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+const loaded = () => screen.findByRole('heading', { name: '주문 상세' });
+/** 다른 탭에 갔다가 5초 넘게 지난 뒤 돌아온다 (조용한 재조회) */
+const returnToTab = async () => {
+  vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 6_000);
+  act(() => {
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 30));
+  });
+};
+const card = (name: string | RegExp) => screen.getByRole('region', { name });
+const text = (element: HTMLElement) => element.textContent;
+
+describe('07 고객 주문 취소', () => {
+  const POST_CANCEL = `POST /api/v1/orders/${ORDER_NO}/status-events`;
+  const opener = () => screen.getByRole('button', { name: '주문 취소' });
+  const openDialog = async () => {
+    await loaded();
+    opener().focus();
+    fireEvent.click(opener());
+    return screen.findByRole('dialog', { name: '주문을 취소할까요?' });
+  };
+  const confirm = (dialog: HTMLElement) =>
+    within(dialog).getByRole('button', { name: '주문 취소하기' });
+  const cancellation = {
+    seq: 2,
+    fromStatus: 'RECEIVED',
+    toStatus: 'CANCELLED',
+    applied: true,
+    recordedAt: '2026-10-20T02:00:00Z',
+  };
+
+  it.each([
+    {
+      from: 'RECEIVED',
+      payment: 'UNPAID',
+      nextPayment: 'UNPAID',
+      label: '결제 없음',
+    },
+    {
+      from: 'REVIEWING',
+      payment: 'PAID',
+      nextPayment: 'REFUND_REQUESTED',
+      label: '환불 대기',
+    },
+  ] as const)(
+    '$from에서 취소하면 상태·이력·결제 세 가지를 새로 받는다',
+    async ({ from, payment, nextPayment, label }) => {
+      const before = orderDetail({
+        status: from,
+        paymentStatus: payment,
+        printingStartedAt: null,
+      });
+      const after = {
+        ...before,
+        status: 'CANCELLED' as const,
+        paymentStatus: nextPayment,
+      };
+      const pending = deferred<Response>();
+      const updatedDetail = deferred<Response>();
+      let applied = false;
+      const history = [statusEvent(1, { actorType: 'CUSTOMER' })];
+      const calls = backend({
+        [BASE]: () => (applied ? updatedDetail.promise : json(200, before)),
+        [`${BASE}/status-events`]: () =>
+          eventsBody(
+            applied
+              ? [
+                  ...history,
+                  statusEvent(2, {
+                    fromStatus: from,
+                    toStatus: 'CANCELLED',
+                    actorType: 'CUSTOMER',
+                  }),
+                ]
+              : history,
+          ),
+        [`${BASE}/payments`]: () =>
+          paymentsBody(payment === 'PAID' ? [orderPayment()] : []),
+        [POST_CANCEL]: () => pending.promise,
+      });
+      render(<OrderDetail />);
+      const dialog = await openDialog();
+      expect(document.activeElement).toBe(
+        within(dialog).getByRole('button', { name: '돌아가기' }),
+      );
+      expect(dialog.textContent?.includes('취소 후 환불 대기')).toBe(
+        payment === 'PAID',
+      );
+      const button = confirm(dialog);
+      act(() => {
+        fireEvent.click(button);
+        fireEvent.click(button);
+      });
+      expect(countCalls(calls, POST_CANCEL)).toBe(1);
+      const request = calls.find((call) => call.method === 'POST')!;
+      expect(request.body).toEqual({ toStatus: 'CANCELLED' });
+      expect(request.headers.get('Idempotency-Key')).toBeTruthy();
+      expect(
+        within(dialog).getByRole('button', { name: '취소하는 중' }),
+      ).toHaveProperty('disabled', true);
+
+      applied = true;
+      await act(async () =>
+        pending.resolve(json(201, { ...cancellation, fromStatus: from })),
+      );
+      await screen.findByText('주문을 취소했어요.');
+      expect(screen.queryByRole('button', { name: '주문 취소' })).toBeNull();
+      expect(screen.queryByText(/결제할 금액/)).toBeNull();
+      expect(screen.getByText('상태 확인 중')).toBeTruthy();
+
+      await act(async () => updatedDetail.resolve(json(200, after)));
+      await screen.findByText(label);
+      expect(screen.getByText('주문을 취소했어요.')).toBeTruthy();
+      expect(countCalls(calls, BASE)).toBe(2);
+      expect(countCalls(calls, `${BASE}/status-events`)).toBe(2);
+      expect(countCalls(calls, `${BASE}/payments`)).toBe(2);
+      expect(
+        within(
+          screen.getByRole('list', { name: '주문 상태 타임라인' }),
+        ).getByText('취소'),
+      ).toBeTruthy();
+    },
+  );
+
+  it.each([
+    ['QUEUED', null],
+    ['PRINTING', null],
+    ['COMPLETED', null],
+    ['REVIEWING', '2026-10-21T01:00:00Z'],
+  ] as const)(
+    '%s 상태이거나 출력 이력이 있는 주문에는 취소 불가 안내를 표시한다',
+    async (status, printingStartedAt) => {
+      backend({}, orderDetail({ status, printingStartedAt }));
+      render(<OrderDetail />);
+      await loaded();
+      expect(screen.queryByRole('button', { name: '주문 취소' })).toBeNull();
+      expect(
+        screen.getByText(
+          '제작이 시작되어 취소할 수 없어요. 접수 · 결제 · 파일 확인 단계에서만 취소할 수 있어요.',
+        ),
+      ).toBeTruthy();
+    },
+  );
+
+  it.each(['SHIPPED', 'CANCELLED', 'REJECTED'] as const)(
+    '%s로 끝난 주문에는 출력 이력이 있어도 취소 안내를 표시하지 않는다',
+    async (status) => {
+      backend({}, orderDetail({ status }));
+      render(<OrderDetail />);
+      await loaded();
+      expect(screen.queryByRole('button', { name: '주문 취소' })).toBeNull();
+      expect(screen.queryByText(/제작이 시작되어 취소할 수 없어요/)).toBeNull();
+    },
+  );
+
+  it('취소 확인창에서 돌아가면 주문을 유지한다', async () => {
+    const calls = backend(
+      {},
+      orderDetail({ status: 'RECEIVED', printingStartedAt: null }),
+    );
+    render(<OrderDetail />);
+    const dialog = await openDialog();
+    fireEvent.click(within(dialog).getByRole('button', { name: '돌아가기' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(opener()).toBeTruthy();
+    expect(countCalls(calls, POST_CANCEL)).toBe(0);
+  });
+
+  it('취소 사이에 제작 대기로 바뀌면 이유를 표시하고 세 가지를 다시 받는다', async () => {
+    let queued = false;
+    const calls = backend({
+      [BASE]: () =>
+        json(
+          200,
+          orderDetail({
+            status: queued ? 'QUEUED' : 'REVIEWING',
+            printingStartedAt: null,
+          }),
+        ),
+      [POST_CANCEL]: () => {
+        queued = true;
+        return apiError(409, 'INVALID_STATUS_TRANSITION');
+      },
+    });
+    render(<OrderDetail />);
+    const dialog = await openDialog();
+    fireEvent.click(confirm(dialog));
+    expect(
+      await within(dialog).findByText('주문 상태가 바뀌어 취소할 수 없어요.'),
+    ).toBeTruthy();
+    expect(confirm(dialog)).toHaveProperty('disabled', true);
+    fireEvent.click(within(dialog).getByRole('button', { name: '돌아가기' }));
+    expect(document.body.textContent).toContain('주문 상태제작 대기');
+    expect(screen.queryByRole('button', { name: '주문 취소' })).toBeNull();
+    expect(countCalls(calls, POST_CANCEL)).toBe(1);
+    expect(countCalls(calls, BASE)).toBe(2);
+    expect(countCalls(calls, `${BASE}/status-events`)).toBe(2);
+    expect(countCalls(calls, `${BASE}/payments`)).toBe(2);
+  });
+
+  it('응답을 받지 못한 취소는 같은 키로 재시도하고 이미 취소된 응답을 처리한다', async () => {
+    let attempts = 0;
+    const calls = backend({
+      [BASE]: () =>
+        json(
+          200,
+          orderDetail({
+            status: attempts > 1 ? 'CANCELLED' : 'RECEIVED',
+            printingStartedAt: null,
+          }),
+        ),
+      [POST_CANCEL]: () => {
+        if (++attempts === 1) throw new TypeError('network lost');
+        return json(200, {
+          ...cancellation,
+          fromStatus: 'CANCELLED',
+          applied: false,
+          notAppliedReason: 'DUPLICATE',
+        });
+      },
+    });
+    render(<OrderDetail />);
+    const dialog = await openDialog();
+    fireEvent.click(confirm(dialog));
+    await within(dialog).findByText(/취소 여부를 확인하지 못했어요/);
+    fireEvent.click(confirm(dialog));
+    await screen.findByText('이미 취소된 주문이에요.');
+    const keys = calls
+      .filter((call) => call.method === 'POST')
+      .map((call) => call.headers.get('Idempotency-Key'));
+    expect(keys).toHaveLength(2);
+    expect(keys[0]).toBeTruthy();
+    expect(keys[1]).toBe(keys[0]);
+    expect(screen.queryByRole('button', { name: '주문 취소' })).toBeNull();
+  });
+
+  it.each([
+    [403, 'FORBIDDEN', '이 주문을 취소할 권한이 없어요.'],
+    [
+      404,
+      'NOT_FOUND',
+      '주문을 찾을 수 없어요. 내 주문 목록에서 다시 확인해주세요.',
+    ],
+  ] as const)(
+    'API가 %s를 반환하면 취소를 잠그고 상태를 다시 조회한다',
+    async (status, code, message) => {
+      const calls = backend(
+        { [POST_CANCEL]: () => apiError(status, code) },
+        orderDetail({ status: 'RECEIVED', printingStartedAt: null }),
+      );
+      render(<OrderDetail />);
+      const dialog = await openDialog();
+      fireEvent.click(confirm(dialog));
+      await within(dialog).findByText(message);
+      expect(confirm(dialog)).toHaveProperty('disabled', true);
+      expect(countCalls(calls, BASE)).toBe(2);
+    },
+  );
+});
+
+describe('07 주문 상세 (고객)', () => {
+  it('불러오는 동안 안내하고, 끝나면 주문 정보를 실제 응답으로 보인다', async () => {
+    backend();
+    render(<OrderDetail />);
+
+    expect(screen.getByRole('status').textContent).toBe(
+      '주문을 불러오는 중이에요',
+    );
+    await loaded();
+
+    expect(screen.getByText(ORDER_NO)).toBeTruthy();
+    expect(document.body.textContent).toContain('2026-10-20 10:00');
+    expect(document.body.textContent).toContain('주문 상태제작 중');
+    expect(document.body.textContent).toContain('결제결제 완료');
+  });
+
+  it('주문 · 이력 · 결제 · 재질 · 후공정을 각각 한 번씩 요청한다', async () => {
+    const calls = backend();
+    render(<OrderDetail />);
+    await loaded();
+    await screen.findByRole('list', { name: '주문 상태 타임라인' });
+    await screen.findByText('주문 대금 결제');
+
+    expect(countCalls(calls, `GET /api/v1/orders/${ORDER_NO}`)).toBe(1);
+    expect(countCalls(calls, `${BASE}/status-events`)).toBe(1);
+    expect(countCalls(calls, `${BASE}/payments`)).toBe(1);
+    expect(countCalls(calls, 'GET /api/v1/materials')).toBe(1);
+    expect(countCalls(calls, 'GET /api/v1/finishes')).toBe(1);
+    expect(calls.find((c) => c.path.includes('status-events'))?.path).toBe(
+      `/api/v1/orders/${ORDER_NO}/status-events?page=1&size=100`,
+    );
+    expect(calls.find((c) => c.path.includes('payments'))?.path).toBe(
+      `/api/v1/orders/${ORDER_NO}/payments?page=1&size=100`,
+    );
+  });
+
+  it('품목: 파일명 · 재질 · 후공정 · 레이어 · 수량 · 출력 방향 · 희망 납기 · 재제작 횟수 · 금액', async () => {
+    backend();
+    render(<OrderDetail />);
+    await loaded();
+    await screen.findByText('ABS 유사 레진 · 샌딩 · 레이어 0.1 mm · 10개');
+
+    const items = card(/^품목/);
+    const [first, second] = within(items).getAllByRole('listitem');
+    expect(text(first)).toContain('bracket_v3.stl');
+    expect(text(first)).toContain('1,000,000원');
+    expect(text(first)).toContain('출력 방향X축 세움');
+    expect(text(first)).toContain('희망 납기11월 10일');
+    expect(text(first)).toContain('재제작0회');
+    // 기본 후공정(서포트 제거)은 뺀다
+    expect(text(first)).not.toContain('서포트 제거');
+    // 품목 번호 · 외부 참조 · DFM 경고 동의는 운영자 화면(10)에만 보인다
+    expect(text(first)).not.toContain('품목 번호');
+    expect(text(first)).not.toContain('외부 참조');
+    expect(text(first)).not.toContain('DFM 경고 동의');
+    expect(text(second)).toContain('cover_plate.stl');
+    expect(text(second)).toContain('ABS 유사 레진 · 레이어 0.1 mm · 2개');
+    expect(text(second)).toContain('출력 방향원래 방향');
+    expect(text(second)).toContain('희망 납기미입력');
+  });
+
+  it('재질 · 후공정 이름을 못 받아도 주문은 보이고 code로 보인다', async () => {
+    backend({ 'GET /api/v1/materials': () => apiError(500, 'INTERNAL_ERROR') });
+    render(<OrderDetail />);
+    await loaded();
+
+    expect(
+      await screen.findByText(
+        'ABS_LIKE · SANDING · SUPPORT_REMOVAL · 레이어 0.1 mm · 10개',
+      ),
+    ).toBeTruthy();
+  });
+
+  it('금액: 공급가(부가세 별도) · 부가세 · 청구 금액과 희망 · 예상 납기를 각각 보인다', async () => {
+    backend();
+    render(<OrderDetail />);
+    await loaded();
+
+    const amount = text(card('주문 금액'));
+    expect(amount).toContain('공급가 (부가세 별도)1,655,600원');
+    expect(amount).toContain('부가세 (10%)165,560원');
+    expect(amount).toContain('청구 금액1,821,160원');
+    expect(amount).toContain('희망 납기11월 12일');
+    expect(amount).toContain('예상 납기제작 기간 6영업일');
+  });
+
+  it('결제 내역: 종류 · 수단 · 한국 시간 · 금액', async () => {
+    backend();
+    render(<OrderDetail />);
+    await loaded();
+
+    expect(await screen.findByText('주문 대금 결제')).toBeTruthy();
+    const payment = text(card('결제'));
+    expect(payment).toContain('계좌이체 · 2026-10-21 11:10');
+    expect(payment).toContain('1,821,160원');
+    expect(payment).not.toContain('결제할 금액');
+  });
+
+  it('환불은 빼기로, 실패한 기록은 실패로 구분한다', async () => {
+    backend({
+      [`${BASE}/payments`]: () =>
+        paymentsBody([
+          orderPayment({ kind: 'REFUND', occurredAt: '2026-10-23T02:00:00Z' }),
+          orderPayment({ status: 'FAILED', method: null }),
+          orderPayment(),
+        ]),
+    });
+    render(<OrderDetail />);
+    await loaded();
+
+    expect(await screen.findByText('주문 대금 환불')).toBeTruthy();
+    const payment = text(card('결제'));
+    expect(payment).toContain('−1,821,160원');
+    expect(payment).toContain('주문 대금 결제 실패');
+    // 수단이 없으면 시각만
+    expect(payment).toContain('2026-10-21 11:10');
+  });
+
+  it('결제 전 주문은 결제할 금액과 제작 시작 시점을 알린다', async () => {
+    backend(
+      { [`${BASE}/payments`]: () => paymentsBody([]) },
+      orderDetail({ status: 'RECEIVED', paymentStatus: 'UNPAID' }),
+    );
+    render(<OrderDetail />);
+    await loaded();
+    await screen.findByText('결제 내역이 아직 없어요');
+
+    const payment = text(card('결제'));
+    expect(payment).toContain('결제할 금액 1,821,160원');
+    expect(payment).toContain('결제가 확인되면 제작을 시작해요');
+    expect(document.body.textContent).toContain('결제결제 대기');
+  });
+
+  it('결제 전에 취소된 주문은 결제 없음이고 결제 안내를 하지 않는다', async () => {
+    backend({}, orderDetail({ status: 'CANCELLED', paymentStatus: 'UNPAID' }));
+    render(<OrderDetail />);
+    await loaded();
+
+    expect(text(card('결제'))).not.toContain('결제할 금액');
+    expect(document.body.textContent).toContain('결제결제 없음');
+  });
+
+  it('고객 귀책 재제작: 횟수 · 추가 청구 · 결제한 금액 · 새 예상 납기 · 추가 결제 대기', async () => {
+    backend(
+      {},
+      orderDetail({
+        remakeCount: 1,
+        remakeCharge: {
+          totalKrw: 84_000,
+          vatKrw: 8_400,
+          paidKrw: 0,
+          pending: true,
+          dueDate: '2026-11-14',
+        },
+      }),
+    );
+    render(<OrderDetail />);
+    await loaded();
+
+    const remake = text(card('재제작'));
+    expect(remake).toContain('재제작 횟수1회');
+    expect(remake).toContain('추가 청구 (공급가)84,000원');
+    expect(remake).toContain('부가세8,400원');
+    expect(remake).toContain('추가 청구 금액92,400원');
+    expect(remake).toContain('결제한 금액0원');
+    expect(remake).toContain('새 예상 납기11월 14일');
+    expect(remake).toContain('추가 결제가 확인되면 다시 제작을 시작해요');
+    expect(text(card('주문 금액'))).toContain('재제작 예상 납기11월 14일');
+    expect(document.body.textContent).toContain('결제추가 결제 대기');
+  });
+
+  it('회사 귀책 재제작은 횟수만 보이고 청구는 없다', async () => {
+    backend({}, orderDetail({ remakeCount: 2 }));
+    render(<OrderDetail />);
+    await loaded();
+
+    const remake = text(card('재제작'));
+    expect(remake).toContain('재제작 횟수2회');
+    expect(remake).not.toContain('추가 청구');
+    expect(remake).not.toContain('추가 결제가 확인되면');
+  });
+
+  it('재제작이 없으면 재제작 칸을 두지 않는다', async () => {
+    backend();
+    render(<OrderDetail />);
+    await loaded();
+
+    expect(screen.queryByRole('region', { name: '재제작' })).toBeNull();
+  });
+
+  it('상태 이력은 고객 모양(한글 상태 · 글자 톤)으로 타임라인과 이력에 보인다', async () => {
+    backend();
+    render(<OrderDetail />);
+    await loaded();
+
+    const timeline = await screen.findByRole('list', {
+      name: '주문 상태 타임라인',
+    });
+    const nodes = within(timeline).getAllByRole('listitem');
+    expect(text(nodes[0])).toContain('접수');
+    expect(nodes[3].getAttribute('aria-current')).toBe('step');
+    expect(text(nodes[3])).toContain('제작 중');
+    expect(screen.getByRole('table', { name: '주문 상태 이력' })).toBeTruthy();
+  });
+});
+
+describe('07 주문 상세 불러오기 실패', () => {
+  it('없는 주문 · 남의 주문(404)은 찾을 수 없다고 안내하고 내 주문으로 보낸다', async () => {
+    backend({ [BASE]: () => apiError(404, 'NOT_FOUND') });
+    render(<OrderDetail />);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('주문을 찾을 수 없어요');
+    expect(
+      within(alert)
+        .getByRole('link', { name: '내 주문 보기' })
+        .getAttribute('href'),
+    ).toBe('/orders');
+    expect(within(alert).queryByRole('button')).toBeNull();
+  });
+
+  it('서버 오류는 다시 시도로 같은 주문을 다시 받아 보인다', async () => {
+    let fail = true;
+    const calls = backend({
+      [BASE]: () =>
+        fail ? apiError(500, 'INTERNAL_ERROR') : json(200, orderDetail()),
+    });
+    render(<OrderDetail />);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('주문을 불러오지 못했어요');
+    fail = false;
+    fireEvent.click(within(alert).getByRole('button', { name: '다시 시도' }));
+
+    await loaded();
+    expect(countCalls(calls, BASE)).toBe(2);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('결제 내역만 실패해도 주문은 보이고, 그 자리에서 다시 불러온다', async () => {
+    let fail = true;
+    backend({
+      [`${BASE}/payments`]: () =>
+        fail ? apiError(500, 'INTERNAL_ERROR') : paymentsBody(),
+    });
+    render(<OrderDetail />);
+    await loaded();
+
+    const alert = await screen.findByText('결제 내역을 불러오지 못했어요');
+    expect(screen.getByText('bracket_v3.stl')).toBeTruthy();
+    fail = false;
+    fireEvent.click(
+      within(alert.parentElement as HTMLElement).getByRole('button', {
+        name: '다시 불러오기',
+      }),
+    );
+
+    expect(await screen.findByText('주문 대금 결제')).toBeTruthy();
+    expect(screen.queryByText('결제 내역을 불러오지 못했어요')).toBeNull();
+  });
+
+  it('상태 이력만 실패해도 주문은 보이고, 그 자리에서 다시 시도한다', async () => {
+    let fail = true;
+    backend({
+      [`${BASE}/status-events`]: () =>
+        fail ? apiError(500, 'INTERNAL_ERROR') : eventsBody(),
+    });
+    render(<OrderDetail />);
+    await loaded();
+
+    const retry = await screen.findByRole('button', { name: '다시 시도' });
+    expect(screen.getByText('bracket_v3.stl')).toBeTruthy();
+    fail = false;
+    fireEvent.click(retry);
+
+    expect(
+      await screen.findByRole('list', { name: '주문 상태 타임라인' }),
+    ).toBeTruthy();
+  });
+
+  it('결제 내역이 없으면 안내한다', async () => {
+    backend({ [`${BASE}/payments`]: () => paymentsBody([]) });
+    render(<OrderDetail />);
+    await loaded();
+
+    expect(await screen.findByText('결제 내역이 아직 없어요')).toBeTruthy();
+  });
+});
+
+describe('07 주문 상세 갱신', () => {
+  it('주문번호가 바뀌면 앞 주문을 숨기고, 늦게 온 앞 응답은 반영하지 않는다', async () => {
+    const first = orderDetail({ orderNo: 'ORD-A' });
+    const second = orderDetail({ orderNo: 'ORD-B', status: 'REVIEWING' });
+    const secondReply = deferred<Response>();
+    backend({
+      'GET /api/v1/orders/ORD-A': () => json(200, first),
+      'GET /api/v1/orders/ORD-A/status-events': () => eventsBody(),
+      'GET /api/v1/orders/ORD-A/payments': () => paymentsBody(),
+      'GET /api/v1/orders/ORD-B': () => secondReply.promise,
+      'GET /api/v1/orders/ORD-B/status-events': () => eventsBody(),
+      'GET /api/v1/orders/ORD-B/payments': () => paymentsBody(),
+    });
+    navigation.orderNo = 'ORD-A';
+    const { rerender } = render(<OrderDetail />);
+    await loaded();
+    expect(screen.getByText('ORD-A')).toBeTruthy();
+
+    navigation.orderNo = 'ORD-B';
+    rerender(<OrderDetail />);
+
+    expect(screen.queryByText('ORD-A')).toBeNull();
+    expect(screen.getByRole('status').textContent).toBe(
+      '주문을 불러오는 중이에요',
+    );
+
+    await act(async () => secondReply.resolve(json(200, second)));
+    await loaded();
+    expect(screen.getByText('ORD-B')).toBeTruthy();
+    expect(screen.queryByText('ORD-A')).toBeNull();
+    expect(document.body.textContent).toContain('주문 상태확인 중');
+  });
+
+  it('주소의 주문번호는 풀어서 요청하고 다시 안전하게 인코딩한다', async () => {
+    navigation.orderNo = 'A%2FB';
+    const calls = backend({
+      'GET /api/v1/orders/A%2FB': () =>
+        json(200, orderDetail({ orderNo: 'A/B' })),
+      'GET /api/v1/orders/A%2FB/status-events': () => eventsBody(),
+      'GET /api/v1/orders/A%2FB/payments': () => paymentsBody(),
+    });
+    render(<OrderDetail />);
+    await loaded();
+
+    expect(screen.getByText('A/B')).toBeTruthy();
+    expect(countCalls(calls, 'GET /api/v1/orders/A%2FB')).toBe(1);
+  });
+
+  it('탭이 다시 보이면 주문 · 이력 · 결제를 같은 때에 조용히 다시 받아 바뀐 상태로 맞춘다', async () => {
+    let current = orderDetail();
+    let history = events;
+    const calls = backend({
+      [BASE]: () => json(200, current),
+      [`${BASE}/status-events`]: () => eventsBody(history),
+    });
+    render(<OrderDetail />);
+    await loaded();
+    await screen.findByRole('list', { name: '주문 상태 타임라인' });
+    expect(document.body.textContent).toContain('주문 상태제작 중');
+
+    // 다른 운영자가 제작을 마치고 출고했다
+    current = orderDetail({ status: 'SHIPPED' });
+    history = [
+      ...events,
+      statusEvent(5, { fromStatus: 'PRINTING', toStatus: 'COMPLETED' }),
+      statusEvent(6, { fromStatus: 'COMPLETED', toStatus: 'SHIPPED' }),
+    ];
+    const now = Date.now();
+    vi.spyOn(Date, 'now').mockReturnValue(now + 6_000);
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+
+    // 다시 받는 동안에도 보이던 화면이 그대로다
+    expect(screen.queryByText('주문을 불러오는 중이에요')).toBeNull();
+    expect(screen.getByText('bracket_v3.stl')).toBeTruthy();
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain('주문 상태출고'),
+    );
+    await vi.waitFor(() => {
+      const nodes = within(
+        screen.getByRole('list', { name: '주문 상태 타임라인' }),
+      ).getAllByRole('listitem');
+      expect(nodes).toHaveLength(6);
+      expect(nodes[5].getAttribute('aria-current')).toBe('step');
+    });
+    expect(countCalls(calls, BASE)).toBe(2);
+    expect(countCalls(calls, `${BASE}/status-events`)).toBe(2);
+    expect(countCalls(calls, `${BASE}/payments`)).toBe(2);
+    // 재질 · 후공정 이름은 다시 받지 않는다
+    expect(countCalls(calls, 'GET /api/v1/materials')).toBe(1);
+  });
+
+  it('다시 받다 실패해도 보이던 주문은 지우지 않고, 최신이 아닐 수 있다고 알리며 다시 확인할 수 있다', async () => {
+    let fail = false;
+    backend({
+      [BASE]: () =>
+        fail ? apiError(500, 'INTERNAL_ERROR') : json(200, orderDetail()),
+    });
+    render(<OrderDetail />);
+    await loaded();
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    fail = true;
+    await returnToTab();
+
+    const alert = screen.getByRole('alert');
+    expect(alert.textContent).toContain('최신 주문 정보를 확인하지 못했어요');
+    expect(screen.getByText('bracket_v3.stl')).toBeTruthy();
+    // 처음 받기 실패 화면으로 바뀌지 않는다
+    expect(screen.queryByText('주문을 불러오지 못했어요')).toBeNull();
+
+    fail = false;
+    fireEvent.click(
+      within(alert).getByRole('button', { name: '다시 확인하기' }),
+    );
+    await vi.waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    expect(screen.getByText('bracket_v3.stl')).toBeTruthy();
+  });
+});
+
+describe('07 주문 상세 부분 갱신 실패 (결제 안내가 모순되지 않는다)', () => {
+  const PAID_NOTE = ['결제할 금액', '결제가 확인되면 제작을 시작해요'];
+
+  it('결제한 뒤 탭으로 돌아왔는데 상세 요청만 실패하고 결제 내역은 성공하면 결제 안내를 숨기고 최신이 아님을 알린다', async () => {
+    let detailFails = false;
+    let payments = [] as ReturnType<typeof orderPayment>[];
+    backend({
+      [BASE]: () =>
+        detailFails
+          ? apiError(500, 'INTERNAL_ERROR')
+          : json(
+              200,
+              orderDetail({ status: 'RECEIVED', paymentStatus: 'UNPAID' }),
+            ),
+      [`${BASE}/payments`]: () => paymentsBody(payments),
+    });
+    render(<OrderDetail />);
+    await loaded();
+    await screen.findByText('결제 내역이 아직 없어요');
+    for (const note of PAID_NOTE) expect(text(card('결제'))).toContain(note);
+
+    // 고객이 입금하고 운영자가 확인한 뒤 고객이 탭으로 돌아왔다. 상세만 실패한다
+    detailFails = true;
+    payments = [orderPayment()];
+    await returnToTab();
+    await screen.findByText('주문 대금 결제');
+
+    const alert = screen.getByRole('alert');
+    expect(alert.textContent).toContain('최신 주문 정보를 확인하지 못했어요');
+    expect(alert.textContent).toContain('결제 상태가 바뀌었을 수 있어요');
+    const payment = text(card('결제'));
+    expect(payment).toContain('1,821,160원');
+    for (const note of PAID_NOTE) expect(payment).not.toContain(note);
+  });
+
+  it('다시 확인하면 최신 상세로 바뀌어 안내가 풀리고 결제 완료로 보인다', async () => {
+    let detail = orderDetail({ status: 'RECEIVED', paymentStatus: 'UNPAID' });
+    let detailFails = false;
+    backend({
+      [BASE]: () =>
+        detailFails ? apiError(500, 'INTERNAL_ERROR') : json(200, detail),
+      [`${BASE}/payments`]: () => paymentsBody([orderPayment()]),
+    });
+    render(<OrderDetail />);
+    await loaded();
+    detailFails = true;
+    await returnToTab();
+    const alert = screen.getByRole('alert');
+    expect(document.body.textContent).toContain('결제결제 대기');
+
+    detailFails = false;
+    detail = orderDetail({ status: 'REVIEWING', paymentStatus: 'PAID' });
+    fireEvent.click(
+      within(alert).getByRole('button', { name: '다시 확인하기' }),
+    );
+
+    await vi.waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    expect(document.body.textContent).toContain('결제결제 완료');
+    expect(document.body.textContent).toContain('주문 상태확인 중');
+    for (const note of PAID_NOTE)
+      expect(text(card('결제'))).not.toContain(note);
+  });
+
+  it('상세가 UNPAID로 남아 있어도 성공한 결제 기록이 있으면 결제 안내를 하지 않는다', async () => {
+    backend(
+      { [`${BASE}/payments`]: () => paymentsBody([orderPayment()]) },
+      orderDetail({ status: 'RECEIVED', paymentStatus: 'UNPAID' }),
+    );
+    render(<OrderDetail />);
+    await loaded();
+    await screen.findByText('주문 대금 결제');
+
+    for (const note of PAID_NOTE)
+      expect(text(card('결제'))).not.toContain(note);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('결제 내역만 다시 받다 실패하면 보이던 내역은 두고 알리며, 다시 확인하면 새 내역이 보인다', async () => {
+    let fail = false;
+    let rows = [orderPayment()];
+    backend({
+      [`${BASE}/payments`]: () =>
+        fail ? apiError(500, 'INTERNAL_ERROR') : paymentsBody(rows),
+    });
+    render(<OrderDetail />);
+    await loaded();
+    await screen.findByText('주문 대금 결제');
+
+    fail = true;
+    await returnToTab();
+
+    const alert = screen.getByRole('alert');
+    expect(alert.textContent).toContain('최신 결제 내역을 확인하지 못했어요');
+    expect(text(card('결제'))).toContain('주문 대금 결제');
+
+    fail = false;
+    rows = [
+      orderPayment({ kind: 'REFUND', occurredAt: '2026-10-23T02:00:00Z' }),
+      orderPayment(),
+    ];
+    fireEvent.click(
+      within(alert).getByRole('button', { name: '다시 확인하기' }),
+    );
+
+    expect(await screen.findByText('주문 대금 환불')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('상태 이력만 다시 받다 실패하면 보이던 이력은 두고 알린다', async () => {
+    let fail = false;
+    backend({
+      [`${BASE}/status-events`]: () =>
+        fail ? apiError(500, 'INTERNAL_ERROR') : eventsBody(),
+    });
+    render(<OrderDetail />);
+    await loaded();
+    await screen.findByRole('list', { name: '주문 상태 타임라인' });
+
+    fail = true;
+    await returnToTab();
+
+    expect(screen.getByRole('alert').textContent).toContain(
+      '최신 상태 이력을 확인하지 못했어요',
+    );
+    expect(
+      screen.getByRole('list', { name: '주문 상태 타임라인' }),
+    ).toBeTruthy();
+  });
+
+  it('주문번호가 바뀌면 앞 주문의 갱신 실패 안내를 넘기지 않는다', async () => {
+    let fail = false;
+    backend({
+      [BASE]: () =>
+        fail ? apiError(500, 'INTERNAL_ERROR') : json(200, orderDetail()),
+      'GET /api/v1/orders/ORD-B': () =>
+        json(200, orderDetail({ orderNo: 'ORD-B' })),
+      'GET /api/v1/orders/ORD-B/status-events': () => eventsBody(),
+      'GET /api/v1/orders/ORD-B/payments': () => paymentsBody(),
+    });
+    const { rerender } = render(<OrderDetail />);
+    await loaded();
+    fail = true;
+    await returnToTab();
+    expect(screen.getByRole('alert')).toBeTruthy();
+
+    navigation.orderNo = 'ORD-B';
+    rerender(<OrderDetail />);
+    await screen.findByText('ORD-B');
+
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+});

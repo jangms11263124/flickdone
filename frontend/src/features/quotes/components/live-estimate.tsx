@@ -174,7 +174,10 @@ export function EstimateTotal({
           className,
         )}
       >
-        <p className="text-label text-warning">금액을 계산하지 못했어요</p>
+        {/* 새로 생기는 실패 안내라 alert로 읽힌다 (docs/ui-rules.md 10.4) */}
+        <p role="alert" className="text-label text-warning">
+          금액을 계산하지 못했어요
+        </p>
         <Button variant="quiet" onClick={onRetry}>
           다시 계산하기
         </Button>
@@ -207,7 +210,10 @@ export function EstimateTotal({
         className,
       )}
     >
+      {/* 합계 · 차액 · 안내가 바뀌면 읽어 준다(펼침 버튼은 빼고). 다시 계산하는 동안은 기다렸다 읽는다 */}
       <div
+        aria-live="polite"
+        aria-busy={updating}
         className={cn(
           'grid min-w-0 flex-1 gap-0.5 lg:flex-none',
           end && 'lg:justify-items-end',
@@ -248,7 +254,6 @@ export function EstimateTotal({
             'grid gap-0.5',
             end && 'lg:justify-items-end',
             !open && !external && 'max-lg:sr-only',
-            updating && 'opacity-60',
           )}
         >
           <p className="text-caption text-muted-foreground">
@@ -291,7 +296,9 @@ export function EstimateTotal({
 
 /**
  * 05-2 조건 바꾸기 본문 맨 아래의 금액 자세히. 위 칸과 같은 폭에 두고,
- * 합계 · 예상 납기는 아래 줄(EstimateTotal detailId)에 늘 보이니 되풀이하지 않는다
+ * 합계 · 예상 납기는 아래 줄(EstimateTotal detailId)에 늘 보이니 되풀이하지 않는다.
+ * 대화상자 안 상자라 테두리 없이 옅은 바탕으로 둔다. 대화상자 바탕이 bg-card와 같은 색이라
+ * 테두리 상자에 bg-card를 칠해도 빈 칸처럼 보인다 (docs/ui-rules.md 3.2)
  */
 export function EstimateBreakdown({
   id,
@@ -303,12 +310,18 @@ export function EstimateBreakdown({
     <section
       id={id}
       aria-labelledby={headingId}
-      className="grid gap-3 rounded-card border border-border p-4"
+      className="grid gap-3 rounded-card bg-secondary p-4"
     >
       <h3 id={headingId} className="text-label font-semibold">
         금액 자세히
       </h3>
-      <dl className={cn('grid gap-2 text-label', updating && 'opacity-60')}>
+      <dl
+        className={cn(
+          'grid gap-2 text-label',
+          // 투명도로 흐리면 대비가 모자라 흐린 글자색으로 둔다 (docs/ui-rules.md 10.3)
+          updating && 'text-muted-foreground',
+        )}
+      >
         <DetailRows summary={summary} lines={lines} />
       </dl>
     </section>

@@ -14,6 +14,7 @@ import { notifications, orders, payments, users } from '../db/schema';
 import { OrderAuthentication } from './order-authentication';
 import type { OrderActor } from './order-authentication';
 import { orderPaymentSchema } from './order-payment.schema';
+import { OrderStatusService } from './order-status.service';
 import { unpaidRemakeKrw } from './order-remake';
 import { assertRefundAllowed } from './order-refund.policy';
 import { orderRefundSchema } from './order-refund.schema';
@@ -99,6 +100,7 @@ export class OrderPaymentService {
     @Inject(DRIZZLE) private readonly db: Db,
     private readonly authentication: OrderAuthentication,
     private readonly idempotency: IdempotencyService,
+    private readonly statuses: OrderStatusService,
   ) {}
 
   confirm(request: Request, orderNo: string, body: unknown) {
@@ -122,7 +124,12 @@ export class OrderPaymentService {
           actor,
           { ...command, kind: 'PAYMENT', occurredAt: command.paidAt },
         );
-        return { ...record, paymentStatus: 'PAID', paidAt: occurredAt };
+        // 재제작 입금은 이미 출력을 시작한 주문이라 자동 투입 대상이 아니다
+        const status =
+          command.purpose === 'ORDER'
+            ? await this.statuses.queueAfterPayment(tx, order)
+            : record.status;
+        return { ...record, status, paymentStatus: 'PAID', paidAt: occurredAt };
       },
     );
   }

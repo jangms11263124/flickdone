@@ -31,7 +31,8 @@ export const DUE_KEY = 'due';
 export const fieldKey = (itemNo: number, field: OptionField) =>
   `item:${itemNo}:${field}`;
 
-function sameValue(a: unknown, b: unknown) {
+/** 두 옵션 값이 같은지. 후처리처럼 목록이면 순서와 상관없이 본다 */
+export function sameValue(a: unknown, b: unknown) {
   if (Array.isArray(a) && Array.isArray(b)) {
     return a.length === b.length && a.every((value) => b.includes(value));
   }
@@ -335,6 +336,11 @@ export type Ask = {
 // 서버가 누락(missing)마다 만드는 질문 (backend intake-diagnostics)
 const MISSING_QUESTION = /^(\d+)번 품목의 (재질|수량)을 알려 ?주세요\.?$/;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+// 서버가 재질 조건을 다시 확인하라고 할 때의 모순 칸 (backend intake-diagnostics addIssueConflict)
+const MATERIAL_ISSUE = 'material';
+// 사양서에 적힌 치수가 파일 크기와 다를 때의 모순 칸. 고객이 답할 물음이 아니라 운영자가 확인한다
+// (docs/api.md 5장 interpret 문서 치수, docs/screens.md 5장 65번)
+const DIMENSIONS_ISSUE = 'dimensions';
 
 /**
  * 누락 물음으로 따로 보이는 질문인지. 파일 이름을 붙인 물음과 겹치지 않게 뺀다.
@@ -397,6 +403,8 @@ export function buildAsks(
   }
 
   result.conflicts.forEach((conflict, index) => {
+    // 치수 모순은 물음이 아니라 안내로 보인다 (interpretNotice)
+    if (conflict.field === DIMENSIONS_ISSUE) return;
     const item =
       conflict.itemNo === undefined
         ? undefined
@@ -408,24 +416,33 @@ export function buildAsks(
       conflict.field === 'requestedDueDate'
         ? conflict.options.filter((option) => ISO_DATE.test(option))
         : [];
-    const choices: AskChoice[] =
-      conflict.choices.length > 0
-        ? conflict.choices.map((choice) => {
-            const patch =
-              item && fitToMaterial(choice.fields, item.options, materials);
-            return {
-              label: choice.label,
-              patch,
-              selected:
-                picked === choice.label &&
-                (!item || !patch || matchesOptions(patch, item.options)),
-            };
-          })
-        : dates.map((date) => ({
-            label: date,
-            dueDate: date,
-            selected: picked === date && quote.requestedDueDate === date,
-          }));
+    let choices: AskChoice[];
+    if (conflict.choices.length > 0) {
+      choices = conflict.choices.map((choice) => {
+        const patch =
+          item && fitToMaterial(choice.fields, item.options, materials);
+        return {
+          label: choice.label,
+          patch,
+          selected:
+            picked === choice.label &&
+            (!item || !patch || matchesOptions(patch, item.options)),
+        };
+      });
+    } else if (conflict.field === MATERIAL_ISSUE && item) {
+      // 재질이 애매하다는 물음(서버 선택지 없음)은 재질 이름으로 고르게 한다 (docs/screens.md 5장 47번)
+      choices = materials.map((m) => ({
+        label: m.name,
+        patch: patchForMaterial(m, item.options),
+        selected: picked === m.name && m.code === item.options.materialCode,
+      }));
+    } else {
+      choices = dates.map((date) => ({
+        label: date,
+        dueDate: date,
+        selected: picked === date && quote.requestedDueDate === date,
+      }));
+    }
     const subject = item
       ? item.file.name
       : conflict.field === 'requestedDueDate'
@@ -482,39 +499,56 @@ export type InterpretNotice = {
 };
 
 /**
- * 해석 결과 안내. 회차 한도 · 판이 바뀜(stale) · 해석 실패는 직접 입력을, 검토 표시는 운영자 확인을 알린다
+ * 해석 결과 안내. 회차 한도 · 판이 바뀜(stale) · 해석 실패는 직접 고르기를, 검토 표시는 운영자 확인을 알린다
  * (docs/api.md interpret 응답의 manualInputRequired · stale · roundLimitReached · needsReview).
+ * AI 대화 탭에 보이므로 고를 곳은 '제작 조건' 탭이라고 쓴다 (docs/screens.md 5장 34 · 46번).
  * 아래 바가 운영자 확인 안내를 보이는 중이면(reviewShown) 같은 말을 두 번 보이지 않게 검토 안내는 뺀다.
- * 새로고침 뒤 되살린 결과(restored)는 보낸 요청 글이 칸에 남아 있지 않다
+ * 회차를 다 써 다시 보낼 수 없으면(canResend false) 제작 조건 탭에서 고르라고만 한다
  */
 export function interpretNotice(
   result: InterpretResult,
   {
     reviewShown = false,
-    restored = false,
-  }: { reviewShown?: boolean; restored?: boolean } = {},
+    canResend = true,
+  }: { reviewShown?: boolean; canResend?: boolean } = {},
 ): InterpretNotice | null {
+  // 회차를 다 써 입력창이 막혔으면 다시 보내라고 하지 않는다 (docs/screens.md 5장 49번)
+  const retryBody = canResend
+    ? '글을 다시 보내거나 ‘제작 조건’ 탭에서 골라주세요.'
+    : '‘제작 조건’ 탭에서 골라주세요.';
   if (result.roundLimitReached) {
     // 한도에 닿아도 서버는 키워드 · 사양서가 없으면 검토를 켜지 않으므로, 켜졌을 때만 운영자 확인을 알린다
     return {
       title: 'AI 제안은 여기까지예요.',
       body: result.needsReview
-        ? '남은 칸은 직접 골라주세요. 견적을 받으면 운영자가 한 번 더 확인해요.'
-        : '남은 칸은 직접 골라주세요.',
+        ? '남은 칸은 ‘제작 조건’ 탭에서 골라주세요. 견적을 받으면 운영자가 한 번 더 확인해요.'
+        : '남은 칸은 ‘제작 조건’ 탭에서 골라주세요.',
     };
   }
   if (result.stale) {
     return {
       title: '해석하는 동안 조건이 바뀌었어요.',
-      body: '다시 제안을 받거나 아래 칸을 직접 골라주세요.',
+      body: retryBody,
     };
   }
   if (result.manualInputRequired) {
     return {
       title: 'AI가 요청을 해석하지 못했어요.',
-      body: restored
-        ? '아래 칸을 직접 골라주세요.'
-        : '아래 칸을 직접 골라주세요. 써주신 요청 글은 그대로 있어요.',
+      body: retryBody,
+    };
+  }
+  // 붙인 사양서를 읽지 못하면 글만 해석하고 운영자가 사양서를 확인한다 (docs/api.md 5장 interpret specUnreviewed)
+  if (result.specUnreviewed) {
+    return {
+      title: '사양서를 읽지 못했어요.',
+      body: '견적을 받으면 운영자가 사양서를 확인해요.',
+    };
+  }
+  // 사양서 치수가 파일 크기와 다르면 회차와 상관없이 운영자가 확인한다 (측정값 · 견적은 바뀌지 않는다)
+  if (result.conflicts.some((c) => c.field === DIMENSIONS_ISSUE)) {
+    return {
+      title: '사양서 치수와 파일 크기가 달라요.',
+      body: '견적을 받으면 운영자가 확인해요.',
     };
   }
   // 아래 바의 견적 받기 전 안내(FinalizeStatus)와 같은 말 · 같은 경고색

@@ -368,8 +368,52 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** 견적 확정·리비전 저장 또는 운영자 검토 분기 */
+    /**
+     * 견적 확정·리비전 저장 또는 운영자 검토 분기
+     * @description 결과가 운영자 검토면 acceptReview: true가 필요하다(없으면 409 REVIEW_CONFIRMATION_REQUIRED, 저장 안 함)
+     */
     post: operations['QuotesController_finalize'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/quotes/{quoteNo}/revisions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** 리비전 목록 (오래된 차수부터). 확정 전(DRAFT)은 빈 목록 */
+    get: operations['QuotesController_revisions'];
+    put?: never;
+    /**
+     * 옵션 변경 → 새 리비전 (QUOTED·미만료만)
+     * @description 원하는 품목 전체를 보낸다(기존 itemNo / 새 fileId). 현재 정책으로 다시 계산하고 유효기간을 새로 시작한다. 결과가 운영자 검토면 acceptReview: true가 필요하다(없으면 409, 저장 안 함)
+     */
+    post: operations['QuotesController_revise'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/quotes/{quoteNo}/revisions/{revisionNo}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * 리비전 상세 (품목별)
+     * @description 운영자·관리자 응답에는 품목별 원가·마진과 RAG 근거(ragMatches)를 넣는다
+     */
+    get: operations['QuotesController_revision'];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -420,6 +464,23 @@ export interface paths {
     put?: never;
     /** AI 제안만 반환. 고객 PATCH 전에는 품목 옵션을 저장하지 않음 */
     post: operations['QuoteIntakeController_interpret'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/orders/{orderNo}/reorder': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** 같은 파일로 다시 견적: 고른 주문 품목(생략 = 전 품목)을 새 DRAFT 견적 1장에. 원래 옵션은 items[].draftOptions, 작업 옵션은 지금 정책에서 고를 수 있는 값만. 가격은 견적 받기 때 현재 정책으로 계산. DRAFT 상한 없이 하루 생성 한도만 */
+    post: operations['OrderReorderController_reorder'];
     delete?: never;
     options?: never;
     head?: never;
@@ -814,6 +875,58 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/admin/stats/summary': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['StatsController_summary'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/stats/timeseries': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['StatsController_timeseries'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/stats/ask': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * 자연어 통계 조회 (P2)
+     * @description 질문을 모델이 SQL 한 문장으로 바꾸고, 읽기 전용 계정으로 stats 스키마 뷰(orders·order_items·quotes·revenue)만 조회한다. 3초·200행·행 64KB 제한, 모든 호출은 AI 호출 기록에 남는다
+     */
+    post: operations['StatsController_ask'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/admin/users': {
     parameters: {
       query?: never;
@@ -876,6 +989,38 @@ export interface paths {
     options?: never;
     head?: never;
     patch: operations['AdminUsersController_update'];
+    trace?: never;
+  };
+  '/api/v1/admin/service-clients': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['ServiceClientsController_list'];
+    put?: never;
+    post: operations['ServiceClientsController_issue'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/service-clients/{clientId}/revoke': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['ServiceClientsController_revoke'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
   '/api/v1/model-jobs/interpret': {
@@ -974,6 +1119,46 @@ export interface paths {
     get?: never;
     put?: never;
     post: operations['ModelJobsController_cancel'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/model-jobs/{jobId}/accept': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * 다 만든 결과(result.stl)를 내 MODEL 파일로 등록 (견적 품목에 넣는다)
+     * @description 고객이 이 모양으로 진행할 때만 부른다. 결과를 새 키로 복사해 단위 MM 파일로 등록하고 형상 분석을 건다. 다시 부르면 같은 fileId, 등록한 파일을 지웠으면 새 파일을 등록한다
+     */
+    post: operations['ModelJobsController_accept'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/model-jobs/{jobId}/preview-url': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * 결과 미리보기 서명 URL (5분): 출력될 모습 preview.glb, AI가 이해한 모습 baked.glb, 그림 concept.png
+     * @description 다 만든 작업만. 정밀 편집은 GPU 단계가 없어 bakedGlbUrl·conceptImageUrl이 null이다. expiresAt 전에 다시 받는다
+     */
+    get: operations['ModelJobsController_previewUrls'];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -3010,6 +3195,8 @@ export interface operations {
               expiresAt: string | null;
               /** Format: date-time */
               createdAt: string;
+              /** @description 이 견적으로 한 주문 (견적 1장은 주문 1번만). 없으면 null */
+              orderNo: string | null;
             }[];
             page: number;
             size: number;
@@ -3128,7 +3315,20 @@ export interface operations {
                 finishCodes: string[];
                 layerHeightMm: number | null;
               };
+              draftOptions: {
+                materialCode: string | null;
+                quantity: number | null;
+                finishCodes: string[];
+                layerHeightMm: number | null;
+              } | null;
             }[];
+            specFile: {
+              fileId: string;
+              /** @description 파일 이름. 없으면 공개 id */
+              name: string;
+              /** @description 이 사양서로 성공한 해석이 있음. false면 견적 받기가 운영자 검토(KEYWORD)로 간다 */
+              interpreted: boolean;
+            } | null;
             interpretation: {
               round: number;
               maxRounds: number | null;
@@ -3185,7 +3385,20 @@ export interface operations {
                     finishCodes: string[];
                     layerHeightMm: number | null;
                   };
+                  draftOptions: {
+                    materialCode: string | null;
+                    quantity: number | null;
+                    finishCodes: string[];
+                    layerHeightMm: number | null;
+                  } | null;
                 }[];
+                specFile: {
+                  fileId: string;
+                  /** @description 파일 이름. 없으면 공개 id */
+                  name: string;
+                  /** @description 이 사양서로 성공한 해석이 있음. false면 견적 받기가 운영자 검토(KEYWORD)로 간다 */
+                  interpreted: boolean;
+                } | null;
                 interpretation: {
                   round: number;
                   maxRounds: number | null;
@@ -3296,6 +3509,44 @@ export interface operations {
                   expectedReplyAt: string | null;
                   reviewItemNos: number[];
                 } | null;
+                /** @description REJECTED일 때만 (S15P31D110-286) */
+                rejection: {
+                  /** @description 운영자가 적은 고객용 반려 사유 (반려 메일과 같음) */
+                  reason: string;
+                  /**
+                   * Format: date-time
+                   * @description 회신(반려) 시각
+                   */
+                  rejectedAt: string;
+                } | null;
+                /** @description 06 진행 타임라인의 단계별 시각 (S15P31D110-286) */
+                timeline: {
+                  /**
+                   * Format: date-time
+                   * @description 파일 접수 (견적을 만든 때)
+                   */
+                  receivedAt: string;
+                  /**
+                   * Format: date-time
+                   * @description 이 차수 전 마지막 AI 해석. 해석을 쓰지 않았으면 null
+                   */
+                  interpretedAt: string | null;
+                  /**
+                   * Format: date-time
+                   * @description 이 차수의 DFM 검토·가격 계산 (리비전 저장 시각)
+                   */
+                  dfmCheckedAt: string;
+                  /**
+                   * Format: date-time
+                   * @description 운영자 검토 접수. 검토를 거치지 않았으면 null
+                   */
+                  reviewRequestedAt: string | null;
+                  /**
+                   * Format: date-time
+                   * @description 운영자 회신(승인·조정·반려). 검토 중이거나 검토가 없으면 null
+                   */
+                  repliedAt: string | null;
+                };
               };
         };
       };
@@ -3438,7 +3689,20 @@ export interface operations {
                 finishCodes: string[];
                 layerHeightMm: number | null;
               };
+              draftOptions: {
+                materialCode: string | null;
+                quantity: number | null;
+                finishCodes: string[];
+                layerHeightMm: number | null;
+              } | null;
             }[];
+            specFile: {
+              fileId: string;
+              /** @description 파일 이름. 없으면 공개 id */
+              name: string;
+              /** @description 이 사양서로 성공한 해석이 있음. false면 견적 받기가 운영자 검토(KEYWORD)로 간다 */
+              interpreted: boolean;
+            } | null;
             interpretation: {
               round: number;
               maxRounds: number | null;
@@ -3909,6 +4173,8 @@ export interface operations {
         'application/json': {
           /** Format: date */
           requestedDueDate?: string | null;
+          /** @description true면 결과가 운영자 검토(IN_REVIEW)여도 진행 (S15P31D110-286) */
+          acceptReview?: boolean;
         };
       };
     };
@@ -4008,6 +4274,44 @@ export interface operations {
               expectedReplyAt: string | null;
               reviewItemNos: number[];
             } | null;
+            /** @description REJECTED일 때만 (S15P31D110-286) */
+            rejection: {
+              /** @description 운영자가 적은 고객용 반려 사유 (반려 메일과 같음) */
+              reason: string;
+              /**
+               * Format: date-time
+               * @description 회신(반려) 시각
+               */
+              rejectedAt: string;
+            } | null;
+            /** @description 06 진행 타임라인의 단계별 시각 (S15P31D110-286) */
+            timeline: {
+              /**
+               * Format: date-time
+               * @description 파일 접수 (견적을 만든 때)
+               */
+              receivedAt: string;
+              /**
+               * Format: date-time
+               * @description 이 차수 전 마지막 AI 해석. 해석을 쓰지 않았으면 null
+               */
+              interpretedAt: string | null;
+              /**
+               * Format: date-time
+               * @description 이 차수의 DFM 검토·가격 계산 (리비전 저장 시각)
+               */
+              dfmCheckedAt: string;
+              /**
+               * Format: date-time
+               * @description 운영자 검토 접수. 검토를 거치지 않았으면 null
+               */
+              reviewRequestedAt: string | null;
+              /**
+               * Format: date-time
+               * @description 운영자 회신(승인·조정·반려). 검토 중이거나 검토가 없으면 null
+               */
+              repliedAt: string | null;
+            };
           };
         };
       };
@@ -4079,7 +4383,7 @@ export interface operations {
           };
         };
       };
-      /** @description QUOTE_NOT_READY · QUOTE_NOT_EDITABLE · IDEMPOTENCY_KEY_REUSED · IDEMPOTENCY_KEY_IN_PROGRESS */
+      /** @description QUOTE_NOT_READY · QUOTE_NOT_EDITABLE · REVIEW_CONFIRMATION_REQUIRED (details.reviewNotice·reviewItemNos) · IDEMPOTENCY_KEY_REUSED · IDEMPOTENCY_KEY_IN_PROGRESS */
       409: {
         headers: {
           [name: string]: unknown;
@@ -4132,6 +4436,607 @@ export interface operations {
       };
       /** @description POLICY_UNAVAILABLE */
       503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  QuotesController_revisions: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description 비회원 세션(쿠키)이면 필수, 비어 있지 않은 값 */
+        'X-Requested-With'?: string;
+      };
+      path: {
+        quoteNo: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            items: {
+              revisionNo: number;
+              current: boolean;
+              /** @enum {string} */
+              createdByType: 'CUSTOMER' | 'OPERATOR';
+              /** @description 운영자 조정 사유 */
+              changeReason: string | null;
+              /** Format: date-time */
+              createdAt: string;
+              itemsCount: number;
+              /** @description 가격 없는 품목이 있으면 null */
+              totalWithVat: number | null;
+            }[];
+          };
+        };
+      };
+      /** @description GUEST_SESSION_REQUIRED · UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  QuotesController_revise: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description 비회원 세션(쿠키)이면 필수, 비어 있지 않은 값 */
+        'X-Requested-With'?: string;
+        'Idempotency-Key'?: string;
+      };
+      path: {
+        quoteNo: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @description 화면에 보이던 리비전. 최신이 아니면 409 */
+          baseRevisionNo: number;
+          /** @description 원하는 품목 전체. 목록에 없는 기존 품목은 빠짐 */
+          items: (
+            | {
+                materialCode: string;
+                quantity: number;
+                finishCodes: string[];
+                /** @description 생략하거나 null이면 기본 두께. 저장된 두께를 이어받지 않음 */
+                layerHeightMm?: number | null;
+                itemNo: number;
+              }
+            | {
+                materialCode: string;
+                quantity: number;
+                finishCodes: string[];
+                /** @description 생략하거나 null이면 기본 두께. 저장된 두께를 이어받지 않음 */
+                layerHeightMm?: number | null;
+                /** @description 새로 넣을 3D 파일 */
+                fileId: string;
+              }
+          )[];
+          /**
+           * Format: date
+           * @description 생략하면 저장된 희망 납기, null이면 희망 납기 없음
+           */
+          requestedDueDate?: string | null;
+          /** @description true면 결과가 운영자 검토(IN_REVIEW)여도 진행 */
+          acceptReview?: boolean;
+        };
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          /** @description 같은 키 재요청의 최초 응답 재생 */
+          'Idempotent-Replayed'?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            quoteNo: string;
+            /** @enum {string} */
+            status: 'QUOTED' | 'IN_REVIEW';
+            /** @enum {string} */
+            currency: 'KRW';
+            requestText: string | null;
+            customerNote: string | null;
+            /** Format: date */
+            requestedDueDate: string | null;
+            /** Format: date-time */
+            expiresAt: string | null;
+            revisionNo: number;
+            items: {
+              itemNo: number;
+              file: {
+                fileId: string;
+                name: string | null;
+              };
+              analysis: {
+                /** @enum {string|null} */
+                status: 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED' | null;
+              };
+              /** @enum {string} */
+              calcStatus: 'COMPUTED' | 'NOT_COMPUTED';
+              /** @enum {string|null} */
+              pricingSource: 'ENGINE' | 'MANUAL' | null;
+              options: {
+                materialCode: string | null;
+                quantity: number | null;
+                finishCodes: string[];
+                layerHeightMm: number | null;
+                /** @enum {string|null} */
+                orientation: 'ORIGINAL' | 'X_UP' | 'Y_UP' | null;
+              };
+              price: {
+                unitPrice: number;
+                quantityDiscountRate: number;
+                lineFixedCost: number;
+                lineTotal: number;
+                materialCost?: number | null;
+                machineCost?: number | null;
+                finishCost?: number | null;
+                ragTimeFactor?: number | null;
+                ragMaterialFactor?: number | null;
+                cost?: number | null;
+                marginRate?: number | null;
+                margin?: number | null;
+              } | null;
+              leadTimeBusinessDays: number | null;
+              dfm: {
+                /** @enum {string|null} */
+                verdict: 'PASS' | 'WARN' | 'FAIL' | null;
+                checks: {
+                  /** @enum {string} */
+                  ruleCode:
+                    | 'BUILD_VOLUME'
+                    | 'MESH_ERROR'
+                    | 'MIN_WALL'
+                    | 'MIN_FEATURE'
+                    | 'OVERHANG'
+                    | 'ENCLOSED_CAVITY';
+                  /** @enum {string} */
+                  verdict: 'PASS' | 'WARN' | 'FAIL';
+                  measured: number | null;
+                  threshold: number | null;
+                  explanation: string;
+                }[];
+              };
+            }[];
+            summary: {
+              itemsTotal: number;
+              total: number;
+              vat: number;
+              totalWithVat: number;
+              minimumOrderMet: boolean;
+              shortfallKrw: number;
+              leadTimeBusinessDays: number | null;
+              /** Format: date */
+              expectedDueDate: string | null;
+              partial: boolean;
+            };
+            review: {
+              message: string;
+              /** Format: date-time */
+              expectedReplyAt: string | null;
+              reviewItemNos: number[];
+            } | null;
+            /** @description REJECTED일 때만 (S15P31D110-286) */
+            rejection: {
+              /** @description 운영자가 적은 고객용 반려 사유 (반려 메일과 같음) */
+              reason: string;
+              /**
+               * Format: date-time
+               * @description 회신(반려) 시각
+               */
+              rejectedAt: string;
+            } | null;
+            /** @description 06 진행 타임라인의 단계별 시각 (S15P31D110-286) */
+            timeline: {
+              /**
+               * Format: date-time
+               * @description 파일 접수 (견적을 만든 때)
+               */
+              receivedAt: string;
+              /**
+               * Format: date-time
+               * @description 이 차수 전 마지막 AI 해석. 해석을 쓰지 않았으면 null
+               */
+              interpretedAt: string | null;
+              /**
+               * Format: date-time
+               * @description 이 차수의 DFM 검토·가격 계산 (리비전 저장 시각)
+               */
+              dfmCheckedAt: string;
+              /**
+               * Format: date-time
+               * @description 운영자 검토 접수. 검토를 거치지 않았으면 null
+               */
+              reviewRequestedAt: string | null;
+              /**
+               * Format: date-time
+               * @description 운영자 회신(승인·조정·반려). 검토 중이거나 검토가 없으면 null
+               */
+              repliedAt: string | null;
+            };
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED · MATERIAL_FINISH_INCOMPATIBLE */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description GUEST_SESSION_REQUIRED · UNAUTHORIZED · LOGIN_REQUIRED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description QUOTE_NOT_EDITABLE · QUOTE_REVISION_CHANGED · QUOTE_NOT_READY · REVIEW_CONFIRMATION_REQUIRED (details.reviewNotice·reviewItemNos) · FILE_NOT_READY · IDEMPOTENCY_KEY_REUSED · IDEMPOTENCY_KEY_IN_PROGRESS */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description QUOTE_EXPIRED · FILE_DELETED */
+      410: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FILE_INVALID */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description POLICY_UNAVAILABLE */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  QuotesController_revision: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description 비회원 세션(쿠키)이면 필수, 비어 있지 않은 값 */
+        'X-Requested-With'?: string;
+      };
+      path: {
+        quoteNo: string;
+        revisionNo: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            quoteNo: string;
+            revisionNo: number;
+            current: boolean;
+            /** @enum {string} */
+            createdByType: 'CUSTOMER' | 'OPERATOR';
+            /** @description 운영자 조정 사유 */
+            changeReason: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /**
+             * Format: date
+             * @description 평가에 쓴 희망 납기
+             */
+            requestedDueDate: string | null;
+            /** @enum {string} */
+            currency: 'KRW';
+            items: {
+              itemNo: number;
+              file: {
+                fileId: string;
+                name: string | null;
+              };
+              analysis: {
+                /** @enum {string|null} */
+                status: 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED' | null;
+              };
+              /** @enum {string} */
+              calcStatus: 'COMPUTED' | 'NOT_COMPUTED';
+              /** @enum {string|null} */
+              pricingSource: 'ENGINE' | 'MANUAL' | null;
+              options: {
+                materialCode: string | null;
+                quantity: number | null;
+                finishCodes: string[];
+                layerHeightMm: number | null;
+                /** @enum {string|null} */
+                orientation: 'ORIGINAL' | 'X_UP' | 'Y_UP' | null;
+              };
+              price: {
+                unitPrice: number;
+                quantityDiscountRate: number;
+                lineFixedCost: number;
+                lineTotal: number;
+                materialCost?: number | null;
+                machineCost?: number | null;
+                finishCost?: number | null;
+                ragTimeFactor?: number | null;
+                ragMaterialFactor?: number | null;
+                cost?: number | null;
+                marginRate?: number | null;
+                margin?: number | null;
+              } | null;
+              leadTimeBusinessDays: number | null;
+              dfm: {
+                /** @enum {string|null} */
+                verdict: 'PASS' | 'WARN' | 'FAIL' | null;
+                checks: {
+                  /** @enum {string} */
+                  ruleCode:
+                    | 'BUILD_VOLUME'
+                    | 'MESH_ERROR'
+                    | 'MIN_WALL'
+                    | 'MIN_FEATURE'
+                    | 'OVERHANG'
+                    | 'ENCLOSED_CAVITY';
+                  /** @enum {string} */
+                  verdict: 'PASS' | 'WARN' | 'FAIL';
+                  measured: number | null;
+                  threshold: number | null;
+                  explanation: string;
+                }[];
+              };
+              /** @description 운영자·관리자만 */
+              ragMatches?: {
+                historyNo: string;
+                rank: number;
+                similarity: number;
+                timeRatio: number;
+                materialRatio: number;
+                /** @description 계수에서 뺌 (불량·유사도 0 이하) */
+                excluded: boolean;
+              }[];
+            }[];
+            summary: {
+              itemsTotal: number;
+              total: number;
+              vat: number;
+              totalWithVat: number;
+              minimumOrderMet: boolean;
+              shortfallKrw: number;
+              leadTimeBusinessDays: number | null;
+              /** Format: date */
+              expectedDueDate: string | null;
+              partial: boolean;
+            };
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED (revisionNo가 정수가 아님) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description GUEST_SESSION_REQUIRED · UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
         headers: {
           [name: string]: unknown;
         };
@@ -4228,7 +5133,20 @@ export interface operations {
                 finishCodes: string[];
                 layerHeightMm: number | null;
               };
+              draftOptions: {
+                materialCode: string | null;
+                quantity: number | null;
+                finishCodes: string[];
+                layerHeightMm: number | null;
+              } | null;
             }[];
+            specFile: {
+              fileId: string;
+              /** @description 파일 이름. 없으면 공개 id */
+              name: string;
+              /** @description 이 사양서로 성공한 해석이 있음. false면 견적 받기가 운영자 검토(KEYWORD)로 간다 */
+              interpreted: boolean;
+            } | null;
             interpretation: {
               round: number;
               maxRounds: number | null;
@@ -4310,7 +5228,20 @@ export interface operations {
                 finishCodes: string[];
                 layerHeightMm: number | null;
               };
+              draftOptions: {
+                materialCode: string | null;
+                quantity: number | null;
+                finishCodes: string[];
+                layerHeightMm: number | null;
+              } | null;
             }[];
+            specFile: {
+              fileId: string;
+              /** @description 파일 이름. 없으면 공개 id */
+              name: string;
+              /** @description 이 사양서로 성공한 해석이 있음. false면 견적 받기가 운영자 검토(KEYWORD)로 간다 */
+              interpreted: boolean;
+            } | null;
             interpretation: {
               round: number;
               maxRounds: number | null;
@@ -4423,6 +5354,214 @@ export interface operations {
             stale?: boolean;
             roundLimitReached?: boolean;
             specUnreviewed: boolean;
+          };
+        };
+      };
+    };
+  };
+  OrderReorderController_reorder: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        orderNo: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          itemNos?: string[];
+        };
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            quoteNo: string;
+            status: string;
+            requestText: string | null;
+            customerNote: string | null;
+            /** Format: date */
+            requestedDueDate: string | null;
+            needsReview: boolean;
+            baseVersion: string;
+            items: {
+              itemNo: number;
+              file: {
+                fileId: string;
+                name: string;
+              };
+              options: {
+                materialCode: string | null;
+                quantity: number | null;
+                finishCodes: string[];
+                layerHeightMm: number | null;
+              };
+              draftOptions: {
+                materialCode: string | null;
+                quantity: number | null;
+                finishCodes: string[];
+                layerHeightMm: number | null;
+              } | null;
+            }[];
+            specFile: {
+              fileId: string;
+              /** @description 파일 이름. 없으면 공개 id */
+              name: string;
+              /** @description 이 사양서로 성공한 해석이 있음. false면 견적 받기가 운영자 검토(KEYWORD)로 간다 */
+              interpreted: boolean;
+            } | null;
+            interpretation: {
+              round: number;
+              maxRounds: number | null;
+              questions: string[];
+              manualInputRequired: boolean;
+              stale: boolean;
+              baseVersion: string | null;
+              inProgress: boolean;
+              roundLimitReached: boolean;
+            } | null;
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED (itemNos 형식·중복·이 주문에 없는 번호) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED (비회원 불가) */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN (직원) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND (남의 주문) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FILE_DELETED (details.itemNo) */
+      410: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FILE_INVALID (details.itemNo) */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description RATE_LIMITED (details.reason: DAILY_QUOTE_LIMIT) */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description AI_POLICY_NOT_CONFIGURED */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
           };
         };
       };
@@ -4543,6 +5682,20 @@ export interface operations {
                     | 'REFUNDED';
                   chargeAmount: number;
                   currency: string;
+                  /** @description 품목 번호가 가장 작은 품목의 파일 이름 */
+                  firstFileName: string | null;
+                  /** @description 품목 수량 합계 */
+                  totalQuantity: number;
+                  /**
+                   * Format: date
+                   * @description 예상 납기(KST). 고객 귀책 재제작이 있으면 그 새 예상 납기, 아니면 주문일 + 리드타임 영업일. 취소·반려·출고면 null
+                   */
+                  expectedDueDate: string | null;
+                  /**
+                   * Format: date-time
+                   * @description 출고 시각. SHIPPED일 때만 (예상 납기 대신 보여 줌)
+                   */
+                  shippedAt: string | null;
                 }[];
                 page: number;
                 size: number;
@@ -4642,6 +5795,26 @@ export interface operations {
           quoteNo: string;
           revisionNo: number;
           acknowledgeDfmWarnings?: boolean;
+          shipping?: {
+            /** @description 받는 분 */
+            recipientName: string;
+            /** @description 받는 분 연락처. 하이픈은 지우고 숫자만 저장 */
+            phone: string;
+            /** @description 우편번호(5자리) */
+            postalCode: string;
+            /** @description 기본 주소 */
+            address1: string;
+            /** @description 상세 주소. 빈 칸("")은 없음 */
+            address2?: string;
+            /** @description 배송 요청. 빈 칸("")은 없음 */
+            note?: string;
+          };
+          consents?: {
+            /** @description 배송 개인정보 수집·이용 동의. shipping을 보내면 true여야 한다 */
+            shippingPrivacy?: boolean;
+            /** @description 진행 알림(출력 시작·제작 완료·출고) 메일 수신. 생략하면 true. 주문 접수·결제·환불·재제작 청구·취소·반려 메일은 이 값과 상관없이 보낸다 */
+            statusNotifications?: boolean;
+          };
         };
       };
     };
@@ -4749,7 +5922,7 @@ export interface operations {
           };
         };
       };
-      /** @description QUOTE_NOT_PURCHASABLE · QUOTE_REVISION_CHANGED · MINIMUM_ORDER_NOT_MET · UNIT_CONVERSION_REQUIRED · IDEMPOTENCY_KEY_REUSED · IDEMPOTENCY_KEY_IN_PROGRESS */
+      /** @description QUOTE_NOT_PURCHASABLE · QUOTE_REVISION_CHANGED · MINIMUM_ORDER_NOT_MET · FILE_NOT_READY · UNIT_CONVERSION_REQUIRED · IDEMPOTENCY_KEY_REUSED · IDEMPOTENCY_KEY_IN_PROGRESS */
       409: {
         headers: {
           [name: string]: unknown;
@@ -4988,6 +6161,7 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description MES(서비스 토큰)는 필수, 사람 사용자는 선택 */
         'Idempotency-Key'?: string;
       };
       path: {
@@ -5019,7 +6193,7 @@ export interface operations {
       };
     };
     responses: {
-      /** @description 이미 그 상태 → 기록만 (applied: false, notAppliedReason) */
+      /** @description 기록만 (applied: false). DUPLICATE = 이미 그 상태, LATE = MES 보고가 마지막 적용 시각보다 이름(상태 유지, 출력하지 않음) */
       200: {
         headers: {
           /** @description 같은 Idempotency-Key 재요청이면 true (처음 응답을 그대로 돌려줌) */
@@ -5053,11 +6227,11 @@ export interface operations {
             /** Format: date-time */
             recordedAt: string;
             /** @enum {string} */
-            notAppliedReason?: 'DUPLICATE';
+            notAppliedReason?: 'DUPLICATE' | 'LATE';
           };
         };
       };
-      /** @description 적용됨. 고객은 RECEIVED·REVIEWING → CANCELLED, 운영자는 검토·제작 진행·반려(사유 필수)·취소(출력 전)·재제작 되돌림(PRINTING·COMPLETED → QUEUED, 사유·fault 필수, itemNos 생략 = 전 품목, remakeChargeKrw는 CUSTOMER만). MES 경로는 아직 없음 */
+      /** @description 적용됨. 고객은 RECEIVED·REVIEWING → CANCELLED, 운영자는 검토·제작 진행·반려(사유 필수)·취소(출력 전)·재제작 되돌림(PRINTING·COMPLETED → QUEUED, 사유·fault 필수, itemNos 생략 = 전 품목, remakeChargeKrw는 CUSTOMER만). MES(서비스 토큰)는 PRINTING·COMPLETED(PRODUCTION_EVENT_WRITE)·SHIPPED(SHIPMENT_WRITE)만, occurredAt 필수, 제작 대기가 된 적 있는 주문만 */
       201: {
         headers: {
           /** @description 같은 Idempotency-Key 재요청이면 true (처음 응답을 그대로 돌려줌) */
@@ -5091,11 +6265,11 @@ export interface operations {
             /** Format: date-time */
             recordedAt: string;
             /** @enum {string} */
-            notAppliedReason?: 'DUPLICATE';
+            notAppliedReason?: 'DUPLICATE' | 'LATE';
           };
         };
       };
-      /** @description VALIDATION_FAILED (반려·되돌림 사유, 되돌림 귀책 없음, 이 주문이 아닌 itemNos 포함) */
+      /** @description VALIDATION_FAILED (반려·되돌림 사유, 되돌림 귀책 없음, 이 주문이 아닌 itemNos 포함, MES occurredAt 없음·5분 넘게 미래) · IDEMPOTENCY_KEY_REQUIRED (MES) */
       400: {
         headers: {
           [name: string]: unknown;
@@ -5112,7 +6286,7 @@ export interface operations {
           };
         };
       };
-      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED (폐기·모르는 서비스 토큰 포함) */
       401: {
         headers: {
           [name: string]: unknown;
@@ -5129,7 +6303,7 @@ export interface operations {
           };
         };
       };
-      /** @description FORBIDDEN (고객이 CANCELLED 외 요청) */
+      /** @description FORBIDDEN (고객이 CANCELLED 외 요청, MES가 범위 밖 상태·권한 범위 없음) */
       403: {
         headers: {
           [name: string]: unknown;
@@ -5146,7 +6320,7 @@ export interface operations {
           };
         };
       };
-      /** @description NOT_FOUND (고객은 내 주문만) */
+      /** @description NOT_FOUND (고객은 내 주문만, MES는 제작 대기가 된 적 있는 주문만) */
       404: {
         headers: {
           [name: string]: unknown;
@@ -5652,6 +6826,26 @@ export interface operations {
                 reviewFlags: string[];
                 /** Format: date-time */
                 dfmWarnAcknowledgedAt: string | null;
+                /** @description 05-3 받는 분·배송지 (S15P31D110-287). 주문 때 보내지 않았거나 탈퇴로 지워졌으면 null. MES 응답에는 없다 */
+                shipping: {
+                  recipientName: string;
+                  /** @description 숫자만 */
+                  phone: string;
+                  postalCode: string;
+                  address1: string;
+                  address2: string | null;
+                  /** @description 배송 요청 */
+                  note: string | null;
+                } | null;
+                consents: {
+                  /**
+                   * Format: date-time
+                   * @description 배송 개인정보 수집·이용 동의 시각
+                   */
+                  shippingPrivacyAgreedAt: string | null;
+                  /** @description 진행 알림 메일 수신 (false면 출력 시작·제작 완료·출고 메일을 보내지 않음. 취소·반려·결제·환불 메일은 보냄) */
+                  statusNotifications: boolean;
+                };
                 remakeCharge: {
                   totalKrw: number;
                   vatKrw: number;
@@ -8312,7 +9506,8 @@ export interface operations {
                 | 'INTERPRET'
                 | 'SPEC_READ'
                 | 'DFM_EXPLAIN'
-                | 'EMBED';
+                | 'EMBED'
+                | 'STATS_ASK';
               round: number | null;
               attemptNo: number | null;
               model: string | null;
@@ -8496,7 +9691,7 @@ export interface operations {
           };
         };
       };
-      /** @description QUOTE_PRICE_REQUIRED (details.itemNos) · REVIEW_ALREADY_RESOLVED · PROHIBITED_KEYWORD_REJECT_ONLY (금지 키워드 사유, 반려만 가능) */
+      /** @description QUOTE_PRICE_REQUIRED (details.itemNos) · REVIEW_ALREADY_RESOLVED · PROHIBITED_KEYWORD_REJECT_ONLY (금지 키워드 사유, 반려만 가능) · FILE_NOT_READY (details.itemNo) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -8874,6 +10069,344 @@ export interface operations {
       };
       /** @description REVIEW_ALREADY_RESOLVED */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  StatsController_summary: {
+    parameters: {
+      query?: {
+        /** @description KST 날짜, 포함. 기본 오늘 */
+        to?: string;
+        from?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description 지금 상태별 주문 수 + 기간(기본 이번 달) 접수 건수·매출 (결제일·환불일 기준) */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            /** @description 지금 상태별 주문 수 (기간과 상관없음) */
+            statusCounts: {
+              RECEIVED: number;
+              REVIEWING: number;
+              QUEUED: number;
+              PRINTING: number;
+              COMPLETED: number;
+              SHIPPED: number;
+              CANCELLED: number;
+              REJECTED: number;
+            };
+            /** @description 기간 안에 접수된 주문 수 (취소·반려 포함) */
+            orderCount: number;
+            /** @description 매출, 부가세 제외 */
+            revenue: {
+              /** @description 결제 확인된 주문의 공급가 합 (결제일 기준) */
+              orderKrw: number;
+              /** @description 입금 확인된 재제작 추가 청구 공급가 합 */
+              remakeKrw: number;
+              /** @description 환불 완료된 주문의 공급가 합 (환불일 기준) */
+              refundKrw: number;
+              /** @description orderKrw + remakeKrw − refundKrw */
+              netKrw: number;
+            };
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED (날짜 형식, from > to, 추이 구간 366개 초과) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  StatsController_timeseries: {
+    parameters: {
+      query: {
+        /** @description KST 날짜, 포함. 기본 오늘 */
+        to?: string;
+        from?: string;
+        /** @description 기본 DAY */
+        granularity?: 'DAY' | 'WEEK' | 'MONTH';
+        metric: 'ORDERS' | 'REVENUE';
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description 일·주(월요일 시작)·월 구간별 접수 건수 또는 순매출. 빈 구간은 0, 요약과 같은 기준 */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @enum {string} */
+            metric: 'ORDERS' | 'REVENUE';
+            /** @enum {string} */
+            granularity: 'DAY' | 'WEEK' | 'MONTH';
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            /** @description 빈 구간도 0으로, 오래된 순 */
+            points: {
+              /**
+               * Format: date
+               * @description 구간 시작일 (주는 월요일, 월은 1일)
+               */
+              start: string;
+              /** @description 주문 수 또는 순매출(원). 첫·끝 구간은 from~to 안만 */
+              value: number;
+            }[];
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED (날짜 형식, from > to, 추이 구간 366개 초과) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  StatsController_ask: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @description 통계 질문 (한국어) */
+          question: string;
+        };
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            question: string;
+            /** @description 실행한 SQL (stats 스키마 뷰만, 읽기 전용 계정) */
+            sql: string;
+            columns: string[];
+            /** @description 최대 200행. 날짜·시각·배열은 DB 글자 그대로(시각은 KST) */
+            rows: (string | number | boolean | null)[][];
+            /** @description 200행에서 잘렸으면 true */
+            truncated: boolean;
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description STATS_QUESTION_UNSUPPORTED (details.reason: 모델이 쓴 이유) · STATS_QUERY_REJECTED (details.reason: LENGTH · NOT_SELECT · MULTIPLE_OR_COMMENT · UNBALANCED · UNSUPPORTED_QUOTING) · STATS_QUERY_FAILED (details.reason: PERMISSION · TIMEOUT · TOO_LARGE · INVALID) */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description RATE_LIMITED */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description STATS_ASK_UNAVAILABLE (details.reason: NOT_CONFIGURED · MODEL_FAILED · MODEL_TIMEOUT · DB_UNAVAILABLE) */
+      503: {
         headers: {
           [name: string]: unknown;
         };
@@ -9313,6 +10846,263 @@ export interface operations {
       };
     };
   };
+  ServiceClientsController_list: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description 폐기한 것까지 만든 순서로. 토큰·해시는 없다 */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            items: {
+              clientId: string;
+              name: string;
+              scopes: (
+                | 'PRODUCTION_READ'
+                | 'PRODUCTION_EVENT_WRITE'
+                | 'SHIPMENT_WRITE'
+                | 'GPU_WORKER'
+              )[];
+              /**
+               * Format: date-time
+               * @description 폐기 시각. null이면 사용 중
+               */
+              revokedAt: string | null;
+            }[];
+          };
+        };
+      };
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN (관리자만) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  ServiceClientsController_issue: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @description 구분용 이름 (예: MES). 같은 이름도 된다 */
+          name: string;
+          scopes: (
+            | 'PRODUCTION_READ'
+            | 'PRODUCTION_EVENT_WRITE'
+            | 'SHIPMENT_WRITE'
+            | 'GPU_WORKER'
+          )[];
+        };
+      };
+    };
+    responses: {
+      /** @description 토큰 발급. 토큰 원문은 이 응답에서 한 번만 보여 주고 DB에는 해시만 저장한다. 같은 요청을 다시 보내면 토큰이 하나 더 생긴다 */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            clientId: string;
+            name: string;
+            scopes: (
+              | 'PRODUCTION_READ'
+              | 'PRODUCTION_EVENT_WRITE'
+              | 'SHIPMENT_WRITE'
+              | 'GPU_WORKER'
+            )[];
+            /**
+             * Format: date-time
+             * @description 폐기 시각. null이면 사용 중
+             */
+            revokedAt: string | null;
+            /** @description svc_로 시작하는 토큰. 이 응답에서 한 번만 보여 주고 다시 조회할 수 없다 */
+            token: string;
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN (관리자만) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  ServiceClientsController_revoke: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        clientId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description 폐기. 그 토큰은 다음 요청부터 401. 이미 폐기했으면 처음 폐기 시각 그대로. 주소에는 토큰이 아니라 clientId를 쓴다 */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            clientId: string;
+            name: string;
+            scopes: (
+              | 'PRODUCTION_READ'
+              | 'PRODUCTION_EVENT_WRITE'
+              | 'SHIPMENT_WRITE'
+              | 'GPU_WORKER'
+            )[];
+            /**
+             * Format: date-time
+             * @description 폐기 시각. null이면 사용 중
+             */
+            revokedAt: string | null;
+          };
+        };
+      };
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN (관리자만) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
   ModelJobsController_interpret: {
     parameters: {
       query?: never;
@@ -9325,6 +11115,7 @@ export interface operations {
         'application/json': {
           text: string;
           sourceFileId: string | null;
+          sourceJobId?: string | null;
         };
       };
     };
@@ -9619,6 +11410,7 @@ export interface operations {
             )[];
           };
           sourceFileId?: string | null;
+          sourceJobId?: string | null;
           interpretationId?: string;
           /** @default {} */
           output?: {
@@ -9706,6 +11498,7 @@ export interface operations {
               minWallMm: number;
             };
             sourceFileId: string | null;
+            sourceJobId: string | null;
             result: {
               files: {
                 name: string;
@@ -9995,6 +11788,7 @@ export interface operations {
               minWallMm: number;
             };
             sourceFileId: string | null;
+            sourceJobId: string | null;
             result: {
               files: {
                 name: string;
@@ -10208,6 +12002,7 @@ export interface operations {
               minWallMm: number;
             };
             sourceFileId: string | null;
+            sourceJobId: string | null;
             result: {
               files: {
                 name: string;
@@ -10486,6 +12281,7 @@ export interface operations {
               minWallMm: number;
             };
             sourceFileId: string | null;
+            sourceJobId: string | null;
             result: {
               files: {
                 name: string;
@@ -10622,6 +12418,260 @@ export interface operations {
       };
     };
   };
+  ModelJobsController_accept: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        jobId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            fileId: string;
+          };
+        };
+      };
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN (고객이 아닌 계정) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND (없거나 남의 작업·파일) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description MODEL_JOB_NOT_SUCCEEDED (다 만들지 않았거나 실패·취소, details.status) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description MODEL_JOB_RESULT_GONE (결과 파일이 저장소에 없음) */
+      410: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description STORAGE_UNAVAILABLE (Retry-After: 5) */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  ModelJobsController_previewUrls: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        jobId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            previewGlbUrl: string;
+            bakedGlbUrl: string | null;
+            conceptImageUrl: string | null;
+            /** Format: date-time */
+            expiresAt: string;
+          };
+        };
+      };
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN (고객이 아닌 계정) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND (없거나 남의 작업·파일) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description MODEL_JOB_NOT_SUCCEEDED (details.status) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description MODEL_JOB_RESULT_GONE (저장된 결과에 미리보기 파일이 없음) */
+      410: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description STORAGE_UNAVAILABLE (저장소 설정 없음) */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
   GpuJobsController_claim: {
     parameters: {
       query?: never;
@@ -10661,6 +12711,8 @@ export interface operations {
             source: {
               /** @enum {string} */
               format: 'STL' | 'OBJ';
+              /** @enum {string} */
+              unit: 'MM' | 'INCH';
             } | null;
           };
         };

@@ -7,13 +7,20 @@ from .output_files import validate_output, write_output
 from .wall_settings import WALL_VERSION, WallSettings, wall_settings_hash
 from .wall_thickness import measure_verified_wall
 from .local_wall import inspect_local_wall
+from .wall_pins import split_p01
 from .wall_resolution import apply_report_resolution
 
 
 def _inspect_wall(geometry, unit, wall_settings, inspection_settings, limits):
     inspection, target = _inspect_geometry(geometry, unit, inspection_settings, limits)
-    value, record = measure_verified_wall(target, inspection, wall_settings)
-    local = inspect_local_wall(target, inspection, wall_settings)
+    samples, pin_out = {}, {}
+    value, record = measure_verified_wall(
+        target, inspection, wall_settings, samples_out=samples
+    )
+    local = inspect_local_wall(target, inspection, wall_settings, pin_out=pin_out)
+    value, record = split_p01(
+        value, record, samples, pin_out.get("splitter"), wall_settings
+    )
     value, record, local = apply_report_resolution(
         value, record, local, wall_settings.report_resolution_mm
     )

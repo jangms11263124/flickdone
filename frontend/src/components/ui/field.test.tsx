@@ -7,6 +7,28 @@ import { Textarea } from './textarea';
 import { attrsOf } from './test-markup';
 
 describe('Field', () => {
+  it('바로 저장되는 칸(announceError)만 오류를 바로 읽고, 보통 칸은 입력에 이어 읽는다', () => {
+    const live = attrsOf(
+      renderToStaticMarkup(
+        <Field label="수량" error="1 ~ 10,000개로 적어주세요" announceError>
+          <Input />
+        </Field>,
+      ),
+      'p',
+    );
+    const plain = attrsOf(
+      renderToStaticMarkup(
+        <Field label="이메일" error="이메일을 입력해주세요">
+          <Input />
+        </Field>,
+      ),
+      'p',
+    );
+
+    expect(live('role')).toBe('alert');
+    expect(plain('role')).toBeUndefined();
+  });
+
   it('label·설명·오류를 입력에 연결하고, 오류가 있으면 aria-invalid를 붙인다', () => {
     const html = renderToStaticMarkup(
       <Field

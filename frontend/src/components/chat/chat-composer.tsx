@@ -64,7 +64,7 @@ export function ChatComposer({
       <div
         className={cn(
           'flex items-end gap-2 rounded-card border border-input bg-background py-1.5 pr-1.5 pl-4 transition-colors',
-          'has-[textarea:focus-visible]:border-primary has-[textarea:focus-visible]:outline-3 has-[textarea:focus-visible]:outline-offset-3 has-[textarea:focus-visible]:outline-ring',
+          'has-[textarea:focus-visible]:border-primary has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-ring',
           disabled && 'border-border bg-secondary',
         )}
       >

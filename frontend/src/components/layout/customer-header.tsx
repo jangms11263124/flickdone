@@ -2,6 +2,7 @@
 
 import {
   Suspense,
+  useEffect,
   useId,
   useRef,
   useState,
@@ -11,11 +12,12 @@ import {
 } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { FileText, Menu, TriangleAlert, UserRound, X } from 'lucide-react';
+import { FileText, Menu, UserRound, X } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Sentences } from '@/components/ui/sentences';
 import { useSession } from '@/features/auth/hooks/use-session';
 import { signOut } from '@/features/auth/stores/session-store';
+import type { SessionUser } from '@/features/auth/types/session';
 import { LOGIN_PATH } from '@/features/auth/utils/login-redirect';
 import {
   useLatestDraftQuote,
@@ -24,6 +26,7 @@ import {
 import { cn } from '@/lib/utils';
 import {
   CUSTOMER_NAV,
+  MY_ACCOUNT_PATH,
   headerLoginHref,
   isQuoteEditing,
   navAriaCurrent,
@@ -80,20 +83,31 @@ function CustomerHeaderContent() {
   }
 
   const [loggingOut, startLogout] = useTransition();
-  const [logoutFailed, setLogoutFailed] = useState(false);
+  // 실패한 횟수. 실패할 때마다 안내 띠를 새로 그려 화면 읽기 프로그램이 다시 알리게 한다
+  const [logoutFailures, setLogoutFailures] = useState(0);
+  // 누른 로그아웃 버튼(넓은 화면 · 휴대폰 메뉴 중 하나). 처리 중에는 버튼이 꺼져 포커스를 잃으므로 실패하면 되돌린다
+  const logoutButtonRef = useRef<HTMLButtonElement | null>(null);
 
-  // 로그아웃은 서버가 refresh 쿠키를 지워야 끝난다. 실패하면 로그인 상태 그대로 다시 시도를 안내한다 (frontend/README.md)
+  // 로그아웃은 서버가 refresh 쿠키를 지워야 끝난다. 실패하면 로그인 상태 그대로 위의 로그아웃을 다시 누르라고 안내한다 (frontend/README.md)
   // 성공하면 01 로그인으로 새로 연다(와이어프레임 00 버튼별 연결). 메모리에 남은 앞 사용자의 화면 상태도 함께 지운다
-  // 다시 시도하는 동안 실패 안내를 지우지 않는다(안내 안의 다시 시도 버튼이 사라지면 포커스를 잃는다)
-  const logout = () => {
+  const logout = (event: MouseEvent<HTMLButtonElement>) => {
+    logoutButtonRef.current = event.currentTarget;
     startLogout(async () => {
       try {
         await signOut(() => globalThis.location.replace(LOGIN_PATH));
       } catch {
-        setLogoutFailed(true);
+        setLogoutFailures((count) => count + 1);
       }
     });
   };
+
+  // 실패한 뒤 버튼이 다시 켜지면 포커스를 그 버튼으로 돌려, 키보드로 바로 다시 누를 수 있게 한다.
+  // 기다리는 동안 고객이 다른 곳으로 옮긴 포커스는 빼앗지 않는다(잃어버린 때만 되돌린다)
+  useEffect(() => {
+    if (logoutFailures === 0 || loggingOut) return;
+    const active = document.activeElement;
+    if (!active || active === document.body) logoutButtonRef.current?.focus();
+  }, [logoutFailures, loggingOut]);
 
   const closeMenuOnEscape = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key !== 'Escape' || !menuOpen) return;
@@ -111,18 +125,7 @@ function CustomerHeaderContent() {
   const account =
     status === 'loading' ? null : user ? (
       <>
-        <span
-          aria-hidden="true"
-          className="grid size-8 shrink-0 place-items-center rounded-full border border-border bg-background text-muted-foreground"
-        >
-          <UserRound className="size-4" />
-        </span>
-        <span
-          className="min-w-0 truncate text-label text-muted-foreground"
-          title={user.email}
-        >
-          {user.email}
-        </span>
+        <AccountLink user={user} current={pathname === MY_ACCOUNT_PATH} />
         <Button
           variant="quiet"
           className="px-3"
@@ -225,26 +228,17 @@ function CustomerHeaderContent() {
         </div>
       </div>
 
-      {logoutFailed && (
+      {/* 바로 위 '로그아웃'과 같은 일을 하는 버튼을 또 두지 않고 문구로 가리킨다.
+          빨간 바탕과 문구가 알리므로 경고 아이콘도 두지 않는다 (docs/ui-rules.md 2.3 · 5.2) */}
+      {logoutFailures > 0 && (
         <div
+          key={logoutFailures}
           role="alert"
           className="border-t border-border bg-danger-bg text-danger"
         >
-          <div className="mx-auto flex w-full max-w-content flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 md:px-8">
-            <TriangleAlert className="size-4 shrink-0" aria-hidden="true" />
-            <p className="text-label">
-              <Sentences text="로그아웃하지 못했어요. 연결을 확인하고 다시 시도해주세요." />
-            </p>
-            <Button
-              variant="quiet"
-              className="px-3 text-danger"
-              loading={loggingOut}
-              loadingText="로그아웃 중"
-              onClick={logout}
-            >
-              다시 시도
-            </Button>
-          </div>
+          <p className="mx-auto w-full max-w-content px-4 py-2 text-label md:px-8">
+            <Sentences text="로그아웃하지 못했어요. 위의 로그아웃을 다시 눌러주세요." />
+          </p>
         </div>
       )}
     </header>
@@ -260,6 +254,52 @@ function HomeLink() {
       className="shrink-0 text-section font-extrabold tracking-tight text-foreground"
     >
       flickdone
+    </Link>
+  );
+}
+
+/**
+ * 로그인한 계정(아이콘 · 이메일). 고객은 눌러서 내 정보(/me)로 간다.
+ * 운영자 · 관리자는 고객 내 정보 화면이 없어(백오피스로 보냄) 글자로만 둔다
+ */
+function AccountLink({
+  user,
+  current,
+}: Readonly<{ user: SessionUser; current: boolean }>) {
+  const content = (
+    <>
+      <span
+        aria-hidden="true"
+        className="grid size-8 shrink-0 place-items-center rounded-full border border-border bg-background text-muted-foreground"
+      >
+        <UserRound className="size-4" />
+      </span>
+      <span className="min-w-0 truncate">{user.email}</span>
+    </>
+  );
+  if (user.role !== 'CUSTOMER') {
+    return (
+      <span
+        className="flex min-w-0 items-center gap-2.5 text-label text-muted-foreground"
+        title={user.email}
+      >
+        {content}
+      </span>
+    );
+  }
+  // 보이는 이메일을 이름 앞에 두고 갈 곳을 덧붙인다(보이는 글자로 부르는 음성 입력도 찾는다)
+  return (
+    <Link
+      href={MY_ACCOUNT_PATH}
+      aria-label={`${user.email} 내 정보`}
+      aria-current={current ? 'page' : undefined}
+      title={user.email}
+      className={cn(
+        'flex min-h-11 min-w-0 items-center gap-2.5 rounded-button pr-2 text-label text-muted-foreground transition-colors hover:text-foreground',
+        current && 'font-bold text-foreground',
+      )}
+    >
+      {content}
     </Link>
   );
 }

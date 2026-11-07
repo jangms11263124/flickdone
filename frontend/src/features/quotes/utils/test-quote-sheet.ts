@@ -73,6 +73,14 @@ export function quoteSheetFixture(
       partial: false,
     },
     review: null,
+    rejection: null,
+    timeline: {
+      receivedAt: '2026-10-20T01:00:00Z',
+      interpretedAt: null,
+      dfmCheckedAt: '2026-10-20T01:05:00Z',
+      reviewRequestedAt: null,
+      repliedAt: null,
+    },
     ...overrides,
   };
 }

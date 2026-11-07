@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
-import { TriangleAlert } from 'lucide-react';
 import { Sentences } from '@/components/ui/sentences';
 import { cn } from '@/lib/utils';
 import { loginHref, signupHref } from '../utils/login-redirect';
@@ -26,15 +25,24 @@ type AuthCardProps = {
 };
 
 /**
- * 로그인(01) · 회원가입(01-2) 공통 카드: 위 탭과 제목.
- * 휴대폰(sm 미만)은 테두리 · 배경 · 안쪽 여백을 빼 입력 칸이 화면 폭을 쓴다
+ * 인증 화면(01 · 01-2 · 비밀번호 재설정)의 틀. 제목(id="auth-title")은 안에 둔다.
+ * 휴대폰(sm 미만)은 테두리 · 배경 · 안쪽 여백을 빼 입력 칸이 화면 폭을 쓴다 (docs/ui-rules.md 7.3)
  */
-export function AuthCard({ mode, next, children }: Readonly<AuthCardProps>) {
+export function AuthFrame({ children }: Readonly<{ children: ReactNode }>) {
   return (
     <section
       aria-labelledby="auth-title"
-      className="mx-auto grid w-full max-w-110 gap-5 sm:rounded-card sm:border sm:border-border sm:bg-card sm:p-6 md:p-8"
+      className="mx-auto grid w-full max-w-110 gap-5 sm:rounded-card sm:border sm:border-border sm:bg-card sm:p-6"
     >
+      {children}
+    </section>
+  );
+}
+
+/** 로그인(01) · 회원가입(01-2) 공통 카드: 위 탭과 제목 */
+export function AuthCard({ mode, next, children }: Readonly<AuthCardProps>) {
+  return (
+    <AuthFrame>
       <nav aria-label="로그인 · 회원가입 전환">
         <ul className="grid grid-cols-2 border-b border-input">
           {TABS.map((tab) => {
@@ -62,18 +70,20 @@ export function AuthCard({ mode, next, children }: Readonly<AuthCardProps>) {
         {mode === 'login' ? '로그인' : '회원가입'}
       </h1>
       {children}
-    </section>
+    </AuthFrame>
   );
 }
 
-/** 제출 버튼 위 실패 알림 (칸 하나에 붙일 수 없는 서버 오류). 문장마다 줄을 바꾼다 */
+/**
+ * 제출 버튼 위 실패 알림 (칸 하나에 붙일 수 없는 서버 오류). 문장마다 줄을 바꾼다.
+ * 빨간 바탕과 문구가 이미 알리므로 경고 아이콘은 두지 않는다 (docs/ui-rules.md 5.2)
+ */
 export function FormAlert({ children }: Readonly<{ children: string }>) {
   return (
     <p
       role="alert"
-      className="flex items-start gap-2 rounded-field bg-danger-bg p-3 text-label text-danger"
+      className="rounded-field bg-danger-bg p-3 text-label text-danger"
     >
-      <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
       <Sentences text={children} />
     </p>
   );

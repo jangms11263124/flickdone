@@ -3,14 +3,7 @@
 import { useEffect, useState, useTransition, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import {
-  ArrowRight,
-  CircleAlert,
-  FileInput,
-  RefreshCw,
-  SearchX,
-  type LucideIcon,
-} from 'lucide-react';
+import { CircleAlert, FileInput, SearchX, type LucideIcon } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import {
   failedClaimQuoteNo,
@@ -90,7 +83,6 @@ export function QuoteLoadError({
             loadingText="가져오는 중"
             onClick={claimAgain}
           >
-            <RefreshCw aria-hidden="true" />
             다시 가져오기
           </Button>
         }
@@ -111,7 +103,6 @@ export function QuoteLoadError({
             className={buttonVariants({ variant: 'primary' })}
           >
             내 견적 보기
-            <ArrowRight aria-hidden="true" />
           </Link>
         }
         secondary={
@@ -128,7 +119,6 @@ export function QuoteLoadError({
       description="잠시 후 다시 시도해주세요"
       action={
         <Button variant="primary" onClick={onRetry}>
-          <RefreshCw aria-hidden="true" />
           다시 시도
         </Button>
       }
@@ -145,7 +135,8 @@ const TONE_CLASS = {
 
 /**
  * 본문 자리를 대신하는 안내: 상자 없이 여백만 두고 가운데에 색 원 아이콘 · 무슨 일인지(제목) · 한 줄 설명 ·
- * 할 일 버튼 하나와, 막다른 화면이 되지 않게 빠져나갈 글자 링크 하나. 버튼은 글자 폭에 맞춘다
+ * 할 일 버튼 하나와, 막다른 화면이 되지 않게 빠져나갈 글자 링크 하나. 버튼은 글자 폭에 맞춘다.
+ * 할 일이 그 버튼 하나뿐이라 '다시 시도' · '다시 가져오기'도 꽉 찬 파랑으로 둔다. 글자를 되풀이하는 아이콘은 붙이지 않는다 (docs/ui-rules.md 2.1 · 2.3 · 2.7)
  */
 function LoadNotice({
   tone,
@@ -175,7 +166,8 @@ function LoadNotice({
       >
         <Icon className="size-6" aria-hidden="true" />
       </span>
-      <h2 className="mt-5 text-title font-semibold text-balance">{title}</h2>
+      {/* 본문 전체를 대신하는 안내라 화면 제목(h1)이다 (docs/ui-rules.md 10.4) */}
+      <h1 className="mt-5 text-title font-semibold text-balance">{title}</h1>
       <p className="mt-1.5 text-label text-balance text-muted-foreground">
         {description}
       </p>

@@ -1,12 +1,13 @@
 import type { ApiRequestBody } from '@/shared/types/api';
+import {
+  EMAIL_MAX,
+  INVALID_EMAIL_MESSAGE,
+  isEmailFormat,
+} from '@/shared/utils/email';
 
 /** 가입 요청 검증과 같은 한도 (docs/api.md 2장 POST /auth/signup) */
 export const PASSWORD_MIN = 8;
 export const PASSWORD_MAX = 128;
-const EMAIL_MAX = 255;
-
-// 형식만 대략 본다. 더 엄격한 서버 검증에 걸리면 400 VALIDATION_FAILED를 이메일 칸 오류로 보여 준다
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export type FieldErrors<F extends string> = Partial<Record<F, string>>;
 
@@ -40,8 +41,18 @@ export const EMPTY_SIGNUP: SignupValues = {
   agreePrivacy: false,
 };
 
+/** 새 비밀번호 두 칸 (가입 · 비밀번호 재설정) */
+export type NewPasswordValues = Pick<
+  SignupValues,
+  'password' | 'passwordConfirm'
+>;
+export type NewPasswordField = keyof NewPasswordValues;
+export const NEW_PASSWORD_FIELDS: readonly NewPasswordField[] = [
+  'password',
+  'passwordConfirm',
+];
+
 // 문구는 토스 UX 라이팅을 따른다: 할 일을 먼저, 긍정형 · 능동형, 예시처럼 칸에 이미 보이는 말은 되풀이하지 않는다
-export const INVALID_EMAIL_MESSAGE = '이메일 주소를 정확하게 입력해주세요.';
 export const PASSWORD_LENGTH_MESSAGE = `비밀번호를 ${PASSWORD_MIN}자 이상 입력해주세요.`;
 export const PASSWORD_TOO_LONG_MESSAGE = `비밀번호는 ${PASSWORD_MAX}자까지 쓸 수 있어요.`;
 
@@ -55,20 +66,38 @@ export function validateLogin({
   const errors: FieldErrors<LoginField> = {};
   const emailProblem = emailError(email);
   if (emailProblem) errors.email = emailProblem;
-  if (!password) errors.password = '비밀번호를 입력해주세요.';
-  else if (password.length > PASSWORD_MAX) {
-    errors.password = PASSWORD_TOO_LONG_MESSAGE;
-  }
+  const passwordProblem = currentPasswordError(password);
+  if (passwordProblem) errors.password = passwordProblem;
   return errors;
+}
+
+/**
+ * 지금 비밀번호 칸 검증(로그인 · 탈퇴 재확인). 길이 규칙(8자 이상)은 가입에서만 안내하고 비었는지와 서버 한도만 본다
+ */
+export function currentPasswordError(password: string): string | undefined {
+  if (!password) return '비밀번호를 입력해주세요.';
+  if (password.length > PASSWORD_MAX) return PASSWORD_TOO_LONG_MESSAGE;
+  return undefined;
 }
 
 /** 가입 입력 검증: 이메일 형식, 비밀번호 8 ~ 128자, 비밀번호 확인 일치, 필수 약관 동의 */
 export function validateSignup(values: SignupValues): FieldErrors<SignupField> {
-  const errors: FieldErrors<SignupField> = {};
+  const errors: FieldErrors<SignupField> = validateNewPassword(values);
   const emailProblem = emailError(values.email);
   if (emailProblem) errors.email = emailProblem;
 
-  const { password, passwordConfirm } = values;
+  if (!values.agreeTerms || !values.agreePrivacy) {
+    errors.agreements = '필수 약관에 모두 동의해주세요.';
+  }
+  return errors;
+}
+
+/** 새 비밀번호 검증 (가입 · 비밀번호 재설정): 8 ~ 128자, 확인 칸 일치. 서버 한도와 같다 */
+export function validateNewPassword({
+  password,
+  passwordConfirm,
+}: NewPasswordValues): FieldErrors<NewPasswordField> {
+  const errors: FieldErrors<NewPasswordField> = {};
   if (!password) errors.password = '비밀번호를 입력해주세요.';
   else if (password.length < PASSWORD_MIN) {
     errors.password = PASSWORD_LENGTH_MESSAGE;
@@ -80,11 +109,13 @@ export function validateSignup(values: SignupValues): FieldErrors<SignupField> {
   } else if (passwordConfirm !== password) {
     errors.passwordConfirm = '위 비밀번호와 똑같이 입력해주세요.';
   }
-
-  if (!values.agreeTerms || !values.agreePrivacy) {
-    errors.agreements = '필수 약관에 모두 동의해주세요.';
-  }
   return errors;
+}
+
+/** 비밀번호 재설정 메일 요청 검증: 이메일 형식만 (로그인 · 가입과 같은 규칙) */
+export function validateResetEmail(email: string): FieldErrors<'email'> {
+  const problem = emailError(email);
+  return problem ? { email: problem } : {};
 }
 
 /** 비밀번호 칸 아래 "8자 이상"을 충족으로 보일지 (가입 검증과 같은 길이 규칙) */
@@ -96,7 +127,7 @@ export function passwordLongEnough(password: string): boolean {
 export function passwordsMatch({
   password,
   passwordConfirm,
-}: Pick<SignupValues, 'password' | 'passwordConfirm'>): boolean {
+}: NewPasswordValues): boolean {
   return passwordConfirm.length > 0 && passwordConfirm === password;
 }
 
@@ -121,7 +152,7 @@ export function toSignupBody(
 function emailError(email: string): string | undefined {
   const value = email.trim();
   if (!value) return '이메일을 입력해주세요.';
-  if (value.length > EMAIL_MAX || !EMAIL_PATTERN.test(value)) {
+  if (value.length > EMAIL_MAX || !isEmailFormat(value)) {
     return INVALID_EMAIL_MESSAGE;
   }
   return undefined;

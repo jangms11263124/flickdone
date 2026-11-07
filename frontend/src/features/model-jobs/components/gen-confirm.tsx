@@ -2,7 +2,6 @@
 
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Sentences } from '@/components/ui/sentences';
 import type { ModelInterpretation } from '../api/contract';
 import type { ModelJobCreate } from '../api/model-jobs-api';
@@ -23,10 +22,12 @@ import {
   type GenDraft,
   type SpecParts,
 } from '../utils/plan-draft';
+import { ChoiceChips } from '@/components/chat/choice-chips';
+import { MmInput, ValueRow } from './value-row';
 
 // 선택지 칩: 고르면 파란 테두리 (02 AI 제안 칩 · 후처리 칩과 같은 모양)
 const chipClassName =
-  'inline-flex min-h-11 min-w-11 items-center justify-center rounded-button border border-input bg-background px-3.5 text-label tabular-nums transition-colors hover:bg-secondary aria-pressed:border-primary aria-pressed:bg-info-bg focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60';
+  'inline-flex min-h-11 min-w-11 items-center justify-center rounded-button border border-input bg-background px-3.5 text-label tabular-nums transition-colors hover:bg-secondary aria-pressed:border-primary aria-pressed:bg-info-bg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60';
 
 /** 해석이 세부 치수 안내(DIMENSIONS_APPROXIMATE)를 붙이면 화면 문구로 대신 쓴다 */
 const APPROXIMATE = 'DIMENSIONS_APPROXIMATE';
@@ -36,6 +37,13 @@ type FieldKey = keyof DraftErrors;
 const isPreset = (size: string) =>
   (SIZE_PRESETS_MM as readonly number[]).includes(Number(size));
 
+/** 크기 선택지 중 '직접 입력' */
+const CUSTOM_SIZE = 'custom';
+
+/** 지금 크기가 30 · 40 · 60 중 하나면 그 값, 아니면 고른 것 없음 */
+const sizePreset = (size: string) =>
+  isPreset(size) ? String(Number(size)) : null;
+
 /**
  * 만들기 전 확인 (와이어프레임 GenConfirm "이렇게 만들게요"). AI가 읽은 내용과 크기(가장 긴 변) · 키링 고리를 고쳐
  * '이대로 만들기'로 접수한다. 크기는 해석값, 없으면 40mm(213 C5). 키링 고리 줄은 해석에 고리가 있을 때만 보인다.
@@ -44,6 +52,7 @@ const isPreset = (size: string) =>
  * 올린 파일을 고칠 때는 무엇을 고치는지 원본 파일 이름을 보인다(BE 화면 흐름 문서 ③).
  * 그만두거나 치수 때문에 실패한 뒤 돌아오면(startDraft) 그때 고른 값으로 연다.
  * 고리만 다는 정밀 편집에서 '달기'를 끄면 바꿀 것이 없어 '이대로 만들기'를 끄고 할 일을 보인다.
+ * 정밀 편집에서 그만두거나 실패해 돌아온 확인 단계(useTextToModel.preciseValues)에는 이 카드 대신 PreciseValues를 둔다.
  * 글을 고치거나 더 바꿀 점은 아래 입력창에 쓴다(useTextToModel.appendText) — 카드에 '글 고치기'를 두지 않는다.
  * AI 대화 카드 틀은 02 공통 부품이 오면 그것으로 바꾼다 (S15P31D110-236)
  */
@@ -51,6 +60,7 @@ export function GenConfirm({
   interpretation,
   startDraft,
   sourceName,
+  trial = false,
   onConfirm,
   submitting,
   error,
@@ -61,6 +71,11 @@ export function GenConfirm({
   startDraft?: GenDraft;
   /** 올린 파일을 고칠 때 그 파일 이름 */
   sourceName?: string;
+  /**
+   * 색 없는 올린 파일(STL · OBJ)을 고치는 형태 편집이면 true: 범위가 정해질 때까지 시험 기능으로 알린다 (계약 C6, S15P31D110-235).
+   * 말로 만든 모양을 고칠 때는 두지 않는다
+   */
+  trial?: boolean;
   /** 접수 본문. 올린 파일을 고칠 때의 원본 파일은 흐름(useTextToModel.confirm)이 붙인다 */
   onConfirm: (body: ModelJobCreate) => void;
   submitting: boolean;
@@ -132,7 +147,6 @@ export function GenConfirm({
     });
   };
 
-  // 이름 · 입력 · 단위를 한 덩어리로 묶어 좁은 화면에서도 "구멍 [4] mm"가 갈라지지 않게 한다
   const numberInput = (
     key: FieldKey,
     {
@@ -149,33 +163,23 @@ export function GenConfirm({
       onChange: (text: string) => void;
     },
   ) => (
-    <span className="inline-flex items-center gap-1.5 text-label text-muted-foreground">
-      {prefix}
-      <Input
-        ref={(node) => {
-          inputs.current[key] = node;
-          if (node && key === 'size' && focusSize.current) {
-            focusSize.current = false;
-            node.focus();
-          }
-        }}
-        type="number"
-        inputMode="decimal"
-        step="any"
-        min={range.min}
-        max={range.max}
-        value={value}
-        aria-label={label}
-        aria-invalid={shown(key) ? true : undefined}
-        aria-describedby={shown(key) ? `${titleId}-${key}-error` : undefined}
-        onChange={(event) => onChange(event.currentTarget.value)}
-        onBlur={() => touch(key)}
-        disabled={locked}
-        // 마우스를 올리면 생기는 위아래 화살표가 좁은 칸을 가리지 않게 숨긴다
-        className="min-h-11 w-16 [appearance:textfield] px-2 py-2 text-center tabular-nums [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-      />
-      mm
-    </span>
+    <MmInput
+      ref={(node) => {
+        inputs.current[key] = node;
+        if (node && key === 'size' && focusSize.current) {
+          focusSize.current = false;
+          node.focus();
+        }
+      }}
+      value={value}
+      label={label}
+      prefix={prefix}
+      range={range}
+      errorId={shown(key) ? `${titleId}-${key}-error` : undefined}
+      onChange={onChange}
+      onBlur={() => touch(key)}
+      disabled={locked}
+    />
   );
   const setKeyring = (patch: Partial<NonNullable<GenDraft['keyring']>>) =>
     setDraft((prev) =>
@@ -205,32 +209,32 @@ export function GenConfirm({
       </p>
 
       {generate && (
-        <Row label="크기 · 가장 긴 변" errors={errorLine('size')}>
-          {SIZE_PRESETS_MM.map((mm) => (
-            <button
-              key={mm}
-              type="button"
-              aria-pressed={!customSize && Number(draft.size) === mm}
-              aria-label={`${mm}mm`}
-              onClick={() => pickSize(mm)}
-              disabled={locked}
-              className={chipClassName}
-            >
-              {mm}
-            </button>
-          ))}
-          <button
-            type="button"
-            aria-pressed={customSize}
-            onClick={() => {
-              focusSize.current = true;
-              setCustomSize(true);
+        <ValueRow label="크기 · 가장 긴 변" errors={errorLine('size')}>
+          {/* 02 공통 선택지 칩: 30 · 40 · 60 · 직접 입력 중 하나를 고르는 라디오 묶음 */}
+          <ChoiceChips
+            legend="크기 · 가장 긴 변"
+            options={[
+              ...SIZE_PRESETS_MM.map((mm) => ({
+                value: String(mm),
+                label: (
+                  <span className="tabular-nums">
+                    {mm}
+                    <span className="sr-only">mm</span>
+                  </span>
+                ),
+              })),
+              { value: CUSTOM_SIZE, label: '직접 입력' },
+            ]}
+            value={customSize ? CUSTOM_SIZE : sizePreset(draft.size)}
+            onValueChange={(value) => {
+              if (value === CUSTOM_SIZE) {
+                focusSize.current = true;
+                setCustomSize(true);
+              } else pickSize(Number(value));
             }}
             disabled={locked}
-            className={chipClassName}
-          >
-            직접 입력
-          </button>
+            className="contents"
+          />
           {/* 칸은 칩 아래 줄에 두어 오류 문구가 칸 바로 아래에 오게 한다 */}
           {customSize && (
             <div className="basis-full">
@@ -242,11 +246,11 @@ export function GenConfirm({
               })}
             </div>
           )}
-        </Row>
+        </ValueRow>
       )}
 
       {keyring && (
-        <Row
+        <ValueRow
           label="키링 고리"
           errors={[...errorLine('hole'), ...errorLine('band')]}
         >
@@ -278,7 +282,7 @@ export function GenConfirm({
               })}
             </div>
           )}
-        </Row>
+        </ValueRow>
       )}
 
       {generate && (
@@ -294,10 +298,16 @@ export function GenConfirm({
           </span>
         </p>
       )}
-      {/* 형태 편집도 생성형 단계를 거쳐 세부 치수를 약속하지 않는다 (계약 5.1 DIMENSIONS_APPROXIMATE) */}
+      {/* 형태 편집도 생성형 단계를 거쳐 세부 치수를 약속하지 않는다 (계약 5.1 DIMENSIONS_APPROXIMATE).
+          색 없는 올린 파일의 형태 편집은 범위가 정해질 때까지 시험 기능으로 알린다 (계약 C6, S15P31D110-235) */}
       {kind === 'SHAPE_EDIT' && (
-        <p className="rounded-card bg-secondary px-3 py-2.5 text-label text-balance text-muted-foreground">
-          AI가 고친 부분은 세부 치수가 정확하지 않을 수 있어요.
+        <p className="grid rounded-card bg-secondary px-3 py-2.5 text-label text-muted-foreground">
+          {trial && (
+            <span className="text-balance">모양 바꾸기는 시험 기능이에요.</span>
+          )}{' '}
+          <span className="text-balance">
+            AI가 고친 부분은 세부 치수가 정확하지 않을 수 있어요.
+          </span>
         </p>
       )}
       {notes.length > 0 && (
@@ -393,33 +403,6 @@ function EditedSummary({ spec }: Readonly<{ spec: SpecParts }>) {
       ))}{' '}
       만들어요.
     </>
-  );
-}
-
-/** 이름 · 입력 줄. AI 대화 칸이 좁아 이름을 위에 두고, 입력은 넘치면 다음 줄로 내려간다 */
-function Row({
-  label,
-  errors,
-  children,
-}: Readonly<{
-  label: string;
-  /** 입력의 aria-describedby가 가리키는 오류 문구 */
-  errors: { id: string; message: string }[];
-  children: ReactNode;
-}>) {
-  const labelId = useId();
-  return (
-    <div role="group" aria-labelledby={labelId} className="grid gap-1.5">
-      <span id={labelId} className="text-label text-muted-foreground">
-        {label}
-      </span>
-      <div className="flex flex-wrap items-center gap-2">{children}</div>
-      {errors.map((error) => (
-        <p key={error.id} id={error.id} className="text-caption text-danger">
-          {error.message}
-        </p>
-      ))}
-    </div>
   );
 }
 

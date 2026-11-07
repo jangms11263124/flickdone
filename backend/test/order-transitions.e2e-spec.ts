@@ -766,6 +766,48 @@ describe('Jira 127 주문 제작·출고·취소·반려 전이', () => {
         ]);
       });
 
+      it('시나리오 15: 품목 합계 12,593·254,092 주문의 두 번째 품목만 청구액 없이 되돌리면 254,092 + 부가세 25,409, 납기는 그 품목 기준 / 회사 귀책에 청구액은 400', async () => {
+        const f = await fixture({ status: 'PRINTING' });
+        const [first, second] = await bothItems(f);
+        for (const [row, lineTotalKrw] of [
+          [first, 12593],
+          [second, 254092],
+        ] as const)
+          await context.db
+            .update(s.orderItems)
+            .set({ lineTotalKrw })
+            .where(eq(s.orderItems.id, row.id));
+        // 다른 품목의 긴 납기는 새 납기에 들어가지 않는다
+        await context.db
+          .update(s.quoteRevisionItems)
+          .set({ leadTimeBusinessDays: 8 })
+          .where(eq(s.quoteRevisionItems.id, first.quoteRevisionItemId));
+        await expectUnchanged(f, async () => {
+          expectError(
+            await rollback(f, { fault: 'COMPANY', remakeChargeKrw: 1000 }),
+            400,
+            'VALIDATION_FAILED',
+          );
+        });
+        await rollback(f, {
+          fault: 'CUSTOMER',
+          itemNos: [second.itemNo],
+        }).expect(201);
+        const detail = await request(app.getHttpServer())
+          .get(`/api/v1/orders/${f.order.orderNo}`)
+          .set('Authorization', `Bearer ${f.operator.token}`)
+          .expect(200);
+        expect(detail.body as unknown).toMatchObject({
+          remakeCharge: {
+            totalKrw: 254092,
+            vatKrw: 25409,
+            paidKrw: 0,
+            pending: true,
+            dueDate: remakeDueDate(5),
+          },
+        });
+      });
+
       it.each([
         [12345, 1235],
         [0, 0],

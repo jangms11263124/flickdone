@@ -84,12 +84,16 @@
   - `lavender`는 `AI 제안` 배지에만 쓴다.
   - `plain`(진행 중)·`muted`(끝난 것)는 배경 없이 글자만 보인다(글자 크기는 다른 배지와 같다). 고객 화면 상태에 쓴다(`docs/screens.md` 5장 27번).
 - **MiddleTruncate**: 폭이 정해진 칸의 파일명. 길면 끝 10글자(버전·확장자)를 남기고 가운데를 줄인다(`housing_cover_assemb…ly_v12.stl`). 끝을 자르면 `v12`·`v13`이 같아 보이기 때문. 글꼴은 감싸는 쪽에서 `font-mono`로 준다.
+- **Menu**(`src/components/ui/menu.tsx`): 누르면 펼치는 행동 목록(02 모델 칩 '추가 ▾' → 파일 · 말로 만들기). `trigger`에 버튼 하나, `items`에 `{ id, label, onSelect, disabled? }`. 목록 모양은 `Select` 목록과 같고 화살표 · Enter · Esc로 쓴다(Radix).
 - **TabList**(`src/components/ui/tabs.tsx`): 칸을 반씩 나눈 탭. 패널에는 `tabPanelProps(id, value, selected)`를 펼쳐 붙이면 탭과 이어지고 고르지 않은 패널은 숨는다. 화살표 · Home · End로 옮긴다.
 - **AI 대화 부품**(`src/components/chat/`, 02 · 말로 만들기가 같이 쓴다):
   - `ChatComposer`: 탭 아래 입력창. 값은 부르는 쪽이 들고(`value` · `onValueChange`, 예시 칩이 채움), `onSend`는 앞뒤 공백을 뺀 글을 받는다. Enter로 보내고 Shift+Enter · 한글 조합 중 Enter는 보내지 않으며, 터치 화면은 Enter가 줄바꿈이다. `keyHint`를 주면 아래에 "Enter 보내기 · Shift+Enter 줄바꿈"을 키보드 화면에만 보이고(터치 화면은 숨김, 입력 칸 설명으로 잇지 않음), `hint`는 늘 보이는 안내로 입력 칸 설명(`aria-describedby`)에 잇는다.
   - `ChatLog`: 대화 목록. 처음부터 있는 안내(인사 · 최근 견적)는 `intro`에, 새 메시지는 `children`에 넣는다(children만 `role="log"`로 읽힘). `scrollKey`가 바뀌면 맨 아래로 내린다.
   - `ChatBubble`(고객 글) · `ChatCard`(AI 카드, `tone="quiet"`는 배경 없음. 제목 앞 아이콘은 기본으로 없고 `icon`을 줄 때만 붙는다. AI 표시 반짝이는 탭에만 둔다, `docs/screens.md` 5장 19번) · `ChatNote`(카드 안 작은 안내, 앞에 ⓘ).
-  - `ExampleChips`: 눌러서 입력창을 채우는 예시(보내지 않는다). `ChoiceChips`: 하나만 고르는 선택지(라디오). 고르는 칩 모양은 `choiceClassName`을 같이 쓴다.
+  - `ExampleChips`: 눌러서 입력창을 채우는 예시(보내지 않는다). 글 그대로인 예시는 따옴표로 보이고, `{ label, text, note? }`를 주면 이름만 보이고 누르면 `text`를 채운다(말로 만들기 '크기 바꾸기 · 시험', `features/model-jobs/utils/model-examples.ts`). `ChoiceChips`: 하나만 고르는 선택지(라디오). 이름 아래 작은 글은 `detail`(02 되물음은 재질 금액 · 받는 동안 '계산 중'). 고르는 칩 모양은 `choiceClassName`을 같이 쓴다.
+  - 02 말로 만들기 대화는 `features/model-jobs/components/gen-chat.tsx`(`GenChat`), 모델 칸은 `gen-stage.tsx`(`GenStage`), 제작 조건 화면의 흐름 · 이 탭에 적어 두기는 `hooks/use-quote-gen.ts`다(`docs/screens.md` 5장 72 ~ 76번).
+  - 02 제작 조건 화면의 대화 상태(보낼 글 대기 · 첫 화면 글 자동 해석 · AI가 채운 조건 저장)는 `features/quotes/hooks/use-conditions-chat.ts`, 화면은 `conditions-chat.tsx`다(`docs/screens.md` 5장 46번).
+- **단위 칸**(`features/files/components/unit-field.tsx`): 올릴 파일의 mm · inch. 첫 화면과 제작 조건 화면이 같이 쓰고, 고른 값은 `useUploadUnit()` · `setUploadUnit()`(탭 안에서만 기억)으로 두 화면이 나눈다(`docs/screens.md` 5장 36번).
 - **상태 배지**(`src/components/status/`): 견적·주문·결제·DFM 상태값은 문구를 직접 만들지 말고 아래 배지를 쓴다. 문구는 와이어프레임 v1.0이고, 톤은 화면마다 다르다(`docs/screens.md` 5장 27번).
 
   ```
@@ -198,6 +202,7 @@
       if (isApiError(error, 'QUOTE_EXPIRED')) { … }
 
 - 로그인 토큰은 자동으로 붙고, 만료되면 refresh를 한 번만 부른 뒤 다시 보낸다. 공개 API는 `auth: false`.
+- 파일(견적서 · 주문서 PDF)은 `apiDownload(path)`로 받는다. 회원은 토큰을 헤더로 보내야 해서 링크(`<a href>`)로 바로 열지 않는다. `{ blob, fileName }`(이름은 `Content-Disposition`, 없으면 `null`)을 돌려주고 실패는 `apiRequest`와 같은 `ApiError`다. 저장은 `@/lib/save-file`의 `saveFile(blob, fileName)`(예: `features/quotes/hooks/use-quote-pdf.ts`).
 - 로그인이 필요한 변경 신호(SSE)는 `openEventStream(path, { onOpen, onMessage, signal })`으로 연다. 브라우저 `EventSource`는 `Authorization` 헤더를 붙일 수 없어 fetch로 읽는다. 다시 연결 · 무신호 감시는 부르는 쪽이 정한다(예: `features/model-jobs/hooks/use-model-job.ts`).
 - 로그인 상태는 `@/features/auth/hooks/use-session`의 `useSession()`(`status`: `loading`·`authenticated`·`guest`, `user.role`)으로 읽는다. 앱을 열 때 루트 레이아웃이 refresh 쿠키로 되살린다.
 - 로그인이 필요한 화면은 `@/features/auth/components/require-auth`의 `<RequireAuth roles={['CUSTOMER']}>`처럼 감싼다. 비회원이면 `/login?next=<지금 주소>`로, 역할이 맞지 않으면 그 역할의 기본 화면(`homePathFor`)으로 보낸다.

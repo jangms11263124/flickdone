@@ -10,6 +10,7 @@ import {
   type OrderAuthHarness,
   type OrderLogin,
 } from './support/order-auth.fixture';
+import { interpreted } from './support/nl3d.fixture';
 
 let context: OrderAuthHarness;
 const DRAGON = {
@@ -25,13 +26,20 @@ const HOLE = {
 };
 const generate = { plan: DRAGON, output: { maxDimensionMm: 40 } };
 
-const post = (customer: OrderLogin, body: unknown, key?: string) => {
+const send = (customer: OrderLogin, body: unknown, key?: string) => {
   const pending = request(context.app.getHttpServer())
     .post('/api/v1/model-jobs')
     .set('Authorization', customer.authorization)
     .send(body as object);
   return key ? pending.set('Idempotency-Key', key) : pending;
 };
+/** 생성형 계획은 /interpret를 거친 것처럼 해석 ID를 붙여 보낸다 */
+const post = (customer: OrderLogin, body: unknown, key?: string) =>
+  send(
+    customer,
+    interpreted(context.app, customer.user.id, body as object),
+    key,
+  );
 const get = (customer: OrderLogin, jobId: string) =>
   request(context.app.getHttpServer())
     .get(`/api/v1/model-jobs/${jobId}`)
@@ -189,6 +197,73 @@ describe('자연어 3D 작업 API — 실제 인증·일회용 PostgreSQL, GPU·
         .from(s.modelJobs)
         .where(eq(s.modelJobs.customerId, customer.user.id)),
     ).toEqual([]);
+  });
+
+  it('해석 없이·남의 해석으로·문장을 바꿔 보낸 생성 계획은 400이고 작업이 생기지 않는다 (227 후속)', async () => {
+    const customer = await registerAndLogin(context);
+    const other = await registerAndLogin(context);
+    const signed = interpreted(context.app, customer.user.id, generate);
+    const cases = [
+      generate,
+      { ...generate, interpretationId: 'int_A1b2C3d4E5' },
+      interpreted(context.app, other.user.id, generate),
+      {
+        ...signed,
+        plan: {
+          ...DRAGON,
+          generative: {
+            ...DRAGON.generative,
+            promptEn: 'A realistic gun replica for display.',
+          },
+        },
+      },
+      {
+        ...signed,
+        plan: {
+          ...DRAGON,
+          generative: { ...DRAGON.generative, subject: 'gun' },
+        },
+      },
+    ];
+    for (const body of cases) {
+      const response = await send(customer, body).expect(400);
+      expect(response.body).toMatchObject({
+        error: {
+          code: 'VALIDATION_FAILED',
+          details: {
+            fields: [expect.objectContaining({ path: 'interpretationId' })],
+          },
+        },
+      });
+    }
+    expect(
+      await context.db
+        .select()
+        .from(s.modelJobs)
+        .where(eq(s.modelJobs.customerId, customer.user.id)),
+    ).toEqual([]);
+    // 화면이 고치는 크기·키링 고리는 해석과 달라도 받는다
+    await send(customer, {
+      ...signed,
+      plan: { ...DRAGON, operations: [] },
+      output: { maxDimensionMm: 60 },
+    }).expect(202);
+  });
+
+  it('해석 ID 없이 다시 보낸 같은 생성 계획은 앞 작업의 해석으로 받는다 (다시 만들기)', async () => {
+    const customer = await registerAndLogin(context);
+    const first = job((await post(customer, generate).expect(202)).body);
+    await cancel(customer, first.jobId).expect(200);
+    const again = job((await send(customer, generate).expect(202)).body);
+    const rows = await context.db
+      .select()
+      .from(s.modelJobs)
+      .where(eq(s.modelJobs.customerId, customer.user.id));
+    const ids = new Map(
+      rows.map((row) => [row.publicId, row.interpretationId]),
+    );
+    expect(ids.get(again.jobId)).toBe(ids.get(first.jobId));
+    expect(ids.get(first.jobId)).toMatch(/^int_\w+\.[\w-]{43}$/);
   });
 
   it('남의 파일·삭제된 파일·업로드 중인 파일은 편집할 수 없다', async () => {

@@ -9,7 +9,7 @@ import {
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StatusAudience } from '@/components/status/status-display';
-import { sampleOrderTimelineSource } from '../api/sample-order-timeline';
+import { sampleOrderTimelineSource } from '../utils/test-sample-timeline';
 import type { OrderStatusEventPage, OrderTimelineSource } from '../types';
 import { statusEvent, statusEventPage } from '../utils/test-status-events';
 import { OrderTimeline } from './order-timeline';
@@ -212,7 +212,7 @@ describe('주문 상태 타임라인 (고객)', () => {
     expect(rows).toHaveLength(6);
     expect(rows[0].textContent).toContain('접수');
     expect(rows[0].textContent).toContain('고객');
-    expect(rows[3].textContent).toContain('외부 시스템');
+    expect(rows[3].textContent).toContain('제작 시스템');
     const table = screen.getByRole('table', { name: '주문 상태 이력' });
     expect(table.textContent).not.toMatch(/PRINTING|REVIEWING|MES/);
     expect(screen.getByText('시각은 한국 시간이에요.')).toBeTruthy();
@@ -253,7 +253,7 @@ describe('주문 상태 타임라인 (고객)', () => {
     await flush(0);
 
     expect(screen.getByRole('alert').textContent).toContain(
-      '상태 이력을 불러오지 못했어요.',
+      '상태 이력을 불러오지 못했어요',
     );
     expect(screen.queryByRole('table')).toBeNull();
 
@@ -289,9 +289,10 @@ describe('주문 상태 타임라인 (고객)', () => {
     await flush(0);
 
     expect(document.querySelector('img')).toBeNull();
+    // 타임라인 · 좁은 폭 목록 · 넓은 폭 표에 한 번씩
     expect(
       screen.getAllByText('사유: <img src=x onerror=alert(1)>'),
-    ).toHaveLength(2);
+    ).toHaveLength(3);
   });
 
   it('모르는 상태 코드가 와도 화면이 깨지지 않고 코드 그대로 보인다', async () => {
@@ -490,5 +491,166 @@ describe('주문 상태 타임라인 요청 관리', () => {
 
     expect(read).toHaveBeenCalledTimes(1);
     expect(timelineItems()[0].textContent).toContain('RECEIVED');
+  });
+
+  it('refreshToken이 바뀌면 보이던 이력을 둔 채 조용히 다시 받아 새 이력으로 바꾼다', async () => {
+    const read = vi.fn<OrderTimelineSource['events']>(async () =>
+      statusEventPage([statusEvent(1)]),
+    );
+    const { rerender } = render(
+      <OrderTimeline
+        orderNo="A"
+        audience="customer"
+        source={{ events: read }}
+        refreshToken={0}
+      />,
+    );
+    await flush(0);
+    expect(timelineItems().length).toBeGreaterThan(0);
+
+    read.mockImplementation(async () =>
+      statusEventPage([
+        statusEvent(1),
+        statusEvent(2, { fromStatus: 'RECEIVED', toStatus: 'REVIEWING' }),
+      ]),
+    );
+    rerender(
+      <OrderTimeline
+        orderNo="A"
+        audience="customer"
+        source={{ events: read }}
+        refreshToken={1}
+      />,
+    );
+
+    // 다시 받는 동안에도 보이던 이력이 그대로이고 불러오는 중 안내로 바뀌지 않는다
+    expect(screen.getByRole('status').textContent).toBe('');
+    expect(timelineItems().length).toBeGreaterThan(0);
+    await flush(0);
+
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(timelineItems()[1].textContent).toContain('확인 중');
+    expect(timelineItems()[1].getAttribute('aria-current')).toBe('step');
+  });
+
+  it('조용히 다시 받다 실패해도 보이던 이력은 지우지 않고 최신이 아닐 수 있다고 알리며, 다시 확인하면 풀린다', async () => {
+    let fail = false;
+    const read = vi.fn<OrderTimelineSource['events']>(async () => {
+      if (fail) throw new Error('network');
+      return statusEventPage([statusEvent(1)]);
+    });
+    const { rerender } = render(
+      <OrderTimeline
+        orderNo="A"
+        audience="customer"
+        source={{ events: read }}
+        refreshToken={0}
+      />,
+    );
+    await flush(0);
+
+    fail = true;
+    rerender(
+      <OrderTimeline
+        orderNo="A"
+        audience="customer"
+        source={{ events: read }}
+        refreshToken={1}
+      />,
+    );
+    await flush(0);
+
+    const alert = screen.getByRole('alert');
+    expect(alert.textContent).toContain('최신 상태 이력을 확인하지 못했어요');
+    expect(timelineItems()[0].textContent).toContain('접수');
+    // 처음 받기 실패 화면으로 바뀌지 않는다
+    expect(screen.queryByText('상태 이력을 불러오지 못했어요')).toBeNull();
+
+    fail = false;
+    fireEvent.click(
+      within(alert).getByRole('button', { name: '다시 확인하기' }),
+    );
+    await flush(0);
+
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(timelineItems()[0].textContent).toContain('접수');
+  });
+});
+
+describe('고객 화면 규칙 (docs/ui-rules.md)', () => {
+  it('고객 이력은 좁은 폭에서 표 대신 구분선 목록이고, 운영자 이력은 표 하나다', async () => {
+    const { unmount } = await renderSample('ORD-SAMPLE-REMAKE', 'customer');
+
+    const list = screen.getByRole('list', { name: '주문 상태 이력 목록' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(10);
+    expect(list.className).toContain('lg:hidden');
+    expect(list.className).toContain('divide-y');
+    expect(
+      screen.getByRole('region', { name: '주문 상태 이력 표' }).className,
+    ).toContain('max-lg:hidden');
+
+    unmount();
+    await renderSample('ORD-SAMPLE-REMAKE', 'operator');
+
+    expect(
+      screen.queryByRole('list', { name: '주문 상태 이력 목록' }),
+    ).toBeNull();
+    expect(
+      screen.getByRole('region', { name: '주문 상태 이력 표' }).className,
+    ).not.toContain('max-lg:hidden');
+  });
+
+  it('고객 목록의 줄에도 반영 여부와 되돌림이 구분된다', async () => {
+    await renderSample('ORD-SAMPLE-REMAKE', 'customer');
+
+    const items = within(
+      screen.getByRole('list', { name: '주문 상태 이력 목록' }),
+    ).getAllByRole('listitem');
+    expect(
+      items.filter((item) => item.getAttribute('data-applied') === 'false'),
+    ).toHaveLength(2);
+    expect(
+      items.filter((item) => item.getAttribute('data-rollback') === 'true'),
+    ).toHaveLength(2);
+    expect(items[4].textContent).toContain('미반영 · 중복 보고');
+    expect(items[4].textContent).toContain('제작 시스템');
+  });
+
+  it('고객 화면의 되돌림은 노랑이 아니고 운영자 화면만 노랑이다 (노랑은 고객이 할 일에만)', async () => {
+    const { unmount } = await renderSample('ORD-SAMPLE-REMAKE', 'customer');
+    const tagOf = () =>
+      within(
+        timelineItems().find((item) =>
+          item.textContent?.includes('재제작으로 되돌림'),
+        ) as HTMLElement,
+      ).getByText('재제작으로 되돌림');
+
+    expect(tagOf().className).toContain('text-muted-foreground');
+    expect(tagOf().className).not.toContain('text-warning');
+
+    unmount();
+    await renderSample('ORD-SAMPLE-REMAKE', 'operator');
+
+    expect(tagOf().className).toContain('text-warning');
+  });
+
+  it('이력 없음 안내는 상자 없이 가운데에 둔다', async () => {
+    await renderSample('ORD-SAMPLE-EMPTY', 'customer');
+
+    const notice = screen.getByText('아직 기록된 상태 변경이 없어요')
+      .parentElement as HTMLElement;
+    expect(notice.className).not.toContain('border');
+    expect(notice.className).toContain('justify-items-center');
+  });
+
+  it('구역은 카드로 묶이고 제목은 text-title font-semibold다', async () => {
+    await renderSample('ORD-SAMPLE-PRINTING', 'customer');
+
+    for (const name of ['진행 상황', '상태 이력']) {
+      const heading = screen.getByRole('heading', { name });
+      expect(heading.className).toContain('text-title');
+      expect(heading.className).toContain('font-semibold');
+      expect(heading.closest('section')?.className).toContain('bg-card');
+    }
   });
 });

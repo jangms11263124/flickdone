@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { Money } from '@/components/ui/amount';
 import { buttonVariants } from '@/components/ui/button';
@@ -53,10 +54,13 @@ export function VatRow({ vat }: Readonly<{ vat: number }>) {
 export function QuoteSummary({
   quote,
   showOrderWarnings,
+  actions,
 }: {
   quote: QuoteSheet;
   /** 주문할 수 있는 견적(QUOTED · 만료 전)에만 '주문할 때 확인할 경고'를 보인다 */
   showOrderWarnings: boolean;
+  /** 카드 맨 아래 보조 행동(견적서 PDF 받기, docs/screens.md 5장 78번) */
+  actions?: ReactNode;
 }) {
   const { summary, items } = quote;
   const pricedCount = items.filter((item) => item.price !== null).length;
@@ -68,7 +72,7 @@ export function QuoteSummary({
       aria-labelledby="quote-summary-title"
       className="grid content-start gap-4 rounded-card border border-border bg-card p-4 lg:col-start-2 xl:col-start-auto"
     >
-      <h2 id="quote-summary-title" className="text-title">
+      <h2 id="quote-summary-title" className="text-title font-semibold">
         견적 금액
       </h2>
       <dl className="grid gap-2 text-body">
@@ -104,7 +108,8 @@ export function QuoteSummary({
       )}
 
       {showOrderWarnings && warnTotal > 0 && (
-        <div className="grid gap-1 rounded-card border border-warning p-3">
+        // 카드 안 상태 안내는 테두리 없이 상태 색 바탕으로 (docs/ui-rules.md 3.2)
+        <div className="grid gap-1 rounded-card bg-warning-bg px-3 py-2.5">
           <p className="text-label font-semibold text-warning">
             확인할 경고 {warnTotal}개
           </p>
@@ -114,6 +119,7 @@ export function QuoteSummary({
           </p>
         </div>
       )}
+      {actions}
     </aside>
   );
 }

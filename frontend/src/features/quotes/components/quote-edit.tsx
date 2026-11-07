@@ -1,19 +1,54 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { ArrowRight } from 'lucide-react';
+import { ChevronDown, ArrowRight } from 'lucide-react';
+import { ChatComposer } from '@/components/chat/chat-composer';
+import { ChatLog } from '@/components/chat/chat-log';
+import { ChatCard, ChatNote } from '@/components/chat/chat-message';
+import { ExampleChips } from '@/components/chat/example-chips';
 import { Money } from '@/components/ui/amount';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Sentences } from '@/components/ui/sentences';
+import { useSessionStore } from '@/features/auth/stores/session-store';
+import { loginHref } from '@/features/auth/utils/login-redirect';
+import { ModelDropZone } from '@/features/files/components/model-drop-zone';
+import { UnitField } from '@/features/files/components/unit-field';
 import { UploadList } from '@/features/files/components/upload-list';
 import { useFileAnalyses } from '@/features/files/hooks/use-file-analyses';
 import { useModelUploads } from '@/features/files/hooks/use-model-uploads';
+import { useReanalyze } from '@/features/files/hooks/use-reanalyze';
 import { useWindowFileDrop } from '@/features/files/hooks/use-window-file-drop';
 import type { FileAnalysis } from '@/features/files/api/files-api';
+import {
+  setUploadUnit,
+  useUploadUnit,
+} from '@/features/files/stores/upload-unit-store';
 import { describeMeasurements } from '@/features/files/utils/measurements';
-import type { LengthUnit } from '@/features/files/utils/model-file';
+import { MAX_MODEL_TEXT } from '@/features/model-jobs/api/contract';
+import { GenChat } from '@/features/model-jobs/components/gen-chat';
+import { GenDoneNotice } from '@/features/model-jobs/components/gen-done-notice';
+import {
+  GenRemoveConfirm,
+  GenStage,
+} from '@/features/model-jobs/components/gen-stage';
+import { useDoneNotice } from '@/features/model-jobs/hooks/use-done-notice';
+import {
+  useGenRestore,
+  useQuoteGen,
+} from '@/features/model-jobs/hooks/use-quote-gen';
+import type { GenRestore } from '@/features/model-jobs/utils/gen-session';
+import { genChipName, genStatus } from '@/features/model-jobs/utils/gen-status';
+import { jobPhase } from '@/features/model-jobs/utils/job-progress';
+import {
+  MODEL_EXAMPLES_LABEL,
+  modelExamples,
+} from '@/features/model-jobs/utils/model-examples';
+import { hasKeyring } from '@/features/model-jobs/utils/model-versions';
+import { FileModelViewer } from '@/features/model-viewer/components/file-model-viewer';
 import { cn } from '@/lib/utils';
+import { PHONE_QUERY, useMediaQuery } from '@/shared/hooks/use-media-query';
 import {
   fetchFinishes,
   fetchMaterials,
@@ -25,48 +60,138 @@ import {
   type DraftQuoteItem,
   type ItemOptionsPatch,
 } from '../api/quotes-api';
+import { useConditionsChat } from '../hooks/use-conditions-chat';
+import {
+  NO_PRICE,
+  PRICE_LOADING,
+  type MaterialPrice,
+  type MaterialPriceCache,
+} from '../hooks/use-material-prices';
 import { useDraftQuote } from '../hooks/use-draft-quote';
 import { useEstimatePreview } from '../hooks/use-estimate-preview';
 import { useFinalizeGate } from '../hooks/use-finalize-gate';
+import { useQuoteEvents } from '../hooks/use-quote-events';
 import { useQuoteInterpret } from '../hooks/use-quote-interpret';
-import { DUE_KEY, editedKeys } from '../utils/interpret';
+import { useSpecAttachment } from '../hooks/use-spec-attachment';
+import { itemConditionsLine, recommendedFields } from '../utils/chat-reply';
+import {
+  DUE_KEY,
+  MAX_INTERPRET_TEXT,
+  editedKeys,
+  isStillApplied,
+} from '../utils/interpret';
 import { copyableOptions, sameOptions } from '../utils/item-options';
 import { itemEstimateView, totalEstimateView } from '../utils/live-estimate';
-import { QuoteLoadError } from './quote-load-error';
 import {
   hasAnalyzingFile,
   isAnalyzing,
   itemReadiness,
   readinessSummary,
 } from '../utils/item-readiness';
-import { decodeQuoteNo } from '../utils/quote-route';
-import { AiRequest } from './ai-request';
+import { decodeQuoteNo, quoteEditPath } from '../utils/quote-route';
+import { addExample } from '../utils/start-request';
+import {
+  ASSISTANT_COMPOSER,
+  AssistantPanel,
+  CONDITION_PLACEHOLDER,
+  type AssistantTab,
+} from './assistant-panel';
+import { ConditionsChat } from './conditions-chat';
 import { FileTabs } from './file-tabs';
 import { FinalizeConfirm } from './finalize-confirm';
 import { FinalizeStatus, finalizeStatusKind } from './finalize-status';
 import { ItemConditions } from './item-conditions';
 import { EstimateTotal, ItemEstimate } from './live-estimate';
+import { QuoteLoadError } from './quote-load-error';
+import { RemoveItemConfirm } from './remove-item-confirm';
+import { RetryAlert } from './retry-alert';
+import { SpecAttachment } from './spec-attachment';
 
-const UNITS: { value: LengthUnit; label: string }[] = [
-  { value: 'MM', label: 'mm' },
-  { value: 'INCH', label: 'inch' },
-];
+/** 제작 조건 탭에서 쓸 때 입력창 안 글 (와이어프레임 v1.1 QuoteNewConditions) */
+const CONDITIONS_TAB_PLACEHOLDER =
+  '조건도 말로 바꿀 수 있어요. 예: 10개로 바꿔줘';
+
+/** 말로 만드는 모델을 골랐을 때 입력창 안 글 (와이어프레임 GenConfirm · GenResult) */
+const GEN_PLACEHOLDER = {
+  start: '만들고 싶은 모양을 적어주세요',
+  more: '더 바꾸고 싶은 점을 적어주세요',
+  edit: '모양을 말로 고쳐 보세요. 예: 귀를 조금 더 크게',
+};
 
 /**
- * 02 모델 준비 · 제작 조건 (F1-06, F2-01, F1-04는 P1). 파일마다 조건을 고르면 바로 저장하고,
+ * 02 모델 준비 · 제작 조건 (F1-06, F2-01, F1-04는 P1, 와이어프레임 v1.1 QuoteNew · QuoteNewConditions).
+ * 왼쪽은 모델 미리보기, 오른쪽은 'AI 대화 / 제작 조건' 탭과 탭 아래 입력창 하나.
+ * 입력창에 쓴 글은 AI가 읽어 조건을 바로 채우고(되돌릴 수 있음), 애매한 것은 대화에서 되묻는다(F1-03 · F1-05, docs/screens.md 5장 46 · 47번).
+ * 첫 화면에서 쓴 글은 파일 분석이 끝나면 한 번 읽는다(5장 37번). 파일마다 조건을 고르면 바로 저장하고,
  * 모든 파일이 준비되면 조건을 바꿀 때마다 예상 금액을 다시 계산해 보이고(F2-06), 견적 받기(finalize) → 견적서(/quotes/[quoteNo])로 간다.
- * AI 해석 · 되물음(F1-03 · F1-05)은 제안만 보여 주고, 고객이 고친 칸은 ai.markEdited로 알려 그 칸의 제안을 보여 주지 않게 한다.
- * 3D 뷰어는 치형 담당 컴포넌트(S15P31D110-48 · 56)가 오면 자리에 끼운다
+ * 선택 파일의 3D 미리보기는 파일 API에 연결하고 치수는 기존 분석 조회 결과를 쓴다 (S15P31D110-56)
  */
 export function QuoteEdit() {
+  const sessionStatus = useSessionStore((state) => state.status);
+  const userId = useSessionStore((state) => state.user?.publicId);
+  // 말로 만들기 작업 API는 회원 고객만 쓴다 (docs/api.md 14장)
+  const member =
+    useSessionStore((state) => state.user?.role) === 'CUSTOMER' &&
+    sessionStatus === 'authenticated';
+  const viewerScope = `${sessionStatus}:${userId ?? ''}`;
+  const sessionReady = sessionStatus !== 'loading';
   const { quoteNo: rawQuoteNo } = useParams<{ quoteNo: string }>();
   const quoteNo = decodeQuoteNo(rawQuoteNo);
+  // 가져오기 완료·로그아웃·계정 변경 뒤에는 견적도 새 권한으로 다시 읽습니다.
+  return (
+    <QuoteEditSession
+      key={JSON.stringify([quoteNo, viewerScope])}
+      quoteNo={quoteNo}
+      viewerScope={viewerScope}
+      sessionReady={sessionReady}
+      member={member}
+    />
+  );
+}
+
+type SessionProps = {
+  quoteNo: string;
+  viewerScope: string;
+  sessionReady: boolean;
+  member: boolean;
+};
+
+/** 이 탭에 적어 둔 말로 만들기(작업 번호)를 먼저 되살린 뒤 화면을 그린다. 적어 둔 것이 없으면 바로 그린다 (S15P31D110-236) */
+function QuoteEditSession(props: Readonly<SessionProps>) {
+  const restore = useGenRestore(props.quoteNo);
+  if (!restore.ready) {
+    return (
+      <p role="status" className="py-12 text-body text-muted-foreground">
+        견적을 불러오는 중이에요
+      </p>
+    );
+  }
+  return <QuoteEditBody {...props} restore={restore.value} />;
+}
+
+function QuoteEditBody({
+  quoteNo,
+  viewerScope,
+  sessionReady,
+  member,
+  restore,
+}: Readonly<SessionProps & { restore?: GenRestore }>) {
   const draft = useDraftQuote(quoteNo);
+  // 사양서 첨부 (F1-04, docs/screens.md 5장 63번)
+  const spec = useSpecAttachment({
+    spec: draft.quote?.specFile ?? null,
+    setSpecFile: draft.setSpecFile,
+    markSpecInterpreted: draft.markSpecInterpreted,
+  });
   // 새로고침해도 interpret를 다시 부르지 않고 불러온 견적의 interpretation으로 회차 · 되물음을 되살린다
   const ai = useQuoteInterpret(quoteNo, {
     quote: draft.quote,
     reload: draft.reload,
-    onResult: (result) => draft.setNeedsReview(result.needsReview),
+    onResult: (result) => {
+      draft.setNeedsReview(result.needsReview);
+      // 붙어 있던 사양서는 이 해석과 함께 AI에게 갔다 (해석 중에는 첨부를 잠근다)
+      spec.markRead(result);
+    },
   });
   const [catalog, setCatalog] = useState<{
     materials: Material[];
@@ -75,11 +200,50 @@ export function QuoteEdit() {
   const [catalogError, setCatalogError] = useState(false);
   const [catalogAttempt, setCatalogAttempt] = useState(0);
   const [selectedNo, setSelectedNo] = useState<number>();
-  const [unit, setUnit] = useState<LengthUnit>('MM');
+  // 휴대폰에서 제작 조건 탭 맨 위 원문을 펼쳤다 (docs/screens.md 5장 59번)
+  const [sourceOpen, setSourceOpen] = useState(false);
+  const sourceId = useId();
+  // 휴대폰 재질 줄에서 받은 금액. 품목을 바꿔 조건 칸이 다시 그려져도 같은 조건은 다시 부르지 않는다 (docs/screens.md 5장 60번)
+  const [materialPrices] = useState<MaterialPriceCache>(() => new Map());
+  // 첫 화면에서 고른 단위를 이어 쓴다 (docs/screens.md 5장 36번)
+  const unit = useUploadUnit();
   // 아래 바 금액 자세히 (좁은 화면에서는 아래 바를 펼친다)
   const [detailOpen, setDetailOpen] = useState(false);
-  const unitName = useId();
+  // 고객이 고른 탭. 고르기 전에는 나눌 대화가 있으면 AI 대화, 없으면 제작 조건
+  const [chosenTab, setChosenTab] = useState<AssistantTab | null>(null);
+  const [message, setMessage] = useState('');
   const fileInput = useRef<HTMLInputElement>(null);
+  const composerRef = useRef<HTMLTextAreaElement>(null);
+  // 빼기 확인 창에 띄운 품목 · 빼는 중 · 창 안 실패 문구
+  const [removing, setRemoving] = useState<DraftQuoteItem | null>(null);
+  const [removePending, setRemovePending] = useState(false);
+  const [removeError, setRemoveError] = useState<string | null>(null);
+  // 뺀 뒤 확인 창이 닫히면 포커스를 옮길 탭 (뺀 탭은 없어져 ✕로 돌아갈 수 없다). 'empty'면 '파일 선택'
+  const focusAfterRemove = useRef<number | 'empty' | null>(null);
+  const removeInFlight = useRef(false);
+  const previewRef = useRef<HTMLDivElement>(null);
+  // 말로 만들기 (P2-06, S15P31D110-236). 견적에 넣기 전 모양은 파일 칩 뒤에 칩 하나로 둔다.
+  // genOpen: '추가 ▾ → 말로 만들기'로 연 빈 칩, genPicked: 그 칩을 골랐다(되살린 말로 만들기가 있으면 그 칩부터)
+  const [genOpen, setGenOpen] = useState(false);
+  const [genPicked, setGenPicked] = useState(restore !== undefined);
+  const [genRemoving, setGenRemoving] = useState(false);
+  // 휴대폰 AI 대화 시트를 펼쳤는지 (말로 만드는 칩을 볼 때만 시트다)
+  const [sheetOpen, setSheetOpen] = useState(false);
+  // '이 모양으로 진행'으로 넣은 파일. 견적을 다시 읽으면 그 칩을 고른다
+  const [addedFileId, setAddedFileId] = useState<string | null>(null);
+  const gen = useQuoteGen({
+    quoteNo,
+    restore,
+    onAdded: (fileId) => {
+      setGenOpen(false);
+      setGenPicked(false);
+      setAddedFileId(fileId);
+      setChosenTab('conditions');
+      void draft.reload();
+    },
+  });
+  const flow = gen.flow;
+  const phone = useMediaQuery(PHONE_QUERY);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -96,9 +260,51 @@ export function QuoteEdit() {
 
   const items = draft.quote?.items ?? [];
   const selected = items.find((i) => i.itemNo === selectedNo) ?? items[0];
-  const { analyses, unavailable } = useFileAnalyses(
+  // 견적에 넣은 모양이 품목으로 들어오면 그 칩을 고른다 (렌더 중 상태 맞추기)
+  if (addedFileId) {
+    const added = items.find((item) => item.file.fileId === addedFileId);
+    if (added) {
+      setAddedFileId(null);
+      setSelectedNo(added.itemNo);
+    }
+  }
+  const genChip =
+    genOpen || flow.state.step !== 'idle' || flow.versions.length > 0;
+  // 파일이 없으면 말로 만드는 칩만 있어 그 칩을 보인다
+  const genView = genChip && (genPicked || items.length === 0);
+  const genJob = flow.state.step === 'job' ? flow.tracked.job : null;
+  const genPhase = genJob ? jobPhase(genJob) : null;
+  // 만드는 동안은 그 모델의 입력창을 잠근다 (다 만든 뒤 말로 고친다)
+  const genMaking = genPhase === 'queued' || genPhase === 'running';
+  const genName = genChipName(flow.state, flow.versions);
+  const genState = genChip
+    ? genStatus(flow.state, genJob, flow.versions, genName)
+    : null;
+  // 그 모델과 결과 카드가 보이는 동안(넓은 화면은 AI 대화 탭, 휴대폰은 모델 칸이 늘 보임)은 '다 만들었어요' 알림을 띄우지 않는다
+  const done = useDoneNotice({
+    versions: flow.versions,
+    viewing: genView && (phone || (chosenTab ?? 'chat') === 'chat'),
+  });
+  const {
+    analyses,
+    unavailable,
+    inaccessible,
+    retry: retryAnalyses,
+    refresh: refreshAnalyses,
+    restart: restartAnalysis,
+  } = useFileAnalyses(
     items.map((i) => i.file.fileId),
+    viewerScope,
+    sessionReady,
   );
+  // 분석하지 못한 파일 다시 분석 (S15P31D110-285). 다시 분석 중에는 준비 상태가 '분석 중'이 되어 견적 받기를 막고,
+  // 끝나면 준비 상태가 바뀌어 예상 금액 · 재질 금액을 다시 계산한다
+  const reanalysis = useReanalyze(restartAnalysis);
+  // 다시 분석 실패 문구는 그 파일이 다시 분석에 들어가면 거둔다. 남겨 두면 다시 실패했을 때 지난 문구가 버튼을 막는다 (렌더 중 상태 맞추기)
+  for (const fileId of Object.keys(reanalysis.errors)) {
+    const analysis = analyses[fileId];
+    if (analysis && isAnalyzing(analysis)) reanalysis.clear(fileId);
+  }
   const entries = items.map((item) => ({
     item,
     readiness: itemReadiness(
@@ -131,29 +337,58 @@ export function QuoteEdit() {
     entries.map((e) => e.readiness),
     summary.estimable,
     draft.saving,
+    // 사양서를 붙이거나 AI가 읽으면(다른 탭에서 읽은 것을 다시 읽어 알아도) 서버의 검토 판정이 바뀐다 (사양서를 읽지 않으면 운영자 확인)
+    spec.spec
+      ? `${spec.spec.fileId}:${spec.spec.interpreted}:${ai.result?.round ?? ''}`
+      : '',
   );
   // 운영자 확인 미리 안내는 모든 파일이 준비된 뒤에만 보인다. 분석 중인 파일은 검토 사유로 세지 않아 끝나면 바뀔 수 있다(docs/api.md 5장 estimate)
   const review = summary.allReady ? estimate.preview : null;
   // 검토 대상이면 견적 받기 전에 한 번 더 묻는다. 판정을 기다리는 동안에는 조건을 고치지 못하게 잠근다
   const gate = useFinalizeGate(estimate, draft.finalize);
-  // AI가 요청 글을 읽는 동안에도 조건 · 파일을 잠근다. 그사이 견적이 바뀌면 서버가 결과를 버리고(stale) 회차만 쓰며,
+  // AI가 글을 읽는 동안에도 조건 · 파일을 잠근다. 그사이 견적이 바뀌면 서버가 결과를 버리고(stale) 회차만 쓰며,
   // 마지막 회차면 운영자 확인으로 고정된다 (docs/screens.md 5장 22번)
   const locked = draft.finalizing || gate.checking || ai.interpreting;
-  // 해석 중에 판이 바뀌지 않게, 판을 바꾸는 일(저장 · 파일 올리기 · 파일 분석)이 끝난 뒤에 해석을 보낸다.
-  // 분석이 끝나면 서버가 품목에 크기(bboxMm)를 넣어 판이 바뀐다 (docs/screens.md 5장 22번)
-  let sendWait: string | undefined;
-  if (uploads.busy) sendWait = '파일을 다 올리면 보낼 수 있어요';
-  else if (
-    hasAnalyzingFile(
-      items.map((item) => item.file.fileId),
-      analyses,
-      unavailable,
-    )
-  ) {
-    sendWait = '파일 분석이 끝나면 보낼 수 있어요';
-  }
+  // 해석 중에 판이 바뀌지 않게, 판을 바꾸는 일(저장 · 파일 올리기 · 파일 분석)이 끝난 뒤에 보낸다.
+  // 분석이 끝나면 서버가 품목에 크기(bboxMm)를 넣어 판이 바뀐다 (docs/screens.md 5장 22번). 그동안 보낸 글은 들고 있다가 보낸다
+  const analyzing = hasAnalyzingFile(
+    items.map((item) => item.file.fileId),
+    analyses,
+    unavailable,
+  );
+  // 분석이 대기 · 실행 중인 동안 견적 변경 신호를 열어 두고, 분석 완료 · 실패 신호를 받으면 3초를 기다리지 않고 바로 다시 읽는다.
+  // 3초 다시 읽기는 신호를 놓칠 때를 대비해 그대로 둔다 (docs/api.md 5장 GET /quotes/{quoteNo}/events)
+  const analysisRunning = items.some((item) => {
+    const analysis = analyses[item.file.fileId];
+    return analysis !== undefined && isAnalyzing(analysis);
+  });
+  useQuoteEvents(quoteNo, sessionReady && analysisRunning, refreshAnalyses);
+  let waitText: string | undefined;
+  if (uploads.busy) waitText = '파일을 다 올리면 이 글로 조건을 채워드려요';
+  else if (spec.busy) waitText = '사양서를 다 붙이면 이 글로 조건을 채워드려요';
+  else if (analyzing) waitText = '파일 분석이 끝나면 이 글로 조건을 채워드려요';
+  const chat = useConditionsChat({
+    ai,
+    quote: draft.quote,
+    catalog,
+    ready:
+      items.length > 0 &&
+      waitText === undefined &&
+      !draft.saving &&
+      (catalog !== null || catalogError) &&
+      !draft.finalizing &&
+      !gate.checking,
+    saving: draft.saving,
+    reviewShown: review !== null,
+    onUpdateItem: (itemNo, patch) => void draft.updateItem(itemNo, patch),
+    onDueDateChange: (date) => void draft.setDueDate(date),
+  });
   const addFiles = (files: File[]) => uploads.add(files, unit);
-  const { dragging } = useWindowFileDrop(addFiles, !locked);
+  // 파일이 없으면 파일 올리기 칸(ModelDropZone)이 화면 끌어다 놓기를 맡는다 (두 번 올리지 않게).
+  // 견적을 불러오는 동안은 그 칸이 없어 이 화면이 받는다
+  // 말로 만드는 칩이 있으면 파일이 없어도 모델 칸을 보인다
+  const empty = draft.quote !== null && items.length === 0 && !genChip;
+  const { dragging } = useWindowFileDrop(addFiles, !locked && !empty);
 
   if (draft.loadError) {
     return (
@@ -171,6 +406,7 @@ export function QuoteEdit() {
     );
   }
 
+  const quote = draft.quote;
   const selectedIndex = selected ? items.indexOf(selected) : -1;
   const selectedEntry = entries[selectedIndex];
   const selectedEstimate =
@@ -178,16 +414,80 @@ export function QuoteEdit() {
       ? itemEstimateView(estimate, selected, selectedEntry.readiness)
       : null;
   const totalView = totalEstimateView(estimate);
+  // 휴대폰 고른 재질 줄 금액은 합계 미리보기의 이 파일 금액을 쓴다 (따로 부르지 않는다)
+  let selectedPrice: MaterialPrice = estimate.pending
+    ? PRICE_LOADING
+    : NO_PRICE;
+  if (selectedEstimate?.kind === 'price') {
+    selectedPrice = selectedEstimate.updating
+      ? PRICE_LOADING
+      : { kind: 'price', amount: selectedEstimate.price.lineTotal };
+  }
+  // 말로 만드는 모양이 견적에 들어가지 않았으면 견적 받기를 막고 그 까닭을 아래 바에 보인다
+  const finalSummary = genState
+    ? {
+        ...summary,
+        allReady: false,
+        hasNote: true,
+        text:
+          items.length === 0
+            ? genState.todo
+            : `${summary.text} · ${genState.todo}`,
+      }
+    : summary;
   // 아래 바 상태 줄이 글 한 줄이면 넓은 화면에서 요약 줄 아래로 내린다(요약 줄이 없으면 그대로)
   const statusBelow =
     selected !== undefined &&
-    finalizeStatusKind(summary, review, estimate.checkFailed) === 'text';
+    !genView &&
+    finalizeStatusKind(finalSummary, review, estimate.checkFailed) === 'text';
   // 합계가 없어지면(실패 · 분석 중) 자세히도 닫는다. 다시 합계가 와도 저절로 펼쳐지지 않게
   if (detailOpen && totalView?.kind !== 'total') setDetailOpen(false);
+  const tab: AssistantTab =
+    chosenTab ??
+    (genView || quote.requestText?.trim() || quote.interpretation
+      ? 'chat'
+      : 'conditions');
+  // AI가 이 화면에서 채운 값 (새로고침 뒤에는 무엇을 채웠는지 남지 않는다)
+  const filled = ai.restored ? null : ai.applied;
+  const filledShown = filled !== null && isStillApplied(filled, quote);
+  // 원문: 이 화면에서 마지막으로 보낸 글, 없으면 첫 화면에서 쓴 글
+  const sourceText = chat.lastText ?? (quote.requestText?.trim() || null);
+  const unanswered = chat.asks.filter((ask) => ask.answer === null).length;
+  // 회차 한도면 서버가 AI를 부르지 않아 더 보내도 소용없어 입력창을 막는다.
+  // 한 번 남으면 글을 쓰는 자리(입력창 아래)에서 미리 알린다 (docs/screens.md 5장 49번)
+  let composerHint: string | undefined;
+  if (ai.limitReached) {
+    composerHint =
+      tab === 'conditions'
+        ? '조건은 위 칸에서 골라주세요'
+        : '조건은 ‘제작 조건’ 탭에서 골라주세요';
+  } else if (ai.roundsLeft === 1)
+    composerHint = '한 번 더 보낼 수 있어요. 남은 조건을 모두 적어주세요';
   const goNext = () => {
-    const next = items[(selectedIndex + 1) % items.length];
+    // 말로 만드는 칩을 보고 있으면 첫 파일로
+    const next = genView ? items[0] : items[(selectedIndex + 1) % items.length];
+    setGenPicked(false);
     if (next) setSelectedNo(next.itemNo);
   };
+  const pickItem = (itemNo: number) => {
+    setGenPicked(false);
+    setSelectedNo(itemNo);
+  };
+  // '추가 ▾ → 말로 만들기': 빈 칩을 열고 AI 대화 입력창으로
+  const openGen = () => {
+    setGenOpen(true);
+    setGenPicked(true);
+    setChosenTab('chat');
+    requestAnimationFrame(() => composerRef.current?.focus());
+  };
+  const removeGen = () => {
+    flow.reset();
+    setGenOpen(false);
+    setGenPicked(false);
+    setGenRemoving(false);
+  };
+  // 말로 만드는 칩을 골랐거나 파일이 없으면 글을 말로 만들기로 보낸다(비회원은 로그인 안내)
+  const sendsToGen = genView || (items.length === 0 && member);
   // 고객이 고친 칸: 저장하고, AI 제안이 이 칸을 덮지 않게 알린다
   const editItem = (item: DraftQuoteItem, patch: ItemOptionsPatch) => {
     ai.markEdited(editedKeys(item, patch));
@@ -204,208 +504,532 @@ export function QuoteEdit() {
       if (item.itemNo !== selected.itemNo) editItem(item, patch);
     }
   };
+  // 글은 어느 탭에서 보내도 AI 대화 탭에서 답을 본다
+  const send = (text: string) => {
+    setMessage('');
+    setChosenTab('chat');
+    if (sendsToGen) {
+      setGenOpen(true);
+      setGenPicked(true);
+      void flow.send(text);
+      return;
+    }
+    chat.send(text);
+  };
+  const genMore =
+    flow.state.step === 'confirm' ||
+    (flow.state.step === 'reply' &&
+      flow.state.interpretation.kind === 'NEEDS_CLARIFICATION');
+  let genPlaceholder = GEN_PLACEHOLDER.start;
+  if (genMore) genPlaceholder = GEN_PLACEHOLDER.more;
+  else if (flow.versions.length > 0) genPlaceholder = GEN_PLACEHOLDER.edit;
+  let genHint: string | undefined;
+  if (!member) genHint = '말로 만들려면 로그인해주세요';
+  else if (genMaking) genHint = '다 만들면 말로 고칠 수 있어요';
+  // 예시는 보내지 않고 입력창에 더한다(쓰던 글은 지우지 않음). 고객이 고쳐서 보낼 수 있게 입력 칸으로 옮긴다
+  const pickExample = (text: string) => {
+    setMessage((prev) => addExample(prev, text));
+    composerRef.current?.focus();
+  };
+  // 파일 빼기: 고른 탭이 빠지면 오른쪽 이웃(없으면 왼쪽)을 고르고, AI가 채운 값 되돌리기에서 그 파일을 뺀다
+  const openRemove = (item: DraftQuoteItem) => {
+    setRemoveError(null);
+    setRemoving(item);
+  };
+  const confirmRemove = async () => {
+    // 다시 그리기 전에 두 번 눌려도 한 번만 보낸다
+    if (!removing || removeInFlight.current) return;
+    removeInFlight.current = true;
+    const { itemNo } = removing;
+    const index = items.findIndex((i) => i.itemNo === itemNo);
+    const neighbor = items[index + 1] ?? items[index - 1];
+    setRemovePending(true);
+    setRemoveError(null);
+    const result = await draft.removeItem(itemNo);
+    removeInFlight.current = false;
+    setRemovePending(false);
+    if (result.status === 'failed') {
+      setRemoveError(result.message);
+      return;
+    }
+    // 이미 빠져 있었던 것(404)도 뺀 것과 같이 이웃을 고른다. 견적을 받은 요청(409)은 견적서로 간다
+    if (result.status !== 'reloaded') {
+      if (selected?.itemNo === itemNo) setSelectedNo(neighbor?.itemNo);
+      focusAfterRemove.current = neighbor?.itemNo ?? 'empty';
+      const applied = ai.applied;
+      if (applied?.items.some((change) => change.itemNo === itemNo)) {
+        const rest = applied.items.filter((change) => change.itemNo !== itemNo);
+        ai.markApplied(
+          rest.length > 0 || applied.dueDate
+            ? { ...applied, items: rest }
+            : null,
+        );
+      }
+    }
+    setRemoving(null);
+  };
+  const focusAfterClose = (event: Event) => {
+    const target = focusAfterRemove.current;
+    focusAfterRemove.current = null;
+    if (target === null) return;
+    const element =
+      target === 'empty'
+        ? previewRef.current?.querySelector<HTMLElement>('button')
+        : previewRef.current?.querySelector<HTMLElement>(
+            `[data-item-no="${target}"]`,
+          );
+    if (!element) return;
+    event.preventDefault();
+    element.focus();
+  };
+  // 되물음 선택지 금액은 분석이 끝난 파일만 계산한다
+  const priceable = (itemNo: number) => {
+    const item = items.find((i) => i.itemNo === itemNo);
+    const analysis = item && analyses[item.file.fileId];
+    return (
+      analysis !== undefined &&
+      analysis.status === 'SUCCEEDED' &&
+      analysis.computable !== false
+    );
+  };
 
   return (
     <div className="grid gap-6 pt-6 md:pt-8">
       {/* 화면 이름은 위 단계 표시(02 제작 조건)가 보여 준다 (와이어프레임 02) */}
       <h1 className="sr-only">제작 조건</h1>
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-        {/* 넓은 화면에서는 조건을 내려 고르는 동안에도 미리보기가 보이게 붙여 둔다.
-            화면보다 길어지면(올리는 파일 목록 등) 아래 바에 가리지 않게 안에서 내려 본다 */}
-        <section
-          aria-labelledby="preview-title"
-          className="grid overflow-hidden rounded-board border border-border bg-stage lg:sticky lg:top-6 lg:max-h-[calc(100dvh-10rem)] lg:overflow-y-auto"
-        >
-          <div className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-3">
-            <h2
-              id="preview-title"
-              className="text-label font-semibold text-muted-foreground"
-            >
-              미리보기
-            </h2>
-            <div className="ml-auto">
-              <FileTabs
-                items={entries}
-                selectedNo={selected?.itemNo}
-                onSelect={setSelectedNo}
-                onAdd={() => fileInput.current?.click()}
-                addDisabled={locked || items.length >= MAX_QUOTE_ITEMS}
-                reviewItemNos={review?.itemNos}
-              />
-            </div>
-            <input
-              ref={fileInput}
-              type="file"
-              multiple
-              hidden
-              onChange={(event) => {
-                const files = Array.from(event.currentTarget.files ?? []);
-                if (files.length > 0) addFiles(files);
-                event.currentTarget.value = '';
-              }}
-            />
-          </div>
-
-          {/* 3D 뷰어 자리: 치형 담당 컴포넌트(S15P31D110-48 · 56)를 여기에 끼운다.
-              뷰어가 오기 전까지 휴대폰에서는 낮게 두어 AI 카드 · 조건이 첫 화면에 보이게 한다 */}
-          <div
-            data-slot="model-viewer"
-            className="grid min-h-36 place-items-center bg-canvas px-4 py-6 text-center sm:min-h-64 sm:py-10 md:min-h-80"
-          >
-            <p className="text-label text-muted-foreground">
-              3D 미리보기는 준비 중이에요
-            </p>
-          </div>
-
-          <Measurements
-            analysis={selected && analyses[selected.file.fileId]}
-            unavailable={!!selected && unavailable.has(selected.file.fileId)}
-          />
-
-          {/* 파일을 더 올릴 때 쓰는 단위는 왼쪽, 준비 중인 사양서 첨부는 오른쪽에 둔다.
-              화면 어디에 끌어다 놓아도 올라가지만 안내 문구는 두지 않는다(끌면 "놓으면 파일이 추가돼요"가 뜬다) */}
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border px-4 py-2">
-            <fieldset className="flex items-center gap-3" disabled={locked}>
-              <legend className="sr-only">추가할 파일 단위</legend>
-              <span
-                aria-hidden="true"
-                className="text-caption text-muted-foreground"
-              >
-                추가할 파일 단위
-              </span>
-              {UNITS.map((option) => (
-                <label
-                  key={option.value}
-                  className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-label"
-                >
-                  <input
-                    type="radio"
-                    name={unitName}
-                    checked={unit === option.value}
-                    onChange={() => setUnit(option.value)}
-                    className="size-4 accent-primary"
-                  />
-                  {option.label}
-                </label>
-              ))}
-            </fieldset>
-            {/* 사양서 첨부는 PATCH /quotes/{quoteNo}의 specFileId가 붙으면 연다 (P1, 준비 중) */}
-            <span className="flex items-center gap-2 sm:ml-auto">
-              <Button
-                variant="quiet"
-                disabled
-                aria-describedby="spec-pending"
-                className="min-h-11"
-              >
-                도면 · 사양서 첨부
-              </Button>
-              <span
-                id="spec-pending"
-                className="text-caption text-muted-foreground"
-              >
-                준비 중
-              </span>
-            </span>
-          </div>
-
-          {uploads.items.length > 0 && (
-            <div className="border-t border-border p-4">
-              <UploadList
-                items={uploads.items}
-                onRetry={uploads.retry}
-                onRemove={(key) => uploads.remove([key])}
-                disabled={locked}
-              />
-            </div>
-          )}
-        </section>
-
-        <section aria-labelledby="conditions-title" className="grid gap-4">
-          <h2 id="conditions-title" className="text-page">
-            어떻게 제작할까요?
-          </h2>
-          {draft.saveError && (
-            <p
-              role="alert"
-              className="rounded-card bg-danger-bg p-3 text-label text-danger"
-            >
-              <Sentences text={draft.saveError} />
-            </p>
-          )}
-          {catalogError && (
-            <div
-              role="alert"
-              className="flex flex-wrap items-center justify-between gap-3 rounded-card bg-danger-bg p-3"
-            >
-              <p className="text-label text-danger">
-                재질 · 후처리 목록을 불러오지 못했어요.
-              </p>
-              <Button
-                onClick={() => {
-                  setCatalogError(false);
-                  setCatalogAttempt((attempt) => attempt + 1);
-                }}
-              >
-                다시 불러오기
-              </Button>
-            </div>
-          )}
-          {items.length > 0 && (
-            <AiRequest
-              ai={ai}
-              quote={draft.quote}
-              catalog={catalog}
-              onUpdateItem={(itemNo, patch) =>
-                void draft.updateItem(itemNo, patch)
-              }
-              onDueDateChange={(date) => void draft.setDueDate(date)}
-              onSelectItem={setSelectedNo}
-              reviewShown={review !== null}
-              // 저장은 금방 끝나 까닭을 보이지 않고, 올리기 · 분석은 기다리는 까닭을 보인다
-              sendDisabled={draft.saving || sendWait !== undefined}
-              sendWait={sendWait}
+      {/* 넓은 화면은 오른쪽 칸 안에서 조건을 내려 보며, 왼쪽은 파일·치수·첨부 줄을 두고 뷰어가 남은 높이를 채운다.
+          휴대폰은 위에서부터 모델 칩 → 미리보기 → 치수 → 단위 → 탭으로 쌓고, 두 칸 모두 틀 없이 화면 끝까지 채운다
+          (와이어프레임 v1.1 QuoteNewMobile, docs/ui-rules.md 7.3, docs/screens.md 5장 58번) */}
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,28.75rem)]">
+        {/* 파일이 없으면(마지막 파일을 뺐거나 파일 없이 만든 견적) 첫 화면과 같은 파일 올리기 칸을 둔다 (docs/screens.md 5장 56번) */}
+        <div ref={previewRef} className="contents">
+          {empty ? (
+            <ModelDropZone
+              unit={unit}
+              onUnitChange={setUploadUnit}
+              onFiles={addFiles}
               disabled={locked}
-            />
-          )}
-          {selected && catalog ? (
-            <>
-              <ItemConditions
-                key={selected.itemNo}
-                item={selected}
-                materials={catalog.materials}
-                finishes={catalog.finishes}
-                dueDate={draft.quote.requestedDueDate}
-                onChange={(patch) => editItem(selected, patch)}
-                onDueDateChange={editDueDate}
-                onApplyToAll={items.length > 1 ? applyToAll : undefined}
-                appliedToAll={items.every((item) =>
-                  sameOptions(item.options, selected.options),
+              // 파일이 없으면 회원 고객의 글은 말로 만들기로 간다 (docs/screens.md 5장 72번)
+              textToModel={member}
+            >
+              {uploads.items.length > 0 && (
+                <UploadList
+                  items={uploads.items}
+                  onRetry={uploads.retry}
+                  onRemove={(key) => uploads.remove([key])}
+                  disabled={locked}
+                />
+              )}
+            </ModelDropZone>
+          ) : (
+            <section
+              aria-labelledby="preview-title"
+              className="flex min-w-0 flex-col overflow-hidden rounded-board border border-border bg-stage max-md:-mx-4 max-md:rounded-none max-md:border-x-0 lg:overflow-clip"
+            >
+              {/* 휴대폰은 '미리보기' 제목을 읽는 사람에게만 두고 모델 칩 줄이 화면 끝에서 끝까지 옆으로 밀린다 */}
+              <div className="flex shrink-0 flex-wrap items-center gap-3 border-b border-border px-4 py-3 max-md:px-0 max-md:py-1">
+                <h2
+                  id="preview-title"
+                  className="text-label font-semibold text-muted-foreground max-md:sr-only"
+                >
+                  미리보기
+                </h2>
+                <div className="ml-auto min-w-0 max-w-full max-md:w-full">
+                  <FileTabs
+                    items={entries}
+                    selectedNo={genView ? undefined : selected?.itemNo}
+                    onSelect={pickItem}
+                    onAdd={() => fileInput.current?.click()}
+                    onRemove={openRemove}
+                    removeDisabled={locked}
+                    addDisabled={locked || items.length >= MAX_QUOTE_ITEMS}
+                    reviewItemNos={review?.itemNos}
+                    gen={
+                      genChip
+                        ? {
+                            name: genName,
+                            badge: genState?.badge ?? null,
+                            dot: done.unseen !== null,
+                            selected: genView,
+                            onSelect: () => setGenPicked(true),
+                            // 만드는 동안 · 접수 · 견적에 넣는 중에는 '그만 만들기'를 쓴다
+                            onRemove:
+                              genMaking ||
+                              flow.creating ||
+                              flow.state.step === 'interpreting' ||
+                              gen.accept.accepting
+                                ? undefined
+                                : () => setGenRemoving(true),
+                          }
+                        : undefined
+                    }
+                    onAddText={openGen}
+                  />
+                </div>
+                <input
+                  ref={fileInput}
+                  type="file"
+                  multiple
+                  hidden
+                  onChange={(event) => {
+                    const files = Array.from(event.currentTarget.files ?? []);
+                    if (files.length > 0) addFiles(files);
+                    event.currentTarget.value = '';
+                  }}
+                />
+              </div>
+
+              {/* 다른 모델 · 제작 조건을 보는 동안 다 만들면 모델 칸 왼쪽 아래에 알린다(와이어프레임 v1.1).
+                  화면 읽기가 알림을 읽도록 알림 칸은 늘 그려 둔다 (docs/screens.md 5장 43번) */}
+              <div className="relative flex flex-col lg:min-h-0 lg:flex-1">
+                {genView ? (
+                  <GenStage flow={flow} />
+                ) : (
+                  <FileModelViewer
+                    file={selected?.file ?? null}
+                    analysis={selected && analyses[selected.file.fileId]}
+                    inaccessible={
+                      !!selected && inaccessible.has(selected.file.fileId)
+                    }
+                    analysisUnavailable={
+                      !!selected && unavailable.has(selected.file.fileId)
+                    }
+                    onRetryAnalysis={retryAnalyses}
+                    reanalyze={
+                      selected && {
+                        pending: reanalysis.pending.has(selected.file.fileId),
+                        error: reanalysis.errors[selected.file.fileId] ?? null,
+                        // AI가 읽는 동안 분석이 바뀌면 판이 바뀌어 결과가 버려진다 (docs/screens.md 5장 22번)
+                        disabled: locked,
+                        onReanalyze: () =>
+                          reanalysis.reanalyze(selected.file.fileId),
+                      }
+                    }
+                    enabled={sessionReady}
+                    scopeKey={viewerScope}
+                  />
                 )}
+                <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex [&_section]:pointer-events-auto">
+                  <GenDoneNotice
+                    name={genName}
+                    versions={flow.versions}
+                    index={done.notice}
+                    onView={() => {
+                      setGenPicked(true);
+                      setChosenTab('chat');
+                    }}
+                    onDismiss={done.dismiss}
+                  />
+                </div>
+              </div>
+
+              {!genView && (
+                <Measurements
+                  analysis={selected && analyses[selected.file.fileId]}
+                  unavailable={
+                    !!selected && unavailable.has(selected.file.fileId)
+                  }
+                />
+              )}
+
+              {/* 파일을 더 올릴 때 쓰는 단위는 왼쪽, 사양서 첨부는 오른쪽에 둔다.
+              화면 어디에 끌어다 놓아도 올라가지만 안내 문구는 두지 않는다(끌면 "놓으면 파일이 추가돼요"가 뜬다) */}
+              <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-t border-border px-4 py-2">
+                <UnitField
+                  label="추가할 파일 단위"
+                  value={unit}
+                  onValueChange={setUploadUnit}
+                  disabled={locked}
+                  className="gap-3"
+                />
+                {/* 붙이면 AI 대화 탭에서 사양서를 읽히는 법을 보인다 (docs/screens.md 5장 63 · 64번).
+                    AI가 읽는 동안 바꾸면 판이 바뀌어 결과가 버려져 잠근다 */}
+                <SpecAttachment
+                  state={spec}
+                  onAttached={() => setChosenTab('chat')}
+                  disabled={locked}
+                />
+              </div>
+
+              {uploads.items.length > 0 && (
+                <div className="shrink-0 border-t border-border p-4">
+                  <UploadList
+                    items={uploads.items}
+                    onRetry={uploads.retry}
+                    onRemove={(key) => uploads.remove([key])}
+                    disabled={locked}
+                  />
+                </div>
+              )}
+            </section>
+          )}
+        </div>
+
+        <AssistantPanel
+          // 휴대폰은 틀 없이 화면 끝까지 채우고 내용 높이대로 둔다 (docs/ui-rules.md 7.3). 첫 화면(QuoteStart)은 그대로.
+          // 말로 만드는 칩을 보는 동안은 화면 아래 낮은 시트(40%)로 올려 모델과 대화를 함께 보이고, 손잡이로 펼친다 (docs/screens.md 5장 73번)
+          className={
+            genView
+              ? cn(
+                  'max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-30 max-md:min-h-0 max-md:rounded-t-board max-md:rounded-b-none max-md:border-x-0 max-md:border-b-0 max-md:shadow-dialog lg:h-[clamp(34rem,calc(100dvh-17rem),52rem)]',
+                  sheetOpen ? 'max-md:h-[85dvh]' : 'max-md:h-[40dvh]',
+                )
+              : 'max-md:-mx-4 max-md:min-h-0 max-md:rounded-none max-md:border-0 max-md:bg-background lg:h-[clamp(34rem,calc(100dvh-17rem),52rem)]'
+          }
+          top={
+            genView && (
+              <SheetHandle
+                open={sheetOpen}
+                onToggle={() => setSheetOpen((open) => !open)}
+              />
+            )
+          }
+          tab={tab}
+          onTabChange={setChosenTab}
+          // 답할 물음이 남으면 탭 이름 옆에 노란 점. 노랑은 고객이 할 일 색이다 (docs/ui-rules.md 5.6)
+          conditionsBadge={
+            unanswered > 0 && (
+              <>
+                <span
+                  aria-hidden="true"
+                  className="size-2 shrink-0 rounded-full bg-warning"
+                />
+                <span className="sr-only">답할 물음이 있어요</span>
+              </>
+            )
+          }
+          chat={
+            genView ? (
+              <>
+                <ChatLog
+                  label="AI 대화"
+                  intro={
+                    flow.state.step === 'idle' &&
+                    flow.versions.length === 0 && (
+                      <GenIntro member={member} quoteNo={quote.quoteNo} />
+                    )
+                  }
+                  scrollKey={`${flow.versions.length}:${flow.state.step}:${gen.accept.error ?? ''}`}
+                  className="flex-1 px-4"
+                >
+                  {member && (
+                    <GenChat
+                      flow={flow}
+                      proceed={{
+                        proceed: (jobId) => void gen.accept.proceed(jobId),
+                        accepting: gen.accept.accepting,
+                        error: gen.accept.error,
+                      }}
+                      onOpenConditions={() => setChosenTab('conditions')}
+                    />
+                  )}
+                </ChatLog>
+                {flow.versions.length > 0 && (
+                  <ExampleChips
+                    label={MODEL_EXAMPLES_LABEL}
+                    examples={modelExamples(
+                      hasKeyring(flow.versions, flow.selected),
+                    )}
+                    onPick={pickExample}
+                    disabled={genMaking}
+                    className="px-4"
+                  />
+                )}
+              </>
+            ) : (
+              <ConditionsChat
+                chat={chat}
+                ai={ai}
+                quote={quote}
+                catalog={catalog}
+                priceable={priceable}
+                waitText={waitText}
+                spec={spec.unread ? spec.spec : null}
+                onUpdateItem={(itemNo, patch) =>
+                  void draft.updateItem(itemNo, patch)
+                }
+                onDueDateChange={(date) => void draft.setDueDate(date)}
+                onSelectItem={(itemNo) => setSelectedNo(itemNo)}
+                onPickExample={pickExample}
                 disabled={locked}
               />
-              {selectedEstimate && <ItemEstimate view={selectedEstimate} />}
-            </>
-          ) : (
-            !catalogError && (
-              <p className="text-label text-muted-foreground">
-                {selected ? '조건을 불러오는 중이에요' : '파일을 추가해주세요'}
+            )
+          }
+          conditions={
+            // 열 최소 폭 0: 안의 긴 글(파일 이름 등)이 열을 넓혀 탭 칸이 옆으로 넘치지 않게 (docs/ui-rules.md 4.2)
+            <div className="grid grid-cols-1 gap-6 pb-4">
+              {/* 읽는 동안 조건 · 파일은 잠근다 (그사이 견적이 바뀌면 결과가 버려지고 회차만 쓰인다).
+                  문구와 함께 새로 그리면 읽히지 않아 상태 영역은 늘 두고 글만 바꾼다 (docs/ui-rules.md 10.4) */}
+              <p
+                role="status"
+                className={
+                  ai.interpreting
+                    ? 'text-label text-muted-foreground'
+                    : 'sr-only'
+                }
+              >
+                {ai.interpreting && (
+                  <Sentences text="AI가 요청 글을 읽고 있어요. 다 읽으면 조건을 고칠 수 있어요." />
+                )}
+              </p>
+              {sourceText && (
+                // 휴대폰은 제목 줄만 두고 '원문 보기'로 펼친다. 넓은 화면은 늘 세 줄까지 보인다
+                <ChatCard
+                  title={
+                    filledShown ? 'AI가 내 글을 보고 채웠어요' : '내가 쓴 글'
+                  }
+                  aside={
+                    <Button
+                      variant="quiet"
+                      size="sm"
+                      aria-expanded={sourceOpen}
+                      aria-controls={sourceId}
+                      onClick={() => setSourceOpen((open) => !open)}
+                      className="md:hidden"
+                    >
+                      {sourceOpen ? '원문 접기' : '원문 보기'}
+                      <ChevronDown
+                        aria-hidden="true"
+                        className={cn(sourceOpen && 'rotate-180')}
+                      />
+                    </Button>
+                  }
+                >
+                  <p
+                    id={sourceId}
+                    className={cn(
+                      'line-clamp-3 whitespace-pre-wrap text-muted-foreground',
+                      sourceOpen ? 'max-md:line-clamp-none' : 'max-md:hidden',
+                    )}
+                  >
+                    {sourceText}
+                  </p>
+                </ChatCard>
+              )}
+              {catalogError && (
+                <RetryAlert
+                  message="재질 · 후처리 목록을 불러오지 못했어요."
+                  actionLabel="다시 불러오기"
+                  onRetry={() => {
+                    setCatalogError(false);
+                    setCatalogAttempt((attempt) => attempt + 1);
+                  }}
+                />
+              )}
+              {genView ? (
+                // 말로 만드는 모양은 아직 견적 품목이 아니라 조건을 고를 수 없다
+                <p className="text-label text-muted-foreground">
+                  모양을 확정하면 조건을 고를 수 있어요.
+                </p>
+              ) : selected && catalog ? (
+                <>
+                  <ItemConditions
+                    key={selected.itemNo}
+                    quoteNo={quote.quoteNo}
+                    item={selected}
+                    materials={catalog.materials}
+                    finishes={catalog.finishes}
+                    dueDate={quote.requestedDueDate}
+                    onChange={(patch) => editItem(selected, patch)}
+                    onDueDateChange={editDueDate}
+                    onApplyToAll={items.length > 1 ? applyToAll : undefined}
+                    appliedToAll={items.every((item) =>
+                      sameOptions(item.options, selected.options),
+                    )}
+                    recommended={recommendedFields(
+                      filled,
+                      quote,
+                      selected.itemNo,
+                    )}
+                    // 합계 미리보기가 실패하면(한도 등) 재질 금액도 부르지 않아 합계가 한도를 쓰게 한다
+                    priceable={priceable(selected.itemNo) && !estimate.failed}
+                    selectedPrice={selectedPrice}
+                    priceCache={materialPrices}
+                    disabled={locked}
+                  />
+                  {selectedEstimate && <ItemEstimate view={selectedEstimate} />}
+                </>
+              ) : (
+                !catalogError && (
+                  <p className="text-label text-muted-foreground">
+                    {selected
+                      ? '조건을 불러오는 중이에요'
+                      : '파일을 추가해주세요'}
+                  </p>
+                )
+              )}
+            </div>
+          }
+          // 저장 실패는 AI가 채운 값에서도 생겨 어느 탭에서든 보이게 입력창 위에 둔다
+          alert={
+            draft.saveError && (
+              <p
+                role="alert"
+                className="rounded-card bg-danger-bg p-3 text-label text-danger"
+              >
+                <Sentences text={draft.saveError} />
               </p>
             )
-          )}
-        </section>
+          }
+          composer={
+            <ChatComposer
+              {...ASSISTANT_COMPOSER}
+              // 파일 칩을 고르면 조건 글, 말로 만드는 칩이면 모양 글을 받는다 (docs/screens.md 5장 46번 · 72번)
+              placeholder={
+                sendsToGen
+                  ? genPlaceholder
+                  : tab === 'conditions'
+                    ? CONDITIONS_TAB_PLACEHOLDER
+                    : CONDITION_PLACEHOLDER
+              }
+              value={message}
+              onValueChange={setMessage}
+              onSend={send}
+              inputRef={composerRef}
+              hint={sendsToGen ? genHint : composerHint}
+              disabled={
+                draft.finalizing ||
+                gate.checking ||
+                (sendsToGen
+                  ? !member || genMaking || flow.creating
+                  : ai.limitReached)
+              }
+              sending={
+                sendsToGen
+                  ? flow.state.step === 'interpreting'
+                  : ai.interpreting
+              }
+              maxLength={sendsToGen ? MAX_MODEL_TEXT : MAX_INTERPRET_TEXT}
+            />
+          }
+        />
       </div>
+
+      {/* 휴대폰 시트가 덮는 만큼 아래를 비워 모델 칸 끝까지 내려 볼 수 있게 한다 */}
+      {genView && (
+        <div
+          aria-hidden="true"
+          className={cn('md:hidden', sheetOpen ? 'h-[85dvh]' : 'h-[40dvh]')}
+        />
+      )}
 
       {/* 넓은 화면에서는 요약 줄을 금액 · 버튼과 같은 줄에 맞추고, 작은 설명만 그 위에 둔다.
           준비 상태 글은 요약 줄 아래에 두고 금액 · 버튼은 두 줄 가운데에 맞춘다. 운영자 확인 상자는 금액 왼쪽(2열)에 둔다.
           금액이 없을 때도 버튼은 오른쪽 끝(4열)에 둔다.
           내용은 본문 폭에 맞추고, 바탕 · 위 선만 화면 끝까지 칠한다(border-image 바깥 칠은 가로 스크롤을 만들지 않는다) */}
-      <footer className="sticky bottom-0 z-10 grid gap-3 py-3 [border-image:linear-gradient(var(--color-border)_0_1px,var(--color-background)_0)_fill_0//0_100vmax] lg:grid-cols-[minmax(0,1fr)_auto_auto_auto] lg:items-center lg:gap-x-4 lg:gap-y-0.5">
+      <footer
+        className={cn(
+          'sticky bottom-0 z-10 grid gap-3 py-3 [border-image:linear-gradient(var(--color-border)_0_1px,var(--color-background)_0)_fill_0//0_100vmax] lg:grid-cols-[minmax(0,1fr)_auto_auto_auto] lg:items-center lg:gap-x-4 lg:gap-y-0.5',
+          // 휴대폰에서 말로 만드는 칩을 보는 동안은 시트가 아래를 쓴다. 그동안 견적 받기는 막혀 있다(모양을 확정해야 받는다)
+          genView && 'max-md:hidden',
+        )}
+      >
         {/* 좁은 화면에서는 요약 줄을 읽는 사람에게만 남긴다(바로 위 조건 칸과 같은 내용) */}
-        {selected && (
+        {selected && !genView && (
           <div className="min-w-0 max-lg:sr-only lg:contents">
             <p className="text-caption text-muted-foreground lg:col-span-4">
-              나의 제작 요청 · 파일 {selectedIndex + 1} / {items.length}
+              나의 제작 요청 · 모델 {selectedIndex + 1} / {items.length}
             </p>
             <p className="flex min-w-0 items-baseline gap-1 text-body font-medium">
               <span className="min-w-0 truncate">
@@ -415,23 +1039,20 @@ export function QuoteEdit() {
                     {' · '}
                   </>
                 )}
-                {requestConditions(
-                  selected,
-                  catalog,
-                  draft.quote.requestedDueDate,
-                )}
+                {itemConditionsLine(selected, catalog, quote.requestedDueDate)}
               </span>
               {selectedEstimate?.kind === 'price' && (
-                <span
-                  className={cn(
-                    'shrink-0 text-muted-foreground',
-                    selectedEstimate.updating && 'opacity-60',
-                  )}
-                >
+                <span className="shrink-0 text-muted-foreground">
                   ·{' '}
                   <Money
                     amount={selectedEstimate.price.lineTotal}
-                    className="font-semibold text-foreground"
+                    // 다시 계산하는 동안은 투명도 대신 흐린 글자색 (docs/ui-rules.md 10.3)
+                    className={cn(
+                      'font-semibold',
+                      selectedEstimate.updating
+                        ? 'text-muted-foreground'
+                        : 'text-foreground',
+                    )}
                   />
                 </span>
               )}
@@ -439,16 +1060,21 @@ export function QuoteEdit() {
           </div>
         )}
         <FinalizeStatus
-          summary={summary}
+          summary={finalSummary}
           review={review}
           checkFailed={estimate.checkFailed}
+          specNote={
+            spec.unread && !ai.limitReached
+              ? 'AI 대화로 사양서를 먼저 보내주세요.'
+              : undefined
+          }
           compact={!detailOpen}
           className={cn(statusBelow && 'lg:col-start-1 lg:row-start-3')}
         />
         <EstimateTotal
           view={totalView}
           onRetry={estimate.retry}
-          requestedDueDate={draft.quote.requestedDueDate}
+          requestedDueDate={quote.requestedDueDate}
           open={detailOpen}
           onOpenChange={setDetailOpen}
           className={cn(
@@ -458,20 +1084,23 @@ export function QuoteEdit() {
         <div
           className={cn(
             'grid gap-2 lg:col-start-4 lg:flex',
-            items.length > 1 && 'grid-cols-[auto_1fr]',
+            // 좁은 화면은 두 버튼을 같은 폭으로 나눈다 (docs/ui-rules.md 7.2)
+            items.length > 1 && 'grid-cols-2',
             statusBelow && 'lg:row-span-2 lg:row-start-2',
           )}
         >
-          {/* 파일이 하나면 넘어갈 파일이 없어 두지 않는다 */}
-          {items.length > 1 && <Button onClick={goNext}>다음 파일</Button>}
+          {/* 파일이 하나면 넘어갈 모델이 없어 두지 않는다 */}
+          {items.length > 1 && <Button onClick={goNext}>다음 모델</Button>}
           <Button
             variant="primary"
             onClick={gate.request}
             disabled={
-              !summary.allReady ||
+              !finalSummary.allReady ||
               draft.saving ||
               uploads.busy ||
-              ai.interpreting
+              spec.busy ||
+              ai.interpreting ||
+              chat.pending !== null
             }
             loading={draft.finalizing || gate.checking}
             loadingText={gate.checking ? '확인하는 중' : '견적 받는 중'}
@@ -500,12 +1129,82 @@ export function QuoteEdit() {
         </div>
       )}
 
+      <RemoveItemConfirm
+        item={removing}
+        pending={removePending}
+        error={removeError}
+        onOpenChange={(open) => {
+          if (!open) setRemoving(null);
+        }}
+        onConfirm={() => void confirmRemove()}
+        onCloseAutoFocus={focusAfterClose}
+      />
+
       <FinalizeConfirm
         open={gate.confirmOpen}
         onOpenChange={gate.setConfirmOpen}
         onConfirm={gate.confirm}
       />
+
+      <GenRemoveConfirm
+        name={genName}
+        open={genRemoving}
+        onOpenChange={setGenRemoving}
+        onConfirm={removeGen}
+      />
     </div>
+  );
+}
+
+/**
+ * 휴대폰 AI 대화 시트의 손잡이. 누르면 시트를 펼치거나 접는다(지난 대화 · 제작 조건 탭을 크게 본다).
+ * 끌어 올리기는 돌리기 · 스크롤과 겹쳐 두지 않고 누르기만 받는다. 넓은 화면에는 시트가 아니라 두지 않는다
+ */
+function SheetHandle({
+  open,
+  onToggle,
+}: Readonly<{ open: boolean; onToggle: () => void }>) {
+  return (
+    <button
+      type="button"
+      aria-expanded={open}
+      aria-label={open ? 'AI 대화 작게 보기' : 'AI 대화 크게 보기'}
+      onClick={onToggle}
+      className="flex min-h-11 w-full shrink-0 items-center justify-center md:hidden"
+    >
+      <span aria-hidden="true" className="h-1 w-10 rounded-full bg-input" />
+    </button>
+  );
+}
+
+/**
+ * 말로 만드는 칩을 막 열었을 때 AI 대화 맨 위 안내. 비회원은 말로 만들기를 쓸 수 없어(작업 API는 회원 고객만) 로그인을 안내한다
+ */
+function GenIntro({
+  member,
+  quoteNo,
+}: Readonly<{ member: boolean; quoteNo: string }>) {
+  if (!member) {
+    return (
+      <ChatCard title="말로 만들려면 로그인해주세요">
+        <div className="flex justify-end">
+          <Link
+            href={loginHref(quoteEditPath(quoteNo))}
+            className={buttonVariants({ size: 'sm' })}
+          >
+            로그인
+          </Link>
+        </div>
+      </ChatCard>
+    );
+  }
+  return (
+    <ChatCard title="만들고 싶은 모양을 적어주세요">
+      <p className="text-foreground">
+        <Sentences text="피규어 · 키링 · 소품처럼 모양이 중요한 물건에 잘 맞아요." />
+      </p>
+      <ChatNote>치수가 정확해야 하는 부품은 파일로 올려주세요.</ChatNote>
+    </ChatCard>
   );
 }
 
@@ -538,7 +1237,7 @@ function Measurements({
   return (
     <dl
       className={cn(
-        'grid border-t border-border',
+        'grid shrink-0 border-t border-border',
         MEASUREMENT_COLUMNS[rows.length],
       )}
     >
@@ -555,30 +1254,4 @@ function Measurements({
       ))}
     </dl>
   );
-}
-
-/**
- * 아래 요약 한 줄 "bracket_v3.stl · 스탠다드 화이트 · 5개 · 연마 · 10-30"(와이어프레임 02)에서
- * 파일 이름 뒤의 조건. 파일 이름은 고정폭 글꼴로 따로 감싼다
- */
-function requestConditions(
-  item: DraftQuoteItem,
-  catalog: { materials: Material[]; finishes: Finish[] } | null,
-  dueDate: string | null,
-) {
-  const { options } = item;
-  const material = catalog?.materials.find(
-    (m) => m.code === options.materialCode,
-  );
-  const finishNames = options.finishCodes
-    .map((code) => catalog?.finishes.find((f) => f.code === code)?.name ?? code)
-    .join(' · ');
-  return [
-    material?.name ?? '재질 선택 필요',
-    options.quantity ? `${options.quantity}개` : '수량 선택 필요',
-    finishNames || '기본 후처리',
-    dueDate?.slice(5),
-  ]
-    .filter(Boolean)
-    .join(' · ');
 }

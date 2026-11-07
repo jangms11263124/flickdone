@@ -6,11 +6,13 @@ import { apiError, countCalls, json } from '@/lib/api/test-backend';
 import type { ModelJobCreate } from '../api/model-jobs-api';
 import { createBody, initialDraft } from '../utils/plan-draft';
 import {
+  holeInterpretation,
+  holeJob,
   interpretation,
   modelJob,
   succeededJob,
 } from '../utils/test-model-job';
-import { sseBackend } from '../utils/test-sse';
+import { sseBackend } from '@/lib/api/test-sse';
 import { useTextToModel } from './use-text-to-model';
 
 const INTERPRET = 'POST /api/v1/model-jobs/interpret';
@@ -18,6 +20,23 @@ const CREATE = 'POST /api/v1/model-jobs';
 
 const body = (): ModelJobCreate =>
   createBody(interpretation(), initialDraft(interpretation()));
+
+/** 접수한 생성형 단계가 받은 해석과 맞지 않음 (docs/api.md 14장, S15P31D110-258) */
+const mismatch = () =>
+  json(400, {
+    error: {
+      code: 'VALIDATION_FAILED',
+      message: '요청 형식이 올바르지 않습니다',
+      details: {
+        fields: [
+          {
+            path: 'interpretationId',
+            reason: '해석 결과와 다른 계획입니다. 문장을 다시 해석해 주세요',
+          },
+        ],
+      },
+    },
+  });
 
 beforeEach(() => setAccessToken('token'));
 afterEach(() => {
@@ -81,6 +100,47 @@ describe('useTextToModel', () => {
     expect(result.current.interpretError).toBe(
       '글을 읽지 못했어요. 다시 보내주세요.',
     );
+  });
+
+  it('하지 않는 요청(색) 뒤 입력창 글은 덧붙이지 않고 새로 해석한다 (되물음의 답만 덧붙인다)', async () => {
+    let color = true;
+    const server = sseBackend({
+      [INTERPRET]: () =>
+        json(
+          200,
+          color
+            ? interpretation({
+                kind: 'UNSUPPORTED',
+                plan: null,
+                warnings: [
+                  {
+                    code: 'COLOR_IS_MATERIAL',
+                    message: '출력물 색은 재질 선택에서 정해요.',
+                  },
+                ],
+              })
+            : interpretation(),
+        ),
+    });
+    const { result } = renderHook(() => useTextToModel());
+    await act(async () => {
+      await result.current.interpret('빨간색으로 만들어 줘');
+    });
+    expect(result.current.state.step).toBe('reply');
+
+    color = false;
+    await act(async () => {
+      await result.current.send('아기 고양이 키링');
+    });
+
+    expect(server.calls[1]?.body).toEqual({
+      text: '아기 고양이 키링',
+      sourceFileId: null,
+    });
+    expect(result.current.state).toMatchObject({
+      step: 'confirm',
+      text: '아기 고양이 키링',
+    });
   });
 
   it('처음 글 해석이 실패하면 처음으로, 다시 보내도 풀리지 않는 실패는 할 일을 알린다', async () => {
@@ -185,6 +245,122 @@ describe('useTextToModel', () => {
       plan: failed.plan,
       output: failed.output,
     });
+  });
+
+  it('받은 해석과 맞지 않으면 처음 입력으로 돌아가 안내하고, 다시 보낸 글은 덧붙이지 않고 새로 해석한다', async () => {
+    const server = sseBackend({
+      [INTERPRET]: () => json(200, interpretation()),
+      [CREATE]: mismatch,
+    });
+    const { result } = renderHook(() => useTextToModel());
+    await act(async () => {
+      await result.current.interpret('아기 고양이 키링');
+    });
+
+    let entered = true;
+    await act(async () => {
+      entered = await result.current.confirm(body());
+    });
+
+    expect(entered).toBe(false);
+    expect(result.current.state).toEqual({ step: 'idle' });
+    expect(result.current.interpretError).toBe('글을 다시 보내주세요.');
+    // 확인 카드는 닫혔으므로 카드 문구로 두지 않는다
+    expect(result.current.createError).toBeNull();
+
+    await act(async () => {
+      await result.current.send('아기 고양이 키링');
+    });
+    const interpretCalls = server.calls.filter(
+      (c) => `${c.method} ${c.path}` === INTERPRET,
+    );
+    expect(interpretCalls).toHaveLength(2);
+    expect(interpretCalls[1]?.body).toEqual({
+      text: '아기 고양이 키링',
+      sourceFileId: null,
+    });
+    expect(result.current.state).toMatchObject({
+      step: 'confirm',
+      text: '아기 고양이 키링',
+    });
+    expect(result.current.interpretError).toBeNull();
+  });
+
+  it('접수를 기다리는 동안 더 쓴 글을 해석하고 있으면, 해석과 맞지 않아도 그 해석이 이어받는다', async () => {
+    // 접수 거절이 먼저, 더 쓴 글의 해석 응답이 나중에 온다
+    let reject: () => void = () => {};
+    let answer: () => void = () => {};
+    let round = 0;
+    sseBackend({
+      [INTERPRET]: () =>
+        round++ === 0
+          ? json(200, interpretation())
+          : new Promise<Response>((resolve) => {
+              answer = () =>
+                resolve(
+                  json(200, interpretation({ interpretationId: 'int_2' })),
+                );
+            }),
+      [CREATE]: () =>
+        new Promise<Response>((resolve) => {
+          reject = () => resolve(mismatch());
+        }),
+    });
+    const { result } = renderHook(() => useTextToModel());
+    await act(async () => {
+      await result.current.interpret('아기 고양이 키링');
+    });
+
+    let creating: Promise<boolean> = Promise.resolve(true);
+    act(() => {
+      creating = result.current.confirm(body());
+    });
+    let appending: Promise<boolean> = Promise.resolve(false);
+    act(() => {
+      appending = result.current.appendText('꼬리는 위로');
+    });
+    expect(result.current.state.step).toBe('interpreting');
+    await act(async () => {
+      reject();
+      await creating;
+    });
+    expect(result.current.state.step).toBe('interpreting');
+    await act(async () => {
+      answer();
+      await appending;
+    });
+
+    expect(result.current.state).toMatchObject({
+      step: 'confirm',
+      text: '아기 고양이 키링 꼬리는 위로',
+      interpretation: { interpretationId: 'int_2' },
+    });
+    expect(result.current.interpretError).toBeNull();
+    expect(result.current.createError).toBeNull();
+  });
+
+  it('실패 카드의 다시 만들기가 해석과 맞지 않아도 처음 입력으로 돌아간다', async () => {
+    const failed = modelJob({
+      status: 'FAILED',
+      failure: {
+        code: 'GENERATION_FAILED',
+        message: '',
+        retryable: true,
+        details: {},
+      },
+    });
+    sseBackend({ [CREATE]: mismatch });
+    const { result } = renderHook(() => useTextToModel());
+    act(() => result.current.resume(failed));
+
+    await act(async () => {
+      await result.current.retry();
+    });
+
+    expect(result.current.state).toEqual({ step: 'idle' });
+    expect(result.current.tracked.job).toBeNull();
+    expect(result.current.interpretError).toBe('글을 다시 보내주세요.');
+    expect(result.current.createError).toBeNull();
   });
 
   it('그만 만들기가 되면 확인 카드로 돌아가고, 확인 카드에서 더 쓴 글은 처음 글에 덧붙여 다시 해석한다', async () => {
@@ -403,6 +579,48 @@ describe('useTextToModel', () => {
       text: '아기 고양이 키링',
       draft: { size: '300', keyring: { enabled: true, hole: '4', band: '2' } },
     });
+  });
+});
+
+describe('useTextToModel 정밀 편집', () => {
+  it('기본은 확인 카드로 가고, 수치로 실패해 돌아오면 수치 고치기 카드', async () => {
+    sseBackend({
+      [INTERPRET]: () => json(200, holeInterpretation()),
+      [CREATE]: () =>
+        json(
+          202,
+          holeJob({
+            status: 'FAILED',
+            failure: {
+              code: 'OPERATION_FAILED',
+              message: '',
+              retryable: false,
+              details: { operationIndex: 0 },
+            },
+          }),
+        ),
+    });
+    const { result } = renderHook(() =>
+      useTextToModel({ sourceFileId: 'fil_1' }),
+    );
+    await act(async () => {
+      await result.current.interpret('구멍 뚫어 줘');
+    });
+    expect(result.current.state.step).toBe('confirm');
+    expect(result.current.preciseValues).toBe(false);
+
+    await act(async () => {
+      await result.current.confirm(
+        createBody(holeInterpretation(), initialDraft(holeInterpretation())),
+      );
+    });
+    act(() => result.current.editValues());
+
+    expect(result.current.state).toMatchObject({
+      step: 'confirm',
+      from: { failure: { code: 'OPERATION_FAILED' } },
+    });
+    expect(result.current.preciseValues).toBe(true);
   });
 });
 
@@ -724,6 +942,56 @@ describe('useTextToModel 결과 · 말로 고치기', () => {
       jobId: 'mjb_7',
       base: 0,
     });
+  });
+
+  it('고치기 접수가 해석과 맞지 않으면 다 만든 모양은 남기고, 다시 보낸 글로 고른 모양을 고친다', async () => {
+    let created = 0;
+    const server = sseBackend({
+      [INTERPRET]: (call) =>
+        json(
+          200,
+          (call.body as { sourceJobId?: string }).sourceJobId
+            ? shapeEdit()
+            : interpretation(),
+        ),
+      [CREATE]: () => {
+        created += 1;
+        return created === 1 ? json(202, modelJob()) : mismatch();
+      },
+      'GET /api/v1/model-jobs/mjb_1': () => json(200, succeededJob()),
+    });
+    const { result } = renderHook(() => useTextToModel());
+    await act(async () => {
+      await result.current.interpret('아기 고양이 키링');
+    });
+    await act(async () => {
+      await result.current.confirm(body());
+    });
+    await waitFor(() => expect(result.current.versions).toHaveLength(1));
+    await act(async () => {
+      await result.current.edit('꼬리를 위로');
+    });
+
+    await act(async () => {
+      await result.current.confirm(
+        createBody(shapeEdit(), initialDraft(shapeEdit())),
+      );
+    });
+
+    expect(result.current.state).toEqual({ step: 'idle' });
+    expect(result.current.interpretError).toBe('글을 다시 보내주세요.');
+    expect(result.current.versions).toHaveLength(1);
+    expect(result.current.selected).toBe(0);
+
+    await act(async () => {
+      await result.current.send('꼬리를 위로');
+    });
+    expect(server.calls.at(-1)?.body).toEqual({
+      text: '꼬리를 위로',
+      sourceFileId: null,
+      sourceJobId: 'mjb_1',
+    });
+    expect(result.current.state).toMatchObject({ step: 'confirm', base: 0 });
   });
 
   it('모양이 없으면 edit는 보내지 않는다', async () => {

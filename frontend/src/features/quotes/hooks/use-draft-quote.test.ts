@@ -43,6 +43,7 @@ function initialQuote(): DraftQuote {
     items: [1, 2].map((itemNo) => ({
       itemNo,
       file: { fileId: `fil_${itemNo}`, name: `${itemNo}.stl` },
+      draftOptions: null,
       options: {
         materialCode: 'STD_GREY',
         quantity: 5,
@@ -50,6 +51,7 @@ function initialQuote(): DraftQuote {
         layerHeightMm: null,
       },
     })),
+    specFile: null,
     interpretation: null,
   };
 }
@@ -87,8 +89,14 @@ function quoteBackend({
     },
     'PATCH /api/v1/quotes/Q-1': async (call) => {
       await patches.shift()?.opened;
-      server.requestedDueDate =
-        (call.body as QuotePatch).requestedDueDate ?? null;
+      const body = call.body as QuotePatch;
+      if (body.specFileId !== undefined) {
+        server.specFile = body.specFileId
+          ? { fileId: body.specFileId, name: 'spec.pdf', interpreted: false }
+          : null;
+      } else {
+        server.requestedDueDate = body.requestedDueDate ?? null;
+      }
       server.baseVersion = nextVersion(server.baseVersion);
       return json(200, structuredClone(server));
     },
@@ -97,6 +105,7 @@ function quoteBackend({
       server.items.push({
         itemNo: 3,
         file: { fileId, name: '3.stl' },
+        draftOptions: null,
         options: initialQuote().items[0].options,
       });
       return json(201, { itemNo: 3 });
@@ -182,6 +191,43 @@ describe('useDraftQuote', () => {
     expect(result.current.quote?.requestedDueDate).toBe('2026-11-20');
   });
 
+  it('사양서는 붙이기 응답의 specFile로 맞추고, 붙이는 사이 읽은 예전 견적이 늦게 와도 지킨다', async () => {
+    const attachSpec = gate();
+    const staleGet = gate();
+    const { calls } = quoteBackend({
+      gets: [undefined, staleGet],
+      patches: [attachSpec],
+    });
+    const { result } = await renderLoaded();
+
+    let attached: Promise<void> | undefined;
+    act(() => {
+      attached = result.current.setSpecFile('fil_spec');
+      void result.current.reload();
+    });
+    // 다시 읽기는 사양서를 붙이기 전에 읽어 specFile이 null이다
+    await waitFor(() =>
+      expect(countCalls(calls, 'GET /api/v1/quotes/Q-1')).toBe(2),
+    );
+    await act(async () => {
+      attachSpec.open();
+      await attached;
+    });
+    const spec = { fileId: 'fil_spec', name: 'spec.pdf', interpreted: false };
+    expect(result.current.quote?.specFile).toEqual(spec);
+    await act(async () => staleGet.open());
+    expect(result.current.quote?.specFile).toEqual(spec);
+
+    // AI가 다른 사양서를 읽은 것으로는 바꾸지 않는다
+    act(() => result.current.markSpecInterpreted('fil_other'));
+    expect(result.current.quote?.specFile?.interpreted).toBe(false);
+    act(() => result.current.markSpecInterpreted('fil_spec'));
+    expect(result.current.quote?.specFile?.interpreted).toBe(true);
+
+    await act(() => result.current.setSpecFile(null));
+    expect(result.current.quote?.specFile).toBeNull();
+  });
+
   it('AI 해석이 저장한 운영자 확인 여부를 다시 읽지 않고 화면 값에 맞춘다', async () => {
     const { calls } = quoteBackend();
     const { result } = await renderLoaded();
@@ -260,5 +306,37 @@ describe('useDraftQuote', () => {
       ),
     );
     expect(result.current.finalizeError).toBeNull();
+  });
+
+  it('서버가 운영자 확인을 요구하면(409) 확인 창을 잇고, 확인받은 뒤 새 키 · acceptReview로 다시 보낸다', async () => {
+    router.push.mockClear();
+    let confirmed = false;
+    const calls = fakeBackend({
+      'GET /api/v1/quotes/Q-1': () => json(200, initialQuote()),
+      'POST /api/v1/quotes/Q-1/finalize': (call) =>
+        (call.body as { acceptReview?: boolean } | undefined)?.acceptReview
+          ? json(201, { quoteNo: 'Q-1', status: 'IN_REVIEW' })
+          : apiError(409, 'REVIEW_CONFIRMATION_REQUIRED'),
+    });
+    const { result } = await renderLoaded();
+
+    act(() =>
+      result.current.finalize(false, () => {
+        confirmed = true;
+      }),
+    );
+    await waitFor(() => expect(confirmed).toBe(true));
+    expect(result.current.finalizeError).toBeNull();
+    expect(router.push).not.toHaveBeenCalledWith('/quotes/Q-1');
+
+    act(() => result.current.finalize(true));
+    await waitFor(() =>
+      expect(router.push).toHaveBeenCalledWith('/quotes/Q-1'),
+    );
+    const sent = calls.filter((c) => c.path === '/api/v1/quotes/Q-1/finalize');
+    expect(sent.map((c) => c.body)).toEqual([{}, { acceptReview: true }]);
+    expect(sent[0]?.headers.get('Idempotency-Key')).not.toBe(
+      sent[1]?.headers.get('Idempotency-Key'),
+    );
   });
 });

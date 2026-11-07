@@ -67,7 +67,10 @@ export function ChatCard({
   );
 }
 
-/** 카드 안 작은 안내 (정보 아이콘 + 글) */
+/**
+ * 카드 안 작은 안내 (정보 아이콘 + 글). 카드 안에 틀을 겹치지 않게 테두리 없이 바탕으로만 묶는다.
+ * 안내 앞 ⓘ는 둔다 (docs/ui-rules.md 3.2 · 5.2)
+ */
 export function ChatNote({
   children,
   className,
@@ -75,7 +78,7 @@ export function ChatNote({
   return (
     <p
       className={cn(
-        'flex items-start gap-2 rounded-field border border-border bg-card px-3 py-2.5 text-caption text-muted-foreground',
+        'flex items-start gap-2 rounded-field bg-card px-3 py-2.5 text-caption text-muted-foreground',
         className,
       )}
     >

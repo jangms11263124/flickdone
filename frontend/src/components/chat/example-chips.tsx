@@ -3,17 +3,28 @@
 import { useId } from 'react';
 import { cn } from '@/lib/utils';
 
+/**
+ * 이름을 보이고 누르면 다른 글을 채우는 예시 (말로 만들기 '크기 바꾸기' → "가장 긴 변을 60mm로 바꿔줘").
+ * note는 이름 뒤에 흐리게 붙인다 ('· 시험')
+ */
+export type NamedExample = {
+  label: string;
+  text: string;
+  note?: string;
+};
+
 type ExampleChipsProps = {
   /** 칩 앞 이름 (와이어프레임 '눌러서 채우기' · '이런 것도') */
   label: string;
-  examples: readonly string[];
+  /** 글 그대로인 예시는 따옴표로 감싸 보이고, 이름이 있는 예시는 이름만 보인다 */
+  examples: readonly (string | NamedExample)[];
   /** 누른 예시 글. 보내지 않고 입력창만 채우는 데 쓴다 */
   onPick: (text: string) => void;
   disabled?: boolean;
   className?: string;
 };
 
-/** 눌러서 입력창을 채우는 예시 칩 (와이어프레임 v1.1 02). 예시는 따옴표로 감싸 보여 준다 */
+/** 눌러서 입력창을 채우는 예시 칩 (와이어프레임 v1.1 02). 02 조건 예시 · 말로 만들기 예시가 같이 쓴다 */
 export function ExampleChips({
   label,
   examples,
@@ -31,17 +42,28 @@ export function ExampleChips({
       <span id={labelId} className="text-caption text-muted-foreground">
         {label}
       </span>
-      {examples.map((example) => (
-        <button
-          key={example}
-          type="button"
-          disabled={disabled}
-          onClick={() => onPick(example)}
-          className="inline-flex min-h-11 items-center rounded-button border border-input bg-background px-3.5 text-label text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground disabled:cursor-not-allowed disabled:opacity-60"
-        >
-          “{example}”
-        </button>
-      ))}
+      {examples.map((example) => {
+        const named = typeof example === 'string' ? null : example;
+        const text = named ? named.text : (example as string);
+        return (
+          <button
+            key={named ? named.label : text}
+            type="button"
+            disabled={disabled}
+            onClick={() => onPick(text)}
+            className="inline-flex min-h-11 items-center rounded-button border border-input bg-background px-3.5 text-label text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {named ? (
+              <>
+                <span className="text-foreground">{named.label}</span>
+                {named.note && <>&nbsp;· {named.note}</>}
+              </>
+            ) : (
+              `“${text}”`
+            )}
+          </button>
+        );
+      })}
     </div>
   );
 }

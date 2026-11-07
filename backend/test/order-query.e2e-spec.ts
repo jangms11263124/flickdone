@@ -11,6 +11,7 @@ import { uuidv7 } from '../src/common/uuid';
 import { PG_POOL } from '../src/db/drizzle.module';
 import * as s from '../src/db/schema';
 import { orderCreatedResponseSchema } from '../src/orders/order-creation.schema';
+import { quoteListResponseSchema } from '../src/quotes/quote.schema';
 import {
   orderDetailResponseSchema,
   orderEventsResponseSchema,
@@ -174,6 +175,97 @@ describe('Jira 42 주문 목록·상세·상태 이력 실제 인증·DB 조회'
     ).toEqual([]);
   });
 
+  it('목록 요약에 첫 파일 이름·수량 합계·예상 납기를 주고, 출고하면 출고 시각으로 바꾼다 (S15P31D110-286)', async () => {
+    const f = await fixture();
+    // 금요일 09:00 KST 주문 + 리드타임 5영업일 → 다음 주 금요일. 휴일 하루가 끼면 그다음 월요일
+    await context.db
+      .update(s.orders)
+      .set({ createdAt: new Date('2026-11-06T00:00:00Z') })
+      .where(eq(s.orders.id, f.order.id));
+    const first = orderListResponseSchema.parse(
+      (await get('', f.customer.authorization).expect(200)).body,
+    ).items[0];
+    expect(first).toMatchObject({
+      firstFileName: 'fixture-0.stl',
+      totalQuantity: 20,
+      expectedDueDate: '2026-11-13',
+      shippedAt: null,
+    });
+    // 견적 목록 요약에는 그 견적으로 한 주문 번호
+    const quotes = quoteListResponseSchema.parse(
+      (
+        await request(context.app.getHttpServer())
+          .get('/api/v1/quotes')
+          .set('Authorization', f.customer.authorization)
+          .expect(200)
+      ).body,
+    );
+    expect(quotes.items.map((q) => [q.quoteNo, q.orderNo])).toEqual([
+      [f.quote.command.quoteNo, f.order.orderNo],
+    ]);
+    await context.db
+      .update(s.policySettings)
+      .set({ value: { holidays: ['2026-11-11'] } })
+      .where(eq(s.policySettings.key, 'CALENDAR'));
+    expect(
+      orderListResponseSchema.parse(
+        (await get('', f.customer.authorization).expect(200)).body,
+      ).items[0],
+    ).toMatchObject({ expectedDueDate: '2026-11-16' });
+
+    const shippedAt = new Date('2026-11-12T03:00:00Z');
+    await context.db
+      .update(s.orders)
+      .set({ status: 'SHIPPED', statusOccurredAt: shippedAt })
+      .where(eq(s.orders.id, f.order.id));
+    expect(
+      orderListResponseSchema.parse(
+        (await get('', f.customer.authorization).expect(200)).body,
+      ).items[0],
+    ).toMatchObject({
+      expectedDueDate: null,
+      shippedAt: shippedAt.toISOString(),
+    });
+  });
+
+  it('회원·직원은 품목 파일 이름으로도 찾고, MES는 파일 이름으로 찾지 못한다 (S15P31D110-286)', async () => {
+    const customer = await registerAndLogin(context);
+    const f = await fixture(customer);
+    const other = await fixture(customer);
+    await context.db
+      .update(s.uploadedFiles)
+      .set({ originalName: '아기 고양이 피규어.STL' })
+      .where(eq(s.uploadedFiles.id, f.quote.files[0]!.id));
+    const found = (authorization: string) =>
+      get(`?q=${encodeURIComponent('고양이 피규어.stl')}`, authorization);
+    expect(
+      orderListResponseSchema
+        .parse((await found(customer.authorization).expect(200)).body)
+        .items.map((r) => r.orderNo),
+    ).toEqual([f.order.orderNo]);
+    const staff = await registerAndLogin(context, 'OPERATOR');
+    expect(
+      orderListResponseSchema
+        .parse((await found(staff.authorization).expect(200)).body)
+        .items.map((r) => r.orderNo),
+    ).toEqual([f.order.orderNo]);
+    expect(other.order.orderNo).not.toBe(f.order.orderNo);
+
+    await queue(f, staff);
+    const mes = await service();
+    expect(
+      orderListResponseSchema.parse(
+        (await found(mes.authorization).expect(200)).body,
+      ).items,
+    ).toEqual([]);
+    const listed = orderListResponseSchema.parse(
+      (await get('', mes.authorization).expect(200)).body,
+    ).items[0];
+    expect(listed).toBeDefined();
+    expect(listed).not.toHaveProperty('firstFileName');
+    expect(listed).not.toHaveProperty('expectedDueDate');
+  });
+
   it.each(['OPERATOR', 'ADMIN'] as const)(
     '%s 기본은 오늘 이후 납기·미입력의 미종료 주문, 과거 납기는 별도 조회',
     async (role) => {
@@ -309,7 +401,8 @@ describe('Jira 42 주문 목록·상세·상태 이력 실제 인증·DB 조회'
     );
     expect(byItem.items.map((r) => r.orderNo)).toEqual([f.order.orderNo]);
     expect(byItem.total).toBe(1);
-    for (const q of ['%', '_', "' OR 1=1 --", 'fixture-0.stl'])
+    // 품목 파일 이름 검색은 아래 S15P31D110-286 시험에서 본다
+    for (const q of ['%', '_', "' OR 1=1 --"])
       expect(
         orderListResponseSchema.parse(
           (
@@ -704,6 +797,87 @@ describe('Jira 42 주문 목록·상세·상태 이력 실제 인증·DB 조회'
     ])
       expect(JSON.stringify(employee)).not.toContain(secret);
     expect(await state(f)).toEqual(before);
+  });
+
+  it('받는 분·배송지는 고객·직원 상세에만 주고, 진행 알림을 끈 주문은 출력 시작 메일을 만들지 않는다 (S15P31D110-287)', async () => {
+    const f = await fixture();
+    const plain = await fixture();
+    const staff = await registerAndLogin(context, 'OPERATOR');
+    const agreedAt = new Date('2026-11-07T01:00:00.000Z');
+    await context.db
+      .update(s.orders)
+      .set({
+        recipientName: '홍길동',
+        recipientPhone: '01012345678',
+        shippingPostalCode: '06236',
+        shippingAddress1: '서울 강남구 테헤란로 212',
+        shippingPrivacyAgreedAt: agreedAt,
+        statusNotifications: false,
+      })
+      .where(eq(s.orders.id, f.order.id));
+    const expected = {
+      shipping: {
+        recipientName: '홍길동',
+        phone: '01012345678',
+        postalCode: '06236',
+        address1: '서울 강남구 테헤란로 212',
+        address2: null,
+        note: null,
+      },
+      consents: {
+        shippingPrivacyAgreedAt: agreedAt.toISOString(),
+        statusNotifications: false,
+      },
+    };
+    for (const login of [f.customer, staff])
+      expect(
+        orderDetailResponseSchema.parse(
+          (await get(`/${f.order.orderNo}`, login.authorization).expect(200))
+            .body,
+        ),
+      ).toMatchObject(expected);
+    expect(
+      orderDetailResponseSchema.parse(
+        (
+          await get(
+            `/${plain.order.orderNo}`,
+            plain.customer.authorization,
+          ).expect(200)
+        ).body,
+      ),
+    ).toMatchObject({
+      shipping: null,
+      consents: { shippingPrivacyAgreedAt: null, statusNotifications: true },
+    });
+
+    const printed = async (target: Awaited<ReturnType<typeof fixture>>) => {
+      await queue(target, staff);
+      await request(context.app.getHttpServer())
+        .post(`${base}/${target.order.orderNo}/status-events`)
+        .set('Authorization', staff.authorization)
+        .send({ toStatus: 'PRINTING' })
+        .expect(201);
+      return (
+        await context.db
+          .select({ template: s.notifications.template })
+          .from(s.notifications)
+          .where(eq(s.notifications.orderId, target.order.id))
+      ).map((n) => n.template);
+    };
+    const muted = await printed(f);
+    expect(muted).not.toContain('ORDER_PRINTING');
+    // 결제 확인 같은 거래 안내는 그대로 보낸다
+    expect(muted).toContain('PAYMENT_CONFIRMED');
+    expect(await printed(plain)).toContain('ORDER_PRINTING');
+
+    // MES 상세에는 개인정보가 없다
+    const mes = await service();
+    const production = (
+      await get(`/${f.order.orderNo}`, mes.authorization).expect(200)
+    ).body as Record<string, unknown>;
+    expect(production).not.toHaveProperty('shipping');
+    expect(production).not.toHaveProperty('consents');
+    expect(JSON.stringify(production)).not.toContain('홍길동');
   });
 
   it('고객은 타인 주문·이력을 존재하지 않는 주문과 같은 404로 받고 잘못된 페이지로 존재를 추론할 수 없다', async () => {

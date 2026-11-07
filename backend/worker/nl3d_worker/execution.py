@@ -84,6 +84,8 @@ def prepare(repository, claim):
     }
     if not number(options["minWallMm"]):
         raise WorkerError("CPU_OUTPUT_INVALID")
+    if row["kind"] == "PRECISE_EDIT" and row.get("source_job_id"):
+        return job_source(repository, claim, options)
     if row["kind"] == "PRECISE_EDIT":
         source = repository.source(claim)
         if (
@@ -118,6 +120,38 @@ def prepare(repository, claim):
         return key, baked["sizeBytes"], "glb", ExecutionRequest("MM", options), None
     except (ValueError, TypeError, KeyError, AttributeError) as exc:
         raise unreadable() from exc
+
+
+def job_source(repository, claim, options):
+    """원본이 다 만든 작업이면 그 작업의 result.stl(mm, 수밀)을 업로드 파일처럼 정밀 편집한다(178, 계약 8.2).
+
+    키는 그 작업의 시도별 키 규칙과 맞아야 하고, 저장된 sha256으로 내려받은 내용을 확인한다.
+    """
+    source = repository.source_job(claim)
+    try:
+        print_file = next(
+            f for f in source["result"]["files"] if f.get("role") == "PRINT"
+        )
+        key, size, digest = (
+            print_file["key"],
+            print_file["sizeBytes"],
+            print_file["sha256"],
+        )
+        prefix = f"model-jobs/{source['public_id']}/"
+        if (
+            not isinstance(key, str)
+            or not key.startswith(prefix)
+            or not key.endswith("/result.stl")
+            or not isinstance(size, int)
+            or size <= 0
+            or not isinstance(digest, str)
+            or len(digest) != 64
+        ):
+            raise ValueError()
+    except (TypeError, KeyError, ValueError, StopIteration) as exc:
+        raise unreadable() from exc
+    options["sourceKind"] = "UPLOAD"
+    return key, size, "stl", ExecutionRequest("MM", options), digest
 
 
 def sanitized_failure(failure):

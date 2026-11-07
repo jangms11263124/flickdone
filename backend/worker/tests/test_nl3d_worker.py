@@ -23,7 +23,7 @@ from tests.fixtures import claim as analyzer_claim
 from nl3d_cpu.plan import validate_plan
 from nl3d_worker.config import Settings
 from nl3d_worker.__main__ import main as cpu_main
-from nl3d_worker.execution import policy_rules, prepare
+from nl3d_worker.execution import ContractFailure, policy_rules, prepare
 from nl3d_worker.local import LocalSubscription
 from nl3d_worker.models import job_public_id
 from nl3d_worker.repository import CpuRepository
@@ -512,6 +512,99 @@ class CpuDatabaseTests(unittest.TestCase):
         self.assertEqual(row["failure"]["code"], "SOURCE_UNREADABLE")
         self.assertFalse(row["failure"]["retryable"])
         self.assertEqual(row["attempts"], 1)
+
+    def source_job_fixture(self, *, result=None):
+        """다 만든 생성 작업(원본)과 다른 고객 하나를 만든다(178)."""
+        owner, other, source = uuid4(), uuid4(), uuid4()
+        source_public = "mjb_" + uuid4().hex[:16]
+        key = f"model-jobs/{source_public}/{uuid4()}/result.stl"
+        if result is None:
+            result = {
+                "files": [
+                    {
+                        "name": "result.stl",
+                        "role": "PRINT",
+                        "key": key,
+                        "sizeBytes": 5,
+                        "sha256": hashlib.sha256(b"input").hexdigest(),
+                    }
+                ]
+            }
+        with self.repo.connect() as conn, conn.transaction():
+            for user in (owner, other):
+                conn.execute(
+                    "INSERT INTO users(id,public_id,email,role,status) VALUES (%s,%s,%s,'CUSTOMER','ACTIVE')",
+                    (user, "usr_" + uuid4().hex[:16], uuid4().hex + "@example.invalid"),
+                )
+            conn.execute(
+                """INSERT INTO model_jobs(id,public_id,customer_id,kind,plan,output,status,job_deadline_at,result)
+                VALUES (%s,%s,%s,'GENERATE',%s,%s,'SUCCEEDED',clock_timestamp()+interval '30 minutes',%s)""",
+                (
+                    source,
+                    source_public,
+                    owner,
+                    Jsonb(
+                        {
+                            "generative": {"mode": "GENERATE", "promptEn": "A box."},
+                            "operations": [],
+                        }
+                    ),
+                    Jsonb({"maxDimensionMm": 40}),
+                    Jsonb(result),
+                ),
+            )
+        return owner, other, source, key
+
+    def edit_of(self, customer, source):
+        """source 작업의 결과를 원본으로 고치는 정밀 편집 작업."""
+        job, public_id = uuid4(), "mjb_" + uuid4().hex[:16]
+        with self.repo.connect() as conn, conn.transaction():
+            conn.execute(
+                """INSERT INTO model_jobs(id,public_id,customer_id,kind,source_job_id,plan,output,status,job_deadline_at)
+                VALUES (%s,%s,%s,'PRECISE_EDIT',%s,%s,%s,'WAITING_CPU',clock_timestamp()+interval '30 minutes')""",
+                (job, public_id, customer, source, Jsonb(PLAN), Jsonb({})),
+            )
+            conn.execute(
+                "INSERT INTO outbox_events(id,event_type,aggregate_id,payload) VALUES (%s,'MODEL_JOB_CPU_REQUESTED',%s,%s)",
+                (uuid4(), job, Jsonb({"jobPublicId": public_id})),
+            )
+        return public_id
+
+    def test_source_job_result_is_precise_edit_input(self):
+        owner, _other, source, key = self.source_job_fixture()
+        claim = self.repo.claim(self.edit_of(owner, source))
+        got_key, size, ext, execution, digest = prepare(self.repo, claim)
+        self.assertEqual((got_key, size, ext), (key, 5, "stl"))
+        self.assertEqual(execution.unit, "MM")
+        self.assertEqual(execution.settings["sourceKind"], "UPLOAD")
+        self.assertEqual(digest, hashlib.sha256(b"input").hexdigest())
+
+    def test_source_job_unusable_is_source_unreadable(self):
+        good = {
+            "name": "result.stl",
+            "role": "PRINT",
+            "sizeBytes": 5,
+            "sha256": "a" * 64,
+        }
+        cases = {
+            "다른 작업의 키": {
+                "files": [{**good, "key": "model-jobs/mjb_other/x/result.stl"}]
+            },
+            "출력 파일 없음": {"files": []},
+            "해시 없음": {"files": [{**good, "key": None, "sha256": None}]},
+        }
+        for label, result in cases.items():
+            with self.subTest(label):
+                owner, _other, source, _key = self.source_job_fixture(result=result)
+                claim = self.repo.claim(self.edit_of(owner, source))
+                with self.assertRaises(ContractFailure) as raised:
+                    prepare(self.repo, claim)
+                self.assertEqual(raised.exception.failure["code"], "SOURCE_UNREADABLE")
+        with self.subTest("남의 작업"):
+            _owner, other, source, _key = self.source_job_fixture()
+            claim = self.repo.claim(self.edit_of(other, source))
+            with self.assertRaises(ContractFailure):
+                prepare(self.repo, claim)
 
     def test_gpu_generation_and_shape_scale_input(self):
         for kind in ("GENERATE", "SHAPE_EDIT"):

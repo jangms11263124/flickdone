@@ -2,6 +2,12 @@ import type { UserRole } from '../types/session';
 
 export const LOGIN_PATH = '/login';
 export const SIGNUP_PATH = '/signup';
+/** 비밀번호 재설정. 재설정 메일 링크는 `/password-reset?token=…` (docs/screens.md 4장 메일 링크 주소) */
+export const PASSWORD_RESET_PATH = '/password-reset';
+/** 비밀번호를 바꾼 뒤 로그인 화면으로 보낼 때의 reason. 로그인 화면이 바꿨다는 안내를 보인다 (login-notice) */
+export const PASSWORD_CHANGED_REASON = 'password-changed';
+/** 초대를 수락한 뒤 로그인 화면으로 보낼 때의 reason. 로그인 화면이 활성화했다는 안내를 보인다 (login-notice) */
+export const INVITE_ACCEPTED_REASON = 'invite-accepted';
 
 /** 로그인 후 기본으로 갈 화면. 고객은 견적 시작, 운영자·관리자는 견적 검토 큐 */
 export function homePathFor(role: UserRole): string {
@@ -27,6 +33,11 @@ export function loginHref(next: string | null, reason?: LoginReason): string {
   const href = withNext(LOGIN_PATH, next);
   if (!reason) return href;
   return `${href}${href.includes('?') ? '&' : '?'}reason=${reason}`;
+}
+
+/** 비밀번호를 바꾼 뒤 갈 로그인 주소. 링크로 온 화면이라 돌아갈 주소(next)는 없다 */
+export function loginAfterPasswordChangeHref(): string {
+  return `${LOGIN_PATH}?reason=${PASSWORD_CHANGED_REASON}`;
 }
 
 /** 가입 주소. 로그인 화면과 오갈 때 돌아올 주소를 이어 붙인다 */
@@ -96,4 +107,9 @@ export function safeNextPath(
   // 이동할 때 이 경로가 다시 해석되므로 그때도 같은 출처여야 한다
   if (new URL(path, base).origin !== base.origin) return fallback;
   return path;
+}
+
+/** 초대를 수락한 뒤 갈 로그인 주소. 링크로 온 화면이라 돌아갈 주소(next)는 없다 */
+export function loginAfterInviteAcceptHref(): string {
+  return `${LOGIN_PATH}?reason=${INVITE_ACCEPTED_REASON}`;
 }

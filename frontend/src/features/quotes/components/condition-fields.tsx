@@ -1,6 +1,12 @@
 'use client';
 
-import { useEffect, useEffectEvent, useId, useState } from 'react';
+import {
+  useEffect,
+  useEffectEvent,
+  useId,
+  useState,
+  type ReactNode,
+} from 'react';
 import { Minus, Plus } from 'lucide-react';
 import { choiceClassName } from '@/components/chat/choice-chips';
 import { Badge } from '@/components/ui/badge';
@@ -27,6 +33,12 @@ const QUANTITY_SAVE_DELAY_MS = 500;
 /** 고르는 품목 옵션. 05 견적서 품목 옵션도 같은 모양이다 */
 type Options = DraftQuoteItem['options'];
 
+/** 고르는 카드 (재질 · 02 출력 방식). 이름 아래 작은 글을 둘 수 있다 */
+export const choiceCardClassName = cn(
+  choiceClassName,
+  'flex min-h-16 flex-col justify-center rounded-card px-3 py-2 text-label font-semibold',
+);
+
 type MaterialFieldProps = {
   materials: Material[];
   options: Options;
@@ -36,6 +48,10 @@ type MaterialFieldProps = {
   cardsClassName?: string;
   /** 고정밀 출력을 재질 카드 아래에 둔다. 05-2는 수량 옆에 따로 둔다(PrecisionField) */
   withPrecision?: boolean;
+  /** 제목 옆 표시 (02 'AI가 채운 칸' 추천, docs/screens.md 5장 46번) */
+  badge?: ReactNode;
+  /** 고정밀 출력 글 옆 표시 */
+  precisionBadge?: ReactNode;
 };
 
 /** 재질 카드와 고정밀 출력. 재질을 바꾸면 그 재질에서 못 쓰는 후처리 · 적층 두께를 함께 뺀다 */
@@ -44,10 +60,12 @@ export function MaterialField({
   options,
   onChange,
   disabled = false,
-  // 칸 폭이 넉넉하면 4열(재질 7개가 4 + 3으로 고르게 찬다). 조건이 오른쪽 좁은 칸에 있는 lg는 3열.
-  // 오른쪽 칸(lg · xl)은 카드가 좁아 사이 · 안 여백을 줄여 "스탠다드 그레이"까지 이름이 한 줄에 들게 한다
-  cardsClassName = 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-3 xl:grid-cols-4 xl:gap-1.5',
+  // 칸 폭이 넉넉하면 4열(재질 7개가 4 + 3으로 고르게 찬다). 02 조건이 오른쪽 탭(폭 28.75rem)에 들어가는 lg부터는 3열이라
+  // "스탠다드 그레이"까지 이름이 한 줄에 든다
+  cardsClassName = 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-3',
   withPrecision = true,
+  badge,
+  precisionBadge,
 }: Readonly<MaterialFieldProps>) {
   const materialName = useId();
   const material = materials.find((m) => m.code === options.materialCode);
@@ -60,18 +78,13 @@ export function MaterialField({
             골라주세요
           </Badge>
         )}
+        {badge}
       </legend>
       <div className={cn('grid gap-2', cardsClassName)}>
         {materials.map((m) => {
           const { main, sub } = materialLabel(m.name);
           return (
-            <label
-              key={m.code}
-              className={cn(
-                choiceClassName,
-                'flex min-h-16 flex-col justify-center rounded-card px-3 py-2 text-label font-semibold lg:px-2.5 xl:px-2',
-              )}
-            >
+            <label key={m.code} className={choiceCardClassName}>
               <input
                 type="radio"
                 name={materialName}
@@ -100,6 +113,7 @@ export function MaterialField({
           materials={materials}
           options={options}
           onChange={onChange}
+          badge={precisionBadge}
         />
       )}
     </fieldset>
@@ -112,11 +126,14 @@ export function PrecisionField({
   options,
   onChange,
   disabled = false,
+  badge,
 }: Readonly<{
   materials: Material[];
   options: Options;
   onChange: (patch: ItemOptionsPatch) => void;
   disabled?: boolean;
+  /** 글 옆 표시 (02 '추천') */
+  badge?: ReactNode;
 }>) {
   const material = materials.find((m) => m.code === options.materialCode);
   if (!material?.layerHeightsMm.includes(HIGH_PRECISION_MM)) return null;
@@ -141,6 +158,7 @@ export function PrecisionField({
         className="size-4 accent-primary"
       />
       고정밀 출력 (0.05mm 적층)
+      {badge}
     </label>
   );
 }
@@ -151,6 +169,8 @@ type FinishFieldProps = {
   options: Options;
   onChange: (patch: ItemOptionsPatch) => void;
   disabled?: boolean;
+  /** 제목 옆 표시 (02 '추천') */
+  badge?: ReactNode;
 };
 
 /** 후처리 칩. 고른 재질에서 못 쓰는 후처리는 '불가'로 두어 고를 수 없다 */
@@ -160,6 +180,7 @@ export function FinishField({
   options,
   onChange,
   disabled = false,
+  badge,
 }: Readonly<FinishFieldProps>) {
   const material = materials.find((m) => m.code === options.materialCode);
   const required = finishes.filter((f) => f.required);
@@ -176,6 +197,7 @@ export function FinishField({
     <fieldset className="grid gap-3" disabled={disabled}>
       <legend className="mb-3 flex flex-wrap items-baseline gap-x-2 text-title font-semibold">
         후처리
+        {badge}
         {required.length > 0 && (
           <span className="text-label font-normal text-muted-foreground">
             {required.map((f) => f.name).join(' · ')}는 기본
@@ -223,6 +245,8 @@ type QuantityFieldProps = {
   value: number | null;
   onCommit: (quantity: number) => void;
   disabled: boolean;
+  /** 제목 옆 표시 (02 '추천') */
+  badge?: ReactNode;
 };
 
 /**
@@ -234,6 +258,7 @@ export function QuantityField({
   value,
   onCommit,
   disabled,
+  badge,
 }: Readonly<QuantityFieldProps>) {
   const [text, setText] = useState(value === null ? '' : String(value));
   // 서버 값이 바뀌면(저장 실패로 되돌아감 등) 입력란도 그 값으로 맞춘다
@@ -271,7 +296,9 @@ export function QuantityField({
 
   return (
     <Field
-      label="수량"
+      label={<>수량{badge}</>}
+      // 치는 동안 바로 저장하는 칸이라 오류를 바로 읽는다 (docs/ui-rules.md 10.4)
+      announceError
       error={
         text !== '' && !valid
           ? `${MIN_QUANTITY} ~ ${MAX_QUANTITY.toLocaleString('ko-KR')}개로 적어주세요`

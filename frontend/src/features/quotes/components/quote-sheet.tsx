@@ -10,8 +10,10 @@ import { QuoteStatusBadge } from '@/components/status/status-badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Sentences } from '@/components/ui/sentences';
 import { useSessionStore } from '@/features/auth/stores/session-store';
+import { refocusWithin } from '@/lib/focus';
 import { formatKstDateTime } from '@/lib/format';
 import type { CatalogNames, QuoteSheet as Quote } from '../api/quote-sheet-api';
+import { useQuoteEvents } from '../hooks/use-quote-events';
 import {
   useQuoteSheet,
   useTimePassed,
@@ -29,13 +31,16 @@ import {
   quoteEditPath,
   quoteOrderPath,
 } from '../utils/quote-route';
+import { canDownloadQuotePdf } from '../utils/quote-pdf';
 import { ConditionChangeDialog } from './condition-change-dialog';
 import { QuoteItemDetail } from './quote-item-detail';
 import { QuoteItemList } from './quote-item-list';
 import { QuoteLoadError } from './quote-load-error';
+import { QuotePdfDownload } from './quote-pdf-download';
 import { QuoteReview } from './quote-review';
 import { QuoteSteps } from './quote-steps';
 import { QuoteSummary } from './quote-summary';
+import { ReviewDoneNotice } from './review-done-notice';
 
 // 품목 목록과 상세가 나란히 놓이는 너비(Tailwind lg). 그보다 좁으면 상세가 목록 아래에 있다
 const SIDE_BY_SIDE = '(min-width: 64rem)';
@@ -55,7 +60,35 @@ export function QuoteSheet() {
 }
 
 function QuoteSheetLoader({ quoteNo }: { quoteNo: string }) {
-  const { state, reload } = useQuoteSheet(quoteNo);
+  const { state, reload, replace, refresh } = useQuoteSheet(quoteNo);
+  // 조건 바꾸기로 받은 차수. 화면 읽기 프로그램에 받았다고 알린다(화면에는 바뀐 차수 · 금액만, docs/screens.md 5장 82번)
+  const [revisedNo, setRevisedNo] = useState<number | null>(null);
+  const topRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  // 검토 중(06)이면 검토 결과, 견적 도착(05)이면 만료를 변경 신호로 바로 받는다 (docs/api.md 5장 GET /quotes/{quoteNo}/events)
+  const live =
+    state.status === 'ready' &&
+    (state.quote.status === 'IN_REVIEW' || state.quote.status === 'QUOTED');
+  useQuoteEvents(quoteNo, live, async () => {
+    // 바뀐 본문에서 누르던 곳이 사라지면 새 본문의 첫 누를 곳으로 포커스를 옮긴다 (docs/ui-rules.md 10.2)
+    const body = bodyRef.current;
+    const focused = body?.contains(document.activeElement) ?? false;
+    const before = state.status === 'ready' ? state.quote.status : null;
+    const after = await refresh();
+    if (!after || after === before) return;
+    setRevisedNo(null); // 받은 차수보다 새 상태를 알린다
+    if (body && focused) refocusWithin(body);
+  });
+  // 받은 견적서로 바로 다시 그린다(검토로 넘어갔으면 06). 아래 바에서 열었으니 바뀐 차수 · 06 안내가 보이게 맨 위로 올린다
+  const revise = (quote: Quote) => {
+    replace(quote);
+    setRevisedNo(quote.revisionNo);
+    topRef.current?.scrollIntoView?.({ block: 'start' });
+  };
+  const reloadAll = () => {
+    setRevisedNo(null);
+    reload();
+  };
   // 검토 중 · 반려 · 이미 주문한 견적은 고객이 이어 갈 단계가 없어 견적 흐름 밖이다(docs/screens.md 5장 10번).
   // 위 단계 표시를 빼고 헤더도 내 주문 · 견적으로 둔다(와이어프레임 06 · 06-2)
   const outOfFlow =
@@ -70,20 +103,59 @@ function QuoteSheetLoader({ quoteNo }: { quoteNo: string }) {
   const showSteps = !loading && state.status !== 'draft' && !outOfFlow;
   return (
     <>
+      {/* 맨 위 기준점. 단계 표시는 06에서 빠져 그 자리에 둘 수 없다 */}
+      <div ref={topRef} className="scroll-mt-16" />
       {showSteps && <QuoteSteps current="review" />}
-      <QuoteSheetBody quoteNo={quoteNo} state={state} reload={reload} />
+      {/* 처음부터 있는 알림 영역. 05가 06으로 바뀌어도 남아 있어 받은 결과 · 신호로 바뀐 상태를 읽어 준다 */}
+      <p role="status" className="sr-only">
+        {state.status === 'ready' ? statusMessage(state, revisedNo) : ''}
+      </p>
+      <div ref={bodyRef} className="contents">
+        <QuoteSheetBody
+          quoteNo={quoteNo}
+          state={state}
+          reload={reloadAll}
+          onRevised={revise}
+        />
+      </div>
     </>
   );
+}
+
+/** 알림 영역 문구: 조건 바꾸기로 받은 차수가 보이면 그 결과, 변경 신호로 상태가 바뀌었으면 그 결과 */
+function statusMessage(
+  state: Extract<QuoteSheetState, { status: 'ready' }>,
+  revisedNo: number | null,
+) {
+  if (revisedNo === state.quote.revisionNo) return revisedMessage(state.quote);
+  return state.liveFrom ? liveMessage(state.quote) : '';
+}
+
+/** 변경 신호로 바뀐 상태 (검토 결과 · 만료) */
+function liveMessage(quote: Quote) {
+  if (quote.status === 'QUOTED') return '운영자 확인이 끝났어요';
+  if (quote.status === 'REJECTED') return '견적이 반려됐어요';
+  if (quote.status === 'EXPIRED') return '유효기간이 지났어요';
+  return '';
+}
+
+/** 조건 바꾸기로 받은 결과 */
+function revisedMessage(quote: Quote) {
+  return isReviewStatus(quote.status)
+    ? '운영자가 확인하고 있어요'
+    : `${revisionLabel(quote.revisionNo)}을 받았어요`;
 }
 
 function QuoteSheetBody({
   quoteNo,
   state,
   reload,
+  onRevised,
 }: {
   quoteNo: string;
   state: QuoteSheetState;
   reload: () => void;
+  onRevised: (quote: Quote) => void;
 }) {
   const router = useRouter();
   const editPath = quoteEditPath(quoteNo);
@@ -111,8 +183,10 @@ function QuoteSheetBody({
   return (
     <QuoteSheetContent
       quote={state.quote}
+      approvedLive={state.liveFrom === 'IN_REVIEW'}
       names={state.names}
       reload={reload}
+      onRevised={onRevised}
     />
   );
 }
@@ -157,18 +231,29 @@ function QuoteHeading({
 
 function QuoteSheetContent({
   quote,
+  approvedLive,
   names,
   reload,
+  onRevised,
 }: {
   quote: Quote;
+  /** 검토 중(06)을 보던 중에 승인 · 조정 신호로 바뀌었다. 바뀐 까닭을 알림 카드로 알린다 (docs/ui-rules.md 5.8) */
+  approvedLive: boolean;
   names: CatalogNames | null;
   reload: () => void;
+  onRevised: (quote: Quote) => void;
 }) {
   const [selectedNo, setSelectedNo] = useState(quote.items[0]?.itemNo);
   const selected =
     quote.items.find((item) => item.itemNo === selectedNo) ?? quote.items[0];
-  const expired = isExpired(quote, useTimePassed(quote.expiresAt));
+  // 조건 바꾸기에서 서버가 만료라고 했으면(410) 시계가 아직이어도 만료로 둔다. 주문하기를 눌러야 알게 되지 않게
+  // 그 차수에만 둔다. 다음 차수를 받으면 새 유효기간으로 다시 본다
+  const [serverExpiredNo, setServerExpiredNo] = useState<number | null>(null);
+  const timePassed = useTimePassed(quote.expiresAt);
+  const expired =
+    serverExpiredNo === quote.revisionNo || isExpired(quote, timePassed);
   const detailHeadingRef = useRef<HTMLHeadingElement>(null);
+  const [noticeClosed, setNoticeClosed] = useState(false);
 
   // 좁은 화면은 상세가 목록 아래라 골라도 바뀐 게 안 보인다. 바뀐 상세 제목으로 포커스와 스크롤을 옮긴다
   function selectItem(itemNo: number) {
@@ -206,6 +291,11 @@ function QuoteSheetContent({
         <QuoteSummary
           quote={quote}
           showOrderWarnings={quote.status === 'QUOTED' && !expired}
+          actions={
+            canDownloadQuotePdf(quote) && (
+              <QuotePdfDownload quote={quote} onReload={reload} />
+            )
+          }
         />
       </div>
       <QuoteSheetActions
@@ -213,6 +303,10 @@ function QuoteSheetContent({
         expired={expired}
         selectedNo={selected?.itemNo}
         reload={reload}
+        onRevised={onRevised}
+        onExpired={() => setServerExpiredNo(quote.revisionNo)}
+        notice={approvedLive && !noticeClosed && !expired}
+        onCloseNotice={() => setNoticeClosed(true)}
       />
     </div>
   );
@@ -221,20 +315,35 @@ function QuoteSheetContent({
 /**
  * 아래에 붙는 주문 영역 (02 제작 조건과 같은 sticky footer).
  * 조건 바꾸기(05-2)는 유효기간 안의 QUOTED 견적에만 보인다(API 5장 estimate · revisions). 05에서 고른 품목 탭으로 연다.
- * PDF(P1)는 버튼을 두지 않는다(docs/screens.md 5장 15번). 주문하기는 05-3으로 간다
+ * 견적서 PDF는 흐름 밖 행동이라 여기 두지 않고 견적 금액 카드 아래에 둔다(docs/screens.md 5장 78번). 주문하기는 05-3으로 간다
  */
 function QuoteSheetActions({
   quote,
   expired,
   selectedNo,
   reload,
+  onRevised,
+  onExpired,
+  notice,
+  onCloseNotice,
 }: {
   quote: Quote;
   expired: boolean;
   selectedNo: number | undefined;
   reload: () => void;
+  onRevised: (quote: Quote) => void;
+  onExpired: () => void;
+  /** 운영자 확인이 끝났다는 알림 카드를 아래 바 바로 위에 띄운다 */
+  notice: boolean;
+  onCloseNotice: () => void;
 }) {
+  const footerRef = useRef<HTMLElement>(null);
   const guest = useSessionStore((state) => state.status === 'guest');
+  // 보던 견적이 변경 신호로 만료되어도 조건 바꾸기는 남겨 둔다. 열려 있던 대화상자가 닫히지 않고 만료 안내로 바뀐다 (docs/ui-rules.md 2.14)
+  const [wasQuoted, setWasQuoted] = useState(quote.status === 'QUOTED');
+  if (quote.status === 'QUOTED' && !wasQuoted) setWasQuoted(true);
+  const changeable =
+    quote.status === 'QUOTED' || (wasQuoted && quote.status === 'EXPIRED');
   const blocked = orderBlockedReason(quote, expired);
   const orderPath = quoteOrderPath(quote.quoteNo);
   // 만료 안내는 위 배너에 있으니 여기서 되풀이하지 않는다.
@@ -247,7 +356,19 @@ function QuoteSheetActions({
         : '주문하기를 누르면 경고 확인과 주문 내용을 한 번 더 봐요.'));
 
   return (
-    <footer className="sticky bottom-0 z-10 -mx-4 grid gap-3 border-t border-border bg-background px-4 py-3 md:-mx-8 md:px-8 lg:flex lg:items-center lg:gap-4">
+    <footer
+      ref={footerRef}
+      className="sticky bottom-0 z-10 -mx-4 grid gap-3 border-t border-border bg-background px-4 py-3 md:-mx-8 md:px-8 lg:flex lg:items-center lg:gap-4"
+    >
+      {notice && (
+        <ReviewDoneNotice
+          onDismiss={() => {
+            onCloseNotice();
+            // 닫기 단추가 사라지므로 아래 바의 첫 누를 곳으로 포커스를 옮긴다 (docs/ui-rules.md 10.2)
+            if (footerRef.current) refocusWithin(footerRef.current);
+          }}
+        />
+      )}
       {note && (
         <p
           id="quote-order-note"
@@ -257,12 +378,14 @@ function QuoteSheetActions({
         </p>
       )}
       <div className="flex flex-wrap gap-2 max-md:[&>*]:flex-1 lg:ml-auto">
-        {quote.status === 'QUOTED' && (
+        {changeable && (
           <ConditionChangeDialog
             quote={quote}
             initialItemNo={selectedNo}
             expired={expired}
             onReload={reload}
+            onRevised={onRevised}
+            onExpired={onExpired}
           />
         )}
         {expired ? (

@@ -1,5 +1,10 @@
-import { assertActiveActor } from '../auth/auth.guard';
-import { HttpStatus, Inject, Injectable } from '@nestjs/common';
+import {
+  assertActiveActor,
+  SERVICE_TOKEN_PREFIX,
+  ServiceTokenAuthenticator,
+  type ServiceClient,
+} from '../auth/auth.guard';
+import { HttpStatus, Inject, Injectable, Optional } from '@nestjs/common';
 import { and, eq, inArray, lt, max, sql } from 'drizzle-orm';
 import type { Request } from 'express';
 import { ApiError } from '../common/api-error';
@@ -16,15 +21,18 @@ import {
   orderStatusEvents,
   policySettings,
   quoteRevisionItems,
+  reviewTasks,
   users,
 } from '../db/schema';
+import { calendarHolidays, kstDate } from './business-calendar';
 import { OrderAuthentication } from './order-authentication';
 import type { OrderActor } from './order-authentication';
 import { expectedDueDate } from './order-creation.service';
 import { FINAL_ORDER_STATUSES } from './order-final-status';
+import { mesDecision, MES_TARGETS } from './order-mes.policy';
 import { assertInitialQueueTransition } from './order-queue.policy';
 import { remakeVatKrw, unpaidRemakeKrw } from './order-remake';
-import { orderStatusSchema } from './order-status.schema';
+import { mesStatusSchema, orderStatusSchema } from './order-status.schema';
 import type { OrderStatusCommand } from './order-status.schema';
 
 type Order = typeof orders.$inferSelect;
@@ -51,6 +59,11 @@ const TEMPLATES: Partial<Record<Status, string>> = {
   CANCELLED: 'ORDER_CANCELLED',
   REJECTED: 'ORDER_REJECTED',
 };
+/**
+ * 진행 알림 수신 동의(orders.status_notifications)를 끄면 보내지 않는 전이 (S15P31D110-287).
+ * 취소·반려는 계약이 끝나고 환불 안내가 들어 있는 거래 안내라 동의와 상관없이 보낸다
+ */
+const PROGRESS_ONLY = new Set<Status>(['PRINTING', 'COMPLETED', 'SHIPPED']);
 
 function invalidTransition(): ApiError {
   return new ApiError(
@@ -88,21 +101,21 @@ function assertStatusTransition(
   if (!allowed) throw invalidTransition();
 }
 
-/** 적용된 전이가 주문 행에 남기는 값 */
-function appliedChanges(order: Order, toStatus: Status, now: Date) {
+/** 적용된 전이가 주문 행에 남기는 값. `at` = 일어난 시각(MES는 occurredAt, 그 밖은 서버 시각) */
+function appliedChanges(order: Order, toStatus: Status, at: Date, now: Date) {
   const ended = toStatus === 'CANCELLED' || toStatus === 'REJECTED';
   return {
     status: toStatus,
-    statusOccurredAt: now,
+    statusOccurredAt: at,
     updatedAt: now,
     // 최초 제작 투입만 기록한다. 재제작 되돌림은 이 시각을 다시 쓰지 않는다.
     ...(toStatus === 'QUEUED' &&
     !isRollback(order, toStatus) &&
     order.productionStartedAt === null
-      ? { productionStartedAt: now }
+      ? { productionStartedAt: at }
       : {}),
     ...(toStatus === 'PRINTING' && order.printingStartedAt === null
-      ? { printingStartedAt: now }
+      ? { printingStartedAt: at }
       : {}),
     ...(ended && order.paymentStatus === 'PAID'
       ? { paymentStatus: 'REFUND_REQUESTED' as const }
@@ -156,18 +169,45 @@ const isRollback = (order: Order, toStatus: Status) =>
   toStatus === 'QUEUED' &&
   (order.status === 'PRINTING' || order.status === 'COMPLETED');
 
-const kstDate = (at: Date) =>
-  new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(at);
+/** MES occurredAt이 서버 시각보다 이만큼 넘게 미래면 400 (api.md 7장) */
+const FUTURE_TOLERANCE_MS = 5 * 60_000;
 
-async function calendarHolidays(tx: Tx): Promise<string[]> {
-  const [calendar] = await tx
-    .select()
-    .from(policySettings)
-    .where(eq(policySettings.key, 'CALENDAR'));
-  const holidays = calendar?.value.holidays;
-  if (!Array.isArray(holidays) || !holidays.every((h) => typeof h === 'string'))
-    throw new Error('영업일 달력 설정이 없습니다.');
-  return holidays;
+async function dbNow(tx: Tx): Promise<Date> {
+  const [clock] = (await tx.execute(sql`SELECT clock_timestamp()::text AS now`))
+    .rows as { now: string }[];
+  if (!clock) throw new Error('DB 시각을 확인할 수 없습니다.');
+  return new Date(clock.now);
+}
+
+type Scope = ServiceClient['scopes'][number];
+/** 되돌림 요청(RECEIVED·REVIEWING·QUEUED)은 쓰기 범위가 있으면 통과시켜 409로 판정한다 */
+const MES_ROLLBACK: readonly unknown[] = ['RECEIVED', 'REVIEWING', 'QUEUED'];
+
+/**
+ * MES 처리 순서 1번(허용 범위): PRINTING·COMPLETED는 PRODUCTION_EVENT_WRITE, SHIPPED는 SHIPMENT_WRITE.
+ * 그 밖의 상태(취소·반려·모르는 값)와 쓰기 범위가 없는 토큰은 403
+ */
+function assertMesScope(client: ServiceClient, toStatus: unknown): void {
+  let needed: Scope[] = [];
+  if (toStatus === 'SHIPPED') needed = ['SHIPMENT_WRITE'];
+  else if (MES_TARGETS.includes(toStatus as Status))
+    needed = ['PRODUCTION_EVENT_WRITE'];
+  else if (MES_ROLLBACK.includes(toStatus))
+    needed = ['PRODUCTION_EVENT_WRITE', 'SHIPMENT_WRITE'];
+  if (!needed.some((scope) => client.scopes.includes(scope)))
+    throw new ApiError(
+      HttpStatus.FORBIDDEN,
+      'FORBIDDEN',
+      '이 외부 시스템이 보낼 수 없는 상태입니다',
+    );
+}
+
+function orderNotFound(): ApiError {
+  return new ApiError(
+    HttpStatus.NOT_FOUND,
+    'NOT_FOUND',
+    '주문을 찾을 수 없습니다',
+  );
 }
 
 /** 미납 재제작 청구가 있으면 귀책과 상관없이 다시 출력하지 못한다 (ERD 6.6) */
@@ -272,6 +312,8 @@ export class OrderStatusService {
     @Inject(DRIZZLE) private readonly db: Db,
     private readonly authentication: OrderAuthentication,
     private readonly idempotency: IdempotencyService,
+    // OrdersModule 단독 구성(테스트)에는 없다 → MES 요청은 401
+    @Optional() private readonly serviceTokens?: ServiceTokenAuthenticator,
   ) {}
 
   async change(
@@ -279,6 +321,12 @@ export class OrderStatusService {
     orderNo: string,
     body: unknown,
   ): Promise<IdempotentResponse> {
+    if (
+      request.headers.authorization?.startsWith(
+        `Bearer ${SERVICE_TOKEN_PREFIX}`,
+      )
+    )
+      return this.changeByService(request, orderNo, body);
     const actor = await this.authentication.authenticate(request);
     // 재생 응답도 비활성·탈퇴·역할 변경된 사용자가 받을 수 없어야 한다.
     const [account] = await this.db
@@ -357,19 +405,164 @@ export class OrderStatusService {
     if (!rollback) assertStatusTransition(order, actor.role, toStatus);
     if (toStatus === 'PRINTING' && order.status === 'QUEUED')
       await assertRemakePaid(tx, order);
-    const [clock] = (
-      await tx.execute(sql`SELECT clock_timestamp()::text AS now`)
-    ).rows as { now: string }[];
-    if (!clock) throw new Error('DB 시각을 확인할 수 없습니다.');
-    const now = new Date(clock.now);
+    const now = await dbNow(tx);
     const remake = rollback
       ? await remakePlan(tx, order, command, now)
       : undefined;
+    return this.writeEvent(tx, order, {
+      toStatus,
+      notApplied: order.status === toStatus ? 'DUPLICATE' : null,
+      actor: {
+        actorType: actor.role === 'CUSTOMER' ? 'CUSTOMER' : 'OPERATOR',
+        actorUserId: actor.userId,
+        source: 'WEB',
+      },
+      reason: command.reason,
+      at: now,
+      now,
+      remake: remake && {
+        ...remake,
+        apply: (seq: number) => this.applyRemake(tx, order, command, seq),
+      },
+    });
+  }
+
+  /**
+   * 주문 대금 결제 확인 트랜잭션에서 부른다 (ERD 6.2 `ORDER.auto_queue_on_paid`, P1).
+   * 설정이 켜져 있고 검토 표시(`review_flags`)도 검토 기록(`review_tasks`)도 없는 자동 견적 주문이면
+   * 시스템이 `REVIEWING`을 거쳐 `QUEUED`로 넘긴다. 호출자가 주문 행을 잠근 상태여야 한다. 바뀐 뒤 상태를 돌려준다
+   */
+  async queueAfterPayment(tx: Tx, order: Order): Promise<Status> {
+    if (order.status !== 'RECEIVED' && order.status !== 'REVIEWING')
+      return order.status;
+    if (order.reviewFlags.length) return order.status;
+    const [setting] = await tx
+      .select({ value: policySettings.value })
+      .from(policySettings)
+      .where(eq(policySettings.key, 'ORDER'));
+    if (setting?.value.auto_queue_on_paid !== true) return order.status;
+    const [reviewed] = await tx
+      .select({ id: reviewTasks.id })
+      .from(reviewTasks)
+      .where(eq(reviewTasks.quoteId, order.quoteId))
+      .limit(1);
+    if (reviewed) return order.status;
+    const now = await dbNow(tx);
+    const event = {
+      notApplied: null,
+      actor: { actorType: 'SYSTEM', actorUserId: null, source: 'WEB' },
+      reason: undefined,
+      at: now,
+      now,
+    } as const;
+    let current: Order = { ...order, paymentStatus: 'PAID' };
+    if (current.status === 'RECEIVED') {
+      await this.writeEvent(tx, current, { ...event, toStatus: 'REVIEWING' });
+      current = { ...current, status: 'REVIEWING' };
+    }
+    assertInitialQueueTransition(current);
+    await this.writeEvent(tx, current, { ...event, toStatus: 'QUEUED' });
+    return 'QUEUED';
+  }
+
+  /**
+   * MES(서비스 토큰) 경로 (api.md 7장 처리 순서·MES 요청 판정표, ERD 6.7).
+   * 범위 403 → 조회 범위 404 → 멱등성 키(필수) → 본문 400 → 주문 잠금 뒤 409 → DUPLICATE → LATE → 적용
+   */
+  private async changeByService(
+    request: Request,
+    orderNo: string,
+    body: unknown,
+  ): Promise<IdempotentResponse> {
+    if (!this.serviceTokens)
+      throw new ApiError(
+        HttpStatus.UNAUTHORIZED,
+        'UNAUTHORIZED',
+        '인증이 필요합니다',
+      );
+    const client = await this.serviceTokens.authenticate(request);
+    assertMesScope(client, bodyField(body, 'toStatus'));
+    const [order] = await this.db
+      .select({ productionStartedAt: orders.productionStartedAt })
+      .from(orders)
+      .where(eq(orders.orderNo, orderNo));
+    if (!order?.productionStartedAt) throw orderNotFound();
+    return this.idempotency.execute(
+      {
+        scope: { type: 'SERVICE', id: client.id },
+        key: request.get('Idempotency-Key'),
+        required: true,
+        method: request.method,
+        path: request.path,
+        body,
+      },
+      async (tx) => {
+        const command = parseBody(mesStatusSchema, body);
+        const now = await dbNow(tx);
+        const at = new Date(command.occurredAt);
+        if (at.getTime() > now.getTime() + FUTURE_TOLERANCE_MS)
+          throw invalidField('occurredAt', '서버 시각보다 5분 넘게 미래입니다');
+        const [locked] = await tx
+          .select()
+          .from(orders)
+          .where(eq(orders.orderNo, orderNo))
+          .for('update');
+        if (!locked?.productionStartedAt) throw orderNotFound();
+        const { toStatus } = command;
+        // 재제작 청구 미납은 늦은 보고보다 먼저 409 (처리 순서 5번)
+        if (toStatus === 'PRINTING' && locked.status === 'QUEUED')
+          await assertRemakePaid(tx, locked);
+        const decision = mesDecision(
+          locked.status,
+          toStatus,
+          at.getTime() < locked.statusOccurredAt.getTime(),
+        );
+        if (decision === 'INVALID') throw invalidTransition();
+        return this.writeEvent(tx, locked, {
+          toStatus,
+          notApplied: decision === 'APPLY' ? null : decision,
+          actor: {
+            actorType: 'EXTERNAL',
+            serviceClientId: client.id,
+            source: 'MES',
+          },
+          reason: command.reason,
+          at,
+          now,
+        });
+      },
+    );
+  }
+
+  /** 이력 한 줄을 남기고, 적용이면 주문을 바꾸고 알림을 만든다 (사람·MES 공통) */
+  private async writeEvent(
+    tx: Tx,
+    order: Order,
+    input: {
+      toStatus: Status;
+      notApplied: 'DUPLICATE' | 'LATE' | null;
+      actor: Pick<
+        typeof orderStatusEvents.$inferInsert,
+        'actorType' | 'actorUserId' | 'serviceClientId' | 'source'
+      >;
+      reason: string | undefined;
+      at: Date;
+      now: Date;
+      remake?:
+        | {
+            event: Partial<typeof orderStatusEvents.$inferInsert>;
+            order: Partial<typeof orders.$inferInsert>;
+            apply: (seq: number) => Promise<void>;
+          }
+        | undefined;
+    },
+  ) {
+    const { toStatus, notApplied, remake } = input;
+    const applied = notApplied === null;
     const [sequence] = await tx
       .select({ latest: max(orderStatusEvents.seq) })
       .from(orderStatusEvents)
       .where(eq(orderStatusEvents.orderId, order.id));
-    const duplicate = order.status === toStatus;
     const [event] = await tx
       .insert(orderStatusEvents)
       .values({
@@ -378,31 +571,35 @@ export class OrderStatusService {
         seq: (sequence?.latest ?? 0) + 1,
         fromStatus: order.status,
         toStatus,
-        applied: !duplicate,
-        notAppliedReason: duplicate ? 'DUPLICATE' : null,
-        actorType: actor.role === 'CUSTOMER' ? 'CUSTOMER' : 'OPERATOR',
-        actorUserId: actor.userId,
-        source: 'WEB',
-        reason: command.reason || null,
-        occurredAt: now,
-        recordedAt: now,
+        applied,
+        notAppliedReason: notApplied,
+        ...input.actor,
+        reason: input.reason || null,
+        occurredAt: input.at,
+        recordedAt: input.now,
         ...remake?.event,
       })
       .returning();
     if (!event) throw new Error('주문 상태 이력을 저장하지 못했습니다.');
-    if (!duplicate) {
+    if (applied) {
       await tx
         .update(orders)
-        .set({ ...appliedChanges(order, toStatus, now), ...remake?.order })
+        .set({
+          ...appliedChanges(order, toStatus, input.at, input.now),
+          ...remake?.order,
+        })
         .where(eq(orders.id, order.id));
-      if (remake) await this.applyRemake(tx, order, command, event.seq);
+      if (remake) await remake.apply(event.seq);
       const template = await notificationTemplate(
         tx,
         order,
         toStatus,
         event.seq,
       );
-      if (template)
+      if (
+        template &&
+        (order.statusNotifications || !PROGRESS_ONLY.has(toStatus))
+      )
         await this.notifyCustomer(
           tx,
           order,
@@ -411,14 +608,14 @@ export class OrderStatusService {
         );
     }
     return {
-      status: duplicate ? 200 : 201,
+      status: applied ? 201 : 200,
       body: {
         seq: event.seq,
         fromStatus: order.status,
         toStatus,
-        applied: !duplicate,
+        applied,
         recordedAt: event.recordedAt.toISOString(),
-        ...(duplicate ? { notAppliedReason: 'DUPLICATE' } : {}),
+        ...(notApplied ? { notAppliedReason: notApplied } : {}),
       },
     };
   }

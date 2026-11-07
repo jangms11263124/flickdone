@@ -95,6 +95,11 @@ export function itemBlocks(item: Item): ReviewItemBlock[] {
 export type ReviewActionAvailability = {
   /** 열린 검토 건이 아니면 처리할 수 없다 */
   open: boolean;
+  /**
+   * 사유에 금지 키워드(PROHIBITED_KEYWORD)가 있다. 다른 사유와 섞여도 반려만 할 수 있다.
+   * 서버가 승인·조정을 409 PROHIBITED_KEYWORD_REJECT_ONLY로 막는다 (docs/api.md 6장, 결정 A2)
+   */
+  prohibitedKeyword: boolean;
   /** 가격이 없는 품목 번호. 있으면 승인할 수 없고 조정으로 가격을 정해야 한다 */
   noPriceItemNos: number[];
   /** 원본이 삭제됐거나 INVALID인 품목 번호. 있으면 승인·조정 모두 할 수 없고 반려만 가능하다 */
@@ -105,9 +110,12 @@ export type ReviewActionAvailability = {
 };
 
 export function reviewActionAvailability(
-  task: Pick<ReviewTaskDetail, 'status' | 'items'>,
+  task: Pick<ReviewTaskDetail, 'status' | 'items' | 'reasons'>,
 ): ReviewActionAvailability {
   const open = task.status === 'OPEN';
+  const prohibitedKeyword = task.reasons.some(
+    (reason) => reason.code === 'PROHIBITED_KEYWORD',
+  );
   const noPriceItemNos: number[] = [];
   const unusableFileItemNos: number[] = [];
   for (const item of task.items) {
@@ -119,10 +127,12 @@ export function reviewActionAvailability(
   const filesUsable = unusableFileItemNos.length === 0;
   return {
     open,
+    prohibitedKeyword,
     noPriceItemNos,
     unusableFileItemNos,
-    canApprove: open && filesUsable && noPriceItemNos.length === 0,
-    canAdjust: open && filesUsable,
+    canApprove:
+      open && !prohibitedKeyword && filesUsable && noPriceItemNos.length === 0,
+    canAdjust: open && !prohibitedKeyword && filesUsable,
     canReject: open,
   };
 }
