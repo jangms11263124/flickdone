@@ -1,4 +1,4 @@
-import { apiRequest, openEventStream } from '@/lib/api';
+import { apiRequest, watchEventStream, type EventStreamWatch } from '@/lib/api';
 import type { DraftQuote } from '@/features/quotes/api/quotes-api';
 import type { ApiRequestBody, ApiResponse } from '@/shared/types/api';
 import type {
@@ -71,21 +71,22 @@ export function cancelModelJob(jobId: string) {
 /** 변경 신호 SSE. `MODEL_JOB_UPDATED`면 다시 조회하고, `PING`(30초마다)은 연결 감시에만 쓴다 */
 export type ModelJobEvent = { type: 'MODEL_JOB_UPDATED' | 'PING' };
 
-export function openModelJobEvents(
+/** 작업 변경 신호를 열어 두고 끊기면 다시 연다(watchEventStream). 돌려준 함수로 닫는다 */
+export function watchModelJobEvents(
   jobId: string,
-  handlers: {
-    onOpen: () => void;
+  {
+    onEvent,
+    ...handlers
+  }: Omit<EventStreamWatch, 'onMessage'> & {
     onEvent: (event: ModelJobEvent) => void;
-    signal: AbortSignal;
   },
 ) {
-  return openEventStream(`/model-jobs/${encodeURIComponent(jobId)}/events`, {
-    onOpen: handlers.onOpen,
+  return watchEventStream(`/model-jobs/${encodeURIComponent(jobId)}/events`, {
+    ...handlers,
     onMessage: (data) => {
       const event = parseEvent(data);
-      if (event) handlers.onEvent(event);
+      if (event) onEvent(event);
     },
-    signal: handlers.signal,
   });
 }
 

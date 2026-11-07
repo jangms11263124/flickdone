@@ -23,7 +23,7 @@ import {
   modelJob,
   succeededJob,
 } from '@/features/model-jobs/utils/test-model-job';
-import { sseBackend } from '@/features/model-jobs/utils/test-sse';
+import { sseBackend } from '@/lib/api/test-sse';
 import type { DraftQuote } from '../api/quotes-api';
 import { draftQuote, finishes, materials } from '../utils/test-interpret';
 import { QuoteEdit } from './quote-edit';

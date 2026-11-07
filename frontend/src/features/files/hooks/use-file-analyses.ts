@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { isApiError } from '@/lib/api';
 import { fetchFileAnalysis, type FileAnalysis } from '../api/files-api';
 
@@ -38,7 +38,10 @@ function queuedFrom(analysis: FileAnalysis): FileAnalysis {
   };
 }
 
-/** 파일 목록·사용자가 바뀌면 이전 값을 숨기고, 분석 종료 또는 권한 오류까지 3초마다 조회합니다. */
+/**
+ * 파일 목록·사용자가 바뀌면 이전 값을 숨기고, 분석 종료 또는 권한 오류까지 3초마다 조회합니다.
+ * refresh는 3초를 기다리지 않고 끝나지 않은 분석을 바로 다시 조회합니다(견적 변경 신호, 조회 중이면 끝난 뒤 한 번 더).
+ */
 export function useFileAnalyses(
   fileIds: readonly string[],
   scopeKey = '',
@@ -50,6 +53,8 @@ export function useFileAnalyses(
   const [loaded, setLoaded] = useState<Loaded>(() => empty(key));
   // 지금 조회(effect)에 끝난 파일을 다시 넣는다. 조회가 없으면(꺼짐 · 파일 없음) 아무것도 하지 않는다
   const wake = useRef<(fileId: string, now: boolean) => void>(() => {});
+  // 끝나지 않은 분석을 바로 다시 묻는다. 조회가 없으면 아무것도 하지 않는다
+  const pollNow = useRef<() => void>(() => {});
   useEffect(() => {
     if (!enabled || !ids) return;
     const controller = new AbortController();
@@ -142,16 +147,29 @@ export function useFileAnalyses(
       clearTimeout(timer);
       timer = setTimeout(() => void poll(), now ? 0 : POLL_MS);
     };
+    pollNow.current = () => {
+      if (!pending.size) return;
+      if (polling) {
+        soon = true;
+        return;
+      }
+      clearTimeout(timer);
+      timer = setTimeout(() => void poll(), 0);
+    };
     void poll();
     return () => {
       controller.abort();
       clearTimeout(timer);
       wake.current = () => {};
+      pollNow.current = () => {};
     };
   }, [ids, key, enabled]);
+  const refresh = useCallback(() => pollNow.current(), []);
   return {
     ...(loaded.key === key ? loaded : empty(key)),
     retry: () => setAttempt((value) => value + 1),
+    /** 견적 변경 신호를 받았다: 끝나지 않은 분석을 바로 다시 묻는다 */
+    refresh,
     /** 다시 분석을 보낸 파일을 다시 묻기 시작한다 (RestartAnalysis) */
     restart: (fileId: string, next?: RestartAnalysis) => {
       if (next !== undefined) {

@@ -8,6 +8,7 @@ import {
   fakeBackend,
   json,
 } from '@/lib/api/test-backend';
+import type { FileAnalysis } from '../api/files-api';
 import { previewAnalysis } from '@/features/model-viewer/utils/test-preview';
 import { useFileAnalyses } from './use-file-analyses';
 
@@ -207,4 +208,46 @@ it('다시 깨우기 전에 보낸 조회의 답(다시 분석 전 실패)은 �
   expect(view.result.current.analyses.fil_1.status).toBe('QUEUED');
   await tick(3000);
   expect(view.result.current.analyses.fil_1.status).toBe('RUNNING');
+});
+
+it('refresh는 3초를 기다리지 않고 끝나지 않은 분석을 바로 다시 조회하고, 조회 중이면 끝난 뒤 한 번만 더 조회한다', async () => {
+  let status: FileAnalysis['status'] = 'QUEUED';
+  let answer: (() => void) | null = null;
+  let hold = false;
+  const calls = fakeBackend({
+    // 조회를 받은 때의 상태로 답한다
+    [QUERY]: async () => {
+      const now = status;
+      if (hold) await new Promise<void>((resolve) => (answer = resolve));
+      return json(200, { ...previewAnalysis, status: now });
+    },
+  });
+  const view = renderHook(() => useFileAnalyses(['fil_1'], 'guest'));
+  await tick();
+  expect(countCalls(calls, QUERY)).toBe(1);
+
+  // 조회가 오래 걸리는 동안 신호가 여러 번 온다
+  hold = true;
+  act(() => view.result.current.refresh());
+  await tick();
+  expect(countCalls(calls, QUERY)).toBe(2);
+  act(() => {
+    view.result.current.refresh();
+    view.result.current.refresh();
+  });
+  await tick();
+  expect(countCalls(calls, QUERY)).toBe(2);
+
+  // 붙잡힌 조회는 대기 중으로 답하고, 그사이 끝난 결과를 모아 둔 한 번으로 바로 받는다
+  hold = false;
+  status = 'SUCCEEDED';
+  act(() => answer?.());
+  await tick();
+  expect(countCalls(calls, QUERY)).toBe(3);
+  expect(view.result.current.analyses.fil_1.status).toBe('SUCCEEDED');
+
+  // 끝난 분석은 신호를 받아도 다시 조회하지 않는다
+  act(() => view.result.current.refresh());
+  await tick(9000);
+  expect(countCalls(calls, QUERY)).toBe(3);
 });
