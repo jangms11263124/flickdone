@@ -29,12 +29,14 @@ import {
   orderItems,
   orders,
   orderStatusEvents,
+  pricingPolicies,
   quoteRevisionItems,
   quoteRevisions,
   quotes,
   uploadedFiles,
   users,
 } from '../db/schema';
+import { policySnapshotSchema } from '../policy/policy.schema';
 import { calendarHolidays } from './business-calendar';
 import { isQuoteExpired } from '../quotes/quote-expiry-rule';
 import { firstFileProblem } from '../files/file-errors';
@@ -292,10 +294,17 @@ export class OrderCreationService {
     await this.verifyFiles(tx, items, fileMap, account.id);
 
     const total = money(revision.totalKrw);
-    if (total < 20000)
+    // 견적 화면의 minimumOrderMet과 같은 값: 그 리비전을 계산한 정책 스냅샷 (quote-read.ts)
+    const [policy] = await tx
+      .select({ snapshot: pricingPolicies.snapshot })
+      .from(pricingPolicies)
+      .where(eq(pricingPolicies.id, revision.pricingPolicyId));
+    const minimum = policySnapshotSchema.parse(policy?.snapshot).settings
+      .PRICING.minimum_order_krw;
+    if (total < minimum)
       fail(409, 'MINIMUM_ORDER_NOT_MET', {
         total,
-        shortfallKrw: 20000 - total,
+        shortfallKrw: minimum - total,
       });
     const warnings = await tx
       .select()

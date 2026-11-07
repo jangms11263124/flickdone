@@ -19,7 +19,9 @@ import {
   orderItems,
   orders,
   orderStatusEvents,
+  policySettings,
   quoteRevisionItems,
+  reviewTasks,
   users,
 } from '../db/schema';
 import { calendarHolidays, kstDate } from './business-calendar';
@@ -418,6 +420,44 @@ export class OrderStatusService {
         apply: (seq: number) => this.applyRemake(tx, order, command, seq),
       },
     });
+  }
+
+  /**
+   * 주문 대금 결제 확인 트랜잭션에서 부른다 (ERD 6.2 `ORDER.auto_queue_on_paid`, P1).
+   * 설정이 켜져 있고 검토 표시(`review_flags`)도 검토 기록(`review_tasks`)도 없는 자동 견적 주문이면
+   * 시스템이 `REVIEWING`을 거쳐 `QUEUED`로 넘긴다. 호출자가 주문 행을 잠근 상태여야 한다. 바뀐 뒤 상태를 돌려준다
+   */
+  async queueAfterPayment(tx: Tx, order: Order): Promise<Status> {
+    if (order.status !== 'RECEIVED' && order.status !== 'REVIEWING')
+      return order.status;
+    if (order.reviewFlags.length) return order.status;
+    const [setting] = await tx
+      .select({ value: policySettings.value })
+      .from(policySettings)
+      .where(eq(policySettings.key, 'ORDER'));
+    if (setting?.value.auto_queue_on_paid !== true) return order.status;
+    const [reviewed] = await tx
+      .select({ id: reviewTasks.id })
+      .from(reviewTasks)
+      .where(eq(reviewTasks.quoteId, order.quoteId))
+      .limit(1);
+    if (reviewed) return order.status;
+    const now = await dbNow(tx);
+    const event = {
+      notApplied: null,
+      actor: { actorType: 'SYSTEM', actorUserId: null, source: 'WEB' },
+      reason: undefined,
+      at: now,
+      now,
+    } as const;
+    let current: Order = { ...order, paymentStatus: 'PAID' };
+    if (current.status === 'RECEIVED') {
+      await this.writeEvent(tx, current, { ...event, toStatus: 'REVIEWING' });
+      current = { ...current, status: 'REVIEWING' };
+    }
+    assertInitialQueueTransition(current);
+    await this.writeEvent(tx, current, { ...event, toStatus: 'QUEUED' });
+    return 'QUEUED';
   }
 
   /**

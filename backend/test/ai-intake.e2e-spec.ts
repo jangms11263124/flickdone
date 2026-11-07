@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import type { INestApplication } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
@@ -578,6 +578,57 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
       .where(eq(s.uploadedFiles.id, fixtureValue(f.files[0]).id));
     await interpret(f.token, f.quote.quoteNo).expect(200);
     expect(calls[0]?.items[0]?.bboxMm).toEqual({ x: 12.5, y: 20, z: 30.125 });
+  });
+  it('사양서 치수 비교는 정책 REVIEW.dimension_tolerance 비율을 쓴다 (S15P31D110-282)', async () => {
+    const review = () =>
+      context.db
+        .select({ value: s.policySettings.value })
+        .from(s.policySettings)
+        .where(eq(s.policySettings.key, 'REVIEW'));
+    const [seeded] = await review();
+    const setTolerance = (tolerance: number) =>
+      context.db
+        .update(s.policySettings)
+        .set({ value: { ...seeded!.value, dimension_tolerance: tolerance } })
+        .where(eq(s.policySettings.key, 'REVIEW'));
+    // 파일 100×10×10mm, 사양서 115mm: 비율 0.1이면 다른 크기, 0.2면 같은 크기
+    const dimensionConflicts = async (tolerance: number) => {
+      await setTolerance(tolerance);
+      const f = await fixture();
+      const [file] = await context.db
+        .select()
+        .from(s.uploadedFiles)
+        .where(eq(s.uploadedFiles.id, fixtureValue(f.files[0]).id));
+      await measured(context, fixtureValue(file), {
+        bboxXMm: '100.000',
+        bboxYMm: '10.000',
+        bboxZMm: '10.000',
+      });
+      const spec = await specFile(f.id);
+      await request(app.getHttpServer())
+        .patch(`/api/v1/quotes/${f.quote.quoteNo}`)
+        .auth(f.token, { type: 'bearer' })
+        .send({ specFileId: spec.publicId })
+        .expect(200);
+      transcribe.mockResolvedValue({
+        rawOutput: '크기 X 115mm Y 10mm Z 10mm',
+        model: 'fake-vlm',
+        latencyMs: 4,
+      });
+      const reply = interpretResponseSchema.parse(
+        (await interpret(f.token, f.quote.quoteNo).expect(200)).body,
+      );
+      return reply.conflicts.filter((c) => c.field === 'dimensions');
+    };
+    try {
+      expect(await dimensionConflicts(0.1)).toHaveLength(1);
+      expect(await dimensionConflicts(0.2)).toHaveLength(0);
+    } finally {
+      await context.db
+        .update(s.policySettings)
+        .set({ value: seeded!.value })
+        .where(eq(s.policySettings.key, 'REVIEW'));
+    }
   });
   it('제안 이후 정책이 바뀌어 비활성화된 재질은 고객 확정 시에도 저장하지 않는다', async () => {
     const f = await fixture();
@@ -1217,6 +1268,133 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
     expect((await fileRow(second.id)).deletedAt).not.toBeNull();
     // 본문 오류는 지금처럼 400
     await patch({ specFileId: 3 }).expect(400);
+  });
+
+  describe('정의서와 다르던 접수 동작 (S15P31D110-282)', () => {
+    const dailyCount = async (key: string) => {
+      const [row] = await context.db
+        .select({ count: s.rateLimitCounters.count })
+        .from(s.rateLimitCounters)
+        .where(eq(s.rateLimitCounters.counterKey, key));
+      return row?.count ?? 0;
+    };
+    const guest = async () => {
+      const token = `guest-${randomUUID()}`;
+      await context.db.insert(s.guestSessions).values({
+        id: randomUUID(),
+        tokenHash: sha256Hex(token),
+        lastSeenAt: new Date(),
+        expiresAt: new Date(Date.now() + 86400000),
+      });
+      return (body: object) =>
+        request(app.getHttpServer())
+          .post('/api/v1/quotes')
+          .set('Cookie', `${GUEST_COOKIE}=${token}`)
+          .set('X-Requested-With', 'XMLHttpRequest')
+          .send(body);
+    };
+
+    it('견적 생성 하루 한도는 만들어진 견적만 센다', async () => {
+      const f = await fixture();
+      const key = `quote-create:USER:${f.id}`;
+      expect(await dailyCount(key)).toBe(1);
+      await request(app.getHttpServer())
+        .post('/api/v1/quotes')
+        .auth(f.token, { type: 'bearer' })
+        .send({ items: [{ fileId: 'fil_missing' }] })
+        .expect(404);
+      expect(await dailyCount(key)).toBe(1);
+    });
+
+    it('비회원은 세션을 바꿔도 같은 IP에서 하루 50건까지만 만든다', async () => {
+      await (await guest())({}).expect(201);
+      const ipKeys = sql`${s.rateLimitCounters.counterKey} LIKE 'quote-create:IP:%'`;
+      try {
+        // 같은 IP의 다른 세션들이 이미 50건을 만든 상태
+        await context.db
+          .update(s.rateLimitCounters)
+          .set({ count: 50 })
+          .where(ipKeys);
+        const blocked = await (await guest())({}).expect(429);
+        expect(blocked.body).toMatchObject({
+          error: {
+            code: 'RATE_LIMITED',
+            details: { reason: 'DAILY_QUOTE_LIMIT' },
+          },
+        });
+        // 회원은 IP로 세지 않는다
+        await fixture();
+      } finally {
+        // 중간에 실패해도 다른 비회원 시험이 같은 IP 카운터로 막히지 않게
+        await context.db.delete(s.rateLimitCounters).where(ipKeys);
+      }
+    });
+
+    it('견적을 버리면 그 견적의 사양서도 삭제 처리하고 품목 파일은 둔다', async () => {
+      const f = await fixture();
+      const specId = randomUUID();
+      await context.db.insert(s.uploadedFiles).values({
+        id: specId,
+        publicId: `fil_${specId.slice(0, 18)}`,
+        ownerId: f.id,
+        kind: 'SPEC_DOC',
+        format: 'PDF',
+        unit: 'MM',
+        status: 'UPLOADED',
+        uploadKey: `test/${specId}`,
+        storageKey: `files/${specId}`,
+        originalName: 'spec.pdf',
+      });
+      await request(app.getHttpServer())
+        .patch(`/api/v1/quotes/${f.quote.quoteNo}`)
+        .auth(f.token, { type: 'bearer' })
+        .send({ specFileId: `fil_${specId.slice(0, 18)}` })
+        .expect(200);
+      await request(app.getHttpServer())
+        .delete(`/api/v1/quotes/${f.quote.quoteNo}`)
+        .auth(f.token, { type: 'bearer' })
+        .expect(204);
+      const deletedAt = async (id: string) =>
+        (
+          await context.db
+            .select({ deletedAt: s.uploadedFiles.deletedAt })
+            .from(s.uploadedFiles)
+            .where(eq(s.uploadedFiles.id, id))
+        )[0]?.deletedAt;
+      expect(await deletedAt(specId)).not.toBeNull();
+      expect(await deletedAt(f.files[0]!.id)).toBeNull();
+    });
+
+    it('필수 후공정 코드를 보내도 받아 주고 저장하지 않는다', async () => {
+      const f = await fixture({
+        files: 2,
+        current: {
+          materialCode: 'STD_GREY',
+          quantity: 1,
+          finishCodes: ['BASIC', 'SANDING'],
+        },
+      });
+      const items = () =>
+        context.db
+          .select({
+            itemNo: s.quoteItems.itemNo,
+            finishCodes: s.quoteItems.finishCodes,
+          })
+          .from(s.quoteItems)
+          .innerJoin(s.quotes, eq(s.quotes.id, s.quoteItems.quoteId))
+          .where(eq(s.quotes.quoteNo, f.quote.quoteNo))
+          .orderBy(s.quoteItems.itemNo);
+      expect(await items()).toEqual([
+        { itemNo: 1, finishCodes: ['SANDING'] },
+        { itemNo: 2, finishCodes: ['SANDING'] },
+      ]);
+      await request(app.getHttpServer())
+        .patch(`/api/v1/quotes/${f.quote.quoteNo}/items/1`)
+        .auth(f.token, { type: 'bearer' })
+        .send({ finishCodes: ['SUPPORT_REMOVAL', 'BASIC'] })
+        .expect(200);
+      expect((await items())[0]).toEqual({ itemNo: 1, finishCodes: [] });
+    });
   });
 });
 

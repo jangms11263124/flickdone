@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { and, asc, count, eq, sql } from 'drizzle-orm';
+import { and, asc, count, eq, like, sql } from 'drizzle-orm';
 import request from 'supertest';
 import type { ErrorBody } from '../src/common/api-error';
 import { quoteResponseSchema } from '../src/ai/quote-intake.schema';
@@ -285,7 +285,11 @@ describeIfDb('주문 품목 다시 견적 API (e2e)', () => {
       'RATE_LIMITED',
       { reason: 'DAILY_QUOTE_LIMIT' },
     ]);
-    // 같은 카운터라 새 견적도 같은 사유로 막힌다
+    // 같은 카운터라 새 견적도 같은 사유로 막힌다. 하루 한도는 DRAFT 상한 뒤에 세므로(S15P31D110-282) 넣어 둔 DRAFT를 버린다
+    await context.db
+      .update(s.quotes)
+      .set({ deletedAt: new Date() })
+      .where(like(s.quotes.quoteNo, 'Q-990101-%'));
     const created = await http()
       .post('/api/v1/quotes')
       .set('Authorization', f.customer.authorization)

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Db } from '../../src/db/drizzle.module';
 import type { OrderActor } from '../../src/orders/order-authentication';
 import * as s from '../../src/db/schema';
+import { samplePricingPolicy } from './pricing-policy.sample';
 
 let fixtureIndex = 0;
 
@@ -106,7 +107,7 @@ export async function createOrderFixture(
       id: randomUUID(),
       version: `fixture-${tag}`,
       status: 'RETIRED',
-      snapshot: {},
+      snapshot: samplePricingPolicy,
     })
     .returning();
   if (!policy) throw new Error('fixture policy missing');

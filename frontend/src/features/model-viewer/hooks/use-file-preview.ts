@@ -19,9 +19,19 @@ export type PreviewProblem =
   | 'unsupported'
   | 'unavailable';
 const MAX_ORIGINAL_PREVIEW_BYTES = 10 * 1024 * 1024;
+/** 만료 이만큼 전부터는 받은 주소를 낡은 것으로 보고 새로 받습니다. */
+const RENEW_BEFORE_MS = 30_000;
+/** 창으로 돌아왔을 때 다시 받아 볼 만한 문제. 준비 중(waiting)은 따로 3초마다 확인하고, 나머지는 다시 받아도 같습니다. */
+const RETRY_ON_FOCUS: ReadonlySet<PreviewProblem> = new Set([
+  'unavailable',
+  'inaccessible',
+  'preview-not-ready',
+]);
 
 type Loaded = {
   key: string;
+  /** 같은 파일·분석 결과인지. 주소만 새로 받는 동안 앞서 받은 모델을 그대로 보이는 데 씁니다. */
+  base: string;
   file: FileDetails | null;
   download: FileDownloadUrl | null;
   problem: PreviewProblem | null;
@@ -68,14 +78,23 @@ export function useFilePreview(
   label: string,
   revision: string,
 ) {
-  const [attempt, setAttempt] = useState(0);
-  const key = JSON.stringify([fileId, revision, attempt]);
+  // renew: 그려 둔 모델의 주소만 미리 바꾸는 요청. 그동안 모델과 시점을 그대로 둡니다.
+  // 다시 불러오기 · 거절된 주소 · 준비 확인은 처음부터 다시 엽니다.
+  const [request, setRequest] = useState({ attempt: 0, renew: false });
+  const renewing = request.renew;
+  const base = JSON.stringify([fileId, revision]);
+  const key = JSON.stringify([fileId, revision, request.attempt]);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const renewed = useRef({ revision, used: false });
+  const next = useCallback(
+    (renew: boolean) =>
+      setRequest((value) => ({ attempt: value.attempt + 1, renew })),
+    [],
+  );
   const retry = useCallback(() => {
     renewed.current = { revision, used: false };
-    setAttempt((value) => value + 1);
-  }, [revision]);
+    next(false);
+  }, [revision, next]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -106,27 +125,40 @@ export function useFilePreview(
         ) {
           setLoaded({
             key,
+            base,
             file,
             download: null,
             problem: 'preview-not-ready',
           });
           return;
         }
-        setLoaded({ key, file, download, problem: null });
+        setLoaded({ key, base, file, download, problem: null });
         // 한 번 받은 URL은 영구 주소가 아닙니다. 만료 전 재발급하며 실패하면 수동 재시도를 제공합니다.
+        // 같은 파일이면 뷰어는 이미 그린 모델과 시점을 그대로 둡니다(model.key가 바뀌지 않음).
         timer = setTimeout(
-          () => setAttempt((value) => value + 1),
+          () => next(true),
           Math.min(
-            Math.max(expires - Date.now() - 30_000, 10_000),
+            Math.max(expires - Date.now() - RENEW_BEFORE_MS, 10_000),
             10 * 60_000,
           ),
         );
       } catch (error) {
         if (controller.signal.aborted) return;
         const problem = problemOf(error);
-        setLoaded({ key, file: null, download: null, problem });
+        // 그려 둔 모델의 주소를 미리 바꾸다 잠깐 실패한 것이면 모델을 안내로 덮지 않습니다. 삭제·권한 문제는 바로 알립니다.
+        // 일시 오류(unavailable) 뒤에는 다음 갱신을 일부러 예약하지 않습니다. 실패가 이어질 때 계속 요청하지 않기 위해서입니다.
+        // 모양은 이미 그려져 있어 주소가 필요 없고, 만료된 뒤 창으로 돌아오거나 다시 불러오기를 누르면 그때 받습니다.
+        setLoaded((previous) =>
+          renewing &&
+          (problem === 'unavailable' || problem === 'waiting') &&
+          previous?.base === base &&
+          previous.download
+            ? { ...previous, key }
+            : { key, base, file: null, download: null, problem },
+        );
+        // 갱신 중이었으면 확인도 갱신으로 이어 가 그려 둔 모델과 시점을 그대로 둡니다.
         if (problem === 'waiting')
-          timer = setTimeout(() => setAttempt((value) => value + 1), 3000);
+          timer = setTimeout(() => next(renewing), 3000);
       }
     }
     void load();
@@ -134,28 +166,53 @@ export function useFilePreview(
       controller.abort();
       clearTimeout(timer);
     };
-  }, [fileId, key]);
+  }, [fileId, key, base, renewing, next]);
 
+  // 주소만 새로 받는 동안에는 같은 파일·분석 결과로 받아 둔 모델을 그대로 보입니다.
+  const current =
+    loaded?.key === key
+      ? loaded
+      : renewing && loaded?.base === base && loaded.download
+        ? loaded
+        : null;
+  const file = current?.file ?? null;
+  const download = current?.download ?? null;
+  const modelKey = JSON.stringify([fileId, revision, download?.source ?? null]);
+
+  // 창으로 돌아올 때마다 다시 받으면 뷰어가 처음부터 다시 열립니다. 주소가 낡았거나 실패했을 때만 다시 받습니다.
+  // 응답을 기다리는 중(settled 아님)이면 이미 받고 있으니 다시 보내지 않습니다.
+  const settled = loaded?.key === key;
+  const latest = useRef({ current, settled, retry });
   useEffect(() => {
-    window.addEventListener('focus', retry);
-    return () => window.removeEventListener('focus', retry);
-  }, [retry]);
+    latest.current = { current, settled, retry };
+  });
+  useEffect(() => {
+    function onFocus() {
+      const { current: shown, settled: done, retry: reload } = latest.current;
+      if (!shown || !done) return;
+      if (shown.problem && RETRY_ON_FOCUS.has(shown.problem)) reload();
+      else if (
+        shown.download &&
+        !(Date.parse(shown.download.expiresAt) - RENEW_BEFORE_MS > Date.now())
+      )
+        next(true);
+    }
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [next]);
 
   const onLoadError = useCallback(
     (failedKey: string, reason: ModelLoadFailure) => {
-      if (failedKey !== key || reason !== 'URL_REJECTED') return;
+      if (failedKey !== modelKey || reason !== 'URL_REJECTED') return;
       if (renewed.current.revision === revision && renewed.current.used) return;
       renewed.current = { revision, used: true };
-      setAttempt((value) => value + 1);
+      next(false);
     },
-    [key, revision],
+    [modelKey, revision, next],
   );
 
-  const current = loaded?.key === key ? loaded : null;
-  const file = current?.file ?? null;
-  const download = current?.download ?? null;
   const model: ViewerModel = {
-    key,
+    key: modelKey,
     label,
     url: download?.url ?? null,
     format:
