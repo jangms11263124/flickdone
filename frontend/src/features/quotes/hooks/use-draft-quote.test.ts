@@ -307,4 +307,36 @@ describe('useDraftQuote', () => {
     );
     expect(result.current.finalizeError).toBeNull();
   });
+
+  it('서버가 운영자 확인을 요구하면(409) 확인 창을 잇고, 확인받은 뒤 새 키 · acceptReview로 다시 보낸다', async () => {
+    router.push.mockClear();
+    let confirmed = false;
+    const calls = fakeBackend({
+      'GET /api/v1/quotes/Q-1': () => json(200, initialQuote()),
+      'POST /api/v1/quotes/Q-1/finalize': (call) =>
+        (call.body as { acceptReview?: boolean } | undefined)?.acceptReview
+          ? json(201, { quoteNo: 'Q-1', status: 'IN_REVIEW' })
+          : apiError(409, 'REVIEW_CONFIRMATION_REQUIRED'),
+    });
+    const { result } = await renderLoaded();
+
+    act(() =>
+      result.current.finalize(false, () => {
+        confirmed = true;
+      }),
+    );
+    await waitFor(() => expect(confirmed).toBe(true));
+    expect(result.current.finalizeError).toBeNull();
+    expect(router.push).not.toHaveBeenCalledWith('/quotes/Q-1');
+
+    act(() => result.current.finalize(true));
+    await waitFor(() =>
+      expect(router.push).toHaveBeenCalledWith('/quotes/Q-1'),
+    );
+    const sent = calls.filter((c) => c.path === '/api/v1/quotes/Q-1/finalize');
+    expect(sent.map((c) => c.body)).toEqual([{}, { acceptReview: true }]);
+    expect(sent[0]?.headers.get('Idempotency-Key')).not.toBe(
+      sent[1]?.headers.get('Idempotency-Key'),
+    );
+  });
 });

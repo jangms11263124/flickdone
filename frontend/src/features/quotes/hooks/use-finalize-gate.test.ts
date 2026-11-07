@@ -57,11 +57,26 @@ describe('useFinalizeGate', () => {
     expect(finalize).not.toHaveBeenCalled();
   });
 
-  it('검토 대상이 아니면 확인 창 없이 바로 받는다', () => {
+  it('검토 대상이 아니면 확인 창 없이 확인 표시 없이 받는다', () => {
     const { result, finalize } = renderGate(known(null));
     act(() => result.current.request());
     expect(result.current.confirmOpen).toBe(false);
     expect(finalize).toHaveBeenCalledTimes(1);
+    expect(finalize).toHaveBeenCalledWith(false, expect.any(Function));
+  });
+
+  it('서버가 확인을 요구하면(409) 확인 창을 열고, 이대로 받기는 acceptReview로 보낸다', () => {
+    const { result, finalize } = renderGate(known(null));
+    act(() => result.current.request());
+    const onReviewConfirmationRequired = finalize.mock.calls[0]?.[1] as
+      | (() => void)
+      | undefined;
+    act(() => onReviewConfirmationRequired?.());
+    expect(result.current.confirmOpen).toBe(true);
+
+    act(() => result.current.confirm());
+    expect(finalize).toHaveBeenCalledTimes(2);
+    expect(finalize).toHaveBeenLastCalledWith(true, expect.any(Function));
   });
 
   it('판정 전이면 판정을 받아 온 뒤 정한다(검토 대상 → 확인 창)', async () => {
@@ -125,5 +140,6 @@ describe('useFinalizeGate', () => {
     act(() => result.current.confirm());
     expect(result.current.confirmOpen).toBe(false);
     expect(finalize).toHaveBeenCalledTimes(1);
+    expect(finalize).toHaveBeenCalledWith(true, expect.any(Function));
   });
 });

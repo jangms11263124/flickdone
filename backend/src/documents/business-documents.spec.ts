@@ -68,6 +68,14 @@ function quote(patch: Partial<FinalizedQuote> = {}): FinalizedQuote {
       partial: false,
     },
     review: null,
+    rejection: null,
+    timeline: {
+      receivedAt: '2026-11-05T05:00:00Z',
+      interpretedAt: null,
+      dfmCheckedAt: '2026-11-05T05:30:00Z',
+      reviewRequestedAt: null,
+      repliedAt: null,
+    },
     ...patch,
   };
 }

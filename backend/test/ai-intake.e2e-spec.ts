@@ -1049,7 +1049,7 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
       const response = await request(app.getHttpServer())
         .post(`/api/v1/quotes/${f.quote.quoteNo}/finalize`)
         .auth(f.token, { type: 'bearer' })
-        .send({})
+        .send({ acceptReview: true })
         .expect(201);
       expect(response.body).toMatchObject({ status: 'IN_REVIEW' });
       const [quote] = await context.db

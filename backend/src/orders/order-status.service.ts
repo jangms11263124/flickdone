@@ -24,6 +24,7 @@ import {
   reviewTasks,
   users,
 } from '../db/schema';
+import { calendarHolidays, kstDate } from './business-calendar';
 import { OrderAuthentication } from './order-authentication';
 import type { OrderActor } from './order-authentication';
 import { expectedDueDate } from './order-creation.service';
@@ -207,20 +208,6 @@ function orderNotFound(): ApiError {
     'NOT_FOUND',
     '주문을 찾을 수 없습니다',
   );
-}
-
-const kstDate = (at: Date) =>
-  new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(at);
-
-async function calendarHolidays(tx: Tx): Promise<string[]> {
-  const [calendar] = await tx
-    .select()
-    .from(policySettings)
-    .where(eq(policySettings.key, 'CALENDAR'));
-  const holidays = calendar?.value.holidays;
-  if (!Array.isArray(holidays) || !holidays.every((h) => typeof h === 'string'))
-    throw new Error('영업일 달력 설정이 없습니다.');
-  return holidays;
 }
 
 /** 미납 재제작 청구가 있으면 귀책과 상관없이 다시 출력하지 못한다 (ERD 6.6) */

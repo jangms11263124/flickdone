@@ -193,9 +193,30 @@ export class QuoteService {
         input.requestedDueDate,
         false,
       );
-      this.assertGuestReview(actor, context.calculation.reasons);
+      const { reasons } = context.calculation;
+      this.assertGuestReview(actor, reasons);
+      if (reasons.length && !input.acceptReview)
+        this.reviewConfirmationRequired(reasons, 'DRAFT');
       return this.issue(tx, actor, context);
     });
+  }
+
+  /** 검토로 넘어가는 결과를 고객이 확인하지 않았으면 저장하지 않는다 (견적 받기·옵션 변경 공통) */
+  private reviewConfirmationRequired(
+    reasons: ReviewReason[],
+    stage: keyof typeof PREVIEW_REVIEW_NOTICE,
+  ): never {
+    throw new ApiError(
+      409,
+      'REVIEW_CONFIRMATION_REQUIRED',
+      stage === 'DRAFT'
+        ? '운영자 확인이 필요한 견적입니다'
+        : '운영자 확인이 필요한 변경입니다',
+      {
+        reviewNotice: PREVIEW_REVIEW_NOTICE[stage],
+        reviewItemNos: this.reviewItems(reasons),
+      },
+    );
   }
 
   /**
@@ -228,15 +249,7 @@ export class QuoteService {
       const { reasons } = context.calculation;
       this.assertGuestReview(actor, reasons);
       if (reasons.length && !input.acceptReview)
-        throw new ApiError(
-          409,
-          'REVIEW_CONFIRMATION_REQUIRED',
-          '운영자 확인이 필요한 변경입니다',
-          {
-            reviewNotice: PREVIEW_REVIEW_NOTICE.QUOTED,
-            reviewItemNos: this.reviewItems(reasons),
-          },
-        );
+        this.reviewConfirmationRequired(reasons, 'QUOTED');
       await saveRevisedItems(tx, change, clock.now);
       return this.issue(tx, actor, context);
     });
@@ -326,6 +339,7 @@ export class QuoteService {
           vat: s.quoteRevisions.vatKrw,
           expiresAt: s.quotes.expiresAt,
           createdAt: s.quotes.createdAt,
+          orderNo: s.orders.orderNo,
         })
         .from(s.quotes)
         .leftJoin(
@@ -335,6 +349,8 @@ export class QuoteService {
             eq(s.quoteRevisions.revisionNo, s.quotes.currentRevisionNo),
           ),
         )
+        // orders.quote_id는 유일하다 → 견적당 최대 한 줄
+        .leftJoin(s.orders, eq(s.orders.quoteId, s.quotes.id))
         .where(match)
         .orderBy(desc(s.quotes.createdAt), desc(s.quotes.quoteNo))
         .limit(query.size)

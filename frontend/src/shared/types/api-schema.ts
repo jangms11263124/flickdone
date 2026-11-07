@@ -368,7 +368,10 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** 견적 확정·리비전 저장 또는 운영자 검토 분기 */
+    /**
+     * 견적 확정·리비전 저장 또는 운영자 검토 분기
+     * @description 결과가 운영자 검토면 acceptReview: true가 필요하다(없으면 409 REVIEW_CONFIRMATION_REQUIRED, 저장 안 함)
+     */
     post: operations['QuotesController_finalize'];
     delete?: never;
     options?: never;
@@ -3192,6 +3195,8 @@ export interface operations {
               expiresAt: string | null;
               /** Format: date-time */
               createdAt: string;
+              /** @description 이 견적으로 한 주문 (견적 1장은 주문 1번만). 없으면 null */
+              orderNo: string | null;
             }[];
             page: number;
             size: number;
@@ -3504,6 +3509,44 @@ export interface operations {
                   expectedReplyAt: string | null;
                   reviewItemNos: number[];
                 } | null;
+                /** @description REJECTED일 때만 (S15P31D110-286) */
+                rejection: {
+                  /** @description 운영자가 적은 고객용 반려 사유 (반려 메일과 같음) */
+                  reason: string;
+                  /**
+                   * Format: date-time
+                   * @description 회신(반려) 시각
+                   */
+                  rejectedAt: string;
+                } | null;
+                /** @description 06 진행 타임라인의 단계별 시각 (S15P31D110-286) */
+                timeline: {
+                  /**
+                   * Format: date-time
+                   * @description 파일 접수 (견적을 만든 때)
+                   */
+                  receivedAt: string;
+                  /**
+                   * Format: date-time
+                   * @description 이 차수 전 마지막 AI 해석. 해석을 쓰지 않았으면 null
+                   */
+                  interpretedAt: string | null;
+                  /**
+                   * Format: date-time
+                   * @description 이 차수의 DFM 검토·가격 계산 (리비전 저장 시각)
+                   */
+                  dfmCheckedAt: string;
+                  /**
+                   * Format: date-time
+                   * @description 운영자 검토 접수. 검토를 거치지 않았으면 null
+                   */
+                  reviewRequestedAt: string | null;
+                  /**
+                   * Format: date-time
+                   * @description 운영자 회신(승인·조정·반려). 검토 중이거나 검토가 없으면 null
+                   */
+                  repliedAt: string | null;
+                };
               };
         };
       };
@@ -4130,6 +4173,8 @@ export interface operations {
         'application/json': {
           /** Format: date */
           requestedDueDate?: string | null;
+          /** @description true면 결과가 운영자 검토(IN_REVIEW)여도 진행 (S15P31D110-286) */
+          acceptReview?: boolean;
         };
       };
     };
@@ -4229,6 +4274,44 @@ export interface operations {
               expectedReplyAt: string | null;
               reviewItemNos: number[];
             } | null;
+            /** @description REJECTED일 때만 (S15P31D110-286) */
+            rejection: {
+              /** @description 운영자가 적은 고객용 반려 사유 (반려 메일과 같음) */
+              reason: string;
+              /**
+               * Format: date-time
+               * @description 회신(반려) 시각
+               */
+              rejectedAt: string;
+            } | null;
+            /** @description 06 진행 타임라인의 단계별 시각 (S15P31D110-286) */
+            timeline: {
+              /**
+               * Format: date-time
+               * @description 파일 접수 (견적을 만든 때)
+               */
+              receivedAt: string;
+              /**
+               * Format: date-time
+               * @description 이 차수 전 마지막 AI 해석. 해석을 쓰지 않았으면 null
+               */
+              interpretedAt: string | null;
+              /**
+               * Format: date-time
+               * @description 이 차수의 DFM 검토·가격 계산 (리비전 저장 시각)
+               */
+              dfmCheckedAt: string;
+              /**
+               * Format: date-time
+               * @description 운영자 검토 접수. 검토를 거치지 않았으면 null
+               */
+              reviewRequestedAt: string | null;
+              /**
+               * Format: date-time
+               * @description 운영자 회신(승인·조정·반려). 검토 중이거나 검토가 없으면 null
+               */
+              repliedAt: string | null;
+            };
           };
         };
       };
@@ -4300,7 +4383,7 @@ export interface operations {
           };
         };
       };
-      /** @description QUOTE_NOT_READY · QUOTE_NOT_EDITABLE · IDEMPOTENCY_KEY_REUSED · IDEMPOTENCY_KEY_IN_PROGRESS */
+      /** @description QUOTE_NOT_READY · QUOTE_NOT_EDITABLE · REVIEW_CONFIRMATION_REQUIRED (details.reviewNotice·reviewItemNos) · IDEMPOTENCY_KEY_REUSED · IDEMPOTENCY_KEY_IN_PROGRESS */
       409: {
         headers: {
           [name: string]: unknown;
@@ -4603,6 +4686,44 @@ export interface operations {
               expectedReplyAt: string | null;
               reviewItemNos: number[];
             } | null;
+            /** @description REJECTED일 때만 (S15P31D110-286) */
+            rejection: {
+              /** @description 운영자가 적은 고객용 반려 사유 (반려 메일과 같음) */
+              reason: string;
+              /**
+               * Format: date-time
+               * @description 회신(반려) 시각
+               */
+              rejectedAt: string;
+            } | null;
+            /** @description 06 진행 타임라인의 단계별 시각 (S15P31D110-286) */
+            timeline: {
+              /**
+               * Format: date-time
+               * @description 파일 접수 (견적을 만든 때)
+               */
+              receivedAt: string;
+              /**
+               * Format: date-time
+               * @description 이 차수 전 마지막 AI 해석. 해석을 쓰지 않았으면 null
+               */
+              interpretedAt: string | null;
+              /**
+               * Format: date-time
+               * @description 이 차수의 DFM 검토·가격 계산 (리비전 저장 시각)
+               */
+              dfmCheckedAt: string;
+              /**
+               * Format: date-time
+               * @description 운영자 검토 접수. 검토를 거치지 않았으면 null
+               */
+              reviewRequestedAt: string | null;
+              /**
+               * Format: date-time
+               * @description 운영자 회신(승인·조정·반려). 검토 중이거나 검토가 없으면 null
+               */
+              repliedAt: string | null;
+            };
           };
         };
       };
@@ -5561,6 +5682,20 @@ export interface operations {
                     | 'REFUNDED';
                   chargeAmount: number;
                   currency: string;
+                  /** @description 품목 번호가 가장 작은 품목의 파일 이름 */
+                  firstFileName: string | null;
+                  /** @description 품목 수량 합계 */
+                  totalQuantity: number;
+                  /**
+                   * Format: date
+                   * @description 예상 납기(KST). 고객 귀책 재제작이 있으면 그 새 예상 납기, 아니면 주문일 + 리드타임 영업일. 취소·반려·출고면 null
+                   */
+                  expectedDueDate: string | null;
+                  /**
+                   * Format: date-time
+                   * @description 출고 시각. SHIPPED일 때만 (예상 납기 대신 보여 줌)
+                   */
+                  shippedAt: string | null;
                 }[];
                 page: number;
                 size: number;

@@ -22,6 +22,7 @@ function quote(
     currency: 'KRW',
     expiresAt: '2026-10-26T05:30:00Z',
     createdAt: '2026-10-12T06:10:00Z',
+    orderNo: null,
     ...patch,
   };
 }
