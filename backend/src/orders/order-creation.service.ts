@@ -124,6 +124,21 @@ function dateOnly(value: Date): string {
   return value.toISOString().slice(0, 10);
 }
 
+/** 05-3 받는 분·배송지와 동의 (S15P31D110-287). 배송 정보가 있으면 본문 검증이 동의(true)를 이미 확인했다 */
+function shippingColumns(command: CreateOrderCommand, now: Date) {
+  const { shipping, consents } = command;
+  return {
+    recipientName: shipping?.recipientName ?? null,
+    recipientPhone: shipping?.phone ?? null,
+    shippingPostalCode: shipping?.postalCode ?? null,
+    shippingAddress1: shipping?.address1 ?? null,
+    shippingAddress2: shipping?.address2 ?? null,
+    shippingNote: shipping?.note ?? null,
+    shippingPrivacyAgreedAt: consents?.shippingPrivacy ? now : null,
+    statusNotifications: consents?.statusNotifications ?? true,
+  };
+}
+
 export function expectedDueDate(
   bizDate: string,
   days: number,
@@ -364,6 +379,7 @@ export class OrderCreationService {
       reviewFlags,
       leadTimeBusinessDays: days,
       dfmWarnAcknowledgedAt: warningItems.length ? now : null,
+      ...shippingColumns(command, now),
     });
     const storedItems = items.map((item) => ({
       id: uuidV7(),

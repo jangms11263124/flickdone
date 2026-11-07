@@ -136,6 +136,29 @@ export const memberOrderDetailSchema = z.strictObject({
   leadTimeBusinessDays: z.int().nonnegative().nullable(),
   reviewFlags: z.array(z.string()),
   dfmWarnAcknowledgedAt: timestamp.nullable(),
+  shipping: z
+    .strictObject({
+      recipientName: z.string(),
+      phone: z.string().describe('숫자만'),
+      postalCode: z.string(),
+      address1: z.string(),
+      address2: z.string().nullable(),
+      note: z.string().nullable().describe('배송 요청'),
+    })
+    .nullable()
+    .describe(
+      '05-3 받는 분·배송지 (S15P31D110-287). 주문 때 보내지 않았거나 탈퇴로 지워졌으면 null. MES 응답에는 없다',
+    ),
+  consents: z.strictObject({
+    shippingPrivacyAgreedAt: timestamp
+      .nullable()
+      .describe('배송 개인정보 수집·이용 동의 시각'),
+    statusNotifications: z
+      .boolean()
+      .describe(
+        '진행 알림 메일 수신 (false면 출력·완료·출고·취소·반려 메일을 보내지 않음)',
+      ),
+  }),
   remakeCharge: z.strictObject({
     totalKrw: money,
     vatKrw: money,

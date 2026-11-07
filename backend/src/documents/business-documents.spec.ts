@@ -96,6 +96,8 @@ function order(patch: Partial<MemberOrderDetail> = {}): MemberOrderDetail {
     leadTimeBusinessDays: 5,
     reviewFlags: [],
     dfmWarnAcknowledgedAt: null,
+    shipping: null,
+    consents: { shippingPrivacyAgreedAt: null, statusNotifications: true },
     remakeCharge: {
       totalKrw: 0,
       vatKrw: 0,

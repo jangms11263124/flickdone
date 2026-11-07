@@ -57,6 +57,11 @@ const TEMPLATES: Partial<Record<Status, string>> = {
   CANCELLED: 'ORDER_CANCELLED',
   REJECTED: 'ORDER_REJECTED',
 };
+/**
+ * 진행 알림 수신 동의(orders.status_notifications)를 끄면 보내지 않는 전이 (S15P31D110-287).
+ * 취소·반려는 계약이 끝나고 환불 안내가 들어 있는 거래 안내라 동의와 상관없이 보낸다
+ */
+const PROGRESS_ONLY = new Set<Status>(['PRINTING', 'COMPLETED', 'SHIPPED']);
 
 function invalidTransition(): ApiError {
   return new ApiError(
@@ -565,7 +570,10 @@ export class OrderStatusService {
         toStatus,
         event.seq,
       );
-      if (template)
+      if (
+        template &&
+        (order.statusNotifications || !PROGRESS_ONLY.has(toStatus))
+      )
         await this.notifyCustomer(
           tx,
           order,

@@ -72,11 +72,30 @@ export const orders = pgTable(
     reviewFlags: jsonb().$type<string[]>().notNull().default([]), // DUE_DATE_AT_RISK
     leadTimeBusinessDays: integer(),
     dfmWarnAcknowledgedAt: ts(), // 고객이 DFM WARN을 확인하고 주문한 시각. WARN이 없으면 null (정의서 8.3)
+    // 05-3 주문 정보 (S15P31D110-287). 지금은 선택 — 보내면 받는 분·연락처·우편번호·주소는 함께, 배송 개인정보 동의 시각 필수.
+    // 탈퇴하면 배송 칸만 지우고 동의 시각은 남긴다 (ERD 5.11)
+    recipientName: varchar({ length: 50 }),
+    recipientPhone: varchar({ length: 20 }),
+    shippingPostalCode: varchar({ length: 5 }),
+    shippingAddress1: varchar({ length: 200 }),
+    shippingAddress2: varchar({ length: 200 }),
+    shippingNote: varchar({ length: 200 }), // 배송 요청
+    shippingPrivacyAgreedAt: ts(),
+    // 진행 알림(출력·완료·출고·취소·반려) 수신 동의. 결제·환불·재제작 청구 메일은 거래 안내라 동의와 상관없이 보낸다
+    statusNotifications: boolean().notNull().default(true),
     createdAt: createdAt(),
     updatedAt: ts().notNull().defaultNow(),
   },
   (t) => [
     index('orders_customer_id_idx').on(t.customerId),
+    check(
+      'orders_shipping_complete',
+      sql`(${t.recipientName} IS NULL) = (${t.recipientPhone} IS NULL)
+        AND (${t.recipientName} IS NULL) = (${t.shippingPostalCode} IS NULL)
+        AND (${t.recipientName} IS NULL) = (${t.shippingAddress1} IS NULL)
+        AND (${t.recipientName} IS NOT NULL OR (${t.shippingAddress2} IS NULL AND ${t.shippingNote} IS NULL))
+        AND (${t.recipientName} IS NULL OR ${t.shippingPrivacyAgreedAt} IS NOT NULL)`,
+    ),
     foreignKey({
       name: 'orders_quote_revision_fk',
       columns: [t.quoteId, t.quoteRevisionId],
