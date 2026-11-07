@@ -90,9 +90,27 @@ export const pageResponse = {
   size: z.int().min(1).max(100),
   total: z.int().nonnegative(),
 };
+// 회원·직원 목록에만 (08 목록 요약, S15P31D110-286). MES 목록·상세에는 넣지 않는다
+const memberListSummary = {
+  ...memberSummary,
+  firstFileName: z
+    .string()
+    .nullable()
+    .describe('품목 번호가 가장 작은 품목의 파일 이름'),
+  totalQuantity: z.int().nonnegative().describe('품목 수량 합계'),
+  expectedDueDate: z.iso
+    .date()
+    .nullable()
+    .describe(
+      '예상 납기(KST). 고객 귀책 재제작이 있으면 그 새 예상 납기, 아니면 주문일 + 리드타임 영업일. 취소·반려·출고면 null',
+    ),
+  shippedAt: timestamp
+    .nullable()
+    .describe('출고 시각. SHIPPED일 때만 (예상 납기 대신 보여 줌)'),
+};
 export const orderListResponseSchema = z.union([
   z.strictObject({
-    items: z.array(z.strictObject(memberSummary)),
+    items: z.array(z.strictObject(memberListSummary)),
     ...pageResponse,
   }),
   z.strictObject({

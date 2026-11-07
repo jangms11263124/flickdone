@@ -88,8 +88,15 @@ describeIfDb('견적서·주문서 PDF (e2e)', () => {
     const f = await quoteFixture(harness, 1, { quantity });
     await measured(harness, f.files[0]!);
     const { status } = quoteResult(
-      (await quoteRequest(harness, f, 'finalize', {}, randomUUID()).expect(201))
-        .body,
+      (
+        await quoteRequest(
+          harness,
+          f,
+          'finalize',
+          { acceptReview: true },
+          randomUUID(),
+        ).expect(201)
+      ).body,
     );
     return { ...f, status, path: `/quotes/${f.quoteNo}/pdf` };
   }

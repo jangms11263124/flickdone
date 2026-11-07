@@ -16,6 +16,7 @@ import {
   sql,
 } from 'drizzle-orm';
 import type { SQL } from 'drizzle-orm';
+import type { PgSelect } from 'drizzle-orm/pg-core';
 import type { Request } from 'express';
 import {
   SERVICE_TOKEN_PREFIX,
@@ -31,6 +32,7 @@ import {
   orderItems,
   orderStatusEvents,
   payments,
+  policySettings,
   quotes,
   quoteRevisions,
   uploadedFiles,
@@ -51,6 +53,7 @@ import {
   type FileFormat,
 } from '../storage/object-storage';
 import { OrderAuthentication, type OrderActor } from './order-authentication';
+import { expectedDueDate } from './order-creation.service';
 import {
   memberOrderDetailSchema,
   orderDetailResponseSchema,
@@ -112,6 +115,37 @@ const memberSummary = {
   vat: orders.vatKrw,
   currency: orders.currency,
 };
+/** 회원·직원 목록에만 더하는 요약 (08, S15P31D110-286). 상세는 품목·재제작 청구로 따로 준다 */
+const memberListExtras = {
+  firstFileName: sql<
+    string | null
+  >`(SELECT f.original_name FROM ${orderItems} oi JOIN ${uploadedFiles} f ON f.id = oi.file_id WHERE oi.order_id = ${orders.id} ORDER BY oi.item_no LIMIT 1)`,
+  totalQuantity: sql<number>`(SELECT coalesce(sum(oi.quantity), 0)::int FROM ${orderItems} oi WHERE oi.order_id = ${orders.id})`,
+  leadTimeBusinessDays: orders.leadTimeBusinessDays,
+  remakeDueDate: sql<
+    string | null
+  >`(SELECT e.remake_due_date::text FROM ${orderStatusEvents} e WHERE e.order_id = ${orders.id} AND e.applied AND e.is_rollback AND e.fault = 'CUSTOMER' ORDER BY e.seq DESC LIMIT 1)`,
+  statusOccurredAt: orders.statusOccurredAt,
+};
+const ENDED: ReadonlySet<(typeof orderStatus.enumValues)[number]> = new Set([
+  'CANCELLED',
+  'REJECTED',
+  'SHIPPED',
+]);
+const kstDate = (at: Date) =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(at);
+/** 영업일 달력(정책 CALENDAR). 목록은 조회라 설정이 없어도 막지 않고 주말만 뺀다 */
+async function calendarHolidays(tx: Tx): Promise<string[]> {
+  const [calendar] = await tx
+    .select({ value: policySettings.value })
+    .from(policySettings)
+    .where(eq(policySettings.key, 'CALENDAR'));
+  const holidays = calendar?.value.holidays;
+  return Array.isArray(holidays) &&
+    holidays.every((h): h is string => typeof h === 'string')
+    ? holidays
+    : [];
+}
 const productionItems = {
   itemNo: orderItems.itemNo,
   materialCode: orderItems.materialCode,
@@ -207,7 +241,7 @@ export class OrderQueryService {
       this.paymentFilter(actor, query.paymentStatus),
       ...this.dateFilters(query),
       this.dueFilter(query.due ?? (staff ? 'UPCOMING' : 'ALL')),
-      this.searchFilter(query.q),
+      this.searchFilter(query.q, actor.kind === 'USER'),
       this.emailFilter(staff, query.email),
     );
   }
@@ -278,8 +312,10 @@ export class OrderQueryService {
     return undefined;
   }
 
-  private searchFilter(q: string | undefined) {
+  /** 주문 번호·품목 번호. 회원·직원은 품목 파일 이름도 찾는다 (MES 응답에는 파일 이름이 없다, S15P31D110-286) */
+  private searchFilter(q: string | undefined, byFileName: boolean) {
     if (!q) return undefined;
+    // shortcut: 부분 일치라 인덱스를 쓰지 못한다. 주문이 수만 건을 넘으면 pg_trgm 인덱스 검토
     return or(
       sql`strpos(lower(${orders.orderNo}), lower(${q})) > 0`,
       exists(
@@ -293,7 +329,47 @@ export class OrderQueryService {
             ),
           ),
       ),
+      byFileName
+        ? exists(
+            this.db
+              .select({ one: sql`1` })
+              .from(orderItems)
+              .innerJoin(uploadedFiles, eq(uploadedFiles.id, orderItems.fileId))
+              .where(
+                and(
+                  eq(orderItems.orderId, orders.id),
+                  sql`strpos(lower(${uploadedFiles.originalName}), lower(${q})) > 0`,
+                ),
+              ),
+          )
+        : undefined,
     );
+  }
+
+  /** 목록 한 줄의 예상 납기·출고 시각 (08). 상세 화면(order-detail.ts)과 같은 우선순위 */
+  private dueOf(
+    row: {
+      status: (typeof orderStatus.enumValues)[number];
+      createdAt: Date;
+      leadTimeBusinessDays: number | null;
+      remakeDueDate: string | null;
+      statusOccurredAt: Date | null;
+    },
+    holidays: string[],
+  ) {
+    const shippedAt =
+      row.status === 'SHIPPED' ? timestamp(row.statusOccurredAt) : null;
+    if (ENDED.has(row.status)) return { expectedDueDate: null, shippedAt };
+    if (row.remakeDueDate)
+      return { expectedDueDate: row.remakeDueDate, shippedAt };
+    const days = row.leadTimeBusinessDays;
+    return {
+      expectedDueDate:
+        days === null
+          ? null
+          : expectedDueDate(kstDate(row.createdAt), days, holidays),
+      shippedAt,
+    };
   }
 
   async list(request: Request, input: unknown) {
@@ -310,22 +386,66 @@ export class OrderQueryService {
     const match = this.filters(actor, query);
     return this.db.transaction(
       async (tx) => {
-        const pageQuery = tx
-          .select(actor.kind === 'SERVICE' ? baseSummary : memberSummary)
-          .from(orders)
-          .innerJoin(
-            quoteRevisions,
-            eq(quoteRevisions.id, orders.quoteRevisionId),
-          )
-          .$dynamic();
-        const pageSource = query.email
-          ? pageQuery.innerJoin(users, eq(users.id, orders.customerId))
-          : pageQuery;
-        const rows = await pageSource
-          .where(match)
-          .orderBy(...sort)
-          .limit(query.size)
-          .offset((query.page - 1) * query.size);
+        // 주문마다 고객이 정확히 한 명이라 users 조인은 행 수를 바꾸지 않는다(이메일 검색이 쓴다)
+        const paged = <Q extends PgSelect>(pageQuery: Q) =>
+          pageQuery
+            .where(match)
+            .orderBy(...sort)
+            .limit(query.size)
+            .offset((query.page - 1) * query.size);
+        let items: unknown[];
+        if (actor.kind === 'SERVICE')
+          items = (
+            await paged(
+              tx
+                .select(baseSummary)
+                .from(orders)
+                .innerJoin(
+                  quoteRevisions,
+                  eq(quoteRevisions.id, orders.quoteRevisionId),
+                )
+                .innerJoin(users, eq(users.id, orders.customerId))
+                .$dynamic(),
+            )
+          ).map((row) => ({ ...row, createdAt: row.createdAt.toISOString() }));
+        else {
+          const holidays = await calendarHolidays(tx);
+          const rows = await paged(
+            tx
+              .select({ ...memberSummary, ...memberListExtras })
+              .from(orders)
+              .innerJoin(
+                quoteRevisions,
+                eq(quoteRevisions.id, orders.quoteRevisionId),
+              )
+              .innerJoin(users, eq(users.id, orders.customerId))
+              .$dynamic(),
+          );
+          items = rows.map(
+            ({
+              total,
+              vat,
+              leadTimeBusinessDays,
+              remakeDueDate,
+              statusOccurredAt,
+              ...row
+            }) => ({
+              ...row,
+              createdAt: row.createdAt.toISOString(),
+              chargeAmount: chargeAmount(Number(total), Number(vat)),
+              ...this.dueOf(
+                {
+                  status: row.status,
+                  createdAt: row.createdAt,
+                  leadTimeBusinessDays,
+                  remakeDueDate,
+                  statusOccurredAt,
+                },
+                holidays,
+              ),
+            }),
+          );
+        }
         const countQuery = tx
           .select({ total: count() })
           .from(orders)
@@ -339,15 +459,7 @@ export class OrderQueryService {
           : countQuery;
         const [aggregate] = await countSource.where(match);
         return orderListResponseSchema.parse({
-          items: rows.map((row) => {
-            const base = { ...row, createdAt: row.createdAt.toISOString() };
-            if (!('total' in base && 'vat' in base)) return base;
-            const { total, vat, ...summary } = base;
-            return {
-              ...summary,
-              chargeAmount: chargeAmount(Number(total), Number(vat)),
-            };
-          }),
+          items,
           page: query.page,
           size: query.size,
           total: aggregate?.total ?? 0,
