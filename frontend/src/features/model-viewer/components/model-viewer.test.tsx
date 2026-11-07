@@ -186,3 +186,41 @@ describe('뷰어 상태와 요청 수명', () => {
     expect(first.dispose).toHaveBeenCalledOnce();
   });
 });
+
+describe('주소만 새로 받을 때', () => {
+  it('같은 모델의 새 주소는 다시 받지 않고 그린 모양과 시점을 그대로 둔다', async () => {
+    const mesh = geometry();
+    parseModel.mockResolvedValue({ geometry: mesh });
+    const view = render(<ModelViewer model={model} />);
+    const scene = await screen.findByTestId('scene');
+    view.rerender(
+      <ModelViewer
+        model={{ ...model, url: 'https://example.test/a.stl?renewed' }}
+      />,
+    );
+    await act(async () => {});
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('scene')).toBe(scene);
+    expect(scene.dataset.geometry).toBe(mesh.uuid);
+    expect(mesh.dispose).not.toHaveBeenCalled();
+  });
+
+  it('받지 못한 모델은 새 주소가 오면 그 주소로 다시 받는다', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce({ ok: false, status: 500 } as Response)
+      .mockResolvedValue(response() as Response);
+    parseModel.mockResolvedValue({ geometry: geometry() });
+    const view = render(<ModelViewer model={model} />);
+    await screen.findByText('3D 미리보기를 불러오지 못했어요.');
+    view.rerender(
+      <ModelViewer
+        model={{ ...model, url: 'https://example.test/a.stl?renewed' }}
+      />,
+    );
+    await screen.findByTestId('scene');
+    expect(fetch).toHaveBeenLastCalledWith(
+      'https://example.test/a.stl?renewed',
+      expect.anything(),
+    );
+  });
+});
