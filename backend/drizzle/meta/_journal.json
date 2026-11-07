@@ -169,6 +169,13 @@
       "when": 1794063457352,
       "tag": "0023_user_consents",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1794069378318,
+      "tag": "0024_refresh_family_remember_me",
+      "breakpoints": true
     }
   ]
 }

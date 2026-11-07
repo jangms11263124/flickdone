@@ -1198,6 +1198,7 @@ RETURNING j.attempt_id, j.attempt_deadline_at - clock_timestamp() AS remaining,
 |---|---|---|
 | `id` | uuid PK | |
 | `user_id` | uuid FK → users | |
+| `remember_me` | boolean | 로그인 유지. true면 refresh 쿠키 14일 영속·서버 만료 14일, false(기본)면 세션 쿠키·서버 만료 1일. 교체 때 같은 종류 유지 |
 | `created_at` | timestamptz | |
 | `revoked_at` | timestamptz | 묶음 폐기 시각 (로그아웃·탈취 감지·버전 불일치·사용자 전체 폐기) |
 
@@ -1210,7 +1211,7 @@ RETURNING j.attempt_id, j.attempt_deadline_at - clock_timestamp() AS remaining,
 | `family_id` | uuid FK → refresh_families | 같은 로그인에서 이어진 토큰 묶음 |
 | `token_version` | int | 발급 시점의 사용자 `token_version` |
 | `token_hash` | char UK | |
-| `expires_at` | timestamptz | 발급 + 14일 |
+| `expires_at` | timestamptz | 발급 + 14일 (`remember_me`) 또는 + 1일 |
 | `used_at` | timestamptz | 교체에 쓰인 시각 |
 | `grace_used_at` | timestamptz | 30초 유예 재사용을 쓴 시각 (토큰당 1번) |
 | `revoked_at` | timestamptz | |
@@ -1343,7 +1344,7 @@ RETURNING j.attempt_id, j.attempt_deadline_at - clock_timestamp() AS remaining,
 - 유효기간 14일, 교체형. 교체할 때 이전 토큰에 `used_at`을 기록한다
 
 **묶음 행으로 순서 보장**
-- 로그인할 때 `refresh_families` 행을 만든다
+- 로그인할 때 `refresh_families` 행을 만든다 (`remember_me` = 로그인 유지 선택)
 - 교체·유예 판단은 묶음 행을 `FOR UPDATE`로 잠그고 `revoked_at`이 없을 때만 진행한다. 폐기됐으면 `401 UNAUTHORIZED`
 - 묶음 폐기(로그아웃·탈취 감지·`token_version` 불일치): 그 묶음 행에 `revoked_at`을 기록한 뒤 그 묶음의 토큰을 폐기한다
 - 사용자 전체 폐기(비밀번호 재설정·탈퇴·비활성화·역할 변경): 그 사용자의 묶음 행 전체에 기록한다

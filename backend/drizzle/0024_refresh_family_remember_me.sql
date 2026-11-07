@@ -1,0 +1,1 @@
+ALTER TABLE "refresh_families" ADD COLUMN "remember_me" boolean DEFAULT false NOT NULL;

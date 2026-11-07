@@ -233,6 +233,47 @@ describeIfDb('인증 API (e2e)', () => {
     meResponseSchema.parse(me.body); // strict: 문서에 없는 필드가 새지 않음
   });
 
+  it('로그인 유지: rememberMe면 refresh 쿠키 Max-Age 14일·서버 14일, 아니면 세션 쿠키·서버 1일, 갱신해도 같은 종류 (S15P31D110-288)', async () => {
+    await signup(email('remember')).expect(201);
+    const refreshLine = (res: Response) =>
+      (res.headers['set-cookie'] as unknown as string[]).find((c) =>
+        c.startsWith('refresh_token='),
+      )!;
+    const expiresDays = async (token: string) => {
+      const { rows } = await pool.query<{ days: number }>(
+        `SELECT round(extract(epoch FROM (expires_at - now())) / 86400)::int AS days
+           FROM refresh_tokens WHERE token_hash = encode(sha256(convert_to($1, 'UTF8')), 'hex')`,
+        [token],
+      );
+      return rows[0]?.days;
+    };
+
+    const kept = await request(app.getHttpServer())
+      .post('/api/v1/auth/login')
+      .set(CSRF_HEADER, 'XMLHttpRequest')
+      .send({ email: email('remember'), password, rememberMe: true })
+      .expect(200);
+    expect(refreshLine(kept)).toMatch(/Max-Age=1209600/);
+    expect(await expiresDays(cookieValue(kept, 'refresh_token')!)).toBe(14);
+
+    const session = await login(email('remember')).expect(200); // rememberMe 생략 = false
+    expect(refreshLine(session)).not.toMatch(/Max-Age|Expires/);
+    expect(await expiresDays(cookieValue(session, 'refresh_token')!)).toBe(1);
+
+    // 갱신은 로그인 때 고른 종류를 따른다
+    const keptAgain = await refresh(cookieValue(kept, 'refresh_token')!).expect(
+      200,
+    );
+    expect(refreshLine(keptAgain)).toMatch(/Max-Age=1209600/);
+    const sessionAgain = await refresh(
+      cookieValue(session, 'refresh_token')!,
+    ).expect(200);
+    expect(refreshLine(sessionAgain)).not.toMatch(/Max-Age|Expires/);
+    expect(await expiresDays(cookieValue(sessionAgain, 'refresh_token')!)).toBe(
+      1,
+    );
+  });
+
   it('/me: 토큰 없으면 LOGIN_REQUIRED, 깨진 토큰·tokenVersion 불일치는 UNAUTHORIZED', async () => {
     const me = () => request(app.getHttpServer()).get('/api/v1/me');
     expect(code(await me().expect(401))).toBe('LOGIN_REQUIRED');

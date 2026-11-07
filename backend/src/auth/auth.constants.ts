@@ -1,7 +1,8 @@
 /** 인증 기본값 (docs/erd.md 5장, docs/api.md 2장). 설계서에 수치가 없던 값은 2026-10-20 팀 결정 */
 
 export const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
-export const REFRESH_TOKEN_TTL_SECONDS = 14 * 24 * 60 * 60;
+export const REFRESH_TOKEN_TTL_SECONDS = 14 * 24 * 60 * 60; // 로그인 유지(rememberMe)
+export const SESSION_REFRESH_TTL_SECONDS = 24 * 60 * 60; // 로그인 유지 안 함: 세션 쿠키 + 서버 만료 1일 (S15P31D110-288)
 export const REFRESH_GRACE_SECONDS = 30; // 이미 쓴 토큰을 탭 동시 갱신으로 봐주는 시간 (토큰당 1번)
 export const TRUSTED_DEVICE_TTL_SECONDS = 90 * 24 * 60 * 60;
 
