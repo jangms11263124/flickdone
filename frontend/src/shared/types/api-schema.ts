@@ -5660,6 +5660,26 @@ export interface operations {
           quoteNo: string;
           revisionNo: number;
           acknowledgeDfmWarnings?: boolean;
+          shipping?: {
+            /** @description 받는 분 */
+            recipientName: string;
+            /** @description 받는 분 연락처. 하이픈은 지우고 숫자만 저장 */
+            phone: string;
+            /** @description 우편번호(5자리) */
+            postalCode: string;
+            /** @description 기본 주소 */
+            address1: string;
+            /** @description 상세 주소 */
+            address2?: string;
+            /** @description 배송 요청 */
+            note?: string;
+          };
+          consents?: {
+            /** @description 배송 개인정보 수집·이용 동의. shipping을 보내면 true여야 한다 */
+            shippingPrivacy?: boolean;
+            /** @description 진행 알림(출력·완료·출고·취소·반려) 메일 수신. 생략하면 true. 결제·환불 메일은 이 값과 상관없이 보낸다 */
+            statusNotifications?: boolean;
+          };
         };
       };
     };
@@ -6671,6 +6691,26 @@ export interface operations {
                 reviewFlags: string[];
                 /** Format: date-time */
                 dfmWarnAcknowledgedAt: string | null;
+                /** @description 05-3 받는 분·배송지 (S15P31D110-287). 주문 때 보내지 않았거나 탈퇴로 지워졌으면 null. MES 응답에는 없다 */
+                shipping: {
+                  recipientName: string;
+                  /** @description 숫자만 */
+                  phone: string;
+                  postalCode: string;
+                  address1: string;
+                  address2: string | null;
+                  /** @description 배송 요청 */
+                  note: string | null;
+                } | null;
+                consents: {
+                  /**
+                   * Format: date-time
+                   * @description 배송 개인정보 수집·이용 동의 시각
+                   */
+                  shippingPrivacyAgreedAt: string | null;
+                  /** @description 진행 알림 메일 수신 (false면 출력·완료·출고·취소·반려 메일을 보내지 않음) */
+                  statusNotifications: boolean;
+                };
                 remakeCharge: {
                   totalKrw: number;
                   vatKrw: number;
