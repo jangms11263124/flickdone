@@ -1,5 +1,6 @@
 import { posix } from 'node:path';
 import { HttpStatus, Inject, Injectable, Optional } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import {
   and,
   asc,
@@ -40,6 +41,7 @@ import {
   loadMasterNames,
   orderCodes,
   orderDocument,
+  supplierFromEnv,
 } from '../documents/business-documents';
 import { renderPdf } from '../documents/pdf-renderer';
 import { fileDeleted } from '../files/file-errors';
@@ -155,6 +157,8 @@ export class OrderQueryService {
     @Optional() private readonly serviceTokens?: ServiceTokenAuthenticator,
     // OrdersModule 단독 구성(테스트)에는 없다 → 출력용 파일만 503
     @Optional() private readonly storage?: ObjectStorage,
+    // 단독 구성에는 ConfigModule도 없다 → PDF 공급자 줄만 빠진다
+    @Optional() private readonly config?: ConfigService,
   ) {}
 
   private async actor(request: Request): Promise<ReadActor> {
@@ -387,13 +391,20 @@ export class OrderQueryService {
   /** 주문서 PDF (P1). 회원·직원 전용(외부 시스템 토큰은 다른 회원 API처럼 401), 직원도 고객용 값만 */
   async pdf(request: Request, orderNo: string) {
     const actor = await this.userActor(request);
-    const order = await this.db.transaction(
-      async (tx) =>
-        this.memberDetail(
-          tx,
-          (await this.target(tx, actor, orderNo)).id,
-          false,
-        ),
+    const { order, recipient } = await this.db.transaction(
+      async (tx) => {
+        const { id } = await this.target(tx, actor, orderNo);
+        // 받는 분 = 주문한 회원의 이름 (직원이 받아도 고객 이름)
+        const [owner] = await tx
+          .select({ name: users.name })
+          .from(orders)
+          .innerJoin(users, eq(users.id, orders.customerId))
+          .where(eq(orders.id, id));
+        return {
+          order: await this.memberDetail(tx, id, false),
+          recipient: owner?.name ?? null,
+        };
+      },
       { isolationLevel: 'repeatable read', accessMode: 'read only' },
     );
     const codes = orderCodes(order);
@@ -404,7 +415,12 @@ export class OrderQueryService {
     );
     return {
       fileName: `order-${order.orderNo}.pdf`,
-      body: await renderPdf(orderDocument(order, names, new Date())),
+      body: await renderPdf(
+        orderDocument(order, names, new Date(), {
+          supplier: supplierFromEnv(this.config),
+          recipient,
+        }),
+      ),
     };
   }
 

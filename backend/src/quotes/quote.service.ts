@@ -16,6 +16,7 @@ import {
   loadMasterNames,
   quoteCodes,
   quoteDocument,
+  supplierFromEnv,
 } from '../documents/business-documents';
 import { renderPdf } from '../documents/pdf-renderer';
 import type { PolicySnapshot } from '../policy/policy.schema';
@@ -283,9 +284,20 @@ export class QuoteService {
       codes.materials,
       codes.finishes,
     );
+    // 받는 분 = 견적 소유 회원의 이름 (get이 소유·권한을 이미 확인했다). 비회원 견적은 행이 없다
+    const [owner] = await this.db
+      .select({ name: s.users.name })
+      .from(s.quotes)
+      .innerJoin(s.users, eq(s.users.id, s.quotes.customerId))
+      .where(eq(s.quotes.quoteNo, quote.quoteNo));
     return {
       fileName: `quote-${quote.quoteNo}-r${quote.revisionNo}.pdf`,
-      body: await renderPdf(quoteDocument(quote, names, new Date())),
+      body: await renderPdf(
+        quoteDocument(quote, names, new Date(), {
+          supplier: supplierFromEnv(this.config),
+          recipient: owner?.name ?? null,
+        }),
+      ),
     };
   }
 

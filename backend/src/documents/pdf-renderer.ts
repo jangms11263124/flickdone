@@ -19,6 +19,8 @@ export type PdfModel = {
   rows: PdfCell[][];
   totals: [string, string][];
   notes: string[];
+  /** 직인 이미지 파일 경로. 오른쪽 위에 그린다 */
+  seal?: string | undefined;
 };
 
 // 나눔고딕(SIL OFL 1.1, assets/OFL.txt). 서버 이미지에 한글 글꼴이 없어 파일을 함께 둔다
@@ -61,6 +63,13 @@ export function renderPdf(model: PdfModel): Promise<Buffer> {
     });
   doc.fontSize(11).text(model.number, left, MARGIN + 32);
   doc.moveDown(0.8).fontSize(9);
+  if (model.seal) {
+    const size = 56;
+    doc.image(model.seal, left + width - size, MARGIN + 18, {
+      fit: [size, size],
+    });
+    doc.y = Math.max(doc.y, MARGIN + 18 + size + 6); // 메타 줄이 직인 밑에서 시작
+  }
   for (const [label, value] of model.meta) {
     const y = doc.y;
     doc.font('bold').text(label, left, y, { width: 80 });
