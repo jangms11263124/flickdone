@@ -145,8 +145,9 @@ export function useFilePreview(
       } catch (error) {
         if (controller.signal.aborted) return;
         const problem = problemOf(error);
-        // 그려 둔 모델의 주소를 미리 바꾸다 잠깐 실패한 것이면 모델을 안내로 덮지 않습니다.
-        // 주소가 만료된 뒤 창으로 돌아오면 다시 받습니다. 삭제·권한 문제는 바로 알립니다.
+        // 그려 둔 모델의 주소를 미리 바꾸다 잠깐 실패한 것이면 모델을 안내로 덮지 않습니다. 삭제·권한 문제는 바로 알립니다.
+        // 일시 오류(unavailable) 뒤에는 다음 갱신을 일부러 예약하지 않습니다. 실패가 이어질 때 계속 요청하지 않기 위해서입니다.
+        // 모양은 이미 그려져 있어 주소가 필요 없고, 만료된 뒤 창으로 돌아오거나 다시 불러오기를 누르면 그때 받습니다.
         setLoaded((previous) =>
           renewing &&
           (problem === 'unavailable' || problem === 'waiting') &&
@@ -155,7 +156,9 @@ export function useFilePreview(
             ? { ...previous, key }
             : { key, base, file: null, download: null, problem },
         );
-        if (problem === 'waiting') timer = setTimeout(() => next(false), 3000);
+        // 갱신 중이었으면 확인도 갱신으로 이어 가 그려 둔 모델과 시점을 그대로 둡니다.
+        if (problem === 'waiting')
+          timer = setTimeout(() => next(renewing), 3000);
       }
     }
     void load();

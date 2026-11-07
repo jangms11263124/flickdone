@@ -7,6 +7,7 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react';
+import { StrictMode } from 'react';
 import { BufferGeometry } from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ModelViewer } from './model-viewer';
@@ -223,4 +224,62 @@ describe('주소만 새로 받을 때', () => {
       expect.anything(),
     );
   });
+});
+
+it('개발 모드(StrictMode)에서도 그린 모양을 미리 정리하지 않고 제거할 때 정리한다', async () => {
+  // StrictMode에서는 vitest가 동적 import에 가짜 파서를 씌우지 못해 실제 파서로 작은 STL을 읽는다
+  const stl = new TextEncoder().encode(
+    [
+      'solid a',
+      'facet normal 0 0 1',
+      'outer loop',
+      'vertex 0 0 0',
+      'vertex 1 0 0',
+      'vertex 0 1 0',
+      'endloop',
+      'endfacet',
+      'endsolid a',
+    ].join('\n'),
+  );
+  vi.mocked(fetch).mockResolvedValue({
+    ok: true,
+    arrayBuffer: async () => stl.slice().buffer,
+  } as Response);
+  parseModel.mockImplementation(async () => {
+    const { parseModel: real } = await vi.importActual<
+      typeof import('../utils/parse-model')
+    >('../utils/parse-model');
+    return real(stl.slice().buffer, 'stl');
+  });
+  const dispose = vi.spyOn(BufferGeometry.prototype, 'dispose');
+  const view = render(
+    <StrictMode>
+      <ModelViewer model={model} />
+    </StrictMode>,
+  );
+  const scene = await screen.findByTestId('scene');
+  const drawn = scene.dataset.geometry;
+  // 같은 모델의 새 주소로 다시 그려도
+  view.rerender(
+    <StrictMode>
+      <ModelViewer
+        model={{ ...model, url: 'https://example.test/a.stl?renewed' }}
+      />
+    </StrictMode>,
+  );
+  await act(async () => {});
+  expect(screen.getByTestId('scene').dataset.geometry).toBe(drawn);
+  // 먼저 끊긴 요청에서 읽은 모양만 정리되고, 화면에 그린 모양은 정리되지 않는다
+  expect(
+    dispose.mock.contexts.some(
+      (geometry) => (geometry as BufferGeometry).uuid === drawn,
+    ),
+  ).toBe(false);
+  view.unmount();
+  expect(
+    dispose.mock.contexts.filter(
+      (geometry) => (geometry as BufferGeometry).uuid === drawn,
+    ),
+  ).toHaveLength(1);
+  dispose.mockRestore();
 });

@@ -205,3 +205,51 @@ it('주소를 미리 바꾸다 잠깐 실패해도 그려 둔 모델을 안내�
   expect(view.result.current.problem).toBeNull();
   expect(view.result.current.model).toEqual(first);
 });
+
+it('주소를 미리 바꾸다 FILE_NOT_READY를 받으면 모델을 둔 채 갱신으로 다시 확인한다', async () => {
+  let urlCount = 0;
+  const calls = fakeBackend({
+    [META]: () => json(200, previewFile),
+    [URL_REQUEST]: () =>
+      ++urlCount === 2
+        ? apiError(409, 'FILE_NOT_READY')
+        : json(200, {
+            ...previewDownload(),
+            expiresAt: new Date(Date.now() + 60_000).toISOString(),
+          }),
+  });
+  const view = renderHook(() => useFilePreview('fil_1', 'part.obj', 'done'));
+  await tick();
+  const first = view.result.current.model;
+  await tick(30_000);
+  expect(countCalls(calls, URL_REQUEST)).toBe(2);
+  expect(view.result.current.problem).toBeNull();
+  expect(view.result.current.model).toEqual(first);
+  act(() => {
+    vi.advanceTimersByTime(3000);
+  });
+  expect(view.result.current.model).toEqual(first);
+  await tick();
+  expect(countCalls(calls, URL_REQUEST)).toBe(3);
+  expect(view.result.current.model.key).toBe(first.key);
+});
+
+it('주소를 바꾸며 원본 대신 서버 미리보기를 받으면 모델 key와 형식을 바꿔 새로 연다', async () => {
+  let urlCount = 0;
+  fakeBackend({
+    [META]: () => json(200, previewFile),
+    [URL_REQUEST]: () =>
+      json(200, {
+        ...previewDownload(++urlCount === 1 ? 'ORIGINAL' : 'PREVIEW'),
+        expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      }),
+  });
+  const view = renderHook(() => useFilePreview('fil_1', 'part.obj', 'done'));
+  await tick();
+  const original = view.result.current.model;
+  expect(original.format).toBe('obj');
+  await tick(30_000);
+  expect(view.result.current.model.format).toBe('stl');
+  expect(view.result.current.model.key).not.toBe(original.key);
+  expect(view.result.current.model.url).not.toBeNull();
+});
