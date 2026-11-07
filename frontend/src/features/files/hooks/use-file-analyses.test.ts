@@ -116,6 +116,100 @@ it('인증 복원 중에는 요청하지 않고 파일이 바뀌면 과거 측�
   expect(view.result.current.analyses.fil_1).toBeUndefined();
 });
 
+const FAILED = {
+  ...previewAnalysis,
+  status: 'FAILED' as const,
+  failureReason: 'WORKER_ERROR' as const,
+  computable: false,
+  bboxMm: null,
+  notice: { code: 'ANALYSIS_FAILED' as const, message: '분석하지 못했어요' },
+  canRetry: true,
+};
+
+it('다시 분석으로 받은 QUEUED를 바로 보이고, 3초 뒤부터 끝날 때까지 다시 묻는다', async () => {
+  let reanalyzed = false;
+  let queries = 0;
+  const calls = fakeBackend({
+    [QUERY]: () => {
+      if (!reanalyzed) return json(200, FAILED);
+      queries += 1;
+      return json(
+        200,
+        queries < 2 ? { ...FAILED, status: 'RUNNING' } : previewAnalysis,
+      );
+    },
+  });
+  const view = renderHook(() => useFileAnalyses(['fil_1'], 'guest'));
+  await tick();
+  expect(view.result.current.analyses.fil_1.status).toBe('FAILED');
+  await tick(9000);
+  expect(countCalls(calls, QUERY)).toBe(1);
+
+  reanalyzed = true;
+  act(() =>
+    view.result.current.restart('fil_1', {
+      ...FAILED,
+      status: 'QUEUED',
+      failureReason: null,
+      notice: null,
+      canRetry: false,
+    }),
+  );
+  expect(view.result.current.analyses.fil_1.status).toBe('QUEUED');
+  await tick(2999);
+  expect(countCalls(calls, QUERY)).toBe(1);
+  await tick(1);
+  expect(view.result.current.analyses.fil_1.status).toBe('RUNNING');
+  await tick(3000);
+  expect(view.result.current.analyses.fil_1.status).toBe('SUCCEEDED');
+  await tick(9000);
+  expect(countCalls(calls, QUERY)).toBe(3);
+});
+
+it("서버가 이미 분석 중이라고 하면('queued') 측정값은 두고 분석 중으로 바꾼 뒤 바로 다시 묻는다", async () => {
+  let running = false;
+  const calls = fakeBackend({
+    [QUERY]: () =>
+      json(200, running ? { ...FAILED, status: 'RUNNING' } : FAILED),
+  });
+  const view = renderHook(() => useFileAnalyses(['fil_1'], 'guest'));
+  await tick();
+  running = true;
+  act(() => view.result.current.restart('fil_1', 'queued'));
+  const shown = view.result.current.analyses.fil_1;
+  expect(shown).toMatchObject({
+    status: 'QUEUED',
+    notice: null,
+    canRetry: false,
+  });
+  await tick();
+  expect(countCalls(calls, QUERY)).toBe(2);
+  expect(view.result.current.analyses.fil_1.status).toBe('RUNNING');
+});
+
+it('다시 깨우기 전에 보낸 조회의 답(다시 분석 전 실패)은 새 상태를 덮지 않는다', async () => {
+  let answer: (() => void) | undefined;
+  let held = false;
+  fakeBackend({
+    [QUERY]: async () => {
+      if (held) return json(200, { ...FAILED, status: 'RUNNING' });
+      held = true;
+      await new Promise<void>((resolve) => (answer = resolve));
+      return json(200, FAILED);
+    },
+  });
+  const view = renderHook(() => useFileAnalyses(['fil_1'], 'guest'));
+  await tick();
+  act(() =>
+    view.result.current.restart('fil_1', { ...FAILED, status: 'QUEUED' }),
+  );
+  answer?.();
+  await tick();
+  expect(view.result.current.analyses.fil_1.status).toBe('QUEUED');
+  await tick(3000);
+  expect(view.result.current.analyses.fil_1.status).toBe('RUNNING');
+});
+
 it('refresh는 3초를 기다리지 않고 끝나지 않은 분석을 바로 다시 조회하고, 조회 중이면 끝난 뒤 한 번만 더 조회한다', async () => {
   let status: FileAnalysis['status'] = 'QUEUED';
   let answer: (() => void) | null = null;

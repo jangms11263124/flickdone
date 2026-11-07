@@ -298,6 +298,7 @@ describe('파일 API와 실제 뷰어 로딩 연결', () => {
           failureReason: 'WORKER_ERROR',
           computable: false,
           notice: { code: 'ANALYSIS_FAILED', message: '분석하지 못했어요.' },
+          canRetry: true,
         }}
       />,
     );
@@ -307,6 +308,39 @@ describe('파일 API와 실제 뷰어 로딩 연결', () => {
       'obj',
     );
     expect(screen.getByText('분석하지 못했어요.')).toBeTruthy();
+    // 다시 분석을 넘기지 않은 화면에는 버튼을 두지 않는다
+    expect(screen.queryByRole('button', { name: '다시 분석' })).toBeNull();
+  });
+
+  it('다시 분석할 수 있던 실패인데 canRetry가 꺼지면(하루 3번) 한도 안내로 바꾼다', async () => {
+    fakeBackend({
+      ...routes(),
+      [URL_REQUEST]: () => json(200, previewDownload('ORIGINAL')),
+    });
+    render(
+      <FileModelViewer
+        {...props}
+        analysis={{
+          ...previewAnalysis,
+          status: 'FAILED',
+          failureReason: 'QUEUE_TIMEOUT',
+          computable: false,
+          notice: { code: 'ANALYSIS_FAILED', message: '분석하지 못했어요.' },
+          canRetry: false,
+        }}
+        reanalyze={{
+          pending: false,
+          error: null,
+          onReanalyze: () => Promise.resolve(true),
+        }}
+      />,
+    );
+    await screen.findByTestId('scene');
+    expect(screen.getByRole('status').textContent).toContain(
+      '오늘은 더 분석할 수 없어요.',
+    );
+    expect(screen.queryByText('분석하지 못했어요.')).toBeNull();
+    expect(screen.queryByRole('button', { name: '다시 분석' })).toBeNull();
   });
 
   it('PARSE_ERROR는 원본 주소를 요청하지 않고 교체 안내를 표시한다', () => {
