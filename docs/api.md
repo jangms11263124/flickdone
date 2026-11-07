@@ -103,7 +103,7 @@ GET /api/v1/quotes?page=1&size=20
 ### 호출 제한
 
 - 대상: 공개 인증 API(가입·로그인·재설정·초대 수락), 비회원 세션 시작, 업로드 URL 발급, 견적 생성, 미리보기(`estimate`), AI 해석. IP·계정·비회원 세션 기준으로 세고, 넘으면 `429 RATE_LIMITED`
-- 로그인 실패: IP·(이메일, IP)·이메일·기기 단위, 이메일 단위는 신뢰 기기 제외. 비회원 세션 시작: 새 세션 IP 1시간 60번. 업로드 URL 발급: 회원·비회원 세션 1분 60번, IP 1분 120번. 견적 생성: 하루 회원 100건, 비회원 세션·IP 50건 (버린 견적·[다시 견적](#post-ordersordernoreorder--다시-견적-p1) 포함, 넘으면 `reason: DAILY_QUOTE_LIMIT`)
+- 로그인 실패: IP·(이메일, IP)·이메일·기기 단위, 이메일 단위는 신뢰 기기 제외. 비회원 세션 시작: 새 세션 IP 1시간 60번. 업로드 URL 발급: 회원·비회원 세션 1분 60번, IP 1분 120번. 견적 생성: 하루 회원 100건, 비회원 세션·IP 50건 (만들어진 견적만 센다. 버린 견적·[다시 견적](#post-ordersordernoreorder--다시-견적-p1) 포함, 넘으면 `reason: DAILY_QUOTE_LIMIT`)
 - 카운터는 API 인스턴스가 함께 보는 DB(`rate_limit_counters`)에서 센다. IP·이메일은 서버 비밀 키 HMAC으로 해시한다
 
 ### 파일 저장소
@@ -538,7 +538,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 **에러**: `400 VALIDATION_FAILED` (품목 파일이 사양서, `specFileId`가 조건에 맞지 않음. 품목이면 `details.itemIndex`) · `409 FILE_NOT_READY`·`422 FILE_INVALID`·`410 FILE_DELETED` (`details.itemIndex`) · `429 RATE_LIMITED` (`details.reason: DRAFT_LIMIT`·`GUEST_DRAFT_LIMIT`·`DAILY_QUOTE_LIMIT`)
 
 - `itemIndex`는 요청 `items[]`의 위치(0부터). 사양서 파일 오류에는 없다. 없거나 남의 파일(`404`)에는 위치를 붙이지 않는다(파일이 있다는 것도 알리지 않음)
-- 판정 순서(S15P31D110-274): 없거나 남의 파일 `404` → 파일 종류 `400` → 품목·사양서 파일을 함께 [ERD 1.9](./erd.md) 순서(삭제 `410` → 업로드 중 `409` → 해석 불가 `422`, 같은 오류면 앞 항목). 옵션 오류(수량 범위 등)는 그 뒤이며 지금처럼 `details.itemNo`(배열 위치 + 1)
+- 판정 순서(S15P31D110-274): 없거나 남의 파일 `404` → 파일 종류 `400` → 품목·사양서 파일을 함께 [ERD 1.9](./erd.md) 순서(삭제 `410` → 업로드 중 `409` → 해석 불가 `422`, 같은 오류면 앞 항목). 수량 범위(1~10,000)는 본문 형식 오류라 이보다 먼저 `400 VALIDATION_FAILED`(`details.fields`)이고, 정책 옵션 오류(비활성 재질·후공정 조합·레이어 두께)는 그 뒤 `details.itemNo`(배열 위치 + 1). 하루 생성 한도(`DAILY_QUOTE_LIMIT`)는 맨 끝에서 세므로 앞의 거절은 한도를 쓰지 않는다(S15P31D110-282)
 
 ### `GET /quotes` — 내 견적 목록
 
@@ -620,7 +620,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 구현: S15P31D110-203. 성공은 `204`(본문 없음). 파일·품목·AI 해석 기록은 물리 삭제하지 않는다. 조회·목록에서 제외되며, 없는 견적·다른 소유자의 견적·이미 버린 견적은 `404 NOT_FOUND`다.
 
 - 진행 중이던 AI 해석 기록(`IN_PROGRESS`)은 버릴 때 `ABANDONED`로 닫는다. 모델 응답이 늦게 와도 저장 단계에서 404로 끝난다.
-- 버린 견적에 붙어 있던 사양서는 그 견적에 남는다. 사양서는 견적 1건 전용(`quotes_spec_file_uq`)이므로 새 견적에는 다시 붙일 수 없고(`400 VALIDATION_FAILED`), 사양서를 새로 올려야 한다.
+- 버린 견적에 붙어 있던 사양서는 같은 트랜잭션에서 삭제 처리한다(`deleted_at`, S15P31D110-282). 사양서는 견적 1건 전용(`quotes_spec_file_uq`)이라 다시 쓸 곳이 없다. 새 견적에는 사양서를 새로 올린다. 품목 파일은 그대로 두어 새 견적에 다시 담을 수 있다.
 
 ### `POST /quotes/{quoteNo}/items` — 품목 추가
 
@@ -762,7 +762,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 - 계산 가능한 결과가 없는 품목은 아래 공통 규칙의 "분석 상태에 따른 처리"
 - `reviewRequired`는 견적 상태에 맞는 사유 목록으로 판정한다: `DRAFT`는 견적 받기 기준, `QUOTED`는 옵션 변경 기준(수동 단가 품목이 있으면 `MANUAL_PRICE_CHANGE`로 항상 `true`)
 
-**에러**: `400 MATERIAL_FINISH_INCOMPATIBLE` · `400 VALIDATION_FAILED` (수량 범위, 지원하지 않는 레이어 두께, 비활성 재질) (둘 다 `details.itemNo`) · `403 FORBIDDEN` · `409 QUOTE_NOT_EDITABLE` (`DRAFT`·미만료 `QUOTED`가 아님) · `409 QUOTE_NOT_READY` (계산하는 동안 품목이 바뀜, `details.itemNos`. 분석 중에는 쓰지 않음) · `409 FILE_NOT_READY` · `410 QUOTE_EXPIRED` · `410 FILE_DELETED` · `422 FILE_INVALID` (`details.itemNo`) · `429 RATE_LIMITED` (`details.reason: RATE_LIMIT`) · `503 POLICY_UNAVAILABLE` (활성 단가 정책 없음)
+**에러**: `400 MATERIAL_FINISH_INCOMPATIBLE` (`details.itemNo`) · `400 VALIDATION_FAILED` (수량 범위는 형식 오류라 `details.fields`, 지원하지 않는 레이어 두께·비활성 재질은 `details.itemNo`) · `403 FORBIDDEN` · `409 QUOTE_NOT_EDITABLE` (`DRAFT`·미만료 `QUOTED`가 아님) · `409 QUOTE_NOT_READY` (계산하는 동안 품목이 바뀜, `details.itemNos`. 분석 중에는 쓰지 않음) · `409 FILE_NOT_READY` · `410 QUOTE_EXPIRED` · `410 FILE_DELETED` · `422 FILE_INVALID` (`details.itemNo`) · `429 RATE_LIMITED` (`details.reason: RATE_LIMIT`) · `503 POLICY_UNAVAILABLE` (활성 단가 정책 없음)
 
 ### `POST /quotes/{quoteNo}/finalize` — 견적 받기
 
@@ -792,7 +792,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 
 - `IN_REVIEW`로 가면 **해당하는 사유를 모두 모아** 검토 건에 기록한다(품목 사유는 품목 번호와 함께). 키워드 검사는 계산 여부와 상관없이 항상 한다 → 계산 없이 검토로 가도 `PROHIBITED_KEYWORD`가 빠지지 않는다
 - `DUE_DATE_TOO_SHORT`는 품목 중 가장 긴 예상 납기와 비교한다
-- 견적서 합계가 최소 주문 금액(2만 원) 미만이어도 확정은 된다. 응답에 `minimumOrderMet: false`, `shortfallKrw`. 구매는 `409 MINIMUM_ORDER_NOT_MET`
+- 견적서 합계가 최소 주문 금액(그 리비전 정책의 `PRICING.minimum_order_krw`, 기본 2만 원) 미만이어도 확정은 된다. 응답에 `minimumOrderMet: false`, `shortfallKrw`. 구매는 `409 MINIMUM_ORDER_NOT_MET`
 - 키워드 검사·검토 사유 코드 목록: [ERD 설계서](./erd.md) 4장 견적
 - AI 호출을 확정에서 떼어 낸다: AI DFM 설명은 이 트랜잭션 안에서 부르지 않고 기본 문구로 저장한 뒤 커밋 후 비동기로 채운다. 임베딩도 분석 직후 비동기로 만들어 두고, 없으면 잠금 밖에서 5초 안에 한 번 시도한다 → 확정이 AI 지연·장애에 묶이지 않는다
 
@@ -830,7 +830,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 
 검토가 반려되면 견적은 `REJECTED`로 끝나고 직전 리비전으로 되돌리지 않는다. 원래 견적을 지키고 싶으면 같은 파일로 새 견적을 받는다.
 
-**에러**: `400 VALIDATION_FAILED` (형식 오류, 새 품목 번호 99 초과, 수량·레이어 두께 범위, 비활성 재질) · `400 MATERIAL_FINISH_INCOMPATIBLE` (둘 다 `details.itemNo`) · `401 LOGIN_REQUIRED` · `409 QUOTE_NOT_EDITABLE` · `410 QUOTE_EXPIRED` · `409 QUOTE_REVISION_CHANGED` · `409 QUOTE_NOT_READY` (`details.itemNos`) · `409 REVIEW_CONFIRMATION_REQUIRED` (`details.reviewNotice`·`details.reviewItemNos`) · `409 FILE_NOT_READY` (새 품목 파일) · `422 FILE_INVALID`·`410 FILE_DELETED` (`details.itemNo`)
+**에러**: `400 VALIDATION_FAILED` (형식 오류·수량 범위는 `details.fields`, 새 품목 번호 99 초과·레이어 두께·비활성 재질은 `details.itemNo`) · `400 MATERIAL_FINISH_INCOMPATIBLE` (`details.itemNo`) · `401 LOGIN_REQUIRED` · `409 QUOTE_NOT_EDITABLE` · `410 QUOTE_EXPIRED` · `409 QUOTE_REVISION_CHANGED` · `409 QUOTE_NOT_READY` (`details.itemNos`) · `409 REVIEW_CONFIRMATION_REQUIRED` (`details.reviewNotice`·`details.reviewItemNos`) · `409 FILE_NOT_READY` (새 품목 파일) · `422 FILE_INVALID`·`410 FILE_DELETED` (`details.itemNo`)
 
 ### 리비전 조회·PDF
 
@@ -844,9 +844,9 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 ### 공통 규칙
 
 **옵션 값**
-- **수량**: 품목마다 1 ~ 10,000개. 벗어나면 `400 VALIDATION_FAILED` (`details.itemNo`)
+- **수량**: 품목마다 1 ~ 10,000개. 벗어나면 본문 형식 오류로 `400 VALIDATION_FAILED` (`details.fields`의 `path`가 `items.N.quantity`)
 - **레이어 두께**: `layerHeightMm`를 생략하거나 `null`이면 장비 기본값 0.1, 그 재질이 지원하지 않으면 지원하는 값 중 가장 두꺼운 것. 보낸 값이 그 재질의 선택 가능한 두께(`GET /materials`의 `layerHeightsMm`)에 없으면 `400 VALIDATION_FAILED`
-- **필수 후공정**: `required = true`인 후공정(기본 후처리, 서포트 제거)은 `finishCodes`에 없어도 서버가 항상 포함해 계산한다
+- **필수 후공정**: `required = true`인 후공정(기본 후처리, 서포트 제거)은 `finishCodes`에 없어도 서버가 항상 포함해 계산한다. 견적 작성 중 편집(견적 생성·품목 추가·품목 옵션 수정)에 보내도 거절하지 않고 저장에서 뺀다(S15P31D110-282)
 
 **합계**: `total` = 품목 합계(공급가)의 합을 100원 단위로 1번 반올림한 견적서 합계(공급가). `vat` = `total` × 10% (원 단위). `totalWithVat` = 청구 금액. 주문은 이 값을 그대로 복사한다 ([ERD 설계서](./erd.md) 4장 견적).
 
@@ -970,7 +970,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 **처리 순서**
 1. 내 견적인지(`404`) → 멱등성 키(같은 키·본문이면 처음 주문 반환) → 요청 형식(`quoteNo`·`revisionNo` 형식, `acknowledgeDfmWarnings`는 boolean)
 2. 사용자 행 공유 잠금·계정 재확인 → 견적 행 잠금 → `QUOTED`·만료 전·최신 리비전·품목 파일 정상·INCH면 mm 출력 파일 있음
-3. 공급가 2만 원 미만이면 거부. 경고 품목이 있는데 동의가 없으면 거부, 있으면 품목마다 WARN 규칙 코드를 `acknowledgedWarnRules`로, 주문에 확인 시각을 저장
+3. 공급가가 그 리비전 정책의 최소 주문 금액(`PRICING.minimum_order_krw`, 기본 2만 원) 미만이면 거부(견적 화면의 `minimumOrderMet`과 같은 값). 경고 품목이 있는데 동의가 없으면 거부, 있으면 품목마다 WARN 규칙 코드를 `acknowledgedWarnRules`로, 주문에 확인 시각을 저장
 4. 지금 기준 예상 납기가 희망 납기보다 늦으면 `reviewFlags`에 `DUE_DATE_AT_RISK` (300만 원은 견적 단계에서 이미 검토)
 5. 주문·품목(리비전 품목에서 제작 지시 값 복사)·첫 이벤트(`RECEIVED`)·접수 알림(`PENDING`) 저장, 견적 `ACCEPTED`, 멱등성 응답 기록 → 커밋. `orders.quote_id` unique라 중복 주문은 DB에서도 막힘
 
@@ -1025,7 +1025,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 | MES | `QUEUED` → `PRINTING` → `COMPLETED` → `SHIPPED` (`scopes`에 따라, 되돌림 불가) |
 | 시스템 | (P1) `ORDER.auto_queue_on_paid`: 결제 확인 때 `REVIEWING` → `QUEUED` |
 
-- 모든 주문은 `REVIEWING`(결제 확인·파일 최종 점검)을 거친다. (P1) 자동 전이는 `ORDER.auto_queue_on_paid`가 켜져 있고 `reviewFlags`가 없고 검토를 거치지 않은 자동 견적 주문만, `RECEIVED`면 `REVIEWING`을 거쳐 `actorType: SYSTEM`으로
+- 모든 주문은 `REVIEWING`(결제 확인·파일 최종 점검)을 거친다. (P1) 자동 전이는 `ORDER.auto_queue_on_paid`가 켜져 있고 `reviewFlags`가 없고 견적이(어느 리비전에서도) 검토를 거치지 않은 자동 견적 주문만, `RECEIVED`면 `REVIEWING`을 거쳐 `actorType: SYSTEM`으로
 - 처음 `PRINTING`이 되면 `printing_started_at` 기록 → 이후 누구도 취소 불가 (재제작으로 돌아가도)
 - `SHIPPED`·`CANCELLED`·`REJECTED`에서는 더 바뀌지 않는다
 
@@ -1205,7 +1205,7 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 | `purpose` | enum |  | `ORDER`(기본) `REMAKE` |
 | `memo` | string |  | 메모 |
 
-- `ORDER`(주문 대금): `UNPAID`이고 취소·반려되지 않은 주문만. `amountKrw`는 청구 금액(주문 합계 + 부가세 = `chargeAmount`)과 같아야 한다. 성공하면 `PAID`. (P1) `ORDER.auto_queue_on_paid`가 켜진 자동 견적 주문은 이 트랜잭션에서 `QUEUED`까지 전이 (7장)
+- `ORDER`(주문 대금): `UNPAID`이고 취소·반려되지 않은 주문만. `amountKrw`는 청구 금액(주문 합계 + 부가세 = `chargeAmount`)과 같아야 한다. 성공하면 `PAID`. (P1) `ORDER.auto_queue_on_paid`가 켜진 자동 견적 주문(`reviewFlags` 없음, 견적이 어느 리비전에서도 검토를 거치지 않음, `RECEIVED`·`REVIEWING`)은 이 트랜잭션에서 시스템이 `QUEUED`까지 전이하고 응답 `status`도 `QUEUED` (7장, S15P31D110-282)
 - `REMAKE`(고객 귀책 재제작 추가 청구): `amountKrw`는 미납 추가 청구(공급가 + 부가세)와 같아야 한다. 확인되면 다음 `PRINTING`이 가능해진다 (7장)
 
 **에러**: `400 PAYMENT_AMOUNT_MISMATCH` (`ORDER`: 청구 금액과 다름 / `REMAKE`: 미납 추가 청구와 다름) · `409 PAYMENT_ALREADY_CONFIRMED` (`ORDER`: 이미 확인됨 / `REMAKE`: 미납 추가 청구 없음) · `409 INVALID_STATUS_TRANSITION` (취소·반려된 주문)
@@ -1467,7 +1467,7 @@ POST /svc_8Kd2xQaP1z/revoke → 200
 | `409 PAYMENT_REQUIRED` | `UNPAID` 주문을 `QUEUED`로, 또는 고객 귀책 재제작 추가 청구 미납 주문을 `PRINTING`으로 | 재제작 미납이면 `reason: REMAKE_CHARGE` |
 | `409 PAYMENT_ALREADY_CONFIRMED` | 이미 결제 확인된 주문 | |
 | `409 REFUND_NOT_PENDING` | 환불 대기(`REFUND_REQUESTED`)가 아닌 주문에 환불 완료 기록 | |
-| `409 MINIMUM_ORDER_NOT_MET` | 견적서 합계(공급가)가 최소 주문 금액(2만 원) 미만인데 구매 | `total`, `shortfallKrw` |
+| `409 MINIMUM_ORDER_NOT_MET` | 견적서 합계(공급가)가 그 리비전 정책의 최소 주문 금액(기본 2만 원) 미만인데 구매 | `total`, `shortfallKrw` |
 | `409 QUOTE_NOT_PURCHASABLE` | 내 견적이지만 `QUOTED`가 아니거나 이미 구매됨 | |
 | `409 REVIEW_ALREADY_RESOLVED` | 다른 운영자가 먼저 처리한 검토 건 | |
 | `409 PROHIBITED_KEYWORD_REJECT_ONLY` | 사유에 `PROHIBITED_KEYWORD`가 있는 검토 건을 승인·조정 (반려만 가능) | |
@@ -1711,7 +1711,7 @@ interface AiService {
     }[];
     common: { requestedDueDate?: string; evidence: Record<string, { page?: number; quote: string }> }; // 견적 공통 (납기, today 기준으로 YYYY-MM-DD)
     // dimensionsMm: 사양서에 적힌 치수(F1-04, 안내용). 바운딩박스가 있으면 세 치수를 크기순으로 정렬해 비교하고,
-    // 하나라도 허용 비율(REVIEW.dimension_tolerance, 기본 ±10%) 밖이면 conflicts에 "치수·단위 확인" 안내(약 25.4배 차이면 인치 의심).
+    // 축마다 max(0.5mm, REVIEW.dimension_tolerance(기본 ±10%) × 파일 치수)를 넘는 축이 하나라도 있으면 conflicts에 "치수·단위 확인" 안내(약 25.4배 차이면 인치 의심).
     // 바운딩박스가 아직 없으면 건너뛰고 분석 뒤 다음 해석 때 비교. 검토 사유는 아니며, 단위가 틀렸으면 올바른 단위로 다시 올려 새 견적(단위 변경 API 없음)
     // evidence: 사양서 추출 근거 = 페이지 번호 + 원문 인용. 글 해석이면 page 없이 인용만
     missing: { itemNo: number; field: 'quantity' | 'materialCode' }[]; // 현재 옵션과 제안을 합쳐도 비는 필수 필드

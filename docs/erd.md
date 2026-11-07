@@ -919,7 +919,7 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 | 비회원 세션당 파일 | 20개 |
 | 진행 중 `DRAFT` (버리지 않은 것) | 회원 계정당 50개, 비회원 세션당 20개 |
 | 견적당 품목 | 99개 |
-| 견적 생성 (하루, 버린 견적 포함) | 회원 계정당 100건, 비회원 세션·IP당 50건 |
+| 견적 생성 (하루, 만들어진 견적만·버린 견적 포함) | 회원 계정당 100건, 비회원 세션·IP당 50건 (IP는 해시, 견적을 만드는 트랜잭션 안에서 센다) |
 | AI 해석·가입·로그인 | IP·계정 기준 호출 제한 |
 
 **비회원 파일 수 세기**
@@ -1625,7 +1625,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
    - `QUOTED`이고 만료 전
    - 요청한 `revisionNo`가 현재 리비전
    - 모든 품목의 파일이 유효하고 원본이 있음, INCH 파일이면 mm 출력용 파일이 있음
-2. 공급가 합계가 2만 원 미만이면 거부 (`shortfallKrw` = 모자란 금액)
+2. 공급가 합계가 그 리비전 정책(`pricing_policy_id`)의 `PRICING.minimum_order_krw`(기본 2만 원) 미만이면 거부 (`shortfallKrw` = 모자란 금액)
 3. DFM 경고(WARN) 품목이 있으면 `acknowledgeDfmWarnings: true`가 있어야 한다. 품목마다 경고 규칙 코드를 `acknowledged_warn_rules`에, 시각을 `dfm_warn_acknowledged_at`에 저장
 4. 리비전의 금액·품목을 그대로 복사하고 견적을 `ACCEPTED`로 바꾼다
 5. 예상 납기가 희망 납기보다 늦으면 `review_flags`에 `DUE_DATE_AT_RISK`
@@ -1640,7 +1640,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 | `409 QUOTE_REVISION_CHANGED` | 요청한 리비전이 최신이 아님 |
 | `422 FILE_INVALID` · `410 FILE_DELETED` | 품목 파일 문제 (`details.itemNo`) |
 | `409 UNIT_CONVERSION_REQUIRED` | INCH 파일인데 mm 출력 파일 없음 |
-| `409 MINIMUM_ORDER_NOT_MET` | 공급가 2만 원 미만 |
+| `409 MINIMUM_ORDER_NOT_MET` | 공급가가 리비전 정책의 최소 주문 금액 미만 |
 | `422 DFM_WARN_NOT_ACKNOWLEDGED` | 경고 확인 없음 (`details.items: [{ itemNo, ruleCodes }]`) |
 
 ### 6.4 제작 지시와 출력 파일
@@ -2058,7 +2058,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
   - 레진 탱크 용량 `resin_tank_mm3` 5,000,000
   - 주의·금지 키워드 `keywords`·`prohibited_keywords`
   - 검토 회신 목표 시간 `reply_target_business_hours`
-  - 사양서 치수 비교 허용 비율 `dimension_tolerance` (±10%)
+  - 사양서 치수 비교 허용 비율 `dimension_tolerance` (±10%). 축마다 max(0.5mm, 비율 × 파일 치수)까지 같은 크기로 본다
 - `CALENDAR`
   - 영업일 계산에 쓰는 휴일 목록
 - `ORDER`
