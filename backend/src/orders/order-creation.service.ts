@@ -29,13 +29,13 @@ import {
   orderItems,
   orders,
   orderStatusEvents,
-  policySettings,
   quoteRevisionItems,
   quoteRevisions,
   quotes,
   uploadedFiles,
   users,
 } from '../db/schema';
+import { calendarHolidays } from './business-calendar';
 import { isQuoteExpired } from '../quotes/quote-expiry-rule';
 import { firstFileProblem } from '../files/file-errors';
 
@@ -472,16 +472,7 @@ export class OrderCreationService {
       throw new Error('확정 납기 데이터가 올바르지 않습니다.');
     const reviewFlags: string[] = [];
     if (revision.requestedDueDate) {
-      const [calendar] = await tx
-        .select()
-        .from(policySettings)
-        .where(eq(policySettings.key, 'CALENDAR'));
-      const holidays = calendar?.value.holidays;
-      if (
-        !Array.isArray(holidays) ||
-        !holidays.every((h) => typeof h === 'string')
-      )
-        throw new Error('영업일 달력 설정이 없습니다.');
+      const holidays = await calendarHolidays(tx);
       if (
         expectedDueDate(bizDate, days, holidays) >
         dateOnly(revision.requestedDueDate)

@@ -32,7 +32,6 @@ import {
   orderItems,
   orderStatusEvents,
   payments,
-  policySettings,
   quotes,
   quoteRevisions,
   uploadedFiles,
@@ -53,6 +52,7 @@ import {
   type FileFormat,
 } from '../storage/object-storage';
 import { OrderAuthentication, type OrderActor } from './order-authentication';
+import { calendarHolidays, kstDate } from './business-calendar';
 import { expectedDueDate } from './order-creation.service';
 import {
   memberOrderDetailSchema,
@@ -132,20 +132,6 @@ const ENDED: ReadonlySet<(typeof orderStatus.enumValues)[number]> = new Set([
   'REJECTED',
   'SHIPPED',
 ]);
-const kstDate = (at: Date) =>
-  new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(at);
-/** 영업일 달력(정책 CALENDAR). 목록은 조회라 설정이 없어도 막지 않고 주말만 뺀다 */
-async function calendarHolidays(tx: Tx): Promise<string[]> {
-  const [calendar] = await tx
-    .select({ value: policySettings.value })
-    .from(policySettings)
-    .where(eq(policySettings.key, 'CALENDAR'));
-  const holidays = calendar?.value.holidays;
-  return Array.isArray(holidays) &&
-    holidays.every((h): h is string => typeof h === 'string')
-    ? holidays
-    : [];
-}
 const productionItems = {
   itemNo: orderItems.itemNo,
   materialCode: orderItems.materialCode,
@@ -409,7 +395,8 @@ export class OrderQueryService {
             )
           ).map((row) => ({ ...row, createdAt: row.createdAt.toISOString() }));
         else {
-          const holidays = await calendarHolidays(tx);
+          // 목록은 조회라 달력 설정이 없어도 막지 않고 주말만 뺀다
+          const holidays = await calendarHolidays(tx, 'lenient');
           const rows = await paged(
             tx
               .select({ ...memberSummary, ...memberListExtras })
