@@ -2,7 +2,7 @@
 
 - 버전: **v1.0** (2026-10-19 확정, 개발 기준선. 같은 날 회사 피드백 32개 반영). 정책 값이나 0장 가정이 바뀌면 기준 계산기로 fixture를 다시 만들고 버전을 올림 / 팀 가정 5개(14~18번)와 B5·B1 해석은 0장 표 참고
 - 근거: 요구사항 정의서 v1.0 6.1(견적 공식)·7장(검토 분기), 회사 답변(2026-10-19), 회사 피드백 2026-10-19(팀 결정 32개에 대한 확정·동의), 더미 정책 `2026.10-dummy-v1`, 팀 결정표(2026-10-14), [ERD 4장 견적](./erd.md)
-- 용도: 단가 엔진(`calculateQuote`·`evaluateReviewRules`) 단위 테스트의 기준. 기대 결과 원본은 [`pricing-fixtures.json`](./pricing-fixtures.json)
+- 용도: 단가 엔진(`calculateQuote`) 단위 테스트의 기준. 기대 결과 원본은 [`pricing-fixtures.json`](./pricing-fixtures.json)
 - 더미 데이터로 검증한 것
   - 출력 이력 400건의 `predicted_print_min`이 2번 공식과 ±0.1분, `predicted_material_ml`이 6번 공식의 재료량과 ±0.01ml 안에서 모두 일치 → 이력의 예측값과 엔진의 예측값이 같은 공식이라 RAG 비율을 그대로 쓸 수 있음
   - DFM 규칙(5장, 재질별 벽 두께 WARN 적용)이 형상 100종의 `expected_dfm`(PASS 72·WARN 20·FAIL 8)을 100건 모두 재현(각 형상의 `recommended_material` 기준)

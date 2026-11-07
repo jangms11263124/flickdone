@@ -222,7 +222,7 @@ PRODUCTION_READ 서비스 토큰이 필요하다. 최초 제작 대기 진입 �
 
 조회 API는 실제 JWT·HTTP·일회용 PostgreSQL에서 검증했다. 확정 견적·일부 특수 상태는 fixture를 사용하므로 실제 업로드→DFM→견적 확정·브라우저 화면 전체가 검증됐다는 뜻은 아니다. 실제 요청·응답 필드와 역할별 형태는 해당 빌드의 OpenAPI를 확인한다.
 
-개발 DB의 조회 인덱스는 백엔드 담당자가 `0005_order_query_indexes`와 `0006_email_prefix_index` 마이그레이션을 적용한다. 기존 이메일 UNIQUE 제약은 유지한다. [적용·확인 절차](../backend/README.md#주문-조회-인덱스-적용)를 참고한다.
+개발 DB의 조회 인덱스는 백엔드 담당자가 `db:migrate`로 `0005_order_query_indexes`와 `0006_email_prefix_index` 마이그레이션을 적용한다. 기존 이메일 UNIQUE 제약은 유지한다. 인덱스 설명은 [ERD 6.1](./erd.md#61-테이블)(주문)·[5.1](./erd.md#51-테이블)(이메일)을 참고한다.
 
 ## 8. 수동 환불 완료 기록 (Jira 148)
 
