@@ -1407,7 +1407,8 @@ RETURNING j.attempt_id, j.attempt_deadline_at - clock_timestamp() AS remaining,
 4. 개인정보를 익명화한다 (`notifications.recipient_email` 포함): 이메일 → `deleted+{public_id}@withdrawn.invalid`(고유·형식 유지, 같은 이메일 재가입 가능. 이 도메인은 가입·초대 이메일 검증에서 거부한다. 거부 전에 같은 주소로 가입한 계정이 있으면 `deleted+{public_id}.{무작위 hex 12자}@withdrawn.invalid`), 이름·전화·비밀번호 해시 → null, `deleted_at`, `token_version` +1. `status`는 그대로 두고 탈퇴 여부는 `deleted_at`으로 본다
 5. 보내지 않은 `PENDING`·`SENDING` 알림은 `CANCELLED`
    - 보장 범위: 발송기의 보내기 직전 점유 연장(7.4 보내기 2)보다 먼저 취소된 알림만 보내지 않는다. 이미 그 확인을 지나 보내는 중이던 메일은 탈퇴 뒤에 도착할 수 있고, 메일 서버가 받은 메일은 회수하지 않는다
-6. 아래 표대로 고객이 쓴 글과 파일을 정리한다
+6. 그 회원 주문의 받는 분·배송지(`recipient_name`·`recipient_phone`·`shipping_postal_code`·`shipping_address1`·`shipping_address2`·`shipping_note`)를 null로 지운다. 동의 기록인 `shipping_privacy_agreed_at`은 남긴다. 탈퇴는 끝난 주문만 있을 때 되므로 이 쓰기는 다른 주문 쓰기와 겹치지 않는다 (S15P31D110-287)
+7. 아래 표대로 고객이 쓴 글과 파일을 정리한다
 
 | 대상 | 처리 |
 |---|---|
@@ -1545,9 +1546,19 @@ RETURNING j.attempt_id, j.attempt_deadline_at - clock_timestamp() AS remaining,
 | `remake_charge_krw` | bigint | 고객 귀책 재제작 청구 누계 (공급가) |
 | `remake_charge_vat_krw` | bigint | 위 청구의 부가세 누계. 청구 건마다 원(청구액 × `vat_rate`)을 구해 더함 |
 | `dfm_warn_acknowledged_at` | timestamptz | 고객이 DFM 경고를 확인하고 주문한 시각. 경고가 없으면 null |
+| `recipient_name` | varchar(50) | 05-3 받는 분 (S15P31D110-287). 지금은 선택이라 null일 수 있다 |
+| `recipient_phone` | varchar(20) | 받는 분 연락처 (숫자만) |
+| `shipping_postal_code` | varchar(5) | 우편번호 |
+| `shipping_address1` | varchar(200) | 기본 주소 |
+| `shipping_address2` | varchar(200) | 상세 주소 (선택) |
+| `shipping_note` | varchar(200) | 배송 요청 (선택) |
+| `shipping_privacy_agreed_at` | timestamptz | 배송 개인정보 수집·이용 동의 시각. 탈퇴로 배송 칸을 지워도 남긴다 |
+| `status_notifications` | bool | 진행 알림(출력 시작·제작 완료·출고) 메일 수신 동의. 기본 true. false여도 주문 접수·결제·환불·재제작 청구·취소·반려 메일은 보낸다 (6.9) |
 | `created_at` `updated_at` | timestamptz | |
 
 > 금액 컬럼은 모두 구매한 리비전에서 복사한다 (주문에서 다시 계산하지 않음).
+>
+> CHECK `orders_shipping_complete`: 받는 분·연락처·우편번호·기본 주소는 함께 있거나 함께 없다. 없으면 상세 주소·배송 요청도 없다. 있으면 `shipping_privacy_agreed_at`이 있어야 한다 (마이그레이션 0022)
 
 조회 인덱스: `orders_customer_id_idx`는 `customer_id`의 비고유 B-tree 인덱스다. 고객별 주문 조회와 회원·주문 JOIN에 사용하며, 같은 고객의 여러 주문을 허용한다.
 
@@ -1722,6 +1733,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 
 보내는 때: 주문 접수, 결제 확인, 첫 `PRINTING`, 첫 `COMPLETED`, 출고, 취소·반려, 환불 완료, 고객 귀책 재제작 안내와 그 추가 청구 입금 확인, 견적 검토 결과(승인·조정·반려, 4.14. 조정 메일은 새 리비전 금액과 조정 사유).
 되돌림 자체, 중복·늦은 이벤트로는 보내지 않는다.
+주문의 진행 알림 동의(`orders.status_notifications`)가 false면 첫 `PRINTING`·첫 `COMPLETED`·출고 메일은 만들지 않는다. 나머지(접수·결제·취소·반려·환불·재제작 안내)는 거래 안내라 동의와 상관없이 보낸다 (S15P31D110-287).
 
 ### 6.10 재주문 (P1)
 
