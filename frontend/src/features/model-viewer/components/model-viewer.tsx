@@ -216,8 +216,9 @@ export function ModelViewer({
         aria-busy={!!model && !model.url}
       >
         {model ? (
+          // 주소는 key에 넣지 않는다. 같은 모델의 주소만 새로 받으면 그린 모양과 시점을 그대로 둔다
           <ViewerSession
-            key={`${model.key}:${model.format}:${model.url}`}
+            key={`${model.key}:${model.format}`}
             model={model}
             onLoadError={onLoadError}
             onRetry={onRetry}

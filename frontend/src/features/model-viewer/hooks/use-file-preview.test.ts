@@ -116,3 +116,140 @@ it('잘못된 만료 시각이나 이미 만료된 주소는 모델에 전달하
   await tick(60_000);
   expect(countCalls(calls, URL_REQUEST)).toBe(1);
 });
+
+it('주소를 미리 바꾸는 동안 모델 key와 주소를 그대로 두어 뷰어가 다시 열리지 않는다', async () => {
+  fakeBackend({
+    [META]: () => json(200, previewFile),
+    [URL_REQUEST]: () =>
+      json(200, {
+        ...previewDownload(),
+        expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      }),
+  });
+  const view = renderHook(() => useFilePreview('fil_1', 'part.obj', 'done'));
+  await tick();
+  const first = view.result.current.model;
+  // 재발급 요청이 나간 직후(응답 전)에도 뷰어에 넘기는 모델이 그대로다
+  act(() => {
+    vi.advanceTimersByTime(30_000);
+  });
+  expect(view.result.current.model).toEqual(first);
+  await tick();
+  expect(view.result.current.model.key).toBe(first.key);
+  expect(view.result.current.model.url).not.toBeNull();
+});
+
+it('창으로 돌아와도 주소가 살아 있으면 다시 받지 않고, 만료가 가까우면 모델을 둔 채 새 주소만 받는다', async () => {
+  const calls = fakeBackend({
+    [META]: () => json(200, previewFile),
+    [URL_REQUEST]: () => json(200, previewDownload()),
+  });
+  const view = renderHook(() => useFilePreview('fil_1', 'part.obj', 'done'));
+  await tick();
+  const first = view.result.current.model;
+  act(() => {
+    window.dispatchEvent(new Event('focus'));
+  });
+  await tick();
+  expect(countCalls(calls, URL_REQUEST)).toBe(1);
+  expect(view.result.current.model).toEqual(first);
+
+  // 백그라운드 탭에서 타이머가 늦어져 주소가 거의 만료된 채 돌아온 경우
+  vi.setSystemTime(Date.now() + 290_000);
+  act(() => {
+    window.dispatchEvent(new Event('focus'));
+  });
+  expect(view.result.current.model.url).not.toBeNull();
+  expect(view.result.current.model.key).toBe(first.key);
+  await tick();
+  expect(countCalls(calls, URL_REQUEST)).toBe(2);
+  expect(view.result.current.model.key).toBe(first.key);
+});
+
+it('불러오지 못한 미리보기는 창으로 돌아오면 다시 받는다', async () => {
+  let fail = true;
+  const calls = fakeBackend({
+    [META]: () => json(200, previewFile),
+    [URL_REQUEST]: () =>
+      fail ? apiError(500, 'INTERNAL') : json(200, previewDownload()),
+  });
+  const view = renderHook(() => useFilePreview('fil_1', 'part.obj', 'done'));
+  await tick();
+  expect(view.result.current.problem).toBe('unavailable');
+  fail = false;
+  act(() => {
+    window.dispatchEvent(new Event('focus'));
+  });
+  await tick();
+  expect(countCalls(calls, URL_REQUEST)).toBe(2);
+  expect(view.result.current.model.url).not.toBeNull();
+});
+
+it('주소를 미리 바꾸다 잠깐 실패해도 그려 둔 모델을 안내로 덮지 않는다', async () => {
+  let fail = false;
+  fakeBackend({
+    [META]: () => json(200, previewFile),
+    [URL_REQUEST]: () =>
+      fail
+        ? apiError(500, 'INTERNAL')
+        : json(200, {
+            ...previewDownload(),
+            expiresAt: new Date(Date.now() + 60_000).toISOString(),
+          }),
+  });
+  const view = renderHook(() => useFilePreview('fil_1', 'part.obj', 'done'));
+  await tick();
+  const first = view.result.current.model;
+  fail = true;
+  await tick(30_000);
+  expect(view.result.current.problem).toBeNull();
+  expect(view.result.current.model).toEqual(first);
+});
+
+it('주소를 미리 바꾸다 FILE_NOT_READY를 받으면 모델을 둔 채 갱신으로 다시 확인한다', async () => {
+  let urlCount = 0;
+  const calls = fakeBackend({
+    [META]: () => json(200, previewFile),
+    [URL_REQUEST]: () =>
+      ++urlCount === 2
+        ? apiError(409, 'FILE_NOT_READY')
+        : json(200, {
+            ...previewDownload(),
+            expiresAt: new Date(Date.now() + 60_000).toISOString(),
+          }),
+  });
+  const view = renderHook(() => useFilePreview('fil_1', 'part.obj', 'done'));
+  await tick();
+  const first = view.result.current.model;
+  await tick(30_000);
+  expect(countCalls(calls, URL_REQUEST)).toBe(2);
+  expect(view.result.current.problem).toBeNull();
+  expect(view.result.current.model).toEqual(first);
+  act(() => {
+    vi.advanceTimersByTime(3000);
+  });
+  expect(view.result.current.model).toEqual(first);
+  await tick();
+  expect(countCalls(calls, URL_REQUEST)).toBe(3);
+  expect(view.result.current.model.key).toBe(first.key);
+});
+
+it('주소를 바꾸며 원본 대신 서버 미리보기를 받으면 모델 key와 형식을 바꿔 새로 연다', async () => {
+  let urlCount = 0;
+  fakeBackend({
+    [META]: () => json(200, previewFile),
+    [URL_REQUEST]: () =>
+      json(200, {
+        ...previewDownload(++urlCount === 1 ? 'ORIGINAL' : 'PREVIEW'),
+        expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      }),
+  });
+  const view = renderHook(() => useFilePreview('fil_1', 'part.obj', 'done'));
+  await tick();
+  const original = view.result.current.model;
+  expect(original.format).toBe('obj');
+  await tick(30_000);
+  expect(view.result.current.model.format).toBe('stl');
+  expect(view.result.current.model.key).not.toBe(original.key);
+  expect(view.result.current.model.url).not.toBeNull();
+});
