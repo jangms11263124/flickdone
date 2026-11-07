@@ -14,8 +14,8 @@ import { Sentences } from '@/components/ui/sentences';
 
 /**
  * 이대로 받으면 운영자 확인으로 가는 견적을 받기 전에 한 번 더 묻는다 (02 견적 받기 · 05-2 다음 차수 견적 받기).
- * 서버(finalize)에는 확인 장치가 없고 검토 중에는 고치거나 철회할 수 없어서 화면에서 확인받는다.
- * 05-2는 서버도 확인을 요구해(acceptReview · 409 REVIEW_CONFIRMATION_REQUIRED) 이 창으로 받은 확인을 보낸다.
+ * 검토 중에는 고치거나 철회할 수 없어서 확인받는다. 두 곳 모두 서버도 확인을 요구해
+ * (acceptReview · 409 REVIEW_CONFIRMATION_REQUIRED) 이 창으로 받은 확인을 보낸다.
  * 열면 첫 버튼(조건 고치기)에 포커스가 간다
  */
 export function FinalizeConfirm({

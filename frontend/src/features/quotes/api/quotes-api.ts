@@ -136,14 +136,19 @@ export function interpretQuote(
   });
 }
 
-/** 저장된 옵션으로 견적 받기 → QUOTED 또는 IN_REVIEW (POST /quotes/{quoteNo}/finalize) */
+/**
+ * 저장된 옵션으로 견적 받기 → QUOTED 또는 IN_REVIEW (POST /quotes/{quoteNo}/finalize).
+ * 결과가 운영자 확인이면 acceptReview: true가 있어야 저장한다. 없으면 409 REVIEW_CONFIRMATION_REQUIRED이고
+ * 아무것도 저장하지 않는다. 화면은 확인받은 뒤 새 키로 다시 보낸다(use-draft-quote)
+ */
 export function finalizeQuote(
   quoteNo: string,
   idempotencyKey: string,
+  acceptReview = false,
 ): Promise<FinalizedQuote> {
   return apiRequest<FinalizedQuote>(`${quotePath(quoteNo)}/finalize`, {
     method: 'POST',
-    body: {},
+    body: acceptReview ? { acceptReview: true } : {},
     idempotencyKey,
   });
 }

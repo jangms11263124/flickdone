@@ -362,16 +362,32 @@ export function useDraftQuote(quoteNo: string) {
     [handleSaveError, quoteNo, reload],
   );
 
-  const finalize = () =>
+  /**
+   * 견적 받기. 운영자 확인으로 가는 결과는 확인받은 뒤(acceptReview)에만 서버가 저장한다.
+   * 미리보기로 몰랐는데 서버가 확인을 요구하면(409 REVIEW_CONFIRMATION_REQUIRED) onReviewConfirmationRequired로 확인 창을 잇는다
+   */
+  const finalize = (
+    acceptReview = false,
+    onReviewConfirmationRequired?: () => void,
+  ) =>
     startFinalizing(async () => {
       setFinalizeError(null);
       finalizeKey.current ??= createIdempotencyKey();
       try {
-        await finalizeQuote(quoteNo, finalizeKey.current);
+        await finalizeQuote(quoteNo, finalizeKey.current, acceptReview);
         router.push(quotePage);
       } catch (error) {
         if (isApiError(error, 'QUOTE_NOT_EDITABLE')) {
           router.replace(quotePage);
+          return;
+        }
+        // 저장되지 않았으므로 확인받은 뒤 새 키로 다시 보낸다
+        if (
+          isApiError(error, 'REVIEW_CONFIRMATION_REQUIRED') &&
+          onReviewConfirmationRequired
+        ) {
+          finalizeKey.current = null;
+          onReviewConfirmationRequired();
           return;
         }
         // 비회원이 받은 견적이 운영자 검토 대상이면 로그인부터 (docs/api.md 5장 finalize, 질문사항 C11).

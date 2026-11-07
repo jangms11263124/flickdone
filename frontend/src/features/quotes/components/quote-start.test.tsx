@@ -119,6 +119,7 @@ function returningCustomer() {
         currency: 'KRW',
         expiresAt: '2026-11-06T05:30:00Z',
         createdAt: '2026-10-12T06:10:00Z',
+        orderNo: null,
       },
     ],
   };

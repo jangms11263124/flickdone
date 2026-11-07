@@ -38,6 +38,7 @@ function quote(
     // 아주 먼 날이라 테스트 시각과 관계없이 남은 날이 있다
     expiresAt: '2099-10-26T05:30:00Z',
     createdAt: '2026-10-12T06:10:00Z',
+    orderNo: null,
     ...patch,
   };
 }
