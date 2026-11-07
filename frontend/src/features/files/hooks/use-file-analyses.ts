@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { isApiError } from '@/lib/api';
 import { fetchFileAnalysis, type FileAnalysis } from '../api/files-api';
 
@@ -19,7 +19,10 @@ const empty = (key: string): Loaded => ({
   inaccessible: new Set(),
 });
 
-/** 파일 목록·사용자가 바뀌면 이전 값을 숨기고, 분석 종료 또는 권한 오류까지 3초마다 조회합니다. */
+/**
+ * 파일 목록·사용자가 바뀌면 이전 값을 숨기고, 분석 종료 또는 권한 오류까지 3초마다 조회합니다.
+ * refresh는 3초를 기다리지 않고 끝나지 않은 분석을 바로 다시 조회합니다(견적 변경 신호, 조회 중이면 끝난 뒤 한 번 더).
+ */
 export function useFileAnalyses(
   fileIds: readonly string[],
   scopeKey = '',
@@ -29,13 +32,18 @@ export function useFileAnalyses(
   const [attempt, setAttempt] = useState(0);
   const key = JSON.stringify([ids, scopeKey, enabled, attempt]);
   const [loaded, setLoaded] = useState<Loaded>(() => empty(key));
+  const pollNow = useRef<() => void>(() => undefined);
   useEffect(() => {
     if (!enabled || !ids) return;
     const controller = new AbortController();
     const pending = new Set(ids.split(','));
     const failures = new Map<string, number>();
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let polling = false;
+    let again = false;
     async function poll() {
+      polling = true;
+      clearTimeout(timer);
       const results = await Promise.all(
         [...pending].map(async (fileId) => {
           try {
@@ -89,16 +97,31 @@ export function useFileAnalyses(
         }
         return { key, analyses, unavailable, inaccessible };
       });
-      if (pending.size) timer = setTimeout(() => void poll(), POLL_MS);
+      polling = false;
+      if (!pending.size) return;
+      if (again) {
+        again = false;
+        void poll();
+      } else {
+        timer = setTimeout(() => void poll(), POLL_MS);
+      }
     }
+    pollNow.current = () => {
+      if (controller.signal.aborted || !pending.size) return;
+      if (polling) again = true;
+      else void poll();
+    };
     void poll();
     return () => {
       controller.abort();
       clearTimeout(timer);
+      pollNow.current = () => undefined;
     };
   }, [ids, key, enabled]);
+  const refresh = useCallback(() => pollNow.current(), []);
   return {
     ...(loaded.key === key ? loaded : empty(key)),
     retry: () => setAttempt((value) => value + 1),
+    refresh,
   };
 }

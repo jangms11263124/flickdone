@@ -10,7 +10,7 @@ import {
   modelJob,
   succeededJob,
 } from '../utils/test-model-job';
-import { sseBackend } from '../utils/test-sse';
+import { sseBackend } from '@/lib/api/test-sse';
 import { useQuoteGen } from './use-quote-gen';
 
 let job: ModelJob;

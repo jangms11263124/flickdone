@@ -11,7 +11,7 @@ import {
   succeededHoleJob,
 } from '../utils/test-model-job';
 import { preciseBody, preciseDraft } from '../utils/precise-draft';
-import { sseBackend } from '../utils/test-sse';
+import { sseBackend } from '@/lib/api/test-sse';
 import { useEditUploaded } from './use-edit-uploaded';
 
 const INTERPRET = 'POST /api/v1/model-jobs/interpret';

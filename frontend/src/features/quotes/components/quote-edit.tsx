@@ -69,6 +69,7 @@ import {
 import { useDraftQuote } from '../hooks/use-draft-quote';
 import { useEstimatePreview } from '../hooks/use-estimate-preview';
 import { useFinalizeGate } from '../hooks/use-finalize-gate';
+import { useQuoteEvents } from '../hooks/use-quote-events';
 import { useQuoteInterpret } from '../hooks/use-quote-interpret';
 import { useSpecAttachment } from '../hooks/use-spec-attachment';
 import { itemConditionsLine, recommendedFields } from '../utils/chat-reply';
@@ -288,6 +289,7 @@ function QuoteEditBody({
     unavailable,
     inaccessible,
     retry: retryAnalyses,
+    refresh: refreshAnalyses,
   } = useFileAnalyses(
     items.map((i) => i.file.fileId),
     viewerScope,
@@ -344,6 +346,13 @@ function QuoteEditBody({
     analyses,
     unavailable,
   );
+  // 분석이 대기 · 실행 중인 동안 견적 변경 신호를 열어 두고, 분석 완료 · 실패 신호를 받으면 3초를 기다리지 않고 바로 다시 읽는다.
+  // 3초 다시 읽기는 신호를 놓칠 때를 대비해 그대로 둔다 (docs/api.md 5장 GET /quotes/{quoteNo}/events)
+  const analysisRunning = items.some((item) => {
+    const analysis = analyses[item.file.fileId];
+    return analysis !== undefined && isAnalyzing(analysis);
+  });
+  useQuoteEvents(quoteNo, sessionReady && analysisRunning, refreshAnalyses);
   let waitText: string | undefined;
   if (uploads.busy) waitText = '파일을 다 올리면 이 글로 조건을 채워드려요';
   else if (spec.busy) waitText = '사양서를 다 붙이면 이 글로 조건을 채워드려요';

@@ -14,7 +14,16 @@ export {
   fileNameFromDisposition,
   type DownloadedFile,
 } from './download';
-export { openEventStream, type EventStreamHandlers } from './event-stream';
+export {
+  RECONNECT_MS,
+  SILENCE_MS,
+  backoffMs,
+  isFatalStreamError,
+  openEventStream,
+  watchEventStream,
+  type EventStreamHandlers,
+  type EventStreamWatch,
+} from './event-stream';
 export {
   getAccessToken,
   onSessionExpired,

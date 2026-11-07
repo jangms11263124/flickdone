@@ -12,7 +12,7 @@ import {
   modelJob,
   succeededJob,
 } from '../utils/test-model-job';
-import { sseBackend } from '../utils/test-sse';
+import { sseBackend } from '@/lib/api/test-sse';
 import { useTextToModel } from './use-text-to-model';
 
 const INTERPRET = 'POST /api/v1/model-jobs/interpret';

@@ -16,7 +16,7 @@ import {
   interpretation,
   modelJob,
 } from '@/features/model-jobs/utils/test-model-job';
-import { sseBackend } from '@/features/model-jobs/utils/test-sse';
+import { sseBackend } from '@/lib/api/test-sse';
 import type { RecentQuotes } from '../hooks/use-recent-quotes';
 import { QuoteStart } from './quote-start';
 
