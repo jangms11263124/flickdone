@@ -81,7 +81,7 @@ export const orders = pgTable(
     shippingAddress2: varchar({ length: 200 }),
     shippingNote: varchar({ length: 200 }), // 배송 요청
     shippingPrivacyAgreedAt: ts(),
-    // 진행 알림(출력·완료·출고·취소·반려) 수신 동의. 결제·환불·재제작 청구 메일은 거래 안내라 동의와 상관없이 보낸다
+    // 진행 알림(출력 시작·제작 완료·출고) 수신 동의. 주문 접수·결제·환불·재제작 청구·취소·반려 메일은 거래 안내라 동의와 상관없이 보낸다
     statusNotifications: boolean().notNull().default(true),
     createdAt: createdAt(),
     updatedAt: ts().notNull().defaultNow(),

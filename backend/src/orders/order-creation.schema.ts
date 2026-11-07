@@ -9,6 +9,14 @@ export const orderQuoteTargetSchema = z.object({
 });
 
 const text = (max: number) => z.string().trim().min(1).max(max);
+/** 고르는 칸: 폼이 빈 칸을 ""로 보내도 없음으로 받는다 */
+const optionalText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .transform((value) => value || undefined)
+    .optional();
 
 /** 05-3 받는 분·배송지 (S15P31D110-287). 지금은 선택이고 FE 05-3이 붙으면 필수로 바꾼다 */
 export const orderShippingSchema = z.strictObject({
@@ -16,7 +24,11 @@ export const orderShippingSchema = z.strictObject({
   phone: z
     .string()
     .trim()
-    .regex(/^0\d{1,2}-?\d{3,4}-?\d{4}$/, '전화번호 형식이 아닙니다')
+    // 휴대폰(010·011·016~019), 서울 02, 지역 0[3-6][1-5], 인터넷 전화 070
+    .regex(
+      /^(01[016789]|02|0[3-6][1-5]|070)-?\d{3,4}-?\d{4}$/,
+      '전화번호 형식이 아닙니다',
+    )
     .transform((value) => value.replaceAll('-', ''))
     .describe('받는 분 연락처. 하이픈은 지우고 숫자만 저장'),
   postalCode: z
@@ -24,8 +36,8 @@ export const orderShippingSchema = z.strictObject({
     .regex(/^\d{5}$/, '우편번호는 숫자 5자리입니다')
     .describe('우편번호(5자리)'),
   address1: text(200).describe('기본 주소'),
-  address2: text(200).optional().describe('상세 주소'),
-  note: text(200).optional().describe('배송 요청'),
+  address2: optionalText(200).describe('상세 주소. 빈 칸("")은 없음'),
+  note: optionalText(200).describe('배송 요청. 빈 칸("")은 없음'),
 });
 
 export const orderConsentsSchema = z.strictObject({
@@ -37,7 +49,7 @@ export const orderConsentsSchema = z.strictObject({
     .boolean()
     .optional()
     .describe(
-      '진행 알림(출력·완료·출고·취소·반려) 메일 수신. 생략하면 true. 결제·환불 메일은 이 값과 상관없이 보낸다',
+      '진행 알림(출력 시작·제작 완료·출고) 메일 수신. 생략하면 true. 주문 접수·결제·환불·재제작 청구·취소·반려 메일은 이 값과 상관없이 보낸다',
     ),
 });
 

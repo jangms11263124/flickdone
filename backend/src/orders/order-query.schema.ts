@@ -156,7 +156,7 @@ export const memberOrderDetailSchema = z.strictObject({
     statusNotifications: z
       .boolean()
       .describe(
-        '진행 알림 메일 수신 (false면 출력·완료·출고·취소·반려 메일을 보내지 않음)',
+        '진행 알림 메일 수신 (false면 출력 시작·제작 완료·출고 메일을 보내지 않음. 취소·반려·결제·환불 메일은 보냄)',
       ),
   }),
   remakeCharge: z.strictObject({

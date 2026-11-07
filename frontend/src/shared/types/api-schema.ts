@@ -5669,15 +5669,15 @@ export interface operations {
             postalCode: string;
             /** @description 기본 주소 */
             address1: string;
-            /** @description 상세 주소 */
+            /** @description 상세 주소. 빈 칸("")은 없음 */
             address2?: string;
-            /** @description 배송 요청 */
+            /** @description 배송 요청. 빈 칸("")은 없음 */
             note?: string;
           };
           consents?: {
             /** @description 배송 개인정보 수집·이용 동의. shipping을 보내면 true여야 한다 */
             shippingPrivacy?: boolean;
-            /** @description 진행 알림(출력·완료·출고·취소·반려) 메일 수신. 생략하면 true. 결제·환불 메일은 이 값과 상관없이 보낸다 */
+            /** @description 진행 알림(출력 시작·제작 완료·출고) 메일 수신. 생략하면 true. 주문 접수·결제·환불·재제작 청구·취소·반려 메일은 이 값과 상관없이 보낸다 */
             statusNotifications?: boolean;
           };
         };
@@ -6708,7 +6708,7 @@ export interface operations {
                    * @description 배송 개인정보 수집·이용 동의 시각
                    */
                   shippingPrivacyAgreedAt: string | null;
-                  /** @description 진행 알림 메일 수신 (false면 출력·완료·출고·취소·반려 메일을 보내지 않음) */
+                  /** @description 진행 알림 메일 수신 (false면 출력 시작·제작 완료·출고 메일을 보내지 않음. 취소·반려·결제·환불 메일은 보냄) */
                   statusNotifications: boolean;
                 };
                 remakeCharge: {
