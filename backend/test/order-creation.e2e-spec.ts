@@ -17,6 +17,7 @@ import type { OrderCreated } from '../src/orders/order-creation.service';
 import { OrdersModule } from '../src/orders/orders.module';
 import { createLocalTestDatabase } from './support/local-test-database';
 import { createOrderFixture } from './support/order-creation.fixture';
+import { samplePricingPolicy } from './support/pricing-policy.sample';
 import { accountChangePatch } from './support/order-account-change';
 
 type Fixture = Awaited<ReturnType<typeof createOrderFixture>>;
@@ -585,6 +586,44 @@ describe('Jira 29 견적 기반 주문 생성 — 실제 공통 모듈·PostgreS
           error: { details: { total, shortfallKrw: 20000 - total } },
         });
       } else expect(response.status).toBe(201);
+    },
+  );
+
+  it.each([
+    [30000, 25000, 409],
+    [10000, 15000, 201],
+  ])(
+    '최소 주문 금액은 그 리비전 정책 값(%i원)을 따른다 (S15P31D110-282)',
+    async (minimum, total, status) => {
+      const f = await fixture();
+      await context.db
+        .update(s.pricingPolicies)
+        .set({
+          snapshot: {
+            ...samplePricingPolicy,
+            settings: {
+              ...samplePricingPolicy.settings,
+              PRICING: {
+                ...samplePricingPolicy.settings.PRICING,
+                minimum_order_krw: minimum,
+              },
+            },
+          },
+        })
+        .where(eq(s.pricingPolicies.id, f.revision.pricingPolicyId));
+      await context.db
+        .update(s.quoteRevisions)
+        .set({ totalKrw: total })
+        .where(eq(s.quoteRevisions.id, f.revision.id));
+      const response = await send(f);
+      expect(response.status).toBe(status);
+      if (status === 409)
+        expect(response.body as unknown).toMatchObject({
+          error: {
+            code: 'MINIMUM_ORDER_NOT_MET',
+            details: { total, shortfallKrw: minimum - total },
+          },
+        });
     },
   );
 

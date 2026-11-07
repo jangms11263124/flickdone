@@ -126,19 +126,21 @@ export function pageOf(
 
 /**
  * 문서 치수와 실제 바운딩 박스 비교. 방향을 모르므로 축을 크기순으로 맞춘다.
- * 허용 차이는 축마다 max(0.5mm, 2%)다(문서 반올림·측정 오차). 인치 문서를 mm로 잘못 읽은
+ * 허용 차이는 축마다 max(0.5mm, 허용 비율 × 파일 치수)다. 비율은 정책 `REVIEW.dimension_tolerance`(ERD 8.3),
+ * 0.5mm는 작은 부품의 문서 반올림 몫이다. 인치 문서를 mm로 잘못 읽은
  * 경우를 구분하려고 25.4배로 맞으면 그 사실을 따로 알린다. 판정·견적에는 쓰지 않는다.
  */
 export function compareDimensions(
   document: Pick<DocumentDimensions, 'x' | 'y' | 'z'>,
   bboxMm: { x: number; y: number; z: number },
+  tolerance: number,
 ): 'MATCH' | 'INCH_SCALE' | 'MISMATCH' {
   const sorted = (v: { x: number; y: number; z: number }) =>
     [v.x, v.y, v.z].sort((a, b) => a - b);
   const close = (a: number[], b: number[]) =>
     a.every(
       (value, index) =>
-        Math.abs(value - b[index]!) <= Math.max(0.5, 0.02 * b[index]!),
+        Math.abs(value - b[index]!) <= Math.max(0.5, tolerance * b[index]!),
     );
   const doc = sorted(document);
   const actual = sorted(bboxMm);
@@ -204,6 +206,7 @@ export function dimensionConflicts(
     fileName: string;
     bboxMm?: { x: number; y: number; z: number };
   }[],
+  tolerance: number,
 ): Conflict[] {
   const conflicts: Conflict[] = [];
   for (const page of pages) {
@@ -215,7 +218,7 @@ export function dimensionConflicts(
         : items.find((row) => text.includes(compact(row.fileName)));
     if (!item?.bboxMm || conflicts.some((c) => c.itemNo === item.itemNo))
       continue;
-    const result = compareDimensions(page.dimensions, item.bboxMm);
+    const result = compareDimensions(page.dimensions, item.bboxMm, tolerance);
     if (result === 'MATCH') continue;
     const actual = `${mm(item.bboxMm.x)}×${mm(item.bboxMm.y)}×${mm(item.bboxMm.z)}mm`;
     conflicts.push({
