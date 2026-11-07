@@ -69,6 +69,7 @@ vi.mock('next/dynamic', () => ({
 const INTERPRET = 'POST /api/v1/quotes/Q-1/interpret';
 const ESTIMATE = 'POST /api/v1/quotes/Q-1/estimate';
 const PATCH_ITEM_1 = 'PATCH /api/v1/quotes/Q-1/items/1';
+const REANALYZE = 'POST /api/v1/files/fil_1/reanalyze';
 
 const ANALYSIS: FileAnalysis = {
   status: 'SUCCEEDED',
@@ -183,6 +184,8 @@ type ScreenOptions = {
     itemNo: number,
     call: BackendCall,
   ) => Response | Promise<Response>;
+  /** 1번 파일 다시 분석 응답 (POST /files/fil_1/reanalyze) */
+  reanalyze?: (call: BackendCall) => Response | Promise<Response>;
 };
 
 /** 가짜 백엔드가 들고 있는 지금 견적 (새로고침을 흉내 낼 때 다시 그린다) */
@@ -247,6 +250,7 @@ function renderScreen(quote: DraftQuote, options: ScreenOptions = {}) {
       }),
     [ESTIMATE]: estimateReply,
     [INTERPRET]: options.interpret ?? (() => json(200, interpretResult())),
+    ...(options.reanalyze && { [REANALYZE]: options.reanalyze }),
   });
   render(<QuoteEdit />);
   return calls;
@@ -1430,5 +1434,177 @@ describe('QuoteEdit 파일 빼기', () => {
       name: 'bracket.stl 빼기',
     });
     expect(isDisabled(remove)).toBe(true);
+  });
+});
+
+describe('QuoteEdit 분석 실패 파일 다시 분석', () => {
+  const ANALYSIS_QUERY = 'GET /api/v1/files/fil_1/analysis';
+  const FAILED: FileAnalysis = {
+    ...ANALYSIS,
+    status: 'FAILED',
+    attempts: 3,
+    failureReason: 'WORKER_ERROR',
+    bboxMm: null,
+    volumeMm3: null,
+    computable: false,
+    notice: {
+      code: 'ANALYSIS_FAILED',
+      message:
+        '분석하지 못했어요. 다시 분석하거나(하루 3번), 그대로 검토를 요청할 수 있어요',
+    },
+    canRetry: true,
+  };
+  const QUEUED: FileAnalysis = {
+    ...FAILED,
+    status: 'QUEUED',
+    attempts: 0,
+    failureReason: null,
+    notice: null,
+    canRetry: false,
+  };
+  /** 서버가 들고 있는 1번 파일의 분석 상태 */
+  let current: FileAnalysis;
+  const showFailed = (
+    reanalyze: (call: BackendCall) => Response | Promise<Response>,
+    start: FileAnalysis = FAILED,
+  ) => {
+    current = start;
+    return renderScreen(singleQuote(), {
+      analysis: async () => json(200, current),
+      reanalyze,
+    });
+  };
+  // 탭 줄과 미리보기 안내 둘 다 파일 이름을 담아 탭은 품목 번호로 찾는다
+  const fileTab = () =>
+    document.querySelector<HTMLButtonElement>('[data-item-no="1"]')!;
+  /** 다시 분석 실패 문구 (미리보기 자리의 '볼 수 없어요' 알림과 나눈다) */
+  const reanalyzeAlerts = () =>
+    screen
+      .queryAllByRole('alert')
+      .map((alert) => alert.textContent ?? '')
+      .filter((text) => !text.includes('볼 수 없어요'));
+  const reanalyzeButton = () =>
+    screen.findByRole('button', { name: '다시 분석' });
+
+  it('다시 분석할 수 있으면 안내 옆 버튼으로 보내고, 누르는 동안 다시 누를 수 없다', async () => {
+    let answer: (() => void) | undefined;
+    const calls = showFailed(async () => {
+      await new Promise<void>((resolve) => (answer = resolve));
+      current = QUEUED;
+      return json(202, QUEUED);
+    });
+    const button = await reanalyzeButton();
+    expect(fileTab().textContent).toContain('운영자 확인');
+
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(await screen.findByRole('button', { name: '보내는 중' })).toSatisfy(
+      isDisabled,
+    );
+    expect(callsTo(calls, REANALYZE)).toHaveLength(1);
+
+    answer?.();
+    // 받은 QUEUED로 분석 중 안내를 다시 보인다: 실패 안내 · 버튼은 거두고 탭은 '분석 중', 견적 받기는 끝날 때까지 막는다
+    await waitFor(() => expect(fileTab().textContent).toContain('분석 중'));
+    expect(screen.queryByText(/분석하지 못했어요/)).toBeNull();
+    expect(screen.queryByRole('button', { name: '다시 분석' })).toBeNull();
+    expect(screen.getByText(/분석이 끝날 때까지 기다려주세요/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /견적 받기/ })).toSatisfy(
+      isDisabled,
+    );
+  });
+
+  it('다시 분석이 끝나면 다시 묻다가 준비 상태를 바꾸고 예상 금액을 다시 계산한다', async () => {
+    const calls = showFailed(() => {
+      current = QUEUED;
+      return json(202, QUEUED);
+    });
+    fireEvent.click(await reanalyzeButton());
+    await waitFor(() => expect(fileTab().textContent).toContain('분석 중'));
+    const estimatesBefore = callsTo(calls, ESTIMATE).length;
+    const queriesBefore = countCalls(calls, ANALYSIS_QUERY);
+
+    current = ANALYSIS;
+    await waitFor(
+      () => expect(fileTab().textContent).not.toContain('분석 중'),
+      { timeout: 6000 },
+    );
+    expect(countCalls(calls, ANALYSIS_QUERY)).toBeGreaterThan(queriesBefore);
+    expect(fileTab().textContent).not.toContain('운영자 확인');
+    await waitFor(() =>
+      expect(callsTo(calls, ESTIMATE).length).toBeGreaterThan(estimatesBefore),
+    );
+    expect(screen.getByText('42.0 × 30.0 × 18.0')).toBeTruthy();
+  }, 10_000);
+
+  it('하루 3번을 다 써 canRetry가 꺼져 있으면 버튼 없이 내일 다시 하거나 다른 파일로 바꾸라고 한다', async () => {
+    showFailed(() => json(202, QUEUED), { ...FAILED, canRetry: false });
+    expect(await screen.findByText(/오늘은 더 분석할 수 없어요/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '다시 분석' })).toBeNull();
+  });
+
+  it('409 ANALYSIS_IN_PROGRESS면 문구 없이 분석 중으로 바꾸고 바로 다시 묻는다', async () => {
+    const calls = showFailed(() => {
+      current = { ...QUEUED, status: 'RUNNING' };
+      return apiError(409, 'ANALYSIS_IN_PROGRESS');
+    });
+    fireEvent.click(await reanalyzeButton());
+    await waitFor(() => expect(fileTab().textContent).toContain('분석 중'));
+    expect(reanalyzeAlerts()).toEqual([]);
+    await waitFor(() => expect(countCalls(calls, ANALYSIS_QUERY)).toBe(2));
+  });
+
+  it.each([
+    [
+      '409 ANALYSIS_NOT_RETRYABLE',
+      () => apiError(409, 'ANALYSIS_NOT_RETRYABLE'),
+      '이 파일은 다시 분석할 수 없어요. 파일을 다시 올리거나 빼주세요.',
+    ],
+    [
+      '429 REANALYZE_LIMIT',
+      () => {
+        current = { ...FAILED, canRetry: false };
+        return json(429, {
+          error: {
+            code: 'RATE_LIMITED',
+            message: 'RATE_LIMITED',
+            details: { reason: 'REANALYZE_LIMIT' },
+          },
+        });
+      },
+      '오늘은 더 분석할 수 없어요. 내일 다시 하거나 다른 파일로 바꿔주세요.',
+    ],
+    [
+      '410 FILE_DELETED',
+      () => apiError(410, 'FILE_DELETED'),
+      '삭제된 파일이에요. 빼고 다른 파일을 올려주세요.',
+    ],
+  ])(
+    '%s는 안내 자리에 고객 문구로 알리고, 다시 눌러도 같아 버튼을 거두며 분석 상태를 다시 읽는다',
+    async (_, reply, message) => {
+      const calls = showFailed(reply);
+      fireEvent.click(await reanalyzeButton());
+      await waitFor(() => expect(reanalyzeAlerts()).toEqual([message]));
+      expect(screen.queryByRole('button', { name: '다시 분석' })).toBeNull();
+      await waitFor(() => expect(countCalls(calls, ANALYSIS_QUERY)).toBe(2));
+    },
+  );
+
+  it('연결 · 서버 오류는 알리고 버튼을 두어 다시 보낼 수 있다', async () => {
+    let tries = 0;
+    const calls = showFailed(() => {
+      tries += 1;
+      if (tries === 1) return apiError(503, 'SERVICE_UNAVAILABLE');
+      current = QUEUED;
+      return json(202, QUEUED);
+    });
+    fireEvent.click(await reanalyzeButton());
+    await waitFor(() =>
+      expect(reanalyzeAlerts().join()).toContain('다시 분석하지 못했어요'),
+    );
+    fireEvent.click(await reanalyzeButton());
+    await waitFor(() => expect(fileTab().textContent).toContain('분석 중'));
+    expect(reanalyzeAlerts()).toEqual([]);
+    expect(callsTo(calls, REANALYZE)).toHaveLength(2);
   });
 });

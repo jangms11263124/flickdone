@@ -18,6 +18,7 @@ import { UnitField } from '@/features/files/components/unit-field';
 import { UploadList } from '@/features/files/components/upload-list';
 import { useFileAnalyses } from '@/features/files/hooks/use-file-analyses';
 import { useModelUploads } from '@/features/files/hooks/use-model-uploads';
+import { useReanalyze } from '@/features/files/hooks/use-reanalyze';
 import { useWindowFileDrop } from '@/features/files/hooks/use-window-file-drop';
 import type { FileAnalysis } from '@/features/files/api/files-api';
 import {
@@ -288,11 +289,20 @@ function QuoteEditBody({
     unavailable,
     inaccessible,
     retry: retryAnalyses,
+    restart: restartAnalysis,
   } = useFileAnalyses(
     items.map((i) => i.file.fileId),
     viewerScope,
     sessionReady,
   );
+  // 분석하지 못한 파일 다시 분석 (S15P31D110-285). 다시 분석 중에는 준비 상태가 '분석 중'이 되어 견적 받기를 막고,
+  // 끝나면 준비 상태가 바뀌어 예상 금액 · 재질 금액을 다시 계산한다
+  const reanalysis = useReanalyze(restartAnalysis);
+  // 다시 분석 실패 문구는 그 파일이 다시 분석에 들어가면 거둔다. 남겨 두면 다시 실패했을 때 지난 문구가 버튼을 막는다 (렌더 중 상태 맞추기)
+  for (const fileId of Object.keys(reanalysis.errors)) {
+    const analysis = analyses[fileId];
+    if (analysis && isAnalyzing(analysis)) reanalysis.clear(fileId);
+  }
   const entries = items.map((item) => ({
     item,
     readiness: itemReadiness(
@@ -677,6 +687,16 @@ function QuoteEditBody({
                       !!selected && unavailable.has(selected.file.fileId)
                     }
                     onRetryAnalysis={retryAnalyses}
+                    reanalyze={
+                      selected && {
+                        pending: reanalysis.pending.has(selected.file.fileId),
+                        error: reanalysis.errors[selected.file.fileId] ?? null,
+                        // AI가 읽는 동안 분석이 바뀌면 판이 바뀌어 결과가 버려진다 (docs/screens.md 5장 22번)
+                        disabled: locked,
+                        onReanalyze: () =>
+                          reanalysis.reanalyze(selected.file.fileId),
+                      }
+                    }
                     enabled={sessionReady}
                     scopeKey={viewerScope}
                   />
