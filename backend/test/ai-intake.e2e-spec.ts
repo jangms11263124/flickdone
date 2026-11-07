@@ -579,6 +579,57 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
     await interpret(f.token, f.quote.quoteNo).expect(200);
     expect(calls[0]?.items[0]?.bboxMm).toEqual({ x: 12.5, y: 20, z: 30.125 });
   });
+  it('사양서 치수 비교는 정책 REVIEW.dimension_tolerance 비율을 쓴다 (S15P31D110-282)', async () => {
+    const review = () =>
+      context.db
+        .select({ value: s.policySettings.value })
+        .from(s.policySettings)
+        .where(eq(s.policySettings.key, 'REVIEW'));
+    const [seeded] = await review();
+    const setTolerance = (tolerance: number) =>
+      context.db
+        .update(s.policySettings)
+        .set({ value: { ...seeded!.value, dimension_tolerance: tolerance } })
+        .where(eq(s.policySettings.key, 'REVIEW'));
+    // 파일 100×10×10mm, 사양서 115mm: 비율 0.1이면 다른 크기, 0.2면 같은 크기
+    const dimensionConflicts = async (tolerance: number) => {
+      await setTolerance(tolerance);
+      const f = await fixture();
+      const [file] = await context.db
+        .select()
+        .from(s.uploadedFiles)
+        .where(eq(s.uploadedFiles.id, fixtureValue(f.files[0]).id));
+      await measured(context, fixtureValue(file), {
+        bboxXMm: '100.000',
+        bboxYMm: '10.000',
+        bboxZMm: '10.000',
+      });
+      const spec = await specFile(f.id);
+      await request(app.getHttpServer())
+        .patch(`/api/v1/quotes/${f.quote.quoteNo}`)
+        .auth(f.token, { type: 'bearer' })
+        .send({ specFileId: spec.publicId })
+        .expect(200);
+      transcribe.mockResolvedValue({
+        rawOutput: '크기 X 115mm Y 10mm Z 10mm',
+        model: 'fake-vlm',
+        latencyMs: 4,
+      });
+      const reply = interpretResponseSchema.parse(
+        (await interpret(f.token, f.quote.quoteNo).expect(200)).body,
+      );
+      return reply.conflicts.filter((c) => c.field === 'dimensions');
+    };
+    try {
+      expect(await dimensionConflicts(0.1)).toHaveLength(1);
+      expect(await dimensionConflicts(0.2)).toHaveLength(0);
+    } finally {
+      await context.db
+        .update(s.policySettings)
+        .set({ value: seeded!.value })
+        .where(eq(s.policySettings.key, 'REVIEW'));
+    }
+  });
   it('제안 이후 정책이 바뀌어 비활성화된 재질은 고객 확정 시에도 저장하지 않는다', async () => {
     const f = await fixture();
     const proposed = await interpret(f.token, f.quote.quoteNo).expect(200);
@@ -1258,21 +1309,25 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
     it('비회원은 세션을 바꿔도 같은 IP에서 하루 50건까지만 만든다', async () => {
       await (await guest())({}).expect(201);
       const ipKeys = sql`${s.rateLimitCounters.counterKey} LIKE 'quote-create:IP:%'`;
-      // 같은 IP의 다른 세션들이 이미 50건을 만든 상태
-      await context.db
-        .update(s.rateLimitCounters)
-        .set({ count: 50 })
-        .where(ipKeys);
-      const blocked = await (await guest())({}).expect(429);
-      expect(blocked.body).toMatchObject({
-        error: {
-          code: 'RATE_LIMITED',
-          details: { reason: 'DAILY_QUOTE_LIMIT' },
-        },
-      });
-      // 회원은 IP로 세지 않는다
-      await fixture();
-      await context.db.delete(s.rateLimitCounters).where(ipKeys);
+      try {
+        // 같은 IP의 다른 세션들이 이미 50건을 만든 상태
+        await context.db
+          .update(s.rateLimitCounters)
+          .set({ count: 50 })
+          .where(ipKeys);
+        const blocked = await (await guest())({}).expect(429);
+        expect(blocked.body).toMatchObject({
+          error: {
+            code: 'RATE_LIMITED',
+            details: { reason: 'DAILY_QUOTE_LIMIT' },
+          },
+        });
+        // 회원은 IP로 세지 않는다
+        await fixture();
+      } finally {
+        // 중간에 실패해도 다른 비회원 시험이 같은 IP 카운터로 막히지 않게
+        await context.db.delete(s.rateLimitCounters).where(ipKeys);
+      }
     });
 
     it('견적을 버리면 그 견적의 사양서도 삭제 처리하고 품목 파일은 둔다', async () => {
