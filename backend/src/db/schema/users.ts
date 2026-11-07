@@ -8,7 +8,13 @@ import {
   type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 import { createdAt, id, ts } from './common';
-import { serviceScope, userRole, userStatus, userTokenPurpose } from './enums';
+import {
+  consentKind,
+  serviceScope,
+  userRole,
+  userStatus,
+  userTokenPurpose,
+} from './enums';
 
 /** ERD 5장 회원. 탈퇴 시 개인정보 익명화(물리 삭제 없음) */
 export const users = pgTable(
@@ -29,6 +35,21 @@ export const users = pgTable(
   (t) => [
     index('users_email_prefix_idx').on(t.email.op('varchar_pattern_ops')),
   ],
+);
+
+/** 가입 때 동의한 약관 (ERD 5.13). 개인정보가 없는 동의 근거라 탈퇴해도 지우지 않는다 */
+export const userConsents = pgTable(
+  'user_consents',
+  {
+    id: id(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id),
+    kind: consentKind().notNull(),
+    version: varchar({ length: 40 }).notNull(), // 동의 당시 서버의 약관 버전
+    agreedAt: createdAt(),
+  },
+  (t) => [index('user_consents_user_idx').on(t.userId)],
 );
 
 /** 로그인 1번 = refresh 토큰 묶음 1개 (교체 순서 보장용 잠금 행) */

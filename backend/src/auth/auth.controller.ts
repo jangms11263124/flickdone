@@ -60,11 +60,17 @@ export const emailSchema = z
 const password = z.string().min(PASSWORD_MIN).max(PASSWORD_MAX);
 const name = z.string().trim().min(1).max(100);
 const phone = z.string().trim().min(1).max(30);
+// 필수 약관 둘 다 true여야 한다. 동의 시각·버전은 서버가 기록 (S15P31D110-205)
+const agreementsSchema = z.object({
+  termsOfService: z.literal(true).describe('서비스 이용약관 동의'),
+  privacyPolicy: z.literal(true).describe('개인정보 수집·이용 동의'),
+});
 const signupSchema = z.object({
   email: emailSchema,
   password,
   name: name.optional(),
   phone: phone.optional(),
+  agreements: agreementsSchema,
 });
 const loginSchema = z.object({
   email: emailSchema,

@@ -11,6 +11,7 @@ import { DRIZZLE, type Db } from '../db/drizzle.module';
 import {
   refreshFamilies,
   refreshTokens,
+  userConsents,
   userTokens,
   users,
 } from '../db/schema';
@@ -35,6 +36,7 @@ import {
 import {
   ACCEPT_INVITE_LIMIT,
   ACCESS_TOKEN_TTL_SECONDS,
+  CONSENT_VERSIONS,
   PASSWORD_RESET_LIMIT,
   PASSWORD_RESET_MAILS_PER_HOUR,
   REFRESH_GRACE_SECONDS,
@@ -140,20 +142,36 @@ export class AuthService {
       SIGNUP_LIMIT.windowSeconds,
     );
     const email = normalizeEmail(input.email);
-    const [user] = await this.db
-      .insert(users)
-      .values({
-        id: uuidv7(),
-        publicId: publicId('usr'),
-        email,
-        passwordHash: await hashPassword(input.password),
-        name: input.name ?? null,
-        phone: input.phone ?? null,
-        role: 'CUSTOMER',
-        status: 'ACTIVE',
-      })
-      .onConflictDoNothing({ target: users.email })
-      .returning(sessionColumns);
+    const passwordHash = await hashPassword(input.password);
+    // 회원 행과 약관 동의 기록(ERD 5.13)은 한 트랜잭션. 요청 검증이 둘 다 true를 보장한다
+    const user = await this.db.transaction(async (tx) => {
+      const [created] = await tx
+        .insert(users)
+        .values({
+          id: uuidv7(),
+          publicId: publicId('usr'),
+          email,
+          passwordHash,
+          name: input.name ?? null,
+          phone: input.phone ?? null,
+          role: 'CUSTOMER',
+          status: 'ACTIVE',
+        })
+        .onConflictDoNothing({ target: users.email })
+        .returning(sessionColumns);
+      if (!created) return undefined;
+      await tx.insert(userConsents).values(
+        (
+          Object.keys(CONSENT_VERSIONS) as (keyof typeof CONSENT_VERSIONS)[]
+        ).map((kind) => ({
+          id: uuidv7(),
+          userId: created.id,
+          kind,
+          version: CONSENT_VERSIONS[kind],
+        })),
+      );
+      return created;
+    });
     if (!user) {
       throw new ApiError(
         HttpStatus.CONFLICT,

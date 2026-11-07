@@ -162,6 +162,13 @@
       "when": 1794037465372,
       "tag": "0022_order_shipping_consent",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1794063457352,
+      "tag": "0023_user_consents",
+      "breakpoints": true
     }
   ]
 }

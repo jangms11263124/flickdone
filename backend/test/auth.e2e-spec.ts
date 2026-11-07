@@ -5,6 +5,7 @@ import { Pool } from 'pg';
 import request, { type Response } from 'supertest';
 import { App } from 'supertest/types';
 import { AuthKeys } from '../src/auth/auth-crypto';
+import { CONSENT_VERSIONS } from '../src/auth/auth.constants';
 import {
   meResponseSchema,
   refreshResponseSchema,
@@ -45,12 +46,13 @@ describeIfDb('인증 API (e2e)', () => {
   const email = (n: string) => `${n}-${run}@e2e.test`;
   const password = randomBytes(12).toString('base64url'); // 실행마다 새로 만듦 (고정 비밀번호를 코드에 두지 않음)
 
+  const agreements = { termsOfService: true, privacyPolicy: true };
   // 가입·로그인·refresh·logout은 CSRF 헤더가 필요 (docs/api.md 0장 인증)
   const signup = (address: string) =>
     request(app.getHttpServer())
       .post('/api/v1/auth/signup')
       .set(CSRF_HEADER, 'XMLHttpRequest')
-      .send({ email: address, password, name: '테스트' });
+      .send({ email: address, password, name: '테스트', agreements });
   const login = (address: string, pw = password, cookie?: string) => {
     const req = request(app.getHttpServer())
       .post('/api/v1/auth/login')
@@ -98,10 +100,55 @@ describeIfDb('인증 API (e2e)', () => {
     const mine = "(SELECT id FROM users WHERE email LIKE '%@e2e.test')";
     await pool.query(`DELETE FROM refresh_tokens WHERE user_id IN ${mine}`);
     await pool.query(`DELETE FROM refresh_families WHERE user_id IN ${mine}`);
+    await pool.query(`DELETE FROM user_consents WHERE user_id IN ${mine}`);
     await pool.query("DELETE FROM users WHERE email LIKE '%@e2e.test'");
     await pool.query('DELETE FROM login_attempts');
     await pool.end();
     await app.close();
+  });
+
+  it('약관 동의가 없거나 false면 400, 동의하면 종류별 버전·시각이 남는다 (S15P31D110-205)', async () => {
+    const send = (body: object) =>
+      request(app.getHttpServer())
+        .post('/api/v1/auth/signup')
+        .set(CSRF_HEADER, 'XMLHttpRequest')
+        .send({ email: email('consent'), password, ...body });
+    const fields = (res: Response) =>
+      (res.body as ErrorBody).error.details?.fields;
+    const missing = await send({}).expect(400);
+    expect(code(missing)).toBe('VALIDATION_FAILED');
+    expect(fields(missing)).toEqual([
+      expect.objectContaining({ path: 'agreements' }),
+    ]);
+    const declined = await send({
+      agreements: { termsOfService: true, privacyPolicy: false },
+    }).expect(400);
+    expect(fields(declined)).toEqual([
+      expect.objectContaining({ path: 'agreements.privacyPolicy' }),
+    ]);
+    const { rowCount } = await pool.query(
+      'SELECT 1 FROM users WHERE email = $1',
+      [email('consent')],
+    );
+    expect(rowCount).toBe(0); // 거부된 가입은 회원 행도 없다
+
+    await send({ agreements }).expect(201);
+    const { rows } = await pool.query<{
+      kind: string;
+      version: string;
+      agreed_at: Date;
+    }>(
+      `SELECT c.kind, c.version, c.agreed_at FROM user_consents c
+         JOIN users u ON u.id = c.user_id WHERE u.email = $1 ORDER BY c.kind`,
+      [email('consent')],
+    );
+    // enum 정렬 = 선언 순서
+    expect(rows.map((r) => [r.kind, r.version])).toEqual([
+      ['TERMS_OF_SERVICE', CONSENT_VERSIONS.TERMS_OF_SERVICE],
+      ['PRIVACY_POLICY', CONSENT_VERSIONS.PRIVACY_POLICY],
+    ]);
+    for (const r of rows)
+      expect(Date.now() - r.agreed_at.getTime()).toBeLessThan(60_000);
   });
 
   it('가입하면 바로 로그인 상태: accessToken + refresh·신뢰 기기 쿠키, 역할은 CUSTOMER', async () => {
@@ -141,7 +188,12 @@ describeIfDb('인증 API (e2e)', () => {
     const res = await request(app.getHttpServer())
       .post('/api/v1/auth/signup')
       .set(CSRF_HEADER, 'XMLHttpRequest')
-      .send({ email: email('company'), password, companyName: '테스트 회사' })
+      .send({
+        email: email('company'),
+        password,
+        agreements,
+        companyName: '테스트 회사',
+      })
       .expect(201);
     const me = await request(app.getHttpServer())
       .get('/api/v1/me')

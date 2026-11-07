@@ -124,6 +124,7 @@
 ```mermaid
 erDiagram
     users ||--o{ refresh_families : "로그인"
+    users ||--o{ user_consents : "약관 동의"
     refresh_families ||--o{ refresh_tokens : "교체"
     users ||--o{ user_tokens : "초대·비밀번호 재설정"
     users |o--o{ uploaded_files : "업로드 (회원)"
@@ -1177,6 +1178,18 @@ RETURNING j.attempt_id, j.attempt_deadline_at - clock_timestamp() AS remaining,
 
 **이메일 검색 인덱스**: `users_email_prefix_idx`는 `email varchar_pattern_ops`의 비고유 B-tree 인덱스다. 직원용 주문 목록의 이메일 접두어 검색에 사용하며 `0006_email_prefix_index` 마이그레이션으로 추가한다. 기존 `email` UNIQUE 제약은 유지하고 고객 이름으로 검색하거나 주문에 이메일을 복제하지 않는다.
 
+#### `user_consents` — 약관 동의 기록
+
+가입 때 동의한 필수 약관(5.13). 회원 1명당 종류별 1행으로 시작하고, 약관이 바뀌어 다시 동의받으면 행을 더한다(이력).
+
+| 컬럼 | 타입 | 설명 |
+|---|---|---|
+| `id` | uuid PK | |
+| `user_id` | uuid FK → users | 인덱스 `user_consents_user_idx` |
+| `kind` | consent_kind | `TERMS_OF_SERVICE` `PRIVACY_POLICY` |
+| `version` | varchar(40) | 동의 당시 서버의 약관 버전 (`CONSENT_VERSIONS`) |
+| `agreed_at` | timestamptz | 동의 시각 = 가입 시각 |
+
 #### `refresh_families` — 로그인 묶음
 
 로그인 1번 = 묶음 1개. 같은 로그인에서 이어진 refresh 토큰을 묶는다.
@@ -1416,6 +1429,7 @@ RETURNING j.attempt_id, j.attempt_deadline_at - clock_timestamp() AS remaining,
 | 주문에 쓰인 견적 | 사양서·글까지 모두 유지 (주문 기록) |
 
 - 그 주체의 멱등성 키도 삭제한다 (7.3)
+- 약관 동의 기록(`user_consents`)은 지우지 않는다 (5.13)
 - **미정**: 주문 기록 보관 기간
 
 ### 5.12 비회원 세션
@@ -1513,6 +1527,13 @@ RETURNING j.attempt_id, j.attempt_deadline_at - clock_timestamp() AS remaining,
 - 그 세션의 멱등성 키도 삭제한다 (7.3)
 - 마친 세션은 `purged_at`을 기록한다. 30일 정리는 세션 한 번만 한다
 - 원본이 삭제된 파일이 품목에 있는 견적은 확정·구매 불가
+
+### 5.13 약관 동의
+
+- 가입(`POST /auth/signup`)은 서비스 이용약관·개인정보 수집·이용 동의가 둘 다 `true`여야 한다. 아니면 `400 VALIDATION_FAILED`(회원 행도 만들지 않는다)
+- 회원 행과 `user_consents` 행(종류별 1행)을 한 트랜잭션으로 만든다. 버전은 요청으로 받지 않고 서버 상수 `CONSENT_VERSIONS`(`backend/src/auth/auth.constants.ts`)를 기록한다. 약관 본문은 기업에서 받기 전이라 임시 버전 `2026-11-draft`. 본문을 받으면 시행일로 바꾸고 약관이 바뀔 때마다 올린다
+- 운영자 초대 수락은 직원 계정이라 동의를 받지 않는다. 이 기능 전에 가입한 회원은 기록이 없고, 재동의 흐름은 범위 밖
+- 탈퇴해도 지우지 않는다(5.11). 기록에는 개인정보가 없고(회원 `id`·종류·버전·시각) 익명화된 회원 행에 매달려 동의 근거로 남는다. **미정**: 보관 기간(개인정보 보유 기간과 함께 기업 확인)
 
 ## 6. 주문
 

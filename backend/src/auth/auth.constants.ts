@@ -36,5 +36,14 @@ export const PASSWORD_RESET_LIMIT = SIGNUP_LIMIT;
 /** 탈퇴 계정의 익명 이메일 도메인 (`deleted+{publicId}@…`, ERD 5.11). 가입·초대에 못 쓰게 막아 탈퇴가 이메일 충돌로 실패하지 않는다 */
 export const WITHDRAWN_EMAIL_DOMAIN = 'withdrawn.invalid';
 
+/**
+ * 가입 때 기록하는 현재 약관 버전 (ERD 5.13). 약관 본문은 기업에서 아직 받지 못해 임시 버전이다.
+ * 본문을 받으면 그 시행일로 바꾸고, 약관이 바뀔 때마다 올린다. 버전은 요청으로 받지 않고 서버가 정한다
+ */
+export const CONSENT_VERSIONS = {
+  TERMS_OF_SERVICE: '2026-11-draft',
+  PRIVACY_POLICY: '2026-11-draft',
+} as const;
+
 export const PASSWORD_MIN = 8;
 export const PASSWORD_MAX = 128;
