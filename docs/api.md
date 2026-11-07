@@ -551,13 +551,14 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 
 ```json
 200 OK
-{ "items": [ { "quoteNo": "Q-261020-0007", "status": "QUOTED", "revisionNo": 1, "itemsCount": 3, "totalWithVat": 1821160, "currency": "KRW", "expiresAt": "2026-11-03T05:30:00Z", "createdAt": "2026-10-20T05:30:00Z" } ],
+{ "items": [ { "quoteNo": "Q-261020-0007", "status": "QUOTED", "revisionNo": 1, "itemsCount": 3, "totalWithVat": 1821160, "currency": "KRW", "expiresAt": "2026-11-03T05:30:00Z", "createdAt": "2026-10-20T05:30:00Z", "orderNo": null } ],
   "page": 1, "size": 20, "total": 1 }
 ```
 
 - `status`: 기한이 지난 `QUOTED`는 만료 작업 전이어도 `EXPIRED`로 보여 주고, `status` 조건도 이 기준 ([ERD 설계서](./erd.md) 4.17)
 - `revisionNo`: 현재 리비전, 확정 전(`DRAFT`)은 `null`. `itemsCount`: 뺀 품목 제외
 - `totalWithVat`: 가격이 확정된 `QUOTED`·`ACCEPTED`·`EXPIRED`만 현재 리비전의 공급가 + 부가세. `DRAFT`·`IN_REVIEW`·`REJECTED`는 `null`(일부 품목에 가격이 없을 수 있음)
+- `orderNo`: 이 견적으로 한 주문 번호(견적 1장은 주문 1번만). 주문하지 않았으면 `null` (S15P31D110-286)
 
 **에러**: `400 VALIDATION_FAILED` · `401 GUEST_SESSION_REQUIRED` (로그인도 유효한 비회원 세션도 없음) · `401 UNAUTHORIZED` (토큰 만료·무효) · `403 FORBIDDEN`
 
@@ -567,7 +568,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 
 **확정 전과 후의 형식이 다르다**
 - 확정 전(`DRAFT`, 현재 리비전 없음): 접수용 형식만 반환한다 — `quoteNo`·`status`·`requestText`·`customerNote`·`requestedDueDate`·`needsReview`·`baseVersion`·`items[{ itemNo, file, options, draftOptions }]`·`specFile`·`interpretation` (`POST /quotes` 응답과 같음). 품목 분석 상태·가격·DFM·`summary`·`review`는 없다. 운영자·관리자가 조회해도 같다
-- 확정 후(현재 리비전 있음): 아래 형식. `currency`·`expiresAt`·`revisionNo`와 품목별 `analysis`·`calcStatus`·`pricingSource`·`price`·`leadTimeBusinessDays`·`dfm`, `summary`·`review`는 이 형식에만 있다
+- 확정 후(현재 리비전 있음): 아래 형식. `currency`·`expiresAt`·`revisionNo`와 품목별 `analysis`·`calcStatus`·`pricingSource`·`price`·`leadTimeBusinessDays`·`dfm`, `summary`·`review`·`rejection`·`timeline`은 이 형식에만 있다
 
 **응답 `200`** (고객 응답, 확정된 견적서, 품목 3개 — [계산 공식](./pricing-formula.md) 샘플 Q02)
 
@@ -589,7 +590,9 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
       "price": { "unitPrice": 51368, "quantityDiscountRate": 0.9, "lineFixedCost": 2000, "lineTotal": 1388936 }, "leadTimeBusinessDays": 6, "dfm": { "verdict": "PASS", "checks": [] } }
   ],
   "summary": { "itemsTotal": 1655621, "total": 1655600, "vat": 165560, "totalWithVat": 1821160, "minimumOrderMet": true, "shortfallKrw": 0, "leadTimeBusinessDays": 6, "expectedDueDate": "2026-10-28", "partial": false },
-  "review": null
+  "review": null,
+  "rejection": null,
+  "timeline": { "receivedAt": "2026-10-20T05:20:00Z", "interpretedAt": "2026-10-20T05:24:00Z", "dfmCheckedAt": "2026-10-20T05:30:00Z", "reviewRequestedAt": null, "repliedAt": null }
 }
 ```
 
@@ -602,6 +605,14 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 **계산하지 않은 품목·검토**
 - 자동 계산을 못 했고 확정 가격도 없는 품목은 `price: null`. 운영자가 수동 가격을 확정한 `pricingSource = MANUAL` 품목은 `calcStatus = NOT_COMPUTED`여도 저장된 가격을 표시한다. `summary`는 가격이 있는 품목만 더한다. `summary.partial`은 항상 들어가는 boolean이며, 실제 `price: null`인 품목이 있을 때만 `true`. 판정된 DFM 항목(수리 실패 `MESH_ERROR = FAIL` 등)은 계산 여부와 관계없이 `dfm`에 보여 준다
 - `review`는 `IN_REVIEW`일 때 `{ message, expectedReplyAt, reviewItemNos }`. `reviewItemNos` = 검토 대상 품목, 견적 단위 사유만이면 빈 배열
+
+**반려 사유·처리 시각** (06·06-2, S15P31D110-286)
+- `rejection`: `REJECTED`일 때만 `{ reason, rejectedAt }`. `reason`은 운영자가 반려할 때 적은 고객용 사유(반려 메일과 같은 글), `rejectedAt`은 회신 시각. 운영자 메모(`note`)는 넣지 않는다. 그 밖의 상태는 `null`
+- `timeline`: 06 진행 타임라인의 단계별 시각. 늘 들어간다
+  - `receivedAt`: 파일 접수(견적을 만든 때)
+  - `interpretedAt`: 이 차수를 저장하기 전 마지막으로 성공한 AI 해석(`INTERPRET`). 해석을 쓰지 않았으면 `null`
+  - `dfmCheckedAt`: 이 차수의 DFM 검토·가격 계산(리비전 저장 시각)
+  - `reviewRequestedAt`·`repliedAt`: 운영자 검토 접수·회신(승인·조정·반려). 검토 건은 고객이 저장한 차수면 그 차수를 검토한 건, 운영자가 조정해 만든 차수면 그 조정을 낳은 건이다. 검토를 거치지 않았으면 둘 다 `null`, 검토 중이면 `repliedAt`만 `null`
 
 ### `PATCH /quotes/{quoteNo}` — 사양서·메모·희망 납기 수정
 
@@ -773,7 +784,9 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 
 저장된 품목 옵션으로 견적서를 확정한다. 결과는 `QUOTED` 또는 `IN_REVIEW`. `Idempotency-Key` 권장. **품목 하나만 걸려도 견적서 전체가 `IN_REVIEW`**이고, 사유에는 품목 번호를 함께 기록해 `reviewItemNos`로 보여 준다.
 
-요청 `{ requestedDueDate? }`: 보내면 견적의 희망 납기를 갱신하고 그 값으로 평가한다(미리보기와 같은 결과).
+요청 `{ requestedDueDate?, acceptReview? }`
+- `requestedDueDate`: 보내면 견적의 희망 납기를 갱신하고 그 값으로 평가한다(미리보기와 같은 결과).
+- `acceptReview`: 결과가 운영자 검토(`IN_REVIEW`)면 `true`가 있어야 저장한다. 없으면 `409 REVIEW_CONFIRMATION_REQUIRED`(`details.reviewNotice`·`reviewItemNos`, 미리보기의 `DRAFT` 안내 문구)이고 아무것도 저장하지 않는다. 검토 중에는 견적을 고치거나 철회할 수 없어서 고객 확인을 받는다(옵션 변경과 같은 장치, S15P31D110-286). 저장하지 않은 409라 같은 `Idempotency-Key`로 `acceptReview: true`를 붙여 다시 보내도 된다. 검토 대상이 아니면 이 값과 상관없이 `QUOTED`
 
 견적 행을 잠그고 `DRAFT`인지 확인한 뒤 처리한다. 동시에 두 번 호출되면 두 번째는 `409 QUOTE_NOT_EDITABLE`, 같은 `Idempotency-Key`면 처음 응답. 품목이 0개면 `400 VALIDATION_FAILED`.
 
@@ -792,6 +805,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 | 견적서 합계(`total`, 공급가) ≥ 300만 원 | 견적은 계산하되 → `IN_REVIEW`, 사유 `HIGH_AMOUNT` (견적 단위) |
 | 키워드 검사에 걸림: 요청 글·되물음 답변·**현재 사양서에 대한** 해석 결과. 사양서가 붙었는데 현재 사양서에 대한 성공한 해석 결과가 없는 경우 포함 | 견적은 계산하되 검토 요청 → `IN_REVIEW`, 사유 `KEYWORD`. 금지 키워드면 `PROHIBITED_KEYWORD` → 운영자가 반려 |
 | 비회원이고 결과가 검토 대상(`IN_REVIEW`) | 검토를 만들지 않고 `401 LOGIN_REQUIRED` (`details.reason: REVIEW_REQUIRED`). 로그인·가져오기 후 다시 요청 |
+| 회원이고 결과가 검토 대상인데 `acceptReview: true`가 없음 | 저장하지 않고 `409 REVIEW_CONFIRMATION_REQUIRED` (`details.reviewNotice`·`reviewItemNos`) |
 
 - `IN_REVIEW`로 가면 **해당하는 사유를 모두 모아** 검토 건에 기록한다(품목 사유는 품목 번호와 함께). 키워드 검사는 계산 여부와 상관없이 항상 한다 → 계산 없이 검토로 가도 `PROHIBITED_KEYWORD`가 빠지지 않는다
 - `DUE_DATE_TOO_SHORT`는 품목 중 가장 긴 예상 납기와 비교한다
@@ -799,7 +813,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 - 키워드 검사·검토 사유 코드 목록: [ERD 설계서](./erd.md) 4장 견적
 - AI 호출을 확정에서 떼어 낸다: AI DFM 설명은 부르지 않고 기본 문구로 저장한다(AI 설명은 미구현, ERD 4.12). 임베딩도 분석 직후 비동기로 만들어 두고, 없으면 잠금 밖에서 5초 안에 한 번 시도한다 → 확정이 AI 지연·장애에 묶이지 않는다
 
-**에러**: `400 VALIDATION_FAILED` (품목 0개, 옵션 누락, 수량·레이어 두께 범위, 비활성 재질) · `400 MATERIAL_FINISH_INCOMPATIBLE` (둘 다 `details.itemNo`) · `401 LOGIN_REQUIRED` (`details.reason: REVIEW_REQUIRED`) · `409 QUOTE_NOT_EDITABLE` · `409 QUOTE_NOT_READY` (`details.itemNos`) · `422 FILE_INVALID`·`410 FILE_DELETED` (`details.itemNo`) · `503 POLICY_UNAVAILABLE` (활성 단가 정책 없음)
+**에러**: `400 VALIDATION_FAILED` (품목 0개, 옵션 누락, 수량·레이어 두께 범위, 비활성 재질) · `400 MATERIAL_FINISH_INCOMPATIBLE` (둘 다 `details.itemNo`) · `401 LOGIN_REQUIRED` (`details.reason: REVIEW_REQUIRED`) · `409 QUOTE_NOT_EDITABLE` · `409 QUOTE_NOT_READY` (`details.itemNos`) · `409 REVIEW_CONFIRMATION_REQUIRED` (`details.reviewNotice`·`reviewItemNos`) · `422 FILE_INVALID`·`410 FILE_DELETED` (`details.itemNo`) · `503 POLICY_UNAVAILABLE` (활성 단가 정책 없음)
 
 ### `POST /quotes/{quoteNo}/revisions` — 옵션 변경
 
@@ -985,14 +999,18 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 ### `GET /orders` — 주문 목록
 
 - 쿼리: `status`, `paymentStatus`, `from`·`to`, `q`, `email`, `page`·`size`, `due`
-- 범위: 고객은 내 주문, 운영자·관리자는 전체, MES는 한 번이라도 제작 대기가 된 주문만이고 `q`는 주문·품목 번호로만 (8장)
-- 조회 세부 계약(Jira 42, 팀 협의): `from`·`to`는 **주문 생성일**의 KST 시작일·종료일 모두 포함. `q`는 앞뒤 공백 제거 후 주문·품목 번호의 대소문자 무시 부분 검색이며 `%`·`_`도 문자 그대로 검색한다. `page=1`, `size=20` 기본, 최대 100건.
+- 범위: 고객은 내 주문, 운영자·관리자는 전체, MES는 한 번이라도 제작 대기가 된 주문만이고 `q`는 주문·품목 번호로만 (8장). 고객·직원의 `q`는 품목 파일 이름도 찾는다(S15P31D110-286)
+- 조회 세부 계약(Jira 42, 팀 협의): `from`·`to`는 **주문 생성일**의 KST 시작일·종료일 모두 포함. `q`는 앞뒤 공백 제거 후 주문·품목 번호(고객·직원은 품목 파일 이름도)의 대소문자 무시 부분 검색이며 `%`·`_`도 문자 그대로 검색한다. `page=1`, `size=20` 기본, 최대 100건.
 - `email`: OPERATOR·ADMIN 전용 고객 이메일 **접두어 검색**. 앞뒤 공백 제거·소문자 정규화 후 현재 회원정보에서 해당 문자열로 시작하는 이메일의 주문을 찾는다. `a`→`ap`→`appr`처럼 미완성 이메일도 허용하며 여러 고객이 일치할 수 있다. 완성된 주소도 접두어로 취급한다. 이름은 검색하지 않는다. 정규화 후 1~255자이며 빈 값·내부 공백·길이 초과·중복 매개변수는 `400 VALIDATION_FAILED`, 고객·MES의 유효한 검색 문자열 요청은 `403 FORBIDDEN`. `%`·`_`·`!`는 와일드카드가 아닌 일반 문자다. 검색하지 않을 때는 매개변수를 생략하고, 일치하는 주문이 없으면 `200`의 빈 목록이다. `q`·상태·결제·기간·납기 필터와 AND로 결합하며, 전체 이력은 `email=ap&status=ALL&due=ALL`처럼 기본 조건을 해제한다. FE의 입력 대기·이전 요청 취소·응답 순서 처리는 [프론트 연동 가이드](./order-api-guide.md)를 따른다.
 - 고객 기본은 전체 상태·납기, 최신 주문순. 직원 기본 상태는 `RECEIVED`·`REVIEWING`·`QUEUED`·`PRINTING`·`COMPLETED`이고, 납기는 오늘·이후와 미입력만. 직원은 고객 **희망 납기** 오름차순·미입력 마지막·동일 납기는 먼저 접수순. MES 기본은 전체 상태·납기, 최신 주문순이며 제작 대기 진입 범위는 항상 유지한다.
 - `due`: `UPCOMING`(오늘·이후 + 미입력), `OVERDUE`(오늘 전), `UNSPECIFIED`(미입력), `ALL`(납기 제한 없음). 직원 기본은 `UPCOMING`, 고객/MES 기본은 `ALL`. 오늘은 DB 시각의 한국 날짜다.
 - `status=ALL`은 **조회용 값**이며 주문 상태 enum이 아니다. 상태 조건만 해제한다. 모든 조건은 AND로 결합하므로 전체 기록은 `status=ALL&due=ALL`로 조회한다.
 - **환불 대기 목록(P0)**: `status=ALL&due=ALL&paymentStatus=REFUND_REQUESTED`. 취소·반려 및 과거 납기를 포함해야 하므로 일반 작업 목록의 기본 조건을 적용하지 않는다.
-- 목록은 요약만 반환한다(`items`, `page`, `size`, `total`). 품목 상세와 고객 연락 정보는 포함하지 않는다. 회원 요약은 `orderNo`, `status`, `paymentStatus`, `chargeAmount`, `currency`, `itemsCount`, `requestedDueDate`, `remakeCount`, `createdAt`이다. MES 요약은 결제·금액·통화를 제외한다.
+- 목록은 요약만 반환한다(`items`, `page`, `size`, `total`). 품목 상세와 고객 연락 정보는 포함하지 않는다. 회원 요약은 `orderNo`, `status`, `paymentStatus`, `chargeAmount`, `currency`, `itemsCount`, `requestedDueDate`, `remakeCount`, `createdAt`, `firstFileName`, `totalQuantity`, `expectedDueDate`, `shippedAt`이다. MES 요약은 결제·금액·통화와 아래 08 요약 4칸을 제외한다.
+- 08 목록 요약(S15P31D110-286)
+  - `firstFileName`: 품목 번호가 가장 작은 품목의 파일 이름. `totalQuantity`: 품목 수량 합계
+  - `expectedDueDate`: 예상 납기(KST 날짜). 고객 귀책 재제작이 있으면 그 새 예상 납기(상세의 `remakeCharge.dueDate`), 아니면 **주문일**(KST) + 리드타임 영업일(정책 `CALENDAR` 휴일·주말 제외, 주문 생성의 `DUE_DATE_AT_RISK`와 같은 계산). 취소·반려·출고면 `null`. 달력 설정이 없으면 주말만 뺀다. 견적 상세의 `summary.expectedDueDate`는 견적을 계산한 날 기준이라 같은 건이라도 하루 이상 다를 수 있다
+  - `shippedAt`: 출고 시각. `SHIPPED`일 때만, 그 밖은 `null`
 - `paymentStatus` 필터는 회원 전용. MES에는 금융 정보를 공개하지 않으므로 해당 필터를 보내면 `403 FORBIDDEN`.
 
 ### `GET /orders/{orderNo}` — 주문 상세
@@ -1464,7 +1482,7 @@ POST /svc_8Kd2xQaP1z/revoke → 200
 | `409 QUOTE_NOT_EDITABLE` | `IN_REVIEW`·`ACCEPTED` 등 수정 불가 상태에서 품목 추가·수정·빼기·버리기·확정, 또는 다른 요청이 먼저 확정함 | |
 | `409 QUOTE_NOT_READY` | 계산 가능한 분석 결과가 없고 분석 대기·처리 중인 품목이 있는데 견적 받기·옵션 변경·검토 조정(미리보기는 그 품목만 `price: null`), 또는 계산하는 동안 품목이 바뀜 | `itemNos` |
 | `409 QUOTE_REVISION_CHANGED` | 구매·옵션 변경의 기준 리비전이 최신이 아님 | 화면 새로고침 |
-| `409 REVIEW_CONFIRMATION_REQUIRED` | 옵션 변경 결과가 검토 대상인데 `acceptReview` 없음 | `reviewItemNos` |
+| `409 REVIEW_CONFIRMATION_REQUIRED` | 견적 받기·옵션 변경 결과가 검토 대상인데 `acceptReview` 없음 | `reviewNotice`·`reviewItemNos` |
 | `409 QUOTE_PDF_UNAVAILABLE` | 가격이 확정되지 않은 견적(`DRAFT`·`IN_REVIEW`·`REJECTED`)의 견적서 PDF | `status` |
 | `409 QUOTE_PRICE_REQUIRED` | 가격 없는 품목이 있는 리비전을 그대로 승인 (조정 필요) | `itemNos` |
 | `409 UNIT_CONVERSION_REQUIRED` | 출력용 mm 파일이 없는 INCH 품목이 있는 견적의 검토 조정(수동 단가 여부와 상관없이 조정 전체를 거절)이나 구매, 출력용 파일 요청 | 재분석 필요 |
