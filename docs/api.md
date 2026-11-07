@@ -1025,7 +1025,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 | MES | `QUEUED` → `PRINTING` → `COMPLETED` → `SHIPPED` (`scopes`에 따라, 되돌림 불가) |
 | 시스템 | (P1) `ORDER.auto_queue_on_paid`: 결제 확인 때 `REVIEWING` → `QUEUED` |
 
-- 모든 주문은 `REVIEWING`(결제 확인·파일 최종 점검)을 거친다. (P1) 자동 전이는 `ORDER.auto_queue_on_paid`가 켜져 있고 `reviewFlags`가 없고 검토를 거치지 않은 자동 견적 주문만, `RECEIVED`면 `REVIEWING`을 거쳐 `actorType: SYSTEM`으로
+- 모든 주문은 `REVIEWING`(결제 확인·파일 최종 점검)을 거친다. (P1) 자동 전이는 `ORDER.auto_queue_on_paid`가 켜져 있고 `reviewFlags`가 없고 견적이(어느 리비전에서도) 검토를 거치지 않은 자동 견적 주문만, `RECEIVED`면 `REVIEWING`을 거쳐 `actorType: SYSTEM`으로
 - 처음 `PRINTING`이 되면 `printing_started_at` 기록 → 이후 누구도 취소 불가 (재제작으로 돌아가도)
 - `SHIPPED`·`CANCELLED`·`REJECTED`에서는 더 바뀌지 않는다
 
@@ -1205,7 +1205,7 @@ MES가 주기적으로 호출한다. 되돌림으로 다시 `QUEUED`가 된 주�
 | `purpose` | enum |  | `ORDER`(기본) `REMAKE` |
 | `memo` | string |  | 메모 |
 
-- `ORDER`(주문 대금): `UNPAID`이고 취소·반려되지 않은 주문만. `amountKrw`는 청구 금액(주문 합계 + 부가세 = `chargeAmount`)과 같아야 한다. 성공하면 `PAID`. (P1) `ORDER.auto_queue_on_paid`가 켜진 자동 견적 주문(`reviewFlags` 없음, 검토를 거치지 않음, `RECEIVED`·`REVIEWING`)은 이 트랜잭션에서 시스템이 `QUEUED`까지 전이하고 응답 `status`도 `QUEUED` (7장, S15P31D110-282)
+- `ORDER`(주문 대금): `UNPAID`이고 취소·반려되지 않은 주문만. `amountKrw`는 청구 금액(주문 합계 + 부가세 = `chargeAmount`)과 같아야 한다. 성공하면 `PAID`. (P1) `ORDER.auto_queue_on_paid`가 켜진 자동 견적 주문(`reviewFlags` 없음, 견적이 어느 리비전에서도 검토를 거치지 않음, `RECEIVED`·`REVIEWING`)은 이 트랜잭션에서 시스템이 `QUEUED`까지 전이하고 응답 `status`도 `QUEUED` (7장, S15P31D110-282)
 - `REMAKE`(고객 귀책 재제작 추가 청구): `amountKrw`는 미납 추가 청구(공급가 + 부가세)와 같아야 한다. 확인되면 다음 `PRINTING`이 가능해진다 (7장)
 
 **에러**: `400 PAYMENT_AMOUNT_MISMATCH` (`ORDER`: 청구 금액과 다름 / `REMAKE`: 미납 추가 청구와 다름) · `409 PAYMENT_ALREADY_CONFIRMED` (`ORDER`: 이미 확인됨 / `REMAKE`: 미납 추가 청구 없음) · `409 INVALID_STATUS_TRANSITION` (취소·반려된 주문)
