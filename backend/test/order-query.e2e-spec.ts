@@ -799,6 +799,87 @@ describe('Jira 42 주문 목록·상세·상태 이력 실제 인증·DB 조회'
     expect(await state(f)).toEqual(before);
   });
 
+  it('받는 분·배송지는 고객·직원 상세에만 주고, 진행 알림을 끈 주문은 출력 시작 메일을 만들지 않는다 (S15P31D110-287)', async () => {
+    const f = await fixture();
+    const plain = await fixture();
+    const staff = await registerAndLogin(context, 'OPERATOR');
+    const agreedAt = new Date('2026-11-07T01:00:00.000Z');
+    await context.db
+      .update(s.orders)
+      .set({
+        recipientName: '홍길동',
+        recipientPhone: '01012345678',
+        shippingPostalCode: '06236',
+        shippingAddress1: '서울 강남구 테헤란로 212',
+        shippingPrivacyAgreedAt: agreedAt,
+        statusNotifications: false,
+      })
+      .where(eq(s.orders.id, f.order.id));
+    const expected = {
+      shipping: {
+        recipientName: '홍길동',
+        phone: '01012345678',
+        postalCode: '06236',
+        address1: '서울 강남구 테헤란로 212',
+        address2: null,
+        note: null,
+      },
+      consents: {
+        shippingPrivacyAgreedAt: agreedAt.toISOString(),
+        statusNotifications: false,
+      },
+    };
+    for (const login of [f.customer, staff])
+      expect(
+        orderDetailResponseSchema.parse(
+          (await get(`/${f.order.orderNo}`, login.authorization).expect(200))
+            .body,
+        ),
+      ).toMatchObject(expected);
+    expect(
+      orderDetailResponseSchema.parse(
+        (
+          await get(
+            `/${plain.order.orderNo}`,
+            plain.customer.authorization,
+          ).expect(200)
+        ).body,
+      ),
+    ).toMatchObject({
+      shipping: null,
+      consents: { shippingPrivacyAgreedAt: null, statusNotifications: true },
+    });
+
+    const printed = async (target: Awaited<ReturnType<typeof fixture>>) => {
+      await queue(target, staff);
+      await request(context.app.getHttpServer())
+        .post(`${base}/${target.order.orderNo}/status-events`)
+        .set('Authorization', staff.authorization)
+        .send({ toStatus: 'PRINTING' })
+        .expect(201);
+      return (
+        await context.db
+          .select({ template: s.notifications.template })
+          .from(s.notifications)
+          .where(eq(s.notifications.orderId, target.order.id))
+      ).map((n) => n.template);
+    };
+    const muted = await printed(f);
+    expect(muted).not.toContain('ORDER_PRINTING');
+    // 결제 확인 같은 거래 안내는 그대로 보낸다
+    expect(muted).toContain('PAYMENT_CONFIRMED');
+    expect(await printed(plain)).toContain('ORDER_PRINTING');
+
+    // MES 상세에는 개인정보가 없다
+    const mes = await service();
+    const production = (
+      await get(`/${f.order.orderNo}`, mes.authorization).expect(200)
+    ).body as Record<string, unknown>;
+    expect(production).not.toHaveProperty('shipping');
+    expect(production).not.toHaveProperty('consents');
+    expect(JSON.stringify(production)).not.toContain('홍길동');
+  });
+
   it('고객은 타인 주문·이력을 존재하지 않는 주문과 같은 404로 받고 잘못된 페이지로 존재를 추론할 수 없다', async () => {
     const f = await fixture();
     const other = await registerAndLogin(context);

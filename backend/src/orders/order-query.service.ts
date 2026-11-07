@@ -557,6 +557,14 @@ export class OrderQueryService {
         remakeChargeVatKrw: orders.remakeChargeVatKrw,
         quoteNo: quotes.quoteNo,
         revisionNo: quoteRevisions.revisionNo,
+        recipientName: orders.recipientName,
+        recipientPhone: orders.recipientPhone,
+        shippingPostalCode: orders.shippingPostalCode,
+        shippingAddress1: orders.shippingAddress1,
+        shippingAddress2: orders.shippingAddress2,
+        shippingNote: orders.shippingNote,
+        shippingPrivacyAgreedAt: orders.shippingPrivacyAgreedAt,
+        statusNotifications: orders.statusNotifications,
         ...(staff
           ? {
               customer: {
@@ -613,6 +621,14 @@ export class OrderQueryService {
       revisionNo,
       remakeChargeKrw,
       remakeChargeVatKrw,
+      recipientName,
+      recipientPhone,
+      shippingPostalCode,
+      shippingAddress1,
+      shippingAddress2,
+      shippingNote,
+      shippingPrivacyAgreedAt,
+      statusNotifications,
       ...base
     } = row;
     const paidKrw = Number(paid?.total ?? 0);
@@ -622,6 +638,25 @@ export class OrderQueryService {
       vat,
       chargeAmount: chargeAmount(total, vat),
       quote: { quoteNo, revisionNo },
+      // 받는 분·연락처·우편번호·주소는 DB 제약으로 함께 있거나 함께 없다
+      shipping:
+        recipientName !== null &&
+        recipientPhone !== null &&
+        shippingPostalCode !== null &&
+        shippingAddress1 !== null
+          ? {
+              recipientName,
+              phone: recipientPhone,
+              postalCode: shippingPostalCode,
+              address1: shippingAddress1,
+              address2: shippingAddress2,
+              note: shippingNote,
+            }
+          : null,
+      consents: {
+        shippingPrivacyAgreedAt: timestamp(shippingPrivacyAgreedAt),
+        statusNotifications,
+      },
       vatRate: Number(row.vatRate),
       createdAt: timestamp(row.createdAt),
       updatedAt: timestamp(row.updatedAt),
