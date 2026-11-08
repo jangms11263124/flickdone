@@ -181,7 +181,7 @@ export class AuthService {
         '이미 가입된 이메일입니다',
       );
     }
-    const session = await this.startSession(user, false); // 가입 화면엔 로그인 유지 칸이 없다
+    const session = await this.startSession(user, true); // 가입 화면엔 로그인 유지 칸이 없어 예전처럼 14일 유지
     return { ...session, device: this.deviceCookie(email, user, null) };
   }
 
@@ -624,9 +624,6 @@ export class AuthService {
     familyId: string,
     rememberMe: boolean,
   ): Promise<string> {
-    const ttl = rememberMe
-      ? REFRESH_TOKEN_TTL_SECONDS
-      : SESSION_REFRESH_TTL_SECONDS;
     const raw = randomToken();
     await tx.insert(refreshTokens).values({
       id: uuidv7(),
@@ -634,7 +631,10 @@ export class AuthService {
       familyId,
       tokenVersion: user.tokenVersion,
       tokenHash: sha256Hex(raw),
-      expiresAt: sql`now() + make_interval(secs => ${ttl})`,
+      // 로그인 유지는 갱신마다 14일 연장. 아니면 로그인(묶음 생성) + 1일로 고정해 열어 둔 탭이 갱신해도 늘지 않는다
+      expiresAt: rememberMe
+        ? sql`now() + make_interval(secs => ${REFRESH_TOKEN_TTL_SECONDS})`
+        : sql`(SELECT ${refreshFamilies.createdAt} FROM ${refreshFamilies} WHERE ${refreshFamilies.id} = ${familyId}) + make_interval(secs => ${SESSION_REFRESH_TTL_SECONDS})`,
     });
     return raw;
   }

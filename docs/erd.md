@@ -1198,7 +1198,7 @@ RETURNING j.attempt_id, j.attempt_deadline_at - clock_timestamp() AS remaining,
 |---|---|---|
 | `id` | uuid PK | |
 | `user_id` | uuid FK → users | |
-| `remember_me` | boolean | 로그인 유지. true면 refresh 쿠키 14일 영속·서버 만료 14일, false(기본)면 세션 쿠키·서버 만료 1일. 교체 때 같은 종류 유지 |
+| `remember_me` | boolean | 로그인 유지. true면 refresh 쿠키 14일 영속·서버 만료 갱신 + 14일, false(기본)면 세션 쿠키·서버 만료 `created_at` + 1일 고정. 교체 때 같은 종류 유지. 가입 직후는 true, 칸이 생기기 전 묶음은 마이그레이션 0024에서 true |
 | `created_at` | timestamptz | |
 | `revoked_at` | timestamptz | 묶음 폐기 시각 (로그아웃·탈취 감지·버전 불일치·사용자 전체 폐기) |
 
@@ -1211,7 +1211,7 @@ RETURNING j.attempt_id, j.attempt_deadline_at - clock_timestamp() AS remaining,
 | `family_id` | uuid FK → refresh_families | 같은 로그인에서 이어진 토큰 묶음 |
 | `token_version` | int | 발급 시점의 사용자 `token_version` |
 | `token_hash` | char UK | |
-| `expires_at` | timestamptz | 발급 + 14일 (`remember_me`) 또는 + 1일 |
+| `expires_at` | timestamptz | 발급 + 14일 (`remember_me`) 또는 묶음 `created_at` + 1일 |
 | `used_at` | timestamptz | 교체에 쓰인 시각 |
 | `grace_used_at` | timestamptz | 30초 유예 재사용을 쓴 시각 (토큰당 1번) |
 | `revoked_at` | timestamptz | |

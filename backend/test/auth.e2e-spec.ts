@@ -239,14 +239,15 @@ describeIfDb('인증 API (e2e)', () => {
       (res.headers['set-cookie'] as unknown as string[]).find((c) =>
         c.startsWith('refresh_token='),
       )!;
-    const expiresDays = async (token: string) => {
-      const { rows } = await pool.query<{ days: number }>(
-        `SELECT round(extract(epoch FROM (expires_at - now())) / 86400)::int AS days
+    const expiry = async (token: string) => {
+      const { rows } = await pool.query<{ days: number; at: string }>(
+        `SELECT round(extract(epoch FROM (expires_at - now())) / 86400)::int AS days, expires_at::text AS at
            FROM refresh_tokens WHERE token_hash = encode(sha256(convert_to($1, 'UTF8')), 'hex')`,
         [token],
       );
-      return rows[0]?.days;
+      return rows[0]!;
     };
+    const expiresDays = async (token: string) => (await expiry(token)).days;
 
     const kept = await request(app.getHttpServer())
       .post('/api/v1/auth/login')
@@ -269,8 +270,9 @@ describeIfDb('인증 API (e2e)', () => {
       cookieValue(session, 'refresh_token')!,
     ).expect(200);
     expect(refreshLine(sessionAgain)).not.toMatch(/Max-Age|Expires/);
-    expect(await expiresDays(cookieValue(sessionAgain, 'refresh_token')!)).toBe(
-      1,
+    // 유지 안 함은 로그인 + 1일 고정: 갱신해도 만료가 늘지 않는다
+    expect((await expiry(cookieValue(sessionAgain, 'refresh_token')!)).at).toBe(
+      (await expiry(cookieValue(session, 'refresh_token')!)).at,
     );
   });
 
