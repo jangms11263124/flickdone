@@ -970,6 +970,14 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 | `quoteNo` | string | O | 견적 번호 |
 | `revisionNo` | int | O | 화면에 보이던 리비전. 최신이 아니면 거부 |
 | `acknowledgeDfmWarnings` | boolean | 경고 있을 때 | DFM 경고(WARN) 품목이 있으면 `true` |
+| `shipping` | object | - | 05-3 받는 분·배송지 `{ recipientName, phone, postalCode, address1, address2?, note? }`. **지금은 선택**이고 05-3 화면이 붙으면 필수로 바꾼다 (S15P31D110-287) |
+| `consents` | object | `shipping` 있을 때 | `{ shippingPrivacy?, statusNotifications? }`. `shipping`을 보내면 `shippingPrivacy: true` 필수. `statusNotifications` 생략 시 `true` |
+
+**받는 분·배송지·동의** (05-3, S15P31D110-287)
+- `recipientName`: 1~50자(앞뒤 공백 제거). `phone`: 휴대폰(010·011·016~019)·02·지역번호(0[3-6][1-5])·070으로 시작하는 번호, 하이픈 허용, 숫자만 저장. `postalCode`: 숫자 5자리. `address1`: 1~200자. `address2`(상세 주소)·`note`(배송 요청): 0~200자, 빈 칸(`""`·공백)은 없음으로 저장
+- `shipping`을 보냈는데 `consents.shippingPrivacy`가 `true`가 아니면 `400 VALIDATION_FAILED`(`details.fields[path: consents.shippingPrivacy]`)이고 주문을 만들지 않는다. 동의하면 주문에 동의 시각을 남긴다
+- `statusNotifications: false`면 진행 알림(출력 시작·제작 완료·출고) 메일을 보내지 않는다. 주문 접수·결제 확인·환불·재제작 청구·취소·반려 메일은 거래 안내라 이 값과 상관없이 보낸다 (8장 알림)
+- 탈퇴하면 받는 분·배송지를 지우고 동의 시각은 남긴다 ([ERD 5.11](./erd.md#511-탈퇴))
 
 ```json
 201 Created
@@ -985,16 +993,16 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 - `total` = 공급가(100원 단위), `chargeAmount` = 공급가 + 부가세. 운영자 결제 확인 금액은 `chargeAmount`와 같아야 한다
 
 **처리 순서**
-1. 인증(`401`) → 고객 아님(`403`) → `quoteNo` 형식(`400`) → 내 견적인지(`404`) → 멱등성 키(같은 키·본문이면 처음 주문 반환) → 요청 형식(`quoteNo`·`revisionNo` 형식, `acknowledgeDfmWarnings`는 boolean)
+1. 인증(`401`) → 고객 아님(`403`) → `quoteNo` 형식(`400`) → 내 견적인지(`404`) → 멱등성 키(같은 키·본문이면 처음 주문 반환) → 요청 형식(`quoteNo`·`revisionNo` 형식, `acknowledgeDfmWarnings`는 boolean, `shipping`·`consents` 형식과 개인정보 동의)
 2. 사용자 행 공유 잠금·계정 재확인 → 견적 행 잠금 → `QUOTED`·만료 전·최신 리비전·품목 파일 정상·INCH면 mm 출력 파일 있음
 3. 공급가가 그 리비전 정책의 최소 주문 금액(`PRICING.minimum_order_krw`, 기본 2만 원) 미만이면 거부(견적 화면의 `minimumOrderMet`과 같은 값). 경고 품목이 있는데 동의가 없으면 거부, 있으면 품목마다 WARN 규칙 코드를 `acknowledgedWarnRules`로, 주문에 확인 시각을 저장
 4. 지금 기준 예상 납기가 희망 납기보다 늦으면 `reviewFlags`에 `DUE_DATE_AT_RISK` (300만 원은 견적 단계에서 이미 검토)
-5. 주문·품목(리비전 품목에서 제작 지시 값 복사)·첫 이벤트(`RECEIVED`)·접수 알림(`PENDING`) 저장, 견적 `ACCEPTED`, 멱등성 응답 기록 → 커밋. `orders.quote_id` unique라 중복 주문은 DB에서도 막힘
+5. 주문(받는 분·배송지·동의 포함)·품목(리비전 품목에서 제작 지시 값 복사)·첫 이벤트(`RECEIVED`)·접수 알림(`PENDING`) 저장, 견적 `ACCEPTED`, 멱등성 응답 기록 → 커밋. `orders.quote_id` unique라 중복 주문은 DB에서도 막힘
 
 - 주문은 `UNPAID`로 생긴다. 취소·반려 때 `PAID`였으면 같은 트랜잭션에서 `REFUND_REQUESTED`, 운영자가 외부 환불 후 `refund-complete`로 `REFUNDED` (8장). 전액 환불만
 - 주문이 취소·반려돼도 견적은 되살리지 않는다
 
-**에러**: `400 VALIDATION_FAILED` · `400 IDEMPOTENCY_KEY_REQUIRED` · `401 LOGIN_REQUIRED`(헤더 없음)·`UNAUTHORIZED`(토큰 무효) · `403 FORBIDDEN` (고객이 아님) · `404 NOT_FOUND` · `409 QUOTE_NOT_PURCHASABLE` · `410 QUOTE_EXPIRED` · `409 QUOTE_REVISION_CHANGED` · `410 FILE_DELETED`·`409 FILE_NOT_READY`·`422 FILE_INVALID`(품목 파일, [ERD 1.9](./erd.md) 순서)·`409 UNIT_CONVERSION_REQUIRED` (`details.itemNo`) · `409 MINIMUM_ORDER_NOT_MET` (`details: { total, shortfallKrw }`, 예: 7,200원이면 `shortfallKrw` 12,800) · `422 DFM_WARN_NOT_ACKNOWLEDGED` (`details.items: [{ itemNo, ruleCodes }]`)
+**에러**: `400 VALIDATION_FAILED` (요청 형식, `shipping` 형식, 배송지를 보냈는데 개인정보 동의 없음 → `details.fields`) · `400 IDEMPOTENCY_KEY_REQUIRED` · `401 LOGIN_REQUIRED`(헤더 없음)·`UNAUTHORIZED`(토큰 무효) · `403 FORBIDDEN` (고객이 아님) · `404 NOT_FOUND` · `409 QUOTE_NOT_PURCHASABLE` · `410 QUOTE_EXPIRED` · `409 QUOTE_REVISION_CHANGED` · `410 FILE_DELETED`·`409 FILE_NOT_READY`·`422 FILE_INVALID`(품목 파일, [ERD 1.9](./erd.md) 순서)·`409 UNIT_CONVERSION_REQUIRED` (`details.itemNo`) · `409 MINIMUM_ORDER_NOT_MET` (`details: { total, shortfallKrw }`, 예: 7,200원이면 `shortfallKrw` 12,800) · `422 DFM_WARN_NOT_ACKNOWLEDGED` (`details.items: [{ itemNo, ruleCodes }]`)
 
 ### `GET /orders` — 주문 목록
 
@@ -1020,6 +1028,8 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 - `items[]` — 제작 지시: 재질, 수량, 레이어 두께, 후공정, 출력 방향, 희망 납기, `remakeCount`, `acknowledgedWarnRules` (단위 mm)
 - 구매한 견적의 `quoteNo`·`revisionNo`, 공급가·부가세·`chargeAmount`, 진행 시각·희망 납기 등은 OpenAPI의 응답 스키마를 따른다. 조회에서 가격을 다시 산정하지 않는다.
 - 고객 이름·이메일·전화번호는 직원 상세의 `customer`에만 제공한다. 고객 본인 응답에는 해당 키가 없으며 MES에는 개인정보·금액·작업자 식별자를 주지 않는다.
+- `shipping: { recipientName, phone, postalCode, address1, address2, note } | null` — 05-3 받는 분·배송지(고객·직원 상세). 주문 때 보내지 않았거나 탈퇴로 지워졌으면 `null`. `phone`은 숫자만 (S15P31D110-287)
+- `consents: { shippingPrivacyAgreedAt, statusNotifications }` — 배송 개인정보 동의 시각(없으면 `null`)과 진행 알림 수신 여부. MES 상세·목록에는 `shipping`·`consents`가 없다
 
 ### `GET /orders/{orderNo}/status-events` — 상태 이력
 
@@ -1300,7 +1310,7 @@ POST /svc_8Kd2xQaP1z/revoke → 200
 
 ### 알림
 
-이메일만 보낸다. 알림 행은 업무 트랜잭션 안에서 만든다. 발송기가 알림을 점유해 동시 발송을 막고, 알림당 최대 5번 시도한다. 보낸 직후 장애가 나면 드물게 중복 발송될 수 있다. 대상: 주문 접수, 고객에게 의미 있는 주문 전이(7장), 결제·추가 청구 입금 확인, 환불 완료, 견적 검토 결과(승인·조정·반려), 고객 귀책 재제작 안내(`ORDER_REMAKE_CHARGE`). 실패하면 1·5·15·60분 간격으로 다시 보내고, `SMTP_URL`이 없으면 보내지 않고 쌓아 둔다. 자세한 규칙: [ERD 설계서](./erd.md) 7.4.
+이메일만 보낸다. 알림 행은 업무 트랜잭션 안에서 만든다. 발송기가 알림을 점유해 동시 발송을 막고, 알림당 최대 5번 시도한다. 보낸 직후 장애가 나면 드물게 중복 발송될 수 있다. 대상: 주문 접수, 고객에게 의미 있는 주문 전이(7장. 주문의 진행 알림 동의가 `false`면 출력 시작·제작 완료·출고는 보내지 않음, S15P31D110-287), 결제·추가 청구 입금 확인, 환불 완료, 견적 검토 결과(승인·조정·반려), 고객 귀책 재제작 안내(`ORDER_REMAKE_CHARGE`). 실패하면 1·5·15·60분 간격으로 다시 보내고, `SMTP_URL`이 없으면 보내지 않고 쌓아 둔다. 자세한 규칙: [ERD 설계서](./erd.md) 7.4.
 
 ### `POST /webhooks/payments/{provider}` — PG 웹훅 (P2)
 
