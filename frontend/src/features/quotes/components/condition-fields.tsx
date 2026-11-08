@@ -297,6 +297,8 @@ export function QuantityField({
   return (
     <Field
       label={<>수량{badge}</>}
+      // 치는 동안 바로 저장하는 칸이라 오류를 바로 읽는다 (docs/ui-rules.md 10.4)
+      announceError
       error={
         text !== '' && !valid
           ? `${MIN_QUANTITY} ~ ${MAX_QUANTITY.toLocaleString('ko-KR')}개로 적어주세요`

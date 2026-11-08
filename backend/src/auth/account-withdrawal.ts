@@ -5,7 +5,7 @@ import { ApiError } from '../common/api-error';
 import { retryOnceOnDeadlock } from '../common/deadlock';
 import { IdempotencyService, type Tx } from '../common/idempotency.service';
 import { DRIZZLE, type Db } from '../db/drizzle.module';
-import { notifications, quotes, users } from '../db/schema';
+import { notifications, orders, quotes, users } from '../db/schema';
 import { FINAL_ORDER_STATUSES } from '../orders/order-final-status';
 import { clearCustomerTexts } from '../quotes/customer-text';
 import { revokeSessions, revokeUserTokens } from './account-tokens';
@@ -150,6 +150,19 @@ export class AccountWithdrawal {
       .update(notifications)
       .set({ recipientEmail: anonymous })
       .where(eq(notifications.userId, actor.id));
+    // 회원 이름·연락처처럼 주문의 받는 분·배송지도 지운다. 동의 시각은 동의 기록으로 남긴다 (S15P31D110-287).
+    // 탈퇴는 끝난 주문만 있을 때 되므로 이 행을 바꾸는 다른 쓰기와 겹치지 않는다
+    await tx
+      .update(orders)
+      .set({
+        recipientName: null,
+        recipientPhone: null,
+        shippingPostalCode: null,
+        shippingAddress1: null,
+        shippingAddress2: null,
+        shippingNote: null,
+      })
+      .where(eq(orders.customerId, actor.id));
     await this.purgeFiles(tx, actor.id);
     // 여러 견적은 id 순으로 잠근다 (ERD 1.5)
     const open = await tx

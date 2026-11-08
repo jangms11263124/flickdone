@@ -136,6 +136,130 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
     },
   );
 
+  it('검토로 가는 견적 받기는 확인(acceptReview) 없이 409이고 아무것도 저장하지 않는다 (S15P31D110-286)', async () => {
+    const f = await quoteFixture(context, 1, { quantity: 100 });
+    await measured(context, f.files[0]!);
+    const refused = await quoteRequest(context, f, 'finalize', {}).expect(409);
+    expect(refused.body).toMatchObject({
+      error: {
+        code: 'REVIEW_CONFIRMATION_REQUIRED',
+        details: {
+          reviewNotice:
+            '이대로 견적을 받으면 운영자 확인으로 넘어가며, 확인하는 동안에는 견적을 수정하거나 구매할 수 없어요.',
+          reviewItemNos: [1],
+        },
+      },
+    });
+    const [draft] = await context.db
+      .select()
+      .from(s.quotes)
+      .where(eq(s.quotes.id, f.quote.id));
+    expect(draft).toMatchObject({ status: 'DRAFT', currentRevisionNo: null });
+    expect(await reviewTask(f.quote.id)).toBeUndefined();
+
+    // 409는 멱등성 키에 남지 않아 같은 키로 확인을 붙여 다시 보낼 수 있다
+    const key = randomUUID();
+    await quoteRequest(context, f, 'finalize', {}, key).expect(409);
+    const accepted = quoteResult(
+      (
+        await quoteRequest(
+          context,
+          f,
+          'finalize',
+          { acceptReview: true },
+          key,
+        ).expect(201)
+      ).body,
+    );
+    expect(accepted.status).toBe('IN_REVIEW');
+    expect(accepted).toMatchObject({
+      rejection: null,
+      timeline: { repliedAt: null, interpretedAt: null },
+    });
+    const task = await reviewTask(f.quote.id);
+    expect(accepted.timeline?.reviewRequestedAt).toBe(
+      task?.createdAt.toISOString(),
+    );
+
+    // 검토가 필요 없는 견적은 확인 없이 그대로 받는다
+    const plain = await quoteFixture(context, 1, { quantity: 1 });
+    await measured(context, plain.files[0]!);
+    expect(
+      quoteResult(
+        (await quoteRequest(context, plain, 'finalize').expect(201)).body,
+      ),
+    ).toMatchObject({
+      status: 'QUOTED',
+      timeline: { reviewRequestedAt: null, repliedAt: null },
+    });
+  });
+
+  it('반려된 견적 조회에 고객용 반려 사유·회신 시각과 단계별 시각을 준다 (S15P31D110-286)', async () => {
+    const f = await quoteFixture(context, 1, { quantity: 100 });
+    await measured(context, f.files[0]!);
+    const before = new Date(Date.now() - 60_000);
+    const later = new Date(Date.now() + 3_600_000);
+    // 이 차수 전 성공한 해석만 센다 (진행 중·실패·이후 기록은 빼고)
+    await context.db.insert(s.aiCallLogs).values([
+      {
+        id: randomUUID(),
+        kind: 'INTERPRET',
+        quoteId: f.quote.id,
+        createdAt: before,
+      },
+      {
+        id: randomUUID(),
+        kind: 'INTERPRET',
+        quoteId: f.quote.id,
+        error: 'TIMEOUT',
+      },
+      {
+        id: randomUUID(),
+        kind: 'INTERPRET',
+        quoteId: f.quote.id,
+        createdAt: later,
+      },
+    ]);
+    await quoteRequest(context, f, 'finalize', { acceptReview: true }).expect(
+      201,
+    );
+    const task = await reviewTask(f.quote.id);
+    const rejectedAt = new Date();
+    await context.db
+      .update(s.reviewTasks)
+      .set({
+        status: 'REJECTED',
+        rejectionReason: '두께 0.3mm 벽은 출력 중 부러집니다',
+        resolutionNote: '내부 메모: 고객 연락 이력 있음',
+        resolvedAt: rejectedAt,
+      })
+      .where(eq(s.reviewTasks.id, task!.id));
+    await context.db
+      .update(s.quotes)
+      .set({ status: 'REJECTED' })
+      .where(eq(s.quotes.id, f.quote.id));
+    const read = await request(context.app.getHttpServer())
+      .get(`/api/v1/quotes/${f.quoteNo}`)
+      .set('Authorization', f.customer.authorization)
+      .expect(200);
+    const detail = quoteResult(read.body);
+    expect(detail).toMatchObject({
+      status: 'REJECTED',
+      review: null,
+      rejection: {
+        reason: '두께 0.3mm 벽은 출력 중 부러집니다',
+        rejectedAt: rejectedAt.toISOString(),
+      },
+      timeline: {
+        receivedAt: f.quote.createdAt.toISOString(),
+        interpretedAt: before.toISOString(),
+        reviewRequestedAt: task!.createdAt.toISOString(),
+        repliedAt: rejectedAt.toISOString(),
+      },
+    });
+    expect(JSON.stringify(read.body)).not.toContain('내부 메모');
+  });
+
   it('받은 견적(QUOTED)의 미리보기는 조건 바꾸기 기준 안내를 준다', async () => {
     const f = await quoteFixture(context, 1, { quantity: 1 });
     await measured(context, f.files[0]!);
@@ -723,6 +847,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
         (
           await quoteRequest(context, f, 'finalize', {
             requestedDueDate: date.toISOString().slice(0, 10),
+            acceptReview: true,
           }).expect(201)
         ).body,
       );
@@ -801,7 +926,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
     });
     await measured(context, f.files[2]!, { hasEnclosedCavity: true });
     const key = randomUUID();
-    const body = { requestedDueDate: '2000-01-01' };
+    const body = { requestedDueDate: '2000-01-01', acceptReview: true };
     const response = await quoteRequest(
       context,
       f,
@@ -1096,7 +1221,13 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
         `CREATE TRIGGER quote_matrix_fail BEFORE ${table === 'quotes' ? 'UPDATE' : 'INSERT'} ON ${table} FOR EACH ROW EXECUTE FUNCTION quote_matrix_fail()`,
       );
       try {
-        await quoteRequest(context, f, 'finalize', {}, key).expect(500);
+        await quoteRequest(
+          context,
+          f,
+          'finalize',
+          { acceptReview: true },
+          key,
+        ).expect(500);
         const [quote] = await context.db
           .select()
           .from(s.quotes)
@@ -1124,8 +1255,15 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
       }
       expect(
         quoteResult(
-          (await quoteRequest(context, f, 'finalize', {}, key).expect(201))
-            .body,
+          (
+            await quoteRequest(
+              context,
+              f,
+              'finalize',
+              { acceptReview: true },
+              key,
+            ).expect(201)
+          ).body,
         ).status,
       ).toBe('IN_REVIEW');
     },

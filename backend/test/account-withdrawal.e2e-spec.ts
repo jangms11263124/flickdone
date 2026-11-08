@@ -144,9 +144,17 @@ describeIfDb('회원 탈퇴 (e2e)', () => {
 
   it('1·2·8·9: 익명화·토큰 폐기·주문 안 된 견적과 파일 정리·알림 취소, 주문 기록은 유지하고 같은 이메일로 다시 가입', async () => {
     const login = await registerAndLogin(harness);
+    const agreedAt = new Date('2026-11-01T00:00:00.000Z');
     const ordered = await order(login, {
       status: 'SHIPPED',
       paymentStatus: 'PAID',
+      recipientName: '홍길동',
+      recipientPhone: '01012345678',
+      shippingPostalCode: '06236',
+      shippingAddress1: '서울 강남구 테헤란로 212',
+      shippingAddress2: '12층',
+      shippingNote: '문 앞',
+      shippingPrivacyAgreedAt: agreedAt,
     });
     const orderedFile = ordered.files[0]!.id;
     const currentSpec = await file(login, { kind: 'SPEC_DOC', format: 'PDF' });
@@ -190,6 +198,21 @@ describeIfDb('회원 탈퇴 (e2e)', () => {
       tokenVersion: login.user.tokenVersion + 1,
     });
     expect(user.deletedAt).not.toBeNull();
+    // 주문의 받는 분·배송지도 지우고 동의 시각만 남긴다 (S15P31D110-287)
+    const [shipped] = await harness.db
+      .select()
+      .from(s.orders)
+      .where(eq(s.orders.id, ordered.order.id));
+    expect(shipped).toMatchObject({
+      recipientName: null,
+      recipientPhone: null,
+      shippingPostalCode: null,
+      shippingAddress1: null,
+      shippingAddress2: null,
+      shippingNote: null,
+      shippingPrivacyAgreedAt: agreedAt,
+      status: 'SHIPPED',
+    });
     const families = await harness.db
       .select({ revokedAt: s.refreshFamilies.revokedAt })
       .from(s.refreshFamilies)

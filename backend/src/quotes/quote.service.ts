@@ -16,6 +16,7 @@ import {
   loadMasterNames,
   quoteCodes,
   quoteDocument,
+  supplierFromEnv,
 } from '../documents/business-documents';
 import { renderPdf } from '../documents/pdf-renderer';
 import type { PolicySnapshot } from '../policy/policy.schema';
@@ -193,9 +194,30 @@ export class QuoteService {
         input.requestedDueDate,
         false,
       );
-      this.assertGuestReview(actor, context.calculation.reasons);
+      const { reasons } = context.calculation;
+      this.assertGuestReview(actor, reasons);
+      if (reasons.length && !input.acceptReview)
+        this.reviewConfirmationRequired(reasons, 'DRAFT');
       return this.issue(tx, actor, context);
     });
+  }
+
+  /** 검토로 넘어가는 결과를 고객이 확인하지 않았으면 저장하지 않는다 (견적 받기·옵션 변경 공통) */
+  private reviewConfirmationRequired(
+    reasons: ReviewReason[],
+    stage: keyof typeof PREVIEW_REVIEW_NOTICE,
+  ): never {
+    throw new ApiError(
+      409,
+      'REVIEW_CONFIRMATION_REQUIRED',
+      stage === 'DRAFT'
+        ? '운영자 확인이 필요한 견적입니다'
+        : '운영자 확인이 필요한 변경입니다',
+      {
+        reviewNotice: PREVIEW_REVIEW_NOTICE[stage],
+        reviewItemNos: this.reviewItems(reasons),
+      },
+    );
   }
 
   /**
@@ -228,15 +250,7 @@ export class QuoteService {
       const { reasons } = context.calculation;
       this.assertGuestReview(actor, reasons);
       if (reasons.length && !input.acceptReview)
-        throw new ApiError(
-          409,
-          'REVIEW_CONFIRMATION_REQUIRED',
-          '운영자 확인이 필요한 변경입니다',
-          {
-            reviewNotice: PREVIEW_REVIEW_NOTICE.QUOTED,
-            reviewItemNos: this.reviewItems(reasons),
-          },
-        );
+        this.reviewConfirmationRequired(reasons, 'QUOTED');
       await saveRevisedItems(tx, change, clock.now);
       return this.issue(tx, actor, context);
     });
@@ -326,6 +340,7 @@ export class QuoteService {
           vat: s.quoteRevisions.vatKrw,
           expiresAt: s.quotes.expiresAt,
           createdAt: s.quotes.createdAt,
+          orderNo: s.orders.orderNo,
         })
         .from(s.quotes)
         .leftJoin(
@@ -335,6 +350,8 @@ export class QuoteService {
             eq(s.quoteRevisions.revisionNo, s.quotes.currentRevisionNo),
           ),
         )
+        // orders.quote_id는 유일하다 → 견적당 최대 한 줄
+        .leftJoin(s.orders, eq(s.orders.quoteId, s.quotes.id))
         .where(match)
         .orderBy(desc(s.quotes.createdAt), desc(s.quotes.quoteNo))
         .limit(query.size)
@@ -404,9 +421,20 @@ export class QuoteService {
       codes.materials,
       codes.finishes,
     );
+    // 받는 분 = 견적 소유 회원의 이름 (get이 소유·권한을 이미 확인했다). 비회원 견적은 행이 없다
+    const [owner] = await this.db
+      .select({ name: s.users.name })
+      .from(s.quotes)
+      .innerJoin(s.users, eq(s.users.id, s.quotes.customerId))
+      .where(eq(s.quotes.quoteNo, quote.quoteNo));
     return {
       fileName: `quote-${quote.quoteNo}-r${quote.revisionNo}.pdf`,
-      body: await renderPdf(quoteDocument(quote, names, new Date())),
+      body: await renderPdf(
+        quoteDocument(quote, names, new Date(), {
+          supplier: supplierFromEnv(this.config),
+          recipient: owner?.name ?? null,
+        }),
+      ),
     };
   }
 

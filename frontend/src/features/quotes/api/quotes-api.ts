@@ -29,6 +29,16 @@ export type EstimateRequest = ApiRequestBody<
   '/quotes/{quoteNo}/estimate',
   'post'
 >;
+/**
+ * 조건 바꾸기 저장: 원하는 품목 전체 목록(빠진 품목은 견적서에서 빠진다)과 화면에 보이던 차수.
+ * 결과가 운영자 확인이면 acceptReview: true가 있어야 저장한다 (docs/api.md 5장 POST revisions)
+ */
+export type ReviseRequest = ApiRequestBody<
+  '/quotes/{quoteNo}/revisions',
+  'post'
+>;
+/** 다음 차수 견적서 (QUOTED 또는 IN_REVIEW). 견적 받기와 같은 형식 */
+export type RevisedQuote = ApiResponse<'/quotes/{quoteNo}/revisions', 'post'>;
 /** AI 해석 결과: 제안만 있고 서버에 저장되지 않는다 (docs/api.md 5장 interpret) */
 export type InterpretResult = ApiResponse<
   '/quotes/{quoteNo}/interpret',
@@ -126,14 +136,35 @@ export function interpretQuote(
   });
 }
 
-/** 저장된 옵션으로 견적 받기 → QUOTED 또는 IN_REVIEW (POST /quotes/{quoteNo}/finalize) */
+/**
+ * 저장된 옵션으로 견적 받기 → QUOTED 또는 IN_REVIEW (POST /quotes/{quoteNo}/finalize).
+ * 결과가 운영자 확인이면 acceptReview: true가 있어야 저장한다. 없으면 409 REVIEW_CONFIRMATION_REQUIRED이고
+ * 아무것도 저장하지 않는다. 화면은 확인받은 뒤 새 키로 다시 보낸다(use-draft-quote)
+ */
 export function finalizeQuote(
   quoteNo: string,
   idempotencyKey: string,
+  acceptReview = false,
 ): Promise<FinalizedQuote> {
   return apiRequest<FinalizedQuote>(`${quotePath(quoteNo)}/finalize`, {
     method: 'POST',
-    body: {},
+    body: acceptReview ? { acceptReview: true } : {},
+    idempotencyKey,
+  });
+}
+
+/**
+ * 조건을 바꿔 다음 차수 견적 받기 → QUOTED 또는 IN_REVIEW (POST /quotes/{quoteNo}/revisions).
+ * 같은 키 · 같은 본문은 처음 응답을 돌려준다. 확인이 필요하다는 409는 키에 남지 않아 acceptReview를 붙여 같은 키로 다시 보내도 된다
+ */
+export function reviseQuote(
+  quoteNo: string,
+  body: ReviseRequest,
+  idempotencyKey: string,
+): Promise<RevisedQuote> {
+  return apiRequest<RevisedQuote>(`${quotePath(quoteNo)}/revisions`, {
+    method: 'POST',
+    body,
     idempotencyKey,
   });
 }

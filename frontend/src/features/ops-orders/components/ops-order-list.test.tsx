@@ -33,6 +33,10 @@ const sample: OrderSummary = {
   requestedDueDate: '2026-10-30',
   remakeCount: 0,
   createdAt: '2026-10-22T01:00:00.000Z',
+  firstFileName: 'fixture-0.stl',
+  totalQuantity: 20,
+  expectedDueDate: '2026-10-29',
+  shippedAt: null,
 };
 const page = (items = [sample], total = items.length) => ({
   items,

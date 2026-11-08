@@ -5,7 +5,7 @@
 기업 DB 버전이 확인되면 호환성을 검토합니다.
 메일 수집기 Mailpit(SMTP 1025)도 함께 뜹니다. 백엔드가 보낸 메일(초대 등)은 http://localhost:8025 에서 봅니다.
 
-테이블·관계·인덱스 설계는 [ERD 설계서](../docs/erd.md), 주문 조회·이메일 접두어 인덱스(`0005_order_query_indexes`·`0006_email_prefix_index`)의 적용·확인은 [백엔드 마이그레이션 안내](../backend/README.md#주문-조회-인덱스-적용)를 따릅니다.
+테이블·관계·인덱스 설계는 [ERD 설계서](../docs/erd.md)를 따릅니다. 주문 조회·이메일 접두어 인덱스(`0005_order_query_indexes`·`0006_email_prefix_index`)는 `db:migrate`로 적용하고, 설명은 [ERD 6.1](../docs/erd.md#61-테이블)·[5.1](../docs/erd.md#51-테이블)에 있습니다.
 
 ## 최초 설정
 

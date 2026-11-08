@@ -22,11 +22,12 @@ import {
   type GenDraft,
   type SpecParts,
 } from '../utils/plan-draft';
+import { ChoiceChips } from '@/components/chat/choice-chips';
 import { MmInput, ValueRow } from './value-row';
 
 // 선택지 칩: 고르면 파란 테두리 (02 AI 제안 칩 · 후처리 칩과 같은 모양)
 const chipClassName =
-  'inline-flex min-h-11 min-w-11 items-center justify-center rounded-button border border-input bg-background px-3.5 text-label tabular-nums transition-colors hover:bg-secondary aria-pressed:border-primary aria-pressed:bg-info-bg focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60';
+  'inline-flex min-h-11 min-w-11 items-center justify-center rounded-button border border-input bg-background px-3.5 text-label tabular-nums transition-colors hover:bg-secondary aria-pressed:border-primary aria-pressed:bg-info-bg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60';
 
 /** 해석이 세부 치수 안내(DIMENSIONS_APPROXIMATE)를 붙이면 화면 문구로 대신 쓴다 */
 const APPROXIMATE = 'DIMENSIONS_APPROXIMATE';
@@ -35,6 +36,13 @@ type FieldKey = keyof DraftErrors;
 
 const isPreset = (size: string) =>
   (SIZE_PRESETS_MM as readonly number[]).includes(Number(size));
+
+/** 크기 선택지 중 '직접 입력' */
+const CUSTOM_SIZE = 'custom';
+
+/** 지금 크기가 30 · 40 · 60 중 하나면 그 값, 아니면 고른 것 없음 */
+const sizePreset = (size: string) =>
+  isPreset(size) ? String(Number(size)) : null;
 
 /**
  * 만들기 전 확인 (와이어프레임 GenConfirm "이렇게 만들게요"). AI가 읽은 내용과 크기(가장 긴 변) · 키링 고리를 고쳐
@@ -202,31 +210,31 @@ export function GenConfirm({
 
       {generate && (
         <ValueRow label="크기 · 가장 긴 변" errors={errorLine('size')}>
-          {SIZE_PRESETS_MM.map((mm) => (
-            <button
-              key={mm}
-              type="button"
-              aria-pressed={!customSize && Number(draft.size) === mm}
-              aria-label={`${mm}mm`}
-              onClick={() => pickSize(mm)}
-              disabled={locked}
-              className={chipClassName}
-            >
-              {mm}
-            </button>
-          ))}
-          <button
-            type="button"
-            aria-pressed={customSize}
-            onClick={() => {
-              focusSize.current = true;
-              setCustomSize(true);
+          {/* 02 공통 선택지 칩: 30 · 40 · 60 · 직접 입력 중 하나를 고르는 라디오 묶음 */}
+          <ChoiceChips
+            legend="크기 · 가장 긴 변"
+            options={[
+              ...SIZE_PRESETS_MM.map((mm) => ({
+                value: String(mm),
+                label: (
+                  <span className="tabular-nums">
+                    {mm}
+                    <span className="sr-only">mm</span>
+                  </span>
+                ),
+              })),
+              { value: CUSTOM_SIZE, label: '직접 입력' },
+            ]}
+            value={customSize ? CUSTOM_SIZE : sizePreset(draft.size)}
+            onValueChange={(value) => {
+              if (value === CUSTOM_SIZE) {
+                focusSize.current = true;
+                setCustomSize(true);
+              } else pickSize(Number(value));
             }}
             disabled={locked}
-            className={chipClassName}
-          >
-            직접 입력
-          </button>
+            className="contents"
+          />
           {/* 칸은 칩 아래 줄에 두어 오류 문구가 칸 바로 아래에 오게 한다 */}
           {customSize && (
             <div className="basis-full">

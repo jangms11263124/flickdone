@@ -17,6 +17,7 @@ import type { OrderCreated } from '../src/orders/order-creation.service';
 import { OrdersModule } from '../src/orders/orders.module';
 import { createLocalTestDatabase } from './support/local-test-database';
 import { createOrderFixture } from './support/order-creation.fixture';
+import { samplePricingPolicy } from './support/pricing-policy.sample';
 import { accountChangePatch } from './support/order-account-change';
 
 type Fixture = Awaited<ReturnType<typeof createOrderFixture>>;
@@ -215,6 +216,126 @@ describe('Jira 29 견적 기반 주문 생성 — 실제 공통 모듈·PostgreS
     expect(result.order.id).toMatch(
       /^[\da-f]{8}-[\da-f]{4}-7[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/,
     );
+  });
+
+  describe('05-3 받는 분·배송지·동의 (S15P31D110-287, 지금은 선택)', () => {
+    const shipping = {
+      recipientName: ' 홍길동 ',
+      phone: '010-1234-5678',
+      postalCode: '06236',
+      address1: '서울 강남구 테헤란로 212',
+      address2: '12층',
+      note: '문 앞에 두세요',
+    };
+
+    it('보내지 않으면 지금처럼 주문하고 진행 알림은 받는 것으로 둔다', async () => {
+      const f = await fixture();
+      expect((await send(f)).status).toBe(201);
+      expect((await saved(f)).order).toMatchObject({
+        recipientName: null,
+        shippingPrivacyAgreedAt: null,
+        statusNotifications: true,
+      });
+    });
+
+    it('배송지와 동의를 함께 보내면 저장하고, 연락처는 숫자만 둔다', async () => {
+      const f = await fixture();
+      const response = await send(f, {
+        ...f.command,
+        shipping,
+        consents: { shippingPrivacy: true, statusNotifications: false },
+      });
+      expect(response.status).toBe(201);
+      const { order } = await saved(f);
+      expect(order).toMatchObject({
+        recipientName: '홍길동',
+        recipientPhone: '01012345678',
+        shippingPostalCode: '06236',
+        shippingAddress1: '서울 강남구 테헤란로 212',
+        shippingAddress2: '12층',
+        shippingNote: '문 앞에 두세요',
+        statusNotifications: false,
+      });
+      expect(order.shippingPrivacyAgreedAt).not.toBeNull();
+    });
+
+    it('상세 주소·배송 요청이 빈 칸("")이면 없음으로 저장한다', async () => {
+      const f = await fixture();
+      const response = await send(f, {
+        ...f.command,
+        shipping: {
+          ...shipping,
+          phone: '02-123-4567',
+          address2: '',
+          note: ' ',
+        },
+        consents: { shippingPrivacy: true },
+      });
+      expect(response.status).toBe(201);
+      expect((await saved(f)).order).toMatchObject({
+        recipientPhone: '021234567',
+        shippingAddress2: null,
+        shippingNote: null,
+      });
+    });
+
+    it.each([
+      ['동의 없음', { shipping }, 'consents.shippingPrivacy'],
+      [
+        '동의 false',
+        { shipping, consents: { shippingPrivacy: false } },
+        'consents.shippingPrivacy',
+      ],
+      [
+        '우편번호 형식',
+        {
+          shipping: { ...shipping, postalCode: '1234' },
+          consents: { shippingPrivacy: true },
+        },
+        'shipping.postalCode',
+      ],
+      [
+        '전화번호 형식',
+        {
+          shipping: { ...shipping, phone: '1234' },
+          consents: { shippingPrivacy: true },
+        },
+        'shipping.phone',
+      ],
+      [
+        '없는 지역번호(01)',
+        {
+          shipping: { ...shipping, phone: '01-123-4567' },
+          consents: { shippingPrivacy: true },
+        },
+        'shipping.phone',
+      ],
+      [
+        '주소 빠짐',
+        {
+          shipping: { ...shipping, address1: undefined },
+          consents: { shippingPrivacy: true },
+        },
+        'shipping.address1',
+      ],
+    ])('%s이면 400이고 주문을 만들지 않는다', async (_label, extra, path) => {
+      const f = await fixture();
+      const response = await send(f, { ...f.command, ...extra });
+      expectError(response, 400, 'VALIDATION_FAILED');
+      expect(
+        (
+          response.body as {
+            error: { details?: { fields?: { path: string }[] } };
+          }
+        ).error.details?.fields?.map((field) => field.path),
+      ).toContain(path);
+      expect(
+        await context.db
+          .select({ id: s.orders.id })
+          .from(s.orders)
+          .where(eq(s.orders.quoteId, f.quote.id)),
+      ).toEqual([]);
+    });
   });
 
   it('변경 중인 견적 옵션이나 고객 본문의 금액을 복사하지 않는다', async () => {
@@ -465,6 +586,44 @@ describe('Jira 29 견적 기반 주문 생성 — 실제 공통 모듈·PostgreS
           error: { details: { total, shortfallKrw: 20000 - total } },
         });
       } else expect(response.status).toBe(201);
+    },
+  );
+
+  it.each([
+    [30000, 25000, 409],
+    [10000, 15000, 201],
+  ])(
+    '최소 주문 금액은 그 리비전 정책 값(%i원)을 따른다 (S15P31D110-282)',
+    async (minimum, total, status) => {
+      const f = await fixture();
+      await context.db
+        .update(s.pricingPolicies)
+        .set({
+          snapshot: {
+            ...samplePricingPolicy,
+            settings: {
+              ...samplePricingPolicy.settings,
+              PRICING: {
+                ...samplePricingPolicy.settings.PRICING,
+                minimum_order_krw: minimum,
+              },
+            },
+          },
+        })
+        .where(eq(s.pricingPolicies.id, f.revision.pricingPolicyId));
+      await context.db
+        .update(s.quoteRevisions)
+        .set({ totalKrw: total })
+        .where(eq(s.quoteRevisions.id, f.revision.id));
+      const response = await send(f);
+      expect(response.status).toBe(status);
+      if (status === 409)
+        expect(response.body as unknown).toMatchObject({
+          error: {
+            code: 'MINIMUM_ORDER_NOT_MET',
+            details: { total, shortfallKrw: minimum - total },
+          },
+        });
     },
   );
 

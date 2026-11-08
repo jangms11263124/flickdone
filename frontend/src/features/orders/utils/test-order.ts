@@ -52,6 +52,8 @@ export function orderDetail(patch: Partial<OrderDetail> = {}): OrderDetail {
     leadTimeBusinessDays: 6,
     reviewFlags: [],
     dfmWarnAcknowledgedAt: null,
+    shipping: null,
+    consents: { shippingPrivacyAgreedAt: null, statusNotifications: true },
     remakeCharge: {
       totalKrw: 0,
       vatKrw: 0,

@@ -236,6 +236,8 @@ function DueDateField({
     <Field
       label={<>희망 수령일{badge}</>}
       description="실제 일정은 조건 확인 후 안내해요"
+      // 칸을 떠나면 바로 저장하는 칸이라 오류를 바로 읽는다 (docs/ui-rules.md 10.4)
+      announceError
       error={touched && !valid ? `${min} 이후 날짜를 골라주세요` : undefined}
     >
       <Input

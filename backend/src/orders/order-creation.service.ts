@@ -29,13 +29,15 @@ import {
   orderItems,
   orders,
   orderStatusEvents,
-  policySettings,
+  pricingPolicies,
   quoteRevisionItems,
   quoteRevisions,
   quotes,
   uploadedFiles,
   users,
 } from '../db/schema';
+import { policySnapshotSchema } from '../policy/policy.schema';
+import { calendarHolidays } from './business-calendar';
 import { isQuoteExpired } from '../quotes/quote-expiry-rule';
 import { firstFileProblem } from '../files/file-errors';
 
@@ -122,6 +124,21 @@ function money(value: number | null): number {
 
 function dateOnly(value: Date): string {
   return value.toISOString().slice(0, 10);
+}
+
+/** 05-3 받는 분·배송지와 동의 (S15P31D110-287). 배송 정보가 있으면 본문 검증이 동의(true)를 이미 확인했다 */
+function shippingColumns(command: CreateOrderCommand, now: Date) {
+  const { shipping, consents } = command;
+  return {
+    recipientName: shipping?.recipientName ?? null,
+    recipientPhone: shipping?.phone ?? null,
+    shippingPostalCode: shipping?.postalCode ?? null,
+    shippingAddress1: shipping?.address1 ?? null,
+    shippingAddress2: shipping?.address2 ?? null,
+    shippingNote: shipping?.note ?? null,
+    shippingPrivacyAgreedAt: consents?.shippingPrivacy ? now : null,
+    statusNotifications: consents?.statusNotifications ?? true,
+  };
 }
 
 export function expectedDueDate(
@@ -292,10 +309,17 @@ export class OrderCreationService {
     await this.verifyFiles(tx, items, fileMap, account.id);
 
     const total = money(revision.totalKrw);
-    if (total < 20000)
+    // 견적 화면의 minimumOrderMet과 같은 값: 그 리비전을 계산한 정책 스냅샷 (quote-read.ts)
+    const [policy] = await tx
+      .select({ snapshot: pricingPolicies.snapshot })
+      .from(pricingPolicies)
+      .where(eq(pricingPolicies.id, revision.pricingPolicyId));
+    const minimum = policySnapshotSchema.parse(policy?.snapshot).settings
+      .PRICING.minimum_order_krw;
+    if (total < minimum)
       fail(409, 'MINIMUM_ORDER_NOT_MET', {
         total,
-        shortfallKrw: 20000 - total,
+        shortfallKrw: minimum - total,
       });
     const warnings = await tx
       .select()
@@ -364,6 +388,7 @@ export class OrderCreationService {
       reviewFlags,
       leadTimeBusinessDays: days,
       dfmWarnAcknowledgedAt: warningItems.length ? now : null,
+      ...shippingColumns(command, now),
     });
     const storedItems = items.map((item) => ({
       id: uuidV7(),
@@ -472,16 +497,7 @@ export class OrderCreationService {
       throw new Error('확정 납기 데이터가 올바르지 않습니다.');
     const reviewFlags: string[] = [];
     if (revision.requestedDueDate) {
-      const [calendar] = await tx
-        .select()
-        .from(policySettings)
-        .where(eq(policySettings.key, 'CALENDAR'));
-      const holidays = calendar?.value.holidays;
-      if (
-        !Array.isArray(holidays) ||
-        !holidays.every((h) => typeof h === 'string')
-      )
-        throw new Error('영업일 달력 설정이 없습니다.');
+      const holidays = await calendarHolidays(tx);
       if (
         expectedDueDate(bizDate, days, holidays) >
         dateOnly(revision.requestedDueDate)

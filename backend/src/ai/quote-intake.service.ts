@@ -5,6 +5,7 @@ import { and, asc, desc, eq, isNull, max, sql } from 'drizzle-orm';
 import type { Request } from 'express';
 import { z } from 'zod';
 import { guestSessionRequired, lockGuestSession } from '../auth/guest-session';
+import { AuthKeys } from '../auth/auth-crypto';
 import { RateLimitService } from '../auth/rate-limit.service';
 import { ApiError } from '../common/api-error';
 import { uuidv7 } from '../common/uuid';
@@ -53,6 +54,8 @@ const reviewSchema = z.object({
   keywords: z.array(z.string()),
   prohibited_keywords: z.array(z.string()),
   ai_clarification_max_rounds: clarificationMaxRounds.default(2),
+  // 사양서 치수 비교 허용 비율 (정책 REVIEW.dimension_tolerance, 시드 기본 0.1)
+  dimension_tolerance: z.number().min(0).max(1).default(0.1),
 });
 const logStateSchema = z.object({ questions: z.array(z.string()).default([]) });
 // 회차 기록의 result (질문은 가려서 저장됨). 실패·포기 회차는 result가 없을 수 있다
@@ -81,6 +84,7 @@ export class QuoteIntakeService {
     private readonly ai: AiIntakeService,
     private readonly rate: RateLimitService,
     private readonly specs: SpecReaderService,
+    private readonly keys: AuthKeys,
   ) {}
   private owner(actor: IntakeActor) {
     return actor.kind === 'USER'
@@ -217,6 +221,10 @@ export class QuoteIntakeService {
       .select()
       .from(s.finishes)
       .where(and(eq(s.finishes.active, true), eq(s.finishes.required, false)));
+    const required = await tx
+      .select({ code: s.finishes.code })
+      .from(s.finishes)
+      .where(and(eq(s.finishes.active, true), eq(s.finishes.required, true)));
     const relations = await tx.select().from(s.materialFinishes);
     const settings = await tx
       .select()
@@ -263,6 +271,8 @@ export class QuoteIntakeService {
         prohibited: review.data.prohibited_keywords,
       },
       maxRounds: review.data.ai_clarification_max_rounds,
+      dimensionTolerance: review.data.dimension_tolerance,
+      requiredFinishCodes: required.map((row) => row.code),
     };
   }
   private async snapshot(tx: Tx, quote: Quote) {
@@ -450,11 +460,21 @@ export class QuoteIntakeService {
           : patch.layerHeightMm,
     };
   }
+  /**
+   * 옵션을 검사하고 저장할 값을 돌려준다. 필수 후공정은 늘 가격에 들어가므로(pricing-engine)
+   * `GET /materials` 목록 그대로 보내도 받아 주되 저장하지 않는다 (S15P31D110-282)
+   */
   private validateOptions(
-    options: Options,
+    raw: Options,
     policy: Awaited<ReturnType<QuoteIntakeService['policy']>>,
     itemNo: number,
-  ) {
+  ): Options {
+    const options = {
+      ...raw,
+      finishCodes: raw.finishCodes.filter(
+        (code) => !policy.requiredFinishCodes.includes(code),
+      ),
+    };
     const input: IntakeInput = {
       text: '',
       today: kstDate(),
@@ -480,6 +500,7 @@ export class QuoteIntakeService {
         '현재 정책에서 가능한 재질·수량·후공정·적층 높이 조합을 선택해 주세요',
         { itemNo },
       );
+    return options;
   }
   async get(request: Request, quoteNo: string) {
     const actor = await this.auth.authenticate(request);
@@ -491,7 +512,6 @@ export class QuoteIntakeService {
   async create(request: Request, body: unknown) {
     const actor = await this.auth.authenticate(request);
     const input = parseBody(quoteCreateSchema, body);
-    await this.consumeDailyQuote(actor);
     return this.db.transaction(async (tx) => {
       await this.lockActor(tx, actor, true);
       const [drafts] = await tx
@@ -559,8 +579,11 @@ export class QuoteIntakeService {
           );
       }
       const policy = await this.policy(tx);
-      for (const [index, item] of input.items.entries())
-        this.validateOptions(this.options(item), policy, index + 1);
+      const options = input.items.map((item, index) =>
+        this.validateOptions(this.options(item), policy, index + 1),
+      );
+      // 만들어진 견적만 센다: 앞의 거절은 세지 않고, 이 트랜잭션이 롤백되면 센 것도 되돌아감
+      await this.consumeDailyQuote(actor, request, tx);
       const quote = await this.insertQuote(tx, actor, {
         requestText: input.requestText ?? null,
         customerNote: input.customerNote ?? null,
@@ -576,7 +599,7 @@ export class QuoteIntakeService {
             quoteId: quote.id,
             itemNo: index + 1,
             fileId: files.get(item.fileId)!.id,
-            ...this.options(item),
+            ...options[index]!,
             layerHeightMm: item.layerHeightMm?.toFixed(2) ?? null,
             requestedMaterialText: item.requestedMaterialText ?? null,
             requestedFinishText: item.requestedFinishText ?? null,
@@ -640,7 +663,7 @@ export class QuoteIntakeService {
       );
       const { materials } = await this.policy(tx);
       // 만들어진 견적만 센다 (이 트랜잭션이 롤백되면 센 것도 되돌아감)
-      await this.consumeDailyQuote(actor, tx);
+      await this.consumeDailyQuote(actor, request, tx);
       const quote = await this.insertQuote(tx, actor, {
         sourceOrderId: chosen[0]!.orderId,
       });
@@ -669,16 +692,29 @@ export class QuoteIntakeService {
   }
   /**
    * 견적 생성 하루 한도 (api.md 호출 제한, 넘으면 429 reason DAILY_QUOTE_LIMIT).
-   * 새 견적·다시 견적이 같은 카운터를 쓴다. `tx`를 주면 그 트랜잭션이 롤백될 때 센 것도 되돌린다
+   * 새 견적·다시 견적이 같은 카운터를 쓴다. 견적을 만드는 트랜잭션 안에서 세므로 롤백되면 센 것도 되돌린다
    */
-  private consumeDailyQuote(actor: IntakeActor, tx?: Tx) {
-    return this.rate.consume(
+  private async consumeDailyQuote(
+    actor: IntakeActor,
+    request: Request,
+    tx: Tx,
+  ) {
+    await this.rate.consume(
       `quote-create:${actor.kind}:${actor.id}`,
       actor.kind === 'USER' ? 100 : 50,
       86400,
       tx,
       'DAILY_QUOTE_LIMIT',
     );
+    // 비회원은 세션을 새로 만들면 세션 한도가 풀리므로 IP로도 센다 (ERD 4.6)
+    if (actor.kind !== 'USER')
+      await this.rate.consume(
+        `quote-create:IP:${this.keys.subjectHash(request.ip ?? 'unknown')}`,
+        50,
+        86400,
+        tx,
+        'DAILY_QUOTE_LIMIT',
+      );
   }
   /** 견적 번호(Q-YYMMDD-NNNN)를 발급하고 DRAFT 견적 행을 만든다 */
   private async insertQuote(
@@ -736,8 +772,7 @@ export class QuoteIntakeService {
           'VALIDATION_FAILED',
           '품목 번호는 99까지입니다',
         );
-      const options = this.options(patch);
-      this.validateOptions(options, policy, itemNo);
+      const options = this.validateOptions(this.options(patch), policy, itemNo);
       await tx.insert(s.quoteItems).values({
         id: uuidv7(),
         quoteId: quote.id,
@@ -790,6 +825,17 @@ export class QuoteIntakeService {
         .update(s.quotes)
         .set({ deletedAt: now, updatedAt: now })
         .where(eq(s.quotes.id, quote.id));
+      // 사양서는 그 견적 전용이라 함께 삭제 처리한다 (ERD 4.5). 품목 파일은 다른 견적에 다시 담을 수 있어 둔다
+      if (quote.specFileId)
+        await tx
+          .update(s.uploadedFiles)
+          .set({ deletedAt: now })
+          .where(
+            and(
+              eq(s.uploadedFiles.id, quote.specFileId),
+              isNull(s.uploadedFiles.deletedAt),
+            ),
+          );
       // 모델을 기다리던 해석은 저장할 때 404로 롤백돼 IN_PROGRESS로 남는다. 버린 견적은 다시 해석하지 않으므로 지금 닫는다
       await abandonPendingInterprets(tx, [quote.id]);
     });
@@ -818,14 +864,17 @@ export class QuoteIntakeService {
         .for('update');
       if (!item) throw notFound();
       const patch = parseBody(optionPatchSchema, body);
-      const options = this.options(patch, {
-        materialCode: item.materialCode,
-        quantity: item.quantity,
-        finishCodes: item.finishCodes,
-        layerHeightMm:
-          item.layerHeightMm === null ? null : Number(item.layerHeightMm),
-      });
-      this.validateOptions(options, await this.policy(tx), itemNo);
+      const options = this.validateOptions(
+        this.options(patch, {
+          materialCode: item.materialCode,
+          quantity: item.quantity,
+          finishCodes: item.finishCodes,
+          layerHeightMm:
+            item.layerHeightMm === null ? null : Number(item.layerHeightMm),
+        }),
+        await this.policy(tx),
+        itemNo,
+      );
       await tx
         .update(s.quoteItems)
         .set({
@@ -1043,6 +1092,7 @@ export class QuoteIntakeService {
         input,
         ...snapshot,
         maxRounds: policy.maxRounds,
+        dimensionTolerance: policy.dimensionTolerance,
         round: lastRound + 1,
         logId,
         specFile: specFile ?? null,
@@ -1104,7 +1154,13 @@ export class QuoteIntakeService {
         };
       const stale = latest.baseVersion !== reserved.baseVersion;
       const specConflicts =
-        specPages && !stale ? dimensionConflicts(specPages, latest.items) : [];
+        specPages && !stale
+          ? dimensionConflicts(
+              specPages,
+              latest.items,
+              reserved.dimensionTolerance,
+            )
+          : [];
       const needsReview = shouldReviewIntake({
         alreadyNeedsReview: quote.needsReview,
         specUnreviewed,

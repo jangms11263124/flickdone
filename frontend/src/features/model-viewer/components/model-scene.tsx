@@ -11,14 +11,21 @@ type SceneProps = {
   reset: number;
   label: string;
   hintId: string;
+  /**
+   * 바뀔 때만 시점을 다시 맞춘다. 없으면 geometry가 바뀔 때마다 맞춘다.
+   * 같은 모델의 다른 모양(누르는 동안 처음 모양)으로 바꿀 때는 그대로 두어 카메라 각도를 지킨다 (S15P31D110-236)
+   */
+  viewKey?: string;
 };
 
-function Model({ geometry, reset, label, hintId }: SceneProps) {
+function Model({ geometry, reset, label, hintId, viewKey }: SceneProps) {
   // Three.js의 가변 객체는 렌더 중 훅 값에서 고치지 않고, effect에서 store의 get()으로 꺼냅니다.
   const get = useThree((state) => state.get);
   const size = useThree((state) => state.size);
   const controls = useRef<OrbitControls | null>(null);
   const fit = useRef(() => {});
+  // 마지막으로 시점을 맞춘 조건. 같은 viewKey에서 모양만 바뀌면 다시 맞추지 않는다
+  const fitted = useRef<string | null>(null);
 
   useEffect(() => {
     const { camera, gl, invalidate } = get();
@@ -103,8 +110,14 @@ function Model({ geometry, reset, label, hintId }: SceneProps) {
       invalidate();
     };
     fit.current = resetView;
+    const fitKey =
+      viewKey === undefined
+        ? null
+        : `${viewKey}:${reset}:${size.width}:${size.height}:${label}:${hintId}`;
+    if (fitKey !== null && fitted.current === fitKey) return;
+    fitted.current = fitKey;
     resetView();
-  }, [get, geometry, reset, size.width, size.height, label, hintId]);
+  }, [get, geometry, reset, size.width, size.height, label, hintId, viewKey]);
 
   return (
     <mesh>

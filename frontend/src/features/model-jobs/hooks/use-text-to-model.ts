@@ -25,6 +25,7 @@ import {
   interpretErrorMessage,
   isInterpretationMismatch,
 } from '../utils/job-messages';
+import type { GenRecord, GenRestore } from '../utils/gen-session';
 import {
   addVersion,
   hasResult,
@@ -143,22 +144,42 @@ function retryBody(job: ModelJob, baseJobId?: string): ModelJobCreateBody {
 export function useTextToModel({
   sourceFileId,
   preciseWithoutConfirm = false,
+  restore,
 }: {
   sourceFileId?: string;
+  /**
+   * 이 탭에 적어 둔 말로 만들기(gen-session)를 되살린 것. 처음 그릴 때만 쓴다.
+   * 새로고침 · /quote/new에서 '이대로 만들기' 뒤 견적 화면으로 넘어올 때 (S15P31D110-236)
+   */
+  restore?: GenRestore;
   /**
    * 정밀 편집(PRECISE_EDIT)은 확인 카드 없이 바로 접수한다 (올린 파일 고치기, 와이어프레임 EditUploaded, S15P31D110-235).
    * 접수가 안 되면 수치 고치기 카드(preciseValues)로 남아 다시 보낸다
    */
   preciseWithoutConfirm?: boolean;
 } = {}) {
-  const [state, setState] = useState<TextToModelStep>({ step: 'idle' });
-  const [created, setCreated] = useState<ModelJob | null>(null);
+  const [state, setState] = useState<TextToModelStep>(() =>
+    restore?.job
+      ? {
+          step: 'job',
+          jobId: restore.job.job.jobId,
+          text: restore.job.text,
+          interpretation: restore.job.interpretation,
+          base: restore.job.base,
+        }
+      : { step: 'idle' },
+  );
+  const [created, setCreated] = useState<ModelJob | null>(
+    () => restore?.job?.job ?? null,
+  );
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [interpretError, setInterpretError] = useState<string | null>(null);
   // 다 만든 모양들(처음 모양 · 수정 N)과 모델 칸에서 고른 모양. 화면에 있는 동안만 들고 있다
-  const [versions, setVersions] = useState<readonly ModelVersion[]>([]);
-  const [selected, setSelected] = useState(0);
+  const [versions, setVersions] = useState<readonly ModelVersion[]>(
+    () => restore?.versions ?? [],
+  );
+  const [selected, setSelected] = useState(() => restore?.selected ?? 0);
   // 같은 본문을 다시 보낼 때는 같은 키를 써야 응답을 놓쳤어도 같은 작업을 돌려받는다 (계약 6.3)
   const pendingKey = useRef<{ body: string; key: string } | null>(null);
   // 이 확인 카드에서 보낸 접수들. 진행 중인 작업이 이 중 하나면 놓친 응답으로 보고 되찾는다
@@ -292,7 +313,7 @@ export function useTextToModel({
     (await submitJob(body, next)) === 'entered';
 
   /**
-   * 글을 해석한다(입구가 개발 스위치로 막혀 있는 동안은 켰을 때만 불린다).
+   * 글을 해석한다.
    * base가 있으면 그 모양을 원본으로 고친다(sourceJobId, 계약 8.2 · -178), 없으면 올린 파일(있으면) 또는 새로 만들기.
    * 실패하면 보던 카드(확인 · 되물음)로 돌아가 고른 값 · 처음 글을 잃지 않게 한다
    */
@@ -457,6 +478,32 @@ export function useTextToModel({
       const canceled = await tracked.cancel();
       if (canceled) backToConfirm();
       return canceled;
+    },
+
+    /** 따라가는 작업 (이 탭에 적어 둘 때 쓴다, gen-session). 작업 단계가 아니면 없다 */
+    jobEntry:
+      state.step === 'job'
+        ? ({
+            jobId: state.jobId,
+            text: state.text,
+            interpretation: state.interpretation,
+            base: state.base,
+          } satisfies GenRecord['job'])
+        : undefined,
+
+    /**
+     * 말로 만들기를 처음으로 되돌린다: 모양 목록 · 작업 · 문구를 모두 비운다.
+     * '이 모양으로 진행'으로 견적에 넣었거나 고객이 모델 칩을 뺐을 때 (S15P31D110-236). 서버의 작업은 그대로 둔다
+     */
+    reset() {
+      pendingKey.current = null;
+      sent.current.clear();
+      setState({ step: 'idle' });
+      setCreated(null);
+      setCreateError(null);
+      setInterpretError(null);
+      setVersions([]);
+      setSelected(0);
     },
 
     /** 진행 중인 작업을 되찾아 이어서 보인다 (GET /model-jobs/active 등) */

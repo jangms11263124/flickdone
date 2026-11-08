@@ -46,6 +46,10 @@ function order(
     requestedDueDate: null,
     remakeCount: 0,
     createdAt: '2026-10-20T05:05:00Z',
+    firstFileName: 'bracket.stl',
+    totalQuantity: 3,
+    expectedDueDate: '2026-10-27',
+    shippedAt: null,
     ...patch,
   };
 }

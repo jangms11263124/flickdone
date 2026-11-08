@@ -8,7 +8,7 @@ import { acceptErrorMessage } from '../utils/job-messages';
  * '견적에 수정 N 쓰기' (와이어프레임 EditUploaded): 고친 결과를 내 MODEL 파일로 등록하고(accept → fileId, 계약 8장 제안)
  * 견적 품목의 파일을 그 파일로 바꾼다(BE 요청 제안 PUT /quotes/{quoteNo}/items/{itemNo}/file). 품목 번호 · 조건은 그대로고
  * 서버가 다시 분석 · 계산한다. 원본 파일은 지우지 않는다.
- * 두 API가 아직 없어 화면은 '준비 중'으로 두고, 개발 스위치를 켰을 때만 onUse로 잇는다(S15P31D110-236).
+ * 품목 파일 바꾸기 API가 아직 없어 화면은 '준비 중'으로 두고 onUse를 잇지 않는다(docs/screens.md 4장, S15P31D110-236).
  * - accept는 두 번 불러도 같은 fileId, 파일 바꾸기도 같은 파일이면 결과가 같아 누를 때마다 부른다
  * - applied: 견적에 쓴 작업. 결과 카드가 버튼 대신 "견적에 수정 N을 썼어요"를 보인다
  */

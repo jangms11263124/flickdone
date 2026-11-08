@@ -54,15 +54,26 @@ class SceneBoundary extends Component<
   }
 }
 
+/** 누르는 동안 보일 모델이 없을 때. 주소가 없어 불러오지 않는다 */
+const NO_HOLD_MODEL: ViewerModel = {
+  key: '',
+  url: null,
+  format: 'stl',
+  label: '',
+};
+
+type HoldProps = Pick<ModelViewerProps, 'holdModel' | 'holding' | 'corner'>;
+
 function ViewerSession({
   model,
   onLoadError,
   onRetry,
+  ...hold
 }: {
   model: ViewerModel;
   onLoadError?: (key: string, reason: ModelLoadFailure) => void;
   onRetry?: () => void;
-}) {
+} & HoldProps) {
   const [attempt, setAttempt] = useState(0);
   return (
     <LoadedViewer
@@ -70,6 +81,7 @@ function ViewerSession({
       model={model}
       onLoadError={onLoadError}
       onRetry={onRetry ?? (() => setAttempt((value) => value + 1))}
+      {...hold}
     />
   );
 }
@@ -78,12 +90,17 @@ function LoadedViewer({
   model,
   onLoadError,
   onRetry,
+  holdModel,
+  holding = false,
+  corner,
 }: {
   model: ViewerModel;
   onLoadError?: (key: string, reason: ModelLoadFailure) => void;
   onRetry: () => void;
-}) {
+} & HoldProps) {
   const { preview, error } = useModelGeometry(model, onLoadError);
+  // 누르는 동안 보일 모델은 미리 불러 둔다. 못 불러오면 고른 모델을 그대로 보인다
+  const held = useModelGeometry(holdModel ?? NO_HOLD_MODEL, onLoadError);
   const [reset, setReset] = useState(0);
   const hintId = useId();
   if (error) {
@@ -110,12 +127,16 @@ function LoadedViewer({
     <div className="relative h-full">
       <SceneBoundary>
         <ModelScene
-          geometry={preview.geometry}
+          geometry={
+            holding && held.preview ? held.preview.geometry : preview.geometry
+          }
           reset={reset}
           label={model.label}
           hintId={hintId}
+          viewKey={model.key}
         />
       </SceneBoundary>
+      {corner && <div className="absolute top-3 left-3">{corner}</div>}
       <Button
         variant="secondary"
         size="sm"
@@ -172,13 +193,17 @@ export function ModelViewer({
   onRetry,
   showDimensions = true,
   fillDesktop = false,
+  holdModel,
+  holding,
+  corner,
   className,
 }: Readonly<ModelViewerProps>) {
   return (
     <section
       aria-label={model ? `${model.label} 모델 보기` : '모델 보기'}
+      // 넘침을 숨긴 칸이라 3D 화면(canvas)의 포커스 선을 안쪽에 긋는다. 밖에 그리면 모두 잘린다 (docs/ui-rules.md 10.1)
       className={cn(
-        'w-full overflow-hidden bg-canvas',
+        'w-full overflow-hidden bg-canvas [&_canvas:focus-visible]:-outline-offset-2',
         fillDesktop && 'lg:flex lg:flex-1 lg:flex-col',
         className,
       )}
@@ -191,11 +216,15 @@ export function ModelViewer({
         aria-busy={!!model && !model.url}
       >
         {model ? (
+          // 주소는 key에 넣지 않는다. 같은 모델의 주소만 새로 받으면 그린 모양과 시점을 그대로 둔다
           <ViewerSession
-            key={`${model.key}:${model.format}:${model.url}`}
+            key={`${model.key}:${model.format}`}
             model={model}
             onLoadError={onLoadError}
             onRetry={onRetry}
+            holdModel={holdModel}
+            holding={holding}
+            corner={corner}
           />
         ) : (
           <ViewerMessage>미리 볼 파일을 선택해주세요.</ViewerMessage>

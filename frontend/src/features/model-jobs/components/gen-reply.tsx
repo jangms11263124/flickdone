@@ -137,7 +137,8 @@ function ClarifyCard({
           </li>
         ))}
       </ul>
-      <Field label="답" error={error ?? undefined}>
+      {/* 제출 단계 없이 버튼에서 막혀 포커스가 칸으로 가지 않으므로 오류를 바로 읽는다 (docs/ui-rules.md 10.4) */}
+      <Field label="답" error={error ?? undefined} announceError>
         <Textarea
           value={reply}
           placeholder="예: 하얀 고양이, 앉아 있는 모습으로 해주세요"

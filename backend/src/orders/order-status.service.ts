@@ -21,8 +21,10 @@ import {
   orderStatusEvents,
   policySettings,
   quoteRevisionItems,
+  reviewTasks,
   users,
 } from '../db/schema';
+import { calendarHolidays, kstDate } from './business-calendar';
 import { OrderAuthentication } from './order-authentication';
 import type { OrderActor } from './order-authentication';
 import { expectedDueDate } from './order-creation.service';
@@ -57,6 +59,11 @@ const TEMPLATES: Partial<Record<Status, string>> = {
   CANCELLED: 'ORDER_CANCELLED',
   REJECTED: 'ORDER_REJECTED',
 };
+/**
+ * 진행 알림 수신 동의(orders.status_notifications)를 끄면 보내지 않는 전이 (S15P31D110-287).
+ * 취소·반려는 계약이 끝나고 환불 안내가 들어 있는 거래 안내라 동의와 상관없이 보낸다
+ */
+const PROGRESS_ONLY = new Set<Status>(['PRINTING', 'COMPLETED', 'SHIPPED']);
 
 function invalidTransition(): ApiError {
   return new ApiError(
@@ -201,20 +208,6 @@ function orderNotFound(): ApiError {
     'NOT_FOUND',
     '주문을 찾을 수 없습니다',
   );
-}
-
-const kstDate = (at: Date) =>
-  new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(at);
-
-async function calendarHolidays(tx: Tx): Promise<string[]> {
-  const [calendar] = await tx
-    .select()
-    .from(policySettings)
-    .where(eq(policySettings.key, 'CALENDAR'));
-  const holidays = calendar?.value.holidays;
-  if (!Array.isArray(holidays) || !holidays.every((h) => typeof h === 'string'))
-    throw new Error('영업일 달력 설정이 없습니다.');
-  return holidays;
 }
 
 /** 미납 재제작 청구가 있으면 귀책과 상관없이 다시 출력하지 못한다 (ERD 6.6) */
@@ -435,6 +428,44 @@ export class OrderStatusService {
   }
 
   /**
+   * 주문 대금 결제 확인 트랜잭션에서 부른다 (ERD 6.2 `ORDER.auto_queue_on_paid`, P1).
+   * 설정이 켜져 있고 검토 표시(`review_flags`)도 검토 기록(`review_tasks`)도 없는 자동 견적 주문이면
+   * 시스템이 `REVIEWING`을 거쳐 `QUEUED`로 넘긴다. 호출자가 주문 행을 잠근 상태여야 한다. 바뀐 뒤 상태를 돌려준다
+   */
+  async queueAfterPayment(tx: Tx, order: Order): Promise<Status> {
+    if (order.status !== 'RECEIVED' && order.status !== 'REVIEWING')
+      return order.status;
+    if (order.reviewFlags.length) return order.status;
+    const [setting] = await tx
+      .select({ value: policySettings.value })
+      .from(policySettings)
+      .where(eq(policySettings.key, 'ORDER'));
+    if (setting?.value.auto_queue_on_paid !== true) return order.status;
+    const [reviewed] = await tx
+      .select({ id: reviewTasks.id })
+      .from(reviewTasks)
+      .where(eq(reviewTasks.quoteId, order.quoteId))
+      .limit(1);
+    if (reviewed) return order.status;
+    const now = await dbNow(tx);
+    const event = {
+      notApplied: null,
+      actor: { actorType: 'SYSTEM', actorUserId: null, source: 'WEB' },
+      reason: undefined,
+      at: now,
+      now,
+    } as const;
+    let current: Order = { ...order, paymentStatus: 'PAID' };
+    if (current.status === 'RECEIVED') {
+      await this.writeEvent(tx, current, { ...event, toStatus: 'REVIEWING' });
+      current = { ...current, status: 'REVIEWING' };
+    }
+    assertInitialQueueTransition(current);
+    await this.writeEvent(tx, current, { ...event, toStatus: 'QUEUED' });
+    return 'QUEUED';
+  }
+
+  /**
    * MES(서비스 토큰) 경로 (api.md 7장 처리 순서·MES 요청 판정표, ERD 6.7).
    * 범위 403 → 조회 범위 404 → 멱등성 키(필수) → 본문 400 → 주문 잠금 뒤 409 → DUPLICATE → LATE → 적용
    */
@@ -565,7 +596,10 @@ export class OrderStatusService {
         toStatus,
         event.seq,
       );
-      if (template)
+      if (
+        template &&
+        (order.statusNotifications || !PROGRESS_ONLY.has(toStatus))
+      )
         await this.notifyCustomer(
           tx,
           order,
