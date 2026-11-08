@@ -65,10 +65,14 @@ export function renderPdf(model: PdfModel): Promise<Buffer> {
   doc.moveDown(0.8).fontSize(9);
   if (model.seal) {
     const size = 56;
-    doc.image(model.seal, left + width - size, MARGIN + 18, {
-      fit: [size, size],
-    });
-    doc.y = Math.max(doc.y, MARGIN + 18 + size + 6); // 메타 줄이 직인 밑에서 시작
+    try {
+      doc.image(model.seal, left + width - size, MARGIN + 18, {
+        fit: [size, size],
+      });
+      doc.y = Math.max(doc.y, MARGIN + 18 + size + 6); // 메타 줄이 직인 밑에서 시작
+    } catch {
+      // 이미지가 아닌 파일(경로 실수 등)이면 직인만 빼고 문서는 만든다
+    }
   }
   for (const [label, value] of model.meta) {
     const y = doc.y;
