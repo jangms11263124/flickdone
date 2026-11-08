@@ -1,4 +1,5 @@
 import {
+  boolean,
   char,
   index,
   integer,
@@ -58,6 +59,7 @@ export const refreshFamilies = pgTable('refresh_families', {
   userId: uuid()
     .notNull()
     .references(() => users.id),
+  rememberMe: boolean().notNull().default(false), // 로그인 유지: true면 refresh 쿠키 14일 영속, false면 세션 쿠키·1일
   createdAt: createdAt(),
   revokedAt: ts(),
 });
@@ -72,7 +74,7 @@ export const refreshTokens = pgTable('refresh_tokens', {
     .references(() => refreshFamilies.id),
   tokenVersion: integer().notNull(), // 발급 시점의 users.token_version
   tokenHash: char({ length: 64 }).notNull().unique(), // sha256 hex
-  expiresAt: ts().notNull(), // 발급 + 14일
+  expiresAt: ts().notNull(), // 발급 + 14일 (로그인 유지) 또는 + 1일
   usedAt: ts(), // 교체에 쓰인 시각
   graceUsedAt: ts(), // 30초 유예 재사용 (토큰당 1번)
   revokedAt: ts(),

@@ -33,7 +33,7 @@
 
 ### 인증
 
-- 사용자: `Authorization: Bearer <accessToken>`. accessToken은 JWT 15분(`sub`는 사용자 `publicId`, `tokenVersion` 포함). refresh 토큰은 httpOnly·Secure·SameSite=Strict 쿠키, `/api/v1/auth` 경로 한정, 14일, 교체형. 신뢰 기기 쿠키는 같은 속성, 90일, 로그인 실패 제한에 쓴다
+- 사용자: `Authorization: Bearer <accessToken>`. accessToken은 JWT 15분(`sub`는 사용자 `publicId`, `tokenVersion` 포함). refresh 토큰은 httpOnly·Secure·SameSite=Strict 쿠키, `/api/v1/auth` 경로 한정, 교체형. 로그인 유지(`rememberMe: true`)면 14일 영속 쿠키, 아니면 세션 쿠키(브라우저를 닫으면 삭제)·서버 만료는 로그인 시각 + 1일(갱신해도 늘지 않음). 신뢰 기기 쿠키는 같은 속성, 90일, 로그인 실패 제한에 쓴다
 - 외부 시스템: `Authorization: Bearer <serviceToken>` + 허용 범위(`scopes`). 서비스 토큰은 `svc_`로 시작하고 DB에는 해시만 저장. 헤더가 없거나 폐기된 토큰·모르는 토큰은 `401 UNAUTHORIZED`, 허용 범위 밖은 `403 FORBIDDEN`
 - 역할 검사: 표의 권한(C 고객 · O 운영자 · A 관리자) 밖이면 `403 FORBIDDEN`. 역할은 토큰이 아니라 요청마다 DB에서 읽는다 → 강등이 바로 반영
 - 인증 가드는 요청마다 사용자의 `status`(=`ACTIVE`)·`deleted_at`·`tokenVersion`을 확인한다(캐시 없이 요청마다 DB 조회) → 비활성·강등·탈퇴가 즉시 반영. 쓰기 요청은 업무 트랜잭션 안에서 한 번 더 확인한다 ([동시성](#동시성))
@@ -200,14 +200,15 @@ sequenceDiagram
 
 ### `POST /auth/login` — 로그인
 
-`ACTIVE` 계정만 로그인된다. 성공하면 accessToken + refresh 쿠키 + 신뢰 기기 쿠키를 준다. 요청 `{ email, password }`.
+`ACTIVE` 계정만 로그인된다. 성공하면 accessToken + refresh 쿠키 + 신뢰 기기 쿠키를 준다. 요청 `{ email, password, rememberMe? }` (`rememberMe`: 로그인 유지 체크박스, 생략 = false).
 
 ```json
 200 OK
 { "accessToken": "eyJ…", "expiresIn": 900, "user": { "publicId": "usr_8Kd2xQ0aZp", "email": "kim@example.com", "role": "CUSTOMER", "name": "김오리" } }
 ```
 
-- 쿠키: `refresh_token`(14일, `Path=/api/v1/auth`), `trusted_device_{이메일 해시}`(90일, 같은 경로). 둘 다 httpOnly·Secure·SameSite=Strict
+- 쿠키: `refresh_token`(`Path=/api/v1/auth`), `trusted_device_{이메일 해시}`(90일, 같은 경로). 둘 다 httpOnly·Secure·SameSite=Strict
+- **로그인 유지**(`rememberMe`): true면 `refresh_token`에 `Max-Age` 14일(브라우저를 닫아도 유지), 서버 refresh 만료도 14일. false·생략이면 `Max-Age` 없는 세션 쿠키(브라우저를 닫으면 삭제)이고 서버 refresh 만료는 로그인 시각 + 1일로 고정(갱신해도 늘지 않음) → 탭을 열어 둬도 하루 뒤엔 다시 로그인. 선택은 로그인 묶음(`refresh_families.remember_me`)에 남아 `/auth/refresh`가 같은 종류로 다시 준다. 브라우저의 "이전 세션 복원" 기능은 세션 쿠키를 되살릴 수 있어 완전한 로그아웃을 보장하진 않는다. 가입 직후 세션은 로그인 유지와 같다(가입 화면엔 체크박스가 없어 예전처럼 14일). 이 칸이 생기기 전 로그인 묶음은 마이그레이션 0024에서 로그인 유지로 둔다
 
 **실패 제한** (계정은 잠그지 않음)
 - 한도(15분 창): IP 30회 · (이메일, IP) 5회 · 이메일 10회 · 신뢰 기기 10회. 한도에 닿는 시도부터 다음 시도를 30초 거부하고, 거부가 끝난 뒤 첫 시도는 다시 확인한다. 또 실패하면 거부 시간을 두 배씩(최대 5분)
@@ -218,7 +219,7 @@ sequenceDiagram
 
 ### `POST /auth/refresh` — accessToken 재발급
 
-accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이 `refresh_token` 쿠키로 보낸다. 응답 `{ accessToken, expiresIn }` + 새 `refresh_token` 쿠키.
+accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이 `refresh_token` 쿠키로 보낸다. 응답 `{ accessToken, expiresIn }` + 새 `refresh_token` 쿠키. 쿠키 종류(영속 14일 / 세션)와 서버 만료(갱신 + 14일 / 로그인 + 1일 고정)는 로그인 때 고른 로그인 유지를 따른다.
 
 - 로그인 묶음 행을 잠근다. 묶음이 폐기됐으면 `401 UNAUTHORIZED`. 토큰의 발급 시점 `tokenVersion`이 현재 값과 다르면(비밀번호 재설정·역할 변경 등과 동시에 발급된 토큰 포함) 그 묶음을 폐기하고 `401 UNAUTHORIZED`
 - 이미 교체에 쓴 토큰이 30초 안에 다시 오면(탭 동시 갱신) 폐기하지 않고 `401 REFRESH_TOKEN_ROTATED` → 프론트가 한 번 다시 시도. 이 유예는 **토큰당 1번**. 또 오거나 30초가 지나 다시 오면 탈취로 보고 그 로그인 묶음 전체를 폐기 → `401 UNAUTHORIZED`
