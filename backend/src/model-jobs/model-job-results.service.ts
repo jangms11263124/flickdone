@@ -26,6 +26,7 @@ import { storedGpuFileKey, storedResultFile } from './model-job-stored-result';
 import {
   hasForbiddenFileNameChar,
   modelJobAcceptSchema,
+  RESULT_STEM_MAX,
   type ModelJobAccepted,
   type ModelJobPreviewUrls,
 } from './model-jobs.schema';
@@ -56,17 +57,17 @@ function resultFile(job: ModelJob, role: 'PRINT' | 'PREVIEW') {
 
 const gpuFileKey = storedGpuFileKey;
 
-const STL = /\.stl$/i;
 const EDITED = '_수정';
+const EDITED_TAIL = /_수정$/;
 /** 파일 이름에서 확장자를 뗀다 (1~5자 확장자만) */
 const stemOf = (name: string) => name.replace(/\.[A-Za-z0-9]{1,5}$/, '');
-/** 서버가 정한 이름에 섞인 쓸 수 없는 글자를 _로 바꾸고 100자로 자른다. 비면 null */
-function cleanStem(value: string): string | null {
+/** 서버가 정한 이름에 섞인 쓸 수 없는 글자를 _로 바꾸고 max자로 자른다. 비면 null */
+function cleanStem(value: string, max = RESULT_STEM_MAX): string | null {
   const stem = [...value]
     .map((c) => (hasForbiddenFileNameChar(c) ? '_' : c))
     .join('')
     .trim()
-    .slice(0, 100)
+    .slice(0, max)
     .trim();
   return stem || null;
 }
@@ -232,7 +233,8 @@ export class ModelJobResultsService {
     requested: string | undefined,
   ): Promise<string> {
     const stem =
-      (requested && cleanStem(requested.replace(STL, ''))) ??
+      // 요청 이름은 스키마가 .stl을 떼고 검사까지 마쳤다
+      requested ??
       (await this.editedStem(tx, job)) ??
       cleanStem(subjectOf(job.plan) ?? '') ??
       job.publicId;
@@ -256,9 +258,13 @@ export class ModelJobResultsService {
         .where(eq(modelJobs.id, job.sourceJobId));
       name = source?.name ?? null;
     }
-    const stem = name && cleanStem(stemOf(name).slice(0, 100 - EDITED.length));
-    if (!stem) return null;
-    return stem.endsWith(EDITED) ? stem : `${stem}${EDITED}`;
+    if (!name) return null;
+    // _수정을 먼저 떼고 자른 뒤 붙인다. 자르고 나서 보면 긴 이름이 "…_수_수정"이 된다
+    const stem = cleanStem(
+      stemOf(name).trim().replace(EDITED_TAIL, ''),
+      RESULT_STEM_MAX - EDITED.length,
+    );
+    return stem && `${stem}${EDITED}`;
   }
 
   /** 이미 등록했고 지우지 않은 결과 파일의 공개 번호 */

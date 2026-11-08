@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { modelJobKind, modelJobStatus } from '../db/schema';
+import { hasControlChar } from '../files/files.schema';
 
 /**
  * 자연어 3D 작업 요청·응답 (docs/api.md 14장, docs/ai/213-nl3d-contract.md).
@@ -196,13 +197,18 @@ export const modelJobResponseSchema = z.strictObject({
 });
 export type ModelJobResponse = z.infer<typeof modelJobResponseSchema>;
 
-/** 파일 이름에 쓸 수 없는 글자: 경로 구분·Windows 예약 문자·제어문자 */
+const RESERVED_FILE_NAME_CHARS = '\\/:*?"<>|';
+/** 파일 이름에 쓸 수 없는 글자: 경로 구분·Windows 예약 문자·제어문자(업로드와 같은 규칙) */
 export function hasForbiddenFileNameChar(value: string) {
-  return [...value].some((c) => {
-    const code = c.codePointAt(0) ?? 0;
-    return code < 0x20 || code === 0x7f || '\\/:*?"<>|'.includes(c);
-  });
+  return (
+    hasControlChar(value) ||
+    [...value].some((c) => RESERVED_FILE_NAME_CHARS.includes(c))
+  );
 }
+
+/** 결과 파일 이름 줄기 상한. 서버가 붙이는 "_수정"까지 이 안에 든다 */
+export const RESULT_STEM_MAX = 100;
+const STL_SUFFIX = /\.stl$/i;
 
 /** `POST /model-jobs/{jobId}/accept` 요청 (S15P31D110-289). 본문 없이 보내도 된다 */
 export const modelJobAcceptSchema = z.strictObject({
@@ -210,14 +216,22 @@ export const modelJobAcceptSchema = z.strictObject({
     .string()
     .trim()
     .min(1)
-    .max(100)
-    .refine(
-      (value) => !hasForbiddenFileNameChar(value),
-      '파일 이름에 쓸 수 없는 글자가 있습니다',
+    .max(RESULT_STEM_MAX + '.stl'.length)
+    // 끝의 .stl을 먼저 떼고 줄기를 본다: ".stl"만 보내면 400, 줄기 100자 + .stl은 통과
+    .transform((value) => value.replace(STL_SUFFIX, '').trim())
+    .pipe(
+      z
+        .string()
+        .min(1, '확장자 말고 이름이 있어야 합니다')
+        .max(RESULT_STEM_MAX)
+        .refine(
+          (value) => !hasForbiddenFileNameChar(value),
+          '파일 이름에 쓸 수 없는 글자가 있습니다',
+        ),
     )
     .optional()
     .describe(
-      '등록할 파일 이름(예: 해석의 한국어 대상 이름 "아기 고양이 피규어"). 끝의 .stl은 있어도 없어도 되고 서버가 붙인다. 생략하면 서버가 정한다: 원본을 고친 결과면 "{원본 이름}_수정", 생성이면 계획의 대상 이름(subject), 둘 다 없으면 작업 번호',
+      '등록할 파일 이름(예: 해석의 한국어 대상 이름 "아기 고양이 피규어"). 끝의 .stl은 있어도 없어도 되고 서버가 붙인다(.stl을 뺀 이름 1~100자). 생략하면 서버가 정한다: 원본을 고친 결과면 "{원본 이름}_수정", 생성이면 계획의 대상 이름(subject), 둘 다 없으면 작업 번호',
     ),
 });
 export type ModelJobAcceptCommand = z.infer<typeof modelJobAcceptSchema>;

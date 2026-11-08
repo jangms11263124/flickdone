@@ -278,6 +278,17 @@ describe('자연어 3D 결과 등록·미리보기 (e2e)', () => {
         ).body,
       );
       expect(await nameOf(upper.fileId)).toBe('키링.stl');
+
+      // 상한은 .stl을 뗀 줄기 기준이다
+      const long = await storedJob(owner);
+      const longName = modelJobAcceptedSchema.parse(
+        (
+          await acceptAs(owner, long.jobId, {
+            fileName: `${'가'.repeat(100)}.stl`,
+          }).expect(200)
+        ).body,
+      );
+      expect(await nameOf(longName.fileId)).toBe(`${'가'.repeat(100)}.stl`);
     });
 
     it('이름을 보내지 않으면 원본_수정 → 생성 대상 이름 → 작업 번호 순으로 정한다', async () => {
@@ -302,6 +313,24 @@ describe('자연어 3D 결과 등록·미리보기 (e2e)', () => {
         (await accept(owner, again.jobId).expect(200)).body,
       );
       expect(await nameOf(twice.fileId)).toBe('box_수정.stl');
+
+      // 긴 원본 이름: _수정을 떼고 97자로 자른 뒤 붙인다("…_수_수정"이 되지 않는다)
+      for (const [source, expected] of [
+        [`${'가'.repeat(95)}_수정.stl`, `${'가'.repeat(95)}_수정.stl`],
+        [`${'가'.repeat(120)}.stl`, `${'가'.repeat(97)}_수정.stl`],
+      ]) {
+        const job = await storedJob(owner, { kind: 'PRECISE_EDIT' });
+        await context.db
+          .update(s.uploadedFiles)
+          .set({ originalName: source })
+          .where(
+            eq(s.uploadedFiles.id, (await jobRow(job.jobId)).sourceFileId!),
+          );
+        const longEdit = modelJobAcceptedSchema.parse(
+          (await accept(owner, job.jobId).expect(200)).body,
+        );
+        expect(await nameOf(longEdit.fileId)).toBe(expected);
+      }
 
       const named = await storedJob(owner);
       await context.db
@@ -330,6 +359,9 @@ describe('자연어 3D 결과 등록·미리보기 (e2e)', () => {
       ['제어문자', { fileName: 'a\nb' }],
       ['빈 이름', { fileName: '   ' }],
       ['100자 초과', { fileName: '가'.repeat(101) }],
+      ['.stl을 떼고 100자 초과', { fileName: `${'가'.repeat(101)}.stl` }],
+      ['확장자뿐', { fileName: '.stl' }],
+      ['공백과 확장자뿐', { fileName: '  .STL ' }],
       ['모르는 칸', { name: 'x' }],
     ])('%s이면 400이고 파일을 만들지 않는다', async (_label, body) => {
       const owner = await registerAndLogin(context);
