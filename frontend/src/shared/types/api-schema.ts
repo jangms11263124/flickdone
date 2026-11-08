@@ -1136,7 +1136,7 @@ export interface paths {
     put?: never;
     /**
      * 다 만든 결과(result.stl)를 내 MODEL 파일로 등록 (견적 품목에 넣는다)
-     * @description 고객이 이 모양으로 진행할 때만 부른다. 결과를 새 키로 복사해 단위 MM 파일로 등록하고 형상 분석을 건다. 다시 부르면 같은 fileId, 등록한 파일을 지웠으면 새 파일을 등록한다
+     * @description 고객이 이 모양으로 진행할 때만 부른다. 결과를 새 키로 복사해 단위 MM 파일로 등록하고 형상 분석을 건다. 파일 이름은 본문 fileName(선택), 없으면 원본 이름_수정·생성 대상 이름·작업 번호 순. 다시 부르면 같은 fileId(이름도 그대로), 등록한 파일을 지웠으면 새 파일을 등록한다
      */
     post: operations['ModelJobsController_accept'];
     delete?: never;
@@ -12427,7 +12427,14 @@ export interface operations {
       };
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody?: {
+      content: {
+        'application/json': {
+          /** @description 등록할 파일 이름(예: 해석의 한국어 대상 이름 "아기 고양이 피규어"). 끝의 .stl은 있어도 없어도 되고 서버가 붙인다(.stl을 뺀 이름 1~100자). 생략하면 서버가 정한다: 원본을 고친 결과면 "{원본 이름}_수정", 생성이면 계획의 대상 이름(subject), 둘 다 없으면 작업 번호 */
+          fileName?: string;
+        };
+      };
+    };
     responses: {
       200: {
         headers: {
@@ -12436,6 +12443,23 @@ export interface operations {
         content: {
           'application/json': {
             fileId: string;
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED (fileName 길이·쓸 수 없는 글자, details.fields) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
           };
         };
       };

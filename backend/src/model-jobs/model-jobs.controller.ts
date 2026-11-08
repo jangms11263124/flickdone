@@ -21,6 +21,7 @@ import {
 import type { Request, Response } from 'express';
 import { ApiErrors, openApiSchema } from '../common/openapi';
 import {
+  modelJobAcceptSchema,
   modelJobAcceptedSchema,
   modelJobCreateSchema,
   modelJobPreviewUrlsSchema,
@@ -153,16 +154,22 @@ export class ModelJobsController {
     summary:
       '다 만든 결과(result.stl)를 내 MODEL 파일로 등록 (견적 품목에 넣는다)',
     description:
-      '고객이 이 모양으로 진행할 때만 부른다. 결과를 새 키로 복사해 단위 MM 파일로 등록하고 형상 분석을 건다. 다시 부르면 같은 fileId, 등록한 파일을 지웠으면 새 파일을 등록한다',
+      '고객이 이 모양으로 진행할 때만 부른다. 결과를 새 키로 복사해 단위 MM 파일로 등록하고 형상 분석을 건다. 파일 이름은 본문 fileName(선택), 없으면 원본 이름_수정·생성 대상 이름·작업 번호 순. 다시 부르면 같은 fileId(이름도 그대로), 등록한 파일을 지웠으면 새 파일을 등록한다',
   })
+  @ApiBody({ required: false, schema: openApiSchema(modelJobAcceptSchema) })
   @ApiOkResponse({ schema: openApiSchema(modelJobAcceptedSchema, 'output') })
   @ApiErrors({
+    400: 'VALIDATION_FAILED (fileName 길이·쓸 수 없는 글자, details.fields)',
     409: 'MODEL_JOB_NOT_SUCCEEDED (다 만들지 않았거나 실패·취소, details.status)',
     410: 'MODEL_JOB_RESULT_GONE (결과 파일이 저장소에 없음)',
     503: 'STORAGE_UNAVAILABLE (Retry-After: 5)',
   })
-  accept(@Req() request: Request, @Param('jobId') jobId: string) {
-    return this.results.accept(request, jobId);
+  accept(
+    @Req() request: Request,
+    @Param('jobId') jobId: string,
+    @Body() body: unknown,
+  ) {
+    return this.results.accept(request, jobId, body);
   }
 
   @Get(':jobId/preview-url')

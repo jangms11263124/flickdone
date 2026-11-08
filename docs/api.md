@@ -1986,16 +1986,22 @@ BE e2e는 실제 PostgreSQL 일회용 DB로 돈다. 워커 시험은 `backend/wo
 
 고객이 '이 모양으로 진행'할 때 부른다. 받은 `fileId`를 견적 품목으로 넣는다(`POST /quotes` 또는 `POST /quotes/{quoteNo}/items`, 업로드한 파일과 같다). 고객이 버린 결과까지 파일로 만들고 형상 분석하지 않도록 등록은 이 시점에만 한다(계약 C4).
 
+- 요청 본문(선택, S15P31D110-289): `{ fileName? }`. 본문 없이 보내도 된다
+  - `fileName`: 등록할 파일 이름. 화면은 해석의 한국어 대상 이름(예: "아기 고양이 피규어")을 보낸다. 끝의 `.stl`은 있어도 없어도 되고(대소문자 무시) 서버가 `.stl`을 붙인다. 앞뒤 공백과 끝의 `.stl`을 뗀 이름이 1~100자여야 한다(`.stl`만 보내면 400, 보낸 값 전체는 104자까지)
+  - 경로 구분(`/`·`\`)·Windows 예약 문자(`:*?"<>|`)·제어문자(업로드 `fileName`과 같은 판정)가 있거나 모르는 칸이 있으면 `400 VALIDATION_FAILED`(`details.fields`). 판정은 소유 확인(`404`) 뒤
 - 본인 작업만(`404 NOT_FOUND`). `SUCCEEDED`가 아니면 `409 MODEL_JOB_NOT_SUCCEEDED`(`details.status`).
 - CPU 단계가 만든 `result.stl`(역할 `PRINT`)을 **새 불변 키 `files/…`로 복사**해 본인 `MODEL` 파일로 등록한다. 작업 결과 키를 그대로 가리키지 않으므로, 고객이 이 파일을 지워도(원본 삭제) 작업 결과(미리보기·다시 고치기의 바탕)는 남는다.
   - 단위는 `MM`이다. 생성 모델 좌표를 mm로 맞추는 일(배율 `mmPerUnit`, 크기 지정)은 GPU·CPU 단계가 맡고, `result.stl`은 mm·수밀로 나온다(계약 7.1). 이 경계 밖에서 다시 단위를 바꾸지 않는다.
   - 업로드 완료와 같은 형상 분석(`trigger: UPLOAD`)을 같은 트랜잭션에 건다. 견적의 DFM·가격은 이 분석 결과를 쓰고, 결과의 `dfmPreview`는 미리 보기일 뿐이다.
-  - `uploadKey`에는 출처인 작업 결과 키를 남긴다(서명 PUT을 거치지 않음). `originalName`은 `{jobId}.stl`.
-- 작업 행을 잠가 동시에 눌러도 한 번만 등록한다. 다시 부르면 같은 `fileId`. 등록한 파일을 고객이 지웠으면 새로 등록하고 `resultFileId`를 바꾼다(그 결과를 다시 견적에 쓸 수 있게).
+  - `uploadKey`에는 출처인 작업 결과 키를 남긴다(서명 PUT을 거치지 않음).
+  - `originalName`(02 파일 칩·05 견적서에 보이는 이름)은 `fileName`이 있으면 그 이름 + `.stl`. 없으면 서버가 정한다: 원본 파일을 고친 결과면 `{원본 이름}_수정.stl`(다 만든 작업을 원본으로 고쳤으면 그 작업의 등록 파일 이름 기준, `_수정`은 겹쳐 붙이지 않음) → 생성 계획의 대상 이름 `plan.generative.subject`(영어) → 작업 번호 `{jobId}.stl`. 서버가 정한 이름의 쓸 수 없는 글자는 `_`로 바꾸고 100자로 자른다. `{원본 이름}_수정`은 원본 이름 끝의 `_수정`을 먼저 떼고 97자로 자른 뒤 `_수정`을 붙인다
+- 작업 행을 잠가 동시에 눌러도 한 번만 등록한다. 다시 부르면 같은 `fileId`(다른 `fileName`을 보내도 이름은 바꾸지 않는다). 등록한 파일을 고객이 지웠으면 새로 등록하고 `resultFileId`를 바꾼다(그 결과를 다시 견적에 쓸 수 있게).
 - 등록하면 `model_jobs.result_file_id`를 채우고 변경 신호(`MODEL_JOB_UPDATED`)를 보낸다. 조회 응답의 `resultFileId`가 이 값이다.
 - 결과 객체가 저장소에 없으면 `410 MODEL_JOB_RESULT_GONE`(파일을 만들지 않음). 복사본 크기가 다르거나 저장소 장애면 `503 STORAGE_UNAVAILABLE`로 롤백한다(다시 부르면 된다. 남은 복사본은 고아 정리가 지운다).
 
 **응답 `200`**: `{ "fileId": "fil_8Kd2xQ" }`
+
+**에러**: `400 VALIDATION_FAILED` (`fileName`) · `401 LOGIN_REQUIRED`·`UNAUTHORIZED` · `403 FORBIDDEN` (고객이 아님) · `404 NOT_FOUND` · `409 MODEL_JOB_NOT_SUCCEEDED` · `410 MODEL_JOB_RESULT_GONE` · `503 STORAGE_UNAVAILABLE`
 
 ### `GET /model-jobs/{jobId}/preview-url` — 결과 미리보기 서명 URL (175)
 

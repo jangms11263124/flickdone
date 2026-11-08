@@ -46,11 +46,14 @@ export function fileFormatOf(
   return format && KIND_FORMATS[kind].includes(format) ? format : null;
 }
 
-// 줄바꿈 같은 제어문자는 다운로드 헤더·로그를 깨므로 받지 않는다
-const printable = (value: string) =>
-  [...value].every((c) => {
+/**
+ * 파일 이름에 섞인 제어문자(줄바꿈 등). 다운로드 헤더·로그를 깨므로 파일 이름에 받지 않는다.
+ * 업로드와 말로 만들기 결과 이름(model-jobs `hasForbiddenFileNameChar`)이 같이 쓴다
+ */
+export const hasControlChar = (value: string) =>
+  [...value].some((c) => {
     const code = c.codePointAt(0) ?? 0;
-    return code >= 0x20 && code !== 0x7f;
+    return code < 0x20 || code === 0x7f;
   });
 
 export const uploadUrlRequestSchema = z.strictObject({
@@ -59,7 +62,7 @@ export const uploadUrlRequestSchema = z.strictObject({
     .trim()
     .min(1)
     .max(255)
-    .refine(printable, '제어문자는 쓸 수 없습니다'),
+    .refine((value) => !hasControlChar(value), '제어문자는 쓸 수 없습니다'),
   // 상한 초과는 400이 아닌 413이라 서비스에서 따로 본다
   sizeBytes: z.number().int().min(1),
   kind: z.enum(fileKind.enumValues),
