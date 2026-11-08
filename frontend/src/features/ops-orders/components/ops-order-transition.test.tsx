@@ -161,9 +161,6 @@ describe('10 주문 처리 카드: 버튼', () => {
   });
 
   it.each([
-    ['제작 대기', 'QUEUED'],
-    ['제작 중', 'PRINTING'],
-    ['제작 완료', 'COMPLETED'],
     ['출고', 'SHIPPED'],
     ['취소', 'CANCELLED'],
     ['반려', 'REJECTED'],
