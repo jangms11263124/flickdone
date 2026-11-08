@@ -108,12 +108,14 @@ function parseEvent(data: string): ModelJobEvent | null {
 }
 
 /**
- * 다 만든 결과(result.stl)를 내 MODEL 파일로 등록한다 (S15P31D110-175). 받은 fileId를 견적 품목으로 넣는다 ('이 모양으로 진행')
+ * 다 만든 결과(result.stl)를 내 MODEL 파일로 등록한다 (S15P31D110-175). 받은 fileId를 견적 품목으로 넣는다 ('이 모양으로 진행').
+ * fileName(선택, S15P31D110-289): 파일 칩 · 견적서에 보일 이름(예: 해석의 subjectKo "아기 고양이 피규어"). 서버가 .stl을 붙인다.
+ * 주지 않으면 서버가 원본 이름_수정 · 생성 대상 이름 · 작업 번호 순으로 정한다. 이미 등록한 결과는 이름을 바꾸지 않는다
  */
-export function acceptModelJob(jobId: string) {
+export function acceptModelJob(jobId: string, fileName?: string) {
   return apiRequest<ModelJobAccepted>(
     `/model-jobs/${encodeURIComponent(jobId)}/accept`,
-    { method: 'POST' },
+    fileName ? { method: 'POST', body: { fileName } } : { method: 'POST' },
   );
 }
 
