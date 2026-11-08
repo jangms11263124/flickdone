@@ -10,6 +10,7 @@ import { publicId } from '../auth/auth-crypto';
 import { ApiError } from '../common/api-error';
 import type { Tx } from '../common/idempotency.service';
 import { uuidv7 } from '../common/uuid';
+import { parseBody } from '../common/validation';
 import { DRIZZLE, type Db } from '../db/drizzle.module';
 import { modelJobs, uploadedFiles } from '../db/schema';
 import { enqueueAnalysis } from '../files/analysis-request';
@@ -22,9 +23,11 @@ import {
 } from '../storage/object-storage';
 import { notifyModelJob } from './model-job-events';
 import { storedGpuFileKey, storedResultFile } from './model-job-stored-result';
-import type {
-  ModelJobAccepted,
-  ModelJobPreviewUrls,
+import {
+  hasForbiddenFileNameChar,
+  modelJobAcceptSchema,
+  type ModelJobAccepted,
+  type ModelJobPreviewUrls,
 } from './model-jobs.schema';
 
 type ModelJob = typeof modelJobs.$inferSelect;
@@ -53,6 +56,28 @@ function resultFile(job: ModelJob, role: 'PRINT' | 'PREVIEW') {
 
 const gpuFileKey = storedGpuFileKey;
 
+const STL = /\.stl$/i;
+const EDITED = '_수정';
+/** 파일 이름에서 확장자를 뗀다 (1~5자 확장자만) */
+const stemOf = (name: string) => name.replace(/\.[A-Za-z0-9]{1,5}$/, '');
+/** 서버가 정한 이름에 섞인 쓸 수 없는 글자를 _로 바꾸고 100자로 자른다. 비면 null */
+function cleanStem(value: string): string | null {
+  const stem = [...value]
+    .map((c) => (hasForbiddenFileNameChar(c) ? '_' : c))
+    .join('')
+    .trim()
+    .slice(0, 100)
+    .trim();
+  return stem || null;
+}
+/** 저장된 계획의 생성 대상 이름 (영어, plan.generative.subject). 없으면 null */
+function subjectOf(plan: Record<string, unknown>): string | null {
+  const generative = plan.generative;
+  if (typeof generative !== 'object' || generative === null) return null;
+  const subject = (generative as Record<string, unknown>).subject;
+  return typeof subject === 'string' ? subject : null;
+}
+
 /**
  * 다 만든 결과의 등록·미리보기 (S15P31D110-175, 계약 8장). 등록은 고객이 '이 모양으로 진행'할 때만 한다(C4):
  * 버린 결과까지 파일로 만들고 형상 분석하지 않기 위해서다
@@ -70,13 +95,20 @@ export class ModelJobResultsService {
    * 업로드 완료와 같은 형상 분석을 건다. 작업 행을 잠가 동시에 눌러도 한 번만 등록하고, 다시 부르면 같은 fileId.
    * 등록한 파일을 고객이 지웠으면 새로 등록한다(그 작업을 다시 견적에 쓸 수 있게)
    */
-  async accept(request: Request, jobId: string): Promise<ModelJobAccepted> {
+  async accept(
+    request: Request,
+    jobId: string,
+    body: unknown,
+  ): Promise<ModelJobAccepted> {
     const actor = await this.customer(request);
     return this.db.transaction(async (tx) => {
       // 쓰기 트랜잭션의 첫 단계(docs/api.md 0장 동시성): 요청자 행을 공유 잠금해 비활성·탈퇴면 401.
       // 복사(최대 100MiB) 중 탈퇴가 끼어들면 탈퇴는 이 커밋을 기다렸다가 새 파일까지 지운다
       await lockActor(tx, actor);
       const job = await this.owned(tx, actor, jobId, true);
+      // 소유(404) 다음에 본문(400)을 본다 (docs/api.md 0장 처리 순서). 본문 없이 보내도 된다
+      const command = parseBody(modelJobAcceptSchema, body ?? {});
+      // 이미 등록했으면 이름도 그대로 둔다 (다시 불러도 같은 fileId)
       const kept = await this.keptFile(tx, job.resultFileId);
       if (kept) return { fileId: kept };
       if (job.status !== 'SUCCEEDED')
@@ -102,7 +134,7 @@ export class ModelJobResultsService {
           ownerId: actor.id,
           kind: 'MODEL',
           format: 'STL',
-          originalName: `${job.publicId}.stl`,
+          originalName: await this.resultName(tx, job, command.fileName),
           // 서명 PUT을 거치지 않으므로 출처(작업 결과 키)를 남긴다. 업로드 완료 때만 지우는 키라 지워지지 않는다
           uploadKey: print.key,
           storageKey,
@@ -188,6 +220,45 @@ export class ModelJobResultsService {
     const [job] = lock ? await query.for('update') : await query;
     if (!job) fail(HttpStatus.NOT_FOUND, 'NOT_FOUND');
     return job;
+  }
+
+  /**
+   * 등록할 결과 파일 이름 (S15P31D110-289). 02 파일 칩·05 견적서에 작업 번호 대신 고객이 알아볼 이름이 보이게 한다.
+   * 요청 이름 → 원본을 고친 결과면 "{원본 이름}_수정" → 생성 계획의 대상 이름(subject) → 작업 번호 순서
+   */
+  private async resultName(
+    tx: Tx,
+    job: ModelJob,
+    requested: string | undefined,
+  ): Promise<string> {
+    const stem =
+      (requested && cleanStem(requested.replace(STL, ''))) ??
+      (await this.editedStem(tx, job)) ??
+      cleanStem(subjectOf(job.plan) ?? '') ??
+      job.publicId;
+    return `${stem}.stl`;
+  }
+
+  /** 원본 파일(또는 원본 작업의 등록 파일) 이름 + "_수정". 이미 붙어 있으면 다시 붙이지 않는다 */
+  private async editedStem(tx: Tx, job: ModelJob): Promise<string | null> {
+    let name: string | null = null;
+    if (job.sourceFileId) {
+      const [source] = await tx
+        .select({ name: uploadedFiles.originalName })
+        .from(uploadedFiles)
+        .where(eq(uploadedFiles.id, job.sourceFileId));
+      name = source?.name ?? null;
+    } else if (job.sourceJobId) {
+      const [source] = await tx
+        .select({ name: uploadedFiles.originalName })
+        .from(modelJobs)
+        .innerJoin(uploadedFiles, eq(uploadedFiles.id, modelJobs.resultFileId))
+        .where(eq(modelJobs.id, job.sourceJobId));
+      name = source?.name ?? null;
+    }
+    const stem = name && cleanStem(stemOf(name).slice(0, 100 - EDITED.length));
+    if (!stem) return null;
+    return stem.endsWith(EDITED) ? stem : `${stem}${EDITED}`;
   }
 
   /** 이미 등록했고 지우지 않은 결과 파일의 공개 번호 */

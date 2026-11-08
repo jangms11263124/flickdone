@@ -233,6 +233,127 @@ describe('자연어 3D 결과 등록·미리보기 (e2e)', () => {
     expect(storage.calls.filter((call) => call.op === 'copy')).toHaveLength(1);
   });
 
+  describe('등록 파일 이름 (S15P31D110-289)', () => {
+    const nameOf = async (fileId: string) =>
+      (
+        await context.db
+          .select({ name: s.uploadedFiles.originalName })
+          .from(s.uploadedFiles)
+          .where(eq(s.uploadedFiles.publicId, fileId))
+      )[0]?.name;
+    const acceptAs = (owner: OrderLogin, jobId: string, body: object) =>
+      accept(owner, jobId).send(body);
+    const jobRow = async (jobId: string) =>
+      (
+        await context.db
+          .select()
+          .from(s.modelJobs)
+          .where(eq(s.modelJobs.publicId, jobId))
+      )[0]!;
+
+    it('보낸 이름으로 등록하고 .stl을 붙인다. 다시 불러도 처음 이름 그대로', async () => {
+      const owner = await registerAndLogin(context);
+      const { jobId } = await storedJob(owner);
+      const { fileId } = modelJobAcceptedSchema.parse(
+        (
+          await acceptAs(owner, jobId, {
+            fileName: '  아기 고양이 피규어  ',
+          }).expect(200)
+        ).body,
+      );
+      expect(await nameOf(fileId)).toBe('아기 고양이 피규어.stl');
+      const again = modelJobAcceptedSchema.parse(
+        (await acceptAs(owner, jobId, { fileName: '다른 이름' }).expect(200))
+          .body,
+      );
+      expect(again.fileId).toBe(fileId);
+      expect(await nameOf(fileId)).toBe('아기 고양이 피규어.stl');
+
+      const other = await storedJob(owner);
+      const upper = modelJobAcceptedSchema.parse(
+        (
+          await acceptAs(owner, other.jobId, { fileName: '키링.STL' }).expect(
+            200,
+          )
+        ).body,
+      );
+      expect(await nameOf(upper.fileId)).toBe('키링.stl');
+    });
+
+    it('이름을 보내지 않으면 원본_수정 → 생성 대상 이름 → 작업 번호 순으로 정한다', async () => {
+      const owner = await registerAndLogin(context);
+      const edit = await storedJob(owner, { kind: 'PRECISE_EDIT' });
+      const edited = modelJobAcceptedSchema.parse(
+        (await accept(owner, edit.jobId).expect(200)).body,
+      );
+      expect(await nameOf(edited.fileId)).toBe('box_수정.stl');
+
+      // 다 만든 작업(box_수정)을 원본으로 다시 고치면 _수정을 겹쳐 붙이지 않는다
+      const again = await storedJob(owner, { kind: 'PRECISE_EDIT' });
+      const againRow = await jobRow(again.jobId);
+      await context.db
+        .update(s.modelJobs)
+        .set({
+          sourceFileId: null,
+          sourceJobId: (await jobRow(edit.jobId)).id,
+        })
+        .where(eq(s.modelJobs.id, againRow.id));
+      const twice = modelJobAcceptedSchema.parse(
+        (await accept(owner, again.jobId).expect(200)).body,
+      );
+      expect(await nameOf(twice.fileId)).toBe('box_수정.stl');
+
+      const named = await storedJob(owner);
+      await context.db
+        .update(s.modelJobs)
+        .set({
+          plan: {
+            ...PLAN,
+            generative: { ...PLAN.generative, subject: 'cute kitten/figure' },
+          },
+        })
+        .where(eq(s.modelJobs.publicId, named.jobId));
+      const subject = modelJobAcceptedSchema.parse(
+        (await accept(owner, named.jobId).expect(200)).body,
+      );
+      expect(await nameOf(subject.fileId)).toBe('cute kitten_figure.stl');
+
+      const plain = await storedJob(owner);
+      const fallback = modelJobAcceptedSchema.parse(
+        (await accept(owner, plain.jobId).expect(200)).body,
+      );
+      expect(await nameOf(fallback.fileId)).toBe(`${plain.jobId}.stl`);
+    });
+
+    it.each([
+      ['경로 문자', { fileName: '../a/b' }],
+      ['제어문자', { fileName: 'a\nb' }],
+      ['빈 이름', { fileName: '   ' }],
+      ['100자 초과', { fileName: '가'.repeat(101) }],
+      ['모르는 칸', { name: 'x' }],
+    ])('%s이면 400이고 파일을 만들지 않는다', async (_label, body) => {
+      const owner = await registerAndLogin(context);
+      const { jobId } = await storedJob(owner);
+      const res = await acceptAs(owner, jobId, body).expect(400);
+      expect(res.body).toMatchObject({
+        error: { code: 'VALIDATION_FAILED' },
+      });
+      expect(
+        await context.db
+          .select({ id: s.uploadedFiles.id })
+          .from(s.uploadedFiles)
+          .where(eq(s.uploadedFiles.ownerId, owner.user.id)),
+      ).toEqual([]);
+    });
+
+    it('남의 작업이면 본문이 틀려도 404가 먼저다', async () => {
+      const owner = await registerAndLogin(context);
+      const other = await registerAndLogin(context);
+      const { jobId } = await storedJob(owner);
+      await acceptAs(other, jobId, { fileName: 'a/b' }).expect(404);
+    });
+  });
+
   it('등록한 파일을 지웠으면 새 파일을 등록한다', async () => {
     const owner = await registerAndLogin(context);
     const { jobId } = await storedJob(owner);

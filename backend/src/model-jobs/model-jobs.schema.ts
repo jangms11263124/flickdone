@@ -196,6 +196,32 @@ export const modelJobResponseSchema = z.strictObject({
 });
 export type ModelJobResponse = z.infer<typeof modelJobResponseSchema>;
 
+/** 파일 이름에 쓸 수 없는 글자: 경로 구분·Windows 예약 문자·제어문자 */
+export function hasForbiddenFileNameChar(value: string) {
+  return [...value].some((c) => {
+    const code = c.codePointAt(0) ?? 0;
+    return code < 0x20 || code === 0x7f || '\\/:*?"<>|'.includes(c);
+  });
+}
+
+/** `POST /model-jobs/{jobId}/accept` 요청 (S15P31D110-289). 본문 없이 보내도 된다 */
+export const modelJobAcceptSchema = z.strictObject({
+  fileName: z
+    .string()
+    .trim()
+    .min(1)
+    .max(100)
+    .refine(
+      (value) => !hasForbiddenFileNameChar(value),
+      '파일 이름에 쓸 수 없는 글자가 있습니다',
+    )
+    .optional()
+    .describe(
+      '등록할 파일 이름(예: 해석의 한국어 대상 이름 "아기 고양이 피규어"). 끝의 .stl은 있어도 없어도 되고 서버가 붙인다. 생략하면 서버가 정한다: 원본을 고친 결과면 "{원본 이름}_수정", 생성이면 계획의 대상 이름(subject), 둘 다 없으면 작업 번호',
+    ),
+});
+export type ModelJobAcceptCommand = z.infer<typeof modelJobAcceptSchema>;
+
 /** `POST /model-jobs/{jobId}/accept` 응답: 등록한 MODEL 파일 (견적 품목에 넣는다) */
 export const modelJobAcceptedSchema = z.strictObject({ fileId: z.string() });
 export type ModelJobAccepted = z.infer<typeof modelJobAcceptedSchema>;
