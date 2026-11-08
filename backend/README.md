@@ -52,6 +52,8 @@ pnpm --filter backend start:dev                # http://localhost:3000/api/v1/he
 | `AI_MVP_MODEL_TIMEOUT_MS`·`AI_SPEC_TIMEOUT_MS`                                | `25000`·`120000`                       | 모델 호출 한 번·사양서 전사 한 번의 제한 시간. 자연어 3D 해석은 이 값과 무관하게 20초 고정                                                                                    |
 | `STATS_DATABASE_URL`                                                          | 없음                                   | 자연어 통계 조회 전용 읽기 로그인([아래](#자연어-통계-조회-읽기-계정-0021)). 없으면 그 API만 `503`                                                                            |
 | `REVIEW_BUSINESS_START_HOUR`·`REVIEW_BUSINESS_END_HOUR`                       | `9`·`18`                               | 검토 회신 목표 계산용 KST 영업시간                                                                                                                                            |
+| `SUPPLIER_NAME`·`SUPPLIER_BUSINESS_NUMBER`·`SUPPLIER_ADDRESS`                 | 없음                                   | 견적서·주문서 PDF 표 위 공급자 줄(이름·사업자번호·주소). 비우면 그 줄을 뺀다. 기업에서 실제 값을 받기 전까지 `.env.example`은 더미값                                          |
+| `SUPPLIER_SEAL_IMAGE`                                                         | 없음                                   | PDF 오른쪽 위 직인(PNG·JPEG 파일 경로). 비우거나 파일이 없거나 이미지가 아니면 직인만 뺀다                                                                                    |
 
 시험·평가 도구만 읽는 값: `WORKER_TEST_PYTHON`(워커를 실제로 띄우는 e2e의 Python 경로, 없으면 그 시험을 건너뜀), `AI_INTAKE_LIVE`·`AI_INTAKE_REPORT_DIR`(실제 모델 접수 시험), `SPEC_LIVE_CASES`(사양서 실제 모델 점검 대상).
 
@@ -72,6 +74,8 @@ pnpm --filter backend start:dev                # http://localhost:3000/api/v1/he
 | `PUBSUB_MODEL_JOB_TOPIC_ID`                                                   | 자연어 3D CPU 토픽                                         | 자연어 3D 작업이 CPU 단계에서 기다리다 접수 30분 뒤 `TIMEOUT` 실패 |
 | `QWEN_BASE_URL`·`QWEN_API_KEY`·`QWEN_MODEL`, `AI_MVP_ENABLE_MODEL=1`          | 모델 서버                                                  | AI 해석·사양서 전사·자연어 3D·통계 질문이 실패                     |
 | `STATS_DATABASE_URL`                                                          | 읽기 전용 로그인 주소                                      | 자연어 통계 조회만 `503`                                           |
+| `SUPPLIER_NAME`·`SUPPLIER_BUSINESS_NUMBER`·`SUPPLIER_ADDRESS`                 | 기업 공급자 정보                                           | PDF에 공급자 줄이 빠짐                                             |
+| `SUPPLIER_SEAL_IMAGE`                                                         | 이미지 안이나 마운트 경로의 직인 파일                      | PDF에 직인이 빠짐                                                  |
 
 서버를 처음 띄운 뒤 한 번 할 일:
 

@@ -1,4 +1,6 @@
+import { existsSync } from 'node:fs';
 import { HttpStatus } from '@nestjs/common';
+import type { ConfigService } from '@nestjs/config';
 import { inArray } from 'drizzle-orm';
 import { ApiError } from '../common/api-error';
 import type { Tx } from '../common/idempotency.service';
@@ -126,6 +128,40 @@ function row(line: Line, names: MasterNames): PdfCell[] {
   ];
 }
 
+/** 공급자 표기 (.env SUPPLIER_*). 기업 확인 전에는 더미값이고, 빈 항목은 쓰지 않는다 */
+export type Supplier = {
+  name?: string | undefined;
+  businessNumber?: string | undefined;
+  address?: string | undefined;
+  sealImage?: string | undefined;
+};
+/** 표 위에 쓰는 양쪽: 공급자와 받는 분(회원 이름. 비회원 견적·이름 없음은 `-`) */
+export type Parties = { supplier: Supplier; recipient: string | null };
+
+export function supplierFromEnv(config?: ConfigService): Supplier {
+  const seal = config?.get<string>('SUPPLIER_SEAL_IMAGE');
+  return {
+    name: config?.get<string>('SUPPLIER_NAME'),
+    businessNumber: config?.get<string>('SUPPLIER_BUSINESS_NUMBER'),
+    address: config?.get<string>('SUPPLIER_ADDRESS'),
+    sealImage: seal && existsSync(seal) ? seal : undefined, // 파일이 없으면 직인만 빼고 만든다
+  };
+}
+
+function partyMeta({ supplier, recipient }: Parties): [string, string][] {
+  const line = [
+    supplier.name,
+    supplier.businessNumber && `사업자번호 ${supplier.businessNumber}`,
+    supplier.address,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  return [
+    ...(line ? [['공급자', line] as [string, string]] : []),
+    ['받는 분', recipient ?? '-'],
+  ];
+}
+
 /** 견적서는 가격이 확정된 리비전만 (api.md 5장 목록의 totalWithVat와 같은 기준) */
 export function issuedQuote(
   detail: FinalizedQuote | { status: string },
@@ -155,12 +191,15 @@ export function quoteDocument(
   quote: FinalizedQuote,
   names: MasterNames,
   now: Date,
+  parties: Parties,
 ): PdfModel {
   const { summary } = quote;
   return {
     title: '견적서',
     number: `${quote.quoteNo} (r${quote.revisionNo})`,
+    seal: parties.supplier.sealImage,
     meta: [
+      ...partyMeta(parties),
       ['상태', QUOTE_STATUS[quote.status] ?? quote.status],
       ['출력일', kst(now)],
       ['유효기한', quote.expiresAt ? kst(quote.expiresAt, true) : '-'],
@@ -223,13 +262,16 @@ export function orderDocument(
   order: MemberOrderDetail,
   names: MasterNames,
   now: Date,
+  parties: Parties,
 ): PdfModel {
   const settled = ['CANCELLED', 'REJECTED'].includes(order.status);
   const remake = order.remakeCharge.totalKrw + order.remakeCharge.vatKrw;
   return {
     title: '주문서',
     number: order.orderNo,
+    seal: parties.supplier.sealImage,
     meta: [
+      ...partyMeta(parties),
       ['상태', ORDER_STATUS[order.status]],
       [
         '결제',

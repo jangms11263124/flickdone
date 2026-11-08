@@ -57,6 +57,11 @@ export const envSchema = z
       .string()
       .min(1)
       .default('flickdone <no-reply@flickdone.local>'),
+    // 견적서·주문서 PDF의 공급자 표기 (docs/api.md 7장 PDF 공통). 비우면 그 줄을 뺀다. 직인은 PNG·JPEG 파일 경로
+    SUPPLIER_NAME: z.string().min(1).max(200).optional(),
+    SUPPLIER_BUSINESS_NUMBER: z.string().min(1).max(40).optional(),
+    SUPPLIER_ADDRESS: z.string().min(1).max(200).optional(),
+    SUPPLIER_SEAL_IMAGE: z.string().min(1).max(1000).optional(),
     // S3 호환 파일 저장소 (docs/erd.md 1.4). 로컬은 compose의 MinIO, 운영은 KakaoCloud Object Storage.
     // 넷 다 비우면 앱은 뜨고 저장소를 쓰는 요청만 503 STORAGE_UNAVAILABLE
     // z.url()만으로는 http:// 없는 minio:9000도 통과해 첫 호출에서야 실패한다
