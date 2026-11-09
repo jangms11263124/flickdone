@@ -1769,7 +1769,7 @@ interface AiService {
   }>;
 
   // F2-04: DFM 결과 → 고객 언어 설명 (확정 후 비동기 호출, 시간 제한)
-  // 연결: 견적 받기·옵션 변경·운영자 조정이 커밋된 뒤 품목별로 WARN·FAIL만 보낸다(DFM_EXPLAIN_ENABLE_MODEL=1, 기한 15초, 재시도 없음).
+  // 연결: 견적 받기·옵션 변경·운영자 조정이 커밋된 뒤 품목별로 WARN·FAIL만 보낸다(DFM_EXPLAIN_ENABLE_MODEL=1, 서버마다 한 번에 1개씩 차례로, 기한은 자기 차례부터 15초, 재시도 없음, 밀린 설명 50개를 넘으면 기본 문구).
   // 실패·시간 초과·꺼짐이면 기본 문구 그대로. 내부 입력은 리비전·품목·분석·재질·정책 버전과 숫자 원문(문자열)이다 (docs/ai/113-BE-explanation-contract.md)
   explainDfm(input: {
     checks: { ruleCode: string; verdict: string; measured?: number; threshold?: number }[];

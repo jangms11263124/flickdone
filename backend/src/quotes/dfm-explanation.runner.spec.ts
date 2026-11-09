@@ -1,10 +1,16 @@
+import { randomUUID } from 'node:crypto';
+import { Logger } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
+import type { ExplanationRequest } from '../ai/dfm-explanation.types';
 import { QwenDfmExplanationProvider } from '../ai/qwen-dfm-explanation.provider';
 import type { Env } from '../config/env';
 import type { Db } from '../db/drizzle.module';
+import type { DfmCheck } from '../dfm/dfm-rules';
 import {
   createDfmExplanationModel,
   DfmExplanationRunner,
+  MAX_PENDING_EXPLANATIONS,
+  type DfmExplanationJob,
 } from './dfm-explanation.runner';
 
 const config = (values: Partial<Env>) =>
@@ -46,5 +52,101 @@ describe('DFM 설명 설정 (DFM_EXPLAIN_ENABLE_MODEL)', () => {
         }),
       ),
     ).toBeInstanceOf(QwenDfmExplanationProvider);
+  });
+});
+
+describe('DFM 설명 차례 처리 (공용 AI 대기열 보호)', () => {
+  const warn: DfmCheck = {
+    ruleCode: 'MIN_WALL',
+    verdict: 'WARN',
+    measured: 0.5,
+    threshold: 0.6,
+    rawMeasured: '0.5',
+    unit: 'MM',
+    explanation: '기본 문구',
+  };
+  const job = (count: number): DfmExplanationJob => ({
+    quoteId: randomUUID(),
+    quoteNo: 'Q-1',
+    quoteRevisionId: randomUUID(),
+    policyVersion: 'v1',
+    items: Array.from({ length: count }, () => ({
+      quoteRevisionItemId: randomUUID(),
+      meshAnalysisId: randomUUID(),
+      materialCode: 'STD_GREY',
+      checks: [warn],
+    })),
+  });
+  // 저장은 시험하지 않는다 (e2e에서 확인)
+  const db = { transaction: () => Promise.resolve() } as unknown as Db;
+  /** release 전까지 답하지 않는 모델. 동시에 몇 개 불렸는지 센다 */
+  function gatedModel() {
+    let open!: () => void;
+    const gate = new Promise<void>((resolve) => (open = resolve));
+    const state = { active: 0, maxActive: 0, calls: 0 };
+    const model = {
+      complete: async (request: ExplanationRequest) => {
+        state.calls++;
+        state.active++;
+        state.maxActive = Math.max(state.maxActive, state.active);
+        await gate;
+        state.active--;
+        return { rawOutput: request.requestId, model: 'm', latencyMs: 1 };
+      },
+    };
+    return { model, state, release: () => open() };
+  }
+  const nextTick = () => new Promise((resolve) => setImmediate(resolve));
+  beforeEach(() => {
+    jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  it('WARN 품목이 여러 개여도 한 번에 1개씩 차례로 부른다 (여러 견적도 같은 줄)', async () => {
+    const { model, state, release } = gatedModel();
+    const runner = new DfmExplanationRunner(db, model);
+    runner.start(job(3));
+    runner.start(job(2));
+    await nextTick();
+    expect(state).toMatchObject({ calls: 1, active: 1 });
+    release();
+    await runner.settled();
+    expect(state).toMatchObject({ calls: 5, maxActive: 1 });
+  });
+
+  it('모두 PASS인 품목은 차례에 넣지 않는다', async () => {
+    const { model, state, release } = gatedModel();
+    release();
+    const runner = new DfmExplanationRunner(db, model);
+    const passed = job(2);
+    passed.items[0]!.checks = [{ ...warn, verdict: 'PASS', measured: 1 }];
+    runner.start(passed);
+    await runner.settled();
+    expect(state.calls).toBe(1);
+  });
+
+  it('밀린 설명이 상한이면 새 품목은 부르지 않고 기본 문구로 둔다', async () => {
+    const { model, state, release } = gatedModel();
+    const runner = new DfmExplanationRunner(db, model);
+    runner.start(job(MAX_PENDING_EXPLANATIONS + 3));
+    release();
+    await runner.settled();
+    expect(state.calls).toBe(MAX_PENDING_EXPLANATIONS);
+    // 줄이 비면 다시 받는다
+    runner.start(job(1));
+    await runner.settled();
+    expect(state.calls).toBe(MAX_PENDING_EXPLANATIONS + 1);
+  });
+
+  it('종료가 시작되면 기다리지 않고, 차례가 안 온 설명과 새 설명은 건너뛴다', async () => {
+    const { model, state, release } = gatedModel();
+    const runner = new DfmExplanationRunner(db, model);
+    runner.start(job(3));
+    await nextTick();
+    expect(runner.beforeApplicationShutdown()).toBeUndefined();
+    runner.start(job(1));
+    release();
+    await runner.settled();
+    expect(state.calls).toBe(1);
   });
 });
