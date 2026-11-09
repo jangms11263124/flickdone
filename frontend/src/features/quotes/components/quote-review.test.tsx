@@ -45,7 +45,9 @@ function inReview(
   });
 }
 
-const rows = () => within(screen.getByRole('list')).getAllByRole('listitem');
+/** 견적 품목 목록 (진행 상황 타임라인과 나눈다) */
+const itemList = () => screen.getByRole('list', { name: /견적 품목/ });
+const rows = () => within(itemList()).getAllByRole('listitem');
 
 afterEach(() => {
   cleanup();
@@ -67,8 +69,8 @@ const requoteButton = () =>
 
 /** 상태 배지. 상태는 안내 글로도 알리므로 아이콘 없이 글자만 */
 const statusBadge = (label: string) => {
-  const badge = screen.getByText(label);
-  expect(badge.closest('[data-slot="badge"]')).toBe(badge);
+  // 진행 상황의 '반려' 단계와 나눈다
+  const badge = screen.getByText(label, { selector: '[data-slot="badge"]' });
   expect(badge.querySelector('svg')).toBeNull();
   return badge;
 };
@@ -135,7 +137,7 @@ describe('QuoteReview', () => {
     expect(screen.queryAllByRole('button')).toHaveLength(0);
     // 읽는 순서: 안내 → 품목 → 버튼
     expect(
-      screen.getByRole('list').compareDocumentPosition(links[0]) &
+      itemList().compareDocumentPosition(links[0]) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
   });
@@ -163,6 +165,148 @@ describe('QuoteReview', () => {
     expect(
       screen.getByRole('link', { name: '새 견적 받기' }).getAttribute('class'),
     ).not.toContain('bg-primary');
+  });
+
+  it('반려 사유가 오면 안내 상자에 사유와 회신 시각을 보이고, 메일 안내는 뺀다', () => {
+    const reason = '두께 0.3mm 벽은 출력 중 부러져요.';
+    render(
+      <QuoteReview
+        quote={{
+          ...rejectedQuote(),
+          rejection: { reason, rejectedAt: '2026-10-21T06:40:00Z' },
+        }}
+        names={null}
+      />,
+    );
+
+    const notice = screen.getByRole('region', { name: '견적이 반려됐어요' });
+    // 읽는 순서: 제목 → '반려 사유' → 사유 → 회신 시각
+    expect(
+      within(notice)
+        .getAllByText(/./, { selector: 'h2, p' })
+        .map((el) => el.textContent),
+    ).toEqual([
+      '견적이 반려됐어요',
+      '반려 사유',
+      reason,
+      '회신 2026-10-21 15:40',
+    ]);
+    expect(
+      within(notice).getByText('2026-10-21 15:40').getAttribute('dateTime'),
+    ).toBe('2026-10-21T06:40:00Z');
+    expect(screen.queryByText(/메일로 보낸 반려 사유/)).toBeNull();
+  });
+
+  it('긴 사유는 줄이지 않고 운영자가 적은 줄바꿈대로 다 보이며, 긴 낱말도 상자 안에서 줄을 바꾼다', () => {
+    const reason = `${'얇은 벽을 보강해주세요. '.repeat(80)}\n\nhttps://flickdone.co.kr/guide/${'a'.repeat(200)}`;
+    render(
+      <QuoteReview
+        quote={{
+          ...rejectedQuote(),
+          rejection: { reason, rejectedAt: '2026-10-21T06:40:00Z' },
+        }}
+        names={null}
+      />,
+    );
+
+    const text = screen.getByText(
+      (_, el) => el?.tagName === 'P' && el.textContent === reason,
+    );
+    expect(text.className).toContain('whitespace-pre-line');
+    expect(text.className).toContain('wrap-anywhere');
+    expect(text.className).not.toMatch(/truncate|line-clamp/);
+  });
+
+  it('사유 없이 반려돼도 회신 시각은 진행 시각에서 가져와 보인다', () => {
+    render(
+      <QuoteReview
+        quote={{
+          ...rejectedQuote(),
+          timeline: {
+            ...rejectedQuote().timeline,
+            reviewRequestedAt: '2026-10-20T02:01:00Z',
+            repliedAt: '2026-10-21T06:40:00Z',
+          },
+        }}
+        names={null}
+      />,
+    );
+
+    const notice = screen.getByRole('region', { name: '견적이 반려됐어요' });
+    expect(
+      within(notice).getByText(
+        '메일로 보낸 반려 사유를 확인하고 새 견적을 받아주세요.',
+      ),
+    ).toBeTruthy();
+    expect(within(notice).getByText('2026-10-21 15:40')).toBeTruthy();
+  });
+
+  it('검토 중이면 진행 상황에 단계별 시각을 넣고, 값이 없는 단계는 시각 없이 둔다', () => {
+    render(
+      <QuoteReview
+        quote={{
+          ...inReview([2]),
+          timeline: {
+            receivedAt: '2026-10-20T01:58:00Z',
+            interpretedAt: null,
+            dfmCheckedAt: '2026-10-20T02:01:00Z',
+            reviewRequestedAt: '2026-10-20T02:01:00Z',
+            repliedAt: null,
+          },
+        }}
+        names={null}
+      />,
+    );
+
+    const steps = within(
+      screen.getByRole('list', { name: '진행 상황' }),
+    ).getAllByRole('listitem');
+    expect(steps.map((step) => step.textContent)).toEqual([
+      '파일 접수2026-10-20 10:58',
+      'AI 해석',
+      '제작 가능 여부 검사2026-10-20 11:01',
+      '운영자 확인2026-10-20 11:01진행 중',
+      '회신예정',
+    ]);
+    expect(steps.map((step) => step.getAttribute('aria-current'))).toEqual([
+      null,
+      null,
+      null,
+      'step',
+      null,
+    ]);
+    // 진행 상황은 안내 다음, 품목 앞
+    expect(
+      screen
+        .getByRole('list', { name: '진행 상황' })
+        .compareDocumentPosition(itemList()) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it('반려되면 진행 상황의 마지막 단계가 반려 시각을 단 지금 단계다', () => {
+    render(
+      <QuoteReview
+        quote={{
+          ...rejectedQuote(),
+          rejection: { reason: '사유', rejectedAt: '2026-10-21T06:40:00Z' },
+          timeline: {
+            receivedAt: '2026-10-20T01:58:00Z',
+            interpretedAt: '2026-10-20T01:59:00Z',
+            dfmCheckedAt: '2026-10-20T02:01:00Z',
+            reviewRequestedAt: '2026-10-20T02:01:00Z',
+            repliedAt: '2026-10-21T06:40:00Z',
+          },
+        }}
+        names={null}
+      />,
+    );
+
+    const steps = within(
+      screen.getByRole('list', { name: '진행 상황' }),
+    ).getAllByRole('listitem');
+    expect(steps.at(-1)?.textContent).toBe('반려2026-10-21 15:40');
+    expect(steps.at(-1)?.getAttribute('aria-current')).toBe('step');
+    expect(steps[3].textContent).toBe('운영자 확인2026-10-20 11:01');
   });
 
   it('같은 파일로 다시 받으면 파일과 조건으로 새 견적을 만들고 02 제작 조건으로 간다', async () => {

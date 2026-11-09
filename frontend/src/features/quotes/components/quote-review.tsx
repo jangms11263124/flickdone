@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { QuoteStatusBadge } from '@/components/status/status-badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Sentences } from '@/components/ui/sentences';
-import { formatQuantity } from '@/lib/format';
+import { formatKstDateTime, formatQuantity } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type {
   CatalogNames,
@@ -15,10 +15,12 @@ import type {
 import { useRequote } from '../hooks/use-requote';
 import { itemConditions, revisionLabel } from '../utils/quote-sheet';
 import { expectedReplyText, reviewTargetNos } from '../utils/quote-review';
+import { replyAt } from '../utils/review-timeline';
 import { ItemTitle } from './item-title';
+import { ReviewTimeline } from './review-timeline';
 
-// 반려 사유는 고객 조회 응답에 없고 반려 메일(QUOTE_REJECTED)에만 들어간다 (docs/api.md 6장 공통 규칙, BE notification-mail.ts).
-// 승인 · 조정 · 반려되면 BE가 회원에게 결과 메일을 보낸다 (review-task.service notifyCustomer)
+// 승인 · 조정 · 반려되면 BE가 회원에게 결과 메일을 보낸다 (review-task.service notifyCustomer).
+// 반려 사유는 응답의 rejection.reason(반려 메일과 같은 글)으로 보이고, 사유가 없을 때만 메일 안내를 남긴다 (docs/api.md 5장, S15P31D110-286)
 const NOTICE = {
   IN_REVIEW: {
     title: '운영자가 확인하고 있어요',
@@ -38,7 +40,8 @@ const NOTICE = {
  * 06 검토 중 안내 · 06-2 반려 안내 (F2-09). 05 견적서와 같은 주소에서 IN_REVIEW · REJECTED일 때 보인다.
  * 견적 흐름 밖이라 위 단계 표시 없이 헤더는 내 주문 · 견적(quote-sheet.tsx). 견적 받기 직후 한 번 보고 나면 내 견적에서 다시 연다.
  * 제목줄은 05와 같게 두어 상태가 바뀌어도 같은 자리에서 배지만 바뀌고, 상태는 그 아래 상태 색 안내로 크게 알린다.
- * 읽는 순서대로 제목 → 안내 → 품목 → 나가는 버튼. 와이어프레임과 다른 점은 docs/screens.md 5장 23번
+ * 읽는 순서대로 제목 → 안내(반려면 사유 · 회신 시각) → 진행 상황 → 품목 → 나가는 버튼.
+ * 와이어프레임과 다른 점은 docs/screens.md 5장 23 · 95 · 96번
  */
 export function QuoteReview({
   quote,
@@ -50,6 +53,8 @@ export function QuoteReview({
   const rejected = quote.status === 'REJECTED';
   const notice = NOTICE[rejected ? 'REJECTED' : 'IN_REVIEW'];
   const reply = rejected ? null : expectedReplyText(quote.review);
+  const reason = rejected ? (quote.rejection?.reason ?? null) : null;
+  const repliedAt = rejected ? replyAt(quote) : null;
 
   return (
     <div className="grid gap-6 pt-6 pb-10 md:pt-8 md:pb-12">
@@ -78,15 +83,33 @@ export function QuoteReview({
         >
           {notice.title}
         </h2>
-        <p className="text-body text-foreground">{notice.description}</p>
+        {reason ? (
+          <div className="grid gap-1 pt-1">
+            <p className="text-label text-muted-foreground">반려 사유</p>
+            {/* 운영자가 적은 줄바꿈을 살리고, 띄어쓰기 없이 긴 낱말(파일 이름 · 주소)도 상자 안에서 줄을 바꾼다. 줄이지 않고 다 보인다 */}
+            <p className="text-body whitespace-pre-line text-foreground wrap-anywhere">
+              {reason}
+            </p>
+          </div>
+        ) : (
+          <p className="text-body text-foreground">{notice.description}</p>
+        )}
         {reply && (
           <p className="text-body text-foreground">
             예상 회신{' '}
             <span className="font-semibold tabular-nums">{reply}</span>
           </p>
         )}
+        {repliedAt && (
+          <p className="text-body text-foreground">
+            회신{' '}
+            <time dateTime={repliedAt} className="font-semibold tabular-nums">
+              {formatKstDateTime(repliedAt)}
+            </time>
+          </p>
+        )}
       </section>
-      {/* 진행 타임라인(06 처리 현황, docs/screens.md 5장 10번) 자리. S15P31D110-49 컴포넌트가 오면 여기에 넣는다 */}
+      <ReviewTimeline quote={quote} />
       <ReviewItems quote={quote} names={names} rejected={rejected} />
       {rejected ? <RejectedActions quote={quote} /> : <ReviewActions />}
     </div>
@@ -174,7 +197,10 @@ function ReviewItems({
           </p>
         )}
       </div>
-      <ul className="divide-y divide-border overflow-hidden rounded-card border border-border bg-card">
+      <ul
+        aria-labelledby="review-items-title"
+        className="divide-y divide-border overflow-hidden rounded-card border border-border bg-card"
+      >
         {quote.items.map((item) => (
           <ReviewItemRow
             key={item.itemNo}
