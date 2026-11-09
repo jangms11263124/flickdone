@@ -46,7 +46,13 @@ function renderLogin() {
         <LoginForm />
       </Activity>,
     );
-  return { hide };
+  const show = () =>
+    view.rerender(
+      <Activity mode="visible">
+        <LoginForm />
+      </Activity>,
+    );
+  return { hide, show };
 }
 
 function fillAndSubmit() {
@@ -124,6 +130,53 @@ describe('LoginForm', () => {
     expect(
       screen.getByRole('link', { name: '비밀번호 찾기' }).getAttribute('href'),
     ).toBe('/password-reset');
-    expect(screen.getAllByText('준비 중')).toHaveLength(1); // 로그인 유지만
+    // 로그인 유지도 준비 중이 아니다 (S15P31D110-206)
+    expect(screen.queryAllByText('준비 중')).toHaveLength(0);
+  });
+
+  it('로그인 유지는 꺼 둔 채로 시작하고, 그대로 로그인하면 rememberMe: false를 보낸다', async () => {
+    const calls = fakeBackend({
+      'POST /api/v1/auth/login': () => apiError(401, 'INVALID_CREDENTIALS'),
+    });
+    render(<LoginForm />);
+    const remember = screen.getByRole('checkbox', { name: '로그인 유지' });
+    expect((remember as HTMLInputElement).checked).toBe(false);
+    expect((remember as HTMLInputElement).disabled).toBe(false);
+
+    fillAndSubmit();
+
+    await screen.findByText('이메일과 비밀번호를 다시 확인해주세요.');
+    expect(calls[0]?.body).toEqual({
+      email: 'buyer@example.com',
+      password: TYPED_PASSWORD,
+      rememberMe: false,
+    });
+  });
+
+  it('로그인 유지를 체크하면 rememberMe: true를 보낸다 (14일 유지)', async () => {
+    const calls = fakeBackend({
+      'POST /api/v1/auth/login': () => apiError(401, 'INVALID_CREDENTIALS'),
+    });
+    render(<LoginForm />);
+    fireEvent.click(screen.getByRole('checkbox', { name: '로그인 유지' }));
+
+    fillAndSubmit();
+
+    await screen.findByText('이메일과 비밀번호를 다시 확인해주세요.');
+    expect(calls[0]?.body).toMatchObject({ rememberMe: true });
+  });
+
+  it('다른 화면으로 옮겨 숨으면 로그인 유지 체크도 끈다', () => {
+    const { hide, show } = renderLogin();
+    fireEvent.click(screen.getByRole('checkbox', { name: '로그인 유지' }));
+    hide();
+    show();
+    expect(
+      (
+        screen.getByRole('checkbox', {
+          name: '로그인 유지',
+        }) as HTMLInputElement
+      ).checked,
+    ).toBe(false);
   });
 });

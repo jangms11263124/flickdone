@@ -2,6 +2,7 @@ import { NETWORK_ERROR, isApiError } from '@/lib/api';
 import { INVALID_EMAIL_MESSAGE } from '@/shared/utils/email';
 import { invalidFields } from '@/shared/utils/api-validation';
 import {
+  AGREEMENTS_MESSAGE,
   PASSWORD_LENGTH_MESSAGE,
   type LoginField,
   type SignupField,
@@ -62,6 +63,14 @@ export function signupFailure(error: unknown): AuthFailure<SignupField> {
   }
   if (fields.includes('password')) {
     return { message: PASSWORD_LENGTH_MESSAGE, field: 'password' };
+  }
+  // 약관 미동의는 묶음(`agreements`)이나 한 항목(`agreements.privacyPolicy`)을 가리킨다
+  if (
+    fields.some(
+      (path) => path === 'agreements' || path.startsWith('agreements.'),
+    )
+  ) {
+    return { message: AGREEMENTS_MESSAGE, field: 'agreements' };
   }
   if (isApiError(error, NETWORK_ERROR)) return { message: NETWORK_MESSAGE };
   return { message: '잠시 후 다시 가입해주세요.' };

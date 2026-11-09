@@ -27,6 +27,7 @@ import {
 import {
   EMPTY_SIGNUP,
   SIGNUP_FIELDS,
+  agreedToAll,
   firstErrorField,
   toSignupBody,
   validateSignup,
@@ -58,8 +59,8 @@ const withoutPasswords = (current: SignupValues): SignupValues =>
 
 /**
  * 01-2 회원가입 (F3-01). 가입하면 바로 로그인 상태가 되어(docs/api.md 2장) 돌아갈 주소나 견적 시작으로 간다.
- * 약관 동의는 화면에서만 확인한다. 가입 API에 받을 칸이 없어 서버 저장 여부는 BE와 확인 중이다 (S15P31D110-125).
- * 와이어프레임의 회사명(선택)은 정의서 F3-01에 없어 받지 않는다 (docs/screens.md 5장 16번)
+ * 필수 약관 동의는 가입 요청에 함께 보내 서버가 동의 기록(시각 · 약관 버전)을 남긴다. 서버가 미동의로 거절하면
+ * 약관 동의 칸 오류로 보인다 (S15P31D110-206). 와이어프레임의 회사명(선택)은 정의서 F3-01에 없어 받지 않는다 (docs/screens.md 5장 16번)
  */
 export function SignupForm() {
   const next = useSearchParams().get('next');
@@ -129,18 +130,33 @@ export function SignupForm() {
       focusError(first);
       return;
     }
+    // validateSignup이 이미 확인했다. 요청 본문(약관 둘 다 true)에 맞게 타입을 좁힌다
+    if (!agreedToAll(values)) return;
+    const body = toSignupBody(values);
 
     submitting.current = true;
     startTransition(async () => {
       let session: AuthSession;
       try {
-        session = await requestSignup(toSignupBody(values));
+        session = await requestSignup(body);
       } catch (error) {
         const failure = signupFailure(error);
         if (failure.field) {
           const { field } = failure;
-          flushSync(() => setErrors({ [field]: failure.message }));
-          focusError(field);
+          flushSync(() => {
+            setErrors({ [field]: failure.message });
+            // 서버가 동의를 받지 못했다. 체크한 채로 "동의해주세요"만 보이면 맞지 않으니 풀어서 다시 체크하게 한다
+            if (field === 'agreements') {
+              setValues((current) => ({
+                ...current,
+                agreeTerms: false,
+                agreePrivacy: false,
+              }));
+            }
+          });
+          // 약관은 모두 풀었으니 첫 항목으로
+          if (field === 'agreements') focusField(formRef.current, 'agreeTerms');
+          else focusError(field);
         } else {
           setFormError(failure.message);
         }

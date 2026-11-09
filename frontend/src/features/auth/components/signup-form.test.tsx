@@ -10,6 +10,7 @@ import {
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { apiError, fakeBackend, json } from '@/lib/api/test-backend';
 import { EMAIL_TAKEN_MESSAGE } from '../utils/auth-error-message';
+import { AGREEMENTS_MESSAGE } from '../utils/auth-validation';
 import { useSessionStore } from '../stores/session-store';
 import { SignupForm } from './signup-form';
 
@@ -114,5 +115,57 @@ describe('SignupForm', () => {
     expect(await screen.findByText(EMAIL_TAKEN_MESSAGE)).toBeTruthy();
     expect(input('비밀번호').value).toBe(TYPED_PASSWORD);
     expect(input('비밀번호 확인').value).toBe(TYPED_PASSWORD);
+  });
+
+  it('체크한 필수 약관 동의를 가입 요청에 함께 보낸다 (S15P31D110-206)', async () => {
+    const calls = fakeBackend({
+      'POST /api/v1/auth/signup': () => apiError(409, 'EMAIL_ALREADY_EXISTS'),
+    });
+    renderSignup();
+    fillAndSubmit();
+
+    await screen.findByText(EMAIL_TAKEN_MESSAGE);
+    expect(calls[0]?.body).toEqual({
+      email: 'buyer@example.com',
+      password: TYPED_PASSWORD,
+      agreements: { termsOfService: true, privacyPolicy: true },
+    });
+  });
+
+  it('서버가 약관 미동의로 거절하면 체크를 풀고 약관 동의 칸 오류로 보이며 첫 항목으로 포커스를 옮긴다', async () => {
+    fakeBackend({
+      'POST /api/v1/auth/signup': () =>
+        json(400, {
+          error: {
+            code: 'VALIDATION_FAILED',
+            message: '',
+            details: {
+              fields: [{ path: 'agreements.privacyPolicy', reason: 'Invalid' }],
+            },
+          },
+        }),
+    });
+    renderSignup();
+    fillAndSubmit();
+
+    const message = await screen.findByText(AGREEMENTS_MESSAGE);
+    const terms = screen.getByRole('checkbox', {
+      name: '[필수] 서비스 이용약관',
+    });
+    const checked = (name: string) =>
+      (screen.getByRole('checkbox', { name }) as HTMLInputElement).checked;
+    expect(terms.getAttribute('aria-invalid')).toBe('true');
+    expect(terms.getAttribute('aria-describedby')).toBe(message.id);
+    expect(document.activeElement).toBe(terms);
+    // 체크한 채로 "동의해주세요"가 보이지 않게 다시 체크하도록 푼다
+    expect(checked('모두 동의')).toBe(false);
+    expect(checked('[필수] 서비스 이용약관')).toBe(false);
+    expect(checked('[필수] 개인정보 수집 · 이용')).toBe(false);
+    // 제출 버튼 위 알림으로 겹쳐 보이지 않는다
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    // 체크를 고치면 지난 오류는 지운다
+    fireEvent.click(terms);
+    expect(screen.queryByText(AGREEMENTS_MESSAGE)).toBeNull();
   });
 });

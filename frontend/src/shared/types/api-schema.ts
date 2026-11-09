@@ -1280,6 +1280,18 @@ export interface operations {
           password: string;
           name?: string;
           phone?: string;
+          agreements: {
+            /**
+             * @description 서비스 이용약관 동의
+             * @enum {boolean}
+             */
+            termsOfService: true;
+            /**
+             * @description 개인정보 수집·이용 동의
+             * @enum {boolean}
+             */
+            privacyPolicy: true;
+          };
         };
       };
     };
@@ -1390,6 +1402,8 @@ export interface operations {
           /** Format: email */
           email: string;
           password: string;
+          /** @description 로그인 유지. true면 refresh 쿠키 14일 영속, false·생략이면 세션 쿠키(브라우저 닫으면 삭제)·서버 만료 1일 */
+          rememberMe?: boolean;
         };
       };
     };
