@@ -587,7 +587,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
     { "itemNo": 2, "file": { "fileId": "fil_8Kd2xQ", "name": "SHP-095_dfm_overhang.stl" }, "analysis": { "status": "SUCCEEDED" }, "calcStatus": "COMPUTED", "pricingSource": "ENGINE",
       "options": { "materialCode": "STD_GREY", "layerHeightMm": 0.1, "quantity": 20, "finishCodes": ["BASIC", "SUPPORT_REMOVAL", "SANDING"], "orientation": "ORIGINAL" },
       "price": { "unitPrice": 13268, "quantityDiscountRate": 0.95, "lineFixedCost": 2000, "lineTotal": 254092 }, "leadTimeBusinessDays": 6,
-      "dfm": { "verdict": "WARN", "checks": [ { "ruleCode": "OVERHANG", "verdict": "WARN", "measured": 0.411, "threshold": 0.3, "explanation": "아래로 기울어진 면이 많아(41%) 서포트 자국이 남거나 표면이 거칠 수 있어요." } ] } },
+      "dfm": { "verdict": "WARN", "checks": [ { "ruleCode": "OVERHANG", "verdict": "WARN", "measured": 0.411, "threshold": 0.3, "explanation": "아래로 기울어진 면이 많아(41%) 서포트 자국이 남거나 표면이 거칠 수 있어요.", "explanationSource": "DEFAULT" } ] } },
     { "itemNo": 3, "file": { "fileId": "fil_5Qp1mN", "name": "SHP-022_sphere.stl" }, "analysis": { "status": "SUCCEEDED" }, "calcStatus": "COMPUTED", "pricingSource": "ENGINE",
       "options": { "materialCode": "CLEAR", "layerHeightMm": 0.05, "quantity": 30, "finishCodes": ["BASIC", "SUPPORT_REMOVAL", "CLEAR_COAT"], "orientation": "ORIGINAL" },
       "price": { "unitPrice": 51368, "quantityDiscountRate": 0.9, "lineFixedCost": 2000, "lineTotal": 1388936 }, "leadTimeBusinessDays": 6, "dfm": { "verdict": "PASS", "checks": [] } }
@@ -600,6 +600,8 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 ```
 
 **금액**: [계산 공식](./pricing-formula.md)의 샘플 P02·P03·P04(품목)와 Q02(견적서 합계) 그대로. `lineTotal` = 품목 합계(공급가), `lineFixedCost` = 품목당 1회 후공정비. `summary.total`·`vat`·`totalWithVat`는 아래 공통 규칙의 합계.
+
+**DFM 설명 출처** (`dfm.checks[].explanationSource`): `DEFAULT` = 규칙 기본 문구, `AI` = 견적 확정 뒤 AI가 고객 언어로 바꾼 설명([12.2](#122-ai-모듈), ERD 4.12). 견적 받기 응답은 늘 `DEFAULT`이고, WARN·FAIL 설명은 몇 초 뒤 `AI`로 바뀔 수 있다(바뀌면 `QUOTE_UPDATED`). 이 응답·리비전 상세·검토 건 상세가 같은 값을 준다. 미리보기(`estimate`)는 저장 전이라 늘 `DEFAULT`. 배지 등 표시는 FE가 정한다
 
 **고객 응답과 운영자 응답**
 - 고객 응답의 `price`는 `unitPrice`·`quantityDiscountRate`·`lineFixedCost`·`lineTotal`만. 고객 견적서에 마진을 보여 주지 않으며, 원가 항목을 보여 주면 마진이 역산되므로 재료비·장비비·후공정비·원가·마진율·마진·RAG 계수도 함께 뺀다. `pricingSource = MANUAL`인 품목도 고객 응답 형식은 같다
@@ -667,7 +669,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 
 ### `GET /quotes/{quoteNo}/events` — 변경 신호 (SSE)
 
-`{ "type": "QUOTE_UPDATED" }` 신호만 보낸다(`data:` 줄). 보내는 때: 어느 품목이든 분석 완료·실패, 검토 결과, 만료(1시간마다 도는 견적 만료 작업), 서버의 신호 연결이 끊겼다 다시 연결될 때(그사이 놓친 신호 보완). 알림 유실에 대비해 프론트는 분석이 `QUEUED`·`RUNNING`인 동안 3초마다 `GET /quotes/{quoteNo}`로 다시 본다 ([1. 핵심 흐름](#1-핵심-흐름)).
+`{ "type": "QUOTE_UPDATED" }` 신호만 보낸다(`data:` 줄). 보내는 때: 어느 품목이든 분석 완료·실패, 검토 결과, 만료(1시간마다 도는 견적 만료 작업), AI 설명 저장(견적 확정 뒤 DFM 설명을 AI 문구로 바꿨을 때. AI가 실패해 기본 문구 그대로면 보내지 않음), 서버의 신호 연결이 끊겼다 다시 연결될 때(그사이 놓친 신호 보완). 알림 유실에 대비해 프론트는 분석이 `QUEUED`·`RUNNING`인 동안 3초마다 `GET /quotes/{quoteNo}`로 다시 본다 ([1. 핵심 흐름](#1-핵심-흐름)).
 
 - 소유는 연결할 때 한 번 확인한다. 남의·없는·버린 견적은 `404`, 운영자·관리자는 `403`. 이때는 스트림을 열지 않고 JSON 오류로 답한다
 - 30초마다 주석 줄(`: ping`)로 연결을 유지한다(프록시 읽기 제한 대비). 서버가 꺼지면 스트림이 끝나므로 프론트는 다시 연결한다
@@ -814,7 +816,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 - `DUE_DATE_TOO_SHORT`는 품목 중 가장 긴 예상 납기와 비교한다
 - 견적서 합계가 최소 주문 금액(그 리비전 정책의 `PRICING.minimum_order_krw`, 기본 2만 원) 미만이어도 확정은 된다. 응답에 `minimumOrderMet: false`, `shortfallKrw`. 구매는 `409 MINIMUM_ORDER_NOT_MET`
 - 키워드 검사·검토 사유 코드 목록: [ERD 설계서](./erd.md) 4장 견적
-- AI 호출을 확정에서 떼어 낸다: AI DFM 설명은 부르지 않고 기본 문구로 저장한다(AI 설명은 미구현, ERD 4.12). 임베딩도 분석 직후 비동기로 만들어 두고, 없으면 잠금 밖에서 5초 안에 한 번 시도한다 → 확정이 AI 지연·장애에 묶이지 않는다
+- AI 호출을 확정에서 떼어 낸다: AI DFM 설명은 부르지 않고 기본 문구로 저장한 뒤, 커밋 뒤에 비동기로 채운다(ERD 4.12). 임베딩도 분석 직후 비동기로 만들어 두고, 없으면 잠금 밖에서 5초 안에 한 번 시도한다 → 확정이 AI 지연·장애에 묶이지 않는다
 
 **에러**: `400 VALIDATION_FAILED` (품목 0개, 옵션 누락, 수량·레이어 두께 범위, 비활성 재질) · `400 MATERIAL_FINISH_INCOMPATIBLE` (둘 다 `details.itemNo`) · `401 LOGIN_REQUIRED` (`details.reason: REVIEW_REQUIRED`) · `409 QUOTE_NOT_EDITABLE` · `409 QUOTE_NOT_READY` (`details.itemNos`) · `409 REVIEW_CONFIRMATION_REQUIRED` (`details.reviewNotice`·`reviewItemNos`) · `422 FILE_INVALID`·`410 FILE_DELETED` (`details.itemNo`) · `503 POLICY_UNAVAILABLE` (활성 단가 정책 없음)
 
@@ -1767,7 +1769,8 @@ interface AiService {
   }>;
 
   // F2-04: DFM 결과 → 고객 언어 설명 (확정 후 비동기 호출, 시간 제한)
-  // 미구현: DfmExplanationService는 어느 모듈에도 연결되지 않아 DFM_EXPLAIN 호출이 없고, 설명은 항상 규칙의 기본 문구다
+  // 연결: 견적 받기·옵션 변경·운영자 조정이 커밋된 뒤 품목별로 WARN·FAIL만 보낸다(DFM_EXPLAIN_ENABLE_MODEL=1, 서버마다 한 번에 1개씩 차례로, 기한은 자기 차례부터 15초, 재시도 없음, 밀린 설명 50개를 넘으면 기본 문구).
+  // 실패·시간 초과·꺼짐이면 기본 문구 그대로. 내부 입력은 리비전·품목·분석·재질·정책 버전과 숫자 원문(문자열)이다 (docs/ai/113-BE-explanation-contract.md)
   explainDfm(input: {
     checks: { ruleCode: string; verdict: string; measured?: number; threshold?: number }[];
     materialCode: string;

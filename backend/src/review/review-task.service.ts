@@ -29,6 +29,10 @@ import {
   calculateQuoteResult,
 } from '../quotes/quote-calculation';
 import { notifyQuote } from '../quotes/quote-events';
+import {
+  DfmExplanationRunner,
+  type DfmExplanationJob,
+} from '../quotes/dfm-explanation.runner';
 import { persistRevision } from '../quotes/quote-persistence';
 import { QuoteRagService } from '../quotes/quote-rag.service';
 import {
@@ -92,6 +96,7 @@ export class ReviewTaskService {
     @Inject(DRIZZLE) private readonly db: Db,
     private readonly quoteService: QuoteService,
     private readonly rag: QuoteRagService,
+    private readonly explanations: DfmExplanationRunner,
   ) {}
 
   async list(q: z.infer<typeof reviewTaskListQuerySchema>) {
@@ -279,6 +284,7 @@ export class ReviewTaskService {
               measured: num(c.measuredValue),
               threshold: num(c.threshold),
               explanation: c.explanation,
+              explanationSource: c.explanationSource,
             })),
         },
         ragMatches: matches.get(i.id) ?? [],
@@ -424,7 +430,8 @@ export class ReviewTaskService {
       ),
     );
     await this.rag.prepare(analyses);
-    return this.db.transaction(async (tx) => {
+    let explanation: DfmExplanationJob | undefined;
+    const adjusted = await this.db.transaction(async (tx) => {
       await lockActor(tx, actor);
       const task = await this.lockOpenTask(tx, taskId, true);
       const [quote] = await tx
@@ -467,12 +474,14 @@ export class ReviewTaskService {
       );
       if (calculation.summary.partial)
         throw new Error('조정 결과에 가격 없는 품목이 남았습니다.');
-      const { revisionNo } = await persistRevision(
+      const saved = await persistRevision(
         tx,
         quote,
         { type: 'OPERATOR', id: actor.id, changeReason: input.reason },
         { policyId, policy, calculation, requestedDueDate, now: clock.now },
       );
+      const { revisionNo } = saved;
+      explanation = saved.explanation;
       // 작업용 품목도 운영자 옵션으로 → 고객의 다음 미리보기·옵션 변경이 조정된 옵션에서 시작한다
       for (const item of items)
         if (input.items.some((a) => a.itemNo === item.itemNo && a.options))
@@ -498,6 +507,9 @@ export class ReviewTaskService {
         expiresAt: validFor(policy.settings.PRICING.quote_validity_days),
       });
     });
+    // 조정한 리비전도 고객이 보는 견적이라 커밋 뒤 같은 DFM 설명을 만든다
+    this.explanations.start(explanation);
+    return adjusted;
   }
 
   /** 반려 → 견적 REJECTED로 끝. 파일 상태와 상관없이 할 수 있다 */

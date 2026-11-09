@@ -110,6 +110,8 @@ export const envSchema = z
     QWEN_API_KEY: z.string().optional(),
     QWEN_MODEL: z.string().min(1).max(100).default('qwen3.8-27b'),
     AI_MVP_ENABLE_MODEL: z.enum(['0', '1']).default('0'),
+    // DFM 설명(F2-04)만 따로 켜고 끈다. 주소·키·누적 상한은 위 QWEN_*·AI_* 값을 쓴다
+    DFM_EXPLAIN_ENABLE_MODEL: z.enum(['0', '1']).default('0'),
     AI_MODEL_CALL_LIMIT_MODE: z
       .enum(MODEL_CALL_LIMIT_MODES)
       .default('cumulative'),

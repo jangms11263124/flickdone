@@ -1,6 +1,12 @@
 import { Module } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { AiIntakeModule } from '../ai/ai-intake.module';
 import { AuthModule } from '../auth/auth.module';
+import {
+  createDfmExplanationModel,
+  DFM_EXPLANATION_MODEL,
+  DfmExplanationRunner,
+} from './dfm-explanation.runner';
 import { HistoryEmbeddingJob } from './history-embedding';
 import { QuoteAccess } from './quote-access';
 import { QuoteExpiry } from './quote-expiry';
@@ -25,7 +31,13 @@ import { QuotesController } from './quotes.controller';
       provide: ShapeEmbeddingProvider,
       useFactory: createShapeEmbeddingProvider,
     },
+    {
+      provide: DFM_EXPLANATION_MODEL,
+      useFactory: createDfmExplanationModel,
+      inject: [ConfigService],
+    },
+    DfmExplanationRunner,
   ],
-  exports: [QuoteService, QuoteRagService],
+  exports: [QuoteService, QuoteRagService, DfmExplanationRunner],
 })
 export class QuotesModule {}
