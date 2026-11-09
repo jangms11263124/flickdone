@@ -175,6 +175,31 @@ describe('QuoteSheet 견적 변경 신호 (docs/api.md 5장 GET /quotes/{quoteNo
     await waitFor(() => expect(api.open('quotes')).toBe(0));
   });
 
+  it('반려 신호로 바뀌면 운영자가 적은 사유 · 회신 시각이 바로 보이고, 화면 읽기 프로그램이 사유까지 읽는다', async () => {
+    const api = server(inReview());
+    render(<QuoteSheet />);
+    await screen.findByRole('heading', { name: '운영자가 확인하고 있어요' });
+    await waitFor(() => expect(api.open('quotes')).toBe(1));
+
+    const reason = '두께 0.3mm 벽은 출력 중 부러져요.';
+    api.change({
+      ...rejected(),
+      rejection: { reason, rejectedAt: '2026-11-08T06:40:00Z' },
+    });
+
+    const notice = (
+      await screen.findByRole('heading', { name: '견적이 반려됐어요' })
+    ).closest('section');
+    expect(within(notice!).getByText(reason)).toBeTruthy();
+    expect(within(notice!).getByText('2026-11-08 15:40')).toBeTruthy();
+    expect(
+      screen.queryByText(
+        '메일로 보낸 반려 사유를 확인하고 새 견적을 받아주세요.',
+      ),
+    ).toBeNull();
+    expect(announced()).toContain(`견적이 반려됐어요. 반려 사유: ${reason}`);
+  });
+
   it('05 견적서에서 만료 신호를 받으면 만료 상태로 다시 그린다', async () => {
     const api = server(approved());
     render(<QuoteSheet />);
