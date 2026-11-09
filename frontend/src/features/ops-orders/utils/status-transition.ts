@@ -1,12 +1,14 @@
 import { orderStatusDisplay } from '@/components/status/status-display';
 import type { OrderDetail } from '@/features/orders/api/order-detail-api';
-import type { StatusTarget } from '../api/order-status-api';
+import type {
+  ClosingTarget,
+  ProgressTarget,
+  StatusTarget,
+} from '../api/order-status-api';
 
 /** 화면에 보이는 한 단계 전이의 문구 */
-export type TransitionCopy = {
-  to: StatusTarget;
-  /** 이 전이가 떠나는 상태. 성공 직후 새 상세가 오기 전까지 이 상태에서는 버튼을 숨긴다 */
-  from: OrderDetail['status'];
+export type TransitionCopy<Target extends StatusTarget = StatusTarget> = {
+  to: Target;
   /** 버튼 글자 */
   button: string;
   dialogTitle: string;
@@ -18,11 +20,15 @@ export type TransitionCopy = {
   done: string;
 };
 
+type ProgressCopy = TransitionCopy<ProgressTarget> & {
+  from: OrderDetail['status'];
+};
+
 /** 운영자 배지는 상태 코드만 보이므로, 문장에서는 한글 이름과 코드를 함께 적어 배지와 맞춘다 */
 const label = (status: OrderDetail['status']) =>
   `${orderStatusDisplay(status, 'customer').label}(${status})`;
 
-const REVIEW: TransitionCopy = {
+const REVIEW: ProgressCopy = {
   to: 'REVIEWING',
   from: 'RECEIVED',
   button: '검토 시작',
@@ -33,7 +39,7 @@ const REVIEW: TransitionCopy = {
   done: '검토를 시작했어요.',
 };
 
-const QUEUE: TransitionCopy = {
+const QUEUE: ProgressCopy = {
   to: 'QUEUED',
   from: 'REVIEWING',
   button: '제작 대기로 전환',
@@ -44,7 +50,7 @@ const QUEUE: TransitionCopy = {
   done: '제작 대기로 바꿨어요.',
 };
 
-const PRINT: TransitionCopy = {
+const PRINT: ProgressCopy = {
   to: 'PRINTING',
   from: 'QUEUED',
   button: '출력 시작',
@@ -55,7 +61,7 @@ const PRINT: TransitionCopy = {
   done: '출력을 시작했어요.',
 };
 
-const COMPLETE: TransitionCopy = {
+const COMPLETE: ProgressCopy = {
   to: 'COMPLETED',
   from: 'PRINTING',
   button: '제작 완료',
@@ -66,7 +72,7 @@ const COMPLETE: TransitionCopy = {
   done: '제작 완료로 처리했어요.',
 };
 
-const SHIP: TransitionCopy = {
+const SHIP: ProgressCopy = {
   to: 'SHIPPED',
   from: 'COMPLETED',
   button: '출고',
@@ -76,6 +82,41 @@ const SHIP: TransitionCopy = {
   confirming: '출고하는 중',
   done: '출고 처리했어요.',
 };
+
+const REJECT: TransitionCopy<'REJECTED'> = {
+  to: 'REJECTED',
+  button: '주문 반려',
+  dialogTitle: '주문을 반려할까요?',
+  dialogDescription: '반려한 주문은 되돌릴 수 없어요.',
+  confirm: '주문 반려하기',
+  confirming: '반려하는 중',
+  done: '주문을 반려했어요.',
+};
+
+const CANCEL: TransitionCopy<'CANCELLED'> = {
+  to: 'CANCELLED',
+  button: '주문 취소',
+  dialogTitle: '주문을 취소할까요?',
+  dialogDescription: '취소한 주문은 되돌릴 수 없어요.',
+  confirm: '주문 취소하기',
+  confirming: '취소하는 중',
+  done: '주문을 취소했어요.',
+};
+
+export function closingActions(
+  order: Pick<OrderDetail, 'status' | 'printingStartedAt'>,
+): TransitionCopy<ClosingTarget>[] {
+  const { status, printingStartedAt } = order;
+  const actions: TransitionCopy<ClosingTarget>[] = [];
+  if (status === 'REVIEWING') actions.push(REJECT);
+  if (
+    printingStartedAt === null &&
+    (status === 'RECEIVED' || status === 'REVIEWING' || status === 'QUEUED')
+  ) {
+    actions.push(CANCEL);
+  }
+  return actions;
+}
 
 /** 처음 출력할 때만 하는 경고. 서버가 처음 PRINTING이 되면 printing_started_at을 기록하고, 그 뒤로는 누구도 취소하지 못한다 (api.md 7장) */
 const FIRST_PRINT_WARNING =
@@ -87,9 +128,9 @@ export const alreadyDone = (to: StatusTarget) =>
 
 export type TransitionOffer =
   /** 지금 누를 수 있다 */
-  | { kind: 'ready'; copy: TransitionCopy }
+  | { kind: 'ready'; copy: ProgressCopy }
   /** 다음 전이가 있지만 조건이 안 맞는다. 이유를 안내하고 버튼은 두지 않는다 */
-  | { kind: 'blocked'; copy: TransitionCopy; reason: string };
+  | { kind: 'blocked'; copy: ProgressCopy; reason: string };
 
 /**
  * 이 주문 상태에서 운영자가 할 수 있는 다음 한 단계 (docs/api.md 7장 운영자 전이).
@@ -139,6 +180,8 @@ const COPIES: Record<StatusTarget, TransitionCopy> = {
   PRINTING: PRINT,
   COMPLETED: COMPLETE,
   SHIPPED: SHIP,
+  REJECTED: REJECT,
+  CANCELLED: CANCEL,
 };
 
 /**
