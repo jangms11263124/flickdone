@@ -95,7 +95,7 @@ afterEach(() => {
 });
 
 describe('OrderHistory', () => {
-  it('주문번호 · 주문일 · 청구 금액(품목 수) · 상태를 보이고 주문번호는 07 주문 상세로 간다', async () => {
+  it('주문번호 · 상태 · 주문일 · 예상 납기 · 품목 · 청구 금액을 보이고 주문번호는 07 주문 상세로 간다', async () => {
     backend(() =>
       json(
         200,
@@ -104,6 +104,7 @@ describe('OrderHistory', () => {
           order('ORD-261008-0002', {
             status: 'CANCELLED',
             paymentStatus: 'UNPAID',
+            expectedDueDate: null,
           }),
           order('ORD-261007-0001', {
             status: 'RECEIVED',
@@ -112,6 +113,7 @@ describe('OrderHistory', () => {
           order('ORD-261006-0001', {
             status: 'REJECTED',
             paymentStatus: 'REFUND_REQUESTED',
+            expectedDueDate: null,
           }),
         ]),
       ),
@@ -126,10 +128,26 @@ describe('OrderHistory', () => {
     expect(screen.getByRole('status').textContent).toBe('');
     const [, first, cancelled, unpaid, rejected] =
       within(table).getAllByRole('row');
-    // 목록의 날짜는 날짜만, 품목 수는 금액 아래
+    // 칸 순서: 번호 · 상태 · 날짜 · 금액, 품목은 금액 앞 (docs/screens.md 5장 26 · 98번)
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((cell) => cell.textContent),
+    ).toEqual([
+      '주문번호',
+      '상태',
+      '주문일',
+      '예상 납기',
+      '품목',
+      '청구 금액VAT 포함',
+    ]);
+    // 목록의 날짜는 날짜만, 품목은 첫 파일 이름 외 N건 · 수량 합계
     expect(first.textContent).toContain('2026-10-20');
     expect(first.textContent).not.toContain('14:05');
-    expect(first.textContent).toContain('품목 3건');
+    expect(first.textContent).toContain('2026-10-27');
+    expect(first.textContent).toContain('bracket.stl 외 2건 · 3개');
+    // 취소 · 반려는 예상 납기가 없다
+    expect(within(cancelled).getByText('없음')).toBeTruthy();
     expect(first.textContent).toContain('668,470원');
     expect(first.textContent).toContain('제작 중');
     expect(
@@ -168,6 +186,53 @@ describe('OrderHistory', () => {
     expect(document.body.querySelector('[data-slot=badge] svg')).toBeNull();
     // 머리에 견적 받기 버튼이 없다. 목록이 있으면 고객 메뉴가 맡는다 (5장 26번)
     expect(document.body.querySelector('a[href="/quote/new"]')).toBeNull();
+  });
+
+  it('출고한 주문은 출고일, 품목이 하나면 수량만, 긴 파일 이름은 가운데를 줄인다', async () => {
+    const longName =
+      'phone_holder_with_cable_slot_and_magnetic_mount_bracket_rev12.stl';
+    backend(() =>
+      json(
+        200,
+        page([
+          order('ORD-261102-0002', {
+            status: 'SHIPPED',
+            itemsCount: 1,
+            totalQuantity: 1200,
+            firstFileName: 'enclosure_a.stl',
+            expectedDueDate: null,
+            // 한국 날짜로는 11-07
+            shippedAt: '2026-11-06T16:00:00Z',
+          }),
+          order('ORD-261105-0003', {
+            itemsCount: 2,
+            totalQuantity: 12,
+            firstFileName: longName,
+          }),
+        ]),
+      ),
+    );
+    render(<OrderHistory />);
+    const table = await screen.findByRole('table', { name: '주문 목록' });
+    const [, shipped, long] = within(table).getAllByRole('row');
+    expect(shipped.textContent).toContain('2026-11-07 출고');
+    expect(shipped.textContent).toContain('enclosure_a.stl · 1,200개');
+    expect(shipped.textContent).not.toContain('외');
+
+    // 이름 전체는 화면 읽기 프로그램과 마우스 올림으로, 보이는 이름은 끝(버전 · 확장자)을 남긴다
+    expect(within(long).getByText(longName).className).toContain('sr-only');
+    expect(long.querySelector(`[title="${longName}"]`)).not.toBeNull();
+    expect(long.textContent).toContain('_rev12.stl 외 1건 · 12개');
+
+    // 카드는 칸 이름이 없어 무슨 날인지 함께 쓴다
+    const cards = within(
+      screen.getByRole('list', { name: '주문 목록' }),
+    ).getAllByRole('listitem');
+    expect(cards[0].textContent).toContain('2026-10-20 주문 · 2026-11-07 출고');
+    expect(cards[1].textContent).toContain(
+      '2026-10-20 주문 · 예상 납기 2026-10-27',
+    );
+    expect(cards[1].textContent).toContain('품목 ');
   });
 
   it('탭은 조건 없는 전체 건수. 조건 없는 목록이면 그 total을 쓰고 다른 탭만 따로 부른다', async () => {
