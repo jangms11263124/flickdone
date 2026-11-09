@@ -60,7 +60,7 @@ class MaintenanceTest(unittest.TestCase):
             self.release(n)
         with patch.dict(os.environ, {'CI': 'true'}), patch.object(module.pathlib.Path, 'home', return_value=self.home), \
                 patch.object(module.time, 'time', return_value=NOW), patch.object(module.shutil, 'disk_usage') as usage:
-            usage.return_value.free = 8 * 1024**3
+            usage.return_value.free = 12 * 1024**3
             module.main(require_free=True)
         self.assertFalse(expired.exists())
         self.assertTrue(current.exists())
@@ -79,20 +79,37 @@ class MaintenanceTest(unittest.TestCase):
         with patch.dict(os.environ, {'CI': 'false'}):
             with self.assertRaises(ValueError):
                 module.main(require_free=True)
-        for free in [8 * 1024**3, 2 * 1024**3]:
+        for free in [12 * 1024**3, 12 * 1024**3 - 1, 9 * 1024**3, 8186 * 1024**2, 2 * 1024**3]:
             with patch.dict(os.environ, {'CI': 'true'}), patch.object(module.pathlib.Path, 'home', return_value=self.home), \
                     patch.object(module.shutil, 'disk_usage') as usage, patch.object(module.subprocess, 'run') as run:
-                usage.side_effect = [SimpleNamespace(free=free), SimpleNamespace(free=8 * 1024**3)]
+                usage.side_effect = [SimpleNamespace(free=free), SimpleNamespace(free=12 * 1024**3)]
                 module.main(require_free=True)
-                self.assertEqual(run.call_count, int(free < 8 * 1024**3))
+                self.assertEqual(run.call_count, int(free < 12 * 1024**3))
                 if run.called:
-                    self.assertEqual(run.call_args.args[0], ['docker', 'buildx', 'prune', '--force', '--max-used-space', '3GB', '--min-free-space', str(8 * 1024**3)])
+                    self.assertEqual(run.call_args.args[0], ['docker', 'buildx', 'prune', '--all', '--force', '--max-used-space', '3GB', '--min-free-space', str(12 * 1024**3)])
+
+    def test_unreachable_cleanup_target_does_not_raise_when_build_minimum_is_met(self):
+        for free in [7 * 1024**3, 7 * 1024**3 + 1, 8186 * 1024**2]:
+            with self.subTest(free=free), patch.dict(os.environ, {'CI': 'true'}), \
+                    patch.object(module.pathlib.Path, 'home', return_value=self.home), \
+                    patch.object(module.shutil, 'disk_usage') as usage, patch.object(module.subprocess, 'run') as run:
+                usage.return_value.free = free
+                module.main(require_free=True)
+                run.assert_called_once()
+
+    def test_cache_cleanup_failure_is_not_ignored(self):
+        with patch.dict(os.environ, {'CI': 'true'}), patch.object(module.pathlib.Path, 'home', return_value=self.home), \
+                patch.object(module.shutil, 'disk_usage') as usage, patch.object(module.subprocess, 'run') as run:
+            usage.return_value.free = 9 * 1024**3
+            run.side_effect = module.subprocess.CalledProcessError(1, 'docker')
+            with self.assertRaises(module.subprocess.CalledProcessError):
+                module.main(require_free=True)
 
     def test_insufficient_disk_after_cleanup_fails_before_build(self):
         with patch.dict(os.environ, {'CI': 'true'}), patch.object(module.pathlib.Path, 'home', return_value=self.home), \
                 patch.object(module.shutil, 'disk_usage') as usage, patch.object(module.subprocess, 'run') as run:
-            usage.return_value.free = 2 * 1024**3
-            with self.assertRaisesRegex(RuntimeError, '8 GiB'):
+            usage.return_value.free = 7 * 1024**3 - 1
+            with self.assertRaisesRegex(RuntimeError, '7 GiB'):
                 module.main(require_free=True)
             run.assert_called_once()
 
