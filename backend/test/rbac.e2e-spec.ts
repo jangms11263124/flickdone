@@ -88,6 +88,7 @@ describeIfDb('역할별 접근 제어 (e2e)', () => {
       .send({
         email: `${name}-${run}@e2e.test`,
         password,
+        agreements: { termsOfService: true, privacyPolicy: true },
       })
       .expect(201);
     return (res.body as { accessToken: string }).accessToken;
@@ -130,6 +131,7 @@ describeIfDb('역할별 접근 제어 (e2e)', () => {
     const mine = "(SELECT id FROM users WHERE email LIKE '%@e2e.test')";
     await pool.query(`DELETE FROM refresh_tokens WHERE user_id IN ${mine}`);
     await pool.query(`DELETE FROM refresh_families WHERE user_id IN ${mine}`);
+    await pool.query(`DELETE FROM user_consents WHERE user_id IN ${mine}`);
     await pool.query("DELETE FROM users WHERE email LIKE '%@e2e.test'");
     await pool.query('DELETE FROM service_clients WHERE public_id = $1', [
       `svc_e2e_${run}`,

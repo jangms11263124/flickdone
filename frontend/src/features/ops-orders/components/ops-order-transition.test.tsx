@@ -46,14 +46,29 @@ const order = (patch: Partial<OrderDetail> = {}) =>
 const pageBody = <T,>(items: T[]) =>
   json(200, { items, page: 1, size: 100, total: items.length });
 
-type State = { order: OrderDetail; payments: OrderPayment[] };
+type State = {
+  order: OrderDetail;
+  payments: OrderPayment[];
+  events?: ReturnType<typeof statusEvent>[];
+};
 type Change = (call: BackendCall, state: State) => Response | Promise<Response>;
 
 /** 요청한 상태로 바뀌는 가짜 서버 (201 applied) */
 const apply: Change = (call, state) => {
-  const toStatus = (call.body as { toStatus: OrderDetail['status'] }).toStatus;
+  const { toStatus, reason } = call.body as {
+    toStatus: OrderDetail['status'];
+    reason?: string;
+  };
   const fromStatus = state.order.status;
+  const endsOrder = toStatus === 'REJECTED' || toStatus === 'CANCELLED';
   state.order = { ...state.order, status: toStatus };
+  if (endsOrder && state.order.paymentStatus === 'PAID') {
+    state.order.paymentStatus = 'REFUND_REQUESTED';
+  }
+  state.events = [
+    statusEvent(1),
+    statusEvent(2, { fromStatus, toStatus, reason: reason ?? null }),
+  ];
   return json(201, {
     seq: 2,
     fromStatus,
@@ -69,12 +84,18 @@ function setup(
   payments: OrderPayment[] = [],
 ) {
   const state: State = {
-    order: order({ status: 'RECEIVED', paymentStatus: 'UNPAID', ...initial }),
+    order: order({
+      status: 'RECEIVED',
+      paymentStatus: 'UNPAID',
+      printingStartedAt: null,
+      ...initial,
+    }),
     payments,
   };
   const calls = fakeBackend({
     [`GET ${PATH}`]: () => json(200, state.order),
-    [`GET ${PATH}/status-events`]: () => pageBody([statusEvent(1)]),
+    [`GET ${PATH}/status-events`]: () =>
+      pageBody(state.events ?? [statusEvent(1)]),
     [`GET ${PATH}/payments`]: () => pageBody(state.payments),
     'GET /api/v1/materials': () => json(200, CATALOG.materials),
     'GET /api/v1/finishes': () => json(200, CATALOG.finishes),
@@ -136,21 +157,21 @@ const confirm = (title: string, name: string) =>
   fireEvent.click(within(dialog(title)).getByRole('button', { name }));
 
 describe('10 주문 처리 카드: 버튼', () => {
-  it('접수(RECEIVED) 주문에는 검토 시작만 보인다', async () => {
+  it('접수(RECEIVED) 주문의 다음 진행 단계는 검토 시작이다', async () => {
     setup();
     await loaded();
     expect(reviewButton()).not.toBeNull();
     expect(queueButton()).toBeNull();
   });
 
-  it('확인 중(REVIEWING)이고 결제 완료(PAID)면 제작 대기로 전환만 보인다', async () => {
+  it('확인 중(REVIEWING)이고 결제 완료(PAID)면 제작 대기로 전환할 수 있다', async () => {
     setup({ status: 'REVIEWING', paymentStatus: 'PAID' });
     await loaded();
     expect(queueButton()).not.toBeNull();
     expect(reviewButton()).toBeNull();
   });
 
-  it('확인 중이어도 결제 전(UNPAID)이면 버튼 없이 이유를 안내한다', async () => {
+  it('확인 중이어도 결제 전(UNPAID)이면 제작 대기로 전환하지 못하는 이유를 안내한다', async () => {
     setup({ status: 'REVIEWING', paymentStatus: 'UNPAID' });
     await loaded();
     expect(queueButton()).toBeNull();
@@ -220,6 +241,143 @@ describe('10 주문 처리 카드: 확인 대화상자', () => {
     const text = dialog(QUEUE_TITLE).textContent;
     expect(text).toContain('결제가 확인된 주문이에요');
     expect(text).toContain('확인 중(REVIEWING)에서 제작 대기(QUEUED)로 바뀌고');
+  });
+});
+
+describe('10 운영자 주문 반려 · 취소', () => {
+  const REJECT_TITLE = '주문을 반려할까요?';
+  const CANCEL_TITLE = '주문을 취소할까요?';
+
+  it.each([
+    ['RECEIVED', null, false, true],
+    ['REVIEWING', null, true, true],
+    ['QUEUED', null, false, true],
+    ['QUEUED', '2026-10-21T01:00:00Z', false, false],
+    ['PRINTING', '2026-10-21T01:00:00Z', false, false],
+    ['COMPLETED', '2026-10-21T01:00:00Z', false, false],
+  ] as const)(
+    '%s, 출력 시작 %s에서 허용된 반려 · 취소 버튼만 보인다',
+    async (status, printingStartedAt, reject, cancel) => {
+      setup({ status, printingStartedAt });
+      await loaded();
+      const actions = within(card()!);
+      expect(
+        Boolean(actions.queryByRole('button', { name: '주문 반려' })),
+      ).toBe(reject);
+      expect(
+        Boolean(actions.queryByRole('button', { name: '주문 취소' })),
+      ).toBe(cancel);
+    },
+  );
+
+  it('빈 반려 사유를 막고, 반려 후 주문 · 결제 · 이력을 다시 받는다', async () => {
+    const { calls } = setup({ status: 'REVIEWING', paymentStatus: 'PAID' });
+    await loaded();
+    fireEvent.click(within(card()!).getByRole('button', { name: '주문 반려' }));
+    const box = within(dialog(REJECT_TITLE));
+    const reason = box.getByRole('textbox', {
+      name: '고객에게 보낼 반려 사유 (필수)',
+      description: '반려 메일과 주문 이력에 그대로 보여요.',
+    });
+    const submit = box.getByRole('button', { name: '주문 반려하기' });
+    expect(box.getByText(/고객에게 반려 메일이 가요/)).toBeTruthy();
+    expect(box.getByText(/결제 상태가 환불 대기로 바뀌어요/)).toBeTruthy();
+    expect(submit.hasAttribute('disabled')).toBe(true);
+    fireEvent.change(reason, { target: { value: '   ' } });
+    fireEvent.click(submit);
+    expect(posts(calls)).toHaveLength(0);
+
+    fireEvent.change(reason, {
+      target: { value: '  제작 조건이 맞지 않음  ' },
+    });
+    fireEvent.click(submit);
+    await screen.findByText('주문을 반려했어요.');
+    const [post] = posts(calls);
+    expect(post.body).toEqual({
+      toStatus: 'REJECTED',
+      reason: '제작 조건이 맞지 않음',
+    });
+    expect(post.headers.get('Idempotency-Key')).toBeTruthy();
+    const summary = within(screen.getByRole('region', { name: '주문 요약' }));
+    await summary.findByText('REJECTED');
+    await summary.findByText('REFUND_REQUESTED');
+    await within(
+      screen.getByRole('list', { name: '주문 상태 타임라인' }),
+    ).findByText('사유: 제작 조건이 맞지 않음');
+    expect(countCalls(calls, `GET ${PATH}/payments`)).toBe(2);
+  });
+
+  it('확인 창에서 돌아가면 요청하지 않고, 다시 열어 확인하면 주문을 취소한다', async () => {
+    const { calls } = setup({ status: 'QUEUED', paymentStatus: 'PAID' });
+    await loaded();
+    const button = within(card()!).getByRole('button', { name: '주문 취소' });
+    fireEvent.click(button);
+    expect(
+      within(dialog(CANCEL_TITLE)).getByText(/고객에게 취소 메일이 가요/),
+    ).toBeTruthy();
+    confirm(CANCEL_TITLE, '돌아가기');
+    expect(posts(calls)).toHaveLength(0);
+
+    fireEvent.click(button);
+    confirm(CANCEL_TITLE, '주문 취소하기');
+    await screen.findByText('주문을 취소했어요.');
+    expect(posts(calls).map((call) => call.body)).toEqual([
+      { toStatus: 'CANCELLED' },
+    ]);
+    const summary = within(screen.getByRole('region', { name: '주문 요약' }));
+    await summary.findByText('CANCELLED');
+    await summary.findByText('REFUND_REQUESTED');
+  });
+
+  it('다른 운영자가 먼저 출력을 시작했으면 취소를 닫고 주문 상태를 다시 받는다', async () => {
+    setup({ status: 'QUEUED', paymentStatus: 'PAID' }, (_call, state) => {
+      state.order = {
+        ...state.order,
+        status: 'PRINTING',
+        printingStartedAt: '2026-10-21T01:00:00Z',
+      };
+      return apiError(409, 'INVALID_STATUS_TRANSITION');
+    });
+    await loaded();
+    fireEvent.click(within(card()!).getByRole('button', { name: '주문 취소' }));
+    confirm(CANCEL_TITLE, '주문 취소하기');
+
+    await screen.findByText(/주문 상태가 바뀌어 지금은 이 처리를 할 수 없어요/);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await within(screen.getByRole('region', { name: '주문 요약' })).findByText(
+      'PRINTING',
+    );
+    expect(
+      within(card()!).queryByRole('button', { name: '주문 취소' }),
+    ).toBeNull();
+  });
+
+  it('권한 오류는 반려 사유를 유지하고, 응답을 못 받은 반려의 사유를 바꾸면 새 키로 보낸다', async () => {
+    const { calls } = setup(
+      { status: 'REVIEWING' },
+      vi
+        .fn(() => apiError(403, 'FORBIDDEN'))
+        .mockImplementationOnce(() => apiError(500, 'INTERNAL_ERROR')),
+    );
+    await loaded();
+    fireEvent.click(within(card()!).getByRole('button', { name: '주문 반려' }));
+    const box = within(dialog(REJECT_TITLE));
+    const reason = box.getByRole<HTMLTextAreaElement>('textbox', {
+      name: '고객에게 보낼 반려 사유 (필수)',
+    });
+    fireEvent.change(reason, { target: { value: '첫 사유' } });
+    confirm(REJECT_TITLE, '주문 반려하기');
+    await box.findByText(/상태를 바꾸지 못했어요/);
+
+    fireEvent.change(reason, { target: { value: '바꾼 사유' } });
+    confirm(REJECT_TITLE, '주문 반려하기');
+    await box.findByText(/상태를 바꿀 권한이 없어요/);
+    expect(reason.value).toBe('바꾼 사유');
+    const [first, second] = posts(calls);
+    expect(second.body).toEqual({ toStatus: 'REJECTED', reason: '바꾼 사유' });
+    expect(second.headers.get('Idempotency-Key')).not.toBe(
+      first.headers.get('Idempotency-Key'),
+    );
   });
 });
 

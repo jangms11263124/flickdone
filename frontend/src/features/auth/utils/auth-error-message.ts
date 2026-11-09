@@ -64,6 +64,8 @@ export function signupFailure(error: unknown): AuthFailure<SignupField> {
     return { message: PASSWORD_LENGTH_MESSAGE, field: 'password' };
   }
   if (isApiError(error, NETWORK_ERROR)) return { message: NETWORK_MESSAGE };
+  // 약관 미동의(`agreements` · `agreements.*`)도 여기로 온다. 화면은 둘 다 체크해야 보내므로 고객이 고칠 일이 아니라
+  // FE · BE가 어긋난 경우다(새 필수 약관 등). 약관 칸 오류로 보이면 다시 체크해도 같은 실패라 일반 실패로 둔다
   return { message: '잠시 후 다시 가입해주세요.' };
 }
 

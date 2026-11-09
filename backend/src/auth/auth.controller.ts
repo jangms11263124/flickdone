@@ -60,15 +60,27 @@ export const emailSchema = z
 const password = z.string().min(PASSWORD_MIN).max(PASSWORD_MAX);
 const name = z.string().trim().min(1).max(100);
 const phone = z.string().trim().min(1).max(30);
+// 필수 약관 둘 다 true여야 한다. 동의 시각·버전은 서버가 기록 (S15P31D110-205)
+const agreementsSchema = z.object({
+  termsOfService: z.literal(true).describe('서비스 이용약관 동의'),
+  privacyPolicy: z.literal(true).describe('개인정보 수집·이용 동의'),
+});
 const signupSchema = z.object({
   email: emailSchema,
   password,
   name: name.optional(),
   phone: phone.optional(),
+  agreements: agreementsSchema,
 });
 const loginSchema = z.object({
   email: emailSchema,
   password: z.string().min(1).max(PASSWORD_MAX),
+  rememberMe: z
+    .boolean()
+    .optional()
+    .describe(
+      '로그인 유지. true면 refresh 쿠키 14일 영속, false·생략이면 세션 쿠키(브라우저 닫으면 삭제)·서버 만료 1일',
+    ),
 });
 const withdrawSchema = z.object({
   password: z.string().min(1).max(PASSWORD_MAX).describe('현재 비밀번호'),
@@ -131,6 +143,12 @@ const refreshCookie: CookieOptions = {
   ...baseCookie,
   path: REFRESH_COOKIE_PATH,
 };
+/** 로그인 유지면 Max-Age 14일, 아니면 세션 쿠키(브라우저 닫으면 삭제. 세션 복원 기능은 되살릴 수 있다) */
+function refreshCookieOptions(rememberMe: boolean): CookieOptions {
+  return rememberMe
+    ? { ...refreshCookie, maxAge: REFRESH_TOKEN_TTL_SECONDS * 1000 }
+    : refreshCookie;
+}
 
 /** 가입·로그인·토큰 갱신·로그아웃·초대 수락·비밀번호 재설정·내 정보 (docs/api.md 2장) */
 @ApiTags('인증·회원')
@@ -198,10 +216,11 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ) {
     const result = await this.auth.refresh(readCookies(req)[REFRESH_COOKIE]);
-    res.cookie(REFRESH_COOKIE, result.refreshToken, {
-      ...refreshCookie,
-      maxAge: REFRESH_TOKEN_TTL_SECONDS * 1000,
-    });
+    res.cookie(
+      REFRESH_COOKIE,
+      result.refreshToken,
+      refreshCookieOptions(result.rememberMe),
+    );
     return { accessToken: result.accessToken, expiresIn: result.expiresIn };
   }
 
@@ -327,10 +346,11 @@ export class AuthController {
     res: Response,
     result: SessionResult & { device: Cookie },
   ) {
-    res.cookie(REFRESH_COOKIE, result.refreshToken, {
-      ...refreshCookie,
-      maxAge: REFRESH_TOKEN_TTL_SECONDS * 1000,
-    });
+    res.cookie(
+      REFRESH_COOKIE,
+      result.refreshToken,
+      refreshCookieOptions(result.rememberMe),
+    );
     setDeviceCookie(res, result.device);
     return {
       accessToken: result.accessToken,

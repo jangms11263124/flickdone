@@ -73,6 +73,20 @@ describe('signupFailure', () => {
   it('검증 실패는 화면 순서상 첫 칸에 붙인다', () => {
     expect(signupFailure(invalid('password', 'email')).field).toBe('email');
     expect(signupFailure(invalid('password')).field).toBe('password');
+    expect(signupFailure(invalid('agreements', 'password')).field).toBe(
+      'password',
+    );
+  });
+
+  it('약관 미동의는 FE · BE가 어긋난 경우라 칸 없이 일반 실패 (S15P31D110-206)', () => {
+    const fallback = { message: '잠시 후 다시 가입해주세요.' };
+    expect(signupFailure(invalid('agreements'))).toEqual(fallback);
+    expect(signupFailure(invalid('agreements.privacyPolicy'))).toEqual(
+      fallback,
+    );
+    expect(signupFailure(invalid('agreements.termsOfService'))).toEqual(
+      fallback,
+    );
   });
 
   it('칸을 알 수 없는 검증 실패·이상한 details는 일반 안내', () => {

@@ -19,6 +19,9 @@ import { orderCreatedResponseSchema } from '../../src/orders/order-creation.sche
 import { createLocalTestDatabase } from './local-test-database';
 import { createOrderFixture } from './order-creation.fixture';
 
+/** 가입에 필수인 약관 동의 (docs/api.md 2장) */
+export const AGREEMENTS = { termsOfService: true, privacyPolicy: true };
+
 export type OrderTarget = 'REVIEWING' | 'QUEUED';
 export type OrderAuthHarness = Awaited<
   ReturnType<typeof createOrderAuthHarness>
@@ -91,7 +94,7 @@ export async function registerAndLogin(
   await request(harness.app.getHttpServer())
     .post('/api/v1/auth/signup')
     .set(CSRF_HEADER, 'XMLHttpRequest')
-    .send({ email, password })
+    .send({ email, password, agreements: AGREEMENTS })
     .expect(201);
   const [user] = await harness.db
     .update(s.users)

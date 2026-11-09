@@ -23,6 +23,11 @@ export type SignupValues = {
   agreeTerms: boolean;
   agreePrivacy: boolean;
 };
+/** 필수 약관에 모두 동의한 가입 입력. 가입 요청은 둘 다 true여야 보낼 수 있다 (docs/api.md 2장 POST /auth/signup) */
+export type AgreedSignupValues = SignupValues & {
+  agreeTerms: true;
+  agreePrivacy: true;
+};
 /** agreements: 필수 약관 동의 묶음 */
 export type SignupField =
   'email' | 'password' | 'passwordConfirm' | 'agreements';
@@ -55,6 +60,8 @@ export const NEW_PASSWORD_FIELDS: readonly NewPasswordField[] = [
 // 문구는 토스 UX 라이팅을 따른다: 할 일을 먼저, 긍정형 · 능동형, 예시처럼 칸에 이미 보이는 말은 되풀이하지 않는다
 export const PASSWORD_LENGTH_MESSAGE = `비밀번호를 ${PASSWORD_MIN}자 이상 입력해주세요.`;
 export const PASSWORD_TOO_LONG_MESSAGE = `비밀번호는 ${PASSWORD_MAX}자까지 쓸 수 있어요.`;
+/** 필수 약관을 다 체크하지 않고 제출하면 약관 동의 칸 아래에 보인다 */
+export const AGREEMENTS_MESSAGE = '필수 약관에 모두 동의해주세요.';
 
 /**
  * 로그인 입력 검증. 비밀번호 길이 규칙은 가입에서만 안내하고(docs/screens.md 5장 13번), 여기서는 비었는지와 서버 한도만 본다
@@ -86,10 +93,15 @@ export function validateSignup(values: SignupValues): FieldErrors<SignupField> {
   const emailProblem = emailError(values.email);
   if (emailProblem) errors.email = emailProblem;
 
-  if (!values.agreeTerms || !values.agreePrivacy) {
-    errors.agreements = '필수 약관에 모두 동의해주세요.';
-  }
+  if (!agreedToAll(values)) errors.agreements = AGREEMENTS_MESSAGE;
   return errors;
+}
+
+/** 필수 약관 둘 다 체크했는지 */
+export function agreedToAll(
+  values: SignupValues,
+): values is AgreedSignupValues {
+  return values.agreeTerms && values.agreePrivacy;
 }
 
 /** 새 비밀번호 검증 (가입 · 비밀번호 재설정): 8 ~ 128자, 확인 칸 일치. 서버 한도와 같다 */
@@ -140,13 +152,20 @@ export function firstErrorField<F extends string>(
 }
 
 /**
- * 가입 요청 본문. 약관 동의는 받을 칸이 없어 보내지 않는다(BE와 저장 여부 확인 중).
+ * 가입 요청 본문. 체크한 필수 약관 동의를 그대로 보내면 서버가 종류별로 동의 시각과 약관 버전을 남긴다(버전은 서버가 정한다).
  * 이름 · 회사명 · 연락처는 정의서 F3-01(이메일 · 비밀번호)에 없어 가입에서 받지 않는다 (docs/screens.md 5장 16번)
  */
 export function toSignupBody(
-  values: SignupValues,
+  values: AgreedSignupValues,
 ): ApiRequestBody<'/auth/signup', 'post'> {
-  return { email: values.email.trim(), password: values.password };
+  return {
+    email: values.email.trim(),
+    password: values.password,
+    agreements: {
+      termsOfService: values.agreeTerms,
+      privacyPolicy: values.agreePrivacy,
+    },
+  };
 }
 
 function emailError(email: string): string | undefined {

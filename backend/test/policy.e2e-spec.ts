@@ -17,6 +17,7 @@ import {
   publicMaterialsResponseSchema,
 } from '../src/policy/policy.controller';
 import { createLocalTestDatabase } from './support/local-test-database';
+import { AGREEMENTS } from './support/order-auth.fixture';
 import { samplePolicyFile } from './support/policy-file.sample';
 
 /**
@@ -69,7 +70,7 @@ describeIfDb('정책 관리 API (e2e)', () => {
       const res = await http()
         .post('/api/v1/auth/signup')
         .set(CSRF_HEADER, 'XMLHttpRequest')
-        .send({ email, password })
+        .send({ email, password, agreements: AGREEMENTS })
         .expect(201);
       tokens[role] = (res.body as { accessToken: string }).accessToken;
       await context.db

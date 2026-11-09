@@ -5,6 +5,7 @@ import { Pool } from 'pg';
 import request, { type Response } from 'supertest';
 import { App } from 'supertest/types';
 import { AuthKeys } from '../src/auth/auth-crypto';
+import { CONSENT_VERSIONS } from '../src/auth/auth.constants';
 import {
   meResponseSchema,
   refreshResponseSchema,
@@ -45,12 +46,13 @@ describeIfDb('인증 API (e2e)', () => {
   const email = (n: string) => `${n}-${run}@e2e.test`;
   const password = randomBytes(12).toString('base64url'); // 실행마다 새로 만듦 (고정 비밀번호를 코드에 두지 않음)
 
+  const agreements = { termsOfService: true, privacyPolicy: true };
   // 가입·로그인·refresh·logout은 CSRF 헤더가 필요 (docs/api.md 0장 인증)
   const signup = (address: string) =>
     request(app.getHttpServer())
       .post('/api/v1/auth/signup')
       .set(CSRF_HEADER, 'XMLHttpRequest')
-      .send({ email: address, password, name: '테스트' });
+      .send({ email: address, password, name: '테스트', agreements });
   const login = (address: string, pw = password, cookie?: string) => {
     const req = request(app.getHttpServer())
       .post('/api/v1/auth/login')
@@ -98,10 +100,55 @@ describeIfDb('인증 API (e2e)', () => {
     const mine = "(SELECT id FROM users WHERE email LIKE '%@e2e.test')";
     await pool.query(`DELETE FROM refresh_tokens WHERE user_id IN ${mine}`);
     await pool.query(`DELETE FROM refresh_families WHERE user_id IN ${mine}`);
+    await pool.query(`DELETE FROM user_consents WHERE user_id IN ${mine}`);
     await pool.query("DELETE FROM users WHERE email LIKE '%@e2e.test'");
     await pool.query('DELETE FROM login_attempts');
     await pool.end();
     await app.close();
+  });
+
+  it('약관 동의가 없거나 false면 400, 동의하면 종류별 버전·시각이 남는다 (S15P31D110-205)', async () => {
+    const send = (body: object) =>
+      request(app.getHttpServer())
+        .post('/api/v1/auth/signup')
+        .set(CSRF_HEADER, 'XMLHttpRequest')
+        .send({ email: email('consent'), password, ...body });
+    const fields = (res: Response) =>
+      (res.body as ErrorBody).error.details?.fields;
+    const missing = await send({}).expect(400);
+    expect(code(missing)).toBe('VALIDATION_FAILED');
+    expect(fields(missing)).toEqual([
+      expect.objectContaining({ path: 'agreements' }),
+    ]);
+    const declined = await send({
+      agreements: { termsOfService: true, privacyPolicy: false },
+    }).expect(400);
+    expect(fields(declined)).toEqual([
+      expect.objectContaining({ path: 'agreements.privacyPolicy' }),
+    ]);
+    const { rowCount } = await pool.query(
+      'SELECT 1 FROM users WHERE email = $1',
+      [email('consent')],
+    );
+    expect(rowCount).toBe(0); // 거부된 가입은 회원 행도 없다
+
+    await send({ agreements }).expect(201);
+    const { rows } = await pool.query<{
+      kind: string;
+      version: string;
+      agreed_at: Date;
+    }>(
+      `SELECT c.kind, c.version, c.agreed_at FROM user_consents c
+         JOIN users u ON u.id = c.user_id WHERE u.email = $1 ORDER BY c.kind`,
+      [email('consent')],
+    );
+    // enum 정렬 = 선언 순서
+    expect(rows.map((r) => [r.kind, r.version])).toEqual([
+      ['TERMS_OF_SERVICE', CONSENT_VERSIONS.TERMS_OF_SERVICE],
+      ['PRIVACY_POLICY', CONSENT_VERSIONS.PRIVACY_POLICY],
+    ]);
+    for (const r of rows)
+      expect(Date.now() - r.agreed_at.getTime()).toBeLessThan(60_000);
   });
 
   it('가입하면 바로 로그인 상태: accessToken + refresh·신뢰 기기 쿠키, 역할은 CUSTOMER', async () => {
@@ -141,7 +188,12 @@ describeIfDb('인증 API (e2e)', () => {
     const res = await request(app.getHttpServer())
       .post('/api/v1/auth/signup')
       .set(CSRF_HEADER, 'XMLHttpRequest')
-      .send({ email: email('company'), password, companyName: '테스트 회사' })
+      .send({
+        email: email('company'),
+        password,
+        agreements,
+        companyName: '테스트 회사',
+      })
       .expect(201);
     const me = await request(app.getHttpServer())
       .get('/api/v1/me')
@@ -179,6 +231,49 @@ describeIfDb('인증 API (e2e)', () => {
     });
     expect(me.body).not.toHaveProperty('id');
     meResponseSchema.parse(me.body); // strict: 문서에 없는 필드가 새지 않음
+  });
+
+  it('로그인 유지: rememberMe면 refresh 쿠키 Max-Age 14일·서버 14일, 아니면 세션 쿠키·서버 1일, 갱신해도 같은 종류 (S15P31D110-288)', async () => {
+    await signup(email('remember')).expect(201);
+    const refreshLine = (res: Response) =>
+      (res.headers['set-cookie'] as unknown as string[]).find((c) =>
+        c.startsWith('refresh_token='),
+      )!;
+    const expiry = async (token: string) => {
+      const { rows } = await pool.query<{ days: number; at: string }>(
+        `SELECT round(extract(epoch FROM (expires_at - now())) / 86400)::int AS days, expires_at::text AS at
+           FROM refresh_tokens WHERE token_hash = encode(sha256(convert_to($1, 'UTF8')), 'hex')`,
+        [token],
+      );
+      return rows[0]!;
+    };
+    const expiresDays = async (token: string) => (await expiry(token)).days;
+
+    const kept = await request(app.getHttpServer())
+      .post('/api/v1/auth/login')
+      .set(CSRF_HEADER, 'XMLHttpRequest')
+      .send({ email: email('remember'), password, rememberMe: true })
+      .expect(200);
+    expect(refreshLine(kept)).toMatch(/Max-Age=1209600/);
+    expect(await expiresDays(cookieValue(kept, 'refresh_token')!)).toBe(14);
+
+    const session = await login(email('remember')).expect(200); // rememberMe 생략 = false
+    expect(refreshLine(session)).not.toMatch(/Max-Age|Expires/);
+    expect(await expiresDays(cookieValue(session, 'refresh_token')!)).toBe(1);
+
+    // 갱신은 로그인 때 고른 종류를 따른다
+    const keptAgain = await refresh(cookieValue(kept, 'refresh_token')!).expect(
+      200,
+    );
+    expect(refreshLine(keptAgain)).toMatch(/Max-Age=1209600/);
+    const sessionAgain = await refresh(
+      cookieValue(session, 'refresh_token')!,
+    ).expect(200);
+    expect(refreshLine(sessionAgain)).not.toMatch(/Max-Age|Expires/);
+    // 유지 안 함은 로그인 + 1일 고정: 갱신해도 만료가 늘지 않는다
+    expect((await expiry(cookieValue(sessionAgain, 'refresh_token')!)).at).toBe(
+      (await expiry(cookieValue(session, 'refresh_token')!)).at,
+    );
   });
 
   it('/me: 토큰 없으면 LOGIN_REQUIRED, 깨진 토큰·tokenVersion 불일치는 UNAUTHORIZED', async () => {
