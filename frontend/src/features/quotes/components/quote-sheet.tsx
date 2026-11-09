@@ -131,10 +131,15 @@ function statusMessage(
   return state.liveFrom ? liveMessage(state.quote) : '';
 }
 
-/** 변경 신호로 바뀐 상태 (검토 결과 · 만료) */
+/** 변경 신호로 바뀐 상태 (검토 결과 · 만료). 반려는 사유까지 읽는다 (06-2 안내 상자와 같은 글) */
 function liveMessage(quote: Quote) {
   if (quote.status === 'QUOTED') return '운영자 확인이 끝났어요';
-  if (quote.status === 'REJECTED') return '견적이 반려됐어요';
+  if (quote.status === 'REJECTED') {
+    const reason = quote.rejection?.reason;
+    return reason
+      ? `견적이 반려됐어요. 반려 사유: ${reason}`
+      : '견적이 반려됐어요';
+  }
   if (quote.status === 'EXPIRED') return '유효기간이 지났어요';
   return '';
 }
