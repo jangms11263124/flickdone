@@ -70,6 +70,7 @@ const config = new ConfigService<Env, true>({
   ...validateEnv(process.env),
   AI_MVP_ENABLE_MODEL: '1',
   AI_MVP_MAX_MODEL_CALLS: 80,
+  AI_MODEL_CALL_LIMIT_MODE: 'cumulative',
 });
 const transcriber = new QwenSpecTranscriber(config);
 const intake = new AiIntakeService(new QwenIntakeProvider(config));

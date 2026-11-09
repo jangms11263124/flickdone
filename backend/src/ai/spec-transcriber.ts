@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { z } from 'zod';
 import type { Env } from '../config/env';
 import { sharedModelQueue } from './model-queue';
+import { modelCallLimitReached } from './model-call-limit';
 import { SPEC_OCR_INSTRUCTION, type SpecImage } from './spec-document';
 
 /** 사양서 쪽 이미지 → 글 전사(F1-04). 해석(IntakeProvider)과 따로 바꿔 끼울 수 있게 분리한다 */
@@ -52,7 +53,11 @@ export class QwenSpecTranscriber extends SpecTranscriber {
       throw new Error('MODEL_NOT_CONFIGURED');
     return this.queue.run(async () => {
       if (
-        this.calls >= this.config.get('AI_MVP_MAX_MODEL_CALLS', { infer: true })
+        modelCallLimitReached(
+          this.calls,
+          this.config.get('AI_MVP_MAX_MODEL_CALLS', { infer: true }),
+          this.config.get('AI_MODEL_CALL_LIMIT_MODE', { infer: true }),
+        )
       )
         throw new Error('MODEL_CALL_LIMIT');
       this.calls++;

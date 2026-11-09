@@ -4,6 +4,11 @@ import { Logger } from '@nestjs/common';
 import { z } from 'zod';
 import { ModelQueue, sharedModelQueue } from './model-queue';
 import {
+  MODEL_CALL_LIMIT_MODES,
+  modelCallLimitReached,
+  type ModelCallLimitMode,
+} from './model-call-limit';
+import {
   Nl3dInterpretationProvider,
   Nl3dModelError,
   type InterpretationInput,
@@ -17,6 +22,7 @@ export type Nl3dModelConfig = {
   apiKey?: string;
   model: string;
   maxCalls: number;
+  callLimitMode?: ModelCallLimitMode;
 };
 const envelopeSchema = z.object({
   model: z.string().min(1).max(100).optional(),
@@ -52,6 +58,8 @@ export class QwenNl3dInterpretationProvider extends Nl3dInterpretationProvider {
     super();
     if (!Number.isSafeInteger(config.maxCalls) || config.maxCalls < 1)
       throw new Error('3D 해석 호출 상한은 양의 안전한 정수여야 합니다');
+    if (!MODEL_CALL_LIMIT_MODES.includes(config.callLimitMode ?? 'cumulative'))
+      throw new Error('3D 해석 호출 제한 모드가 올바르지 않습니다');
   }
 
   async complete(
@@ -74,7 +82,13 @@ export class QwenNl3dInterpretationProvider extends Nl3dInterpretationProvider {
       )
         throw new Nl3dModelError('MODEL_UNAVAILABLE');
       return await this.queue.run(async () => {
-        if (this.calls >= this.config.maxCalls) {
+        if (
+          modelCallLimitReached(
+            this.calls,
+            this.config.maxCalls,
+            this.config.callLimitMode,
+          )
+        ) {
           if (!this.limitReported) {
             this.limitReported = true;
             this.logger.warn(
