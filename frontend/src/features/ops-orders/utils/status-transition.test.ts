@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { OrderDetail } from '@/features/orders/api/order-detail-api';
 import {
   alreadyDone,
+  closingActions,
   copyFor,
   dialogDescriptionFor,
   transitionOffer,
@@ -26,6 +27,32 @@ const offer = (
   paymentStatus: OrderDetail['paymentStatus'] = 'PAID',
   remakeCharge = NO_REMAKE,
 ) => transitionOffer({ status, paymentStatus, remakeCharge });
+
+describe('운영자가 할 수 있는 주문 반려 · 취소', () => {
+  it.each([
+    ['RECEIVED', ['CANCELLED'], []],
+    ['REVIEWING', ['REJECTED', 'CANCELLED'], ['REJECTED']],
+    ['QUEUED', ['CANCELLED'], []],
+    ['PRINTING', [], []],
+    ['COMPLETED', [], []],
+    ['SHIPPED', [], []],
+    ['REJECTED', [], []],
+    ['CANCELLED', [], []],
+  ] as const)(
+    '%s에서 출력 시작 이력에 따라 허용할 행동을 고른다',
+    (status, before, after) => {
+      expect(
+        closingActions({ status, printingStartedAt: null }).map(({ to }) => to),
+      ).toEqual(before);
+      expect(
+        closingActions({
+          status,
+          printingStartedAt: '2026-10-21T01:00:00Z',
+        }).map(({ to }) => to),
+      ).toEqual(after);
+    },
+  );
+});
 
 describe('운영자가 할 수 있는 다음 한 단계', () => {
   it('접수 주문은 결제 여부와 상관없이 검토 시작이다', () => {

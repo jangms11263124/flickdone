@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -12,23 +12,24 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { Field } from '@/components/ui/field';
+import { Textarea } from '@/components/ui/textarea';
 import type { OrderDetail } from '@/features/orders/api/order-detail-api';
-import type { StatusTarget } from '../api/order-status-api';
+import type { OpsStatusChange } from '../api/order-status-api';
 import { useChangeOrderStatus } from '../hooks/use-change-order-status';
 import {
   alreadyDone,
-  copyFor,
+  closingActions,
   dialogDescriptionFor,
   transitionOffer,
+  type TransitionCopy,
 } from '../utils/status-transition';
 
 type Outcome = { text: string };
 
 /**
  * 검토 정보 위의 "주문 처리" 카드 (F4-03, POST /orders/{orderNo}/status-events).
- * 주문 상태의 다음 한 단계만 버튼으로 보인다: 접수 → `검토 시작`, 확인 중 → `제작 대기로 전환`(결제 완료만),
- * 제작 대기 → `출력 시작`(재제작 추가 청구 미납이면 불가), 제작 중 → `제작 완료`, 제작 완료 → `출고`.
- * 조건이 안 맞으면 버튼 없이 이유를 안내하고, 출고 · 반려 · 취소 주문에는 카드가 없다. 단계 건너뛰기 버튼은 없다.
+ * 다음 진행 단계와 현재 허용된 반려 · 취소를 보여준다. 제작 대기와 출력 시작은 결제 조건도 확인한다.
  * 주문 상세가 최신이 아닐 수 있으면(재조회 실패) 버튼을 숨긴다. 서버도 허용 전이와 결제 여부를 다시 확인한다.
  * 성공하거나 화면이 서버와 달랐다고 드러나면 onChanged로 주문 · 결제 내역 · 상태 이력을 다시 받는다.
  */
@@ -50,40 +51,56 @@ export function OpsOrderTransition({
   onChanged: () => void;
 }) {
   const titleId = useId();
-  const [target, setTarget] = useState<StatusTarget | null>(null);
+  const [selected, setSelected] = useState<{
+    copy: TransitionCopy;
+    from: OrderDetail['status'];
+  } | null>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const outcomeRef = useRef<HTMLParagraphElement>(null);
   // 성공한 직후에는 새 상세가 오기 전에도 같은 상태에서 다시 누르지 못하게 한다
   const [doneFrom, setDoneFrom] = useState<OrderDetail['status'] | null>(null);
   const { change, pending, failure, clearFailure } = useChangeOrderStatus(
     order.orderNo,
   );
-  const offer =
-    detailStale || order.status === doneFrom ? null : transitionOffer(order);
+  const hideActions = detailStale || order.status === doneFrom;
+  const offer = hideActions ? null : transitionOffer(order);
+  const closing = hideActions ? [] : closingActions(order);
+  const copy = selected?.copy;
+  const endsOrder = copy?.to === 'REJECTED' || copy?.to === 'CANCELLED';
+  const canConfirm = !endsOrder || closing.some(({ to }) => to === copy.to);
 
-  const submit = async (to: StatusTarget) => {
-    const result = await change(to);
+  const open = (next: TransitionCopy) => {
+    clearFailure();
+    setOutcome(null);
+    setSelected({ copy: next, from: order.status });
+  };
+
+  const submit = async (body: OpsStatusChange) => {
+    if (!selected || !canConfirm) return;
+    const result = await change(body);
     if (!result) return;
     if (result.ok) {
       setOutcome({
         // applied:false는 이미 그 상태(다른 운영자가 먼저 처리, DUPLICATE)
-        text: result.change.applied ? copyFor(to).done : alreadyDone(to),
+        text: result.change.applied
+          ? selected.copy.done
+          : alreadyDone(body.toStatus),
       });
       // 성공 응답이 온 순간의 화면 상태(order.status)가 아니라 전이의 출발 상태를 기억한다.
       // 그 사이 화면이 이미 도착 상태로 다시 받아졌어도(연결 실패 뒤 재조회, 다른 운영자가 먼저 처리) 다음 버튼이 가려지지 않는다
-      setDoneFrom(copyFor(to).from);
-      setTarget(null);
+      setDoneFrom(selected.from);
+      setSelected(null);
       onChanged();
       return;
     }
     if (result.failure.outdated) onChanged();
     if (result.failure.closeDialog) {
       setOutcome({ text: result.failure.message });
-      setTarget(null);
+      setSelected(null);
     }
   };
 
-  if (!offer && !outcome) return null;
-  const copy = target ? copyFor(target) : null;
+  if (!offer && !closing.length && !outcome && !selected) return null;
   return (
     <section
       aria-labelledby={titleId}
@@ -94,44 +111,60 @@ export function OpsOrderTransition({
       </h2>
       {outcome && (
         <p
+          ref={outcomeRef}
+          tabIndex={-1}
           role="status"
           className="rounded-card bg-secondary px-3 py-2.5 text-label"
         >
           {outcome.text}
         </p>
       )}
-      {offer?.kind === 'ready' && (
-        <div>
-          <Button
-            variant="primary"
-            onClick={() => {
-              clearFailure();
-              setOutcome(null);
-              setTarget(offer.copy.to);
-            }}
-          >
-            {offer.copy.button}
-          </Button>
-        </div>
-      )}
       {offer?.kind === 'blocked' && (
         <p className="text-label text-muted-foreground">{offer.reason}</p>
       )}
+      {(offer?.kind === 'ready' || closing.length > 0) && (
+        <div className="flex flex-wrap gap-2">
+          {offer?.kind === 'ready' && (
+            <Button variant="primary" onClick={() => open(offer.copy)}>
+              {offer.copy.button}
+            </Button>
+          )}
+          {closing.map((action) => (
+            <Button
+              key={action.to}
+              variant="quiet"
+              onClick={() => open(action)}
+            >
+              {action.button}
+            </Button>
+          ))}
+        </div>
+      )}
       <Dialog
-        open={target !== null}
+        open={selected !== null}
         onOpenChange={(next) => {
-          if (!pending && !next) setTarget(null);
+          if (!pending && !next) setSelected(null);
         }}
       >
-        <DialogContent>
-          {target && copy && (
+        <DialogContent
+          onCloseAutoFocus={(event) => {
+            const focus = outcomeRef.current;
+            if (!focus) return;
+            event.preventDefault();
+            focus.focus();
+          }}
+        >
+          {copy && (
             <ConfirmBody
               copy={copy}
-              description={dialogDescriptionFor(target, order)}
+              description={dialogDescriptionFor(copy.to, order)}
               orderNo={order.orderNo}
+              endsOrder={endsOrder}
+              refundPending={endsOrder && order.paymentStatus === 'PAID'}
+              canConfirm={canConfirm}
               pending={pending}
-              error={failure && !failure.closeDialog ? failure.message : null}
-              onConfirm={() => void submit(target)}
+              error={failure?.closeDialog ? null : (failure?.message ?? null)}
+              onConfirm={(body) => void submit(body)}
             />
           )}
         </DialogContent>
@@ -144,41 +177,77 @@ function ConfirmBody({
   copy,
   description,
   orderNo,
+  endsOrder,
+  refundPending,
+  canConfirm,
   pending,
   error,
   onConfirm,
 }: {
-  copy: ReturnType<typeof copyFor>;
+  copy: TransitionCopy;
   description: string;
   orderNo: string;
+  endsOrder: boolean;
+  refundPending: boolean;
+  canConfirm: boolean;
   pending: boolean;
   error: string | null;
-  onConfirm: () => void;
+  onConfirm: (body: OpsStatusChange) => void;
 }) {
+  const [reason, setReason] = useState('');
+  const { to } = copy;
+  const trimmedReason = reason.trim();
+  const message = canConfirm
+    ? error
+    : '최신 주문 정보에서 이 처리를 할 수 있는지 확인해주세요.';
+
   return (
     <>
       <DialogHeader showCloseButton={false}>
         <DialogTitle>{copy.dialogTitle}</DialogTitle>
         <DialogDescription>
           주문 <span className="font-mono">{orderNo}</span> · {description}
+          {refundPending && ' 처리 후 결제 상태가 환불 대기로 바뀌어요.'}
         </DialogDescription>
       </DialogHeader>
-      {error && (
-        <DialogBody>
-          <p role="alert" className="py-3 text-label text-danger">
-            {error}
-          </p>
+      {(to === 'REJECTED' || message) && (
+        <DialogBody className="grid gap-3">
+          {to === 'REJECTED' && (
+            <Field
+              label="고객에게 보낼 반려 사유 (필수)"
+              description="반려 메일과 주문 이력에 그대로 보여요."
+            >
+              <Textarea
+                required
+                disabled={pending || !canConfirm}
+                value={reason}
+                onChange={(event) => setReason(event.target.value)}
+              />
+            </Field>
+          )}
+          {message && (
+            <p role="alert" className="text-label text-danger">
+              {message}
+            </p>
+          )}
         </DialogBody>
       )}
       <DialogFooter>
         <DialogClose asChild>
-          <Button disabled={pending}>취소</Button>
+          <Button disabled={pending}>{endsOrder ? '돌아가기' : '취소'}</Button>
         </DialogClose>
         <Button
-          variant="primary"
+          variant={endsOrder ? 'danger' : 'primary'}
+          disabled={!canConfirm || (to === 'REJECTED' && !trimmedReason)}
           loading={pending}
           loadingText={copy.confirming}
-          onClick={onConfirm}
+          onClick={() =>
+            onConfirm(
+              to === 'REJECTED'
+                ? { toStatus: to, reason: trimmedReason }
+                : { toStatus: to },
+            )
+          }
         >
           {copy.confirm}
         </Button>
