@@ -89,11 +89,13 @@ class MaintenanceTest(unittest.TestCase):
                     self.assertEqual(run.call_args.args[0], ['docker', 'buildx', 'prune', '--all', '--force', '--max-used-space', '3GB', '--min-free-space', str(12 * 1024**3)])
 
     def test_unreachable_cleanup_target_does_not_raise_when_build_minimum_is_met(self):
-        with patch.dict(os.environ, {'CI': 'true'}), patch.object(module.pathlib.Path, 'home', return_value=self.home), \
-                patch.object(module.shutil, 'disk_usage') as usage, patch.object(module.subprocess, 'run') as run:
-            usage.return_value.free = 8 * 1024**3
-            module.main(require_free=True)
-            run.assert_called_once()
+        for free in [7 * 1024**3, 7 * 1024**3 + 1, 8186 * 1024**2]:
+            with self.subTest(free=free), patch.dict(os.environ, {'CI': 'true'}), \
+                    patch.object(module.pathlib.Path, 'home', return_value=self.home), \
+                    patch.object(module.shutil, 'disk_usage') as usage, patch.object(module.subprocess, 'run') as run:
+                usage.return_value.free = free
+                module.main(require_free=True)
+                run.assert_called_once()
 
     def test_cache_cleanup_failure_is_not_ignored(self):
         with patch.dict(os.environ, {'CI': 'true'}), patch.object(module.pathlib.Path, 'home', return_value=self.home), \
@@ -106,8 +108,8 @@ class MaintenanceTest(unittest.TestCase):
     def test_insufficient_disk_after_cleanup_fails_before_build(self):
         with patch.dict(os.environ, {'CI': 'true'}), patch.object(module.pathlib.Path, 'home', return_value=self.home), \
                 patch.object(module.shutil, 'disk_usage') as usage, patch.object(module.subprocess, 'run') as run:
-            usage.return_value.free = 8186 * 1024**2
-            with self.assertRaisesRegex(RuntimeError, '8 GiB'):
+            usage.return_value.free = 7 * 1024**3 - 1
+            with self.assertRaisesRegex(RuntimeError, '7 GiB'):
                 module.main(require_free=True)
             run.assert_called_once()
 

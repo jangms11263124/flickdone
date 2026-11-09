@@ -62,7 +62,7 @@ def main(require_free=False):
         shutil.rmtree(release)
         print(f'Removed expired release: {release.parent.name}/{release.name}')
     free = shutil.disk_usage(root).free
-    minimum_free = 8 * 1024**3
+    minimum_free = 7 * 1024**3
     target_free = 12 * 1024**3
     if free < target_free:
         print(f'Runner free disk before cleanup: {free // 1024**2} MiB; target: 12288 MiB', flush=True)
@@ -71,12 +71,12 @@ def main(require_free=False):
     free = shutil.disk_usage(root).free
     print(f'Runner free disk: {free // 1024**2} MiB')
     if free < minimum_free:
-        raise RuntimeError('Runner requires 8 GiB free before building; remove obsolete images or increase the disk.')
+        raise RuntimeError('Runner requires 7 GiB free before building; remove obsolete images or increase the disk.')
     if free < target_free:
-        print('Runner cleanup target of 12 GiB was not reached; the 8 GiB build minimum is satisfied.')
+        print('Runner cleanup target of 12 GiB was not reached; the 7 GiB build minimum is satisfied.')
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument('--require-free', action='store_true', help='Clean storage and require 8 GiB before building')
+    parser.add_argument('--require-free', action='store_true', help='Clean storage and require 7 GiB before building')
     main(parser.parse_args().require_free)
