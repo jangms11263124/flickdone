@@ -15,9 +15,11 @@ import * as THREE from 'three';
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
+export type SceneResult = 'ready' | 'failed' | 'unsupported';
+
 type Props = {
   progress: MutableRefObject<number>;
-  onReady: (failed: boolean) => void;
+  onReady: (result: SceneResult) => void;
 };
 const W = 1672,
   H = 941,
@@ -266,7 +268,7 @@ function Stage({ progress, onReady }: Props) {
         }
       }
     });
-    onReady(false);
+    onReady('ready');
     return () => {
       media.removeEventListener('change', update);
       materials.current = [];
@@ -441,16 +443,35 @@ class Boundary extends Component<
     return this.state.error ? null : this.props.children;
   }
 }
+
+function supportsWebGL() {
+  // Canvas의 대체 콘텐츠는 WebGL 컨텍스트 생성 결과를 알려 주지 않는다.
+  const context = document.createElement('canvas').getContext?.('webgl2', {
+    powerPreference: 'high-performance',
+  });
+  context?.getExtension('WEBGL_lose_context')?.loseContext();
+  return Boolean(context);
+}
+
 export default function ChamberScene({ progress, onReady }: Props) {
+  const [webGLSupported] = useState(supportsWebGL);
   const container = useRef<HTMLDivElement>(null),
     [active, setActive] = useState(true);
   useEffect(() => {
+    if (!webGLSupported) {
+      onReady('unsupported');
+      return;
+    }
+
     const observer = new IntersectionObserver((entries) =>
       setActive(entries[0].isIntersecting),
     );
     if (container.current) observer.observe(container.current);
     return () => observer.disconnect();
-  }, []);
+  }, [onReady, webGLSupported]);
+
+  if (!webGLSupported) return null;
+
   return (
     <div
       ref={container}
@@ -458,7 +479,7 @@ export default function ChamberScene({ progress, onReady }: Props) {
       role="img"
       aria-label="실사 블루 챔버 장면. 스크롤하면 카메라가 연속적으로 움직이고 금속 플랫폼이 내려갔다 올라옵니다."
     >
-      <Boundary failed={() => onReady(true)}>
+      <Boundary failed={() => onReady('failed')}>
         <Canvas
           frameloop={active ? 'always' : 'never'}
           dpr={[1, 1.6]}
@@ -473,7 +494,6 @@ export default function ChamberScene({ progress, onReady }: Props) {
             gl.toneMapping = THREE.ACESFilmicToneMapping;
             gl.toneMappingExposure = 1;
           }}
-          fallback="이 브라우저에서는 3D 장면을 표시할 수 없습니다."
           style={{ touchAction: 'pan-y' }}
         >
           <color attach="background" args={['#030711']} />

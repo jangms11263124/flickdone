@@ -1,10 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import Link from 'next/link';
 
+import type { SceneResult } from './ChamberScene';
 import styles from './StoryExperience.module.css';
 
 const QUOTE_START = '/quote/new';
@@ -71,12 +72,9 @@ export function StoryExperience() {
     percent = useRef<HTMLElement>(null);
   const [chapter, setChapter] = useState(0),
     [moving, setMoving] = useState(false),
-    [loading, setLoading] = useState(true),
-    [failed, setFailed] = useState(false);
-  const ready = useCallback((error: boolean) => {
-    setLoading(false);
-    setFailed(error);
-  }, []);
+    [sceneStatus, setSceneStatus] = useState<SceneResult | 'loading'>(
+      'loading',
+    );
   useEffect(() => {
     const update = () => {
       const el = section.current;
@@ -169,7 +167,7 @@ export function StoryExperience() {
           aria-label="스크롤로 만나는 레진 출력의 여정"
         >
           <div ref={stage} className={styles.stage}>
-            <ChamberScene progress={progress} onReady={ready} />
+            <ChamberScene progress={progress} onReady={setSceneStatus} />
             <div className={styles.cinemaShade} aria-hidden="true" />
             <div className={styles.overline}>
               <span>
@@ -207,12 +205,17 @@ export function StoryExperience() {
                 </div>
               )}
             </div>
-            {loading && (
+            {sceneStatus === 'loading' && (
               <div className={styles.loading}>
                 <i /> 장면을 준비하고 있습니다
               </div>
             )}
-            {failed && (
+            {sceneStatus === 'unsupported' && (
+              <div className={styles.error} role="status">
+                이 브라우저에서는 3D 장면을 표시할 수 없습니다.
+              </div>
+            )}
+            {sceneStatus === 'failed' && (
               <div className={styles.error}>
                 장면을 불러오지 못했습니다.
                 <button onClick={() => location.reload()}>다시 불러오기</button>
