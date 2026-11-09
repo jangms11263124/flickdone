@@ -24,7 +24,7 @@ function comesAfter(element: Element, before: Element | null) {
     !before.contains(element) &&
     Boolean(
       before.compareDocumentPosition(element) &
-      Node.DOCUMENT_POSITION_FOLLOWING,
+        Node.DOCUMENT_POSITION_FOLLOWING,
     )
   );
 }
@@ -93,4 +93,18 @@ export function refocusWithin(
     view?.cancelAnimationFrame(frame);
     doc.removeEventListener('focusin', onFocusIn, true);
   }
+}
+
+/**
+ * 대화상자(Radix)가 닫힐 때의 포커스를 처리 결과 안내로 옮긴다. `DialogContent`의 `onCloseAutoFocus` 안에서 부른다:
+ * `onCloseAutoFocus={(event) => focusOutcomeOnClose(event, outcomeRef.current)}`
+ * (ref는 콜백 안에서 읽는다. 렌더 중에 ref를 넘기면 react-hooks/refs가 막는다)
+ * 처리에 성공하면 대화상자를 연 버튼이 사라지는 일이 많아 기본 동작(연 버튼으로 돌려주기)은 포커스를 body로 잃는다.
+ * 결과 안내(`role="status"`, `tabIndex={-1}`)가 있으면 거기로 옮겨 지금 어디인지 읽히게 하고,
+ * 없으면(그냥 취소) 건드리지 않아 기본 동작대로 연 버튼으로 돌아간다 (docs/ui-rules.md 10.2)
+ */
+export function focusOutcomeOnClose(event: Event, outcome: HTMLElement | null) {
+  if (!outcome) return;
+  event.preventDefault();
+  outcome.focus();
 }

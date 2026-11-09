@@ -39,6 +39,8 @@ type Props = {
   /** 서버가 거절한 이유. 입력 검증 오류와 별개로 대화상자 안에 보인다 */
   failure: StatusChangeFailure | null;
   onOpenChange: (open: boolean) => void;
+  /** 닫힐 때 포커스를 어디로 돌릴지. 안 주면 연 버튼으로 돌아가고, 처리 결과 안내가 있으면 거기로 옮긴다(focusOutcomeOnClose) */
+  onCloseAutoFocus?: (event: Event) => void;
   onSubmit: (body: OpsRemake) => void;
 };
 
@@ -67,6 +69,7 @@ const statusText = (status: OrderDetail['status']) =>
 export function OpsOrderRemakeDialog({
   open,
   onOpenChange,
+  onCloseAutoFocus,
   pending,
   ...form
 }: Readonly<Props>) {
@@ -77,7 +80,7 @@ export function OpsOrderRemakeDialog({
         if (!pending) onOpenChange(next);
       }}
     >
-      <DialogContent>
+      <DialogContent onCloseAutoFocus={onCloseAutoFocus}>
         {open && <RemakeForm pending={pending} {...form} />}
       </DialogContent>
     </Dialog>
@@ -89,7 +92,7 @@ function RemakeForm({
   pending,
   failure,
   onSubmit,
-}: Readonly<Omit<Props, 'open' | 'onOpenChange'>>) {
+}: Readonly<Omit<Props, 'open' | 'onOpenChange' | 'onCloseAutoFocus'>>) {
   const formId = useId();
   const itemsErrorId = useId();
   const faultErrorId = useId();
