@@ -6,7 +6,7 @@ import { axeViolations, expectNoAxeViolations } from './test-axe';
 afterEach(cleanup);
 
 describe('axe 점검 도구', () => {
-  it('이름 없는 버튼 · 레이블 없는 입력 · 건너뛴 제목 단계를 위반으로 잡는다', async () => {
+  it('이름 없는 버튼 · 이름 없는 링크 · 레이블 없는 입력 · 건너뛴 제목 단계를 위반으로 잡는다', async () => {
     render(
       <main>
         <h1>제목</h1>
@@ -18,7 +18,12 @@ describe('axe 점검 도구', () => {
     );
     const ids = (await axeViolations()).map((violation) => violation.id);
     expect(ids).toEqual(
-      expect.arrayContaining(['button-name', 'label', 'link-name']),
+      expect.arrayContaining([
+        'button-name',
+        'label',
+        'link-name',
+        'heading-order',
+      ]),
     );
     await expect(expectNoAxeViolations()).rejects.toThrow(/접근성 위반/);
   });

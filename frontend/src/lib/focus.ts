@@ -24,7 +24,7 @@ function comesAfter(element: Element, before: Element | null) {
     !before.contains(element) &&
     Boolean(
       before.compareDocumentPosition(element) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
+      Node.DOCUMENT_POSITION_FOLLOWING,
     )
   );
 }
