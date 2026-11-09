@@ -9,6 +9,7 @@ import {
 } from './intake.types';
 import { aliases, intakePrompt, currentOptionsPrompt } from './intake-assets';
 import { sharedModelQueue } from './model-queue';
+import { modelCallLimitReached } from './model-call-limit';
 export { ModelQueue } from './model-queue';
 
 /** Qwen 응답 봉투의 종료 상태와 본문 크기를 확인한다. */
@@ -47,7 +48,11 @@ export class QwenIntakeProvider extends IntakeProvider {
       throw new Error('MODEL_NOT_CONFIGURED');
     return this.queue.run(async () => {
       if (
-        this.calls >= this.config.get('AI_MVP_MAX_MODEL_CALLS', { infer: true })
+        modelCallLimitReached(
+          this.calls,
+          this.config.get('AI_MVP_MAX_MODEL_CALLS', { infer: true }),
+          this.config.get('AI_MODEL_CALL_LIMIT_MODE', { infer: true }),
+        )
       )
         throw new Error('MODEL_CALL_LIMIT');
       this.calls++;

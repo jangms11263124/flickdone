@@ -35,6 +35,7 @@ const provider = new QwenIntakeProvider(
     ...validateEnv(process.env),
     AI_MVP_ENABLE_MODEL: '1',
     AI_MVP_MAX_MODEL_CALLS: 6,
+    AI_MODEL_CALL_LIMIT_MODE: 'cumulative',
   }),
 );
 const service = new AiIntakeService(provider);

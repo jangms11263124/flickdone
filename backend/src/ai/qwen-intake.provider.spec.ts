@@ -6,7 +6,7 @@ import {
 import { validateEnv, type Env } from '../config/env';
 import { QwenIntakeProvider } from './qwen-intake.provider';
 
-function provider(enable = '1', maxCalls = '80') {
+function provider(enable = '1', maxCalls = '80', mode = 'cumulative') {
   const config = validateEnv({
     DATABASE_URL: 'postgresql://test:test@127.0.0.1:1/test',
     JWT_SECRET: 'x'.repeat(32),
@@ -14,12 +14,31 @@ function provider(enable = '1', maxCalls = '80') {
     QWEN_API_KEY: 'fake-test-key',
     AI_MVP_ENABLE_MODEL: enable,
     AI_MVP_MAX_MODEL_CALLS: maxCalls,
+    AI_MODEL_CALL_LIMIT_MODE: mode,
   });
   return new QwenIntakeProvider(new ConfigService<Env, true>(config));
 }
 
 describe('Qwen HTTP 계약 (fetch 대체, 실제 서버 호출 없음)', () => {
   afterEach(() => jest.restoreAllMocks());
+  it('누적 제한 해제 모드는 80회 후에도 전송하며 실패한 요청의 재시도도 허용한다', async () => {
+    const fakeFetch = jest.spyOn(globalThis, 'fetch').mockImplementation(() => {
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            choices: [{ finish_reason: 'stop', message: { content: '{}' } }],
+          }),
+        ),
+      );
+    });
+    const transport = provider('1', '80', 'unlimited');
+    for (let i = 0; i < 81; i++) await transport.complete(intakeInput(), []);
+    expect(fakeFetch).toHaveBeenCalledTimes(81);
+    fakeFetch.mockRejectedValueOnce(new Error('transport failed'));
+    await expect(transport.complete(intakeInput(), [])).rejects.toThrow();
+    await transport.complete(intakeInput(), ['MODEL_OUTPUT_OR_CALL_FAILED']);
+    expect(fakeFetch).toHaveBeenCalledTimes(83);
+  });
   it('DB 활성 코드로 JSON Schema를 보내고 r5 입력과 날짜·현재 옵션을 전달한다', async () => {
     const fakeFetch = jest.spyOn(globalThis, 'fetch').mockResolvedValue(
       new Response(

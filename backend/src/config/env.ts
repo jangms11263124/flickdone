@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MODEL_CALL_LIMIT_MODES } from '../ai/model-call-limit';
 
 // 하나만 빠지면 운영에서 조용히 503만 나므로 시작할 때 막는다
 const STORAGE_REQUIRED = [
@@ -109,6 +110,9 @@ export const envSchema = z
     QWEN_API_KEY: z.string().optional(),
     QWEN_MODEL: z.string().min(1).max(100).default('qwen3.8-27b'),
     AI_MVP_ENABLE_MODEL: z.enum(['0', '1']).default('0'),
+    AI_MODEL_CALL_LIMIT_MODE: z
+      .enum(MODEL_CALL_LIMIT_MODES)
+      .default('cumulative'),
     AI_MVP_MAX_MODEL_CALLS: z.coerce.number().int().positive().default(80),
     AI_MVP_MODEL_TIMEOUT_MS: z.coerce
       .number()

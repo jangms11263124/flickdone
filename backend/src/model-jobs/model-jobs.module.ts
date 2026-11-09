@@ -36,6 +36,9 @@ import { ModelJobResultsService } from './model-job-results.service';
           apiKey: config.get('QWEN_API_KEY', { infer: true }),
           model: config.get('QWEN_MODEL', { infer: true }),
           maxCalls: config.get('AI_MVP_MAX_MODEL_CALLS', { infer: true }),
+          callLimitMode: config.get('AI_MODEL_CALL_LIMIT_MODE', {
+            infer: true,
+          }),
         }),
     },
   ],
