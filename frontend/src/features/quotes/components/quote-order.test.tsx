@@ -5,6 +5,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useSessionStore } from '@/features/auth/stores/session-store';
@@ -62,6 +63,12 @@ function backend(
 }
 
 const confirmButton = () => screen.getByRole('button', { name: '주문 확정' });
+/** 아래 바의 막힌 이유. 입금 계좌의 복사 알림도 status라 아래 바 안에서 찾는다 */
+const blockedNote = () => {
+  const footer = document.querySelector('footer');
+  if (!footer) throw new Error('아래 바가 없어요');
+  return within(footer).getByRole('status');
+};
 const SHIPPING_SENT = {
   shipping: {
     recipientName: '김오리',
@@ -128,17 +135,17 @@ describe('QuoteOrder', () => {
     await screen.findByRole('heading', { name: '주문 정보 확인' });
     expect(screen.getByText('02 part-2.stl은 경고가 없어요.')).toBeTruthy();
     expect(confirmButton()).toHaveProperty('disabled', true);
-    expect(screen.getByRole('status').textContent).toBe(
+    expect(blockedNote().textContent).toBe(
       '경고 2개를 더 확인하면 주문을 확정할 수 있어요.',
     );
 
     fireEvent.click(screen.getByRole('checkbox', { name: /최소 벽 두께/ }));
     fireEvent.click(screen.getByRole('checkbox', { name: /과다 서포트/ }));
-    expect(screen.getByRole('status').textContent).toBe(
+    expect(blockedNote().textContent).toBe(
       '주문 내용을 확인했다고 체크해주세요.',
     );
     fireEvent.click(screen.getByRole('checkbox', { name: /품목 · 수량/ }));
-    expect(screen.getByRole('status').textContent).toBe(
+    expect(blockedNote().textContent).toBe(
       '배송 정보 수집 · 이용에 동의해주세요.',
     );
     await fillShipping();
@@ -171,6 +178,25 @@ describe('QuoteOrder', () => {
     );
     fireEvent.click(screen.getByRole('checkbox', { name: /배송 정보 수집/ }));
     expect(confirmButton()).toHaveProperty('disabled', false);
+  });
+
+  it('결제 · 진행 순서에 입금 계좌와 합계(청구 금액)를 보인다', async () => {
+    backend(quoteSheetFixture());
+    render(<QuoteOrder />);
+
+    const payment = (
+      await screen.findByRole('heading', { name: '결제 · 진행 순서' })
+    ).closest('section');
+    if (!payment) throw new Error('결제 안내가 없어요');
+    const box = within(payment);
+    expect(
+      box.getByText('아래 계좌로 입금해주세요.', { exact: false }),
+    ).toBeTruthy();
+    // 설정값이 없는 시험 환경에서는 0으로 채운 임시 계좌를 보인다
+    expect(box.getByText('0000은행 · 예금주 000')).toBeTruthy();
+    expect(box.getByText('000-0000-0000-00')).toBeTruthy();
+    expect(box.getByText('27,720원')).toBeTruthy();
+    expect(box.getByRole('button', { name: '계좌번호 복사' })).toBeTruthy();
   });
 
   it('회원 정보로 받는 분 · 연락처를 채우고, 주소를 고르면 상세 주소로 포커스를 옮긴다', async () => {
@@ -274,7 +300,7 @@ describe('QuoteOrder', () => {
     await waitFor(() => expect(consent).toHaveProperty('checked', false));
     // 주문하는 중이 풀린 뒤 옮긴다
     await waitFor(() => expect(document.activeElement).toBe(consent));
-    expect(screen.getByRole('status').textContent).toBe(
+    expect(blockedNote().textContent).toBe(
       '배송 정보 수집 · 이용에 동의해주세요.',
     );
   });
@@ -342,7 +368,7 @@ describe('QuoteOrder', () => {
     expect(screen.getByRole('alert').textContent).toBe(
       '주문하지 못했어요. 잠시 후 다시 시도해주세요.',
     );
-    expect(screen.getByRole('status').textContent).toBe(
+    expect(blockedNote().textContent).toBe(
       '주문 내용을 확인했다고 체크해주세요.',
     );
   });

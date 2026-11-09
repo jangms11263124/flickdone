@@ -11,6 +11,7 @@ import { PrivacyConsent } from '@/features/auth/components/privacy-consent';
 import { useSessionStore } from '@/features/auth/stores/session-store';
 import type { FieldErrors } from '@/features/auth/utils/auth-validation';
 import { focusField } from '@/features/auth/utils/focus-field';
+import { DepositAccountBox } from '@/features/orders/components/deposit-account';
 import { formatKstDateTime, formatQuantity } from '@/lib/format';
 import type { CatalogNames, QuoteSheet } from '../api/quote-sheet-api';
 import { usePlaceOrder } from '../hooks/use-place-order';
@@ -246,7 +247,7 @@ function OrderForm({
 
         <div className="grid content-start gap-4">
           <OrderSummary quote={quote} />
-          <PaymentSteps />
+          <PaymentSteps amount={quote.summary.totalWithVat} expired={expired} />
           <fieldset
             disabled={placing || expired}
             className="grid gap-2 rounded-card border border-border bg-card p-4"
@@ -519,27 +520,51 @@ function OrderSummary({ quote }: { quote: QuoteSheet }) {
 
 const ORDER_FLOW = ['접수', '결제 · 파일 확인', '제작 대기', '제작 중'];
 
-/** 결제 · 진행 순서. 결제 방법(입금 계좌 등)은 기업 확인 뒤 붙인다 (docs/screens.md 4장 · 5장 11번) */
-function PaymentSteps() {
+/**
+ * 결제 · 진행 순서와 입금 계좌. 주문하면 합계가 청구 금액이 된다.
+ * 계좌는 기업 계좌를 받기 전까지 0으로 채운 임시 값이다 (docs/screens.md 4장 '고객 결제 방법' · 5장 99번).
+ * 유효기간이 지나 주문할 수 없으면 주문 없이 입금하지 않게 계좌를 숨긴다
+ */
+function PaymentSteps({
+  amount,
+  expired,
+}: {
+  amount: number;
+  expired: boolean;
+}) {
   return (
     <section
       aria-labelledby="payment-steps-title"
-      className="grid gap-2 rounded-card bg-secondary p-4"
+      className="grid gap-3 rounded-card bg-secondary p-4"
     >
-      <h2 id="payment-steps-title" className="text-label font-semibold">
-        결제 · 진행 순서
-      </h2>
-      <p className="text-caption text-muted-foreground">
-        <Sentences text="주문을 확정하면 청구 금액을 메일로 보내드려요. 결제가 확인되면 파일을 마지막으로 점검하고 제작을 시작해요." />
-      </p>
-      <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-caption text-muted-foreground">
-        {ORDER_FLOW.map((step, index) => (
-          <li key={step} className="flex items-center gap-1.5">
-            {index > 0 && <span aria-hidden="true">→</span>}
-            {step}
-          </li>
-        ))}
-      </ol>
+      <div className="grid gap-2">
+        <h2 id="payment-steps-title" className="text-label font-semibold">
+          결제 · 진행 순서
+        </h2>
+        <p className="text-caption text-muted-foreground">
+          <Sentences
+            text={
+              expired
+                ? '주문을 확정하면 청구 금액을 메일로 보내드려요.'
+                : '주문을 확정하면 청구 금액을 메일로 보내드려요. 아래 계좌로 입금해주세요.'
+            }
+          />
+        </p>
+      </div>
+      {!expired && <DepositAccountBox amount={amount} />}
+      <div className="grid gap-2">
+        <p className="text-caption text-muted-foreground">
+          입금이 확인되면 파일을 마지막으로 점검하고 제작을 시작해요.
+        </p>
+        <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-caption text-muted-foreground">
+          {ORDER_FLOW.map((step, index) => (
+            <li key={step} className="flex items-center gap-1.5">
+              {index > 0 && <span aria-hidden="true">→</span>}
+              {step}
+            </li>
+          ))}
+        </ol>
+      </div>
     </section>
   );
 }
