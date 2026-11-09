@@ -87,7 +87,8 @@ const REJECT: TransitionCopy<'REJECTED'> = {
   to: 'REJECTED',
   button: '주문 반려',
   dialogTitle: '주문을 반려할까요?',
-  dialogDescription: '반려한 주문은 되돌릴 수 없어요.',
+  dialogDescription:
+    '반려한 주문은 되돌릴 수 없어요. 고객에게 반려 메일이 가요.',
   confirm: '주문 반려하기',
   confirming: '반려하는 중',
   done: '주문을 반려했어요.',
@@ -97,7 +98,8 @@ const CANCEL: TransitionCopy<'CANCELLED'> = {
   to: 'CANCELLED',
   button: '주문 취소',
   dialogTitle: '주문을 취소할까요?',
-  dialogDescription: '취소한 주문은 되돌릴 수 없어요.',
+  dialogDescription:
+    '취소한 주문은 되돌릴 수 없어요. 고객에게 취소 메일이 가요.',
   confirm: '주문 취소하기',
   confirming: '취소하는 중',
   done: '주문을 취소했어요.',

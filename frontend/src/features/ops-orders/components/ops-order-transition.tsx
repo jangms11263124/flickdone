@@ -213,7 +213,10 @@ function ConfirmBody({
       {(to === 'REJECTED' || message) && (
         <DialogBody className="grid gap-3">
           {to === 'REJECTED' && (
-            <Field label="반려 사유 (필수)">
+            <Field
+              label="고객에게 보낼 반려 사유 (필수)"
+              description="반려 메일과 주문 이력에 그대로 보여요."
+            >
               <Textarea
                 required
                 disabled={pending || !canConfirm}

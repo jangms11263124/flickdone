@@ -275,8 +275,12 @@ describe('10 운영자 주문 반려 · 취소', () => {
     await loaded();
     fireEvent.click(within(card()!).getByRole('button', { name: '주문 반려' }));
     const box = within(dialog(REJECT_TITLE));
-    const reason = box.getByRole('textbox', { name: '반려 사유 (필수)' });
+    const reason = box.getByRole('textbox', {
+      name: '고객에게 보낼 반려 사유 (필수)',
+      description: '반려 메일과 주문 이력에 그대로 보여요.',
+    });
     const submit = box.getByRole('button', { name: '주문 반려하기' });
+    expect(box.getByText(/고객에게 반려 메일이 가요/)).toBeTruthy();
     expect(box.getByText(/결제 상태가 환불 대기로 바뀌어요/)).toBeTruthy();
     expect(submit.hasAttribute('disabled')).toBe(true);
     fireEvent.change(reason, { target: { value: '   ' } });
@@ -308,6 +312,9 @@ describe('10 운영자 주문 반려 · 취소', () => {
     await loaded();
     const button = within(card()!).getByRole('button', { name: '주문 취소' });
     fireEvent.click(button);
+    expect(
+      within(dialog(CANCEL_TITLE)).getByText(/고객에게 취소 메일이 가요/),
+    ).toBeTruthy();
     confirm(CANCEL_TITLE, '돌아가기');
     expect(posts(calls)).toHaveLength(0);
 
@@ -356,7 +363,7 @@ describe('10 운영자 주문 반려 · 취소', () => {
     fireEvent.click(within(card()!).getByRole('button', { name: '주문 반려' }));
     const box = within(dialog(REJECT_TITLE));
     const reason = box.getByRole<HTMLTextAreaElement>('textbox', {
-      name: '반려 사유 (필수)',
+      name: '고객에게 보낼 반려 사유 (필수)',
     });
     fireEvent.change(reason, { target: { value: '첫 사유' } });
     confirm(REJECT_TITLE, '주문 반려하기');
