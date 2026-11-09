@@ -5,6 +5,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -18,6 +19,9 @@ import {
 } from '@/lib/api/test-backend';
 import { CATALOG, orderDetail, orderPayment } from '../utils/test-order';
 import { OrderDetail } from './order-detail';
+
+const { saveFile } = vi.hoisted(() => ({ saveFile: vi.fn() }));
+vi.mock('@/lib/save-file', () => ({ saveFile }));
 
 const navigation = vi.hoisted(() => ({ orderNo: 'ORD-261020-0003' }));
 vi.mock('next/navigation', () => ({
@@ -345,6 +349,43 @@ describe('07 주문 상세 (고객)', () => {
     expect(document.body.textContent).toContain('2026-10-20 10:00');
     expect(document.body.textContent).toContain('주문 상태제작 중');
     expect(document.body.textContent).toContain('결제결제 완료');
+  });
+
+  it('주문 금액 카드 맨 아래의 주문서 PDF 받기로 이 주문의 PDF를 받는다', async () => {
+    const calls = backend({
+      [`${BASE}/pdf`]: () =>
+        new Response('%PDF-1.4', {
+          status: 200,
+          headers: {
+            'Content-Type': 'application/pdf',
+            'Content-Disposition': `attachment; filename="order-${ORDER_NO}.pdf"`,
+          },
+        }),
+    });
+    render(<OrderDetail />);
+    await loaded();
+
+    const amount = screen.getByRole('region', { name: '주문 금액' });
+    const button = within(amount).getByRole('button', {
+      name: '주문서 PDF 받기',
+    });
+    // 카드 맨 아래, 테두리 보조 버튼
+    expect(amount.lastElementChild?.contains(button)).toBe(true);
+    expect(button.dataset.variant).toBe('secondary');
+    fireEvent.click(button);
+
+    await waitFor(() => expect(saveFile).toHaveBeenCalledTimes(1));
+    expect(saveFile.mock.calls[0]?.[1]).toBe(`order-${ORDER_NO}.pdf`);
+    expect(countCalls(calls, `${BASE}/pdf`)).toBe(1);
+  });
+
+  it('취소된 주문에서도 주문서 PDF 받기를 숨기지 않는다', async () => {
+    backend({}, orderDetail({ status: 'CANCELLED' }));
+    render(<OrderDetail />);
+    await loaded();
+    expect(
+      screen.getByRole('button', { name: '주문서 PDF 받기' }),
+    ).toBeTruthy();
   });
 
   it('주문 · 이력 · 결제 · 재질 · 후공정을 각각 한 번씩 요청한다', async () => {
