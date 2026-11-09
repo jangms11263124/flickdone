@@ -6,7 +6,10 @@ import { Sentences } from '@/components/ui/sentences';
 // 보유 기간은 문서에 없어 "회원 탈퇴 시까지"로 두고 기업에 확인한다 (docs/screens.md 4장).
 // 탈퇴해도 주문 기록은 남으므로(ERD 5.11) 법령에 따른 보관을 예외로 함께 적는다.
 // 법에서 정한 고지라 다른 화면과 달리 해요체가 아닌 문어체(합니다)로 쓴다
-const ITEMS: readonly { term: string; detail: string }[] = [
+export type PrivacyItem = { term: string; detail: string };
+
+/** 01-2 가입의 개인정보 수집 · 이용 */
+const SIGNUP_ITEMS: readonly PrivacyItem[] = [
   { term: '수집 항목', detail: '필수: 이메일, 비밀번호' },
   {
     term: '이용 목적',
@@ -27,11 +30,13 @@ const ITEMS: readonly { term: string; detail: string }[] = [
 
 /**
  * 개인정보 수집 · 이용 동의 줄. 체크박스(children) 오른쪽 "보기"를 누르면 아래에 요약을 펼친다.
- * "보기"는 체크박스 줄에 두고 내용은 줄 아래 전체 폭으로 펼치려고 summary만 줄 위에 띄운다
+ * "보기"는 체크박스 줄에 두고 내용은 줄 아래 전체 폭으로 펼치려고 summary만 줄 위에 띄운다.
+ * items를 주지 않으면 01-2 가입 내용이다(05-3 배송 정보는 order-shipping의 내용을 준다)
  */
 export function PrivacyConsent({
+  items = SIGNUP_ITEMS,
   children,
-}: Readonly<{ children: ReactNode }>) {
+}: Readonly<{ items?: readonly PrivacyItem[]; children: ReactNode }>) {
   return (
     <div className="relative">
       <div className="flex min-h-9 items-center pr-16">{children}</div>
@@ -47,7 +52,7 @@ export function PrivacyConsent({
           />
         </summary>
         <dl className="mt-1 mb-2 grid gap-2.5 rounded-field bg-muted px-3 py-2.5 text-label">
-          {ITEMS.map(({ term, detail }) => (
+          {items.map(({ term, detail }) => (
             <div key={term} className="grid gap-0.5">
               <dt className="font-semibold">{term}</dt>
               <dd className="text-muted-foreground">

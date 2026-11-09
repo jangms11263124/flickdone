@@ -1,4 +1,5 @@
 import type { QuoteSheetItem } from '../api/quote-sheet-api';
+import { SHIPPING_CONSENT_MESSAGE } from './order-shipping';
 import { dfmMeasureText, dfmRuleName, itemTitle } from './quote-sheet';
 
 export type OrderWarning = {
@@ -45,18 +46,22 @@ export function orderWarnings(items: readonly QuoteSheetItem[]) {
   return { warned, clean };
 }
 
-/** 주문 확정을 아직 누를 수 없는 이유. 누를 수 있으면 null */
+/** 주문 확정을 아직 누를 수 없는 이유. 누를 수 있으면 null. 받는 분 · 배송지 칸은 누를 때 검사한다 */
 export function confirmBlockedNote({
   remaining,
   agreed,
+  shippingAgreed,
 }: {
   /** 아직 체크하지 않은 경고 수 */
   remaining: number;
   agreed: boolean;
+  /** 배송 정보 수집 · 이용 동의 (배송지를 보내면 필수, docs/api.md 7장 POST /orders) */
+  shippingAgreed: boolean;
 }) {
   if (remaining > 0) {
     return `경고 ${remaining}개를 더 확인하면 주문을 확정할 수 있어요.`;
   }
   if (!agreed) return '주문 내용을 확인했다고 체크해주세요.';
+  if (!shippingAgreed) return SHIPPING_CONSENT_MESSAGE;
   return null;
 }
