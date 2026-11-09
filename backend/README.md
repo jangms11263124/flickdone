@@ -1,6 +1,6 @@
 # backend — 오리누 REST API
 
-NestJS 11 + Drizzle ORM + PostgreSQL 17(pgvector). 설계는 [docs/erd.md](../docs/erd.md), [docs/api.md](../docs/api.md).
+NestJS 11 + Drizzle ORM + PostgreSQL 15(pgvector). 운영 DB가 15.19라 16 이상 전용 문법·설정을 쓰지 않는다. 설계는 [docs/erd.md](../docs/erd.md), [docs/api.md](../docs/api.md).
 
 AI 로그의 이메일 가림은 내부 워크스페이스 패키지 [@orinu/log-redaction](../packages/log-redaction/README.md)을 사용한다. 설치·배포 시 저장소 루트 기준으로 의존성을 구성하고 공통 패키지를 포함한다. 백엔드 소스만 따로 복사하는 배포는 지원하지 않는다.
 

@@ -1876,9 +1876,10 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 **정합성과 시간 제한**
 - 정합성은 3번(`owner_token` 조건부 갱신이 0행이면 업무 트랜잭션 전체 롤백)이 보장한다
 - 보조 장치: 멱등성 키를 쓰는 요청은 업무 트랜잭션에 처리 시간 제한을 `locked_until`보다 짧게 둔다 → 키를 넘겨받는 일 자체를 줄임
-  - 업무 트랜잭션에 조건 없이 `SET LOCAL transaction_timeout = '30s'`를 건다 (PostgreSQL 17 필수) < 점유 `locked_until` 60초. 키가 선택인 요청에 키가 없어도 같은 제한을 건다 (잠금을 쥔 채 무한정 기다리지 않게)
+  - 업무 트랜잭션에 조건 없이 `statement_timeout`·`idle_in_transaction_session_timeout`을 각 30초로 건다(`set_config(..., true)`, 그 트랜잭션에만) < 점유 `locked_until` 60초. 키가 선택인 요청에 키가 없어도 같은 제한을 건다 (잠금을 쥔 채 무한정 기다리지 않게)
+  - 운영 DB가 PostgreSQL 15라 트랜잭션 전체 제한(`transaction_timeout`, 17부터)은 쓰지 않는다. 문장 하나와 문장 사이 대기만 제한하므로 짧은 문장이 이어지면 전체가 60초를 넘을 수 있다
   - 애플리케이션 타임아웃은 없다
-- `statement_timeout`은 문장 하나만 제한하므로 정합성 근거가 아니다
+- 시간 제한은 정합성 근거가 아니다. 전체가 점유 기한을 넘어 다른 요청이 키를 넘겨받아도 3번에서 롤백된다
 
 | 코드 | 언제 |
 |---|---|

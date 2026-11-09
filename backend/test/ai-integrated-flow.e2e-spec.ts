@@ -45,7 +45,6 @@ import { samplePricingPolicy } from './support/pricing-policy.sample';
  * 가짜는 두 곳뿐이다. 모델(IntakeProvider)은 호출 없이 정해진 응답을 주고,
  * 객체 저장소는 임시 폴더다(실제 MinIO 경로는 218 문서). DB·HTTP·워커·측정·임베딩·검색·판정은 실제다.
  * WORKER_TEST_PYTHON: backend/worker/requirements.txt와 AI/mesh_measurement 의존성을 설치한 Python.
- * 견적 확정(finalize)은 PostgreSQL 17 전용 transaction_timeout을 쓴다(idempotency.service).
  */
 const python = process.env.WORKER_TEST_PYTHON;
 const workerDescribe = python ? describe : describe.skip;
@@ -55,7 +54,6 @@ const measurementDir = resolve(__dirname, '../../AI/mesh_measurement');
 let context: Awaited<ReturnType<typeof createOrderAuthHarness>>;
 let storage: string;
 let operator: OrderLogin;
-let pg17 = false;
 const complete = jest.fn<
   ReturnType<IntakeProvider['complete']>,
   Parameters<IntakeProvider['complete']>
@@ -361,12 +359,6 @@ workerDescribe(
         writePolicySnapshot(tx, samplePricingPolicy, {}),
       );
       operator = await registerAndLogin(context, 'OPERATOR');
-      const [row] = (
-        await context.db.execute<{ v: string }>(
-          "SELECT current_setting('server_version_num') AS v",
-        )
-      ).rows;
-      pg17 = Number(row?.v) >= 170000;
     }, 120000);
     afterAll(async () => {
       await context?.close();
@@ -460,7 +452,7 @@ workerDescribe(
       ]);
 
       // 분석 전: 확정은 막고 미리보기는 부분 결과
-      if (pg17) await quoteRequest(q, 'finalize', randomUUID()).expect(409);
+      await quoteRequest(q, 'finalize', randomUUID()).expect(409);
       expect(
         estimateResult((await quoteRequest(q, 'estimate').expect(200)).body)
           .summary.partial,
@@ -525,7 +517,6 @@ workerDescribe(
         context.app.get(ShapeEmbeddingProvider).embeddingVersion,
       );
 
-      if (!pg17) return;
       const finalized = quoteResult(
         (await quoteRequest(q, 'finalize', randomUUID()).expect(201)).body,
       );
@@ -632,7 +623,6 @@ workerDescribe(
         (await quoteRequest(q, 'estimate').expect(200)).body,
       );
       expect(estimate.reviewRequired).toBe(true);
-      if (!pg17) return;
       await quoteRequest(q, 'finalize', randomUUID()).expect(201);
       const task = await openTask(q.quoteNo);
       // 분석은 성공했고 미세 피처 미측정은 WARN이라 검토 사유는 AI 미해결만 남는다 (S15P31D110-243)
@@ -665,7 +655,7 @@ workerDescribe(
       expect(preview.body).toMatchObject({
         error: { code: 'FILE_INVALID', details: { itemNo: 1 } },
       });
-      if (pg17) await quoteRequest(q, 'finalize', randomUUID()).expect(422);
+      await quoteRequest(q, 'finalize', randomUUID()).expect(422);
     });
 
     it('10MiB 이하 STL: 분석 요청→분석→견적 미리보기·확정 시간을 기록한다', async () => {
@@ -683,11 +673,8 @@ workerDescribe(
         (await quoteRequest(q, 'estimate').expect(200)).body,
       );
       const estimated = performance.now();
-      let finalizedAt: number | null = null;
-      if (pg17) {
-        await quoteRequest(q, 'finalize', randomUUID()).expect(201);
-        finalizedAt = performance.now();
-      }
+      await quoteRequest(q, 'finalize', randomUUID()).expect(201);
+      const finalizedAt = performance.now();
       const { job, mesh } = await meshOf(file.publicId);
       const [row] = await context.db
         .select()
@@ -703,8 +690,8 @@ workerDescribe(
             ? row.finishedAt.getTime() - row.attemptStartedAt.getTime()
             : null,
         estimateMs: Math.round(estimated - analyzed),
-        finalizeMs: finalizedAt ? Math.round(finalizedAt - estimated) : null,
-        totalMs: Math.round((finalizedAt ?? estimated) - started),
+        finalizeMs: Math.round(finalizedAt - estimated),
+        totalMs: Math.round(finalizedAt - started),
         calcStatus: estimate.items[0]?.calcStatus,
         reviewRequired: estimate.reviewRequired,
         bboxMm: [mesh.bboxXMm, mesh.bboxYMm, mesh.bboxZMm],
