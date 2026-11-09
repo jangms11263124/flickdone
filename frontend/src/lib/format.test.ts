@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   formatKstDate,
+  formatCount,
   formatKstDateTime,
   formatMoney,
   formatMonthDay,
@@ -72,5 +73,15 @@ describe('formatKstDate', () => {
 
   it('읽을 수 없는 값은 그대로 돌려준다', () => {
     expect(formatKstDate('곧')).toBe('곧');
+  });
+});
+
+describe('formatCount', () => {
+  it.each([
+    [0, '0건'],
+    [7, '7건'],
+    [1200, '1,200건'],
+  ])('%d → %s', (count, text) => {
+    expect(formatCount(count)).toBe(text);
   });
 });
