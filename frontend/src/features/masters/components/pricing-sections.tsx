@@ -43,7 +43,7 @@ type SectionProps = Readonly<{
   onEdit: () => void;
 }>;
 
-function Section({
+export function Section({
   title,
   description,
   canEdit,
@@ -79,7 +79,7 @@ function Section({
   );
 }
 
-function Spec({
+export function Spec({
   term,
   children,
 }: Readonly<{ term: string; children: ReactNode }>) {
