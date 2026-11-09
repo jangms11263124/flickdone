@@ -10,8 +10,9 @@ export const ROW = 'h-18 border-t border-border';
 /** 목록의 상태 · 유효기간 글자 크기. 글자만인 상태와 색 배지가 같은 크기로 보이게 한다 */
 export const STATUS_TEXT = 'text-label';
 
-/** 좁은 화면(md 미만)의 카드 한 장 */
-export const CARD = 'grid gap-2 rounded-card border border-border bg-card p-4';
+/** 좁은 화면(md 미만)의 카드 한 장. 열을 하나로 정해 긴 파일 이름이 카드를 넓히지 않고 줄어들게 한다 (docs/ui-rules.md 4.2) */
+export const CARD =
+  'grid grid-cols-1 gap-2 rounded-card border border-border bg-card p-4';
 
 /**
  * 08 목록. 넓은 화면(md 이상)은 표, 좁은 화면은 같은 줄을 카드로 쌓는다(cards).
@@ -20,9 +21,12 @@ export const CARD = 'grid gap-2 rounded-card border border-border bg-card p-4';
 export function HistoryTable({
   caption,
   cards,
+  minWidthClassName = 'min-w-4xl',
   children,
 }: {
   caption: string;
+  /** 표가 이보다 좁아지면 상자 안에서 옆으로 민다. 칸이 많은 표는 넓힌다 */
+  minWidthClassName?: string;
   /** 좁은 화면에서 보일 카드들(li) */
   cards: ReactNode;
   /** thead · tbody */
@@ -35,7 +39,12 @@ export function HistoryTable({
       </ul>
       {/* 내용이 있는 표 상자는 좁은 화면의 카드처럼 바탕을 칠한다 (docs/ui-rules.md 3.4) */}
       <div className="overflow-x-auto rounded-card border border-border bg-card max-md:hidden">
-        <table className="w-full min-w-4xl table-fixed border-collapse text-left text-body">
+        <table
+          className={cn(
+            'w-full table-fixed border-collapse text-left text-body',
+            minWidthClassName,
+          )}
+        >
           <caption className="sr-only">{caption}</caption>
           {children}
         </table>

@@ -38,7 +38,7 @@ type HistoryFilterFormProps = {
    * 상태는 폼 안에서 주소와 맞추어, 상태를 고르는 동안 폼이 다시 만들어지지 않는다(포커스 · 펼침 유지)
    */
   values: Partial<HistoryFilterValues>;
-  /** 주문 탭만: 기간 · 주문번호 검색 (GET /orders의 from · to · q. 견적 목록은 상태만 고른다) */
+  /** 주문 탭만: 기간 · 주문번호 · 파일 이름 검색 (GET /orders의 from · to · q. 견적 목록은 상태만 고른다) */
   withPeriodAndSearch?: boolean;
   onSearch: (values: HistoryFilterValues) => void;
 };
@@ -227,7 +227,7 @@ export function HistoryFilterForm({
           <Input
             type="search"
             name="q"
-            placeholder="주문번호"
+            placeholder="주문번호 · 파일명"
             enterKeyHint="search"
             maxLength={ORDER_SEARCH_MAX_LENGTH}
             defaultValue={values.q}

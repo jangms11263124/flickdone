@@ -35,6 +35,7 @@ import {
   HISTORY_PAGE_SIZE,
   hasFilters,
   historyHref,
+  orderDetailPath,
   parsePage,
   parseQuoteFilters,
   type QuoteFilters,
@@ -64,7 +65,7 @@ const STATUS_OPTIONS = QUOTE_STATUSES.map((status) => ({
 
 /**
  * 08 견적 탭 (F3-06 · F2-08, GET /quotes). 상태 조건 · 페이지는 주소(?status=&page=)에 둔다.
- * 견적번호(휴대폰은 카드 전체)는 견적으로 가고(DRAFT는 02 제작 조건, 나머지는 05 · 06 견적서),
+ * 견적번호(휴대폰은 카드 전체)는 견적으로 가고(DRAFT는 02 제작 조건, 주문한 견적은 07 주문 상세, 나머지는 05 · 06 견적서),
  * 버튼은 할 일이 있는 견적에만 둔다: 견적 도착 → 주문하기(05-3), 작성 중 → 이어 하기 (docs/screens.md 5장 26번)
  */
 export function QuoteHistory() {
@@ -238,7 +239,11 @@ function quoteRowView(quote: QuoteListItem, now: number) {
     status,
     // 끝난 견적(주문됨 · 만료)은 줄 전체를 흐리게 두어 진행 중인 견적이 먼저 보이게 한다
     ended: quoteStatusDisplay(status).tone === 'muted',
-    href: quoteListPath(quote.quoteNo, status),
+    // 주문한 견적은 그 주문(07)으로 연다. 고객이 보러 오는 것은 견적서보다 주문 진행이다 (docs/screens.md 5장 97번)
+    href: quote.orderNo
+      ? orderDetailPath(quote.orderNo)
+      : quoteListPath(quote.quoteNo, status),
+    orderNo: quote.orderNo,
     action: quoteListAction(quote.quoteNo, status),
     revision: revisionShortLabel(quote.revisionNo),
     validity: quoteValidity(status, quote.expiresAt, now),
@@ -251,7 +256,14 @@ function QuoteRow({ quote, now }: { quote: QuoteListItem; now: number }) {
   return (
     <tr className={cn(ROW, view.ended && 'text-muted-foreground')}>
       <th scope="row" className={cn(CELL, 'text-left font-normal')}>
-        <QuoteNoLink quoteNo={quote.quoteNo} href={view.href} />
+        <QuoteNoLink
+          quoteNo={quote.quoteNo}
+          orderNo={view.orderNo}
+          href={view.href}
+        />
+        {view.orderNo && (
+          <OrderNoNote orderNo={view.orderNo} className="mt-1" />
+        )}
       </th>
       <td className={cn(CELL, 'text-center')}>
         <QuoteStatusBadge status={view.status} className={STATUS_TEXT} />
@@ -296,7 +308,12 @@ function QuoteCard({ quote, now }: { quote: QuoteListItem; now: number }) {
     >
       <div className="flex items-start justify-between gap-3">
         <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-          <QuoteNoLink quoteNo={quote.quoteNo} href={view.href} stretched />
+          <QuoteNoLink
+            quoteNo={quote.quoteNo}
+            orderNo={view.orderNo}
+            href={view.href}
+            stretched
+          />
           <QuoteStatusBadge status={view.status} className={STATUS_TEXT} />
         </p>
         <p className="font-bold whitespace-nowrap">
@@ -316,6 +333,7 @@ function QuoteCard({ quote, now }: { quote: QuoteListItem; now: number }) {
           </>
         )}
       </p>
+      {view.orderNo && <OrderNoNote orderNo={view.orderNo} />}
       {view.action && (
         <div className="relative mt-1 flex [&>*]:flex-1">
           <QuoteActionLink quoteNo={quote.quoteNo} action={view.action} />
@@ -325,19 +343,23 @@ function QuoteCard({ quote, now }: { quote: QuoteListItem; now: number }) {
   );
 }
 
-/** 견적번호 링크. stretched면 감싼 카드 전체를 덮는다(카드 안 버튼은 그 위에 둔다) */
+/** 견적번호 링크(주문한 견적은 그 주문으로). stretched면 감싼 카드 전체를 덮는다(카드 안 버튼은 그 위에 둔다) */
 function QuoteNoLink({
   quoteNo,
+  orderNo,
   href,
   stretched = false,
 }: {
   quoteNo: string;
+  /** 주문한 견적이면 그 주문번호. 링크가 주문으로 가니 화면 읽기 프로그램에 함께 읽힌다 */
+  orderNo: string | null;
   href: string;
   stretched?: boolean;
 }) {
   return (
     <Link
       href={href}
+      aria-label={orderNo ? `${quoteNo} 주문 ${orderNo}` : undefined}
       className={cn(
         'font-mono font-bold whitespace-nowrap tabular-nums underline underline-offset-4 hover:text-primary',
         stretched && 'after:absolute after:inset-0 after:rounded-card',
@@ -345,6 +367,28 @@ function QuoteNoLink({
     >
       {quoteNo}
     </Link>
+  );
+}
+
+/** 주문한 견적의 주문번호 '주문 ORD-…'. 견적번호(카드 전체)가 이 주문으로 열린다 */
+function OrderNoNote({
+  orderNo,
+  className,
+}: {
+  orderNo: string;
+  className?: string;
+}) {
+  // 견적번호 링크 이름에 주문번호가 들어 있어 화면 읽기 프로그램에는 다시 읽히지 않게 한다
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        'block text-label whitespace-nowrap text-muted-foreground',
+        className,
+      )}
+    >
+      주문 <span className="font-mono tabular-nums">{orderNo}</span>
+    </span>
   );
 }
 

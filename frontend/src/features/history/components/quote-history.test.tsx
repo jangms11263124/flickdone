@@ -89,6 +89,7 @@ describe('QuoteHistory', () => {
       quote('Q-DONE', {
         status: 'ACCEPTED',
         expiresAt: '2026-11-03T05:30:00Z',
+        orderNo: 'ORD-261020-0003',
       }),
     ]);
     render(<QuoteHistory />);
@@ -137,10 +138,28 @@ describe('QuoteHistory', () => {
     expect(within(table).queryAllByRole('button')).toHaveLength(0);
 
     // 끝난 견적(주문됨 · 만료)은 줄 전체를 흐리게
-    const done = rowOf(table, 'Q-DONE');
+    const done = rowOf(table, 'Q-DONE 주문 ORD-261020-0003');
     expect(done.className).toContain('text-muted-foreground');
     expect(quoted.className).not.toContain('text-muted-foreground');
     expect(within(done).getAllByRole('link')).toHaveLength(1);
+    // 주문한 견적은 주문번호를 보이고 견적번호가 그 주문(07)으로 연다 (docs/screens.md 5장 97번)
+    expect(done.textContent).toContain('주문 ORD-261020-0003');
+    expect(
+      within(done)
+        .getByRole('link', { name: 'Q-DONE 주문 ORD-261020-0003' })
+        .getAttribute('href'),
+    ).toBe('/orders/ORD-261020-0003');
+    expect(quoted.textContent).not.toContain('주문 ORD');
+    // 휴대폰 카드도 주문번호를 보이고 카드 전체가 주문으로 연다
+    const doneCard = within(
+      screen.getByRole('list', { name: '견적 목록' }),
+    ).getAllByRole('listitem')[4];
+    expect(doneCard.textContent).toContain('주문 ORD-261020-0003');
+    expect(
+      within(doneCard)
+        .getByRole('link', { name: 'Q-DONE 주문 ORD-261020-0003' })
+        .getAttribute('href'),
+    ).toBe('/orders/ORD-261020-0003');
 
     // 상태 배지는 아이콘 없이 글자만 (docs/screens.md 5장 19번)
     expect(table.querySelector('[data-slot=badge] svg')).toBeNull();
