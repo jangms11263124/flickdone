@@ -103,7 +103,7 @@
 
 - 파일이 여럿이면 모든 파일을 이 순서로 본다. 같은 오류가 여러 파일에 있으면 앞 항목(품목 번호·요청 배열 순서)을 알린다. 예: 1번 품목 해석 불가 + 2번 품목 삭제 → 2번의 `410`
 - 이보다 먼저: 없거나 남의 파일 `404`, 파일 종류가 다름(품목에 사양서 등) `400`
-- 삭제됨 = 삭제·영구 삭제됐거나 업로드는 끝났는데 원본이 없음. 크기·형식으로 거절된 파일은 삭제 처리돼 여기에 든다
+- 삭제됨 = 삭제·영구 삭제됨. 크기·형식으로 거절된 파일은 삭제 처리돼 여기에 든다. 업로드 중 = `UPLOADING`이거나 `complete`가 아직 복사하는 중(`UPLOADED`인데 `storage_key` 없음, 3.2)
 - 판정은 `backend/src/files/file-errors.ts`(`fileProblem`·`firstFileProblem`) 한 곳에서 하고, 메시지와 위치 정보(`itemNo`·`itemIndex`)는 요청마다 정한다 (S15P31D110-274)
 
 그 밖의 요청은 각자 규칙을 따른다.
@@ -357,25 +357,26 @@ RAG 보정의 비교 대상.
 
 1. **파일 행 선점**
    - 주체 행(사용자·비회원 세션)을 공유 잠금으로 잡는다 (1장 잠금 순서)
-   - `UPDATE uploaded_files SET status = 'UPLOADED' WHERE id = :id AND status = 'UPLOADING' AND deleted_at IS NULL AND <소유 조건>`으로 파일 행을 잠그고, 이긴 요청만 진행한다
-   - 진 요청·재호출은 파일 상태로 판단한다 (아래 표)
-2. **불변 키로 복사** (이긴 요청)
+   - `UPDATE uploaded_files SET status = 'UPLOADED' WHERE id = :id AND status = 'UPLOADING' AND deleted_at IS NULL AND <소유 조건>`으로 선점하고 바로 커밋한다. 이긴 요청만 진행한다
+   - 저장소 작업(수십 초) 동안 잠금과 DB 연결을 쥐지 않는다 — 쥐면 저장소 지연 한 번에 연결 풀이 묶여 다른 요청까지 실패한다
+   - 진 요청·재호출은 파일 상태로 판단한다 (아래 표). 복사 중(`UPLOADED`인데 `storage_key` 없음)에 파일을 쓰는 요청은 업로드 중과 같이 `409 FILE_NOT_READY` (1.9)
+2. **불변 키로 복사** (이긴 요청, DB 밖)
    - 임시 키를 매번 새로 만든 불변 키(`files/{임의 값}`, 경로에 내부 id를 넣지 않음)로 서버 측 복사한다
    - 복사 전에 임시 객체 크기·형식을 HEAD로 확인해 100MB 초과·형식 불일치면 복사하지 않는다
-   - 복사본은 크기만 임시 객체와 비교한다. 다르거나 없으면 `503` 롤백
-   - 시간 제한: HEAD 5초, 복사 30초. 잠금을 쥔 채 무한정 기다리지 않는다
-   - 복사 중에는 같은 주체의 배타 잠금 요청(비회원 업로드 URL 발급·견적 생성)이 기다린다 (서버 측 복사라 수 초)
-3. **기록** — 같은 트랜잭션에서 `storage_key`·`size_bytes`를 기록하고 분석 작업을 만든다. 커밋 후 임시 키를 삭제한다
-4. **실패** — 커밋 전에 실패하면 전부 롤백된다. 파일은 `UPLOADING`으로 남아 `complete`를 다시 부를 수 있다. 남은 복사본은 DB에 키가 없으므로 고아 객체 정리(3.14)로 지운다
+   - 복사본은 크기만 임시 객체와 비교한다. 다르거나 없으면 `503`으로 되돌린다
+   - 시간 제한: HEAD 5초, 복사 30초
+3. **기록** — 두 번째 트랜잭션에서 선점 상태(`UPLOADED`·`storage_key` 없음·삭제 안 됨) 그대로일 때만 `storage_key`·`size_bytes`를 기록하고 분석 작업을 만든다. 커밋 후 임시 키를 삭제한다
+4. **실패** — 기록 전에 실패하면 파일을 `UPLOADING`으로 되돌려 `complete`를 다시 부를 수 있다. 남은 복사본은 DB에 키가 없으므로 고아 객체 정리(3.14)로 지운다
 5. **재호출** — 저장소를 건드리지 않고 기존 작업을 돌려준다 → 같은 서명 URL로 다시 올려도 불변 원본은 바뀌지 않는다
 6. 이후 분석·3D 뷰어·출력 파일은 모두 불변 키만 읽는다
 
 | 코드 | 언제 |
 |---|---|
-| `503 STORAGE_UNAVAILABLE` (+`Retry-After`) | HEAD·복사가 시간 제한을 넘거나 저장소 오류(5xx·연결 실패). 롤백하고 파일은 `UPLOADING`으로 남는다 (남은 복사본은 고아 정리). 같은 `complete`를 다시 호출 |
-| `409 UPLOAD_NOT_FOUND` | HEAD가 임시 객체를 찾지 못함 (PUT이 아직 안 끝남). 롤백. 서명 URL이 아직 유효하면 같은 URL로 다시 PUT, 지났으면 새로 업로드 |
+| `503 STORAGE_UNAVAILABLE` (+`Retry-After`) | HEAD·복사가 시간 제한을 넘거나 저장소 오류(5xx·연결 실패, HEAD 응답에 크기 없음). 파일을 `UPLOADING`으로 되돌린다 (남은 복사본은 고아 정리). 같은 `complete`를 다시 호출 |
+| `409 UPLOAD_NOT_FOUND` | HEAD가 임시 객체를 찾지 못함 (PUT이 아직 안 끝남). `UPLOADING`으로 되돌림. 서명 URL이 아직 유효하면 같은 URL로 다시 PUT, 지났으면 새로 업로드 |
 | `413` / `400` | 크기·형식이 어긋남 (아래). 거절된 파일(`INVALID` + `reject_reason`)의 진 요청·재호출도 처음과 같은 응답 |
 | `410 FILE_DELETED` | 진 요청·재호출인데 그 밖의 이유로 삭제된 파일 (1시간 정리, 업로드 뒤 사양서 정리·교체·탈퇴·비회원 정리) |
+| `409 FILE_NOT_READY` | 진 요청·재호출인데 다른 요청이 아직 복사 중(`UPLOADED`·`storage_key` 없음)이거나 되돌려 `UPLOADING`인 파일 → 잠시 뒤 다시 호출 |
 | 성공 | 진 요청·재호출인데 업로드가 끝난 파일 → 파일 상태와, 있으면 분석 작업 |
 
 **크기·형식이 어긋날 때**
@@ -384,7 +385,7 @@ RAG 보정의 비교 대상.
 - → 다른 `complete`가 끼어들 틈이 없고, 상한·가져오기·세션 판정에서 자동으로 빠진다
 
 **끝나지 않은 업로드**
-- 업로드 URL을 받고 1시간 안에 `complete`되지 않은 `UPLOADING` 파일은 정리 작업이 `deleted_at`을 기록한다 (URL 유효 5분, 100MB 업로드에 충분한 여유)
+- 업로드 URL을 받고 1시간 안에 `complete`되지 않은 `UPLOADING` 파일은 정리 작업이 `deleted_at`을 기록한다 (URL 유효 5분, 100MB 업로드에 충분한 여유). `complete`가 선점한 뒤 복사 중에 끊겨 키 없이 `UPLOADED`로 남은 파일은 1시간 5분 뒤에 지운다: 1시간이 지나면 `UPLOADING` 행이 먼저 지워져 그 뒤엔 선점이 없고, 선점은 정리 실행(5분 간격) 사이에만 생기며 복사는 최대 40초라 다음 실행 때는 끝나 있다 → 1시간 직전에 선점한 `complete`를 복사 중에 지우지 않는다
 - 1번의 `deleted_at IS NULL` 조건 때문에 늦게 온 `complete`는 이기지 못한다
 - `uploads/`에 남은 객체는 1일 뒤 자동 삭제된다
 
@@ -1875,7 +1876,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 **정합성과 시간 제한**
 - 정합성은 3번(`owner_token` 조건부 갱신이 0행이면 업무 트랜잭션 전체 롤백)이 보장한다
 - 보조 장치: 멱등성 키를 쓰는 요청은 업무 트랜잭션에 처리 시간 제한을 `locked_until`보다 짧게 둔다 → 키를 넘겨받는 일 자체를 줄임
-  - 업무 트랜잭션에 조건 없이 `SET LOCAL transaction_timeout = '30s'`를 건다 (PostgreSQL 17 필수) < 점유 `locked_until` 60초
+  - 업무 트랜잭션에 조건 없이 `SET LOCAL transaction_timeout = '30s'`를 건다 (PostgreSQL 17 필수) < 점유 `locked_until` 60초. 키가 선택인 요청에 키가 없어도 같은 제한을 건다 (잠금을 쥔 채 무한정 기다리지 않게)
   - 애플리케이션 타임아웃은 없다
 - `statement_timeout`은 문장 하나만 제한하므로 정합성 근거가 아니다
 
@@ -2074,6 +2075,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 - 활성 재질과 활성 장비가 각각 1개 이상이다
 - `PRICING.default_machine_code`가 활성 장비이다
 - 그 장비의 `default_layer_height_mm`이 `layer_heights_mm`에 있다
+- 모든 활성 재질에 그 장비와 겹치는 레이어 두께가 1개 이상 있다 (8.5)
 
 ### 8.3 정책 설정 키 (`policy_settings`)
 
@@ -2126,6 +2128,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 - 운영자 조정(`adjust`)의 옵션도 같은 검증을 한다
 - 고객 화면의 "고정밀(0.05mm)" 옵션은 그 재질이 0.05를 지원할 때만 보여 준다
 - 지원하지 않는 값을 보내면 `400 VALIDATION_FAILED`
+- 활성 재질은 선택 가능한 값이 1개 이상이어야 한다. 없으면 그 재질의 견적이 전부 실패하므로 정책 저장 때 `400`(`materials.<code>.secPerLayer`, 8.2)
 - 계산 순서는 [계산 공식](./pricing-formula.md)
 
 ## 9. DB 제약 모음

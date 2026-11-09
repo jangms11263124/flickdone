@@ -110,6 +110,21 @@ describeIfDb('멱등성 키 (ERD 7.3)', () => {
     ).toBe('IDEMPOTENCY_KEY_REQUIRED');
   });
 
+  it('키가 있든 없든(선택) 업무 트랜잭션에 30초 transaction_timeout이 걸린다', async () => {
+    const timeout = async (tx: Tx) => {
+      const { rows } = await tx.execute<{ transaction_timeout: string }>(
+        sql`SHOW transaction_timeout`,
+      );
+      return { status: 200, body: rows[0]?.transaction_timeout };
+    };
+    const withKey = await idem.execute(request('k-timeout'), timeout);
+    const noKey = await idem.execute(
+      { ...request('x'), key: undefined, required: false },
+      timeout,
+    );
+    expect([withKey.body, noKey.body]).toEqual(['30s', '30s']);
+  });
+
   it('처리 중인 같은 키는 409 IDEMPOTENCY_KEY_IN_PROGRESS', async () => {
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));

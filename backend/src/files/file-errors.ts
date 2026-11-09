@@ -14,15 +14,10 @@ const PROBLEMS = [
   ['FILE_INVALID', HttpStatus.UNPROCESSABLE_ENTITY],
 ] as const;
 
-/** 파일 하나를 업무에 쓸 수 있는지. 크기·형식으로 거절된 파일은 삭제 처리돼 있어 FILE_DELETED */
+/** 파일 하나를 업무에 쓸 수 있는지. 크기·형식으로 거절된 파일은 삭제 처리돼 있어 FILE_DELETED. UPLOADED인데 키가 없으면 complete가 복사하는 중 */
 export function fileProblem(file: FileState): FileProblem | null {
-  if (
-    file.deletedAt ||
-    file.purgedAt ||
-    (file.status === 'UPLOADED' && !file.storageKey)
-  )
-    return 'FILE_DELETED';
-  if (file.status === 'UPLOADING') return 'FILE_NOT_READY';
+  if (file.deletedAt || file.purgedAt) return 'FILE_DELETED';
+  if (file.status === 'UPLOADING' || !file.storageKey) return 'FILE_NOT_READY';
   return file.status === 'INVALID' ? 'FILE_INVALID' : null;
 }
 

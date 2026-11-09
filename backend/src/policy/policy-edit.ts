@@ -106,6 +106,16 @@ export function validatePolicy(p: PolicySnapshot): void {
       path: `machineProfiles.${machine.code}.defaultLayerHeightMm`,
       reason: 'layerHeightsMm 안의 값이어야 함',
     });
+  } else {
+    // 고를 두께가 없는 활성 재질은 모든 견적이 '지원하지 않는 두께'로 실패한다 (8.5)
+    p.materials
+      .filter((m) => m.active && !selectableLayerHeights(p, m).length)
+      .forEach((m) =>
+        issues.push({
+          path: `materials.${m.code}.secPerLayer`,
+          reason: '기본 장비 layerHeightsMm와 겹치는 두께가 1개 이상 필요',
+        }),
+      );
   }
   if (issues.length) throw invalid(issues);
 }
