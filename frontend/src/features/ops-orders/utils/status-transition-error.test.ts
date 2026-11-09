@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError, NETWORK_ERROR } from '@/lib/api/api-error';
-import { statusChangeFailure } from './status-transition-error';
+import {
+  remakeChangeFailure,
+  statusChangeFailure,
+} from './status-transition-error';
 
 const apiError = (status: number, code: string) =>
   new ApiError(status, code, code);
@@ -90,5 +93,59 @@ describe('상태 바꾸기 실패 문구', () => {
     expect(statusChangeFailure(new Error('x')).message).toBe(
       '상태를 바꾸지 못했어요. 잠시 후 다시 시도해주세요.',
     );
+  });
+});
+
+describe('재제작 되돌림 실패 문구', () => {
+  const validation = (path: unknown) =>
+    new ApiError(400, 'VALIDATION_FAILED', 'x', {
+      fields: [{ path, reason: '서버 문구' }],
+    });
+
+  it.each([
+    ['reason', '되돌림 사유를 입력해주세요.', false],
+    ['fault', '귀책을 선택해주세요.', false],
+    ['remakeChargeKrw', '추가 청구액을 다시 확인해주세요.', false],
+    ['itemNos', '이 주문의 품목이 아니에요. 최신 내용을 불러왔어요.', true],
+  ] as const)(
+    '400 %s는 그 칸에 알리고 대화상자를 닫지 않는다',
+    (path, message, outdated) => {
+      expect(remakeChangeFailure(validation(path))).toEqual({
+        message,
+        field: path,
+        outdated,
+        closeDialog: false,
+      });
+    },
+  );
+
+  it('칸을 알 수 없는 400은 상태가 바뀐 것이 아니라 입력 확인 문구로 알린다', () => {
+    for (const error of [
+      apiError(400, 'VALIDATION_FAILED'),
+      validation('unknown'),
+      validation(undefined),
+    ]) {
+      expect(remakeChangeFailure(error)).toEqual({
+        message: '입력한 내용을 다시 확인해주세요.',
+        outdated: false,
+        closeDialog: false,
+      });
+    }
+  });
+
+  it('같은 400이라도 상태 바꾸기는 상태가 바뀐 것으로 닫는다(되돌림만 입력 오류로 본다)', () => {
+    expect(statusChangeFailure(validation('reason')).closeDialog).toBe(true);
+  });
+
+  it('그 밖의 오류는 상태 바꾸기와 같다', () => {
+    for (const error of [
+      apiError(409, 'INVALID_STATUS_TRANSITION'),
+      apiError(404, 'NOT_FOUND'),
+      apiError(403, 'FORBIDDEN'),
+      apiError(0, NETWORK_ERROR),
+      new Error('x'),
+    ]) {
+      expect(remakeChangeFailure(error)).toEqual(statusChangeFailure(error));
+    }
   });
 });

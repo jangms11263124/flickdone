@@ -15,8 +15,10 @@ import {
 import { Field } from '@/components/ui/field';
 import { Textarea } from '@/components/ui/textarea';
 import type { OrderDetail } from '@/features/orders/api/order-detail-api';
-import type { OpsStatusChange } from '../api/order-status-api';
+import type { OpsRemake, OpsStatusChange } from '../api/order-status-api';
 import { useChangeOrderStatus } from '../hooks/use-change-order-status';
+import { OpsOrderRemakeDialog } from './ops-order-remake-dialog';
+import { canRemake, remakeDoneText } from '../utils/remake-form';
 import {
   alreadyDone,
   closingActions,
@@ -29,7 +31,7 @@ type Outcome = { text: string };
 
 /**
  * 검토 정보 위의 "주문 처리" 카드 (F4-03, POST /orders/{orderNo}/status-events).
- * 다음 진행 단계와 현재 허용된 반려 · 취소를 보여준다. 제작 대기와 출력 시작은 결제 조건도 확인한다.
+ * 다음 진행 단계와 현재 허용된 반려 · 취소 · 재제작 되돌림(제작 중 · 제작 완료)을 보여준다. 제작 대기와 출력 시작은 결제 조건도 확인한다.
  * 주문 상세가 최신이 아닐 수 있으면(재조회 실패) 버튼을 숨긴다. 서버도 허용 전이와 결제 여부를 다시 확인한다.
  * 성공하거나 화면이 서버와 달랐다고 드러나면 onChanged로 주문 · 결제 내역 · 상태 이력을 다시 받는다.
  */
@@ -45,6 +47,7 @@ export function OpsOrderTransition({
     | 'paymentStatus'
     | 'remakeCharge'
     | 'printingStartedAt'
+    | 'items'
   >;
   /** 주문 상세를 다시 받다 실패해 order가 최신이 아닐 수 있다 */
   detailStale: boolean;
@@ -55,6 +58,10 @@ export function OpsOrderTransition({
     copy: TransitionCopy;
     from: OrderDetail['status'];
   } | null>(null);
+  // 재제작 대화상자를 연 순간의 주문 상태. 닫혀 있으면 null
+  const [remakeFrom, setRemakeFrom] = useState<OrderDetail['status'] | null>(
+    null,
+  );
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const outcomeRef = useRef<HTMLParagraphElement>(null);
   // 성공한 직후에는 새 상세가 오기 전에도 같은 상태에서 다시 누르지 못하게 한다
@@ -65,6 +72,7 @@ export function OpsOrderTransition({
   const hideActions = detailStale || order.status === doneFrom;
   const offer = hideActions ? null : transitionOffer(order);
   const closing = hideActions ? [] : closingActions(order);
+  const remakeAvailable = !hideActions && canRemake(order);
   const copy = selected?.copy;
   const endsOrder = copy?.to === 'REJECTED' || copy?.to === 'CANCELLED';
   const canConfirm = !endsOrder || closing.some(({ to }) => to === copy.to);
@@ -100,7 +108,39 @@ export function OpsOrderTransition({
     }
   };
 
-  if (!offer && !closing.length && !outcome && !selected) return null;
+  const submitRemake = async (body: OpsRemake) => {
+    if (remakeFrom === null) return;
+    const result = await change(body);
+    if (!result) return;
+    if (result.ok) {
+      setOutcome({
+        // applied:false는 이미 제작 대기(다른 운영자가 먼저 되돌림, DUPLICATE)
+        text: result.change.applied
+          ? remakeDoneText(body.fault)
+          : alreadyDone('QUEUED'),
+      });
+      setDoneFrom(remakeFrom);
+      setRemakeFrom(null);
+      onChanged();
+      return;
+    }
+    if (result.failure.outdated) onChanged();
+    if (result.failure.closeDialog) {
+      setOutcome({ text: result.failure.message });
+      setRemakeFrom(null);
+    }
+  };
+
+  if (
+    !offer &&
+    !closing.length &&
+    !remakeAvailable &&
+    !outcome &&
+    !selected &&
+    remakeFrom === null
+  ) {
+    return null;
+  }
   return (
     <section
       aria-labelledby={titleId}
@@ -122,11 +162,22 @@ export function OpsOrderTransition({
       {offer?.kind === 'blocked' && (
         <p className="text-label text-muted-foreground">{offer.reason}</p>
       )}
-      {(offer?.kind === 'ready' || closing.length > 0) && (
+      {(offer?.kind === 'ready' || closing.length > 0 || remakeAvailable) && (
         <div className="flex flex-wrap gap-2">
           {offer?.kind === 'ready' && (
             <Button variant="primary" onClick={() => open(offer.copy)}>
               {offer.copy.button}
+            </Button>
+          )}
+          {remakeAvailable && (
+            <Button
+              onClick={() => {
+                clearFailure();
+                setOutcome(null);
+                setRemakeFrom(order.status);
+              }}
+            >
+              재제작으로 되돌리기
             </Button>
           )}
           {closing.map((action) => (
@@ -140,6 +191,16 @@ export function OpsOrderTransition({
           ))}
         </div>
       )}
+      <OpsOrderRemakeDialog
+        open={remakeFrom !== null}
+        order={order}
+        pending={pending}
+        failure={failure}
+        onOpenChange={(next) => {
+          if (!next) setRemakeFrom(null);
+        }}
+        onSubmit={(body) => void submitRemake(body)}
+      />
       <Dialog
         open={selected !== null}
         onOpenChange={(next) => {
