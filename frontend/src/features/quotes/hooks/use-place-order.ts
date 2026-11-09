@@ -3,44 +3,63 @@
 import { useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { createIdempotencyKey, isApiError } from '@/lib/api';
-import { createOrder } from '../api/order-api';
+import { invalidFields } from '@/shared/utils/api-validation';
+import { createOrder, type CreateOrderRequest } from '../api/order-api';
 import type { QuoteSheet } from '../api/quote-sheet-api';
 import {
   orderErrorMessage,
   type OrderFailure,
 } from '../utils/order-error-message';
+import {
+  shippingServerErrors,
+  type ServerFieldErrors,
+} from '../utils/order-shipping';
+
+/** 견적 번호 · 차수는 훅이 채운다 */
+export type PlaceOrderInput = Omit<
+  CreateOrderRequest,
+  'quoteNo' | 'revisionNo'
+>;
 
 /**
  * 05-3 주문 확정 (POST /orders). 성공하면 07 주문 상세(/orders/[orderNo])로 간다.
- * 다시 눌러도 같은 주문 요청이면 같은 Idempotency-Key로 보내 주문이 두 번 생기지 않는다 (docs/api.md 0장 멱등성)
+ * 다시 눌러도 같은 주문 요청이면 같은 Idempotency-Key로 보내 주문이 두 번 생기지 않는다 (docs/api.md 0장 멱등성).
+ * 받는 분 · 배송지를 고쳐 본문이 바뀌면 새 키로 보낸다(같은 키 · 다른 본문은 409 IDEMPOTENCY_KEY_REUSED).
  */
 export function usePlaceOrder(quote: QuoteSheet) {
   const router = useRouter();
   const [placing, startPlacing] = useTransition();
   const [failure, setFailure] = useState<OrderFailure | null>(null);
-  const key = useRef<string | null>(null);
+  const key = useRef<{ value: string; body: string } | null>(null);
   // 같은 틱에 두 번 눌려도 요청은 하나만 (버튼이 잠기기 전)
   const sending = useRef(false);
 
   const nameOf = (itemNo: number) =>
     quote.items.find((item) => item.itemNo === itemNo)?.file.name ?? undefined;
 
-  /** acknowledgeDfmWarnings: 경고가 있는 견적이면 모두 확인했을 때만 true로 부른다 */
-  const place = (acknowledgeDfmWarnings: boolean) => {
+  /**
+   * acknowledgeDfmWarnings: 경고가 있는 견적이면 모두 확인했을 때만 true로 넣는다.
+   * 서버가 받는 분 · 배송지 칸을 형식 오류(400)로 돌려주면 onInvalidFields로 칸 오류를 넘기고 실패 안내는 띄우지 않는다
+   */
+  const place = (
+    input: PlaceOrderInput,
+    onInvalidFields?: (errors: ServerFieldErrors) => void,
+  ) => {
     if (sending.current) return;
     sending.current = true;
     startPlacing(async () => {
       setFailure(null);
-      key.current ??= createIdempotencyKey();
+      const body: CreateOrderRequest = {
+        quoteNo: quote.quoteNo,
+        revisionNo: quote.revisionNo,
+        ...input,
+      };
+      const sent = JSON.stringify(body);
+      if (key.current?.body !== sent) {
+        key.current = { value: createIdempotencyKey(), body: sent };
+      }
       try {
-        const order = await createOrder(
-          {
-            quoteNo: quote.quoteNo,
-            revisionNo: quote.revisionNo,
-            ...(acknowledgeDfmWarnings && { acknowledgeDfmWarnings }),
-          },
-          key.current,
-        );
+        const order = await createOrder(body, key.current.value);
         // 옮겨 가는 동안에도 버튼을 잠가 둔다
         router.push(`/orders/${encodeURIComponent(order.orderNo)}`);
       } catch (error) {
@@ -53,7 +72,12 @@ export function usePlaceOrder(quote: QuoteSheet) {
         ) {
           key.current = null;
         }
-        setFailure(orderErrorMessage(error, nameOf));
+        const fieldErrors = shippingServerErrors(invalidFields(error));
+        if (onInvalidFields && Object.keys(fieldErrors).length > 0) {
+          onInvalidFields(fieldErrors);
+        } else {
+          setFailure(orderErrorMessage(error, nameOf));
+        }
         sending.current = false;
       }
     });

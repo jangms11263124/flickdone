@@ -1,11 +1,16 @@
 'use client';
 
-import { useEffect, useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { flushSync } from 'react-dom';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { Money } from '@/components/ui/amount';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Sentences } from '@/components/ui/sentences';
+import { PrivacyConsent } from '@/features/auth/components/privacy-consent';
+import { useSessionStore } from '@/features/auth/stores/session-store';
+import type { FieldErrors } from '@/features/auth/utils/auth-validation';
+import { focusField } from '@/features/auth/utils/focus-field';
 import { formatKstDateTime, formatQuantity } from '@/lib/format';
 import type { CatalogNames, QuoteSheet } from '../api/quote-sheet-api';
 import { usePlaceOrder } from '../hooks/use-place-order';
@@ -15,6 +20,16 @@ import {
   orderWarnings,
   type WarnedItem,
 } from '../utils/order-confirm';
+import {
+  SHIPPING_FIELDS,
+  SHIPPING_PRIVACY_ITEMS,
+  initialShipping,
+  shippingBody,
+  validateShipping,
+  type ServerFieldErrors,
+  type ShippingField,
+  type ShippingValues,
+} from '../utils/order-shipping';
 import { decodeQuoteNo, quoteSheetPath } from '../utils/quote-route';
 import {
   EXPIRED_NOTICE,
@@ -25,6 +40,7 @@ import {
   orderBlockedReason,
   revisionLabel,
 } from '../utils/quote-sheet';
+import { OrderShippingFields } from './order-shipping-fields';
 import { QuoteLoadError } from './quote-load-error';
 import { QuoteSteps } from './quote-steps';
 import { AMOUNT_ROW, DueDates } from './quote-summary';
@@ -35,7 +51,7 @@ const LEGEND = 'float-left text-title font-semibold';
 /**
  * 05-3 주문 정보 · 확정 (F3-02). 주문할 수 있는 견적(QUOTED · 만료 전 · 금액 확정 · 최소 금액 충족)만 들어오고,
  * 아니면 견적서(05 · 06)로 보낸다. 견적서가 주문할 수 없는 이유를 보여 준다.
- * 받는 분 · 연락처 · 배송지 · 상태 알림 동의는 POST /orders에 칸이 없어 P1 (docs/screens.md 4장)
+ * 받는 분 · 연락처 · 배송지와 배송 정보 · 진행 알림 동의를 함께 보낸다 (S15P31D110-290, docs/screens.md 5장 92 ~ 94번)
  */
 export function QuoteOrder() {
   const { quoteNo } = useParams<{ quoteNo: string }>();
@@ -88,13 +104,43 @@ function OrderForm({
     (sum, item) => sum + item.warnings.length,
     0,
   );
+  const formRef = useRef<HTMLFormElement>(null);
   const [checked, setChecked] = useState<ReadonlySet<string>>(new Set());
   const [agreed, setAgreed] = useState(false);
+  // 회원 정보의 이름 · 연락처를 처음 한 번 채워 둔다(로그인한 고객만 들어온다)
+  const [shipping, setShipping] = useState<ShippingValues>(() =>
+    initialShipping(useSessionStore.getState().user),
+  );
+  const [shippingErrors, setShippingErrors] = useState<
+    FieldErrors<ShippingField>
+  >({});
+  const [shippingAgreed, setShippingAgreed] = useState(false);
+  const [notifications, setNotifications] = useState(true);
+  const consentId = useId();
+  // 서버 칸 오류 뒤 포커스를 옮길 칸 이름
+  const focusAfterPlacing = useRef<string | null>(null);
+  const showServerErrors = (errors: ServerFieldErrors) => {
+    const { shippingPrivacy, ...fields } = errors;
+    setShippingErrors(fields);
+    // 동의 거절은 체크를 풀어 아래 막힌 이유로 다시 알린다(체크된 채 '동의해주세요'만 보이지 않게)
+    if (shippingPrivacy) setShippingAgreed(false);
+    // 주문하는 중에는 칸이 잠겨(fieldset disabled) 포커스를 받지 못해 잠금이 풀린 뒤 옮긴다(아래 효과)
+    focusAfterPlacing.current =
+      SHIPPING_FIELDS.find((field) => fields[field]) ??
+      (shippingPrivacy ? consentId : null);
+  };
   const { place, placing, failure } = usePlaceOrder(quote);
+  // 주문하는 중이 풀릴 때 한 번 옮긴다. 다음 제출에서 비운다
+  useEffect(() => {
+    if (!placing && focusAfterPlacing.current) {
+      focusField(formRef.current, focusAfterPlacing.current);
+    }
+  }, [placing]);
 
   const note = confirmBlockedNote({
     remaining: warningCount - checked.size,
     agreed,
+    shippingAgreed,
   });
   // 다시 눌러도 같은 결과인 실패(만료 · 이미 주문 · 리비전 바뀜 등) 뒤에는 잠근다
   const canConfirm = !expired && note === null && failure?.canRetry !== false;
@@ -107,13 +153,50 @@ function OrderForm({
       return next;
     });
 
+  const changeShipping = (patch: Partial<ShippingValues>) => {
+    setShipping((current) => ({ ...current, ...patch }));
+    // 고친 칸의 오류만 지운다 (우편번호 · 주소는 주소 찾기 칸 하나에 보인다)
+    setShippingErrors((current) => {
+      const next = { ...current };
+      for (const field of Object.keys(patch) as ShippingField[]) {
+        delete next[field === 'address1' ? 'postalCode' : field];
+      }
+      return next;
+    });
+  };
+
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (canConfirm && !placing) place(warningCount > 0);
+    if (!canConfirm || placing) return;
+    focusAfterPlacing.current = null;
+    const errors = validateShipping(shipping);
+    // 오류 문구가 칸에 이어진 뒤 포커스해야 칸 이름과 함께 읽힌다
+    flushSync(() => setShippingErrors(errors));
+    const first = SHIPPING_FIELDS.find((field) => errors[field]);
+    if (first) {
+      focusField(formRef.current, first);
+      return;
+    }
+    place(
+      {
+        ...(warningCount > 0 && { acknowledgeDfmWarnings: true }),
+        shipping: shippingBody(shipping),
+        consents: {
+          shippingPrivacy: shippingAgreed,
+          statusNotifications: notifications,
+        },
+      },
+      showServerErrors,
+    );
   };
 
   return (
-    <form noValidate onSubmit={submit} className="grid gap-6 pt-6 md:pt-8">
+    <form
+      ref={formRef}
+      noValidate
+      onSubmit={submit}
+      className="grid gap-6 pt-6 md:pt-8"
+    >
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="grid min-w-0 content-start gap-6">
           <header className="grid gap-1">
@@ -152,6 +235,13 @@ function OrderForm({
               disabled={placing || expired}
             />
           )}
+          <OrderShippingFields
+            values={shipping}
+            errors={shippingErrors}
+            disabled={placing || expired}
+            onChange={(field, value) => changeShipping({ [field]: value })}
+            onPickAddress={changeShipping}
+          />
         </div>
 
         <div className="grid content-start gap-4">
@@ -172,6 +262,28 @@ function OrderForm({
               {warningCount > 0
                 ? '[필수] 품목 · 수량 · 금액과 제작 경고를 확인했어요'
                 : '[필수] 품목 · 수량 · 금액을 확인했어요'}
+            </label>
+            <PrivacyConsent items={SHIPPING_PRIVACY_ITEMS}>
+              <label className="flex items-start gap-2 text-label">
+                <input
+                  id={consentId}
+                  name={consentId}
+                  type="checkbox"
+                  checked={shippingAgreed}
+                  onChange={(event) => setShippingAgreed(event.target.checked)}
+                  className="mt-0.5 size-4 shrink-0 accent-primary"
+                />
+                [필수] 배송 정보 수집 · 이용 동의
+              </label>
+            </PrivacyConsent>
+            <label className="flex items-start gap-2 text-label">
+              <input
+                type="checkbox"
+                checked={notifications}
+                onChange={(event) => setNotifications(event.target.checked)}
+                className="mt-0.5 size-4 shrink-0 accent-primary"
+              />
+              [선택] 출력 시작 · 제작 완료 · 출고 알림 메일 받기
             </label>
           </fieldset>
         </div>

@@ -7,6 +7,7 @@ import {
   waitFor,
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useSessionStore } from '@/features/auth/stores/session-store';
 import { setAccessToken } from '@/lib/api';
 import { apiError, fakeBackend, json } from '@/lib/api/test-backend';
 import type { QuoteSheet } from '../api/quote-sheet-api';
@@ -15,9 +16,35 @@ import {
   quoteSheetFixture,
   sheetItem,
 } from '../utils/test-quote-sheet';
+import type { KakaoPostcodeData } from '@/lib/kakao-postcode';
 import { QuoteOrder } from './quote-order';
 
 const router = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn() }));
+// 카카오 검색 화면 대신 고르면 바로 끝나는 버튼을 그린다
+vi.mock('@/lib/kakao-postcode', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/kakao-postcode')>()),
+  loadKakaoPostcode: () => Promise.resolve(),
+  embedKakaoPostcode: (
+    element: HTMLElement,
+    options: { oncomplete: (data: KakaoPostcodeData) => void },
+  ) => {
+    const pick = document.createElement('button');
+    pick.type = 'button';
+    pick.textContent = '06220 테헤란로 212';
+    pick.onclick = () =>
+      options.oncomplete({
+        zonecode: '06220',
+        userSelectedType: 'R',
+        roadAddress: '서울 강남구 테헤란로 212',
+        jibunAddress: '서울 강남구 역삼동 718-5',
+        autoJibunAddress: '',
+        bname: '역삼동',
+        buildingName: '',
+        apartment: 'N',
+      });
+    element.append(pick);
+  },
+}));
 vi.mock('next/navigation', () => ({
   useRouter: () => router,
   useParams: () => ({ quoteNo: 'Q-1' }),
@@ -35,8 +62,48 @@ function backend(
 }
 
 const confirmButton = () => screen.getByRole('button', { name: '주문 확정' });
+const SHIPPING_SENT = {
+  shipping: {
+    recipientName: '김오리',
+    phone: '010-1234-5678',
+    postalCode: '06220',
+    address1: '서울 강남구 테헤란로 212 (역삼동)',
+  },
+  consents: { shippingPrivacy: true, statusNotifications: true },
+};
 
-beforeEach(() => setAccessToken('token'));
+/** 주소 찾기로 주소를 고르고 배송 정보 수집 · 이용에 동의한다 (받는 분 · 연락처는 회원 정보로 채워져 있다) */
+async function fillShipping() {
+  fireEvent.click(screen.getByRole('button', { name: '주소 찾기' }));
+  fireEvent.click(
+    await screen.findByRole('button', { name: '06220 테헤란로 212' }),
+  );
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  fireEvent.click(screen.getByRole('checkbox', { name: /배송 정보 수집/ }));
+}
+
+const rejectWith = (path: string) => () =>
+  json(400, {
+    error: {
+      code: 'VALIDATION_FAILED',
+      message: 'invalid',
+      details: { fields: [{ path, message: 'x' }] },
+    },
+  });
+
+beforeEach(() => {
+  setAccessToken('token');
+  useSessionStore.setState({
+    status: 'authenticated',
+    user: {
+      publicId: 'usr_1',
+      email: 'a@example.com',
+      role: 'CUSTOMER',
+      name: '김오리',
+      phone: '010-1234-5678',
+    },
+  });
+});
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -70,7 +137,11 @@ describe('QuoteOrder', () => {
     expect(screen.getByRole('status').textContent).toBe(
       '주문 내용을 확인했다고 체크해주세요.',
     );
-    fireEvent.click(screen.getByRole('checkbox', { name: /\[필수\]/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /품목 · 수량/ }));
+    expect(screen.getByRole('status').textContent).toBe(
+      '배송 정보 수집 · 이용에 동의해주세요.',
+    );
+    await fillShipping();
     expect(confirmButton()).toHaveProperty('disabled', false);
 
     fireEvent.click(confirmButton());
@@ -82,6 +153,7 @@ describe('QuoteOrder', () => {
       quoteNo: 'Q-1',
       revisionNo: 2,
       acknowledgeDfmWarnings: true,
+      ...SHIPPING_SENT,
     });
   });
 
@@ -97,7 +169,114 @@ describe('QuoteOrder', () => {
         name: '[필수] 품목 · 수량 · 금액을 확인했어요',
       }),
     );
+    fireEvent.click(screen.getByRole('checkbox', { name: /배송 정보 수집/ }));
     expect(confirmButton()).toHaveProperty('disabled', false);
+  });
+
+  it('회원 정보로 받는 분 · 연락처를 채우고, 주소를 고르면 상세 주소로 포커스를 옮긴다', async () => {
+    const calls = backend(quoteSheetFixture());
+    render(<QuoteOrder />);
+    await screen.findByRole('heading', { name: '주문 정보 확인' });
+
+    expect(screen.getByRole('textbox', { name: '받는 분' })).toHaveProperty(
+      'value',
+      '김오리',
+    );
+    expect(screen.getByRole('textbox', { name: '연락처' })).toHaveProperty(
+      'value',
+      '010-1234-5678',
+    );
+    fireEvent.click(screen.getByRole('checkbox', { name: /품목 · 수량/ }));
+    await fillShipping();
+    expect(screen.getByRole('textbox', { name: '우편번호' })).toHaveProperty(
+      'value',
+      '06220',
+    );
+    expect(screen.getByRole('textbox', { name: '주소' })).toHaveProperty(
+      'value',
+      '서울 강남구 테헤란로 212 (역삼동)',
+    );
+    const detail = screen.getByRole('textbox', { name: '상세 주소 (선택)' });
+    await waitFor(() => expect(document.activeElement).toBe(detail));
+
+    fireEvent.change(detail, { target: { value: '12층' } });
+    fireEvent.change(
+      screen.getByRole('textbox', { name: '배송 요청 (선택)' }),
+      { target: { value: '문 앞' } },
+    );
+    // 진행 알림은 처음부터 받기. 끄면 false로 보낸다
+    const notify = screen.getByRole('checkbox', { name: /알림 메일 받기/ });
+    expect(notify).toHaveProperty('checked', true);
+    fireEvent.click(notify);
+    fireEvent.click(confirmButton());
+
+    await waitFor(() => expect(router.push).toHaveBeenCalled());
+    expect(calls.at(-1)?.body).toEqual({
+      quoteNo: 'Q-1',
+      revisionNo: 2,
+      shipping: { ...SHIPPING_SENT.shipping, address2: '12층', note: '문 앞' },
+      consents: { shippingPrivacy: true, statusNotifications: false },
+    });
+  });
+
+  it('빈 칸 · 형식 오류는 칸 오류로 보이고 첫 오류 칸으로 포커스를 옮기며 보내지 않는다', async () => {
+    useSessionStore.setState({ user: null });
+    const calls = backend(quoteSheetFixture());
+    render(<QuoteOrder />);
+    await screen.findByRole('heading', { name: '주문 정보 확인' });
+    fireEvent.click(screen.getByRole('checkbox', { name: /품목 · 수량/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /배송 정보 수집/ }));
+    fireEvent.change(screen.getByRole('textbox', { name: '연락처' }), {
+      target: { value: '1234' },
+    });
+
+    fireEvent.click(confirmButton());
+
+    const name = screen.getByRole('textbox', { name: '받는 분' });
+    expect(document.activeElement).toBe(name);
+    expect(name.getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByText('받는 분 이름을 입력해주세요.')).toBeTruthy();
+    expect(screen.getByText('연락처를 정확히 입력해주세요.')).toBeTruthy();
+    expect(screen.getByText('주소 찾기로 주소를 골라주세요.')).toBeTruthy();
+    expect(calls.some((call) => call.method === 'POST')).toBe(false);
+
+    // 고친 칸의 오류만 지운다
+    fireEvent.change(name, { target: { value: '김오리' } });
+    expect(screen.queryByText('받는 분 이름을 입력해주세요.')).toBeNull();
+    expect(screen.getByText('연락처를 정확히 입력해주세요.')).toBeTruthy();
+  });
+
+  it('서버가 칸을 거절(400 fields)하면 그 칸 오류로 보이고 포커스를 옮긴다', async () => {
+    backend(quoteSheetFixture(), rejectWith('shipping.phone'));
+    render(<QuoteOrder />);
+    await screen.findByRole('heading', { name: '주문 정보 확인' });
+    fireEvent.click(screen.getByRole('checkbox', { name: /품목 · 수량/ }));
+    await fillShipping();
+
+    fireEvent.click(confirmButton());
+
+    const phone = screen.getByRole('textbox', { name: '연락처' });
+    await waitFor(() => expect(document.activeElement).toBe(phone));
+    expect(screen.getByText('연락처를 정확히 입력해주세요.')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('서버가 배송 동의를 거절하면 체크를 풀고 막힌 이유로 알린다', async () => {
+    backend(quoteSheetFixture(), rejectWith('consents.shippingPrivacy'));
+    render(<QuoteOrder />);
+    await screen.findByRole('heading', { name: '주문 정보 확인' });
+    fireEvent.click(screen.getByRole('checkbox', { name: /품목 · 수량/ }));
+    await fillShipping();
+
+    fireEvent.click(confirmButton());
+
+    const consent = screen.getByRole('checkbox', { name: /배송 정보 수집/ });
+    await waitFor(() => expect(consent).toHaveProperty('checked', false));
+    // 주문하는 중이 풀린 뒤 옮긴다
+    await waitFor(() => expect(document.activeElement).toBe(consent));
+    expect(screen.getByRole('status').textContent).toBe(
+      '배송 정보 수집 · 이용에 동의해주세요.',
+    );
   });
 
   it('수량 할인은 할인율로 금액이 맞을 때만 적는다 (운영자가 정한 금액은 빼기)', async () => {
@@ -148,9 +327,10 @@ describe('QuoteOrder', () => {
     render(<QuoteOrder />);
     await screen.findByRole('heading', { name: '주문 정보 확인' });
     expect(screen.getByRole('list', { name: '견적 단계' })).toBeTruthy();
-    const consent = screen.getByRole('checkbox', { name: /\[필수\]/ });
+    const consent = screen.getByRole('checkbox', { name: /품목 · 수량/ });
 
     fireEvent.click(consent);
+    await fillShipping();
     fireEvent.click(confirmButton());
     await screen.findByRole('alert');
     // '주문하는 중'이 풀린 뒤 다시 누를 수 있다
@@ -172,7 +352,8 @@ describe('QuoteOrder', () => {
     render(<QuoteOrder />);
     await screen.findByRole('heading', { name: '주문 정보 확인' });
 
-    fireEvent.click(screen.getByRole('checkbox', { name: /\[필수\]/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /품목 · 수량/ }));
+    await fillShipping();
     fireEvent.click(confirmButton());
 
     await screen.findByRole('alert');
