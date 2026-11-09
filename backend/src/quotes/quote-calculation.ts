@@ -137,6 +137,7 @@ function responseItem(
           measured,
           threshold,
           explanation,
+          explanationSource: 'DEFAULT' as const, // 저장 전 계산 결과
         }),
       ),
     },

@@ -49,3 +49,15 @@ AI 결과의 requestId, snapshotHash, context, 규칙별 사실을 유지한다.
 수용 시험: 정상 설명·원본 사실 변경 응답·서버 실패·기한 초과·고객 수정/리비전 교체·동일 품목 재요청·다른 품목 결과·동시 결과 도착·실패 뒤 기본 문구 유지. 실제 Qwen 및 PostgreSQL 저장/조회·견적 API까지 확인한 후 Jira113 전체 완료를 검토합니다.
 
 현재 AI 측 회귀·대역 시험은 완료됐고 실제 호출 설정은 꺼져 있습니다. [구현과 한계](113-dfm-explanation.md)를 함께 확인해 주세요.
+
+## 6. BE 연결 결과 (S15P31D110-201)
+
+2장·3장·5장의 회신 요청에 대한 답이다. 코드: `backend/src/quotes/dfm-explanation.runner.ts`
+
+- **작업 등록 위치**: 리비전을 만드는 세 곳(견적 받기·옵션 변경·운영자 조정)이 트랜잭션 커밋 **뒤에** 품목별로 시작한다. 별도 큐·스케줄러 없이 같은 프로세스에서 기다리지 않고 돈다. 롤백·멱등 재전송이면 시작하지 않는다
+- **켜고 끄기**: 전용 `DFM_EXPLAIN_ENABLE_MODEL`(기본 0). 0이면 제공자를 만들지 않고 기록도 남기지 않는다. 주소·키·모델은 `QWEN_*`, 누적 상한은 `AI_MVP_MAX_MODEL_CALLS`(설명 제공자 따로 셈, `unlimited`면 해제)
+- **기한·동시성**: 15초(실제 4.1~4.5초 + 대기열 대기), 재시도 없음. 해석·전사·3D와 같은 `sharedModelQueue`를 넘긴다(우선순위 없음, 먼저 온 순서)
+- **늦은 답변·중복 방지**: requestId·스냅샷 컬럼과 마이그레이션은 만들지 않았다. `dfm_results`는 리비전 품목마다 새로 생기고 이 작업 말고는 바꾸지 않으므로, 리비전당 작업이 한 번뿐이고 고객 수정은 새 리비전(새 행)이 된다. 저장은 `canApplyDfmExplanation` 통과 뒤 `explanation_source = DEFAULT AND explanation = 보낸 기본 문구`인 행만 바꾸는 조건부 UPDATE다
+- **실패 기록**: 모델에 보낸 품목마다 `ai_call_logs` 1행(`DFM_EXPLAIN`, attempt_no=1, 가린 입력·원출력, result에 requestId·snapshotHash·outcome·applied, 실패면 error = failureCode). 입력 계약 위반은 모델을 부르지 않고 서버 경고 로그만 남긴다
+- **화면 반영**: 한 행이라도 AI 문구로 바꾸면 같은 트랜잭션에서 `QUOTE_UPDATED` 신호를 보낸다. 견적·리비전·검토 건 응답의 `dfm.checks[].explanationSource`(`DEFAULT`|`AI`)로 출처를 준다
+- **재시작**: 진행 중이던 설명은 버리고 기본 문구로 남는다(복구 작업 없음)

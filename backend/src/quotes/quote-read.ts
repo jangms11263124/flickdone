@@ -125,6 +125,7 @@ async function readRevision(
           measured: num(c.measuredValue),
           threshold: num(c.threshold),
           explanation: c.explanation ?? '',
+          explanationSource: c.explanationSource,
         })),
     },
   }));

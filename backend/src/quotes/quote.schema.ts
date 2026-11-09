@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   dfmRuleCode,
   dfmVerdict,
+  explanationSource,
   orientation,
   quoteStatus,
   revisionCreatedByType,
@@ -72,6 +73,11 @@ const checkSchema = z.strictObject({
   measured: z.number().nullable(),
   threshold: z.number().nullable(),
   explanation: z.string(),
+  explanationSource: z
+    .enum(explanationSource.enumValues)
+    .describe(
+      'AI = 견적 확정 뒤 AI가 고객 언어로 바꾼 설명, DEFAULT = 규칙 기본 문구 (미리보기는 늘 DEFAULT)',
+    ),
 });
 export const priceSchema = z.strictObject({
   unitPrice: z.number(),

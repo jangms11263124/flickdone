@@ -705,7 +705,7 @@ RETURNING j.attempt_id, j.attempt_deadline_at - clock_timestamp() AS remaining,
 
 #### `ai_call_logs` — AI 호출 로그
 
-사양서 해석(`INTERPRET`)·사양서 전사(`SPEC_READ`)·자연어 3D 해석(`NL3D_INTERPRET`)·통계 질문(`STATS_ASK`)·임베딩 호출을 기록한다. 임베딩은 백필·매일 복구 호출만 남긴다(분석 후처리·미리보기·견적 경로는 남기지 않음). DFM 설명은 미구현이라 `DFM_EXPLAIN` 행이 없다(4.12).
+사양서 해석(`INTERPRET`)·사양서 전사(`SPEC_READ`)·자연어 3D 해석(`NL3D_INTERPRET`)·통계 질문(`STATS_ASK`)·임베딩 호출을 기록한다. 임베딩은 백필·매일 복구 호출만 남긴다(분석 후처리·미리보기·견적 경로는 남기지 않음). DFM 설명(`DFM_EXPLAIN`)은 모델에 보낸 품목마다 1행: 견적 FK, attempt_no=1, input_text = 가린 입력, result = `{ quoteRevisionItemId, requestId, snapshotHash, outcome, applied, explanations }`, 실패면 error = 실패 코드(4.12).
 
 | 컬럼 | 타입 | 설명 |
 |---|---|---|
@@ -912,7 +912,7 @@ RETURNING j.attempt_id, j.attempt_deadline_at - clock_timestamp() AS remaining,
 - → 탈퇴·가져오기를 오래 막지 않고, 탈퇴 뒤 원문 로그가 새로 저장되지 않는다
 
 **AI 호출 로그**
-- `ai_call_logs` 하나에 사양서 해석(`INTERPRET`)·사양서 전사(`SPEC_READ`)와 임베딩(`EMBED`, 백필·매일 복구만)을 기록한다(자연어 3D·통계 질문도 같은 표). DFM 설명(`DFM_EXPLAIN`)은 미구현이라 기록이 없다 (4.12)
+- `ai_call_logs` 하나에 사양서 해석(`INTERPRET`)·사양서 전사(`SPEC_READ`)와 임베딩(`EMBED`, 백필·매일 복구만)을 기록한다(자연어 3D·통계 질문도 같은 표). DFM 설명(`DFM_EXPLAIN`)도 같은 표 (4.12)
 - 같은 회차의 재시도는 `attempt_no`로 구분한다
 - 입력·원출력은 저장 전에 개인정보를 마스킹한다 (1장 공통 규칙)
 
@@ -951,7 +951,7 @@ RETURNING j.attempt_id, j.attempt_deadline_at - clock_timestamp() AS remaining,
 - 리비전은 [견적 받기], 고객 옵션 변경, 운영자 조정 때 생긴다
 - `DRAFT` 견적은 리비전 0개
 - 한 번 저장하면 수정하지 않는다. 예외 (판정·측정값·가격은 그대로)
-  - 커밋 후 비동기로 채울 `dfm_results`의 AI 설명 필드 (미구현, 4.12)
+  - 커밋 후 비동기로 채울 `dfm_results`의 AI 설명 필드 (4.12)
   - 탈퇴·비회원 정리 때 비우는 고객 원문 필드
 - 가격 출처: `calc_status`는 형상·엔진 계산을 했는지, `pricing_source`는 가격이 어디서 왔는지(`ENGINE` / `MANUAL`)를 나타낸다. 둘 다 품목 단위
 - 가격 규칙: 견적 받기 전(`DRAFT`)에는 항상 최신 단가. 확정(`QUOTED`) 후에는 14일간 가격 보장 (정책 스냅샷은 리비전 생성 시)
@@ -1046,7 +1046,10 @@ RETURNING j.attempt_id, j.attempt_deadline_at - clock_timestamp() AS remaining,
 **DFM 설명**
 - 견적 받기 트랜잭션 안에서는 AI를 부르지 않는다
 - 규칙 기반 기본 문구(`DEFAULT`)로 저장해 확정을 끝낸다
-- AI 설명은 미구현(코어 `DfmExplanationService`만 있고 어느 모듈에도 연결되지 않음) → `dfm_results`는 늘 `DEFAULT` 문구, `DFM_EXPLAIN` 기록 없음, 같은 설명 재사용 키도 없음
+- 커밋된 뒤 품목마다 WARN·FAIL 판정만 AI에 보내 고객 언어 설명을 받는다(`DFM_EXPLAIN_ENABLE_MODEL=1`일 때, 견적 받기·옵션 변경·운영자 조정 리비전). 모두 PASS면 부르지 않는다
+- 받은 설명은 그 행이 아직 `DEFAULT`이고 문구가 보낸 기본 문구 그대로일 때만 `explanation`·`explanation_source = AI`·모델·프롬프트 버전으로 바꾼다. 리비전 행은 새로 만들지 않으므로 고객이 옵션을 바꾸면 새 리비전이 따로 설명을 받는다
+- 하나라도 바꾸면 같은 트랜잭션에서 `pg_notify('quote_events', quoteNo)` → 보고 있는 견적 화면이 다시 읽는다(7.5). 응답에는 `explanationSource`로 나간다
+- 실패·시간 초과(15초)·꺼짐이면 기본 문구 그대로, 재시도 없음. 서버가 재시작되면 진행 중이던 설명은 버린다(기본 문구로 남음). 같은 설명 재사용 키는 없다
 
 ### 4.13 검토 사유
 
@@ -1959,7 +1962,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 
 ### 7.5 화면 알림 (SSE)
 
-- 분석 완료뿐 아니라 검토 결과·만료·주문 변경 등 모든 `QUOTE_UPDATED` 신호를 `pg_notify('quote_events', quoteNo)` 한 채널로 보낸다
+- 분석 완료뿐 아니라 검토 결과·만료·주문 변경·AI DFM 설명 저장(4.12) 등 모든 `QUOTE_UPDATED` 신호를 `pg_notify('quote_events', quoteNo)` 한 채널로 보낸다
 - 모든 API 인스턴스가 받아 자기에게 연결된 SSE에만 전달한다
 - 신호는 쓰는 트랜잭션 안에서 보내 커밋될 때만 전달된다(롤백된 요청은 신호 없음). 한 트랜잭션의 같은 신호는 하나로 합쳐진다
 - SSE는 30초마다 주석 줄로 연결을 유지하고(nginx 읽기 제한 130초), 서버가 꺼질 때는 HTTP 서버를 닫기 전에 스트림을 끝낸다

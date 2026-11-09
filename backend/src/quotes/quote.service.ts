@@ -20,6 +20,10 @@ import {
 } from '../documents/business-documents';
 import { renderPdf } from '../documents/pdf-renderer';
 import type { PolicySnapshot } from '../policy/policy.schema';
+import {
+  DfmExplanationRunner,
+  type DfmExplanationJob,
+} from './dfm-explanation.runner';
 import { QuoteAccess, type QuoteActor } from './quote-access';
 import { quoteEventStream } from './quote-events';
 import {
@@ -78,6 +82,10 @@ const FILE_PROBLEM_MESSAGES: Record<FileProblem, string> = {
 const LISTED_STATUS = sql<
   QuoteRow['status']
 >`CASE WHEN ${quotedPastExpiry} THEN 'EXPIRED'::quote_status ELSE ${s.quotes.status} END`;
+type Issued = {
+  response: { status: number; body: unknown };
+  explanation: DfmExplanationJob;
+};
 const normalized = (text: string) =>
   text.normalize('NFKC').toLocaleLowerCase().replace(/\s+/g, '');
 
@@ -92,6 +100,7 @@ export class QuoteService {
     private readonly rate: RateLimitService,
     private readonly config: ConfigService,
     private readonly listener: PgListener,
+    private readonly explanations: DfmExplanationRunner,
   ) {}
 
   /** 소유 확인(404) 뒤 계산할 메시의 임베딩을 잠금 밖에서 만든다 (ERD 4.12). revision이면 요청 품목(새 파일 포함) 기준 */
@@ -184,7 +193,7 @@ export class QuoteService {
   async finalize(request: Request, quoteNo: string, body: unknown) {
     const actor = await this.access.authenticate(request);
     await this.prepare(actor, quoteNo);
-    return this.idempotent(request, actor, body, async (tx) => {
+    return this.issueAfterCommit(request, actor, body, async (tx) => {
       const input = parseBody(finalizeSchema, body);
       const locked = await this.lockQuote(tx, actor, quoteNo, 'finalize');
       const context = await this.calculate(
@@ -200,6 +209,23 @@ export class QuoteService {
         this.reviewConfirmationRequired(reasons, 'DRAFT');
       return this.issue(tx, actor, context);
     });
+  }
+
+  /** 리비전을 저장하는 요청: 커밋된 뒤에 DFM 설명을 시작한다 (재전송 응답이면 work가 돌지 않아 시작 안 함) */
+  private async issueAfterCommit(
+    request: Request,
+    actor: QuoteActor,
+    body: unknown,
+    work: (tx: Tx) => Promise<Issued>,
+  ) {
+    let explanation: DfmExplanationJob | undefined;
+    const response = await this.idempotent(request, actor, body, async (tx) => {
+      const issued = await work(tx);
+      explanation = issued.explanation;
+      return issued.response;
+    });
+    this.explanations.start(explanation);
+    return response;
   }
 
   /** 검토로 넘어가는 결과를 고객이 확인하지 않았으면 저장하지 않는다 (견적 받기·옵션 변경 공통) */
@@ -228,7 +254,7 @@ export class QuoteService {
   async revise(request: Request, quoteNo: string, body: unknown) {
     const actor = await this.access.authenticate(request);
     await this.prepare(actor, quoteNo, false, body);
-    return this.idempotent(request, actor, body, async (tx) => {
+    return this.issueAfterCommit(request, actor, body, async (tx) => {
       const input = parseBody(revisionSchema, body);
       const locked = await this.lockQuote(tx, actor, quoteNo, 'revise', input);
       const { quote, clock } = locked;
@@ -304,13 +330,21 @@ export class QuoteService {
     tx: Tx,
     actor: QuoteActor,
     context: Awaited<ReturnType<QuoteService['calculate']>>,
-  ) {
-    const updated = await persistQuote(tx, context.quote, actor, {
-      ...context,
-      businessStart: this.config.get<number>('REVIEW_BUSINESS_START_HOUR', 9),
-      businessEnd: this.config.get<number>('REVIEW_BUSINESS_END_HOUR', 18),
-    });
-    return { status: 201, body: await readFinalizedQuote(tx, updated) };
+  ): Promise<Issued> {
+    const { quote: updated, explanation } = await persistQuote(
+      tx,
+      context.quote,
+      actor,
+      {
+        ...context,
+        businessStart: this.config.get<number>('REVIEW_BUSINESS_START_HOUR', 9),
+        businessEnd: this.config.get<number>('REVIEW_BUSINESS_END_HOUR', 18),
+      },
+    );
+    return {
+      response: { status: 201, body: await readFinalizedQuote(tx, updated) },
+      explanation,
+    };
   }
 
   /** 내 견적 목록 (docs/api.md 5장 GET /quotes). 비회원은 현재 세션의 견적, 버린 견적 제외 */
