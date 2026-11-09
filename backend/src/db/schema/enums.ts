@@ -101,6 +101,10 @@ export const userTokenPurpose = pgEnum('user_token_purpose', [
   'INVITE',
   'PASSWORD_RESET',
 ]);
+export const consentKind = pgEnum('consent_kind', [
+  'TERMS_OF_SERVICE',
+  'PRIVACY_POLICY',
+]);
 export const serviceScope = pgEnum('service_scope', [
   'PRODUCTION_READ',
   'PRODUCTION_EVENT_WRITE',

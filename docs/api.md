@@ -33,7 +33,7 @@
 
 ### 인증
 
-- 사용자: `Authorization: Bearer <accessToken>`. accessToken은 JWT 15분(`sub`는 사용자 `publicId`, `tokenVersion` 포함). refresh 토큰은 httpOnly·Secure·SameSite=Strict 쿠키, `/api/v1/auth` 경로 한정, 14일, 교체형. 신뢰 기기 쿠키는 같은 속성, 90일, 로그인 실패 제한에 쓴다
+- 사용자: `Authorization: Bearer <accessToken>`. accessToken은 JWT 15분(`sub`는 사용자 `publicId`, `tokenVersion` 포함). refresh 토큰은 httpOnly·Secure·SameSite=Strict 쿠키, `/api/v1/auth` 경로 한정, 교체형. 로그인 유지(`rememberMe: true`)면 14일 영속 쿠키, 아니면 세션 쿠키(브라우저를 닫으면 삭제)·서버 만료는 로그인 시각 + 1일(갱신해도 늘지 않음). 신뢰 기기 쿠키는 같은 속성, 90일, 로그인 실패 제한에 쓴다
 - 외부 시스템: `Authorization: Bearer <serviceToken>` + 허용 범위(`scopes`). 서비스 토큰은 `svc_`로 시작하고 DB에는 해시만 저장. 헤더가 없거나 폐기된 토큰·모르는 토큰은 `401 UNAUTHORIZED`, 허용 범위 밖은 `403 FORBIDDEN`
 - 역할 검사: 표의 권한(C 고객 · O 운영자 · A 관리자) 밖이면 `403 FORBIDDEN`. 역할은 토큰이 아니라 요청마다 DB에서 읽는다 → 강등이 바로 반영
 - 인증 가드는 요청마다 사용자의 `status`(=`ACTIVE`)·`deleted_at`·`tokenVersion`을 확인한다(캐시 없이 요청마다 DB 조회) → 비활성·강등·탈퇴가 즉시 반영. 쓰기 요청은 업무 트랜잭션 안에서 한 번 더 확인한다 ([동시성](#동시성))
@@ -191,21 +191,24 @@ sequenceDiagram
 | `password` | string | O | 8~128자 |
 | `name` | string | | 100자 이하 |
 | `phone` | string | | 30자 이하 |
+| `agreements` | object | O | 필수 약관 동의 `{ termsOfService: true, privacyPolicy: true }`. 둘 다 `true`가 아니면 `400 VALIDATION_FAILED`(`details.fields[].path`가 `agreements` 또는 `agreements.privacyPolicy`처럼 어느 칸인지 가리킨다) |
 
 - 호출 제한: IP당 1시간 10회
+- 약관 동의는 종류별로 동의 시각과 **서버가 정한 현재 약관 버전**을 저장한다(요청으로 버전을 받지 않는다. 약관 본문을 받기 전까지 임시 버전 `2026-11-draft`, [ERD 5.13](./erd.md#513-약관-동의)). 응답에는 넣지 않는다. 운영자 초대 수락은 직원 계정이라 동의를 받지 않는다
 
-**에러**: `403 FORBIDDEN` (`X-Requested-With` 헤더 없음, [CSRF](#인증)) · `409 EMAIL_ALREADY_EXISTS` · `429 RATE_LIMITED`
+**에러**: `400 VALIDATION_FAILED` · `403 FORBIDDEN` (`X-Requested-With` 헤더 없음, [CSRF](#인증)) · `409 EMAIL_ALREADY_EXISTS` · `429 RATE_LIMITED`
 
 ### `POST /auth/login` — 로그인
 
-`ACTIVE` 계정만 로그인된다. 성공하면 accessToken + refresh 쿠키 + 신뢰 기기 쿠키를 준다. 요청 `{ email, password }`.
+`ACTIVE` 계정만 로그인된다. 성공하면 accessToken + refresh 쿠키 + 신뢰 기기 쿠키를 준다. 요청 `{ email, password, rememberMe? }` (`rememberMe`: 로그인 유지 체크박스, 생략 = false).
 
 ```json
 200 OK
 { "accessToken": "eyJ…", "expiresIn": 900, "user": { "publicId": "usr_8Kd2xQ0aZp", "email": "kim@example.com", "role": "CUSTOMER", "name": "김오리" } }
 ```
 
-- 쿠키: `refresh_token`(14일, `Path=/api/v1/auth`), `trusted_device_{이메일 해시}`(90일, 같은 경로). 둘 다 httpOnly·Secure·SameSite=Strict
+- 쿠키: `refresh_token`(`Path=/api/v1/auth`), `trusted_device_{이메일 해시}`(90일, 같은 경로). 둘 다 httpOnly·Secure·SameSite=Strict
+- **로그인 유지**(`rememberMe`): true면 `refresh_token`에 `Max-Age` 14일(브라우저를 닫아도 유지), 서버 refresh 만료도 14일. false·생략이면 `Max-Age` 없는 세션 쿠키(브라우저를 닫으면 삭제)이고 서버 refresh 만료는 로그인 시각 + 1일로 고정(갱신해도 늘지 않음) → 탭을 열어 둬도 하루 뒤엔 다시 로그인. 선택은 로그인 묶음(`refresh_families.remember_me`)에 남아 `/auth/refresh`가 같은 종류로 다시 준다. 브라우저의 "이전 세션 복원" 기능은 세션 쿠키를 되살릴 수 있어 완전한 로그아웃을 보장하진 않는다. 가입 직후 세션은 로그인 유지와 같다(가입 화면엔 체크박스가 없어 예전처럼 14일). 이 칸이 생기기 전 로그인 묶음은 마이그레이션 0024에서 로그인 유지로 둔다
 
 **실패 제한** (계정은 잠그지 않음)
 - 한도(15분 창): IP 30회 · (이메일, IP) 5회 · 이메일 10회 · 신뢰 기기 10회. 한도에 닿는 시도부터 다음 시도를 30초 거부하고, 거부가 끝난 뒤 첫 시도는 다시 확인한다. 또 실패하면 거부 시간을 두 배씩(최대 5분)
@@ -216,7 +219,7 @@ sequenceDiagram
 
 ### `POST /auth/refresh` — accessToken 재발급
 
-accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이 `refresh_token` 쿠키로 보낸다. 응답 `{ accessToken, expiresIn }` + 새 `refresh_token` 쿠키.
+accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이 `refresh_token` 쿠키로 보낸다. 응답 `{ accessToken, expiresIn }` + 새 `refresh_token` 쿠키. 쿠키 종류(영속 14일 / 세션)와 서버 만료(갱신 + 14일 / 로그인 + 1일 고정)는 로그인 때 고른 로그인 유지를 따른다.
 
 - 로그인 묶음 행을 잠근다. 묶음이 폐기됐으면 `401 UNAUTHORIZED`. 토큰의 발급 시점 `tokenVersion`이 현재 값과 다르면(비밀번호 재설정·역할 변경 등과 동시에 발급된 토큰 포함) 그 묶음을 폐기하고 `401 UNAUTHORIZED`
 - 이미 교체에 쓴 토큰이 30초 안에 다시 오면(탭 동시 갱신) 폐기하지 않고 `401 REFRESH_TOKEN_ROTATED` → 프론트가 한 번 다시 시도. 이 유예는 **토큰당 1번**. 또 오거나 30초가 지나 다시 오면 탈취로 보고 그 로그인 묶음 전체를 폐기 → `401 UNAUTHORIZED`
@@ -271,7 +274,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 - 사용자 행을 배타 잠금한 뒤 비밀번호를 확인한다(로그인 실패와 같은 단위로 셈). 틀리면 아래 409보다 먼저 `401` → 비밀번호 없이 주문·검토 여부가 드러나지 않는다
 - 개인정보 익명화: 이메일 → `deleted+{publicId}@withdrawn.invalid`(형식이 맞는 고유 주소, 같은 이메일로 다시 가입 가능. 이 도메인은 가입·초대에 쓸 수 없다. 막기 전에 같은 주소로 가입한 계정이 있으면 `deleted+{publicId}.{무작위 hex 12자}@withdrawn.invalid`), 이름·전화·비밀번호 → 비움, `deletedAt` 기록. 알림의 받는 주소도 같은 익명 주소로
 - 주문 품목이 참조하지 않는 견적의 고객 원문을 비운다 (리비전 원문·AI 호출 기록 포함). 주문 품목도, 주문된 견적의 현재 사양서도 아닌 회원 파일은 종류와 상관없이 원본을 삭제한다(파일 이름도 비움)
-- 보내지 않은 알림(`PENDING`·`SENDING`)을 취소하고(발송기의 보내기 직전 확인보다 먼저 취소된 것만 안 보낸다. 그 확인을 지나 보내는 중이던 메일은 탈퇴 뒤에 도착할 수 있고, 메일 서버가 받은 메일은 회수하지 않는다) `tokenVersion` +1, 모든 로그인 묶음·refresh·초대/재설정 토큰 폐기, 그 회원의 멱등성 키 삭제. 주문 기록은 유지한다
+- 보내지 않은 알림(`PENDING`·`SENDING`)을 취소하고(발송기의 보내기 직전 확인보다 먼저 취소된 것만 안 보낸다. 그 확인을 지나 보내는 중이던 메일은 탈퇴 뒤에 도착할 수 있고, 메일 서버가 받은 메일은 회수하지 않는다) `tokenVersion` +1, 모든 로그인 묶음·refresh·초대/재설정 토큰 폐기, 그 회원의 멱등성 키 삭제. 주문 기록과 가입 때의 약관 동의 기록(개인정보 없음, [ERD 5.13](./erd.md#513-약관-동의))은 유지한다
 - 탈퇴 뒤에는 같은 access·refresh 토큰과 로그인이 모두 `401`. 다시 보내도 `401`이다
 
 **에러**: `400 VALIDATION_FAILED` · `401 INVALID_CREDENTIALS` (로그인 실패로 센다) · `403 FORBIDDEN` · `409 ACCOUNT_HAS_ACTIVE_ITEMS` (`details.reason`: 끝나지 않은 주문 `ORDER_IN_PROGRESS`(출고·취소·반려 전) → 환불 대기 주문 `REFUND_PENDING` → 검토 중 견적 `QUOTE_IN_REVIEW`. 여러 개면 이 순서로 첫 번째) · `429 RATE_LIMITED` (로그인 실패 제한)

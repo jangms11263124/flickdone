@@ -9,6 +9,7 @@ import { uuidv7 } from '../src/common/uuid';
 import * as s from '../src/db/schema';
 import { createOrderFixture } from './support/order-creation.fixture';
 import {
+  AGREEMENTS,
   createOrderAuthHarness,
   registerAndLogin,
   type OrderAuthHarness,
@@ -295,8 +296,18 @@ describeIfDb('회원 탈퇴 (e2e)', () => {
     await request(server())
       .post('/api/v1/auth/signup')
       .set(CSRF_HEADER, 'XMLHttpRequest')
-      .send({ email: login.user.email, password: login.password })
+      .send({
+        email: login.user.email,
+        password: login.password,
+        agreements: AGREEMENTS,
+      })
       .expect(201);
+    // 10: 약관 동의 기록은 탈퇴한 회원에게 그대로 남는다 (ERD 5.13)
+    const consents = await harness.db
+      .select({ kind: s.userConsents.kind })
+      .from(s.userConsents)
+      .where(eq(s.userConsents.userId, login.user.id));
+    expect(consents).toHaveLength(2);
   });
 
   it('3: 비밀번호가 틀리면 401이고 로그인 실패로 센다. 아무것도 바뀌지 않는다', async () => {
@@ -507,7 +518,7 @@ describeIfDb('회원 탈퇴 (e2e)', () => {
       const res = await request(server())
         .post('/api/v1/auth/signup')
         .set(CSRF_HEADER, 'XMLHttpRequest')
-        .send({ email, password: login.password })
+        .send({ email, password: login.password, agreements: AGREEMENTS })
         .expect(400);
       expect(code(res)).toBe('VALIDATION_FAILED');
     }

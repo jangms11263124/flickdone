@@ -11,6 +11,7 @@ import { DRIZZLE, type Db } from '../db/drizzle.module';
 import {
   refreshFamilies,
   refreshTokens,
+  userConsents,
   userTokens,
   users,
 } from '../db/schema';
@@ -35,10 +36,12 @@ import {
 import {
   ACCEPT_INVITE_LIMIT,
   ACCESS_TOKEN_TTL_SECONDS,
+  CONSENT_VERSIONS,
   PASSWORD_RESET_LIMIT,
   PASSWORD_RESET_MAILS_PER_HOUR,
   REFRESH_GRACE_SECONDS,
   REFRESH_TOKEN_TTL_SECONDS,
+  SESSION_REFRESH_TTL_SECONDS,
   SIGNUP_LIMIT,
   TRUSTED_DEVICE_COOKIE_PREFIX,
 } from './auth.constants';
@@ -61,6 +64,7 @@ export type SessionResult = {
   accessToken: string;
   expiresIn: number;
   refreshToken: string;
+  rememberMe: boolean; // refresh 쿠키를 영속(14일)으로 줄지
   user: PublicUser;
 };
 export type Cookie = { name: string; value: string };
@@ -140,20 +144,36 @@ export class AuthService {
       SIGNUP_LIMIT.windowSeconds,
     );
     const email = normalizeEmail(input.email);
-    const [user] = await this.db
-      .insert(users)
-      .values({
-        id: uuidv7(),
-        publicId: publicId('usr'),
-        email,
-        passwordHash: await hashPassword(input.password),
-        name: input.name ?? null,
-        phone: input.phone ?? null,
-        role: 'CUSTOMER',
-        status: 'ACTIVE',
-      })
-      .onConflictDoNothing({ target: users.email })
-      .returning(sessionColumns);
+    const passwordHash = await hashPassword(input.password);
+    // 회원 행과 약관 동의 기록(ERD 5.13)은 한 트랜잭션. 요청 검증이 둘 다 true를 보장한다
+    const user = await this.db.transaction(async (tx) => {
+      const [created] = await tx
+        .insert(users)
+        .values({
+          id: uuidv7(),
+          publicId: publicId('usr'),
+          email,
+          passwordHash,
+          name: input.name ?? null,
+          phone: input.phone ?? null,
+          role: 'CUSTOMER',
+          status: 'ACTIVE',
+        })
+        .onConflictDoNothing({ target: users.email })
+        .returning(sessionColumns);
+      if (!created) return undefined;
+      await tx.insert(userConsents).values(
+        (
+          Object.keys(CONSENT_VERSIONS) as (keyof typeof CONSENT_VERSIONS)[]
+        ).map((kind) => ({
+          id: uuidv7(),
+          userId: created.id,
+          kind,
+          version: CONSENT_VERSIONS[kind],
+        })),
+      );
+      return created;
+    });
     if (!user) {
       throw new ApiError(
         HttpStatus.CONFLICT,
@@ -161,7 +181,7 @@ export class AuthService {
         '이미 가입된 이메일입니다',
       );
     }
-    const session = await this.startSession(user);
+    const session = await this.startSession(user, true); // 가입 화면엔 로그인 유지 칸이 없어 예전처럼 14일 유지
     return { ...session, device: this.deviceCookie(email, user, null) };
   }
 
@@ -170,7 +190,11 @@ export class AuthService {
    * 실패 제한은 비밀번호 확인 전에 센다 (ERD 5.5).
    */
   async login(
-    input: { email: string; password: string },
+    input: {
+      email: string;
+      password: string;
+      rememberMe?: boolean | undefined;
+    },
     ip: string,
     cookies: Record<string, string>,
   ): Promise<SessionResult & { device: Cookie }> {
@@ -213,7 +237,7 @@ export class AuthService {
       name: found.name,
       tokenVersion: found.tokenVersion,
     };
-    const session = await this.startSession(user);
+    const session = await this.startSession(user, input.rememberMe ?? false);
     return { ...session, device: this.deviceCookie(email, user, deviceId) };
   }
 
@@ -274,7 +298,10 @@ export class AuthService {
         .where(eq(users.id, owner.userId))
         .for('key share');
       const [family] = await tx
-        .select({ revokedAt: refreshFamilies.revokedAt })
+        .select({
+          revokedAt: refreshFamilies.revokedAt,
+          rememberMe: refreshFamilies.rememberMe,
+        })
         .from(refreshFamilies)
         .where(eq(refreshFamilies.id, owner.familyId))
         .for('update');
@@ -338,8 +365,9 @@ export class AuthService {
         tx,
         user,
         token.familyId,
+        family.rememberMe,
       );
-      return { user, refreshToken };
+      return { user, refreshToken, rememberMe: family.rememberMe };
     });
 
     if (outcome === 'ROTATED') {
@@ -354,6 +382,7 @@ export class AuthService {
       accessToken: await this.signAccess(outcome.user),
       expiresIn: ACCESS_TOKEN_TTL_SECONDS,
       refreshToken: outcome.refreshToken,
+      rememberMe: outcome.rememberMe,
     };
   }
 
@@ -564,18 +593,22 @@ export class AuthService {
   }
 
   /** 로그인 1번 = 묶음 1개 + refresh 토큰 1개 + access token */
-  private async startSession(user: SessionUser): Promise<SessionResult> {
+  private async startSession(
+    user: SessionUser,
+    rememberMe: boolean,
+  ): Promise<SessionResult> {
     const refreshToken = await this.db.transaction(async (tx) => {
       const familyId = uuidv7();
       await tx
         .insert(refreshFamilies)
-        .values({ id: familyId, userId: user.id });
-      return this.insertRefreshToken(tx, user, familyId);
+        .values({ id: familyId, userId: user.id, rememberMe });
+      return this.insertRefreshToken(tx, user, familyId, rememberMe);
     });
     return {
       accessToken: await this.signAccess(user),
       expiresIn: ACCESS_TOKEN_TTL_SECONDS,
       refreshToken,
+      rememberMe,
       user: {
         publicId: user.publicId,
         email: user.email,
@@ -589,6 +622,7 @@ export class AuthService {
     tx: Tx,
     user: { id: string; tokenVersion: number },
     familyId: string,
+    rememberMe: boolean,
   ): Promise<string> {
     const raw = randomToken();
     await tx.insert(refreshTokens).values({
@@ -597,7 +631,10 @@ export class AuthService {
       familyId,
       tokenVersion: user.tokenVersion,
       tokenHash: sha256Hex(raw),
-      expiresAt: sql`now() + make_interval(secs => ${REFRESH_TOKEN_TTL_SECONDS})`,
+      // 로그인 유지는 갱신마다 14일 연장. 아니면 로그인(묶음 생성) + 1일로 고정해 열어 둔 탭이 갱신해도 늘지 않는다
+      expiresAt: rememberMe
+        ? sql`now() + make_interval(secs => ${REFRESH_TOKEN_TTL_SECONDS})`
+        : sql`(SELECT ${refreshFamilies.createdAt} FROM ${refreshFamilies} WHERE ${refreshFamilies.id} = ${familyId}) + make_interval(secs => ${SESSION_REFRESH_TTL_SECONDS})`,
     });
     return raw;
   }
