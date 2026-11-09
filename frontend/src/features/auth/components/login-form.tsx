@@ -12,7 +12,6 @@ import { flushSync } from 'react-dom';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Info } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -50,8 +49,9 @@ const withoutPassword = (current: LoginValues): LoginValues =>
 
 /**
  * 01 로그인 (F3-01, F4-04). 이메일 · 비밀번호로 로그인하고 돌아갈 주소(next)나 역할별 기본 화면으로 보낸다.
- * 비밀번호 찾기는 재설정 화면(/password-reset)으로 간다. 로그인 유지(P1)와 소셜 로그인(기업이 나중에 연결)은
- * "준비 중"으로 보이되 누를 수 없다 (docs/screens.md 4장 · 5장 15번)
+ * 비밀번호 찾기는 재설정 화면(/password-reset)으로 간다. 로그인 유지를 체크하면 14일 동안 로그인이 유지되고,
+ * 체크하지 않으면 브라우저를 닫을 때 로그아웃된다(늦어도 하루 뒤, docs/api.md 2장 POST /auth/login).
+ * 소셜 로그인(기업이 나중에 연결)은 "준비 중"으로 보이되 누를 수 없다 (docs/screens.md 4장 · 5장 15 · 90번)
  */
 export function LoginForm() {
   const searchParams = useSearchParams();
@@ -65,6 +65,8 @@ export function LoginForm() {
     email: '',
     password: '',
   });
+  // 공용 PC에서 로그인이 남지 않게 꺼 둔 채로 시작한다 (docs/ui-rules.md 2.15)
+  const [rememberMe, setRememberMe] = useState(false);
   const [errors, setErrors] = useState<FieldErrors<LoginField>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -72,7 +74,14 @@ export function LoginForm() {
   // cacheComponents라 다른 화면으로 옮겨도 이 화면은 숨은 채 DOM에 남는다(Activity, display: none).
   // 비밀번호가 다른 화면에서 읽히지 않게 로그인에 성공하면 옮기기 전에(submit), 링크 · 뒤로 가기로 떠나면 숨을 때 비운다.
   // useLayoutEffect의 정리 함수는 화면이 숨을 때 돈다 (Next 문서 "Preserving UI state")
-  useLayoutEffect(() => () => setValues(withoutPassword), []);
+  // 로그인 유지도 함께 끈다. 숨은 화면이 다시 보일 때(로그아웃 뒤 다른 사람이 여는 등) 지난 체크가 남지 않게
+  useLayoutEffect(
+    () => () => {
+      setValues(withoutPassword);
+      setRememberMe(false);
+    },
+    [],
+  );
 
   // 가입 화면의 "이미 가입한 이메일 · 로그인하기"로 왔으면 그 이메일을 한 번만 채운다(이미 입력했으면 두지 않는다).
   // 렌더 중에 앞 값과 비교해 맞춘다
@@ -115,6 +124,7 @@ export function LoginForm() {
         const { accessToken } = await requestLogin({
           email: values.email.trim(),
           password: values.password,
+          rememberMe,
         });
         await startSession(accessToken, quoteNoFromNext(next));
         // 성공이면 useSignedInRedirect가 옮기고, 그동안 버튼은 계속 잠가 둔다.
@@ -180,10 +190,15 @@ export function LoginForm() {
           />
         </Field>
 
-        <label className="flex items-center gap-2 text-label text-muted-foreground">
-          <input type="checkbox" disabled className="size-4" />
+        <label className="flex min-h-9 items-center gap-2 justify-self-start text-label">
+          <input
+            type="checkbox"
+            name="rememberMe"
+            checked={rememberMe}
+            onChange={(event) => setRememberMe(event.target.checked)}
+            className="size-4 accent-primary"
+          />
           로그인 유지
-          <Badge>준비 중</Badge>
         </label>
 
         {formError && <FormAlert>{formError}</FormAlert>}

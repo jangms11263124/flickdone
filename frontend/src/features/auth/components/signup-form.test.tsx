@@ -10,6 +10,7 @@ import {
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { apiError, fakeBackend, json } from '@/lib/api/test-backend';
 import { EMAIL_TAKEN_MESSAGE } from '../utils/auth-error-message';
+import { AGREEMENTS_MESSAGE } from '../utils/auth-validation';
 import { useSessionStore } from '../stores/session-store';
 import { SignupForm } from './signup-form';
 
@@ -114,5 +115,52 @@ describe('SignupForm', () => {
     expect(await screen.findByText(EMAIL_TAKEN_MESSAGE)).toBeTruthy();
     expect(input('비밀번호').value).toBe(TYPED_PASSWORD);
     expect(input('비밀번호 확인').value).toBe(TYPED_PASSWORD);
+  });
+
+  it('체크한 필수 약관 동의를 가입 요청에 함께 보낸다 (S15P31D110-206)', async () => {
+    const calls = fakeBackend({
+      'POST /api/v1/auth/signup': () => apiError(409, 'EMAIL_ALREADY_EXISTS'),
+    });
+    renderSignup();
+    fillAndSubmit();
+
+    await screen.findByText(EMAIL_TAKEN_MESSAGE);
+    expect(calls[0]?.body).toEqual({
+      email: 'buyer@example.com',
+      password: TYPED_PASSWORD,
+      agreements: { termsOfService: true, privacyPolicy: true },
+    });
+  });
+
+  it('서버가 약관 미동의로 거절하면 체크는 그대로 두고 일반 실패 알림을 보인다 (FE · BE 어긋남)', async () => {
+    fakeBackend({
+      'POST /api/v1/auth/signup': () =>
+        json(400, {
+          error: {
+            code: 'VALIDATION_FAILED',
+            message: '',
+            details: {
+              fields: [{ path: 'agreements.privacyPolicy', reason: 'Invalid' }],
+            },
+          },
+        }),
+    });
+    renderSignup();
+    fillAndSubmit();
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      '잠시 후 다시 가입해주세요.',
+    );
+    const checked = (name: string) =>
+      (screen.getByRole('checkbox', { name }) as HTMLInputElement).checked;
+    expect(checked('[필수] 서비스 이용약관')).toBe(true);
+    expect(checked('[필수] 개인정보 수집 · 이용')).toBe(true);
+    // 고객이 고칠 일이 아니라 약관 칸 오류로 보이지 않는다
+    expect(screen.queryByText(AGREEMENTS_MESSAGE)).toBeNull();
+    expect(
+      screen
+        .getByRole('checkbox', { name: '[필수] 서비스 이용약관' })
+        .getAttribute('aria-invalid'),
+    ).toBeNull();
   });
 });

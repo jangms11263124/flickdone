@@ -118,6 +118,7 @@ describe('API 타입 도우미', () => {
     expectTypeOf<ApiRequestBody<'/auth/login', 'post'>>().toEqualTypeOf<{
       email: string;
       password: string;
+      rememberMe?: boolean;
     }>();
     expectTypeOf<ApiRequestBody<'/me', 'get'>>().toBeNever();
     expectTypeOf<ApiRequestBody<'/me', 'delete'>>().toEqualTypeOf<{
