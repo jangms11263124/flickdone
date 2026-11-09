@@ -63,12 +63,17 @@ def main(require_free=False):
         print(f'Removed expired release: {release.parent.name}/{release.name}')
     free = shutil.disk_usage(root).free
     minimum_free = 8 * 1024**3
-    if free < minimum_free:
-        subprocess.run(['docker', 'buildx', 'prune', '--force', '--max-used-space', '3GB', '--min-free-space', str(minimum_free)], check=True)
+    target_free = 12 * 1024**3
+    if free < target_free:
+        print(f'Runner free disk before cleanup: {free // 1024**2} MiB; target: 12288 MiB', flush=True)
+        # Include unused internal/shared cache; excluding it left only a few MiB below the build threshold.
+        subprocess.run(['docker', 'buildx', 'prune', '--all', '--force', '--max-used-space', '3GB', '--min-free-space', str(target_free)], check=True)
     free = shutil.disk_usage(root).free
     print(f'Runner free disk: {free // 1024**2} MiB')
     if free < minimum_free:
         raise RuntimeError('Runner requires 8 GiB free before building; remove obsolete images or increase the disk.')
+    if free < target_free:
+        print('Runner cleanup target of 12 GiB was not reached; the 8 GiB build minimum is satisfied.')
 
 
 if __name__ == '__main__':
