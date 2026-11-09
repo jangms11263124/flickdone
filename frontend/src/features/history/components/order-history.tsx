@@ -9,6 +9,7 @@ import {
   paymentStatusDisplay,
 } from '@/components/status/status-display';
 import { Money } from '@/components/ui/amount';
+import { MiddleTruncate } from '@/components/ui/middle-truncate';
 import { Pagination } from '@/components/ui/pagination';
 import {
   fetchOrders,
@@ -32,6 +33,11 @@ import {
   parsePage,
   type OrderFilters,
 } from '../utils/history-url';
+import {
+  orderDue,
+  orderItemsSummary,
+  type OrderDue,
+} from '../utils/order-summary';
 import { HistoryFilterForm } from './history-filter-form';
 import { HistoryHeader } from './history-header';
 import {
@@ -45,6 +51,7 @@ import {
   CELL,
   HEAD_CELL,
   HistoryTable,
+  NoValue,
   ROW,
   STATUS_TEXT,
 } from './history-table';
@@ -60,6 +67,7 @@ const STATUS_OPTIONS = [
 
 /**
  * 08 주문 탭 (F3-06, GET /orders). 조건 · 페이지는 주소(?status=&paymentStatus=&from=&to=&q=&page=)에 두어 뒤로 가기 · 새로고침에도 남는다.
+ * 줄마다 품목(첫 파일 이름 · 수량 합계)과 예상 납기(출고했으면 출고일)를 보인다.
  * 주문번호(휴대폰은 카드 전체)를 누르면 07 주문 상세로 간다. 고객이 목록에서 할 일이 없어 버튼은 두지 않는다
  * (재주문은 P1 API가 생기면 붙인다, docs/screens.md 5장 26번)
  */
@@ -167,17 +175,21 @@ function OrderList({
     <>
       <HistoryTable
         caption="주문 목록"
+        minWidthClassName="min-w-5xl"
         cards={items.map((order) => (
           <OrderCard key={order.orderNo} order={order} />
         ))}
       >
-        {/* 칸 너비를 고정해 줄마다 간격이 같게 한다. 금액은 남은 칸.
-            번호는 왼쪽, 상태 · 날짜는 가운데, 금액은 오른쪽 (docs/screens.md 5장 26번) */}
+        {/* 칸 너비를 고정해 줄마다 간격이 같게 한다. 품목은 남은 칸.
+            번호 · 상태 · 날짜 · 금액 순이고 품목은 금액 앞에 둔다(와이어프레임 08처럼 수량과 금액을 함께 읽는다).
+            번호 · 품목은 왼쪽, 상태 · 날짜는 가운데, 금액은 오른쪽 (docs/screens.md 5장 26 · 98번) */}
         <colgroup>
-          <col className="w-1/4" />
-          <col className="w-1/4" />
-          <col className="w-1/4" />
+          <col className="w-48" />
+          <col className="w-40" />
+          <col className="w-32" />
+          <col className="w-40" />
           <col />
+          <col className="w-40" />
         </colgroup>
         <thead>
           <tr>
@@ -189,6 +201,12 @@ function OrderList({
             </th>
             <th scope="col" className={cn(HEAD_CELL, 'text-center')}>
               주문일
+            </th>
+            <th scope="col" className={cn(HEAD_CELL, 'text-center')}>
+              예상 납기
+            </th>
+            <th scope="col" className={HEAD_CELL}>
+              품목
             </th>
             <th scope="col" className={cn(HEAD_CELL, 'text-right')}>
               청구 금액
@@ -233,12 +251,15 @@ function OrderRow({ order }: { order: OrderSummary }) {
       <td className={cn(CELL, 'text-center whitespace-nowrap tabular-nums')}>
         {formatKstDate(order.createdAt)}
       </td>
-      {/* 통화는 원화만 (정의서 9.2). 목록에는 파일 이름 · 수량이 없어 품목 줄 수만 금액 아래 작게 (docs/screens.md 5장 26번) */}
+      <td className={cn(CELL, 'text-center whitespace-nowrap tabular-nums')}>
+        <OrderDueText order={order} />
+      </td>
+      <td className={CELL}>
+        <OrderItems order={order} />
+      </td>
+      {/* 통화는 원화만 (정의서 9.2) */}
       <td className={cn(CELL, 'text-right')}>
         <Money amount={order.chargeAmount} />
-        <span className="block text-caption text-muted-foreground tabular-nums">
-          품목 {order.itemsCount}건
-        </span>
       </td>
     </tr>
   );
@@ -246,6 +267,7 @@ function OrderRow({ order }: { order: OrderSummary }) {
 
 /** 좁은 화면의 주문 한 건. 카드 어디를 눌러도 주문 상세(07)로 간다 */
 function OrderCard({ order }: { order: OrderSummary }) {
+  const due = orderDue(order);
   return (
     <li
       className={cn(
@@ -261,8 +283,13 @@ function OrderCard({ order }: { order: OrderSummary }) {
           <Money amount={order.chargeAmount} />
         </p>
       </div>
+      <p className="text-label">
+        <span className="sr-only">품목 </span>
+        <OrderItems order={order} />
+      </p>
       <p className="text-label text-muted-foreground tabular-nums">
-        {formatKstDate(order.createdAt)} · 품목 {order.itemsCount}건
+        {formatKstDate(order.createdAt)} 주문
+        {due && ` · ${dueCardText(due)}`}
       </p>
       <OrderProgressStatus
         status={order.status}
@@ -271,6 +298,35 @@ function OrderCard({ order }: { order: OrderSummary }) {
       />
     </li>
   );
+}
+
+/** 품목 `bracket_v3.stl 외 2건 · 17개`. 긴 파일 이름은 가운데를 줄이고 건수 · 수량은 늘 보인다 (docs/ui-rules.md 4.2) */
+function OrderItems({ order }: { order: OrderSummary }) {
+  const { fileName, rest } = orderItemsSummary(order);
+  return (
+    <span className="flex min-w-0 items-baseline">
+      {fileName && <MiddleTruncate text={fileName} className="font-mono" />}
+      <span className="shrink-0 whitespace-pre tabular-nums">{rest}</span>
+    </span>
+  );
+}
+
+/** 표의 예상 납기 칸: 예상 납기 · `출고일 출고`, 취소 · 반려는 '—' */
+function OrderDueText({ order }: { order: OrderSummary }) {
+  const due = orderDue(order);
+  if (!due) return <NoValue />;
+  return due.kind === 'shipped' ? shippedText(due.date) : due.date;
+}
+
+// 카드에는 칸 이름이 없어 무슨 날인지 함께 쓴다
+function dueCardText(due: OrderDue) {
+  return due.kind === 'shipped'
+    ? shippedText(due.date)
+    : `예상 납기 ${due.date}`;
+}
+
+function shippedText(date: string) {
+  return `${date} 출고`;
 }
 
 /** 주문번호 링크(07 주문 상세). stretched면 감싼 카드 전체를 덮는다 */
