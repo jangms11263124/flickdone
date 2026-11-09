@@ -16,9 +16,21 @@ export type ClosingTarget = Extract<
 >;
 export type StatusTarget = ProgressTarget | ClosingTarget;
 
+/** 재제작 되돌림(PRINTING · COMPLETED → QUEUED). 귀책과 사유가 필수이고, 청구액은 고객 귀책일 때만 보낸다 (docs/api.md 7장) */
+export type OpsRemake = {
+  toStatus: 'QUEUED';
+  reason: string;
+  fault: NonNullable<ChangeOrderStatusRequest['fault']>;
+  /** 재제작할 품목의 전체 번호. 생략하면 전 품목 */
+  itemNos?: string[];
+  /** 고객 귀책 추가 청구 공급가(원). 생략하면 서버가 재제작 품목 합계로 정한다 */
+  remakeChargeKrw?: number;
+};
+
 export type OpsStatusChange =
   | { toStatus: Exclude<StatusTarget, 'REJECTED'>; reason?: never }
-  | { toStatus: 'REJECTED'; reason: string };
+  | { toStatus: 'REJECTED'; reason: string }
+  | OpsRemake;
 
 /**
  * 운영자 · 관리자 주문 상태 바꾸기 (POST /orders/{orderNo}/status-events).

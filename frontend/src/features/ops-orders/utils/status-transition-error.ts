@@ -2,6 +2,8 @@ import { NETWORK_ERROR, isApiError } from '@/lib/api/api-error';
 
 export type StatusChangeFailure = {
   message: string;
+  /** 재제작 입력 칸에 붙일 오류(서버가 그 칸이 틀렸다고 했다). 없으면 대화상자 아래 일반 오류로 보인다 */
+  field?: RemakeField;
   /**
    * 화면이 서버와 달랐거나 달라졌을 수 있다. 주문 · 결제 · 이력을 다시 받아야 한다
    * (다른 운영자가 먼저 처리함 · 결제 미확인 · 주문 없음, 또는 처리됐는지 모르는 연결 실패)
@@ -10,6 +12,8 @@ export type StatusChangeFailure = {
   /** 다시 눌러도 같은 결과라서 대화상자를 닫고 이유를 카드에 보인다 */
   closeDialog: boolean;
 };
+
+export type RemakeField = 'reason' | 'fault' | 'itemNos' | 'remakeChargeKrw';
 
 const GENERIC = '상태를 바꾸지 못했어요. 잠시 후 다시 시도해주세요.';
 
@@ -73,4 +77,44 @@ export function statusChangeFailure(error: unknown): StatusChangeFailure {
     default:
       return failure(GENERIC);
   }
+}
+
+const REMAKE_FIELD_MESSAGE: Record<RemakeField, string> = {
+  reason: '되돌림 사유를 입력해주세요.',
+  fault: '귀책을 선택해주세요.',
+  itemNos: '이 주문의 품목이 아니에요. 최신 내용을 불러왔어요.',
+  remakeChargeKrw: '추가 청구액을 다시 확인해주세요.',
+};
+
+const isRemakeField = (path: unknown): path is RemakeField =>
+  typeof path === 'string' && Object.hasOwn(REMAKE_FIELD_MESSAGE, path);
+
+/**
+ * 재제작 되돌림(QUEUED 요청에 사유 · 귀책을 실음) 실패를 운영자 문구로 바꾼다.
+ * 되돌림은 사유 · 귀책을 함께 보내므로, 400 VALIDATION_FAILED는 상태가 바뀐 것이 아니라 그 입력이 틀렸다는 뜻이다
+ * (details.fields[0].path가 칸을 알려 준다). 그 밖은 상태 바꾸기와 같다.
+ */
+export function remakeChangeFailure(error: unknown): StatusChangeFailure {
+  if (isApiError(error) && error.code === 'VALIDATION_FAILED') {
+    const fields = error.details.fields;
+    const first: unknown = Array.isArray(fields) ? fields[0] : undefined;
+    const path =
+      typeof first === 'object' && first !== null && 'path' in first
+        ? first.path
+        : undefined;
+    return isRemakeField(path)
+      ? {
+          message: REMAKE_FIELD_MESSAGE[path],
+          field: path,
+          // 품목 번호가 이 주문 것이 아니면 화면이 오래된 것이라 다시 받는다
+          outdated: path === 'itemNos',
+          closeDialog: false,
+        }
+      : {
+          message: '입력한 내용을 다시 확인해주세요.',
+          outdated: false,
+          closeDialog: false,
+        };
+  }
+  return statusChangeFailure(error);
 }
