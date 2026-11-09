@@ -17,7 +17,7 @@ export type ConfirmPaymentResult =
   | { ok: false; failure: PaymentConfirmFailure };
 
 /**
- * 입금 확인 요청 (POST /orders/{orderNo}/payments/confirm).
+ * 입금 확인 요청 (POST /orders/{orderNo}/payments/confirm). 주문 대금(ORDER)과 재제작 추가 청구(REMAKE)는 본문의 purpose로 나뉜다.
  * 같은 입력을 다시 보낼 때는 같은 Idempotency-Key를 써서, 응답을 못 받은 요청이 두 번 기록되지 않게 한다 (docs/api.md 0장).
  * - 서버가 분명히 거절했으면(4xx, 처리 중 제외) 다음 시도는 새 키로 보낸다. 처리 중 · 연결 실패 · 5xx는 같은 키로 다시 보낸다.
  * - 입력이 달라지면 같은 키를 쓸 수 없으므로(IDEMPOTENCY_KEY_REUSED) 새 키로 보낸다.
@@ -59,7 +59,7 @@ export function useConfirmOrderPayment(orderNo: string) {
         ) {
           attempt.current = null;
         }
-        const next = paymentConfirmFailure(error);
+        const next = paymentConfirmFailure(error, body.purpose);
         setFailure(next);
         return { ok: false, failure: next };
       } finally {

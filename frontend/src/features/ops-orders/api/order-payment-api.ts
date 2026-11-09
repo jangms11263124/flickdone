@@ -8,7 +8,7 @@ export type ConfirmedOrderPayment = ApiResponse<ConfirmPath, 'post'>;
 
 /**
  * 입금 확인 (POST /orders/{orderNo}/payments/confirm). 운영자 · 관리자만.
- * 이 화면은 주문 대금(`purpose: 'ORDER'`)만 확인한다. 재제작 추가 청구(REMAKE) 입금은 S15P31D110-70이다.
+ * 본문 `purpose`로 주문 대금(ORDER, 기본)과 재제작 추가 청구(REMAKE, S15P31D110-72)를 가른다.
  * 같은 입력을 다시 보낼 때는 같은 Idempotency-Key를 넘겨, 응답을 못 받은 요청이 두 번 기록되지 않게 한다.
  */
 export function confirmOrderPayment(

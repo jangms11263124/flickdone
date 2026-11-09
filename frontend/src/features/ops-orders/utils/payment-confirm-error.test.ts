@@ -39,6 +39,38 @@ describe('입금 확인 실패 문구', () => {
     expect(confirmed.field).toBeUndefined();
   });
 
+  it('재제작 추가 청구(REMAKE)는 같은 코드라도 미납 추가 청구 문구로 알린다', () => {
+    expect(
+      paymentConfirmFailure(apiError(400, 'PAYMENT_AMOUNT_MISMATCH'), 'REMAKE'),
+    ).toEqual({
+      message:
+        '입금액이 미납 추가 청구(부가세 포함)와 달라요. 입금 내역을 다시 확인해주세요.',
+      field: 'amount',
+      outdated: false,
+      closeDialog: false,
+    });
+    expect(
+      paymentConfirmFailure(
+        apiError(409, 'PAYMENT_ALREADY_CONFIRMED'),
+        'REMAKE',
+      ),
+    ).toMatchObject({
+      message:
+        '미납 추가 청구가 없어요. 이미 입금이 확인됐을 수 있어요. 최신 내용을 불러왔어요.',
+      outdated: true,
+      closeDialog: true,
+    });
+    // 취소/반려 · 권한 같은 나머지는 목적과 상관없이 같다
+    expect(
+      paymentConfirmFailure(
+        apiError(409, 'INVALID_STATUS_TRANSITION'),
+        'REMAKE',
+      ).message,
+    ).toBe(
+      paymentConfirmFailure(apiError(409, 'INVALID_STATUS_TRANSITION')).message,
+    );
+  });
+
   it('연결 실패는 처리됐는지 모르니 최신 내용을 받게 하지만 대화상자는 열어 둔다', () => {
     expect(paymentConfirmFailure(apiError(0, NETWORK_ERROR))).toMatchObject({
       outdated: true,

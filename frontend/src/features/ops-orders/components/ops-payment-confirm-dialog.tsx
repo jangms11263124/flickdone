@@ -22,16 +22,38 @@ import {
   nowAsKstInput,
   validatePaymentConfirm,
   type PaymentConfirmErrors,
+  type PaymentPurpose,
 } from '../utils/payment-confirm-form';
 
 /** 입금 시각 기본값은 지금이지만, 입금 시각이 따로 있으면 고친다. 결제 수단은 MVP의 수동 입금 기준 기본값이다 */
 const DEFAULT_METHOD = '계좌이체';
 
+/** 목적별 문구. 재제작 입금은 결제 상태를 바꾸지 않고 다음 출력만 가능하게 한다 (docs/api.md 8장) */
+const COPY: Record<
+  PaymentPurpose,
+  { title: string; description: string; amountLabel: string }
+> = {
+  ORDER: {
+    title: '입금을 확인할까요?',
+    description:
+      '확인하면 결제 상태가 결제 완료로 바뀌고 고객에게 결제 확인 알림이 가요.',
+    amountLabel: '청구 금액(부가세 포함)',
+  },
+  REMAKE: {
+    title: '추가 청구 입금을 확인할까요?',
+    description:
+      '확인하면 재제작 추가 청구가 결제된 것으로 기록되고 고객에게 알림이 가요. 결제 상태는 그대로이고, 제작 대기 주문은 다시 출력할 수 있어요.',
+    amountLabel: '미납 추가 청구(부가세 포함)',
+  },
+};
+
 type Props = {
   open: boolean;
   orderNo: string;
-  /** 청구 금액(부가세 포함). 응답 그대로이고 다시 계산하지 않는다 */
-  chargeAmount: number;
+  /** 무엇의 입금인가: 주문 대금(ORDER) · 재제작 추가 청구(REMAKE) */
+  purpose: PaymentPurpose;
+  /** 입금액이 같아야 하는 금액(부가세 포함). 주문 대금은 청구 금액, 재제작은 미납 추가 청구. 응답으로만 계산한다 */
+  expectedAmount: number;
   /** 요청 중이면 닫기 · 중복 제출을 막는다 */
   pending: boolean;
   /** 서버가 거절한 이유. 입력 검증 오류와 별개로 대화상자 안에 보인다 */
@@ -41,7 +63,7 @@ type Props = {
 };
 
 /**
- * 입금 확인 대화상자 (주문 대금, purpose ORDER). 금액 · 결제 수단 · 입금 시각 · 메모를 받는다.
+ * 입금 확인 대화상자 (주문 대금 ORDER · 재제작 추가 청구 REMAKE). 금액 · 결제 수단 · 입금 시각 · 메모를 받는다.
  * 입력은 열 때마다 새로 채워지고, 요청 중에는 닫히지 않아 결과를 놓치지 않는다. 실패하면 입력을 둔 채 이유를 보여 준다.
  */
 export function OpsPaymentConfirmDialog({
@@ -66,7 +88,8 @@ export function OpsPaymentConfirmDialog({
 
 function ConfirmForm({
   orderNo,
-  chargeAmount,
+  purpose,
+  expectedAmount,
   pending,
   failure,
   onSubmit,
@@ -81,12 +104,15 @@ function ConfirmForm({
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (pending) return;
-    const result = validatePaymentConfirm({
-      amount,
-      method,
-      paidAt,
-      memo,
-    });
+    const result = validatePaymentConfirm(
+      {
+        amount,
+        method,
+        paidAt,
+        memo,
+      },
+      purpose,
+    );
     if (!result.ok) {
       setErrors(result.errors);
       // 첫 오류 입력으로 포커스를 옮긴다 (Field 계약)
@@ -110,11 +136,11 @@ function ConfirmForm({
   return (
     <>
       <DialogHeader showCloseButton={false}>
-        <DialogTitle>입금을 확인할까요?</DialogTitle>
+        <DialogTitle>{COPY[purpose].title}</DialogTitle>
         <DialogDescription>
-          주문 <span className="font-mono">{orderNo}</span> · 확인하면 결제
-          상태가 결제 완료로 바뀌고 고객에게 결제 확인 알림이 가요. 확인한
-          뒤에는 이 화면에서 되돌릴 수 없어요.
+          주문 <span className="font-mono">{orderNo}</span> ·{' '}
+          {COPY[purpose].description} 확인한 뒤에는 이 화면에서 되돌릴 수
+          없어요.
         </DialogDescription>
       </DialogHeader>
       <DialogBody>
@@ -129,8 +155,8 @@ function ConfirmForm({
             error={amountError}
             description={
               <>
-                청구 금액(부가세 포함) <Money amount={chargeAmount} />과 같아야
-                해요.
+                {COPY[purpose].amountLabel} <Money amount={expectedAmount} />과
+                같아야 해요.
               </>
             }
           >
