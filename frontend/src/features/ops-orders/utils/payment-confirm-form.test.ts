@@ -72,6 +72,24 @@ describe('입금 확인 입력 검증', () => {
     });
   });
 
+  it('재제작 추가 청구(REMAKE)로 확인하면 본문 purpose가 REMAKE다. 나머지 검증은 같다', () => {
+    expect(validatePaymentConfirm(valid, 'REMAKE')).toEqual({
+      ok: true,
+      body: {
+        amountKrw: 1_821_160,
+        method: '계좌이체',
+        paidAt: '2026-10-21T02:10:00.000Z',
+        purpose: 'REMAKE',
+      },
+    });
+    expect(validatePaymentConfirm({ ...valid, amount: '0' }, 'REMAKE')).toEqual(
+      {
+        ok: false,
+        errors: { amount: '입금액은 0보다 커야 해요.' },
+      },
+    );
+  });
+
   it('쉼표 · 앞뒤 공백을 정리하고 메모는 공백을 뺀 채 보낸다', () => {
     const result = validatePaymentConfirm({
       ...valid,

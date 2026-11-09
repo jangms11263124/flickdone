@@ -196,6 +196,13 @@ function OpsOrderView({
                   detailStale={stale}
                   onChanged={onChanged}
                 />
+                <OpsPaymentConfirm
+                  purpose="REMAKE"
+                  order={order}
+                  payments={payments}
+                  detailStale={stale}
+                  onChanged={onChanged}
+                />
                 <OpsRefundComplete
                   order={order}
                   payments={payments}

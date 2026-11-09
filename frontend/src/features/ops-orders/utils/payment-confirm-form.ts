@@ -42,11 +42,17 @@ type Validated =
   | { ok: true; body: ConfirmOrderPaymentRequest }
   | { ok: false; errors: PaymentConfirmErrors };
 
+/** 입금 확인의 목적: 주문 대금 · 고객 귀책 재제작 추가 청구 (docs/api.md 8장) */
+export type PaymentPurpose = NonNullable<ConfirmOrderPaymentRequest['purpose']>;
+
 /**
  * 보내기 전 기본 검증(서버 검증과 같은 형식 검사만). 금액이 청구 금액과 같은지는 서버가 판단하고(PAYMENT_AMOUNT_MISMATCH),
- * 화면은 그 응답을 입금액 칸에 보인다. 메모는 비어 있으면 보내지 않는다
+ * 화면은 그 응답을 입금액 칸에 보인다. 메모는 비어 있으면 보내지 않는다. 목적은 본문 `purpose`로 그대로 보낸다
  */
-export function validatePaymentConfirm(input: PaymentConfirmInput): Validated {
+export function validatePaymentConfirm(
+  input: PaymentConfirmInput,
+  purpose: PaymentPurpose = 'ORDER',
+): Validated {
   const errors: PaymentConfirmErrors = {};
 
   const amount = parseAmount(input.amount);
@@ -80,7 +86,7 @@ export function validatePaymentConfirm(input: PaymentConfirmInput): Validated {
       amountKrw: amount,
       method,
       paidAt,
-      purpose: 'ORDER',
+      purpose,
       ...(memo !== '' && { memo }),
     },
   };
