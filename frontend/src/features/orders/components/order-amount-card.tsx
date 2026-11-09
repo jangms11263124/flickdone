@@ -3,13 +3,15 @@ import { Money } from '@/components/ui/amount';
 import { formatMonthDay } from '@/lib/format';
 import type { OrderDetail } from '../api/order-detail-api';
 import { expectedDueText, vatPercent } from '../utils/order-detail';
+import { OrderPdfDownload } from './order-pdf-download';
 
 export const AMOUNT_ROW =
   'flex min-w-0 items-baseline justify-between gap-3 text-right [&>dt]:text-left';
 
 /**
  * 주문 금액과 납기. 금액은 주문할 때 견적에서 복사한 값이라 다시 계산하지 않고 응답 그대로 보인다.
- * 공급가(부가세 별도) · 부가세 · 청구 금액 순이고, 결제할 금액은 청구 금액이다 (docs/order-api-guide.md 4장)
+ * 공급가(부가세 별도) · 부가세 · 청구 금액 순이고, 결제할 금액은 청구 금액이다 (docs/order-api-guide.md 4장).
+ * 맨 아래에 주문서 PDF 받기를 둔다. 운영자 주문 상세도 이 카드를 써서 같은 버튼이 나온다
  */
 export function OrderAmountCard({ order }: { order: OrderDetail }) {
   const titleId = useId();
@@ -62,6 +64,7 @@ export function OrderAmountCard({ order }: { order: OrderDetail }) {
           </div>
         )}
       </dl>
+      <OrderPdfDownload orderNo={order.orderNo} />
     </section>
   );
 }

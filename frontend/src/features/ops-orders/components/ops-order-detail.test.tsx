@@ -5,6 +5,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -24,6 +25,9 @@ import {
   fakeBackend,
   json,
 } from '@/lib/api/test-backend';
+
+const { saveFile } = vi.hoisted(() => ({ saveFile: vi.fn() }));
+vi.mock('@/lib/save-file', () => ({ saveFile }));
 
 const navigation = vi.hoisted(() => ({
   search: '',
@@ -107,6 +111,30 @@ describe('10 운영자 주문 상세 (조회)', () => {
     expect(countCalls(calls, `${BASE}/payments`)).toBe(1);
     expect(countCalls(calls, 'GET /api/v1/materials')).toBe(1);
     expect(countCalls(calls, 'GET /api/v1/finishes')).toBe(1);
+  });
+
+  it('운영자도 고객 화면과 같은 주문서 PDF 받기로 이 주문의 PDF를 받는다', async () => {
+    const calls = backend({
+      [`${BASE}/pdf`]: () =>
+        new Response('%PDF-1.4', {
+          status: 200,
+          headers: {
+            'Content-Type': 'application/pdf',
+            'Content-Disposition': `attachment; filename="order-${ORDER_NO}.pdf"`,
+          },
+        }),
+    });
+    render(<OpsOrderDetailPage />);
+    await loaded();
+
+    fireEvent.click(
+      within(card('주문 금액')).getByRole('button', {
+        name: '주문서 PDF 받기',
+      }),
+    );
+    await waitFor(() => expect(saveFile).toHaveBeenCalledTimes(1));
+    expect(saveFile.mock.calls[0]?.[1]).toBe(`order-${ORDER_NO}.pdf`);
+    expect(countCalls(calls, `${BASE}/pdf`)).toBe(1);
   });
 
   it('기존 필터 · 페이지로 목록에 돌아간다', async () => {
