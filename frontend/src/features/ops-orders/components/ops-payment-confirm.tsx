@@ -19,6 +19,20 @@ import { OpsPaymentConfirmDialog } from './ops-payment-confirm-dialog';
 
 type Outcome = { tone: 'success' | 'info'; text: string };
 
+type Order = Pick<
+  OrderDetail,
+  'orderNo' | 'status' | 'paymentStatus' | 'chargeAmount' | 'remakeCharge'
+>;
+
+/**
+ * 입금 확인을 보낸 시점의 주문 상태. 결제 상태와 재제작 청구 누계 · 입금액이 서버 값 그대로 들어 있어서,
+ * 입금이 반영되거나 새 재제작 청구가 생기면 값이 달라진다.
+ */
+const confirmStateKey = (order: Order) => {
+  const { totalKrw, vatKrw, paidKrw } = order.remakeCharge;
+  return `${order.paymentStatus}|${totalKrw}|${vatKrw}|${paidKrw}`;
+};
+
 /**
  * 결제 카드의 입금 확인 (F3-04, POST /orders/{orderNo}/payments/confirm). purpose로 두 가지를 확인한다.
  * - ORDER(주문 대금, 기본): 결제 전(UNPAID)이고 취소 · 반려되지 않았고, 주문 상세가 최신이며,
@@ -34,10 +48,7 @@ export function OpsPaymentConfirm({
   onChanged,
   purpose = 'ORDER',
 }: {
-  order: Pick<
-    OrderDetail,
-    'orderNo' | 'status' | 'paymentStatus' | 'chargeAmount' | 'remakeCharge'
-  >;
+  order: Order;
   payments: AsyncResource<OrderPayment[]>;
   /** 주문 상세를 다시 받다 실패해 order가 최신이 아닐 수 있다 */
   detailStale: boolean;
@@ -47,20 +58,24 @@ export function OpsPaymentConfirm({
   const remake = purpose === 'REMAKE';
   const [open, setOpen] = useState(false);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
+  // 성공한 확인을 보낸 시점의 주문 상태. 지금 상세가 아직 그 상태이면 새 상세가 오지 않은 것이다
+  const [confirmedFrom, setConfirmedFrom] = useState<string | null>(null);
   const { confirm, pending, failure, clearFailure } = useConfirmOrderPayment(
     order.orderNo,
   );
-  // 성공한 직후에는 새 상세가 오기 전에도 다시 누르지 못하게 한다
+  // 성공한 직후에는 새 상세가 오기 전에도 다시 누르지 못하게 한다. 상세가 바뀌면(새 재제작 청구 포함) 다시 누를 수 있다
   const canConfirm =
-    outcome?.tone !== 'success' &&
+    confirmedFrom !== confirmStateKey(order) &&
     (remake
       ? shouldAskRemakePayment(order, detailStale)
       : shouldAskPayment(order, payments, detailStale));
 
   const submit = async (body: Parameters<typeof confirm>[0]) => {
+    const sentFrom = confirmStateKey(order);
     const result = await confirm(body);
     if (!result) return;
     if (result.ok) {
+      setConfirmedFrom(sentFrom);
       setOutcome({
         tone: 'success',
         text: remake
@@ -94,6 +109,7 @@ export function OpsPaymentConfirm({
             onClick={() => {
               clearFailure();
               setOutcome(null);
+              setConfirmedFrom(null);
               setOpen(true);
             }}
           >

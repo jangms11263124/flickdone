@@ -546,3 +546,64 @@ describe('72 주문 대금 입금 확인과 섞이지 않는다', () => {
     expect(posts(calls)[0]?.body).toMatchObject({ purpose: 'ORDER' });
   });
 });
+
+describe('72 연속 재제작', () => {
+  it('입금을 확인한 뒤 같은 주문에 새 재제작 청구가 생겨 다시 받으면 버튼이 다시 나오고, 남은 금액을 새 키로 확인한다', async () => {
+    const { calls, state } = setup();
+    await openDialog();
+    fillValid();
+    submit();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await screen.findByText('재제작 추가 결제');
+    expect(triggerIn()).toBeNull();
+
+    // 다시 출력한 주문을 한 번 더 고객 귀책으로 되돌려 청구가 70,000 + 7,000으로 늘었다 (앞선 33,000은 받은 상태)
+    state.order = {
+      ...state.order,
+      remakeCount: 2,
+      remakeCharge: charged({
+        totalKrw: 70_000,
+        vatKrw: 7_000,
+        paidKrw: UNPAID,
+      }),
+    };
+    await returnToTab();
+    await waitFor(() => expect(triggerIn()).not.toBeNull());
+
+    fireEvent.click(triggerIn()!);
+    await screen.findByRole('dialog', { name: DIALOG });
+    expect(dialog().textContent).toContain(
+      '미납 추가 청구(부가세 포함) 44,000원과 같아야 해요.',
+    );
+    fillValid({ amount: '44000' });
+    submit();
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const sent = posts(calls);
+    expect(sent).toHaveLength(2);
+    expect(sent[1]?.body).toMatchObject({
+      amountKrw: 44_000,
+      purpose: 'REMAKE',
+    });
+    expect(sent[1]?.headers.get('Idempotency-Key')).not.toBe(
+      sent[0]?.headers.get('Idempotency-Key'),
+    );
+    await waitFor(() => expect(triggerIn()).toBeNull());
+  });
+
+  it('성공했어도 다시 받은 상세가 아직 이전 상태이면 버튼은 숨겨 둔다(중복 확인 방지)', async () => {
+    // 응답은 성공이지만 조회에는 아직 반영되지 않은 상태
+    const { calls } = setup({}, () => json(201, confirmed));
+    await openDialog();
+    fillValid();
+    submit();
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(countCalls(calls, `GET ${PATH}`)).toBe(2));
+    await settle();
+    expect(
+      screen.getByText('33,000원 추가 청구 입금을 확인했어요.'),
+    ).toBeTruthy();
+    expect(triggerIn()).toBeNull();
+  });
+});
