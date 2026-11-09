@@ -16,7 +16,8 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   turbopack: {
     rules: {
-      '*.css': {
+      // Tailwind 변환은 전역 스타일에만 적용하고 CSS 모듈은 Turbopack이 직접 처리한다.
+      'globals.css': {
         loaders: ['@tailwindcss/turbopack'],
         as: '*.css',
       },
