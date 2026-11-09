@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { saveFile } from './save-file';
+import { saveFile, startDownload } from './save-file';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -38,5 +38,38 @@ describe('saveFile', () => {
     expect(revoke).not.toHaveBeenCalled();
     vi.runAllTimers();
     expect(revoke).toHaveBeenCalledWith('blob:fake');
+  });
+});
+
+describe('startDownload', () => {
+  it('보이지 않는 링크로 주소를 열어 받기를 시작하고 링크는 바로 뺀다(새 창 없음)', () => {
+    const clicked: {
+      href: string;
+      target: string;
+      rel: string;
+      inDocument: boolean;
+    }[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      clicked.push({
+        href: this.href,
+        target: this.target,
+        rel: this.rel,
+        inDocument: document.body.contains(this),
+      });
+    });
+
+    startDownload('https://storage.example.com/output.stl?X-Amz=1');
+
+    expect(clicked).toEqual([
+      {
+        href: 'https://storage.example.com/output.stl?X-Amz=1',
+        target: '',
+        rel: 'noopener',
+        inDocument: true,
+      },
+    ]);
+    expect(document.querySelector('a')).toBeNull();
   });
 });

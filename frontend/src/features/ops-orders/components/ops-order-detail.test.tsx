@@ -26,8 +26,11 @@ import {
   json,
 } from '@/lib/api/test-backend';
 
-const { saveFile } = vi.hoisted(() => ({ saveFile: vi.fn() }));
-vi.mock('@/lib/save-file', () => ({ saveFile }));
+const { saveFile, startDownload } = vi.hoisted(() => ({
+  saveFile: vi.fn(),
+  startDownload: vi.fn(),
+}));
+vi.mock('@/lib/save-file', () => ({ saveFile, startDownload }));
 
 const navigation = vi.hoisted(() => ({
   search: '',
@@ -135,6 +138,58 @@ describe('10 운영자 주문 상세 (조회)', () => {
     await waitFor(() => expect(saveFile).toHaveBeenCalledTimes(1));
     expect(saveFile.mock.calls[0]?.[1]).toBe(`order-${ORDER_NO}.pdf`);
     expect(countCalls(calls, `${BASE}/pdf`)).toBe(1);
+  });
+
+  it('제작 중인 주문은 품목마다 출력용 파일 받기가 있고, 누른 품목의 전체 번호로 받는다', async () => {
+    const calls = backend({
+      [`${BASE}/items/${ORDER_NO}-02/production-file`]: () =>
+        json(200, {
+          url: 'https://storage.example.com/output-02.stl?X-Amz=1',
+          expiresAt: new Date(Date.now() + 300_000).toISOString(),
+          unit: 'MM',
+        }),
+    });
+    render(<OpsOrderDetailPage />);
+    await loaded();
+
+    const items = card(/^품목/);
+    expect(
+      within(items).getByRole('button', {
+        name: `${ORDER_NO}-01 출력용 파일 받기`,
+      }),
+    ).toBeTruthy();
+    fireEvent.click(
+      within(items).getByRole('button', {
+        name: `${ORDER_NO}-02 출력용 파일 받기`,
+      }),
+    );
+
+    await waitFor(() =>
+      expect(startDownload).toHaveBeenCalledWith(
+        'https://storage.example.com/output-02.stl?X-Amz=1',
+      ),
+    );
+    expect(
+      countCalls(calls, `${BASE}/items/${ORDER_NO}-02/production-file`),
+    ).toBe(1);
+    expect(
+      countCalls(calls, `${BASE}/items/${ORDER_NO}-01/production-file`),
+    ).toBe(0);
+  });
+
+  it('출고된 주문은 출력용 파일 받기 대신 받을 수 있는 상태를 안내한다', async () => {
+    backend({}, orderDetail({ customer, status: 'SHIPPED' }));
+    render(<OpsOrderDetailPage />);
+    await loaded();
+
+    expect(
+      within(card(/^품목/)).queryByRole('button', { name: /출력용 파일 받기/ }),
+    ).toBeNull();
+    expect(
+      screen.getAllByText(
+        '출력용 파일은 제작 대기 · 제작 중 · 제작 완료 주문에서만 받을 수 있어요.',
+      ),
+    ).toHaveLength(2);
   });
 
   it('기존 필터 · 페이지로 목록에 돌아간다', async () => {

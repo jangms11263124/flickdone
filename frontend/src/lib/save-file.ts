@@ -16,3 +16,17 @@ export function saveFile(blob: Blob, fileName: string) {
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), REVOKE_DELAY_MS);
 }
+
+/**
+ * 서명 URL처럼 주소만 있는 파일을 브라우저 다운로드로 시작한다. 받는 이름은 서버가 정한다(Content-Disposition).
+ * 로그인 토큰을 헤더로 보낼 필요가 없는 주소(저장소 서명 URL)에만 쓴다. 새 창을 열지 않아 화면이 그대로 남는다
+ */
+export function startDownload(url: string) {
+  const link = document.createElement('a');
+  link.href = url;
+  link.rel = 'noopener';
+  link.hidden = true;
+  document.body.append(link);
+  link.click();
+  link.remove();
+}

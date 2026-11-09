@@ -19,11 +19,14 @@ export function OrderItemsCard({
   items,
   names,
   audience = 'customer',
+  itemAction,
 }: {
   items: OrderDetail['items'];
   names: CatalogNames | null;
   /** 운영자 화면(10)은 제작 지시를 위해 품목 번호 · DFM 경고 동의 · 외부 참조도 보인다 */
   audience?: StatusAudience;
+  /** 품목 아래에 붙는 행동(운영자 화면의 출력용 파일 받기). 고객 화면은 넘기지 않는다 */
+  itemAction?: (item: OrderDetail['items'][number]) => ReactNode;
 }) {
   const titleId = useId();
   return (
@@ -86,6 +89,7 @@ export function OrderItemsCard({
                 </>
               )}
             </dl>
+            {itemAction?.(item)}
           </li>
         ))}
       </ul>

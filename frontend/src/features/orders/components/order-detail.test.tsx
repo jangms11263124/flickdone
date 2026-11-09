@@ -379,6 +379,14 @@ describe('07 주문 상세 (고객)', () => {
     expect(countCalls(calls, `${BASE}/pdf`)).toBe(1);
   });
 
+  it('고객 화면에는 출력용 파일 받기가 없다(직원 전용)', async () => {
+    backend();
+    render(<OrderDetail />);
+    await loaded();
+    expect(screen.queryByRole('button', { name: /출력용 파일/ })).toBeNull();
+    expect(document.body.textContent).not.toContain('출력용 파일');
+  });
+
   it('취소된 주문에서도 주문서 PDF 받기를 숨기지 않는다', async () => {
     backend({}, orderDetail({ status: 'CANCELLED' }));
     render(<OrderDetail />);
