@@ -378,7 +378,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 
 이후 모든 읽기는 불변 키만 쓴다. 같은 서명 URL로 다시 올려도 원본은 바뀌지 않는다.
 
-**에러**: `400 UNSUPPORTED_FILE_FORMAT` · `413 FILE_TOO_LARGE` · `409 UPLOAD_NOT_FOUND` · `410 FILE_DELETED` (1시간 안에 `complete`되지 않아 정리됨) · `503 STORAGE_UNAVAILABLE`
+**에러**: `400 UNSUPPORTED_FILE_FORMAT` · `413 FILE_TOO_LARGE` · `409 UPLOAD_NOT_FOUND` · `409 FILE_NOT_READY` (먼저 간 같은 요청이 복사 중, 잠시 뒤 같은 요청을 다시. 프론트는 503·연결 끊김과 같이 자동으로 다시 부른다) · `410 FILE_DELETED` (1시간 안에 `complete`되지 않아 정리됨) · `503 STORAGE_UNAVAILABLE`
 
 ### `GET /files/{fileId}` — 파일 상태
 
@@ -476,7 +476,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 - **재사용**: 워커가 불변 키의 sha256을 직접 계산한다. sha256 + 단위 + 분석기 버전 + 설정 해시가 같은 성공 결과가 있으면 측정을 건너뛰고 연결한다
 - **파싱 실패**(`PARSE_ERROR`): 그 파일에 성공 결과가 한 번도 없을 때만(업로드 직후 분석이든 재분석이든) 파일을 `INVALID`로 한다 → 견적 생성·미리보기·확정 불가(`422 FILE_INVALID`), 재업로드 안내
 - **사양서**(`SPEC_DOC`)는 분석하지 않는다. `analysis`·`reanalyze`는 `404`
-- **업로드 정리**: 업로드 URL을 받고 1시간 안에 `complete`되지 않은 `UPLOADING` 파일(과 `complete`가 복사 중에 끊겨 키 없이 `UPLOADED`로 남은 파일)은 정리한다(`deleted_at`). 비회원 파일 자리도 풀린다. 그 뒤 온 `complete`는 `410 FILE_DELETED`. `uploads/` 경로 객체는 1일 뒤 자동 삭제
+- **업로드 정리**: 업로드 URL을 받고 1시간 안에 `complete`되지 않은 `UPLOADING` 파일(과 `complete`가 복사 중에 끊겨 키 없이 `UPLOADED`로 남은 파일은 1시간 5분 뒤. 1시간 직전에 선점한 `complete`가 복사하는 동안 지우지 않기 위해)은 정리한다(`deleted_at`). 비회원 파일 자리도 풀린다. 그 뒤 온 `complete`는 `410 FILE_DELETED`. `uploads/` 경로 객체는 1일 뒤 자동 삭제
 
 ## 4. 재질·후공정 조회
 

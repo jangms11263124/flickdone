@@ -98,6 +98,21 @@ describe('uploadModelFile', () => {
     ]);
   });
 
+  it('먼저 간 완료 알리기가 아직 복사 중(409 FILE_NOT_READY)이면 기다렸다가 다시 부른다', async () => {
+    let calls = 0;
+    const deps = fakeDeps(async () => {
+      calls += 1;
+      if (calls === 1) throw new ApiError(409, 'FILE_NOT_READY', '');
+      return uploaded;
+    });
+    const { result, stages } = run(deps);
+
+    await expect(result).resolves.toBe(uploaded);
+    expect(deps.putToStorage).toHaveBeenCalledTimes(1);
+    expect(deps.waitBeforeRetry).toHaveBeenCalledTimes(1);
+    expect(stages).toEqual(['sending', 'finishing', 'retrying', 'finishing']);
+  });
+
   it('연결이 끊겨도 완료 알리기는 다시 부른다', async () => {
     let calls = 0;
     const deps = fakeDeps(async () => {

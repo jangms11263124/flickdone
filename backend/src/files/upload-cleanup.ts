@@ -14,6 +14,14 @@ const INTERVAL_MS = 5 * 60_000;
 const BATCH = 500;
 /** 아직 complete가 끝나지 않은 파일 (UPLOADING, 또는 선점 뒤 복사 중에 끊긴 UPLOADED·키 없음) */
 const unfinished = sql`(status = 'UPLOADING' OR (status = 'UPLOADED' AND storage_key IS NULL)) AND deleted_at IS NULL`;
+/**
+ * 기한이 지난 미완료 파일. 복사 중(UPLOADED·키 없음)은 5분 더 둔다: 1시간이 지나면 UPLOADING 행이 먼저 지워져 그 뒤엔 선점이 없고,
+ * 선점은 정리 실행(5분 간격) 사이에만 생기며 복사는 최대 40초(HEAD 5초 + 복사 30초 + HEAD 5초)라 다음 실행 때는 끝나 있다.
+ * 그래서 1시간 직전에 선점한 complete를 복사 중에 지우지 않는다
+ */
+const overdue = sql`deleted_at IS NULL AND (
+  (status = 'UPLOADING' AND created_at < now() - interval '1 hour')
+  OR (status = 'UPLOADED' AND storage_key IS NULL AND created_at < now() - interval '65 minutes'))`;
 
 /**
  * 업로드 URL을 받고 1시간 안에 complete되지 않은 파일 정리 (docs/api.md 3장 업로드 정리, ERD 1.6·3.2).
@@ -56,7 +64,7 @@ export class UploadCleanup implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   /**
-   * complete되지 않은 업로드: UPLOADING이거나, complete가 선점한 뒤 복사 중에 끊겨 키 없이 UPLOADED로 남은 파일 (ERD 3.2).
+   * complete되지 않은 업로드: UPLOADING(1시간)이거나, complete가 선점한 뒤 복사 중에 끊겨 키 없이 UPLOADED로 남은 파일(1시간 5분) (ERD 3.2).
    * complete가 상태를 바꾸므로 한 문장의 재확인으로 충분하다
    */
   private async uploads(): Promise<number> {
@@ -64,8 +72,7 @@ export class UploadCleanup implements OnApplicationBootstrap, OnModuleDestroy {
       UPDATE uploaded_files SET deleted_at = now()
        WHERE id IN (
                SELECT id FROM uploaded_files
-                WHERE ${unfinished}
-                  AND created_at < now() - interval '1 hour'
+                WHERE ${overdue}
                 ORDER BY created_at
                 LIMIT ${BATCH}
                   FOR UPDATE SKIP LOCKED)

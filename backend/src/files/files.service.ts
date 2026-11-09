@@ -227,7 +227,7 @@ export class FilesService {
 
   /**
    * 이긴 complete: DB 연결 없이 저장소를 확인·복사하고 기록한다. 저장소 장애·임시 객체 없음은 UPLOADING으로 되돌리고 던진다.
-   * 복사 중 프로세스가 죽으면 UPLOADED·키 없음으로 남고, 업로드 정리(1시간)가 지운다 (ERD 3.2)
+   * 복사 중 프로세스가 죽으면 UPLOADED·키 없음으로 남고, 업로드 정리(1시간 5분)가 지운다 (ERD 3.2)
    */
   private async fix(file: UploadedFile): Promise<Completion> {
     // 선점한 상태 그대로일 때만 기록한다 (그 사이 탈퇴·정리로 삭제됐으면 건드리지 않음)

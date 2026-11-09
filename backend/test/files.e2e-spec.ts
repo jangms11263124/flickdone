@@ -640,28 +640,36 @@ describeIfDb('파일 업로드 API (e2e)', () => {
   });
 
   describe('1시간 미완료 정리', () => {
-    it('1시간 지난 업로드 중·복사 중 끊긴 파일만 삭제 처리 → 비회원 자리가 풀리고 늦은 complete는 410', async () => {
+    it('1시간 지난 업로드 중·1시간 5분 지난 복사 중 끊긴 파일만 삭제 처리 → 비회원 자리가 풀리고 늦은 complete는 410', async () => {
       const session = await guest();
       const stale = await uploaded(session);
-      const stuck = await uploaded(session); // complete가 선점한 뒤 복사 중에 죽은 파일
+      const stuck = await uploaded(session); // complete가 선점한 뒤 복사 중에 죽은 파일 (1시간 5분 지남)
+      const copying = await uploaded(session); // 1시간 직전에 선점해 아직 복사 중인 파일 → 아직 지우지 않는다
       const fresh = await uploaded(session);
       const done = await uploaded(session);
       await complete(session, done.fileId).expect(200);
       await harness.db
         .update(s.uploadedFiles)
         .set({ status: 'UPLOADED' })
-        .where(eq(s.uploadedFiles.publicId, stuck.fileId));
+        .where(
+          sql`${s.uploadedFiles.publicId} IN (${stuck.fileId}, ${copying.fileId})`,
+        );
       await harness.db
         .update(s.uploadedFiles)
         .set({ createdAt: sql`now() - interval '61 minutes'` })
         .where(
-          sql`${s.uploadedFiles.publicId} IN (${stale.fileId}, ${stuck.fileId}, ${done.fileId})`,
+          sql`${s.uploadedFiles.publicId} IN (${stale.fileId}, ${copying.fileId}, ${done.fileId})`,
         );
+      await harness.db
+        .update(s.uploadedFiles)
+        .set({ createdAt: sql`now() - interval '66 minutes'` })
+        .where(eq(s.uploadedFiles.publicId, stuck.fileId));
 
       await harness.app.get(UploadCleanup).runOnce();
 
       expect((await row(stale.fileId)).deletedAt).not.toBeNull();
       expect((await row(stuck.fileId)).deletedAt).not.toBeNull();
+      expect((await row(copying.fileId)).deletedAt).toBeNull();
       expect((await row(fresh.fileId)).deletedAt).toBeNull();
       expect((await row(done.fileId)).deletedAt).toBeNull();
       const late = await complete(session, stale.fileId).expect(410);
@@ -672,7 +680,7 @@ describeIfDb('파일 업로드 API (e2e)', () => {
         .where(
           sql`${s.uploadedFiles.guestSessionId} = ${session.id} AND ${s.uploadedFiles.deletedAt} IS NULL`,
         );
-      expect(held?.n).toBe(2);
+      expect(held?.n).toBe(3);
     });
   });
 
