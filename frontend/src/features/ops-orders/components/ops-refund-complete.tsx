@@ -1,11 +1,12 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import type {
   OrderDetail,
   OrderPayment,
 } from '@/features/orders/api/order-detail-api';
+import { focusOutcomeOnClose } from '@/lib/focus';
 import { formatMoney } from '@/lib/format';
 import type { AsyncResource } from '@/shared/hooks/use-async-resource';
 import { useCompleteOrderRefund } from '../hooks/use-complete-order-refund';
@@ -37,6 +38,8 @@ export function OpsRefundComplete({
 }) {
   const [open, setOpen] = useState(false);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
+  // 기록에 성공하면 연 버튼이 사라지므로, 대화상자가 닫힐 때 포커스를 이 결과 안내로 옮긴다 (ui-rules 10.2)
+  const outcomeRef = useRef<HTMLParagraphElement>(null);
   const { complete, pending, failure, clearFailure } = useCompleteOrderRefund(
     order.orderNo,
   );
@@ -68,6 +71,8 @@ export function OpsRefundComplete({
     <>
       {outcome && (
         <p
+          ref={outcomeRef}
+          tabIndex={-1}
           role="status"
           className="rounded-card bg-secondary px-3 py-2.5 text-label"
         >
@@ -98,6 +103,9 @@ export function OpsRefundComplete({
         pending={pending}
         failure={failure}
         onOpenChange={setOpen}
+        onCloseAutoFocus={(event) =>
+          focusOutcomeOnClose(event, outcomeRef.current)
+        }
         onSubmit={(body) => void submit(body)}
       />
     </>

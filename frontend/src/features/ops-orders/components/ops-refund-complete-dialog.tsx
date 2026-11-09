@@ -37,6 +37,8 @@ type Props = {
   /** 서버가 거절한 이유. 입력 검증 오류와 별개로 대화상자 안에 보인다 */
   failure: RefundCompleteFailure | null;
   onOpenChange: (open: boolean) => void;
+  /** 닫힐 때 포커스를 어디로 돌릴지. 안 주면 연 버튼으로 돌아가고, 처리 결과 안내가 있으면 거기로 옮긴다(focusOutcomeOnClose) */
+  onCloseAutoFocus?: (event: Event) => void;
   onSubmit: (body: CompleteOrderRefundRequest) => void;
 };
 
@@ -47,6 +49,7 @@ type Props = {
 export function OpsRefundCompleteDialog({
   open,
   onOpenChange,
+  onCloseAutoFocus,
   pending,
   ...form
 }: Readonly<Props>) {
@@ -57,7 +60,7 @@ export function OpsRefundCompleteDialog({
         if (!pending) onOpenChange(next);
       }}
     >
-      <DialogContent>
+      <DialogContent onCloseAutoFocus={onCloseAutoFocus}>
         {open && <RefundForm pending={pending} {...form} />}
       </DialogContent>
     </Dialog>
@@ -70,7 +73,7 @@ function RefundForm({
   pending,
   failure,
   onSubmit,
-}: Readonly<Omit<Props, 'open' | 'onOpenChange'>>) {
+}: Readonly<Omit<Props, 'open' | 'onOpenChange' | 'onCloseAutoFocus'>>) {
   const formId = useId();
   const [amount, setAmount] = useState('');
   const [method, setMethod] = useState(DEFAULT_METHOD);

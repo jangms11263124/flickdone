@@ -1,12 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import type {
   OrderDetail,
   OrderPayment,
 } from '@/features/orders/api/order-detail-api';
 import { shouldAskPayment } from '@/features/orders/utils/order-detail';
+import { focusOutcomeOnClose } from '@/lib/focus';
 import { formatMoney } from '@/lib/format';
 import type { AsyncResource } from '@/shared/hooks/use-async-resource';
 import { useConfirmOrderPayment } from '../hooks/use-confirm-order-payment';
@@ -58,6 +59,8 @@ export function OpsPaymentConfirm({
   const remake = purpose === 'REMAKE';
   const [open, setOpen] = useState(false);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
+  // 확인에 성공하면 연 버튼이 사라지므로, 대화상자가 닫힐 때 포커스를 이 결과 안내로 옮긴다 (ui-rules 10.2)
+  const outcomeRef = useRef<HTMLParagraphElement>(null);
   // 성공한 확인을 보낸 시점의 주문 상태. 지금 상세가 아직 그 상태이면 새 상세가 오지 않은 것이다
   const [confirmedFrom, setConfirmedFrom] = useState<string | null>(null);
   const { confirm, pending, failure, clearFailure } = useConfirmOrderPayment(
@@ -97,6 +100,8 @@ export function OpsPaymentConfirm({
     <>
       {outcome && (
         <p
+          ref={outcomeRef}
+          tabIndex={-1}
           role="status"
           className="rounded-card bg-secondary px-3 py-2.5 text-label"
         >
@@ -125,6 +130,9 @@ export function OpsPaymentConfirm({
         pending={pending}
         failure={failure}
         onOpenChange={setOpen}
+        onCloseAutoFocus={(event) =>
+          focusOutcomeOnClose(event, outcomeRef.current)
+        }
         onSubmit={(body) => void submit(body)}
       />
     </>

@@ -15,6 +15,7 @@ import {
 import { Field } from '@/components/ui/field';
 import { Textarea } from '@/components/ui/textarea';
 import type { OrderDetail } from '@/features/orders/api/order-detail-api';
+import { focusOutcomeOnClose } from '@/lib/focus';
 import type { OpsRemake, OpsStatusChange } from '../api/order-status-api';
 import { useChangeOrderStatus } from '../hooks/use-change-order-status';
 import { OpsOrderRemakeDialog } from './ops-order-remake-dialog';
@@ -199,6 +200,9 @@ export function OpsOrderTransition({
         onOpenChange={(next) => {
           if (!next) setRemakeFrom(null);
         }}
+        onCloseAutoFocus={(event) =>
+          focusOutcomeOnClose(event, outcomeRef.current)
+        }
         onSubmit={(body) => void submitRemake(body)}
       />
       <Dialog
@@ -208,12 +212,9 @@ export function OpsOrderTransition({
         }}
       >
         <DialogContent
-          onCloseAutoFocus={(event) => {
-            const focus = outcomeRef.current;
-            if (!focus) return;
-            event.preventDefault();
-            focus.focus();
-          }}
+          onCloseAutoFocus={(event) =>
+            focusOutcomeOnClose(event, outcomeRef.current)
+          }
         >
           {copy && (
             <ConfirmBody

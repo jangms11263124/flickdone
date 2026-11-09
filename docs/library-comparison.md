@@ -129,6 +129,12 @@
 - 선정: `jsdom` 30.1.3 · `@testing-library/react` 16.3.3 · `@testing-library/dom` 10.4.2 (모두 MIT, 개발 의존성). 응답 순서에 따라 결과가 갈리는 훅(`use-draft-quote`의 저장 · 다시 읽기)을 가짜 백엔드(`src/lib/api/test-backend.ts`)로 실제 그대로 돌려 본다. 로직만 빼서 시험하면 훅이 그 조각을 잘못 이어 붙인 실수는 잡지 못한다. happy-dom은 더 빠르지만 jsdom이 표준 구현에 더 가깝고 Testing Library 예제의 기준이다. `@testing-library/dom`은 `@testing-library/react`의 peer 의존성
 - 기본 환경은 그대로 `node`다. DOM이 필요한 테스트 파일만 첫 줄에 `// @vitest-environment jsdom`을 적는다(나머지 테스트는 지금 속도 그대로)
 
+## 접근성 자동 점검 — axe-core 선정 (2026-11-09, FE, S15P31D110-88)
+
+- 후보: axe-core, jest-axe · vitest-axe(axe-core를 감싼 단언 모듈), 브라우저 확장만 쓰는 수동 점검
+- 선정: `axe-core` 4.14.0 (MPL-2.0, 개발 의존성). 화면 · 대화상자를 jsdom 테스트에서 돌려 레이블 · 이름 · 역할 · ARIA 연결 회귀를 막는다(`frontend/src/lib/test-axe.ts`, 기준은 ui-rules 10.5와 같은 WCAG 2.1 A · AA + best-practice). 이미 `eslint-config-next`가 `eslint-plugin-jsx-a11y`를 거쳐 같은 4.14.0을 설치하고 있어 새로 받는 코드는 없고, 직접 의존성으로 올려 버전을 고정했다. 감싼 모듈(jest-axe 등)은 쓰지 않고 `axe.run` 호출을 직접 두었다. 필요한 것은 규칙 선택과 실패 문구뿐이라 50줄 안이고, axe-core 버전을 우리가 직접 고정한다. MPL-2.0은 파일 단위 카피레프트라 수정 없이 개발 의존성으로 쓰는 것은 문제없다
+- jsdom은 배치를 계산하지 못해 색 대비 · 스크롤 영역 · 누르는 영역 규칙은 끄고(도구에 이유를 적음) 브라우저 실측과 토큰 계산으로 따로 본다
+
 ## API 타입 생성 — openapi-typescript 선정 (2026-10-22, FE)
 
 - 후보: openapi-typescript, orval, openapi-generator

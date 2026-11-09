@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
-import { refocusWithin } from './focus';
+import { focusOutcomeOnClose, refocusWithin } from './focus';
 
 const frame = () =>
   new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
@@ -90,6 +90,29 @@ describe('refocusWithin', () => {
     anchor.append(document.createElement('button'));
     await tick();
 
+    expect(document.activeElement).toBe(document.body);
+  });
+});
+
+describe('focusOutcomeOnClose', () => {
+  it('결과 안내가 있으면 기본 동작(연 버튼으로 돌려주기)을 막고 안내로 포커스를 옮긴다', () => {
+    document.body.innerHTML = '<p id="outcome" tabindex="-1">끝났어요</p>';
+    const outcome = document.getElementById('outcome')!;
+    const event = new Event('focusout', { cancelable: true });
+
+    focusOutcomeOnClose(event, outcome);
+
+    expect(event.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(outcome);
+  });
+
+  it('결과 안내가 없으면(그냥 취소) 건드리지 않아 연 버튼으로 돌아가게 둔다', () => {
+    document.body.innerHTML = '<button id="opener">열기</button>';
+    const event = new Event('focusout', { cancelable: true });
+
+    focusOutcomeOnClose(event, null);
+
+    expect(event.defaultPrevented).toBe(false);
     expect(document.activeElement).toBe(document.body);
   });
 });
