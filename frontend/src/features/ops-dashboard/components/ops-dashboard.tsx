@@ -53,7 +53,11 @@ export function OpsDashboard() {
         <StatsPeriodForm
           key={`${range.from}~${range.to}`}
           range={range}
-          onSubmit={(next) => router.push(statsHref(next), { scroll: false })}
+          onSubmit={(next) => {
+            // 같은 기간이면 주소가 그대로라 다시 조회되지 않는다. 그 사이 주문·결제가 바뀌었을 수 있으므로 직접 다시 불러온다
+            if (next.from === range.from && next.to === range.to) reload();
+            else router.push(statsHref(next), { scroll: false });
+          }}
         />
         <p role="status" className="sr-only">
           {!rangeError && state.status === 'loading'

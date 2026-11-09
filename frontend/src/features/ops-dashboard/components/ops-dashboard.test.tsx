@@ -125,6 +125,40 @@ describe('주문 현황판 요약', () => {
     ).toBe('/ops/dashboard');
   });
 
+  it.each([
+    ['기간을 정하지 않은 채', '', {}],
+    [
+      '주소의 기간 그대로',
+      'from=2026-10-01&to=2026-10-31',
+      { from: '2026-10-01', to: '2026-10-31' },
+    ],
+  ])(
+    '%s 조회를 다시 누르면 주소를 옮기지 않고 같은 조건으로 다시 불러온다',
+    async (_name, search, query) => {
+      navigation.search = search;
+      let orderCount = 7;
+      const calls = fakeBackend({
+        [SUMMARY]: () => json(200, summary({ orderCount })),
+      });
+      render(<OpsDashboard />);
+      const period = await screen.findByRole('region', { name: '기간 실적' });
+      expect(period.textContent).toContain('7건');
+
+      // 그 사이 주문이 더 접수됐다
+      orderCount = 9;
+      fireEvent.click(screen.getByRole('button', { name: '조회' }));
+
+      await waitFor(() =>
+        expect(
+          screen.getByRole('region', { name: '기간 실적' }).textContent,
+        ).toContain('9건'),
+      );
+      expect(calls).toHaveLength(2);
+      expect(queryOf(calls[1].path)).toEqual(query);
+      expect(navigation.router.push).not.toHaveBeenCalled();
+    },
+  );
+
   it('기간을 골라 조회하면 주소에 기간을 싣는다', async () => {
     fakeBackend({ [SUMMARY]: () => json(200, summary()) });
     render(<OpsDashboard />);
