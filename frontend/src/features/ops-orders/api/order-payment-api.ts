@@ -21,3 +21,24 @@ export function confirmOrderPayment(
     { method: 'POST', body, idempotencyKey },
   );
 }
+
+type RefundPath = '/orders/{orderNo}/payments/refund-complete';
+
+export type CompleteOrderRefundRequest = ApiRequestBody<RefundPath, 'post'>;
+export type CompletedOrderRefund = ApiResponse<RefundPath, 'post'>;
+
+/**
+ * 환불 완료 기록 (POST /orders/{orderNo}/payments/refund-complete). 운영자 · 관리자만.
+ * 환불은 운영자가 화면 밖에서 먼저 하고, 이 요청은 끝난 환불의 금액 · 수단 · 시각을 기록할 뿐이다(서버가 송금하지 않는다).
+ * 같은 입력을 다시 보낼 때는 같은 Idempotency-Key를 넘겨, 응답을 못 받은 요청이 두 번 기록되지 않게 한다.
+ */
+export function completeOrderRefund(
+  orderNo: string,
+  body: CompleteOrderRefundRequest,
+  idempotencyKey: string,
+): Promise<CompletedOrderRefund> {
+  return apiRequest<CompletedOrderRefund>(
+    `/orders/${encodeURIComponent(orderNo)}/payments/refund-complete`,
+    { method: 'POST', body, idempotencyKey },
+  );
+}

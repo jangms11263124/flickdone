@@ -37,12 +37,13 @@ import { OpsOrderCustomerCard } from './ops-order-customer-card';
 import { OpsOrderReviewCard } from './ops-order-review-card';
 import { OpsOrderTransition } from './ops-order-transition';
 import { OpsPaymentConfirm } from './ops-payment-confirm';
+import { OpsRefundComplete } from './ops-refund-complete';
 
 /**
  * 10 운영자 주문 상세 조회 (F4-03). 주문 상세 · 상태 이력 · 결제 내역을 실제 API로 읽는다.
  * 고객 주문 상세(07, S15P31D110-58)의 조회 훅과 카드를 그대로 쓰고, 운영자만 보는 고객 정보 · 검토 정보 · 제작 지시를 더한다.
  * 다른 운영자 · MES가 바꾼 상태는 SSE가 없어, 탭이 다시 보일 때 세 가지를 같은 때에 조용히 다시 받는다.
- * 입금 확인(S15P31D110-71)은 결제 카드에서, 검토 시작 · 제작 대기 전환(S15P31D110-66)과 출력 · 제작 완료 · 출고(S15P31D110-67)는
+ * 입금 확인(S15P31D110-71)과 환불 완료 기록(S15P31D110-73)은 결제 카드에서, 검토 시작 · 제작 대기 전환(S15P31D110-66)과 출력 · 제작 완료 · 출고(S15P31D110-67)는
  * "주문 처리" 카드에서 반려 · 취소(S15P31D110-68)와 함께 처리한다.
  */
 export function OpsOrderDetail() {
@@ -188,12 +189,20 @@ function OpsOrderView({
             onRefresh={onRefreshPayments}
             audience="operator"
             actions={
-              <OpsPaymentConfirm
-                order={order}
-                payments={payments}
-                detailStale={stale}
-                onChanged={onChanged}
-              />
+              <>
+                <OpsPaymentConfirm
+                  order={order}
+                  payments={payments}
+                  detailStale={stale}
+                  onChanged={onChanged}
+                />
+                <OpsRefundComplete
+                  order={order}
+                  payments={payments}
+                  detailStale={stale}
+                  onChanged={onChanged}
+                />
+              </>
             }
           />
           {hasRemake(order) && (
