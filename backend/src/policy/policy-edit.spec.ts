@@ -161,6 +161,22 @@ describe('정책 수정 적용·저장 시 검증 (docs/erd.md 8.2)', () => {
     );
   });
 
+  it('활성 재질의 두께가 기본 장비 두께와 하나도 안 겹치면 400 (견적이 전부 실패하므로), 비활성 재질은 허용', () => {
+    const none = { '0.30': 4 }; // 기본 장비 layerHeightsMm에 없는 값만
+    expectInvalid(
+      () =>
+        save({
+          update: { materials: [{ code: 'STD_GREY', secPerLayer: none }] },
+        }),
+      'materials.STD_GREY.secPerLayer',
+    );
+    expect(() =>
+      save({
+        add: { materials: [material({ secPerLayer: none, active: false })] },
+      }),
+    ).not.toThrow();
+  });
+
   it('옛 스냅샷의 되물음 0회도 읽히고, 다른 항목 저장을 막지 않는다 (Jira 241)', () => {
     const old = policySnapshotSchema.parse({
       ...base,

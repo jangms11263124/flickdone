@@ -71,7 +71,7 @@ export class FilesController {
   @ApiOkResponse({ schema: openApiSchema(fileResponseSchema, 'output') })
   @ApiErrors({
     400: 'UNSUPPORTED_FILE_FORMAT',
-    409: 'UPLOAD_NOT_FOUND (PUT이 끝나지 않음)',
+    409: 'UPLOAD_NOT_FOUND (PUT이 끝나지 않음) · FILE_NOT_READY (다른 요청이 복사 중, 잠시 뒤 같은 요청을 다시)',
     410: 'FILE_DELETED',
     413: 'FILE_TOO_LARGE',
     503: 'STORAGE_UNAVAILABLE (Retry-After 뒤 같은 요청을 다시)',

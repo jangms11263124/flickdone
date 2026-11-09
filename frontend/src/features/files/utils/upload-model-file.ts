@@ -56,10 +56,15 @@ const defaultDeps: UploadDeps = {
   waitBeforeRetry,
 };
 
-/** 서버가 롤백해 파일이 UPLOADING으로 남는 실패. 같은 complete를 다시 부르면 된다 (docs/api.md 3장) */
+/**
+ * 같은 complete를 다시 부르면 되는 실패 (docs/api.md 3장): 서버가 롤백해 파일이 UPLOADING으로 남음(503·연결 끊김),
+ * 또는 먼저 간 같은 요청이 아직 복사 중(409 FILE_NOT_READY. 끝나면 같은 응답을 준다)
+ */
 function isRetryableComplete(error: unknown) {
   return (
-    isApiError(error, 'STORAGE_UNAVAILABLE') || isApiError(error, NETWORK_ERROR)
+    isApiError(error, 'STORAGE_UNAVAILABLE') ||
+    isApiError(error, 'FILE_NOT_READY') ||
+    isApiError(error, NETWORK_ERROR)
   );
 }
 

@@ -363,25 +363,25 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 임시 객체를 불변 키로 옮기고, `MODEL`이면 분석 작업을 만든다.
 
 **처리 순서**
-1. 주체 행(사용자·비회원 세션) 공유 잠금 → `UPLOADING → UPLOADED` 조건부 갱신(`deleted_at IS NULL`)으로 파일 행 잠금. 이긴 요청만 진행하고, 진 요청·재호출은 상태로 판단 (아래 "다시 호출하면")
+1. 주체 행(사용자·비회원 세션) 공유 잠금 → `UPLOADING → UPLOADED` 조건부 갱신(`deleted_at IS NULL`)으로 파일 행을 선점하고 바로 커밋한다(잠금·DB 연결을 저장소 작업 동안 쥐지 않음). 이긴 요청만 진행하고, 진 요청·재호출은 상태로 판단 (아래 "다시 호출하면")
 2. 임시 객체 크기를 HEAD로 먼저 확인한다. 100MB 초과면 복사하지 않는다
 3. 통과하면 **매번 새로 만든 불변 키**(`files/{임의 값}`, 경로에 내부 id 없음)로 서버 측 복사하고, 복사본의 크기를 다시 확인한다
-4. 같은 트랜잭션에서 `storage_key`·`size_bytes`를 기록하고, `MODEL`이면 분석 작업·outbox를 만든다 → 커밋 → 임시 키 삭제
+4. 두 번째 트랜잭션에서 `storage_key`·`size_bytes`를 기록하고, `MODEL`이면 분석 작업·outbox를 만든다 → 커밋 → 임시 키 삭제. 복사 중(`UPLOADED`인데 `storage_key` 없음)에 파일을 쓰는 다른 요청은 `409 FILE_NOT_READY`
 
 **실패할 때**
-- 저장소 시간 제한은 HEAD 5초, 복사 30초. 넘거나 저장소 오류(5xx·연결 실패)면 롤백 + `503 STORAGE_UNAVAILABLE`·`Retry-After` → 그 뒤 같은 `complete`를 다시 호출
-- 임시 객체가 없으면(PUT이 안 끝남) 롤백 + `409 UPLOAD_NOT_FOUND`. 서명 URL이 아직 유효하면 같은 URL로 다시 PUT, 지났으면 새로 업로드
-- 임시 객체의 크기(100MB 초과)·`Content-Type`(형식별 값과 다름)이 어긋나면 복사하지 않고, 같은 트랜잭션에서 파일을 `INVALID` + `rejectReason` + `deleted_at`으로 커밋한다(`storage_key` 없음). 임시 키는 즉시 삭제 → `413 FILE_TOO_LARGE` / `400 UNSUPPORTED_FILE_FORMAT`
-- 복사 직전에 임시 객체가 사라졌으면 `409 UPLOAD_NOT_FOUND`. 복사본이 없거나 크기가 원본과 다르면 저장소 문제로 보고 롤백 + `503 STORAGE_UNAVAILABLE`(남은 복사본은 고아 정리)
-- 커밋 전에 실패하면 전부 롤백한다. 파일은 `UPLOADING`으로 남아 다시 호출할 수 있다
+- 저장소 시간 제한은 HEAD 5초, 복사 30초. 넘거나 저장소 오류(5xx·연결 실패)면 `UPLOADING`으로 되돌리고 `503 STORAGE_UNAVAILABLE`·`Retry-After` → 그 뒤 같은 `complete`를 다시 호출
+- 임시 객체가 없으면(PUT이 안 끝남) `UPLOADING`으로 되돌리고 `409 UPLOAD_NOT_FOUND`. 서명 URL이 아직 유효하면 같은 URL로 다시 PUT, 지났으면 새로 업로드
+- 임시 객체의 크기(100MB 초과)·`Content-Type`(형식별 값과 다름)이 어긋나면 복사하지 않고, 파일을 `INVALID` + `rejectReason` + `deleted_at`으로 기록한다(`storage_key` 없음). 임시 키는 즉시 삭제 → `413 FILE_TOO_LARGE` / `400 UNSUPPORTED_FILE_FORMAT`
+- 복사 직전에 임시 객체가 사라졌으면 `409 UPLOAD_NOT_FOUND`. 복사본이 없거나 크기가 원본과 다르면 저장소 문제로 보고 되돌린 뒤 `503 STORAGE_UNAVAILABLE`(남은 복사본은 고아 정리)
+- 기록 전에 실패하면 `UPLOADING`으로 되돌린다. 파일은 다시 호출할 수 있다
 
 **응답**: `200` + 파일 상태(`GET /files/{fileId}`와 같은 형식). `MODEL`이면 `analysis.status: QUEUED`.
 
-**다시 호출하면**: 저장소를 건드리지 않고 파일 상태와, 있으면 분석 작업을 돌려준다(사양서는 작업 없음). 크기·형식으로 거절된 파일이면 처음과 같은 `413`/`400`, 그 밖에 삭제된 파일(1시간 정리, 견적에 붙지 않은 사양서의 24시간 정리 포함)이면 `410 FILE_DELETED`.
+**다시 호출하면**: 저장소를 건드리지 않고 파일 상태와, 있으면 분석 작업을 돌려준다(사양서는 작업 없음). 크기·형식으로 거절된 파일이면 처음과 같은 `413`/`400`, 그 밖에 삭제된 파일(1시간 정리, 견적에 붙지 않은 사양서의 24시간 정리 포함)이면 `410 FILE_DELETED`. 다른 요청이 아직 복사 중(또는 실패해 되돌린 뒤)이면 `409 FILE_NOT_READY` → 잠시 뒤 다시 호출.
 
 이후 모든 읽기는 불변 키만 쓴다. 같은 서명 URL로 다시 올려도 원본은 바뀌지 않는다.
 
-**에러**: `400 UNSUPPORTED_FILE_FORMAT` · `413 FILE_TOO_LARGE` · `409 UPLOAD_NOT_FOUND` · `410 FILE_DELETED` (1시간 안에 `complete`되지 않아 정리됨) · `503 STORAGE_UNAVAILABLE`
+**에러**: `400 UNSUPPORTED_FILE_FORMAT` · `413 FILE_TOO_LARGE` · `409 UPLOAD_NOT_FOUND` · `409 FILE_NOT_READY` (먼저 간 같은 요청이 복사 중, 잠시 뒤 같은 요청을 다시. 프론트는 503·연결 끊김과 같이 자동으로 다시 부른다) · `410 FILE_DELETED` (1시간 안에 `complete`되지 않아 정리됨) · `503 STORAGE_UNAVAILABLE`
 
 ### `GET /files/{fileId}` — 파일 상태
 
@@ -479,7 +479,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 - **재사용**: 워커가 불변 키의 sha256을 직접 계산한다. sha256 + 단위 + 분석기 버전 + 설정 해시가 같은 성공 결과가 있으면 측정을 건너뛰고 연결한다
 - **파싱 실패**(`PARSE_ERROR`): 그 파일에 성공 결과가 한 번도 없을 때만(업로드 직후 분석이든 재분석이든) 파일을 `INVALID`로 한다 → 견적 생성·미리보기·확정 불가(`422 FILE_INVALID`), 재업로드 안내
 - **사양서**(`SPEC_DOC`)는 분석하지 않는다. `analysis`·`reanalyze`는 `404`
-- **업로드 정리**: 업로드 URL을 받고 1시간 안에 `complete`되지 않은 `UPLOADING` 파일은 정리한다(`deleted_at`). 비회원 파일 자리도 풀린다. 그 뒤 온 `complete`는 `410 FILE_DELETED`. `uploads/` 경로 객체는 1일 뒤 자동 삭제
+- **업로드 정리**: 업로드 URL을 받고 1시간 안에 `complete`되지 않은 `UPLOADING` 파일(과 `complete`가 복사 중에 끊겨 키 없이 `UPLOADED`로 남은 파일은 1시간 5분 뒤. 1시간 직전에 선점한 `complete`가 복사하는 동안 지우지 않기 위해)은 정리한다(`deleted_at`). 비회원 파일 자리도 풀린다. 그 뒤 온 `complete`는 `410 FILE_DELETED`. `uploads/` 경로 객체는 1일 뒤 자동 삭제
 
 ## 4. 재질·후공정 조회
 

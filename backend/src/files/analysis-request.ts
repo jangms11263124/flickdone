@@ -67,7 +67,7 @@ export async function enqueueAnalysis(
   file: AnalysisTarget,
   trigger: Trigger,
 ): Promise<AnalysisJob> {
-  // complete 트랜잭션은 저장소 작업으로 수십 초 걸릴 수 있어 now()(트랜잭션 시작 시각)는 낡는다 (ERD 3.10)
+  // 3D 작업 결과 수락(model-job-results)은 트랜잭션 안에서 저장소 복사를 해 수십 초 걸릴 수 있어 now()(트랜잭션 시작 시각)는 낡는다 (ERD 3.10)
   const queuedAt = sql`statement_timestamp()`;
   const [job] = await tx
     .insert(analysisJobs)

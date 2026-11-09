@@ -13,7 +13,8 @@ describe('파일 오류 판정 (ERD 1.9, S15P31D110-274)', () => {
     ['정상', file(), null],
     ['삭제', file({ deletedAt: new Date() }), 'FILE_DELETED'],
     ['영구 삭제', file({ purgedAt: new Date() }), 'FILE_DELETED'],
-    ['원본 없음', file({ storageKey: null }), 'FILE_DELETED'],
+    // complete가 선점하고 복사하는 동안은 UPLOADED인데 키가 없다
+    ['복사 중', file({ storageKey: null }), 'FILE_NOT_READY'],
     // 크기·형식 거절은 INVALID이면서 삭제 처리돼 있다
     [
       '거절',
