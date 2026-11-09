@@ -25,7 +25,7 @@ export type IdempotentResponse = {
 };
 
 const LOCK_SECONDS = 60; // IN_PROGRESS 점유. 업무 트랜잭션 제한보다 길어야 함
-const TX_TIMEOUT = '30s'; // PostgreSQL 17 transaction_timeout
+const TX_TIMEOUT = '30s'; // 업무 트랜잭션의 문장 하나·문장 사이 대기 상한 (PostgreSQL 15)
 const KEEP_HOURS = 24;
 const MAX_KEY_LENGTH = 128;
 
@@ -101,11 +101,15 @@ export class IdempotencyService {
     }
   }
 
-  /** 업무 트랜잭션. 키가 없어도 잠금을 쥔 채 무한정 기다리지 않게 transaction_timeout을 건다 */
+  /**
+   * 업무 트랜잭션. 키가 없어도 잠금을 쥔 채 무한정 기다리지 않게 문장·대기 시간을 제한한다.
+   * 운영 DB가 PostgreSQL 15라 트랜잭션 전체 제한(transaction_timeout, 17+)은 쓸 수 없다.
+   * 전체 시간이 점유 기한을 넘어도 정합성은 complete의 owner_token 조건이 지킨다 (ERD 7.3)
+   */
   private transaction<T>(work: (tx: Tx) => Promise<T>): Promise<T> {
     return this.db.transaction(async (tx) => {
       await tx.execute(
-        sql.raw(`SET LOCAL transaction_timeout = '${TX_TIMEOUT}'`),
+        sql`SELECT set_config('statement_timeout', ${TX_TIMEOUT}, true), set_config('idle_in_transaction_session_timeout', ${TX_TIMEOUT}, true)`,
       );
       return work(tx);
     });
