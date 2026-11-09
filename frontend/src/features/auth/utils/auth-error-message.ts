@@ -2,7 +2,6 @@ import { NETWORK_ERROR, isApiError } from '@/lib/api';
 import { INVALID_EMAIL_MESSAGE } from '@/shared/utils/email';
 import { invalidFields } from '@/shared/utils/api-validation';
 import {
-  AGREEMENTS_MESSAGE,
   PASSWORD_LENGTH_MESSAGE,
   type LoginField,
   type SignupField,
@@ -64,15 +63,9 @@ export function signupFailure(error: unknown): AuthFailure<SignupField> {
   if (fields.includes('password')) {
     return { message: PASSWORD_LENGTH_MESSAGE, field: 'password' };
   }
-  // 약관 미동의는 묶음(`agreements`)이나 한 항목(`agreements.privacyPolicy`)을 가리킨다
-  if (
-    fields.some(
-      (path) => path === 'agreements' || path.startsWith('agreements.'),
-    )
-  ) {
-    return { message: AGREEMENTS_MESSAGE, field: 'agreements' };
-  }
   if (isApiError(error, NETWORK_ERROR)) return { message: NETWORK_MESSAGE };
+  // 약관 미동의(`agreements` · `agreements.*`)도 여기로 온다. 화면은 둘 다 체크해야 보내므로 고객이 고칠 일이 아니라
+  // FE · BE가 어긋난 경우다(새 필수 약관 등). 약관 칸 오류로 보이면 다시 체크해도 같은 실패라 일반 실패로 둔다
   return { message: '잠시 후 다시 가입해주세요.' };
 }
 

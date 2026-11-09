@@ -132,7 +132,7 @@ describe('SignupForm', () => {
     });
   });
 
-  it('서버가 약관 미동의로 거절하면 체크를 풀고 약관 동의 칸 오류로 보이며 첫 항목으로 포커스를 옮긴다', async () => {
+  it('서버가 약관 미동의로 거절하면 체크는 그대로 두고 일반 실패 알림을 보인다 (FE · BE 어긋남)', async () => {
     fakeBackend({
       'POST /api/v1/auth/signup': () =>
         json(400, {
@@ -148,24 +148,19 @@ describe('SignupForm', () => {
     renderSignup();
     fillAndSubmit();
 
-    const message = await screen.findByText(AGREEMENTS_MESSAGE);
-    const terms = screen.getByRole('checkbox', {
-      name: '[필수] 서비스 이용약관',
-    });
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      '잠시 후 다시 가입해주세요.',
+    );
     const checked = (name: string) =>
       (screen.getByRole('checkbox', { name }) as HTMLInputElement).checked;
-    expect(terms.getAttribute('aria-invalid')).toBe('true');
-    expect(terms.getAttribute('aria-describedby')).toBe(message.id);
-    expect(document.activeElement).toBe(terms);
-    // 체크한 채로 "동의해주세요"가 보이지 않게 다시 체크하도록 푼다
-    expect(checked('모두 동의')).toBe(false);
-    expect(checked('[필수] 서비스 이용약관')).toBe(false);
-    expect(checked('[필수] 개인정보 수집 · 이용')).toBe(false);
-    // 제출 버튼 위 알림으로 겹쳐 보이지 않는다
-    expect(screen.queryByRole('alert')).toBeNull();
-
-    // 체크를 고치면 지난 오류는 지운다
-    fireEvent.click(terms);
+    expect(checked('[필수] 서비스 이용약관')).toBe(true);
+    expect(checked('[필수] 개인정보 수집 · 이용')).toBe(true);
+    // 고객이 고칠 일이 아니라 약관 칸 오류로 보이지 않는다
     expect(screen.queryByText(AGREEMENTS_MESSAGE)).toBeNull();
+    expect(
+      screen
+        .getByRole('checkbox', { name: '[필수] 서비스 이용약관' })
+        .getAttribute('aria-invalid'),
+    ).toBeNull();
   });
 });

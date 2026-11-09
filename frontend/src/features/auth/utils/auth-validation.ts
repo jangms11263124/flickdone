@@ -60,7 +60,7 @@ export const NEW_PASSWORD_FIELDS: readonly NewPasswordField[] = [
 // 문구는 토스 UX 라이팅을 따른다: 할 일을 먼저, 긍정형 · 능동형, 예시처럼 칸에 이미 보이는 말은 되풀이하지 않는다
 export const PASSWORD_LENGTH_MESSAGE = `비밀번호를 ${PASSWORD_MIN}자 이상 입력해주세요.`;
 export const PASSWORD_TOO_LONG_MESSAGE = `비밀번호는 ${PASSWORD_MAX}자까지 쓸 수 있어요.`;
-/** 화면 검증과 서버의 약관 미동의 400이 같은 문구를 약관 동의 칸에 보인다 */
+/** 필수 약관을 다 체크하지 않고 제출하면 약관 동의 칸 아래에 보인다 */
 export const AGREEMENTS_MESSAGE = '필수 약관에 모두 동의해주세요.';
 
 /**

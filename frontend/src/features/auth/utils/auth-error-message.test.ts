@@ -12,7 +12,7 @@ import {
   resetPasswordFailure,
   signupFailure,
 } from './auth-error-message';
-import { AGREEMENTS_MESSAGE, PASSWORD_LENGTH_MESSAGE } from './auth-validation';
+import { PASSWORD_LENGTH_MESSAGE } from './auth-validation';
 
 const invalid = (...paths: string[]) =>
   new ApiError(400, 'VALIDATION_FAILED', '', {
@@ -78,17 +78,15 @@ describe('signupFailure', () => {
     );
   });
 
-  it('약관 미동의는 묶음이든 한 항목이든 약관 동의 칸 오류 (S15P31D110-206)', () => {
-    const agreements = { message: AGREEMENTS_MESSAGE, field: 'agreements' };
-    expect(signupFailure(invalid('agreements'))).toEqual(agreements);
+  it('약관 미동의는 FE · BE가 어긋난 경우라 칸 없이 일반 실패 (S15P31D110-206)', () => {
+    const fallback = { message: '잠시 후 다시 가입해주세요.' };
+    expect(signupFailure(invalid('agreements'))).toEqual(fallback);
     expect(signupFailure(invalid('agreements.privacyPolicy'))).toEqual(
-      agreements,
+      fallback,
     );
     expect(signupFailure(invalid('agreements.termsOfService'))).toEqual(
-      agreements,
+      fallback,
     );
-    // 이름만 비슷한 칸은 약관 동의가 아니다
-    expect(signupFailure(invalid('agreementsNote')).field).toBeUndefined();
   });
 
   it('칸을 알 수 없는 검증 실패·이상한 details는 일반 안내', () => {
