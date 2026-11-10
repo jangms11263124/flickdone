@@ -36,6 +36,7 @@ import { opsOrderReturnHref } from '../utils/ops-order-query';
 import { OpsOrderCustomerCard } from './ops-order-customer-card';
 import { OpsOrderReviewCard } from './ops-order-review-card';
 import { OpsOrderTransition } from './ops-order-transition';
+import { OpsProductionFileDownload } from './ops-production-file-download';
 import { OpsPaymentConfirm } from './ops-payment-confirm';
 import { OpsRefundComplete } from './ops-refund-complete';
 
@@ -170,6 +171,13 @@ function OpsOrderView({
             items={order.items}
             names={names}
             audience="operator"
+            itemAction={(item) => (
+              <OpsProductionFileDownload
+                order={order}
+                item={item}
+                onChanged={onChanged}
+              />
+            )}
           />
         </div>
         <div className="grid min-w-0 grid-cols-1 content-start gap-6">
