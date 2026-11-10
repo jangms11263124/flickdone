@@ -1,4 +1,5 @@
 import {
+  clearId,
   findKeywords,
   keywordHits,
   remainingKeywords,
@@ -61,7 +62,7 @@ describe('키워드가 걸린 곳 (B-01)', () => {
 
   it('주의 키워드는 판정으로 빼고, 따로 쓰인 금지 키워드는 남긴다', () => {
     const hits = keywordHits(['장식품', '무기질 영양제', '총기 부품'], lists);
-    const cleared = new Set(hits.map((hit) => hit.key));
+    const cleared = new Set(hits.map((hit) => clearId(hit.keyword, hit.key)));
     expect(remainingKeywords(hits, cleared, lists)).toEqual(['총기']);
     expect(remainingKeywords(hits, new Set(), lists)).toEqual([
       '식품',
@@ -72,7 +73,7 @@ describe('키워드가 걸린 곳 (B-01)', () => {
 
   it('같은 키워드가 다른 곳에도 걸리면 그곳이 해제돼야 뺀다', () => {
     const hits = keywordHits(['장식품', '식품 용기'], lists);
-    const cleared = new Set([hits[0]!.key]);
+    const cleared = new Set([clearId(hits[0]!.keyword, hits[0]!.key)]);
     expect(remainingKeywords(hits, cleared, lists)).toEqual(['식품']);
   });
 });

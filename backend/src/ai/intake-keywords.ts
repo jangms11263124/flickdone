@@ -108,7 +108,14 @@ export function intakeTexts(input: IntakeInput): string[] {
 }
 
 /**
- * 판정으로 걸러 낸 뒤 남는 키워드(목록 순서). cleared는 Qwen이 "그 뜻이 아님"으로 본 주변 글(key)이다.
+ * 해제 기록 한 칸: 키워드와 주변 글의 쌍. 주변 글만으로 풀면 짧은 글에서 앞뒤 창이 글 전체가 되어,
+ * "장식품"의 식품을 풀 때 같은 글의 "의료"까지 풀린다(MR !331 리뷰 P1)
+ */
+export const clearId = (keyword: string, key: string) =>
+  `${keyword}\u0000${key}`;
+
+/**
+ * 판정으로 걸러 낸 뒤 남는 키워드(목록 순서). cleared는 Qwen이 "그 뜻이 아님"으로 본 곳(clearId)이다.
  * - 주의 키워드: 걸린 곳이 모두 해제되면 뺀다.
  * - 금지 키워드: 낱말 하나로 따로 쓰인 곳("총기 부품")은 판정과 상관없이 남기고, 다른 낱말 안이나
  *   낱말 사이에 걸린 곳("무기질", "나무 기둥")만 해제할 수 있다. 놓치는 비용이 크기 때문이다.
@@ -121,7 +128,8 @@ export function remainingKeywords(
   const kept = new Set<string>();
   for (const hit of hits) {
     const clearable = hit.kind === 'CAUTION' || !hit.standalone;
-    if (!(clearable && cleared.has(hit.key))) kept.add(hit.keyword);
+    if (!(clearable && cleared.has(clearId(hit.keyword, hit.key))))
+      kept.add(hit.keyword);
   }
   return [...kindsOf(keywords).keys()].filter((keyword) => kept.has(keyword));
 }

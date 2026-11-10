@@ -1126,6 +1126,14 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
         keywordChecks: [expect.objectContaining({ keyword: '식품', relevant })],
         keywordJudge: { status: 'JUDGED', model: 'fake-judge' },
       });
+      // 모델 질문이 고객 낱말을 따라 쓴 경우: 해석 기록(JSON) 안의 앞뒤 글은 판정한 곳과 다르다
+      // (MR !331 리뷰 P3). 고객 글에서 풀렸으면 견적 받기에서도 풀려야 한다
+      await context.db
+        .update(s.aiCallLogs)
+        .set({
+          result: { ...log!.result, questions: ['장식품의 크기를 알려주세요'] },
+        })
+        .where(eq(s.aiCallLogs.id, log!.id));
       const [file] = await context.db
         .select()
         .from(s.uploadedFiles)

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  clearId,
   keywordHits,
   remainingKeywords,
   type KeywordHit,
@@ -43,7 +44,7 @@ export abstract class KeywordJudge {
   }>;
 }
 
-/** 해석 기록에 남기는 한 줄. key는 주변 글(KeywordHit.key)이고, relevant false만 해제에 쓴다 */
+/** 해석 기록에 남기는 한 줄. (keyword, key) 쌍으로 해제하고, relevant false만 해제에 쓴다 */
 export type KeywordCheck = {
   keyword: string;
   key: string;
@@ -82,15 +83,23 @@ function questionsFor(hits: readonly KeywordHit[]) {
   return { questions, byId };
 }
 
-/** 글에서 키워드를 찾고, 걸린 것이 있을 때만 Qwen 판정을 한 번 부른다 */
+/**
+ * 글에서 키워드를 찾고, 걸린 것이 있을 때만 Qwen 판정을 한 번 부른다. 앞 회차에서 판정한 곳(judged)은
+ * 다시 묻지 않는다: 풀린 곳은 계속 풀리고, "그 뜻 맞음"이던 곳은 계속 남는다
+ */
 export async function reviewKeywords(
   judge: KeywordJudge,
   texts: readonly (string | null | undefined)[],
   keywords: KeywordLists,
   cleared: ReadonlySet<string> = new Set(),
+  judged: ReadonlySet<string> = cleared,
 ): Promise<KeywordReview> {
   const hits = keywordHits(texts, keywords);
-  const open = hits.filter((hit) => !cleared.has(hit.key));
+  const open = hits.filter(
+    (hit) =>
+      !judged.has(clearId(hit.keyword, hit.key)) &&
+      !cleared.has(clearId(hit.keyword, hit.key)),
+  );
   const { questions, byId } = questionsFor(open);
   if (!questions.length)
     return {
@@ -103,19 +112,24 @@ export async function reviewKeywords(
     const parsed = keywordJudgementSchema.parse(
       JSON.parse(answer.rawOutput) as unknown,
     );
-    const checks: KeywordCheck[] = [];
+    // 한 곳(키워드·주변 글)에 답이 둘 이상이면 "그 뜻 맞음"이 이긴다: 빼는 쪽이 위험하다
+    const byPlace = new Map<string, KeywordCheck>();
     for (const check of parsed.checks) {
       const hit = byId.get(check.id);
       if (!hit) continue;
-      checks.push({
+      const place = clearId(hit.keyword, hit.key);
+      if (byPlace.get(place)?.relevant) continue;
+      byPlace.set(place, {
         keyword: hit.keyword,
         key: hit.key,
         relevant: check.relevant,
         reasonKo: check.reason_ko,
       });
     }
+    const checks = [...byPlace.values()];
     const now = new Set(cleared);
-    for (const check of checks) if (!check.relevant) now.add(check.key);
+    for (const check of checks)
+      if (!check.relevant) now.add(clearId(check.keyword, check.key));
     return {
       flaggedKeywords: remainingKeywords(hits, now, keywords),
       keywordChecks: checks,
@@ -137,20 +151,74 @@ export async function reviewKeywords(
 }
 
 const storedChecks = z.array(
-  z.object({ key: z.string(), relevant: z.boolean() }).passthrough(),
+  z
+    .object({ keyword: z.string(), key: z.string(), relevant: z.boolean() })
+    .passthrough(),
 );
 
-/** 해석 기록들에서 Qwen이 "그 뜻이 아님"으로 판정한 주변 글(key) */
+/**
+ * 해석 기록들에서 Qwen이 "그 뜻이 아님"으로 판정한 곳(clearId). 어느 회차든 같은 곳을
+ * "그 뜻 맞음"으로 본 적이 있으면 풀지 않는다
+ */
 export function clearedKeys(
   results: readonly (Record<string, unknown> | null | undefined)[],
 ): Set<string> {
-  const keys = new Set<string>();
+  const cleared = new Set<string>();
+  const relevant = new Set<string>();
   for (const result of results) {
     const parsed = storedChecks.safeParse(result?.keywordChecks);
     if (!parsed.success) continue;
-    for (const check of parsed.data) if (!check.relevant) keys.add(check.key);
+    for (const check of parsed.data)
+      (check.relevant ? relevant : cleared).add(
+        clearId(check.keyword, check.key),
+      );
   }
-  return keys;
+  for (const place of relevant) cleared.delete(place);
+  return cleared;
+}
+
+/** 해석 기록들에서 Qwen이 판정한 모든 곳(clearId). 다음 회차에 다시 묻지 않는다 */
+export function judgedKeys(
+  results: readonly (Record<string, unknown> | null | undefined)[],
+): Set<string> {
+  const judged = new Set<string>();
+  for (const result of results) {
+    const parsed = storedChecks.safeParse(result?.keywordChecks);
+    if (!parsed.success) continue;
+    for (const check of parsed.data)
+      judged.add(clearId(check.keyword, check.key));
+  }
+  return judged;
+}
+
+/**
+ * 견적 받기의 키워드 검사(quote.service). 고객 글과 해석 기록(JSON)을 함께 본다.
+ * 해석 기록에는 모델이 쓴 질문·근거가 고객 낱말을 다른 앞뒤 글로 옮겨 담으므로, 그 주변 글은 판정한
+ * 주변 글과 맞지 않는다(MR !331 리뷰 P3). 그래서 고객 글에 나온 곳이 **모두** 풀린 키워드는 해석 기록
+ * 안에서도 푼다. 고객 글에 없고 해석 기록에만 있는 키워드(모델이 짚은 것)와, 낱말 하나로 따로 쓰인
+ * 금지 키워드는 그대로 남는다.
+ */
+export function quoteKeywords(
+  customerTexts: readonly (string | null | undefined)[],
+  recordTexts: readonly (string | null | undefined)[],
+  keywords: KeywordLists,
+  cleared: ReadonlySet<string>,
+): string[] {
+  const customer = keywordHits(customerTexts, keywords);
+  const record = keywordHits(recordTexts, keywords);
+  const open = new Set<string>();
+  const seen = new Set<string>();
+  for (const hit of customer) {
+    seen.add(hit.keyword);
+    const clearable = hit.kind === 'CAUTION' || !hit.standalone;
+    if (!(clearable && cleared.has(clearId(hit.keyword, hit.key))))
+      open.add(hit.keyword);
+  }
+  const all = new Set(cleared);
+  for (const hit of record)
+    if (seen.has(hit.keyword) && !open.has(hit.keyword))
+      all.add(clearId(hit.keyword, hit.key));
+  return remainingKeywords([...customer, ...record], all, keywords);
 }
 
 /** 해석 기록을 키워드 검사 글로 쓸 때 판정 자체(근거 문구·주변 글)는 뺀다: "식품"이 스스로 다시 걸리지 않게 */

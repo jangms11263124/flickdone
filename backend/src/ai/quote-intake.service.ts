@@ -25,7 +25,12 @@ import {
 import { abandonPendingInterprets, maskIntakeLog } from './intake-log';
 import { AiIntakeService } from './intake.service';
 import { intakeTexts, keywordHits, remainingKeywords } from './intake-keywords';
-import { clearedKeys, KeywordJudge, reviewKeywords } from './keyword-context';
+import {
+  clearedKeys,
+  judgedKeys,
+  KeywordJudge,
+  reviewKeywords,
+} from './keyword-context';
 import {
   emptyProposal,
   validOptions,
@@ -1045,8 +1050,9 @@ export class QuoteIntakeService {
           ...snapshot.keywordTexts,
         ].filter((value): value is string => value !== null),
       };
-      // 앞 회차에서 Qwen이 "그 뜻이 아님"으로 본 주변 글(B-01). 다시 묻지 않는다
+      // 앞 회차에서 Qwen이 "그 뜻이 아님"으로 본 곳(B-01)과, 판정한 모든 곳(다시 묻지 않는다)
       const keywordCleared = clearedKeys(logs.map((log) => log.result));
+      const keywordJudged = judgedKeys(logs.map((log) => log.result));
       const flaggedKeywords = remainingKeywords(
         keywordHits(intakeTexts(input), input.keywords),
         keywordCleared,
@@ -1070,6 +1076,7 @@ export class QuoteIntakeService {
           round: lastRound,
           logId: null,
           keywordCleared: [...keywordCleared],
+          keywordJudged: [...keywordJudged],
           flaggedKeywords,
           specFile: null,
         };
@@ -1108,6 +1115,7 @@ export class QuoteIntakeService {
         round: lastRound + 1,
         logId,
         keywordCleared: [...keywordCleared],
+        keywordJudged: [...keywordJudged],
         flaggedKeywords,
         specFile: specFile ?? null,
       };
@@ -1148,6 +1156,7 @@ export class QuoteIntakeService {
       intakeTexts(parsedInput),
       parsedInput.keywords,
       new Set(reserved.keywordCleared),
+      new Set(reserved.keywordJudged),
     );
     const result = { ...parsed, flaggedKeywords: keywords.flaggedKeywords };
     // 사양서가 붙어 있는데 읽지 못했으면 지금처럼 검토로 보낸다

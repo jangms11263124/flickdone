@@ -33,7 +33,16 @@ const schema = (() => {
   return json;
 })();
 
-/** 견적 해석과 같은 Qwen·대기열·호출 한도 설정을 쓴다(qwen-intake.provider.ts) */
+/**
+ * 판정 전용 기한. 해석 응답 안에서 기다리므로 대기열 대기와 호출을 합쳐 이 안에 끝낸다(실측 최대 2.3초).
+ * 넘기면 판정 없이 걸린 것을 모두 남긴다(MR !331 리뷰 P4). 모델 기한이 더 짧으면 그쪽을 따른다
+ */
+export const KEYWORD_JUDGE_TIMEOUT_MS = 10000;
+
+/**
+ * 견적 해석과 같은 Qwen·대기열 설정을 쓴다(qwen-intake.provider.ts). 누적 호출 한도
+ * (AI_MVP_MAX_MODEL_CALLS)는 이 판정기가 따로 센다(unlimited면 해제)
+ */
 @Injectable()
 export class QwenKeywordJudge extends KeywordJudge {
   private readonly queue = sharedModelQueue;
@@ -55,6 +64,12 @@ export class QwenKeywordJudge extends KeywordJudge {
       target.password
     )
       throw new Error('MODEL_NOT_CONFIGURED');
+    const signal = AbortSignal.timeout(
+      Math.min(
+        KEYWORD_JUDGE_TIMEOUT_MS,
+        this.config.get('AI_MVP_MODEL_TIMEOUT_MS', { infer: true }),
+      ),
+    );
     return this.queue.run(async () => {
       if (
         modelCallLimitReached(
@@ -87,9 +102,7 @@ export class QwenKeywordJudge extends KeywordJudge {
             json_schema: { name: 'keyword_context', schema },
           },
         }),
-        signal: AbortSignal.timeout(
-          this.config.get('AI_MVP_MODEL_TIMEOUT_MS', { infer: true }),
-        ),
+        signal,
       });
       if (!response.ok) {
         await response.body?.cancel();
@@ -104,6 +117,6 @@ export class QwenKeywordJudge extends KeywordJudge {
           'qwen3.8-27b',
         latencyMs: Math.round(performance.now() - started),
       };
-    });
+    }, signal);
   }
 }
