@@ -9,6 +9,7 @@ import { Money } from '@/components/ui/amount';
 import { Button } from '@/components/ui/button';
 import { formatCount } from '@/lib/format';
 import { useStatsSummary } from '../hooks/use-stats-summary';
+import { useStatsTimeseries } from '../hooks/use-stats-timeseries';
 import type { StatsSummary } from '../api/stats-api';
 import {
   DASHBOARD_STATUSES,
@@ -20,15 +21,23 @@ import {
   parseStatsRange,
   statsHref,
   statsRangeError,
+  todayKst,
 } from '../utils/stats-range';
+import {
+  parseTrendOptions,
+  trendQuery,
+  trendRangeError,
+  type TrendOptions,
+} from '../utils/stats-trend';
 import { StatsPeriodForm } from './stats-period-form';
+import { StatsTrend } from './stats-trend';
 
 const CARD = 'rounded-card border border-border bg-card p-4';
 
 /**
  * 주문 현황판 (12, F4-05, GET /admin/stats/summary). 상태별 주문 수(지금 상태)와 기간의 접수 건수·매출(부가세 제외)을 보인다.
  * 기간은 주소(`?from=&to=`)에 두어 새로고침·뒤로 가기에도 유지된다. 운영자·관리자 모두 볼 수 있고
- * 접근 제어는 (backoffice)/layout.tsx의 RequireAuth가 맡는다. 추이 차트(83)는 이 화면에 이어서 붙는다
+ * 접근 제어는 (backoffice)/layout.tsx의 RequireAuth가 맡는다. 아래에 주문·매출 추이 차트(83, GET /admin/stats/timeseries)가 이어진다. 지표·단위는 주소(`?metric=&granularity=`)에 둔다
  */
 export function OpsDashboard() {
   const params = useSearchParams();
@@ -36,7 +45,23 @@ export function OpsDashboard() {
   const range = parseStatsRange(params);
   // 주소를 손으로 고쳐 서버가 거절할 기간이면 요청하지 않고 이유를 보인다
   const rangeError = statsRangeError(range);
-  const { state, reload } = useStatsSummary(range, !rangeError);
+  const { state, reload: reloadSummary } = useStatsSummary(range, !rangeError);
+  // 추이는 요약과 같은 기간으로 그린다. 정하지 않은 쪽은 서버 규칙(이번 달 1일 ~ 오늘)으로 채워 명시한다
+  const trend = parseTrendOptions(params);
+  const today = todayKst();
+  const trendError = rangeError
+    ? undefined
+    : trendRangeError(range, trend.granularity, today);
+  const { state: trendState, reload: reloadTrend } = useStatsTimeseries(
+    trendQuery(range, trend, today),
+    !rangeError && !trendError,
+  );
+  const reload = () => {
+    reloadSummary();
+    reloadTrend();
+  };
+  const changeTrend = (next: TrendOptions) =>
+    router.replace(statsHref(range, next), { scroll: false });
 
   return (
     <>
@@ -56,7 +81,7 @@ export function OpsDashboard() {
           onSubmit={(next) => {
             // 같은 기간이면 주소가 그대로라 다시 조회되지 않는다. 그 사이 주문·결제가 바뀌었을 수 있으므로 직접 다시 불러온다
             if (next.from === range.from && next.to === range.to) reload();
-            else router.push(statsHref(next), { scroll: false });
+            else router.push(statsHref(next, trend), { scroll: false });
           }}
         />
         <p role="status" className="sr-only">
@@ -83,7 +108,7 @@ export function OpsDashboard() {
             ) : (
               <>
                 <p>주문 현황을 불러오지 못했어요.</p>
-                <Button variant="primary" onClick={reload}>
+                <Button variant="primary" onClick={reloadSummary}>
                   다시 시도
                 </Button>
               </>
@@ -92,6 +117,15 @@ export function OpsDashboard() {
         )}
         {!rangeError && state.status === 'ready' && (
           <Summary data={state.data} />
+        )}
+        {!rangeError && (
+          <StatsTrend
+            options={trend}
+            onOptionsChange={changeTrend}
+            state={trendState}
+            rangeError={trendError}
+            onRetry={reloadTrend}
+          />
         )}
       </div>
     </>
