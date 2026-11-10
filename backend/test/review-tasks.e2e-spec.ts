@@ -16,6 +16,8 @@ import {
   reviewTaskDetailResponseSchema,
   reviewTaskListResponseSchema,
 } from '../src/review/review-task.schema';
+import { ObjectStorage } from '../src/storage/object-storage';
+import { FakeObjectStorage } from './support/fake-object-storage';
 import { createLocalTestDatabase } from './support/local-test-database';
 import { AGREEMENTS } from './support/order-auth.fixture';
 import { createOrderFixture } from './support/order-creation.fixture';
@@ -37,6 +39,7 @@ describeIfDb('견적 검토 큐 API (e2e)', () => {
   const roles = ['customer', 'operator', 'admin'] as const;
   const tokens = { customer: '', operator: '', admin: '' };
   const password = randomBytes(12).toString('base64url');
+  const storage = new FakeObjectStorage();
 
   const http = () => request(app.getHttpServer());
   const url = (path: string) => `/api/v1/admin/review-tasks${path}`;
@@ -118,6 +121,8 @@ describeIfDb('견적 검토 큐 API (e2e)', () => {
     })
       .overrideProvider(DRIZZLE)
       .useValue(context.db)
+      .overrideProvider(ObjectStorage)
+      .useValue(storage)
       .compile();
     app = moduleFixture.createNestApplication();
     app.setGlobalPrefix('api/v1');
@@ -200,6 +205,72 @@ describeIfDb('견적 검토 큐 API (e2e)', () => {
     expect((await quoteRow((await taskRow(taskId))!.quoteId))?.status).toBe(
       'IN_REVIEW',
     );
+  });
+
+  it('첨부 사양서의 공개 정보와 운영자·관리자 원본 다운로드를 제공한다', async () => {
+    const t = await createTask();
+    const readDetail = async (token = tokens.operator) =>
+      reviewTaskDetailResponseSchema.parse(
+        (await get(`/${t.taskId}`, token).expect(200)).body,
+      );
+    expect((await readDetail()).quote.specFile).toBeNull();
+    const id = randomUUID();
+    const fileId = `fil_${id.slice(0, 8)}`;
+    const storageKey = `test-files/${id}`;
+    await db()
+      .insert(s.uploadedFiles)
+      .values({
+        id,
+        publicId: fileId,
+        ownerId: t.user.id,
+        kind: 'SPEC_DOC',
+        format: 'PDF',
+        originalName: 'drawing.pdf',
+        uploadKey: `test-upload/${id}`,
+        storageKey,
+        unit: 'MM',
+        status: 'UPLOADED',
+      });
+    await db()
+      .update(s.quotes)
+      .set({ specFileId: id })
+      .where(eq(s.quotes.id, t.quote.id));
+
+    const download = (token: string) =>
+      http()
+        .get(`/api/v1/files/${fileId}/download-url`)
+        .set('Authorization', `Bearer ${token}`);
+    const [model] = t.files;
+    for (const role of ['operator', 'admin'] as const) {
+      const detail = await readDetail(tokens[role]);
+      expect(detail.quote.specFile).toEqual({
+        fileId,
+        name: 'drawing.pdf',
+        format: 'PDF',
+        deleted: false,
+      });
+      const result = await download(tokens[role]).expect(200);
+      expect(result.body).toMatchObject({ source: 'ORIGINAL' });
+      expect(storage.calls.at(-1)).toEqual({
+        op: 'presignGet',
+        key: storageKey,
+        options: { contentType: 'application/pdf', fileName: 'drawing.pdf' },
+      });
+      expect(detail.items[0]?.file.fileId).toBe(model!.publicId);
+      await http()
+        .get(`/api/v1/files/${model!.publicId}/download-url?purpose=PREVIEW`)
+        .set('Authorization', `Bearer ${tokens[role]}`)
+        .expect(200);
+    }
+    await get(`/${t.taskId}`, tokens.customer).expect(403);
+    await download(tokens.customer).expect(404);
+
+    await db()
+      .update(s.uploadedFiles)
+      .set({ deletedAt: new Date() })
+      .where(eq(s.uploadedFiles.id, id));
+    expect((await readDetail()).quote.specFile?.deleted).toBe(true);
+    await download(tokens.operator).expect(410);
   });
 
   it('상세: 사유·품목별 가격·원가·DFM·RAG 근거·AI 호출, 없는 건 404', async () => {

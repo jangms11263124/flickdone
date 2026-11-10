@@ -41,6 +41,17 @@ export function fetchFilePreviewUrl(
   );
 }
 
+/** 원본 다운로드용 서명 URL. 사양서에는 미리보기 목적을 보내지 않습니다. */
+export function fetchFileDownloadUrl(
+  fileId: string,
+  signal?: AbortSignal,
+): Promise<FileDownloadUrl> {
+  return apiRequest<FileDownloadUrl>(
+    `/files/${encodeURIComponent(fileId)}/download-url`,
+    { signal },
+  );
+}
+
 /** 분석 상태 · 측정값 (GET /files/{fileId}/analysis). 측정값은 mm, 아직 없으면 null */
 export function fetchFileAnalysis(
   fileId: string,

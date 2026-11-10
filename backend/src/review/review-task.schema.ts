@@ -7,6 +7,7 @@ import {
   dfmRuleCode,
   dfmVerdict,
   explanationSource,
+  fileFormat,
   fileStatus,
   lengthUnit,
   orientation,
@@ -140,6 +141,14 @@ export const reviewTaskDetailResponseSchema = z.strictObject({
       .describe('비회원 견적이면 null'),
     requestText: z.string().nullable(),
     customerNote: z.string().nullable(),
+    specFile: z
+      .strictObject({
+        fileId: z.string(),
+        name: z.string().nullable(),
+        format: z.enum(fileFormat.enumValues),
+        deleted: z.boolean(),
+      })
+      .nullable(),
     needsReview: z.boolean(),
   }),
   revision: z.strictObject({

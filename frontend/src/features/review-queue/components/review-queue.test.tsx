@@ -77,6 +77,7 @@ const detail = (
     customer: null,
     requestText: null,
     customerNote: null,
+    specFile: null,
     needsReview: true,
   },
   revision: {

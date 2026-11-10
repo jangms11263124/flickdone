@@ -169,6 +169,7 @@ export class ReviewTaskService {
   /** 운영자가 승인·조정·반려를 판단할 근거 전체 (원가·마진·RAG·DFM·분석 오류·AI 호출) */
   async detail(taskId: string) {
     const customer = alias(users, 'customer');
+    const spec = alias(uploadedFiles, 'review_spec');
     const [t] = await this.db
       .select({
         task: reviewTasks,
@@ -177,6 +178,12 @@ export class ReviewTaskService {
         customerId: customer.publicId,
         customerName: customer.name,
         customerEmail: customer.email,
+        specFile: {
+          fileId: spec.publicId,
+          name: spec.originalName,
+          format: spec.format,
+          deletedAt: spec.deletedAt,
+        },
       })
       .from(reviewTasks)
       .innerJoin(quotes, eq(quotes.id, reviewTasks.quoteId))
@@ -185,6 +192,10 @@ export class ReviewTaskService {
         eq(quoteRevisions.id, reviewTasks.quoteRevisionId),
       )
       .leftJoin(customer, eq(customer.id, quotes.customerId))
+      .leftJoin(
+        spec,
+        and(eq(spec.id, quotes.specFileId), eq(spec.kind, 'SPEC_DOC')),
+      )
       .where(eq(reviewTasks.publicId, taskId));
     if (!t) throw notFound();
     const { task, quote, revision } = t;
@@ -241,6 +252,12 @@ export class ReviewTaskService {
             : null,
         requestText: quote.requestText,
         customerNote: quote.customerNote,
+        specFile: t.specFile && {
+          fileId: t.specFile.fileId,
+          name: t.specFile.name,
+          format: t.specFile.format,
+          deleted: t.specFile.deletedAt !== null,
+        },
         needsReview: quote.needsReview,
       },
       revision: {

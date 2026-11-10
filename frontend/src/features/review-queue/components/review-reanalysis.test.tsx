@@ -15,7 +15,8 @@ import { ApiError } from '@/lib/api/api-error';
 import { ReviewItemCard } from './review-item-card';
 import { pricedItem } from './review-queue.fixtures';
 
-vi.mock('@/features/files/api/files-api', () => ({
+vi.mock('@/features/files/api/files-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/features/files/api/files-api')>()),
   fetchFileAnalysis: vi.fn(),
 }));
 

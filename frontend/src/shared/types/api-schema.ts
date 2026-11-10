@@ -9437,6 +9437,13 @@ export interface operations {
               } | null;
               requestText: string | null;
               customerNote: string | null;
+              specFile: {
+                fileId: string;
+                name: string | null;
+                /** @enum {string} */
+                format: 'STL' | 'OBJ' | 'PDF' | 'PNG' | 'JPG';
+                deleted: boolean;
+              } | null;
               needsReview: boolean;
             };
             revision: {
