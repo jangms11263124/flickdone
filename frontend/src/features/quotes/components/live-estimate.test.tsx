@@ -136,7 +136,9 @@ describe('EstimateTotal', () => {
     renderTotal(total());
     expect(screen.getByText('예상 금액 합계')).toBeTruthy();
     expect(screen.getByText('512,270원')).toBeTruthy();
-    expect(screen.getByText('부가세 포함 · 예상 납기 11월 6일')).toBeTruthy();
+    expect(
+      screen.getByText('부가세 포함 · 예상 납기 11월 6일 (금)'),
+    ).toBeTruthy();
   });
 
   it('금액 미정 품목이 있으면 지금까지 더한 금액이라고 알리고 납기는 보이지 않는다', () => {
@@ -173,7 +175,9 @@ describe('EstimateTotal', () => {
     });
     expect(screen.getByText('512,270원')).toBeTruthy();
     expect(screen.getByText('다시 계산하는 중')).toBeTruthy();
-    expect(screen.getByText('부가세 포함 · 예상 납기 11월 6일')).toBeTruthy();
+    expect(
+      screen.getByText('부가세 포함 · 예상 납기 11월 6일 (금)'),
+    ).toBeTruthy();
     expect(screen.getByText('최소 주문까지 4,300원 남았어요')).toBeTruthy();
   });
 
@@ -205,7 +209,7 @@ describe('EstimateTotal', () => {
     expect(onOpenChange).toHaveBeenLastCalledWith(false);
   });
 
-  it('금액 자세히는 파일별 금액 → 공급가 → 최소 주문 금액 → 부가세 → 합계를 보인다', () => {
+  it('금액 자세히는 파일별 금액 → 부가세 전 금액 → 최소 주문 금액 → 부가세 → 합계를 보인다', () => {
     renderTotal(total({ minimumOrderMet: false, shortfallKrw: 4300 }), {
       open: true,
     });
@@ -221,7 +225,7 @@ describe('EstimateTotal', () => {
       .forEach((hidden) => hidden.remove());
     expect(spoken?.textContent).toBe(
       'bracket.stl202,675원housing.obj263,025원' +
-        '공급가 (부가세 별도)100원 단위 반올림465,700원' +
+        '부가세 전 금액100원 단위 반올림465,700원' +
         '최소 주문 금액 (부가세 별도)470,000원' +
         '부가세 (10%)46,570원합계512,270원',
     );

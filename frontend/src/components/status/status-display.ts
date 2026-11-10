@@ -5,7 +5,9 @@ import type { ApiQuery, ApiResponse } from '@/shared/types/api';
 /**
  * 견적·주문·결제·DFM 상태값을 화면 문구·배지 톤으로 바꾼다.
  * 문구는 와이어프레임 v1.0(08 · 07 · 09). 톤은 화면마다 다르다 (docs/screens.md 5장 27번)
- * - 고객 화면: 할 일 · 곧 끝남은 노랑(warning), 문제는 빨강(danger), 나머지는 배경 없이 글자만(진행 중 plain · 끝남 muted). 아이콘 없음
+ * - 고객 화면: 할 일 · 곧 끝남은 노랑(warning), 문제는 빨강(danger), 진행 중 plain · 끝남 muted. 아이콘 없음.
+ *   tone은 뜻(진행 중 · 끝남)이고, 배지로 그릴 때는 pill 색의 옅은 바탕을 입힌다: 진행 중 파랑 · 끝남 회색 · 출고 초록.
+ *   배지마다 바탕이 있어 반려만 튀지 않고, 휴대폰 제목 아래에서도 상태가 한 덩어리로 보인다 (S15P31D110-326)
  * - 운영자 화면: 완료 success · 검토·대기 warning(시계) · 반려·실패 danger. 많은 상태를 훑어봐야 해서 색으로 나눈다
  * 화면에서 상태 문구를 따로 만들지 말고 status-badge.tsx의 배지를 쓴다 (frontend/README.md 공통 컴포넌트)
  */
@@ -14,6 +16,11 @@ export type StatusDisplay = {
   tone: BadgeTone;
   /** 없으면 톤 기본 아이콘(Badge). 기다리는 상태는 시계, 고객 화면은 null(아이콘 없음) */
   icon?: LucideIcon | null;
+  /**
+   * 고객 화면 상태 배지의 바탕 색. tone이 글자만(plain · muted)인 상태를 배지로 그릴 때 쓴다.
+   * tone은 그대로 두어 끝난 줄 흐리게(tone === 'muted') 같은 판단은 바뀌지 않는다
+   */
+  pill?: BadgeTone;
 };
 
 export type QuoteStatus = NonNullable<ApiQuery<'/quotes', 'get'>['status']>;
@@ -40,8 +47,14 @@ type CustomerTone = Extract<
   'plain' | 'muted' | 'warning' | 'danger'
 >;
 
-/** tone · icon은 운영자 화면, customer는 고객 화면 톤 */
+/** tone · icon은 운영자 화면, customer는 고객 화면 톤, pill은 고객 배지 바탕(없으면 진행 중 파랑 · 끝남 회색) */
 type StatusEntry = StatusDisplay & { customer: CustomerTone };
+
+/** 고객 배지 바탕 기본값: 진행 중(plain) 파랑, 끝남(muted) 회색. 노랑 · 빨강은 톤에 이미 바탕이 있다 */
+const CUSTOMER_PILL: Partial<Record<CustomerTone, BadgeTone>> = {
+  plain: 'info',
+  muted: 'neutral',
+};
 
 const QUOTE_STATUS: Record<QuoteStatus, StatusEntry> = {
   DRAFT: { label: '작성 중', tone: 'neutral', customer: 'plain' },
@@ -68,7 +81,13 @@ const ORDER_STATUS: Record<OrderStatus, StatusEntry> = {
   QUEUED: { label: '제작 대기', tone: 'neutral', customer: 'plain' },
   PRINTING: { label: '제작 중', tone: 'info', customer: 'plain' },
   COMPLETED: { label: '제작 완료', tone: 'success', customer: 'plain' },
-  SHIPPED: { label: '출고', tone: 'success', customer: 'muted' },
+  // 끝났지만 잘된 끝이라 07 제목 점처럼 초록
+  SHIPPED: {
+    label: '출고',
+    tone: 'success',
+    customer: 'muted',
+    pill: 'success',
+  },
   CANCELLED: { label: '취소', tone: 'neutral', customer: 'muted' },
   REJECTED: { label: '반려', tone: 'danger', customer: 'danger' },
 };
@@ -128,10 +147,17 @@ const DFM_UNJUDGED: Record<StatusAudience, StatusDisplay> = {
   operator: { label: '미판정', tone: 'neutral' },
 };
 
+// 명세에 없는 DFM 판정. 고객 화면은 판정이 없는 품목처럼 '운영자 확인'(글자만), 운영자 화면은 코드 그대로
+function unknownDfm(code: string, audience: StatusAudience): StatusDisplay {
+  return audience === 'operator'
+    ? { label: code, tone: 'neutral' }
+    : DFM_UNJUDGED.customer;
+}
+
 // 명세에 없는 값이 와도 화면이 깨지지 않게 한다. 운영자 화면은 코드 그대로(forAudience),
 // 고객 화면은 읽을 수 없는 코드(ORDERED 등) 대신 대체 문구로 보인다. '확인 중'은 주문 REVIEWING과 겹쳐 쓰지 않는다
 function unknownStatus(label = '상태 확인 중'): StatusEntry {
-  return { label, tone: 'neutral', customer: 'plain' };
+  return { label, tone: 'neutral', customer: 'plain', pill: 'neutral' };
 }
 
 // 'constructor' 같은 객체 기본 속성 이름을 상태값으로 잘못 찾지 않게 자기 키만 본다
@@ -151,7 +177,7 @@ function display<K extends string>(
 
 // 운영자 화면은 상태 코드와 운영자 톤 · 아이콘, 고객 화면은 한글과 고객 톤(아이콘 없음, 5장 19번)
 function forAudience(
-  { label, tone, icon, customer }: StatusEntry,
+  { label, tone, icon, customer, pill }: StatusEntry,
   code: string,
   audience: StatusAudience,
 ): StatusDisplay {
@@ -160,7 +186,10 @@ function forAudience(
       ? { label: code, tone }
       : { label: code, tone, icon };
   }
-  return { label, tone: customer, icon: null };
+  const background = pill ?? CUSTOMER_PILL[customer];
+  return background
+    ? { label, tone: customer, icon: null, pill: background }
+    : { label, tone: customer, icon: null };
 }
 
 export function quoteStatusDisplay(
@@ -219,10 +248,12 @@ export function orderProgressDisplay(
     }
     const refund = paymentStatusDisplay(paymentStatus).label;
     const refundWaiting = paymentStatus === 'REFUND_REQUESTED';
+    const cancelWaiting = status === 'CANCELLED' && refundWaiting;
     return {
       ...shown,
       label: `${shown.label} · ${refund}`,
-      tone: status === 'CANCELLED' && refundWaiting ? 'plain' : shown.tone,
+      tone: cancelWaiting ? 'plain' : shown.tone,
+      ...(shown.pill && { pill: cancelWaiting ? 'info' : shown.pill }),
     };
   }
   if (paymentStatus === 'UNPAID') {
@@ -245,7 +276,7 @@ export function dfmVerdictDisplay(
 ): StatusDisplay {
   if (verdict === null) return DFM_UNJUDGED[audience];
   if (!isKnown(DFM_TONE, verdict)) {
-    return forAudience(unknownStatus('운영자 확인'), verdict, audience);
+    return unknownDfm(verdict, audience);
   }
   if (audience === 'operator') {
     const count = warnCount > 0 ? ` ${warnCount}` : '';
@@ -269,7 +300,7 @@ export function dfmCheckDisplay(
   audience: StatusAudience = 'customer',
 ): StatusDisplay {
   if (!isKnown(DFM_TONE, verdict)) {
-    return forAudience(unknownStatus('운영자 확인'), verdict, audience);
+    return unknownDfm(verdict, audience);
   }
   if (audience === 'operator') {
     return { label: verdict, tone: DFM_TONE[verdict] };

@@ -13,6 +13,7 @@ import {
 import { useSessionStore } from '@/features/auth/stores/session-store';
 import { useFileAnalyses } from '@/features/files/hooks/use-file-analyses';
 import { FileModelViewer } from '@/features/model-viewer/components/file-model-viewer';
+import { ViewerGesturesProvider } from '@/features/model-viewer/components/viewer-gestures';
 import type { ReviewTaskDetail } from '../types';
 
 type ReviewFile = ReviewTaskDetail['items'][number]['file'];
@@ -38,7 +39,10 @@ export function ReviewModelPreview({
         </DialogHeader>
         <DialogBody className="pb-6 md:pb-8">
           <div className="overflow-hidden rounded-field border border-border lg:flex lg:h-[min(58dvh,30rem)] lg:flex-col">
-            <SelectedReviewModel fileId={file.fileId} name={name} />
+            {/* 운영자 검토는 창 안이라 페이지 스크롤과 겹치지 않는다. 휠 확대 · 한 손가락 회전을 그대로 둔다 */}
+            <ViewerGesturesProvider value="viewer">
+              <SelectedReviewModel fileId={file.fileId} name={name} />
+            </ViewerGesturesProvider>
           </div>
         </DialogBody>
       </DialogContent>

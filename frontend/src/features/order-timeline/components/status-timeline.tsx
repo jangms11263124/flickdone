@@ -1,8 +1,11 @@
+import { orderStatusTone } from '@/components/status/order-status-tone';
 import {
   orderStatusDisplay,
+  type OrderStatus,
   type StatusAudience,
 } from '@/components/status/status-display';
 import { formatKstDateTime } from '@/lib/format';
+import { formatKstShortDateTime } from '@/lib/format-date';
 import { cn } from '@/lib/utils';
 import type { StatusEvent } from '../types';
 import { buildTimeline, type TimelineNode } from '../utils/order-timeline';
@@ -11,6 +14,11 @@ import { eventNotes } from '../utils/status-event-display';
 function dotClass(node: TimelineNode, audience: StatusAudience) {
   if (node.kind === 'upcoming') return 'border-2 border-input bg-card';
   if (node.current) {
+    // 고객 화면은 07 제목 점과 같은 색(진행 중 파랑 · 출고 초록 · 취소 회색 · 반려 빨강)
+    if (audience === 'customer') {
+      const tone = orderStatusTone(node.event.toStatus);
+      return cn(tone.dot, tone.ring);
+    }
     return node.event.toStatus === 'REJECTED'
       ? 'bg-danger ring-4 ring-danger/30'
       : 'bg-primary ring-4 ring-primary/30';
@@ -21,8 +29,16 @@ function dotClass(node: TimelineNode, audience: StatusAudience) {
     : 'bg-muted-foreground';
 }
 
+/** '현재' 글자 색. 고객 화면은 점과 같은 색, 운영자 화면은 그대로 파랑 */
+function currentAccent(status: OrderStatus, audience: StatusAudience) {
+  return audience === 'customer'
+    ? orderStatusTone(status).accent
+    : 'text-primary';
+}
+
 /**
  * 06 · 07의 진행 타임라인(docs/screens.md 5장 10번): 숫자 없이 점과 선, 시각이 붙는다.
+ * 고객 화면 시각은 '11월 2일 12:10'(lib/format-date.ts), 운영자 화면은 '2026-11-02 12:10' 그대로다.
  * 반영된 이벤트만 발생 순서로 이어 보이고, 끝나지 않은 주문은 남은 단계가 점선·'예정'으로 뒤따른다.
  * 반영되지 않은 보고는 상태를 바꾸지 않았으므로 여기 없고 상태 이력 표에만 있다.
  */
@@ -98,7 +114,14 @@ export function StatusTimeline({
                   </span>
                 )}
                 {current && (
-                  <span className="text-caption text-primary">현재</span>
+                  <span
+                    className={cn(
+                      'text-caption',
+                      currentAccent(status, audience),
+                    )}
+                  >
+                    현재
+                  </span>
                 )}
                 {node.kind === 'upcoming' && (
                   <span className="text-caption">예정</span>
@@ -109,7 +132,9 @@ export function StatusTimeline({
                   dateTime={event.occurredAt}
                   className="text-caption text-muted-foreground tabular-nums"
                 >
-                  {formatKstDateTime(event.occurredAt)}
+                  {audience === 'customer'
+                    ? formatKstShortDateTime(event.occurredAt)
+                    : formatKstDateTime(event.occurredAt)}
                 </time>
               )}
               {notes.map((note) => (

@@ -568,13 +568,14 @@ describe('07 주문 상세 (고객)', () => {
     ).toBeTruthy();
   });
 
-  it('금액: 공급가(부가세 별도) · 부가세 · 청구 금액과 희망 납기 · 제작 기간을 각각 보인다', async () => {
+  it('금액: 부가세 전 금액 · 부가세 · 청구 금액과 희망 납기 · 제작 기간을 각각 보인다', async () => {
     backend();
     render(<OrderDetail />);
     await loaded();
 
     const amount = text(card('주문 금액'));
-    expect(amount).toContain('공급가 (부가세 별도)1,655,600원');
+    // 고객 화면은 '공급가' 대신 '부가세 전 금액' (운영자 화면은 그대로)
+    expect(amount).toContain('부가세 전 금액1,655,600원');
     expect(amount).toContain('부가세 (10%)165,560원');
     expect(amount).toContain('청구 금액1,821,160원');
     expect(amount).toContain('희망 납기11월 12일');
@@ -773,7 +774,7 @@ describe('07 주문 상세 (고객)', () => {
 
     const remake = text(card('재제작'));
     expect(remake).toContain('재제작 횟수1회');
-    expect(remake).toContain('추가 청구 (공급가)84,000원');
+    expect(remake).toContain('추가 청구 (부가세 전)84,000원');
     expect(remake).toContain('부가세8,400원');
     expect(remake).toContain('추가 청구 금액92,400원');
     expect(remake).toContain('결제한 금액0원');

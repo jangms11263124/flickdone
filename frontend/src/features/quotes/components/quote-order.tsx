@@ -12,7 +12,8 @@ import { PrivacyConsent } from '@/features/auth/components/privacy-consent';
 import { useSessionStore } from '@/features/auth/stores/session-store';
 import type { FieldErrors } from '@/features/auth/utils/auth-validation';
 import { focusField } from '@/features/auth/utils/focus-field';
-import { formatKstDateTime, formatQuantity } from '@/lib/format';
+import { formatQuantity } from '@/lib/format';
+import { formatKstDeadline } from '@/lib/format-date';
 import { cn } from '@/lib/utils';
 import { useKeepReadingPosition } from '@/shared/hooks/use-keep-reading-position';
 import type { CatalogNames, QuoteSheet } from '../api/quote-sheet-api';
@@ -241,7 +242,7 @@ function OrderForm({
                 <>
                   {' · '}
                   <span className="tabular-nums">
-                    {formatKstDateTime(quote.expiresAt)}
+                    {formatKstDeadline(quote.expiresAt)}
                   </span>
                   까지 유효
                 </>

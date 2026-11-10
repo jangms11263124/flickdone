@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
@@ -17,48 +16,25 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 import { MiddleTruncate } from '@/components/ui/middle-truncate';
-import { createQuoteErrorMessage } from '@/features/quotes/utils/create-quote-error-message';
 import { quoteEditPath } from '@/features/quotes/utils/quote-route';
-import { isApiError } from '@/lib/api';
 import { formatQuantity } from '@/lib/format';
 import {
   createRequoteFromOrder,
   type OrderItem,
 } from '../api/order-detail-api';
+import { requoteErrorMessage } from '../utils/requote-error';
 
 function requoteError(error: unknown, items: OrderItem[]): ReactNode {
-  if (!isApiError(error)) return createQuoteErrorMessage(error);
-  switch (error.status) {
-    case 0:
-      return (
-        <>
-          새 견적이 만들어졌는지 확인하지 못했어요. 다시 시도하기 전에{' '}
-          <Link
-            href="/quotes"
-            className="font-semibold underline underline-offset-4"
-          >
-            내 견적
-          </Link>
-          을 확인해주세요.
-        </>
-      );
-    case 401:
-      return '로그인이 만료됐어요. 다시 로그인해주세요.';
-    case 403:
-      return '이 주문에서 다시 견적을 받을 수 없어요.';
-    case 404:
-      return '주문을 찾을 수 없어요. 내 주문 목록에서 다시 확인해주세요.';
-    case 410:
-    case 422: {
-      const item = items.find(({ itemNo }) => itemNo === error.details.itemNo);
+  return requoteErrorMessage(error, {
+    notFound: '내 주문 목록에서 다시 확인해주세요.',
+    unusableFile: (itemNo) => {
+      const item = items.find((candidate) => candidate.itemNo === itemNo);
       const name = item?.fileName ?? item?.itemNo;
       return name
         ? `${name} 파일을 사용할 수 없어요. 이 품목을 빼고 다시 시도해주세요.`
         : '사용할 수 없는 파일이 있어요. 해당 품목을 빼고 다시 시도해주세요.';
-    }
-    default:
-      return createQuoteErrorMessage(error);
-  }
+    },
+  });
 }
 
 export function OrderRequoteAction({

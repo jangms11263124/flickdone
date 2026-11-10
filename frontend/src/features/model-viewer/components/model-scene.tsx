@@ -7,11 +7,13 @@ import {
   GridHelper,
   PerspectiveCamera,
   Spherical,
+  TOUCH,
   Vector3,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { BufferGeometry } from 'three';
 import type { StageGrid } from '../utils/stage-grid';
+import type { ViewerGestures } from './viewer-gestures';
 
 type SceneProps = {
   geometry: BufferGeometry;
@@ -25,7 +27,16 @@ type SceneProps = {
   viewKey?: string;
   /** 실제 크기(mm)를 알면 모델 아래 바닥에 눈금을 깐다 */
   grid?: StageGrid | null;
+  /** 조작 방식(viewer-gestures.tsx). 기본 page: 페이지 스크롤을 막지 않는다 */
+  gestures?: ViewerGestures;
+  /** page 방식에서 Ctrl 없이 3D 위로 휠을 굴렸다. 확대 방법을 잠깐 알린다 */
+  onPlainWheel?: () => void;
 };
+
+/** 3D 위에서 막지 않을 터치 동작. page는 세로 스크롤을 브라우저에 맡긴다 */
+function touchAction(gestures: ViewerGestures) {
+  return gestures === 'page' ? 'pan-y' : 'none';
+}
 
 /**
  * 모델 아래 바닥 눈금. 미리보기 모양은 가장 긴 변을 3으로 맞춰 그리므로(parse-model) 실제 mm를 같은 비율로 줄인다.
@@ -63,7 +74,15 @@ function StageFloor({
   return <primitive object={helper} />;
 }
 
-function Model({ geometry, reset, label, hintId, viewKey }: SceneProps) {
+function Model({
+  geometry,
+  reset,
+  label,
+  hintId,
+  viewKey,
+  gestures = 'page',
+  onPlainWheel,
+}: SceneProps) {
   // Three.js의 가변 객체는 렌더 중 훅 값에서 고치지 않고, effect에서 store의 get()으로 꺼냅니다.
   const get = useThree((state) => state.get);
   const size = useThree((state) => state.size);
@@ -71,6 +90,10 @@ function Model({ geometry, reset, label, hintId, viewKey }: SceneProps) {
   const fit = useRef(() => {});
   // 마지막으로 시점을 맞춘 조건. 같은 viewKey에서 모양만 바뀌면 다시 맞추지 않는다
   const fitted = useRef<string | null>(null);
+  const plainWheel = useRef(onPlainWheel);
+  useEffect(() => {
+    plainWheel.current = onPlainWheel;
+  }, [onPlainWheel]);
 
   useEffect(() => {
     const { camera, gl, invalidate } = get();
@@ -82,6 +105,23 @@ function Model({ geometry, reset, label, hintId, viewKey }: SceneProps) {
     const render = () => invalidate();
     orbit.addEventListener('change', render);
     const canvas = gl.domElement;
+    // OrbitControls는 연결할 때 touch-action: none을 걸어 3D 위 세로 스크롤을 막는다. page 방식은 되돌린다.
+    // 한 손가락은 페이지 스크롤로 두고, 두 손가락으로 돌리기(가로) · 벌려서 확대한다
+    canvas.style.touchAction = touchAction(gestures);
+    if (gestures === 'page') {
+      orbit.touches = { ONE: null, TWO: TOUCH.DOLLY_ROTATE };
+    }
+    // page 방식의 그냥 휠은 페이지 스크롤로 넘긴다. 캔버스보다 먼저(부모의 잡기 단계에서) 막아 OrbitControls가 받지 못하게 한다.
+    // Ctrl · ⌘ 휠과 터치패드 벌리기(ctrlKey가 붙어 온다)만 확대한다
+    const wrapper = canvas.parentElement;
+    const onWheel = (event: WheelEvent) => {
+      if (event.ctrlKey || event.metaKey) return;
+      event.stopPropagation();
+      plainWheel.current?.();
+    };
+    if (gestures === 'page') {
+      wrapper?.addEventListener('wheel', onWheel, { capture: true });
+    }
     canvas.tabIndex = 0;
     canvas.setAttribute('role', 'img');
     canvas.setAttribute('aria-label', `${label} 3D 미리보기`);
@@ -122,12 +162,13 @@ function Model({ geometry, reset, label, hintId, viewKey }: SceneProps) {
     };
     canvas.addEventListener('keydown', onKey);
     return () => {
+      wrapper?.removeEventListener('wheel', onWheel, { capture: true });
       canvas.removeEventListener('keydown', onKey);
       orbit.removeEventListener('change', render);
       orbit.dispose();
       controls.current = null;
     };
-  }, [get, label, hintId]);
+  }, [get, label, hintId, gestures]);
 
   useEffect(() => {
     const { camera, invalidate } = get();
@@ -185,7 +226,8 @@ export default function ModelScene(props: SceneProps) {
       dpr={[1, 1.5]}
       camera={{ position: [4.4, 2.3, 6.4], fov: 34, near: 0.01, far: 200 }}
       gl={{ antialias: true, alpha: true }}
-      style={{ touchAction: 'none' }}
+      // 위 단계(감싼 칸)의 touch-action도 함께 따지므로 캔버스와 같은 값을 둔다
+      style={{ touchAction: touchAction(props.gestures ?? 'page') }}
       fallback={
         <p className="p-6 text-label text-muted-foreground">
           이 브라우저에서는 3D 미리보기를 열 수 없어요.

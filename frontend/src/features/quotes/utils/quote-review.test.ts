@@ -33,7 +33,7 @@ describe('reviewTargetNos', () => {
 describe('expectedReplyText', () => {
   it('예상 회신 시점을 KST 시각으로 보인다', () => {
     expect(expectedReplyText(review([], '2026-10-21T09:00:00Z'))).toBe(
-      '2026-10-21 18:00까지',
+      '10월 21일 (수) 18:00까지',
     );
   });
 

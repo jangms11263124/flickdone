@@ -1,4 +1,4 @@
-import { formatKstDateTime } from '@/lib/format';
+import { formatKstShortDateTime } from '@/lib/format-date';
 import { cn } from '@/lib/utils';
 import type { QuoteSheet } from '../api/quote-sheet-api';
 import { reviewTimeline, type ReviewStep } from '../utils/review-timeline';
@@ -91,7 +91,7 @@ export function ReviewTimeline({
                     dateTime={step.at}
                     className="text-caption text-muted-foreground tabular-nums"
                   >
-                    {formatKstDateTime(step.at)}
+                    {formatKstShortDateTime(step.at)}
                   </time>
                 )}
                 {current && step.key === 'review' && (

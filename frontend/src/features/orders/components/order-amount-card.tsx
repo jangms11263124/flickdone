@@ -1,9 +1,13 @@
 import { useId } from 'react';
 import type { StatusAudience } from '@/components/status/status-display';
 import { Money } from '@/components/ui/amount';
-import { formatMonthDay } from '@/lib/format';
+import { formatBusinessDays } from '@/lib/format-date';
 import type { OrderDetail } from '../api/order-detail-api';
-import { expectedDueText, vatPercent } from '../utils/order-detail';
+import {
+  expectedDueText,
+  orderDateText,
+  vatPercent,
+} from '../utils/order-detail';
 import { OrderPdfDownload } from './order-pdf-download';
 
 /**
@@ -14,13 +18,13 @@ function dueRow(order: OrderDetail, audience: StatusAudience) {
   if (order.remakeCharge.dueDate) {
     return {
       label: '재제작 예상 납기',
-      value: formatMonthDay(order.remakeCharge.dueDate),
+      value: orderDateText(order.remakeCharge.dueDate, audience),
     };
   }
   if (audience === 'customer' && order.leadTimeBusinessDays !== null) {
     return {
       label: '제작 기간',
-      value: `${order.leadTimeBusinessDays}영업일`,
+      value: formatBusinessDays(order.leadTimeBusinessDays),
     };
   }
   const value = expectedDueText(order);
@@ -32,7 +36,7 @@ export const AMOUNT_ROW =
 
 /**
  * 주문 금액과 납기. 금액은 주문할 때 견적에서 복사한 값이라 다시 계산하지 않고 응답 그대로 보인다.
- * 공급가(부가세 별도) · 부가세 · 청구 금액 순이고, 결제할 금액은 청구 금액이다 (docs/order-api-guide.md 4장).
+ * 공급가(부가세 별도, 고객 화면은 '부가세 전 금액') · 부가세 · 청구 금액 순이고, 결제할 금액은 청구 금액이다 (docs/order-api-guide.md 4장).
  * 맨 아래에 주문서 PDF 받기를 둔다. 운영자 주문 상세도 이 카드를 써서 같은 버튼이 나온다
  */
 export function OrderAmountCard({
@@ -61,7 +65,11 @@ export function OrderAmountCard({
       </h2>
       <dl className="grid gap-2 text-body">
         <div className={AMOUNT_ROW}>
-          <dt className="text-muted-foreground">공급가 (부가세 별도)</dt>
+          <dt className="text-muted-foreground">
+            {audience === 'customer'
+              ? '부가세 전 금액'
+              : '공급가 (부가세 별도)'}
+          </dt>
           <dd>
             <Money amount={order.total} />
           </dd>
@@ -89,7 +97,7 @@ export function OrderAmountCard({
           <dt className="text-muted-foreground">희망 납기</dt>
           <dd className="tabular-nums">
             {order.requestedDueDate
-              ? formatMonthDay(order.requestedDueDate)
+              ? orderDateText(order.requestedDueDate, audience)
               : '미입력'}
           </dd>
         </div>
