@@ -32,7 +32,7 @@ export function rejectedAnswer(category: SafetyCategory): InterpretationAnswer {
  */
 const UNAPPLIED_MESSAGES = {
   COLOR_IS_MATERIAL: {
-    plan: '색은 모델에 반영하지 못해 흰색으로 만들어요. 원하는 색은 제작 조건의 도색(단색)으로 한 가지 색을 칠할 수 있어요.',
+    plan: '색은 모델에 반영하지 못했어요. 출력물은 고른 레진 색으로 나오고, 원하는 색은 제작 조건의 도색(단색)으로 한 가지 색을 칠할 수 있어요.',
     none: '출력물은 레진 색(그레이 · 화이트 · 투명)으로 나와요. 다른 색은 제작 조건의 도색(단색)으로 한 가지 색만 칠할 수 있어요.',
   },
   ORDER_OPTION: {
