@@ -61,7 +61,7 @@ function deferred<T>() {
 }
 
 describe('주문 상태 타임라인 (고객)', () => {
-  it('불러오는 동안 안내하고, 끝나면 진행 상황과 상태 이력 표를 보인다', async () => {
+  it('불러오는 동안 안내하고, 끝나면 진행 상황과 접힌 자세한 이력(상태 이력 표)을 보인다', async () => {
     render(
       <OrderTimeline
         orderNo="ORD-SAMPLE-PRINTING"
@@ -79,8 +79,16 @@ describe('주문 상태 타임라인 (고객)', () => {
 
     expect(screen.getByRole('status').textContent).toBe('');
     expect(screen.getByRole('heading', { name: '진행 상황' })).toBeTruthy();
-    expect(screen.getByRole('heading', { name: '상태 이력' })).toBeTruthy();
-    expect(screen.getByRole('table', { name: '주문 상태 이력' })).toBeTruthy();
+    // 고객 화면은 타임라인과 같은 내용을 두 번 보이지 않게 이력 표를 진행 상황 카드 안에 접어 둔다
+    expect(screen.queryByRole('heading', { name: '상태 이력' })).toBeNull();
+    const details = screen
+      .getByRole('table', { name: '주문 상태 이력' })
+      .closest('details');
+    expect(details?.open).toBe(false);
+    expect(details?.querySelector('summary')?.textContent).toBe('자세한 이력');
+    expect(details?.closest('section')).toBe(
+      screen.getByRole('heading', { name: '진행 상황' }).closest('section'),
+    );
   });
 
   it('진행 중인 주문: 지나온 단계에 시각이 붙고 지금 단계가 현재, 남은 단계는 예정이다', async () => {
@@ -168,7 +176,7 @@ describe('주문 상태 타임라인 (고객)', () => {
       false,
     );
     expect(
-      screen.getByText(/반영되지 않은 기록 2건은 아래 상태 이력에서/),
+      screen.getByText(/반영되지 않은 기록 2건은 자세한 이력에서/),
     ).toBeTruthy();
   });
 
@@ -647,7 +655,7 @@ describe('고객 화면 규칙 (docs/ui-rules.md)', () => {
   it('구역은 카드로 묶이고 제목은 text-title font-semibold다', async () => {
     await renderSample('ORD-SAMPLE-PRINTING', 'customer');
 
-    for (const name of ['진행 상황', '상태 이력']) {
+    for (const name of ['진행 상황']) {
       const heading = screen.getByRole('heading', { name });
       expect(heading.className).toContain('text-title');
       expect(heading.className).toContain('font-semibold');

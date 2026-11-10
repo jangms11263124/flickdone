@@ -2,10 +2,7 @@
 
 import { useState } from 'react';
 import { useParams } from 'next/navigation';
-import {
-  OrderStatusBadge,
-  PaymentStatusBadge,
-} from '@/components/status/status-badge';
+import { PaymentStatusBadge } from '@/components/status/status-badge';
 import type { CatalogNames } from '@/features/quotes/api/quote-sheet-api';
 import { apiOrderTimelineSource } from '@/features/order-timeline/api/order-timeline-api';
 import { OrderTimeline } from '@/features/order-timeline/components/order-timeline';
@@ -32,6 +29,7 @@ import { OrderLoadError } from './order-load-error';
 import { OrderPaymentCard } from './order-payment-card';
 import { OrderRequoteAction } from './order-requote-action';
 import { OrderRemakeCard } from './order-remake-card';
+import { OrderStatusHeadline } from './order-status-headline';
 
 /**
  * 07 주문 상세 · 상태 추적 (F3-02, F3-03). 주문 상세 · 상태 이력 · 결제 내역을 실제 API로 읽는다.
@@ -117,31 +115,32 @@ function OrderDetailView({
   return (
     <div className="grid gap-6 py-6 md:py-8">
       <header className="grid gap-2">
-        <h1 className="text-page">주문 상세</h1>
-        <p className="text-body text-muted-foreground">
+        {/* 고객이 07에서 가장 먼저 찾는 것은 지금 상태라 제목으로 크게 둔다 */}
+        <OrderStatusHeadline status={cancelled ? 'CANCELLED' : order.status} />
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-body text-muted-foreground">
           <span className="font-mono whitespace-nowrap tabular-nums">
             {order.orderNo}
           </span>
-          {' · '}
-          <span className="tabular-nums">
-            {formatKstDateTime(order.createdAt)}
-          </span>{' '}
-          주문
-        </p>
-        <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-label">
-          <span className="flex items-center gap-1.5">
-            <span className="text-muted-foreground">주문 상태</span>
-            <OrderStatusBadge status={cancelled ? 'CANCELLED' : order.status} />
+          <span aria-hidden="true">·</span>
+          <span>
+            <span className="tabular-nums">
+              {formatKstDateTime(order.createdAt)}
+            </span>{' '}
+            주문
           </span>
-          <span className="flex items-center gap-1.5">
-            <span className="text-muted-foreground">결제</span>
+          <span aria-hidden="true">·</span>
+          {/* 결제 상태 문구(결제 대기 · 결제 완료 · 환불 대기 …)가 스스로 무엇인지 말해 칸 이름을 붙이지 않는다 */}
+          <span className="flex items-center">
             {awaitingCancellationRefresh ? (
-              <span>{stale ? '확인 필요' : '상태 확인 중'}</span>
+              <span className="text-foreground">
+                {stale ? '결제 확인 필요' : '결제 상태 확인 중'}
+              </span>
             ) : (
               <PaymentStatusBadge
                 status={order.paymentStatus}
                 orderStatus={order.status}
                 remakePending={order.remakeCharge.pending}
+                className="text-body"
               />
             )}
           </span>

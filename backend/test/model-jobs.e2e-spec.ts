@@ -250,6 +250,40 @@ describe('자연어 3D 작업 API — 실제 인증·일회용 PostgreSQL, GPU·
     }).expect(202);
   });
 
+  it('생성 계획의 열린 면은 그대로 저장되고, 해석과 다르게 바꾸거나 형태 편집에 붙이면 400 (311)', async () => {
+    const customer = await registerAndLogin(context);
+    const cup = {
+      ...generate,
+      plan: {
+        ...DRAGON,
+        generative: { ...DRAGON.generative, openings: ['TOP'] },
+      },
+    };
+    const signed = interpreted(context.app, customer.user.id, cup);
+    for (const openings of [[], ['TOP', 'BOTTOM']])
+      await send(customer, {
+        ...signed,
+        plan: {
+          ...cup.plan,
+          generative: { ...cup.plan.generative, openings },
+        },
+      }).expect(400);
+    await send(customer, {
+      ...signed,
+      plan: {
+        ...cup.plan,
+        generative: { ...cup.plan.generative, openings: ['TOP', 'TOP'] },
+      },
+    }).expect(400);
+    const created = job((await send(customer, signed).expect(202)).body);
+    expect(created.plan.generative).toMatchObject({ openings: ['TOP'] });
+    const [row] = await context.db
+      .select({ plan: s.modelJobs.plan })
+      .from(s.modelJobs)
+      .where(eq(s.modelJobs.customerId, customer.user.id));
+    expect(row?.plan).toMatchObject({ generative: { openings: ['TOP'] } });
+  });
+
   it('해석 ID 없이 다시 보낸 같은 생성 계획은 앞 작업의 해석으로 받는다 (다시 만들기)', async () => {
     const customer = await registerAndLogin(context);
     const first = job((await post(customer, generate).expect(202)).body);

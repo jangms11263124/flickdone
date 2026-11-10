@@ -1,0 +1,28 @@
+{
+    auto_https disable_redirects
+}
+
+{$LOGS_DOMAIN} {
+    tls {
+        issuer acme {
+            disable_http_challenge
+        }
+    }
+    @ingest {
+        method POST
+        path /loki/api/v1/push
+    }
+    handle @ingest {
+        import /etc/caddy/ingest-auth.caddy
+        reverse_proxy loki:3100 {
+            header_up -Authorization
+        }
+    }
+    # Loki query/admin APIs are only reachable on the internal network.
+    handle /loki/* {
+        respond 404
+    }
+    handle {
+        reverse_proxy grafana:3000
+    }
+}

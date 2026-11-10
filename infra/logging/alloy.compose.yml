@@ -1,0 +1,28 @@
+name: d110-log-collector
+services:
+  alloy:
+    image: grafana/alloy:v1.21.3
+    command: [run, --server.http.listen-addr=127.0.0.1:12345, --storage.path=/var/lib/alloy/data, /etc/alloy/config.alloy]
+    environment:
+      LOKI_PUSH_URL: ${LOKI_PUSH_URL:?LOKI_PUSH_URL is required}
+      LOG_ENVIRONMENT: ${LOG_ENVIRONMENT:?LOG_ENVIRONMENT is required}
+      LOG_SERVER: ${LOG_SERVER:?LOG_SERVER is required}
+    secrets: [loki_password]
+    volumes:
+      - ./alloy.config:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - alloy-data:/var/lib/alloy/data
+    restart: unless-stopped
+    mem_limit: 256m
+    # The pinned image creates its data directory with group 473 and mode 770.
+    group_add: ['473']
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    logging:
+      driver: json-file
+      options: {max-size: 10m, max-file: '3'}
+volumes:
+  alloy-data:
+secrets:
+  loki_password:
+    file: ./secrets/loki-password
