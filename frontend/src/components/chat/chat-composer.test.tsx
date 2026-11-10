@@ -60,7 +60,25 @@ describe('ChatComposer', () => {
     expect(onSend).toHaveBeenCalledWith('금요일까지');
   });
 
-  it('터치 화면(휴대폰)에서는 Enter가 줄바꿈이고 버튼으로만 보낸다', () => {
+  it('Ctrl+Enter · ⌘+Enter도 보내고, 한글 조합 중이면 보내지 않는다', () => {
+    const onSend = vi.fn();
+    render(<Composer onSend={onSend} initial="다음 주 금요일까지" />);
+
+    fireEvent.keyDown(input(), {
+      key: 'Enter',
+      ctrlKey: true,
+      isComposing: true,
+    });
+    fireEvent.keyDown(input(), { key: 'Enter', ctrlKey: true, shiftKey: true });
+    expect(onSend).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(input(), { key: 'Enter', ctrlKey: true });
+    fireEvent.keyDown(input(), { key: 'Enter', metaKey: true });
+    expect(onSend).toHaveBeenCalledTimes(2);
+    expect(onSend).toHaveBeenLastCalledWith('다음 주 금요일까지');
+  });
+
+  it('터치 화면(휴대폰)에서는 Enter가 줄바꿈이고 버튼으로 보낸다 (키보드를 붙여 Ctrl+Enter를 누르면 보낸다)', () => {
     vi.stubGlobal('matchMedia', (query: string) => ({
       matches: query === '(pointer: coarse)',
     }));
@@ -71,6 +89,30 @@ describe('ChatComposer', () => {
     expect(onSend).not.toHaveBeenCalled();
     fireEvent.click(sendButton());
     expect(onSend).toHaveBeenCalledWith('5개');
+    fireEvent.keyDown(input(), { key: 'Enter', ctrlKey: true });
+    expect(onSend).toHaveBeenCalledTimes(2);
+  });
+
+  it('보내지 못한 까닭은 칸 아래 빨간 글로 바로 읽고, 안내와 함께 칸 설명으로 잇는다', () => {
+    render(
+      <ChatComposer
+        label="답"
+        hint="사진도 함께 보낼 수 있어요"
+        error="답을 더 짧게 써주세요"
+        value="가"
+        onValueChange={vi.fn()}
+        onSend={vi.fn()}
+      />,
+    );
+    const field = screen.getByRole('textbox', { name: '답' });
+    const alert = screen.getByRole('alert');
+    const hint = screen.getByText('사진도 함께 보낼 수 있어요');
+
+    expect(alert.textContent).toBe('답을 더 짧게 써주세요');
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+    expect(field.getAttribute('aria-describedby')).toBe(
+      `${alert.id} ${hint.id}`,
+    );
   });
 
   it('입력 칸 아래 안내를 입력 칸 설명으로 잇는다', () => {

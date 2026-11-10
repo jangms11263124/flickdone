@@ -22,15 +22,14 @@ export function GenProgress({
   now,
   conceptImageUrl,
   onCancel,
-  canceling,
   cancelError,
 }: Readonly<{
   job: ModelJob;
   /** 지금 시각(ms). 부모가 1초마다 바꿔 경과 시간을 다시 그린다 */
   now: number;
   conceptImageUrl?: string | null;
+  /** '그만 만들기'를 눌렀다. 부모가 확인 창을 연다 (docs/ui-rules.md 2.12) */
   onCancel: () => void;
-  canceling: boolean;
   cancelError: string | null;
 }>) {
   const steps = jobSteps(job);
@@ -80,13 +79,8 @@ export function GenProgress({
         창을 닫거나 다른 모델 조건을 골라도 계속 만들어요.
       </p>
       <JobCardActions error={cancelError}>
-        <Button
-          onClick={onCancel}
-          loading={canceling}
-          loadingText="그만두는 중"
-        >
-          그만 만들기
-        </Button>
+        {/* 되돌릴 수 없는 일이라 화면에서는 테두리 버튼, 빨강은 확인 창의 마지막 버튼에만 */}
+        <Button onClick={onCancel}>그만 만들기</Button>
       </JobCardActions>
     </JobCard>
   );

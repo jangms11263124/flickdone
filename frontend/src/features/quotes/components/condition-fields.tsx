@@ -18,15 +18,16 @@ import type { Finish, Material } from '../api/catalog-api';
 import type { DraftQuoteItem, ItemOptionsPatch } from '../api/quotes-api';
 import {
   HIGH_PRECISION_MM,
+  MAX_QUANTITY,
+  MIN_QUANTITY,
+  QUANTITY_RANGE_ERROR,
   materialLabel,
+  parseQuantity,
   patchForMaterial,
 } from '../utils/item-options';
 
 // 02 제작 조건(ItemConditions)과 05-2 조건 바꾸기(ConditionChangeDialog)가 함께 쓰는 재질 · 수량 · 후처리 칸
 
-/** 수량 범위 (docs/quote-api-guide.md "수량 1~10,000") */
-const MIN_QUANTITY = 1;
-const MAX_QUANTITY = 10_000;
 /** 입력을 멈추고 이만큼 지나면 저장한다 */
 const QUANTITY_SAVE_DELAY_MS = 500;
 
@@ -268,12 +269,9 @@ export function QuantityField({
     setText(value === null ? '' : String(value));
   }
   const commit = useEffectEvent((quantity: number) => onCommit(quantity));
-  const parsed = Number(text);
-  const valid =
-    text !== '' &&
-    Number.isInteger(parsed) &&
-    parsed >= MIN_QUANTITY &&
-    parsed <= MAX_QUANTITY;
+  const quantity = parseQuantity(text);
+  const valid = quantity !== null;
+  const parsed = quantity ?? Number.NaN;
   const dirty = valid && parsed !== value;
 
   // 입력을 멈추고 잠시 뒤 저장한다 (docs/quote-api-guide.md "옵션 변경 요청에 debounce").
@@ -288,8 +286,12 @@ export function QuantityField({
     if (dirty) onCommit(parsed);
   };
   const step = (delta: number) => {
-    const base = valid ? parsed : (value ?? MIN_QUANTITY);
-    const next = Math.min(MAX_QUANTITY, Math.max(MIN_QUANTITY, base + delta));
+    const base = valid ? parsed : value;
+    // 수량이 아직 없으면 − · + 모두 1에서 시작한다 (빈 칸에서 +가 2로 건너뛰지 않게, 2026-11-10 QA)
+    const next =
+      base === null
+        ? MIN_QUANTITY
+        : Math.min(MAX_QUANTITY, Math.max(MIN_QUANTITY, base + delta));
     setText(String(next));
     if (next !== value) onCommit(next);
   };
@@ -299,11 +301,7 @@ export function QuantityField({
       label={<>수량{badge}</>}
       // 치는 동안 바로 저장하는 칸이라 오류를 바로 읽는다 (docs/ui-rules.md 10.4)
       announceError
-      error={
-        text !== '' && !valid
-          ? `${MIN_QUANTITY} ~ ${MAX_QUANTITY.toLocaleString('ko-KR')}개로 적어주세요`
-          : undefined
-      }
+      error={text !== '' && !valid ? QUANTITY_RANGE_ERROR : undefined}
     >
       <QuantityInput
         text={text}

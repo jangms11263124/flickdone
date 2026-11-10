@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, type ReactNode } from 'react';
+import { useId, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { Sparkles } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { TabList, tabPanelProps } from '@/components/ui/tabs';
@@ -40,6 +40,8 @@ type AssistantPanelProps = {
   conditions: ReactNode;
   /** 탭 아래 늘 있는 입력창 */
   composer: ReactNode;
+  /** 입력창 칸. 데스크톱에서 'AI 대화' 탭을 누르면 여기로 포커스를 옮긴다 */
+  composerRef?: RefObject<HTMLTextAreaElement | null>;
   /** 어느 탭을 보든 보여야 하는 오류 (예: 저장 실패). 입력창 바로 위에 둔다 */
   alert?: ReactNode;
   /** 제작 조건 탭 이름 옆 표시 (예: 답할 질문 수) */
@@ -51,7 +53,8 @@ type AssistantPanelProps = {
 
 /**
  * 02 오른쪽 칸 (와이어프레임 v1.1): 'AI 대화(베타) / 제작 조건' 탭과 탭 아래 입력창 하나.
- * 첫 화면(QuoteStart)과 제작 조건 화면이 같이 쓰고, 탭마다 내용만 바꿔 끼운다
+ * 첫 화면(QuoteStart)과 제작 조건 화면이 같이 쓰고, 탭마다 내용만 바꿔 끼운다.
+ * 입력창은 위 구분선과 한 단계 밝은 받침 위에 두어 대화 카드와 다른 층으로 보인다(파랑은 쓰지 않는다, docs/ui-rules.md 2.16)
  */
 export function AssistantPanel({
   tab,
@@ -59,12 +62,19 @@ export function AssistantPanel({
   chat,
   conditions,
   composer,
+  composerRef,
   alert,
   conditionsBadge,
   top,
   className,
 }: Readonly<AssistantPanelProps>) {
   const id = useId();
+  // 'AI 대화'를 마우스로 누르면 바로 쓸 수 있게 입력창으로. 키보드로 탭을 고르는 중이면(detail 0) 탭에 두고,
+  // 터치 화면은 화면 키보드가 올라와 대화를 가리므로 옮기지 않는다 (docs/screens.md 5장 107번)
+  const focusComposer = (value: AssistantTab, event: MouseEvent) => {
+    if (value !== 'chat' || event.detail === 0 || !isFinePointer()) return;
+    composerRef?.current?.focus();
+  };
   return (
     <section
       aria-label="AI 대화 · 제작 조건"
@@ -79,6 +89,7 @@ export function AssistantPanel({
         label="AI 대화 · 제작 조건"
         value={tab}
         onValueChange={onTabChange}
+        onTabClick={focusComposer}
         tabs={[
           {
             value: 'chat',
@@ -114,7 +125,15 @@ export function AssistantPanel({
         {conditions}
       </div>
       {alert && <div className="px-4 pt-3">{alert}</div>}
-      <div className="px-4 pt-3 pb-4">{composer}</div>
+      {/* 입력창 받침: 위 구분선과 한 단계 밝은 바탕. 입력창은 제 바탕(카드색)이라 받침 위에 놓인 칸으로 보인다 */}
+      <div className="mt-3 border-t border-border bg-secondary px-4 pt-3 pb-4">
+        {composer}
+      </div>
     </section>
   );
+}
+
+/** 마우스처럼 정밀한 포인터가 주 입력인 화면(데스크톱). matchMedia가 없으면(테스트) 아니라고 본다 */
+function isFinePointer() {
+  return globalThis.matchMedia?.('(pointer: fine)').matches ?? false;
 }

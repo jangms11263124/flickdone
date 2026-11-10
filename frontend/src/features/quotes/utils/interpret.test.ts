@@ -15,6 +15,8 @@ import {
   interpretErrorMessage,
   interpretNotice,
   listSuggestions,
+  needsTextAnswer,
+  textAskPlaceholder,
 } from './interpret';
 import {
   FUTURE_DATE,
@@ -397,6 +399,34 @@ describe('buildAsks', () => {
     expect(
       buildAsks(other, draftQuote(), materials, new Map()).map((a) => a.key),
     ).toEqual(['missing:2:quantity', 'question:0']);
+  });
+});
+
+describe('textAskPlaceholder', () => {
+  const quote = draftQuote();
+  const asksOf = (result: Parameters<typeof interpretResult>[0]) =>
+    buildAsks(interpretResult(result), quote, materials, new Map());
+
+  it('수량 물음은 칸으로 답해 글 물음으로 치지 않고, 글 물음이 하나면 마침표를 뺀 그 물음이다', () => {
+    const asks = asksOf({
+      missing: [{ itemNo: 2, field: 'quantity' }],
+      questions: ['제작할 품목의 요청 내용을 입력해 주세요.'],
+    });
+    expect(asks.map(needsTextAnswer)).toEqual([false, true]);
+    expect(textAskPlaceholder(asks)).toBe(
+      '제작할 품목의 요청 내용을 입력해 주세요',
+    );
+  });
+
+  it('글 물음이 없거나 둘 이상이면 바꾸지 않는다', () => {
+    expect(
+      textAskPlaceholder(asksOf({ missing: [{ itemNo: 2, field: 'quantity' }] })),
+    ).toBeNull();
+    expect(
+      textAskPlaceholder(
+        asksOf({ questions: ['도색 색상을 알려 주세요.', '용도를 알려 주세요.'] }),
+      ),
+    ).toBeNull();
   });
 });
 

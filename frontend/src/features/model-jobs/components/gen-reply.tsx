@@ -1,10 +1,9 @@
 'use client';
 
 import { useId, useState, type ReactNode } from 'react';
+import { ChatComposer } from '@/components/chat/chat-composer';
 import { Button } from '@/components/ui/button';
-import { Field } from '@/components/ui/field';
 import { Sentences } from '@/components/ui/sentences';
-import { Textarea } from '@/components/ui/textarea';
 import { MAX_MODEL_TEXT, type ModelInterpretation } from '../api/contract';
 
 /** 하지 않는 요청의 이유 코드별 제목 (계약 3장 UNSUPPORTED, 안전 검사 거절은 S15P31D110-227에서 이름 확정) */
@@ -104,7 +103,10 @@ function ReplyFrame({
   );
 }
 
-/** 되물음: 질문 목록과 답 칸. 보낼 답이 있을 때만 '답 보내기'를 켠다 */
+/**
+ * 되물음: 질문 목록과 답 칸. 답 칸은 아래 입력창과 같은 부품이라 키도 같다
+ * (Enter · Ctrl/⌘+Enter 보내기, Shift+Enter 줄바꿈, 보낼 답이 있을 때만 보내기 버튼, docs/screens.md 5장 105번)
+ */
 function ClarifyCard({
   questions,
   text,
@@ -120,13 +122,13 @@ function ClarifyCard({
   const [error, setError] = useState<string | null>(null);
   // 같은 질문이 두 번 와도 한 번만 보인다 (목록 key가 겹치지 않게)
   const unique = [...new Set(questions)];
-  const send = () => {
+  const send = (answer: string) => {
     // 처음 글에 덧붙여 보내므로 합친 길이를 본다
-    if (`${text} ${reply.trim()}`.length > MAX_MODEL_TEXT) {
+    if (`${text} ${answer}`.length > MAX_MODEL_TEXT) {
       setError('답을 더 짧게 써주세요');
       return;
     }
-    onAnswer(reply);
+    onAnswer(answer);
   };
   return (
     <ReplyFrame title="조금 더 알려주세요">
@@ -137,30 +139,19 @@ function ClarifyCard({
           </li>
         ))}
       </ul>
-      {/* 제출 단계 없이 버튼에서 막혀 포커스가 칸으로 가지 않으므로 오류를 바로 읽는다 (docs/ui-rules.md 10.4) */}
-      <Field label="답" error={error ?? undefined} announceError>
-        <Textarea
-          value={reply}
-          placeholder="예: 하얀 고양이, 앉아 있는 모습으로 해주세요"
-          onChange={(event) => {
-            setReply(event.currentTarget.value);
-            setError(null);
-          }}
-          disabled={answering}
-          className="min-h-16"
-        />
-      </Field>
-      <div className="flex flex-wrap gap-2">
-        <Button
-          variant="primary"
-          onClick={send}
-          disabled={reply.trim() === ''}
-          loading={answering}
-          loadingText="보내는 중"
-        >
-          답 보내기
-        </Button>
-      </div>
+      <ChatComposer
+        label="답"
+        placeholder="예: 하얀 고양이, 앉아 있는 모습으로 해주세요"
+        keyHint
+        value={reply}
+        onValueChange={(next) => {
+          setReply(next);
+          setError(null);
+        }}
+        onSend={send}
+        error={error}
+        sending={answering}
+      />
     </ReplyFrame>
   );
 }

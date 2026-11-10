@@ -289,6 +289,38 @@ describe('QuoteStart', () => {
     expect(within(log()).getByText('금요일까지')).toBeTruthy();
   });
 
+  it('데스크톱에서 AI 대화 탭을 마우스로 누르면 입력창으로 포커스를 옮긴다 (처음 열 때 · 키보드 · 터치 화면은 그대로)', () => {
+    let fine = true;
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(pointer: fine)' ? fine : false,
+    }));
+    try {
+      render(<QuoteStart />);
+      const chatTab = screen.getByRole('tab', { name: /AI 대화/ });
+      expect(document.activeElement).not.toBe(composer());
+
+      // 키보드로 고르면(Enter · Space, detail 0) 탭에 둔다
+      chatTab.focus();
+      fireEvent.click(chatTab, { detail: 0 });
+      expect(document.activeElement).toBe(chatTab);
+      // 제작 조건 탭을 눌러도 옮기지 않는다
+      const conditionsTab = screen.getByRole('tab', { name: '제작 조건' });
+      fireEvent.click(conditionsTab, { detail: 1 });
+      expect(document.activeElement).not.toBe(composer());
+
+      fireEvent.click(chatTab, { detail: 1 });
+      expect(document.activeElement).toBe(composer());
+
+      // 터치 화면은 화면 키보드가 대화를 가리므로 옮기지 않는다
+      fine = false;
+      conditionsTab.focus();
+      fireEvent.click(chatTab, { detail: 1 });
+      expect(document.activeElement).not.toBe(composer());
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('모델이 없을 때 제작 조건 탭은 채울 네 가지를 미리 보여 준다', () => {
     render(<QuoteStart />);
     fireEvent.click(screen.getByRole('tab', { name: '제작 조건' }));

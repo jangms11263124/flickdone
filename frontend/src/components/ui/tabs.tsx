@@ -1,6 +1,11 @@
 'use client';
 
-import { useRef, type KeyboardEvent, type ReactNode } from 'react';
+import {
+  useRef,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+} from 'react';
 import { cn } from '@/lib/utils';
 
 export type TabItem<T extends string> = {
@@ -16,6 +21,8 @@ type TabListProps<T extends string> = {
   tabs: readonly TabItem<T>[];
   value: T;
   onValueChange: (value: T) => void;
+  /** 탭을 눌렀다(마우스 · 손가락 · Enter · Space). 화살표로 옮길 때는 부르지 않는다. 마우스면 event.detail이 1 이상이다 */
+  onTabClick?: (value: T, event: MouseEvent<HTMLButtonElement>) => void;
   className?: string;
 };
 
@@ -33,6 +40,7 @@ export function TabList<T extends string>({
   tabs,
   value,
   onValueChange,
+  onTabClick,
   className,
 }: Readonly<TabListProps<T>>) {
   const refs = useRef(new Map<T, HTMLButtonElement>());
@@ -77,7 +85,10 @@ export function TabList<T extends string>({
             aria-selected={selected}
             aria-controls={panelId(id, tab.value)}
             tabIndex={selected ? 0 : -1}
-            onClick={() => onValueChange(tab.value)}
+            onClick={(event) => {
+              onValueChange(tab.value);
+              onTabClick?.(tab.value, event);
+            }}
             onKeyDown={(event) => move(event, index)}
             className={cn(
               'flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-button px-3 text-label transition-colors',

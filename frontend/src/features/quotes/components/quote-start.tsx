@@ -264,6 +264,7 @@ export function QuoteStart() {
         <AssistantPanel
           tab={tab}
           onTabChange={setTab}
+          composerRef={composerRef}
           chat={
             <>
               <ChatLog
