@@ -24,8 +24,8 @@ import {
   type exhibitPatchSchema,
 } from './exhibits.schema';
 
-/** 공개 조회 IP당 한도. 전시장 와이파이 하나에 방문자가 몰려도 넉넉하게 */
-const PUBLIC_IP_LIMIT = { count: 120, windowSeconds: 60 };
+/** 공개 조회 IP당 한도 */
+const PUBLIC_IP_LIMIT = { count: 60, windowSeconds: 60 };
 
 type Exhibit = typeof exhibits.$inferSelect;
 
