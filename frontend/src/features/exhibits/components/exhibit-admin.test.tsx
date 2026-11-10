@@ -88,11 +88,15 @@ describe('ExhibitAdmin', () => {
     const one = await row('물레방아');
     expect(within(one).getByText('없음')).toBeTruthy();
     expect(within(one).getByText('공개')).toBeTruthy();
-    expect(within(one).getByRole('button', { name: '3번 음성 올리기' }));
+    expect(
+      within(one).getByRole('button', { name: '3번 음성 올리기' }),
+    ).toBeTruthy();
     const two = await row('종이배');
     expect(within(two).getByText('있음')).toBeTruthy();
     expect(within(two).getByText('숨김')).toBeTruthy();
-    expect(within(two).getByRole('button', { name: '20번 다시 보이기' }));
+    expect(
+      within(two).getByRole('button', { name: '20번 다시 보이기' }),
+    ).toBeTruthy();
     expect(screen.getByText('작품 2개')).toBeTruthy();
   });
 

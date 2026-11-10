@@ -50,12 +50,12 @@ function sinoKorean(run: string): number {
   let pending: number | null = null;
   let lastUnit = Infinity;
   for (const char of run) {
-    const unit = UNITS[char];
-    if (unit === undefined) {
+    if (!(char in UNITS)) {
       if (pending !== null) return Number.NaN; // "이삼십"처럼 숫자가 이어짐
       pending = DIGITS[char] ?? Number.NaN;
       continue;
     }
+    const unit = UNITS[char];
     if (unit >= lastUnit) return Number.NaN; // "십백"처럼 단위 순서가 틀림
     total += (pending ?? 1) * unit;
     pending = null;

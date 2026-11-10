@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type SubmitEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -32,6 +32,15 @@ function lookupFailure(error: unknown, number: number): string {
   if (isApiError(error) && error.status === 429)
     return '잠시 후 다시 시도해주세요.';
   return '작품을 불러오지 못했어요. 다시 시도해주세요.';
+}
+
+/** 화면 읽기 프로그램에 알릴 글 */
+function statusText(lookup: Lookup): string {
+  if (lookup.status === 'loading')
+    return `${lookup.number}번 작품을 찾는 중이에요.`;
+  if (lookup.status === 'ready')
+    return `${lookup.exhibit.number}번 ${lookup.exhibit.title}`;
+  return '';
 }
 
 /**
@@ -84,7 +93,7 @@ export function ExhibitGuide() {
     onFailure: (failure) => setNotice(SPEECH_MESSAGE[failure]),
   });
 
-  const submit = (event: FormEvent) => {
+  const submit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     const number = parseTypedNumber(text);
     if (number === null) {
@@ -146,11 +155,7 @@ export function ExhibitGuide() {
       </form>
       {/* 처음부터 있는 영역에서 글만 바꿔야 읽는다 (docs/ui-rules.md 10.4) */}
       <p role="status" className="sr-only">
-        {lookup.status === 'loading'
-          ? `${lookup.number}번 작품을 찾는 중이에요.`
-          : exhibit
-            ? `${exhibit.number}번 ${exhibit.title}`
-            : ''}
+        {statusText(lookup)}
       </p>
       {notice && (
         <p

@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type SubmitEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -39,7 +39,7 @@ type Props = {
 };
 
 /** 작품 등록·고치기 (POST /admin/exhibits, PATCH /admin/exhibits/{exhibitId}). 요청 중에는 닫히지 않는다 */
-export function ExhibitDialog({ exhibit, onClose, onSaved }: Props) {
+export function ExhibitDialog({ exhibit, onClose, onSaved }: Readonly<Props>) {
   const [form, setForm] = useState<ExhibitForm>(
     exhibit ? formOf(exhibit) : EMPTY_FORM,
   );
@@ -57,7 +57,7 @@ export function ExhibitDialog({ exhibit, onClose, onSaved }: Props) {
     setFailure(null);
   };
 
-  const submit = async (event: FormEvent) => {
+  const submit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (sending.current) return;
     const checked = validateExhibit(form);

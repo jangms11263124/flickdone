@@ -30,6 +30,12 @@ export type SpeechFailure = 'NOT_UNDERSTOOD' | 'MIC_BLOCKED' | 'FAILED';
 
 const noop = () => () => {};
 
+function failureOf(error: string): SpeechFailure {
+  if (error === 'not-allowed' || error === 'service-not-allowed')
+    return 'MIC_BLOCKED';
+  return error === 'no-speech' ? 'NOT_UNDERSTOOD' : 'FAILED';
+}
+
 /**
  * 번호 말하기 (브라우저 음성 인식, ko-KR). 지원하지 않는 브라우저(파이어폭스 등)는 supported=false라 버튼을 숨긴다.
  * 인식한 후보 문장을 차례로 숫자로 바꿔 처음 읽힌 번호를 넘긴다
@@ -72,13 +78,7 @@ export function useNumberSpeech(handlers: {
     recognition.onerror = ({ error }) => {
       if (error === 'aborted') return;
       settled = true;
-      latest.current.onFailure(
-        error === 'not-allowed' || error === 'service-not-allowed'
-          ? 'MIC_BLOCKED'
-          : error === 'no-speech'
-            ? 'NOT_UNDERSTOOD'
-            : 'FAILED',
-      );
+      latest.current.onFailure(failureOf(error));
     };
     recognition.onend = () => {
       active.current = null;

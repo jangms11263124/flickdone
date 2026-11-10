@@ -25,9 +25,10 @@ const exhibit: PublicExhibit = {
   audioUrl: 'https://storage.test/exhibits/a.mp3?get',
 };
 
-/** 크롬의 webkitSpeechRecognition 흉내. 마지막으로 만든 인식기를 밖에서 움직인다 */
+/** 크롬의 webkitSpeechRecognition 흉내. 시작한 인식기를 모아 두고 마지막 것을 밖에서 움직인다 */
+const started: FakeRecognition[] = [];
+const lastRecognition = () => started.at(-1);
 class FakeRecognition {
-  static last: FakeRecognition | null = null;
   lang = '';
   interimResults = true;
   maxAlternatives = 1;
@@ -36,7 +37,7 @@ class FakeRecognition {
   onerror: ((event: { error: string }) => void) | null = null;
   onend: (() => void) | null = null;
   start = vi.fn(() => {
-    FakeRecognition.last = this;
+    started.push(this);
   });
   abort = vi.fn();
   hear(...transcripts: string[]) {
@@ -64,7 +65,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
-  FakeRecognition.last = null;
+  started.length = 0;
 });
 
 const numberInput = () => screen.getByLabelText('작품 번호');
@@ -165,8 +166,8 @@ describe('ExhibitGuide', () => {
     const calls = fakeBackend({ [LOOKUP_12]: () => json(200, exhibit) });
     render(<ExhibitGuide />);
     fireEvent.click(screen.getByRole('button', { name: '말하기' }));
-    expect(FakeRecognition.last?.lang).toBe('ko-KR');
-    FakeRecognition.last?.hear('안녕하세요', '십이 번');
+    expect(lastRecognition()?.lang).toBe('ko-KR');
+    lastRecognition()?.hear('안녕하세요', '십이 번');
     expect((numberInput() as HTMLInputElement).value).toBe('12');
     expect(
       await screen.findByRole('heading', { level: 2, name: '물레방아' }),
@@ -177,12 +178,12 @@ describe('ExhibitGuide', () => {
   it.each([
     [
       '알아듣지 못함',
-      () => FakeRecognition.last?.hear('안녕하세요'),
+      () => lastRecognition()?.hear('안녕하세요'),
       '번호를 다시 말해주세요.',
     ],
     [
       '마이크 거부',
-      () => FakeRecognition.last?.fail('not-allowed'),
+      () => lastRecognition()?.fail('not-allowed'),
       '마이크를 쓸 수 없어요. 번호를 입력해주세요.',
     ],
   ])('말하기 실패(%s)는 안내하고 부르지 않는다', (_, act, message) => {
