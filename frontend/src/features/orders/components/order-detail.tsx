@@ -165,7 +165,7 @@ function OrderDetailView({
           <OrderItemsCard
             items={order.items}
             names={names}
-            cardAction={
+            footerAction={
               order.items.length > 0 && (
                 <OrderRequoteAction
                   orderNo={order.orderNo}

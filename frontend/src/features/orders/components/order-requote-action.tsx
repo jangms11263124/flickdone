@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import {
@@ -24,11 +25,22 @@ import {
   type OrderItem,
 } from '../api/order-detail-api';
 
-function requoteError(error: unknown, items: OrderItem[]): string {
+function requoteError(error: unknown, items: OrderItem[]): ReactNode {
   if (!isApiError(error)) return createQuoteErrorMessage(error);
   switch (error.status) {
     case 0:
-      return '새 견적이 만들어졌는지 확인하지 못했어요. 다시 시도하기 전에 내 견적을 확인해주세요.';
+      return (
+        <>
+          새 견적이 만들어졌는지 확인하지 못했어요. 다시 시도하기 전에{' '}
+          <Link
+            href="/quotes"
+            className="font-semibold underline underline-offset-4"
+          >
+            내 견적
+          </Link>
+          을 확인해주세요.
+        </>
+      );
     case 401:
       return '로그인이 만료됐어요. 다시 로그인해주세요.';
     case 403:
@@ -56,7 +68,7 @@ export function OrderRequoteAction({
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ReactNode>(null);
   // 다시 보내면 서버에서 견적이 한 장 더 생겨 화면 이동이 끝날 때까지 잠근다.
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
@@ -108,7 +120,9 @@ export function OrderRequoteAction({
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger asChild>
-        <Button variant="secondary">다시 견적 받기</Button>
+        <Button variant="secondary" className="w-full">
+          다시 견적 받기
+        </Button>
       </DialogTrigger>
       <DialogContent>
         <DialogHeader showCloseButton={false}>

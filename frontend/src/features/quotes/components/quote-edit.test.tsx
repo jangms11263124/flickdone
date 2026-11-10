@@ -305,7 +305,7 @@ afterEach(() => {
   sessionStorage.clear();
 });
 
-it('다시 견적에서 이전 주문 조건은 읽기 전용으로 보이고 금액은 현재 옵션으로 조회한다', async () => {
+it('다시 견적에서 참고 조건은 읽기 전용으로 보이고 금액은 현재 옵션으로 조회한다', async () => {
   const quote = singleQuote();
   quote.items[0].draftOptions = {
     materialCode: 'RETIRED_RESIN',
@@ -314,7 +314,7 @@ it('다시 견적에서 이전 주문 조건은 읽기 전용으로 보이고 �
     layerHeightMm: 0.1,
   };
   const calls = renderScreen(quote);
-  await screen.findByText('이전 주문 조건');
+  await screen.findByText('참고 조건');
   expect(
     screen.getByText(/RETIRED_RESIN.*2개.*0.1mm 적층.*RETIRED_FINISH/),
   ).toBeTruthy();

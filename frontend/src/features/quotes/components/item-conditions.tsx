@@ -96,7 +96,7 @@ export function ItemConditions({
       )}
 
       {draftOptions && (
-        <PreviousOrderConditions
+        <ReferenceConditions
           options={draftOptions}
           materials={materials}
           finishes={finishes}
@@ -158,7 +158,7 @@ export function ItemConditions({
   );
 }
 
-function PreviousOrderConditions({
+function ReferenceConditions({
   options,
   materials,
   finishes,
@@ -179,11 +179,10 @@ function PreviousOrderConditions({
   ];
   return (
     <div className="grid gap-1 rounded-card bg-secondary p-3 text-label">
-      <p className="font-semibold">이전 주문 조건</p>
+      <p className="font-semibold">참고 조건</p>
       <p className="wrap-anywhere">{conditions.filter(Boolean).join(' · ')}</p>
       <p className="text-muted-foreground">
-        새 견적에는 현재 선택할 수 있는 조건만 채웠어요. 금액은 현재 정책으로
-        계산돼요.
+        금액은 편집 칸에서 선택한 조건과 현재 정책으로 계산돼요.
       </p>
     </div>
   );

@@ -112,6 +112,10 @@ describe('07 주문 품목 다시 견적', () => {
       orderDetail({ status: 'CANCELLED' }),
     );
     render(<OrderDetail />);
+    const itemCard = await screen.findByRole('region', { name: '품목 2개' });
+    expect(itemCard.lastElementChild).toBe(
+      within(itemCard).getByRole('button', { name: '다시 견적 받기' }),
+    );
     const dialog = await openRequote();
     const first = dialog.getByRole('checkbox', { name: /bracket_v3.stl/ });
     const second = dialog.getByRole('checkbox', { name: /cover_plate.stl/ });
@@ -154,6 +158,21 @@ describe('07 주문 품목 다시 견적', () => {
     fireEvent.click(submit());
     await waitFor(() => expect(navigation.push).toHaveBeenCalled());
     expect(countCalls(calls, POST_REQUOTE)).toBe(2);
+  });
+
+  it('연결이 끊기면 내 견적에서 생성 여부를 확인할 수 있게 한다', async () => {
+    const calls = backend({
+      [POST_REQUOTE]: () => Promise.reject(new TypeError('연결 끊김')),
+    });
+    render(<OrderDetail />);
+    const dialog = await openRequote();
+    fireEvent.click(dialog.getByRole('button', { name: '새 견적 만들기' }));
+    const alert = await dialog.findByRole('alert');
+    expect(
+      within(alert).getByRole('link', { name: '내 견적' }).getAttribute('href'),
+    ).toBe('/quotes');
+    expect(countCalls(calls, POST_REQUOTE)).toBe(1);
+    expect(navigation.push).not.toHaveBeenCalled();
   });
 
   it.each([
