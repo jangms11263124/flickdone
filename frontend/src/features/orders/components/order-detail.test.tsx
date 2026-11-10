@@ -26,11 +26,14 @@ vi.mock('@/lib/save-file', () => ({ saveFile }));
 
 const navigation = vi.hoisted(() => ({
   orderNo: 'ORD-261020-0003',
+  search: '',
   push: vi.fn(),
+  replace: vi.fn(),
 }));
 vi.mock('next/navigation', () => ({
   useParams: () => ({ orderNo: navigation.orderNo }),
   useRouter: () => navigation,
+  useSearchParams: () => new URLSearchParams(navigation.search),
 }));
 
 type Routes = Parameters<typeof fakeBackend>[0];
@@ -71,7 +74,9 @@ function deferred<T>() {
 beforeEach(() => {
   setAccessToken('test-token');
   navigation.orderNo = ORDER_NO;
+  navigation.search = '';
   navigation.push.mockClear();
+  navigation.replace.mockClear();
 });
 afterEach(() => {
   cleanup();
@@ -79,9 +84,13 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-// 07 제목은 주문 상태(화면 읽기 프로그램에는 '주문 상태 제작 중')
-const loaded = () =>
-  screen.findByRole('heading', { level: 1, name: /^주문 상태/ });
+// 07 제목은 지금 상황을 고객의 말로('만들고 있어요'). 상태 코드는 data-status에 있다
+const loaded = async () => {
+  await waitFor(() =>
+    expect(document.querySelector('h1[data-status]')).not.toBeNull(),
+  );
+  return screen.getByRole('heading', { level: 1 });
+};
 /** 다른 탭에 갔다가 5초 넘게 지난 뒤 돌아온다 (조용한 재조회) */
 const returnToTab = async () => {
   vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 6_000);
@@ -380,7 +389,7 @@ describe('07 고객 주문 취소', () => {
     ).toBeTruthy();
     expect(confirm(dialog)).toHaveProperty('disabled', true);
     fireEvent.click(within(dialog).getByRole('button', { name: '돌아가기' }));
-    expect(document.body.textContent).toContain('주문 상태 제작 대기');
+    expect(document.body.textContent).toContain('출력 순서를 기다려요');
     expect(screen.queryByRole('button', { name: '주문 취소' })).toBeNull();
     expect(countCalls(calls, POST_CANCEL)).toBe(1);
     expect(countCalls(calls, BASE)).toBe(2);
@@ -460,7 +469,7 @@ describe('07 주문 상세 (고객)', () => {
 
     expect(screen.getByText(ORDER_NO)).toBeTruthy();
     expect(document.body.textContent).toContain('2026-10-20 10:00');
-    expect(document.body.textContent).toContain('주문 상태 제작 중');
+    expect(document.body.textContent).toContain('만들고 있어요');
     expect(document.body.textContent).toContain('주문·결제 완료');
   });
 
@@ -588,32 +597,42 @@ describe('07 주문 상세 (고객)', () => {
     [
       'PRINTING',
       { statusOccurredAt: '2026-10-21T01:00:00Z' },
-      '10월 21일부터 출력하고 있어요',
+      '만들고 있어요',
+      '10월 21일 (수)에 출력을 시작했어요',
     ],
-    ['QUEUED', {}, '출력 순서를 기다리고 있어요'],
+    ['QUEUED', {}, '출력 순서를 기다려요'],
     [
       'SHIPPED',
       { statusOccurredAt: '2026-10-24T16:00:00Z' },
-      '10월 25일에 보냈어요',
+      '보냈어요',
+      '10월 25일 (일)에 출고했어요',
     ],
     [
       'CANCELLED',
       { paymentStatus: 'REFUNDED' },
-      '주문을 취소했어요. 1,821,160원을 환불했어요',
+      '주문을 취소했어요',
+      '1,821,160원을 환불했어요',
     ],
     [
       'CANCELLED',
       { paymentStatus: 'UNPAID' },
-      '주문을 취소했어요. 결제 전이라 낼 돈은 없어요',
+      '주문을 취소했어요',
+      '결제 전이라 낼 돈은 없어요',
+    ],
+    [
+      'REJECTED',
+      { paymentStatus: 'REFUND_REQUESTED' },
+      '주문을 진행할 수 없어요',
+      '1,821,160원을 환불하고 있어요',
     ],
   ] as const)(
-    '제목 아래에 %s 상태에서 지금 무슨 일이 일어나는지 한 줄로 알린다',
-    async (status, patch, sentence) => {
+    '%s 상태는 제목이 지금 상황을, 제목 아래 한 줄이 그 밖의 것을 알린다',
+    async (status, patch, title, sentence?: string) => {
       backend({}, orderDetail({ status, ...patch }));
       render(<OrderDetail />);
-      await loaded();
-      const header = screen.getByRole('heading', { level: 1 }).parentElement!;
-      expect(text(header)).toContain(sentence);
+      const heading = await loaded();
+      expect(text(heading)).toBe(title);
+      if (sentence) expect(text(heading.parentElement!)).toContain(sentence);
     },
   );
 
@@ -741,9 +760,14 @@ describe('07 주문 상세 (고객)', () => {
     expect(
       within(header).getByRole('button', { name: '계좌번호 복사' }),
     ).toBeTruthy();
+    expect(head).toContain('입금이 확인되면 제작을 시작해요. 6영업일쯤 걸려요');
     // 같은 계좌를 결제 카드에서 다시 보이지 않는다
     expect(text(card('결제'))).not.toContain('000-0000-0000-00');
-    expect(document.body.textContent).toContain('주문·결제 대기');
+    // 제목이 입금을 기다린다고 말해 '결제 대기' 배지를 되풀이하지 않고, 운영 용어 '접수'를 제목에 두지 않는다
+    expect(text(screen.getByRole('heading', { level: 1 }))).toBe(
+      '입금을 기다려요',
+    );
+    expect(document.body.textContent).not.toContain('결제 대기');
   });
 
   it('결제 전에 취소된 주문은 결제 없음이고 결제 안내를 하지 않는다', async () => {
@@ -932,7 +956,7 @@ describe('07 주문 상세 갱신', () => {
     await loaded();
     expect(screen.getByText('ORD-B')).toBeTruthy();
     expect(screen.queryByText('ORD-A')).toBeNull();
-    expect(document.body.textContent).toContain('주문 상태 확인 중');
+    expect(document.body.textContent).toContain('파일을 확인하고 있어요');
   });
 
   it('주소의 주문번호는 풀어서 요청하고 다시 안전하게 인코딩한다', async () => {
@@ -960,7 +984,7 @@ describe('07 주문 상세 갱신', () => {
     render(<OrderDetail />);
     await loaded();
     await screen.findByRole('list', { name: '주문 상태 타임라인' });
-    expect(document.body.textContent).toContain('주문 상태 제작 중');
+    expect(document.body.textContent).toContain('만들고 있어요');
 
     // 다른 운영자가 제작을 마치고 출고했다
     current = orderDetail({ status: 'SHIPPED' });
@@ -979,7 +1003,7 @@ describe('07 주문 상세 갱신', () => {
     expect(screen.queryByText('주문을 불러오는 중이에요')).toBeNull();
     expect(screen.getByText('bracket_v3.stl')).toBeTruthy();
     await vi.waitFor(() =>
-      expect(document.body.textContent).toContain('주문 상태 출고'),
+      expect(document.body.textContent).toContain('보냈어요'),
     );
     await vi.waitFor(() => {
       const nodes = within(
@@ -1077,7 +1101,11 @@ describe('07 주문 상세 부분 갱신 실패 (결제 안내가 모순되지 �
     detailFails = true;
     await returnToTab();
     const alert = screen.getByRole('alert');
-    expect(document.body.textContent).toContain('주문·결제 대기');
+    // 상세는 결제 전으로 남아 있지만 결제 기록이 더 새로워 제목은 입금을 확인했다고 말하고, 어긋나는 '결제 대기' 배지는 두지 않는다
+    expect(text(screen.getByRole('heading', { level: 1 }))).toBe(
+      '입금을 확인했어요',
+    );
+    expect(document.body.textContent).not.toContain('결제 대기');
 
     detailFails = false;
     detail = orderDetail({ status: 'REVIEWING', paymentStatus: 'PAID' });
@@ -1087,7 +1115,7 @@ describe('07 주문 상세 부분 갱신 실패 (결제 안내가 모순되지 �
 
     await vi.waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
     expect(document.body.textContent).toContain('주문·결제 완료');
-    expect(document.body.textContent).toContain('주문 상태 확인 중');
+    expect(document.body.textContent).toContain('파일을 확인하고 있어요');
     for (const note of PAID_NOTE)
       expect(document.body.textContent).not.toContain(note);
   });
@@ -1179,5 +1207,147 @@ describe('07 주문 상세 부분 갱신 실패 (결제 안내가 모순되지 �
     await screen.findByText('ORD-B');
 
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
+describe('07 주문 직후 확인 · 예상 납기', () => {
+  const LIST = 'GET /api/v1/orders';
+  const listBody = (expectedDueDate: string | null) =>
+    json(200, {
+      items: [{ orderNo: ORDER_NO, expectedDueDate }],
+      page: 1,
+      size: 20,
+      total: 1,
+    });
+  const unpaid = () =>
+    orderDetail({ status: 'RECEIVED', paymentStatus: 'UNPAID' });
+
+  it('주문하고 처음 오면(?placed=1) 제목이 주문했어요이고, 표시는 주소에서 지워 이 화면에 있는 동안만 유지한다', async () => {
+    navigation.search = 'placed=1';
+    backend({ [`${BASE}/payments`]: () => paymentsBody([]) }, unpaid());
+    const { rerender } = render(<OrderDetail />);
+    const heading = await loaded();
+    expect(text(heading)).toBe('주문했어요');
+    expect(navigation.replace).toHaveBeenCalledWith(`/orders/${ORDER_NO}`, {
+      scroll: false,
+    });
+    // 할 일(입금)은 제목 바로 아래, '결제 대기' 배지는 되풀이하지 않는다
+    const head = text(heading.parentElement!);
+    expect(head).toContain('1,821,160원을 입금해주세요');
+    expect(head).toContain('입금이 확인되면 제작을 시작해요. 6영업일쯤 걸려요');
+    expect(head).not.toContain('결제 대기');
+    await expectNoAxeViolations();
+
+    // 화면 읽기 프로그램이 '주문했어요'와 할 일을 바로 읽게 제목으로 포커스를 옮긴다
+    expect(document.activeElement).toBe(heading);
+    expect(heading.getAttribute('aria-describedby')).toBeTruthy();
+    expect(
+      document.getElementById(heading.getAttribute('aria-describedby')!)
+        ?.textContent,
+    ).toBe('1,821,160원을 입금해주세요');
+
+    // 주소에서 표시가 지워져도 같은 화면에서는 그대로
+    navigation.search = '';
+    rerender(<OrderDetail />);
+    expect(text(screen.getByRole('heading', { level: 1 }))).toBe('주문했어요');
+  });
+
+  it('새로고침 · 다시 방문(표시 없음)에는 평소 제목이고 주소를 바꾸지 않는다', async () => {
+    backend({ [`${BASE}/payments`]: () => paymentsBody([]) }, unpaid());
+    render(<OrderDetail />);
+    const heading = await loaded();
+    expect(text(heading)).toBe('입금을 기다려요');
+    expect(navigation.replace).not.toHaveBeenCalled();
+    // 평소에는 포커스를 옮기지 않는다
+    expect(document.activeElement).not.toBe(heading);
+    expect(heading.hasAttribute('tabindex')).toBe(false);
+  });
+
+  it('방금 주문했어도 이미 결제가 확인된 주문이면 지금 상황을 보인다', async () => {
+    navigation.search = 'placed=1';
+    backend({}, orderDetail({ status: 'RECEIVED', paymentStatus: 'PAID' }));
+    render(<OrderDetail />);
+    expect(text(await loaded())).toBe('입금을 확인했어요');
+  });
+
+  it('결제한 진행 중 주문은 주문 목록의 예상 납기로 언제 보내는지 알린다', async () => {
+    const calls = backend({ [LIST]: () => listBody('2026-11-10') });
+    render(<OrderDetail />);
+    const heading = await loaded();
+    expect(text(heading)).toBe('만들고 있어요');
+    await waitFor(() =>
+      expect(text(heading.parentElement!)).toContain(
+        '11월 10일 (화)쯤 보내드려요',
+      ),
+    );
+    const list = calls.find((call) => call.path.startsWith('/api/v1/orders?'));
+    const query = new URL(list!.path, 'http://localhost').searchParams;
+    expect(query.get('q')).toBe(ORDER_NO);
+    expect(query.get('status')).toBe('ALL');
+    expect(query.get('due')).toBe('ALL');
+  });
+
+  it('예상 납기를 받는 동안에는 날짜 없는 문장을 먼저 보이지 않는다', async () => {
+    const reply = deferred<Response>();
+    backend({ [LIST]: () => reply.promise });
+    render(<OrderDetail />);
+    const heading = await loaded();
+    expect(text(heading.parentElement!)).not.toContain('출력을 시작했어요');
+    await act(async () => reply.resolve(listBody('2026-11-10')));
+    await waitFor(() =>
+      expect(text(heading.parentElement!)).toContain(
+        '11월 10일 (화)쯤 보내드려요',
+      ),
+    );
+  });
+
+  it('예상 납기를 다시 받다 실패하면 보이던 날짜를 그대로 둔다', async () => {
+    let fail = false;
+    backend({
+      [LIST]: () =>
+        fail ? apiError(503, 'SERVICE_UNAVAILABLE') : listBody('2026-11-10'),
+    });
+    render(<OrderDetail />);
+    const heading = await loaded();
+    await waitFor(() =>
+      expect(text(heading.parentElement!)).toContain(
+        '11월 10일 (화)쯤 보내드려요',
+      ),
+    );
+    fail = true;
+    await returnToTab();
+    expect(text(heading.parentElement!)).toContain(
+      '11월 10일 (화)쯤 보내드려요',
+    );
+  });
+
+  it('예상 납기를 못 받으면 날짜 없이 출력을 시작한 날을 알린다', async () => {
+    backend(
+      { [LIST]: () => apiError(503, 'SERVICE_UNAVAILABLE') },
+      orderDetail({ statusOccurredAt: '2026-10-21T01:00:00Z' }),
+    );
+    render(<OrderDetail />);
+    const heading = await loaded();
+    await waitFor(() =>
+      expect(text(heading.parentElement!)).toContain(
+        '10월 21일 (수)에 출력을 시작했어요',
+      ),
+    );
+    expect(text(heading.parentElement!)).not.toContain('쯤 보내드려요');
+  });
+
+  it.each([
+    ['결제 전', { status: 'RECEIVED', paymentStatus: 'UNPAID' }],
+    ['출고', { status: 'SHIPPED' }],
+    ['취소', { status: 'CANCELLED', paymentStatus: 'REFUNDED' }],
+  ] as const)('%s 주문은 예상 납기를 받지 않는다', async (_, patch) => {
+    const calls = backend(
+      { [`${BASE}/payments`]: () => paymentsBody([]) },
+      orderDetail(patch),
+    );
+    render(<OrderDetail />);
+    await loaded();
+    await screen.findByText('결제 내역이 아직 없어요');
+    expect(countCalls(calls, LIST)).toBe(0);
   });
 });

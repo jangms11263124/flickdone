@@ -83,7 +83,7 @@ const SHIPPING_SENT = {
     postalCode: '06220',
     address1: '서울 강남구 테헤란로 212 (역삼동)',
   },
-  consents: { shippingPrivacy: true, statusNotifications: true },
+  consents: { shippingPrivacy: true, statusNotifications: false },
 };
 
 /** 주소 찾기로 주소를 고르고 배송 정보 수집 · 이용에 동의한다 (받는 분 · 연락처는 회원 정보로 채워져 있다) */
@@ -172,7 +172,7 @@ describe('QuoteOrder', () => {
     fireEvent.click(confirmButton());
 
     await waitFor(() =>
-      expect(router.push).toHaveBeenCalledWith('/orders/ORD-1'),
+      expect(router.push).toHaveBeenCalledWith('/orders/ORD-1?placed=1'),
     );
     expect(calls.at(-1)?.body).toEqual({
       quoteNo: 'Q-1',
@@ -254,9 +254,9 @@ describe('QuoteOrder', () => {
       screen.getByRole('textbox', { name: '배송 요청 (선택)' }),
       { target: { value: '문 앞' } },
     );
-    // 진행 알림은 처음부터 받기. 끄면 false로 보낸다
+    // [선택] 진행 알림은 처음에 비워 둔다. 고르면 true로 보낸다
     const notify = screen.getByRole('checkbox', { name: /알림 메일 받기/ });
-    expect(notify).toHaveProperty('checked', true);
+    expect(notify).toHaveProperty('checked', false);
     fireEvent.click(notify);
     fireEvent.click(confirmButton());
 
@@ -265,7 +265,7 @@ describe('QuoteOrder', () => {
       quoteNo: 'Q-1',
       revisionNo: 2,
       shipping: { ...SHIPPING_SENT.shipping, address2: '12층', note: '문 앞' },
-      consents: { shippingPrivacy: true, statusNotifications: false },
+      consents: { shippingPrivacy: true, statusNotifications: true },
     });
   });
 
