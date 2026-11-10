@@ -68,6 +68,14 @@ export function fetchQuote(
   return apiRequest<QuoteDetail>(quotePath(quoteNo), { signal });
 }
 
+/**
+ * 작성 중 견적 버리기. 되돌릴 수 없고 붙인 사양서도 지워진다. 성공은 204(본문 없음)
+ * (DELETE /quotes/{quoteNo}, 없거나 이미 버린 견적은 404, DRAFT가 아니면 409 QUOTE_NOT_EDITABLE)
+ */
+export function discardQuote(quoteNo: string): Promise<void> {
+  return apiRequest<void>(quotePath(quoteNo), { method: 'DELETE' });
+}
+
 /** 품목 추가 → 새 품목 번호 (POST /quotes/{quoteNo}/items) */
 export function addQuoteItem(quoteNo: string, fileId: string) {
   return apiRequest<ApiResponse<'/quotes/{quoteNo}/items', 'post'>>(
