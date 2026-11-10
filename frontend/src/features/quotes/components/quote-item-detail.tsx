@@ -1,4 +1,4 @@
-import type { ReactNode, Ref } from 'react';
+import { Fragment, type ReactNode, type Ref } from 'react';
 import { DfmCheckBadge } from '@/components/status/status-badge';
 import { Money, Quantity } from '@/components/ui/amount';
 import { Sentences } from '@/components/ui/sentences';
@@ -8,7 +8,7 @@ import {
   DFM_FAIL_UNLISTED,
   dfmRuleName,
   itemConditions,
-  itemTitle,
+  itemNoLabel,
   lineBreakdown,
 } from '../utils/quote-sheet';
 import { AMOUNT_ROW } from './quote-summary';
@@ -39,9 +39,13 @@ export function QuoteItemDetail({
           id="quote-item-title"
           ref={headingRef}
           tabIndex={-1}
-          className="scroll-mt-4 font-mono text-section [overflow-wrap:anywhere]"
+          className="scroll-mt-4 text-title font-semibold [overflow-wrap:anywhere]"
         >
-          {itemTitle(item)}
+          {/* 품목 번호는 목록과 맞춰 보는 값이라 이름 앞에 옅게. 이름은 본문 글꼴로 줄여 제목(h1)과 겨루지 않게 한다 */}
+          <span className="font-mono font-normal text-muted-foreground tabular-nums">
+            {itemNoLabel(item.itemNo)}
+          </span>{' '}
+          <BreakableName name={item.file.name ?? '이름 없는 파일'} />
         </h2>
         <p className="text-body text-muted-foreground">
           {conditions.join(' · ')}
@@ -57,6 +61,22 @@ export function QuoteItemDetail({
       <DfmChecks item={item} />
     </section>
   );
+}
+
+/**
+ * 띄어쓰기 없는 파일 이름이 낱말 중간(moun|t_bracket)에서 끊기지 않게 _ · - · . 뒤에 줄바꿈 자리를 둔다.
+ * 그 자리로도 안 들어가는 긴 조각만 overflow-wrap:anywhere로 끊는다
+ */
+function BreakableName({ name }: { name: string }) {
+  // 뒤를 보는 정규식(?<=)은 iOS 16.3 이하 사파리에서 문법 오류라 쓰지 않는다
+  const parts = name.match(/[^_\-.]*[_\-.]|[^_\-.]+$/g) ?? [name];
+  return parts.map((part, index) => (
+    // 이름 조각은 바뀌지 않는 목록이라 순서를 key로 쓴다
+    <Fragment key={index}>
+      {index > 0 && <wbr />}
+      {part}
+    </Fragment>
+  ));
 }
 
 type PriceRowProps = {

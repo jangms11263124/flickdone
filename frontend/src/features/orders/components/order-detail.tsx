@@ -20,7 +20,11 @@ import {
   useOrderDetail,
   useOrderPayments,
 } from '../hooks/use-order-detail';
-import { hasRemake } from '../utils/order-detail';
+import {
+  hasRemake,
+  orderSummaryText,
+  shouldAskPayment,
+} from '../utils/order-detail';
 import { decodeOrderNo } from '../utils/order-route';
 import { OrderAmountCard } from './order-amount-card';
 import { OrderCancelAction } from './order-cancel-action';
@@ -29,7 +33,9 @@ import { OrderLoadError } from './order-load-error';
 import { OrderPaymentCard } from './order-payment-card';
 import { OrderRequoteAction } from './order-requote-action';
 import { OrderRemakeCard } from './order-remake-card';
+import { OrderShippingCard } from './order-shipping-card';
 import { OrderStatusHeadline } from './order-status-headline';
+import { OrderStatusSummary } from './order-status-summary';
 
 /**
  * 07 주문 상세 · 상태 추적 (F3-02, F3-03). 주문 상세 · 상태 이력 · 결제 내역을 실제 API로 읽는다.
@@ -112,13 +118,20 @@ function OrderDetailView({
   const [cancelled, setCancelled] = useState(false);
   // 취소 응답에는 결제 상태가 없어 최신 상세가 올 때까지 결제 안내를 숨긴다.
   const awaitingCancellationRefresh = cancelled && order.status !== 'CANCELLED';
+  const paymentStale = stale || awaitingCancellationRefresh;
+  const askPayment = shouldAskPayment(order, payments, paymentStale);
+  // 취소 응답 뒤 최신 상세가 오기 전에는 옛 상태의 문장을 보이지 않는다
+  const summary = awaitingCancellationRefresh
+    ? null
+    : orderSummaryText(order, askPayment);
   return (
     <div className="grid gap-6 py-6 md:py-8">
       <header className="grid gap-2">
         {/* 고객이 07에서 가장 먼저 찾는 것은 지금 상태라 제목으로 크게 둔다 */}
         <OrderStatusHeadline status={cancelled ? 'CANCELLED' : order.status} />
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-body text-muted-foreground">
-          <span className="font-mono whitespace-nowrap tabular-nums">
+          {/* 고정폭 글꼴에서는 주문번호 첫 글자 O가 숫자 0처럼 보여 본문 글꼴로 둔다 */}
+          <span className="whitespace-nowrap tabular-nums">
             {order.orderNo}
           </span>
           <span aria-hidden="true">·</span>
@@ -145,6 +158,7 @@ function OrderDetailView({
             )}
           </span>
         </p>
+        <OrderStatusSummary text={summary} askPayment={askPayment} />
         {stale && (
           <RefreshFailedNotice
             message="최신 주문 정보를 확인하지 못했어요. 결제 상태가 바뀌었을 수 있어요."
@@ -175,14 +189,22 @@ function OrderDetailView({
           />
         </div>
         <div className="grid min-w-0 grid-cols-1 content-start gap-6">
-          <OrderAmountCard order={order} />
+          <OrderAmountCard order={order} audience="customer" />
           <OrderPaymentCard
             order={order}
             payments={payments}
-            detailStale={stale || awaitingCancellationRefresh}
+            detailStale={paymentStale}
+            // 입금 계좌는 제목 아래(OrderStatusSummary)에 있어 결제 카드에서는 다시 보이지 않는다
+            showPaymentGuide={false}
             onRetry={onRetryPayments}
             onRefresh={onRefreshPayments}
           />
+          {/* 취소 · 반려된 주문은 보낼 물건이 없어 받는 곳을 보이지 않는다 */}
+          {order.shipping &&
+            order.status !== 'CANCELLED' &&
+            order.status !== 'REJECTED' && (
+              <OrderShippingCard shipping={order.shipping} />
+            )}
           {hasRemake(order) && <OrderRemakeCard order={order} />}
         </div>
       </div>

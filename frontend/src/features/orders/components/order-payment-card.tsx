@@ -27,12 +27,15 @@ export function OrderPaymentCard({
   onRefresh,
   audience = 'customer',
   actions,
+  showPaymentGuide = true,
 }: {
   order: OrderDetail;
   /** 운영자 화면(10)은 고객용 결제 안내를 보이지 않는다 */
   audience?: StatusAudience;
   /** 제목 아래에 놓는 처리 영역. 운영자 화면의 입금 확인(S15P31D110-71)이 들어온다 */
   actions?: ReactNode;
+  /** 결제 전 입금 안내를 이 카드에 보일지. 07은 제목 아래에 따로 두어 false로 넘긴다 */
+  showPaymentGuide?: boolean;
   payments: AsyncResource<OrderPayment[]>;
   /** 주문 상세를 다시 받다 실패해 order가 최신이 아닐 수 있다 */
   detailStale: boolean;
@@ -52,6 +55,7 @@ export function OrderPaymentCard({
       </h2>
       {actions}
       {audience === 'customer' &&
+        showPaymentGuide &&
         shouldAskPayment(order, payments, detailStale) && (
           <div className="grid gap-2 rounded-card bg-secondary p-3 text-label">
             <p>아래 계좌로 입금해주세요</p>

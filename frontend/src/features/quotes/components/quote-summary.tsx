@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import Link from 'next/link';
 import { Money } from '@/components/ui/amount';
 import { buttonVariants } from '@/components/ui/button';
@@ -59,12 +59,15 @@ export function QuoteSummary({
   quote,
   showOrderWarnings,
   actions,
+  onSelectItem,
 }: {
   quote: QuoteSheet;
   /** 주문할 수 있는 견적(QUOTED · 만료 전)에만 '주문할 때 확인할 경고'를 보인다 */
   showOrderWarnings: boolean;
   /** 카드 맨 아래 보조 행동(견적서 PDF 받기, docs/screens.md 5장 78번) */
   actions?: ReactNode;
+  /** 경고 요약의 품목 번호를 누르면 그 품목을 고른다 */
+  onSelectItem?: (itemNo: number) => void;
 }) {
   const { summary, items } = quote;
   const pricedCount = items.filter((item) => item.price !== null).length;
@@ -114,16 +117,36 @@ export function QuoteSummary({
       {showOrderWarnings && warnTotal > 0 && (
         // 카드 안 상태 안내는 테두리 없이 상태 색 바탕으로 (docs/ui-rules.md 3.2)
         <div className="grid gap-1 rounded-card bg-warning-bg px-3 py-2.5">
+          {/* 경고가 주문을 막는지부터 말한다. 막지 않고 05-3에서 하나씩 확인한다 */}
           <p className="text-label font-semibold text-warning">
-            확인할 경고 {warnTotal}개
+            경고 {warnTotal}개, 주문은 할 수 있어요
           </p>
-          {/* 파일 이름은 왼쪽 품목 목록에 있어 번호로만 가리킨다(긴 이름이 카드를 늘이지 않게) */}
+          {/* 파일 이름은 왼쪽 품목 목록에 있어 번호로 가리키고, 누르면 그 품목의 검사 결과로 간다(긴 이름이 카드를 늘이지 않게) */}
           <p className="text-caption text-muted-foreground">
             품목{' '}
-            <span className="font-mono tabular-nums">
-              {warned.map((item) => itemNoLabel(item.itemNo)).join(' · ')}
-            </span>
-            의 경고는 주문할 때 하나씩 확인해요.
+            {warned.map((item, index) => (
+              <Fragment key={item.itemNo}>
+                {index > 0 && ' · '}
+                {onSelectItem ? (
+                  <button
+                    type="button"
+                    onClick={() => onSelectItem(item.itemNo)}
+                    aria-label={`품목 ${itemNoLabel(item.itemNo)} 경고 보기`}
+                    // 문장 안 번호라도 누르는 곳은 24px 이상(옆 번호와 붙지 않게). 줄 높이는 위아래 음수 여백으로 그대로 둔다
+                    className="-my-1 inline-flex min-h-7 min-w-8 items-center justify-center rounded-button font-mono text-foreground tabular-nums underline underline-offset-2 hover:bg-warning/15 focus-visible:outline-2 focus-visible:outline-ring"
+                  >
+                    {itemNoLabel(item.itemNo)}
+                  </button>
+                ) : (
+                  <span className="font-mono tabular-nums">
+                    {itemNoLabel(item.itemNo)}
+                  </span>
+                )}
+              </Fragment>
+            ))}
+            에 있어요.
+            <br />
+            주문할 때 하나씩 확인해요.
           </p>
         </div>
       )}

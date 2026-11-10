@@ -11,8 +11,8 @@ import { PrivacyConsent } from '@/features/auth/components/privacy-consent';
 import { useSessionStore } from '@/features/auth/stores/session-store';
 import type { FieldErrors } from '@/features/auth/utils/auth-validation';
 import { focusField } from '@/features/auth/utils/focus-field';
-import { DepositAccountBox } from '@/features/orders/components/deposit-account';
 import { formatKstDateTime, formatQuantity } from '@/lib/format';
+import { cn } from '@/lib/utils';
 import { useKeepReadingPosition } from '@/shared/hooks/use-keep-reading-position';
 import type { CatalogNames, QuoteSheet } from '../api/quote-sheet-api';
 import { usePlaceOrder } from '../hooks/use-place-order';
@@ -21,6 +21,7 @@ import { useQuoteSheet, useTimePassed } from '../hooks/use-quote-sheet';
 import {
   confirmBlockedNote,
   orderWarnings,
+  type OrderWarning,
   type WarnedItem,
 } from '../utils/order-confirm';
 import {
@@ -47,7 +48,7 @@ import {
 import { OrderShippingFields } from './order-shipping-fields';
 import { QuoteLoadError } from './quote-load-error';
 import { QuoteSteps } from './quote-steps';
-import { AMOUNT_ROW, DueDates } from './quote-summary';
+import { AMOUNT_ROW, DueDates, SupplyRow, VatRow } from './quote-summary';
 
 // 제목을 테두리 위가 아니라 카드 안에 둔다 (띄운 legend는 일반 칸처럼 놓인다)
 const LEGEND = 'float-left text-title font-semibold';
@@ -124,7 +125,7 @@ function OrderForm({
   const noteId = useId();
   // 화면을 연 채 유효기간이 지나면 주문 확정 대신 새 견적을 안내한다
   const expired = isExpired(quote, useTimePassed(quote.expiresAt));
-  const { warned, clean } = orderWarnings(quote.items);
+  const { warned } = orderWarnings(quote.items);
   const warningCount = warned.reduce(
     (sum, item) => sum + item.warnings.length,
     0,
@@ -169,6 +170,8 @@ function OrderForm({
   });
   // 다시 눌러도 같은 결과인 실패(만료 · 이미 주문 · 리비전 바뀜 등) 뒤에는 잠근다
   const canConfirm = !expired && note === null && failure?.canRetry !== false;
+  // 만료되면 '새 견적 받기'가 할 일이라 막힌 이유를 비운다
+  const blocked = !expired && note !== null;
 
   const toggle = (key: string, on: boolean) =>
     setChecked((current) => {
@@ -223,9 +226,10 @@ function OrderForm({
       className="grid gap-6 pt-6 md:pt-8"
     >
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
+        {/* 읽는 순서 = 누르는 순서: 품목 · 경고 확인 → 받는 분 · 배송 → (요약) → 동의 → 아래 바 주문 확정 */}
         <div className="grid min-w-0 content-start gap-6">
           <header className="grid gap-1">
-            <h1 className="text-page">주문 정보 확인</h1>
+            <h1 className="text-page">주문 확정</h1>
             <p className="text-body text-muted-foreground">
               견적서{' '}
               <span className="font-mono whitespace-nowrap tabular-nums">
@@ -241,7 +245,6 @@ function OrderForm({
                   까지 유효
                 </>
               )}
-              {' · '}주문하면 지금 조건과 금액 그대로 제작해요.
             </p>
           </header>
           {expired && (
@@ -249,17 +252,15 @@ function OrderForm({
               <Sentences text={EXPIRED_NOTICE} />
             </p>
           )}
-          <OrderItems quote={quote} names={names} />
-          {warned.length > 0 && (
-            <WarningChecks
-              warned={warned}
-              clean={clean}
-              total={warningCount}
-              checked={checked}
-              onToggle={toggle}
-              disabled={placing || expired}
-            />
-          )}
+          <OrderItems
+            quote={quote}
+            names={names}
+            warned={warned}
+            total={warningCount}
+            checked={checked}
+            onToggle={toggle}
+            disabled={placing || expired}
+          />
           <OrderShippingFields
             values={shipping}
             errors={shippingErrors}
@@ -269,49 +270,52 @@ function OrderForm({
           />
         </div>
 
-        <div className="grid content-start gap-4">
+        {/* 넓은 화면에서는 금액 · 납기가 배송 칸을 적는 동안에도 보이게 오른쪽에서 따라 내려온다.
+            휴대폰에서는 동의 앞에 와서 금액을 보고 '금액을 확인했어요'를 체크한다 */}
+        <div className="grid content-start gap-4 xl:sticky xl:top-6 xl:col-start-2 xl:row-span-2 xl:row-start-1 xl:self-start">
           <OrderSummary quote={quote} />
-          <PaymentSteps amount={quote.summary.totalWithVat} expired={expired} />
-          <fieldset
-            disabled={placing || expired}
-            className="grid rounded-card border border-border bg-card px-4 pt-4 pb-1"
-          >
-            <legend className={`${LEGEND} mb-1`}>동의</legend>
-            <label className={CHECK_LABEL}>
-              <input
-                type="checkbox"
-                checked={agreed}
-                onChange={(event) => setAgreed(event.target.checked)}
-                className="mt-0.5 size-4 shrink-0 accent-primary"
-              />
-              {warningCount > 0
-                ? '[필수] 품목 · 수량 · 금액과 제작 경고를 확인했어요'
-                : '[필수] 품목 · 수량 · 금액을 확인했어요'}
-            </label>
-            <PrivacyConsent items={SHIPPING_PRIVACY_ITEMS}>
-              <label className={CHECK_LABEL}>
-                <input
-                  id={consentId}
-                  name={consentId}
-                  type="checkbox"
-                  checked={shippingAgreed}
-                  onChange={(event) => setShippingAgreed(event.target.checked)}
-                  className="mt-0.5 size-4 shrink-0 accent-primary"
-                />
-                [필수] 배송 정보 수집 · 이용 동의
-              </label>
-            </PrivacyConsent>
-            <label className={CHECK_LABEL}>
-              <input
-                type="checkbox"
-                checked={notifications}
-                onChange={(event) => setNotifications(event.target.checked)}
-                className="mt-0.5 size-4 shrink-0 accent-primary"
-              />
-              [선택] 출력 시작 · 제작 완료 · 출고 알림 메일 받기
-            </label>
-          </fieldset>
+          {/* 만료되면 주문할 수 없어 결제 안내를 빼고 '새 견적 받기'만 둔다 */}
+          {!expired && <PaymentNote />}
         </div>
+
+        <fieldset
+          disabled={placing || expired}
+          className="grid rounded-card border border-border bg-card px-4 pt-4 pb-1 xl:col-start-1"
+        >
+          <legend className={`${LEGEND} mb-1`}>동의</legend>
+          <label className={CHECK_LABEL}>
+            <input
+              type="checkbox"
+              checked={agreed}
+              onChange={(event) => setAgreed(event.target.checked)}
+              className="mt-0.5 size-4 shrink-0 accent-primary"
+            />
+            {/* 경고는 위에서 하나씩 확인했으니 여기서 다시 묻지 않는다 */}
+            [필수] 품목 · 수량 · 금액을 확인했어요
+          </label>
+          <PrivacyConsent items={SHIPPING_PRIVACY_ITEMS}>
+            <label className={CHECK_LABEL}>
+              <input
+                id={consentId}
+                name={consentId}
+                type="checkbox"
+                checked={shippingAgreed}
+                onChange={(event) => setShippingAgreed(event.target.checked)}
+                className="mt-0.5 size-4 shrink-0 accent-primary"
+              />
+              [필수] 배송 정보 수집 · 이용 동의
+            </label>
+          </PrivacyConsent>
+          <label className={CHECK_LABEL}>
+            <input
+              type="checkbox"
+              checked={notifications}
+              onChange={(event) => setNotifications(event.target.checked)}
+              className="mt-0.5 size-4 shrink-0 accent-primary"
+            />
+            [선택] 출력 시작 · 제작 완료 · 출고 알림 메일 받기
+          </label>
+        </fieldset>
       </div>
 
       <footer className="sticky bottom-0 z-10 -mx-4 grid gap-3 border-t border-border bg-background px-4 py-3 md:-mx-8 md:px-8 lg:flex lg:flex-wrap lg:items-center lg:gap-4">
@@ -333,15 +337,27 @@ function OrderForm({
             )}
           </div>
         )}
-        {/* 실패 안내가 떠 있어도 아직 막힌 이유는 따로 보인다 */}
-        <p
-          id={noteId}
-          role="status"
-          className="text-label text-warning lg:flex-1"
-        >
-          {!expired && note}
-        </p>
-        <div className="flex flex-wrap gap-2 max-md:[&>*]:flex-1 lg:ml-auto">
+        {/* 막힌 이유와 합계를 한 묶음으로 둬, 막힌 이유가 비어도 빈 줄 간격이 남지 않는다 */}
+        <div className="grid min-w-0 lg:flex lg:flex-1 lg:items-center lg:justify-between lg:gap-4">
+          {/* 실패 안내가 떠 있어도 아직 막힌 이유는 따로 보인다 */}
+          <p
+            id={noteId}
+            role="status"
+            className={cn('text-label text-warning', blocked && 'max-lg:mb-1')}
+          >
+            {blocked && note}
+          </p>
+          <p className="flex items-baseline justify-between gap-3 lg:justify-end">
+            <span className="text-label text-muted-foreground">
+              합계 · 부가세 포함
+            </span>
+            <Money
+              amount={quote.summary.totalWithVat}
+              className="text-title font-semibold"
+            />
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2 max-md:[&>*]:flex-1">
           <Link
             href={quoteSheetPath(quote.quoteNo)}
             className={buttonVariants()}
@@ -373,26 +389,85 @@ function OrderForm({
   );
 }
 
-/** 제작 조건 · 품목 금액 요약. 조건 바꾸기(05-2)가 생기면 '견적서에서 바꾸기'를 붙인다 */
+/** 경고 안내. 무료로 다시 만드는 경우를 먼저 알리고, 확인한 경고의 책임은 그 뒤에 둔다 (docs/erd.md 6.6 재제작) */
+const WARNING_NOTE =
+  '다른 이유로 출력에 실패하면 무료로 다시 만들어요. 확인한 경고 때문에 실패하면 다시 만드는 비용이 들고 납기가 늦어져요.';
+
+/** 긴 파일 이름은 _ · - · . 뒤에서만 줄을 바꾼다(단어 중간에서 끊지 않게) */
+function breakableName(text: string) {
+  // 같은 조각이 되풀이될 수 있어 글자 위치를 키로 쓴다
+  let start = 0;
+  return text.split(/(?<=[_.-])/).map((part) => {
+    const key = start;
+    start += part.length;
+    return (
+      <span key={key}>
+        {key > 0 && <wbr />}
+        {part}
+      </span>
+    );
+  });
+}
+
+/**
+ * 품목 · 경고 확인. 품목 줄 바로 아래 그 품목의 경고(WARN)를 하나씩 체크하고, 모두 체크해야 주문을 확정할 수 있다
+ * (docs/screens.md 1장 05-3). 경고를 고치려면 견적서의 조건 바꾸기(05-2)로 간다 (docs/ui-rules.md 3.14)
+ */
 function OrderItems({
   quote,
   names,
+  warned,
+  total,
+  checked,
+  onToggle,
+  disabled,
 }: {
   quote: QuoteSheet;
   names: CatalogNames | null;
+  warned: WarnedItem[];
+  /** 확인할 경고 수 */
+  total: number;
+  checked: ReadonlySet<string>;
+  onToggle: (key: string, on: boolean) => void;
+  disabled: boolean;
 }) {
+  const byItem = new Map(warned.map((item) => [item.itemNo, item]));
+  const done = checked.size >= total;
   return (
     <section
       aria-labelledby="order-items-title"
       className="grid gap-3 rounded-card border border-border bg-card p-4"
     >
-      <h2 id="order-items-title" className="text-title font-semibold">
-        제작 조건 · 품목{' '}
-        <span className="font-normal text-muted-foreground">
-          {quote.items.length}개
-        </span>
-      </h2>
-      <ul className="grid gap-2">
+      <div className="grid gap-1">
+        <h2 id="order-items-title" className="text-title font-semibold">
+          {total > 0 ? (
+            <>
+              품목 · 경고 확인{' '}
+              <span
+                className={cn(
+                  'font-normal tabular-nums',
+                  done ? 'text-success' : 'text-muted-foreground',
+                )}
+              >
+                {checked.size} / {total}
+              </span>
+            </>
+          ) : (
+            <>
+              제작 조건 · 품목{' '}
+              <span className="font-normal text-muted-foreground">
+                {quote.items.length}개
+              </span>
+            </>
+          )}
+        </h2>
+        {total > 0 && (
+          <p className="text-caption text-muted-foreground">
+            <Sentences text={WARNING_NOTE} />
+          </p>
+        )}
+      </div>
+      <ul className="grid">
         {quote.items.map((item) => {
           const { quantity } = item.options;
           const line = item.price && lineBreakdown(item.price, quantity);
@@ -404,21 +479,54 @@ function OrderItems({
             ...(quantity === null ? [] : [formatQuantity(quantity)]),
             ...(discounted ? [`${line.discountPercent}% 할인`] : []),
           ];
+          const warnedItem = byItem.get(item.itemNo);
           return (
             <li
               key={item.itemNo}
-              className="flex items-baseline justify-between gap-3"
+              className="grid gap-1 border-t border-border py-3 first:border-t-0 first:pt-0 last:pb-0"
             >
-              <p className="min-w-0 text-body [overflow-wrap:anywhere]">
-                <span className="font-mono font-semibold">
-                  {itemTitle(item)}
-                </span>{' '}
-                <span className="text-muted-foreground">
-                  {parts.join(' · ')}
-                </span>
-              </p>
-              {item.price && (
-                <Money amount={item.price.lineTotal} className="text-body" />
+              <div className="flex items-baseline justify-between gap-3">
+                {/* 나눌 곳(_ · - · .)이 없는 긴 이름은 칸 끝에서 끊어 가로로 넘치지 않게 */}
+                <p className="min-w-0 text-body [overflow-wrap:break-word]">
+                  <span className="font-mono font-semibold">
+                    {breakableName(itemTitle(item))}
+                  </span>{' '}
+                  <span className="text-muted-foreground">
+                    {parts.join(' · ')}
+                  </span>
+                </p>
+                {item.price && (
+                  <Money amount={item.price.lineTotal} className="text-body" />
+                )}
+              </div>
+              {warnedItem && (
+                <>
+                  <fieldset disabled={disabled}>
+                    <legend className="sr-only">
+                      {warnedItem.title} 경고 확인
+                    </legend>
+                    <ul className="grid">
+                      {warnedItem.warnings.map((warning) => (
+                        <li key={warning.key}>
+                          <WarningCheck
+                            warning={warning}
+                            checked={checked.has(warning.key)}
+                            onToggle={onToggle}
+                          />
+                        </li>
+                      ))}
+                    </ul>
+                  </fieldset>
+                  {/* 주문하는 중 · 만료 뒤에는 조건을 바꾸러 나가지 않게 뺀다 */}
+                  {!disabled && (
+                    <Link
+                      href={quoteSheetPath(quote.quoteNo)}
+                      className="inline-flex min-h-11 items-center justify-self-start text-label font-semibold text-primary underline underline-offset-4"
+                    >
+                      견적서에서 조건 바꾸기
+                    </Link>
+                  )}
+                </>
               )}
             </li>
           );
@@ -428,85 +536,45 @@ function OrderItems({
   );
 }
 
-/** 경고(WARN) 항목별 체크. 모두 체크해야 주문을 확정할 수 있다 (docs/screens.md 1장 05-3) */
-function WarningChecks({
-  warned,
-  clean,
-  total,
+/** 경고 하나: 규칙 이름 (측정 · 기준)과 설명. 줄 전체를 누르는 영역으로 쓴다 */
+function WarningCheck({
+  warning,
   checked,
   onToggle,
-  disabled,
 }: {
-  warned: WarnedItem[];
-  clean: string[];
-  total: number;
-  checked: ReadonlySet<string>;
+  warning: OrderWarning;
+  checked: boolean;
   onToggle: (key: string, on: boolean) => void;
-  disabled: boolean;
 }) {
   return (
-    <fieldset
-      disabled={disabled}
-      className="grid gap-3 rounded-card border border-warning bg-card p-4"
-    >
-      <legend className={`${LEGEND} flex items-center gap-2`}>
-        제작 경고 확인{' '}
-        <span className="font-normal text-warning tabular-nums">
-          {checked.size} / {total}
+    <label className={CHECK_LABEL}>
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(event) => onToggle(warning.key, event.target.checked)}
+        className="mt-0.5 size-4 shrink-0 accent-primary"
+      />
+      <span className="grid gap-0.5">
+        <span>
+          {warning.rule}
+          {warning.measure && (
+            <span className="text-muted-foreground tabular-nums">
+              {' '}
+              ({warning.measure})
+            </span>
+          )}
         </span>
-      </legend>
-      <p className="text-caption text-muted-foreground">
-        <Sentences text="확인한 경고 때문에 출력이 실패하면 다시 만드는 비용을 추가로 청구하고 납기도 늦어져요. 그 밖의 이유로 실패하면 추가 비용 없이 다시 만들어요." />
-      </p>
-      {warned.map((item) => (
-        <div key={item.itemNo} className="grid gap-2">
-          <p className="text-label font-semibold [overflow-wrap:anywhere]">
-            {item.title}
-          </p>
-          <ul className="grid">
-            {item.warnings.map((warning) => (
-              <li key={warning.key}>
-                <label className={CHECK_LABEL}>
-                  <input
-                    type="checkbox"
-                    checked={checked.has(warning.key)}
-                    onChange={(event) =>
-                      onToggle(warning.key, event.target.checked)
-                    }
-                    className="mt-0.5 size-4 shrink-0 accent-primary"
-                  />
-                  <span className="grid gap-0.5">
-                    <span>
-                      {warning.rule}
-                      {warning.measure && (
-                        <span className="text-muted-foreground tabular-nums">
-                          {' '}
-                          ({warning.measure})
-                        </span>
-                      )}
-                    </span>
-                    {warning.explanation && (
-                      <span className="text-caption text-muted-foreground">
-                        <Sentences text={warning.explanation} />
-                      </span>
-                    )}
-                  </span>
-                </label>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ))}
-      {clean.length > 0 && (
-        <p className="text-caption text-muted-foreground [overflow-wrap:anywhere]">
-          {clean.join(' · ')}은 경고가 없어요.
-        </p>
-      )}
-    </fieldset>
+        {warning.explanation && (
+          <span className="text-caption text-muted-foreground">
+            <Sentences text={warning.explanation} />
+          </span>
+        )}
+      </span>
+    </label>
   );
 }
 
-/** 공급가(부가세 별도) · 부가세 · 합계와 납기. 주문하면 이 금액이 청구 금액이 된다 */
+/** 공급가(부가세 별도) · 부가세 · 합계와 납기. 주문하면 이 금액이 청구 금액이 된다. 금액 줄은 05 견적서와 같다 */
 function OrderSummary({ quote }: { quote: QuoteSheet }) {
   const { summary } = quote;
   return (
@@ -518,77 +586,45 @@ function OrderSummary({ quote }: { quote: QuoteSheet }) {
         주문 요약
       </h2>
       <dl className="grid gap-2 text-body">
-        <div className={AMOUNT_ROW}>
-          <dt className="text-muted-foreground">공급가 (부가세 별도)</dt>
-          <dd>
-            <Money amount={summary.total} />
-          </dd>
-        </div>
-        <div className={AMOUNT_ROW}>
-          <dt className="text-muted-foreground">부가세 (10%)</dt>
-          <dd>
-            <Money amount={summary.vat} />
-          </dd>
-        </div>
+        <SupplyRow total={summary.total} />
+        <VatRow vat={summary.vat} />
         <div className={`${AMOUNT_ROW} mt-1 border-t border-border pt-3`}>
-          <dt className="text-title">합계</dt>
+          <dt className="text-title">
+            합계
+            <span className="block text-caption text-muted-foreground">
+              부가세 포함
+            </span>
+          </dt>
           <dd>
             <Money amount={summary.totalWithVat} className="text-price" />
           </dd>
         </div>
       </dl>
       <DueDates quote={quote} />
+      <p className="text-caption text-muted-foreground">
+        주문하면 이 조건과 금액 그대로 제작해요.
+      </p>
     </section>
   );
 }
 
-const ORDER_FLOW = ['접수', '결제 · 파일 확인', '제작 대기', '제작 중'];
-
 /**
- * 결제 · 진행 순서와 입금 계좌. 주문하면 합계가 청구 금액이 된다.
- * 계좌는 기업 계좌를 받기 전까지 0으로 채운 임시 값이다 (docs/screens.md 4장 '고객 결제 방법' · 5장 99번).
- * 유효기간이 지나 주문할 수 없으면 주문 없이 입금하지 않게 계좌를 숨긴다
+ * 결제 안내. 입금 계좌는 주문한 뒤 주문 상세(07)에서 보여 준다. 주문 전에 계좌를 보이면
+ * 입금만 하고 주문을 확정하지 않을 수 있어서다 (2026-11-10 민석, S15P31D110-321 · docs/ui-rules.md 3.9)
  */
-function PaymentSteps({
-  amount,
-  expired,
-}: {
-  amount: number;
-  expired: boolean;
-}) {
+function PaymentNote() {
   return (
     <section
-      aria-labelledby="payment-steps-title"
-      className="grid gap-3 rounded-card bg-secondary p-4"
+      aria-labelledby="payment-note-title"
+      className="grid gap-1 rounded-card bg-secondary p-4"
     >
-      <div className="grid gap-2">
-        <h2 id="payment-steps-title" className="text-label font-semibold">
-          결제 · 진행 순서
-        </h2>
-        <p className="text-caption text-muted-foreground">
-          <Sentences
-            text={
-              expired
-                ? '주문을 확정하면 청구 금액을 메일로 보내드려요.'
-                : '주문을 확정하면 청구 금액을 메일로 보내드려요. 아래 계좌로 입금해주세요.'
-            }
-          />
-        </p>
-      </div>
-      {!expired && <DepositAccountBox amount={amount} />}
-      <div className="grid gap-2">
-        <p className="text-caption text-muted-foreground">
-          입금이 확인되면 파일을 마지막으로 점검하고 제작을 시작해요.
-        </p>
-        <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-caption text-muted-foreground">
-          {ORDER_FLOW.map((step, index) => (
-            <li key={step} className="flex items-center gap-1.5">
-              {index > 0 && <span aria-hidden="true">→</span>}
-              {step}
-            </li>
-          ))}
-        </ol>
-      </div>
+      <h2 id="payment-note-title" className="text-label font-semibold">
+        결제
+      </h2>
+      <p className="text-body">주문하면 입금 계좌를 알려드려요.</p>
+      <p className="text-caption text-muted-foreground">
+        <Sentences text="청구 금액은 메일로도 보내드려요. 입금이 확인되면 파일을 마지막으로 점검하고 제작을 시작해요." />
+      </p>
     </section>
   );
 }

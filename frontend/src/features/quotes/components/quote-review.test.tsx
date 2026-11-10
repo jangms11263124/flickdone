@@ -94,6 +94,11 @@ describe('QuoteReview', () => {
       }),
     ).toBeTruthy();
     expect(screen.getByText('확인이 끝나면 메일로 알려드릴게요.')).toBeTruthy();
+    // 정상적인 기다림이라 경고색이 아니라 진행 중과 같은 파랑 (아래 검토 대상 줄의 경고색과 나뉜다)
+    expect(
+      screen.getByRole('region', { name: '운영자가 확인하고 있어요' })
+        .className,
+    ).toContain('bg-info-bg');
     expect(
       screen.getByText('2026-10-21 18:00까지').parentElement?.textContent,
     ).toBe('예상 회신 2026-10-21 18:00까지');
@@ -168,6 +173,22 @@ describe('QuoteReview', () => {
     expect(requoteButton().getAttribute('class')).not.toContain('bg-primary');
     // 같은 곳으로 가는 새 견적 받기는 두지 않는다
     expect(screen.queryByRole('link', { name: '새 견적 받기' })).toBeNull();
+    // 할 일(다시 받기)은 사유 바로 아래, 진행 상황보다 앞이다(휴대폰에서 접힌 선 아래로 밀리지 않게)
+    const timeline = screen.getByRole('heading', { name: '진행 상황' });
+    expect(
+      upload.compareDocumentPosition(timeline) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it('첫 견적이면 제목줄 아래에 1차 견적을 쓰지 않는다', () => {
+    render(
+      <QuoteReview
+        quote={{ ...rejectedQuote(), revisionNo: 1 }}
+        names={null}
+      />,
+    );
+    expect(screen.queryByText(/차 견적/)).toBeNull();
   });
 
   it('반려 사유가 오면 안내 상자에 사유와 회신 시각을 보이고, 메일 안내는 뺀다', () => {
@@ -775,7 +796,12 @@ describe('QuoteSheet (05 · 06 단계 표시 · 헤더 메뉴)', () => {
     // 규칙 줄의 경고 하나만 있고, 제목 옆에 판정 배지를 되풀이하지 않는다
     expect(checks.querySelectorAll('[data-slot=badge]')).toHaveLength(1);
     const summary = screen.getByRole('complementary', { name: '견적 금액' });
-    expect(within(summary).getByText('확인할 경고 1개')).toBeTruthy();
+    // 경고가 주문을 막지 않는다는 결과부터 말하고, 품목 번호를 누르면 그 품목의 검사 결과로 간다
+    expect(
+      within(summary).getByText('경고 1개, 주문은 할 수 있어요'),
+    ).toBeTruthy();
+    within(summary).getByRole('button', { name: '품목 01 경고 보기' }).click();
+    expect(document.activeElement?.id).toBe('quote-item-title');
     // 주 버튼(주문하기)과 다투지 않게 아래 바가 아닌 금액 카드에 테두리 버튼으로 둔다
     const pdf = within(summary).getByRole('button', {
       name: '견적서 PDF 받기',
@@ -803,6 +829,24 @@ describe('QuoteSheet (05 · 06 단계 표시 · 헤더 메뉴)', () => {
       ).toBeTruthy();
     },
   );
+
+  it('05 아래 바는 주문하기 옆에 합계(부가세 포함) · 예상 납기를 두고, 첫 견적엔 1차 견적을 쓰지 않는다', async () => {
+    setAccessToken('token');
+    fakeBackend({
+      'GET /api/v1/quotes/Q-1': () =>
+        json(200, quoteSheetFixture({ revisionNo: 1 })),
+    });
+    render(<QuoteSheet />);
+
+    const order = await screen.findByRole('link', { name: '주문하기' });
+    const footer = order.closest('footer');
+    expect(footer?.textContent).toContain('합계27,720원');
+    expect(footer?.textContent).toContain('부가세 포함 · 예상 납기 11월 6일');
+    // 경고 확인 · 로그인은 주문 확정에서 이어지니 미리 말하지 않는다
+    expect(footer?.textContent).not.toContain('주문하기를 누르면');
+    expect(screen.queryByText(/1차 견적/)).toBeNull();
+    expect(screen.getByText(/유효기간/)).toBeTruthy();
+  });
 
   it('금액이 빠진 품목이 있으면 견적서 PDF 버튼을 두지 않는다(서버 409)', async () => {
     setAccessToken('token');

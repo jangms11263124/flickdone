@@ -38,7 +38,7 @@ export function AuthFrame({ children }: Readonly<{ children: ReactNode }>) {
 
 /**
  * 큰 화면(lg 이상) 카드 왼쪽의 서비스 소개. 처음 온 고객이 여기서 무엇을 하는지 알게 한다.
- * 폼보다 뒤에 읽히도록 DOM은 카드 뒤에 두고 화면에서만 왼쪽으로 옮긴다. 휴대폰은 폼만 둔다 (docs/ui-rules.md 3.14)
+ * 폼보다 뒤에 읽히도록 DOM은 카드 뒤에 두고 화면에서만 왼쪽으로 옮긴다. 휴대폰은 폼만 둔다 (docs/ui-rules.md 3.15)
  */
 function AuthIntro({ mode }: Readonly<{ mode: AuthMode }>) {
   return (
@@ -76,7 +76,7 @@ function AuthIntro({ mode }: Readonly<{ mode: AuthMode }>) {
 
 /**
  * 로그인(01) · 회원가입(01-2) 공통 카드: 제목과, 큰 화면에서 왼쪽 서비스 소개.
- * 로그인 · 가입을 오가는 길은 카드 아래 문장 링크 하나로 둔다(탭 · 제목 · 아래 링크가 같은 일을 겹치지 않게, docs/ui-rules.md 3.14)
+ * 로그인 · 가입을 오가는 길은 카드 아래 문장 링크 하나로 둔다(탭 · 제목 · 아래 링크가 같은 일을 겹치지 않게, docs/ui-rules.md 3.15)
  */
 export function AuthCard({
   mode,
