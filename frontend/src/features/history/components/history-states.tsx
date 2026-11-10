@@ -39,7 +39,7 @@ export function HistoryLoadError({
 }) {
   return (
     <div role="alert" className={NOTICE}>
-      <p className="text-title font-semibold">{message}</p>
+      <h2 className="text-title font-semibold">{message}</h2>
       <p className="text-body text-muted-foreground">
         잠시 후 다시 시도해주세요
       </p>
@@ -50,7 +50,7 @@ export function HistoryLoadError({
   );
 }
 
-/** 빈 목록: 무엇이 비었는지와 다음에 할 일 하나 (와이어프레임 14 C. 빈 상태) */
+/** 빈 목록: 무엇이 비었는지와 다음에 할 일 하나 (와이어프레임 14 C. 빈 상태). 제목은 목록 자리의 소제목(h2)이다 */
 export function HistoryEmpty({
   title,
   description,
@@ -63,9 +63,11 @@ export function HistoryEmpty({
 }) {
   return (
     <div className={NOTICE}>
-      <p className="text-title font-semibold">{title}</p>
+      <h2 className="text-title font-semibold">{title}</h2>
       {description && (
-        <p className="text-body text-muted-foreground">{description}</p>
+        <p className="text-body break-keep text-muted-foreground wrap-anywhere">
+          {description}
+        </p>
       )}
       <Link
         href={action.href}
@@ -82,7 +84,7 @@ export function HistoryEmpty({
 
 /**
  * 받은 줄이 없을 때. 2페이지부터인데 전체 건수가 있으면 없는 페이지(주소를 고침 · 그사이 줄어듦)라 첫 페이지로,
- * 조건을 걸었으면 조건 초기화, 아니면 처음 쓰는 고객이라 견적 받기 (와이어프레임 14 C. 빈 상태 · 검색 결과 없음)
+ * 조건을 걸었으면 건 조건을 다시 보이고 조건 없이 전체 보기, 아니면 처음 쓰는 고객이라 견적 받기 (와이어프레임 14 C. 빈 상태 · 검색 결과 없음)
  */
 export function HistoryNoResults({
   noun,
@@ -90,6 +92,7 @@ export function HistoryNoResults({
   page,
   total,
   filtered,
+  conditions,
   resetHref,
   firstPageHref,
 }: {
@@ -100,6 +103,8 @@ export function HistoryNoResults({
   page: number;
   total: number;
   filtered: boolean;
+  /** 건 조건 한 줄 (예: '결제 대기 · gear'). 결과가 없을 때 무엇으로 찾았는지 보인다 */
+  conditions?: string;
   resetHref: string;
   firstPageHref: string;
 }) {
@@ -115,7 +120,8 @@ export function HistoryNoResults({
     return (
       <HistoryEmpty
         title={`조건에 맞는 ${noun}이 없어요`}
-        action={{ label: '필터 초기화', href: resetHref }}
+        description={conditions}
+        action={{ label: '전체 보기', href: resetHref }}
       />
     );
   }
@@ -126,4 +132,9 @@ export function HistoryNoResults({
       action={{ label: '견적 받기', href: '/quote/new', primary: true }}
     />
   );
+}
+
+/** 목록을 받은 뒤 화면 읽기 프로그램에 읽을 건수 (예: '주문 5건'). 상태를 바꾸면 목록이 바로 바뀌어 결과를 알려 준다 */
+export function listCountMessage(noun: string, total: number) {
+  return `${noun} ${total.toLocaleString('ko-KR')}건`;
 }

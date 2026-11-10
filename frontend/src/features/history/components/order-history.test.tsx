@@ -95,7 +95,7 @@ afterEach(() => {
 });
 
 describe('OrderHistory', () => {
-  it('주문번호 · 상태 · 주문일 · 예상 납기 · 품목 · 청구 금액을 보이고 주문번호는 07 주문 상세로 간다', async () => {
+  it('주문번호 · 상태 · 주문일 · 예상 납기 · 품목 · 금액을 보이고 줄 전체가 07 주문 상세로 간다', async () => {
     backend(() =>
       json(
         200,
@@ -120,12 +120,12 @@ describe('OrderHistory', () => {
     );
     render(<OrderHistory />);
 
-    // 불러오는 동안 늘 있는 상태 영역이 알려 주고, 다 받으면 비운다
+    // 불러오는 동안 늘 있는 상태 영역이 알려 주고, 다 받으면 건수를 알린다
     expect(screen.getByRole('status').textContent).toBe(
       '주문 목록을 불러오는 중이에요',
     );
     const table = await screen.findByRole('table', { name: '주문 목록' });
-    expect(screen.getByRole('status').textContent).toBe('');
+    expect(screen.getByRole('status').textContent).toBe('주문 4건');
     const [, first, cancelled, unpaid, rejected] =
       within(table).getAllByRole('row');
     // 칸 순서: 번호 · 상태 · 날짜 · 금액, 품목은 금액 앞 (docs/screens.md 5장 26 · 98번)
@@ -139,7 +139,8 @@ describe('OrderHistory', () => {
       '주문일',
       '예상 납기',
       '품목',
-      '청구 금액VAT 포함',
+      '금액VAT 포함',
+      '할 일',
     ]);
     // 목록의 날짜는 날짜만, 품목은 첫 파일 이름 외 N건 · 수량 합계
     expect(first.textContent).toContain('2026-10-20');
@@ -156,9 +157,25 @@ describe('OrderHistory', () => {
         .getAttribute('href'),
     ).toBe('/orders/ORD-261020-0003');
 
-    // 목록에서 할 일이 없어 버튼(상세 · 재주문)은 두지 않는다
-    expect(within(table).queryAllByRole('button')).toHaveLength(0);
+    // 주문번호 링크가 줄 전체를 덮는다(휴대폰 카드와 같다). 줄 안 버튼은 링크 위에 둔다
     expect(within(first).getAllByRole('link')).toHaveLength(1);
+    expect(first.className).toContain('relative');
+    expect(
+      within(first).getByRole('link', { name: 'ORD-261020-0003' }).className,
+    ).toContain('after:inset-0');
+    // 다시 견적 받기는 끝난 주문(취소 · 반려 · 출고)에만. 진행 중 · 결제 대기 줄에는 버튼이 없다
+    expect(within(first).queryAllByRole('button')).toHaveLength(0);
+    expect(within(unpaid).queryAllByRole('button')).toHaveLength(0);
+    expect(
+      within(cancelled).getByRole('button', {
+        name: 'ORD-261008-0002 다시 견적 받기',
+      }),
+    ).toBeTruthy();
+    expect(
+      within(rejected).getByRole('button', {
+        name: 'ORD-261006-0001 다시 견적 받기',
+      }),
+    ).toBeTruthy();
 
     // 주문 상태와 결제를 한 칸에: 색은 그 칸에만 (docs/screens.md 5장 26 · 27번)
     const status = (row: HTMLElement) => {
@@ -417,7 +434,10 @@ describe('OrderHistory', () => {
     await screen.findByRole('table', { name: '주문 목록' });
 
     const toggle = screen.getByRole('button', { name: /조회 조건/ });
-    expect(toggle.textContent).toContain('결제 대기 · 2026-10-01 ~ · 0003');
+    // 한쪽만 고른 기간은 '부터' · '까지'로, 검색은 '검색어'를 붙여 기호가 겹치지 않게 한다
+    expect(toggle.textContent).toContain(
+      '결제 대기 · 2026-10-01부터 · 검색어 0003',
+    );
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     const panel = document.getElementById(
       toggle.getAttribute('aria-controls') ?? '',
@@ -499,15 +519,31 @@ describe('OrderHistory', () => {
     expect(document.body.querySelectorAll('a[href="/quote/new"]')).toHaveLength(
       1,
     );
+    // 안내 제목은 목록 자리의 소제목(h2)이고, 쓸 데 없는 조회 조건은 숨긴다
+    expect(
+      screen.getByRole('heading', {
+        level: 2,
+        name: '아직 주문한 내역이 없어요',
+      }),
+    ).toBeTruthy();
+    expect(screen.queryByRole('search', { name: '주문 조회 조건' })).toBeNull();
+    expect(screen.getByRole('status').textContent).toBe('주문 0건');
   });
 
-  it('조건에 맞는 주문이 없으면 필터 초기화, 없는 페이지면 첫 페이지로', async () => {
-    navigation.search = 'q=zzz';
+  it('조건에 맞는 주문이 없으면 건 조건과 전체 보기, 없는 페이지면 첫 페이지로', async () => {
+    navigation.search = 'q=zzz&to=2026-10-31';
     backend(() => json(200, page([])));
     const { unmount } = render(<OrderHistory />);
     expect(await screen.findByText('조건에 맞는 주문이 없어요')).toBeTruthy();
+    // 무엇으로 찾았는지 다시 보이고, 조건은 그대로 둔다(고치려면 조회 조건에서)
+    const notice = screen.getByRole('heading', {
+      level: 2,
+      name: '조건에 맞는 주문이 없어요',
+    }).parentElement;
+    expect(notice?.textContent).toContain('2026-10-31까지 · 검색어 zzz');
+    expect(screen.getByRole('search', { name: '주문 조회 조건' })).toBeTruthy();
     expect(
-      screen.getByRole('link', { name: '필터 초기화' }).getAttribute('href'),
+      screen.getByRole('link', { name: '전체 보기' }).getAttribute('href'),
     ).toBe('/orders');
     unmount();
     vi.unstubAllGlobals();
@@ -550,5 +586,84 @@ describe('OrderHistory', () => {
 
     await screen.findByRole('table', { name: '주문 목록' });
     expect(listCalls(calls)).toHaveLength(2);
+  });
+
+  describe('다시 견적 받기', () => {
+    const REORDER = 'POST /api/v1/orders/ORD-261008-0002/reorder';
+    const cancelled = order('ORD-261008-0002', {
+      status: 'CANCELLED',
+      paymentStatus: 'REFUNDED',
+      expectedDueDate: null,
+    });
+
+    async function openDialog() {
+      const table = await screen.findByRole('table', { name: '주문 목록' });
+      fireEvent.click(
+        within(table).getByRole('button', {
+          name: 'ORD-261008-0002 다시 견적 받기',
+        }),
+      );
+      return screen.findByRole('dialog', { name: '다시 견적 받을까요?' });
+    }
+
+    it('확인하면 모든 품목으로(본문 없이) 새 견적을 만들고 그 제작 조건으로 간다', async () => {
+      const calls = fakeBackend({
+        'GET /api/v1/orders': (call) =>
+          /[?&]size=1(&|$)/.test(call.path)
+            ? json(200, page([], 1))
+            : json(200, page([cancelled])),
+        'GET /api/v1/quotes': () => json(200, page([], 0)),
+        [REORDER]: () => json(201, { quoteNo: 'Q-261110-0011' }),
+      });
+      render(<OrderHistory />);
+      const dialog = await openDialog();
+      // 견적이 서버에 생기므로 바로 만들지 않고 묻는다
+      expect(calls.some((call) => call.path.endsWith('/reorder'))).toBe(false);
+      expect(dialog.textContent).toContain('ORD-261008-0002의 파일');
+
+      fireEvent.click(
+        within(dialog).getByRole('button', { name: '새 견적 만들기' }),
+      );
+      await waitFor(() =>
+        expect(navigation.router.push).toHaveBeenCalledWith(
+          '/quotes/Q-261110-0011/edit',
+        ),
+      );
+      const sent = calls.filter((call) => call.path.endsWith('/reorder'));
+      expect(sent).toHaveLength(1);
+      expect(sent[0].body).toBeUndefined();
+    });
+
+    it('쓸 수 없는 파일이 있으면 주문 상세에서 그 품목을 빼라고 안내하고 창을 둔다', async () => {
+      fakeBackend({
+        'GET /api/v1/orders': (call) =>
+          /[?&]size=1(&|$)/.test(call.path)
+            ? json(200, page([], 1))
+            : json(200, page([cancelled])),
+        'GET /api/v1/quotes': () => json(200, page([], 0)),
+        [REORDER]: () =>
+          apiError(410, 'FILE_DELETED', { itemNo: 'ORD-261008-0002-01' }),
+      });
+      render(<OrderHistory />);
+      const dialog = await openDialog();
+      fireEvent.click(
+        within(dialog).getByRole('button', { name: '새 견적 만들기' }),
+      );
+
+      const alert = await within(dialog).findByRole('alert');
+      expect(alert.textContent).toContain('사용할 수 없는 파일이 있어요');
+      expect(
+        within(alert)
+          .getByRole('link', { name: '주문 상세' })
+          .getAttribute('href'),
+      ).toBe('/orders/ORD-261008-0002');
+      expect(navigation.router.push).not.toHaveBeenCalled();
+      // 다시 누를 수 있다
+      expect(
+        within(dialog)
+          .getByRole('button', { name: '새 견적 만들기' })
+          .hasAttribute('disabled'),
+      ).toBe(false);
+    });
   });
 });

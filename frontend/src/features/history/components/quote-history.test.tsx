@@ -85,7 +85,7 @@ const rowOf = (table: HTMLElement, quoteNo: string) => {
 };
 
 describe('QuoteHistory', () => {
-  it('견적번호 · 생성일 · 차수 · 합계 · 상태 · 유효기간과 할 일 버튼', async () => {
+  it('견적번호 · 생성일 · 차수 · 품목 · 금액 · 상태 · 유효기간과 할 일 버튼', async () => {
     backend([
       quote('Q-QUOTED', { revisionNo: 2 }),
       quote('Q-DRAFT', {
@@ -108,7 +108,31 @@ describe('QuoteHistory', () => {
     render(<QuoteHistory />);
     const table = await screen.findByRole('table', { name: '견적 목록' });
 
+    // 다 받으면 건수를 알린다
+    expect(screen.getByRole('status').textContent).toBe('견적 5건');
+    // 파일 이름이 목록 API에 없어 품목 수로 알아보게 한다. 주문 탭처럼 금액 앞 칸
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((cell) => cell.textContent),
+    ).toEqual([
+      '견적번호',
+      '상태',
+      '생성일',
+      '차수',
+      '유효기간',
+      '품목',
+      '금액VAT 포함',
+      '할 일',
+    ]);
+
     const quoted = rowOf(table, 'Q-QUOTED');
+    expect(quoted.textContent).toContain('3건');
+    // 견적번호 링크가 줄 전체를 덮는다. 할 일 버튼은 그 위에 둔다
+    expect(quoted.className).toContain('relative');
+    expect(
+      within(quoted).getByRole('link', { name: 'Q-QUOTED' }).className,
+    ).toContain('after:inset-0');
     expect(quoted.textContent).toContain('2026-10-12');
     expect(quoted.textContent).not.toContain('15:10');
     expect(quoted.textContent).toContain('2차');
@@ -168,10 +192,11 @@ describe('QuoteHistory', () => {
         .getAttribute('href'),
     ).toBe('/orders/ORD-261020-0003');
     expect(quoted.textContent).not.toContain('주문 ORD');
-    // 휴대폰 카드도 주문번호를 보이고 카드 전체가 주문으로 연다
+    // 휴대폰 카드도 주문번호를 보이고 카드 전체가 주문으로 연다. 품목 수는 날짜 옆
     const doneCard = within(
       screen.getByRole('list', { name: '견적 목록' }),
     ).getAllByRole('listitem')[4];
+    expect(doneCard.textContent).toContain('2026-10-12 · 품목 3건 · 1차');
     expect(doneCard.textContent).toContain('주문 ORD-261020-0003');
     expect(
       within(doneCard)
@@ -241,6 +266,25 @@ describe('QuoteHistory', () => {
     expect(document.body.querySelectorAll('a[href="/quote/new"]')).toHaveLength(
       1,
     );
+    // 하나도 없으면 쓸 데 없는 조회 조건은 숨긴다
+    expect(screen.queryByRole('search', { name: '견적 조회 조건' })).toBeNull();
+  });
+
+  it('조건에 맞는 견적이 없으면 고른 상태를 다시 보이고 조회 조건은 남긴다', async () => {
+    navigation.search = 'status=REJECTED';
+    backend([]);
+    render(<QuoteHistory />);
+
+    expect(await screen.findByText('조건에 맞는 견적이 없어요')).toBeTruthy();
+    const notice = screen.getByRole('heading', {
+      level: 2,
+      name: '조건에 맞는 견적이 없어요',
+    }).parentElement;
+    expect(notice?.textContent).toContain('반려');
+    expect(screen.getByRole('search', { name: '견적 조회 조건' })).toBeTruthy();
+    expect(
+      screen.getByRole('link', { name: '전체 보기' }).getAttribute('href'),
+    ).toBe('/quotes');
   });
 });
 
