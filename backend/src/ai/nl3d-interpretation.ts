@@ -46,6 +46,13 @@ async function withSignal<T>(
   }
 }
 
+/** 실패한 모델 호출의 오류 코드. 시간 초과가 먼저이고, 모르는 오류는 형식 오류로 본다 */
+function modelErrorCode(error: unknown, signal: AbortSignal): string {
+  if (signal.aborted) return 'MODEL_TIMEOUT';
+  if (error instanceof Nl3dModelError) return error.code;
+  return 'MODEL_INVALID_OUTPUT';
+}
+
 /**
  * 다시 물을 때 무엇이 틀렸는지 알려 준다. 막연한 재질문은 같은 답을 되풀이한다
  * (2026-11-04 실제 평가: 짧은 생성 요청의 promptEn이 두 번 모두 4단어 미만)
@@ -109,11 +116,7 @@ async function recheckRejection(
         model,
         latencyMs: Math.round(performance.now() - started),
         schemaValid: false,
-        error: signal.aborted
-          ? 'MODEL_TIMEOUT'
-          : error instanceof Nl3dModelError
-            ? error.code
-            : 'MODEL_INVALID_OUTPUT',
+        error: modelErrorCode(error, signal),
         category: null,
       },
     };
@@ -182,11 +185,7 @@ export async function interpretNl3d(
         promptVersion: NL3D_PROMPT_VERSION,
       };
     } catch (error) {
-      const code = signal.aborted
-        ? 'MODEL_TIMEOUT'
-        : error instanceof Nl3dModelError
-          ? error.code
-          : 'MODEL_INVALID_OUTPUT';
+      const code = modelErrorCode(error, signal);
       attempts.push({
         attemptNo,
         model,
