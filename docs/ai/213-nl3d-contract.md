@@ -130,7 +130,8 @@
 
 - 별도 계획 검증 HTTP API와 AI 서버 health API는 만들지 않는다. 작업 접수는 NestJS `planSchema`로 검증하고, CPU 워커는 Python `validate_plan`으로 다시 검사한다(C9 해결).
 - 본문은 엄격한 `{ text, sourceFileId }`, 글은 trim 후 1~500자. 회원 고객만 사용할 수 있다.
-- 명확한 금지 표현 선검사와 Qwen 문맥 분류를 함께 사용한다. 거절은 200·UNSUPPORTED·plan=null·CONTENT_REJECTED이며 분류는 호출 기록에만 저장한다.
+- 명확한 금지 표현 선검사와 Qwen 문맥 분류를 함께 사용한다. 거절은 200·UNSUPPORTED·plan=null·CONTENT_REJECTED이며 분류는 호출 기록에만 저장한다. 금지어 앞뒤에 부정 표현이 붙으면 선검사로 거절하지 않는다. 허용·거절 범위는 [227 문서](227-nl3d-safety.md) r3 기준을 따른다(S15P31D110-309).
+- 기하 도형·생활 물체의 `promptEn`은 면·바닥·꼭짓점을 묘사하고 모양별 부정어로 끝낸다(뾰족하거나 둥근 도형 "No cube, no box, no pedestal.", 그 밖의 도형·용기 "No pedestal."). 동물·캐릭터·원래 받침이 있는 물체·받침을 요청한 경우는 붙이지 않는다(41번 실측: 사각뿔 그림 7/24 → 22~24/24, S15P31D110-309).
 - Qwen 미설정·장애·429/5xx·시간 초과는 503 AI_UNAVAILABLE, Retry-After 5초. 대기열 포함 전체 20초이며 출력 형식·계획 오류만 한 번 다시 묻는다. 성공 대체 경로는 없다.
 - 원본 유무와 종류가 어긋나면 계획을 없애고 NEEDS_CLARIFICATION으로 다시 확인한다. 생성의 축 지정 크기는 LONGEST·비율 유지로 정리하며 5~200mm, 최대 1개다. 실제 표면 교차·치수 적합성은 CPU 단계가 재검사한다.
 - 호출 기록은 NL3D_INTERPRET로 구분하고 입력은 기존 연락처 마스킹 후 저장한다. 원본 모델 출력은 저장하지 않는다. 자세한 정책은 [177](177-nl3d-interpretation.md)·[227](227-nl3d-safety.md)에 있다.

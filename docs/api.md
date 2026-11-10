@@ -24,6 +24,7 @@
 - [12. 내부 계약](#12-내부-계약)
 - [13. 구현 검증 시나리오](#13-구현-검증-시나리오)
 - [14. 자연어 3D 작업](#14-자연어-3d-작업)
+- [15. 작품 음성 안내](#15-작품-음성-안내)
 
 ## 0. 공통 규칙
 
@@ -103,7 +104,7 @@ GET /api/v1/quotes?page=1&size=20
 ### 호출 제한
 
 - 대상: 공개 인증 API(가입·로그인·재설정·초대 수락), 비회원 세션 시작, 업로드 URL 발급, 견적 생성, 미리보기(`estimate`), AI 해석. IP·계정·비회원 세션 기준으로 세고, 넘으면 `429 RATE_LIMITED`
-- 로그인 실패: IP·(이메일, IP)·이메일·기기 단위, 이메일 단위는 신뢰 기기 제외. 비회원 세션 시작: 새 세션 IP 1시간 60번. 업로드 URL 발급: 회원·비회원 세션 1분 60번, IP 1분 120번. 견적 생성: 하루 회원 100건, 비회원 세션·IP 50건 (만들어진 견적만 센다. 버린 견적·[다시 견적](#post-ordersordernoreorder--다시-견적-p1) 포함, 넘으면 `reason: DAILY_QUOTE_LIMIT`)
+- 로그인 실패: IP·(이메일, IP)·이메일·기기 단위, 이메일 단위는 신뢰 기기 제외. 비회원 세션 시작: 새 세션 IP 1시간 60번. 업로드 URL 발급: 회원·비회원 세션 1분 60번, IP 1분 120번. 작품 번호 조회: IP 1분 60번. 견적 생성: 하루 회원 100건, 비회원 세션·IP 50건 (만들어진 견적만 센다. 버린 견적·[다시 견적](#post-ordersordernoreorder--다시-견적-p1) 포함, 넘으면 `reason: DAILY_QUOTE_LIMIT`)
 - 카운터는 API 인스턴스가 함께 보는 DB(`rate_limit_counters`)에서 센다. IP·이메일은 서버 비밀 키 HMAC으로 해시한다
 
 ### 파일 저장소
@@ -1484,6 +1485,7 @@ POST /svc_8Kd2xQaP1z/revoke → 200
 | `403 FORBIDDEN` | 역할 권한 없음, 외부 시스템 허용 범위(`scopes`) 밖, `X-Requested-With` 헤더 없음 ([CSRF](#인증)) | |
 | `404 NOT_FOUND` | 리소스 없음. 남의 리소스, 외부 시스템 조회 범위 밖도 항상 `404` | |
 | `409 EMAIL_ALREADY_EXISTS` | 이미 가입된 이메일 | |
+| `409 EXHIBIT_NUMBER_TAKEN` | 작품 등록·수정에서 이미 쓰는 작품 번호(숨긴 작품 포함) | |
 | `409 GUEST_SESSION_NOT_CLAIMABLE` | 가져오기인데 비회원 쿠키가 없거나 모르는 토큰, 만료·닫힌 세션 | |
 | `409 LAST_ADMIN` | 관리자가 자기 자신의 역할·상태를 바꾸려 함(활성 관리자 수는 세지 않고 자기 변경을 막아 1명 이상 남김) | |
 | `409 ROLE_CHANGE_NOT_ALLOWED` | 고객 ↔ 직원 역할 변경 | |
@@ -1921,13 +1923,14 @@ BE e2e는 실제 PostgreSQL 일회용 DB로 돈다. 워커 시험은 `backend/wo
 |---|---|---|
 | `COLOR_IS_MATERIAL` | 색은 모델에 반영하지 못했어요. 출력물은 고른 레진 색으로 나오고, 원하는 색은 제작 조건의 도색(단색)으로 한 가지 색을 칠할 수 있어요. | 출력물은 레진 색(그레이 · 화이트 · 투명)으로 나와요. 다른 색은 제작 조건의 도색(단색)으로 한 가지 색만 칠할 수 있어요. |
 | `ORDER_OPTION` | 수량 · 재질 · 후가공 · 납기는 모델에 넣지 않았어요. 제작 조건에서 정해요. | 수량 · 재질 · 후가공 · 납기는 모델이 아니라 제작 조건에서 정해요. |
-| `CONTENT_REJECTED` | (없음) | 분류별: 성적인 표현을 담은 모형 · 폭력이나 혐오를 드러내는 모형 · 실제로 쓸 수 있는 무기나 무기 부품 · 실존 인물의 얼굴 · 저작권이 있는 캐릭터나 상표는 만들 수 없어요. 다른 모양을 적어주세요. |
+| `CONTENT_REJECTED` | (없음) | 분류별: 성적인 표현을 담은 모형 · 폭력이나 혐오를 드러내는 모형 · 실제로 쓸 수 있는 무기나 무기 부품 · 연예인 · 정치인 같은 실존 유명인을 닮게 만드는 것 · 저작권이 있는 캐릭터나 상표는 만들 수 없어요. 다른 모양을 적어주세요. |
 
 - 모양과 색이 섞인 요청("누워 있는 곰돌이, 배와 얼굴은 베이지색")은 `UNSUPPORTED`가 아니라 생성·형태 편집으로 답한다. 그림 문장(`promptEn`)은 색을 빼고 흰색으로 쓰고 `COLOR_IS_MATERIAL` 경고를 붙인다. 흰색은 그림 생성용 내부 지시일 뿐이고, 미리보기는 회색으로 그리며 출력물은 고객이 고른 레진 색으로 나온다. 그래서 고객 안내에는 흰색을 쓰지 않는다. 색·무늬만 바꾸는 요청은 지금처럼 `UNSUPPORTED`다.
 - 안전 거절 안내는 분류의 이유만 말한다. 분류 코드와 고객 글(캐릭터·인물 이름 등)은 되풀이하지 않는다. `OUT_OF_SCOPE`는 Qwen이 쓴 이유 문장을 그대로 준다.
 
 - 제한: 고객당 시간당 30회(잠정 상수 `MODEL_INTERPRET_HOURLY_LIMIT`). 유효한 요청으로 파일 확인까지 통과하면 실패·거절도 센다. 형식·권한·파일 오류는 세지 않는다. 접수 10회 한도와 별개다.
 - 처리 순서: 20초 전체 기한 시작 → 인증·고객 확인 → 본문 검증 → 파일 소유·삭제·업로드 상태·분석 크기 → 해석 한도 → 안전 선검사 → 공용 대기열의 Qwen 호출·문맥 안전 검사 → `planSchema`·종류 관계 검증 → 필요 시 형식 오류 재질문 1회 → 마스킹된 호출 기록 → 응답.
+- 안전 선검사는 금지어 바로 뒤에 부정 표현(말고·없이·빼고·제외·아니라·아니고·대신)이 오거나 바로 앞에 영어 부정(without·not·no·instead of)이 오면 거절하지 않고 Qwen 문맥 분류에 맡긴다. 같은 금지어가 부정 없이 또 나오면 거절한다(S15P31D110-309).
 - Qwen 미설정이어도 앱은 뜬다. 실제 호출에는 기존 AI 활성화 설정이 필요하다. 호출 기록은 `NL3D_INTERPRET`, 안전 선검사가 거절했을 때만 attemptNo=0으로 남고, 모델 호출은 1·2다. 원본 모델 출력은 저장하지 않는다.
 - 에러: 400 VALIDATION_FAILED · 401 LOGIN_REQUIRED/UNAUTHORIZED · 403 FORBIDDEN · 404 NOT_FOUND(없음·남의 파일·MODEL 아님·남의 작업) · 409 FILE_NOT_READY · 409 MODEL_JOB_NOT_SUCCEEDED(원본 작업) · 410 FILE_DELETED · 410 MODEL_JOB_RESULT_GONE(원본 작업 결과 없음) · 422 FILE_INVALID · 429 RATE_LIMITED(details.reason=RATE_LIMIT) · 503 AI_UNAVAILABLE(Retry-After: 5). 연결 실패·429/5xx·시간 초과는 재시도하지 않고, 출력 형식·검증 오류만 20초 안에서 한 번 다시 묻는다.
 - 작업 접수는 생성형 단계가 이 해석이 낸 것과 같을 때만 받는다(아래 `POST /model-jobs`의 `interpretationId`). 문장을 바꾸려면 다시 해석한다.
@@ -2075,3 +2078,35 @@ SSAFY GPU 서버는 NAT 뒤라 서버가 먼저 부를 수 없다. GPU 워커가
 - CPU 단계(212 2차)는 메시지의 `jobPublicId`로 DB에서 `WAITING_CPU`인 작업을 원자적으로 점유하며 새 `attemptId`를 받는다. 이미 점유됐거나 끝났으면 ACK만 한다. 메시지에는 `attemptId`를 싣지 않는다.
 
 바뀐 작업마다 `pg_notify('model_job_events', jobId)`로 고객 SSE에 알린다.
+
+## 15. 작품 음성 안내
+
+구현: S15P31D110-304. 정의서 밖 추가 기능이다. 작품마다 번호(1~9999)를 정해 두고, 방문자가 번호를 입력하거나 말하면 운영자가 올린 녹음(MP3)과 설명 글을 들려준다. 주문·견적과 연결하지 않는다. 테이블은 [ERD 11장](./erd.md#11-작품-음성-안내).
+
+- 음성 파일은 우리 서버를 거치지 않는다. 올릴 때는 서명 PUT으로 저장소에 바로 올리고, 들을 때는 5분짜리 서명 GET 주소를 `<audio>`에 넣는다(3장 업로드와 같은 방식).
+- 번호 음성 인식(예: "십이 번" → 12)은 FE가 브라우저 기능으로 한다. 서버는 숫자만 받는다.
+
+### `GET /exhibits/{number}` — 번호로 듣기
+
+로그인 없이 누구나 부른다. `number`는 1~9999 숫자(앞자리 0 허용: `007` = 7). `1e3`·`0x10`·소수·음수는 400.
+
+**응답 200**: `{ number, title, description, audioUrl }`. `audioUrl`은 5분짜리 재생 주소이며, 음성을 아직 안 올렸으면 `null`(설명 글만 보여주고 화면 낭독기가 읽게 한다). 주소가 만료된 뒤 다시 들으려면 이 API를 다시 부른다.
+
+**에러**: `400 VALIDATION_FAILED` · `404 NOT_FOUND` (없는 번호와 숨긴 작품은 같은 응답) · `429 RATE_LIMITED` (IP당 1분 60회) · `503 STORAGE_UNAVAILABLE`
+
+### 운영자 작품 관리 (`OPERATOR`·`ADMIN`)
+
+| API | 하는 일 |
+|---|---|
+| `GET /admin/exhibits` | 전체 목록(숨긴 작품 포함, 번호순). 항목은 `{ exhibitId, number, title, description, hasAudio, hidden, updatedAt }` |
+| `POST /admin/exhibits` | 등록 `{ number, title, description }` → `201`. 제목 1~200자, 설명 1~5000자(앞뒤 공백 제거) |
+| `PATCH /admin/exhibits/{exhibitId}` | 보낸 값만 수정 `{ number?, title?, description?, hidden? }`. `hidden: true`면 숨김, `false`면 다시 보임. 빈 본문은 400 |
+| `POST /admin/exhibits/{exhibitId}/audio-url` | `{ contentType: "audio/mpeg", sizeBytes }` → `201 { uploadKey, uploadUrl, contentType, expiresAt }`. 형식·크기를 서명에 고정한 5분짜리 PUT 주소 |
+| `POST /admin/exhibits/{exhibitId}/audio/complete` | `{ uploadKey }` → `200`. 올라간 객체의 형식·크기를 확인하고 작품에 연결한다. 이전 음성은 바로 교체 |
+
+- 작품은 지우지 않고 숨긴다. 숨긴 작품의 번호도 다른 작품이 쓸 수 없다(`409 EXHIBIT_NUMBER_TAKEN`). 번호 중복은 DB unique로 막아 동시 등록도 하나만 성공한다.
+- 음성은 MP3만, 20MB 이하. `audio-url`에서 MP3가 아니면 `400 VALIDATION_FAILED`, 20MB를 넘으면 `413 FILE_TOO_LARGE`.
+- `complete`: PUT이 안 끝났으면 `409 UPLOAD_NOT_FOUND`(같은 주소로 다시 PUT하거나 새로 받는다), 올라간 객체가 MP3가 아니면 `400 UNSUPPORTED_FILE_FORMAT`, 20MB를 넘으면 `413 FILE_TOO_LARGE`. 이때는 연결하지 않는다. `uploadKey`가 `exhibits/<32자리 16진수>.mp3` 모양이 아니면 `400 VALIDATION_FAILED`.
+- 연결하지 않은 업로드와 교체된 옛 음성 객체는 저장소에 남는다(고아 정리 대상 아님).
+
+**에러 (공통)**: `401 LOGIN_REQUIRED`·`UNAUTHORIZED` · `403 FORBIDDEN` (고객) · `404 NOT_FOUND` (없는 `exhibitId`)
