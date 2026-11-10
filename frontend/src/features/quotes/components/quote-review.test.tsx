@@ -12,7 +12,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useCurrentNavSection } from '@/components/layout/nav-section-store';
 import { setAccessToken } from '@/lib/api';
 import { apiError, fakeBackend, json } from '@/lib/api/test-backend';
-import type { QuoteSheet as Quote } from '../api/quote-sheet-api';
+import type {
+  DfmCheck,
+  QuoteSheet as Quote,
+  QuoteSheetItem,
+} from '../api/quote-sheet-api';
 import {
   dfmCheck,
   quoteSheetFixture,
@@ -448,6 +452,159 @@ describe('QuoteReview', () => {
   });
 });
 
+describe('QuoteReview 검토 이유 (DFM, docs/ui-rules.md 5.12)', () => {
+  const WALL = dfmCheck({
+    ruleCode: 'MIN_WALL',
+    verdict: 'FAIL',
+    measured: 0.35,
+    threshold: 0.4,
+    explanation:
+      '벽이 너무 얇아 제작 중 깨질 수 있어요. 벽을 보강한 뒤 운영자에게 확인해 주세요.',
+  });
+  const OVERHANG = dfmCheck({
+    ruleCode: 'OVERHANG',
+    verdict: 'WARN',
+    measured: 0.41,
+    threshold: 0.3,
+    explanation:
+      '아래로 기울어진 면이 많아 서포트 자국과 후처리 비용이 늘 수 있어요.',
+  });
+  const CAVITY_PASS = dfmCheck({
+    ruleCode: 'ENCLOSED_CAVITY',
+    verdict: 'PASS',
+    measured: 0,
+    threshold: 0,
+    explanation: '배출구 없는 내부 공간이 검출되지 않았어요.',
+  });
+  /** 판정까지 정한 품목 (sheetItem은 FAIL · 판정 없음을 만들지 않는다) */
+  const judged = (
+    itemNo: number,
+    verdict: QuoteSheetItem['dfm']['verdict'],
+    checks: DfmCheck[],
+  ): QuoteSheetItem => ({ ...sheetItem(itemNo), dfm: { verdict, checks } });
+  /** 2번이 벽 두께(제작 어려움) · 서포트(경고)로 검토 대상, 3번은 경고만 있어 대상이 아니다 */
+  const dfmReview = (
+    items = [
+      sheetItem(1),
+      judged(2, 'FAIL', [CAVITY_PASS, OVERHANG, WALL]),
+      judged(3, 'WARN', [OVERHANG]),
+    ],
+    reviewItemNos = [2],
+  ) => ({ ...inReview(reviewItemNos), items });
+  /** 품목 줄만 (펼친 규칙 목록의 줄은 빼고) */
+  const itemRows = () => [...itemList().children] as HTMLElement[];
+
+  it('검토 대상 품목이 규칙에 걸렸으면 검토 대상 자리에 검토 이유 보기를 두고, 누르면 제작 어려움부터 펼친다', () => {
+    render(<QuoteReview quote={dfmReview()} names={null} />);
+    const row = itemRows()[1];
+    const button = within(row).getByRole('button', { name: '검토 이유 보기' });
+
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    // 품목마다 같은 이름이라 어느 품목의 버튼인지 이어 읽는다
+    expect(
+      document.getElementById(button.getAttribute('aria-describedby') ?? '')
+        ?.textContent,
+    ).toContain('02 part-2.stl');
+    expect(within(row).queryByText('검토 대상')).toBeNull();
+    expect(within(row).queryByRole('list', { name: '검토 이유' })).toBeNull();
+    // 경고만 있는 3번은 검토 대상이 아니라 버튼이 없다
+    expect(within(itemRows()[2]).queryByRole('button')).toBeNull();
+
+    fireEvent.click(button);
+
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    expect(button.textContent).toBe('검토 이유 접기');
+    const list = within(row).getByRole('list', { name: '검토 이유' });
+    expect(button.getAttribute('aria-controls')).toBe(list.id);
+    const issues = within(list).getAllByRole('listitem');
+    // 통과한 규칙(밀폐 공동)은 빼고 제작 어려움 → 경고. 판정은 배지 바탕 없이 이름 옆 글자
+    expect(issues.map((issue) => issue.firstElementChild?.textContent)).toEqual(
+      ['최소 벽 두께제작 어려움', '과다 서포트경고'],
+    );
+    expect(list.querySelector('[data-slot="badge"]')).toBeNull();
+    expect(
+      within(issues[0]).getByText('측정 0.35 mm · 기준 0.4 mm'),
+    ).toBeTruthy();
+    expect(issues[0].textContent).toContain(
+      '벽이 너무 얇아 제작 중 깨질 수 있어요.',
+    );
+    expect(within(issues[1]).getByText('측정 41% · 기준 30%')).toBeTruthy();
+
+    fireEvent.click(button);
+
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(within(row).queryByRole('list', { name: '검토 이유' })).toBeNull();
+  });
+
+  it('펼칠 규칙 없이 판정만 있으면 검토 대상 아래 한 줄로 바로 알린다', () => {
+    render(
+      <QuoteReview
+        quote={dfmReview(
+          [
+            judged(1, null, []),
+            judged(2, 'FAIL', []),
+            judged(3, 'PASS', [CAVITY_PASS]),
+          ],
+          [1, 2, 3],
+        )}
+        names={null}
+      />,
+    );
+    const [unchecked, unlisted, passed] = itemRows();
+
+    expect(screen.queryByRole('button', { name: /검토 이유/ })).toBeNull();
+    expect(within(unchecked).getByText('검토 대상')).toBeTruthy();
+    expect(
+      within(unchecked).getByText('자동으로 검사하지 못했어요.'),
+    ).toBeTruthy();
+    // 문제 없음처럼 보이지 않게 제작이 어렵다고 알린다
+    expect(
+      within(unlisted).getByText('제작이 어려운 부분이 있어요.'),
+    ).toBeTruthy();
+    // 다른 사유(금액 · 재질 등)로 검토 대상이면 검토 대상만
+    expect(within(passed).getByText('검토 대상')).toBeTruthy();
+    expect(
+      within(passed).queryByText(/검사하지 못했어요|제작이 어려운/),
+    ).toBeNull();
+  });
+
+  it('밀폐 공동처럼 있다 · 없다로 재는 규칙은 측정 줄 없이 판정 · 설명만 펼치고, 빈 설명은 줄을 뺀다', () => {
+    const cavity = dfmCheck({
+      ruleCode: 'ENCLOSED_CAVITY',
+      verdict: 'WARN',
+      measured: 1,
+      threshold: 0,
+      explanation: '',
+    });
+    render(
+      <QuoteReview
+        quote={dfmReview([judged(1, 'WARN', [cavity])], [1])}
+        names={null}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '검토 이유 보기' }));
+
+    const issue = within(
+      screen.getByRole('list', { name: '검토 이유' }),
+    ).getByRole('listitem');
+    expect(issue.textContent).toBe('밀폐 공동경고');
+    expect(issue.children).toHaveLength(1);
+  });
+
+  it('반려된 견적은 어느 품목 때문인지 응답에 없어 검사 결과를 보이지 않는다', () => {
+    render(
+      <QuoteReview
+        quote={{ ...rejectedQuote(), items: [judged(1, 'FAIL', [WALL])] }}
+        names={null}
+      />,
+    );
+
+    expect(screen.queryByRole('button', { name: /검토 이유/ })).toBeNull();
+    expect(screen.queryByText('최소 벽 두께')).toBeNull();
+    expect(screen.queryByText('제작이 어려운 부분이 있어요.')).toBeNull();
+  });
+});
+
 describe('QuoteSheet (05 · 06 단계 표시 · 헤더 메뉴)', () => {
   /** 이 견적서 주소에서 헤더가 강조하는 메뉴 */
   const headerSection = () =>
@@ -480,6 +637,96 @@ describe('QuoteSheet (05 · 06 단계 표시 · 헤더 메뉴)', () => {
         ?.textContent,
     ).toContain('견적 확인');
     expect(headerSection()).toBe('quote');
+  });
+
+  it('05 검사 칸은 판정이 제작 어려움인데 규칙이 비면 문제 없음 대신 06과 같은 한 줄을, 밀폐 공동은 측정 줄 없이 보인다 (docs/ui-rules.md 5.12)', async () => {
+    setAccessToken('token');
+    fakeBackend({
+      'GET /api/v1/quotes/Q-1': () =>
+        json(
+          200,
+          quoteSheetFixture({
+            items: [
+              {
+                ...sheetItem(1),
+                dfm: {
+                  verdict: 'FAIL',
+                  checks: [],
+                },
+              },
+            ],
+          }),
+        ),
+    });
+    render(<QuoteSheet />);
+
+    const dfm = await screen.findByRole('region', {
+      name: '제작 가능 여부 검사',
+    });
+    expect(dfm.textContent).toContain('제작이 어려운 부분이 있어요.');
+    expect(dfm.textContent).not.toContain('확인할 문제가 없어요.');
+    cleanup();
+
+    fakeBackend({
+      'GET /api/v1/quotes/Q-1': () =>
+        json(
+          200,
+          quoteSheetFixture({
+            items: [
+              sheetItem(1, [
+                dfmCheck({
+                  ruleCode: 'ENCLOSED_CAVITY',
+                  verdict: 'PASS',
+                  measured: 0,
+                  threshold: 0,
+                  explanation: '배출구 없는 내부 공간이 검출되지 않았어요.',
+                }),
+              ]),
+            ],
+          }),
+        ),
+    });
+    render(<QuoteSheet />);
+
+    const cavity = await screen.findByRole('region', {
+      name: '제작 가능 여부 검사',
+    });
+    expect(cavity.textContent).toContain('밀폐 공동');
+    expect(cavity.textContent).not.toContain('측정');
+    cleanup();
+
+    // 경고 규칙만 왔는데 판정이 제작 어려움이면 목록 위에 같은 한 줄, 빈 설명 줄은 그리지 않는다
+    fakeBackend({
+      'GET /api/v1/quotes/Q-1': () =>
+        json(
+          200,
+          quoteSheetFixture({
+            items: [
+              {
+                ...sheetItem(1),
+                dfm: {
+                  verdict: 'FAIL',
+                  checks: [
+                    dfmCheck({
+                      ruleCode: 'OVERHANG',
+                      verdict: 'WARN',
+                      explanation: '',
+                    }),
+                  ],
+                },
+              },
+            ],
+          }),
+        ),
+    });
+    render(<QuoteSheet />);
+
+    const warnOnly = await screen.findByRole('region', {
+      name: '제작 가능 여부 검사',
+    });
+    expect(warnOnly.textContent).toContain('제작이 어려운 부분이 있어요.');
+    expect(warnOnly.textContent).toContain('과다 서포트');
+    expect(warnOnly.querySelectorAll('li p:empty')).toHaveLength(0);
   });
 
   it('05 단가 내역 · 납기는 오른쪽 견적 금액처럼 왼쪽 이름 · 오른쪽 값 한 줄씩 쌓는다', async () => {

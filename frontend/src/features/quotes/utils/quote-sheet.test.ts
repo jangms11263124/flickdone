@@ -6,6 +6,7 @@ import type {
   QuoteSheetItem,
 } from '../api/quote-sheet-api';
 import {
+  customerMeasureText,
   dfmMeasureText,
   dfmRuleName,
   explanationsUpdated,
@@ -220,6 +221,21 @@ describe('DFM 규칙', () => {
 
   it('측정값 · 기준값이 모두 없으면 null', () => {
     expect(dfmMeasureText(check({ ruleCode: 'ENCLOSED_CAVITY' }))).toBeNull();
+  });
+
+  it('고객 화면은 있다 · 없다로 재는 밀폐 공동에 측정 0 · 기준 0을 보이지 않고, 운영 문구는 그대로 둔다', () => {
+    const cavity = check({
+      ruleCode: 'ENCLOSED_CAVITY',
+      measured: 0,
+      threshold: 0,
+    });
+    expect(customerMeasureText(cavity)).toBeNull();
+    expect(dfmMeasureText(cavity)).toBe('측정 0 · 기준 0');
+    expect(
+      customerMeasureText(
+        check({ ruleCode: 'MIN_WALL', measured: 0.35, threshold: 0.4 }),
+      ),
+    ).toBe('측정 0.35 mm · 기준 0.4 mm');
   });
 
   it('같은 상태 · 같은 차수에서 DFM 설명이 바뀌었을 때만 설명이 새로 왔다고 본다', () => {

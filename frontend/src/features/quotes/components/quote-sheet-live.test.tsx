@@ -327,6 +327,71 @@ describe('QuoteSheet 견적 변경 신호 (docs/api.md 5장 GET /quotes/{quoteNo
     vi.restoreAllMocks();
   });
 
+  it('06에서 펼친 검토 이유가 AI 문구로 바뀌어도 펼친 채 같은 줄의 글만 바꾸고, 아래에서 읽던 버튼을 같은 화면 위치에 둔다', async () => {
+    const WALL_AI =
+      '보강한 파일로 다시 받으면 운영자 확인 없이 견적을 받을 수 있어요.';
+    const failed = (source: 'DEFAULT' | 'AI'): Quote => ({
+      ...inReview(),
+      items: [
+        sheetItem(1),
+        {
+          ...sheetItem(2),
+          dfm: {
+            verdict: 'FAIL',
+            checks: [
+              dfmCheck({
+                ruleCode: 'MIN_WALL',
+                verdict: 'FAIL',
+                measured: 0.35,
+                threshold: 0.4,
+                explanation:
+                  source === 'AI'
+                    ? `벽이 너무 얇아요. ${WALL_AI}`
+                    : '벽이 너무 얇아요.',
+                explanationSource: source,
+              }),
+            ],
+          },
+        },
+      ],
+    });
+    // 휴대폰처럼 품목 아래 '내 견적 보기'가 읽는 눈높이(256px)에 있고, 설명이 길어지면 134px 밀린다고 둔다
+    const scrollBy = vi.fn();
+    vi.stubGlobal('scrollBy', scrollBy);
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(
+      function (this: Element) {
+        if (this.tagName !== 'A' || this.textContent !== '내 견적 보기')
+          return new DOMRect();
+        const moved = this.ownerDocument.body.textContent?.includes(WALL_AI);
+        return DOMRect.fromRect({
+          x: 0,
+          y: moved ? 390 : 256,
+          width: window.innerWidth,
+          height: 48,
+        });
+      },
+    );
+    const api = server(failed('DEFAULT'));
+    render(<QuoteSheet />);
+    const button = await screen.findByRole('button', {
+      name: '검토 이유 보기',
+    });
+    fireEvent.click(button);
+    const issue = within(
+      screen.getByRole('list', { name: '검토 이유' }),
+    ).getByRole('listitem');
+    await waitFor(() => expect(api.open('quotes')).toBe(1));
+    await waitFor(() => expect(countCalls(api.calls, GET)).toBe(2));
+
+    api.change(failed('AI'));
+
+    await waitFor(() => expect(issue.textContent).toContain(WALL_AI));
+    expect(issue.isConnected).toBe(true);
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    expect(scrollBy).toHaveBeenCalledWith(0, 134);
+    vi.restoreAllMocks();
+  });
+
   it('만료처럼 상태가 바뀐 신호에는 읽던 위치를 되돌리지 않는다 (AI 설명이 바뀐 때만)', async () => {
     const scrollBy = layoutSummary(EXPIRED_NOTICE);
     const api = server(withExplanation('DEFAULT'));

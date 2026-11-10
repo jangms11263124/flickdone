@@ -4,7 +4,8 @@ import { Money, Quantity } from '@/components/ui/amount';
 import { Sentences } from '@/components/ui/sentences';
 import type { CatalogNames, QuoteSheetItem } from '../api/quote-sheet-api';
 import {
-  dfmMeasureText,
+  customerMeasureText,
+  DFM_FAIL_UNLISTED,
   dfmRuleName,
   itemConditions,
   itemTitle,
@@ -162,11 +163,15 @@ function PriceRows({
 }
 
 /**
- * 규칙별 판정 · 측정값 · 기준값 · 설명 (docs/screens.md 5장 4번 · 9번).
+ * 규칙별 판정 · 측정값 · 기준값 · 설명 (docs/screens.md 5장 4번 · 9번). 밀폐 공동처럼 있다 · 없다로 재는 규칙은 측정 줄이 없다.
+ * 규칙이 비었는데 판정이 제작 어려움이면 '문제 없음'이 아니라 06과 같은 한 줄을 보인다 (docs/ui-rules.md 5.12).
  * 견적을 받은 뒤 몇 초 안에 설명이 AI 문구로 바뀌면(변경 신호로 다시 읽기) 같은 줄의 글만 바꾼다. 출처는 따로 표시하지 않는다 (docs/ui-rules.md 5.10)
  */
 function DfmChecks({ item }: { item: QuoteSheetItem }) {
   const { verdict, checks } = item.dfm;
+  // 06과 같게, 판정은 제작 어려움인데 그 규칙이 없으면 목록 위에 한 줄로 알린다 (docs/ui-rules.md 5.12)
+  const failUnlisted =
+    verdict === 'FAIL' && !checks.some((check) => check.verdict === 'FAIL');
   return (
     <section
       aria-labelledby="dfm-title"
@@ -182,37 +187,48 @@ function DfmChecks({ item }: { item: QuoteSheetItem }) {
             text={
               verdict === null
                 ? '자동으로 검사하지 못했어요. 운영자가 확인해요.'
-                : '확인할 문제가 없어요.'
+                : failUnlisted
+                  ? DFM_FAIL_UNLISTED
+                  : '확인할 문제가 없어요.'
             }
           />
         </p>
       ) : (
-        <ul className="divide-y divide-border">
-          {checks.map((check, index) => {
-            const measure = dfmMeasureText(check);
-            return (
-              <li
-                key={`${check.ruleCode}-${index}`}
-                className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3 py-3 first:pt-0 last:pb-0"
-              >
-                <DfmCheckBadge verdict={check.verdict} icon={null} />
-                <div className="grid gap-1">
-                  <p className="text-label font-semibold">
-                    {dfmRuleName(check.ruleCode)}
-                  </p>
-                  {measure && (
-                    <p className="text-caption text-muted-foreground tabular-nums">
-                      {measure}
+        <>
+          {failUnlisted && (
+            <p className="text-body text-muted-foreground">
+              {DFM_FAIL_UNLISTED}
+            </p>
+          )}
+          <ul className="divide-y divide-border">
+            {checks.map((check, index) => {
+              const measure = customerMeasureText(check);
+              return (
+                <li
+                  key={`${check.ruleCode}-${index}`}
+                  className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3 py-3 first:pt-0 last:pb-0"
+                >
+                  <DfmCheckBadge verdict={check.verdict} icon={null} />
+                  <div className="grid gap-1">
+                    <p className="text-label font-semibold">
+                      {dfmRuleName(check.ruleCode)}
                     </p>
-                  )}
-                  <p className="text-caption text-muted-foreground">
-                    <Sentences text={check.explanation} />
-                  </p>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+                    {measure && (
+                      <p className="text-caption text-muted-foreground tabular-nums">
+                        {measure}
+                      </p>
+                    )}
+                    {check.explanation && (
+                      <p className="text-caption text-muted-foreground">
+                        <Sentences text={check.explanation} />
+                      </p>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </>
       )}
     </section>
   );
