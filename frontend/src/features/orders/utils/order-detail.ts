@@ -146,7 +146,12 @@ export function shouldAskPayment(
     return false;
   }
   if (detailStale) return false;
-  return !(
+  return !orderPaymentSucceeded(payments);
+}
+
+/** 결제 내역에 성공한 주문 대금 결제가 있다. 상세가 UNPAID로 남아 있어도 결제 기록이 더 새롭다 */
+export function orderPaymentSucceeded(payments: AsyncResource<OrderPayment[]>) {
+  return (
     payments.status === 'ready' &&
     payments.data.some(
       (payment) =>
@@ -171,9 +176,9 @@ export function phoneText(phone: string) {
   return phone;
 }
 
-/** API 일시(UTC ISO) → 한국 날짜 '11월 2일' */
-function kstMonthDay(iso: string) {
-  return formatMonthDay(formatKstDate(iso));
+/** API 일시(UTC ISO) → 한국 날짜 '11월 2일 (월)'(고객 화면 날짜 꼴, lib/format-date.ts) */
+function kstDateText(iso: string) {
+  return formatDate(formatKstDate(iso));
 }
 
 /** 취소 · 반려된 주문의 돈 이야기. 결제 전이면 낼 돈이 없었다는 것, 결제했으면 환불이 어디까지 왔는지 */
@@ -194,9 +199,44 @@ function endedMoneyText(
 }
 
 /**
- * 07 제목 아래 한 줄: 지금 무슨 일이 일어나고 있는지와 고객이 할 일.
- * 제목(상태 이름)만으로는 '그래서 나는 뭘 하면 되지?'에 답하지 못해 상태마다 문장으로 풀어 준다.
- * 결제 안내(askPayment)가 켜지면 입금이 유일한 할 일이라 금액과 함께 그것만 말한다
+ * 07 제목: 운영 상태 이름(접수 · 제작 대기 …) 대신 고객이 알아들을 지금 상황.
+ * paymentAwaited: 입금을 기다리는 중(상세가 결제 전이고 결제 내역에도 성공한 결제가 없다. 상세가 최신이 아니어도 그렇다)
+ * 명세에 없는 상태는 null이라 화면이 '상태 확인 중'으로 둔다
+ */
+export function orderHeadlineText(
+  status: OrderDetail['status'],
+  {
+    paymentAwaited,
+    remakePending,
+  }: { paymentAwaited: boolean; remakePending: boolean },
+): string | null {
+  switch (status) {
+    case 'RECEIVED':
+      return paymentAwaited ? '입금을 기다려요' : '입금을 확인했어요';
+    case 'REVIEWING':
+      return '파일을 확인하고 있어요';
+    case 'QUEUED':
+      return remakePending ? '추가 결제를 기다려요' : '출력 순서를 기다려요';
+    case 'PRINTING':
+      return '만들고 있어요';
+    case 'COMPLETED':
+      return '다 만들었어요';
+    case 'SHIPPED':
+      return '보냈어요';
+    case 'CANCELLED':
+      return '주문을 취소했어요';
+    case 'REJECTED':
+      return '주문을 진행할 수 없어요';
+    default:
+      return null;
+  }
+}
+
+/**
+ * 07 제목 아래 한 줄: 제목(지금 상황)이 말하지 않은 것 — 고객이 할 일, 언제 받는지, 돈이 어떻게 됐는지.
+ * 결제 안내(askPayment)가 켜지면 입금이 유일한 할 일이라 금액과 함께 그것만 말한다.
+ * expectedDueDate는 주문 목록 응답의 예상 납기(KST 날짜, 상세 응답에는 없다). 못 받았으면 null이고 날짜 없이 말한다.
+ * 예상 납기는 주문일 + 제작 기간이라 제작이 밀리거나 입금이 늦으면 오늘(KST)보다 앞설 수 있다. 지난 날짜는 약속처럼 보이지 않게 날짜 없이 말한다
  */
 export function orderSummaryText(
   order: Pick<
@@ -208,30 +248,37 @@ export function orderSummaryText(
     | 'remakeCharge'
   >,
   askPayment: boolean,
+  expectedDueDate: string | null = null,
+  today: string = formatKstDate(new Date().toISOString()),
 ): string | null {
   if (askPayment) return `${formatMoney(order.chargeAmount)}을 입금해주세요`;
+  // 둘 다 'YYYY-MM-DD'라 글자 비교가 날짜 비교와 같다
+  const due =
+    expectedDueDate && expectedDueDate >= today
+      ? `${formatDate(expectedDueDate)}쯤 보내드려요`
+      : null;
   switch (order.status) {
     case 'CANCELLED':
-      return `주문을 취소했어요. ${endedMoneyText(order)}`;
     case 'REJECTED':
-      return `주문을 진행할 수 없어 반려했어요. ${endedMoneyText(order)}`;
+      return endedMoneyText(order);
     case 'RECEIVED':
-      return order.paymentStatus === 'UNPAID'
-        ? null
-        : '입금을 확인했어요. 곧 파일을 확인해요';
+      if (order.paymentStatus === 'UNPAID') return null;
+      return due ?? '곧 파일을 확인해요';
     case 'REVIEWING':
-      return '출력할 수 있는지 파일을 확인하고 있어요';
+      return due;
     case 'QUEUED':
       return order.remakeCharge.pending
         ? '추가 결제가 확인되면 다시 만들어요'
-        : '출력 순서를 기다리고 있어요';
+        : due;
     case 'PRINTING':
       // printingStartedAt은 처음 출력한 때라 재제작 뒤에는 옛 날짜다. 지금 출력에 들어간 때는 statusOccurredAt
-      return `${kstMonthDay(order.statusOccurredAt)}부터 출력하고 있어요`;
+      return (
+        due ?? `${kstDateText(order.statusOccurredAt)}에 출력을 시작했어요`
+      );
     case 'COMPLETED':
-      return '다 만들었어요. 곧 보내드려요';
+      return '곧 보내드려요';
     case 'SHIPPED':
-      return `${kstMonthDay(order.statusOccurredAt)}에 보냈어요`;
+      return `${kstDateText(order.statusOccurredAt)}에 출고했어요`;
     default:
       return null;
   }

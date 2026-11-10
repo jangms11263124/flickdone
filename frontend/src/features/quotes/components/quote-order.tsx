@@ -143,7 +143,8 @@ function OrderForm({
     FieldErrors<ShippingField>
   >({});
   const [shippingAgreed, setShippingAgreed] = useState(false);
-  const [notifications, setNotifications] = useState(true);
+  // [선택] 진행 알림은 고객이 고르게 처음에 비워 둔다(와이어프레임은 처음부터 체크, docs/screens.md 5장)
+  const [notifications, setNotifications] = useState(false);
   const consentId = useId();
   // 서버 칸 오류 뒤 포커스를 옮길 칸 이름
   const focusAfterPlacing = useRef<string | null>(null);
