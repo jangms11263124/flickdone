@@ -10,6 +10,7 @@ import type { Material } from '../api/catalog-api';
 import type { DraftQuoteItem, ItemOptionsPatch } from '../api/quotes-api';
 import {
   choicePriceBasis,
+  PRICE_WAITING_TEXT,
   type ChoicePriceContext,
 } from '../hooks/use-choice-prices';
 import {
@@ -21,7 +22,7 @@ import { materialLabel, patchForMaterial } from '../utils/item-options';
 import { choiceCardClassName, PrecisionField } from './condition-fields';
 
 /** 금액을 부르지 않을 때 넘기는 빈 값 */
-const NO_CONTEXT: ChoicePriceContext = { others: [], key: '' };
+const NO_CONTEXT: ChoicePriceContext = { others: [], key: '', waiting: false };
 
 /** 접어 둘 때 보이는 재질 줄 수 (와이어프레임 v1.1 QuoteNewMobile) */
 export const FOLDED_MATERIALS = 3;
@@ -97,6 +98,8 @@ export function MaterialRows({
   const shown = open
     ? materials
     : foldedMaterials(materials, options.materialCode);
+  // 다른 파일이 분석 중이면 합계가 곧 바뀌어 금액을 부르지 않고 기다린다고 알린다 (고른 재질 금액도 두지 않는다)
+  const waiting = priceable && priceContext?.waiting === true;
   const fetched = useMaterialPrices({
     quoteNo,
     item,
@@ -104,7 +107,7 @@ export function MaterialRows({
     codes: shown
       .map((m) => m.code)
       .filter((code) => !selectedPrice || code !== options.materialCode),
-    enabled: priceable && priceContext !== undefined,
+    enabled: priceable && priceContext !== undefined && !waiting,
     context: priceContext ?? NO_CONTEXT,
     cache: priceCache,
   });
@@ -114,6 +117,7 @@ export function MaterialRows({
       : fetched.get(code);
   const priced =
     priceable &&
+    !waiting &&
     shown.some((m) => {
       const price = priceOf(m.code);
       return price !== undefined && price.kind !== 'none';
@@ -248,6 +252,11 @@ export function MaterialRows({
           );
         })}
       </div>
+      {waiting && (
+        <p className="text-caption text-muted-foreground">
+          {PRICE_WAITING_TEXT}
+        </p>
+      )}
       {basisShown && (
         <p id={basisId} className="text-caption text-muted-foreground">
           {choicePriceBasis(partial)}

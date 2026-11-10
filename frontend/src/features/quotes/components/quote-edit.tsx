@@ -59,7 +59,10 @@ import {
   type DraftQuoteItem,
   type ItemOptionsPatch,
 } from '../api/quotes-api';
-import { choicePriceContext } from '../hooks/use-choice-prices';
+import {
+  choicePriceContext,
+  type ItemPriceState,
+} from '../hooks/use-choice-prices';
 import { useConditionsChat } from '../hooks/use-conditions-chat';
 import {
   NO_PRICE,
@@ -625,16 +628,21 @@ function QuoteEditBody({
     event.preventDefault();
     element.focus();
   };
-  // 되물음 선택지 금액은 분석이 끝난 파일만 계산한다
-  const priceable = (itemNo: number) => {
+  // 재질 · 되물음 선택지 금액은 분석이 끝난 파일만 계산한다. 다른 파일이 분석 중이면 끝난 뒤 부른다(합계가 바뀌어서)
+  const priceState = (itemNo: number): ItemPriceState => {
     const item = items.find((i) => i.itemNo === itemNo);
     const analysis = item && analyses[item.file.fileId];
-    return (
-      analysis !== undefined &&
-      analysis.status === 'SUCCEEDED' &&
-      analysis.computable !== false
-    );
+    if (
+      analysis === undefined ||
+      analysis.status === 'QUEUED' ||
+      analysis.status === 'RUNNING'
+    )
+      return 'waiting';
+    return analysis.status === 'SUCCEEDED' && analysis.computable !== false
+      ? 'ready'
+      : 'off';
   };
+  const priceable = (itemNo: number) => priceState(itemNo) === 'ready';
 
   return (
     <div className="grid gap-6 pt-8 md:pt-10">
@@ -886,7 +894,7 @@ function QuoteEditBody({
                 ai={ai}
                 quote={quote}
                 catalog={catalog}
-                priceable={priceable}
+                priceState={priceState}
                 waitText={waitText}
                 spec={spec.unread ? spec.spec : null}
                 onUpdateItem={(itemNo, patch) =>
@@ -991,7 +999,7 @@ function QuoteEditBody({
                     priceContext={choicePriceContext(
                       items,
                       selected.itemNo,
-                      priceable,
+                      priceState,
                     )}
                     priceCache={materialPrices}
                     disabled={locked}

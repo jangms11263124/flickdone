@@ -40,7 +40,7 @@ const TOTAL: Record<string, number> = {
 const item = (): DraftQuoteItem => draftQuote().items[0]!;
 
 /** 다른 품목 없이 부른다 (파일 하나) */
-const ALONE: ChoicePriceContext = { others: [], key: '[]' };
+const ALONE: ChoicePriceContext = { others: [], key: '[]', waiting: false };
 
 /** 보낸 재질에 맞춰 견적 합계를 돌려준다. 품목 금액(부가세 전)은 쓰지 않는다 */
 function priced(call: BackendCall, partial = false) {
@@ -305,7 +305,7 @@ describe('MaterialRows', () => {
     };
     show({
       priceCache: cache,
-      priceContext: { others: [other], key: 'a' },
+      priceContext: { others: [other], key: 'a', waiting: false },
     });
     await settle();
     expect(countCalls(calls, ESTIMATE)).toBe(3);
@@ -314,16 +314,39 @@ describe('MaterialRows', () => {
 
     // 다른 품목이 그대로면 다시 부르지 않고, 바뀌면 합계가 달라져 다시 부른다
     cleanup();
-    show({ priceCache: cache, priceContext: { others: [other], key: 'a' } });
+    show({
+      priceCache: cache,
+      priceContext: { others: [other], key: 'a', waiting: false },
+    });
     await settle();
     expect(countCalls(calls, ESTIMATE)).toBe(3);
     cleanup();
     show({
       priceCache: cache,
-      priceContext: { others: [{ ...other, quantity: 4 }], key: 'b' },
+      priceContext: {
+        others: [{ ...other, quantity: 4 }],
+        key: 'b',
+        waiting: false,
+      },
     });
     await settle();
     expect(countCalls(calls, ESTIMATE)).toBe(6);
+  });
+
+  it('다른 파일이 분석 중이면 재질 금액을 부르지 않고 끝나면 알려 준다고 적는다 (미리보기 한도를 아끼려고)', async () => {
+    const calls = fakeBackend({ [ESTIMATE]: priced });
+    show({
+      priceContext: { ...ALONE, waiting: true },
+      selectedPrice: { kind: 'price', amount: 19_500, partial: true },
+    });
+    await settle();
+
+    expect(countCalls(calls, ESTIMATE)).toBe(0);
+    expect(screen.queryByText(/원$|계산 중/)).toBeNull();
+    expect(
+      screen.getByText('다른 파일 분석이 끝나면 재질 금액을 알려드려요'),
+    ).toBeTruthy();
+    expect(screen.queryByText(/부가세 포함/)).toBeNull();
   });
 
   it('금액을 정하지 못한 다른 파일이 빠진 합계면 지금까지 합계라고 적는다', async () => {

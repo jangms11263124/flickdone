@@ -28,7 +28,22 @@ export type ChoicePrice = { amount: number; partial: boolean };
 export type ChoicePriceContext = {
   others: readonly ChoicePriceRequest[];
   key: string;
+  /** 다른 품목이 아직 분석 중이다. 끝날 때까지 부르지 않는다 (PRICE_WAITING_TEXT) */
+  waiting: boolean;
 };
+
+/**
+ * 품목이 금액을 낼 수 있는지: 'ready' 분석이 끝나 계산할 수 있음 · 'waiting' 아직 분석 중(불러오는 중 포함) ·
+ * 'off' 분석이 끝났지만 계산할 수 없음(분석 실패 · 운영자가 정함)
+ */
+export type ItemPriceState = 'ready' | 'waiting' | 'off';
+
+/**
+ * 다른 파일이 분석 중일 때 재질 금액 자리에 쓰는 말. 분석이 하나 끝날 때마다 합계가 바뀌어 재질 금액을 다시 불러야 하는데,
+ * 재질을 펼쳐 둔 채 파일이 여럿이면 미리보기 한도(사람당 1분 60번)를 넘어 합계까지 막힌다. 그래서 모두 끝난 뒤 한 번 부른다 (S15P31D110-330 리뷰)
+ */
+export const PRICE_WAITING_TEXT =
+  '다른 파일 분석이 끝나면 재질 금액을 알려드려요';
 
 /** 금액을 알아볼 호출 하나: 이 품목 조건 + 함께 보낼 다른 품목 */
 export type ChoicePriceCall = {
@@ -39,14 +54,17 @@ export type ChoicePriceCall = {
 export function choicePriceContext(
   items: readonly DraftQuoteItem[],
   itemNo: number,
-  ready: (itemNo: number) => boolean,
+  priceState: (itemNo: number) => ItemPriceState,
 ): ChoicePriceContext {
   const others: ChoicePriceRequest[] = [];
   const state: unknown[] = [];
+  let waiting = false;
   for (const item of items) {
     if (item.itemNo === itemNo) continue;
     const { materialCode, quantity, finishCodes, layerHeightMm } = item.options;
-    state.push([item.itemNo, ready(item.itemNo)]);
+    const itemState = priceState(item.itemNo);
+    if (itemState === 'waiting') waiting = true;
+    state.push([item.itemNo, itemState]);
     if (!materialCode || !quantity) continue;
     const request = {
       itemNo: item.itemNo,
@@ -58,7 +76,7 @@ export function choicePriceContext(
     others.push(request);
     state.push(requestKey(request));
   }
-  return { others, key: JSON.stringify(state) };
+  return { others, key: JSON.stringify(state), waiting };
 }
 
 function requestKey(request: ChoicePriceRequest) {
