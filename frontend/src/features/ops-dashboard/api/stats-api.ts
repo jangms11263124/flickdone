@@ -15,3 +15,22 @@ export function fetchStatsSummary(
 ): Promise<StatsSummary> {
   return apiRequest<StatsSummary>('/admin/stats/summary', { query, signal });
 }
+
+export type StatsTimeseriesQuery = ApiQuery<'/admin/stats/timeseries', 'get'>;
+export type StatsTimeseries = ApiResponse<'/admin/stats/timeseries', 'get'>;
+
+/**
+ * 주문·매출 추이 (GET /admin/stats/timeseries). 운영자·관리자.
+ * `metric`은 ORDERS(접수 건수) · REVENUE(순매출, 부가세 제외). `granularity`는 DAY(기본) · WEEK(월요일 시작) · MONTH.
+ * `points`는 오래된 순이고 빈 구간은 0이다. 구간이 366개를 넘으면 400이다. 첫·끝 구간은 `from`~`to` 안의 값만 세므로
+ * 같은 기간의 합은 요약(summary)의 접수 건수·순매출과 같다 (docs/api.md 9장)
+ */
+export function fetchStatsTimeseries(
+  query: StatsTimeseriesQuery,
+  signal?: AbortSignal,
+): Promise<StatsTimeseries> {
+  return apiRequest<StatsTimeseries>('/admin/stats/timeseries', {
+    query,
+    signal,
+  });
+}

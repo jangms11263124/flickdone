@@ -9,8 +9,13 @@ import {
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setAccessToken } from '@/lib/api';
-import { apiError, fakeBackend, json } from '@/lib/api/test-backend';
-import type { StatsSummary } from '../api/stats-api';
+import {
+  apiError,
+  fakeBackend,
+  json,
+  type BackendCall,
+} from '@/lib/api/test-backend';
+import type { StatsSummary, StatsTimeseries } from '../api/stats-api';
 import { OpsDashboard } from './ops-dashboard';
 
 const navigation = vi.hoisted(() => ({
@@ -23,6 +28,24 @@ vi.mock('next/navigation', () => ({
 }));
 
 const SUMMARY = 'GET /api/v1/admin/stats/summary';
+const TIMESERIES = 'GET /api/v1/admin/stats/timeseries';
+
+const timeseries = (): StatsTimeseries => ({
+  metric: 'ORDERS',
+  granularity: 'DAY',
+  from: '2026-11-01',
+  to: '2026-11-03',
+  points: [
+    { start: '2026-11-01', value: 2 },
+    { start: '2026-11-02', value: 0 },
+    { start: '2026-11-03', value: 5 },
+  ],
+});
+// 추이 요청은 이 시험의 관심이 아니므로 기본으로 성공시키고, 요약 요청만 따로 센다
+const backend = (routes: Parameters<typeof fakeBackend>[0]) =>
+  fakeBackend({ [TIMESERIES]: () => json(200, timeseries()), ...routes });
+const summaryOf = (calls: BackendCall[]) =>
+  calls.filter((call) => call.path.startsWith('/api/v1/admin/stats/summary'));
 
 const summary = (values: Partial<StatsSummary> = {}): StatsSummary => ({
   from: '2026-11-01',
@@ -61,9 +84,11 @@ afterEach(() => {
 
 describe('주문 현황판 요약', () => {
   it('불러오는 동안 안내하고, 상태별 주문 수와 기간 접수 건수·매출을 보인다', async () => {
-    const calls = fakeBackend({ [SUMMARY]: () => json(200, summary()) });
+    const calls = backend({ [SUMMARY]: () => json(200, summary()) });
     render(<OpsDashboard />);
-    expect(screen.getByRole('status').textContent).toContain('불러오는 중');
+    expect(screen.getAllByRole('status')[0].textContent).toContain(
+      '불러오는 중',
+    );
 
     const statuses = await screen.findByRole('region', { name: '상태별 주문' });
     const links = within(statuses).getAllByRole('link');
@@ -84,12 +109,14 @@ describe('주문 현황판 요약', () => {
       '기간 2026-11-01 ~ 2026-11-09',
     );
     // 기간을 정하지 않으면 서버가 이번 달 1일 ~ 오늘로 채운다
-    expect(queryOf(calls[0].path)).toEqual({});
-    expect(calls[0].headers.get('Authorization')).toBe('Bearer test-token');
+    expect(queryOf(summaryOf(calls)[0].path)).toEqual({});
+    expect(summaryOf(calls)[0].headers.get('Authorization')).toBe(
+      'Bearer test-token',
+    );
   });
 
   it('부가세 제외 매출과 재제작 · 환불 반영 기준을 안내한다', async () => {
-    fakeBackend({ [SUMMARY]: () => json(200, summary()) });
+    backend({ [SUMMARY]: () => json(200, summary()) });
     render(<OpsDashboard />);
     await screen.findByRole('region', { name: '기간 실적' });
     expect(screen.getByText(/부가세를 뺀 공급가/)).toBeTruthy();
@@ -104,13 +131,13 @@ describe('주문 현황판 요약', () => {
 
   it('주소의 기간으로 조회하고 입력 칸에 채운다', async () => {
     navigation.search = 'from=2026-10-01&to=2026-10-31';
-    const calls = fakeBackend({
+    const calls = backend({
       [SUMMARY]: () =>
         json(200, summary({ from: '2026-10-01', to: '2026-10-31' })),
     });
     render(<OpsDashboard />);
     await screen.findByRole('region', { name: '기간 실적' });
-    expect(queryOf(calls[0].path)).toEqual({
+    expect(queryOf(summaryOf(calls)[0].path)).toEqual({
       from: '2026-10-01',
       to: '2026-10-31',
     });
@@ -137,7 +164,7 @@ describe('주문 현황판 요약', () => {
     async (_name, search, query) => {
       navigation.search = search;
       let orderCount = 7;
-      const calls = fakeBackend({
+      const calls = backend({
         [SUMMARY]: () => json(200, summary({ orderCount })),
       });
       render(<OpsDashboard />);
@@ -153,14 +180,14 @@ describe('주문 현황판 요약', () => {
           screen.getByRole('region', { name: '기간 실적' }).textContent,
         ).toContain('9건'),
       );
-      expect(calls).toHaveLength(2);
-      expect(queryOf(calls[1].path)).toEqual(query);
+      expect(summaryOf(calls)).toHaveLength(2);
+      expect(queryOf(summaryOf(calls)[1].path)).toEqual(query);
       expect(navigation.router.push).not.toHaveBeenCalled();
     },
   );
 
   it('기간을 골라 조회하면 주소에 기간을 싣는다', async () => {
-    fakeBackend({ [SUMMARY]: () => json(200, summary()) });
+    backend({ [SUMMARY]: () => json(200, summary()) });
     render(<OpsDashboard />);
     await screen.findByRole('region', { name: '기간 실적' });
     expect(screen.queryByRole('link', { name: '이번 달로' })).toBeNull();
@@ -179,7 +206,7 @@ describe('주문 현황판 요약', () => {
   });
 
   it('시작일이 종료일보다 늦으면 이유를 보이고 조회하지 않는다', async () => {
-    fakeBackend({ [SUMMARY]: () => json(200, summary()) });
+    backend({ [SUMMARY]: () => json(200, summary()) });
     render(<OpsDashboard />);
     await screen.findByRole('region', { name: '기간 실적' });
 
@@ -198,18 +225,18 @@ describe('주문 현황판 요약', () => {
 
   it('주소를 고쳐 거절될 기간을 넣어도 요청하지 않고 이유를 보인다', async () => {
     navigation.search = 'from=2026-11-09&to=2026-11-01';
-    const calls = fakeBackend({ [SUMMARY]: () => json(200, summary()) });
+    const calls = backend({ [SUMMARY]: () => json(200, summary()) });
     render(<OpsDashboard />);
     expect(screen.getAllByRole('alert')[0].textContent).toContain(
       '시작일 이후',
     );
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(calls).toHaveLength(0);
+    expect(summaryOf(calls)).toHaveLength(0);
     expect(screen.queryByRole('region', { name: '기간 실적' })).toBeNull();
   });
 
   it('기간에 접수·매출이 없으면 안내한다(상태별 수는 그대로)', async () => {
-    fakeBackend({
+    backend({
       [SUMMARY]: () =>
         json(
           200,
@@ -231,7 +258,7 @@ describe('주문 현황판 요약', () => {
   });
 
   it('주문이 하나도 없으면 아직 없다고 안내하고 0건을 보인다', async () => {
-    fakeBackend({
+    backend({
       [SUMMARY]: () =>
         json(
           200,
@@ -263,7 +290,7 @@ describe('주문 현황판 요약', () => {
   });
 
   it('순매출이 음수면 부호를 그대로 보인다(환불이 더 큰 기간)', async () => {
-    fakeBackend({
+    backend({
       [SUMMARY]: () =>
         json(
           200,
@@ -285,7 +312,7 @@ describe('주문 현황판 요약', () => {
 
   it('조회에 실패하면 안내하고 다시 시도로 다시 조회한다', async () => {
     let fail = true;
-    const calls = fakeBackend({
+    const calls = backend({
       [SUMMARY]: () =>
         fail ? apiError(500, 'INTERNAL') : json(200, summary()),
     });
@@ -295,11 +322,11 @@ describe('주문 현황판 요약', () => {
     fail = false;
     fireEvent.click(screen.getByRole('button', { name: '다시 시도' }));
     await screen.findByRole('region', { name: '기간 실적' });
-    expect(calls).toHaveLength(2);
+    expect(summaryOf(calls)).toHaveLength(2);
   });
 
   it('403이면 권한 안내만 하고 다시 시도를 보이지 않는다', async () => {
-    fakeBackend({ [SUMMARY]: () => apiError(403, 'FORBIDDEN') });
+    backend({ [SUMMARY]: () => apiError(403, 'FORBIDDEN') });
     render(<OpsDashboard />);
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('운영자와 관리자만');
@@ -307,7 +334,7 @@ describe('주문 현황판 요약', () => {
   });
 
   it('서버가 기간을 거절하면(400) 기간 확인 안내만 한다', async () => {
-    fakeBackend({
+    backend({
       [SUMMARY]: () =>
         json(400, {
           error: {
@@ -325,7 +352,7 @@ describe('주문 현황판 요약', () => {
 
   it('기간을 바꾸면 이전 기간의 늦은 응답이 새 화면을 덮지 않는다', async () => {
     const pending: Array<(response: Response) => void> = [];
-    fakeBackend({
+    backend({
       [SUMMARY]: () =>
         new Promise<Response>((resolve) => pending.push(resolve)),
     });

@@ -1,4 +1,5 @@
 import type { StatsSummaryQuery } from '../api/stats-api';
+import { DEFAULT_TREND, type TrendOptions } from './stats-trend';
 
 export const DASHBOARD_PATH = '/ops/dashboard';
 /** API가 받는 가장 이른 날짜 (docs/api.md 9장 통계) */
@@ -61,11 +62,19 @@ export function statsQuery(range: StatsRange): StatsSummaryQuery {
   return { from: range.from || undefined, to: range.to || undefined };
 }
 
-/** 그 기간의 주소. 기간을 정하지 않았으면 쿼리 없이 `/ops/dashboard` */
-export function statsHref(range: StatsRange): string {
+/**
+ * 그 기간(과 추이 조건)의 주소. 정하지 않았거나 기본값이면 쓰지 않아 기본이면 쿼리 없이 `/ops/dashboard`
+ */
+export function statsHref(
+  range: StatsRange,
+  trend: TrendOptions = DEFAULT_TREND,
+): string {
   const params = new URLSearchParams();
   if (range.from) params.set('from', range.from);
   if (range.to) params.set('to', range.to);
+  if (trend.metric !== DEFAULT_TREND.metric) params.set('metric', trend.metric);
+  if (trend.granularity !== DEFAULT_TREND.granularity)
+    params.set('granularity', trend.granularity);
   const search = params.toString();
   return search ? `${DASHBOARD_PATH}?${search}` : DASHBOARD_PATH;
 }
