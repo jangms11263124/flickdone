@@ -2,7 +2,9 @@ import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { and, count, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { Request } from 'express';
+import { keywordHits, remainingKeywords } from '../ai/intake-keywords';
 import { specInterpreted } from '../ai/intake-review';
+import { clearedKeys, withoutKeywordChecks } from '../ai/keyword-context';
 import { QuoteIntakeService } from '../ai/quote-intake.service';
 import { RateLimitService } from '../auth/rate-limit.service';
 import { ApiError } from '../common/api-error';
@@ -86,8 +88,6 @@ type Issued = {
   response: { status: number; body: unknown };
   explanation: DfmExplanationJob;
 };
-const normalized = (text: string) =>
-  text.normalize('NFKC').toLocaleLowerCase().replace(/\s+/g, '');
 
 @Injectable()
 export class QuoteService {
@@ -746,26 +746,30 @@ export class QuoteService {
     const relevant = logs.filter(
       (l) => l.inputFileId === null || l.inputFileId === quote.specFileId,
     );
-    const text = normalized(
-      [
-        quote.requestText,
-        quote.customerNote,
-        ...items.flatMap((i) => [
-          i.requestedMaterialText,
-          i.requestedFinishText,
-        ]),
-        ...relevant.flatMap((l) => [
-          l.inputText,
-          l.schemaValid ? JSON.stringify(l.result) : null,
-        ]),
-      ]
-        .filter(Boolean)
-        .join('\n'),
+    // 해석 회차에서 Qwen이 "그 뜻이 아님"으로 본 주변 글은 빼고(B-01), 판정이 없는 글은 지금처럼 검토로 보낸다.
+    // 해석 기록은 판정 자체(주변 글·근거)를 빼고 읽는다: 그 안의 키워드가 스스로 다시 걸리지 않게
+    const texts = [
+      quote.requestText,
+      quote.customerNote,
+      ...items.flatMap((i) => [i.requestedMaterialText, i.requestedFinishText]),
+      ...relevant.flatMap((l) => [
+        l.inputText,
+        l.schemaValid ? JSON.stringify(withoutKeywordChecks(l.result)) : null,
+      ]),
+    ];
+    const lists = {
+      caution: rules.keywords,
+      prohibited: rules.prohibited_keywords,
+    };
+    const flagged = remainingKeywords(
+      keywordHits(texts, lists),
+      clearedKeys(relevant.map((l) => l.result)),
+      lists,
     );
     const reasons: ReviewReason[] = [];
-    if (rules.keywords.some((k) => text.includes(normalized(k))))
+    if (flagged.some((k) => rules.keywords.includes(k)))
       reasons.push({ code: 'KEYWORD' });
-    if (rules.prohibited_keywords.some((k) => text.includes(normalized(k))))
+    if (flagged.some((k) => rules.prohibited_keywords.includes(k)))
       reasons.push({ code: 'PROHIBITED_KEYWORD' });
     if (quote.specFileId && !specInterpreted(logs, quote.specFileId))
       reasons.push({ code: 'KEYWORD' });

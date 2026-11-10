@@ -15,6 +15,7 @@ import {
   type IntakeInput,
 } from '../src/ai/intake.types';
 import { GUEST_COOKIE } from '../src/ai/intake-authentication';
+import { KeywordJudge } from '../src/ai/keyword-context';
 import { INTERPRET_PENDING_MS } from '../src/ai/quote-intake.service';
 import { SpecTranscriber } from '../src/ai/spec-transcriber';
 import {
@@ -46,6 +47,11 @@ const calls: IntakeInput[] = [];
 const transcribe = jest.fn<
   ReturnType<SpecTranscriber['transcribe']>,
   Parameters<SpecTranscriber['transcribe']>
+>();
+// 걸린 키워드의 문맥 판정(B-01). 기본은 모델 꺼짐 → 걸린 것을 모두 남김(지금까지와 같음)
+const judge = jest.fn<
+  ReturnType<KeywordJudge['judge']>,
+  Parameters<KeywordJudge['judge']>
 >();
 const storage = new FakeObjectStorage();
 const PNG_SPEC = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 7, 7, 7]);
@@ -160,6 +166,8 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
       .useValue({ complete })
       .overrideProvider(SpecTranscriber)
       .useValue({ transcribe })
+      .overrideProvider(KeywordJudge)
+      .useValue({ judge })
       .overrideProvider(ObjectStorage)
       .useValue(storage)
       .compile();
@@ -177,6 +185,8 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
     storage.reset();
     transcribe.mockReset();
     transcribe.mockRejectedValue(new Error('MODEL_DISABLED'));
+    judge.mockReset();
+    judge.mockRejectedValue(new Error('MODEL_DISABLED'));
     complete.mockReset();
     complete.mockImplementation((input) => {
       calls.push(structuredClone(input));
@@ -1063,6 +1073,84 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
       expect(task?.reasons).toEqual(
         expect.arrayContaining([expect.objectContaining({ code: reason })]),
       );
+    },
+  );
+
+  it.each([
+    [false, [], false],
+    [true, ['식품'], true],
+  ])(
+    '"장식품"의 식품은 문맥 판정(relevant %s)대로 해석·최종 견적에서 검토한다 (B-01)',
+    async (relevant, flagged, review) => {
+      judge.mockImplementation((questions) =>
+        Promise.resolve({
+          rawOutput: JSON.stringify({
+            checks: questions.map((q) => ({
+              id: q.id,
+              relevant,
+              reason_ko: relevant ? '식품 용도' : "'장식품'의 일부",
+            })),
+          }),
+          model: 'fake-judge',
+          latencyMs: 1,
+        }),
+      );
+      const f = await fixture({
+        current: { materialCode: 'CLEAR', quantity: 2, finishCodes: [] },
+      });
+      const reply = interpretResponseSchema.parse(
+        (
+          await interpret(
+            f.token,
+            f.quote.quoteNo,
+            '책상에 둘 장식품이에요',
+          ).expect(200)
+        ).body,
+      );
+      expect(judge).toHaveBeenCalledTimes(1);
+      expect(judge.mock.calls[0]![0]).toEqual([
+        expect.objectContaining({ keyword: '식품', kind: 'CAUTION' }),
+      ]);
+      expect(reply.flaggedKeywords).toEqual(flagged);
+      expect(reply.needsReview).toBe(review);
+      const [quote] = await context.db
+        .select()
+        .from(s.quotes)
+        .where(eq(s.quotes.quoteNo, f.quote.quoteNo));
+      const [log] = await context.db
+        .select()
+        .from(s.aiCallLogs)
+        .where(eq(s.aiCallLogs.quoteId, quote!.id));
+      expect(log?.result).toMatchObject({
+        flaggedKeywords: flagged,
+        keywordChecks: [expect.objectContaining({ keyword: '식품', relevant })],
+        keywordJudge: { status: 'JUDGED', model: 'fake-judge' },
+      });
+      const [file] = await context.db
+        .select()
+        .from(s.uploadedFiles)
+        .where(eq(s.uploadedFiles.id, f.files[0]!.id));
+      if (!file) throw new Error('시험 파일 누락');
+      const modelKey = `files/${file.id}.stl`;
+      await context.db
+        .update(s.uploadedFiles)
+        .set({ storageKey: modelKey, sizeBytes: 84 })
+        .where(eq(s.uploadedFiles.id, file.id));
+      storage.put(modelKey, 84, 'model/stl', Buffer.alloc(84));
+      await measured(context, file);
+      await request(app.getHttpServer())
+        .post(`/api/v1/quotes/${f.quote.quoteNo}/finalize`)
+        .auth(f.token, { type: 'bearer' })
+        .send({ acceptReview: true })
+        .expect(201);
+      // 견적 받기는 Qwen을 다시 부르지 않고 해석 기록의 판정을 읽는다
+      expect(judge).toHaveBeenCalledTimes(1);
+      const [task] = await context.db
+        .select()
+        .from(s.reviewTasks)
+        .where(eq(s.reviewTasks.quoteId, quote!.id));
+      const reasons = (task?.reasons ?? []) as { code: string }[];
+      expect(reasons.some((r) => r.code === 'KEYWORD')).toBe(review);
     },
   );
 
