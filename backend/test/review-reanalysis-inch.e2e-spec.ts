@@ -15,6 +15,7 @@ import {
 import {
   reviewResolutionResponseSchema,
   reviewTaskDetailResponseSchema,
+  type AdjustInput,
 } from '../src/review/review-task.schema';
 import { ObjectStorage } from '../src/storage/object-storage';
 import { FakeObjectStorage } from './support/fake-object-storage';
@@ -133,17 +134,20 @@ describeWorker('95 실제 INCH 모델 재분석과 운영자 견적 조정', () 
             .expect(200)
         ).body,
       );
-    const adjust = (item: Record<string, unknown>) =>
+    const adjust = (items: AdjustInput['items']) =>
       http()
         .post(`${taskPath}/adjust`)
         .set('Authorization', operator.authorization)
-        .send({ items: [{ itemNo: 1, ...item }], reason: '출력 파일 확인' });
-    const before = await adjust({
-      options,
-      unitPrice: 3000,
-      leadTimeBusinessDays: 7,
-      orientation: 'ORIGINAL',
-    }).expect(409);
+        .send({ items, reason: '출력 파일 확인' });
+    const before = await adjust([
+      {
+        itemNo: 1,
+        options,
+        unitPrice: 3000,
+        leadTimeBusinessDays: 7,
+        orientation: 'ORIGINAL',
+      },
+    ]).expect(409);
     expect((before.body as ErrorBody).error.code).toBe(
       'UNIT_CONVERSION_REQUIRED',
     );
@@ -154,7 +158,10 @@ describeWorker('95 실제 INCH 모델 재분석과 운영자 견적 조정', () 
       .set('Authorization', operator.authorization)
       .expect(202);
     expect(analysisResponseSchema.parse(queued.body).status).toBe('QUEUED');
-    expect((await detail()).items[0]?.adjustmentMode).toBe('ANALYZING');
+    expect((await detail()).items[0]).toMatchObject({
+      adjustmentMode: 'ANALYZING',
+      analysisUpdateAvailable: false,
+    });
 
     const { stderr } = await promisify(execFile)(
       python!,
@@ -207,11 +214,12 @@ describeWorker('95 실제 INCH 모델 재분석과 운영자 견적 조정', () 
     expect(output).toBeDefined();
     for (const length of stlExtents(output!))
       expect(length).toBeCloseTo(25.4, 4);
-    expect((await detail()).items[0]?.adjustmentMode).toBe('ENGINE');
+    expect((await detail()).items[0]).toMatchObject({
+      adjustmentMode: 'ENGINE',
+      analysisUpdateAvailable: true,
+    });
 
-    const adjusted = await adjust({
-      options: { ...options, quantity: 60 },
-    }).expect(200);
+    const adjusted = await adjust([]).expect(200);
     expect(reviewResolutionResponseSchema.parse(adjusted.body)).toMatchObject({
       status: 'ADJUSTED',
       quote: { status: 'QUOTED' },
@@ -219,6 +227,7 @@ describeWorker('95 실제 INCH 모델 재분석과 운영자 견적 조정', () 
     const [revision] = await context.db
       .select({
         outputMeshAnalysisId: s.quoteRevisionItems.outputMeshAnalysisId,
+        quantity: s.quoteRevisionItems.quantity,
       })
       .from(s.quoteRevisionItems)
       .innerJoin(
@@ -231,6 +240,9 @@ describeWorker('95 실제 INCH 모델 재분석과 운영자 견적 조정', () 
           eq(s.quoteRevisions.revisionNo, 2),
         ),
       );
-    expect(revision?.outputMeshAnalysisId).toBe(saved?.id);
+    expect(revision).toMatchObject({
+      outputMeshAnalysisId: saved?.id,
+      quantity: options.quantity,
+    });
   });
 });

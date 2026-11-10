@@ -9475,6 +9475,8 @@ export interface operations {
                * @enum {string|null}
                */
               adjustmentMode?: 'ENGINE' | 'MANUAL' | 'ANALYZING' | null;
+              /** @description 현재 조정에서 리비전에 기록된 것과 다른 분석 결과를 반영할 수 있는지 */
+              analysisUpdateAvailable?: boolean;
               /** @enum {string} */
               calcStatus: 'COMPUTED' | 'NOT_COMPUTED';
               /** @enum {string|null} */

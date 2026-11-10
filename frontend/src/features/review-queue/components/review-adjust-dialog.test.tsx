@@ -119,6 +119,37 @@ describe('정책 불러오기', () => {
 });
 
 describe('선택지와 현재 값', () => {
+  it.each([
+    { pricingSource: 'ENGINE' as const, items: [] },
+    { pricingSource: 'MANUAL' as const, items: [{ itemNo: 1, unitPrice: 13268 }] },
+  ])(
+    '새 분석 결과가 있으면 $pricingSource 단가와 옵션을 편집하지 않고 조정한다',
+    async ({ pricingSource, items }) => {
+      const { onSubmit } = setup({
+        task: {
+          ...task,
+          items: [
+            {
+              ...computed,
+              pricingSource,
+              adjustmentMode: 'ENGINE',
+              analysisUpdateAvailable: true,
+            },
+          ],
+        },
+      });
+      await ready();
+      expect(screen.getByText(/새 분석 결과를 반영할 수 있어요/)).toBeTruthy();
+      change(reasonField(), '새 분석 결과 반영');
+      submit();
+
+      expect(onSubmit).toHaveBeenCalledExactlyOnceWith({
+        items,
+        reason: '새 분석 결과 반영',
+      });
+    },
+  );
+
   it('열린 조정 화면이 최신 분석을 받으면 입력을 유지하고 엔진 계산으로 제출한다', async () => {
     const previousItem = pricedItem({
       ...computed,

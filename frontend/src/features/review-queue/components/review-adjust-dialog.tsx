@@ -202,12 +202,16 @@ function AdjustForm({
       form: { ...initial, ...edits[item.itemNo] },
       initial,
       kind,
+      analysisUpdateAvailable: item.analysisUpdateAvailable,
     };
   });
   const analyzing = task.items
     .filter((item) => item.adjustmentMode === 'ANALYZING')
     .map((item) => item.itemNo);
   const waiting = detailRefreshing || analyzing.length > 0;
+  const hasAnalysisUpdate = inputs.some(
+    ({ analysisUpdateAvailable }) => analysisUpdateAvailable,
+  );
   const validation = validateAdjust(inputs, reason, note, policy);
   const rejected = new Set(failure?.itemNos ?? []);
 
@@ -234,6 +238,12 @@ function AdjustForm({
             {detailRefreshing
               ? '최신 분석 상태를 확인하고 있어요.'
               : `품목 ${analyzing.join(', ')}의 분석이 끝나면 조정할 수 있어요.`}
+          </p>
+        )}
+        {!waiting && hasAnalysisUpdate && (
+          <p role="status" className="text-label text-muted-foreground">
+            새 분석 결과를 반영할 수 있어요. 필요한 입력을 확인하고
+            조정해주세요.
           </p>
         )}
         {policyState === 'loading' && (

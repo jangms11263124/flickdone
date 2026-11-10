@@ -204,7 +204,7 @@ export class ReviewTaskService {
       .where(eq(quoteRevisionItems.quoteRevisionId, revision.id))
       .orderBy(asc(quoteRevisionItems.itemNo));
     const itemIds = items.map((r) => r.item.id);
-    const [checks, matches, aiCalls, adjustmentModes] = await Promise.all([
+    const [checks, matches, aiCalls, adjustments] = await Promise.all([
       this.db
         .select()
         .from(dfmResults)
@@ -216,7 +216,7 @@ export class ReviewTaskService {
         .from(aiCallLogs)
         .where(eq(aiCallLogs.quoteId, quote.id))
         .orderBy(asc(aiCallLogs.createdAt)),
-      task.status === 'OPEN' ? this.adjustmentModes(items) : null,
+      task.status === 'OPEN' ? this.adjustmentStates(items) : null,
     ]);
 
     return {
@@ -263,7 +263,10 @@ export class ReviewTaskService {
           failureReason: job.failureReason,
           error: job.lastError,
         },
-        adjustmentMode: adjustmentModes?.get(i.itemNo) ?? null,
+        ...(adjustments?.get(i.itemNo) ?? {
+          adjustmentMode: null,
+          analysisUpdateAvailable: false,
+        }),
         calcStatus: i.calcStatus,
         pricingSource: i.pricingSource,
         options: {
@@ -335,22 +338,29 @@ export class ReviewTaskService {
   }
 
   /** 기존 리비전과 별개로, 지금 조정에 사용할 수 있는 분석 결과를 읽는다. */
-  private async adjustmentModes(
+  private async adjustmentStates(
     items: {
       item: Pick<
         typeof quoteRevisionItems.$inferSelect,
-        'quoteItemId' | 'itemNo' | 'materialCode'
+        | 'quoteItemId'
+        | 'itemNo'
+        | 'materialCode'
+        | 'meshAnalysisId'
+        | 'outputMeshAnalysisId'
       >;
       file: ModelFile;
       job: AnalysisCandidate['job'] | null;
     }[],
   ) {
     const usable = items.filter(({ file }) => !fileProblem(file));
-    const modes = new Map<number, AdjustmentMode>();
-    if (!usable.length) return modes;
+    const adjustments = new Map<
+      number,
+      { adjustmentMode: AdjustmentMode; analysisUpdateAvailable: boolean }
+    >();
+    if (!usable.length) return adjustments;
     const active = await findActiveQuotePolicy(this.db);
     if (!active?.policy.materials.some((material) => material.active))
-      return modes;
+      return adjustments;
     const candidates = await analysisCandidates(
       this.db,
       usable.map(({ file }) => file.id),
@@ -363,12 +373,22 @@ export class ReviewTaskService {
         job,
         candidates,
       );
-      modes.set(
-        item.itemNo,
-        pending ? 'ANALYZING' : selected.complete ? 'ENGINE' : 'MANUAL',
-      );
+      const previousAnalysisId =
+        item.outputMeshAnalysisId ?? item.meshAnalysisId;
+      adjustments.set(item.itemNo, {
+        adjustmentMode: pending
+          ? 'ANALYZING'
+          : selected.complete
+            ? 'ENGINE'
+            : 'MANUAL',
+        analysisUpdateAvailable:
+          !pending &&
+          selected.analysis !== null &&
+          selected.analysis.id !== previousAnalysisId &&
+          (file.unit !== 'INCH' || Boolean(selected.analysis.outputStorageKey)),
+      });
     }
-    return modes;
+    return adjustments;
   }
 
   /** 승인 → 견적 QUOTED, 유효기간을 지금부터 다시 시작. 확인 순서: 금지 키워드 → 파일 → 가격 → 재질·후공정 활성 */

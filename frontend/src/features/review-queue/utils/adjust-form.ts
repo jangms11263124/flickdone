@@ -307,13 +307,14 @@ export type AdjustFormInput = {
   form: AdjustItemForm;
   initial: AdjustItemForm;
   kind: AdjustItemKind;
+  analysisUpdateAvailable?: boolean;
 };
 
 export type AdjustValidation = {
   items: Record<number, AdjustItemErrors>;
   reason: string | null;
   note: string | null;
-  /** 입력 오류는 없지만 바꾼 칸이 하나도 없다 */
+  /** 입력 오류 없이 바꾼 값과 반영할 분석 결과가 모두 없다 */
   unchanged: boolean;
   valid: boolean;
 };
@@ -344,7 +345,8 @@ export function validateAdjust(
   const unchanged =
     !hasItemErrors &&
     inputs.every(
-      ({ form, initial }) => changedFields(form, initial).length === 0,
+      ({ form, initial, analysisUpdateAvailable }) =>
+        !analysisUpdateAvailable && changedFields(form, initial).length === 0,
     );
   return {
     items,

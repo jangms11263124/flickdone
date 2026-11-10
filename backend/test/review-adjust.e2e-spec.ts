@@ -152,7 +152,7 @@ describeIfDb('견적 검토 조정 API (e2e)', () => {
   });
 
   it('재분석 결과로 조정 모드를 갱신하고 접수 당시 리비전과 사유를 보존한다', async () => {
-    const f = await inReview({ failed: [1] });
+    const f = await inReview({ count: 2, failed: [1] });
     const detail = async () =>
       reviewTaskDetailResponseSchema.parse(
         (
@@ -167,6 +167,7 @@ describeIfDb('견적 검토 조정 API (e2e)', () => {
     expect(before.items[0]).toMatchObject({
       calcStatus: 'NOT_COMPUTED',
       adjustmentMode: 'MANUAL',
+      analysisUpdateAvailable: false,
     });
     expect(before.reasons).toContainEqual(
       expect.objectContaining({ code: 'ANALYSIS_FAILED', itemNo: 1 }),
@@ -180,18 +181,24 @@ describeIfDb('견적 검토 조정 API (e2e)', () => {
     expect(after.items[0]).toMatchObject({
       calcStatus: 'NOT_COMPUTED',
       adjustmentMode: 'ENGINE',
+      analysisUpdateAvailable: true,
       analysis: { status: 'SUCCEEDED' },
+    });
+    expect(after.items[1]).toMatchObject({
+      adjustmentMode: 'ENGINE',
+      analysisUpdateAvailable: false,
     });
     expect(await revisionCount(f.quote.id)).toBe(1);
 
     await adjust(f.taskId, {
-      items: [{ itemNo: 1, options: { ...manual.options, quantity: 60 } }],
+      items: [],
       reason: '재분석 결과로 가격을 다시 계산',
     }).expect(200);
     expect((await revisionItems(f.quote.id, 2))[0]).toMatchObject({
       calcStatus: 'COMPUTED',
       pricingSource: 'ENGINE',
       meshAnalysisId: analysis.id,
+      quantity: 50,
     });
   });
 
