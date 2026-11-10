@@ -3,6 +3,7 @@
 import base64
 from dataclasses import dataclass
 import json
+import logging
 import threading
 import time
 
@@ -34,6 +35,7 @@ class KakaoSubscription:
         self._ack_ids = {}
         # Dev/QA subscriptions have a 600-second ACK deadline.
         self._renew_at = time.monotonic() + 300
+        self._renew_deadline = self._renew_at + 240
         self.url = (
             f"{settings.pubsub_endpoint}/v2/subscriptions/{settings.subscription_id}"
         )
@@ -67,6 +69,8 @@ class KakaoSubscription:
         # Each worker handles one message at a time; discard a previous failed ACK mapping.
         with self._ack_lock:
             self._ack_ids.clear()
+            self._renew_at = time.monotonic() + 300
+            self._renew_deadline = self._renew_at + 240
         result = self._post("pull", {"maxMessages": 1, "waitTime": "20s"})
         if not isinstance(result, dict) or not isinstance(
             result.get("receivedMessages", []), list
@@ -98,17 +102,37 @@ class KakaoSubscription:
 
     def renew(self, message: Message):
         with self._ack_lock:
-            if time.monotonic() < self._renew_at:
+            started = time.monotonic()
+            if started >= self._renew_deadline:
+                logging.warning("PUBSUB_ACK_RENEW_EXPIRED")
+                raise WorkerError("PUBSUB_ACK_RENEW_EXPIRED")
+            if started < self._renew_at:
                 return
             ack_id = self._ack_ids.get(message.ack_id, message.ack_id)
-            result = self._post(
-                "modifyAckDeadline",
-                {
-                    "ackIds": [ack_id],
-                    "ackAction": "extend",
-                },
-            )
+            try:
+                result = self._post(
+                    "modifyAckDeadline",
+                    {"ackIds": [ack_id], "ackAction": "extend"},
+                )
+            except WorkerError as exc:
+                cause = exc.__cause__
+                transient = isinstance(cause, httpx.TransportError) or (
+                    isinstance(cause, httpx.HTTPStatusError)
+                    and (
+                        cause.response.status_code == 429
+                        or cause.response.status_code >= 500
+                    )
+                )
+                if not transient:
+                    logging.warning("PUBSUB_ACK_RENEW_FAILED")
+                    raise
+                if time.monotonic() >= self._renew_deadline:
+                    logging.warning("PUBSUB_ACK_RENEW_EXPIRED")
+                    raise WorkerError("PUBSUB_ACK_RENEW_EXPIRED") from exc
+                logging.warning("PUBSUB_ACK_RENEW_RETRY")
+                return
             if not isinstance(result, dict) or result.get("failure"):
+                logging.warning("PUBSUB_ACK_RENEW_FAILED")
                 raise WorkerError("PUBSUB_ACK_RENEW_FAILED")
             success = result.get("success")
             if (
@@ -119,9 +143,12 @@ class KakaoSubscription:
                 or not isinstance(success[0].get("reissuedAckId"), str)
                 or not success[0]["reissuedAckId"]
             ):
+                logging.warning("PUBSUB_ACK_RENEW_FAILED")
                 raise WorkerError("PUBSUB_ACK_RENEW_FAILED")
             self._ack_ids[message.ack_id] = success[0]["reissuedAckId"]
-            self._renew_at = time.monotonic() + 300
+            # Start the budget before the request, retaining network-latency headroom.
+            self._renew_at = started + 300
+            self._renew_deadline = started + 540
 
     def close(self):
         self.client.close()

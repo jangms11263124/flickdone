@@ -216,7 +216,8 @@ CPU 워커는 DB 결과를 확정한 뒤 ACK하므로, 처리 중 구독의 대�
 DB heartbeat(20초)에서 확인하고 약 300초마다 ACK 제한을 연장한다. 현재 구독 제한은 600초다.
 KakaoCloud 실제 v2 응답 기준으로 `modifyAckDeadline`에 `ackAction: "extend"`를 보내고,
 `success[].ackId`·`reissuedAckId`를 검증해 새 ID로 다음 갱신 및 최종 ACK를 보낸다.
-갱신과 최종 ACK는 같은 잠금으로 직렬화한다. 갱신 실패는 lease 상실로 처리하고,
+갱신과 최종 ACK는 같은 잠금으로 직렬화한다. 통신 오류·HTTP 429·5xx는 다음 heartbeat에서 재시도한다. 수신 또는 마지막 갱신 요청 시작부터
+540초가 지나도록 회복하지 못하면 lease 상실로 처리한다. 인증 거부·잘못된 응답은 즉시 중단하며,
 DB에서 점유 상실을 확인하지 못한 작업을 임의로 ACK하지 않는다.
 
 형상 분석은 기존처럼 DB 점유 직후 ACK한다. 측정 중에는 DB lease로 복구하므로
