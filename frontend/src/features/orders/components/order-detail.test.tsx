@@ -17,15 +17,20 @@ import {
   fakeBackend,
   json,
 } from '@/lib/api/test-backend';
+import { expectNoAxeViolations } from '@/lib/test-axe';
 import { CATALOG, orderDetail, orderPayment } from '../utils/test-order';
 import { OrderDetail } from './order-detail';
 
 const { saveFile } = vi.hoisted(() => ({ saveFile: vi.fn() }));
 vi.mock('@/lib/save-file', () => ({ saveFile }));
 
-const navigation = vi.hoisted(() => ({ orderNo: 'ORD-261020-0003' }));
+const navigation = vi.hoisted(() => ({
+  orderNo: 'ORD-261020-0003',
+  push: vi.fn(),
+}));
 vi.mock('next/navigation', () => ({
   useParams: () => ({ orderNo: navigation.orderNo }),
+  useRouter: () => navigation,
 }));
 
 type Routes = Parameters<typeof fakeBackend>[0];
@@ -66,6 +71,7 @@ function deferred<T>() {
 beforeEach(() => {
   setAccessToken('test-token');
   navigation.orderNo = ORDER_NO;
+  navigation.push.mockClear();
 });
 afterEach(() => {
   cleanup();
@@ -86,6 +92,90 @@ const returnToTab = async () => {
 };
 const card = (name: string | RegExp) => screen.getByRole('region', { name });
 const text = (element: HTMLElement) => element.textContent;
+
+describe('07 주문 품목 다시 견적', () => {
+  const POST_REQUOTE = `POST /api/v1/orders/${ORDER_NO}/reorder`;
+
+  async function openRequote() {
+    fireEvent.click(
+      await screen.findByRole('button', { name: '다시 견적 받기' }),
+    );
+    return within(
+      await screen.findByRole('dialog', { name: '다시 견적 받기' }),
+    );
+  }
+
+  it('취소 주문에서도 선택한 품목만 한 번 보내고 새 견적 편집 화면으로 이동한다', async () => {
+    const response = deferred<Response>();
+    const calls = backend(
+      { [POST_REQUOTE]: () => response.promise },
+      orderDetail({ status: 'CANCELLED' }),
+    );
+    render(<OrderDetail />);
+    const dialog = await openRequote();
+    const first = dialog.getByRole('checkbox', { name: /bracket_v3.stl/ });
+    const second = dialog.getByRole('checkbox', { name: /cover_plate.stl/ });
+    const submit = dialog.getByRole('button', { name: '새 견적 만들기' });
+    await expectNoAxeViolations();
+
+    fireEvent.click(first);
+    fireEvent.click(second);
+    expect(submit).toHaveProperty('disabled', true);
+    fireEvent.click(second);
+    fireEvent.click(submit);
+    fireEvent.click(submit);
+
+    await waitFor(() => expect(countCalls(calls, POST_REQUOTE)).toBe(1));
+    expect(calls.find(({ path }) => path.endsWith('/reorder'))?.body).toEqual({
+      itemNos: [`${ORDER_NO}-02`],
+    });
+    await act(async () => response.resolve(json(201, { quoteNo: 'Q-NEW' })));
+    expect(navigation.push).toHaveBeenCalledExactlyOnceWith(
+      '/quotes/Q-NEW/edit',
+    );
+  });
+
+  it('삭제된 파일을 안내하고 품목을 빼면 다시 요청할 수 있다', async () => {
+    const calls = backend({
+      [POST_REQUOTE]: ({ body }) =>
+        (body as { itemNos: string[] }).itemNos.includes(`${ORDER_NO}-01`)
+          ? apiError(410, 'FILE_DELETED', { itemNo: `${ORDER_NO}-01` })
+          : json(201, { quoteNo: 'Q-NEW' }),
+    });
+    render(<OrderDetail />);
+    const dialog = await openRequote();
+    const submit = () => dialog.getByRole('button', { name: '새 견적 만들기' });
+    fireEvent.click(submit());
+    expect((await dialog.findByRole('alert')).textContent).toContain(
+      'bracket_v3.stl',
+    );
+    expect(navigation.push).not.toHaveBeenCalled();
+    fireEvent.click(dialog.getByRole('checkbox', { name: /bracket_v3.stl/ }));
+    fireEvent.click(submit());
+    await waitFor(() => expect(navigation.push).toHaveBeenCalled());
+    expect(countCalls(calls, POST_REQUOTE)).toBe(2);
+  });
+
+  it.each([
+    [
+      429,
+      'RATE_LIMITED',
+      { reason: 'DAILY_QUOTE_LIMIT' },
+      '오늘 만들 수 있는 견적 수',
+    ],
+    [403, 'FORBIDDEN', {}, '이 주문에서 다시 견적을 받을 수 없어요'],
+  ] as const)(
+    '실패 %i를 알리고 편집 화면으로 이동하지 않는다',
+    async (status, code, details, message) => {
+      backend({ [POST_REQUOTE]: () => apiError(status, code, details) });
+      render(<OrderDetail />);
+      const dialog = await openRequote();
+      fireEvent.click(dialog.getByRole('button', { name: '새 견적 만들기' }));
+      expect((await dialog.findByRole('alert')).textContent).toContain(message);
+      expect(navigation.push).not.toHaveBeenCalled();
+    },
+  );
+});
 
 describe('07 고객 주문 취소', () => {
   const POST_CANCEL = `POST /api/v1/orders/${ORDER_NO}/status-events`;

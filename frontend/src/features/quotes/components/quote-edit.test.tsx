@@ -305,6 +305,38 @@ afterEach(() => {
   sessionStorage.clear();
 });
 
+it('다시 견적에서 이전 주문 조건은 읽기 전용으로 보이고 금액은 현재 옵션으로 조회한다', async () => {
+  const quote = singleQuote();
+  quote.items[0].draftOptions = {
+    materialCode: 'RETIRED_RESIN',
+    quantity: 2,
+    finishCodes: ['RETIRED_FINISH'],
+    layerHeightMm: 0.1,
+  };
+  const calls = renderScreen(quote);
+  await screen.findByText('이전 주문 조건');
+  expect(
+    screen.getByText(/RETIRED_RESIN.*2개.*0.1mm 적층.*RETIRED_FINISH/),
+  ).toBeTruthy();
+  expect(screen.getByRole('radio', { name: '스탠다드 그레이' })).toHaveProperty(
+    'checked',
+    true,
+  );
+  await waitFor(() =>
+    expect(callsTo(calls, ESTIMATE).at(-1)?.body).toMatchObject({
+      items: [
+        {
+          materialCode: 'STD_GREY',
+          quantity: 2,
+          finishCodes: ['PAINTING'],
+          layerHeightMm: 0.05,
+        },
+      ],
+    }),
+  );
+  expect(countCalls(calls, PATCH_ITEM_1)).toBe(0);
+});
+
 describe('QuoteEdit 새로고침 뒤 AI 해석', () => {
   it('해석이 진행 중이면 해석할 때처럼 조건 · 파일 추가 · 견적 받기를 잠그고 interpret를 부르지 않는다', async () => {
     const calls = renderScreen(

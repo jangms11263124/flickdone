@@ -19,12 +19,14 @@ export function OrderItemsCard({
   items,
   names,
   audience = 'customer',
+  cardAction,
   itemAction,
 }: {
   items: OrderDetail['items'];
   names: CatalogNames | null;
   /** 운영자 화면(10)은 제작 지시를 위해 품목 번호 · DFM 경고 동의 · 외부 참조도 보인다 */
   audience?: StatusAudience;
+  cardAction?: ReactNode;
   /** 품목 아래에 붙는 행동(운영자 화면의 출력용 파일 받기). 고객 화면은 넘기지 않는다 */
   itemAction?: (item: OrderDetail['items'][number]) => ReactNode;
 }) {
@@ -34,12 +36,15 @@ export function OrderItemsCard({
       aria-labelledby={titleId}
       className="grid gap-4 rounded-card border border-border bg-card p-4"
     >
-      <h2 id={titleId} className="text-title font-semibold">
-        품목{' '}
-        <span className="font-normal text-muted-foreground tabular-nums">
-          {items.length}개
-        </span>
-      </h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id={titleId} className="text-title font-semibold">
+          품목{' '}
+          <span className="font-normal text-muted-foreground tabular-nums">
+            {items.length}개
+          </span>
+        </h2>
+        {cardAction}
+      </div>
       <ul className="grid divide-y divide-border">
         {items.map((item) => (
           <li

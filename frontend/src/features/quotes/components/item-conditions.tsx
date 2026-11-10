@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { MiddleTruncate } from '@/components/ui/middle-truncate';
+import { formatQuantity } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { PHONE_QUERY, useMediaQuery } from '@/shared/hooks/use-media-query';
 import type { Finish, Material } from '../api/catalog-api';
@@ -72,7 +73,7 @@ export function ItemConditions({
   priceCache,
   disabled = false,
 }: Readonly<ItemConditionsProps>) {
-  const { options } = item;
+  const { options, draftOptions } = item;
   // 휴대폰에서만 재질마다 금액을 부르므로 CSS가 아니라 폭을 보고 나눈다
   const phone = useMediaQuery(PHONE_QUERY);
   const tag = (field: ConditionField) =>
@@ -92,6 +93,14 @@ export function ItemConditions({
             모든 파일에 적용
           </Button>
         </div>
+      )}
+
+      {draftOptions && (
+        <PreviousOrderConditions
+          options={draftOptions}
+          materials={materials}
+          finishes={finishes}
+        />
       )}
 
       <PrintMethod disabled={disabled} />
@@ -145,6 +154,37 @@ export function ItemConditions({
         badge={tag('finishCodes')}
         disabled={disabled}
       />
+    </div>
+  );
+}
+
+function PreviousOrderConditions({
+  options,
+  materials,
+  finishes,
+}: Readonly<{
+  options: NonNullable<DraftQuoteItem['draftOptions']>;
+  materials: Material[];
+  finishes: Finish[];
+}>) {
+  const material = materials.find(({ code }) => code === options.materialCode);
+  const finishNames = options.finishCodes.map(
+    (code) => finishes.find((finish) => finish.code === code)?.name ?? code,
+  );
+  const conditions = [
+    material?.name ?? options.materialCode,
+    options.quantity === null ? null : formatQuantity(options.quantity),
+    options.layerHeightMm === null ? null : `${options.layerHeightMm}mm 적층`,
+    ...finishNames,
+  ];
+  return (
+    <div className="grid gap-1 rounded-card bg-secondary p-3 text-label">
+      <p className="font-semibold">이전 주문 조건</p>
+      <p className="wrap-anywhere">{conditions.filter(Boolean).join(' · ')}</p>
+      <p className="text-muted-foreground">
+        새 견적에는 현재 선택할 수 있는 조건만 채웠어요. 금액은 현재 정책으로
+        계산돼요.
+      </p>
     </div>
   );
 }
