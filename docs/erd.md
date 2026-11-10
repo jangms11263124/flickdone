@@ -16,6 +16,7 @@
 8. [마스터·정책](#8-마스터정책)
 9. [DB 제약 모음](#9-db-제약-모음)
 10. [자연어 3D 작업](#10-자연어-3d-작업)
+11. [작품 음성 안내](#11-작품-음성-안내)
 
 ---
 
@@ -2147,6 +2148,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 | `analysis_jobs (file_id)` 부분 unique (`status IN ('QUEUED','RUNNING')`인 행만) | 파일당 진행 중 작업 1개 |
 | `quote_items (quote_id, item_no)` unique, `quote_revision_items (quote_revision_id, item_no)` unique. 주문 품목은 `order_items.item_no`가 전체 번호라 전역 unique | 견적·리비전·주문 안 품목 번호 중복 방지 |
 | `review_tasks (quote_id)` 부분 unique (`status = OPEN`인 행만) | 한 견적에 열린 검토는 1건만 |
+| `exhibits (number)` unique | 작품 번호 중복 방지(숨긴 작품 포함) |
 | `pricing_policies (status)` 부분 unique (`status = ACTIVE`인 행만) | 활성 정책은 최대 1개. 정확히 1개는 초기 데이터 입력과 정책 교체(이전 행 `RETIRED` + 새 행 `ACTIVE`)를 한 트랜잭션에서 처리해 보장 |
 | `refresh_tokens`, `user_tokens`, `guest_sessions`, `service_clients`의 `token_hash` unique | 토큰 조회·충돌 방지 |
 | `notifications (dedupe_key)` unique | 같은 알림 행 중복 생성 방지 (발송 중복은 7.4) |
@@ -2203,3 +2205,23 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 - 접수 때 GPU 대기열(`WAITING_GPU`+`GPU_RUNNING`)이 10건이면 생성·형태 편집을 거절한다(`429 RATE_LIMITED`, `details.reason: QUEUE_FULL`·`details.queued`).
 - 상태·진행 단계가 바뀌면 `pg_notify('model_job_events', public_id)`. 고객 SSE(`GET /model-jobs/{jobId}/events`)가 받는다.
 - 결과 파일은 Object Storage `model-jobs/{publicId}/{attemptId}/…`에 두고 DB에는 키만 둔다(시도별로 섞이지 않게). 고객이 확정하면 `result.stl`을 새 `MODEL` 파일로 등록한다(원본을 덮어쓰지 않음, 175).
+
+## 11. 작품 음성 안내
+
+구현: S15P31D110-304. 정의서 밖 추가 기능. 번호로 작품 설명과 녹음을 듣는다([API 15장](./api.md#15-작품-음성-안내)). 주문·견적과 관계없다.
+
+### 11.1 `exhibits`
+
+| 컬럼 | 타입 | 설명 |
+|---|---|---|
+| `id` | uuid PK | UUIDv7 |
+| `public_id` | varchar(24) unique | `exh_…` 운영 API용 |
+| `number` | int unique | 작품 번호 1~9999(앱 검증). 숨긴 작품 번호도 다시 쓰지 않는다 |
+| `title` | varchar(200) | |
+| `description` | text | 설명 글(앱 검증 5000자) |
+| `audio_key` | varchar(64) | Object Storage `exhibits/<32자리 16진수>.mp3`. 아직 안 올렸으면 NULL |
+| `hidden_at` | timestamptz | 숨긴 시각. NULL이면 공개. 물리 삭제 대신 쓴다 |
+| `created_at`·`updated_at` | timestamptz | |
+
+- 음성은 서명 PUT으로 최종 키에 바로 올린다(복사 없음). `complete`가 형식·크기를 확인한 뒤에만 `audio_key`를 바꾼다.
+- `exhibits/`는 고아 객체 정리(3.14) 접두어가 아니다. 연결하지 않은 업로드와 교체된 옛 음성은 남는다.
