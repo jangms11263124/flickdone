@@ -9,3 +9,4 @@ export * from './quotes';
 export * from './orders';
 export * from './master';
 export * from './model-jobs';
+export * from './exhibits';
