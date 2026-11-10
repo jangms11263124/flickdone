@@ -137,6 +137,7 @@ describe('검토 상세: 운영자용 정보', () => {
       measured,
       threshold,
       explanation: null,
+      explanationSource: 'DEFAULT' as const,
     });
     renderSelection(
       ready(
@@ -337,6 +338,7 @@ describe('검토 상세: 처리 영역까지의 거리', () => {
     measured: 1,
     threshold: 2,
     explanation: null,
+    explanationSource: 'DEFAULT' as const,
   });
   const dfmOf = (no: number) =>
     part(no, 'DFM 규칙별 결과').querySelector('details');

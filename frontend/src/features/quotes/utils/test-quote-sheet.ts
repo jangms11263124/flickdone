@@ -43,6 +43,7 @@ export function dfmCheck(overrides: Partial<DfmCheck>): DfmCheck {
     measured: null,
     threshold: null,
     explanation: '',
+    explanationSource: 'DEFAULT',
     ...overrides,
   };
 }

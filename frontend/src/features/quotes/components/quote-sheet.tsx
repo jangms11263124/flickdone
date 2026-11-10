@@ -12,6 +12,7 @@ import { Sentences } from '@/components/ui/sentences';
 import { useSessionStore } from '@/features/auth/stores/session-store';
 import { refocusWithin } from '@/lib/focus';
 import { formatKstDateTime } from '@/lib/format';
+import { useKeepReadingPosition } from '@/shared/hooks/use-keep-reading-position';
 import type { CatalogNames, QuoteSheet as Quote } from '../api/quote-sheet-api';
 import { useQuoteEvents } from '../hooks/use-quote-events';
 import {
@@ -21,6 +22,7 @@ import {
 } from '../hooks/use-quote-sheet';
 import {
   EXPIRED_NOTICE,
+  explanationsUpdated,
   isExpired,
   isReviewStatus,
   orderBlockedReason,
@@ -49,7 +51,7 @@ const SIDE_BY_SIDE = '(min-width: 64rem)';
  * 05 견적서 · DFM 결과 (F2-02, F2-03, F2-07). 같은 주소에서 상태에 따라 나눈다
  * - DRAFT: 아직 견적을 받지 않았으니 제작 조건(/quotes/[quoteNo]/edit)으로 보낸다
  * - IN_REVIEW · REJECTED: 06 검토 중 · 06-2 반려 안내 (F2-09, QuoteReview)
- * - 그 밖: 견적서와 조건 바꾸기(05-2) 대화상자. AI 설명(F2-04)은 별도 작업
+ * - 그 밖: 견적서와 조건 바꾸기(05-2) 대화상자. DFM 설명은 견적을 받은 뒤 몇 초 안에 AI 문구로 바뀌면 변경 신호로 다시 읽는다(F2-04)
  * 위에 단계 표시(03 견적 확인)를 둔다. 견적 흐름 밖(검토 중 · 반려 · 이미 주문)과 DRAFT, 불러오는 중에는 뺀다
  */
 export function QuoteSheet() {
@@ -69,12 +71,20 @@ function QuoteSheetLoader({ quoteNo }: { quoteNo: string }) {
   const live =
     state.status === 'ready' &&
     (state.quote.status === 'IN_REVIEW' || state.quote.status === 'QUOTED');
+  const rememberReading = useKeepReadingPosition(state);
   useQuoteEvents(quoteNo, live, async () => {
     // 바뀐 본문에서 누르던 곳이 사라지면 새 본문의 첫 누를 곳으로 포커스를 옮긴다 (docs/ui-rules.md 10.2)
     const body = bodyRef.current;
     const focused = body?.contains(document.activeElement) ?? false;
-    const before = state.status === 'ready' ? state.quote.status : null;
-    const after = await refresh();
+    const current = state.status === 'ready' ? state.quote : null;
+    const before = current?.status ?? null;
+    const after = await refresh({
+      // DFM 설명이 AI 문구로 바뀌어 위 카드가 길어져도 읽던 곳이 밀리지 않게 한다. 상태 · 차수가 바뀐 신호에는 쓰지 않는다 (docs/ui-rules.md 5.11)
+      beforeApply: (next) => {
+        if (current && explanationsUpdated(current, next))
+          rememberReading(body);
+      },
+    });
     if (!after || after === before) return;
     setRevisedNo(null); // 받은 차수보다 새 상태를 알린다
     if (body && focused) refocusWithin(body);

@@ -8,6 +8,7 @@ import type {
 import {
   dfmMeasureText,
   dfmRuleName,
+  explanationsUpdated,
   isExpired,
   isReviewStatus,
   itemConditions,
@@ -19,6 +20,7 @@ import {
   revisionLabel,
   warnCount,
 } from './quote-sheet';
+import { sheetItem } from './test-quote-sheet';
 
 // docs/api.md 5장 GET /quotes/{quoteNo} 샘플 (계산 공식 P02 · P03 · P04, Q02)
 const P02 = {
@@ -35,6 +37,7 @@ function check(overrides: Partial<DfmCheck>): DfmCheck {
     measured: null,
     threshold: null,
     explanation: '',
+    explanationSource: 'DEFAULT',
     ...overrides,
   };
 }
@@ -217,6 +220,34 @@ describe('DFM 규칙', () => {
 
   it('측정값 · 기준값이 모두 없으면 null', () => {
     expect(dfmMeasureText(check({ ruleCode: 'ENCLOSED_CAVITY' }))).toBeNull();
+  });
+
+  it('같은 상태 · 같은 차수에서 DFM 설명이 바뀌었을 때만 설명이 새로 왔다고 본다', () => {
+    const withCheck = (
+      source: 'DEFAULT' | 'AI',
+      patch: Partial<QuoteSheet> = {},
+    ) =>
+      quote({
+        items: [
+          sheetItem(1, [
+            check({
+              explanation: source === 'AI' ? 'AI 문구' : '기본 문구',
+              explanationSource: source,
+            }),
+          ]),
+        ],
+        ...patch,
+      });
+    const before = withCheck('DEFAULT');
+
+    expect(explanationsUpdated(before, withCheck('AI'))).toBe(true);
+    expect(explanationsUpdated(before, withCheck('DEFAULT'))).toBe(false);
+    expect(
+      explanationsUpdated(before, withCheck('AI', { status: 'EXPIRED' })),
+    ).toBe(false);
+    expect(
+      explanationsUpdated(before, withCheck('AI', { revisionNo: 3 })),
+    ).toBe(false);
   });
 });
 
