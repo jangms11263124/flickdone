@@ -5,16 +5,20 @@ pin split states (not the width). These tests fail when a field, a state name or
 a state combination changes, so the change has to go through BE first.
 """
 
+from dataclasses import replace
 import json
 from pathlib import Path
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
 import trimesh
 
+from mesh_measurement import local_wall, wall_pins
 from mesh_measurement.analysis_budget import AnalysisBudget
 from mesh_measurement.integrated_analysis import ANALYZER_VERSION, analyze_file
+from mesh_measurement.wall_settings import WallSettings
 from tests.test_wall_pins import polygon, rectangle, stepped
 from tools.cavity_fixtures import closed_box
 from tools.pinsplit_cases import NO_PIN_REMOVED, SETTINGS, be_feature_class
@@ -35,18 +39,35 @@ LOCAL_ABANDON_REASONS = {
 P01_STATES = {"NOT_APPLIED", "NOT_NEEDED", "ABANDONED", "APPLIED"}
 
 
-def run(mesh):
-    with tempfile.TemporaryDirectory() as folder:
+def analyze(mesh, **wall):
+    """Real integrated analysis; `wall` overrides WallSettings for this run."""
+    settings = replace(WallSettings(), **wall)
+    with (
+        tempfile.TemporaryDirectory() as folder,
+        patch("mesh_measurement.integrated_analysis.WallSettings", lambda: settings),
+    ):
         source = Path(folder) / "source.stl"
         mesh.export(source)
-        result = analyze_file(
+        return analyze_file(
             source,
             "MM",
             SETTINGS,
             Path(folder),
             budget=AnalysisBudget(time.monotonic() + 120),
         )
-    return result["analysisDiagnostics"]["pinSplit"]
+
+
+def run(mesh):
+    return analyze(mesh)["analysisDiagnostics"]["pinSplit"]
+
+
+def wall_inputs(result):
+    """Everything BE reads for MIN_WALL (values, witnesses, excluded observation)."""
+    return {
+        "wallThicknessP01Mm": result["wallThicknessP01Mm"],
+        "wallLocalMinMm": result["wallLocalMinMm"],
+        "status": result["measurementStatus"]["wallLocalMinMm"],
+    }
 
 
 def assert_contract(test, split):
@@ -153,6 +174,76 @@ class PinSplitContractTests(unittest.TestCase):
                 "WARN_ACK_UNKNOWN": 4,
             },
         )
+
+
+class AbandonedKeepsPinsInWallTests(unittest.TestCase):
+    """ABANDONED = the split changed nothing BE reads: pins stay in MIN_WALL.
+
+    Each reason is compared with the same file analysed with the split turned
+    off (the 0.2.3 wall behaviour), after report rounding, field by field.
+    """
+
+    def assert_same_as_split_off(self, mesh, reason, **wall):
+        abandoned = analyze(mesh, **wall)
+        split = abandoned["analysisDiagnostics"]["pinSplit"]
+        assert_contract(self, split)
+        self.assertEqual((split["state"], split["reasonCode"]), ("ABANDONED", reason))
+        self.assertEqual(split["p01State"], "NOT_APPLIED")
+        status = abandoned["measurementStatus"]["wallLocalMinMm"]
+        self.assertEqual(status["state"], "PROBED")
+        self.assertEqual(
+            wall_inputs(abandoned), wall_inputs(analyze(mesh, pin_split=False))
+        )
+        # The 0.2 mm pin is still the reported wall minimum: MIN_WALL FAIL (< 0.4).
+        self.assertLess(abandoned["wallLocalMinMm"], 0.3)
+        self.assertEqual(be_feature_class(split, 0.3), "NOTICE_NO_ACK")
+
+    def test_time_limit(self):
+        def late(*args):
+            raise wall_pins.PinSplitAbandoned("PIN_TIME_LIMIT")
+
+        with patch.object(wall_pins, "pin_probes", side_effect=late):
+            self.assert_same_as_split_off(stepped(polygon(0.2)), "PIN_TIME_LIMIT")
+
+    def test_candidate_limit(self):
+        self.assert_same_as_split_off(
+            stepped(polygon(0.2)), "PIN_CANDIDATE_LIMIT", pin_candidate_limit=1
+        )
+
+    def test_witness_mismatch(self):
+        # A 0.5 mm base is a wall below the 0.6 mm cutoff, so its stored
+        # witness is cast again (a base of 1 mm never needs that).
+        original = local_wall._probe_again
+
+        def moved(*args):
+            value, witness, refinement = original(*args)
+            return value + 0.01, witness, refinement
+
+        with patch.object(local_wall, "_probe_again", side_effect=moved):
+            self.assert_same_as_split_off(
+                stepped(polygon(0.2), base=0.5), "PIN_WITNESS_MISMATCH"
+            )
+
+    def test_no_wall_left(self):
+        pin = trimesh.creation.cylinder(radius=0.1, height=0.25, sections=24)
+        self.assert_same_as_split_off(pin, "NO_WALL_LEFT")
+
+    def test_split_record_exists_only_after_a_probed_local_wall(self):
+        # The split runs only after accepted probes (state PROBED). A NOT_RUN or
+        # FAILED local wall, or a disabled split, carries no record: state null.
+        cases = (
+            (closed_box(), {}, "NOT_RUN"),
+            (stepped(polygon(0.2)), {"pin_split": False}, "PROBED"),
+        )
+        for mesh, wall, local_state in cases:
+            with self.subTest(local_state=local_state):
+                result = analyze(mesh, **wall)
+                split = result["analysisDiagnostics"]["pinSplit"]
+                self.assertEqual(
+                    result["measurementStatus"]["wallLocalMinMm"]["state"], local_state
+                )
+                self.assertIsNone(split["state"])
+                self.assertEqual(be_feature_class(split, 0.3), "WARN_ACK_UNKNOWN")
 
 
 if __name__ == "__main__":

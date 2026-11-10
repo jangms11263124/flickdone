@@ -34,6 +34,15 @@ BE 담당과 합의한 방향: 워커가 `pinSplit`의 `state`·`p01State`·`min
 
 `ABANDONED`의 `reasonCode`: `PIN_TIME_LIMIT`(국소 기한), `PIN_CANDIDATE_LIMIT`(후보 100만 개 초과), `PIN_WITNESS_MISMATCH`(다시 잰 값 불일치), `NO_WALL_LEFT`(부품 전체가 핀).
 
+### `ABANDONED`이면 핀 값이 벽 값에 남는다
+
+- 국소 단계의 최솟값·근거·제외 관측은 **분리 전에 모든 탐침(핀 포함)으로** 계산된다. 분리는 성공(`APPLIED`)했을 때만 이 값을 바꾸고, 네 가지 포기 경로는 바꾸기 전에 끝난다(`local_wall.py` `_split_pins`).
+- 국소 단계가 `APPLIED`가 아니면 P01 단계에 분류기가 넘어가지 않아 `p01State = NOT_APPLIED`, P01도 분리 전 값이다.
+- 보고 해상도 반올림(`wall_resolution.py`)은 분리와 상관없이 같은 값에 같은 규칙으로 적용된다.
+- 그래서 `ABANDONED`일 때 BE가 받는 `wallThicknessP01Mm`·`wallLocalMinMm`·`measurementStatus.wallLocalMinMm`(근거·제외 관측 포함)는 **핀 분리를 끈 결과(0.2.3 방식)와 같다.** 0.3mm 미만 핀은 국소 최솟값이나 제외 관측에 남아 MIN_WALL FAIL(0.4 미만) 또는 검토로 간다. 0.2.3에서 SHP-081~084가 MIN_WALL FAIL이었던 것과 같은 경로다.
+- 이 경로에서 핀을 놓치는 경우가 있다면 그것은 분리를 끈 0.2.3 벽 측정에도 똑같이 있는 한계이고, 포기로 새로 생기지 않는다.
+- `ABANDONED`는 국소 벽이 `PROBED`일 때만 나온다. 분리는 인정 탐침이 있어 `PROBED`가 된 뒤에만 돌고, `NOT_RUN`·`FAILED`·면 상한·분리 끔이면 `pinSplit` 기록 자체가 없어 `state = null`이다.
+
 ## 4. `p01State` (P01 단계)
 
 | 값            | 뜻                                                        |
@@ -86,7 +95,9 @@ BE 담당과 합의한 방향: 워커가 `pinSplit`의 `state`·`p01State`·`min
 - 기록 굵기가 0.2mm 핀에서 0.15~0.3 사이.
 - 참고 규칙이 목록 밖(키 없음·null·처음 보는 값)을 WARN + 동의로 두고, `APPLIED`의 굵기 null·0.3·0.35를 숫자 없는 경고로 두는지.
 - 공식 100개 샘플이 계약을 지키고 처리 개수가 92·4·4인지.
-- 기한·후보 상한으로 인한 `ABANDONED`와 P01 단계 `ABANDONED`·`NOT_NEEDED`는 [265 시험](265-pin-wall-split.md)(`tests/test_wall_pins.py`)이 이미 확인한다.
+- `ABANDONED` 사유별 1개씩(기한·후보 상한·근거 불일치·`NO_WALL_LEFT`): 실제 통합 분석에서 BE가 읽는 벽 값 전체(P01·국소 최솟값·근거·제외 관측, 반올림 뒤)가 분리를 끈 결과와 같고, 국소 벽이 `PROBED`, `p01State = NOT_APPLIED`, 0.2mm 핀이 국소 최솟값(0.3 미만)에 남는지 확인.
+- 국소 벽 `NOT_RUN`(밀폐 공간)·분리 끔이면 `state = null`이고 BE 참고 규칙이 WARN + 동의로 두는지 확인.
+- P01 단계 `ABANDONED`·`NOT_NEEDED`는 [265 시험](265-pin-wall-split.md)(`tests/test_wall_pins.py`)이 확인한다.
 
 ## 9. 바꾸지 않은 것과 남은 일
 
