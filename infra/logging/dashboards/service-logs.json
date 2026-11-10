@@ -60,7 +60,12 @@
           "uid": "loki"
         },
         "definition": "label_values({environment=\"$environment\"}, server)",
-        "query": "label_values({environment=\"$environment\"}, server)",
+        "query": {
+          "type": 1,
+          "label": "server",
+          "stream": "{environment=\"$environment\"}",
+          "refId": "LokiVariableQueryEditor-VariableQuery"
+        },
         "refresh": 2,
         "sort": 1,
         "multi": true,
@@ -83,7 +88,12 @@
           "uid": "loki"
         },
         "definition": "label_values({environment=\"$environment\",server=~\"${server:regex}\"}, service)",
-        "query": "label_values({environment=\"$environment\",server=~\"${server:regex}\"}, service)",
+        "query": {
+          "type": 1,
+          "label": "service",
+          "stream": "{environment=\"$environment\",server=~\"${server:regex}\"}",
+          "refId": "LokiVariableQueryEditor-VariableQuery"
+        },
         "refresh": 2,
         "sort": 1,
         "multi": true,
@@ -96,7 +106,7 @@
         "options": [],
         "hide": 0,
         "skipUrlSync": false,
-        "regex": "^(backend|frontend|analysis-worker|nl3d-worker)$"
+        "regex": "/^(backend|frontend|analysis-worker|nl3d-worker)$/"
       },
       {
         "name": "level",
