@@ -1,0 +1,2011 @@
+{
+  "analyzerVersion": "0.2.4",
+  "settings": {
+    "repair": true,
+    "wallPercentile": 1,
+    "overhangAngleDeg": 45
+  },
+  "featureLimitMm": 0.3,
+  "cases": [
+    {
+      "file": "SHP-001_block.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 10.0,
+      "wallLocalMinMm": 10.0,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 1.34,
+      "category": "block",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-002_block.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 20.0,
+      "wallLocalMinMm": 20.0,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.02,
+      "category": "block",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-003_block.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 10.0,
+      "wallLocalMinMm": 10.0,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.02,
+      "category": "block",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-004_block.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 15.0,
+      "wallLocalMinMm": 15.0,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.02,
+      "category": "block",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-005_block.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 5.0,
+      "wallLocalMinMm": 5.0,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.02,
+      "category": "block",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-006_block.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 20.0,
+      "wallLocalMinMm": 20.0,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.02,
+      "category": "block",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-007_block.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 10.0,
+      "wallLocalMinMm": 10.0,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.02,
+      "category": "block",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-008_block.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 25.0,
+      "wallLocalMinMm": 25.0,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.02,
+      "category": "block",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-009_block.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 8.0,
+      "wallLocalMinMm": 8.0,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.02,
+      "category": "block",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-010_cylinder.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 4.994,
+      "wallLocalMinMm": 4.994,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.47,
+      "category": "cylinder",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-011_cylinder.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 7.99,
+      "wallLocalMinMm": 7.99,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.07,
+      "category": "cylinder",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-012_cylinder.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 9.988,
+      "wallLocalMinMm": 9.988,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.08,
+      "category": "cylinder",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-013_cylinder.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 14.982,
+      "wallLocalMinMm": 14.982,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.07,
+      "category": "cylinder",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-014_cylinder.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 19.976,
+      "wallLocalMinMm": 19.976,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.07,
+      "category": "cylinder",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-015_cylinder.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 10.0,
+      "wallLocalMinMm": 10.0,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.07,
+      "category": "cylinder",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-016_cylinder.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 39.952,
+      "wallLocalMinMm": 39.952,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.06,
+      "category": "cylinder",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-017_cylinder.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 11.986,
+      "wallLocalMinMm": 11.986,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.06,
+      "category": "cylinder",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-018_cylinder.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 25.0,
+      "wallLocalMinMm": 25.0,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.06,
+      "category": "cylinder",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-019_sphere.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 9.986,
+      "wallLocalMinMm": 9.985,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.3,
+      "category": "sphere",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-020_sphere.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 19.971,
+      "wallLocalMinMm": 19.969,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.23,
+      "category": "sphere",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-021_sphere.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 29.957,
+      "wallLocalMinMm": 29.954,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.28,
+      "category": "sphere",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-022_sphere.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 49.928,
+      "wallLocalMinMm": 49.923,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.22,
+      "category": "sphere",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-023_sphere.stl",
+      "pinSplit": {
+        "state": "NO_PIN",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 2.868,
+      "wallLocalMinMm": 10.13,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.15,
+      "category": "sphere",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-024_mount_plate.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 3.0,
+      "wallLocalMinMm": 3.0,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.27,
+      "category": "mount_plate",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-025_mount_plate.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 4.0,
+      "wallLocalMinMm": 4.0,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.18,
+      "category": "mount_plate",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-026_mount_plate.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 5.0,
+      "wallLocalMinMm": 5.0,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.18,
+      "category": "mount_plate",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-027_mount_plate.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 3.0,
+      "wallLocalMinMm": 3.0,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.17,
+      "category": "mount_plate",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-028_mount_plate.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 2.0,
+      "wallLocalMinMm": 2.0,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.18,
+      "category": "mount_plate",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-029_mount_plate.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 6.0,
+      "wallLocalMinMm": 6.0,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.19,
+      "category": "mount_plate",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-030_mount_plate.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 4.0,
+      "wallLocalMinMm": 4.0,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.2,
+      "category": "mount_plate",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-031_mount_plate.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 3.0,
+      "wallLocalMinMm": 3.0,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.17,
+      "category": "mount_plate",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-032_l_bracket.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 3.0,
+      "wallLocalMinMm": 3.0,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.08,
+      "category": "l_bracket",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-033_l_bracket.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 4.0,
+      "wallLocalMinMm": 4.0,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.07,
+      "category": "l_bracket",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-034_l_bracket.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 3.0,
+      "wallLocalMinMm": 3.0,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.07,
+      "category": "l_bracket",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-035_l_bracket.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 2.0,
+      "wallLocalMinMm": 2.0,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.07,
+      "category": "l_bracket",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-036_l_bracket.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 5.0,
+      "wallLocalMinMm": 5.0,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.07,
+      "category": "l_bracket",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-037_l_bracket.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 3.0,
+      "wallLocalMinMm": 3.0,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.07,
+      "category": "l_bracket",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-038_l_bracket.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 4.0,
+      "wallLocalMinMm": 4.0,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.08,
+      "category": "l_bracket",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-039_l_bracket.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 6.0,
+      "wallLocalMinMm": 6.0,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.09,
+      "category": "l_bracket",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-040_housing.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 2.0,
+      "wallLocalMinMm": 2.0,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.02,
+      "category": "housing",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-041_housing.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 2.0,
+      "wallLocalMinMm": 2.0,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.03,
+      "category": "housing",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-042_housing.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 2.5,
+      "wallLocalMinMm": 2.5,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.03,
+      "category": "housing",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-043_housing.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 3.0,
+      "wallLocalMinMm": 3.0,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.03,
+      "category": "housing",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-044_housing.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 3.0,
+      "wallLocalMinMm": 3.0,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.03,
+      "category": "housing",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-045_housing.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 1.5,
+      "wallLocalMinMm": 1.5,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.03,
+      "category": "housing",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-046_housing.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 3.0,
+      "wallLocalMinMm": 3.0,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.03,
+      "category": "housing",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-047_housing.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 2.0,
+      "wallLocalMinMm": 2.0,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.03,
+      "category": "housing",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-048_knob_cap.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 1.998,
+      "wallLocalMinMm": 1.998,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.11,
+      "category": "knob_cap",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-049_knob_cap.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 1.998,
+      "wallLocalMinMm": 1.998,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.1,
+      "category": "knob_cap",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-050_knob_cap.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 2.497,
+      "wallLocalMinMm": 2.497,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.14,
+      "category": "knob_cap",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-051_knob_cap.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 2.996,
+      "wallLocalMinMm": 2.996,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.1,
+      "category": "knob_cap",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-052_knob_cap.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 1.998,
+      "wallLocalMinMm": 1.998,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.12,
+      "category": "knob_cap",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-053_knob_cap.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 1.498,
+      "wallLocalMinMm": 1.498,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.1,
+      "category": "knob_cap",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-054_gear.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 2.618,
+      "wallLocalMinMm": 5.0,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.15,
+      "category": "gear",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": 1.5
+    },
+    {
+      "file": "SHP-055_gear.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 2.578,
+      "wallLocalMinMm": 2.61,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.15,
+      "category": "gear",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": 2.0
+    },
+    {
+      "file": "SHP-056_gear.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 3.405,
+      "wallLocalMinMm": 8.0,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.17,
+      "category": "gear",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": 2.0
+    },
+    {
+      "file": "SHP-057_gear.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 2.794,
+      "wallLocalMinMm": 2.818,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.19,
+      "category": "gear",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": 2.5
+    },
+    {
+      "file": "SHP-058_gear.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 4.0,
+      "wallLocalMinMm": 4.0,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.16,
+      "category": "gear",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": 1.2
+    },
+    {
+      "file": "SHP-059_gear.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 2.259,
+      "wallLocalMinMm": 2.288,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.21,
+      "category": "gear",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": 3.0
+    },
+    {
+      "file": "SHP-060_gear.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 3.132,
+      "wallLocalMinMm": 12.0,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.18,
+      "category": "gear",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": 2.0
+    },
+    {
+      "file": "SHP-061_gear.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 6.0,
+      "wallLocalMinMm": 6.0,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.12,
+      "category": "gear",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": 1.5
+    },
+    {
+      "file": "SHP-062_tube.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 0.999,
+      "wallLocalMinMm": 0.999,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.08,
+      "category": "tube",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-063_tube.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 1.998,
+      "wallLocalMinMm": 1.998,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.08,
+      "category": "tube",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-064_tube.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 1.998,
+      "wallLocalMinMm": 1.998,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.08,
+      "category": "tube",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-065_tube.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 2.996,
+      "wallLocalMinMm": 2.996,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.08,
+      "category": "tube",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-066_tube.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 2.996,
+      "wallLocalMinMm": 2.996,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.15,
+      "category": "tube",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-067_tube.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 1.998,
+      "wallLocalMinMm": 1.998,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.14,
+      "category": "tube",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-068_hook.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 4.0,
+      "wallLocalMinMm": 4.0,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.02,
+      "category": "hook",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-069_hook.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 5.2,
+      "wallLocalMinMm": 5.2,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.03,
+      "category": "hook",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-070_hook.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 6.4,
+      "wallLocalMinMm": 6.4,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.03,
+      "category": "hook",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-071_hook.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 8.0,
+      "wallLocalMinMm": 8.0,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.03,
+      "category": "hook",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-072_hook.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 10.0,
+      "wallLocalMinMm": 10.0,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.03,
+      "category": "hook",
+      "expectedDfm": "PASS",
+      "expectedReason": null,
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-073_dfm_thin_wall.stl",
+      "pinSplit": {
+        "state": "NO_PIN",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 0.3,
+      "wallLocalMinMm": 0.3,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.03,
+      "category": "dfm_thin_wall",
+      "expectedDfm": "FAIL",
+      "expectedReason": "min_wall_thickness < 0.4mm",
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-074_dfm_thin_wall.stl",
+      "pinSplit": {
+        "state": "NO_PIN",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 0.3,
+      "wallLocalMinMm": 0.3,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.03,
+      "category": "dfm_thin_wall",
+      "expectedDfm": "FAIL",
+      "expectedReason": "min_wall_thickness < 0.4mm",
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-075_dfm_thin_wall.stl",
+      "pinSplit": {
+        "state": "NO_PIN",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 0.3,
+      "wallLocalMinMm": 0.3,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.03,
+      "category": "dfm_thin_wall",
+      "expectedDfm": "FAIL",
+      "expectedReason": "min_wall_thickness < 0.4mm",
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-076_dfm_thin_wall.stl",
+      "pinSplit": {
+        "state": "NO_PIN",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 0.3,
+      "wallLocalMinMm": 0.3,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.03,
+      "category": "dfm_thin_wall",
+      "expectedDfm": "FAIL",
+      "expectedReason": "min_wall_thickness < 0.4mm",
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-077_dfm_thin_wall.stl",
+      "pinSplit": {
+        "state": "NO_PIN",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 0.5,
+      "wallLocalMinMm": 0.5,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.03,
+      "category": "dfm_thin_wall",
+      "expectedDfm": "WARN",
+      "expectedReason": "min_wall_thickness 0.4–0.6mm",
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-078_dfm_thin_wall.stl",
+      "pinSplit": {
+        "state": "NO_PIN",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 0.5,
+      "wallLocalMinMm": 0.5,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.02,
+      "category": "dfm_thin_wall",
+      "expectedDfm": "WARN",
+      "expectedReason": "min_wall_thickness 0.4–0.6mm",
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-079_dfm_thin_wall.stl",
+      "pinSplit": {
+        "state": "NO_PIN",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 0.5,
+      "wallLocalMinMm": 0.5,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.03,
+      "category": "dfm_thin_wall",
+      "expectedDfm": "WARN",
+      "expectedReason": "min_wall_thickness 0.4–0.6mm",
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-080_dfm_thin_wall.stl",
+      "pinSplit": {
+        "state": "NO_PIN",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 0.5,
+      "wallLocalMinMm": 0.5,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.03,
+      "category": "dfm_thin_wall",
+      "expectedDfm": "WARN",
+      "expectedReason": "min_wall_thickness 0.4–0.6mm",
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-081_dfm_fine_feature.stl",
+      "pinSplit": {
+        "state": "APPLIED",
+        "reasonCode": null,
+        "pinFaceCount": 1176,
+        "minimumPinWidthMm": 0.14488820917904377,
+        "p01State": "APPLIED"
+      },
+      "wallThicknessP01Mm": 3.0,
+      "wallLocalMinMm": 3.0,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "WARN_ACK_PIN_BELOW_LIMIT",
+      "seconds": 0.91,
+      "category": "dfm_fine_feature",
+      "expectedDfm": "WARN",
+      "expectedReason": "fine_feature < 0.3mm",
+      "designMinFeatureMm": 0.15
+    },
+    {
+      "file": "SHP-082_dfm_fine_feature.stl",
+      "pinSplit": {
+        "state": "APPLIED",
+        "reasonCode": null,
+        "pinFaceCount": 1176,
+        "minimumPinWidthMm": 0.19318470731377602,
+        "p01State": "APPLIED"
+      },
+      "wallThicknessP01Mm": 3.0,
+      "wallLocalMinMm": 3.0,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "WARN_ACK_PIN_BELOW_LIMIT",
+      "seconds": 0.85,
+      "category": "dfm_fine_feature",
+      "expectedDfm": "WARN",
+      "expectedReason": "fine_feature < 0.3mm",
+      "designMinFeatureMm": 0.2
+    },
+    {
+      "file": "SHP-083_dfm_fine_feature.stl",
+      "pinSplit": {
+        "state": "APPLIED",
+        "reasonCode": null,
+        "pinFaceCount": 1176,
+        "minimumPinWidthMm": 0.24148141499608755,
+        "p01State": "APPLIED"
+      },
+      "wallThicknessP01Mm": 3.0,
+      "wallLocalMinMm": 3.0,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "WARN_ACK_PIN_BELOW_LIMIT",
+      "seconds": 0.9,
+      "category": "dfm_fine_feature",
+      "expectedDfm": "WARN",
+      "expectedReason": "fine_feature < 0.3mm",
+      "designMinFeatureMm": 0.25
+    },
+    {
+      "file": "SHP-084_dfm_fine_feature.stl",
+      "pinSplit": {
+        "state": "APPLIED",
+        "reasonCode": null,
+        "pinFaceCount": 1176,
+        "minimumPinWidthMm": 0.27045884169638157,
+        "p01State": "APPLIED"
+      },
+      "wallThicknessP01Mm": 3.0,
+      "wallLocalMinMm": 3.0,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "WARN_ACK_PIN_BELOW_LIMIT",
+      "seconds": 0.87,
+      "category": "dfm_fine_feature",
+      "expectedDfm": "WARN",
+      "expectedReason": "fine_feature < 0.3mm",
+      "designMinFeatureMm": 0.28
+    },
+    {
+      "file": "SHP-085_dfm_oversize.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 10.0,
+      "wallLocalMinMm": 10.0,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.02,
+      "category": "dfm_oversize",
+      "expectedDfm": "FAIL",
+      "expectedReason": "exceeds build volume 200x125x210mm",
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-086_dfm_oversize.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 10.0,
+      "wallLocalMinMm": 10.0,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.02,
+      "category": "dfm_oversize",
+      "expectedDfm": "FAIL",
+      "expectedReason": "exceeds build volume 200x125x210mm",
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-087_dfm_oversize.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 150.0,
+      "wallLocalMinMm": 150.0,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.02,
+      "category": "dfm_oversize",
+      "expectedDfm": "FAIL",
+      "expectedReason": "exceeds build volume 200x125x210mm",
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-088_dfm_oversize.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 30.0,
+      "wallLocalMinMm": 30.0,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.02,
+      "category": "dfm_oversize",
+      "expectedDfm": "FAIL",
+      "expectedReason": "exceeds build volume 200x125x210mm",
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-089_dfm_sealed_cavity.stl",
+      "pinSplit": {
+        "state": null,
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": null,
+      "wallLocalMinMm": null,
+      "wallLocalState": "NOT_RUN",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "WARN_ACK_UNKNOWN",
+      "seconds": 0.43,
+      "category": "dfm_sealed_cavity",
+      "expectedDfm": "WARN",
+      "expectedReason": "enclosed cavity (resin trap)",
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-090_dfm_sealed_cavity.stl",
+      "pinSplit": {
+        "state": null,
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": null,
+      "wallLocalMinMm": null,
+      "wallLocalState": "NOT_RUN",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "WARN_ACK_UNKNOWN",
+      "seconds": 0.46,
+      "category": "dfm_sealed_cavity",
+      "expectedDfm": "WARN",
+      "expectedReason": "enclosed cavity (resin trap)",
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-091_dfm_sealed_cavity.stl",
+      "pinSplit": {
+        "state": null,
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": null,
+      "wallLocalMinMm": null,
+      "wallLocalState": "NOT_RUN",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "WARN_ACK_UNKNOWN",
+      "seconds": 0.33,
+      "category": "dfm_sealed_cavity",
+      "expectedDfm": "WARN",
+      "expectedReason": "enclosed cavity (resin trap)",
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-092_dfm_sealed_cavity.stl",
+      "pinSplit": {
+        "state": null,
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": null,
+      "wallLocalMinMm": null,
+      "wallLocalState": "NOT_RUN",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "WARN_ACK_UNKNOWN",
+      "seconds": 0.02,
+      "category": "dfm_sealed_cavity",
+      "expectedDfm": "WARN",
+      "expectedReason": "enclosed cavity (resin trap)",
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-093_dfm_overhang.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 4.0,
+      "wallLocalMinMm": 4.0,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.05,
+      "category": "dfm_overhang",
+      "expectedDfm": "WARN",
+      "expectedReason": "overhang ratio > 30%",
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-094_dfm_overhang.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 4.0,
+      "wallLocalMinMm": 4.0,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.07,
+      "category": "dfm_overhang",
+      "expectedDfm": "WARN",
+      "expectedReason": "overhang ratio > 30%",
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-095_dfm_overhang.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 4.0,
+      "wallLocalMinMm": 4.0,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.07,
+      "category": "dfm_overhang",
+      "expectedDfm": "WARN",
+      "expectedReason": "overhang ratio > 30%",
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-096_dfm_overhang.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 4.0,
+      "wallLocalMinMm": 4.0,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.07,
+      "category": "dfm_overhang",
+      "expectedDfm": "WARN",
+      "expectedReason": "overhang ratio > 30%",
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-097_dfm_broken_mesh.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 20.0,
+      "wallLocalMinMm": 20.0,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.04,
+      "category": "dfm_broken_mesh",
+      "expectedDfm": "WARN",
+      "expectedReason": "non-watertight mesh, repairable",
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-098_dfm_broken_mesh.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 10.0,
+      "wallLocalMinMm": 10.0,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.04,
+      "category": "dfm_broken_mesh",
+      "expectedDfm": "WARN",
+      "expectedReason": "non-watertight mesh, repairable",
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-099_dfm_broken_mesh.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 30.0,
+      "wallLocalMinMm": 30.0,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.04,
+      "category": "dfm_broken_mesh",
+      "expectedDfm": "WARN",
+      "expectedReason": "non-watertight mesh, repairable",
+      "designMinFeatureMm": null
+    },
+    {
+      "file": "SHP-100_dfm_broken_mesh.stl",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      },
+      "wallThicknessP01Mm": 15.0,
+      "wallLocalMinMm": 15.0,
+      "wallLocalState": "PROBED",
+      "minFeatureState": "NOT_RUN",
+      "beFeatureClass": "NOTICE_NO_ACK",
+      "seconds": 0.04,
+      "category": "dfm_broken_mesh",
+      "expectedDfm": "WARN",
+      "expectedReason": "non-watertight mesh, repairable",
+      "designMinFeatureMm": null
+    }
+  ]
+}
