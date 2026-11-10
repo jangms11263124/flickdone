@@ -190,7 +190,7 @@ export function LoginForm() {
           />
         </Field>
 
-        <label className="flex min-h-9 items-center gap-2 justify-self-start text-label">
+        <label className="flex min-h-11 cursor-pointer items-center gap-2 justify-self-start text-label">
           <input
             type="checkbox"
             name="rememberMe"

@@ -1,6 +1,7 @@
 'use client';
 
 import { useId } from 'react';
+import { ChevronDown } from 'lucide-react';
 import type { StatusAudience } from '@/components/status/status-display';
 import { RefreshFailedNotice } from '@/components/ui/refresh-failed-notice';
 import { useOrderStatusEvents } from '../hooks/use-order-status-events';
@@ -72,16 +73,31 @@ function TimelineContent({
   events: readonly StatusEvent[];
   audience: StatusAudience;
 }) {
+  const unapplied = unappliedCount(events);
+  return audience === 'customer' ? (
+    <CustomerTimeline events={events} unapplied={unapplied} />
+  ) : (
+    <OperatorTimeline events={events} unapplied={unapplied} />
+  );
+}
+
+/** 운영자 화면(10): 진행 상황과 상태 이력 표(순번 · 기록 시각 포함)를 따로 카드로 보인다 */
+function OperatorTimeline({
+  events,
+  unapplied,
+}: {
+  events: readonly StatusEvent[];
+  unapplied: number;
+}) {
   const timelineId = useId();
   const tableId = useId();
-  const unapplied = unappliedCount(events);
   return (
     <>
       <section aria-labelledby={timelineId} className={CARD}>
         <h2 id={timelineId} className="text-title font-semibold">
           진행 상황
         </h2>
-        <StatusTimeline events={events} audience={audience} />
+        <StatusTimeline events={events} audience="operator" />
         {unapplied > 0 && (
           <p className="text-caption text-muted-foreground">
             주문 상태에 반영되지 않은 기록 {unapplied}건은 아래 상태 이력에서
@@ -93,13 +109,55 @@ function TimelineContent({
         <h2 id={tableId} className="text-title font-semibold">
           상태 이력
         </h2>
-        <StatusHistoryTable events={events} audience={audience} />
+        <StatusHistoryTable events={events} audience="operator" />
         <p className="text-caption text-muted-foreground">
-          {audience === 'operator'
-            ? '발생 시각은 실제로 일어난 때, 기록 시각은 서버에 저장된 때예요. 시각은 한국 시간이에요.'
-            : '시각은 한국 시간이에요.'}
+          발생 시각은 실제로 일어난 때, 기록 시각은 서버에 저장된 때예요. 시각은
+          한국 시간이에요.
         </p>
       </section>
     </>
+  );
+}
+
+/**
+ * 고객 화면(07): 타임라인과 상태 이력이 같은 일을 두 번 보여 줘서, 이력 표는 진행 상황 카드 안 '자세한 이력'으로 접어 둔다.
+ * 반영되지 않은 기록이 있으면 그 안내가 접힌 이력을 가리킨다
+ */
+function CustomerTimeline({
+  events,
+  unapplied,
+}: {
+  events: readonly StatusEvent[];
+  unapplied: number;
+}) {
+  const timelineId = useId();
+  return (
+    <section aria-labelledby={timelineId} className={CARD}>
+      <h2 id={timelineId} className="text-title font-semibold">
+        진행 상황
+      </h2>
+      <StatusTimeline events={events} audience="customer" />
+      {unapplied > 0 && (
+        <p className="text-caption text-muted-foreground">
+          주문 상태에 반영되지 않은 기록 {unapplied}건은 자세한 이력에서 확인할
+          수 있어요.
+        </p>
+      )}
+      <details className="group border-t border-border">
+        <summary className="-mb-2 flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 pt-2 text-label font-semibold text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
+          자세한 이력
+          <ChevronDown
+            aria-hidden="true"
+            className="size-4 transition-transform group-open:rotate-180"
+          />
+        </summary>
+        <div className="grid gap-3 pt-4">
+          <StatusHistoryTable events={events} audience="customer" />
+          <p className="text-caption text-muted-foreground">
+            시각은 한국 시간이에요.
+          </p>
+        </div>
+      </details>
+    </section>
   );
 }

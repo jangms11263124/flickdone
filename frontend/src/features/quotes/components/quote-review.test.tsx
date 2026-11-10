@@ -80,11 +80,11 @@ const statusBadge = (label: string) => {
 };
 
 describe('QuoteReview', () => {
-  it('검토 중이면 05와 같은 제목줄 · 운영자 확인 안내 · 예상 회신 시점과 검토 대상 품목을 보여 준다', () => {
+  it('검토 중이면 "견적 요청" 제목줄 · 운영자 확인 안내 · 예상 회신 시점과 검토 대상 품목을 보여 준다', () => {
     render(<QuoteReview quote={inReview([2])} names={null} />);
 
     expect(
-      screen.getByRole('heading', { level: 1, name: '견적서 Q-1' }),
+      screen.getByRole('heading', { level: 1, name: '견적 요청 Q-1' }),
     ).toBeTruthy();
     statusBadge('검토 중');
     expect(

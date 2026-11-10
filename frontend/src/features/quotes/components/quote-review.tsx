@@ -72,8 +72,9 @@ export function QuoteReview({
     <div className="grid gap-6 pt-6 pb-10 md:pt-8 md:pb-12">
       <header className="grid gap-1">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          {/* 아직 가격이 없어 '견적서'가 아니다. 고객이 보낸 요청이 검토 · 반려된 것이라 '견적 요청' */}
           <h1 className="text-page">
-            견적서{' '}
+            견적 요청{' '}
             <span className="font-mono whitespace-nowrap tabular-nums">
               {quote.quoteNo}
             </span>

@@ -79,7 +79,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const loaded = () => screen.findByRole('heading', { name: '주문 상세' });
+// 07 제목은 주문 상태(화면 읽기 프로그램에는 '주문 상태 제작 중')
+const loaded = () =>
+  screen.findByRole('heading', { level: 1, name: /^주문 상태/ });
 /** 다른 탭에 갔다가 5초 넘게 지난 뒤 돌아온다 (조용한 재조회) */
 const returnToTab = async () => {
   vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 6_000);
@@ -292,7 +294,7 @@ describe('07 고객 주문 취소', () => {
       await screen.findByText('주문을 취소했어요.');
       expect(screen.queryByRole('button', { name: '주문 취소' })).toBeNull();
       expect(screen.queryByText('아래 계좌로 입금해주세요')).toBeNull();
-      expect(screen.getByText('상태 확인 중')).toBeTruthy();
+      expect(screen.getByText('결제 상태 확인 중')).toBeTruthy();
 
       await act(async () => updatedDetail.resolve(json(200, after)));
       await screen.findByText(label);
@@ -376,7 +378,7 @@ describe('07 고객 주문 취소', () => {
     ).toBeTruthy();
     expect(confirm(dialog)).toHaveProperty('disabled', true);
     fireEvent.click(within(dialog).getByRole('button', { name: '돌아가기' }));
-    expect(document.body.textContent).toContain('주문 상태제작 대기');
+    expect(document.body.textContent).toContain('주문 상태 제작 대기');
     expect(screen.queryByRole('button', { name: '주문 취소' })).toBeNull();
     expect(countCalls(calls, POST_CANCEL)).toBe(1);
     expect(countCalls(calls, BASE)).toBe(2);
@@ -456,8 +458,8 @@ describe('07 주문 상세 (고객)', () => {
 
     expect(screen.getByText(ORDER_NO)).toBeTruthy();
     expect(document.body.textContent).toContain('2026-10-20 10:00');
-    expect(document.body.textContent).toContain('주문 상태제작 중');
-    expect(document.body.textContent).toContain('결제결제 완료');
+    expect(document.body.textContent).toContain('주문 상태 제작 중');
+    expect(document.body.textContent).toContain('주문·결제 완료');
   });
 
   it('주문 금액 카드 맨 아래의 주문서 PDF 받기로 이 주문의 PDF를 받는다', async () => {
@@ -625,7 +627,7 @@ describe('07 주문 상세 (고객)', () => {
     expect(
       within(card('결제')).getByRole('button', { name: '계좌번호 복사' }),
     ).toBeTruthy();
-    expect(document.body.textContent).toContain('결제결제 대기');
+    expect(document.body.textContent).toContain('주문·결제 대기');
   });
 
   it('결제 전에 취소된 주문은 결제 없음이고 결제 안내를 하지 않는다', async () => {
@@ -634,7 +636,7 @@ describe('07 주문 상세 (고객)', () => {
     await loaded();
 
     expect(text(card('결제'))).not.toContain('입금해주세요');
-    expect(document.body.textContent).toContain('결제결제 없음');
+    expect(document.body.textContent).toContain('주문·결제 없음');
   });
 
   it('고객 귀책 재제작: 횟수 · 추가 청구 · 결제한 금액 · 새 예상 납기 · 추가 결제 대기', async () => {
@@ -663,7 +665,7 @@ describe('07 주문 상세 (고객)', () => {
     expect(remake).toContain('새 예상 납기11월 14일');
     expect(remake).toContain('추가 결제가 확인되면 다시 제작을 시작해요');
     expect(text(card('주문 금액'))).toContain('재제작 예상 납기11월 14일');
-    expect(document.body.textContent).toContain('결제추가 결제 대기');
+    expect(document.body.textContent).toContain('주문·추가 결제 대기');
   });
 
   it('회사 귀책 재제작은 횟수만 보이고 청구는 없다', async () => {
@@ -814,7 +816,7 @@ describe('07 주문 상세 갱신', () => {
     await loaded();
     expect(screen.getByText('ORD-B')).toBeTruthy();
     expect(screen.queryByText('ORD-A')).toBeNull();
-    expect(document.body.textContent).toContain('주문 상태확인 중');
+    expect(document.body.textContent).toContain('주문 상태 확인 중');
   });
 
   it('주소의 주문번호는 풀어서 요청하고 다시 안전하게 인코딩한다', async () => {
@@ -842,7 +844,7 @@ describe('07 주문 상세 갱신', () => {
     render(<OrderDetail />);
     await loaded();
     await screen.findByRole('list', { name: '주문 상태 타임라인' });
-    expect(document.body.textContent).toContain('주문 상태제작 중');
+    expect(document.body.textContent).toContain('주문 상태 제작 중');
 
     // 다른 운영자가 제작을 마치고 출고했다
     current = orderDetail({ status: 'SHIPPED' });
@@ -861,7 +863,7 @@ describe('07 주문 상세 갱신', () => {
     expect(screen.queryByText('주문을 불러오는 중이에요')).toBeNull();
     expect(screen.getByText('bracket_v3.stl')).toBeTruthy();
     await vi.waitFor(() =>
-      expect(document.body.textContent).toContain('주문 상태출고'),
+      expect(document.body.textContent).toContain('주문 상태 출고'),
     );
     await vi.waitFor(() => {
       const nodes = within(
@@ -957,7 +959,7 @@ describe('07 주문 상세 부분 갱신 실패 (결제 안내가 모순되지 �
     detailFails = true;
     await returnToTab();
     const alert = screen.getByRole('alert');
-    expect(document.body.textContent).toContain('결제결제 대기');
+    expect(document.body.textContent).toContain('주문·결제 대기');
 
     detailFails = false;
     detail = orderDetail({ status: 'REVIEWING', paymentStatus: 'PAID' });
@@ -966,8 +968,8 @@ describe('07 주문 상세 부분 갱신 실패 (결제 안내가 모순되지 �
     );
 
     await vi.waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
-    expect(document.body.textContent).toContain('결제결제 완료');
-    expect(document.body.textContent).toContain('주문 상태확인 중');
+    expect(document.body.textContent).toContain('주문·결제 완료');
+    expect(document.body.textContent).toContain('주문 상태 확인 중');
     for (const note of PAID_NOTE)
       expect(text(card('결제'))).not.toContain(note);
   });

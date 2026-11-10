@@ -5,7 +5,7 @@ import { PasswordReset } from '@/features/auth/components/password-reset';
 // 메일 링크 주소에 재설정 token이 있다. 사이트 기본(strict-origin-when-cross-origin)은 같은 출처 요청(API · 정적 파일)에
 // 주소 전체를 Referer로 보내 접근 기록에 token이 남으므로, 이 화면만 Referer를 보내지 않는다
 export const metadata: Metadata = {
-  title: '비밀번호 재설정',
+  title: '비밀번호 찾기',
   referrer: 'no-referrer',
 };
 

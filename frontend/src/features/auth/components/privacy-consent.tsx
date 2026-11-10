@@ -39,11 +39,12 @@ export function PrivacyConsent({
 }: Readonly<{ items?: readonly PrivacyItem[]; children: ReactNode }>) {
   return (
     <div className="relative">
-      <div className="flex min-h-9 items-center pr-16">{children}</div>
+      <div className="flex min-h-11 items-center pr-16">{children}</div>
       <details className="group">
         <summary
           aria-label="개인정보 수집 · 이용 내용 보기"
-          className="absolute top-0 right-0 flex min-h-9 cursor-pointer list-none items-center gap-1 text-caption text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden"
+          // 글자는 작아도 누르는 영역은 44px. 오른쪽 끝을 체크박스 줄 끝에 맞춘다
+          className="absolute top-0 right-0 flex min-h-11 min-w-14 cursor-pointer list-none items-center justify-end gap-1 text-caption text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden"
         >
           보기
           <ChevronDown
