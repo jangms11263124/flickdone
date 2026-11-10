@@ -7,9 +7,18 @@ from .models import LeaseLost
 
 
 class Lease:
-    def __init__(self, repository, claim, *, interval=60, clock=time.monotonic):
+    def __init__(
+        self,
+        repository,
+        claim,
+        *,
+        interval=60,
+        clock=time.monotonic,
+        renew_message=None,
+    ):
         self.repository, self.claim = repository, claim
         self.interval, self.clock = interval, clock
+        self.renew_message = renew_message
         self.deadline = (
             claim.deadline if claim.deadline is not None else clock() + claim.remaining
         )
@@ -29,8 +38,10 @@ class Lease:
             try:
                 self.check()
                 self.repository.heartbeat(self.claim)
+                if self.renew_message is not None and not self.stopped.is_set():
+                    self.renew_message()
             except Exception:
-                # DB connectivity loss is a fencing failure, not permission to continue.
+                # Losing either DB or queue ownership fences the computation.
                 self.lost.set()
                 return
 
