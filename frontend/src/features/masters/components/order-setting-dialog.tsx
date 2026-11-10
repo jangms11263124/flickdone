@@ -9,6 +9,7 @@ import {
   orderSettingToForm,
   validateOrderSettingForm,
 } from '../utils/order-setting-form';
+import { AutoQueueConditions } from './auto-queue-conditions';
 import { GroupFieldset } from './form-parts';
 import { SettingDialog } from './setting-dialog';
 
@@ -74,23 +75,5 @@ export function OrderSettingDialog({
         </GroupFieldset>
       )}
     </SettingDialog>
-  );
-}
-
-/** 자동으로 넘어가는 주문과 넘어가지 않는 주문 (docs/api.md 7·8장, S15P31D110-282) */
-export function AutoQueueConditions() {
-  return (
-    <ul className="list-disc pl-5 text-label text-muted-foreground">
-      <li>
-        주문 대금 입금을 확인할 때만 적용돼요. 재제작 추가 청구 입금에는
-        적용되지 않아요.
-      </li>
-      <li>
-        접수 · 확인 중 상태의 주문이에요. 접수 상태면 확인 중을 거쳐 제작 대기로
-        넘어가요.
-      </li>
-      <li>주문에 검토 표시(예: 희망 납기보다 늦음)가 없어야 해요.</li>
-      <li>견적이 운영자 검토를 한 번도 거치지 않은 자동 견적이어야 해요.</li>
-    </ul>
   );
 }

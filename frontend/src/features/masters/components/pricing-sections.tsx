@@ -7,7 +7,7 @@ import { Money } from '@/components/ui/amount';
 import type { Policy } from '../api/masters-api';
 import { sortDates } from '../utils/calendar-form';
 import { percentText } from '../utils/number-input';
-import { AutoQueueConditions } from './order-setting-dialog';
+import { AutoQueueConditions } from './auto-queue-conditions';
 
 export function PricingSections({
   policy,
