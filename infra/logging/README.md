@@ -142,7 +142,7 @@ QA 수집기를 연결하기 전에는 QA에서 데이터가 없는 것이 정�
 원본은 [Sadlil의 Logs / App 13639](https://grafana.com/grafana/dashboards/13639-logs-app/),
 리비전 2다. 로그량·상세 로그의 두 패널 구조를 유지하고 구형 graph 패널을 timeseries로,
 job 선택을 environment·server·service 선택으로 변경했다. 혼합 형식 로그를 손상시키지 않도록
-일괄 logfmt 파싱은 제거했다. 검색어는 JSON 문자열로 이스케이프하고 변수는 URL에 유지한다.
+일괄 logfmt 파싱은 제거했다. 검색어는 doublequote 포맷으로 따옴표를 처리하고 변수는 URL에 유지한다.
 
 `dashboards.yml`과 `dashboards/`도 서버 배포 폴더에 복사한다.
 Grafana 서비스만 재생성하면 파일 기반으로 별도 UID의 대시보드가 등록된다.
@@ -162,3 +162,7 @@ Grafana 데이터 소스 프록시를 통한 Dev 로그 조회와 Dev·QA 분리
 Basic 인증 헤더와 JSON authorization의 값 전체를 일반 자격증명 필드 처리 전에 제거한다.
 문장 속의 일반적인 eyJ 헤더 JWT도 마스킹하며 두 Basic 형태와 JWT를 합성 회귀 시험에 포함한다.
 이 패턴이 모든 토큰 형식이나 인코딩·분할된 비밀값을 검출하지는 않는다.
+
+문자열의 :json 포맷은 따옴표를 추가하지 않으므로 LogQL 문자열에는 :doublequote를 사용한다.
+수준 필터는 역슬래시 없는 경계 표현을 사용한다. 검색어에 실제 역슬래시를 찾을 때는 두 번 입력한다.
+검증 시 수동 JSON 직렬화 대신 실제 Grafana 문자열 포맷 동작을 재현해야 한다.
