@@ -65,7 +65,12 @@ export function DepositAccountBox({ amount }: { amount?: number }) {
               {account.accountNumber}
             </span>
           </p>
-          <Button variant="soft" size="sm" onClick={copyAccount}>
+          {/* 입금하러 가기 전 휴대폰에서 가장 많이 누르는 버튼이라 카드 안 보조 버튼(sm 36px)보다 크게, 보이는 높이 44px (-327) */}
+          <Button
+            variant="soft"
+            onClick={copyAccount}
+            className="min-h-11 px-4 py-2 max-md:px-4"
+          >
             <span className="sr-only">계좌번호</span>{' '}
             {copy === 'copied' ? '복사했어요' : '복사'}
           </Button>

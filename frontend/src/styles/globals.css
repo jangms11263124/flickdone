@@ -66,6 +66,8 @@
   --color-lavender-text: var(--sf-color-lavender-text);
   --color-disabled: var(--sf-color-disabled);
   --color-disabled-text: var(--sf-color-disabled-text);
+  --color-disabled-primary-text: var(--sf-color-disabled-primary-text);
+  --color-placeholder: var(--sf-color-placeholder);
   --color-glass: var(--sf-color-glass);
   --color-glass-hover: var(--sf-color-glass-hover);
   --color-scrim: var(--sf-color-scrim);

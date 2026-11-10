@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { flushSync } from 'react-dom';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Money } from '@/components/ui/amount';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Sentences } from '@/components/ui/sentences';
@@ -284,34 +285,31 @@ function OrderForm({
         >
           <legend className={`${LEGEND} mb-1`}>동의</legend>
           <label className={CHECK_LABEL}>
-            <input
-              type="checkbox"
+            <Checkbox
               checked={agreed}
               onChange={(event) => setAgreed(event.target.checked)}
-              className="mt-0.5 size-4 shrink-0 accent-primary"
             />
             {/* 경고는 위에서 하나씩 확인했으니 여기서 다시 묻지 않는다 */}
             [필수] 품목 · 수량 · 금액을 확인했어요
           </label>
-          <PrivacyConsent items={SHIPPING_PRIVACY_ITEMS}>
+          <PrivacyConsent
+            items={SHIPPING_PRIVACY_ITEMS}
+            label="배송 정보 수집 · 이용 내용 보기"
+          >
             <label className={CHECK_LABEL}>
-              <input
+              <Checkbox
                 id={consentId}
                 name={consentId}
-                type="checkbox"
                 checked={shippingAgreed}
                 onChange={(event) => setShippingAgreed(event.target.checked)}
-                className="mt-0.5 size-4 shrink-0 accent-primary"
               />
               [필수] 배송 정보 수집 · 이용 동의
             </label>
           </PrivacyConsent>
           <label className={CHECK_LABEL}>
-            <input
-              type="checkbox"
+            <Checkbox
               checked={notifications}
               onChange={(event) => setNotifications(event.target.checked)}
-              className="mt-0.5 size-4 shrink-0 accent-primary"
             />
             [선택] 출력 시작 · 제작 완료 · 출고 알림 메일 받기
           </label>
@@ -548,11 +546,9 @@ function WarningCheck({
 }) {
   return (
     <label className={CHECK_LABEL}>
-      <input
-        type="checkbox"
+      <Checkbox
         checked={checked}
         onChange={(event) => onToggle(warning.key, event.target.checked)}
-        className="mt-0.5 size-4 shrink-0 accent-primary"
       />
       <span className="grid gap-0.5">
         <span>
