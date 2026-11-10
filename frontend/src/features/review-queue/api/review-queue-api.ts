@@ -1,4 +1,5 @@
 import { apiRequest } from '@/lib/api';
+import type { ApiResponse } from '@/shared/types/api';
 import type {
   ReviewQueueSource,
   ReviewResolution,
@@ -40,6 +41,12 @@ export const reviewQueueApi: ReviewQueueSource = {
     return apiRequest<ReviewResolution>(
       `/admin/review-tasks/${encodeURIComponent(taskId)}/adjust`,
       { method: 'POST', body: input },
+    );
+  },
+  reanalyze(fileId, signal) {
+    return apiRequest<ApiResponse<'/admin/files/{fileId}/reanalyze', 'post'>>(
+      `/admin/files/${encodeURIComponent(fileId)}/reanalyze`,
+      { method: 'POST', signal },
     );
   },
 };

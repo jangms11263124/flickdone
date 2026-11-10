@@ -27,7 +27,7 @@ import {
 import { QuoteAccess, type QuoteActor } from './quote-access';
 import { quoteEventStream } from './quote-events';
 import {
-  selectQuoteAnalysis,
+  resolveQuoteAnalysis,
   type QuoteItem,
   type ModelFile,
 } from './quote-analysis';
@@ -626,35 +626,22 @@ export class QuoteService {
     candidates: Awaited<ReturnType<typeof analysisCandidates>>,
   ): CalculationItem {
     const file = files.find((f) => f.id === item.fileId)!;
-    const material = policy.materials.find(
-      (m) => m.active && m.code === item.materialCode,
-    );
-    // 재질 미확정이면 완료 여부만 검사하고 임의 재질의 DFM 결과는 공개·저장하지 않는다.
-    const supported =
-      material?.code ?? policy.materials.find((m) => m.active)?.code;
-    if (!supported)
-      throw new ApiError(503, 'POLICY_UNAVAILABLE', '활성 재질이 없습니다');
-    const selected = selectQuoteAnalysis(
+    const { selected, material, job, pending } = resolveQuoteAnalysis(
       policy,
-      { ...item, materialCode: supported },
+      item,
       file,
+      jobs.find((j) => j.id === file.currentAnalysisJobId),
       candidates,
     );
-    const job =
-      jobs.find((j) => j.id === file.currentAnalysisJobId) ??
-      candidates.find((c) => c.job.fileId === file.id)?.job;
-    const analysisPending =
-      !selected.complete &&
-      (!job || job.status === 'QUEUED' || job.status === 'RUNNING');
     return {
       item,
       file,
       analysis: selected.analysis,
       analysisComplete: selected.complete,
       // 분석 중이면 이전 시도의 DFM 판정을 보여 주지 않는다.
-      dfm: material && !analysisPending ? selected.dfm : null,
-      analysisStatus: job?.status ?? (analysisPending ? 'QUEUED' : null),
-      analysisPending,
+      dfm: material && !pending ? selected.dfm : null,
+      analysisStatus: job?.status ?? (pending ? 'QUEUED' : null),
+      analysisPending: pending,
       rag: { available: false, embeddingVersion: null, matches: [] },
     };
   }

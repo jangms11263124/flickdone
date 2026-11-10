@@ -48,6 +48,19 @@ describe('reviewQueueApi', () => {
     });
   });
 
+  it('재분석은 운영자 경로에 모델 파일 번호를 넣어 POST한다', async () => {
+    const queued = { status: 'QUEUED' };
+    const signal = new AbortController().signal;
+    request.mockResolvedValue(queued);
+    await expect(reviewQueueApi.reanalyze?.('file/a', signal)).resolves.toBe(
+      queued,
+    );
+    expect(request).toHaveBeenCalledWith('/admin/files/file%2Fa/reanalyze', {
+      method: 'POST',
+      signal,
+    });
+  });
+
   it('승인은 메모를 본문으로 POST하고 응답을 그대로 돌려준다', async () => {
     const resolution = {
       taskId: 'a/b',

@@ -6,7 +6,10 @@ import * as s from '../src/db/schema';
 import { writePolicySnapshot } from '../src/db/seed/import-policy';
 import { NotificationSender } from '../src/notifications/notification-sender';
 import { ShapeEmbeddingProvider } from '../src/quotes/quote-rag.service';
-import { reviewResolutionResponseSchema } from '../src/review/review-task.schema';
+import {
+  reviewResolutionResponseSchema,
+  reviewTaskDetailResponseSchema,
+} from '../src/review/review-task.schema';
 import {
   createOrderAuthHarness,
   registerAndLogin,
@@ -146,6 +149,57 @@ describeIfDb('견적 검토 조정 API (e2e)', () => {
   });
   beforeEach(async () => {
     await context.db.delete(s.rateLimitCounters);
+  });
+
+  it('재분석 결과로 조정 모드를 갱신하고 접수 당시 리비전과 사유를 보존한다', async () => {
+    const f = await inReview({ count: 2, failed: [1] });
+    const detail = async () =>
+      reviewTaskDetailResponseSchema.parse(
+        (
+          await http()
+            .get(`/api/v1/admin/review-tasks/${f.taskId}`)
+            .set('Authorization', operator.authorization)
+            .expect(200)
+        ).body,
+      );
+
+    const before = await detail();
+    expect(before.items[0]).toMatchObject({
+      calcStatus: 'NOT_COMPUTED',
+      adjustmentMode: 'MANUAL',
+      analysisUpdateAvailable: false,
+    });
+    expect(before.reasons).toContainEqual(
+      expect.objectContaining({ code: 'ANALYSIS_FAILED', itemNo: 1 }),
+    );
+
+    // 워커가 재분석 결과를 저장한 상태를 만든다.
+    const { analysis } = await measured(context, f.files[0]!);
+    const after = await detail();
+    expect(after.reasons).toEqual(before.reasons);
+    expect(after.revision).toEqual(before.revision);
+    expect(after.items[0]).toMatchObject({
+      calcStatus: 'NOT_COMPUTED',
+      adjustmentMode: 'ENGINE',
+      analysisUpdateAvailable: true,
+      analysis: { status: 'SUCCEEDED' },
+    });
+    expect(after.items[1]).toMatchObject({
+      adjustmentMode: 'ENGINE',
+      analysisUpdateAvailable: false,
+    });
+    expect(await revisionCount(f.quote.id)).toBe(1);
+
+    await adjust(f.taskId, {
+      items: [],
+      reason: '재분석 결과로 가격을 다시 계산',
+    }).expect(200);
+    expect((await revisionItems(f.quote.id, 2))[0]).toMatchObject({
+      calcStatus: 'COMPUTED',
+      pricingSource: 'ENGINE',
+      meshAnalysisId: analysis.id,
+      quantity: 50,
+    });
   });
 
   it('계산한 품목은 엔진으로, 계산 못 한 품목은 수동 단가로 운영자 리비전을 만들고 QUOTED + 조정 메일', async () => {

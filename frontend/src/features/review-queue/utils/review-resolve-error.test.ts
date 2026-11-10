@@ -122,7 +122,7 @@ describe('reviewResolveFailure', () => {
     expect(invalid.itemNos).toEqual([4]);
   });
 
-  it('조정의 400은 정책이 바뀌었을 수 있다고 보고 최신 정책을 다시 받게 한다', () => {
+  it('조정의 400은 분석 상태와 최신 정책을 다시 받게 한다', () => {
     const result = reviewResolveFailure(
       fail(400, 'VALIDATION_FAILED', { itemNo: 2 }),
       'adjust',
@@ -130,7 +130,11 @@ describe('reviewResolveFailure', () => {
     expect(result.message).toContain(
       '품목 2의 입력을 서버가 받아들이지 않았어요',
     );
-    expect(result).toMatchObject({ policyStale: true, itemNos: [2] });
+    expect(result).toMatchObject({
+      outdated: true,
+      policyStale: true,
+      itemNos: [2],
+    });
     // 품목을 가리키지 않는 400은 입력 형식 오류다
     expect(
       reviewResolveFailure(fail(400, 'VALIDATION_FAILED'), 'adjust'),

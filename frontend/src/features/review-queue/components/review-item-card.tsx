@@ -6,7 +6,7 @@ import {
   dfmMeasureText,
   dfmRuleName,
 } from '@/features/quotes/utils/quote-sheet';
-import type { ReviewTaskDetail } from '../types';
+import type { ReviewQueueSource, ReviewTaskDetail } from '../types';
 import {
   analysisFailureLabel,
   analysisStatusLabel,
@@ -20,6 +20,7 @@ import {
 } from '../utils/review-labels';
 import { DetailValue, OptionalMoney } from './review-detail-value';
 import { ReviewDisclosure } from './review-disclosure';
+import { ReviewReanalysis } from './review-reanalysis';
 
 type Item = ReviewTaskDetail['items'][number];
 
@@ -27,7 +28,15 @@ type Item = ReviewTaskDetail['items'][number];
  * 검토 품목 하나. 운영자 화면이라 원가·마진·RAG 계수까지 보인다(고객 응답에는 없는 값).
  * 값이 없는 칸은 0과 구분해 '없음'·'미확정'으로 적는다.
  */
-export function ReviewItemCard({ item }: { item: Item }) {
+export function ReviewItemCard({
+  item,
+  reanalyze,
+  refresh,
+}: {
+  item: Item;
+  reanalyze?: ReviewQueueSource['reanalyze'];
+  refresh: () => void;
+}) {
   const blocks = itemBlocks(item);
   const warnCount = item.dfm.checks.filter(
     ({ verdict }) => verdict === 'WARN',
@@ -51,7 +60,18 @@ export function ReviewItemCard({ item }: { item: Item }) {
         </span>
       </div>
       <ItemFile item={item} />
-      <ItemAnalysis analysis={item.analysis} />
+      {reanalyze && !item.file.deleted && item.file.status !== 'UPLOADING' ? (
+        <Part title="형상 분석">
+          <ReviewReanalysis
+            file={item.file}
+            snapshot={item.analysis}
+            reanalyze={reanalyze}
+            refresh={refresh}
+          />
+        </Part>
+      ) : (
+        <ItemAnalysis analysis={item.analysis} />
+      )}
       <ItemOptions item={item} />
       <ItemPrice item={item} />
       <ItemDfm checks={item.dfm.checks} verdict={item.dfm.verdict} />
@@ -192,7 +212,7 @@ function ItemPrice({ item }: { item: Item }) {
           {item.calcStatus === 'NOT_COMPUTED'
             ? '자동으로 가격을 계산하지 못한 품목이에요.'
             : '가격이 없는 품목이에요.'}{' '}
-          승인할 수 없고, 조정에서 단가를 정해야 해요.
+          승인할 수 없고, 품목 조정에서 가격을 확정해야 해요.
         </p>
         <dl className="grid gap-2 text-label">
           <DetailValue label="품목 합계">검토 후 확정</DetailValue>

@@ -41,11 +41,11 @@ export async function quoteFiles(tx: Tx, ids: string[], lock = false) {
   return lock ? query.for('share') : query;
 }
 export async function analysisCandidates(
-  tx: Tx,
+  db: Pick<Tx, 'select'>,
   ids: string[],
 ): Promise<AnalysisCandidate[]> {
   if (!ids.length) return [];
-  return tx
+  return db
     .select({ job: s.analysisJobs, analysis: s.meshAnalyses })
     .from(s.analysisJobs)
     .innerJoin(
@@ -60,15 +60,25 @@ export async function analysisCandidates(
     )
     .orderBy(desc(s.analysisJobs.finishedAt), desc(s.analysisJobs.id));
 }
-export async function activeQuotePolicy(tx: Tx) {
-  const [row] = await tx
+export async function findActiveQuotePolicy(
+  db: Pick<Tx, 'select'>,
+  lock = false,
+) {
+  const query = db
     .select()
     .from(s.pricingPolicies)
-    .where(eq(s.pricingPolicies.status, 'ACTIVE'))
-    .for('share');
-  if (!row)
+    .where(eq(s.pricingPolicies.status, 'ACTIVE'));
+  const [row] = await (lock ? query.for('share') : query);
+  return row
+    ? { id: row.id, policy: policySnapshotSchema.parse(row.snapshot) }
+    : null;
+}
+
+export async function activeQuotePolicy(tx: Tx) {
+  const active = await findActiveQuotePolicy(tx, true);
+  if (!active)
     throw new ApiError(503, 'POLICY_UNAVAILABLE', '견적 정책을 준비 중입니다');
-  return { id: row.id, policy: policySnapshotSchema.parse(row.snapshot) };
+  return active;
 }
 /**
  * 계산에 쓸 완전한 분석 결과 (잠금 밖 RAG 임베딩 준비용, ERD 4.12).

@@ -43,6 +43,7 @@ function successText(action: ReviewResolveAction, result: ReviewResolution) {
  */
 export function ReviewProcessing({
   task,
+  detailRefreshing,
   source,
   onResolved,
   className,
@@ -50,6 +51,7 @@ export function ReviewProcessing({
   task: Pick<ReviewTaskDetail, 'taskId' | 'status' | 'items' | 'reasons'> & {
     quote: Pick<ReviewTaskDetail['quote'], 'quoteNo'>;
   };
+  detailRefreshing?: boolean;
   /** 없으면 처리 버튼은 누를 수 없다 */
   source?: Pick<ReviewQueueSource, 'approve' | 'reject' | 'adjust'>;
   /** 처리 결과가 서버와 맞춰졌을 때 화면을 다시 조회한다 */
@@ -164,6 +166,7 @@ export function ReviewProcessing({
       <ReviewAdjustDialog
         open={action === 'adjust'}
         task={task}
+        detailRefreshing={detailRefreshing}
         pending={pending}
         failure={failure}
         onOpenChange={(next) => {

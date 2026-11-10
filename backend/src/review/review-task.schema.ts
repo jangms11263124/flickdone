@@ -165,6 +165,19 @@ export const reviewTaskDetailResponseSchema = z.strictObject({
         })
         .nullable()
         .describe('파일의 가장 최근 분석 작업'),
+      adjustmentMode: z
+        .enum(['ENGINE', 'MANUAL', 'ANALYZING'])
+        .nullable()
+        .optional()
+        .describe(
+          '현재 품목 조정에 필요한 분석 상태. 대상이 아니거나 활성 정책이 없으면 null',
+        ),
+      analysisUpdateAvailable: z
+        .boolean()
+        .optional()
+        .describe(
+          '현재 조정에서 리비전에 기록된 것과 다른 분석 결과를 반영할 수 있는지',
+        ),
       calcStatus: z.enum(calcStatus.enumValues),
       pricingSource: z.enum(pricingSource.enumValues).nullable(),
       options: z.strictObject({

@@ -25,6 +25,11 @@ import {
 } from '../db/schema';
 import { settingSchemas } from '../policy/policy.schema';
 import {
+  resolveQuoteAnalysis,
+  type AnalysisCandidate,
+  type ModelFile,
+} from '../quotes/quote-analysis';
+import {
   applyManualPrices,
   calculateQuoteResult,
 } from '../quotes/quote-calculation';
@@ -37,18 +42,25 @@ import { persistRevision } from '../quotes/quote-persistence';
 import { QuoteRagService } from '../quotes/quote-rag.service';
 import {
   activeQuotePolicy,
+  analysisCandidates,
   computableAnalyses,
   dateOnly,
+  findActiveQuotePolicy,
   quoteClock,
   quoteFiles,
   quoteItems as currentItems,
 } from '../quotes/quote.repository';
-import { firstFileProblem, type FileProblem } from '../files/file-errors';
+import {
+  fileProblem,
+  firstFileProblem,
+  type FileProblem,
+} from '../files/file-errors';
 import { readRagMatches } from '../quotes/quote-read';
 import { QuoteService } from '../quotes/quote.service';
 import { adjustedItems, manualPrices } from './review-adjust';
 import type {
   AdjustInput,
+  reviewTaskDetailResponseSchema,
   reviewTaskListQuerySchema,
 } from './review-task.schema';
 
@@ -85,6 +97,11 @@ type OpenTask = {
   quoteRevisionId: string;
   reasons: { code: string }[];
 };
+type AdjustmentMode = NonNullable<
+  z.infer<
+    typeof reviewTaskDetailResponseSchema
+  >['items'][number]['adjustmentMode']
+>;
 
 /**
  * 견적 검토 큐 (docs/api.md 6장, docs/erd.md 4.14·4.15).
@@ -187,7 +204,7 @@ export class ReviewTaskService {
       .where(eq(quoteRevisionItems.quoteRevisionId, revision.id))
       .orderBy(asc(quoteRevisionItems.itemNo));
     const itemIds = items.map((r) => r.item.id);
-    const [checks, matches, aiCalls] = await Promise.all([
+    const [checks, matches, aiCalls, adjustments] = await Promise.all([
       this.db
         .select()
         .from(dfmResults)
@@ -199,6 +216,7 @@ export class ReviewTaskService {
         .from(aiCallLogs)
         .where(eq(aiCallLogs.quoteId, quote.id))
         .orderBy(asc(aiCallLogs.createdAt)),
+      task.status === 'OPEN' ? this.adjustmentStates(items) : null,
     ]);
 
     return {
@@ -245,6 +263,10 @@ export class ReviewTaskService {
           failureReason: job.failureReason,
           error: job.lastError,
         },
+        ...(adjustments?.get(i.itemNo) ?? {
+          adjustmentMode: null,
+          analysisUpdateAvailable: false,
+        }),
         calcStatus: i.calcStatus,
         pricingSource: i.pricingSource,
         options: {
@@ -313,6 +335,60 @@ export class ReviewTaskService {
         createdAt: a.createdAt.toISOString(),
       })),
     };
+  }
+
+  /** 기존 리비전과 별개로, 지금 조정에 사용할 수 있는 분석 결과를 읽는다. */
+  private async adjustmentStates(
+    items: {
+      item: Pick<
+        typeof quoteRevisionItems.$inferSelect,
+        | 'quoteItemId'
+        | 'itemNo'
+        | 'materialCode'
+        | 'meshAnalysisId'
+        | 'outputMeshAnalysisId'
+      >;
+      file: ModelFile;
+      job: AnalysisCandidate['job'] | null;
+    }[],
+  ) {
+    const usable = items.filter(({ file }) => !fileProblem(file));
+    const adjustments = new Map<
+      number,
+      { adjustmentMode: AdjustmentMode; analysisUpdateAvailable: boolean }
+    >();
+    if (!usable.length) return adjustments;
+    const active = await findActiveQuotePolicy(this.db);
+    if (!active?.policy.materials.some((material) => material.active))
+      return adjustments;
+    const candidates = await analysisCandidates(
+      this.db,
+      usable.map(({ file }) => file.id),
+    );
+    for (const { item, file, job } of usable) {
+      const { selected, pending } = resolveQuoteAnalysis(
+        active.policy,
+        { ...item, id: item.quoteItemId },
+        file,
+        job,
+        candidates,
+      );
+      const previousAnalysisId =
+        item.outputMeshAnalysisId ?? item.meshAnalysisId;
+      adjustments.set(item.itemNo, {
+        adjustmentMode: pending
+          ? 'ANALYZING'
+          : selected.complete
+            ? 'ENGINE'
+            : 'MANUAL',
+        analysisUpdateAvailable:
+          !pending &&
+          selected.analysis !== null &&
+          selected.analysis.id !== previousAnalysisId &&
+          (file.unit !== 'INCH' || Boolean(selected.analysis.outputStorageKey)),
+      });
+    }
+    return adjustments;
   }
 
   /** 승인 → 견적 QUOTED, 유효기간을 지금부터 다시 시작. 확인 순서: 금지 키워드 → 파일 → 가격 → 재질·후공정 활성 */
