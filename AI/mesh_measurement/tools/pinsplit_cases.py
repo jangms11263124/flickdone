@@ -2,8 +2,8 @@
 
 Runs the real integrated analysis (the worker entry) on each file and keeps only
 `analysisDiagnostics.pinSplit` plus the values a reviewer needs to read it. The
-BE rule below is a reference copy of the rule agreed with BE (docs/ai/318); the
-production rule lives in BE.
+BE rule below is a reference copy of the rule proposed to BE (docs/ai/318,
+finalised in the BE issue); the production rule lives in BE.
 
     python tools/pinsplit_cases.py <shapes dir> <shapes_metadata.csv> <out.json>
 """
@@ -25,13 +25,13 @@ from mesh_measurement.integrated_analysis import (  # noqa: E402
 
 SETTINGS = {"repair": True, "wallPercentile": 1, "overhangAngleDeg": 45}
 
-# Agreed with BE (S15P31D110-318). Anything outside this list, a missing key or
+# Proposed to BE (S15P31D110-318). Anything outside this list, a missing key or
 # null keeps today's WARN + customer acknowledgement.
 NO_PIN_REMOVED = frozenset({"NOT_NEEDED", "NO_PIN", "ABANDONED", "NOT_APPLIED"})
 
 
 def be_feature_class(summary, limit_mm):
-    """Reference copy of the agreed BE MIN_FEATURE handling for one item."""
+    """Reference copy of the proposed BE MIN_FEATURE handling for one item."""
     if not isinstance(summary, dict):
         return "WARN_ACK_UNKNOWN"
     state, p01 = summary.get("state"), summary.get("p01State")
