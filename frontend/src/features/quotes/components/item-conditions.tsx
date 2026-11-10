@@ -15,6 +15,7 @@ import type {
   MaterialPrice,
   MaterialPriceCache,
 } from '../hooks/use-material-prices';
+import type { ChoicePriceContext } from '../hooks/use-choice-prices';
 import type { ConditionField } from '../utils/chat-reply';
 import { tomorrow } from '../utils/due-date';
 import {
@@ -42,8 +43,10 @@ type ItemConditionsProps = {
   recommended?: ReadonlySet<ConditionField>;
   /** 재질 금액을 부를 수 있다 (분석이 끝난 파일 · 합계 미리보기가 실패하지 않음) */
   priceable?: boolean;
-  /** 고른 재질 금액 (합계 미리보기의 이 파일 금액) */
+  /** 고른 재질 금액 (합계 미리보기의 합계) */
   selectedPrice?: MaterialPrice;
+  /** 재질 금액을 알아볼 때 함께 보낼 다른 품목 */
+  priceContext?: ChoicePriceContext;
   /** 재질 칸에서 받은 금액 (품목을 바꿔도 남게 화면이 들고 있다) */
   priceCache?: MaterialPriceCache;
   disabled?: boolean;
@@ -69,6 +72,7 @@ export function ItemConditions({
   recommended = NONE,
   priceable = false,
   selectedPrice,
+  priceContext,
   priceCache,
   disabled = false,
 }: Readonly<ItemConditionsProps>) {
@@ -111,6 +115,7 @@ export function ItemConditions({
         onChange={onChange}
         priceable={priceable}
         selectedPrice={selectedPrice}
+        priceContext={priceContext}
         priceCache={priceCache}
         disabled={disabled}
         badge={tag('materialCode')}

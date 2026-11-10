@@ -17,6 +17,7 @@ import {
   type BackendCall,
 } from '@/lib/api/test-backend';
 import type { DraftQuoteItem } from '../api/quotes-api';
+import type { ChoicePriceContext } from '../hooks/use-choice-prices';
 import {
   MATERIAL_PRICE_COOLDOWN_MS,
   MATERIAL_PRICE_DELAY_MS,
@@ -27,7 +28,8 @@ import { draftQuote, materials } from '../utils/test-interpret';
 import { foldedMaterials, MaterialRows } from './material-rows';
 
 const ESTIMATE = 'POST /api/v1/quotes/Q-1/estimate';
-const LINE: Record<string, number> = {
+/** 그 재질로 만들 때의 견적 합계(부가세 포함). 재질 금액은 summary.totalWithVat를 쓴다 (S15P31D110-330) */
+const TOTAL: Record<string, number> = {
   STD_GREY: 20_000,
   STD_WHITE: 21_000,
   TOUGH: 28_000,
@@ -37,16 +39,18 @@ const LINE: Record<string, number> = {
 /** 스탠다드 그레이 2개 · 도색 · 고정밀(0.05mm) */
 const item = (): DraftQuoteItem => draftQuote().items[0]!;
 
-/** 보낸 재질에 맞춰 품목 금액을 돌려준다 */
-function priced(call: BackendCall) {
+/** 다른 품목 없이 부른다 (파일 하나) */
+const ALONE: ChoicePriceContext = { others: [], key: '[]' };
+
+/** 보낸 재질에 맞춰 견적 합계를 돌려준다. 품목 금액(부가세 전)은 쓰지 않는다 */
+function priced(call: BackendCall, partial = false) {
   const body = call.body as {
     items: { itemNo: number; materialCode: string }[];
   };
   const sent = body.items[0]!;
   return json(200, {
-    items: [
-      { itemNo: sent.itemNo, price: { lineTotal: LINE[sent.materialCode] } },
-    ],
+    items: [{ itemNo: sent.itemNo, price: { lineTotal: 1 } }],
+    summary: { totalWithVat: TOTAL[sent.materialCode], partial },
   });
 }
 
@@ -59,6 +63,7 @@ function show(props: Partial<Parameters<typeof MaterialRows>[0]> = {}) {
       materials={materials}
       onChange={onChange}
       priceable
+      priceContext={ALONE}
       {...props}
     />,
   );
@@ -136,7 +141,7 @@ describe('MaterialRows', () => {
     });
   });
 
-  it('조건을 멈추고 1초 뒤 보이는 줄만 금액을 부르고 수량 기준을 적는다', async () => {
+  it('조건을 멈추고 1초 뒤 보이는 줄만 그 재질일 때 견적 합계를 부르고 기준을 적는다', async () => {
     const calls = fakeBackend({ [ESTIMATE]: priced });
     show();
 
@@ -150,7 +155,9 @@ describe('MaterialRows', () => {
       screen.getByRole('radio', { name: /^고강도\(Tough\)/ }).closest('label')!,
     );
     expect(tough.getByText('28,000원')).toBeTruthy();
-    expect(screen.getByText('2개 기준 · 부가세 별도')).toBeTruthy();
+    expect(
+      screen.getByText('재질마다 예상 금액 합계 · 부가세 포함'),
+    ).toBeTruthy();
     // 고강도는 도색 · 고정밀을 못 써서 빼고 부른다
     const sent = calls
       .filter((c) => `${c.method} ${c.path}` === ESTIMATE)
@@ -182,7 +189,7 @@ describe('MaterialRows', () => {
 
     expect(countCalls(calls, ESTIMATE)).toBe(0);
     expect(screen.queryByText('계산 중')).toBeNull();
-    expect(screen.queryByText(/기준 · 부가세 별도/)).toBeNull();
+    expect(screen.queryByText(/부가세 포함/)).toBeNull();
   });
 
   it('호출 한도(429)면 금액을 비우고 1분 뒤에 다시 부른다', async () => {
@@ -278,12 +285,55 @@ describe('MaterialRows', () => {
 
   it('고른 재질은 합계 미리보기 금액을 쓰고 따로 부르지 않는다', async () => {
     const calls = fakeBackend({ [ESTIMATE]: priced });
-    show({ selectedPrice: { kind: 'price', amount: 19_500 } });
+    show({ selectedPrice: { kind: 'price', amount: 19_500, partial: false } });
     await settle();
 
     expect(countCalls(calls, ESTIMATE)).toBe(2);
     expect(sentMaterials(calls)).toEqual(['STD_WHITE', 'TOUGH']);
     expect(screen.getByText('19,500원')).toBeTruthy();
+  });
+
+  it('다른 품목 조건을 함께 보내고, 다른 품목이 바뀌면 다시 부른다', async () => {
+    const calls = fakeBackend({ [ESTIMATE]: priced });
+    const cache: MaterialPriceCache = new Map();
+    const other = {
+      itemNo: 2,
+      materialCode: 'STD_WHITE',
+      quantity: 3,
+      finishCodes: [],
+      layerHeightMm: null,
+    };
+    show({
+      priceCache: cache,
+      priceContext: { others: [other], key: 'a' },
+    });
+    await settle();
+    expect(countCalls(calls, ESTIMATE)).toBe(3);
+    const sent = calls.find((c) => `${c.method} ${c.path}` === ESTIMATE)!;
+    expect((sent.body as { items: unknown[] }).items[1]).toEqual(other);
+
+    // 다른 품목이 그대로면 다시 부르지 않고, 바뀌면 합계가 달라져 다시 부른다
+    cleanup();
+    show({ priceCache: cache, priceContext: { others: [other], key: 'a' } });
+    await settle();
+    expect(countCalls(calls, ESTIMATE)).toBe(3);
+    cleanup();
+    show({
+      priceCache: cache,
+      priceContext: { others: [{ ...other, quantity: 4 }], key: 'b' },
+    });
+    await settle();
+    expect(countCalls(calls, ESTIMATE)).toBe(6);
+  });
+
+  it('금액을 정하지 못한 다른 파일이 빠진 합계면 지금까지 합계라고 적는다', async () => {
+    fakeBackend({ [ESTIMATE]: (call) => priced(call, true) });
+    show();
+    await settle();
+    expect(screen.getByText('28,000원')).toBeTruthy();
+    expect(
+      screen.getByText('재질마다 지금까지 예상 금액 · 부가세 포함'),
+    ).toBeTruthy();
   });
 
   it('받은 금액은 화면이 들고 있어 품목을 바꿔 다시 그려도 다시 부르지 않는다', async () => {

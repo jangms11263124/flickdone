@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { MiddleTruncate } from '@/components/ui/middle-truncate';
 import { Sentences } from '@/components/ui/sentences';
-import { formatMoney, formatQuantity } from '@/lib/format';
+import { formatMoney } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { Finish, Material } from '../api/catalog-api';
 import type {
@@ -21,9 +21,11 @@ import type {
 } from '../api/quotes-api';
 import type { ConditionsChat as ChatState } from '../hooks/use-conditions-chat';
 import {
+  choicePriceBasis,
+  choicePriceContext,
   choicePriceKey,
   useChoicePrices,
-  type ChoicePriceRequest,
+  type ChoicePriceCall,
 } from '../hooks/use-choice-prices';
 import type { QuoteInterpret } from '../hooks/use-quote-interpret';
 import {
@@ -725,30 +727,32 @@ function AsksCard({
   canAnswer,
   disabled,
 }: Readonly<AsksCardProps>) {
-  const requests: ChoicePriceRequest[] = [];
+  const calls: ChoicePriceCall[] = [];
   const priceKeys = new Map<string, string>();
   for (const ask of asks) {
     const item = quote.items.find((i) => i.itemNo === ask.itemNo);
     if (!item || !priceable(item.itemNo)) continue;
+    // 금액은 그 재질로 만들 때의 견적 합계(부가세 포함)라 다른 품목 조건도 함께 보낸다 (S15P31D110-330)
+    const context = choicePriceContext(quote.items, item.itemNo, priceable);
     ask.choices.forEach((choice, index) => {
       const options = { ...item.options, ...choice.patch };
       if (!choice.patch?.materialCode || !options.materialCode) return;
       if (!options.quantity) return;
-      const request = {
-        itemNo: item.itemNo,
-        materialCode: options.materialCode,
-        quantity: options.quantity,
-        finishCodes: options.finishCodes,
-        layerHeightMm: options.layerHeightMm,
+      const call: ChoicePriceCall = {
+        request: {
+          itemNo: item.itemNo,
+          materialCode: options.materialCode,
+          quantity: options.quantity,
+          finishCodes: options.finishCodes,
+          layerHeightMm: options.layerHeightMm,
+        },
+        context,
       };
-      requests.push(request);
-      priceKeys.set(
-        `${ask.key}:${index}`,
-        choicePriceKey(quote.quoteNo, request),
-      );
+      calls.push(call);
+      priceKeys.set(`${ask.key}:${index}`, choicePriceKey(quote.quoteNo, call));
     });
   }
-  const prices = useChoicePrices(quote.quoteNo, requests);
+  const prices = useChoicePrices(quote.quoteNo, calls);
   const priceOf = (ask: Ask, index: number) => {
     const key = priceKeys.get(`${ask.key}:${index}`);
     return key === undefined ? undefined : prices.get(key);
@@ -787,7 +791,7 @@ function AsksCard({
                   options={ask.choices.map((choice, index) => {
                     const price = priceOf(ask, index);
                     let detail: string | undefined;
-                    if (typeof price === 'number') detail = formatMoney(price);
+                    if (price) detail = formatMoney(price.amount);
                     else if (
                       price === undefined &&
                       priceKeys.has(`${ask.key}:${index}`)
@@ -821,7 +825,11 @@ function AsksCard({
               )}
               {priced && quantity && (
                 <p className="text-caption text-muted-foreground">
-                  {formatQuantity(quantity)} 기준 · 부가세 별도
+                  {choicePriceBasis(
+                    ask.choices.some(
+                      (_, index) => priceOf(ask, index)?.partial === true,
+                    ),
+                  )}
                 </p>
               )}
             </li>

@@ -158,9 +158,9 @@ describe('조건 바꾸기 대화상자 (05-2)', () => {
     expect(
       (within(dialog).getByRole('spinbutton') as HTMLInputElement).value,
     ).toBe('10');
-    expect(
-      within(dialog).getByText('이 품목 금액').nextSibling?.textContent,
-    ).toBe('12,593원');
+    // 품목 금액(부가세 전)은 본문에 두지 않고 금액 자세히에만 둔다 (S15P31D110-330)
+    expect(within(dialog).queryByText('이 품목 금액')).toBeNull();
+    expect(within(dialog).queryByText('12,593원')).toBeNull();
     expect(within(dialog).getByText('지금 견적 합계')).toBeTruthy();
     expect(within(dialog).getByText('27,720원')).toBeTruthy();
     expect(countCalls(calls, ESTIMATE)).toBe(0);

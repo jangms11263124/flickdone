@@ -1,6 +1,5 @@
 import { Fragment } from 'react';
 import { DfmBadge } from '@/components/status/status-badge';
-import { Money } from '@/components/ui/amount';
 import { formatQuantity } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { CatalogNames, QuoteSheetItem } from '../api/quote-sheet-api';
@@ -25,7 +24,10 @@ function quantityText(item: QuoteSheetItem) {
     : formatQuantity(quantity);
 }
 
-/** 견적서 왼쪽 품목 목록. 누르면 가운데에 그 품목의 단가 내역 · 검사 결과를 보인다 */
+/**
+ * 견적서 왼쪽 품목 목록. 누르면 가운데에 그 품목의 단가 내역 · 검사 결과를 보인다.
+ * 품목 금액(부가세 전)은 두지 않는다. 고객 화면 금액은 부가세 포함으로 맞추고 부가세 전 금액은 단가 내역 · 견적 금액 안에만 둔다 (docs/ui-rules.md 3.15, S15P31D110-330)
+ */
 export function QuoteItemList({
   items,
   names,
@@ -73,22 +75,19 @@ export function QuoteItemList({
                     </Fragment>
                   ))}
                 </span>
-                <span className="flex flex-wrap items-center justify-between gap-2">
-                  {item.price ? (
-                    <Money
-                      amount={item.price.lineTotal}
-                      className="text-label font-semibold"
-                    />
-                  ) : (
-                    <span className="text-caption text-muted-foreground">
-                      금액 확인 중
-                    </span>
-                  )}
-                  {/* 제작 가능(PASS)은 표시하지 않고, 경고 개수는 견적 금액 상자에만 둔다 (docs/screens.md 5장 4번) */}
-                  {item.dfm.verdict !== 'PASS' && (
-                    <DfmBadge verdict={item.dfm.verdict} icon={null} />
-                  )}
-                </span>
+                {(!item.price || item.dfm.verdict !== 'PASS') && (
+                  <span className="flex flex-wrap items-center gap-2">
+                    {!item.price && (
+                      <span className="text-caption text-muted-foreground">
+                        금액 확인 중
+                      </span>
+                    )}
+                    {/* 제작 가능(PASS)은 표시하지 않고, 경고 개수는 견적 금액 상자에만 둔다 (docs/screens.md 5장 4번) */}
+                    {item.dfm.verdict !== 'PASS' && (
+                      <DfmBadge verdict={item.dfm.verdict} icon={null} />
+                    )}
+                  </span>
+                )}
               </button>
             </li>
           );

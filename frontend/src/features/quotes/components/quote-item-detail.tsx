@@ -167,7 +167,13 @@ function PriceRows({
           <Money amount={line.finishing} />
         </PriceRow>
         <div className={`${AMOUNT_ROW} mt-1 border-t border-border pt-3`}>
-          <dt className="font-semibold">품목 금액</dt>
+          {/* 고객 화면에서 부가세 전 금액은 여기 · 견적 금액 · 금액 자세히에만 있어 기준을 붙인다 (S15P31D110-330) */}
+          <dt className="font-semibold">
+            품목 금액
+            <span className="block text-caption font-normal text-muted-foreground">
+              부가세 전
+            </span>
+          </dt>
           <dd className="font-semibold">
             <Money amount={line.total} />
           </dd>

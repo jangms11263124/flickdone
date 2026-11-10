@@ -59,6 +59,7 @@ import {
   type DraftQuoteItem,
   type ItemOptionsPatch,
 } from '../api/quotes-api';
+import { choicePriceContext } from '../hooks/use-choice-prices';
 import { useConditionsChat } from '../hooks/use-conditions-chat';
 import {
   NO_PRICE,
@@ -444,14 +445,18 @@ function QuoteEditBody({
       ? itemEstimateView(estimate, selected, selectedEntry.readiness)
       : null;
   const totalView = totalEstimateView(estimate);
-  // 휴대폰 고른 재질 줄 금액은 합계 미리보기의 이 파일 금액을 쓴다 (따로 부르지 않는다)
+  // 고른 재질 금액은 합계 미리보기의 합계(부가세 포함)를 쓴다 (따로 부르지 않는다). 다른 재질 금액과 같은 기준이다
   let selectedPrice: MaterialPrice = estimate.pending
     ? PRICE_LOADING
     : NO_PRICE;
-  if (selectedEstimate?.kind === 'price') {
+  if (selectedEstimate?.kind === 'price' && totalView?.kind === 'total') {
     selectedPrice = selectedEstimate.updating
       ? PRICE_LOADING
-      : { kind: 'price', amount: selectedEstimate.price.lineTotal };
+      : {
+          kind: 'price',
+          amount: totalView.summary.totalWithVat,
+          partial: totalView.summary.partial,
+        };
   }
   // 말로 만드는 모양이 견적에 들어가지 않았으면 견적 받기를 막고 그 까닭을 아래 바에 보인다
   const finalSummary = genState
@@ -983,6 +988,11 @@ function QuoteEditBody({
                     // 합계 미리보기가 실패하면(한도 등) 재질 금액도 부르지 않아 합계가 한도를 쓰게 한다
                     priceable={priceable(selected.itemNo) && !estimate.failed}
                     selectedPrice={selectedPrice}
+                    priceContext={choicePriceContext(
+                      items,
+                      selected.itemNo,
+                      priceable,
+                    )}
                     priceCache={materialPrices}
                     disabled={locked}
                   />
