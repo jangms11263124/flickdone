@@ -7,7 +7,7 @@ export default function AuthLayout({ children }: LayoutProps<'/'>) {
     <>
       <CustomerHeader />
       {/* 짧은 화면(초대 수락)이 남은 높이를 채워 카드를 세로 가운데에 둘 수 있게 flex로 둔다.
-          로그인 · 가입 · 비밀번호 재설정은 같은 위쪽 자리에서 시작한다(docs/ui-rules.md 3.15) */}
+          로그인 · 가입 · 비밀번호 재설정은 같은 위쪽 자리에서 시작한다(docs/ui-rules.md 3.16) */}
       <main className="mx-auto flex w-full max-w-content flex-1 flex-col px-4 md:px-8">
         {children}
       </main>

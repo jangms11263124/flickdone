@@ -13,8 +13,8 @@ import {
   type MaterialPrice,
   type MaterialPriceCache,
 } from '../hooks/use-material-prices';
-import { patchForMaterial } from '../utils/item-options';
-import { PrecisionField } from './condition-fields';
+import { materialLabel, patchForMaterial } from '../utils/item-options';
+import { choiceCardClassName, PrecisionField } from './condition-fields';
 
 /** 접어 둘 때 보이는 재질 줄 수 (와이어프레임 v1.1 QuoteNewMobile) */
 export const FOLDED_MATERIALS = 3;
@@ -49,12 +49,17 @@ type MaterialRowsProps = {
   badge?: ReactNode;
   /** 고정밀 출력 글 옆 표시 */
   precisionBadge?: ReactNode;
+  /**
+   * 'rows'는 휴대폰 라디오 줄(금액 오른쪽), 'chips'는 데스크톱 3열 칩(이름 아래 금액).
+   * 데스크톱 조건 칸은 높이가 고정이라 줄로 쌓으면 후처리 · 수량이 스크롤 아래로 밀려 칩으로 둔다 (docs/ui-rules.md 3.12 · 2.19)
+   */
+  layout?: 'rows' | 'chips';
 };
 
 /**
- * 휴대폰 재질 칸 (와이어프레임 v1.1 QuoteNewMobile, docs/screens.md 5장 58번): 라디오 세 줄과 줄마다 그 재질로 만들 때의 금액,
+ * 02 재질 칸 (와이어프레임 v1.1 QuoteNewMobile, docs/screens.md 5장 7번 · 58번): 재질 세 개와 그 재질로 만들 때의 금액,
  * '다른 재질 보기'로 나머지를 펼친다. 금액은 이 파일 공급가(수량 기준 · 부가세 별도)이고, 받기 전에는 "계산 중", 못 받으면 비워 둔다.
- * 데스크톱은 금액 없는 재질 카드(MaterialField) 그대로다
+ * 휴대폰은 라디오 줄, 데스크톱은 칩(layout). 금액을 부르는 방식 · 접기는 같다
  */
 export function MaterialRows({
   quoteNo,
@@ -67,6 +72,7 @@ export function MaterialRows({
   disabled = false,
   badge,
   precisionBadge,
+  layout = 'rows',
 }: Readonly<MaterialRowsProps>) {
   const name = useId();
   const listId = useId();
@@ -130,10 +136,75 @@ export function MaterialRows({
           </Button>
         )}
       </legend>
-      <div id={listId} className="grid gap-2">
+      <div
+        id={listId}
+        className={cn('grid gap-2', layout === 'chips' && 'grid-cols-3')}
+      >
         {shown.map((m) => {
           const selected = m.code === options.materialCode;
           const price = priced ? priceOf(m.code) : undefined;
+          const priceId = `${name}-${m.code}-price`;
+          const shownPrice =
+            price?.kind === 'price' || price?.kind === 'loading';
+          const amount = price?.kind === 'price' && (
+            <span
+              id={priceId}
+              className={cn(
+                'shrink-0 font-semibold tabular-nums',
+                layout === 'chips' && 'text-label',
+                selected ? 'text-primary' : 'text-muted-foreground',
+              )}
+            >
+              {formatMoney(price.amount)}
+            </span>
+          );
+          const loading = price?.kind === 'loading' && (
+            <span
+              id={priceId}
+              className="shrink-0 text-label font-normal text-muted-foreground"
+            >
+              계산 중
+            </span>
+          );
+          const radio = (
+            <input
+              type="radio"
+              name={name}
+              value={m.code}
+              checked={selected}
+              onChange={() => onChange(patchForMaterial(m, options))}
+              // 칩은 이름을 두 줄로 나눠 보여도 원래 이름으로 읽고, 금액은 설명으로 읽는다(재질 카드와 같은 이름)
+              {...(layout === 'chips' && {
+                'aria-label': m.name,
+                'aria-describedby': shownPrice ? priceId : undefined,
+              })}
+              className={
+                layout === 'chips'
+                  ? 'sr-only'
+                  : 'size-4 shrink-0 accent-primary'
+              }
+            />
+          );
+          if (layout === 'chips') {
+            // 긴 이름은 두 줄로 나눠 보이고(재질 카드와 같다), 이름 · 금액은 한 덩어리로 읽힌다
+            const { main, sub } = materialLabel(m.name);
+            return (
+              <label key={m.code} className={choiceCardClassName}>
+                {radio}
+                <span aria-hidden="true">{main}</span>
+                {sub && (
+                  <span
+                    aria-hidden="true"
+                    className="text-caption font-normal text-muted-foreground"
+                  >
+                    {sub}
+                  </span>
+                )}
+                {amount}
+                {loading}
+              </label>
+            );
+          }
           return (
             <label
               key={m.code}
@@ -142,30 +213,10 @@ export function MaterialRows({
                 'flex min-h-14 items-center gap-3 rounded-card px-4 text-body',
               )}
             >
-              <input
-                type="radio"
-                name={name}
-                value={m.code}
-                checked={selected}
-                onChange={() => onChange(patchForMaterial(m, options))}
-                className="size-4 shrink-0 accent-primary"
-              />
+              {radio}
               <span className="min-w-0 flex-1 font-semibold">{m.name}</span>
-              {price?.kind === 'price' && (
-                <span
-                  className={cn(
-                    'shrink-0 font-semibold tabular-nums',
-                    selected ? 'text-primary' : 'text-muted-foreground',
-                  )}
-                >
-                  {formatMoney(price.amount)}
-                </span>
-              )}
-              {price?.kind === 'loading' && (
-                <span className="shrink-0 text-label text-muted-foreground">
-                  계산 중
-                </span>
-              )}
+              {amount}
+              {loading}
             </label>
           );
         })}
