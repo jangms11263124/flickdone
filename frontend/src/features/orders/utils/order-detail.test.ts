@@ -5,9 +5,11 @@ import {
   expectedDueText,
   hasRemake,
   itemConditionParts,
+  orderSummaryText,
   orientationLabel,
   paymentAmountText,
   paymentLabel,
+  phoneText,
   remakeChargeTotal,
   reviewFlagLabel,
   shouldAskPayment,
@@ -223,5 +225,91 @@ describe('결제 내역 문구', () => {
     expect(paymentAmountText(orderPayment({ kind: 'REFUND' }))).toBe(
       '−1,821,160원',
     );
+  });
+});
+
+describe('07 제목 아래 한 줄', () => {
+  const at = (patch: Parameters<typeof orderDetail>[0]) => orderDetail(patch);
+
+  it('결제 안내가 켜지면 입금할 금액만 말한다', () => {
+    expect(
+      orderSummaryText(
+        at({ status: 'RECEIVED', paymentStatus: 'UNPAID' }),
+        true,
+      ),
+    ).toBe('1,821,160원을 입금해주세요');
+  });
+
+  it('결제 전 접수인데 결제 안내를 숨긴 때(최신 아님 · 결제 기록 있음)는 아무 말도 하지 않는다', () => {
+    expect(
+      orderSummaryText(
+        at({ status: 'RECEIVED', paymentStatus: 'UNPAID' }),
+        false,
+      ),
+    ).toBeNull();
+  });
+
+  it('취소 · 반려는 환불이 어디까지 왔는지 함께 알린다', () => {
+    const ended = (
+      status: 'CANCELLED' | 'REJECTED',
+      paymentStatus: 'UNPAID' | 'PAID' | 'REFUND_REQUESTED' | 'REFUNDED',
+    ) => orderSummaryText(at({ status, paymentStatus }), false);
+    expect(ended('CANCELLED', 'REFUNDED')).toBe(
+      '주문을 취소했어요. 1,821,160원을 환불했어요',
+    );
+    expect(ended('CANCELLED', 'REFUND_REQUESTED')).toBe(
+      '주문을 취소했어요. 1,821,160원을 환불하고 있어요',
+    );
+    expect(ended('CANCELLED', 'PAID')).toBe(
+      '주문을 취소했어요. 환불을 준비하고 있어요',
+    );
+    expect(ended('REJECTED', 'UNPAID')).toBe(
+      '주문을 진행할 수 없어 반려했어요. 결제 전이라 낼 돈은 없어요',
+    );
+  });
+
+  it('제작 중은 지금 출력에 들어간 날(재제작 뒤에도 맞게, 한국 날짜), 출고는 출고일을 말한다', () => {
+    expect(
+      orderSummaryText(
+        at({
+          status: 'PRINTING',
+          printingStartedAt: '2026-10-20T01:00:00Z',
+          statusOccurredAt: '2026-11-01T16:30:00Z',
+        }),
+        false,
+      ),
+    ).toBe('11월 2일부터 출력하고 있어요');
+    expect(
+      orderSummaryText(
+        at({ status: 'SHIPPED', statusOccurredAt: '2026-11-04T02:00:00Z' }),
+        false,
+      ),
+    ).toBe('11월 4일에 보냈어요');
+  });
+
+  it('재제작 추가 결제를 기다리는 제작 대기는 결제 뒤 다시 만든다고 알린다', () => {
+    const order = at({ status: 'QUEUED' });
+    expect(
+      orderSummaryText(
+        { ...order, remakeCharge: { ...order.remakeCharge, pending: true } },
+        false,
+      ),
+    ).toBe('추가 결제가 확인되면 다시 만들어요');
+  });
+
+  it('명세에 없는 상태면 아무 말도 하지 않는다', () => {
+    expect(
+      orderSummaryText({ ...at({}), status: 'UNKNOWN' as 'RECEIVED' }, false),
+    ).toBeNull();
+  });
+});
+
+describe('연락처 꼴', () => {
+  it('휴대폰 · 서울 · 지역 번호를 끊어 보이고 모르는 꼴은 그대로 둔다', () => {
+    expect(phoneText('01012345678')).toBe('010-1234-5678');
+    expect(phoneText('0101234567')).toBe('010-123-4567');
+    expect(phoneText('0212345678')).toBe('02-1234-5678');
+    expect(phoneText('0311234567')).toBe('031-123-4567');
+    expect(phoneText('1588')).toBe('1588');
   });
 });
