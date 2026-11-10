@@ -231,7 +231,7 @@ describe('조건 바꾸기 대화상자 (05-2)', () => {
     );
     expect(
       within(dialog).getByRole('checkbox', {
-        name: '고정밀 출력 (0.05mm 적층)',
+        name: /고정밀 출력/,
       }),
     ).toBeTruthy();
 

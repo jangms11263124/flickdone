@@ -26,7 +26,7 @@ type ChatCardProps = {
   title?: ReactNode;
   /** 제목 줄 오른쪽 (파일 이름 · 링크 등) */
   aside?: ReactNode;
-  /** quiet: 배경 없이 테두리만 (덧붙이는 안내) */
+  /** quiet: 바탕 · 테두리 없이 글만 (덧붙이는 안내) */
   tone?: 'default' | 'quiet';
   children?: ReactNode;
   className?: string;
@@ -45,8 +45,9 @@ export function ChatCard({
   return (
     <div
       className={cn(
-        'grid gap-2.5 rounded-card border border-border p-4 text-label',
-        tone === 'default' ? 'bg-secondary' : 'bg-transparent',
+        // 칸(카드) 안에 또 테두리 카드를 겹치지 않는다. 기본은 바탕만 있는 말풍선, quiet는 틀 없는 글 (Impeccable nested-cards)
+        'grid gap-2.5 text-label',
+        tone === 'default' ? 'rounded-card bg-secondary p-4' : 'px-1 py-2',
         className,
       )}
     >
@@ -68,17 +69,21 @@ export function ChatCard({
 }
 
 /**
- * 카드 안 작은 안내 (정보 아이콘 + 글). 카드 안에 틀을 겹치지 않게 테두리 없이 바탕으로만 묶는다.
- * 안내 앞 ⓘ는 둔다 (docs/ui-rules.md 3.2 · 5.2)
+ * 카드 안 작은 안내 (정보 아이콘 + 글). 카드 안에 상자를 겹치지 않게 위 구분선으로만 나눈다(Impeccable nested-cards).
+ * 대화 카드 밖(칸 바탕 위)에 홀로 둘 때는 boxed로 옅은 바탕 상자에 담는다. 안내 앞 ⓘ는 둔다 (docs/ui-rules.md 3.2 · 5.2)
  */
 export function ChatNote({
   children,
   className,
-}: Readonly<{ children: ReactNode; className?: string }>) {
+  boxed = false,
+}: Readonly<{ children: ReactNode; className?: string; boxed?: boolean }>) {
   return (
     <p
       className={cn(
-        'flex items-start gap-2 rounded-field bg-card px-3 py-2.5 text-caption text-muted-foreground',
+        'flex items-start gap-2 text-caption text-muted-foreground',
+        boxed
+          ? 'rounded-field bg-secondary px-3 py-2.5'
+          : 'border-t border-border pt-2.5',
         className,
       )}
     >

@@ -437,8 +437,8 @@ function ConditionsPreview() {
           </li>
         ))}
       </ul>
-      {/* 대화 카드 밖(카드 바탕 위)이라 옅은 바탕으로 묶는다. 대화 카드 안에서는 기본 바탕 (docs/ui-rules.md 3.2) */}
-      <ChatNote className="bg-secondary">조건을 미리 적어두셔도 돼요.</ChatNote>
+      {/* 대화 카드 밖(카드 바탕 위)이라 옅은 바탕 상자로 묶는다. 대화 카드 안에서는 위 구분선만 (docs/ui-rules.md 3.2) */}
+      <ChatNote boxed>조건을 미리 적어두셔도 돼요.</ChatNote>
     </div>
   );
 }

@@ -6,6 +6,7 @@ import dynamic from 'next/dynamic';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useModelGeometry } from '../hooks/use-model-geometry';
+import { stageGrid } from '../utils/stage-grid';
 import type {
   ModelDimensionsMm,
   ModelLoadFailure,
@@ -62,7 +63,10 @@ const NO_HOLD_MODEL: ViewerModel = {
   label: '',
 };
 
-type HoldProps = Pick<ModelViewerProps, 'holdModel' | 'holding' | 'corner'>;
+type HoldProps = Pick<ModelViewerProps, 'holdModel' | 'holding' | 'corner'> & {
+  /** 실제 치수(mm). 있으면 3D 무대 바닥에 눈금을 깐다 */
+  sizeMm?: ModelDimensionsMm | null;
+};
 
 function ViewerSession({
   model,
@@ -93,6 +97,7 @@ function LoadedViewer({
   holdModel,
   holding = false,
   corner,
+  sizeMm,
 }: {
   model: ViewerModel;
   onLoadError?: (key: string, reason: ModelLoadFailure) => void;
@@ -103,6 +108,9 @@ function LoadedViewer({
   const held = useModelGeometry(holdModel ?? NO_HOLD_MODEL, onLoadError);
   const [reset, setReset] = useState(0);
   const hintId = useId();
+  // 눈금은 지금 모양의 치수로 정한다. 누르는 동안 처음 모양을 보일 때는 치수가 달라 눈금을 걷는다
+  const showingHeld = holding && !!held.preview;
+  const grid = showingHeld ? null : stageGrid(sizeMm);
   if (error) {
     return (
       <ViewerMessage error>
@@ -128,12 +136,15 @@ function LoadedViewer({
       <SceneBoundary>
         <ModelScene
           geometry={
-            holding && held.preview ? held.preview.geometry : preview.geometry
+            showingHeld && held.preview
+              ? held.preview.geometry
+              : preview.geometry
           }
           reset={reset}
           label={model.label}
           hintId={hintId}
           viewKey={model.key}
+          grid={grid}
         />
       </SceneBoundary>
       {corner && <div className="absolute top-3 left-3">{corner}</div>}
@@ -145,6 +156,20 @@ function LoadedViewer({
       >
         시점 초기화
       </Button>
+      {/* 넓은 화면의 왼쪽 위는 원본 파일 단위 · 분석 안내 자리라 눈금 크기는 시점 초기화 아래에 둔다.
+          그보다 좁으면 단위 안내가 뷰어 밖으로 내려가 왼쪽 위가 비므로 거기에 둔다(오른쪽은 모델에 겹친다) */}
+      {grid && (
+        <p
+          className={cn(
+            'pointer-events-none absolute text-caption text-muted-foreground tabular-nums',
+            corner
+              ? 'top-14 right-3'
+              : 'top-3 left-3 lg:top-14 lg:right-3 lg:left-auto',
+          )}
+        >
+          바닥 눈금 한 칸 {grid.cellMm}mm
+        </p>
+      )}
       <p
         id={hintId}
         className="pointer-events-none absolute right-3 bottom-3 left-3 text-center text-caption text-muted-foreground"
@@ -225,6 +250,7 @@ export function ModelViewer({
             holdModel={holdModel}
             holding={holding}
             corner={corner}
+            sizeMm={dimensionsMm}
           />
         ) : (
           <ViewerMessage>미리 볼 파일을 선택해주세요.</ViewerMessage>

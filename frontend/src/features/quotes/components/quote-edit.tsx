@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useEffect, useRef, useState } from 'react';
+import { useId, useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { ChevronDown, ArrowRight } from 'lucide-react';
@@ -104,6 +104,7 @@ import { FinalizeStatus, finalizeStatusKind } from './finalize-status';
 import { ItemConditions } from './item-conditions';
 import { EstimateTotal, ItemEstimate } from './live-estimate';
 import { QuoteLoadError } from './quote-load-error';
+import { QuoteSteps } from './quote-steps';
 import { RemoveItemConfirm } from './remove-item-confirm';
 import { RetryAlert } from './retry-alert';
 import { SpecAttachment } from './spec-attachment';
@@ -158,13 +159,38 @@ type SessionProps = {
 };
 
 /** 이 탭에 적어 둔 말로 만들기(작업 번호)를 먼저 되살린 뒤 화면을 그린다. 적어 둔 것이 없으면 바로 그린다 (S15P31D110-236) */
+/**
+ * 02 제작 조건 제목 줄. 01 첫 화면과 같은 자리: 넓은 화면은 단계 표시를 제목 오른쪽, 좁으면 위.
+ * 자동으로 넘어온 뒤 할 일을 제목이 말한다. 불러오는 중 · 실패에도 같은 자리에 두어 화면이 뛰지 않게 한다
+ */
+function EditHeading() {
+  return (
+    <div className="flex flex-col gap-3 xl:flex-row-reverse xl:items-center xl:justify-between xl:gap-8">
+      <QuoteSteps current="conditions" className="py-0" />
+      <h1 className="text-page">조건을 고르고 견적을 받아주세요</h1>
+    </div>
+  );
+}
+
+/** 불러오는 중 · 불러오기 실패 화면. 제목 줄과 위 여백을 본 화면과 맞춘다 */
+function EditFrame({ children }: Readonly<{ children: ReactNode }>) {
+  return (
+    <div className="grid gap-6 pt-8 md:pt-10">
+      <EditHeading />
+      {children}
+    </div>
+  );
+}
+
 function QuoteEditSession(props: Readonly<SessionProps>) {
   const restore = useGenRestore(props.quoteNo);
   if (!restore.ready) {
     return (
-      <p role="status" className="py-12 text-body text-muted-foreground">
-        견적을 불러오는 중이에요
-      </p>
+      <EditFrame>
+        <p role="status" className="py-12 text-body text-muted-foreground">
+          견적을 불러오는 중이에요
+        </p>
+      </EditFrame>
     );
   }
   return <QuoteEditBody {...props} restore={restore.value} />;
@@ -393,17 +419,21 @@ function QuoteEditBody({
 
   if (draft.loadError) {
     return (
-      <QuoteLoadError
-        {...draft.loadError}
-        onRetry={() => void draft.reload()}
-      />
+      <EditFrame>
+        <QuoteLoadError
+          {...draft.loadError}
+          onRetry={() => void draft.reload()}
+        />
+      </EditFrame>
     );
   }
   if (!draft.quote) {
     return (
-      <p role="status" className="py-12 text-body text-muted-foreground">
-        견적을 불러오는 중이에요
-      </p>
+      <EditFrame>
+        <p role="status" className="py-12 text-body text-muted-foreground">
+          견적을 불러오는 중이에요
+        </p>
+      </EditFrame>
     );
   }
 
@@ -603,9 +633,8 @@ function QuoteEditBody({
   };
 
   return (
-    <div className="grid gap-6 pt-6 md:pt-8">
-      {/* 화면 이름은 위 단계 표시(02 제작 조건)가 보여 준다 (와이어프레임 02) */}
-      <h1 className="sr-only">제작 조건</h1>
+    <div className="grid gap-6 pt-8 md:pt-10">
+      <EditHeading />
 
       {/* 넓은 화면은 오른쪽 칸 안에서 조건을 내려 보며, 왼쪽은 파일·치수·첨부 줄을 두고 뷰어가 남은 높이를 채운다.
           휴대폰은 위에서부터 모델 칩 → 미리보기 → 치수 → 단위 → 탭으로 쌓고, 두 칸 모두 틀 없이 화면 끝까지 채운다
@@ -1064,6 +1093,8 @@ function QuoteEditBody({
                         : 'text-foreground',
                     )}
                   />
+                  {/* 오른쪽 합계(부가세 포함)와 어느 쪽이 낼 돈인지 헷갈리지 않게 기준을 밝힌다 */}
+                  <span className="text-caption"> 부가세 별도</span>
                 </span>
               )}
             </p>
