@@ -1,14 +1,19 @@
 import type { SessionUser } from '@/features/auth/types/session';
 import type { FieldErrors } from '@/features/auth/utils/auth-validation';
 import type { ApiRequestBody } from '@/shared/types/api';
+import {
+  PHONE_FORMAT_MESSAGE,
+  PHONE_MAX,
+  isPhoneFormat,
+} from '@/shared/utils/phone';
 
 /**
  * 이름은 서버 검증과 같은 한도 (docs/api.md 2장 PATCH /me. 앞뒤 공백을 뺀 길이).
- * 연락처는 주문의 받는 분 연락처를 미리 채우는 데 쓰여(order-shipping.ts initialShipping) 주문 검증과 같은 13자로 줄인다.
- * 서버(1 ~ 30자)보다 좁아도 된다
+ * 연락처는 주문의 받는 분 연락처를 미리 채우는 데 쓰여(order-shipping.ts initialShipping) 주문과 같은 한도 · 규칙(shared/utils/phone)을 쓴다.
+ * 서버(1 ~ 30자, 형식은 보지 않음)보다 좁아도 된다
  */
 export const NAME_MAX = 100;
-export const PHONE_MAX = 13;
+export { PHONE_FORMAT_MESSAGE, PHONE_MAX };
 
 export type ProfileValues = { name: string; phone: string };
 export type ProfileField = keyof ProfileValues;
@@ -16,13 +21,6 @@ export type ProfileField = keyof ProfileValues;
 export const PROFILE_FIELDS: readonly ProfileField[] = ['name', 'phone'];
 
 export type ProfilePatch = ApiRequestBody<'/me', 'patch'>;
-
-// 서버는 형식을 보지 않지만(1 ~ 30자) 여기 저장한 번호가 주문 화면에서 막히지 않게 주문의 받는 분 연락처와 같은 규칙을 쓴다:
-// 휴대폰(010 · 011 · 016 ~ 019) · 서울 02 · 지역 0[3-6][1-5] · 인터넷 전화 070, 하이픈 허용 (docs/api.md 7장 POST /orders shipping.phone)
-const PHONE_PATTERN = /^(01[016789]|02|0[3-6][1-5]|070)-?\d{3,4}-?\d{4}$/;
-
-/** 문구는 토스 UX 라이팅을 따른다: 할 일만 짧게. 주문 화면의 연락처 형식 오류와 같은 문구 */
-export const PHONE_FORMAT_MESSAGE = '연락처를 정확히 입력해주세요.';
 
 /** 고치기 칸의 처음 값. 비어 있는 항목(null)은 빈 칸 */
 export function profileValues(
@@ -42,7 +40,7 @@ export function validateProfile(
   const errors: FieldErrors<ProfileField> = {};
   const phone = values.phone.trim();
   const unchanged = original !== undefined && phone === (original.phone ?? '');
-  if (phone && !unchanged && !PHONE_PATTERN.test(phone)) {
+  if (phone && !unchanged && !isPhoneFormat(phone)) {
     errors.phone = PHONE_FORMAT_MESSAGE;
   }
   return errors;

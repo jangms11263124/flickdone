@@ -1,6 +1,11 @@
 import type { SessionUser } from '@/features/auth/types/session';
 import type { PrivacyItem } from '@/features/auth/components/privacy-consent';
 import type { FieldErrors } from '@/features/auth/utils/auth-validation';
+import {
+  PHONE_FORMAT_MESSAGE,
+  PHONE_MAX,
+  isPhoneFormat,
+} from '@/shared/utils/phone';
 import type { CreateOrderRequest } from '../api/order-api';
 
 /** 05-3 받는 분 · 배송지 칸 (POST /orders `shipping`, S15P31D110-287 · -290) */
@@ -28,7 +33,7 @@ export const SHIPPING_FIELDS: readonly ShippingField[] = [
 /** 서버 검증과 같은 한도 (docs/api.md 7장 POST /orders 받는 분 · 배송지. 앞뒤 공백을 뺀 길이) */
 export const SHIPPING_MAX = {
   recipientName: 50,
-  phone: 13,
+  phone: PHONE_MAX,
   address1: 200,
   address2: 200,
   note: 200,
@@ -37,8 +42,6 @@ export const SHIPPING_MAX = {
 export type OrderShipping = NonNullable<CreateOrderRequest['shipping']>;
 export type OrderConsents = NonNullable<CreateOrderRequest['consents']>;
 
-// 서버와 같은 규칙: 휴대폰(010 · 011 · 016 ~ 019) · 서울 02 · 지역 0[3-6][1-5] · 인터넷 전화 070, 하이픈 허용
-const PHONE_PATTERN = /^(01[016789]|02|0[3-6][1-5]|070)-?\d{3,4}-?\d{4}$/;
 const POSTAL_CODE_PATTERN = /^\d{5}$/;
 
 /** 문구는 토스 UX 라이팅을 따른다: 할 일만 짧게 */
@@ -46,7 +49,7 @@ export const SHIPPING_MESSAGES = {
   recipientName: '받는 분 이름을 입력해주세요.',
   recipientNameAgain: '받는 분 이름을 다시 확인해주세요.',
   phoneEmpty: '연락처를 입력해주세요.',
-  phoneFormat: '연락처를 정확히 입력해주세요.',
+  phoneFormat: PHONE_FORMAT_MESSAGE,
   address: '주소 찾기로 주소를 골라주세요.',
   addressAgain: '주소를 다시 찾아주세요.',
   tooLong: (max: number) => `${max}자까지 입력할 수 있어요.`,
@@ -83,8 +86,7 @@ export function validateShipping(
 
   const phone = values.phone.trim();
   if (!phone) errors.phone = SHIPPING_MESSAGES.phoneEmpty;
-  else if (!PHONE_PATTERN.test(phone))
-    errors.phone = SHIPPING_MESSAGES.phoneFormat;
+  else if (!isPhoneFormat(phone)) errors.phone = SHIPPING_MESSAGES.phoneFormat;
 
   if (!values.postalCode || !values.address1.trim()) {
     errors.postalCode = SHIPPING_MESSAGES.address;

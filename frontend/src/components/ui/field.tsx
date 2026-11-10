@@ -125,8 +125,11 @@ function joinIds(...ids: (string | undefined)[]): string | undefined {
   return ids.filter(Boolean).join(' ') || undefined;
 }
 
-// Input · Textarea · NativeSelect · Select 열기 칸 공통 모양 (디자인 시스템 .sf-input)
+// Input · Textarea · NativeSelect · Select 열기 칸 공통 모양 (디자인 시스템 .sf-input).
+// 자리표시는 입력값(foreground)보다 한 단계 흐린 색(placeholder, 대비 4.5:1 이상)이라 예시가 입력한 값처럼 보이지 않는다.
+// 오류 칸은 빨간 두 겹(테두리 + 안쪽 선)이고, 포커스하면 안쪽 선을 거두고 평소 포커스 선 자리에 빨간 선 하나를 긋는다
+// (파란 포커스 선과 빨간 오류 선이 겹치지 않게, -327)
 const controlClassName =
-  'min-h-12 w-full min-w-0 rounded-field border border-input bg-background px-3.5 py-3 text-body text-foreground transition-colors placeholder:text-muted-foreground aria-invalid:border-danger aria-invalid:inset-ring aria-invalid:inset-ring-danger disabled:cursor-not-allowed disabled:bg-disabled disabled:text-disabled-text [&[readonly]]:bg-secondary';
+  'min-h-12 w-full min-w-0 rounded-field border border-input bg-background px-3.5 py-3 text-body text-foreground transition-colors placeholder:text-placeholder aria-invalid:border-danger aria-invalid:inset-ring aria-invalid:inset-ring-danger aria-invalid:focus-visible:outline-danger aria-invalid:focus-visible:inset-ring-0 disabled:cursor-not-allowed disabled:bg-disabled disabled:text-disabled-text [&[readonly]]:bg-secondary';
 
 export { Field, controlClassName, useFieldControl, useFieldControlId };

@@ -26,6 +26,8 @@
   --sf-color-info-bg: var(--sf-color-surface-selected);
   --sf-color-disabled: #E4E7EE;
   --sf-color-disabled-text: var(--sf-color-text-secondary);
+  --sf-color-disabled-primary-text: var(--sf-color-text-secondary);
+  --sf-color-placeholder: var(--sf-color-text-secondary);
   --sf-color-glass: #FFFFFFB3;
   --sf-color-glass-hover: #FFFFFF;
   --sf-color-stage: #EEF2F8;
@@ -123,6 +125,8 @@
   --sf-color-danger: #FFBAC9;
   --sf-color-danger-bg: #3E2530;
   --sf-color-disabled: #323C50;
+  --sf-color-disabled-primary-text: #CDD4E1;
+  --sf-color-placeholder: #929CB1;
   --sf-color-glass: #273449D9;
   --sf-color-glass-hover: #33445F;
   --sf-color-stage: #1A2232;
@@ -162,6 +166,8 @@
   --sf-color-info-bg: var(--sf-color-surface-selected);
   --sf-color-disabled: #E4E7EE;
   --sf-color-disabled-text: var(--sf-color-text-secondary);
+  --sf-color-disabled-primary-text: var(--sf-color-text-secondary);
+  --sf-color-placeholder: var(--sf-color-text-secondary);
   --sf-color-glass: #FFFFFFB3;
   --sf-color-glass-hover: #FFFFFF;
   --sf-color-stage: #EEF2F8;

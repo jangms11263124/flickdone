@@ -13,6 +13,7 @@ import { flushSync } from 'react-dom';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { CircleAlert } from 'lucide-react';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -215,8 +216,7 @@ export function SignupForm() {
         <fieldset className="grid gap-1">
           <legend className="sr-only">약관 동의</legend>
           <label className="flex min-h-11 cursor-pointer items-center gap-2 border-b border-border pb-1 text-label font-semibold">
-            <input
-              type="checkbox"
+            <Checkbox
               checked={allAgreed}
               onChange={(event) =>
                 agree({
@@ -224,15 +224,13 @@ export function SignupForm() {
                   agreePrivacy: event.target.checked,
                 })
               }
-              className="size-4 accent-primary"
             />
             모두 동의
           </label>
           {AGREEMENTS.map(({ name, label }) => {
             const checkbox = (
               <label className="flex min-h-11 cursor-pointer items-center gap-2 text-label">
-                <input
-                  type="checkbox"
+                <Checkbox
                   name={name}
                   checked={values[name]}
                   onChange={(event) => agree({ [name]: event.target.checked })}
@@ -240,7 +238,6 @@ export function SignupForm() {
                   aria-describedby={
                     errors.agreements ? agreementErrorId : undefined
                   }
-                  className="size-4 accent-primary"
                 />
                 {label}
               </label>

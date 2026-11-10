@@ -31,18 +31,24 @@ const SIGNUP_ITEMS: readonly PrivacyItem[] = [
 /**
  * 개인정보 수집 · 이용 동의 줄. 체크박스(children) 오른쪽 "보기"를 누르면 아래에 요약을 펼친다.
  * "보기"는 체크박스 줄에 두고 내용은 줄 아래 전체 폭으로 펼치려고 summary만 줄 위에 띄운다.
- * items를 주지 않으면 01-2 가입 내용이다(05-3 배송 정보는 order-shipping의 내용을 준다)
+ * items를 주지 않으면 01-2 가입 내용이다(05-3 배송 정보는 order-shipping의 내용을 준다).
+ * '보기'는 글자만으로는 무엇을 보는지 몰라 화면 읽기 프로그램에 label로 고지 이름을 붙인다(고지마다 다르게 준다)
  */
 export function PrivacyConsent({
   items = SIGNUP_ITEMS,
+  label = '개인정보 수집 · 이용 내용 보기',
   children,
-}: Readonly<{ items?: readonly PrivacyItem[]; children: ReactNode }>) {
+}: Readonly<{
+  items?: readonly PrivacyItem[];
+  label?: string;
+  children: ReactNode;
+}>) {
   return (
     <div className="relative">
       <div className="flex min-h-11 items-center pr-16">{children}</div>
       <details className="group">
         <summary
-          aria-label="개인정보 수집 · 이용 내용 보기"
+          aria-label={label}
           // 글자는 작아도 누르는 영역은 44px. 오른쪽 끝을 체크박스 줄 끝에 맞춘다
           className="absolute top-0 right-0 flex min-h-11 min-w-14 cursor-pointer list-none items-center justify-end gap-1 text-caption text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden"
         >

@@ -45,9 +45,6 @@ const leaveToHome = () => globalThis.location.replace('/');
 const WITHDRAW_DESCRIPTION =
   '이름 · 연락처와 주문하지 않은 견적 · 파일이 지워져요. 되돌릴 수 없지만 주문 기록은 남아요. 같은 이메일로 다시 가입할 수 있어요.';
 
-// 휴대폰은 두 버튼을 같은 폭으로 나눈다. 내 정보 고치기 폼의 취소 · 저장과 같은 자리 (docs/ui-rules.md 7.2)
-const FOOTER_CLASS = 'max-md:grid max-md:grid-cols-2';
-
 /**
  * 탈퇴 (DELETE /me). 화면의 '탈퇴하기'(글자 버튼)로 열고, 비밀번호를 다시 받아 대화상자의 '탈퇴하기'(위험 버튼)로 보낸다.
  * 성공하면 로그아웃하고 홈으로 간다. 비밀번호가 틀리면 칸 아래에 알리고 재설정 메일을 받을 수 있게 한다.
@@ -171,7 +168,7 @@ function WithdrawForm({
             <BlockNotice block={block} />
           </DialogDescription>
         </DialogHeader>
-        <DialogFooter className={FOOTER_CLASS}>
+        <DialogFooter>
           <DialogClose asChild>
             <Button>닫기</Button>
           </DialogClose>
@@ -224,7 +221,7 @@ function WithdrawForm({
           {alert && <FormAlert>{alert}</FormAlert>}
         </form>
       </DialogBody>
-      <DialogFooter className={FOOTER_CLASS}>
+      <DialogFooter>
         <DialogClose asChild>
           <Button disabled={busy}>돌아가기</Button>
         </DialogClose>

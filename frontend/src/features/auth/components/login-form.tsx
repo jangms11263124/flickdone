@@ -12,6 +12,7 @@ import { flushSync } from 'react-dom';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Info } from 'lucide-react';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -202,12 +203,10 @@ export function LoginForm() {
         </div>
 
         <label className="flex min-h-11 cursor-pointer items-center gap-2 justify-self-start text-label">
-          <input
-            type="checkbox"
+          <Checkbox
             name="rememberMe"
             checked={rememberMe}
             onChange={(event) => setRememberMe(event.target.checked)}
-            className="size-4 accent-primary"
           />
           로그인 유지
         </label>
