@@ -251,7 +251,8 @@ function HomeLink() {
     <Link
       href="/"
       aria-label="flickdone 홈"
-      className="shrink-0 text-section font-extrabold tracking-tight text-foreground"
+      // 글자 높이(30px)보다 누르는 영역을 키운다(44px)
+      className="inline-flex min-h-11 shrink-0 items-center text-section font-extrabold tracking-tight text-foreground"
     >
       flickdone
     </Link>
@@ -304,12 +305,15 @@ function AccountLink({
   );
 }
 
-/** 가장 최근 만들던(DRAFT) 견적의 02 제작 조건으로. 숫자는 그 견적의 품목 수 (와이어프레임 08 헤더) */
+/**
+ * 가장 최근 만들던(DRAFT) 견적의 02 제작 조건으로. 숫자는 그 견적의 품목 수 (와이어프레임 08 헤더).
+ * 이름은 보이는 글자 그대로('만들던 견적 2')여야 보이는 글자로 부르는 음성 입력이 찾는다. 숫자의 뜻은 설명(title)으로 덧붙인다
+ */
 function DraftQuoteLink({ quoteNo, itemsCount }: LatestDraftQuote) {
   return (
     <Link
       href={`/quotes/${encodeURIComponent(quoteNo)}/edit`}
-      aria-label={`만들던 견적, 품목 ${itemsCount}개`}
+      title={`품목 ${itemsCount}개`}
       className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-button border border-input pr-3 pl-2.5 text-label font-bold whitespace-nowrap text-foreground transition-colors hover:bg-secondary"
     >
       <FileText className="size-4.5" aria-hidden="true" />

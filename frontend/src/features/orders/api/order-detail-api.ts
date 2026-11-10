@@ -33,6 +33,20 @@ export async function fetchOrderDetail(
   return order;
 }
 
+/** 고른 주문 품목으로 작성 중 견적 한 장을 만든다. */
+export function createRequoteFromOrder(
+  orderNo: string,
+  itemNos: string[],
+  signal: AbortSignal,
+) {
+  type Path = '/orders/{orderNo}/reorder';
+  const body: ApiRequestBody<Path, 'post'> = { itemNos };
+  return apiRequest<ApiResponse<Path, 'post'>>(
+    `/orders/${encodeURIComponent(orderNo)}/reorder`,
+    { method: 'POST', body, signal },
+  );
+}
+
 /**
  * 주문서 PDF (GET /orders/{orderNo}/pdf, P1). 고객 본인 · 운영자 · 관리자가 모든 상태(취소 · 반려 포함)에서 받을 수 있고,
  * 남의 주문은 404다. 파일 이름은 응답 헤더를 따르고, 헤더가 없으면 같은 규칙(order-{orderNo}.pdf, docs/api.md 7장)으로 짓는다

@@ -128,9 +128,10 @@ const DFM_UNJUDGED: Record<StatusAudience, StatusDisplay> = {
   operator: { label: '미판정', tone: 'neutral' },
 };
 
-// 명세에 없는 값이 와도 화면이 깨지지 않게 코드 그대로 보인다
-function unknownStatus(status: string): StatusEntry {
-  return { label: status, tone: 'neutral', customer: 'plain' };
+// 명세에 없는 값이 와도 화면이 깨지지 않게 한다. 운영자 화면은 코드 그대로(forAudience),
+// 고객 화면은 읽을 수 없는 코드(ORDERED 등) 대신 대체 문구로 보인다. '확인 중'은 주문 REVIEWING과 겹쳐 쓰지 않는다
+function unknownStatus(label = '상태 확인 중'): StatusEntry {
+  return { label, tone: 'neutral', customer: 'plain' };
 }
 
 // 'constructor' 같은 객체 기본 속성 이름을 상태값으로 잘못 찾지 않게 자기 키만 본다
@@ -145,7 +146,7 @@ function display<K extends string>(
   map: Record<K, StatusEntry>,
   status: K,
 ): StatusEntry {
-  return isKnown(map, status) ? map[status] : unknownStatus(status);
+  return isKnown(map, status) ? map[status] : unknownStatus();
 }
 
 // 운영자 화면은 상태 코드와 운영자 톤 · 아이콘, 고객 화면은 한글과 고객 톤(아이콘 없음, 5장 19번)
@@ -244,7 +245,7 @@ export function dfmVerdictDisplay(
 ): StatusDisplay {
   if (verdict === null) return DFM_UNJUDGED[audience];
   if (!isKnown(DFM_TONE, verdict)) {
-    return forAudience(unknownStatus(verdict), verdict, audience);
+    return forAudience(unknownStatus('운영자 확인'), verdict, audience);
   }
   if (audience === 'operator') {
     const count = warnCount > 0 ? ` ${warnCount}` : '';
@@ -268,7 +269,7 @@ export function dfmCheckDisplay(
   audience: StatusAudience = 'customer',
 ): StatusDisplay {
   if (!isKnown(DFM_TONE, verdict)) {
-    return forAudience(unknownStatus(verdict), verdict, audience);
+    return forAudience(unknownStatus('운영자 확인'), verdict, audience);
   }
   if (audience === 'operator') {
     return { label: verdict, tone: DFM_TONE[verdict] };

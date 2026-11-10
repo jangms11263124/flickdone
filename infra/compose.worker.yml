@@ -6,8 +6,8 @@ services:
     env_file: ./analysis.env
     restart: unless-stopped
     init: true
-    mem_limit: 3g
-    memswap_limit: 3g
+    mem_limit: 5g
+    memswap_limit: 5g
     stop_grace_period: 16m
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]

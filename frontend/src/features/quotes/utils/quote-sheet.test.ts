@@ -9,6 +9,7 @@ import {
   customerMeasureText,
   dfmMeasureText,
   dfmRuleName,
+  operatorDfmRuleName,
   explanationsUpdated,
   isExpired,
   isReviewStatus,
@@ -195,10 +196,12 @@ describe('견적서 표시', () => {
 });
 
 describe('DFM 규칙', () => {
-  it('규칙 이름은 와이어프레임 문구, 모르는 규칙은 code 그대로', () => {
+  it('규칙 이름은 와이어프레임 문구, 모르는 규칙은 고객에게 대체 문구 · 운영자에게 code 그대로', () => {
     expect(dfmRuleName('MIN_WALL')).toBe('최소 벽 두께');
-    expect(dfmRuleName('NEW_RULE')).toBe('NEW_RULE');
-    expect(dfmRuleName('constructor')).toBe('constructor');
+    expect(dfmRuleName('NEW_RULE')).toBe('기타 제작 검사');
+    expect(dfmRuleName('constructor')).toBe('기타 제작 검사');
+    expect(operatorDfmRuleName('MIN_WALL')).toBe('최소 벽 두께');
+    expect(operatorDfmRuleName('NEW_RULE')).toBe('NEW_RULE');
   });
 
   it('오버행은 비율, 벽 두께 · 디테일은 mm로 보인다', () => {
@@ -291,11 +294,10 @@ describe('itemConditions', () => {
     ]);
   });
 
-  it('이름을 못 불러오면 code 그대로', () => {
+  it('이름을 못 불러오면 코드 대신 대체 문구', () => {
     expect(itemConditions(options, null)).toEqual([
-      'STD_GREY',
-      'BASIC',
-      'SANDING',
+      '선택한 재질',
+      '선택한 후처리 2개',
       '레이어 0.1 mm',
     ]);
   });

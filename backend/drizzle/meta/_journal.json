@@ -176,6 +176,13 @@
       "when": 1794069378318,
       "tag": "0024_refresh_family_remember_me",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1794292605252,
+      "tag": "0025_exhibits",
+      "breakpoints": true
     }
   ]
 }

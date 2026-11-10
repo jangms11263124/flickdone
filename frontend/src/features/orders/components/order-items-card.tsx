@@ -19,12 +19,14 @@ export function OrderItemsCard({
   items,
   names,
   audience = 'customer',
+  footerAction,
   itemAction,
 }: {
   items: OrderDetail['items'];
   names: CatalogNames | null;
   /** 운영자 화면(10)은 제작 지시를 위해 품목 번호 · DFM 경고 동의 · 외부 참조도 보인다 */
   audience?: StatusAudience;
+  footerAction?: ReactNode;
   /** 품목 아래에 붙는 행동(운영자 화면의 출력용 파일 받기). 고객 화면은 넘기지 않는다 */
   itemAction?: (item: OrderDetail['items'][number]) => ReactNode;
 }) {
@@ -55,13 +57,13 @@ export function OrderItemsCard({
             </div>
             <p className="text-label text-muted-foreground [overflow-wrap:anywhere]">
               {[
-                ...itemConditionParts(item, names),
+                ...itemConditionParts(item, names, audience),
                 formatQuantity(item.quantity),
               ].join(' · ')}
             </p>
             <dl className="flex flex-wrap gap-x-4 gap-y-1 text-caption text-muted-foreground">
               <Detail label="출력 방향">
-                {orientationLabel(item.orientation)}
+                {orientationLabel(item.orientation, audience)}
               </Detail>
               <Detail label="희망 납기">
                 {item.requestedDueDate
@@ -81,9 +83,9 @@ export function OrderItemsCard({
                       </span>
                     </Detail>
                   )}
-                  {acknowledgedRuleText(item) && (
+                  {acknowledgedRuleText(item, audience) && (
                     <Detail label="DFM 경고 동의">
-                      {acknowledgedRuleText(item)}
+                      {acknowledgedRuleText(item, audience)}
                     </Detail>
                   )}
                 </>
@@ -93,6 +95,7 @@ export function OrderItemsCard({
           </li>
         ))}
       </ul>
+      {footerAction}
     </section>
   );
 }

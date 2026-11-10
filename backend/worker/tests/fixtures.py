@@ -196,6 +196,10 @@ class FakeStorage:
 class FakeQueue:
     def __init__(self):
         self.acks = []
+        self.renewals = []
 
     def ack(self, msg):
         self.acks.append(msg.ack_id)
+
+    def renew(self, msg):
+        self.renewals.append(msg.ack_id)

@@ -32,40 +32,65 @@ describe('품목 조건', () => {
     ]);
   });
 
-  it('이름을 못 받았으면 code 그대로 보이고 기본 후공정도 구분하지 못해 보인다', () => {
+  it('이름을 못 받았으면 코드 대신 대체 문구로 보이고, 기본 후공정도 구분하지 못해 개수로 센다', () => {
     expect(itemConditionParts(orderItem(), null)).toEqual([
-      'ABS_LIKE',
-      'SANDING',
-      'SUPPORT_REMOVAL',
+      '선택한 재질',
+      '선택한 후처리 2개',
       '레이어 0.1 mm',
     ]);
   });
 
-  it('카탈로그에 없는 code는 그대로 둔다', () => {
+  it('카탈로그에 없는 code는 코드 대신 대체 문구로, 아는 이름은 그대로 둔다', () => {
+    expect(
+      itemConditionParts(
+        orderItem({
+          materialCode: 'OLD_RESIN',
+          finishCodes: ['POLISH', 'SANDING'],
+        }),
+        names,
+      ),
+    ).toEqual(['선택한 재질', '샌딩', '선택한 후처리', '레이어 0.1 mm']);
+  });
+
+  it('운영자 화면은 이름을 못 찾으면 코드 그대로 둔다', () => {
     expect(
       itemConditionParts(
         orderItem({ materialCode: 'OLD_RESIN', finishCodes: ['POLISH'] }),
         names,
+        'operator',
       ),
     ).toEqual(['OLD_RESIN', 'POLISH', '레이어 0.1 mm']);
+    expect(orientationLabel('Z_UP', 'operator')).toBe('Z_UP');
+    expect(
+      acknowledgedRuleText(
+        orderItem({ acknowledgedWarnRules: ['NEW_RULE' as never] }),
+        'operator',
+      ),
+    ).toBe('NEW_RULE');
+    expect(
+      paymentLabel(orderPayment({ kind: 'CREDIT' as never }), 'operator'),
+    ).toBe('CREDIT ORDER');
   });
 
-  it('출력 방향: 한글로 보이고 모르는 값은 그대로', () => {
+  it('출력 방향: 한글로 보이고 모르는 값은 대체 문구', () => {
     expect(orientationLabel('ORIGINAL')).toBe('원래 방향');
     expect(orientationLabel('X_UP')).toBe('X축 세움');
     expect(orientationLabel('Y_UP')).toBe('Y축 세움');
-    expect(orientationLabel('Z_UP')).toBe('Z_UP');
-    expect(orientationLabel('constructor')).toBe('constructor');
+    expect(orientationLabel('Z_UP')).toBe('지정한 방향');
+    expect(orientationLabel('constructor')).toBe('지정한 방향');
   });
 });
 
 describe('검토 표시 · DFM 경고 동의', () => {
-  it('검토 표시: 알려진 값은 문구로, 명세에 없는 값은 코드 그대로 보인다', () => {
+  it('검토 표시: 알려진 값은 문구로, 명세에 없는 값은 고객에게 대체 문구 · 운영자에게 코드 그대로 보인다', () => {
     expect(reviewFlagLabel('DUE_DATE_AT_RISK')).toBe(
       '예상 납기가 희망 납기보다 늦어요',
     );
-    expect(reviewFlagLabel('NEW_FLAG')).toBe('NEW_FLAG');
-    expect(reviewFlagLabel('constructor')).toBe('constructor');
+    expect(reviewFlagLabel('NEW_FLAG')).toBe('운영자가 확인할 내용이 있어요');
+    expect(reviewFlagLabel('constructor')).toBe(
+      '운영자가 확인할 내용이 있어요',
+    );
+    expect(reviewFlagLabel('NEW_FLAG', 'operator')).toBe('NEW_FLAG');
   });
 
   it('동의한 DFM 경고 규칙: 이름을 · 로 잇고 없으면 null', () => {
@@ -178,13 +203,19 @@ describe('결제 내역 문구', () => {
     ).toBe('재제작 추가 환불');
   });
 
-  it('실패한 기록은 실패를 붙이고, 모르는 값은 코드로 보인다', () => {
+  it('실패한 기록은 실패를 붙이고, 모르는 값은 코드 대신 대체 문구로 보인다', () => {
     expect(paymentLabel(orderPayment({ status: 'FAILED' }))).toBe(
       '주문 대금 결제 실패',
     );
     expect(paymentLabel(orderPayment({ kind: 'CREDIT' as never }))).toBe(
-      'CREDIT ORDER',
+      '결제 기록',
     );
+    expect(paymentLabel(orderPayment({ purpose: 'TIP' as never }))).toBe(
+      '결제',
+    );
+    expect(
+      paymentLabel(orderPayment({ kind: 'REFUND', purpose: 'TIP' as never })),
+    ).toBe('환불');
   });
 
   it('환불 금액 앞에는 빼기를 붙인다', () => {

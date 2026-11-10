@@ -215,7 +215,7 @@ export function SignupForm() {
           <legend className="float-left mb-1 text-label font-semibold">
             약관 동의
           </legend>
-          <label className="flex min-h-9 items-center gap-2 text-label font-semibold">
+          <label className="flex min-h-11 cursor-pointer items-center gap-2 text-label font-semibold">
             <input
               type="checkbox"
               checked={allAgreed}
@@ -231,7 +231,7 @@ export function SignupForm() {
           </label>
           {AGREEMENTS.map(({ name, label }) => {
             const checkbox = (
-              <label className="flex items-center gap-2 text-label">
+              <label className="flex min-h-11 cursor-pointer items-center gap-2 text-label">
                 <input
                   type="checkbox"
                   name={name}
@@ -249,7 +249,7 @@ export function SignupForm() {
             return name === 'agreePrivacy' ? (
               <PrivacyConsent key={name}>{checkbox}</PrivacyConsent>
             ) : (
-              <div key={name} className="flex min-h-9 items-center gap-2">
+              <div key={name} className="flex min-h-11 items-center gap-2">
                 {checkbox}
                 {/* 이용약관 전문은 아직 없다 (docs/screens.md 4장) */}
                 <span className="ml-auto flex items-center gap-1.5 text-caption text-muted-foreground">
@@ -291,7 +291,8 @@ export function SignupForm() {
         이미 계정이 있나요?{' '}
         <Link
           href={loginHref(next)}
-          className="font-semibold text-foreground underline underline-offset-4"
+          // 문장 안 링크라 줄 높이는 두고, 누르는 영역만 위아래로 넓힌다(44px)
+          className="relative font-semibold text-foreground underline underline-offset-4 after:absolute after:-inset-x-2 after:-inset-y-3.5"
         >
           로그인
         </Link>

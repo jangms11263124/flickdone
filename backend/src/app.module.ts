@@ -5,6 +5,7 @@ import { AuthModule } from './auth/auth.module';
 import { CommonModule } from './common/common.module';
 import { validateEnv } from './config/env';
 import { DrizzleModule } from './db/drizzle.module';
+import { ExhibitsModule } from './exhibits/exhibits.module';
 import { FilesModule } from './files/files.module';
 import { HealthModule } from './health/health.module';
 import { ModelJobsModule } from './model-jobs/model-jobs.module';
@@ -38,6 +39,7 @@ import { QuotesModule } from './quotes/quotes.module';
     AiIntakeModule,
     QuotesModule,
     ModelJobsModule,
+    ExhibitsModule,
   ],
 })
 export class AppModule {}
