@@ -8,6 +8,20 @@
             disable_http_challenge
         }
     }
+    @metrics_ingest {
+        method POST
+        path /metrics/api/v1/write
+    }
+    handle @metrics_ingest {
+        import /etc/caddy/ingest-auth.caddy
+        rewrite * /api/v1/write
+        reverse_proxy prometheus:9090 {
+            header_up -Authorization
+        }
+    }
+    handle /metrics/* {
+        respond 404
+    }
     @ingest {
         method POST
         path /loki/api/v1/push

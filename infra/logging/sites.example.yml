@@ -1,0 +1,4 @@
+- targets: ['https://dev.example.invalid']
+  labels: {environment: dev, server: web}
+- targets: ['https://qa.example.invalid']
+  labels: {environment: qa, server: web}
