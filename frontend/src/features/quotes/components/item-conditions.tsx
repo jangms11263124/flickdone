@@ -52,7 +52,7 @@ type ItemConditionsProps = {
 
 /**
  * 고른 파일의 제작 조건 (와이어프레임 v1.1 QuoteNewConditions '제작 조건' 탭).
- * 맨 위에 출력 방식(레진), 그 아래 재질 · 수량 · 희망 수령일 · 후처리.
+ * 맨 위에 출력 방식(레진), 그 아래 재질 · 고정밀 출력 → 후처리 → 수량 · 희망 수령일. 금액이 바뀌는 칸을 먼저 둔다 (docs/ui-rules.md 3.12).
  * 칸 번호는 쓰지 않고(5장 5번), 넓은 화면의 재질 카드에는 금액을 보이지 않는다(5장 7번). AI가 채운 칸은 제목 옆에 '추천', 용도는 P1.
  * 재질 · 수량 · 후처리 칸은 05-2 조건 바꾸기와 함께 쓴다(condition-fields.tsx).
  * 휴대폰은 재질을 금액이 붙은 라디오 세 줄 + '다른 재질 보기'로 둔다(material-rows.tsx, 5장 58번)
@@ -129,6 +129,16 @@ export function ItemConditions({
         />
       )}
 
+      {/* 금액이 바뀌는 후처리를 수량 위에 둔다. 데스크톱 고정 높이 칸에서 스크롤 아래로 숨지 않게 (docs/ui-rules.md 3.12) */}
+      <FinishField
+        materials={materials}
+        finishes={finishes}
+        options={options}
+        onChange={onChange}
+        badge={tag('finishCodes')}
+        disabled={disabled}
+      />
+
       {/* 두 칸 제목이 같은 줄에 서게 위에 맞춘다 (늘이면 설명이 있는 수령일 높이에 수량 칸이 벌어진다) */}
       <div className="grid items-start gap-4 sm:grid-cols-2">
         <QuantityField
@@ -145,15 +155,6 @@ export function ItemConditions({
           disabled={disabled}
         />
       </div>
-
-      <FinishField
-        materials={materials}
-        finishes={finishes}
-        options={options}
-        onChange={onChange}
-        badge={tag('finishCodes')}
-        disabled={disabled}
-      />
     </div>
   );
 }
@@ -198,8 +199,9 @@ function RecommendedBadge() {
 }
 
 /**
- * 출력 방식 (docs/screens.md 5장 48번). 지금은 레진으로만 만들어 레진이 골라져 있다.
- * 필라멘트는 칸만 두고 고를 수 없게 끈다. '준비 중' 글은 붙이지 않는다 (docs/ui-rules.md 2.8). 서버에 보내지 않는다
+ * 출력 방식 (docs/screens.md 5장 48번). 지금은 레진으로만 만들어 레진이 골라져 있다. 서버에 보내지 않는다.
+ * 이름 아래에 결과를 말하는 작은 글을 둔다. 필라멘트는 고를 수 없게 끄고, '준비 중' 대신 점선 테두리 · 흐린 이름과
+ * 지금 할 수 있는 것을 알리는 글로 둔다 (docs/ui-rules.md 2.8 · 2.18)
  */
 function PrintMethod({ disabled }: Readonly<{ disabled: boolean }>) {
   const name = useId();
@@ -214,14 +216,23 @@ function PrintMethod({ disabled }: Readonly<{ disabled: boolean }>) {
             value="RESIN"
             checked
             readOnly
+            // 이름 아래 설명은 이름에 섞지 않고 설명으로 읽힌다
+            aria-label="레진"
+            aria-describedby={`${name}-resin`}
             className="sr-only"
           />
           레진
+          <span
+            id={`${name}-resin`}
+            className="text-caption font-normal text-muted-foreground"
+          >
+            매끈하고 정밀해요
+          </span>
         </label>
         <label
           className={cn(
             choiceCardClassName,
-            'has-disabled:hover:bg-background',
+            'border-dashed has-disabled:opacity-100 has-disabled:hover:bg-background',
           )}
         >
           <input
@@ -229,9 +240,17 @@ function PrintMethod({ disabled }: Readonly<{ disabled: boolean }>) {
             name={name}
             value="FILAMENT"
             disabled
+            aria-label="필라멘트"
+            aria-describedby={`${name}-filament`}
             className="sr-only"
           />
-          필라멘트
+          <span className="text-muted-foreground">필라멘트</span>
+          <span
+            id={`${name}-filament`}
+            className="text-caption font-normal text-muted-foreground"
+          >
+            지금은 레진만 받아요
+          </span>
         </label>
       </div>
     </fieldset>

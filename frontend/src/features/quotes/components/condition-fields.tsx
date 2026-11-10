@@ -121,13 +121,14 @@ export function MaterialField({
   );
 }
 
-/** 고정밀 출력(0.05mm 적층). 고른 재질이 지원할 때만 보인다 */
+/** 고정밀 출력(0.05mm 적층). 고른 재질이 지원할 때만 보인다. 이름에 수치 대신 결과를 말하는 글을 붙인다 (docs/ui-rules.md 2.18) */
 export function PrecisionField({
   materials,
   options,
   onChange,
   disabled = false,
   badge,
+  describe = true,
 }: Readonly<{
   materials: Material[];
   options: Options;
@@ -135,18 +136,23 @@ export function PrecisionField({
   disabled?: boolean;
   /** 글 옆 표시 (02 '추천') */
   badge?: ReactNode;
+  /** 이름 아래 결과 설명. 05-2처럼 수량 칸 옆 한 줄에 둘 때는 끈다 */
+  describe?: boolean;
 }>) {
+  const hintId = useId();
   const material = materials.find((m) => m.code === options.materialCode);
   if (!material?.layerHeightsMm.includes(HIGH_PRECISION_MM)) return null;
   return (
     <label
       className={cn(
         choiceClassName,
-        'inline-flex min-h-11 items-center gap-2 justify-self-start rounded-button px-3.5 text-label',
+        'inline-flex min-h-11 items-center gap-2 justify-self-start px-3.5 text-label',
+        describe ? 'rounded-card py-2' : 'rounded-button',
       )}
     >
       <input
         type="checkbox"
+        aria-describedby={describe ? hintId : undefined}
         checked={options.layerHeightMm === HIGH_PRECISION_MM}
         onChange={(event) =>
           onChange({
@@ -158,8 +164,17 @@ export function PrecisionField({
         disabled={disabled}
         className="size-4 accent-primary"
       />
-      고정밀 출력 (0.05mm 적층)
-      {badge}
+      <span className="grid">
+        <span className="flex items-center gap-2">
+          고정밀 출력
+          {badge}
+        </span>
+        {describe && (
+          <span id={hintId} className="text-caption text-muted-foreground">
+            0.05mm로 얇게 쌓아 표면이 더 매끈해요
+          </span>
+        )}
+      </span>
     </label>
   );
 }

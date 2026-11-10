@@ -37,7 +37,7 @@ export function ChatLog({
       ref={ref}
       className={cn('flex min-h-0 flex-col overflow-y-auto', className)}
     >
-      <div className="mt-auto grid gap-3">
+      <div className="grid gap-3">
         {intro}
         {/* 알림 영역은 처음부터 있어야 새 메시지를 읽는다. 비어 있으면 틈을 만들지 않게 없앤 것처럼 둔다 */}
         <div role="log" aria-label={label} className="grid gap-3 empty:-mt-3">

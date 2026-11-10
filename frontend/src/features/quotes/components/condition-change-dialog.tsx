@@ -363,6 +363,7 @@ function ConditionChangeContent({
                       materials={catalog.materials}
                       options={options}
                       onChange={(patch) => change(selected.itemNo, patch)}
+                      describe={false}
                     />
                   </div>
                   <FinishField

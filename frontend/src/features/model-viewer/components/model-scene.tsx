@@ -1,10 +1,17 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { Canvas, useThree } from '@react-three/fiber';
-import { DoubleSide, PerspectiveCamera, Spherical, Vector3 } from 'three';
+import {
+  DoubleSide,
+  GridHelper,
+  PerspectiveCamera,
+  Spherical,
+  Vector3,
+} from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { BufferGeometry } from 'three';
+import type { StageGrid } from '../utils/stage-grid';
 
 type SceneProps = {
   geometry: BufferGeometry;
@@ -16,7 +23,45 @@ type SceneProps = {
    * 같은 모델의 다른 모양(누르는 동안 처음 모양)으로 바꿀 때는 그대로 두어 카메라 각도를 지킨다 (S15P31D110-236)
    */
   viewKey?: string;
+  /** 실제 크기(mm)를 알면 모델 아래 바닥에 눈금을 깐다 */
+  grid?: StageGrid | null;
 };
+
+/**
+ * 모델 아래 바닥 눈금. 미리보기 모양은 가장 긴 변을 3으로 맞춰 그리므로(parse-model) 실제 mm를 같은 비율로 줄인다.
+ * 단위를 잘못 고르면(inch 파일을 mm로) 모델이 눈금 한 칸보다 작거나 바닥을 넘쳐 바로 드러난다
+ */
+function StageFloor({
+  geometry,
+  grid,
+}: Readonly<{ geometry: BufferGeometry; grid: StageGrid }>) {
+  const helper = useMemo(() => {
+    const unit = 3 / grid.longestMm;
+    const cells = Math.round(grid.extentMm / grid.cellMm);
+    const floor = new GridHelper(
+      grid.extentMm * unit,
+      cells,
+      '#4d6a99',
+      '#2b3a55',
+    );
+    for (const material of [floor.material].flat()) {
+      material.transparent = true;
+      material.opacity = 0.7;
+      material.depthWrite = false;
+    }
+    geometry.computeBoundingBox();
+    floor.position.y = geometry.boundingBox?.min.y ?? 0;
+    return floor;
+  }, [geometry, grid.cellMm, grid.extentMm, grid.longestMm]);
+  useEffect(
+    () => () => {
+      helper.geometry.dispose();
+      for (const material of [helper.material].flat()) material.dispose();
+    },
+    [helper],
+  );
+  return <primitive object={helper} />;
+}
 
 function Model({ geometry, reset, label, hintId, viewKey }: SceneProps) {
   // Three.js의 가변 객체는 렌더 중 훅 값에서 고치지 않고, effect에서 store의 get()으로 꺼냅니다.
@@ -152,6 +197,7 @@ export default function ModelScene(props: SceneProps) {
       <directionalLight position={[-4, 5, 5]} intensity={2.4} color="#eff6ff" />
       <directionalLight position={[4, 1, -3]} intensity={1.8} color="#3e83ff" />
       <Model {...props} />
+      {props.grid && <StageFloor geometry={props.geometry} grid={props.grid} />}
     </Canvas>
   );
 }

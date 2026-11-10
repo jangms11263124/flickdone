@@ -44,9 +44,7 @@ describe('ModelDropZone', () => {
     expect(
       document.getElementById(button.getAttribute('aria-describedby') ?? '')
         ?.textContent,
-    ).toContain(
-      '최대 크기 200 × 125 × 210mm · 만들 수 없는 물건은 받지 않아요',
-    );
+    ).toContain('200 × 125 × 210mm까지 만들 수 있어요');
     // 끌어다 놓기 안내는 가운데 문장 하나만 (머리 줄에 되풀이하지 않는다)
     expect(screen.getAllByText(/끌어다 놓/)).toHaveLength(1);
     // 말로 만들기를 쓸 수 없으면 파일 고르기만 안내한다. 터치 화면은 끌어다 놓기를 숨겨 "파일을 골라주세요." (5장 40번)
