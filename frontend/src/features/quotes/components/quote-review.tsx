@@ -37,8 +37,9 @@ const NOTICE = {
   IN_REVIEW: {
     title: '운영자가 확인하고 있어요',
     description: '확인이 끝나면 메일로 알려드릴게요.',
-    className: 'bg-warning-bg',
-    titleClassName: 'text-warning',
+    // 정상적인 기다림이라 경고색이 아니라 진행 중(타임라인)과 같은 파랑. 아래 검토 대상 줄(경고색)과도 나뉜다
+    className: 'bg-info-bg',
+    titleClassName: 'text-info',
   },
   REJECTED: {
     title: '견적이 반려됐어요',
@@ -82,9 +83,12 @@ export function QuoteReview({
           {/* 05 제목줄과 같게 아이콘 없이 글자만 */}
           <QuoteStatusBadge status={quote.status} icon={null} />
         </div>
-        <p className="text-body text-muted-foreground">
-          {revisionLabel(quote.revisionNo)}
-        </p>
+        {/* 첫 견적의 '1차 견적'은 알려 주는 것이 없어 2차부터 쓴다(05 제목줄과 같게) */}
+        {quote.revisionNo > 1 && (
+          <p className="text-body text-muted-foreground">
+            {revisionLabel(quote.revisionNo)}
+          </p>
+        )}
       </header>
       <section
         aria-labelledby="review-notice-title"
@@ -122,9 +126,11 @@ export function QuoteReview({
           </p>
         )}
       </section>
+      {/* 반려면 할 일(다시 받기)이 사유 바로 다음이다. 휴대폰에서 진행 상황 · 품목 아래로 밀리지 않게 안내 바로 아래에 둔다 */}
+      {rejected && <RejectedActions quote={quote} />}
       <ReviewTimeline quote={quote} />
       <ReviewItems quote={quote} names={names} rejected={rejected} />
-      {rejected ? <RejectedActions quote={quote} /> : <ReviewActions />}
+      {!rejected && <ReviewActions />}
     </div>
   );
 }

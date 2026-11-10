@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import { DfmBadge } from '@/components/status/status-badge';
 import { Money } from '@/components/ui/amount';
 import { formatQuantity } from '@/lib/format';
@@ -63,8 +64,14 @@ export function QuoteItemList({
                 )}
               >
                 <ItemTitle item={item} className="text-label font-semibold" />
+                {/* 좁은 칸(15rem)에서 '10개 (5% 할인)'이 괄호 안에서 끊기지 않게 조건 하나씩은 한 줄로 둔다 */}
                 <span className="text-caption text-muted-foreground">
-                  {conditions.join(' · ')}
+                  {conditions.map((part, index) => (
+                    <Fragment key={`${index}-${part}`}>
+                      {index > 0 && ' · '}
+                      <span className="whitespace-nowrap">{part}</span>
+                    </Fragment>
+                  ))}
                 </span>
                 <span className="flex flex-wrap items-center justify-between gap-2">
                   {item.price ? (
