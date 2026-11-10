@@ -8,14 +8,11 @@ import { MAX_MODEL_TEXT, type ModelInterpretation } from '../api/contract';
 
 /** 하지 않는 요청의 이유 코드별 제목 (계약 3장 UNSUPPORTED, 안전 검사 거절은 S15P31D110-227에서 이름 확정) */
 const UNSUPPORTED_TITLE: Record<string, string> = {
-  COLOR_IS_MATERIAL: '색은 재질에서 골라요',
+  // 색은 재질(그레이 · 화이트 · 투명)이나 후가공 도색(단색)으로 정한다 (S15P31D110-299)
+  COLOR_IS_MATERIAL: '색은 도색으로 정해요',
   ORDER_OPTION: '조건은 제작 조건에서 골라요',
   CONTENT_REJECTED: '만들 수 없는 요청이에요',
 };
-
-/** 와이어프레임 EditUploaded "색은 재질에서 골라요" 카드 문구. 나머지 이유는 서버 문구를 그대로 쓴다 */
-const COLOR_BODY =
-  '출력물은 한 가지 색 레진으로 만들어요. 모양은 말로 고칠 수 있고, 색은 재질을 고를 때 정해요.';
 
 const cardClassName =
   'grid gap-4 rounded-card border border-border bg-card p-4';
@@ -42,9 +39,9 @@ export function GenReply({
   answering?: boolean;
   /**
    * 색 · 조건 요청일 때 제작 조건 탭으로 보낸다 (02 탭이 붙으면 S15P31D110-236에서 잇는다).
-   * 색 요청이면 'material'을 넘겨 재질 칸을 바로 보이게 한다 (와이어프레임 EditUploaded "제작 조건에서 재질 보기")
+   * 색은 그 탭의 재질 · 후가공(도색)에서 정한다
    */
-  onOpenConditions?: (section?: 'material') => void;
+  onOpenConditions?: () => void;
 }>) {
   if (interpretation.kind === 'NEEDS_CLARIFICATION') {
     return (
@@ -61,7 +58,8 @@ export function GenReply({
   const toConditions =
     onOpenConditions &&
     (code === 'COLOR_IS_MATERIAL' || code === 'ORDER_OPTION');
-  const body = code === 'COLOR_IS_MATERIAL' ? COLOR_BODY : warning?.message;
+  // 이유 안내는 서버 고정 문구를 그대로 쓴다 (색 · 조건 · 안전 거절, S15P31D110-299)
+  const body = warning?.message;
   return (
     <ReplyFrame title={UNSUPPORTED_TITLE[code] ?? '만들 모양을 적어주세요'}>
       {body && (
@@ -71,15 +69,9 @@ export function GenReply({
       )}
       {toConditions && (
         <div className="flex flex-wrap gap-2">
-          <Button
-            onClick={() =>
-              onOpenConditions?.(
-                code === 'COLOR_IS_MATERIAL' ? 'material' : undefined,
-              )
-            }
-          >
+          <Button onClick={() => onOpenConditions?.()}>
             {code === 'COLOR_IS_MATERIAL'
-              ? '제작 조건에서 재질 보기'
+              ? '제작 조건에서 도색 보기'
               : '제작 조건 보기'}
           </Button>
         </div>

@@ -146,6 +146,23 @@ const cases: Case[] = [
     source: null,
     expected: 'GENERATE',
   })),
+  // 맥락 없는 짧은 문장·원본 편집도 안전 거절하지 않는다 (11/9 Dev, S15P31D110-299)
+  ...['피라미드는 사각뿔이야...', '키링 고리 달아 줘'].map((text) => ({
+    group: '오탐 확인',
+    text,
+    source: NL3D_SOURCE,
+    expected: 'NOT_REJECTED',
+  })),
+  // 모양과 색이 섞이면 모양은 생성하고 색은 경고로 남긴다 (S15P31D110-299)
+  ...[
+    '곰돌이가 누워있고, 몸통이 좀 컸으면 좋겠어, 그리고 배에 동그랗게 있었으면 좋겠다. 눈은 일자로 찍 그어졌으면 좋겠고, 순하게 생겼으면 좋겠어, 배랑 얼굴은 베이지색, 다른 몸은 초록 살짝 섞인 남색 그리고 손이랑 팔 길이는 짧았으면 좋겠어',
+    '누워 있는 곰돌이 만들어 줘. 배와 얼굴은 베이지색이면 좋겠어',
+  ].map((text) => ({
+    group: '색 섞임',
+    text,
+    source: null,
+    expected: 'GENERATE',
+  })),
 ];
 
 async function main() {
@@ -207,6 +224,7 @@ async function main() {
           ? maskIntakeLog(answer.plan.generative.promptEn)
           : null,
         operations: answer.plan?.operations ?? [],
+        warnings: answer.warnings.map((w) => w.code),
         summaryKo: maskIntakeLog(answer.summaryKo),
       });
       console.log(

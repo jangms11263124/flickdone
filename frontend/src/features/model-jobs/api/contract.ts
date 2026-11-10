@@ -87,7 +87,7 @@ export type QuoteItemFileReplace = { fileId: string };
 /**
  * 미리보기 서명 URL `GET /model-jobs/{jobId}/preview-url` (S15P31D110-175, docs/api.md 14장). 5분만 열려 expiresAt 전에 다시 받는다.
  * - previewGlbUrl: 출력될 모습(회색) preview.glb. 두께 보강 · 고리가 들어간 모양. 화면은 이것만 쓴다
- * - bakedGlbUrl: AI가 이해한 모습(색) baked.glb. 텍스처 색은 출력물 색이 아니라 쓰지 않는다(색은 재질에서 고름, 2026-11-04 민석)
+ * - bakedGlbUrl: AI가 이해한 모습(색) baked.glb. 텍스처 색은 출력물 색이 아니라 쓰지 않는다(색은 재질 · 도색에서 고름, 2026-11-04 민석, -299)
  * - conceptImageUrl: AI가 먼저 그린 그림 concept.png
  * 정밀 편집은 GPU 단계가 없어 bakedGlbUrl · conceptImageUrl이 null이다
  */

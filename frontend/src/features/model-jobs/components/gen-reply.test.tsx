@@ -106,24 +106,24 @@ describe('GenReply', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('색 요청: "색은 재질에서 골라요"와 와이어프레임 안내, 제작 조건으로 보내기', () => {
+  it('색 요청: "색은 도색으로 정해요"와 서버 안내, 제작 조건으로 보내기 (299)', () => {
     const onOpenConditions = vi.fn();
-    renderReply(
-      unsupported('COLOR_IS_MATERIAL', '출력물 색은 재질 선택에서 정해요.'),
-      { onOpenConditions },
-    );
+    const message =
+      '출력물은 레진 색(그레이 · 화이트 · 투명)으로 나와요. 다른 색은 제작 조건의 도색(단색)으로 한 가지 색만 칠할 수 있어요.';
+    renderReply(unsupported('COLOR_IS_MATERIAL', message), {
+      onOpenConditions,
+    });
 
     expect(
-      screen.getByRole('heading', { name: '색은 재질에서 골라요' }),
+      screen.getByRole('heading', { name: '색은 도색으로 정해요' }),
     ).toBeTruthy();
     expect(
-      screen.getByText(/출력물은 한 가지 색 레진으로 만들어요\./),
+      screen.getByText(/다른 색은 제작 조건의 도색\(단색\)으로/),
     ).toBeTruthy();
     fireEvent.click(
-      screen.getByRole('button', { name: '제작 조건에서 재질 보기' }),
+      screen.getByRole('button', { name: '제작 조건에서 도색 보기' }),
     );
-    // 재질 칸을 바로 보이게 한다 (와이어프레임 EditUploaded "제작 조건에서 재질 보기")
-    expect(onOpenConditions).toHaveBeenCalledWith('material');
+    expect(onOpenConditions).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('button', { name: '글 고치기' })).toBeNull();
   });
 
@@ -144,7 +144,7 @@ describe('GenReply', () => {
       screen.getByText('수량 · 재질은 제작 설정에서 고를 수 있어요.'),
     ).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '제작 조건 보기' }));
-    expect(onOpenConditions).toHaveBeenCalledWith(undefined);
+    expect(onOpenConditions).toHaveBeenCalledTimes(1);
   });
 
   it('안전 검사 거절 · 모르는 이유는 버튼 없이 안내만 둔다', () => {
