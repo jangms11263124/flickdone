@@ -66,6 +66,8 @@ API 설계서에는 있는데 와이어프레임 v1.0에 없는 화면입니다.
 | 초대 수락 (운영자 비밀번호 설정)                                       | `/accept-invite?token=…` | 공개                        | 치형 (확정) | API 2장 `/auth/accept-invite`  | P0   |
 | 비밀번호 재설정 (01의 "비밀번호 찾기"에서 이어짐)                      | `/password-reset`        | 공개                        | 민석        | API 2장 `/auth/password-reset` | P1   |
 | 내 정보 · 탈퇴                                                         | `/me`                    | CUSTOMER (정보 수정은 전원) | 민석        | API 2장 `/me`                  | P1   |
+| 작품 안내 (번호 입력 · 말하기 · 음성 재생, 정의서 밖 추가 기능)        | `/exhibits`              | 공개                        | 재훈        | API 15장, S15P31D110-313       | —    |
+| 작품 음성 안내 관리 (등록 · 고치기 · 숨기기 · MP3 올리기)              | `/ops/exhibits`          | OPERATOR · ADMIN            | 재훈        | API 15장, S15P31D110-313       | —    |
 
 ## 4. 백엔드와 맞출 것
 

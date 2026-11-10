@@ -58,12 +58,13 @@ const linkNames = (menu: HTMLElement) =>
     .map((link) => link.textContent);
 
 describe('BackofficeSidebar', () => {
-  it('운영자는 업무·정책 조회 메뉴 5개를 보고 사용자 관리는 보지 못한다', () => {
+  it('운영자는 업무·정책 조회 메뉴 6개를 보고 사용자 관리는 보지 못한다', () => {
     const menu = renderAs(operator);
     expect(linkNames(menu)).toEqual([
       '견적 검토',
       '주문 관리',
       '주문 현황',
+      '작품 음성 안내',
       '재질 · 후공정 · 단가',
       '검토 조건',
     ]);
@@ -72,12 +73,13 @@ describe('BackofficeSidebar', () => {
     ).toBeNull();
   });
 
-  it('관리자는 관리 메뉴까지 6개를 본다', () => {
+  it('관리자는 관리 메뉴까지 7개를 본다', () => {
     const menu = renderAs(admin);
     expect(linkNames(menu)).toEqual([
       '견적 검토',
       '주문 관리',
       '주문 현황',
+      '작품 음성 안내',
       '재질 · 후공정 · 단가',
       '검토 조건',
       '사용자 · 역할',
