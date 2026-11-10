@@ -24,7 +24,11 @@ type ExampleChipsProps = {
   className?: string;
 };
 
-/** 눌러서 입력창을 채우는 예시 칩 (와이어프레임 v1.1 02). 02 조건 예시 · 말로 만들기 예시가 같이 쓴다 */
+/**
+ * 눌러서 입력창을 채우는 예시 칩 (와이어프레임 v1.1 02). 02 조건 예시 · 말로 만들기 예시가 같이 쓴다.
+ * 테두리 없이 옅은 바탕으로 두어 대화 카드 · 입력창보다 가볍게 보인다 (docs/ui-rules.md 2.16).
+ * 투명 테두리는 고대비 모드에서 칩 둘레를 그리려고 남긴다
+ */
 export function ExampleChips({
   label,
   examples,
@@ -51,7 +55,7 @@ export function ExampleChips({
             type="button"
             disabled={disabled}
             onClick={() => onPick(text)}
-            className="inline-flex min-h-11 items-center rounded-button border border-input bg-background px-3.5 text-label text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground disabled:cursor-not-allowed disabled:opacity-60"
+            className="inline-flex min-h-11 items-center rounded-button border border-transparent bg-secondary px-3.5 text-label text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-60"
           >
             {named ? (
               <>

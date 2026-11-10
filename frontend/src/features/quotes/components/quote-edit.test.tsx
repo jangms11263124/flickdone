@@ -753,6 +753,117 @@ describe('QuoteEdit 채팅으로 조건 채우기', () => {
     expect(log.queryByRole('radio')).toBeNull();
   });
 
+  it('수량은 묻는 자리의 칸에 Enter로 넣고, 글로 답할 물음은 그 아래 안내 · 입력창 안 글로 알린다', async () => {
+    const quote = singleQuote();
+    quote.items[0].options.quantity = null;
+    const calls = renderScreen(quote, {
+      interpret: reply({
+        missing: [{ itemNo: 1, field: 'quantity' }],
+        questions: [
+          '1번 품목의 수량을 알려 주세요.',
+          '제작할 품목의 요청 내용을 입력해 주세요.',
+        ],
+      }),
+    });
+
+    await screen.findByRole('radio', { name: '스탠다드 그레이' });
+    send('다음 주 금요일까지');
+
+    const log = within(chatPanel());
+    const quantity = await log.findByRole('spinbutton', { name: '수량' });
+    // 글로만 답할 물음 바로 아래에 안내 하나, 입력창 안 글은 그 물음 (서버 문구의 마침표는 뺀다)
+    const question = log.getByText('제작할 품목의 요청 내용을 입력해 주세요.');
+    expect(question.closest('li')?.textContent).toContain(
+      '입력창에 답을 적어주세요.',
+    );
+    expect(log.getAllByText('입력창에 답을 적어주세요.')).toHaveLength(1);
+    expect(
+      screen.getByLabelText('AI에게 보낼 글').getAttribute('placeholder'),
+    ).toBe('제작할 품목의 요청 내용을 입력해 주세요');
+
+    // 범위 밖이면 저장하지 않고 제작 조건 수량 칸과 같은 말로 알린다
+    fireEvent.change(quantity, { target: { value: '0' } });
+    fireEvent.keyDown(quantity, { key: 'Enter' });
+    expect((await log.findByRole('alert')).textContent).toBe(
+      '1 ~ 10,000개로 적어주세요',
+    );
+    expect(callsTo(calls, PATCH_ITEM_1)).toHaveLength(0);
+
+    fireEvent.change(quantity, { target: { value: '12' } });
+    fireEvent.keyDown(quantity, { key: 'Enter' });
+    await waitFor(() =>
+      expect(callsTo(calls, PATCH_ITEM_1).map((c) => c.body)).toEqual([
+        { quantity: 12 },
+      ]),
+    );
+    expect(log.queryByRole('alert')).toBeNull();
+    expect(
+      log.getByText('수량을 적어주세요', { selector: 'span' }).closest('p')
+        ?.textContent,
+    ).toContain('(답함)');
+    // 제작 조건 탭 수량도 같은 값이다
+    showConditions();
+    expect(
+      (screen.getByRole('spinbutton', { name: /^수량/ }) as HTMLInputElement)
+        .value,
+    ).toBe('12');
+    // 넣은 수량은 다음 글에 답으로 붙는다
+    fireEvent.click(screen.getByRole('tab', { name: /AI 대화/ }));
+    send('주문 글이에요');
+    await waitFor(() =>
+      expect(callsTo(calls, INTERPRET).at(-1)?.body).toEqual({
+        text: 'bracket.stl 수량: 12개\n주문 글이에요',
+      }),
+    );
+    expect(countCalls(calls, INTERPRET)).toBe(2);
+  });
+
+  it('제작 조건 수량이 비어 있으면 + · −는 1부터 시작한다 (빈 칸에서 +가 2로 건너뛰지 않음)', async () => {
+    const quote = singleQuote();
+    quote.items[0].options.quantity = null;
+    const calls = renderScreen(quote);
+    await screen.findByRole('radio', { name: '스탠다드 그레이' });
+
+    const quantity = screen.getByRole('spinbutton', {
+      name: /^수량/,
+    }) as HTMLInputElement;
+    expect(quantity.value).toBe('');
+    fireEvent.click(screen.getByRole('button', { name: '수량 늘리기' }));
+    expect(quantity.value).toBe('1');
+    fireEvent.click(screen.getByRole('button', { name: '수량 늘리기' }));
+    expect(quantity.value).toBe('2');
+    await waitFor(() =>
+      expect(callsTo(calls, PATCH_ITEM_1).map((c) => c.body)).toEqual([
+        { quantity: 1 },
+        { quantity: 2 },
+      ]),
+    );
+  });
+
+  it('적용 버튼으로도 넣고, 이미 같은 수량이면 다시 저장하지 않는다', async () => {
+    const quote = singleQuote();
+    quote.items[0].options.quantity = null;
+    const calls = renderScreen(quote, {
+      interpret: reply({ missing: [{ itemNo: 1, field: 'quantity' }] }),
+    });
+
+    await screen.findByRole('radio', { name: '스탠다드 그레이' });
+    send('튼튼하게');
+    const log = within(chatPanel());
+    const quantity = await log.findByRole('spinbutton', { name: '수량' });
+    // 글로 답할 물음이 없으면 안내 · 입력창 안 글을 바꾸지 않는다
+    expect(log.queryByText('입력창에 답을 적어주세요.')).toBeNull();
+    expect(
+      screen.getByLabelText('AI에게 보낼 글').getAttribute('placeholder'),
+    ).toBe('원하는 조건을 적어주세요');
+
+    fireEvent.change(quantity, { target: { value: '3' } });
+    fireEvent.click(log.getByRole('button', { name: '적용' }));
+    await waitFor(() => expect(callsTo(calls, PATCH_ITEM_1)).toHaveLength(1));
+    fireEvent.click(log.getByRole('button', { name: '적용' }));
+    expect(callsTo(calls, PATCH_ITEM_1)).toHaveLength(1);
+  });
+
   it('채울 조건을 찾지 못하면 적을 조건을 알리고, 준비 중이라고 하지 않는다', async () => {
     renderScreen(singleQuote());
 

@@ -329,9 +329,26 @@ export type Ask = {
   itemNo: number | null;
   message: string;
   choices: AskChoice[];
+  /** 선택지 대신 물음 바로 아래에 두는 칸. 'quantity'면 수량 칸 (docs/screens.md 5장 103번) */
+  input?: 'quantity';
   /** 다시 해석할 때 보낼 답. 고른 선택지나 채운 칸으로 만들고, 아직 답하지 않았으면 null */
   answer: string | null;
 };
+
+/** 입력창에 글로만 답할 물음: 선택지도 칸도 없다 */
+export function needsTextAnswer(ask: Ask) {
+  return ask.choices.length === 0 && ask.input === undefined;
+}
+
+/**
+ * 글로 답할 물음이 하나뿐이면 입력창 안 글을 그 물음으로 바꾼다 (docs/screens.md 5장 104번).
+ * 서버 물음 끝의 마침표는 입력창 안 글 모양에 맞춰 뺀다. 둘 이상이거나 없으면 null
+ */
+export function textAskPlaceholder(asks: readonly Ask[]): string | null {
+  const texts = asks.filter(needsTextAnswer);
+  if (texts.length !== 1) return null;
+  return texts[0].message.trim().replace(/\.$/, '');
+}
 
 // 서버가 누락(missing)마다 만드는 질문 (backend intake-diagnostics)
 const MISSING_QUESTION = /^(\d+)번 품목의 (재질|수량)을 알려 ?주세요\.?$/;
@@ -397,6 +414,7 @@ export function buildAsks(
         itemNo: item.itemNo,
         message: '수량을 적어주세요',
         choices: [],
+        input: 'quantity',
         answer: quantity ? `${name} 수량: ${formatQuantity(quantity)}` : null,
       });
     }

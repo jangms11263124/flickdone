@@ -1,13 +1,14 @@
 'use client';
 
-import { useRef } from 'react';
+import { useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { LoaderCircle } from 'lucide-react';
+import { CircleAlert, LoaderCircle } from 'lucide-react';
 import { ChatLog } from '@/components/chat/chat-log';
 import { ChatBubble, ChatCard, ChatNote } from '@/components/chat/chat-message';
 import { ChoiceChips } from '@/components/chat/choice-chips';
 import { ExampleChips } from '@/components/chat/example-chips';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { MiddleTruncate } from '@/components/ui/middle-truncate';
 import { Sentences } from '@/components/ui/sentences';
 import { formatMoney, formatQuantity } from '@/lib/format';
@@ -43,12 +44,19 @@ import {
   appliedChange,
   applyPlan,
   editedKeys,
+  needsTextAnswer,
   type AppliedChange,
   type Ask,
   type AskChoice,
   type InterpretNotice,
   type Suggestion,
 } from '../utils/interpret';
+import {
+  MAX_QUANTITY,
+  MIN_QUANTITY,
+  QUANTITY_RANGE_ERROR,
+  parseQuantity,
+} from '../utils/item-options';
 import {
   SPEC_EXAMPLE,
   specEvidence,
@@ -446,6 +454,12 @@ function CurrentReply({
     }
     ai.choose(ask.key, choice.label);
   };
+  // 수량 칸에 넣은 값: 제작 조건 탭 수량 칸과 같이 고객이 고친 칸으로 저장한다
+  const fillQuantity = (item: DraftQuoteItem, quantity: number) => {
+    const patch = { quantity };
+    ai.markEdited(editedKeys(item, patch));
+    onUpdateItem(item.itemNo, patch);
+  };
 
   const usable = suggestions.filter((s) => s.usable);
   const unusable = suggestions.filter((s) => !s.usable);
@@ -533,6 +547,7 @@ function CurrentReply({
           priceable={priceable}
           named={named}
           onPick={pick}
+          onQuantity={fillQuantity}
           onSelectItem={onSelectItem}
           canAnswer={!ai.limitReached}
           disabled={disabled}
@@ -686,6 +701,8 @@ type AsksCardProps = {
   priceable: (itemNo: number) => boolean;
   named: boolean;
   onPick: (ask: Ask, choice: AskChoice) => void;
+  /** 수량 물음의 칸에 넣은 수량 */
+  onQuantity: (item: DraftQuoteItem, quantity: number) => void;
   onSelectItem: (itemNo: number) => void;
   /** 다시 해석할 수 있다 (회차 한도가 아님). 아니면 직접 답하라고 안내하지 않는다 */
   canAnswer: boolean;
@@ -694,7 +711,8 @@ type AsksCardProps = {
 
 /**
  * 되물음 (와이어프레임 v1.1 '재질을 골라 주세요'). 선택지는 고르면 바로 저장하고, 재질 선택지에는 그 재질로 만들 때의 금액을 붙인다.
- * 선택지가 없는 물음은 입력창으로 답한다 (docs/screens.md 5장 21 · 47번)
+ * 수량은 묻는 자리에서 칸으로 넣는다. 선택지도 칸도 없는 물음은 그 물음 바로 아래에 입력창으로 답하라고 알린다
+ * (docs/screens.md 5장 21 · 47 · 103번)
  */
 function AsksCard({
   asks,
@@ -702,6 +720,7 @@ function AsksCard({
   priceable,
   named,
   onPick,
+  onQuantity,
   onSelectItem,
   canAnswer,
   disabled,
@@ -734,17 +753,15 @@ function AsksCard({
     const key = priceKeys.get(`${ask.key}:${index}`);
     return key === undefined ? undefined : prices.get(key);
   };
-  const needsText = asks.some((ask) => ask.choices.length === 0);
 
   return (
     <ChatCard title={ASKS_TITLE}>
       <ul className="grid gap-4">
         {asks.map((ask) => {
-          const item = named
-            ? quote.items.find((i) => i.itemNo === ask.itemNo)
-            : undefined;
-          const quantity = quote.items.find((i) => i.itemNo === ask.itemNo)
-            ?.options.quantity;
+          const askedItem = quote.items.find((i) => i.itemNo === ask.itemNo);
+          // 파일이 여럿일 때만 물음 앞에 파일 이름을 붙인다
+          const item = named ? askedItem : undefined;
+          const quantity = askedItem?.options.quantity;
           // 금액을 알아보는 선택지가 있으면 받기 전부터 자리를 잡아 둔다 (받은 뒤 높이가 늘어 대화 끝이 가려지지 않게)
           const priced = ask.choices.some(
             (_, index) =>
@@ -791,6 +808,17 @@ function AsksCard({
                   disabled={disabled}
                 />
               )}
+              {ask.input === 'quantity' && askedItem && (
+                <AskQuantity
+                  value={askedItem.options.quantity}
+                  label={item ? `${item.file.name} 수량` : '수량'}
+                  onApply={(next) => onQuantity(askedItem, next)}
+                  disabled={disabled}
+                />
+              )}
+              {needsTextAnswer(ask) && canAnswer && (
+                <ChatNote>입력창에 답을 적어주세요.</ChatNote>
+              )}
               {priced && quantity && (
                 <p className="text-caption text-muted-foreground">
                   {formatQuantity(quantity)} 기준 · 부가세 별도
@@ -800,7 +828,82 @@ function AsksCard({
           );
         })}
       </ul>
-      {needsText && canAnswer && <ChatNote>입력창에 답을 적어주세요.</ChatNote>}
     </ChatCard>
+  );
+}
+
+/**
+ * 수량을 묻는 자리의 수량 칸 (docs/screens.md 5장 103번). 제작 조건 탭 수량과 같은 값 · 같은 범위이고,
+ * '적용'이나 Enter로 넣는다(치는 동안 저장하지 않는다). 넣은 수량이 저장되면 물음이 답한 것이 된다
+ */
+function AskQuantity({
+  value,
+  label,
+  onApply,
+  disabled,
+}: Readonly<{
+  value: number | null;
+  /** 칸 이름 (화면 읽기 프로그램용). 파일이 여럿이면 파일 이름을 붙인다 */
+  label: string;
+  onApply: (quantity: number) => void;
+  disabled: boolean;
+}>) {
+  const errorId = useId();
+  const [text, setText] = useState(value === null ? '' : String(value));
+  const [error, setError] = useState(false);
+  // 제작 조건 탭에서 고치거나 저장 실패로 되돌아가면 칸도 그 값으로 맞춘다
+  const [shown, setShown] = useState(value);
+  if (value !== shown) {
+    setShown(value);
+    setText(value === null ? '' : String(value));
+    setError(false);
+  }
+  const apply = () => {
+    const quantity = parseQuantity(text);
+    setError(quantity === null);
+    if (quantity !== null && quantity !== value) onApply(quantity);
+  };
+  return (
+    <div className="grid gap-2">
+      <div className="flex items-center gap-2">
+        <Input
+          type="number"
+          inputMode="numeric"
+          min={MIN_QUANTITY}
+          max={MAX_QUANTITY}
+          value={text}
+          aria-label={label}
+          aria-invalid={error || undefined}
+          aria-describedby={error ? errorId : undefined}
+          onChange={(event) => {
+            setText(event.currentTarget.value);
+            setError(false);
+          }}
+          onKeyDown={(event) => {
+            if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            apply();
+          }}
+          disabled={disabled}
+          className="w-24 text-center tabular-nums"
+        />
+        <span className="text-label text-muted-foreground">개</span>
+        {/* 카드 안에서 문제를 푸는 작은 행동이라 옅은 파랑 작은 버튼 (docs/ui-rules.md 2.2) */}
+        <Button variant="soft" size="sm" onClick={apply} disabled={disabled}>
+          적용
+        </Button>
+      </div>
+      {error && (
+        // 제출 단계 없이 버튼 · Enter에서 막히므로 바로 읽는다 (docs/ui-rules.md 10.4)
+        <p
+          id={errorId}
+          role="alert"
+          className="flex items-start gap-1.5 text-label text-danger"
+        >
+          <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          <span>{QUANTITY_RANGE_ERROR}</span>
+        </p>
+      )}
+    </div>
   );
 }

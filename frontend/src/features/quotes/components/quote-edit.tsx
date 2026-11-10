@@ -79,6 +79,7 @@ import {
   MAX_INTERPRET_TEXT,
   editedKeys,
   isStillApplied,
+  textAskPlaceholder,
 } from '../utils/interpret';
 import { copyableOptions, sameOptions } from '../utils/item-options';
 import { itemEstimateView, totalEstimateView } from '../utils/live-estimate';
@@ -463,6 +464,14 @@ function QuoteEditBody({
         : '조건은 ‘제작 조건’ 탭에서 골라주세요';
   } else if (ai.roundsLeft === 1)
     composerHint = '한 번 더 보낼 수 있어요. 남은 조건을 모두 적어주세요';
+  // AI 대화 탭에 글로만 답할 물음이 하나 남으면 입력창 안 글을 그 물음으로 바꾼다 (docs/screens.md 5장 104번)
+  const askPlaceholder =
+    tab === 'chat' &&
+    !ai.limitReached &&
+    !ai.interpreting &&
+    chat.pending === null
+      ? textAskPlaceholder(chat.asks)
+      : null;
   const goNext = () => {
     // 말로 만드는 칩을 보고 있으면 첫 파일로
     const next = genView ? items[0] : items[(selectedIndex + 1) % items.length];
@@ -787,6 +796,7 @@ function QuoteEditBody({
           }
           tab={tab}
           onTabChange={setChosenTab}
+          composerRef={composerRef}
           // 답할 물음이 남으면 탭 이름 옆에 노란 점. 노랑은 고객이 할 일 색이다 (docs/ui-rules.md 5.6)
           conditionsBadge={
             unanswered > 0 && (
@@ -981,7 +991,7 @@ function QuoteEditBody({
                   ? genPlaceholder
                   : tab === 'conditions'
                     ? CONDITIONS_TAB_PLACEHOLDER
-                    : CONDITION_PLACEHOLDER
+                    : (askPlaceholder ?? CONDITION_PLACEHOLDER)
               }
               value={message}
               onValueChange={setMessage}

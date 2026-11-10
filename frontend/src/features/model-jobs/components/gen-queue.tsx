@@ -16,12 +16,11 @@ import { JobCard, JobCardActions } from './job-card';
 export function GenQueue({
   job,
   onCancel,
-  canceling,
   cancelError,
 }: Readonly<{
   job: ModelJob;
+  /** '그만 만들기'를 눌렀다. 부모가 확인 창을 연다 (docs/ui-rules.md 2.12) */
   onCancel: () => void;
-  canceling: boolean;
   cancelError: string | null;
 }>) {
   const duration = typicalDuration(job.kind);
@@ -50,13 +49,8 @@ export function GenQueue({
         <Sentences text="창을 닫거나 다른 모델 조건을 골라도 순서는 그대로예요. 다 만들면 모델 칩에 표시하고 알려드려요." />
       </p>
       <JobCardActions error={cancelError}>
-        <Button
-          onClick={onCancel}
-          loading={canceling}
-          loadingText="그만두는 중"
-        >
-          그만 만들기
-        </Button>
+        {/* 되돌릴 수 없는 일이라 화면에서는 테두리 버튼, 빨강은 확인 창의 마지막 버튼에만 */}
+        <Button onClick={onCancel}>그만 만들기</Button>
       </JobCardActions>
     </JobCard>
   );

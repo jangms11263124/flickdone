@@ -5,6 +5,8 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
+  within,
 } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ModelJob } from '../api/model-jobs-api';
@@ -66,11 +68,130 @@ describe('ModelJobPanel', () => {
       '만들 차례를 기다리고 있어요. 앞에 2건이 있어요.',
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '그만 만들기' }));
+    // 카드의 그만 만들기는 테두리 버튼이고, 누르면 확인 창만 연다
+    const stop = screen.getByRole('button', { name: '그만 만들기' });
+    expect(stop.getAttribute('data-variant')).toBe('secondary');
+    fireEvent.click(stop);
+    expect(onCancel).not.toHaveBeenCalled();
+    const dialog = within(screen.getByRole('dialog'));
+    expect(dialog.getByText(/기다린 순서가 사라져요\./)).toBeTruthy();
+    fireEvent.click(dialog.getByRole('button', { name: '그만 만들기' }));
     expect(onCancel).toHaveBeenCalledTimes(1);
     expect(
       screen.queryByRole('button', { name: '시작된 화면 보기' }),
     ).toBeNull();
+  });
+
+  it('그만 만들기 확인 창: 계속 만들기에 포커스, 빨간 테두리는 마지막 버튼에만, 계속 만들기면 그대로', async () => {
+    const { onCancel } = renderPanel(modelJob({ status: 'GPU_RUNNING' }));
+    const stop = screen.getByRole('button', { name: '그만 만들기' });
+    stop.focus();
+    fireEvent.click(stop);
+
+    const dialog = within(
+      screen.getByRole('dialog', { name: '만들기를 그만할까요?' }),
+    );
+    expect(dialog.getByText(/지금까지 만든 모양은 사라져요\./)).toBeTruthy();
+    expect(dialog.getByText(/고른 값은 그대로 남아요\./)).toBeTruthy();
+    const keep = dialog.getByRole('button', { name: '계속 만들기' });
+    await waitFor(() => expect(document.activeElement).toBe(keep));
+    expect(keep.getAttribute('data-variant')).toBe('secondary');
+    expect(
+      dialog
+        .getByRole('button', { name: '그만 만들기' })
+        .getAttribute('data-variant'),
+    ).toBe('danger');
+
+    fireEvent.click(keep);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(onCancel).not.toHaveBeenCalled();
+    await waitFor(() => expect(document.activeElement).toBe(stop));
+  });
+
+  it('그만두는 동안은 창을 닫지 않고, 그만두지 못하면 창을 닫고 카드 버튼 위에 알린다', async () => {
+    const job = modelJob({ status: 'GPU_RUNNING' });
+    const props = {
+      job,
+      loadError: null,
+      onReload: vi.fn(),
+      onCancel: vi.fn(),
+      onRetry: vi.fn(),
+      retrying: false,
+      retryError: null,
+    };
+    const { rerender } = render(
+      <ModelJobPanel {...props} canceling={false} cancelError={null} />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '그만 만들기' }));
+    const confirm = within(screen.getByRole('dialog')).getByRole('button', {
+      name: '그만 만들기',
+    });
+    // 잠기기 전에 두 번 눌러도 요청은 하나
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
+    expect(props.onCancel).toHaveBeenCalledTimes(1);
+
+    rerender(<ModelJobPanel {...props} canceling cancelError={null} />);
+    const dialog = within(screen.getByRole('dialog'));
+    expect(
+      dialog
+        .getByRole('button', { name: '그만두는 중' })
+        .getAttribute('aria-busy'),
+    ).toBe('true');
+    expect(
+      (dialog.getByRole('button', { name: '계속 만들기' }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    expect(screen.getByRole('dialog')).toBeTruthy();
+
+    rerender(
+      <ModelJobPanel
+        {...props}
+        canceling={false}
+        cancelError="그만두지 못했어요. 다시 시도해주세요."
+      />,
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByRole('alert').textContent).toBe(
+      '그만두지 못했어요. 다시 시도해주세요.',
+    );
+  });
+
+  it('창을 연 사이 차례가 와 만들기 시작하면 창은 그대로 두고 본문만 맞춘다', () => {
+    const props = {
+      loadError: null,
+      onReload: vi.fn(),
+      onCancel: vi.fn(),
+      onRetry: vi.fn(),
+      retrying: false,
+      retryError: null,
+      canceling: false,
+      cancelError: null,
+    };
+    const { rerender } = render(
+      <ModelJobPanel {...props} job={modelJob({ queueAhead: 0 })} />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '그만 만들기' }));
+    rerender(
+      <ModelJobPanel {...props} job={modelJob({ status: 'GPU_RUNNING' })} />,
+    );
+
+    const dialog = within(screen.getByRole('dialog'));
+    expect(dialog.getByText(/지금까지 만든 모양은 사라져요\./)).toBeTruthy();
+    cleanup();
+
+    // 그사이 다 만들면 그만둘 것이 없어 창을 닫는다
+    const { rerender: again } = render(
+      <ModelJobPanel {...props} job={modelJob({ status: 'GPU_RUNNING' })} />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '그만 만들기' }));
+    again(
+      <ModelJobPanel {...props} job={modelJob({ status: 'SUCCEEDED' })}>
+        <p>결과 자리</p>
+      </ModelJobPanel>,
+    );
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('앞 건수를 모르면 그 줄을 빼고 보통 걸리는 시간만 보인다', () => {
@@ -128,22 +249,6 @@ describe('ModelJobPanel', () => {
     renderPanel(modelJob({ status: 'CPU_RUNNING', stage: 'MAKING_PRINTABLE' }));
 
     expect(screen.queryByRole('img')).toBeNull();
-  });
-
-  it('그만두는 중 · 그만두지 못함', () => {
-    renderPanel(modelJob({ status: 'GPU_RUNNING' }), {
-      canceling: true,
-      cancelError: '그만두지 못했어요. 다시 시도해주세요.',
-    });
-
-    expect(
-      screen
-        .getByRole('button', { name: '그만두는 중' })
-        .getAttribute('aria-busy'),
-    ).toBe('true');
-    expect(screen.getByRole('alert').textContent).toBe(
-      '그만두지 못했어요. 다시 시도해주세요.',
-    );
   });
 
   it('실패: 코드별 문구, 다시 할 수 있으면 다시 만들기(테두리) 하나, 꽉 찬 색 · 글 고치기 없음', () => {
