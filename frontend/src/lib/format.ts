@@ -28,6 +28,11 @@ export function formatQuantity(quantity: number) {
   return `${formatNumber(quantity)}개`;
 }
 
+/** 1200 → '1,200건' (주문 건수) */
+export function formatCount(count: number) {
+  return `${formatNumber(count)}건`;
+}
+
 const KST_DATE_TIME = new Intl.DateTimeFormat('ko-KR', {
   timeZone: 'Asia/Seoul',
   year: 'numeric',
