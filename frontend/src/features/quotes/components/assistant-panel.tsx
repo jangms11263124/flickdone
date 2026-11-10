@@ -201,20 +201,22 @@ function ConditionsPanel({
       {...tabPanelProps(id, 'conditions', active)}
       className="relative flex min-h-0 flex-1 flex-col"
     >
-      {/* 아래 흐림 · 버튼(높이 5rem)에 키보드로 옮겨 간 칸이 가리지 않게 그만큼 스크롤 여백을 둔다 */}
+      {/* 아래 흐림(높이 3rem)에 키보드로 옮겨 간 칸이 가리지 않게 그만큼 스크롤 여백을 둔다 */}
       <div
         ref={scrollRef}
-        className="min-h-0 flex-1 scroll-pb-20 overflow-y-auto px-4 pt-4"
+        className="min-h-0 flex-1 scroll-pb-12 overflow-y-auto px-4 pt-4"
       >
         <div ref={contentRef}>{conditions}</div>
       </div>
+      {/* 버튼은 조건 위에 띄우지 않고 칸 아래 자기 줄에 둔다. 띄우면 수량 · 희망 수령일 이름을 가린다.
+          스크롤 칸 끝은 흐려 아래에 더 있음을 보인다 */}
       {more && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 flex h-20 items-end justify-center bg-linear-to-t from-card to-transparent pb-2">
-          <Button
-            size="sm"
-            onClick={scrollToEnd}
-            className="pointer-events-auto bg-card shadow-surface"
-          >
+        <div className="relative flex shrink-0 justify-center pt-1">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-full h-12 bg-linear-to-t from-card to-transparent"
+          />
+          <Button size="sm" onClick={scrollToEnd}>
             아래 조건 더 보기
             <ChevronDown aria-hidden="true" />
           </Button>

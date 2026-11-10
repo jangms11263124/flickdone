@@ -240,7 +240,13 @@ describe('조건 바꾸기 대화상자 (05-2)', () => {
     );
 
     // 고강도는 연마만 되고 고정밀(0.05mm)이 없다 (test-interpret.ts 재질 목록)
-    expect(within(dialog).getByText('도색 불가')).toBeTruthy();
+    // 못 쓰는 후처리는 칩을 빼고 다른 재질에서 고를 수 있다고 알린다
+    expect(within(dialog).queryByRole('checkbox', { name: /도색/ })).toBeNull();
+    expect(
+      within(dialog).getByText(
+        '도색 · 투명 코팅은 다른 재질에서 고를 수 있어요',
+      ),
+    ).toBeTruthy();
     expect(
       within(dialog).queryByRole('checkbox', { name: /고정밀/ }),
     ).toBeNull();
