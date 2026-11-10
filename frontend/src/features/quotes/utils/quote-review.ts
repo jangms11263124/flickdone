@@ -51,10 +51,22 @@ export function reviewTargetNos(
   );
 }
 
-/** 예상 회신 시점 '10월 21일 (수) 18:00까지'. 응답에 없으면 null */
-export function expectedReplyText(review: QuoteSheet['review']) {
+export type ExpectedReply = { late: boolean; text: string };
+
+/**
+ * 06 검토 중 예상 회신. 시각 전이면 '10월 21일 (수) 18:00까지', 지났으면(같은 시각 포함) 지난 시각을 말하지 않고
+ * '예상보다 늦어지고 있어요.'(docs/ui-rules.md 5.14). 응답에 없거나 읽을 수 없는 시각이면 null
+ */
+export function expectedReply(
+  review: QuoteSheet['review'],
+  now: number = Date.now(),
+): ExpectedReply | null {
   const at = review?.expectedReplyAt;
-  return at ? `${formatKstDeadline(at)}까지` : null;
+  const time = at ? Date.parse(at) : Number.NaN;
+  if (!at || Number.isNaN(time)) return null;
+  return time <= now
+    ? { late: true, text: '예상보다 늦어지고 있어요.' }
+    : { late: false, text: `${formatKstDeadline(at)}까지` };
 }
 
 /**

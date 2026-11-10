@@ -8,6 +8,8 @@ import { Textarea } from '@/components/ui/textarea';
 import type { FieldErrors } from '@/features/auth/utils/auth-validation';
 import {
   SHIPPING_MAX,
+  address1Input,
+  postalCodeInput,
   type ShippingField,
   type ShippingValues,
 } from '../utils/order-shipping';
@@ -17,27 +19,36 @@ import {
 } from './address-search-dialog';
 
 /**
- * 05-3 받는 분 · 배송 카드 (F3-02 P1, S15P31D110-290). 우편번호 · 주소는 주소 찾기로만 채우고(읽기 전용 칸),
- * 칸을 눌러도 주소 찾기를 연다. 칸 name은 SHIPPING_FIELDS와 같아 제출할 때 첫 오류 칸으로 포커스를 옮길 수 있다
+ * 05-3 받는 분 · 배송 카드 (F3-02 P1, S15P31D110-290). 우편번호 · 주소는 주소 찾기로 채우고(읽기 전용 칸),
+ * 칸을 눌러도 주소 찾기를 연다. 주소 찾기에서 '직접 입력하기'를 고르면(불러오지 못함 · 찾는 주소 없음) 두 칸을
+ * 입력 칸으로 바꾼다(manualAddress, S15P31D110-332). 칸 name은 SHIPPING_FIELDS와 같아 제출할 때 첫 오류 칸으로 포커스를 옮길 수 있다
  */
 export function OrderShippingFields({
   values,
   errors,
   disabled,
+  manualAddress,
   onChange,
   onPickAddress,
+  onManualAddress,
 }: Readonly<{
   values: ShippingValues;
   errors: FieldErrors<ShippingField>;
   disabled: boolean;
+  /** 우편번호 · 주소를 직접 입력하는 중. 한 번 켜면 이 화면에 있는 동안 그대로다(주소 찾기로 다시 골라도 고칠 수 있다) */
+  manualAddress: boolean;
   onChange: (field: ShippingField, value: string) => void;
   onPickAddress: (address: PickedAddress) => void;
+  onManualAddress: () => void;
 }>) {
   const [searching, setSearching] = useState(false);
+  const postalRef = useRef<HTMLInputElement>(null);
   const detailRef = useRef<HTMLInputElement>(null);
   const openSearch = () => {
     if (!disabled) setSearching(true);
   };
+  // 직접 입력할 때는 칸을 눌러도 주소 찾기를 열지 않는다
+  const openSearchFromField = manualAddress ? undefined : openSearch;
 
   const text = (field: ShippingField) => ({
     name: field,
@@ -79,10 +90,16 @@ export function OrderShippingFields({
         <Field label="우편번호" error={errors.postalCode}>
           <div className="flex gap-2">
             <Input
+              ref={postalRef}
               name="postalCode"
               value={values.postalCode}
-              readOnly
-              onClick={openSearch}
+              readOnly={!manualAddress}
+              onClick={openSearchFromField}
+              onChange={(event) =>
+                onChange('postalCode', postalCodeInput(event.target.value))
+              }
+              inputMode="numeric"
+              placeholder={manualAddress ? '5자리 숫자' : undefined}
               autoComplete="shipping postal-code"
               className="w-32 tabular-nums"
             />
@@ -91,14 +108,24 @@ export function OrderShippingFields({
             </Button>
           </div>
         </Field>
-        <Field label="주소">
+        <Field label="주소" error={errors.address1}>
           {/* 긴 주소가 휴대폰에서 잘리지 않게 내용만큼 줄을 늘린다. field-sizing을 모르는 Safari를 위해 휴대폰은 두 줄 높이로 시작한다 */}
           <Textarea
             name="address1"
             value={values.address1}
-            readOnly
+            readOnly={!manualAddress}
             rows={1}
-            onClick={openSearch}
+            onClick={openSearchFromField}
+            onChange={(event) =>
+              onChange('address1', address1Input(event.target.value))
+            }
+            // 기본 주소는 한 줄이라 Enter로 줄을 바꾸지 않는다(긴 주소는 칸 폭에서 저절로 줄을 바꾼다)
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.nativeEvent.isComposing)
+                event.preventDefault();
+            }}
+            placeholder={manualAddress ? '도로명 또는 지번 주소' : undefined}
+            maxLength={SHIPPING_MAX.address1}
             autoComplete="shipping address-line1"
             className="min-h-12 resize-none field-sizing-content max-md:min-h-18"
           />
@@ -124,7 +151,9 @@ export function OrderShippingFields({
         open={searching}
         onOpenChange={setSearching}
         onPick={onPickAddress}
+        onManual={onManualAddress}
         focusAfterPick={() => detailRef.current?.focus()}
+        focusAfterManual={() => postalRef.current?.focus()}
       />
     </fieldset>
   );

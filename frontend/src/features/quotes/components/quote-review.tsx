@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import Link from 'next/link';
 import { ChevronDown } from 'lucide-react';
 import { QuoteStatusBadge } from '@/components/status/status-badge';
@@ -24,7 +24,7 @@ import {
   revisionLabel,
 } from '../utils/quote-sheet';
 import {
-  expectedReplyText,
+  expectedReply,
   reviewDfm,
   reviewTargetNos,
 } from '../utils/quote-review';
@@ -66,7 +66,7 @@ export function QuoteReview({
 }) {
   const rejected = quote.status === 'REJECTED';
   const notice = NOTICE[rejected ? 'REJECTED' : 'IN_REVIEW'];
-  const reply = rejected ? null : expectedReplyText(quote.review);
+  const reply = useExpectedReply(rejected ? null : quote.review);
   const reason = rejected ? (quote.rejection?.reason ?? null) : null;
   const repliedAt = rejected ? replyAt(quote) : null;
 
@@ -112,12 +112,17 @@ export function QuoteReview({
         ) : (
           <p className="text-body text-foreground">{notice.description}</p>
         )}
-        {reply && (
-          <p className="text-body text-foreground">
-            예상 회신{' '}
-            <span className="font-semibold tabular-nums">{reply}</span>
-          </p>
-        )}
+        {reply &&
+          (reply.late ? (
+            <p className="text-body font-semibold text-foreground">
+              {reply.text}
+            </p>
+          ) : (
+            <p className="text-body text-foreground">
+              예상 회신{' '}
+              <span className="font-semibold tabular-nums">{reply.text}</span>
+            </p>
+          ))}
         {repliedAt && (
           <p className="text-body text-foreground">
             회신{' '}
@@ -134,6 +139,25 @@ export function QuoteReview({
       {!rejected && <ReviewActions />}
     </div>
   );
+}
+
+// setTimeout이 받는 가장 긴 기다림(약 24.8일). 그보다 멀면 기다리지 않는다(그 전에 다시 열거나 새로 받는다)
+const MAX_TIMER_MS = 2 ** 31 - 1;
+
+/** 예상 회신. 화면을 띄워 둔 채 그 시각이 지나면 '예상보다 늦어지고 있어요.'로 바꾼다 */
+function useExpectedReply(review: Quote['review']) {
+  const [now, setNow] = useState(() => Date.now());
+  const reply = expectedReply(review, now);
+  const at = review?.expectedReplyAt;
+  const waiting = reply !== null && !reply.late;
+  useEffect(() => {
+    if (!waiting || !at) return;
+    const wait = Date.parse(at) - Date.now();
+    if (wait > MAX_TIMER_MS) return;
+    const timer = setTimeout(() => setNow(Date.now()), Math.max(0, wait) + 1);
+    return () => clearTimeout(timer);
+  }, [waiting, at]);
+  return reply;
 }
 
 const ACTIONS = 'grid grid-cols-2 gap-2 md:flex md:justify-end';
