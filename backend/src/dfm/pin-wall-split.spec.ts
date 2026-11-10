@@ -175,27 +175,34 @@ describe('S15P31D110-331 핀 분리 요약으로 미세 피처 동의 대상을 
     expect(check?.explanation).toContain(`약 ${shown}mm 이하`);
   });
 
-  it('뺀 핀이 없으면 판정은 WARN 그대로, 안내 문구·동의 제외', () => {
-    const evaluated = evaluateMeshAnalysis(
-      samplePricingPolicy,
-      item,
-      row({
-        pinSplit: {
-          state: 'NOT_NEEDED',
-          p01State: 'NOT_APPLIED',
-          minimumPinWidthMm: null,
-        },
-      }),
-    );
-    const check = rule(evaluated, 'MIN_FEATURE');
-    expect(evaluated.verdict).toBe('WARN');
-    expect(evaluated.warnRuleCodes).toContain('MIN_FEATURE');
-    expect(check).toMatchObject({
-      verdict: 'WARN',
-      pinSplit: 'NO_PIN_REMOVED',
-    });
-    expect(waivesAck(check!)).toBe(true);
-  });
+  // ABANDONED(NO_WALL_LEFT 등)는 핀을 찾았어도 벽 값에 남긴 것이라 '핀 없음'이라고 말하지 않는다
+  it.each(['NOT_NEEDED', 'NO_PIN', 'ABANDONED'])(
+    '%s: 뺀 핀이 없으면 판정은 WARN 그대로, 안내 문구·동의 제외',
+    (localState) => {
+      const evaluated = evaluateMeshAnalysis(
+        samplePricingPolicy,
+        item,
+        row({
+          pinSplit: {
+            state: localState,
+            p01State: 'NOT_APPLIED',
+            minimumPinWidthMm: null,
+          },
+        }),
+      );
+      const check = rule(evaluated, 'MIN_FEATURE');
+      expect(evaluated.verdict).toBe('WARN');
+      expect(evaluated.warnRuleCodes).toContain('MIN_FEATURE');
+      expect(check).toMatchObject({
+        verdict: 'WARN',
+        pinSplit: 'NO_PIN_REMOVED',
+      });
+      expect(check?.explanation).toBe(
+        '돌출부 두께는 자동으로 재지 못했어요. 가는 부분은 벽 두께 검사에서 함께 확인했어요.',
+      );
+      expect(waivesAck(check!)).toBe(true);
+    },
+  );
 
   it.each([
     ['저장 전 분석', undefined],

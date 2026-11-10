@@ -604,7 +604,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 
 **DFM 설명 출처** (`dfm.checks[].explanationSource`): `DEFAULT` = 규칙 기본 문구, `AI` = 견적 확정 뒤 AI가 고객 언어로 바꾼 설명([12.2](#122-ai-모듈), ERD 4.12). 견적 받기 응답은 늘 `DEFAULT`이고, WARN·FAIL 설명은 몇 초 뒤 `AI`로 바뀔 수 있다(바뀌면 `QUOTE_UPDATED`). 이 응답·리비전 상세·검토 건 상세가 같은 값을 준다. 미리보기(`estimate`)는 저장 전이라 늘 `DEFAULT`. 배지 등 표시는 FE가 정한다
 
-**주문 동의 대상** (`dfm.checks[].ackRequired`): 주문할 때 고객 동의가 필요한 경고면 `true`. WARN이어도 핀이 없는 미측정 미세 피처 안내는 `false`이고(결정 DFM-11), PASS·FAIL은 늘 `false`. 미리보기·견적 받기·리비전 상세가 같은 값을 준다. FE는 `ackRequired`인 항목만 동의 체크에 넣는다
+**주문 동의 대상** (`dfm.checks[].ackRequired`): 주문할 때 고객 동의가 필요한 경고면 `true`. WARN이어도 핀이 없는 미측정 미세 피처 안내는 `false`이고(결정 DFM-11), PASS·FAIL은 늘 `false`. 미리보기·견적 받기·리비전 상세가 같은 값을 준다. FE는 `ackRequired`인 항목만 동의 체크에 넣어야 한다(FE 반영 전에는 모든 WARN을 동의 체크에 보여 주지만, 주문의 `acknowledgedWarnRules`에는 `ackRequired`인 항목만 저장된다)
 
 **고객 응답과 운영자 응답**
 - 고객 응답의 `price`는 `unitPrice`·`quantityDiscountRate`·`lineFixedCost`·`lineTotal`만. 고객 견적서에 마진을 보여 주지 않으며, 원가 항목을 보여 주면 마진이 역산되므로 재료비·장비비·후공정비·원가·마진율·마진·RAG 계수도 함께 뺀다. `pricingSource = MANUAL`인 품목도 고객 응답 형식은 같다
@@ -1697,7 +1697,7 @@ POST /svc_8Kd2xQaP1z/revoke → 200
 
 | `state` · `p01State` | 문구 | `ackRequired` |
 | --- | --- | --- |
-| 둘 다 `NOT_NEEDED`·`NO_PIN`·`ABANDONED`·`NOT_APPLIED` | 형상 검사에서 가는 핀은 찾지 못했다는 안내 | `false` |
+| 둘 다 `NOT_NEEDED`·`NO_PIN`·`ABANDONED`·`NOT_APPLIED` | 가는 부분은 벽 두께 검사에서 함께 확인했다는 안내(핀을 벽 값에서 빼지 않았으므로) | `false` |
 | 하나라도 `APPLIED`, 굵기 < 정책 `min_feature_warn_mm` | "약 N mm 이하로 가는 부분이 있어요"(0.1mm 올림) | `true` |
 | 하나라도 `APPLIED`, 굵기 null·기준 이상 | "가는 핀이 있어요. 굵기를 다 재지 못해 확인이 필요해요." | `true` |
 | 값 없음(저장 전 분석)·null·처음 보는 값 | DFM-10 미측정 문구 그대로 | `true` |

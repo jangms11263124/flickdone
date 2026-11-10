@@ -173,7 +173,7 @@ class LocalSubscriptionTests(unittest.TestCase):
         self.assertEqual(worker.handle(self.queue.pull()[0]), "REUSED")
         self.assertEqual(self.database.row(again["jobId"])["status"], "SUCCEEDED")
 
-    def test_pin_split_summary_is_stored_and_old_rows_stay_null(self):
+    def test_pin_split_summary_is_stored_and_missing_diagnostics_stay_null(self):
         self.database.fixture()
         result = unmeasured_feature()
         result["analysisDiagnostics"] = {

@@ -2095,7 +2095,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
       '뺀 핀 없음 → 안내·동의 제외',
       { state: 'NOT_NEEDED', p01State: 'NOT_APPLIED', minimumPinWidthMm: null },
       false,
-      '가는 핀은 찾지 못했어요',
+      '가는 부분은 벽 두께 검사에서 함께 확인했어요',
     ],
     [
       '0.145mm 핀 → 경고·동의',

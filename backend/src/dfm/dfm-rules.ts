@@ -92,7 +92,8 @@ export function checkUnmeasuredFeature(
       ...checkResult(
         'MIN_FEATURE',
         'WARN',
-        '돌출부 두께는 자동으로 재지 못했지만, 형상 검사에서 가는 핀은 찾지 못했어요.',
+        // ABANDONED는 핀을 찾았어도 벽 값에 남긴 것이라 '핀이 없다'고 말하지 않는다 (DFM-11)
+        '돌출부 두께는 자동으로 재지 못했어요. 가는 부분은 벽 두께 검사에서 함께 확인했어요.',
         null,
         limit,
         'MM',
