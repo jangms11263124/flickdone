@@ -171,7 +171,7 @@ export function ExhibitGuide() {
       {exhibit && (
         <section
           aria-labelledby="exhibit-title"
-          className="grid gap-4 rounded-card border border-border bg-card p-6 max-sm:border-0 max-sm:px-0"
+          className="grid gap-4 rounded-card border border-border bg-card p-6 max-sm:p-4"
         >
           <div className="grid gap-1">
             <p className="text-label text-muted-foreground">
