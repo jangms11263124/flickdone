@@ -43,8 +43,10 @@ export function productionFileFailure(error: unknown): ProductionFileFailure {
         true,
       );
     case 'UNIT_CONVERSION_REQUIRED':
+      // 주문을 만들 때 같은 규칙으로 검사하고 품목의 출력 분석도 그때 고정되므로, 주문된 품목에서는 데이터가 깨졌을 때만 나온다.
+      // 운영자는 주문된 품목을 다시 분석할 수 없어 '다시 분석하라'고 안내하지 않는다
       return failure(
-        '단위가 inch인 파일인데 mm로 바꾼 출력용 파일이 아직 없어요. 원본으로 대신 받을 수 없어요. 파일을 다시 분석한 뒤 받아주세요.',
+        '출력용 파일 정보가 맞지 않아요. 원본으로 대신 받을 수 없어요. 관리자에게 알려주세요.',
       );
     case 'FILE_DELETED':
       return failure('원본 파일이 삭제돼 출력용 파일을 받을 수 없어요.');

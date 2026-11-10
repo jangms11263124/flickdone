@@ -35,10 +35,14 @@ describe('productionFileFailure', () => {
     expect(failure(404, 'NOT_FOUND')).toMatchObject({ outdated: true });
   });
 
-  it('inch 파일에 mm 출력용 파일이 없으면 원본으로 대신 받을 수 없다고 알린다', () => {
+  it('mm 출력용 파일 정보가 맞지 않으면(409) 관리자에게 알리라고 하고, 할 수 없는 재분석은 안내하지 않는다', () => {
+    // 주문을 만들 때 같은 규칙으로 검사하므로 주문된 품목에서는 데이터가 깨졌을 때만 나온다
     const result = failure(409, 'UNIT_CONVERSION_REQUIRED');
     expect(result.outdated).toBe(false);
+    expect(result.message).toContain('출력용 파일 정보가 맞지 않아요');
     expect(result.message).toContain('원본으로 대신 받을 수 없어요');
+    expect(result.message).toContain('관리자에게 알려주세요');
+    expect(result.message).not.toContain('다시 분석');
   });
 
   it.each([

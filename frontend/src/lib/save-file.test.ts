@@ -42,34 +42,23 @@ describe('saveFile', () => {
 });
 
 describe('startDownload', () => {
-  it('보이지 않는 링크로 주소를 열어 받기를 시작하고 링크는 바로 뺀다(새 창 없음)', () => {
-    const clicked: {
-      href: string;
-      target: string;
-      rel: string;
-      inDocument: boolean;
-    }[] = [];
-    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
-      this: HTMLAnchorElement,
-    ) {
-      clicked.push({
-        href: this.href,
-        target: this.target,
-        rel: this.rel,
-        inDocument: document.body.contains(this),
-      });
-    });
+  it('보이지 않는 틀(iframe)로 주소를 열어 현재 화면을 떠나지 않고, 틀은 잠시 뒤에 뺀다', () => {
+    vi.useFakeTimers();
+    const url = 'https://storage.example.com/output.stl?X-Amz=1';
 
-    startDownload('https://storage.example.com/output.stl?X-Amz=1');
+    startDownload(url);
 
-    expect(clicked).toEqual([
-      {
-        href: 'https://storage.example.com/output.stl?X-Amz=1',
-        target: '',
-        rel: 'noopener',
-        inDocument: true,
-      },
-    ]);
+    const frame = document.querySelector('iframe');
+    expect(frame?.getAttribute('src')).toBe(url);
+    expect(frame?.hidden).toBe(true);
+    expect(frame?.getAttribute('aria-hidden')).toBe('true');
+    expect(frame?.tabIndex).toBe(-1);
+    // 링크를 눌러 현재 탭으로 열지 않는다(저장소 오류 페이지로 화면이 넘어가지 않게)
     expect(document.querySelector('a')).toBeNull();
+
+    vi.advanceTimersByTime(30_000);
+    expect(document.querySelector('iframe')).not.toBeNull();
+    vi.runAllTimers();
+    expect(document.querySelector('iframe')).toBeNull();
   });
 });
