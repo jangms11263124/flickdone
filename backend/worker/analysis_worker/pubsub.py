@@ -3,6 +3,8 @@
 import base64
 from dataclasses import dataclass
 import json
+import threading
+import time
 
 import httpx
 
@@ -28,6 +30,10 @@ class Message:
 
 class KakaoSubscription:
     def __init__(self, settings: Settings, *, transport=None):
+        self._ack_lock = threading.Lock()
+        self._ack_ids = {}
+        # Dev/QA subscriptions have a 600-second ACK deadline.
+        self._renew_at = time.monotonic() + 300
         self.url = (
             f"{settings.pubsub_endpoint}/v2/subscriptions/{settings.subscription_id}"
         )
@@ -58,6 +64,9 @@ class KakaoSubscription:
             raise WorkerError("PUBSUB_UNAVAILABLE") from exc
 
     def pull(self):
+        # Each worker handles one message at a time; discard a previous failed ACK mapping.
+        with self._ack_lock:
+            self._ack_ids.clear()
         result = self._post("pull", {"maxMessages": 1, "waitTime": "20s"})
         if not isinstance(result, dict) or not isinstance(
             result.get("receivedMessages", []), list
@@ -80,9 +89,39 @@ class KakaoSubscription:
         return messages
 
     def ack(self, message: Message):
-        result = self._post("acknowledge", {"ackIds": [message.ack_id]})
-        if not isinstance(result, dict) or result.get("failure"):
-            raise WorkerError("PUBSUB_ACK_FAILED")
+        with self._ack_lock:
+            ack_id = self._ack_ids.get(message.ack_id, message.ack_id)
+            result = self._post("acknowledge", {"ackIds": [ack_id]})
+            if not isinstance(result, dict) or result.get("failure"):
+                raise WorkerError("PUBSUB_ACK_FAILED")
+            self._ack_ids.pop(message.ack_id, None)
+
+    def renew(self, message: Message):
+        with self._ack_lock:
+            if time.monotonic() < self._renew_at:
+                return
+            ack_id = self._ack_ids.get(message.ack_id, message.ack_id)
+            result = self._post(
+                "modifyAckDeadline",
+                {
+                    "ackIds": [ack_id],
+                    "ackAction": "extend",
+                },
+            )
+            if not isinstance(result, dict) or result.get("failure"):
+                raise WorkerError("PUBSUB_ACK_RENEW_FAILED")
+            success = result.get("success")
+            if (
+                not isinstance(success, list)
+                or len(success) != 1
+                or not isinstance(success[0], dict)
+                or success[0].get("ackId") != ack_id
+                or not isinstance(success[0].get("reissuedAckId"), str)
+                or not success[0]["reissuedAckId"]
+            ):
+                raise WorkerError("PUBSUB_ACK_RENEW_FAILED")
+            self._ack_ids[message.ack_id] = success[0]["reissuedAckId"]
+            self._renew_at = time.monotonic() + 300
 
     def close(self):
         self.client.close()

@@ -44,7 +44,7 @@ class CpuWorker:
             self.queue.ack(message)
             return "SKIPPED"
         try:
-            stored = self.execute(claim)
+            stored = self.execute(claim, message)
         except LeaseLost:
             # 갱신 실패만으로 ACK하지 않는다. 취소·다른 실행·실제 만료를 DB에서 재확인한다.
             if not self.repository.fenced_out(claim):
@@ -67,9 +67,14 @@ class CpuWorker:
         self.queue.ack(message)
         return outcome
 
-    def execute(self, claim):
+    def execute(self, claim, message):
         with (
-            CpuLease(self.repository, claim, interval=20) as lease,
+            CpuLease(
+                self.repository,
+                claim,
+                interval=20,
+                renew_message=lambda: self.queue.renew(message),
+            ) as lease,
             tempfile.TemporaryDirectory(prefix="nl3d-cpu-") as temp,
         ):
             directory = Path(temp)
