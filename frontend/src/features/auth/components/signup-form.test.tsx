@@ -117,6 +117,17 @@ describe('SignupForm', () => {
     expect(input('비밀번호 확인').value).toBe(TYPED_PASSWORD);
   });
 
+  it('탭 없이 제목을 두고, 약관은 묶음 이름으로 읽히며 이용약관은 배지 없이 전문 준비 중 글자로 둔다', () => {
+    renderSignup();
+
+    expect(screen.queryByRole('navigation')).toBeNull();
+    expect(screen.getByRole('heading', { name: '회원가입' })).toBeTruthy();
+    expect(screen.getByRole('group', { name: '약관 동의' })).toBeTruthy();
+    expect(screen.getByText('전문 준비 중')).toBeTruthy();
+    expect(screen.queryByText('준비 중')).toBeNull();
+    expect(screen.getAllByRole('link', { name: '로그인' })).toHaveLength(1);
+  });
+
   it('체크한 필수 약관 동의를 가입 요청에 함께 보낸다 (S15P31D110-206)', async () => {
     const calls = fakeBackend({
       'POST /api/v1/auth/signup': () => apiError(409, 'EMAIL_ALREADY_EXISTS'),

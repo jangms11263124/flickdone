@@ -9,6 +9,7 @@ import {
   type FormEvent,
 } from 'react';
 import { flushSync } from 'react-dom';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { CircleCheck, MailX } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -28,6 +29,7 @@ import {
 } from '../utils/auth-validation';
 import { focusField } from '../utils/focus-field';
 import {
+  LOGIN_PATH,
   PASSWORD_RESET_PATH,
   homePathFor,
   loginAfterPasswordChangeHref,
@@ -159,7 +161,7 @@ export function PasswordResetChange({ token }: Readonly<{ token: string }>) {
   return (
     <AuthFrame>
       <h1 id="auth-title" className="text-section">
-        새 비밀번호 설정
+        새 비밀번호를 정해주세요
       </h1>
       {/* 화면이 준비되기 전에 제출돼도 비밀번호가 주소(GET)에 붙지 않게 POST로 둔다 */}
       <form
@@ -181,12 +183,20 @@ export function PasswordResetChange({ token }: Readonly<{ token: string }>) {
           variant="primary"
           loading={pending || changed}
           loadingText="바꾸는 중"
-          // 소셜 버튼이 없어 알약형 그대로 둔다(모서리 12px는 01 · 01-2 제출 버튼만, docs/ui-rules.md 2.4)
           className="w-full"
         >
           비밀번호 바꾸기
         </Button>
       </form>
+      {/* 메일 링크로 바로 온 화면이라 바꾸지 않고 나갈 길을 둔다 (재설정 요청 화면과 같음) */}
+      <p className="text-center">
+        <Link
+          href={LOGIN_PATH}
+          className="inline-flex min-h-11 items-center text-label text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+        >
+          로그인으로 돌아가기
+        </Link>
+      </p>
     </AuthFrame>
   );
 }

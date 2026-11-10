@@ -22,6 +22,7 @@ import { useHandedOverEmail } from '../hooks/use-handed-over-email';
 import { useSignedInRedirect } from '../hooks/use-signed-in-redirect';
 import { startSession, useSessionStore } from '../stores/session-store';
 import {
+  INVALID_CREDENTIALS_MESSAGE,
   LOGIN_FAILED_MESSAGE,
   loginFailure,
 } from '../utils/auth-error-message';
@@ -40,7 +41,7 @@ import {
   quoteNoFromNext,
   signupHref,
 } from '../utils/login-redirect';
-import { AUTH_BUTTON_SHAPE, AuthCard, FormAlert } from './auth-card';
+import { AuthCard, FormAlert } from './auth-card';
 import { SocialSignIn } from './social-sign-in';
 
 /** 비밀번호만 비운다(이메일은 남긴다). 이미 비었으면 그대로 */
@@ -49,9 +50,9 @@ const withoutPassword = (current: LoginValues): LoginValues =>
 
 /**
  * 01 로그인 (F3-01, F4-04). 이메일 · 비밀번호로 로그인하고 돌아갈 주소(next)나 역할별 기본 화면으로 보낸다.
- * 비밀번호 찾기는 재설정 화면(/password-reset)으로 간다. 로그인 유지를 체크하면 14일 동안 로그인이 유지되고,
+ * 비밀번호 찾기는 재설정 화면(/password-reset)으로 간다. 비밀번호 칸 오른쪽 위와, 이메일 · 비밀번호가 틀린 알림 아래에 둔다. 로그인 유지를 체크하면 14일 동안 로그인이 유지되고,
  * 체크하지 않으면 브라우저를 닫을 때 로그아웃된다(늦어도 하루 뒤, docs/api.md 2장 POST /auth/login).
- * 소셜 로그인(기업이 나중에 연결)은 "준비 중"으로 보이되 누를 수 없다 (docs/screens.md 4장 · 5장 15 · 90번)
+ * 소셜 로그인(기업이 나중에 연결)은 붙일 때까지 숨긴다 (social-sign-in, docs/screens.md 4장 · 5장 15 · 90번)
  */
 export function LoginForm() {
   const searchParams = useSearchParams();
@@ -148,7 +149,7 @@ export function LoginForm() {
   };
 
   return (
-    <AuthCard mode="login" next={next}>
+    <AuthCard mode="login">
       {notice && (
         <p className="flex items-start gap-2 rounded-field bg-info-bg px-3 py-2.5 text-label">
           <Info
@@ -180,15 +181,25 @@ export function LoginForm() {
             onChange={change('email')}
           />
         </Field>
-        {/* 길이 규칙(8자 이상)은 가입에서만 안내한다 (docs/screens.md 5장 13번) */}
-        <Field label="비밀번호" error={errors.password}>
-          <PasswordInput
-            name="password"
-            autoComplete="current-password"
-            value={values.password}
-            onChange={change('password')}
-          />
-        </Field>
+        {/* 길이 규칙(8자 이상)은 가입에서만 안내한다 (docs/screens.md 5장 13번).
+            비밀번호 찾기는 막히는 그 자리(라벨 줄 오른쪽)에 둔다. 키보드로는 비밀번호 칸 다음에 닿도록 칸 뒤에 두고 위로 띄운다 */}
+        <div className="relative">
+          <Field label="비밀번호" error={errors.password}>
+            <PasswordInput
+              name="password"
+              autoComplete="current-password"
+              value={values.password}
+              onChange={change('password')}
+            />
+          </Field>
+          <Link
+            href={PASSWORD_RESET_PATH}
+            // 라벨 줄(20px)에 글자를 맞춘다. 누르는 영역(44px)은 아래 입력 칸을 덮지 않게 위로 더 넓힌다(칸 사이 20px)
+            className="absolute top-0 right-0 text-label text-muted-foreground underline-offset-4 after:absolute after:-inset-x-2 after:-top-5 after:-bottom-1 hover:text-foreground hover:underline"
+          >
+            비밀번호 찾기
+          </Link>
+        </div>
 
         <label className="flex min-h-11 cursor-pointer items-center gap-2 justify-self-start text-label">
           <input
@@ -201,36 +212,47 @@ export function LoginForm() {
           로그인 유지
         </label>
 
-        {formError && <FormAlert>{formError}</FormAlert>}
+        {formError && (
+          <FormAlert
+            action={
+              // 틀렸다는 알림 바로 아래에서 다음 할 일(비밀번호 찾기)을 누를 수 있게 한다
+              formError === INVALID_CREDENTIALS_MESSAGE && (
+                <Link
+                  href={PASSWORD_RESET_PATH}
+                  className="font-semibold underline underline-offset-4"
+                >
+                  비밀번호 찾기
+                </Link>
+              )
+            }
+          >
+            {formError}
+          </FormAlert>
+        )}
 
         <Button
           type="submit"
           variant="primary"
           loading={pending || signedIn}
           loadingText="로그인하는 중"
-          // 아래 소셜 버튼과 같은 모양 (알약형 대신 모서리 12px)
-          className={AUTH_BUTTON_SHAPE}
+          className="w-full"
         >
           로그인
         </Button>
       </form>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 text-label text-muted-foreground">
-        <Link
-          href={PASSWORD_RESET_PATH}
-          className="inline-flex min-h-11 items-center underline-offset-4 hover:text-foreground hover:underline"
-        >
-          비밀번호 찾기
-        </Link>
+      <SocialSignIn action="로그인" />
+
+      <p className="text-center text-label text-muted-foreground">
+        처음이세요?{' '}
         <Link
           href={signupHref(next)}
-          className="inline-flex min-h-11 items-center underline-offset-4 hover:text-foreground hover:underline"
+          // 문장 안 링크라 줄 높이는 두고, 누르는 영역만 위아래로 넓힌다(44px)
+          className="relative font-semibold text-foreground underline underline-offset-4 after:absolute after:-inset-x-2 after:-inset-y-3.5"
         >
           회원가입
         </Link>
-      </div>
-
-      <SocialSignIn action="로그인" />
+      </p>
     </AuthCard>
   );
 }
