@@ -122,6 +122,22 @@ export function dfmMeasureText({
   return parts.length > 0 ? parts.join(' · ') : null;
 }
 
+// 있다(1) · 없다(0)로 재는 규칙. 숫자로 보이면 '측정 0 · 기준 0'이 되어 판정 · 설명으로만 알린다 (BE dfm-rules.ts checkCavity)
+const PRESENCE_RULES = new Set<string>(['ENCLOSED_CAVITY']);
+
+/**
+ * 고객 화면(05 · 05-3 · 06)의 측정값 · 기준값 문구. 있다 · 없다로 재는 규칙(밀폐 공동)은 null.
+ * 운영 검토 큐는 값을 그대로 보도록 dfmMeasureText를 쓴다
+ */
+export function customerMeasureText(
+  check: Pick<DfmCheck, 'ruleCode' | 'measured' | 'threshold'>,
+) {
+  return PRESENCE_RULES.has(check.ruleCode) ? null : dfmMeasureText(check);
+}
+
+/** 판정은 제작 어려움인데 그 규칙이 응답에 없을 때 (BE 판정상 생기지 않지만 '문제 없음'으로 보이지 않게, docs/ui-rules.md 5.12) */
+export const DFM_FAIL_UNLISTED = '제작이 어려운 부분이 있어요.';
+
 /** 품목마다 DFM 설명과 출처를 한 줄씩 이은 글 (설명이 바뀌었는지 비교용) */
 function explanationsText(quote: QuoteSheet) {
   return quote.items

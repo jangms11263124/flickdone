@@ -1,6 +1,6 @@
 import type { QuoteSheetItem } from '../api/quote-sheet-api';
 import { SHIPPING_CONSENT_MESSAGE } from './order-shipping';
-import { dfmMeasureText, dfmRuleName, itemTitle } from './quote-sheet';
+import { customerMeasureText, dfmRuleName, itemTitle } from './quote-sheet';
 
 export type OrderWarning = {
   /** 체크 상태를 담는 키 '품목 번호:규칙 순서' */
@@ -31,7 +31,7 @@ export function orderWarnings(items: readonly QuoteSheetItem[]) {
             {
               key: `${item.itemNo}:${index}`,
               rule: dfmRuleName(check.ruleCode),
-              measure: dfmMeasureText(check),
+              measure: customerMeasureText(check),
               explanation: check.explanation,
             },
           ]
