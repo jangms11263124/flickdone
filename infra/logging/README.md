@@ -130,3 +130,25 @@ Dev 웹·워커 Alloy를 기동했고, 기존 백엔드·CPU 워커 stdout에 �
 참고: [Loki 보관 정책](https://grafana.com/docs/loki/latest/operations/storage/retention/),
 [Alloy Docker 수집](https://grafana.com/docs/alloy/latest/reference/components/loki/loki.source.docker/),
 [Caddy Basic 인증](https://caddyserver.com/docs/caddyfile/directives/basic_auth).
+
+## 서비스 로그 대시보드
+
+Grafana의 Dashboards → Flickdone → **Flickdone 서비스 로그**에서 조회한다.
+환경(DEV·QA), 서버, 서비스, 로그 수준, 검색어 필터가 두 패널에 함께 적용된다.
+시간은 한국 시간·최근 30분, 자동 새로고침은 30초, 로그는 최대 500줄이다.
+QA 수집기를 연결하기 전에는 QA에서 데이터가 없는 것이 정상이다.
+로그 수준은 현재 텍스트에서 단어를 찾는 필터이며 정확한 장애·작업 건수를 의미하지 않는다.
+
+원본은 [Sadlil의 Logs / App 13639](https://grafana.com/grafana/dashboards/13639-logs-app/),
+리비전 2다. 로그량·상세 로그의 두 패널 구조를 유지하고 구형 graph 패널을 timeseries로,
+job 선택을 environment·server·service 선택으로 변경했다. 혼합 형식 로그를 손상시키지 않도록
+일괄 logfmt 파싱은 제거했다. 검색어는 JSON 문자열로 이스케이프하고 변수는 URL에 유지한다.
+
+`dashboards.yml`과 `dashboards/`도 서버 배포 폴더에 복사한다.
+Grafana 서비스만 재생성하면 파일 기반으로 별도 UID의 대시보드가 등록된다.
+기존 Grafana 데이터 볼륨과 사용자 대시보드는 보존한다. 수정은 JSON 파일을 기준으로 하며,
+UI에서 실험할 때는 복사본으로 저장한다. 템플릿 업데이트를 자동으로 가져오지 않는다.
+
+2026-11-10 검증: Grafana API에서 provisioned 대시보드·패널 2개·변수 5개 등록을 확인했다.
+Grafana 데이터 소스 프록시를 통한 Dev 로그 조회와 Dev·QA 분리, 오류 필터, 따옴표·역슬래시
+검색 쿼리를 검증했다. QA는 데이터 없음이며, 브라우저 화면의 실제 선택 동작은 별도 확인한다.

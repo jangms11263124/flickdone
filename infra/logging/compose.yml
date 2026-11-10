@@ -24,6 +24,8 @@ services:
     volumes:
       - grafana-data:/var/lib/grafana
       - ./datasource.yml:/etc/grafana/provisioning/datasources/loki.yml:ro
+      - ./dashboards.yml:/etc/grafana/provisioning/dashboards/flickdone.yml:ro
+      - ./dashboards:/var/lib/grafana/dashboards:ro
     ports: ['127.0.0.1:3000:3000']
     restart: unless-stopped
     mem_limit: 1g
