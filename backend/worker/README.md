@@ -209,3 +209,16 @@ Linux에서는 venv의 `bin/python`과 `PYTHONPATH` 구분자 `:`를 쓴다. `ba
 - 활성 가격 정책의 `snapshot.settings.DFM`와 기본 장비 크기를 사용한다. 활성 정책이 **없는 개발 DB만** DfmRules 기본값(0.4mm·0.3mm·0.3·200×125×210mm)을 쓴다. 존재하는 정책이 손상되면 임의 기본값으로 성공시키지 않는다.
 - 자식에는 DB·S3·Pub/Sub·Qwen 비밀을 주지 않는다. Windows venv 실행기 아래 생기는 실제 Python PID를 직접 실행하도록 CPU 경로만 선택 옵션을 사용한다. RSS 감시·강제 종료가 실행기만 감시하는 일을 막는다.
 - 5GiB RSS는 기존 3.3~3.8GB 관측에 여유를 둔 잠정값이다. 16GB VM에서 두 워커를 같이 돌릴 때 하드 컨테이너 한도·동시 실행·임시 디스크·CPU 스레드는 C10으로 확정해야 한다. 각 워커 동시 처리 1건이라도 두 워커 합계는 2건이다.
+
+### CPU 작업의 Pub/Sub ACK 갱신
+
+CPU 워커는 DB 결과를 확정한 뒤 ACK하므로, 처리 중 구독의 대기 시간이 끝나지 않도록
+DB heartbeat(20초)에서 확인하고 약 300초마다 ACK 제한을 연장한다. 현재 구독 제한은 600초다.
+KakaoCloud 실제 v2 응답 기준으로 `modifyAckDeadline`에 `ackAction: "extend"`를 보내고,
+`success[].ackId`·`reissuedAckId`를 검증해 새 ID로 다음 갱신 및 최종 ACK를 보낸다.
+갱신과 최종 ACK는 같은 잠금으로 직렬화한다. 통신 오류·HTTP 429·5xx는 다음 heartbeat에서 재시도한다. 수신 또는 마지막 갱신 요청 시작부터
+540초가 지나도록 회복하지 못하면 lease 상실로 처리한다. 인증 거부·잘못된 응답은 즉시 중단하며,
+DB에서 점유 상실을 확인하지 못한 작업을 임의로 ACK하지 않는다.
+
+형상 분석은 기존처럼 DB 점유 직후 ACK한다. 측정 중에는 DB lease로 복구하므로
+Pub/Sub 갱신 대상이 아니다. 로컬 모드의 메시지 갱신은 아무 동작도 하지 않는다.

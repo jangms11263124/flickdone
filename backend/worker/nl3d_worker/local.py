@@ -22,5 +22,8 @@ class LocalSubscription:
     def ack(self, _message):
         pass
 
+    def renew(self, _message):
+        pass
+
     def close(self):
         pass
