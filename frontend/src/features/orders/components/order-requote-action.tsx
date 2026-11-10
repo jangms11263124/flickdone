@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -133,23 +134,23 @@ export function OrderRequoteAction({
           </DialogDescription>
         </DialogHeader>
         <DialogBody className="grid gap-3">
-          <fieldset disabled={pending}>
+          {/* fieldset과 줄 묶음(grid 열)은 기본 최소 폭이 내용 폭이라 긴 파일 이름이 대화상자 밖으로 넘친다.
+              min-w-0 · grid-cols-1로 가운데 줄임이 일하게 한다 */}
+          <fieldset disabled={pending} className="min-w-0">
             <legend className="mb-1 text-label font-semibold">
               견적에 넣을 품목
             </legend>
-            <div className="grid divide-y divide-border">
+            <div className="grid grid-cols-1 divide-y divide-border">
               {items.map((item) => (
                 <label
                   key={item.itemNo}
                   className="flex min-h-11 items-center gap-3 py-2 text-label"
                 >
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={selected.has(item.itemNo)}
                     onChange={(event) =>
                       toggle(item.itemNo, event.currentTarget.checked)
                     }
-                    className="size-4 shrink-0 accent-primary"
                   />
                   <MiddleTruncate
                     text={item.fileName ?? item.itemNo}
