@@ -12,7 +12,7 @@
 
 - 79번이 만든 `usePolicy`·`patchSetting`·`SettingDialog`·저장 오류 분류를 그대로 쓰고, `EditableSettingKey`에 `REVIEW`·`DFM`만 더했습니다. 새 API 클라이언트나 공통 파일은 만들지 않았습니다. 공통 변경은 `pricing-sections.tsx`의 `Section`·`Spec`을 export한 것뿐입니다.
 - 모든 저장 요청에 `baseVersion`을 보내고 변경 사유(선택, 500자)를 `changeNote`로 보냅니다. 저장 1번 = 정책 버전 1개입니다.
-- **검증 범위**: 샘플 정책(`features/masters/test/sample-policy.ts`)과 가짜 백엔드(전역 `fetch` 대체)로 확인했고, 화면은 임시 가짜 API로 브라우저에서 봤습니다. **실제 백엔드로 보낸 조회·저장은 확인하지 않았습니다.** 85번에서 확인합니다. 실제 백엔드로 한 조회·저장 검증은 85번에서 했습니다(`docs/85-review-rules-api-verification.md`).
+- **검증 범위**: 84번에서는 샘플 정책(`features/masters/test/sample-policy.ts`)과 가짜 백엔드(전역 `fetch` 대체)로 확인했고, 화면은 임시 가짜 API로 브라우저에서 봤습니다. 실제 백엔드로 한 조회·저장 검증은 85번에서 했습니다(`docs/85-review-rules-api-verification.md`).
 
 ## 화면
 
