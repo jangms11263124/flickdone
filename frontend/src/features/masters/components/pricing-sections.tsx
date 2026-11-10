@@ -7,6 +7,7 @@ import { Money } from '@/components/ui/amount';
 import type { Policy } from '../api/masters-api';
 import { sortDates } from '../utils/calendar-form';
 import { percentText } from '../utils/number-input';
+import { AutoQueueConditions } from './order-setting-dialog';
 
 export function PricingSections({
   policy,
@@ -192,6 +193,39 @@ function CalendarSection({ policy, canEdit, onEdit }: SectionProps) {
           ))}
         </ul>
       )}
+    </Section>
+  );
+}
+
+/**
+ * 결제 확인 후 자동 제작 대기(ORDER) 카드 (S15P31D110-89). 단가 정책 화면에서만 그린다.
+ * 정책 버전 이력의 읽기 전용 스냅샷은 PricingSections를 다시 쓰지만 ORDER는 스냅샷의 설정 표에 이미 있어 여기 넣지 않는다.
+ */
+export function OrderSection({ policy, canEdit, onEdit }: SectionProps) {
+  const enabled = policy.settings.ORDER.auto_queue_on_paid;
+  return (
+    <Section
+      title="결제 확인 후 자동 제작 대기"
+      description="주문 대금 입금을 확인할 때 조건에 맞는 주문을 운영자가 따로 넘기지 않아도 제작 대기로 넘기는 설정이에요."
+      canEdit={canEdit}
+      editLabel="결제 확인 후 자동 제작 대기 수정"
+      onEdit={onEdit}
+    >
+      <dl className="grid gap-3">
+        <Spec term="자동 제작 대기">
+          <Badge tone={enabled ? 'success' : undefined}>
+            {enabled ? '사용' : '사용 안 함'}
+          </Badge>
+        </Spec>
+      </dl>
+      <div className="grid gap-1">
+        <p className="text-label text-muted-foreground">
+          {enabled
+            ? '아래 조건에 모두 맞는 주문은 입금 확인 때 자동으로 제작 대기로 넘어가요. 그 밖의 주문은 운영자가 직접 넘겨요.'
+            : '모든 주문을 운영자가 직접 제작 대기로 넘겨요. 켜면 아래 조건에 맞는 주문은 입금 확인 때 자동으로 넘어가요.'}
+        </p>
+        <AutoQueueConditions />
+      </div>
     </Section>
   );
 }

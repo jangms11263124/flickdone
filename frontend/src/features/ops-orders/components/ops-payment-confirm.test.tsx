@@ -295,6 +295,54 @@ describe('10 입금 확인 성공', () => {
     expect(triggerIn()).toBeNull();
   });
 
+  it('자동 제작 대기가 켜져 응답의 주문 상태가 QUEUED면 알림에 그 사실을 덧붙이고, 다시 받은 상세의 제작 대기 상태와 다음 처리 버튼을 보인다', async () => {
+    const { calls } = setup({}, (_call, state) => {
+      // 서버가 입금 확인과 같은 요청에서 RECEIVED → REVIEWING → QUEUED까지 넘겼다
+      state.order = { ...state.order, paymentStatus: 'PAID', status: 'QUEUED' };
+      state.payments = [orderPayment()];
+      return json(201, { ...confirmed, status: 'QUEUED' });
+    });
+    await openDialog();
+    fillValid();
+    submit();
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(
+      screen.getByText(
+        '1,821,160원 입금을 확인했어요. 자동 제작 대기 설정에 따라 제작 대기로 넘어갔어요.',
+      ),
+    ).toBeTruthy();
+    await waitFor(() => expect(countCalls(calls, `GET ${PATH}`)).toBe(2));
+    // 상태는 응답이 아니라 다시 받은 주문 상세로 보인다
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole('region', { name: '주문 요약' })).getByText(
+          'QUEUED',
+        ),
+      ).toBeTruthy(),
+    );
+    expect(
+      within(screen.getByRole('region', { name: '주문 처리' })).getByRole(
+        'button',
+        { name: '출력 시작' },
+      ),
+    ).toBeTruthy();
+    expect(triggerIn()).toBeNull();
+  });
+
+  it('자동 제작 대기가 꺼져 있거나 대상이 아니라 응답의 주문 상태가 그대로면 알림에 덧붙이지 않는다', async () => {
+    setup(); // succeed: 응답 status RECEIVED
+    await openDialog();
+    fillValid();
+    submit();
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByText('1,821,160원 입금을 확인했어요.')).toBeTruthy();
+    expect(document.body.textContent).not.toContain(
+      '자동 제작 대기 설정에 따라',
+    );
+  });
+
   it('메모를 비우면 메모 없이 보낸다', async () => {
     const { calls } = setup();
     await openDialog();
