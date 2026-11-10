@@ -271,6 +271,52 @@ describe('자연어 3D 해석·안전 검사 (외부 호출 없음)', () => {
     expect(shown).not.toContain('REAL_PERSON');
     expect(result.answer.subjectKo).toBeUndefined();
   });
+  describe('Qwen 안전 거절 재확인 (311)', () => {
+    const rejection = (category: string) =>
+      nl3dAnswer({
+        kind: 'UNSUPPORTED',
+        plan: null,
+        subjectKo: null,
+        safetyCategory: category,
+        warnings: [{ code: 'CONTENT_REJECTED', message: '거절' }],
+      });
+    it('두 번째가 정상이면 그 답을 쓰고 재확인 문구를 보냄', async () => {
+      const fake = provider(rejection('SEXUAL'), nl3dAnswer());
+      const result = await interpretNl3d(fake, input, signal());
+      expect(result.answer.kind).toBe('GENERATE');
+      expect(result.attempts.map((a) => a.category)).toEqual(['SEXUAL', null]);
+      expect(fake.complete).toHaveBeenCalledTimes(2);
+      expect(fake.complete.mock.calls[1]?.[2]?.[0]).toMatch(
+        /^SAFETY_RECHECK: .*SEXUAL/,
+      );
+    });
+    it('두 번째도 거절이면 두 번째 분류로 거절', async () => {
+      const fake = provider(rejection('IP_CHARACTER'), rejection('WEAPON'));
+      const result = await interpretNl3d(fake, input, signal());
+      expect(result.answer.warnings[0]).toEqual({
+        code: 'CONTENT_REJECTED',
+        message: CONTENT_REJECTION_MESSAGES.WEAPON,
+      });
+      expect(result.attempts.map((a) => a.category)).toEqual([
+        'IP_CHARACTER',
+        'WEAPON',
+      ]);
+    });
+    it('두 번째 호출이 실패하면 처음 거절을 그대로 씀', async () => {
+      const fake = provider(
+        rejection('REAL_PERSON'),
+        new Nl3dModelError('MODEL_UNAVAILABLE'),
+      );
+      const result = await interpretNl3d(fake, input, signal());
+      expect(result.answer.warnings[0]?.message).toBe(
+        CONTENT_REJECTION_MESSAGES.REAL_PERSON,
+      );
+      expect(result.attempts[1]).toMatchObject({
+        schemaValid: false,
+        error: 'MODEL_UNAVAILABLE',
+      });
+    });
+  });
   it('모양과 색이 섞인 요청은 계획을 살리고 색 미반영을 고정 문구로 안내 (299)', () => {
     const { answer } = validateInterpretation(
       JSON.stringify(
@@ -322,6 +368,81 @@ describe('자연어 3D 해석·안전 검사 (외부 호출 없음)', () => {
       plan: null,
       warnings: [{ code, message }],
     });
+  });
+  it('생성에 열린 면이 빠지면 닫힌 물체([])로, 받은 값은 그대로 (311)', () => {
+    const plan = (openings: unknown) => ({
+      ...NL3D_GENERATE,
+      generative: { ...NL3D_GENERATE.generative, openings },
+    });
+    expect(
+      validateInterpretation(
+        JSON.stringify(nl3dAnswer({ plan: plan(null) })),
+        input,
+      ).answer.plan?.generative?.openings,
+    ).toEqual([]);
+    expect(
+      validateInterpretation(
+        JSON.stringify(nl3dAnswer({ plan: plan(['TOP']) })),
+        input,
+      ).answer.plan?.generative?.openings,
+    ).toEqual(['TOP']);
+  });
+  it('형태 편집에 붙은 열린 면은 버림 (311)', () => {
+    const reply = nl3dAnswer({
+      kind: 'SHAPE_EDIT',
+      plan: {
+        generative: {
+          mode: 'SHAPE_EDIT',
+          promptEn: 'Add a small crown above the horse head.',
+          openings: ['TOP'],
+        },
+        operations: [],
+      },
+    });
+    const { answer } = validateInterpretation(JSON.stringify(reply), {
+      ...input,
+      source: NL3D_SOURCE,
+    });
+    expect(answer.kind).toBe('SHAPE_EDIT');
+    expect(answer.plan?.generative).not.toHaveProperty('openings');
+  });
+  it('같은 면이 두 번이면 형식 오류 (311)', () =>
+    expect(() =>
+      validateInterpretation(
+        JSON.stringify(
+          nl3dAnswer({
+            plan: {
+              ...NL3D_GENERATE,
+              generative: {
+                ...NL3D_GENERATE.generative,
+                openings: ['TOP', 'TOP'],
+              },
+            },
+          }),
+        ),
+        input,
+      ),
+    ).toThrow());
+  it('Qwen이 쓴 크기 안내는 해요체 고정 문구로 바꿈 (309, QA B-10)', () => {
+    const { answer } = validateInterpretation(
+      JSON.stringify(
+        nl3dAnswer({
+          warnings: [
+            {
+              code: 'DIMENSIONS_APPROXIMATE',
+              message: '세부 치수는 정확하지 않을 수 있습니다.',
+            },
+          ],
+        }),
+      ),
+      input,
+    );
+    expect(answer.warnings).toEqual([
+      {
+        code: 'DIMENSIONS_APPROXIMATE',
+        message: '생성 모델의 세부 치수는 정확하지 않을 수 있어요.',
+      },
+    ]);
   });
   it('계획에 붙은 주문 조건은 넣지 않았다고 안내 (299)', () => {
     const { answer } = validateInterpretation(

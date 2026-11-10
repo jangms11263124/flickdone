@@ -11196,6 +11196,8 @@ export interface operations {
                 mode: 'GENERATE' | 'SHAPE_EDIT';
                 promptEn: string;
                 subject?: string;
+                /** @description 생성(GENERATE)에서 원래 뚫린 면. 닫힌 물체는 []. 없으면(이전 해석) CPU가 아래로만 열린 빈 곳을 채우고, []면 어느 쪽이든 채운다 */
+                openings?: ('TOP' | 'BOTTOM' | 'SIDE')[];
               } | null;
               /** @default [] */
               operations: (
@@ -11430,6 +11432,8 @@ export interface operations {
               mode: 'GENERATE' | 'SHAPE_EDIT';
               promptEn: string;
               subject?: string;
+              /** @description 생성(GENERATE)에서 원래 뚫린 면. 닫힌 물체는 []. 없으면(이전 해석) CPU가 아래로만 열린 빈 곳을 채우고, []면 어느 쪽이든 채운다 */
+              openings?: ('TOP' | 'BOTTOM' | 'SIDE')[];
             } | null;
             /** @default [] */
             operations?: (
@@ -11502,6 +11506,8 @@ export interface operations {
                 mode: 'GENERATE' | 'SHAPE_EDIT';
                 promptEn: string;
                 subject?: string;
+                /** @description 생성(GENERATE)에서 원래 뚫린 면. 닫힌 물체는 []. 없으면(이전 해석) CPU가 아래로만 열린 빈 곳을 채우고, []면 어느 쪽이든 채운다 */
+                openings?: ('TOP' | 'BOTTOM' | 'SIDE')[];
               } | null;
               /** @default [] */
               operations: (
@@ -11792,6 +11798,8 @@ export interface operations {
                 mode: 'GENERATE' | 'SHAPE_EDIT';
                 promptEn: string;
                 subject?: string;
+                /** @description 생성(GENERATE)에서 원래 뚫린 면. 닫힌 물체는 []. 없으면(이전 해석) CPU가 아래로만 열린 빈 곳을 채우고, []면 어느 쪽이든 채운다 */
+                openings?: ('TOP' | 'BOTTOM' | 'SIDE')[];
               } | null;
               /** @default [] */
               operations: (
@@ -12006,6 +12014,8 @@ export interface operations {
                 mode: 'GENERATE' | 'SHAPE_EDIT';
                 promptEn: string;
                 subject?: string;
+                /** @description 생성(GENERATE)에서 원래 뚫린 면. 닫힌 물체는 []. 없으면(이전 해석) CPU가 아래로만 열린 빈 곳을 채우고, []면 어느 쪽이든 채운다 */
+                openings?: ('TOP' | 'BOTTOM' | 'SIDE')[];
               } | null;
               /** @default [] */
               operations: (
@@ -12285,6 +12295,8 @@ export interface operations {
                 mode: 'GENERATE' | 'SHAPE_EDIT';
                 promptEn: string;
                 subject?: string;
+                /** @description 생성(GENERATE)에서 원래 뚫린 면. 닫힌 물체는 []. 없으면(이전 해석) CPU가 아래로만 열린 빈 곳을 채우고, []면 어느 쪽이든 채운다 */
+                openings?: ('TOP' | 'BOTTOM' | 'SIDE')[];
               } | null;
               /** @default [] */
               operations: (
@@ -12785,6 +12797,8 @@ export interface operations {
               mode: 'GENERATE' | 'SHAPE_EDIT';
               promptEn: string;
               subject?: string;
+              /** @description 생성(GENERATE)에서 원래 뚫린 면. 닫힌 물체는 []. 없으면(이전 해석) CPU가 아래로만 열린 빈 곳을 채우고, []면 어느 쪽이든 채운다 */
+              openings?: ('TOP' | 'BOTTOM' | 'SIDE')[];
             };
             seed: number;
             source: {

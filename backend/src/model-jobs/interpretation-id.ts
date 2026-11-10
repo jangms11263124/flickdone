@@ -20,6 +20,8 @@ export function signInterpretationId(
     generative?.mode ?? null,
     generative?.promptEn ?? null,
     generative?.subject ?? null,
+    // 열린 면도 고객이 바꿔 보내지 못하게 묶는다(311). 없으면 붙이지 않아 이전 해석 ID가 그대로 맞는다
+    ...(generative?.openings === undefined ? [] : [generative.openings]),
   ]);
   return `${traceId}.${keys.interpretationSignature(signed)}`;
 }

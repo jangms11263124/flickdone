@@ -39,4 +39,27 @@ describe('해석 ID 서명 (S15P31D110-258)', () => {
         false,
       );
   });
+
+  it('열린 면(openings)도 서명에 묶여 바꾸거나 빼면 거절 (311)', () => {
+    const cup = { ...dragon, openings: ['TOP' as const] };
+    const cupId = signInterpretationId(
+      keys,
+      'int_A1b2C3d4E5',
+      'customer-1',
+      cup,
+    );
+    expect(isInterpretationOf(keys, cupId, 'customer-1', { ...cup })).toBe(
+      true,
+    );
+    for (const generative of [
+      { ...dragon, openings: [] },
+      { ...dragon, openings: ['TOP' as const, 'BOTTOM' as const] },
+      dragon,
+    ])
+      expect(isInterpretationOf(keys, cupId, 'customer-1', generative)).toBe(
+        false,
+      );
+  });
+  it('열린 면이 없는 이전 해석 ID는 그대로 맞는다 (311)', () =>
+    expect(isInterpretationOf(keys, id, 'customer-1', dragon)).toBe(true));
 });
