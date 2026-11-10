@@ -212,3 +212,12 @@
 - 정밀 편집 불리언: `manifold3d` 3.5.4(Apache-2.0). 구멍 빼기·고리 합치기 결과가 닫힌 메시로 나오고 조각 수를 확인할 수 있다.
 - 두께 측정·DFM 미리 판정은 기존 Open3D 0.19.0과 `AI/mesh_measurement`를 그대로 쓴다. NumPy·SciPy·trimesh 버전은 바꾸지 않았다. 의존성은 `AI/nl3d_cpu/requirements*.txt`로 분리했고 pnpm 의존성은 없다.
 - 외부 실험(SSAFY L40S, 16개 사례)에서 고른 조합이며 대체 라이브러리와의 성능 비교 벤치마크는 아니다. 근거와 남은 한계는 [212번 안내](ai/212-nl3d-cpu-stage.md)에 있다.
+
+## 중앙 로그 수집 — 303번 초기 구성 (2026-11-10, Infra)
+
+- Grafana 13.3.0: Loki와 연결된 로그 조회 UI. [AGPL-3.0](https://github.com/grafana/grafana/blob/v13.3.0/LICENSE).
+- Loki 3.7.9: 단일 인스턴스·파일시스템 저장, Compactor 7일 보관. [AGPL-3.0](https://github.com/grafana/loki/blob/v3.7.9/LICENSE).
+- Alloy 1.21.3: Docker 로그 수집·라벨·전송 전 필터를 한 프로세스에서 처리한다. [Apache-2.0](https://github.com/grafana/alloy/blob/v1.21.3/LICENSE).
+- Caddy 2.11.9: HTTPS 자동 인증서와 로그 push 전용 Basic 인증. 수집 호스트는 기존 앱 Nginx와 분리됐고 인증서 갱신 도구를 별도로 운영하지 않기 위해 선택했다. [Apache-2.0](https://github.com/caddyserver/caddy/blob/v2.11.9/LICENSE).
+- Prometheus·분산 Loki·Object Storage·새 앱 라이브러리는 추가하지 않았다. 로그 발생량·보관 기간에 따른 비용과 성능 비교는 미측정이다. 이미지 버전은 공식 릴리스에서 확인 후 고정했다.
+- 실제 실행 명령·Docker 소켓 권한·마스킹 한계·보관 및 검증 범위는 [로그 수집 안내](../infra/logging/README.md)에 기록한다.
