@@ -2,6 +2,10 @@ services:
   metrics:
     image: grafana/alloy:v1.21.3
     command: [run, --server.http.listen-addr=127.0.0.1:12346, --storage.path=/var/lib/alloy/data, /etc/alloy/metrics.alloy]
+    depends_on:
+      alloy:
+        condition: service_started
+        restart: true
     network_mode: service:alloy
     pid: host
     privileged: true
