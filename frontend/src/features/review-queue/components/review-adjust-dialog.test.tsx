@@ -119,6 +119,65 @@ describe('정책 불러오기', () => {
 });
 
 describe('선택지와 현재 값', () => {
+  it('열린 조정 화면이 최신 분석을 받으면 입력을 유지하고 엔진 계산으로 제출한다', async () => {
+    const previousItem = pricedItem({
+      ...computed,
+      adjustmentMode: 'MANUAL',
+    });
+    const previous = {
+      ...task,
+      items: [previousItem],
+      reasons: [{ code: 'ANALYSIS_FAILED', itemNo: 1 }],
+    };
+    const { rerender, onSubmit, onOpenChange } = setup({ task: previous });
+    await ready();
+    expect(field(card(1), /^단가/).value).toBe('13268');
+    expect(field(card(1), /^납기/)).toBeTruthy();
+    change(field(card(1), /^수량/), '11');
+    change(reasonField(), '재분석으로 다시 계산');
+
+    const showMode = (adjustmentMode: typeof previousItem.adjustmentMode) => {
+      rerender(
+        <ReviewAdjustDialog
+          open
+          task={{ ...previous, items: [{ ...previousItem, adjustmentMode }] }}
+          pending={false}
+          failure={null}
+          onOpenChange={onOpenChange}
+          onSubmit={onSubmit}
+        />,
+      );
+    };
+    showMode('ANALYZING');
+    expect(screen.getByText(/품목 1의 분석이 끝나면/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: '조정하기' })).toHaveProperty(
+      'disabled',
+      true,
+    );
+    showMode('ENGINE');
+    expect(within(card(1)).queryByLabelText(/^납기/)).toBeNull();
+    expect(within(card(1)).queryByLabelText(/^출력 방향/)).toBeNull();
+    expect(field(card(1), /^단가/).value).toBe('');
+    expect(field(card(1), /^수량/).value).toBe('11');
+    expect(reasonField().value).toBe('재분석으로 다시 계산');
+
+    submit();
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith({
+      items: [
+        {
+          itemNo: 1,
+          options: {
+            materialCode: 'STD_GREY',
+            quantity: 11,
+            finishCodes: ['POLISH'],
+            layerHeightMm: 0.05,
+          },
+        },
+      ],
+      reason: '재분석으로 다시 계산',
+    });
+  });
+
   it('활성 재질만 고르게 하고 비활성 재질은 목록에 없다', async () => {
     setup();
     await ready();

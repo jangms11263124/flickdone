@@ -21,6 +21,7 @@ import type { ReviewAdjustInput, ReviewTaskDetail } from '../types';
 import {
   adjustItemKind,
   buildAdjustRequest,
+  changedFields,
   initialAdjustForm,
   validateAdjust,
   type AdjustFormInput,
@@ -38,6 +39,7 @@ type Props = {
   task: Task;
   /** 요청 중이면 닫기·중복 제출을 막는다 */
   pending: boolean;
+  detailRefreshing?: boolean;
   /** 서버가 거절한 이유. 품목 번호와 정책 변경 여부를 함께 담는다 */
   failure: ReviewResolveFailure | null;
   onOpenChange: (open: boolean) => void;
@@ -52,6 +54,7 @@ export function ReviewAdjustDialog({
   open,
   task,
   pending,
+  detailRefreshing,
   failure,
   onOpenChange,
   onSubmit,
@@ -68,6 +71,7 @@ export function ReviewAdjustDialog({
           <AdjustPanel
             task={task}
             pending={pending}
+            detailRefreshing={detailRefreshing}
             failure={failure}
             onSubmit={onSubmit}
           />
@@ -80,9 +84,12 @@ export function ReviewAdjustDialog({
 function AdjustPanel({
   task,
   pending,
+  detailRefreshing,
   failure,
   onSubmit,
-}: Readonly<Pick<Props, 'task' | 'pending' | 'failure' | 'onSubmit'>>) {
+}: Readonly<
+  Pick<Props, 'task' | 'pending' | 'detailRefreshing' | 'failure' | 'onSubmit'>
+>) {
   const { state, reload } = usePolicy();
   // 정책을 다시 받는 동안에도 입력 화면과 입력값을 지키려고 마지막으로 받은 정책을 둔다
   const [policy, setPolicy] = useState<Policy | null>(null);
@@ -112,6 +119,7 @@ function AdjustPanel({
           policyState={state.status}
           reloadPolicy={reload}
           pending={pending}
+          detailRefreshing={detailRefreshing}
           failure={failure}
           onSubmit={onSubmit}
         />
@@ -168,48 +176,44 @@ function AdjustForm({
   policyState,
   reloadPolicy,
   pending,
+  detailRefreshing,
   failure,
   onSubmit,
 }: Readonly<
-  Pick<Props, 'task' | 'pending' | 'failure' | 'onSubmit'> & {
+  Pick<Props, 'task' | 'pending' | 'detailRefreshing' | 'failure' | 'onSubmit'> & {
     policy: Policy;
     /** 최신 정책을 받는 중(loading)이거나 받지 못했는지(error) */
     policyState: 'loading' | 'error' | 'ready';
     reloadPolicy: () => void;
   }
 >) {
-  // 품목 성격은 상세의 reasons로 정해진다 (adjustItemKind)
-  const kinds = Object.fromEntries(
-    task.items.map((item) => [item.itemNo, adjustItemKind(item, task.reasons)]),
-  );
-  const [initials] = useState(() =>
-    Object.fromEntries(
-      task.items.map((item) => [
-        item.itemNo,
-        initialAdjustForm(item, policy, kinds[item.itemNo]),
-      ]),
-    ),
-  );
-  const [forms, setForms] = useState<Record<number, AdjustItemForm>>(
-    () => initials,
-  );
+  // 분석 상태가 바뀌면 기본값을 갱신하고 운영자가 직접 편집한 값만 유지한다.
+  const [edits, setEdits] = useState<Record<number, Partial<AdjustItemForm>>>({});
   const [reason, setReason] = useState('');
   const [note, setNote] = useState('');
   // 제출을 한 번 시도한 뒤부터 오류를 보인다. 그 뒤에는 고칠 때마다 바로 갱신된다
   const [showErrors, setShowErrors] = useState(false);
 
-  const inputs: AdjustFormInput[] = task.items.map((item) => ({
-    itemNo: item.itemNo,
-    form: forms[item.itemNo],
-    initial: initials[item.itemNo],
-    kind: kinds[item.itemNo],
-  }));
+  const inputs: AdjustFormInput[] = task.items.map((item) => {
+    const kind = adjustItemKind(item, task.reasons);
+    const initial = initialAdjustForm(item, policy, kind);
+    return {
+      itemNo: item.itemNo,
+      form: { ...initial, ...edits[item.itemNo] },
+      initial,
+      kind,
+    };
+  });
+  const analyzing = task.items
+    .filter((item) => item.adjustmentMode === 'ANALYZING')
+    .map((item) => item.itemNo);
+  const waiting = detailRefreshing || analyzing.length > 0;
   const validation = validateAdjust(inputs, reason, note, policy);
   const rejected = new Set(failure?.itemNos ?? []);
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (pending) return;
+    if (pending || waiting) return;
     setShowErrors(true);
     if (!validation.valid) {
       // 첫 오류 입력으로 포커스를 옮긴다 (Field 계약). 오류가 DOM에 그려진 뒤여야 찾을 수 있다
@@ -225,6 +229,13 @@ function AdjustForm({
   return (
     <form onSubmit={submit} noValidate className="flex min-h-0 flex-col">
       <DialogBody className="grid gap-4 py-3">
+        {waiting && (
+          <p role="status" className="text-label text-muted-foreground">
+            {detailRefreshing
+              ? '최신 분석 상태를 확인하고 있어요.'
+              : `품목 ${analyzing.join(', ')}의 분석이 끝나면 조정할 수 있어요.`}
+          </p>
+        )}
         {policyState === 'loading' && (
           <p role="status" className="text-label text-muted-foreground">
             최신 정책을 다시 불러오는 중이에요.
@@ -244,27 +255,30 @@ function AdjustForm({
           </p>
         )}
         <ul aria-label="조정할 품목" className="grid gap-3">
-          {task.items.map((item) => {
-            const form = forms[item.itemNo];
+          {task.items.map((item, index) => {
+            const { form, initial, kind } = inputs[index];
             return (
               <ReviewAdjustItem
                 key={item.itemNo}
                 item={item}
                 policy={policy}
                 form={form}
-                initial={initials[item.itemNo]}
-                kind={kinds[item.itemNo]}
+                initial={initial}
+                kind={kind}
                 errors={showErrors ? (validation.items[item.itemNo] ?? {}) : {}}
                 serverRejected={rejected.has(item.itemNo)}
                 disabled={pending}
-                onChange={(next) =>
-                  setForms((current) => ({ ...current, [item.itemNo]: next }))
-                }
+                onChange={(next) => {
+                  const patch = Object.fromEntries(
+                    changedFields(next, initial).map((field) => [
+                      field,
+                      next[field],
+                    ]),
+                  );
+                  setEdits((current) => ({ ...current, [item.itemNo]: patch }));
+                }}
                 onReset={() =>
-                  setForms((current) => ({
-                    ...current,
-                    [item.itemNo]: initials[item.itemNo],
-                  }))
+                  setEdits((current) => ({ ...current, [item.itemNo]: {} }))
                 }
               />
             );
@@ -312,6 +326,7 @@ function AdjustForm({
         <Button
           type="submit"
           variant="primary"
+          disabled={waiting}
           loading={pending}
           loadingText="조정하는 중"
         >

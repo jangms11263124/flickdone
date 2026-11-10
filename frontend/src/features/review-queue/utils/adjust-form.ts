@@ -57,20 +57,21 @@ export type AdjustItemKind = {
 };
 
 /**
- * 품목의 성격. "계산하지 못한 품목"은 calcStatus가 아니라 상세 reasons의 ANALYSIS_FAILED로 정한다.
- * calcStatus는 요청 원문이 남았거나 수량이 비었거나 재질이 비활성이어도 NOT_COMPUTED인데,
- * 이때 서버는 분석 결과로 계산할 수 있다고 보고(analysisComplete) 납기·방향을 엔진이 정한다(보내면 400).
- * 서버는 분석 결과로 계산할 수 없고 분석 중도 아닐 때만 ANALYSIS_FAILED를 남긴다.
+ * 현재 조정에 필요한 입력은 서버의 최신 분석 판정을 따른다.
+ * 이전 서버의 상세 응답에는 adjustmentMode가 없어 접수 당시 사유를 쓴다.
  */
 export function adjustItemKind(
   item: Item,
   reasons: ReviewTaskDetail['reasons'],
 ): AdjustItemKind {
   return {
-    manual: reasons.some(
-      (reason) =>
-        reason.code === 'ANALYSIS_FAILED' && reason.itemNo === item.itemNo,
-    ),
+    manual:
+      item.adjustmentMode === 'MANUAL' ||
+      (item.adjustmentMode == null &&
+        reasons.some(
+          (reason) =>
+            reason.code === 'ANALYSIS_FAILED' && reason.itemNo === item.itemNo,
+        )),
     needsOptions: Boolean(
       item.requestedMaterialText?.trim() || item.requestedFinishText?.trim(),
     ),

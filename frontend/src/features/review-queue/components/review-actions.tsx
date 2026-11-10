@@ -40,7 +40,7 @@ export function ReviewActions({
       );
     if (availability.noPriceItemNos.length > 0)
       reasons.push(
-        `품목 ${nos(availability.noPriceItemNos)}에 가격이 없어 승인할 수 없어요. 조정에서 단가를 정해주세요.`,
+        `품목 ${nos(availability.noPriceItemNos)}에 가격이 없어 승인할 수 없어요. 품목 조정에서 가격을 확정해주세요.`,
       );
   }
   const unconnected = [

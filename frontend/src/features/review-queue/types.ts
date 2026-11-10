@@ -1,3 +1,4 @@
+import type { FileAnalysis } from '@/features/files/api/files-api';
 import type { ApiQuery, ApiRequestBody, ApiResponse } from '@/shared/types/api';
 
 export type ReviewTaskPage = ApiResponse<'/admin/review-tasks', 'get'>;
@@ -36,4 +37,5 @@ export interface ReviewQueueSource {
   approve(taskId: string, input: ReviewApproveInput): Promise<ReviewResolution>;
   reject(taskId: string, input: ReviewRejectInput): Promise<ReviewResolution>;
   adjust(taskId: string, input: ReviewAdjustInput): Promise<ReviewResolution>;
+  reanalyze?(fileId: string, signal: AbortSignal): Promise<FileAnalysis>;
 }

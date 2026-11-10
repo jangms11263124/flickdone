@@ -9470,6 +9470,11 @@ export interface operations {
                   | null;
                 error: string | null;
               } | null;
+              /**
+               * @description 현재 품목 조정에 필요한 분석 상태. 대상이 아니거나 활성 정책이 없으면 null
+               * @enum {string|null}
+               */
+              adjustmentMode?: 'ENGINE' | 'MANUAL' | 'ANALYZING' | null;
               /** @enum {string} */
               calcStatus: 'COMPUTED' | 'NOT_COMPUTED';
               /** @enum {string|null} */
