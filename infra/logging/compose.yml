@@ -30,6 +30,33 @@ services:
     restart: unless-stopped
     mem_limit: 1g
     logging: *logging
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --web.enable-remote-write-receiver
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+      - --storage.tsdb.retention.size=5GB
+      - --query.max-concurrency=4
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./sites.yml:/etc/prometheus/sites.yml:ro
+      - prometheus-data:/prometheus
+    ports: ['127.0.0.1:9090:9090']
+    restart: unless-stopped
+    mem_limit: 1g
+    logging: *logging
+  blackbox:
+    image: prom/blackbox-exporter:v0.29.1
+    command: [--config.file=/etc/blackbox/config.yml]
+    volumes:
+      - ./blackbox.yml:/etc/blackbox/config.yml:ro
+    restart: unless-stopped
+    mem_limit: 128m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    logging: *logging
   gateway:
     image: caddy:2.11.9
     environment:
@@ -45,6 +72,7 @@ services:
     mem_limit: 256m
     logging: *logging
 volumes:
+  prometheus-data:
   loki-data:
   grafana-data:
   caddy-data:
