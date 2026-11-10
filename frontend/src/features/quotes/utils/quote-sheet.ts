@@ -1,4 +1,5 @@
 import { formatMoney } from '@/lib/format';
+import { finishLabels, UNKNOWN_MATERIAL_LABEL } from './catalog-label';
 import type {
   CatalogNames,
   DfmCheck,
@@ -94,10 +95,20 @@ const DFM_RULE_NAMES: Record<DfmCheck['ruleCode'], string> = {
 // 길이(mm) 규칙. OVERHANG은 비율(0~1), 나머지는 단위 없이 숫자만 (docs/pricing-formula.md DFM 규칙)
 const MM_RULES = new Set<string>(['MIN_WALL', 'MIN_FEATURE']);
 
-export function dfmRuleName(ruleCode: string) {
+function knownDfmRuleName(ruleCode: string) {
   return Object.hasOwn(DFM_RULE_NAMES, ruleCode)
     ? DFM_RULE_NAMES[ruleCode as DfmCheck['ruleCode']]
-    : ruleCode;
+    : null;
+}
+
+/** 고객 화면의 DFM 규칙 이름. 명세에 없는 규칙은 코드 대신 '기타 제작 검사' */
+export function dfmRuleName(ruleCode: string) {
+  return knownDfmRuleName(ruleCode) ?? '기타 제작 검사';
+}
+
+/** 운영자 화면의 DFM 규칙 이름. 명세에 없는 규칙은 코드 그대로 */
+export function operatorDfmRuleName(ruleCode: string) {
+  return knownDfmRuleName(ruleCode) ?? ruleCode;
 }
 
 function formatDfmValue(ruleCode: string, value: number) {
@@ -167,12 +178,15 @@ export function itemConditions(
   options: QuoteSheetItem['options'],
   names: CatalogNames | null,
 ) {
+  // 이름을 못 찾으면 코드 대신 대체 문구 (catalog-label.ts)
   const material = options.materialCode
-    ? (names?.materials.get(options.materialCode) ?? options.materialCode)
+    ? (names?.materials.get(options.materialCode) ?? UNKNOWN_MATERIAL_LABEL)
     : null;
-  const finishes = options.finishCodes
-    .filter((code) => !names?.finishes.get(code)?.required)
-    .map((code) => names?.finishes.get(code)?.name ?? code);
+  const finishes = finishLabels(
+    options.finishCodes
+      .filter((code) => !names?.finishes.get(code)?.required)
+      .map((code) => names?.finishes.get(code)?.name),
+  );
   const layer =
     options.layerHeightMm === null
       ? null

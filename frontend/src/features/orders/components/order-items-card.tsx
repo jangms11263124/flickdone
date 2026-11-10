@@ -57,13 +57,13 @@ export function OrderItemsCard({
             </div>
             <p className="text-label text-muted-foreground [overflow-wrap:anywhere]">
               {[
-                ...itemConditionParts(item, names),
+                ...itemConditionParts(item, names, audience),
                 formatQuantity(item.quantity),
               ].join(' · ')}
             </p>
             <dl className="flex flex-wrap gap-x-4 gap-y-1 text-caption text-muted-foreground">
               <Detail label="출력 방향">
-                {orientationLabel(item.orientation)}
+                {orientationLabel(item.orientation, audience)}
               </Detail>
               <Detail label="희망 납기">
                 {item.requestedDueDate
@@ -83,9 +83,9 @@ export function OrderItemsCard({
                       </span>
                     </Detail>
                   )}
-                  {acknowledgedRuleText(item) && (
+                  {acknowledgedRuleText(item, audience) && (
                     <Detail label="DFM 경고 동의">
-                      {acknowledgedRuleText(item)}
+                      {acknowledgedRuleText(item, audience)}
                     </Detail>
                   )}
                 </>

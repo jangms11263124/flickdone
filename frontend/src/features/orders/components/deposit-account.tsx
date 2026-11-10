@@ -13,7 +13,7 @@ type CopyState = 'idle' | 'copied' | 'failed';
 /**
  * 입금 계좌와 청구 금액 (S15P31D110-295, docs/screens.md 5장 99번 · docs/ui-rules.md 3.9).
  * 은행 · 예금주 · 계좌번호를 한 덩어리로 묶고 옆에 '복사'를 둔다. 복사하는 글(은행 + 번호)과 묶음이 같다.
- * 옅은 바탕(bg-secondary) 상자 안에 놓는 모양이다. 05-3 결제 안내에 두고, 07 결제 카드도 그대로 쓸 수 있다.
+ * 옅은 바탕(bg-secondary) 상자 안에 놓는 모양이다. 05-3 결제 안내와 07 결제 카드(결제 전)에 둔다.
  * 계좌는 depositAccount() 한 곳에서 읽는다
  */
 export function DepositAccountBox({ amount }: { amount?: number }) {

@@ -291,7 +291,7 @@ describe('07 고객 주문 취소', () => {
       );
       await screen.findByText('주문을 취소했어요.');
       expect(screen.queryByRole('button', { name: '주문 취소' })).toBeNull();
-      expect(screen.queryByText(/결제할 금액/)).toBeNull();
+      expect(screen.queryByText('아래 계좌로 입금해주세요')).toBeNull();
       expect(screen.getByText('상태 확인 중')).toBeTruthy();
 
       await act(async () => updatedDetail.resolve(json(200, after)));
@@ -550,14 +550,14 @@ describe('07 주문 상세 (고객)', () => {
     expect(text(second)).toContain('희망 납기미입력');
   });
 
-  it('재질 · 후공정 이름을 못 받아도 주문은 보이고 code로 보인다', async () => {
+  it('재질 · 후공정 이름을 못 받아도 주문은 보이고 코드 대신 대체 문구로 보인다', async () => {
     backend({ 'GET /api/v1/materials': () => apiError(500, 'INTERNAL_ERROR') });
     render(<OrderDetail />);
     await loaded();
 
     expect(
       await screen.findByText(
-        'ABS_LIKE · SANDING · SUPPORT_REMOVAL · 레이어 0.1 mm · 10개',
+        '선택한 재질 · 선택한 후처리 2개 · 레이어 0.1 mm · 10개',
       ),
     ).toBeTruthy();
   });
@@ -584,7 +584,7 @@ describe('07 주문 상세 (고객)', () => {
     const payment = text(card('결제'));
     expect(payment).toContain('계좌이체 · 2026-10-21 11:10');
     expect(payment).toContain('1,821,160원');
-    expect(payment).not.toContain('결제할 금액');
+    expect(payment).not.toContain('입금해주세요');
   });
 
   it('환불은 빼기로, 실패한 기록은 실패로 구분한다', async () => {
@@ -607,7 +607,7 @@ describe('07 주문 상세 (고객)', () => {
     expect(payment).toContain('2026-10-21 11:10');
   });
 
-  it('결제 전 주문은 결제할 금액과 제작 시작 시점을 알린다', async () => {
+  it('결제 전 주문은 05-3과 같은 입금 계좌 · 청구 금액과 제작 시작 시점을 알린다', async () => {
     backend(
       { [`${BASE}/payments`]: () => paymentsBody([]) },
       orderDetail({ status: 'RECEIVED', paymentStatus: 'UNPAID' }),
@@ -617,8 +617,14 @@ describe('07 주문 상세 (고객)', () => {
     await screen.findByText('결제 내역이 아직 없어요');
 
     const payment = text(card('결제'));
-    expect(payment).toContain('결제할 금액 1,821,160원');
-    expect(payment).toContain('결제가 확인되면 제작을 시작해요');
+    expect(payment).toContain('아래 계좌로 입금해주세요');
+    expect(payment).toContain('0000은행 · 예금주 000');
+    expect(payment).toContain('000-0000-0000-00');
+    expect(payment).toContain('청구 금액1,821,160원');
+    expect(payment).toContain('입금이 확인되면 제작을 시작해요');
+    expect(
+      within(card('결제')).getByRole('button', { name: '계좌번호 복사' }),
+    ).toBeTruthy();
     expect(document.body.textContent).toContain('결제결제 대기');
   });
 
@@ -627,7 +633,7 @@ describe('07 주문 상세 (고객)', () => {
     render(<OrderDetail />);
     await loaded();
 
-    expect(text(card('결제'))).not.toContain('결제할 금액');
+    expect(text(card('결제'))).not.toContain('입금해주세요');
     expect(document.body.textContent).toContain('결제결제 없음');
   });
 
@@ -900,7 +906,11 @@ describe('07 주문 상세 갱신', () => {
 });
 
 describe('07 주문 상세 부분 갱신 실패 (결제 안내가 모순되지 않는다)', () => {
-  const PAID_NOTE = ['결제할 금액', '결제가 확인되면 제작을 시작해요'];
+  const PAID_NOTE = [
+    '아래 계좌로 입금해주세요',
+    '000-0000-0000-00',
+    '입금이 확인되면 제작을 시작해요',
+  ];
 
   it('결제한 뒤 탭으로 돌아왔는데 상세 요청만 실패하고 결제 내역은 성공하면 결제 안내를 숨기고 최신이 아님을 알린다', async () => {
     let detailFails = false;

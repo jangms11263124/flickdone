@@ -125,9 +125,9 @@ describe('운영자 화면', () => {
   });
 });
 
-it('명세에 없는 상태값은 코드 그대로 글자만(운영자는 neutral) 보인다', () => {
+it('명세에 없는 상태값은 고객에게 대체 문구 글자만, 운영자에게 코드 그대로(neutral) 보인다', () => {
   expect(quoteStatusDisplay('ARCHIVED' as QuoteStatus)).toEqual({
-    label: 'ARCHIVED',
+    label: '상태 확인 중',
     tone: 'plain',
     icon: null,
   });
@@ -135,12 +135,18 @@ it('명세에 없는 상태값은 코드 그대로 글자만(운영자는 neutra
     label: 'constructor',
     tone: 'neutral',
   });
+  expect(orderStatusDisplay('ORDERED' as OrderStatus).label).toBe(
+    '상태 확인 중',
+  );
   expect(dfmVerdictDisplay('ERROR' as 'FAIL')).toEqual({
-    label: 'ERROR',
+    label: '운영자 확인',
     tone: 'plain',
     icon: null,
   });
-  expect(dfmCheckDisplay('toString' as 'FAIL').label).toBe('toString');
+  expect(
+    dfmVerdictDisplay('ERROR' as 'FAIL', { audience: 'operator' }),
+  ).toEqual({ label: 'ERROR', tone: 'neutral' });
+  expect(dfmCheckDisplay('toString' as 'FAIL').label).toBe('운영자 확인');
 });
 
 describe('DFM 품목 판정', () => {

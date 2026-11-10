@@ -9,6 +9,7 @@ import {
   paymentStatusDisplay,
 } from '@/components/status/status-display';
 import { Money } from '@/components/ui/amount';
+import { ItemBoundary } from '@/components/ui/item-boundary';
 import { MiddleTruncate } from '@/components/ui/middle-truncate';
 import { Pagination } from '@/components/ui/pagination';
 import {
@@ -176,8 +177,14 @@ function OrderList({
       <HistoryTable
         caption="주문 목록"
         minWidthClassName="min-w-5xl"
-        cards={items.map((order) => (
-          <OrderCard key={order.orderNo} order={order} />
+        cards={items.map((order, index) => (
+          <ItemBoundary
+            key={order.orderNo ?? index}
+            resetKey={order}
+            fallback={<BrokenOrderCard orderNo={order.orderNo} />}
+          >
+            <OrderCard order={order} />
+          </ItemBoundary>
         ))}
       >
         {/* 칸 너비를 고정해 줄마다 간격이 같게 한다. 품목은 남은 칸.
@@ -215,8 +222,14 @@ function OrderList({
           </tr>
         </thead>
         <tbody>
-          {items.map((order) => (
-            <OrderRow key={order.orderNo} order={order} />
+          {items.map((order, index) => (
+            <ItemBoundary
+              key={order.orderNo ?? index}
+              resetKey={order}
+              fallback={<BrokenOrderRow orderNo={order.orderNo} />}
+            >
+              <OrderRow order={order} />
+            </ItemBoundary>
           ))}
         </tbody>
       </HistoryTable>
@@ -296,6 +309,39 @@ function OrderCard({ order }: { order: OrderSummary }) {
         paymentStatus={order.paymentStatus}
         className={STATUS_TEXT}
       />
+    </li>
+  );
+}
+
+// 줄 하나를 그리지 못했을 때(응답 칸이 빠짐 등). 주문번호가 있으면 상세로 갈 수 있게 남긴다
+const BROKEN_TEXT = '일부 정보를 불러오지 못했어요';
+
+function BrokenOrderNo({ orderNo }: { orderNo: unknown }) {
+  return typeof orderNo === 'string' && orderNo ? (
+    <OrderNoLink orderNo={orderNo} />
+  ) : (
+    <span className="font-bold">주문</span>
+  );
+}
+
+function BrokenOrderRow({ orderNo }: { orderNo: unknown }) {
+  return (
+    <tr className={ROW}>
+      <th scope="row" className={cn(CELL, 'text-left font-normal')}>
+        <BrokenOrderNo orderNo={orderNo} />
+      </th>
+      <td colSpan={5} className={cn(CELL, 'text-muted-foreground')}>
+        {BROKEN_TEXT}
+      </td>
+    </tr>
+  );
+}
+
+function BrokenOrderCard({ orderNo }: { orderNo: unknown }) {
+  return (
+    <li className={CARD}>
+      <BrokenOrderNo orderNo={orderNo} />
+      <p className="text-label text-muted-foreground">{BROKEN_TEXT}</p>
     </li>
   );
 }
