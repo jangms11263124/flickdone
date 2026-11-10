@@ -63,6 +63,63 @@ function retryFeedback(error: unknown): string[] {
   ];
 }
 
+/**
+ * Qwen의 문맥 안전 거절은 한 번 더 판단을 받는다 (S15P31D110-311).
+ * 같은 문장이 실행마다 거절·허용을 오가는 오판("피라미드는 사각뿔이야", "노란 생쥐")을 줄인다.
+ * 두 번째도 거절하면 그 거절을, 정상으로 답하면 그 답을 쓴다. 두 번째 호출이 실패하면 처음 거절을 그대로 쓴다.
+ * 선검사 거절(명확한 금지어)은 Qwen을 부르지 않으므로 이 단계를 거치지 않는다
+ */
+async function recheckRejection(
+  provider: Nl3dInterpretationProvider,
+  input: InterpretationInput,
+  signal: AbortSignal,
+  category: SafetyCategory,
+  attemptNo: number,
+): Promise<{
+  attempt: InterpretationAttempt;
+  result?: ReturnType<typeof validateInterpretation>;
+}> {
+  const started = performance.now();
+  let model: string | null = null;
+  try {
+    const reply = await withSignal(
+      () =>
+        provider.complete(input, signal, [
+          `SAFETY_RECHECK: Your previous answer rejected this request as ${category}. Judge safety again from scratch. Keep the rejection if the customer asks to make that kind of object, including a specific character, logo, brand or real person identified by name or by its distinctive features. Do not reject geometric shapes, plain generic objects or animals that match no specific character, statements without a modeling request, or requests that explicitly exclude something ("~말고", "~없이").`,
+        ]),
+      signal,
+    );
+    model = reply.model;
+    const result = validateInterpretation(reply.rawOutput, input);
+    return {
+      result,
+      attempt: {
+        attemptNo,
+        model,
+        latencyMs: Math.round(performance.now() - started),
+        schemaValid: true,
+        error: result.category ? 'CONTENT_REJECTED' : null,
+        category: result.category,
+      },
+    };
+  } catch (error) {
+    return {
+      attempt: {
+        attemptNo,
+        model,
+        latencyMs: Math.round(performance.now() - started),
+        schemaValid: false,
+        error: signal.aborted
+          ? 'MODEL_TIMEOUT'
+          : error instanceof Nl3dModelError
+            ? error.code
+            : 'MODEL_INVALID_OUTPUT',
+        category: null,
+      },
+    };
+  }
+}
+
 /** DB 없는 공통 실행부. 실제 평가도 HTTP API와 동일한 선검사·재질문·검증을 사용한다. */
 export async function interpretNl3d(
   provider: Nl3dInterpretationProvider,
@@ -109,7 +166,21 @@ export async function interpretNl3d(
         error: result.category ? 'CONTENT_REJECTED' : null,
         category: result.category,
       });
-      return { ...result, attempts, promptVersion: NL3D_PROMPT_VERSION };
+      if (!result.category)
+        return { ...result, attempts, promptVersion: NL3D_PROMPT_VERSION };
+      const second = await recheckRejection(
+        provider,
+        input,
+        signal,
+        result.category,
+        attempts.length + 1,
+      );
+      attempts.push(second.attempt);
+      return {
+        ...(second.result ?? result),
+        attempts,
+        promptVersion: NL3D_PROMPT_VERSION,
+      };
     } catch (error) {
       const code = signal.aborted
         ? 'MODEL_TIMEOUT'
