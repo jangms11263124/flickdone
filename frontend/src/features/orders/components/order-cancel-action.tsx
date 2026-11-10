@@ -24,8 +24,10 @@ type CancelFailure = {
 };
 
 const STATUS_CHANGED = '주문 상태가 바뀌어 취소할 수 없어요.';
-const PRODUCTION_STARTED =
-  '제작이 시작되어 취소할 수 없어요. 접수 · 결제 · 파일 확인 단계에서만 취소할 수 있어요.';
+// 제작 대기(아직 출력 전)는 취소할 수 있는 때를 긍정형으로 알린다.
+// 한 번 출력한 주문은 재제작으로 확인 중에 돌아와도 취소할 수 없어 '확인 중에만'이라고 하지 않는다
+const BEFORE_PRINTING = '주문 취소는 접수 · 확인 중 단계에서만 할 수 있어요.';
+const PRINTED = '출력을 시작한 주문은 취소할 수 없어요.';
 const UNCONFIRMED: CancelFailure = {
   message: '취소 여부를 확인하지 못했어요. 잠시 후 다시 시도해주세요.',
   blocked: false,
@@ -88,6 +90,10 @@ export function OrderCancelAction({
   const sending = useRef(false);
   const attemptKey = useRef<string | null>(null);
   const resultRef = useRef<HTMLParagraphElement>(null);
+  const printed =
+    order.printingStartedAt !== null ||
+    order.status === 'PRINTING' ||
+    order.status === 'COMPLETED';
   const productionStarted =
     order.printingStartedAt !== null ||
     order.status === 'QUEUED' ||
@@ -157,7 +163,7 @@ export function OrderCancelAction({
       )}
       {productionStarted && !ended && !result && (
         <p className="justify-self-end text-label text-muted-foreground">
-          <Sentences text={PRODUCTION_STARTED} />
+          <Sentences text={printed ? PRINTED : BEFORE_PRINTING} />
         </p>
       )}
       <Dialog

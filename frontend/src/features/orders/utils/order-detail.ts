@@ -8,7 +8,7 @@ import {
   dfmRuleName,
   operatorDfmRuleName,
 } from '@/features/quotes/utils/quote-sheet';
-import { formatMoney, formatMonthDay } from '@/lib/format';
+import { formatKstDate, formatMoney, formatMonthDay } from '@/lib/format';
 import type { AsyncResource } from '@/shared/hooks/use-async-resource';
 import type {
   OrderDetail,
@@ -149,6 +149,86 @@ export function shouldAskPayment(
         payment.status === 'SUCCEEDED',
     )
   );
+}
+
+/**
+ * 숫자만 받은 연락처 → 읽기 쉬운 꼴. '01012345678' → '010-1234-5678', '0212345678' → '02-1234-5678'.
+ * 모르는 꼴이면 받은 그대로 둔다(잘못 끊어 보이는 것보다 낫다)
+ */
+export function phoneText(phone: string) {
+  const mobile = /^(01\d)(\d{3,4})(\d{4})$/.exec(phone);
+  if (mobile) return `${mobile[1]}-${mobile[2]}-${mobile[3]}`;
+  const seoul = /^(02)(\d{3,4})(\d{4})$/.exec(phone);
+  if (seoul) return `${seoul[1]}-${seoul[2]}-${seoul[3]}`;
+  const area = /^(0\d{2})(\d{3,4})(\d{4})$/.exec(phone);
+  if (area) return `${area[1]}-${area[2]}-${area[3]}`;
+  return phone;
+}
+
+/** API 일시(UTC ISO) → 한국 날짜 '11월 2일' */
+function kstMonthDay(iso: string) {
+  return formatMonthDay(formatKstDate(iso));
+}
+
+/** 취소 · 반려된 주문의 돈 이야기. 결제 전이면 낼 돈이 없었다는 것, 결제했으면 환불이 어디까지 왔는지 */
+function endedMoneyText(
+  order: Pick<OrderDetail, 'paymentStatus' | 'chargeAmount'>,
+) {
+  const money = formatMoney(order.chargeAmount);
+  switch (order.paymentStatus) {
+    case 'REFUNDED':
+      return `${money}을 환불했어요`;
+    case 'REFUND_REQUESTED':
+      return `${money}을 환불하고 있어요`;
+    case 'PAID':
+      return '환불을 준비하고 있어요';
+    default:
+      return '결제 전이라 낼 돈은 없어요';
+  }
+}
+
+/**
+ * 07 제목 아래 한 줄: 지금 무슨 일이 일어나고 있는지와 고객이 할 일.
+ * 제목(상태 이름)만으로는 '그래서 나는 뭘 하면 되지?'에 답하지 못해 상태마다 문장으로 풀어 준다.
+ * 결제 안내(askPayment)가 켜지면 입금이 유일한 할 일이라 금액과 함께 그것만 말한다
+ */
+export function orderSummaryText(
+  order: Pick<
+    OrderDetail,
+    | 'status'
+    | 'paymentStatus'
+    | 'chargeAmount'
+    | 'statusOccurredAt'
+    | 'remakeCharge'
+  >,
+  askPayment: boolean,
+): string | null {
+  if (askPayment) return `${formatMoney(order.chargeAmount)}을 입금해주세요`;
+  switch (order.status) {
+    case 'CANCELLED':
+      return `주문을 취소했어요. ${endedMoneyText(order)}`;
+    case 'REJECTED':
+      return `주문을 진행할 수 없어 반려했어요. ${endedMoneyText(order)}`;
+    case 'RECEIVED':
+      return order.paymentStatus === 'UNPAID'
+        ? null
+        : '입금을 확인했어요. 곧 파일을 확인해요';
+    case 'REVIEWING':
+      return '출력할 수 있는지 파일을 확인하고 있어요';
+    case 'QUEUED':
+      return order.remakeCharge.pending
+        ? '추가 결제가 확인되면 다시 만들어요'
+        : '출력 순서를 기다리고 있어요';
+    case 'PRINTING':
+      // printingStartedAt은 처음 출력한 때라 재제작 뒤에는 옛 날짜다. 지금 출력에 들어간 때는 statusOccurredAt
+      return `${kstMonthDay(order.statusOccurredAt)}부터 출력하고 있어요`;
+    case 'COMPLETED':
+      return '다 만들었어요. 곧 보내드려요';
+    case 'SHIPPED':
+      return `${kstMonthDay(order.statusOccurredAt)}에 보냈어요`;
+    default:
+      return null;
+  }
 }
 
 const PAYMENT_LABEL = {
