@@ -8,7 +8,6 @@ import { ChatComposer } from '@/components/chat/chat-composer';
 import { ChatLog } from '@/components/chat/chat-log';
 import { ChatCard, ChatNote } from '@/components/chat/chat-message';
 import { ExampleChips } from '@/components/chat/example-chips';
-import { Money } from '@/components/ui/amount';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Sentences } from '@/components/ui/sentences';
 import { useSessionStore } from '@/features/auth/stores/session-store';
@@ -1080,23 +1079,8 @@ function QuoteEditBody({
                 )}
                 {itemConditionsLine(selected, catalog, quote.requestedDueDate)}
               </span>
-              {selectedEstimate?.kind === 'price' && (
-                <span className="shrink-0 text-muted-foreground">
-                  ·{' '}
-                  <Money
-                    amount={selectedEstimate.price.lineTotal}
-                    // 다시 계산하는 동안은 투명도 대신 흐린 글자색 (docs/ui-rules.md 10.3)
-                    className={cn(
-                      'font-semibold',
-                      selectedEstimate.updating
-                        ? 'text-muted-foreground'
-                        : 'text-foreground',
-                    )}
-                  />
-                  {/* 오른쪽 합계(부가세 포함)와 어느 쪽이 낼 돈인지 헷갈리지 않게 기준을 밝힌다 */}
-                  <span className="text-caption"> 부가세 별도</span>
-                </span>
-              )}
+              {/* 파일 금액은 두지 않는다. 아래 바 금액은 합계(부가세 포함) 하나로 두어 어느 쪽이 낼 돈인지 헷갈리지 않게 한다.
+                  파일 금액은 조건 칸 '이 파일 예상 금액'과 '자세히'에 있다 (docs/ui-rules.md 3.15) */}
             </p>
           </div>
         )}
@@ -1249,15 +1233,18 @@ function GenIntro({
   );
 }
 
-// 보이는 칸 수(0 ~ 3)에 맞춘 열 수
+// 넓은 화면에서 보이는 칸 수(0 ~ 3)에 맞춘 열 수
 const MEASUREMENT_COLUMNS = [
   '',
-  'grid-cols-1',
-  'grid-cols-2',
-  'grid-cols-2 sm:grid-cols-3',
+  'sm:grid-cols-1',
+  'sm:grid-cols-2',
+  'sm:grid-cols-3',
 ];
 
-/** 크기 · 부피 · 표면적. 받침 필요 면은 출력 방향 값이 응답에 들어오면 붙인다 (docs/screens.md 4장) */
+/**
+ * 크기 · 부피 · 표면적. 받침 필요 면은 출력 방향 값이 응답에 들어오면 붙인다 (docs/screens.md 4장).
+ * 휴대폰은 칸으로 나누지 않고 '이름 값'을 이어 써서 조건 칸이 덜 밀리게 한다 (docs/ui-rules.md 7.8)
+ */
 function Measurements({
   analysis,
   unavailable,
@@ -1278,14 +1265,14 @@ function Measurements({
   return (
     <dl
       className={cn(
-        'grid shrink-0 border-t border-border',
+        'flex shrink-0 flex-wrap gap-x-4 gap-y-1 border-t border-border px-4 py-2 sm:grid sm:gap-0 sm:p-0',
         MEASUREMENT_COLUMNS[rows.length],
       )}
     >
       {rows.map((row) => (
         <div
           key={row.term}
-          className="grid gap-0.5 border-border px-4 py-2.5 not-first:border-l max-sm:nth-3:col-span-2 max-sm:nth-3:border-t max-sm:nth-3:border-l-0"
+          className="flex items-baseline gap-1.5 border-border sm:grid sm:gap-0.5 sm:px-4 sm:py-2.5 sm:not-first:border-l"
         >
           <dt className="text-caption text-muted-foreground">{row.term}</dt>
           <dd className="text-label font-semibold tabular-nums">

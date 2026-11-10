@@ -1010,15 +1010,33 @@ describe('QuoteEdit 휴대폰', () => {
     expect(source.className).not.toContain('max-md:hidden');
   });
 
-  it('넓은 화면은 금액 없는 재질 카드 그대로 두고 재질 줄을 그리지 않는다', async () => {
+  it('넓은 화면은 재질을 칩 세 개로 두고 이름 아래 금액을 붙이며, 금액은 설명으로 읽는다', async () => {
     renderScreen(singleQuote());
-    const material = await screen.findByRole('group', { name: /재질/ });
+    const material = await screen.findByRole('group', { name: '재질' });
 
-    // 재질 금액은 휴대폰 재질 줄(MaterialRows)만 부른다. 카드에는 금액 · 펼치기가 없다
+    // 휴대폰 줄과 같이 접어 둔 세 개만 금액을 부르고, 다른 재질 보기로 펼친다
+    expect(within(material).getAllByRole('radio')).toHaveLength(3);
+    expect(
+      await within(material).findByText('18,000원', undefined, {
+        timeout: 3000,
+      }),
+    ).toBeTruthy();
+    expect(within(material).getByText('2개 기준 · 부가세 별도')).toBeTruthy();
+    // 아래 바 금액은 합계(부가세 포함) 하나다. 요약 줄에 파일 금액(부가세 별도)을 두지 않는다
+    const footer = document.querySelector('footer')!;
+    expect(within(footer).queryByText(/부가세 별도/)).toBeNull();
+    // 이름은 재질 이름 그대로, 금액은 설명으로 읽는다
+    const tough = within(material).getByRole('radio', {
+      name: '고강도(Tough)',
+    });
+    expect(
+      document.getElementById(tough.getAttribute('aria-describedby')!)
+        ?.textContent,
+    ).toMatch(/^[\d,]+원$/);
+    fireEvent.click(
+      within(material).getByRole('button', { name: '다른 재질 보기' }),
+    );
     expect(within(material).getAllByRole('radio')).toHaveLength(4);
-    expect(screen.queryByRole('button', { name: '다른 재질 보기' })).toBeNull();
-    expect(within(material).queryByText('계산 중')).toBeNull();
-    expect(within(material).queryByText(/원$/)).toBeNull();
   });
 });
 

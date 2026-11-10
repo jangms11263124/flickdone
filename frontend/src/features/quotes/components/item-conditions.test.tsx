@@ -40,3 +40,26 @@ describe('ItemConditions 긴 파일 이름', () => {
     ).toBeTruthy();
   });
 });
+
+describe('ItemConditions 안내', () => {
+  afterEach(cleanup);
+
+  it('고른 재질에서 못 쓰는 후처리는 칩을 빼고 다른 재질에서 고를 수 있다고 알린다', () => {
+    renderLongName();
+
+    // 스탠다드 그레이는 연마 · 도색만 된다 (test-interpret.ts 재질 목록)
+    expect(screen.getByRole('checkbox', { name: /연마/ })).toBeTruthy();
+    expect(screen.queryByRole('checkbox', { name: /투명 코팅/ })).toBeNull();
+    expect(screen.queryByText(/불가/)).toBeNull();
+    expect(
+      screen.getByText('투명 코팅은 다른 재질에서 고를 수 있어요'),
+    ).toBeTruthy();
+  });
+
+  it('희망 수령일이 비었으면 비워 두면 가장 빠르게 만든다고 알린다', () => {
+    renderLongName();
+
+    expect(screen.getByText('비워 두면 가장 빠르게 만들어요')).toBeTruthy();
+    expect(screen.queryByText('실제 일정은 조건 확인 후 안내해요')).toBeNull();
+  });
+});
