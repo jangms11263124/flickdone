@@ -24,6 +24,9 @@ loki.echo "test" {}
             'INFO JOB_COMPLETED',
             'URL https://example.invalid/file?X-Amz-Signature=secret-signature-303',
             'Authorization: Bearer secret-bearer-303',
+            'Authorization: Basic dXNlcjpwYXNz',
+            '{"authorization":"Basic anNvbi11c2VyOnBhc3M="}',
+            'verify token eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ0ZXN0In0.c2lnbmF0dXJl failed',
             '{"password":"secret-password-303","email":"test.person@example.invalid"}',
             'postgresql://user:secret-database-303@database.invalid/test',
             '-----BEGIN OPENSSH PRIVATE KEY-----',
@@ -51,6 +54,8 @@ loki.echo "test" {}
                 for marker in ('URL REDACTED', 'EMAIL REDACTED', 'SECRET REDACTED'):
                     self.assertIn(marker, output)
                 for secret in ('secret-signature-303', 'secret-bearer-303', 'secret-password-303',
+                               'dXNlcjpwYXNz', 'anNvbi11c2VyOnBhc3M=',
+                               'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ0ZXN0In0.c2lnbmF0dXJl',
                                'test.person@example.invalid', 'secret-database-303', 'QUFB' * 20):
                     self.assertNotIn(secret, output)
             finally:
