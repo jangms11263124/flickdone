@@ -30,6 +30,7 @@ import { OrderCancelAction } from './order-cancel-action';
 import { OrderItemsCard } from './order-items-card';
 import { OrderLoadError } from './order-load-error';
 import { OrderPaymentCard } from './order-payment-card';
+import { OrderRequoteAction } from './order-requote-action';
 import { OrderRemakeCard } from './order-remake-card';
 
 /**
@@ -161,7 +162,18 @@ function OrderDetailView({
             source={apiOrderTimelineSource}
             refreshToken={refreshToken}
           />
-          <OrderItemsCard items={order.items} names={names} />
+          <OrderItemsCard
+            items={order.items}
+            names={names}
+            footerAction={
+              order.items.length > 0 && (
+                <OrderRequoteAction
+                  orderNo={order.orderNo}
+                  items={order.items}
+                />
+              )
+            }
+          />
         </div>
         <div className="grid min-w-0 grid-cols-1 content-start gap-6">
           <OrderAmountCard order={order} />

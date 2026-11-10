@@ -2,6 +2,7 @@ import { NETWORK_ERROR, isApiError } from '@/lib/api';
 import { formatQuantity } from '@/lib/format';
 import { RATE_LIMITED_MESSAGE } from '@/features/files/utils/upload-error-message';
 import type { Finish, Material } from '../api/catalog-api';
+import { finishLabels } from './catalog-label';
 import type {
   DraftQuote,
   DraftQuoteItem,
@@ -219,15 +220,18 @@ export function describeSuggestion(
       return {
         label,
         value:
-          catalog?.materials.find((m) => m.code === value)?.name ??
-          String(value),
+          catalog?.materials.find((m) => m.code === value)?.name ?? '추천 재질',
       };
     case 'quantity':
       return { label, value: formatQuantity(Number(value)) };
     case 'finishCodes': {
       const codes = value as string[];
-      const names = codes.map(
-        (code) => catalog?.finishes.find((f) => f.code === code)?.name ?? code,
+      // 이름을 못 찾으면 코드 대신 대체 문구 (catalog-label.ts)
+      const names = finishLabels(
+        codes.map(
+          (code) => catalog?.finishes.find((f) => f.code === code)?.name,
+        ),
+        '추천 후처리',
       );
       return {
         label,

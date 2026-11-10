@@ -146,7 +146,7 @@ describe('QuoteReview', () => {
     ).toBeTruthy();
   });
 
-  it('반려되면 반려 안내와 새 견적 받기를 보여 주고, 검토 정보는 보이지 않는다', () => {
+  it('반려되면 반려 안내와 고친 파일 올리기(주 버튼)를 보여 주고, 검토 정보는 보이지 않는다', () => {
     render(<QuoteReview quote={rejectedQuote()} names={null} />);
 
     statusBadge('반려');
@@ -158,17 +158,16 @@ describe('QuoteReview', () => {
         '메일로 보낸 반려 사유를 확인하고 새 견적을 받아주세요.',
       ),
     ).toBeTruthy();
-    expect(
-      screen.getByRole('link', { name: '새 견적 받기' }).getAttribute('href'),
-    ).toBe('/quote/new');
+    const upload = screen.getByRole('link', { name: '고친 파일 올리기' });
+    expect(upload.getAttribute('href')).toBe('/quote/new');
     expect(screen.queryByText(/예상 회신/)).toBeNull();
     expect(screen.queryByText('검토 대상')).toBeNull();
     expect(rows()).toHaveLength(2);
-    // 주 버튼은 같은 파일로 다시 받기 하나
-    expect(requoteButton().getAttribute('class')).toContain('bg-primary');
-    expect(
-      screen.getByRole('link', { name: '새 견적 받기' }).getAttribute('class'),
-    ).not.toContain('bg-primary');
+    // 반려 사유는 보통 파일을 고쳐 올리라는 것이라 주 버튼은 고친 파일 올리기 하나, 같은 파일로 다시 받기는 보조
+    expect(upload.getAttribute('class')).toContain('bg-primary');
+    expect(requoteButton().getAttribute('class')).not.toContain('bg-primary');
+    // 같은 곳으로 가는 새 견적 받기는 두지 않는다
+    expect(screen.queryByRole('link', { name: '새 견적 받기' })).toBeNull();
   });
 
   it('반려 사유가 오면 안내 상자에 사유와 회신 시각을 보이고, 메일 안내는 뺀다', () => {
@@ -447,7 +446,7 @@ describe('QuoteReview', () => {
 
     expect(within(rows()[0]).getByText('01 part-1.stl')).toBeTruthy();
     expect(
-      within(rows()[0]).getByText('STD_GREY · 레이어 0.1 mm · 10개'),
+      within(rows()[0]).getByText('선택한 재질 · 레이어 0.1 mm · 10개'),
     ).toBeTruthy();
   });
 });

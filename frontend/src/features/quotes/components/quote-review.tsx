@@ -144,7 +144,11 @@ function ReviewActions() {
   );
 }
 
-/** 반려되면 같은 파일로 다시 받는 것을 앞세운다. 휴대폰은 위 두 칸, 아래 한 줄 전체가 주 버튼 */
+/**
+ * 반려 사유는 보통 파일을 고쳐 다시 올리라는 것이라 '고친 파일 올리기'(새 견적 02)를 주 버튼으로 앞세우고,
+ * 같은 파일로 다시 받기는 보조로 둔다. '새 견적 받기'는 같은 곳으로 가서 뺐다 (S15P31D110-310, 11-10 민석이 안 A로 정함).
+ * 휴대폰은 위 두 칸, 아래 한 줄 전체가 주 버튼
+ */
 function RejectedActions({ quote }: { quote: Quote }) {
   const { requote, requoting, error } = useRequote(quote);
   const errorId = useId();
@@ -154,19 +158,20 @@ function RejectedActions({ quote }: { quote: Quote }) {
         <Link href="/quotes" className={buttonVariants()}>
           내 견적 보기
         </Link>
-        <Link href="/quote/new" className={buttonVariants()}>
-          새 견적 받기
-        </Link>
         <Button
-          variant="primary"
           onClick={requote}
           loading={requoting}
           loadingText="새 견적 만드는 중"
           aria-describedby={error ? errorId : undefined}
-          className="col-span-2"
         >
           같은 파일로 다시 받기
         </Button>
+        <Link
+          href="/quote/new"
+          className={cn(buttonVariants({ variant: 'primary' }), 'col-span-2')}
+        >
+          고친 파일 올리기
+        </Link>
       </div>
       {error && (
         <p

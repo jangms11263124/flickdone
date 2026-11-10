@@ -188,6 +188,24 @@ describe('OrderHistory', () => {
     expect(document.body.querySelector('a[href="/quote/new"]')).toBeNull();
   });
 
+  it('응답 칸이 빠지거나 모르는 상태가 와도 그 줄만 대체로 보이고 목록은 그대로다', async () => {
+    const broken = order('ORD-261020-0004', {
+      status: 'ORDERED' as OrderSummary['status'],
+    });
+    Reflect.deleteProperty(broken, 'totalQuantity');
+    backend(() => json(200, page([order('ORD-261020-0003'), broken])));
+    render(<OrderHistory />);
+
+    const table = await screen.findByRole('table', { name: '주문 목록' });
+    const [, first, second] = within(table).getAllByRole('row');
+    expect(first.textContent).toContain('bracket.stl 외 2건 · 3개');
+    expect(second.textContent).toContain('ORD-261020-0004');
+    expect(second.textContent).toContain('bracket.stl 외 2건');
+    expect(second.textContent).toContain('상태 확인 중');
+    expect(second.textContent).not.toContain('ORDERED');
+    expect(second.textContent).not.toContain('undefined');
+  });
+
   it('출고한 주문은 출고일, 품목이 하나면 수량만, 긴 파일 이름은 가운데를 줄인다', async () => {
     const longName =
       'phone_holder_with_cable_slot_and_magnetic_mount_bracket_rev12.stl';

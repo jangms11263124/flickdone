@@ -44,7 +44,7 @@ export function OpsOrderReviewCard({ order }: { order: OrderDetail }) {
           className="grid gap-1 rounded-card bg-warning-bg px-3 py-2.5 text-label text-warning"
         >
           {order.reviewFlags.map((flag) => (
-            <li key={flag}>{reviewFlagLabel(flag)}</li>
+            <li key={flag}>{reviewFlagLabel(flag, 'operator')}</li>
           ))}
         </ul>
       )}

@@ -9,6 +9,7 @@ import {
   quoteStatusDisplay,
 } from '@/components/status/status-display';
 import { Money } from '@/components/ui/amount';
+import { ItemBoundary } from '@/components/ui/item-boundary';
 import { buttonVariants } from '@/components/ui/button';
 import { Pagination } from '@/components/ui/pagination';
 import {
@@ -32,6 +33,7 @@ import {
   type QuoteListItem,
 } from '@/features/quotes/utils/quote-list';
 import { QuoteValidity } from '@/features/quotes/components/quote-validity';
+import { quoteSheetPath } from '@/features/quotes/utils/quote-route';
 import { formatKstDate } from '@/lib/format';
 import { refocusWithin } from '@/lib/focus';
 import { cn } from '@/lib/utils';
@@ -257,13 +259,14 @@ function QuoteList({
     <>
       <HistoryTable
         caption="견적 목록"
-        cards={items.map((quote) => (
-          <QuoteCard
-            key={quote.quoteNo}
-            quote={quote}
-            now={loadedAt}
-            onDiscard={onDiscard}
-          />
+        cards={items.map((quote, index) => (
+          <ItemBoundary
+            key={quote.quoteNo ?? index}
+            resetKey={quote}
+            fallback={<BrokenQuoteCard quoteNo={quote.quoteNo} />}
+          >
+            <QuoteCard quote={quote} now={loadedAt} onDiscard={onDiscard} />
+          </ItemBoundary>
         ))}
       >
         {/* 칸 너비를 고정해 줄마다 간격이 같게 한다. 할 일 버튼(이어 하기 + 휴지통)은 남은 칸.
@@ -304,13 +307,14 @@ function QuoteList({
           </tr>
         </thead>
         <tbody>
-          {items.map((quote) => (
-            <QuoteRow
-              key={quote.quoteNo}
-              quote={quote}
-              now={loadedAt}
-              onDiscard={onDiscard}
-            />
+          {items.map((quote, index) => (
+            <ItemBoundary
+              key={quote.quoteNo ?? index}
+              resetKey={quote}
+              fallback={<BrokenQuoteRow quoteNo={quote.quoteNo} />}
+            >
+              <QuoteRow quote={quote} now={loadedAt} onDiscard={onDiscard} />
+            </ItemBoundary>
           ))}
         </tbody>
       </HistoryTable>
@@ -466,6 +470,43 @@ function QuoteCard({
           )}
         </div>
       )}
+    </li>
+  );
+}
+
+// 줄 하나를 그리지 못했을 때(응답 칸이 빠짐 등). 견적번호가 있으면 견적서로 갈 수 있게 남긴다
+const BROKEN_TEXT = '일부 정보를 불러오지 못했어요';
+
+function BrokenQuoteNo({ quoteNo }: { quoteNo: unknown }) {
+  return typeof quoteNo === 'string' && quoteNo ? (
+    <QuoteNoLink
+      quoteNo={quoteNo}
+      orderNo={null}
+      href={quoteSheetPath(quoteNo)}
+    />
+  ) : (
+    <span className="font-bold">견적</span>
+  );
+}
+
+function BrokenQuoteRow({ quoteNo }: { quoteNo: unknown }) {
+  return (
+    <tr className={ROW}>
+      <th scope="row" className={cn(CELL, 'text-left font-normal')}>
+        <BrokenQuoteNo quoteNo={quoteNo} />
+      </th>
+      <td colSpan={6} className={cn(CELL, 'text-muted-foreground')}>
+        {BROKEN_TEXT}
+      </td>
+    </tr>
+  );
+}
+
+function BrokenQuoteCard({ quoteNo }: { quoteNo: unknown }) {
+  return (
+    <li className={CARD}>
+      <BrokenQuoteNo quoteNo={quoteNo} />
+      <p className="text-label text-muted-foreground">{BROKEN_TEXT}</p>
     </li>
   );
 }

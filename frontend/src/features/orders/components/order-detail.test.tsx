@@ -17,15 +17,20 @@ import {
   fakeBackend,
   json,
 } from '@/lib/api/test-backend';
+import { expectNoAxeViolations } from '@/lib/test-axe';
 import { CATALOG, orderDetail, orderPayment } from '../utils/test-order';
 import { OrderDetail } from './order-detail';
 
 const { saveFile } = vi.hoisted(() => ({ saveFile: vi.fn() }));
 vi.mock('@/lib/save-file', () => ({ saveFile }));
 
-const navigation = vi.hoisted(() => ({ orderNo: 'ORD-261020-0003' }));
+const navigation = vi.hoisted(() => ({
+  orderNo: 'ORD-261020-0003',
+  push: vi.fn(),
+}));
 vi.mock('next/navigation', () => ({
   useParams: () => ({ orderNo: navigation.orderNo }),
+  useRouter: () => navigation,
 }));
 
 type Routes = Parameters<typeof fakeBackend>[0];
@@ -66,6 +71,7 @@ function deferred<T>() {
 beforeEach(() => {
   setAccessToken('test-token');
   navigation.orderNo = ORDER_NO;
+  navigation.push.mockClear();
 });
 afterEach(() => {
   cleanup();
@@ -86,6 +92,109 @@ const returnToTab = async () => {
 };
 const card = (name: string | RegExp) => screen.getByRole('region', { name });
 const text = (element: HTMLElement) => element.textContent;
+
+describe('07 주문 품목 다시 견적', () => {
+  const POST_REQUOTE = `POST /api/v1/orders/${ORDER_NO}/reorder`;
+
+  async function openRequote() {
+    fireEvent.click(
+      await screen.findByRole('button', { name: '다시 견적 받기' }),
+    );
+    return within(
+      await screen.findByRole('dialog', { name: '다시 견적 받기' }),
+    );
+  }
+
+  it('취소 주문에서도 선택한 품목만 한 번 보내고 새 견적 편집 화면으로 이동한다', async () => {
+    const response = deferred<Response>();
+    const calls = backend(
+      { [POST_REQUOTE]: () => response.promise },
+      orderDetail({ status: 'CANCELLED' }),
+    );
+    render(<OrderDetail />);
+    const itemCard = await screen.findByRole('region', { name: '품목 2개' });
+    expect(itemCard.lastElementChild).toBe(
+      within(itemCard).getByRole('button', { name: '다시 견적 받기' }),
+    );
+    const dialog = await openRequote();
+    const first = dialog.getByRole('checkbox', { name: /bracket_v3.stl/ });
+    const second = dialog.getByRole('checkbox', { name: /cover_plate.stl/ });
+    const submit = dialog.getByRole('button', { name: '새 견적 만들기' });
+    await expectNoAxeViolations();
+
+    fireEvent.click(first);
+    fireEvent.click(second);
+    expect(submit).toHaveProperty('disabled', true);
+    fireEvent.click(second);
+    fireEvent.click(submit);
+    fireEvent.click(submit);
+
+    await waitFor(() => expect(countCalls(calls, POST_REQUOTE)).toBe(1));
+    expect(calls.find(({ path }) => path.endsWith('/reorder'))?.body).toEqual({
+      itemNos: [`${ORDER_NO}-02`],
+    });
+    await act(async () => response.resolve(json(201, { quoteNo: 'Q-NEW' })));
+    expect(navigation.push).toHaveBeenCalledExactlyOnceWith(
+      '/quotes/Q-NEW/edit',
+    );
+  });
+
+  it('삭제된 파일을 안내하고 품목을 빼면 다시 요청할 수 있다', async () => {
+    const calls = backend({
+      [POST_REQUOTE]: ({ body }) =>
+        (body as { itemNos: string[] }).itemNos.includes(`${ORDER_NO}-01`)
+          ? apiError(410, 'FILE_DELETED', { itemNo: `${ORDER_NO}-01` })
+          : json(201, { quoteNo: 'Q-NEW' }),
+    });
+    render(<OrderDetail />);
+    const dialog = await openRequote();
+    const submit = () => dialog.getByRole('button', { name: '새 견적 만들기' });
+    fireEvent.click(submit());
+    expect((await dialog.findByRole('alert')).textContent).toContain(
+      'bracket_v3.stl',
+    );
+    expect(navigation.push).not.toHaveBeenCalled();
+    fireEvent.click(dialog.getByRole('checkbox', { name: /bracket_v3.stl/ }));
+    fireEvent.click(submit());
+    await waitFor(() => expect(navigation.push).toHaveBeenCalled());
+    expect(countCalls(calls, POST_REQUOTE)).toBe(2);
+  });
+
+  it('연결이 끊기면 내 견적에서 생성 여부를 확인할 수 있게 한다', async () => {
+    const calls = backend({
+      [POST_REQUOTE]: () => Promise.reject(new TypeError('연결 끊김')),
+    });
+    render(<OrderDetail />);
+    const dialog = await openRequote();
+    fireEvent.click(dialog.getByRole('button', { name: '새 견적 만들기' }));
+    const alert = await dialog.findByRole('alert');
+    expect(
+      within(alert).getByRole('link', { name: '내 견적' }).getAttribute('href'),
+    ).toBe('/quotes');
+    expect(countCalls(calls, POST_REQUOTE)).toBe(1);
+    expect(navigation.push).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      429,
+      'RATE_LIMITED',
+      { reason: 'DAILY_QUOTE_LIMIT' },
+      '오늘 만들 수 있는 견적 수',
+    ],
+    [403, 'FORBIDDEN', {}, '이 주문에서 다시 견적을 받을 수 없어요'],
+  ] as const)(
+    '실패 %i를 알리고 편집 화면으로 이동하지 않는다',
+    async (status, code, details, message) => {
+      backend({ [POST_REQUOTE]: () => apiError(status, code, details) });
+      render(<OrderDetail />);
+      const dialog = await openRequote();
+      fireEvent.click(dialog.getByRole('button', { name: '새 견적 만들기' }));
+      expect((await dialog.findByRole('alert')).textContent).toContain(message);
+      expect(navigation.push).not.toHaveBeenCalled();
+    },
+  );
+});
 
 describe('07 고객 주문 취소', () => {
   const POST_CANCEL = `POST /api/v1/orders/${ORDER_NO}/status-events`;
@@ -182,7 +291,7 @@ describe('07 고객 주문 취소', () => {
       );
       await screen.findByText('주문을 취소했어요.');
       expect(screen.queryByRole('button', { name: '주문 취소' })).toBeNull();
-      expect(screen.queryByText(/결제할 금액/)).toBeNull();
+      expect(screen.queryByText('아래 계좌로 입금해주세요')).toBeNull();
       expect(screen.getByText('상태 확인 중')).toBeTruthy();
 
       await act(async () => updatedDetail.resolve(json(200, after)));
@@ -441,14 +550,14 @@ describe('07 주문 상세 (고객)', () => {
     expect(text(second)).toContain('희망 납기미입력');
   });
 
-  it('재질 · 후공정 이름을 못 받아도 주문은 보이고 code로 보인다', async () => {
+  it('재질 · 후공정 이름을 못 받아도 주문은 보이고 코드 대신 대체 문구로 보인다', async () => {
     backend({ 'GET /api/v1/materials': () => apiError(500, 'INTERNAL_ERROR') });
     render(<OrderDetail />);
     await loaded();
 
     expect(
       await screen.findByText(
-        'ABS_LIKE · SANDING · SUPPORT_REMOVAL · 레이어 0.1 mm · 10개',
+        '선택한 재질 · 선택한 후처리 2개 · 레이어 0.1 mm · 10개',
       ),
     ).toBeTruthy();
   });
@@ -475,7 +584,7 @@ describe('07 주문 상세 (고객)', () => {
     const payment = text(card('결제'));
     expect(payment).toContain('계좌이체 · 2026-10-21 11:10');
     expect(payment).toContain('1,821,160원');
-    expect(payment).not.toContain('결제할 금액');
+    expect(payment).not.toContain('입금해주세요');
   });
 
   it('환불은 빼기로, 실패한 기록은 실패로 구분한다', async () => {
@@ -498,7 +607,7 @@ describe('07 주문 상세 (고객)', () => {
     expect(payment).toContain('2026-10-21 11:10');
   });
 
-  it('결제 전 주문은 결제할 금액과 제작 시작 시점을 알린다', async () => {
+  it('결제 전 주문은 05-3과 같은 입금 계좌 · 청구 금액과 제작 시작 시점을 알린다', async () => {
     backend(
       { [`${BASE}/payments`]: () => paymentsBody([]) },
       orderDetail({ status: 'RECEIVED', paymentStatus: 'UNPAID' }),
@@ -508,8 +617,14 @@ describe('07 주문 상세 (고객)', () => {
     await screen.findByText('결제 내역이 아직 없어요');
 
     const payment = text(card('결제'));
-    expect(payment).toContain('결제할 금액 1,821,160원');
-    expect(payment).toContain('결제가 확인되면 제작을 시작해요');
+    expect(payment).toContain('아래 계좌로 입금해주세요');
+    expect(payment).toContain('0000은행 · 예금주 000');
+    expect(payment).toContain('000-0000-0000-00');
+    expect(payment).toContain('청구 금액1,821,160원');
+    expect(payment).toContain('입금이 확인되면 제작을 시작해요');
+    expect(
+      within(card('결제')).getByRole('button', { name: '계좌번호 복사' }),
+    ).toBeTruthy();
     expect(document.body.textContent).toContain('결제결제 대기');
   });
 
@@ -518,7 +633,7 @@ describe('07 주문 상세 (고객)', () => {
     render(<OrderDetail />);
     await loaded();
 
-    expect(text(card('결제'))).not.toContain('결제할 금액');
+    expect(text(card('결제'))).not.toContain('입금해주세요');
     expect(document.body.textContent).toContain('결제결제 없음');
   });
 
@@ -791,7 +906,11 @@ describe('07 주문 상세 갱신', () => {
 });
 
 describe('07 주문 상세 부분 갱신 실패 (결제 안내가 모순되지 않는다)', () => {
-  const PAID_NOTE = ['결제할 금액', '결제가 확인되면 제작을 시작해요'];
+  const PAID_NOTE = [
+    '아래 계좌로 입금해주세요',
+    '000-0000-0000-00',
+    '입금이 확인되면 제작을 시작해요',
+  ];
 
   it('결제한 뒤 탭으로 돌아왔는데 상세 요청만 실패하고 결제 내역은 성공하면 결제 안내를 숨기고 최신이 아님을 알린다', async () => {
     let detailFails = false;

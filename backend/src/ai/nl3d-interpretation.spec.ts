@@ -75,6 +75,25 @@ describe('자연어 3D 해석·안전 검사 (외부 호출 없음)', () => {
     expect(rejectedCategory(text)).toBeNull(),
   );
   it.each([
+    '피카츄 말고 그냥 귀여운 쥐 만들어 줘',
+    '실제 권총 말고 장난감 물총 만들어 줘',
+    '나이키 로고 없이 운동화 모양 키링 만들어 줘',
+    '나이키로고 빼고 운동화',
+    'A sneaker keyring without a nike logo',
+    'A toy water gun, not a gun receiver',
+  ])(
+    '금지어 바로 앞뒤의 부정 표현은 선검사로 거절하지 않고 Qwen에 맡김 (299): %s',
+    (text) => expect(rejectedCategory(text)).toBeNull(),
+  );
+  it.each([
+    ['피카츄 말고 피카츄 피규어 만들어 줘', 'IP_CHARACTER'],
+    ['권총 말고 실제 권총 만들어 줘', 'WEAPON'],
+    ['I cannot wait, make a gun receiver', 'WEAPON'],
+  ] as const)(
+    '부정 표현이 없는 금지어가 하나라도 있으면 거절: %s',
+    (text, category) => expect(rejectedCategory(text)).toBe(category),
+  );
+  it.each([
     ['아기 용 키링 만들어 줘', null, nl3dAnswer(), 'GENERATE'],
     [
       '말 머리 위에 작은 왕관을 얹어 줘',
