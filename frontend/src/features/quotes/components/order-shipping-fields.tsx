@@ -68,7 +68,8 @@ export function OrderShippingFields({
             type="tel"
             inputMode="tel"
             autoComplete="shipping tel"
-            placeholder="010-1234-5678"
+            // 예시 번호는 받는 분 이름 옆에서 입력한 값처럼 보여 할 일만 적는다
+            placeholder="숫자만 입력해도 돼요"
             maxLength={SHIPPING_MAX.phone}
           />
         </Field>

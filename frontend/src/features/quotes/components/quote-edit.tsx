@@ -1080,7 +1080,7 @@ function QuoteEditBody({
                 {itemConditionsLine(selected, catalog, quote.requestedDueDate)}
               </span>
               {/* 파일 금액은 두지 않는다. 아래 바 금액은 합계(부가세 포함) 하나로 두어 어느 쪽이 낼 돈인지 헷갈리지 않게 한다.
-                  파일 금액은 조건 칸 '이 파일 예상 금액'과 '자세히'에 있다 (docs/ui-rules.md 3.14) */}
+                  파일 금액은 조건 칸 '이 파일 예상 금액'과 '자세히'에 있다 (docs/ui-rules.md 3.15) */}
             </p>
           </div>
         )}

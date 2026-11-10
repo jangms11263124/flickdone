@@ -55,16 +55,40 @@ describe('validateProfile', () => {
     expect(validateProfile({ name: '', phone: '' })).toEqual({});
   });
 
-  it('연락처는 숫자와 전화번호 기호(- + 괄호 공백)만 받는다', () => {
+  it('연락처는 주문의 받는 분 연락처와 같은 국내 번호만 받는다(하이픈 허용)', () => {
     for (const phone of [
       '010-1234-5678',
-      '+82 10 1234 5678',
-      '(02) 123-4567',
+      '01012345678',
+      '02-123-4567',
+      '031-123-4567',
+      '070-1234-5678',
+      ' 010-1234-5678 ',
     ]) {
       expect(validateProfile({ name: '', phone })).toEqual({});
     }
-    expect(validateProfile({ name: '', phone: '010-abcd' })).toEqual({
-      phone: PHONE_FORMAT_MESSAGE,
-    });
+    for (const phone of [
+      '010-abcd',
+      '+82 10 1234 5678',
+      '(02) 123-4567',
+      '010 1234 5678',
+      '012-1234-5678',
+    ]) {
+      expect(validateProfile({ name: '', phone })).toEqual({
+        phone: PHONE_FORMAT_MESSAGE,
+      });
+    }
+  });
+
+  it('예전 규칙으로 저장한 연락처는 고치지 않았으면 막지 않고, 고치면 본다', () => {
+    const original = { phone: '+82 10 1234 5678' };
+    expect(
+      validateProfile(
+        { name: '박오리', phone: ' +82 10 1234 5678 ' },
+        original,
+      ),
+    ).toEqual({});
+    expect(
+      validateProfile({ name: '박오리', phone: '+82 10 1234 9999' }, original),
+    ).toEqual({ phone: PHONE_FORMAT_MESSAGE });
   });
 });
