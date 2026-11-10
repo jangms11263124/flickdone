@@ -436,10 +436,13 @@ function QuoteCard({
           />
           <QuoteStatusBadge status={view.status} className={STATUS_TEXT} />
         </p>
-        <p className="font-bold whitespace-nowrap">
-          <span className="sr-only">합계 </span>
-          <QuoteTotal quote={quote} missingTotal={view.missingTotal} />
-        </p>
+        {/* 금액이 없으면(작성 중 · 반려 등) 오른쪽 위 칸을 비운다. 굵은 '—'가 접기 버튼처럼 보였다 */}
+        {(quote.totalWithVat !== null || view.missingTotal) && (
+          <p className="font-bold whitespace-nowrap">
+            <span className="sr-only">합계 </span>
+            <QuoteTotal quote={quote} missingTotal={view.missingTotal} />
+          </p>
+        )}
       </div>
       <p className="flex flex-wrap items-center gap-x-2 text-label text-muted-foreground tabular-nums">
         {formatKstDate(quote.createdAt)}

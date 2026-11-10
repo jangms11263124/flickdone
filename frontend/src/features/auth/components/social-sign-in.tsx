@@ -11,6 +11,9 @@ type SocialSignInProps = { action: '로그인' | '가입' };
 // - Google: 라이트 · 다크 테마 색, 원래 색 G 로고 (Sign in with Google Branding Guidelines)
 // - 카카오: 카카오싱크 — 바탕 #FEE500, 심볼 #000000 90%, 글자 #191919, 모서리 12px.
 //   일반 카카오 로그인으로 붙이면 문구를 "카카오 로그인", 글자를 #000000 85%로 바꾼다 (docs/screens.md 4장)
+/** Google · 카카오 OAuth를 붙였는가 (기업이 연결하면 true) */
+const SOCIAL_SIGN_IN_READY = false;
+
 const PROVIDERS = [
   {
     key: 'google',
@@ -28,11 +31,14 @@ const PROVIDERS = [
 
 /**
  * "또는" 아래 Google · 카카오 버튼. 우리 팀은 버튼만 두고 OAuth 연결은 기업(오리누)이 나중에 한다.
- * 그때까지 보이되 누를 수 없고, 못 누르는 이유는 버튼 아래 한 줄로 알린다 (docs/screens.md 4장 · 5장 15번).
+ * 그때까지는 숨긴다(SOCIAL_SIGN_IN_READY). 켜면 누를 수 있게 붙이기 전까지 못 누르는 이유를 버튼 아래 한 줄로 알린다 (docs/screens.md 4장 · 5장 15번).
  * 두 가이드 모두 누를 수 없는 상태의 색은 정하지 않아 공식 색을 그대로 둔다
  */
 export function SocialSignIn({ action }: Readonly<SocialSignInProps>) {
   const reasonId = useId();
+  // 누를 수 없는 노란 버튼이 진짜 로그인 · 가입 버튼보다 눈에 띄어(디자인 검토 2026-11-10),
+  // OAuth를 붙일 때까지 '또는'과 두 버튼을 모두 숨긴다. 붙이면 SOCIAL_SIGN_IN_READY만 true로 바꾼다
+  if (!SOCIAL_SIGN_IN_READY) return null;
 
   return (
     <div className="grid gap-3">

@@ -6,7 +6,11 @@ import { Sentences } from '@/components/ui/sentences';
 import { formatMoney } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { QuoteSheet } from '../api/quote-sheet-api';
-import { itemTitle, minimumOrderAmount, warnCount } from '../utils/quote-sheet';
+import {
+  itemNoLabel,
+  minimumOrderAmount,
+  warnCount,
+} from '../utils/quote-sheet';
 
 /**
  * 금액 한 줄 (왼쪽 이름 · 오른쪽 금액). 05-3 주문 요약도 쓴다.
@@ -113,9 +117,13 @@ export function QuoteSummary({
           <p className="text-label font-semibold text-warning">
             확인할 경고 {warnTotal}개
           </p>
-          <p className="text-caption text-muted-foreground [overflow-wrap:anywhere]">
-            {warned.map(itemTitle).join(', ')}의 경고는 주문할 때 하나씩
-            확인해요.
+          {/* 파일 이름은 왼쪽 품목 목록에 있어 번호로만 가리킨다(긴 이름이 카드를 늘이지 않게) */}
+          <p className="text-caption text-muted-foreground">
+            품목{' '}
+            <span className="font-mono tabular-nums">
+              {warned.map((item) => itemNoLabel(item.itemNo)).join(' · ')}
+            </span>
+            의 경고는 주문할 때 하나씩 확인해요.
           </p>
         </div>
       )}

@@ -51,6 +51,9 @@ import { AMOUNT_ROW, DueDates } from './quote-summary';
 
 // 제목을 테두리 위가 아니라 카드 안에 둔다 (띄운 legend는 일반 칸처럼 놓인다)
 const LEGEND = 'float-left text-title font-semibold';
+// 체크박스 줄 전체를 누르는 영역으로 쓰고 높이를 44px로 둔다(글자 한 줄 20px + 위아래 12px)
+const CHECK_LABEL =
+  'flex min-h-11 cursor-pointer items-start gap-2.5 py-3 text-label';
 
 /**
  * 05-3 주문 정보 · 확정 (F3-02). 주문할 수 있는 견적(QUOTED · 만료 전 · 금액 확정 · 최소 금액 충족)만 들어오고,
@@ -271,10 +274,10 @@ function OrderForm({
           <PaymentSteps amount={quote.summary.totalWithVat} expired={expired} />
           <fieldset
             disabled={placing || expired}
-            className="grid gap-2 rounded-card border border-border bg-card p-4"
+            className="grid rounded-card border border-border bg-card px-4 pt-4 pb-1"
           >
-            <legend className={LEGEND}>동의</legend>
-            <label className="flex items-start gap-2 text-label">
+            <legend className={`${LEGEND} mb-1`}>동의</legend>
+            <label className={CHECK_LABEL}>
               <input
                 type="checkbox"
                 checked={agreed}
@@ -286,7 +289,7 @@ function OrderForm({
                 : '[필수] 품목 · 수량 · 금액을 확인했어요'}
             </label>
             <PrivacyConsent items={SHIPPING_PRIVACY_ITEMS}>
-              <label className="flex items-start gap-2 text-label">
+              <label className={CHECK_LABEL}>
                 <input
                   id={consentId}
                   name={consentId}
@@ -298,7 +301,7 @@ function OrderForm({
                 [필수] 배송 정보 수집 · 이용 동의
               </label>
             </PrivacyConsent>
-            <label className="flex items-start gap-2 text-label">
+            <label className={CHECK_LABEL}>
               <input
                 type="checkbox"
                 checked={notifications}
@@ -460,10 +463,10 @@ function WarningChecks({
           <p className="text-label font-semibold [overflow-wrap:anywhere]">
             {item.title}
           </p>
-          <ul className="grid gap-2">
+          <ul className="grid">
             {item.warnings.map((warning) => (
               <li key={warning.key}>
-                <label className="flex items-start gap-2 text-label">
+                <label className={CHECK_LABEL}>
                   <input
                     type="checkbox"
                     checked={checked.has(warning.key)}
