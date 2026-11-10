@@ -49,6 +49,7 @@ export const pricedItem = (patch: Partial<Item> = {}): Item => ({
         threshold: 0.3,
         explanation:
           '아래로 기울어진 면이 많아(41%) 서포트 자국이 남을 수 있어요.',
+        explanationSource: 'DEFAULT',
       },
       {
         ruleCode: 'MIN_WALL',
@@ -56,6 +57,7 @@ export const pricedItem = (patch: Partial<Item> = {}): Item => ({
         measured: 1.2,
         threshold: 0.8,
         explanation: null,
+        explanationSource: 'DEFAULT',
       },
     ],
   },
