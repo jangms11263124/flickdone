@@ -43,20 +43,39 @@ type HistoryFilterFormProps = {
   onSearch: (values: HistoryFilterValues) => void;
 };
 
-/** 접힌 조회 조건에 보일 지금 조건 한 줄 (예: '결제 대기 · 2026-10-01 ~') */
-function filterSummary(
+/** 기간 한 마디: 둘 다면 '2026-10-01 ~ 2026-10-31', 한쪽만이면 '2026-10-01부터' · '2026-10-31까지' */
+function periodText(from: string | undefined, to: string | undefined) {
+  if (from && to) return `${from} ~ ${to}`;
+  if (from) return `${from}부터`;
+  if (to) return `${to}까지`;
+  return undefined;
+}
+
+/**
+ * 건 조건 한 줄 (예: '결제 대기 · 2026-10-01부터 · 검색어 gear'). 결과 없음 안내가 쓴다.
+ * 보일 조건이 없으면(모르는 상태 값만 있음 등) undefined
+ */
+export function activeFilterSummary(
   values: Partial<HistoryFilterValues>,
   statusOptions: readonly StatusOption[],
 ) {
   const status = statusOptions.find(
     (option) => option.value === values.status,
   )?.label;
-  const period =
-    values.from || values.to
-      ? `${values.from ?? ''} ~ ${values.to ?? ''}`.trim()
-      : undefined;
-  const parts = [status, period, values.q].filter(Boolean);
-  return parts.length > 0 ? parts.join(' · ') : '전체';
+  const parts = [
+    status,
+    periodText(values.from, values.to),
+    values.q && `검색어 ${values.q}`,
+  ].filter(Boolean);
+  return parts.length > 0 ? parts.join(' · ') : undefined;
+}
+
+/** 휴대폰의 접힌 조회 조건에 보일 지금 조건 한 줄. 조건이 없으면 '전체' */
+function filterSummary(
+  values: Partial<HistoryFilterValues>,
+  statusOptions: readonly StatusOption[],
+) {
+  return activeFilterSummary(values, statusOptions) ?? '전체';
 }
 
 /**

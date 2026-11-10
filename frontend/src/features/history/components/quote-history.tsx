@@ -50,22 +50,25 @@ import {
   parseQuoteFilters,
   type QuoteFilters,
 } from '../utils/history-url';
-import { HistoryFilterForm } from './history-filter-form';
+import { HistoryFilterForm, activeFilterSummary } from './history-filter-form';
 import { HistoryHeader } from './history-header';
 import {
   HistoryLoadError,
   HistoryLoading,
   HistoryNoResults,
   HistoryStatus,
+  listCountMessage,
 } from './history-states';
 import {
   CARD,
   CELL,
   HEAD_CELL,
   HistoryTable,
+  LINK_ROW,
   NoValue,
   ROW,
   STATUS_TEXT,
+  STRETCHED,
 } from './history-table';
 
 const STATUS_OPTIONS = QUOTE_STATUSES.map((status) => ({
@@ -75,7 +78,7 @@ const STATUS_OPTIONS = QUOTE_STATUSES.map((status) => ({
 
 /**
  * 08 견적 탭 (F3-06 · F2-08, GET /quotes). 상태 조건 · 페이지는 주소(?status=&page=)에 둔다.
- * 견적번호(휴대폰은 카드 전체)는 견적으로 가고(DRAFT는 02 제작 조건, 주문한 견적은 07 주문 상세, 나머지는 05 · 06 견적서),
+ * 줄(휴대폰은 카드) 어디를 눌러도 견적으로 가고(DRAFT는 02 제작 조건, 주문한 견적은 07 주문 상세, 나머지는 05 · 06 견적서),
  * 버튼은 할 일이 있는 견적에만 둔다: 견적 도착 → 주문하기(05-3), 작성 중 → 이어 하기 (docs/screens.md 5장 26번)
  */
 export function QuoteHistory() {
@@ -88,6 +91,12 @@ export function QuoteHistory() {
   const { state, reload, refresh } = useHistoryList(href, (signal) =>
     fetchQuotes({ ...filters, page, size: HISTORY_PAGE_SIZE }, signal),
   );
+  // 견적이 하나도 없으면 조회 조건은 쓸 데가 없어 숨기고 빈 안내만 둔다
+  const nothingYet =
+    !filtered &&
+    page === 1 &&
+    state.status === 'ready' &&
+    state.data.total === 0;
   // 견적을 버리면 늘린다. 조건을 건 목록이면 탭 건수를 다시 부른다
   const [countsKey, setCountsKey] = useState(0);
   // 버린 뒤 화면 읽기 프로그램에 읽을 말. 조건 · 페이지를 바꾸면 지운다
@@ -96,8 +105,9 @@ export function QuoteHistory() {
   );
 
   const discarded = async () => {
-    // 같은 말을 이어 넣으면 다시 읽지 않아 먼저 비운다(두 번째로 버려도 읽게)
-    setNotice(null);
+    // 같은 말을 이어 넣으면 다시 읽지 않아 먼저 비운다(두 번째로 버려도 읽게).
+    // 빈 말로 두어 목록을 다시 받는 동안 건수 알림이 끼어들지 않게 한다
+    setNotice({ href, text: '' });
     await refresh();
     setCountsKey((key) => key + 1);
     setNotice({ href, text: '견적을 버렸어요' });
@@ -114,25 +124,27 @@ export function QuoteHistory() {
         countsKey={countsKey}
       />
       {/* 상태 칸 하나라 폼은 다시 만들지 않는다. 상태는 폼이 주소와 맞춘다 */}
-      <HistoryFilterForm
-        label="견적 조회 조건"
-        statusOptions={STATUS_OPTIONS}
-        values={filters}
-        onSearch={(values) =>
-          router.push(
-            historyHref(
-              '/quotes',
-              parseQuoteFilters(new URLSearchParams(values)),
-            ),
-          )
-        }
-      />
+      {!nothingYet && (
+        <HistoryFilterForm
+          label="견적 조회 조건"
+          statusOptions={STATUS_OPTIONS}
+          values={filters}
+          onSearch={(values) =>
+            router.push(
+              historyHref(
+                '/quotes',
+                parseQuoteFilters(new URLSearchParams(values)),
+              ),
+            )
+          }
+        />
+      )}
       <QuoteResults
         state={state}
         reload={reload}
         filters={filters}
         page={page}
-        notice={notice?.href === href ? notice.text : ''}
+        notice={notice?.href === href ? notice.text : null}
         onDiscarded={discarded}
         onStale={refresh}
       />
@@ -153,8 +165,8 @@ function QuoteResults({
   reload: () => void;
   filters: QuoteFilters;
   page: number;
-  /** 화면 읽기 프로그램에 읽을 처리 결과 (예: 견적을 버렸어요) */
-  notice: string;
+  /** 화면 읽기 프로그램에 읽을 처리 결과 (예: 견적을 버렸어요). 없으면 받은 건수를 읽는다 */
+  notice: string | null;
   /** 견적을 버렸다. 목록 · 건수를 맞춘 뒤 끝난다 */
   onDiscarded: () => Promise<void>;
   /** 버리려던 견적이 바뀌었다(409). 목록을 맞춘 뒤 끝난다 */
@@ -189,7 +201,14 @@ function QuoteResults({
   return (
     <>
       <HistoryStatus
-        message={state.status === 'loading' ? loadingLabel : notice}
+        message={
+          state.status === 'loading'
+            ? loadingLabel
+            : (notice ??
+              (state.status === 'ready'
+                ? listCountMessage('견적', state.data.total)
+                : ''))
+        }
       />
       {state.status === 'loading' && <HistoryLoading label={loadingLabel} />}
       <div ref={listRef} className="contents">
@@ -250,6 +269,7 @@ function QuoteList({
         page={page}
         total={total}
         filtered={hasFilters(filters)}
+        conditions={activeFilterSummary(filters, STATUS_OPTIONS)}
         resetHref="/quotes"
         firstPageHref={historyHref('/quotes', filters)}
       />
@@ -270,14 +290,16 @@ function QuoteList({
         ))}
       >
         {/* 칸 너비를 고정해 줄마다 간격이 같게 한다. 할 일 버튼(이어 하기 + 휴지통)은 남은 칸.
-            번호는 왼쪽, 상태 · 날짜 · 차수 · 유효기간은 가운데, 금액은 오른쪽 (docs/screens.md 5장 26 · 108번) */}
+            번호는 왼쪽, 상태 · 날짜 · 차수 · 유효기간 · 품목은 가운데, 금액은 오른쪽.
+            품목(건수)은 주문 탭처럼 금액 앞에 둔다 (docs/screens.md 5장 26 · 108번) */}
         <colgroup>
           <col className="w-1/6" />
-          <col className="w-1/8" />
-          <col className="w-1/8" />
+          <col className="w-1/10" />
+          <col className="w-1/9" />
+          <col className="w-1/12" />
+          <col className="w-1/9" />
           <col className="w-1/12" />
           <col className="w-1/8" />
-          <col className="w-1/6" />
           <col />
         </colgroup>
         <thead>
@@ -297,8 +319,11 @@ function QuoteList({
             <th scope="col" className={cn(HEAD_CELL, 'text-center')}>
               유효기간
             </th>
+            <th scope="col" className={cn(HEAD_CELL, 'text-center')}>
+              품목
+            </th>
             <th scope="col" className={cn(HEAD_CELL, 'text-right')}>
-              합계
+              금액
               <span className="block text-caption font-normal">VAT 포함</span>
             </th>
             <th scope="col" className={HEAD_CELL}>
@@ -344,6 +369,8 @@ function quoteRowView(quote: QuoteListItem, now: number) {
     // 버릴 수 있는 것은 작성 중 견적뿐이다 (DELETE /quotes/{quoteNo}, DRAFT만)
     discardable: status === 'DRAFT',
     revision: revisionShortLabel(quote.revisionNo),
+    // 견적은 파일 이름이 목록 API에 없어 품목 수로 알아보게 한다 (GET /quotes의 itemsCount, 뺀 품목 제외)
+    items: quote.itemsCount > 0 ? `${quote.itemsCount}건` : null,
     validity: quoteValidity(status, quote.expiresAt, now),
     missingTotal: missingTotalLabel(status),
   };
@@ -360,12 +387,13 @@ function QuoteRow({
 }) {
   const view = quoteRowView(quote, now);
   return (
-    <tr className={cn(ROW, view.ended && 'text-muted-foreground')}>
+    <tr className={cn(ROW, LINK_ROW, view.ended && 'text-muted-foreground')}>
       <th scope="row" className={cn(CELL, 'text-left font-normal')}>
         <QuoteNoLink
           quoteNo={quote.quoteNo}
           orderNo={view.orderNo}
           href={view.href}
+          stretched
         />
         {view.orderNo && (
           <OrderNoNote orderNo={view.orderNo} className="mt-1" />
@@ -387,12 +415,16 @@ function QuoteRow({
           <NoValue />
         )}
       </td>
+      <td className={cn(CELL, 'text-center whitespace-nowrap tabular-nums')}>
+        {view.items ?? <NoValue />}
+      </td>
       <td className={cn(CELL, 'text-right')}>
         <QuoteTotal quote={quote} missingTotal={view.missingTotal} />
       </td>
       <td className={CELL}>
         {view.action && (
-          <div className="flex items-center justify-end gap-2">
+          // 줄 전체를 덮는 견적번호 링크 위에 둔다
+          <div className="relative flex items-center justify-end gap-2">
             <QuoteActionLink quoteNo={quote.quoteNo} action={view.action} />
             {view.discardable && (
               <DiscardQuoteButton
@@ -427,31 +459,33 @@ function QuoteCard({
       )}
     >
       <div className="flex items-start justify-between gap-3">
-        <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-          <QuoteNoLink
-            quoteNo={quote.quoteNo}
-            orderNo={view.orderNo}
-            href={view.href}
-            stretched
-          />
-          <QuoteStatusBadge status={view.status} className={STATUS_TEXT} />
-        </p>
+        <QuoteNoLink
+          quoteNo={quote.quoteNo}
+          orderNo={view.orderNo}
+          href={view.href}
+          stretched
+        />
         {/* 금액이 없으면(작성 중 · 반려 등) 오른쪽 위 칸을 비운다. 굵은 '—'가 접기 버튼처럼 보였다 */}
         {(quote.totalWithVat !== null || view.missingTotal) && (
           <p className="font-bold whitespace-nowrap">
-            <span className="sr-only">합계 </span>
+            <span className="sr-only">금액 </span>
             <QuoteTotal quote={quote} missingTotal={view.missingTotal} />
           </p>
         )}
       </div>
-      <p className="flex flex-wrap items-center gap-x-2 text-label text-muted-foreground tabular-nums">
+      {/* 상태는 번호 바로 아래 줄. 주문 카드와 같은 자리라 카드마다 줄바꿈이 달라지지 않는다 */}
+      <p>
+        <QuoteStatusBadge status={view.status} className={STATUS_TEXT} />
+      </p>
+      <p className="text-label text-muted-foreground tabular-nums">
         {formatKstDate(quote.createdAt)}
+        {view.items && ` · 품목 ${view.items}`}
         {view.revision && ` · ${view.revision}`}
         {/* 만료일은 상태(만료)와 겹쳐 카드에는 남은 날만 보인다 */}
         {view.validity && !view.validity.ended && (
           <>
-            <span aria-hidden="true">·</span>
-            <span className="sr-only">유효기간</span>
+            {' · '}
+            <span className="sr-only">유효기간 </span>
             <QuoteValidity validity={view.validity} className={STATUS_TEXT} />
           </>
         )}
@@ -498,7 +532,7 @@ function BrokenQuoteRow({ quoteNo }: { quoteNo: unknown }) {
       <th scope="row" className={cn(CELL, 'text-left font-normal')}>
         <BrokenQuoteNo quoteNo={quoteNo} />
       </th>
-      <td colSpan={6} className={cn(CELL, 'text-muted-foreground')}>
+      <td colSpan={7} className={cn(CELL, 'text-muted-foreground')}>
         {BROKEN_TEXT}
       </td>
     </tr>
@@ -514,7 +548,7 @@ function BrokenQuoteCard({ quoteNo }: { quoteNo: unknown }) {
   );
 }
 
-/** 견적번호 링크(주문한 견적은 그 주문으로). stretched면 감싼 카드 전체를 덮는다(카드 안 버튼은 그 위에 둔다) */
+/** 견적번호 링크(주문한 견적은 그 주문으로). stretched면 감싼 줄 · 카드 전체를 덮는다(안의 버튼은 그 위에 둔다) */
 function QuoteNoLink({
   quoteNo,
   orderNo,
@@ -534,7 +568,7 @@ function QuoteNoLink({
       data-quote-link={quoteNo}
       className={cn(
         'font-mono font-bold whitespace-nowrap tabular-nums underline underline-offset-4 hover:text-primary',
-        stretched && 'after:absolute after:inset-0 after:rounded-card',
+        stretched && STRETCHED,
       )}
     >
       {quoteNo}
@@ -564,7 +598,7 @@ function OrderNoNote({
   );
 }
 
-/** 합계(VAT 포함). 가격이 정해지지 않았으면 검토 중은 '검토 후 확정', 나머지는 '—' */
+/** 금액(VAT 포함 합계). 가격이 정해지지 않았으면 검토 중은 '검토 후 확정', 나머지는 '—' */
 function QuoteTotal({
   quote,
   missingTotal,

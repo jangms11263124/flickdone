@@ -7,6 +7,13 @@ export const HEAD_CELL =
 export const CELL = 'px-4 py-3 align-middle';
 /** 몸통 한 줄. 버튼이 있는 줄과 없는 줄의 높이를 같게 한다(버튼 48px + 위아래 여백) */
 export const ROW = 'h-18 border-t border-border';
+/**
+ * 눌러서 여는 줄. 번호 링크(STRETCHED)가 줄 전체를 덮어 어디를 눌러도 열린다(휴대폰 카드와 같다).
+ * 줄 안 버튼은 relative로 링크 위에 둔다
+ */
+export const LINK_ROW = 'relative transition-colors hover:bg-secondary';
+/** 번호 링크가 감싼 줄 · 카드 전체를 덮는다 */
+export const STRETCHED = 'after:absolute after:inset-0 after:rounded-card';
 /** 목록의 상태 · 유효기간 글자 크기. 글자만인 상태와 색 배지가 같은 크기로 보이게 한다 */
 export const STATUS_TEXT = 'text-label';
 
