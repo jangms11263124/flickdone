@@ -1,5 +1,6 @@
 'use client';
 
+import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { QuoteStatusBadge } from '@/components/status/status-badge';
@@ -15,6 +16,12 @@ import {
   type QuoteListPage,
 } from '@/features/quotes/api/quote-list-api';
 import {
+  DiscardQuoteButton,
+  DiscardQuoteDialog,
+  focusAfterDiscard,
+  type DiscardTarget,
+} from '@/features/quotes/components/discard-quote-dialog';
+import {
   missingTotalLabel,
   quoteListAction,
   quoteListPath,
@@ -26,6 +33,7 @@ import {
 } from '@/features/quotes/utils/quote-list';
 import { QuoteValidity } from '@/features/quotes/components/quote-validity';
 import { formatKstDate } from '@/lib/format';
+import { refocusWithin } from '@/lib/focus';
 import { cn } from '@/lib/utils';
 import {
   useHistoryList,
@@ -75,9 +83,23 @@ export function QuoteHistory() {
   const page = parsePage(params);
   const href = historyHref('/quotes', filters, page);
   const filtered = hasFilters(filters);
-  const { state, reload } = useHistoryList(href, (signal) =>
+  const { state, reload, refresh } = useHistoryList(href, (signal) =>
     fetchQuotes({ ...filters, page, size: HISTORY_PAGE_SIZE }, signal),
   );
+  // 견적을 버리면 늘린다. 조건을 건 목록이면 탭 건수를 다시 부른다
+  const [countsKey, setCountsKey] = useState(0);
+  // 버린 뒤 화면 읽기 프로그램에 읽을 말. 조건 · 페이지를 바꾸면 지운다
+  const [notice, setNotice] = useState<{ href: string; text: string } | null>(
+    null,
+  );
+
+  const discarded = async () => {
+    // 같은 말을 이어 넣으면 다시 읽지 않아 먼저 비운다(두 번째로 버려도 읽게)
+    setNotice(null);
+    await refresh();
+    setCountsKey((key) => key + 1);
+    setNotice({ href, text: '견적을 버렸어요' });
+  };
 
   return (
     <div className="grid gap-6 py-6 md:py-8">
@@ -87,6 +109,7 @@ export function QuoteHistory() {
         listTotal={
           !filtered && state.status === 'ready' ? state.data.total : undefined
         }
+        countsKey={countsKey}
       />
       {/* 상태 칸 하나라 폼은 다시 만들지 않는다. 상태는 폼이 주소와 맞춘다 */}
       <HistoryFilterForm
@@ -107,6 +130,9 @@ export function QuoteHistory() {
         reload={reload}
         filters={filters}
         page={page}
+        notice={notice?.href === href ? notice.text : ''}
+        onDiscarded={discarded}
+        onStale={refresh}
       />
     </div>
   );
@@ -117,45 +143,101 @@ function QuoteResults({
   reload,
   filters,
   page,
+  notice,
+  onDiscarded,
+  onStale,
 }: {
   state: HistoryListState<QuoteListPage>;
   reload: () => void;
   filters: QuoteFilters;
   page: number;
+  /** 화면 읽기 프로그램에 읽을 처리 결과 (예: 견적을 버렸어요) */
+  notice: string;
+  /** 견적을 버렸다. 목록 · 건수를 맞춘 뒤 끝난다 */
+  onDiscarded: () => Promise<void>;
+  /** 버리려던 견적이 바뀌었다(409). 목록을 맞춘 뒤 끝난다 */
+  onStale: () => Promise<void>;
 }) {
   const loadingLabel = '견적 목록을 불러오는 중이에요';
+  const [target, setTarget] = useState<DiscardTarget | null>(null);
+  const opened = useRef<DiscardTarget | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const items = state.status === 'ready' ? state.data.items : [];
+
+  const openDiscard = (quote: QuoteListItem, opener: HTMLElement | null) => {
+    const next = {
+      quote,
+      index: items.findIndex((item) => item.quoteNo === quote.quoteNo),
+      opener,
+    };
+    opened.current = next;
+    setTarget(next);
+  };
+
+  // 연 버튼 · 같은 자리의 견적번호로 옮기고, 목록이 비었으면(빈 안내 · 목록 실패) 그 안의 버튼으로 (docs/ui-rules.md 10.2)
+  const focusAfterClose = (event: Event) => {
+    const closed = opened.current;
+    opened.current = null;
+    if (!closed) return;
+    event.preventDefault();
+    const list = listRef.current;
+    if (!focusAfterDiscard(closed, list, items) && list) refocusWithin(list);
+  };
+
   return (
     <>
-      <HistoryStatus message={state.status === 'loading' ? loadingLabel : ''} />
+      <HistoryStatus
+        message={state.status === 'loading' ? loadingLabel : notice}
+      />
       {state.status === 'loading' && <HistoryLoading label={loadingLabel} />}
-      {state.status === 'error' && (
-        <HistoryLoadError
-          message="견적 목록을 불러오지 못했어요"
-          onRetry={reload}
-        />
-      )}
-      {state.status === 'ready' && (
-        <QuoteList
-          data={state.data}
-          loadedAt={state.loadedAt}
-          filters={filters}
-          page={page}
-        />
-      )}
+      <div ref={listRef} className="contents">
+        {state.status === 'error' && (
+          <HistoryLoadError
+            message="견적 목록을 불러오지 못했어요"
+            onRetry={reload}
+          />
+        )}
+        {state.status === 'ready' && (
+          <QuoteList
+            data={state.data}
+            loadedAt={state.loadedAt}
+            filters={filters}
+            page={page}
+            onDiscard={openDiscard}
+          />
+        )}
+      </div>
+      <DiscardQuoteDialog
+        quote={target?.quote ?? null}
+        onOpenChange={(open) => {
+          if (!open) setTarget(null);
+        }}
+        onDiscarded={async () => {
+          await onDiscarded();
+          setTarget(null);
+        }}
+        onStale={onStale}
+        onCloseAutoFocus={focusAfterClose}
+      />
     </>
   );
 }
+
+/** 작성 중 견적의 '버리기'를 누름. opener는 누른 버튼(닫힌 뒤 포커스를 돌려줄 곳) */
+type OnDiscard = (quote: QuoteListItem, opener: HTMLElement | null) => void;
 
 function QuoteList({
   data,
   loadedAt,
   filters,
   page,
+  onDiscard,
 }: {
   data: QuoteListPage;
   loadedAt: number;
   filters: QuoteFilters;
   page: number;
+  onDiscard: OnDiscard;
 }) {
   const { items, size, total } = data;
   if (items.length === 0) {
@@ -176,17 +258,22 @@ function QuoteList({
       <HistoryTable
         caption="견적 목록"
         cards={items.map((quote) => (
-          <QuoteCard key={quote.quoteNo} quote={quote} now={loadedAt} />
+          <QuoteCard
+            key={quote.quoteNo}
+            quote={quote}
+            now={loadedAt}
+            onDiscard={onDiscard}
+          />
         ))}
       >
-        {/* 칸 너비를 고정해 줄마다 간격이 같게 한다. 할 일 버튼은 남은 칸.
-            번호는 왼쪽, 상태 · 날짜 · 차수 · 유효기간은 가운데, 금액은 오른쪽 (docs/screens.md 5장 26번) */}
+        {/* 칸 너비를 고정해 줄마다 간격이 같게 한다. 할 일 버튼(이어 하기 + 휴지통)은 남은 칸.
+            번호는 왼쪽, 상태 · 날짜 · 차수 · 유효기간은 가운데, 금액은 오른쪽 (docs/screens.md 5장 26 · 108번) */}
         <colgroup>
           <col className="w-1/6" />
           <col className="w-1/8" />
-          <col className="w-1/6" />
+          <col className="w-1/8" />
           <col className="w-1/12" />
-          <col className="w-1/6" />
+          <col className="w-1/8" />
           <col className="w-1/6" />
           <col />
         </colgroup>
@@ -218,7 +305,12 @@ function QuoteList({
         </thead>
         <tbody>
           {items.map((quote) => (
-            <QuoteRow key={quote.quoteNo} quote={quote} now={loadedAt} />
+            <QuoteRow
+              key={quote.quoteNo}
+              quote={quote}
+              now={loadedAt}
+              onDiscard={onDiscard}
+            />
           ))}
         </tbody>
       </HistoryTable>
@@ -245,13 +337,23 @@ function quoteRowView(quote: QuoteListItem, now: number) {
       : quoteListPath(quote.quoteNo, status),
     orderNo: quote.orderNo,
     action: quoteListAction(quote.quoteNo, status),
+    // 버릴 수 있는 것은 작성 중 견적뿐이다 (DELETE /quotes/{quoteNo}, DRAFT만)
+    discardable: status === 'DRAFT',
     revision: revisionShortLabel(quote.revisionNo),
     validity: quoteValidity(status, quote.expiresAt, now),
     missingTotal: missingTotalLabel(status),
   };
 }
 
-function QuoteRow({ quote, now }: { quote: QuoteListItem; now: number }) {
+function QuoteRow({
+  quote,
+  now,
+  onDiscard,
+}: {
+  quote: QuoteListItem;
+  now: number;
+  onDiscard: OnDiscard;
+}) {
   const view = quoteRowView(quote, now);
   return (
     <tr className={cn(ROW, view.ended && 'text-muted-foreground')}>
@@ -286,8 +388,14 @@ function QuoteRow({ quote, now }: { quote: QuoteListItem; now: number }) {
       </td>
       <td className={CELL}>
         {view.action && (
-          <div className="flex justify-end">
+          <div className="flex items-center justify-end gap-2">
             <QuoteActionLink quoteNo={quote.quoteNo} action={view.action} />
+            {view.discardable && (
+              <DiscardQuoteButton
+                quoteNo={quote.quoteNo}
+                onClick={(opener) => onDiscard(quote, opener)}
+              />
+            )}
           </div>
         )}
       </td>
@@ -296,7 +404,15 @@ function QuoteRow({ quote, now }: { quote: QuoteListItem; now: number }) {
 }
 
 /** 좁은 화면의 견적 한 건. 카드 어디를 눌러도 견적으로 가고, 할 일이 있으면 아래에 버튼을 둔다 */
-function QuoteCard({ quote, now }: { quote: QuoteListItem; now: number }) {
+function QuoteCard({
+  quote,
+  now,
+  onDiscard,
+}: {
+  quote: QuoteListItem;
+  now: number;
+  onDiscard: OnDiscard;
+}) {
   const view = quoteRowView(quote, now);
   return (
     <li
@@ -335,8 +451,19 @@ function QuoteCard({ quote, now }: { quote: QuoteListItem; now: number }) {
       </p>
       {view.orderNo && <OrderNoNote orderNo={view.orderNo} />}
       {view.action && (
-        <div className="relative mt-1 flex [&>*]:flex-1">
-          <QuoteActionLink quoteNo={quote.quoteNo} action={view.action} />
+        // 할 일 버튼이 줄 폭을 쓰고, 작성 중이면 오른쪽 끝에 휴지통 (아이콘이라 같은 폭으로 나누지 않는다)
+        <div className="relative mt-1 flex gap-2">
+          <QuoteActionLink
+            quoteNo={quote.quoteNo}
+            action={view.action}
+            className="flex-1"
+          />
+          {view.discardable && (
+            <DiscardQuoteButton
+              quoteNo={quote.quoteNo}
+              onClick={(opener) => onDiscard(quote, opener)}
+            />
+          )}
         </div>
       )}
     </li>
@@ -360,6 +487,7 @@ function QuoteNoLink({
     <Link
       href={href}
       aria-label={orderNo ? `${quoteNo} 주문 ${orderNo}` : undefined}
+      data-quote-link={quoteNo}
       className={cn(
         'font-mono font-bold whitespace-nowrap tabular-nums underline underline-offset-4 hover:text-primary',
         stretched && 'after:absolute after:inset-0 after:rounded-card',
@@ -410,9 +538,11 @@ function QuoteTotal({
 function QuoteActionLink({
   quoteNo,
   action,
+  className,
 }: {
   quoteNo: string;
   action: QuoteListAction;
+  className?: string;
 }) {
   return (
     <Link
@@ -420,6 +550,7 @@ function QuoteActionLink({
       aria-label={`${quoteNo} ${action.label}`}
       className={buttonVariants({
         variant: action.primary ? 'primary' : 'secondary',
+        className,
       })}
     >
       {action.label}

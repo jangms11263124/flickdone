@@ -1,6 +1,15 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setAccessToken } from '@/lib/api';
+import { apiError, countCalls, fakeBackend } from '@/lib/api/test-backend';
 import type { QuoteListItem } from '../utils/quote-list';
 import { RecentQuotes } from './recent-quotes';
 
@@ -112,5 +121,86 @@ describe('RecentQuotes', () => {
     expect(
       within(card).getByRole('link', { name: 'Q-NOEXP 주문하기' }),
     ).toBeTruthy();
+  });
+});
+
+describe('RecentQuotes 견적 버리기 (S15P31D110-300)', () => {
+  beforeEach(() => setAccessToken('token'));
+  afterEach(() => vi.unstubAllGlobals());
+
+  const draft = (quoteNo: string) =>
+    quote(quoteNo, {
+      status: 'DRAFT',
+      revisionNo: null,
+      totalWithVat: null,
+      expiresAt: null,
+    });
+
+  it('다시 불러올 수 있을 때(refresh)만 작성 중 견적에 휴지통을 둔다', () => {
+    const { rerender } = render(
+      <RecentQuotes loadedAt={NOW} quotes={[draft('Q-DRAFT'), quote('Q-1')]} />,
+    );
+    expect(screen.queryByRole('button', { name: /버리기$/ })).toBeNull();
+
+    rerender(
+      <RecentQuotes
+        loadedAt={NOW}
+        quotes={[draft('Q-DRAFT'), quote('Q-1')]}
+        refresh={async () => {}}
+      />,
+    );
+    expect(
+      screen
+        .getAllByRole('button', { name: /버리기$/ })
+        .map((button) => button.getAttribute('aria-label')),
+    ).toEqual(['Q-DRAFT 버리기']);
+  });
+
+  it('버리면 그 견적을 버리고 목록을 다시 부른 뒤 창을 닫는다', async () => {
+    const calls = fakeBackend({
+      'DELETE /api/v1/quotes/Q-DRAFT': () =>
+        new Response(null, { status: 204 }),
+    });
+    const refresh = vi.fn(async () => {});
+    render(
+      <RecentQuotes
+        loadedAt={NOW}
+        quotes={[draft('Q-DRAFT'), draft('Q-NEXT')]}
+        refresh={refresh}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Q-DRAFT 버리기' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('견적을 버릴까요?')).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: '버리기' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(countCalls(calls, 'DELETE /api/v1/quotes/Q-DRAFT')).toBe(1);
+    expect(refresh).toHaveBeenCalledWith('Q-DRAFT');
+  });
+
+  it('견적 받기를 마친 견적(409)은 목록만 다시 부르고 창 안에 알린다', async () => {
+    fakeBackend({
+      'DELETE /api/v1/quotes/Q-DRAFT': () =>
+        apiError(409, 'QUOTE_NOT_EDITABLE'),
+    });
+    const refresh = vi.fn(async () => {});
+    render(
+      <RecentQuotes
+        loadedAt={NOW}
+        quotes={[draft('Q-DRAFT')]}
+        refresh={refresh}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Q-DRAFT 버리기' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: '버리기' }));
+
+    expect((await within(dialog).findByRole('alert')).textContent).toContain(
+      '견적 상태가 바뀌었어요',
+    );
+    expect(refresh).toHaveBeenCalledWith();
   });
 });
