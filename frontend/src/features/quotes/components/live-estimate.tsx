@@ -3,37 +3,22 @@ import { ChevronUp } from 'lucide-react';
 import { Money } from '@/components/ui/amount';
 import { Button } from '@/components/ui/button';
 import { MiddleTruncate } from '@/components/ui/middle-truncate';
-import { formatMoney, formatQuantity } from '@/lib/format';
+import { formatMoney } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type {
-  EstimatePrice,
   ItemEstimateView,
   TotalEstimateView,
 } from '../utils/live-estimate';
-import { lineBreakdown, minimumOrderAmount } from '../utils/quote-sheet';
+import { minimumOrderAmount } from '../utils/quote-sheet';
 import { AMOUNT_ROW, SupplyRow, VatRow } from './quote-summary';
-import { TotalLine, Updating, totalCaption } from './total-line';
+import { TotalLine, totalCaption } from './total-line';
 
 type EstimateTotalShown = Extract<TotalEstimateView, { kind: 'total' }>;
 
 /**
- * '10개 · 5% 할인 · 부가세 별도'. 파일 금액은 공급가라 합계(부가세 포함)와 기준을 밝힌다.
- * 할인은 05 단가 내역처럼 할인율로 금액이 맞을 때만 적는다 (운영자가 정한 금액이면 빼기)
- */
-function priceBasis(price: EstimatePrice, quantity: number) {
-  const line = lineBreakdown(price, quantity);
-  return [
-    formatQuantity(quantity),
-    ...(line.discount !== null && line.discountPercent > 0
-      ? [`${line.discountPercent}% 할인`]
-      : []),
-    '부가세 별도',
-  ].join(' · ');
-}
-
-/**
- * 02 조건 칸 아래: 고른 파일의 예상 금액 (docs/screens.md 5장 25번).
- * 견적을 받기 전이라 "예상 금액"이다. 다시 계산하는 동안은 앞 금액을 흐리게 두고, 끝나면 읽어 준다
+ * 02 조건 칸 아래: 고른 파일의 금액을 아직 낼 수 없을 때 그 까닭 (docs/screens.md 5장 25번).
+ * 금액이 나오면 그리지 않는다. 고객 화면 금액은 부가세 포함으로 맞추는데 파일별 부가세 포함 금액은 응답에 없어(합계에서 반올림한 뒤 부가세를 붙인다)
+ * 파일 금액(부가세 전)은 '금액 자세히'에만 두고, 낼 돈은 아래 바 합계 하나로 둔다 (docs/ui-rules.md 3.15, S15P31D110-330)
  */
 export function ItemEstimate({
   view,
@@ -45,44 +30,20 @@ export function ItemEstimate({
   label?: string;
   className?: string;
 }>) {
-  const updating = view.kind === 'price' && view.updating;
+  if (view.kind === 'price') return null;
   return (
     <dl
       aria-live="polite"
-      aria-busy={updating}
       className={cn('grid gap-1 border-t border-border pt-4', className)}
     >
       <div className={AMOUNT_ROW}>
         <dt className="text-label font-semibold">{label}</dt>
-        <dd className="flex items-baseline gap-2">
-          {view.kind === 'price' ? (
-            <>
-              {updating && <Updating />}
-              <Money
-                amount={view.price.lineTotal}
-                className={cn(
-                  'text-title font-semibold',
-                  updating && 'text-muted-foreground',
-                )}
-              />
-            </>
-          ) : (
-            <span className="text-label text-muted-foreground">
-              {view.kind === 'undecided'
-                ? '운영자가 확인하고 알려드려요'
-                : view.text}
-            </span>
-          )}
+        <dd className="text-label text-muted-foreground">
+          {view.kind === 'undecided'
+            ? '운영자가 확인하고 알려드려요'
+            : view.text}
         </dd>
       </div>
-      {view.kind === 'price' && view.quantity !== null && (
-        <div className={AMOUNT_ROW}>
-          <dt className="sr-only">계산 기준</dt>
-          <dd className="ml-auto text-caption text-muted-foreground">
-            {priceBasis(view.price, view.quantity)}
-          </dd>
-        </div>
-      )}
     </dl>
   );
 }
@@ -295,6 +256,7 @@ export function EstimateBreakdown({
       <h3 id={headingId} className="text-label font-semibold">
         금액 자세히
       </h3>
+      <FileLinesBasis noun="품목" />
       <dl
         className={cn(
           'grid gap-2 text-label',
@@ -368,6 +330,7 @@ function EstimateDetail({
       <h3 aria-hidden="true" className="font-semibold max-lg:hidden">
         금액 자세히
       </h3>
+      <FileLinesBasis />
       <dl className="grid gap-2">
         <DetailRows summary={summary} lines={lines} />
         <div className={AMOUNT_ROW}>
@@ -380,6 +343,15 @@ function EstimateDetail({
         </div>
       </dl>
     </section>
+  );
+}
+
+/** 파일별 금액(05-2는 품목별)이 부가세 전이라고 밝힌다. 고객 화면에서 부가세 전 금액은 금액 자세히에만 있다 (S15P31D110-330) */
+function FileLinesBasis({ noun = '파일' }: Readonly<{ noun?: string }>) {
+  return (
+    <p className="-mb-1 text-caption text-muted-foreground">
+      {noun}별 금액 · 부가세 전
+    </p>
   );
 }
 
@@ -422,7 +394,7 @@ function DetailRows({
       />
       {!summary.partial && !summary.minimumOrderMet && (
         <div className={AMOUNT_ROW}>
-          <dt className="text-info">최소 주문 금액 (부가세 별도)</dt>
+          <dt className="text-info">최소 주문 금액 (부가세 전)</dt>
           <dd className="text-info">
             <Money amount={minimumOrderAmount(summary)} />
           </dd>

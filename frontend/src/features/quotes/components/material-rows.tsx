@@ -4,10 +4,15 @@ import { useId, useState, type ReactNode } from 'react';
 import { choiceClassName } from '@/components/chat/choice-chips';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { formatMoney, formatQuantity } from '@/lib/format';
+import { formatMoney } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { Material } from '../api/catalog-api';
 import type { DraftQuoteItem, ItemOptionsPatch } from '../api/quotes-api';
+import {
+  choicePriceBasis,
+  PRICE_WAITING_TEXT,
+  type ChoicePriceContext,
+} from '../hooks/use-choice-prices';
 import {
   useMaterialPrices,
   type MaterialPrice,
@@ -15,6 +20,9 @@ import {
 } from '../hooks/use-material-prices';
 import { materialLabel, patchForMaterial } from '../utils/item-options';
 import { choiceCardClassName, PrecisionField } from './condition-fields';
+
+/** 금액을 부르지 않을 때 넘기는 빈 값 */
+const NO_CONTEXT: ChoicePriceContext = { others: [], key: '', waiting: false };
 
 /** 접어 둘 때 보이는 재질 줄 수 (와이어프레임 v1.1 QuoteNewMobile) */
 export const FOLDED_MATERIALS = 3;
@@ -40,8 +48,10 @@ type MaterialRowsProps = {
   onChange: (patch: ItemOptionsPatch) => void;
   /** 재질 금액을 부를 수 있다 (분석이 끝난 파일 · 합계 미리보기가 실패하지 않음) */
   priceable: boolean;
-  /** 고른 재질 줄 금액. 합계 미리보기의 이 파일 금액을 쓰고 따로 부르지 않는다 */
+  /** 고른 재질 줄 금액. 합계 미리보기의 합계를 쓰고 따로 부르지 않는다 */
   selectedPrice?: MaterialPrice;
+  /** 재질 금액을 알아볼 때 함께 보낼 다른 품목. 없으면 금액을 부르지 않는다 */
+  priceContext?: ChoicePriceContext;
   /** 받은 재질 금액 (품목을 바꿔도 남게 화면이 들고 있다) */
   priceCache?: MaterialPriceCache;
   disabled?: boolean;
@@ -58,7 +68,9 @@ type MaterialRowsProps = {
 
 /**
  * 02 재질 칸 (와이어프레임 v1.1 QuoteNewMobile, docs/screens.md 5장 7번 · 58번): 재질 세 개와 그 재질로 만들 때의 금액,
- * '다른 재질 보기'로 나머지를 펼친다. 금액은 이 파일 공급가(수량 기준 · 부가세 별도)이고, 받기 전에는 "계산 중", 못 받으면 비워 둔다.
+ * '다른 재질 보기'로 나머지를 펼친다. 금액은 그 재질로 만들 때의 견적 합계(부가세 포함)라 고른 재질 금액이 아래 바 합계와 같다.
+ * 고객 화면 금액은 부가세 포함으로 맞추고 파일별 부가세 전 금액은 '금액 자세히'에만 둔다 (docs/ui-rules.md 3.15, S15P31D110-330).
+ * 받기 전에는 "계산 중", 못 받으면 비워 둔다.
  * 휴대폰은 라디오 줄, 데스크톱은 칩(layout). 금액을 부르는 방식 · 접기는 같다
  */
 export function MaterialRows({
@@ -68,6 +80,7 @@ export function MaterialRows({
   onChange,
   priceable,
   selectedPrice,
+  priceContext,
   priceCache,
   disabled = false,
   badge,
@@ -77,6 +90,7 @@ export function MaterialRows({
   const name = useId();
   const listId = useId();
   const titleId = useId();
+  const basisId = useId();
   const badgesId = useId();
   const [open, setOpen] = useState(false);
   const { options } = item;
@@ -84,6 +98,8 @@ export function MaterialRows({
   const shown = open
     ? materials
     : foldedMaterials(materials, options.materialCode);
+  // 다른 파일이 분석 중이면 합계가 곧 바뀌어 금액을 부르지 않고 기다린다고 알린다 (고른 재질 금액도 두지 않는다)
+  const waiting = priceable && priceContext?.waiting === true;
   const fetched = useMaterialPrices({
     quoteNo,
     item,
@@ -91,7 +107,8 @@ export function MaterialRows({
     codes: shown
       .map((m) => m.code)
       .filter((code) => !selectedPrice || code !== options.materialCode),
-    enabled: priceable,
+    enabled: priceable && priceContext !== undefined && !waiting,
+    context: priceContext ?? NO_CONTEXT,
     cache: priceCache,
   });
   const priceOf = (code: string) =>
@@ -100,10 +117,18 @@ export function MaterialRows({
       : fetched.get(code);
   const priced =
     priceable &&
+    !waiting &&
     shown.some((m) => {
       const price = priceOf(m.code);
       return price !== undefined && price.kind !== 'none';
     });
+  // 금액 아래 기준 한 줄. 금액만으로는 무슨 금액인지 몰라 화면 읽기에서도 재질마다 설명으로 함께 읽는다
+  const basisShown = priced && !!options.quantity;
+  // 금액을 정하지 못한 다른 파일이 빠진 합계가 하나라도 있으면 '지금까지' 합계다 (아래 바와 같은 말)
+  const partial = shown.some((m) => {
+    const price = priceOf(m.code);
+    return price?.kind === 'price' && price.partial;
+  });
 
   return (
     // 제목 줄 오른쪽 '다른 재질 보기'는 legend 안에 두어 잠긴 동안에도 펼칠 수 있게 한다(첫 legend 안은 꺼지지 않는다).
@@ -173,11 +198,17 @@ export function MaterialRows({
               value={m.code}
               checked={selected}
               onChange={() => onChange(patchForMaterial(m, options))}
-              // 칩은 이름을 두 줄로 나눠 보여도 원래 이름으로 읽고, 금액은 설명으로 읽는다(재질 카드와 같은 이름)
-              {...(layout === 'chips' && {
-                'aria-label': m.name,
-                'aria-describedby': shownPrice ? priceId : undefined,
-              })}
+              // 칩은 이름을 두 줄로 나눠 보여도 원래 이름으로 읽고, 금액 · 기준은 설명으로 읽는다(재질 카드와 같은 이름).
+              // 줄은 이름 · 금액이 글자 그대로 이름이 되고 기준만 설명으로 읽는다
+              aria-describedby={
+                [
+                  layout === 'chips' && shownPrice ? priceId : null,
+                  basisShown ? basisId : null,
+                ]
+                  .filter(Boolean)
+                  .join(' ') || undefined
+              }
+              {...(layout === 'chips' && { 'aria-label': m.name })}
               className={
                 layout === 'chips'
                   ? 'sr-only'
@@ -221,9 +252,14 @@ export function MaterialRows({
           );
         })}
       </div>
-      {priced && options.quantity && (
+      {waiting && (
         <p className="text-caption text-muted-foreground">
-          {formatQuantity(options.quantity)} 기준 · 부가세 별도
+          {PRICE_WAITING_TEXT}
+        </p>
+      )}
+      {basisShown && (
+        <p id={basisId} className="text-caption text-muted-foreground">
+          {choicePriceBasis(partial)}
         </p>
       )}
       <PrecisionField

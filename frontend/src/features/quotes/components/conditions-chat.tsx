@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { MiddleTruncate } from '@/components/ui/middle-truncate';
 import { Sentences } from '@/components/ui/sentences';
-import { formatMoney, formatQuantity } from '@/lib/format';
+import { formatMoney } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { Finish, Material } from '../api/catalog-api';
 import type {
@@ -21,9 +21,13 @@ import type {
 } from '../api/quotes-api';
 import type { ConditionsChat as ChatState } from '../hooks/use-conditions-chat';
 import {
+  choicePriceBasis,
+  choicePriceContext,
   choicePriceKey,
+  PRICE_WAITING_TEXT,
   useChoicePrices,
-  type ChoicePriceRequest,
+  type ChoicePriceCall,
+  type ItemPriceState,
 } from '../hooks/use-choice-prices';
 import type { QuoteInterpret } from '../hooks/use-quote-interpret';
 import {
@@ -73,8 +77,8 @@ type ConditionsChatProps = {
   ai: QuoteInterpret;
   quote: DraftQuote;
   catalog: Catalog | null;
-  /** 분석이 끝나 금액을 계산할 수 있는 품목인지 (되물음 선택지 금액) */
-  priceable: (itemNo: number) => boolean;
+  /** 품목이 금액을 낼 수 있는지 (재질 선택지 금액을 부를지) */
+  priceState: (itemNo: number) => ItemPriceState;
   /** 보낸 글을 바로 보내지 못하고 기다리는 까닭 (예: "파일 분석이 끝나면 이 글로 조건을 채워드려요") */
   waitText?: string;
   /** 붙였지만 AI에게 아직 보내지 않은 사양서. 있으면 읽히는 법을 보인다 (docs/screens.md 5장 64번) */
@@ -101,7 +105,7 @@ export function ConditionsChat({
   ai,
   quote,
   catalog,
-  priceable,
+  priceState,
   waitText,
   spec = null,
   onUpdateItem,
@@ -157,7 +161,7 @@ export function ConditionsChat({
           ai={ai}
           quote={quote}
           catalog={catalog}
-          priceable={priceable}
+          priceState={priceState}
           named={named}
           onUpdateItem={onUpdateItem}
           onDueDateChange={onDueDateChange}
@@ -405,7 +409,7 @@ function CurrentReply({
   ai,
   quote,
   catalog,
-  priceable,
+  priceState,
   named,
   onUpdateItem,
   onDueDateChange,
@@ -544,7 +548,7 @@ function CurrentReply({
         <AsksCard
           asks={asks}
           quote={quote}
-          priceable={priceable}
+          priceState={priceState}
           named={named}
           onPick={pick}
           onQuantity={fillQuantity}
@@ -698,7 +702,8 @@ function FileName({
 type AsksCardProps = {
   asks: Ask[];
   quote: DraftQuote;
-  priceable: (itemNo: number) => boolean;
+  /** 품목이 금액을 낼 수 있는지 (재질 선택지 금액을 부를지) */
+  priceState: (itemNo: number) => ItemPriceState;
   named: boolean;
   onPick: (ask: Ask, choice: AskChoice) => void;
   /** 수량 물음의 칸에 넣은 수량 */
@@ -717,7 +722,7 @@ type AsksCardProps = {
 function AsksCard({
   asks,
   quote,
-  priceable,
+  priceState,
   named,
   onPick,
   onQuantity,
@@ -725,30 +730,39 @@ function AsksCard({
   canAnswer,
   disabled,
 }: Readonly<AsksCardProps>) {
-  const requests: ChoicePriceRequest[] = [];
+  const calls: ChoicePriceCall[] = [];
   const priceKeys = new Map<string, string>();
+  // 다른 파일이 분석 중이라 재질 금액을 기다리는 물음
+  const waitingAsks = new Set<string>();
   for (const ask of asks) {
     const item = quote.items.find((i) => i.itemNo === ask.itemNo);
-    if (!item || !priceable(item.itemNo)) continue;
+    if (!item || priceState(item.itemNo) !== 'ready') continue;
+    // 금액은 그 재질로 만들 때의 견적 합계(부가세 포함)라 다른 품목 조건도 함께 보낸다 (S15P31D110-330)
+    const context = choicePriceContext(quote.items, item.itemNo, priceState);
+    if (context.waiting) {
+      if (ask.choices.some((choice) => choice.patch?.materialCode))
+        waitingAsks.add(ask.key);
+      continue;
+    }
     ask.choices.forEach((choice, index) => {
       const options = { ...item.options, ...choice.patch };
       if (!choice.patch?.materialCode || !options.materialCode) return;
       if (!options.quantity) return;
-      const request = {
-        itemNo: item.itemNo,
-        materialCode: options.materialCode,
-        quantity: options.quantity,
-        finishCodes: options.finishCodes,
-        layerHeightMm: options.layerHeightMm,
+      const call: ChoicePriceCall = {
+        request: {
+          itemNo: item.itemNo,
+          materialCode: options.materialCode,
+          quantity: options.quantity,
+          finishCodes: options.finishCodes,
+          layerHeightMm: options.layerHeightMm,
+        },
+        context,
       };
-      requests.push(request);
-      priceKeys.set(
-        `${ask.key}:${index}`,
-        choicePriceKey(quote.quoteNo, request),
-      );
+      calls.push(call);
+      priceKeys.set(`${ask.key}:${index}`, choicePriceKey(quote.quoteNo, call));
     });
   }
-  const prices = useChoicePrices(quote.quoteNo, requests);
+  const prices = useChoicePrices(quote.quoteNo, calls);
   const priceOf = (ask: Ask, index: number) => {
     const key = priceKeys.get(`${ask.key}:${index}`);
     return key === undefined ? undefined : prices.get(key);
@@ -787,7 +801,7 @@ function AsksCard({
                   options={ask.choices.map((choice, index) => {
                     const price = priceOf(ask, index);
                     let detail: string | undefined;
-                    if (typeof price === 'number') detail = formatMoney(price);
+                    if (price) detail = formatMoney(price.amount);
                     else if (
                       price === undefined &&
                       priceKeys.has(`${ask.key}:${index}`)
@@ -819,9 +833,18 @@ function AsksCard({
               {needsTextAnswer(ask) && canAnswer && (
                 <ChatNote>입력창에 답을 적어주세요.</ChatNote>
               )}
+              {waitingAsks.has(ask.key) && (
+                <p className="text-caption text-muted-foreground">
+                  {PRICE_WAITING_TEXT}
+                </p>
+              )}
               {priced && quantity && (
                 <p className="text-caption text-muted-foreground">
-                  {formatQuantity(quantity)} 기준 · 부가세 별도
+                  {choicePriceBasis(
+                    ask.choices.some(
+                      (_, index) => priceOf(ask, index)?.partial === true,
+                    ),
+                  )}
                 </p>
               )}
             </li>

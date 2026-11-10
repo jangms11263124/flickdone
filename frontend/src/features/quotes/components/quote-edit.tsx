@@ -59,6 +59,10 @@ import {
   type DraftQuoteItem,
   type ItemOptionsPatch,
 } from '../api/quotes-api';
+import {
+  choicePriceContext,
+  type ItemPriceState,
+} from '../hooks/use-choice-prices';
 import { useConditionsChat } from '../hooks/use-conditions-chat';
 import {
   NO_PRICE,
@@ -444,14 +448,18 @@ function QuoteEditBody({
       ? itemEstimateView(estimate, selected, selectedEntry.readiness)
       : null;
   const totalView = totalEstimateView(estimate);
-  // 휴대폰 고른 재질 줄 금액은 합계 미리보기의 이 파일 금액을 쓴다 (따로 부르지 않는다)
+  // 고른 재질 금액은 합계 미리보기의 합계(부가세 포함)를 쓴다 (따로 부르지 않는다). 다른 재질 금액과 같은 기준이다
   let selectedPrice: MaterialPrice = estimate.pending
     ? PRICE_LOADING
     : NO_PRICE;
-  if (selectedEstimate?.kind === 'price') {
+  if (selectedEstimate?.kind === 'price' && totalView?.kind === 'total') {
     selectedPrice = selectedEstimate.updating
       ? PRICE_LOADING
-      : { kind: 'price', amount: selectedEstimate.price.lineTotal };
+      : {
+          kind: 'price',
+          amount: totalView.summary.totalWithVat,
+          partial: totalView.summary.partial,
+        };
   }
   // 말로 만드는 모양이 견적에 들어가지 않았으면 견적 받기를 막고 그 까닭을 아래 바에 보인다
   const finalSummary = genState
@@ -620,16 +628,21 @@ function QuoteEditBody({
     event.preventDefault();
     element.focus();
   };
-  // 되물음 선택지 금액은 분석이 끝난 파일만 계산한다
-  const priceable = (itemNo: number) => {
+  // 재질 · 되물음 선택지 금액은 분석이 끝난 파일만 계산한다. 다른 파일이 분석 중이면 끝난 뒤 부른다(합계가 바뀌어서)
+  const priceState = (itemNo: number): ItemPriceState => {
     const item = items.find((i) => i.itemNo === itemNo);
     const analysis = item && analyses[item.file.fileId];
-    return (
-      analysis !== undefined &&
-      analysis.status === 'SUCCEEDED' &&
-      analysis.computable !== false
-    );
+    if (
+      analysis === undefined ||
+      analysis.status === 'QUEUED' ||
+      analysis.status === 'RUNNING'
+    )
+      return 'waiting';
+    return analysis.status === 'SUCCEEDED' && analysis.computable !== false
+      ? 'ready'
+      : 'off';
   };
+  const priceable = (itemNo: number) => priceState(itemNo) === 'ready';
 
   return (
     <div className="grid gap-6 pt-8 md:pt-10">
@@ -881,7 +894,7 @@ function QuoteEditBody({
                 ai={ai}
                 quote={quote}
                 catalog={catalog}
-                priceable={priceable}
+                priceState={priceState}
                 waitText={waitText}
                 spec={spec.unread ? spec.spec : null}
                 onUpdateItem={(itemNo, patch) =>
@@ -983,6 +996,11 @@ function QuoteEditBody({
                     // 합계 미리보기가 실패하면(한도 등) 재질 금액도 부르지 않아 합계가 한도를 쓰게 한다
                     priceable={priceable(selected.itemNo) && !estimate.failed}
                     selectedPrice={selectedPrice}
+                    priceContext={choicePriceContext(
+                      items,
+                      selected.itemNo,
+                      priceState,
+                    )}
                     priceCache={materialPrices}
                     disabled={locked}
                   />
