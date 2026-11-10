@@ -181,7 +181,12 @@ function OpsOrderView({
           />
         </div>
         <div className="grid min-w-0 grid-cols-1 content-start gap-6">
-          {order.customer && <OpsOrderCustomerCard customer={order.customer} />}
+          {order.customer && (
+            <OpsOrderCustomerCard
+              customer={order.customer}
+              shipping={order.shipping}
+            />
+          )}
           <OpsOrderTransition
             order={order}
             detailStale={stale}

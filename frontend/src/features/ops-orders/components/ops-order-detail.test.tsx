@@ -216,6 +216,32 @@ describe('10 운영자 주문 상세 (조회)', () => {
     expect(summary.textContent).toContain('상태 변경 2026-10-21 10:00');
   });
 
+  it('고객 카드에 주문 시 저장한 받는 분 이름과 연락처를 우선 표시한다', async () => {
+    backend(
+      {},
+      orderDetail({
+        customer,
+        shipping: {
+          recipientName: '이수령',
+          phone: '010-9876-5432',
+          postalCode: '12345',
+          address1: '테스트 배송지',
+          address2: null,
+          note: null,
+        },
+      }),
+    );
+    render(<OpsOrderDetailPage />);
+    await loaded();
+
+    const info = card('고객');
+    expect(info.textContent).toContain('이름이수령');
+    expect(info.textContent).toContain('전화번호010-9876-5432');
+    expect(info.textContent).not.toContain(customer.name);
+    expect(info.textContent).not.toContain(customer.phone);
+    expect(within(info).getByRole('link', { name: customer.email })).toBeTruthy();
+  });
+
   it('고객: 이름 · 이메일 · 전화번호. 미입력은 미입력으로 보이고 고객 키가 없으면 카드를 두지 않는다', async () => {
     backend();
     const { unmount } = render(<OpsOrderDetailPage />);
