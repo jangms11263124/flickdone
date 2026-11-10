@@ -39,23 +39,27 @@ import {
   orderItemsSummary,
   type OrderDue,
 } from '../utils/order-summary';
-import { HistoryFilterForm } from './history-filter-form';
+import { HistoryFilterForm, activeFilterSummary } from './history-filter-form';
 import { HistoryHeader } from './history-header';
 import {
   HistoryLoadError,
   HistoryLoading,
   HistoryNoResults,
   HistoryStatus,
+  listCountMessage,
 } from './history-states';
 import {
   CARD,
   CELL,
   HEAD_CELL,
   HistoryTable,
+  LINK_ROW,
   NoValue,
   ROW,
   STATUS_TEXT,
+  STRETCHED,
 } from './history-table';
+import { OrderRequoteButton } from './order-requote-button';
 
 // 고객이 할 일인 결제 대기를 맨 앞에. 결제 전에 취소 · 반려된 주문도 결제 전이라 함께 나온다 (docs/screens.md 5장 26번)
 const STATUS_OPTIONS = [
@@ -69,8 +73,8 @@ const STATUS_OPTIONS = [
 /**
  * 08 주문 탭 (F3-06, GET /orders). 조건 · 페이지는 주소(?status=&paymentStatus=&from=&to=&q=&page=)에 두어 뒤로 가기 · 새로고침에도 남는다.
  * 줄마다 품목(첫 파일 이름 · 수량 합계)과 예상 납기(출고했으면 출고일)를 보인다.
- * 주문번호(휴대폰은 카드 전체)를 누르면 07 주문 상세로 간다. 고객이 목록에서 할 일이 없어 버튼은 두지 않는다
- * (재주문은 P1 API가 생기면 붙인다, docs/screens.md 5장 26번)
+ * 줄(휴대폰은 카드) 어디를 눌러도 07 주문 상세로 간다. 끝난 주문(출고 · 취소 · 반려)에만 '다시 견적 받기'를 둔다
+ * (POST /orders/{orderNo}/reorder, docs/screens.md 5장 26번)
  */
 export function OrderHistory() {
   const params = useSearchParams();
@@ -85,6 +89,12 @@ export function OrderHistory() {
   const { state, reload } = useHistoryList(href, (signal) =>
     fetchOrders({ ...filters, page, size: HISTORY_PAGE_SIZE }, signal),
   );
+  // 주문이 하나도 없으면 조회 조건은 쓸 데가 없어 숨기고 빈 안내만 둔다
+  const nothingYet =
+    !filtered &&
+    page === 1 &&
+    state.status === 'ready' &&
+    state.data.total === 0;
 
   return (
     <div className="grid gap-6 py-6 md:py-8">
@@ -95,21 +105,18 @@ export function OrderHistory() {
           !filtered && state.status === 'ready' ? state.data.total : undefined
         }
       />
-      <HistoryFilterForm
-        key={formKey}
-        label="주문 조회 조건"
-        statusOptions={STATUS_OPTIONS}
-        values={{
-          status: filters.paymentStatus ?? filters.status,
-          from: filters.from,
-          to: filters.to,
-          q: filters.q,
-        }}
-        withPeriodAndSearch
-        onSearch={(values) =>
-          router.push(historyHref('/orders', orderFiltersFromForm(values)))
-        }
-      />
+      {!nothingYet && (
+        <HistoryFilterForm
+          key={formKey}
+          label="주문 조회 조건"
+          statusOptions={STATUS_OPTIONS}
+          values={formValues(filters)}
+          withPeriodAndSearch
+          onSearch={(values) =>
+            router.push(historyHref('/orders', orderFiltersFromForm(values)))
+          }
+        />
+      )}
       <OrderResults
         state={state}
         reload={reload}
@@ -118,6 +125,16 @@ export function OrderHistory() {
       />
     </div>
   );
+}
+
+/** 주소의 조건을 폼 칸 값으로. 주문 상태와 결제 대기는 한 칸(상태)에 담는다 */
+function formValues(filters: OrderFilters) {
+  return {
+    status: filters.paymentStatus ?? filters.status,
+    from: filters.from,
+    to: filters.to,
+    q: filters.q,
+  };
 }
 
 function OrderResults({
@@ -134,7 +151,15 @@ function OrderResults({
   const loadingLabel = '주문 목록을 불러오는 중이에요';
   return (
     <>
-      <HistoryStatus message={state.status === 'loading' ? loadingLabel : ''} />
+      <HistoryStatus
+        message={
+          state.status === 'loading'
+            ? loadingLabel
+            : state.status === 'ready'
+              ? listCountMessage('주문', state.data.total)
+              : ''
+        }
+      />
       {state.status === 'loading' && <HistoryLoading label={loadingLabel} />}
       {state.status === 'error' && (
         <HistoryLoadError
@@ -167,6 +192,7 @@ function OrderList({
         page={page}
         total={total}
         filtered={hasFilters(filters)}
+        conditions={activeFilterSummary(formValues(filters), STATUS_OPTIONS)}
         resetHref="/orders"
         firstPageHref={historyHref('/orders', filters)}
       />
@@ -176,7 +202,7 @@ function OrderList({
     <>
       <HistoryTable
         caption="주문 목록"
-        minWidthClassName="min-w-5xl"
+        minWidthClassName="min-w-6xl"
         cards={items.map((order, index) => (
           <ItemBoundary
             key={order.orderNo ?? index}
@@ -187,16 +213,17 @@ function OrderList({
           </ItemBoundary>
         ))}
       >
-        {/* 칸 너비를 고정해 줄마다 간격이 같게 한다. 품목은 남은 칸.
+        {/* 칸 너비를 고정해 줄마다 간격이 같게 한다. 품목은 남은 칸, 마지막은 다시 견적 받기 칸.
             번호 · 상태 · 날짜 · 금액 순이고 품목은 금액 앞에 둔다(와이어프레임 08처럼 수량과 금액을 함께 읽는다).
             번호 · 품목은 왼쪽, 상태 · 날짜는 가운데, 금액은 오른쪽 (docs/screens.md 5장 26 · 98번) */}
         <colgroup>
-          <col className="w-48" />
-          <col className="w-40" />
+          <col className="w-46" />
+          <col className="w-36" />
           <col className="w-32" />
-          <col className="w-40" />
+          <col className="w-36" />
           <col />
-          <col className="w-40" />
+          <col className="w-36" />
+          <col className="w-44" />
         </colgroup>
         <thead>
           <tr>
@@ -216,8 +243,11 @@ function OrderList({
               품목
             </th>
             <th scope="col" className={cn(HEAD_CELL, 'text-right')}>
-              청구 금액
+              금액
               <span className="block text-caption font-normal">VAT 포함</span>
+            </th>
+            <th scope="col" className={HEAD_CELL}>
+              <span className="sr-only">할 일</span>
             </th>
           </tr>
         </thead>
@@ -248,11 +278,21 @@ function isEnded(order: OrderSummary) {
   return orderStatusDisplay(order.status).tone === 'muted';
 }
 
+// 다시 견적을 받을 수 있게 버튼을 두는 주문: 끝난 주문(출고 · 취소 · 반려).
+// API는 상태와 상관없이 받지만, 목록에서는 다음 할 일이 없는 줄에만 둔다
+const REQUOTE_STATUSES = new Set<OrderSummary['status']>([
+  'SHIPPED',
+  'CANCELLED',
+  'REJECTED',
+]);
+
 function OrderRow({ order }: { order: OrderSummary }) {
   return (
-    <tr className={cn(ROW, isEnded(order) && 'text-muted-foreground')}>
+    <tr
+      className={cn(ROW, LINK_ROW, isEnded(order) && 'text-muted-foreground')}
+    >
       <th scope="row" className={cn(CELL, 'text-left font-normal')}>
-        <OrderNoLink orderNo={order.orderNo} />
+        <OrderNoLink orderNo={order.orderNo} stretched />
       </th>
       <td className={cn(CELL, 'text-center')}>
         <OrderProgressStatus
@@ -274,11 +314,22 @@ function OrderRow({ order }: { order: OrderSummary }) {
       <td className={cn(CELL, 'text-right')}>
         <Money amount={order.chargeAmount} />
       </td>
+      <td className={CELL}>
+        {REQUOTE_STATUSES.has(order.status) && (
+          // 줄 전체를 덮는 주문번호 링크 위에 둔다
+          <div className="relative flex justify-end">
+            <OrderRequoteButton orderNo={order.orderNo} />
+          </div>
+        )}
+      </td>
     </tr>
   );
 }
 
-/** 좁은 화면의 주문 한 건. 카드 어디를 눌러도 주문 상세(07)로 간다 */
+/**
+ * 좁은 화면의 주문 한 건. 카드 어디를 눌러도 주문 상세(07)로 간다.
+ * 번호 · 오른쪽 금액 → 상태 → 품목 → 날짜 순이고, 번호 · 금액 · 상태 자리는 견적 카드와 같다
+ */
 function OrderCard({ order }: { order: OrderSummary }) {
   const due = orderDue(order);
   return (
@@ -291,11 +342,19 @@ function OrderCard({ order }: { order: OrderSummary }) {
     >
       <div className="flex items-start justify-between gap-3">
         <OrderNoLink orderNo={order.orderNo} stretched />
-        <p className="font-bold">
-          <span className="sr-only">청구 금액 </span>
+        <p className="font-bold whitespace-nowrap">
+          <span className="sr-only">금액 </span>
           <Money amount={order.chargeAmount} />
         </p>
       </div>
+      {/* 상태는 번호 바로 아래 줄. 주문번호가 길어 옆에 두면 카드마다 줄바꿈이 달라진다 */}
+      <p>
+        <OrderProgressStatus
+          status={order.status}
+          paymentStatus={order.paymentStatus}
+          className={STATUS_TEXT}
+        />
+      </p>
       <p className="text-label">
         <span className="sr-only">품목 </span>
         <OrderItems order={order} />
@@ -304,11 +363,11 @@ function OrderCard({ order }: { order: OrderSummary }) {
         {formatKstDate(order.createdAt)} 주문
         {due && ` · ${dueCardText(due)}`}
       </p>
-      <OrderProgressStatus
-        status={order.status}
-        paymentStatus={order.paymentStatus}
-        className={STATUS_TEXT}
-      />
+      {REQUOTE_STATUSES.has(order.status) && (
+        <div className="relative mt-1 flex">
+          <OrderRequoteButton orderNo={order.orderNo} className="flex-1" />
+        </div>
+      )}
     </li>
   );
 }
@@ -330,7 +389,7 @@ function BrokenOrderRow({ orderNo }: { orderNo: unknown }) {
       <th scope="row" className={cn(CELL, 'text-left font-normal')}>
         <BrokenOrderNo orderNo={orderNo} />
       </th>
-      <td colSpan={5} className={cn(CELL, 'text-muted-foreground')}>
+      <td colSpan={6} className={cn(CELL, 'text-muted-foreground')}>
         {BROKEN_TEXT}
       </td>
     </tr>
@@ -375,7 +434,7 @@ function shippedText(date: string) {
   return `${date} 출고`;
 }
 
-/** 주문번호 링크(07 주문 상세). stretched면 감싼 카드 전체를 덮는다 */
+/** 주문번호 링크(07 주문 상세). stretched면 감싼 줄 · 카드 전체를 덮는다(안의 버튼은 그 위에 둔다) */
 function OrderNoLink({
   orderNo,
   stretched = false,
@@ -388,7 +447,7 @@ function OrderNoLink({
       href={orderDetailPath(orderNo)}
       className={cn(
         'font-mono font-bold whitespace-nowrap tabular-nums underline underline-offset-4 hover:text-primary',
-        stretched && 'after:absolute after:inset-0 after:rounded-card',
+        stretched && STRETCHED,
       )}
     >
       {orderNo}
