@@ -14,7 +14,11 @@ import { apiError, countCalls, json } from '@/lib/api/test-backend';
 import { sseBackend } from '@/lib/api/test-sse';
 import type { QuoteSheet as Quote } from '../api/quote-sheet-api';
 import { catalog } from '../utils/test-interpret';
-import { quoteSheetFixture, sheetItem } from '../utils/test-quote-sheet';
+import {
+  dfmCheck,
+  quoteSheetFixture,
+  sheetItem,
+} from '../utils/test-quote-sheet';
 import { EXPIRED_NOTICE } from '../utils/quote-sheet';
 import { QuoteSheet } from './quote-sheet';
 
@@ -198,6 +202,143 @@ describe('QuoteSheet 견적 변경 신호 (docs/api.md 5장 GET /quotes/{quoteNo
       ),
     ).toBeNull();
     expect(announced()).toContain(`견적이 반려됐어요. 반려 사유: ${reason}`);
+  });
+
+  it('기본 문구였다가 AI 설명 저장 신호를 받으면 불러오는 중 없이 같은 줄의 글만 바꾼다 (F2-04)', async () => {
+    const DEFAULT_TEXT = '선택한 재질의 권장 벽 두께보다 얇아요.';
+    const AI_TEXT =
+      '선택한 재질의 권장 벽 두께보다 얇아요. 가장 얇은 벽은 0.45mm이고, 기준은 0.6mm 이상이에요.';
+    const warned = (source: 'DEFAULT' | 'AI') =>
+      quoteSheetFixture({
+        items: [
+          sheetItem(1),
+          sheetItem(2, [
+            dfmCheck({
+              ruleCode: 'MIN_WALL',
+              measured: 0.45,
+              threshold: 0.6,
+              explanation: source === 'AI' ? AI_TEXT : DEFAULT_TEXT,
+              explanationSource: source,
+            }),
+          ]),
+        ],
+      });
+    // 품목 목록과 상세가 나란히 놓이는 넓은 화면
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: true,
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    const api = server(warned('DEFAULT'));
+    render(<QuoteSheet />);
+    // 고객이 경고가 있는 2번 품목을 골라 읽고 있다
+    fireEvent.click(
+      await screen.findByRole('button', { name: /02 part-2\.stl/ }),
+    );
+    const row = (await screen.findByText(DEFAULT_TEXT)).closest('li');
+    expect(row).not.toBeNull();
+    await waitFor(() => expect(api.open('quotes')).toBe(1));
+    const before = announced();
+    // 다시 읽는 동안 본문이 '불러오는 중'으로 바뀌었다 돌아오면(깜빡임) 기록한다
+    const loadingSeen = vi.fn();
+    const observer = new MutationObserver(() => {
+      if (document.body.textContent?.includes('견적서를 불러오는 중이에요'))
+        loadingSeen();
+    });
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+
+    api.change(warned('AI'));
+
+    await waitFor(() =>
+      expect(row?.textContent).toContain('기준은 0.6mm 이상이에요.'),
+    );
+    observer.disconnect();
+    // 같은 줄(DOM)을 그대로 두고 글만 바꾼다. 고른 품목도 그대로다
+    expect(row?.isConnected).toBe(true);
+    // 출처는 따로 표시하지 않는다(AI는 사람이 써 둔 문장 중에서 고른다, docs/ui-rules.md 5.10)
+    expect(screen.queryByText(/AI/)).toBeNull();
+    expect(loadingSeen).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole('heading', { name: '02 part-2.stl', level: 2 }),
+    ).toBeTruthy();
+    // 고객이 한 일도, 상태가 바뀐 것도 아니라 화면 읽기 프로그램에 따로 알리지 않는다
+    expect(announced()).toEqual(before);
+  });
+
+  /**
+   * jsdom은 배치를 하지 않는다: 휴대폰처럼 검사 카드 아래 '견적 금액'이 읽는 눈높이(256px)에 있고,
+   * grown 글이 화면에 생기면 위 내용이 134px 길어져 그만큼 밀린다고 둔다
+   */
+  function layoutSummary(grown: string) {
+    const scrollBy = vi.fn();
+    vi.stubGlobal('scrollBy', scrollBy);
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(
+      function (this: Element) {
+        if (this.id !== 'quote-summary-title') return new DOMRect();
+        const moved = this.ownerDocument.body.textContent?.includes(grown);
+        return DOMRect.fromRect({
+          x: 0,
+          y: moved ? 390 : 256,
+          width: window.innerWidth,
+          height: 28,
+        });
+      },
+    );
+    return scrollBy;
+  }
+  const AI_ADVICE = '서포트와 표면 후처리 방법을 운영자와 확인해 주세요.';
+  const withExplanation = (
+    source: 'DEFAULT' | 'AI',
+    patch: Partial<Quote> = {},
+  ) =>
+    quoteSheetFixture({
+      items: [
+        sheetItem(1, [
+          dfmCheck({
+            explanation:
+              source === 'AI'
+                ? `자국이 남아요. ${AI_ADVICE}`
+                : '자국이 남아요.',
+            explanationSource: source,
+          }),
+        ]),
+      ],
+      ...patch,
+    });
+
+  it('설명이 AI 문구로 바뀌어 위 검사 카드가 길어져도 읽던 글(견적 금액)을 같은 화면 위치에 둔다', async () => {
+    const scrollBy = layoutSummary(AI_ADVICE);
+    const api = server(withExplanation('DEFAULT'));
+    render(<QuoteSheet />);
+    await screen.findByText('자국이 남아요.');
+    await waitFor(() => expect(api.open('quotes')).toBe(1));
+    await waitFor(() => expect(countCalls(api.calls, GET)).toBe(2));
+    expect(scrollBy).not.toHaveBeenCalled();
+
+    api.change(withExplanation('AI'));
+
+    await waitFor(() => expect(document.body.textContent).toContain(AI_ADVICE));
+    expect(scrollBy).toHaveBeenCalledWith(0, 134);
+    vi.restoreAllMocks();
+  });
+
+  it('만료처럼 상태가 바뀐 신호에는 읽던 위치를 되돌리지 않는다 (AI 설명이 바뀐 때만)', async () => {
+    const scrollBy = layoutSummary(EXPIRED_NOTICE);
+    const api = server(withExplanation('DEFAULT'));
+    render(<QuoteSheet />);
+    await screen.findByText('자국이 남아요.');
+    await waitFor(() => expect(api.open('quotes')).toBe(1));
+
+    api.change(withExplanation('AI', { status: 'EXPIRED' }));
+
+    expect(await screen.findByText(EXPIRED_NOTICE)).toBeTruthy();
+    expect(scrollBy).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
   });
 
   it('05 견적서에서 만료 신호를 받으면 만료 상태로 다시 그린다', async () => {

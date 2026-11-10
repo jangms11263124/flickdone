@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -10,7 +11,13 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useSessionStore } from '@/features/auth/stores/session-store';
 import { setAccessToken } from '@/lib/api';
-import { apiError, fakeBackend, json } from '@/lib/api/test-backend';
+import {
+  apiError,
+  countCalls,
+  fakeBackend,
+  json,
+} from '@/lib/api/test-backend';
+import { sseBackend } from '@/lib/api/test-sse';
 import type { QuoteSheet } from '../api/quote-sheet-api';
 import {
   dfmCheck,
@@ -389,4 +396,85 @@ describe('QuoteOrder', () => {
     );
     expect(confirmButton()).toHaveProperty('disabled', true);
   });
+});
+
+describe('QuoteOrder 변경 신호 (DFM 설명이 AI 문구로 바뀜, F2-04)', () => {
+  const DEFAULT_TEXT = '선택한 재질의 권장 벽 두께보다 얇아요.';
+  const AI_ADVICE = '해당 벽을 두껍게 수정하는 방법을 검토해 주세요.';
+  const warned = (source: 'DEFAULT' | 'AI', patch: Partial<QuoteSheet> = {}) =>
+    quoteSheetFixture({
+      items: [
+        sheetItem(1, [
+          dfmCheck({
+            ruleCode: 'MIN_WALL',
+            measured: 0.45,
+            threshold: 0.6,
+            explanation:
+              source === 'AI' ? `${DEFAULT_TEXT} ${AI_ADVICE}` : DEFAULT_TEXT,
+            explanationSource: source,
+          }),
+        ]),
+      ],
+      ...patch,
+    });
+  /** GET /quotes/Q-1이 지금 돌려줄 견적을 바꿔 가며 신호를 보내는 가짜 서버 */
+  function server(first: QuoteSheet) {
+    let current = first;
+    const api = sseBackend({
+      'GET /api/v1/quotes/Q-1': () => json(200, current),
+    });
+    return {
+      ...api,
+      change(next: QuoteSheet) {
+        current = next;
+        act(() => api.push('QUOTE_UPDATED'));
+      },
+    };
+  }
+
+  it('AI 설명 저장 신호를 받으면 경고 확인 글만 바꾸고, 체크한 경고와 적던 칸은 그대로 둔다', async () => {
+    const api = server(warned('DEFAULT'));
+    render(<QuoteOrder />);
+    const box = await screen.findByRole('checkbox', { name: /최소 벽 두께/ });
+    fireEvent.click(box);
+    const detail = screen.getByRole('textbox', { name: /상세 주소/ });
+    fireEvent.change(detail, { target: { value: '3층' } });
+    await waitFor(() => expect(api.open('quotes')).toBe(1));
+
+    api.change(warned('AI'));
+
+    await waitFor(() =>
+      expect(box.closest('label')?.textContent).toContain(AI_ADVICE),
+    );
+    expect(box.isConnected).toBe(true);
+    expect(box).toHaveProperty('checked', true);
+    expect(detail).toHaveProperty('value', '3층');
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['만료', { status: 'EXPIRED' as const }],
+    ['다음 차수', { revisionNo: 3 }],
+  ])(
+    '상태 · 차수가 바뀐 신호(%s)는 받지 않아 견적서로 옮기지 않고 적던 칸을 지킨다',
+    async (_, patch) => {
+      const api = server(warned('DEFAULT'));
+      render(<QuoteOrder />);
+      const detail = await screen.findByRole('textbox', { name: /상세 주소/ });
+      fireEvent.change(detail, { target: { value: '3층' } });
+      await waitFor(() => expect(api.open('quotes')).toBe(1));
+      const reads = countCalls(api.calls, 'GET /api/v1/quotes/Q-1');
+
+      api.change(warned('AI', patch));
+
+      await waitFor(() =>
+        expect(countCalls(api.calls, 'GET /api/v1/quotes/Q-1')).toBe(reads + 1),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(router.replace).not.toHaveBeenCalled();
+      expect(detail.isConnected).toBe(true);
+      expect(detail).toHaveProperty('value', '3층');
+      expect(document.body.textContent).not.toContain(AI_ADVICE);
+    },
+  );
 });

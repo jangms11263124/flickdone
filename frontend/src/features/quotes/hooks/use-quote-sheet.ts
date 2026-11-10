@@ -26,6 +26,13 @@ export type QuoteSheetState =
       liveFrom?: QuoteSheet['status'];
     };
 
+export type RefreshOptions = {
+  /** 받은 견적을 화면에 쓸지 고른다. false면 버린다(05-3은 같은 차수에서 DFM 설명이 바뀐 때만 받는다) */
+  accept?: (next: QuoteSheet) => boolean;
+  /** 받아들이기로 한 응답으로 화면을 바꾸기 바로 앞에 부른다(읽던 위치 기억). 버린 응답에는 부르지 않는다 */
+  beforeApply?: (next: QuoteSheet) => void;
+};
+
 // setTimeout이 기다릴 수 있는 최대 시간(약 24.8일). 유효기간은 14일이라 넉넉하다
 const MAX_TIMEOUT_MS = 2 ** 31 - 1;
 
@@ -86,35 +93,41 @@ export function useQuoteSheet(quoteNo: string) {
   /**
    * 변경 신호를 받아 조용히 다시 읽는다(불러오는 중으로 바꾸지 않는다). 상태가 바뀌었으면 liveFrom에 그 전 상태를 남긴다.
    * 실패하면 보이던 견적서를 그대로 둔다(신호는 다시 읽기를 앞당길 뿐이다). 그사이 화면 값이 바뀌었으면 응답을 버린다.
+   * accept가 false를 돌려주면 받은 견적을 버린다. beforeApply는 받아들이기로 한 응답으로 화면을 바꾸기 바로 앞에 부른다.
    * 받아들인 견적 상태를 돌려준다(버렸으면 null)
    */
-  const refresh = useCallback(async (): Promise<
-    QuoteSheet['status'] | null
-  > => {
-    const startedAt = version.current;
-    refreshing.current?.abort();
-    const controller = new AbortController();
-    refreshing.current = controller;
-    const quote = await fetchQuoteSheet(quoteNo, controller.signal).catch(
-      () => null,
-    );
-    if (!quote || controller.signal.aborted || startedAt !== version.current)
-      return null;
-    version.current += 1;
-    setState((current) =>
-      current.status === 'ready'
-        ? {
-            ...current,
-            quote,
-            liveFrom:
-              current.quote.status === quote.status
-                ? current.liveFrom
-                : current.quote.status,
-          }
-        : current,
-    );
-    return quote.status;
-  }, [quoteNo]);
+  const refresh = useCallback(
+    async ({ accept, beforeApply }: RefreshOptions = {}): Promise<
+      QuoteSheet['status'] | null
+    > => {
+      const startedAt = version.current;
+      refreshing.current?.abort();
+      const controller = new AbortController();
+      refreshing.current = controller;
+      const quote = await fetchQuoteSheet(quoteNo, controller.signal).catch(
+        () => null,
+      );
+      if (!quote || controller.signal.aborted || startedAt !== version.current)
+        return null;
+      if (accept && !accept(quote)) return null;
+      version.current += 1;
+      beforeApply?.(quote);
+      setState((current) =>
+        current.status === 'ready'
+          ? {
+              ...current,
+              quote,
+              liveFrom:
+                current.quote.status === quote.status
+                  ? current.liveFrom
+                  : current.quote.status,
+            }
+          : current,
+      );
+      return quote.status;
+    },
+    [quoteNo],
+  );
 
   return { state, reload, replace, refresh };
 }

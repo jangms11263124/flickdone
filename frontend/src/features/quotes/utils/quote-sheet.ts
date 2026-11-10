@@ -122,6 +122,30 @@ export function dfmMeasureText({
   return parts.length > 0 ? parts.join(' · ') : null;
 }
 
+/** 품목마다 DFM 설명과 출처를 한 줄씩 이은 글 (설명이 바뀌었는지 비교용) */
+function explanationsText(quote: QuoteSheet) {
+  return quote.items
+    .flatMap((item) =>
+      item.dfm.checks.map(
+        (check) =>
+          `${item.itemNo}:${check.ruleCode}:${check.explanationSource}:${check.explanation}`,
+      ),
+    )
+    .join('\n');
+}
+
+/**
+ * 같은 상태 · 같은 차수에서 DFM 설명만 새로 왔는지 (견적 확정 뒤 기본 문구가 AI 문구로 바뀜, docs/api.md 5장 'DFM 설명 출처').
+ * 상태 · 차수가 바뀐 신호(검토 결과 · 만료 등)면 false. 05는 이때만 읽던 위치를 지키고, 05-3은 이때만 받는다
+ */
+export function explanationsUpdated(current: QuoteSheet, next: QuoteSheet) {
+  return (
+    current.status === next.status &&
+    current.revisionNo === next.revisionNo &&
+    explanationsText(current) !== explanationsText(next)
+  );
+}
+
 /** 품목 조건 문구: 재질 · 고른 후공정(기본 후공정 제외) · 레이어 두께 */
 export function itemConditions(
   options: QuoteSheetItem['options'],

@@ -161,7 +161,10 @@ function PriceRows({
   );
 }
 
-/** 규칙별 판정 · 측정값 · 기준값 · 설명 (docs/screens.md 5장 4번 · 9번) */
+/**
+ * 규칙별 판정 · 측정값 · 기준값 · 설명 (docs/screens.md 5장 4번 · 9번).
+ * 견적을 받은 뒤 몇 초 안에 설명이 AI 문구로 바뀌면(변경 신호로 다시 읽기) 같은 줄의 글만 바꾼다. 출처는 따로 표시하지 않는다 (docs/ui-rules.md 5.10)
+ */
 function DfmChecks({ item }: { item: QuoteSheetItem }) {
   const { verdict, checks } = item.dfm;
   return (

@@ -3502,6 +3502,11 @@ export interface operations {
                       measured: number | null;
                       threshold: number | null;
                       explanation: string;
+                      /**
+                       * @description AI = 견적 확정 뒤 AI가 고객 언어로 바꾼 설명, DEFAULT = 규칙 기본 문구 (미리보기는 늘 DEFAULT)
+                       * @enum {string}
+                       */
+                      explanationSource: 'DEFAULT' | 'AI';
                     }[];
                   };
                 }[];
@@ -3993,6 +3998,11 @@ export interface operations {
                   measured: number | null;
                   threshold: number | null;
                   explanation: string;
+                  /**
+                   * @description AI = 견적 확정 뒤 AI가 고객 언어로 바꾼 설명, DEFAULT = 규칙 기본 문구 (미리보기는 늘 DEFAULT)
+                   * @enum {string}
+                   */
+                  explanationSource: 'DEFAULT' | 'AI';
                 }[];
               };
             }[];
@@ -4267,6 +4277,11 @@ export interface operations {
                   measured: number | null;
                   threshold: number | null;
                   explanation: string;
+                  /**
+                   * @description AI = 견적 확정 뒤 AI가 고객 언어로 바꾼 설명, DEFAULT = 규칙 기본 문구 (미리보기는 늘 DEFAULT)
+                   * @enum {string}
+                   */
+                  explanationSource: 'DEFAULT' | 'AI';
                 }[];
               };
             }[];
@@ -4679,6 +4694,11 @@ export interface operations {
                   measured: number | null;
                   threshold: number | null;
                   explanation: string;
+                  /**
+                   * @description AI = 견적 확정 뒤 AI가 고객 언어로 바꾼 설명, DEFAULT = 규칙 기본 문구 (미리보기는 늘 DEFAULT)
+                   * @enum {string}
+                   */
+                  explanationSource: 'DEFAULT' | 'AI';
                 }[];
               };
             }[];
@@ -4970,6 +4990,11 @@ export interface operations {
                   measured: number | null;
                   threshold: number | null;
                   explanation: string;
+                  /**
+                   * @description AI = 견적 확정 뒤 AI가 고객 언어로 바꾼 설명, DEFAULT = 규칙 기본 문구 (미리보기는 늘 DEFAULT)
+                   * @enum {string}
+                   */
+                  explanationSource: 'DEFAULT' | 'AI';
                 }[];
               };
               /** @description 운영자·관리자만 */
@@ -9492,6 +9517,8 @@ export interface operations {
                   measured: number | null;
                   threshold: number | null;
                   explanation: string | null;
+                  /** @enum {string} */
+                  explanationSource: 'DEFAULT' | 'AI';
                 }[];
               };
               ragMatches: {

@@ -13,8 +13,10 @@ import type { FieldErrors } from '@/features/auth/utils/auth-validation';
 import { focusField } from '@/features/auth/utils/focus-field';
 import { DepositAccountBox } from '@/features/orders/components/deposit-account';
 import { formatKstDateTime, formatQuantity } from '@/lib/format';
+import { useKeepReadingPosition } from '@/shared/hooks/use-keep-reading-position';
 import type { CatalogNames, QuoteSheet } from '../api/quote-sheet-api';
 import { usePlaceOrder } from '../hooks/use-place-order';
+import { useQuoteEvents } from '../hooks/use-quote-events';
 import { useQuoteSheet, useTimePassed } from '../hooks/use-quote-sheet';
 import {
   confirmBlockedNote,
@@ -34,6 +36,7 @@ import {
 import { decodeQuoteNo, quoteSheetPath } from '../utils/quote-route';
 import {
   EXPIRED_NOTICE,
+  explanationsUpdated,
   isExpired,
   itemConditions,
   itemTitle,
@@ -63,11 +66,27 @@ export function QuoteOrder() {
 
 function QuoteOrderLoader({ quoteNo }: { quoteNo: string }) {
   const router = useRouter();
-  const { state, reload } = useQuoteSheet(quoteNo);
+  const { state, reload, refresh } = useQuoteSheet(quoteNo);
   const sheetPath = quoteSheetPath(quoteNo);
   const leaving =
     state.status === 'draft' ||
     (state.status === 'ready' && orderBlockedReason(state.quote) !== null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const rememberReading = useKeepReadingPosition(state);
+  // 견적을 받은 직후 들어오면 DFM 설명이 몇 초 뒤 AI 문구로 바뀐다. 변경 신호로 그 설명만 받아 경고 확인 글을 바꾼다 (F2-04).
+  // 상태 · 차수가 바뀐 신호(만료 · 다른 곳에서 주문 등)는 받지 않는다. 받으면 견적서로 옮겨져 적던 배송 정보가 사라진다.
+  // 그런 바뀜은 지금처럼 유효기간 시계와 주문 확정 응답(409)이 알린다
+  const live =
+    state.status === 'ready' && state.quote.status === 'QUOTED' && !leaving;
+  useQuoteEvents(quoteNo, live, () => {
+    if (state.status !== 'ready') return;
+    const current = state.quote;
+    return refresh({
+      accept: (next) => explanationsUpdated(current, next),
+      // 경고 확인 카드가 길어져도 적던 칸이 밀리지 않게 한다 (docs/ui-rules.md 5.11)
+      beforeApply: () => rememberReading(bodyRef.current),
+    });
+  });
 
   useEffect(() => {
     if (leaving) router.replace(sheetPath);
@@ -80,7 +99,9 @@ function QuoteOrderLoader({ quoteNo }: { quoteNo: string }) {
       {state.status === 'error' ? (
         <QuoteLoadError {...state} onRetry={reload} />
       ) : state.status === 'ready' && !leaving ? (
-        <OrderForm quote={state.quote} names={state.names} />
+        <div ref={bodyRef} className="contents">
+          <OrderForm quote={state.quote} names={state.names} />
+        </div>
       ) : (
         <p role="status" className="py-12 text-body text-muted-foreground">
           {leaving ? '견적서로 옮기는 중이에요' : '견적을 불러오는 중이에요'}
