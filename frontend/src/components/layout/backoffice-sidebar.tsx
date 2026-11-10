@@ -12,6 +12,7 @@ import {
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
+  AudioLines,
   ChartColumn,
   Inbox,
   Layers,
@@ -45,6 +46,7 @@ const NAV_ICON: Record<BackofficeNavItem['key'], LucideIcon> = {
   reviews: Inbox,
   orders: Package,
   dashboard: ChartColumn,
+  exhibits: AudioLines,
   masters: Layers,
   'review-rules': SlidersHorizontal,
   users: Users,
