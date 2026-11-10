@@ -226,7 +226,7 @@ function RemakeForm({
             </legend>
             <ul className="grid divide-y divide-border">
               {order.items.map((item) => {
-                const warn = acknowledgedRuleText(item);
+                const warn = acknowledgedRuleText(item, 'operator');
                 return (
                   <li key={item.itemNo} className="py-2 first:pt-0 last:pb-0">
                     <label className="flex items-start gap-2 text-label">

@@ -1,4 +1,5 @@
 import { formatMonthDay } from '@/lib/format';
+import { finishLabels } from './catalog-label';
 import type { Finish, Material } from '../api/catalog-api';
 import type {
   DraftQuote,
@@ -170,9 +171,11 @@ export function itemConditionsLine(
   const material = catalog?.materials.find(
     (m) => m.code === options.materialCode,
   );
-  const finishNames = options.finishCodes
-    .map((code) => catalog?.finishes.find((f) => f.code === code)?.name ?? code)
-    .join(' · ');
+  const finishNames = finishLabels(
+    options.finishCodes.map(
+      (code) => catalog?.finishes.find((f) => f.code === code)?.name,
+    ),
+  ).join(' · ');
   return [
     material?.name ?? '재질 선택 필요',
     options.quantity ? `${options.quantity}개` : '수량 선택 필요',

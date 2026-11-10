@@ -4,7 +4,7 @@ import { Money, Quantity } from '@/components/ui/amount';
 import { Badge } from '@/components/ui/badge';
 import {
   dfmMeasureText,
-  dfmRuleName,
+  operatorDfmRuleName,
 } from '@/features/quotes/utils/quote-sheet';
 import type { ReviewQueueSource, ReviewTaskDetail } from '../types';
 import {
@@ -355,7 +355,7 @@ function ItemDfm({
             >
               <p className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-semibold">
-                  {dfmRuleName(check.ruleCode)}
+                  {operatorDfmRuleName(check.ruleCode)}
                 </span>
                 <DfmCheckBadge verdict={check.verdict} audience="operator" />
               </p>

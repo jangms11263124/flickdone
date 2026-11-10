@@ -295,7 +295,7 @@ describe('주문 상태 타임라인 (고객)', () => {
     ).toHaveLength(3);
   });
 
-  it('모르는 상태 코드가 와도 화면이 깨지지 않고 코드 그대로 보인다', async () => {
+  it('모르는 상태 코드가 와도 화면이 깨지지 않고, 고객에게는 코드 대신 대체 문구로 보인다', async () => {
     const source: OrderTimelineSource = {
       events: async () =>
         statusEventPage([
@@ -311,8 +311,9 @@ describe('주문 상태 타임라인 (고객)', () => {
     );
     await flush(0);
 
-    expect(timelineItems().at(-1)?.textContent).toContain('ON_HOLD');
-    expect(historyRows()[1].textContent).toContain('ON_HOLD');
+    expect(timelineItems().at(-1)?.textContent).toContain('상태 확인 중');
+    expect(historyRows()[1].textContent).toContain('상태 확인 중');
+    expect(document.body.textContent).not.toContain('ON_HOLD');
   });
 });
 

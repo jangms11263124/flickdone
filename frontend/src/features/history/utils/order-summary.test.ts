@@ -31,6 +31,24 @@ describe('orderItemsSummary', () => {
       }),
     ).toEqual({ fileName: null, rest: '품목 2건 · 5개' });
   });
+
+  it('건수 · 수량이 빠져 오면 그 부분만 빼고 깨지지 않는다', () => {
+    const missing = undefined as unknown as number;
+    expect(
+      orderItemsSummary({
+        firstFileName: 'gear.stl',
+        itemsCount: 3,
+        totalQuantity: missing,
+      }),
+    ).toEqual({ fileName: 'gear.stl', rest: ' 외 2건' });
+    expect(
+      orderItemsSummary({
+        firstFileName: null,
+        itemsCount: missing,
+        totalQuantity: null as unknown as number,
+      }),
+    ).toEqual({ fileName: null, rest: '품목' });
+  });
 });
 
 describe('orderDue', () => {
