@@ -7,6 +7,9 @@ from .faces import FACES
 
 MAX_OPERATIONS = 5
 OPS = ("RESIZE", "HOLE", "KEYRING_LOOP")
+# plan.generative.openings: faces of a generated object meant to be open (a bell's bottom,
+# a cup's top). Absent before the interpretation sends it.
+OPENINGS = ("TOP", "BOTTOM", "SIDE")
 LIMITS = {
     "targetMm": (1.0, 210.0),
     "diameterMm": (0.8, 50.0),
@@ -46,6 +49,18 @@ def _check_generative(generative):
     words = len(prompt.split()) if isinstance(prompt, str) else 0
     if not PROMPT_WORDS[0] <= words <= PROMPT_WORDS[1]:
         errors.append(("plan.generative.promptEn", "영어 4~80단어여야 합니다."))
+    openings = generative.get("openings")
+    if openings is not None and not (
+        isinstance(openings, list)
+        and all(isinstance(face, str) and face in OPENINGS for face in openings)
+        and len(set(openings)) == len(openings)
+    ):
+        errors.append(
+            (
+                "plan.generative.openings",
+                "TOP·BOTTOM·SIDE를 겹치지 않게 고른 목록이어야 합니다.",
+            )
+        )
     return errors
 
 
