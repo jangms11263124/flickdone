@@ -79,11 +79,19 @@ export function OpsPaymentConfirm({
     if (!result) return;
     if (result.ok) {
       setConfirmedFrom(sentFrom);
+      // 응답의 주문 상태는 화면 상태로 쓰지 않는다(상태는 다시 받아 서버 값을 보인다). 알림 문장에만 쓴다.
+      // 주문 대금 입금 확인의 응답이 QUEUED면 ORDER.auto_queue_on_paid가 켜져 시스템이 같은 요청에서 넘긴 것이다(S15P31D110-89).
+      // 재제작 추가 청구 입금은 이미 QUEUED인 주문에도 하므로 이 문장은 아래에서 주문 대금 알림에만 붙인다
+      const autoQueued = result.payment.status === 'QUEUED';
       setOutcome({
         tone: 'success',
         text: remake
           ? `${formatMoney(result.payment.amountKrw)} 추가 청구 입금을 확인했어요.`
-          : `${formatMoney(result.payment.amountKrw)} 입금을 확인했어요.`,
+          : `${formatMoney(result.payment.amountKrw)} 입금을 확인했어요.${
+              autoQueued
+                ? ' 자동 제작 대기 설정에 따라 제작 대기로 넘어갔어요.'
+                : ''
+            }`,
       });
       setOpen(false);
       onChanged();

@@ -44,15 +44,16 @@ export function patchMachine(
 export type Settings = Policy['settings'];
 /**
  * 화면에서 고치는 설정 키. PRICING·RAG·CALENDAR는 단가 정책 화면(79), REVIEW·DFM은 검토 조건 화면(84·85)이다.
- * ORDER(자동 제작 대기)는 설정 화면(89)의 몫이다.
+ * ORDER(결제 확인 후 자동 제작 대기)는 단가 정책 화면의 한 카드(89)다. 서버의 설정 키 여섯 개를 모두 화면에서 고칠 수 있다.
  */
 export type EditableSettingKey =
-  'PRICING' | 'RAG' | 'CALENDAR' | 'REVIEW' | 'DFM';
+  'PRICING' | 'RAG' | 'CALENDAR' | 'REVIEW' | 'DFM' | 'ORDER';
 export type PricingSetting = Settings['PRICING'];
 export type RagSetting = Settings['RAG'];
 export type CalendarSetting = Settings['CALENDAR'];
 export type ReviewSetting = Settings['REVIEW'];
 export type DfmSetting = Settings['DFM'];
+export type OrderSetting = Settings['ORDER'];
 
 export type MaterialPatch = ApiRequestBody<
   '/admin/materials',
