@@ -168,6 +168,7 @@ export const richDetail = (
     requestText:
       '조립용 브래킷입니다.\n도장 색상은 무광 회색으로 부탁드립니다.',
     customerNote: '납기 우선입니다.',
+    specFile: null,
     needsReview: true,
   },
   revision: {

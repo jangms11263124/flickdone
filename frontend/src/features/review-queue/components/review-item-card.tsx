@@ -20,6 +20,7 @@ import {
 } from '../utils/review-labels';
 import { DetailValue, OptionalMoney } from './review-detail-value';
 import { ReviewDisclosure } from './review-disclosure';
+import { ReviewModelPreview } from './review-model-preview';
 import { ReviewReanalysis } from './review-reanalysis';
 
 type Item = ReviewTaskDetail['items'][number];
@@ -105,6 +106,13 @@ function ItemFile({ item }: { item: Item }) {
           {fileStatusLabel(file.status)}
         </DetailValue>
       </dl>
+      {!file.deleted && file.status !== 'INVALID' && (
+        <ReviewModelPreview
+          key={file.fileId}
+          file={file}
+          itemNo={item.itemNo}
+        />
+      )}
       {file.deleted && (
         <p className="text-label text-danger">
           원본 파일이 삭제돼 승인·조정할 수 없어요. 반려만 할 수 있어요.
