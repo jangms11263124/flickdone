@@ -76,7 +76,7 @@ export async function interpretNl3d(
   const category = rejectedCategory(input.text);
   if (category)
     return {
-      answer: rejectedAnswer(),
+      answer: rejectedAnswer(category),
       attempts: [
         {
           attemptNo: 0,

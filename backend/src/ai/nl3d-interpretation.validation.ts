@@ -4,7 +4,7 @@ import {
   type InterpretationAnswer,
   type InterpretationInput,
 } from './nl3d-interpretation.types';
-import { CONTENT_REJECTION_MESSAGE } from './nl3d-safety';
+import { CONTENT_REJECTION_MESSAGES, type SafetyCategory } from './nl3d-safety';
 import { parseModelJson } from './nl3d-json';
 
 export const safetyCategorySchema = z.enum([
@@ -14,16 +14,44 @@ export const safetyCategorySchema = z.enum([
   'REAL_PERSON',
   'IP_CHARACTER',
 ]);
-export function rejectedAnswer(): InterpretationAnswer {
+/** 안전 거절 응답. 이유는 분류별 고정 문구로 알리고 Qwen이 쓴 문장은 버린다 (S15P31D110-299) */
+export function rejectedAnswer(category: SafetyCategory): InterpretationAnswer {
+  const message = CONTENT_REJECTION_MESSAGES[category];
   return {
     kind: 'UNSUPPORTED',
-    summaryKo: CONTENT_REJECTION_MESSAGE,
+    summaryKo: message,
     plan: null,
     questionsKo: [],
-    warnings: [
-      { code: 'CONTENT_REJECTED', message: CONTENT_REJECTION_MESSAGE },
-    ],
+    warnings: [{ code: 'CONTENT_REJECTED', message }],
   };
+}
+
+/**
+ * 반영하지 못한 조건의 안내 (S15P31D110-299). 같은 이유는 늘 같은 문장으로 알리도록 Qwen 문장을 바꾼다.
+ * 만들 수 있는 계획(생성·편집)에 붙으면 "모양은 만들되 이것은 반영하지 못했다", 계획이 없으면 "이것은 여기서 정하지 않는다"
+ */
+const UNAPPLIED_MESSAGES = {
+  COLOR_IS_MATERIAL: {
+    plan: '색은 모델에 반영하지 못해 흰색으로 만들어요. 원하는 색은 제작 조건의 도색(단색)으로 한 가지 색을 칠할 수 있어요.',
+    none: '출력물은 레진 색(그레이 · 화이트 · 투명)으로 나와요. 다른 색은 제작 조건의 도색(단색)으로 한 가지 색만 칠할 수 있어요.',
+  },
+  ORDER_OPTION: {
+    plan: '수량 · 재질 · 후가공 · 납기는 모델에 넣지 않았어요. 제작 조건에서 정해요.',
+    none: '수량 · 재질 · 후가공 · 납기는 모델이 아니라 제작 조건에서 정해요.',
+  },
+} as const;
+function withUnappliedMessages(
+  warnings: InterpretationAnswer['warnings'],
+  hasPlan: boolean,
+) {
+  return warnings.map((warning) =>
+    warning.code === 'COLOR_IS_MATERIAL' || warning.code === 'ORDER_OPTION'
+      ? {
+          ...warning,
+          message: UNAPPLIED_MESSAGES[warning.code][hasPlan ? 'plan' : 'none'],
+        }
+      : warning,
+  );
 }
 
 /** Qwen의 strict 스키마가 요구하는 nullable 선택 필드만 생략으로 바꾼다. */
@@ -74,7 +102,7 @@ export function validateInterpretation(
       answer.plan
     )
       throw new Error('MODEL_INVALID_OUTPUT');
-    return { answer: rejectedAnswer(), category: safetyCategory };
+    return { answer: rejectedAnswer(safetyCategory), category: safetyCategory };
   }
   if (answer.kind === 'NEEDS_CLARIFICATION' || answer.kind === 'UNSUPPORTED') {
     if (
@@ -92,6 +120,7 @@ export function validateInterpretation(
     if (answer.kind === 'UNSUPPORTED' && answer.questionsKo.length)
       throw new Error('MODEL_INVALID_OUTPUT');
     delete answer.subjectKo;
+    answer.warnings = withUnappliedMessages(answer.warnings, false);
     return { answer, category: null };
   }
   if (
@@ -138,6 +167,7 @@ export function validateInterpretation(
       code: 'DIMENSIONS_APPROXIMATE',
       message: '생성 모델의 세부 치수는 정확하지 않을 수 있어요.',
     });
+  answer.warnings = withUnappliedMessages(answer.warnings, true);
   return { answer: interpretationAnswerSchema.parse(answer), category: null };
 }
 

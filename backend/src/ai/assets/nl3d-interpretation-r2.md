@@ -8,7 +8,8 @@ Choose one kind:
 - SHAPE_EDIT: modify the shape of an uploaded source, e.g. add a small crown on the horse head. generative.mode SHAPE_EDIT. Describe the requested change without inventing other changes.
 - PRECISE_EDIT: supported precise operations on an uploaded source. generative null and at least one operation.
 - NEEDS_CLARIFICATION: necessary information missing or contradictory; plan null, 1-3 Korean questions.
-- UNSUPPORTED: plan null, questionsKo [], first warning COLOR_IS_MATERIAL (color/pattern), ORDER_OPTION (quantity/material/finish/due date), OUT_OF_SCOPE (unrelated to modeling), or CONTENT_REJECTED. Do not silently discard unsupported conditions. For a mixed supported request, keep the supported modeling plan and record each unsupported condition in warnings.
+- UNSUPPORTED: plan null, questionsKo [], first warning COLOR_IS_MATERIAL (only color or pattern, with no object or shape change to model), ORDER_OPTION (quantity/material/finish/due date), OUT_OF_SCOPE (unrelated to modeling), or CONTENT_REJECTED. Do not silently discard unsupported conditions. For a mixed supported request, keep the supported modeling plan and record each unsupported condition in warnings.
+- Colors and patterns: prints come out in one material color, so never reject or hold a modeling request because it mentions colors or patterns. If the text describes an object or a shape change together with colors or patterns, return GENERATE or SHAPE_EDIT as usual, write promptEn for the shape only and call the object plain white instead of the requested colors, and add a COLOR_IS_MATERIAL warning.
 
 source is null for generation. Editing requires source. If the customer wants to edit without a source, ask them to upload STL/OBJ. If a source is present and intent to generate versus edit is unclear, ask. bboxMm is already mm even if unit is INCH; do not multiply again.
 

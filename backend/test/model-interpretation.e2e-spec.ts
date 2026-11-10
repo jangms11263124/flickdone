@@ -271,12 +271,20 @@ describe('3D 해석 API — 실제 인증·일회용 DB, Qwen만 대체', () => 
       text: '실제 권총 만들어 줘',
       sourceFileId: null,
     }).expect(200);
+    // 이유는 분류별 고정 문구로 알리고 분류 코드는 응답에 넣지 않는다 (S15P31D110-299)
     expect(response.body).toMatchObject({
       kind: 'UNSUPPORTED',
       plan: null,
-      warnings: [{ code: 'CONTENT_REJECTED' }],
+      warnings: [
+        {
+          code: 'CONTENT_REJECTED',
+          message:
+            '실제로 쓸 수 있는 무기나 무기 부품은 만들 수 없어요. 다른 모양을 적어주세요.',
+        },
+      ],
     });
     expect(response.body).not.toHaveProperty('safetyCategory');
+    expect(JSON.stringify(response.body)).not.toContain('WEAPON');
     expect(complete).not.toHaveBeenCalled();
     const [log] = await context.db
       .select()

@@ -6,7 +6,7 @@ import {
 } from './nl3d-interpretation.types';
 import { validateInterpretation } from './nl3d-interpretation.validation';
 import { parseModelJson } from './nl3d-json';
-import { rejectedCategory } from './nl3d-safety';
+import { CONTENT_REJECTION_MESSAGES, rejectedCategory } from './nl3d-safety';
 import {
   NL3D_GENERATE,
   NL3D_HOLE,
@@ -64,6 +64,9 @@ describe('자연어 3D 해석·안전 검사 (외부 호출 없음)', () => {
         warnings: [{ code: 'CONTENT_REJECTED' }],
       });
       expect(result.attempts[0]?.category).toBe(category);
+      expect(result.answer.warnings[0]?.message).toBe(
+        CONTENT_REJECTION_MESSAGES[category],
+      );
       expect(fake.complete).not.toHaveBeenCalled();
       expect(JSON.stringify(result.answer)).not.toContain(category);
     },
@@ -224,17 +227,95 @@ describe('자연어 3D 해석·안전 검사 (외부 호출 없음)', () => {
       });
     },
   );
-  it('Qwen의 문맥 안전 거절은 분류를 숨기고 중립 문구로 반환', async () => {
+  it('Qwen의 문맥 안전 거절은 Qwen 문장 대신 분류별 고정 안내로 반환 (299)', async () => {
     const reply = nl3dAnswer({
       kind: 'UNSUPPORTED',
       plan: null,
+      subjectKo: '아이유 흉상',
       safetyCategory: 'REAL_PERSON',
       warnings: [{ code: 'CONTENT_REJECTED', message: '상세 분류 원문' }],
     });
     const result = await interpretNl3d(provider(reply), input, signal());
     expect(result.attempts[0]?.category).toBe('REAL_PERSON');
-    expect(JSON.stringify(result.answer)).not.toContain('상세 분류 원문');
+    expect(result.answer).toMatchObject({
+      summaryKo: CONTENT_REJECTION_MESSAGES.REAL_PERSON,
+      warnings: [
+        {
+          code: 'CONTENT_REJECTED',
+          message: CONTENT_REJECTION_MESSAGES.REAL_PERSON,
+        },
+      ],
+    });
+    const shown = JSON.stringify(result.answer);
+    expect(shown).not.toContain('상세 분류 원문');
+    expect(shown).not.toContain('아이유');
+    expect(shown).not.toContain('REAL_PERSON');
     expect(result.answer.subjectKo).toBeUndefined();
+  });
+  it('모양과 색이 섞인 요청은 계획을 살리고 색 미반영을 고정 문구로 안내 (299)', () => {
+    const { answer } = validateInterpretation(
+      JSON.stringify(
+        nl3dAnswer({
+          warnings: [
+            { code: 'COLOR_IS_MATERIAL', message: 'Qwen이 쓴 색 문장' },
+          ],
+        }),
+      ),
+      input,
+    );
+    expect(answer.kind).toBe('GENERATE');
+    expect(answer.plan?.generative?.mode).toBe('GENERATE');
+    expect(answer.warnings).toEqual([
+      {
+        code: 'COLOR_IS_MATERIAL',
+        message:
+          '색은 모델에 반영하지 못해 흰색으로 만들어요. 원하는 색은 제작 조건의 도색(단색)으로 한 가지 색을 칠할 수 있어요.',
+      },
+      {
+        code: 'DIMENSIONS_APPROXIMATE',
+        message: '생성 모델의 세부 치수는 정확하지 않을 수 있어요.',
+      },
+    ]);
+  });
+  it.each([
+    [
+      'COLOR_IS_MATERIAL',
+      '출력물은 레진 색(그레이 · 화이트 · 투명)으로 나와요. 다른 색은 제작 조건의 도색(단색)으로 한 가지 색만 칠할 수 있어요.',
+    ],
+    [
+      'ORDER_OPTION',
+      '수량 · 재질 · 후가공 · 납기는 모델이 아니라 제작 조건에서 정해요.',
+    ],
+  ])('계획 없는 %s는 고정 문구로 안내 (299)', (code, message) => {
+    const { answer } = validateInterpretation(
+      JSON.stringify(
+        nl3dAnswer({
+          kind: 'UNSUPPORTED',
+          plan: null,
+          subjectKo: null,
+          warnings: [{ code, message: 'Qwen 문장' }],
+        }),
+      ),
+      input,
+    );
+    expect(answer).toMatchObject({
+      kind: 'UNSUPPORTED',
+      plan: null,
+      warnings: [{ code, message }],
+    });
+  });
+  it('계획에 붙은 주문 조건은 넣지 않았다고 안내 (299)', () => {
+    const { answer } = validateInterpretation(
+      JSON.stringify(
+        nl3dAnswer({ warnings: [{ code: 'ORDER_OPTION', message: '10개' }] }),
+      ),
+      input,
+    );
+    expect(answer.warnings[0]).toEqual({
+      code: 'ORDER_OPTION',
+      message:
+        '수량 · 재질 · 후가공 · 납기는 모델에 넣지 않았어요. 제작 조건에서 정해요.',
+    });
   });
   it.each([
     '{"kind":"GENERATE","kind":"UNSUPPORTED"}',
