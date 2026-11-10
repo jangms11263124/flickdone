@@ -197,7 +197,13 @@ export function TrendChart({ data }: Readonly<{ data: StatsTimeseries }>) {
         <summary className="min-h-11 cursor-pointer py-3 text-muted-foreground">
           값 표로 보기
         </summary>
-        <div className="max-h-64 overflow-auto rounded-card border border-border">
+        {/* 스크롤되는 상자는 키보드로도 닿아야 한다(최대 366행). 운영 주문 표 상자와 같은 region · 이름 · tabIndex */}
+        <div
+          tabIndex={0}
+          role="region"
+          aria-label={`${GRANULARITY_LABEL[granularity]}별 ${METRIC_LABEL[metric]} 값 표`}
+          className="max-h-64 overflow-auto rounded-card border border-border"
+        >
           <table className="w-full text-left">
             <caption className="sr-only">{description}</caption>
             <thead className="sticky top-0 border-b border-border bg-secondary text-muted-foreground">

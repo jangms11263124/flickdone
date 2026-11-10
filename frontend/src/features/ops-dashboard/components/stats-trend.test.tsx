@@ -300,6 +300,24 @@ describe('추이 차트', () => {
     ]);
   });
 
+  it('값 표 상자는 스크롤되므로 이름 있는 영역으로 키보드 포커스를 받는다', async () => {
+    fakeBackend({
+      [SUMMARY]: () => json(200, summary()),
+      [TIMESERIES]: () => json(200, series()),
+    });
+    render(<OpsDashboard />);
+    const section = await trendSection();
+    await within(section).findByRole('img');
+
+    const box = within(section).getByRole('region', {
+      name: '일별 접수 주문 값 표',
+    });
+    expect(box.getAttribute('tabindex')).toBe('0');
+    expect(within(box).getByRole('table')).toBeTruthy();
+    box.focus();
+    expect(document.activeElement).toBe(box);
+  });
+
   it('막대 위에 마우스를 올리면 그 구간의 값을 말풍선으로 보인다', async () => {
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
       left: 0,
