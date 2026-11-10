@@ -7,7 +7,8 @@ import { QuoteStatusBadge } from '@/components/status/status-badge';
 import { dfmCheckDisplay } from '@/components/status/status-display';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Sentences } from '@/components/ui/sentences';
-import { formatKstDateTime, formatQuantity } from '@/lib/format';
+import { formatQuantity } from '@/lib/format';
+import { formatKstShortDateTime } from '@/lib/format-date';
 import { cn } from '@/lib/utils';
 import type {
   CatalogNames,
@@ -121,7 +122,7 @@ export function QuoteReview({
           <p className="text-body text-foreground">
             회신{' '}
             <time dateTime={repliedAt} className="font-semibold tabular-nums">
-              {formatKstDateTime(repliedAt)}
+              {formatKstShortDateTime(repliedAt)}
             </time>
           </p>
         )}

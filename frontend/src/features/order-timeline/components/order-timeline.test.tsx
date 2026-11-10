@@ -104,7 +104,8 @@ describe('주문 상태 타임라인 (고객)', () => {
       'upcoming',
     ]);
     expect(items[0].textContent).toContain('접수');
-    expect(items[0].textContent).toContain('2026-11-01 10:00');
+    // 고객 화면 시각은 '11월 1일 10:00' (lib/format-date.ts)
+    expect(items[0].textContent).toContain('11월 1일 10:00');
     const current = items.filter(
       (item) => item.getAttribute('aria-current') === 'step',
     );
@@ -127,6 +128,22 @@ describe('주문 상태 타임라인 (고객)', () => {
     );
     expect(items[5].getAttribute('aria-current')).toBe('step');
     expect(items[5].textContent).toContain('출고');
+    // '현재' 점 · 글자는 07 제목 점과 같은 색(출고 초록, S15P31D110-326)
+    const dot = items[5].querySelector('[aria-hidden="true"] > span');
+    expect(dot?.className).toContain('bg-success');
+    expect(dot?.className).not.toContain('bg-primary');
+    expect(within(items[5]).getByText('현재').className).toContain(
+      'text-success',
+    );
+  });
+
+  it('운영자 화면의 현재 점은 그대로 파랑이고 시각도 숫자 꼴 그대로다', async () => {
+    await renderSample('ORD-SAMPLE-SHIPPED', 'operator');
+
+    const items = timelineItems();
+    const dot = items[5].querySelector('[aria-hidden="true"] > span');
+    expect(dot?.className).toContain('bg-primary');
+    expect(items[0].textContent).toMatch(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}/);
   });
 
   it('취소된 주문: 취소가 마지막이고 사유와 함께 남은 단계는 보이지 않는다', async () => {
@@ -168,9 +185,11 @@ describe('주문 상태 타임라인 (고객)', () => {
     expect(rollbackNodes[0].textContent).toContain('회사 귀책 · 전 품목');
     expect(rollbackNodes[1].textContent).toContain('고객 귀책 · 품목 01, 03');
     expect(rollbackNodes[1].textContent).toContain(
-      '추가 청구 84,000원 (공급가)',
+      '추가 청구 84,000원 (부가세 전)',
     );
-    expect(rollbackNodes[1].textContent).toContain('새 예상 납기 11월 14일');
+    expect(rollbackNodes[1].textContent).toContain(
+      '새 예상 납기 11월 14일 (토)',
+    );
     expect(rollbackNodes[1].getAttribute('aria-current')).toBe('step');
     expect(items.some((item) => item.textContent?.includes('미반영'))).toBe(
       false,
@@ -209,13 +228,8 @@ describe('주문 상태 타임라인 (고객)', () => {
   it('고객 이력 표는 한글 상태와 처리 주체를 보이고 순번 · 기록 시각 · 상태 코드는 보이지 않는다', async () => {
     await renderSample('ORD-SAMPLE-SHIPPED', 'customer');
 
-    expect(columnHeaders()).toEqual([
-      '발생 시각',
-      '상태 변경',
-      '처리 결과',
-      '처리 주체',
-      '사유·상세',
-    ]);
+    // 고객 화면은 '반영됨'뿐인 처리 결과 칸을 두지 않고, 반영되지 않음 · 되돌림만 내용 칸에 적는다
+    expect(columnHeaders()).toEqual(['시각', '상태', '처리한 곳', '내용']);
     const rows = historyRows();
     expect(rows).toHaveLength(6);
     expect(rows[0].textContent).toContain('접수');
@@ -226,13 +240,20 @@ describe('주문 상태 타임라인 (고객)', () => {
     expect(screen.getByText('시각은 한국 시간이에요.')).toBeTruthy();
   });
 
-  it('상태 변경 칸은 이전 상태가 없는 첫 이벤트도 읽을 수 있게 안내한다', async () => {
+  it('고객 화면 첫 이벤트는 이전 상태 없이 바뀐 상태만 보이고, 반영된 기록에 반영됨을 붙이지 않는다', async () => {
     await renderSample('ORD-SAMPLE-PRINTING', 'customer');
 
     const first = historyRows()[0];
-    expect(first.textContent).toContain('이전 상태 없음');
+    expect(first.textContent).not.toContain('이전 상태 없음');
     expect(
-      within(first).getAllByRole('img', { name: '다음 상태로' }),
+      within(first).queryByRole('img', { name: '다음 상태로' }),
+    ).toBeNull();
+    expect(first.textContent).toContain('접수');
+    expect(first.textContent).not.toContain('반영됨');
+    expect(first.textContent).not.toContain('—');
+    // 둘째 줄부터는 이전 상태 → 바뀐 상태
+    expect(
+      within(historyRows()[1]).getAllByRole('img', { name: '다음 상태로' }),
     ).toHaveLength(1);
   });
 

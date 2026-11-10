@@ -9,6 +9,7 @@ import {
   operatorDfmRuleName,
 } from '@/features/quotes/utils/quote-sheet';
 import { formatKstDate, formatMoney, formatMonthDay } from '@/lib/format';
+import { formatDate } from '@/lib/format-date';
 import type { AsyncResource } from '@/shared/hooks/use-async-resource';
 import type {
   OrderDetail,
@@ -106,6 +107,11 @@ export function expectedDueText(
   return order.leadTimeBusinessDays === null
     ? null
     : `제작 기간 ${order.leadTimeBusinessDays}영업일`;
+}
+
+/** 주문 화면의 날짜. 고객 화면은 '11월 20일 (금)'(lib/format-date.ts), 운영자 화면은 '11월 20일' 그대로 */
+export function orderDateText(date: string, audience: StatusAudience) {
+  return audience === 'customer' ? formatDate(date) : formatMonthDay(date);
 }
 
 /** 재제작 추가 청구를 보일지: 되돌아간 적이 있거나 청구가 생겼을 때 */

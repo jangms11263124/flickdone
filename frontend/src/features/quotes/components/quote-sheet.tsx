@@ -10,8 +10,7 @@ import { QuoteStatusBadge } from '@/components/status/status-badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Sentences } from '@/components/ui/sentences';
 import { refocusWithin } from '@/lib/focus';
-import { Money } from '@/components/ui/amount';
-import { formatKstDateTime, formatMonthDay } from '@/lib/format';
+import { formatKstDeadline } from '@/lib/format-date';
 import { useKeepReadingPosition } from '@/shared/hooks/use-keep-reading-position';
 import type { CatalogNames, QuoteSheet as Quote } from '../api/quote-sheet-api';
 import { useQuoteEvents } from '../hooks/use-quote-events';
@@ -43,6 +42,7 @@ import { QuoteReview } from './quote-review';
 import { QuoteSteps } from './quote-steps';
 import { QuoteSummary } from './quote-summary';
 import { ReviewDoneNotice } from './review-done-notice';
+import { TotalLine, totalCaption } from './total-line';
 
 // 품목 목록과 상세가 나란히 놓이는 너비(Tailwind lg). 그보다 좁으면 상세가 목록 아래에 있다
 const SIDE_BY_SIDE = '(min-width: 64rem)';
@@ -236,7 +236,7 @@ function QuoteHeading({
             {quote.revisionNo > 1 && ' · '}
             {'유효기간 '}
             <span className="tabular-nums">
-              {formatKstDateTime(quote.expiresAt)}
+              {formatKstDeadline(quote.expiresAt)}
             </span>
             까지
           </>
@@ -445,26 +445,20 @@ function QuoteSheetActions({
 
 /**
  * 아래 바 왼쪽: 합계(부가세 포함) · 예상 납기. 휴대폰은 금액 카드가 두세 화면 아래라 주문하기 옆에서 금액을 본다.
- * 02 아래 바(EstimateTotal)와 같은 모양으로 이름 · 금액을 한 줄에 두고 부가세 · 납기를 그 아래에 둔다
+ * 02 아래 바(EstimateTotal)와 같은 합계 줄(TotalLine)을 쓴다
  */
 function SheetTotal({ quote }: { quote: Quote }) {
   const { summary } = quote;
   const due = summary.partial ? null : summary.expectedDueDate;
   return (
     <div className="grid min-w-0 gap-0.5">
-      <p className="flex items-baseline justify-between gap-2 lg:justify-start lg:gap-3">
-        <span className="text-label text-muted-foreground">
-          {summary.partial ? '부분 합계' : '합계'}
-        </span>
-        <Money
-          amount={summary.totalWithVat}
-          className="text-section font-bold"
-        />
-      </p>
-      <p className="text-caption text-muted-foreground">
-        부가세 포함
-        {due && ` · 예상 납기 ${formatMonthDay(due)}`}
-      </p>
+      <TotalLine
+        label={summary.partial ? '부분 합계' : '합계'}
+        amount={summary.totalWithVat}
+        // 넓은 화면은 칸이 버튼 앞까지 늘어나 이름 · 금액을 붙여 둔다
+        className="lg:justify-start lg:gap-3"
+      />
+      <p className="text-caption text-muted-foreground">{totalCaption(due)}</p>
     </div>
   );
 }

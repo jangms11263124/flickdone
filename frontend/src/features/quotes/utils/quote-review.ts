@@ -1,4 +1,4 @@
-import { formatKstDateTime } from '@/lib/format';
+import { formatKstDeadline } from '@/lib/format-date';
 import type { DfmCheck, ItemDfm, QuoteSheet } from '../api/quote-sheet-api';
 import type { CreateQuoteRequest } from '../api/quotes-api';
 import { DFM_FAIL_UNLISTED } from './quote-sheet';
@@ -51,10 +51,10 @@ export function reviewTargetNos(
   );
 }
 
-/** 예상 회신 시점 '2026-10-21 18:00까지'. 응답에 없으면 null */
+/** 예상 회신 시점 '10월 21일 (수) 18:00까지'. 응답에 없으면 null */
 export function expectedReplyText(review: QuoteSheet['review']) {
   const at = review?.expectedReplyAt;
-  return at ? `${formatKstDateTime(at)}까지` : null;
+  return at ? `${formatKstDeadline(at)}까지` : null;
 }
 
 /**

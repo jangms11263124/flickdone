@@ -4,6 +4,7 @@ import { Money } from '@/components/ui/amount';
 import { buttonVariants } from '@/components/ui/button';
 import { Sentences } from '@/components/ui/sentences';
 import { formatMoney } from '@/lib/format';
+import { formatBusinessDays, formatDate } from '@/lib/format-date';
 import { cn } from '@/lib/utils';
 import type { QuoteSheet } from '../api/quote-sheet-api';
 import {
@@ -19,7 +20,10 @@ import {
 export const AMOUNT_ROW =
   'flex min-w-0 items-baseline justify-between gap-3 text-right [&>dt]:text-left';
 
-/** 공급가(부가세 별도) 한 줄. 02 금액 자세히도 같은 줄을 쓴다 */
+/**
+ * 부가세를 더하기 전 금액(공급가) 한 줄. 02 금액 자세히 · 05-3 주문 요약도 같은 줄을 쓴다.
+ * '공급가'는 고객이 잘 모르는 말이라 화면에는 '부가세 전 금액'으로 쓴다 (S15P31D110-326)
+ */
 export function SupplyRow({
   total,
   className,
@@ -27,7 +31,7 @@ export function SupplyRow({
   return (
     <div className={cn(AMOUNT_ROW, className)}>
       <dt>
-        공급가 (부가세 별도)
+        부가세 전 금액
         <span className="block text-caption text-muted-foreground">
           100원 단위 반올림
         </span>
@@ -52,7 +56,7 @@ export function VatRow({ vat }: Readonly<{ vat: number }>) {
 }
 
 /**
- * 오른쪽: 품목 금액 합계 · 공급가(부가세 별도) · 부가세 · 합계, 최소 주문 금액 · 예상 납기, 확인할 경고.
+ * 오른쪽: 품목 금액 합계 · 부가세 전 금액(공급가) · 부가세 · 합계, 최소 주문 금액 · 예상 납기, 확인할 경고.
  * 금액이 정해지지 않은 품목이 있으면(partial) 납기 · 최소 주문 금액을 확정해 안내하지 않는다 (docs/quote-api-guide.md)
  */
 export function QuoteSummary({
@@ -169,8 +173,8 @@ function DeliveryNote({ quote }: { quote: QuoteSheet }) {
         // 조건 바꾸기(05-2)가 아직 없어 품목 · 수량을 늘려 새로 견적을 받게 한다
         <div className="grid justify-items-start gap-3 rounded-card bg-warning-bg p-3">
           <p className="text-caption text-warning">
-            최소 주문 금액 {formatMoney(minimumOrderAmount(summary))}(공급가
-            기준)까지 <strong>{formatMoney(summary.shortfallKrw)}</strong>이
+            최소 주문 금액 {formatMoney(minimumOrderAmount(summary))}(부가세
+            전)까지 <strong>{formatMoney(summary.shortfallKrw)}</strong>이
             모자라요. <br />
             품목이나 수량을 늘려 새 견적을 받으면 주문할 수 있어요.
           </p>
@@ -184,8 +188,8 @@ function DeliveryNote({ quote }: { quote: QuoteSheet }) {
 }
 
 /**
- * 예상 납기 (N영업일) · 희망 납기. 금액 다음으로 주문을 정하는 값이라 금액과 같은 줄 모양으로 둔다.
- * 05 · 05-3 요약에서 쓴다 (docs/screens.md 5장 24번)
+ * 예상 납기 '11월 12일 (목) · 6영업일' · 희망 납기 '11월 20일 (금)'. 금액 다음으로 주문을 정하는 값이라 금액과 같은 줄 모양으로 둔다.
+ * 05 · 05-3 요약에서 쓴다 (docs/screens.md 5장 24번). 날짜 꼴은 lib/format-date.ts
  */
 export function DueDates({ quote }: { quote: QuoteSheet }) {
   const { summary, requestedDueDate } = quote;
@@ -196,11 +200,13 @@ export function DueDates({ quote }: { quote: QuoteSheet }) {
         <div className={AMOUNT_ROW}>
           <dt className="text-muted-foreground">예상 납기</dt>
           <dd className="tabular-nums">
-            <span className="font-semibold">{summary.expectedDueDate}</span>
+            <span className="font-semibold">
+              {formatDate(summary.expectedDueDate)}
+            </span>
             {summary.leadTimeBusinessDays !== null && (
               <span className="text-muted-foreground">
-                {' '}
-                ({summary.leadTimeBusinessDays}영업일)
+                {' · '}
+                {formatBusinessDays(summary.leadTimeBusinessDays)}
               </span>
             )}
           </dd>
@@ -209,7 +215,7 @@ export function DueDates({ quote }: { quote: QuoteSheet }) {
       {requestedDueDate && (
         <div className={AMOUNT_ROW}>
           <dt className="text-muted-foreground">희망 납기</dt>
-          <dd className="tabular-nums">{requestedDueDate}</dd>
+          <dd className="tabular-nums">{formatDate(requestedDueDate)}</dd>
         </div>
       )}
     </dl>

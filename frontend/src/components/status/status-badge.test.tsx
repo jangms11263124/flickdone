@@ -39,6 +39,34 @@ describe('상태 배지', () => {
     }
   });
 
+  it('고객 화면은 진행 중 · 끝남에도 옅은 바탕을 입히고 톤(뜻)은 그대로 둔다 (S15P31D110-326)', () => {
+    const quoted = renderToStaticMarkup(<QuoteStatusBadge status="QUOTED" />);
+    const expired = renderToStaticMarkup(<QuoteStatusBadge status="EXPIRED" />);
+    const shipped = renderToStaticMarkup(<OrderStatusBadge status="SHIPPED" />);
+    const rejected = renderToStaticMarkup(
+      <OrderStatusBadge status="REJECTED" />,
+    );
+
+    expect(attrsOf(quoted, 'span')('data-tone')).toBe('plain');
+    expect(attrsOf(quoted, 'span')('data-pill')).toBe('info');
+    expect(attrsOf(quoted, 'span')('class')).toContain('bg-info-bg');
+    expect(attrsOf(quoted, 'span')('class')).not.toContain('bg-transparent');
+    expect(attrsOf(expired, 'span')('data-tone')).toBe('muted');
+    expect(attrsOf(expired, 'span')('class')).toContain('bg-secondary');
+    expect(attrsOf(shipped, 'span')('class')).toContain('bg-success-bg');
+    // 할 일 · 문제는 원래 바탕이 있다
+    expect(attrsOf(rejected, 'span')('data-pill')).toBeUndefined();
+    expect(attrsOf(rejected, 'span')('class')).toContain('bg-danger-bg');
+  });
+
+  it('운영자 화면 배지에는 고객 바탕을 입히지 않는다', () => {
+    const html = renderToStaticMarkup(
+      <OrderStatusBadge status="PRINTING" audience="operator" />,
+    );
+    expect(attrsOf(html, 'span')('data-pill')).toBeUndefined();
+    expect(attrsOf(html, 'span')('data-tone')).toBe('info');
+  });
+
   it('운영자 화면의 검토 · 대기는 시계, 완료는 체크 아이콘', () => {
     const reviewing = renderToStaticMarkup(
       <OrderStatusBadge status="REVIEWING" audience="operator" />,

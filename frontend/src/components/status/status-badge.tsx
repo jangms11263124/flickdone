@@ -1,5 +1,6 @@
 import * as React from 'react';
-import { Badge } from '@/components/ui/badge';
+import { Badge, badgeVariants } from '@/components/ui/badge';
+import { cn } from '@/lib/utils';
 import {
   dfmCheckDisplay,
   dfmVerdictDisplay,
@@ -24,12 +25,26 @@ type AudienceProps = {
   audience?: StatusAudience;
 };
 
+/**
+ * 고객 화면은 글자만인 톤(진행 중 plain · 끝남 muted)에도 pill 색의 옅은 바탕을 입힌다 (S15P31D110-326).
+ * data-tone은 뜻(plain · muted)을 그대로 남기고, 입힌 바탕은 data-pill에 남긴다
+ */
 function DisplayBadge({
   display,
+  className,
   ...props
 }: BadgeProps & { display: StatusDisplay }) {
   return (
-    <Badge tone={display.tone} icon={display.icon} {...props}>
+    <Badge
+      tone={display.tone}
+      icon={display.icon}
+      data-pill={display.pill}
+      className={cn(
+        display.pill && badgeVariants({ tone: display.pill }),
+        className,
+      )}
+      {...props}
+    >
       {display.label}
     </Badge>
   );

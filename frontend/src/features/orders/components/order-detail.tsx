@@ -137,6 +137,7 @@ function OrderDetailView({
           <span aria-hidden="true">·</span>
           <span>
             <span className="tabular-nums">
+              {/* 지난해 주문도 열리므로 연도까지 쓴다(진행 기록 시각과 달리) */}
               {formatKstDateTime(order.createdAt)}
             </span>{' '}
             주문

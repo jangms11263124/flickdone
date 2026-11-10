@@ -3,11 +3,12 @@ import type { StatusAudience } from '@/components/status/status-display';
 import { Money } from '@/components/ui/amount';
 import { MiddleTruncate } from '@/components/ui/middle-truncate';
 import type { CatalogNames } from '@/features/quotes/api/quote-sheet-api';
-import { formatMonthDay, formatQuantity } from '@/lib/format';
+import { formatQuantity } from '@/lib/format';
 import type { OrderDetail } from '../api/order-detail-api';
 import {
   acknowledgedRuleText,
   itemConditionParts,
+  orderDateText,
   orientationLabel,
 } from '../utils/order-detail';
 
@@ -73,7 +74,7 @@ export function OrderItemsCard({
                 {(audience === 'operator' || item.requestedDueDate) && (
                   <Detail label="희망 납기">
                     {item.requestedDueDate
-                      ? formatMonthDay(item.requestedDueDate)
+                      ? orderDateText(item.requestedDueDate, audience)
                       : '미입력'}
                   </Detail>
                 )}

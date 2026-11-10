@@ -4,6 +4,7 @@ import type {
   StatusDisplay,
 } from '@/components/status/status-display';
 import { formatMoney, formatMonthDay } from '@/lib/format';
+import { formatDate } from '@/lib/format-date';
 import type {
   ActorType,
   NotAppliedReason,
@@ -115,10 +116,16 @@ export function eventNotes(
       [fault, rollbackScope(event.rollbackItemNos)].filter(Boolean).join(' · '),
     );
     if (event.remakeChargeKrw !== null) {
-      notes.push(`추가 청구 ${formatMoney(event.remakeChargeKrw)} (공급가)`);
+      // 고객 화면은 '공급가' 대신 '부가세 전'이라 쓴다 (S15P31D110-326)
+      const basis = audience === 'operator' ? '공급가' : '부가세 전';
+      notes.push(`추가 청구 ${formatMoney(event.remakeChargeKrw)} (${basis})`);
     }
     if (event.remakeDueDate !== null) {
-      notes.push(`새 예상 납기 ${formatMonthDay(event.remakeDueDate)}`);
+      const due =
+        audience === 'operator'
+          ? formatMonthDay(event.remakeDueDate)
+          : formatDate(event.remakeDueDate);
+      notes.push(`새 예상 납기 ${due}`);
     }
   }
   if (event.reason) notes.push(`사유: ${event.reason}`);

@@ -4,6 +4,7 @@ import type { MouseEvent, ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Sentences } from '@/components/ui/sentences';
 import { refocusWithin } from '@/lib/focus';
+import { cn } from '@/lib/utils';
 import type { FileAnalysis } from '@/features/files/api/files-api';
 import type { ReanalyzeError } from '@/features/files/hooks/use-reanalyze';
 import { analysisNoticeText } from '@/features/files/utils/reanalyze-error-message';
@@ -13,6 +14,7 @@ import {
   type PreviewProblem,
 } from '../hooks/use-file-preview';
 import { ModelViewer } from './model-viewer';
+import { useViewerGestures } from './viewer-gestures';
 
 /** 분석하지 못한 파일 다시 분석 (S15P31D110-285). 버튼은 분석 상태의 canRetry가 참일 때만 둔다 */
 export type ReanalyzeControl = {
@@ -60,10 +62,15 @@ function PreviewMessage({
   error = false,
   children,
 }: Readonly<{ error?: boolean; children: ReactNode }>) {
+  // 3D 뷰어와 같은 높이를 지켜 미리보기가 뜰 때 아래 내용이 밀리지 않게 한다
+  const gestures = useViewerGestures();
   return (
     <div
       role={error ? 'alert' : 'status'}
-      className="grid min-h-80 place-content-center gap-3 px-6 py-10 text-center text-label text-muted-foreground lg:min-h-0 lg:flex-1"
+      className={cn(
+        'grid place-content-center gap-3 px-6 py-10 text-center text-label text-muted-foreground lg:min-h-0 lg:flex-1',
+        gestures === 'page' ? 'min-h-64' : 'min-h-80',
+      )}
     >
       {children}
     </div>

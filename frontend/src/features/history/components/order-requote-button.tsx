@@ -15,49 +15,28 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
-import { createQuoteErrorMessage } from '@/features/quotes/utils/create-quote-error-message';
+import {
+  REQUOTE_LINK,
+  requoteErrorMessage,
+} from '@/features/orders/utils/requote-error';
 import { quoteEditPath } from '@/features/quotes/utils/quote-route';
-import { isApiError } from '@/lib/api';
 import { requoteWholeOrder } from '../api/order-requote-api';
 import { orderDetailPath } from '../utils/history-url';
 
-const LINK = 'font-semibold underline underline-offset-4';
-
+// 쓸 수 없는 파일이 있으면 그 품목을 빼는 것은 품목을 고를 수 있는 주문 상세에서 한다
 function requoteError(error: unknown, orderNo: string): ReactNode {
-  if (!isApiError(error)) return createQuoteErrorMessage(error);
-  switch (error.status) {
-    // 응답을 못 받아 견적이 만들어졌는지 모른다. 다시 누르면 한 장 더 생길 수 있다
-    case 0:
-      return (
-        <>
-          새 견적이 만들어졌는지 확인하지 못했어요. 다시 시도하기 전에{' '}
-          <Link href="/quotes" className={LINK}>
-            내 견적
-          </Link>
-          을 확인해주세요.
-        </>
-      );
-    case 401:
-      return '로그인이 만료됐어요. 다시 로그인해주세요.';
-    case 403:
-      return '이 주문에서 다시 견적을 받을 수 없어요.';
-    case 404:
-      return '주문을 찾을 수 없어요. 목록을 새로 불러와주세요.';
-    // 쓸 수 없는 파일이 있다. 그 품목을 빼는 것은 품목을 고를 수 있는 주문 상세에서 한다
-    case 410:
-    case 422:
-      return (
-        <>
-          사용할 수 없는 파일이 있어요.{' '}
-          <Link href={orderDetailPath(orderNo)} className={LINK}>
-            주문 상세
-          </Link>
-          에서 그 품목을 빼고 받아주세요.
-        </>
-      );
-    default:
-      return createQuoteErrorMessage(error);
-  }
+  return requoteErrorMessage(error, {
+    notFound: '목록을 새로 불러와주세요.',
+    unusableFile: () => (
+      <>
+        사용할 수 없는 파일이 있어요.{' '}
+        <Link href={orderDetailPath(orderNo)} className={REQUOTE_LINK}>
+          주문 상세
+        </Link>
+        에서 그 품목을 빼고 받아주세요.
+      </>
+    ),
+  });
 }
 
 /**

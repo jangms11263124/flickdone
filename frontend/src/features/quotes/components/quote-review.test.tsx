@@ -100,8 +100,8 @@ describe('QuoteReview', () => {
         .className,
     ).toContain('bg-info-bg');
     expect(
-      screen.getByText('2026-10-21 18:00까지').parentElement?.textContent,
-    ).toBe('예상 회신 2026-10-21 18:00까지');
+      screen.getByText('10월 21일 (수) 18:00까지').parentElement?.textContent,
+    ).toBe('예상 회신 10월 21일 (수) 18:00까지');
     expect(
       screen.getByText('검토 대상 품목이 있어 견적 전체를 함께 확인해요.'),
     ).toBeTruthy();
@@ -213,10 +213,10 @@ describe('QuoteReview', () => {
       '견적이 반려됐어요',
       '반려 사유',
       reason,
-      '회신 2026-10-21 15:40',
+      '회신 10월 21일 15:40',
     ]);
     expect(
-      within(notice).getByText('2026-10-21 15:40').getAttribute('dateTime'),
+      within(notice).getByText('10월 21일 15:40').getAttribute('dateTime'),
     ).toBe('2026-10-21T06:40:00Z');
     expect(screen.queryByText(/메일로 보낸 반려 사유/)).toBeNull();
   });
@@ -262,7 +262,7 @@ describe('QuoteReview', () => {
         '메일로 보낸 반려 사유를 확인하고 새 견적을 받아주세요.',
       ),
     ).toBeTruthy();
-    expect(within(notice).getByText('2026-10-21 15:40')).toBeTruthy();
+    expect(within(notice).getByText('10월 21일 15:40')).toBeTruthy();
   });
 
   it('검토 중이면 진행 상황에 단계별 시각을 넣고, 값이 없는 단계는 시각 없이 둔다', () => {
@@ -286,10 +286,10 @@ describe('QuoteReview', () => {
       screen.getByRole('list', { name: '진행 상황' }),
     ).getAllByRole('listitem');
     expect(steps.map((step) => step.textContent)).toEqual([
-      '파일 접수2026-10-20 10:58',
+      '파일 접수10월 20일 10:58',
       'AI 해석',
-      '제작 가능 여부 검사2026-10-20 11:01',
-      '운영자 확인2026-10-20 11:01진행 중',
+      '제작 가능 여부 검사10월 20일 11:01',
+      '운영자 확인10월 20일 11:01진행 중',
       '회신예정',
     ]);
     expect(steps.map((step) => step.getAttribute('aria-current'))).toEqual([
@@ -328,9 +328,9 @@ describe('QuoteReview', () => {
     const steps = within(
       screen.getByRole('list', { name: '진행 상황' }),
     ).getAllByRole('listitem');
-    expect(steps.at(-1)?.textContent).toBe('반려2026-10-21 15:40');
+    expect(steps.at(-1)?.textContent).toBe('반려10월 21일 15:40');
     expect(steps.at(-1)?.getAttribute('aria-current')).toBe('step');
-    expect(steps[3].textContent).toBe('운영자 확인2026-10-20 11:01');
+    expect(steps[3].textContent).toBe('운영자 확인10월 20일 11:01');
   });
 
   it('같은 파일로 다시 받으면 파일과 조건으로 새 견적을 만들고 02 제작 조건으로 간다', async () => {
@@ -772,8 +772,8 @@ describe('QuoteSheet (05 · 06 단계 표시 · 헤더 메뉴)', () => {
       ['품목 금액', '12,593원'],
     ]);
     expect(rowsOf('complementary', '견적 금액').slice(-2)).toEqual([
-      ['예상 납기', '2026-11-06 (6영업일)'],
-      ['희망 납기', '2026-11-20'],
+      ['예상 납기', '11월 6일 (금) · 6영업일'],
+      ['희망 납기', '11월 20일 (금)'],
     ]);
   });
 
@@ -841,7 +841,9 @@ describe('QuoteSheet (05 · 06 단계 표시 · 헤더 메뉴)', () => {
     const order = await screen.findByRole('link', { name: '주문하기' });
     const footer = order.closest('footer');
     expect(footer?.textContent).toContain('합계27,720원');
-    expect(footer?.textContent).toContain('부가세 포함 · 예상 납기 11월 6일');
+    expect(footer?.textContent).toContain(
+      '부가세 포함 · 예상 납기 11월 6일 (금)',
+    );
     // 경고 확인 · 로그인은 주문 확정에서 이어지니 미리 말하지 않는다
     expect(footer?.textContent).not.toContain('주문하기를 누르면');
     expect(screen.queryByText(/1차 견적/)).toBeNull();
