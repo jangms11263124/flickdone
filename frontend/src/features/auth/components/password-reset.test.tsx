@@ -17,7 +17,7 @@ describe('PasswordReset', () => {
     render(<PasswordReset />);
 
     expect(
-      screen.getByRole('heading', { name: '새 비밀번호 설정' }),
+      screen.getByRole('heading', { name: '새 비밀번호를 정해주세요' }),
     ).toBeTruthy();
     expect(screen.queryByRole('textbox', { name: '이메일' })).toBeNull();
   });

@@ -10,11 +10,10 @@ export const metadata: Metadata = {
 };
 
 // 비밀번호 재설정 (P1, docs/screens.md 3장). 메일 링크의 ?token=을 읽는 부분은 요청 때 그려지므로 Suspense로 감싼다.
-// 카드가 짧아 큰 화면(md 이상)에서는 남은 높이의 가운데보다 조금 위(아래 여백을 더 줌)에 둔다. 휴대폰은 위에서 시작한다
-// (키보드가 올라올 때 흔들리지 않게, docs/screens.md 5장 66번)
+// 로그인에서 '비밀번호 찾기'로 왔을 때 카드가 튀지 않게 로그인 · 가입과 같은 위쪽 여백에서 시작한다 (docs/ui-rules.md 3.16)
 export default function PasswordResetPage() {
   return (
-    <div className="flex flex-1 flex-col py-8 md:justify-center md:pt-12 md:pb-32">
+    <div className="py-8 md:py-12">
       <Suspense>
         <PasswordReset />
       </Suspense>

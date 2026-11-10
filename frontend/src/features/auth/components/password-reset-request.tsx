@@ -1,6 +1,8 @@
 'use client';
 
 import {
+  useEffect,
+  useId,
   useRef,
   useState,
   useTransition,
@@ -23,16 +25,28 @@ import { AuthFrame, FormAlert } from './auth-card';
 
 /** 계정이 있는지 알려 주지 않도록 이메일이 있든 없든 같은 안내를 보인다 (서버도 같은 202, docs/api.md 2장) */
 export const RESET_MAIL_SENT_MESSAGE =
-  '가입한 이메일이면 비밀번호를 바꿀 수 있는 링크를 보내드렸어요. 링크는 1시간 동안 쓸 수 있어요.';
+  '가입한 이메일이면 비밀번호를 바꿀 수 있는 링크를 보내드렸어요. 링크는 1시간 동안 쓸 수 있어요. 메일이 안 보이면 스팸함을 확인해주세요.';
+/** 보낸 뒤 이만큼 기다려야 다시 받을 수 있다. 메일이 오기도 전에 여러 번 눌러 1시간 3번을 다 쓰지 않게 한다 */
+export const RESEND_WAIT_SECONDS = 60;
+/** 서버는 같은 이메일로 1시간에 3번까지만 보내고 그 뒤에도 같은 202라(docs/api.md 2장) 화면이 센다 */
+export const MAX_RESET_MAILS = 3;
+const HOUR_MS = 60 * 60 * 1000;
+
+/** 지금부터 1시간 안에 그 주소로 보낸 횟수 */
+const sentWithinHour = (times: readonly number[] | undefined, at: number) =>
+  (times ?? []).filter((time) => at - time < HOUR_MS).length;
+export const RESEND_LIMIT_MESSAGE = '메일은 1시간에 3번까지 받을 수 있어요.';
 
 /**
  * 비밀번호 재설정 메일 요청 (`/password-reset`, 01 "비밀번호 찾기"에서 옴). 이메일을 넣으면 재설정 메일을 요청하고,
  * 폼 카드 대신 상자 없이 가운데에 "메일함을 확인해주세요" 안내를 보인다. 안내에서 같은 주소로 다시 받거나 주소를 고칠 수 있다.
- * 같은 이메일로 1시간에 3번까지만 보내지만 그 뒤에도 서버는 같은 응답이라 화면은 알 수 없다
+ * 같은 이메일로 1시간에 3번까지만 보내지만 그 뒤에도 서버는 같은 응답이라, 이 화면에서 보낸 횟수를 세어 3번째 뒤에는 다시 받기를 잠그고
+ * 알린다(새로고침 전에 보낸 것은 알 수 없다). 보낸 뒤 60초 동안은 다시 받기를 기다리게 한다
  */
 export function PasswordResetRequest() {
   const formRef = useRef<HTMLFormElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
+  const sentDescriptionId = useId();
   // 같은 틱에 두 번 눌러도 요청은 하나만 (버튼이 잠기기 전)
   const submitting = useRef(false);
   const [email, setEmail] = useState('');
@@ -44,7 +58,34 @@ export function PasswordResetRequest() {
   // pending을 같이 쓰면 막 나타난 '다시 받기'가 잠깐 보내는 중으로 보인다
   const [resending, setResending] = useState(false);
   const [resent, setResent] = useState(false);
+  // 주소마다 이 화면에서 보낸 시각
+  const [sentTimes, setSentTimes] = useState<Record<string, number[]>>({});
+  // 다시 받을 수 있는 시각과 남은 시간을 그리는 지금 시각(1초마다)
+  const [resendAt, setResendAt] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
   const [pending, startTransition] = useTransition();
+
+  // 안내 중인 주소가 1시간에 3번을 다 썼으면 그중 첫 번째로 보낸 지 1시간 뒤에 풀린다
+  const recentTimes = (sentTo === null ? [] : (sentTimes[sentTo] ?? [])).slice(
+    -MAX_RESET_MAILS,
+  );
+  const limitUntil =
+    recentTimes.length === MAX_RESET_MAILS ? recentTimes[0] + HOUR_MS : 0;
+  // 다시 받기를 기다리는 동안(60초 · 3번 제한)만 1초마다 남은 시간을 다시 그린다
+  const unlockAt = Math.max(resendAt ?? 0, limitUntil);
+  useEffect(() => {
+    if (unlockAt <= Date.now()) return;
+    const timer = setInterval(() => {
+      const current = Date.now();
+      setNow(current);
+      if (current >= unlockAt) clearInterval(timer);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [unlockAt]);
+
+  const waitSeconds =
+    resendAt === null ? 0 : Math.max(0, Math.ceil((resendAt - now) / 1000));
+  const limitReached = now < limitUntil;
 
   const change = (event: ChangeEvent<HTMLInputElement>) => {
     setEmail(event.target.value);
@@ -59,6 +100,13 @@ export function PasswordResetRequest() {
     startTransition(async () => {
       try {
         await requestPasswordResetMail(address);
+        const sentAt = Date.now();
+        setSentTimes((times) => ({
+          ...times,
+          [address]: [...(times[address] ?? []), sentAt],
+        }));
+        setNow(sentAt);
+        setResendAt(sentAt + RESEND_WAIT_SECONDS * 1000);
         sent();
       } catch (error) {
         const failure = resetMailFailure(error);
@@ -92,18 +140,28 @@ export function PasswordResetRequest() {
       return;
     }
     const address = email.trim();
-    request(address, () => {
+    const showSent = () => {
       flushSync(() => {
         setSentTo(address);
         setResent(false);
       });
       // 폼이 사라지므로 바뀐 제목으로 포커스를 옮겨 안내부터 읽게 한다
       titleRef.current?.focus();
-    });
+    };
+    // 고치기로 돌아와 같은 주소를 다시 넣었는데 1시간에 3번을 이미 보냈으면, 서버가 보내지 않으므로 요청하지 않고
+    // 안내로 돌아가 더 받을 수 없다고 알린다
+    const at = Date.now();
+    if (sentWithinHour(sentTimes[address], at) >= MAX_RESET_MAILS) {
+      setNow(at);
+      showSent();
+      return;
+    }
+    request(address, showSent);
   };
 
   const resend = () => {
-    if (submitting.current || !sentTo) return;
+    if (submitting.current || !sentTo || waitSeconds > 0 || limitReached)
+      return;
     setFormError(null);
     setResent(false);
     setResending(true);
@@ -138,15 +196,20 @@ export function PasswordResetRequest() {
         <span className="grid size-12 place-items-center rounded-full bg-info-bg text-info">
           <MailCheck className="size-6" aria-hidden="true" />
         </span>
+        {/* 폼이 사라지며 제목으로 포커스가 오므로, 설명(1시간 · 스팸함)도 이어 읽히게 잇는다 (auth-notice와 같음) */}
         <h1
           ref={titleRef}
           id="auth-title"
           tabIndex={-1}
+          aria-describedby={sentDescriptionId}
           className="mt-5 text-title font-semibold text-balance outline-none"
         >
           메일함을 확인해주세요
         </h1>
-        <p className="mt-1.5 text-label text-balance text-muted-foreground">
+        <p
+          id={sentDescriptionId}
+          className="mt-1.5 text-label text-balance text-muted-foreground"
+        >
           <Sentences text={RESET_MAIL_SENT_MESSAGE} />
         </p>
         <div className="mt-6 flex w-full items-center gap-3 rounded-card bg-secondary px-3 py-2.5 text-left">
@@ -171,16 +234,24 @@ export function PasswordResetRequest() {
           loading={resending}
           loadingText="보내는 중"
           onClick={resend}
+          disabled={!resending && (waitSeconds > 0 || limitReached)}
           className="mt-3 w-full"
         >
-          다시 받기
+          {waitSeconds > 0 && !limitReached
+            ? `${waitSeconds}초 뒤 다시 받기`
+            : '다시 받기'}
         </Button>
-        {/* 다시 보낸 것을 화면 읽기 프로그램에도 알린다. 알림 영역은 늘 두고(숨겼다 보이면 읽지 않는 프로그램이 있다), 비었으면 높이 · 여백이 없다 */}
+        {/* 다시 보낸 것 · 더 받을 수 없는 것을 화면 읽기 프로그램에도 알린다. 알림 영역은 늘 두고(숨겼다 보이면 읽지 않는 프로그램이 있다), 비었으면 높이 · 여백이 없다 */}
         <p
           role="status"
           className="mt-2 text-label text-muted-foreground empty:mt-0"
         >
-          {resent ? '메일을 다시 보냈어요.' : ''}
+          {[
+            resent && '메일을 다시 보냈어요.',
+            limitReached && RESEND_LIMIT_MESSAGE,
+          ]
+            .filter(Boolean)
+            .join(' ')}
         </p>
         <div className="mt-3">{backToLogin}</div>
       </section>
@@ -226,7 +297,6 @@ export function PasswordResetRequest() {
           variant="primary"
           loading={pending}
           loadingText="보내는 중"
-          // 소셜 버튼이 없어 알약형 그대로 둔다(모서리 12px는 01 · 01-2 제출 버튼만, docs/ui-rules.md 2.4)
           className="w-full"
         >
           재설정 링크 받기
