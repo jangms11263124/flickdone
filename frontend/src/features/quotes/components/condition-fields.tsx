@@ -9,6 +9,7 @@ import {
 } from 'react';
 import { Minus, Plus } from 'lucide-react';
 import { choiceClassName } from '@/components/chat/choice-chips';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
@@ -150,8 +151,8 @@ export function PrecisionField({
         describe ? 'rounded-card py-2' : 'rounded-button',
       )}
     >
-      <input
-        type="checkbox"
+      <Checkbox
+        focusRing={false}
         aria-describedby={describe ? hintId : undefined}
         checked={options.layerHeightMm === HIGH_PRECISION_MM}
         onChange={(event) =>
@@ -162,7 +163,6 @@ export function PrecisionField({
           })
         }
         disabled={disabled}
-        className="size-4 accent-primary"
       />
       <span className="grid">
         <span className="flex items-center gap-2">
@@ -244,13 +244,12 @@ export function FinishField({
               'inline-flex min-h-11 items-center gap-2 rounded-button px-3.5 text-label',
             )}
           >
-            <input
-              type="checkbox"
+            <Checkbox
+              focusRing={false}
               checked={options.finishCodes.includes(finish.code)}
               onChange={(event) =>
                 toggleFinish(finish.code, event.currentTarget.checked)
               }
-              className="size-4 accent-primary"
             />
             {finish.name}
             {finish.leadTimeAddDays > 0 && ` +${finish.leadTimeAddDays}일`}

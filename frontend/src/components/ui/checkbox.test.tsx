@@ -60,4 +60,14 @@ describe('Checkbox', () => {
       container.querySelector('[data-slot="checkbox"]')?.classList,
     ).toContain('mt-1');
   });
+
+  it('focusRing={false}면 상자에 포커스 선을 긋지 않는다 (칩이 대신 긋는 곳)', () => {
+    const { container, rerender } = render(<Checkbox aria-label="연마" />);
+    const box = () =>
+      container.querySelector('[data-slot="checkbox"] > span')?.className;
+
+    expect(box()).toContain('peer-focus-visible:outline-2');
+    rerender(<Checkbox aria-label="연마" focusRing={false} />);
+    expect(box()).not.toContain('peer-focus-visible:outline-2');
+  });
 });

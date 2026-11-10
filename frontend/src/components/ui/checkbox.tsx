@@ -5,6 +5,11 @@ import { cn } from '@/lib/utils';
 type CheckboxProps = Omit<React.ComponentProps<'input'>, 'type'> & {
   /** 상자를 감싼 틀의 className (줄 맞춤 여백 등). 입력에는 className을 주지 않는다 */
   className?: string;
+  /**
+   * 상자에 포커스 선을 긋는다(기본). 감싼 칩이 고른 표시 · 포커스 선을 그리는 곳(02 · 05-2 후처리 · 고정밀 칩)은
+   * false로 두어 선이 두 겹이 되지 않게 한다
+   */
+  focusRing?: boolean;
 };
 
 /**
@@ -14,7 +19,7 @@ type CheckboxProps = Omit<React.ComponentProps<'input'>, 'type'> & {
  * 포커스 선은 상자에, 오류(aria-invalid)는 2px 빨간 테두리(입력 칸 오류 두 겹과 같은 굵기), 꺼짐(disabled · 꺼진 fieldset 안)은 꺼진 바탕으로 보인다.
  * 이름은 감싼 <label>의 글자로 붙인다
  */
-function Checkbox({ className, ...props }: CheckboxProps) {
+function Checkbox({ className, focusRing = true, ...props }: CheckboxProps) {
   return (
     <span
       data-slot="checkbox"
@@ -31,7 +36,11 @@ function Checkbox({ className, ...props }: CheckboxProps) {
       />
       <span
         aria-hidden="true"
-        className="pointer-events-none size-5 rounded-badge border-[1.5px] border-input bg-background transition-colors peer-checked:border-primary peer-checked:bg-primary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring peer-aria-invalid:border-2 peer-aria-invalid:border-danger peer-aria-invalid:peer-focus-visible:outline-danger peer-disabled:border-border peer-disabled:bg-disabled peer-disabled:peer-checked:border-disabled-text peer-disabled:peer-checked:bg-disabled-text"
+        className={cn(
+          'pointer-events-none size-5 rounded-badge border-[1.5px] border-input bg-background transition-colors peer-checked:border-primary peer-checked:bg-primary peer-aria-invalid:border-2 peer-aria-invalid:border-danger peer-disabled:border-border peer-disabled:bg-disabled peer-disabled:peer-checked:border-disabled-text peer-disabled:peer-checked:bg-disabled-text',
+          focusRing &&
+            'peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring peer-aria-invalid:peer-focus-visible:outline-danger',
+        )}
       />
       <Check
         aria-hidden="true"
