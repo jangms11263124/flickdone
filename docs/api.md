@@ -1927,8 +1927,9 @@ BE e2e는 실제 PostgreSQL 일회용 DB로 돈다. 워커 시험은 `backend/wo
 - 안전 거절 안내는 분류의 이유만 말한다. 분류 코드와 고객 글(캐릭터·인물 이름 등)은 되풀이하지 않는다. `OUT_OF_SCOPE`는 Qwen이 쓴 이유 문장을 그대로 준다.
 
 - 제한: 고객당 시간당 30회(잠정 상수 `MODEL_INTERPRET_HOURLY_LIMIT`). 유효한 요청으로 파일 확인까지 통과하면 실패·거절도 센다. 형식·권한·파일 오류는 세지 않는다. 접수 10회 한도와 별개다.
-- 처리 순서: 20초 전체 기한 시작 → 인증·고객 확인 → 본문 검증 → 파일 소유·삭제·업로드 상태·분석 크기 → 해석 한도 → 안전 선검사 → 공용 대기열의 Qwen 호출·문맥 안전 검사 → `planSchema`·종류 관계 검증 → 필요 시 형식 오류 재질문 1회 → 마스킹된 호출 기록 → 응답.
+- 처리 순서: 20초 전체 기한 시작 → 인증·고객 확인 → 본문 검증 → 파일 소유·삭제·업로드 상태·분석 크기 → 해석 한도 → 안전 선검사 → 공용 대기열의 Qwen 호출·문맥 안전 검사 → `planSchema`·종류 관계 검증 → 필요 시 형식 오류 재질문 1회 → Qwen이 안전 거절이면 다시 판단 1회(S15P31D110-311) → 마스킹된 호출 기록 → 응답.
 - 안전 선검사는 금지어 바로 뒤에 부정 표현(말고·없이·빼고·제외·아니라·아니고·대신)이 오거나 바로 앞에 영어 부정(without·not·no·instead of)이 오면 거절하지 않고 Qwen 문맥 분류에 맡긴다. 같은 금지어가 부정 없이 또 나오면 거절한다(S15P31D110-309).
+- Qwen 문맥 안전 거절은 바로 내보내지 않고 같은 요청을 한 번 더 판단받는다(`SAFETY_RECHECK`). 두 번째도 거절이면 두 번째 분류로 거절하고, 정상이면 그 답을 쓴다. 두 번째 호출이 실패하면 처음 거절을 쓴다. 거절되는 요청만 Qwen 호출이 1회 늘어난다(실측 평균 2.6초 → 5.1초). 해석 문구(`summaryKo`·`questionsKo`·경고)는 해요체이고, 생성·형태 편집의 크기 안내(`DIMENSIONS_APPROXIMATE`)는 서버 고정 문구다(S15P31D110-311).
 - Qwen 미설정이어도 앱은 뜬다. 실제 호출에는 기존 AI 활성화 설정이 필요하다. 호출 기록은 `NL3D_INTERPRET`, 안전 선검사가 거절했을 때만 attemptNo=0으로 남고, 모델 호출은 1·2다. 원본 모델 출력은 저장하지 않는다.
 - 에러: 400 VALIDATION_FAILED · 401 LOGIN_REQUIRED/UNAUTHORIZED · 403 FORBIDDEN · 404 NOT_FOUND(없음·남의 파일·MODEL 아님·남의 작업) · 409 FILE_NOT_READY · 409 MODEL_JOB_NOT_SUCCEEDED(원본 작업) · 410 FILE_DELETED · 410 MODEL_JOB_RESULT_GONE(원본 작업 결과 없음) · 422 FILE_INVALID · 429 RATE_LIMITED(details.reason=RATE_LIMIT) · 503 AI_UNAVAILABLE(Retry-After: 5). 연결 실패·429/5xx·시간 초과는 재시도하지 않고, 출력 형식·검증 오류만 20초 안에서 한 번 다시 묻는다.
 - 작업 접수는 생성형 단계가 이 해석이 낸 것과 같을 때만 받는다(아래 `POST /model-jobs`의 `interpretationId`). 문장을 바꾸려면 다시 해석한다.
@@ -1937,7 +1938,7 @@ BE e2e는 실제 PostgreSQL 일회용 DB로 돈다. 워커 시험은 `backend/wo
 
 | 요청 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
-| `plan` | object | O | 고객이 확인한 계획. `generative`(`null` 또는 `{ mode: GENERATE·SHAPE_EDIT, promptEn, subject? }`)와 `operations`(최대 5개, `RESIZE`·`HOLE`·`KEYRING_LOOP`). 범위는 계약 5.4 |
+| `plan` | object | O | 고객이 확인한 계획. `generative`(`null` 또는 `{ mode: GENERATE·SHAPE_EDIT, promptEn, subject?, openings? }`, `openings`는 생성의 원래 뚫린 면 `TOP`·`BOTTOM`·`SIDE`로 해석 그대로 보낸다. 형태 편집에 넣으면 400, [213 계약 5.4](ai/213-nl3d-contract.md))와 `operations`(최대 5개, `RESIZE`·`HOLE`·`KEYRING_LOOP`). 범위는 계약 5.4 |
 | `sourceFileId` | string | 편집이면 이것 또는 `sourceJobId` | 본인 `MODEL` 파일(업로드 완료). 생성(`GENERATE`)이면 보내지 않는다 |
 | `sourceJobId` | string | 편집이면 이것 또는 `sourceFileId` | 다 만든 결과를 다시 고칠 때 원본으로 쓸 본인 `SUCCEEDED` 작업(178). 형태 편집·정밀 편집 모두 그 작업의 `result.stl`(mm·수밀)을 원본으로 쓴다. 둘 다 보내거나 생성에 보내면 400 |
 | `output.maxDimensionMm` | number | 생성이면 O | 결과 본체의 가장 긴 변 5~200mm (키링 고리는 그 밖에 붙는다) |
