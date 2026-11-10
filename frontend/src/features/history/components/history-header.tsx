@@ -17,6 +17,8 @@ type HistoryHeaderProps = {
   filtered: boolean;
   /** 조건 없는 지금 탭 목록을 받았으면 그 total. 탭 건수로 그대로 쓴다 */
   listTotal: number | undefined;
+  /** 지금 탭의 건수가 바뀌면(견적 버리기) 늘린다 */
+  countsKey?: number;
 };
 
 /**
@@ -27,8 +29,14 @@ export function HistoryHeader({
   current,
   filtered,
   listTotal,
+  countsKey,
 }: HistoryHeaderProps) {
-  const counts = useHistoryCounts({ current, filtered, listTotal });
+  const counts = useHistoryCounts({
+    current,
+    filtered,
+    listTotal,
+    refreshKey: countsKey,
+  });
 
   return (
     <div className="grid gap-4">
