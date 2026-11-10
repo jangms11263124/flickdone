@@ -5,6 +5,7 @@ import {
   expectedDueText,
   hasRemake,
   itemConditionParts,
+  orderHeadlineText,
   orderSummaryText,
   orientationLabel,
   paymentAmountText,
@@ -249,26 +250,54 @@ describe('07 제목 아래 한 줄', () => {
     ).toBeNull();
   });
 
-  it('취소 · 반려는 환불이 어디까지 왔는지 함께 알린다', () => {
+  it('취소 · 반려는 제목이 상태를 말해 한 줄은 환불이 어디까지 왔는지만 알린다', () => {
     const ended = (
       status: 'CANCELLED' | 'REJECTED',
       paymentStatus: 'UNPAID' | 'PAID' | 'REFUND_REQUESTED' | 'REFUNDED',
     ) => orderSummaryText(at({ status, paymentStatus }), false);
-    expect(ended('CANCELLED', 'REFUNDED')).toBe(
-      '주문을 취소했어요. 1,821,160원을 환불했어요',
-    );
+    expect(ended('CANCELLED', 'REFUNDED')).toBe('1,821,160원을 환불했어요');
     expect(ended('CANCELLED', 'REFUND_REQUESTED')).toBe(
-      '주문을 취소했어요. 1,821,160원을 환불하고 있어요',
+      '1,821,160원을 환불하고 있어요',
     );
-    expect(ended('CANCELLED', 'PAID')).toBe(
-      '주문을 취소했어요. 환불을 준비하고 있어요',
+    expect(ended('CANCELLED', 'PAID')).toBe('환불을 준비하고 있어요');
+    expect(ended('REJECTED', 'UNPAID')).toBe('결제 전이라 낼 돈은 없어요');
+  });
+
+  it('예상 납기가 오늘(KST)보다 지났으면 지난 날짜를 말하지 않고 날짜 없이 알린다', () => {
+    const printing = at({
+      status: 'PRINTING',
+      statusOccurredAt: '2026-11-01T16:30:00Z',
+    });
+    expect(orderSummaryText(printing, false, '2026-11-03', '2026-11-11')).toBe(
+      '11월 2일 (월)에 출력을 시작했어요',
     );
-    expect(ended('REJECTED', 'UNPAID')).toBe(
-      '주문을 진행할 수 없어 반려했어요. 결제 전이라 낼 돈은 없어요',
+    expect(
+      orderSummaryText(
+        at({ status: 'REVIEWING' }),
+        false,
+        '2026-11-10',
+        '2026-11-11',
+      ),
+    ).toBeNull();
+    // 오늘이 예상 납기면 그대로 말한다
+    expect(orderSummaryText(printing, false, '2026-11-11', '2026-11-11')).toBe(
+      '11월 11일 (수)쯤 보내드려요',
     );
   });
 
-  it('제작 중은 지금 출력에 들어간 날(재제작 뒤에도 맞게, 한국 날짜), 출고는 출고일을 말한다', () => {
+  it('결제한 진행 중 주문은 예상 납기가 있으면 언제 보내는지 알린다', () => {
+    for (const status of [
+      'RECEIVED',
+      'REVIEWING',
+      'QUEUED',
+      'PRINTING',
+    ] as const)
+      expect(
+        orderSummaryText(at({ status }), false, '2026-11-10', '2026-11-09'),
+      ).toBe('11월 10일 (화)쯤 보내드려요');
+  });
+
+  it('예상 납기가 없으면 날짜 없이: 제작 중은 지금 출력에 들어간 날(재제작 뒤에도 맞게, 한국 날짜), 출고는 출고일', () => {
     expect(
       orderSummaryText(
         at({
@@ -278,13 +307,23 @@ describe('07 제목 아래 한 줄', () => {
         }),
         false,
       ),
-    ).toBe('11월 2일부터 출력하고 있어요');
+    ).toBe('11월 2일 (월)에 출력을 시작했어요');
     expect(
       orderSummaryText(
         at({ status: 'SHIPPED', statusOccurredAt: '2026-11-04T02:00:00Z' }),
         false,
+        '2026-11-10',
       ),
-    ).toBe('11월 4일에 보냈어요');
+    ).toBe('11월 4일 (수)에 출고했어요');
+    expect(orderSummaryText(at({ status: 'RECEIVED' }), false)).toBe(
+      '곧 파일을 확인해요',
+    );
+    // 제목('파일을 확인하고 있어요' · '출력 순서를 기다려요')과 같은 말을 되풀이하지 않는다
+    expect(orderSummaryText(at({ status: 'REVIEWING' }), false)).toBeNull();
+    expect(orderSummaryText(at({ status: 'QUEUED' }), false)).toBeNull();
+    expect(
+      orderSummaryText(at({ status: 'COMPLETED' }), false, '2026-11-10'),
+    ).toBe('곧 보내드려요');
   });
 
   it('재제작 추가 결제를 기다리는 제작 대기는 결제 뒤 다시 만든다고 알린다', () => {
@@ -293,6 +332,17 @@ describe('07 제목 아래 한 줄', () => {
       orderSummaryText(
         { ...order, remakeCharge: { ...order.remakeCharge, pending: true } },
         false,
+      ),
+    ).toBe('추가 결제가 확인되면 다시 만들어요');
+  });
+
+  it('예상 납기가 있어도 추가 결제를 기다리는 제작 대기는 결제 뒤 다시 만든다고 알린다', () => {
+    const order = at({ status: 'QUEUED' });
+    expect(
+      orderSummaryText(
+        { ...order, remakeCharge: { ...order.remakeCharge, pending: true } },
+        false,
+        '2026-11-10',
       ),
     ).toBe('추가 결제가 확인되면 다시 만들어요');
   });
@@ -311,5 +361,35 @@ describe('연락처 꼴', () => {
     expect(phoneText('0212345678')).toBe('02-1234-5678');
     expect(phoneText('0311234567')).toBe('031-123-4567');
     expect(phoneText('1588')).toBe('1588');
+  });
+});
+
+describe('07 제목', () => {
+  const plain = { paymentAwaited: false, remakePending: false };
+
+  it.each([
+    ['REVIEWING', '파일을 확인하고 있어요'],
+    ['QUEUED', '출력 순서를 기다려요'],
+    ['PRINTING', '만들고 있어요'],
+    ['COMPLETED', '다 만들었어요'],
+    ['SHIPPED', '보냈어요'],
+    ['CANCELLED', '주문을 취소했어요'],
+    ['REJECTED', '주문을 진행할 수 없어요'],
+  ] as const)('%s는 운영 상태 이름 대신 %s', (status, title) => {
+    expect(orderHeadlineText(status, plain)).toBe(title);
+  });
+
+  it('접수는 입금을 기다리는지 확인했는지 말하고, 추가 결제를 기다리는 제작 대기는 그것을 말한다', () => {
+    expect(
+      orderHeadlineText('RECEIVED', { ...plain, paymentAwaited: true }),
+    ).toBe('입금을 기다려요');
+    expect(orderHeadlineText('RECEIVED', plain)).toBe('입금을 확인했어요');
+    expect(orderHeadlineText('QUEUED', { ...plain, remakePending: true })).toBe(
+      '추가 결제를 기다려요',
+    );
+  });
+
+  it('명세에 없는 상태면 null(화면은 상태 확인 중)', () => {
+    expect(orderHeadlineText('UNKNOWN' as 'RECEIVED', plain)).toBeNull();
   });
 });
