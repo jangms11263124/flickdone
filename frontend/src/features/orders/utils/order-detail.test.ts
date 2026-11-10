@@ -263,6 +263,28 @@ describe('07 제목 아래 한 줄', () => {
     expect(ended('REJECTED', 'UNPAID')).toBe('결제 전이라 낼 돈은 없어요');
   });
 
+  it('예상 납기가 오늘(KST)보다 지났으면 지난 날짜를 말하지 않고 날짜 없이 알린다', () => {
+    const printing = at({
+      status: 'PRINTING',
+      statusOccurredAt: '2026-11-01T16:30:00Z',
+    });
+    expect(orderSummaryText(printing, false, '2026-11-03', '2026-11-11')).toBe(
+      '11월 2일 (월)에 출력을 시작했어요',
+    );
+    expect(
+      orderSummaryText(
+        at({ status: 'REVIEWING' }),
+        false,
+        '2026-11-10',
+        '2026-11-11',
+      ),
+    ).toBeNull();
+    // 오늘이 예상 납기면 그대로 말한다
+    expect(orderSummaryText(printing, false, '2026-11-11', '2026-11-11')).toBe(
+      '11월 11일 (수)쯤 보내드려요',
+    );
+  });
+
   it('결제한 진행 중 주문은 예상 납기가 있으면 언제 보내는지 알린다', () => {
     for (const status of [
       'RECEIVED',
@@ -270,9 +292,9 @@ describe('07 제목 아래 한 줄', () => {
       'QUEUED',
       'PRINTING',
     ] as const)
-      expect(orderSummaryText(at({ status }), false, '2026-11-10')).toBe(
-        '11월 10일 (화)쯤 보내드려요',
-      );
+      expect(
+        orderSummaryText(at({ status }), false, '2026-11-10', '2026-11-09'),
+      ).toBe('11월 10일 (화)쯤 보내드려요');
   });
 
   it('예상 납기가 없으면 날짜 없이: 제작 중은 지금 출력에 들어간 날(재제작 뒤에도 맞게, 한국 날짜), 출고는 출고일', () => {

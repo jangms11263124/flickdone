@@ -1221,6 +1221,14 @@ describe('07 주문 직후 확인 · 예상 납기', () => {
     });
   const unpaid = () =>
     orderDetail({ status: 'RECEIVED', paymentStatus: 'UNPAID' });
+  // 예상 납기가 지났는지 오늘(KST)과 비교하므로 오늘을 2026-11-05로 둔다(타이머는 진짜 그대로)
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-05T03:00:00Z'));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
 
   it('주문하고 처음 오면(?placed=1) 제목이 주문했어요이고, 표시는 주소에서 지워 이 화면에 있는 동안만 유지한다', async () => {
     navigation.search = 'placed=1';
@@ -1299,6 +1307,21 @@ describe('07 주문 직후 확인 · 예상 납기', () => {
         '11월 10일 (화)쯤 보내드려요',
       ),
     );
+  });
+
+  it('예상 납기가 오늘보다 지났으면 지난 날짜 대신 날짜 없이 알린다', async () => {
+    backend(
+      { [LIST]: () => listBody('2026-11-04') },
+      orderDetail({ statusOccurredAt: '2026-10-21T01:00:00Z' }),
+    );
+    render(<OrderDetail />);
+    const heading = await loaded();
+    await waitFor(() =>
+      expect(text(heading.parentElement!)).toContain(
+        '10월 21일 (수)에 출력을 시작했어요',
+      ),
+    );
+    expect(text(heading.parentElement!)).not.toContain('11월 4일');
   });
 
   it('예상 납기를 다시 받다 실패하면 보이던 날짜를 그대로 둔다', async () => {

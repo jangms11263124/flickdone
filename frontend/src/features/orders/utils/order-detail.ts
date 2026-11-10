@@ -235,7 +235,8 @@ export function orderHeadlineText(
 /**
  * 07 제목 아래 한 줄: 제목(지금 상황)이 말하지 않은 것 — 고객이 할 일, 언제 받는지, 돈이 어떻게 됐는지.
  * 결제 안내(askPayment)가 켜지면 입금이 유일한 할 일이라 금액과 함께 그것만 말한다.
- * expectedDueDate는 주문 목록 응답의 예상 납기(KST 날짜, 상세 응답에는 없다). 못 받았으면 null이고 날짜 없이 말한다
+ * expectedDueDate는 주문 목록 응답의 예상 납기(KST 날짜, 상세 응답에는 없다). 못 받았으면 null이고 날짜 없이 말한다.
+ * 예상 납기는 주문일 + 제작 기간이라 제작이 밀리거나 입금이 늦으면 오늘(KST)보다 앞설 수 있다. 지난 날짜는 약속처럼 보이지 않게 날짜 없이 말한다
  */
 export function orderSummaryText(
   order: Pick<
@@ -248,11 +249,14 @@ export function orderSummaryText(
   >,
   askPayment: boolean,
   expectedDueDate: string | null = null,
+  today: string = formatKstDate(new Date().toISOString()),
 ): string | null {
   if (askPayment) return `${formatMoney(order.chargeAmount)}을 입금해주세요`;
-  const due = expectedDueDate
-    ? `${formatDate(expectedDueDate)}쯤 보내드려요`
-    : null;
+  // 둘 다 'YYYY-MM-DD'라 글자 비교가 날짜 비교와 같다
+  const due =
+    expectedDueDate && expectedDueDate >= today
+      ? `${formatDate(expectedDueDate)}쯤 보내드려요`
+      : null;
   switch (order.status) {
     case 'CANCELLED':
     case 'REJECTED':
