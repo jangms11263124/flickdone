@@ -173,6 +173,33 @@ class LocalSubscriptionTests(unittest.TestCase):
         self.assertEqual(worker.handle(self.queue.pull()[0]), "REUSED")
         self.assertEqual(self.database.row(again["jobId"])["status"], "SUCCEEDED")
 
+    def test_pin_split_summary_is_stored_and_old_rows_stay_null(self):
+        self.database.fixture()
+        result = unmeasured_feature()
+        result["analysisDiagnostics"] = {
+            "pinSplit": {
+                "state": "NOT_NEEDED",
+                "reasonCode": None,
+                "pinFaceCount": 0,
+                "minimumPinWidthMm": None,
+                "p01State": "NOT_APPLIED",
+            }
+        }
+        worker = self.worker(execute=lambda *_: result)
+        self.assertEqual(worker.handle(self.queue.pull()[0]), "SUCCEEDED")
+        stored = self.sql("SELECT pin_split FROM mesh_analyses").fetchone()
+        self.assertEqual(
+            stored["pin_split"],
+            {"state": "NOT_NEEDED", "p01State": "NOT_APPLIED", "minimumPinWidthMm": None},
+        )
+        # 진단값이 없는 결과도 성공 저장하고 칸은 비운다
+        self.sql("TRUNCATE mesh_analyses CASCADE")
+        self.database.fixture()
+        worker = self.worker(execute=lambda *_: unmeasured_feature())
+        self.assertEqual(worker.handle(self.queue.pull()[0]), "SUCCEEDED")
+        stored = self.sql("SELECT pin_split FROM mesh_analyses").fetchone()
+        self.assertIsNone(stored["pin_split"])
+
     def test_unmeasured_feature_with_copied_number_is_retried(self):
         value = self.database.fixture()
         result = unmeasured_feature()

@@ -5,6 +5,7 @@ import {
   evaluateMeshAnalysis,
   type DfmAnalysisRecord,
 } from './mesh-analysis-adapter';
+import { waivesAck } from './dfm-rules';
 
 // S15P31D110-265: 실제 워커(0.2.4)가 기업 더미 미세 핀 SHP-081을 분석한 결과를
 // DB 행과 같은 모양으로 옮겨 BE 판정까지 이어 본다. BE 판정 코드는 바꾸지 않았다.
@@ -31,6 +32,13 @@ type WorkerResult = {
   wallLocalMinMm: number | null;
   minFeatureMm: number | null;
   measurementStatus: Record<string, unknown>;
+  analysisDiagnostics: {
+    pinSplit: {
+      state: string | null;
+      p01State: string | null;
+      minimumPinWidthMm: number | null;
+    };
+  };
 };
 const result = JSON.parse(
   readFileSync(join(sample, 'result.json'), 'utf8'),
@@ -118,5 +126,118 @@ describe('S15P31D110-265 미세 핀 실제 워커 결과 → BE DFM 판정', () 
       reviewReasons: ['DFM_FAIL'],
     });
     expect(rule(evaluated, 'MIN_WALL')?.verdict).toBe('FAIL');
+  });
+});
+
+describe('S15P31D110-331 핀 분리 요약으로 미세 피처 동의 대상을 나눈다 (DFM-11)', () => {
+  // 워커가 저장하는 세 값만 (backend/worker results.pin_split)
+  const { state, p01State, minimumPinWidthMm } =
+    result.analysisDiagnostics.pinSplit;
+  const feature = (pinSplit?: Record<string, unknown> | null) =>
+    rule(
+      evaluateMeshAnalysis(
+        samplePricingPolicy,
+        item,
+        row(pinSplit === undefined ? {} : { pinSplit }),
+      ),
+      'MIN_FEATURE',
+    );
+
+  it('SHP-081 실제 결과(0.145mm 핀)는 WARN·동의·"약 0.2mm 이하"', () => {
+    expect([state, p01State]).toEqual(['APPLIED', 'APPLIED']);
+    const check = feature({ state, p01State, minimumPinWidthMm });
+    expect(check).toMatchObject({
+      verdict: 'WARN',
+      measured: null,
+      pinSplit: 'PIN_BELOW_LIMIT',
+    });
+    expect(check?.explanation).toContain('약 0.2mm 이하로 가는 부분이 있어요');
+    expect(waivesAck(check!)).toBe(false);
+  });
+
+  it('굵기를 모르면 숫자 없는 핀 경고·동의', () => {
+    const check = feature({ state, p01State, minimumPinWidthMm: null });
+    expect(check).toMatchObject({ verdict: 'WARN', pinSplit: 'PIN_UNSIZED' });
+    expect(check?.explanation).toBe(
+      '가는 핀이 있어요. 굵기를 다 재지 못해 확인이 필요해요.',
+    );
+    expect(check?.explanation).not.toMatch(/\d/);
+    expect(waivesAck(check!)).toBe(false);
+  });
+
+  it.each([
+    [0.04, '0.1'],
+    [0.2, '0.2'],
+    [0.201, '0.3'],
+    [0.27, '0.3'],
+  ])('굵기 %s → 0.1mm 올림 "약 %smm 이하"', (width, shown) => {
+    const check = feature({ state, p01State, minimumPinWidthMm: width });
+    expect(check?.explanation).toContain(`약 ${shown}mm 이하`);
+  });
+
+  it('뺀 핀이 없으면 판정은 WARN 그대로, 안내 문구·동의 제외', () => {
+    const evaluated = evaluateMeshAnalysis(
+      samplePricingPolicy,
+      item,
+      row({
+        pinSplit: {
+          state: 'NOT_NEEDED',
+          p01State: 'NOT_APPLIED',
+          minimumPinWidthMm: null,
+        },
+      }),
+    );
+    const check = rule(evaluated, 'MIN_FEATURE');
+    expect(evaluated.verdict).toBe('WARN');
+    expect(evaluated.warnRuleCodes).toContain('MIN_FEATURE');
+    expect(check).toMatchObject({
+      verdict: 'WARN',
+      pinSplit: 'NO_PIN_REMOVED',
+    });
+    expect(waivesAck(check!)).toBe(true);
+  });
+
+  it.each([
+    ['저장 전 분석', undefined],
+    ['null', null],
+    [
+      '처음 보는 값',
+      { state: 'NEW', p01State: 'NOT_APPLIED', minimumPinWidthMm: null },
+    ],
+  ])('%s → 지금과 같은 미측정 WARN·동의', (_name, pinSplit) => {
+    const check = feature(pinSplit);
+    expect(check).toMatchObject({ verdict: 'WARN', measured: null });
+    expect(check?.pinSplit).toBeUndefined();
+    expect(check?.explanation).toContain(
+      '자동 검사 범위 밖이라 확인하지 못했어요',
+    );
+    expect(waivesAck(check!)).toBe(false);
+  });
+
+  it('미세 피처가 실패(FAILED)면 핀 분리와 상관없이 지금처럼 미완료', () => {
+    const status = result.measurementStatus as {
+      minFeatureMm: Record<string, unknown>;
+    };
+    const evaluated = evaluateMeshAnalysis(
+      samplePricingPolicy,
+      item,
+      row({
+        measurementStatus: {
+          ...result.measurementStatus,
+          minFeatureMm: {
+            ...status.minFeatureMm,
+            state: 'FAILED',
+            reasonCode: 'PIN_FEATURE_EVIDENCE_CONFLICT',
+          },
+        },
+        pinSplit: {
+          state: 'NOT_NEEDED',
+          p01State: 'NOT_APPLIED',
+          minimumPinWidthMm: null,
+        },
+      }),
+    );
+    expect(evaluated.complete).toBe(false);
+    expect(rule(evaluated, 'MIN_FEATURE')).toBeUndefined();
   });
 });

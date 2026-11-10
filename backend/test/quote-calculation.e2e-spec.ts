@@ -2090,6 +2090,73 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
     expect(items).toEqual([{ rules: ['MIN_FEATURE'] }]);
   });
 
+  it.each([
+    [
+      '뺀 핀 없음 → 안내·동의 제외',
+      { state: 'NOT_NEEDED', p01State: 'NOT_APPLIED', minimumPinWidthMm: null },
+      false,
+      '가는 핀은 찾지 못했어요',
+    ],
+    [
+      '0.145mm 핀 → 경고·동의',
+      { state: 'APPLIED', p01State: 'APPLIED', minimumPinWidthMm: 0.145 },
+      true,
+      '약 0.2mm 이하로 가는 부분이 있어요',
+    ],
+  ])(
+    '미세 피처 NOT_RUN + 핀 분리 %s (S15P31D110-331)',
+    async (_name, pinSplit, ack, text) => {
+      const f = await quoteFixture(context);
+      await measured(context, f.files[0]!, {
+        minFeatureMm: null,
+        measurementStatus: featureStatus('NOT_RUN'),
+        pinSplit,
+      });
+      const estimate = estimateResult(
+        (await quoteRequest(context, f, 'estimate').expect(200)).body,
+      );
+      const result = quoteResult(
+        (await quoteRequest(context, f, 'finalize').expect(201)).body,
+      );
+      for (const quote of [estimate, result]) {
+        const checks = quote.items[0]!.dfm.checks;
+        expect(checks.find((c) => c.ruleCode === 'MIN_FEATURE')).toMatchObject({
+          verdict: 'WARN',
+          measured: null,
+          ackRequired: ack,
+        });
+        expect(
+          checks.find((c) => c.ruleCode === 'MIN_FEATURE')?.explanation,
+        ).toContain(text);
+        // 다른 항목은 PASS라 동의 대상이 아니다
+        expect(
+          checks.filter((c) => c.ruleCode !== 'MIN_FEATURE' && c.ackRequired),
+        ).toEqual([]);
+      }
+      expect(result.items[0]?.dfm.verdict).toBe('WARN');
+      const order = request(context.app.getHttpServer())
+        .post('/api/v1/orders')
+        .set('Authorization', f.customer.authorization)
+        .set('Idempotency-Key', randomUUID())
+        .send({ quoteNo: f.quoteNo, revisionNo: result.revisionNo });
+      if (ack) {
+        error((await order.expect(422)).body, 'DFM_WARN_NOT_ACKNOWLEDGED');
+        return;
+      }
+      await order.expect(201);
+      const [created] = await context.db
+        .select({ id: s.orders.id, at: s.orders.dfmWarnAcknowledgedAt })
+        .from(s.orders)
+        .where(eq(s.orders.quoteId, f.quote.id));
+      expect(created?.at).toBeNull();
+      const items = await context.db
+        .select({ rules: s.orderItems.acknowledgedWarnRules })
+        .from(s.orderItems)
+        .where(eq(s.orderItems.orderId, created!.id));
+      expect(items).toEqual([{ rules: [] }]);
+    },
+  );
+
   it.each(['FAILED', 'NONE_DETECTED'] as const)(
     '검증되지 않은 %s는 자동 견적으로 통과시키지 않는다',
     async (state) => {

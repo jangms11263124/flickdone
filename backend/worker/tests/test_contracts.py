@@ -11,7 +11,7 @@ import httpx
 from analysis_worker.config import Settings, endpoint
 from analysis_worker.models import AnalysisRequest, WorkerError, analysis_key, uuid7
 from analysis_worker.pubsub import KakaoSubscription, Message
-from analysis_worker.results import artifact_path, validate_measurements
+from analysis_worker.results import artifact_path, pin_split, validate_measurements
 from tests.fixtures import (
     claim,
     measurement,
@@ -298,6 +298,41 @@ class MeasurementTests(unittest.TestCase):
         value["wallLocalMinMm"] = 0.5
         with self.assertRaises(WorkerError):
             validate_measurements(value)
+
+    def test_pin_split_keeps_three_fields_and_never_fails(self):
+        split = {
+            "state": "APPLIED",
+            "reasonCode": None,
+            "pinFaceCount": 3,
+            "minimumPinWidthMm": 0.145,
+            "p01State": "NOT_NEEDED",
+        }
+        value = {"analysisDiagnostics": {"pinSplit": split}}
+        self.assertEqual(
+            pin_split(value),
+            {"state": "APPLIED", "p01State": "NOT_NEEDED", "minimumPinWidthMm": 0.145},
+        )
+        # 처음 보는 상태 이름·null은 그대로 둔다(해석은 BE)
+        for state in ("SOMETHING_NEW", None):
+            with self.subTest(state=state):
+                kept = pin_split({"analysisDiagnostics": {"pinSplit": {**split, "state": state}}})
+                self.assertEqual(kept["state"], state)
+        # 진단값 모양이 다르면 저장하지 않는다(분석은 성공, BE는 지금처럼 동의)
+        for broken in (
+            {},
+            {"analysisDiagnostics": None},
+            {"analysisDiagnostics": {"pinSplit": None}},
+            {"analysisDiagnostics": {"pinSplit": "APPLIED"}},
+            {"analysisDiagnostics": {"pinSplit": {**split, "state": 1}}},
+            {"analysisDiagnostics": {"pinSplit": {**split, "p01State": ""}}},
+            {"analysisDiagnostics": {"pinSplit": {**split, "state": "X" * 65}}},
+            {"analysisDiagnostics": {"pinSplit": {**split, "minimumPinWidthMm": 0}}},
+            {"analysisDiagnostics": {"pinSplit": {**split, "minimumPinWidthMm": True}}},
+            {"analysisDiagnostics": {"pinSplit": {**split, "minimumPinWidthMm": float("nan")}}},
+            {"analysisDiagnostics": {"pinSplit": {**split, "minimumPinWidthMm": "0.1"}}},
+        ):
+            with self.subTest(broken=broken):
+                self.assertIsNone(pin_split(broken))
 
     def test_artifact_path_rejects_escape(self):
         with tempfile.TemporaryDirectory() as temp:

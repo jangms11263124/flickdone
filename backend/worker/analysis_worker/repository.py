@@ -9,7 +9,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from .models import AnalysisRequest, Claim, LeaseLost, WorkerError, uuid7
-from .results import row_measurements, validate_measurements
+from .results import pin_split, row_measurements, validate_measurements
 
 ACTIVE = """status = 'RUNNING' AND attempt_id = %s
     AND lease_until > clock_timestamp() AND clock_timestamp() < attempt_deadline_at"""
@@ -173,8 +173,8 @@ class JobRepository:
             output_storage_key, preview_storage_key, bbox_x_mm, bbox_y_mm, bbox_z_mm, orientations,
             volume_mm3, surface_area_mm2, overhang_ratio, is_watertight, is_manifold, has_self_intersection,
             triangle_count, wall_thickness_p01_mm, wall_local_min_mm, min_feature_mm, has_enclosed_cavity,
-            measurement_status, features)
-            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+            measurement_status, features, pin_split)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
             ON CONFLICT (analysis_key) DO NOTHING RETURNING id""",
             (
                 uuid7(),
@@ -203,6 +203,7 @@ class JobRepository:
                 value["hasEnclosedCavity"],
                 jsonb(value["measurementStatus"]),
                 jsonb(value.get("features")),
+                jsonb(pin_split(value)),
             ),
         ).fetchone()
         if row:

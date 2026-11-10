@@ -588,7 +588,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
     { "itemNo": 2, "file": { "fileId": "fil_8Kd2xQ", "name": "SHP-095_dfm_overhang.stl" }, "analysis": { "status": "SUCCEEDED" }, "calcStatus": "COMPUTED", "pricingSource": "ENGINE",
       "options": { "materialCode": "STD_GREY", "layerHeightMm": 0.1, "quantity": 20, "finishCodes": ["BASIC", "SUPPORT_REMOVAL", "SANDING"], "orientation": "ORIGINAL" },
       "price": { "unitPrice": 13268, "quantityDiscountRate": 0.95, "lineFixedCost": 2000, "lineTotal": 254092 }, "leadTimeBusinessDays": 6,
-      "dfm": { "verdict": "WARN", "checks": [ { "ruleCode": "OVERHANG", "verdict": "WARN", "measured": 0.411, "threshold": 0.3, "explanation": "아래로 기울어진 면이 많아(41%) 서포트 자국이 남거나 표면이 거칠 수 있어요.", "explanationSource": "DEFAULT" } ] } },
+      "dfm": { "verdict": "WARN", "checks": [ { "ruleCode": "OVERHANG", "verdict": "WARN", "measured": 0.411, "threshold": 0.3, "explanation": "아래로 기울어진 면이 많아(41%) 서포트 자국이 남거나 표면이 거칠 수 있어요.", "explanationSource": "DEFAULT", "ackRequired": true } ] } },
     { "itemNo": 3, "file": { "fileId": "fil_5Qp1mN", "name": "SHP-022_sphere.stl" }, "analysis": { "status": "SUCCEEDED" }, "calcStatus": "COMPUTED", "pricingSource": "ENGINE",
       "options": { "materialCode": "CLEAR", "layerHeightMm": 0.05, "quantity": 30, "finishCodes": ["BASIC", "SUPPORT_REMOVAL", "CLEAR_COAT"], "orientation": "ORIGINAL" },
       "price": { "unitPrice": 51368, "quantityDiscountRate": 0.9, "lineFixedCost": 2000, "lineTotal": 1388936 }, "leadTimeBusinessDays": 6, "dfm": { "verdict": "PASS", "checks": [] } }
@@ -603,6 +603,8 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 **금액**: [계산 공식](./pricing-formula.md)의 샘플 P02·P03·P04(품목)와 Q02(견적서 합계) 그대로. `lineTotal` = 품목 합계(공급가), `lineFixedCost` = 품목당 1회 후공정비. `summary.total`·`vat`·`totalWithVat`는 아래 공통 규칙의 합계.
 
 **DFM 설명 출처** (`dfm.checks[].explanationSource`): `DEFAULT` = 규칙 기본 문구, `AI` = 견적 확정 뒤 AI가 고객 언어로 바꾼 설명([12.2](#122-ai-모듈), ERD 4.12). 견적 받기 응답은 늘 `DEFAULT`이고, WARN·FAIL 설명은 몇 초 뒤 `AI`로 바뀔 수 있다(바뀌면 `QUOTE_UPDATED`). 이 응답·리비전 상세·검토 건 상세가 같은 값을 준다. 미리보기(`estimate`)는 저장 전이라 늘 `DEFAULT`. 배지 등 표시는 FE가 정한다
+
+**주문 동의 대상** (`dfm.checks[].ackRequired`): 주문할 때 고객 동의가 필요한 경고면 `true`. WARN이어도 핀이 없는 미측정 미세 피처 안내는 `false`이고(결정 DFM-11), PASS·FAIL은 늘 `false`. 미리보기·견적 받기·리비전 상세가 같은 값을 준다. FE는 `ackRequired`인 항목만 동의 체크에 넣는다
 
 **고객 응답과 운영자 응답**
 - 고객 응답의 `price`는 `unitPrice`·`quantityDiscountRate`·`lineFixedCost`·`lineTotal`만. 고객 견적서에 마진을 보여 주지 않으며, 원가 항목을 보여 주면 마진이 역산되므로 재료비·장비비·후공정비·원가·마진율·마진·RAG 계수도 함께 뺀다. `pricingSource = MANUAL`인 품목도 고객 응답 형식은 같다
@@ -981,7 +983,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 |---|---|---|---|
 | `quoteNo` | string | O | 견적 번호 |
 | `revisionNo` | int | O | 화면에 보이던 리비전. 최신이 아니면 거부 |
-| `acknowledgeDfmWarnings` | boolean | 경고 있을 때 | DFM 경고(WARN) 품목이 있으면 `true` |
+| `acknowledgeDfmWarnings` | boolean | 경고 있을 때 | 동의가 필요한 DFM 경고(`ackRequired`) 품목이 있으면 `true` |
 | `shipping` | object | - | 05-3 받는 분·배송지 `{ recipientName, phone, postalCode, address1, address2?, note? }`. **지금은 선택**이고 05-3 화면이 붙으면 필수로 바꾼다 (S15P31D110-287) |
 | `consents` | object | `shipping` 있을 때 | `{ shippingPrivacy?, statusNotifications? }`. `shipping`을 보내면 `shippingPrivacy: true` 필수. `statusNotifications` 생략 시 `true` |
 
@@ -1007,7 +1009,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 **처리 순서**
 1. 인증(`401`) → 고객 아님(`403`) → `quoteNo` 형식(`400`) → 내 견적인지(`404`) → 멱등성 키(같은 키·본문이면 처음 주문 반환) → 요청 형식(`quoteNo`·`revisionNo` 형식, `acknowledgeDfmWarnings`는 boolean, `shipping`·`consents` 형식과 개인정보 동의)
 2. 사용자 행 공유 잠금·계정 재확인 → 견적 행 잠금 → `QUOTED`·만료 전·최신 리비전·품목 파일 정상·INCH면 mm 출력 파일 있음
-3. 공급가가 그 리비전 정책의 최소 주문 금액(`PRICING.minimum_order_krw`, 기본 2만 원) 미만이면 거부(견적 화면의 `minimumOrderMet`과 같은 값). 경고 품목이 있는데 동의가 없으면 거부, 있으면 품목마다 WARN 규칙 코드를 `acknowledgedWarnRules`로, 주문에 확인 시각을 저장
+3. 공급가가 그 리비전 정책의 최소 주문 금액(`PRICING.minimum_order_krw`, 기본 2만 원) 미만이면 거부(견적 화면의 `minimumOrderMet`과 같은 값). 동의가 필요한 경고(`ackRequired`) 품목이 있는데 동의가 없으면 거부, 있으면 품목마다 그 WARN 규칙 코드를 `acknowledgedWarnRules`로, 주문에 확인 시각을 저장(동의 제외 안내는 넣지 않음, DFM-11)
 4. 지금 기준 예상 납기가 희망 납기보다 늦으면 `reviewFlags`에 `DUE_DATE_AT_RISK` (300만 원은 견적 단계에서 이미 검토)
 5. 주문(받는 분·배송지·동의 포함)·품목(리비전 품목에서 제작 지시 값 복사)·첫 이벤트(`RECEIVED`)·접수 알림(`PENDING`) 저장, 견적 `ACCEPTED`, 멱등성 응답 기록 → 커밋. `orders.quote_id` unique라 중복 주문은 DB에서도 막힘
 
@@ -1523,7 +1525,7 @@ POST /svc_8Kd2xQaP1z/revoke → 200
 | `410 QUOTE_EXPIRED` | 유효기간 지난 견적의 미리보기·옵션 변경·구매 | |
 | `410 FILE_DELETED` | 원본 파일이 정리돼 없음. 파일 오류 중 가장 먼저 판단 | |
 | `413 FILE_TOO_LARGE` | 100MB 초과 | |
-| `422 DFM_WARN_NOT_ACKNOWLEDGED` | DFM WARN이 있는 견적서를 `acknowledgeDfmWarnings: true` 없이 구매 | `items: [{ itemNo, ruleCodes }]` |
+| `422 DFM_WARN_NOT_ACKNOWLEDGED` | 동의가 필요한 DFM WARN(`ackRequired`)이 있는 견적서를 `acknowledgeDfmWarnings: true` 없이 구매 | `items: [{ itemNo, ruleCodes }]` |
 | `422 FILE_INVALID` | 해석할 수 없는(`INVALID`) STL/OBJ로 품목 추가·미리보기·확정·옵션 변경·구매, 검토 승인·조정 | `itemNo` |
 | `429 RATE_LIMITED` | 호출 한도·하루 생성 한도·`DRAFT`·비회원 상한·재분석 횟수 초과. 로그인 실패가 많아 잠시 거부 (그 IP, 또는 이메일 단위 한도 초과 시 신뢰 기기가 아닌 시도) | `reason`으로 구분. `RATE_LIMIT`·`LOGIN_THROTTLED`: 잠시 후 다시 / `GUEST_FILE_LIMIT`·`GUEST_DRAFT_LIMIT`: 로그인 안내 / `DRAFT_LIMIT`·`DAILY_QUOTE_LIMIT`·`REANALYZE_LIMIT` / `QUEUE_FULL`: 자연어 3D GPU 대기열이 가득 참(`queued`), 잠시 후 다시 |
 | `500 INTERNAL_ERROR` | 예상하지 못한 서버 오류. 내부 내용은 응답에 담지 않음 | 재시도 |
@@ -1670,7 +1672,7 @@ POST /svc_8Kd2xQaP1z/revoke → 200
 | `MEASURED` | 유한한 양수 mm | 필수 | null | null | 기존 0.3mm 기본 정책과 비교 |
 | `NONE_DETECTED` | null | 필수 | null | 아래 근거 필수 | 검증 성공 시 MIN_FEATURE만 PASS |
 | `FAILED` | null | 식별자 또는 null | 필수 | null | 워커는 `SUCCEEDED`로 저장(재시도 안 함). 미완료·자동 견적 금지 |
-| `NOT_RUN` | null | 식별자 또는 null | 필수 | null | 워커는 `SUCCEEDED`로 저장(재시도 안 함). MIN_FEATURE **WARN**(측정값 null)으로 판정 완료 — 0.3mm 미만도 WARN뿐이므로 (DFM-10) |
+| `NOT_RUN` | null | 식별자 또는 null | 필수 | null | 워커는 `SUCCEEDED`로 저장(재시도 안 함). MIN_FEATURE **WARN**(측정값 null)으로 판정 완료 — 0.3mm 미만도 WARN뿐이므로 (DFM-10). 문구·주문 동의는 아래 핀 분리 요약으로 나눈다(DFM-11) |
 
 - `method`·`profileId`는 공백을 정리한 1~128자 식별자다. `reasonCode`는 대문자로 시작하는 대문자·숫자·밑줄 1~64자로 제한하고 줄바꿈·오류 원문을 허용하지 않는다.
 - 부재 `evidence`의 정확한 키는 `{ profileId, inspectionCompleted, scopeSupported, detectedCount }`다. 완료·지원 여부가 모두 true이고 검출 개수가 정수 0이어야 한다.
@@ -1682,6 +1684,26 @@ POST /svc_8Kd2xQaP1z/revoke → 200
 - `evaluateDfm(policy, input, options?)`, `evaluateMeshAnalysis(policy, item, row, options?)`는 `options.verifiedFeatureProfiles`를 주지 않으면 위 승인 목록을 쓴다 → 견적 미리보기·확정·운영자 조정이 모두 같은 목록으로 판정한다. 등록은 그 파일을 바꾸는 MR 리뷰로 한다: `profileId`·`method`는 `-provisional` 없이 고정, `analyzerVersion`·`settingsHash`는 BE 요청 값(`analysis-request.ts`)을 문자열 그대로(AI 내부 버전·해시 금지), `validationRef`에 AI 검증 근거. 통합 버전·설정이 바뀌면 시험이 실패해 다시 승인한다. 시험용 프로파일을 운영에 등록하지 않는다.
 - 견적 소비 경계는 DFM-06으로 확정했다. 156은 가장 최근의 **완전한 기존 결과**를 선택하며, 새 부분 결과를 계산·임베딩에 사용하지 않는다. 완전한 결과가 없으면 분석 중에는 대기하고, 최종 종료 후 `finalize`에서 `IN_REVIEW`·검토 건·사유·대상 품목을 원자적으로 저장한다. 완료 후처리·자동 호출은 112·155에서 별도 검증한다. 정의서 7·11장의 실패 검토 요구는 유지한다.
 - **워커 성공 저장 경계(2026-10-27 BE 담당 결정)**: 신규 워커는 완전한 최종 측정 결과와 명시적인 수리 실패 근거만 `SUCCEEDED`로 저장한다. 기본 측정만 완료된 결과·필수 측정 실패/미실행/누락은 부분 성공으로 저장하지 않고 재시도하며, 첫 실행 포함 총 3회 소진 시 `FAILED/WORKER_ERROR`로 종료한다. 0·false·부재로 대신하지 않는다. 기존 부분 행은 수정하지 않고 DFM-06의 선택 규칙을 유지한다. `NONE_DETECTED`의 근거 저장과 BE 승인 프로파일에 따른 PASS 여부는 분리한다. 예외: 미세 피처 `minFeatureMm`과 v2 국소 벽 두께의 `NOT_RUN`·`FAILED`는 형식이 맞으면 재시도 없이 `SUCCEEDED`로 저장한다 (재시도해도 같은 결과이고 다른 측정값·RAG 특징값을 버리게 되므로. S15P31D110-219, MR !121 110 BE 협의안 6번). 판정은 위 표대로(미세 피처 `NOT_RUN`은 MIN_FEATURE WARN, 그 밖은 미완료 → `ANALYSIS_FAILED` 검토)이고, 분석 조회 `computable`은 true다. 형식 오류(`INVALID_MEASUREMENT_STATUS`)·프로세스 예외·외부 기한 초과는 재시도한다. 112는 110 결과의 최상위 `quoteReady: false`·관측 JSON을 옮기지 않고 `minFeatureMm` 상태 객체만 넣는다.
+
+**핀 분리 요약 — 미측정 미세 피처의 문구·동의 (S15P31D110-331, 2026-11-11)**
+
+워커는 분석 결과의 `analysisDiagnostics.pinSplit` 중 세 값만 `mesh_analyses.pin_split`에 저장한다. 뜻과 한계는 [AI 318](./ai/318-pinsplit-contract.md)이 정한다. 진단값이라 모양이 다르면(문자열·null이 아닌 상태, 양수가 아닌 굵기) 분석을 실패시키지 않고 null로 저장한다. 처음 보는 상태 이름은 그대로 저장하고 BE가 해석한다.
+
+```json
+{ "state": "APPLIED", "p01State": "APPLIED", "minimumPinWidthMm": 0.145 }
+```
+
+`minFeatureMm`이 `NOT_RUN`일 때만 쓴다. 판정은 모두 MIN_FEATURE WARN(측정값 null)이고 품목 `dfmVerdict`도 그대로다.
+
+| `state` · `p01State` | 문구 | `ackRequired` |
+| --- | --- | --- |
+| 둘 다 `NOT_NEEDED`·`NO_PIN`·`ABANDONED`·`NOT_APPLIED` | 형상 검사에서 가는 핀은 찾지 못했다는 안내 | `false` |
+| 하나라도 `APPLIED`, 굵기 < 정책 `min_feature_warn_mm` | "약 N mm 이하로 가는 부분이 있어요"(0.1mm 올림) | `true` |
+| 하나라도 `APPLIED`, 굵기 null·기준 이상 | "가는 핀이 있어요. 굵기를 다 재지 못해 확인이 필요해요." | `true` |
+| 값 없음(저장 전 분석)·null·처음 보는 값 | DFM-10 미측정 문구 그대로 | `true` |
+
+- 핀 분리 문구는 AI 설명으로 바꾸지 않는다(그 항목만 AI에 보내지 않음)
+- 분석 재사용 키에 분석기 버전이 들어 있어, 저장 전에 분석한 파일은 다시 올려도 같은 버전이면 예전 행(`pin_split` null)을 그대로 쓴다. 새 기준을 예전 파일에도 적용하려면 분석기 버전을 올린다
 
 **DFM 측정 상태 v2 — 국소 벽 두께 (S15P31D110-208, 2026-10-30)**
 

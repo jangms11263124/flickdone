@@ -1,5 +1,6 @@
 import Decimal from 'decimal.js';
 import type { dfmRuleCode, dfmVerdict } from '../db/schema';
+import type { PinSplitFinding } from './pin-split';
 
 export type DfmVerdict = (typeof dfmVerdict.enumValues)[number];
 export type DfmCheck = {
@@ -10,7 +11,13 @@ export type DfmCheck = {
   rawMeasured: string | null;
   unit: 'MM' | 'RATIO' | 'BOOLEAN' | null;
   explanation: string;
+  /** 미측정 MIN_FEATURE를 핀 분리 결과로 나눈 종류. 있으면 기본 문구를 AI 설명으로 바꾸지 않는다 (DFM-11) */
+  pinSplit?: 'NO_PIN_REMOVED' | 'PIN_BELOW_LIMIT' | 'PIN_UNSIZED';
 };
+/** WARN이어도 주문 동의를 받지 않는 항목: 뺀 핀이 없는 미측정 미세 피처 안내뿐 (DFM-11) */
+export function waivesAck(check: Pick<DfmCheck, 'pinSplit'>) {
+  return check.pinSplit === 'NO_PIN_REMOVED';
+}
 
 export function checkResult(
   ruleCode: DfmCheck['ruleCode'],
@@ -66,15 +73,56 @@ export function checkMinFeature(value: Decimal, limit: Decimal) {
 }
 /** DFM-01. 호출 계층에서 검사 완료·부재 근거를 검증한 경우에만 사용한다. */
 /** 정의서상 0.3mm 미만도 WARN뿐이라, 못 잰(`NOT_RUN`) 경우를 그보다 엄하게 검토로 막지 않는다 (S15P31D110-243) */
-export function checkUnmeasuredFeature(limit: Decimal) {
-  return checkResult(
-    'MIN_FEATURE',
-    'WARN',
-    '돌출부 두께는 자동 검사 범위 밖이라 확인하지 못했어요. 가는 핀이나 리브가 있으면 출력 중 손상될 수 있어요.',
-    null,
-    limit,
-    'MM',
-  );
+/** 핀 분리 결과가 있으면 문구와 동의 대상을 나눈다. 판정은 모두 WARN 그대로 (DFM-11) */
+export function checkUnmeasuredFeature(
+  limit: Decimal,
+  pin: PinSplitFinding | null = null,
+) {
+  if (!pin)
+    return checkResult(
+      'MIN_FEATURE',
+      'WARN',
+      '돌출부 두께는 자동 검사 범위 밖이라 확인하지 못했어요. 가는 핀이나 리브가 있으면 출력 중 손상될 수 있어요.',
+      null,
+      limit,
+      'MM',
+    );
+  if (pin.kind === 'NO_PIN_REMOVED')
+    return {
+      ...checkResult(
+        'MIN_FEATURE',
+        'WARN',
+        '돌출부 두께는 자동으로 재지 못했지만, 형상 검사에서 가는 핀은 찾지 못했어요.',
+        null,
+        limit,
+        'MM',
+      ),
+      pinSplit: 'NO_PIN_REMOVED' as const,
+    };
+  if (pin.belowLimitMm)
+    return {
+      ...checkResult(
+        'MIN_FEATURE',
+        'WARN',
+        // 기록 굵기는 실제보다 클 수 있어 올림으로만 말한다 (docs/ai/318 5절)
+        `약 ${pin.belowLimitMm.toDecimalPlaces(1, Decimal.ROUND_UP).toFixed(1)}mm 이하로 가는 부분이 있어요. 출력 중 부러지거나 뭉개질 수 있어요.`,
+        null,
+        limit,
+        'MM',
+      ),
+      pinSplit: 'PIN_BELOW_LIMIT' as const,
+    };
+  return {
+    ...checkResult(
+      'MIN_FEATURE',
+      'WARN',
+      '가는 핀이 있어요. 굵기를 다 재지 못해 확인이 필요해요.',
+      null,
+      limit,
+      'MM',
+    ),
+    pinSplit: 'PIN_UNSIZED' as const,
+  };
 }
 export function checkVerifiedFeatureAbsence(limit: Decimal) {
   return checkResult(
