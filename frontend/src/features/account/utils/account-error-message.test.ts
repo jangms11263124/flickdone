@@ -32,7 +32,7 @@ describe('withdrawFailure', () => {
       kind: 'block',
       block: {
         title: '진행 중인 주문이 있어요',
-        message: '주문이 출고되거나 취소되면 탈퇴할 수 있어요.',
+        message: '주문이 발송되거나 취소되면 탈퇴할 수 있어요.',
         link: { label: '내 주문 보기', href: '/orders' },
       },
     });

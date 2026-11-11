@@ -5,10 +5,12 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { OrderProgressStatus } from '@/components/status/status-badge';
 import {
   ORDER_STATUSES,
+  awaitsDeposit,
   orderStatusDisplay,
   paymentStatusDisplay,
 } from '@/components/status/status-display';
 import { Money } from '@/components/ui/amount';
+import { buttonVariants } from '@/components/ui/button';
 import { ItemBoundary } from '@/components/ui/item-boundary';
 import { MiddleTruncate } from '@/components/ui/middle-truncate';
 import { Pagination } from '@/components/ui/pagination';
@@ -61,7 +63,7 @@ import {
 } from './history-table';
 import { OrderRequoteButton } from './order-requote-button';
 
-// 고객이 할 일인 결제 대기를 맨 앞에. 결제 전에 취소 · 반려된 주문도 결제 전이라 함께 나온다 (docs/screens.md 5장 26번)
+// 고객이 할 일인 입금 대기를 맨 앞에. 결제 전에 취소 · 반려된 주문도 결제 전이라 함께 나온다 (docs/screens.md 5장 26번)
 const STATUS_OPTIONS = [
   { value: UNPAID_FILTER, label: paymentStatusDisplay(UNPAID_FILTER).label },
   ...ORDER_STATUSES.map((status) => ({
@@ -72,9 +74,9 @@ const STATUS_OPTIONS = [
 
 /**
  * 08 주문 탭 (F3-06, GET /orders). 조건 · 페이지는 주소(?status=&paymentStatus=&from=&to=&q=&page=)에 두어 뒤로 가기 · 새로고침에도 남는다.
- * 줄마다 품목(첫 파일 이름 · 수량 합계)과 예상 납기(출고했으면 출고일)를 보인다.
- * 줄(휴대폰은 카드) 어디를 눌러도 07 주문 상세로 간다. 끝난 주문(출고 · 취소 · 반려)에만 '다시 견적 받기'를 둔다
- * (POST /orders/{orderNo}/reorder, docs/screens.md 5장 26번)
+ * 줄마다 품목(첫 파일 이름 · 수량 합계)과 예상 납기(발송했으면 발송일)를 보인다.
+ * 줄(휴대폰은 카드) 어디를 눌러도 07 주문 상세로 간다. 할 일 칸에는 입금 전 주문의 '입금하기'(주문 상세의 입금 계좌로)와
+ * 끝난 주문(발송 · 취소 · 반려)의 '다시 견적 받기'(POST /orders/{orderNo}/reorder)를 둔다 (docs/screens.md 5장 26번)
  */
 export function OrderHistory() {
   const params = useSearchParams();
@@ -273,18 +275,54 @@ function OrderList({
   );
 }
 
-// 끝난 주문(출고 · 취소)은 줄 전체를 흐리게 두어 진행 중인 주문이 먼저 보이게 한다 (견적 탭과 같다)
+// 끝난 주문(발송 · 취소)은 줄 전체를 흐리게 두어 진행 중인 주문이 먼저 보이게 한다 (견적 탭과 같다)
 function isEnded(order: OrderSummary) {
   return orderStatusDisplay(order.status).tone === 'muted';
 }
 
-// 다시 견적을 받을 수 있게 버튼을 두는 주문: 끝난 주문(출고 · 취소 · 반려).
+// 다시 견적을 받을 수 있게 버튼을 두는 주문: 끝난 주문(발송 · 취소 · 반려).
 // API는 상태와 상관없이 받지만, 목록에서는 다음 할 일이 없는 줄에만 둔다
 const REQUOTE_STATUSES = new Set<OrderSummary['status']>([
   'SHIPPED',
   'CANCELLED',
   'REJECTED',
 ]);
+/**
+ * 고객이 할 일이 있는 주문: 진행 중인데 입금 전(상태 칩 '입금 대기'와 같은 판단, status-display.ts awaitsDeposit).
+ * 입금 계좌는 주문 상세 제목 바로 아래에 있어 그리로 보낸다
+ */
+function needsDeposit(order: OrderSummary) {
+  return awaitsDeposit(order.status, order.paymentStatus);
+}
+
+/** 할 일 칸: 입금 전이면 입금하기(주 버튼, 견적 탭의 주문하기와 같다), 끝난 주문이면 다시 견적 받기 */
+function OrderAction({
+  order,
+  className,
+}: {
+  order: OrderSummary;
+  className?: string;
+}) {
+  if (needsDeposit(order)) {
+    return (
+      <Link
+        href={orderDetailPath(order.orderNo)}
+        aria-label={`${order.orderNo} 입금하기`}
+        className={buttonVariants({ variant: 'primary', className })}
+      >
+        입금하기
+      </Link>
+    );
+  }
+  if (REQUOTE_STATUSES.has(order.status)) {
+    return <OrderRequoteButton orderNo={order.orderNo} className={className} />;
+  }
+  return null;
+}
+
+function hasAction(order: OrderSummary) {
+  return needsDeposit(order) || REQUOTE_STATUSES.has(order.status);
+}
 
 function OrderRow({ order }: { order: OrderSummary }) {
   return (
@@ -315,10 +353,10 @@ function OrderRow({ order }: { order: OrderSummary }) {
         <Money amount={order.chargeAmount} />
       </td>
       <td className={CELL}>
-        {REQUOTE_STATUSES.has(order.status) && (
+        {hasAction(order) && (
           // 줄 전체를 덮는 주문번호 링크 위에 둔다
           <div className="relative flex justify-end">
-            <OrderRequoteButton orderNo={order.orderNo} />
+            <OrderAction order={order} />
           </div>
         )}
       </td>
@@ -363,9 +401,9 @@ function OrderCard({ order }: { order: OrderSummary }) {
         {formatKstDate(order.createdAt)} 주문
         {due && ` · ${dueCardText(due)}`}
       </p>
-      {REQUOTE_STATUSES.has(order.status) && (
+      {hasAction(order) && (
         <div className="relative mt-1 flex">
-          <OrderRequoteButton orderNo={order.orderNo} className="flex-1" />
+          <OrderAction order={order} className="flex-1" />
         </div>
       )}
     </li>
@@ -416,7 +454,7 @@ function OrderItems({ order }: { order: OrderSummary }) {
   );
 }
 
-/** 표의 예상 납기 칸: 예상 납기 · `출고일 출고`, 취소 · 반려는 '—' */
+/** 표의 예상 납기 칸: 예상 납기 · `발송일 발송`, 취소 · 반려는 '—' */
 function OrderDueText({ order }: { order: OrderSummary }) {
   const due = orderDue(order);
   if (!due) return <NoValue />;
@@ -430,8 +468,9 @@ function dueCardText(due: OrderDue) {
     : `예상 납기 ${due.date}`;
 }
 
+// 상태 칩 '발송 완료'와 같은 말
 function shippedText(date: string) {
-  return `${date} 출고`;
+  return `${date} 발송`;
 }
 
 /** 주문번호 링크(07 주문 상세). stretched면 감싼 줄 · 카드 전체를 덮는다(안의 버튼은 그 위에 둔다) */

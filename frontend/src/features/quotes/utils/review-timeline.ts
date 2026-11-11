@@ -1,3 +1,4 @@
+import { quoteStatusDisplay } from '@/components/status/status-display';
 import type { QuoteSheet } from '../api/quote-sheet-api';
 
 /** 06 진행 타임라인 한 단계. at이 없으면 시각 없이 이름만 보인다 */
@@ -11,7 +12,7 @@ export type ReviewStep = {
 
 /**
  * 06 검토 중 · 06-2 반려의 진행 타임라인 (GET /quotes/{quoteNo}의 timeline, docs/api.md 5장).
- * 파일 접수 · AI 해석 · 제작 가능 여부 검사 · 운영자 확인 · 회신 다섯 단계이고, 반려되면 마지막 단계가 '반려'다.
+ * 파일 접수 · AI 해석 · 제작 가능 여부 검사 · 운영자 확인 · 회신 다섯 단계이고, 반려되면 마지막 단계가 견적 상태 이름('견적 불가')이다.
  * AI 해석을 쓰지 않았거나(interpretedAt null) 값이 없는 단계는 시각 없이 둔다.
  * 반려 시각은 rejection.rejectedAt을 먼저 쓰고, 사유가 없어 rejection이 null이면 timeline.repliedAt을 쓴다
  */
@@ -47,7 +48,7 @@ export function reviewTimeline(
     },
     {
       key: 'reply',
-      label: rejected ? '반려' : '회신',
+      label: rejected ? quoteStatusDisplay('REJECTED').label : '회신',
       at: rejected ? replyAt(quote) : null,
       state: rejected ? 'current' : 'upcoming',
     },

@@ -111,7 +111,7 @@ describe('QuoteSheet 견적 변경 신호 (docs/api.md 5장 GET /quotes/{quoteNo
 
     api.change(approved(3));
 
-    expect(await screen.findByText(/3차 견적/)).toBeTruthy();
+    expect(await screen.findByText(/3번째 견적/)).toBeTruthy();
     expect(screen.getByRole('link', { name: '주문하기' })).toBeTruthy();
     expect(announced()).toContain('운영자 확인이 끝났어요');
   });
@@ -170,12 +170,12 @@ describe('QuoteSheet 견적 변경 신호 (docs/api.md 5장 GET /quotes/{quoteNo
     api.change(rejected());
 
     expect(
-      await screen.findByRole('heading', { name: '견적이 반려됐어요' }),
+      await screen.findByRole('heading', { name: '견적을 드릴 수 없어요' }),
     ).toBeTruthy();
     expect(
       screen.getByRole('button', { name: '같은 파일로 다시 받기' }),
     ).toBeTruthy();
-    expect(announced()).toContain('견적이 반려됐어요');
+    expect(announced()).toContain('견적을 드릴 수 없어요');
     await waitFor(() => expect(api.open('quotes')).toBe(0));
   });
 
@@ -192,16 +192,14 @@ describe('QuoteSheet 견적 변경 신호 (docs/api.md 5장 GET /quotes/{quoteNo
     });
 
     const notice = (
-      await screen.findByRole('heading', { name: '견적이 반려됐어요' })
+      await screen.findByRole('heading', { name: '견적을 드릴 수 없어요' })
     ).closest('section');
     expect(within(notice!).getByText(reason)).toBeTruthy();
     expect(within(notice!).getByText('11월 8일 15:40')).toBeTruthy();
     expect(
-      screen.queryByText(
-        '메일로 보낸 반려 사유를 확인하고 새 견적을 받아주세요.',
-      ),
+      screen.queryByText('메일로 보낸 사유를 확인하고 새 견적을 받아주세요.'),
     ).toBeNull();
-    expect(announced()).toContain(`견적이 반려됐어요. 반려 사유: ${reason}`);
+    expect(announced()).toContain(`견적을 드릴 수 없어요. 사유: ${reason}`);
   });
 
   it('기본 문구였다가 AI 설명 저장 신호를 받으면 불러오는 중 없이 같은 줄의 글만 바꾼다 (F2-04)', async () => {

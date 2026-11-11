@@ -92,7 +92,7 @@ describe('상태 배지', () => {
     for (const html of [quote, dfm, check]) {
       expect(html).not.toContain('<svg');
     }
-    expect(quote).toContain('주문됨');
+    expect(quote).toContain('주문 완료');
     expect(dfm).toContain('제작 가능');
     expect(check).toContain('통과');
   });

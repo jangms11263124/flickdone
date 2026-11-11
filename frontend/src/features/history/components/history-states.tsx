@@ -103,7 +103,7 @@ export function HistoryNoResults({
   page: number;
   total: number;
   filtered: boolean;
-  /** 건 조건 한 줄 (예: '결제 대기 · gear'). 결과가 없을 때 무엇으로 찾았는지 보인다 */
+  /** 건 조건 한 줄 (예: '입금 대기 · gear'). 결과가 없을 때 무엇으로 찾았는지 보인다 */
   conditions?: string;
   resetHref: string;
   firstPageHref: string;

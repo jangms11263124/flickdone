@@ -162,7 +162,7 @@ describe('견적서 표시', () => {
   it('품목 번호와 차수', () => {
     expect(itemNoLabel(1)).toBe('01');
     expect(itemNoLabel(12)).toBe('12');
-    expect(revisionLabel(2)).toBe('2차 견적');
+    expect(revisionLabel(2)).toBe('2번째 견적');
   });
 
   it('품목 제목. 파일 이름이 없으면 이름 없는 파일', () => {
