@@ -65,6 +65,8 @@ class RunnerMetricsTests(unittest.TestCase):
         deploy = self.root / "d110-runner-metrics"
         self.assertEqual((deploy / "secrets/metrics-password").stat().st_mode & 0o777, 0o600)
         self.assertEqual(deploy.stat().st_mode & 0o777, 0o700)
+        self.assertEqual((deploy / "runner-metrics.config").stat().st_mode & 0o777, 0o644)
+        self.assertEqual((deploy / "runner-metrics.compose.yml").stat().st_mode & 0o777, 0o600)
         self.assertNotIn(self.secret.read_text(), result.stdout + result.stderr)
         calls = [json.loads(line) for line in self.calls.read_text().splitlines()]
         self.assertIn(["up", "-d", "--no-deps", "--force-recreate", "metrics"], [c[-5:] for c in calls])

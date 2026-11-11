@@ -21,7 +21,8 @@ done
 umask 077
 install -d -m 700 "$root" "$root/secrets"
 install -m 600 "$RUNNER_METRICS_PASSWORD" "$root/secrets/metrics-password"
-install -m 600 infra/logging/runner-metrics.compose.yml infra/logging/runner-metrics.config "$root/"
+install -m 600 infra/logging/runner-metrics.compose.yml "$root/"
+install -m 644 infra/logging/runner-metrics.config "$root/"
 printf 'RUNNER_METRICS_WRITE_URL=%s\n' "$RUNNER_METRICS_WRITE_URL" > "$root/.env"
 compose=(docker compose --project-directory "$root" -f "$root/runner-metrics.compose.yml")
 "${compose[@]}" config --quiet
