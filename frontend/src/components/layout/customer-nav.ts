@@ -1,8 +1,18 @@
 import {
   LOGIN_PATH,
+  PASSWORD_RESET_PATH,
+  SIGNUP_PATH,
   loginHref,
   quoteNoFromNext,
 } from '@/features/auth/utils/login-redirect';
+
+/**
+ * 로그인 · 가입 · 비밀번호 찾기(재설정 포함) 화면인지. 카드가 그 화면의 할 일이라
+ * 헤더 '로그인'을 두지 않는다(카드 제목 · 카드 안 로그인 링크와 겹친다, docs/ui-rules.md 3.16)
+ */
+export function isAuthFormPage(pathname: string): boolean {
+  return [LOGIN_PATH, SIGNUP_PATH, PASSWORD_RESET_PATH].includes(pathname);
+}
 
 /** 고객 헤더 주 메뉴 (와이어프레임 v1.0 고객 헤더, docs/screens.md 2장) */
 export const CUSTOMER_NAV = [
@@ -12,7 +22,7 @@ export const CUSTOMER_NAV = [
 
 export type CustomerNavItem = (typeof CUSTOMER_NAV)[number];
 
-/** 내 정보 · 탈퇴 (docs/screens.md 3장). 헤더의 계정(이메일)을 눌러 간다. 주 메뉴에는 두지 않는다 */
+/** 내 정보 · 탈퇴 (docs/screens.md 3장). 헤더 '내 계정' 메뉴의 아래 칸(로그아웃 위)에서 간다 */
 export const MY_ACCOUNT_PATH = '/me';
 
 /**

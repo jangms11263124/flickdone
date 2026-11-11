@@ -76,8 +76,11 @@ export function withdrawFailure(error: unknown): WithdrawFailure {
     return { kind: 'block', block: withdrawBlock(error.details.reason) };
   }
   if (isApiError(error, 'RATE_LIMITED')) {
-    // 비밀번호를 여러 번 틀려 로그인 실패 제한에 걸림 (최대 5분)
-    return { kind: 'alert', message: '잠시 후 다시 시도해주세요.' };
+    // 비밀번호를 여러 번 틀려 로그인 실패 제한에 걸림 (최대 5분). 무엇이 막혔는지와 언제 풀리는지 알린다
+    return {
+      kind: 'alert',
+      message: '비밀번호를 여러 번 틀렸어요. 5분 뒤에 다시 시도해주세요.',
+    };
   }
   if (invalidFields(error).includes('password')) {
     return { kind: 'field', message: WRONG_PASSWORD_MESSAGE };

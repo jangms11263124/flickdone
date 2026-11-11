@@ -1,0 +1,32 @@
+{{ define "flickdone.mattermost.icon" -}}
+{{ if eq .Status "firing" }}🚨{{ else if .Annotations.grafana_state_reason }}ℹ️{{ else }}✅{{ end }}
+{{- end }}
+
+{{ define "flickdone.mattermost.title" -}}
+{{- $alert := index .Alerts 0 -}}
+{{- if .Alerts.Firing }}{{ $alert = index .Alerts.Firing 0 }}{{ end -}}
+{{ template "flickdone.mattermost.icon" $alert }} [{{ with $alert.Labels.environment }}{{ . | toUpper }}{{ else }}확인 필요{{ end }}] {{ or $alert.Annotations.summary $alert.Labels.alertname }}{{ if eq $alert.Status "resolved" }} — {{ if $alert.Annotations.grafana_state_reason }}알림 종료{{ else }}경보 해제{{ end }}{{ end }}
+{{- end }}
+
+{{ define "flickdone.mattermost.alert" -}}
+{{ if eq .Status "firing" }}**상태:** 경보 발생
+{{ else if eq .Annotations.grafana_state_reason "Updated" }}**상태:** 알림 종료 — 규칙 변경
+{{ else if eq .Annotations.grafana_state_reason "MissingSeries" }}**상태:** 알림 종료 — 시계열 소실 (복구 확인 필요)
+{{ else if .Annotations.grafana_state_reason }}**상태:** 알림 종료 — 상태 변경 (복구 확인 필요)
+{{ else }}**상태:** 경보 조건 해제
+{{ end }}**서버:** {{ or .Labels.server "확인 필요" }}
+{{ if eq .Status "firing" }}{{ with .Annotations.current_value }}**현재 수치:** {{ . }}
+{{ end }}{{ with .Annotations.condition }}**발생 조건:** {{ . }}
+{{ end }}
+**확인할 사항**
+{{ or .Annotations.description "알림 상세에서 데이터 수집 및 평가 오류를 확인해 주세요." }}
+{{ end }}
+{{- end }}
+
+{{ define "flickdone.mattermost.message" -}}
+{{- $root := . -}}
+{{ range .Alerts }}{{ template "flickdone.mattermost.alert" . }}
+<{{ $root.ExternalURL | reReplaceAll "/$" "" }}/d/flickdone-infra-overview?var-environment={{ .Labels.environment }}&var-server={{ or .Labels.server "All" }}|📊 서비스 현황 보기>{{ with .GeneratorURL }} · <{{ . }}|🔎 알림 상세 보기>{{ end }}
+
+{{ end -}}
+{{- end }}

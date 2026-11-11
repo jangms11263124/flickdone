@@ -74,7 +74,7 @@ afterEach(() => {
 });
 
 describe('내 정보 보기', () => {
-  it('이메일 · 이름 · 연락처를 보이고, 비어 있는 항목은 없음으로 보인다', async () => {
+  it('이메일 · 이름 · 연락처를 보이고, 비어 있는 항목에는 넣기 버튼을 둔다', async () => {
     const calls = renderPage();
     const card = screen.getByRole('region', { name: '기본 정보' });
     const rows = within(card)
@@ -83,10 +83,23 @@ describe('내 정보 보기', () => {
     expect(rows).toEqual([
       ['이메일', 'customer@example.com'],
       ['이름', '김오리'],
-      ['연락처', '없음'],
+      ['연락처', '연락처 넣기'],
     ]);
     // 열 때 한 번 더 받아 다른 탭 · 기기에서 고친 정보에 맞춘다
     await waitFor(() => expect(countCalls(calls, 'GET /api/v1/me')).toBe(1));
+  });
+
+  it('빈 항목의 넣기를 누르면 고치기를 열고 그 칸으로 포커스가 간다', async () => {
+    renderPage(undefined, { ...customer, name: null });
+    await press(button('연락처 넣기'));
+    expect(document.activeElement).toBe(screen.getByLabelText('연락처'));
+    // 저장하지 않고 닫으면 연 '넣기'로 돌아간다
+    await press(button('취소'));
+    expect(document.activeElement).toBe(button('연락처 넣기'));
+    await press(button('이름 넣기'));
+    expect(document.activeElement).toBe(screen.getByLabelText('이름'));
+    fireEvent.keyDown(screen.getByLabelText('이름'), { key: 'Escape' });
+    expect(document.activeElement).toBe(button('이름 넣기'));
   });
 
   it('열 때 다시 받은 정보로 맞춘다', async () => {
@@ -108,7 +121,9 @@ describe('내 정보 고치기', () => {
     expect(document.activeElement).toBe(screen.getByLabelText('이름'));
     // 이메일은 바꿀 수 없어 입력 칸 없이 보기와 같은 줄로 둔다
     expect(screen.queryByRole('textbox', { name: '이메일' })).toBeNull();
-    expect(screen.getByText('customer@example.com')).toBeTruthy();
+    expect(
+      within(profileCard()).getByText('customer@example.com'),
+    ).toBeTruthy();
     // 고치는 중에는 머리의 고치기를 숨긴다
     expect(
       screen.queryByRole('button', { name: '기본 정보 고치기' }),
@@ -141,11 +156,8 @@ describe('내 정보 고치기', () => {
     expect(calls.find((call) => call.method === 'PATCH')?.body).toEqual({
       name: null,
     });
-    expect(
-      within(screen.getByRole('region', { name: '기본 정보' })).getAllByText(
-        '없음',
-      ),
-    ).toHaveLength(2);
+    expect(button('이름 넣기')).toBeTruthy();
+    expect(button('연락처 넣기')).toBeTruthy();
   });
 
   it('바뀐 것 없이 저장하거나 취소하면 보내지 않고 보기로 돌아간다', async () => {
@@ -264,8 +276,9 @@ describe('비밀번호', () => {
       'POST /api/v1/auth/password-reset': () => json(202),
     });
     const card = passwordCard();
+    // 어느 주소로 가는지 먼저 보인다
     expect(within(card).getByRole('status').textContent).toBe(
-      '메일로 받은 링크에서 바꿀 수 있어요.',
+      'customer@example.com로 바꾸는 링크를 보내요.',
     );
     await press(
       within(card).getByRole('button', { name: '비밀번호 변경 메일 받기' }),
@@ -274,12 +287,39 @@ describe('비밀번호', () => {
       calls.find((call) => call.path === '/api/v1/auth/password-reset')?.body,
     ).toEqual({ email: 'customer@example.com' });
     expect(within(card).getByRole('status').textContent).toBe(
-      '메일을 보냈어요. 1시간 안에 링크에서 바꿔주세요.',
+      '메일을 보냈어요. 1시간 안에 링크에서 바꿔주세요.바꾸면 모든 기기에서 로그아웃돼요.',
     );
     await press(
       within(card).getByRole('button', { name: '비밀번호 변경 다시 받기' }),
     );
     expect(countCalls(calls, 'POST /api/v1/auth/password-reset')).toBe(2);
+    expect(within(card).getByRole('status').textContent).toContain(
+      '메일이 오지 않으면 스팸함을 확인해주세요.',
+    );
+  });
+
+  it('이 화면에서 3번 보냈으면(서버가 1시간에 3번까지만 보냄) 다시 받기를 잠그고 알린다', async () => {
+    const calls = renderPage({
+      'POST /api/v1/auth/password-reset': () => json(202),
+    });
+    const card = passwordCard();
+    await press(
+      within(card).getByRole('button', { name: '비밀번호 변경 메일 받기' }),
+    );
+    for (let i = 0; i < 2; i += 1) {
+      await press(
+        within(card).getByRole('button', { name: '비밀번호 변경 다시 받기' }),
+      );
+    }
+    expect(countCalls(calls, 'POST /api/v1/auth/password-reset')).toBe(3);
+    expect(
+      within(card)
+        .getByRole('button', { name: '비밀번호 변경 다시 받기' })
+        .hasAttribute('disabled'),
+    ).toBe(true);
+    expect(within(card).getByRole('status').textContent).toContain(
+      '메일은 1시간에 3번까지 보낼 수 있어요.',
+    );
   });
 
   it('너무 많이 요청하면(429) 기다릴 시간을 알린다', async () => {
@@ -312,11 +352,31 @@ describe('탈퇴', () => {
       target: { value },
     });
 
-  it('비밀번호를 다시 받아 보내고, 끝나면 로그아웃하고 떠난다', async () => {
+  it('비밀번호를 다시 받아 보내고, 끝나면 로그아웃하고 탈퇴했다고 알린 뒤 홈으로 보낸다', async () => {
+    // 로그인을 끝낸 뒤 고객에게 마친 것을 보인다(홈 이동은 jsdom에서 하지 않는다)
+    vi.mocked(endWithdrawnSession).mockImplementation((leave) => leave());
     const calls = renderPage({ 'DELETE /api/v1/me': () => json(204) });
     const dialog = await openDialog();
+    // 되돌릴 수 없다는 것을 먼저, 지워지는 것 · 남는 것과 탈퇴할 수 없는 조건을 비밀번호 전에 알린다
+    const description = document.getElementById(
+      dialog.getAttribute('aria-describedby') ?? '',
+    );
+    expect(description?.textContent?.startsWith('되돌릴 수 없어요.')).toBe(
+      true,
+    );
+    const facts = within(dialog)
+      .getAllByRole('term')
+      .map((term) => [term.textContent, term.nextElementSibling?.textContent]);
+    // 가운뎃점 앞뒤는 줄바꿈 없는 공백이라 줄 끝이 점으로 끝나지 않는다
+    expect(facts).toEqual([
+      [
+        '지워지는 것',
+        '이름\u00a0·\u00a0연락처, 주문하지 않은 견적\u00a0·\u00a0파일',
+      ],
+      ['남는 것', '주문 기록'],
+    ]);
     expect(dialog.textContent).toContain(
-      '이름 · 연락처와 주문하지 않은 견적 · 파일이 지워져요.',
+      '검토 중인 견적이 있으면 탈퇴할 수 없어요.',
     );
     expect(dialog.textContent).toContain(
       '같은 이메일로 다시 가입할 수 있어요.',
@@ -331,7 +391,28 @@ describe('탈퇴', () => {
     const sent = calls.find((call) => call.method === 'DELETE');
     expect(sent?.body).toEqual({ password: 'secret-pass' });
     expect(endWithdrawnSession).toHaveBeenCalledOnce();
-    // 떠나는 동안 닫거나 다시 누를 수 없다
+    const done = screen.getByRole('dialog', { name: '탈퇴했어요' });
+    // 마친 것을 알림 영역으로도 읽고, 할 일(홈으로) 하나만 남긴다. 닫기(X)는 두지 않는다
+    expect(within(done).getByRole('status').textContent).toBe('탈퇴했어요');
+    expect(document.activeElement).toBe(
+      within(done).getByRole('button', { name: '홈으로' }),
+    );
+    expect(within(done).queryByRole('button', { name: '닫기' })).toBeNull();
+    expect(within(done).queryByLabelText('비밀번호')).toBeNull();
+  });
+
+  it('보내는 동안에는 닫거나 다시 누를 수 없다', async () => {
+    // 응답을 붙잡아 두고, 끝에 풀어 다음 시험에 처리 중(transition)이 남지 않게 한다
+    let release: (response: Response) => void = () => {};
+    renderPage({
+      'DELETE /api/v1/me': () =>
+        new Promise<Response>((resolve) => {
+          release = resolve;
+        }),
+    });
+    const dialog = await openDialog();
+    typePassword(dialog, 'secret-pass');
+    await submit(dialog);
     expect(
       within(dialog)
         .getByRole('button', { name: '탈퇴하는 중' })
@@ -342,6 +423,9 @@ describe('탈퇴', () => {
         .getByRole('button', { name: '돌아가기' })
         .hasAttribute('disabled'),
     ).toBe(true);
+    await act(async () => {
+      release(apiError(401, 'INVALID_CREDENTIALS'));
+    });
   });
 
   it('비밀번호를 비우면 보내지 않는다', async () => {
@@ -406,10 +490,10 @@ describe('탈퇴', () => {
     expect(link.getAttribute('href')).toBe('/orders');
     // 꺼진 버튼에서 잃은 포커스는 볼 곳으로
     expect(document.activeElement).toBe(link);
-    // 머리의 X와 아래 닫기
+    // 닫기는 아래 하나만(머리의 X를 뺀다)
     expect(
       within(dialog).getAllByRole('button', { name: '닫기' }),
-    ).toHaveLength(2);
+    ).toHaveLength(1);
     expect(countCalls(calls, 'DELETE /api/v1/me')).toBe(1);
     expect(endWithdrawnSession).not.toHaveBeenCalled();
   });
@@ -436,9 +520,19 @@ describe('탈퇴', () => {
     expect(
       calls.find((call) => call.path === '/api/v1/auth/password-reset')?.body,
     ).toEqual({ email: 'customer@example.com' });
-    expect(within(dialog).getByRole('status').textContent).toBe(
-      '메일을 보냈어요. 1시간 안에 링크에서 바꿔주세요.',
-    );
+    expect(
+      within(dialog)
+        .getAllByRole('status')
+        .some(
+          (status) =>
+            status.textContent ===
+            '메일을 보냈어요. 1시간 안에 링크에서 바꿔주세요.',
+        ),
+    ).toBe(true);
+    // 지금 할 일은 메일이라 틀렸다는 빨간 알림을 거둔다
+    expect(
+      within(dialog).queryByText('비밀번호를 다시 확인해주세요.'),
+    ).toBeNull();
   });
 
   it('연결 · 서버 오류면 버튼 위에 알리고, 잃은 포커스를 다시 누를 수 있는 탈퇴하기로 돌린다', async () => {
