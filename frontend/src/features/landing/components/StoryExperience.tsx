@@ -98,7 +98,7 @@ export function StoryExperience() {
       stage.current?.style.setProperty('--copy-opacity', String(copyOpacity));
       stage.current?.style.setProperty(
         '--device-opacity',
-        String(1 - between(p, 0.73, 0.85)),
+        String(1 - between(p, 0.73, 0.81)),
       );
       if (meter.current) meter.current.style.transform = `scaleX(${p})`;
     };

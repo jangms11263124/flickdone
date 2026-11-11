@@ -292,7 +292,7 @@ function Stage({ progress, onReady }: Props) {
     const p = eased.current,
       down = range(p, 0.27, 0.46),
       rise = range(p, 0.49, 0.68),
-      fade = range(p, 0.73, 0.85),
+      fade = range(p, 0.73, 0.81),
       move = range(p, 0.85, 0.985);
     const plateOffset = p < 0.49 ? -4.02 * down : lerp(-4.02, 0, rise);
     if (plate.current) plate.current.position.y = plateOffset;
