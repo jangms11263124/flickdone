@@ -14,7 +14,8 @@ class AlertTests(unittest.TestCase):
     def setUp(self):
         self.rules = alerts.rules()
         self.calls = []
-        self.contact = {"name": alerts.CONTACT, "type": "slack", "disableResolveMessage": False}
+        self.contact = {"uid": "mattermost", "name": alerts.CONTACT, "type": "slack",
+                        "disableResolveMessage": False, "settings": {"url": "[REDACTED]"}}
         self.existing = []
 
     def request(self, method, path, body=None):
@@ -64,10 +65,20 @@ class AlertTests(unittest.TestCase):
         self.existing = self.rules
         alerts.apply(self.request, self.rules)
         mutations = [c for c in self.calls if c[0] != "GET"]
-        self.assertEqual(len(mutations), 1)
-        self.assertEqual(mutations[0][0], "PUT")
-        self.assertTrue(mutations[0][1].endswith("/rule-groups/infrastructure"))
-        self.assertEqual(mutations[0][2]["interval"], 60)
+        self.assertEqual(len(mutations), 3)
+        self.assertTrue(all(c[0] == "PUT" for c in mutations))
+        self.assertTrue(mutations[-1][1].endswith("/rule-groups/infrastructure"))
+        self.assertEqual(mutations[-1][2]["interval"], 60)
+        self.assertEqual(mutations[1][2]["settings"]["url"], "[REDACTED]")
+        self.assertIn("flickdone.mattermost.message", mutations[1][2]["settings"]["text"])
+
+    def test_notification_annotations_are_readable(self):
+        for rule in self.rules:
+            self.assertTrue(rule["annotations"]["condition"])
+            self.assertTrue(rule["annotations"]["description"])
+        memory = next(r for r in self.rules if r["uid"] == "fd-dev-memory")
+        self.assertEqual(memory["annotations"]["summary"], "메모리 사용량 높음")
+        self.assertIn("%.1f%%", memory["annotations"]["current_value"])
 
 
 def promql_fixture():

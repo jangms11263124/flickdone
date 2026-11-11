@@ -13,13 +13,17 @@ GROUP = "infrastructure"
 CONTACT = "flickdone-mattermost"
 
 
-def alert(uid, title, expr, threshold, duration, labels, description):
+def alert(uid, title, expr, threshold, duration, labels, description, condition=""):
     return {
         "uid": "fd-" + uid, "title": title, "folderUID": FOLDER,
         "ruleGroup": GROUP, "orgID": 1, "condition": "B", "for": duration,
         "noDataState": "Alerting", "execErrState": "Alerting", "isPaused": False,
         "labels": {"managed_by": "flickdone-infra", **labels},
-        "annotations": {"summary": title, "description": description},
+        "annotations": {
+            "summary": title.removeprefix(labels["environment"].upper() + " ")
+                            .removeprefix(labels.get("server", "") + " "),
+            "description": description, "condition": condition,
+        },
         "notification_settings": {
             "receiver": CONTACT, "group_by": ["alertname", "environment", "server"],
             "group_wait": "30s", "group_interval": "5m", "repeat_interval": "4h",
@@ -46,8 +50,9 @@ def rules():
         result.append(alert(
             env + "-site", env.upper() + " 사이트 응답 실패",
             f'(1 - min({site})) or max(absent({site}))', 0, "2m",
-            {"environment": env, "server": "web", "severity": "critical"},
-            "공개 HTTPS 점검 실패가 2분 지속됩니다. 사이트·DNS·인증서와 배포 상태를 확인하세요.",
+            {"environment": env, "server": env + "-web", "severity": "critical"},
+            "사이트·DNS·인증서와 배포 상태를 확인해 주세요.",
+            "공개 HTTPS 점검 실패 또는 점검 시계열 없음이 2분 지속",
         ))
         for role in ("web", "worker"):
             server = env + "-" + role
@@ -60,8 +65,8 @@ def rules():
                     server + "-" + job, server + " " + job + " 수집 중단",
                     expr, 0, "2m",
                     {"environment": env, "server": server, "severity": "critical"},
-                    "수집 실패 또는 120초 넘게 갱신되지 않은 상태가 2분 지속됩니다. "
-                    "Alloy 컨테이너·전송 오류·외부 HTTPS 연결을 확인하세요.",
+                    "Alloy 컨테이너·전송 오류·외부 HTTPS 연결을 확인해 주세요.",
+                    "수집 실패·표본 120초 이상 지연·시계열 없음이 2분 지속",
                 ))
         selector = f'environment="{env}",job="node"'
         fs = selector + ',mountpoint="/",fstype!~"tmpfs|overlay|squashfs"'
@@ -69,16 +74,18 @@ def rules():
             env + "-disk", env.upper() + " 루트 디스크 여유 부족",
             f'5 * 1024^3 - min by(environment,server)(node_filesystem_avail_bytes{{{fs}}})',
             0, "5m", {"environment": env, "severity": "warning"},
-            "루트 디스크 여유가 5GiB 미만으로 5분 지속됩니다. df·Docker 사용량을 확인하고 "
-            "현재 실행 중인 이미지·볼륨·환경파일은 보존하세요.",
+            "df·Docker 사용량을 확인해 주세요. 실행 중인 이미지·볼륨·환경파일은 보존하세요.",
+            "루트 디스크 여유 5GiB 미만 상태가 5분 지속",
         ))
         result.append(alert(
             env + "-memory", env.upper() + " 메모리 사용량 높음",
             f'max by(environment,server)(100 * (1 - node_memory_MemAvailable_bytes{{{selector}}}'
             f' / node_memory_MemTotal_bytes{{{selector}}}))',
             90, "5m", {"environment": env, "severity": "warning"},
-            "호스트 메모리 사용량이 90%를 초과해 5분 지속됩니다. 컨테이너별 사용량과 OOM을 확인하세요.",
+            "컨테이너별 메모리 사용량과 OOM 발생 여부를 확인해 주세요.",
+            "메모리 사용률 90% 초과 상태가 5분 지속",
         ))
+        result[-1]["annotations"]["current_value"] = '{{ printf "%.1f%%" $values.A.Value }}'
     return result
 
 
@@ -96,6 +103,16 @@ def apply(request, desired):
             if (not in_group or rule["uid"] not in ids or
                     rule.get("labels", {}).get("managed_by") != "flickdone-infra"):
                 raise ValueError("ALERT_GROUP_CONFLICT")
+    template = Path(__file__).with_name("mattermost.tmpl").read_text(encoding="utf-8")
+    request("PUT", "/api/v1/provisioning/templates/flickdone.mattermost", {"template": template})
+    contact = matching[0]
+    contact["settings"] = {
+        **contact.get("settings", {}),
+        "title": '{{ template "flickdone.mattermost.title" . }}',
+        "text": '{{ template "flickdone.mattermost.message" . }}',
+    }
+    # Grafana preserves existing encrypted settings when their value is [REDACTED].
+    request("PUT", "/api/v1/provisioning/contact-points/" + contact["uid"], contact)
     folders = request("GET", "/api/folders")
     if not any(f["uid"] == FOLDER for f in folders):
         request("POST", "/api/folders", {"uid": FOLDER, "title": "Flickdone alerts"})
@@ -119,10 +136,13 @@ def main():
     auth = base64.b64encode(("admin:" + password).encode()).decode()
 
     def request(method, path, body=None):
+        headers = {"Authorization": "Basic " + auth, "Content-Type": "application/json"}
+        if "/contact-points/" in path or "/templates/" in path:
+            headers["X-Disable-Provenance"] = "true"
         req = urllib.request.Request(
             "http://127.0.0.1:3000" + path,
             data=None if body is None else json.dumps(body).encode(), method=method,
-            headers={"Authorization": "Basic " + auth, "Content-Type": "application/json"},
+            headers=headers,
         )
         with urllib.request.urlopen(req, timeout=20) as response:
             return json.load(response)
