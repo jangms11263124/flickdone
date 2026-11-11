@@ -225,16 +225,6 @@ html:has(.page) {
 .sceneCaption > span:first-child {
   color: #b1c5e5;
 }
-.sceneCaption button {
-  background: #0b1d39bb;
-  color: #aac8f2;
-  border: 1px solid #6b97d033;
-  border-radius: 50%;
-  width: 35px;
-  height: 35px;
-  font-size: 20px;
-  margin-left: 5px;
-}
 .stageBottom {
   position: absolute;
   left: 4.5%;
@@ -277,27 +267,6 @@ html:has(.page) {
 .sceneNav button.current {
   background: #18325b;
   color: #d5e5ff;
-}
-.scrollNote {
-  display: flex;
-  gap: 13px;
-  align-items: baseline;
-  color: #6e85a9;
-}
-.scrollNote > span {
-  font-size: 7px;
-  letter-spacing: 1.3px;
-  margin-right: 9px;
-}
-.scrollNote b {
-  font-size: 26px;
-  letter-spacing: -1px;
-  color: #b5c6e0;
-  font-weight: 450;
-  font-variant-numeric: tabular-nums;
-}
-.scrollNote small {
-  font-size: 9px;
 }
 .progress {
   position: absolute;
@@ -588,9 +557,6 @@ html:has(.page) {
   .sceneNav button {
     padding: 12px 11px;
   }
-  .scrollNote > span {
-    display: none;
-  }
   .story h1,
   .story h2 {
     font-size: 45px;
@@ -742,19 +708,11 @@ html:has(.page) {
   .sceneNav button.current > span:last-child {
     display: inline;
   }
-  .scrollNote {
-    display: none;
-  }
   .sceneCaption {
     right: 24px;
     bottom: 94px;
     font-size: 6px;
     gap: 12px;
-  }
-  .sceneCaption button {
-    width: 30px;
-    height: 30px;
-    font-size: 18px;
   }
   .sceneCaption > span:nth-child(2) {
     display: none;
@@ -1091,10 +1049,6 @@ html:has(.page) {
 }
 .sceneCaption {
   color: #a7c5e7;
-}
-.sceneCaption button {
-  background: #081a2fcc;
-  border-color: #abd4ff3d;
 }
 .sceneCaption > span:first-child {
   color: #d2e7ff;

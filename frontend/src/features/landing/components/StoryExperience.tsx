@@ -62,8 +62,7 @@ export function StoryExperience() {
   const section = useRef<HTMLElement>(null),
     stage = useRef<HTMLDivElement>(null),
     progress = useRef(0),
-    meter = useRef<HTMLSpanElement>(null),
-    percent = useRef<HTMLElement>(null);
+    meter = useRef<HTMLSpanElement>(null);
   const [chapter, setChapter] = useState(0),
     [moving, setMoving] = useState(false),
     [sceneStatus, setSceneStatus] = useState<SceneResult | 'loading'>(
@@ -102,11 +101,6 @@ export function StoryExperience() {
         String(1 - between(p, 0.73, 0.85)),
       );
       if (meter.current) meter.current.style.transform = `scaleX(${p})`;
-      if (percent.current)
-        percent.current.textContent = String(Math.round(p * 100)).padStart(
-          2,
-          '0',
-        );
     };
     update();
     window.addEventListener('scroll', update, { passive: true });
@@ -199,9 +193,6 @@ export function StoryExperience() {
             )}
             <div className={styles.sceneCaption}>
               <span>0{chapter + 1} / 06</span>
-              <button onClick={() => go(0)} aria-label="처음부터 다시 보기">
-                ↺
-              </button>
             </div>
             <div className={styles.stageBottom}>
               <nav aria-label="장면 선택" className={styles.sceneNav}>
@@ -217,10 +208,6 @@ export function StoryExperience() {
                   </button>
                 ))}
               </nav>
-              <div className={styles.scrollNote}>
-                <b ref={percent}>00</b>
-                <small>%</small>
-              </div>
             </div>
             <div className={styles.progress}>
               <span ref={meter} />
