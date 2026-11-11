@@ -33,7 +33,8 @@
             header_up -Authorization
         }
     }
-    handle /metrics/* {
+    @internal_metrics path /metrics /metrics/*
+    handle @internal_metrics {
         respond 404
     }
     @ingest {
