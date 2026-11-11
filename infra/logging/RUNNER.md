@@ -34,9 +34,10 @@ MR 검증 Runner와 보호 배포 Runner 권한 분리는 S15P31D110-268에서 �
 ## 설치·갱신
 
 1. 중앙 서버에 `secrets/runner-metrics-auth.caddy`를 먼저 준비한다(권한 600).
-   기존 인증 파일과 같은 `basic_auth` 형식으로 `runner-metrics` 사용자와 bcrypt 해시만 넣는다.
+   `runner-metrics <bcrypt 해시>` 한 줄만 넣는다. `basic_auth` 블록은 본문 Caddyfile에 유지한다.
    비밀번호는 터미널의 `caddy hash-password` 대화형 입력으로 해시를 만들며 명령 인자로 넣지 않는다.
-   이 파일이 없으면 게이트웨이가 시작하지 않아 인증 없는 경로가 열리지 않는다.
+   파일이 없으면 설정 적용이 실패하고, 비어 있으면 모든 Runner 쓰기 요청을 401로 거절한다.
+   이전 블록 형식에서 바꿀 때는 계정 파일과 Caddyfile을 함께 수정한 뒤 검증·재로드한다.
    중앙 Compose·Caddy 설정을 검증·적용한 뒤 위 권한 승인과 GitLab 변수 등록을 마친다.
 2. 변경 MR을 develop에 머지한다.
 3. 보호된 develop 파이프라인에서 `runner-metrics-setup` 수동 작업을 실행한다.
@@ -59,6 +60,7 @@ WAL 10분 설정은 디스크 크기의 하드 상한이 아니며 세그먼트�
 `infra-check`는 수집기 Compose·설정만 바뀐 MR에서도 실행한다.
 `test-runner-metrics-integration.sh`는 비루트 Docker 사용자로 실제 설치 스크립트를 실행한다.
 시험 전용 프로젝트·비밀번호·볼륨을 쓰고 호스트 proc·sys·루트 대신 빈 fixture를 마운트한다.
+Docker 호출은 Bash 함수로 주입하므로 임시 경로가 noexec여도 동작하며, 별도로 Compose 프로젝트 이름도 고정한다.
 네트워크는 끄고 끝나면 시험 컨테이너·볼륨·파일만 삭제한다.
 초기화 컨테이너는 실제 이미지의 제한된 root 권한을 유지하며 `/data`에서 볼륨 소유권을 맞춘다.
 

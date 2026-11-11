@@ -12,7 +12,7 @@ cleanup() {
   rm -rf -- "$work"
 }
 trap cleanup EXIT
-mkdir -p "$work/bin" "$work/fixtures/proc" "$work/fixtures/sys" "$work/fixtures/root"
+mkdir -p "$work/fixtures/proc" "$work/fixtures/sys" "$work/fixtures/root"
 printf 'integration-only-password' > "$work/password"
 cat > "$override" <<'YAML'
 services:
@@ -26,27 +26,26 @@ services:
       - ../fixtures/root:/rootfs:ro
       - metrics-data:/var/lib/alloy/data
 YAML
-cat > "$work/bin/docker" <<'SH'
-#!/usr/bin/env bash
-set -euo pipefail
-if [[ $1 != compose ]]; then exec "$TEST_DOCKER" "$@"; fi
-shift
-if [[ ${1:-} == version ]]; then exec "$TEST_DOCKER" compose "$@"; fi
-args=()
-while (($#)); do
-  case "$1" in
-    config|run|up) args+=(-f "$TEST_OVERRIDE" "$@"); break ;;
-    *) args+=("$1"); shift ;;
-  esac
-done
-exec "$TEST_DOCKER" compose --project-name "$TEST_PROJECT" "${args[@]}"
-SH
-chmod 700 "$work/bin/docker"
-PATH="$work/bin:$PATH" HOME="$work" CI=true CI_COMMIT_BRANCH=develop CI_COMMIT_REF_PROTECTED=true \
+docker() {
+  if [[ $1 != compose ]]; then "$TEST_DOCKER" "$@"; return; fi
+  shift
+  if [[ ${1:-} == version ]]; then "$TEST_DOCKER" compose "$@"; return; fi
+  local -a args=()
+  while (($#)); do
+    case "$1" in
+      config|run|up) args+=(-f "$TEST_OVERRIDE" "$@"); break ;;
+      *) args+=("$1"); shift ;;
+    esac
+  done
+  "$TEST_DOCKER" compose --project-name "$TEST_PROJECT" "${args[@]}"
+}
+# A function also works on noexec temp storage; the independent project name prevents fallback collisions.
+export -f docker
+HOME="$work" CI=true CI_COMMIT_BRANCH=develop CI_COMMIT_REF_PROTECTED=true \
   CI_PIPELINE_SOURCE=push CI_RUNNER_ID=2197 TEST_DOCKER="$docker_bin" TEST_OVERRIDE="$override" \
-  TEST_PROJECT="$test_project" RUNNER_METRICS_PASSWORD="$work/password" \
+  TEST_PROJECT="$test_project" COMPOSE_PROJECT_NAME="$test_project" RUNNER_METRICS_PASSWORD="$work/password" \
   RUNNER_METRICS_WRITE_URL=https://monitor.example.test/runner-metrics/api/v1/write \
-  bash infra/scripts/setup-runner-metrics.sh
+  bash -c '[[ $(type -t docker) == function ]] || exit 2; source infra/scripts/setup-runner-metrics.sh'
 compose=("$docker_bin" compose --project-name "$test_project" --project-directory "$deploy"
          -f "$deploy/runner-metrics.compose.yml" -f "$override")
 [[ $(stat -c '%a:%u:%g' "$deploy/secrets/metrics-password") == 600:473:473 ]]
@@ -58,7 +57,7 @@ cp infra/logging/Caddyfile "$work/caddy/Caddyfile"
 hash=$("$docker_bin" run --rm --network none --entrypoint caddy caddy:2.11.9 \
   hash-password --plaintext integration-only-password)
 printf 'basic_auth {\ncollector %s\n}\n' "$hash" > "$work/caddy/ingest-auth.caddy"
-printf 'basic_auth {\nrunner-metrics %s\n}\n' "$hash" > "$work/caddy/runner-metrics-auth.caddy"
+printf 'runner-metrics %s\n' "$hash" > "$work/caddy/runner-metrics-auth.caddy"
 "$docker_bin" run --rm --network none --env LOGS_DOMAIN=logs.example.test \
   --mount "type=bind,source=$work/caddy/Caddyfile,target=/etc/caddy/Caddyfile,readonly" \
   --mount "type=bind,source=$work/caddy/ingest-auth.caddy,target=/etc/caddy/ingest-auth.caddy,readonly" \

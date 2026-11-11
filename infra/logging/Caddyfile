@@ -13,7 +13,9 @@
         path /runner-metrics/api/v1/write
     }
     handle @runner_metrics_ingest {
-        import /etc/caddy/runner-metrics-auth.caddy
+        basic_auth {
+            import /etc/caddy/runner-metrics-auth.caddy
+        }
         rewrite * /api/v1/write
         reverse_proxy prometheus:9090 {
             header_up -Authorization
