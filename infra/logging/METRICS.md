@@ -50,6 +50,22 @@ sudo docker compose -f alloy.compose.yml -f alloy.metrics.compose.yml up -d metr
 
 ## 화면과 지표 의미
 
+현황판 상단의 발생 중·대기 요약과 경보 목록은 **선택한 환경 전체**의 현재 Grafana 알림이다.
+요약은 경보 인스턴스 수가 아닌 규칙 수이며, 목록에서 서버 라벨·발생 시각·상세 링크를 확인한다.
+서버·서비스 필터와 과거 조회 시간은 이 알림 목록에 적용하지 않는다.
+중앙 평가 오류·데이터 없음과 최근 평가 카드는 Dev·QA **공통**이며 Prometheus 조회 종료 시점 기준이다.
+오류 카드는 현재 Error/NoData 인스턴스 또는 최근 5분 평가 실패를 표시한다.
+최근 평가 카드는 Grafana 스크레이프 성공·표본 90초 이내·최근 3분 평가 실행을 함께 확인한다.
+수집 데이터가 없으면 0이나 정상으로 채우지 않는다. 최초 연결 뒤 최소 두 번의 스크레이프가 필요하다.
+경보 0건·평가 실행만으로 서비스 전체 정상이나 알림 전송 성공을 보장하지 않는다.
+Grafana 자체의 `/metrics`는 Docker 내부 `grafana:3000`에서 추가 수집하며 공개 포트나 인증정보를 추가하지 않는다.
+
+```bash
+python3 infra/logging/test-alert-overview.py
+python3 infra/logging/test-alert-overview.py --promql | docker run --rm -i --network none \
+  --entrypoint /bin/promtool prom/prometheus:v3.16.0 test rules /dev/stdin
+```
+
 Dashboards → Flickdone → Flickdone 서버·서비스 현황에서 환경·서버·서비스를 선택한다.
 서버 패널은 서버 전체, 컨테이너 패널은 선택한 서비스 기준이다. 사이트 상태는 AWS에서 검사한다.
 상단에는 사이트 응답과 선택 서버 중 최대 CPU·메모리·디스크 사용률을 표시한다. 그 아래는 컨테이너 관측·수집기 응답 카드와 서버 자원, 서비스별 컨테이너, 변경·이상 징후, 수집·인증서 순으로 묶는다.
