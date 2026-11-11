@@ -195,6 +195,49 @@ class StageTests(unittest.TestCase):
         self.assertEqual(outcome["failure"]["code"], "NOT_REPAIRABLE")
         self.assertIn("위치나 크기", outcome["failure"]["message"])
 
+    def test_second_grid_pass_keeps_a_blind_hole_the_customer_asked_for(self):
+        # MR !317 review: the repair pass runs after the operations, so filling open shells
+        # there would fill a blind HOLE back in (open one way only, not in openings)
+        real = stage.preview
+        calls = []
+
+        def flaky(*args, **kwargs):
+            dfm = real(*args, **kwargs)
+            calls.append(dfm)
+            if len(calls) == 1:
+                mesh_check = next(
+                    c for c in dfm["checks"] if c["ruleCode"] == "MESH_ERROR"
+                )
+                mesh_check["verdict"] = "FAIL"
+                dfm["verdict"] = "FAIL"
+            return dfm
+
+        cylinder = trimesh.creation.cylinder(radius=20.0, height=40.0, sections=96)
+        cylinder.apply_scale(1 / 40)
+        source = to_gltf_y_up(cylinder, self.dir / "baked.glb")
+        generative = {
+            "mode": "GENERATE",
+            "promptEn": "A plain solid cylinder.",
+            "openings": [],
+        }
+        hole = {"op": "HOLE", "face": "TOP", "diameterMm": 30.0, "depthMm": 30.0}
+        plan = {"generative": generative, "operations": [hole]}
+        with patch.object(stage, "preview", side_effect=flaky):
+            result = self.run_request(
+                source_path=source,
+                source_kind="GPU_BAKED",
+                plan=plan,
+                max_dimension_mm=40.0,
+            )["result"]
+        self.assertEqual(len(calls), 2)
+        self.assertTrue(result["printable"]["repair_pass"]["kept"])
+        self.assertEqual(result["printable"]["repair_pass"]["hollow_filled_mm3"], 0)
+        stl = trimesh.load(
+            next(f["path"] for f in result["files"] if f["name"] == "result.stl")
+        )
+        full = 3.14159 * 20.0**2 * 40.0  # 50,265 mm³; the hole takes about 21,200 of it
+        self.assertLess(stl.volume, 0.75 * full)
+
     def test_thin_wall_after_cleanup_gets_a_second_pass_only_if_it_helps(self):
         # bundle 26: the service measured 0.59 mm (WARN) on walls our cleanup had thickened
         real = stage.preview

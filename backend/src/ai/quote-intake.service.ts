@@ -24,6 +24,13 @@ import {
 } from './intake-authentication';
 import { abandonPendingInterprets, maskIntakeLog } from './intake-log';
 import { AiIntakeService } from './intake.service';
+import { intakeTexts, keywordHits, remainingKeywords } from './intake-keywords';
+import {
+  clearedKeys,
+  judgedKeys,
+  KeywordJudge,
+  reviewKeywords,
+} from './keyword-context';
 import {
   emptyProposal,
   validOptions,
@@ -85,6 +92,7 @@ export class QuoteIntakeService {
     private readonly rate: RateLimitService,
     private readonly specs: SpecReaderService,
     private readonly keys: AuthKeys,
+    private readonly keywordJudge: KeywordJudge,
   ) {}
   private owner(actor: IntakeActor) {
     return actor.kind === 'USER'
@@ -1042,10 +1050,18 @@ export class QuoteIntakeService {
           ...snapshot.keywordTexts,
         ].filter((value): value is string => value !== null),
       };
+      // 앞 회차에서 Qwen이 "그 뜻이 아님"으로 본 곳(B-01)과, 판정한 모든 곳(다시 묻지 않는다)
+      const keywordCleared = clearedKeys(logs.map((log) => log.result));
+      const keywordJudged = judgedKeys(logs.map((log) => log.result));
+      const flaggedKeywords = remainingKeywords(
+        keywordHits(intakeTexts(input), input.keywords),
+        keywordCleared,
+        input.keywords,
+      );
       if (lastRound >= policy.maxRounds) {
         const needsReview =
           quote.needsReview ||
-          emptyProposal(input).flaggedKeywords.length > 0 ||
+          flaggedKeywords.length > 0 ||
           (quote.specFileId !== null &&
             !(await this.specs.cached(quote.specFileId)));
         await tx
@@ -1059,6 +1075,9 @@ export class QuoteIntakeService {
           maxRounds: policy.maxRounds,
           round: lastRound,
           logId: null,
+          keywordCleared: [...keywordCleared],
+          keywordJudged: [...keywordJudged],
+          flaggedKeywords,
           specFile: null,
         };
       }
@@ -1095,12 +1114,16 @@ export class QuoteIntakeService {
         dimensionTolerance: policy.dimensionTolerance,
         round: lastRound + 1,
         logId,
+        keywordCleared: [...keywordCleared],
+        keywordJudged: [...keywordJudged],
+        flaggedKeywords,
         specFile: specFile ?? null,
       };
     });
     if (!reserved.logId)
       return {
         ...emptyProposal(reserved.input),
+        flaggedKeywords: reserved.flaggedKeywords,
         manualInputRequired: true,
         needsReview: reserved.quote.needsReview,
         needs_review: reserved.quote.needsReview,
@@ -1120,14 +1143,22 @@ export class QuoteIntakeService {
           ? { status: 'UNREAD', reason: 'SPEC_DELETED' }
           : await this.specs.read(reserved.quote.id, specFile);
     const specPages = reading?.status === 'READ' ? reading.pages : null;
-    const result = await this.ai.parseOrderRequest(
-      specPages
-        ? {
-            ...reserved.input,
-            specPages: specPages.map(({ page, text }) => ({ page, text })),
-          }
-        : reserved.input,
+    const parsedInput: IntakeInput = specPages
+      ? {
+          ...reserved.input,
+          specPages: specPages.map(({ page, text }) => ({ page, text })),
+        }
+      : reserved.input;
+    const parsed = await this.ai.parseOrderRequest(parsedInput);
+    // 걸린 키워드만 Qwen이 주변 글로 판정한다(B-01). 걸린 것이 없으면 부르지 않는다
+    const keywords = await reviewKeywords(
+      this.keywordJudge,
+      intakeTexts(parsedInput),
+      parsedInput.keywords,
+      new Set(reserved.keywordCleared),
+      new Set(reserved.keywordJudged),
     );
+    const result = { ...parsed, flaggedKeywords: keywords.flaggedKeywords };
     // 사양서가 붙어 있는데 읽지 못했으면 지금처럼 검토로 보낸다
     const specUnreviewed = specFile !== null && specPages === null;
     return this.db.transaction(async (tx) => {
@@ -1189,6 +1220,9 @@ export class QuoteIntakeService {
           result: {
             questions,
             flaggedKeywords: result.flaggedKeywords,
+            // 회차 한도·견적 받기가 Qwen을 다시 부르지 않고 읽는 판정(keyword-context.ts)
+            keywordChecks: keywords.keywordChecks,
+            keywordJudge: keywords.keywordJudge,
             manualInputRequired: result.manualInputRequired || stale,
             stale,
             specUnreviewed,

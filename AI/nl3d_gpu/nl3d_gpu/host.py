@@ -1,10 +1,11 @@
 """Plan C model placement for one L40S (44.4 GiB), bundle 23 E3 and bundle 26.
 
-FLUX.2-klein is used by every job, so it stays on the GPU between jobs. TRELLIS.2 (generation)
+FLUX.2-klein is used by every job and starts each one on the GPU. TRELLIS.2 (generation)
 and Alchemy3D (shape edit) do not fit next to it together (43.5 GiB failed), so one of them is on
 the GPU and the other waits in host RAM; a job of the other kind swaps them (12-26 s in bundle 26).
-All three load once when the worker starts (about 145 s). A job kind can also park FLUX in RAM
-for its 3D and bake stages (`flux_to("cpu")`, settings.park_flux_for).
+All three load once when the worker starts (about 145 s). Both job kinds park FLUX in RAM for
+their 3D and bake stages (`flux_to("cpu")`, settings.park_flux_for): the bake needs the room
+(bundle 41) and FLUX comes back at the start of the next job.
 """
 
 import contextlib
