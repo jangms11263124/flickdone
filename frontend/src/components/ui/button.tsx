@@ -23,12 +23,13 @@ const buttonVariants = cva(
         soft: 'border-transparent bg-accent text-accent-foreground hover:bg-accent/70 disabled:opacity-60 disabled:hover:bg-accent',
       },
       size: {
-        default: 'min-h-12 px-5.5 py-3 max-md:px-4.5',
+        // 44px · 좌우 18px(좁으면 16px). 더 두꺼우면 화면이 무거워 보인다 (S15P31D110-344)
+        default: 'min-h-11 px-4.5 py-2.5 max-md:px-4',
         // 카드 안 보조 행동(예: 다시 시도). 보이는 높이는 36px, 누르는 영역은 위아래로 4px씩 넓혀 44px를 지킨다.
         // ::after는 테두리(1px) 안쪽 기준이라 5px씩 뺀다
         sm: 'relative min-h-9 px-4 py-1.5 after:absolute after:inset-x-0 after:-inset-y-1.25',
-        // 아이콘만 있는 버튼도 실제 누르는 영역은 44px 이상. aria-label로 이름을 붙인다
-        icon: 'size-11',
+        // 아이콘만 있는 버튼은 40px로 보이고, 실제 누르는 영역은 44px 이상(::after는 테두리 안쪽 기준이라 3px씩). aria-label로 이름을 붙인다
+        icon: 'relative size-10 after:absolute after:-inset-0.75',
         // 카드 안 작은 아이콘 버튼. 32px로 보이고, 누르는 영역은 44px (::after는 테두리 안쪽 기준이라 7px씩)
         'icon-sm': 'relative size-8 after:absolute after:-inset-1.75',
       },

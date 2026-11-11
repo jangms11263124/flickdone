@@ -176,6 +176,12 @@ export function useModelUploads({
 
   const summary = useMemo(() => summarizeUploads(items), [items]);
 
+  /** 고른 원본 파일(올리기 전에 걸러진 파일은 없음). 올리는 동안에도 화면에서 바로 3D로 보이는 데 쓴다 (S15P31D110-344) */
+  const fileOf = useCallback(
+    (key: string): File | undefined => files.current.get(key)?.file,
+    [],
+  );
+
   return {
     items,
     ...summary,
@@ -184,5 +190,6 @@ export function useModelUploads({
     remove,
     removeProblems,
     fail,
+    fileOf,
   };
 }
