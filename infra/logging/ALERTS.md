@@ -1,0 +1,65 @@
+# 장애·복구 알림
+
+기존 Grafana Alerting이 Prometheus를 1분마다 평가하고 Mattermost로 전송한다.
+별도 Alertmanager나 서버 공개 포트를 추가하지 않는다. 로그가 없는 것만으로는 장애로 판단하지 않는다.
+
+| 대상 | 조건 | 지속 시간 |
+| --- | --- | --- |
+| Dev·QA 공개 사이트 | HTTPS 점검 실패 또는 점검 시계열 없음 | 2분 |
+| 웹·워커 자원 및 로그 수집기 | `up=0`, 마지막 표본이 120초 이상 오래됨, 또는 시계열 없음 | 2분 |
+| 웹·워커 루트 디스크 | 사용 가능한 공간 5GiB 미만 | 5분 |
+| 웹·워커 메모리 | MemAvailable 기준 사용률 90% 초과 | 5분 |
+
+규칙은 14개이며 자원 규칙은 서버별 알림 인스턴스를 만든다. `environment`, `server`로 구분한다.
+조건 지속 시간 뒤 평가 간격(최대 약 1분)과 그룹 대기 30초가 더해진다.
+같은 장애는 4시간마다 반복하고 같은 그룹의 변경·복구는 5분 간격으로 묶는다.
+Prometheus 질의 오류·전체 데이터 없음은 정상으로 숨기지 않고 Alerting으로 취급한다.
+No Data/Error는 Grafana 자체 상태 규칙으로 처리되므로 일반 조건의 지속 시간과 다를 수 있다.
+
+## Mattermost 수신처 준비
+
+1. Mattermost의 알림 전용 팀 채널에 Incoming Webhook을 만든다.
+2. Grafana **Alerting → Contact points → Add contact point**에서 이름을
+   `flickdone-mattermost`, 유형을 **Slack**, Webhook URL을 해당 주소로 설정한다.
+3. **Disable resolved message**는 끈다. URL은 채팅·Git·셸 명령에 넣지 않는다.
+4. 팀에 알린 뒤 Test를 눌러 도착을 확인한다. 이때 팀 채널에 실제 메시지가 전송된다.
+
+Mattermost Incoming Webhook은 Slack 호환 형식을 지원한다.
+[Mattermost 문서](https://docs.mattermost.com/integrations-guide/incoming-webhooks),
+[Grafana Slack 수신처 문서](https://grafana.com/docs/grafana/latest/alerting/configure-notifications/manage-contact-points/integrations/configure-slack/)
+
+## 적용
+
+`configure-alerts.py`를 모니터링 서버의 Compose 파일과 같은 디렉터리에 복사하고 서버에서 실행한다.
+기본 실행은 비밀값 없는 규칙 JSON만 출력하며 서버를 변경하지 않는다.
+
+```bash
+python3 configure-alerts.py > /tmp/flickdone-alert-rules.json
+sudo python3 configure-alerts.py --apply
+```
+
+`--apply`는 같은 디렉터리의 `secrets/grafana-admin-password`를 메모리에서만 읽어
+로컬 `127.0.0.1:3000` API에 인증한다. 수신처가 없거나 복구 알림이 꺼져 있으면 변경 전에 중단한다.
+전용 `flickdone-alerts/infrastructure` 그룹만 생성·교체하고 전역 알림 정책·기존 대시보드는 변경하지 않는다.
+같은 그룹에 소유권 라벨이 다르거나 예상하지 않은 UID가 있으면 중단한다.
+API로 관리하는 규칙은 스크립트를 수정·재실행하여 갱신한다.
+
+로컬 검증은 다음과 같이 실행한다. PromQL 시험은 합성 표본만 사용하며 외부 통신을 하지 않는다.
+
+```bash
+python3 infra/logging/test-alerts.py
+python3 infra/logging/test-alerts.py --promql | docker run --rm -i --network none \
+  --entrypoint /bin/promtool prom/prometheus:v3.16.0 test rules /dev/stdin
+```
+
+## 확인 및 대응
+
+- Alert rules에서 14개 규칙의 평가가 Error 없이 정상인지 확인한다.
+- 팀에 공지한 시간에 별도 시험 규칙을 만들고 `vector(1)` → `vector(0)`으로 바꾸어
+  장애·복구 메시지를 확인한 뒤 시험 규칙을 삭제한다. 실제 서비스를 중단해서 시험하지 않는다.
+- 점검 중 알림은 해당 환경·서버 라벨을 지정한 Silence로 일시 중지하고 만료 시간을 정한다.
+- 디스크 알림은 `df -h`, `docker system df`부터 확인한다. 실행 이미지·볼륨을 일괄 삭제하지 않는다.
+- 수집 중단은 Alloy 상태·전송 오류·외부 HTTPS를 확인한다. 사이트 정상과 수집 정상은 별개다.
+
+중앙 AWS/Grafana/Prometheus 전체가 꺼지면 이 구성 자체가 알림을 보낼 수 없다.
+외부 독립 점검은 후속 과제다. Runner는 아직 수집 대상이 아니며 5GiB 기준을 Runner 빌드 허용 기준으로 사용하지 않는다.
