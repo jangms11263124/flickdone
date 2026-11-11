@@ -40,6 +40,7 @@ vi.mock('../hooks/use-recent-quotes', () => ({
 const uploads = vi.hoisted(() => ({
   items: [] as UploadItem[],
   add: vi.fn(),
+  removeProblems: vi.fn(),
 }));
 vi.mock('@/features/files/hooks/use-model-uploads', async () => {
   const { summarizeUploads } =
@@ -51,8 +52,9 @@ vi.mock('@/features/files/hooks/use-model-uploads', async () => {
       add: uploads.add,
       retry: vi.fn(),
       remove: vi.fn(),
-      removeProblems: vi.fn(),
+      removeProblems: uploads.removeProblems,
       fail: vi.fn(),
+      fileOf: () => undefined,
     }),
   };
 });
@@ -98,6 +100,12 @@ function customer() {
 
 const INTERPRET = 'POST /api/v1/model-jobs/interpret';
 
+// 파일을 다 올려도 바로 넘어가지 않는다. '제작 조건 고르기'를 눌러야 견적을 만든다 (S15P31D110-344)
+function goNext() {
+  expect(router.push).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: '제작 조건 고르기' }));
+}
+
 function sendText(text: string) {
   fireEvent.change(composer(), { target: { value: text } });
   fireEvent.keyDown(composer(), { key: 'Enter' });
@@ -127,11 +135,12 @@ function returningCustomer() {
 
 describe('QuoteStart', () => {
   it('처음 온 고객: 단계는 01 모델 준비, 제목 · 인사 · 입력창이 말로 만들기를 안내하고 예시 칩은 모양 예시 3개', () => {
+    customer();
     render(<QuoteStart />);
 
     expect(
       screen.getByRole('heading', {
-        name: '파일을 올리거나, 만들고 싶은 걸 말해주세요',
+        name: '무엇을 만들까요?',
       }),
     ).toBeTruthy();
     const current = screen
@@ -144,14 +153,14 @@ describe('QuoteStart', () => {
         .getByRole('tab', { name: /AI 대화/ })
         .getAttribute('aria-selected'),
     ).toBe('true');
-    const greeting = within(panel()).getByText('무엇을 만들어 볼까요?');
+    const greeting = within(panel()).getByText('말로도 만들 수 있어요');
     // 반짝이는 AI 대화 탭에만 두고 카드 제목에는 되풀이하지 않는다 (5장 19번)
     expect(greeting.parentElement?.querySelector('svg')).toBeNull();
     expect(
       screen.getByRole('tab', { name: /AI 대화/ }).querySelector('svg'),
     ).toBeTruthy();
     // 인사는 처음부터 있는 안내라 새 메시지 알림 영역(log)에 넣지 않는다
-    expect(within(log()).queryByText('무엇을 만들어 볼까요?')).toBeNull();
+    expect(within(log()).queryByText('말로도 만들 수 있어요')).toBeNull();
     // ⓘ 안내는 할 일 한 문장만 (이유 문장은 두지 않는다)
     expect(
       within(panel()).getByText(
@@ -176,6 +185,7 @@ describe('QuoteStart', () => {
   });
 
   it('예시 칩은 보내지 않고 입력창만 채운 뒤 입력 칸으로 옮긴다', () => {
+    customer();
     render(<QuoteStart />);
     fireEvent.click(
       screen.getByRole('button', { name: '“아기 고양이 키링, 40mm”' }),
@@ -194,7 +204,34 @@ describe('QuoteStart', () => {
     );
   });
 
-  it('비회원이 보낸 글은 조건 글로 들고 있고, 파일을 올리면 이 글로 채운다고 답하며 로그인을 안내한다', () => {
+  it('비회원: 쓸 수 없는 말로 만들기를 약속하지 않고 처음부터 파일 · 조건 글과 로그인을 안내한다 (S15P31D110-344)', () => {
+    render(<QuoteStart />);
+
+    expect(
+      screen.getByRole('heading', {
+        level: 1,
+        name: '파일을 올려주세요',
+      }),
+    ).toBeTruthy();
+    expect(within(panel()).getByText('원하는 조건을 적어주세요')).toBeTruthy();
+    expect(within(panel()).queryByText('말로도 만들 수 있어요')).toBeNull();
+    expect(
+      within(panel())
+        .getByRole('link', { name: '로그인' })
+        .getAttribute('href'),
+    ).toBe('/login?next=%2Fquote%2Fnew');
+    // 왼쪽 칸 · 입력창 · 예시도 조건 글만 (말로 만들기를 안내하지 않는다)
+    expect(document.body.textContent).not.toMatch(/말로\s+만들어보세요/);
+    expect(composer().placeholder).toBe('원하는 조건을 적어주세요');
+    expect(
+      within(screen.getByRole('group', { name: '눌러서 채우기' }))
+        .getAllByRole('button')
+        .map((chip) => chip.textContent),
+    ).toEqual(['“흰색으로 5개”', '“다음 주 금요일까지”', '“표면은 매끈하게”']);
+    expect(screen.queryByRole('button', { name: '말로 만들기' })).toBeNull();
+  });
+
+  it('비회원이 보낸 글은 조건 글로 들고 있고, 파일을 올리면 이 글로 채운다고 답한다', () => {
     const calls = fakeBackend({});
     render(<QuoteStart />);
     sendText('흰색으로 5개');
@@ -204,12 +241,48 @@ describe('QuoteStart', () => {
     expect(
       within(log()).getByText('파일을 올리면 이 글로 조건을 채워드려요'),
     ).toBeTruthy();
+    // 로그인 안내는 위 인사에 한 번만 둔다
+    expect(within(log()).queryByRole('link', { name: '로그인' })).toBeNull();
     // 작업 API는 회원 고객만 써서 말로 만들기를 부르지 않는다
-    expect(
-      within(log()).getByRole('link', { name: '로그인' }).getAttribute('href'),
-    ).toBe('/login?next=%2Fquote%2Fnew');
     expect(calls).toHaveLength(0);
     expect(screen.queryByRole('group', { name: '눌러서 채우기' })).toBeNull();
+  });
+
+  it('말로 만들기 글을 읽지 못하면 보낸 글을 입력창에 되돌린다(그사이 쓴 글은 뒤에) (S15P31D110-344)', async () => {
+    customer();
+    let fail!: () => void;
+    const failed = new Promise<void>((resolve) => {
+      fail = resolve;
+    });
+    fakeBackend({
+      [INTERPRET]: async () => {
+        await failed;
+        return json(500, { error: { code: 'INTERNAL', message: '' } });
+      },
+    });
+    render(<QuoteStart />);
+    sendText('아기 고양이 키링 만들어 줘');
+    expect(composer().value).toBe('');
+    fireEvent.change(composer(), { target: { value: '분홍색으로' } });
+
+    fail();
+    await waitFor(() =>
+      expect(composer().value).toBe('아기 고양이 키링 만들어 줘\n분홍색으로'),
+    );
+  });
+
+  it('좁은 화면의 ‘말로 만들기’는 AI 대화 탭으로 가 입력창에 포커스를 옮긴다', () => {
+    customer();
+    render(<QuoteStart />);
+    fireEvent.click(screen.getByRole('tab', { name: /제작 조건/ }));
+    fireEvent.click(screen.getByRole('button', { name: '말로 만들기' }));
+
+    expect(
+      screen
+        .getByRole('tab', { name: /AI 대화/ })
+        .getAttribute('aria-selected'),
+    ).toBe('true');
+    expect(document.activeElement).toBe(composer());
   });
 
   it('회원 고객이 파일 없이 쓴 글은 말로 만들기로 읽고, 이대로 만들기를 누르면 빈 견적을 만들어 작업 번호를 적고 제작 조건으로 간다', async () => {
@@ -321,6 +394,7 @@ describe('QuoteStart', () => {
 
     uploads.items = [DONE];
     rerender(<QuoteStart />);
+    goNext();
     await waitFor(() => expect(router.push).toHaveBeenCalled());
     expect(server.calls.find((c) => c.path === '/api/v1/quotes')?.body).toEqual(
       { items: [{ fileId: 'fil_1' }], requestText: '5개 주세요' },
@@ -392,7 +466,7 @@ describe('QuoteStart', () => {
     expect(within(conditions).queryByText('AI가 채워요')).toBeNull();
   });
 
-  it('파일이 다 올라가면 모델 없이 보낸 글을 요청 글로 넘겨 견적을 만들고 제작 조건으로 간다', async () => {
+  it('파일을 다 올리고 제작 조건 고르기를 누르면 모델 없이 보낸 글을 요청 글로 넘겨 견적을 만들고 제작 조건으로 간다', async () => {
     const calls = fakeBackend({
       'POST /api/v1/quotes': () => json(201, { quoteNo: 'Q-261103-0001' }),
     });
@@ -404,6 +478,7 @@ describe('QuoteStart', () => {
 
     uploads.items = [DONE];
     rerender(<QuoteStart />);
+    goNext();
 
     await waitFor(() =>
       expect(router.push).toHaveBeenCalledWith('/quotes/Q-261103-0001/edit'),
@@ -414,7 +489,7 @@ describe('QuoteStart', () => {
     });
   });
 
-  it('보내지 않고 입력창에 남은 글도 요청 글로 넘긴다 (파일이 다 올라가면 바로 넘어가 사라지므로)', async () => {
+  it('보내지 않고 입력창에 남은 글도 요청 글로 넘긴다 (다음 화면으로 넘어가면 사라지므로)', async () => {
     const calls = fakeBackend({
       'POST /api/v1/quotes': () => json(201, { quoteNo: 'Q-3' }),
     });
@@ -425,6 +500,7 @@ describe('QuoteStart', () => {
 
     uploads.items = [DONE];
     rerender(<QuoteStart />);
+    goNext();
 
     await waitFor(() => expect(router.push).toHaveBeenCalled());
     expect(calls[0].body).toEqual({
@@ -439,31 +515,106 @@ describe('QuoteStart', () => {
     });
     uploads.items = [DONE];
     render(<QuoteStart />);
+    goNext();
 
     await waitFor(() => expect(router.push).toHaveBeenCalled());
     expect(calls[0].body).toEqual({ items: [{ fileId: 'fil_1' }] });
   });
 
-  it('다시 온 고객: AI 대화 탭 맨 위에 최근 견적, 그 아래 새로 만들 것도 말해 달라는 인사와 예시 칩 2개', () => {
+  it('파일을 올리는 동안은 넘어가지 않고, 올린 파일은 칩으로 보이며 칩 줄의 파일 추가로 더 올린다 (S15P31D110-344)', async () => {
+    const calls = fakeBackend({});
+    uploads.items = [
+      DONE,
+      {
+        ...DONE,
+        key: 'u2',
+        name: 'second.stl',
+        status: 'sending',
+        progress: 0.4,
+        fileId: null,
+      },
+    ];
+    render(<QuoteStart />);
+
+    const chips = screen.getByRole('list', { name: '올린 파일' });
+    expect(within(chips).getAllByRole('listitem')).toHaveLength(3);
+    expect(within(chips).getByText('40%')).toBeTruthy();
+    expect(screen.getByText('파일을 올리는 중이에요')).toBeTruthy();
+    expect(
+      (
+        screen.getByRole('button', {
+          name: '제작 조건 고르기',
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+    // 고른 칩(처음엔 마지막에 올린 파일)을 미리보기에 그린다
+    expect(
+      within(chips)
+        .getByRole('button', { name: /올리는 중$/ })
+        .getAttribute('aria-current'),
+    ).toBe('true');
+    fireEvent.click(within(chips).getByRole('button', { name: '파일 추가' }));
+    await waitFor(() => expect(calls).toHaveLength(0));
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it('올리지 못한 파일이 있으면 올린 파일로 계속을 눌러 그 파일을 빼고 견적을 만든다', async () => {
+    fakeBackend({
+      'POST /api/v1/quotes': () => json(201, { quoteNo: 'Q-5' }),
+    });
+    uploads.items = [
+      DONE,
+      {
+        ...DONE,
+        key: 'u3',
+        name: 'bad.stl',
+        status: 'failed',
+        fileId: null,
+        message: '저장하는 중 문제가 생겼어요.',
+      },
+    ];
+    render(<QuoteStart />);
+
+    expect(
+      screen.getByText('올리지 못한 파일이 1개 있어요. 빼고 계속할 수 있어요.'),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '올린 파일로 계속' }));
+    // 올리지 못한 파일은 빼지 않고(만들기가 실패해도 다시 시도하게) 올린 파일로만 만든다
+    expect(uploads.removeProblems).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(router.push).toHaveBeenCalledWith('/quotes/Q-5/edit'),
+    );
+  });
+
+  it('다시 온 고객: 이어 할 견적은 제목 아래 접은 줄, AI 대화 탭은 처음 온 고객과 같은 인사와 예시 칩 3개', () => {
     returningCustomer();
     render(<QuoteStart />);
 
-    const recentCard = within(panel()).getByRole('region', {
-      name: '최근 견적 이어 하기',
-    });
-    expect(recentCard.textContent).toContain('Q-261012-0003');
+    const recentLine = screen.getByRole('region', { name: '이어 할 견적 1개' });
+    // AI 대화 탭 밖, 제목과 파일 칸 사이
+    expect(panel().contains(recentLine)).toBe(false);
     expect(
-      recentCard.compareDocumentPosition(
-        within(panel()).getByText('새로 만들 것도 말해주세요'),
+      screen
+        .getByRole('heading', { level: 1 })
+        .compareDocumentPosition(recentLine) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      recentLine.compareDocumentPosition(
+        screen.getByRole('region', { name: '미리보기' }),
       ) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-    // 늦게 불러온 최근 견적이 새 메시지처럼 읽히지 않게 알림 영역 밖에 둔다
-    expect(log().contains(recentCard)).toBe(false);
+    fireEvent.click(
+      within(recentLine).getByRole('button', { name: '이어 할 견적 1개' }),
+    );
+    expect(recentLine.textContent).toContain('Q-261012-0003');
+
+    expect(within(panel()).getByText('말로도 만들 수 있어요')).toBeTruthy();
+    expect(panel().textContent).not.toContain('Q-261012-0003');
     expect(
       within(screen.getByRole('group', { name: '눌러서 채우기' })).getAllByRole(
         'button',
       ),
-    ).toHaveLength(2);
+    ).toHaveLength(3);
   });
 
   it('최근 견적을 불러오는 동안은 인사 · 예시를 비워 둔다(처음 온 고객 인사가 깜빡이지 않게)', () => {

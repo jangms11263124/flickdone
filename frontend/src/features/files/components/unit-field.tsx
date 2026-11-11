@@ -31,19 +31,21 @@ export function UnitField({
 }: Readonly<UnitFieldProps>) {
   // 같은 화면에 다른 단위 칸이 있어도 그룹이 섞이지 않게 name을 따로 만든다
   const name = useId();
+  // 이름은 그룹에 한 번만 붙인다. 보이는 이름 글자까지 그룹 안에서 읽히면 '단위 단위'처럼 두 번 들린다
   return (
-    <fieldset
+    <div
+      role="radiogroup"
+      aria-label={label}
+      aria-disabled={disabled || undefined}
       className={cn('flex items-center gap-4', className)}
-      disabled={disabled}
     >
-      <legend className="sr-only">{label}</legend>
       <span aria-hidden="true" className="text-label text-muted-foreground">
         {label}
       </span>
       {UNITS.map((option) => (
         <label
           key={option.value}
-          className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-label"
+          className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-label has-disabled:cursor-not-allowed has-disabled:opacity-60"
         >
           <input
             type="radio"
@@ -51,11 +53,12 @@ export function UnitField({
             value={option.value}
             checked={value === option.value}
             onChange={() => onValueChange(option.value)}
+            disabled={disabled}
             className="size-4 accent-primary"
           />
           {option.label}
         </label>
       ))}
-    </fieldset>
+    </div>
   );
 }

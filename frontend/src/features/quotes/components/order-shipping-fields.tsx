@@ -127,7 +127,7 @@ export function OrderShippingFields({
             placeholder={manualAddress ? '도로명 또는 지번 주소' : undefined}
             maxLength={SHIPPING_MAX.address1}
             autoComplete="shipping address-line1"
-            className="min-h-12 resize-none field-sizing-content max-md:min-h-18"
+            className="min-h-11 resize-none field-sizing-content max-md:min-h-18"
           />
         </Field>
         <Field label="상세 주소 (선택)" error={errors.address2}>

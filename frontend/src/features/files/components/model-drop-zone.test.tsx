@@ -5,6 +5,7 @@ import {
   fireEvent,
   render,
   screen,
+  within,
 } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ModelDropZone } from './model-drop-zone';
@@ -28,23 +29,22 @@ function fileDrag(type: string, files: File[]) {
 const FILES = [new File(['a'], 'bracket_v3.stl'), new File(['b'], 'top.obj')];
 
 describe('ModelDropZone', () => {
-  it('가운데 파일 선택, 아래 줄에 형식 · 올리기 기준과 단위(올리기 전에 고름)', () => {
+  it('가운데 파일 선택, 아래 줄에 형식 · 용량 한 줄과 단위(올리기 전에 고름)', () => {
     const onUnitChange = vi.fn();
     render(
       <ModelDropZone unit="MM" onUnitChange={onUnitChange} onFiles={vi.fn()} />,
     );
 
-    expect(screen.getByText('모델이 놓일 자리예요')).toBeTruthy();
+    expect(screen.getByText('3D 파일을 올려주세요')).toBeTruthy();
     const button = screen.getByRole('button', { name: '파일 선택' });
     expect(button.getAttribute('aria-describedby')).toBeTruthy();
     expect(
       document.getElementById(button.getAttribute('aria-describedby') ?? '')
         ?.textContent,
-    ).toContain('STL · OBJ · 파일당 최대 100MB · 여러 파일 가능');
-    expect(
-      document.getElementById(button.getAttribute('aria-describedby') ?? '')
-        ?.textContent,
-    ).toContain('200 × 125 × 210mm까지 만들 수 있어요');
+    ).toBe('STL · OBJ · 파일당 100MB까지 · 여러 파일 가능');
+    // 벽 두께 · 크기 제한은 올린 뒤 제작 검사 결과로 알려 올리기 전에는 두지 않는다 (S15P31D110-344)
+    expect(document.body.textContent).not.toContain('벽 두께');
+    expect(document.body.textContent).not.toContain('210mm');
     // 끌어다 놓기 안내는 가운데 문장 하나만 (머리 줄에 되풀이하지 않는다)
     expect(screen.getAllByText(/끌어다 놓/)).toHaveLength(1);
     // 말로 만들기를 쓸 수 없으면 파일 고르기만 안내한다. 터치 화면은 끌어다 놓기를 숨겨 "파일을 골라주세요." (5장 40번)
@@ -63,8 +63,12 @@ describe('ModelDropZone', () => {
         .parentElement?.querySelector('svg'),
     ).toBeNull();
 
-    const unit = screen.getByRole('group', { name: '단위' });
-    expect(unit).toBeTruthy();
+    // 그룹 이름은 한 번만 읽힌다(보이는 '단위' 글자는 읽지 않고 그룹 이름으로만)
+    const unit = screen.getByRole('radiogroup', { name: '단위' });
+    expect(within(unit).getByText('단위').getAttribute('aria-hidden')).toBe(
+      'true',
+    );
+    expect(unit.querySelector('legend')).toBeNull();
     fireEvent.click(screen.getByRole('radio', { name: 'inch' }));
     expect(onUnitChange).toHaveBeenCalledWith('INCH');
   });
@@ -86,6 +90,58 @@ describe('ModelDropZone', () => {
     expect(screen.getByText('고르거나').className).toContain(
       'pointer-coarse:inline',
     );
+  });
+
+  it("좁은 화면은 '파일 선택' 아래 '말로 만들기'(테두리 버튼)를 두고, 넘긴 함수가 없거나 말로 만들기를 못 쓰면 두지 않는다 (S15P31D110-344)", () => {
+    const onTextToModel = vi.fn();
+    const { rerender } = render(
+      <ModelDropZone
+        unit="MM"
+        onUnitChange={vi.fn()}
+        onFiles={vi.fn()}
+        textToModel
+        onTextToModel={onTextToModel}
+      />,
+    );
+
+    const talk = screen.getByRole('button', { name: '말로 만들기' });
+    // 넓은 화면은 오른쪽 칸 입력창이 바로 보여 숨긴다
+    expect(talk.className).toContain('lg:hidden');
+    fireEvent.click(talk);
+    expect(onTextToModel).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <ModelDropZone
+        unit="MM"
+        onUnitChange={vi.fn()}
+        onFiles={vi.fn()}
+        onTextToModel={onTextToModel}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: '말로 만들기' })).toBeNull();
+  });
+
+  it("올리는 파일이 있으면 빈 칸 안내를 거두고 '파일 더 올리기'를 테두리 버튼으로 낮춘다 (S15P31D110-344)", () => {
+    render(
+      <ModelDropZone
+        unit="MM"
+        onUnitChange={vi.fn()}
+        onFiles={vi.fn()}
+        textToModel
+        onTextToModel={vi.fn()}
+      >
+        <p>올리는 파일 목록</p>
+      </ModelDropZone>,
+    );
+
+    expect(screen.queryByText('3D 파일을 올려주세요')).toBeNull();
+    // 파일이 있으면 회원 글도 조건 글이라 말로 만들기를 안내하지 않는다
+    expect(document.body.textContent).not.toMatch(/말로/);
+    expect(screen.getByText(/더\s+골라주세요/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '파일 선택' })).toBeNull();
+    const more = screen.getByRole('button', { name: '파일 더 올리기' });
+    // 주 버튼(파랑)은 아래 다음 할 일에 양보한다 (docs/ui-rules.md 2.1)
+    expect(more.className).not.toContain('bg-primary');
   });
 
   it('파일을 끌고 들어오면 칸 전체가 놓는 자리로 바뀐다 (머리 줄은 제목만, 5장 40번)', () => {
@@ -129,7 +185,7 @@ describe('ModelDropZone', () => {
     });
 
     expect(onFiles).toHaveBeenCalledWith(FILES);
-    expect(screen.getByText('모델이 놓일 자리예요')).toBeTruthy();
+    expect(screen.getByText('3D 파일을 올려주세요')).toBeTruthy();
     expect(screen.queryByText('놓으면 바로 올라가요')).toBeNull();
   });
 
