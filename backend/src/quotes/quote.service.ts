@@ -23,6 +23,7 @@ import {
   quoteCodes,
   quoteDocument,
   supplierFromEnv,
+  type ConfigReader,
 } from '../documents/business-documents';
 import { renderPdf } from '../documents/pdf-renderer';
 import type { PolicySnapshot } from '../policy/policy.schema';
@@ -68,6 +69,7 @@ import {
   quoteListResponseSchema,
   revisionSchema,
   type EstimateCommand,
+  type FinalizedQuote,
   type RevisionCommand,
 } from './quote.schema';
 import { persistQuote, saveRevisedItems } from './quote-persistence';
@@ -452,15 +454,23 @@ export class QuoteService {
 
   /** 견적서 PDF (P1). 권한은 상세 조회와 같고, 직원이 받아도 고객용 값만 그린다 */
   async pdf(request: Request, quoteNo: string) {
-    const quote = issuedQuote(await this.get(request, quoteNo));
-    const codes = quoteCodes(quote);
-    const names = await loadMasterNames(
+    return QuoteService.documentPdf(
       this.db,
-      codes.materials,
-      codes.finishes,
+      this.config,
+      issuedQuote(await this.get(request, quoteNo)),
     );
-    // 받는 분 = 견적 소유 회원의 이름 (get이 소유·권한을 이미 확인했다). 비회원 견적은 행이 없다
-    const [owner] = await this.db
+  }
+
+  /** 견적서 PDF 파일. 권한 확인은 부르는 쪽이 한다 (조회 API, 메일 첨부 S15P31D110-362) */
+  static async documentPdf(
+    db: Db,
+    config: ConfigReader | undefined,
+    quote: FinalizedQuote,
+  ) {
+    const codes = quoteCodes(quote);
+    const names = await loadMasterNames(db, codes.materials, codes.finishes);
+    // 받는 분 = 견적 소유 회원의 이름. 비회원 견적은 행이 없다
+    const [owner] = await db
       .select({ name: s.users.name })
       .from(s.quotes)
       .innerJoin(s.users, eq(s.users.id, s.quotes.customerId))
@@ -469,7 +479,7 @@ export class QuoteService {
       fileName: `quote-${quote.quoteNo}-r${quote.revisionNo}.pdf`,
       body: await renderPdf(
         quoteDocument(quote, names, new Date(), {
-          supplier: supplierFromEnv(this.config),
+          supplier: supplierFromEnv(config),
           recipient: owner?.name ?? null,
         }),
       ),

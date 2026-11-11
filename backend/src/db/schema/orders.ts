@@ -18,7 +18,7 @@ import {
   varchar,
   type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
-import { createdAt, id, ts } from './common';
+import { bytea, createdAt, id, ts } from './common';
 import {
   actorType,
   eventSource,
@@ -254,6 +254,23 @@ export const notifications = pgTable(
       .on(t.createdAt, t.id)
       .where(sql`${t.status} IN ('PENDING', 'SENDING')`),
   ],
+);
+
+/**
+ * 메일에 붙인 PDF 저장본 (ERD 7.4 첨부, S15P31D110-362). 처음 보낼 때 만들고, 재시도·재발송은 이 파일을 그대로 보낸다.
+ * 30일 뒤 매일 정리, 회원 탈퇴 때 바로 지운다(받는 분 이름이 들어 있음)
+ */
+export const notificationDocuments = pgTable(
+  'notification_documents',
+  {
+    notificationId: uuid()
+      .primaryKey()
+      .references(() => notifications.id, { onDelete: 'cascade' }),
+    fileName: varchar({ length: 80 }).notNull(),
+    content: bytea().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('notification_documents_created_at_idx').on(t.createdAt)],
 );
 
 /** ERD 7장 발번: KST 업무일자별 카운터 (upsert … RETURNING) */

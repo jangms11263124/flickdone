@@ -163,6 +163,7 @@ erDiagram
     users ||--o{ notifications : "알림"
     orders |o--o{ notifications : "주문 알림"
     quotes |o--o{ notifications : "견적 알림"
+    notifications ||--o| notification_documents : "붙인 PDF"
 
     service_clients |o--o{ order_status_events : "외부 호출"
 ```
@@ -1428,7 +1429,7 @@ RETURNING j.attempt_id, j.attempt_deadline_at - clock_timestamp() AS remaining,
    - 환불 대기(`REFUND_REQUESTED`) 주문
    - 검토 중(`IN_REVIEW`) 견적
 4. 개인정보를 익명화한다 (`notifications.recipient_email` 포함): 이메일 → `deleted+{public_id}@withdrawn.invalid`(고유·형식 유지, 같은 이메일 재가입 가능. 이 도메인은 가입·초대 이메일 검증에서 거부한다. 거부 전에 같은 주소로 가입한 계정이 있으면 `deleted+{public_id}.{무작위 hex 12자}@withdrawn.invalid`), 이름·전화·비밀번호 해시 → null, `deleted_at`, `token_version` +1. `status`는 그대로 두고 탈퇴 여부는 `deleted_at`으로 본다
-5. 보내지 않은 `PENDING`·`SENDING` 알림은 `CANCELLED`
+5. 보내지 않은 `PENDING`·`SENDING` 알림은 `CANCELLED`. 그 회원 알림의 PDF 저장본(`notification_documents`, 받는 분 이름이 들어 있음)은 모두 지운다
    - 보장 범위: 발송기의 보내기 직전 점유 연장(7.4 보내기 2)보다 먼저 취소된 알림만 보내지 않는다. 이미 그 확인을 지나 보내는 중이던 메일은 탈퇴 뒤에 도착할 수 있고, 메일 서버가 받은 메일은 회수하지 않는다
 6. 그 회원 주문의 받는 분·배송지(`recipient_name`·`recipient_phone`·`shipping_postal_code`·`shipping_address1`·`shipping_address2`·`shipping_note`)를 null로 지운다. 동의 기록인 `shipping_privacy_agreed_at`은 남긴다. 탈퇴는 끝난 주문만 있을 때 되므로 이 쓰기는 다른 주문 쓰기와 겹치지 않는다 (S15P31D110-287)
 7. 아래 표대로 고객이 쓴 글과 파일을 정리한다
@@ -1849,6 +1850,15 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 | `created_at` | timestamptz | |
 | `sent_at` | timestamptz | |
 
+#### `notification_documents` — 메일에 붙인 PDF 저장본 (S15P31D110-362)
+
+| 컬럼 | 타입 | 설명 |
+|---|---|---|
+| `notification_id` | uuid PK, FK → notifications (`ON DELETE CASCADE`) | 알림 1건에 파일 1개 |
+| `file_name` | varchar(80) | `quote-{quoteNo}-r{revisionNo}.pdf`·`order-{orderNo}.pdf` (조회 API와 같은 이름) |
+| `content` | bytea | 보낸 PDF 그대로 |
+| `created_at` | timestamptz | 30일 뒤 정리 기준 (인덱스) |
+
 #### `daily_sequences` — 업무일자별 번호 카운터
 
 | 컬럼 | 타입 | 설명 |
@@ -1949,6 +1959,14 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 - 받는 주소는 알림을 만들 때 저장한 `recipient_email`. 내용(금액·사유·납기)은 보낼 때 DB에서 읽는다
 - 재제작 추가 청구액이 0원이면 입금 안내 없이 새 예상 납기만 보낸다
 - 제목은 `[flickdone] …`, 본문 끝에 주문·견적 화면 링크(`APP_ORIGIN` + `/orders/{orderNo}`·`/quotes/{quoteNo}`). 운영자 메모(`resolution_note`)는 넣지 않는다
+
+**PDF 첨부 (기업 추가 요구, S15P31D110-362)**
+- 견적 검토 승인·조정(`QUOTE_APPROVED`·`QUOTE_ADJUSTED`)에는 견적서, 주문 접수(`ORDER_RECEIVED`)에는 주문서를 붙인다. 반려·결제 확인·진행 알림·비밀번호 재설정·초대 메일은 붙이지 않는다
+- 파일은 조회 API(`GET /quotes/{quoteNo}/pdf`·`GET /orders/{orderNo}/pdf`)와 같은 내용·이름이다. 견적서는 알린 리비전이 지금도 현재 리비전이고 가격이 확정됐을 때만 붙이고, 그사이 견적이 바뀌었으면 첨부 없이 보낸다
+- 처음 보낼 때 만들어 `notification_documents`에 저장한 뒤 보낸다. 재시도는 저장본을 그대로 보낸다 → 고객이 받는 파일(출력일 포함)이 바뀌지 않음
+- 저장은 내 점유(`status = 'SENDING' AND send_token = :mine`)인 알림 행을 `FOR SHARE`로 잠근 채 한다. 탈퇴가 먼저 취소했으면 저장하지 않는다
+- 저장본은 만든 지 30일 뒤 매일 정리 작업이 지운다(첫 회차는 서버 시작 1분 뒤). 탈퇴하면 바로 지운다(5.11)
+- PDF를 만들다 난 오류는 DB 장애와 같이 그 회차 발송을 멈추고 점유 만료 뒤 다시 집는다
 
 **중복 발송**
 - 동시 발송은 막고 중복은 최소화한다
@@ -2158,6 +2176,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 | `refresh_tokens`, `user_tokens`, `guest_sessions`, `service_clients`의 `token_hash` unique | 토큰 조회·충돌 방지 |
 | `notifications (dedupe_key)` unique | 같은 알림 행 중복 생성 방지 (발송 중복은 7.4) |
 | `notifications (created_at, id)` 부분 인덱스 (`status IN ('PENDING','SENDING')`인 행만) | 발송기가 보낼 알림만 빠르게 찾음 (7.4 집기). 보낸 알림이 쌓여도 커지지 않음 |
+| `notification_documents (created_at)` | 30일 지난 PDF 저장본 정리 (7.4 PDF 첨부) |
 | `outbox_events (available_at)` 부분 인덱스 (`status = 'PENDING'`인 행만) | 발행기가 1초마다 보낼 행만 빠르게 찾음 (3.11 발행기). 보낸 행이 쌓여도 커지지 않음 |
 | `uploaded_files (deleted_at)` 부분 인덱스 (`deleted_at IS NOT NULL AND purged_at IS NULL`인 행만) | 원본 삭제 작업이 지울 파일만 빠르게 찾음 (1.3). 지운 파일이 쌓여도 커지지 않음 |
 | `quote_revisions (quote_id, id)` unique + `review_tasks`, `orders`의 `(quote_id, quote_revision_id)` → `quote_revisions (quote_id, id)` 복합 FK | 리비전이 실제로 그 견적에 속하는지 DB에서 보장 |

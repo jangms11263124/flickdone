@@ -1,6 +1,5 @@
 import { existsSync } from 'node:fs';
 import { HttpStatus } from '@nestjs/common';
-import type { ConfigService } from '@nestjs/config';
 import { inArray } from 'drizzle-orm';
 import { ApiError } from '../common/api-error';
 import type { Tx } from '../common/idempotency.service';
@@ -138,12 +137,19 @@ export type Supplier = {
 /** 표 위에 쓰는 양쪽: 공급자와 받는 분(회원 이름. 비회원 견적·이름 없음은 `-`) */
 export type Parties = { supplier: Supplier; recipient: string | null };
 
-export function supplierFromEnv(config?: ConfigService): Supplier {
-  const seal = config?.get<string>('SUPPLIER_SEAL_IMAGE');
+/** 타입을 붙인 ConfigService<Env, true>(알림 발송기)와 붙이지 않은 것을 함께 받는다 */
+export type ConfigReader = { get(key: string): unknown };
+
+export function supplierFromEnv(config?: ConfigReader): Supplier {
+  const read = (key: string) => {
+    const value = config?.get(key);
+    return typeof value === 'string' ? value : undefined;
+  };
+  const seal = read('SUPPLIER_SEAL_IMAGE');
   return {
-    name: config?.get<string>('SUPPLIER_NAME'),
-    businessNumber: config?.get<string>('SUPPLIER_BUSINESS_NUMBER'),
-    address: config?.get<string>('SUPPLIER_ADDRESS'),
+    name: read('SUPPLIER_NAME'),
+    businessNumber: read('SUPPLIER_BUSINESS_NUMBER'),
+    address: read('SUPPLIER_ADDRESS'),
     sealImage: seal && existsSync(seal) ? seal : undefined, // 파일이 없으면 직인만 빼고 만든다
   };
 }
@@ -163,14 +169,20 @@ function partyMeta({ supplier, recipient }: Parties): [string, string][] {
 }
 
 /** 견적서는 가격이 확정된 리비전만 (api.md 5장 목록의 totalWithVat와 같은 기준) */
+export function isIssuedQuote(
+  detail: FinalizedQuote | { status: string },
+): detail is FinalizedQuote {
+  return (
+    'revisionNo' in detail &&
+    detail.status in QUOTE_STATUS &&
+    detail.items.every((item) => item.price !== null)
+  );
+}
+
 export function issuedQuote(
   detail: FinalizedQuote | { status: string },
 ): FinalizedQuote {
-  const priced =
-    'revisionNo' in detail &&
-    detail.status in QUOTE_STATUS &&
-    detail.items.every((item) => item.price !== null);
-  if (!priced)
+  if (!isIssuedQuote(detail))
     throw new ApiError(
       HttpStatus.CONFLICT,
       'QUOTE_PDF_UNAVAILABLE',

@@ -20,9 +20,12 @@ import {
   type SQL,
 } from 'drizzle-orm';
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
+import type { Tx } from '../common/idempotency.service';
 import type { Env } from '../config/env';
 import { DRIZZLE, type Db } from '../db/drizzle.module';
+import { isIssuedQuote } from '../documents/business-documents';
 import {
+  notificationDocuments,
   notifications,
   orders,
   orderStatusEvents,
@@ -32,6 +35,9 @@ import {
   reviewTasks,
 } from '../db/schema';
 import { errorCode, Mailer, type Mail } from '../mail/mailer';
+import { OrderQueryService } from '../orders/order-query.service';
+import { QuoteService } from '../quotes/quote.service';
+import { readFinalizedQuote } from '../quotes/quote-read';
 import { remakeVatKrw } from '../orders/order-remake';
 import {
   hasTemplate,
@@ -45,6 +51,12 @@ type Notification = typeof notifications.$inferSelect;
 type Claimed = Notification & { sendToken: string };
 
 const MAX_ATTEMPTS = 5;
+/** PDF를 붙이는 알림 종류 (S15P31D110-362). 반려·결제 확인 등은 붙이지 않는다 */
+const ATTACHED: Partial<Record<string, 'QUOTE' | 'ORDER'>> = {
+  QUOTE_APPROVED: 'QUOTE',
+  QUOTE_ADJUSTED: 'QUOTE',
+  ORDER_RECEIVED: 'ORDER',
+};
 const lease = () => sql`now() + interval '2 minutes'`; // 메일 호출 제한(SEND_TIMEOUT_MS 30초) + 기록보다 충분히 길게
 /** n번째 실패 뒤 다시 보낼 때까지: 1·5·15분, 4번째부터 60분 */
 const retryMinutes = (attempt: number) => [1, 5, 15][attempt - 1] ?? 60;
@@ -244,6 +256,7 @@ export class NotificationSender
     let mail: Mail | undefined;
     try {
       mail = await this.render(row);
+      if (mail) mail = await this.attach(row, mail);
     } catch (error) {
       // 참조 행·필수 값이 없을 때만 이 알림의 실패. DB 장애 등은 위로 올려 drain이 멈추고 원인을 남긴다
       if (error instanceof MissingFactError)
@@ -320,6 +333,85 @@ export class NotificationSender
       this.logger.warn(
         `알림 발송 실패 ${row.id} ${row.template} 시도 ${row.attempts}: ${code}`,
       );
+  }
+
+  /** 견적서·주문서 PDF를 붙인다. 처음 보낼 때 만들어 저장하고, 재시도·재발송은 저장본을 그대로 보낸다 (ERD 7.4 첨부) */
+  private async attach(row: Claimed, mail: Mail): Promise<Mail> {
+    const doc = await this.storedDocument(row.id);
+    const saved = doc ?? (await this.saveDocument(row));
+    if (!saved) return mail;
+    return {
+      ...mail,
+      attachments: [
+        {
+          filename: saved.fileName,
+          content: saved.content,
+          contentType: 'application/pdf',
+        },
+      ],
+    };
+  }
+
+  private async storedDocument(notificationId: string, db: Db | Tx = this.db) {
+    const [doc] = await db
+      .select()
+      .from(notificationDocuments)
+      .where(eq(notificationDocuments.notificationId, notificationId));
+    return doc;
+  }
+
+  /**
+   * 내가 집은 알림 행을 공유 잠금한 채 저장한다: 탈퇴가 먼저 취소했으면 저장하지 않고(받는 분 이름이 든 파일),
+   * 저장이 먼저면 탈퇴가 기다렸다가 지운다 (account-withdrawal.ts)
+   */
+  private async saveDocument(row: Claimed) {
+    const pdf = await this.renderDocument(row);
+    if (!pdf) return undefined;
+    return this.db.transaction(async (tx) => {
+      const [mine] = await tx
+        .select({ id: notifications.id })
+        .from(notifications)
+        .where(
+          and(
+            eq(notifications.id, row.id),
+            eq(notifications.status, 'SENDING'),
+            eq(notifications.sendToken, row.sendToken),
+          ),
+        )
+        .for('share');
+      if (!mine) return undefined; // 보내기 직전 확인(record)에서 걸러져 보내지 않는다
+      await tx
+        .insert(notificationDocuments)
+        .values({
+          notificationId: row.id,
+          fileName: pdf.fileName,
+          content: pdf.body,
+        })
+        .onConflictDoNothing();
+      return this.storedDocument(row.id, tx);
+    });
+  }
+
+  /** 붙일 문서가 없는 종류는 undefined. 승인·조정 뒤 견적이 다시 바뀌었으면 알린 리비전이 아니므로 붙이지 않는다 */
+  private async renderDocument(row: Notification) {
+    const kind = ATTACHED[row.template];
+    if (kind === 'ORDER' && row.orderId)
+      return OrderQueryService.documentPdf(this.db, this.config, row.orderId);
+    if (kind !== 'QUOTE' || !row.quoteId) return undefined;
+    const quoteId = row.quoteId;
+    const quote = await this.db.transaction(
+      async (tx) => {
+        const [found] = await tx
+          .select()
+          .from(quotes)
+          .where(eq(quotes.id, quoteId));
+        if (found?.currentRevisionNo !== seqOf(row.dedupeKey)) return undefined;
+        return readFinalizedQuote(tx, found);
+      },
+      { isolationLevel: 'repeatable read', accessMode: 'read only' },
+    );
+    if (!quote || !isIssuedQuote(quote)) return undefined;
+    return QuoteService.documentPdf(this.db, this.config, quote);
   }
 
   /** 받는 주소는 알림을 만들 때 저장한 주소. 내용은 지금 DB 값으로 만든다. 모르는 종류면 undefined */
