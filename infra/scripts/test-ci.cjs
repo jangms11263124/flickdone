@@ -50,6 +50,23 @@ assert.ok(
 );
 assert.equal(ci['runner-check'].rules[0].when, 'on_success');
 const maintenance = 'python3 infra/scripts/maintain-runner-storage.py';
+const runnerMetrics = ci['runner-metrics-setup'];
+assert.equal(runnerMetrics.rules.length, 1);
+assert.equal(runnerMetrics.rules[0].when, 'manual');
+assert.equal(runnerMetrics.rules[0].allow_failure, true);
+assert.ok(runnerMetrics.rules[0].if.includes('$CI_COMMIT_BRANCH == "develop"'));
+assert.ok(runnerMetrics.rules[0].if.includes('$CI_COMMIT_REF_PROTECTED == "true"'));
+assert.ok(runnerMetrics.rules[0].if.includes('$CI_PIPELINE_SOURCE != "merge_request_event"'));
+assert.equal(runnerMetrics.resource_group, 'runner-metrics');
+assert.deepEqual(runnerMetrics.script, ['bash infra/scripts/setup-runner-metrics.sh']);
+const runnerCollector = yaml.load(fs.readFileSync('infra/logging/runner-metrics.compose.yml', 'utf8'));
+assert.equal(runnerCollector.services.metrics.user, '473:473');
+assert.equal(runnerCollector.services.metrics.privileged, undefined);
+assert.equal(runnerCollector.services.metrics.ports, undefined);
+assert.deepEqual(runnerCollector.services.metrics.cap_drop, ['ALL']);
+assert.equal(runnerCollector.services.prepare.network_mode, 'none');
+assert.deepEqual(runnerCollector.services.prepare.cap_add, ['CHOWN']);
+assert.ok(runnerCollector.services.prepare.volumes.every((v) => !v.startsWith('/')));
 assert.ok(ci['runner-check'].script.includes(maintenance));
 assert.ok(
   !ci['runner-check'].script.some((command) =>

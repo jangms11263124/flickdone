@@ -82,6 +82,18 @@ qa-ssh-check:
     DEPLOY_SSH_KEY: $QA_DEPLOY_SSH_KEY
 
 # shortcut: 한 Runner의 디스크에 수동 보관하며, Runner를 늘리면 공용 저장소로 전환한다
+runner-metrics-setup:
+  stage: check
+  tags: [d110]
+  needs: []
+  resource_group: runner-metrics
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "develop" && $CI_COMMIT_REF_PROTECTED == "true" && $CI_PIPELINE_SOURCE != "merge_request_event"'
+      when: manual
+      allow_failure: true
+  script:
+    - bash infra/scripts/setup-runner-metrics.sh
+
 runner-check:
   stage: check
   tags:
