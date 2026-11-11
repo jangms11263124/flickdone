@@ -130,8 +130,14 @@ describe('QuoteOrder', () => {
       quoteSheetFixture({
         items: [
           sheetItem(1, [
-            dfmCheck({ ruleCode: 'MIN_WALL', measured: 0.5, threshold: 0.6 }),
-            dfmCheck({ ruleCode: 'OVERHANG' }),
+            dfmCheck({
+              ruleCode: 'MIN_WALL',
+              ackRequired: true,
+              measured: 0.5,
+              threshold: 0.6,
+            }),
+            dfmCheck({ ruleCode: 'OVERHANG', ackRequired: true }),
+            dfmCheck({ ruleCode: 'MIN_FEATURE', ackRequired: false }),
           ]),
           sheetItem(2),
         ],
@@ -153,6 +159,7 @@ describe('QuoteOrder', () => {
         .getAttribute('href'),
     ).toBe('/quotes/Q-1');
     expect(confirmButton()).toHaveProperty('disabled', true);
+    expect(screen.queryByRole('checkbox', { name: /미세 피처/ })).toBeNull();
     expect(blockedNote().textContent).toBe(
       '경고 2개를 더 확인하면 주문을 확정할 수 있어요.',
     );
@@ -178,6 +185,35 @@ describe('QuoteOrder', () => {
       quoteNo: 'Q-1',
       revisionNo: 2,
       acknowledgeDfmWarnings: true,
+      ...SHIPPING_SENT,
+    });
+  });
+
+  it('안내용 WARN만 있으면 경고 동의 없이 주문하고 경고 확인 값을 보내지 않는다', async () => {
+    const calls = backend(
+      quoteSheetFixture({
+        items: [
+          sheetItem(1, [
+            dfmCheck({ ruleCode: 'MIN_FEATURE', ackRequired: false }),
+          ]),
+        ],
+      }),
+    );
+    render(<QuoteOrder />);
+
+    await screen.findByRole('heading', { name: '주문 확정' });
+    expect(screen.queryByRole('checkbox', { name: /미세 피처/ })).toBeNull();
+    fireEvent.click(screen.getByRole('checkbox', { name: /품목 · 수량/ }));
+    await fillShipping();
+    expect(confirmButton()).toHaveProperty('disabled', false);
+    fireEvent.click(confirmButton());
+
+    await waitFor(() =>
+      expect(router.push).toHaveBeenCalledWith('/orders/ORD-1?placed=1'),
+    );
+    expect(calls.at(-1)?.body).toEqual({
+      quoteNo: 'Q-1',
+      revisionNo: 2,
       ...SHIPPING_SENT,
     });
   });
@@ -519,6 +555,7 @@ describe('QuoteOrder 변경 신호 (DFM 설명이 AI 문구로 바뀜, F2-04)', 
         sheetItem(1, [
           dfmCheck({
             ruleCode: 'MIN_WALL',
+            ackRequired: true,
             measured: 0.45,
             threshold: 0.6,
             explanation:

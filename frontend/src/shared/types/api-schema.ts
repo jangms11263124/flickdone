@@ -3587,6 +3587,8 @@ export interface operations {
                        * @enum {string}
                        */
                       explanationSource: 'DEFAULT' | 'AI';
+                      /** @description 주문할 때 고객 동의가 필요한 경고면 true. WARN이어도 핀 없는 미세 피처 안내는 false, PASS·FAIL은 false */
+                      ackRequired: boolean;
                     }[];
                   };
                 }[];
@@ -4083,6 +4085,8 @@ export interface operations {
                    * @enum {string}
                    */
                   explanationSource: 'DEFAULT' | 'AI';
+                  /** @description 주문할 때 고객 동의가 필요한 경고면 true. WARN이어도 핀 없는 미세 피처 안내는 false, PASS·FAIL은 false */
+                  ackRequired: boolean;
                 }[];
               };
             }[];
@@ -4362,6 +4366,8 @@ export interface operations {
                    * @enum {string}
                    */
                   explanationSource: 'DEFAULT' | 'AI';
+                  /** @description 주문할 때 고객 동의가 필요한 경고면 true. WARN이어도 핀 없는 미세 피처 안내는 false, PASS·FAIL은 false */
+                  ackRequired: boolean;
                 }[];
               };
             }[];
@@ -4779,6 +4785,8 @@ export interface operations {
                    * @enum {string}
                    */
                   explanationSource: 'DEFAULT' | 'AI';
+                  /** @description 주문할 때 고객 동의가 필요한 경고면 true. WARN이어도 핀 없는 미세 피처 안내는 false, PASS·FAIL은 false */
+                  ackRequired: boolean;
                 }[];
               };
             }[];
@@ -5075,6 +5083,8 @@ export interface operations {
                    * @enum {string}
                    */
                   explanationSource: 'DEFAULT' | 'AI';
+                  /** @description 주문할 때 고객 동의가 필요한 경고면 true. WARN이어도 핀 없는 미세 피처 안내는 false, PASS·FAIL은 false */
+                  ackRequired: boolean;
                 }[];
               };
               /** @description 운영자·관리자만 */
@@ -5801,6 +5811,13 @@ export interface operations {
                     | 'REFUNDED';
                   chargeAmount: number;
                   currency: string;
+                  /**
+                   * Format: date
+                   * @description 입금 기한(KST 날짜, 그날 23:59:59까지). 주문일 다음 영업일부터 세어 3영업일째 (정책 CALENDAR 휴일·주말 제외). 주문 때 저장한 값
+                   */
+                  paymentDueDate: string;
+                  /** @description 입금 기한 지남. paymentStatus가 UNPAID이고 취소·반려가 아니며 오늘(KST)이 기한보다 뒤일 때만 true. 표시용이며 자동 취소하지 않는다 */
+                  paymentOverdue: boolean;
                   /** @description 품목 번호가 가장 작은 품목의 파일 이름 */
                   firstFileName: string | null;
                   /** @description 품목 수량 합계 */
@@ -5970,6 +5987,11 @@ export interface operations {
             chargeAmount: number;
             reviewFlags: string[];
             leadTimeBusinessDays: number;
+            /**
+             * Format: date
+             * @description 입금 기한(KST 날짜, 그날 23:59:59까지). 주문일 다음 영업일부터 세어 3영업일째 (정책 CALENDAR 휴일·주말 제외)
+             */
+            paymentDueDate: string;
           };
         };
       };
@@ -6933,6 +6955,13 @@ export interface operations {
                   | 'REFUNDED';
                 chargeAmount: number;
                 currency: string;
+                /**
+                 * Format: date
+                 * @description 입금 기한(KST 날짜, 그날 23:59:59까지). 주문일 다음 영업일부터 세어 3영업일째 (정책 CALENDAR 휴일·주말 제외). 주문 때 저장한 값
+                 */
+                paymentDueDate: string;
+                /** @description 입금 기한 지남. paymentStatus가 UNPAID이고 취소·반려가 아니며 오늘(KST)이 기한보다 뒤일 때만 true. 표시용이며 자동 취소하지 않는다 */
+                paymentOverdue: boolean;
                 quote: {
                   quoteNo: string;
                   revisionNo: number;

@@ -18,15 +18,15 @@ export type WarnedItem = {
 };
 
 /**
- * 주문할 때 하나씩 확인할 DFM 경고(WARN). 경고가 있는 품목은 warned, 없는 품목은 clean에 제목만 둔다.
- * 확인하면 서버가 품목마다 WARN 규칙을 기록하고, 그 경고 때문에 실패한 재제작은 고객 귀책이 된다 (docs/erd.md 6.6 재제작)
+ * 주문할 때 동의가 필요한 DFM 항목(ackRequired). 동의 대상이 있는 품목은 warned, 없는 품목은 clean에 제목만 둔다.
+ * 확인하면 서버가 품목마다 동의한 규칙을 기록하고, 그 경고 때문에 실패한 재제작은 고객 귀책이 된다 (docs/erd.md 6.6 재제작)
  */
 export function orderWarnings(items: readonly QuoteSheetItem[]) {
   const warned: WarnedItem[] = [];
   const clean: string[] = [];
   for (const item of items) {
     const warnings = item.dfm.checks.flatMap((check, index) =>
-      check.verdict === 'WARN'
+      check.ackRequired
         ? [
             {
               key: `${item.itemNo}:${index}`,
