@@ -677,7 +677,7 @@ RETURNING j.attempt_id, j.attempt_deadline_at - clock_timestamp() AS remaining,
 | `needs_review` | bool | AI 해석이 주의 키워드·사양서 못 읽음·사양서 치수 다름을 만남, 또는 회차 상한의 마지막 회차가 미해결 (4.4) |
 | `source_order_id` | uuid FK → orders | 재주문으로 만든 경우 원래 주문 |
 | `current_revision_no` | int | `DRAFT`는 null |
-| `expires_at` | timestamptz | `QUOTED`가 될 때마다 + 14일 |
+| `expires_at` | timestamptz | `QUOTED`가 될 때마다 + `PRICING.quote_validity_days`(기본 14)일 (4.17) |
 | `created_at` `updated_at` | timestamptz | |
 | `deleted_at` | timestamptz | `DRAFT` 버리기 (soft delete) |
 
@@ -1152,7 +1152,8 @@ RETURNING j.attempt_id, j.attempt_deadline_at - clock_timestamp() AS remaining,
 
 ### 4.17 유효기간
 
-- 견적이 `QUOTED`가 될 때마다(최초 확정·검토 승인·옵션 변경) `expires_at` = 그 시각 + 14 × 24시간
+- 견적이 `QUOTED`가 될 때마다(최초 확정·검토 승인·검토 조정·옵션 변경) `expires_at` = 그 시각 + `PRICING.quote_validity_days`(기본 14) × 24시간
+  - 일수는 그 시각의 활성 정책 값이다. 검토 승인도 검토 대상 리비전의 정책이 아니라 승인 시각의 활성 정책을 읽는다
 - 날짜 단위로 올리거나 자정에 맞추지 않는다 (예: 2026-10-20 14:30 KST 확정 → 2026-11-03 14:30 KST)
 - 만료 작업: 기한이 지났거나(`expires_at <= now()`) 기한이 없는 `QUOTED`를 `EXPIRED`로 바꾸는 한 문장, 1시간마다 (서버가 켜지고 1분 뒤 첫 실행). 아래 요청의 만료 판단과 같은 조건
   - 다른 요청이 잠근 견적은 `FOR UPDATE SKIP LOCKED`로 건너뛰고 다음 실행에서 처리한다
@@ -2085,6 +2086,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 - `PRICING.default_machine_code`가 활성 장비이다
 - 그 장비의 `default_layer_height_mm`이 `layer_heights_mm`에 있다
 - 모든 활성 재질에 그 장비와 겹치는 레이어 두께가 1개 이상 있다 (8.5)
+- `RAG.default_when_no_match`가 `clamp_min` 이상 `clamp_max` 이하다 (일치 이력이 없을 때 이 값을 그대로 쓰므로)
 
 ### 8.3 정책 설정 키 (`policy_settings`)
 
