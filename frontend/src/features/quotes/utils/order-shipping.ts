@@ -75,13 +75,17 @@ export function initialShipping(
   };
 }
 
-/** 직접 입력한 우편번호에서 숫자만 남긴다(전각 숫자는 반각으로, 공백 · 하이픈은 지운다). 자릿수는 검증이 알린다 */
+/**
+ * 직접 입력한 우편번호에서 숫자만 남기고(전각 숫자는 반각으로, 공백 · 하이픈은 지운다) 5자리까지 둔다.
+ * 6자리를 넘게 쳐도 입력 중에 바로 멈춘다. 모자란 자릿수는 검증이 알린다
+ */
 export function postalCodeInput(value: string): string {
   return value
     .replace(/[０-９]/g, (digit) =>
       String.fromCharCode(digit.charCodeAt(0) - 0xfee0),
     )
-    .replace(/\D/g, '');
+    .replace(/\D/g, '')
+    .slice(0, 5);
 }
 
 /** 직접 입력한 기본 주소는 한 줄이다. 붙여 넣은 줄바꿈은 띄어쓰기 하나로 바꾼다 */

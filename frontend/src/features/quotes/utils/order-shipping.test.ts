@@ -114,6 +114,9 @@ describe('validateShipping', () => {
     it('입력한 우편번호는 숫자만, 주소는 한 줄로 남긴다', () => {
       expect(postalCodeInput(' 06-220 ')).toBe('06220');
       expect(postalCodeInput('０６２２０')).toBe('06220');
+      // 숫자만 남긴 뒤 5자리까지 (6자리째는 입력 중에 들어가지 않는다)
+      expect(postalCodeInput('062201')).toBe('06220');
+      expect(postalCodeInput('06-2201')).toBe('06220');
       expect(address1Input('서울 강남구\r\n  테헤란로 212')).toBe(
         '서울 강남구 테헤란로 212',
       );

@@ -307,6 +307,9 @@ describe('QuoteOrder', () => {
     // 하이픈 · 공백은 지우고, 붙여 넣은 줄바꿈은 한 칸 띄어쓰기로
     fireEvent.change(postal, { target: { value: '06-220' } });
     expect(postal).toHaveProperty('value', '06220');
+    // 5자리를 넘게 치면 더 들어가지 않는다
+    fireEvent.change(postal, { target: { value: '062201' } });
+    expect(postal).toHaveProperty('value', '06220');
     fireEvent.change(address, {
       target: { value: '서울 강남구\n테헤란로 212' },
     });
