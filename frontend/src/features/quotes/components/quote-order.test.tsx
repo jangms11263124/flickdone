@@ -269,6 +269,63 @@ describe('QuoteOrder', () => {
     });
   });
 
+  it('주소 찾기에서 직접 입력하기를 고르면 우편번호 · 주소를 입력해 서버 규칙대로 주문한다', async () => {
+    const calls = backend(quoteSheetFixture());
+    render(<QuoteOrder />);
+    await screen.findByRole('heading', { name: '주문 확정' });
+    fireEvent.click(screen.getByRole('checkbox', { name: /품목 · 수량/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /배송 정보 수집/ }));
+    const postal = screen.getByRole('textbox', { name: '우편번호' });
+    const address = screen.getByRole('textbox', { name: '주소' });
+    expect(postal).toHaveProperty('readOnly', true);
+
+    // 빈 채로 내면 주소 찾기를 안내한다. 직접 입력으로 바꾸면 그 안내는 맞지 않아 지운다
+    fireEvent.click(confirmButton());
+    expect(screen.getByText('주소 찾기로 주소를 골라주세요.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '주소 찾기' }));
+    fireEvent.click(
+      await screen.findByRole('button', { name: '직접 입력하기' }),
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(postal));
+    expect(postal).toHaveProperty('readOnly', false);
+    expect(address).toHaveProperty('readOnly', false);
+    expect(screen.queryByText('주소 찾기로 주소를 골라주세요.')).toBeNull();
+    // 직접 입력하는 칸은 눌러도 주소 찾기를 열지 않는다
+    fireEvent.click(postal);
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    fireEvent.click(confirmButton());
+    expect(document.activeElement).toBe(postal);
+    expect(screen.getByText('우편번호를 입력해주세요.')).toBeTruthy();
+    expect(screen.getByText('주소를 입력해주세요.')).toBeTruthy();
+
+    fireEvent.change(postal, { target: { value: '0622' } });
+    fireEvent.click(confirmButton());
+    expect(screen.getByText('우편번호 5자리를 입력해주세요.')).toBeTruthy();
+
+    // 하이픈 · 공백은 지우고, 붙여 넣은 줄바꿈은 한 칸 띄어쓰기로
+    fireEvent.change(postal, { target: { value: '06-220' } });
+    expect(postal).toHaveProperty('value', '06220');
+    // 5자리를 넘게 치면 더 들어가지 않는다
+    fireEvent.change(postal, { target: { value: '062201' } });
+    expect(postal).toHaveProperty('value', '06220');
+    fireEvent.change(address, {
+      target: { value: '서울 강남구\n테헤란로 212' },
+    });
+    expect(address).toHaveProperty('value', '서울 강남구 테헤란로 212');
+    expect(screen.queryByText('주소를 입력해주세요.')).toBeNull();
+    fireEvent.click(confirmButton());
+
+    await waitFor(() => expect(router.push).toHaveBeenCalled());
+    expect(calls.at(-1)?.body).toMatchObject({
+      shipping: {
+        ...SHIPPING_SENT.shipping,
+        address1: '서울 강남구 테헤란로 212',
+      },
+    });
+  });
+
   it('빈 칸 · 형식 오류는 칸 오류로 보이고 첫 오류 칸으로 포커스를 옮기며 보내지 않는다', async () => {
     useSessionStore.setState({ user: null });
     const calls = backend(quoteSheetFixture());

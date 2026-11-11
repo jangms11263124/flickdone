@@ -45,6 +45,8 @@ export function usePlaceOrder(quote: QuoteSheet) {
   const place = (
     input: PlaceOrderInput,
     onInvalidFields?: (errors: ServerFieldErrors) => void,
+    /** 우편번호 · 주소를 직접 입력했으면 거절 문구를 '다시 찾기' 대신 '다시 확인'으로 */
+    manualAddress = false,
   ) => {
     if (sending.current) return;
     sending.current = true;
@@ -73,7 +75,10 @@ export function usePlaceOrder(quote: QuoteSheet) {
         ) {
           key.current = null;
         }
-        const fieldErrors = shippingServerErrors(invalidFields(error));
+        const fieldErrors = shippingServerErrors(
+          invalidFields(error),
+          manualAddress,
+        );
         if (onInvalidFields && Object.keys(fieldErrors).length > 0) {
           onInvalidFields(fieldErrors);
         } else {

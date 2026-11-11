@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -8,7 +9,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCurrentNavSection } from '@/components/layout/nav-section-store';
 import { setAccessToken } from '@/lib/api';
 import { apiError, fakeBackend, json } from '@/lib/api/test-backend';
@@ -53,8 +54,17 @@ function inReview(
 const itemList = () => screen.getByRole('list', { name: /견적 품목/ });
 const rows = () => within(itemList()).getAllByRole('listitem');
 
+// 예상 회신(2026-10-21 18:00 KST) 전으로 시계를 고정한다. 타이머는 진짜로 두어 비동기 기다림은 그대로 돈다
+beforeEach(() => {
+  vi.useFakeTimers({
+    toFake: ['Date'],
+    now: Date.parse('2026-10-20T00:00:00Z'),
+  });
+});
+
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   push.mockClear();
 });
@@ -120,6 +130,37 @@ describe('QuoteReview', () => {
     expect(screen.getByText('견적 전체를 확인하고 있어요.')).toBeTruthy();
     expect(screen.queryByText('검토 대상')).toBeNull();
     expect(rows()).toHaveLength(3);
+  });
+
+  it('예상 회신 시각이 지났으면 지난 시각 대신 늦어진다고 알린다', () => {
+    vi.setSystemTime(Date.parse('2026-10-22T00:00:00Z'));
+    render(<QuoteReview quote={inReview([1])} names={null} />);
+
+    expect(screen.queryByText(/예상 회신/)).toBeNull();
+    expect(screen.queryByText(/18:00까지/)).toBeNull();
+    const region = screen.getByRole('region', {
+      name: '운영자가 확인하고 있어요',
+    });
+    expect(within(region).getByText('예상보다 늦어지고 있어요.')).toBeTruthy();
+    expect(
+      within(region).getByText('확인이 끝나면 메일로 알려드릴게요.'),
+    ).toBeTruthy();
+  });
+
+  it('화면을 띄워 둔 채 예상 회신 시각이 지나면 늦어진다는 안내로 바꾼다', () => {
+    vi.useFakeTimers({
+      toFake: ['Date', 'setTimeout', 'clearTimeout'],
+      now: Date.parse('2026-10-21T08:59:00Z'),
+    });
+    render(<QuoteReview quote={inReview([1])} names={null} />);
+    expect(screen.getByText('10월 21일 (수) 18:00까지')).toBeTruthy();
+
+    act(() => vi.advanceTimersByTime(59_000));
+    expect(screen.getByText('10월 21일 (수) 18:00까지')).toBeTruthy();
+
+    act(() => vi.advanceTimersByTime(1_001));
+    expect(screen.queryByText('10월 21일 (수) 18:00까지')).toBeNull();
+    expect(screen.getByText('예상보다 늦어지고 있어요.')).toBeTruthy();
   });
 
   it('예상 회신 시점이 없으면 그 줄을 뺀다', () => {

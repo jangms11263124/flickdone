@@ -52,6 +52,12 @@ export const SHIPPING_MESSAGES = {
   phoneFormat: PHONE_FORMAT_MESSAGE,
   address: '주소 찾기로 주소를 골라주세요.',
   addressAgain: '주소를 다시 찾아주세요.',
+  // 직접 입력할 때 (주소 찾기를 불러오지 못하거나 찾는 주소가 없을 때)
+  postalCodeEmpty: '우편번호를 입력해주세요.',
+  postalCodeFormat: '우편번호 5자리를 입력해주세요.',
+  address1Empty: '주소를 입력해주세요.',
+  postalCodeAgain: '우편번호를 다시 확인해주세요.',
+  address1Again: '주소를 다시 확인해주세요.',
   tooLong: (max: number) => `${max}자까지 입력할 수 있어요.`,
 } as const;
 
@@ -70,11 +76,31 @@ export function initialShipping(
 }
 
 /**
+ * 직접 입력한 우편번호에서 숫자만 남기고(전각 숫자는 반각으로, 공백 · 하이픈은 지운다) 5자리까지 둔다.
+ * 6자리를 넘게 쳐도 입력 중에 바로 멈춘다. 모자란 자릿수는 검증이 알린다
+ */
+export function postalCodeInput(value: string): string {
+  return value
+    .replace(/[０-９]/g, (digit) =>
+      String.fromCharCode(digit.charCodeAt(0) - 0xfee0),
+    )
+    .replace(/\D/g, '')
+    .slice(0, 5);
+}
+
+/** 직접 입력한 기본 주소는 한 줄이다. 붙여 넣은 줄바꿈은 띄어쓰기 하나로 바꾼다 */
+export function address1Input(value: string): string {
+  return value.replace(/\s*[\r\n]+\s*/g, ' ');
+}
+
+/**
  * 받는 분 · 배송지 검증. 상세 주소 · 배송 요청은 비워도 된다.
- * 우편번호 · 주소는 주소 찾기로만 채우므로 빠지면 주소 찾기를 안내한다
+ * 주소 찾기로 채울 때는 우편번호 · 주소가 빠지면 우편번호 칸 하나에 주소 찾기를 안내한다.
+ * 직접 입력(manualAddress)이면 서버 규칙(우편번호 숫자 5자리, 주소 1~200자)대로 칸마다 알린다
  */
 export function validateShipping(
   values: ShippingValues,
+  manualAddress = false,
 ): FieldErrors<ShippingField> {
   const errors: FieldErrors<ShippingField> = {};
   const name = values.recipientName.trim();
@@ -88,9 +114,18 @@ export function validateShipping(
   if (!phone) errors.phone = SHIPPING_MESSAGES.phoneEmpty;
   else if (!isPhoneFormat(phone)) errors.phone = SHIPPING_MESSAGES.phoneFormat;
 
-  if (!values.postalCode || !values.address1.trim()) {
+  const postalCode = values.postalCode.trim();
+  const address1 = values.address1.trim();
+  if (manualAddress) {
+    if (!postalCode) errors.postalCode = SHIPPING_MESSAGES.postalCodeEmpty;
+    else if (!POSTAL_CODE_PATTERN.test(postalCode))
+      errors.postalCode = SHIPPING_MESSAGES.postalCodeFormat;
+    if (!address1) errors.address1 = SHIPPING_MESSAGES.address1Empty;
+    else if (address1.length > SHIPPING_MAX.address1)
+      errors.address1 = SHIPPING_MESSAGES.tooLong(SHIPPING_MAX.address1);
+  } else if (!postalCode || !address1) {
     errors.postalCode = SHIPPING_MESSAGES.address;
-  } else if (!POSTAL_CODE_PATTERN.test(values.postalCode)) {
+  } else if (!POSTAL_CODE_PATTERN.test(postalCode)) {
     errors.postalCode = SHIPPING_MESSAGES.addressAgain;
   }
 
@@ -108,7 +143,7 @@ export function shippingBody(values: ShippingValues): OrderShipping {
   return {
     recipientName: values.recipientName.trim(),
     phone: values.phone.trim(),
-    postalCode: values.postalCode,
+    postalCode: values.postalCode.trim(),
     address1: values.address1.trim(),
     ...(address2 && { address2 }),
     ...(note && { note }),
@@ -120,10 +155,11 @@ export type ServerFieldErrors = FieldErrors<ShippingField | 'shippingPrivacy'>;
 
 /**
  * 400 VALIDATION_FAILED의 `fields[].path`('shipping.phone' · 'consents.shippingPrivacy')를 칸 오류로 바꾼다.
- * 우편번호 · 주소는 주소 찾기 칸 하나에 보인다. 칸에 붙일 수 없는 경로만 있으면 빈 객체
+ * 주소는 주소 칸에 붙인다(직접 입력이면 고칠 칸, 주소 찾기면 다시 찾을 값). 칸에 붙일 수 없는 경로만 있으면 빈 객체
  */
 export function shippingServerErrors(
   paths: readonly string[],
+  manualAddress = false,
 ): ServerFieldErrors {
   const errors: ServerFieldErrors = {};
   for (const path of paths) {
@@ -141,9 +177,16 @@ export function shippingServerErrors(
       case 'phone':
         errors.phone = SHIPPING_MESSAGES.phoneFormat;
         break;
+      // 주소 찾기로 고른 값은 다시 찾게, 직접 입력한 값은 고치게 한다
       case 'postalCode':
+        errors.postalCode = manualAddress
+          ? SHIPPING_MESSAGES.postalCodeAgain
+          : SHIPPING_MESSAGES.addressAgain;
+        break;
       case 'address1':
-        errors.postalCode = SHIPPING_MESSAGES.addressAgain;
+        errors.address1 = manualAddress
+          ? SHIPPING_MESSAGES.address1Again
+          : SHIPPING_MESSAGES.addressAgain;
         break;
       case 'address2':
       case 'note':

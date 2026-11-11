@@ -143,6 +143,8 @@ function OrderForm({
     FieldErrors<ShippingField>
   >({});
   const [shippingAgreed, setShippingAgreed] = useState(false);
+  // 주소 찾기를 못 쓸 때(불러오지 못함 · 찾는 주소 없음) 우편번호 · 주소를 직접 입력한다
+  const [manualAddress, setManualAddress] = useState(false);
   // [선택] 진행 알림은 고객이 고르게 처음에 비워 둔다(와이어프레임은 처음부터 체크, docs/screens.md 5장)
   const [notifications, setNotifications] = useState(false);
   const consentId = useId();
@@ -186,12 +188,22 @@ function OrderForm({
 
   const changeShipping = (patch: Partial<ShippingValues>) => {
     setShipping((current) => ({ ...current, ...patch }));
-    // 고친 칸의 오류만 지운다 (우편번호 · 주소는 주소 찾기 칸 하나에 보인다)
+    // 고친 칸의 오류만 지운다. 주소 찾기로 고르면 우편번호 · 주소가 함께 바뀌어 두 칸 오류가 함께 지워진다
     setShippingErrors((current) => {
       const next = { ...current };
       for (const field of Object.keys(patch) as ShippingField[]) {
-        delete next[field === 'address1' ? 'postalCode' : field];
+        delete next[field];
       }
+      return next;
+    });
+  };
+  const startManualAddress = () => {
+    setManualAddress(true);
+    // '주소 찾기로 주소를 골라주세요.'는 직접 입력하면 맞지 않아 지운다. 다음 제출에서 칸마다 다시 알린다
+    setShippingErrors((current) => {
+      const next = { ...current };
+      delete next.postalCode;
+      delete next.address1;
       return next;
     });
   };
@@ -200,7 +212,7 @@ function OrderForm({
     event.preventDefault();
     if (!canConfirm || placing) return;
     focusAfterPlacing.current = null;
-    const errors = validateShipping(shipping);
+    const errors = validateShipping(shipping, manualAddress);
     // 오류 문구가 칸에 이어진 뒤 포커스해야 칸 이름과 함께 읽힌다
     flushSync(() => setShippingErrors(errors));
     const first = SHIPPING_FIELDS.find((field) => errors[field]);
@@ -218,6 +230,7 @@ function OrderForm({
         },
       },
       showServerErrors,
+      manualAddress,
     );
   };
 
@@ -270,6 +283,8 @@ function OrderForm({
             disabled={placing || expired}
             onChange={(field, value) => changeShipping({ [field]: value })}
             onPickAddress={changeShipping}
+            manualAddress={manualAddress}
+            onManualAddress={startManualAddress}
           />
         </div>
 

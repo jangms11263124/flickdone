@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { expectedReplyText, reviewDfm, reviewTargetNos } from './quote-review';
+import { expectedReply, reviewDfm, reviewTargetNos } from './quote-review';
 import { dfmCheck, quoteSheetFixture, sheetItem } from './test-quote-sheet';
 
 const review = (
@@ -30,16 +30,30 @@ describe('reviewTargetNos', () => {
   });
 });
 
-describe('expectedReplyText', () => {
-  it('예상 회신 시점을 KST 시각으로 보인다', () => {
-    expect(expectedReplyText(review([], '2026-10-21T09:00:00Z'))).toBe(
-      '10월 21일 (수) 18:00까지',
-    );
+describe('expectedReply', () => {
+  const at = '2026-10-21T09:00:00Z';
+  const now = (iso: string) => Date.parse(iso);
+
+  it('시각 전이면 KST 시각까지로 보인다', () => {
+    expect(expectedReply(review([], at), now('2026-10-21T08:59:59Z'))).toEqual({
+      late: false,
+      text: '10월 21일 (수) 18:00까지',
+    });
   });
 
-  it('시점이 없으면 null', () => {
-    expect(expectedReplyText(review([]))).toBeNull();
-    expect(expectedReplyText(null)).toBeNull();
+  it('지났으면(같은 시각 포함) 지난 시각 대신 늦어진다고 알린다', () => {
+    for (const iso of ['2026-10-21T09:00:00Z', '2026-11-11T00:00:00Z']) {
+      expect(expectedReply(review([], at), now(iso))).toEqual({
+        late: true,
+        text: '예상보다 늦어지고 있어요.',
+      });
+    }
+  });
+
+  it('시점이 없거나 읽을 수 없으면 null', () => {
+    expect(expectedReply(review([]))).toBeNull();
+    expect(expectedReply(review([], 'not-a-date'))).toBeNull();
+    expect(expectedReply(null)).toBeNull();
   });
 });
 
