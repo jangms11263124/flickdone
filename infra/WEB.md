@@ -487,6 +487,7 @@ GitLab에는 대용량 파일을 업로드하지 않는다.
 
 `dev-deploy`·`qa-deploy`는 `check-deploy-from-runner.sh`로 대상 웹 서버를 먼저 검사한다.
 SSH 서버 호스트키를 검증한 뒤 실제 `deploy` 계정으로 `check-deploy-target.py`를 실행한다.
+웹 Compose 사전 검사는 현재 배포본 기준이다. 새 릴리스의 Compose 변경은 기존대로 이미지 전송 후, 앱 교체 전에 검사한다.
 환경파일 내용과 Docker·Compose의 상세 오류는 로그에 출력하지 않는다. 권한 변경·파일 생성·컨테이너 교체·DB 작업도 하지 않는다.
 
 - 배포 폴더·releases·infra·Nginx 설정 폴더의 읽기·쓰기·진입 권한

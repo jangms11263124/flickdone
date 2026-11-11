@@ -74,7 +74,7 @@ def check(role, environment):
                    '-f', str(root / files[0]), '-f', str(root / files[1])]
         try:
             config = json.loads(command(compose + ['config', '--no-env-resolution', '--format', 'json'], root, 'COMPOSE_CONFIG_INVALID'))
-            entries = config['services']['backend']['env_file']
+            entries = config['services']['backend'].get('env_file')
             require(isinstance(entries, list) and bool(entries), 'BACKEND_ENV_UNRESOLVED')
             for entry in entries:
                 value = entry.get('path') if isinstance(entry, dict) else entry

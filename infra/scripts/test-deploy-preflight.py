@@ -69,6 +69,11 @@ class TargetPreflightTest(unittest.TestCase):
         with self.assertRaisesRegex(preflight.PreflightError, '^BACKEND_ENV_UNREADABLE$'):
             self.check()
 
+    def test_missing_backend_env_setting_is_unresolved(self):
+        self.config['services']['backend'].pop('env_file')
+        with self.assertRaisesRegex(preflight.PreflightError, '^BACKEND_ENV_UNRESOLVED$'):
+            self.check()
+
     def test_read_only_nginx_directory_stops_before_docker(self):
         actual_access = os.access
         with mock.patch.object(os, 'access', side_effect=lambda path, mode: False if pathlib.Path(path) == self.root / 'infra/nginx' else actual_access(path, mode)):
