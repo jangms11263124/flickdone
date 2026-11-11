@@ -191,18 +191,45 @@ export function judgedKeys(
   return judged;
 }
 
+const storedFlagged = z.array(z.string());
+
+/**
+ * 해석 기록들의 result.flaggedKeywords(그 회차에서 판정을 거치고도 남은 키워드). 지금 정책 목록에 있는
+ * 키워드만 받는다(정책에서 빠진 키워드는 지금 검사하지 않으므로). 서버가 쓰는 값이라 문자열 배열이
+ * 아니면 그 기록의 값만 건너뛴다
+ */
+export function recordedKeywords(
+  results: readonly (Record<string, unknown> | null | undefined)[],
+  keywords: KeywordLists,
+): string[] {
+  const policy = new Set([...keywords.caution, ...keywords.prohibited]);
+  const kept = new Set<string>();
+  for (const result of results) {
+    const parsed = storedFlagged.safeParse(result?.flaggedKeywords);
+    if (!parsed.success) continue;
+    for (const keyword of parsed.data)
+      if (policy.has(keyword)) kept.add(keyword);
+  }
+  return [...kept];
+}
+
 /**
  * 견적 받기의 키워드 검사(quote.service). 고객 글과 해석 기록(JSON)을 함께 본다.
  * 해석 기록에는 모델이 쓴 질문·근거가 고객 낱말을 다른 앞뒤 글로 옮겨 담으므로, 그 주변 글은 판정한
  * 주변 글과 맞지 않는다(MR !331 리뷰 P3). 그래서 고객 글에 나온 곳이 **모두** 풀린 키워드는 해석 기록
  * 안에서도 푼다. 고객 글에 없고 해석 기록에만 있는 키워드(모델이 짚은 것)와, 낱말 하나로 따로 쓰인
  * 금지 키워드는 그대로 남는다.
+ *
+ * recorded(해석 회차가 판정을 거치고도 남긴 키워드, recordedKeywords)는 풀지 않고 결과에 더한다.
+ * 고객 글 목록에는 사양서 글이 없어서, 사양서에서 "그 뜻 맞음"이던 키워드가 고객 글 쪽 해제에 끌려
+ * 풀릴 수 있기 때문이다(MR !331 리뷰 P3 후속). 판정 실패·30곳 초과로 묻지 않은 곳도 이 값에 남아 있다.
  */
 export function quoteKeywords(
   customerTexts: readonly (string | null | undefined)[],
   recordTexts: readonly (string | null | undefined)[],
   keywords: KeywordLists,
   cleared: ReadonlySet<string>,
+  recorded: readonly string[] = [],
 ): string[] {
   const customer = keywordHits(customerTexts, keywords);
   const record = keywordHits(recordTexts, keywords);
@@ -218,7 +245,14 @@ export function quoteKeywords(
   for (const hit of record)
     if (seen.has(hit.keyword) && !open.has(hit.keyword))
       all.add(clearId(hit.keyword, hit.key));
-  return remainingKeywords([...customer, ...record], all, keywords);
+  const kept = new Set([
+    ...remainingKeywords([...customer, ...record], all, keywords),
+    ...recorded,
+  ]);
+  // remainingKeywords와 같은 정책 순서(주의 → 금지)로 돌려준다
+  return [...new Set([...keywords.caution, ...keywords.prohibited])].filter(
+    (keyword) => kept.has(keyword),
+  );
 }
 
 /** 해석 기록을 키워드 검사 글로 쓸 때 판정 자체(근거 문구·주변 글)는 뺀다: "식품"이 스스로 다시 걸리지 않게 */

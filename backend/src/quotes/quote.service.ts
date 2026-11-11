@@ -6,6 +6,7 @@ import { specInterpreted } from '../ai/intake-review';
 import {
   clearedKeys,
   quoteKeywords,
+  recordedKeywords,
   withoutKeywordChecks,
 } from '../ai/keyword-context';
 import { QuoteIntakeService } from '../ai/quote-intake.service';
@@ -750,7 +751,12 @@ export class QuoteService {
       (l) => l.inputFileId === null || l.inputFileId === quote.specFileId,
     );
     // 해석 회차에서 Qwen이 "그 뜻이 아님"으로 본 곳은 빼고(B-01), 판정이 없는 글은 지금처럼 검토로 보낸다.
-    // 해석 기록은 판정 자체(주변 글·근거)를 빼고 읽고, 고객 글에서 모두 풀린 키워드는 그 안에서도 푼다
+    // 해석 기록은 판정 자체(주변 글·근거)를 빼고 읽고, 고객 글에서 모두 풀린 키워드는 그 안에서도 푼다.
+    // 단 대상 해석 회차가 판정을 거치고도 남긴 키워드(result.flaggedKeywords)는 풀지 않는다: 고객 글 목록에는
+    // 사양서 글이 없어서, 사양서에서 "그 뜻 맞음"이던 키워드가 풀릴 수 있다(MR !331 리뷰 P3 후속).
+    // 마지막 회차만이 아니라 모든 대상 회차를 본다. 뒤 회차가 사양서를 읽지 못하면(inputFileId null) 그 회차의
+    // 값에는 사양서 키워드가 없는데, 앞 회차의 성공으로 specInterpreted는 그대로 참이기 때문이다.
+    // 대가로 판정 실패 회차 뒤에 다른 회차가 같은 곳을 풀어도, 어느 회차든 남겼던 키워드는 검토로 간다
     const customerTexts = [
       quote.requestText,
       quote.customerNote,
@@ -760,11 +766,17 @@ export class QuoteService {
     const recordTexts = relevant.map((l) =>
       l.schemaValid ? JSON.stringify(withoutKeywordChecks(l.result)) : null,
     );
+    const lists = {
+      caution: rules.keywords,
+      prohibited: rules.prohibited_keywords,
+    };
+    const results = relevant.map((l) => l.result);
     const flagged = quoteKeywords(
       customerTexts,
       recordTexts,
-      { caution: rules.keywords, prohibited: rules.prohibited_keywords },
-      clearedKeys(relevant.map((l) => l.result)),
+      lists,
+      clearedKeys(results),
+      recordedKeywords(results, lists),
     );
     const reasons: ReviewReason[] = [];
     if (flagged.some((k) => rules.keywords.includes(k)))

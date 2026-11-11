@@ -3,6 +3,7 @@ import {
   judgedKeys,
   KeywordJudge,
   quoteKeywords,
+  recordedKeywords,
   reviewKeywords,
   withoutKeywordChecks,
   type KeywordQuestion,
@@ -223,6 +224,65 @@ describe('걸린 키워드의 문맥 판정 (B-01)', () => {
         clearedKeys([{ keywordChecks: nature.keywordChecks }]),
       ),
     ).toEqual(['무기']);
+  });
+
+  it('견적 받기: 사양서에서 "그 뜻 맞음"으로 남은 키워드는 고객 글 쪽이 모두 풀려도 남긴다 (MR !331 리뷰 P3 후속)', async () => {
+    const customer = ['책상에 놓을 작은 장식품이에요'];
+    const spec = ['용도: 식품과 직접 닿는 용기로 사용합니다'];
+    // 해석 회차: 고객 글·사양서를 함께 판정한다. 장식품의 식품은 아님, 사양서의 식품은 맞음
+    const round = await reviewKeywords(
+      new FakeJudge((questions) => ({
+        checks: questions.map((q) => ({
+          id: q.id,
+          relevant: !q.snippet.includes('장식품'),
+          reason_ko: '판정',
+        })),
+      })),
+      [...customer, ...spec],
+      lists,
+    );
+    expect(round.flaggedKeywords).toEqual(['식품']);
+    const result = {
+      questions: [],
+      flaggedKeywords: round.flaggedKeywords,
+      keywordChecks: round.keywordChecks,
+    };
+    // 견적 받기의 고객 글 목록에는 사양서 글이 없다. 해석 기록(JSON)의 "식품"은 고객 글 쪽 해제에 끌려 풀린다
+    const record = [JSON.stringify(withoutKeywordChecks(result))];
+    const cleared = clearedKeys([result]);
+    expect(quoteKeywords(customer, record, lists, cleared)).toEqual([]);
+    // 해석 회차가 남긴 키워드를 더하면 남는다
+    expect(
+      quoteKeywords(
+        customer,
+        record,
+        lists,
+        cleared,
+        recordedKeywords([result], lists),
+      ),
+    ).toEqual(['식품']);
+  });
+
+  it('해석 기록의 flaggedKeywords는 모든 회차를 합치고 정책 목록에 있는 것만 받는다', () => {
+    expect(
+      recordedKeywords(
+        [
+          { flaggedKeywords: ['총기', '없는키워드'] },
+          { flaggedKeywords: [] },
+          { flaggedKeywords: '식품' },
+          { flaggedKeywords: [1, '의료'] },
+          { flaggedKeywords: ['식품'] },
+          null,
+          {},
+        ],
+        lists,
+      ),
+    ).toEqual(['총기', '식품']);
+    // 정책 순서(주의 → 금지)로 돌려준다
+    expect(quoteKeywords([], [], lists, new Set(), ['총기', '식품'])).toEqual([
+      '식품',
+      '총기',
+    ]);
   });
 
   it('해석 기록을 다시 훑을 때 판정 자체는 뺀다', () => {

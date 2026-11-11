@@ -1162,6 +1162,79 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
     },
   );
 
+  it('고객 글의 "장식품"이 풀려도 사양서에서 "그 뜻 맞음"인 식품은 최종 견적에서 검토한다 (MR !331 리뷰 P3 후속)', async () => {
+    // 장식품의 식품은 아님, 사양서의 식품은 맞음
+    judge.mockImplementation((questions) =>
+      Promise.resolve({
+        rawOutput: JSON.stringify({
+          checks: questions.map((q) => ({
+            id: q.id,
+            relevant: !q.snippet.includes('장식품'),
+            reason_ko: '판정',
+          })),
+        }),
+        model: 'fake-judge',
+        latencyMs: 1,
+      }),
+    );
+    const f = await fixture({
+      current: { materialCode: 'CLEAR', quantity: 2, finishCodes: [] },
+    });
+    const spec = await specFile(f.id);
+    await request(app.getHttpServer())
+      .patch(`/api/v1/quotes/${f.quote.quoteNo}`)
+      .auth(f.token, { type: 'bearer' })
+      .send({ specFileId: spec.publicId })
+      .expect(200);
+    transcribe.mockResolvedValue({
+      rawOutput: '용도: 식품과 직접 닿는 용기로 사용합니다',
+      model: 'fake-vlm',
+      latencyMs: 1,
+    });
+    const reply = interpretResponseSchema.parse(
+      (
+        await interpret(
+          f.token,
+          f.quote.quoteNo,
+          '책상에 놓을 작은 장식품이에요',
+        ).expect(200)
+      ).body,
+    );
+    expect(reply.specUnreviewed).toBe(false);
+    expect(judge).toHaveBeenCalledTimes(1);
+    expect(judge.mock.calls[0]![0]).toHaveLength(2);
+    // 해석 회차는 사양서의 식품을 남긴다(정상). 구멍은 견적 받기에 있었다
+    expect(reply.flaggedKeywords).toEqual(['식품']);
+    const [file] = await context.db
+      .select()
+      .from(s.uploadedFiles)
+      .where(eq(s.uploadedFiles.id, f.files[0]!.id));
+    if (!file) throw new Error('시험 파일 누락');
+    const modelKey = `files/${file.id}.stl`;
+    await context.db
+      .update(s.uploadedFiles)
+      .set({ storageKey: modelKey, sizeBytes: 84 })
+      .where(eq(s.uploadedFiles.id, file.id));
+    storage.put(modelKey, 84, 'model/stl', Buffer.alloc(84));
+    await measured(context, file);
+    await request(app.getHttpServer())
+      .post(`/api/v1/quotes/${f.quote.quoteNo}/finalize`)
+      .auth(f.token, { type: 'bearer' })
+      .send({ acceptReview: true })
+      .expect(201);
+    const [quote] = await context.db
+      .select()
+      .from(s.quotes)
+      .where(eq(s.quotes.quoteNo, f.quote.quoteNo));
+    const [task] = await context.db
+      .select()
+      .from(s.reviewTasks)
+      .where(eq(s.reviewTasks.quoteId, quote!.id));
+    // needsReview로 AI_UNRESOLVED는 붙을 수 있다. 사유 KEYWORD가 있는지를 본다
+    const reasons = (task?.reasons ?? []) as { code: string }[];
+    expect(reasons.map((r) => r.code)).toContain('KEYWORD');
+  });
+
   it('DB 크기가 상한을 넘으면 저장소를 다운로드하지 않는다', async () => {
     const f = await fixture();
     const spec = await specFile(f.id);
