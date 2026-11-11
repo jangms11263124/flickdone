@@ -22,7 +22,7 @@ export function OpsOrderCustomerCard({
         고객
       </h2>
       <dl className="grid gap-2 text-body">
-        <Row label="이름">
+        <Row label={shipping ? '받는 분' : '이름'}>
           {shipping?.recipientName ?? customer.name ?? '미입력'}
         </Row>
         <Row label="이메일">
@@ -33,11 +33,20 @@ export function OpsOrderCustomerCard({
             {customer.email}
           </a>
         </Row>
-        <Row label="전화번호">
-          {shipping?.phone ?? customer.phone ?? '미입력'}
+        <Row label={shipping ? '받는 분 연락처' : '전화번호'}>
+          {formatPhone(shipping?.phone ?? customer.phone)}
         </Row>
       </dl>
     </section>
+  );
+}
+
+function formatPhone(phone: string | null) {
+  return (
+    phone?.replace(
+      /^(02|01[016789]|0[3-6][1-5]|070)(\d{3,4})(\d{4})$/,
+      '$1-$2-$3',
+    ) ?? '미입력'
   );
 }
 
