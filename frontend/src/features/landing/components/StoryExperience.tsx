@@ -165,15 +165,11 @@ export function StoryExperience() {
             >
               {chapter === 0 ? <h1>{shot.title}</h1> : <h2>{shot.title}</h2>}
               <p className={styles.description}>{shot.copy}</p>
-              {chapter === 0 ? (
-                <button className={styles.primary} onClick={() => go(1)}>
-                  출력의 여정 살펴보기 <span>↓</span>
-                </button>
-              ) : chapter >= 4 ? (
+              {chapter >= 4 && (
                 <Link className={styles.primary} href={QUOTE_START}>
                   내 아이디어로 시작하기 <span aria-hidden="true">↗</span>
                 </Link>
-              ) : null}
+              )}
             </div>
             {sceneStatus === 'loading' && (
               <div className={styles.loading}>
