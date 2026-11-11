@@ -2,7 +2,7 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setAccessToken } from '@/lib/api';
-import { json } from '@/lib/api/test-backend';
+import { fakeBackend, json } from '@/lib/api/test-backend';
 import type { ModelJob } from '../api/model-jobs-api';
 import { readGenRecord } from '../utils/gen-session';
 import {
@@ -28,6 +28,9 @@ describe('useQuoteGen', () => {
   it('되살린 작업을 따라가 다 만들면 모양 목록에 붙이고, 이 탭에 적어 둔다', async () => {
     const server = sseBackend({
       'GET /api/v1/model-jobs/mjb_1': () => json(200, job),
+      'POST /api/v1/model-jobs/mjb_1/accept': () =>
+        json(200, { fileId: 'fil_9' }),
+      'POST /api/v1/quotes/Q-1/items': () => json(201, { itemNo: 1 }),
     });
     let renders = 0;
     const { result } = renderHook(() => {
@@ -53,6 +56,15 @@ describe('useQuoteGen', () => {
       versions: [{ jobId: 'mjb_1', text: '고양이' }],
     });
     expect(readGenRecord('Q-1')?.job).toBeUndefined();
+
+    // /quote/new에서 넘어온 작업도 해석을 이어받아 한국어 이름으로 등록한다 (QA A-10)
+    await act(async () => {
+      await result.current.accept.proceed('mjb_1');
+    });
+    const accept = server.calls.find((c) =>
+      c.path.endsWith('/model-jobs/mjb_1/accept'),
+    );
+    expect(accept?.body).toEqual({ fileName: '아기 고양이 피규어' });
   });
 
   it('잠깐 못 읽은 작업이 있으면 고객이 바꾸기 전까지 적어 둔 것을 지우지 않는다', () => {
@@ -71,5 +83,62 @@ describe('useQuoteGen', () => {
       }),
     );
     expect(readGenRecord('Q-1')?.versions).toHaveLength(1);
+  });
+
+  it('이 모양으로 진행은 모델 칩과 같은 한국어 대상 이름으로 등록한다 (QA A-10)', async () => {
+    const calls = fakeBackend({
+      'POST /api/v1/model-jobs/mjb_1/accept': () =>
+        json(200, { fileId: 'fil_9' }),
+      'POST /api/v1/quotes/Q-1/items': () => json(201, { itemNo: 1 }),
+    });
+    const onAdded = vi.fn();
+    // 새로고침 뒤 이 탭에 적어 둔 모양(해석 포함)을 되살린 경우
+    const { result } = renderHook(() =>
+      useQuoteGen({
+        quoteNo: 'Q-1',
+        restore: {
+          versions: [
+            {
+              job: succeededJob(),
+              text: '고양이',
+              interpretation: interpretation(),
+              base: null,
+            },
+          ],
+          selected: 0,
+        },
+        onAdded,
+      }),
+    );
+
+    await act(async () => {
+      await result.current.accept.proceed('mjb_1');
+    });
+    expect(calls[0]?.body).toEqual({ fileName: '아기 고양이 피규어' });
+    expect(onAdded).toHaveBeenCalledWith('fil_9');
+  });
+
+  it('해석을 모르는 모양(되찾은 작업)은 이름 없이 보내 서버가 정하게 한다', async () => {
+    const calls = fakeBackend({
+      'POST /api/v1/model-jobs/mjb_1/accept': () =>
+        json(200, { fileId: 'fil_9' }),
+      'POST /api/v1/quotes/Q-1/items': () => json(201, { itemNo: 1 }),
+    });
+    const { result } = renderHook(() =>
+      useQuoteGen({
+        quoteNo: 'Q-1',
+        restore: {
+          versions: [{ job: succeededJob(), base: null }],
+          selected: 0,
+        },
+        onAdded: vi.fn(),
+      }),
+    );
+
+    await act(async () => {
+      await result.current.accept.proceed('mjb_1');
+    });
+    expect(calls[0]?.path).toBe('/api/v1/model-jobs/mjb_1/accept');
+    expect(calls[0]?.body).toBeUndefined();
   });
 });
