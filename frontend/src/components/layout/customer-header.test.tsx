@@ -106,6 +106,35 @@ describe('CustomerHeader 계정', () => {
     ).toBe('page');
   });
 
+  it.each(['/login', '/signup', '/password-reset'])(
+    '비회원이 %s에 있으면 카드와 겹치는 로그인을 두지 않고, 휴대폰 메뉴의 빈 칸도 그리지 않는다',
+    (pathname) => {
+      useSessionStore.setState({ status: 'guest', user: null });
+      nav.pathname = pathname;
+      const { container } = render(<CustomerHeader />);
+
+      expect(
+        screen.queryAllByRole('link', { name: '로그인', hidden: true }),
+      ).toHaveLength(0);
+      // 휴대폰 메뉴: 주 메뉴만 남는다
+      const menuId = container
+        .querySelector('button[aria-controls]')
+        ?.getAttribute('aria-controls');
+      const menu = menuId ? document.getElementById(menuId) : null;
+      expect(menu?.children).toHaveLength(1);
+    },
+  );
+
+  it('비회원이 다른 화면에 있으면 로그인을 넓은 화면 · 휴대폰 메뉴에 하나씩 둔다', () => {
+    useSessionStore.setState({ status: 'guest', user: null });
+    nav.pathname = '/quote/new';
+    render(<CustomerHeader />);
+
+    const links = screen.getAllByRole('link', { name: '로그인', hidden: true });
+    expect(links).toHaveLength(2);
+    expect(links[0].getAttribute('href')).toBe('/login');
+  });
+
   it('운영자 · 관리자는 고객 내 정보가 없어 이메일을 글자로만 둔다', () => {
     useSessionStore.setState({
       status: 'authenticated',
