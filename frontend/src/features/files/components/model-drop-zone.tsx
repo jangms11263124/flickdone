@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { FileText, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -52,6 +52,19 @@ export function ModelDropZone({
   className,
 }: Readonly<ModelDropZoneProps>) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const pickRef = useRef<HTMLButtonElement>(null);
+  // 마지막 파일을 빼 미리보기가 빈 칸으로 돌아오면 사라진 칩 대신 '파일 선택'으로 포커스를 옮긴다 (S15P31D110-344)
+  const hadStage = useRef(false);
+  const hasStage = Boolean(stage);
+  useEffect(() => {
+    const was = hadStage.current;
+    hadStage.current = hasStage;
+    const doc = pickRef.current?.ownerDocument;
+    if (!was || hasStage || !doc) return;
+    if (!doc.activeElement || doc.activeElement === doc.body) {
+      pickRef.current?.focus();
+    }
+  }, [hasStage]);
   const titleId = useId();
   const hintId = useId();
   const { dragging } = useWindowFileDrop(onFiles, !disabled);
@@ -129,6 +142,7 @@ export function ModelDropZone({
             </>
           )}
           <Button
+            ref={pickRef}
             variant={compact ? 'secondary' : 'primary'}
             disabled={disabled}
             aria-describedby={hintId}

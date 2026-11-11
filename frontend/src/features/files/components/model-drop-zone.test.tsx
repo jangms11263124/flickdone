@@ -144,6 +144,26 @@ describe('ModelDropZone', () => {
     expect(more.className).not.toContain('bg-primary');
   });
 
+  it("마지막 파일을 빼 미리보기가 빈 칸으로 돌아오고 포커스를 잃었으면 '파일 선택'으로 옮긴다 (S15P31D110-344)", () => {
+    const props = {
+      unit: 'MM' as const,
+      onUnitChange: vi.fn(),
+      onFiles: vi.fn(),
+    };
+    const { rerender } = render(
+      <ModelDropZone {...props} stage={<button type="button">칩</button>}>
+        <p>다음 할 일</p>
+      </ModelDropZone>,
+    );
+    // 누른 칩이 사라지면 브라우저는 포커스를 body로 옮긴다
+    screen.getByRole('button', { name: '칩' }).focus();
+    rerender(<ModelDropZone {...props} />);
+
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: '파일 선택' }),
+    );
+  });
+
   it('파일을 끌고 들어오면 칸 전체가 놓는 자리로 바뀐다 (머리 줄은 제목만, 5장 40번)', () => {
     render(
       <ModelDropZone unit="MM" onUnitChange={vi.fn()} onFiles={vi.fn()} />,

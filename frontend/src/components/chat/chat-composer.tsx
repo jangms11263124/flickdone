@@ -78,8 +78,8 @@ export function ChatComposer({
       <div
         className={cn(
           'flex items-end gap-2 rounded-card border border-input bg-background py-1.5 pr-1.5 pl-4 transition-colors',
-          // 쓰는 중에는 파란 테두리 · 바깥 선 대신 테두리만 한 단계 밝힌다(키보드 포커스도 보이게, S15P31D110-344)
-          'has-[textarea:focus-visible]:border-muted-foreground',
+          // 쓰는 중에는 파란 테두리 대신 밝은 회색 2px 테두리(테두리 + 1px 바깥 선). 색만이 아니라 굵기도 바뀌어 키보드 포커스가 보인다 (S15P31D110-344)
+          'has-[textarea:focus-visible]:border-muted-foreground has-[textarea:focus-visible]:ring-1 has-[textarea:focus-visible]:ring-muted-foreground',
           // 꺼진 칸은 입력 칸(Input)과 같은 꺼진 바탕. 받침(bg-secondary)과 같은 색이 되어 칸이 사라져 보이지 않게
           disabled && 'border-border bg-disabled',
           error && 'border-danger',

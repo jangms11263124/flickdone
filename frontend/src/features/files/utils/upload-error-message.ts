@@ -9,14 +9,15 @@ export const GUEST_FILE_LIMIT_MESSAGE =
   '비회원은 파일을 20개까지 올릴 수 있어요. 로그인하면 계속할 수 있어요.';
 
 /** 완료 알리기를 다시 하기 전 안내 (와이어프레임 14 "업로드 마무리 실패") */
-export const RETRYING_MESSAGE = '저장하는 중 문제가 생겨 3초 뒤 다시 시도해요.';
+export const RETRYING_MESSAGE = '올리는 중 문제가 생겨 3초 뒤 다시 시도해요.';
 
 const MESSAGES: Record<string, string> = {
   UNSUPPORTED_FILE_FORMAT: 'STL · OBJ 파일만 올릴 수 있어요.',
   FILE_TOO_LARGE: '파일당 100MB까지 올릴 수 있어요.',
   RATE_LIMITED: RATE_LIMITED_MESSAGE,
+  // 고객이 한 일은 '올리기'라 '저장'이라고 쓰지 않는다 (S15P31D110-344)
   STORAGE_UNAVAILABLE:
-    '저장하는 중 문제가 생겼어요. 잠시 후 다시 시도해주세요.',
+    '서버 문제로 올리지 못했어요. 잠시 후 다시 시도해주세요.',
   [STORAGE_UPLOAD_FAILED]: '파일을 보내지 못했어요. 다시 시도해주세요.',
   UPLOAD_NOT_FOUND: '파일이 끝까지 올라가지 않았어요. 다시 시도해주세요.',
   FILE_DELETED: '업로드 시간이 지났어요. 다시 시도해주세요.',

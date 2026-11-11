@@ -9,7 +9,7 @@ import {
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setAccessToken } from '@/lib/api';
-import { fakeBackend, json } from '@/lib/api/test-backend';
+import { apiError, fakeBackend, json } from '@/lib/api/test-backend';
 import type { UploadItem } from '@/features/files/utils/upload-items';
 import { readGenRecord } from '@/features/model-jobs/utils/gen-session';
 import {
@@ -570,20 +570,89 @@ describe('QuoteStart', () => {
         name: 'bad.stl',
         status: 'failed',
         fileId: null,
-        message: '저장하는 중 문제가 생겼어요.',
+        message: '서버 문제로 올리지 못했어요.',
       },
     ];
     render(<QuoteStart />);
 
-    expect(
-      screen.getByText('올리지 못한 파일이 1개 있어요. 빼고 계속할 수 있어요.'),
-    ).toBeTruthy();
+    // 버튼이 알아서 빼므로 고객이 뺄 일처럼 쓰지 않는다 (S15P31D110-344)
+    expect(screen.getByText('올리지 못한 1개는 빼고 만들어요')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '올린 파일로 계속' }));
     // 올리지 못한 파일은 빼지 않고(만들기가 실패해도 다시 시도하게) 올린 파일로만 만든다
     expect(uploads.removeProblems).not.toHaveBeenCalled();
     await waitFor(() =>
       expect(router.push).toHaveBeenCalledWith('/quotes/Q-5/edit'),
     );
+  });
+
+  it('미리보기 칸에 그린 실패 파일은 빨간 줄 앞에 파일 이름을 둔다 (S15P31D110-344)', () => {
+    uploads.items = [
+      DONE,
+      {
+        ...DONE,
+        key: 'u3',
+        name: 'bad.stl',
+        status: 'failed',
+        fileId: null,
+        message: '서버 문제로 올리지 못했어요.',
+      },
+    ];
+    render(<QuoteStart />);
+
+    expect(screen.getByRole('alert').textContent).toBe(
+      'bad.stl · 서버 문제로 올리지 못했어요.',
+    );
+  });
+
+  it('회원 고객도 파일을 올리면 AI 칸을 조건 안내로 바꾸고, 보낸 글은 제작 조건 화면에서 채운다고 답한다 (S15P31D110-344)', () => {
+    customer();
+    uploads.items = [DONE];
+    render(<QuoteStart />);
+
+    // 말로 만들기를 권하지 않는다(파일이 있으면 글은 조건 글)
+    expect(within(panel()).queryByText(/말로/)).toBeNull();
+    expect(within(panel()).getByText('원하는 조건을 적어주세요')).toBeTruthy();
+    expect(composer().placeholder).toBe('원하는 조건을 적어주세요');
+    expect(
+      within(screen.getByRole('group', { name: '눌러서 채우기' }))
+        .getAllByRole('button')
+        .map((chip) => chip.textContent),
+    ).toEqual(['“흰색으로 5개”', '“다음 주 금요일까지”', '“표면은 매끈하게”']);
+
+    sendText('흰색으로 5개');
+    expect(
+      within(log()).getByText('제작 조건으로 넘어가면 이 글로 채워드려요'),
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('tab', { name: '제작 조건' }));
+    expect(
+      within(panel()).getByRole('heading', {
+        name: '제작 조건으로 넘어가면 AI가 채워드려요',
+      }),
+    ).toBeTruthy();
+  });
+
+  it('견적을 만드는 동안 다음 버튼을 처리 중으로 두고, 실패하면 다시 시도로 포커스를 옮긴다 (S15P31D110-344)', async () => {
+    let fail: (() => void) | undefined;
+    fakeBackend({
+      'POST /api/v1/quotes': () =>
+        new Promise<Response>((resolve) => {
+          fail = () => resolve(apiError(503, 'SERVICE_UNAVAILABLE'));
+        }),
+    });
+    uploads.items = [DONE];
+    render(<QuoteStart />);
+
+    const next = screen.getByRole('button', { name: '제작 조건 고르기' });
+    next.focus();
+    fireEvent.click(next);
+    // 버튼이 사라지면 키보드 포커스가 페이지 처음으로 돌아가므로 그대로 두고 처리 중으로만 바꾼다
+    await waitFor(() => expect(next.getAttribute('aria-busy')).toBe('true'));
+    expect(next.isConnected).toBe(true);
+
+    fail?.();
+    const retry = await screen.findByRole('button', { name: '다시 시도' });
+    expect(document.activeElement).toBe(retry);
   });
 
   it('다시 온 고객: 이어 할 견적은 제목 아래 접은 줄, AI 대화 탭은 처음 온 고객과 같은 인사와 예시 칩 3개', () => {

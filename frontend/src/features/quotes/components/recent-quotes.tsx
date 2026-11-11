@@ -126,7 +126,8 @@ export function RecentQuotes({
         ref={listRef}
         id={listId}
         hidden={!open}
-        className="grid divide-y divide-border"
+        // 넓은 화면은 가로 세 칸으로 두어 펼쳐도 아래 '파일 선택' · 입력창이 첫 화면에 남게 한다 (S15P31D110-344)
+        className="grid divide-y divide-border lg:grid-cols-3 lg:gap-2 lg:divide-y-0"
       >
         {quotes.map((quote) => (
           <RecentQuoteCard
@@ -217,7 +218,7 @@ function RecentQuoteCard({
 
   return (
     // 목록 줄로 읽히게: 줄 전체가 눌리는 자리(마우스를 올리면 바탕) + 오른쪽 끝 › (S15P31D110-344)
-    <li className="relative -mx-2 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 rounded-card px-2 py-3 pr-9 transition-colors hover:bg-accent/60">
+    <li className="relative -mx-2 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 rounded-card px-2 py-3 pr-9 transition-colors hover:bg-accent/60 lg:mx-0 lg:bg-card lg:pl-3">
       <ChevronRight
         aria-hidden="true"
         className="pointer-events-none absolute top-1/2 right-2 size-4 -translate-y-1/2 text-muted-foreground"

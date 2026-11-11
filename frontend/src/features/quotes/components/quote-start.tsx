@@ -9,7 +9,6 @@ import {
 } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { LoaderCircle } from 'lucide-react';
 import { ChatComposer } from '@/components/chat/chat-composer';
 import { ChatLog } from '@/components/chat/chat-log';
 import { ChatBubble, ChatCard, ChatNote } from '@/components/chat/chat-message';
@@ -101,7 +100,7 @@ export function QuoteStart() {
   const [creating, startCreating] = useTransition();
   const [createError, setCreateError] = useState<string | null>(null);
   const [tab, setTab] = useState<AssistantTab>('chat');
-  // 이어 할 견적을 펼친 동안은 넓은 화면 두 칸 높이를 접은 줄만큼 줄이지 않는다(펼친 목록이 두 칸을 밀어 입력창이 잘리지 않게)
+  // 이어 할 견적을 펼친 동안은 넓은 화면 두 칸 높이를 펼친 목록만큼 더 줄인다(아래 '파일 선택' · 입력창이 첫 화면에 남게)
   const [recentOpen, setRecentOpen] = useState(false);
   const [draft, setDraft] = useState('');
   const [notes, setNotes] = useState<Note[]>([]);
@@ -223,6 +222,9 @@ export function QuoteStart() {
   };
 
   const returning = recent !== null && recent.quotes.length > 0;
+  // 파일을 올렸으면 회원 글도 조건 글이다. 비회원처럼 오른쪽 칸을 조건 안내(인사 · 예시 · 입력창 안 글)로 바꾸고, 파일을 다 빼면 되돌린다 (S15P31D110-344)
+  const hasFiles = uploads.items.length > 0;
+  const conditionMode = guest || hasFiles;
   const hasProgress =
     uploads.items.length > 0 || creating || createError !== null;
   const talking = notes.length > 0 || flow.state.step !== 'idle';
@@ -257,13 +259,16 @@ export function QuoteStart() {
         />
       )}
 
-      {/* 넓은 화면은 두 칸 높이를 화면에 맞추고, 대화는 칸 안에서 스크롤한다(입력창이 늘 보이게). 접은 줄이 있으면 그만큼 줄인다 */}
+      {/* 넓은 화면은 두 칸 높이를 화면에 맞추고, 대화는 칸 안에서 스크롤한다(입력창이 늘 보이게). 이어 할 견적 줄이 있으면 그만큼 줄인다
+          (펼친 목록은 넓은 화면에서 가로 한 줄이라 그 높이만큼 더) */}
       <div
         className={cn(
           'grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,28.75rem)]',
-          returning && !recentOpen
-            ? 'lg:h-[clamp(32rem,calc(100dvh-18rem),48rem)]'
-            : 'lg:h-[clamp(32rem,calc(100dvh-13rem),48rem)]',
+          !returning
+            ? 'lg:h-[clamp(32rem,calc(100dvh-13rem),48rem)]'
+            : recentOpen
+              ? 'lg:h-[clamp(32rem,calc(100dvh-25rem),48rem)]'
+              : 'lg:h-[clamp(32rem,calc(100dvh-18rem),48rem)]',
         )}
       >
         <ModelDropZone
@@ -342,7 +347,9 @@ export function QuoteStart() {
                 label="AI 대화"
                 intro={
                   recent !== null &&
-                  (guest ? (
+                  (hasFiles ? (
+                    <FilesGreeting />
+                  ) : guest ? (
                     <GuestGreeting loginPath={loginHref('/quote/new')} />
                   ) : (
                     <Greeting />
@@ -360,7 +367,9 @@ export function QuoteStart() {
                 {notes.map((note) => (
                   <ChatBubble key={note.key}>{note.text}</ChatBubble>
                 ))}
-                {notes.length > 0 && <HeldNotesReply guest={guest} />}
+                {notes.length > 0 && (
+                  <HeldNotesReply guest={guest} hasFiles={hasFiles} />
+                )}
                 <GenChat
                   flow={flow}
                   heldConditions
@@ -377,7 +386,7 @@ export function QuoteStart() {
               {recent !== null && !talking && (
                 <ExampleChips
                   label="눌러서 채우기"
-                  examples={guest ? CONDITION_EXAMPLES : SHAPE_EXAMPLES}
+                  examples={conditionMode ? CONDITION_EXAMPLES : SHAPE_EXAMPLES}
                   onPick={pickExample}
                   disabled={locked}
                   className="px-4"
@@ -385,14 +394,14 @@ export function QuoteStart() {
               )}
             </>
           }
-          conditions={<ConditionsPreview />}
+          conditions={<ConditionsPreview hasFiles={hasFiles} />}
           composer={
             <ChatComposer
               {...ASSISTANT_COMPOSER}
               placeholder={
                 more
                   ? MORE_PLACEHOLDER
-                  : guest
+                  : conditionMode
                     ? CONDITION_PLACEHOLDER
                     : ASSISTANT_COMPOSER.placeholder
               }
@@ -431,13 +440,21 @@ function Greeting() {
         </p>
         <ChatNote>치수가 정확해야 하는 부품은 파일로 올려주세요.</ChatNote>
       </ChatCard>
-      {/* 조건 예시는 바로 아래 예시 칩이 보여 주므로 여기서는 되풀이하지 않는다 */}
-      <ChatCard tone="quiet">
-        <p className="text-muted-foreground">
-          <Sentences text="파일을 올렸다면 원하는 조건도 여기에 적어주세요. ‘제작 조건’ 탭을 AI가 채워드려요." />
-        </p>
-      </ChatCard>
     </>
+  );
+}
+
+/**
+ * 파일을 올린 뒤 인사 (회원 · 비회원 같음). 이때 보내는 글은 조건 글이라 말로 만들기를 권하지 않는다.
+ * 파일을 올리기 전 '파일을 올렸다면 …' 같은 조건문 안내는 두지 않고, 올린 뒤에 이 인사로 바꾼다 (S15P31D110-344)
+ */
+function FilesGreeting() {
+  return (
+    <ChatCard title="원하는 조건을 적어주세요">
+      <p className="text-foreground">
+        <Sentences text="재질 · 수량 · 수령일을 적어주시면 제작 조건 화면에서 AI가 채워드려요." />
+      </p>
+    </ChatCard>
   );
 }
 
@@ -468,15 +485,20 @@ function GuestGreeting({ loginPath }: Readonly<{ loginPath: string }>) {
 
 /**
  * 모델 없이 들고 있는 조건 글에 대한 답. 파일을 올리거나 말로 만든 모델이 생기면 이 글로 조건을 채운다 (docs/screens.md 5장 37번).
- * 비회원은 파일을 올려야 모델이 생긴다(로그인 안내는 인사에 있다)
+ * 비회원은 파일을 올려야 모델이 생긴다(로그인 안내는 인사에 있다). 이미 파일을 올렸으면 다음 화면에서 채운다고 답한다 (S15P31D110-344)
  */
-function HeldNotesReply({ guest }: Readonly<{ guest: boolean }>) {
+function HeldNotesReply({
+  guest,
+  hasFiles,
+}: Readonly<{ guest: boolean; hasFiles: boolean }>) {
   return (
     <ChatCard
       title={
-        guest
-          ? '파일을 올리면 이 글로 조건을 채워드려요'
-          : '모델이 생기면 이 글로 조건을 채워드려요'
+        hasFiles
+          ? '제작 조건으로 넘어가면 이 글로 채워드려요'
+          : guest
+            ? '파일을 올리면 이 글로 조건을 채워드려요'
+            : '모델이 생기면 이 글로 조건을 채워드려요'
       }
     />
   );
@@ -486,15 +508,18 @@ function HeldNotesReply({ guest }: Readonly<{ guest: boolean }>) {
  * 모델이 없을 때 제작 조건 탭: 무엇을 채울지 흐린 4줄로 미리 보여 준다 (와이어프레임 v1.1 QuoteNewCondPreview).
  * 'AI가 채워요'는 제목에만 두고 줄마다 되풀이하지 않는다. 넓은 화면(1280 × 800)에서 한 칸에 다 들어간다 (docs/screens.md 5장 37번)
  */
-function ConditionsPreview() {
+function ConditionsPreview({ hasFiles }: Readonly<{ hasFiles: boolean }>) {
   return (
     <div className="grid gap-4">
       <div className="grid gap-1">
         <h2 className="text-title font-semibold">
-          모델이 생기면 AI가 채워드려요
+          {hasFiles
+            ? '제작 조건으로 넘어가면 AI가 채워드려요'
+            : '모델이 생기면 AI가 채워드려요'}
         </h2>
+        {/* AI가 채운 뒤 고객이 바꾼다. '고르면'은 누가 고르는지 엇갈려 쓰지 않는다 (S15P31D110-344) */}
         <p className="text-label text-muted-foreground">
-          아래 네 가지를 고르면 견적이 나와요.
+          채운 뒤에 바꿀 수 있어요.
         </p>
       </div>
       {/* 넓은 화면은 2 × 2로 두어 다시 온 고객(두 칸이 접은 줄만큼 낮음)도 1280 × 800 한 칸에 들게 한다 (S15P31D110-344) */}
@@ -547,6 +572,9 @@ function UploadStage({
             role="alert"
             className="min-w-0 grow basis-40 text-label text-danger"
           >
+            {/* 칩이 여럿이면 어느 파일인지 문구 앞에 이름을 둔다 (S15P31D110-344) */}
+            <span className="font-semibold break-all">{item.name}</span>
+            <span aria-hidden="true"> · </span>
             {item.message}
           </p>
           {item.status === 'failed' && (
@@ -584,38 +612,32 @@ function NextStep({
   onNext,
   onRetryCreate,
 }: Readonly<NextStepProps>) {
-  if (creating) {
-    // 같은 문구를 위의 상태 영역이 읽어 주므로 여기서는 숨긴다
-    return (
-      <p
-        aria-hidden="true"
-        className="flex items-center gap-2 text-label text-muted-foreground"
-      >
-        <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
-        견적을 만드는 중이에요
-      </p>
-    );
-  }
-  if (createError) {
+  if (createError && !creating) {
+    // 누른 버튼이 사라지므로 '다시 시도'로 포커스를 옮겨 키보드 · 화면 읽기 고객이 실패를 놓치지 않게 한다 (S15P31D110-344)
     return (
       <RetryAlert
         message={createError}
         actionLabel="다시 시도"
         onRetry={onRetryCreate}
+        autoFocus
       />
     );
   }
-  const status = busy
-    ? '파일을 올리는 중이에요'
-    : problemCount > 0
-      ? doneCount > 0
-        ? `올리지 못한 파일이 ${problemCount}개 있어요. 빼고 계속할 수 있어요.`
-        : '다시 올리거나 다른 파일을 골라주세요.'
-      : `파일 ${doneCount}개를 올렸어요`;
+  // 만드는 동안에도 버튼을 그대로 두고 처리 중으로만 바꾼다(버튼이 사라지면 키보드 포커스가 페이지 처음으로 돌아간다)
+  const status = creating
+    ? '견적을 만드는 중이에요'
+    : busy
+      ? '파일을 올리는 중이에요'
+      : problemCount > 0
+        ? doneCount > 0
+          ? `올리지 못한 ${problemCount}개는 빼고 만들어요`
+          : '다시 올리거나 다른 파일을 골라주세요.'
+        : `파일 ${doneCount}개를 올렸어요`;
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
+      {/* 만드는 중 문구는 위 상태 영역이 읽어 주므로 여기서는 두 번 읽지 않는다 */}
       <p
-        aria-live="polite"
+        aria-live={creating ? 'off' : 'polite'}
         className="min-w-0 text-label text-muted-foreground"
       >
         {status}
@@ -623,6 +645,7 @@ function NextStep({
       <Button
         variant="primary"
         disabled={busy || doneCount === 0}
+        loading={creating}
         onClick={onNext}
       >
         {problemCount > 0 && doneCount > 0
