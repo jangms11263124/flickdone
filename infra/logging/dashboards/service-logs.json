@@ -244,7 +244,8 @@
         "sortOrder": "Descending",
         "wrapLogMessage": true,
         "enableLogDetails": true,
-        "dedupStrategy": "none"
+        "dedupStrategy": "none",
+        "syntaxHighlighting": false
       },
       "targets": [
         {
