@@ -64,7 +64,7 @@ describe('withdrawFailure', () => {
   it('로그인 실패 제한 · 연결 · 서버 오류는 버튼 위 알림', () => {
     expect(withdrawFailure(new ApiError(429, 'RATE_LIMITED', '…'))).toEqual({
       kind: 'alert',
-      message: '잠시 후 다시 시도해주세요.',
+      message: '비밀번호를 여러 번 틀렸어요. 5분 뒤에 다시 시도해주세요.',
     });
     for (const error of [
       new ApiError(0, NETWORK_ERROR, '…'),
