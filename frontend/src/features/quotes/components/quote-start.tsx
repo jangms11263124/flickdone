@@ -34,6 +34,7 @@ import {
   writeGenRecord,
 } from '@/features/model-jobs/utils/gen-session';
 import { isConditionText } from '@/features/model-jobs/utils/job-messages';
+import { sentTexts } from '@/features/model-jobs/utils/sent-texts';
 import { MAX_QUOTE_ITEMS, createQuote } from '../api/quotes-api';
 import { useRecentQuotes } from '../hooks/use-recent-quotes';
 import { createQuoteErrorMessage } from '../utils/create-quote-error-message';
@@ -112,9 +113,12 @@ export function QuoteStart() {
     heldId !== flow.state.interpretation.interpretationId
   ) {
     const { interpretationId } = flow.state.interpretation;
-    const { text } = flow.state;
+    // 덧붙여 다시 해석한 글이면 보낸 차례대로 말풍선을 나눠 든다
+    const held = sentTexts(flow.state.text, flow.state.parts).map(
+      (text, index) => ({ key: `${interpretationId}:${index}`, text }),
+    );
     setHeldId(interpretationId);
-    setNotes((prev) => [...prev, { key: interpretationId, text }]);
+    setNotes((prev) => [...prev, ...held]);
   }
 
   const { busy, problemCount, fileIds } = uploads;

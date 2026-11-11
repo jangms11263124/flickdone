@@ -11,6 +11,8 @@ export type ModelVersion = {
   job: ModelJob & { result: ModelJobResult };
   /** 이 모양을 만든 글. 처음 모양이면 처음 글, 수정이면 고친 글. 되찾은 작업이면 없다 */
   text?: string;
+  /** text를 보낸 차례대로 나눈 글 (말풍선, sentTexts) */
+  parts?: readonly string[];
   interpretation?: ModelInterpretation;
   /** 고친 바탕 모양의 순서. 처음 모양이면 null */
   base: number | null;

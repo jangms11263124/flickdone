@@ -246,6 +246,58 @@ describe('QuoteStart', () => {
     });
   });
 
+  it('확인 카드 뒤에 더 쓴 글은 합쳐서 다시 읽고, 말풍선은 보낸 차례대로 나눠 보인다', async () => {
+    customer();
+    const server = sseBackend({
+      [INTERPRET]: () => json(200, interpretation()),
+      'POST /api/v1/model-jobs': () => json(202, modelJob()),
+      'GET /api/v1/model-jobs/mjb_1': () => json(200, modelJob()),
+      'POST /api/v1/quotes': () => json(201, { quoteNo: 'Q-261111-0001' }),
+    });
+    render(<QuoteStart />);
+    sendText('귀여운 하늘다람쥐 만들어줘');
+    await screen.findByRole('heading', { name: '이렇게 만들게요' });
+
+    sendText('꼬리는 크게');
+    await waitFor(() => expect(server.calls).toHaveLength(2));
+    sendText('새 모델로 만들어줘');
+    await waitFor(() => expect(server.calls).toHaveLength(3));
+    await screen.findByRole('heading', { name: '이렇게 만들게요' });
+
+    // 해석 API는 앞 회차를 기억하지 않아 합친 글을 보낸다
+    expect(server.calls[2]?.body).toEqual({
+      text: '귀여운 하늘다람쥐 만들어줘 꼬리는 크게 새 모델로 만들어줘',
+      sourceFileId: null,
+    });
+    // 말풍선은 합친 글 하나가 아니라 보낸 글마다 (QA '컨텍스트가 계속 쌓여서 입력됨')
+    expect(
+      within(log())
+        .getAllByText(/^보낸 글:/)
+        .map((label) => label.parentElement?.textContent),
+    ).toEqual([
+      '보낸 글: 귀여운 하늘다람쥐 만들어줘',
+      '보낸 글: 꼬리는 크게',
+      '보낸 글: 새 모델로 만들어줘',
+    ]);
+    expect(
+      within(log()).queryByText(
+        '귀여운 하늘다람쥐 만들어줘 꼬리는 크게 새 모델로 만들어줘',
+      ),
+    ).toBeNull();
+
+    // 견적 화면으로 넘어가도 나눈 글을 적어 두어 말풍선이 그대로다
+    fireEvent.click(screen.getByRole('button', { name: /이대로 만들기/ }));
+    await waitFor(() => expect(router.push).toHaveBeenCalled());
+    expect(readGenRecord('Q-261111-0001')?.job).toMatchObject({
+      text: '귀여운 하늘다람쥐 만들어줘 꼬리는 크게 새 모델로 만들어줘',
+      parts: [
+        '귀여운 하늘다람쥐 만들어줘',
+        '꼬리는 크게',
+        '새 모델로 만들어줘',
+      ],
+    });
+  });
+
   it('회원 고객의 색 · 조건 글은 조건 글로 들고 있다가 견적 요청 글로 넘긴다', async () => {
     customer();
     const server = sseBackend({

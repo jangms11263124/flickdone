@@ -7,6 +7,8 @@ import { hasResult, type ModelVersion } from './model-versions';
 type JobEntry = {
   jobId: string;
   text?: string;
+  /** text를 보낸 차례대로 나눈 글. 읽을 때 sentTexts가 text와 맞는지 본다 */
+  parts?: readonly string[];
   interpretation?: ModelInterpretation;
 };
 
@@ -30,6 +32,7 @@ export type GenRestore = {
   job?: {
     job: ModelJob;
     text?: string;
+    parts?: readonly string[];
     interpretation?: ModelInterpretation;
     base?: number;
   };
@@ -101,6 +104,7 @@ export function genRecord(
     versions: versions.map((version) => ({
       jobId: version.job.jobId,
       text: version.text,
+      parts: version.parts,
       interpretation: version.interpretation,
       base: version.base,
     })),
@@ -143,6 +147,7 @@ export async function restoreGen(
     versions.push({
       job,
       text: entry.text,
+      parts: entry.parts,
       interpretation: entry.interpretation,
       base: entry.base === null ? null : (moved.get(entry.base) ?? null),
     });
@@ -159,6 +164,7 @@ export async function restoreGen(
         ? {
             job: current,
             text: record.job.text,
+            parts: record.job.parts,
             interpretation: record.job.interpretation,
             base:
               record.job.base === undefined

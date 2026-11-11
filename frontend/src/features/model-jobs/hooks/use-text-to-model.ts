@@ -26,6 +26,7 @@ import {
   isInterpretationMismatch,
 } from '../utils/job-messages';
 import type { GenRecord, GenRestore } from '../utils/gen-session';
+import { sentTexts } from '../utils/sent-texts';
 import {
   addVersion,
   hasResult,
@@ -45,19 +46,27 @@ import { useModelJob } from './use-model-job';
  * - reply: 되물음(NEEDS_CLARIFICATION) · 하지 않는 요청(UNSUPPORTED)이라 대화에 답만 보인다
  * - job: 접수한 작업. 진행은 useModelJob이 변경 신호로 따라간다
  * - base: 다 만든 모양을 말로 고치는 중이면 그 모양의 순서(versions). 새로 만들면 없다
+ * - parts: text를 보낸 차례대로 나눈 글. 덧붙여 다시 해석해도 말풍선은 나눠 보인다(sentTexts). text는 parts를 띄어 이은 글이다
  */
 export type TextToModelStep =
   | { step: 'idle' }
-  | { step: 'interpreting'; text: string; base?: number }
+  | {
+      step: 'interpreting';
+      text: string;
+      parts?: readonly string[];
+      base?: number;
+    }
   | {
       step: 'reply';
       text: string;
+      parts?: readonly string[];
       interpretation: ModelInterpretation;
       base?: number;
     }
   | {
       step: 'confirm';
       text: string;
+      parts?: readonly string[];
       interpretation: ModelInterpretation;
       /** 그만두거나 치수 때문에 실패한 뒤 돌아왔으면 그때 고른 값 */
       draft?: GenDraft;
@@ -73,6 +82,7 @@ export type TextToModelStep =
       jobId: string;
       /** 되찾은 작업(resume)이면 글 · 해석이 없다 */
       text?: string;
+      parts?: readonly string[];
       interpretation?: ModelInterpretation;
       base?: number;
     };
@@ -164,6 +174,7 @@ export function useTextToModel({
           step: 'job',
           jobId: restore.job.job.jobId,
           text: restore.job.text,
+          parts: restore.job.parts,
           interpretation: restore.job.interpretation,
           base: restore.job.base,
         }
@@ -210,6 +221,7 @@ export function useTextToModel({
       addVersion(versions, {
         job: finished,
         text: state.text,
+        parts: state.parts,
         interpretation: state.interpretation,
         base,
       }),
@@ -317,7 +329,11 @@ export function useTextToModel({
    * base가 있으면 그 모양을 원본으로 고친다(sourceJobId, 계약 8.2 · -178), 없으면 올린 파일(있으면) 또는 새로 만들기.
    * 실패하면 보던 카드(확인 · 되물음)로 돌아가 고른 값 · 처음 글을 잃지 않게 한다
    */
-  const run = async (text: string, base?: number): Promise<boolean> => {
+  const run = async (
+    text: string,
+    base?: number,
+    parts: readonly string[] = [text],
+  ): Promise<boolean> => {
     if (busy.current.interpreting) return false;
     // 만드는 동안 해석으로 넘어가면 그 작업을 더는 따라가지 않는다(다 만들어도 모양 목록에 붙지 않음)
     // 불러오지 못한 작업(없어짐 등)은 따라갈 수 없으니 막지 않는다
@@ -332,7 +348,7 @@ export function useTextToModel({
     busy.current.interpreting = true;
     const before = state;
     const source = base === undefined ? undefined : versions[base];
-    setState({ step: 'interpreting', text, base });
+    setState({ step: 'interpreting', text, parts, base });
     setInterpretError(null);
     setCreateError(null);
     sent.current.clear();
@@ -344,7 +360,7 @@ export function useTextToModel({
       );
       if (preciseWithoutConfirm && interpretation.kind === 'PRECISE_EDIT') {
         // 해석한 계획 그대로 바로 접수한다. 접수가 안 되면 수치 고치기 카드(접수 실패 문구)로 남는다
-        const next = { text, interpretation, base };
+        const next = { text, parts, interpretation, base };
         const body = createBody(interpretation, initialDraft(interpretation));
         const outcome = await submitJob(withSource(body, base), next, true);
         if (outcome === 'failed') setState({ step: 'confirm', ...next });
@@ -353,6 +369,7 @@ export function useTextToModel({
       setState({
         step: CONFIRMABLE.has(interpretation.kind) ? 'confirm' : 'reply',
         text,
+        parts,
         interpretation,
         base,
       });
@@ -369,7 +386,7 @@ export function useTextToModel({
   /** 작업에서 확인 카드로 돌아간다. 고객이 고른 값을 되살리고, 해석이 없으면(되찾은 작업) 처음으로 */
   const backToConfirm = () => {
     if (state.step !== 'job') return;
-    const { text, interpretation, base } = state;
+    const { text, parts, interpretation, base } = state;
     const job = tracked.job;
     // 실패 카드의 '다시 만들기' 접수 실패 문구가 확인 카드에 남지 않게 한다
     setCreateError(null);
@@ -378,6 +395,7 @@ export function useTextToModel({
         ? {
             step: 'confirm',
             text,
+            parts,
             interpretation,
             draft: job ? draftFromJob(job, interpretation) : undefined,
             from: job ?? undefined,
@@ -392,12 +410,16 @@ export function useTextToModel({
     if (state.step !== 'reply' && state.step !== 'confirm') {
       return Promise.resolve(false);
     }
-    const text = `${state.text} ${more.trim()}`;
+    const added = more.trim();
+    const text = `${state.text} ${added}`;
     if (text.length > MAX_MODEL_TEXT) {
       setInterpretError('글을 더 짧게 써주세요.');
       return Promise.resolve(false);
     }
-    return run(text, state.base);
+    return run(text, state.base, [
+      ...sentTexts(state.text, state.parts),
+      added,
+    ]);
   };
 
   /** 다 만든 모양(모델 칸에서 고른 것)을 말로 고친다: 수정 N이 된다 */
@@ -448,15 +470,20 @@ export function useTextToModel({
     /** 확인 카드의 '이대로 만들기'. 고치는 원본(고른 모양 · 올린 파일)을 여기서 붙인다(새로 만들기는 보내지 않음) */
     confirm(body: ModelJobCreate) {
       if (state.step !== 'confirm') return Promise.resolve(false);
-      const { text, interpretation, base } = state;
-      return submit(withSource(body, base), { text, interpretation, base });
+      const { text, parts, interpretation, base } = state;
+      return submit(withSource(body, base), {
+        text,
+        parts,
+        interpretation,
+        base,
+      });
     },
 
     /** 실패 카드의 '다시 만들기': 같은 계획으로 새 작업 */
     retry() {
       const job = tracked.job;
       if (state.step !== 'job' || !job) return Promise.resolve(false);
-      const { text, interpretation, base } = state;
+      const { text, parts, interpretation, base } = state;
       const baseJobId =
         base === undefined ? undefined : versions[base]?.job.jobId;
       return submit(
@@ -466,7 +493,7 @@ export function useTextToModel({
             interpretationId: interpretation.interpretationId,
           }),
         },
-        { text, interpretation, base },
+        { text, parts, interpretation, base },
       );
     },
 
@@ -486,6 +513,7 @@ export function useTextToModel({
         ? ({
             jobId: state.jobId,
             text: state.text,
+            parts: state.parts,
             interpretation: state.interpretation,
             base: state.base,
           } satisfies GenRecord['job'])
