@@ -3,6 +3,7 @@
 import threading
 import time
 
+from .joblog import JobLog, error_fields
 from .models import LeaseLost
 
 
@@ -40,9 +41,10 @@ class Lease:
                 self.repository.heartbeat(self.claim)
                 if self.renew_message is not None and not self.stopped.is_set():
                     self.renew_message()
-            except Exception:
+            except Exception as exc:
                 # Losing either DB or queue ownership fences the computation.
                 self.lost.set()
+                JobLog().warning("LEASE_RENEW_FAILED", **error_fields(exc))
                 return
 
     def check(self):

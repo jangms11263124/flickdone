@@ -5,13 +5,14 @@ from dataclasses import replace
 import json
 import threading
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import ANY, Mock, patch
 
 import httpx
 
 from analysis_worker.models import LeaseLost, WorkerError
 from analysis_worker.pubsub import KakaoSubscription, Message
 from nl3d_worker.local import LocalSubscription
+from nl3d_worker.models import Claim as CpuClaim
 from nl3d_worker.service import CpuLease, CpuWorker
 from tests.fixtures import FakeQueue, claim
 from tests import test_contracts
@@ -207,15 +208,15 @@ class RenewalTests(unittest.TestCase):
 
     def test_cpu_processing_wires_renewal_and_preserves_completion_before_ack(self):
         repository, queue = Mock(), Mock()
-        repository.claim.return_value = claim()
+        repository.claim.return_value = CpuClaim({"attempts": 1}, "attempt", 600, 1000)
         worker = CpuWorker(repository, queue, Mock())
         message = Message("old", "")
         with (
             patch("nl3d_worker.service.job_public_id", return_value="mjb_test"),
-            patch.object(worker, "execute", return_value=True) as execute,
+            patch.object(worker, "execute", return_value={"warnings": []}) as execute,
         ):
             self.assertEqual(worker.handle(message), "COMPLETED")
-        execute.assert_called_once_with(repository.claim.return_value, message)
+        execute.assert_called_once_with(repository.claim.return_value, message, ANY)
         queue.ack.assert_called_once_with(message)
 
     def test_cpu_execution_supplies_queue_renewal_to_lease(self):
