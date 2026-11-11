@@ -2,13 +2,15 @@ import { useId, type ReactNode } from 'react';
 import type { OrderDetail } from '@/features/orders/api/order-detail-api';
 
 /**
- * 주문한 고객 연락 정보. 직원 응답에만 있고(고객 응답에는 customer 키가 없다) 이름 · 전화번호는 미입력일 수 있다.
- * 이메일은 계정 필수 값이다 (docs/order-api-guide.md 4장)
+ * 주문에 저장된 받는 분 이름과 연락처를 우선 표시한다.
+ * 배송 정보가 없는 이전 주문은 고객 프로필을 사용하고, 이메일은 고객 계정에서 가져온다.
  */
 export function OpsOrderCustomerCard({
   customer,
+  shipping,
 }: {
   customer: NonNullable<OrderDetail['customer']>;
+  shipping: OrderDetail['shipping'];
 }) {
   const titleId = useId();
   return (
@@ -20,7 +22,9 @@ export function OpsOrderCustomerCard({
         고객
       </h2>
       <dl className="grid gap-2 text-body">
-        <Row label="이름">{customer.name ?? '미입력'}</Row>
+        <Row label={shipping ? '받는 분' : '이름'}>
+          {shipping?.recipientName ?? customer.name ?? '미입력'}
+        </Row>
         <Row label="이메일">
           <a
             href={`mailto:${customer.email}`}
@@ -29,9 +33,20 @@ export function OpsOrderCustomerCard({
             {customer.email}
           </a>
         </Row>
-        <Row label="전화번호">{customer.phone ?? '미입력'}</Row>
+        <Row label={shipping ? '받는 분 연락처' : '전화번호'}>
+          {formatPhone(shipping?.phone ?? customer.phone)}
+        </Row>
       </dl>
     </section>
+  );
+}
+
+function formatPhone(phone: string | null) {
+  return (
+    phone?.replace(
+      /^(02|01[016789]|0[3-6][1-5]|070)(\d{3,4})(\d{4})$/,
+      '$1-$2-$3',
+    ) ?? '미입력'
   );
 }
 
