@@ -11,7 +11,7 @@ import {
   itemNoLabel,
   lineBreakdown,
 } from '../utils/quote-sheet';
-import { AMOUNT_ROW } from './quote-summary';
+import { AMOUNT_ROW } from './amount-rows';
 
 type QuoteItemDetailProps = {
   item: QuoteSheetItem;

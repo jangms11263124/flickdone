@@ -5,6 +5,7 @@ import {
   summarizeQuote,
   type LineInput,
 } from '../pricing/pricing-engine';
+import { waivesAck } from '../dfm/dfm-rules';
 import { selectableLayerHeights } from '../policy/policy-edit';
 import type { PolicySnapshot } from '../policy/policy.schema';
 import type {
@@ -130,16 +131,15 @@ function responseItem(
     leadTimeBusinessDays: line?.leadTimeBusinessDays ?? null,
     dfm: {
       verdict: dfm?.verdict ?? null,
-      checks: (dfm?.checks ?? []).map(
-        ({ ruleCode, verdict, measured, threshold, explanation }) => ({
-          ruleCode,
-          verdict,
-          measured,
-          threshold,
-          explanation,
-          explanationSource: 'DEFAULT' as const, // 저장 전 계산 결과
-        }),
-      ),
+      checks: (dfm?.checks ?? []).map((check) => ({
+        ruleCode: check.ruleCode,
+        verdict: check.verdict,
+        measured: check.measured,
+        threshold: check.threshold,
+        explanation: check.explanation,
+        explanationSource: 'DEFAULT' as const, // 저장 전 계산 결과
+        ackRequired: check.verdict === 'WARN' && !waivesAck(check),
+      })),
     },
   };
 }

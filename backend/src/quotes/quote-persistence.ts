@@ -3,6 +3,7 @@ import { eq, inArray } from 'drizzle-orm';
 import type { Tx } from '../common/idempotency.service';
 import { uuidv7 } from '../common/uuid';
 import * as s from '../db/schema';
+import { waivesAck } from '../dfm/dfm-rules';
 import type { PolicySnapshot } from '../policy/policy.schema';
 import { reviewReplyAt } from './business-time';
 import type { QuoteCalculation, CalculatedItem } from './quote-calculation';
@@ -79,6 +80,7 @@ async function persistItems(
       quoteRevisionItemId: snapshot.id,
       ruleCode: check.ruleCode,
       verdict: check.verdict,
+      ackRequired: !waivesAck(check),
       measuredValue: check.rawMeasured ?? check.measured?.toString() ?? null,
       threshold: check.threshold?.toString() ?? null,
       explanation: check.explanation,

@@ -78,6 +78,11 @@ const checkSchema = z.strictObject({
     .describe(
       'AI = 견적 확정 뒤 AI가 고객 언어로 바꾼 설명, DEFAULT = 규칙 기본 문구 (미리보기는 늘 DEFAULT)',
     ),
+  ackRequired: z
+    .boolean()
+    .describe(
+      '주문할 때 고객 동의가 필요한 경고면 true. WARN이어도 핀 없는 미세 피처 안내는 false, PASS·FAIL은 false',
+    ),
 });
 export const priceSchema = z.strictObject({
   unitPrice: z.number(),

@@ -718,6 +718,43 @@ describe('Jira 29 견적 기반 주문 생성 — 실제 공통 모듈·PostgreS
     ]);
   });
 
+  it('핀 없는 미세 피처 안내(동의 제외 WARN)만 있으면 동의 없이 주문하고 확인 목록에 넣지 않는다 (DFM-11)', async () => {
+    const f = await fixture();
+    await context.db.insert(s.dfmResults).values({
+      id: randomUUID(),
+      quoteRevisionItemId: item(f).id,
+      ruleCode: 'MIN_FEATURE',
+      verdict: 'WARN',
+      ackRequired: false,
+    });
+    await send(f).expect(201);
+    const result = await saved(f);
+    expect(result.order.dfmWarnAcknowledgedAt).toBeNull();
+    expect(
+      result.items.every((row) => row.acknowledgedWarnRules.length === 0),
+    ).toBe(true);
+  });
+
+  it('동의 제외 WARN과 다른 WARN이 함께 있으면 다른 WARN만 동의 대상이다', async () => {
+    const f = await fixture({ warn: true });
+    await context.db.insert(s.dfmResults).values({
+      id: randomUUID(),
+      quoteRevisionItemId: item(f).id,
+      ruleCode: 'MIN_FEATURE',
+      verdict: 'WARN',
+      ackRequired: false,
+    });
+    const denied = await send(f);
+    expectError(denied, 422, 'DFM_WARN_NOT_ACKNOWLEDGED');
+    expect(denied.body as unknown).toMatchObject({
+      error: { details: { items: [{ itemNo: 1, ruleCodes: ['MIN_WALL'] }] } },
+    });
+    await send(f, { ...f.command, acknowledgeDfmWarnings: true }).expect(201);
+    expect((await saved(f)).items[0]?.acknowledgedWarnRules).toEqual([
+      'MIN_WALL',
+    ]);
+  });
+
   it.each(['INVALID', 'UPLOADING', 'DELETED', 'COPYING'] as const)(
     '두 번째 파일의 %s 오류도 주문 전체를 막는다',
     async (mode) => {

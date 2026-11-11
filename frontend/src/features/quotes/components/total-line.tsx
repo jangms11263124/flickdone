@@ -55,3 +55,20 @@ export function totalCaption(expectedDueDate: string | null) {
     ? `부가세 포함 · 예상 납기 ${formatDate(expectedDueDate)}`
     : '부가세 포함';
 }
+
+/**
+ * 금액 카드 합계가 '보인다'고 보는 영역: 아래 바(넓은 화면 한 줄 약 100px, 막힌 이유가 두 줄이면 더 높다)에 가린 곳은 넉넉히 뺀다.
+ * 바 뒤에 가린 합계를 보인다고 여겨 아래 바 합계까지 숨기는 일이 없게 한다. 견적서 · 주문 확정 아래 바가 같은 값을 쓴다
+ */
+export const ABOVE_BOTTOM_BAR = '0px 0px -160px 0px';
+
+/**
+ * 넓은 화면(lg 이상)에서 금액 카드 합계가 보이는 동안 아래 바 합계를 숨긴다. 자리는 그대로 둬 바 높이 · 버튼 자리가 바뀌지 않는다.
+ * 휴대폰은 금액 카드가 두세 화면 아래라 아래 바 합계를 늘 둔다 (S15P31D110-333)
+ */
+export function barTotalClass(cardTotalSeen: boolean) {
+  return cn(
+    'motion-safe:transition-[opacity,visibility] motion-safe:duration-200',
+    cardTotalSeen && 'lg:invisible lg:opacity-0',
+  );
+}

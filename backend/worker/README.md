@@ -109,6 +109,7 @@ def analyze(source_path, unit, settings, workdir, *, remaining_seconds):
 - 읽을 수 없는 파일이 확실한 경우에만 `analysis_worker.models.ParseFailure`를 발생시킨다. 104의 `MeasurementError`를 전부 이 오류로 바꾸지 않는다. `FILE_READ_ERROR`·일시 장애·미지원 측정은 고객 파일 결함으로 확정하지 않는다. 일반 예외는 오류 원문 없이 일시 실행 실패로 처리한다.
 - 기본 측정만 된 `BASIC_MEASURED`·`quoteReady=false`, 필수 값 null·누락은 성공 결과로 저장하지 않는다. 일시 실패로 재시도하고 총 3회 소진 시 `FAILED/WORKER_ERROR`가 된다. 완전한 결과 또는 명시적인 수리 실패 근거만 성공 저장한다(2026-10-27 BE 담당 결정).
 - 예외: 미세 피처 `minFeatureMm`과 v2 국소 벽 두께 `wallLocalMinMm`의 형식이 맞는 `NOT_RUN`·`FAILED`는 재시도해도 같은 결과라 재시도 없이 성공 저장한다. 판정은 BE가 미완료·검토로 보낸다. 형식 오류(`INVALID_MEASUREMENT_STATUS`)는 재시도한다 (결정 DFM-08).
+- 핀 분리 요약 `analysisDiagnostics.pinSplit`의 `state`·`p01State`·`minimumPinWidthMm`만 `mesh_analyses.pin_split`에 저장한다. 진단값이라 모양이 다르면 실패시키지 않고 null로 둔다. 재사용할 행의 `pin_split`이 null이면 분석을 한 번 더 돌려, 벽·미세 피처 값이 저장 값과 같을 때만 그 칸을 채운다(실패·불일치면 null 그대로 재사용) (결정 DFM-11, API 12.1).
 - `NONE_DETECTED`는 검사 완료·지원 범위·0건 근거가 있어야 저장한다. 저장 자체가 DFM PASS를 뜻하지 않는다. 실제 승인 프로파일이 없으면 BE109는 계속 보류한다.
 - `tests.fixtures`는 합성 입력용이다. 실제 STL/OBJ 분석이나 운영 분석기로 사용하지 않는다. 현재 104만으로 자동 견적이 가능하다고 보고하지 않는다.
 

@@ -106,6 +106,12 @@
 | `GENERATE` | 새로 만든다(원본 없음) | `generative.mode = GENERATE`, 선택적 `operations` |
 | `SHAPE_EDIT` | 원본 형태를 생성형으로 고친다("날개를 펴 줘") | `generative.mode = SHAPE_EDIT`, 선택적 `operations` |
 | `PRECISE_EDIT` | 정해진 연산만 쓴다("높이 40mm", "지름 5mm 구멍") | `generative = null`, `operations` 1개 이상 |
+
+- **`generative.openings`(선택, GENERATE만, 11/10 추가):** 원래 뚫려 있어야 하는 면을 `TOP`·`BOTTOM`·`SIDE`에서 겹치지 않게 고른 목록이다(놓인 방향 기준).
+  - 예: 종·헬멧 `["BOTTOM"]`, 컵·꽃병·저금통 `["TOP"]`, 전등갓·관 `["TOP", "BOTTOM"]`, 새집 `["SIDE"]`. 도형·피규어처럼 닫힌 물체는 `[]`다.
+  - 관통 구멍(머그 손잡이, 도넛, 키링 구멍)은 여기에 넣지 않는다. 크기를 말한 둥근 구멍은 `HOLE` 연산으로 넣는다.
+  - CPU 단계는 이 값으로 TRELLIS.2가 비운 속 빈 껍질을 채울지 정한다(212, `HOLLOW_FILLED`·`OPENING_NOT_FORMED`).
+  - 필드가 없으면(이전 해석) 아래로만 열린 빈 곳만 채운다. `[]`와 다르다.
 | `NEEDS_CLARIFICATION` | 정보가 모자라다 | `plan = null`, `questionsKo`에 질문 1~3개 |
 | `UNSUPPORTED` | 하지 않는 요청 | `plan = null`, `warnings[0].code`에 이유 |
 
@@ -401,6 +407,8 @@ GPU 서버는 NAT 뒤에 있어 들어오는 연결이 안 된다(1.1). 그래�
 | `THICKENED` | 얇은 부분을 두껍게 함 |
 | `SCALED_TO_FIT` | 장비 크기에 맞게 줄임 |
 | `LOOSE_PARTS_REMOVED` | 떨어진 작은 조각을 지움 |
+| `HOLLOW_FILLED` | 새로 만든 모델이 열린 속 빈 껍질이라 채움. 계획의 `openings`에 없는 쪽으로만 열린 빈 곳이 대상이다(41·42번, `nl3d-cpu-0.3.0`) |
+| `OPENING_NOT_FORMED` | 계획의 `openings`로 열린 모양을 요청했는데 막힌 모양으로 만들어짐(예: 입구가 막힌 종). 고칠 수 없어 확인을 요청한다 |
 | `MULTIPLE_PARTS` | 떨어진 부분이 따로 출력됨 |
 | `DIMENSIONS_APPROXIMATE` | 생성형 단계의 세부 치수는 정확하지 않음 |
 

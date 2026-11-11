@@ -1,4 +1,4 @@
-import { orderStatusDisplay } from '@/components/status/status-display';
+import { orderStatusName } from '@/components/status/status-display';
 import type { OrderDetail } from '@/features/orders/api/order-detail-api';
 import type {
   ClosingTarget,
@@ -26,7 +26,7 @@ type ProgressCopy = TransitionCopy<ProgressTarget> & {
 
 /** 운영자 배지는 상태 코드만 보이므로, 문장에서는 한글 이름과 코드를 함께 적어 배지와 맞춘다 */
 const label = (status: OrderDetail['status']) =>
-  `${orderStatusDisplay(status, 'customer').label}(${status})`;
+  `${orderStatusName(status)}(${status})`;
 
 const REVIEW: ProgressCopy = {
   to: 'REVIEWING',

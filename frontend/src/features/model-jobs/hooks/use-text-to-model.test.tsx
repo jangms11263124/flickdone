@@ -515,7 +515,22 @@ describe('useTextToModel', () => {
       text: '귀여운 키링 하얀 고양이',
       sourceFileId: null,
     });
-    expect(result.current.state.step).toBe('confirm');
+    // 합친 글로 다시 읽어도 말풍선은 보낸 차례대로 나눈다
+    expect(result.current.state).toMatchObject({
+      step: 'confirm',
+      text: '귀여운 키링 하얀 고양이',
+      parts: ['귀여운 키링', '하얀 고양이'],
+    });
+
+    await act(async () => {
+      await result.current.appendText('꼬리는 위로');
+    });
+    expect(server.calls[2]?.body).toMatchObject({
+      text: '귀여운 키링 하얀 고양이 꼬리는 위로',
+    });
+    expect(result.current.state).toMatchObject({
+      parts: ['귀여운 키링', '하얀 고양이', '꼬리는 위로'],
+    });
   });
 
   it('덧붙인 글이 500자를 넘으면 보내지 않고 오류만 보인다', async () => {

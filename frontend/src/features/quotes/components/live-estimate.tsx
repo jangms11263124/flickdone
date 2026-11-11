@@ -10,7 +10,7 @@ import type {
   TotalEstimateView,
 } from '../utils/live-estimate';
 import { minimumOrderAmount } from '../utils/quote-sheet';
-import { AMOUNT_ROW, SupplyRow, VatRow } from './quote-summary';
+import { AMOUNT_ROW, SupplyRow, VatRow } from './amount-rows';
 import { TotalLine, totalCaption } from './total-line';
 
 type EstimateTotalShown = Extract<TotalEstimateView, { kind: 'total' }>;

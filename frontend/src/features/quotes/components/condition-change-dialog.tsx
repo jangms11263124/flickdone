@@ -43,7 +43,7 @@ import {
   totalChange,
   totalView,
 } from '../utils/condition-change';
-import { itemTitle, revisionLabel } from '../utils/quote-sheet';
+import { itemTitle } from '../utils/quote-sheet';
 import {
   FinishField,
   MaterialField,
@@ -453,7 +453,8 @@ function ConditionChangeContent({
               loading={revise.sending}
               loadingText="받는 중"
             >
-              {revisionLabel(quote.revisionNo + 1)} 받기
+              {/* 차수(2번째 견적)는 받은 뒤 견적서 제목줄이 알린다. 버튼은 할 일만 */}
+              새 견적 받기
             </Button>
           </div>
         </div>

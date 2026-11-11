@@ -53,6 +53,20 @@ describe('useAcceptModelJob', () => {
     expect(onAdded).toHaveBeenCalledWith('fil_9');
   });
 
+  it('등록할 이름을 주면 accept 본문 fileName으로 보낸다', async () => {
+    const calls = fakeBackend({
+      [ACCEPT]: () => json(200, { fileId: 'fil_9' }),
+      [ADD]: () => json(201, { itemNo: 2 }),
+    });
+    const { result } = setup();
+
+    await act(async () => {
+      await result.current.proceed('mjb_1', '아기 고양이 피규어');
+    });
+
+    expect(calls[0]?.body).toEqual({ fileName: '아기 고양이 피규어' });
+  });
+
   it('두 번 눌러도 한 번만 보내고, 이미 넣은 파일은 견적에 있으면 다시 넣지 않는다', async () => {
     let items = ['fil_1'];
     const calls = fakeBackend({

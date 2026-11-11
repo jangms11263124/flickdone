@@ -84,7 +84,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-// 07 제목은 지금 상황을 고객의 말로('만들고 있어요'). 상태 코드는 data-status에 있다
+// 07 제목은 지금 상황을 고객의 말로('제작하고 있어요'). 상태 코드는 data-status에 있다
 const loaded = async () => {
   await waitFor(() =>
     expect(document.querySelector('h1[data-status]')).not.toBeNull(),
@@ -314,13 +314,13 @@ describe('07 고객 주문 취소', () => {
       expect(
         within(
           screen.getByRole('list', { name: '주문 상태 타임라인' }),
-        ).getByText('취소'),
+        ).getByText('주문 취소'),
       ).toBeTruthy();
     },
   );
 
   it.each([
-    ['QUEUED', null, '주문 취소는 접수 · 확인 중 단계에서만 할 수 있어요.'],
+    ['QUEUED', null, '주문 취소는 파일 확인이 끝나기 전까지 할 수 있어요.'],
     ['PRINTING', null, '출력을 시작한 주문은 취소할 수 없어요.'],
     ['COMPLETED', null, '출력을 시작한 주문은 취소할 수 없어요.'],
     // 재제작으로 확인 중에 돌아온 주문: '확인 중에만 취소'라고 하면 모순이라 출력 이력을 말한다
@@ -389,7 +389,7 @@ describe('07 고객 주문 취소', () => {
     ).toBeTruthy();
     expect(confirm(dialog)).toHaveProperty('disabled', true);
     fireEvent.click(within(dialog).getByRole('button', { name: '돌아가기' }));
-    expect(document.body.textContent).toContain('출력 순서를 기다려요');
+    expect(document.body.textContent).toContain('출력을 기다려요');
     expect(screen.queryByRole('button', { name: '주문 취소' })).toBeNull();
     expect(countCalls(calls, POST_CANCEL)).toBe(1);
     expect(countCalls(calls, BASE)).toBe(2);
@@ -469,7 +469,7 @@ describe('07 주문 상세 (고객)', () => {
 
     expect(screen.getByText(ORDER_NO)).toBeTruthy();
     expect(document.body.textContent).toContain('2026-10-20 10:00');
-    expect(document.body.textContent).toContain('만들고 있어요');
+    expect(document.body.textContent).toContain('제작하고 있어요');
     expect(document.body.textContent).toContain('주문·결제 완료');
   });
 
@@ -577,16 +577,19 @@ describe('07 주문 상세 (고객)', () => {
     ).toBeTruthy();
   });
 
-  it('금액: 부가세 전 금액 · 부가세 · 청구 금액과 희망 납기 · 제작 기간을 각각 보인다', async () => {
+  it('금액: 청구 금액을 먼저, 금액 구성(품목 금액 합계 · 부가세 전 금액 · 부가세)과 희망 납기 · 제작 기간을 각각 보인다', async () => {
     backend();
     render(<OrderDetail />);
     await loaded();
 
     const amount = text(card('주문 금액'));
-    // 고객 화면은 '공급가' 대신 '부가세 전 금액' (운영자 화면은 그대로)
-    expect(amount).toContain('부가세 전 금액1,655,600원');
-    expect(amount).toContain('부가세 (10%)165,560원');
-    expect(amount).toContain('청구 금액1,821,160원');
+    // 견적서 · 주문 확정과 같은 순서 · 이름. 고객 화면은 '공급가' 대신 '부가세 전 금액' (운영자 화면은 그대로)
+    expect(amount).toContain(
+      '청구 금액부가세 포함1,821,160원' +
+        '금액 구성품목 금액 합계 (2품목)1,655,621원' +
+        '부가세 전 금액품목 금액 합계를 100원 단위로 반올림1,655,600원' +
+        '부가세 (10%)165,560원',
+    );
     expect(amount).toContain('희망 납기11월 12일');
     // 날짜가 아닌 기간을 '예상 납기'라고 부르지 않는다
     expect(amount).toContain('제작 기간6영업일');
@@ -597,15 +600,15 @@ describe('07 주문 상세 (고객)', () => {
     [
       'PRINTING',
       { statusOccurredAt: '2026-10-21T01:00:00Z' },
-      '만들고 있어요',
+      '제작하고 있어요',
       '10월 21일 (수)에 출력을 시작했어요',
     ],
-    ['QUEUED', {}, '출력 순서를 기다려요'],
+    ['QUEUED', {}, '출력을 기다려요'],
     [
       'SHIPPED',
       { statusOccurredAt: '2026-10-24T16:00:00Z' },
-      '보냈어요',
-      '10월 25일 (일)에 출고했어요',
+      '발송했어요',
+      '10월 25일 (일)에 발송했어요',
     ],
     [
       'CANCELLED',
@@ -643,7 +646,7 @@ describe('07 주문 상세 (고객)', () => {
       render(<OrderDetail />);
       await loaded();
       const amount = card('주문 금액');
-      expect(text(amount)).toContain('청구 금액1,821,160원');
+      expect(text(amount)).toContain('청구 금액부가세 포함1,821,160원');
       expect(text(amount)).not.toContain('제작 기간');
       expect(amount.querySelector('.text-price')).toBeNull();
     },
@@ -744,7 +747,11 @@ describe('07 주문 상세 (고객)', () => {
 
   it('결제 전 주문은 제목 바로 아래에 입금할 금액 · 05-3과 같은 입금 계좌 · 제작 시작 시점을 알린다', async () => {
     backend(
-      { [`${BASE}/payments`]: () => paymentsBody([]) },
+      {
+        [`${BASE}/payments`]: () => paymentsBody([]),
+        [`${BASE}/status-events`]: () =>
+          eventsBody([statusEvent(1, { actorType: 'CUSTOMER' })]),
+      },
       orderDetail({ status: 'RECEIVED', paymentStatus: 'UNPAID' }),
     );
     render(<OrderDetail />);
@@ -768,6 +775,14 @@ describe('07 주문 상세 (고객)', () => {
       '입금을 기다려요',
     );
     expect(document.body.textContent).not.toContain('결제 대기');
+    // 진행 상황의 지금 단계도 목록 칩과 같은 '입금 대기' (고객 상태 사전, S15P31D110-334)
+    const timeline = await screen.findByRole('list', {
+      name: '주문 상태 타임라인',
+    });
+    const current = within(timeline)
+      .getAllByRole('listitem')
+      .find((node) => node.getAttribute('aria-current') === 'step');
+    expect(text(current!)).toContain('입금 대기');
   });
 
   it('결제 전에 취소된 주문은 결제 없음이고 결제 안내를 하지 않는다', async () => {
@@ -836,7 +851,7 @@ describe('07 주문 상세 (고객)', () => {
       name: '주문 상태 타임라인',
     });
     const nodes = within(timeline).getAllByRole('listitem');
-    expect(text(nodes[0])).toContain('접수');
+    expect(text(nodes[0])).toContain('주문 접수');
     expect(nodes[3].getAttribute('aria-current')).toBe('step');
     expect(text(nodes[3])).toContain('제작 중');
     expect(screen.getByRole('table', { name: '주문 상태 이력' })).toBeTruthy();
@@ -984,7 +999,7 @@ describe('07 주문 상세 갱신', () => {
     render(<OrderDetail />);
     await loaded();
     await screen.findByRole('list', { name: '주문 상태 타임라인' });
-    expect(document.body.textContent).toContain('만들고 있어요');
+    expect(document.body.textContent).toContain('제작하고 있어요');
 
     // 다른 운영자가 제작을 마치고 출고했다
     current = orderDetail({ status: 'SHIPPED' });
@@ -1003,7 +1018,7 @@ describe('07 주문 상세 갱신', () => {
     expect(screen.queryByText('주문을 불러오는 중이에요')).toBeNull();
     expect(screen.getByText('bracket_v3.stl')).toBeTruthy();
     await vi.waitFor(() =>
-      expect(document.body.textContent).toContain('보냈어요'),
+      expect(document.body.textContent).toContain('발송했어요'),
     );
     await vi.waitFor(() => {
       const nodes = within(
@@ -1282,7 +1297,7 @@ describe('07 주문 직후 확인 · 예상 납기', () => {
     const calls = backend({ [LIST]: () => listBody('2026-11-10') });
     render(<OrderDetail />);
     const heading = await loaded();
-    expect(text(heading)).toBe('만들고 있어요');
+    expect(text(heading)).toBe('제작하고 있어요');
     await waitFor(() =>
       expect(text(heading.parentElement!)).toContain(
         '11월 10일 (화)쯤 보내드려요',

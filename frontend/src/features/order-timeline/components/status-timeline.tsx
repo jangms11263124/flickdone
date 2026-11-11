@@ -7,7 +7,7 @@ import {
 import { formatKstDateTime } from '@/lib/format';
 import { formatKstShortDateTime } from '@/lib/format-date';
 import { cn } from '@/lib/utils';
-import type { StatusEvent } from '../types';
+import type { CurrentStep, StatusEvent } from '../types';
 import { buildTimeline, type TimelineNode } from '../utils/order-timeline';
 import { eventNotes } from '../utils/status-event-display';
 
@@ -36,6 +36,25 @@ function currentAccent(status: OrderStatus, audience: StatusAudience) {
     : 'text-primary';
 }
 
+/** 단계 이름. 고객 화면의 지금 단계는 주문 상세가 준 이름(목록 칩 · 제목과 같은 말)을 쓴다 */
+function stepLabel(
+  node: TimelineNode,
+  audience: StatusAudience,
+  current: CurrentStep | undefined,
+) {
+  const status = node.kind === 'event' ? node.event.toStatus : node.status;
+  if (
+    audience === 'customer' &&
+    current &&
+    node.kind === 'event' &&
+    node.current &&
+    status === current.status
+  ) {
+    return current.label;
+  }
+  return orderStatusDisplay(status, audience).label;
+}
+
 /**
  * 06 · 07의 진행 타임라인(docs/screens.md 5장 10번): 숫자 없이 점과 선, 시각이 붙는다.
  * 고객 화면 시각은 '11월 2일 12:10'(lib/format-date.ts), 운영자 화면은 '2026-11-02 12:10' 그대로다.
@@ -45,9 +64,12 @@ function currentAccent(status: OrderStatus, audience: StatusAudience) {
 export function StatusTimeline({
   events,
   audience,
+  current: currentStep,
 }: {
   events: readonly StatusEvent[];
   audience: StatusAudience;
+  /** 고객 화면의 지금 단계 이름 (order-timeline.tsx의 current) */
+  current?: CurrentStep;
 }) {
   const nodes = buildTimeline(events);
   return (
@@ -99,7 +121,7 @@ export function StatusTimeline({
                     current && status === 'REJECTED' && 'text-danger',
                   )}
                 >
-                  {orderStatusDisplay(status, audience).label}
+                  {stepLabel(node, audience, currentStep)}
                 </span>
                 {event?.isRollback && (
                   <span

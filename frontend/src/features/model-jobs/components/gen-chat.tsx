@@ -6,6 +6,7 @@ import { ChatBubble, ChatCard } from '@/components/chat/chat-message';
 import { Sentences } from '@/components/ui/sentences';
 import type { TextToModel } from '../hooks/use-text-to-model';
 import { isConditionText } from '../utils/job-messages';
+import { sentTexts } from '../utils/sent-texts';
 import { jobChatTitle, jobPhase } from '../utils/job-progress';
 import { versionName } from '../utils/model-versions';
 import { jobSpecLine } from '../utils/plan-draft';
@@ -57,8 +58,11 @@ export function GenChat({
     heldConditions &&
     state.step === 'reply' &&
     isConditionText(state.interpretation);
-  const pendingText =
-    state.step !== 'idle' && !finished && !held ? state.text : undefined;
+  // 덧붙여 다시 해석한 글도 보낸 차례대로 말풍선을 나눈다 (sentTexts)
+  const pendingTexts =
+    state.step !== 'idle' && !finished && !held && state.text
+      ? sentTexts(state.text, state.parts)
+      : [];
   const interpretation =
     'interpretation' in state ? state.interpretation : undefined;
 
@@ -66,7 +70,9 @@ export function GenChat({
     <>
       {versions.map((version, index) => (
         <Fragment key={version.job.jobId}>
-          {version.text && <ChatBubble>{version.text}</ChatBubble>}
+          {version.text && (
+            <Bubbles texts={sentTexts(version.text, version.parts)} />
+          )}
           <GenResultCard
             versions={versions}
             index={index}
@@ -82,7 +88,7 @@ export function GenChat({
         </Fragment>
       ))}
 
-      {pendingText && <ChatBubble>{pendingText}</ChatBubble>}
+      <Bubbles texts={pendingTexts} />
 
       {state.step === 'interpreting' && (
         <ChatCard>
@@ -151,4 +157,11 @@ export function GenChat({
       )}
     </>
   );
+}
+
+/** 고객이 보낸 글들. 같은 글을 두 번 보낼 수 있어 보낸 차례를 키에 넣는다(차례는 바뀌지 않고 뒤에 붙기만 한다) */
+function Bubbles({ texts }: Readonly<{ texts: readonly string[] }>) {
+  return texts.map((text, index) => (
+    <ChatBubble key={`${index}:${text}`}>{text}</ChatBubble>
+  ));
 }

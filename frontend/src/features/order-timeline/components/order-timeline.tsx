@@ -5,7 +5,7 @@ import { ChevronDown } from 'lucide-react';
 import type { StatusAudience } from '@/components/status/status-display';
 import { RefreshFailedNotice } from '@/components/ui/refresh-failed-notice';
 import { useOrderStatusEvents } from '../hooks/use-order-status-events';
-import type { OrderTimelineSource, StatusEvent } from '../types';
+import type { CurrentStep, OrderTimelineSource, StatusEvent } from '../types';
 import { unappliedCount } from '../utils/order-timeline';
 import {
   TIMELINE_LOADING_MESSAGE,
@@ -24,6 +24,11 @@ type OrderTimelineProps = {
   source: OrderTimelineSource;
   /** 바뀌면 보이던 이력을 둔 채 조용히 다시 받는다 (useRevalidateOnFocus) */
   refreshToken?: number;
+  /**
+   * 고객 화면: 주문 상세가 아는 지금 상태와 그 이름(목록 칩 · 제목과 같은 말, customerOrderWords).
+   * 이력의 마지막 단계가 이 상태면 단계 이름 대신 이 이름을 쓴다(접수 → '입금 대기' · '입금 확인')
+   */
+  current?: CurrentStep;
 };
 
 const CARD = 'grid gap-4 rounded-card border border-border bg-card p-4';
@@ -37,6 +42,7 @@ export function OrderTimeline({
   audience,
   source,
   refreshToken,
+  current,
 }: OrderTimelineProps) {
   const { state, reload, refresh } = useOrderStatusEvents(
     source,
@@ -60,7 +66,11 @@ export function OrderTimeline({
         (state.events.length === 0 ? (
           <TimelineEmpty />
         ) : (
-          <TimelineContent events={state.events} audience={audience} />
+          <TimelineContent
+            events={state.events}
+            audience={audience}
+            current={current}
+          />
         ))}
     </div>
   );
@@ -69,13 +79,15 @@ export function OrderTimeline({
 function TimelineContent({
   events,
   audience,
+  current,
 }: {
   events: readonly StatusEvent[];
   audience: StatusAudience;
+  current?: CurrentStep;
 }) {
   const unapplied = unappliedCount(events);
   return audience === 'customer' ? (
-    <CustomerTimeline events={events} unapplied={unapplied} />
+    <CustomerTimeline events={events} unapplied={unapplied} current={current} />
   ) : (
     <OperatorTimeline events={events} unapplied={unapplied} />
   );
@@ -126,9 +138,11 @@ function OperatorTimeline({
 function CustomerTimeline({
   events,
   unapplied,
+  current,
 }: {
   events: readonly StatusEvent[];
   unapplied: number;
+  current?: CurrentStep;
 }) {
   const timelineId = useId();
   return (
@@ -136,7 +150,7 @@ function CustomerTimeline({
       <h2 id={timelineId} className="text-title font-semibold">
         진행 상황
       </h2>
-      <StatusTimeline events={events} audience="customer" />
+      <StatusTimeline events={events} audience="customer" current={current} />
       {unapplied > 0 && (
         <p className="text-caption text-muted-foreground">
           주문 상태에 반영되지 않은 기록 {unapplied}건은 자세한 이력에서 확인할

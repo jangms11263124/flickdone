@@ -112,7 +112,7 @@
         "name": "level",
         "label": "로그 수준",
         "type": "custom",
-        "query": "전체 : .*, 오류 : (?i)\\b(error|fatal|critical)\\b, 경고 : (?i)\\bwarn(ing)?\\b, 정보 : (?i)\\b(info|log)\\b",
+        "query": "전체 : .*, 오류 : (?i)(^|[^A-Za-z])(error|fatal|critical)([^A-Za-z]|$), 경고 : (?i)(^|[^A-Za-z])warn(ing)?([^A-Za-z]|$), 정보 : (?i)(^|[^A-Za-z])(info|log)([^A-Za-z]|$)",
         "current": {
           "text": "전체",
           "value": ".*"
@@ -125,17 +125,17 @@
           },
           {
             "text": "오류",
-            "value": "(?i)\\b(error|fatal|critical)\\b",
+            "value": "(?i)(^|[^A-Za-z])(error|fatal|critical)([^A-Za-z]|$)",
             "selected": false
           },
           {
             "text": "경고",
-            "value": "(?i)\\bwarn(ing)?\\b",
+            "value": "(?i)(^|[^A-Za-z])warn(ing)?([^A-Za-z]|$)",
             "selected": false
           },
           {
             "text": "정보",
-            "value": "(?i)\\b(info|log)\\b",
+            "value": "(?i)(^|[^A-Za-z])(info|log)([^A-Za-z]|$)",
             "selected": false
           }
         ],
@@ -161,7 +161,8 @@
           }
         ],
         "hide": 0,
-        "skipUrlSync": false
+        "skipUrlSync": false,
+        "description": "일반 텍스트 검색. 역슬래시는 두 번 입력합니다."
       }
     ]
   },
@@ -183,7 +184,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (service) (count_over_time({environment=\"$environment\", server=~\"${server:regex}\", service=~\"${service:regex}\"} |~ ${level:json} |= ${search:json} [$__interval]))",
+          "expr": "sum by (service) (count_over_time({environment=\"$environment\", server=~\"${server:regex}\", service=~\"${service:regex}\"} |~ ${level:doublequote} |= ${search:doublequote} [$__interval]))",
           "legendFormat": "{{service}}",
           "datasource": {
             "type": "loki",
@@ -248,7 +249,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "{environment=\"$environment\", server=~\"${server:regex}\", service=~\"${service:regex}\"} |~ ${level:json} |= ${search:json}",
+          "expr": "{environment=\"$environment\", server=~\"${server:regex}\", service=~\"${service:regex}\"} |~ ${level:doublequote} |= ${search:doublequote}",
           "datasource": {
             "type": "loki",
             "uid": "loki"

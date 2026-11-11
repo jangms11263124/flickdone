@@ -1,5 +1,5 @@
 {
-  "id": "cf62afdc-1392-4972-b3b0-c43b891914d7",
+  "id": "37cea851-7f39-467e-9cd1-ecdaef4d45fa",
   "prevId": "c37f2be2-1147-4e43-a173-aa3718c4aa27",
   "version": "7",
   "dialect": "postgresql",
@@ -1039,6 +1039,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "pin_split": {
+          "name": "pin_split",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "embedding": {
           "name": "embedding",
           "type": "vector",
@@ -1698,6 +1704,13 @@
           "typeSchema": "public",
           "primaryKey": false,
           "notNull": true
+        },
+        "ack_required": {
+          "name": "ack_required",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
         },
         "measured_value": {
           "name": "measured_value",
@@ -3704,12 +3717,6 @@
         "lead_time_business_days": {
           "name": "lead_time_business_days",
           "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "payment_due_date": {
-          "name": "payment_due_date",
-          "type": "date",
           "primaryKey": false,
           "notNull": false
         },

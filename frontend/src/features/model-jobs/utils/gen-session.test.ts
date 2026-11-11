@@ -79,9 +79,9 @@ describe('restoreGen', () => {
           base: null,
         },
         { jobId: 'mjb_2', text: '꼬리', base: 0 },
-        { jobId: 'mjb_3', text: '귀', base: 1 },
+        { jobId: 'mjb_3', text: '귀 크게', parts: ['귀', '크게'], base: 1 },
       ],
-      job: { jobId: 'mjb_4', text: '고리', base: 2 },
+      job: { jobId: 'mjb_4', text: '고리', parts: ['고리'], base: 2 },
       selected: 2,
     };
     const restored = await restoreGen(record, async (id) => {
@@ -94,10 +94,13 @@ describe('restoreGen', () => {
       // 바탕(mjb_2)을 못 읽어 바탕 없이 둔다
       ['mjb_3', null],
     ]);
+    // 덧붙여 보낸 글은 나눈 그대로 되살려 말풍선을 나눠 보인다
+    expect(restored.versions[1]?.parts).toEqual(['귀', '크게']);
     expect(restored.selected).toBe(1);
     expect(restored.job).toMatchObject({
       job: { jobId: 'mjb_4' },
       text: '고리',
+      parts: ['고리'],
       base: 1,
     });
   });

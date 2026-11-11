@@ -79,6 +79,11 @@ export function createDfmExplanationModel(
   );
 }
 
+/** 핀 분리로 나눈 미세 피처 문구는 AI 설명의 일반 미측정 문장으로 덮지 않는다 (DFM-11) */
+function explainable(checks: DfmCheck[]) {
+  return checks.filter((check) => !check.pinSplit);
+}
+
 /**
  * F2-04: 견적 커밋 뒤 DFM 판정(WARN·FAIL)을 고객 언어 설명으로 바꿔 `dfm_results`에 채운다 (ERD 4.12).
  * 실패·시간 초과면 저장된 기본 문구를 그대로 두고 견적 흐름에는 영향이 없다. 재시작하면 진행 중이던 설명은 버린다.
@@ -103,8 +108,9 @@ export class DfmExplanationRunner implements BeforeApplicationShutdown {
     const model = this.model;
     if (!job || !model || this.closing) return;
     for (const item of job.items) {
-      // 모두 PASS면 모델을 부르지 않으므로 차례·상한에 넣지 않는다
-      if (item.checks.every((check) => check.verdict === 'PASS')) continue;
+      // 설명할 WARN·FAIL이 없으면 모델을 부르지 않으므로 차례·상한에 넣지 않는다
+      if (explainable(item.checks).every((check) => check.verdict === 'PASS'))
+        continue;
       if (this.pending >= MAX_PENDING_EXPLANATIONS) {
         this.logger.warn(
           `밀린 DFM 설명이 ${MAX_PENDING_EXPLANATIONS}개라 기본 문구로 둠 (revisionItem ${item.quoteRevisionItemId})`,
@@ -148,7 +154,7 @@ export class DfmExplanationRunner implements BeforeApplicationShutdown {
           policyVersion: job.policyVersion,
           materialCode: item.materialCode,
         },
-        checks: explanationFactsFromChecks(item.checks),
+        checks: explanationFactsFromChecks(explainable(item.checks)),
       };
       const call: { rawOutput?: string; model?: string } = {};
       const recorded: DfmExplanationProvider = {

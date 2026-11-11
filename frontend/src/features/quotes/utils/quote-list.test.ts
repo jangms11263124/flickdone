@@ -72,8 +72,8 @@ describe('quoteListPath · quoteListAction', () => {
 });
 
 describe('revisionShortLabel · missingTotalLabel', () => {
-  it('차수는 2차처럼, 아직 받지 않은 견적은 없음', () => {
-    expect(revisionShortLabel(2)).toBe('2차');
+  it('차수는 2번째처럼, 아직 받지 않은 견적은 없음', () => {
+    expect(revisionShortLabel(2)).toBe('2번째');
     expect(revisionShortLabel(null)).toBeNull();
   });
 

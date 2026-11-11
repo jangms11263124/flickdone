@@ -4,7 +4,9 @@ import type { ApiQuery, ApiResponse } from '@/shared/types/api';
 
 /**
  * 견적·주문·결제·DFM 상태값을 화면 문구·배지 톤으로 바꾼다.
- * 문구는 와이어프레임 v1.0(08 · 07 · 09). 톤은 화면마다 다르다 (docs/screens.md 5장 27번)
+ * 운영 화면의 한글 이름(label)은 와이어프레임 v1.0(08 · 07 · 09). 고객 화면은 고객의 말(customerLabel)을 쓰고,
+ * 주문은 목록 칩 · 진행 상황 단계 · 주문 상세 제목이 같은 낱말이다(customerOrderWords, docs/ui-rules.md 5.15).
+ * 톤은 화면마다 다르다 (docs/screens.md 5장 27번)
  * - 고객 화면: 할 일 · 곧 끝남은 노랑(warning), 문제는 빨강(danger), 진행 중 plain · 끝남 muted. 아이콘 없음.
  *   tone은 뜻(진행 중 · 끝남)이고, 배지로 그릴 때는 pill 색의 옅은 바탕을 입힌다: 진행 중 파랑 · 끝남 회색 · 출고 초록.
  *   배지마다 바탕이 있어 반려만 튀지 않고, 휴대폰 제목 아래에서도 상태가 한 덩어리로 보인다 (S15P31D110-326)
@@ -47,8 +49,14 @@ type CustomerTone = Extract<
   'plain' | 'muted' | 'warning' | 'danger'
 >;
 
-/** tone · icon은 운영자 화면, customer는 고객 화면 톤, pill은 고객 배지 바탕(없으면 진행 중 파랑 · 끝남 회색) */
-type StatusEntry = StatusDisplay & { customer: CustomerTone };
+/**
+ * label은 운영 화면의 한글 이름(문장 속 '제작 대기(QUEUED)' · 필터), customerLabel은 고객 화면 이름(없으면 label).
+ * tone · icon은 운영자 화면, customer는 고객 화면 톤, pill은 고객 배지 바탕(없으면 진행 중 파랑 · 끝남 회색)
+ */
+type StatusEntry = StatusDisplay & {
+  customer: CustomerTone;
+  customerLabel?: string;
+};
 
 /** 고객 배지 바탕 기본값: 진행 중(plain) 파랑, 끝남(muted) 회색. 노랑 · 빨강은 톤에 이미 바탕이 있다 */
 const CUSTOMER_PILL: Partial<Record<CustomerTone, BadgeTone>> = {
@@ -65,41 +73,106 @@ const QUOTE_STATUS: Record<QuoteStatus, StatusEntry> = {
     customer: 'plain',
   },
   QUOTED: { label: '견적 도착', tone: 'info', customer: 'plain' },
-  ACCEPTED: { label: '주문됨', tone: 'success', customer: 'muted' },
-  REJECTED: { label: '반려', tone: 'danger', customer: 'danger' },
+  ACCEPTED: {
+    label: '주문됨',
+    customerLabel: '주문 완료',
+    tone: 'success',
+    customer: 'muted',
+  },
+  // 고객에게 '반려'는 운영 말이라 무엇을 못 받는지 말한다
+  REJECTED: {
+    label: '반려',
+    customerLabel: '견적 불가',
+    tone: 'danger',
+    customer: 'danger',
+  },
   EXPIRED: { label: '만료', tone: 'neutral', customer: 'muted' },
 };
 
+// 고객 이름(customerLabel)은 진행 상황 단계 이름이기도 하다. 접수는 지난 단계로 '주문 접수', 지금 단계면 결제에 따라
+// '입금 대기' · '입금 확인'(customerOrderWords)
 const ORDER_STATUS: Record<OrderStatus, StatusEntry> = {
-  RECEIVED: { label: '접수', tone: 'neutral', customer: 'plain' },
+  RECEIVED: {
+    label: '접수',
+    customerLabel: '주문 접수',
+    tone: 'neutral',
+    customer: 'plain',
+  },
   REVIEWING: {
     label: '확인 중',
+    customerLabel: '파일 확인 중',
     tone: 'warning',
     icon: Clock,
     customer: 'plain',
   },
-  QUEUED: { label: '제작 대기', tone: 'neutral', customer: 'plain' },
+  QUEUED: {
+    label: '제작 대기',
+    customerLabel: '출력 대기',
+    tone: 'neutral',
+    customer: 'plain',
+  },
   PRINTING: { label: '제작 중', tone: 'info', customer: 'plain' },
   COMPLETED: { label: '제작 완료', tone: 'success', customer: 'plain' },
   // 끝났지만 잘된 끝이라 07 제목 점처럼 초록
   SHIPPED: {
     label: '출고',
+    customerLabel: '발송 완료',
     tone: 'success',
     customer: 'muted',
     pill: 'success',
   },
-  CANCELLED: { label: '취소', tone: 'neutral', customer: 'muted' },
-  REJECTED: { label: '반려', tone: 'danger', customer: 'danger' },
+  CANCELLED: {
+    label: '취소',
+    customerLabel: '주문 취소',
+    tone: 'neutral',
+    customer: 'muted',
+  },
+  REJECTED: {
+    label: '반려',
+    customerLabel: '진행 불가',
+    tone: 'danger',
+    customer: 'danger',
+  },
+};
+
+/** 고객 화면 주문 상태의 이름(목록 칩 · 진행 상황 지금 단계)과 같은 낱말로 쓴 주문 상세 제목 */
+export type CustomerOrderWords = { label: string; headline: string | null };
+
+const ORDER_HEADLINE: Record<OrderStatus, string> = {
+  RECEIVED: '주문을 접수했어요',
+  REVIEWING: '파일을 확인하고 있어요',
+  QUEUED: '출력을 기다려요',
+  PRINTING: '제작하고 있어요',
+  COMPLETED: '제작을 마쳤어요',
+  SHIPPED: '발송했어요',
+  CANCELLED: '주문을 취소했어요',
+  REJECTED: '주문을 진행할 수 없어요',
+};
+// 접수 단계는 고객에게 입금이 전부라 결제로 이름을 가른다. 결제 상태 '입금 대기'와 같은 말
+const AWAITING_DEPOSIT: CustomerOrderWords = {
+  label: '입금 대기',
+  headline: '입금을 기다려요',
+};
+const DEPOSIT_CONFIRMED: CustomerOrderWords = {
+  label: '입금 확인',
+  headline: '입금을 확인했어요',
+};
+// 고객 귀책 재제작의 추가 청구를 기다리며 출력 대기에 멈춘 주문
+const AWAITING_REMAKE_CHARGE: CustomerOrderWords = {
+  label: '추가 결제 대기',
+  headline: '추가 결제를 기다려요',
 };
 
 /** 견적 · 주문 상태 전체 (필터 선택지 등). 위 표에서 꺼내 명세에 상태가 늘면 표와 함께 맞춰진다 */
 export const QUOTE_STATUSES = Object.keys(QUOTE_STATUS) as QuoteStatus[];
 export const ORDER_STATUSES = Object.keys(ORDER_STATUS) as OrderStatus[];
 
-// 고객이 결제할 차례(결제 대기 · 추가 결제 대기)만 노랑. 환불은 회사가 할 일이라 글자만
+// 고객이 결제할 차례(입금 대기 · 추가 결제 대기)만 노랑. 환불은 회사가 할 일이라 글자만.
+// 결제는 계좌 입금뿐이라 고객에게는 '입금 대기'(주문 상세 제목 '입금을 기다려요'와 같은 말)
 const PAYMENT_STATUS: Record<PaymentStatus, StatusEntry> = {
   UNPAID: {
     label: '결제 대기',
+    customerLabel: AWAITING_DEPOSIT.label,
     tone: 'warning',
     icon: Clock,
     customer: 'warning',
@@ -122,7 +195,7 @@ const PAYMENT_NONE: StatusEntry = {
 const ENDED_ORDER = new Set<string>(['CANCELLED', 'REJECTED']);
 // 고객 귀책 재제작 청구를 아직 받지 못함 (GET /orders/{orderNo}의 remakeCharge.pending)
 const REMAKE_CHARGE_PENDING: StatusEntry = {
-  label: '추가 결제 대기',
+  label: AWAITING_REMAKE_CHARGE.label,
   tone: 'warning',
   icon: Clock,
   customer: 'warning',
@@ -177,7 +250,7 @@ function display<K extends string>(
 
 // 운영자 화면은 상태 코드와 운영자 톤 · 아이콘, 고객 화면은 한글과 고객 톤(아이콘 없음, 5장 19번)
 function forAudience(
-  { label, tone, icon, customer, pill }: StatusEntry,
+  { label: name, tone, icon, customer, pill, customerLabel }: StatusEntry,
   code: string,
   audience: StatusAudience,
 ): StatusDisplay {
@@ -186,6 +259,7 @@ function forAudience(
       ? { label: code, tone }
       : { label: code, tone, icon };
   }
+  const label = customerLabel ?? name;
   const background = pill ?? CUSTOMER_PILL[customer];
   return background
     ? { label, tone: customer, icon: null, pill: background }
@@ -204,6 +278,42 @@ export function orderStatusDisplay(
   audience: StatusAudience = 'customer',
 ): StatusDisplay {
   return forAudience(display(ORDER_STATUS, status), status, audience);
+}
+
+/** 운영 화면 문장 · 필터의 한글 이름('제작 대기' 등). 고객 화면 이름은 orderStatusDisplay · customerOrderWords */
+export function orderStatusName(status: OrderStatus): string {
+  return display(ORDER_STATUS, status).label;
+}
+
+/** 운영 화면 필터의 결제 상태 한글 이름('결제 대기' 등) */
+export function paymentStatusName(status: PaymentStatus): string {
+  return display(PAYMENT_STATUS, status).label;
+}
+
+/**
+ * 고객 주문 상태 사전 (S15P31D110-334): 목록 칩 · 진행 상황의 지금 단계 이름(label)과 주문 상세 제목(headline)이 같은 낱말이다.
+ * 접수는 결제로 '입금 대기 · 입금을 기다려요'와 '입금 확인 · 입금을 확인했어요'로 가르고,
+ * 추가 결제를 기다리는 재제작(출력 대기)은 '추가 결제 대기 · 추가 결제를 기다려요'.
+ * 명세에 없는 상태는 이름이 '상태 확인 중'이고 제목은 null(화면이 이름을 제목으로 쓴다)
+ */
+export function customerOrderWords(
+  status: OrderStatus,
+  {
+    paymentAwaited = false,
+    remakePending = false,
+  }: { paymentAwaited?: boolean; remakePending?: boolean } = {},
+): CustomerOrderWords {
+  if (!isKnown(ORDER_STATUS, status)) {
+    return { label: unknownStatus().label, headline: null };
+  }
+  if (status === 'RECEIVED') {
+    return paymentAwaited ? AWAITING_DEPOSIT : DEPOSIT_CONFIRMED;
+  }
+  if (status === 'QUEUED' && remakePending) return AWAITING_REMAKE_CHARGE;
+  return {
+    label: orderStatusDisplay(status).label,
+    headline: ORDER_HEADLINE[status],
+  };
 }
 
 export type PaymentContext = {
@@ -232,9 +342,18 @@ export function paymentStatusDisplay(
   return forAudience(shown, status, audience);
 }
 
+/** 고객이 입금할 차례인 주문: 결제 전이고 아직 끝나지 않았다(목록 칩 '입금 대기' · 할 일 '입금하기') */
+export function awaitsDeposit(
+  status: OrderStatus,
+  paymentStatus: PaymentStatus,
+): boolean {
+  return paymentStatus === 'UNPAID' && !ENDED_ORDER.has(status);
+}
+
 /**
  * 고객 목록(08 주문 탭)의 상태 한 칸. 주문 상태와 결제를 한 줄로 합쳐 색이 한 칸에만 나오게 한다 (docs/screens.md 5장 26번).
- * 진행 중인 주문이 아직 결제 전이면 '결제 대기'(노랑). 취소 · 반려는 환불이 있으면 '반려 · 환불 대기'처럼 한 줄로 붙인다:
+ * 진행 중인 주문이 아직 결제 전이면 '입금 대기'(노랑), 결제한 접수 주문은 '입금 확인'(주문 상세 제목과 같은 말, customerOrderWords).
+ * 취소 · 반려는 환불이 있으면 '진행 불가 · 환불 대기'처럼 한 줄로 붙인다:
  * 반려는 늘 빨강, 취소는 환불을 기다리면 글자만 · 끝났으면 흐린 글자. 그 밖은 주문 상태 그대로(결제는 이미 끝났다)
  */
 export function orderProgressDisplay(
@@ -256,10 +375,13 @@ export function orderProgressDisplay(
       ...(shown.pill && { pill: cancelWaiting ? 'info' : shown.pill }),
     };
   }
-  if (paymentStatus === 'UNPAID') {
+  if (awaitsDeposit(status, paymentStatus)) {
     return paymentStatusDisplay('UNPAID', { orderStatus: status });
   }
-  return orderStatusDisplay(status);
+  const shown = orderStatusDisplay(status);
+  return status === 'RECEIVED' && paymentStatus === 'PAID'
+    ? { ...shown, label: DEPOSIT_CONFIRMED.label }
+    : shown;
 }
 
 /**

@@ -41,7 +41,7 @@ describe('reviewTimeline', () => {
     });
   });
 
-  it('반려되면 마지막 단계가 반려 시각을 단 지금 단계다', () => {
+  it('반려되면 마지막 단계가 견적 불가(반려 시각)를 단 지금 단계다', () => {
     const steps = reviewTimeline(
       quoteSheetFixture({
         status: 'REJECTED',
@@ -58,7 +58,7 @@ describe('reviewTimeline', () => {
       'current',
     ]);
     expect(steps[4]).toMatchObject({
-      label: '반려',
+      label: '견적 불가',
       at: '2026-10-21T06:40:00Z',
     });
   });

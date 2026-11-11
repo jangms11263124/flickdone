@@ -4,6 +4,8 @@ import { StorageModule } from '../storage/storage.module';
 import { IntakeAuthentication } from './intake-authentication';
 import { AiIntakeService } from './intake.service';
 import { IntakeProvider } from './intake.types';
+import { KeywordJudge } from './keyword-context';
+import { QwenKeywordJudge } from './qwen-keyword-judge.provider';
 import { QwenIntakeProvider } from './qwen-intake.provider';
 import {
   OrderReorderController,
@@ -21,6 +23,7 @@ import { QwenSpecTranscriber, SpecTranscriber } from './spec-transcriber';
     AiIntakeService,
     QuoteIntakeService,
     { provide: IntakeProvider, useClass: QwenIntakeProvider },
+    { provide: KeywordJudge, useClass: QwenKeywordJudge },
     SpecReaderService,
     { provide: SpecTranscriber, useClass: QwenSpecTranscriber },
   ],
