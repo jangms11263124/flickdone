@@ -164,6 +164,15 @@ class JobRepository:
             self._notify(conn, claim)
         return analysis_id
 
+    def fill_pin_split(self, claim: Claim, analysis_id: UUID, value: dict):
+        # 다른 작업이 먼저 채웠으면 그대로 둔다
+        with self.connect() as conn, conn.transaction():
+            self._lock(conn, claim)
+            conn.execute(
+                "UPDATE mesh_analyses SET pin_split = %s WHERE id = %s AND pin_split IS NULL",
+                (Jsonb(value), analysis_id),
+            )
+
     @staticmethod
     def _insert_analysis(conn, claim, key, value):
         bbox = value["bboxMm"] or {}

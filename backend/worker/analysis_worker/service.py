@@ -7,7 +7,13 @@ import tempfile
 from .lease import Lease
 from .models import LeaseLost, ParseFailure, WorkerError, analysis_key
 from .process import ANALYZER_RESERVE_SECONDS, MIN_ANALYZER_SECONDS, run_analyzer
-from .results import artifact_path, row_measurements, validate_measurements
+from .results import (
+    PIN_DEPENDENT_FIELDS,
+    artifact_path,
+    pin_split,
+    row_measurements,
+    validate_measurements,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -81,6 +87,8 @@ class AnalysisWorker:
             self.repository.bind_source(claim, digest, key)
             previous = self.repository.reusable(key)
             if previous is not None:
+                if previous["pin_split"] is None:
+                    self._fill_pin_split(claim, previous, source, directory, lease)
                 self._reuse(claim, key, previous, lease)
                 return "REUSED"
             # 자식을 띄우기 전에 한 번, 자식이 측정 함수를 부르기 직전에 다시 확인한다 (child.py)
@@ -101,6 +109,40 @@ class AnalysisWorker:
             lease.check()
             self.repository.succeed(claim, key, measurements)
             return "SUCCEEDED"
+
+    def _fill_pin_split(self, claim, previous, source, directory, lease):
+        """저장 전 분석의 빈 pin_split만 다시 분석해 채운다 (S15P31D110-331).
+
+        같은 분석기·설정이라도 핀 분리는 기한 때문에 결과가 달라질 수 있다. 저장된 벽·미세 피처 값과
+        같을 때만 채운다(다르면 null로 두어 BE가 지금처럼 동의받음). 실패해도 재사용은 그대로 한다.
+        """
+        if lease.remaining() - ANALYZER_RESERVE_SECONDS < MIN_ANALYZER_SECONDS:
+            return
+        try:
+            result = self.execute(
+                self.analyzer,
+                source,
+                claim,
+                directory,
+                lease,
+                lease.deadline - ANALYZER_RESERVE_SECONDS,
+            )
+            if result.get("analyzerVersion") != self.analyzer_version:
+                return
+            measurements = validate_measurements(result)
+        except LeaseLost:
+            raise
+        except Exception:
+            logger.warning("PIN_SPLIT_FILL_SKIPPED")
+            return
+        value = pin_split(measurements)
+        if value is None:
+            return
+        stored = row_measurements(previous)
+        if any(measurements.get(k) != stored[k] for k in PIN_DEPENDENT_FIELDS):
+            logger.warning("PIN_SPLIT_FILL_MISMATCH")
+            return
+        self.repository.fill_pin_split(claim, previous["id"], value)
 
     def _reuse(self, claim, key, previous, lease):
         request = claim.request

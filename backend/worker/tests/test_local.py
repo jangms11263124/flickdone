@@ -15,6 +15,7 @@ from tests.fixtures import (
     FakeStorage,
     measurement,
     unmeasured_feature,
+    with_pin_split,
 )
 
 
@@ -157,7 +158,7 @@ class LocalSubscriptionTests(unittest.TestCase):
 
     def test_unmeasured_feature_succeeds_on_first_attempt_and_is_reused(self):
         value = self.database.fixture()
-        result = unmeasured_feature()
+        result = with_pin_split(unmeasured_feature())
         worker = self.worker(execute=lambda *_: result)
         self.assertEqual(worker.handle(self.queue.pull()[0]), "SUCCEEDED")
         row = self.database.row(value["jobId"])
@@ -190,7 +191,11 @@ class LocalSubscriptionTests(unittest.TestCase):
         stored = self.sql("SELECT pin_split FROM mesh_analyses").fetchone()
         self.assertEqual(
             stored["pin_split"],
-            {"state": "NOT_NEEDED", "p01State": "NOT_APPLIED", "minimumPinWidthMm": None},
+            {
+                "state": "NOT_NEEDED",
+                "p01State": "NOT_APPLIED",
+                "minimumPinWidthMm": None,
+            },
         )
         # 진단값이 없는 결과도 성공 저장하고 칸은 비운다
         self.sql("TRUNCATE mesh_analyses CASCADE")
@@ -199,6 +204,53 @@ class LocalSubscriptionTests(unittest.TestCase):
         self.assertEqual(worker.handle(self.queue.pull()[0]), "SUCCEEDED")
         stored = self.sql("SELECT pin_split FROM mesh_analyses").fetchone()
         self.assertIsNone(stored["pin_split"])
+
+    def stored_pin_split(self):
+        return self.sql("SELECT pin_split FROM mesh_analyses").fetchone()["pin_split"]
+
+    def reuse_old_row(self, execute):
+        """저장 전 분석 행(pin_split null)을 만든 뒤 같은 파일을 다시 처리한다"""
+        self.database.fixture()
+        old = self.worker(execute=lambda *_: unmeasured_feature())
+        self.assertEqual(old.handle(self.queue.pull()[0]), "SUCCEEDED")
+        self.assertIsNone(self.stored_pin_split())
+        again = self.database.fixture()
+        worker = self.worker(execute=execute)
+        self.assertEqual(worker.handle(self.queue.pull()[0]), "REUSED")
+        self.assertEqual(self.database.row(again["jobId"])["status"], "SUCCEEDED")
+        self.assertEqual(self.database.count(), 1)
+
+    def test_reuse_fills_missing_pin_split_when_measurements_match(self):
+        self.reuse_old_row(lambda *_: with_pin_split(unmeasured_feature()))
+        self.assertEqual(
+            self.stored_pin_split(),
+            {
+                "state": "NOT_NEEDED",
+                "p01State": "NOT_APPLIED",
+                "minimumPinWidthMm": None,
+            },
+        )
+
+    def test_reuse_keeps_null_when_rerun_differs_or_fails(self):
+        def changed(*_):
+            # 핀 분리가 기한 등으로 달라지면 벽 값도 달라진다 → 채우지 않는다
+            value = with_pin_split(unmeasured_feature(), "ABANDONED")
+            value["wallThicknessP01Mm"] = 0.9
+            return value
+
+        def broken(*_):
+            raise WorkerError("ANALYZER_FAILED")
+
+        def other_version(*_):
+            value = with_pin_split(unmeasured_feature())
+            value["analyzerVersion"] = "0.0.0"
+            return value
+
+        for execute in (changed, broken, other_version):
+            with self.subTest(execute=execute.__name__):
+                self.database.reset()
+                self.reuse_old_row(execute)
+                self.assertIsNone(self.stored_pin_split())
 
     def test_unmeasured_feature_with_copied_number_is_retried(self):
         value = self.database.fixture()

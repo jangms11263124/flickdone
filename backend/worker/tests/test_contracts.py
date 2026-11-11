@@ -315,7 +315,9 @@ class MeasurementTests(unittest.TestCase):
         # 처음 보는 상태 이름·null은 그대로 둔다(해석은 BE)
         for state in ("SOMETHING_NEW", None):
             with self.subTest(state=state):
-                kept = pin_split({"analysisDiagnostics": {"pinSplit": {**split, "state": state}}})
+                kept = pin_split(
+                    {"analysisDiagnostics": {"pinSplit": {**split, "state": state}}}
+                )
                 self.assertEqual(kept["state"], state)
         # 진단값 모양이 다르면 저장하지 않는다(분석은 성공, BE는 지금처럼 동의)
         for broken in (
@@ -328,8 +330,16 @@ class MeasurementTests(unittest.TestCase):
             {"analysisDiagnostics": {"pinSplit": {**split, "state": "X" * 65}}},
             {"analysisDiagnostics": {"pinSplit": {**split, "minimumPinWidthMm": 0}}},
             {"analysisDiagnostics": {"pinSplit": {**split, "minimumPinWidthMm": True}}},
-            {"analysisDiagnostics": {"pinSplit": {**split, "minimumPinWidthMm": float("nan")}}},
-            {"analysisDiagnostics": {"pinSplit": {**split, "minimumPinWidthMm": "0.1"}}},
+            {
+                "analysisDiagnostics": {
+                    "pinSplit": {**split, "minimumPinWidthMm": float("nan")}
+                }
+            },
+            {
+                "analysisDiagnostics": {
+                    "pinSplit": {**split, "minimumPinWidthMm": "0.1"}
+                }
+            },
         ):
             with self.subTest(broken=broken):
                 self.assertIsNone(pin_split(broken))

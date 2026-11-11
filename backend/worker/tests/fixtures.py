@@ -123,6 +123,20 @@ def unmeasured_feature(state="NOT_RUN", base=None):
     return value
 
 
+def with_pin_split(value, state="NOT_NEEDED"):
+    """0.2.4 통합 분석이 내는 핀 분리 진단값을 붙인다 (docs/ai/318)"""
+    value["analysisDiagnostics"] = {
+        "pinSplit": {
+            "state": state,
+            "reasonCode": None,
+            "pinFaceCount": 0,
+            "minimumPinWidthMm": None,
+            "p01State": "NOT_APPLIED",
+        }
+    }
+    return value
+
+
 def witness():
     return {
         "sourceFaceId": 12,

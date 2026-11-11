@@ -234,6 +234,13 @@ def _validate_features(features):
 
 
 PIN_STATE_MAX = 64
+# 핀 분리 결과에 따라 값이 바뀌는 측정. 다시 분석해 채울 때 저장 값과 같아야 한다
+PIN_DEPENDENT_FIELDS = (
+    "wallThicknessP01Mm",
+    "wallLocalMinMm",
+    "minFeatureMm",
+    "measurementStatus",
+)
 
 
 def pin_split(value: dict) -> dict | None:
