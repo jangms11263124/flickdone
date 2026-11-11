@@ -61,12 +61,19 @@ assert.equal(runnerMetrics.resource_group, 'runner-metrics');
 assert.deepEqual(runnerMetrics.script, ['bash infra/scripts/setup-runner-metrics.sh']);
 const runnerCollector = yaml.load(fs.readFileSync('infra/logging/runner-metrics.compose.yml', 'utf8'));
 assert.equal(runnerCollector.services.metrics.user, '473:473');
+assert.equal(runnerCollector.services.metrics.hostname, 'runner');
 assert.equal(runnerCollector.services.metrics.privileged, undefined);
 assert.equal(runnerCollector.services.metrics.ports, undefined);
 assert.deepEqual(runnerCollector.services.metrics.cap_drop, ['ALL']);
 assert.equal(runnerCollector.services.prepare.network_mode, 'none');
 assert.deepEqual(runnerCollector.services.prepare.cap_add, ['CHOWN']);
+assert.ok(runnerCollector.services.prepare.volumes.includes('metrics-data:/data'));
 assert.ok(runnerCollector.services.prepare.volumes.every((v) => !v.startsWith('/')));
+assert.ok(ci['infra-check'].rules[0].changes.includes('infra/logging/runner-metrics.*'));
+assert.ok(ci['infra-check'].script.includes('bash infra/scripts/test-runner-metrics-integration.sh'));
+assert.ok(fs.readFileSync('infra/logging/runner-metrics.config', 'utf8').includes('username = "runner-metrics"'));
+assert.ok(fs.readFileSync('infra/logging/Caddyfile', 'utf8').includes('path /runner-metrics/api/v1/write'));
+assert.ok(fs.readFileSync('infra/logging/compose.yml', 'utf8').includes('./secrets/runner-metrics-auth.caddy:'));
 assert.ok(ci['runner-check'].script.includes(maintenance));
 assert.ok(
   !ci['runner-check'].script.some((command) =>
@@ -210,6 +217,10 @@ try {
     fs.mkdirSync(scripts, { recursive: true });
     fs.writeFileSync(path.join(scripts, 'fixture.sh'), syntax);
     fs.writeFileSync(path.join(scripts, 'test-fixture.py'), 'fixture');
+    fs.writeFileSync(
+      path.join(scripts, 'test-runner-metrics-integration.sh'),
+      '#!/usr/bin/env bash\nexit "${MOCK_RUNNER_METRICS_EXIT:-0}"\n',
+    );
     const script = path.join(work, 'run.sh');
     fs.writeFileSync(
       script,
@@ -239,6 +250,13 @@ try {
         '#!/usr/bin/env bash\nexit "${MOCK_MAINT_EXIT:-0}"\n',
         { mode: 0o700 },
       );
+      const failedRunnerMetrics = spawnSync(bash, [posix(script)], {
+        cwd: work,
+        encoding: 'utf8',
+        timeout: 15000,
+        env: { ...process.env, MOCK_RUNNER_METRICS_EXIT: '43' },
+      });
+      assert.equal(failedRunnerMetrics.status, 43, failedRunnerMetrics.stderr);
       const failedContainer = spawnSync(bash, [posix(script)], {
         cwd: work,
         encoding: 'utf8',

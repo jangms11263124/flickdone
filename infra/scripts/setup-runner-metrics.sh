@@ -5,7 +5,7 @@ set -euo pipefail
    ${CI_PIPELINE_SOURCE:-} != merge_request_event ]] || {
   echo 'RUNNER_METRICS_REQUIRES_PROTECTED_DEVELOP_ON_RUNNER_2197' >&2; exit 2;
 }
-[[ ${RUNNER_METRICS_WRITE_URL:-} =~ ^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/metrics/api/v1/write$ ]] || {
+[[ ${RUNNER_METRICS_WRITE_URL:-} =~ ^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/runner-metrics/api/v1/write$ ]] || {
   echo 'INVALID_RUNNER_METRICS_HTTPS_URL' >&2; exit 2;
 }
 [[ -f ${RUNNER_METRICS_PASSWORD:-} && -s $RUNNER_METRICS_PASSWORD ]] || {

@@ -14,16 +14,18 @@ privileged·host PID·host network·Docker 소켓·공개 포트는 사용하지
 전송 비밀번호를 Runner에 추가 저장하는 것도 새 대상에 대한 승인이 필요하다.
 
 Runner는 Shell executor이며 CI 작업도 Docker를 실행할 수 있으므로, 다른 CI 작업에서
-수집기 안의 전송 비밀번호에 접근할 수 있다. 이 비밀번호는 중앙 로그·메트릭 수집의 쓰기 전용 인증이며
+수집기 안의 전송 비밀번호에 접근할 수 있다. 이 비밀번호는 Runner 전용 메트릭 전송 인증이며
 Grafana 관리자·DB·Storage 인증 정보를 대신 저장하면 안 된다.
+Dev·QA의 collector 비밀번호와 분리해 Runner 인증만 회수할 수 있다.
+다만 전용 경로도 동일한 Prometheus 쓰기 API로 전달하므로 메트릭 라벨 위조 자체를 막지는 못한다.
 MR 검증 Runner와 보호 배포 Runner 권한 분리는 S15P31D110-268에서 별도로 다룬다.
 
 ## GitLab 변수
 
 | 변수 | 유형 | 보호·마스킹 | 값 |
 | --- | --- | --- | --- |
-| RUNNER_METRICS_WRITE_URL | Variable | Protected, Masked 해제 | 기존 중앙 서버의 HTTPS `/metrics/api/v1/write` 주소 |
-| RUNNER_METRICS_PASSWORD | File | Protected·Masked | 기존 collector 전송 비밀번호 |
+| RUNNER_METRICS_WRITE_URL | Variable | Protected, Masked 해제 | 중앙 서버의 HTTPS `/runner-metrics/api/v1/write` 주소 |
+| RUNNER_METRICS_PASSWORD | File | Protected·Masked | Runner 전용 `runner-metrics` 사용자 비밀번호 |
 
 비밀번호를 채팅이나 MR에 넣지 않는다. 설치 작업은 파일 내용이나 Compose 전체 설정을 출력하지 않는다.
 서버에는 `~/d110-runner-metrics/secrets/metrics-password`로 저장한다(디렉터리 700, 파일 600·UID 473 소유).
@@ -31,7 +33,11 @@ MR 검증 Runner와 보호 배포 Runner 권한 분리는 S15P31D110-268에서 �
 
 ## 설치·갱신
 
-1. 위 권한 승인과 변수 등록을 마친다.
+1. 중앙 서버에 `secrets/runner-metrics-auth.caddy`를 먼저 준비한다(권한 600).
+   기존 인증 파일과 같은 `basic_auth` 형식으로 `runner-metrics` 사용자와 bcrypt 해시만 넣는다.
+   비밀번호는 터미널의 `caddy hash-password` 대화형 입력으로 해시를 만들며 명령 인자로 넣지 않는다.
+   이 파일이 없으면 게이트웨이가 시작하지 않아 인증 없는 경로가 열리지 않는다.
+   중앙 Compose·Caddy 설정을 검증·적용한 뒤 위 권한 승인과 GitLab 변수 등록을 마친다.
 2. 변경 MR을 develop에 머지한다.
 3. 보호된 develop 파이프라인에서 `runner-metrics-setup` 수동 작업을 실행한다.
 4. 중앙 Prometheus에서 아래 질의를 확인한다. 설치 작업 성공만으로 전송 정상이라고 판단하지 않는다.
@@ -45,7 +51,16 @@ node_filesystem_avail_bytes{environment="monitoring",server="runner",mountpoint=
 up=1이고 마지막 표본 나이가 약 60초 이내인지 확인한다. 실제 Runner의 `df` 결과와 디스크 수치도 대조한다.
 기존 Runner 확인 작업은 수집기 설치 여부와 무관하게 계속 실행된다.
 수집기는 최대 192MiB·CPU 0.15코어를 사용하며 WAL은 10분을 넘는 미전송 데이터를 버린다.
+`hostname: runner`로 컨테이너 재생성 뒤에도 instance 라벨을 고정한다.
 WAL 10분 설정은 디스크 크기의 하드 상한이 아니며 세그먼트·체크포인트 공간이 추가로 필요하다.
+
+## MR 회귀 시험
+
+`infra-check`는 수집기 Compose·설정만 바뀐 MR에서도 실행한다.
+`test-runner-metrics-integration.sh`는 비루트 Docker 사용자로 실제 설치 스크립트를 실행한다.
+시험 전용 프로젝트·비밀번호·볼륨을 쓰고 호스트 proc·sys·루트 대신 빈 fixture를 마운트한다.
+네트워크는 끄고 끝나면 시험 컨테이너·볼륨·파일만 삭제한다.
+초기화 컨테이너는 실제 이미지의 제한된 root 권한을 유지하며 `/data`에서 볼륨 소유권을 맞춘다.
 
 ## 중지 및 제거
 

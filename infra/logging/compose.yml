@@ -64,6 +64,7 @@ services:
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./secrets/ingest-auth.caddy:/etc/caddy/ingest-auth.caddy:ro
+      - ./secrets/runner-metrics-auth.caddy:/etc/caddy/runner-metrics-auth.caddy:ro
       - caddy-data:/data
       - caddy-config:/config
     ports:

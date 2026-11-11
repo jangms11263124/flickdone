@@ -30,7 +30,7 @@ class RunnerMetricsTests(unittest.TestCase):
         self.env = {**os.environ, "HOME": str(self.root), "PATH": str(binary) + ":" + os.environ["PATH"],
                     "CI": "true", "CI_COMMIT_BRANCH": "develop", "CI_COMMIT_REF_PROTECTED": "true",
                     "CI_PIPELINE_SOURCE": "push", "CI_RUNNER_ID": "2197",
-                    "RUNNER_METRICS_WRITE_URL": "https://monitor.example.test/metrics/api/v1/write",
+                    "RUNNER_METRICS_WRITE_URL": "https://monitor.example.test/runner-metrics/api/v1/write",
                     "RUNNER_METRICS_PASSWORD": str(self.secret), "DOCKER_CALLS": str(self.calls)}
 
     def run_setup(self, **changes):
@@ -46,6 +46,7 @@ class RunnerMetricsTests(unittest.TestCase):
 
     def test_https_and_file_variable_required(self):
         for values in ({"RUNNER_METRICS_WRITE_URL": "http://monitor.example.test/metrics/api/v1/write"},
+                       {"RUNNER_METRICS_WRITE_URL": "https://monitor.example.test/metrics/api/v1/write"},
                        {"RUNNER_METRICS_WRITE_URL": "https://user:password@monitor.example.test/metrics/api/v1/write"},
                        {"RUNNER_METRICS_PASSWORD": "raw-password"}):
             with self.subTest(values=values):

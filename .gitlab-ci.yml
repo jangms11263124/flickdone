@@ -27,6 +27,9 @@ infra-check:
         - .gitlab-ci.yml
         - infra/scripts/**/*
         - infra/compose*.yml
+        - infra/logging/runner-metrics.*
+        - infra/logging/Caddyfile
+        - infra/logging/compose.yml
         - backend/Dockerfile
         - frontend/Dockerfile
         - packages/ci-checks/**/*
@@ -37,6 +40,7 @@ infra-check:
   script:
     - for script in infra/scripts/*.sh; do bash -n "$script" || exit; done
     - for test in infra/scripts/test-*.py; do python3 "$test" || exit; done
+    - bash infra/scripts/test-runner-metrics-integration.sh
     - >-
       docker run --rm --init
       --mount "type=bind,source=$CI_PROJECT_DIR,target=/source,readonly"
@@ -81,7 +85,6 @@ qa-ssh-check:
     DEPLOY_HOST: $QA_DEPLOY_HOST
     DEPLOY_SSH_KEY: $QA_DEPLOY_SSH_KEY
 
-# shortcut: 한 Runner의 디스크에 수동 보관하며, Runner를 늘리면 공용 저장소로 전환한다
 runner-metrics-setup:
   stage: check
   tags: [d110]
@@ -94,6 +97,7 @@ runner-metrics-setup:
   script:
     - bash infra/scripts/setup-runner-metrics.sh
 
+# shortcut: 한 Runner의 디스크에 수동 보관하며, Runner를 늘리면 공용 저장소로 전환한다
 runner-check:
   stage: check
   tags:
