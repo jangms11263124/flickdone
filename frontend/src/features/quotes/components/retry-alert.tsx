@@ -15,6 +15,7 @@ export function RetryAlert({
   onRetry,
   disabled = false,
   announce = true,
+  autoFocus = false,
 }: Readonly<{
   message: string;
   actionLabel: string;
@@ -26,6 +27,8 @@ export function RetryAlert({
    * 두 번 읽히지 않게 끈다
    */
   announce?: boolean;
+  /** 누른 버튼 대신 이 안내가 나타나면(02 견적 만들기 실패) '다시 시도'로 포커스를 옮긴다 */
+  autoFocus?: boolean;
 }>) {
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -64,6 +67,7 @@ export function RetryAlert({
         className="ml-auto"
         onClick={onRetry}
         disabled={disabled}
+        autoFocus={autoFocus}
       >
         {actionLabel}
       </Button>

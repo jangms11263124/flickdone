@@ -448,7 +448,7 @@ describe('QuoteEdit 저장 실패 · 단위', () => {
     setUploadUnit('INCH');
     renderScreen(singleQuote());
 
-    const group = await screen.findByRole('group', {
+    const group = await screen.findByRole('radiogroup', {
       name: '추가할 파일 단위',
     });
     const inch = within(group).getByRole('radio', { name: 'inch' });
@@ -1465,7 +1465,7 @@ describe('QuoteEdit 파일 빼기', () => {
     fireEvent.click(dialog.getByRole('button', { name: '빼기' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     const pick = await screen.findByRole('button', { name: '파일 선택' });
-    expect(screen.getByText('모델이 놓일 자리예요')).toBeTruthy();
+    expect(screen.getByText('3D 파일을 올려주세요')).toBeTruthy();
     expect(screen.getByText('파일을 올려주세요')).toBeTruthy();
     expect(
       (screen.getByRole('button', { name: /견적 받기/ }) as HTMLButtonElement)
