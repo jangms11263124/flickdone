@@ -12,6 +12,13 @@ export function OrderShippingCard({
   shipping: NonNullable<OrderDetail['shipping']>;
 }) {
   const titleId = useId();
+  const name = shipping.recipientName.trim();
+  const phone = shipping.phone.trim();
+  const postalCode = shipping.postalCode.trim();
+  const address = [shipping.address1, shipping.address2]
+    .map((part) => part?.trim())
+    .filter(Boolean)
+    .join(' ');
   return (
     <section
       aria-labelledby={titleId}
@@ -21,18 +28,35 @@ export function OrderShippingCard({
         받는 곳
       </h2>
       <div className="grid gap-1 text-body [overflow-wrap:anywhere]">
-        <p>
-          {shipping.recipientName}
-          <span aria-hidden="true" className="text-muted-foreground">
-            {' · '}
-          </span>
-          <span className="sr-only">, 연락처 </span>
-          <span className="tabular-nums">{phoneText(shipping.phone)}</span>
-        </p>
-        <p className="text-muted-foreground">
-          <span className="tabular-nums">({shipping.postalCode})</span>{' '}
-          {[shipping.address1, shipping.address2].filter(Boolean).join(' ')}
-        </p>
+        {/* 빈 값은 구분자 · 이름표와 함께 뺀다('김오리 · ' · '연락처'만 읽히지 않게) */}
+        {(name || phone) && (
+          <p>
+            {name}
+            {name && phone && (
+              <span aria-hidden="true" className="text-muted-foreground">
+                {' · '}
+              </span>
+            )}
+            {phone && (
+              <>
+                <span className="sr-only">
+                  {name ? ', 연락처 ' : '연락처 '}
+                </span>
+                <span className="tabular-nums">{phoneText(phone)}</span>
+              </>
+            )}
+          </p>
+        )}
+        {(postalCode || address) && (
+          <p className="text-muted-foreground">
+            {postalCode && (
+              <>
+                <span className="tabular-nums">({postalCode})</span>{' '}
+              </>
+            )}
+            {address}
+          </p>
+        )}
       </div>
       {shipping.note && (
         <p className="border-t border-border pt-3 text-label text-muted-foreground [overflow-wrap:anywhere]">
