@@ -117,6 +117,17 @@ export function validatePolicy(p: PolicySnapshot): void {
         }),
       );
   }
+  // 일치 이력이 없을 때 이 값을 그대로 써서 허용 범위·경계 검토를 건너뛰므로 범위 안이어야 한다
+  const rag = p.settings.RAG;
+  if (
+    rag.default_when_no_match < rag.clamp_min ||
+    rag.default_when_no_match > rag.clamp_max
+  ) {
+    issues.push({
+      path: 'settings.RAG.default_when_no_match',
+      reason: 'clamp_min 이상 clamp_max 이하여야 함',
+    });
+  }
   if (issues.length) throw invalid(issues);
 }
 

@@ -2084,6 +2084,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 - `PRICING.default_machine_code`가 활성 장비이다
 - 그 장비의 `default_layer_height_mm`이 `layer_heights_mm`에 있다
 - 모든 활성 재질에 그 장비와 겹치는 레이어 두께가 1개 이상 있다 (8.5)
+- `RAG.default_when_no_match`가 `clamp_min` 이상 `clamp_max` 이하다 (일치 이력이 없을 때 이 값을 그대로 쓰므로)
 
 ### 8.3 정책 설정 키 (`policy_settings`)
 
