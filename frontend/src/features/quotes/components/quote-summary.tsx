@@ -37,6 +37,11 @@ export function QuoteSummary({
   const pricedCount = items.filter((item) => item.price !== null).length;
   const warned = items.filter((item) => warnCount(item.dfm) > 0);
   const warnTotal = warned.reduce((sum, item) => sum + warnCount(item.dfm), 0);
+  const ackTotal = items.reduce(
+    (sum, item) =>
+      sum + item.dfm.checks.filter((check) => check.ackRequired).length,
+    0,
+  );
 
   return (
     <aside
@@ -74,7 +79,7 @@ export function QuoteSummary({
       {showOrderWarnings && warnTotal > 0 && (
         // 카드 안 상태 안내는 테두리 없이 상태 색 바탕으로 (docs/ui-rules.md 3.2)
         <div className="grid gap-1 rounded-card bg-warning-bg px-3 py-2.5">
-          {/* 경고가 주문을 막는지부터 말한다. 막지 않고 05-3에서 하나씩 확인한다 */}
+          {/* 전체 경고 수와 주문할 때 동의가 필요한 수를 구분한다 */}
           <p className="text-label font-semibold text-warning">
             경고 {warnTotal}개, 주문은 할 수 있어요
           </p>
@@ -104,7 +109,9 @@ export function QuoteSummary({
             ))}
             에 있어요.
             <br />
-            주문할 때 하나씩 확인해요.
+            {ackTotal > 0
+              ? `주문할 때 동의가 필요한 경고 ${ackTotal}개를 하나씩 확인해요.`
+              : '안내용 경고로, 주문할 때 별도 동의는 필요하지 않아요.'}
           </p>
         </div>
       )}

@@ -158,4 +158,5 @@ class CpuRepository(JobRepository):
             ).fetchone()
             if row:
                 self.notify(conn, row["public_id"])
-            return row is not None
+            # 'WAITING_CPU'(다시 대기) 또는 'FAILED'(시도 소진). 점유를 잃었으면 None.
+            return row["status"] if row else None

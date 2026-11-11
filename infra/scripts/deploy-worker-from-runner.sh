@@ -42,7 +42,8 @@ Host *
 EOF
 # The app job verified/applied the matching schema before this optional worker job.
 ssh -F "$ssh_config" jump "test \"\$(cat d110-deploy/.deployed-pipeline)\" = '$release_pipeline'"
-ssh -F "$ssh_config" worker 'test -r d110-worker-deploy/analysis.env && test -r d110-worker-deploy/nl3d.env && docker info >/dev/null'
+ssh -F "$ssh_config" worker "python3 - worker '$environment'" \
+  < "$(dirname -- "${BASH_SOURCE[0]}")/check-deploy-target.py"
 image_dir="$HOME/d110-images/$CI_COMMIT_SHA/$release_pipeline/worker"
 mkdir -p "$image_dir"
 python3 infra/scripts/maintain-runner-storage.py --require-free

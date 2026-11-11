@@ -40,6 +40,8 @@ function order(
     orderNo,
     status: 'PRINTING',
     paymentStatus: 'PAID',
+    paymentDueDate: '2026-10-23',
+    paymentOverdue: false,
     chargeAmount: 668470,
     currency: 'KRW',
     itemsCount: 3,
