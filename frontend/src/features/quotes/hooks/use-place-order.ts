@@ -2,6 +2,7 @@
 
 import { useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
+import { orderPath } from '@/features/orders/utils/order-route';
 import { createIdempotencyKey, isApiError } from '@/lib/api';
 import { invalidFields } from '@/shared/utils/api-validation';
 import { createOrder, type CreateOrderRequest } from '../api/order-api';
@@ -22,7 +23,7 @@ export type PlaceOrderInput = Omit<
 >;
 
 /**
- * 05-3 주문 확정 (POST /orders). 성공하면 07 주문 상세(/orders/[orderNo])로 간다.
+ * 05-3 주문 확정 (POST /orders). 성공하면 07 주문 상세(/orders/[orderNo]?placed=1)로 가고, 07이 처음 한 번 '주문했어요'를 보인다.
  * 다시 눌러도 같은 주문 요청이면 같은 Idempotency-Key로 보내 주문이 두 번 생기지 않는다 (docs/api.md 0장 멱등성).
  * 받는 분 · 배송지를 고쳐 본문이 바뀌면 새 키로 보낸다(같은 키 · 다른 본문은 409 IDEMPOTENCY_KEY_REUSED).
  */
@@ -44,6 +45,8 @@ export function usePlaceOrder(quote: QuoteSheet) {
   const place = (
     input: PlaceOrderInput,
     onInvalidFields?: (errors: ServerFieldErrors) => void,
+    /** 우편번호 · 주소를 직접 입력했으면 거절 문구를 '다시 찾기' 대신 '다시 확인'으로 */
+    manualAddress = false,
   ) => {
     if (sending.current) return;
     sending.current = true;
@@ -61,7 +64,7 @@ export function usePlaceOrder(quote: QuoteSheet) {
       try {
         const order = await createOrder(body, key.current.value);
         // 옮겨 가는 동안에도 버튼을 잠가 둔다
-        router.push(`/orders/${encodeURIComponent(order.orderNo)}`);
+        router.push(orderPath(order.orderNo, { placed: true }));
       } catch (error) {
         // 서버가 분명히 거절했으면(4xx) 다음 시도는 새 키로. 처리 중 · 연결 실패 · 5xx는 같은 키로 다시
         if (
@@ -72,7 +75,10 @@ export function usePlaceOrder(quote: QuoteSheet) {
         ) {
           key.current = null;
         }
-        const fieldErrors = shippingServerErrors(invalidFields(error));
+        const fieldErrors = shippingServerErrors(
+          invalidFields(error),
+          manualAddress,
+        );
         if (onInvalidFields && Object.keys(fieldErrors).length > 0) {
           onInvalidFields(fieldErrors);
         } else {

@@ -48,11 +48,28 @@ const promptEn = z
     },
     { message: '영어 4~80단어여야 합니다' },
   );
-export const generativeSchema = z.strictObject({
-  mode: z.enum(['GENERATE', 'SHAPE_EDIT']),
-  promptEn,
-  subject: z.string().max(200).optional(),
-});
+/** 생성 결과에서 원래 뚫린 면 (놓인 방향 기준, S15P31D110-311) */
+export const OPENING_FACES = ['TOP', 'BOTTOM', 'SIDE'] as const;
+export const generativeSchema = z
+  .strictObject({
+    mode: z.enum(['GENERATE', 'SHAPE_EDIT']),
+    promptEn,
+    subject: z.string().max(200).optional(),
+    openings: z
+      .array(z.enum(OPENING_FACES))
+      .max(OPENING_FACES.length)
+      .refine((faces) => new Set(faces).size === faces.length, {
+        message: '같은 면을 두 번 쓸 수 없습니다',
+      })
+      .optional()
+      .describe(
+        '생성(GENERATE)에서 원래 뚫린 면. 닫힌 물체는 []. 없으면(이전 해석) CPU가 아래로만 열린 빈 곳을 채우고, []면 어느 쪽이든 채운다',
+      ),
+  })
+  .refine((g) => g.mode === 'GENERATE' || g.openings === undefined, {
+    message: '열린 면(openings)은 새로 만들 때만 씁니다',
+    path: ['openings'],
+  });
 
 export const planSchema = z
   .strictObject({

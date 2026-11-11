@@ -62,9 +62,10 @@ export function RecentQuotes({ quotes, loadedAt, refresh }: RecentQuotesData) {
   };
 
   return (
+    // AI 대화 칸 안에 놓이므로 옆 대화 카드처럼 테두리 없이 옅은 바탕만 둔다(카드 안 카드를 만들지 않는다, docs/ui-rules.md 3.11)
     <section
       aria-labelledby="recent-quotes-title"
-      className="grid content-start gap-3 rounded-card border border-border p-4"
+      className="grid content-start gap-3 rounded-card bg-secondary p-4"
     >
       <div className="flex items-center justify-between gap-3">
         <h2 id="recent-quotes-title" className="text-label font-semibold">

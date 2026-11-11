@@ -195,7 +195,7 @@ describe('QuoteSheet 견적 변경 신호 (docs/api.md 5장 GET /quotes/{quoteNo
       await screen.findByRole('heading', { name: '견적이 반려됐어요' })
     ).closest('section');
     expect(within(notice!).getByText(reason)).toBeTruthy();
-    expect(within(notice!).getByText('2026-11-08 15:40')).toBeTruthy();
+    expect(within(notice!).getByText('11월 8일 15:40')).toBeTruthy();
     expect(
       screen.queryByText(
         '메일로 보낸 반려 사유를 확인하고 새 견적을 받아주세요.',

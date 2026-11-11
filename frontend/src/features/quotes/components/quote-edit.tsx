@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useEffect, useRef, useState } from 'react';
+import { useId, useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { ChevronDown, ArrowRight } from 'lucide-react';
@@ -8,7 +8,6 @@ import { ChatComposer } from '@/components/chat/chat-composer';
 import { ChatLog } from '@/components/chat/chat-log';
 import { ChatCard, ChatNote } from '@/components/chat/chat-message';
 import { ExampleChips } from '@/components/chat/example-chips';
-import { Money } from '@/components/ui/amount';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Sentences } from '@/components/ui/sentences';
 import { useSessionStore } from '@/features/auth/stores/session-store';
@@ -60,6 +59,10 @@ import {
   type DraftQuoteItem,
   type ItemOptionsPatch,
 } from '../api/quotes-api';
+import {
+  choicePriceContext,
+  type ItemPriceState,
+} from '../hooks/use-choice-prices';
 import { useConditionsChat } from '../hooks/use-conditions-chat';
 import {
   NO_PRICE,
@@ -104,6 +107,7 @@ import { FinalizeStatus, finalizeStatusKind } from './finalize-status';
 import { ItemConditions } from './item-conditions';
 import { EstimateTotal, ItemEstimate } from './live-estimate';
 import { QuoteLoadError } from './quote-load-error';
+import { QuoteSteps } from './quote-steps';
 import { RemoveItemConfirm } from './remove-item-confirm';
 import { RetryAlert } from './retry-alert';
 import { SpecAttachment } from './spec-attachment';
@@ -158,13 +162,38 @@ type SessionProps = {
 };
 
 /** 이 탭에 적어 둔 말로 만들기(작업 번호)를 먼저 되살린 뒤 화면을 그린다. 적어 둔 것이 없으면 바로 그린다 (S15P31D110-236) */
+/**
+ * 02 제작 조건 제목 줄. 01 첫 화면과 같은 자리: 넓은 화면은 단계 표시를 제목 오른쪽, 좁으면 위.
+ * 자동으로 넘어온 뒤 할 일을 제목이 말한다. 불러오는 중 · 실패에도 같은 자리에 두어 화면이 뛰지 않게 한다
+ */
+function EditHeading() {
+  return (
+    <div className="flex flex-col gap-3 xl:flex-row-reverse xl:items-center xl:justify-between xl:gap-8">
+      <QuoteSteps current="conditions" className="py-0" />
+      <h1 className="text-page">조건을 고르고 견적을 받아주세요</h1>
+    </div>
+  );
+}
+
+/** 불러오는 중 · 불러오기 실패 화면. 제목 줄과 위 여백을 본 화면과 맞춘다 */
+function EditFrame({ children }: Readonly<{ children: ReactNode }>) {
+  return (
+    <div className="grid gap-6 pt-8 md:pt-10">
+      <EditHeading />
+      {children}
+    </div>
+  );
+}
+
 function QuoteEditSession(props: Readonly<SessionProps>) {
   const restore = useGenRestore(props.quoteNo);
   if (!restore.ready) {
     return (
-      <p role="status" className="py-12 text-body text-muted-foreground">
-        견적을 불러오는 중이에요
-      </p>
+      <EditFrame>
+        <p role="status" className="py-12 text-body text-muted-foreground">
+          견적을 불러오는 중이에요
+        </p>
+      </EditFrame>
     );
   }
   return <QuoteEditBody {...props} restore={restore.value} />;
@@ -393,17 +422,21 @@ function QuoteEditBody({
 
   if (draft.loadError) {
     return (
-      <QuoteLoadError
-        {...draft.loadError}
-        onRetry={() => void draft.reload()}
-      />
+      <EditFrame>
+        <QuoteLoadError
+          {...draft.loadError}
+          onRetry={() => void draft.reload()}
+        />
+      </EditFrame>
     );
   }
   if (!draft.quote) {
     return (
-      <p role="status" className="py-12 text-body text-muted-foreground">
-        견적을 불러오는 중이에요
-      </p>
+      <EditFrame>
+        <p role="status" className="py-12 text-body text-muted-foreground">
+          견적을 불러오는 중이에요
+        </p>
+      </EditFrame>
     );
   }
 
@@ -415,14 +448,18 @@ function QuoteEditBody({
       ? itemEstimateView(estimate, selected, selectedEntry.readiness)
       : null;
   const totalView = totalEstimateView(estimate);
-  // 휴대폰 고른 재질 줄 금액은 합계 미리보기의 이 파일 금액을 쓴다 (따로 부르지 않는다)
+  // 고른 재질 금액은 합계 미리보기의 합계(부가세 포함)를 쓴다 (따로 부르지 않는다). 다른 재질 금액과 같은 기준이다
   let selectedPrice: MaterialPrice = estimate.pending
     ? PRICE_LOADING
     : NO_PRICE;
-  if (selectedEstimate?.kind === 'price') {
+  if (selectedEstimate?.kind === 'price' && totalView?.kind === 'total') {
     selectedPrice = selectedEstimate.updating
       ? PRICE_LOADING
-      : { kind: 'price', amount: selectedEstimate.price.lineTotal };
+      : {
+          kind: 'price',
+          amount: totalView.summary.totalWithVat,
+          partial: totalView.summary.partial,
+        };
   }
   // 말로 만드는 모양이 견적에 들어가지 않았으면 견적 받기를 막고 그 까닭을 아래 바에 보인다
   const finalSummary = genState
@@ -591,21 +628,25 @@ function QuoteEditBody({
     event.preventDefault();
     element.focus();
   };
-  // 되물음 선택지 금액은 분석이 끝난 파일만 계산한다
-  const priceable = (itemNo: number) => {
+  // 재질 · 되물음 선택지 금액은 분석이 끝난 파일만 계산한다. 다른 파일이 분석 중이면 끝난 뒤 부른다(합계가 바뀌어서)
+  const priceState = (itemNo: number): ItemPriceState => {
     const item = items.find((i) => i.itemNo === itemNo);
     const analysis = item && analyses[item.file.fileId];
-    return (
-      analysis !== undefined &&
-      analysis.status === 'SUCCEEDED' &&
-      analysis.computable !== false
-    );
+    if (
+      analysis === undefined ||
+      analysis.status === 'QUEUED' ||
+      analysis.status === 'RUNNING'
+    )
+      return 'waiting';
+    return analysis.status === 'SUCCEEDED' && analysis.computable !== false
+      ? 'ready'
+      : 'off';
   };
+  const priceable = (itemNo: number) => priceState(itemNo) === 'ready';
 
   return (
-    <div className="grid gap-6 pt-6 md:pt-8">
-      {/* 화면 이름은 위 단계 표시(02 제작 조건)가 보여 준다 (와이어프레임 02) */}
-      <h1 className="sr-only">제작 조건</h1>
+    <div className="grid gap-6 pt-8 md:pt-10">
+      <EditHeading />
 
       {/* 넓은 화면은 오른쪽 칸 안에서 조건을 내려 보며, 왼쪽은 파일·치수·첨부 줄을 두고 뷰어가 남은 높이를 채운다.
           휴대폰은 위에서부터 모델 칩 → 미리보기 → 치수 → 단위 → 탭으로 쌓고, 두 칸 모두 틀 없이 화면 끝까지 채운다
@@ -853,7 +894,7 @@ function QuoteEditBody({
                 ai={ai}
                 quote={quote}
                 catalog={catalog}
-                priceable={priceable}
+                priceState={priceState}
                 waitText={waitText}
                 spec={spec.unread ? spec.spec : null}
                 onUpdateItem={(itemNo, patch) =>
@@ -955,6 +996,11 @@ function QuoteEditBody({
                     // 합계 미리보기가 실패하면(한도 등) 재질 금액도 부르지 않아 합계가 한도를 쓰게 한다
                     priceable={priceable(selected.itemNo) && !estimate.failed}
                     selectedPrice={selectedPrice}
+                    priceContext={choicePriceContext(
+                      items,
+                      selected.itemNo,
+                      priceState,
+                    )}
                     priceCache={materialPrices}
                     disabled={locked}
                   />
@@ -1051,21 +1097,8 @@ function QuoteEditBody({
                 )}
                 {itemConditionsLine(selected, catalog, quote.requestedDueDate)}
               </span>
-              {selectedEstimate?.kind === 'price' && (
-                <span className="shrink-0 text-muted-foreground">
-                  ·{' '}
-                  <Money
-                    amount={selectedEstimate.price.lineTotal}
-                    // 다시 계산하는 동안은 투명도 대신 흐린 글자색 (docs/ui-rules.md 10.3)
-                    className={cn(
-                      'font-semibold',
-                      selectedEstimate.updating
-                        ? 'text-muted-foreground'
-                        : 'text-foreground',
-                    )}
-                  />
-                </span>
-              )}
+              {/* 파일 금액은 두지 않는다. 아래 바 금액은 합계(부가세 포함) 하나로 두어 어느 쪽이 낼 돈인지 헷갈리지 않게 한다.
+                  파일 금액은 조건 칸 '이 파일 예상 금액'과 '자세히'에 있다 (docs/ui-rules.md 3.15) */}
             </p>
           </div>
         )}
@@ -1218,15 +1251,18 @@ function GenIntro({
   );
 }
 
-// 보이는 칸 수(0 ~ 3)에 맞춘 열 수
+// 넓은 화면에서 보이는 칸 수(0 ~ 3)에 맞춘 열 수
 const MEASUREMENT_COLUMNS = [
   '',
-  'grid-cols-1',
-  'grid-cols-2',
-  'grid-cols-2 sm:grid-cols-3',
+  'sm:grid-cols-1',
+  'sm:grid-cols-2',
+  'sm:grid-cols-3',
 ];
 
-/** 크기 · 부피 · 표면적. 받침 필요 면은 출력 방향 값이 응답에 들어오면 붙인다 (docs/screens.md 4장) */
+/**
+ * 크기 · 부피 · 표면적. 받침 필요 면은 출력 방향 값이 응답에 들어오면 붙인다 (docs/screens.md 4장).
+ * 휴대폰은 칸으로 나누지 않고 '이름 값'을 이어 써서 조건 칸이 덜 밀리게 한다 (docs/ui-rules.md 7.8)
+ */
 function Measurements({
   analysis,
   unavailable,
@@ -1247,14 +1283,14 @@ function Measurements({
   return (
     <dl
       className={cn(
-        'grid shrink-0 border-t border-border',
+        'flex shrink-0 flex-wrap gap-x-4 gap-y-1 border-t border-border px-4 py-2 sm:grid sm:gap-0 sm:p-0',
         MEASUREMENT_COLUMNS[rows.length],
       )}
     >
       {rows.map((row) => (
         <div
           key={row.term}
-          className="grid gap-0.5 border-border px-4 py-2.5 not-first:border-l max-sm:nth-3:col-span-2 max-sm:nth-3:border-t max-sm:nth-3:border-l-0"
+          className="flex items-baseline gap-1.5 border-border sm:grid sm:gap-0.5 sm:px-4 sm:py-2.5 sm:not-first:border-l"
         >
           <dt className="text-caption text-muted-foreground">{row.term}</dt>
           <dd className="text-label font-semibold tabular-nums">

@@ -1,9 +1,8 @@
 import { useId } from 'react';
 import type { StatusAudience } from '@/components/status/status-display';
 import { Money } from '@/components/ui/amount';
-import { formatMonthDay } from '@/lib/format';
 import type { OrderDetail } from '../api/order-detail-api';
-import { remakeChargeTotal } from '../utils/order-detail';
+import { orderDateText, remakeChargeTotal } from '../utils/order-detail';
 import { AMOUNT_ROW } from './order-amount-card';
 
 /**
@@ -36,7 +35,11 @@ export function OrderRemakeCard({
         {charged && (
           <>
             <div className={AMOUNT_ROW}>
-              <dt className="text-muted-foreground">추가 청구 (공급가)</dt>
+              <dt className="text-muted-foreground">
+                {audience === 'operator'
+                  ? '추가 청구 (공급가)'
+                  : '추가 청구 (부가세 전)'}
+              </dt>
               <dd>
                 <Money amount={remakeCharge.totalKrw} />
               </dd>
@@ -65,7 +68,7 @@ export function OrderRemakeCard({
           <div className={AMOUNT_ROW}>
             <dt className="text-muted-foreground">새 예상 납기</dt>
             <dd className="tabular-nums">
-              {formatMonthDay(remakeCharge.dueDate)}
+              {orderDateText(remakeCharge.dueDate, audience)}
             </dd>
           </div>
         )}

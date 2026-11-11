@@ -12,6 +12,8 @@ const API_ORIGIN =
 
 const nextConfig: NextConfig = {
   output: 'standalone',
+  // 개발 서버의 왼쪽 아래 Next 표시를 끈다(작품 안내 등 화면을 가린다). 오류 화면은 그대로 뜬다
+  devIndicators: false,
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {

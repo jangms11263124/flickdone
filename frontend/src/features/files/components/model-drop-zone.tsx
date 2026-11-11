@@ -150,8 +150,8 @@ export function ModelDropZone({
             STL · OBJ · 파일당 최대 100MB · 여러 파일 가능
           </p>
           <p className="text-caption text-muted-foreground">
-            벽 두께 재질별 0.6 ~ 1.0mm 이상 · 최대 크기 200 × 125 × 210mm · 만들
-            수 없는 물건은 받지 않아요
+            벽 두께 0.6 ~ 1.0mm 이상(재질별) · 200 × 125 × 210mm까지 만들 수
+            있어요
           </p>
         </div>
         <UnitField

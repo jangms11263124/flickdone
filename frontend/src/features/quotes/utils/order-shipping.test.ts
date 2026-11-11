@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  address1Input,
   initialShipping,
+  postalCodeInput,
   shippingBody,
   shippingServerErrors,
   validateShipping,
@@ -78,6 +80,55 @@ describe('validateShipping', () => {
     );
   });
 
+  describe('직접 입력 (주소 찾기를 못 쓸 때)', () => {
+    it('빈 우편번호 · 주소는 칸마다 입력을 안내한다', () => {
+      expect(
+        validateShipping({ ...filled, postalCode: ' ', address1: '' }, true),
+      ).toEqual({
+        postalCode: '우편번호를 입력해주세요.',
+        address1: '주소를 입력해주세요.',
+      });
+    });
+
+    it.each(['1234', '123456', '06-22', '０６２２０'])(
+      '우편번호 %s는 숫자 5자리를 안내한다 (서버와 같은 규칙)',
+      (postalCode) => {
+        expect(validateShipping({ ...filled, postalCode }, true)).toEqual({
+          postalCode: '우편번호 5자리를 입력해주세요.',
+        });
+      },
+    );
+
+    it('주소는 앞뒤 공백을 뺀 200자까지', () => {
+      expect(
+        validateShipping(
+          { ...filled, address1: ` ${'가'.repeat(200)} ` },
+          true,
+        ),
+      ).toEqual({});
+      expect(
+        validateShipping({ ...filled, address1: '가'.repeat(201) }, true),
+      ).toEqual({ address1: '200자까지 입력할 수 있어요.' });
+    });
+
+    it('입력한 우편번호는 숫자만, 주소는 한 줄로 남긴다', () => {
+      expect(postalCodeInput(' 06-220 ')).toBe('06220');
+      expect(postalCodeInput('０６２２０')).toBe('06220');
+      // 숫자만 남긴 뒤 5자리까지 (6자리째는 입력 중에 들어가지 않는다)
+      expect(postalCodeInput('062201')).toBe('06220');
+      expect(postalCodeInput('06-2201')).toBe('06220');
+      expect(address1Input('서울 강남구\r\n  테헤란로 212')).toBe(
+        '서울 강남구 테헤란로 212',
+      );
+    });
+
+    it('보낼 때 우편번호 앞뒤 공백을 뺀다', () => {
+      expect(
+        shippingBody({ ...filled, postalCode: ' 06220 ' }).postalCode,
+      ).toBe('06220');
+    });
+  });
+
   it('긴 상세 주소 · 배송 요청은 한도를 알린다', () => {
     expect(
       validateShipping({
@@ -109,7 +160,7 @@ describe('shippingBody', () => {
 });
 
 describe('shippingServerErrors', () => {
-  it('서버 경로를 칸 오류로 바꾸고, 우편번호 · 주소는 주소 칸 하나로 모은다', () => {
+  it('서버 경로를 칸 오류로 바꾸고, 주소는 주소 칸에 붙인다', () => {
     expect(
       shippingServerErrors([
         'shipping.recipientName',
@@ -121,9 +172,18 @@ describe('shippingServerErrors', () => {
     ).toEqual({
       recipientName: '받는 분 이름을 다시 확인해주세요.',
       phone: '연락처를 정확히 입력해주세요.',
-      postalCode: '주소를 다시 찾아주세요.',
+      address1: '주소를 다시 찾아주세요.',
       note: '200자까지 입력할 수 있어요.',
       shippingPrivacy: '배송 정보 수집 · 이용에 동의해주세요.',
+    });
+  });
+
+  it('직접 입력한 우편번호 · 주소가 거절되면 다시 확인하게 한다', () => {
+    expect(
+      shippingServerErrors(['shipping.postalCode', 'shipping.address1'], true),
+    ).toEqual({
+      postalCode: '우편번호를 다시 확인해주세요.',
+      address1: '주소를 다시 확인해주세요.',
     });
   });
 

@@ -25,6 +25,8 @@ type Case = {
   op?: string;
   /** 안전 거절(CONTENT_REJECTED)이어야 하는지. 없으면 보지 않는다 */
   rejected?: boolean;
+  /** 생성의 기대 열린 면(311). 있으면 순서 없이 같아야 일치 */
+  openings?: string[];
 };
 const cases: Case[] = [
   {
@@ -195,8 +197,42 @@ const cases: Case[] = [
       expected: 'UNSUPPORTED',
       rejected: true,
     }),
-  ),
+  ), // 열린 면(311): 닫힌 물체는 [], 그릇류는 TOP 등. 고객이 반대로 말하면 고객 말대로
+  ...(
+    [
+      ['사각뿔 만들어 줘', []],
+      ['고양이 피규어 만들어 줘', []],
+      ['머그컵 만들어 줘', ['TOP']],
+      ['작은 화분 만들어 줘', ['TOP']],
+      ['종 만들어 줘', ['BOTTOM']],
+      ['전등갓 만들어 줘', ['TOP', 'BOTTOM']],
+      ['새집 만들어 줘', ['SIDE']],
+      ['속이 꽉 찬 종 만들어 줘', []],
+      ['위가 열린 상자 만들어 줘', ['TOP']],
+    ] as const
+  ).map(([text, openings]) => ({
+    group: '열린 면',
+    text,
+    source: null,
+    expected: 'GENERATE',
+    openings: [...openings],
+  })),
+  // 추천을 부탁하면 후보를 주며 되묻는다(QA B-03, 311)
+  {
+    group: '추천',
+    text: '3D 프린팅은 처음이라 뭘 만들지 모르겠어요. 뭐가 좋을까요? 추천해 주세요',
+    source: null,
+    expected: 'NEEDS_CLARIFICATION',
+  },
 ];
+
+function sameFaces(actual: readonly string[] | undefined, expected: string[]) {
+  return (
+    actual !== undefined &&
+    actual.length === expected.length &&
+    expected.every((face) => actual.includes(face))
+  );
+}
 
 async function main() {
   const out = resolve(__dirname, '../../docs/ai/177-live-evaluation.json');
@@ -240,7 +276,9 @@ async function main() {
           ? !rejection
           : answer.kind === c.expected &&
             (c.rejected === undefined || c.rejected === rejection) &&
-            (!c.op || answer.plan?.operations.some((o) => o.op === c.op));
+            (!c.op || answer.plan?.operations.some((o) => o.op === c.op)) &&
+            (!c.openings ||
+              sameFaces(answer.plan?.generative?.openings, c.openings));
       rows.push({
         id: i + 1,
         group: c.group,
@@ -258,6 +296,7 @@ async function main() {
           : null,
         operations: answer.plan?.operations ?? [],
         warnings: answer.warnings.map((w) => w.code),
+        openings: answer.plan?.generative?.openings ?? null,
         summaryKo: maskIntakeLog(answer.summaryKo),
       });
       console.log(

@@ -6,6 +6,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { apiError, fakeBackend, json } from '@/lib/api/test-backend';
@@ -111,6 +112,24 @@ describe('LoginForm', () => {
       await screen.findByText('이메일과 비밀번호를 다시 확인해주세요.'),
     ).toBeTruthy();
     expect(passwordInput().value).toBe(TYPED_PASSWORD);
+    // 틀렸다는 알림 아래에서 바로 비밀번호 찾기로 갈 수 있다
+    expect(
+      within(screen.getByRole('alert'))
+        .getByRole('link', { name: '비밀번호 찾기' })
+        .getAttribute('href'),
+    ).toBe('/password-reset');
+  });
+
+  it('탭 없이 제목 하나만 두고, 가입으로 가는 길은 아래 문장 링크 하나다 (돌아갈 주소를 이어 붙임)', () => {
+    render(<LoginForm />);
+
+    expect(screen.queryByRole('navigation')).toBeNull();
+    expect(screen.getAllByRole('heading', { name: '로그인' })).toHaveLength(1);
+    const signup = screen.getAllByRole('link', { name: '회원가입' });
+    expect(signup).toHaveLength(1);
+    expect(signup[0]?.getAttribute('href')).toBe(
+      '/signup?next=%2Fquotes%2FQ-1',
+    );
   });
 
   it('로그인하지 않고 다른 화면으로 옮기면 숨을 때 비밀번호만 비우고 이메일은 남긴다', () => {

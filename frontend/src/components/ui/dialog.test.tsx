@@ -338,6 +338,26 @@ describe('Dialog', () => {
     expect(withoutDivider.className).not.toContain('border-t');
   });
 
+  it('휴대폰에서는 바로 놓인 버튼 · 링크가 하단 줄을 같은 폭으로 나눈다', () => {
+    render(
+      <Dialog open>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>탈퇴할까요?</DialogTitle>
+          </DialogHeader>
+          <DialogFooter>
+            <Button>돌아가기</Button>
+            <Button variant="danger">탈퇴하기</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>,
+    );
+
+    const footer = document.querySelector('[data-slot="dialog-footer"]');
+    expect(footer?.className).toContain('max-md:[&>:is(a,button)]:flex-1');
+    expect(footer?.className).toContain('justify-end');
+  });
+
   it('펼친 props에 modal: false가 섞여 와도 모달로 뜬다', () => {
     const rootProps: DialogPrimitive.DialogProps = { open: true, modal: false };
     render(

@@ -9,9 +9,8 @@ import { useHeaderNavSection } from '@/components/layout/nav-section-store';
 import { QuoteStatusBadge } from '@/components/status/status-badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Sentences } from '@/components/ui/sentences';
-import { useSessionStore } from '@/features/auth/stores/session-store';
 import { refocusWithin } from '@/lib/focus';
-import { formatKstDateTime } from '@/lib/format';
+import { formatKstDeadline } from '@/lib/format-date';
 import { useKeepReadingPosition } from '@/shared/hooks/use-keep-reading-position';
 import type { CatalogNames, QuoteSheet as Quote } from '../api/quote-sheet-api';
 import { useQuoteEvents } from '../hooks/use-quote-events';
@@ -43,6 +42,7 @@ import { QuoteReview } from './quote-review';
 import { QuoteSteps } from './quote-steps';
 import { QuoteSummary } from './quote-summary';
 import { ReviewDoneNotice } from './review-done-notice';
+import { TotalLine, totalCaption } from './total-line';
 
 // 품목 목록과 상세가 나란히 놓이는 너비(Tailwind lg). 그보다 좁으면 상세가 목록 아래에 있다
 const SIDE_BY_SIDE = '(min-width: 64rem)';
@@ -229,12 +229,14 @@ function QuoteHeading({
         />
       </div>
       <p className="text-body text-muted-foreground">
-        {revisionLabel(quote.revisionNo)}
+        {/* 첫 견적의 '1차 견적'은 알려 주는 것이 없어 조건을 바꿔 다시 받은 견적(2차부터)에만 쓴다 */}
+        {quote.revisionNo > 1 && revisionLabel(quote.revisionNo)}
         {quote.expiresAt && (
           <>
-            {' · 유효기간 '}
+            {quote.revisionNo > 1 && ' · '}
+            {'유효기간 '}
             <span className="tabular-nums">
-              {formatKstDateTime(quote.expiresAt)}
+              {formatKstDeadline(quote.expiresAt)}
             </span>
             까지
           </>
@@ -279,6 +281,18 @@ function QuoteSheetContent({
     heading?.scrollIntoView({ block: 'start' });
   }
 
+  // 금액 카드의 경고 품목 번호에서 고르면 넓은 화면에서도 상세가 카드 위에 있을 수 있다(lg 두 칸).
+  // 바뀐 상세 제목으로 포커스를 옮기고, 화면 위쪽 절반에 안 보이면 거기까지 올린다
+  function showWarnedItem(itemNo: number) {
+    flushSync(() => setSelectedNo(itemNo));
+    const heading = detailHeadingRef.current;
+    if (!heading) return;
+    heading.focus({ preventScroll: true });
+    const { top } = heading.getBoundingClientRect();
+    if (top < 0 || top > window.innerHeight / 2)
+      heading.scrollIntoView({ block: 'start' });
+  }
+
   return (
     <div className="grid gap-6 pt-6 md:pt-8">
       <QuoteHeading quote={quote} expired={expired} />
@@ -306,6 +320,7 @@ function QuoteSheetContent({
         <QuoteSummary
           quote={quote}
           showOrderWarnings={quote.status === 'QUOTED' && !expired}
+          onSelectItem={showWarnedItem}
           actions={
             canDownloadQuotePdf(quote) && (
               <QuotePdfDownload quote={quote} onReload={reload} />
@@ -353,7 +368,6 @@ function QuoteSheetActions({
   onCloseNotice: () => void;
 }) {
   const footerRef = useRef<HTMLElement>(null);
-  const guest = useSessionStore((state) => state.status === 'guest');
   // 보던 견적이 변경 신호로 만료되어도 조건 바꾸기는 남겨 둔다. 열려 있던 대화상자가 닫히지 않고 만료 안내로 바뀐다 (docs/ui-rules.md 2.14)
   const [wasQuoted, setWasQuoted] = useState(quote.status === 'QUOTED');
   if (quote.status === 'QUOTED' && !wasQuoted) setWasQuoted(true);
@@ -361,15 +375,9 @@ function QuoteSheetActions({
     quote.status === 'QUOTED' || (wasQuoted && quote.status === 'EXPIRED');
   const blocked = orderBlockedReason(quote, expired);
   const orderPath = quoteOrderPath(quote.quoteNo);
-  // 만료 안내는 위 배너에 있으니 여기서 되풀이하지 않는다.
-  // 비회원은 주문 확정(05-3)에서 로그인한다. 뒤 문장은 와이어프레임 v1.0 05 아래 문구 그대로
-  const note = expired
-    ? null
-    : (blocked ??
-      (guest
-        ? '주문하기를 누르면 경고 확인과 주문 내용을 한 번 더 봐요. 비회원이면 로그인 후 이어져요.'
-        : '주문하기를 누르면 경고 확인과 주문 내용을 한 번 더 봐요.'));
-
+  // 만료 안내는 위 배너에 있으니 여기서 되풀이하지 않는다. 주문을 막는 이유가 있을 때만 합계 아래에 적는다.
+  // 경고 확인 · 비회원 로그인은 주문 확정(05-3)에서 이어지니 미리 말하지 않는다
+  const note = expired ? null : blocked;
   return (
     <footer
       ref={footerRef}
@@ -384,13 +392,16 @@ function QuoteSheetActions({
           }}
         />
       )}
-      {note && (
-        <p
-          id="quote-order-note"
-          className="text-caption text-muted-foreground lg:flex-1"
-        >
-          <Sentences text={note} />
-        </p>
+      {/* 만료된 견적은 주문할 수 없어 금액 대신 위 배너와 새 견적 받기만 둔다 */}
+      {!expired && (
+        <div className="grid min-w-0 gap-2 lg:flex-1">
+          <SheetTotal quote={quote} />
+          {note && (
+            <p id="quote-order-note" className="text-caption text-warning">
+              <Sentences text={note} />
+            </p>
+          )}
+        </div>
       )}
       <div className="flex flex-wrap gap-2 max-md:[&>*]:flex-1 lg:ml-auto">
         {changeable && (
@@ -429,5 +440,25 @@ function QuoteSheetActions({
         )}
       </div>
     </footer>
+  );
+}
+
+/**
+ * 아래 바 왼쪽: 합계(부가세 포함) · 예상 납기. 휴대폰은 금액 카드가 두세 화면 아래라 주문하기 옆에서 금액을 본다.
+ * 02 아래 바(EstimateTotal)와 같은 합계 줄(TotalLine)을 쓴다
+ */
+function SheetTotal({ quote }: { quote: Quote }) {
+  const { summary } = quote;
+  const due = summary.partial ? null : summary.expectedDueDate;
+  return (
+    <div className="grid min-w-0 gap-0.5">
+      <TotalLine
+        label={summary.partial ? '부분 합계' : '합계'}
+        amount={summary.totalWithVat}
+        // 넓은 화면은 칸이 버튼 앞까지 늘어나 이름 · 금액을 붙여 둔다
+        className="lg:justify-start lg:gap-3"
+      />
+      <p className="text-caption text-muted-foreground">{totalCaption(due)}</p>
+    </div>
   );
 }

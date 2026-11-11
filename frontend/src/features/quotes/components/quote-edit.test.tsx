@@ -90,7 +90,7 @@ const ANALYSIS: FileAnalysis = {
 };
 const RUNNING: FileAnalysis = { ...ANALYSIS, status: 'RUNNING' };
 
-/** 재질마다 다른 품목 금액 (되물음 선택지 금액) */
+/** 재질마다 다른 품목 금액(부가세 전). 재질 금액은 이것으로 낸 견적 합계(부가세 포함)다 */
 const LINE_TOTALS: Record<string, number> = {
   STD_GREY: 10_000,
   STD_WHITE: 12_000,
@@ -156,7 +156,7 @@ function estimateReply(call: BackendCall) {
       itemsTotal: total,
       total,
       vat: total / 10,
-      totalWithVat: total * 1.1,
+      totalWithVat: total + total / 10,
       minimumOrderMet: true,
       shortfallKrw: 0,
       leadTimeBusinessDays: 5,
@@ -709,11 +709,11 @@ describe('QuoteEdit 채팅으로 조건 채우기', () => {
       name: /^스탠다드 화이트/,
     });
     const log = within(chatPanel());
-    // 재질마다 그 재질로 만들 때의 금액 (보낸 품목 하나씩 미리보기)
-    for (const price of ['10,000원', '12,000원', '18,000원', '15,000원']) {
+    // 재질마다 그 재질로 만들 때의 견적 합계(부가세 포함, 보낸 품목 하나씩 미리보기)
+    for (const price of ['11,000원', '13,200원', '19,800원', '16,500원']) {
       expect(await log.findByText(price)).toBeTruthy();
     }
-    expect(log.getByText('2개 기준 · 부가세 별도')).toBeTruthy();
+    expect(log.getByText('재질마다 예상 금액 합계 · 부가세 포함')).toBeTruthy();
     // 재질 누락 질문을 서버 질문과 겹쳐 보이지 않는다
     expect(
       log.getByText('재질을 골라주세요', { selector: 'span' }),
@@ -968,13 +968,15 @@ describe('QuoteEdit 휴대폰', () => {
 
     const material = await screen.findByRole('group', { name: '재질' });
     expect(within(material).getAllByRole('radio')).toHaveLength(3);
-    // 조건을 멈추고 1초 뒤 재질마다 금액을 부른다 (합계 미리보기와 따로)
+    // 조건을 멈추고 1초 뒤 재질마다 그 재질일 때 견적 합계를 부른다 (합계 미리보기와 따로)
     expect(
-      await within(material).findByText('18,000원', undefined, {
+      await within(material).findByText('19,800원', undefined, {
         timeout: 3000,
       }),
     ).toBeTruthy();
-    expect(within(material).getByText('2개 기준 · 부가세 별도')).toBeTruthy();
+    expect(
+      within(material).getByText('재질마다 예상 금액 합계 · 부가세 포함'),
+    ).toBeTruthy();
     fireEvent.click(
       within(material).getByRole('button', { name: '다른 재질 보기' }),
     );
@@ -1010,15 +1012,41 @@ describe('QuoteEdit 휴대폰', () => {
     expect(source.className).not.toContain('max-md:hidden');
   });
 
-  it('넓은 화면은 금액 없는 재질 카드 그대로 두고 재질 줄을 그리지 않는다', async () => {
+  it('넓은 화면은 재질을 칩 세 개로 두고 이름 아래 금액을 붙이며, 금액은 설명으로 읽는다', async () => {
     renderScreen(singleQuote());
-    const material = await screen.findByRole('group', { name: /재질/ });
+    const material = await screen.findByRole('group', { name: '재질' });
 
-    // 재질 금액은 휴대폰 재질 줄(MaterialRows)만 부른다. 카드에는 금액 · 펼치기가 없다
+    // 휴대폰 줄과 같이 접어 둔 세 개만 금액을 부르고, 다른 재질 보기로 펼친다
+    expect(within(material).getAllByRole('radio')).toHaveLength(3);
+    expect(
+      await within(material).findByText('19,800원', undefined, {
+        timeout: 3000,
+      }),
+    ).toBeTruthy();
+    expect(
+      within(material).getByText('재질마다 예상 금액 합계 · 부가세 포함'),
+    ).toBeTruthy();
+    // 고른 재질 금액은 아래 바 합계와 같다. 화면 금액은 모두 부가세 포함이고 '이 파일 예상 금액'은 두지 않는다 (S15P31D110-330)
+    const footer = document.querySelector('footer')!;
+    expect(within(material).getByText('11,000원')).toBeTruthy();
+    expect(within(footer).getByText('11,000원')).toBeTruthy();
+    expect(screen.queryByText(/부가세 별도/)).toBeNull();
+    expect(screen.queryByText('이 파일 예상 금액')).toBeNull();
+    // 이름은 재질 이름 그대로, 금액은 설명으로 읽는다
+    const tough = within(material).getByRole('radio', {
+      name: '고강도(Tough)',
+    });
+    // 금액 · 기준을 설명으로 읽는다 (금액만으로는 무슨 금액인지 몰라서, S15P31D110-330)
+    const described = tough
+      .getAttribute('aria-describedby')!
+      .split(' ')
+      .map((id) => document.getElementById(id)?.textContent);
+    expect(described[0]).toMatch(/^[\d,]+원$/);
+    expect(described[1]).toBe('재질마다 예상 금액 합계 · 부가세 포함');
+    fireEvent.click(
+      within(material).getByRole('button', { name: '다른 재질 보기' }),
+    );
     expect(within(material).getAllByRole('radio')).toHaveLength(4);
-    expect(screen.queryByRole('button', { name: '다른 재질 보기' })).toBeNull();
-    expect(within(material).queryByText('계산 중')).toBeNull();
-    expect(within(material).queryByText(/원$/)).toBeNull();
   });
 });
 

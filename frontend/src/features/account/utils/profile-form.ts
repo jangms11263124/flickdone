@@ -1,10 +1,19 @@
 import type { SessionUser } from '@/features/auth/types/session';
 import type { FieldErrors } from '@/features/auth/utils/auth-validation';
 import type { ApiRequestBody } from '@/shared/types/api';
+import {
+  PHONE_FORMAT_MESSAGE,
+  PHONE_MAX,
+  isPhoneFormat,
+} from '@/shared/utils/phone';
 
-/** 서버 검증과 같은 한도 (docs/api.md 2장 PATCH /me. 앞뒤 공백을 뺀 길이) */
+/**
+ * 이름은 서버 검증과 같은 한도 (docs/api.md 2장 PATCH /me. 앞뒤 공백을 뺀 길이).
+ * 연락처는 주문의 받는 분 연락처를 미리 채우는 데 쓰여(order-shipping.ts initialShipping) 주문과 같은 한도 · 규칙(shared/utils/phone)을 쓴다.
+ * 서버(1 ~ 30자, 형식은 보지 않음)보다 좁아도 된다
+ */
 export const NAME_MAX = 100;
-export const PHONE_MAX = 30;
+export { PHONE_FORMAT_MESSAGE, PHONE_MAX };
 
 export type ProfileValues = { name: string; phone: string };
 export type ProfileField = keyof ProfileValues;
@@ -12,12 +21,6 @@ export type ProfileField = keyof ProfileValues;
 export const PROFILE_FIELDS: readonly ProfileField[] = ['name', 'phone'];
 
 export type ProfilePatch = ApiRequestBody<'/me', 'patch'>;
-
-// 서버는 형식을 보지 않지만(1 ~ 30자) 연락처 칸에 글자가 들어가지 않게 숫자와 전화번호에 쓰는 기호만 받는다
-const PHONE_PATTERN = /^[\d\s+()-]+$/;
-
-/** 문구는 토스 UX 라이팅을 따른다: 할 일만 짧게 */
-export const PHONE_FORMAT_MESSAGE = '연락처를 숫자로 입력해주세요.';
 
 /** 고치기 칸의 처음 값. 비어 있는 항목(null)은 빈 칸 */
 export function profileValues(
@@ -27,14 +30,17 @@ export function profileValues(
 }
 
 /**
- * 이름 · 연락처 입력 검증. 둘 다 비워도 된다(비우면 지운다). 길이는 입력 칸이 한도(maxLength)로 막는다
+ * 이름 · 연락처 입력 검증. 둘 다 비워도 된다(비우면 지운다). 길이는 입력 칸이 한도(maxLength)로 막는다.
+ * 연락처는 고친 때만 본다. 예전 규칙(숫자 · 기호 30자)으로 저장한 번호가 남아 있어도 이름만 고쳐 저장할 수 있게 한다
  */
 export function validateProfile(
   values: ProfileValues,
+  original?: Pick<SessionUser, 'phone'>,
 ): FieldErrors<ProfileField> {
   const errors: FieldErrors<ProfileField> = {};
   const phone = values.phone.trim();
-  if (phone && !PHONE_PATTERN.test(phone)) {
+  const unchanged = original !== undefined && phone === (original.phone ?? '');
+  if (phone && !unchanged && !isPhoneFormat(phone)) {
     errors.phone = PHONE_FORMAT_MESSAGE;
   }
   return errors;

@@ -24,15 +24,15 @@ export const LOGIN_FAILED_MESSAGE = '잠시 후 다시 로그인해주세요.';
 export const SIGNED_UP_MESSAGE = '가입을 마쳤어요. 로그인해주세요.';
 /** 가입 화면은 이 문구 옆에 로그인 링크를 붙인다 (signup-form) */
 export const EMAIL_TAKEN_MESSAGE = '이미 가입한 이메일이에요.';
+/** 로그인 화면은 이 알림 아래에 비밀번호 찾기 링크를 붙인다 (login-form) */
+export const INVALID_CREDENTIALS_MESSAGE =
+  '이메일과 비밀번호를 다시 확인해주세요.';
 
 /** 로그인 실패를 고객 문구로 바꾼다 (docs/api.md 2장 POST /auth/login 에러) */
 export function loginFailure(error: unknown): AuthFailure<LoginField> {
   if (isApiError(error, 'INVALID_CREDENTIALS')) {
     // 계정이 있는지 알려 주지 않도록 어느 칸이 틀렸는지 나누지 않는다 (서버도 같은 응답)
-    return {
-      message: '이메일과 비밀번호를 다시 확인해주세요.',
-      focus: 'password',
-    };
+    return { message: INVALID_CREDENTIALS_MESSAGE, focus: 'password' };
   }
   if (isApiError(error, 'RATE_LIMITED')) {
     return {

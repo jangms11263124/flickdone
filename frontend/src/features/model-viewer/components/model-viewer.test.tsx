@@ -11,6 +11,7 @@ import { StrictMode } from 'react';
 import { BufferGeometry } from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ModelViewer } from './model-viewer';
+import { ViewerGesturesProvider } from './viewer-gestures';
 import type { ViewerModel } from '../types';
 
 const { parseModel } = vi.hoisted(() => ({ parseModel: vi.fn() }));
@@ -20,16 +21,25 @@ vi.mock('next/dynamic', () => ({
     function Scene({
       geometry,
       viewKey,
+      gestures,
+      onPlainWheel,
     }: {
       geometry: BufferGeometry;
       viewKey?: string;
+      gestures?: string;
+      onPlainWheel?: () => void;
     }) {
       return (
         <div
           data-testid="scene"
           data-geometry={geometry.uuid}
           data-view-key={viewKey}
-        />
+          data-gestures={gestures}
+        >
+          <button type="button" onClick={onPlainWheel}>
+            그냥 휠
+          </button>
+        </div>
       );
     },
 }));
@@ -64,6 +74,53 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+});
+
+describe('조작 방식 (S15P31D110-326)', () => {
+  it('고객 화면은 페이지 스크롤을 막지 않는 방식: 휴대폰 256px, 두 손가락 · Ctrl+스크롤 안내', async () => {
+    parseModel.mockResolvedValue({ geometry: geometry() });
+    const { container } = render(<ModelViewer model={model} />);
+    const scene = await screen.findByTestId('scene');
+
+    expect(scene.getAttribute('data-gestures')).toBe('page');
+    expect(container.querySelector('.h-64')).not.toBeNull();
+    expect(container.querySelector('.h-80')).toBeNull();
+    expect(container.textContent).toContain(
+      '두 손가락으로 돌리고 벌려서 확대해요',
+    );
+    expect(container.textContent).toContain('Ctrl+스크롤로 확대');
+  });
+
+  it('그냥 휠을 굴리면 확대 방법을 잠깐 알린다', async () => {
+    parseModel.mockResolvedValue({ geometry: geometry() });
+    render(<ModelViewer model={model} />);
+    await screen.findByTestId('scene');
+
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(screen.getByRole('button', { name: '그냥 휠' }));
+      expect(screen.getByText(/누른 채 스크롤하면 확대돼요/)).toBeTruthy();
+      act(() => vi.advanceTimersByTime(1600));
+      expect(screen.queryByText(/누른 채 스크롤하면 확대돼요/)).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('운영자 검토(viewer)는 예전 그대로: 휴대폰 320px, 한 손가락 회전 · 휠 확대', async () => {
+    parseModel.mockResolvedValue({ geometry: geometry() });
+    const { container } = render(
+      <ViewerGesturesProvider value="viewer">
+        <ModelViewer model={model} />
+      </ViewerGesturesProvider>,
+    );
+    const scene = await screen.findByTestId('scene');
+
+    expect(scene.getAttribute('data-gestures')).toBe('viewer');
+    expect(container.querySelector('.h-80')).not.toBeNull();
+    expect(container.textContent).toContain('드래그로 회전 · 스크롤로 확대');
+    expect(container.textContent).toContain('한 손가락으로 회전');
+  });
 });
 
 describe('뷰어 상태와 요청 수명', () => {

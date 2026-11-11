@@ -32,6 +32,12 @@ export const BACKOFFICE_NAV = [
         href: '/ops/dashboard',
         matches: ['/ops/dashboard'],
       },
+      {
+        key: 'exhibits',
+        label: '작품 음성 안내',
+        href: '/ops/exhibits',
+        matches: ['/ops/exhibits'],
+      },
     ],
   },
   {

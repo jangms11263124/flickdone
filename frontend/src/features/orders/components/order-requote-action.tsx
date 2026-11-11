@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -16,48 +16,25 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 import { MiddleTruncate } from '@/components/ui/middle-truncate';
-import { createQuoteErrorMessage } from '@/features/quotes/utils/create-quote-error-message';
 import { quoteEditPath } from '@/features/quotes/utils/quote-route';
-import { isApiError } from '@/lib/api';
 import { formatQuantity } from '@/lib/format';
 import {
   createRequoteFromOrder,
   type OrderItem,
 } from '../api/order-detail-api';
+import { requoteErrorMessage } from '../utils/requote-error';
 
 function requoteError(error: unknown, items: OrderItem[]): ReactNode {
-  if (!isApiError(error)) return createQuoteErrorMessage(error);
-  switch (error.status) {
-    case 0:
-      return (
-        <>
-          새 견적이 만들어졌는지 확인하지 못했어요. 다시 시도하기 전에{' '}
-          <Link
-            href="/quotes"
-            className="font-semibold underline underline-offset-4"
-          >
-            내 견적
-          </Link>
-          을 확인해주세요.
-        </>
-      );
-    case 401:
-      return '로그인이 만료됐어요. 다시 로그인해주세요.';
-    case 403:
-      return '이 주문에서 다시 견적을 받을 수 없어요.';
-    case 404:
-      return '주문을 찾을 수 없어요. 내 주문 목록에서 다시 확인해주세요.';
-    case 410:
-    case 422: {
-      const item = items.find(({ itemNo }) => itemNo === error.details.itemNo);
+  return requoteErrorMessage(error, {
+    notFound: '내 주문 목록에서 다시 확인해주세요.',
+    unusableFile: (itemNo) => {
+      const item = items.find((candidate) => candidate.itemNo === itemNo);
       const name = item?.fileName ?? item?.itemNo;
       return name
         ? `${name} 파일을 사용할 수 없어요. 이 품목을 빼고 다시 시도해주세요.`
         : '사용할 수 없는 파일이 있어요. 해당 품목을 빼고 다시 시도해주세요.';
-    }
-    default:
-      return createQuoteErrorMessage(error);
-  }
+    },
+  });
 }
 
 export function OrderRequoteAction({
@@ -133,23 +110,23 @@ export function OrderRequoteAction({
           </DialogDescription>
         </DialogHeader>
         <DialogBody className="grid gap-3">
-          <fieldset disabled={pending}>
+          {/* fieldset과 줄 묶음(grid 열)은 기본 최소 폭이 내용 폭이라 긴 파일 이름이 대화상자 밖으로 넘친다.
+              min-w-0 · grid-cols-1로 가운데 줄임이 일하게 한다 */}
+          <fieldset disabled={pending} className="min-w-0">
             <legend className="mb-1 text-label font-semibold">
               견적에 넣을 품목
             </legend>
-            <div className="grid divide-y divide-border">
+            <div className="grid grid-cols-1 divide-y divide-border">
               {items.map((item) => (
                 <label
                   key={item.itemNo}
                   className="flex min-h-11 items-center gap-3 py-2 text-label"
                 >
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={selected.has(item.itemNo)}
                     onChange={(event) =>
                       toggle(item.itemNo, event.currentTarget.checked)
                     }
-                    className="size-4 shrink-0 accent-primary"
                   />
                   <MiddleTruncate
                     text={item.fileName ?? item.itemNo}

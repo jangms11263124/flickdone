@@ -41,14 +41,16 @@ afterEach(() => {
 });
 
 describe('usePlaceOrder', () => {
-  it('경고 확인과 함께 보내고, 성공하면 주문 상세로 간다', async () => {
+  it('경고 확인과 함께 보내고, 성공하면 주문 직후 표시와 함께 주문 상세로 간다', async () => {
     const calls = orderBackend([() => json(201, created)]);
     const { result } = renderHook(() => usePlaceOrder(quote));
 
     act(() => result.current.place({ acknowledgeDfmWarnings: true }));
 
     await waitFor(() =>
-      expect(router.push).toHaveBeenCalledWith('/orders/ORD-261029-0001'),
+      expect(router.push).toHaveBeenCalledWith(
+        '/orders/ORD-261029-0001?placed=1',
+      ),
     );
     expect(calls[0].body).toEqual({
       quoteNo: 'Q-1',

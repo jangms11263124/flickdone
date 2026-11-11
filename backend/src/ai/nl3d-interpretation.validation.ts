@@ -6,6 +6,7 @@ import {
 } from './nl3d-interpretation.types';
 import { CONTENT_REJECTION_MESSAGES, type SafetyCategory } from './nl3d-safety';
 import { parseModelJson } from './nl3d-json';
+import { OPENING_FACES } from '../model-jobs/model-jobs.schema';
 
 export const safetyCategorySchema = z.enum([
   'SEXUAL',
@@ -40,6 +41,9 @@ const UNAPPLIED_MESSAGES = {
     none: '수량 · 재질 · 후가공 · 납기는 모델이 아니라 제작 조건에서 정해요.',
   },
 } as const;
+/** 생성·형태 편집의 크기 안내. 늘 이 문장으로 보인다 */
+const APPROXIMATE_MESSAGE = '생성 모델의 세부 치수는 정확하지 않을 수 있어요.';
+
 function withUnappliedMessages(
   warnings: InterpretationAnswer['warnings'],
   hasPlan: boolean,
@@ -63,6 +67,9 @@ function omitWireNulls(raw: unknown): unknown {
     if (plan.generative && typeof plan.generative === 'object') {
       const generative = plan.generative as Record<string, unknown>;
       if (generative.subject === null) delete generative.subject;
+      // 열린 면은 새로 만들 때만 쓴다(311). 생성인데 빠지면 닫힌 물체([])로 둔다: CPU가 속을 채우는 쪽이 안전하다
+      if (generative.mode === 'GENERATE') generative.openings ??= [];
+      else delete generative.openings;
     }
     if (Array.isArray(plan.operations))
       for (const entry of plan.operations) {
@@ -165,9 +172,15 @@ export function validateInterpretation(
   )
     answer.warnings.push({
       code: 'DIMENSIONS_APPROXIMATE',
-      message: '생성 모델의 세부 치수는 정확하지 않을 수 있어요.',
+      message: APPROXIMATE_MESSAGE,
     });
-  answer.warnings = withUnappliedMessages(answer.warnings, true);
+  answer.warnings = withUnappliedMessages(answer.warnings, true).map(
+    // Qwen이 쓴 크기 안내는 "~있을 수 있습니다"처럼 합니다체가 섞여 고정 문구로 바꾼다 (QA B-10, S15P31D110-309)
+    (warning) =>
+      warning.code === 'DIMENSIONS_APPROXIMATE'
+        ? { ...warning, message: APPROXIMATE_MESSAGE }
+        : warning,
+  );
   return { answer: interpretationAnswerSchema.parse(answer), category: null };
 }
 
@@ -237,6 +250,11 @@ export function interpretationJsonSchema() {
             mode: { type: 'string', enum: ['GENERATE', 'SHAPE_EDIT'] },
             promptEn: str,
             subject: nullable(str),
+            openings: nullable({
+              type: 'array',
+              maxItems: OPENING_FACES.length,
+              items: { type: 'string', enum: [...OPENING_FACES] },
+            }),
           }),
         ),
         operations,

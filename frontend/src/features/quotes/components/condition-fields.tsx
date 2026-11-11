@@ -9,6 +9,7 @@ import {
 } from 'react';
 import { Minus, Plus } from 'lucide-react';
 import { choiceClassName } from '@/components/chat/choice-chips';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
@@ -121,13 +122,14 @@ export function MaterialField({
   );
 }
 
-/** 고정밀 출력(0.05mm 적층). 고른 재질이 지원할 때만 보인다 */
+/** 고정밀 출력(0.05mm 적층). 고른 재질이 지원할 때만 보인다. 이름에 수치 대신 결과를 말하는 글을 붙인다 (docs/ui-rules.md 2.18) */
 export function PrecisionField({
   materials,
   options,
   onChange,
   disabled = false,
   badge,
+  describe = true,
 }: Readonly<{
   materials: Material[];
   options: Options;
@@ -135,18 +137,23 @@ export function PrecisionField({
   disabled?: boolean;
   /** 글 옆 표시 (02 '추천') */
   badge?: ReactNode;
+  /** 이름 아래 결과 설명. 05-2처럼 수량 칸 옆 한 줄에 둘 때는 끈다 */
+  describe?: boolean;
 }>) {
+  const hintId = useId();
   const material = materials.find((m) => m.code === options.materialCode);
   if (!material?.layerHeightsMm.includes(HIGH_PRECISION_MM)) return null;
   return (
     <label
       className={cn(
         choiceClassName,
-        'inline-flex min-h-11 items-center gap-2 justify-self-start rounded-button px-3.5 text-label',
+        'inline-flex min-h-11 items-center gap-2 justify-self-start px-3.5 text-label',
+        describe ? 'rounded-card py-2' : 'rounded-button',
       )}
     >
-      <input
-        type="checkbox"
+      <Checkbox
+        focusRing={false}
+        aria-describedby={describe ? hintId : undefined}
         checked={options.layerHeightMm === HIGH_PRECISION_MM}
         onChange={(event) =>
           onChange({
@@ -156,10 +163,18 @@ export function PrecisionField({
           })
         }
         disabled={disabled}
-        className="size-4 accent-primary"
       />
-      고정밀 출력 (0.05mm 적층)
-      {badge}
+      <span className="grid">
+        <span className="flex items-center gap-2">
+          고정밀 출력
+          {badge}
+        </span>
+        {describe && (
+          <span id={hintId} className="text-caption text-muted-foreground">
+            0.05mm로 얇게 쌓아 표면이 더 매끈해요
+          </span>
+        )}
+      </span>
     </label>
   );
 }
@@ -174,7 +189,16 @@ type FinishFieldProps = {
   badge?: ReactNode;
 };
 
-/** 후처리 칩. 고른 재질에서 못 쓰는 후처리는 '불가'로 두어 고를 수 없다 */
+/** 받침이 있으면 '은', 없으면 '는' (한글이 아니면 '는') */
+function topicParticle(word: string) {
+  const code = word.charCodeAt(word.length - 1) - 0xac00;
+  return code >= 0 && code <= 11171 && code % 28 !== 0 ? '은' : '는';
+}
+
+/**
+ * 후처리 칩. 고른 재질에서 못 쓰는 후처리는 칩을 빼고, 아래에 다른 재질에서 고를 수 있다고 한 줄로 알린다.
+ * 고를 수 없는 칩을 두면 눌러도 되는 것처럼 보이고 '불가'는 부정형이다 (docs/ui-rules.md 2.8)
+ */
 export function FinishField({
   materials,
   finishes,
@@ -186,6 +210,11 @@ export function FinishField({
   const material = materials.find((m) => m.code === options.materialCode);
   const required = finishes.filter((f) => f.required);
   const optional = finishes.filter((f) => !f.required);
+  const usable = (finish: Finish) =>
+    !material || material.finishes.includes(finish.code);
+  const elsewhere = optional
+    .filter((finish) => !usable(finish))
+    .map((finish) => finish.name);
 
   const toggleFinish = (code: string, checked: boolean) =>
     onChange({
@@ -207,37 +236,32 @@ export function FinishField({
       </legend>
       {/* 늘 들어가는 후처리는 제목 옆 안내로만 알린다 (고를 수 없는 칩을 두면 같은 말을 두 번 한다) */}
       <div className="flex flex-wrap gap-2">
-        {optional.map((finish) =>
-          !material || material.finishes.includes(finish.code) ? (
-            <label
-              key={finish.code}
-              className={cn(
-                choiceClassName,
-                'inline-flex min-h-11 items-center gap-2 rounded-button px-3.5 text-label',
-              )}
-            >
-              <input
-                type="checkbox"
-                checked={options.finishCodes.includes(finish.code)}
-                onChange={(event) =>
-                  toggleFinish(finish.code, event.currentTarget.checked)
-                }
-                className="size-4 accent-primary"
-              />
-              {finish.name}
-              {finish.leadTimeAddDays > 0 && ` +${finish.leadTimeAddDays}일`}
-            </label>
-          ) : (
-            // 고른 재질에는 쓸 수 없는 후처리 (와이어프레임 휴대폰 "투명 코팅 불가")
-            <span
-              key={finish.code}
-              className="inline-flex min-h-11 items-center rounded-button border border-dashed border-input px-3.5 text-label text-muted-foreground"
-            >
-              {finish.name} 불가
-            </span>
-          ),
-        )}
+        {optional.filter(usable).map((finish) => (
+          <label
+            key={finish.code}
+            className={cn(
+              choiceClassName,
+              'inline-flex min-h-11 items-center gap-2 rounded-button px-3.5 text-label',
+            )}
+          >
+            <Checkbox
+              focusRing={false}
+              checked={options.finishCodes.includes(finish.code)}
+              onChange={(event) =>
+                toggleFinish(finish.code, event.currentTarget.checked)
+              }
+            />
+            {finish.name}
+            {finish.leadTimeAddDays > 0 && ` +${finish.leadTimeAddDays}일`}
+          </label>
+        ))}
       </div>
+      {elsewhere.length > 0 && (
+        <p className="text-caption text-muted-foreground">
+          {elsewhere.join(' · ')}
+          {topicParticle(elsewhere.at(-1)!)} 다른 재질에서 고를 수 있어요
+        </p>
+      )}
     </fieldset>
   );
 }

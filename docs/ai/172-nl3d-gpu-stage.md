@@ -97,6 +97,17 @@
 
 GPU 없는 시험은 37개다. ruff 0.14.2 check·format을 통과했다. 서버 재확인은 아직 하지 않았다.
 
+## 생성 작업도 FLUX를 RAM으로 내림 (41번, 2026-11-10)
+
+- **문제:** 41번 GPU 시험(develop `e1f4260`, L40S GPU 1)에서 20건 중 8건이 GPU 메모리 부족으로 실패했다. 굽기 6건, 3D 세우기 2건이다.
+  - 생성은 FLUX를 GPU에 둔 채 3D·굽기를 했다. 그래서 굽기 직전 PyTorch가 약 29GiB를 잡고 있었고, 여유는 13.2~13.9GiB였다.
+  - 굽기 전 TRELLIS 메시가 약 1,300만 면을 넘으면 CuMesh 재메시가 메모리를 넘겼다. 실패 13.4M~24.8M면, 성공 4.7M~11.4M면.
+  - CuMesh가 낸 실패는 `CUDA_ERROR`라 워커가 다시 시작하고(모델 적재 약 2.5분), NestJS가 새 seed로 다시 시도한다. Dev 시험 8건 중 2건도 굽기 무렵 `WAITING_GPU`로 되돌아갔다.
+- **고친 것:** `GpuSettings.park_flux_for`에 `GENERATE`를 더했다. 형태 편집이 26번부터 쓰던 경로를 생성에도 쓴다.
+  - 배경 제거 뒤 FLUX를 RAM으로 내리고, 다음 작업 시작 때 다시 올린다.
+  - 이동 시간은 작업 기록의 `moves`(`flux -> cpu`, `flux -> gpu`)에 남는다. 27번 형태 편집에서 내림은 9.1초였다.
+- **확인할 것(42번):** 41번 실패 작업 8건이 통과하는지, 작업당 늘어나는 시간, 굽기 중 최소 GPU 여유. GPU 없는 시험은 모델 배치만 확인했다.
+
 ## 남은 일
 
 - 173: claim(`loaded`에 `ModelHost.loaded`) → transfer-urls로 원본 받기 → `run_job` → 결과 올리기 → complete·fail, 20초 하트비트 스레드에 `on_stage` 단계를 싣는다. GPU 워커 서비스 토큰 발급도 같이 정한다.

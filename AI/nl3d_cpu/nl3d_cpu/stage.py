@@ -247,12 +247,22 @@ def _run(request, workdir, timing):
         raise StageFailure(
             "OPERATION_FAILED", str(error), details={"operationIndex": error.index}
         ) from error
+    # A newly generated model's unseen sides are the generator's guess (bundles 41, 42): the
+    # inside of a shell left open where the object should be closed is filled, faces the plan
+    # declares open (openings) are kept. Shape edits and uploads keep their own shape.
+    generative = request.plan.get("generative") or {}
+    fill_hollow = (
+        request.source_kind == "GPU_BAKED" and generative.get("mode") == "GENERATE"
+    )
+    openings = generative.get("openings")
     try:
         printable, report = make_printable(
             mesh,
             mm_per_unit=factor,
             min_wall_mm=request.min_wall_mm,
             force_remesh=request.source_kind == "GPU_BAKED",
+            fill_hollow=fill_hollow,
+            openings=openings,
             settings=request.printable,
         )
     except OutputTooLarge as error:
@@ -311,6 +321,8 @@ def _run(request, workdir, timing):
             "axis": "LONGEST",
             "targetMm": float(result.extents.max()),
         }
+        # Open shells were filled in the first pass, before the operations. Filling here would
+        # fill a blind HOLE back in: it is open one way only, like a shell (MR !317 review).
         result, again = make_printable(
             result,
             mm_per_unit=1.0,

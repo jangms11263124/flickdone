@@ -14,42 +14,61 @@ import {
   type QuoteStatus,
 } from './status-display';
 
-describe('견적 상태 (고객 화면: 문제만 색, 나머지는 글자만)', () => {
-  it.each<[QuoteStatus, string, string]>([
-    ['DRAFT', '작성 중', 'plain'],
-    ['IN_REVIEW', '검토 중', 'plain'],
-    ['QUOTED', '견적 도착', 'plain'],
-    ['ACCEPTED', '주문됨', 'muted'],
-    ['REJECTED', '반려', 'danger'],
-    ['EXPIRED', '만료', 'muted'],
-  ])('%s → %s (%s)', (status, label, tone) => {
-    expect(quoteStatusDisplay(status)).toEqual({ label, tone, icon: null });
+// 고객 화면 tone은 뜻(진행 중 plain · 끝남 muted · 할 일 warning · 문제 danger), pill은 배지 바탕 (S15P31D110-326)
+const pillOf = (pill: string | undefined) => (pill ? { pill } : {});
+
+describe('견적 상태 (고객 화면: 진행 중 파랑 · 끝남 회색 바탕, 문제는 빨강)', () => {
+  it.each<[QuoteStatus, string, string, string | undefined]>([
+    ['DRAFT', '작성 중', 'plain', 'info'],
+    ['IN_REVIEW', '검토 중', 'plain', 'info'],
+    ['QUOTED', '견적 도착', 'plain', 'info'],
+    ['ACCEPTED', '주문됨', 'muted', 'neutral'],
+    ['REJECTED', '반려', 'danger', undefined],
+    ['EXPIRED', '만료', 'muted', 'neutral'],
+  ])('%s → %s (%s · %s)', (status, label, tone, pill) => {
+    expect(quoteStatusDisplay(status)).toEqual({
+      label,
+      tone,
+      icon: null,
+      ...pillOf(pill),
+    });
   });
 });
 
 describe('주문 상태 (고객 화면)', () => {
-  it.each<[OrderStatus, string, string]>([
-    ['RECEIVED', '접수', 'plain'],
-    ['REVIEWING', '확인 중', 'plain'],
-    ['QUEUED', '제작 대기', 'plain'],
-    ['PRINTING', '제작 중', 'plain'],
-    ['COMPLETED', '제작 완료', 'plain'],
-    ['SHIPPED', '출고', 'muted'],
-    ['CANCELLED', '취소', 'muted'],
-    ['REJECTED', '반려', 'danger'],
-  ])('%s → %s (%s)', (status, label, tone) => {
-    expect(orderStatusDisplay(status)).toEqual({ label, tone, icon: null });
+  it.each<[OrderStatus, string, string, string | undefined]>([
+    ['RECEIVED', '접수', 'plain', 'info'],
+    ['REVIEWING', '확인 중', 'plain', 'info'],
+    ['QUEUED', '제작 대기', 'plain', 'info'],
+    ['PRINTING', '제작 중', 'plain', 'info'],
+    ['COMPLETED', '제작 완료', 'plain', 'info'],
+    // 끝났지만 잘된 끝이라 초록 바탕(07 제목 점과 같은 색)
+    ['SHIPPED', '출고', 'muted', 'success'],
+    ['CANCELLED', '취소', 'muted', 'neutral'],
+    ['REJECTED', '반려', 'danger', undefined],
+  ])('%s → %s (%s · %s)', (status, label, tone, pill) => {
+    expect(orderStatusDisplay(status)).toEqual({
+      label,
+      tone,
+      icon: null,
+      ...pillOf(pill),
+    });
   });
 });
 
 describe('결제 상태 (고객 화면: 결제할 차례만 노랑)', () => {
-  it.each<[PaymentStatus, string, string]>([
-    ['UNPAID', '결제 대기', 'warning'],
-    ['PAID', '결제 완료', 'muted'],
-    ['REFUND_REQUESTED', '환불 대기', 'plain'],
-    ['REFUNDED', '환불 완료', 'muted'],
-  ])('%s → %s (%s)', (status, label, tone) => {
-    expect(paymentStatusDisplay(status)).toEqual({ label, tone, icon: null });
+  it.each<[PaymentStatus, string, string, string | undefined]>([
+    ['UNPAID', '결제 대기', 'warning', undefined],
+    ['PAID', '결제 완료', 'muted', 'neutral'],
+    ['REFUND_REQUESTED', '환불 대기', 'plain', 'info'],
+    ['REFUNDED', '환불 완료', 'muted', 'neutral'],
+  ])('%s → %s (%s · %s)', (status, label, tone, pill) => {
+    expect(paymentStatusDisplay(status)).toEqual({
+      label,
+      tone,
+      icon: null,
+      ...pillOf(pill),
+    });
   });
 
   it.each<OrderStatus>(['CANCELLED', 'REJECTED'])(
@@ -59,6 +78,7 @@ describe('결제 상태 (고객 화면: 결제할 차례만 노랑)', () => {
         label: '결제 없음',
         tone: 'muted',
         icon: null,
+        pill: 'neutral',
       });
     },
   );
@@ -125,11 +145,12 @@ describe('운영자 화면', () => {
   });
 });
 
-it('명세에 없는 상태값은 고객에게 대체 문구 글자만, 운영자에게 코드 그대로(neutral) 보인다', () => {
+it('명세에 없는 상태값은 고객에게 대체 문구(회색 바탕), 운영자에게 코드 그대로(neutral) 보인다', () => {
   expect(quoteStatusDisplay('ARCHIVED' as QuoteStatus)).toEqual({
     label: '상태 확인 중',
     tone: 'plain',
     icon: null,
+    pill: 'neutral',
   });
   expect(orderStatusDisplay('constructor' as OrderStatus, 'operator')).toEqual({
     label: 'constructor',
@@ -249,14 +270,16 @@ describe('고객 목록의 상태 한 칸 (주문 상태 + 결제)', () => {
       label: '확인 중',
       tone: 'plain',
       icon: null,
+      pill: 'info',
     });
     expect(orderProgressDisplay('SHIPPED', 'PAID')).toMatchObject({
       label: '출고',
       tone: 'muted',
+      pill: 'success',
     });
   });
 
-  it('취소 · 반려는 환불을 한 줄로 붙인다. 반려는 늘 빨강, 취소는 환불 대기면 글자만 · 끝나면 흐리게', () => {
+  it('취소 · 반려는 환불을 한 줄로 붙인다. 반려는 늘 빨강, 취소는 환불 대기면 진행 중(파랑) · 끝나면 회색', () => {
     expect(orderProgressDisplay('REJECTED', 'REFUND_REQUESTED')).toEqual({
       label: '반려 · 환불 대기',
       tone: 'danger',
@@ -267,11 +290,12 @@ describe('고객 목록의 상태 한 칸 (주문 상태 + 결제)', () => {
       tone: 'danger',
     });
     expect(orderProgressDisplay('CANCELLED', 'REFUND_REQUESTED')).toMatchObject(
-      { label: '취소 · 환불 대기', tone: 'plain' },
+      { label: '취소 · 환불 대기', tone: 'plain', pill: 'info' },
     );
     expect(orderProgressDisplay('CANCELLED', 'REFUNDED')).toMatchObject({
       label: '취소 · 환불 완료',
       tone: 'muted',
+      pill: 'neutral',
     });
     // 결제 전에 끝났으면 환불이 없다
     expect(orderProgressDisplay('CANCELLED', 'UNPAID')).toMatchObject({

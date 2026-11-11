@@ -1,7 +1,7 @@
 # 중앙 로그 수집
 
 AWS에 Grafana·Loki·Caddy를 두고 Dev 웹/워커의 Alloy가 HTTPS로 전송한다.
-Prometheus와 QA 수집은 이 초기 구성에 포함하지 않는다. 기업의 외부 로그 저장 승인을 받은 범위에서만 사용한다.
+이 문서는 로그 구성을 설명하며 Prometheus·QA 자원 수집 확장은 METRICS.md를 따른다. 기업의 외부 로그 저장 승인을 받은 범위에서만 사용한다.
 
 ```text
 Dev Docker stdout/stderr → Alloy 필터·마스킹 → HTTPS 443 + Basic 인증
@@ -162,6 +162,11 @@ Grafana 데이터 소스 프록시를 통한 Dev 로그 조회와 Dev·QA 분리
 Basic 인증 헤더와 JSON authorization의 값 전체를 일반 자격증명 필드 처리 전에 제거한다.
 문장 속의 일반적인 eyJ 헤더 JWT도 마스킹하며 두 Basic 형태와 JWT를 합성 회귀 시험에 포함한다.
 이 패턴이 모든 토큰 형식이나 인코딩·분할된 비밀값을 검출하지는 않는다.
+
+## 자원 메트릭 대시보드
+
+CPU·메모리·디스크·컨테이너·HTTPS와 수집기 상태는 [METRICS.md](METRICS.md)를 따른다.
+이 구성은 Prometheus를 추가하며 호스트 수집 권한은 별도 승인 후 적용한다. 기존 로그 수집은 유지한다.
 
 문자열의 :json 포맷은 따옴표를 추가하지 않으므로 LogQL 문자열에는 :doublequote를 사용한다.
 수준 필터는 역슬래시 없는 경계 표현을 사용한다. 검색어에 실제 역슬래시를 찾을 때는 두 번 입력한다.

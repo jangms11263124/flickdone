@@ -3,6 +3,7 @@ import { OrderStatusBadge } from '@/components/status/status-badge';
 import type { StatusAudience } from '@/components/status/status-display';
 import { Badge } from '@/components/ui/badge';
 import { formatKstDateTime } from '@/lib/format';
+import { formatKstShortDateTime } from '@/lib/format-date';
 import { cn } from '@/lib/utils';
 import type { StatusEvent } from '../types';
 import {
@@ -13,17 +14,33 @@ import {
 
 type RowProps = { event: StatusEvent; audience: StatusAudience };
 
-function NoValue() {
+/** 빈 칸. 운영자 화면은 '—'를 보이고, 고객 화면은 비워 둔다(읽기 프로그램에는 둘 다 '없음') */
+function NoValue({ audience }: { audience: StatusAudience }) {
   return (
     <span className="text-muted-foreground">
-      <span aria-hidden="true">—</span>
+      {audience === 'operator' && <span aria-hidden="true">—</span>}
       <span className="sr-only">없음</span>
     </span>
   );
 }
 
-/** 이전 상태 → 바뀐 상태. 첫 이벤트는 이전 상태가 없다 */
+/** 발생 시각. 고객 화면은 '11월 2일 12:10', 운영자 화면은 '2026-11-02 12:10' */
+function occurredText(event: StatusEvent, audience: StatusAudience) {
+  return audience === 'customer'
+    ? formatKstShortDateTime(event.occurredAt)
+    : formatKstDateTime(event.occurredAt);
+}
+
+/** 고객 화면은 주문 상태에 그대로 반영된 기록에 '반영됨'을 붙이지 않는다. 반영되지 않음 · 되돌림만 알린다 */
+function showsResult(event: StatusEvent, audience: StatusAudience) {
+  return audience === 'operator' || !event.applied || event.isRollback;
+}
+
+/** 이전 상태 → 바뀐 상태. 첫 이벤트는 이전 상태가 없다(고객 화면은 바뀐 상태만) */
 function StatusChange({ event, audience }: RowProps) {
+  if (!event.fromStatus && audience === 'customer') {
+    return <OrderStatusBadge status={event.toStatus} audience={audience} />;
+  }
   return (
     <div className="flex items-center gap-2 whitespace-nowrap">
       {event.fromStatus ? (
@@ -67,7 +84,7 @@ function Notes({ notes }: { notes: string[] }) {
 
 /**
  * 상태 이력(GET /orders/{orderNo}/status-events, seq 오름차순). 반영되지 않은 보고도 사유와 함께 모두 보인다.
- * 고객 화면은 시각·상태 변경·처리 결과·처리 주체·사유, 운영자 화면은 순번과 서버 기록 시각을 더한다.
+ * 고객 화면은 시각·상태 변경·처리한 곳·내용(반영되지 않음 · 되돌림과 사유), 운영자 화면은 순번 · 서버 기록 시각 · 처리 결과를 더한다.
  * 카드 안에 놓이므로 표에 따로 테두리를 두지 않는다. 고객 화면은 좁으면(lg 미만) 표 대신 구분선 목록으로 바꾼다
  * (옆으로 밀어 보게 하지 않는다, docs/ui-rules.md 7.4)
  */
@@ -79,15 +96,17 @@ export function StatusHistoryTable({
   audience: StatusAudience;
 }) {
   const operator = audience === 'operator';
-  const headers = [
-    ...(operator ? ['순번'] : []),
-    '발생 시각',
-    ...(operator ? ['기록 시각'] : []),
-    '상태 변경',
-    '처리 결과',
-    '처리 주체',
-    '사유·상세',
-  ];
+  const headers = operator
+    ? [
+        '순번',
+        '발생 시각',
+        '기록 시각',
+        '상태 변경',
+        '처리 결과',
+        '처리 주체',
+        '사유·상세',
+      ]
+    : ['시각', '상태', '처리한 곳', '내용'];
   return (
     <>
       {!operator && <StatusHistoryList events={events} audience={audience} />}
@@ -118,7 +137,7 @@ export function StatusHistoryTable({
               const notes = eventNotes(event, audience);
               const occurred = (
                 <time dateTime={event.occurredAt}>
-                  {formatKstDateTime(event.occurredAt)}
+                  {occurredText(event, audience)}
                 </time>
               );
               return (
@@ -159,14 +178,24 @@ export function StatusHistoryTable({
                   <td className="px-3 py-4">
                     <StatusChange event={event} audience={audience} />
                   </td>
-                  <td className="px-3 py-4 whitespace-nowrap">
-                    <ResultBadge event={event} audience={audience} />
-                  </td>
+                  {operator && (
+                    <td className="px-3 py-4 whitespace-nowrap">
+                      <ResultBadge event={event} audience={audience} />
+                    </td>
+                  )}
                   <td className="px-3 py-4 whitespace-nowrap">
                     {actorDisplay(event, audience)}
                   </td>
                   <td className="min-w-48 py-4 pl-3">
-                    {notes.length === 0 ? <NoValue /> : <Notes notes={notes} />}
+                    {/* 고객 화면은 처리 결과 칸이 없어 반영되지 않음 · 되돌림을 내용 맨 위에 둔다 */}
+                    {!operator && showsResult(event, audience) && (
+                      <ResultBadge event={event} audience={audience} />
+                    )}
+                    {notes.length > 0 && <Notes notes={notes} />}
+                    {notes.length === 0 &&
+                      (operator || !showsResult(event, audience)) && (
+                        <NoValue audience={audience} />
+                      )}
                   </td>
                 </tr>
               );
@@ -208,9 +237,11 @@ function StatusHistoryList({
                 dateTime={event.occurredAt}
                 className="text-label tabular-nums"
               >
-                {formatKstDateTime(event.occurredAt)}
+                {occurredText(event, audience)}
               </time>
-              <ResultBadge event={event} audience={audience} />
+              {showsResult(event, audience) && (
+                <ResultBadge event={event} audience={audience} />
+              )}
             </div>
             <StatusChange event={event} audience={audience} />
             <p className="text-caption text-muted-foreground">

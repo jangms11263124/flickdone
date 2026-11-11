@@ -12,6 +12,7 @@ import {
   type RefObject,
 } from 'react';
 import { flushSync } from 'react-dom';
+import { CircleCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -37,6 +38,8 @@ import {
 } from '../utils/profile-form';
 
 const SAVED_MESSAGE = '저장했어요';
+/** 저장했다는 표시를 두는 시간. 계속 남으면 다음에 열었을 때도 방금 저장한 것처럼 보인다 */
+const SAVED_VISIBLE_MS = 4000;
 
 /**
  * 내 정보 카드: 이메일 · 이름 · 연락처를 보이고, '고치기'로 이름 · 연락처를 고쳐 저장한다(PATCH /me).
@@ -49,6 +52,12 @@ export function ProfileCard({ user }: Readonly<{ user: SessionUser }>) {
   const [saved, setSaved] = useState(false);
   const editButtonRef = useRef<HTMLButtonElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
+
+  useEffect(() => {
+    if (!saved) return;
+    const timer = setTimeout(() => setSaved(false), SAVED_VISIBLE_MS);
+    return () => clearTimeout(timer);
+  }, [saved]);
 
   const startEditing = () => {
     flushSync(() => {
@@ -71,31 +80,40 @@ export function ProfileCard({ user }: Readonly<{ user: SessionUser }>) {
       aria-labelledby={titleId}
       className="grid gap-4 rounded-card border border-border bg-card p-4 md:p-6"
     >
-      {/* 고치기는 카드 머리 오른쪽에 둔다. 아래에 두면 값과 떨어져 홀로 뜨고 빈 줄이 생긴다 */}
-      <div className="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-2">
-        <h2 id={titleId} className="mr-auto text-title font-semibold">
-          기본 정보
-        </h2>
-        {!editing && (
-          <>
-            {saved && (
-              <p
-                aria-hidden="true"
-                className="text-label text-muted-foreground"
+      {/* 고치기는 카드 머리 오른쪽에 둔다. 아래에 두면 값과 떨어져 홀로 뜨고 빈 줄이 생긴다.
+          이름 · 연락처가 어디에 쓰이는지(주문의 받는 분 칸을 채움) 제목 아래에 짧게 알린다 */}
+      <div className="grid gap-1.5">
+        <div className="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-2">
+          <h2 id={titleId} className="mr-auto text-title font-semibold">
+            기본 정보
+          </h2>
+          {!editing && (
+            <>
+              {saved && (
+                <p
+                  aria-hidden="true"
+                  className="inline-flex items-center gap-1.5 text-label text-success"
+                >
+                  <CircleCheck className="size-4" />
+                  {SAVED_MESSAGE}
+                </p>
+              )}
+              <Button
+                ref={editButtonRef}
+                variant="secondary"
+                size="sm"
+                onClick={startEditing}
+                // 버튼만 훑어도 무엇을 고치는지 들리게 한다(보이는 '고치기'를 이름 안에 둔다)
+                aria-label="기본 정보 고치기"
               >
-                {SAVED_MESSAGE}
-              </p>
-            )}
-            <Button
-              ref={editButtonRef}
-              variant="secondary"
-              size="sm"
-              onClick={startEditing}
-            >
-              고치기
-            </Button>
-          </>
-        )}
+                고치기
+              </Button>
+            </>
+          )}
+        </div>
+        <p className="text-label text-muted-foreground">
+          주문할 때 받는 분 이름 · 연락처로 채워요.
+        </p>
       </div>
       {/* 처음부터 있는 알림 영역. 보기로 돌아오며 새로 그린 문구는 화면 읽기 프로그램이 놓칠 수 있다 */}
       <p role="status" className="sr-only">
@@ -184,7 +202,7 @@ function ProfileForm({
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (submitting.current) return;
-    const found = validateProfile(values);
+    const found = validateProfile(values, opened);
     // 포커스를 옮기기 전에 입력에 aria-invalid · 오류 연결이 붙어 있어야 화면 읽기 프로그램이 오류까지 읽는다
     flushSync(() => {
       setErrors(found);
@@ -224,7 +242,24 @@ function ProfileForm({
   };
 
   return (
-    <form ref={formRef} noValidate onSubmit={submit} className="grid gap-5">
+    <form
+      ref={formRef}
+      noValidate
+      onSubmit={submit}
+      // Esc로 취소한다(저장하는 중에는 취소 버튼처럼 막는다). 대화상자가 아니라 다른 곳의 Esc와 겹치지 않는다
+      onKeyDown={(event) => {
+        // 한글 조합 중의 Esc는 조합만 끝낸다(입력을 버리지 않는다)
+        if (
+          event.key === 'Escape' &&
+          !event.nativeEvent.isComposing &&
+          !pending
+        ) {
+          event.preventDefault();
+          onDone(false);
+        }
+      }}
+      className="grid gap-5"
+    >
       {/* 바꿀 수 없는 이메일은 입력 칸으로 두지 않고 보기와 같은 줄로 둔다 */}
       <dl className="border-b border-border pb-1">
         <ProfileRow term="이메일">{user.email}</ProfileRow>

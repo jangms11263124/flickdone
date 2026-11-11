@@ -1,13 +1,14 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import Link from 'next/link';
 import { ChevronDown } from 'lucide-react';
 import { QuoteStatusBadge } from '@/components/status/status-badge';
 import { dfmCheckDisplay } from '@/components/status/status-display';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Sentences } from '@/components/ui/sentences';
-import { formatKstDateTime, formatQuantity } from '@/lib/format';
+import { formatQuantity } from '@/lib/format';
+import { formatKstShortDateTime } from '@/lib/format-date';
 import { cn } from '@/lib/utils';
 import type {
   CatalogNames,
@@ -23,7 +24,7 @@ import {
   revisionLabel,
 } from '../utils/quote-sheet';
 import {
-  expectedReplyText,
+  expectedReply,
   reviewDfm,
   reviewTargetNos,
 } from '../utils/quote-review';
@@ -37,8 +38,9 @@ const NOTICE = {
   IN_REVIEW: {
     title: '운영자가 확인하고 있어요',
     description: '확인이 끝나면 메일로 알려드릴게요.',
-    className: 'bg-warning-bg',
-    titleClassName: 'text-warning',
+    // 정상적인 기다림이라 경고색이 아니라 진행 중(타임라인)과 같은 파랑. 아래 검토 대상 줄(경고색)과도 나뉜다
+    className: 'bg-info-bg',
+    titleClassName: 'text-info',
   },
   REJECTED: {
     title: '견적이 반려됐어요',
@@ -64,7 +66,7 @@ export function QuoteReview({
 }) {
   const rejected = quote.status === 'REJECTED';
   const notice = NOTICE[rejected ? 'REJECTED' : 'IN_REVIEW'];
-  const reply = rejected ? null : expectedReplyText(quote.review);
+  const reply = useExpectedReply(rejected ? null : quote.review);
   const reason = rejected ? (quote.rejection?.reason ?? null) : null;
   const repliedAt = rejected ? replyAt(quote) : null;
 
@@ -72,8 +74,9 @@ export function QuoteReview({
     <div className="grid gap-6 pt-6 pb-10 md:pt-8 md:pb-12">
       <header className="grid gap-1">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          {/* 아직 가격이 없어 '견적서'가 아니다. 고객이 보낸 요청이 검토 · 반려된 것이라 '견적 요청' */}
           <h1 className="text-page">
-            견적서{' '}
+            견적 요청{' '}
             <span className="font-mono whitespace-nowrap tabular-nums">
               {quote.quoteNo}
             </span>
@@ -81,9 +84,12 @@ export function QuoteReview({
           {/* 05 제목줄과 같게 아이콘 없이 글자만 */}
           <QuoteStatusBadge status={quote.status} icon={null} />
         </div>
-        <p className="text-body text-muted-foreground">
-          {revisionLabel(quote.revisionNo)}
-        </p>
+        {/* 첫 견적의 '1차 견적'은 알려 주는 것이 없어 2차부터 쓴다(05 제목줄과 같게) */}
+        {quote.revisionNo > 1 && (
+          <p className="text-body text-muted-foreground">
+            {revisionLabel(quote.revisionNo)}
+          </p>
+        )}
       </header>
       <section
         aria-labelledby="review-notice-title"
@@ -106,26 +112,52 @@ export function QuoteReview({
         ) : (
           <p className="text-body text-foreground">{notice.description}</p>
         )}
-        {reply && (
-          <p className="text-body text-foreground">
-            예상 회신{' '}
-            <span className="font-semibold tabular-nums">{reply}</span>
-          </p>
-        )}
+        {reply &&
+          (reply.late ? (
+            <p className="text-body font-semibold text-foreground">
+              {reply.text}
+            </p>
+          ) : (
+            <p className="text-body text-foreground">
+              예상 회신{' '}
+              <span className="font-semibold tabular-nums">{reply.text}</span>
+            </p>
+          ))}
         {repliedAt && (
           <p className="text-body text-foreground">
             회신{' '}
             <time dateTime={repliedAt} className="font-semibold tabular-nums">
-              {formatKstDateTime(repliedAt)}
+              {formatKstShortDateTime(repliedAt)}
             </time>
           </p>
         )}
       </section>
+      {/* 반려면 할 일(다시 받기)이 사유 바로 다음이다. 휴대폰에서 진행 상황 · 품목 아래로 밀리지 않게 안내 바로 아래에 둔다 */}
+      {rejected && <RejectedActions quote={quote} />}
       <ReviewTimeline quote={quote} />
       <ReviewItems quote={quote} names={names} rejected={rejected} />
-      {rejected ? <RejectedActions quote={quote} /> : <ReviewActions />}
+      {!rejected && <ReviewActions />}
     </div>
   );
+}
+
+// setTimeout이 받는 가장 긴 기다림(약 24.8일). 그보다 멀면 기다리지 않는다(그 전에 다시 열거나 새로 받는다)
+const MAX_TIMER_MS = 2 ** 31 - 1;
+
+/** 예상 회신. 화면을 띄워 둔 채 그 시각이 지나면 '예상보다 늦어지고 있어요.'로 바꾼다 */
+function useExpectedReply(review: Quote['review']) {
+  const [now, setNow] = useState(() => Date.now());
+  const reply = expectedReply(review, now);
+  const at = review?.expectedReplyAt;
+  const waiting = reply !== null && !reply.late;
+  useEffect(() => {
+    if (!waiting || !at) return;
+    const wait = Date.parse(at) - Date.now();
+    if (wait > MAX_TIMER_MS) return;
+    const timer = setTimeout(() => setNow(Date.now()), Math.max(0, wait) + 1);
+    return () => clearTimeout(timer);
+  }, [waiting, at]);
+  return reply;
 }
 
 const ACTIONS = 'grid grid-cols-2 gap-2 md:flex md:justify-end';

@@ -12,7 +12,8 @@ import {
 import { flushSync } from 'react-dom';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { Badge } from '@/components/ui/badge';
+import { CircleAlert } from 'lucide-react';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -38,7 +39,7 @@ import {
 import { focusField } from '../utils/focus-field';
 import { handOverLoginEmail } from '../utils/login-email';
 import { loginHref, quoteNoFromNext } from '../utils/login-redirect';
-import { AUTH_BUTTON_SHAPE, AuthCard, FormAlert } from './auth-card';
+import { AuthCard, FormAlert } from './auth-card';
 import { NewPasswordFields } from './new-password-fields';
 import { PrivacyConsent } from './privacy-consent';
 import { SocialSignIn } from './social-sign-in';
@@ -168,7 +169,7 @@ export function SignupForm() {
   const allAgreed = values.agreeTerms && values.agreePrivacy;
 
   return (
-    <AuthCard mode="signup" next={next}>
+    <AuthCard mode="signup">
       {/* 화면이 준비되기 전에 제출돼도 비밀번호가 주소(GET)에 붙지 않게 POST로 둔다 */}
       <form
         ref={formRef}
@@ -210,14 +211,12 @@ export function SignupForm() {
         </Field>
         <NewPasswordFields values={values} errors={errors} onChange={change} />
 
-        {/* 제목은 테두리 위가 아니라 상자 안에 둔다 (와이어프레임 01-2, 띄운 legend는 일반 칸처럼 놓인다) */}
-        <fieldset className="grid gap-1 rounded-field border border-border px-3.5 py-3">
-          <legend className="float-left mb-1 text-label font-semibold">
-            약관 동의
-          </legend>
-          <label className="flex min-h-9 items-center gap-2 text-label font-semibold">
-            <input
-              type="checkbox"
+        {/* 카드 안에 상자를 또 두지 않는다. '모두 동의'가 묶음의 머리를 맡고 아래 구분선으로 항목과 나눈다.
+            묶음 이름(약관 동의)은 화면 읽기 프로그램에만 읽힌다 (docs/ui-rules.md 3.8) */}
+        <fieldset className="grid gap-1">
+          <legend className="sr-only">약관 동의</legend>
+          <label className="flex min-h-11 cursor-pointer items-center gap-2 border-b border-border pb-1 text-label font-semibold">
+            <Checkbox
               checked={allAgreed}
               onChange={(event) =>
                 agree({
@@ -225,15 +224,13 @@ export function SignupForm() {
                   agreePrivacy: event.target.checked,
                 })
               }
-              className="size-4 accent-primary"
             />
             모두 동의
           </label>
           {AGREEMENTS.map(({ name, label }) => {
             const checkbox = (
-              <label className="flex items-center gap-2 text-label">
-                <input
-                  type="checkbox"
+              <label className="flex min-h-11 cursor-pointer items-center gap-2 text-label">
+                <Checkbox
                   name={name}
                   checked={values[name]}
                   onChange={(event) => agree({ [name]: event.target.checked })}
@@ -241,7 +238,6 @@ export function SignupForm() {
                   aria-describedby={
                     errors.agreements ? agreementErrorId : undefined
                   }
-                  className="size-4 accent-primary"
                 />
                 {label}
               </label>
@@ -249,19 +245,26 @@ export function SignupForm() {
             return name === 'agreePrivacy' ? (
               <PrivacyConsent key={name}>{checkbox}</PrivacyConsent>
             ) : (
-              <div key={name} className="flex min-h-9 items-center gap-2">
+              <div key={name} className="flex min-h-11 items-center gap-2">
                 {checkbox}
-                {/* 이용약관 전문은 아직 없다 (docs/screens.md 4장) */}
-                <span className="ml-auto flex items-center gap-1.5 text-caption text-muted-foreground">
-                  보기
-                  <Badge>준비 중</Badge>
+                {/* 이용약관 전문은 아직 없다 (docs/screens.md 4장). 누를 수 있어 보이지 않게 배지 없이 흐린 글자로 둔다 */}
+                <span className="ml-auto text-caption text-muted-foreground">
+                  전문 준비 중
                 </span>
               </div>
             );
           })}
           {errors.agreements && (
-            <p id={agreementErrorId} className="text-label text-danger">
-              {errors.agreements}
+            // 다른 칸 오류(Field)처럼 색만으로 알리지 않도록 아이콘을 붙인다
+            <p
+              id={agreementErrorId}
+              className="flex items-start gap-1.5 text-label text-danger"
+            >
+              <CircleAlert
+                className="mt-0.5 size-4 shrink-0"
+                aria-hidden="true"
+              />
+              <span>{errors.agreements}</span>
             </p>
           )}
         </fieldset>
@@ -278,8 +281,7 @@ export function SignupForm() {
           loading={pending || signedIn}
           loadingText="가입하는 중"
           disabled={signedUp}
-          // 아래 소셜 버튼과 같은 모양 (알약형 대신 모서리 12px)
-          className={AUTH_BUTTON_SHAPE}
+          className="w-full"
         >
           가입하기
         </Button>
@@ -291,7 +293,8 @@ export function SignupForm() {
         이미 계정이 있나요?{' '}
         <Link
           href={loginHref(next)}
-          className="font-semibold text-foreground underline underline-offset-4"
+          // 문장 안 링크라 줄 높이는 두고, 누르는 영역만 위아래로 넓힌다(44px)
+          className="relative font-semibold text-foreground underline underline-offset-4 after:absolute after:-inset-x-2 after:-inset-y-3.5"
         >
           로그인
         </Link>

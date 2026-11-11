@@ -221,3 +221,9 @@
 - Caddy 2.11.9: HTTPS 자동 인증서와 로그 push 전용 Basic 인증. 수집 호스트는 기존 앱 Nginx와 분리됐고 인증서 갱신 도구를 별도로 운영하지 않기 위해 선택했다. [Apache-2.0](https://github.com/caddyserver/caddy/blob/v2.11.9/LICENSE).
 - Prometheus·분산 Loki·Object Storage·새 앱 라이브러리는 추가하지 않았다. 로그 발생량·보관 기간에 따른 비용과 성능 비교는 미측정이다. 이미지 버전은 공식 릴리스에서 확인 후 고정했다.
 - 실제 실행 명령·Docker 소켓 권한·마스킹 한계·보관 및 검증 범위는 [로그 수집 안내](../infra/logging/README.md)에 기록한다.
+
+## 인프라 메트릭 수집 (S15P31D110-315)
+
+- Prometheus 3.16.0: Apache-2.0. 메트릭 저장·PromQL·remote write 수신. 기존 Loki는 로그 저장용이므로 별도 사용.
+- Blackbox Exporter 0.29.1: Apache-2.0. 공개 HTTPS 응답과 인증서 검사.
+- 호스트·컨테이너 수집은 기존 Alloy의 node_exporter·cAdvisor 구성요소를 사용한다. 권한·운영 한계는 infra/logging/METRICS.md 참조.

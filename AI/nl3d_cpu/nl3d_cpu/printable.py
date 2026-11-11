@@ -37,6 +37,13 @@ class PrintableSettings:
     wall_margin_mm: float = 0.1
     extra_wall_passes: int = 3
     min_part_share: float = 0.05
+    # Generated output only (fill_open_shell): a void left inside an open shell is filled when
+    # it holds at least this share of the convex hull (bundle 41: TRELLIS.2 output is a thin
+    # shell, and an open underside left a hollow pyramid). A foot recess is far below it.
+    hollow_min_share: float = 0.15
+    # an opening the plan asked for counts as made when the void behind it is at least this
+    # share of the convex hull (below it: OPENING_NOT_FORMED)
+    opening_formed_share: float = 0.03
 
 
 @dataclass
@@ -58,6 +65,9 @@ class PrintableReport:
     wrap_mm: float | None = None
     fit_factor: float = 1.0
     cavity_filled_mm3: float = 0.0
+    hollow_filled_mm3: float = 0.0
+    openings: list | None = None
+    openings_not_formed: list = field(default_factory=list)
     min_wall_target_mm: float | None = None
     thickened_mm3: float = 0.0
     wall_passes: list = field(default_factory=list)
@@ -216,6 +226,85 @@ def fill_cavities(solid):
     """Close voids with no opening to the outside (DFM ENCLOSED_CAVITY: trapped resin)."""
     filled = ndimage.binary_fill_holes(solid)
     return filled, int((filled & ~solid).sum())
+
+
+# Opening faces of plan.generative.openings and the straight-ray directions behind each
+# (axis, sign) in the +Z-up grid.
+OPENING_DIRECTIONS = {
+    "TOP": ((2, 1),),
+    "BOTTOM": ((2, -1),),
+    "SIDE": ((0, 1), (0, -1), (1, 1), (1, -1)),
+}
+OPENING_NAMES_KO = {"TOP": "위", "BOTTOM": "아래", "SIDE": "옆"}
+# Before the interpretation says which faces are open (openings absent), only a void that
+# opens downward is filled: the case Dev QA hit, and a cup or a side door stays as it is.
+LEGACY_OPENINGS = ("TOP", "SIDE")
+
+
+def escapes(solid, axis, sign):
+    """Empty cells from which a straight ray along (axis, sign) leaves the grid untouched."""
+    if sign > 0:
+        ahead = np.flip(np.logical_or.accumulate(np.flip(solid, axis), axis=axis), axis)
+    else:
+        ahead = np.logical_or.accumulate(solid, axis=axis)
+    return ~ahead
+
+
+def fill_open_shell(solid, pitch, hull_mm3, openings, min_share, formed_share):
+    """Fill the inside of a shell the generator left open where the object should be closed.
+
+    TRELLIS.2 builds thin shells, and a side the picture never shows can be left open: a
+    pyramid came out as an upturned cup (Dev QA 11/10), a cube without one side (bundle 42).
+    The void then reaches the outside, so fill_cavities keeps it. Such a void is told apart
+    by straight rays: from a cell inside an open shell at most one of the six axis
+    directions leads out (through the opening), while concavities of a solid body (between
+    an arm and the body, under a chin, through a handle) are open in several directions.
+    Connected cells with at most one way out form a void; it is filled when none of its ways
+    out is a declared opening and it holds at least `min_share` of the convex hull.
+    `openings`: faces meant to be open (plan.generative.openings), None before the
+    interpretation sends them (LEGACY_OPENINGS). Through-hollows open at two ends (a pipe, a
+    lampshade) have two ways out and are never filled.
+
+    Returns (solid, filled cells, declared faces that were not formed: an opening was
+    asked for but the generator closed it, e.g. a bell with a flat bottom).
+    """
+    declared = set(LEGACY_OPENINGS if openings is None else openings)
+    empty = ~solid
+    ways = np.zeros(solid.shape, np.uint8)
+    for dirs in OPENING_DIRECTIONS.values():
+        for axis, sign in dirs:
+            ways += escapes(solid, axis, sign)
+    inside = empty & (ways <= 1)
+    labels, count = ndimage.label(inside)
+    void = np.zeros_like(solid)
+    if count:
+        keep = np.zeros(count + 1, bool)
+        for face in declared:
+            for axis, sign in OPENING_DIRECTIONS[face]:
+                keep[np.unique(labels[inside & escapes(solid, axis, sign)])] = True
+        sizes = np.bincount(labels.ravel(), minlength=count + 1)
+        fill = ~keep & (sizes * pitch**3 >= min_share * hull_mm3)
+        fill[0] = False
+        void = fill[labels]
+    not_formed = []
+    if openings:
+        # an asked-for opening exists when enough empty cells lead out only through declared
+        # faces, one of them this face (outside the object a cell also escapes elsewhere)
+        undeclared = np.zeros_like(solid)
+        for face, dirs in OPENING_DIRECTIONS.items():
+            if face not in declared:
+                for axis, sign in dirs:
+                    undeclared |= escapes(solid, axis, sign)
+        for face in openings:
+            through = np.zeros_like(solid)
+            for axis, sign in OPENING_DIRECTIONS[face]:
+                through |= escapes(solid, axis, sign)
+            formed = empty & through & ~undeclared
+            if formed.sum() * pitch**3 < formed_share * hull_mm3:
+                not_formed.append(face)
+    if not void.any():
+        return solid, 0, not_formed
+    return solid | void, int(void.sum()), not_formed
 
 
 def thicken(solid, pitch, min_mm):
@@ -451,9 +540,15 @@ def make_printable(
     longest_mm=None,
     min_wall_mm=None,
     force_remesh=False,
+    fill_hollow=False,
+    openings=None,
     settings=PrintableSettings(),
 ):
     """Return (watertight mesh in mm, PrintableReport).
+
+    fill_hollow (newly generated output only): fill the inside of a shell left open where
+    the object should be closed (fill_open_shell); `openings` are the faces the plan says are
+    meant to be open (None: not said). Edited and uploaded parts keep their own shape.
 
     Units: mm_per_unit (1.0 for an mm STL, 25.4 for inches) or longest_mm (scale so the longest
     side has that length, for normalised generator output). Remeshed output is also fixed for
@@ -502,6 +597,32 @@ def make_printable(
         clock = _lap(seconds, "voxelize", clock)
         solid, filled = fill_cavities(solid)
         report.cavity_filled_mm3 = round(filled * pitch**3, 2)
+        if fill_hollow:
+            report.openings = None if openings is None else list(openings)
+            solid, sealed, not_formed = fill_open_shell(
+                solid,
+                pitch,
+                float(mesh.convex_hull.volume),
+                openings,
+                settings.hollow_min_share,
+                settings.opening_formed_share,
+            )
+            report.hollow_filled_mm3 = round(sealed * pitch**3, 2)
+            report.openings_not_formed = not_formed
+            if sealed:
+                _warn(
+                    report,
+                    "HOLLOW_FILLED",
+                    "속이 빈 껍질로 만들어진 부분을 채워 속이 찬 모양으로 고쳤어요.",
+                )
+            if not_formed:
+                names = "·".join(OPENING_NAMES_KO[f] for f in not_formed)
+                _warn(
+                    report,
+                    "OPENING_NOT_FORMED",
+                    f"열린 모양을 요청한 부분({names})이 막힌 모양으로 만들어졌어요. "
+                    "미리보기에서 확인하고 필요하면 다시 만들어 주세요.",
+                )
         target = min_wall_mm + settings.wall_margin_mm if min_wall_mm else None
         if target:
             solid, grown = thicken(solid, pitch, target)

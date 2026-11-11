@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -8,7 +9,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCurrentNavSection } from '@/components/layout/nav-section-store';
 import { setAccessToken } from '@/lib/api';
 import { apiError, fakeBackend, json } from '@/lib/api/test-backend';
@@ -53,8 +54,17 @@ function inReview(
 const itemList = () => screen.getByRole('list', { name: /견적 품목/ });
 const rows = () => within(itemList()).getAllByRole('listitem');
 
+// 예상 회신(2026-10-21 18:00 KST) 전으로 시계를 고정한다. 타이머는 진짜로 두어 비동기 기다림은 그대로 돈다
+beforeEach(() => {
+  vi.useFakeTimers({
+    toFake: ['Date'],
+    now: Date.parse('2026-10-20T00:00:00Z'),
+  });
+});
+
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   push.mockClear();
 });
@@ -80,11 +90,11 @@ const statusBadge = (label: string) => {
 };
 
 describe('QuoteReview', () => {
-  it('검토 중이면 05와 같은 제목줄 · 운영자 확인 안내 · 예상 회신 시점과 검토 대상 품목을 보여 준다', () => {
+  it('검토 중이면 "견적 요청" 제목줄 · 운영자 확인 안내 · 예상 회신 시점과 검토 대상 품목을 보여 준다', () => {
     render(<QuoteReview quote={inReview([2])} names={null} />);
 
     expect(
-      screen.getByRole('heading', { level: 1, name: '견적서 Q-1' }),
+      screen.getByRole('heading', { level: 1, name: '견적 요청 Q-1' }),
     ).toBeTruthy();
     statusBadge('검토 중');
     expect(
@@ -94,9 +104,14 @@ describe('QuoteReview', () => {
       }),
     ).toBeTruthy();
     expect(screen.getByText('확인이 끝나면 메일로 알려드릴게요.')).toBeTruthy();
+    // 정상적인 기다림이라 경고색이 아니라 진행 중과 같은 파랑 (아래 검토 대상 줄의 경고색과 나뉜다)
     expect(
-      screen.getByText('2026-10-21 18:00까지').parentElement?.textContent,
-    ).toBe('예상 회신 2026-10-21 18:00까지');
+      screen.getByRole('region', { name: '운영자가 확인하고 있어요' })
+        .className,
+    ).toContain('bg-info-bg');
+    expect(
+      screen.getByText('10월 21일 (수) 18:00까지').parentElement?.textContent,
+    ).toBe('예상 회신 10월 21일 (수) 18:00까지');
     expect(
       screen.getByText('검토 대상 품목이 있어 견적 전체를 함께 확인해요.'),
     ).toBeTruthy();
@@ -115,6 +130,37 @@ describe('QuoteReview', () => {
     expect(screen.getByText('견적 전체를 확인하고 있어요.')).toBeTruthy();
     expect(screen.queryByText('검토 대상')).toBeNull();
     expect(rows()).toHaveLength(3);
+  });
+
+  it('예상 회신 시각이 지났으면 지난 시각 대신 늦어진다고 알린다', () => {
+    vi.setSystemTime(Date.parse('2026-10-22T00:00:00Z'));
+    render(<QuoteReview quote={inReview([1])} names={null} />);
+
+    expect(screen.queryByText(/예상 회신/)).toBeNull();
+    expect(screen.queryByText(/18:00까지/)).toBeNull();
+    const region = screen.getByRole('region', {
+      name: '운영자가 확인하고 있어요',
+    });
+    expect(within(region).getByText('예상보다 늦어지고 있어요.')).toBeTruthy();
+    expect(
+      within(region).getByText('확인이 끝나면 메일로 알려드릴게요.'),
+    ).toBeTruthy();
+  });
+
+  it('화면을 띄워 둔 채 예상 회신 시각이 지나면 늦어진다는 안내로 바꾼다', () => {
+    vi.useFakeTimers({
+      toFake: ['Date', 'setTimeout', 'clearTimeout'],
+      now: Date.parse('2026-10-21T08:59:00Z'),
+    });
+    render(<QuoteReview quote={inReview([1])} names={null} />);
+    expect(screen.getByText('10월 21일 (수) 18:00까지')).toBeTruthy();
+
+    act(() => vi.advanceTimersByTime(59_000));
+    expect(screen.getByText('10월 21일 (수) 18:00까지')).toBeTruthy();
+
+    act(() => vi.advanceTimersByTime(1_001));
+    expect(screen.queryByText('10월 21일 (수) 18:00까지')).toBeNull();
+    expect(screen.getByText('예상보다 늦어지고 있어요.')).toBeTruthy();
   });
 
   it('예상 회신 시점이 없으면 그 줄을 뺀다', () => {
@@ -168,6 +214,22 @@ describe('QuoteReview', () => {
     expect(requoteButton().getAttribute('class')).not.toContain('bg-primary');
     // 같은 곳으로 가는 새 견적 받기는 두지 않는다
     expect(screen.queryByRole('link', { name: '새 견적 받기' })).toBeNull();
+    // 할 일(다시 받기)은 사유 바로 아래, 진행 상황보다 앞이다(휴대폰에서 접힌 선 아래로 밀리지 않게)
+    const timeline = screen.getByRole('heading', { name: '진행 상황' });
+    expect(
+      upload.compareDocumentPosition(timeline) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it('첫 견적이면 제목줄 아래에 1차 견적을 쓰지 않는다', () => {
+    render(
+      <QuoteReview
+        quote={{ ...rejectedQuote(), revisionNo: 1 }}
+        names={null}
+      />,
+    );
+    expect(screen.queryByText(/차 견적/)).toBeNull();
   });
 
   it('반려 사유가 오면 안내 상자에 사유와 회신 시각을 보이고, 메일 안내는 뺀다', () => {
@@ -192,10 +254,10 @@ describe('QuoteReview', () => {
       '견적이 반려됐어요',
       '반려 사유',
       reason,
-      '회신 2026-10-21 15:40',
+      '회신 10월 21일 15:40',
     ]);
     expect(
-      within(notice).getByText('2026-10-21 15:40').getAttribute('dateTime'),
+      within(notice).getByText('10월 21일 15:40').getAttribute('dateTime'),
     ).toBe('2026-10-21T06:40:00Z');
     expect(screen.queryByText(/메일로 보낸 반려 사유/)).toBeNull();
   });
@@ -241,7 +303,7 @@ describe('QuoteReview', () => {
         '메일로 보낸 반려 사유를 확인하고 새 견적을 받아주세요.',
       ),
     ).toBeTruthy();
-    expect(within(notice).getByText('2026-10-21 15:40')).toBeTruthy();
+    expect(within(notice).getByText('10월 21일 15:40')).toBeTruthy();
   });
 
   it('검토 중이면 진행 상황에 단계별 시각을 넣고, 값이 없는 단계는 시각 없이 둔다', () => {
@@ -265,10 +327,10 @@ describe('QuoteReview', () => {
       screen.getByRole('list', { name: '진행 상황' }),
     ).getAllByRole('listitem');
     expect(steps.map((step) => step.textContent)).toEqual([
-      '파일 접수2026-10-20 10:58',
+      '파일 접수10월 20일 10:58',
       'AI 해석',
-      '제작 가능 여부 검사2026-10-20 11:01',
-      '운영자 확인2026-10-20 11:01진행 중',
+      '제작 가능 여부 검사10월 20일 11:01',
+      '운영자 확인10월 20일 11:01진행 중',
       '회신예정',
     ]);
     expect(steps.map((step) => step.getAttribute('aria-current'))).toEqual([
@@ -307,9 +369,9 @@ describe('QuoteReview', () => {
     const steps = within(
       screen.getByRole('list', { name: '진행 상황' }),
     ).getAllByRole('listitem');
-    expect(steps.at(-1)?.textContent).toBe('반려2026-10-21 15:40');
+    expect(steps.at(-1)?.textContent).toBe('반려10월 21일 15:40');
     expect(steps.at(-1)?.getAttribute('aria-current')).toBe('step');
-    expect(steps[3].textContent).toBe('운영자 확인2026-10-20 11:01');
+    expect(steps[3].textContent).toBe('운영자 확인10월 20일 11:01');
   });
 
   it('같은 파일로 다시 받으면 파일과 조건으로 새 견적을 만들고 02 제작 조건으로 간다', async () => {
@@ -748,11 +810,11 @@ describe('QuoteSheet (05 · 06 단계 표시 · 헤더 메뉴)', () => {
       ['수량', '×10개'],
       ['수량 할인5% 할인', '−557원'],
       ['후처리품목마다 한 번', '+2,000원'],
-      ['품목 금액', '12,593원'],
+      ['품목 금액부가세 전', '12,593원'],
     ]);
     expect(rowsOf('complementary', '견적 금액').slice(-2)).toEqual([
-      ['예상 납기', '2026-11-06 (6영업일)'],
-      ['희망 납기', '2026-11-20'],
+      ['예상 납기', '11월 6일 (금) · 6영업일'],
+      ['희망 납기', '11월 20일 (금)'],
     ]);
   });
 
@@ -775,7 +837,12 @@ describe('QuoteSheet (05 · 06 단계 표시 · 헤더 메뉴)', () => {
     // 규칙 줄의 경고 하나만 있고, 제목 옆에 판정 배지를 되풀이하지 않는다
     expect(checks.querySelectorAll('[data-slot=badge]')).toHaveLength(1);
     const summary = screen.getByRole('complementary', { name: '견적 금액' });
-    expect(within(summary).getByText('확인할 경고 1개')).toBeTruthy();
+    // 경고가 주문을 막지 않는다는 결과부터 말하고, 품목 번호를 누르면 그 품목의 검사 결과로 간다
+    expect(
+      within(summary).getByText('경고 1개, 주문은 할 수 있어요'),
+    ).toBeTruthy();
+    within(summary).getByRole('button', { name: '품목 01 경고 보기' }).click();
+    expect(document.activeElement?.id).toBe('quote-item-title');
     // 주 버튼(주문하기)과 다투지 않게 아래 바가 아닌 금액 카드에 테두리 버튼으로 둔다
     const pdf = within(summary).getByRole('button', {
       name: '견적서 PDF 받기',
@@ -803,6 +870,26 @@ describe('QuoteSheet (05 · 06 단계 표시 · 헤더 메뉴)', () => {
       ).toBeTruthy();
     },
   );
+
+  it('05 아래 바는 주문하기 옆에 합계(부가세 포함) · 예상 납기를 두고, 첫 견적엔 1차 견적을 쓰지 않는다', async () => {
+    setAccessToken('token');
+    fakeBackend({
+      'GET /api/v1/quotes/Q-1': () =>
+        json(200, quoteSheetFixture({ revisionNo: 1 })),
+    });
+    render(<QuoteSheet />);
+
+    const order = await screen.findByRole('link', { name: '주문하기' });
+    const footer = order.closest('footer');
+    expect(footer?.textContent).toContain('합계27,720원');
+    expect(footer?.textContent).toContain(
+      '부가세 포함 · 예상 납기 11월 6일 (금)',
+    );
+    // 경고 확인 · 로그인은 주문 확정에서 이어지니 미리 말하지 않는다
+    expect(footer?.textContent).not.toContain('주문하기를 누르면');
+    expect(screen.queryByText(/1차 견적/)).toBeNull();
+    expect(screen.getByText(/유효기간/)).toBeTruthy();
+  });
 
   it('금액이 빠진 품목이 있으면 견적서 PDF 버튼을 두지 않는다(서버 409)', async () => {
     setAccessToken('token');
