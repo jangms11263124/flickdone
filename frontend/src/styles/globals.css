@@ -8,7 +8,7 @@
 /* 테스트 파일의 클래스 문자열(예: utils.test.ts의 text-xs)은 운영 CSS에 넣지 않는다 */
 @source not '../**/*.test.{ts,tsx}';
 
-/* 다크 화면이 기본이다: 루트 레이아웃의 <html data-theme="dark"> (tokens.css). dark: 접두사도 이 속성을 본다 */
+/* 전역 테마가 정한 data-theme를 따른다. 검수 스위치가 꺼져 있거나 랜딩이면 다크 고정이다. */
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 
 /*
@@ -138,6 +138,11 @@
   }
   html[data-theme='dark'] {
     color-scheme: dark;
+  }
+  @media print {
+    html[data-theme] {
+      color-scheme: light;
+    }
   }
   /*
    * 한국어는 낱말(띄어쓰기) 단위로만 줄을 바꾼다("시도해 / 주세요" 막기). 화면 위에 따로 뜨는 대화상자도 body 안이라 같이 적용된다.

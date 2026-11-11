@@ -11,6 +11,8 @@ import {
   Vector3,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { useTheme } from '@/features/theme/use-theme';
+import tokens from '@/styles/tokens.json';
 import type { BufferGeometry } from 'three';
 import type { StageGrid } from '../utils/stage-grid';
 import type { ViewerGestures } from './viewer-gestures';
@@ -45,15 +47,22 @@ function touchAction(gestures: ViewerGestures) {
 function StageFloor({
   geometry,
   grid,
-}: Readonly<{ geometry: BufferGeometry; grid: StageGrid }>) {
+  majorColor,
+  minorColor,
+}: Readonly<{
+  geometry: BufferGeometry;
+  grid: StageGrid;
+  majorColor: string;
+  minorColor: string;
+}>) {
   const helper = useMemo(() => {
     const unit = 3 / grid.longestMm;
     const cells = Math.round(grid.extentMm / grid.cellMm);
     const floor = new GridHelper(
       grid.extentMm * unit,
       cells,
-      '#4d6a99',
-      '#2b3a55',
+      majorColor,
+      minorColor,
     );
     for (const material of [floor.material].flat()) {
       material.transparent = true;
@@ -63,7 +72,14 @@ function StageFloor({
     geometry.computeBoundingBox();
     floor.position.y = geometry.boundingBox?.min.y ?? 0;
     return floor;
-  }, [geometry, grid.cellMm, grid.extentMm, grid.longestMm]);
+  }, [
+    geometry,
+    grid.cellMm,
+    grid.extentMm,
+    grid.longestMm,
+    majorColor,
+    minorColor,
+  ]);
   useEffect(
     () => () => {
       helper.geometry.dispose();
@@ -82,7 +98,8 @@ function Model({
   viewKey,
   gestures = 'page',
   onPlainWheel,
-}: SceneProps) {
+  color,
+}: SceneProps & { color: string }) {
   // Three.js의 가변 객체는 렌더 중 훅 값에서 고치지 않고, effect에서 store의 get()으로 꺼냅니다.
   const get = useThree((state) => state.get);
   const size = useThree((state) => state.size);
@@ -209,7 +226,7 @@ function Model({
     <mesh>
       <primitive object={geometry} attach="geometry" dispose={null} />
       <meshStandardMaterial
-        color="#adb6c6"
+        color={color}
         metalness={0.02}
         roughness={0.67}
         side={DoubleSide}
@@ -220,6 +237,8 @@ function Model({
 
 /** 참조 테스트 페이지와 같은 demand 렌더링·DPR 상한·카메라 방향입니다. */
 export default function ModelScene(props: SceneProps) {
+  const { resolvedTheme } = useTheme();
+  const palette = resolvedTheme === 'dark' ? tokens.themes.dark : tokens.color;
   return (
     <Canvas
       frameloop="demand"
@@ -238,8 +257,15 @@ export default function ModelScene(props: SceneProps) {
       <hemisphereLight args={['#e4efff', '#182a45', 1.6]} />
       <directionalLight position={[-4, 5, 5]} intensity={2.4} color="#eff6ff" />
       <directionalLight position={[4, 1, -3]} intensity={1.8} color="#3e83ff" />
-      <Model {...props} />
-      {props.grid && <StageFloor geometry={props.geometry} grid={props.grid} />}
+      <Model {...props} color={palette['viewer-model']} />
+      {props.grid && (
+        <StageFloor
+          geometry={props.geometry}
+          grid={props.grid}
+          majorColor={palette['viewer-grid-major']}
+          minorColor={palette['viewer-grid-minor']}
+        />
+      )}
     </Canvas>
   );
 }

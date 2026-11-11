@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
 import { ExhibitGuide } from '@/features/exhibits/components/exhibit-guide';
+import { ThemeSelect } from '@/features/theme/theme-select';
+import { THEME_ENABLED } from '@/features/theme/theme-config';
 
 export const metadata: Metadata = { title: '작품 안내' };
 
@@ -7,6 +9,11 @@ export const metadata: Metadata = { title: '작품 안내' };
 export default function ExhibitsPage() {
   return (
     <main className="flex-1 px-4">
+      {THEME_ENABLED && (
+        <div className="mx-auto flex max-w-xl justify-end pt-4">
+          <ThemeSelect />
+        </div>
+      )}
       <ExhibitGuide />
     </main>
   );
