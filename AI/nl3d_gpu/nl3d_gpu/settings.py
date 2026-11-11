@@ -45,8 +45,11 @@ class GpuSettings:
     edit_render_samples: int = 32
     # Alchemy3D scales the source so its longest side is this; mmPerUnit = source longest mm / this
     normalised_longest: float = 0.99999
-    # SHAPE_EDIT parks FLUX in RAM for its 3D and bake stages (bundle 26 run 1 ran out of memory)
-    park_flux_for: tuple = ("SHAPE_EDIT",)
+    # FLUX waits in RAM during the 3D and bake stages. SHAPE_EDIT since bundle 26 run 1 ran out
+    # of memory; GENERATE since bundle 41: with FLUX and TRELLIS.2 both on the GPU only 13.2-13.9
+    # GiB were left for the bake, and 8 of 20 jobs ran out of memory (decoder meshes over about
+    # 13M faces). It costs one move to RAM and one back per job (bundle 42 measures it).
+    park_flux_for: tuple = ("SHAPE_EDIT", "GENERATE")
     # raw decoder mesh: about 7M faces and 30 s to write; diagnosis only
     export_raw: bool = False
 

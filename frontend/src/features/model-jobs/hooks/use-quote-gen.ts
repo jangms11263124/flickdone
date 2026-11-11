@@ -9,6 +9,7 @@ import {
   type GenRecord,
   type GenRestore,
 } from '../utils/gen-session';
+import { resultFileName } from '../utils/result-file-name';
 import { useAcceptModelJob } from './use-accept-model-job';
 import { useTextToModel } from './use-text-to-model';
 
@@ -71,7 +72,15 @@ export function useQuoteGen({
     writeGenRecord(quoteNo, JSON.parse(serialized) as GenRecord | null);
   }, [quoteNo, serialized, keep]);
 
-  return { flow, accept };
+  return {
+    flow,
+    accept: {
+      ...accept,
+      // 모델 칩과 같은 한국어 이름으로 등록한다 (QA A-10)
+      proceed: (jobId: string) =>
+        accept.proceed(jobId, resultFileName(flow.versions, jobId)),
+    },
+  };
 }
 
 export type QuoteGen = ReturnType<typeof useQuoteGen>;

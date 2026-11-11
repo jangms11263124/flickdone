@@ -22,7 +22,8 @@ function outcomeUnknown(error: unknown) {
  * onAdded로 제작 조건으로 보낸다. 02 화면은 onAdded에서 견적을 다시 읽고 제작 조건 탭을 연다(S15P31D110-236).
  * - 견적은 늘 있다: 파일 없이 /quote/new에서 시작해도 '이대로 만들기' 때 빈 견적(POST /quotes, 품목 0개)을 만들고
  *   /quotes/{quoteNo}/edit로 넘어가 거기서 결과를 받는다(-236). 그래서 여기서는 견적을 새로 만들지 않는다
- * - accept는 두 번 불러도 같은 fileId라 누를 때마다 부른다
+ * - accept는 두 번 불러도 같은 fileId라 누를 때마다 부른다. fileName은 등록할 이름(resultFileName, QA A-10)이고
+ *   없으면 서버가 정한다. 이미 등록한 결과는 서버가 이름을 바꾸지 않는다
  * - 이미 넣었거나 추가 응답을 놓친 파일은 견적을 먼저 읽어 들어 있으면 다시 넣지 않는다.
  *   고객이 그 품목을 지운 뒤 다시 누르면 다시 넣는다
  */
@@ -48,7 +49,10 @@ export function useAcceptModelJob({
     );
   };
 
-  const proceed = async (jobId: string): Promise<boolean> => {
+  const proceed = async (
+    jobId: string,
+    fileName?: string,
+  ): Promise<boolean> => {
     if (busy.current) return false;
     busy.current = true;
     setAccepting(true);
@@ -56,7 +60,7 @@ export function useAcceptModelJob({
     let fileId: string | null = null;
     let step: 'accept' | 'add' = 'accept';
     try {
-      ({ fileId } = await acceptModelJob(jobId));
+      ({ fileId } = await acceptModelJob(jobId, fileName));
       step = 'add';
       if (!(maybeAdded.current.has(fileId) && (await alreadyAdded(fileId)))) {
         await addQuoteItem(quoteNo, fileId);

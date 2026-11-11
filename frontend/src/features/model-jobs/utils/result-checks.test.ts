@@ -71,6 +71,34 @@ describe('resultChecks', () => {
     ]);
   });
 
+  it('속 빈 껍질을 채운 것은 고친 것, 열려야 할 곳이 막힌 것은 조심할 점', () => {
+    const result = jobResult({
+      dfmPreview: { verdict: 'PASS', unmeasured: [], checks: [] },
+      warnings: [
+        {
+          code: 'HOLLOW_FILLED',
+          message: '속이 빈 껍질로 만들어진 부분을 채워 속이 찬 모양으로 고쳤어요.',
+        },
+        {
+          code: 'OPENING_NOT_FORMED',
+          message: '열린 모양을 요청한 부분(아래)이 막힌 모양으로 만들어졌어요.',
+        },
+      ],
+    });
+    expect(resultChecks(result).slice(1)).toEqual([
+      {
+        key: 'fixed-HOLLOW_FILLED',
+        tone: 'ok',
+        text: '속이 빈 껍질로 만들어진 부분을 채워 속이 찬 모양으로 고쳤어요.',
+      },
+      {
+        key: 'note-OPENING_NOT_FORMED',
+        tone: 'warn',
+        text: '열린 모양을 요청한 부분(아래)이 막힌 모양으로 만들어졌어요.',
+      },
+    ]);
+  });
+
   it('WARN 규칙마다 고객 문구, 측정값이 없으면 숫자 없이', () => {
     const result = jobResult({
       dfmPreview: {

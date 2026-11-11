@@ -16,9 +16,10 @@ const FIXED_CODES = new Set([
   'THICKENED',
   'SCALED_TO_FIT',
   'LOOSE_PARTS_REMOVED',
+  'HOLLOW_FILLED',
 ]);
 /** 출력물에 남는 조심할 점 */
-const CAUTION_CODES = new Set(['MULTIPLE_PARTS']);
+const CAUTION_CODES = new Set(['MULTIPLE_PARTS', 'OPENING_NOT_FORMED']);
 /** 확인 카드에서 이미 알린 안내라 결과에서는 되풀이하지 않는다 */
 const HIDDEN_CODES = new Set(['DIMENSIONS_APPROXIMATE']);
 

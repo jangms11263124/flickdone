@@ -56,7 +56,8 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(
             (settings.decimation_target, settings.texture_size), (300_000, 2048)
         )
-        self.assertEqual(settings.park_flux_for, ("SHAPE_EDIT",))
+        # bundle 41: generation ran out of memory in the bake with FLUX left on the GPU
+        self.assertEqual(settings.park_flux_for, ("SHAPE_EDIT", "GENERATE"))
         self.assertFalse(settings.export_raw)
 
     def test_failure_codes_are_the_contract_codes(self):
