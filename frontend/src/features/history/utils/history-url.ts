@@ -10,7 +10,7 @@ export const HISTORY_PAGE_SIZE = 20;
 /** 주문 검색어 최대 길이 (GET /orders의 q) */
 export const ORDER_SEARCH_MAX_LENGTH = 128;
 
-/** 주문 탭 상태 칸의 '결제 대기'. 주문 상태가 아니라 결제 상태로 거른다 (GET /orders의 paymentStatus) */
+/** 주문 탭 상태 칸의 '입금 대기'. 주문 상태가 아니라 결제 상태로 거른다 (GET /orders의 paymentStatus) */
 export const UNPAID_FILTER = 'UNPAID';
 
 /** 주문 탭 조건 (GET /orders의 status · paymentStatus · from · to · q). 기간은 주문일(한국 날짜) 'YYYY-MM-DD' */

@@ -1,7 +1,7 @@
 import {
   ORDER_STATUSES,
   orderStatusDisplay,
-  paymentStatusDisplay,
+  paymentStatusName,
 } from '@/components/status/status-display';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
@@ -81,7 +81,7 @@ export function OpsOrderFilterForm({
             <NativeSelectOption value="">전체 결제 상태</NativeSelectOption>
             {PAYMENT_STATUSES.map((status) => (
               <NativeSelectOption key={status} value={status}>
-                {paymentStatusDisplay(status).label}
+                {paymentStatusName(status)}
               </NativeSelectOption>
             ))}
           </NativeSelect>

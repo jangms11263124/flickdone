@@ -262,8 +262,9 @@ function OrderForm({
               견적서{' '}
               <span className="font-mono whitespace-nowrap tabular-nums">
                 {quote.quoteNo}
-              </span>{' '}
-              · {revisionLabel(quote.revisionNo)}
+              </span>
+              {/* 첫 견적의 '1번째 견적'은 알려 주는 것이 없어 2번째부터 쓴다(05 · 06 제목줄과 같게) */}
+              {quote.revisionNo > 1 && ` · ${revisionLabel(quote.revisionNo)}`}
               {quote.expiresAt && (
                 <>
                   {' · '}
@@ -340,7 +341,7 @@ function OrderForm({
               checked={notifications}
               onChange={(event) => setNotifications(event.target.checked)}
             />
-            [선택] 출력 시작 · 제작 완료 · 출고 알림 메일 받기
+            [선택] 출력 시작 · 제작 완료 · 발송 알림 메일 받기
           </label>
         </fieldset>
       </div>

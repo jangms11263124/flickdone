@@ -27,6 +27,7 @@ import {
   isExpired,
   isReviewStatus,
   orderBlockedReason,
+  QUOTE_REJECTED_TITLE,
   revisionLabel,
 } from '../utils/quote-sheet';
 import {
@@ -154,8 +155,8 @@ function liveMessage(quote: Quote) {
   if (quote.status === 'REJECTED') {
     const reason = quote.rejection?.reason;
     return reason
-      ? `견적이 반려됐어요. 반려 사유: ${reason}`
-      : '견적이 반려됐어요';
+      ? `${QUOTE_REJECTED_TITLE}. 사유: ${reason}`
+      : QUOTE_REJECTED_TITLE;
   }
   if (quote.status === 'EXPIRED') return '유효기간이 지났어요';
   return '';

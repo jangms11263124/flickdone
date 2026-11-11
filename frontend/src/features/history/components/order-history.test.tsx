@@ -163,9 +163,23 @@ describe('OrderHistory', () => {
     expect(
       within(first).getByRole('link', { name: 'ORD-261020-0003' }).className,
     ).toContain('after:inset-0');
-    // 다시 견적 받기는 끝난 주문(취소 · 반려 · 출고)에만. 진행 중 · 결제 대기 줄에는 버튼이 없다
+    // 다시 견적 받기는 끝난 주문(취소 · 반려 · 발송)에만. 진행 중 줄에는 할 일이 없다
     expect(within(first).queryAllByRole('button')).toHaveLength(0);
     expect(within(unpaid).queryAllByRole('button')).toHaveLength(0);
+    // 입금 전 주문은 고객이 할 일이 있어 입금하기(주 버튼)로 주문 상세의 입금 계좌에 간다 (S15P31D110-334)
+    const deposit = within(unpaid).getByRole('link', { name: /입금하기$/ });
+    expect(deposit.textContent).toBe('입금하기');
+    expect(deposit.getAttribute('href')).toMatch(/^\/orders\/ORD-/);
+    expect(deposit.getAttribute('href')).toBe(
+      within(unpaid)
+        .getAllByRole('link')
+        .find((link) => link !== deposit)
+        ?.getAttribute('href'),
+    );
+    expect(deposit.className).toContain('bg-primary');
+    for (const row of [first, cancelled, rejected]) {
+      expect(within(row).queryByRole('link', { name: /입금하기$/ })).toBeNull();
+    }
     expect(
       within(cancelled).getByRole('button', {
         name: 'ORD-261008-0002 다시 견적 받기',
@@ -183,11 +197,11 @@ describe('OrderHistory', () => {
       return [badge?.textContent, badge?.getAttribute('data-tone')];
     };
     expect(status(first)).toEqual(['제작 중', 'plain']);
-    expect(status(cancelled)).toEqual(['취소', 'muted']);
+    expect(status(cancelled)).toEqual(['주문 취소', 'muted']);
     expect(cancelled.textContent).not.toContain('결제 없음');
-    expect(status(unpaid)).toEqual(['결제 대기', 'warning']);
+    expect(status(unpaid)).toEqual(['입금 대기', 'warning']);
     // 취소 · 반려의 환불은 작은 글씨로 따로 두지 않고 한 줄로
-    expect(status(rejected)).toEqual(['반려 · 환불 대기', 'danger']);
+    expect(status(rejected)).toEqual(['진행 불가 · 환불 대기', 'danger']);
     for (const row of [first, cancelled, unpaid, rejected]) {
       expect(row.querySelectorAll('[data-slot=badge]')).toHaveLength(1);
     }
@@ -198,6 +212,10 @@ describe('OrderHistory', () => {
     // 좁은 화면용 카드도 같은 주문을 담는다
     const cards = screen.getByRole('list', { name: '주문 목록' });
     expect(within(cards).getAllByRole('listitem')).toHaveLength(4);
+    // 휴대폰 카드에도 입금 전 주문에만 입금하기
+    expect(
+      within(cards).getAllByRole('link', { name: /입금하기$/ }),
+    ).toHaveLength(1);
 
     // 고객 화면이라 배지는 장식 아이콘 없이 글자만 (docs/screens.md 5장 19번)
     expect(document.body.querySelector('[data-slot=badge] svg')).toBeNull();
@@ -223,7 +241,7 @@ describe('OrderHistory', () => {
     expect(second.textContent).not.toContain('undefined');
   });
 
-  it('출고한 주문은 출고일, 품목이 하나면 수량만, 긴 파일 이름은 가운데를 줄인다', async () => {
+  it('발송한 주문은 발송일, 품목이 하나면 수량만, 긴 파일 이름은 가운데를 줄인다', async () => {
     const longName =
       'phone_holder_with_cable_slot_and_magnetic_mount_bracket_rev12.stl';
     backend(() =>
@@ -250,7 +268,7 @@ describe('OrderHistory', () => {
     render(<OrderHistory />);
     const table = await screen.findByRole('table', { name: '주문 목록' });
     const [, shipped, long] = within(table).getAllByRole('row');
-    expect(shipped.textContent).toContain('2026-11-07 출고');
+    expect(shipped.textContent).toContain('2026-11-07 발송');
     expect(shipped.textContent).toContain('enclosure_a.stl · 1,200개');
     expect(shipped.textContent).not.toContain('외');
 
@@ -263,7 +281,7 @@ describe('OrderHistory', () => {
     const cards = within(
       screen.getByRole('list', { name: '주문 목록' }),
     ).getAllByRole('listitem');
-    expect(cards[0].textContent).toContain('2026-10-20 주문 · 2026-11-07 출고');
+    expect(cards[0].textContent).toContain('2026-10-20 주문 · 2026-11-07 발송');
     expect(cards[1].textContent).toContain(
       '2026-10-20 주문 · 예상 납기 2026-10-27',
     );
@@ -332,11 +350,11 @@ describe('OrderHistory', () => {
       '/orders?status=PRINTING&from=2026-10-01',
     );
 
-    chooseOption(statusSelect(), '출고');
+    chooseOption(statusSelect(), '발송 완료');
     expect(navigation.router.push).toHaveBeenLastCalledWith(
       '/orders?status=SHIPPED&from=2026-10-01',
     );
-    expect(statusSelect().textContent).toBe('출고');
+    expect(statusSelect().textContent).toBe('발송 완료');
 
     fireEvent.change(screen.getByLabelText('검색'), {
       target: { value: ' 0003 ' },
@@ -347,7 +365,7 @@ describe('OrderHistory', () => {
     );
   });
 
-  it('상태의 결제 대기는 결제 전 주문(paymentStatus=UNPAID)을 부른다', async () => {
+  it('상태의 입금 대기는 결제 전 주문(paymentStatus=UNPAID)을 부른다', async () => {
     navigation.search = 'paymentStatus=UNPAID';
     const calls = backend(() =>
       json(
@@ -362,19 +380,19 @@ describe('OrderHistory', () => {
       '/api/v1/orders?paymentStatus=UNPAID&page=1&size=20',
     );
     const select = statusSelect();
-    expect(select.textContent).toBe('결제 대기');
+    expect(select.textContent).toBe('입금 대기');
     // 고객이 할 일이라 전체 다음 맨 앞에 둔다
     expect(optionNames(select).slice(0, 3)).toEqual([
       '전체',
-      '결제 대기',
-      '접수',
+      '입금 대기',
+      '주문 접수',
     ]);
 
-    chooseOption(select, '접수');
+    chooseOption(select, '주문 접수');
     expect(navigation.router.push).toHaveBeenLastCalledWith(
       '/orders?status=RECEIVED',
     );
-    chooseOption(select, '결제 대기');
+    chooseOption(select, '입금 대기');
     expect(navigation.router.push).toHaveBeenLastCalledWith(
       '/orders?paymentStatus=UNPAID',
     );
@@ -392,7 +410,7 @@ describe('OrderHistory', () => {
     fireEvent.click(toggle);
     const select = statusSelect();
     // 고르면 목록이 닫히고 상태 칸으로 포커스가 돌아온다
-    chooseOption(select, '접수');
+    chooseOption(select, '주문 접수');
     expect(navigation.router.push).toHaveBeenLastCalledWith(
       '/orders?status=RECEIVED',
     );
@@ -402,7 +420,7 @@ describe('OrderHistory', () => {
     view.rerender(<OrderHistory />);
     expect(statusSelect()).toBe(select);
     expect(document.activeElement).toBe(select);
-    expect(select.textContent).toBe('접수');
+    expect(select.textContent).toBe('주문 접수');
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
 
     // 조회를 누르면 반영하고 다시 접는다
@@ -424,7 +442,7 @@ describe('OrderHistory', () => {
 
     navigation.search = 'paymentStatus=UNPAID';
     view.rerender(<OrderHistory />);
-    expect(statusSelect().textContent).toBe('결제 대기');
+    expect(statusSelect().textContent).toBe('입금 대기');
   });
 
   it('휴대폰에서는 조회 조건을 접어 두고 지금 조건을 한 줄로 보인다', async () => {
@@ -436,7 +454,7 @@ describe('OrderHistory', () => {
     const toggle = screen.getByRole('button', { name: /조회 조건/ });
     // 한쪽만 고른 기간은 '부터' · '까지'로, 검색은 '검색어'를 붙여 기호가 겹치지 않게 한다
     expect(toggle.textContent).toContain(
-      '결제 대기 · 2026-10-01부터 · 검색어 0003',
+      '입금 대기 · 2026-10-01부터 · 검색어 0003',
     );
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     const panel = document.getElementById(
@@ -462,7 +480,7 @@ describe('OrderHistory', () => {
     });
     const to = screen.getByLabelText('기간 종료');
     fireEvent.change(to, { target: { value: '2026-10-01' } });
-    chooseOption(statusSelect(), '접수');
+    chooseOption(statusSelect(), '주문 접수');
 
     expect(navigation.router.push).not.toHaveBeenCalled();
     expect(screen.queryByRole('listbox')).toBeNull();
@@ -471,7 +489,7 @@ describe('OrderHistory', () => {
     await waitFor(() => expect(document.activeElement).toBe(to));
     await new Promise((resolve) => setTimeout(resolve, 10));
     expect(document.activeElement).toBe(to);
-    expect(statusSelect().textContent).toBe('접수');
+    expect(statusSelect().textContent).toBe('주문 접수');
 
     // 다음에 열고 닫을 때는 다시 상태 칸으로 돌아온다
     const select = statusSelect();

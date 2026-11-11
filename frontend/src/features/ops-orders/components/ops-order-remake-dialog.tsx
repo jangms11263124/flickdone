@@ -16,7 +16,7 @@ import {
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { orderStatusDisplay } from '@/components/status/status-display';
+import { orderStatusName } from '@/components/status/status-display';
 import type { OrderDetail } from '@/features/orders/api/order-detail-api';
 import { acknowledgedRuleText } from '@/features/orders/utils/order-detail';
 import type { OpsRemake } from '../api/order-status-api';
@@ -58,7 +58,7 @@ const FAULTS: { value: RemakeFault; label: string; hint: string }[] = [
 ];
 
 const statusText = (status: OrderDetail['status']) =>
-  `${orderStatusDisplay(status, 'customer').label}(${status})`;
+  `${orderStatusName(status)}(${status})`;
 
 /**
  * 재제작 되돌림 대화상자 (제작 중 · 제작 완료 → 제작 대기, POST /orders/{orderNo}/status-events).
