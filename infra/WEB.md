@@ -483,7 +483,39 @@ CI 로그의 `Saved image files to ...`에서 정확한 폴더를 확인하고,
 Runner SSH 권한이 없다면 담당자에게 파일 전달을 요청하거나 후속 배포 작업에서 전송해야 한다.
 GitLab에는 대용량 파일을 업로드하지 않는다.
 
-#### CI에서 보관 폴더 준비
+#### 이미지 빌드 전 배포 서버 검사
+
+`dev-deploy`·`qa-deploy`는 `check-deploy-from-runner.sh`로 대상 웹 서버를 먼저 검사한다.
+SSH 서버 호스트키를 검증한 뒤 실제 `deploy` 계정으로 `check-deploy-target.py`를 실행한다.
+환경파일 내용과 Docker·Compose의 상세 오류는 로그에 출력하지 않는다. 권한 변경·파일 생성·컨테이너 교체·DB 작업도 하지 않는다.
+
+- 배포 폴더·releases·infra·Nginx 설정 폴더의 읽기·쓰기·진입 권한
+- Compose 환경파일과 교체 대상 설정 파일의 읽기·쓰기 권한, 백엔드 환경파일의 읽기 권한
+- Docker 엔진·Compose 사용 가능 여부와 웹 Compose 설정 유효성
+- 배포 폴더 및 Docker 저장소 파일시스템의 최소 7GiB 여유
+
+CPU 워커도 이미지 빌드 전에 같은 검사를 전용 서버에서 실행한다. 워커 환경파일 2개를 확인하고,
+이전 배포가 있으면 그 배포의 Compose 설정을 검사한다. 첫 배포는 기존 Compose 설정 검사를 생략한다.
+새 워커 이미지의 `--check-config`와 새 Compose 설정 검사는 기존대로 이미지 전송 후, 워커 교체 전에 수행한다.
+7GiB는 명백한 공간 부족을 차단하는 초기 하한이며, 새 이미지 크기·다른 작업의 공간 사용까지 보장하지 않는다.
+검사 이후에도 권한·디스크 상태는 변할 수 있어 기존 배포 시점 검사와 잠금은 유지한다.
+
+실패 시 `PREFLIGHT_FAILED`와 다음 원인을 확인한다. 실패하면 뒤의 이미지 빌드를 시작하지 않는다.
+
+| 오류 | 조치 |
+| --- | --- |
+| `BACKEND_ENV_UNREADABLE` | 서버 담당자가 백엔드 환경파일의 소유권·deploy 읽기 ACL 확인 |
+| `DEPLOY_DIRECTORY_ACCESS_DENIED` | 표시된 상대 경로의 deploy 쓰기·진입 권한 확인 |
+| `COMPOSE_ENV_ACCESS_DENIED`·`DEPLOY_CONFIG_ACCESS_DENIED` | 배포 시 갱신할 파일의 읽기·쓰기 권한 확인 |
+| `WORKER_ENV_UNREADABLE` | 워커 환경파일 준비 및 배포 계정 읽기 권한 확인 |
+| `DOCKER_UNAVAILABLE`·`COMPOSE_UNAVAILABLE` | Docker 서비스·계정 실행 권한·Compose 설치 확인 |
+| `DISK_FREE_BELOW_7_GIB` | 서버의 보관 파일·미사용 이미지 정책 점검 또는 용량 증설 |
+| `COMPOSE_CONFIG_INVALID` | 비밀값을 노출하지 않는 서버 터미널에서 Compose 설정 확인 |
+
+`backend.env`에 `chmod 600`을 적용하면 deploy ACL 항목이 남아도 ACL 마스크가 읽기를 막을 수 있다.
+비밀값 변경 후에는 실제 배포 계정의 읽기 가능 여부를 다시 확인한다. 권한 복구는 해당 서버·계정·파일에 승인된 범위에서 수행한다.
+
+#### Runner 보관 폴더 준비
 
 `runner-check`가 작업 계정의 홈 아래에 보관 폴더를 직접 만든다.
 관리자의 디렉터리 생성이나 Runner 서비스 재시작은 필요하지 않다.

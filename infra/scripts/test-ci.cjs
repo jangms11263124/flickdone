@@ -129,7 +129,9 @@ for (const name of ['dev-deploy', 'qa-deploy']) {
   assert.deepEqual(child.needs, [name]);
   assert.equal(child.trigger.include[0].job, name);
   assert.equal(child.trigger.strategy, 'depend');
-  assert.equal(ci[name].script[0], 'bash infra/scripts/build-release.sh');
+  const environment = name === 'dev-deploy' ? 'dev' : 'qa';
+  assert.equal(ci[name].script[0], `bash infra/scripts/check-deploy-from-runner.sh ${environment}`);
+  assert.equal(ci[name].script[1], 'bash infra/scripts/build-release.sh');
   assert.ok(
     ci[name].rules.every((rule) =>
       rule.if.includes('$CI_COMMIT_REF_PROTECTED == "true"'),
