@@ -18,6 +18,7 @@ AWS Caddy → Loki ← Grafana 로그인 후 조회
   이 파일은 컨테이너의 Grafana 계정이 읽을 수 있어야 한다. 현재 구성은 비공개 디렉터리 안의 읽기 전용 파일을 마운트한다.
 - `secrets/loki-password`에는 별도의 무작위 로그 전송 비밀번호를 권한 600으로 저장한다.
 - `secrets/ingest-auth.caddy`에는 해당 비밀번호의 bcrypt 해시를 사용한다. 평문 비밀번호를 넣지 않는다.
+- 게이트웨이 적용 전 `secrets/runner-metrics-auth.caddy`도 준비한다. `runner-metrics <bcrypt 해시>` 한 줄만 넣고 권한 600을 적용한다. 인증 블록은 Caddyfile에 유지하므로 계정 파일이 비어 있어도 인증을 우회할 수 없다. 기존 collector 인증과 공유하지 않으며 절차는 [RUNNER.md](RUNNER.md)를 따른다.
 
 ```caddyfile
 basic_auth {
@@ -173,3 +174,9 @@ CPU·메모리·디스크·컨테이너·HTTPS와 수집기 상태는 [METRICS.m
 문자열의 :json 포맷은 따옴표를 추가하지 않으므로 LogQL 문자열에는 :doublequote를 사용한다.
 수준 필터는 역슬래시 없는 경계 표현을 사용한다. 검색어에 실제 역슬래시를 찾을 때는 두 번 입력한다.
 검증 시 수동 JSON 직렬화 대신 실제 Grafana 문자열 포맷 동작을 재현해야 한다.
+
+Runner 자원 수집의 권한·변수·수동 설치·중지 절차는 [RUNNER.md](RUNNER.md)를 따른다.
+
+## 장애·복구 알림
+
+사이트 장애·수집 중단·디스크 및 메모리 부족의 Mattermost 알림은 [ALERTS.md](ALERTS.md)를 따른다.

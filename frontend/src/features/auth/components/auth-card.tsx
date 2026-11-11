@@ -8,7 +8,7 @@ type AuthMode = 'login' | 'signup';
  * 소셜 버튼 모양 (카카오 가이드의 모서리 12px = 입력 칸 모서리 토큰, 높이 48px. docs/screens.md 5장 17번).
  * 소셜 버튼을 숨긴 동안 로그인 · 가입 제출 버튼은 다른 화면처럼 알약형이다. 소셜을 붙일 때 둘을 다시 맞춘다 (docs/ui-rules.md 2.4)
  */
-export const AUTH_BUTTON_SHAPE = 'min-h-12 w-full rounded-field';
+export const AUTH_BUTTON_SHAPE = 'min-h-11 w-full rounded-field';
 
 type IntroStep = { readonly title: string; readonly detail: string };
 type IntroContent = {

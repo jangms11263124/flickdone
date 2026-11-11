@@ -209,7 +209,7 @@ export function HistoryFilterForm({
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen((now) => !now)}
-        className="flex min-h-12 items-center justify-between gap-3 rounded-card border border-border bg-card px-4 text-left text-body transition-colors hover:bg-secondary md:hidden"
+        className="flex min-h-11 items-center justify-between gap-3 rounded-card border border-border bg-card px-4 text-left text-body transition-colors hover:bg-secondary md:hidden"
       >
         <span className="flex min-w-0 gap-2">
           <span className="shrink-0 font-semibold">조회 조건</span>

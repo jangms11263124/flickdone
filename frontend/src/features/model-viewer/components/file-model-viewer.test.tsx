@@ -61,6 +61,26 @@ afterEach(() => {
 });
 
 describe('파일 API와 실제 뷰어 로딩 연결', () => {
+  it.each(['ORIGINAL', 'PREVIEW'] as const)(
+    '모델 제작 결과의 %s STL에 서버가 지정한 Z-up 보정을 전달한다',
+    async (source) => {
+      fakeBackend({
+        ...routes(),
+        'GET /api/v1/files/fil_1': () =>
+          json(200, { ...previewFile, format: 'STL' }),
+        [URL_REQUEST]: () =>
+          json(200, { ...previewDownload(source), upAxis: 'Z' }),
+      });
+      render(<FileModelViewer {...props} />);
+      await screen.findByTestId('scene');
+      expect(parseModel).toHaveBeenCalledWith(
+        expect.any(ArrayBuffer),
+        'stl',
+        'Z',
+      );
+    },
+  );
+
   it.each(['PREVIEW', 'ORIGINAL'] as const)(
     '%s의 실제 형식으로 로더를 고르고 원본 단위와 mm 측정을 섞지 않는다',
     async (source) => {

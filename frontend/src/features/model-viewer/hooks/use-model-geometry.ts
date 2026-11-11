@@ -8,6 +8,7 @@ type Loaded = {
   /** 이 결과를 받은 모델 key · 형식 · 주소 */
   key: string;
   format: ViewerModel['format'];
+  upAxis: ViewerModel['upAxis'];
   url: string;
   preview: PreviewGeometry | null;
   error: ModelLoadFailure | null;
@@ -31,7 +32,8 @@ export function useModelGeometry(
   const sameModel =
     loaded !== null &&
     loaded.key === model.key &&
-    loaded.format === model.format;
+    loaded.format === model.format &&
+    loaded.upAxis === model.upAxis;
   const drawn = sameModel && loaded.preview !== null;
 
   useEffect(() => {
@@ -52,15 +54,16 @@ export function useModelGeometry(
           );
         const buffer = await response.arrayBuffer();
         if (controller.signal.aborted) return;
-        const preview = await parseModel(buffer, model.format).catch(
-          (error: unknown) => {
-            throw new Error(
-              error instanceof Error && error.message === 'MODEL_TOO_COMPLEX'
-                ? 'MODEL_TOO_COMPLEX'
-                : 'INVALID_MODEL',
-            );
-          },
-        );
+        const parsed = model.upAxis
+          ? parseModel(buffer, model.format, model.upAxis)
+          : parseModel(buffer, model.format);
+        const preview = await parsed.catch((error: unknown) => {
+          throw new Error(
+            error instanceof Error && error.message === 'MODEL_TOO_COMPLEX'
+              ? 'MODEL_TOO_COMPLEX'
+              : 'INVALID_MODEL',
+          );
+        });
         if (controller.signal.aborted) {
           preview.geometry.dispose();
           return;
@@ -68,6 +71,7 @@ export function useModelGeometry(
         setLoaded({
           key: model.key,
           format: model.format,
+          upAxis: model.upAxis,
           url,
           preview,
           error: null,
@@ -84,6 +88,7 @@ export function useModelGeometry(
         setLoaded({
           key: model.key,
           format: model.format,
+          upAxis: model.upAxis,
           url,
           preview: null,
           error: reason,
@@ -93,7 +98,7 @@ export function useModelGeometry(
     }
     void load();
     return () => controller.abort();
-  }, [model.key, model.url, model.format, drawn]);
+  }, [model.key, model.url, model.format, model.upAxis, drawn]);
 
   // 그린 모양은 다른 모양으로 바뀌거나 뷰어가 사라질 때 GPU 자원을 돌려줍니다.
   const geometry = loaded?.preview?.geometry;

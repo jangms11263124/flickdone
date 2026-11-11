@@ -56,6 +56,7 @@ function meshGeometry(root: Object3D): BufferGeometry {
 export async function parseModel(
   buffer: ArrayBuffer,
   format: ViewerModel['format'],
+  upAxis?: ViewerModel['upAxis'],
 ): Promise<PreviewGeometry> {
   let geometry: BufferGeometry;
   if (format === 'stl') {
@@ -73,6 +74,8 @@ export async function parseModel(
     );
   }
   try {
+    // CPU 결과 STL(Z-up)을 preview.glb와 같은 Y-up으로 표시한다. 출력 파일·측정값은 바꾸지 않는다.
+    if (upAxis === 'Z') geometry.rotateX(-Math.PI / 2);
     const position = geometry.getAttribute('position');
     if (!position || position.count < 3 || position.count % 3 !== 0) {
       throw new Error('INVALID_MODEL');
