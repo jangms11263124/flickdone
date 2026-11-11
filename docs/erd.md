@@ -297,6 +297,7 @@ erDiagram
 | `has_enclosed_cavity` | bool | |
 | `measurement_status` | jsonb nullable | DFM-02: 측정 상태·근거 보관. 기존 행은 NULL 유지하며 부재 확인으로 추정하지 않음 |
 | `features` | jsonb | RAG용 특징값 원본 |
+| `pin_split` | jsonb nullable | 핀 분리 요약 `{ state, p01State, minimumPinWidthMm }` (AI [318](ai/318-pinsplit-contract.md)). 워커가 그대로 저장, 모양이 다르면 null. 저장 전 분석은 null (`0026`, 결정 DFM-11) |
 | `embedding` | vector | 특징 벡터 (활성 버전으로 생성). **미정**: 차원·구성 (AI 담당 확인) |
 | `embedding_version` | varchar | `embedding`을 만든 버전. 활성 버전과 다르면 다시 생성 |
 | `preview_storage_key` | varchar | 원본이 10MiB를 넘으면 간략화한 미리보기 메시. 아니면 null |
@@ -806,6 +807,7 @@ RETURNING j.attempt_id, j.attempt_deadline_at - clock_timestamp() AS remaining,
 | `quote_revision_item_id` | uuid FK → quote_revision_items | |
 | `rule_code` | dfm_rule_code | `BUILD_VOLUME` `MESH_ERROR` `MIN_WALL` `MIN_FEATURE` `OVERHANG` `ENCLOSED_CAVITY` |
 | `verdict` | dfm_verdict | `PASS` `WARN` `FAIL` |
+| `ack_required` | bool NOT NULL default true | WARN일 때 주문 동의 대상인지. 뺀 핀이 없는 미측정 MIN_FEATURE 안내만 false. 기존 행은 true (`0026`, 결정 DFM-11) |
 | `measured_value` | numeric | |
 | `threshold` | numeric | |
 | `explanation` | text | 고객용 설명 |

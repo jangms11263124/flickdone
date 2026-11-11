@@ -183,6 +183,13 @@
       "when": 1794292605252,
       "tag": "0025_exhibits",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1794323063145,
+      "tag": "0026_pin_split_feature_ack",
+      "breakpoints": true
     }
   ]
 }

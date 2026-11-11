@@ -30,7 +30,7 @@ export type DfmAnalysisRecord = Pick<
   | 'minFeatureMm'
   | 'hasEnclosedCavity'
 > &
-  Partial<Pick<Row, 'measurementStatus'>>;
+  Partial<Pick<Row, 'measurementStatus' | 'pinSplit'>>;
 export type DfmItemContext = Pick<DfmInput, 'itemNo' | 'materialCode'> & {
   fileId: string;
   quoteItemId: string;
@@ -88,6 +88,7 @@ export function evaluateMeshAnalysis(
             wallLocalMinMm: row.wallLocalMinMm,
             minFeatureMm: row.minFeatureMm,
             measurementStatus: row.measurementStatus,
+            pinSplit: row.pinSplit,
             hasEnclosedCavity: row.hasEnclosedCavity,
           }
         : null,

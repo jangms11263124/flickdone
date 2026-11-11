@@ -24,6 +24,7 @@ import {
 import { dfmMeasurementsSchema, dfmSourceSchema } from './dfm.schema';
 import type { DfmEvaluationOptions } from './measurement-status.schema';
 import { assessMinFeature } from './min-feature-measurement';
+import { assessPinSplit } from './pin-split';
 import { VERIFIED_FEATURE_PROFILES } from './verified-feature-profiles';
 import { assessWallLocal } from './wall-local-measurement';
 
@@ -158,11 +159,12 @@ function scalarChecks(
     checks.push(
       checkVerifiedFeatureAbsence(new Decimal(limits.min_feature_warn_mm)),
     );
-  else if (facts.featureNotRun)
+  else if (facts.featureNotRun) {
+    const limit = new Decimal(limits.min_feature_warn_mm);
     checks.push(
-      checkUnmeasuredFeature(new Decimal(limits.min_feature_warn_mm)),
+      checkUnmeasuredFeature(limit, assessPinSplit(a.pinSplit, limit)),
     );
-  else if (a.minFeatureMm === null) missing.add('minFeatureMm');
+  } else if (a.minFeatureMm === null) missing.add('minFeatureMm');
   else
     checks.push(
       checkMinFeature(a.minFeatureMm, new Decimal(limits.min_feature_warn_mm)),

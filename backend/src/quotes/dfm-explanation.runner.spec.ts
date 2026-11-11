@@ -125,6 +125,43 @@ describe('DFM 설명 차례 처리 (공용 AI 대기열 보호)', () => {
     expect(state.calls).toBe(1);
   });
 
+  it('핀 분리로 나눈 미세 피처 WARN은 설명하지 않는다 (DFM-11)', async () => {
+    const pin: DfmCheck = {
+      ruleCode: 'MIN_FEATURE',
+      verdict: 'WARN',
+      measured: null,
+      threshold: 0.3,
+      rawMeasured: null,
+      unit: 'MM',
+      explanation: '가는 핀이 있어요. 굵기를 다 재지 못해 확인이 필요해요.',
+      pinSplit: 'PIN_UNSIZED',
+    };
+    const requests: string[] = [];
+    const model = {
+      complete: (request: ExplanationRequest) => {
+        requests.push(JSON.stringify(request));
+        return Promise.resolve({
+          rawOutput: request.requestId,
+          model: 'm',
+          latencyMs: 1,
+        });
+      },
+    };
+    const runner = new DfmExplanationRunner(db, model);
+    const onlyPin = job(1);
+    onlyPin.items[0]!.checks = [pin];
+    runner.start(onlyPin);
+    await runner.settled();
+    expect(requests).toEqual([]);
+    const mixed = job(1);
+    mixed.items[0]!.checks = [warn, pin];
+    runner.start(mixed);
+    await runner.settled();
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toContain('MIN_WALL');
+    expect(requests[0]).not.toContain('MIN_FEATURE');
+  });
+
   it('밀린 설명이 상한이면 새 품목은 부르지 않고 기본 문구로 둔다', async () => {
     const { model, state, release } = gatedModel();
     const runner = new DfmExplanationRunner(db, model);

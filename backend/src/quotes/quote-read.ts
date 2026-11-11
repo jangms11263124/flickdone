@@ -126,6 +126,7 @@ async function readRevision(
           threshold: num(c.threshold),
           explanation: c.explanation ?? '',
           explanationSource: c.explanationSource,
+          ackRequired: c.verdict === 'WARN' && c.ackRequired,
         })),
     },
   }));
