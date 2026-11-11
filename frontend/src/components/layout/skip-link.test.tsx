@@ -14,7 +14,7 @@ describe('SkipLink', () => {
         <main id={MAIN_CONTENT_ID}>본문</main>
       </>,
     );
-    const link = screen.getByRole('link', { name: '본문으로 바로가기' });
+    const link = screen.getByRole('link', { name: '본문 바로가기' });
     expect(link.getAttribute('href')).toBe(`#${MAIN_CONTENT_ID}`);
 
     const notPrevented = fireEvent.click(link);
@@ -32,7 +32,7 @@ describe('SkipLink', () => {
     render(<SkipLink />);
 
     expect(
-      fireEvent.click(screen.getByRole('link', { name: '본문으로 바로가기' })),
+      fireEvent.click(screen.getByRole('link', { name: '본문 바로가기' })),
     ).toBe(true);
   });
 });

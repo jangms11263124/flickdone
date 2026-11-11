@@ -26,7 +26,7 @@ export function SkipLink() {
       // not-sr-only가 안쪽 여백을 0으로 되돌려 여백은 포커스 때 다시 준다
       className="sr-only rounded-button border border-input bg-background text-label font-bold text-foreground focus:not-sr-only focus:fixed focus:top-2 focus:left-4 focus:z-50 focus:inline-flex focus:min-h-11 focus:items-center focus:px-4 focus:whitespace-nowrap md:focus:top-2.5 md:focus:left-8"
     >
-      본문으로 바로가기
+      본문 바로가기
     </a>
   );
 }
