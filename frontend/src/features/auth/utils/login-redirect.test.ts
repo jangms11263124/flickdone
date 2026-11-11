@@ -99,6 +99,9 @@ describe('loginHref · signupHref', () => {
     expect(loginHref('/quotes/Q-1', 'view')).toBe(
       '/login?next=%2Fquotes%2FQ-1&reason=view',
     );
+    expect(signupHref('/quotes/Q-1/edit', 'review')).toBe(
+      '/signup?next=%2Fquotes%2FQ-1%2Fedit&reason=review',
+    );
   });
 
   it('돌아올 주소가 없으면 화면 주소만', () => {

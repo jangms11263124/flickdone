@@ -27,13 +27,13 @@ describe('loginFailure', () => {
     });
   });
 
-  it('호출 제한은 잠시 후 다시 시도 안내', () => {
+  it('호출 제한은 서버 오류와 달리 기다릴 시간(최대 5분)을 붙인다', () => {
     expect(
       loginFailure(
         new ApiError(429, 'RATE_LIMITED', '', { reason: 'LOGIN_THROTTLED' }),
       ),
     ).toEqual({
-      message: '잠시 후 다시 로그인해주세요.',
+      message: '잠시 후 다시 로그인해주세요. 최대 5분이 걸려요.',
     });
   });
 
@@ -64,9 +64,9 @@ describe('signupFailure', () => {
     ).toEqual({ message: '이미 가입한 이메일이에요.', field: 'email' });
   });
 
-  it('호출 제한은 잠시 후 다시 시도 안내', () => {
+  it('호출 제한은 서버 오류와 달리 기다릴 시간(최대 1시간)을 붙인다', () => {
     expect(signupFailure(new ApiError(429, 'RATE_LIMITED', ''))).toEqual({
-      message: '잠시 후 다시 가입해주세요.',
+      message: '잠시 후 다시 가입해주세요. 최대 1시간이 걸려요.',
     });
   });
 

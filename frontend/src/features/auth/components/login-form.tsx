@@ -11,13 +11,11 @@ import {
 import { flushSync } from 'react-dom';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { Info } from 'lucide-react';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { PasswordInput } from '@/components/ui/password-input';
-import { Sentences } from '@/components/ui/sentences';
 import { requestLogin } from '../api/auth-api';
 import { useHandedOverEmail } from '../hooks/use-handed-over-email';
 import { useSignedInRedirect } from '../hooks/use-signed-in-redirect';
@@ -39,10 +37,11 @@ import { focusField } from '../utils/focus-field';
 import { loginNotice } from '../utils/login-notice';
 import {
   PASSWORD_RESET_PATH,
+  isLoginReason,
   quoteNoFromNext,
   signupHref,
 } from '../utils/login-redirect';
-import { AuthCard, FormAlert } from './auth-card';
+import { AuthCard, FormAlert, FormNotice } from './auth-card';
 import { SocialSignIn } from './social-sign-in';
 
 /** 비밀번호만 비운다(이메일은 남긴다). 이미 비었으면 그대로 */
@@ -58,8 +57,11 @@ const withoutPassword = (current: LoginValues): LoginValues =>
 export function LoginForm() {
   const searchParams = useSearchParams();
   const next = searchParams.get('next');
+  const reasonParam = searchParams.get('reason');
+  // 가입 화면으로 넘길 이유(review · view)만 거른다. 비밀번호 변경 등은 안내에만 쓴다
+  const reason = isLoginReason(reasonParam) ? reasonParam : undefined;
   const signedIn = useSignedInRedirect(next);
-  const notice = loginNotice(next, searchParams.get('reason'));
+  const notice = loginNotice(next, reasonParam);
   const formRef = useRef<HTMLFormElement>(null);
   // 같은 틱에 두 번 제출돼도 요청은 하나만 (버튼이 잠기기 전)
   const submitting = useRef(false);
@@ -151,16 +153,7 @@ export function LoginForm() {
 
   return (
     <AuthCard mode="login">
-      {notice && (
-        <p className="flex items-start gap-2 rounded-field bg-info-bg px-3 py-2.5 text-label">
-          <Info
-            className="mt-0.5 size-4 shrink-0 text-info"
-            aria-hidden="true"
-          />
-          {/* 두 문장이면(비밀번호를 바꾼 뒤) 문장마다 줄을 바꾼다 (docs/ui-rules.md 6.3) */}
-          <Sentences text={notice} />
-        </p>
-      )}
+      {notice && <FormNotice>{notice}</FormNotice>}
 
       {/* 화면이 준비되기 전에 제출돼도 비밀번호가 주소(GET)에 붙지 않게 POST로 둔다 */}
       <form
@@ -177,7 +170,7 @@ export function LoginForm() {
             autoComplete="email"
             autoCapitalize="none"
             spellCheck={false}
-            placeholder="name@company.com"
+            placeholder="name@example.com"
             value={values.email}
             onChange={change('email')}
           />
@@ -218,7 +211,8 @@ export function LoginForm() {
               formError === INVALID_CREDENTIALS_MESSAGE && (
                 <Link
                   href={PASSWORD_RESET_PATH}
-                  className="font-semibold underline underline-offset-4"
+                  // 문장 아래 줄 링크라 줄 높이는 두고, 누르는 영역만 위아래로 넓힌다(44px)
+                  className="relative font-semibold underline underline-offset-4 after:absolute after:-inset-x-2 after:-inset-y-3.5"
                 >
                   비밀번호 찾기
                 </Link>
@@ -245,7 +239,7 @@ export function LoginForm() {
       <p className="text-center text-label text-muted-foreground">
         처음이세요?{' '}
         <Link
-          href={signupHref(next)}
+          href={signupHref(next, reason)}
           // 문장 안 링크라 줄 높이는 두고, 누르는 영역만 위아래로 넓힌다(44px)
           className="relative font-semibold text-foreground underline underline-offset-4 after:absolute after:-inset-x-2 after:-inset-y-3.5"
         >
