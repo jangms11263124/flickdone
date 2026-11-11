@@ -13,6 +13,7 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Money } from '@/components/ui/amount';
+import { BreakableName } from '@/components/ui/breakable-name';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Sentences } from '@/components/ui/sentences';
 import { PrivacyConsent } from '@/features/auth/components/privacy-consent';
@@ -427,22 +428,6 @@ function OrderForm({
 const WARNING_NOTE =
   '다른 이유로 출력에 실패하면 무료로 다시 만들어요. 확인한 경고 때문에 실패하면 다시 만드는 비용이 들고 납기가 늦어져요.';
 
-/** 긴 파일 이름은 _ · - · . 뒤에서만 줄을 바꾼다(단어 중간에서 끊지 않게) */
-function breakableName(text: string) {
-  // 같은 조각이 되풀이될 수 있어 글자 위치를 키로 쓴다
-  let start = 0;
-  return text.split(/(?<=[_.-])/).map((part) => {
-    const key = start;
-    start += part.length;
-    return (
-      <span key={key}>
-        {key > 0 && <wbr />}
-        {part}
-      </span>
-    );
-  });
-}
-
 /**
  * 품목 · 경고 확인. 품목 줄 바로 아래 그 품목의 경고(WARN)를 하나씩 체크하고, 모두 체크해야 주문을 확정할 수 있다
  * (docs/screens.md 1장 05-3). 경고를 고치려면 견적서의 조건 바꾸기(05-2)로 간다 (docs/ui-rules.md 3.14)
@@ -523,7 +508,7 @@ function OrderItems({
                 {/* 나눌 곳(_ · - · .)이 없는 긴 이름은 칸 끝에서 끊어 가로로 넘치지 않게 */}
                 <p className="min-w-0 text-body [overflow-wrap:break-word]">
                   <span className="font-mono font-semibold">
-                    {breakableName(itemTitle(item))}
+                    <BreakableName name={itemTitle(item)} />
                   </span>{' '}
                   <span className="text-muted-foreground">
                     {parts.join(' · ')}

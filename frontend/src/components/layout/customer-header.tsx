@@ -28,6 +28,7 @@ import {
   CUSTOMER_NAV,
   MY_ACCOUNT_PATH,
   headerLoginHref,
+  isAuthFormPage,
   isQuoteEditing,
   navAriaCurrent,
 } from './customer-nav';
@@ -39,6 +40,7 @@ const BAR_CLASS =
 
 /**
  * 고객 헤더 (01 ~ 08, docs/screens.md 2장). 로고 · 견적 받기 · 내 주문 · 견적 · 만들던 견적(최근 견적의 품목 수) · 로그인 상태/로그아웃.
+ * 로그인 · 가입 · 비밀번호 찾기에서는 카드가 그 화면의 할 일이라 '로그인'을 두지 않는다 (docs/ui-rules.md 3.16).
  * 휴대폰(md 미만)은 메뉴 버튼으로 여닫고, 열린 메뉴는 본문을 아래로 밀어 겹치지 않는다.
  * 동적 경로(/orders/[orderNo] 등)는 주소가 요청 때 정해져 미리 렌더링할 때는 로고만 있는 헤더를 둔다 (Cache Components)
  */
@@ -136,10 +138,9 @@ function CustomerHeaderContent() {
           로그아웃
         </Button>
       </>
-    ) : (
+    ) : isAuthFormPage(pathname) ? null : (
       <Link
         href={headerLoginHref(pathname)}
-        aria-current={pathname === LOGIN_PATH ? 'page' : undefined}
         className={cn(buttonVariants({ variant: 'quiet' }), 'px-3')}
       >
         로그인
@@ -218,14 +219,17 @@ function CustomerHeaderContent() {
             })}
           </ul>
         </nav>
-        <div className="flex flex-col items-start gap-3 border-t border-border px-4 py-3">
-          {draft && <DraftQuoteLink {...draft} />}
-          {account && (
-            <div className="flex w-full min-w-0 items-center gap-2.5">
-              {account}
-            </div>
-          )}
-        </div>
+        {/* 아래 칸에 둘 것이 없으면(인증 화면의 비회원) 빈 칸을 그리지 않는다. 세션 확인 중에는 자리를 잡아 둬 칸이 늦게 끼어들지 않게 한다 */}
+        {(draft || account || status === 'loading') && (
+          <div className="flex flex-col items-start gap-3 border-t border-border px-4 py-3">
+            {draft && <DraftQuoteLink {...draft} />}
+            {account && (
+              <div className="flex w-full min-w-0 items-center gap-2.5">
+                {account}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* 바로 위 '로그아웃'과 같은 일을 하는 버튼을 또 두지 않고 문구로 가리킨다.
