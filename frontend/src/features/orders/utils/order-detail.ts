@@ -126,6 +126,25 @@ export function remakeChargeTotal(order: Pick<OrderDetail, 'remakeCharge'>) {
   return order.remakeCharge.totalKrw + order.remakeCharge.vatKrw;
 }
 
+/** 재제작 추가 청구에서 아직 입금하지 않은 금액(청구 합계 − 결제한 금액, 0 아래로는 없다) */
+export function remakeAmountDue(order: Pick<OrderDetail, 'remakeCharge'>) {
+  return Math.max(0, remakeChargeTotal(order) - order.remakeCharge.paidKrw);
+}
+
+/**
+ * 고객이 입금해야 하는 재제작 추가 금액. 추가 결제를 기다리는 동안(pending)이고 남은 금액이 있을 때만 그 금액, 아니면 null.
+ * 이때 주문 대금은 이미 결제해(PAID) 주문 대금 입금 안내(shouldAskPayment)는 켜지지 않는다
+ */
+export function remakeDepositAmount(
+  order: Pick<OrderDetail, 'status' | 'remakeCharge'>,
+) {
+  if (!order.remakeCharge.pending || ENDED_STATUSES.has(order.status)) {
+    return null;
+  }
+  const due = remakeAmountDue(order);
+  return due > 0 ? due : null;
+}
+
 const ENDED_STATUSES = new Set<OrderDetail['status']>([
   'CANCELLED',
   'REJECTED',
@@ -200,9 +219,12 @@ function endedMoneyText(
 
 /**
  * 07 제목 아래 한 줄: 제목(지금 상황)이 말하지 않은 것 — 고객이 할 일, 언제 받는지, 돈이 어떻게 됐는지.
- * 결제 안내(askPayment)가 켜지면 입금이 유일한 할 일이라 금액과 함께 그것만 말한다.
+ * 결제 안내(askPayment)가 켜지면 입금이 유일한 할 일이라 기한 · 금액과 함께 그것만 말한다.
+ * 기한이 지났으면(paymentOverdue) 그 사실을 말한다. 지나도 자동 취소는 없어 계좌는 그대로 보인다(OrderStatusSummary).
+ * 재제작 추가 결제를 기다리면 그 금액을 입금하라고 말한다.
  * expectedDueDate는 주문 목록 응답의 예상 납기(KST 날짜, 상세 응답에는 없다). 못 받았으면 null이고 날짜 없이 말한다.
- * 예상 납기는 주문일 + 제작 기간이라 제작이 밀리거나 입금이 늦으면 오늘(KST)보다 앞설 수 있다. 지난 날짜는 약속처럼 보이지 않게 날짜 없이 말한다
+ * 예상 납기는 주문일 + 제작 기간이라 제작이 밀리면 오늘(KST)보다 앞설 수 있다. 지난 날짜는 약속처럼 보이지 않게
+ * 날짜를 지우고 '예상보다 늦어지고 있어요'로 알린다(견적 검토의 예상 회신과 같은 말, docs/ui-rules.md 5.14)
  */
 export function orderSummaryText(
   order: Pick<
@@ -212,34 +234,48 @@ export function orderSummaryText(
     | 'chargeAmount'
     | 'statusOccurredAt'
     | 'remakeCharge'
+    | 'paymentDueDate'
+    | 'paymentOverdue'
   >,
   askPayment: boolean,
   expectedDueDate: string | null = null,
   today: string = formatKstDate(new Date().toISOString()),
+  /** 재제작 추가 금액 입금을 말해도 되는지. 상세가 최신이 아니면 이미 낸 돈을 다시 내라고 하지 않게 false */
+  askRemakePayment = true,
 ): string | null {
-  if (askPayment) return `${formatMoney(order.chargeAmount)}을 입금해주세요`;
+  if (askPayment) {
+    const money = formatMoney(order.chargeAmount);
+    if (order.paymentOverdue) return '입금 기한이 지났어요';
+    return order.paymentDueDate
+      ? `${formatDate(order.paymentDueDate)}까지 ${money}을 입금해주세요`
+      : `${money}을 입금해주세요`;
+  }
+  const remakeDeposit = askRemakePayment ? remakeDepositAmount(order) : null;
+  if (remakeDeposit !== null) {
+    return `추가 금액 ${formatMoney(remakeDeposit)}을 입금해주세요`;
+  }
   // 둘 다 'YYYY-MM-DD'라 글자 비교가 날짜 비교와 같다
-  const due =
-    expectedDueDate && expectedDueDate >= today
-      ? `${formatDate(expectedDueDate)}쯤 보내드려요`
-      : null;
+  const late = expectedDueDate !== null && expectedDueDate < today;
+  const due = late
+    ? '예상보다 늦어지고 있어요'
+    : expectedDueDate && `${formatDate(expectedDueDate)}쯤 보내드려요`;
   switch (order.status) {
     case 'CANCELLED':
     case 'REJECTED':
       return endedMoneyText(order);
     case 'RECEIVED':
       if (order.paymentStatus === 'UNPAID') return null;
-      return due ?? '곧 파일을 확인해요';
+      return due || '곧 파일을 확인해요';
     case 'REVIEWING':
-      return due;
+      return due || null;
     case 'QUEUED':
       return order.remakeCharge.pending
         ? '추가 결제가 확인되면 다시 만들어요'
-        : due;
+        : due || null;
     case 'PRINTING':
       // printingStartedAt은 처음 출력한 때라 재제작 뒤에는 옛 날짜다. 지금 출력에 들어간 때는 statusOccurredAt
       return (
-        due ?? `${kstDateText(order.statusOccurredAt)}에 출력을 시작했어요`
+        due || `${kstDateText(order.statusOccurredAt)}에 출력을 시작했어요`
       );
     case 'COMPLETED':
       return '곧 보내드려요';

@@ -18,17 +18,68 @@ describe('주문 금액 카드 (S15P31D110-326)', () => {
   });
 
   it('고객 화면은 공급가를 부가세 전 금액, 날짜를 요일까지 쓴다', () => {
-    render(<OrderAmountCard order={order} audience="customer" />);
+    render(
+      <OrderAmountCard
+        order={{ ...order, paymentStatus: 'UNPAID' }}
+        audience="customer"
+      />,
+    );
 
     expect(amountText()).toContain('부가세 전 금액');
     expect(amountText()).not.toContain('공급가');
     expect(amountText()).toContain('희망 납기11월 20일 (금)');
-    expect(amountText()).toContain('재제작 예상 납기11월 14일 (토)');
+  });
+
+  it('고객 화면의 납기는 희망 납기와, 결제한 진행 중이면 예상 발송일 (S15P31D110-348)', () => {
+    const { unmount } = render(
+      <OrderAmountCard
+        order={{ ...order, paymentStatus: 'UNPAID' }}
+        audience="customer"
+      />,
+    );
+    expect(amountText()).not.toContain('제작 기간');
+    expect(amountText()).not.toContain('재제작 예상 납기');
+    unmount();
+
+    const paid = render(
+      <OrderAmountCard
+        order={order}
+        audience="customer"
+        expectedDueDate="2026-11-13"
+        today="2026-11-11"
+      />,
+    );
+    expect(amountText()).toContain('희망 납기11월 20일 (금)');
+    expect(amountText()).toContain('예상 발송11월 13일 (금)');
+    paid.unmount();
+
+    // 지난 예상 발송일은 보이지 않는다(제목 아래 한 줄이 늦어짐을 알린다)
+    render(
+      <OrderAmountCard
+        order={order}
+        audience="customer"
+        expectedDueDate="2026-11-10"
+        today="2026-11-11"
+      />,
+    );
+    expect(amountText()).not.toContain('예상 발송');
   });
 
   it('고객 화면은 청구 금액을 맨 위에 크게 두고, 구성은 견적서와 같은 금액 구성 접기 안에 둔다 (S15P31D110-333)', () => {
-    render(<OrderAmountCard order={order} audience="customer" />);
+    const { unmount } = render(
+      <OrderAmountCard
+        order={{ ...order, paymentStatus: 'UNPAID' }}
+        audience="customer"
+      />,
+    );
+    expect(
+      screen
+        .getByRole('region', { name: '주문 금액' })
+        .querySelector('dl .text-price'),
+    ).not.toBeNull();
+    unmount();
 
+    render(<OrderAmountCard order={order} audience="customer" />);
     const card = screen.getByRole('region', { name: '주문 금액' });
     const top = card.querySelector('dl')!;
     expect(top.textContent).toBe('청구 금액부가세 포함1,821,160원');

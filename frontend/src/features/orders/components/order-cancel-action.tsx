@@ -173,15 +173,17 @@ export function OrderCancelAction({
         }}
       >
         {cancellable && !result && (
-          <DialogTrigger asChild>
-            <Button
-              variant="quiet"
-              className="justify-self-end"
-              disabled={stale}
-            >
-              주문 취소
-            </Button>
-          </DialogTrigger>
+          // 언제까지 취소할 수 있는지 취소할 수 없게 되기 전에 알린다(파일 확인을 시작하면 취소할 수 없다)
+          <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+            <p className="text-label text-muted-foreground">
+              파일 확인이 끝나기 전까지 취소할 수 있어요
+            </p>
+            <DialogTrigger asChild>
+              <Button variant="quiet" disabled={stale}>
+                주문 취소
+              </Button>
+            </DialogTrigger>
+          </div>
         )}
         <DialogContent
           onCloseAutoFocus={(event) => {
