@@ -26,7 +26,7 @@ import {
   isInterpretationMismatch,
 } from '../utils/job-messages';
 import type { GenRecord, GenRestore } from '../utils/gen-session';
-import { sentTexts } from '../utils/sent-texts';
+import { joinTexts, sentTexts } from '../utils/sent-texts';
 import {
   addVersion,
   hasResult,
@@ -410,16 +410,13 @@ export function useTextToModel({
     if (state.step !== 'reply' && state.step !== 'confirm') {
       return Promise.resolve(false);
     }
-    const added = more.trim();
-    const text = `${state.text} ${added}`;
+    const parts = [...sentTexts(state.text, state.parts), more.trim()];
+    const text = joinTexts(parts);
     if (text.length > MAX_MODEL_TEXT) {
       setInterpretError('글을 더 짧게 써주세요.');
       return Promise.resolve(false);
     }
-    return run(text, state.base, [
-      ...sentTexts(state.text, state.parts),
-      added,
-    ]);
+    return run(text, state.base, parts);
   };
 
   /** 다 만든 모양(모델 칸에서 고른 것)을 말로 고친다: 수정 N이 된다 */

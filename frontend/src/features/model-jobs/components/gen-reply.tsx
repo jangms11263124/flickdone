@@ -5,6 +5,7 @@ import { ChatComposer } from '@/components/chat/chat-composer';
 import { Button } from '@/components/ui/button';
 import { Sentences } from '@/components/ui/sentences';
 import { MAX_MODEL_TEXT, type ModelInterpretation } from '../api/contract';
+import { joinTexts } from '../utils/sent-texts';
 
 /** 하지 않는 요청의 이유 코드별 제목 (계약 3장 UNSUPPORTED, 안전 검사 거절은 S15P31D110-227에서 이름 확정) */
 const UNSUPPORTED_TITLE: Record<string, string> = {
@@ -116,7 +117,7 @@ function ClarifyCard({
   const unique = [...new Set(questions)];
   const send = (answer: string) => {
     // 처음 글에 덧붙여 보내므로 합친 길이를 본다
-    if (`${text} ${answer}`.length > MAX_MODEL_TEXT) {
+    if (joinTexts([text, answer]).length > MAX_MODEL_TEXT) {
       setError('답을 더 짧게 써주세요');
       return;
     }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sentTexts } from './sent-texts';
+import { joinTexts, sentTexts } from './sent-texts';
 
 describe('sentTexts', () => {
   it('보낸 차례대로 나눈 글이 합친 글과 맞으면 나눠 보인다', () => {
@@ -20,5 +20,13 @@ describe('sentTexts', () => {
     expect(sentTexts('귀여운 키링', [])).toEqual(['귀여운 키링']);
     expect(sentTexts('귀여운 키링', ['귀여운', 3])).toEqual(['귀여운 키링']);
     expect(sentTexts('귀여운 키링', '귀여운 키링')).toEqual(['귀여운 키링']);
+  });
+});
+
+describe('joinTexts', () => {
+  it('보낸 글들을 띄어쓰기 한 칸으로 이어, sentTexts가 다시 나눌 수 있다', () => {
+    const parts = ['귀여운 키링', '하얀 고양이'];
+    expect(joinTexts(parts)).toBe('귀여운 키링 하얀 고양이');
+    expect(sentTexts(joinTexts(parts), parts)).toEqual(parts);
   });
 });
