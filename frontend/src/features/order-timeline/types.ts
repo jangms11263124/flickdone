@@ -1,3 +1,4 @@
+import type { OrderStatus } from '@/components/status/status-display';
 import type { ApiResponse } from '@/shared/types/api';
 
 export type OrderStatusEventPage = ApiResponse<
@@ -21,6 +22,9 @@ export type StatusEvent = Omit<StaffStatusEvent, 'actorType'> & {
 };
 
 export type StatusEventQuery = { page: number; size: number };
+
+/** 고객 화면의 지금 단계: 주문 상세가 아는 지금 상태와 그 이름(목록 칩 · 제목과 같은 말, customerOrderWords) */
+export type CurrentStep = { status: OrderStatus; label: string };
 
 /** 49는 샘플 응답으로 검증한다. 실제 API 연결(58·65) 때 이 경계의 구현을 교체한다. */
 export interface OrderTimelineSource {

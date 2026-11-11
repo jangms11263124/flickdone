@@ -393,7 +393,7 @@ describe('탈퇴', () => {
     const alert = within(dialog).getByRole('alert');
     expect(alert.textContent).toContain('진행 중인 주문이 있어요');
     expect(alert.textContent).toContain(
-      '주문이 출고되거나 취소되면 탈퇴할 수 있어요.',
+      '주문이 발송되거나 취소되면 탈퇴할 수 있어요.',
     );
     // 이유가 대화상자의 설명으로 이어진다
     expect(dialog.getAttribute('aria-describedby')).toBe(alert.id);

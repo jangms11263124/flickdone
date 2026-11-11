@@ -21,6 +21,7 @@ import {
   customerMeasureText,
   dfmRuleName,
   itemConditions,
+  QUOTE_REJECTED_TITLE,
   revisionLabel,
 } from '../utils/quote-sheet';
 import {
@@ -43,8 +44,8 @@ const NOTICE = {
     titleClassName: 'text-info',
   },
   REJECTED: {
-    title: '견적이 반려됐어요',
-    description: '메일로 보낸 반려 사유를 확인하고 새 견적을 받아주세요.',
+    title: QUOTE_REJECTED_TITLE,
+    description: '메일로 보낸 사유를 확인하고 새 견적을 받아주세요.',
     className: 'bg-danger-bg',
     titleClassName: 'text-danger',
   },
@@ -103,7 +104,7 @@ export function QuoteReview({
         </h2>
         {reason ? (
           <div className="grid gap-1 pt-1">
-            <p className="text-label text-muted-foreground">반려 사유</p>
+            <p className="text-label text-muted-foreground">사유</p>
             {/* 운영자가 적은 줄바꿈을 살리고, 띄어쓰기 없이 긴 낱말(파일 이름 · 주소)도 상자 안에서 줄을 바꾼다. 줄이지 않고 다 보인다 */}
             <p className="text-body whitespace-pre-line text-foreground wrap-anywhere">
               {reason}

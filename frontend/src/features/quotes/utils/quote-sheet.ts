@@ -25,10 +25,16 @@ export function itemTitle(item: Pick<QuoteSheetItem, 'itemNo' | 'file'>) {
   return `${itemNoLabel(item.itemNo)} ${item.file.name ?? '이름 없는 파일'}`;
 }
 
-/** 리비전 번호 → '2차 견적' (docs/screens.md 5장 9번) */
+/**
+ * 리비전 번호 → '2번째 견적'. 고객에게 '2차'는 운영 말이라 몇 번째로 받은 견적인지 말한다
+ * (docs/screens.md 5장 9번, docs/ui-rules.md 5.15 고객 상태 사전)
+ */
 export function revisionLabel(revisionNo: number) {
-  return `${revisionNo}차 견적`;
+  return `${revisionNo}번째 견적`;
 }
+
+/** 06-2 반려 안내 제목 · 반려 신호 알림. 고객에게 '반려'는 운영 말이라 견적 상태 이름 '견적 불가'와 같은 뜻으로 말한다 */
+export const QUOTE_REJECTED_TITLE = '견적을 드릴 수 없어요';
 
 /** IN_REVIEW · REJECTED는 같은 주소에서 06 검토 중 · 반려 안내를 보여 준다 */
 export function isReviewStatus(status: QuoteSheet['status']) {

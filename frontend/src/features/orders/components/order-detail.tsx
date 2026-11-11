@@ -3,6 +3,7 @@
 import { useEffect, useId, useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { PaymentStatusBadge } from '@/components/status/status-badge';
+import { customerOrderWords } from '@/components/status/status-display';
 import type { CatalogNames } from '@/features/quotes/api/quote-sheet-api';
 import { apiOrderTimelineSource } from '@/features/order-timeline/api/order-timeline-api';
 import { OrderTimeline } from '@/features/order-timeline/components/order-timeline';
@@ -23,7 +24,6 @@ import {
 } from '../hooks/use-order-detail';
 import {
   hasRemake,
-  orderHeadlineText,
   orderPaymentSucceeded,
   orderSummaryText,
   shouldAskPayment,
@@ -170,7 +170,8 @@ function OrderDetailView({
   // 상세가 최신이 아니어도 결제 전으로 받았고 결제 기록도 없으면 입금을 기다리는 것으로 둔다(입금 안내만 숨긴다)
   const paymentAwaited =
     order.paymentStatus === 'UNPAID' && !orderPaymentSucceeded(payments);
-  const headline = orderHeadlineText(status, {
+  // 제목 · 진행 상황의 지금 단계가 목록 칩과 같은 낱말을 쓴다 (고객 상태 사전, docs/ui-rules.md 5.15)
+  const words = customerOrderWords(status, {
     paymentAwaited,
     remakePending: order.remakeCharge.pending,
   });
@@ -188,7 +189,7 @@ function OrderDetailView({
         {/* 고객이 07에서 가장 먼저 찾는 것은 지금 상태라 제목으로 크게 둔다 */}
         <OrderStatusHeadline
           status={status}
-          text={headline}
+          text={words.headline}
           placed={placed}
           describedBy={summary ? summaryId : undefined}
         />
@@ -206,7 +207,7 @@ function OrderDetailView({
             주문
           </span>
           {/* 접수 단계의 결제 전 주문은 제목이 입금을 말해('입금을 기다려요' · '주문했어요' · 결제 기록이 앞서면 '입금을 확인했어요')
-              '결제 대기' 배지를 되풀이하거나 제목과 어긋나게 두지 않는다 */}
+              '입금 대기' 배지를 되풀이하거나 제목과 어긋나게 두지 않는다 */}
           {(awaitingCancellationRefresh ||
             !(status === 'RECEIVED' && order.paymentStatus === 'UNPAID')) && (
             <>
@@ -250,6 +251,7 @@ function OrderDetailView({
             audience="customer"
             source={apiOrderTimelineSource}
             refreshToken={refreshToken}
+            current={{ status, label: words.label }}
           />
           <OrderItemsCard
             items={order.items}

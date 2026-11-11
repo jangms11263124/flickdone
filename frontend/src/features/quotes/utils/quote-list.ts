@@ -39,7 +39,7 @@ export type QuoteListAction = {
 
 /**
  * 고객이 할 일이 있는 견적의 버튼 (docs/screens.md 5장 26번). 견적 도착은 주문하기(05-3 주문 확정),
- * 만들던 견적은 이어 하기(02). 나머지(검토 중 · 주문됨 · 반려 · 만료)는 버튼 없이 견적번호로 연다
+ * 만들던 견적은 이어 하기(02). 나머지(검토 중 · 주문 완료 · 견적 불가 · 만료)는 버튼 없이 견적번호로 연다
  */
 export function quoteListAction(
   quoteNo: string,
@@ -54,9 +54,9 @@ export function quoteListAction(
   return null;
 }
 
-/** 차수 '2차' (docs/screens.md 5장 9번). 아직 받지 않은 견적(DRAFT)은 차수가 없어 null */
+/** 차수 '2번째' (견적서의 '2번째 견적'과 같은 말, docs/screens.md 5장 9번). 아직 받지 않은 견적(DRAFT)은 차수가 없어 null */
 export function revisionShortLabel(revisionNo: number | null) {
-  return revisionNo === null ? null : `${revisionNo}차`;
+  return revisionNo === null ? null : `${revisionNo}번째`;
 }
 
 /** 금액이 없을 때 합계 칸에 쓸 말. 검토 중이면 운영자가 확정한 뒤에 정해진다 (와이어프레임 08) */

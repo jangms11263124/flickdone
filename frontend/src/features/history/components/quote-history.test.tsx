@@ -135,7 +135,7 @@ describe('QuoteHistory', () => {
     ).toContain('after:inset-0');
     expect(quoted.textContent).toContain('2026-10-12');
     expect(quoted.textContent).not.toContain('15:10');
-    expect(quoted.textContent).toContain('2차');
+    expect(quoted.textContent).toContain('2번째');
     expect(quoted.textContent).toContain('57,970원');
     expect(quoted.textContent).toContain('견적 도착');
     // 유효기간은 남은 날만, 날짜는 마우스를 올리거나 화면 읽기 프로그램으로
@@ -163,7 +163,7 @@ describe('QuoteHistory', () => {
     ).toBe('/quotes/Q-DRAFT/edit');
     expect(within(draft).getAllByText('없음')).toHaveLength(3);
 
-    // 할 일이 없는 견적(검토 중 · 만료 · 주문됨)은 버튼 없이 견적번호로만 연다
+    // 할 일이 없는 견적(검토 중 · 만료 · 주문 완료)은 버튼 없이 견적번호로만 연다
     const review = rowOf(table, 'Q-REVIEW');
     expect(review.textContent).toContain('검토 후 확정');
     expect(within(review).getAllByRole('link')).toHaveLength(1);
@@ -179,7 +179,7 @@ describe('QuoteHistory', () => {
         .map((button) => button.getAttribute('aria-label')),
     ).toEqual(['Q-DRAFT 버리기']);
 
-    // 끝난 견적(주문됨 · 만료)은 줄 전체를 흐리게
+    // 끝난 견적(주문 완료 · 만료)은 줄 전체를 흐리게
     const done = rowOf(table, 'Q-DONE 주문 ORD-261020-0003');
     expect(done.className).toContain('text-muted-foreground');
     expect(quoted.className).not.toContain('text-muted-foreground');
@@ -196,7 +196,7 @@ describe('QuoteHistory', () => {
     const doneCard = within(
       screen.getByRole('list', { name: '견적 목록' }),
     ).getAllByRole('listitem')[4];
-    expect(doneCard.textContent).toContain('2026-10-12 · 품목 3건 · 1차');
+    expect(doneCard.textContent).toContain('2026-10-12 · 품목 3건 · 1번째');
     expect(doneCard.textContent).toContain('주문 ORD-261020-0003');
     expect(
       within(doneCard)
@@ -242,7 +242,7 @@ describe('QuoteHistory', () => {
       '전체',
       ...QUOTE_STATUSES.map((status) => quoteStatusDisplay(status).label),
     ]);
-    chooseOption(select, '반려');
+    chooseOption(select, '견적 불가');
     expect(navigation.router.push).toHaveBeenLastCalledWith(
       '/quotes?status=REJECTED',
     );
@@ -280,7 +280,7 @@ describe('QuoteHistory', () => {
       level: 2,
       name: '조건에 맞는 견적이 없어요',
     }).parentElement;
-    expect(notice?.textContent).toContain('반려');
+    expect(notice?.textContent).toContain('견적 불가');
     expect(screen.getByRole('search', { name: '견적 조회 조건' })).toBeTruthy();
     expect(
       screen.getByRole('link', { name: '전체 보기' }).getAttribute('href'),

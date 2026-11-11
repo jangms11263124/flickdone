@@ -332,7 +332,7 @@ describe('조건 바꾸기 대화상자 (05-2)', () => {
     const dialog = await openDialog();
 
     const save = within(dialog).getByRole('button', {
-      name: '3차 견적 받기',
+      name: '새 견적 받기',
     });
     expect((save as HTMLButtonElement).disabled).toBe(true);
     expect(
@@ -649,7 +649,7 @@ describe('다음 차수 견적 받기 (POST /revisions)', () => {
       within(dialog).getByRole('button', { name: '모든 품목에 적용' }),
     );
   const save = (dialog: HTMLElement) =>
-    within(dialog).getByRole('button', { name: '3차 견적 받기' });
+    within(dialog).getByRole('button', { name: '새 견적 받기' });
   const REVIEW_NOTICE =
     '이대로 조건을 바꾸면 운영자 확인으로 넘어가며, 확인하는 동안에는 견적을 수정하거나 구매할 수 없어요.';
   const confirmReview = async () =>
@@ -685,10 +685,10 @@ describe('다음 차수 견적 받기 (POST /revisions)', () => {
     // 받은 견적서로 바로 그린다. 다시 불러오지 않는다
     expect(
       screen.getByRole('heading', { level: 1 }).closest('header')?.textContent,
-    ).toContain('3차 견적 · 유효기간');
+    ).toContain('3번째 견적 · 유효기간');
     // 화면에는 바뀐 차수 · 금액만 두고, 받았다는 말은 화면 읽기 프로그램에만 알린다
     const status = screen.getByRole('status');
-    expect(status.textContent).toBe('3차 견적을 받았어요');
+    expect(status.textContent).toBe('3번째 견적을 받았어요');
     expect(status.className).toContain('sr-only');
     expect(countCalls(calls, 'GET /api/v1/quotes/Q-1')).toBe(1);
 
@@ -697,7 +697,7 @@ describe('다음 차수 견적 받기 (POST /revisions)', () => {
     const reopened = await screen.findByRole('dialog', { name: '조건 바꾸기' });
     expect(tab(reopened, '02 part-2.stl')).toBeTruthy();
     expect(
-      within(reopened).getByRole('button', { name: '4차 견적 받기' }),
+      within(reopened).getByRole('button', { name: '새 견적 받기' }),
     ).toBeTruthy();
   });
 
@@ -937,7 +937,7 @@ describe('다음 차수 견적 받기 (POST /revisions)', () => {
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     expect(
       screen.getByRole('heading', { level: 1 }).closest('header')?.textContent,
-    ).toContain('3차 견적 · 유효기간');
+    ).toContain('3번째 견적 · 유효기간');
     expect(screen.queryByText('만료')).toBeNull();
     expect(screen.getByRole('button', { name: '조건 바꾸기' })).toBeTruthy();
     expect(screen.getByRole('link', { name: /주문하기/ })).toBeTruthy();

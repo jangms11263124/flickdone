@@ -195,14 +195,12 @@ describe('QuoteReview', () => {
   it('반려되면 반려 안내와 고친 파일 올리기(주 버튼)를 보여 주고, 검토 정보는 보이지 않는다', () => {
     render(<QuoteReview quote={rejectedQuote()} names={null} />);
 
-    statusBadge('반려');
+    statusBadge('견적 불가');
     expect(
-      screen.getByRole('heading', { level: 2, name: '견적이 반려됐어요' }),
+      screen.getByRole('heading', { level: 2, name: '견적을 드릴 수 없어요' }),
     ).toBeTruthy();
     expect(
-      screen.getByText(
-        '메일로 보낸 반려 사유를 확인하고 새 견적을 받아주세요.',
-      ),
+      screen.getByText('메일로 보낸 사유를 확인하고 새 견적을 받아주세요.'),
     ).toBeTruthy();
     const upload = screen.getByRole('link', { name: '고친 파일 올리기' });
     expect(upload.getAttribute('href')).toBe('/quote/new');
@@ -244,22 +242,24 @@ describe('QuoteReview', () => {
       />,
     );
 
-    const notice = screen.getByRole('region', { name: '견적이 반려됐어요' });
+    const notice = screen.getByRole('region', {
+      name: '견적을 드릴 수 없어요',
+    });
     // 읽는 순서: 제목 → '반려 사유' → 사유 → 회신 시각
     expect(
       within(notice)
         .getAllByText(/./, { selector: 'h2, p' })
         .map((el) => el.textContent),
     ).toEqual([
-      '견적이 반려됐어요',
-      '반려 사유',
+      '견적을 드릴 수 없어요',
+      '사유',
       reason,
       '회신 10월 21일 15:40',
     ]);
     expect(
       within(notice).getByText('10월 21일 15:40').getAttribute('dateTime'),
     ).toBe('2026-10-21T06:40:00Z');
-    expect(screen.queryByText(/메일로 보낸 반려 사유/)).toBeNull();
+    expect(screen.queryByText(/메일로 보낸 사유/)).toBeNull();
   });
 
   it('긴 사유는 줄이지 않고 운영자가 적은 줄바꿈대로 다 보이며, 긴 낱말도 상자 안에서 줄을 바꾼다', () => {
@@ -297,10 +297,12 @@ describe('QuoteReview', () => {
       />,
     );
 
-    const notice = screen.getByRole('region', { name: '견적이 반려됐어요' });
+    const notice = screen.getByRole('region', {
+      name: '견적을 드릴 수 없어요',
+    });
     expect(
       within(notice).getByText(
-        '메일로 보낸 반려 사유를 확인하고 새 견적을 받아주세요.',
+        '메일로 보낸 사유를 확인하고 새 견적을 받아주세요.',
       ),
     ).toBeTruthy();
     expect(within(notice).getByText('10월 21일 15:40')).toBeTruthy();
@@ -369,7 +371,7 @@ describe('QuoteReview', () => {
     const steps = within(
       screen.getByRole('list', { name: '진행 상황' }),
     ).getAllByRole('listitem');
-    expect(steps.at(-1)?.textContent).toBe('반려10월 21일 15:40');
+    expect(steps.at(-1)?.textContent).toBe('견적 불가10월 21일 15:40');
     expect(steps.at(-1)?.getAttribute('aria-current')).toBe('step');
     expect(steps[3].textContent).toBe('운영자 확인10월 20일 11:01');
   });
@@ -913,7 +915,7 @@ describe('QuoteSheet (05 · 06 단계 표시 · 헤더 메뉴)', () => {
     render(<QuoteSheet />);
 
     expect(
-      await screen.findByRole('heading', { name: '견적이 반려됐어요' }),
+      await screen.findByRole('heading', { name: '견적을 드릴 수 없어요' }),
     ).toBeTruthy();
     expect(screen.queryByRole('list', { name: '견적 단계' })).toBeNull();
     // 견적 흐름 밖이라 헤더는 내 주문 · 견적

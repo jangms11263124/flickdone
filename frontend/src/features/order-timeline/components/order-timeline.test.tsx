@@ -10,7 +10,11 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StatusAudience } from '@/components/status/status-display';
 import { sampleOrderTimelineSource } from '../utils/test-sample-timeline';
-import type { OrderStatusEventPage, OrderTimelineSource } from '../types';
+import type {
+  CurrentStep,
+  OrderStatusEventPage,
+  OrderTimelineSource,
+} from '../types';
 import { statusEvent, statusEventPage } from '../utils/test-status-events';
 import { OrderTimeline } from './order-timeline';
 
@@ -27,12 +31,17 @@ const flush = (ms = 200) =>
     await vi.advanceTimersByTimeAsync(ms);
   });
 
-async function renderSample(orderNo: string, audience: StatusAudience) {
+async function renderSample(
+  orderNo: string,
+  audience: StatusAudience,
+  current?: CurrentStep,
+) {
   const view = render(
     <OrderTimeline
       orderNo={orderNo}
       audience={audience}
       source={sampleOrderTimelineSource}
+      current={current}
     />,
   );
   await flush();
@@ -103,7 +112,7 @@ describe('주문 상태 타임라인 (고객)', () => {
       'upcoming',
       'upcoming',
     ]);
-    expect(items[0].textContent).toContain('접수');
+    expect(items[0].textContent).toContain('주문 접수');
     // 고객 화면 시각은 '11월 1일 10:00' (lib/format-date.ts)
     expect(items[0].textContent).toContain('11월 1일 10:00');
     const current = items.filter(
@@ -114,11 +123,11 @@ describe('주문 상태 타임라인 (고객)', () => {
     expect(current[0].textContent).toContain('현재');
     expect(items[4].textContent).toContain('제작 완료');
     expect(items[4].textContent).toContain('예정');
-    expect(items[5].textContent).toContain('출고');
+    expect(items[5].textContent).toContain('발송 완료');
     expect(items[4].querySelector('time')).toBeNull();
   });
 
-  it('정상 진행을 마친 주문: 예정 단계 없이 출고가 현재다', async () => {
+  it('정상 진행을 마친 주문: 예정 단계 없이 발송 완료가 현재다', async () => {
     await renderSample('ORD-SAMPLE-SHIPPED', 'customer');
 
     const items = timelineItems();
@@ -127,7 +136,7 @@ describe('주문 상태 타임라인 (고객)', () => {
       false,
     );
     expect(items[5].getAttribute('aria-current')).toBe('step');
-    expect(items[5].textContent).toContain('출고');
+    expect(items[5].textContent).toContain('발송 완료');
     // '현재' 점 · 글자는 07 제목 점과 같은 색(출고 초록, S15P31D110-326)
     const dot = items[5].querySelector('[aria-hidden="true"] > span');
     expect(dot?.className).toContain('bg-success');
@@ -152,21 +161,51 @@ describe('주문 상태 타임라인 (고객)', () => {
     const items = timelineItems();
     expect(items).toHaveLength(3);
     expect(items[2].getAttribute('aria-current')).toBe('step');
-    expect(items[2].textContent).toContain('취소');
+    expect(items[2].textContent).toContain('주문 취소');
     expect(items[2].textContent).toContain(
       '사유: 주문 조건을 다시 정하고 싶어요.',
     );
     expect(document.body.textContent).not.toContain('예정');
   });
 
-  it('반려된 주문: 반려가 현재이고 빨간 글자로 사유와 함께 보인다', async () => {
+  it('고객 화면의 지금 단계는 주문 상세가 준 이름(목록 칩 · 제목과 같은 말), 상태가 다르면 단계 이름 그대로', async () => {
+    await renderSample('ORD-SAMPLE-PRINTING', 'customer', {
+      status: 'PRINTING',
+      label: '지금 이름',
+    });
+    const current = timelineItems().find(
+      (item) => item.getAttribute('aria-current') === 'step',
+    );
+    expect(current?.textContent).toContain('지금 이름');
+    expect(current?.textContent).not.toContain('제작 중');
+    // 지난 단계는 단계 이름
+    expect(timelineItems()[0].textContent).toContain('주문 접수');
+    cleanup();
+
+    // 이력이 주문 상세보다 앞서거나 늦으면(상태가 다르면) 이름을 빌리지 않는다
+    await renderSample('ORD-SAMPLE-PRINTING', 'customer', {
+      status: 'QUEUED',
+      label: '지금 이름',
+    });
+    expect(document.body.textContent).not.toContain('지금 이름');
+    cleanup();
+
+    // 운영자 화면은 상태 코드 그대로
+    await renderSample('ORD-SAMPLE-PRINTING', 'operator', {
+      status: 'PRINTING',
+      label: '지금 이름',
+    });
+    expect(document.body.textContent).not.toContain('지금 이름');
+  });
+
+  it('반려된 주문: 진행 불가가 현재이고 빨간 글자로 사유와 함께 보인다', async () => {
     await renderSample('ORD-SAMPLE-REJECTED', 'customer');
 
     const items = timelineItems();
     expect(items).toHaveLength(3);
-    expect(items[2].textContent).toContain('반려');
+    expect(items[2].textContent).toContain('진행 불가');
     expect(items[2].textContent).toContain('벽 두께가 제작 기준보다');
-    expect(within(items[2]).getByText('반려').className).toContain(
+    expect(within(items[2]).getByText('진행 불가').className).toContain(
       'text-danger',
     );
     expect(document.body.textContent).not.toContain('예정');
