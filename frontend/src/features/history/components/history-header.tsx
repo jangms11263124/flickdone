@@ -56,9 +56,15 @@ export function HistoryHeader({
                     active && 'border-b-primary font-bold text-foreground',
                   )}
                 >
-                  {count === undefined
-                    ? tab.label
-                    : `${tab.label} (${count.toLocaleString('ko-KR')})`}
+                  {tab.label}
+                  {/* 건수를 모를 때(불러오는 중 · 실패)도 자리를 비워 두어 탭 폭 · 밑줄이 흔들리지 않게 한다 (S15P31D110-351) */}
+                  {count === undefined ? (
+                    <span aria-hidden="true" className="invisible">
+                      {' (0)'}
+                    </span>
+                  ) : (
+                    ` (${count.toLocaleString('ko-KR')})`
+                  )}
                 </Link>
               </li>
             );

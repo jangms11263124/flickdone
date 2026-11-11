@@ -12,8 +12,26 @@ export const ROW = 'h-18 border-t border-border';
  * 줄 안 버튼은 relative로 링크 위에 둔다
  */
 export const LINK_ROW = 'relative transition-colors hover:bg-secondary';
-/** 번호 링크가 감싼 줄 · 카드 전체를 덮는다 */
-export const STRETCHED = 'after:absolute after:inset-0 after:rounded-card';
+/**
+ * 번호 링크가 감싼 줄 · 카드 전체를 덮는다. 키보드로 오면 번호 글자가 아니라 덮은 줄 · 카드 전체에 포커스 선을 그린다
+ * (선은 안쪽으로 그려 표 상자 끝에서 잘리지 않게, S15P31D110-351)
+ */
+export const STRETCHED =
+  'after:absolute after:inset-0 after:rounded-card focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring';
+
+/**
+ * 두 탭 표의 칸 너비. 같은 자리(번호 · 상태 · 날짜 · 금액 · 할 일)는 같은 너비라 탭을 바꿔도 칸이 움직이지 않는다.
+ * 남은 폭은 품목 칸이 쓴다 (S15P31D110-351)
+ */
+export const COL = {
+  number: 'w-46',
+  status: 'w-36',
+  date: 'w-32',
+  date2: 'w-36',
+  amount: 'w-36',
+  // 할 일: 이어 하기 + 휴지통, 다시 견적 받기(테두리 버튼)가 들어가는 폭
+  action: 'w-48',
+} as const;
 /** 목록의 상태 · 유효기간 글자 크기. 글자만인 상태와 색 배지가 같은 크기로 보이게 한다 */
 export const STATUS_TEXT = 'text-label';
 
