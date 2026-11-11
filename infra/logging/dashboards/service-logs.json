@@ -112,15 +112,15 @@
         "name": "level",
         "label": "로그 수준",
         "type": "custom",
-        "query": "전체 : .*, 오류 : (?i)(^|[^A-Za-z])(error|fatal|critical)([^A-Za-z]|$), 경고 : (?i)(^|[^A-Za-z])warn(ing)?([^A-Za-z]|$), 정보 : (?i)(^|[^A-Za-z])(info|log)([^A-Za-z]|$)",
+        "query": "전체 : ^, 오류 : (?i)(^|[^A-Za-z])(error|fatal|critical)([^A-Za-z]|$), 경고 : (?i)(^|[^A-Za-z])warn(ing)?([^A-Za-z]|$), 정보 : (?i)(^|[^A-Za-z])(info|log)([^A-Za-z]|$)",
         "current": {
           "text": "전체",
-          "value": ".*"
+          "value": "^"
         },
         "options": [
           {
             "text": "전체",
-            "value": ".*",
+            "value": "^",
             "selected": true
           },
           {
@@ -244,7 +244,8 @@
         "sortOrder": "Descending",
         "wrapLogMessage": true,
         "enableLogDetails": true,
-        "dedupStrategy": "none"
+        "dedupStrategy": "none",
+        "syntaxHighlighting": false
       },
       "targets": [
         {

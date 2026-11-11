@@ -3,20 +3,33 @@ import { confirmBlockedNote, orderWarnings } from './order-confirm';
 import { dfmCheck, sheetItem } from './test-quote-sheet';
 
 describe('orderWarnings', () => {
-  it('경고(WARN)만 품목별로 모으고, 경고 없는 품목은 제목만 둔다', () => {
+  it('동의가 필요한 경고만 품목별로 모으고, 동의 대상이 없는 품목은 제목만 둔다', () => {
     const { warned, clean } = orderWarnings([
       sheetItem(1, [
         dfmCheck({
           ruleCode: 'MIN_WALL',
+          ackRequired: true,
           measured: 0.5,
           threshold: 0.6,
           explanation: '휘거나 깨질 수 있어요',
         }),
         dfmCheck({ ruleCode: 'BUILD_VOLUME', verdict: 'PASS' }),
-        dfmCheck({ ruleCode: 'OVERHANG', measured: 0.34, threshold: 0.3 }),
+        dfmCheck({
+          ruleCode: 'OVERHANG',
+          ackRequired: true,
+          measured: 0.34,
+          threshold: 0.3,
+        }),
+        dfmCheck({
+          ruleCode: 'MIN_FEATURE',
+          verdict: 'WARN',
+          ackRequired: false,
+        }),
+        dfmCheck({ verdict: 'FAIL', ackRequired: false }),
       ]),
       sheetItem(2, [dfmCheck({ verdict: 'PASS' })]),
       sheetItem(3),
+      sheetItem(4, [dfmCheck({ verdict: 'WARN', ackRequired: false })]),
     ]);
 
     expect(warned).toEqual([
@@ -39,7 +52,7 @@ describe('orderWarnings', () => {
         ],
       },
     ]);
-    expect(clean).toEqual(['02 part-2.stl', '03 part-3.stl']);
+    expect(clean).toEqual(['02 part-2.stl', '03 part-3.stl', '04 part-4.stl']);
   });
 });
 

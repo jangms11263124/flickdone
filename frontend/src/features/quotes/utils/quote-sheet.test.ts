@@ -36,6 +36,7 @@ function check(overrides: Partial<DfmCheck>): DfmCheck {
   return {
     ruleCode: 'OVERHANG',
     verdict: 'WARN',
+    ackRequired: false,
     measured: null,
     threshold: null,
     explanation: '',

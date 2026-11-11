@@ -118,6 +118,7 @@ class Claim:
     file_format: str
     size_bytes: int
     deadline: float | None = None
+    attempt: int | None = None  # 이번 점유가 몇 번째 시도인지(로그용)
 
 
 def _digest(value):
