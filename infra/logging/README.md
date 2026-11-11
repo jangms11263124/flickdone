@@ -175,3 +175,7 @@ CPU·메모리·디스크·컨테이너·HTTPS와 수집기 상태는 [METRICS.m
 검증 시 수동 JSON 직렬화 대신 실제 Grafana 문자열 포맷 동작을 재현해야 한다.
 
 Runner 자원 수집의 권한·변수·수동 설치·중지 절차는 [RUNNER.md](RUNNER.md)를 따른다.
+
+## 장애·복구 알림
+
+사이트 장애·수집 중단·디스크 및 메모리 부족의 Mattermost 알림은 [ALERTS.md](ALERTS.md)를 따른다.
