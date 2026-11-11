@@ -229,6 +229,7 @@ dev-deploy:
       when: manual
       allow_failure: true
   script:
+    - bash infra/scripts/check-deploy-from-runner.sh dev
     - bash infra/scripts/build-release.sh
     - bash infra/scripts/deploy-from-runner.sh dev
   artifacts:
@@ -260,6 +261,7 @@ qa-deploy:
   rules:
     - if: '$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/ && $CI_COMMIT_REF_PROTECTED == "true"'
   script:
+    - bash infra/scripts/check-deploy-from-runner.sh qa
     - bash infra/scripts/build-release.sh
     - bash infra/scripts/deploy-from-runner.sh qa
   artifacts:
