@@ -1393,6 +1393,7 @@ POST /svc_8Kd2xQaP1z/revoke → 200
 - 필수 후공정이 활성인지 (필수 후공정은 비활성화 불가)
 - 활성 재질·활성 장비가 각각 1개 이상인지
 - `PRICING.default_machine_code`가 활성 장비이고, 그 장비의 `defaultLayerHeightMm`이 `layerHeightsMm`에 있는지
+- `RAG.default_when_no_match`가 `clamp_min` 이상 `clamp_max` 이하인지 (`details.fields[].path` = `settings.RAG.default_when_no_match`, `PATCH /admin/settings/RAG`도 같음)
 
 **비활성화의 영향**: 재질·후공정을 비활성화해도 이미 확정된 견적은 유효기간 동안 구매할 수 있다. 새 미리보기·견적 받기·옵션 변경에서는 고를 수 없다 (`400 VALIDATION_FAILED`).
 

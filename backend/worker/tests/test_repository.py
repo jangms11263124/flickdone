@@ -90,6 +90,7 @@ class RepositoryTests(unittest.TestCase):
     def test_retry_backoff_and_total_three_attempts(self):
         for number in (1, 2, 3):
             claim = self.claim()
+            self.assertEqual(claim.attempt, number)  # 로그의 attempt=
             status = self.repository.fail(claim, "ANALYZER_EXECUTION_FAILED")
             row = self.database.row(self.request.job_id)
             self.assertEqual(row["attempts"], number)

@@ -140,6 +140,17 @@ describe('정책 수정 적용·저장 시 검증 (docs/erd.md 8.2)', () => {
     );
   });
 
+  it('RAG 기본 계수가 clamp 범위 밖이면 400, 경계값은 통과 (Jira 340)', () => {
+    const rag = (v: number) => ({
+      settings: { RAG: { ...base.settings.RAG, default_when_no_match: v } },
+    });
+    const { clamp_min, clamp_max } = base.settings.RAG;
+    for (const v of [clamp_min - 0.01, clamp_max + 0.01])
+      expectInvalid(() => save(rag(v)), 'settings.RAG.default_when_no_match');
+    for (const v of [clamp_min, clamp_max])
+      expect(() => save(rag(v))).not.toThrow();
+  });
+
   it('기본 장비가 없거나 비활성이면 400, 기본 두께가 장비 두께 목록에 없으면 400', () => {
     expectInvalid(
       () =>

@@ -68,7 +68,7 @@ node --env-file=.env -e "const {spawnSync}=require('node:child_process'); const 
 node --env-file=.env -e "const {spawnSync}=require('node:child_process'); const r=spawnSync('.venv/Scripts/python.exe',['-m','analysis_worker','--mode','local'],{cwd:'backend/worker',env:process.env,stdio:'inherit'}); process.exit(r.status??1);"
 ```
 
-`--once`를 추가하면 조회 1회 후 종료한다. 작업 없음·미실행은 성공 분석을 의미하지 않는다. `JOB_SUCCEEDED`, 재시도 대기의 `JOB_QUEUED`, 총 3회 소진 후 `JOB_FAILED`로 결과를 구분한다. `--mode`를 빼면 Pub/Sub 설정을 요구하며 로컬로 자동 전환하지 않는다.
+`--once`를 추가하면 조회 1회 후 종료한다. 작업 없음·미실행은 성공 분석을 의미하지 않는다. `JOB_COMPLETED`(`outcome=SUCCEEDED`·`REUSED`), 재시도 대기의 `JOB_RETRY`, 총 3회 소진 후 `JOB_FAILED`로 결과를 구분한다(아래 [작업 흐름 로그](#작업-흐름-로그-두-워커-공통)). `--mode`를 빼면 Pub/Sub 설정을 요구하며 로컬로 자동 전환하지 않는다.
 
 - outbox 원본 payload를 읽되 발행 상태·발행 횟수·`published_at`은 변경하지 않는다. 같은 작업이 나중에 Pub/Sub로 와도 기존 원자 점유가 중복을 차단한다.
 - 작업 1개씩 조회한다. 잘못된 요청이 뒤의 정상 작업을 막지 않도록 조회 위치를 순환한다. 작업 점유·실행·결과 저장은 BE160 로직을 재사용한다.
@@ -223,3 +223,57 @@ DB에서 점유 상실을 확인하지 못한 작업을 임의로 ACK하지 않�
 
 형상 분석은 기존처럼 DB 점유 직후 ACK한다. 측정 중에는 DB lease로 복구하므로
 Pub/Sub 갱신 대상이 아니다. 로컬 모드의 메시지 갱신은 아무 동작도 하지 않는다.
+
+## 작업 흐름 로그 (두 워커 공통)
+
+`analysis_worker`·`nl3d_worker`는 작업마다 받음·단계·완료·재시도·실패를 한 줄씩 남긴다. 형식은
+`<레벨> <이벤트> key=value ...`이고 로거 이름은 `worker.job`(`analysis_worker/joblog.py`)이다. Docker 출력이
+Alloy를 거쳐 Loki로 가며(`infra/logging/README.md`), 시각은 Loki가 붙인다.
+
+```text
+INFO JOB_RECEIVED worker=nl3d job=mjb_AbC123
+INFO JOB_CLAIMED worker=nl3d job=mjb_AbC123 attempt=2 limit_s=600.00
+INFO STAGE_STARTED worker=nl3d job=mjb_AbC123 attempt=2 stage=cpu_stage source_kind=GPU_BAKED
+INFO STAGE_FINISHED worker=nl3d job=mjb_AbC123 attempt=2 stage=cpu_stage seconds=41.27
+INFO JOB_COMPLETED worker=nl3d job=mjb_AbC123 attempt=2 seconds=58.90 dfm=WARN warnings=1
+```
+
+| 이벤트                | 레벨    | 뜻                                                                    | 주요 값                                                                                |
+| --------------------- | ------- | --------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `WORKER_STARTED`      | INFO    | 워커 시작                                                             | `mode`, `analyzer` 또는 `stage_version`, `concurrency`, 제한값                         |
+| `WORKER_STOPPED`      | INFO    | 워커 종료                                                             | `exit_code`                                                                            |
+| `JOB_MESSAGE_INVALID` | WARNING | 형식이 틀린 메시지를 ACK하고 버림                                     | (내용 없음)                                                                            |
+| `JOB_RECEIVED`        | INFO    | 메시지 수신                                                           | `job`                                                                                  |
+| `JOB_SKIPPED`         | INFO    | 점유하지 않음: 이미 끝남·다른 워커가 처리 중·재시도 대기·기한 초과    | `reason=NOT_CLAIMABLE`                                                                 |
+| `JOB_CLAIMED`         | INFO    | 점유 성공                                                             | `attempt`, 분석: `format`·`size_bytes`, nl3d: `limit_s`                                |
+| `STAGE_STARTED`       | INFO    | 단계 시작                                                             | `stage`                                                                                |
+| `STAGE_FINISHED`      | INFO    | 단계 끝                                                               | `stage`, `seconds`                                                                     |
+| `STAGE_FAILED`        | WARNING | 단계 중 예외. 다음 줄의 `JOB_RETRY`·`JOB_FAILED`·`JOB_FENCED`가 결과  | `stage`, `seconds`                                                                     |
+| `JOB_COMPLETED`       | INFO    | 결과 저장 완료                                                        | `seconds`, 분석: `outcome`(SUCCEEDED·REUSED)·`target`·`repair`, nl3d: `dfm`·`warnings` |
+| `JOB_RETRY`           | WARNING | 일시 실패, 다시 대기(분석 1분 뒤, nl3d outbox 1분 뒤)                 | `code`, `seconds`, `error`, `cause`, `at`                                              |
+| `JOB_FAILED`          | ERROR   | 최종 실패(계약 실패·파싱 실패·3회 소진)                               | `code`, `seconds` (일시 실패의 소진이면 `error`·`cause`·`at`)                          |
+| `JOB_FENCED`          | WARNING | 점유를 잃어 결과를 쓰지 않음(취소·만료·다른 시도)                     | `reason`(LEASE_LOST·NOT_OWNER), `seconds`                                              |
+| `JOB_ABORTED`         | ERROR   | ACK 전에 중단. 메시지가 다시 배달된다(DB 장애, 분석기 버전 불일치 등) | `code`, `error`, `cause`, `at`                                                         |
+| `LEASE_RENEW_FAILED`  | WARNING | 하트비트·ACK 연장 실패로 계산을 멈춤                                  | `code`, `error`, `cause`, `at`                                                         |
+| `WORKER_CYCLE_FAILED` | ERROR   | 수신 루프 오류. 5초 뒤 다시 시도                                      | `code`, `error`, `cause`, `at`                                                         |
+
+- 단계 `stage`: 분석은 `download`·`analyze`·`upload`(새 분석) 또는 `download`·`reuse`(같은 키의 결과 재사용)이다.
+  nl3d는 `prepare`(DB 원본·정책 확인)·`download`·`cpu_stage`(자식 프로세스의 출력용 정리·편집·DFM)·`upload`이다.
+- `job`은 분석 작업 ID(UUID) 또는 nl3d 공개 ID(`mjb_`)이다. `attempt`는 첫 실행을 포함한 회차(최대 3)이다.
+- `code`는 DB에 저장한 내부 오류 코드이다. `error`·`cause`는 예외 종류 이름이고, `at`은 워커 코드 안의 마지막 위치(`nl3d_worker.service:138`)이다.
+  **예외 원문과 스택은 남기지 않는다.** 연결 오류 원문에는 저장소·Pub/Sub 주소나 DB 호스트가 섞인다.
+- 남기지 않는 것: 주소·서명 URL·저장소 키·DB 주소·인증값·고객 글·계획·파일 원래 이름·이메일·고객 ID, 자식 프로세스 출력.
+  값은 영문·숫자·`_.:-`만 남기고 64자로 자른다. 잘못 넣어도 주소·문장이 그대로 나가지 않게 하는 보호 장치이다.
+- 빈 수신(Pub/Sub 20초 대기, 로컬 1초 조회)은 남기지 않는다.
+- 기존 줄(`PUBSUB_ACK_RENEW_*`, `PIN_SPLIT_FILL_*`, `INVALID_LOCAL_ANALYSIS_REQUEST`)은 그대로 둔다. 작업 ID가 없으니 같은 시각의 `JOB_*` 줄과 함께 본다.
+- 한 서비스에 컨테이너가 여럿이면 줄만으로는 어느 컨테이너인지 구분하지 않는다. 지금 compose는 서비스당 1개이다.
+
+Grafana Explore(Loki)에서 찾는 예시:
+
+```logql
+{environment="dev", service="nl3d-worker"} |= "JOB_FAILED"
+{environment="dev", service=~"analysis-worker|nl3d-worker"} |~ "JOB_(RETRY|FAILED|ABORTED)|WORKER_CYCLE_FAILED"
+{environment="dev", service="nl3d-worker"} |= "job=mjb_AbC123"
+{environment="dev", service="nl3d-worker"} |= "STAGE_FINISHED" | logfmt | stage="cpu_stage" and seconds > 120
+sum by (service) (count_over_time({environment="dev", service=~"analysis-worker|nl3d-worker"} |= "JOB_FAILED" [1h]))
+```

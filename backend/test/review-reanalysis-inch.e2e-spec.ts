@@ -186,7 +186,7 @@ describeWorker('95 실제 INCH 모델 재분석과 운영자 견적 조정', () 
         windowsHide: true,
       },
     );
-    expect(stderr).toContain('JOB_SUCCEEDED');
+    expect(stderr).toMatch(/JOB_COMPLETED worker=analysis .*outcome=SUCCEEDED/);
     const result = await http()
       .get(`/api/v1/files/${fileId}/analysis`)
       .set('Authorization', operator.authorization)

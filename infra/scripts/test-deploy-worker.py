@@ -133,6 +133,7 @@ exit "${MOCK_MAINT_EXIT:-0}"
                 self.assertLess(docker_log.index('save d110-cpu-worker:aaaaaaaa'), docker_log.index('image rm '))
                 log = (self.root / 'ssh.log').read_text()
                 self.assertIn('cat d110-deploy/.deployed-pipeline', log)
+                self.assertIn("python3 - worker 'dev'", log)
                 self.assertIn('deploy-worker-release.sh', log)
 
 
