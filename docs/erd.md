@@ -1572,6 +1572,7 @@ RETURNING j.attempt_id, j.attempt_deadline_at - clock_timestamp() AS remaining,
 | `currency` | varchar | `KRW` |
 | `review_flags` | jsonb | 운영자 주의 표시 (`DUE_DATE_AT_RISK`) |
 | `lead_time_business_days` | int | 예상 납기 (영업일) |
+| `payment_due_date` | date | 무통장 입금 기한(KST, 그날 23:59:59까지). 주문일 다음 영업일부터 3영업일째(주말·`CALENDAR` 휴일 제외). 주문 때 저장해 달력이 바뀌어도 그대로. 이 칸이 생기기 전 주문은 null이고 조회 때 같은 규칙으로 계산 ([API 입금 기한](./api.md#입금-기한)). 지나도 표시만 |
 | `remake_count` | int | 재제작 횟수 |
 | `remake_charge_krw` | bigint | 고객 귀책 재제작 청구 누계 (공급가) |
 | `remake_charge_vat_krw` | bigint | 위 청구의 부가세 누계. 청구 건마다 원(청구액 × `vat_rate`)을 구해 더함 |

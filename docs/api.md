@@ -1010,11 +1010,12 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
   "quote": { "quoteNo": "Q-261020-0007", "revisionNo": 1 },
   "items": [ { "itemNo": "ORD-261020-0003-01", "fileName": "SHP-001_block.stl", "materialCode": "STD_GREY", "quantity": 10, "lineTotal": 12593 } ],
   "itemsTotal": 1655621, "total": 1655600, "vat": 165560, "chargeAmount": 1821160,
-  "reviewFlags": [], "leadTimeBusinessDays": 6
+  "reviewFlags": [], "leadTimeBusinessDays": 6, "paymentDueDate": "2026-10-23"
 }
 ```
 
 - `total` = 공급가(100원 단위), `chargeAmount` = 공급가 + 부가세. 운영자 결제 확인 금액은 `chargeAmount`와 같아야 한다
+- `paymentDueDate`: 무통장 입금 기한. 아래 [입금 기한](#입금-기한)
 
 **처리 순서**
 1. 인증(`401`) → 고객 아님(`403`) → `quoteNo` 형식(`400`) → 내 견적인지(`404`) → 멱등성 키(같은 키·본문이면 처음 주문 반환) → 요청 형식(`quoteNo`·`revisionNo` 형식, `acknowledgeDfmWarnings`는 boolean, `shipping`·`consents` 형식과 개인정보 동의)
@@ -1023,8 +1024,20 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 4. 지금 기준 예상 납기가 희망 납기보다 늦으면 `reviewFlags`에 `DUE_DATE_AT_RISK` (300만 원은 견적 단계에서 이미 검토)
 5. 주문(받는 분·배송지·동의 포함)·품목(리비전 품목에서 제작 지시 값 복사)·첫 이벤트(`RECEIVED`)·접수 알림(`PENDING`) 저장, 견적 `ACCEPTED`, 멱등성 응답 기록 → 커밋. `orders.quote_id` unique라 중복 주문은 DB에서도 막힘
 
-- 주문은 `UNPAID`로 생긴다. 취소·반려 때 `PAID`였으면 같은 트랜잭션에서 `REFUND_REQUESTED`, 운영자가 외부 환불 후 `refund-complete`로 `REFUNDED` (8장). 전액 환불만
+- 주문은 `UNPAID`로 생긴다. 입금 기한(`payment_due_date`)도 이때 정해 저장한다. 취소·반려 때 `PAID`였으면 같은 트랜잭션에서 `REFUND_REQUESTED`, 운영자가 외부 환불 후 `refund-complete`로 `REFUNDED` (8장). 전액 환불만
 - 주문이 취소·반려돼도 견적은 되살리지 않는다
+
+#### 입금 기한
+
+무통장 입금을 기다리는 기한이다. 요구사항 정의서 v1.1에 없어 팀이 정했다(영업일 3일, 지나면 표시만).
+
+- **기한 날짜** = 주문일(주문 시각의 KST 날짜) 다음 영업일부터 세어 **3영업일째**. 그날 23:59:59(KST)까지가 기한이다. 주문일은 세지 않는다(납기 `leadTimeBusinessDays`와 같은 규칙). 영업일은 주말과 정책 `CALENDAR` 휴일을 뺀 날이고, 달력 설정이 없으면 주말만 뺀다
+  - 예: 11/11(수) 주문 → 11/12(목)·11/13(금)·11/16(월) → `2026-11-16`. 토요일·공휴일에 주문해도 다음 영업일부터 센다
+- 영업일 수 3은 서버 상수(`PAYMENT_DUE_BUSINESS_DAYS`)다. 정책 화면에서 바꾸지 않는다
+- 주문 생성 때 계산해 `orders.payment_due_date`에 저장한다. 나중에 달력을 고쳐도 이미 받은 주문의 기한은 바뀌지 않는다. 이 칸이 생기기 전 주문(값 없음)은 조회 때 같은 규칙으로 지금 달력을 써서 계산한다. 그래서 그런 옛 주문만은 달력을 고치면 기한이 바뀔 수 있다
+- **기한 지남**(`paymentOverdue: true`) = `paymentStatus`가 `UNPAID`이고, 상태가 `CANCELLED`·`REJECTED`가 아니며, 오늘(DB 시각의 KST 날짜)이 기한 날짜보다 뒤. 기한 당일은 지나지 않은 것으로 본다. 입금을 확인하면(`PAID`) 다시 `false`
+- 지나도 **표시만** 한다. 자동 취소·알림은 없고, 취소는 지금처럼 운영자가 `status-events`로 한다
+- 회원·직원의 목록·상세에 `paymentDueDate`·`paymentOverdue`가 있다. MES 응답에는 없다
 
 **에러**: `400 VALIDATION_FAILED` (요청 형식, `shipping` 형식, 배송지를 보냈는데 개인정보 동의 없음 → `details.fields`) · `400 IDEMPOTENCY_KEY_REQUIRED` · `401 LOGIN_REQUIRED`(헤더 없음)·`UNAUTHORIZED`(토큰 무효) · `403 FORBIDDEN` (고객이 아님) · `404 NOT_FOUND` · `409 QUOTE_NOT_PURCHASABLE` · `410 QUOTE_EXPIRED` · `409 QUOTE_REVISION_CHANGED` · `410 FILE_DELETED`·`409 FILE_NOT_READY`·`422 FILE_INVALID`(품목 파일, [ERD 1.9](./erd.md) 순서)·`409 UNIT_CONVERSION_REQUIRED` (`details.itemNo`) · `409 MINIMUM_ORDER_NOT_MET` (`details: { total, shortfallKrw }`, 예: 7,200원이면 `shortfallKrw` 12,800) · `422 DFM_WARN_NOT_ACKNOWLEDGED` (`details.items: [{ itemNo, ruleCodes }]`)
 
@@ -1038,7 +1051,8 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 - `due`: `UPCOMING`(오늘·이후 + 미입력), `OVERDUE`(오늘 전), `UNSPECIFIED`(미입력), `ALL`(납기 제한 없음). 직원 기본은 `UPCOMING`, 고객/MES 기본은 `ALL`. 오늘은 DB 시각의 한국 날짜다.
 - `status=ALL`은 **조회용 값**이며 주문 상태 enum이 아니다. 상태 조건만 해제한다. 모든 조건은 AND로 결합하므로 전체 기록은 `status=ALL&due=ALL`로 조회한다.
 - **환불 대기 목록(P0)**: `status=ALL&due=ALL&paymentStatus=REFUND_REQUESTED`. 취소·반려 및 과거 납기를 포함해야 하므로 일반 작업 목록의 기본 조건을 적용하지 않는다.
-- 목록은 요약만 반환한다(`items`, `page`, `size`, `total`). 품목 상세와 고객 연락 정보는 포함하지 않는다. 회원 요약은 `orderNo`, `status`, `paymentStatus`, `chargeAmount`, `currency`, `itemsCount`, `requestedDueDate`, `remakeCount`, `createdAt`, `firstFileName`, `totalQuantity`, `expectedDueDate`, `shippedAt`이다. MES 요약은 결제·금액·통화와 아래 08 요약 4칸을 제외한다.
+- 목록은 요약만 반환한다(`items`, `page`, `size`, `total`). 품목 상세와 고객 연락 정보는 포함하지 않는다. 회원 요약은 `orderNo`, `status`, `paymentStatus`, `chargeAmount`, `currency`, `paymentDueDate`, `paymentOverdue`, `itemsCount`, `requestedDueDate`, `remakeCount`, `createdAt`, `firstFileName`, `totalQuantity`, `expectedDueDate`, `shippedAt`이다. MES 요약은 결제·금액·통화·입금 기한과 아래 08 요약 4칸을 제외한다.
+- `paymentDueDate`·`paymentOverdue`: 입금 기한(KST 날짜)과 기한 지남 여부. 규칙은 [입금 기한](#입금-기한). 기한 지남만 거르는 필터는 없다(`due`는 납기 필터)
 - 08 목록 요약(S15P31D110-286)
   - `firstFileName`: 품목 번호가 가장 작은 품목의 파일 이름. `totalQuantity`: 품목 수량 합계
   - `expectedDueDate`: 예상 납기(KST 날짜). 고객 귀책 재제작이 있으면 그 새 예상 납기(상세의 `remakeCharge.dueDate`), 아니면 **주문일**(KST) + 리드타임 영업일(정책 `CALENDAR` 휴일·주말 제외, 주문 생성의 `DUE_DATE_AT_RISK`와 같은 계산). 취소·반려·출고면 `null`. 달력 설정이 없으면 주말만 뺀다. 견적 상세의 `summary.expectedDueDate`는 견적을 계산한 날 기준이라 같은 건이라도 하루 이상 다를 수 있다
@@ -1048,6 +1062,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 ### `GET /orders/{orderNo}` — 주문 상세
 
 - `status`·`paymentStatus`, `remakeCount`
+- `paymentDueDate`·`paymentOverdue` — 입금 기한(KST 날짜)과 기한 지남 여부(고객·직원 상세). 규칙은 [입금 기한](#입금-기한)
 - `remakeCharge: { totalKrw, vatKrw, paidKrw, pending, dueDate }` — 고객 귀책 재제작 청구. `dueDate`는 마지막 고객 귀책 되돌림의 새 예상 납기
 - `items[]` — 제작 지시: 재질, 수량, 레이어 두께, 후공정, 출력 방향, 희망 납기, `remakeCount`, `acknowledgedWarnRules` (단위 mm)
 - 구매한 견적의 `quoteNo`·`revisionNo`, 공급가·부가세·`chargeAmount`, 진행 시각·희망 납기 등은 OpenAPI의 응답 스키마를 따른다. 조회에서 가격을 다시 산정하지 않는다.

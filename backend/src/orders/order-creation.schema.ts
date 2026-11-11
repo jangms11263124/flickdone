@@ -92,6 +92,11 @@ export const orderCreatedResponseSchema = z.strictObject({
   chargeAmount: z.int(),
   reviewFlags: z.array(z.string()),
   leadTimeBusinessDays: z.int(),
+  paymentDueDate: z.iso
+    .date()
+    .describe(
+      '입금 기한(KST 날짜, 그날 23:59:59까지). 주문일 다음 영업일부터 세어 3영업일째 (정책 CALENDAR 휴일·주말 제외)',
+    ),
 });
 
 export type OrderCreated = z.infer<typeof orderCreatedResponseSchema>;

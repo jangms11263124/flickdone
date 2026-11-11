@@ -37,7 +37,10 @@ import {
   users,
 } from '../db/schema';
 import { policySnapshotSchema } from '../policy/policy.schema';
-import { calendarHolidays } from './business-calendar';
+import {
+  calendarHolidays,
+  PAYMENT_DUE_BUSINESS_DAYS,
+} from './business-calendar';
 import { isQuoteExpired } from '../quotes/quote-expiry-rule';
 import { firstFileProblem } from '../files/file-errors';
 
@@ -156,6 +159,11 @@ export function expectedDueDate(
       counted++;
   }
   return dateOnly(d);
+}
+
+/** 무통장 입금 기한(KST 날짜). 주문일(bizDate)은 세지 않는다 — 납기와 같은 규칙 */
+export function paymentDueDate(bizDate: string, holidays: string[]): string {
+  return expectedDueDate(bizDate, PAYMENT_DUE_BUSINESS_DAYS, holidays);
 }
 
 /** 상태·만료·리비전의 오류 우선순위. 만료 작업 실행 여부에 따라 응답이 달라지지 않는다. */
@@ -357,6 +365,11 @@ export class OrderCreationService {
       revision,
       bizDate,
     );
+    // 입금 기한은 표시용이라 달력 설정이 없어도 주문을 막지 않고 주말만 뺀다 (조회 쪽 대체 계산과 같은 규칙)
+    const paymentDue = paymentDueDate(
+      bizDate,
+      await calendarHolidays(tx, 'lenient'),
+    );
     const [counter] = await tx
       .insert(dailySequences)
       .values({
@@ -388,6 +401,7 @@ export class OrderCreationService {
       currency: revision.currency,
       reviewFlags,
       leadTimeBusinessDays: days,
+      paymentDueDate: new Date(`${paymentDue}T00:00:00Z`),
       dfmWarnAcknowledgedAt: warningItems.length ? now : null,
       ...shippingColumns(command, now),
     });
@@ -465,6 +479,7 @@ export class OrderCreationService {
       chargeAmount,
       reviewFlags,
       leadTimeBusinessDays: days,
+      paymentDueDate: paymentDue,
     };
     return response;
   }

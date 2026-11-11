@@ -32,6 +32,7 @@ import {
   orders,
   orderItems,
   orderStatusEvents,
+  paymentStatus,
   payments,
   quotes,
   quoteRevisions,
@@ -55,7 +56,7 @@ import {
 } from '../storage/object-storage';
 import { OrderAuthentication, type OrderActor } from './order-authentication';
 import { calendarHolidays, kstDate } from './business-calendar';
-import { expectedDueDate } from './order-creation.service';
+import { expectedDueDate, paymentDueDate } from './order-creation.service';
 import {
   memberOrderDetailSchema,
   orderDetailResponseSchema,
@@ -79,7 +80,8 @@ const dateText = (
   column:
     | typeof quoteRevisions.requestedDueDate
     | typeof orderItems.requestedDueDate
-    | typeof orderStatusEvents.remakeDueDate,
+    | typeof orderStatusEvents.remakeDueDate
+    | typeof orders.paymentDueDate,
 ) => sql<string | null>`${column}::text`;
 const timestamp = (date: Date | null) => date?.toISOString() ?? null;
 const today = sql`(CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Seoul')::date`;
@@ -116,6 +118,8 @@ const memberSummary = {
   total: orders.totalKrw,
   vat: orders.vatKrw,
   currency: orders.currency,
+  paymentDueDate: dateText(orders.paymentDueDate),
+  kstToday: sql<string>`${today}::text`,
 };
 /** 회원·직원 목록에만 더하는 요약 (08, S15P31D110-286). 상세는 품목·재제작 청구로 따로 준다 */
 const memberListExtras = {
@@ -134,6 +138,33 @@ const ENDED: ReadonlySet<(typeof orderStatus.enumValues)[number]> = new Set([
   'REJECTED',
   'SHIPPED',
 ]);
+// 입금을 더 기다리지 않는 주문 상태. 미입금이어도 '기한 지남'으로 보이지 않는다
+const PAYMENT_CLOSED: ReadonlySet<(typeof orderStatus.enumValues)[number]> =
+  new Set(['CANCELLED', 'REJECTED']);
+/**
+ * 입금 기한과 지남 여부 (회원·직원 목록·상세). 저장 값이 없으면(칸이 생기기 전 주문)
+ * 주문 생성과 같은 규칙으로 계산한다. 기한 날짜 당일까지는 지나지 않은 것으로 본다
+ */
+function paymentDue(
+  row: {
+    paymentDueDate: string | null;
+    kstToday: string;
+    createdAt: Date;
+    status: (typeof orderStatus.enumValues)[number];
+    paymentStatus: (typeof paymentStatus.enumValues)[number];
+  },
+  holidays: string[],
+) {
+  const due =
+    row.paymentDueDate ?? paymentDueDate(kstDate(row.createdAt), holidays);
+  return {
+    paymentDueDate: due,
+    paymentOverdue:
+      row.paymentStatus === 'UNPAID' &&
+      !PAYMENT_CLOSED.has(row.status) &&
+      row.kstToday > due,
+  };
+}
 const productionItems = {
   itemNo: orderItems.itemNo,
   materialCode: orderItems.materialCode,
@@ -419,11 +450,23 @@ export class OrderQueryService {
               leadTimeBusinessDays,
               remakeDueDate,
               statusOccurredAt,
+              paymentDueDate,
+              kstToday,
               ...row
             }) => ({
               ...row,
               createdAt: row.createdAt.toISOString(),
               chargeAmount: chargeAmount(Number(total), Number(vat)),
+              ...paymentDue(
+                {
+                  paymentDueDate,
+                  kstToday,
+                  createdAt: row.createdAt,
+                  status: row.status,
+                  paymentStatus: row.paymentStatus,
+                },
+                holidays,
+              ),
               ...this.dueOf(
                 {
                   status: row.status,
@@ -645,11 +688,25 @@ export class OrderQueryService {
       shippingNote,
       shippingPrivacyAgreedAt,
       statusNotifications,
+      paymentDueDate,
+      kstToday,
       ...base
     } = row;
     const paidKrw = Number(paid?.total ?? 0);
+    // 저장된 입금 기한이 없는 옛 주문만 달력을 읽는다 (목록과 같이 설정이 없으면 주말만 뺀다)
+    const payment = paymentDue(
+      {
+        paymentDueDate,
+        kstToday,
+        createdAt: row.createdAt,
+        status: row.status,
+        paymentStatus: row.paymentStatus,
+      },
+      paymentDueDate === null ? await calendarHolidays(tx, 'lenient') : [],
+    );
     return memberOrderDetailSchema.parse({
       ...base,
+      ...payment,
       total,
       vat,
       chargeAmount: chargeAmount(total, vat),

@@ -97,6 +97,8 @@ function order(patch: Partial<MemberOrderDetail> = {}): MemberOrderDetail {
     paymentStatus: 'UNPAID',
     chargeAmount: 27500,
     currency: 'KRW',
+    paymentDueDate: '2026-11-10',
+    paymentOverdue: false,
     quote: { quoteNo: 'Q-261105-0001', revisionNo: 2 },
     itemsTotal: 25012,
     total: 25000,
