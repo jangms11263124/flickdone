@@ -45,6 +45,7 @@ const SAVED_VISIBLE_MS = 4000;
  * 내 정보 카드: 이메일 · 이름 · 연락처를 보이고, '고치기'로 이름 · 연락처를 고쳐 저장한다(PATCH /me).
  * 이메일은 바꿀 수 없다. 회사명은 BE에 칸이 없어 두지 않는다 (docs/screens.md 5장 68번).
  * 고치는 동안 보기와 같은 자리에 입력 칸을 두고, 끝나면 '고치기'로 포커스를 돌려보낸다
+ * (빈 항목의 '넣기'로 열고 저장하지 않고 닫으면 그 '넣기'로)
  */
 export function ProfileCard({ user }: Readonly<{ user: SessionUser }>) {
   const titleId = useId();
@@ -52,6 +53,10 @@ export function ProfileCard({ user }: Readonly<{ user: SessionUser }>) {
   const [saved, setSaved] = useState(false);
   const editButtonRef = useRef<HTMLButtonElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
+  // 빈 항목의 '넣기' 버튼. 그 버튼으로 열었다면 어느 칸이었는지(취소하면 그 버튼으로 돌아간다)
+  const nameAddRef = useRef<HTMLButtonElement>(null);
+  const phoneAddRef = useRef<HTMLButtonElement>(null);
+  const openedFrom = useRef<ProfileField | null>(null);
 
   useEffect(() => {
     if (!saved) return;
@@ -59,12 +64,15 @@ export function ProfileCard({ user }: Readonly<{ user: SessionUser }>) {
     return () => clearTimeout(timer);
   }, [saved]);
 
-  const startEditing = () => {
+  // 빈 항목의 '넣기'로 열면 그 칸으로, '고치기'로 열면 이름 칸으로 간다
+  const startEditing = (from?: ProfileField) => {
+    const field = from ?? 'name';
+    openedFrom.current = from ?? null;
     flushSync(() => {
       setEditing(true);
       setSaved(false);
     });
-    focusField(formRef.current, 'name');
+    focusField(formRef.current, field);
   };
 
   const finishEditing = (didSave: boolean) => {
@@ -72,7 +80,16 @@ export function ProfileCard({ user }: Readonly<{ user: SessionUser }>) {
       setEditing(false);
       setSaved(didSave);
     });
-    editButtonRef.current?.focus();
+    // 저장하면 '넣기'가 사라지므로 '고치기'로. 취소면 연 버튼이 아직 있을 때 그리로
+    const from = openedFrom.current;
+    const opener =
+      from === 'name'
+        ? nameAddRef.current
+        : from === 'phone'
+          ? phoneAddRef.current
+          : null;
+    if (!didSave && opener) opener.focus();
+    else editButtonRef.current?.focus();
   };
 
   return (
@@ -102,7 +119,7 @@ export function ProfileCard({ user }: Readonly<{ user: SessionUser }>) {
                 ref={editButtonRef}
                 variant="secondary"
                 size="sm"
-                onClick={startEditing}
+                onClick={() => startEditing()}
                 // 버튼만 훑어도 무엇을 고치는지 들리게 한다(보이는 '고치기'를 이름 안에 둔다)
                 aria-label="기본 정보 고치기"
               >
@@ -124,12 +141,23 @@ export function ProfileCard({ user }: Readonly<{ user: SessionUser }>) {
       ) : (
         <dl className="divide-y divide-border">
           <ProfileRow term="이메일">{user.email}</ProfileRow>
-          <ProfileRow term="이름">{user.name ?? <Empty />}</ProfileRow>
+          <ProfileRow term="이름">
+            {user.name ?? (
+              <AddButton ref={nameAddRef} onClick={() => startEditing('name')}>
+                이름 넣기
+              </AddButton>
+            )}
+          </ProfileRow>
           <ProfileRow term="연락처">
             {user.phone ? (
               <span className="tabular-nums">{user.phone}</span>
             ) : (
-              <Empty />
+              <AddButton
+                ref={phoneAddRef}
+                onClick={() => startEditing('phone')}
+              >
+                연락처 넣기
+              </AddButton>
             )}
           </ProfileRow>
         </dl>
@@ -154,9 +182,24 @@ function ProfileRow({
   );
 }
 
-/** 비어 있는 항목 */
-function Empty() {
-  return <span className="text-muted-foreground">없음</span>;
+/**
+ * 비어 있는 항목. '없음'으로 막히지 않게 바로 채우러 가는 버튼을 둔다(고치기를 열고 그 칸으로).
+ * 채워 두면 주문할 때 받는 분 칸이 채워진다(카드 설명)
+ */
+function AddButton({
+  ref,
+  onClick,
+  children,
+}: Readonly<{
+  ref: RefObject<HTMLButtonElement | null>;
+  onClick: () => void;
+  children: ReactNode;
+}>) {
+  return (
+    <Button ref={ref} variant="soft" size="sm" onClick={onClick}>
+      {children}
+    </Button>
+  );
 }
 
 function ProfileForm({
