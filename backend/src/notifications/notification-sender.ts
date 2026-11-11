@@ -36,9 +36,9 @@ import {
 } from '../db/schema';
 import { errorCode, Mailer, type Mail } from '../mail/mailer';
 import { OrderQueryService } from '../orders/order-query.service';
+import { remakeVatKrw } from '../orders/order-remake';
 import { QuoteService } from '../quotes/quote.service';
 import { readFinalizedQuote } from '../quotes/quote-read';
-import { remakeVatKrw } from '../orders/order-remake';
 import {
   hasTemplate,
   MissingFactError,
@@ -337,6 +337,7 @@ export class NotificationSender
 
   /** 견적서·주문서 PDF를 붙인다. 처음 보낼 때 만들어 저장하고, 재시도·재발송은 저장본을 그대로 보낸다 (ERD 7.4 첨부) */
   private async attach(row: Claimed, mail: Mail): Promise<Mail> {
+    if (!ATTACHED[row.template]) return mail; // 붙이지 않는 종류는 저장본을 찾지도 않는다
     const doc = await this.storedDocument(row.id);
     const saved = doc ?? (await this.saveDocument(row));
     if (!saved) return mail;
