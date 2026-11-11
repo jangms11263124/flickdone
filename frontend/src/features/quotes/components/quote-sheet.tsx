@@ -11,6 +11,8 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { Sentences } from '@/components/ui/sentences';
 import { refocusWithin } from '@/lib/focus';
 import { formatKstDeadline } from '@/lib/format-date';
+import { cn } from '@/lib/utils';
+import { useInView } from '@/shared/hooks/use-in-view';
 import { useKeepReadingPosition } from '@/shared/hooks/use-keep-reading-position';
 import type { CatalogNames, QuoteSheet as Quote } from '../api/quote-sheet-api';
 import { useQuoteEvents } from '../hooks/use-quote-events';
@@ -43,7 +45,12 @@ import { QuoteReview } from './quote-review';
 import { QuoteSteps } from './quote-steps';
 import { QuoteSummary } from './quote-summary';
 import { ReviewDoneNotice } from './review-done-notice';
-import { TotalLine, totalCaption } from './total-line';
+import {
+  ABOVE_BOTTOM_BAR,
+  barTotalClass,
+  TotalLine,
+  totalCaption,
+} from './total-line';
 
 // 품목 목록과 상세가 나란히 놓이는 너비(Tailwind lg). 그보다 좁으면 상세가 목록 아래에 있다
 const SIDE_BY_SIDE = '(min-width: 64rem)';
@@ -272,6 +279,8 @@ function QuoteSheetContent({
     serverExpiredNo === quote.revisionNo || isExpired(quote, timePassed);
   const detailHeadingRef = useRef<HTMLHeadingElement>(null);
   const [noticeClosed, setNoticeClosed] = useState(false);
+  const [cardTotalRef, cardTotalSeen] =
+    useInView<HTMLDivElement>(ABOVE_BOTTOM_BAR);
 
   // 좁은 화면은 상세가 목록 아래라 골라도 바뀐 게 안 보인다. 바뀐 상세 제목으로 포커스와 스크롤을 옮긴다
   function selectItem(itemNo: number) {
@@ -322,6 +331,7 @@ function QuoteSheetContent({
           quote={quote}
           showOrderWarnings={quote.status === 'QUOTED' && !expired}
           onSelectItem={showWarnedItem}
+          totalRef={cardTotalRef}
           actions={
             canDownloadQuotePdf(quote) && (
               <QuotePdfDownload quote={quote} onReload={reload} />
@@ -338,6 +348,7 @@ function QuoteSheetContent({
         onExpired={() => setServerExpiredNo(quote.revisionNo)}
         notice={approvedLive && !noticeClosed && !expired}
         onCloseNotice={() => setNoticeClosed(true)}
+        cardTotalSeen={cardTotalSeen}
       />
     </div>
   );
@@ -357,6 +368,7 @@ function QuoteSheetActions({
   onExpired,
   notice,
   onCloseNotice,
+  cardTotalSeen,
 }: {
   quote: Quote;
   expired: boolean;
@@ -367,6 +379,8 @@ function QuoteSheetActions({
   /** 운영자 확인이 끝났다는 알림 카드를 아래 바 바로 위에 띄운다 */
   notice: boolean;
   onCloseNotice: () => void;
+  /** 금액 카드 합계가 화면에 보이는지. 넓은 화면은 그동안 아래 바 합계를 숨긴다 */
+  cardTotalSeen: boolean;
 }) {
   const footerRef = useRef<HTMLElement>(null);
   // 보던 견적이 변경 신호로 만료되어도 조건 바꾸기는 남겨 둔다. 열려 있던 대화상자가 닫히지 않고 만료 안내로 바뀐다 (docs/ui-rules.md 2.14)
@@ -396,7 +410,7 @@ function QuoteSheetActions({
       {/* 만료된 견적은 주문할 수 없어 금액 대신 위 배너와 새 견적 받기만 둔다 */}
       {!expired && (
         <div className="grid min-w-0 gap-2 lg:flex-1">
-          <SheetTotal quote={quote} />
+          <SheetTotal quote={quote} hidden={cardTotalSeen} />
           {note && (
             <p id="quote-order-note" className="text-caption text-warning">
               <Sentences text={note} />
@@ -446,13 +460,13 @@ function QuoteSheetActions({
 
 /**
  * 아래 바 왼쪽: 합계(부가세 포함) · 예상 납기. 휴대폰은 금액 카드가 두세 화면 아래라 주문하기 옆에서 금액을 본다.
- * 02 아래 바(EstimateTotal)와 같은 합계 줄(TotalLine)을 쓴다
+ * 02 아래 바(EstimateTotal)와 같은 합계 줄(TotalLine)을 쓴다. 넓은 화면에서 금액 카드 합계가 보이면 숨긴다(hidden)
  */
-function SheetTotal({ quote }: { quote: Quote }) {
+function SheetTotal({ quote, hidden }: { quote: Quote; hidden: boolean }) {
   const { summary } = quote;
   const due = summary.partial ? null : summary.expectedDueDate;
   return (
-    <div className="grid min-w-0 gap-0.5">
+    <div className={cn('grid min-w-0 gap-0.5', barTotalClass(hidden))}>
       <TotalLine
         label={summary.partial ? '부분 합계' : '합계'}
         amount={summary.totalWithVat}
