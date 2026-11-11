@@ -351,7 +351,11 @@ class CpuDatabaseTests(unittest.TestCase):
         for attempt in range(1, 4):
             claim = self.repo.claim(public_id)
             self.assertIsNotNone(claim)
-            self.assertTrue(self.repo.retry(claim, "STORAGE_UNAVAILABLE"))
+            # 다시 대기인지 시도 소진인지 돌려준다(로그의 JOB_RETRY·JOB_FAILED)
+            self.assertEqual(
+                self.repo.retry(claim, "STORAGE_UNAVAILABLE"),
+                "WAITING_CPU" if attempt < 3 else "FAILED",
+            )
             row = self.row(public_id)
             self.assertIsNone(row["attempt_id"])
             self.assertEqual(row["attempts"], attempt)
@@ -447,6 +451,35 @@ class CpuDatabaseTests(unittest.TestCase):
         ):
             self.worker(runner).handle(message(public_id))
         self.queue.ack.assert_not_called()
+
+    def test_retry_then_completion_logs_follow_the_stored_attempt(self):
+        public_id = self.fixture()
+        failing = Mock(side_effect=WorkerError("ANALYZER_MEMORY_LIMIT"))
+        with self.assertLogs("worker.job", "INFO") as logs:
+            self.worker(failing).handle(message(public_id))
+        lines = [r.getMessage() for r in logs.records]
+        self.assertIn(f"JOB_CLAIMED worker=nl3d job={public_id} attempt=1", lines[1])
+        retry = next(r for r in logs.records if r.getMessage().startswith("JOB_RETRY"))
+        self.assertEqual(retry.levelname, "WARNING")
+        self.assertIn("attempt=1 code=ANALYZER_MEMORY_LIMIT", retry.getMessage())
+        self.assertTrue(any(line.startswith("STAGE_FAILED") for line in lines))
+        self.change(public_id, "updated_at=now()-interval '2 minutes'")
+        runner = Mock(return_value={"stage": {"result": {}}})
+        stored = {"dfmPreview": {"verdict": "WARN"}, "warnings": [{"code": "A"}]}
+        with (
+            patch("nl3d_worker.service.upload_result", return_value=stored),
+            self.assertLogs("worker.job", "INFO") as logs,
+        ):
+            self.assertEqual(
+                self.worker(runner).handle(message(public_id)), "COMPLETED"
+            )
+        done = logs.records[-1].getMessage()
+        self.assertRegex(
+            done,
+            rf"^JOB_COMPLETED worker=nl3d job={public_id} attempt=2 "
+            r"seconds=\d+\.\d\d dfm=WARN warnings=1$",
+        )
+        self.assertEqual(self.row(public_id)["status"], "SUCCEEDED")
 
     def test_new_attempt_cannot_be_overwritten_by_old_attempt(self):
         public_id = self.fixture()

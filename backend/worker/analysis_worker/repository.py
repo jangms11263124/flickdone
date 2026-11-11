@@ -60,7 +60,7 @@ class JobRepository:
                   AND EXISTS (SELECT 1 FROM outbox_events e WHERE e.aggregate_id = j.id
                     AND e.event_type = 'ANALYSIS_REQUESTED' AND e.payload = %s)
                 RETURNING j.attempt_id, EXTRACT(EPOCH FROM j.attempt_deadline_at - clock_timestamp()) AS remaining,
-                    f.format, f.size_bytes
+                    f.format, f.size_bytes, j.attempts
             """,
                 (
                     attempt_id,
@@ -81,6 +81,7 @@ class JobRepository:
             row["format"],
             row["size_bytes"],
             started + float(row["remaining"]),
+            row["attempts"],
         )
 
     def heartbeat(self, claim: Claim) -> None:
