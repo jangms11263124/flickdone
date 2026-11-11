@@ -10,6 +10,8 @@ compose.yml, prometheus.yml, blackbox.yml, datasource.yml, Caddyfile과 대시�
 sites.example.yml을 참고해 서버에만 sites.yml을 만든다. 실제 URL은 커밋하지 않는다.
 Prometheus·Blackbox·Loki API는 내부에서 사용하며 Prometheus의 호스트 포트는 loopback이다.
 외부에는 인증된 POST /metrics/api/v1/write만 추가한다. 쿼리·관리 API를 공개하지 않는다.
+공개 게이트웨이는 `/metrics`와 `/metrics/*`의 일반 조회를 모두 차단한다.
+별도 Grafana 도메인을 쓰는 경우에도 동일하게 차단하고, Docker 내부 `/metrics` 수집만 허용한다.
 로그 전송용 collector 인증을 동일한 중앙 서버의 메트릭 전송에도 사용한다.
 
 ```bash
@@ -62,6 +64,7 @@ Grafana 자체의 `/metrics`는 Docker 내부 `grafana:3000`에서 추가 수집
 
 ```bash
 python3 infra/logging/test-alert-overview.py
+node infra/logging/test-gateway-routes.cjs
 python3 infra/logging/test-alert-overview.py --promql | docker run --rm -i --network none \
   --entrypoint /bin/promtool prom/prometheus:v3.16.0 test rules /dev/stdin
 ```
