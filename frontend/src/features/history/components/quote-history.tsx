@@ -56,12 +56,14 @@ import {
   HistoryLoadError,
   HistoryLoading,
   HistoryNoResults,
+  HistoryResultBar,
   HistoryStatus,
   listCountMessage,
 } from './history-states';
 import {
   CARD,
   CELL,
+  COL,
   HEAD_CELL,
   HistoryTable,
   LINK_ROW,
@@ -79,7 +81,8 @@ const STATUS_OPTIONS = QUOTE_STATUSES.map((status) => ({
 /**
  * 08 견적 탭 (F3-06 · F2-08, GET /quotes). 상태 조건 · 페이지는 주소(?status=&page=)에 둔다.
  * 줄(휴대폰은 카드) 어디를 눌러도 견적으로 가고(DRAFT는 02 제작 조건, 주문한 견적은 07 주문 상세, 나머지는 05 · 06 견적서),
- * 버튼은 할 일이 있는 견적에만 둔다: 견적 도착 → 주문하기(05-3), 작성 중 → 이어 하기 (docs/screens.md 5장 26번)
+ * 버튼은 할 일이 있는 견적에만 둔다: 견적 도착 → 주문하기(05-3), 작성 중 → 이어 하기 (docs/screens.md 5장 26번),
+ * 끝난 견적(기간 지남 · 견적 불가) → 새 견적 받기 (S15P31D110-351)
  */
 export function QuoteHistory() {
   const params = useSearchParams();
@@ -277,72 +280,82 @@ function QuoteList({
   }
   return (
     <>
-      <HistoryTable
-        caption="견적 목록"
-        cards={items.map((quote, index) => (
-          <ItemBoundary
-            key={quote.quoteNo ?? index}
-            resetKey={quote}
-            fallback={<BrokenQuoteCard quoteNo={quote.quoteNo} />}
-          >
-            <QuoteCard quote={quote} now={loadedAt} onDiscard={onDiscard} />
-          </ItemBoundary>
-        ))}
-      >
-        {/* 칸 너비를 고정해 줄마다 간격이 같게 한다. 할 일 버튼(이어 하기 + 휴지통)은 남은 칸.
-            번호는 왼쪽, 상태 · 날짜 · 차수 · 유효기간 · 품목은 가운데, 금액은 오른쪽.
-            품목(건수)은 주문 탭처럼 금액 앞에 둔다 (docs/screens.md 5장 26 · 108번) */}
-        <colgroup>
-          <col className="w-1/6" />
-          <col className="w-1/10" />
-          <col className="w-1/9" />
-          <col className="w-1/12" />
-          <col className="w-1/9" />
-          <col className="w-1/12" />
-          <col className="w-1/8" />
-          <col />
-        </colgroup>
-        <thead>
-          <tr>
-            <th scope="col" className={HEAD_CELL}>
-              견적번호
-            </th>
-            <th scope="col" className={cn(HEAD_CELL, 'text-center')}>
-              상태
-            </th>
-            <th scope="col" className={cn(HEAD_CELL, 'text-center')}>
-              생성일
-            </th>
-            <th scope="col" className={cn(HEAD_CELL, 'text-center')}>
-              차수
-            </th>
-            <th scope="col" className={cn(HEAD_CELL, 'text-center')}>
-              유효기간
-            </th>
-            <th scope="col" className={cn(HEAD_CELL, 'text-center')}>
-              품목
-            </th>
-            <th scope="col" className={cn(HEAD_CELL, 'text-right')}>
-              금액
-              <span className="block text-caption font-normal">VAT 포함</span>
-            </th>
-            <th scope="col" className={HEAD_CELL}>
-              <span className="sr-only">할 일</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((quote, index) => (
+      {/* 조건을 건 목록은 위에 건수 · 조건 · 조건 지우기를 붙여 둔다 (주문 탭과 같다) */}
+      <div className="grid gap-3">
+        {hasFilters(filters) && (
+          <HistoryResultBar
+            total={total}
+            conditions={activeFilterSummary(filters, STATUS_OPTIONS)}
+            resetHref="/quotes"
+            // 휴대폰에서도 바로 위 상태 칸이 조건을 보인다
+            conditionsOnPhone={false}
+          />
+        )}
+        <HistoryTable
+          caption="견적 목록"
+          // 고정 칸(번호 · 상태 · 날짜 · 유효기간 · 금액 · 할 일)이 936px라 품목 칸이 남게 넓힌다
+          minWidthClassName="min-w-5xl"
+          cards={items.map((quote, index) => (
             <ItemBoundary
               key={quote.quoteNo ?? index}
               resetKey={quote}
-              fallback={<BrokenQuoteRow quoteNo={quote.quoteNo} />}
+              fallback={<BrokenQuoteCard quoteNo={quote.quoteNo} />}
             >
-              <QuoteRow quote={quote} now={loadedAt} onDiscard={onDiscard} />
+              <QuoteCard quote={quote} now={loadedAt} onDiscard={onDiscard} />
             </ItemBoundary>
           ))}
-        </tbody>
-      </HistoryTable>
+        >
+          {/* 칸 너비를 주문 탭과 같게 고정해 탭을 바꿔도 금액 · 할 일 칸이 움직이지 않는다. 품목은 남은 칸.
+            번호 · 품목은 왼쪽, 상태 · 날짜 · 유효기간은 가운데, 금액은 오른쪽. 품목(건수)은 주문 탭처럼 금액 앞에 둔다.
+            차수는 대부분 첫 견적이라 칸을 두지 않고 2번째부터 번호 아래에 쓴다 (docs/screens.md 5장 26 · 108번, S15P31D110-351) */}
+          <colgroup>
+            <col className={COL.number} />
+            <col className={COL.status} />
+            <col className={COL.date} />
+            <col className={COL.date2} />
+            <col />
+            <col className={COL.amount} />
+            <col className={COL.action} />
+          </colgroup>
+          <thead>
+            <tr>
+              <th scope="col" className={HEAD_CELL}>
+                견적번호
+              </th>
+              <th scope="col" className={cn(HEAD_CELL, 'text-center')}>
+                상태
+              </th>
+              <th scope="col" className={cn(HEAD_CELL, 'text-center')}>
+                생성일
+              </th>
+              <th scope="col" className={cn(HEAD_CELL, 'text-center')}>
+                유효기간
+              </th>
+              <th scope="col" className={HEAD_CELL}>
+                품목
+              </th>
+              <th scope="col" className={cn(HEAD_CELL, 'text-right')}>
+                금액
+                <span className="block text-caption font-normal">VAT 포함</span>
+              </th>
+              <th scope="col" className={HEAD_CELL}>
+                <span className="sr-only">할 일</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((quote, index) => (
+              <ItemBoundary
+                key={quote.quoteNo ?? index}
+                resetKey={quote}
+                fallback={<BrokenQuoteRow quoteNo={quote.quoteNo} />}
+              >
+                <QuoteRow quote={quote} now={loadedAt} onDiscard={onDiscard} />
+              </ItemBoundary>
+            ))}
+          </tbody>
+        </HistoryTable>
+      </div>
       <Pagination
         page={page}
         size={size}
@@ -351,6 +364,19 @@ function QuoteList({
       />
     </>
   );
+}
+
+/**
+ * 끝난 견적(기간 지남 · 견적 불가)의 다음 할 일: 새 견적 받기(견적 시작). 주문 탭의 끝난 주문처럼 줄마다 다음 길을 둔다.
+ * 같은 파일로 다시 받는 API는 견적에 없어 새로 올린다 (S15P31D110-351)
+ */
+function endedQuoteAction(
+  status: QuoteListItem['status'],
+): QuoteListAction | null {
+  if (status === 'EXPIRED' || status === 'REJECTED') {
+    return { label: '새 견적 받기', href: '/quote/new', primary: false };
+  }
+  return null;
 }
 
 // 한 줄에 보일 값. 표와 카드가 같이 쓴다
@@ -365,10 +391,14 @@ function quoteRowView(quote: QuoteListItem, now: number) {
       ? orderDetailPath(quote.orderNo)
       : quoteListPath(quote.quoteNo, status),
     orderNo: quote.orderNo,
-    action: quoteListAction(quote.quoteNo, status),
+    action: quoteListAction(quote.quoteNo, status) ?? endedQuoteAction(status),
     // 버릴 수 있는 것은 작성 중 견적뿐이다 (DELETE /quotes/{quoteNo}, DRAFT만)
     discardable: status === 'DRAFT',
-    revision: revisionShortLabel(quote.revisionNo),
+    // 첫 견적이 대부분이라 2번째부터만 보인다 ('2번째 견적', 견적서와 같은 말)
+    revision:
+      quote.revisionNo !== null && quote.revisionNo > 1
+        ? `${revisionShortLabel(quote.revisionNo)} 견적`
+        : null,
     // 견적은 파일 이름이 목록 API에 없어 품목 수로 알아보게 한다 (GET /quotes의 itemsCount, 뺀 품목 제외)
     items: quote.itemsCount > 0 ? `${quote.itemsCount}건` : null,
     validity: quoteValidity(status, quote.expiresAt, now),
@@ -395,6 +425,11 @@ function QuoteRow({
           href={view.href}
           stretched
         />
+        {view.revision && (
+          <span className="mt-1 block text-label whitespace-nowrap text-muted-foreground">
+            {view.revision}
+          </span>
+        )}
         {view.orderNo && (
           <OrderNoNote orderNo={view.orderNo} className="mt-1" />
         )}
@@ -405,9 +440,6 @@ function QuoteRow({
       <td className={cn(CELL, 'text-center whitespace-nowrap tabular-nums')}>
         {formatKstDate(quote.createdAt)}
       </td>
-      <td className={cn(CELL, 'text-center whitespace-nowrap tabular-nums')}>
-        {view.revision ?? <NoValue />}
-      </td>
       <td className={cn(CELL, 'text-center')}>
         {view.validity ? (
           <QuoteValidity validity={view.validity} className={STATUS_TEXT} />
@@ -415,7 +447,7 @@ function QuoteRow({
           <NoValue />
         )}
       </td>
-      <td className={cn(CELL, 'text-center whitespace-nowrap tabular-nums')}>
+      <td className={cn(CELL, 'whitespace-nowrap tabular-nums')}>
         {view.items ?? <NoValue />}
       </td>
       <td className={cn(CELL, 'text-right')}>
@@ -532,7 +564,7 @@ function BrokenQuoteRow({ quoteNo }: { quoteNo: unknown }) {
       <th scope="row" className={cn(CELL, 'text-left font-normal')}>
         <BrokenQuoteNo quoteNo={quoteNo} />
       </th>
-      <td colSpan={7} className={cn(CELL, 'text-muted-foreground')}>
+      <td colSpan={6} className={cn(CELL, 'text-muted-foreground')}>
         {BROKEN_TEXT}
       </td>
     </tr>

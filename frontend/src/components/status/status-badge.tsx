@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Badge, badgeVariants } from '@/components/ui/badge';
+import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import {
   dfmCheckDisplay,
@@ -26,8 +26,8 @@ type AudienceProps = {
 };
 
 /**
- * 고객 화면은 글자만인 톤(진행 중 plain · 끝남 muted)에도 pill 색의 옅은 바탕을 입힌다 (S15P31D110-326).
- * data-tone은 뜻(plain · muted)을 그대로 남기고, 입힌 바탕은 data-pill에 남긴다
+ * 고객 화면 상태(text)는 바탕 · 안쪽 여백 없이 글자로만 그린다. 할 일 노랑 · 문제 빨강도 글자색만 남는다 (S15P31D110-351).
+ * data-tone은 뜻(plain · muted · warning · danger)을 그대로 남긴다
  */
 function DisplayBadge({
   display,
@@ -38,11 +38,7 @@ function DisplayBadge({
     <Badge
       tone={display.tone}
       icon={display.icon}
-      data-pill={display.pill}
-      className={cn(
-        display.pill && badgeVariants({ tone: display.pill }),
-        className,
-      )}
+      className={cn(display.text && 'bg-transparent px-0 py-0', className)}
       {...props}
     >
       {display.label}
