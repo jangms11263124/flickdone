@@ -84,6 +84,16 @@ const memberSummary = {
   paymentStatus: z.enum(paymentStatus.enumValues),
   chargeAmount: money,
   currency: z.string(),
+  paymentDueDate: z.iso
+    .date()
+    .describe(
+      '입금 기한(KST 날짜, 그날 23:59:59까지). 주문일 다음 영업일부터 세어 3영업일째 (정책 CALENDAR 휴일·주말 제외). 주문 때 저장한 값',
+    ),
+  paymentOverdue: z
+    .boolean()
+    .describe(
+      '입금 기한 지남. paymentStatus가 UNPAID이고 취소·반려가 아니며 오늘(KST)이 기한보다 뒤일 때만 true. 표시용이며 자동 취소하지 않는다',
+    ),
 };
 export const pageResponse = {
   page: z.int().positive(),

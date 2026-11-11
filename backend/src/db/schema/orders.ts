@@ -71,6 +71,9 @@ export const orders = pgTable(
     currency: varchar({ length: 3 }).notNull().default('KRW'),
     reviewFlags: jsonb().$type<string[]>().notNull().default([]), // DUE_DATE_AT_RISK
     leadTimeBusinessDays: integer(),
+    // 무통장 입금 기한(KST 날짜, 그날 23:59:59까지). 주문 때 달력으로 정해 저장한다 → 달력이 바뀌어도 그대로.
+    // 이 칸이 생기기 전 주문은 null이고 조회 때 같은 규칙으로 계산한다
+    paymentDueDate: date({ mode: 'date' }),
     dfmWarnAcknowledgedAt: ts(), // 고객이 DFM WARN을 확인하고 주문한 시각. WARN이 없으면 null (정의서 8.3)
     // 05-3 주문 정보 (S15P31D110-287). 지금은 선택 — 보내면 받는 분·연락처·우편번호·주소는 함께, 배송 개인정보 동의 시각 필수.
     // 탈퇴하면 배송 칸만 지우고 동의 시각은 남긴다 (ERD 5.11)
