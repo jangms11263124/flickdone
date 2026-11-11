@@ -59,8 +59,8 @@ class PipelineTests(unittest.TestCase):
         trellis = self.host.models["trellis"].calls[0]
         self.assertEqual((trellis["mode"], trellis["seed"]), ("RGBA", 7))
         self.assertEqual(trellis["pipeline_type"], "1024_cascade")
-        # FLUX stays on the GPU for generation; TRELLIS.2 is swapped in
-        self.assertEqual(self.host.flux_device, "cuda")
+        # FLUX waits in RAM for the 3D and bake stages (bundle 41); TRELLIS.2 is swapped in
+        self.assertEqual(self.host.flux_device, "cpu")
         self.assertEqual(
             (record["loadedBefore"], record["loadedAfter"]), (None, "TRELLIS")
         )
@@ -92,11 +92,13 @@ class PipelineTests(unittest.TestCase):
         flux = self.host.flux.calls[0]
         self.assertEqual(flux["prompt"], WINGS + EDIT_KEEP_SUFFIX)
         self.assertEqual(len(flux["image"]), 1)
-        # FLUX is parked in RAM for the edit and comes back for the next job
+        # FLUX is parked in RAM for the edit and comes back for the next job (the fake FLUX
+        # refuses to draw unless it is on the GPU), then waits in RAM again
         self.assertEqual(self.host.flux_device, "cpu")
         self.assertEqual(self.host.active, "alchemy")
         self.assertEqual(self.generate()["status"], "SUCCEEDED")
-        self.assertEqual(self.host.flux_device, "cuda")
+        self.assertEqual(len(self.host.flux.calls), 2)
+        self.assertEqual(self.host.flux_device, "cpu")
         self.assertEqual(self.host.active, "trellis")
 
     def test_inch_source_is_measured_in_millimetres(self):
@@ -150,16 +152,18 @@ class PipelineTests(unittest.TestCase):
         def broken_bake(mesh, folder, settings):
             raise RuntimeError(CUDA_FAULT)
 
-        calls = []
+        broken, after = [], []
 
         def release_after_a_broken_context():
-            calls.append(1)
-            if (
-                len(calls) > 1
-            ):  # the release before the bake passes; any later one fails
+            if broken:  # releases before the bake (FLUX parking, sampler) pass
+                after.append(1)
                 raise RuntimeError(CUDA_FAULT)
 
-        self.parts.bake = broken_bake
+        def bake(mesh, folder, settings):
+            broken.append(1)
+            broken_bake(mesh, folder, settings)
+
+        self.parts.bake = bake
         self.host.cuda.release = release_after_a_broken_context
         record = self.generate()
         self.assertEqual(record["failure"]["code"], "CUDA_ERROR")
@@ -167,18 +171,24 @@ class PipelineTests(unittest.TestCase):
         self.assertTrue(record["restartWorker"])
         self.assertNotIn("cleanupFailure", record)
         # no CUDA call after the error
-        self.assertEqual(len(calls), 1)
+        self.assertEqual(after, [])
 
     def test_a_failed_clean_up_after_success_keeps_the_result_and_restarts(self):
         record = self.generate()
         self.assertFalse(record["restartWorker"])
-        calls = []
+        baked = []
+        real_bake = self.parts.bake
+
+        def bake(mesh, folder, settings):
+            result = real_bake(mesh, folder, settings)
+            baked.append(1)
+            return result
 
         def release_fails_after_the_bake():
-            calls.append(1)
-            if len(calls) > 1:  # the bake's own release passes, the final one fails
+            if baked:  # releases up to the bake pass, the final one fails
                 raise RuntimeError(CUDA_FAULT)
 
+        self.parts.bake = bake
         self.host.cuda.release = release_fails_after_the_bake
         record = self.generate("g2")
         self.assertEqual(record["status"], "SUCCEEDED")

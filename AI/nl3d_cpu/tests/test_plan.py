@@ -50,6 +50,16 @@ class PlanTests(unittest.TestCase):
                 ["plan.operations.0.offsetMm"],
             )
 
+    def test_openings_are_distinct_known_faces(self):
+        def plan(openings):
+            generative = {**GENERATE["generative"], "openings": openings}
+            return {"generative": generative, "operations": []}
+
+        for good in ([], ["BOTTOM"], ["TOP", "BOTTOM"], ["SIDE"]):
+            self.assertEqual(paths(plan(good)), [], good)
+        for bad in (["FRONT"], ["TOP", "TOP"], "TOP", [None], {}):
+            self.assertEqual(paths(plan(bad)), ["plan.generative.openings"], bad)
+
     def test_contract_examples_are_valid(self):
         self.assertEqual(validate_plan(GENERATE), [])
         hole = {"op": "HOLE", "face": "TOP", "diameterMm": 5.0, "through": True}
