@@ -577,16 +577,19 @@ describe('07 주문 상세 (고객)', () => {
     ).toBeTruthy();
   });
 
-  it('금액: 부가세 전 금액 · 부가세 · 청구 금액과 희망 납기 · 제작 기간을 각각 보인다', async () => {
+  it('금액: 청구 금액을 먼저, 금액 구성(품목 금액 합계 · 부가세 전 금액 · 부가세)과 희망 납기 · 제작 기간을 각각 보인다', async () => {
     backend();
     render(<OrderDetail />);
     await loaded();
 
     const amount = text(card('주문 금액'));
-    // 고객 화면은 '공급가' 대신 '부가세 전 금액' (운영자 화면은 그대로)
-    expect(amount).toContain('부가세 전 금액1,655,600원');
-    expect(amount).toContain('부가세 (10%)165,560원');
-    expect(amount).toContain('청구 금액1,821,160원');
+    // 견적서 · 주문 확정과 같은 순서 · 이름. 고객 화면은 '공급가' 대신 '부가세 전 금액' (운영자 화면은 그대로)
+    expect(amount).toContain(
+      '청구 금액부가세 포함1,821,160원' +
+        '금액 구성품목 금액 합계 (2품목)1,655,621원' +
+        '부가세 전 금액품목 금액 합계를 100원 단위로 반올림1,655,600원' +
+        '부가세 (10%)165,560원',
+    );
     expect(amount).toContain('희망 납기11월 12일');
     // 날짜가 아닌 기간을 '예상 납기'라고 부르지 않는다
     expect(amount).toContain('제작 기간6영업일');
@@ -643,7 +646,7 @@ describe('07 주문 상세 (고객)', () => {
       render(<OrderDetail />);
       await loaded();
       const amount = card('주문 금액');
-      expect(text(amount)).toContain('청구 금액1,821,160원');
+      expect(text(amount)).toContain('청구 금액부가세 포함1,821,160원');
       expect(text(amount)).not.toContain('제작 기간');
       expect(amount.querySelector('.text-price')).toBeNull();
     },

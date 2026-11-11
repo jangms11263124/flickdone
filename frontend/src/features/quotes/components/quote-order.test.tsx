@@ -223,6 +223,44 @@ describe('QuoteOrder', () => {
     expect(within(footer).getByText('27,720원')).toBeTruthy();
   });
 
+  it('주문 요약은 합계를 먼저 크게, 견적서와 같은 금액 구성을 접어 두고, 넓은 화면 아래 바는 요약 합계가 보이는 동안 금액을 숨긴다 (S15P31D110-333)', async () => {
+    let seen: ((entries: { isIntersecting: boolean }[]) => void) | undefined;
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(callback: typeof seen) {
+          seen = callback;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    // IntersectionObserver 대체는 afterEach의 unstubAllGlobals가 되돌린다
+    backend(quoteSheetFixture());
+    render(<QuoteOrder />);
+
+    const summary = (
+      await screen.findByRole('heading', { name: '주문 요약' })
+    ).closest('section')!;
+    expect(summary.querySelector('dl')?.textContent).toBe(
+      '합계부가세 포함27,720원',
+    );
+    expect(summary.querySelector('details')?.textContent).toBe(
+      '금액 구성품목 금액 합계 (1품목)25,186원' +
+        '부가세 전 금액품목 금액 합계를 100원 단위로 반올림25,200원' +
+        '부가세 (10%)2,520원',
+    );
+    const barTotal = within(document.querySelector('footer')!)
+      .getByText('합계 · 부가세 포함')
+      .closest('p')!;
+    expect(barTotal.className).not.toContain('lg:invisible');
+    act(() => seen?.([{ isIntersecting: true }]));
+    // 자리는 그대로 두고 넓은 화면(lg)에서만 숨긴다. 휴대폰 아래 바는 늘 금액을 보인다
+    expect(barTotal.className).toContain('lg:invisible');
+    act(() => seen?.([{ isIntersecting: false }]));
+    expect(barTotal.className).not.toContain('lg:invisible');
+  });
+
   it('회원 정보로 받는 분 · 연락처를 채우고, 주소를 고르면 상세 주소로 포커스를 옮긴다', async () => {
     const calls = backend(quoteSheetFixture());
     render(<QuoteOrder />);

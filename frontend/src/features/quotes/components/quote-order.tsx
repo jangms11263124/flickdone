@@ -1,6 +1,13 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type Ref,
+} from 'react';
 import { flushSync } from 'react-dom';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -15,6 +22,7 @@ import { focusField } from '@/features/auth/utils/focus-field';
 import { formatQuantity } from '@/lib/format';
 import { formatKstDeadline } from '@/lib/format-date';
 import { cn } from '@/lib/utils';
+import { useInView } from '@/shared/hooks/use-in-view';
 import { useKeepReadingPosition } from '@/shared/hooks/use-keep-reading-position';
 import type { CatalogNames, QuoteSheet } from '../api/quote-sheet-api';
 import { usePlaceOrder } from '../hooks/use-place-order';
@@ -50,7 +58,9 @@ import {
 import { OrderShippingFields } from './order-shipping-fields';
 import { QuoteLoadError } from './quote-load-error';
 import { QuoteSteps } from './quote-steps';
-import { AMOUNT_ROW, DueDates, SupplyRow, VatRow } from './quote-summary';
+import { AmountBreakdown, TotalAmountRow } from './amount-rows';
+import { DueDates } from './quote-summary';
+import { ABOVE_BOTTOM_BAR, barTotalClass } from './total-line';
 
 // 제목을 테두리 위가 아니라 카드 안에 둔다 (띄운 legend는 일반 칸처럼 놓인다)
 const LEGEND = 'float-left text-title font-semibold';
@@ -133,6 +143,8 @@ function OrderForm({
     0,
   );
   const formRef = useRef<HTMLFormElement>(null);
+  const [cardTotalRef, cardTotalSeen] =
+    useInView<HTMLDivElement>(ABOVE_BOTTOM_BAR);
   const [checked, setChecked] = useState<ReadonlySet<string>>(new Set());
   const [agreed, setAgreed] = useState(false);
   // 회원 정보의 이름 · 연락처를 처음 한 번 채워 둔다(로그인한 고객만 들어온다)
@@ -291,7 +303,7 @@ function OrderForm({
         {/* 넓은 화면에서는 금액 · 납기가 배송 칸을 적는 동안에도 보이게 오른쪽에서 따라 내려온다.
             휴대폰에서는 동의 앞에 와서 금액을 보고 '금액을 확인했어요'를 체크한다 */}
         <div className="grid content-start gap-4 xl:sticky xl:top-6 xl:col-start-2 xl:row-span-2 xl:row-start-1 xl:self-start">
-          <OrderSummary quote={quote} />
+          <OrderSummary quote={quote} totalRef={cardTotalRef} />
           {/* 만료되면 주문할 수 없어 결제 안내를 빼고 '새 견적 받기'만 둔다 */}
           {!expired && <PaymentNote />}
         </div>
@@ -362,7 +374,13 @@ function OrderForm({
           >
             {blocked && note}
           </p>
-          <p className="flex items-baseline justify-between gap-3 lg:justify-end">
+          {/* 넓은 화면에서 주문 요약 합계가 보이면 숨긴다(자리는 그대로). 휴대폰은 늘 둔다 */}
+          <p
+            className={cn(
+              'flex items-baseline justify-between gap-3 lg:justify-end',
+              barTotalClass(cardTotalSeen),
+            )}
+          >
             <span className="text-label text-muted-foreground">
               합계 · 부가세 포함
             </span>
@@ -587,9 +605,19 @@ function WarningCheck({
   );
 }
 
-/** 공급가(부가세 별도) · 부가세 · 합계와 납기. 주문하면 이 금액이 청구 금액이 된다. 금액 줄은 05 견적서와 같다 */
-function OrderSummary({ quote }: { quote: QuoteSheet }) {
-  const { summary } = quote;
+/**
+ * 합계(낼 돈, 맨 위에 크게) · 금액 구성 접기 · 납기. 주문하면 이 금액이 청구 금액이 된다.
+ * 금액 줄은 견적서 · 주문 상세와 같은 순서 · 이름이다 (S15P31D110-333)
+ */
+function OrderSummary({
+  quote,
+  totalRef,
+}: {
+  quote: QuoteSheet;
+  /** 넓은 화면 아래 바가 이 합계가 보이는 동안 같은 금액을 숨긴다 */
+  totalRef?: Ref<HTMLDivElement>;
+}) {
+  const { summary, items } = quote;
   return (
     <section
       aria-labelledby="order-summary-title"
@@ -598,21 +626,17 @@ function OrderSummary({ quote }: { quote: QuoteSheet }) {
       <h2 id="order-summary-title" className="text-title font-semibold">
         주문 요약
       </h2>
-      <dl className="grid gap-2 text-body">
-        <SupplyRow total={summary.total} />
-        <VatRow vat={summary.vat} />
-        <div className={`${AMOUNT_ROW} mt-1 border-t border-border pt-3`}>
-          <dt className="text-title">
-            합계
-            <span className="block text-caption text-muted-foreground">
-              부가세 포함
-            </span>
-          </dt>
-          <dd>
-            <Money amount={summary.totalWithVat} className="text-price" />
-          </dd>
-        </div>
-      </dl>
+      <TotalAmountRow
+        ref={totalRef}
+        label="합계"
+        amount={summary.totalWithVat}
+      />
+      <AmountBreakdown
+        itemsLabel={`품목 금액 합계 (${items.length}품목)`}
+        itemsTotal={summary.itemsTotal}
+        total={summary.total}
+        vat={summary.vat}
+      />
       <DueDates quote={quote} />
       <p className="text-caption text-muted-foreground">
         주문하면 이 조건과 금액 그대로 제작해요.
