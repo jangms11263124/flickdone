@@ -140,6 +140,39 @@ describe('실제 샘플 모델 파싱', () => {
     await expect(parseModel(encode('not a glb'), 'glb')).rejects.toThrow();
   });
 
+  it('모델 제작 결과의 Z-up STL을 Y-up GLB와 같은 방향으로 표시한다', async () => {
+    const stl = encode(
+      'solid asymmetric\nfacet normal 0 -3 1\nouter loop\nvertex 0 0 0\nvertex 20 0 0\nvertex 0 10 30\nendloop\nendfacet\nendsolid asymmetric',
+    );
+    const preview = await parseModel(
+      glb([
+        {
+          positions: [0, 0, 0, 20, 0, 0, 0, 30, -10],
+          translation: [0, 0, 0],
+        },
+      ]),
+      'glb',
+    );
+    const quote = await parseModel(stl, 'stl', 'Z');
+    const upload = await parseModel(stl, 'stl');
+    owned.push(preview.geometry, quote.geometry, upload.geometry);
+    for (const attribute of ['position', 'normal']) {
+      const expected = preview.geometry.getAttribute(attribute).array;
+      const actual = quote.geometry.getAttribute(attribute).array;
+      expect(actual.length).toBe(expected.length);
+      expected.forEach((value, index) =>
+        expect(actual[index]).toBeCloseTo(value, 6),
+      );
+    }
+    expect(
+      quote.geometry.boundingBox!.getSize(new Vector3()).toArray(),
+    ).toEqual([2, 3, 1]);
+    // 위쪽 축을 명시하지 않은 기존 업로드는 그대로 표시한다.
+    expect(
+      upload.geometry.boundingBox!.getSize(new Vector3()).toArray(),
+    ).toEqual([2, 1, 3]);
+  });
+
   it.each([
     ['면 없음', 'v 0 0 0\nv 1 1 1'],
     ['선만 있음', 'v 0 0 0\nv 1 1 1\nl 1 2'],

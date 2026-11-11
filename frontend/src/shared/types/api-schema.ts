@@ -2809,6 +2809,8 @@ export interface operations {
             expiresAt: string;
             /** @enum {string} */
             source: 'ORIGINAL' | 'PREVIEW';
+            /** @enum {string} */
+            upAxis?: 'Z';
           };
         };
       };
