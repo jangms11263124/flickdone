@@ -8,8 +8,8 @@
   --accent: #729fff;
 }
 html:has(.page) {
-  scroll-behavior: smooth;
-  scroll-padding-top: 40px;
+  scroll-behavior: auto;
+  scroll-padding-top: 104px;
 }
 .page button {
   cursor: pointer;
@@ -32,11 +32,13 @@ html:has(.page) {
   top: 15px;
 }
 .header {
-  position: absolute;
+  position: fixed;
   inset: 0 0 auto;
   z-index: 20;
   height: 88px;
-  margin: 0 4.5%;
+  padding: 0 4.5%;
+  background: #030711eb;
+  backdrop-filter: blur(16px);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -52,7 +54,7 @@ html:has(.page) {
 .header nav {
   display: flex;
   gap: 36px;
-  font-size: 12px;
+  font-size: 16px;
   color: #c0cadc;
 }
 .header nav a {
@@ -91,7 +93,8 @@ html:has(.page) {
   transform: translateY(-2px);
 }
 .quoteButton {
-  font-size: 12px;
+  font-size: 14px;
+  gap: 18px;
   min-height: 43px;
   padding: 12px 20px;
 }
@@ -116,31 +119,6 @@ html:has(.page) {
   height: 100%;
   display: block;
 }
-.overline {
-  position: absolute;
-  top: 117px;
-  left: 4.5%;
-  right: 4.5%;
-  z-index: 2;
-  display: flex;
-  justify-content: space-between;
-  color: #8294b2;
-  font-size: 8px;
-  letter-spacing: 1.7px;
-  pointer-events: none;
-}
-.overline > span:first-child {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-}
-.overline i {
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: #8db9ff;
-  box-shadow: 0 0 0 4px #8db9ff14;
-}
 .story {
   position: absolute;
   top: 30%;
@@ -148,22 +126,6 @@ html:has(.page) {
   width: 42%;
   z-index: 3;
   animation: enter 0.5s ease both;
-}
-.eyebrow {
-  display: flex;
-  align-items: center;
-  gap: 13px;
-  font-size: 9px;
-  letter-spacing: 1.6px;
-  color: #87a0c8;
-  margin-bottom: 26px;
-}
-.eyebrow span {
-  font-size: 9px;
-  border: 1px solid #6488bd4d;
-  padding: 5px 7px;
-  border-radius: 4px;
-  color: #94baff;
 }
 .story h1,
 .story h2 {
@@ -186,20 +148,6 @@ html:has(.page) {
 .primary {
   min-width: 216px;
 }
-.micro {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  color: #6584b0;
-  font-size: 8px;
-  letter-spacing: 1.7px;
-  margin-top: 33px;
-}
-.micro > span {
-  height: 1px;
-  width: 25px;
-  background: #4e6e9b;
-}
 .finish {
   left: 56%;
   width: 39%;
@@ -207,31 +155,6 @@ html:has(.page) {
 }
 .finish h2 {
   font-size: clamp(36px, 3.8vw, 60px);
-}
-.sceneCaption {
-  position: absolute;
-  right: 5%;
-  bottom: 127px;
-  display: flex;
-  align-items: center;
-  gap: 17px;
-  font-size: 8px;
-  letter-spacing: 1.2px;
-  color: #6682ab;
-  z-index: 4;
-}
-.sceneCaption > span:first-child {
-  color: #b1c5e5;
-}
-.sceneCaption button {
-  background: #0b1d39bb;
-  color: #aac8f2;
-  border: 1px solid #6b97d033;
-  border-radius: 50%;
-  width: 35px;
-  height: 35px;
-  font-size: 20px;
-  margin-left: 5px;
 }
 .stageBottom {
   position: absolute;
@@ -275,27 +198,6 @@ html:has(.page) {
 .sceneNav button.current {
   background: #18325b;
   color: #d5e5ff;
-}
-.scrollNote {
-  display: flex;
-  gap: 13px;
-  align-items: baseline;
-  color: #6e85a9;
-}
-.scrollNote > span {
-  font-size: 7px;
-  letter-spacing: 1.3px;
-  margin-right: 9px;
-}
-.scrollNote b {
-  font-size: 26px;
-  letter-spacing: -1px;
-  color: #b5c6e0;
-  font-weight: 450;
-  font-variant-numeric: tabular-nums;
-}
-.scrollNote small {
-  font-size: 9px;
 }
 .progress {
   position: absolute;
@@ -363,13 +265,6 @@ html:has(.page) {
   align-items: end;
   margin-bottom: 55px;
 }
-.sectionIntro > p {
-  grid-column: 1/-1;
-  font-size: 9px;
-  letter-spacing: 1.2px;
-  color: #4c75b2;
-  margin-bottom: 28px;
-}
 .sectionIntro h2 {
   font-size: 42px;
   font-weight: 600;
@@ -412,18 +307,6 @@ html:has(.page) {
   max-width: none;
   mix-blend-mode: multiply;
 }
-.objectCard figcaption {
-  position: absolute;
-  left: 26px;
-  right: 26px;
-  bottom: 23px;
-  display: flex;
-  justify-content: space-between;
-  gap: 20px;
-  color: #7c8ba3;
-  font-size: 7px;
-  letter-spacing: 1px;
-}
 .detailList article {
   display: flex;
   align-items: flex-start;
@@ -455,12 +338,6 @@ html:has(.page) {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 65px;
-}
-.sectionTag {
-  font-size: 9px;
-  letter-spacing: 1.1px;
-  color: #4779bc;
-  margin-bottom: 29px;
 }
 .process h2 {
   font-size: 36px;
@@ -504,12 +381,6 @@ html:has(.page) {
   background: #165de9;
   padding: 80px 7%;
   text-align: center;
-}
-.cta > p {
-  font-size: 8px;
-  letter-spacing: 1.7px;
-  color: #afcaff;
-  margin-bottom: 26px;
 }
 .cta h2 {
   font-size: 48px;
@@ -578,16 +449,14 @@ html:has(.page) {
 }
 @media (max-width: 1100px) {
   .header nav {
-    gap: 25px;
+    gap: 18px;
+    font-size: 14px;
   }
   .sceneNav {
     gap: 2px;
   }
   .sceneNav button {
     padding: 12px 11px;
-  }
-  .scrollNote > span {
-    display: none;
   }
   .story h1,
   .story h2 {
@@ -609,17 +478,17 @@ html:has(.page) {
   .process {
     gap: 35px;
   }
-  .objectCard figcaption > span:last-child {
-    display: none;
-  }
 }
 @media (max-width: 759px) {
+  html:has(.page) {
+    scroll-padding-top: 115px;
+  }
   .header {
     display: grid;
     grid-template-columns: 1fr auto;
     grid-template-rows: 54px 44px;
     height: 99px;
-    margin: 0 22px;
+    padding: 0 16px;
     gap: 0 12px;
   }
   .header nav {
@@ -627,8 +496,8 @@ html:has(.page) {
     grid-column: 1 / -1;
     align-self: stretch;
     justify-content: space-between;
-    gap: 6px;
-    font-size: 11px;
+    gap: 4px;
+    font-size: clamp(12px, 3.4vw, 13px);
   }
   .header nav a {
     display: flex;
@@ -641,19 +510,9 @@ html:has(.page) {
     grid-row: 1;
     grid-column: 2;
     min-height: 44px;
-    font-size: 10px;
+    font-size: 12px;
     padding: 11px 15px;
     gap: 18px;
-  }
-  .overline {
-    top: 95px;
-    left: 24px;
-    right: 24px;
-    font-size: 6px;
-    letter-spacing: 1px;
-  }
-  .overline > span:last-child {
-    display: none;
   }
   .journey {
     height: 630svh;
@@ -669,16 +528,6 @@ html:has(.page) {
     width: auto;
     top: 16.5%;
     text-align: left;
-  }
-  .eyebrow {
-    font-size: 7px;
-    letter-spacing: 1px;
-    gap: 9px;
-    margin-bottom: 15px;
-  }
-  .eyebrow span {
-    font-size: 7px;
-    padding: 4px 6px;
   }
   .story h1,
   .story h2,
@@ -705,10 +554,6 @@ html:has(.page) {
   }
   .story .primary span {
     font-size: 17px;
-  }
-  .micro {
-    font-size: 7px;
-    margin-top: 18px;
   }
   .stageBottom {
     left: 20px;
@@ -737,23 +582,6 @@ html:has(.page) {
   .sceneNav button.current > span:last-child {
     display: inline;
   }
-  .scrollNote {
-    display: none;
-  }
-  .sceneCaption {
-    right: 24px;
-    bottom: 94px;
-    font-size: 6px;
-    gap: 12px;
-  }
-  .sceneCaption button {
-    width: 30px;
-    height: 30px;
-    font-size: 18px;
-  }
-  .sceneCaption > span:nth-child(2) {
-    display: none;
-  }
   .loading {
     right: 24px;
     bottom: 135px;
@@ -772,11 +600,6 @@ html:has(.page) {
   .sectionIntro {
     display: block;
     margin-bottom: 30px;
-  }
-  .sectionIntro > p {
-    font-size: 7px;
-    letter-spacing: 0.8px;
-    margin-bottom: 22px;
   }
   .sectionIntro h2 {
     font-size: 30px;
@@ -798,10 +621,6 @@ html:has(.page) {
     height: 300px;
     width: 533px;
   }
-  .objectCard figcaption {
-    left: 22px;
-    bottom: 20px;
-  }
   .detailList article {
     gap: 20px;
     padding: 25px 0;
@@ -822,10 +641,6 @@ html:has(.page) {
     font-size: 29px;
     letter-spacing: -1.1px;
   }
-  .sectionTag {
-    font-size: 7px;
-    margin-bottom: 22px;
-  }
   .process h3 {
     font-size: 15px;
   }
@@ -835,9 +650,6 @@ html:has(.page) {
   .cta h2 {
     font-size: 34px;
     letter-spacing: -1.4px;
-  }
-  .cta > p {
-    font-size: 7px;
   }
   .cta .primary {
     font-size: 12px;
@@ -879,9 +691,6 @@ html:has(.page) {
   }
 }
 @media (max-height: 700px) and (min-width: 760px) {
-  .overline {
-    top: 103px;
-  }
   .story,
   .finish {
     top: 29%;
@@ -893,12 +702,6 @@ html:has(.page) {
   .description {
     font-size: 11px;
     margin-bottom: 20px;
-  }
-  .eyebrow {
-    margin-bottom: 19px;
-  }
-  .sceneCaption {
-    bottom: 104px;
   }
   .stageBottom {
     bottom: 15px;
@@ -919,21 +722,9 @@ html:has(.page) {
     font-size: 10px;
     margin-bottom: 12px;
   }
-  .eyebrow {
-    margin-bottom: 12px;
-  }
-  .micro {
-    display: none;
-  }
-  .sceneCaption {
-    bottom: 85px;
-  }
   .story .primary {
     min-height: 36px;
     padding: 9px 15px;
-  }
-  .overline {
-    top: 91px;
   }
 }
 .story {
@@ -980,16 +771,6 @@ html:has(.page) {
     font-size: 10px;
     white-space: normal;
   }
-  .eyebrow {
-    font-size: 6px;
-    letter-spacing: 0.5px;
-  }
-  .sceneCaption {
-    bottom: 84px;
-  }
-  .overline {
-    top: 96px;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   .story {
@@ -1029,10 +810,6 @@ html:has(.page) {
       #030711f5 100%
     );
 }
-.overline {
-  color: #a2bedb;
-  letter-spacing: 2px;
-}
 .story {
   top: 36%;
   left: 6.5%;
@@ -1046,21 +823,10 @@ html:has(.page) {
   line-height: 1.23;
   text-wrap: initial;
 }
-.eyebrow {
-  color: #93b5d5;
-  letter-spacing: 1.6px;
-  margin-bottom: 23px;
-}
 .description {
   color: #a9bdd2;
   font-size: 13px;
   line-height: 1.95;
-}
-.micro {
-  color: #90b4d9;
-}
-.micro > span {
-  background: #87b9ee;
 }
 .finish {
   left: 56%;
@@ -1084,16 +850,6 @@ html:has(.page) {
 .sceneNav button:not(.current) {
   border: 1px solid transparent;
 }
-.sceneCaption {
-  color: #a7c5e7;
-}
-.sceneCaption button {
-  background: #081a2fcc;
-  border-color: #abd4ff3d;
-}
-.sceneCaption > span:first-child {
-  color: #d2e7ff;
-}
 .loading {
   color: #c0d9f7;
   z-index: 5;
@@ -1104,10 +860,6 @@ html:has(.page) {
 .make {
   background: #08111e;
   color: #e6eef8;
-}
-.sectionIntro > p,
-.sectionTag {
-  color: #74a6e7;
 }
 .sectionIntro h2 span,
 .process h2 span {
@@ -1123,9 +875,6 @@ html:has(.page) {
 }
 .objectCard img {
   mix-blend-mode: normal;
-}
-.objectCard figcaption {
-  color: #91aacb;
 }
 .detailList article {
   border-color: #b2ceef1a;
@@ -1163,9 +912,6 @@ html:has(.page) {
   background:
     linear-gradient(90deg, #041023f5, #031027d6),
     url('/landing/reference.webp') center 70% / cover;
-}
-.cta > p {
-  color: #83b5ed;
 }
 .cta h2 {
   font-size: 52px;
@@ -1229,9 +975,6 @@ html:has(.page) {
   }
 }
 @media (max-width: 759px) {
-  .header {
-    background: linear-gradient(180deg, #030711a3, transparent);
-  }
   .cinemaShade {
     background: linear-gradient(
       180deg,
@@ -1258,19 +1001,10 @@ html:has(.page) {
     line-height: 1.2;
     max-width: 340px;
   }
-  .eyebrow {
-    margin-bottom: 16px;
-    font-size: 7px;
-    letter-spacing: 1px;
-  }
   .description {
     font-size: 11px;
     line-height: 1.8;
     max-width: 340px;
-  }
-  .overline {
-    font-size: 6px;
-    letter-spacing: 1.2px;
   }
   .stageBottom {
     background: linear-gradient(0deg, #030711, transparent);
@@ -1328,9 +1062,6 @@ html:has(.page) {
     font-size: 10px;
     line-height: 1.7;
   }
-  .eyebrow {
-    margin-bottom: 12px;
-  }
 }
 @media (max-height: 650px) and (min-width: 500px) and (max-width: 759px) {
   .story {
@@ -1380,9 +1111,6 @@ html:has(.page) {
   }
 }
 @media (max-width: 759px) {
-  .overline {
-    top: 116px;
-  }
   .story,
   .finish {
     top: max(138px, 17%);
