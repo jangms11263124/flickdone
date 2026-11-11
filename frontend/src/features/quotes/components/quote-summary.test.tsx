@@ -87,4 +87,57 @@ describe('견적 금액 카드 (S15P31D110-333)', () => {
     fireEvent.click(button);
     expect(onSelectItem).toHaveBeenCalledWith(1);
   });
+
+  it('안내용 WARN만 있으면 전체 경고 수는 보이고 별도 동의가 없다고 안내한다', () => {
+    render(
+      <QuoteSummary
+        quote={quoteSheetFixture({
+          items: [
+            sheetItem(1, [
+              dfmCheck({ ruleCode: 'MIN_FEATURE', ackRequired: false }),
+            ]),
+          ],
+        })}
+        showOrderWarnings
+      />,
+    );
+
+    expect(screen.getByText('경고 1개, 주문은 할 수 있어요')).toBeTruthy();
+    expect(card().textContent).toContain(
+      '안내용 경고로, 주문할 때 별도 동의는 필요하지 않아요.',
+    );
+    expect(card().textContent).not.toContain('하나씩 확인');
+  });
+
+  it.each([false, true])(
+    '안내용 WARN 포함 여부(%s)와 관계없이 동의가 필요한 경고 수만 확인하도록 안내한다',
+    (includeNotice) => {
+      render(
+        <QuoteSummary
+          quote={quoteSheetFixture({
+            items: [
+              sheetItem(1, [dfmCheck({ ackRequired: true })]),
+              sheetItem(2, [
+                dfmCheck({ ackRequired: true }),
+                ...(includeNotice
+                  ? [dfmCheck({ ruleCode: 'MIN_FEATURE', ackRequired: false })]
+                  : []),
+              ]),
+            ],
+          })}
+          showOrderWarnings
+        />,
+      );
+
+      expect(
+        screen.getByText(
+          `경고 ${includeNotice ? 3 : 2}개, 주문은 할 수 있어요`,
+        ),
+      ).toBeTruthy();
+      expect(card().textContent).toContain(
+        '주문할 때 동의가 필요한 경고 2개를 하나씩 확인해요.',
+      );
+      expect(card().textContent).not.toContain('별도 동의는 필요하지 않아요');
+    },
+  );
 });

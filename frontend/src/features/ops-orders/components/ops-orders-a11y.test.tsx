@@ -249,6 +249,8 @@ describe('운영 주문 목록 접근성 (axe)', () => {
     orderNo: 'ORD-261022-0003',
     status: 'REVIEWING',
     paymentStatus: 'UNPAID',
+    paymentDueDate: '2026-10-27',
+    paymentOverdue: false,
     chargeAmount: 29700,
     currency: 'KRW',
     itemsCount: 2,
