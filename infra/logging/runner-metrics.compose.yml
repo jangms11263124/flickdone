@@ -1,0 +1,40 @@
+name: d110-runner-metrics
+services:
+  prepare:
+    image: grafana/alloy:v1.21.3
+    user: '0:0'
+    entrypoint: [/bin/sh, -c]
+    command: ['chown 473:473 /data /run/secrets/metrics-password']
+    volumes:
+      - ./secrets/metrics-password:/run/secrets/metrics-password
+      - metrics-data:/data
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN]
+    mem_limit: 32m
+  metrics:
+    image: grafana/alloy:v1.21.3
+    hostname: runner
+    user: '473:473'
+    command: [run, --server.http.listen-addr=127.0.0.1:12346, --storage.path=/var/lib/alloy/data, /etc/alloy/runner.alloy]
+    environment:
+      METRICS_WRITE_URL: ${RUNNER_METRICS_WRITE_URL:?RUNNER_METRICS_WRITE_URL is required}
+    volumes:
+      - ./runner-metrics.config:/etc/alloy/runner.alloy:ro
+      - ./secrets/metrics-password:/run/secrets/metrics-password:ro
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/rootfs:ro
+      - metrics-data:/var/lib/alloy/data
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    mem_limit: 192m
+    cpus: 0.15
+    logging:
+      driver: json-file
+      options: {max-size: 5m, max-file: '2'}
+volumes:
+  metrics-data:
