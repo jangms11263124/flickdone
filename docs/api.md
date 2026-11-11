@@ -24,7 +24,7 @@
 - [12. 내부 계약](#12-내부-계약)
 - [13. 구현 검증 시나리오](#13-구현-검증-시나리오)
 - [14. 자연어 3D 작업](#14-자연어-3d-작업)
-- [15. 작품 음성 안내](#15-작품-음성-안내)
+- [15. 작품 안내·주문](#15-작품-안내주문)
 
 ## 0. 공통 규칙
 
@@ -2128,34 +2128,55 @@ SSAFY GPU 서버는 NAT 뒤라 서버가 먼저 부를 수 없다. GPU 워커가
 
 바뀐 작업마다 `pg_notify('model_job_events', jobId)`로 고객 SSE에 알린다.
 
-## 15. 작품 음성 안내
+## 15. 작품 안내·주문
 
-구현: S15P31D110-304. 정의서 밖 추가 기능이다. 작품마다 번호(1~9999)를 정해 두고, 방문자가 번호를 입력하거나 말하면 운영자가 올린 녹음(MP3)과 설명 글을 들려준다. 주문·견적과 연결하지 않는다. 테이블은 [ERD 11장](./erd.md#11-작품-음성-안내).
+구현: S15P31D110-304(음성 안내), S15P31D110-359(사진·3D 모델·주문하기). 정의서 밖 추가 기능이다. 작품마다 번호(1~9999)를 정해 두고, 방문자가 번호를 입력하거나 말하면 운영자가 올린 녹음(MP3)과 설명 글을 들려준다. 작품 사진 1장과 3D 모델을 보여주고, 회원 고객은 운영자가 정한 기본 조건으로 바로 견적을 만들 수 있다. 테이블은 [ERD 11장](./erd.md#11-작품-안내주문).
 
-- 음성 파일은 우리 서버를 거치지 않는다. 올릴 때는 서명 PUT으로 저장소에 바로 올리고, 들을 때는 5분짜리 서명 GET 주소를 `<audio>`에 넣는다(3장 업로드와 같은 방식).
+- 작품 파일(음성·사진·모델)은 우리 서버를 거치지 않는다. 올릴 때는 서명 PUT으로 저장소에 바로 올리고, 들을 때는 5분짜리 서명 GET 주소를 `<audio>`에 넣는다(3장 업로드와 같은 방식).
 - 번호 음성 인식(예: "십이 번" → 12)은 FE가 브라우저 기능으로 한다. 서버는 숫자만 받는다.
 
-### `GET /exhibits/{number}` — 번호로 듣기
+### `GET /exhibits` — 작품 목록
+
+로그인 없이 누구나 부른다. 숨긴 작품을 빼고 번호순으로 `{ items: [{ number, title, imageUrl, orderable }] }`. `imageUrl`은 5분짜리 사진 주소(없으면 `null`), `orderable`은 아래 주문하기를 부를 수 있는지다. 쪽 나누기는 없다.
+
+**에러**: `429 RATE_LIMITED` (번호 조회와 같은 IP당 1분 60회) · `503 STORAGE_UNAVAILABLE`
+
+### `GET /exhibits/{number}` — 번호로 듣기·보기
 
 로그인 없이 누구나 부른다. `number`는 1~9999 숫자(앞자리 0 허용: `007` = 7). `1e3`·`0x10`·소수·음수는 400.
 
-**응답 200**: `{ number, title, description, audioUrl }`. `audioUrl`은 5분짜리 재생 주소이며, 음성을 아직 안 올렸으면 `null`(설명 글만 보여주고 화면 낭독기가 읽게 한다). 주소가 만료된 뒤 다시 들으려면 이 API를 다시 부른다.
+**응답 200**: `{ number, title, description, audioUrl, imageUrl, modelUrl, modelFormat, orderable }`. `audioUrl`은 5분짜리 재생 주소이며, 음성을 아직 안 올렸으면 `null`(설명 글만 보여주고 화면 낭독기가 읽게 한다). `imageUrl`·`modelUrl`도 5분짜리 주소이고 없으면 `null`. `modelFormat`은 `STL`·`OBJ`(모델이 없으면 `null`)이며 단위는 mm다. 주소가 만료된 뒤 다시 받으려면 이 API를 다시 부른다.
 
 **에러**: `400 VALIDATION_FAILED` · `404 NOT_FOUND` (없는 번호와 숨긴 작품은 같은 응답) · `429 RATE_LIMITED` (IP당 1분 60회) · `503 STORAGE_UNAVAILABLE`
+
+### `POST /exhibits/{number}/quote` — 주문하기 (회원 고객)
+
+본문 없음. 운영자 기본 조건(재질·후공정·적층 높이, 수량 1)으로 `DRAFT` 견적을 만든다. **응답 201**은 `POST /quotes`와 같다. 다음은 기존 흐름 그대로다: 품목 파일 분석이 끝나면 견적 받기(`POST /quotes/{quoteNo}/finalize`)를 부르고, 고객은 그 전에 `DRAFT` 옵션을 바꿀 수 있다.
+
+- 작품 모델을 고객 본인의 `MODEL` 파일(단위 mm, 이름 `exhibit-{번호}.stl|obj`)로 복사하고 업로드 완료와 같은 형상 분석을 건다(3D 작업 결과 등록과 같은 방식). 같은 작품의 같은 모델을 복사해 둔 파일이 있으면 다시 쓴다(동시에 눌러도 하나). 운영자가 모델을 바꾸면 새로 복사한다.
+- 출력 크기는 모델 파일 크기(mm) 그대로다. 견적에 크기 조절은 없다.
+- 견적 생성은 `POST /quotes`와 같은 검사·한도를 거친다. 단가 정책이 바뀌어 기본 조건이 맞지 않으면 `400`(이때 복사한 파일은 남고 다음 요청이 다시 쓴다). 운영자가 기본 조건을 고쳐야 한다.
+
+**에러**: `401 LOGIN_REQUIRED`·`UNAUTHORIZED` (비회원 불가) · `403 FORBIDDEN` (고객이 아님) · `400 VALIDATION_FAILED` (번호 모양·기본 조건이 지금 정책에 안 맞음) · `400 MATERIAL_FINISH_INCOMPATIBLE` · `404 NOT_FOUND` (없거나 숨긴 번호) · `409 EXHIBIT_NOT_ORDERABLE` (모델·기본 조건·저작권 확인이 없거나 저장소에 모델이 없음) · `429 RATE_LIMITED` (견적 한도) · `503 STORAGE_UNAVAILABLE`
 
 ### 운영자 작품 관리 (`OPERATOR`·`ADMIN`)
 
 | API | 하는 일 |
 |---|---|
-| `GET /admin/exhibits` | 전체 목록(숨긴 작품 포함, 번호순). 항목은 `{ exhibitId, number, title, description, hasAudio, hidden, updatedAt }` |
+| `GET /admin/exhibits` | 전체 목록(숨긴 작품 포함, 번호순). 항목은 `{ exhibitId, number, title, description, hasAudio, hasImage, hasModel, quoteDefaults, rightsNote, rightsConfirmedAt, orderable, hidden, updatedAt }` |
 | `POST /admin/exhibits` | 등록 `{ number, title, description }` → `201`. 제목 1~200자, 설명 1~5000자(앞뒤 공백 제거) |
-| `PATCH /admin/exhibits/{exhibitId}` | 보낸 값만 수정 `{ number?, title?, description?, hidden? }`. `hidden: true`면 숨김, `false`면 다시 보임. 빈 본문은 400 |
+| `PATCH /admin/exhibits/{exhibitId}` | 보낸 값만 수정 `{ number?, title?, description?, hidden?, quoteDefaults?, rightsNote? }`. `hidden: true`면 숨김, `false`면 다시 보임. 빈 본문은 400 |
 | `POST /admin/exhibits/{exhibitId}/audio-url` | `{ contentType: "audio/mpeg", sizeBytes }` → `201 { uploadKey, uploadUrl, contentType, expiresAt }`. 형식·크기를 서명에 고정한 5분짜리 PUT 주소 |
 | `POST /admin/exhibits/{exhibitId}/audio/complete` | `{ uploadKey }` → `200`. 올라간 객체의 형식·크기를 확인하고 작품에 연결한다. 이전 음성은 바로 교체 |
+| `POST /admin/exhibits/{exhibitId}/image-url` · `…/image/complete` | 사진 1장. 음성과 같은 방식. `image/jpeg`·`image/png`·`image/webp`, 10MB 이하 |
+| `POST /admin/exhibits/{exhibitId}/model-url` · `…/model/complete` | 3D 모델. 음성과 같은 방식. `model/stl`·`model/obj`, 100MB 이하. **원하는 출력 크기(mm)로 만든 모델을 올린다** |
 
 - 작품은 지우지 않고 숨긴다. 숨긴 작품의 번호도 다른 작품이 쓸 수 없다(`409 EXHIBIT_NUMBER_TAKEN`). 번호 중복은 DB unique로 막아 동시 등록도 하나만 성공한다.
+- `quoteDefaults`: `{ materialCode, finishCodes?, layerHeightMm? }`(수량은 늘 1). 저장할 때 지금 단가 정책으로 검사한다(`POST /quotes` 품목 옵션과 같은 규칙: 안 맞으면 `400 VALIDATION_FAILED`·`MATERIAL_FINISH_INCOMPATIBLE`). 필수 후공정은 빼고 저장한다. `layerHeightMm`을 빼면 장비 기본값. `null`이면 지운다.
+- `rightsNote`: 저작권 확인 근거(작가·사망 연도, 사진·모델 출처와 라이선스 등, 1~2000자). 적으면 확인 시각(`rightsConfirmedAt`)을 기록하고, `null`이면 확인을 취소한다. 저작권이 끝났는지는 서버가 판단하지 않는다. 작품이 공공 영역이어도 사진·3D 스캔에는 따로 권리가 있을 수 있다.
+- `orderable`: 숨기지 않았고 모델·기본 조건·저작권 확인이 모두 있으면 `true`. 이때만 주문하기가 열린다.
 - 음성은 MP3만, 20MB 이하. `audio-url`에서 MP3가 아니면 `400 VALIDATION_FAILED`, 20MB를 넘으면 `413 FILE_TOO_LARGE`.
-- `complete`: PUT이 안 끝났으면 `409 UPLOAD_NOT_FOUND`(같은 주소로 다시 PUT하거나 새로 받는다), 올라간 객체가 MP3가 아니면 `400 UNSUPPORTED_FILE_FORMAT`, 20MB를 넘으면 `413 FILE_TOO_LARGE`. 이때는 연결하지 않는다. `uploadKey`가 `exhibits/<32자리 16진수>.mp3` 모양이 아니면 `400 VALIDATION_FAILED`.
-- 연결하지 않은 업로드와 교체된 옛 음성 객체는 저장소에 남는다(고아 정리 대상 아님).
+- `complete`: PUT이 안 끝났으면 `409 UPLOAD_NOT_FOUND`(같은 주소로 다시 PUT하거나 새로 받는다), 올라간 객체가 MP3가 아니면 `400 UNSUPPORTED_FILE_FORMAT`, 20MB를 넘으면 `413 FILE_TOO_LARGE`. 이때는 연결하지 않는다. `uploadKey`가 `exhibits/<32자리 16진수>.mp3` 모양이 아니면 `400 VALIDATION_FAILED`. 사진·모델도 같고, 키 확장자는 각각 `jpg|png|webp`·`stl|obj`다(다른 종류의 키는 연결할 수 없다).
+- 연결하지 않은 업로드와 교체된 옛 작품 파일은 저장소에 남는다(고아 정리 대상 아님). 고객에게 복사한 모델은 고객 파일이라 따로 지워진다.
 
 **에러 (공통)**: `401 LOGIN_REQUIRED`·`UNAUTHORIZED` · `403 FORBIDDEN` (고객) · `404 NOT_FOUND` (없는 `exhibitId`)

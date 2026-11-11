@@ -197,6 +197,13 @@
       "when": 1794360961275,
       "tag": "0027_order_payment_due_date",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1794383059135,
+      "tag": "0028_exhibit_model_quote",
+      "breakpoints": true
     }
   ]
 }

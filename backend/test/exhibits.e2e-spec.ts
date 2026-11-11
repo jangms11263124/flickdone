@@ -99,6 +99,10 @@ describeIfDb('작품 음성 안내 API (e2e)', () => {
         title: '물레방아',
         description: '나무로 만든 물레방아',
         audioUrl: `https://storage.test/${uploadKey}?get`,
+        imageUrl: null,
+        modelUrl: null,
+        modelFormat: null,
+        orderable: false,
       });
       expect(storage.calls.at(-1)).toEqual({
         op: 'presignGet',
