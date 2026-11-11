@@ -9,7 +9,7 @@
 }
 html:has(.page) {
   scroll-behavior: smooth;
-  scroll-padding-top: 40px;
+  scroll-padding-top: 104px;
 }
 .page button {
   cursor: pointer;
@@ -32,11 +32,13 @@ html:has(.page) {
   top: 15px;
 }
 .header {
-  position: absolute;
+  position: fixed;
   inset: 0 0 auto;
   z-index: 20;
   height: 88px;
-  margin: 0 4.5%;
+  padding: 0 4.5%;
+  background: #030711eb;
+  backdrop-filter: blur(16px);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -614,12 +616,15 @@ html:has(.page) {
   }
 }
 @media (max-width: 759px) {
+  html:has(.page) {
+    scroll-padding-top: 115px;
+  }
   .header {
     display: grid;
     grid-template-columns: 1fr auto;
     grid-template-rows: 54px 44px;
     height: 99px;
-    margin: 0 22px;
+    padding: 0 22px;
     gap: 0 12px;
   }
   .header nav {
@@ -1229,9 +1234,6 @@ html:has(.page) {
   }
 }
 @media (max-width: 759px) {
-  .header {
-    background: linear-gradient(180deg, #030711a3, transparent);
-  }
   .cinemaShade {
     background: linear-gradient(
       180deg,
