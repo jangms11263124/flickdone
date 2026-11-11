@@ -177,7 +177,12 @@ export function useFilePreview(
         : null;
   const file = current?.file ?? null;
   const download = current?.download ?? null;
-  const modelKey = JSON.stringify([fileId, revision, download?.source ?? null]);
+  const modelKey = JSON.stringify([
+    fileId,
+    revision,
+    download?.source ?? null,
+    download?.upAxis ?? null,
+  ]);
 
   // 창으로 돌아올 때마다 다시 받으면 뷰어가 처음부터 다시 열립니다. 주소가 낡았거나 실패했을 때만 다시 받습니다.
   // 응답을 기다리는 중(settled 아님)이면 이미 받고 있으니 다시 보내지 않습니다.
@@ -217,6 +222,7 @@ export function useFilePreview(
     url: download?.url ?? null,
     format:
       download?.source === 'PREVIEW' || file?.format !== 'OBJ' ? 'stl' : 'obj',
+    ...(download?.upAxis && { upAxis: download.upAxis }),
   };
   return { model, file, problem: current?.problem ?? null, retry, onLoadError };
 }

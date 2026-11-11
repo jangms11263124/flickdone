@@ -7,7 +7,7 @@ import { ApiError } from '../common/api-error';
 import { uuidv7 } from '../common/uuid';
 import { parseBody } from '../common/validation';
 import { DRIZZLE, type Db } from '../db/drizzle.module';
-import { analysisJobs, uploadedFiles } from '../db/schema';
+import { analysisJobs, modelJobs, uploadedFiles } from '../db/schema';
 import {
   CONTENT_TYPES,
   describeStorageError,
@@ -206,6 +206,15 @@ export class FilesService {
     if (!file.storageKey) throw fileNotReady();
     const preview =
       purpose === 'PREVIEW' ? await this.previewKey(file.id) : null;
+    // 원본·분석 미리보기 모두 같은 Z-up 좌표를 쓴다. 이름이나 저장소 키로 출처를 추측하지 않는다.
+    const [modelResult] =
+      purpose === 'PREVIEW' && file.kind === 'MODEL'
+        ? await this.db
+            .select({ id: modelJobs.id })
+            .from(modelJobs)
+            .where(eq(modelJobs.resultFileId, file.id))
+            .limit(1)
+        : [];
     const expiresAt = new Date(Date.now() + SIGNED_URL_TTL_SECONDS * 1000);
     // 미리보기 메시는 원본 형식과 상관없이 binary STL이다 (docs/api.md 3장, AI 112)
     const url = await this.storage.presignGet(preview ?? file.storageKey, {
@@ -216,6 +225,7 @@ export class FilesService {
       url,
       expiresAt: expiresAt.toISOString(),
       source: preview ? 'PREVIEW' : 'ORIGINAL',
+      ...(modelResult && { upAxis: 'Z' as const }),
     } as const;
   }
 
