@@ -39,7 +39,6 @@ const range = (p: number, a: number, b: number) => smooth((p - a) / (b - a));
 function setMaterialFade(materials: THREE.Material[], fade: number) {
   for (const material of materials) {
     material.opacity = 1 - fade;
-    material.depthWrite = fade < 0.015;
   }
 }
 
@@ -264,6 +263,8 @@ function Stage({ progress, onReady }: Props) {
           ? node.material
           : [node.material]) {
           m.transparent = true;
+          // Preserve occlusion throughout the fade so rear faces do not pop in.
+          m.depthWrite = true;
           materials.current.push(m);
         }
       }
