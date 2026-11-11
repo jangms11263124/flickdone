@@ -14,7 +14,6 @@ import {
   finishes,
   materials,
   notifications,
-  policySettings,
   quoteItems,
   quoteRevisionItems,
   quoteRevisions,
@@ -23,7 +22,6 @@ import {
   uploadedFiles,
   users,
 } from '../db/schema';
-import { settingSchemas } from '../policy/policy.schema';
 import {
   resolveQuoteAnalysis,
   type AnalysisCandidate,
@@ -477,13 +475,9 @@ export class ReviewTaskService {
           '비활성화된 재질·후공정이 있는 품목이 있습니다. 조정하거나 반려하세요',
           { itemNos: inactive },
         );
-      const [pricing] = await tx
-        .select({ value: policySettings.value })
-        .from(policySettings)
-        .where(eq(policySettings.key, 'PRICING'));
-      const days = settingSchemas.PRICING.parse(
-        pricing?.value,
-      ).quote_validity_days;
+      // 유효기간은 QUOTED가 되는 시각의 활성 정책 값 (확정·조정과 같은 출처, ERD 4.17)
+      const { policy } = await activeQuotePolicy(tx);
+      const days = policy.settings.PRICING.quote_validity_days;
 
       await this.resolve(tx, actor, task, {
         status: 'APPROVED',
