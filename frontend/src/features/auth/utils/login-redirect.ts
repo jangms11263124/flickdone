@@ -30,9 +30,7 @@ export function isLoginReason(value: string | null): value is LoginReason {
  * reason을 주면 로그인 화면 안내를 그 이유에 맞춘다 (login-notice)
  */
 export function loginHref(next: string | null, reason?: LoginReason): string {
-  const href = withNext(LOGIN_PATH, next);
-  if (!reason) return href;
-  return `${href}${href.includes('?') ? '&' : '?'}reason=${reason}`;
+  return withReason(withNext(LOGIN_PATH, next), reason);
 }
 
 /** 비밀번호를 바꾼 뒤 갈 로그인 주소. 링크로 온 화면이라 돌아갈 주소(next)는 없다 */
@@ -40,13 +38,18 @@ export function loginAfterPasswordChangeHref(): string {
   return `${LOGIN_PATH}?reason=${PASSWORD_CHANGED_REASON}`;
 }
 
-/** 가입 주소. 로그인 화면과 오갈 때 돌아올 주소를 이어 붙인다 */
-export function signupHref(next: string | null): string {
-  return withNext(SIGNUP_PATH, next);
+/** 가입 주소. 로그인 화면과 오갈 때 돌아올 주소와 이유를 이어 붙인다(가입 화면도 같은 안내를 보인다, login-notice) */
+export function signupHref(next: string | null, reason?: LoginReason): string {
+  return withReason(withNext(SIGNUP_PATH, next), reason);
 }
 
 function withNext(path: string, next: string | null): string {
   return next ? `${path}?next=${encodeURIComponent(next)}` : path;
+}
+
+function withReason(href: string, reason: LoginReason | undefined): string {
+  if (!reason) return href;
+  return `${href}${href.includes('?') ? '&' : '?'}reason=${reason}`;
 }
 
 // 경로만 나누려고 쓰는 가상의 출처. 실제 이동 주소 검사는 safeNextPath가 한다

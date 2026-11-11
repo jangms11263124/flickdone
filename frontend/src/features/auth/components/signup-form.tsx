@@ -38,8 +38,13 @@ import {
 } from '../utils/auth-validation';
 import { focusField } from '../utils/focus-field';
 import { handOverLoginEmail } from '../utils/login-email';
-import { loginHref, quoteNoFromNext } from '../utils/login-redirect';
-import { AuthCard, FormAlert } from './auth-card';
+import { loginNotice } from '../utils/login-notice';
+import {
+  isLoginReason,
+  loginHref,
+  quoteNoFromNext,
+} from '../utils/login-redirect';
+import { AuthCard, FormAlert, FormNotice } from './auth-card';
 import { NewPasswordFields } from './new-password-fields';
 import { PrivacyConsent } from './privacy-consent';
 import { SocialSignIn } from './social-sign-in';
@@ -64,9 +69,15 @@ const withoutPasswords = (current: SignupValues): SignupValues =>
  * FE · BE가 어긋난 경우라 일반 실패 알림으로 보인다 (S15P31D110-206, docs/screens.md 5장 91번). 와이어프레임의 회사명(선택)은 정의서 F3-01에 없어 받지 않는다 (docs/screens.md 5장 16번)
  */
 export function SignupForm() {
-  const next = useSearchParams().get('next');
+  const searchParams = useSearchParams();
+  const next = searchParams.get('next');
+  const reasonParam = searchParams.get('reason');
+  const reason = isLoginReason(reasonParam) ? reasonParam : undefined;
+  // 만들던 견적에서 왔으면 로그인 화면과 같은 안내를 가입 말로 보인다(그 밖에는 안내하지 않는다)
+  const notice = loginNotice(next, reason, 'signup');
   const signedIn = useSignedInRedirect(next);
   const agreementErrorId = useId();
+  const termsDraftId = useId();
   const formRef = useRef<HTMLFormElement>(null);
   // 같은 틱에 두 번 제출돼도 요청은 하나만 (버튼이 잠기기 전)
   const submitting = useRef(false);
@@ -170,6 +181,7 @@ export function SignupForm() {
 
   return (
     <AuthCard mode="signup">
+      {notice && <FormNotice>{notice}</FormNotice>}
       {/* 화면이 준비되기 전에 제출돼도 비밀번호가 주소(GET)에 붙지 않게 POST로 둔다 */}
       <form
         ref={formRef}
@@ -186,7 +198,7 @@ export function SignupForm() {
               <>
                 {EMAIL_TAKEN_MESSAGE}{' '}
                 <Link
-                  href={loginHref(next)}
+                  href={loginHref(next, reason)}
                   onClick={() => handOverLoginEmail(values.email.trim())}
                   className="font-semibold underline underline-offset-4"
                 >
@@ -204,7 +216,7 @@ export function SignupForm() {
             autoComplete="email"
             autoCapitalize="none"
             spellCheck={false}
-            placeholder="name@company.com"
+            placeholder="name@example.com"
             value={values.email}
             onChange={change('email')}
           />
@@ -235,8 +247,14 @@ export function SignupForm() {
                   checked={values[name]}
                   onChange={(event) => agree({ [name]: event.target.checked })}
                   aria-invalid={errors.agreements ? true : undefined}
+                  // 이용약관은 전문이 아직 없다는 것도 화면 읽기 프로그램에 함께 읽힌다
                   aria-describedby={
-                    errors.agreements ? agreementErrorId : undefined
+                    [
+                      name === 'agreeTerms' && termsDraftId,
+                      errors.agreements && agreementErrorId,
+                    ]
+                      .filter(Boolean)
+                      .join(' ') || undefined
                   }
                 />
                 {label}
@@ -247,8 +265,12 @@ export function SignupForm() {
             ) : (
               <div key={name} className="flex min-h-11 items-center gap-2">
                 {checkbox}
-                {/* 이용약관 전문은 아직 없다 (docs/screens.md 4장). 누를 수 있어 보이지 않게 배지 없이 흐린 글자로 둔다 */}
-                <span className="ml-auto text-caption text-muted-foreground">
+                {/* 이용약관 전문은 아직 없다 (docs/screens.md 4장, docs/ui-rules.md 9.3). 누를 수 있어 보이지 않게 배지 없이 흐린 글자로 두고,
+                    옆 '보기'와 같은 크기로 맞춘다 */}
+                <span
+                  id={termsDraftId}
+                  className="ml-auto text-label text-muted-foreground"
+                >
                   전문 준비 중
                 </span>
               </div>
@@ -292,7 +314,7 @@ export function SignupForm() {
       <p className="text-center text-label text-muted-foreground">
         이미 계정이 있나요?{' '}
         <Link
-          href={loginHref(next)}
+          href={loginHref(next, reason)}
           // 문장 안 링크라 줄 높이는 두고, 누르는 영역만 위아래로 넓힌다(44px)
           className="relative font-semibold text-foreground underline underline-offset-4 after:absolute after:-inset-x-2 after:-inset-y-3.5"
         >

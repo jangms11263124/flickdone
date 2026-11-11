@@ -14,8 +14,9 @@ import { AGREEMENTS_MESSAGE } from '../utils/auth-validation';
 import { useSessionStore } from '../stores/session-store';
 import { SignupForm } from './signup-form';
 
+const nav = vi.hoisted(() => ({ search: '' }));
 vi.mock('next/navigation', () => ({
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(nav.search),
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
 }));
 
@@ -24,6 +25,7 @@ const TYPED_PASSWORD = 'typed-in-test-1';
 
 afterEach(() => {
   cleanup();
+  nav.search = '';
   vi.unstubAllGlobals();
   useSessionStore.setState({ status: 'loading', user: null });
 });
@@ -124,6 +126,13 @@ describe('SignupForm', () => {
     expect(screen.getByRole('heading', { name: '회원가입' })).toBeTruthy();
     expect(screen.getByRole('group', { name: '약관 동의' })).toBeTruthy();
     expect(screen.getByText('전문 준비 중')).toBeTruthy();
+    // 전문이 없다는 것도 체크박스와 함께 읽힌다
+    expect(
+      screen.getByRole('checkbox', {
+        name: '[필수] 서비스 이용약관',
+        description: '전문 준비 중',
+      }),
+    ).toBeTruthy();
     expect(screen.queryByText('준비 중')).toBeNull();
     expect(screen.getAllByRole('link', { name: '로그인' })).toHaveLength(1);
   });
@@ -173,5 +182,23 @@ describe('SignupForm', () => {
         .getByRole('checkbox', { name: '[필수] 서비스 이용약관' })
         .getAttribute('aria-invalid'),
     ).toBeNull();
+  });
+});
+
+describe('SignupForm 안내', () => {
+  it('주문하던 견적에서 왔으면 가입하면 그 견적으로 주문할 수 있다고 알리고, 로그인 링크에 돌아갈 곳을 잇는다', () => {
+    nav.search = 'next=%2Fquotes%2FQ-1%2Fedit&reason=review';
+    renderSignup();
+    expect(
+      screen.getByText('가입하면 만들던 견적을 그대로 이어서 받을 수 있어요.'),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('link', { name: '로그인' }).getAttribute('href'),
+    ).toBe('/login?next=%2Fquotes%2FQ-1%2Fedit&reason=review');
+  });
+
+  it('그냥 들어오면 안내를 두지 않는다', () => {
+    renderSignup();
+    expect(screen.queryByText(/가입하면 (이|만들던) 견적/)).toBeNull();
   });
 });
