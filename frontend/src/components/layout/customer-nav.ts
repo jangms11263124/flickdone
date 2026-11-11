@@ -22,7 +22,7 @@ export const CUSTOMER_NAV = [
 
 export type CustomerNavItem = (typeof CUSTOMER_NAV)[number];
 
-/** 내 정보 · 탈퇴 (docs/screens.md 3장). 헤더의 계정(이메일)을 눌러 간다. 주 메뉴에는 두지 않는다 */
+/** 내 정보 · 탈퇴 (docs/screens.md 3장). 헤더 '내 계정' 메뉴의 아래 칸(로그아웃 위)에서 간다 */
 export const MY_ACCOUNT_PATH = '/me';
 
 /**
