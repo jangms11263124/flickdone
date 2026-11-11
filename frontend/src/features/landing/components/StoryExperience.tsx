@@ -187,9 +187,6 @@ export function StoryExperience() {
                 <button onClick={() => location.reload()}>다시 불러오기</button>
               </div>
             )}
-            <div className={styles.sceneCaption}>
-              <span>0{chapter + 1} / 06</span>
-            </div>
             <div className={styles.stageBottom}>
               <nav aria-label="장면 선택" className={styles.sceneNav}>
                 {SHOTS.map((s, i) => (
