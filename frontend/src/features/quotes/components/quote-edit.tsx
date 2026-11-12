@@ -1321,6 +1321,13 @@ function QuoteEditBody({
         <FinalizeStatus
           summary={finalSummary}
           review={review}
+          dueDateReview={
+            totalView?.kind === 'total' &&
+            !totalView.summary.partial &&
+            !!totalView.summary.expectedDueDate &&
+            !!quote.requestedDueDate &&
+            totalView.summary.expectedDueDate > quote.requestedDueDate
+          }
           checkFailed={estimate.checkFailed}
           specNote={
             spec.unread && !ai.limitReached
