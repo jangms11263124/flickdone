@@ -540,11 +540,11 @@ describe('07 주문 상세 (고객)', () => {
     );
   });
 
-  it('품목: 파일명 · 재질 · 후공정 · 레이어 · 수량 · 금액, 기본값이 아닌 출력 방향 · 희망 납기 · 재제작만', async () => {
+  it('품목: 파일명 · 재질 · 후공정 · 수량 · 금액, 기본값이 아닌 출력 방향 · 희망 납기 · 재제작만', async () => {
     backend();
     render(<OrderDetail />);
     await loaded();
-    await screen.findByText('ABS 유사 레진 · 샌딩 · 레이어 0.1 mm · 10개');
+    await screen.findByText('ABS 유사 레진 · 샌딩 · 10개');
 
     const items = card(/^품목/);
     const [first, second] = within(items).getAllByRole('listitem');
@@ -561,7 +561,7 @@ describe('07 주문 상세 (고객)', () => {
     expect(text(first)).not.toContain('외부 참조');
     expect(text(first)).not.toContain('DFM 경고 동의');
     expect(text(second)).toContain('cover_plate.stl');
-    expect(text(second)).toContain('ABS 유사 레진 · 레이어 0.1 mm · 2개');
+    expect(text(second)).toContain('ABS 유사 레진 · 2개');
     expect(text(second)).not.toContain('출력 방향');
     expect(text(second)).not.toContain('희망 납기');
     expect(text(second)).not.toContain('미입력');
@@ -573,9 +573,7 @@ describe('07 주문 상세 (고객)', () => {
     await loaded();
 
     expect(
-      await screen.findByText(
-        '선택한 재질 · 선택한 후처리 2개 · 레이어 0.1 mm · 10개',
-      ),
+      await screen.findByText('선택한 재질 · 선택한 후처리 2개 · 10개'),
     ).toBeTruthy();
   });
 

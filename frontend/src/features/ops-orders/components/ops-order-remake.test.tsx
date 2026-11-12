@@ -16,7 +16,7 @@ import {
   orderDetail,
   orderItem,
 } from '@/features/orders/utils/test-order';
-import { dfmRuleName } from '@/features/quotes/utils/quote-sheet';
+import { operatorDfmRuleName } from '@/features/quotes/utils/quote-sheet';
 import { statusEvent } from '@/features/order-timeline/utils/test-status-events';
 import { setAccessToken } from '@/lib/api';
 import {
@@ -263,7 +263,9 @@ describe('10 재제작 대화상자', () => {
     const first = itemBox(/bracket_v3\.stl/).closest('label')!.textContent;
     expect(first).toContain(FIRST);
     expect(first).toContain('재제작 1회');
-    expect(first).toContain(`DFM 경고 동의: ${dfmRuleName('OVERHANG')}`);
+    expect(first).toContain(
+      `DFM 경고 동의: ${operatorDfmRuleName('OVERHANG')}`,
+    );
     const second = itemBox(/cover_plate\.stl/).closest('label')!.textContent;
     expect(second).toContain('재제작 0회');
     expect(second).not.toContain('DFM 경고 동의');

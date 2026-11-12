@@ -4,6 +4,7 @@ import {
   finishLabels,
   UNKNOWN_MATERIAL_LABEL,
 } from '@/features/quotes/utils/catalog-label';
+import { precisionLabel } from '@/features/quotes/utils/item-options';
 import {
   dfmRuleName,
   operatorDfmRuleName,
@@ -37,7 +38,7 @@ export function orientationLabel(
 }
 
 /**
- * 품목 조건 문구: 재질 · 고른 후공정(모든 품목에 들어가는 기본 후공정 제외) · 레이어 두께.
+ * 품목 조건 문구: 재질 · 고른 후공정(모든 품목에 들어가는 기본 후공정 제외) · 적층 두께.
  * 이름을 못 받았으면 고객 화면은 코드 대신 대체 문구(catalog-label.ts), 운영자 화면(10)은 코드 그대로
  */
 export function itemConditionParts(
@@ -55,11 +56,11 @@ export function itemConditionParts(
   const finishes = operator
     ? codes.map((code) => names?.finishes.get(code)?.name ?? code)
     : finishLabels(codes.map((code) => names?.finishes.get(code)?.name));
-  return [
-    material,
-    ...finishes,
-    `레이어 ${DECIMAL.format(item.layerHeightMm)} mm`,
-  ];
+  // 적층 두께: 운영자는 숫자, 고객은 고정밀을 골랐을 때만 '고정밀 출력' (S15P31D110-389)
+  const layer = operator
+    ? `레이어 ${DECIMAL.format(item.layerHeightMm)} mm`
+    : precisionLabel(item.layerHeightMm);
+  return [material, ...finishes, layer].filter((part) => part !== null);
 }
 
 const REVIEW_FLAG_LABEL: Record<string, string> = {

@@ -1,5 +1,6 @@
 import { formatMoney } from '@/lib/format';
 import { finishLabels, UNKNOWN_MATERIAL_LABEL } from './catalog-label';
+import { precisionLabel } from './item-options';
 import type {
   CatalogNames,
   DfmCheck,
@@ -98,7 +99,20 @@ export function dfmNoticeOnly(dfm: ItemDfm) {
   return warns.length > 0 && warns.every((check) => !check.ackRequired);
 }
 
-const DFM_RULE_NAMES: Record<DfmCheck['ruleCode'], string> = {
+type DfmRuleNames = Record<DfmCheck['ruleCode'], string>;
+
+/** 고객 화면 이름. 전문 용어 대신 고객 말로 쓴다 (QA #38, S15P31D110-389) */
+const CUSTOMER_DFM_RULE_NAMES: DfmRuleNames = {
+  BUILD_VOLUME: '장비 크기',
+  MESH_ERROR: '파일 형상',
+  MIN_WALL: '최소 벽 두께',
+  MIN_FEATURE: '가는 돌출부',
+  OVERHANG: '아래로 기울어진 면',
+  ENCLOSED_CAVITY: '막힌 내부 공간',
+};
+
+/** 운영자 화면 이름. 제작 담당자가 쓰는 용어 그대로 둔다 */
+const OPERATOR_DFM_RULE_NAMES: DfmRuleNames = {
   BUILD_VOLUME: '빌드 사이즈',
   MESH_ERROR: '메시 오류',
   MIN_WALL: '최소 벽 두께',
@@ -110,20 +124,22 @@ const DFM_RULE_NAMES: Record<DfmCheck['ruleCode'], string> = {
 // 길이(mm) 규칙. OVERHANG은 비율(0~1), 나머지는 단위 없이 숫자만 (docs/pricing-formula.md DFM 규칙)
 const MM_RULES = new Set<string>(['MIN_WALL', 'MIN_FEATURE']);
 
-function knownDfmRuleName(ruleCode: string) {
-  return Object.hasOwn(DFM_RULE_NAMES, ruleCode)
-    ? DFM_RULE_NAMES[ruleCode as DfmCheck['ruleCode']]
+function knownDfmRuleName(names: DfmRuleNames, ruleCode: string) {
+  return Object.hasOwn(names, ruleCode)
+    ? names[ruleCode as DfmCheck['ruleCode']]
     : null;
 }
 
 /** 고객 화면의 DFM 규칙 이름. 명세에 없는 규칙은 코드 대신 '기타 제작 검사' */
 export function dfmRuleName(ruleCode: string) {
-  return knownDfmRuleName(ruleCode) ?? '기타 제작 검사';
+  return (
+    knownDfmRuleName(CUSTOMER_DFM_RULE_NAMES, ruleCode) ?? '기타 제작 검사'
+  );
 }
 
 /** 운영자 화면의 DFM 규칙 이름. 명세에 없는 규칙은 코드 그대로 */
 export function operatorDfmRuleName(ruleCode: string) {
-  return knownDfmRuleName(ruleCode) ?? ruleCode;
+  return knownDfmRuleName(OPERATOR_DFM_RULE_NAMES, ruleCode) ?? ruleCode;
 }
 
 function formatDfmValue(ruleCode: string, value: number) {
@@ -188,7 +204,7 @@ export function explanationsUpdated(current: QuoteSheet, next: QuoteSheet) {
   );
 }
 
-/** 품목 조건 문구: 재질 · 고른 후공정(기본 후공정 제외) · 레이어 두께 */
+/** 품목 조건 문구: 재질 · 고른 후공정(기본 후공정 제외) · 고정밀 출력(골랐을 때만) */
 export function itemConditions(
   options: QuoteSheetItem['options'],
   names: CatalogNames | null,
@@ -202,11 +218,9 @@ export function itemConditions(
       .filter((code) => !names?.finishes.get(code)?.required)
       .map((code) => names?.finishes.get(code)?.name),
   );
-  const layer =
-    options.layerHeightMm === null
-      ? null
-      : `레이어 ${DECIMAL.format(options.layerHeightMm)} mm`;
-  return [material, ...finishes, layer].filter((part) => part !== null);
+  return [material, ...finishes, precisionLabel(options.layerHeightMm)].filter(
+    (part) => part !== null,
+  );
 }
 
 /** 최소 주문 금액 (공급가 기준). 응답에는 부족 금액만 있어 공급가에 더한다 */

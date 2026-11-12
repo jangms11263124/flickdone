@@ -7,7 +7,7 @@ function labelOf(map: Record<string, string>, code: string): string {
   return Object.hasOwn(map, code) ? map[code] : code;
 }
 
-// DFM 규칙 이름·측정값 문구는 05 견적서와 같게 features/quotes/utils/quote-sheet.ts의 dfmRuleName·dfmMeasureText를 쓴다
+// DFM 규칙 이름은 운영자 용어(quote-sheet.ts operatorDfmRuleName), 측정값 문구는 05 견적서와 같은 dfmMeasureText를 쓴다
 
 const AI_CALL_KINDS: Record<string, string> = {
   NL3D_INTERPRET: '자연어 3D 해석',

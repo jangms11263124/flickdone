@@ -17,6 +17,7 @@ import type {
 import type { ChoicePriceContext } from '../hooks/use-choice-prices';
 import type { ConditionField } from '../utils/chat-reply';
 import { tomorrow } from '../utils/due-date';
+import { precisionLabel } from '../utils/item-options';
 import { FinishField, QuantityField } from './condition-fields';
 import { MaterialRows } from './material-rows';
 
@@ -173,7 +174,7 @@ function ReferenceConditions({
   const conditions = [
     material?.name ?? options.materialCode,
     options.quantity === null ? null : formatQuantity(options.quantity),
-    options.layerHeightMm === null ? null : `${options.layerHeightMm}mm 적층`,
+    precisionLabel(options.layerHeightMm),
     ...finishNames,
   ];
   return (
