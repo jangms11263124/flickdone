@@ -60,6 +60,15 @@ const smooth = (n: number) => {
 const between = (p: number, a: number, b: number) => smooth((p - a) / (b - a));
 const chapterAt = (p: number) =>
   p < 0.18 ? 0 : p < 0.36 ? 1 : p < 0.55 ? 2 : p < 0.74 ? 3 : p < 0.94 ? 4 : 5;
+// 각 장면이 화면에 오는 문서 스크롤 위치
+const stopsY = (section: HTMLElement | null, stage: HTMLElement | null) => {
+  if (!section) return null;
+  const top = section.getBoundingClientRect().top + window.scrollY,
+    run = section.offsetHeight - (stage?.offsetHeight ?? window.innerHeight);
+  return SHOTS.map((s) => Math.round(top + run * s.p));
+};
+const scrollMotion = (): ScrollBehavior =>
+  matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
 
 export function StoryExperience() {
   const section = useRef<HTMLElement>(null),
@@ -120,20 +129,135 @@ export function StoryExperience() {
       window.removeEventListener('resize', update);
     };
   }, []);
+  // 여정 구간에서는 휠·스와이프·키 한 번에 장면 하나씩 넘긴다.
+  // 첫 장면 위, 마지막 장면 아래는 평소처럼 스크롤된다.
+  useEffect(() => {
+    const stops = () => stopsY(section.current, stage.current);
+    let lockUntil = 0,
+      lastWheel = 0,
+      stepped = false,
+      touchY: number | null = null,
+      touchFree = false,
+      settleTimer = 0;
+    // dir 쪽으로 넘어갈 장면 위치. 여정 밖이면 null(평소 스크롤).
+    // reach는 이번 입력이 그냥 스크롤했을 때 움직일 거리.
+    const targetFor = (dir: 1 | -1, reach: number) => {
+      const ys = stops();
+      if (!ys) return null;
+      const y = window.scrollY,
+        first = ys[0],
+        last = ys[ys.length - 1];
+      if (dir > 0)
+        return y < first - 2 || y >= last - 2
+          ? null
+          : (ys.find((v) => v > y + 2) ?? null);
+      if (y <= first + 2) return null;
+      // 아래 안내에서 올라오다 여정에 닿으면 마지막 장면에 먼저 멈춘다.
+      if (y > last + 2) return y - reach <= last + 2 ? last : null;
+      return [...ys].reverse().find((v) => v < y - 2) ?? null;
+    };
+    const jump = (top: number) => {
+      stepped = true;
+      if (performance.now() < lockUntil) return;
+      lockUntil = performance.now() + 700;
+      window.scrollTo({ top, behavior: scrollMotion() });
+    };
+    const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || Math.abs(e.deltaY) < Math.abs(e.deltaX)) return;
+      const now = performance.now();
+      // 160ms 넘게 쉬면 새 손짓으로 본다. 한 손짓(관성 포함)은 장면 하나만 넘긴다.
+      if (now - lastWheel > 160) stepped = false;
+      lastWheel = now;
+      if (stepped) return e.preventDefault();
+      const unit =
+        e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1;
+      const top = targetFor(
+        e.deltaY > 0 ? 1 : -1,
+        Math.abs(e.deltaY * unit),
+      );
+      if (top === null) return;
+      e.preventDefault();
+      jump(top);
+    };
+    const onTouchStart = (e: TouchEvent) => {
+      touchY = e.touches[0].clientY;
+      stepped = false;
+      const ys = stops();
+      // 여정 아래에서 시작한 손짓은 그대로 두고, 멈춘 뒤 가까운 장면에 맞춘다.
+      touchFree = !ys || window.scrollY > ys[ys.length - 1] + 2;
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      if (touchY === null || touchFree || e.touches.length > 1) return;
+      if (stepped) return e.preventDefault();
+      const dy = touchY - e.touches[0].clientY;
+      // 10px 전에는 탭일 수 있어 아무것도 하지 않는다(브라우저도 아직 스크롤 전).
+      if (Math.abs(dy) < 10) return;
+      const top = targetFor(dy > 0 ? 1 : -1, 0);
+      if (top === null) return;
+      e.preventDefault();
+      if (Math.abs(dy) >= 40) jump(top);
+    };
+    const onTouchEnd = () => {
+      touchY = null;
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+      const el = e.target instanceof Element ? e.target : null;
+      if (el?.closest('input, textarea, select, [contenteditable="true"]'))
+        return;
+      if (e.key === ' ' && el?.closest('button, a')) return;
+      const down =
+        e.key === 'ArrowDown' ||
+        e.key === 'PageDown' ||
+        (e.key === ' ' && !e.shiftKey);
+      const up = e.key === 'ArrowUp' || e.key === 'PageUp' || e.key === ' ';
+      if (!down && !up) return;
+      const top = targetFor(down ? 1 : -1, window.innerHeight);
+      if (top === null) return;
+      e.preventDefault();
+      stepped = false;
+      jump(top);
+    };
+    // 스크롤바를 끌거나 관성으로 장면 사이에 멈추면 가장 가까운 장면에 맞춘다.
+    const settle = () => {
+      const ys = stops();
+      if (!ys || touchY !== null) return;
+      const y = window.scrollY;
+      if (y <= ys[0] + 2 || y >= ys[ys.length - 1] - 2) return;
+      const near = ys.reduce((a, b) =>
+        Math.abs(b - y) < Math.abs(a - y) ? b : a,
+      );
+      if (Math.abs(near - y) > 2)
+        window.scrollTo({ top: near, behavior: scrollMotion() });
+    };
+    const onScroll = () => {
+      window.clearTimeout(settleTimer);
+      settleTimer = window.setTimeout(settle, 180);
+    };
+    const hasScrollEnd = 'onscrollend' in window;
+    window.addEventListener('wheel', onWheel, { passive: false });
+    window.addEventListener('touchstart', onTouchStart, { passive: true });
+    window.addEventListener('touchmove', onTouchMove, { passive: false });
+    window.addEventListener('touchend', onTouchEnd);
+    window.addEventListener('touchcancel', onTouchEnd);
+    window.addEventListener('keydown', onKey);
+    if (hasScrollEnd) window.addEventListener('scrollend', settle);
+    else window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.clearTimeout(settleTimer);
+      window.removeEventListener('wheel', onWheel);
+      window.removeEventListener('touchstart', onTouchStart);
+      window.removeEventListener('touchmove', onTouchMove);
+      window.removeEventListener('touchend', onTouchEnd);
+      window.removeEventListener('touchcancel', onTouchEnd);
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('scrollend', settle);
+      window.removeEventListener('scroll', onScroll);
+    };
+  }, []);
   const go = (index: number) => {
-    const el = section.current;
-    if (!el) return;
-    const top =
-      el.getBoundingClientRect().top +
-      scrollY +
-      (el.offsetHeight - (stage.current?.offsetHeight ?? window.innerHeight)) *
-        SHOTS[index].p;
-    window.scrollTo({
-      top,
-      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches
-        ? 'instant'
-        : 'smooth',
-    });
+    const ys = stopsY(section.current, stage.current);
+    if (ys) window.scrollTo({ top: ys[index], behavior: scrollMotion() });
   };
   const shot = SHOTS[chapter],
     finish = chapter === 5;
