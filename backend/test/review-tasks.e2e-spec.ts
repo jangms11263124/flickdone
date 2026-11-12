@@ -489,7 +489,7 @@ describeIfDb('견적 검토 큐 API (e2e)', () => {
       `[flickdone] 견적 검토가 끝났습니다 (${t.quote.quoteNo})`,
     );
     expect(mail?.text).toContain('청구 금액: 29,700원');
-    expect(mail?.text).toContain('유효기간:');
+    expect(mail?.text).toContain('주문 기한:');
     expect(mail?.text).not.toContain('확인함'); // 운영자 메모는 고객에게 보내지 않음
   });
 
