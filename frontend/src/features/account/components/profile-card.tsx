@@ -42,10 +42,10 @@ const SAVED_MESSAGE = '저장했어요';
 const SAVED_VISIBLE_MS = 4000;
 
 /**
- * 내 정보 카드: 이메일 · 이름 · 연락처를 보이고, '고치기'로 이름 · 연락처를 고쳐 저장한다(PATCH /me).
+ * 내 정보 카드: 이메일 · 이름 · 연락처를 보이고, '수정'으로 이름 · 연락처를 고쳐 저장한다(PATCH /me).
  * 이메일은 바꿀 수 없다. 회사명은 BE에 칸이 없어 두지 않는다 (docs/screens.md 5장 68번).
- * 고치는 동안 보기와 같은 자리에 입력 칸을 두고, 끝나면 '고치기'로 포커스를 돌려보낸다
- * (빈 항목의 '넣기'로 열고 저장하지 않고 닫으면 그 '넣기'로)
+ * 빈 항목은 '-'로 두고 따로 '넣기' 버튼을 두지 않는다(채우기도 '수정'으로, S15P31D110-380).
+ * 고치는 동안 보기와 같은 자리에 입력 칸을 두고, 끝나면 '수정'으로 포커스를 돌려보낸다
  */
 export function ProfileCard({ user }: Readonly<{ user: SessionUser }>) {
   const titleId = useId();
@@ -53,10 +53,6 @@ export function ProfileCard({ user }: Readonly<{ user: SessionUser }>) {
   const [saved, setSaved] = useState(false);
   const editButtonRef = useRef<HTMLButtonElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
-  // 빈 항목의 '넣기' 버튼. 그 버튼으로 열었다면 어느 칸이었는지(취소하면 그 버튼으로 돌아간다)
-  const nameAddRef = useRef<HTMLButtonElement>(null);
-  const phoneAddRef = useRef<HTMLButtonElement>(null);
-  const openedFrom = useRef<ProfileField | null>(null);
 
   useEffect(() => {
     if (!saved) return;
@@ -64,15 +60,13 @@ export function ProfileCard({ user }: Readonly<{ user: SessionUser }>) {
     return () => clearTimeout(timer);
   }, [saved]);
 
-  // 빈 항목의 '넣기'로 열면 그 칸으로, '고치기'로 열면 이름 칸으로 간다
-  const startEditing = (from?: ProfileField) => {
-    const field = from ?? 'name';
-    openedFrom.current = from ?? null;
+  // 수정을 누르면 이름 칸으로 간다
+  const startEditing = () => {
     flushSync(() => {
       setEditing(true);
       setSaved(false);
     });
-    focusField(formRef.current, field);
+    focusField(formRef.current, 'name');
   };
 
   const finishEditing = (didSave: boolean) => {
@@ -80,16 +74,7 @@ export function ProfileCard({ user }: Readonly<{ user: SessionUser }>) {
       setEditing(false);
       setSaved(didSave);
     });
-    // 저장하면 '넣기'가 사라지므로 '고치기'로. 취소면 연 버튼이 아직 있을 때 그리로
-    const from = openedFrom.current;
-    const opener =
-      from === 'name'
-        ? nameAddRef.current
-        : from === 'phone'
-          ? phoneAddRef.current
-          : null;
-    if (!didSave && opener) opener.focus();
-    else editButtonRef.current?.focus();
+    editButtonRef.current?.focus();
   };
 
   return (
@@ -97,40 +82,35 @@ export function ProfileCard({ user }: Readonly<{ user: SessionUser }>) {
       aria-labelledby={titleId}
       className="grid gap-4 rounded-card border border-border bg-card p-4 md:p-6"
     >
-      {/* 고치기는 카드 머리 오른쪽에 둔다. 아래에 두면 값과 떨어져 홀로 뜨고 빈 줄이 생긴다.
-          이름 · 연락처가 어디에 쓰이는지(주문의 받는 분 칸을 채움) 제목 아래에 짧게 알린다 */}
-      <div className="grid gap-1.5">
-        <div className="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-2">
-          <h2 id={titleId} className="mr-auto text-title font-semibold">
-            기본 정보
-          </h2>
-          {!editing && (
-            <>
-              {saved && (
-                <p
-                  aria-hidden="true"
-                  className="inline-flex items-center gap-1.5 text-label text-success"
-                >
-                  <CircleCheck className="size-4" />
-                  {SAVED_MESSAGE}
-                </p>
-              )}
-              <Button
-                ref={editButtonRef}
-                variant="secondary"
-                size="sm"
-                onClick={() => startEditing()}
-                // 버튼만 훑어도 무엇을 고치는지 들리게 한다(보이는 '고치기'를 이름 안에 둔다)
-                aria-label="기본 정보 고치기"
+      {/* 수정은 카드 머리 오른쪽에 둔다. 아래에 두면 값과 떨어져 홀로 뜨고 빈 줄이 생긴다.
+          제목 아래 쓰임 안내('주문할 때 받는 분 … 채워요')는 뺐다 (S15P31D110-380) */}
+      <div className="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-2">
+        <h2 id={titleId} className="mr-auto text-title font-semibold">
+          기본 정보
+        </h2>
+        {!editing && (
+          <>
+            {saved && (
+              <p
+                aria-hidden="true"
+                className="inline-flex items-center gap-1.5 text-label text-success"
               >
-                고치기
-              </Button>
-            </>
-          )}
-        </div>
-        <p className="text-label text-muted-foreground">
-          주문할 때 받는 분 이름 · 연락처로 채워요.
-        </p>
+                <CircleCheck className="size-4" />
+                {SAVED_MESSAGE}
+              </p>
+            )}
+            <Button
+              ref={editButtonRef}
+              variant="secondary"
+              size="sm"
+              onClick={() => startEditing()}
+              // 버튼만 훑어도 무엇을 고치는지 들리게 한다(보이는 '수정'을 이름 안에 둔다)
+              aria-label="기본 정보 수정"
+            >
+              수정
+            </Button>
+          </>
+        )}
       </div>
       {/* 처음부터 있는 알림 영역. 보기로 돌아오며 새로 그린 문구는 화면 읽기 프로그램이 놓칠 수 있다 */}
       <p role="status" className="sr-only">
@@ -141,23 +121,12 @@ export function ProfileCard({ user }: Readonly<{ user: SessionUser }>) {
       ) : (
         <dl className="divide-y divide-border">
           <ProfileRow term="이메일">{user.email}</ProfileRow>
-          <ProfileRow term="이름">
-            {user.name ?? (
-              <AddButton ref={nameAddRef} onClick={() => startEditing('name')}>
-                이름 넣기
-              </AddButton>
-            )}
-          </ProfileRow>
+          <ProfileRow term="이름">{user.name ?? <EmptyValue />}</ProfileRow>
           <ProfileRow term="연락처">
             {user.phone ? (
               <span className="tabular-nums">{user.phone}</span>
             ) : (
-              <AddButton
-                ref={phoneAddRef}
-                onClick={() => startEditing('phone')}
-              >
-                연락처 넣기
-              </AddButton>
+              <EmptyValue />
             )}
           </ProfileRow>
         </dl>
@@ -182,23 +151,15 @@ function ProfileRow({
   );
 }
 
-/**
- * 비어 있는 항목. '없음'으로 막히지 않게 바로 채우러 가는 버튼을 둔다(고치기를 열고 그 칸으로).
- * 채워 두면 주문할 때 받는 분 칸이 채워진다(카드 설명)
- */
-function AddButton({
-  ref,
-  onClick,
-  children,
-}: Readonly<{
-  ref: RefObject<HTMLButtonElement | null>;
-  onClick: () => void;
-  children: ReactNode;
-}>) {
+/** 비어 있는 항목. 흐린 '-'로 두고, 화면 읽기 프로그램은 '없음'으로 읽는다 */
+function EmptyValue() {
   return (
-    <Button ref={ref} variant="soft" size="sm" onClick={onClick}>
-      {children}
-    </Button>
+    <>
+      <span aria-hidden="true" className="text-muted-foreground">
+        -
+      </span>
+      <span className="sr-only">없음</span>
+    </>
   );
 }
 

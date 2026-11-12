@@ -8,10 +8,11 @@ import {
   type QuoteListItem,
 } from '../utils/quote-list';
 
-/** 02 다시 온 고객에게 보여 줄 최근 견적 수 (와이어프레임 02) */
-const RECENT_QUOTES_SIZE = 3;
-/** 이어 할 견적을 고를 최근 견적 수 (한 페이지 기본값). 이보다 오래된 견적은 08 견적 탭에서 본다 */
-const RECENT_QUOTES_SCAN = 20;
+/**
+ * 이어 할 견적을 고를 최근 견적 수 (목록 API 한 페이지 최대). 이어 할 견적은 모두 옆으로 밀어 본다(S15P31D110-380).
+ * 이보다 오래된 견적은 08 견적 탭에서 본다
+ */
+const RECENT_QUOTES_SCAN = 100;
 
 export type RecentQuotes = {
   /** 이어 할 견적, 최신 생성순. 비어 있으면 처음 온 고객으로 본다 */
@@ -32,14 +33,14 @@ const NONE: RecentQuotes = { quotes: [], loadedAt: 0 };
 
 // 받은 목록에서 이어 할 견적만 골라 앞에서부터
 function pickRecent(items: QuoteListItem[], loadedAt: number) {
-  return items
-    .filter((quote) => isResumableQuote(shownQuoteStatus(quote, loadedAt)))
-    .slice(0, RECENT_QUOTES_SIZE);
+  return items.filter((quote) =>
+    isResumableQuote(shownQuoteStatus(quote, loadedAt)),
+  );
 }
 
 /**
- * 최근 견적 중 이어 할 것(작성 중 · 검토 중 · 견적 도착) 3개까지. 02 모델 준비의 "최근 견적 이어 하기"에서 쓴다.
- * 목록 API는 상태를 하나만 고르므로 최근 20개(GET /quotes?size=20, 최신 생성순)를 받아 고른다.
+ * 최근 견적 중 이어 할 것(작성 중 · 검토 중 · 견적 도착) 모두. 02 모델 준비의 "최근 견적 이어 하기"에서 쓴다.
+ * 목록 API는 상태를 하나만 고르므로 최근 100개(GET /quotes?size=100, 최신 생성순)를 받아 고른다.
  * 주문됨 · 반려 · 만료는 이어 할 일이 없어 빼고 08 견적 탭에서 본다 (docs/screens.md 5장 28번).
  * owner(로그인한 고객 id)가 없으면 부르지 않는다. 불러오는 중이면 null(아직 모름), 실패하면 빈 목록
  */

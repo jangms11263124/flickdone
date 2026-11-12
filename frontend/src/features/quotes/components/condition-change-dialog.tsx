@@ -170,7 +170,7 @@ function CloseConfirm({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent size="confirm">
         <DialogHeader showCloseButton={false}>
           <DialogTitle>닫으면 바꾼 조건이 사라져요</DialogTitle>
           <DialogDescription>
@@ -179,9 +179,9 @@ function CloseConfirm({
         </DialogHeader>
         <DialogFooter>
           <DialogClose asChild>
-            <Button>계속 바꾸기</Button>
+            <Button variant="quiet">계속 바꾸기</Button>
           </DialogClose>
-          <Button variant="primary" onClick={onConfirm}>
+          <Button variant="quiet-primary" onClick={onConfirm}>
             닫기
           </Button>
         </DialogFooter>
@@ -579,7 +579,7 @@ function LockedContent({
 }) {
   const text = LOCKED[locked];
   return (
-    <DialogContent role="alertdialog">
+    <DialogContent size="confirm" role="alertdialog">
       <DialogHeader showCloseButton={false}>
         <DialogTitle>{text.title}</DialogTitle>
         <DialogDescription>
@@ -588,17 +588,17 @@ function LockedContent({
       </DialogHeader>
       <DialogFooter>
         <DialogClose asChild>
-          <Button>닫기</Button>
+          <Button variant="quiet">닫기</Button>
         </DialogClose>
         {locked === 'expired' ? (
           <Link
             href="/quote/new"
-            className={buttonVariants({ variant: 'primary' })}
+            className={buttonVariants({ variant: 'quiet-primary' })}
           >
             새 견적 받기
           </Link>
         ) : (
-          <Button variant="primary" onClick={onReload}>
+          <Button variant="quiet-primary" onClick={onReload}>
             견적서 다시 불러오기
           </Button>
         )}

@@ -19,6 +19,11 @@ const buttonVariants = cva(
           'border-transparent bg-transparent text-muted-foreground hover:bg-accent disabled:opacity-60 disabled:hover:bg-transparent',
         danger:
           'border-danger bg-background text-danger hover:bg-danger-bg disabled:opacity-60 disabled:hover:bg-background',
+        // 확인 창의 할 일 글자 버튼(테두리 없이 색 글자). 다시 할 수 있는 일은 파랑, 되돌릴 수 없는 일은 빨강 (docs/ui-rules.md 2.11, S15P31D110-380)
+        'quiet-primary':
+          'border-transparent bg-transparent text-primary hover:bg-accent disabled:opacity-60 disabled:hover:bg-transparent',
+        'quiet-danger':
+          'border-transparent bg-transparent text-danger hover:bg-danger-bg disabled:opacity-60 disabled:hover:bg-transparent',
         // 카드 안 보조 행동: 테두리 없이 옅은 파란 바탕 (아이콘 버튼의 hover 바탕과 같은 색)
         soft: 'border-transparent bg-accent text-accent-foreground hover:bg-accent/70 disabled:opacity-60 disabled:hover:bg-accent',
       },
@@ -28,6 +33,9 @@ const buttonVariants = cva(
         // 카드 안 보조 행동(예: 다시 시도). 보이는 높이는 36px, 누르는 영역은 위아래로 4px씩 넓혀 44px를 지킨다.
         // ::after는 테두리(1px) 안쪽 기준이라 5px씩 뺀다
         sm: 'relative min-h-9 px-4 py-1.5 after:absolute after:inset-x-0 after:-inset-y-1.25',
+        // 줄 안의 가벼운 행동(파일 칸 아래 '제작 조건 고르기', 미리보기 아래 줄 '도면 · 사양서 첨부'). 보이는 높이 32px · 글자 12px(text-caption),
+        // 누르는 영역은 위아래로 7px씩 넓혀 44px를 지킨다 (S15P31D110-380)
+        xs: 'relative min-h-8 px-3 py-1 text-caption after:absolute after:inset-x-0 after:-inset-y-1.75',
         // 아이콘만 있는 버튼은 40px로 보이고, 실제 누르는 영역은 44px 이상(::after는 테두리 안쪽 기준이라 3px씩). aria-label로 이름을 붙인다
         icon: 'relative size-10 after:absolute after:-inset-0.75',
         // 카드 안 작은 아이콘 버튼. 32px로 보이고, 누르는 영역은 44px (::after는 테두리 안쪽 기준이라 7px씩)

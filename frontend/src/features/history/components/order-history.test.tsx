@@ -759,7 +759,9 @@ describe('OrderHistory', () => {
         name: '주문 상세에서 고르기',
       });
       expect(detail.getAttribute('href')).toBe('/orders/ORD-261008-0002');
-      expect(detail.className).toContain('bg-primary');
+      // 확인 창의 할 일은 파란 글자 버튼 (docs/ui-rules.md 2.11, S15P31D110-380)
+      expect(detail.className).toContain('text-primary');
+      expect(detail.className).not.toContain('bg-primary');
       // 누른 버튼이 사라져 포커스는 새 주 버튼으로
       expect(document.activeElement).toBe(detail);
       // 창을 다시 열면 처음처럼 새 견적 만들기

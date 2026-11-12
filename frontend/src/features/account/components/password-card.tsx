@@ -8,8 +8,8 @@ import { RESET_MAIL_HOURLY_LIMIT, useResetMail } from '../hooks/use-reset-mail';
 
 /**
  * 비밀번호 카드: 로그인한 채 바로 바꾸는 API가 없어 지금 이메일로 재설정 메일을 보낸다(POST /auth/password-reset).
- * 기본 정보의 '고치기'와 바꾸는 방법이 달라 카드를 나눈다. 어느 주소로 가는지 보이고,
- * 보낸 뒤에는 그 자리에 보냈다는 안내와 바꾸면 생기는 일(모든 기기 로그아웃)을 두고 '다시 받기'로 바꾼다.
+ * 기본 정보의 '수정'과 바꾸는 방법이 달라 카드를 나눈다. 어느 주소로 가는지 보이고,
+ * 보낸 뒤에는 그 자리에 보냈다는 안내를 두고 '다시 받기'로 바꾼다(바꾸면 생기는 일 안내는 뺐다, S15P31D110-380).
  * 서버는 같은 이메일로 1시간에 3번까지만 실제로 보내므로(늘 같은 202), 이 화면에서 3번 보냈으면 버튼을 잠근다
  */
 export function PasswordCard({ email }: Readonly<{ email: string }>) {
@@ -54,7 +54,6 @@ export function PasswordCard({ email }: Readonly<{ email: string }>) {
               />
               메일을 보냈어요. 1시간 안에 링크에서 바꿔주세요.
             </p>
-            <p>바꾸면 모든 기기에서 로그아웃돼요.</p>
             {sent > 1 && (
               <p>
                 {limited

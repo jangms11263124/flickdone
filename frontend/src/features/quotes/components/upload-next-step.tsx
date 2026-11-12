@@ -60,10 +60,10 @@ export function UploadNextStep({
       >
         {status}
       </p>
-      {/* 아래 형식 · 단위 줄보다 무겁지 않게 작은 버튼 (S15P31D110-370) */}
+      {/* 아래 형식 · 단위 줄보다 무겁지 않게 작은 버튼 (S15P31D110-370 · -380) */}
       <Button
         variant="primary"
-        size="sm"
+        size="xs"
         disabled={busy || doneCount === 0}
         loading={creating}
         onClick={onNext}

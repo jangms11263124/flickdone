@@ -57,7 +57,7 @@ export function StopJobDialog({
         if (!canceling) onOpenChange(next);
       }}
     >
-      <DialogContent onCloseAutoFocus={onCloseAutoFocus}>
+      <DialogContent size="confirm" onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader showCloseButton={false}>
           <DialogTitle>만들기를 그만할까요?</DialogTitle>
           <DialogDescription>
@@ -66,10 +66,12 @@ export function StopJobDialog({
         </DialogHeader>
         <DialogFooter>
           <DialogClose asChild>
-            <Button disabled={canceling}>계속 만들기</Button>
+            <Button variant="quiet" disabled={canceling}>
+              계속 만들기
+            </Button>
           </DialogClose>
           <Button
-            variant="danger"
+            variant="quiet-danger"
             loading={canceling}
             loadingText="그만두는 중"
             onClick={confirm}

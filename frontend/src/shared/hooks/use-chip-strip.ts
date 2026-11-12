@@ -17,7 +17,26 @@ export function useChipStrip(
   listRef: RefObject<HTMLElement | null>,
   count: number,
 ): string | undefined {
-  const [edges, setEdges] = useState({ before: false, after: false });
+  const edges = useStripEdges(listRef, count);
+  return chipStripMask(edges.before, edges.after);
+}
+
+/** 옆으로 미는 줄의 앞뒤에 더 있는지 */
+export type StripEdges = { before: boolean; after: boolean };
+
+/**
+ * 옆으로 미는 줄의 앞뒤에 더 있는지 잰다. wheel이 true면(칩 줄) 세로 휠을 가로 밀기로 바꾼다.
+ * 화면 폭을 다 쓰는 카드 줄(02 이어 할 견적)은 휠을 페이지에 두고 화살표 버튼으로 민다 (S15P31D110-380)
+ */
+export function useStripEdges(
+  listRef: RefObject<HTMLElement | null>,
+  count: number,
+  { wheel = true }: { wheel?: boolean } = {},
+): StripEdges {
+  const [edges, setEdges] = useState<StripEdges>({
+    before: false,
+    after: false,
+  });
   useEffect(() => {
     const list = listRef.current;
     if (!list) return;
@@ -43,7 +62,7 @@ export function useChipStrip(
     };
     measure();
     list.addEventListener('scroll', measure, { passive: true });
-    list.addEventListener('wheel', onWheel, { passive: false });
+    if (wheel) list.addEventListener('wheel', onWheel, { passive: false });
     const observer =
       typeof ResizeObserver === 'undefined'
         ? null
@@ -55,8 +74,8 @@ export function useChipStrip(
       list.removeEventListener('wheel', onWheel);
       observer?.disconnect();
     };
-  }, [listRef, count]);
-  return chipStripMask(edges.before, edges.after);
+  }, [listRef, count, wheel]);
+  return edges;
 }
 
 /** 칩 줄 앞뒤 흐림. 더 있는 쪽만 흐린다 */

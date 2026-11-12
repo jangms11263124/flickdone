@@ -29,7 +29,7 @@ export function FinalizeConfirm({
 }>) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent size="confirm">
         <DialogHeader showCloseButton={false}>
           <DialogTitle>운영자 확인이 필요해요</DialogTitle>
           <DialogDescription>
@@ -38,9 +38,9 @@ export function FinalizeConfirm({
         </DialogHeader>
         <DialogFooter>
           <DialogClose asChild>
-            <Button>조건 고치기</Button>
+            <Button variant="quiet">조건 고치기</Button>
           </DialogClose>
-          <Button variant="primary" onClick={onConfirm}>
+          <Button variant="quiet-primary" onClick={onConfirm}>
             이대로 받기
           </Button>
         </DialogFooter>

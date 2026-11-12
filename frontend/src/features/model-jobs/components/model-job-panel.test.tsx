@@ -82,7 +82,7 @@ describe('ModelJobPanel', () => {
     ).toBeNull();
   });
 
-  it('그만 만들기 확인 창: 계속 만들기에 포커스, 빨간 테두리는 마지막 버튼에만, 계속 만들기면 그대로', async () => {
+  it('그만 만들기 확인 창: 계속 만들기에 포커스, 글자 버튼이고 빨강은 마지막 버튼에만, 계속 만들기면 그대로', async () => {
     const { onCancel } = renderPanel(modelJob({ status: 'GPU_RUNNING' }));
     const stop = screen.getByRole('button', { name: '그만 만들기' });
     stop.focus();
@@ -95,12 +95,13 @@ describe('ModelJobPanel', () => {
     expect(dialog.getByText(/고른 값은 그대로 남아요\./)).toBeTruthy();
     const keep = dialog.getByRole('button', { name: '계속 만들기' });
     await waitFor(() => expect(document.activeElement).toBe(keep));
-    expect(keep.getAttribute('data-variant')).toBe('secondary');
+    // 확인 창은 테두리 없는 글자 버튼 (docs/ui-rules.md 2.11, S15P31D110-380)
+    expect(keep.getAttribute('data-variant')).toBe('quiet');
     expect(
       dialog
         .getByRole('button', { name: '그만 만들기' })
         .getAttribute('data-variant'),
-    ).toBe('danger');
+    ).toBe('quiet-danger');
 
     fireEvent.click(keep);
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());

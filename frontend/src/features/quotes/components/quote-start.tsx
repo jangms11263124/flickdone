@@ -235,7 +235,8 @@ export function QuoteStart() {
       flow.state.interpretation.kind === 'NEEDS_CLARIFICATION');
 
   return (
-    <div className="grid gap-6 py-8 md:py-10">
+    // 위 여백은 제작 조건 화면과 같게 두어 단계 표시가 화면을 넘어가도 같은 자리에 있다 (S15P31D110-380)
+    <div className="grid gap-6 pt-6 pb-8 md:pt-10 md:pb-10 lg:pt-6">
       {/* 넓은 화면은 단계 표시를 제목 오른쪽, 좁으면 위. 읽는 순서는 단계 표시 → 본문 (14 접근성 규칙 1) */}
       <div className="flex flex-col gap-3 xl:flex-row-reverse xl:items-center xl:justify-between xl:gap-8">
         <QuoteSteps current="upload" className="py-0" />
@@ -259,15 +260,15 @@ export function QuoteStart() {
       )}
 
       {/* 넓은 화면은 두 칸 높이를 화면에 맞추고, 대화는 칸 안에서 스크롤한다(입력창이 늘 보이게). 이어 할 견적 줄이 있으면 그만큼 줄인다
-          (펼친 목록은 넓은 화면에서 가로 한 줄이라 그 높이만큼 더) */}
+          (펼친 목록은 옆으로 미는 카드 한 줄이라 그 높이만큼 더) */}
       <div
         className={cn(
           'grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,28.75rem)]',
           !returning
-            ? 'lg:h-[clamp(32rem,calc(100dvh-13rem),48rem)]'
+            ? 'lg:h-[clamp(32rem,calc(100dvh-12rem),48rem)]'
             : recentOpen
-              ? 'lg:h-[clamp(32rem,calc(100dvh-25rem),48rem)]'
-              : 'lg:h-[clamp(32rem,calc(100dvh-18rem),48rem)]',
+              ? 'lg:h-[clamp(32rem,calc(100dvh-24rem),48rem)]'
+              : 'lg:h-[clamp(32rem,calc(100dvh-17rem),48rem)]',
         )}
       >
         <ModelDropZone
