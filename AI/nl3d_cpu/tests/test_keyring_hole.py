@@ -85,6 +85,17 @@ class KeyringHoleTests(unittest.TestCase):
             self.assertTrue(info["redrilled"])
             self.assertTrue(reopened.is_watertight)
 
+    def test_an_open_hole_on_a_sloped_top_counts_as_open(self):
+        # bundle 46: lines beside the axis hit the sloped surface around the mouth, so open
+        # holes were taken for closed and drilled again (walls of 0.29-0.5 mm)
+        mesh = dense(box(20, 20, 30))
+        mesh.apply_transform(trimesh.transformations.rotation_matrix(0.5, [1, 0, 0]))
+        out, details = apply_operations(mesh, [KEYRING])
+        self.assertEqual(details[0]["kind"], "BLIND")
+        self.assertTrue(hole_open(out, details[0]))
+        self.assertIs(keep_holes_open(out, details), out)
+        self.assertNotIn("redrilled", details[0])
+
     def test_only_the_largest_part_is_searched(self):
         # a loose ball above the body (juggling clown): the ring goes on the body
         body = dense(box(20, 20, 30))

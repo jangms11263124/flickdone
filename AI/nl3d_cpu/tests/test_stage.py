@@ -195,9 +195,9 @@ class StageTests(unittest.TestCase):
         self.assertEqual(outcome["failure"]["code"], "NOT_REPAIRABLE")
         self.assertIn("위치나 크기", outcome["failure"]["message"])
 
-    def test_generated_keyring_hole_is_judged_once_after_the_second_pass(self):
-        # bundle 40: right after the boolean the wall check ends UNMEASURED and the second
-        # grid pass always ran, so the first check is skipped (same STL, one check less)
+    def test_generated_keyring_hole_keeps_the_usual_checks(self):
+        # bundle 46: on nl3d-cpu-0.3.0 some eye pin holes pass the first check, so skipping it
+        # forced a remesh the shape did not need; the hole goes through the usual flow
         real = stage.preview
         calls = []
 
@@ -214,9 +214,8 @@ class StageTests(unittest.TestCase):
                 plan=plan,
                 max_dimension_mm=30.0,
             )
-        self.assertEqual(len(calls), 1)
         result = outcome["result"]
-        self.assertTrue(result["printable"]["repair_pass"]["kept"])
+        self.assertEqual(len(calls), 2 if result["printable"]["repair_pass"] else 1)
         self.assertEqual(result["operations"][0]["kind"], "BLIND")
         notes = [w for w in result["warnings"] if w["code"] == "KEYRING_HOLE"]
         self.assertEqual(len(notes), 1)

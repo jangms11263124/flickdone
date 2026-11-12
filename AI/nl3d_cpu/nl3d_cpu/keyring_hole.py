@@ -348,20 +348,19 @@ def _side_offsets(axis, radius):
 
 
 def hole_open(mesh, detail):
-    """Is the keyring hole still open: an eye pin hole at least KEEP_DEPTH_MM deep, a through
-    hole with nothing of the body along its line."""
+    """Is the keyring hole still open: an eye pin hole at least KEEP_DEPTH_MM deep along its
+    axis, a through hole with nothing of the body along its line and four lines around it.
+
+    Only the axis of an eye pin hole is checked: the mouth sits on a sloped, remeshed surface,
+    and lines 0.3 mm off the axis hit that surface itself (bundle 46: 4 of 9 open holes taken
+    for closed, and drilling them again left walls of 0.29-0.5 mm)."""
     point = np.asarray(detail["point"], float)
     axis = np.asarray(detail["axis"], float)
-    lines = _side_offsets(axis, detail["diameterMm"] / 4)
     if detail["kind"] == "BLIND":
-        down = np.array([0.0, 0.0, -1.0])
-        for offset in lines:
-            hit = first_hit(mesh, point + offset + [0.0, 0.0, 1.0], down)
-            if hit is not None and hit - 1.0 < KEEP_DEPTH_MM:
-                return False
-        return True
+        hit = first_hit(mesh, point + [0.0, 0.0, 1.0], np.array([0.0, 0.0, -1.0]))
+        return hit is None or hit - 1.0 >= KEEP_DEPTH_MM
     k = int(np.argmax(np.abs(axis)))
-    for offset in lines:
+    for offset in _side_offsets(axis, detail["diameterMm"] / 4):
         origin = point + offset
         origin[k] = mesh.bounds[0][k] - 1.0
         if first_hit(mesh, origin, np.abs(axis)) is not None:
