@@ -8,7 +8,6 @@ import type {
   ModelJobFailure,
   ModelJobOperation,
 } from '../api/model-jobs-api';
-import { typicalDuration } from '../utils/job-progress';
 import {
   PRECISE_RANGE,
   failedPlaces,
@@ -177,7 +176,8 @@ export function PreciseValues({
           <Sentences text={error} />
         </p>
       )}
-      <div className="flex flex-wrap gap-2">
+      {/* 확인 카드(GenConfirm)와 같이 오른쪽 끝에, 걸리는 시간 없이 */}
+      <div className="flex flex-wrap justify-end gap-2">
         <Button
           variant="primary"
           onClick={submit}
@@ -185,7 +185,7 @@ export function PreciseValues({
           loadingText="보내는 중"
           disabled={disabled}
         >
-          이대로 고치기 · {typicalDuration('PRECISE_EDIT')}
+          이대로 고치기
         </Button>
       </div>
     </section>

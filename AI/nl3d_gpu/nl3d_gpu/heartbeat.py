@@ -24,7 +24,10 @@ class Heartbeat:
         return self
 
     def check(self):
-        if self.reason or self.clock() >= self.deadline:
+        # 자기 기한이 지나면 이유를 남긴다(받자마자·실행 중 모두). 기한은 다시 늘어나지 않는다.
+        if not self.reason and self.clock() >= self.deadline:
+            self.reason = "LEASE_EXPIRED"
+        if self.reason:
             raise JobStopped()
 
     def _loop(self):

@@ -80,10 +80,11 @@ export function FinalizeStatus({
           <Sentences text="확인하지 못했어요. 한 번 더 누르면 바로 받아요." />
         </p>
       ) : (
+        // 요약 줄 아래 덧붙이는 상태라 작은 글에 옅은 색으로 둔다
         <p
           className={cn(
-            'text-label',
-            summary.allReady ? 'text-success' : 'text-warning',
+            'text-caption',
+            summary.allReady ? 'text-success/80' : 'text-warning/80',
           )}
         >
           {summary.text}

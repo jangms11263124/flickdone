@@ -10,7 +10,7 @@ claim → (형태 편집 원본 GET) → run_job → 결과 PUT → complete
 
 ## 설정과 책임
 
-- 워커 연결 설정은 루트 `.env.example`의 `NL3D_GPU_API_BASE_URL`, `NL3D_GPU_WORKER_TOKEN`, `NL3D_GPU_WORKER_ID`, `NL3D_GPU_WORK_DIR`를 사용한다. GPU 서버에만 주입한다. API 기본 경로는 `/api/v1`까지이며 끝 슬래시는 제거한다. HTTPS 인증서 검증을 유지하고 사설 CA는 `SSL_CERT_FILE`로만 제공한다.
+- 워커 연결 설정은 루트 `.env.example`의 `NL3D_GPU_API_BASE_URL`, `NL3D_GPU_WORKER_TOKEN`, `NL3D_GPU_WORKER_ID`, `NL3D_GPU_WORK_DIR`, 선택 `NL3D_GPU_LOG_FILE`(수집용 로그 파일 절대 경로)를 사용한다. GPU 서버에만 주입한다. API 기본 경로는 `/api/v1`까지이며 끝 슬래시는 제거한다. HTTPS 인증서 검증을 유지하고 사설 CA는 `SSL_CERT_FILE`로만 제공한다.
 - 기존 모델 경로·소스·BiRefNet Python·Blender 설정은 [GPU 모듈 README](../../AI/nl3d_gpu/README.md)의 `NL3D_GPU_*` 설정을 따른다. 워커는 클라우드 키·DB·Qwen 키를 사용하지 않는다.
 - `CUDA_VISIBLE_DEVICES`가 없으면 시작하지 않는다. 이 SSAFY 공유 서버에서는 **GPU 1번만** 쓴다. 251·252번 세션과 자원을 공유하므로 시작 전 `nvidia-smi`에서 1번이 비었는지 확인하고 다른 세션과 협의한다.
 - worker ID는 선택이며 비우면 호스트 이름·PID를 사용한다. 식별용일 뿐이며 인증을 대신하지 않는다.
@@ -51,7 +51,7 @@ bash run_worker.sh
 # tmux detach: Ctrl+B, D
 ```
 
-**nohup 대안:** 환경을 주입한 동일 쉘에서 실행한다. stdout에는 작업 ID·시도 앞부분·단계·결과·시간만 남긴다.
+**nohup 대안:** 환경을 주입한 동일 쉘에서 실행한다. stdout에는 워커의 구조화 줄과 라이브러리 출력이 함께 나온다. 수집용 로그는 아래 [작업 로그](#작업-로그)의 `NL3D_GPU_LOG_FILE`을 쓴다.
 
 ```bash
 nohup bash run_worker.sh > worker.log 2>&1 &
@@ -90,6 +90,34 @@ kill -TERM "$worker_launcher_pid"
 - 작업 폴더는 작업/시도별로 분리한다. 성공 폴더는 제거하고 실패·중단 폴더는 최근 20개를 보관한다. 워커가 만든 표시가 없는 폴더는 지우지 않는다. 작업 루트의 `.worker.lock`을 운영체제 파일 잠금으로 독점하므로 같은 루트를 쓰는 워커가 동시에 작업할 수 없다. 다른 루트를 지정하더라도 GPU 1번을 사용하는 워커는 운영자가 하나만 실행한다.
 - job.json에는 기하 처리 기록을 남기되 실패 문구는 코드별 고정 문구, traceback은 함수·행 번호로 축약한다. 접속 정보·서명 URL·토큰·예외 원문은 남기지 않는다.
 - 읽을 수 있는 작업 ID/attempt가 있는 잘못된 claim은 비일시 GENERATION_FAILED로 보고한다. 식별자도 읽을 수 없으면 실행하지 않고 내용 없이 INVALID_CLAIM만 남기며 서버 감시기의 복구를 기다린다.
+
+## 작업 로그
+
+`worker_files.log_event`가 한 줄 JSON을 표준 출력에 찍는다. `NL3D_GPU_LOG_FILE`(절대 경로)을 주면 같은 줄을 그 파일에도 쓴다. 파일에는 이 구조화 줄만 들어가고, 10MB가 차면 `.1`~`.5`로 넘겨 최대 6개 파일을 둔다. 중앙 로그 수집기는 이 파일만 읽는다. 표준 출력(`worker.log`·tmux 화면)에는 torch·diffusers 경고와 진행 막대가 섞이므로 수집하지 않는다. 작업 폴더의 `cutout_*.log`(사이드카 예외 원문)와 `job.json`도 수집하지 않는다.
+
+| 키                     | 뜻                                                                                              |
+| ---------------------- | ----------------------------------------------------------------------------------------------- |
+| `time`                 | 서버 시간대가 붙은 시각(`2026-11-12T14:03:21+0900`)                                             |
+| `level`                | `INFO` · `WARN` · `ERROR`(`result`로 정한다)                                                    |
+| `jobId` · `attempt`    | 검증한 작업 ID, 시도 ID 앞 8자. 작업과 무관한 줄은 빈 문자열                                    |
+| `stage`                | 계약 단계 이름 또는 `null`                                                                      |
+| `result`               | 아래 표의 사건 이름. 목록에 없으면 `UNKNOWN`                                                    |
+| `seconds`              | 작업을 받은 뒤 **누적** 초                                                                      |
+| `timing`               | 마지막 `SUCCEEDED` · `FAILED` · `RESTART` 줄에만, 끝난 모델 단계별 초                           |
+| `code` · `transient`   | 실패 줄에만. `GENERATION_FAILED` · `SOURCE_UNREADABLE` · `OUT_OF_MEMORY` · `CUDA_ERROR` 중 하나 |
+| `httpStatus` · `error` | 전송·보고 오류의 HTTP 상태 숫자와 예외 종류 이름. 응답 본문 코드·예외 문구는 넣지 않는다        |
+| 그 밖                  | `kind`, `reason`(중단 이유), `retry`, `loadSeconds`, `exitCode`, 메시 경고 숫자                 |
+
+| 수준  | `result`                                                                                                                                                                                  |
+| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| INFO  | `WORKER_STARTED` · `CLAIMED` · `RUNNING`(단계 시작, 원본 내려받기·결과 올리기 포함) · `SUCCEEDED`(완료 보고까지 끝남) · `WORKER_STOPPED`                                                  |
+| WARN  | `STOPPED`(취소·점유 상실) · `RESTART`(CUDA 오류, 75 종료) · `CLAIM_RETRY` · `REPORT_UNCERTAIN` · `RECORD_WRITE_FAILED` · `CLEANUP_FAILED` · `CUTOUT_CLOSE_FAILED` · `BAKE_REMESH_WARNING` |
+| ERROR | `FAILED` · `INVALID_CLAIM` · `CLAIM_REJECTED` · `AUTH_REJECTED` · `WORKER_FAILED`(시작 또는 실행 중 예외)                                                                                 |
+
+- 작업 한 건은 `CLAIMED → RUNNING(단계마다) → SUCCEEDED` 또는 `… → FAILED`로 끝난다. 실패 줄은 서버 보고 전에 남겨 보고가 실패해도 원래 코드가 남는다. 이때 보고 실패가 `FAILED`(`error: ApiError`) 한 줄로 더 남을 수 있다.
+- 추가 키의 값은 숫자·참거짓과 `[A-Za-z0-9_.:-]` 64자 이하 글자만 남기고 나머지는 버린다. 프롬프트·서명 URL·토큰·주소·예외 문구는 넣지 않는다.
+- `BAKE_REMESH_WARNING`은 굽기 함수에서 찍어 작업 ID가 비어 있다. 바로 앞의 `BAKING` 줄로 작업을 찾는다.
+- `run_worker.sh`의 재시작 줄(`PROCESS_RESTARTING`)은 표준 출력에만 나온다. 파일에는 직전 프로세스의 `WORKER_STOPPED`(`exitCode: 75`)와 다음 `WORKER_STARTED`가 남는다.
 
 ## 로컬 시험의 범위
 

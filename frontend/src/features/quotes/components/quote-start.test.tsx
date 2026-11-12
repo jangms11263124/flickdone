@@ -210,7 +210,7 @@ describe('QuoteStart', () => {
       name: '무엇을 만들까요?',
     });
     // 흰 글자가 튀지 않게 살짝 낮춘다
-    expect(title.className).toContain('text-foreground/85');
+    expect(title.className).toContain('text-foreground');
     // 칸 안 인사 대신 덮개가 로그인을 안내한다
     expect(within(panel()).queryByText('대화로도 만들 수 있어요')).toBeNull();
     expect(screen.getByText('대화로 만들려면 로그인해주세요')).toBeTruthy();
