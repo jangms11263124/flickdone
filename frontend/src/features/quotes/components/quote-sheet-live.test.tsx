@@ -470,6 +470,16 @@ describe('QuoteSheet 견적 변경 신호 (docs/api.md 5장 GET /quotes/{quoteNo
     expect(countCalls(api.calls, EVENTS)).toBe(0);
   });
 
+  it('주문한 견적은 제목줄에 마감(…까지)을 쓰지 않는다', async () => {
+    server(quoteSheetFixture({ status: 'ACCEPTED', revisionNo: 2 }));
+    render(<QuoteSheet />);
+    const heading = await screen.findByRole('heading', { level: 1 });
+    const head = heading.closest('header')?.textContent;
+    expect(head).toContain('주문 완료');
+    expect(head).toContain('2번째 견적');
+    expect(head).not.toContain('까지');
+  });
+
   it('신호 연결이 404면 다시 열지 않고, 보던 화면은 그대로 둔다', async () => {
     const api = sseBackend({
       [GET]: () => json(200, inReview()),

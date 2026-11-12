@@ -222,9 +222,9 @@ function QuoteHeading({
   /** 화면을 연 채 유효기간이 지나면 배지도 만료로 바꾼다 */
   expired?: boolean;
 }) {
-  // 끝난 기한은 '만료' 배지 · 안내와 겹쳐 날짜를 빼고, 주문 가능일 때만 마감을 쓴다 (S15P31D110-379)
+  // 마감은 '주문 가능' 배지와 이어 읽힐 때만 쓴다. 만료 · 주문 완료 견적에는 무엇의 기한인지 알 수 없는 날짜만 남는다 (S15P31D110-379)
   const deadline =
-    !expired && quote.status !== 'EXPIRED' ? quote.expiresAt : null;
+    quote.status === 'QUOTED' && !expired ? quote.expiresAt : null;
   return (
     <header className="grid gap-1">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
