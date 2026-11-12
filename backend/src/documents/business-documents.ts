@@ -37,11 +37,11 @@ export async function loadMasterNames(
   ]);
 }
 
-// 화면 표기와 같게 (frontend/src/components/status/status-display.ts)
+// 견적 상태는 화면과 달리 공식 문서용 표기를 쓴다
 const QUOTE_STATUS: Record<string, string> = {
-  QUOTED: '견적 도착',
-  ACCEPTED: '주문됨',
-  EXPIRED: '만료',
+  QUOTED: '견적 발행',
+  ACCEPTED: '주문 확정',
+  EXPIRED: '유효기간 만료',
 };
 const ORDER_STATUS: Record<MemberOrderDetail['status'], string> = {
   RECEIVED: '접수',
@@ -70,7 +70,7 @@ const COLUMNS: PdfColumn[] = [
   { title: '품목 합계(원)', width: 72, align: 'right' },
 ];
 const AMOUNT_NOTE =
-  '금액은 공급가(부가세 별도)이고, 합계는 공급가에 부가세를 더한 청구 금액이에요.';
+  '품목 금액은 부가세 별도 공급가액이며, 합계는 공급가액에 부가세를 포함한 청구 금액입니다.';
 
 const won = (krw: number) => krw.toLocaleString('ko-KR');
 /** quantityDiscountRate는 가격에 곱하는 계수(0.95 = 5% 할인, 1 = 할인 없음). 화면과 같게 소수 한 자리 */
@@ -254,10 +254,12 @@ export function quoteDocument(
       ...(summary.minimumOrderMet
         ? []
         : [
-            `최소 주문 금액에 ${won(summary.shortfallKrw)}원 모자라 이대로는 주문할 수 없어요.`,
+            `최소 주문 금액까지 ${won(summary.shortfallKrw)}원이 부족하여 주문이 제한됩니다.`,
           ]),
       ...(quote.status === 'EXPIRED'
-        ? ['유효기한이 지난 견적서예요. 주문하려면 견적을 다시 받아 주세요.']
+        ? [
+            '본 견적서는 유효기간이 만료되었습니다. 주문 시 견적을 재발급받으시기 바랍니다.',
+          ]
         : []),
     ],
   };
