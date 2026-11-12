@@ -58,9 +58,11 @@ hash=$("$docker_bin" run --rm --network none --entrypoint caddy caddy:2.11.9 \
   hash-password --plaintext integration-only-password)
 printf 'basic_auth {\ncollector %s\n}\n' "$hash" > "$work/caddy/ingest-auth.caddy"
 printf 'runner-metrics %s\n' "$hash" > "$work/caddy/runner-metrics-auth.caddy"
+printf 'ssafy-gpu %s\n' "$hash" > "$work/caddy/gpu-logs-auth.caddy"
 "$docker_bin" run --rm --network none --env LOGS_DOMAIN=logs.example.test \
   --mount "type=bind,source=$work/caddy/Caddyfile,target=/etc/caddy/Caddyfile,readonly" \
   --mount "type=bind,source=$work/caddy/ingest-auth.caddy,target=/etc/caddy/ingest-auth.caddy,readonly" \
+  --mount "type=bind,source=$work/caddy/gpu-logs-auth.caddy,target=/etc/caddy/gpu-logs-auth.caddy,readonly" \
   --mount "type=bind,source=$work/caddy/runner-metrics-auth.caddy,target=/etc/caddy/runner-metrics-auth.caddy,readonly" \
   --entrypoint caddy caddy:2.11.9 validate --config /etc/caddy/Caddyfile --adapter caddyfile
 echo 'PASS: real non-root setup, prepare ownership, readable secret and running collector; no host reads or outbound network'

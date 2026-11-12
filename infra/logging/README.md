@@ -19,6 +19,7 @@ AWS Caddy → Loki ← Grafana 로그인 후 조회
 - `secrets/loki-password`에는 별도의 무작위 로그 전송 비밀번호를 권한 600으로 저장한다.
 - `secrets/ingest-auth.caddy`에는 해당 비밀번호의 bcrypt 해시를 사용한다. 평문 비밀번호를 넣지 않는다.
 - 게이트웨이 적용 전 `secrets/runner-metrics-auth.caddy`도 준비한다. `runner-metrics <bcrypt 해시>` 한 줄만 넣고 권한 600을 적용한다. 인증 블록은 Caddyfile에 유지하므로 계정 파일이 비어 있어도 인증을 우회할 수 없다. 기존 collector 인증과 공유하지 않으며 절차는 [RUNNER.md](RUNNER.md)를 따른다.
+- `secrets/gpu-logs-auth.caddy`도 준비한다. GPU 수집기를 사용하면 `ssafy-gpu <bcrypt 해시>` 한 줄을 넣고 권한 600을 적용한다. 사용 전에는 빈 파일로 두면 GPU 전송이 차단된다. 설치 절차는 [GPU.md](GPU.md)를 따른다.
 
 ```caddyfile
 basic_auth {
