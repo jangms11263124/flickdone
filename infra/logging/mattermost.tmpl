@@ -26,7 +26,7 @@
 {{ define "flickdone.mattermost.message" -}}
 {{- $root := . -}}
 {{ range .Alerts }}{{ template "flickdone.mattermost.alert" . }}
-<{{ $root.ExternalURL | reReplaceAll "/$" "" }}/d/flickdone-infra-overview?var-environment={{ .Labels.environment }}&var-server={{ or .Labels.server "All" }}|📊 서비스 현황 보기>{{ with .GeneratorURL }} · <{{ . }}|🔎 알림 상세 보기>{{ end }}
+{{ if eq .Labels.server "runner" }}<{{ $root.ExternalURL | reReplaceAll "/$" "" }}/d/flickdone-runner|📊 Runner 현황 보기>{{ else }}<{{ $root.ExternalURL | reReplaceAll "/$" "" }}/d/flickdone-infra-overview?var-environment={{ .Labels.environment }}&var-server={{ or .Labels.server "All" }}|📊 서비스 현황 보기>{{ end }}{{ with .GeneratorURL }} · <{{ . }}|🔎 알림 상세 보기>{{ end }}
 
 {{ end -}}
 {{- end }}
