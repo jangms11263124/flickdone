@@ -236,6 +236,8 @@ describe('3D 해석 API — 실제 인증·일회용 DB, Qwen만 대체', () => 
     expect(complete.mock.calls[0]?.[0]).toMatchObject({
       source: { unit: 'INCH', bboxMm: { x: 40, y: 20, z: 30 } },
     });
+    // 올린 파일은 무엇인지 모르므로 대상(subject)을 싣지 않는다
+    expect(complete.mock.calls[0]?.[0].source).not.toHaveProperty('subject');
   });
   it.each([
     [

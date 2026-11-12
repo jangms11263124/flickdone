@@ -48,8 +48,20 @@ async function sourceJob(
   {
     status = 'SUCCEEDED',
     withPrint = true,
-  }: { status?: Status; withPrint?: boolean } = {},
+    plan = {
+      generative: { mode: 'GENERATE', promptEn: 'A small toy box.' },
+      operations: [],
+    },
+    parent = null,
+  }: {
+    status?: Status;
+    withPrint?: boolean;
+    plan?: Record<string, unknown>;
+    /** 이 작업의 원본 작업 내부 id. 있으면 편집 작업이다 */
+    parent?: string | null;
+  } = {},
 ) {
+  const id = randomUUID();
   const jobId = `mjb_${randomUUID().replaceAll('-', '').slice(0, 18)}`;
   const key = (name: string) => `model-jobs/${jobId}/${randomUUID()}/${name}`;
   const print = {
@@ -61,14 +73,15 @@ async function sourceJob(
     sha256: 'a'.repeat(64),
   };
   await context.db.insert(s.modelJobs).values({
-    id: randomUUID(),
+    id,
     publicId: jobId,
     customerId: owner.user.id,
-    kind: 'GENERATE',
-    plan: {
-      generative: { mode: 'GENERATE', promptEn: 'A small toy box.' },
-      operations: [],
-    },
+    kind: parent
+      ? (((plan.generative as { mode?: string } | null)?.mode ??
+          'PRECISE_EDIT') as 'SHAPE_EDIT' | 'PRECISE_EDIT')
+      : 'GENERATE',
+    sourceJobId: parent,
+    plan,
     output: { maxDimensionMm: 40, minWallMm: 0.6 },
     status,
     jobDeadlineAt: new Date(Date.now() + 30 * 60_000),
@@ -85,7 +98,7 @@ async function sourceJob(
       warnings: [],
     },
   });
-  return { jobId, printKey: print.key };
+  return { id, jobId, printKey: print.key };
 }
 
 const create = (owner: OrderLogin, body: object) =>
@@ -145,10 +158,73 @@ describe('자연어 3D 다 만든 결과 다시 고치기 sourceJobId (e2e)', ()
       sourceFileId: null,
       sourceJobId: jobId,
     }).expect(200);
+    // 원본이 무엇인지도 보낸다. 생성 계획에 subject가 없으면 생성 문장을 쓴다
     expect(complete.mock.calls[0]?.[0].source).toEqual({
       format: 'STL',
       unit: 'MM',
       bboxMm: BBOX,
+      subject: 'A small toy box.',
+    });
+  });
+
+  it('정밀 편집 결과를 고치면 원본 사슬을 따라 생성 작업의 대상을 보낸다', async () => {
+    const owner = await registerAndLogin(context);
+    const generated = await sourceJob(owner, {
+      plan: {
+        generative: {
+          mode: 'GENERATE',
+          promptEn: 'A cute baby cat figurine as a single object.',
+          subject: 'baby cat',
+          openings: [],
+        },
+        operations: [],
+      },
+    });
+    // 바꾼 내용만 적힌 형태 편집(대상 없음) → 그 결과에 구멍을 뚫은 정밀 편집
+    const shaped = await sourceJob(owner, {
+      plan: {
+        generative: {
+          mode: 'SHAPE_EDIT',
+          promptEn: 'Make both ears on the head slightly larger.',
+        },
+        operations: [],
+      },
+      parent: generated.id,
+    });
+    const holed = await sourceJob(owner, {
+      plan: NL3D_HOLE,
+      parent: shaped.id,
+    });
+    // 409·410은 고칠 원본 작업만 본다. 거슬러 올라간 작업은 계획만 읽는다
+    await context.db
+      .update(s.modelJobs)
+      .set({ result: null })
+      .where(eq(s.modelJobs.id, generated.id));
+    complete.mockResolvedValue({
+      rawOutput: JSON.stringify(
+        nl3dAnswer({
+          kind: 'SHAPE_EDIT',
+          plan: {
+            generative: {
+              mode: 'SHAPE_EDIT',
+              promptEn: 'Make the tail point upward.',
+            },
+            operations: [],
+          },
+        }),
+      ),
+      model: '시험 모델',
+    });
+    await interpret(owner, {
+      text: '꼬리를 위로 올려 줘',
+      sourceFileId: null,
+      sourceJobId: holed.jobId,
+    }).expect(200);
+    expect(complete.mock.calls[0]?.[0].source).toEqual({
+      format: 'STL',
+      unit: 'MM',
+      bboxMm: BBOX,
+      subject: 'baby cat',
     });
   });
 

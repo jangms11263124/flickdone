@@ -30,6 +30,7 @@ import {
 import { signInterpretationId } from './interpretation-id';
 import { modelInterpretRequestSchema } from './model-interpretation.schema';
 import { storedResultBbox, storedResultFile } from './model-job-stored-result';
+import { findSourceSubject } from './source-subject';
 
 export const MODEL_INTERPRET_HOURLY_LIMIT = 30;
 function unavailable() {
@@ -178,7 +179,16 @@ export class ModelInterpretationService {
         'MODEL_JOB_RESULT_GONE',
         '원본 작업의 결과 파일을 찾을 수 없습니다. 다시 만든 뒤 고쳐 주세요',
       );
-    return { format: 'STL', unit: 'MM', bboxMm };
+    // 원본이 무엇인지(예: baby cat) 함께 보내야 "귀를 크게" 같은 부위 지칭을 되묻지 않는다.
+    // 거슬러 올라간 작업은 계획만 읽으므로 상태·결과 파일은 보지 않는다
+    const subject = await findSourceSubject(job, async (id) => {
+      const [row] = await this.db
+        .select({ plan: modelJobs.plan, sourceJobId: modelJobs.sourceJobId })
+        .from(modelJobs)
+        .where(and(eq(modelJobs.id, id), eq(modelJobs.customerId, actor.id)));
+      return row;
+    });
+    return { format: 'STL', unit: 'MM', bboxMm, ...(subject && { subject }) };
   }
 
   private async source(

@@ -45,6 +45,12 @@ export type InterpretationInput = {
     format: 'STL' | 'OBJ';
     unit: 'MM' | 'INCH';
     bboxMm: { x: number; y: number; z: number };
+    /**
+     * 말로 만든 결과(sourceJobId)를 고칠 때 원본이 무엇인지(model-jobs/source-subject.ts). 처음 생성의 subject,
+     * 없으면 그 생성 문장(promptEn). 올린 파일에서 시작했거나 찾지 못하면 없다.
+     * 지시문(r4)은 source metadata를 신뢰하지 않는 DATA로 다룬다
+     */
+    subject?: string;
   };
 };
 export abstract class Nl3dInterpretationProvider {
