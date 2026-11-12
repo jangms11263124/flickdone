@@ -50,6 +50,11 @@ const APPROXIMATE_MESSAGE = '생성 모델의 세부 치수는 정확하지 않�
  */
 export const OUT_OF_SCOPE_MESSAGE =
   '이 요청은 모델로 만들거나 고칠 수 없어요. 만들거나 고칠 모양을 적어 주세요.';
+/** 원본을 고치는 중에 새로 만들기를 요청했을 때의 안내. 원본 종류마다 뺄 것을 말한다 */
+export const NEW_MODEL_MESSAGES = {
+  MODEL_JOB: '새로 만들려면 지금 모양을 뺀 뒤 다시 적어 주세요.',
+  UPLOAD: '새로 만들려면 올린 파일을 뺀 뒤 다시 적어 주세요.',
+} as const;
 const SYSTEM_ERROR_WORDS = /오류|에러|장애|문제가\s*(발생|생겼)|실패했/;
 
 function withOutOfScopeMessage(warnings: InterpretationAnswer['warnings']) {
@@ -116,6 +121,8 @@ export function validateInterpretation(
   const { safetyCategory, ...answer } = wire.parse(
     omitWireNulls(parseModelJson(raw)),
   );
+  if (answer.warnings.some((w) => w.code === 'NEW_MODEL_NEEDS_RESET'))
+    throw new Error('MODEL_INVALID_OUTPUT');
   const rejected = answer.warnings.some((w) => w.code === 'CONTENT_REJECTED');
   if (rejected || safetyCategory) {
     if (
@@ -166,18 +173,29 @@ export function validateInterpretation(
     (answer.plan.generative?.mode ?? 'PRECISE_EDIT') !== answer.kind
   )
     throw new Error('MODEL_INVALID_OUTPUT');
-  if ((answer.kind === 'GENERATE') !== (input.source === null)) {
+  if (answer.kind === 'GENERATE' && input.source) {
+    // 원본을 고치는 중에 새로 만들기를 요청했다. 되물으면 답에 같은 원본이 다시 붙어 같은 질문이 반복됐다
+    // (11/12 실측 "다른 고양이로 다시 만들어줘"). 원본을 빼고 다시 적도록 안내만 하고, 화면이 빼기 버튼을 붙인다
+    const message = NEW_MODEL_MESSAGES[input.sourceOrigin ?? 'UPLOAD'];
+    return {
+      answer: {
+        kind: 'UNSUPPORTED' as const,
+        summaryKo: message,
+        plan: null,
+        questionsKo: [],
+        warnings: [{ code: 'NEW_MODEL_NEEDS_RESET' as const, message }],
+      },
+      category: null,
+    };
+  }
+  if (answer.kind !== 'GENERATE' && !input.source) {
     return {
       answer: {
         kind: 'NEEDS_CLARIFICATION' as const,
         summaryKo:
           '새로 만들기와 올린 파일 편집 중 원하는 작업을 확인해 주세요.',
         plan: null,
-        questionsKo: [
-          input.source
-            ? '올린 파일을 편집할까요, 새 모델을 만들까요?'
-            : '편집할 STL 또는 OBJ 파일을 먼저 올려 주세요.',
-        ],
+        questionsKo: ['편집할 STL 또는 OBJ 파일을 먼저 올려 주세요.'],
         warnings: [],
       },
       category: null,

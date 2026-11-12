@@ -5,6 +5,7 @@ import {
   type InterpretationInput,
 } from './nl3d-interpretation.types';
 import {
+  NEW_MODEL_MESSAGES,
   OUT_OF_SCOPE_MESSAGE,
   validateInterpretation,
 } from './nl3d-interpretation.validation';
@@ -233,22 +234,53 @@ describe('자연어 3D 해석·안전 검사 (외부 호출 없음)', () => {
       interpretNl3d(provider(reply, reply), input, signal()),
     ).rejects.toBeInstanceOf(InterpretationFailure);
   });
+  it('원본 없이 편집으로 해석되면 계획 없이 파일을 올리라고 되묻기', () => {
+    expect(
+      validateInterpretation(
+        JSON.stringify(nl3dAnswer({ kind: 'PRECISE_EDIT', plan: NL3D_HOLE })),
+        { ...input, source: null },
+      ).answer,
+    ).toMatchObject({
+      kind: 'NEEDS_CLARIFICATION',
+      plan: null,
+      questionsKo: ['편집할 STL 또는 OBJ 파일을 먼저 올려 주세요.'],
+    });
+  });
   it.each([
-    [nl3dAnswer(), NL3D_SOURCE],
-    [nl3dAnswer({ kind: 'PRECISE_EDIT', plan: NL3D_HOLE }), null],
+    ['MODEL_JOB', NEW_MODEL_MESSAGES.MODEL_JOB],
+    ['UPLOAD', NEW_MODEL_MESSAGES.UPLOAD],
+    [undefined, NEW_MODEL_MESSAGES.UPLOAD],
   ] as const)(
-    '원본과 종류가 맞지 않으면 계획 없이 되묻기 %#',
-    (reply, source) => {
+    '원본을 고치는 중 새로 만들기로 해석되면 되묻지 않고 빼고 다시 쓰라고 안내 (원본 %s, 369)',
+    (sourceOrigin, message) => {
+      // 되물으면 답에 같은 원본이 다시 붙어 같은 질문이 반복됐다(11/12 "다른 고양이로 다시 만들어줘")
       expect(
-        validateInterpretation(JSON.stringify(reply), { ...input, source })
-          .answer,
-      ).toMatchObject({
-        kind: 'NEEDS_CLARIFICATION',
+        validateInterpretation(JSON.stringify(nl3dAnswer()), {
+          ...input,
+          source: NL3D_SOURCE,
+          ...(sourceOrigin && { sourceOrigin }),
+        }).answer,
+      ).toEqual({
+        kind: 'UNSUPPORTED',
+        summaryKo: message,
         plan: null,
-        questionsKo: [expect.any(String)],
+        questionsKo: [],
+        warnings: [{ code: 'NEW_MODEL_NEEDS_RESET', message }],
       });
     },
   );
+  it('Qwen이 서버 전용 경고 코드를 내면 형식 오류', () => {
+    expect(() =>
+      validateInterpretation(
+        JSON.stringify(
+          nl3dAnswer({
+            warnings: [{ code: 'NEW_MODEL_NEEDS_RESET', message: '빼 주세요' }],
+          }),
+        ),
+        input,
+      ),
+    ).toThrow('MODEL_INVALID_OUTPUT');
+  });
   it('Qwen의 문맥 안전 거절은 Qwen 문장 대신 분류별 고정 안내로 반환 (299)', async () => {
     const reply = nl3dAnswer({
       kind: 'UNSUPPORTED',

@@ -88,6 +88,11 @@ export class ModelInterpretationService {
         : command.sourceJobId
           ? await this.sourceJob(actor, command.sourceJobId)
           : null,
+      ...(command.sourceFileId
+        ? { sourceOrigin: 'UPLOAD' as const }
+        : command.sourceJobId
+          ? { sourceOrigin: 'MODEL_JOB' as const }
+          : {}),
     };
     await this.rateLimit.consume(
       `model-interpret:${actor.id}`,

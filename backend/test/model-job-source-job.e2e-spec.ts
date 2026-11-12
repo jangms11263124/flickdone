@@ -228,6 +228,30 @@ describe('자연어 3D 다 만든 결과 다시 고치기 sourceJobId (e2e)', ()
     });
   });
 
+  it('만든 결과를 고치는 중 새로 만들기로 해석되면 지금 모양을 빼라고 안내한다 (369)', async () => {
+    const owner = await registerAndLogin(context);
+    const { jobId } = await sourceJob(owner);
+    complete.mockResolvedValue({
+      rawOutput: JSON.stringify(nl3dAnswer()),
+      model: '시험 모델',
+    });
+    const res = await interpret(owner, {
+      text: '다른 고양이로 다시 만들어줘',
+      sourceFileId: null,
+      sourceJobId: jobId,
+    }).expect(200);
+    const message = '새로 만들려면 지금 모양을 뺀 뒤 다시 적어 주세요.';
+    expect(res.body).toMatchObject({
+      kind: 'UNSUPPORTED',
+      summaryKo: message,
+      plan: null,
+      questionsKo: [],
+      warnings: [{ code: 'NEW_MODEL_NEEDS_RESET', message }],
+    });
+    // 서버 판단용 원본 종류는 Qwen에 보내지 않는다(공급자가 text·source만 고른다)
+    expect(complete.mock.calls[0]?.[0].sourceOrigin).toBe('MODEL_JOB');
+  });
+
   it('해석 원본 오류: 둘 다 400, 남의 작업 404, 다 만들지 않음 409, 결과 없음 410', async () => {
     const owner = await registerAndLogin(context);
     const other = await registerAndLogin(context);

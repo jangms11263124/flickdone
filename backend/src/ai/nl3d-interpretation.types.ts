@@ -21,6 +21,8 @@ export const interpretationWarningSchema = z.strictObject({
     'ORDER_OPTION',
     'OUT_OF_SCOPE',
     'CONTENT_REJECTED',
+    // 원본을 고치는 중에 새로 만들기를 요청함. 서버만 낸다(Qwen 형식에는 없음). 화면이 '지금 모양 빼기'를 붙인다(S15P31D110-369)
+    'NEW_MODEL_NEEDS_RESET',
   ]),
   message: z.string().trim().min(1).max(500),
 });
@@ -52,6 +54,11 @@ export type InterpretationInput = {
      */
     subject?: string;
   };
+  /**
+   * 원본 종류. 원본이 있는데 새로 만들기로 해석되면 안내 문구를 고르는 데만 쓴다.
+   * Qwen에는 보내지 않는다(공급자는 text·source만 보낸다). 없으면 올린 파일로 본다
+   */
+  sourceOrigin?: 'UPLOAD' | 'MODEL_JOB';
 };
 export abstract class Nl3dInterpretationProvider {
   abstract complete(

@@ -212,6 +212,24 @@ describe('3D 해석 API — 실제 인증·일회용 DB, Qwen만 대체', () => 
       z: 30,
     });
   });
+  it('올린 파일을 고치는 중 새로 만들기로 해석되면 올린 파일을 빼라고 안내한다 (369)', async () => {
+    const source = await file();
+    complete.mockResolvedValue({
+      rawOutput: JSON.stringify(nl3dAnswer()),
+      model: '시험 모델',
+    });
+    const response = await send({
+      text: '새 모델로 아기 용 키링 만들어 줘',
+      sourceFileId: source.publicId,
+    }).expect(200);
+    const message = '새로 만들려면 올린 파일을 뺀 뒤 다시 적어 주세요.';
+    expect(interpretationResponseSchema.parse(response.body)).toMatchObject({
+      kind: 'UNSUPPORTED',
+      summaryKo: message,
+      plan: null,
+      warnings: [{ code: 'NEW_MODEL_NEEDS_RESET', message }],
+    });
+  });
   it('inch 원본의 mm 측정값을 그대로 보내고 형태 편집을 반환', async () => {
     const source = await file({ unit: 'INCH', format: 'OBJ' });
     complete.mockResolvedValue({
