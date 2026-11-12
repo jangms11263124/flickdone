@@ -22,8 +22,9 @@ const buttonVariants = cva(
         // 확인 창의 할 일 글자 버튼(테두리 없이 색 글자). 다시 할 수 있는 일은 파랑, 되돌릴 수 없는 일은 빨강 (docs/ui-rules.md 2.11, S15P31D110-380)
         'quiet-primary':
           'border-transparent bg-transparent text-primary hover:bg-accent disabled:opacity-60 disabled:hover:bg-transparent',
+        // 잠기면 빨강을 빼고 흐린 회색으로 둔다. 흐린 분홍은 다크 바탕에서 탁한 보라빛으로 보였다 (2026-11-12 민석, 안 B)
         'quiet-danger':
-          'border-transparent bg-transparent text-danger hover:bg-danger-bg disabled:opacity-60 disabled:hover:bg-transparent',
+          'border-transparent bg-transparent text-danger hover:bg-danger-bg disabled:text-muted-foreground disabled:opacity-60 disabled:hover:bg-transparent',
         // 카드 안 보조 행동: 테두리 없이 옅은 파란 바탕 (아이콘 버튼의 hover 바탕과 같은 색)
         soft: 'border-transparent bg-accent text-accent-foreground hover:bg-accent/70 disabled:opacity-60 disabled:hover:bg-accent',
       },

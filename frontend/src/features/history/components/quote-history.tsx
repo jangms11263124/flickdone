@@ -24,6 +24,7 @@ import {
   type DiscardTarget,
 } from '@/features/quotes/components/discard-quote-dialog';
 import {
+  isDiscardableQuote,
   missingTotalLabel,
   quoteListPath,
   revisionShortLabel,
@@ -82,7 +83,7 @@ const STATUS_OPTIONS = QUOTE_STATUSES.map((status) => ({
  * 08 견적 탭 (F3-06 · F2-08, GET /quotes). 상태 조건 · 페이지는 주소(?status=&page=)에 둔다.
  * 줄(휴대폰은 카드) 어디를 눌러도 견적으로 가고(DRAFT는 02 제작 조건, 주문한 견적은 07 주문 상세, 나머지는 05 · 06 견적서),
  * 줄을 누르면 이어 하거나(작성 중) 주문하러(견적 도착 → 05 견적서) 가므로 '이어 하기' · '주문하기' 버튼은 두지 않는다(S15P31D110-380).
- * 버튼은 줄을 눌러서는 갈 수 없는 곳에만 둔다: 끝난 견적(기간 지남 · 견적 불가) → 새 견적 받기 (S15P31D110-351), 작성 중 → 휴지통
+ * 버튼은 줄을 눌러서는 갈 수 없는 곳에만 둔다: 끝난 견적(기간 지남 · 견적 불가) → 새 견적 받기 (S15P31D110-351), 작성 중 · 주문 가능 · 만료 · 견적 불가 → 휴지통(검토 중 · 주문한 견적은 버릴 수 없다)
  */
 export function QuoteHistory() {
   const params = useSearchParams();
@@ -247,7 +248,7 @@ function QuoteResults({
   );
 }
 
-/** 작성 중 견적의 '버리기'를 누름. opener는 누른 버튼(닫힌 뒤 포커스를 돌려줄 곳) */
+/** 견적의 휴지통을 누름. opener는 누른 버튼(닫힌 뒤 포커스를 돌려줄 곳) */
 type OnDiscard = (quote: QuoteListItem, opener: HTMLElement | null) => void;
 
 function QuoteList({
@@ -397,8 +398,8 @@ function quoteRowView(quote: QuoteListItem, now: number) {
     orderNo: quote.orderNo,
     // 이어 하기 · 주문하기는 줄을 눌러 간다. 줄과 다른 곳으로 가는 새 견적 받기만 버튼으로 둔다 (S15P31D110-380)
     action: endedQuoteAction(status),
-    // 버릴 수 있는 것은 작성 중 견적뿐이다 (DELETE /quotes/{quoteNo}, DRAFT만)
-    discardable: status === 'DRAFT',
+    // 작성 중 · 주문 가능 · 만료 · 견적 불가는 버릴 수 있다. 검토 중 · 주문한 견적은 둔다 (DELETE /quotes/{quoteNo})
+    discardable: isDiscardableQuote(status),
     // 첫 견적이 대부분이라 2번째부터만 보인다 ('2번째 견적', 견적서와 같은 말)
     revision:
       quote.revisionNo !== null && quote.revisionNo > 1
@@ -517,7 +518,7 @@ function QuoteCard({
       </div>
       <QuoteFileNames quote={quote} />
       {/* 상태는 번호 바로 아래 줄. 주문 카드와 같은 자리라 카드마다 줄바꿈이 달라지지 않는다.
-          작성 중이면 그 줄 오른쪽 끝에 휴지통(누르는 영역은 위아래로 넘쳐 카드가 높아지지 않는다, S15P31D110-380) */}
+          버릴 수 있는 견적(작성 중 · 주문 가능 · 만료 · 견적 불가)이면 그 줄 오른쪽 끝에 휴지통(누르는 영역은 위아래로 넘쳐 카드가 높아지지 않는다, S15P31D110-380) */}
       <div className="flex min-h-6 items-center justify-between gap-3">
         <p>
           <QuoteStatusBadge status={view.status} className={STATUS_TEXT} />

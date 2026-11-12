@@ -187,3 +187,16 @@
     }
   }
 }
+
+/*
+ * 마우스 · 터치로 누른 뒤 스크립트가 옮긴 포커스(확인 창 '취소', 처리 중 뒤 '삭제하기', 409 뒤 '닫기', 08 버린 뒤 다음 견적번호 등)에는
+ * 버튼 · 링크의 선을 숨긴다. 키를 누르면 data-input이 keyboard로 바뀌어 선이 다시 보인다(InputModalitySync, docs/ui-rules.md 10.1).
+ * 층(@layer) 밖에 두어 선 색을 유틸리티(focus-visible:outline-ring 등)로 정한 곳도 덮고, 줄 전체를 덮는 링크처럼 ::after에 그린 선도 덮는다.
+ * 투명 선이라 고대비(강제 색) 모드에서는 그대로 보인다. 입력 칸은 누른 곳에 쓰므로 그대로 둔다
+ */
+:root[data-input='pointer']
+  :is(button, a, [role='button'], [role='tab'], summary):focus-visible,
+:root[data-input='pointer']
+  :is(button, a, [role='button'], [role='tab'], summary):focus-visible::after {
+  outline-color: transparent;
+}

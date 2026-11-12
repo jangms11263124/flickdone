@@ -130,17 +130,13 @@ describe('RecentQuotes', () => {
     // 머리글 없는 카드라 무엇이 남았는지 함께 쓰고, 상태 · 주문하기와 겹치는 '견적 확인 대기'는 쓰지 않는다
     expect(quoted.textContent).toContain('4일 후 만료');
     expect(quoted.textContent).not.toContain('견적 확인 대기');
-    // 카드(견적번호)는 견적서로, 할 일 버튼은 주문 확정(05-3)으로
+    // 카드(견적번호)는 견적서(05)로 가고, 거기서 주문한다. '주문하기'는 따로 두지 않는다(그 자리는 휴지통)
     expect(
       within(quoted)
         .getByRole('link', { name: 'Q-QUOTED' })
         .getAttribute('href'),
     ).toBe('/quotes/Q-QUOTED');
-    expect(
-      within(quoted)
-        .getByRole('link', { name: 'Q-QUOTED 주문하기' })
-        .getAttribute('href'),
-    ).toBe('/quotes/Q-QUOTED/order');
+    expect(within(quoted).getAllByRole('link')).toHaveLength(1);
 
     const review = cardOf('Q-REVIEW');
     // 금액 자리는 금액이 있을 때만. 금액처럼 보이는 '검토 후 확정'은 쓰지 않는다
@@ -178,7 +174,7 @@ describe('RecentQuotes', () => {
     expect(list.className).not.toContain('flex-wrap');
   });
 
-  it('유효기간이 없는 견적 도착은 둘째 줄에 아무것도 쓰지 않고 주문하기만 둔다', () => {
+  it('유효기간이 없는 주문 가능은 둘째 줄에 아무것도 쓰지 않고 금액만 둔다', () => {
     render(
       <RecentQuotes
         loadedAt={NOW}
@@ -190,9 +186,8 @@ describe('RecentQuotes', () => {
     const card = cardOf('Q-NOEXP');
     expect(card.textContent).not.toContain('만료');
     expect(card.textContent).not.toContain('·');
-    expect(
-      within(card).getByRole('link', { name: 'Q-NOEXP 주문하기' }),
-    ).toBeTruthy();
+    expect(card.textContent).toContain('57,970원');
+    expect(within(card).queryByRole('link', { name: /주문하기/ })).toBeNull();
   });
 });
 
@@ -269,25 +264,54 @@ describe('RecentQuotes 견적 버리기 (S15P31D110-300)', () => {
       expiresAt: null,
     });
 
-  it('다시 불러올 수 있을 때(refresh)만 작성 중 견적에 휴지통을 둔다', () => {
+  it('다시 불러올 수 있을 때(refresh)만 작성 중 · 주문 가능 견적에 휴지통을 둔다', () => {
+    const quotes = [
+      draft('Q-DRAFT'),
+      quote('Q-1'),
+      quote('Q-REVIEW', { status: 'IN_REVIEW', totalWithVat: null }),
+    ];
     const { rerender } = render(
-      <RecentQuotes loadedAt={NOW} quotes={[draft('Q-DRAFT'), quote('Q-1')]} />,
+      <RecentQuotes loadedAt={NOW} quotes={quotes} />,
     );
     expand();
     expect(screen.queryByRole('button', { name: /삭제$/ })).toBeNull();
 
     rerender(
-      <RecentQuotes
-        loadedAt={NOW}
-        quotes={[draft('Q-DRAFT'), quote('Q-1')]}
-        refresh={async () => {}}
-      />,
+      <RecentQuotes loadedAt={NOW} quotes={quotes} refresh={async () => {}} />,
     );
+    // 검토 중은 버릴 수 없어 두지 않는다
     expect(
       screen
         .getAllByRole('button', { name: /삭제$/ })
         .map((button) => button.getAttribute('aria-label')),
-    ).toEqual(['Q-DRAFT 삭제']);
+    ).toEqual(['Q-DRAFT 삭제', 'Q-1 삭제']);
+    // 주문 가능 카드는 금액 오른쪽 끝에 휴지통
+    const card = cardOf('Q-1');
+    const trash = within(card).getByRole('button', { name: 'Q-1 삭제' });
+    expect(card.lastElementChild?.contains(trash)).toBe(true);
+    expect(trash.parentElement?.previousElementSibling?.textContent).toContain(
+      '57,970원',
+    );
+  });
+
+  it('주문 가능 견적도 버리면 확인 창에 금액을 보이고 지운 뒤 목록을 다시 부른다', async () => {
+    const calls = fakeBackend({
+      'DELETE /api/v1/quotes/Q-1': () => new Response(null, { status: 204 }),
+    });
+    const refresh = vi.fn(async () => {});
+    render(
+      <RecentQuotes loadedAt={NOW} quotes={[quote('Q-1')]} refresh={refresh} />,
+    );
+    expand();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Q-1 삭제' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog.textContent).toContain('파일 2개 · 57,970원 · 2026-10-12');
+    fireEvent.click(within(dialog).getByRole('button', { name: '삭제하기' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(countCalls(calls, 'DELETE /api/v1/quotes/Q-1')).toBe(1);
+    expect(refresh).toHaveBeenCalledWith('Q-1');
   });
 
   it('버리면 그 견적을 버리고 목록을 다시 부른 뒤 창을 닫는다', async () => {
@@ -315,7 +339,23 @@ describe('RecentQuotes 견적 버리기 (S15P31D110-300)', () => {
     expect(refresh).toHaveBeenCalledWith('Q-DRAFT');
   });
 
-  it('견적 받기를 마친 견적(409)은 목록만 다시 부르고 창 안에 알린다', async () => {
+  it('파일이 없는 작성 중 견적은 확인 창에 파일 수를 쓰지 않는다', async () => {
+    render(
+      <RecentQuotes
+        loadedAt={NOW}
+        quotes={[{ ...draft('Q-EMPTY'), itemsCount: 0 }]}
+        refresh={async () => {}}
+      />,
+    );
+    expand();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Q-EMPTY 삭제' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog.textContent).toContain('Q-EMPTY2026-10-12');
+    expect(dialog.textContent).not.toContain('파일 0개');
+  });
+
+  it('그사이 검토 중이 된 견적(409)은 목록만 다시 부르고 창 안에 알린다', async () => {
     fakeBackend({
       'DELETE /api/v1/quotes/Q-DRAFT': () =>
         apiError(409, 'QUOTE_NOT_EDITABLE'),
@@ -334,8 +374,10 @@ describe('RecentQuotes 견적 버리기 (S15P31D110-300)', () => {
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: '삭제하기' }));
 
-    expect((await within(dialog).findByRole('alert')).textContent).toContain(
-      '견적 상태가 바뀌었어요',
+    const alert = await within(dialog).findByRole('alert');
+    expect(alert.textContent).toContain('견적 상태가 바뀌었어요');
+    expect(alert.textContent).toContain(
+      '검토 중이거나 주문한 견적은 삭제할 수 없어요.',
     );
     expect(refresh).toHaveBeenCalledWith();
   });

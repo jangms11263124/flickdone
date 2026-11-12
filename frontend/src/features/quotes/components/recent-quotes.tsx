@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { chipStripMask, useStripEdges } from '@/shared/hooks/use-chip-strip';
 import type { RecentQuotes as RecentQuotesData } from '../hooks/use-recent-quotes';
 import {
+  isDiscardableQuote,
   quoteListAction,
   quoteListPath,
   quoteValidity,
@@ -37,7 +38,7 @@ import { QuoteValidity } from './quote-validity';
  * 이어 할 견적은 모두 한 줄 카드로 두고 옆으로 밀어 본다(넓은 화면은 세 장, 휴대폰은 한 장과 다음 장 끝이 보인다).
  * 더 있는 쪽 끝을 흐린다. 휠은 페이지를 내리게 두고(줄 위에서 페이지가 멈춘 것처럼 보였다), 마우스 화면은 머리 줄 '전체 보기' 옆
  * ‹ › 버튼으로 한 장씩 민다. 터치 화면은 손가락으로 밀어 버튼을 숨긴다 (docs/ui-rules.md 7.5 · 3.19, S15P31D110-380).
- * 작성 중 견적은 카드 오른쪽 끝 휴지통으로 버린다(08 견적 탭과 같은 확인 창, 5장 108번). 버리면 목록을 다시 불러온다
+ * 작성 중 · 주문 가능 견적은 카드 오른쪽 끝 휴지통으로 버린다(08 견적 탭과 같은 확인 창, 5장 108번). 버리면 목록을 다시 불러온다
  */
 export function RecentQuotes({
   quotes,
@@ -273,8 +274,8 @@ function UrgentNote({ quotes, now }: { quotes: QuoteListItem[]; now: number }) {
 
 /**
  * 최근 견적 카드 한 장. 카드 어디를 눌러도 견적으로 간다.
- * 왼쪽은 견적번호 · 상태와 그 아래 설명, 오른쪽 끝은 할 일 하나(작성 중이면 휴지통, 주문 가능이면 금액과 '주문하기')를 둔다.
- * 줄 끝 › 화살표는 두지 않는다(카드 전체가 눌리는 자리이고 그 자리를 휴지통이 쓴다, S15P31D110-380).
+ * 왼쪽은 견적번호 · 상태와 그 아래 설명, 주문 가능이면 그 오른쪽에 금액(카드 높이 가운데), 오른쪽 끝은 휴지통(작성 중 · 주문 가능)을 둔다.
+ * 줄 끝 › 화살표와 '주문하기'는 두지 않는다(카드 전체가 눌리는 자리이고 그 자리를 휴지통이 쓴다, S15P31D110-380).
  * 휴지통의 누르는 영역(44px)은 위아래로 넘치게 두어 카드가 그만큼 높아지지 않게 한다
  */
 function RecentQuoteCard({
@@ -284,20 +285,20 @@ function RecentQuoteCard({
 }: {
   quote: QuoteListItem;
   now: number;
-  /** 작성 중 견적의 휴지통을 누름. 없으면 휴지통을 두지 않는다 */
+  /** 버릴 수 있는 견적(작성 중 · 주문 가능)의 휴지통을 누름. 없으면 휴지통을 두지 않는다 */
   onDiscard?: (quote: QuoteListItem, opener: HTMLElement) => void;
 }) {
   const status = shownQuoteStatus(quote, now);
-  const action = quoteListAction(quote.quoteNo, status);
   const note = recentQuoteNote(status, quote);
   const validity = quoteValidity(status, quote.expiresAt, now);
   const expiry = validity && recentExpiryText(validity);
-  const discardable = status === 'DRAFT' && onDiscard;
+  const discardable = isDiscardableQuote(status) && onDiscard;
   const total = quote.totalWithVat;
 
   return (
-    // 넓은 화면은 세 장, 휴대폰은 한 장과 다음 장 끝이 보이는 폭 (gap 8px)
-    <li className="relative flex shrink-0 basis-[85%] snap-start items-center only:basis-full gap-3 rounded-card bg-card py-2.5 pr-2 pl-3 transition-colors hover:bg-accent/60 sm:basis-[calc((100%-0.5rem)/2)] lg:basis-[calc((100%-1rem)/3)]">
+    // 넓은 화면은 세 장, 휴대폰은 한 장(90%)과 다음 장 끝이 보이는 폭 (gap 8px). 안 칸 사이도 8px.
+    // 한 카드에서 견적번호가 꺾이면 줄의 모든 카드가 그 높이로 늘어난다. 휴대폰에서도 금액 6자리(128,700원) · 휴지통과 번호가 한 줄에 들어가는 폭이다
+    <li className="relative flex shrink-0 basis-[90%] snap-start items-center only:basis-full gap-2 rounded-card bg-card py-2.5 pr-2 pl-3 transition-colors hover:bg-accent/60 sm:basis-[calc((100%-0.5rem)/2)] lg:basis-[calc((100%-1rem)/3)]">
       <div className="grid min-w-0 flex-1 gap-0.5">
         <p className="flex min-w-0 flex-wrap items-center gap-x-3">
           <Link
@@ -323,34 +324,27 @@ function RecentQuoteCard({
           )}
         </p>
       </div>
+      {/* 금액은 카드 높이 가운데. 카드를 누르면 05 견적서에서 주문하므로 '주문하기'는 따로 두지 않는다 */}
+      {total !== null && (
+        <p
+          className={cn(
+            'shrink-0 font-bold whitespace-nowrap',
+            !discardable && 'pr-1',
+          )}
+        >
+          <span className="sr-only">금액 </span>
+          <Money amount={total} currency={quote.currency} />
+        </p>
+      )}
       {discardable && (
         // 글자 사이라 작게(32px) 두고, 누르는 영역(44px)과 함께 카드 높이를 넘치게 둔다
-        <span className="-my-1 inline-flex">
+        <span className="-my-1 inline-flex shrink-0">
           <DiscardQuoteButton
             quoteNo={quote.quoteNo}
             size="icon-sm"
             onClick={(opener) => onDiscard(quote, opener)}
           />
         </span>
-      )}
-      {/* 카드 어디를 눌러도 이어 하므로 '이어 하기'는 두지 않고, 다른 곳으로 가는 '주문하기'만 금액 아래에 둔다 (S15P31D110-344) */}
-      {(total !== null || action?.primary) && (
-        <div className="grid shrink-0 justify-items-end gap-0.5 pr-1">
-          {total !== null && (
-            <p className="font-bold whitespace-nowrap">
-              <Money amount={total} currency={quote.currency} />
-            </p>
-          )}
-          {action?.primary && (
-            <Link
-              href={action.href}
-              aria-label={`${quote.quoteNo} ${action.label}`}
-              className="relative -my-2.5 inline-flex min-h-11 items-center text-label font-semibold whitespace-nowrap text-primary hover:underline"
-            >
-              {action.label}
-            </Link>
-          )}
-        </div>
       )}
     </li>
   );

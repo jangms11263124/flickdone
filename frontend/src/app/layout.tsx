@@ -3,6 +3,7 @@ import { Suspense } from 'react';
 import { THEME_BOOTSTRAP_SCRIPT } from '@/features/theme/theme-config';
 import { ThemeSync } from '@/features/theme/theme-sync';
 import { SessionBootstrap } from '@/features/auth/components/session-bootstrap';
+import { InputModalitySync } from '@/components/layout/input-modality';
 import '@/styles/globals.css';
 
 export const metadata: Metadata = {
@@ -32,6 +33,7 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
           <ThemeSync />
         </Suspense>
         <SessionBootstrap />
+        <InputModalitySync />
         {children}
       </body>
     </html>

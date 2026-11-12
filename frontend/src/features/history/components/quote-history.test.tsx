@@ -172,12 +172,18 @@ describe('QuoteHistory', () => {
         .getByRole('link', { name: 'Q-EXPIRED 새 견적 받기' })
         .getAttribute('href'),
     ).toBe('/quote/new');
-    // 누르는 버튼은 작성 중 견적의 휴지통뿐이다 (docs/screens.md 5장 108번)
+    // 누르는 버튼은 버릴 수 있는 견적(주문 가능 · 작성 중 · 만료)의 휴지통뿐이다. 검토 중 · 주문함은 없다 (docs/ui-rules.md 2.17)
     expect(
       within(table)
         .queryAllByRole('button')
         .map((button) => button.getAttribute('aria-label')),
-    ).toEqual(['Q-DRAFT 삭제']);
+    ).toEqual(['Q-QUOTED 삭제', 'Q-DRAFT 삭제', 'Q-EXPIRED 삭제']);
+    // 만료 줄의 휴지통은 할 일 칸 '새 견적 받기' 오른쪽
+    expect(
+      [
+        ...within(expired).getAllByRole('link').at(-1)!.parentElement!.children,
+      ].map((el) => el.getAttribute('aria-label') ?? el.textContent),
+    ).toEqual(['Q-EXPIRED 새 견적 받기', 'Q-EXPIRED 삭제']);
 
     // 끝난 견적(주문 완료 · 만료)은 줄 전체를 흐리게
     const done = rowOf(table, 'Q-DONE 주문 ORD-261020-0003');
@@ -220,6 +226,10 @@ describe('QuoteHistory', () => {
     expect(row.textContent).toContain('만료');
     expect(row.textContent).toContain('2020-01-01');
     expect(within(row).queryByRole('link', { name: /주문하기/ })).toBeNull();
+    // 서버가 아직 주문 가능으로 줘도 화면이 만료로 보이면 버릴 수 있다
+    expect(
+      within(row).getByRole('button', { name: 'Q-OLD 삭제' }),
+    ).toBeTruthy();
   });
 
   it('상태 조건 · 페이지를 주소로 부르고, 페이지 이동을 둔다', async () => {
@@ -354,19 +364,23 @@ describe('QuoteHistory 견적 버리기 (S15P31D110-300)', () => {
   const sizeOneCalls = (calls: BackendCall[]) =>
     calls.filter((call) => /\/quotes\?size=1$/.test(call.path)).length;
 
-  it('작성 중 견적만 휴지통이 있고, 누르면 취소에 포커스를 둔 확인 창이 열린다', async () => {
+  it('작성 중 · 주문 가능 견적에 휴지통이 있고, 누르면 취소에 포커스를 둔 확인 창이 열린다', async () => {
     discardBackend(noContent);
     render(<QuoteHistory />);
     const table = await screen.findByRole('table', { name: '견적 목록' });
 
-    expect(within(rowOf(table, 'Q-QUOTED')).queryByRole('button')).toBeNull();
+    expect(
+      within(rowOf(table, 'Q-QUOTED')).getByRole('button', {
+        name: 'Q-QUOTED 삭제',
+      }),
+    ).toBeTruthy();
     // 휴대폰 카드에도 같은 휴지통이 있다
     expect(
       within(screen.getByRole('list', { name: '견적 목록' })).getAllByRole(
         'button',
         { name: /삭제$/ },
       ),
-    ).toHaveLength(2);
+    ).toHaveLength(3);
 
     const { dialog } = await openDiscard();
     expect(within(dialog).getByText('견적을 삭제할까요?')).toBeTruthy();
@@ -429,7 +443,7 @@ describe('QuoteHistory 견적 버리기 (S15P31D110-300)', () => {
     expect(screen.queryByRole('link', { name: 'Q-DRAFT' })).toBeNull();
   });
 
-  it('견적 받기를 마친 견적(409)은 목록을 맞춘 뒤 창 안에 알리고 버리기를 잠근다. 닫으면 그 견적번호로', async () => {
+  it('그사이 검토 중이 된 견적(409)은 목록을 맞춘 뒤 창 안에 알리고 삭제하기를 잠근다. 닫으면 그 견적번호로', async () => {
     const calls = discardBackend(() => apiError(409, 'QUOTE_NOT_EDITABLE'));
     render(<QuoteHistory />);
     const { dialog } = await openDiscard();
@@ -439,7 +453,7 @@ describe('QuoteHistory 견적 버리기 (S15P31D110-300)', () => {
     const alert = await within(dialog).findByRole('alert');
     expect(alert.textContent).toContain('견적 상태가 바뀌었어요');
     expect(alert.textContent).toContain(
-      '견적 받기를 마친 견적은 삭제할 수 없어요.',
+      '검토 중이거나 주문한 견적은 삭제할 수 없어요.',
     );
     expect(
       within(alert)
@@ -556,6 +570,72 @@ describe('QuoteHistory 견적 버리기 (S15P31D110-300)', () => {
         screen.getByRole('link', { name: '견적 받기' }),
       ),
     );
+  });
+});
+
+describe('QuoteHistory 주문 가능 · 만료 · 견적 불가 견적 버리기', () => {
+  const ended = [
+    quote('Q-QUOTED'),
+    quote('Q-EXPIRED', {
+      status: 'EXPIRED',
+      expiresAt: '2026-10-15T05:30:00Z',
+    }),
+    quote('Q-REJECTED', {
+      status: 'REJECTED',
+      totalWithVat: null,
+      expiresAt: null,
+    }),
+    quote('Q-REVIEW', { status: 'IN_REVIEW', totalWithVat: null }),
+    quote('Q-DONE', { status: 'ACCEPTED', orderNo: 'ORD-261020-0003' }),
+  ];
+
+  it('검토 중 · 주문한 견적만 빼고 표 · 휴대폰 카드에 휴지통을 둔다', async () => {
+    backend(ended);
+    render(<QuoteHistory />);
+    const table = await screen.findByRole('table', { name: '견적 목록' });
+    const trashes = (root: HTMLElement) =>
+      within(root)
+        .queryAllByRole('button', { name: /삭제$/ })
+        .map((button) => button.getAttribute('aria-label'));
+
+    const expected = ['Q-QUOTED 삭제', 'Q-EXPIRED 삭제', 'Q-REJECTED 삭제'];
+    expect(trashes(table)).toEqual(expected);
+    expect(trashes(screen.getByRole('list', { name: '견적 목록' }))).toEqual(
+      expected,
+    );
+    // 견적 불가 줄도 '새 견적 받기' 오른쪽에 휴지통
+    const rejected = rowOf(table, 'Q-REJECTED');
+    expect(
+      within(rejected).getByRole('link', { name: 'Q-REJECTED 새 견적 받기' })
+        .nextElementSibling,
+    ).toBe(within(rejected).getByRole('button', { name: 'Q-REJECTED 삭제' }));
+  });
+
+  it('주문 가능 견적을 버리면 확인 창에 금액을 함께 보이고, 지운 뒤 목록을 다시 부른다', async () => {
+    let shown = ended;
+    const calls = fakeBackend({
+      'GET /api/v1/quotes': () =>
+        json(200, { items: shown, page: 1, size: 20, total: shown.length }),
+      'GET /api/v1/orders': () =>
+        json(200, { items: [], page: 1, size: 1, total: 0 }),
+      'DELETE /api/v1/quotes/Q-QUOTED': () => {
+        shown = shown.filter((item) => item.quoteNo !== 'Q-QUOTED');
+        return new Response(null, { status: 204 });
+      },
+    });
+    render(<QuoteHistory />);
+    const table = await screen.findByRole('table', { name: '견적 목록' });
+
+    fireEvent.click(
+      within(table).getByRole('button', { name: 'Q-QUOTED 삭제' }),
+    );
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog.textContent).toContain('파일 3개 · 57,970원 · 2026-10-12');
+    fireEvent.click(within(dialog).getByRole('button', { name: '삭제하기' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(countCalls(calls, 'DELETE /api/v1/quotes/Q-QUOTED')).toBe(1);
+    expect(screen.queryByRole('link', { name: 'Q-QUOTED' })).toBeNull();
   });
 });
 
