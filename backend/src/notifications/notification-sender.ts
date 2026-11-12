@@ -57,6 +57,8 @@ const ATTACHED: Partial<Record<string, 'QUOTE' | 'ORDER'>> = {
   QUOTE_ADJUSTED: 'QUOTE',
   ORDER_RECEIVED: 'ORDER',
 };
+/** PDF는 덧붙이는 파일이라, 이만큼 시도해도 못 만들면 첨부 없이 보낸다 (입금 안내가 든 주문 접수 메일까지 막지 않게) */
+const ATTACH_TRIES = 2;
 const lease = () => sql`now() + interval '2 minutes'`; // 메일 호출 제한(SEND_TIMEOUT_MS 30초) + 기록보다 충분히 길게
 /** n번째 실패 뒤 다시 보낼 때까지: 1·5·15분, 4번째부터 60분 */
 const retryMinutes = (attempt: number) => [1, 5, 15][attempt - 1] ?? 60;
@@ -256,7 +258,6 @@ export class NotificationSender
     let mail: Mail | undefined;
     try {
       mail = await this.render(row);
-      if (mail) mail = await this.attach(row, mail);
     } catch (error) {
       // 참조 행·필수 값이 없을 때만 이 알림의 실패. DB 장애 등은 위로 올려 drain이 멈추고 원인을 남긴다
       if (error instanceof MissingFactError)
@@ -265,6 +266,13 @@ export class NotificationSender
     }
     // 모르는 종류도 재시도: 배포 중 새 버전이 만든 알림을 아직 이전 버전인 인스턴스가 먼저 집을 수 있다
     if (!mail) return this.fail(row, mine, 'UNKNOWN_TEMPLATE');
+    try {
+      mail = await this.attach(row, mail);
+    } catch (error) {
+      const code = `ATTACHMENT_FAILED ${errorCode(error, error instanceof Error ? error.name : 'ERROR')}`;
+      if (row.attempts < ATTACH_TRIES) return this.fail(row, mine, code);
+      this.logger.warn(`PDF 없이 보냄 ${row.id} ${row.template}: ${code}`);
+    }
     // 종료 중이면 새로 보내지 않는다 → 점유가 끝난 뒤 다시 집힘 (보낸 뒤 DB가 닫혀 결과를 못 남기는 중복 방지)
     if (this.stopping) return;
     // 보내기 직전 점유 연장. 0행이면 보내지 않는다 (탈퇴로 취소됐거나 다른 발송기가 다시 집음)

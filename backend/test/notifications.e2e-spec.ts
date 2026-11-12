@@ -9,6 +9,7 @@ import * as s from '../src/db/schema';
 import { Mailer, type Mail } from '../src/mail/mailer';
 import { NotificationDocumentCleanup } from '../src/notifications/notification-document-cleanup';
 import { NotificationSender } from '../src/notifications/notification-sender';
+import { QuoteService } from '../src/quotes/quote.service';
 import { createLocalTestDatabase } from './support/local-test-database';
 import { createOrderFixture } from './support/order-creation.fixture';
 
@@ -818,6 +819,34 @@ describeIfDb('이메일 알림 발송기 (e2e)', () => {
       });
       await sender.runOnce();
       expect(sent).toHaveLength(0);
+      expect(await documentOf(row.id)).toBeUndefined();
+    });
+
+    it('PDF를 못 만들면 실패 코드를 남기고 다시 시도하고, 2번째도 못 만들면 첨부 없이 보낸다', async () => {
+      jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+      jest
+        .spyOn(QuoteService, 'documentPdf')
+        .mockRejectedValue(
+          Object.assign(new Error('글꼴 없음'), { code: 'ENOENT' }),
+        );
+      const row = await review('QUOTE_APPROVED');
+      await sender.runOnce();
+      const first = await get(row.id);
+      expect([first.status, first.lastError]).toEqual([
+        'PENDING',
+        'ATTACHMENT_FAILED ENOENT',
+      ]);
+      expect(sent).toHaveLength(0);
+
+      await db()
+        .update(s.notifications)
+        .set({ nextAttemptAt: past })
+        .where(eq(s.notifications.id, row.id));
+      await sender.runOnce();
+      const second = await get(row.id);
+      expect([second.status, second.attempts]).toEqual(['SENT', 2]);
+      expect(sent).toHaveLength(1);
+      expect(sent[0]?.attachments).toBeUndefined();
       expect(await documentOf(row.id)).toBeUndefined();
     });
 
