@@ -1,4 +1,5 @@
 import { Sentences } from '@/components/ui/sentences';
+import { ReviewReasonTags } from './review-reason-tags';
 import { cn } from '@/lib/utils';
 import type { ReviewPreview } from '../hooks/use-estimate-preview';
 
@@ -28,6 +29,7 @@ export function FinalizeStatus({
   review,
   checkFailed = false,
   specNote,
+  dueDateReview = false,
   compact = false,
   className,
 }: Readonly<{
@@ -39,6 +41,7 @@ export function FinalizeStatus({
    * (docs/screens.md 5장 64번, docs/api.md 5장 finalize)
    */
   specNote?: string;
+  dueDateReview?: boolean;
   /** 좁은 화면에서 아래 바를 접었을 때: 운영자 확인 제목만 보이고 설명은 읽는 사람에게만 남긴다 */
   compact?: boolean;
   className?: string;
@@ -59,6 +62,11 @@ export function FinalizeStatus({
           <p className="text-label font-semibold text-warning">
             이대로 받으면 운영자 확인이 필요해요
           </p>
+          <ReviewReasonTags
+            dueDateReview={dueDateReview}
+            specReview={!!specNote}
+            itemReview={review.itemNos.size > 0}
+          />
           {review.notice && (
             <p
               className={cn(
@@ -80,10 +88,11 @@ export function FinalizeStatus({
           <Sentences text="확인하지 못했어요. 한 번 더 누르면 바로 받아요." />
         </p>
       ) : (
+        // 요약 줄 아래 덧붙이는 상태라 작은 글에 옅은 색으로 둔다
         <p
           className={cn(
-            'text-label',
-            summary.allReady ? 'text-success' : 'text-warning',
+            'text-caption',
+            summary.allReady ? 'text-success/80' : 'text-warning/80',
           )}
         >
           {summary.text}

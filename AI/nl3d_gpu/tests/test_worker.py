@@ -26,7 +26,8 @@ from nl3d_gpu.heartbeat import Heartbeat
 from nl3d_gpu.settings import GpuSettings
 from nl3d_gpu.worker import PullWorker, main, valid_claim
 from nl3d_gpu.worker_config import ConfigurationError, WorkerConfig
-from nl3d_gpu.worker_files import WorkFolders
+from nl3d_gpu import worker_files
+from nl3d_gpu.worker_files import WorkFolders, log_event
 
 
 def claimed(kind="GENERATE", unit="MM"):
@@ -327,18 +328,114 @@ class WorkerTests(unittest.TestCase):
             + "/private "
             + "x" * 700
         )
+        log_file = self.root / "logs" / "worker.jsonl"
+        worker_files.open_log_file(log_file)
+        self.addCleanup(worker_files.close_log_file)
         self.assertEqual(self.run_one(), 0)
+        worker_files.close_log_file()
         failure = self.requests("fail")[0]
         self.assertLessEqual(len(failure["message"]), 500)
         record = next(self.config.directory.glob("mjb_*/*/job.json")).read_text(
             encoding="utf-8"
         )
-        for text in (failure["message"], record, self.output.getvalue()):
+        collected = log_file.read_text(encoding="utf-8")
+        self.assertIn('"code": "GENERATION_FAILED"', collected)
+        for text in (self.output.getvalue(), collected):
+            self.assertNotIn("toy box", text, "PROMPT_IN_LOG")
+            self.assertNotIn(str(self.root), text, "PATH_IN_LOG")
+        for text in (failure["message"], record, self.output.getvalue(), collected):
             self.assertTrue(self.config.token not in text, "TOKEN_REDACTION_FAILED")
             self.assertTrue(
                 self.config.base_url not in text, "ENDPOINT_REDACTION_FAILED"
             )
             self.assertTrue("signature=" not in text, "SIGNED_URL_REDACTION_FAILED")
+
+    def events(self):
+        return [
+            json.loads(line)
+            for line in self.output.getvalue().splitlines()
+            if line.startswith("{")
+        ]
+
+    def test_log_lines_mark_claim_each_stage_and_success(self):
+        claim = claimed()
+        self.assertEqual(self.run_one(claim), 0)
+        lines = [e for e in self.events() if e["jobId"] == claim["jobId"]]
+        self.assertEqual(
+            [(e["result"], e["stage"]) for e in lines],
+            [
+                ("CLAIMED", None),
+                ("RUNNING", "GENERATING_IMAGE"),
+                ("RUNNING", "REMOVING_BACKGROUND"),
+                ("RUNNING", "BUILDING_3D"),
+                ("RUNNING", "BAKING"),
+                ("RUNNING", "UPLOADING_RESULT"),
+                ("SUCCEEDED", "UPLOADING_RESULT"),
+            ],
+        )
+        self.assertEqual({e["level"] for e in lines}, {"INFO"})
+        self.assertEqual({e["attempt"] for e in lines}, {claim["attemptId"][:8]})
+        seconds = [e["seconds"] for e in lines]
+        self.assertEqual(seconds, sorted(seconds), "SECONDS_IS_CUMULATIVE")
+        done = lines[-1]
+        self.assertEqual(done["kind"], "GENERATE")
+        self.assertEqual(
+            set(done["timing"]),
+            {"GENERATING_IMAGE", "REMOVING_BACKGROUND", "BUILDING_3D", "BAKING"},
+        )
+
+    def test_shape_edit_logs_source_download_start(self):
+        self.state.source = box_stl(self.root / "source.stl").read_bytes()
+        self.assertEqual(self.run_one(claimed("SHAPE_EDIT")), 0)
+        stages = [e["stage"] for e in self.events() if e["result"] == "RUNNING"]
+        self.assertEqual(stages[:2], ["DOWNLOADING_SOURCE", "RENDERING_SOURCE"])
+
+    def test_model_failure_line_has_allowlisted_code_before_report(self):
+        self.parts.host.models["trellis"].error = OutOfMemoryError("test")
+        self.assertEqual(self.run_one(), 0)
+        failed = [e for e in self.events() if e["result"] == "FAILED"]
+        self.assertEqual(len(failed), 1)
+        self.assertEqual(
+            (failed[0]["level"], failed[0]["stage"], failed[0]["code"]),
+            ("ERROR", "BUILDING_3D", "OUT_OF_MEMORY"),
+        )
+        self.assertTrue(failed[0]["transient"])
+        self.assertIn("GENERATING_IMAGE", failed[0]["timing"])
+
+    def test_transfer_failure_logs_status_not_response_code(self):
+        self.state.responses["transfer-urls", 1] = (
+            400,
+            {"error": {"code": "SERVER_SIDE_DETAIL"}},
+        )
+        self.assertEqual(self.run_one(), 0)
+        failed = [e for e in self.events() if e["result"] == "FAILED"]
+        self.assertEqual(len(failed), 1)
+        self.assertEqual(
+            {k: failed[0][k] for k in ("stage", "code", "httpStatus", "error")},
+            {
+                "stage": "UPLOADING_RESULT",
+                "code": "GENERATION_FAILED",
+                "httpStatus": 400,
+                "error": "ApiError",
+            },
+        )
+        self.assertNotIn("SERVER_SIDE_DETAIL", self.output.getvalue())
+        self.assertEqual(self.requests("fail")[0]["code"], "GENERATION_FAILED")
+
+    def test_auth_rejection_during_job_is_logged(self):
+        self.state.responses["transfer-urls", 1] = (401, {})
+        self.assertEqual(self.run_one(), 2)
+        self.assertEqual(self.events()[-1]["result"], "AUTH_REJECTED")
+        self.assertEqual(self.events()[-1]["level"], "ERROR")
+
+    def test_cancel_logs_stop_reason(self):
+        self.state.cancel_stage = "BUILDING_3D"
+        self.assertEqual(self.run_one(), 0)
+        stopped = [e for e in self.events() if e["result"] == "STOPPED"]
+        self.assertEqual(
+            (stopped[0]["stage"], stopped[0]["reason"], stopped[0]["level"]),
+            ("BUILDING_3D", "CANCELED", "WARN"),
+        )
 
     def test_malformed_claim_fails_known_attempt_and_does_not_load_models(self):
         claim = claimed("SHAPE_EDIT")
@@ -382,6 +479,33 @@ class WorkerTests(unittest.TestCase):
             + self.requests("complete"),
             [],
         )
+        self.assertEqual(
+            [(e["result"], e.get("reason")) for e in self.events()],
+            [("CLAIMED", None), ("STOPPED", "LEASE_EXPIRED")],
+        )
+
+    def test_lease_expiring_during_job_logs_reason(self):
+        now = [0.0]
+        trellis = self.parts.host.models["trellis"]
+        original = trellis.run
+
+        def slow(*args, **kwargs):
+            now[0] += 1000  # 3D 생성 중 점유 기한(90초)이 지난다.
+            return original(*args, **kwargs)
+
+        trellis.run = slow
+        self.state.claims.append((200, claimed()))
+        worker = PullWorker(
+            self.config, self.parts, clock=lambda: now[0], sleep=lambda _: None
+        )
+        with redirect_stdout(self.output):
+            self.assertEqual(worker.run(once=True), 0)
+        stopped = [e for e in self.events() if e["result"] == "STOPPED"]
+        self.assertEqual(
+            [(e["stage"], e.get("reason")) for e in stopped],
+            [("BUILDING_3D", "LEASE_EXPIRED")],
+        )
+        self.assertEqual(self.requests("fail") + self.requests("complete"), [])
 
     def test_claim_auth_errors_are_configuration_exit(self):
         for status in (401, 403):
@@ -412,9 +536,11 @@ class WorkerTests(unittest.TestCase):
         monitor = Heartbeat(api, claimed(), 0, clock=lambda: clock[0])
         monitor.renew()
         self.assertEqual(monitor.deadline, 100)
+        self.assertIsNone(monitor.reason)
         clock[0] = 101
         with self.assertRaises(JobStopped):
             monitor.check()
+        self.assertEqual(monitor.reason, "LEASE_EXPIRED")
 
     def test_failed_heartbeats_never_extend_logical_deadline(self):
         clock = [0.0]
@@ -527,6 +653,57 @@ class WorkerTests(unittest.TestCase):
             self.assertEqual(main(["--once"]), 75)
             self.parts.cutout.close.assert_called_once()
 
+    def test_log_file_setting_must_be_absolute(self):
+        env = {
+            "NL3D_GPU_" + key: "/models/x"
+            for key in (
+                "FLUX_DIR",
+                "TRELLIS_DIR",
+                "TRELLIS_SOURCE",
+                "ALCHEMY_DIR",
+                "ALCHEMY_SOURCE",
+                "BIREFNET_DIR",
+                "CUTOUT_PYTHON",
+                "BLENDER",
+            )
+        }
+        env.update(
+            NL3D_GPU_API_BASE_URL=self.config.base_url,
+            NL3D_GPU_WORKER_TOKEN=self.config.token,
+            NL3D_GPU_WORK_DIR=str(self.root),
+            CUDA_VISIBLE_DEVICES="1",
+        )
+        self.assertIsNone(WorkerConfig.from_env(env).log_file)
+        target = self.root / "logs" / "worker.jsonl"
+        self.assertEqual(
+            WorkerConfig.from_env({**env, "NL3D_GPU_LOG_FILE": str(target)}).log_file,
+            target.resolve(),
+        )
+        with self.assertRaises(ConfigurationError):
+            WorkerConfig.from_env({**env, "NL3D_GPU_LOG_FILE": "logs/worker.jsonl"})
+
+    def test_cli_writes_start_and_stop_to_log_file(self):
+        target = self.root / "logs" / "worker.jsonl"
+        config = replace(self.config, log_file=target)
+        self.parts.cutout.close = Mock()
+        with (
+            patch("nl3d_gpu.worker.WorkerConfig.from_env", return_value=config),
+            patch(
+                "nl3d_gpu.__main__.start_parts",
+                return_value=(self.parts, {"seconds": 151.2}),
+            ),
+            patch("nl3d_gpu.worker.PullWorker") as worker,
+            redirect_stdout(self.output),
+        ):
+            worker.return_value.run.return_value = 75
+            self.assertEqual(main(["--once"]), 75)
+        lines = [json.loads(line) for line in target.read_text("utf-8").splitlines()]
+        self.assertEqual(
+            [(e["result"], e.get("loadSeconds"), e.get("exitCode")) for e in lines],
+            [("WORKER_STARTED", 151.2, None), ("WORKER_STOPPED", None, 75)],
+        )
+        self.assertEqual(self.output.getvalue().count("WORKER_"), 2)
+
     def test_first_signal_drains_and_second_signal_closes_sidecar(self):
         for second in (False, True):
             handlers = {}
@@ -560,6 +737,62 @@ class WorkerTests(unittest.TestCase):
                 else:
                     self.assertEqual(main(["--once"]), 0)
                 self.parts.cutout.close.assert_called_once()
+
+
+class LogFileTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.addCleanup(worker_files.close_log_file)
+        self.target = Path(self.tmp.name) / "logs" / "worker.jsonl"
+
+    def test_file_holds_only_structured_lines_and_rotates(self):
+        with (
+            patch.object(worker_files, "LOG_FILE_BYTES", 600),
+            redirect_stdout(io.StringIO()),
+        ):
+            worker_files.open_log_file(self.target)
+            for number in range(60):
+                print("library progress 50%|#####", flush=True)
+                log_event(
+                    {"jobId": "mjb_test", "attemptId": "0" * 36},
+                    "BAKING",
+                    "RUNNING",
+                    number,
+                )
+        files = sorted(self.target.parent.iterdir())
+        self.assertEqual(len(files), 1 + worker_files.LOG_FILE_BACKUPS)
+        for path in files:
+            self.assertLessEqual(path.stat().st_size, 600)
+            for line in path.read_text("utf-8").splitlines():
+                self.assertEqual(json.loads(line)["result"], "RUNNING")
+
+    def test_unsafe_values_are_dropped(self):
+        output = io.StringIO()
+        with redirect_stdout(output):
+            log_event(
+                {},
+                None,
+                "SOMETHING_NEW",
+                error="https://storage.invalid/a?signature=secret",
+                note="free text with spaces",
+                httpStatus=503,
+                ratio=float("nan"),
+                timing={"BAKING": 1.5, "https://x": 2, "BUILDING_3D": "slow"},
+            )
+        line = json.loads(output.getvalue())
+        self.assertEqual((line["result"], line["level"]), ("UNKNOWN", "WARN"))
+        self.assertEqual(line["httpStatus"], 503)
+        self.assertEqual(line["timing"], {"BAKING": 1.5})
+        for key in ("error", "note", "ratio"):
+            self.assertNotIn(key, line)
+        self.assertNotIn("signature", output.getvalue())
+
+    def test_failure_code_outside_allowlist_is_generic(self):
+        self.assertEqual(
+            worker_files.failure_fields({"code": "RAW_SERVER_CODE", "transient": 1}),
+            {"code": "GENERATION_FAILED", "transient": False},
+        )
 
 
 class WorkerScriptTests(unittest.TestCase):
@@ -600,6 +833,9 @@ class WorkerScriptTests(unittest.TestCase):
                     result.returncode, expected, "RESTART_SCRIPT_EXIT_FAILED"
                 )
                 self.assertEqual(int(counter.read_text()), count)
+                if first == 75:
+                    restart = json.loads(result.stdout.decode().strip())
+                    self.assertEqual(restart["result"], "PROCESS_RESTARTING")
 
 
 if __name__ == "__main__":

@@ -156,7 +156,7 @@ describeIfDb('DFM AI 설명 연결 (e2e)', () => {
       verdict: 'WARN',
       explanationSource: 'AI',
       explanationModel: 'qwen-test',
-      explanationPromptVersion: 'dfm-explanation-r1',
+      explanationPromptVersion: 'dfm-explanation-r2',
     });
     expect(wall.explanation).not.toBe(before.explanation);
     expect(wall.measuredValue).toBe(before.measuredValue);
@@ -169,7 +169,7 @@ describeIfDb('DFM AI 설명 연결 (e2e)', () => {
       attemptNo: 1,
       schemaValid: true,
       model: 'qwen-test',
-      promptVersion: 'dfm-explanation-r1',
+      promptVersion: 'dfm-explanation-r2',
       error: null,
       result: { outcome: 'AI', applied: 1 },
     });

@@ -1,6 +1,12 @@
 'use client';
 
-import { Canvas, useFrame, useLoader } from '@react-three/fiber';
+import {
+  Canvas,
+  useFrame,
+  useLoader,
+  useThree,
+  type RootState,
+} from '@react-three/fiber';
 import {
   Component,
   Suspense,
@@ -25,6 +31,8 @@ const W = 1672,
   H = 941,
   IMAGE_W = 12.8,
   IMAGE_H = (IMAGE_W * H) / W;
+// 한 프레임 사이 스크롤 진행이 이만큼 넘게 바뀌면 이동으로 보고 장면을 바로 맞춘다.
+const JUMP = 0.25;
 const EYE = 12,
   CENTER_Y = 3.6,
   UNDER_PLATE = 5.49,
@@ -152,7 +160,11 @@ function photoPatch(points: [number, number, number][]) {
   return g;
 }
 
-function Stage({ progress, onReady }: Props) {
+function Stage({
+  progress,
+  onReady,
+  redrawRef,
+}: Props & { redrawRef: MutableRefObject<(() => void) | null> }) {
   const [reference, background] = useLoader(THREE.TextureLoader, [
     '/landing/reference.webp',
     '/landing/chamber-clean.webp',
@@ -215,6 +227,7 @@ function Stage({ progress, onReady }: Props) {
   const printedMaterial = useRef<THREE.MeshStandardMaterial>(null),
     materials = useRef<THREE.Material[]>([]);
   const eased = useRef(progress.current),
+    target = useRef(progress.current),
     reduced = useRef(false),
     previous = useRef(-1);
   const clip = useMemo(
@@ -283,11 +296,20 @@ function Stage({ progress, onReady }: Props) {
     },
     [room, patches, body],
   );
-  useFrame(({ camera, gl, size }, delta) => {
+  const frame = (
+    { camera, gl, size }: RootState,
+    delta: number,
+    snap = false,
+  ) => {
+    // 링크 · Home 키처럼 스크롤이 한 번에 크게 건너뛰면 장면도 바로 맞춘다.
+    // 아래 구역에서 '출력의 여정'으로 올라올 때 끝 장면부터 되감기지 않게 한다.
+    // 장면 선택 버튼의 부드러운 스크롤은 한 프레임에 조금씩 움직여 그대로 따라간다.
+    const jumped = Math.abs(progress.current - target.current) > JUMP;
+    target.current = progress.current;
     eased.current = lerp(
       eased.current,
       progress.current,
-      reduced.current ? 1 : 1 - Math.exp(-delta * 8),
+      reduced.current || jumped || snap ? 1 : 1 - Math.exp(-delta * 8),
     );
     const p = eased.current,
       down = range(p, 0.27, 0.46),
@@ -367,6 +389,18 @@ function Stage({ progress, onReady }: Props) {
       canvas.dataset.scene = 'photo-depth-chamber';
       previous.current = p;
     }
+  };
+  useFrame((state, delta) => frame(state, delta));
+  const get = useThree((state) => state.get);
+  useEffect(() => {
+    redrawRef.current = () => {
+      const state = get();
+      frame(state, 0, true);
+      state.gl.render(state.scene, state.camera);
+    };
+    return () => {
+      redrawRef.current = null;
+    };
   });
   return (
     <>
@@ -457,18 +491,34 @@ function supportsWebGL() {
 export default function ChamberScene({ progress, onReady }: Props) {
   const [webGLSupported] = useState(supportsWebGL);
   const container = useRef<HTMLDivElement>(null),
-    [active, setActive] = useState(true);
+    [active, setActive] = useState(true),
+    live = useRef(true),
+    redrawRef = useRef<(() => void) | null>(null);
   useEffect(() => {
     if (!webGLSupported) {
       onReady('unsupported');
       return;
     }
 
-    const observer = new IntersectionObserver((entries) =>
-      setActive(entries[0].isIntersecting),
-    );
+    const observer = new IntersectionObserver((entries) => {
+      live.current = entries[0].isIntersecting;
+      setActive(live.current);
+    });
+    // 화면 밖에서 멈춘 장면은 마지막 그림(끝 장면)을 그대로 들고 있다.
+    // 스크롤로 다시 보이면 그 프레임을 그리기 전에 지금 위치로 한 번 그려 옛 그림이 비치지 않게 한다.
+    // 스크롤 처리 뒤 · 화면 그리기 전에 도는 requestAnimationFrame에서 그려 진행 값이 갱신된 뒤에 맞춘다.
+    const resume = () => {
+      const box = container.current?.getBoundingClientRect();
+      if (live.current || !box || box.bottom <= 0 || box.top >= innerHeight)
+        return;
+      requestAnimationFrame(() => redrawRef.current?.());
+    };
     if (container.current) observer.observe(container.current);
-    return () => observer.disconnect();
+    addEventListener('scroll', resume, { passive: true });
+    return () => {
+      observer.disconnect();
+      removeEventListener('scroll', resume);
+    };
   }, [onReady, webGLSupported]);
 
   if (!webGLSupported) return null;
@@ -511,7 +561,11 @@ export default function ChamberScene({ progress, onReady }: Props) {
             color="#429cff"
           />
           <Suspense fallback={null}>
-            <Stage progress={progress} onReady={onReady} />
+            <Stage
+              progress={progress}
+              onReady={onReady}
+              redrawRef={redrawRef}
+            />
           </Suspense>
         </Canvas>
       </Boundary>

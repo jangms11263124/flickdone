@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AiIntakeModule } from '../ai/ai-intake.module';
 import { AuthModule } from '../auth/auth.module';
 import { StorageModule } from '../storage/storage.module';
 import {
@@ -8,7 +9,7 @@ import {
 import { ExhibitsService } from './exhibits.service';
 
 @Module({
-  imports: [AuthModule, StorageModule],
+  imports: [AuthModule, StorageModule, AiIntakeModule],
   controllers: [PublicExhibitsController, AdminExhibitsController],
   providers: [ExhibitsService],
 })

@@ -252,7 +252,7 @@ describe('113 DFM explanation core', () => {
     });
     // 측정 뒤 WARN 문장('작은 돌출부가…')으로 바뀌지 않고 못 쟀다는 안내가 최종 설명에 남는다
     expect(done.checks[0]?.explanation).toMatch(
-      /^돌출부 두께는 자동 검사 범위 밖이라 확인하지 못했어요\. 가는 핀이나 리브가 있으면 출력 중 부러지거나 뭉개질 수 있어요\./,
+      /^돌출부 두께는 자동 검사 범위 밖이라 확인하지 못했어요\. 가는 핀이나 얇은 보강대가 있으면 출력 중 부러지거나 뭉개질 수 있어요\./,
     );
     expect(done.checks[0]?.explanation).not.toContain('가장 가는 돌출부는');
   });
@@ -338,15 +338,37 @@ describe('113 DFM explanation core', () => {
     expect(sentences).toEqual([
       '제작 공정의 최소 벽 두께 기준보다 얇아요. 가장 얇은 벽은 0.3mm이고, 기준은 0.4mm 이상이에요. 해당 벽을 두껍게 수정하는 방법을 검토해 주세요.',
       '작은 돌출부가 출력 중 부러지거나 뭉개질 수 있어요. 가장 가는 돌출부는 0.2mm이고, 기준은 0.3mm 이상이에요. 작은 돌출부를 굵게 수정하는 방법을 검토해 주세요.',
-      '아래로 기울어진 면이 많아 서포트 자국이 남고 후처리가 늘 수 있어요. 기울어진 면의 비율은 0.42이고, 기준은 0.3 이하예요. 서포트와 표면 후처리 방법을 운영자와 확인해 주세요.',
+      '아래로 기울어진 면이 많아 서포트 자국이 남고 후처리가 늘 수 있어요. 아래로 기울어진 면은 전체 표면의 42%이고, 기준은 30% 이하예요. 서포트와 표면 후처리 방법을 운영자와 확인해 주세요.',
       '배출구 없는 내부 공간에 레진이 갇힐 수 있어요. 배출구 추가 여부와 위치를 운영자와 검토해 주세요.',
-      '원본 파일의 오류를 자동으로 고쳐서, 고친 형상을 확인해야 해요. 수리된 형상과 출력 파일을 확인해 주세요.',
-      '검사한 축 정렬 6방향 모두 장비의 출력 공간보다 커요. 분할 출력 등 가능한 방법을 운영자와 검토해 주세요.',
+      '원본 파일의 오류를 자동으로 고쳐서, 고친 형상을 확인해야 해요. 고친 형상과 출력 파일을 확인해 주세요.',
+      '반듯하게 눕히거나 세워 검사한 6가지 방향 모두 장비의 출력 공간보다 커요. 분할 출력 등 가능한 방법을 운영자와 검토해 주세요.',
     ]);
     for (const sentence of sentences) {
       expect(sentence).not.toMatch(/PASS|WARN|FAIL|Boolean|판정:/);
       expect(sentence).not.toMatch(/습니다/);
     }
+  });
+
+  it('keeps rule names out of customer sentences (QA #38, S15P31D110-387)', () => {
+    for (const reason of allReasonTexts())
+      expect(reason).not.toMatch(
+        /오버행|밀폐 공동|미세 피처|메시|축 정렬|규칙|리브|수리된/,
+      );
+  });
+
+  it('writes the overhang ratio as a percent rounded away from the verdict boundary', () => {
+    const [over, under, exact] = explanationFactsFromChecks([
+      checkOverhang(new Decimal('0.37275550430040305'), new Decimal('0.3')),
+      checkOverhang(new Decimal('0.29999'), new Decimal('0.3')),
+      checkOverhang(new Decimal('0.30001'), new Decimal('0.3')),
+    ]);
+    expect(renderExplanation(over!, [])).toContain(
+      '아래로 기울어진 면은 전체 표면의 약 37.3%이고, 기준은 30% 이하예요.',
+    );
+    // 기준 이내(PASS)는 내림, 기준 초과(WARN)는 올림이라 반올림으로 판정이 뒤집혀 보이지 않는다
+    expect(renderExplanation(under!, [])).toContain('약 29.9%이고');
+    expect(renderExplanation(exact!, [])).toContain('약 30.1%이고');
+    expect(renderExplanation(over!, [])).not.toContain('0.3727');
   });
 
   it('does not claim more than the evaluator checked (only axis-aligned orientations, only the policy thresholds)', () => {
@@ -359,7 +381,7 @@ describe('113 DFM explanation core', () => {
       checkResult('BUILD_VOLUME', 'FAIL', '기본'),
       checkResult('BUILD_VOLUME', 'WARN', '기본'),
     ]);
-    expect(renderExplanation(build[0]!, [])).toContain('검사한 축 정렬 6방향');
+    expect(renderExplanation(build[0]!, [])).toContain('검사한 6가지 방향');
     expect(renderExplanation(build[1]!, [])).toContain('원본 방향');
   });
 

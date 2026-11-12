@@ -148,14 +148,14 @@ describe('QuoteEdit 말로 만들기 (S15P31D110-236)', () => {
     await within(log).findByText('만들기 시작했어요');
 
     expect(composer().disabled).toBe(true);
-    expect(screen.getByText('다 만들면 대화로 고칠 수 있어요')).toBeTruthy();
+    expect(screen.queryByText('다 만들면 대화로 고칠 수 있어요')).toBeNull();
     expect(finalize().matches(':disabled')).toBe(true);
     expect(
       screen.getAllByText('모양을 다 만들 때까지 기다려주세요').length,
     ).toBeGreaterThan(0);
   });
 
-  it('다 만들면 결과 카드에서 이 모양으로 진행: 결과를 등록해 품목으로 넣고 그 파일 칩 · 제작 조건 탭으로 가며 적어 둔 작업을 지운다', async () => {
+  it('다 만든 모양은 하단에서 확정하고 품목으로 넣은 뒤 제작 조건 탭으로 간다', async () => {
     rememberJob();
     job = succeededJob();
     const added = draftQuote().items[0];
@@ -171,6 +171,17 @@ describe('QuoteEdit 말로 만들기 (S15P31D110-236)', () => {
     const proceed = await screen.findByRole('button', {
       name: /이 모양으로 진행/,
     });
+    expect(proceed.closest('footer')).toBeTruthy();
+    expect(proceed.parentElement?.className).toContain('grid-cols-2');
+    expect(
+      screen.getByRole('region', { name: 'AI 대화 스크롤' }).tabIndex,
+    ).toBe(0);
+    expect(
+      within(screen.getByRole('log', { name: 'AI 대화' })).queryByRole(
+        'button',
+        { name: /이 모양으로 진행/ },
+      ),
+    ).toBeNull();
     expect(chips().textContent).toContain('확정 필요');
     expect(
       screen.getAllByText('아기 고양이 피규어 모양을 확정해주세요').length,
@@ -250,6 +261,62 @@ describe('QuoteEdit 말로 만들기 (S15P31D110-236)', () => {
     await waitFor(() =>
       expect(within(chips()).queryByText(/아기 고양이/)).toBeNull(),
     );
+  });
+
+  it("다 만든 뒤 새로 만들기를 적으면 '새로운 모델 만들기'로 모양만 빼고 칩은 열어 둔 채 새 글을 원본 없이 보낸다 (369)", async () => {
+    rememberJob();
+    job = succeededJob();
+    const message = '새로 만들려면 지금 모양을 뺀 뒤 다시 적어 주세요.';
+    let answer = genInterpretation({
+      kind: 'UNSUPPORTED',
+      plan: null,
+      questionsKo: [],
+      summaryKo: message,
+      warnings: [{ code: 'NEW_MODEL_NEEDS_RESET', message }],
+    });
+    const server = renderScreen({
+      'POST /api/v1/model-jobs/interpret': () => json(200, answer),
+    });
+    await screen.findByRole('button', { name: /이 모양으로 진행/ });
+
+    fireEvent.change(composer(), {
+      target: { value: '다른 고양이로 다시 만들어줘' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '보내기' }));
+    await screen.findByRole('heading', { name: '지금 모양을 고치는 중이에요' });
+    // 다 만든 모양이 있으면 그 모양을 고치는 글로 보낸다
+    expect(
+      server.calls.find((c) => c.path === '/api/v1/model-jobs/interpret')?.body,
+    ).toEqual({
+      text: '다른 고양이로 다시 만들어줘',
+      sourceFileId: null,
+      sourceJobId: 'mjb_1',
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '새로운 모델 만들기' }));
+    const dialog = await screen.findByRole('dialog', {
+      name: '대화로 만든 모양을 뺄까요?',
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: '빼기' }));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('button', { name: /이 모양으로 진행/ }),
+      ).toBeNull(),
+    );
+    // 칩은 빈 채로 남고 입력창이 새 글을 받는다('추가 ▾ → 말로 만들기'로 다시 열지 않아도 된다)
+    expect(genChip()).not.toBeNull();
+    expect(composer().placeholder).toBe('만들고 싶은 모양을 적어주세요');
+    await waitFor(() => expect(document.activeElement).toBe(composer()));
+
+    answer = genInterpretation();
+    fireEvent.change(composer(), { target: { value: TEXT } });
+    fireEvent.click(screen.getByRole('button', { name: '보내기' }));
+    await screen.findByRole('heading', { name: '이렇게 만들게요' });
+    expect(
+      server.calls
+        .filter((c) => c.path === '/api/v1/model-jobs/interpret')
+        .at(-1)?.body,
+    ).toEqual({ text: TEXT, sourceFileId: null });
   });
 
   it("다른 파일을 보는 동안 다 만들면 칩에 점 · '다 만들었어요' 알림, '보기'로 그 모델 · AI 대화로 간다", async () => {

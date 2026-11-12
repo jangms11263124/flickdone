@@ -38,7 +38,7 @@ function quote(
 
 // 접은 줄을 눌러 목록을 펼친다
 const expand = () =>
-  fireEvent.click(screen.getByRole('button', { name: /^이어 할 견적 \d+개$/ }));
+  fireEvent.click(screen.getByRole('button', { name: '이어 할 견적' }));
 
 // 목록 위 한 줄(제목 · 알림 · 전체 보기). 숨긴 목록은 빼고 본다
 const summaryLine = (name: string) => {
@@ -54,7 +54,7 @@ const cardOf = (quoteNo: string) => {
 };
 
 describe('RecentQuotes', () => {
-  it('처음엔 접은 한 줄(견적 수 · 가장 급한 유효기간), 누르면 목록과 전체 보기를 펼친다', () => {
+  it('처음엔 접은 한 줄(가장 급한 유효기간), 누르면 모든 견적과 전체 보기를 펼친다', () => {
     render(
       <RecentQuotes
         loadedAt={NOW}
@@ -66,20 +66,19 @@ describe('RecentQuotes', () => {
       />,
     );
 
-    const toggle = screen.getByRole('button', { name: '이어 할 견적 3개' });
+    // 견적 수는 쓰지 않는다 (S15P31D110-380)
+    const toggle = screen.getByRole('button', { name: '이어 할 견적' });
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
-    expect(
-      screen.getByRole('heading', { name: '이어 할 견적 3개' }),
-    ).toBeTruthy();
+    expect(screen.getByRole('heading', { name: '이어 할 견적' })).toBeTruthy();
     // 접힌 동안은 목록 · 전체 보기를 숨기고, 곧 끝나는 견적 도착 중 가장 급한 하나만 알린다
     expect(screen.queryByRole('list')).toBeNull();
     expect(screen.queryByRole('link', { name: '전체 보기' })).toBeNull();
-    const line = summaryLine('이어 할 견적 3개');
-    expect(line.textContent).toContain('견적 도착 · 1일 후 만료');
+    const line = summaryLine('이어 할 견적');
+    expect(line.textContent).toContain('주문 가능 · 1일 후 만료');
     expect(line.textContent).not.toContain('8일 후 만료');
     // 펼치지 않고 바로 할 일(주문하기)로 간다. 이름은 보이는 글자로 시작한다
     const urgent = within(line).getByRole('link', {
-      name: '견적 도착 · 1일 후 만료, Q-SOON 주문하기',
+      name: '주문 가능 · 1일 후 만료, Q-SOON 주문하기',
     });
     expect(urgent.getAttribute('href')).toBe('/quotes/Q-SOON/order');
 
@@ -91,19 +90,17 @@ describe('RecentQuotes', () => {
     expect(screen.getAllByRole('listitem')).toHaveLength(3);
     expect(screen.getByRole('link', { name: '전체 보기' })).toBeTruthy();
     // 펼치면 줄마다 유효기간이 보여 위의 알림은 거둔다
-    expect(line.textContent).not.toContain('견적 도착 · 1일 후 만료');
+    expect(line.textContent).not.toContain('주문 가능 · 1일 후 만료');
   });
 
-  it('곧 끝나는 견적 도착이 없으면 접은 줄에는 견적 수만 둔다', () => {
+  it('곧 끝나는 주문 가능 견적이 없으면 접은 줄에는 제목만 둔다', () => {
     render(
       <RecentQuotes
         loadedAt={NOW}
         quotes={[quote('Q-LATER', { expiresAt: '2026-10-30T05:30:00Z' })]}
       />,
     );
-    expect(summaryLine('이어 할 견적 1개').textContent).toBe(
-      '이어 할 견적 1개',
-    );
+    expect(summaryLine('이어 할 견적').textContent).toBe('이어 할 견적');
   });
 
   it('최근 견적을 카드로 보이고, 전체 보기는 08 견적 탭으로', () => {
@@ -160,13 +157,25 @@ describe('RecentQuotes', () => {
     ).toBe('/quotes/Q-DRAFT/edit');
     expect(within(draft).queryByRole('link', { name: /이어 하기/ })).toBeNull();
 
-    // 상태는 아이콘 없이 글자만 (docs/screens.md 5장 19 · 27번)
-    // 줄 끝 ›(목록 줄 표시)만 두고 상태 배지에는 아이콘이 없다
-    expect(
-      [...screen.getByRole('list').querySelectorAll('svg')].every((icon) =>
-        icon.classList.contains('lucide-chevron-right'),
-      ),
-    ).toBe(true);
+    // 상태는 아이콘 없이 글자만 (docs/screens.md 5장 19 · 27번).
+    // 줄 끝 ›는 두지 않는다(그 자리는 작성 중 견적의 휴지통, refresh가 없으면 휴지통도 없다, S15P31D110-380)
+    expect(screen.getByRole('list').querySelectorAll('svg')).toHaveLength(0);
+  });
+
+  it('이어 할 견적이 많아도 모두 한 줄 카드로 두고 옆으로 민다 (S15P31D110-380)', () => {
+    render(
+      <RecentQuotes
+        loadedAt={NOW}
+        quotes={Array.from({ length: 7 }, (_, index) =>
+          quote(`Q-${index + 1}`),
+        )}
+      />,
+    );
+    expand();
+    const list = screen.getByRole('list');
+    expect(within(list).getAllByRole('listitem')).toHaveLength(7);
+    expect(list.className).toContain('overflow-x-auto');
+    expect(list.className).not.toContain('flex-wrap');
   });
 
   it('유효기간이 없는 견적 도착은 둘째 줄에 아무것도 쓰지 않고 주문하기만 둔다', () => {
@@ -184,6 +193,67 @@ describe('RecentQuotes', () => {
     expect(
       within(card).getByRole('link', { name: 'Q-NOEXP 주문하기' }),
     ).toBeTruthy();
+  });
+});
+
+describe('RecentQuotes 옆으로 밀기 (S15P31D110-380)', () => {
+  // jsdom은 배치를 하지 않아 넘치는 줄을 흉내 낸다: 보이는 폭 600, 전체 1200
+  const layout = (scrollLeft: number) => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(600);
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(1200);
+    vi.spyOn(HTMLElement.prototype, 'scrollLeft', 'get').mockReturnValue(
+      scrollLeft,
+    );
+  };
+  const originalScrollBy = HTMLElement.prototype.scrollBy;
+  afterEach(() => {
+    vi.restoreAllMocks();
+    HTMLElement.prototype.scrollBy = originalScrollBy;
+  });
+
+  it('넘치면 전체 보기 옆에 ‹ ›를 두고, 누르면 카드 한 장씩 민다. 휠은 페이지에 둔다', () => {
+    layout(0);
+    const scrollBy = vi.fn();
+    HTMLElement.prototype.scrollBy = scrollBy;
+    render(
+      <RecentQuotes
+        loadedAt={NOW}
+        quotes={Array.from({ length: 6 }, (_, index) =>
+          quote(`Q-${index + 1}`),
+        )}
+      />,
+    );
+    expand();
+    const list = screen.getByRole('list');
+    const prev = screen.getByRole('button', { name: '이전 견적 보기' });
+    const next = screen.getByRole('button', { name: '다음 견적 보기' });
+    expect(next.getAttribute('aria-controls')).toBe(list.id);
+    // 맨 앞이라 이전은 흐리고 눌러도 움직이지 않는다(포커스를 잃지 않게 disabled는 쓰지 않는다)
+    expect(prev.getAttribute('aria-disabled')).toBe('true');
+    expect(prev.hasAttribute('disabled')).toBe(false);
+    fireEvent.click(prev);
+    expect(scrollBy).not.toHaveBeenCalled();
+    fireEvent.click(next);
+    expect(scrollBy).toHaveBeenCalledWith(
+      expect.objectContaining({ left: expect.any(Number) }),
+    );
+    expect(scrollBy.mock.calls[0][0].left).toBeGreaterThan(0);
+    // 세로 휠은 가로 밀기로 바꾸지 않는다(페이지가 내려간다)
+    const wheel = new WheelEvent('wheel', {
+      deltaY: 100,
+      bubbles: true,
+      cancelable: true,
+    });
+    list.dispatchEvent(wheel);
+    expect(wheel.defaultPrevented).toBe(false);
+  });
+
+  it('넘치지 않으면 ‹ ›를 두지 않는다', () => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(600);
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(600);
+    render(<RecentQuotes loadedAt={NOW} quotes={[quote('Q-1')]} />);
+    expand();
+    expect(screen.queryByRole('button', { name: '다음 견적 보기' })).toBeNull();
   });
 });
 

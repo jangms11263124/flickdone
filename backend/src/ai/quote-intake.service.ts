@@ -42,6 +42,7 @@ import {
   commonPatchSchema,
   interpretSchema,
   itemCreateSchema,
+  itemFileSchema,
   optionPatchSchema,
   quoteCreateSchema,
   reorderSchema,
@@ -51,6 +52,13 @@ import { dimensionConflicts } from './spec-document';
 import { SpecReaderService, type SpecReading } from './spec-reader.service';
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 type Quote = typeof s.quotes.$inferSelect;
+// 고객이 버릴 수 있는 상태 (S15P31D110-380). 검토 중·주문한 견적은 운영·주문이 물려 있어 뺀다
+const DISCARDABLE = new Set<Quote['status']>([
+  'DRAFT',
+  'QUOTED',
+  'EXPIRED',
+  'REJECTED',
+]);
 type File = typeof s.uploadedFiles.$inferSelect;
 const FILE_PROBLEM_MESSAGES: Record<FileProblem, string> = {
   FILE_DELETED: '삭제된 파일입니다',
@@ -146,16 +154,26 @@ export class QuoteIntakeService {
         '작성 중인 견적만 수정할 수 있습니다',
       );
   }
+  /** 버리기는 고치기(editable, DRAFT만)와 따로 본다 */
+  private discardable(quote: Quote) {
+    if (!DISCARDABLE.has(quote.status))
+      throw new ApiError(
+        409,
+        'QUOTE_NOT_EDITABLE',
+        '검토 중이거나 주문한 견적은 버릴 수 없습니다',
+      );
+  }
   private async mutateDraft<T>(
     request: Request,
     quoteNo: string,
     work: (tx: Tx, quote: Quote) => Promise<T>,
+    check = (quote: Quote) => this.editable(quote),
   ): Promise<T> {
     const actor = await this.auth.authenticate(request);
     return this.db.transaction(async (tx) => {
       await this.lockActor(tx, actor);
       const quote = await this.ownedQuote(tx, actor, quoteNo, true);
-      this.editable(quote);
+      check(quote);
       return work(tx, quote);
     });
   }
@@ -510,6 +528,15 @@ export class QuoteIntakeService {
       );
     return options;
   }
+  /**
+   * 작품 기본 견적 조건(S15P31D110-359)을 지금 정책으로 검사해 저장할 값을 돌려준다.
+   * 정책은 나중에 바뀔 수 있으므로 주문하기의 견적 생성이 다시 검사한다
+   */
+  async checkOptions(patch: z.infer<typeof optionPatchSchema>) {
+    return this.db.transaction(async (tx) =>
+      this.validateOptions(this.options(patch), await this.policy(tx), 1),
+    );
+  }
   async get(request: Request, quoteNo: string) {
     const actor = await this.auth.authenticate(request);
     return this.db.transaction(async (tx) => {
@@ -798,6 +825,43 @@ export class QuoteIntakeService {
       return { itemNo };
     });
   }
+  async replaceItemFile(
+    request: Request,
+    quoteNo: string,
+    itemNo: number,
+    body: unknown,
+  ) {
+    const actor = await this.auth.authenticate(request);
+    await this.db.transaction((tx) => this.ownedQuote(tx, actor, quoteNo));
+    const input = parseBody(itemFileSchema, body);
+    return this.db.transaction(async (tx) => {
+      await this.lockActor(tx, actor);
+      const files = await this.files(tx, actor, [
+        { id: input.fileId, kind: 'MODEL' },
+      ]);
+      const quote = await this.ownedQuote(tx, actor, quoteNo, true);
+      this.editable(quote);
+      const [item] = await tx
+        .update(s.quoteItems)
+        .set({ fileId: files.get(input.fileId)!.id })
+        .where(
+          and(
+            eq(s.quoteItems.quoteId, quote.id),
+            eq(s.quoteItems.itemNo, itemNo),
+            isNull(s.quoteItems.removedAt),
+          ),
+        )
+        .returning({ id: s.quoteItems.id });
+      if (!item) throw notFound();
+      const [updated] = await tx
+        .update(s.quotes)
+        .set({ updatedAt: new Date() })
+        .where(eq(s.quotes.id, quote.id))
+        .returning();
+      if (!updated) throw notFound();
+      return this.response(tx, updated);
+    });
+  }
   async removeItem(request: Request, quoteNo: string, itemNo: number) {
     return this.mutateDraft(request, quoteNo, async (tx, quote) => {
       const [item] = await tx
@@ -827,26 +891,31 @@ export class QuoteIntakeService {
     });
   }
   async discard(request: Request, quoteNo: string) {
-    await this.mutateDraft(request, quoteNo, async (tx, quote) => {
-      const now = new Date();
-      await tx
-        .update(s.quotes)
-        .set({ deletedAt: now, updatedAt: now })
-        .where(eq(s.quotes.id, quote.id));
-      // 사양서는 그 견적 전용이라 함께 삭제 처리한다 (ERD 4.5). 품목 파일은 다른 견적에 다시 담을 수 있어 둔다
-      if (quote.specFileId)
+    await this.mutateDraft(
+      request,
+      quoteNo,
+      async (tx, quote) => {
+        const now = new Date();
         await tx
-          .update(s.uploadedFiles)
-          .set({ deletedAt: now })
-          .where(
-            and(
-              eq(s.uploadedFiles.id, quote.specFileId),
-              isNull(s.uploadedFiles.deletedAt),
-            ),
-          );
-      // 모델을 기다리던 해석은 저장할 때 404로 롤백돼 IN_PROGRESS로 남는다. 버린 견적은 다시 해석하지 않으므로 지금 닫는다
-      await abandonPendingInterprets(tx, [quote.id]);
-    });
+          .update(s.quotes)
+          .set({ deletedAt: now, updatedAt: now })
+          .where(eq(s.quotes.id, quote.id));
+        // 사양서는 그 견적 전용이라 함께 삭제 처리한다 (ERD 4.5). 품목 파일은 다른 견적에 다시 담을 수 있어 둔다
+        if (quote.specFileId)
+          await tx
+            .update(s.uploadedFiles)
+            .set({ deletedAt: now })
+            .where(
+              and(
+                eq(s.uploadedFiles.id, quote.specFileId),
+                isNull(s.uploadedFiles.deletedAt),
+              ),
+            );
+        // 모델을 기다리던 해석은 저장할 때 404로 롤백돼 IN_PROGRESS로 남는다. 버린 견적은 다시 해석하지 않으므로 지금 닫는다
+        await abandonPendingInterprets(tx, [quote.id]);
+      },
+      (quote) => this.discardable(quote),
+    );
   }
   async patchItem(
     request: Request,

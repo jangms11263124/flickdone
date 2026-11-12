@@ -91,8 +91,12 @@ describe('EstimateTotal', () => {
     renderTotal(total());
     expect(screen.getByText('예상 금액 합계')).toBeTruthy();
     expect(screen.getByText('512,270원')).toBeTruthy();
+    expect(screen.getByText('11월 6일 (금)')).toBeTruthy();
     expect(
-      screen.getByText('부가세 포함 · 예상 납기 11월 6일 (금)'),
+      screen
+        .getByText('11월 6일 (금)')
+        .compareDocumentPosition(screen.getByText('예상 금액 합계')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
   });
 
@@ -110,17 +114,16 @@ describe('EstimateTotal', () => {
       total({ minimumOrderMet: false, shortfallKrw: 4300 }),
       { requestedDueDate: '2026-11-05' },
     );
-    expect(container.textContent).toContain(
-      '최소 주문까지 4,300원 남았어요희망 수령일보다 늦어요',
-    );
+    expect(container.textContent).toContain('최소 주문까지 4,300원 남았어요');
   });
 
-  it('예상 납기가 희망 수령일보다 늦으면 알린다', () => {
+  it('일정 검토 사유는 별도 태그로 안내하므로 금액 아래 중복 문구를 보이지 않는다', () => {
     renderTotal(total(), { requestedDueDate: '2026-11-05' });
-    expect(screen.getByText('희망 수령일보다 늦어요')).toBeTruthy();
-    cleanup();
-    renderTotal(total(), { requestedDueDate: '2026-11-06' });
-    expect(screen.queryByText('희망 수령일보다 늦어요')).toBeNull();
+    expect(
+      screen.queryByText(
+        '예상 납기가 희망 수령일보다 늦어 일정 확인이 필요해요',
+      ),
+    ).toBeNull();
   });
 
   it('다시 계산하는 동안은 앞 합계와 안내 줄을 그대로 두어 높이가 바뀌지 않는다', () => {
@@ -130,9 +133,7 @@ describe('EstimateTotal', () => {
     });
     expect(screen.getByText('512,270원')).toBeTruthy();
     expect(screen.getByText('다시 계산하는 중')).toBeTruthy();
-    expect(
-      screen.getByText('부가세 포함 · 예상 납기 11월 6일 (금)'),
-    ).toBeTruthy();
+    expect(screen.getByText('11월 6일 (금)')).toBeTruthy();
     expect(screen.getByText('최소 주문까지 4,300원 남았어요')).toBeTruthy();
   });
 

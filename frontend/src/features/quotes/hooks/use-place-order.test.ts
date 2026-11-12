@@ -119,7 +119,7 @@ describe('usePlaceOrder', () => {
 
     await waitFor(() =>
       expect(onInvalid).toHaveBeenCalledWith({
-        phone: '연락처를 정확히 입력해주세요.',
+        phone: '연락처를 정확히 입력해주세요. 예: 010-1234-5678',
         shippingPrivacy: '배송 정보 수집 · 이용에 동의해주세요.',
       }),
     );

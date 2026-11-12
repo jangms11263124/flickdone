@@ -235,9 +235,7 @@ describe('조건 바꾸기 대화상자 (05-2)', () => {
       }),
     ).toBeTruthy();
 
-    fireEvent.click(
-      within(dialog).getByRole('radio', { name: '고강도(Tough)' }),
-    );
+    fireEvent.click(within(dialog).getByRole('radio', { name: '고강도' }));
 
     // 고강도는 연마만 되고 고정밀(0.05mm)이 없다 (test-interpret.ts 재질 목록)
     // 못 쓰는 후처리는 칩을 빼고 다른 재질에서 고를 수 있다고 알린다
@@ -290,7 +288,7 @@ describe('조건 바꾸기 대화상자 (05-2)', () => {
     expect(
       (
         within(dialog).getByRole('radio', {
-          name: '고강도(Tough)',
+          name: '고강도',
         }) as HTMLInputElement
       ).checked,
     ).toBe(true);
@@ -360,7 +358,7 @@ describe('조건 바꾸기 대화상자 (05-2)', () => {
     expect(
       (
         await within(dialog).findByText(
-          '지금보다 2,280원 올라요',
+          '기존 견적보다 2,280원 비싸져요',
           {},
           AFTER_ESTIMATE,
         )
@@ -454,7 +452,7 @@ describe('조건 바꾸기 대화상자 (05-2)', () => {
 
     const locked = await screen.findByRole(
       'alertdialog',
-      { name: '유효기간이 지났어요' },
+      { name: '주문 기한이 지났어요' },
       AFTER_ESTIMATE,
     );
     expect(locked.textContent).toContain('바꾼 조건은 저장되지 않았어요.');
@@ -495,8 +493,8 @@ describe('조건 바꾸기 대화상자 (05-2)', () => {
     const reload = within(locked).getByRole('button', {
       name: '견적서 다시 불러오기',
     });
-    // 할 일이 이것 하나라 꽉 찬 파랑 (docs/ui-rules.md 2.1)
-    expect(reload.dataset.variant).toBe('primary');
+    // 확인 창의 할 일은 파란 글자 버튼 (docs/ui-rules.md 2.11, S15P31D110-380)
+    expect(reload.dataset.variant).toBe('quiet-primary');
     fireEvent.click(within(locked).getByRole('button', { name: '닫기' }));
 
     expect(
@@ -578,7 +576,7 @@ describe('조건 바꾸기 대화상자 (05-2)', () => {
     expect(
       (
         within(dialog).getByRole('radio', {
-          name: '고강도(Tough)',
+          name: '고강도',
         }) as HTMLInputElement
       ).checked,
     ).toBe(true);
@@ -685,7 +683,7 @@ describe('다음 차수 견적 받기 (POST /revisions)', () => {
     // 받은 견적서로 바로 그린다. 다시 불러오지 않는다
     expect(
       screen.getByRole('heading', { level: 1 }).closest('header')?.textContent,
-    ).toContain('3번째 견적 · 유효기간');
+    ).toMatch(/3번째 견적 · .+\d{2}:\d{2}까지/);
     // 화면에는 바뀐 차수 · 금액만 두고, 받았다는 말은 화면 읽기 프로그램에만 알린다
     const status = screen.getByRole('status');
     expect(status.textContent).toBe('3번째 견적을 받았어요');
@@ -883,7 +881,7 @@ describe('다음 차수 견적 받기 (POST /revisions)', () => {
     fireEvent.click(save(dialog));
 
     const locked = await screen.findByRole('alertdialog', {
-      name: '유효기간이 지났어요',
+      name: '주문 기한이 지났어요',
     });
     expect(
       within(locked).getByRole('link', { name: '새 견적 받기' }),
@@ -928,7 +926,7 @@ describe('다음 차수 견적 받기 (POST /revisions)', () => {
     // 받는 중에 지난 차수가 만료된다
     await screen.findByRole(
       'alertdialog',
-      { name: '유효기간이 지났어요' },
+      { name: '주문 기한이 지났어요' },
       { timeout: 3000 },
     );
 
@@ -937,7 +935,7 @@ describe('다음 차수 견적 받기 (POST /revisions)', () => {
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     expect(
       screen.getByRole('heading', { level: 1 }).closest('header')?.textContent,
-    ).toContain('3번째 견적 · 유효기간');
+    ).toMatch(/3번째 견적 · .+\d{2}:\d{2}까지/);
     expect(screen.queryByText('만료')).toBeNull();
     expect(screen.getByRole('button', { name: '조건 바꾸기' })).toBeTruthy();
     expect(screen.getByRole('link', { name: /주문하기/ })).toBeTruthy();

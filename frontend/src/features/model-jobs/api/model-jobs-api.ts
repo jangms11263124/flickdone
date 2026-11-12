@@ -1,5 +1,4 @@
 import { apiRequest, watchEventStream, type EventStreamWatch } from '@/lib/api';
-import type { DraftQuote } from '@/features/quotes/api/quotes-api';
 import type { ApiRequestBody, ApiResponse } from '@/shared/types/api';
 import type {
   ModelInterpretRequest,
@@ -8,7 +7,6 @@ import type {
   ModelJobCreateBody,
   ModelJobPreviewUrls,
   ModelJobProposedFields,
-  QuoteItemFileReplace,
 } from './contract';
 
 /** 말로 만들기 작업 (docs/api.md 14장). 조회 · 접수 · 취소 응답이 같은 형식이다 */
@@ -116,21 +114,6 @@ export function acceptModelJob(jobId: string, fileName?: string) {
   return apiRequest<ModelJobAccepted>(
     `/model-jobs/${encodeURIComponent(jobId)}/accept`,
     fileName ? { method: 'POST', body: { fileName } } : { method: 'POST' },
-  );
-}
-
-/**
- * 견적 품목의 파일을 다 만든 결과 파일로 바꾼다 (BE 요청 제안, S15P31D110-235 '견적에 수정 N 쓰기').
- * 품목 번호 · 조건은 그대로 두고 다시 분석 · 계산한다. 아직 BE에 없어 화면은 '견적에 수정 N 쓰기 · 준비 중'으로 두고 부르지 않는다
- */
-export function replaceQuoteItemFile(
-  quoteNo: string,
-  itemNo: number,
-  body: QuoteItemFileReplace,
-) {
-  return apiRequest<DraftQuote>(
-    `/quotes/${encodeURIComponent(quoteNo)}/items/${itemNo}/file`,
-    { method: 'PUT', body },
   );
 }
 

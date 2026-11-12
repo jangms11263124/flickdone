@@ -26,6 +26,7 @@ import {
 } from '../utils/test-quote-sheet';
 import type { KakaoPostcodeData } from '@/lib/kakao-postcode';
 import { QuoteOrder } from './quote-order';
+import { EXPIRED_NOTICE } from '../utils/quote-sheet';
 
 const router = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn() }));
 // 카카오 검색 화면 대신 고르면 바로 끝나는 버튼을 그린다
@@ -159,13 +160,15 @@ describe('QuoteOrder', () => {
         .getAttribute('href'),
     ).toBe('/quotes/Q-1');
     expect(confirmButton()).toHaveProperty('disabled', true);
-    expect(screen.queryByRole('checkbox', { name: /미세 피처/ })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: /가는 돌출부/ })).toBeNull();
     expect(blockedNote().textContent).toBe(
       '경고 2개를 더 확인하면 주문을 확정할 수 있어요.',
     );
 
     fireEvent.click(screen.getByRole('checkbox', { name: /최소 벽 두께/ }));
-    fireEvent.click(screen.getByRole('checkbox', { name: /과다 서포트/ }));
+    fireEvent.click(
+      screen.getByRole('checkbox', { name: /아래로 기울어진 면/ }),
+    );
     expect(blockedNote().textContent).toBe(
       '주문 내용을 확인했다고 체크해주세요.',
     );
@@ -202,7 +205,7 @@ describe('QuoteOrder', () => {
     render(<QuoteOrder />);
 
     await screen.findByRole('heading', { name: '주문 확정' });
-    expect(screen.queryByRole('checkbox', { name: /미세 피처/ })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: /가는 돌출부/ })).toBeNull();
     fireEvent.click(screen.getByRole('checkbox', { name: /품목 · 수량/ }));
     await fillShipping();
     expect(confirmButton()).toHaveProperty('disabled', false);
@@ -237,6 +240,34 @@ describe('QuoteOrder', () => {
     );
     fireEvent.click(screen.getByRole('checkbox', { name: /배송 정보 수집/ }));
     expect(confirmButton()).toHaveProperty('disabled', false);
+  });
+
+  it('머리에는 주문할 수 있을 때만 마감을 쓴다', async () => {
+    backend(quoteSheetFixture());
+    render(<QuoteOrder />);
+    const heading = await screen.findByRole('heading', { name: '주문 확정' });
+    expect(heading.closest('header')?.textContent).toMatch(
+      /\d{2}:\d{2}까지 주문 가능$/,
+    );
+  });
+
+  it('화면을 연 채 기한이 지나면 머리의 마감을 빼고 만료 안내만 둔다', async () => {
+    backend(
+      quoteSheetFixture({
+        expiresAt: new Date(Date.now() + 300).toISOString(),
+      }),
+    );
+    render(<QuoteOrder />);
+    const heading = await screen.findByRole('heading', { name: '주문 확정' });
+    const head = () => heading.closest('header')?.textContent;
+    expect(head()).toContain('까지 주문 가능');
+
+    // 만료 안내는 문장마다 줄을 바꿔(Sentences) 요소가 나뉘어 글 전체로 확인한다
+    await waitFor(
+      () => expect(document.body.textContent).toContain(EXPIRED_NOTICE),
+      { timeout: 3000 },
+    );
+    expect(head()).not.toContain('까지');
   });
 
   it('입금 계좌는 주문한 뒤에 알리고, 아래 바에 합계(부가세 포함)를 보인다', async () => {
@@ -417,14 +448,18 @@ describe('QuoteOrder', () => {
     expect(document.activeElement).toBe(name);
     expect(name.getAttribute('aria-invalid')).toBe('true');
     expect(screen.getByText('받는 분 이름을 입력해주세요.')).toBeTruthy();
-    expect(screen.getByText('연락처를 정확히 입력해주세요.')).toBeTruthy();
+    expect(
+      screen.getByText('연락처를 정확히 입력해주세요. 예: 010-1234-5678'),
+    ).toBeTruthy();
     expect(screen.getByText('주소 찾기로 주소를 골라주세요.')).toBeTruthy();
     expect(calls.some((call) => call.method === 'POST')).toBe(false);
 
     // 고친 칸의 오류만 지운다
     fireEvent.change(name, { target: { value: '김오리' } });
     expect(screen.queryByText('받는 분 이름을 입력해주세요.')).toBeNull();
-    expect(screen.getByText('연락처를 정확히 입력해주세요.')).toBeTruthy();
+    expect(
+      screen.getByText('연락처를 정확히 입력해주세요. 예: 010-1234-5678'),
+    ).toBeTruthy();
   });
 
   it('서버가 칸을 거절(400 fields)하면 그 칸 오류로 보이고 포커스를 옮긴다', async () => {
@@ -438,7 +473,9 @@ describe('QuoteOrder', () => {
 
     const phone = screen.getByRole('textbox', { name: '연락처' });
     await waitFor(() => expect(document.activeElement).toBe(phone));
-    expect(screen.getByText('연락처를 정확히 입력해주세요.')).toBeTruthy();
+    expect(
+      screen.getByText('연락처를 정확히 입력해주세요. 예: 010-1234-5678'),
+    ).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 

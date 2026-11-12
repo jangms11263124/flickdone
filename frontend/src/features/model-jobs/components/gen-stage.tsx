@@ -120,7 +120,7 @@ export function GenRemoveConfirm({
 }>) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent size="confirm">
         <DialogHeader showCloseButton={false}>
           <DialogTitle>대화로 만든 모양을 뺄까요?</DialogTitle>
           <DialogDescription>
@@ -128,15 +128,15 @@ export function GenRemoveConfirm({
           </DialogDescription>
         </DialogHeader>
         <DialogBody>
-          <p className="rounded-card bg-secondary px-3 py-2.5 text-label">
+          <p className="rounded-card bg-secondary px-3 py-2 text-label">
             {name}
           </p>
         </DialogBody>
         <DialogFooter>
           <DialogClose asChild>
-            <Button>취소</Button>
+            <Button variant="quiet">취소</Button>
           </DialogClose>
-          <Button variant="primary" onClick={onConfirm}>
+          <Button variant="quiet-primary" onClick={onConfirm}>
             빼기
           </Button>
         </DialogFooter>

@@ -224,6 +224,21 @@ const cases: Case[] = [
     source: null,
     expected: 'NEEDS_CLARIFICATION',
   },
+  // 말로 만든 결과를 고칠 때 원본 대상(source.subject)이 있으면 부위 지칭을 되묻지 않는다(11/11 QA)
+  ...(
+    [
+      ['baby cat', '귀를 조금 더 크게 해줘', 'SHAPE_EDIT'],
+      ['baby cat', '다리를 조금 더 굵게 해 줘', 'SHAPE_EDIT'],
+      ['baby dragon figurine', '뿔을 조금 길게 해 줘', 'SHAPE_EDIT'],
+      ['baby cat', '밑면 가운데에 지름 3mm 구멍 뚫어 줘', 'PRECISE_EDIT'],
+      ['standing person figurine', '팔을 위로 들게 해 줘', 'SHAPE_EDIT'],
+    ] as const
+  ).map(([subject, text, expected]) => ({
+    group: '만든 결과 편집',
+    text,
+    source: { ...NL3D_SOURCE, subject },
+    expected,
+  })),
 ];
 
 function sameFaces(actual: readonly string[] | undefined, expected: string[]) {
@@ -254,7 +269,7 @@ async function main() {
     baseUrl: process.env.QWEN_BASE_URL,
     apiKey: process.env.QWEN_API_KEY,
     model: process.env.QWEN_MODEL ?? 'qwen3.8-27b',
-    maxCalls: 80,
+    maxCalls: 120,
   });
   const rows: Record<string, unknown>[] = [];
   let unavailable = false;

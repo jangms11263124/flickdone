@@ -82,6 +82,26 @@ describe('GenReply', () => {
     expect(onOpenConditions).toHaveBeenCalledTimes(1);
   });
 
+  it("고치는 중에 새로 만들기를 적으면 서버 안내와 '새로운 모델 만들기' (369)", () => {
+    const message = '새로 만들려면 지금 모양을 뺀 뒤 다시 적어 주세요.';
+    const onStartOver = vi.fn();
+    renderReply(unsupported('NEW_MODEL_NEEDS_RESET', message), {
+      onStartOver,
+    });
+
+    expect(
+      screen.getByRole('heading', { name: '지금 모양을 고치는 중이에요' }),
+    ).toBeTruthy();
+    expect(screen.getByText(message)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '새로운 모델 만들기' }));
+    expect(onStartOver).toHaveBeenCalledTimes(1);
+    cleanup();
+
+    // 뺄 곳이 없는 화면은 안내만 둔다
+    renderReply(unsupported('NEW_MODEL_NEEDS_RESET', message));
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
+  });
+
   it('안전 검사 거절 · 모르는 이유는 버튼 없이 안내만 둔다', () => {
     renderReply(unsupported('CONTENT_REJECTED', '만들 수 없는 물건이에요.'));
 

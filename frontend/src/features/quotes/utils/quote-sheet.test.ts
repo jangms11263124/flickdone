@@ -218,6 +218,30 @@ describe('DFM 규칙', () => {
     expect(operatorDfmRuleName('NEW_RULE')).toBe('NEW_RULE');
   });
 
+  it('고객 화면은 전문 용어 대신 고객 말로, 운영자 화면은 제작 용어 그대로 (S15P31D110-389)', () => {
+    const codes = [
+      'BUILD_VOLUME',
+      'MESH_ERROR',
+      'MIN_FEATURE',
+      'OVERHANG',
+      'ENCLOSED_CAVITY',
+    ];
+    expect(codes.map(dfmRuleName)).toEqual([
+      '장비 크기',
+      '파일 형상',
+      '가는 돌출부',
+      '아래로 기울어진 면',
+      '막힌 내부 공간',
+    ]);
+    expect(codes.map(operatorDfmRuleName)).toEqual([
+      '빌드 사이즈',
+      '메시 오류',
+      '미세 피처',
+      '과다 서포트',
+      '밀폐 공동',
+    ]);
+  });
+
   it('오버행은 비율, 벽 두께 · 디테일은 mm로 보인다', () => {
     expect(
       dfmMeasureText(
@@ -300,11 +324,15 @@ describe('itemConditions', () => {
     orientation: 'ORIGINAL',
   };
 
-  it('재질 · 고른 후공정 · 레이어 두께. 기본 후공정은 뺀다', () => {
-    expect(itemConditions(options, names)).toEqual([
+  it('재질 · 고른 후공정. 기본 후공정 · 기본 적층 두께는 뺀다', () => {
+    expect(itemConditions(options, names)).toEqual(['스탠다드 그레이', '연마']);
+  });
+
+  it('고정밀을 골랐으면 고를 때 본 말 그대로 (S15P31D110-389)', () => {
+    expect(itemConditions({ ...options, layerHeightMm: 0.05 }, names)).toEqual([
       '스탠다드 그레이',
       '연마',
-      '레이어 0.1 mm',
+      '고정밀 출력',
     ]);
   });
 
@@ -312,7 +340,6 @@ describe('itemConditions', () => {
     expect(itemConditions(options, null)).toEqual([
       '선택한 재질',
       '선택한 후처리 2개',
-      '레이어 0.1 mm',
     ]);
   });
 });
@@ -333,7 +360,7 @@ describe('주문하기', () => {
     [
       '만료',
       { status: 'EXPIRED' },
-      '유효기간이 지난 견적이에요. 새 견적을 받아주세요.',
+      '주문 기한이 지난 견적이에요. 새 견적을 받아주세요.',
     ],
     [
       '금액 미정 품목',
@@ -353,7 +380,7 @@ describe('주문하기', () => {
     expect(isExpired(quote({}), true)).toBe(true);
     expect(isExpired(quote({ status: 'ACCEPTED' }), true)).toBe(false);
     expect(orderBlockedReason(quote({}), true)).toBe(
-      '유효기간이 지난 견적이에요. 새 견적을 받아주세요.',
+      '주문 기한이 지난 견적이에요. 새 견적을 받아주세요.',
     );
   });
 });

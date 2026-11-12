@@ -17,7 +17,8 @@ import type { DraftQuoteItem } from '../api/quotes-api';
 
 /**
  * 02 파일 탭 ✕를 누르면 한 번 묻는다 (docs/screens.md 5장 8 · 55번).
- * 확인 창에서 할 일은 빼기 하나라 '빼기'를 꽉 찬 파랑으로 둔다(docs/ui-rules.md 2.11). 열면 앞의 '취소'에 포커스가 간다.
+ * 되돌릴 수 없는 일이라 '삭제하기'를 꽉 찬 빨강으로 둔다. 설명 대신 지울 파일 이름만 두고 여백을 줄인 작은 창이다(S15P31D110-345).
+ * 열면 앞의 '취소'에 포커스가 간다.
  * 빼는 동안에는 닫지 않고, 다시 할 수 있는 실패는 창 안에 빨간 문구 한 줄로 알린다(공통 대화상자 확인용 쓰임)
  */
 export function RemoveItemConfirm({
@@ -47,35 +48,38 @@ export function RemoveItemConfirm({
         if (!pending) onOpenChange(next);
       }}
     >
-      <DialogContent onCloseAutoFocus={onCloseAutoFocus}>
+      {/* 확인 창 공통 크기 · 여백과 글자 버튼 (docs/ui-rules.md 2.11, S15P31D110-380) */}
+      <DialogContent size="confirm" onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader showCloseButton={false}>
-          <DialogTitle>파일을 뺄까요?</DialogTitle>
-          <DialogDescription>고른 조건도 함께 지워져요.</DialogDescription>
-        </DialogHeader>
-        <DialogBody className="grid gap-3">
-          {shown && (
-            <p className="rounded-card bg-secondary px-3 py-2.5 text-label">
+          <DialogTitle>파일을 삭제할까요?</DialogTitle>
+          <DialogDescription>
+            {shown && (
               <MiddleTruncate text={shown.file.name} className="font-mono" />
-            </p>
-          )}
-          {error && (
-            // 두 문장이어도 한 줄로 이어 쓴다 (docs/screens.md 5장 57번)
+            )}
+          </DialogDescription>
+        </DialogHeader>
+        {error && (
+          <DialogBody>
+            {/* 두 문장이어도 한 줄로 이어 쓴다 (docs/screens.md 5장 57번) */}
             <p role="alert" className="text-label text-pretty text-danger">
               {error}
             </p>
-          )}
-        </DialogBody>
+          </DialogBody>
+        )}
         <DialogFooter>
           <DialogClose asChild>
-            <Button disabled={pending}>취소</Button>
+            <Button variant="quiet" disabled={pending}>
+              취소
+            </Button>
           </DialogClose>
+          {/* 되돌릴 수 없는 일: 빨간 글자 */}
           <Button
-            variant="primary"
+            variant="quiet-danger"
             loading={pending}
-            loadingText="빼는 중"
+            loadingText="삭제하는 중"
             onClick={onConfirm}
           >
-            빼기
+            삭제하기
           </Button>
         </DialogFooter>
       </DialogContent>

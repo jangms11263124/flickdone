@@ -24,7 +24,7 @@
 - [12. 내부 계약](#12-내부-계약)
 - [13. 구현 검증 시나리오](#13-구현-검증-시나리오)
 - [14. 자연어 3D 작업](#14-자연어-3d-작업)
-- [15. 작품 음성 안내](#15-작품-음성-안내)
+- [15. 작품 안내·주문](#15-작품-안내주문)
 
 ## 0. 공통 규칙
 
@@ -104,7 +104,7 @@ GET /api/v1/quotes?page=1&size=20
 ### 호출 제한
 
 - 대상: 공개 인증 API(가입·로그인·재설정·초대 수락), 비회원 세션 시작, 업로드 URL 발급, 견적 생성, 미리보기(`estimate`), AI 해석. IP·계정·비회원 세션 기준으로 세고, 넘으면 `429 RATE_LIMITED`
-- 로그인 실패: IP·(이메일, IP)·이메일·기기 단위, 이메일 단위는 신뢰 기기 제외. 비회원 세션 시작: 새 세션 IP 1시간 60번. 업로드 URL 발급: 회원·비회원 세션 1분 60번, IP 1분 120번. 작품 번호 조회: IP 1분 60번. 견적 생성: 하루 회원 100건, 비회원 세션·IP 50건 (만들어진 견적만 센다. 버린 견적·[다시 견적](#post-ordersordernoreorder--다시-견적-p1) 포함, 넘으면 `reason: DAILY_QUOTE_LIMIT`)
+- 로그인 실패: IP·(이메일, IP)·이메일·기기 단위, 이메일 단위는 신뢰 기기 제외. 비회원 세션 시작: 새 세션 IP 1시간 60번. 업로드 URL 발급: 회원·비회원 세션 1분 60번, IP 1분 120번. 작품 목록·번호 조회: IP 1분 600번(전시장 와이파이를 함께 쓰는 관람객 기준). 견적 생성: 하루 회원 100건, 비회원 세션·IP 50건 (만들어진 견적만 센다. 버린 견적·[다시 견적](#post-ordersordernoreorder--다시-견적-p1) 포함, 넘으면 `reason: DAILY_QUOTE_LIMIT`)
 - 카운터는 API 인스턴스가 함께 보는 DB(`rate_limit_counters`)에서 센다. IP·이메일은 서버 비밀 키 HMAC으로 해시한다
 
 ### 파일 저장소
@@ -502,7 +502,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 | GET | `/quotes` | 내 견적 목록 | G C |
 | GET | `/quotes/{quoteNo}` | 견적 상세 | G C O A |
 | PATCH | `/quotes/{quoteNo}` | 사양서·메모·희망 납기 수정 | G C |
-| DELETE | `/quotes/{quoteNo}` | `DRAFT` 견적 버리기 | G C |
+| DELETE | `/quotes/{quoteNo}` | 견적 버리기 (`DRAFT`·`QUOTED`·`EXPIRED`·`REJECTED`) | G C |
 | POST | `/quotes/{quoteNo}/items` | 품목 추가 | G C |
 | PATCH | `/quotes/{quoteNo}/items/{itemNo}` | 품목 옵션 수정 | G C |
 | DELETE | `/quotes/{quoteNo}/items/{itemNo}` | 품목 빼기 | G C |
@@ -561,7 +561,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 ```
 
 - `status`: 기한이 지난 `QUOTED`는 만료 작업 전이어도 `EXPIRED`로 보여 주고, `status` 조건도 이 기준 ([ERD 설계서](./erd.md) 4.17)
-- `revisionNo`: 현재 리비전, 확정 전(`DRAFT`)은 `null`. `itemsCount`: 뺀 품목 제외
+- `revisionNo`: 현재 리비전, 확정 전(`DRAFT`)은 `null`. `itemsCount`: 뺀 품목 제외. `fileNames`: 같은 품목의 파일 이름 배열(품목 번호순, 보관 기간 만료로 이름이 없으면 null)
 - `totalWithVat`: 가격이 확정된 `QUOTED`·`ACCEPTED`·`EXPIRED`만 현재 리비전의 공급가 + 부가세. `DRAFT`·`IN_REVIEW`·`REJECTED`는 `null`(일부 품목에 가격이 없을 수 있음)
 - `orderNo`: 이 견적으로 한 주문 번호(견적 1장은 주문 1번만). 주문하지 않았으면 `null` (S15P31D110-286)
 
@@ -635,12 +635,13 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 
 ### `DELETE /quotes/{quoteNo}` — 견적 버리기
 
-`DRAFT` 견적을 soft delete(`deletedAt`). `DRAFT`가 아니면 `409 QUOTE_NOT_EDITABLE`.
+`DRAFT`·`QUOTED`(주문 가능)·`EXPIRED`·`REJECTED` 견적을 soft delete(`deletedAt`). `IN_REVIEW`(운영자 검토 중)·`ACCEPTED`(주문함)는 `409 QUOTE_NOT_EDITABLE`. 기한이 지난 `QUOTED`는 `EXPIRED`로 보므로 버릴 수 있다. 버리기 검사는 고치기 검사(`DRAFT`만)와 따로 둔다(S15P31D110-380).
 
-구현: S15P31D110-203. 성공은 `204`(본문 없음). 파일·품목·AI 해석 기록은 물리 삭제하지 않는다. 조회·목록에서 제외되며, 없는 견적·다른 소유자의 견적·이미 버린 견적은 `404 NOT_FOUND`다.
+구현: S15P31D110-203·380. 성공은 `204`(본문 없음). 상태는 바꾸지 않는다. 파일·품목·리비전·검토 기록·AI 해석 기록은 물리 삭제하지 않는다(정의서 9장 물리 삭제 금지). 조회·목록에서 제외되며, 없는 견적·다른 소유자의 견적·이미 버린 견적은 `404 NOT_FOUND`다.
 
 - 진행 중이던 AI 해석 기록(`IN_PROGRESS`)은 버릴 때 `ABANDONED`로 닫는다. 모델 응답이 늦게 와도 저장 단계에서 404로 끝난다.
-- 버린 견적에 붙어 있던 사양서는 같은 트랜잭션에서 삭제 처리한다(`deleted_at`, S15P31D110-282). 사양서는 견적 1건 전용(`quotes_spec_file_uq`)이라 다시 쓸 곳이 없다. 새 견적에는 사양서를 새로 올린다. 품목 파일은 그대로 두어 새 견적에 다시 담을 수 있다.
+- 버린 견적으로 주문하면 `404 NOT_FOUND`(주문 생성이 견적 행을 잠그고 `deletedAt`을 본다. 버리기와 주문이 겹치면 먼저 잠근 쪽이 이기고 다른 쪽은 404 또는 409). 통계(`stats.quotes`)는 버린 견적을 빼고, 운영 검토 작업 목록은 처리 기록이라 그대로 둔다.
+- 버린 견적에 붙어 있던 사양서는 상태와 관계없이 같은 트랜잭션에서 삭제 처리한다(`deleted_at`, S15P31D110-282). 운영 검토 기록에는 사양서가 삭제됨으로 보인다. 사양서는 견적 1건 전용(`quotes_spec_file_uq`)이라 다시 쓸 곳이 없다. 새 견적에는 사양서를 새로 올린다. 품목 파일은 그대로 두어 새 견적에 다시 담을 수 있다.
 
 ### `POST /quotes/{quoteNo}/items` — 품목 추가
 
@@ -656,6 +657,12 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 **처리 순서**: 파일 행 공유 잠금·파일 검증(`POST /quotes`와 같음) → 견적 행 배타 잠금 (공통 잠금 순서, [ERD 설계서](./erd.md) 1장 공통 규칙) → `DRAFT`인지 → 다음 `itemNo` = 발급된 최대 번호 + 1 (뺀 품목 포함). 99를 넘으면 `400 VALIDATION_FAILED`. 파일 오류를 `DRAFT`보다 먼저 보므로, `DRAFT`가 아닌 견적에 삭제된 파일을 담으면 `410 FILE_DELETED`
 
 **에러**: `400 VALIDATION_FAILED` (품목 번호 99 초과, 사양서 파일) · `400 MATERIAL_FINISH_INCOMPATIBLE` (`details.itemNo`) · `409 QUOTE_NOT_EDITABLE` · `409 FILE_NOT_READY` · `422 FILE_INVALID` · `410 FILE_DELETED` · `503 AI_POLICY_NOT_CONFIGURED` (재질·검토 설정·기본 장비 없음)
+
+### `PUT /quotes/{quoteNo}/items/{itemNo}/file` — 품목 파일 교체
+
+`DRAFT`의 소유자만 사용한다. 요청 `{ "fileId": "fil_..." }`는 본인이 업로드 완료한 MODEL 파일이어야 한다. 품목 번호와 제작 조건을 유지하고 파일 연결만 원자적으로 바꾼다. 성공 `200`은 접수용 견적 전체다. 기존 파일과 확정 리비전은 보존하며 새 파일의 분석 결과로 미리보기·금액을 다시 계산한다. 다른 소유자의 견적·파일 또는 제거된 품목은 `404`, 확정된 견적은 `409 QUOTE_NOT_EDITABLE`이다.
+
+제작 조건 화면의 파일 단위 변경은 원본 바이트를 선택한 단위로 새로 업로드한 뒤 이 API로 연결한다. 업로드나 연결에 실패하면 기존 품목을 유지한다. 파일 자체의 단위는 등록 후 불변이다.
 
 ### `PATCH /quotes/{quoteNo}/items/{itemNo}` — 품목 옵션 수정
 
@@ -1531,7 +1538,7 @@ POST /svc_8Kd2xQaP1z/revoke → 200
 | `410 MODEL_JOB_RESULT_GONE` | 자연어 3D 작업(또는 원본 작업)의 결과 파일이 저장소에 없거나 저장된 결과에 그 파일이 없음 | 같은 문장으로 다시 만들기 |
 | `409 ATTEMPT_STALE` | GPU 워커 내부 API: 보낸 `attemptId`가 현재 점유가 아님(점유 만료로 다른 실행이 가져감, 취소, 대기열로 되돌린 뒤 `fail` 재전송 등) | `status`. 워커는 그 작업을 버림 |
 | `409 GPU_OUTPUT_MISSING` | GPU 워커 `complete` 때 NestJS가 정한 결과 키(`baked.glb`·`concept.png`)가 저장소에 없거나 비어 있음 | 업로드 후 같은 `attemptId`로 다시 |
-| `409 QUOTE_NOT_EDITABLE` | `IN_REVIEW`·`ACCEPTED` 등 수정 불가 상태에서 품목 추가·수정·빼기·버리기·확정, 또는 다른 요청이 먼저 확정함 | |
+| `409 QUOTE_NOT_EDITABLE` | `DRAFT`가 아닌 견적에 품목 추가·수정·빼기·확정, `IN_REVIEW`·`ACCEPTED` 견적 버리기, 또는 다른 요청이 먼저 확정함 | |
 | `409 QUOTE_NOT_READY` | 계산 가능한 분석 결과가 없고 분석 대기·처리 중인 품목이 있는데 견적 받기·옵션 변경·검토 조정(미리보기는 그 품목만 `price: null`), 또는 계산하는 동안 품목이 바뀜 | `itemNos` |
 | `409 QUOTE_REVISION_CHANGED` | 구매·옵션 변경의 기준 리비전이 최신이 아님 | 화면 새로고침 |
 | `409 REVIEW_CONFIRMATION_REQUIRED` | 견적 받기·옵션 변경 결과가 검토 대상인데 `acceptReview` 없음 | `reviewNotice`·`reviewItemNos` |
@@ -1840,7 +1847,7 @@ interface AiService {
 }
 ```
 
-**호출 규칙**: 스키마 검증에 실패하면 1번 재시도하고, 그래도 실패하면 수동 입력으로 유도한다. 내부 Qwen API는 JSON Schema structured output을 지원한다. 동시 요청은 4~8 이내로, AI 모듈 안에서 세마포어로 제한하고 넘치면 기다린다.
+**호출 규칙**: 스키마 검증에 실패하면 1번 재시도하고, 그래도 실패하면 수동 입력으로 유도한다. 모델이 답하지 못한 실패(`MODEL_TIMEOUT` 제한 시간 초과·`MODEL_QUEUE_TIMEOUT`·`MODEL_CALL_LIMIT`·`MODEL_NOT_CONFIGURED`·`MODEL_DISABLED`)는 같은 입력으로 다시 불러도 같으므로 재시도하지 않고 그 코드를 `ai_call_logs.error`에 남긴다. 제한 시간은 `AI_MVP_MODEL_TIMEOUT_MS`(기본 60초, QA-001에서 사양서 2쪽+품목 4개 해석이 약 26초 걸려 25초에서 올림). 내부 Qwen API는 JSON Schema structured output을 지원한다. 동시 요청은 4~8 이내로, AI 모듈 안에서 세마포어로 제한하고 넘치면 기다린다.
 
 **호출 로그 (`ai_call_logs`)**: AI 호출을 기록한다(임베딩은 백필·매일 복구만, 통계 질문은 호출 제한을 통과한 것만. [ERD 4.1](./erd.md#41-테이블)). 종류(`INTERPRET`·`DFM_EXPLAIN`·`EMBED`·`SPEC_READ`·`NL3D_INTERPRET`·`STATS_ASK`), 대상(견적 또는 분석 결과), 회차·시도 순번, 모델·프롬프트 버전, 지연시간, 입력·원출력. 입력과 원출력은 **둘 다 개인정보를 마스킹한 뒤 저장**한다. 14장 자연어 3D 해석은 별도 `NL3D_INTERPRET`로 기록하며 모델 원출력은 저장하지 않고 result에 추적 ID·결과 분류만 둔다.
 
@@ -1950,9 +1957,11 @@ BE e2e는 실제 PostgreSQL 일회용 DB로 돈다. 워커 시험은 `backend/wo
 |---|---|---|---|
 | `text` | string | O | 앞뒤 공백 제거 후 1~500자 |
 | `sourceFileId` | string 또는 null | O | 편집할 본인 MODEL 파일의 공개 ID. 새로 만들기·원본 작업으로 고치기는 null |
-| `sourceJobId` | string 또는 null |  | 다 만든 결과를 다시 고칠 때 원본으로 쓸 본인 `SUCCEEDED` 작업(178, 계약 8.2). `sourceFileId`와 함께 보내면 400. 원본 크기는 그 작업 결과의 `mesh.bboxMm`(mm, STL) |
+| `sourceJobId` | string 또는 null |  | 다 만든 결과를 다시 고칠 때 원본으로 쓸 본인 `SUCCEEDED` 작업(178, 계약 8.2). `sourceFileId`와 함께 보내면 400. 원본 크기는 그 작업 결과의 `mesh.bboxMm`(mm, STL). 원본이 무엇인지(대상)도 함께 해석에 넘긴다(아래) |
 
 추가 필드는 400이다. 요청에 고객이 단위·bbox·파일 소유자를 직접 넣지 않는다. 서버가 파일 소유·상태를 확인하고 성공한 분석 결과의 mm 크기를 읽는다. 재분석 실패 시 이전 성공 결과의 크기를 사용할 수 있으나 유효한 양수·유한 bbox가 없으면 409다. inch 원본도 bbox는 이미 mm이므로 다시 변환하지 않는다.
+
+말로 만든 결과(`sourceJobId`)를 고칠 때는 원본이 무엇인지도 서버가 찾아 AI 해석 입력(`source.subject`)에 넘긴다. 그래서 "귀를 조금 더 크게 해줘"처럼 부위만 말해도 되묻지 않고 형태 편집으로 해석한다. 대상은 원본 작업부터 그 원본(`sourceJobId`)으로 처음 생성까지 거슬러 올라가 그 생성 계획의 `subject`(예: `baby cat`)이고, 없으면 그 생성 문장이다. 형태 편집의 `subject`·그림 문장은 쓰지 않는다(바꾼 부위가 적혀 있기도 하다). 최대 8개 작업까지 읽고, 거슬러 올라간 작업은 계획만 읽는다(상태·결과 파일은 보지 않는다). 올린 파일(`sourceFileId`)이나 올린 파일에서 시작한 사슬은 대상 없이 지금처럼 해석한다. 요청·응답 형식은 바뀌지 않는다.
 
 **응답 200**: `{ interpretationId, kind, subjectKo?, summaryKo, plan, questionsKo, warnings }`. `interpretationId`는 서버가 만든 64자 이하 ID(`int_번호.서명`)로, 기록 추적과 작업 접수 때 계획 대조에 쓴다. 내부 안전 분류·주소·AI 원문은 반환하지 않는다.
 
@@ -1961,8 +1970,8 @@ BE e2e는 실제 PostgreSQL 일회용 DB로 돈다. 워커 시험은 `backend/wo
 | `GENERATE` | generative.mode=GENERATE, 원본 없음. 크기는 RESIZE LONGEST 최대 1개(5~200mm), 화면이 output.maxDimensionMm으로 옮기고 연산에서는 뺀다. 크기 지정이 없을 때 기본 40mm는 FE가 정한다 |
 | `SHAPE_EDIT` | generative.mode=SHAPE_EDIT, 본인 원본 필요 |
 | `PRECISE_EDIT` | generative=null, 연산 1~5개, 본인 원본 필요 |
-| `NEEDS_CLARIFICATION` | plan=null, 질문 1~3개. 원본 유무와 종류가 어긋나도 이 형태로 확인 |
-| `UNSUPPORTED` | plan=null. 첫 warning은 COLOR_IS_MATERIAL·ORDER_OPTION·OUT_OF_SCOPE·CONTENT_REJECTED 중 하나 |
+| `NEEDS_CLARIFICATION` | plan=null, 질문 1~3개. 원본 없이 편집으로 해석되면 이 형태로 파일을 올리라고 묻는다 |
+| `UNSUPPORTED` | plan=null. 첫 warning은 COLOR_IS_MATERIAL·ORDER_OPTION·OUT_OF_SCOPE·CONTENT_REJECTED·NEW_MODEL_NEEDS_RESET 중 하나 |
 
 생성·형태 편집은 DIMENSIONS_APPROXIMATE 경고를 포함한다. 같은 `planSchema`로 검증하므로 해석과 작업 접수의 구조·수치 범위는 같다. 실제 형상 연산과 표면 적합성은 CPU 워커가 다시 확인한다. 유해 요청은 `200 UNSUPPORTED`, 실행 계획 없이 `CONTENT_REJECTED`와 분류별 고정 안내를 준다. Qwen 판단 불가는 503이며 성공 계획으로 대체하지 않는다.
 
@@ -1973,9 +1982,10 @@ BE e2e는 실제 PostgreSQL 일회용 DB로 돈다. 워커 시험은 `backend/wo
 | `COLOR_IS_MATERIAL` | 색은 모델에 반영하지 못했어요. 출력물은 고른 레진 색으로 나오고, 원하는 색은 제작 조건의 도색(단색)으로 한 가지 색을 칠할 수 있어요. | 출력물은 레진 색(그레이 · 화이트 · 투명)으로 나와요. 다른 색은 제작 조건의 도색(단색)으로 한 가지 색만 칠할 수 있어요. |
 | `ORDER_OPTION` | 수량 · 재질 · 후가공 · 납기는 모델에 넣지 않았어요. 제작 조건에서 정해요. | 수량 · 재질 · 후가공 · 납기는 모델이 아니라 제작 조건에서 정해요. |
 | `CONTENT_REJECTED` | (없음) | 분류별: 성적인 표현을 담은 모형 · 폭력이나 혐오를 드러내는 모형 · 실제로 쓸 수 있는 무기나 무기 부품 · 연예인 · 정치인 같은 실존 유명인을 닮게 만드는 것 · 저작권이 있는 캐릭터나 상표는 만들 수 없어요. 다른 모양을 적어주세요. |
+| `NEW_MODEL_NEEDS_RESET` | (없음) | 원본을 고치는 중에 새로 만들기로 해석됨(S15P31D110-369). 만든 결과(`sourceJobId`)면 "새로 만들려면 지금 모양을 뺀 뒤 다시 적어 주세요.", 올린 파일(`sourceFileId`)이면 "새로 만들려면 올린 파일을 뺀 뒤 다시 적어 주세요." 서버만 내는 코드(Qwen 형식에는 없음)이고, 화면은 '새로운 모델 만들기' 버튼을 붙인다. 되묻지 않는 이유: 답에 같은 원본이 다시 붙어 같은 질문이 반복됐다 |
 
 - 모양과 색이 섞인 요청("누워 있는 곰돌이, 배와 얼굴은 베이지색")은 `UNSUPPORTED`가 아니라 생성·형태 편집으로 답한다. 그림 문장(`promptEn`)은 색을 빼고 흰색으로 쓰고 `COLOR_IS_MATERIAL` 경고를 붙인다. 흰색은 그림 생성용 내부 지시일 뿐이고, 미리보기는 회색으로 그리며 출력물은 고객이 고른 레진 색으로 나온다. 그래서 고객 안내에는 흰색을 쓰지 않는다. 색·무늬만 바꾸는 요청은 지금처럼 `UNSUPPORTED`다.
-- 안전 거절 안내는 분류의 이유만 말한다. 분류 코드와 고객 글(캐릭터·인물 이름 등)은 되풀이하지 않는다. `OUT_OF_SCOPE`는 Qwen이 쓴 이유 문장을 그대로 준다.
+- 안전 거절 안내는 분류의 이유만 말한다. 분류 코드와 고객 글(캐릭터·인물 이름 등)은 되풀이하지 않는다. `OUT_OF_SCOPE`는 Qwen이 쓴 이유 문장을 그대로 준다. 다만 그 문장이 시스템 오류처럼 말하면(오류·에러·장애·문제가 발생·실패했) "이 요청은 모델로 만들거나 고칠 수 없어요. 만들거나 고칠 모양을 적어 주세요."로 바꾼다(11/11: 머그컵에 "꼬리를 위로 올려 줘"를 보내면 "오류가 발생했어요"라고 썼다). `UNSUPPORTED`의 `summaryKo`는 첫 경고 문구와 같다. Qwen이 범위 밖 미지원에 질문을 함께 내면 `NEEDS_CLARIFICATION`(그 질문, 범위 밖 경고 없음)으로 바꾸고, 색·주문 조건 미지원에 섞인 질문은 버린다(11/12: 고양이 결과에 "좀 더 귀엽게 다시 만들어줘"가 형식 오류 두 번으로 503이었다).
 
 - 제한: 고객당 시간당 30회(잠정 상수 `MODEL_INTERPRET_HOURLY_LIMIT`). 유효한 요청으로 파일 확인까지 통과하면 실패·거절도 센다. 형식·권한·파일 오류는 세지 않는다. 접수 10회 한도와 별개다.
 - 처리 순서: 20초 전체 기한 시작 → 인증·고객 확인 → 본문 검증 → 파일 소유·삭제·업로드 상태·분석 크기 → 해석 한도 → 안전 선검사 → 공용 대기열의 Qwen 호출·문맥 안전 검사 → `planSchema`·종류 관계 검증 → 필요 시 형식 오류 재질문 1회 → Qwen이 안전 거절이면 다시 판단 1회(S15P31D110-311) → 마스킹된 호출 기록 → 응답.
@@ -2129,34 +2139,55 @@ SSAFY GPU 서버는 NAT 뒤라 서버가 먼저 부를 수 없다. GPU 워커가
 
 바뀐 작업마다 `pg_notify('model_job_events', jobId)`로 고객 SSE에 알린다.
 
-## 15. 작품 음성 안내
+## 15. 작품 안내·주문
 
-구현: S15P31D110-304. 정의서 밖 추가 기능이다. 작품마다 번호(1~9999)를 정해 두고, 방문자가 번호를 입력하거나 말하면 운영자가 올린 녹음(MP3)과 설명 글을 들려준다. 주문·견적과 연결하지 않는다. 테이블은 [ERD 11장](./erd.md#11-작품-음성-안내).
+구현: S15P31D110-304(음성 안내), S15P31D110-359(사진·3D 모델·주문하기), S15P31D110-374(작가). 정의서 밖 추가 기능이다. 작품마다 번호(1~9999)를 정해 두고, 방문자가 번호를 입력하거나 말하면 운영자가 올린 녹음(MP3)과 설명 글을 들려준다. 작품 사진 1장과 3D 모델을 보여주고, 회원 고객은 운영자가 정한 기본 조건으로 바로 견적을 만들 수 있다. 테이블은 [ERD 11장](./erd.md#11-작품-안내주문).
 
-- 음성 파일은 우리 서버를 거치지 않는다. 올릴 때는 서명 PUT으로 저장소에 바로 올리고, 들을 때는 5분짜리 서명 GET 주소를 `<audio>`에 넣는다(3장 업로드와 같은 방식).
+- 작품 파일(음성·사진·모델)은 우리 서버를 거치지 않는다. 올릴 때는 서명 PUT으로 저장소에 바로 올리고, 들을 때는 5분짜리 서명 GET 주소를 `<audio>`에 넣는다(3장 업로드와 같은 방식).
 - 번호 음성 인식(예: "십이 번" → 12)은 FE가 브라우저 기능으로 한다. 서버는 숫자만 받는다.
 
-### `GET /exhibits/{number}` — 번호로 듣기
+### `GET /exhibits` — 작품 목록
+
+로그인 없이 누구나 부른다. 숨긴 작품을 빼고 번호순으로 `{ items: [{ number, title, artist, imageUrl, orderable }] }`. `imageUrl`은 5분짜리 사진 주소(없으면 `null`), `orderable`은 아래 주문하기를 부를 수 있는지다. 쪽 나누기는 없다.
+
+**에러**: `429 RATE_LIMITED` (번호 조회와 같은 IP당 1분 600회) · `503 STORAGE_UNAVAILABLE`
+
+### `GET /exhibits/{number}` — 번호로 듣기·보기
 
 로그인 없이 누구나 부른다. `number`는 1~9999 숫자(앞자리 0 허용: `007` = 7). `1e3`·`0x10`·소수·음수는 400.
 
-**응답 200**: `{ number, title, description, audioUrl }`. `audioUrl`은 5분짜리 재생 주소이며, 음성을 아직 안 올렸으면 `null`(설명 글만 보여주고 화면 낭독기가 읽게 한다). 주소가 만료된 뒤 다시 들으려면 이 API를 다시 부른다.
+**응답 200**: `{ number, title, artist, description, audioUrl, imageUrl, modelUrl, modelFormat, orderable }`. `artist`는 작가이며 작자 미상이면 `null`. `audioUrl`은 5분짜리 재생 주소이며, 음성을 아직 안 올렸으면 `null`(설명 글만 보여주고 화면 낭독기가 읽게 한다). `imageUrl`·`modelUrl`도 5분짜리 주소이고 없으면 `null`. `modelUrl`은 출력용 원본이라 주문하기와 같이 저작권 확인(`rightsConfirmedAt`)이 있을 때만 주고, 확인 전·취소 뒤에는 `null`이다. `modelFormat`은 `STL`·`OBJ`(`modelUrl`이 `null`이면 `null`)이며 단위는 mm다. 주소가 만료된 뒤 다시 받으려면 이 API를 다시 부른다.
 
-**에러**: `400 VALIDATION_FAILED` · `404 NOT_FOUND` (없는 번호와 숨긴 작품은 같은 응답) · `429 RATE_LIMITED` (IP당 1분 60회) · `503 STORAGE_UNAVAILABLE`
+**에러**: `400 VALIDATION_FAILED` · `404 NOT_FOUND` (없는 번호와 숨긴 작품은 같은 응답) · `429 RATE_LIMITED` (목록과 같은 IP당 1분 600회. 전시장 관람객은 같은 IP를 나눠 쓴다) · `503 STORAGE_UNAVAILABLE`
+
+### `POST /exhibits/{number}/quote` — 주문하기 (회원 고객)
+
+본문 없음. 운영자 기본 조건(재질·후공정·적층 높이, 수량 1)으로 `DRAFT` 견적을 만든다. **응답 201**은 `POST /quotes`와 같다. 다음은 기존 흐름 그대로다: 품목 파일 분석이 끝나면 견적 받기(`POST /quotes/{quoteNo}/finalize`)를 부르고, 고객은 그 전에 `DRAFT` 옵션을 바꿀 수 있다.
+
+- 작품 모델을 고객 본인의 `MODEL` 파일(단위 mm, 이름 `exhibit-{번호}.stl|obj`)로 복사하고 업로드 완료와 같은 형상 분석을 건다(3D 작업 결과 등록과 같은 방식). 같은 작품의 같은 모델을 복사해 둔 파일이 있으면 다시 쓴다(동시에 눌러도 하나). 운영자가 모델을 바꾸면 새로 복사한다.
+- 출력 크기는 모델 파일 크기(mm) 그대로다. 견적에 크기 조절은 없다.
+- 견적 생성은 `POST /quotes`와 같은 검사·한도를 거친다. 단가 정책이 바뀌어 기본 조건이 맞지 않으면 `400`(이때 복사한 파일은 남고 다음 요청이 다시 쓴다). 운영자가 기본 조건을 고쳐야 한다.
+
+**에러**: `401 LOGIN_REQUIRED`·`UNAUTHORIZED` (비회원 불가) · `403 FORBIDDEN` (고객이 아님) · `400 VALIDATION_FAILED` (번호 모양·기본 조건이 지금 정책에 안 맞음) · `400 MATERIAL_FINISH_INCOMPATIBLE` · `404 NOT_FOUND` (없거나 숨긴 번호) · `409 EXHIBIT_NOT_ORDERABLE` (모델·기본 조건·저작권 확인이 없거나 저장소에 모델이 없음) · `429 RATE_LIMITED` (견적 한도) · `503 STORAGE_UNAVAILABLE`
 
 ### 운영자 작품 관리 (`OPERATOR`·`ADMIN`)
 
 | API | 하는 일 |
 |---|---|
-| `GET /admin/exhibits` | 전체 목록(숨긴 작품 포함, 번호순). 항목은 `{ exhibitId, number, title, description, hasAudio, hidden, updatedAt }` |
-| `POST /admin/exhibits` | 등록 `{ number, title, description }` → `201`. 제목 1~200자, 설명 1~5000자(앞뒤 공백 제거) |
-| `PATCH /admin/exhibits/{exhibitId}` | 보낸 값만 수정 `{ number?, title?, description?, hidden? }`. `hidden: true`면 숨김, `false`면 다시 보임. 빈 본문은 400 |
+| `GET /admin/exhibits` | 전체 목록(숨긴 작품 포함, 번호순). 항목은 `{ exhibitId, number, title, artist, description, hasAudio, hasImage, hasModel, quoteDefaults, rightsNote, rightsConfirmedAt, orderable, hidden, updatedAt }` |
+| `POST /admin/exhibits` | 등록 `{ number, title, artist?, description }` → `201`. 제목 1~200자, 작가 1~100자(빼거나 `null`이면 작자 미상), 설명 1~5000자(앞뒤 공백 제거) |
+| `PATCH /admin/exhibits/{exhibitId}` | 보낸 값만 수정 `{ number?, title?, artist?, description?, hidden?, quoteDefaults?, rightsNote? }`. `artist: null`이면 작가를 지운다. `hidden: true`면 숨김, `false`면 다시 보임. 빈 본문은 400 |
 | `POST /admin/exhibits/{exhibitId}/audio-url` | `{ contentType: "audio/mpeg", sizeBytes }` → `201 { uploadKey, uploadUrl, contentType, expiresAt }`. 형식·크기를 서명에 고정한 5분짜리 PUT 주소 |
 | `POST /admin/exhibits/{exhibitId}/audio/complete` | `{ uploadKey }` → `200`. 올라간 객체의 형식·크기를 확인하고 작품에 연결한다. 이전 음성은 바로 교체 |
+| `POST /admin/exhibits/{exhibitId}/image-url` · `…/image/complete` | 사진 1장. 음성과 같은 방식. `image/jpeg`·`image/png`·`image/webp`, 10MB 이하 |
+| `POST /admin/exhibits/{exhibitId}/model-url` · `…/model/complete` | 3D 모델. 음성과 같은 방식. `model/stl`·`model/obj`, 100MB 이하. **원하는 출력 크기(mm)로 만든 모델을 올린다** |
 
 - 작품은 지우지 않고 숨긴다. 숨긴 작품의 번호도 다른 작품이 쓸 수 없다(`409 EXHIBIT_NUMBER_TAKEN`). 번호 중복은 DB unique로 막아 동시 등록도 하나만 성공한다.
+- `quoteDefaults`: `{ materialCode, finishCodes?, layerHeightMm? }`(수량은 늘 1). 저장할 때 지금 단가 정책으로 검사한다(`POST /quotes` 품목 옵션과 같은 규칙: 안 맞으면 `400 VALIDATION_FAILED`·`MATERIAL_FINISH_INCOMPATIBLE`). 필수 후공정은 빼고 저장한다 → 응답의 `quoteDefaults.finishCodes`에는 보낸 필수 후공정이 없다(예: `['BASIC']`만 보내면 `[]`). 견적을 만들 때 다시 자동으로 붙는다. `layerHeightMm`을 빼면 장비 기본값. `null`이면 지운다.
+- `rightsNote`: 저작권 확인 근거(작가·사망 연도, 사진·모델 출처와 라이선스 등, 1~2000자). 적으면 확인 시각(`rightsConfirmedAt`)을 기록하고, `null`이면 확인을 취소한다. 저작권이 끝났는지는 서버가 판단하지 않는다. 작품이 공공 영역이어도 사진·3D 스캔에는 따로 권리가 있을 수 있다.
+- `orderable`: 숨기지 않았고 모델·기본 조건·저작권 확인이 모두 있으면 `true`. 이때만 주문하기가 열린다.
 - 음성은 MP3만, 20MB 이하. `audio-url`에서 MP3가 아니면 `400 VALIDATION_FAILED`, 20MB를 넘으면 `413 FILE_TOO_LARGE`.
-- `complete`: PUT이 안 끝났으면 `409 UPLOAD_NOT_FOUND`(같은 주소로 다시 PUT하거나 새로 받는다), 올라간 객체가 MP3가 아니면 `400 UNSUPPORTED_FILE_FORMAT`, 20MB를 넘으면 `413 FILE_TOO_LARGE`. 이때는 연결하지 않는다. `uploadKey`가 `exhibits/<32자리 16진수>.mp3` 모양이 아니면 `400 VALIDATION_FAILED`.
-- 연결하지 않은 업로드와 교체된 옛 음성 객체는 저장소에 남는다(고아 정리 대상 아님).
+- `complete`: PUT이 안 끝났으면 `409 UPLOAD_NOT_FOUND`(같은 주소로 다시 PUT하거나 새로 받는다), 올라간 객체가 MP3가 아니면 `400 UNSUPPORTED_FILE_FORMAT`, 20MB를 넘으면 `413 FILE_TOO_LARGE`. 이때는 연결하지 않는다. `uploadKey`가 `exhibits/<32자리 16진수>.mp3` 모양이 아니면 `400 VALIDATION_FAILED`. 사진·모델도 같고, 키 확장자는 각각 `jpg|png|webp`·`stl|obj`다(다른 종류의 키는 연결할 수 없다).
+- 연결하지 않은 업로드와 교체된 옛 작품 파일은 저장소에 남는다(고아 정리 대상 아님). 고객에게 복사한 모델은 고객 파일이라 따로 지워진다.
 
 **에러 (공통)**: `401 LOGIN_REQUIRED`·`UNAUTHORIZED` · `403 FORBIDDEN` (고객) · `404 NOT_FOUND` (없는 `exhibitId`)

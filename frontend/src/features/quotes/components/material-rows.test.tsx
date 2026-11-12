@@ -141,7 +141,7 @@ describe('MaterialRows', () => {
     });
   });
 
-  it('조건을 멈추고 1초 뒤 보이는 줄만 그 재질일 때 견적 합계를 부르고 기준을 적는다', async () => {
+  it('조건을 멈추고 1초 뒤 보이는 줄만 그 재질일 때 견적 합계를 부르고, 고른 재질은 합계 · 다른 재질은 차이로 적는다', async () => {
     const calls = fakeBackend({ [ESTIMATE]: priced });
     show();
 
@@ -154,10 +154,19 @@ describe('MaterialRows', () => {
     const tough = within(
       screen.getByRole('radio', { name: /^고강도\(Tough\)/ }).closest('label')!,
     );
-    expect(tough.getByText('28,000원')).toBeTruthy();
+    // 고른 스탠다드 그레이는 합계(20,000원), 고강도는 그 차이 (S15P31D110-345)
+    expect(screen.getByText('20,000원')).toBeTruthy();
+    expect(tough.getByText('+8,000원')).toBeTruthy();
+    // 기준 글은 화면에 쓰지 않고(아래 바 합계 · + · −가 말해 준다) 화면 읽기에서만 재질마다 설명으로 읽는다
+    const basis = screen.getByText(
+      '고른 재질은 예상 금액 합계, 다른 재질은 바뀌는 금액 · 부가세 포함',
+    );
+    expect(basis.className).toContain('sr-only');
     expect(
-      screen.getByText('재질마다 예상 금액 합계 · 부가세 포함'),
-    ).toBeTruthy();
+      screen
+        .getByRole('radio', { name: /^고강도\(Tough\)/ })
+        .getAttribute('aria-describedby'),
+    ).toContain(basis.id);
     // 고강도는 도색 · 고정밀을 못 써서 빼고 부른다
     const sent = calls
       .filter((c) => `${c.method} ${c.path}` === ESTIMATE)
@@ -174,7 +183,7 @@ describe('MaterialRows', () => {
     fireEvent.click(screen.getByRole('button', { name: '다른 재질 보기' }));
     await settle();
     expect(countCalls(calls, ESTIMATE)).toBe(4);
-    expect(screen.getByText('22,000원')).toBeTruthy();
+    expect(screen.getByText('+2,000원')).toBeTruthy();
   });
 
   it('분석이 끝나지 않았거나 수량이 없으면 부르지 않는다', async () => {
@@ -210,7 +219,7 @@ describe('MaterialRows', () => {
     expect(countCalls(calls, ESTIMATE)).toBe(3);
     await settle(1000);
     expect(countCalls(calls, ESTIMATE)).toBe(6);
-    expect(screen.getByText('28,000원')).toBeTruthy();
+    expect(screen.getByText('+8,000원')).toBeTruthy();
   });
 
   it('금액을 받지 못하면(실패 · price=null) 그 줄을 비우고 3초 뒤 한 번만 다시 부른다', async () => {
@@ -240,7 +249,7 @@ describe('MaterialRows', () => {
 
     await settle(MATERIAL_PRICE_RETRY_MS);
     expect(countCalls(calls, ESTIMATE)).toBe(5);
-    expect(row(/^스탠다드 화이트/).getByText('21,000원')).toBeTruthy();
+    expect(row(/^스탠다드 화이트/).getByText('+1,000원')).toBeTruthy();
     // 한 번 더 실패하면 그대로 비워 두고 더 부르지 않는다
     await settle(MATERIAL_PRICE_COOLDOWN_MS);
     expect(toughFails).toBe(2);
@@ -291,6 +300,9 @@ describe('MaterialRows', () => {
     expect(countCalls(calls, ESTIMATE)).toBe(2);
     expect(sentMaterials(calls)).toEqual(['STD_WHITE', 'TOUGH']);
     expect(screen.getByText('19,500원')).toBeTruthy();
+    // 다른 재질은 고른 재질 합계와의 차이
+    expect(screen.getByText('+1,500원')).toBeTruthy();
+    expect(screen.getByText('+8,500원')).toBeTruthy();
   });
 
   it('다른 품목 조건을 함께 보내고, 다른 품목이 바뀌면 다시 부른다', async () => {
@@ -349,13 +361,33 @@ describe('MaterialRows', () => {
     expect(screen.queryByText(/부가세 포함/)).toBeNull();
   });
 
+  it('칩에서 금액 줄이 없으면(다른 파일 분석을 기다림) 빈 자리를 남기지 않고 칩을 낮추고, 금액이 오면 두 줄 높이(52px)로 둔다', async () => {
+    fakeBackend({ [ESTIMATE]: priced });
+    show({ layout: 'chips', priceContext: { ...ALONE, waiting: true } });
+    await settle();
+    const chip = (name: string) =>
+      screen.getByRole('radio', { name }).closest('label')!;
+    expect(chip('스탠다드 화이트').className).toContain('min-h-12');
+    expect(chip('스탠다드 화이트').className).not.toContain('min-h-13');
+
+    cleanup();
+    show({
+      layout: 'chips',
+      selectedPrice: { kind: 'price', amount: 19_500, partial: false },
+    });
+    await settle();
+    expect(chip('스탠다드 화이트').className).toContain('min-h-13');
+  });
+
   it('금액을 정하지 못한 다른 파일이 빠진 합계면 지금까지 합계라고 적는다', async () => {
     fakeBackend({ [ESTIMATE]: (call) => priced(call, true) });
     show();
     await settle();
-    expect(screen.getByText('28,000원')).toBeTruthy();
+    expect(screen.getByText('+8,000원')).toBeTruthy();
     expect(
-      screen.getByText('재질마다 지금까지 예상 금액 · 부가세 포함'),
+      screen.getByText(
+        '고른 재질은 지금까지 예상 금액, 다른 재질은 바뀌는 금액 · 부가세 포함',
+      ),
     ).toBeTruthy();
   });
 
@@ -368,7 +400,7 @@ describe('MaterialRows', () => {
 
     cleanup();
     show({ priceCache: cache });
-    expect(screen.getByText('28,000원')).toBeTruthy();
+    expect(screen.getByText('+8,000원')).toBeTruthy();
     expect(screen.queryByText('계산 중')).toBeNull();
     await settle();
     expect(countCalls(calls, ESTIMATE)).toBe(3);

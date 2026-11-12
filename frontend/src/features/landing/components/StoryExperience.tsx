@@ -1,14 +1,30 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import Link from 'next/link';
+
+import { FlickdoneLogo } from '@/components/layout/flickdone-logo';
+import { useSession } from '@/features/auth/hooks/use-session';
+import { LOGIN_PATH } from '@/features/auth/utils/login-redirect';
 
 import type { SceneResult } from './ChamberScene';
 import styles from './StoryExperience.module.css';
 
 const QUOTE_START = '/quote/new';
+// 푸터 링크는 오리누 회사 사이트 푸터와 같다(그 사이트 메뉴 열은 이 서비스와 무관해 뺐다)
+const COMPANY_LINKS = [
+  { label: 'orinu.ai', href: 'https://orinu.ai' },
+  { label: 'LinkedIn', href: 'https://www.linkedin.com/company/orinu-ai/' },
+  { label: 'Instagram', href: 'https://www.instagram.com/orinu.ai/' },
+];
+const POLICY_LINKS = [
+  { label: '개인정보처리방침', href: 'https://orinu.org/ko/privacy' },
+  { label: '이용약관', href: 'https://orinu.org/ko/terms' },
+  { label: '접근성 선언', href: 'https://orinu.org/ko/accessibility' },
+];
 
 const SHOTS = [
   {
@@ -57,19 +73,33 @@ const smooth = (n: number) => {
 const between = (p: number, a: number, b: number) => smooth((p - a) / (b - a));
 const chapterAt = (p: number) =>
   p < 0.18 ? 0 : p < 0.36 ? 1 : p < 0.55 ? 2 : p < 0.74 ? 3 : p < 0.94 ? 4 : 5;
+// 각 장면이 화면에 오는 문서 스크롤 위치
+const stopsY = (section: HTMLElement | null, stage: HTMLElement | null) => {
+  if (!section) return null;
+  const top = section.getBoundingClientRect().top + window.scrollY,
+    run = section.offsetHeight - (stage?.offsetHeight ?? window.innerHeight);
+  return SHOTS.map((s) => Math.round(top + run * s.p));
+};
+const scrollMotion = (): ScrollBehavior =>
+  matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
 
 export function StoryExperience() {
   const section = useRef<HTMLElement>(null),
     stage = useRef<HTMLDivElement>(null),
     progress = useRef(0),
-    meter = useRef<HTMLSpanElement>(null);
+    meter = useRef<HTMLSpanElement>(null),
+    shown = useRef({ chapter: 0, moving: false });
+  const { status, user } = useSession();
+  // 로그인을 확인하는 동안과 로그인한 뒤에는 '로그인'을 두지 않는다(고객 머리글과 같다)
+  const guest = status !== 'loading' && !user;
   const [chapter, setChapter] = useState(0),
     [moving, setMoving] = useState(false),
     [sceneStatus, setSceneStatus] = useState<SceneResult | 'loading'>(
       'loading',
     );
   useEffect(() => {
-    const update = () => {
+    // sync: 스크롤·크기 바꿈 이벤트에서만 true. 처음 한 번은 effect 안이라 flushSync를 쓸 수 없다
+    const update = (sync: boolean) => {
       const el = section.current;
       if (!el) return;
       const p = clamp(
@@ -81,20 +111,28 @@ export function StoryExperience() {
           ),
       );
       progress.current = p;
-      setChapter((old) => {
-        const next = chapterAt(p);
-        return old === next ? old : next;
-      });
       const copyOpacity =
         p < 0.82
           ? 1
           : p < 0.94
             ? 1 - between(p, 0.82, 0.86)
             : between(p, 0.94, 0.97);
-      setMoving((old) => {
-        const next = copyOpacity < 0.05;
-        return old === next ? old : next;
-      });
+      const nextChapter = chapterAt(p),
+        nextMoving = copyOpacity < 0.05;
+      // 문구는 스크롤한 그 프레임에 바로 바꾼다. 미루면 링크로 맨 위에 올라왔을 때
+      // 한 프레임 동안 끝 장면 문구가 비친다.
+      if (
+        nextChapter !== shown.current.chapter ||
+        nextMoving !== shown.current.moving
+      ) {
+        shown.current = { chapter: nextChapter, moving: nextMoving };
+        const apply = () => {
+          setChapter(nextChapter);
+          setMoving(nextMoving);
+        };
+        if (sync) flushSync(apply);
+        else apply();
+      }
       stage.current?.style.setProperty('--copy-opacity', String(copyOpacity));
       stage.current?.style.setProperty(
         '--device-opacity',
@@ -102,28 +140,188 @@ export function StoryExperience() {
       );
       if (meter.current) meter.current.style.transform = `scaleX(${p})`;
     };
-    update();
-    window.addEventListener('scroll', update, { passive: true });
-    window.addEventListener('resize', update);
+    const onScroll = () => update(true);
+    update(false);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
     return () => {
-      window.removeEventListener('scroll', update);
-      window.removeEventListener('resize', update);
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+    };
+  }, []);
+  // 여정 구간에서는 휠·스와이프·키 한 번에 장면 하나씩 넘긴다.
+  // 첫 장면 위, 마지막 장면 아래는 평소처럼 스크롤된다.
+  useEffect(() => {
+    const stops = () => stopsY(section.current, stage.current);
+    let lockUntil = 0,
+      lastWheel = 0,
+      prevWheel = 0,
+      pushed = 0,
+      stepped = false,
+      touchY: number | null = null,
+      touchFree = false,
+      fromBelow = false,
+      settleTimer = 0;
+    // dir 쪽으로 넘어갈 장면 위치. 여정 밖이면 null(평소 스크롤).
+    // reach는 이번 입력이 그냥 스크롤했을 때 움직일 거리.
+    const targetFor = (dir: 1 | -1, reach: number) => {
+      const ys = stops();
+      if (!ys) return null;
+      const y = window.scrollY,
+        first = ys[0],
+        last = ys[ys.length - 1];
+      if (dir > 0)
+        return y < first - 2 || y >= last - 2
+          ? null
+          : (ys.find((v) => v > y + 2) ?? null);
+      if (y <= first + 2) return null;
+      // 아래 안내에서 올라오다 여정에 닿으면 마지막 장면에 먼저 멈춘다.
+      if (y > last + 2) return y - reach <= last + 2 ? last : null;
+      return [...ys].reverse().find((v) => v < y - 2) ?? null;
+    };
+    const jump = (top: number) => {
+      stepped = true;
+      if (performance.now() < lockUntil) return;
+      lockUntil = performance.now() + 700;
+      window.scrollTo({ top, behavior: scrollMotion() });
+    };
+    const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || Math.abs(e.deltaY) < Math.abs(e.deltaX)) return;
+      const now = performance.now(),
+        unit =
+          e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1,
+        amount = Math.abs(e.deltaY * unit);
+      // 160ms 넘게 쉬면 새 손짓으로 본다.
+      if (now - lastWheel > 160) {
+        stepped = false;
+        prevWheel = 0;
+        pushed = 0;
+      }
+      // 트랙패드 관성은 값이 점점 작아진다. 손을 뗀 뒤 남은 움직임으로 장면을 더 넘기지 않는다.
+      const coasting =
+        amount < prevWheel || (amount === prevWheel && amount < 40);
+      lastWheel = now;
+      prevWheel = amount;
+      const busy = now < lockUntil,
+        top = targetFor(e.deltaY > 0 ? 1 : -1, amount);
+      if (top === null) {
+        // 06으로 넘긴 손짓의 남은 움직임은 삼켜 06에 머문다. 계속 굴리면 아래로 내려간다.
+        if (stepped && (busy || coasting)) e.preventDefault();
+        return;
+      }
+      e.preventDefault();
+      if (busy) {
+        pushed = 0;
+        return;
+      }
+      // 계속 굴리는 중이면 앞 장면으로 다 옮겨 간 뒤 다음 장면으로 이어 넘긴다.
+      if (stepped) {
+        if (coasting) return;
+        pushed += amount;
+        if (pushed < 100) return;
+      }
+      pushed = 0;
+      jump(top);
+    };
+    const onTouchStart = (e: TouchEvent) => {
+      touchY = e.touches[0].clientY;
+      stepped = false;
+      const ys = stops();
+      // 여정 아래에서 시작한 손짓은 브라우저 스크롤에 맡기되, 여정에 들어오면 06에서 멈춘다(holdAtLast).
+      touchFree = !ys || window.scrollY > ys[ys.length - 1] + 2;
+      fromBelow = !!ys && touchFree;
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      if (touchY === null || touchFree || e.touches.length > 1) return;
+      if (stepped) return e.preventDefault();
+      const dy = touchY - e.touches[0].clientY;
+      // 10px 전에는 탭일 수 있어 아무것도 하지 않는다(브라우저도 아직 스크롤 전).
+      if (Math.abs(dy) < 10) return;
+      const top = targetFor(dy > 0 ? 1 : -1, 0);
+      if (top === null) return;
+      e.preventDefault();
+      if (Math.abs(dy) >= 40) jump(top);
+    };
+    const onTouchEnd = () => {
+      touchY = null;
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+      const el = e.target instanceof Element ? e.target : null;
+      if (el?.closest('input, textarea, select, [contenteditable="true"]'))
+        return;
+      if (e.key === ' ' && el?.closest('button, a')) return;
+      const down =
+        e.key === 'ArrowDown' ||
+        e.key === 'PageDown' ||
+        (e.key === ' ' && !e.shiftKey);
+      const up = e.key === 'ArrowUp' || e.key === 'PageUp' || e.key === ' ';
+      if (!down && !up) return;
+      const top = targetFor(down ? 1 : -1, window.innerHeight);
+      if (top === null) return;
+      e.preventDefault();
+      stepped = false;
+      jump(top);
+    };
+    // 아래 안내에서 시작한 스와이프(손을 뗀 뒤 관성 포함)가 여정에 들어오면 06에 붙잡아 둔다.
+    // 스크롤 중인 touchmove는 막을 수 없어(cancelable=false) 스크롤 위치를 06으로 되돌린다.
+    // 문구가 06으로 그려지도록 진행도 계산(bubble 단계 scroll)보다 먼저 돈다(capture).
+    const holdAtLast = () => {
+      if (!fromBelow) return;
+      const ys = stops();
+      if (!ys) return;
+      const last = ys[ys.length - 1];
+      if (window.scrollY >= last - 2) return;
+      stepped = true;
+      window.scrollTo({ top: last, behavior: 'instant' });
+    };
+    // 스크롤바를 끌거나 관성으로 장면 사이에 멈추면 가장 가까운 장면에 맞춘다.
+    const settle = () => {
+      // 손을 뗀 뒤 스크롤이 끝나면 아래에서 올라온 손짓도 끝난 것이다.
+      if (touchY === null) fromBelow = false;
+      const ys = stops();
+      if (!ys || touchY !== null) return;
+      const y = window.scrollY;
+      if (y <= ys[0] + 2 || y >= ys[ys.length - 1] - 2) return;
+      const near = ys.reduce((a, b) =>
+        Math.abs(b - y) < Math.abs(a - y) ? b : a,
+      );
+      if (Math.abs(near - y) > 2)
+        window.scrollTo({ top: near, behavior: scrollMotion() });
+    };
+    const onScroll = () => {
+      window.clearTimeout(settleTimer);
+      settleTimer = window.setTimeout(settle, 180);
+    };
+    const hasScrollEnd = 'onscrollend' in window;
+    window.addEventListener('wheel', onWheel, { passive: false });
+    window.addEventListener('touchstart', onTouchStart, { passive: true });
+    window.addEventListener('touchmove', onTouchMove, { passive: false });
+    window.addEventListener('touchend', onTouchEnd);
+    window.addEventListener('touchcancel', onTouchEnd);
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('scroll', holdAtLast, {
+      capture: true,
+      passive: true,
+    });
+    if (hasScrollEnd) window.addEventListener('scrollend', settle);
+    else window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.clearTimeout(settleTimer);
+      window.removeEventListener('wheel', onWheel);
+      window.removeEventListener('touchstart', onTouchStart);
+      window.removeEventListener('touchmove', onTouchMove);
+      window.removeEventListener('touchend', onTouchEnd);
+      window.removeEventListener('touchcancel', onTouchEnd);
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('scroll', holdAtLast, { capture: true });
+      window.removeEventListener('scrollend', settle);
+      window.removeEventListener('scroll', onScroll);
     };
   }, []);
   const go = (index: number) => {
-    const el = section.current;
-    if (!el) return;
-    const top =
-      el.getBoundingClientRect().top +
-      scrollY +
-      (el.offsetHeight - (stage.current?.offsetHeight ?? window.innerHeight)) *
-        SHOTS[index].p;
-    window.scrollTo({
-      top,
-      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches
-        ? 'instant'
-        : 'smooth',
-    });
+    const ys = stopsY(section.current, stage.current);
+    if (ys) window.scrollTo({ top: ys[index], behavior: scrollMotion() });
   };
   const shot = SHOTS[chapter],
     finish = chapter === 5;
@@ -133,15 +331,15 @@ export function StoryExperience() {
         서비스 안내로 건너뛰기
       </a>
       <header className={styles.header}>
-        <a href="#top" className={styles.wordmark} aria-label="flickdone 홈">
-          flickdone
+        <a href="#top" className={styles.logoLink} aria-label="flickdone 홈">
+          <FlickdoneLogo className={styles.logo} />
         </a>
         <nav aria-label="주 메뉴">
           <a href="#journey">출력의 여정</a>
           <a href="#make">제작 안내</a>
           <a href="#process">이용 방법</a>
           <Link href="/orders">내 주문·견적</Link>
-          <Link href="/login">로그인</Link>
+          {guest && <Link href={LOGIN_PATH}>로그인</Link>}
         </nav>
         <Link className={styles.quoteButton} href={QUOTE_START}>
           견적 시작하기 <span aria-hidden="true">↗</span>
@@ -298,11 +496,69 @@ export function StoryExperience() {
         </section>
       </main>
       <footer className={styles.footer}>
-        <a href="#top" className={styles.wordmark}>
-          flickdone
-        </a>
-        <p>아이디어에서 실물까지.</p>
-        <small>© 2026 ORINU</small>
+        <div className={styles.footerTop}>
+          <div className={styles.footerBrand}>
+            <a
+              href="#top"
+              className={styles.logoLink}
+              aria-label="flickdone 맨 위로"
+            >
+              <FlickdoneLogo className={styles.footerLogo} />
+            </a>
+            <p>아이디어에서 실물까지.</p>
+            <ul className={styles.footerLinks} aria-label="오리누 채널">
+              {COMPANY_LINKS.map((link) => (
+                <li key={link.href}>
+                  <a href={link.href}>
+                    {link.label} <span aria-hidden="true">↗</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <section
+            className={styles.footerVisit}
+            aria-labelledby="footer-visit"
+          >
+            <h2 id="footer-visit">찾아오는 길</h2>
+            <address>
+              경기도 화성시 동탄첨단산업1로 57, 511호
+              <br />
+              (영천동, 화성시 창업지원 플랫폼 플러스)
+            </address>
+            <p className={styles.footerNote}>
+              입차 시 인터폰을 누르고 오리누 방문을 말씀해 주세요. 주차비는
+              무료입니다.
+            </p>
+            <a href="https://naver.me/GypcRgYX">
+              주차 안내 지도 보기 <span aria-hidden="true">↗</span>
+            </a>
+          </section>
+          <section
+            className={styles.footerCompany}
+            aria-labelledby="footer-company"
+          >
+            <h2 id="footer-company">사업자 정보</h2>
+            <dl>
+              <dt>상호명</dt>
+              <dd>오리누 주식회사</dd>
+              <dt>대표자</dt>
+              <dd>구본경</dd>
+              <dt>사업자등록번호</dt>
+              <dd>441-87-03378</dd>
+            </dl>
+          </section>
+        </div>
+        <div className={styles.footerBottom}>
+          <small>© 2026 orinu Inc. All rights reserved.</small>
+          <ul aria-label="정책">
+            {POLICY_LINKS.map((link) => (
+              <li key={link.href}>
+                <a href={link.href}>{link.label}</a>
+              </li>
+            ))}
+          </ul>
+        </div>
       </footer>
     </div>
   );

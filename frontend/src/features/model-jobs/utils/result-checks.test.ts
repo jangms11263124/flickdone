@@ -28,7 +28,7 @@ describe('resultChecks', () => {
         key: 'unmeasured',
         tone: 'info',
         text: '일부 항목은 견적 단계에서 다시 확인해요',
-        detail: '확인하지 못함 · 미세 피처',
+        detail: '확인하지 못함 · 가는 돌출부',
       },
     ]);
   });
@@ -137,7 +137,7 @@ describe('resultChecks', () => {
       '얇은 부분이 있어요 · 가장 얇은 곳 0.45mm',
       '아주 가는 부분이 있어요',
       '받침이 필요한 면이 많아요 · 후처리 비용이 조금 올라가요',
-      '밀폐 공동 · 견적 단계에서 다시 확인해요',
+      '막힌 내부 공간 · 견적 단계에서 다시 확인해요',
     ]);
   });
 
@@ -154,7 +154,7 @@ describe('resultChecks', () => {
       warnings: [],
     });
     expect(resultChecks(result).at(-1)?.detail).toBe(
-      '확인하지 못함 · 최소 벽 두께 · 미세 피처',
+      '확인하지 못함 · 최소 벽 두께 · 가는 돌출부',
     );
   });
 

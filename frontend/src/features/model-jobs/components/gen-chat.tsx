@@ -20,6 +20,7 @@ type Proceed = {
   proceed: (jobId: string) => void;
   accepting: boolean;
   error: string | null;
+  inFooter?: boolean;
 };
 
 /**
@@ -34,12 +35,15 @@ export function GenChat({
   flow,
   proceed,
   onOpenConditions,
+  onStartOver,
   heldConditions = false,
 }: Readonly<{
   flow: TextToModel;
   proceed?: Proceed;
   /** 색 · 조건 요청이면 제작 조건 탭으로 */
   onOpenConditions?: () => void;
+  /** 고치는 중에 새로 만들기를 적었으면 지금 모양을 빼고 새로 쓴다(GenReply '새로운 모델 만들기', S15P31D110-369) */
+  onStartOver?: () => void;
   /**
    * 조건 글(색 · 조건 요청)을 화면이 조건 글로 들고 있는지. 모델이 없는 첫 화면은 그 글을 견적 요청 글로 넘기고
    * 따로 답하므로 여기서는 그 글과 답을 그리지 않는다
@@ -79,6 +83,7 @@ export function GenChat({
             selected={selected}
             onSelect={flow.select}
             onProceed={proceed?.proceed}
+            showProceed={!proceed?.inFooter}
             proceeding={proceed?.accepting}
             proceedError={proceed?.error}
             // 다른 모양을 만드는 동안은 진행하지 않는다(다 만들면 고른 모양이 바뀐다)
@@ -103,6 +108,7 @@ export function GenChat({
         <GenReply
           interpretation={state.interpretation}
           onOpenConditions={onOpenConditions}
+          onStartOver={onStartOver}
         />
       )}
 

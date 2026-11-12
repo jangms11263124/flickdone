@@ -249,6 +249,7 @@ export const quoteListResponseSchema = z.strictObject({
       // 확정 전(DRAFT)은 null
       revisionNo: z.int().nullable(),
       itemsCount: z.int().nonnegative(),
+      fileNames: z.array(z.string().nullable()).optional(),
       // 가격이 확정된 견적(QUOTED·ACCEPTED·EXPIRED)만. 공급가 + 부가세
       totalWithVat: z.int().nonnegative().nullable(),
       currency: z.literal('KRW'),

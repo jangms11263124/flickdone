@@ -1,4 +1,5 @@
 'use client';
+import { ReviewReasonTags } from './review-reason-tags';
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
@@ -169,7 +170,7 @@ function CloseConfirm({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent size="confirm">
         <DialogHeader showCloseButton={false}>
           <DialogTitle>닫으면 바꾼 조건이 사라져요</DialogTitle>
           <DialogDescription>
@@ -178,9 +179,9 @@ function CloseConfirm({
         </DialogHeader>
         <DialogFooter>
           <DialogClose asChild>
-            <Button>계속 바꾸기</Button>
+            <Button variant="quiet">계속 바꾸기</Button>
           </DialogClose>
-          <Button variant="primary" onClick={onConfirm}>
+          <Button variant="quiet-primary" onClick={onConfirm}>
             닫기
           </Button>
         </DialogFooter>
@@ -410,7 +411,12 @@ function ConditionChangeContent({
       </DialogBody>
       <DialogFooter divider className="items-end">
         {/* 본문을 내려야 보이면 지나치기 쉬워 합계 바로 위에 둔다 (02 아래 바와 같은 자리) */}
-        {review && <ReviewNotice review={review} />}
+        {review && (
+          <ReviewNotice
+            review={review}
+            requestedDueDate={quote.requestedDueDate}
+          />
+        )}
         {/* 안내는 계산이 끝난 뒤 새로 생겨, 처음부터 있는 영역에서 읽어 준다 (docs/ui-rules.md 10.4) */}
         <p role="status" className="sr-only">
           {review ? '이대로 바꾸면 운영자 확인이 필요해요' : ''}
@@ -516,7 +522,13 @@ function ItemActions({
 }
 
 /** 이대로 바꾸면 운영자 확인으로 넘어간다 (서버 안내 문구 그대로) */
-function ReviewNotice({ review }: { review: QuoteEstimate }) {
+function ReviewNotice({
+  review,
+  requestedDueDate,
+}: {
+  review: QuoteEstimate;
+  requestedDueDate: string | null;
+}) {
   const headingId = useId();
   return (
     <section
@@ -526,6 +538,14 @@ function ReviewNotice({ review }: { review: QuoteEstimate }) {
       <h3 id={headingId} className="text-label font-semibold text-warning">
         이대로 바꾸면 운영자 확인이 필요해요
       </h3>
+      <ReviewReasonTags
+        dueDateReview={
+          !!review.summary.expectedDueDate &&
+          !!requestedDueDate &&
+          review.summary.expectedDueDate > requestedDueDate
+        }
+        itemReview={review.reviewItemNos.length > 0}
+      />
       {review.reviewNotice && (
         <p className="text-caption text-foreground">
           <Sentences text={review.reviewNotice} />
@@ -537,7 +557,7 @@ function ReviewNotice({ review }: { review: QuoteEstimate }) {
 
 const LOCKED = {
   expired: {
-    title: '유효기간이 지났어요',
+    title: '주문 기한이 지났어요',
     description: '바꾼 조건은 저장되지 않았어요. 새 견적을 받아주세요.',
   },
   notEditable: {
@@ -559,7 +579,7 @@ function LockedContent({
 }) {
   const text = LOCKED[locked];
   return (
-    <DialogContent role="alertdialog">
+    <DialogContent size="confirm" role="alertdialog">
       <DialogHeader showCloseButton={false}>
         <DialogTitle>{text.title}</DialogTitle>
         <DialogDescription>
@@ -568,17 +588,17 @@ function LockedContent({
       </DialogHeader>
       <DialogFooter>
         <DialogClose asChild>
-          <Button>닫기</Button>
+          <Button variant="quiet">닫기</Button>
         </DialogClose>
         {locked === 'expired' ? (
           <Link
             href="/quote/new"
-            className={buttonVariants({ variant: 'primary' })}
+            className={buttonVariants({ variant: 'quiet-primary' })}
           >
             새 견적 받기
           </Link>
         ) : (
-          <Button variant="primary" onClick={onReload}>
+          <Button variant="quiet-primary" onClick={onReload}>
             견적서 다시 불러오기
           </Button>
         )}

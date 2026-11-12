@@ -1,6 +1,14 @@
 'use client';
 
-import { useId, useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  useId,
+  useEffect,
+  useRef,
+  useState,
+  useEffectEvent,
+  useTransition,
+  type ReactNode,
+} from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { ChevronDown, ArrowRight } from 'lucide-react';
@@ -14,7 +22,10 @@ import { useSessionStore } from '@/features/auth/stores/session-store';
 import { loginHref } from '@/features/auth/utils/login-redirect';
 import { ModelDropZone } from '@/features/files/components/model-drop-zone';
 import { UnitField } from '@/features/files/components/unit-field';
+import { FileUnitField } from './file-unit-field';
+import { UploadChips } from '@/features/files/components/upload-chips';
 import { UploadList } from '@/features/files/components/upload-list';
+import { UploadStage } from '@/features/files/components/upload-stage';
 import { useFileAnalyses } from '@/features/files/hooks/use-file-analyses';
 import { useModelUploads } from '@/features/files/hooks/use-model-uploads';
 import { useReanalyze } from '@/features/files/hooks/use-reanalyze';
@@ -105,16 +116,13 @@ import { FileTabs } from './file-tabs';
 import { FinalizeConfirm } from './finalize-confirm';
 import { FinalizeStatus, finalizeStatusKind } from './finalize-status';
 import { ItemConditions } from './item-conditions';
-import { EstimateTotal, ItemEstimate } from './live-estimate';
+import { EstimateTotal } from './live-estimate';
+import { UploadNextStep } from './upload-next-step';
 import { QuoteLoadError } from './quote-load-error';
 import { QuoteSteps } from './quote-steps';
 import { RemoveItemConfirm } from './remove-item-confirm';
 import { RetryAlert } from './retry-alert';
 import { SpecAttachment } from './spec-attachment';
-
-/** 제작 조건 탭에서 쓸 때 입력창 안 글 (와이어프레임 v1.1 QuoteNewConditions) */
-const CONDITIONS_TAB_PLACEHOLDER =
-  '조건도 대화로 바꿀 수 있어요. 예: 10개로 바꿔줘';
 
 /** 말로 만드는 모델을 골랐을 때 입력창 안 글 (와이어프레임 GenConfirm · GenResult) */
 const GEN_PLACEHOLDER = {
@@ -122,6 +130,9 @@ const GEN_PLACEHOLDER = {
   more: '더 바꾸고 싶은 점을 적어주세요',
   edit: '모양을 대화로 고쳐 보세요. 예: 귀를 조금 더 크게',
 };
+
+/** 수량이 빈 품목에 채우는 기본 수량 */
+const DEFAULT_QUANTITY = 1;
 
 /**
  * 02 모델 준비 · 제작 조건 (F1-06, F2-01, F1-04는 P1, 와이어프레임 v1.1 QuoteNew · QuoteNewConditions).
@@ -170,7 +181,10 @@ function EditHeading() {
   return (
     <div className="flex flex-col gap-3 xl:flex-row-reverse xl:items-center xl:justify-between xl:gap-8">
       <QuoteSteps current="conditions" className="py-0" />
-      <h1 className="text-page">조건을 고르고 견적을 받아주세요</h1>
+      {/* 휴대폰은 제목을 한 줄(22px)로 두어 첫 화면에 조건이 더 보이게 한다 */}
+      <h1 className="text-section md:text-page">
+        조건을 고르고 견적을 받아주세요
+      </h1>
     </div>
   );
 }
@@ -178,7 +192,7 @@ function EditHeading() {
 /** 불러오는 중 · 불러오기 실패 화면. 제목 줄과 위 여백을 본 화면과 맞춘다 */
 function EditFrame({ children }: Readonly<{ children: ReactNode }>) {
   return (
-    <div className="grid gap-6 pt-8 md:pt-10">
+    <div className="grid gap-6 pt-6 md:pt-10 lg:pt-6">
       <EditHeading />
       {children}
     </div>
@@ -237,12 +251,22 @@ function QuoteEditBody({
   const [materialPrices] = useState<MaterialPriceCache>(() => new Map());
   // 첫 화면에서 고른 단위를 이어 쓴다 (docs/screens.md 5장 36번)
   const unit = useUploadUnit();
+  const [unitChanging, setUnitChanging] = useState(false);
   // 아래 바 금액 자세히 (좁은 화면에서는 아래 바를 펼친다)
   const [detailOpen, setDetailOpen] = useState(false);
   // 고객이 고른 탭. 고르기 전에는 나눌 대화가 있으면 AI 대화, 없으면 제작 조건
   const [chosenTab, setChosenTab] = useState<AssistantTab | null>(null);
   const [message, setMessage] = useState('');
   const fileInput = useRef<HTMLInputElement>(null);
+  // 읽지 못한 파일 바꾸기: 고른 파일 하나를 올려 품목으로 넣은 뒤 옛 품목을 뺀다. 올리는 파일 key → 바꿀 품목 번호
+  const replaceInput = useRef<HTMLInputElement>(null);
+  const replaceTarget = useRef<number | null>(null);
+  const replacing = useRef(new Map<string, number>());
+  // 바꾼 새 품목에 옮길 옛 품목 조건. 새 품목이 견적에 보이면 저장한다(아래 효과)
+  const copyOptions = useRef<{
+    fileId: string;
+    patch: ItemOptionsPatch;
+  } | null>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   // 빼기 확인 창에 띄운 품목 · 빼는 중 · 창 안 실패 문구
   const [removing, setRemoving] = useState<DraftQuoteItem | null>(null);
@@ -257,6 +281,8 @@ function QuoteEditBody({
   const [genOpen, setGenOpen] = useState(false);
   const [genPicked, setGenPicked] = useState(restore !== undefined);
   const [genRemoving, setGenRemoving] = useState(false);
+  // 빼기 확인 창을 AI 대화의 '새로운 모델 만들기'로 열었는지. 그러면 빼고 나서 칩을 닫지 않고 새 글을 받는다 (S15P31D110-369)
+  const [genStartingOver, setGenStartingOver] = useState(false);
   // 휴대폰 AI 대화 시트를 펼쳤는지 (말로 만드는 칩을 볼 때만 시트다)
   const [sheetOpen, setSheetOpen] = useState(false);
   // '이 모양으로 진행'으로 넣은 파일. 견적을 다시 읽으면 그 칩을 고른다
@@ -289,6 +315,23 @@ function QuoteEditBody({
   }, [catalogAttempt]);
 
   const items = draft.quote?.items ?? [];
+  // 비동기 콜백(파일 바꾸기)이 그때의 품목을 읽는다
+  const draftItemsRef = useRef(items);
+  useEffect(() => {
+    draftItemsRef.current = items;
+  });
+  // 바꾼 새 품목이 견적에 보이면 옛 품목 조건을 한 번 저장한다
+  const { updateItem } = draft;
+  useEffect(() => {
+    const pending = copyOptions.current;
+    if (!pending) return;
+    const added = draft.quote?.items.find(
+      (item) => item.file.fileId === pending.fileId,
+    );
+    if (!added) return;
+    copyOptions.current = null;
+    void updateItem(added.itemNo, pending.patch);
+  }, [draft.quote, updateItem]);
   const selected = items.find((i) => i.itemNo === selectedNo) ?? items[0];
   // 견적에 넣은 모양이 품목으로 들어오면 그 칩을 고른다 (렌더 중 상태 맞추기)
   if (addedFileId) {
@@ -347,15 +390,69 @@ function QuoteEditBody({
     entries.map((e) => ({ name: e.item.file.name, readiness: e.readiness })),
   );
 
+  // 수량이 빈 품목(새로 넣은 파일)은 1개로 채워 저장한다. 고객이 따로 고르지 않아도 금액을 바로 계산한다.
+  // 품목마다 한 번만 보낸다(저장이 실패해도 다시 보내며 맴돌지 않게).
+  // AI가 해석하는 동안은 보내지 않는다(그사이 견적이 바뀌면 서버가 해석 결과를 버린다). 끝나면 다시 본다
+  const quantityDefaulted = useRef(new Set<number>());
+  const fillQuantity = useEffectEvent((itemNo: number) => {
+    void draft.updateItem(itemNo, { quantity: DEFAULT_QUANTITY });
+  });
+  useEffect(() => {
+    if (ai.interpreting) return;
+    for (const item of draft.quote?.items ?? []) {
+      if (
+        item.options.quantity !== null ||
+        quantityDefaulted.current.has(item.itemNo)
+      )
+        continue;
+      quantityDefaulted.current.add(item.itemNo);
+      fillQuantity(item.itemNo);
+    }
+  }, [draft.quote, ai.interpreting]);
+  // 빈 파일 칸이면 올린 파일을 바로 넣지 않고 들고 있는다 (아래 addHeld)
+  const holdUploads = useRef(false);
+  // 들고 있는 올린 파일의 키. 넣으면 뺀다
+  const heldKeys = useRef(new Set<string>());
+  const addingHeldNow = useRef(false);
+  const [addingHeld, startAddingHeld] = useTransition();
+  const [heldPick, setHeldPick] = useState<string | null>(null);
   // 올린 파일은 서버 확인이 끝나면 품목으로 넣고, 넣었으면 업로드 목록에서 뺀다.
   // 넣지 못하면 그 파일을 실패로 두어 다시 시도(처음부터 올리기)할 수 있게 한다
   const uploads = useModelUploads({
     maxFiles: MAX_QUOTE_ITEMS - items.length,
     limitMessage: `견적 하나에 파일은 ${MAX_QUOTE_ITEMS}개까지 넣을 수 있어요.`,
     onUploaded: (fileId, key) => {
+      // 빈 파일 칸(파일을 다 뺐거나 파일 없이 만든 견적)에서는 견적 시작 화면처럼 올린 파일을 미리보기로 들고 있다가
+      // '제작 조건 고르기'를 누르면 한꺼번에 넣는다. 하나 올릴 때마다 넣으면 첫 파일에서 바로 화면이 바뀌었다
+      if (holdUploads.current) {
+        heldKeys.current.add(key);
+        return;
+      }
       void draft.addFile(fileId).then((added) => {
-        if (added) uploads.remove([key]);
-        else uploads.fail(key, '견적에 넣지 못했어요. 다시 시도해주세요.');
+        if (!added) {
+          uploads.fail(key, '견적에 넣지 못했어요. 다시 시도해주세요.');
+          return;
+        }
+        uploads.remove([key]);
+        const oldNo = replacing.current.get(key);
+        if (oldNo === undefined) return;
+        // 새 파일이 들어온 뒤에 옛 품목을 빼서, 빼기가 실패해도 새 파일은 남는다. 새 칩을 고르고, 고객이 정해 둔 조건(재질 · 수량 · 후처리)을 옮긴다
+        replacing.current.delete(key);
+        setAddedFileId(fileId);
+        const old = draftItemsRef.current.find((item) => item.itemNo === oldNo);
+        if (old)
+          copyOptions.current = { fileId, patch: copyableOptions(old.options) };
+        void draft.removeItem(oldNo).then((result) => {
+          if (result.status !== 'removed' && result.status !== 'gone') return;
+          forgetApplied(oldNo);
+          // 누른 '다른 파일로 바꾸기'가 사라져 포커스가 빠졌으면 새로 고른 칩으로 옮긴다(고객이 옮긴 포커스는 두고)
+          requestAnimationFrame(() => {
+            if (document.activeElement !== document.body) return;
+            previewRef.current
+              ?.querySelector<HTMLElement>('[aria-current]')
+              ?.focus();
+          });
+        });
       });
     },
   });
@@ -378,7 +475,8 @@ function QuoteEditBody({
   const gate = useFinalizeGate(estimate, draft.finalize);
   // AI가 글을 읽는 동안에도 조건 · 파일을 잠근다. 그사이 견적이 바뀌면 서버가 결과를 버리고(stale) 회차만 쓰며,
   // 마지막 회차면 운영자 확인으로 고정된다 (docs/screens.md 5장 22번)
-  const locked = draft.finalizing || gate.checking || ai.interpreting;
+  const locked =
+    draft.finalizing || gate.checking || ai.interpreting || unitChanging;
   // 해석 중에 판이 바뀌지 않게, 판을 바꾸는 일(저장 · 파일 올리기 · 파일 분석)이 끝난 뒤에 보낸다.
   // 분석이 끝나면 서버가 품목에 크기(bboxMm)를 넣어 판이 바뀐다 (docs/screens.md 5장 22번). 그동안 보낸 글은 들고 있다가 보낸다
   const analyzing = hasAnalyzingFile(
@@ -395,6 +493,8 @@ function QuoteEditBody({
   useQuoteEvents(quoteNo, sessionReady && analysisRunning, refreshAnalyses);
   let waitText: string | undefined;
   if (uploads.busy) waitText = '파일을 다 올리면 이 글로 조건을 채워드려요';
+  else if (unitChanging)
+    waitText = '파일 단위 변경이 끝나면 이 글로 조건을 채워드려요';
   else if (spec.busy) waitText = '사양서를 다 붙이면 이 글로 조건을 채워드려요';
   else if (analyzing) waitText = '파일 분석이 끝나면 이 글로 조건을 채워드려요';
   const chat = useConditionsChat({
@@ -419,6 +519,42 @@ function QuoteEditBody({
   // 말로 만드는 칩이 있으면 파일이 없어도 모델 칸을 보인다
   const empty = draft.quote !== null && items.length === 0 && !genChip;
   const { dragging } = useWindowFileDrop(addFiles, !locked && !empty);
+  useEffect(() => {
+    holdUploads.current = empty;
+  }, [empty]);
+  // 빈 파일 칸에서 들고 있던 올린 파일을 올린 차례대로 견적에 넣는다. 넣지 못한 파일은 실패로 두어 다시 시도할 수 있다
+  // 하나를 넣으면 빈 칸이 아니게 되어 아래 effect가 다시 부르므로 한 번에 하나만 돈다
+  const addHeld = () => {
+    if (addingHeldNow.current) return;
+    addingHeldNow.current = true;
+    startAddingHeld(async () => {
+      try {
+        for (const item of uploads.items) {
+          if (!heldKeys.current.has(item.key)) continue;
+          if (item.status !== 'done' || !item.fileId) continue;
+          heldKeys.current.delete(item.key);
+          const added = await draft.addFile(item.fileId);
+          if (added) uploads.remove([item.key]);
+          else
+            uploads.fail(item.key, '견적에 넣지 못했어요. 다시 시도해주세요.');
+        }
+      } finally {
+        addingHeldNow.current = false;
+      }
+    });
+  };
+  // 들고 있는 동안 빈 칸이 아니게 되면(말로 만들기 칩이 생김 등) '제작 조건 고르기' 줄이 사라지므로 바로 넣는다
+  const addHeldNow = useEffectEvent(() => {
+    if (heldKeys.current.size > 0) addHeld();
+  });
+  useEffect(() => {
+    if (!empty) addHeldNow();
+  }, [empty]);
+  // 빈 파일 칸 미리보기: 고른 칩, 없으면 마지막에 올린 파일
+  const heldShown =
+    uploads.items.find((item) => item.key === heldPick) ??
+    uploads.items.at(-1) ??
+    null;
 
   if (draft.loadError) {
     return (
@@ -473,11 +609,19 @@ function QuoteEditBody({
             : `${summary.text} · ${genState.todo}`,
       }
     : summary;
+  const genTarget = flow.versions[flow.selected] ?? flow.versions[0];
   // 아래 바 상태 줄이 글 한 줄이면 넓은 화면에서 요약 줄 아래로 내린다(요약 줄이 없으면 그대로)
   const statusBelow =
     selected !== undefined &&
     !genView &&
     finalizeStatusKind(finalSummary, review, estimate.checkFailed) === 'text';
+  // 넓은 화면 아래 바: 왼쪽에 설명 · 요약 · 상태 줄을 쌓고(2~3줄), 오른쪽 금액 · 버튼은 그 줄 전체에 걸쳐 위아래 가운데에 둔다
+  const footerRows = selected !== undefined && !genView;
+  const footerSpan = statusBelow
+    ? 'lg:row-span-3 lg:row-start-1'
+    : 'lg:row-span-2 lg:row-start-1';
+  // 좁은 화면 아래 바를 한 줄로 두는 때: 파일 하나 · 자세히 닫힘 · 말로 만드는 칩을 보지 않음
+  const footerRow = items.length === 1 && !detailOpen && !genView;
   // 합계가 없어지면(실패 · 분석 중) 자세히도 닫는다. 다시 합계가 와도 저절로 펼쳐지지 않게
   if (detailOpen && totalView?.kind !== 'total') setDetailOpen(false);
   const tab: AssistantTab =
@@ -494,11 +638,9 @@ function QuoteEditBody({
   // 회차 한도면 서버가 AI를 부르지 않아 더 보내도 소용없어 입력창을 막는다.
   // 한 번 남으면 글을 쓰는 자리(입력창 아래)에서 미리 알린다 (docs/screens.md 5장 49번)
   let composerHint: string | undefined;
+  // 입력창은 AI 대화 탭에만 있어(제작 조건 탭에는 두지 않는다) 조건 칸은 옆 탭이라고 알린다
   if (ai.limitReached) {
-    composerHint =
-      tab === 'conditions'
-        ? '조건은 위 칸에서 골라주세요'
-        : '조건은 ‘제작 조건’ 탭에서 골라주세요';
+    composerHint = '조건은 ‘제작 조건’ 탭에서 골라주세요';
   } else if (ai.roundsLeft === 1)
     composerHint = '한 번 더 보낼 수 있어요. 남은 조건을 모두 적어주세요';
   // AI 대화 탭에 글로만 답할 물음이 하나 남으면 입력창 안 글을 그 물음으로 바꾼다 (docs/screens.md 5장 104번)
@@ -531,6 +673,13 @@ function QuoteEditBody({
     setGenOpen(false);
     setGenPicked(false);
     setGenRemoving(false);
+  };
+  // '새로운 모델 만들기'(고치는 중에 새로 만들기를 적음): 모양만 빼고 칩은 빈 채로 열어 둔다.
+  // 칩까지 닫으면 '추가 ▾ → 말로 만들기'로 다시 열어야 새로 쓸 수 있다
+  const startOverGen = () => {
+    removeGen();
+    setGenStartingOver(false);
+    openGen();
   };
   // 말로 만드는 칩을 골랐거나 파일이 없으면 글을 말로 만들기로 보낸다(비회원은 로그인 안내)
   const sendsToGen = genView || (items.length === 0 && member);
@@ -571,7 +720,6 @@ function QuoteEditBody({
   else if (flow.versions.length > 0) genPlaceholder = GEN_PLACEHOLDER.edit;
   let genHint: string | undefined;
   if (!member) genHint = '대화로 만들려면 로그인해주세요';
-  else if (genMaking) genHint = '다 만들면 대화로 고칠 수 있어요';
   // 예시는 보내지 않고 입력창에 더한다(쓰던 글은 지우지 않음). 고객이 고쳐서 보낼 수 있게 입력 칸으로 옮긴다
   const pickExample = (text: string) => {
     setMessage((prev) => addExample(prev, text));
@@ -581,6 +729,19 @@ function QuoteEditBody({
   const openRemove = (item: DraftQuoteItem) => {
     setRemoveError(null);
     setRemoving(item);
+  };
+  // 뺀 품목을 AI가 채운 값 되돌리기에서 뺀다
+  const forgetApplied = (itemNo: number) => {
+    const applied = ai.applied;
+    if (!applied?.items.some((change) => change.itemNo === itemNo)) return;
+    const rest = applied.items.filter((change) => change.itemNo !== itemNo);
+    ai.markApplied(
+      rest.length > 0 || applied.dueDate ? { ...applied, items: rest } : null,
+    );
+  };
+  const openReplace = (itemNo: number) => {
+    replaceTarget.current = itemNo;
+    replaceInput.current?.click();
   };
   const confirmRemove = async () => {
     // 다시 그리기 전에 두 번 눌려도 한 번만 보낸다
@@ -602,15 +763,7 @@ function QuoteEditBody({
     if (result.status !== 'reloaded') {
       if (selected?.itemNo === itemNo) setSelectedNo(neighbor?.itemNo);
       focusAfterRemove.current = neighbor?.itemNo ?? 'empty';
-      const applied = ai.applied;
-      if (applied?.items.some((change) => change.itemNo === itemNo)) {
-        const rest = applied.items.filter((change) => change.itemNo !== itemNo);
-        ai.markApplied(
-          rest.length > 0 || applied.dueDate
-            ? { ...applied, items: rest }
-            : null,
-        );
-      }
+      forgetApplied(itemNo);
     }
     setRemoving(null);
   };
@@ -645,7 +798,8 @@ function QuoteEditBody({
   const priceable = (itemNo: number) => priceState(itemNo) === 'ready';
 
   return (
-    <div className="grid gap-6 pt-8 md:pt-10">
+    // 내용이 짧아도(분석 실패 등) 아래 바가 화면 바닥에 붙게 머리글(휴대폰 57px · 넓은 화면 65px)을 뺀 높이를 채운다
+    <div className="flex min-h-[calc(100dvh-3.5625rem)] flex-col gap-6 pt-6 md:min-h-[calc(100dvh-4.0625rem)] md:pt-10 lg:pt-6">
       <EditHeading />
 
       {/* 넓은 화면은 오른쪽 칸 안에서 조건을 내려 보며, 왼쪽은 파일·치수·첨부 줄을 두고 뷰어가 남은 높이를 채운다.
@@ -655,20 +809,47 @@ function QuoteEditBody({
         {/* 파일이 없으면(마지막 파일을 뺐거나 파일 없이 만든 견적) 첫 화면과 같은 파일 올리기 칸을 둔다 (docs/screens.md 5장 56번) */}
         <div ref={previewRef} className="contents">
           {empty ? (
+            // 견적 시작 화면과 같은 파일 칸: 올린 파일은 칩 · 3D 미리보기로 보이고, '제작 조건 고르기'를 눌러야 넣는다
             <ModelDropZone
               unit={unit}
               onUnitChange={setUploadUnit}
               onFiles={addFiles}
-              disabled={locked}
+              disabled={locked || addingHeld}
               // 파일이 없으면 회원 고객의 글은 말로 만들기로 간다 (docs/screens.md 5장 72번)
               textToModel={member}
+              stage={
+                heldShown && (
+                  <UploadStage
+                    item={heldShown}
+                    file={uploads.fileOf(heldShown.key)}
+                    unit={uploads.unitOf(heldShown.key)}
+                    onRetry={uploads.retry}
+                  />
+                )
+              }
+              tray={
+                uploads.items.length > 0 && (
+                  <UploadChips
+                    items={uploads.items}
+                    selectedKey={heldShown?.key ?? null}
+                    onSelect={setHeldPick}
+                    onRemove={(key) => uploads.remove([key])}
+                    disabled={locked || addingHeld}
+                  />
+                )
+              }
+              footerClassName="min-h-14 content-center py-1.5"
             >
               {uploads.items.length > 0 && (
-                <UploadList
-                  items={uploads.items}
-                  onRetry={uploads.retry}
-                  onRemove={(key) => uploads.remove([key])}
-                  disabled={locked}
+                <UploadNextStep
+                  creating={addingHeld}
+                  createError={null}
+                  busy={uploads.busy}
+                  doneCount={uploads.fileIds.length}
+                  problemCount={uploads.problemCount}
+                  onNext={addHeld}
+                  onRetryCreate={addHeld}
+                  creatingText="견적에 넣는 중이에요"
                 />
               )}
             </ModelDropZone>
@@ -678,14 +859,15 @@ function QuoteEditBody({
               className="flex min-w-0 flex-col overflow-hidden rounded-board border border-border bg-stage max-md:-mx-4 max-md:rounded-none max-md:border-x-0 lg:overflow-clip"
             >
               {/* 휴대폰은 '미리보기' 제목을 읽는 사람에게만 두고 모델 칩 줄이 화면 끝에서 끝까지 옆으로 밀린다 */}
-              <div className="flex shrink-0 flex-wrap items-center gap-3 border-b border-border px-4 py-3 max-md:px-0 max-md:py-1">
+              {/* 머리 줄은 견적 시작 화면과 같다: 높이 56px · '미리보기' 옆에 칩 줄 · 오른쪽 끝 '추가' (S15P31D110-370) */}
+              <div className="flex min-h-14 shrink-0 items-center gap-3 border-b border-border px-4 py-0.5 max-md:min-h-0 max-md:p-0">
                 <h2
                   id="preview-title"
-                  className="text-label font-semibold text-muted-foreground max-md:sr-only"
+                  className="shrink-0 text-label font-semibold max-md:sr-only"
                 >
                   미리보기
                 </h2>
-                <div className="ml-auto min-w-0 max-w-full max-md:w-full">
+                <div className="flex min-w-0 flex-1">
                   <FileTabs
                     items={entries}
                     selectedNo={genView ? undefined : selected?.itemNo}
@@ -728,6 +910,22 @@ function QuoteEditBody({
                     event.currentTarget.value = '';
                   }}
                 />
+                {/* 읽지 못한 파일을 바꿀 때 쓰는 칸. 하나만 고른다 */}
+                <input
+                  ref={replaceInput}
+                  type="file"
+                  hidden
+                  onChange={(event) => {
+                    const file = event.currentTarget.files?.[0];
+                    event.currentTarget.value = '';
+                    const target = replaceTarget.current;
+                    replaceTarget.current = null;
+                    if (!file || target === null) return;
+                    // 바꾸기는 개수가 늘지 않아 파일 상한(MAX_QUOTE_ITEMS)에서도 자리를 하나 더 내준다
+                    for (const key of uploads.add([file], unit, 1))
+                      replacing.current.set(key, target);
+                  }}
+                />
               </div>
 
               {/* 다른 모델 · 제작 조건을 보는 동안 다 만들면 모델 칸 왼쪽 아래에 알린다(와이어프레임 v1.1).
@@ -758,6 +956,14 @@ function QuoteEditBody({
                     }
                     enabled={sessionReady}
                     scopeKey={viewerScope}
+                    // 휴대폰 첫 화면에 조건이 보이게 미리보기를 낮추고 단위를 뷰어에 겹쳐 쓴다
+                    compactPhone
+                    replace={
+                      selected && {
+                        onReplace: () => openReplace(selected.itemNo),
+                        disabled: locked || uploads.busy,
+                      }
+                    }
                   />
                 )}
                 <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex [&_section]:pointer-events-auto">
@@ -783,16 +989,29 @@ function QuoteEditBody({
                 />
               )}
 
-              {/* 파일을 더 올릴 때 쓰는 단위는 왼쪽, 사양서 첨부는 오른쪽에 둔다.
-              화면 어디에 끌어다 놓아도 올라가지만 안내 문구는 두지 않는다(끌면 "놓으면 파일이 추가돼요"가 뜬다) */}
-              <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-t border-border px-4 py-2">
-                <UnitField
-                  label="추가할 파일 단위"
-                  value={unit}
-                  onValueChange={setUploadUnit}
-                  disabled={locked}
-                  className="gap-3"
-                />
+              {/* 선택한 파일의 단위는 왼쪽, 사양서 첨부는 오른쪽에 둔다.
+              화면 어디에 끌어다 놓아도 올라가지만 안내 문구는 두지 않는다(끌면 "놓으면 파일이 추가돼요"가 뜬다).
+              높이는 단위 칸(44px) + 위아래 6px로 오른쪽 입력창 위 선과 맞춘다(docs/ui-rules.md 2.16, S15P31D110-380) */}
+              <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t border-border px-4 py-1.5 sm:gap-x-4">
+                {selected && !genView ? (
+                  <FileUnitField
+                    key={selected.file.fileId}
+                    fileId={selected.file.fileId}
+                    disabled={locked || draft.saving || uploads.busy}
+                    onPendingChange={setUnitChanging}
+                    onReplace={(fileId) =>
+                      draft.replaceFile(selected.itemNo, fileId)
+                    }
+                  />
+                ) : (
+                  <UnitField
+                    label="추가할 파일 단위"
+                    value={unit}
+                    onValueChange={setUploadUnit}
+                    disabled={locked}
+                    className="gap-3"
+                  />
+                )}
                 {/* 붙이면 AI 대화 탭에서 사양서를 읽히는 법을 보인다 (docs/screens.md 5장 63 · 64번).
                     AI가 읽는 동안 바꾸면 판이 바뀌어 결과가 버려져 잠근다 */}
                 <SpecAttachment
@@ -822,10 +1041,10 @@ function QuoteEditBody({
           className={
             genView
               ? cn(
-                  'max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-30 max-md:min-h-0 max-md:rounded-t-board max-md:rounded-b-none max-md:border-x-0 max-md:border-b-0 max-md:shadow-dialog lg:h-[clamp(34rem,calc(100dvh-17rem),52rem)]',
+                  'max-md:fixed max-md:inset-x-0 max-md:bottom-20 max-md:z-30 max-md:max-h-[calc(100dvh-5rem)] max-md:min-h-0 max-md:rounded-t-board max-md:rounded-b-none max-md:border-x-0 max-md:border-b-0 max-md:shadow-dialog lg:h-[clamp(28rem,calc(100dvh-17.125rem),52rem)]',
                   sheetOpen ? 'max-md:h-[85dvh]' : 'max-md:h-[40dvh]',
                 )
-              : 'max-md:-mx-4 max-md:min-h-0 max-md:rounded-none max-md:border-0 max-md:bg-background lg:h-[clamp(34rem,calc(100dvh-17rem),52rem)]'
+              : 'max-md:-mx-4 max-md:min-h-0 max-md:rounded-none max-md:border-0 max-md:bg-background lg:h-[clamp(28rem,calc(100dvh-17.125rem),52rem)]'
           }
           top={
             genView && (
@@ -838,6 +1057,8 @@ function QuoteEditBody({
           tab={tab}
           onTabChange={setChosenTab}
           composerRef={composerRef}
+          // 조건을 고르는 탭에는 입력창을 두지 않는다(고정 높이 칸에서 수량 · 수령일 · 후처리를 밀었다). 글은 바로 옆 'AI 대화' 탭에서 쓴다
+          composerOnConditions={false}
           // 답할 물음이 남으면 탭 이름 옆에 노란 점. 노랑은 고객이 할 일 색이다 (docs/ui-rules.md 5.6)
           conditionsBadge={
             unanswered > 0 && (
@@ -871,8 +1092,13 @@ function QuoteEditBody({
                         proceed: (jobId) => void gen.accept.proceed(jobId),
                         accepting: gen.accept.accepting,
                         error: gen.accept.error,
+                        inFooter: true,
                       }}
                       onOpenConditions={() => setChosenTab('conditions')}
+                      onStartOver={() => {
+                        setGenStartingOver(true);
+                        setGenRemoving(true);
+                      }}
                     />
                   )}
                 </ChatLog>
@@ -909,7 +1135,7 @@ function QuoteEditBody({
           }
           conditions={
             // 열 최소 폭 0: 안의 긴 글(파일 이름 등)이 열을 넓혀 탭 칸이 옆으로 넘치지 않게 (docs/ui-rules.md 4.2)
-            <div className="grid grid-cols-1 gap-6 pb-4">
+            <div className="grid grid-cols-1 gap-5 pb-4 lg:gap-4">
               {/* 읽는 동안 조건 · 파일은 잠근다 (그사이 견적이 바뀌면 결과가 버려지고 회차만 쓰인다).
                   문구와 함께 새로 그리면 읽히지 않아 상태 영역은 늘 두고 글만 바꾼다 (docs/ui-rules.md 10.4) */}
               <p
@@ -973,6 +1199,12 @@ function QuoteEditBody({
                 <p className="text-label text-muted-foreground">
                   모양을 확정하면 조건을 고를 수 있어요.
                 </p>
+              ) : selectedEntry?.readiness === 'replace' ? (
+                // 읽지 못한 파일은 견적을 받을 수 없어 조건 칸을 두지 않는다(못 쓰는 칸을 잠가 두면 칸 안에 누를 것이 없어
+                // 키보드로 내려 볼 수도 없다). 바꾸는 버튼은 미리보기 자리에 있다
+                <p className="text-label text-muted-foreground">
+                  파일을 바꾸면 조건을 고를 수 있어요
+                </p>
               ) : selected && catalog ? (
                 <>
                   <ItemConditions
@@ -1004,7 +1236,7 @@ function QuoteEditBody({
                     priceCache={materialPrices}
                     disabled={locked}
                   />
-                  {selectedEstimate && <ItemEstimate view={selectedEstimate} />}
+                  {/* '이 파일 예상 금액 · 재질을 고르면 계산해요' 줄은 두지 않는다. 할 일은 아래 바 상태 줄이 알린다 */}
                 </>
               ) : (
                 !catalogError && (
@@ -1035,9 +1267,7 @@ function QuoteEditBody({
               placeholder={
                 sendsToGen
                   ? genPlaceholder
-                  : tab === 'conditions'
-                    ? CONDITIONS_TAB_PLACEHOLDER
-                    : (askPlaceholder ?? CONDITION_PLACEHOLDER)
+                  : (askPlaceholder ?? CONDITION_PLACEHOLDER)
               }
               value={message}
               onValueChange={setMessage}
@@ -1076,18 +1306,25 @@ function QuoteEditBody({
           내용은 본문 폭에 맞추고, 바탕 · 위 선만 화면 끝까지 칠한다(border-image 바깥 칠은 가로 스크롤을 만들지 않는다) */}
       <footer
         className={cn(
-          'sticky bottom-0 z-10 grid gap-3 py-3 [border-image:linear-gradient(var(--color-border)_0_1px,var(--color-background)_0)_fill_0//0_100vmax] lg:grid-cols-[minmax(0,1fr)_auto_auto_auto] lg:items-center lg:gap-x-4 lg:gap-y-0.5',
-          // 휴대폰에서 말로 만드는 칩을 보는 동안은 시트가 아래를 쓴다. 그동안 견적 받기는 막혀 있다(모양을 확정해야 받는다)
-          genView && 'max-md:hidden',
+          // 휴대폰은 금액 줄과 버튼 줄 사이를 좁혀 아래 바가 화면을 덜 가리게 한다
+          'sticky bottom-0 z-10 mt-auto grid gap-3 py-3 max-lg:gap-1.5 max-lg:py-2.5 [border-image:linear-gradient(var(--color-border)_0_1px,var(--color-background)_0)_fill_0//0_100vmax] lg:grid-cols-[minmax(0,1fr)_auto_auto_auto] lg:items-center lg:gap-x-4 lg:gap-y-0.5',
+          // 좁은 화면에서 파일이 하나면 금액(이름은 위에 쌓음)과 견적 받기를 한 줄에 둔다(아래 바 122 → 74px).
+          // 첫 화면에 조건이 보이게 하려는 것이다. 자세히를 펼치거나 '다음 모델'이 있으면 전처럼 줄을 나눈다
+          footerRow &&
+            'max-lg:grid-cols-[minmax(0,1fr)_auto] max-lg:items-center',
+          // 휴대폰에서도 모양 확정과 견적 받기를 고정 하단 바에 둔다
+          genView &&
+            'max-md:fixed max-md:inset-x-0 max-md:z-40 max-md:min-h-20 max-md:bg-background max-md:px-4',
         )}
       >
         {/* 좁은 화면에서는 요약 줄을 읽는 사람에게만 남긴다(바로 위 조건 칸과 같은 내용) */}
         {selected && !genView && (
           <div className="min-w-0 max-lg:sr-only lg:contents">
-            <p className="text-caption text-muted-foreground lg:col-span-4">
+            <p className="text-caption leading-4 text-muted-foreground lg:col-start-1">
               나의 제작 요청 · 모델 {selectedIndex + 1} / {items.length}
             </p>
-            <p className="flex min-w-0 items-baseline gap-1 text-body font-medium">
+            {/* 위 작은 설명과 붙여 한 덩어리로 읽히게 줄 높이를 줄인다 */}
+            <p className="flex min-w-0 items-baseline gap-1 text-label leading-5 font-semibold lg:col-start-1">
               <span className="min-w-0 truncate">
                 {selected.file.name && (
                   <>
@@ -1098,13 +1335,20 @@ function QuoteEditBody({
                 {itemConditionsLine(selected, catalog, quote.requestedDueDate)}
               </span>
               {/* 파일 금액은 두지 않는다. 아래 바 금액은 합계(부가세 포함) 하나로 두어 어느 쪽이 낼 돈인지 헷갈리지 않게 한다.
-                  파일 금액은 조건 칸 '이 파일 예상 금액'과 '자세히'에 있다 (docs/ui-rules.md 3.15) */}
+                  파일 금액은 '자세히'에 있다 (docs/ui-rules.md 3.15) */}
             </p>
           </div>
         )}
         <FinalizeStatus
           summary={finalSummary}
           review={review}
+          dueDateReview={
+            totalView?.kind === 'total' &&
+            !totalView.summary.partial &&
+            !!totalView.summary.expectedDueDate &&
+            !!quote.requestedDueDate &&
+            totalView.summary.expectedDueDate > quote.requestedDueDate
+          }
           checkFailed={estimate.checkFailed}
           specNote={
             spec.unread && !ai.limitReached
@@ -1112,34 +1356,57 @@ function QuoteEditBody({
               : undefined
           }
           compact={!detailOpen}
-          className={cn(statusBelow && 'lg:col-start-1 lg:row-start-3')}
+          className={cn(
+            genView && 'sr-only',
+            footerRow && 'max-lg:col-span-full',
+            statusBelow && 'lg:col-start-1 lg:row-start-3',
+            // 운영자 확인 상자는 금액 왼쪽에 두고 아래 바 전체 높이 가운데에 맞춘다
+            footerRows &&
+              !statusBelow &&
+              'lg:col-start-2 lg:row-span-2 lg:row-start-1',
+          )}
         />
         <EstimateTotal
-          view={totalView}
+          view={genView ? null : totalView}
           onRetry={estimate.retry}
           requestedDueDate={quote.requestedDueDate}
           open={detailOpen}
           onOpenChange={setDetailOpen}
-          className={cn(
-            statusBelow && 'lg:col-start-3 lg:row-span-2 lg:row-start-2',
-          )}
+          stackPhone={footerRow}
+          className={cn(footerRows && footerSpan, 'lg:col-start-3')}
         />
         <div
           className={cn(
             'grid gap-2 lg:col-start-4 lg:flex',
             // 좁은 화면은 두 버튼을 같은 폭으로 나눈다 (docs/ui-rules.md 7.2)
-            items.length > 1 && 'grid-cols-2',
-            statusBelow && 'lg:row-span-2 lg:row-start-2',
+            (items.length > 1 || (genView && genTarget)) && 'grid-cols-2',
+            footerRow && 'max-lg:col-start-2',
+            footerRows && footerSpan,
           )}
         >
           {/* 파일이 하나면 넘어갈 모델이 없어 두지 않는다 */}
-          {items.length > 1 && <Button onClick={goNext}>다음 모델</Button>}
+          {genView && genTarget && (
+            <Button
+              variant="primary"
+              onClick={() => void gen.accept.proceed(genTarget.job.jobId)}
+              loading={gen.accept.accepting}
+              loadingText="견적에 넣는 중"
+              disabled={genMaking || flow.state.step === 'interpreting'}
+            >
+              이 모양으로 진행
+              <ArrowRight aria-hidden="true" />
+            </Button>
+          )}
+          {!genView && items.length > 1 && (
+            <Button onClick={goNext}>다음 모델</Button>
+          )}
           <Button
             variant="primary"
             onClick={gate.request}
             disabled={
               !finalSummary.allReady ||
               draft.saving ||
+              unitChanging ||
               uploads.busy ||
               spec.busy ||
               ai.interpreting ||
@@ -1156,7 +1423,7 @@ function QuoteEditBody({
         {draft.finalizeError && (
           <p
             role="alert"
-            className="text-label text-danger lg:col-span-4 lg:mt-2"
+            className="text-label text-danger max-lg:col-span-full lg:col-span-4 lg:mt-2"
           >
             <Sentences text={draft.finalizeError} />
           </p>
@@ -1192,8 +1459,11 @@ function QuoteEditBody({
       <GenRemoveConfirm
         name={genName}
         open={genRemoving}
-        onOpenChange={setGenRemoving}
-        onConfirm={removeGen}
+        onOpenChange={(open) => {
+          setGenRemoving(open);
+          if (!open) setGenStartingOver(false);
+        }}
+        onConfirm={genStartingOver ? startOverGen : removeGen}
       />
     </div>
   );
@@ -1272,17 +1542,22 @@ function Measurements({
   unavailable: boolean;
 }>) {
   const m = describeMeasurements(analysis);
-  // 분석 중이면 모든 칸에 "재는 중". 끝났거나 더 묻지 않으면 값이 없는 칸은 숨긴다(docs/screens.md 4장, 표면적은 아직 값이 오지 않음)
+  // 치수 줄은 늘 두어 값이 들어와도 위 3D 미리보기 높이가 바뀌지 않게 한다.
+  // 분석 중이면 세 칸 모두 "재는 중"(docs/screens.md 4장, 표면적은 아직 값이 오지 않을 수 있음)
   const settled = unavailable || !isAnalyzing(analysis);
-  const rows = [
+  const empty = settled ? '-' : '재는 중';
+  const all = [
     { term: '크기 (mm)', value: m.size },
     { term: '부피', value: m.volume },
     { term: '표면적', value: m.surfaceArea },
-  ].filter((row) => !settled || row.value !== null);
-  if (rows.length === 0) return null;
+  ];
+  // 다 잰 뒤 값이 없는 칸(표면적 등)은 뺀다. 줄은 그대로 남아 높이가 바뀌지 않고, 모두 없으면 세 칸에 '-'
+  const measured = all.filter((row) => !settled || row.value !== null);
+  const rows = measured.length > 0 ? measured : all;
   return (
     <dl
       className={cn(
+        // 이름 · 값을 한 줄에 두어 칸을 낮게(약 36px) 둔다. 미리보기가 그만큼 크다
         'flex shrink-0 flex-wrap gap-x-4 gap-y-1 border-t border-border px-4 py-2 sm:grid sm:gap-0 sm:p-0',
         MEASUREMENT_COLUMNS[rows.length],
       )}
@@ -1290,11 +1565,13 @@ function Measurements({
       {rows.map((row) => (
         <div
           key={row.term}
-          className="flex items-baseline gap-1.5 border-border sm:grid sm:gap-0.5 sm:px-4 sm:py-2.5 sm:not-first:border-l"
+          className="flex min-w-0 items-baseline gap-1.5 border-border sm:px-4 sm:py-2 sm:not-first:border-l"
         >
-          <dt className="text-caption text-muted-foreground">{row.term}</dt>
-          <dd className="text-label font-semibold tabular-nums">
-            {row.value ?? '재는 중'}
+          <dt className="shrink-0 text-caption text-muted-foreground">
+            {row.term}
+          </dt>
+          <dd className="truncate text-label font-semibold tabular-nums">
+            {row.value ?? empty}
           </dd>
         </div>
       ))}

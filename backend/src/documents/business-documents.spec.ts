@@ -172,6 +172,7 @@ describe('194 견적서·주문서 PDF 내용', () => {
   it('견적서: 품목은 이름·조건·고객 금액만, 합계 4줄 (원가·마진 없음)', () => {
     const doc = quoteDocument(quote(), names, NOW, PARTIES);
     expect(doc.number).toBe('Q-261105-0001 (r2)');
+    expect(doc.notes[0]).toContain('청구 금액입니다.');
     expect(doc.rows[0]).toEqual([
       '1',
       ['bracket-1.stl', '일반 회색 레진 · 레이어 0.1mm', '후공정: 샌딩, 도색'],
@@ -205,11 +206,11 @@ describe('194 견적서·주문서 PDF 내용', () => {
       NOW,
       PARTIES,
     );
-    expect(doc.meta).toContainEqual(['상태', '만료']);
+    expect(doc.meta).toContainEqual(['상태', '유효기간 만료']);
     expect(doc.notes).toEqual([
       expect.stringContaining('공급가'),
-      '최소 주문 금액에 12,800원 모자라 이대로는 주문할 수 없어요.',
-      '유효기한이 지난 견적서예요. 주문하려면 견적을 다시 받아 주세요.',
+      '최소 주문 금액까지 12,800원이 부족하여 주문이 제한됩니다.',
+      '본 견적서는 유효기간이 만료되었습니다. 주문 시 견적을 재발급받으시기 바랍니다.',
     ]);
     expect(doc.rows[0]![1]).toContain('STD_GREY · 레이어 0.1mm');
     expect(doc.rows[0]![1]).toContain('후공정: SANDING, PAINT');
@@ -242,6 +243,12 @@ describe('194 견적서·주문서 PDF 내용', () => {
   it('주문서: 품목 번호는 끝자리, 후공정 없음, 할인 없으면 -, 합계 = 청구 금액', () => {
     const doc = orderDocument(order(), names, NOW, PARTIES);
     expect(doc.number).toBe('ORD-261105-0003');
+    expect(doc.notes).toEqual([
+      '품목 금액은 부가세 별도 공급가액이며, 합계는 공급가액에 부가세를 포함한 청구 금액입니다.',
+    ]);
+    expect(doc.notes[0]).toBe(
+      quoteDocument(quote(), names, NOW, PARTIES).notes[0],
+    );
     expect(doc.rows).toEqual([
       [
         '01',

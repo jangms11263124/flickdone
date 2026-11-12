@@ -18,6 +18,10 @@ export type ItemOptionsPatch = ApiRequestBody<
   'patch'
 >;
 export type QuotePatch = ApiRequestBody<'/quotes/{quoteNo}', 'patch'>;
+export type QuoteItemFileReplace = ApiRequestBody<
+  '/quotes/{quoteNo}/items/{itemNo}/file',
+  'put'
+>;
 /** 견적 상세: DRAFT면 DraftQuote, 확정 뒤에는 revisionNo가 있는 견적서 (docs/quote-api-guide.md) */
 export type QuoteDetail = ApiResponse<'/quotes/{quoteNo}', 'get'>;
 export type FinalizedQuote = ApiResponse<'/quotes/{quoteNo}/finalize', 'post'>;
@@ -46,6 +50,18 @@ export type InterpretResult = ApiResponse<
 >;
 
 const quotePath = (quoteNo: string) => `/quotes/${encodeURIComponent(quoteNo)}`;
+
+/** 품목 번호·조건을 유지하고 파일을 교체해 새 분석 결과로 다시 계산한다 */
+export function replaceQuoteItemFile(
+  quoteNo: string,
+  itemNo: number,
+  body: QuoteItemFileReplace,
+) {
+  return apiRequest<DraftQuote>(`${quotePath(quoteNo)}/items/${itemNo}/file`, {
+    method: 'PUT',
+    body,
+  });
+}
 
 /** DRAFT 견적인지 (확정된 견적서에는 revisionNo가 있다) */
 export function isDraftQuote(quote: QuoteDetail): quote is DraftQuote {

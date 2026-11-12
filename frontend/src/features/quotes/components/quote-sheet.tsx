@@ -39,6 +39,7 @@ import { canDownloadQuotePdf } from '../utils/quote-pdf';
 import { ConditionChangeDialog } from './condition-change-dialog';
 import { QuoteItemDetail } from './quote-item-detail';
 import { QuoteItemList } from './quote-item-list';
+import { QuoteChanges } from './quote-changes';
 import { QuoteLoadError } from './quote-load-error';
 import { QuotePdfDownload } from './quote-pdf-download';
 import { QuoteReview } from './quote-review';
@@ -158,7 +159,7 @@ function liveMessage(quote: Quote) {
       ? `${QUOTE_REJECTED_TITLE}. 사유: ${reason}`
       : QUOTE_REJECTED_TITLE;
   }
-  if (quote.status === 'EXPIRED') return '유효기간이 지났어요';
+  if (quote.status === 'EXPIRED') return '주문 기한이 지났어요';
   return '';
 }
 
@@ -222,6 +223,9 @@ function QuoteHeading({
   /** 화면을 연 채 유효기간이 지나면 배지도 만료로 바꾼다 */
   expired?: boolean;
 }) {
+  // 마감은 '주문 가능' 배지와 이어 읽힐 때만 쓴다. 만료 · 주문 완료 견적에는 무엇의 기한인지 알 수 없는 날짜만 남는다 (S15P31D110-379)
+  const deadline =
+    quote.status === 'QUOTED' && !expired ? quote.expiresAt : null;
   return (
     <header className="grid gap-1">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -239,13 +243,11 @@ function QuoteHeading({
       <p className="text-body text-muted-foreground">
         {/* 첫 견적의 '1차 견적'은 알려 주는 것이 없어 조건을 바꿔 다시 받은 견적(2차부터)에만 쓴다 */}
         {quote.revisionNo > 1 && revisionLabel(quote.revisionNo)}
-        {quote.expiresAt && (
+        {deadline && (
           <>
+            {/* 바로 위 '주문 가능' 배지와 이어 읽혀 마감 날짜만 쓴다 (S15P31D110-379) */}
             {quote.revisionNo > 1 && ' · '}
-            {'유효기간 '}
-            <span className="tabular-nums">
-              {formatKstDeadline(quote.expiresAt)}
-            </span>
+            <span className="tabular-nums">{formatKstDeadline(deadline)}</span>
             까지
           </>
         )}
@@ -306,6 +308,11 @@ function QuoteSheetContent({
   return (
     <div className="grid gap-6 pt-6 md:pt-8">
       <QuoteHeading quote={quote} expired={expired} />
+      <QuoteChanges
+        key={`${quote.quoteNo}:${quote.revisionNo}`}
+        quote={quote}
+        names={names}
+      />
       {expired && (
         <p className="rounded-card bg-warning-bg p-4 text-body text-warning">
           <Sentences text={EXPIRED_NOTICE} />

@@ -1,7 +1,10 @@
 import { renderPdf } from './pdf-renderer';
 
 describe('renderPdf', () => {
-  it('직인 경로가 이미지가 아니어도 직인만 빼고 PDF를 만든다', async () => {
+  it.each([
+    ['직인 없음', undefined],
+    ['직인이 이미지가 아닌 경로', __filename],
+  ])('%s일 때 로고를 넣어 PDF를 만든다', async (_, seal) => {
     const pdf = await renderPdf({
       title: '견적서',
       number: 'Q-260101-0001',
@@ -10,7 +13,7 @@ describe('renderPdf', () => {
       rows: [['파일.stl', '1,000원']],
       totals: [['합계', '1,000원']],
       notes: [],
-      seal: __filename, // .ts 파일
+      seal,
     });
     expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
   });

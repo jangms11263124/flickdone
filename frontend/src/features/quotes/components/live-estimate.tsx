@@ -4,6 +4,7 @@ import { Money } from '@/components/ui/amount';
 import { Button } from '@/components/ui/button';
 import { MiddleTruncate } from '@/components/ui/middle-truncate';
 import { formatMoney } from '@/lib/format';
+import { formatDate } from '@/lib/format-date';
 import { cn } from '@/lib/utils';
 import type {
   ItemEstimateView,
@@ -59,7 +60,6 @@ export function ItemEstimate({
 export function EstimateTotal({
   view,
   onRetry,
-  requestedDueDate,
   open,
   onOpenChange,
   label,
@@ -67,6 +67,7 @@ export function EstimateTotal({
   dueChange = null,
   detailId,
   align = 'end',
+  stackPhone = false,
   className,
 }: Readonly<{
   view: TotalEstimateView;
@@ -87,6 +88,8 @@ export function EstimateTotal({
   detailId?: string;
   /** 넓은 화면에서 글을 붙일 쪽. 02 아래 바는 버튼 옆 오른쪽, 05-2는 아래 줄 왼쪽 */
   align?: 'start' | 'end';
+  /** 좁은 화면에서 이름을 금액 위에 쌓는다. 02 아래 바가 금액과 견적 받기를 한 줄에 둘 때 */
+  stackPhone?: boolean;
   /** 아래 바 안 자리 (넓은 화면의 줄 · 칸) */
   className?: string;
 }>) {
@@ -148,14 +151,14 @@ export function EstimateTotal({
 
   const { summary, undecided, lines, updating } = view;
   const expected = summary.partial ? null : summary.expectedDueDate;
-  const notices = totalNotices(summary, expected, requestedDueDate);
+  const notices = totalNotices(summary);
   const end = align === 'end';
   return (
     <div
       ref={root}
       className={cn(
-        // 넓은 화면의 금액 자세히 창은 이 칸이 아니라 아래 바(footer, sticky라 기준 상자다) 왼쪽에 붙인다
-        'relative flex flex-wrap items-start gap-x-1 lg:static',
+        // 넓은 화면의 금액 자세히 창은 이 칸(합계 · 자세히 버튼) 바로 위에 오른쪽을 맞춰 띄운다
+        'relative flex flex-wrap items-start gap-x-1',
         end && 'lg:justify-end',
         className,
       )}
@@ -169,12 +172,25 @@ export function EstimateTotal({
           end && 'lg:justify-items-end',
         )}
       >
+        {expected && (
+          <p className="flex flex-wrap items-baseline gap-x-2">
+            <span className="text-caption text-muted-foreground">
+              예상 납기
+            </span>
+            <span className="text-title font-semibold tabular-nums">
+              {formatDate(expected)}
+            </span>
+          </p>
+        )}
         <TotalLine
           label={
             undecided > 0 ? '지금까지 예상 금액' : (label ?? '예상 금액 합계')
           }
           amount={summary.totalWithVat}
           updating={updating}
+          className={cn(
+            stackPhone && 'max-lg:flex-col max-lg:items-start max-lg:gap-0',
+          )}
         />
         {change !== null && (
           // 바꿔서 얼마나 달라졌는지가 05-2에서 가장 궁금한 값이라 좁은 화면에서도 접지 않는다.
@@ -199,7 +215,7 @@ export function EstimateTotal({
           )}
         >
           <p className="text-caption text-muted-foreground">
-            {totalCaption(expected)}
+            {totalCaption(null)}
             {undecided > 0 && ` · 파일 ${undecided}개는 나중에 더해요`}
           </p>
           {notices.map((notice) => (
@@ -272,8 +288,8 @@ export function EstimateBreakdown({
 
 /** 05-2 조건 바꾸기: 지금 견적서와 비교한 합계 */
 function changeText(change: number) {
-  if (change === 0) return '지금과 금액이 같아요';
-  return `지금보다 ${formatMoney(Math.abs(change))} ${change > 0 ? '올라요' : '내려요'}`;
+  if (change === 0) return '기존 견적과 금액이 같아요';
+  return `기존 견적보다 ${formatMoney(Math.abs(change))} ${change > 0 ? '비싸져요' : '저렴해져요'}`;
 }
 
 /** 05-2 조건 바꾸기: 지금 견적서와 비교한 예상 납기 */
@@ -289,11 +305,7 @@ function changeTone(change: number) {
 }
 
 /** 합계 아래 안내: 할 일이 있을 때만. 주문을 막는 최소 주문 금액을 먼저, 그다음 희망 수령일보다 늦음 */
-function totalNotices(
-  summary: EstimateTotalShown['summary'],
-  expected: string | null,
-  requestedDueDate: string | null,
-) {
+function totalNotices(summary: EstimateTotalShown['summary']) {
   const notices: { text: string; className: string }[] = [];
   if (!summary.partial && !summary.minimumOrderMet) {
     notices.push({
@@ -301,16 +313,14 @@ function totalNotices(
       className: 'text-info',
     });
   }
-  if (expected && requestedDueDate && expected > requestedDueDate) {
-    notices.push({ text: '희망 수령일보다 늦어요', className: 'text-warning' });
-  }
   return notices;
 }
 
 /**
  * 금액 자세히: 03 견적 금액과 같은 줄 (파일별 금액 → 부가세 전 금액 → 최소 주문 금액 → 부가세 → 합계).
- * 좁은 화면은 펼친 아래 바 안에 둔다. 넓은 화면은 아래 바 왼쪽 위(3D 미리보기 쪽)에 띄워
- * 오른쪽 조건 칸 · AI 입력창을 가리지 않는다. 버튼과 떨어져 있어 창에 이름을 단다 (S15P31D110-326)
+ * 좁은 화면은 펼친 아래 바 안에 둔다. 넓은 화면은 누른 '자세히' 바로 위에 오른쪽을 맞춰 띄운다.
+ * 왼쪽 끝(3D 미리보기 쪽)에 띄우면 누른 곳과 멀어 어디서 열렸는지 찾아야 했다. 잠깐 보는 창이라 바깥을 누르거나 Esc로 닫으면
+ * 아래 AI 입력창이 다시 보인다 (S15P31D110-326 → -345). 창에 이름을 단다
  */
 function EstimateDetail({
   id,
@@ -325,7 +335,7 @@ function EstimateDetail({
     <section
       id={id}
       aria-label="금액 자세히"
-      className="mt-2 grid basis-full gap-3 border-t border-border pt-3 text-label lg:absolute lg:bottom-full lg:left-0 lg:mt-0 lg:mb-4 lg:w-80 lg:rounded-card lg:border lg:bg-card lg:p-4 lg:shadow-dialog"
+      className="mt-2 grid basis-full gap-3 border-t border-border pt-3 text-label lg:absolute lg:right-0 lg:bottom-full lg:mt-0 lg:mb-4 lg:w-80 lg:rounded-card lg:border-2 lg:border-primary/70 lg:bg-card lg:p-4 lg:shadow-dialog lg:ring-4 lg:ring-primary/15"
     >
       <h3 aria-hidden="true" className="font-semibold max-lg:hidden">
         금액 자세히

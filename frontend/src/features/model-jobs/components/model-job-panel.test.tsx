@@ -56,7 +56,7 @@ describe('ModelJobPanel', () => {
     ).toBeTruthy();
     expect(screen.getByText('앞에 2건이 있어요')).toBeTruthy();
     expect(
-      screen.getByText(/내 차례까지 약 4~6분 · 시작하면 보통 2~3분/),
+      screen.getByText(/내 차례까지 약 4~6분 · 예상 시간 2~3분/),
     ).toBeTruthy();
     expect(stepStates()).toEqual(Array(6).fill('pending'));
     expect(
@@ -82,7 +82,7 @@ describe('ModelJobPanel', () => {
     ).toBeNull();
   });
 
-  it('그만 만들기 확인 창: 계속 만들기에 포커스, 빨간 테두리는 마지막 버튼에만, 계속 만들기면 그대로', async () => {
+  it('그만 만들기 확인 창: 계속 만들기에 포커스, 글자 버튼이고 빨강은 마지막 버튼에만, 계속 만들기면 그대로', async () => {
     const { onCancel } = renderPanel(modelJob({ status: 'GPU_RUNNING' }));
     const stop = screen.getByRole('button', { name: '그만 만들기' });
     stop.focus();
@@ -95,12 +95,13 @@ describe('ModelJobPanel', () => {
     expect(dialog.getByText(/고른 값은 그대로 남아요\./)).toBeTruthy();
     const keep = dialog.getByRole('button', { name: '계속 만들기' });
     await waitFor(() => expect(document.activeElement).toBe(keep));
-    expect(keep.getAttribute('data-variant')).toBe('secondary');
+    // 확인 창은 테두리 없는 글자 버튼 (docs/ui-rules.md 2.11, S15P31D110-380)
+    expect(keep.getAttribute('data-variant')).toBe('quiet');
     expect(
       dialog
         .getByRole('button', { name: '그만 만들기' })
         .getAttribute('data-variant'),
-    ).toBe('danger');
+    ).toBe('quiet-danger');
 
     fireEvent.click(keep);
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -198,7 +199,7 @@ describe('ModelJobPanel', () => {
     renderPanel(modelJob());
 
     expect(screen.queryByText(/앞에/)).toBeNull();
-    expect(screen.getByText('시작하면 보통 2~3분 걸려요')).toBeTruthy();
+    expect(screen.getByText('예상 시간 2~3분')).toBeTruthy();
   });
 
   it('만드는 중: 단계 · 경과 시간 · 그림(있을 때만), 1초마다 시간을 다시 그린다', () => {
@@ -225,7 +226,7 @@ describe('ModelJobPanel', () => {
       'pending',
     ]);
     expect(screen.getByText('1분 12초 지남')).toBeTruthy();
-    expect(screen.getByText('보통 2~3분')).toBeTruthy();
+    expect(screen.getByText('예상 시간 2~3분')).toBeTruthy();
     expect(
       screen.getByRole('img', { name: 'AI가 먼저 그린 그림' }),
     ).toBeTruthy();
@@ -239,7 +240,7 @@ describe('ModelJobPanel', () => {
     // 3분을 넘기면 "조금 더 걸리고 있어요"
     act(() => vi.advanceTimersByTime(110_000));
     expect(screen.getByText('조금 더 걸리고 있어요')).toBeTruthy();
-    expect(screen.queryByText('보통 2~3분')).toBeNull();
+    expect(screen.queryByText('예상 시간 2~3분')).toBeNull();
     expect(
       screen.queryByRole('button', { name: '다 만든 화면 보기' }),
     ).toBeNull();

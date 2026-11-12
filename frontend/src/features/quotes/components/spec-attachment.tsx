@@ -4,6 +4,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { MiddleTruncate } from '@/components/ui/middle-truncate';
+import { cn } from '@/lib/utils';
 import type { SpecAttachment as SpecState } from '../hooks/use-spec-attachment';
 import { SPEC_ACCEPT } from '../utils/spec-file';
 
@@ -75,9 +76,10 @@ export function SpecAttachment({
       <Button
         ref={actionRef}
         variant="quiet"
+        size="xs"
         onClick={() => input.current?.click()}
         disabled={disabled}
-        className="min-h-11"
+        className="max-sm:px-2"
       >
         도면 · 사양서 첨부
       </Button>
@@ -86,7 +88,14 @@ export function SpecAttachment({
 
   return (
     <>
-      <div className="flex min-w-0 max-w-full items-center sm:ml-auto">
+      {/* 넓은 화면은 단위와 한 줄에 둔다. 붙인 사양서 이름이 길면 줄을 바꾸지 않고 가운데를 줄인다
+          (줄이 바뀌면 아래 줄이 두 줄이 되어 3D 미리보기가 줄었다). 첨부 버튼은 줄이지 않는다 */}
+      <div
+        className={cn(
+          'flex max-w-full items-center sm:ml-auto sm:grow sm:basis-0 sm:justify-end',
+          spec || upload ? 'min-w-0' : 'sm:min-w-max',
+        )}
+      >
         {body}
       </div>
       {/* 처음부터 있는 알림 영역. 줄과 함께 새로 그리면 첫 문구를 놓친다 (docs/ui-rules.md 10.4) */}

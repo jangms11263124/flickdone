@@ -3,8 +3,10 @@
 from pathlib import Path
 import tempfile
 import unittest
+from unittest import mock
 
 import _paths  # noqa: F401
+import numpy as np
 import trimesh
 from mesh_measurement.feature_settings import FEATURE_VERSION
 from nl3d_cpu.dfm_preview import judge, preview
@@ -140,13 +142,86 @@ class DfmPreviewTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             stl = Path(tmp) / "pin.stl"
             mesh.export(stl)
-            result = preview(stl, Path(tmp) / "checker", 0.6)
+            result = preview(stl, 0.6)
         check = next(c for c in result["checks"] if c["ruleCode"] == "MIN_FEATURE")
         self.assertEqual(check["verdict"], "UNMEASURED")
         self.assertEqual(
             check["note"], "미세 피처 측정 미완료(NOT_RUN: PARTIAL_FEATURE_SCOPE)"
         )
         self.assertEqual(result["analyzers"]["feature"], FEATURE_VERSION)
+
+
+def separate_entries(stl, min_wall_mm, side_dir):
+    """The preview as it was before it shared one diagnosis: the four file entries in a row
+    (a repaired mesh makes the inspection entries write it out, hence side_dir)."""
+    from mesh_measurement.cavity_analysis import inspect_cavity_file
+    from mesh_measurement.feature_analysis import inspect_feature_file
+    from mesh_measurement.inspection import inspect_file
+    from mesh_measurement.wall_analysis import inspect_wall_file
+
+    inspection = inspect_file(stl, "MM", side_dir / "inspection.obj")
+    wall = inspect_wall_file(stl, "MM", side_dir / "wall.obj")
+    cavity = inspect_cavity_file(stl, "MM")
+    feature = inspect_feature_file(stl, "MM")
+    result = judge(inspection, wall, cavity, feature, min_wall_mm)
+    result["analyzers"] = {
+        "inspection": inspection["analyzerVersion"],
+        "wall": wall["analyzerVersion"],
+        "cavity": cavity["analyzerVersion"],
+        "feature": feature["analyzerVersion"],
+    }
+    return result
+
+
+def shapes():
+    """A clean solid, one with an enclosed void, one whose duplicated face the inspection
+    repairs, and an open shell it cannot repair."""
+    box = trimesh.creation.box(extents=(20, 16, 8))
+    void = trimesh.creation.box(extents=(6, 6, 3))
+    void.invert()
+    duplicated = box.copy()
+    duplicated.faces = np.vstack([duplicated.faces, duplicated.faces[:1]])
+    opened = box.copy()
+    opened.faces = opened.faces[2:]
+    return {
+        "clean": box,
+        "cavity": trimesh.util.concatenate([box, void]),
+        "duplicated face": duplicated,
+        "open shell": opened,
+    }
+
+
+class SharedDiagnosisTests(unittest.TestCase):
+    def test_the_judgement_matches_the_four_separate_entries(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, mesh in shapes().items():
+                with self.subTest(shape=name):
+                    stl = Path(tmp) / f"{name}.stl"
+                    mesh.export(stl)
+                    side = Path(tmp) / name
+                    side.mkdir()
+                    shared = preview(stl, 0.6)
+                    shared.pop("seconds")
+                    self.assertEqual(shared, separate_entries(stl, 0.6, side))
+
+    def test_the_mesh_is_diagnosed_once(self):
+        import mesh_measurement.cavity_analysis as cavity
+        import mesh_measurement.feature_analysis as feature
+        import mesh_measurement.inspection as inspection
+        from mesh_measurement.mesh_diagnostics import diagnose_mesh
+
+        counted = mock.Mock(wraps=diagnose_mesh)
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(inspection, "diagnose_mesh", counted),
+            mock.patch.object(feature, "diagnose_mesh", counted),
+            mock.patch.object(cavity, "diagnose_mesh", counted),
+        ):
+            stl = Path(tmp) / "clean.stl"
+            shapes()["clean"].export(stl)
+            result = preview(stl, 0.6)
+        self.assertEqual(counted.call_count, 1)
+        self.assertEqual(result["verdict"], "PASS")
 
 
 if __name__ == "__main__":

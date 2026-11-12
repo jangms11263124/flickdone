@@ -1,7 +1,8 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { acceptModelJob, replaceQuoteItemFile } from '../api/model-jobs-api';
+import { acceptModelJob } from '../api/model-jobs-api';
+import { replaceQuoteItemFile } from '@/features/quotes/api/quotes-api';
 import { acceptErrorMessage } from '../utils/job-messages';
 
 /**

@@ -1,12 +1,15 @@
 'use client';
 
-import { useId, useRef, useState } from 'react';
+import { useId, useRef, useState, type RefObject } from 'react';
 import Link from 'next/link';
-import { ChevronDown, ChevronRight } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { QuoteStatusBadge } from '@/components/status/status-badge';
+import { quoteStatusDisplay } from '@/components/status/status-display';
 import { Money } from '@/components/ui/amount';
 import { refocusWithin } from '@/lib/focus';
 import { cn } from '@/lib/utils';
+import { Button } from '@/components/ui/button';
+import { chipStripMask, useStripEdges } from '@/shared/hooks/use-chip-strip';
 import type { RecentQuotes as RecentQuotesData } from '../hooks/use-recent-quotes';
 import {
   quoteListAction,
@@ -27,12 +30,14 @@ import { QuoteValidity } from './quote-validity';
 
 /**
  * 02 다시 온 고객의 이어 할 견적 (와이어프레임 v1.1 QuoteNewEmptyBack).
- * 제목 아래 접은 한 줄('이어 할 견적 3개' · 곧 끝나는 견적 도착의 유효기간)로 두고, 누르면 목록을 펼친다.
+ * 제목 아래 접은 한 줄('이어 할 견적' · 곧 끝나는 주문 가능 견적의 기한)로 두고, 누르면 목록을 펼친다.
  * AI 대화 탭은 새로 만들기 한 가지에 집중하게 이 목록을 두지 않는다 (S15P31D110-344, docs/ui-rules.md 3.19).
  * 이어 할 견적만 오고(useRecentQuotes), 전체 보기는 08 견적 탭으로.
  * 상태는 글자만(할 일 · 문제만 색, docs/screens.md 5장 27번), 버튼은 할 일이 있는 견적에만(5장 26번).
- * 견적 줄마다 상자를 두지 않고 칸 하나 안에서 구분선으로 나눈다(06 견적 품목과 같음, docs/ui-rules.md 4.4). 넓은 화면은 옆으로 세 칸.
- * 작성 중 견적은 '이어 하기' 옆 휴지통으로 버린다(08 견적 탭과 같은 확인 창, 5장 108번). 버리면 목록을 다시 불러온다
+ * 이어 할 견적은 모두 한 줄 카드로 두고 옆으로 밀어 본다(넓은 화면은 세 장, 휴대폰은 한 장과 다음 장 끝이 보인다).
+ * 더 있는 쪽 끝을 흐린다. 휠은 페이지를 내리게 두고(줄 위에서 페이지가 멈춘 것처럼 보였다), 마우스 화면은 머리 줄 '전체 보기' 옆
+ * ‹ › 버튼으로 한 장씩 민다. 터치 화면은 손가락으로 밀어 버튼을 숨긴다 (docs/ui-rules.md 7.5 · 3.19, S15P31D110-380).
+ * 작성 중 견적은 카드 오른쪽 끝 휴지통으로 버린다(08 견적 탭과 같은 확인 창, 5장 108번). 버리면 목록을 다시 불러온다
  */
 export function RecentQuotes({
   quotes,
@@ -57,6 +62,12 @@ export function RecentQuotes({
   const [target, setTarget] = useState<DiscardTarget | null>(null);
   const opened = useRef<DiscardTarget | null>(null);
   const listRef = useRef<HTMLUListElement>(null);
+  // 넘치면 더 있는 쪽 끝을 흐린다. 접혀 있으면 폭이 0이라 펼칠 때 다시 잰다
+  const edges = useStripEdges(listRef, open ? quotes.length : 0, {
+    wheel: false,
+  });
+  const maskImage = chipStripMask(edges.before, edges.after);
+  const overflowing = edges.before || edges.after;
   // 마지막 견적을 버리면 이 줄이 사라진다. 그때 포커스를 옮길 곳(바로 아래 파일 · 대화 칸)을 열 때 잡아 둔다
   const fallbackRef = useRef<Element | null>(null);
 
@@ -100,7 +111,7 @@ export function RecentQuotes({
             onClick={() => setOpen(!open)}
             className="-mx-2 inline-flex min-h-11 items-center gap-2 rounded-button px-2 whitespace-nowrap hover:bg-accent"
           >
-            이어 할 견적 {quotes.length}개
+            이어 할 견적
             <ChevronDown
               aria-hidden="true"
               className={cn(
@@ -112,22 +123,30 @@ export function RecentQuotes({
         </h2>
         {/* 접힌 동안만 가장 급한 할 일을 알린다. 펼치면 줄마다 보인다 */}
         {!open && <UrgentNote quotes={quotes} now={loadedAt} />}
-        {/* 펼친 목록의 할 일 링크(이어 하기 · 주문하기)와 같은 모양. 접힌 줄은 한 줄로 두려고 펼칠 때만 둔다 */}
+        {/* 펼친 목록의 할 일 링크(주문하기)와 같은 모양. 접힌 줄은 한 줄로 두려고 펼칠 때만 둔다.
+            카드가 넘치면 그 앞에 ‹ › (마우스 화면만) */}
         {open && (
-          <Link
-            href="/quotes"
-            className="ml-auto inline-flex min-h-11 items-center text-label font-semibold whitespace-nowrap text-primary hover:underline"
-          >
-            전체 보기
-          </Link>
+          <div className="ml-auto flex items-center gap-1">
+            {overflowing && (
+              <StripArrows listId={listId} listRef={listRef} edges={edges} />
+            )}
+            <Link
+              href="/quotes"
+              className="ml-1 inline-flex min-h-11 items-center text-label font-semibold whitespace-nowrap text-primary hover:underline"
+            >
+              전체 보기
+            </Link>
+          </div>
         )}
       </div>
       <ul
         ref={listRef}
         id={listId}
         hidden={!open}
-        // 넓은 화면은 가로 세 칸으로 두어 펼쳐도 아래 '파일 선택' · 입력창이 첫 화면에 남게 한다 (S15P31D110-344)
-        className="grid divide-y divide-border lg:grid-cols-3 lg:gap-2 lg:divide-y-0"
+        // 한 줄로 두어 펼쳐도 아래 '파일 선택' · 입력창이 첫 화면에 남게 하고, 많으면 옆으로 민다.
+        // 위아래 여백은 카드 포커스 선이 잘리지 않게 둔다. 스크롤 막대는 숨긴다. ‹ ›를 빠르게 눌러도 카드가 반쯤 잘려 멈추지 않게 카드 앞에 맞춘다 (S15P31D110-344 · -380)
+        className="-mx-1 flex snap-x snap-mandatory scroll-px-1 gap-2 overflow-x-auto px-1 py-1 [scrollbar-width:none]"
+        style={{ maskImage }}
       >
         {quotes.map((quote) => (
           <RecentQuoteCard
@@ -157,7 +176,64 @@ export function RecentQuotes({
 }
 
 /**
- * 접은 줄 제목 옆: 곧 끝나는(3일 이하) 견적 도착이 있으면 가장 급한 것 하나('견적 도착 · 2일 후 만료'), 없으면 그리지 않는다.
+ * 카드 줄을 한 장씩 미는 ‹ › (마우스 화면만, 터치 화면은 손가락으로 민다).
+ * 끝에 닿은 쪽은 흐리게 두고 눌러도 움직이지 않는다. disabled 대신 aria-disabled라 누른 버튼의 포커스를 잃지 않는다.
+ * 움직임 줄이기 설정이면 부드럽게 밀지 않는다 (S15P31D110-380)
+ */
+function StripArrows({
+  listId,
+  listRef,
+  edges,
+}: {
+  listId: string;
+  listRef: RefObject<HTMLUListElement | null>;
+  edges: { before: boolean; after: boolean };
+}) {
+  const slide = (direction: -1 | 1) => {
+    const list = listRef.current;
+    if (!list) return;
+    const card = list.firstElementChild;
+    // 카드 한 장 + 사이 8px
+    const step =
+      (card ? card.getBoundingClientRect().width : list.clientWidth) + 8;
+    const reduce = globalThis.matchMedia?.(
+      '(prefers-reduced-motion: reduce)',
+    ).matches;
+    list.scrollBy({
+      left: direction * step,
+      behavior: reduce ? 'auto' : 'smooth',
+    });
+  };
+  const arrow = (
+    direction: -1 | 1,
+    enabled: boolean,
+    label: string,
+    Icon: typeof ChevronLeft,
+  ) => (
+    <Button
+      variant="quiet"
+      size="icon-sm"
+      aria-label={label}
+      aria-controls={listId}
+      aria-disabled={!enabled || undefined}
+      onClick={() => {
+        if (enabled) slide(direction);
+      }}
+      className="text-foreground aria-disabled:cursor-default aria-disabled:opacity-40 aria-disabled:hover:bg-transparent"
+    >
+      <Icon aria-hidden="true" className="size-4.5" />
+    </Button>
+  );
+  return (
+    <div className="flex items-center gap-1 [@media(pointer:coarse)]:hidden">
+      {arrow(-1, edges.before, '이전 견적 보기', ChevronLeft)}
+      {arrow(1, edges.after, '다음 견적 보기', ChevronRight)}
+    </div>
+  );
+}
+
+/**
+ * 접은 줄 제목 옆: 곧 끝나는(3일 이하) 주문 가능 견적이 있으면 가장 급한 것 하나('주문 가능 · 2일 후 만료'), 없으면 그리지 않는다.
  * 펼치지 않고 바로 할 일(주문하기)로 가게 링크로 둔다. 이름은 보이는 글자로 시작하고 어느 견적의 무엇인지 덧붙인다 (S15P31D110-344)
  */
 function UrgentNote({ quotes, now }: { quotes: QuoteListItem[]; now: number }) {
@@ -179,7 +255,7 @@ function UrgentNote({ quotes, now }: { quotes: QuoteListItem[]; now: number }) {
     )[0];
   const expiry = urgent?.validity && recentExpiryText(urgent.validity);
   if (!urgent?.validity || !urgent.action || !expiry) return null;
-  const label = `견적 도착 · ${expiry}`;
+  const label = `${quoteStatusDisplay('QUOTED').label} · ${expiry}`;
   return (
     <Link
       href={urgent.action.href}
@@ -196,9 +272,10 @@ function UrgentNote({ quotes, now }: { quotes: QuoteListItem[]; now: number }) {
 }
 
 /**
- * 최근 견적 한 줄. 줄 어디를 눌러도 견적으로 가고, 할 일이 있으면(주문하기 · 이어 하기) 오른쪽 아래에 둔다.
- * 오른쪽 위는 금액이 있을 때만 쓰고, 오른쪽 아래 칸은 버튼이 없어도 유효기간 배지 높이를 지켜 줄 높이를 맞춘다.
- * 버튼의 누르는 영역(44px)은 위아래로 넘치게 두어 줄이 그만큼 높아지지 않게 한다
+ * 최근 견적 카드 한 장. 카드 어디를 눌러도 견적으로 간다.
+ * 왼쪽은 견적번호 · 상태와 그 아래 설명, 오른쪽 끝은 할 일 하나(작성 중이면 휴지통, 주문 가능이면 금액과 '주문하기')를 둔다.
+ * 줄 끝 › 화살표는 두지 않는다(카드 전체가 눌리는 자리이고 그 자리를 휴지통이 쓴다, S15P31D110-380).
+ * 휴지통의 누르는 영역(44px)은 위아래로 넘치게 두어 카드가 그만큼 높아지지 않게 한다
  */
 function RecentQuoteCard({
   quote,
@@ -215,64 +292,66 @@ function RecentQuoteCard({
   const note = recentQuoteNote(status, quote);
   const validity = quoteValidity(status, quote.expiresAt, now);
   const expiry = validity && recentExpiryText(validity);
+  const discardable = status === 'DRAFT' && onDiscard;
+  const total = quote.totalWithVat;
 
   return (
-    // 목록 줄로 읽히게: 줄 전체가 눌리는 자리(마우스를 올리면 바탕) + 오른쪽 끝 › (S15P31D110-344)
-    <li className="relative -mx-2 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 rounded-card px-2 py-3 pr-9 transition-colors hover:bg-accent/60 lg:mx-0 lg:bg-card lg:pl-3">
-      <ChevronRight
-        aria-hidden="true"
-        className="pointer-events-none absolute top-1/2 right-2 size-4 -translate-y-1/2 text-muted-foreground"
-      />
-      <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-        <Link
-          href={quoteListPath(quote.quoteNo, status)}
-          data-quote-link={quote.quoteNo}
-          className="font-mono font-bold tabular-nums after:absolute after:inset-0 after:rounded-card hover:text-primary"
-        >
-          {quote.quoteNo}
-        </Link>
-        <QuoteStatusBadge status={status} className="text-label" />
-      </p>
-      <p className="text-right font-bold whitespace-nowrap">
-        {quote.totalWithVat !== null && (
-          <Money amount={quote.totalWithVat} currency={quote.currency} />
-        )}
-      </p>
-      <p className="flex flex-wrap items-center gap-x-2 text-caption text-muted-foreground">
-        {note}
-        {validity && expiry && (
-          <>
-            {note && <span aria-hidden="true">·</span>}
-            <QuoteValidity
-              validity={validity}
-              label={expiry}
-              className="text-caption"
-            />
-          </>
-        )}
-      </p>
-      <p className="flex min-h-7.5 items-center justify-end gap-3">
-        {status === 'DRAFT' && onDiscard && (
-          // 글자 링크 옆이라 작게(32px) 두고, 누르는 영역(44px)과 함께 줄 높이를 넘치게 둔다
-          <span className="-my-1 inline-flex">
-            <DiscardQuoteButton
-              quoteNo={quote.quoteNo}
-              size="icon-sm"
-              onClick={(opener) => onDiscard(quote, opener)}
-            />
-          </span>
-        )}
-        {/* 줄 어디를 눌러도 이어 하므로 '이어 하기'는 두지 않고, 다른 곳으로 가는 '주문하기'만 둔다 (S15P31D110-344) */}
-        {action?.primary && (
+    // 넓은 화면은 세 장, 휴대폰은 한 장과 다음 장 끝이 보이는 폭 (gap 8px)
+    <li className="relative flex shrink-0 basis-[85%] snap-start items-center only:basis-full gap-3 rounded-card bg-card py-2.5 pr-2 pl-3 transition-colors hover:bg-accent/60 sm:basis-[calc((100%-0.5rem)/2)] lg:basis-[calc((100%-1rem)/3)]">
+      <div className="grid min-w-0 flex-1 gap-0.5">
+        <p className="flex min-w-0 flex-wrap items-center gap-x-3">
           <Link
-            href={action.href}
-            aria-label={`${quote.quoteNo} ${action.label}`}
-            className="relative -my-2.5 inline-flex min-h-11 items-center text-label font-semibold whitespace-nowrap text-primary hover:underline"
+            href={quoteListPath(quote.quoteNo, status)}
+            data-quote-link={quote.quoteNo}
+            className="font-mono font-bold tabular-nums after:absolute after:inset-0 after:rounded-card hover:text-primary"
           >
-            {action.label}
+            {quote.quoteNo}
           </Link>
-        )}
-      </p>
+          <QuoteStatusBadge status={status} className="text-label" />
+        </p>
+        <p className="flex flex-wrap items-center gap-x-2 text-caption text-muted-foreground">
+          {note}
+          {validity && expiry && (
+            <>
+              {note && <span aria-hidden="true">·</span>}
+              <QuoteValidity
+                validity={validity}
+                label={expiry}
+                className="text-caption"
+              />
+            </>
+          )}
+        </p>
+      </div>
+      {discardable && (
+        // 글자 사이라 작게(32px) 두고, 누르는 영역(44px)과 함께 카드 높이를 넘치게 둔다
+        <span className="-my-1 inline-flex">
+          <DiscardQuoteButton
+            quoteNo={quote.quoteNo}
+            size="icon-sm"
+            onClick={(opener) => onDiscard(quote, opener)}
+          />
+        </span>
+      )}
+      {/* 카드 어디를 눌러도 이어 하므로 '이어 하기'는 두지 않고, 다른 곳으로 가는 '주문하기'만 금액 아래에 둔다 (S15P31D110-344) */}
+      {(total !== null || action?.primary) && (
+        <div className="grid shrink-0 justify-items-end gap-0.5 pr-1">
+          {total !== null && (
+            <p className="font-bold whitespace-nowrap">
+              <Money amount={total} currency={quote.currency} />
+            </p>
+          )}
+          {action?.primary && (
+            <Link
+              href={action.href}
+              aria-label={`${quote.quoteNo} ${action.label}`}
+              className="relative -my-2.5 inline-flex min-h-11 items-center text-label font-semibold whitespace-nowrap text-primary hover:underline"
+            >
+              {action.label}
+            </Link>
+          )}
+        </div>
+      )}
     </li>
   );
 }

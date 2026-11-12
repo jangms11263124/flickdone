@@ -64,7 +64,8 @@ export function DiscardQuoteButton({
 
 /**
  * 작성 중 견적을 버릴 때 한 번 묻는다 (DELETE /quotes/{quoteNo}, docs/ui-rules.md 2.12).
- * 버린 견적은 되돌릴 수 없어 확인 버튼만 빨간 테두리(danger)이고, 열면 앞의 '취소'에 포커스가 간다. 버리는 동안에는 닫지 않는다.
+ * 확인 창(size confirm)이라 버튼은 테두리 없는 글자 버튼이고, 버린 견적은 되돌릴 수 없어 '삭제하기'만 빨간 글자다(docs/ui-rules.md 2.11).
+ * 묻는 말 아래 설명 문장은 두지 않고 어느 견적인지만 보인다(S15P31D110-380). 열면 앞의 '취소'에 포커스가 간다. 버리는 동안에는 닫지 않는다.
  * - 버렸거나 이미 없는 견적(404): onDiscarded가 목록을 다시 불러온 뒤 창을 닫는다
  * - 견적 받기를 마친 견적(409 QUOTE_NOT_EDITABLE): 다시 눌러도 같아 목록을 맞춘 뒤 창 안 빨간 상자로 알리고 '버리기'를 잠근다
  * - 그 밖의 실패: 창 안 빨간 문구 한 줄, '버리기'로 다시 누른다
@@ -151,21 +152,21 @@ export function DiscardQuoteDialog({
         if (!pending) onOpenChange(next);
       }}
     >
-      <DialogContent onCloseAutoFocus={onCloseAutoFocus}>
+      <DialogContent size="confirm" onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader showCloseButton={false}>
           <DialogTitle>견적을 삭제할까요?</DialogTitle>
-          <DialogDescription>
-            고른 조건도 함께 지워지고 되돌릴 수 없어요.
-          </DialogDescription>
         </DialogHeader>
         <DialogBody className="grid gap-3">
+          {/* 어느 견적인지가 창의 설명이다 */}
           {shown && (
-            <p className="flex flex-wrap items-center gap-x-2 rounded-card bg-secondary px-3 py-2.5 text-label tabular-nums">
-              <span className="font-mono font-bold">{shown.quoteNo}</span>
-              <span className="text-muted-foreground">
-                파일 {shown.itemsCount}개 · {formatKstDate(shown.createdAt)}
-              </span>
-            </p>
+            <DialogDescription asChild>
+              <p className="flex flex-wrap items-center gap-x-2 rounded-card bg-secondary px-3 py-2 text-label text-foreground tabular-nums">
+                <span className="font-mono font-bold">{shown.quoteNo}</span>
+                <span className="text-muted-foreground">
+                  파일 {shown.itemsCount}개 · {formatKstDate(shown.createdAt)}
+                </span>
+              </p>
+            </DialogDescription>
           )}
           {blocked && shown && <BlockedNotice quoteNo={shown.quoteNo} />}
           {error && (
@@ -177,12 +178,12 @@ export function DiscardQuoteDialog({
         </DialogBody>
         <DialogFooter>
           <DialogClose asChild>
-            <Button ref={closeButtonRef} disabled={pending}>
+            <Button ref={closeButtonRef} variant="quiet" disabled={pending}>
               {blocked ? '닫기' : '취소'}
             </Button>
           </DialogClose>
           <Button
-            variant="danger"
+            variant="quiet-danger"
             loading={pending}
             loadingText="삭제하는 중"
             disabled={blocked}

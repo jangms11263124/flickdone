@@ -210,7 +210,7 @@ describe('QuoteStart', () => {
       name: '무엇을 만들까요?',
     });
     // 흰 글자가 튀지 않게 살짝 낮춘다
-    expect(title.className).toContain('text-foreground/85');
+    expect(title.className).toContain('text-foreground');
     // 칸 안 인사 대신 덮개가 로그인을 안내한다
     expect(within(panel()).queryByText('대화로도 만들 수 있어요')).toBeNull();
     expect(screen.getByText('대화로 만들려면 로그인해주세요')).toBeTruthy();
@@ -678,7 +678,7 @@ describe('QuoteStart', () => {
     returningCustomer();
     render(<QuoteStart />);
 
-    const recentLine = screen.getByRole('region', { name: '이어 할 견적 1개' });
+    const recentLine = screen.getByRole('region', { name: '이어 할 견적' });
     // AI 대화 탭 밖, 제목과 파일 칸 사이
     expect(panel().contains(recentLine)).toBe(false);
     expect(
@@ -692,7 +692,7 @@ describe('QuoteStart', () => {
       ) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     fireEvent.click(
-      within(recentLine).getByRole('button', { name: '이어 할 견적 1개' }),
+      within(recentLine).getByRole('button', { name: '이어 할 견적' }),
     );
     expect(recentLine.textContent).toContain('Q-261012-0003');
 

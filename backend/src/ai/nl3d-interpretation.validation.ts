@@ -43,6 +43,27 @@ const UNAPPLIED_MESSAGES = {
 } as const;
 /** 생성·형태 편집의 크기 안내. 늘 이 문장으로 보인다 */
 const APPROXIMATE_MESSAGE = '생성 모델의 세부 치수는 정확하지 않을 수 있어요.';
+/**
+ * 범위 밖(OUT_OF_SCOPE) 이유는 Qwen 문장을 쓰되("사각뿔은 꼬리가 없어서 …"), 시스템 오류처럼 말하면 이 문장으로 바꾼다.
+ * 11/11 실측: 머그컵에 "꼬리를 위로 올려 줘"를 보내면 매번 "오류가 발생했어요. 다시 요청해 주세요."라고 썼다.
+ * 해석은 정상으로 끝났으므로 고객에게 오류라고 알리지 않는다
+ */
+export const OUT_OF_SCOPE_MESSAGE =
+  '이 요청은 모델로 만들거나 고칠 수 없어요. 만들거나 고칠 모양을 적어 주세요.';
+/** 원본을 고치는 중에 새로 만들기를 요청했을 때의 안내. 원본 종류마다 뺄 것을 말한다 */
+export const NEW_MODEL_MESSAGES = {
+  MODEL_JOB: '새로 만들려면 지금 모양을 뺀 뒤 다시 적어 주세요.',
+  UPLOAD: '새로 만들려면 올린 파일을 뺀 뒤 다시 적어 주세요.',
+} as const;
+const SYSTEM_ERROR_WORDS = /오류|에러|장애|문제가\s*(발생|생겼)|실패했/;
+
+function withOutOfScopeMessage(warnings: InterpretationAnswer['warnings']) {
+  return warnings.map((warning) =>
+    warning.code === 'OUT_OF_SCOPE' && SYSTEM_ERROR_WORDS.test(warning.message)
+      ? { ...warning, message: OUT_OF_SCOPE_MESSAGE }
+      : warning,
+  );
+}
 
 function withUnappliedMessages(
   warnings: InterpretationAnswer['warnings'],
@@ -100,6 +121,8 @@ export function validateInterpretation(
   const { safetyCategory, ...answer } = wire.parse(
     omitWireNulls(parseModelJson(raw)),
   );
+  if (answer.warnings.some((w) => w.code === 'NEW_MODEL_NEEDS_RESET'))
+    throw new Error('MODEL_INVALID_OUTPUT');
   const rejected = answer.warnings.some((w) => w.code === 'CONTENT_REJECTED');
   if (rejected || safetyCategory) {
     if (
@@ -124,10 +147,24 @@ export function validateInterpretation(
       )
     )
       throw new Error('MODEL_INVALID_OUTPUT');
-    if (answer.kind === 'UNSUPPORTED' && answer.questionsKo.length)
-      throw new Error('MODEL_INVALID_OUTPUT');
+    // 미지원에 질문이 섞여 오면 버리지 않는다. 다시 물어도 같은 답이라 503이 됐다
+    // (11/12 실측: 고양이 결과에 "좀 더 귀엽게 다시 만들어줘" 2/2).
+    // 범위 밖이면 고객에게 묻고 싶은 것이라 되물음으로 바꾸고, 색·주문 조건이면 서버 고정 안내만 두고 질문을 버린다
+    if (answer.kind === 'UNSUPPORTED' && answer.questionsKo.length) {
+      if (answer.warnings[0]?.code === 'OUT_OF_SCOPE') {
+        answer.kind = 'NEEDS_CLARIFICATION';
+        answer.warnings = answer.warnings.filter(
+          (warning) => warning.code !== 'OUT_OF_SCOPE',
+        );
+      } else answer.questionsKo = [];
+    }
     delete answer.subjectKo;
-    answer.warnings = withUnappliedMessages(answer.warnings, false);
+    answer.warnings = withOutOfScopeMessage(
+      withUnappliedMessages(answer.warnings, false),
+    );
+    // 미지원 요약은 안내 문장과 같게 둔다. Qwen 요약이 이유와 어긋나기도 했다(11/11: 이유는 "다시 적어 주세요", 요약은 "오류가 발생했어요")
+    if (answer.kind === 'UNSUPPORTED')
+      answer.summaryKo = answer.warnings[0]!.message;
     return { answer, category: null };
   }
   if (
@@ -136,18 +173,29 @@ export function validateInterpretation(
     (answer.plan.generative?.mode ?? 'PRECISE_EDIT') !== answer.kind
   )
     throw new Error('MODEL_INVALID_OUTPUT');
-  if ((answer.kind === 'GENERATE') !== (input.source === null)) {
+  if (answer.kind === 'GENERATE' && input.source) {
+    // 원본을 고치는 중에 새로 만들기를 요청했다. 되물으면 답에 같은 원본이 다시 붙어 같은 질문이 반복됐다
+    // (11/12 실측 "다른 고양이로 다시 만들어줘"). 원본을 빼고 다시 적도록 안내만 하고, 화면이 빼기 버튼을 붙인다
+    const message = NEW_MODEL_MESSAGES[input.sourceOrigin ?? 'UPLOAD'];
+    return {
+      answer: {
+        kind: 'UNSUPPORTED' as const,
+        summaryKo: message,
+        plan: null,
+        questionsKo: [],
+        warnings: [{ code: 'NEW_MODEL_NEEDS_RESET' as const, message }],
+      },
+      category: null,
+    };
+  }
+  if (answer.kind !== 'GENERATE' && !input.source) {
     return {
       answer: {
         kind: 'NEEDS_CLARIFICATION' as const,
         summaryKo:
           '새로 만들기와 올린 파일 편집 중 원하는 작업을 확인해 주세요.',
         plan: null,
-        questionsKo: [
-          input.source
-            ? '올린 파일을 편집할까요, 새 모델을 만들까요?'
-            : '편집할 STL 또는 OBJ 파일을 먼저 올려 주세요.',
-        ],
+        questionsKo: ['편집할 STL 또는 OBJ 파일을 먼저 올려 주세요.'],
         warnings: [],
       },
       category: null,
@@ -174,7 +222,9 @@ export function validateInterpretation(
       code: 'DIMENSIONS_APPROXIMATE',
       message: APPROXIMATE_MESSAGE,
     });
-  answer.warnings = withUnappliedMessages(answer.warnings, true).map(
+  answer.warnings = withOutOfScopeMessage(
+    withUnappliedMessages(answer.warnings, true),
+  ).map(
     // Qwen이 쓴 크기 안내는 "~있을 수 있습니다"처럼 합니다체가 섞여 고정 문구로 바꾼다 (QA B-10, S15P31D110-309)
     (warning) =>
       warning.code === 'DIMENSIONS_APPROXIMATE'

@@ -11,6 +11,7 @@ export const optionPatchSchema = z.strictObject({
 export const itemCreateSchema = optionPatchSchema.extend({
   fileId: z.string().min(1).max(24),
 });
+export const itemFileSchema = itemCreateSchema.pick({ fileId: true });
 export const quoteCreateSchema = z.strictObject({
   requestText: z.string().max(20000).optional(),
   customerNote: z.string().max(2000).optional(),

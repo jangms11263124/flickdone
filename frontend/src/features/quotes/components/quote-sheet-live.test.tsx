@@ -145,7 +145,7 @@ describe('QuoteSheet 견적 변경 신호 (docs/api.md 5장 GET /quotes/{quoteNo
     );
   });
 
-  it('처음부터 견적 도착인 견적서와 반려 · 만료로 바뀐 화면에는 알림 카드가 없다', async () => {
+  it('처음부터 주문 가능인 견적서와 반려 · 만료로 바뀐 화면에는 알림 카드가 없다', async () => {
     const api = server(approved());
     render(<QuoteSheet />);
     await screen.findByRole('link', { name: '주문하기' });
@@ -409,14 +409,19 @@ describe('QuoteSheet 견적 변경 신호 (docs/api.md 5장 GET /quotes/{quoteNo
     render(<QuoteSheet />);
     await screen.findByRole('link', { name: '주문하기' });
     await waitFor(() => expect(api.open('quotes')).toBe(1));
+    const head = () =>
+      screen.getByRole('heading', { level: 1 }).closest('header')?.textContent;
+    // 주문 가능일 때만 제목줄에 마감('…까지')을 쓴다
+    expect(head()).toContain('까지');
 
     api.change(quoteSheetFixture({ status: 'EXPIRED' }));
 
     expect(await screen.findByText(EXPIRED_NOTICE)).toBeTruthy();
+    expect(head()).not.toContain('까지');
     expect(screen.queryByRole('link', { name: '주문하기' })).toBeNull();
     expect(screen.getByRole('link', { name: '새 견적 받기' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: '조건 바꾸기' })).toBeNull();
-    expect(announced()).toContain('유효기간이 지났어요');
+    expect(announced()).toContain('주문 기한이 지났어요');
     await waitFor(() => expect(api.open('quotes')).toBe(0));
   });
 
@@ -431,7 +436,7 @@ describe('QuoteSheet 견적 변경 신호 (docs/api.md 5장 GET /quotes/{quoteNo
 
     const locked = await screen.findByRole('alertdialog');
     expect(
-      within(locked).getByRole('heading', { name: '유효기간이 지났어요' }),
+      within(locked).getByRole('heading', { name: '주문 기한이 지났어요' }),
     ).toBeTruthy();
   });
 
@@ -463,6 +468,16 @@ describe('QuoteSheet 견적 변경 신호 (docs/api.md 5장 GET /quotes/{quoteNo
     await waitFor(() => expect(countCalls(api.calls, GET)).toBe(1));
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(countCalls(api.calls, EVENTS)).toBe(0);
+  });
+
+  it('주문한 견적은 제목줄에 마감(…까지)을 쓰지 않는다', async () => {
+    server(quoteSheetFixture({ status: 'ACCEPTED', revisionNo: 2 }));
+    render(<QuoteSheet />);
+    const heading = await screen.findByRole('heading', { level: 1 });
+    const head = heading.closest('header')?.textContent;
+    expect(head).toContain('주문 완료');
+    expect(head).toContain('2번째 견적');
+    expect(head).not.toContain('까지');
   });
 
   it('신호 연결이 404면 다시 열지 않고, 보던 화면은 그대로 둔다', async () => {

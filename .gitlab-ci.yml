@@ -28,8 +28,14 @@ infra-check:
         - infra/scripts/**/*
         - infra/compose*.yml
         - infra/logging/runner-metrics.*
+        - infra/logging/gpu.alloy
+        - infra/logging/run-gpu-collector.sh
         - infra/logging/Caddyfile
         - infra/logging/compose.yml
+        - infra/logging/configure-alerts.py
+        - infra/logging/test-*.py
+        - infra/logging/mattermost.tmpl
+        - infra/logging/dashboards/*.json
         - backend/Dockerfile
         - frontend/Dockerfile
         - packages/ci-checks/**/*
@@ -39,7 +45,11 @@ infra-check:
     - if: '$CI_COMMIT_REF_PROTECTED == "true"'
   script:
     - for script in infra/scripts/*.sh; do bash -n "$script" || exit; done
+    - bash -n infra/logging/run-gpu-collector.sh
     - for test in infra/scripts/test-*.py; do python3 "$test" || exit; done
+    - for test in infra/logging/test-*.py; do python3 "$test" || exit; done
+    - set -o pipefail
+    - python3 infra/logging/test-alerts.py --promql | docker run --rm -i --network none --entrypoint /bin/promtool prom/prometheus:v3.16.0 test rules /dev/stdin
     - bash infra/scripts/test-runner-metrics-integration.sh
     - >-
       docker run --rm --init

@@ -35,6 +35,48 @@ const input = () => screen.getByRole('textbox', { name: 'AI에게 보낼 글' })
 const sendButton = () => screen.getByRole('button', { name: '보내기' });
 
 describe('ChatComposer', () => {
+  it('쓰기 시작하면 쓴 글자 수와 한도를 보이고, 다 차면 빨간 글로 바꾼다 (QA 글자 수 표시)', () => {
+    const Limited = ({ max }: { max: number }) => {
+      const [value, setValue] = useState('');
+      return (
+        <ChatComposer
+          label="AI에게 보낼 글"
+          value={value}
+          onValueChange={setValue}
+          onSend={vi.fn()}
+          maxLength={max}
+        />
+      );
+    };
+    render(<Limited max={5} />);
+    expect(screen.queryByText(/^\d+\/\d/)).toBeNull();
+    fireEvent.change(input(), { target: { value: '고양이' } });
+    // 글자 수는 입력 칸 안 오른쪽에 둔다(칸 밖 줄로 두면 입력창이 위로 밀렸다)
+    const count = screen.getByText(
+      (_, el) => el?.tagName === 'P' && el.textContent === '3/5자',
+    );
+    expect(count.className).not.toContain('text-danger');
+    expect(input().getAttribute('aria-describedby')).toContain(count.id);
+    fireEvent.change(input(), { target: { value: '고양이 키' } });
+    expect(
+      screen.getByText(
+        (_, el) => el?.tagName === 'P' && el.textContent === '5/5자',
+      ).className,
+    ).toContain('text-danger');
+    cleanup();
+
+    // 한도가 아주 크면(해석 2만 자) 거의 찼을 때만 보인다
+    render(<Limited max={20_000} />);
+    fireEvent.change(input(), { target: { value: '고양이' } });
+    expect(screen.queryByText(/20,000/)).toBeNull();
+    fireEvent.change(input(), { target: { value: 'a'.repeat(16_000) } });
+    expect(
+      screen.getByText(
+        (_, el) => el?.tagName === 'P' && el.textContent === '16,000/20,000자',
+      ),
+    ).toBeTruthy();
+  });
+
   it('보낼 글이 있을 때만 보내기 버튼이 켜지고, 앞뒤 공백을 뺀 글을 보낸다', () => {
     const onSend = vi.fn();
     render(<Composer onSend={onSend} />);
@@ -148,19 +190,23 @@ describe('ChatComposer', () => {
     expect(onSend).not.toHaveBeenCalled();
   });
 
-  it('키보드 화면은 보내기 화살표를 숨기고 Enter 표시(읽지 않는 그림)를 두며, 터치 화면만 화살표로 보낸다 (S15P31D110-370)', () => {
+  it('보내기 버튼 하나가 키보드 화면은 Enter 그림, 터치 화면은 파란 화살표로 보이고 Enter 그림을 눌러도 보낸다', () => {
+    const onSend = vi.fn();
     const { container } = render(
       <ChatComposer
-        value=""
+        value="고양이"
         onValueChange={vi.fn()}
-        onSend={vi.fn()}
+        onSend={onSend}
         label="글"
       />,
     );
 
-    expect(sendButton().className).toContain('pointer-fine:hidden');
+    expect(screen.getAllByRole('button', { name: '보내기' })).toHaveLength(1);
+    expect(sendButton().className).toContain('pointer-coarse:bg-primary');
     const mark = container.querySelector('svg.lucide-corner-down-left');
     expect(mark?.getAttribute('aria-hidden')).toBe('true');
-    expect(mark?.getAttribute('class')).toContain('pointer-fine:block');
+    expect(mark?.getAttribute('class')).toContain('pointer-coarse:hidden');
+    fireEvent.click(sendButton());
+    expect(onSend).toHaveBeenCalledWith('고양이');
   });
 });

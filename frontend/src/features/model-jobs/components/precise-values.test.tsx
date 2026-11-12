@@ -50,7 +50,7 @@ describe('PreciseValues', () => {
     expect(screen.getByText('끝까지')).toBeTruthy();
     expect(screen.getByText('비율 유지')).toBeTruthy();
     expect(
-      screen.getByRole('button', { name: '이대로 고치기 · 10초' }),
+      screen.getByRole('button', { name: '이대로 고치기' }),
     ).toBeTruthy();
   });
 

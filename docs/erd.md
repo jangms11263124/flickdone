@@ -16,7 +16,7 @@
 8. [마스터·정책](#8-마스터정책)
 9. [DB 제약 모음](#9-db-제약-모음)
 10. [자연어 3D 작업](#10-자연어-3d-작업)
-11. [작품 음성 안내](#11-작품-음성-안내)
+11. [작품 안내·주문](#11-작품-안내주문)
 
 ---
 
@@ -680,7 +680,7 @@ RETURNING j.attempt_id, j.attempt_deadline_at - clock_timestamp() AS remaining,
 | `current_revision_no` | int | `DRAFT`는 null |
 | `expires_at` | timestamptz | `QUOTED`가 될 때마다 + `PRICING.quote_validity_days`(기본 14)일 (4.17) |
 | `created_at` `updated_at` | timestamptz | |
-| `deleted_at` | timestamptz | `DRAFT` 버리기 (soft delete) |
+| `deleted_at` | timestamptz | 고객 버리기 (soft delete, 4.5) |
 
 **제약**
 - CHECK: `customer_id`와 `guest_session_id` 중 정확히 하나만 있다
@@ -922,10 +922,10 @@ RETURNING j.attempt_id, j.attempt_deadline_at - clock_timestamp() AS remaining,
 
 ### 4.5 견적 버리기
 
-- 고객은 `DRAFT` 견적만 버릴 수 있다 → `deleted_at` 기록 (soft delete, 상태를 추가하지 않음)
+- 고객은 `DRAFT`·`QUOTED`·`EXPIRED`·`REJECTED` 견적을 버릴 수 있다 → `deleted_at` 기록 (soft delete, 상태를 추가하지 않음, S15P31D110-380). 리비전·품목·검토 기록은 남긴다
 - 버린 견적은 목록·상한 계산에서 빠지고, 번호는 재사용하지 않는다
 - 그 견적 전용 사양서는 같은 트랜잭션에서 삭제 처리한다
-- `IN_REVIEW` 견적은 철회할 수 없고 결과를 기다린다 (검토 큐로 갈 때 이미 로그인한 회원)
+- `IN_REVIEW` 견적은 철회할 수 없고 결과를 기다린다 (검토 큐로 갈 때 이미 로그인한 회원). `ACCEPTED`(주문함)도 버릴 수 없다
 
 ### 4.6 개수 상한·호출 제한
 
@@ -2230,9 +2230,9 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 - 상태·진행 단계가 바뀌면 `pg_notify('model_job_events', public_id)`. 고객 SSE(`GET /model-jobs/{jobId}/events`)가 받는다.
 - 결과 파일은 Object Storage `model-jobs/{publicId}/{attemptId}/…`에 두고 DB에는 키만 둔다(시도별로 섞이지 않게). 고객이 확정하면 `result.stl`을 새 `MODEL` 파일로 등록한다(원본을 덮어쓰지 않음, 175).
 
-## 11. 작품 음성 안내
+## 11. 작품 안내·주문
 
-구현: S15P31D110-304. 정의서 밖 추가 기능. 번호로 작품 설명과 녹음을 듣는다([API 15장](./api.md#15-작품-음성-안내)). 주문·견적과 관계없다.
+구현: S15P31D110-304·359. 정의서 밖 추가 기능. 번호로 작품 설명과 녹음을 듣고, 사진·3D 모델을 보고, 회원 고객은 기본 조건으로 견적을 만든다([API 15장](./api.md#15-작품-안내주문)). 견적·주문 테이블과 외래 키로 잇지 않는다: 주문하기는 모델을 고객 `uploaded_files` 행으로 복사해 보통 견적을 만든다.
 
 ### 11.1 `exhibits`
 
@@ -2242,10 +2242,19 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 | `public_id` | varchar(24) unique | `exh_…` 운영 API용 |
 | `number` | int unique | 작품 번호 1~9999(앱 검증). 숨긴 작품 번호도 다시 쓰지 않는다 |
 | `title` | varchar(200) | |
+| `artist` | varchar(100) | 작가(앱 검증 1~100자). 작자 미상이면 NULL (S15P31D110-374) |
 | `description` | text | 설명 글(앱 검증 5000자) |
 | `audio_key` | varchar(64) | Object Storage `exhibits/<32자리 16진수>.mp3`. 아직 안 올렸으면 NULL |
+| `image_key` | varchar(64) | 사진 1장 `exhibits/<32자리 16진수>.jpg\|png\|webp`. NULL이면 없음 |
+| `model_key` | varchar(64) | 3D 모델 `exhibits/<32자리 16진수>.stl\|obj`(mm, 출력 크기 그대로). NULL이면 주문 불가 |
+| `default_material_code` | varchar(32) | 주문하기 기본 재질. NULL이면 기본 조건 없음(주문 불가). 저장 때 활성 정책으로 검사, 외래 키 없음 |
+| `default_finish_codes` | varchar(32)[] | 기본 선택 후공정(필수 후공정 제외), 기본 `{}` |
+| `default_layer_height_mm` | numeric(4,2) | NULL이면 장비 기본값 |
+| `rights_note` | text | 저작권 확인 근거 |
+| `rights_confirmed_at` | timestamptz | 저작권 확인 시각. NULL이면 주문 불가 |
 | `hidden_at` | timestamptz | 숨긴 시각. NULL이면 공개. 물리 삭제 대신 쓴다 |
 | `created_at`·`updated_at` | timestamptz | |
 
-- 음성은 서명 PUT으로 최종 키에 바로 올린다(복사 없음). `complete`가 형식·크기를 확인한 뒤에만 `audio_key`를 바꾼다.
-- `exhibits/`는 고아 객체 정리(3.14) 접두어가 아니다. 연결하지 않은 업로드와 교체된 옛 음성은 남는다.
+- 음성·사진·모델은 서명 PUT으로 최종 키에 바로 올린다(복사 없음). `complete`가 형식·크기를 확인한 뒤에만 `*_key`를 바꾼다.
+- `exhibits/`는 고아 객체 정리(3.14) 접두어가 아니다. 연결하지 않은 업로드와 교체된 옛 파일은 남는다.
+- 주문하기는 `model_key`를 `files/…`로 복사해 고객 `uploaded_files` 행(`upload_key` = 원본 `model_key`)을 만든다. 같은 고객·같은 `model_key`의 지우지 않은 행이 있으면 다시 쓴다(고객·모델별 advisory lock으로 직렬화). 지워질 수 있는 것은 고객 복사본뿐이고 작품 원본은 그대로다.

@@ -51,7 +51,7 @@ describe('FileTabs', () => {
     expect(other.closest('li')?.className).not.toContain('bg-warning-bg');
   });
 
-  it('고른 탭 안에만 빼기 ✕를 두고, 누르면 그 품목을 알린다', () => {
+  it('고른 탭 안에만 삭제 ✕를 두고, 누르면 그 품목을 알린다', () => {
     const onRemove = vi.fn();
     const onSelect = vi.fn();
     render(
@@ -63,8 +63,8 @@ describe('FileTabs', () => {
         onRemove={onRemove}
       />,
     );
-    expect(screen.queryByRole('button', { name: '1.stl 빼기' })).toBeNull();
-    const remove = screen.getByRole('button', { name: '2.stl 빼기' });
+    expect(screen.queryByRole('button', { name: '1.stl 삭제' })).toBeNull();
+    const remove = screen.getByRole('button', { name: '2.stl 삭제' });
     // ✕는 탭 버튼 밖(같은 탭 칸 안)에 있어 누르면 탭을 고르지 않는다
     const tab = screen.getByRole('button', { name: /^2\.stl\s*재질 필요$/ });
     expect(tab.contains(remove)).toBe(false);
@@ -88,7 +88,7 @@ describe('FileTabs', () => {
       />,
     );
     expect(
-      (screen.getByRole('button', { name: '1.stl 빼기' }) as HTMLButtonElement)
+      (screen.getByRole('button', { name: '1.stl 삭제' }) as HTMLButtonElement)
         .disabled,
     ).toBe(true);
     rerender(
@@ -99,6 +99,6 @@ describe('FileTabs', () => {
         onAdd={() => {}}
       />,
     );
-    expect(screen.queryByRole('button', { name: '1.stl 빼기' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '1.stl 삭제' })).toBeNull();
   });
 });

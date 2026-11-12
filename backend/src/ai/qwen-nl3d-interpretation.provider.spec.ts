@@ -210,6 +210,31 @@ describe('3D 해석 Qwen 공급자 (fetch 대체)', () => {
       text,
     });
   });
+  it('서버 판단용 원본 종류(sourceOrigin)는 Qwen에 보내지 않음 (369)', async () => {
+    const fetch = jest.spyOn(globalThis, 'fetch').mockResolvedValue(reply());
+    const source = {
+      format: 'STL' as const,
+      unit: 'MM' as const,
+      bboxMm: { x: 1, y: 2, z: 3 },
+      subject: 'baby cat',
+    };
+    await new QwenNl3dInterpretationProvider(config).complete(
+      { text: '귀를 크게', source, sourceOrigin: 'MODEL_JOB' },
+      new AbortController().signal,
+      ['재질문'],
+    );
+    const options = fetch.mock.calls[0]?.[1];
+    if (typeof options?.body !== 'string')
+      throw new Error('시험 요청 본문 누락');
+    const body = JSON.parse(options.body) as {
+      messages: { role: string; content: string }[];
+    };
+    expect(JSON.parse(body.messages[1]!.content) as unknown).toEqual({
+      text: '귀를 크게',
+      source,
+      validationErrors: ['재질문'],
+    });
+  });
   it('대기 중 기한이 지나면 나중에도 fetch하지 않음', async () => {
     const queue = new ModelQueue(1, 1000);
     let release: (() => void) | undefined;

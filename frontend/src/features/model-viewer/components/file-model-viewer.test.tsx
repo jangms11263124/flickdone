@@ -427,3 +427,35 @@ describe('파일 API와 실제 뷰어 로딩 연결', () => {
     expect(queries[1].credentials).toBe('same-origin');
   });
 });
+
+describe('읽지 못한 파일 바꾸기 (S15P31D110-345)', () => {
+  const failed = {
+    ...previewAnalysis,
+    status: 'FAILED' as const,
+    failureReason: 'PARSE_ERROR' as const,
+    notice: null,
+  };
+
+  it('replace가 있으면 문제 · 까닭 · 다른 파일로 바꾸기를 한자리에 둔다', () => {
+    fakeBackend(routes());
+    const onReplace = vi.fn();
+    render(
+      <FileModelViewer {...props} analysis={failed} replace={{ onReplace }} />,
+    );
+    expect(screen.getByRole('alert').textContent).toContain(
+      '파일을 읽지 못했어요',
+    );
+    expect(screen.getByText(/STL · OBJ 형식이 아니에요/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '다른 파일로 바꾸기' }));
+    expect(onReplace).toHaveBeenCalledTimes(1);
+  });
+
+  it('replace가 없으면(운영자 화면) 전처럼 안내만 둔다', () => {
+    fakeBackend(routes());
+    render(<FileModelViewer {...props} analysis={failed} />);
+    expect(screen.getByText(/다른 파일을 올려주세요/)).toBeTruthy();
+    expect(
+      screen.queryByRole('button', { name: '다른 파일로 바꾸기' }),
+    ).toBeNull();
+  });
+});

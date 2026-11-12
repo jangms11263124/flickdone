@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isPhoneFormat } from './phone';
+import { formatPhoneInput, isPhoneFormat } from './phone';
 
 describe('isPhoneFormat', () => {
   it.each([
@@ -19,4 +19,29 @@ describe('isPhoneFormat', () => {
       expect(isPhoneFormat(value)).toBe(false);
     },
   );
+});
+
+describe('formatPhoneInput', () => {
+  it.each([
+    ['010', '010'],
+    ['0101', '010-1'],
+    ['0101234', '010-123-4'],
+    ['01012345', '010-123-45'],
+    ['01012345678', '010-1234-5678'],
+    ['010-1234-5678', '010-1234-5678'],
+    ['0111234567', '011-123-4567'],
+    ['021234567', '02-123-4567'],
+    ['0212345678', '02-1234-5678'],
+    ['010123456789', '010-1234-5678'],
+    ['010 1234 5678', '010-1234-5678'],
+    ['', ''],
+  ])('"%s"는 "%s"로 쓴다', (value, expected) => {
+    expect(formatPhoneInput(value)).toBe(expected);
+  });
+
+  it('다 쓴 번호는 연락처 검사를 통과한다', () => {
+    for (const value of ['01012345678', '021234567', '0311234567']) {
+      expect(isPhoneFormat(formatPhoneInput(value))).toBe(true);
+    }
+  });
 });

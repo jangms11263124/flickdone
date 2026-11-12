@@ -204,6 +204,20 @@
       "when": 1794387398512,
       "tag": "0028_notification_documents",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1794443270422,
+      "tag": "0029_exhibit_model_quote",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1794459615760,
+      "tag": "0030_exhibit_artist",
+      "breakpoints": true
     }
   ]
 }

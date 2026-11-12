@@ -33,9 +33,9 @@ const responseSchema = z.object({
     .length(1),
 });
 const promptFile = [
-  join(__dirname, 'assets/dfm-explanation-r1.md'),
+  join(__dirname, 'assets/dfm-explanation-r2.md'),
   // The current Nest build emits JS under dist/src while assets go to dist/ai.
-  join(__dirname, '../../ai/assets/dfm-explanation-r1.md'),
+  join(__dirname, '../../ai/assets/dfm-explanation-r2.md'),
 ].find((candidate) => existsSync(candidate));
 if (!promptFile) throw new Error('EXPLANATION_PROMPT_NOT_FOUND');
 const prompt = readFileSync(promptFile, 'utf8');

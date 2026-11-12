@@ -39,7 +39,7 @@ export function HistoryHeader({
   });
 
   return (
-    <div className="grid gap-4">
+    <div data-history-page className="grid gap-4">
       <h1 className="text-page">내 주문 · 견적</h1>
       <nav aria-label="주문 · 견적 이력" className="border-b border-border">
         <ul className="flex">

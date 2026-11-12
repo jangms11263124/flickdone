@@ -8,11 +8,11 @@ import {
   customerMeasureText,
   DFM_FAIL_UNLISTED,
   dfmRuleName,
-  itemConditions,
   itemNoLabel,
   lineBreakdown,
 } from '../utils/quote-sheet';
 import { AMOUNT_ROW } from './amount-rows';
+import { ItemOptionSummary } from './item-option-summary';
 
 type QuoteItemDetailProps = {
   item: QuoteSheetItem;
@@ -27,9 +27,6 @@ export function QuoteItemDetail({
   names,
   headingRef,
 }: QuoteItemDetailProps) {
-  const conditions = itemConditions(item.options, names);
-  const { quantity } = item.options;
-
   return (
     <section
       aria-labelledby="quote-item-title"
@@ -48,15 +45,7 @@ export function QuoteItemDetail({
           </span>{' '}
           <BreakableName name={item.file.name ?? '이름 없는 파일'} />
         </h2>
-        <p className="text-body text-muted-foreground">
-          {conditions.join(' · ')}
-          {quantity !== null && (
-            <>
-              {conditions.length > 0 && ' · '}
-              <Quantity value={quantity} />
-            </>
-          )}
-        </p>
+        <ItemOptionSummary options={item.options} names={names} />
       </div>
       <PriceBreakdown item={item} />
       <DfmChecks item={item} />
@@ -135,15 +124,12 @@ function PriceRows({
             <Quantity value={line.quantity} />
           </PriceRow>
         )}
-        {line.discount !== null && (
+        {/* 할인이 없으면 줄을 두지 않는다. 수량마다 단가가 바뀌는데 '할인 없음'이 보여 헷갈렸다 (QA) */}
+        {line.discount !== null && line.discountPercent > 0 && (
           <PriceRow
             label="수량 할인"
             sign="−"
-            caption={
-              line.discountPercent > 0
-                ? `${line.discountPercent}% 할인`
-                : '할인 없음'
-            }
+            caption={`${line.discountPercent}% 할인`}
           >
             <Money amount={line.discount} />
           </PriceRow>
@@ -211,13 +197,14 @@ function DfmChecks({ item }: { item: QuoteSheetItem }) {
               {DFM_FAIL_UNLISTED}
             </p>
           )}
-          <ul className="divide-y divide-border">
+          {/* 판정 칸 너비를 모든 줄에서 같게(subgrid) 두어 이름이 한 세로줄에 서고, 판정은 이름 줄 글자선에 맞춘다 (docs/ui-rules.md 4.6) */}
+          <ul className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 divide-y divide-border">
             {checks.map((check, index) => {
               const measure = customerMeasureText(check);
               return (
                 <li
                   key={`${check.ruleCode}-${index}`}
-                  className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3 py-3 first:pt-0 last:pb-0"
+                  className="col-span-2 grid grid-cols-subgrid items-baseline py-3 first:pt-0 last:pb-0"
                 >
                   <DfmCheckBadge
                     verdict={check.verdict}

@@ -167,11 +167,12 @@ function LoadedViewer({
         시점 초기화
       </Button>
       {/* 넓은 화면의 왼쪽 위는 원본 파일 단위 · 분석 안내 자리라 눈금 크기는 시점 초기화 아래에 둔다.
-          그보다 좁으면 단위 안내가 뷰어 밖으로 내려가 왼쪽 위가 비므로 거기에 둔다(오른쪽은 모델에 겹친다) */}
+          그보다 좁으면 단위 안내가 뷰어 밖으로 내려가 왼쪽 위가 비므로 거기에 둔다(오른쪽은 모델에 겹친다).
+          모델을 볼 때 눈에 걸리지 않게 글자는 11px · 자리표시 색으로 한 단계 더 낮춘다(docs/ui-rules.md 6.1 예외, S15P31D110-380) */}
       {grid && (
         <p
           className={cn(
-            'pointer-events-none absolute text-caption text-muted-foreground tabular-nums',
+            'pointer-events-none absolute text-[0.6875rem] leading-4 text-placeholder tabular-nums',
             corner
               ? 'top-14 right-3'
               : 'top-3 left-3 lg:top-14 lg:right-3 lg:left-auto',
@@ -258,6 +259,8 @@ export function ModelViewer({
       )}
     >
       <div
+        // 쓰는 화면이 휴대폰 높이를 바꿀 때 고르는 이름 (제작 조건 화면 FileModelViewer compactPhone)
+        data-slot="viewer-stage"
         className={cn(
           // 고객 화면(page)은 휴대폰에서 화면 아래 내용이 더 보이게 256px(812px 화면의 3분의 1)
           gestures === 'page' ? 'h-64 w-full md:h-96' : 'h-80 w-full md:h-96',

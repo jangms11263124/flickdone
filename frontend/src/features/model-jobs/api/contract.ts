@@ -78,13 +78,6 @@ export type ModelJobAccepted = ApiResponse<
 >;
 
 /**
- * 품목 파일 바꾸기 본문 (BE 요청 제안 `PUT /quotes/{quoteNo}/items/{itemNo}/file`, S15P31D110-235 '견적에 수정 N 쓰기').
- * 품목 번호 · 재질 · 수량 · 후공정은 그대로 두고 파일만 바꾼 뒤 다시 분석 · 계산한다. 응답은 품목 옵션 수정과 같은 접수용 견적 전체.
- * 지금은 품목 추가 · 옵션 수정 · 빼기만 있어 화면은 '준비 중'으로 둔다
- */
-export type QuoteItemFileReplace = { fileId: string };
-
-/**
  * 미리보기 서명 URL `GET /model-jobs/{jobId}/preview-url` (S15P31D110-175, docs/api.md 14장). 5분만 열려 expiresAt 전에 다시 받는다.
  * - previewGlbUrl: 출력될 모습(회색) preview.glb. 두께 보강 · 고리가 들어간 모양. 화면은 이것만 쓴다
  * - bakedGlbUrl: AI가 이해한 모습(색) baked.glb. 텍스처 색은 출력물 색이 아니라 쓰지 않는다(색은 재질 · 도색에서 고름, 2026-11-04 민석, -299)

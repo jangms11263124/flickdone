@@ -117,9 +117,10 @@ describe('QuoteHistory', () => {
         .map((cell) => cell.textContent),
     ).toEqual([
       '견적번호',
+      '파일 이름',
       '상태',
       '생성일',
-      '유효기간',
+      '주문 기한',
       '품목',
       '금액VAT 포함',
       '할 일',
@@ -137,7 +138,7 @@ describe('QuoteHistory', () => {
     // 차수는 칸 없이 2번째부터 번호 아래에 (S15P31D110-351)
     expect(quoted.textContent).toContain('2번째 견적');
     expect(quoted.textContent).toContain('57,970원');
-    expect(quoted.textContent).toContain('견적 도착');
+    expect(quoted.textContent).toContain('주문 가능');
     // 유효기간은 남은 날만, 날짜는 마우스를 올리거나 화면 읽기 프로그램으로
     expect(quoted.textContent).toMatch(/\d+일 남음 \(2099-10-26까지\)/);
     expect(
@@ -145,23 +146,16 @@ describe('QuoteHistory', () => {
         .getByRole('link', { name: 'Q-QUOTED' })
         .getAttribute('href'),
     ).toBe('/quotes/Q-QUOTED');
-    expect(
-      within(quoted)
-        .getByRole('link', { name: 'Q-QUOTED 주문하기' })
-        .getAttribute('href'),
-    ).toBe('/quotes/Q-QUOTED/order');
+    // 견적 도착 · 작성 중은 줄을 눌러 가므로 주문하기 · 이어 하기 버튼을 두지 않는다 (S15P31D110-380)
+    expect(within(quoted).getAllByRole('link')).toHaveLength(1);
 
     // 만들던 견적은 02 제작 조건으로 이어 한다. 합계 · 유효기간은 없음
     const draft = rowOf(table, 'Q-DRAFT');
     expect(
       within(draft).getByRole('link', { name: 'Q-DRAFT' }).getAttribute('href'),
     ).toBe('/quotes/Q-DRAFT/edit');
-    expect(
-      within(draft)
-        .getByRole('link', { name: 'Q-DRAFT 이어 하기' })
-        .getAttribute('href'),
-    ).toBe('/quotes/Q-DRAFT/edit');
-    expect(within(draft).getAllByText('없음')).toHaveLength(2);
+    expect(within(draft).getAllByRole('link')).toHaveLength(1);
+    expect(within(draft).getAllByText('없음')).toHaveLength(3);
     expect(draft.textContent).not.toContain('번째');
 
     // 할 일이 없는 견적(검토 중 · 주문 완료)은 버튼 없이 견적번호로만 연다
@@ -244,7 +238,7 @@ describe('QuoteHistory', () => {
     // 상태 하나만 고르니 조회 버튼 없이 고르면 바로 반영한다
     expect(screen.queryByRole('button', { name: '조회' })).toBeNull();
     const select = screen.getByRole('combobox', { name: '상태' });
-    expect(select.textContent).toBe('견적 도착');
+    expect(select.textContent).toBe('주문 가능');
     expect(optionNames(select)).toEqual([
       '전체',
       ...QUOTE_STATUSES.map((status) => quoteStatusDisplay(status).label),
@@ -263,9 +257,8 @@ describe('QuoteHistory', () => {
     render(<QuoteHistory />);
 
     expect(await screen.findByText('아직 받은 견적이 없어요')).toBeTruthy();
-    expect(
-      screen.getByText('3D 파일을 올리면 바로 자동 견적을 받아요'),
-    ).toBeTruthy();
+    // 설명 줄 없이 제목과 견적 받기만 (S15P31D110-380)
+    expect(screen.queryByText(/자동 견적을 받아요/)).toBeNull();
     expect(
       screen.getByRole('link', { name: '견적 받기' }).getAttribute('href'),
     ).toBe('/quote/new');
@@ -377,18 +370,22 @@ describe('QuoteHistory 견적 버리기 (S15P31D110-300)', () => {
 
     const { dialog } = await openDiscard();
     expect(within(dialog).getByText('견적을 삭제할까요?')).toBeTruthy();
-    expect(
-      within(dialog).getByText('고른 조건도 함께 지워지고 되돌릴 수 없어요.'),
-    ).toBeTruthy();
+    // 설명 문장 없이 어느 견적인지만 보인다 (S15P31D110-380)
+    expect(dialog.textContent).not.toContain('되돌릴 수 없어요');
     expect(dialog.textContent).toContain('Q-DRAFT');
     expect(dialog.textContent).toContain('파일 2개 · 2026-11-08');
     expect(document.activeElement?.textContent).toBe('취소');
-    // 되돌릴 수 없는 일이라 확인 버튼만 빨간 테두리 (docs/ui-rules.md 2.12)
+    // 확인 창은 글자 버튼. 되돌릴 수 없는 일이라 삭제하기만 빨간 글자 (docs/ui-rules.md 2.11 · 2.12)
     expect(
       within(dialog)
         .getByRole('button', { name: '삭제하기' })
         .getAttribute('data-variant'),
-    ).toBe('danger');
+    ).toBe('quiet-danger');
+    expect(
+      within(dialog)
+        .getByRole('button', { name: '취소' })
+        .getAttribute('data-variant'),
+    ).toBe('quiet');
   });
 
   it('취소하면 누른 휴지통으로 돌아간다', async () => {
@@ -600,4 +597,18 @@ describe('DiscardQuoteDialog 다시 열기 (S15P31D110-300)', () => {
     dialog = await screen.findByRole('dialog');
     expect(within(dialog).queryByRole('alert')).toBeNull();
   });
+});
+
+it('견적번호 옆 열과 모바일 카드에 여러 파일 이름을 보인다', async () => {
+  backend([
+    quote('Q-FILES', { fileNames: ['bracket.stl', 'housing.obj', null] }),
+  ]);
+  render(<QuoteHistory />);
+  const header = await screen.findByRole('columnheader', { name: '파일 이름' });
+  expect(header.previousElementSibling?.textContent).toBe('견적번호');
+  await waitFor(() =>
+    expect(
+      screen.getAllByText('bracket.stl, housing.obj, 이름 없는 파일').length,
+    ).toBeGreaterThanOrEqual(2),
+  );
 });

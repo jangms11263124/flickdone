@@ -158,7 +158,7 @@ describe('LoginForm', () => {
       'POST /api/v1/auth/login': () => apiError(401, 'INVALID_CREDENTIALS'),
     });
     render(<LoginForm />);
-    const remember = screen.getByRole('checkbox', { name: '로그인 유지' });
+    const remember = screen.getByRole('checkbox', { name: '로그인 상태 유지' });
     expect((remember as HTMLInputElement).checked).toBe(false);
     expect((remember as HTMLInputElement).disabled).toBe(false);
 
@@ -177,7 +177,7 @@ describe('LoginForm', () => {
       'POST /api/v1/auth/login': () => apiError(401, 'INVALID_CREDENTIALS'),
     });
     render(<LoginForm />);
-    fireEvent.click(screen.getByRole('checkbox', { name: '로그인 유지' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: '로그인 상태 유지' }));
 
     fillAndSubmit();
 
@@ -187,13 +187,13 @@ describe('LoginForm', () => {
 
   it('다른 화면으로 옮겨 숨으면 로그인 유지 체크도 끈다', () => {
     const { hide, show } = renderLogin();
-    fireEvent.click(screen.getByRole('checkbox', { name: '로그인 유지' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: '로그인 상태 유지' }));
     hide();
     show();
     expect(
       (
         screen.getByRole('checkbox', {
-          name: '로그인 유지',
+          name: '로그인 상태 유지',
         }) as HTMLInputElement
       ).checked,
     ).toBe(false);
