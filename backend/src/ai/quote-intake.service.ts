@@ -510,6 +510,15 @@ export class QuoteIntakeService {
       );
     return options;
   }
+  /**
+   * 작품 기본 견적 조건(S15P31D110-359)을 지금 정책으로 검사해 저장할 값을 돌려준다.
+   * 정책은 나중에 바뀔 수 있으므로 주문하기의 견적 생성이 다시 검사한다
+   */
+  async checkOptions(patch: z.infer<typeof optionPatchSchema>) {
+    return this.db.transaction(async (tx) =>
+      this.validateOptions(this.options(patch), await this.policy(tx), 1),
+    );
+  }
   async get(request: Request, quoteNo: string) {
     const actor = await this.auth.authenticate(request);
     return this.db.transaction(async (tx) => {
