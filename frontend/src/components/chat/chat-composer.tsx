@@ -1,7 +1,12 @@
 'use client';
 
 import { useId, type KeyboardEvent, type ReactNode, type Ref } from 'react';
-import { ArrowUp, CircleAlert } from 'lucide-react';
+import {
+  ArrowUp,
+  CircleAlert,
+  CornerDownLeft,
+  LoaderCircle,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
@@ -35,7 +40,8 @@ type ChatComposerProps = {
  * 대화 입력창 (와이어프레임 v1.1 02 탭 아래 입력창). Enter로 보내고 Shift+Enter로 줄을 바꾼다.
  * Ctrl+Enter · ⌘+Enter도 보낸다(다른 서비스 습관대로 눌러도 되게, docs/ui-rules.md 2.9).
  * 한글 조합 중 Enter는 글자를 끝내는 키라 보내지 않는다. 휴대폰처럼 Shift가 없는 터치 화면은 Enter가 줄바꿈이고 버튼으로 보낸다.
- * 보내기 버튼은 칸 오른쪽 아래, 보낼 글이 있을 때만 켠다
+ * 키보드 화면(마우스)은 Enter로만 보내고 보내기 화살표 대신 오른쪽에 Enter 표시를 둔다(보낼 글이 있으면 진하게). 보내는 동안은 그 자리에 도는 표시만 둔다 (S15P31D110-370).
+ * 터치 화면의 보내기 버튼은 칸 오른쪽 아래, 보낼 글이 있을 때만 켠다
  */
 export function ChatComposer({
   value,
@@ -77,11 +83,11 @@ export function ChatComposer({
     <div className={cn('grid gap-2', className)}>
       <div
         className={cn(
-          'flex items-end gap-2 rounded-card border border-input bg-background py-1.5 pr-1.5 pl-4 transition-colors',
-          // 쓰는 중에는 파란 테두리 대신 밝은 회색 2px 테두리(테두리 + 1px 바깥 선). 색만이 아니라 굵기도 바뀌어 키보드 포커스가 보인다 (S15P31D110-344)
-          'has-[textarea:focus-visible]:border-muted-foreground has-[textarea:focus-visible]:ring-1 has-[textarea:focus-visible]:ring-muted-foreground',
-          // 꺼진 칸은 입력 칸(Input)과 같은 꺼진 바탕. 받침(bg-secondary)과 같은 색이 되어 칸이 사라져 보이지 않게
-          disabled && 'border-border bg-disabled',
+          // 바탕은 받침(bg-secondary)보다 한 단계 밝은 칠한 칸(다크 #323C50)에 옅은 테두리 (S15P31D110-370, 민석이 고른 색)
+          'flex items-end gap-2 rounded-card border border-border bg-disabled py-1 pr-1 pl-4 transition-colors pointer-fine:pr-3',
+          // 쓰는 중에도 테두리를 바꾸지 않는다. 깜빡이는 글자 자리(커서)가 쓰는 칸을 알린다 (S15P31D110-370, 민석)
+          // 꺼진 칸은 같은 바탕에서 흐리게 둔다
+          disabled && 'opacity-60',
           error && 'border-danger',
         )}
       >
@@ -97,8 +103,24 @@ export function ChatComposer({
           placeholder={placeholder}
           disabled={disabled}
           maxLength={maxLength}
-          className="field-sizing-content max-h-40 min-h-11 flex-1 resize-none bg-transparent py-2.5 text-label text-foreground placeholder:text-muted-foreground focus-visible:outline-none disabled:cursor-not-allowed"
+          // 한 줄(20px)과 위아래 여백(10px씩)을 더해 40px. 안 글이 위아래 가운데에 놓인다 (S15P31D110-370)
+          className="field-sizing-content max-h-40 min-h-10 flex-1 resize-none bg-transparent py-2.5 text-label leading-5 text-foreground placeholder:text-muted-foreground focus-visible:outline-none disabled:cursor-not-allowed"
         />
+        {/* 키보드 화면의 Enter 표시. 누르는 버튼이 아니라 키를 알리는 그림이라 읽지 않는다 */}
+        {sending ? (
+          <LoaderCircle
+            className="mb-2.5 hidden size-5 shrink-0 animate-spin text-muted-foreground pointer-fine:block"
+            aria-hidden="true"
+          />
+        ) : (
+          <CornerDownLeft
+            className={cn(
+              'mb-2.5 hidden size-5 shrink-0 transition-colors pointer-fine:block',
+              canSend ? 'text-foreground' : 'text-muted-foreground/60',
+            )}
+            aria-hidden="true"
+          />
+        )}
         <Button
           variant="primary"
           size="icon"
@@ -106,6 +128,7 @@ export function ChatComposer({
           disabled={!canSend}
           loading={sending}
           onClick={send}
+          className="pointer-fine:hidden"
         >
           <ArrowUp aria-hidden="true" />
         </Button>

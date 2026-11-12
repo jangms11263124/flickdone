@@ -14,14 +14,14 @@ import { ChatLog } from '@/components/chat/chat-log';
 import { ChatBubble, ChatCard, ChatNote } from '@/components/chat/chat-message';
 import { ExampleChips } from '@/components/chat/example-chips';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { Sentences } from '@/components/ui/sentences';
 import { cn } from '@/lib/utils';
 import { useSession } from '@/features/auth/hooks/use-session';
-import { loginHref } from '@/features/auth/utils/login-redirect';
 import { ModelDropZone } from '@/features/files/components/model-drop-zone';
 import { LocalModelPreview } from '@/features/files/components/local-model-preview';
 import { UploadChips } from '@/features/files/components/upload-chips';
 import type { UploadItem } from '@/features/files/utils/upload-items';
+import type { LengthUnit } from '@/features/files/utils/model-file';
+import { loginHref } from '@/features/auth/utils/login-redirect';
 import { useModelUploads } from '@/features/files/hooks/use-model-uploads';
 import {
   setUploadUnit,
@@ -54,13 +54,12 @@ import { RecentQuotes } from './recent-quotes';
 import { RetryAlert } from './retry-alert';
 
 /**
- * 눌러서 입력창을 채우는 모양 예시 (와이어프레임 v1.1 QuoteNewEmpty). 다시 온 고객도 셋 다 (최근 견적이 대화 칸을 쓰지 않음, S15P31D110-344)
+ * 눌러서 입력창을 채우는 모양 예시 (와이어프레임 v1.1 QuoteNewEmpty). 두 개만 둔다 (S15P31D110-370)
  */
-const SHAPE_EXAMPLES = [
-  '아기 고양이 키링, 40mm',
-  '책상용 이어폰 거치대',
-  '이름 새긴 명판 10cm',
-];
+const SHAPE_EXAMPLES = ['아기 고양이 키링, 40mm', '책상용 이어폰 거치대'];
+
+/** 비회원이 파일을 올리기 전 막힌 입력창 안 글 (S15P31D110-370) */
+const GUEST_PLACEHOLDER = '대화로 만들려면 로그인해주세요';
 
 /** 확인 카드 · 되물음을 본 뒤 입력창 안 글 (와이어프레임 GenConfirm) */
 const MORE_PLACEHOLDER = '더 바꾸고 싶은 점을 적어주세요';
@@ -106,7 +105,6 @@ export function QuoteStart() {
   const [notes, setNotes] = useState<Note[]>([]);
   const noteKey = useRef(0);
   const composerRef = useRef<HTMLTextAreaElement>(null);
-  const morePicker = useRef<HTMLInputElement>(null);
   // 미리보기 칸에 그릴 올린 파일. 고르지 않았거나 고른 파일을 빼면 마지막에 올린 파일
   const [pickedKey, setPickedKey] = useState<string | null>(null);
   // 말로 만들기: 접수한 작업마다 빈 견적을 한 번만 만든다
@@ -225,6 +223,9 @@ export function QuoteStart() {
   // 파일을 올렸으면 회원 글도 조건 글이다. 비회원처럼 오른쪽 칸을 조건 안내(인사 · 예시 · 입력창 안 글)로 바꾸고, 파일을 다 빼면 되돌린다 (S15P31D110-344)
   const hasFiles = uploads.items.length > 0;
   const conditionMode = guest || hasFiles;
+  // 비회원은 대화로 만들기를 쓸 수 없어 파일을 올리기 전에는 입력창을 막고 입력창 안 글로 로그인을 안내한다 (S15P31D110-370).
+  // 파일을 올린 뒤에는 조건 글이라 쓸 수 있다
+  const guestLocked = guest && !hasFiles;
   const hasProgress =
     uploads.items.length > 0 || creating || createError !== null;
   const talking = notes.length > 0 || flow.state.step !== 'idle';
@@ -239,10 +240,9 @@ export function QuoteStart() {
       {/* 넓은 화면은 단계 표시를 제목 오른쪽, 좁으면 위. 읽는 순서는 단계 표시 → 본문 (14 접근성 규칙 1) */}
       <div className="flex flex-col gap-3 xl:flex-row-reverse xl:items-center xl:justify-between xl:gap-8">
         <QuoteSteps current="upload" className="py-0" />
-        <h1 className="text-page">
-          {/* 두 길(파일 · 말)은 아래 두 칸이 보여 제목은 짧게 묻는다. 비회원은 파일만 (S15P31D110-344) */}
-          {guest ? '파일을 올려주세요' : '무엇을 만들까요?'}
-        </h1>
+        {/* 두 길(파일 · 대화)은 아래 두 칸이 보여 제목은 짧게 묻는다. 비회원도 같다 (S15P31D110-370) */}
+        {/* 흰 글자가 두 칸보다 튀지 않게 살짝 낮춘다 (S15P31D110-370) */}
+        <h1 className="text-page text-foreground/85">무엇을 만들까요?</h1>
       </div>
 
       {/* 처음부터 있는 상태 영역이어야 화면 읽기 프로그램이 바뀐 문구를 읽는다 */}
@@ -282,36 +282,25 @@ export function QuoteStart() {
               <UploadStage
                 item={shown}
                 file={uploads.fileOf(shown.key)}
+                unit={uploads.unitOf(shown.key)}
                 onRetry={uploads.retry}
               />
             )
           }
+          // 칩 줄 끝 '파일 추가'는 칩 수와 상관없이 머리 줄 오른쪽 끝에 고정된다(ModelDropZone, S15P31D110-370)
           tray={
             uploads.items.length > 0 && (
-              <>
-                <UploadChips
-                  items={uploads.items}
-                  selectedKey={shown?.key ?? null}
-                  onSelect={setPickedKey}
-                  onRemove={removeFile}
-                  onAdd={() => morePicker.current?.click()}
-                  disabled={locked}
-                />
-                {/* 칩 줄 '파일 추가'가 여는 고르기 창. 형식은 checkModelFile이 거른다(accept는 iOS Safari에서 막혀 두지 않음) */}
-                <input
-                  ref={morePicker}
-                  type="file"
-                  multiple
-                  hidden
-                  onChange={(event) => {
-                    const files = Array.from(event.currentTarget.files ?? []);
-                    if (files.length > 0) addFiles(files);
-                    event.currentTarget.value = '';
-                  }}
-                />
-              </>
+              <UploadChips
+                items={uploads.items}
+                selectedKey={shown?.key ?? null}
+                onSelect={setPickedKey}
+                onRemove={removeFile}
+                disabled={locked}
+              />
             )
           }
+          // 다음 할 일 줄은 아래 형식 · 단위 줄과 같은 높이로 둔다 (S15P31D110-370)
+          footerClassName="min-h-14 content-center py-1.5"
           // 좁은 화면은 입력창이 두 칸 아래에 있어 첫 화면의 '말로 만들기'로 AI 대화 탭 입력창에 바로 간다
           onTextToModel={() => {
             setTab('chat');
@@ -341,35 +330,40 @@ export function QuoteStart() {
           tab={tab}
           onTabChange={setTab}
           composerRef={composerRef}
+          // 비회원은 파일을 올리기 전에 AI 대화 칸 전체를 어둡게 덮고 로그인으로 보낸다 (S15P31D110-370)
+          overlay={
+            guestLocked && (
+              <>
+                <p className="text-body font-semibold">
+                  대화로 만들려면 로그인해주세요
+                </p>
+                <Link
+                  href={loginHref('/quote/new')}
+                  className={buttonVariants({ variant: 'secondary' })}
+                >
+                  로그인
+                </Link>
+              </>
+            )
+          }
           chat={
             <>
+              {/* 인사는 대화 칸 가운데에 입력창 안 글과 같은 흐린 글로 두고, 글을 보내 대화가 시작되면 없앤다 (S15P31D110-370) */}
+              {recent !== null && !talking && (
+                <div className="grid flex-1 place-content-center px-6 py-4 text-center break-keep text-muted-foreground">
+                  {hasFiles ? <FilesGreeting /> : !guest && <Greeting />}
+                </div>
+              )}
+              {/* 알림 영역(role="log")은 처음부터 두어야 새 글을 읽는다. 대화 전에는 높이 없이 둔다 */}
               <ChatLog
                 label="AI 대화"
-                intro={
-                  recent !== null &&
-                  (hasFiles ? (
-                    <FilesGreeting />
-                  ) : guest ? (
-                    <GuestGreeting loginPath={loginHref('/quote/new')} />
-                  ) : (
-                    <Greeting />
-                  ))
-                }
-                // 인사가 보낸 글보다 늦게 오면(최근 견적을 불러온 뒤) 그때도 맨 아래로 내려 보낸 글이 밀려 안 보이지 않게 한다.
-                // 보낸 글이 없으면 내리지 않는다(인사부터 보이게)
-                scrollKey={
-                  talking
-                    ? `${notes.length}:${flow.state.step}:${recent === null}`
-                    : 0
-                }
-                className="flex-1 px-4"
+                scrollKey={talking ? `${notes.length}:${flow.state.step}` : 0}
+                className={cn('px-4', talking && 'flex-1')}
               >
                 {notes.map((note) => (
                   <ChatBubble key={note.key}>{note.text}</ChatBubble>
                 ))}
-                {notes.length > 0 && (
-                  <HeldNotesReply guest={guest} hasFiles={hasFiles} />
-                )}
+                {notes.length > 0 && <HeldNotesReply hasFiles={hasFiles} />}
                 <GenChat
                   flow={flow}
                   heldConditions
@@ -383,7 +377,7 @@ export function QuoteStart() {
                   />
                 )}
               </ChatLog>
-              {recent !== null && !talking && (
+              {recent !== null && !talking && !guestLocked && (
                 <ExampleChips
                   label="눌러서 채우기"
                   examples={conditionMode ? CONDITION_EXAMPLES : SHAPE_EXAMPLES}
@@ -399,17 +393,19 @@ export function QuoteStart() {
             <ChatComposer
               {...ASSISTANT_COMPOSER}
               placeholder={
-                more
-                  ? MORE_PLACEHOLDER
-                  : conditionMode
-                    ? CONDITION_PLACEHOLDER
-                    : ASSISTANT_COMPOSER.placeholder
+                guestLocked
+                  ? GUEST_PLACEHOLDER
+                  : more
+                    ? MORE_PLACEHOLDER
+                    : conditionMode
+                      ? CONDITION_PLACEHOLDER
+                      : ASSISTANT_COMPOSER.placeholder
               }
               value={draft}
               onValueChange={setDraft}
               onSend={send}
               inputRef={composerRef}
-              disabled={locked}
+              disabled={locked || guestLocked}
               sending={flow.state.step === 'interpreting'}
               // 파일 없이 쓴 회원 고객 글은 말로 만들기(500자까지)로 간다
               maxLength={
@@ -426,81 +422,48 @@ export function QuoteStart() {
 }
 
 /**
- * AI 대화 탭 인사 (와이어프레임 v1.1 QuoteNewEmpty). 다시 온 고객도 같다: 이어 할 견적은 제목 아래 줄에 있어 여기서 다시 말하지 않는다 (S15P31D110-344)
+ * AI 대화 탭 인사 (와이어프레임 v1.1 QuoteNewEmpty). 다시 온 고객도 같다: 이어 할 견적은 제목 아래 줄에 있어 여기서 다시 말하지 않는다 (S15P31D110-344).
+ * 대화 칸 가운데 흐린 글로 두고 대화가 시작되면 없앤다. 치수 안내 문장은 두지 않는다 (S15P31D110-370)
  */
 function Greeting() {
   return (
-    <>
-      <ChatCard title="말로도 만들 수 있어요">
-        {/* 두 문장이라 문장마다 줄을 바꾼다 (Sentences와 같은 방식, docs/screens.md 2장) */}
-        <p className="text-foreground">
-          만들고 싶은 걸 말로 적어주시면 3D 모델로 만들어드려요. <br />
-          <strong className="font-semibold">피규어 · 키링 · 소품</strong>처럼
-          모양이 중요한 물건에 잘 맞아요.
-        </p>
-        <ChatNote>치수가 정확해야 하는 부품은 파일로 올려주세요.</ChatNote>
-      </ChatCard>
-    </>
+    <div className="grid gap-1">
+      <p className="text-body font-semibold">대화로도 만들 수 있어요</p>
+      <p className="text-label">
+        만들고 싶은 걸 적어주시면 3D 모델로 만들어드려요.
+      </p>
+    </div>
   );
 }
 
 /**
- * 파일을 올린 뒤 인사 (회원 · 비회원 같음). 이때 보내는 글은 조건 글이라 말로 만들기를 권하지 않는다.
- * 파일을 올리기 전 '파일을 올렸다면 …' 같은 조건문 안내는 두지 않고, 올린 뒤에 이 인사로 바꾼다 (S15P31D110-344)
+ * 파일을 올린 뒤 인사 (회원 · 비회원 같음). 이때 보내는 글은 조건 글이라 대화로 만들기를 권하지 않는다.
+ * 읽기 쉽게 두 줄로 나눈다 (S15P31D110-370)
  */
 function FilesGreeting() {
   return (
-    <ChatCard title="원하는 조건을 적어주세요">
-      <p className="text-foreground">
-        <Sentences text="재질 · 수량 · 수령일을 적어주시면 제작 조건 화면에서 AI가 채워드려요." />
-      </p>
-    </ChatCard>
+    <p className="text-label">
+      재질 · 수량 · 수령일을 적어주시면
+      <br />
+      제작 조건 화면에서 AI가 채워드려요.
+    </p>
   );
 }
 
 /**
- * 비회원 인사. 말로 만들기는 회원 고객만 쓰므로(작업 API) 쓸 수 없는 일을 약속하지 않고, 파일 · 조건 글을 안내한 뒤 로그인을 권한다.
- * 로그인은 '파일 선택'(주 버튼)과 다투지 않게 테두리 버튼으로 둔다 (S15P31D110-344)
+ * 모델 없이 들고 있는 조건 글에 대한 답. 파일을 올리거나 대화로 만든 모델이 생기면 이 글로 조건을 채운다 (docs/screens.md 5장 37번).
+ * 이미 파일을 올렸으면 다음 화면에서 채운다고 답한다 (S15P31D110-344). 비회원은 파일을 올려야 글을 쓸 수 있다 (S15P31D110-370).
+ * 한 문장 답이라 제목처럼 굵게 두지 않고 글로만 둔다
  */
-function GuestGreeting({ loginPath }: Readonly<{ loginPath: string }>) {
+function HeldNotesReply({ hasFiles }: Readonly<{ hasFiles: boolean }>) {
   return (
-    <ChatCard title="원하는 조건을 적어주세요">
+    <ChatCard>
       <p className="text-foreground">
-        <Sentences text="파일을 올리고 재질 · 수량 · 수령일을 적어주시면 ‘제작 조건’ 탭을 AI가 채워드려요." />
-      </p>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
-        <p className="text-label text-muted-foreground">
-          말로 3D 모델을 만들려면 로그인해주세요.
-        </p>
-        <Link
-          href={loginPath}
-          className={buttonVariants({ variant: 'secondary', size: 'sm' })}
-        >
-          로그인
-        </Link>
-      </div>
-    </ChatCard>
-  );
-}
-
-/**
- * 모델 없이 들고 있는 조건 글에 대한 답. 파일을 올리거나 말로 만든 모델이 생기면 이 글로 조건을 채운다 (docs/screens.md 5장 37번).
- * 비회원은 파일을 올려야 모델이 생긴다(로그인 안내는 인사에 있다). 이미 파일을 올렸으면 다음 화면에서 채운다고 답한다 (S15P31D110-344)
- */
-function HeldNotesReply({
-  guest,
-  hasFiles,
-}: Readonly<{ guest: boolean; hasFiles: boolean }>) {
-  return (
-    <ChatCard
-      title={
-        hasFiles
+        {hasFiles
           ? '제작 조건으로 넘어가면 이 글로 채워드려요'
-          : guest
-            ? '파일을 올리면 이 글로 조건을 채워드려요'
-            : '모델이 생기면 이 글로 조건을 채워드려요'
-      }
-    />
+          : '모델이 생기면 이 글로 조건을 채워드려요'}
+      </p>
+    </ChatCard>
   );
 }
 
@@ -511,17 +474,11 @@ function HeldNotesReply({
 function ConditionsPreview({ hasFiles }: Readonly<{ hasFiles: boolean }>) {
   return (
     <div className="grid gap-4">
-      <div className="grid gap-1">
-        <h2 className="text-title font-semibold">
-          {hasFiles
-            ? '제작 조건으로 넘어가면 AI가 채워드려요'
-            : '모델이 생기면 AI가 채워드려요'}
-        </h2>
-        {/* AI가 채운 뒤 고객이 바꾼다. '고르면'은 누가 고르는지 엇갈려 쓰지 않는다 (S15P31D110-344) */}
-        <p className="text-label text-muted-foreground">
-          채운 뒤에 바꿀 수 있어요.
-        </p>
-      </div>
+      <h2 className="text-title font-semibold">
+        {hasFiles
+          ? '제작 조건으로 넘어가면 AI가 채워드려요'
+          : '모델이 생기면 AI가 채워드려요'}
+      </h2>
       {/* 넓은 화면은 2 × 2로 두어 다시 온 고객(두 칸이 접은 줄만큼 낮음)도 1280 × 800 한 칸에 들게 한다 (S15P31D110-344) */}
       <ul className="grid gap-2 lg:grid-cols-2">
         {CONDITIONS.map((condition) => (
@@ -551,10 +508,12 @@ function ConditionsPreview({ hasFiles }: Readonly<{ hasFiles: boolean }>) {
 function UploadStage({
   item,
   file,
+  unit,
   onRetry,
 }: Readonly<{
   item: UploadItem;
   file: File | undefined;
+  unit: LengthUnit | undefined;
   onRetry: (key: string) => void;
 }>) {
   const problem = item.status === 'rejected' || item.status === 'failed';
@@ -565,9 +524,11 @@ function UploadStage({
         fileKey={item.key}
         name={item.name}
         file={file}
+        unit={unit}
       />
       {problem && item.message && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-card bg-danger-bg px-4 py-2">
+        // 3D가 칸 끝까지 차므로 오류 줄은 칸 가장자리에서 띄운다
+        <div className="mx-3 mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-card bg-danger-bg px-4 py-2">
           <p
             role="alert"
             className="min-w-0 grow basis-40 text-label text-danger"
@@ -642,8 +603,10 @@ function NextStep({
       >
         {status}
       </p>
+      {/* 아래 형식 · 단위 줄보다 무겁지 않게 작은 버튼 (S15P31D110-370) */}
       <Button
         variant="primary"
+        size="sm"
         disabled={busy || doneCount === 0}
         loading={creating}
         onClick={onNext}

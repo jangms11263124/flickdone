@@ -181,6 +181,11 @@ export function useModelUploads({
     (key: string): File | undefined => files.current.get(key)?.file,
     [],
   );
+  /** 올릴 때 고른 단위. 미리보기 바닥 눈금을 실제 크기로 깔 때 쓴다 (S15P31D110-370) */
+  const unitOf = useCallback(
+    (key: string): LengthUnit | undefined => files.current.get(key)?.unit,
+    [],
+  );
 
   return {
     items,
@@ -191,5 +196,6 @@ export function useModelUploads({
     removeProblems,
     fail,
     fileOf,
+    unitOf,
   };
 }

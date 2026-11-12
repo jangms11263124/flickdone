@@ -22,12 +22,12 @@ vi.mock('next/dynamic', () => ({
       geometry,
       viewKey,
       gestures,
-      onPlainWheel,
+      grid,
     }: {
       geometry: BufferGeometry;
       viewKey?: string;
       gestures?: string;
-      onPlainWheel?: () => void;
+      grid?: { cellMm: number; longestMm: number } | null;
     }) {
       return (
         <div
@@ -35,11 +35,8 @@ vi.mock('next/dynamic', () => ({
           data-geometry={geometry.uuid}
           data-view-key={viewKey}
           data-gestures={gestures}
-        >
-          <button type="button" onClick={onPlainWheel}>
-            그냥 휠
-          </button>
-        </div>
+          data-grid={grid ? `${grid.cellMm}:${grid.longestMm}` : undefined}
+        />
       );
     },
 }));
@@ -77,7 +74,7 @@ afterEach(() => {
 });
 
 describe('조작 방식 (S15P31D110-326)', () => {
-  it('고객 화면은 페이지 스크롤을 막지 않는 방식: 휴대폰 256px, 두 손가락 · Ctrl+스크롤 안내', async () => {
+  it('고객 화면: 휴대폰 256px, 두 손가락 안내, 데스크톱은 3D 위 휠로 확대 (S15P31D110-370)', async () => {
     parseModel.mockResolvedValue({ geometry: geometry() });
     const { container } = render(<ModelViewer model={model} />);
     const scene = await screen.findByTestId('scene');
@@ -88,23 +85,23 @@ describe('조작 방식 (S15P31D110-326)', () => {
     expect(container.textContent).toContain(
       '두 손가락으로 돌리고 벌려서 확대해요',
     );
-    expect(container.textContent).toContain('Ctrl+스크롤로 확대');
+    expect(container.textContent).toContain(
+      '드래그로 회전 · 스크롤로 확대 · 우클릭으로 이동',
+    );
+    expect(container.textContent).not.toContain('Ctrl');
   });
 
-  it('그냥 휠을 굴리면 확대 방법을 잠깐 알린다', async () => {
-    parseModel.mockResolvedValue({ geometry: geometry() });
-    render(<ModelViewer model={model} />);
-    await screen.findByTestId('scene');
+  it('서버 치수가 없으면 파일 크기 × 단위로 바닥 눈금을 깔고, 단위도 없으면 깔지 않는다 (S15P31D110-370)', async () => {
+    parseModel.mockResolvedValue({
+      geometry: geometry(),
+      sourceSize: { x: 2, y: 1, z: 1 },
+    });
+    const view = render(<ModelViewer model={model} sourceUnitMm={25.4} />);
+    const scene = await screen.findByTestId('scene');
+    expect(scene.getAttribute('data-grid')).toBe('10:50.8');
 
-    vi.useFakeTimers();
-    try {
-      fireEvent.click(screen.getByRole('button', { name: '그냥 휠' }));
-      expect(screen.getByText(/누른 채 스크롤하면 확대돼요/)).toBeTruthy();
-      act(() => vi.advanceTimersByTime(1600));
-      expect(screen.queryByText(/누른 채 스크롤하면 확대돼요/)).toBeNull();
-    } finally {
-      vi.useRealTimers();
-    }
+    view.rerender(<ModelViewer model={model} />);
+    expect(screen.getByTestId('scene').getAttribute('data-grid')).toBeNull();
   });
 
   it('운영자 검토(viewer)는 예전 그대로: 휴대폰 320px, 한 손가락 회전 · 휠 확대', async () => {

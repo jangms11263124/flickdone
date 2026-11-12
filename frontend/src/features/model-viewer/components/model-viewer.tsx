@@ -1,6 +1,6 @@
 'use client';
 
-import { Component, useEffect, useId, useRef, useState } from 'react';
+import { Component, useId, useState } from 'react';
 import type { ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import { Button } from '@/components/ui/button';
@@ -64,7 +64,10 @@ const NO_HOLD_MODEL: ViewerModel = {
   label: '',
 };
 
-type HoldProps = Pick<ModelViewerProps, 'holdModel' | 'holding' | 'corner'> & {
+type HoldProps = Pick<
+  ModelViewerProps,
+  'holdModel' | 'holding' | 'corner' | 'sourceUnitMm'
+> & {
   /** 실제 치수(mm). 있으면 3D 무대 바닥에 눈금을 깐다 */
   sizeMm?: ModelDimensionsMm | null;
 };
@@ -99,6 +102,7 @@ function LoadedViewer({
   holding = false,
   corner,
   sizeMm,
+  sourceUnitMm,
 }: {
   model: ViewerModel;
   onLoadError?: (key: string, reason: ModelLoadFailure) => void;
@@ -110,10 +114,12 @@ function LoadedViewer({
   const [reset, setReset] = useState(0);
   const hintId = useId();
   const gestures = useViewerGestures();
-  const wheelHint = useWheelHint();
-  // 눈금은 지금 모양의 치수로 정한다. 누르는 동안 처음 모양을 보일 때는 치수가 달라 눈금을 걷는다
+  // 눈금은 지금 모양의 치수로 정한다. 누르는 동안 처음 모양을 보일 때는 치수가 달라 눈금을 걷는다.
+  // 서버 치수가 아직 없으면(첫 화면에서 올리는 중) 파일 좌표 크기 × 고른 단위로 깐다 (S15P31D110-370)
   const showingHeld = holding && !!held.preview;
-  const grid = showingHeld ? null : stageGrid(sizeMm);
+  const grid = showingHeld
+    ? null
+    : stageGrid(sizeMm ?? localSize(preview?.sourceSize, sourceUnitMm));
   if (error) {
     return (
       <ViewerMessage error>
@@ -149,7 +155,6 @@ function LoadedViewer({
           viewKey={model.key}
           grid={grid}
           gestures={gestures}
-          onPlainWheel={wheelHint.show}
         />
       </SceneBoundary>
       {corner && <div className="absolute top-3 left-3">{corner}</div>}
@@ -175,23 +180,13 @@ function LoadedViewer({
           바닥 눈금 한 칸 {grid.cellMm}mm
         </p>
       )}
-      {/* 그냥 휠을 굴리면 페이지가 내려가고, 확대 방법을 1.5초 알린다(구글 지도처럼). 키보드 안내는 아래 줄에 있다 */}
-      {wheelHint.visible && (
-        <p
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 grid place-items-center bg-background/60 px-6 text-center text-body font-semibold"
-        >
-          {wheelHint.key}을 누른 채 스크롤하면 확대돼요
-        </p>
-      )}
+      {/* 조작 안내는 모델을 가리지 않게 왼쪽 아래 구석에 둔다 (S15P31D110-370). 3D 위에서 휠을 굴리면 확대하고, 밖에서는 페이지가 내려간다 */}
       <p
         id={hintId}
-        className="pointer-events-none absolute right-3 bottom-3 left-3 text-center text-caption text-muted-foreground"
+        className="pointer-events-none absolute bottom-3 left-3 max-w-[calc(100%-1.5rem)] text-caption text-muted-foreground"
       >
         <span className="[@media(pointer:coarse)]:hidden">
-          {gestures === 'page'
-            ? 'Ctrl+스크롤로 확대 · 드래그로 회전 · 우클릭으로 이동'
-            : '드래그로 회전 · 스크롤로 확대 · 우클릭으로 이동'}
+          드래그로 회전 · 스크롤로 확대 · 우클릭으로 이동
           <span className="sr-only">
             . 키보드 화살표로 회전, 더하기·빼기로 확대·축소, Home으로 시점
             초기화
@@ -207,26 +202,13 @@ function LoadedViewer({
   );
 }
 
-const WHEEL_HINT_MS = 1500;
-
-/** 그냥 휠을 굴렸을 때 잠깐 보일 확대 안내. 맥은 ⌘, 그 밖은 Ctrl */
-function useWheelHint() {
-  const [visible, setVisible] = useState(false);
-  const [key, setKey] = useState('Ctrl');
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(
-    () => () => {
-      if (timer.current) clearTimeout(timer.current);
-    },
-    [],
-  );
-  const show = () => {
-    setKey(/Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘' : 'Ctrl');
-    setVisible(true);
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => setVisible(false), WHEEL_HINT_MS);
-  };
-  return { visible, key, show };
+/** 파일 좌표 크기 × 단위(mm). 둘 중 하나라도 없으면 눈금을 깔지 않는다 */
+function localSize(
+  size: ModelDimensionsMm | undefined,
+  unitMm: number | undefined,
+): ModelDimensionsMm | null {
+  if (!size || !unitMm) return null;
+  return { x: size.x * unitMm, y: size.y * unitMm, z: size.z * unitMm };
 }
 
 function Dimensions({
@@ -261,6 +243,7 @@ export function ModelViewer({
   holdModel,
   holding,
   corner,
+  sourceUnitMm,
   className,
 }: Readonly<ModelViewerProps>) {
   const gestures = useViewerGestures();
@@ -293,6 +276,7 @@ export function ModelViewer({
             holding={holding}
             corner={corner}
             sizeMm={dimensionsMm}
+            sourceUnitMm={sourceUnitMm}
           />
         ) : (
           <ViewerMessage>미리 볼 파일을 선택해주세요.</ViewerMessage>

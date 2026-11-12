@@ -29,10 +29,8 @@ type SceneProps = {
   viewKey?: string;
   /** 실제 크기(mm)를 알면 모델 아래 바닥에 눈금을 깐다 */
   grid?: StageGrid | null;
-  /** 조작 방식(viewer-gestures.tsx). 기본 page: 페이지 스크롤을 막지 않는다 */
+  /** 조작 방식(viewer-gestures.tsx). 기본 page: 휴대폰에서 한 손가락 세로 스크롤을 막지 않는다 */
   gestures?: ViewerGestures;
-  /** page 방식에서 Ctrl 없이 3D 위로 휠을 굴렸다. 확대 방법을 잠깐 알린다 */
-  onPlainWheel?: () => void;
 };
 
 /** 3D 위에서 막지 않을 터치 동작. page는 세로 스크롤을 브라우저에 맡긴다 */
@@ -90,6 +88,43 @@ function StageFloor({
   return <primitive object={helper} />;
 }
 
+/** 처음 보는 방향 (참조 테스트 페이지와 같은 비스듬한 위 앞쪽) */
+const VIEW_DIRECTION = new Vector3(4.4, 2.3, 6.4).normalize();
+/** 꽉 채운 모델 둘레에 남길 여유 (조작 안내 · 단추와 겹치지 않을 만큼) */
+const FIT_MARGIN = 1.08;
+
+/**
+ * 모델 상자 꼭짓점 8개가 모두 화면 안에 드는 가장 가까운 카메라 거리.
+ * 꼭짓점마다 보는 방향 기준 가로 · 세로 · 깊이로 나눠, 그 점이 화면 끝에 닿는 거리를 구해 가장 먼 것을 쓴다
+ */
+function fitDistance(geometry: BufferGeometry, fov: number, aspect: number) {
+  if (!geometry.boundingBox) geometry.computeBoundingBox();
+  const box = geometry.boundingBox;
+  const tanV = Math.tan((fov * Math.PI) / 360);
+  const tanH = tanV * (aspect > 0 ? aspect : 1);
+  if (!box || box.isEmpty()) {
+    return ((geometry.boundingSphere?.radius ?? 2.6) / tanV) * FIT_MARGIN;
+  }
+  const right = new Vector3(0, 1, 0).cross(VIEW_DIRECTION).normalize();
+  const up = VIEW_DIRECTION.clone().cross(right).normalize();
+  const corner = new Vector3();
+  let distance = 0;
+  for (const x of [box.min.x, box.max.x]) {
+    for (const y of [box.min.y, box.max.y]) {
+      for (const z of [box.min.z, box.max.z]) {
+        corner.set(x, y, z);
+        const depth = corner.dot(VIEW_DIRECTION);
+        distance = Math.max(
+          distance,
+          depth + Math.abs(corner.dot(right)) / tanH,
+          depth + Math.abs(corner.dot(up)) / tanV,
+        );
+      }
+    }
+  }
+  return distance * FIT_MARGIN;
+}
+
 function Model({
   geometry,
   reset,
@@ -97,7 +132,6 @@ function Model({
   hintId,
   viewKey,
   gestures = 'page',
-  onPlainWheel,
   color,
 }: SceneProps & { color: string }) {
   // Three.js의 가변 객체는 렌더 중 훅 값에서 고치지 않고, effect에서 store의 get()으로 꺼냅니다.
@@ -107,10 +141,6 @@ function Model({
   const fit = useRef(() => {});
   // 마지막으로 시점을 맞춘 조건. 같은 viewKey에서 모양만 바뀌면 다시 맞추지 않는다
   const fitted = useRef<string | null>(null);
-  const plainWheel = useRef(onPlainWheel);
-  useEffect(() => {
-    plainWheel.current = onPlainWheel;
-  }, [onPlainWheel]);
 
   useEffect(() => {
     const { camera, gl, invalidate } = get();
@@ -128,17 +158,7 @@ function Model({
     if (gestures === 'page') {
       orbit.touches = { ONE: null, TWO: TOUCH.DOLLY_ROTATE };
     }
-    // page 방식의 그냥 휠은 페이지 스크롤로 넘긴다. 캔버스보다 먼저(부모의 잡기 단계에서) 막아 OrbitControls가 받지 못하게 한다.
-    // Ctrl · ⌘ 휠과 터치패드 벌리기(ctrlKey가 붙어 온다)만 확대한다
-    const wrapper = canvas.parentElement;
-    const onWheel = (event: WheelEvent) => {
-      if (event.ctrlKey || event.metaKey) return;
-      event.stopPropagation();
-      plainWheel.current?.();
-    };
-    if (gestures === 'page') {
-      wrapper?.addEventListener('wheel', onWheel, { capture: true });
-    }
+    // 휠은 3D 위에서만 확대한다. OrbitControls가 휠을 받으면 기본 동작(페이지 스크롤)을 막고, 3D 밖에서는 페이지가 내려간다 (S15P31D110-370)
     canvas.tabIndex = 0;
     canvas.setAttribute('role', 'img');
     canvas.setAttribute('aria-label', `${label} 3D 미리보기`);
@@ -179,7 +199,6 @@ function Model({
     };
     canvas.addEventListener('keydown', onKey);
     return () => {
-      wrapper?.removeEventListener('wheel', onWheel, { capture: true });
       canvas.removeEventListener('keydown', onKey);
       orbit.removeEventListener('change', render);
       orbit.dispose();
@@ -191,15 +210,14 @@ function Model({
     const { camera, invalidate } = get();
     if (!(camera instanceof PerspectiveCamera)) return;
     const radius = geometry.boundingSphere?.radius ?? 2.6;
-    const vertical = (camera.fov * Math.PI) / 180;
-    const horizontal =
-      2 * Math.atan(Math.tan(vertical / 2) * (size.width / size.height));
-    const distance =
-      (radius / Math.sin(Math.min(vertical, horizontal) / 2)) * 1.15;
+    // 보는 방향에서 모델 상자가 화면에 꽉 차는 거리. 구(boundingSphere)로 재면 긴 모델이 작게 보여 상자 꼭짓점으로 잰다 (S15P31D110-370)
+    const distance = fitDistance(
+      geometry,
+      camera.fov,
+      size.width / size.height,
+    );
     const resetView = () => {
-      camera.position.copy(
-        new Vector3(4.4, 2.3, 6.4).normalize().multiplyScalar(distance),
-      );
+      camera.position.copy(VIEW_DIRECTION.clone().multiplyScalar(distance));
       camera.near = Math.max(radius / 100, 0.001);
       camera.far = distance * 20;
       camera.updateProjectionMatrix();

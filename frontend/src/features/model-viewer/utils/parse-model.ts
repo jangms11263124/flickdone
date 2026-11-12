@@ -6,7 +6,11 @@ import {
 } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { ViewerModel } from '../types';
 
-export type PreviewGeometry = { geometry: BufferGeometry };
+export type PreviewGeometry = {
+  geometry: BufferGeometry;
+  /** 정규화 전 파일 좌표의 크기(파일 단위). 서버 치수가 없을 때 고른 단위로 바닥 눈금을 깐다 (S15P31D110-370) */
+  sourceSize: { x: number; y: number; z: number };
+};
 const MAX_VERTICES = 6_000_000;
 
 /** OBJ · GLB의 여러 mesh를 하나로 합칩니다. MTL·텍스처 등 외부 파일은 요청하지 않습니다. */
@@ -111,7 +115,7 @@ export async function parseModel(
     }
     geometry.computeVertexNormals();
     geometry.computeBoundingSphere();
-    return { geometry };
+    return { geometry, sourceSize: { x: size.x, y: size.y, z: size.z } };
   } catch (error) {
     geometry.dispose();
     throw error;

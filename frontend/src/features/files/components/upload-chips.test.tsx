@@ -25,7 +25,6 @@ function Chips({ initial }: Readonly<{ initial: UploadItem[] }>) {
       selectedKey={null}
       onSelect={vi.fn()}
       onRemove={(key) => setItems((prev) => prev.filter((i) => i.key !== key))}
-      onAdd={vi.fn()}
     />
   );
 }
@@ -45,15 +44,25 @@ describe('UploadChips', () => {
     expect(document.activeElement?.textContent).toContain('a.stl');
   });
 
-  it('칩 · 빼기 · 파일 추가는 누르는 자리 44px이고, 빼기는 고르기 버튼을 덮지 않는다', () => {
+  it('칩 · 빼기는 누르는 자리 44px이고, 빼기는 고르기 버튼을 덮지 않는다', () => {
     render(<Chips initial={[item('a', 'a.stl')]} />);
 
     expect(screen.getAllByRole('listitem')[0].className).toContain('h-11');
     const remove = screen.getByRole('button', { name: 'a.stl 빼기' });
     expect(remove.className).toContain('w-11');
     expect(remove.className).not.toContain('after:');
-    expect(
-      screen.getByRole('button', { name: '파일 추가' }).className,
-    ).toContain('h-11');
+  });
+
+  it('칩이 많아도 두 줄로 감싸지 않고 한 줄로 옆으로 민다. 파일 추가는 칩 줄에 두지 않는다 (S15P31D110-370)', () => {
+    render(
+      <Chips
+        initial={[item('a', 'a.stl'), item('b', 'b.stl'), item('c', 'c.stl')]}
+      />,
+    );
+
+    const list = screen.getByRole('list', { name: '올린 파일' });
+    expect(list.className).toContain('overflow-x-auto');
+    expect(list.className).not.toContain('flex-wrap');
+    expect(screen.queryByRole('button', { name: '파일 추가' })).toBeNull();
   });
 });

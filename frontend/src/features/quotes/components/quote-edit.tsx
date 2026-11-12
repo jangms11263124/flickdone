@@ -114,13 +114,13 @@ import { SpecAttachment } from './spec-attachment';
 
 /** 제작 조건 탭에서 쓸 때 입력창 안 글 (와이어프레임 v1.1 QuoteNewConditions) */
 const CONDITIONS_TAB_PLACEHOLDER =
-  '조건도 말로 바꿀 수 있어요. 예: 10개로 바꿔줘';
+  '조건도 대화로 바꿀 수 있어요. 예: 10개로 바꿔줘';
 
 /** 말로 만드는 모델을 골랐을 때 입력창 안 글 (와이어프레임 GenConfirm · GenResult) */
 const GEN_PLACEHOLDER = {
   start: '만들고 싶은 모양을 적어주세요',
   more: '더 바꾸고 싶은 점을 적어주세요',
-  edit: '모양을 말로 고쳐 보세요. 예: 귀를 조금 더 크게',
+  edit: '모양을 대화로 고쳐 보세요. 예: 귀를 조금 더 크게',
 };
 
 /**
@@ -570,8 +570,8 @@ function QuoteEditBody({
   if (genMore) genPlaceholder = GEN_PLACEHOLDER.more;
   else if (flow.versions.length > 0) genPlaceholder = GEN_PLACEHOLDER.edit;
   let genHint: string | undefined;
-  if (!member) genHint = '말로 만들려면 로그인해주세요';
-  else if (genMaking) genHint = '다 만들면 말로 고칠 수 있어요';
+  if (!member) genHint = '대화로 만들려면 로그인해주세요';
+  else if (genMaking) genHint = '다 만들면 대화로 고칠 수 있어요';
   // 예시는 보내지 않고 입력창에 더한다(쓰던 글은 지우지 않음). 고객이 고쳐서 보낼 수 있게 입력 칸으로 옮긴다
   const pickExample = (text: string) => {
     setMessage((prev) => addExample(prev, text));
@@ -1229,7 +1229,7 @@ function GenIntro({
 }: Readonly<{ member: boolean; quoteNo: string }>) {
   if (!member) {
     return (
-      <ChatCard title="말로 만들려면 로그인해주세요">
+      <ChatCard title="대화로 만들려면 로그인해주세요">
         <div className="flex justify-end">
           <Link
             href={loginHref(quoteEditPath(quoteNo))}

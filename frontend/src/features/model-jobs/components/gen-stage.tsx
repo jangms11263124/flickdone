@@ -122,7 +122,7 @@ export function GenRemoveConfirm({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader showCloseButton={false}>
-          <DialogTitle>말로 만든 모양을 뺄까요?</DialogTitle>
+          <DialogTitle>대화로 만든 모양을 뺄까요?</DialogTitle>
           <DialogDescription>
             빼면 이 모양과 대화를 다시 볼 수 없어요.
           </DialogDescription>
