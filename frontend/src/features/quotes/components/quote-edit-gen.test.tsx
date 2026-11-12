@@ -252,6 +252,62 @@ describe('QuoteEdit 말로 만들기 (S15P31D110-236)', () => {
     );
   });
 
+  it("다 만든 뒤 새로 만들기를 적으면 '지금 모양 빼기'로 모양만 빼고 칩은 열어 둔 채 새 글을 원본 없이 보낸다 (369)", async () => {
+    rememberJob();
+    job = succeededJob();
+    const message = '새로 만들려면 지금 모양을 뺀 뒤 다시 적어 주세요.';
+    let answer = genInterpretation({
+      kind: 'UNSUPPORTED',
+      plan: null,
+      questionsKo: [],
+      summaryKo: message,
+      warnings: [{ code: 'NEW_MODEL_NEEDS_RESET', message }],
+    });
+    const server = renderScreen({
+      'POST /api/v1/model-jobs/interpret': () => json(200, answer),
+    });
+    await screen.findByRole('button', { name: /이 모양으로 진행/ });
+
+    fireEvent.change(composer(), {
+      target: { value: '다른 고양이로 다시 만들어줘' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '보내기' }));
+    await screen.findByRole('heading', { name: '지금 모양을 고치는 중이에요' });
+    // 다 만든 모양이 있으면 그 모양을 고치는 글로 보낸다
+    expect(
+      server.calls.find((c) => c.path === '/api/v1/model-jobs/interpret')?.body,
+    ).toEqual({
+      text: '다른 고양이로 다시 만들어줘',
+      sourceFileId: null,
+      sourceJobId: 'mjb_1',
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '지금 모양 빼기' }));
+    const dialog = await screen.findByRole('dialog', {
+      name: '말로 만든 모양을 뺄까요?',
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: '빼기' }));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('button', { name: /이 모양으로 진행/ }),
+      ).toBeNull(),
+    );
+    // 칩은 빈 채로 남고 입력창이 새 글을 받는다('추가 ▾ → 말로 만들기'로 다시 열지 않아도 된다)
+    expect(genChip()).not.toBeNull();
+    expect(composer().placeholder).toBe('만들고 싶은 모양을 적어주세요');
+    await waitFor(() => expect(document.activeElement).toBe(composer()));
+
+    answer = genInterpretation();
+    fireEvent.change(composer(), { target: { value: TEXT } });
+    fireEvent.click(screen.getByRole('button', { name: '보내기' }));
+    await screen.findByRole('heading', { name: '이렇게 만들게요' });
+    expect(
+      server.calls
+        .filter((c) => c.path === '/api/v1/model-jobs/interpret')
+        .at(-1)?.body,
+    ).toEqual({ text: TEXT, sourceFileId: null });
+  });
+
   it("다른 파일을 보는 동안 다 만들면 칩에 점 · '다 만들었어요' 알림, '보기'로 그 모델 · AI 대화로 간다", async () => {
     rememberJob();
     quote = oneFileQuote();

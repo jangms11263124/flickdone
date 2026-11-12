@@ -67,9 +67,7 @@ describe('GenReply', () => {
     const answer = screen.getByRole('textbox', { name: '답' });
     fireEvent.change(answer, { target: { value: '앉아 있는 모습' } });
 
-    expect(
-      screen.getByText('Enter 보내기 · Shift+Enter 줄바꿈'),
-    ).toBeTruthy();
+    expect(screen.getByText('Enter 보내기 · Shift+Enter 줄바꿈')).toBeTruthy();
     fireEvent.keyDown(answer, { key: 'Enter', shiftKey: true });
     expect(onAnswer).not.toHaveBeenCalled();
     fireEvent.keyDown(answer, { key: 'Enter', ctrlKey: true });
@@ -145,6 +143,26 @@ describe('GenReply', () => {
     ).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '제작 조건 보기' }));
     expect(onOpenConditions).toHaveBeenCalledTimes(1);
+  });
+
+  it("고치는 중에 새로 만들기를 적으면 서버 안내와 '지금 모양 빼기' (369)", () => {
+    const message = '새로 만들려면 지금 모양을 뺀 뒤 다시 적어 주세요.';
+    const onStartOver = vi.fn();
+    renderReply(unsupported('NEW_MODEL_NEEDS_RESET', message), {
+      onStartOver,
+    });
+
+    expect(
+      screen.getByRole('heading', { name: '지금 모양을 고치는 중이에요' }),
+    ).toBeTruthy();
+    expect(screen.getByText(message)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '지금 모양 빼기' }));
+    expect(onStartOver).toHaveBeenCalledTimes(1);
+    cleanup();
+
+    // 뺄 곳이 없는 화면은 안내만 둔다
+    renderReply(unsupported('NEW_MODEL_NEEDS_RESET', message));
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
   });
 
   it('안전 검사 거절 · 모르는 이유는 버튼 없이 안내만 둔다', () => {

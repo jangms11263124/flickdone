@@ -2418,10 +2418,7 @@ export interface operations {
               status: 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED';
               /** @enum {string|null} */
               failureReason:
-                | 'PARSE_ERROR'
-                | 'WORKER_ERROR'
-                | 'QUEUE_TIMEOUT'
-                | null;
+                'PARSE_ERROR' | 'WORKER_ERROR' | 'QUEUE_TIMEOUT' | null;
             } | null;
           };
         };
@@ -2606,10 +2603,7 @@ export interface operations {
               status: 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED';
               /** @enum {string|null} */
               failureReason:
-                | 'PARSE_ERROR'
-                | 'WORKER_ERROR'
-                | 'QUEUE_TIMEOUT'
-                | null;
+                'PARSE_ERROR' | 'WORKER_ERROR' | 'QUEUE_TIMEOUT' | null;
             } | null;
           };
         };
@@ -2693,10 +2687,7 @@ export interface operations {
             attempts: number | null;
             /** @enum {string|null} */
             failureReason:
-              | 'PARSE_ERROR'
-              | 'WORKER_ERROR'
-              | 'QUEUE_TIMEOUT'
-              | null;
+              'PARSE_ERROR' | 'WORKER_ERROR' | 'QUEUE_TIMEOUT' | null;
             /** @enum {string|null} */
             measuredTarget: 'ORIGINAL' | 'REPAIRED' | null;
             /** @enum {string|null} */
@@ -2716,10 +2707,7 @@ export interface operations {
             notice: {
               /** @enum {string} */
               code:
-                | 'SLOW'
-                | 'ANALYSIS_FAILED'
-                | 'PARSE_ERROR'
-                | 'REPAIR_FAILED';
+                'SLOW' | 'ANALYSIS_FAILED' | 'PARSE_ERROR' | 'REPAIR_FAILED';
               message: string;
             } | null;
             canRetry: boolean;
@@ -2961,10 +2949,7 @@ export interface operations {
             attempts: number | null;
             /** @enum {string|null} */
             failureReason:
-              | 'PARSE_ERROR'
-              | 'WORKER_ERROR'
-              | 'QUEUE_TIMEOUT'
-              | null;
+              'PARSE_ERROR' | 'WORKER_ERROR' | 'QUEUE_TIMEOUT' | null;
             /** @enum {string|null} */
             measuredTarget: 'ORIGINAL' | 'REPAIRED' | null;
             /** @enum {string|null} */
@@ -2984,10 +2969,7 @@ export interface operations {
             notice: {
               /** @enum {string} */
               code:
-                | 'SLOW'
-                | 'ANALYSIS_FAILED'
-                | 'PARSE_ERROR'
-                | 'REPAIR_FAILED';
+                'SLOW' | 'ANALYSIS_FAILED' | 'PARSE_ERROR' | 'REPAIR_FAILED';
               message: string;
             } | null;
             canRetry: boolean;
@@ -3122,10 +3104,7 @@ export interface operations {
             attempts: number | null;
             /** @enum {string|null} */
             failureReason:
-              | 'PARSE_ERROR'
-              | 'WORKER_ERROR'
-              | 'QUEUE_TIMEOUT'
-              | null;
+              'PARSE_ERROR' | 'WORKER_ERROR' | 'QUEUE_TIMEOUT' | null;
             /** @enum {string|null} */
             measuredTarget: 'ORIGINAL' | 'REPAIRED' | null;
             /** @enum {string|null} */
@@ -3145,10 +3124,7 @@ export interface operations {
             notice: {
               /** @enum {string} */
               code:
-                | 'SLOW'
-                | 'ANALYSIS_FAILED'
-                | 'PARSE_ERROR'
-                | 'REPAIR_FAILED';
+                'SLOW' | 'ANALYSIS_FAILED' | 'PARSE_ERROR' | 'REPAIR_FAILED';
               message: string;
             } | null;
             canRetry: boolean;
@@ -3534,11 +3510,7 @@ export interface operations {
                   analysis: {
                     /** @enum {string|null} */
                     status:
-                      | 'QUEUED'
-                      | 'RUNNING'
-                      | 'SUCCEEDED'
-                      | 'FAILED'
-                      | null;
+                      'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED' | null;
                   };
                   /** @enum {string} */
                   calcStatus: 'COMPUTED' | 'NOT_COMPUTED';
@@ -5807,10 +5779,7 @@ export interface operations {
                   createdAt: string;
                   /** @enum {string} */
                   paymentStatus:
-                    | 'UNPAID'
-                    | 'PAID'
-                    | 'REFUND_REQUESTED'
-                    | 'REFUNDED';
+                    'UNPAID' | 'PAID' | 'REFUND_REQUESTED' | 'REFUNDED';
                   chargeAmount: number;
                   currency: string;
                   /**
@@ -6951,10 +6920,7 @@ export interface operations {
                 unit: 'MM';
                 /** @enum {string} */
                 paymentStatus:
-                  | 'UNPAID'
-                  | 'PAID'
-                  | 'REFUND_REQUESTED'
-                  | 'REFUNDED';
+                  'UNPAID' | 'PAID' | 'REFUND_REQUESTED' | 'REFUNDED';
                 chargeAmount: number;
                 currency: string;
                 /**
@@ -9582,10 +9548,7 @@ export interface operations {
                 status: 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED';
                 /** @enum {string|null} */
                 failureReason:
-                  | 'PARSE_ERROR'
-                  | 'WORKER_ERROR'
-                  | 'QUEUE_TIMEOUT'
-                  | null;
+                  'PARSE_ERROR' | 'WORKER_ERROR' | 'QUEUE_TIMEOUT' | null;
                 error: string | null;
               } | null;
               /**
@@ -11325,12 +11288,7 @@ export interface operations {
                     op: 'HOLE';
                     /** @enum {string} */
                     face?:
-                      | 'TOP'
-                      | 'BOTTOM'
-                      | 'FRONT'
-                      | 'BACK'
-                      | 'LEFT'
-                      | 'RIGHT';
+                      'TOP' | 'BOTTOM' | 'FRONT' | 'BACK' | 'LEFT' | 'RIGHT';
                     diameterMm: number;
                     depthMm?: number;
                     through?: boolean;
@@ -11344,12 +11302,7 @@ export interface operations {
                     op: 'KEYRING_LOOP';
                     /** @enum {string} */
                     face?:
-                      | 'TOP'
-                      | 'BOTTOM'
-                      | 'FRONT'
-                      | 'BACK'
-                      | 'LEFT'
-                      | 'RIGHT';
+                      'TOP' | 'BOTTOM' | 'FRONT' | 'BACK' | 'LEFT' | 'RIGHT';
                     holeDiameterMm?: number;
                     bandThicknessMm?: number;
                   }
@@ -11363,7 +11316,8 @@ export interface operations {
                 | 'COLOR_IS_MATERIAL'
                 | 'ORDER_OPTION'
                 | 'OUT_OF_SCOPE'
-                | 'CONTENT_REJECTED';
+                | 'CONTENT_REJECTED'
+                | 'NEW_MODEL_NEEDS_RESET';
               message: string;
             }[];
             interpretationId: string;
@@ -11635,12 +11589,7 @@ export interface operations {
                     op: 'HOLE';
                     /** @enum {string} */
                     face?:
-                      | 'TOP'
-                      | 'BOTTOM'
-                      | 'FRONT'
-                      | 'BACK'
-                      | 'LEFT'
-                      | 'RIGHT';
+                      'TOP' | 'BOTTOM' | 'FRONT' | 'BACK' | 'LEFT' | 'RIGHT';
                     diameterMm: number;
                     depthMm?: number;
                     through?: boolean;
@@ -11654,12 +11603,7 @@ export interface operations {
                     op: 'KEYRING_LOOP';
                     /** @enum {string} */
                     face?:
-                      | 'TOP'
-                      | 'BOTTOM'
-                      | 'FRONT'
-                      | 'BACK'
-                      | 'LEFT'
-                      | 'RIGHT';
+                      'TOP' | 'BOTTOM' | 'FRONT' | 'BACK' | 'LEFT' | 'RIGHT';
                     holeDiameterMm?: number;
                     bandThicknessMm?: number;
                   }
@@ -11927,12 +11871,7 @@ export interface operations {
                     op: 'HOLE';
                     /** @enum {string} */
                     face?:
-                      | 'TOP'
-                      | 'BOTTOM'
-                      | 'FRONT'
-                      | 'BACK'
-                      | 'LEFT'
-                      | 'RIGHT';
+                      'TOP' | 'BOTTOM' | 'FRONT' | 'BACK' | 'LEFT' | 'RIGHT';
                     diameterMm: number;
                     depthMm?: number;
                     through?: boolean;
@@ -11946,12 +11885,7 @@ export interface operations {
                     op: 'KEYRING_LOOP';
                     /** @enum {string} */
                     face?:
-                      | 'TOP'
-                      | 'BOTTOM'
-                      | 'FRONT'
-                      | 'BACK'
-                      | 'LEFT'
-                      | 'RIGHT';
+                      'TOP' | 'BOTTOM' | 'FRONT' | 'BACK' | 'LEFT' | 'RIGHT';
                     holeDiameterMm?: number;
                     bandThicknessMm?: number;
                   }
@@ -12143,12 +12077,7 @@ export interface operations {
                     op: 'HOLE';
                     /** @enum {string} */
                     face?:
-                      | 'TOP'
-                      | 'BOTTOM'
-                      | 'FRONT'
-                      | 'BACK'
-                      | 'LEFT'
-                      | 'RIGHT';
+                      'TOP' | 'BOTTOM' | 'FRONT' | 'BACK' | 'LEFT' | 'RIGHT';
                     diameterMm: number;
                     depthMm?: number;
                     through?: boolean;
@@ -12162,12 +12091,7 @@ export interface operations {
                     op: 'KEYRING_LOOP';
                     /** @enum {string} */
                     face?:
-                      | 'TOP'
-                      | 'BOTTOM'
-                      | 'FRONT'
-                      | 'BACK'
-                      | 'LEFT'
-                      | 'RIGHT';
+                      'TOP' | 'BOTTOM' | 'FRONT' | 'BACK' | 'LEFT' | 'RIGHT';
                     holeDiameterMm?: number;
                     bandThicknessMm?: number;
                   }
@@ -12424,12 +12348,7 @@ export interface operations {
                     op: 'HOLE';
                     /** @enum {string} */
                     face?:
-                      | 'TOP'
-                      | 'BOTTOM'
-                      | 'FRONT'
-                      | 'BACK'
-                      | 'LEFT'
-                      | 'RIGHT';
+                      'TOP' | 'BOTTOM' | 'FRONT' | 'BACK' | 'LEFT' | 'RIGHT';
                     diameterMm: number;
                     depthMm?: number;
                     through?: boolean;
@@ -12443,12 +12362,7 @@ export interface operations {
                     op: 'KEYRING_LOOP';
                     /** @enum {string} */
                     face?:
-                      | 'TOP'
-                      | 'BOTTOM'
-                      | 'FRONT'
-                      | 'BACK'
-                      | 'LEFT'
-                      | 'RIGHT';
+                      'TOP' | 'BOTTOM' | 'FRONT' | 'BACK' | 'LEFT' | 'RIGHT';
                     holeDiameterMm?: number;
                     bandThicknessMm?: number;
                   }
