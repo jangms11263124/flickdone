@@ -32,7 +32,7 @@ const reasons: Record<Rule, Record<ExplanationFact['verdict'], string>> = {
   MESH_ERROR: {
     PASS: '원본 파일의 형상 검사를 통과했어요.',
     WARN: '원본 파일의 오류를 자동으로 고쳐서, 고친 형상을 확인해야 해요.',
-    FAIL: '열린 구멍·겹친 면 같은 파일 오류를 자동으로 고치지 못했어요.',
+    FAIL: '열린 구멍·잘못 이어진 면·서로 교차하는 면 같은 파일 오류를 자동으로 고치지 못했어요.',
   },
   BUILD_VOLUME: {
     PASS: '원본 방향으로 장비 크기 안에 들어가요.',
@@ -65,7 +65,7 @@ const advice = {
   THICKEN_FEATURE: '작은 돌출부를 굵게 수정하는 방법을 검토해 주세요.',
   REVIEW_SUPPORTS: '서포트와 표면 후처리 방법을 운영자와 확인해 주세요.',
   REVIEW_DRAIN: '배출구 추가 여부와 위치를 운영자와 검토해 주세요.',
-  REVIEW_REPAIRED: '수리된 형상과 출력 파일을 확인해 주세요.',
+  REVIEW_REPAIRED: '고친 형상과 출력 파일을 확인해 주세요.',
   REVISE_FILE: '모델링 파일을 보완한 뒤 다시 검사해 주세요.',
   REVIEW_ROTATION: '권장 출력 방향과 형상 변경 여부를 확인해 주세요.',
   REVIEW_SPLIT: '분할 출력 등 가능한 방법을 운영자와 검토해 주세요.',
@@ -99,7 +99,7 @@ export function reasonCode(fact: ExplanationFact): string {
 }
 /** 못 잰 미세 피처 WARN(NOT_RUN). 측정 뒤 WARN과 구분되게 미측정임을 남긴다 (S15P31D110-243) */
 const unmeasuredFeature =
-  '돌출부 두께는 자동 검사 범위 밖이라 확인하지 못했어요. 가는 핀이나 리브가 있으면 출력 중 부러지거나 뭉개질 수 있어요.';
+  '돌출부 두께는 자동 검사 범위 밖이라 확인하지 못했어요. 가는 핀이나 얇은 보강대가 있으면 출력 중 부러지거나 뭉개질 수 있어요.';
 /** 시험용: 모든 규칙·판정의 원인 문장 */
 export function allReasonTexts(): string[] {
   return [
