@@ -1950,9 +1950,11 @@ BE e2e는 실제 PostgreSQL 일회용 DB로 돈다. 워커 시험은 `backend/wo
 |---|---|---|---|
 | `text` | string | O | 앞뒤 공백 제거 후 1~500자 |
 | `sourceFileId` | string 또는 null | O | 편집할 본인 MODEL 파일의 공개 ID. 새로 만들기·원본 작업으로 고치기는 null |
-| `sourceJobId` | string 또는 null |  | 다 만든 결과를 다시 고칠 때 원본으로 쓸 본인 `SUCCEEDED` 작업(178, 계약 8.2). `sourceFileId`와 함께 보내면 400. 원본 크기는 그 작업 결과의 `mesh.bboxMm`(mm, STL) |
+| `sourceJobId` | string 또는 null |  | 다 만든 결과를 다시 고칠 때 원본으로 쓸 본인 `SUCCEEDED` 작업(178, 계약 8.2). `sourceFileId`와 함께 보내면 400. 원본 크기는 그 작업 결과의 `mesh.bboxMm`(mm, STL). 원본이 무엇인지(대상)도 함께 해석에 넘긴다(아래) |
 
 추가 필드는 400이다. 요청에 고객이 단위·bbox·파일 소유자를 직접 넣지 않는다. 서버가 파일 소유·상태를 확인하고 성공한 분석 결과의 mm 크기를 읽는다. 재분석 실패 시 이전 성공 결과의 크기를 사용할 수 있으나 유효한 양수·유한 bbox가 없으면 409다. inch 원본도 bbox는 이미 mm이므로 다시 변환하지 않는다.
+
+말로 만든 결과(`sourceJobId`)를 고칠 때는 원본이 무엇인지도 서버가 찾아 AI 해석 입력(`source.subject`)에 넘긴다. 그래서 "귀를 조금 더 크게 해줘"처럼 부위만 말해도 되묻지 않고 형태 편집으로 해석한다. 대상은 원본 작업부터 그 원본(`sourceJobId`)으로 처음 생성까지 거슬러 올라가 그 생성 계획의 `subject`(예: `baby cat`)이고, 없으면 그 생성 문장이다. 형태 편집의 `subject`·그림 문장은 쓰지 않는다(바꾼 부위가 적혀 있기도 하다). 최대 8개 작업까지 읽고, 거슬러 올라간 작업은 계획만 읽는다(상태·결과 파일은 보지 않는다). 올린 파일(`sourceFileId`)이나 올린 파일에서 시작한 사슬은 대상 없이 지금처럼 해석한다. 요청·응답 형식은 바뀌지 않는다.
 
 **응답 200**: `{ interpretationId, kind, subjectKo?, summaryKo, plan, questionsKo, warnings }`. `interpretationId`는 서버가 만든 64자 이하 ID(`int_번호.서명`)로, 기록 추적과 작업 접수 때 계획 대조에 쓴다. 내부 안전 분류·주소·AI 원문은 반환하지 않는다.
 
@@ -1961,8 +1963,8 @@ BE e2e는 실제 PostgreSQL 일회용 DB로 돈다. 워커 시험은 `backend/wo
 | `GENERATE` | generative.mode=GENERATE, 원본 없음. 크기는 RESIZE LONGEST 최대 1개(5~200mm), 화면이 output.maxDimensionMm으로 옮기고 연산에서는 뺀다. 크기 지정이 없을 때 기본 40mm는 FE가 정한다 |
 | `SHAPE_EDIT` | generative.mode=SHAPE_EDIT, 본인 원본 필요 |
 | `PRECISE_EDIT` | generative=null, 연산 1~5개, 본인 원본 필요 |
-| `NEEDS_CLARIFICATION` | plan=null, 질문 1~3개. 원본 유무와 종류가 어긋나도 이 형태로 확인 |
-| `UNSUPPORTED` | plan=null. 첫 warning은 COLOR_IS_MATERIAL·ORDER_OPTION·OUT_OF_SCOPE·CONTENT_REJECTED 중 하나 |
+| `NEEDS_CLARIFICATION` | plan=null, 질문 1~3개. 원본 없이 편집으로 해석되면 이 형태로 파일을 올리라고 묻는다 |
+| `UNSUPPORTED` | plan=null. 첫 warning은 COLOR_IS_MATERIAL·ORDER_OPTION·OUT_OF_SCOPE·CONTENT_REJECTED·NEW_MODEL_NEEDS_RESET 중 하나 |
 
 생성·형태 편집은 DIMENSIONS_APPROXIMATE 경고를 포함한다. 같은 `planSchema`로 검증하므로 해석과 작업 접수의 구조·수치 범위는 같다. 실제 형상 연산과 표면 적합성은 CPU 워커가 다시 확인한다. 유해 요청은 `200 UNSUPPORTED`, 실행 계획 없이 `CONTENT_REJECTED`와 분류별 고정 안내를 준다. Qwen 판단 불가는 503이며 성공 계획으로 대체하지 않는다.
 
@@ -1973,9 +1975,10 @@ BE e2e는 실제 PostgreSQL 일회용 DB로 돈다. 워커 시험은 `backend/wo
 | `COLOR_IS_MATERIAL` | 색은 모델에 반영하지 못했어요. 출력물은 고른 레진 색으로 나오고, 원하는 색은 제작 조건의 도색(단색)으로 한 가지 색을 칠할 수 있어요. | 출력물은 레진 색(그레이 · 화이트 · 투명)으로 나와요. 다른 색은 제작 조건의 도색(단색)으로 한 가지 색만 칠할 수 있어요. |
 | `ORDER_OPTION` | 수량 · 재질 · 후가공 · 납기는 모델에 넣지 않았어요. 제작 조건에서 정해요. | 수량 · 재질 · 후가공 · 납기는 모델이 아니라 제작 조건에서 정해요. |
 | `CONTENT_REJECTED` | (없음) | 분류별: 성적인 표현을 담은 모형 · 폭력이나 혐오를 드러내는 모형 · 실제로 쓸 수 있는 무기나 무기 부품 · 연예인 · 정치인 같은 실존 유명인을 닮게 만드는 것 · 저작권이 있는 캐릭터나 상표는 만들 수 없어요. 다른 모양을 적어주세요. |
+| `NEW_MODEL_NEEDS_RESET` | (없음) | 원본을 고치는 중에 새로 만들기로 해석됨(S15P31D110-369). 만든 결과(`sourceJobId`)면 "새로 만들려면 지금 모양을 뺀 뒤 다시 적어 주세요.", 올린 파일(`sourceFileId`)이면 "새로 만들려면 올린 파일을 뺀 뒤 다시 적어 주세요." 서버만 내는 코드(Qwen 형식에는 없음)이고, 화면은 '새로운 모델 만들기' 버튼을 붙인다. 되묻지 않는 이유: 답에 같은 원본이 다시 붙어 같은 질문이 반복됐다 |
 
 - 모양과 색이 섞인 요청("누워 있는 곰돌이, 배와 얼굴은 베이지색")은 `UNSUPPORTED`가 아니라 생성·형태 편집으로 답한다. 그림 문장(`promptEn`)은 색을 빼고 흰색으로 쓰고 `COLOR_IS_MATERIAL` 경고를 붙인다. 흰색은 그림 생성용 내부 지시일 뿐이고, 미리보기는 회색으로 그리며 출력물은 고객이 고른 레진 색으로 나온다. 그래서 고객 안내에는 흰색을 쓰지 않는다. 색·무늬만 바꾸는 요청은 지금처럼 `UNSUPPORTED`다.
-- 안전 거절 안내는 분류의 이유만 말한다. 분류 코드와 고객 글(캐릭터·인물 이름 등)은 되풀이하지 않는다. `OUT_OF_SCOPE`는 Qwen이 쓴 이유 문장을 그대로 준다.
+- 안전 거절 안내는 분류의 이유만 말한다. 분류 코드와 고객 글(캐릭터·인물 이름 등)은 되풀이하지 않는다. `OUT_OF_SCOPE`는 Qwen이 쓴 이유 문장을 그대로 준다. 다만 그 문장이 시스템 오류처럼 말하면(오류·에러·장애·문제가 발생·실패했) "이 요청은 모델로 만들거나 고칠 수 없어요. 만들거나 고칠 모양을 적어 주세요."로 바꾼다(11/11: 머그컵에 "꼬리를 위로 올려 줘"를 보내면 "오류가 발생했어요"라고 썼다). `UNSUPPORTED`의 `summaryKo`는 첫 경고 문구와 같다. Qwen이 범위 밖 미지원에 질문을 함께 내면 `NEEDS_CLARIFICATION`(그 질문, 범위 밖 경고 없음)으로 바꾸고, 색·주문 조건 미지원에 섞인 질문은 버린다(11/12: 고양이 결과에 "좀 더 귀엽게 다시 만들어줘"가 형식 오류 두 번으로 503이었다).
 
 - 제한: 고객당 시간당 30회(잠정 상수 `MODEL_INTERPRET_HOURLY_LIMIT`). 유효한 요청으로 파일 확인까지 통과하면 실패·거절도 센다. 형식·권한·파일 오류는 세지 않는다. 접수 10회 한도와 별개다.
 - 처리 순서: 20초 전체 기한 시작 → 인증·고객 확인 → 본문 검증 → 파일 소유·삭제·업로드 상태·분석 크기 → 해석 한도 → 안전 선검사 → 공용 대기열의 Qwen 호출·문맥 안전 검사 → `planSchema`·종류 관계 검증 → 필요 시 형식 오류 재질문 1회 → Qwen이 안전 거절이면 다시 판단 1회(S15P31D110-311) → 마스킹된 호출 기록 → 응답.

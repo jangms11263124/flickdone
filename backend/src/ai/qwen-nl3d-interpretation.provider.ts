@@ -116,7 +116,12 @@ export class QwenNl3dInterpretationProvider extends Nl3dInterpretationProvider {
               { role: 'system', content: prompt },
               {
                 role: 'user',
-                content: JSON.stringify({ ...input, validationErrors: errors }),
+                // 서버 판단용 칸(sourceOrigin)은 보내지 않는다
+                content: JSON.stringify({
+                  text: input.text,
+                  source: input.source,
+                  validationErrors: errors,
+                }),
               },
             ],
             response_format: {
