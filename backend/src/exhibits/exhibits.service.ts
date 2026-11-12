@@ -114,6 +114,7 @@ function adminView(row: Exhibit) {
     exhibitId: row.publicId,
     number: row.number,
     title: row.title,
+    artist: row.artist,
     description: row.description,
     hasAudio: row.audioKey !== null,
     hasImage: row.imageKey !== null,
@@ -156,6 +157,7 @@ export class ExhibitsService {
       items.push({
         number: row.number,
         title: row.title,
+        artist: row.artist,
         imageUrl: await this.sign(row, 'image'),
         orderable: orderable(row),
       });
@@ -169,6 +171,7 @@ export class ExhibitsService {
     return {
       number: row.number,
       title: row.title,
+      artist: row.artist,
       description: row.description,
       audioUrl: await this.sign(row, 'audio'),
       imageUrl: await this.sign(row, 'image'),

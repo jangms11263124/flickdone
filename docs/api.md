@@ -2134,14 +2134,14 @@ SSAFY GPU 서버는 NAT 뒤라 서버가 먼저 부를 수 없다. GPU 워커가
 
 ## 15. 작품 안내·주문
 
-구현: S15P31D110-304(음성 안내), S15P31D110-359(사진·3D 모델·주문하기). 정의서 밖 추가 기능이다. 작품마다 번호(1~9999)를 정해 두고, 방문자가 번호를 입력하거나 말하면 운영자가 올린 녹음(MP3)과 설명 글을 들려준다. 작품 사진 1장과 3D 모델을 보여주고, 회원 고객은 운영자가 정한 기본 조건으로 바로 견적을 만들 수 있다. 테이블은 [ERD 11장](./erd.md#11-작품-안내주문).
+구현: S15P31D110-304(음성 안내), S15P31D110-359(사진·3D 모델·주문하기), S15P31D110-374(작가). 정의서 밖 추가 기능이다. 작품마다 번호(1~9999)를 정해 두고, 방문자가 번호를 입력하거나 말하면 운영자가 올린 녹음(MP3)과 설명 글을 들려준다. 작품 사진 1장과 3D 모델을 보여주고, 회원 고객은 운영자가 정한 기본 조건으로 바로 견적을 만들 수 있다. 테이블은 [ERD 11장](./erd.md#11-작품-안내주문).
 
 - 작품 파일(음성·사진·모델)은 우리 서버를 거치지 않는다. 올릴 때는 서명 PUT으로 저장소에 바로 올리고, 들을 때는 5분짜리 서명 GET 주소를 `<audio>`에 넣는다(3장 업로드와 같은 방식).
 - 번호 음성 인식(예: "십이 번" → 12)은 FE가 브라우저 기능으로 한다. 서버는 숫자만 받는다.
 
 ### `GET /exhibits` — 작품 목록
 
-로그인 없이 누구나 부른다. 숨긴 작품을 빼고 번호순으로 `{ items: [{ number, title, imageUrl, orderable }] }`. `imageUrl`은 5분짜리 사진 주소(없으면 `null`), `orderable`은 아래 주문하기를 부를 수 있는지다. 쪽 나누기는 없다.
+로그인 없이 누구나 부른다. 숨긴 작품을 빼고 번호순으로 `{ items: [{ number, title, artist, imageUrl, orderable }] }`. `imageUrl`은 5분짜리 사진 주소(없으면 `null`), `orderable`은 아래 주문하기를 부를 수 있는지다. 쪽 나누기는 없다.
 
 **에러**: `429 RATE_LIMITED` (번호 조회와 같은 IP당 1분 60회) · `503 STORAGE_UNAVAILABLE`
 
@@ -2149,7 +2149,7 @@ SSAFY GPU 서버는 NAT 뒤라 서버가 먼저 부를 수 없다. GPU 워커가
 
 로그인 없이 누구나 부른다. `number`는 1~9999 숫자(앞자리 0 허용: `007` = 7). `1e3`·`0x10`·소수·음수는 400.
 
-**응답 200**: `{ number, title, description, audioUrl, imageUrl, modelUrl, modelFormat, orderable }`. `audioUrl`은 5분짜리 재생 주소이며, 음성을 아직 안 올렸으면 `null`(설명 글만 보여주고 화면 낭독기가 읽게 한다). `imageUrl`·`modelUrl`도 5분짜리 주소이고 없으면 `null`. `modelUrl`은 출력용 원본이라 주문하기와 같이 저작권 확인(`rightsConfirmedAt`)이 있을 때만 주고, 확인 전·취소 뒤에는 `null`이다. `modelFormat`은 `STL`·`OBJ`(`modelUrl`이 `null`이면 `null`)이며 단위는 mm다. 주소가 만료된 뒤 다시 받으려면 이 API를 다시 부른다.
+**응답 200**: `{ number, title, artist, description, audioUrl, imageUrl, modelUrl, modelFormat, orderable }`. `artist`는 작가이며 작자 미상이면 `null`. `audioUrl`은 5분짜리 재생 주소이며, 음성을 아직 안 올렸으면 `null`(설명 글만 보여주고 화면 낭독기가 읽게 한다). `imageUrl`·`modelUrl`도 5분짜리 주소이고 없으면 `null`. `modelUrl`은 출력용 원본이라 주문하기와 같이 저작권 확인(`rightsConfirmedAt`)이 있을 때만 주고, 확인 전·취소 뒤에는 `null`이다. `modelFormat`은 `STL`·`OBJ`(`modelUrl`이 `null`이면 `null`)이며 단위는 mm다. 주소가 만료된 뒤 다시 받으려면 이 API를 다시 부른다.
 
 **에러**: `400 VALIDATION_FAILED` · `404 NOT_FOUND` (없는 번호와 숨긴 작품은 같은 응답) · `429 RATE_LIMITED` (IP당 1분 60회) · `503 STORAGE_UNAVAILABLE`
 
@@ -2167,9 +2167,9 @@ SSAFY GPU 서버는 NAT 뒤라 서버가 먼저 부를 수 없다. GPU 워커가
 
 | API | 하는 일 |
 |---|---|
-| `GET /admin/exhibits` | 전체 목록(숨긴 작품 포함, 번호순). 항목은 `{ exhibitId, number, title, description, hasAudio, hasImage, hasModel, quoteDefaults, rightsNote, rightsConfirmedAt, orderable, hidden, updatedAt }` |
-| `POST /admin/exhibits` | 등록 `{ number, title, description }` → `201`. 제목 1~200자, 설명 1~5000자(앞뒤 공백 제거) |
-| `PATCH /admin/exhibits/{exhibitId}` | 보낸 값만 수정 `{ number?, title?, description?, hidden?, quoteDefaults?, rightsNote? }`. `hidden: true`면 숨김, `false`면 다시 보임. 빈 본문은 400 |
+| `GET /admin/exhibits` | 전체 목록(숨긴 작품 포함, 번호순). 항목은 `{ exhibitId, number, title, artist, description, hasAudio, hasImage, hasModel, quoteDefaults, rightsNote, rightsConfirmedAt, orderable, hidden, updatedAt }` |
+| `POST /admin/exhibits` | 등록 `{ number, title, artist?, description }` → `201`. 제목 1~200자, 작가 1~100자(빼거나 `null`이면 작자 미상), 설명 1~5000자(앞뒤 공백 제거) |
+| `PATCH /admin/exhibits/{exhibitId}` | 보낸 값만 수정 `{ number?, title?, artist?, description?, hidden?, quoteDefaults?, rightsNote? }`. `artist: null`이면 작가를 지운다. `hidden: true`면 숨김, `false`면 다시 보임. 빈 본문은 400 |
 | `POST /admin/exhibits/{exhibitId}/audio-url` | `{ contentType: "audio/mpeg", sizeBytes }` → `201 { uploadKey, uploadUrl, contentType, expiresAt }`. 형식·크기를 서명에 고정한 5분짜리 PUT 주소 |
 | `POST /admin/exhibits/{exhibitId}/audio/complete` | `{ uploadKey }` → `200`. 올라간 객체의 형식·크기를 확인하고 작품에 연결한다. 이전 음성은 바로 교체 |
 | `POST /admin/exhibits/{exhibitId}/image-url` · `…/image/complete` | 사진 1장. 음성과 같은 방식. `image/jpeg`·`image/png`·`image/webp`, 10MB 이하 |

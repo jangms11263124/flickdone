@@ -2242,6 +2242,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 | `public_id` | varchar(24) unique | `exh_…` 운영 API용 |
 | `number` | int unique | 작품 번호 1~9999(앱 검증). 숨긴 작품 번호도 다시 쓰지 않는다 |
 | `title` | varchar(200) | |
+| `artist` | varchar(100) | 작가(앱 검증 1~100자). 작자 미상이면 NULL (S15P31D110-374) |
 | `description` | text | 설명 글(앱 검증 5000자) |
 | `audio_key` | varchar(64) | Object Storage `exhibits/<32자리 16진수>.mp3`. 아직 안 올렸으면 NULL |
 | `image_key` | varchar(64) | 사진 1장 `exhibits/<32자리 16진수>.jpg\|png\|webp`. NULL이면 없음 |

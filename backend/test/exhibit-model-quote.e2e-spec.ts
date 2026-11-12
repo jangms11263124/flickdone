@@ -278,10 +278,17 @@ describeIfDb('작품 사진·모델·주문하기 API (e2e)', () => {
       await patch(hidden.exhibitId, { hidden: true }).expect(200);
       const res = await http().get('/api/v1/exhibits').expect(200);
       expect(publicExhibitsResponseSchema.parse(res.body).items).toEqual([
-        { number: 3, title: '청자 매병', imageUrl: null, orderable: true },
+        {
+          number: 3,
+          title: '청자 매병',
+          artist: null,
+          imageUrl: null,
+          orderable: true,
+        },
         {
           number: 20,
           title: '청자 매병',
+          artist: null,
           imageUrl: `https://storage.test/${key}?get`,
           orderable: false,
         },

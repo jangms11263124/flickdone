@@ -46,11 +46,19 @@ export const numberParamSchema = z.strictObject({
 });
 
 const title = z.string().trim().min(1).max(200);
+const artist = z
+  .string()
+  .trim()
+  .min(1)
+  .max(100)
+  .nullable()
+  .describe('작가. 작자 미상이면 null');
 const description = z.string().trim().min(1).max(5000);
 
 export const exhibitCreateSchema = z.strictObject({
   number: exhibitNumber,
   title,
+  artist: artist.optional(),
   description,
 });
 const quoteDefaultsSchema = z.strictObject({
@@ -67,6 +75,7 @@ export const exhibitPatchSchema = z
   .strictObject({
     number: exhibitNumber,
     title,
+    artist,
     description,
     hidden: z.boolean().describe('true면 숨김, false면 다시 보임'),
     quoteDefaults: quoteDefaultsSchema
@@ -116,6 +125,7 @@ const orderable = z
 export const publicExhibitResponseSchema = z.strictObject({
   number: z.int(),
   title: z.string(),
+  artist: z.string().nullable(),
   description: z.string(),
   audioUrl: z
     .string()
@@ -137,6 +147,7 @@ export const publicExhibitsResponseSchema = z.strictObject({
       z.strictObject({
         number: z.int(),
         title: z.string(),
+        artist: z.string().nullable(),
         imageUrl,
         orderable,
       }),
@@ -147,6 +158,7 @@ export const adminExhibitResponseSchema = z.strictObject({
   exhibitId: z.string(),
   number: z.int(),
   title: z.string(),
+  artist: z.string().nullable(),
   description: z.string(),
   hasAudio: z.boolean(),
   hasImage: z.boolean(),
