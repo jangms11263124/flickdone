@@ -135,10 +135,13 @@
   html {
     @apply font-sans;
     color-scheme: light;
-    scrollbar-gutter: stable;
   }
   html[data-theme='dark'] {
     color-scheme: dark;
+  }
+  /* 08 탭 전환만 폭을 고정하고, 대화상자에서는 Radix의 스크롤바 보정을 쓴다. */
+  html:has([data-history-page]):not(:has(body[data-scroll-locked])) {
+    scrollbar-gutter: stable;
   }
   @media print {
     html[data-theme] {
