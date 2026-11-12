@@ -320,8 +320,6 @@ describe('GenConfirmStage', () => {
     render(<GenConfirmStage kind="GENERATE" />);
 
     expect(screen.getByText('확인하면 여기서 모양을 만들어요')).toBeTruthy();
-    expect(
-      screen.getByText('보통 2~3분 · 그동안 다른 모델 조건을 골라도 돼요'),
-    ).toBeTruthy();
+    expect(screen.getByText('예상 시간 2~3분')).toBeTruthy();
   });
 });

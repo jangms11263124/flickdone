@@ -49,7 +49,7 @@ export function MmInput({
         onBlur={onBlur}
         disabled={disabled}
         // 마우스를 올리면 생기는 위아래 화살표가 좁은 칸을 가리지 않게 숨긴다
-        className="min-h-11 w-16 [appearance:textfield] px-2 py-2 text-center tabular-nums [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+        className="min-h-9 w-12 [appearance:textfield] px-1 py-1 text-center tabular-nums [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
       />
       mm
     </span>
@@ -69,11 +69,11 @@ export function ValueRow({
 }>) {
   const labelId = useId();
   return (
-    <div role="group" aria-labelledby={labelId} className="grid gap-1.5">
-      <span id={labelId} className="text-label text-muted-foreground">
+    <div role="group" aria-labelledby={labelId} className="grid gap-1">
+      <span id={labelId} className="text-caption text-muted-foreground">
         {label}
       </span>
-      <div className="flex flex-wrap items-center gap-2">{children}</div>
+      <div className="flex flex-wrap items-center gap-1.5">{children}</div>
       {errors.map((error) => (
         <p key={error.id} id={error.id} className="text-caption text-danger">
           {error.message}

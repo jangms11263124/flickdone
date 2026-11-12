@@ -1,5 +1,6 @@
 import { apiDownload, apiRequest, type DownloadedFile } from '@/lib/api';
 import type { ApiResponse } from '@/shared/types/api';
+import { customerCatalogName } from '../utils/catalog-label';
 
 // S15P31D110-168(제작 조건)의 fetchQuote · isDraftQuote · catalog-api가 develop에 들어오면 그쪽으로 합친다
 
@@ -63,11 +64,13 @@ export async function fetchCatalogNames(
     }),
   ]);
   return {
-    materials: new Map(materials.items.map((m) => [m.code, m.name])),
+    materials: new Map(
+      materials.items.map((m) => [m.code, customerCatalogName(m.name)]),
+    ),
     finishes: new Map(
       finishes.items.map((f) => [
         f.code,
-        { name: f.name, required: f.required },
+        { name: customerCatalogName(f.name), required: f.required },
       ]),
     ),
   };

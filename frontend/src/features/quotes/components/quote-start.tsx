@@ -13,14 +13,12 @@ import { ChatComposer } from '@/components/chat/chat-composer';
 import { ChatLog } from '@/components/chat/chat-log';
 import { ChatBubble, ChatCard, ChatNote } from '@/components/chat/chat-message';
 import { ExampleChips } from '@/components/chat/example-chips';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useSession } from '@/features/auth/hooks/use-session';
 import { ModelDropZone } from '@/features/files/components/model-drop-zone';
-import { LocalModelPreview } from '@/features/files/components/local-model-preview';
 import { UploadChips } from '@/features/files/components/upload-chips';
-import type { UploadItem } from '@/features/files/utils/upload-items';
-import type { LengthUnit } from '@/features/files/utils/model-file';
+import { UploadStage } from '@/features/files/components/upload-stage';
 import { loginHref } from '@/features/auth/utils/login-redirect';
 import { useModelUploads } from '@/features/files/hooks/use-model-uploads';
 import {
@@ -52,6 +50,7 @@ import {
 import { QuoteSteps } from './quote-steps';
 import { RecentQuotes } from './recent-quotes';
 import { RetryAlert } from './retry-alert';
+import { UploadNextStep } from './upload-next-step';
 
 /**
  * 눌러서 입력창을 채우는 모양 예시 (와이어프레임 v1.1 QuoteNewEmpty). 두 개만 둔다 (S15P31D110-370)
@@ -242,7 +241,7 @@ export function QuoteStart() {
         <QuoteSteps current="upload" className="py-0" />
         {/* 두 길(파일 · 대화)은 아래 두 칸이 보여 제목은 짧게 묻는다. 비회원도 같다 (S15P31D110-370) */}
         {/* 흰 글자가 두 칸보다 튀지 않게 살짝 낮춘다 (S15P31D110-370) */}
-        <h1 className="text-page text-foreground/85">무엇을 만들까요?</h1>
+        <h1 className="text-page text-foreground">무엇을 만들까요?</h1>
       </div>
 
       {/* 처음부터 있는 상태 영역이어야 화면 읽기 프로그램이 바뀐 문구를 읽는다 */}
@@ -311,7 +310,7 @@ export function QuoteStart() {
           }}
         >
           {hasProgress && (
-            <NextStep
+            <UploadNextStep
               creating={creating}
               createError={createError}
               busy={busy}
@@ -497,124 +496,6 @@ function ConditionsPreview({ hasFiles }: Readonly<{ hasFiles: boolean }>) {
       </ul>
       {/* 대화 카드 밖(카드 바탕 위)이라 옅은 바탕 상자로 묶는다. 대화 카드 안에서는 위 구분선만 (docs/ui-rules.md 3.2) */}
       <ChatNote boxed>조건을 미리 적어두셔도 돼요.</ChatNote>
-    </div>
-  );
-}
-
-/**
- * 미리보기 칸에 그린 올린 파일 (S15P31D110-344). 올리는 동안에도 고른 원본을 3D로 보이고,
- * 올리지 못한 파일이면 아래에 까닭과 '다시 시도'(실패만)를 둔다. 빼기는 칩의 ✕로 한다
- */
-function UploadStage({
-  item,
-  file,
-  unit,
-  onRetry,
-}: Readonly<{
-  item: UploadItem;
-  file: File | undefined;
-  unit: LengthUnit | undefined;
-  onRetry: (key: string) => void;
-}>) {
-  const problem = item.status === 'rejected' || item.status === 'failed';
-  return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <LocalModelPreview
-        key={item.key}
-        fileKey={item.key}
-        name={item.name}
-        file={file}
-        unit={unit}
-      />
-      {problem && item.message && (
-        // 3D가 칸 끝까지 차므로 오류 줄은 칸 가장자리에서 띄운다
-        <div className="mx-3 mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-card bg-danger-bg px-4 py-2">
-          <p
-            role="alert"
-            className="min-w-0 grow basis-40 text-label text-danger"
-          >
-            {/* 칩이 여럿이면 어느 파일인지 문구 앞에 이름을 둔다 (S15P31D110-344) */}
-            <span className="font-semibold break-all">{item.name}</span>
-            <span aria-hidden="true"> · </span>
-            {item.message}
-          </p>
-          {item.status === 'failed' && (
-            <Button variant="soft" size="sm" onClick={() => onRetry(item.key)}>
-              다시 시도
-            </Button>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
-type NextStepProps = {
-  creating: boolean;
-  createError: string | null;
-  busy: boolean;
-  /** 다 올린 파일 수 */
-  doneCount: number;
-  problemCount: number;
-  onNext: () => void;
-  onRetryCreate: () => void;
-};
-
-/**
- * 파일 칸 아래 다음 할 일 (S15P31D110-344): 다 올릴 때까지 기다렸다가 고객이 '제작 조건 고르기'로 넘어간다.
- * 올리지 못한 파일이 있으면 그 파일을 빼고 '올린 파일로 계속'. 견적을 만드는 중 · 실패도 이 자리에 둔다
- */
-function NextStep({
-  creating,
-  createError,
-  busy,
-  doneCount,
-  problemCount,
-  onNext,
-  onRetryCreate,
-}: Readonly<NextStepProps>) {
-  if (createError && !creating) {
-    // 누른 버튼이 사라지므로 '다시 시도'로 포커스를 옮겨 키보드 · 화면 읽기 고객이 실패를 놓치지 않게 한다 (S15P31D110-344)
-    return (
-      <RetryAlert
-        message={createError}
-        actionLabel="다시 시도"
-        onRetry={onRetryCreate}
-        autoFocus
-      />
-    );
-  }
-  // 만드는 동안에도 버튼을 그대로 두고 처리 중으로만 바꾼다(버튼이 사라지면 키보드 포커스가 페이지 처음으로 돌아간다)
-  const status = creating
-    ? '견적을 만드는 중이에요'
-    : busy
-      ? '파일을 올리는 중이에요'
-      : problemCount > 0
-        ? doneCount > 0
-          ? `올리지 못한 ${problemCount}개는 빼고 만들어요`
-          : '다시 올리거나 다른 파일을 골라주세요.'
-        : `파일 ${doneCount}개를 올렸어요`;
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      {/* 만드는 중 문구는 위 상태 영역이 읽어 주므로 여기서는 두 번 읽지 않는다 */}
-      <p
-        aria-live={creating ? 'off' : 'polite'}
-        className="min-w-0 text-label text-muted-foreground"
-      >
-        {status}
-      </p>
-      {/* 아래 형식 · 단위 줄보다 무겁지 않게 작은 버튼 (S15P31D110-370) */}
-      <Button
-        variant="primary"
-        size="sm"
-        disabled={busy || doneCount === 0}
-        loading={creating}
-        onClick={onNext}
-      >
-        {problemCount > 0 && doneCount > 0
-          ? '올린 파일로 계속'
-          : '제작 조건 고르기'}
-      </Button>
     </div>
   );
 }

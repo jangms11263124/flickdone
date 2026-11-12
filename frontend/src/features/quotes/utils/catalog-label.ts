@@ -18,3 +18,12 @@ export function finishLabels(
     unknown === 1 ? unknownLabel : `${unknownLabel} ${unknown}개`,
   ];
 }
+
+/**
+ * 고객 화면의 재질 · 후처리 이름. 운영 이름에 붙은 영어 괄호를 뺀다: '고강도(Tough)' → '고강도', '연질(Flexible 80A)' → '연질'.
+ * 괄호를 빼면 남는 글이 없는 이름(영어뿐)은 그대로 둔다
+ */
+export function customerCatalogName(name: string): string {
+  const stripped = name.replace(/\s*\([^()]*[A-Za-z][^()]*\)/g, '').trim();
+  return stripped || name;
+}
