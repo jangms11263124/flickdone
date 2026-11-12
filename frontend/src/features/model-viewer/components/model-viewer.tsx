@@ -269,7 +269,7 @@ export function ModelViewer({
       aria-label={model ? `${model.label} 모델 보기` : '모델 보기'}
       // 넘침을 숨긴 칸이라 3D 화면(canvas)의 포커스 선을 안쪽에 긋는다. 밖에 그리면 모두 잘린다 (docs/ui-rules.md 10.1)
       className={cn(
-        'w-full overflow-hidden bg-canvas [&_canvas:focus-visible]:-outline-offset-2',
+        'w-full overflow-hidden bg-stage dark:bg-canvas [&_canvas:focus-visible]:-outline-offset-2',
         fillDesktop && 'lg:flex lg:flex-1 lg:flex-col',
         className,
       )}

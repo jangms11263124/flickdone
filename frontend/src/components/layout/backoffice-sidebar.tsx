@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Sentences } from '@/components/ui/sentences';
+import { ThemeSelect } from '@/features/theme/theme-select';
 import { useSession } from '@/features/auth/hooks/use-session';
 import { signOut } from '@/features/auth/stores/session-store';
 import { LOGIN_PATH } from '@/features/auth/utils/login-redirect';
@@ -138,6 +139,7 @@ function BackofficeSidebarContent() {
         </Button>
       </div>
 
+      <ThemeSelect className="mx-4 mb-3" />
       <div
         id={menuId}
         className={cn(

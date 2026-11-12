@@ -30,7 +30,10 @@
   --sf-color-placeholder: var(--sf-color-text-secondary);
   --sf-color-glass: #ffffffb3;
   --sf-color-glass-hover: #ffffff;
-  --sf-color-stage: #eef2f8;
+  --sf-color-stage: #dee5ef;
+  --sf-color-viewer-model: #65748b;
+  --sf-color-viewer-grid-major: #64748b;
+  --sf-color-viewer-grid-minor: #adb7c8;
   --sf-color-scrim: #19244880;
   --sf-color-on-primary: #ffffff;
   --sf-color-google: #ffffff;
@@ -132,7 +135,10 @@
   --sf-color-placeholder: #929cb1;
   --sf-color-glass: #273449d9;
   --sf-color-glass-hover: #33445f;
-  --sf-color-stage: #121826; /* 모델 칸을 카드(#1B2231)보다 한 단계 어둡게: 위아래 줄과 구분 (S15P31D110-344) */
+  --sf-color-stage: #121826;
+  --sf-color-viewer-model: #adb6c6;
+  --sf-color-viewer-grid-major: #4d6a99;
+  --sf-color-viewer-grid-minor: #2b3a55;
   --sf-color-scrim: #05080fb3;
   --sf-color-google: #131314;
   --sf-color-google-border: #8e918f;
@@ -174,7 +180,10 @@
     --sf-color-placeholder: var(--sf-color-text-secondary);
     --sf-color-glass: #ffffffb3;
     --sf-color-glass-hover: #ffffff;
-    --sf-color-stage: #eef2f8;
+    --sf-color-stage: #dee5ef;
+    --sf-color-viewer-model: #65748b;
+    --sf-color-viewer-grid-major: #64748b;
+    --sf-color-viewer-grid-minor: #adb7c8;
     --sf-color-scrim: #19244880;
     --sf-color-on-primary: #ffffff;
     --sf-color-google: #ffffff;
