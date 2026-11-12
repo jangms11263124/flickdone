@@ -94,7 +94,8 @@ export function OrderRequoteButton({
           다시 견적 받기
         </Button>
       </DialogTrigger>
-      <DialogContent>
+      {/* 확인 창 공통 크기 · 여백과 글자 버튼 (docs/ui-rules.md 2.11, S15P31D110-380) */}
+      <DialogContent size="confirm">
         <DialogHeader showCloseButton={false}>
           <DialogTitle>다시 견적 받을까요?</DialogTitle>
           <DialogDescription className="grid break-keep">
@@ -117,7 +118,7 @@ export function OrderRequoteButton({
         )}
         <DialogFooter>
           <DialogClose asChild>
-            <Button variant="secondary" disabled={pending}>
+            <Button variant="quiet" disabled={pending}>
               닫기
             </Button>
           </DialogClose>
@@ -126,13 +127,13 @@ export function OrderRequoteButton({
             <Link
               ref={focusOnMount}
               href={orderDetailPath(orderNo)}
-              className={buttonVariants({ variant: 'primary' })}
+              className={buttonVariants({ variant: 'quiet-primary' })}
             >
               주문 상세에서 고르기
             </Link>
           ) : (
             <Button
-              variant="primary"
+              variant="quiet-primary"
               loading={pending}
               loadingText="견적 만드는 중"
               onClick={() => void submit()}

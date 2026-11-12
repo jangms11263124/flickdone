@@ -85,7 +85,8 @@ export function EditUploadedStage({
             onLoadError={version ? preview.reload : original.onLoadError}
             renderViewer={renderViewer}
           />
-          <p className="pointer-events-none absolute bottom-2 left-4 text-caption text-muted-foreground">
+          {/* 3D 미리보기 눈금 글씨와 같이 11px · 자리표시 색 (S15P31D110-380) */}
+          <p className="pointer-events-none absolute bottom-2 left-4 text-[0.6875rem] leading-4 text-placeholder">
             바닥 격자 한 칸 = {GRID_MM}mm
           </p>
         </div>

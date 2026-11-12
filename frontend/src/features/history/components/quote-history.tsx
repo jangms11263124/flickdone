@@ -25,7 +25,6 @@ import {
 } from '@/features/quotes/components/discard-quote-dialog';
 import {
   missingTotalLabel,
-  quoteListAction,
   quoteListPath,
   revisionShortLabel,
   quoteValidity,
@@ -82,8 +81,8 @@ const STATUS_OPTIONS = QUOTE_STATUSES.map((status) => ({
 /**
  * 08 견적 탭 (F3-06 · F2-08, GET /quotes). 상태 조건 · 페이지는 주소(?status=&page=)에 둔다.
  * 줄(휴대폰은 카드) 어디를 눌러도 견적으로 가고(DRAFT는 02 제작 조건, 주문한 견적은 07 주문 상세, 나머지는 05 · 06 견적서),
- * 버튼은 할 일이 있는 견적에만 둔다: 견적 도착 → 주문하기(05-3), 작성 중 → 이어 하기 (docs/screens.md 5장 26번),
- * 끝난 견적(기간 지남 · 견적 불가) → 새 견적 받기 (S15P31D110-351)
+ * 줄을 누르면 이어 하거나(작성 중) 주문하러(견적 도착 → 05 견적서) 가므로 '이어 하기' · '주문하기' 버튼은 두지 않는다(S15P31D110-380).
+ * 버튼은 줄을 눌러서는 갈 수 없는 곳에만 둔다: 끝난 견적(기간 지남 · 견적 불가) → 새 견적 받기 (S15P31D110-351), 작성 중 → 휴지통
  */
 export function QuoteHistory() {
   const params = useSearchParams();
@@ -396,7 +395,8 @@ function quoteRowView(quote: QuoteListItem, now: number) {
       ? orderDetailPath(quote.orderNo)
       : quoteListPath(quote.quoteNo, status),
     orderNo: quote.orderNo,
-    action: quoteListAction(quote.quoteNo, status) ?? endedQuoteAction(status),
+    // 이어 하기 · 주문하기는 줄을 눌러 간다. 줄과 다른 곳으로 가는 새 견적 받기만 버튼으로 둔다 (S15P31D110-380)
+    action: endedQuoteAction(status),
     // 버릴 수 있는 것은 작성 중 견적뿐이다 (DELETE /quotes/{quoteNo}, DRAFT만)
     discardable: status === 'DRAFT',
     // 첫 견적이 대부분이라 2번째부터만 보인다 ('2번째 견적', 견적서와 같은 말)
@@ -462,10 +462,12 @@ function QuoteRow({
         <QuoteTotal quote={quote} missingTotal={view.missingTotal} />
       </td>
       <td className={CELL}>
-        {view.action && (
+        {(view.action || view.discardable) && (
           // 줄 전체를 덮는 견적번호 링크 위에 둔다
           <div className="relative flex items-center justify-end gap-2">
-            <QuoteActionLink quoteNo={quote.quoteNo} action={view.action} />
+            {view.action && (
+              <QuoteActionLink quoteNo={quote.quoteNo} action={view.action} />
+            )}
             {view.discardable && (
               <DiscardQuoteButton
                 quoteNo={quote.quoteNo}
@@ -514,10 +516,21 @@ function QuoteCard({
         )}
       </div>
       <QuoteFileNames quote={quote} />
-      {/* 상태는 번호 바로 아래 줄. 주문 카드와 같은 자리라 카드마다 줄바꿈이 달라지지 않는다 */}
-      <p>
-        <QuoteStatusBadge status={view.status} className={STATUS_TEXT} />
-      </p>
+      {/* 상태는 번호 바로 아래 줄. 주문 카드와 같은 자리라 카드마다 줄바꿈이 달라지지 않는다.
+          작성 중이면 그 줄 오른쪽 끝에 휴지통(누르는 영역은 위아래로 넘쳐 카드가 높아지지 않는다, S15P31D110-380) */}
+      <div className="flex min-h-6 items-center justify-between gap-3">
+        <p>
+          <QuoteStatusBadge status={view.status} className={STATUS_TEXT} />
+        </p>
+        {view.discardable && (
+          <div className="relative -my-2.5 -mr-2">
+            <DiscardQuoteButton
+              quoteNo={quote.quoteNo}
+              onClick={(opener) => onDiscard(quote, opener)}
+            />
+          </div>
+        )}
+      </div>
       <p className="text-label text-muted-foreground tabular-nums">
         {formatKstDate(quote.createdAt)}
         {view.items && ` · 품목 ${view.items}`}
@@ -533,19 +546,13 @@ function QuoteCard({
       </p>
       {view.orderNo && <OrderNoNote orderNo={view.orderNo} />}
       {view.action && (
-        // 할 일 버튼이 줄 폭을 쓰고, 작성 중이면 오른쪽 끝에 휴지통 (아이콘이라 같은 폭으로 나누지 않는다)
-        <div className="relative mt-1 flex gap-2">
+        // 새 견적 받기는 줄 폭을 쓴다
+        <div className="relative mt-1 flex">
           <QuoteActionLink
             quoteNo={quote.quoteNo}
             action={view.action}
             className="flex-1"
           />
-          {view.discardable && (
-            <DiscardQuoteButton
-              quoteNo={quote.quoteNo}
-              onClick={(opener) => onDiscard(quote, opener)}
-            />
-          )}
         </div>
       )}
     </li>

@@ -399,4 +399,61 @@ describe('Dialog', () => {
     finish();
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
+
+  it('확인 창(size confirm)은 좁고 안쪽 여백이 작으며, 글자 버튼의 글자 끝이 본문 끝에 맞게 아래 줄을 넓힌다 (S15P31D110-380)', () => {
+    render(
+      <Dialog open>
+        <DialogContent size="confirm">
+          <DialogHeader showCloseButton={false}>
+            <DialogTitle>삭제할까요?</DialogTitle>
+          </DialogHeader>
+          <DialogBody>본문</DialogBody>
+          <DialogFooter>
+            <Button variant="quiet">취소</Button>
+            <Button variant="quiet-danger">삭제하기</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>,
+    );
+    const dialog = screen.getByRole('dialog');
+    const slot = (name: string) =>
+      dialog.querySelector(`[data-slot="${name}"]`)?.className ?? '';
+    expect(dialog.className).toContain('max-w-100');
+    expect(slot('dialog-header')).toContain('px-6');
+    expect(slot('dialog-header')).not.toContain('px-8');
+    expect(slot('dialog-body')).toContain('px-6');
+    // 본문 여백 24px - 버튼 여백 18px
+    expect(slot('dialog-footer')).toContain('mx-1.5');
+    expect(slot('dialog-footer')).not.toContain('mb-8');
+    // 마우스를 올려도 바탕 없이 밑줄만 (S15P31D110-380)
+    expect(slot('dialog-footer')).toContain(
+      '[&>:is(a,button)]:hover:bg-transparent',
+    );
+    expect(
+      screen.getByRole('button', { name: '삭제하기' }).className,
+    ).toContain('text-danger');
+    expect(
+      screen.getByRole('button', { name: '삭제하기' }).className,
+    ).not.toContain('border-danger');
+  });
+
+  it('기본 크기는 그대로 넓은 여백을 쓴다', () => {
+    render(
+      <Dialog open>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>제목</DialogTitle>
+          </DialogHeader>
+          <DialogFooter>
+            <Button>닫기</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>,
+    );
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.className).toContain('max-w-125');
+    expect(
+      dialog.querySelector('[data-slot="dialog-footer"]')?.className,
+    ).toContain('mx-8');
+  });
 });

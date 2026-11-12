@@ -76,9 +76,10 @@ export function SpecAttachment({
       <Button
         ref={actionRef}
         variant="quiet"
+        size="xs"
         onClick={() => input.current?.click()}
         disabled={disabled}
-        className="min-h-11 max-sm:px-2"
+        className="max-sm:px-2"
       >
         도면 · 사양서 첨부
       </Button>

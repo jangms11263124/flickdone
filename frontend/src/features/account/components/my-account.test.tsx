@@ -58,8 +58,8 @@ const press = async (element: HTMLElement) => {
   });
 };
 const button = (name: string) => screen.getByRole('button', { name });
-// 버튼만 훑어도 무엇을 고치는지 들리게 '기본 정보 고치기'로 읽힌다
-const editButton = () => button('기본 정보 고치기');
+// 버튼만 훑어도 무엇을 고치는지 들리게 '기본 정보 수정'으로 읽힌다
+const editButton = () => button('기본 정보 수정');
 const profileCard = () => screen.getByRole('region', { name: '기본 정보' });
 const savedStatus = () => within(profileCard()).getByRole('status');
 const typeInto = (label: string, value: string) =>
@@ -74,7 +74,7 @@ afterEach(() => {
 });
 
 describe('내 정보 보기', () => {
-  it('이메일 · 이름 · 연락처를 보이고, 비어 있는 항목에는 넣기 버튼을 둔다', async () => {
+  it('이메일 · 이름 · 연락처를 보이고, 비어 있는 항목은 버튼 없이 -로 둔다 (S15P31D110-380)', async () => {
     const calls = renderPage();
     const card = screen.getByRole('region', { name: '기본 정보' });
     const rows = within(card)
@@ -83,23 +83,14 @@ describe('내 정보 보기', () => {
     expect(rows).toEqual([
       ['이메일', 'customer@example.com'],
       ['이름', '김오리'],
-      ['연락처', '연락처 넣기'],
+      // '-'는 보이기만 하고 화면 읽기 프로그램은 '없음'으로 읽는다
+      ['연락처', '-없음'],
     ]);
+    expect(within(card).getAllByRole('button')).toHaveLength(1);
+    // 쓰임 안내 문장은 두지 않는다
+    expect(within(card).queryByText(/받는 분/)).toBeNull();
     // 열 때 한 번 더 받아 다른 탭 · 기기에서 고친 정보에 맞춘다
     await waitFor(() => expect(countCalls(calls, 'GET /api/v1/me')).toBe(1));
-  });
-
-  it('빈 항목의 넣기를 누르면 고치기를 열고 그 칸으로 포커스가 간다', async () => {
-    renderPage(undefined, { ...customer, name: null });
-    await press(button('연락처 넣기'));
-    expect(document.activeElement).toBe(screen.getByLabelText('연락처'));
-    // 저장하지 않고 닫으면 연 '넣기'로 돌아간다
-    await press(button('취소'));
-    expect(document.activeElement).toBe(button('연락처 넣기'));
-    await press(button('이름 넣기'));
-    expect(document.activeElement).toBe(screen.getByLabelText('이름'));
-    fireEvent.keyDown(screen.getByLabelText('이름'), { key: 'Escape' });
-    expect(document.activeElement).toBe(button('이름 넣기'));
   });
 
   it('열 때 다시 받은 정보로 맞춘다', async () => {
@@ -112,7 +103,7 @@ describe('내 정보 보기', () => {
 });
 
 describe('내 정보 고치기', () => {
-  it('고치기를 누르면 이름 칸으로 포커스가 가고, 바뀐 항목만 보낸 뒤 보기로 돌아와 저장했다고 알린다', async () => {
+  it('수정을 누르면 이름 칸으로 포커스가 가고, 바뀐 항목만 보낸 뒤 보기로 돌아와 저장했다고 알린다', async () => {
     const calls = renderPage({
       'PATCH /api/v1/me': ({ body }: BackendCall) =>
         json(200, { ...customer, ...(body as object) }),
@@ -124,10 +115,8 @@ describe('내 정보 고치기', () => {
     expect(
       within(profileCard()).getByText('customer@example.com'),
     ).toBeTruthy();
-    // 고치는 중에는 머리의 고치기를 숨긴다
-    expect(
-      screen.queryByRole('button', { name: '기본 정보 고치기' }),
-    ).toBeNull();
+    // 고치는 중에는 머리의 수정을 숨긴다
+    expect(screen.queryByRole('button', { name: '기본 정보 수정' })).toBeNull();
 
     typeInto('이름', '  박오리 ');
     typeInto('연락처', '010-1234-5678');
@@ -156,8 +145,10 @@ describe('내 정보 고치기', () => {
     expect(calls.find((call) => call.method === 'PATCH')?.body).toEqual({
       name: null,
     });
-    expect(button('이름 넣기')).toBeTruthy();
-    expect(button('연락처 넣기')).toBeTruthy();
+    const values = within(profileCard())
+      .getAllByRole('definition')
+      .map((value) => value.textContent);
+    expect(values).toEqual(['customer@example.com', '-없음', '-없음']);
   });
 
   it('바뀐 것 없이 저장하거나 취소하면 보내지 않고 보기로 돌아간다', async () => {
@@ -183,7 +174,9 @@ describe('내 정보 고치기', () => {
     const phone = screen.getByLabelText('연락처');
     expect(phone.getAttribute('aria-invalid')).toBe('true');
     expect(document.activeElement).toBe(phone);
-    expect(screen.getByText('연락처를 정확히 입력해주세요. 예: 010-1234-5678')).toBeTruthy();
+    expect(
+      screen.getByText('연락처를 정확히 입력해주세요. 예: 010-1234-5678'),
+    ).toBeTruthy();
     expect(countCalls(calls, 'PATCH /api/v1/me')).toBe(0);
   });
 
@@ -287,7 +280,7 @@ describe('비밀번호', () => {
       calls.find((call) => call.path === '/api/v1/auth/password-reset')?.body,
     ).toEqual({ email: 'customer@example.com' });
     expect(within(card).getByRole('status').textContent).toBe(
-      '메일을 보냈어요. 1시간 안에 링크에서 바꿔주세요.바꾸면 모든 기기에서 로그아웃돼요.',
+      '메일을 보냈어요. 1시간 안에 링크에서 바꿔주세요.',
     );
     await press(
       within(card).getByRole('button', { name: '비밀번호 변경 다시 받기' }),
@@ -357,24 +350,21 @@ describe('탈퇴', () => {
     vi.mocked(endWithdrawnSession).mockImplementation((leave) => leave());
     const calls = renderPage({ 'DELETE /api/v1/me': () => json(204) });
     const dialog = await openDialog();
-    // 되돌릴 수 없다는 것을 먼저, 지워지는 것 · 남는 것과 탈퇴할 수 없는 조건을 비밀번호 전에 알린다
+    // 지워지는 것 · 남는 것 · '되돌릴 수 없어요'는 두지 않고, 탈퇴할 수 없는 조건만 비밀번호 전에 알린다 (S15P31D110-380)
     const description = document.getElementById(
       dialog.getAttribute('aria-describedby') ?? '',
     );
-    expect(description?.textContent?.startsWith('되돌릴 수 없어요.')).toBe(
-      true,
-    );
-    const facts = within(dialog)
-      .getAllByRole('term')
-      .map((term) => [term.textContent, term.nextElementSibling?.textContent]);
-    // 가운뎃점 앞뒤는 줄바꿈 없는 공백이라 줄 끝이 점으로 끝나지 않는다
-    expect(facts).toEqual([
-      [
-        '지워지는 것',
-        '이름\u00a0·\u00a0연락처, 주문하지 않은 견적\u00a0·\u00a0파일',
-      ],
-      ['남는 것', '주문 기록'],
-    ]);
+    expect(description?.textContent?.startsWith('진행 중인 주문')).toBe(true);
+    expect(within(dialog).queryAllByRole('term')).toHaveLength(0);
+    expect(dialog.textContent).not.toContain('되돌릴 수 없어요');
+    // 닫기(X) 없이 아래 '돌아가기'로 닫는다
+    expect(within(dialog).queryByRole('button', { name: '닫기' })).toBeNull();
+    expect(
+      within(dialog).getByRole('button', { name: '돌아가기' }).dataset.variant,
+    ).toBe('quiet');
+    expect(
+      within(dialog).getByRole('button', { name: '탈퇴하기' }).dataset.variant,
+    ).toBe('quiet-danger');
     expect(dialog.textContent).toContain(
       '검토 중인 견적이 있으면 탈퇴할 수 없어요.',
     );

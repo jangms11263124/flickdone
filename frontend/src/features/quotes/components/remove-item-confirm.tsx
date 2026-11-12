@@ -48,14 +48,9 @@ export function RemoveItemConfirm({
         if (!pending) onOpenChange(next);
       }}
     >
-      <DialogContent
-        onCloseAutoFocus={onCloseAutoFocus}
-        className="sm:max-w-sm"
-      >
-        <DialogHeader
-          showCloseButton={false}
-          className="px-6 pt-6 pb-1 max-md:px-5 max-md:pt-5"
-        >
+      {/* 확인 창 공통 크기 · 여백과 글자 버튼 (docs/ui-rules.md 2.11, S15P31D110-380) */}
+      <DialogContent size="confirm" onCloseAutoFocus={onCloseAutoFocus}>
+        <DialogHeader showCloseButton={false}>
           <DialogTitle>파일을 삭제할까요?</DialogTitle>
           <DialogDescription>
             {shown && (
@@ -64,24 +59,25 @@ export function RemoveItemConfirm({
           </DialogDescription>
         </DialogHeader>
         {error && (
-          <DialogBody className="px-6 max-md:px-5">
+          <DialogBody>
             {/* 두 문장이어도 한 줄로 이어 쓴다 (docs/screens.md 5장 57번) */}
             <p role="alert" className="text-label text-pretty text-danger">
               {error}
             </p>
           </DialogBody>
         )}
-        <DialogFooter className="mx-6 mb-6 pt-4 max-md:mx-5 max-md:mb-5">
+        <DialogFooter>
           <DialogClose asChild>
-            <Button disabled={pending}>취소</Button>
+            <Button variant="quiet" disabled={pending}>
+              취소
+            </Button>
           </DialogClose>
+          {/* 되돌릴 수 없는 일: 빨간 글자 */}
           <Button
-            variant="danger"
+            variant="quiet-danger"
             loading={pending}
             loadingText="삭제하는 중"
             onClick={onConfirm}
-            // 되돌릴 수 없는 일: 꽉 찬 빨강(글자는 주 버튼 글자색, 다크 · 라이트 모두 대비 충분)
-            className="border-transparent bg-danger text-primary-foreground hover:bg-danger/90 disabled:hover:bg-danger"
           >
             삭제하기
           </Button>

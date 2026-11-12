@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { Field } from './field';
+import { Field, controlClassName } from './field';
 import { Input } from './input';
 import { NativeSelect, NativeSelectOption } from './native-select';
 import { Textarea } from './textarea';
@@ -119,5 +119,20 @@ describe('Field', () => {
     expect(input('aria-label')).toBe('주문번호 검색');
     expect(input('aria-describedby')).toBeUndefined();
     expect(input('aria-invalid')).toBeUndefined();
+  });
+
+  it('포커스 선은 칸 바깥에 띄우지 않고 테두리 자리를 2px 파랑으로, 오류 칸은 빨강 그대로 (S15P31D110-380)', () => {
+    const classes = controlClassName.split(' ');
+    expect(classes).toEqual(
+      expect.arrayContaining([
+        'focus-visible:outline-none',
+        'focus-visible:border-ring',
+        'focus-visible:inset-ring',
+        'focus-visible:inset-ring-ring',
+        'aria-invalid:focus-visible:border-danger',
+        'aria-invalid:focus-visible:inset-ring-danger',
+      ]),
+    );
+    expect(controlClassName).not.toContain('outline-danger');
   });
 });

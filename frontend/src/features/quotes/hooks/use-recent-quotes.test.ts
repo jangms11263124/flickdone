@@ -37,7 +37,7 @@ describe('useRecentQuotes', () => {
     expect(calls).toHaveLength(0);
   });
 
-  it('최근 20개 중 이어 할 견적(작성 중 · 검토 중 · 견적 도착)만 3개까지, 받기 전에는 null(아직 모름)', async () => {
+  it('최근 100개 중 이어 할 견적(작성 중 · 검토 중 · 견적 도착)을 모두, 받기 전에는 null(아직 모름)', async () => {
     const calls = fakeBackend({
       'GET /api/v1/quotes': () =>
         json(200, {
@@ -65,9 +65,11 @@ describe('useRecentQuotes', () => {
         'Q-QUOTED',
         'Q-DRAFT',
         'Q-REVIEW',
+        'Q-DRAFT-2',
       ]),
     );
-    expect(calls[0].path).toBe('/api/v1/quotes?size=20');
+    // 이어 할 견적은 모두 옆으로 밀어 보인다 (S15P31D110-380)
+    expect(calls[0].path).toBe('/api/v1/quotes?size=100');
     expect(result.current?.loadedAt).toBeGreaterThan(0);
   });
 
@@ -132,7 +134,7 @@ describe('useRecentQuotes', () => {
 });
 
 describe('useRecentQuotes 다시 불러오기 (S15P31D110-300)', () => {
-  it('견적을 버린 뒤 다시 불러 빈자리를 다음 견적으로 채운다', async () => {
+  it('견적을 버린 뒤 다시 불러 목록을 맞춘다', async () => {
     let items = [
       item('Q-DRAFT', 'DRAFT'),
       item('Q-2'),
@@ -149,6 +151,7 @@ describe('useRecentQuotes 다시 불러오기 (S15P31D110-300)', () => {
         'Q-DRAFT',
         'Q-2',
         'Q-3',
+        'Q-4',
       ]),
     );
 

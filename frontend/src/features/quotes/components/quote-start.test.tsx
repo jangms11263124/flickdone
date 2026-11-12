@@ -678,7 +678,7 @@ describe('QuoteStart', () => {
     returningCustomer();
     render(<QuoteStart />);
 
-    const recentLine = screen.getByRole('region', { name: '이어 할 견적 1개' });
+    const recentLine = screen.getByRole('region', { name: '이어 할 견적' });
     // AI 대화 탭 밖, 제목과 파일 칸 사이
     expect(panel().contains(recentLine)).toBe(false);
     expect(
@@ -692,7 +692,7 @@ describe('QuoteStart', () => {
       ) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     fireEvent.click(
-      within(recentLine).getByRole('button', { name: '이어 할 견적 1개' }),
+      within(recentLine).getByRole('button', { name: '이어 할 견적' }),
     );
     expect(recentLine.textContent).toContain('Q-261012-0003');
 

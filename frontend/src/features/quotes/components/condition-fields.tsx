@@ -380,7 +380,7 @@ function QuantityInput({
 }>) {
   return (
     <div className="flex items-center gap-2">
-      {/* 숫자 칸에 포커스가 오면 묶음 테두리 위에 포커스 선을 겹쳐 그린다. − · +는 제 칸 안쪽에 그린다 */}
+      {/* 숫자 칸에 포커스가 오면 묶음 테두리 위에 포커스 선을 겹쳐 그린다(칸 자체의 테두리 선은 끈다). − · +는 제 칸 안쪽에 그린다 */}
       <div className="flex h-9 items-stretch rounded-field border border-input bg-background has-[input:focus-visible]:outline-2 has-[input:focus-visible]:-outline-offset-1 has-[input:focus-visible]:outline-(--sf-color-focus)">
         <button
           type="button"
@@ -400,7 +400,7 @@ function QuantityInput({
           onChange={(event) => onText(event.currentTarget.value)}
           onBlur={onBlur}
           disabled={disabled}
-          className="min-h-0 w-11 [appearance:textfield] rounded-none border-0 border-x border-input px-1 py-0 text-center tabular-nums focus-visible:outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+          className="min-h-0 w-11 [appearance:textfield] rounded-none border-0 border-x border-input px-1 py-0 text-center tabular-nums focus-visible:border-input focus-visible:inset-ring-0 focus-visible:outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
         />
         <button
           type="button"

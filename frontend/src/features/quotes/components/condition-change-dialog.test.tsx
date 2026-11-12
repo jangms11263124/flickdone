@@ -493,8 +493,8 @@ describe('조건 바꾸기 대화상자 (05-2)', () => {
     const reload = within(locked).getByRole('button', {
       name: '견적서 다시 불러오기',
     });
-    // 할 일이 이것 하나라 꽉 찬 파랑 (docs/ui-rules.md 2.1)
-    expect(reload.dataset.variant).toBe('primary');
+    // 확인 창의 할 일은 파란 글자 버튼 (docs/ui-rules.md 2.11, S15P31D110-380)
+    expect(reload.dataset.variant).toBe('quiet-primary');
     fireEvent.click(within(locked).getByRole('button', { name: '닫기' }));
 
     expect(

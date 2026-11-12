@@ -43,9 +43,6 @@ import { keepDotGroups } from '../utils/keep-dot-groups';
 /** 탈퇴를 마치면 홈으로 새로 연다. 메모리에 남은 앞 사용자의 화면 상태도 함께 지운다 */
 const leaveToHome = () => globalThis.location.replace('/');
 
-/** 무엇이 지워지고 무엇이 남는지 (docs/api.md 2장 DELETE /me). 되돌릴 수 없다는 것을 먼저 · 진하게 둔다 */
-const ERASED = '이름 · 연락처, 주문하지 않은 견적 · 파일';
-const KEPT = '주문 기록';
 /** 탈퇴할 수 없는 조건(409 ACCOUNT_HAS_ACTIVE_ITEMS)을 비밀번호를 넣기 전에 알린다 */
 const WITHDRAW_NOTES =
   '진행 중인 주문 · 환불이나 검토 중인 견적이 있으면 탈퇴할 수 없어요. 같은 이메일로 다시 가입할 수 있어요.';
@@ -71,14 +68,16 @@ export function WithdrawDialog({ email }: Readonly<{ email: string }>) {
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger asChild>
+        {/* 글자 끝을 위 카드 안 버튼(수정 · 메일 받기)의 오른쪽 끝에 맞춘다(카드 안쪽 여백 16 · 24px - 버튼 여백 12px, S15P31D110-380) */}
         <Button
           variant="quiet"
-          className="-mr-3 justify-self-end px-3 max-md:px-3"
+          className="mr-1 justify-self-end px-3 max-md:px-3 md:mr-3"
         >
           탈퇴하기
         </Button>
       </DialogTrigger>
-      <DialogContent>
+      {/* 확인 창: 글자 버튼 둘, 닫기(X) 없이 '돌아가기'로 닫는다 (docs/ui-rules.md 2.11 · 2.12, S15P31D110-380) */}
+      <DialogContent size="confirm">
         {done ? (
           <WithdrawDone />
         ) : (
@@ -109,7 +108,7 @@ function WithdrawDone() {
         <DialogDescription>그동안 이용해주셔서 고마워요.</DialogDescription>
       </DialogHeader>
       <DialogFooter>
-        <Button variant="primary" onClick={leaveToHome} autoFocus>
+        <Button variant="quiet-primary" onClick={leaveToHome} autoFocus>
           홈으로
         </Button>
       </DialogFooter>
@@ -217,12 +216,12 @@ function WithdrawForm({
         </DialogBody>
         <DialogFooter>
           <DialogClose asChild>
-            <Button>닫기</Button>
+            <Button variant="quiet">닫기</Button>
           </DialogClose>
           <Link
             ref={blockLinkRef}
             href={block.link.href}
-            className={buttonVariants({ variant: 'primary' })}
+            className={buttonVariants({ variant: 'quiet-primary' })}
           >
             {block.link.label}
           </Link>
@@ -233,10 +232,11 @@ function WithdrawForm({
 
   return (
     <>
-      <DialogHeader>
+      <DialogHeader showCloseButton={false}>
         <DialogTitle>탈퇴할까요?</DialogTitle>
-        <DialogDescription asChild>
-          <WithdrawFacts />
+        {/* 지워지는 것 · 남는 것 · '되돌릴 수 없어요'는 뺐다. 비밀번호를 넣기 전에 탈퇴할 수 없는 조건만 알린다 (S15P31D110-380) */}
+        <DialogDescription className="text-pretty">
+          <Sentences text={keepDotGroups(WITHDRAW_NOTES)} />
         </DialogDescription>
       </DialogHeader>
       <DialogBody>
@@ -272,13 +272,15 @@ function WithdrawForm({
       </DialogBody>
       <DialogFooter>
         <DialogClose asChild>
-          <Button disabled={pending}>돌아가기</Button>
+          <Button variant="quiet" disabled={pending}>
+            돌아가기
+          </Button>
         </DialogClose>
         <Button
           ref={submitButtonRef}
           type="submit"
           form={formId}
-          variant="danger"
+          variant="quiet-danger"
           loading={pending}
           loadingText="탈퇴하는 중"
         >
@@ -286,27 +288,6 @@ function WithdrawForm({
         </Button>
       </DialogFooter>
     </>
-  );
-}
-
-/**
- * 탈퇴하면 생기는 일. 되돌릴 수 없다는 것을 먼저 · 진하게 두고, 지워지는 것과 남는 것을 나눠 보인 뒤
- * 탈퇴할 수 없는 조건 · 다시 가입을 흐린 글로 둔다. DialogDescription(asChild)이 설명 연결(id)을 붙인다
- */
-function WithdrawFacts(props: ComponentProps<'div'>) {
-  return (
-    <div {...props} className="grid gap-3 text-body text-muted-foreground">
-      <p className="font-semibold text-foreground">되돌릴 수 없어요.</p>
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1">
-        <dt className="text-foreground">지워지는 것</dt>
-        <dd>{keepDotGroups(ERASED)}</dd>
-        <dt className="text-foreground">남는 것</dt>
-        <dd>{KEPT}</dd>
-      </dl>
-      <p className="text-label">
-        <Sentences text={keepDotGroups(WITHDRAW_NOTES)} />
-      </p>
-    </div>
   );
 }
 

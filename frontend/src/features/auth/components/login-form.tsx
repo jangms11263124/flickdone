@@ -195,13 +195,14 @@ export function LoginForm() {
           </Link>
         </div>
 
-        <label className="flex min-h-11 cursor-pointer items-center gap-2 justify-self-start text-label">
+        {/* 누르는 영역(44px)은 두고 비밀번호 칸과의 사이만 줄인다. 상자 위 여백이 칸 사이(20px)에 더해져 떠 보였다 (S15P31D110-380) */}
+        <label className="-mt-3 flex min-h-11 cursor-pointer items-center gap-2 justify-self-start text-label">
           <Checkbox
             name="rememberMe"
             checked={rememberMe}
             onChange={(event) => setRememberMe(event.target.checked)}
           />
-          로그인 유지
+          로그인 상태 유지
         </label>
 
         {formError && (

@@ -176,9 +176,9 @@ export function HistoryNoResults({
     );
   }
   return (
+    // 제목과 '견적 받기'로 충분해 설명 줄은 두지 않는다 (S15P31D110-380)
     <HistoryEmpty
       title={emptyTitle}
-      description="3D 파일을 올리면 바로 자동 견적을 받아요"
       action={{ label: '견적 받기', href: '/quote/new', primary: true }}
     />
   );
