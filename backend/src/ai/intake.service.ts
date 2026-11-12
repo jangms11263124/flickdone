@@ -70,16 +70,18 @@ export class AiIntakeService {
           error instanceof Error && RECORDED_ERRORS.has(error.message)
             ? error.message
             : null;
-        if (code) errors = [code];
-        else errors = errors.length ? errors : ['MODEL_OUTPUT_OR_CALL_FAILED'];
+        if (!code)
+          errors = errors.length ? errors : ['MODEL_OUTPUT_OR_CALL_FAILED'];
         attempts.push({
           attemptNo,
           rawOutput,
           model,
           latencyMs: latencyMs || Math.round(performance.now() - started),
           schemaValid: false,
-          error: errors.join(',').slice(0, 255),
+          error: (code ?? errors.join(',')).slice(0, 255),
         });
+        // 우리 쪽 오류 코드는 모델 출력이 없으니 고칠 것도 없다. 다시 부를 때 처음처럼 보낸다 (!375 리뷰 P5)
+        if (code) errors = [];
         if (code && NO_RETRY_ERRORS.has(code)) break;
       }
     }

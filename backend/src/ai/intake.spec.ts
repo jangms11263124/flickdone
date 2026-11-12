@@ -471,7 +471,7 @@ describe('팀 AI 계약 어댑터', () => {
       ]);
     }
   });
-  it('서버 오류는 코드를 남기고 한 번 더 부른다', async () => {
+  it('서버 오류는 코드를 남기고 오류 문장 없이 한 번 더 부른다', async () => {
     const complete = jest
       .fn()
       .mockRejectedValueOnce(new Error('MODEL_HTTP_FAILED'))
@@ -489,6 +489,8 @@ describe('팀 AI 계약 어댑터', () => {
       'MODEL_HTTP_FAILED',
       null,
     ]);
+    // 이전 출력이 없으므로 '고쳐서 다시 출력' 오류를 붙이지 않는다
+    expect(complete).toHaveBeenNthCalledWith(2, expect.anything(), []);
   });
   it('동시 호출 상한 초과 요청을 버리지 않고 기다린다', async () => {
     const queue = new ModelQueue(1, 1000);
