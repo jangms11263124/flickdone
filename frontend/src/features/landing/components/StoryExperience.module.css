@@ -176,19 +176,19 @@ html:has(.page) {
 .sceneNav button {
   display: flex;
   align-items: center;
-  gap: 11px;
-  padding: 12px 15px;
+  gap: 12px;
+  padding: 12px 20px;
   border-radius: 999px;
   background: transparent;
-  font-size: 10px;
+  font-size: 14px;
   color: #6e819f;
-  min-height: 43px;
+  min-height: 46px;
   transition:
     background 0.2s,
     color 0.2s;
 }
 .sceneNav button > span:first-child {
-  font-size: 9px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 .sceneNav button:hover {
@@ -453,10 +453,10 @@ html:has(.page) {
     font-size: 14px;
   }
   .sceneNav {
-    gap: 2px;
+    gap: 4px;
   }
   .sceneNav button {
-    padding: 12px 11px;
+    padding: 12px 14px;
   }
   .story h1,
   .story h2 {
@@ -568,13 +568,13 @@ html:has(.page) {
     justify-content: space-between;
   }
   .sceneNav button {
-    padding: 10px 10px;
-    min-height: 40px;
-    gap: 7px;
-    font-size: 9px;
+    padding: 10px 12px;
+    min-height: 44px;
+    gap: 8px;
+    font-size: 13px;
   }
   .sceneNav button > span:first-child {
-    font-size: 8px;
+    font-size: 11px;
   }
   .sceneNav button > span:last-child {
     display: none;
