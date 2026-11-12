@@ -170,7 +170,7 @@ async function main() {
     )
     .map((name) => path.resolve(__dirname, '../src/ai', name));
   files.push(
-    path.resolve(__dirname, '../src/ai/assets/dfm-explanation-r1.md'),
+    path.resolve(__dirname, '../src/ai/assets/dfm-explanation-r2.md'),
     __filename,
   );
   const passed = results.filter(
