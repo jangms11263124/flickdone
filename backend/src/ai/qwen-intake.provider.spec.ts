@@ -6,8 +6,14 @@ import {
 import { validateEnv, type Env } from '../config/env';
 import { QwenIntakeProvider } from './qwen-intake.provider';
 
-function provider(enable = '1', maxCalls = '80', mode = 'cumulative') {
+function provider(
+  enable = '1',
+  maxCalls = '80',
+  mode = 'cumulative',
+  extra: Record<string, string> = {},
+) {
   const config = validateEnv({
+    ...extra,
     DATABASE_URL: 'postgresql://test:test@127.0.0.1:1/test',
     JWT_SECRET: 'x'.repeat(32),
     QWEN_BASE_URL: 'https://model.invalid/v1',
@@ -98,6 +104,27 @@ describe('Qwen HTTP 계약 (fetch 대체, 실제 서버 호출 없음)', () => {
       transport.complete(intakeInput(), ['SCHEMA_INVALID']),
     ).rejects.toThrow('MODEL_CALL_LIMIT');
     expect(fakeFetch).toHaveBeenCalledTimes(1);
+  });
+  it('제한 시간 기본값은 60초다 (QA-001)', () => {
+    const config = validateEnv({
+      DATABASE_URL: 'postgresql://test:test@127.0.0.1:1/test',
+      JWT_SECRET: 'x'.repeat(32),
+    });
+    expect(config.AI_MVP_MODEL_TIMEOUT_MS).toBe(60000);
+  });
+  it('제한 시간에 끊긴 호출은 MODEL_TIMEOUT으로 알린다 (QA-001)', async () => {
+    jest.spyOn(globalThis, 'fetch').mockImplementation((_url, init) => {
+      const signal = init!.signal!;
+      return new Promise<Response>((_resolve, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason as Error));
+      });
+    });
+    const transport = provider('1', '80', 'cumulative', {
+      AI_MVP_MODEL_TIMEOUT_MS: '100',
+    });
+    await expect(transport.complete(intakeInput(), [])).rejects.toThrow(
+      'MODEL_TIMEOUT',
+    );
   });
   it('서버 오류 본문의 접속 정보나 인증값을 예외에 포함하지 않는다', async () => {
     jest.spyOn(globalThis, 'fetch').mockResolvedValue(
