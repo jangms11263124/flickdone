@@ -291,7 +291,7 @@ export interface paths {
     get: operations['QuotesController_get'];
     put?: never;
     post?: never;
-    /** DRAFT 견적 버리기 (soft delete) */
+    /** 견적 버리기 (soft delete, DRAFT·QUOTED·EXPIRED·REJECTED) */
     delete: operations['QuoteIntakeController_discard'];
     options?: never;
     head?: never;
@@ -3848,7 +3848,7 @@ export interface operations {
         };
         content?: never;
       };
-      /** @description QUOTE_NOT_EDITABLE */
+      /** @description QUOTE_NOT_EDITABLE (IN_REVIEW·ACCEPTED) */
       409: {
         headers: {
           [name: string]: unknown;
