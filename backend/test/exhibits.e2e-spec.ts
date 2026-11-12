@@ -7,6 +7,7 @@ import {
   audioUrlResponseSchema,
   MAX_AUDIO_BYTES,
   publicExhibitResponseSchema,
+  publicExhibitsResponseSchema,
 } from '../src/exhibits/exhibits.schema';
 import {
   ObjectStorage,
@@ -97,6 +98,7 @@ describeIfDb('작품 음성 안내 API (e2e)', () => {
       expect(publicExhibitResponseSchema.parse(res.body)).toEqual({
         number: 12,
         title: '물레방아',
+        artist: null,
         description: '나무로 만든 물레방아',
         audioUrl: `https://storage.test/${uploadKey}?get`,
         imageUrl: null,
@@ -209,6 +211,8 @@ describeIfDb('작품 음성 안내 API (e2e)', () => {
       { title: '   ' },
       { description: '' },
       { title: 'a'.repeat(201) },
+      { artist: '   ' },
+      { artist: 'a'.repeat(101) },
       { description: 'a'.repeat(5001) },
       { number: 0 },
       { number: 10000 },
@@ -232,6 +236,23 @@ describeIfDb('작품 음성 안내 API (e2e)', () => {
       });
       await lookup(1).expect(404);
       await lookup(2).expect(200);
+    });
+
+    it('23. 작가: 등록(앞뒤 공백 제거) → 목록·상세에 보이고, null이면 지운다', async () => {
+      const res = await create({ number: 1, artist: ' 이중섭 ' }).expect(201);
+      const item = adminExhibitResponseSchema.parse(res.body);
+      expect(item.artist).toBe('이중섭');
+      const publicList = await http().get('/api/v1/exhibits').expect(200);
+      expect(
+        publicExhibitsResponseSchema.parse(publicList.body).items[0]?.artist,
+      ).toBe('이중섭');
+      const detail = await lookup(1).expect(200);
+      expect(publicExhibitResponseSchema.parse(detail.body).artist).toBe(
+        '이중섭',
+      );
+      const cleared = await patch(item.exhibitId, { artist: null }).expect(200);
+      expect(adminExhibitResponseSchema.parse(cleared.body).artist).toBeNull();
+      expect((await exhibit(2)).artist).toBeNull();
     });
 
     it('13. 바꿀 값이 없으면 400', async () => {

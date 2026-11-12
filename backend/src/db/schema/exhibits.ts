@@ -7,6 +7,7 @@ export const exhibits = pgTable('exhibits', {
   publicId: varchar({ length: 24 }).notNull().unique(), // exh_xxxxxxxxxx
   number: integer().notNull().unique(), // 1~9999
   title: varchar({ length: 200 }).notNull(),
+  artist: varchar({ length: 100 }), // 작자 미상이면 null (S15P31D110-374)
   description: text().notNull(),
   audioKey: varchar({ length: 64 }), // exhibits/<32hex>.mp3, 아직 안 올렸으면 null
   imageKey: varchar({ length: 64 }), // exhibits/<32hex>.jpg|png|webp, 사진 1장
