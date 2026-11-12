@@ -64,7 +64,7 @@ export function checkMinFeature(value: Decimal, limit: Decimal) {
     'MIN_FEATURE',
     value.lt(limit) ? 'WARN' : 'PASS',
     value.lt(limit)
-      ? '작은 돌출부가 출력 중 손상될 수 있어요. 디테일을 굵게 만들어 주세요.'
+      ? '작은 돌출부가 출력 중 손상될 수 있어요. 작은 돌출부를 굵게 수정하는 방법을 검토해 주세요.'
       : '측정한 돌출부 두께가 기준을 충족해요.',
     value,
     limit,
@@ -82,7 +82,7 @@ export function checkUnmeasuredFeature(
     return checkResult(
       'MIN_FEATURE',
       'WARN',
-      '돌출부 두께는 자동 검사 범위 밖이라 확인하지 못했어요. 가는 핀이나 얇은 지지대가 있으면 출력 중 손상될 수 있어요.',
+      '돌출부 두께는 자동 검사 범위 밖이라 확인하지 못했어요. 가는 핀이나 얇은 보강대가 있으면 출력 중 손상될 수 있어요.',
       null,
       limit,
       'MM',
