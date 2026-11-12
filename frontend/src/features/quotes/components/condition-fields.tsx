@@ -400,7 +400,7 @@ function QuantityInput({
           onChange={(event) => onText(event.currentTarget.value)}
           onBlur={onBlur}
           disabled={disabled}
-          className="min-h-0 w-11 [appearance:textfield] rounded-none border-0 border-x border-input px-1 py-0 text-center tabular-nums focus-visible:border-input focus-visible:inset-ring-0 focus-visible:outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+          className="min-h-0 w-11 [appearance:textfield] rounded-none border-0 border-x border-input px-1 py-0 text-center tabular-nums focus-visible:border-input focus-visible:inset-ring-0 focus-visible:outline-hidden [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
         />
         <button
           type="button"

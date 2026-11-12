@@ -125,7 +125,8 @@ describe('Field', () => {
     const classes = controlClassName.split(' ');
     expect(classes).toEqual(
       expect.arrayContaining([
-        'focus-visible:outline-none',
+        // outline-none은 고대비 모드에서 포커스 표시를 다 지운다. hidden은 투명 선이라 그 모드에서 보인다
+        'focus-visible:outline-hidden',
         'focus-visible:border-ring',
         'focus-visible:inset-ring',
         'focus-visible:inset-ring-ring',
@@ -134,5 +135,24 @@ describe('Field', () => {
       ]),
     );
     expect(controlClassName).not.toContain('outline-danger');
+    expect(classes).not.toContain('focus-visible:outline-none');
+  });
+
+  it('오류 칸은 포커스하면 평소 오류 칸과 다르게 안쪽 선을 굵힌다(커서 없는 Select · 날짜 단추도 보이게, WCAG 2.4.7)', () => {
+    const classes = controlClassName.split(' ');
+    const rest = classes
+      .filter(
+        (name) =>
+          name.startsWith('aria-invalid:') &&
+          !name.startsWith('aria-invalid:focus-visible:'),
+      )
+      .map((name) => name.replace('aria-invalid:', ''));
+    const focused = classes
+      .filter((name) => name.startsWith('aria-invalid:focus-visible:'))
+      .map((name) => name.replace('aria-invalid:focus-visible:', ''));
+    expect(focused).toContain('inset-ring-2');
+    expect(rest).not.toContain('inset-ring-2');
+    // 포커스 때 더하는 것이 평소 오류 칸에 이미 있는 것만이면 모양이 같아진다
+    expect(focused.some((name) => !rest.includes(name))).toBe(true);
   });
 });

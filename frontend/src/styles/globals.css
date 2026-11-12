@@ -172,7 +172,8 @@
       [type='time'],
       [type='week']
     ):focus-within {
-    outline: none;
+    /* 투명 선: 평소엔 안 보이고, 고대비(강제 색) 모드에서는 시스템 색으로 보인다(그 모드는 그림자를 지운다) */
+    outline: 2px solid transparent;
     border-color: var(--sf-color-focus);
     box-shadow: inset 0 0 0 1px var(--sf-color-focus);
   }
