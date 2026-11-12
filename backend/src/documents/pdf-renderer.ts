@@ -22,7 +22,6 @@ export type PdfModel = {
   notes: string[];
   /** 직인 이미지 파일 경로. 오른쪽 위에 그린다 */
   seal?: string | undefined;
-  logo?: boolean;
 };
 
 // 나눔고딕(SIL OFL 1.1, assets/OFL.txt). 서버 이미지에 한글 글꼴이 없어 파일을 함께 둔다
@@ -60,30 +59,21 @@ export function renderPdf(model: PdfModel): Promise<Buffer> {
   const bottom = () => doc.page.height - MARGIN - FOOTER;
 
   doc.font('bold').fontSize(20).text(model.title, left, MARGIN);
-  if (model.logo) {
-    doc
-      .save()
-      .translate(left + width - 66, MARGIN - 4)
-      .scale(66 / 458.125)
-      .path(LOGO_PATH)
-      .fill('#111111', 'even-odd')
-      .restore();
-  } else
-    doc
-      .font('regular')
-      .fontSize(9)
-      .text('flickdone', left, MARGIN + 6, {
-        width,
-        align: 'right',
-      });
+  doc
+    .save()
+    .translate(left + width - 66, MARGIN - 4)
+    .scale(66 / 458.125)
+    .path(LOGO_PATH)
+    .fill('#111111', 'even-odd')
+    .restore();
   doc
     .font('regular')
     .fontSize(11)
-    .text(model.number, left, MARGIN + (model.logo ? 48 : 32));
+    .text(model.number, left, MARGIN + 48);
   doc.moveDown(0.8).fontSize(9);
   if (model.seal) {
     const size = 56;
-    const sealTop = MARGIN + (model.logo ? 56 : 18);
+    const sealTop = MARGIN + 56;
     try {
       doc.image(model.seal, left + width - size, sealTop, {
         fit: [size, size],

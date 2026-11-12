@@ -37,7 +37,7 @@ export async function loadMasterNames(
   ]);
 }
 
-// 화면 표기와 같게 (frontend/src/components/status/status-display.ts)
+// 견적 상태는 화면과 달리 공식 문서용 표기를 쓴다
 const QUOTE_STATUS: Record<string, string> = {
   QUOTED: '견적 발행',
   ACCEPTED: '주문 확정',
@@ -70,7 +70,7 @@ const COLUMNS: PdfColumn[] = [
   { title: '품목 합계(원)', width: 72, align: 'right' },
 ];
 const AMOUNT_NOTE =
-  '금액은 공급가(부가세 별도)이고, 합계는 공급가에 부가세를 더한 청구 금액이에요.';
+  '품목 금액은 부가세 별도 공급가액이며, 합계는 공급가액에 부가세를 포함한 청구 금액입니다.';
 
 const won = (krw: number) => krw.toLocaleString('ko-KR');
 /** quantityDiscountRate는 가격에 곱하는 계수(0.95 = 5% 할인, 1 = 할인 없음). 화면과 같게 소수 한 자리 */
@@ -208,7 +208,6 @@ export function quoteDocument(
   const { summary } = quote;
   return {
     title: '견적서',
-    logo: true,
     number: `${quote.quoteNo} (r${quote.revisionNo})`,
     seal: parties.supplier.sealImage,
     meta: [
@@ -251,7 +250,7 @@ export function quoteDocument(
       ['합계', `${won(summary.totalWithVat)}원`],
     ],
     notes: [
-      '품목 금액은 부가세 별도 공급가액이며, 합계는 공급가액에 부가세를 포함한 청구 금액입니다.',
+      AMOUNT_NOTE,
       ...(summary.minimumOrderMet
         ? []
         : [
