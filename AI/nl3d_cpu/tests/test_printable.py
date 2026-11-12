@@ -3,6 +3,7 @@
 from pathlib import Path
 import tempfile
 import unittest
+from unittest import mock
 
 import numpy as np
 import trimesh
@@ -24,7 +25,8 @@ from fixtures import (
 )
 from mesh_measurement.wall_settings import WALL_VERSION
 from nl3d_cpu.dfm_preview import preview
-from nl3d_cpu.printable import make_printable, wall_stats
+from nl3d_cpu.printable import inside_outside, make_printable, wall_stats
+from scipy import ndimage
 
 
 def codes(report):
@@ -32,6 +34,24 @@ def codes(report):
 
 
 class PrintableTests(unittest.TestCase):
+    def test_side_by_side_distances_equal_one_after_the_other(self):
+        solid = np.zeros((40, 36, 30), dtype=bool)
+        solid[5:35, 4:30, 6:24] = True
+        # an inner void, so both sides have structure
+        solid[15:20, 10:14, 10:14] = False
+        for cpus in (1, 2):
+            with (
+                self.subTest(cpus=cpus),
+                mock.patch("nl3d_cpu.printable.usable_cpus", return_value=cpus),
+            ):
+                inside, outside = inside_outside(solid)
+                np.testing.assert_array_equal(
+                    inside, ndimage.distance_transform_edt(solid)
+                )
+                np.testing.assert_array_equal(
+                    outside, ndimage.distance_transform_edt(~solid)
+                )
+
     def test_clean_upload_keeps_its_geometry(self):
         mesh = box()
         out, report = make_printable(
@@ -82,7 +102,7 @@ class PrintableTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             stl = Path(folder) / "result.stl"
             out.export(stl)
-            dfm = preview(stl, Path(folder) / "checker", 0.6)
+            dfm = preview(stl, 0.6)
         wall = next(c for c in dfm["checks"] if c["ruleCode"] == "MIN_WALL")
         self.assertAlmostEqual(wall["measured"], stats["min_mm"], delta=0.002)
         self.assertEqual(wall["verdict"], "PASS")
