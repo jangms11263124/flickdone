@@ -27,6 +27,16 @@ from .precise_ops import OperationError, apply_operations, resize, resize_factor
 from .printable import OutputTooLarge, PrintableSettings, make_printable
 
 SOURCE_KINDS = ("GPU_BAKED", "UPLOAD")
+# (op, kind) after which generated output always took the second grid pass, so the first
+# check is skipped: the eye pin hole (bundle 40, 15 of 15). A 3 mm through hole often passes
+# the first check and keeps the shape without a remesh (bundle 46 rehearsal), so it is not
+# here. A tuple so a re-check run can switch it off.
+SKIP_FIRST_CHECK_AFTER = (("KEYRING_HOLE", "BLIND"),)
+# KEYRING_HOLE result notes for the customer, by the kind the shape got (keyring_hole.py)
+KEYRING_HOLE_NOTES = {
+    "BLIND": "윗부분에 키링 아이핀 구멍(지름 1.2mm)을 뚫었어요. 출력한 뒤 아이핀을 붙여 드려요.",
+    "THROUGH": "납작한 모양이라 윗부분에 앞뒤로 지름 3mm 키링 구멍을 뚫었어요. 고리를 바로 끼울 수 있어요.",
+}
 MM_PER_UNIT = {"MM": 1.0, "INCH": 25.4}
 
 
@@ -302,12 +312,20 @@ def _run(request, workdir, timing):
             "OUT_OF_BUILD_VOLUME", "결과가 장비 크기(200×125×210mm)를 넘어요."
         )
     warnings = list(report.warnings)
-    files, dfm = judge(result, workdir, request, report, timing)
     edited = any(op["op"] != "RESIZE" for op in operations)
-    spoiled_edit = edited and needs_repair(dfm)
-    # A wall the service still calls thin after the cleanup (the exact size shrinks it a
-    # little, a ring adds new walls) gets the same second grid pass, kept only if it helps.
-    thin = thin_only(dfm)
+    # An eye pin hole drilled into generated output always took the second grid pass: right
+    # after the boolean the service's wall check ends UNMEASURED (bundle 40: 15 of 15 kept the
+    # second pass, same STL and verdict without this first check, 31 s less on average).
+    if request.source_kind == "GPU_BAKED" and any(
+        (d["op"], d.get("kind")) in SKIP_FIRST_CHECK_AFTER for d in details
+    ):
+        dfm, spoiled_edit, thin = None, True, False
+    else:
+        files, dfm = judge(result, workdir, request, report, timing)
+        spoiled_edit = edited and needs_repair(dfm)
+        # A wall the service still calls thin after the cleanup (the exact size shrinks it a
+        # little, a ring adds new walls) gets the same second grid pass, kept only if it helps.
+        thin = thin_only(dfm)
     if request.source_kind == "GPU_BAKED" and (spoiled_edit or thin):
         # A hole on a curved surface leaves a knife-edge rim, and a boolean can leave faces
         # the inspection calls self-intersecting. Generated output is a remeshed surface
@@ -367,6 +385,10 @@ def _run(request, workdir, timing):
             retryable=request.source_kind == "GPU_BAKED",
             details={"dfmPreview": dfm},
         )
+    # A 1.2 mm hole is hard to spot in the preview: say where the keyring goes.
+    for detail in details:
+        if detail["op"] == "KEYRING_HOLE":
+            warnings.append(_warn("KEYRING_HOLE", KEYRING_HOLE_NOTES[detail["kind"]]))
     if request.plan.get("generative") is not None:
         warnings.append(
             _warn(

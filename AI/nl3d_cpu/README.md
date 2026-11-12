@@ -5,7 +5,7 @@
 ```text
 입력(GPU 굽기 GLB 또는 고객 STL·OBJ) + 확정 계획
   → 계획 재검증 → 출력용 정리(격자로 닫기·공동 메우기·얇은 곳 보강·2차 보강)
-  → 정밀 연산(RESIZE·HOLE·KEYRING_LOOP) → result.stl·preview.glb
+  → 정밀 연산(RESIZE·HOLE·KEYRING_HOLE·KEYRING_LOOP) → result.stl·preview.glb
   → 서비스 측정 코드(AI/mesh_measurement)로 DFM 미리 판정 → 결과 또는 실패
 ```
 
@@ -16,6 +16,7 @@
 | `nl3d_cpu/stage.py` | 한 번 실행: 입력 읽기 → 정리 → 연산 → 판정, 계약 실패 코드 |
 | `nl3d_cpu/printable.py` | 출력용 정리와 벽 두께 2차 보강 |
 | `nl3d_cpu/precise_ops.py` | 정밀 연산(manifold3d 불리언) |
+| `nl3d_cpu/keyring_hole.py` | 키링 구멍 자리·종류 고르기(아이핀 막힌 구멍, 납작하면 3mm 관통) |
 | `nl3d_cpu/plan.py` | 계획 검증(계약 5.4) |
 | `nl3d_cpu/dfm_preview.py` | `mesh_measurement` 결과를 가격 정책 `dfm_rules` 기준으로 판정 |
 | `nl3d_cpu/limits.py` | 빌드 볼륨 200×125×210mm, 업로드 상한 100MiB(2,097,150면) |

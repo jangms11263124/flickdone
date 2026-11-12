@@ -195,6 +195,47 @@ class StageTests(unittest.TestCase):
         self.assertEqual(outcome["failure"]["code"], "NOT_REPAIRABLE")
         self.assertIn("위치나 크기", outcome["failure"]["message"])
 
+    def test_generated_keyring_hole_is_judged_once_after_the_second_pass(self):
+        # bundle 40: right after the boolean the wall check ends UNMEASURED and the second
+        # grid pass always ran, so the first check is skipped (same STL, one check less)
+        real = stage.preview
+        calls = []
+
+        def counted(*args, **kwargs):
+            calls.append(1)
+            return real(*args, **kwargs)
+
+        source = to_gltf_y_up(box(1, 1, 0.5), self.dir / "baked.glb")
+        plan = {"generative": DRAGON, "operations": [{"op": "KEYRING_HOLE"}]}
+        with patch.object(stage, "preview", side_effect=counted):
+            outcome = self.run_request(
+                source_path=source,
+                source_kind="GPU_BAKED",
+                plan=plan,
+                max_dimension_mm=30.0,
+            )
+        self.assertEqual(len(calls), 1)
+        result = outcome["result"]
+        self.assertTrue(result["printable"]["repair_pass"]["kept"])
+        self.assertEqual(result["operations"][0]["kind"], "BLIND")
+        notes = [w for w in result["warnings"] if w["code"] == "KEYRING_HOLE"]
+        self.assertEqual(len(notes), 1)
+        self.assertIn("아이핀", notes[0]["message"])
+        # an upload keeps the usual flow: judged as it is, never remeshed behind its back
+        calls.clear()
+        plan = {"generative": None, "operations": [{"op": "KEYRING_HOLE"}]}
+        dense = trimesh.Trimesh(
+            *trimesh.remesh.subdivide_to_size(
+                box(20, 20, 30).vertices, box(20, 20, 30).faces, max_edge=0.5
+            )
+        )
+        with patch.object(stage, "preview", side_effect=counted):
+            outcome = self.run_request(
+                source_path=self.upload(dense), source_kind="UPLOAD", plan=plan
+            )
+        self.assertEqual(outcome["result"]["operations"][0]["kind"], "BLIND")
+        self.assertNotIn("repair", outcome["result"]["timingSeconds"])
+
     def test_second_grid_pass_keeps_a_blind_hole_the_customer_asked_for(self):
         # MR !317 review: the repair pass runs after the operations, so filling open shells
         # there would fill a blind HOLE back in (open one way only, not in openings)

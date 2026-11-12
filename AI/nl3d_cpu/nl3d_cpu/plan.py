@@ -6,7 +6,7 @@ import math
 from .faces import FACES
 
 MAX_OPERATIONS = 5
-OPS = ("RESIZE", "HOLE", "KEYRING_LOOP")
+OPS = ("RESIZE", "HOLE", "KEYRING_LOOP", "KEYRING_HOLE")
 # plan.generative.openings: faces of a generated object meant to be open (a bell's bottom,
 # a cup's top). Absent before the interpretation sends it.
 OPENINGS = ("TOP", "BOTTOM", "SIDE")
@@ -17,11 +17,18 @@ LIMITS = {
     "holeDiameterMm": (2.0, 10.0),
     "bandThicknessMm": (1.0, 5.0),
 }
-REQUIRED = {"RESIZE": ("targetMm",), "HOLE": ("diameterMm",), "KEYRING_LOOP": ()}
+REQUIRED = {
+    "RESIZE": ("targetMm",),
+    "HOLE": ("diameterMm",),
+    "KEYRING_LOOP": (),
+    "KEYRING_HOLE": (),
+}
 FIELDS = {
     "RESIZE": {"op", "axis", "targetMm", "keepProportions"},
     "HOLE": {"op", "face", "diameterMm", "depthMm", "through", "offsetMm"},
     "KEYRING_LOOP": {"op", "face", "holeDiameterMm", "bandThicknessMm"},
+    # the CPU stage picks the place and the kind (eye pin or through hole): nothing to set
+    "KEYRING_HOLE": {"op"},
 }
 PROMPT_WORDS = (4, 80)
 
@@ -66,7 +73,9 @@ def _check_generative(generative):
 
 def _check_operation(base, op):
     if not isinstance(op, dict) or op.get("op") not in OPS:
-        return [(f"{base}.op", "RESIZE·HOLE·KEYRING_LOOP 중 하나여야 합니다.")]
+        return [
+            (f"{base}.op", "RESIZE·HOLE·KEYRING_LOOP·KEYRING_HOLE 중 하나여야 합니다.")
+        ]
     kind = op["op"]
     errors = [
         (f"{base}.{name}", "알 수 없는 필드입니다.")
@@ -78,7 +87,7 @@ def _check_operation(base, op):
             errors.append((f"{base}.axis", "X·Y·Z·LONGEST 중 하나여야 합니다."))
         if not isinstance(op.get("keepProportions", True), bool):
             errors.append((f"{base}.keepProportions", "true·false여야 합니다."))
-    elif (
+    elif kind != "KEYRING_HOLE" and (
         not isinstance(op.get("face", "TOP"), str) or op.get("face", "TOP") not in FACES
     ):
         errors.append(
