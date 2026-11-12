@@ -2146,7 +2146,7 @@ SSAFY GPU 서버는 NAT 뒤라 서버가 먼저 부를 수 없다. GPU 워커가
 
 로그인 없이 누구나 부른다. `number`는 1~9999 숫자(앞자리 0 허용: `007` = 7). `1e3`·`0x10`·소수·음수는 400.
 
-**응답 200**: `{ number, title, description, audioUrl, imageUrl, modelUrl, modelFormat, orderable }`. `audioUrl`은 5분짜리 재생 주소이며, 음성을 아직 안 올렸으면 `null`(설명 글만 보여주고 화면 낭독기가 읽게 한다). `imageUrl`·`modelUrl`도 5분짜리 주소이고 없으면 `null`. `modelFormat`은 `STL`·`OBJ`(모델이 없으면 `null`)이며 단위는 mm다. 주소가 만료된 뒤 다시 받으려면 이 API를 다시 부른다.
+**응답 200**: `{ number, title, description, audioUrl, imageUrl, modelUrl, modelFormat, orderable }`. `audioUrl`은 5분짜리 재생 주소이며, 음성을 아직 안 올렸으면 `null`(설명 글만 보여주고 화면 낭독기가 읽게 한다). `imageUrl`·`modelUrl`도 5분짜리 주소이고 없으면 `null`. `modelUrl`은 출력용 원본이라 주문하기와 같이 저작권 확인(`rightsConfirmedAt`)이 있을 때만 주고, 확인 전·취소 뒤에는 `null`이다. `modelFormat`은 `STL`·`OBJ`(`modelUrl`이 `null`이면 `null`)이며 단위는 mm다. 주소가 만료된 뒤 다시 받으려면 이 API를 다시 부른다.
 
 **에러**: `400 VALIDATION_FAILED` · `404 NOT_FOUND` (없는 번호와 숨긴 작품은 같은 응답) · `429 RATE_LIMITED` (IP당 1분 60회) · `503 STORAGE_UNAVAILABLE`
 
@@ -2173,7 +2173,7 @@ SSAFY GPU 서버는 NAT 뒤라 서버가 먼저 부를 수 없다. GPU 워커가
 | `POST /admin/exhibits/{exhibitId}/model-url` · `…/model/complete` | 3D 모델. 음성과 같은 방식. `model/stl`·`model/obj`, 100MB 이하. **원하는 출력 크기(mm)로 만든 모델을 올린다** |
 
 - 작품은 지우지 않고 숨긴다. 숨긴 작품의 번호도 다른 작품이 쓸 수 없다(`409 EXHIBIT_NUMBER_TAKEN`). 번호 중복은 DB unique로 막아 동시 등록도 하나만 성공한다.
-- `quoteDefaults`: `{ materialCode, finishCodes?, layerHeightMm? }`(수량은 늘 1). 저장할 때 지금 단가 정책으로 검사한다(`POST /quotes` 품목 옵션과 같은 규칙: 안 맞으면 `400 VALIDATION_FAILED`·`MATERIAL_FINISH_INCOMPATIBLE`). 필수 후공정은 빼고 저장한다. `layerHeightMm`을 빼면 장비 기본값. `null`이면 지운다.
+- `quoteDefaults`: `{ materialCode, finishCodes?, layerHeightMm? }`(수량은 늘 1). 저장할 때 지금 단가 정책으로 검사한다(`POST /quotes` 품목 옵션과 같은 규칙: 안 맞으면 `400 VALIDATION_FAILED`·`MATERIAL_FINISH_INCOMPATIBLE`). 필수 후공정은 빼고 저장한다 → 응답의 `quoteDefaults.finishCodes`에는 보낸 필수 후공정이 없다(예: `['BASIC']`만 보내면 `[]`). 견적을 만들 때 다시 자동으로 붙는다. `layerHeightMm`을 빼면 장비 기본값. `null`이면 지운다.
 - `rightsNote`: 저작권 확인 근거(작가·사망 연도, 사진·모델 출처와 라이선스 등, 1~2000자). 적으면 확인 시각(`rightsConfirmedAt`)을 기록하고, `null`이면 확인을 취소한다. 저작권이 끝났는지는 서버가 판단하지 않는다. 작품이 공공 영역이어도 사진·3D 스캔에는 따로 권리가 있을 수 있다.
 - `orderable`: 숨기지 않았고 모델·기본 조건·저작권 확인이 모두 있으면 `true`. 이때만 주문하기가 열린다.
 - 음성은 MP3만, 20MB 이하. `audio-url`에서 MP3가 아니면 `400 VALIDATION_FAILED`, 20MB를 넘으면 `413 FILE_TOO_LARGE`.

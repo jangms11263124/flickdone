@@ -172,8 +172,13 @@ export class ExhibitsService {
       description: row.description,
       audioUrl: await this.sign(row, 'audio'),
       imageUrl: await this.sign(row, 'image'),
-      modelUrl: await this.sign(row, 'model'),
-      modelFormat: row.modelKey ? modelFormat(row.modelKey) : null,
+      // 출력용 원본이라 주문과 같은 기준: 저작권 확인 전·취소 뒤에는 주지 않는다 (MR !359 리뷰)
+      ...(row.rightsConfirmedAt && row.modelKey
+        ? {
+            modelUrl: await this.sign(row, 'model'),
+            modelFormat: modelFormat(row.modelKey),
+          }
+        : { modelUrl: null, modelFormat: null }),
       orderable: orderable(row),
     };
   }

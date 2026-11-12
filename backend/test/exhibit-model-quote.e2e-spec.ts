@@ -167,17 +167,21 @@ describeIfDb('작품 사진·모델·주문하기 API (e2e)', () => {
       expect(code(mismatch)).toBe('UNSUPPORTED_FILE_FORMAT');
     });
 
-    it('3. 모델(OBJ) → 공개 상세에 모델 주소·형식, 100MB 초과 413', async () => {
+    it('3. 모델(OBJ) → 저작권 확인 뒤에만 공개 상세에 모델 주소·형식, 100MB 초과 413', async () => {
       const item = await exhibit(1);
       const key = await upload(item.exhibitId, 'model', 'model/obj');
-      const body = publicExhibitResponseSchema.parse(
-        (await lookup(1).expect(200)).body,
-      );
-      expect(body).toMatchObject({
+      const detail = async () =>
+        publicExhibitResponseSchema.parse((await lookup(1).expect(200)).body);
+      const hidden = { modelUrl: null, modelFormat: null, orderable: false };
+      expect(await detail()).toMatchObject(hidden);
+      await patch(item.exhibitId, { rightsNote: '퍼블릭 도메인' }).expect(200);
+      expect(await detail()).toMatchObject({
         modelUrl: `https://storage.test/${key}?get`,
         modelFormat: 'OBJ',
-        orderable: false,
+        orderable: false, // 기본 조건이 없다
       });
+      await patch(item.exhibitId, { rightsNote: null }).expect(200);
+      expect(await detail()).toMatchObject(hidden);
       const large = await uploadUrl(item.exhibitId, 'model', {
         contentType: 'model/stl',
         sizeBytes: EXHIBIT_ASSETS.model.maxBytes + 1,

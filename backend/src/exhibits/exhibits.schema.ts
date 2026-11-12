@@ -125,7 +125,9 @@ export const publicExhibitResponseSchema = z.strictObject({
   modelUrl: z
     .string()
     .nullable()
-    .describe('5분짜리 3D 모델 주소(mm). 모델을 아직 안 올렸으면 null'),
+    .describe(
+      '5분짜리 3D 모델 주소(mm). 모델이 없거나 저작권 확인(rightsConfirmedAt) 전이면 null',
+    ),
   modelFormat: z.enum(['STL', 'OBJ']).nullable(),
   orderable,
 });
