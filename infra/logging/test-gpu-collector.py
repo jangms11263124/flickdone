@@ -8,6 +8,14 @@ import uuid
 
 
 class GpuCollectorTest(unittest.TestCase):
+    def test_redaction_matches_application_collector(self):
+        def stages(filename):
+            source = Path(__file__).with_name(filename).read_text(encoding='utf-8')
+            source = source[source.index('  stage.decolorize'):source.index('  forward_to = [loki.write.central.receiver]')]
+            return source.replace('  stage.label_drop { values = ["filename"] }\n', '')
+
+        self.assertEqual(stages('gpu.alloy'), stages('alloy.config'))
+
     def test_rotation_redaction_and_restart(self):
         source = Path(__file__).with_name('gpu.alloy').read_text(encoding='utf-8')
         pipeline = source[:source.index('loki.write "central"')]

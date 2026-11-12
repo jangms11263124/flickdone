@@ -2,11 +2,14 @@
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 umask 077
-export GPU_LOG_FILE=${GPU_LOG_FILE:-/home/j-k15d110/WORKER/nl3d/logs/worker.jsonl}
+export GPU_LOG_FILE="${GPU_LOG_FILE:-$HOME/WORKER/nl3d/logs/worker.jsonl}"
 export LOKI_PASSWORD_FILE="$PWD/secrets/loki-password"
 alloy_bin=${ALLOY_BIN:-alloy}
 : "${LOKI_PUSH_URL:?Set the HTTPS GPU ingestion URL supplied by Infra}"
-[[ $LOKI_PUSH_URL =~ ^https://[a-zA-Z0-9.-]+/gpu-logs/loki/api/v1/push$ ]] || exit 2
+[[ $LOKI_PUSH_URL =~ ^https://[a-zA-Z0-9.-]+/gpu-logs/loki/api/v1/push$ ]] || {
+  echo 'LOKI_PUSH_URL must be https://<host>/gpu-logs/loki/api/v1/push' >&2
+  exit 2
+}
 [[ -r $GPU_LOG_FILE && -s $LOKI_PASSWORD_FILE ]] && command -v "$alloy_bin" >/dev/null || {
   echo 'GPU log, password file or Alloy binary unavailable' >&2; exit 2;
 }

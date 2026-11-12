@@ -51,3 +51,14 @@ GPU 담당자가 확인용 로그를 남긴 뒤 Grafana에서 조회한다.
 작업 ID는 JSON 본문에서 조회한다. 전송 비밀번호는 공개 MR·채팅에 붙여 넣지 않는다.
 중앙 게이트웨이에서는 GPU 계정에 POST `/gpu-logs/loki/api/v1/push`만 허용하고,
 인증 후 `/loki/api/v1/push`로 전달한다. 전용 인증 블록은 계정 파일 내용과 무관하게 유지한다.
+
+## 중앙 수신 설정
+
+중앙 서버의 `secrets/gpu-logs-auth.caddy`에 `ssafy-gpu <bcrypt 해시>` 한 줄을 저장하고 권한을 600으로 설정한다.
+비밀번호는 수집기에 별도로 전달한다. 계정 파일을 비워도 인증 요구는 유지된다.
+`compose.yml`의 gateway가 이 파일을 읽으며, Caddyfile의 GPU 전용 경로에서 인증 후 Loki로 전달한다.
+기존 중앙 서버에도 파일을 먼저 준비한 다음 gateway를 재생성한다.
+`LOGS_DOMAIN`과 선택 항목 `GRAFANA_DOMAIN` 양쪽에서 같은 수신 경로를 제공한다.
+
+기본 로그 파일은 `$HOME/WORKER/nl3d/logs/worker.jsonl`이다. 다른 위치는 `GPU_LOG_FILE`로 지정한다.
+서비스 로그 대시보드의 오류 검색은 본문 텍스트도 검색한다. WARN 로그의 `CUDA_ERROR`도 검색 결과에 포함될 수 있다.
