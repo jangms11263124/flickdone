@@ -20,12 +20,15 @@ export function OrderStatusHeadline({
   status,
   text,
   placed = false,
+  attention = false,
   describedBy,
   className,
 }: {
   status: OrderStatus;
   text: string | null;
   placed?: boolean;
+  /** 고객이 서둘러 할 일이 있다(입금 기한 지남). 점을 노랑으로 (docs/ui-rules.md 5.1 고객이 할 일은 노랑) */
+  attention?: boolean;
   describedBy?: string;
   className?: string;
 }) {
@@ -60,8 +63,8 @@ export function OrderStatusHeadline({
           // ring(4px)이 제목 왼쪽 선 밖으로 나가지 않게 그만큼 띄운다
           className={cn(
             'mt-4 ml-1 size-3 shrink-0 rounded-full',
-            tone.dot,
-            tone.ring,
+            attention ? 'bg-warning ring-4 ring-warning/25' : tone.dot,
+            !attention && tone.ring,
           )}
         />
       )}

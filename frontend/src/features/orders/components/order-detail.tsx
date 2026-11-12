@@ -1,8 +1,7 @@
 'use client';
 
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
-import { PaymentStatusBadge } from '@/components/status/status-badge';
 import { customerOrderWords } from '@/components/status/status-display';
 import type { CatalogNames } from '@/features/quotes/api/quote-sheet-api';
 import { apiOrderTimelineSource } from '@/features/order-timeline/api/order-timeline-api';
@@ -23,9 +22,9 @@ import {
   useOrderPayments,
 } from '../hooks/use-order-detail';
 import {
-  hasRemake,
   orderPaymentSucceeded,
   orderSummaryText,
+  remakeDepositAmount,
   shouldAskPayment,
 } from '../utils/order-detail';
 import {
@@ -42,7 +41,10 @@ import { OrderRequoteAction } from './order-requote-action';
 import { OrderRemakeCard } from './order-remake-card';
 import { OrderShippingCard } from './order-shipping-card';
 import { OrderStatusHeadline } from './order-status-headline';
-import { OrderStatusSummary } from './order-status-summary';
+import {
+  OrderStatusSummary,
+  type SummaryDeposit,
+} from './order-status-summary';
 
 /**
  * 07 주문 상세 · 상태 추적 (F3-02, F3-03). 주문 상세 · 상태 이력 · 결제 내역을 실제 API로 읽는다.
@@ -177,11 +179,45 @@ function OrderDetailView({
   });
   // 방금 주문했어도 그 사이 결제가 확인됐으면 지금 상황(입금을 확인했어요)을 보인다
   const placed = justPlaced && askPayment;
+  // 재제작 추가 결제를 기다리면 그 금액과 계좌를 제목 아래에 둔다(주문 대금은 이미 결제해 askPayment가 꺼져 있다).
+  // 상세가 최신이 아니거나 취소 응답 뒤면 이미 낸 돈을 다시 내라고 하지 않게 숨긴다
+  const remakeDeposit =
+    paymentStale || cancelled ? null : remakeDepositAmount(order);
+  const deposit: SummaryDeposit | null = askPayment
+    ? {
+        kind: 'order',
+        overdue: order.paymentOverdue === true,
+        leadTimeBusinessDays: order.leadTimeBusinessDays,
+      }
+    : remakeDeposit !== null
+      ? { kind: 'remake', dueDate: order.remakeCharge.dueDate }
+      : null;
+  // 결제 전 접수 주문: 아직 시작하지 않은 단계 다섯 줄 대신 한 문장으로 (진행 상황)
+  const beforePayment =
+    !awaitingCancellationRefresh && status === 'RECEIVED' && paymentAwaited;
+  const itemNames = useMemo(
+    () =>
+      new Map(
+        order.items.flatMap((item) =>
+          item.fileName ? [[item.itemNo, item.fileName] as const] : [],
+        ),
+      ),
+    [order.items],
+  );
+  // 결제 전에 결제 기록이 하나도 없으면 빈 결제 카드를 두지 않는다(받다 실패하면 다시 시도할 수 있게 카드를 둔다)
+  const hidePayments =
+    paymentAwaited && payments.status === 'ready' && payments.data.length === 0;
   // 취소 응답 뒤 최신 상세가 오기 전 · 예상 납기를 처음 받는 중에는 한 줄을 비운다(옛 상태 · 날짜 없는 문장이 잠깐 보였다 바뀌지 않게)
   const summary =
     awaitingCancellationRefresh || expectedDueDate === undefined
       ? null
-      : orderSummaryText(order, askPayment, expectedDueDate);
+      : orderSummaryText(
+          order,
+          askPayment,
+          expectedDueDate,
+          undefined,
+          !paymentStale,
+        );
   const summaryId = useId();
   return (
     <div className="grid gap-6 py-6 md:py-8">
@@ -191,6 +227,7 @@ function OrderDetailView({
           status={status}
           text={words.headline}
           placed={placed}
+          attention={askPayment && order.paymentOverdue === true}
           describedBy={summary ? summaryId : undefined}
         />
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-body text-muted-foreground">
@@ -206,26 +243,13 @@ function OrderDetailView({
             </span>{' '}
             주문
           </span>
-          {/* 접수 단계의 결제 전 주문은 제목이 입금을 말해('입금을 기다려요' · '주문했어요' · 결제 기록이 앞서면 '입금을 확인했어요')
-              '입금 대기' 배지를 되풀이하거나 제목과 어긋나게 두지 않는다 */}
-          {(awaitingCancellationRefresh ||
-            !(status === 'RECEIVED' && order.paymentStatus === 'UNPAID')) && (
+          {/* 결제 상태는 제목 · 아래 한 줄(입금해주세요 · 환불했어요 …)과 결제 카드가 말해 배지를 되풀이하지 않는다
+              (휴대폰에서 배지만 둘째 줄에 남거나 버튼처럼 보이지 않게, S15P31D110-348). 취소 응답 뒤 최신 상세를 기다릴 때만 글로 알린다 */}
+          {awaitingCancellationRefresh && (
             <>
               <span aria-hidden="true">·</span>
-              {/* 결제 상태 문구(결제 대기 · 결제 완료 · 환불 대기 …)가 스스로 무엇인지 말해 칸 이름을 붙이지 않는다 */}
-              <span className="flex items-center">
-                {awaitingCancellationRefresh ? (
-                  <span className="text-foreground">
-                    {stale ? '결제 확인 필요' : '결제 상태 확인 중'}
-                  </span>
-                ) : (
-                  <PaymentStatusBadge
-                    status={order.paymentStatus}
-                    orderStatus={order.status}
-                    remakePending={order.remakeCharge.pending}
-                    className="text-body"
-                  />
-                )}
+              <span className="text-foreground">
+                {stale ? '결제 확인 필요' : '결제 상태 확인 중'}
               </span>
             </>
           )}
@@ -233,8 +257,7 @@ function OrderDetailView({
         <OrderStatusSummary
           textId={summaryId}
           text={summary}
-          askPayment={askPayment}
-          leadTimeBusinessDays={order.leadTimeBusinessDays}
+          deposit={deposit}
         />
         {stale && (
           <RefreshFailedNotice
@@ -252,6 +275,8 @@ function OrderDetailView({
             source={apiOrderTimelineSource}
             refreshToken={refreshToken}
             current={{ status, label: words.label }}
+            upcomingLead={beforePayment ? '입금이 확인되면' : undefined}
+            itemNames={itemNames}
           />
           <OrderItemsCard
             items={order.items}
@@ -261,29 +286,41 @@ function OrderDetailView({
                 <OrderRequoteAction
                   orderNo={order.orderNo}
                   items={order.items}
+                  quiet={beforePayment}
                 />
               )
             }
           />
         </div>
         <div className="grid min-w-0 grid-cols-1 content-start gap-6">
-          <OrderAmountCard order={order} audience="customer" />
-          <OrderPaymentCard
+          {/* 결제한 진행 중 주문은 희망 납기 곁에 예상 발송일을 둔다(제목 아래 한 줄과 같은 날짜) */}
+          <OrderAmountCard
             order={order}
-            payments={payments}
-            detailStale={paymentStale}
-            // 입금 계좌는 제목 아래(OrderStatusSummary)에 있어 결제 카드에서는 다시 보이지 않는다
-            showPaymentGuide={false}
-            onRetry={onRetryPayments}
-            onRefresh={onRefreshPayments}
+            audience="customer"
+            expectedDueDate={expectedDueDate ?? null}
           />
+          {!hidePayments && (
+            <OrderPaymentCard
+              order={order}
+              payments={payments}
+              detailStale={paymentStale}
+              // 입금 계좌는 제목 아래(OrderStatusSummary)에 있어 결제 카드에서는 다시 보이지 않는다
+              showPaymentGuide={false}
+              onRetry={onRetryPayments}
+              onRefresh={onRefreshPayments}
+            />
+          )}
           {/* 취소 · 반려된 주문은 보낼 물건이 없어 받는 곳을 보이지 않는다 */}
           {order.shipping &&
             order.status !== 'CANCELLED' &&
             order.status !== 'REJECTED' && (
               <OrderShippingCard shipping={order.shipping} />
             )}
-          {hasRemake(order) && <OrderRemakeCard order={order} />}
+          {/* 추가 청구도 새 납기도 없는 재제작(회사 사정)은 진행 상황 · 품목 줄이 말해 횟수만 있는 카드를 두지 않는다 */}
+          {(order.remakeCharge.totalKrw > 0 ||
+            order.remakeCharge.dueDate !== null) && (
+            <OrderRemakeCard order={order} />
+          )}
         </div>
       </div>
       <OrderCancelAction

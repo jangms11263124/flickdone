@@ -27,6 +27,14 @@ export const EMAIL_TAKEN_MESSAGE = '이미 가입한 이메일이에요.';
 /** 로그인 화면은 이 알림 아래에 비밀번호 찾기 링크를 붙인다 (login-form) */
 export const INVALID_CREDENTIALS_MESSAGE =
   '이메일과 비밀번호를 다시 확인해주세요.';
+/**
+ * 요청 제한(429). 서버 오류와 같은 '잠시 후'만 보이면 고객이 바로 다시 눌러 계속 막히므로 얼마나 기다릴지 붙인다.
+ * 로그인 실패 제한은 30초부터 두 배씩 최대 5분, 가입은 IP당 1시간 10회다 (docs/api.md 2장 호출 제한)
+ */
+export const LOGIN_RATE_LIMITED_MESSAGE =
+  '잠시 후 다시 로그인해주세요. 최대 5분이 걸려요.';
+export const SIGNUP_RATE_LIMITED_MESSAGE =
+  '잠시 후 다시 가입해주세요. 최대 1시간이 걸려요.';
 
 /** 로그인 실패를 고객 문구로 바꾼다 (docs/api.md 2장 POST /auth/login 에러) */
 export function loginFailure(error: unknown): AuthFailure<LoginField> {
@@ -35,9 +43,7 @@ export function loginFailure(error: unknown): AuthFailure<LoginField> {
     return { message: INVALID_CREDENTIALS_MESSAGE, focus: 'password' };
   }
   if (isApiError(error, 'RATE_LIMITED')) {
-    return {
-      message: '잠시 후 다시 로그인해주세요.',
-    };
+    return { message: LOGIN_RATE_LIMITED_MESSAGE };
   }
   if (invalidFields(error).includes('email')) {
     return { message: INVALID_EMAIL_MESSAGE, field: 'email' };
@@ -52,9 +58,7 @@ export function signupFailure(error: unknown): AuthFailure<SignupField> {
     return { message: EMAIL_TAKEN_MESSAGE, field: 'email' };
   }
   if (isApiError(error, 'RATE_LIMITED')) {
-    return {
-      message: '잠시 후 다시 가입해주세요.',
-    };
+    return { message: SIGNUP_RATE_LIMITED_MESSAGE };
   }
   const fields = invalidFields(error);
   if (fields.includes('email')) {

@@ -3,6 +3,7 @@ import {
   CUSTOMER_NAV,
   customerNavSection,
   headerLoginHref,
+  isAuthFormPage,
   isQuoteEditing,
   navAriaCurrent,
   navDecidedByPage,
@@ -109,5 +110,18 @@ describe('isQuoteEditing', () => {
     '/orders',
   ])('02 밖(%s)이면 false', (pathname) => {
     expect(isQuoteEditing(pathname)).toBe(false);
+  });
+});
+
+describe('isAuthFormPage', () => {
+  it.each([
+    ['/login', true],
+    ['/signup', true],
+    ['/password-reset', true],
+    ['/accept-invite', false],
+    ['/quote/new', false],
+    ['/orders', false],
+  ])('%s → %s', (pathname, expected) => {
+    expect(isAuthFormPage(pathname)).toBe(expected);
   });
 });

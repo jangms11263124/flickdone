@@ -10,7 +10,6 @@ import {
   type RefObject,
 } from 'react';
 import { ChevronDown, Sparkles } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { TabList, tabPanelProps } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
@@ -24,7 +23,8 @@ export type AssistantTab = 'chat' | 'conditions';
 export const ASSISTANT_COMPOSER = {
   label: 'AI에게 보낼 글',
   placeholder: '만들고 싶은 모양이나 원하는 조건을 적어주세요',
-  keyHint: true,
+  // 키 안내('Enter 보내기 · Shift+Enter 줄바꿈')는 두지 않는다. 보내기 화살표가 같은 일을 보인다 (S15P31D110-344)
+  keyHint: false,
 };
 
 /**
@@ -106,7 +106,6 @@ export function AssistantPanel({
               <>
                 <Sparkles className="size-4" aria-hidden="true" />
                 AI 대화
-                <Badge icon={null}>베타</Badge>
               </>
             ),
           },

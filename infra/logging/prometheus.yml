@@ -10,6 +10,10 @@ scrape_configs:
     static_configs:
       - targets: ['loki:3100']
         labels: {environment: monitoring, server: central}
+  - job_name: grafana
+    static_configs:
+      - targets: ['grafana:3000']
+        labels: {environment: monitoring, server: central}
   - job_name: blackbox
     metrics_path: /probe
     params: {module: [http_2xx]}

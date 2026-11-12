@@ -144,11 +144,12 @@ describe('OrderHistory', () => {
       '금액VAT 포함',
       '할 일',
     ]);
-    // 목록의 날짜는 날짜만, 품목은 첫 파일 이름 외 N건 · 수량 합계
+    // 목록의 날짜는 날짜만, 품목은 첫 파일 이름과 그 아래 줄 외 N건 · 수량 합계
     expect(first.textContent).toContain('2026-10-20');
     expect(first.textContent).not.toContain('14:05');
     expect(first.textContent).toContain('2026-10-27');
-    expect(first.textContent).toContain('bracket.stl 외 2건 · 3개');
+    expect(first.textContent).toContain('bracket.stl');
+    expect(within(first).getByText('외 2건 · 3개')).toBeTruthy();
     // 취소 · 반려는 예상 납기가 없다
     expect(within(cancelled).getByText('없음')).toBeTruthy();
     expect(first.textContent).toContain('668,470원');
@@ -235,9 +236,9 @@ describe('OrderHistory', () => {
 
     const table = await screen.findByRole('table', { name: '주문 목록' });
     const [, first, second] = within(table).getAllByRole('row');
-    expect(first.textContent).toContain('bracket.stl 외 2건 · 3개');
+    expect(within(first).getByText('외 2건 · 3개')).toBeTruthy();
     expect(second.textContent).toContain('ORD-261020-0004');
-    expect(second.textContent).toContain('bracket.stl 외 2건');
+    expect(within(second).getByText('외 2건')).toBeTruthy();
     expect(second.textContent).toContain('상태 확인 중');
     expect(second.textContent).not.toContain('ORDERED');
     expect(second.textContent).not.toContain('undefined');
@@ -271,13 +272,15 @@ describe('OrderHistory', () => {
     const table = await screen.findByRole('table', { name: '주문 목록' });
     const [, shipped, long] = within(table).getAllByRole('row');
     expect(shipped.textContent).toContain('2026-11-07 발송');
-    expect(shipped.textContent).toContain('enclosure_a.stl · 1,200개');
+    expect(shipped.textContent).toContain('enclosure_a.stl');
+    expect(within(shipped).getByText('1,200개')).toBeTruthy();
     expect(shipped.textContent).not.toContain('외');
 
     // 이름 전체는 화면 읽기 프로그램과 마우스 올림으로, 보이는 이름은 끝(버전 · 확장자)을 남긴다
     expect(within(long).getByText(longName).className).toContain('sr-only');
     expect(long.querySelector(`[title="${longName}"]`)).not.toBeNull();
-    expect(long.textContent).toContain('_rev12.stl 외 1건 · 12개');
+    expect(long.textContent).toContain('_rev12.stl');
+    expect(within(long).getByText('외 1건 · 12개')).toBeTruthy();
 
     // 카드는 칸 이름이 없어 무슨 날인지 함께 쓴다
     const cards = within(
@@ -608,6 +611,80 @@ describe('OrderHistory', () => {
     expect(listCalls(calls)).toHaveLength(2);
   });
 
+  it('입금 대기 주문은 상태 아래(카드는 옆)에 입금 기한, 지나면 빨간 기한 지남', async () => {
+    backend(() =>
+      json(
+        200,
+        page([
+          {
+            ...order('ORD-261108-0004', {
+              status: 'RECEIVED',
+              paymentStatus: 'UNPAID',
+            }),
+            paymentDueDate: '2026-11-13',
+            paymentOverdue: false,
+          } as OrderSummary,
+          {
+            ...order('ORD-261105-0006', {
+              status: 'RECEIVED',
+              paymentStatus: 'UNPAID',
+            }),
+            paymentDueDate: '2026-11-10',
+            paymentOverdue: true,
+          } as OrderSummary,
+          // 입금한 주문은 기한을 보이지 않는다
+          {
+            ...order('ORD-261020-0003'),
+            paymentDueDate: '2026-10-23',
+            paymentOverdue: false,
+          } as OrderSummary,
+        ]),
+      ),
+    );
+    render(<OrderHistory />);
+    const table = await screen.findByRole('table', { name: '주문 목록' });
+    const [, due, overdue, paid] = within(table).getAllByRole('row');
+    const statusCell = (row: HTMLElement) =>
+      within(row).getAllByRole('cell')[0];
+    expect(statusCell(due).textContent).toBe(
+      '입금 대기입금 기한 11월 13일까지',
+    );
+    const late = within(statusCell(overdue)).getByText('11월 10일 기한 지남');
+    expect(late.parentElement?.className).toContain('text-danger');
+    expect(statusCell(overdue).textContent).toContain(
+      '입금 기한 지남 · 11월 10일',
+    );
+    expect(paid.textContent).not.toContain('까지');
+    // 예상 납기 칸은 그대로
+    expect(due.textContent).toContain('2026-10-27');
+
+    const cards = within(
+      screen.getByRole('list', { name: '주문 목록' }),
+    ).getAllByRole('listitem');
+    expect(cards[0].textContent).toContain('11월 13일까지 입금');
+    expect(cards[1].textContent).toContain('입금 기한 지남 · 11월 10일');
+    expect(cards[2].textContent).not.toContain('입금 기한');
+  });
+
+  it('조건을 건 목록은 위에 건수 · 조건과 조건 지우기를 둔다', async () => {
+    navigation.search = 'q=drone';
+    backend(() => json(200, page([order('ORD-261027-0004')])));
+    const { unmount } = render(<OrderHistory />);
+    await screen.findByRole('table', { name: '주문 목록' });
+    const clear = screen.getByRole('link', { name: '조건 지우기' });
+    expect(clear.getAttribute('href')).toBe('/orders');
+    expect(clear.parentElement?.textContent).toContain(
+      '1건 · 조건 검색어 drone',
+    );
+    unmount();
+
+    // 조건이 없으면 두지 않는다
+    navigation.search = '';
+    render(<OrderHistory />);
+    await screen.findByRole('table', { name: '주문 목록' });
+    expect(screen.queryByRole('link', { name: '조건 지우기' })).toBeNull();
+  });
+
   describe('다시 견적 받기', () => {
     const REORDER = 'POST /api/v1/orders/ORD-261008-0002/reorder';
     const cancelled = order('ORD-261008-0002', {
@@ -654,7 +731,7 @@ describe('OrderHistory', () => {
       expect(sent[0].body).toBeUndefined();
     });
 
-    it('쓸 수 없는 파일이 있으면 주문 상세에서 그 품목을 빼라고 안내하고 창을 둔다', async () => {
+    it('쓸 수 없는 파일이 있으면 주 버튼이 주문 상세로 바뀌어 같은 실패를 되풀이하지 않는다', async () => {
       fakeBackend({
         'GET /api/v1/orders': (call) =>
           /[?&]size=1(&|$)/.test(call.path)
@@ -672,18 +749,26 @@ describe('OrderHistory', () => {
 
       const alert = await within(dialog).findByRole('alert');
       expect(alert.textContent).toContain('사용할 수 없는 파일이 있어요');
-      expect(
-        within(alert)
-          .getByRole('link', { name: '주문 상세' })
-          .getAttribute('href'),
-      ).toBe('/orders/ORD-261008-0002');
+      expect(within(alert).queryByRole('link')).toBeNull();
       expect(navigation.router.push).not.toHaveBeenCalled();
-      // 다시 누를 수 있다
+      // 같은 파일로 다시 보내면 또 실패해 주 버튼은 품목을 고를 수 있는 주문 상세로 간다 (S15P31D110-351)
       expect(
-        within(dialog)
-          .getByRole('button', { name: '새 견적 만들기' })
-          .hasAttribute('disabled'),
-      ).toBe(false);
+        within(dialog).queryByRole('button', { name: '새 견적 만들기' }),
+      ).toBeNull();
+      const detail = within(dialog).getByRole('link', {
+        name: '주문 상세에서 고르기',
+      });
+      expect(detail.getAttribute('href')).toBe('/orders/ORD-261008-0002');
+      expect(detail.className).toContain('bg-primary');
+      // 누른 버튼이 사라져 포커스는 새 주 버튼으로
+      expect(document.activeElement).toBe(detail);
+      // 창을 다시 열면 처음처럼 새 견적 만들기
+      fireEvent.click(within(dialog).getByRole('button', { name: '닫기' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      const again = await openDialog();
+      expect(
+        within(again).getByRole('button', { name: '새 견적 만들기' }),
+      ).toBeTruthy();
     });
   });
 });

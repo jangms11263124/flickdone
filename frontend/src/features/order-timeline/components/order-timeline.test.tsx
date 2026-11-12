@@ -218,11 +218,18 @@ describe('주문 상태 타임라인 (고객)', () => {
     // 반영된 8건 + 남은 단계 3개(제작 중 · 제작 완료 · 출고). 미반영 2건은 노드가 아니다
     expect(items).toHaveLength(11);
     const rollbackNodes = items.filter((item) =>
-      item.textContent?.includes('재제작으로 되돌림'),
+      item.textContent?.includes('다시 만들기'),
     );
     expect(rollbackNodes).toHaveLength(2);
-    expect(rollbackNodes[0].textContent).toContain('회사 귀책 · 전 품목');
-    expect(rollbackNodes[1].textContent).toContain('고객 귀책 · 품목 01, 03');
+    // 고객 화면은 '귀책' · 품목 번호 대신 고객의 말 (S15P31D110-348)
+    expect(rollbackNodes[0].textContent).toContain(
+      '저희 쪽 문제로 다시 만들어요 · 추가 비용은 없어요',
+    );
+    expect(rollbackNodes[0].textContent).toContain('다시 만들 품목: 모든 품목');
+    expect(rollbackNodes[1].textContent).toContain(
+      '추가 비용을 받고 다시 만들어요',
+    );
+    expect(rollbackNodes[1].textContent).not.toContain('귀책');
     expect(rollbackNodes[1].textContent).toContain(
       '추가 청구 84,000원 (부가세 전)',
     );
@@ -259,7 +266,7 @@ describe('주문 상태 타임라인 (고객)', () => {
     );
     expect(rollbacks).toHaveLength(2);
     for (const row of rollbacks) {
-      expect(row.textContent).toContain('재제작 되돌림');
+      expect(row.textContent).toContain('다시 만들기');
       expect(row.textContent).not.toContain('미반영');
     }
   });
@@ -687,20 +694,20 @@ describe('고객 화면 규칙 (docs/ui-rules.md)', () => {
 
   it('고객 화면의 되돌림은 노랑이 아니고 운영자 화면만 노랑이다 (노랑은 고객이 할 일에만)', async () => {
     const { unmount } = await renderSample('ORD-SAMPLE-REMAKE', 'customer');
-    const tagOf = () =>
+    const tagOf = (tag: string) =>
       within(
         timelineItems().find((item) =>
-          item.textContent?.includes('재제작으로 되돌림'),
+          item.textContent?.includes(tag),
         ) as HTMLElement,
-      ).getByText('재제작으로 되돌림');
+      ).getByText(tag);
 
-    expect(tagOf().className).toContain('text-muted-foreground');
-    expect(tagOf().className).not.toContain('text-warning');
+    expect(tagOf('다시 만들기').className).toContain('text-muted-foreground');
+    expect(tagOf('다시 만들기').className).not.toContain('text-warning');
 
     unmount();
     await renderSample('ORD-SAMPLE-REMAKE', 'operator');
 
-    expect(tagOf().className).toContain('text-warning');
+    expect(tagOf('재제작으로 되돌림').className).toContain('text-warning');
   });
 
   it('이력 없음 안내는 상자 없이 가운데에 둔다', async () => {

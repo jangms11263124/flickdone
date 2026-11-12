@@ -15,42 +15,36 @@ const SHOTS = [
     title: '상상에서,\n실물까지.',
     copy: '한 방울의 레진에서 시작되는 새로운 가능성.\n오리누와 아이디어가 완성되는 순간을 만나보세요.',
     label: '시작',
-    tag: 'INSIDE THE MAKING',
     p: 0,
   },
   {
     title: '더 가까이,\n가능성의 안으로.',
     copy: '차분하게 준비된 레진과 정밀한 움직임.\n새로운 형태를 만들기 위한 여정이 시작됩니다.',
     label: '준비',
-    tag: 'A CLOSER PERSPECTIVE',
     p: 0.25,
   },
   {
     title: '한 층씩,\n더 선명하게.',
     copy: '플랫폼이 내려가면 제작의 여정이 시작됩니다.\n작은 디테일이 하나의 형태를 이룹니다.',
     label: '출력',
-    tag: 'LAYER BY LAYER',
     p: 0.45,
   },
   {
     title: '설계가\n현실이 되는 순간.',
     copy: '곡면의 흐름부터 안쪽의 빈 공간까지.\n화면 속 형태를 실물로 만나보세요.',
     label: '완성',
-    tag: 'MADE TO BE REAL',
     p: 0.66,
   },
   {
     title: '오롯이 남은,\n당신의 아이디어.',
     copy: '장비 너머에 있는 것은, 만들고 싶었던 형태.\n이제 결과물에 집중해 보세요.',
     label: '발견',
-    tag: 'THE FORM REMAINS',
     p: 0.83,
   },
   {
     title: '다음 형태는,\n당신의 차례.',
     copy: '시제품, 제품 목업, 그리고 새로운 조형물.\n만들고 싶은 아이디어를 파일로 들려주세요.',
     label: '가능성',
-    tag: 'YOUR NEXT POSSIBILITY',
     p: 1,
   },
 ];
@@ -68,8 +62,7 @@ export function StoryExperience() {
   const section = useRef<HTMLElement>(null),
     stage = useRef<HTMLDivElement>(null),
     progress = useRef(0),
-    meter = useRef<HTMLSpanElement>(null),
-    percent = useRef<HTMLElement>(null);
+    meter = useRef<HTMLSpanElement>(null);
   const [chapter, setChapter] = useState(0),
     [moving, setMoving] = useState(false),
     [sceneStatus, setSceneStatus] = useState<SceneResult | 'loading'>(
@@ -105,14 +98,9 @@ export function StoryExperience() {
       stage.current?.style.setProperty('--copy-opacity', String(copyOpacity));
       stage.current?.style.setProperty(
         '--device-opacity',
-        String(1 - between(p, 0.73, 0.85)),
+        String(1 - between(p, 0.73, 0.81)),
       );
       if (meter.current) meter.current.style.transform = `scaleX(${p})`;
-      if (percent.current)
-        percent.current.textContent = String(Math.round(p * 100)).padStart(
-          2,
-          '0',
-        );
     };
     update();
     window.addEventListener('scroll', update, { passive: true });
@@ -169,40 +157,18 @@ export function StoryExperience() {
           <div ref={stage} className={styles.stage}>
             <ChamberScene progress={progress} onReady={setSceneStatus} />
             <div className={styles.cinemaShade} aria-hidden="true" />
-            <div className={styles.overline}>
-              <span>
-                <i /> A NEW FORM OF POSSIBILITY
-              </span>
-              <span>FLICKDONE · RESIN STUDIO</span>
-            </div>
             <div
               className={`${styles.story} ${finish ? styles.finish : ''}`}
               key={chapter}
               inert={moving}
               aria-hidden={moving || undefined}
             >
-              <p className={styles.eyebrow}>
-                <span>0{chapter + 1}</span> {shot.tag}
-              </p>
               {chapter === 0 ? <h1>{shot.title}</h1> : <h2>{shot.title}</h2>}
               <p className={styles.description}>{shot.copy}</p>
-              {chapter === 0 ? (
-                <button className={styles.primary} onClick={() => go(1)}>
-                  출력의 여정 살펴보기 <span>↓</span>
-                </button>
-              ) : chapter >= 4 ? (
+              {chapter >= 4 && (
                 <Link className={styles.primary} href={QUOTE_START}>
                   내 아이디어로 시작하기 <span aria-hidden="true">↗</span>
                 </Link>
-              ) : (
-                <div className={styles.micro}>
-                  <span />{' '}
-                  {chapter === 1
-                    ? 'LIQUID RESIN'
-                    : chapter === 2
-                      ? 'PRECISION IN EVERY LAYER'
-                      : 'YOUR DESIGN, MADE REAL'}
-                </div>
               )}
             </div>
             {sceneStatus === 'loading' && (
@@ -221,13 +187,6 @@ export function StoryExperience() {
                 <button onClick={() => location.reload()}>다시 불러오기</button>
               </div>
             )}
-            <div className={styles.sceneCaption}>
-              <span>0{chapter + 1} / 06</span>
-              <span>{finish ? 'THE OBJECT' : 'THE PROCESS'}</span>
-              <button onClick={() => go(0)} aria-label="처음부터 다시 보기">
-                ↺
-              </button>
-            </div>
             <div className={styles.stageBottom}>
               <nav aria-label="장면 선택" className={styles.sceneNav}>
                 {SHOTS.map((s, i) => (
@@ -242,11 +201,6 @@ export function StoryExperience() {
                   </button>
                 ))}
               </nav>
-              <div className={styles.scrollNote}>
-                <span>SCROLL TO EXPLORE</span>
-                <b ref={percent}>00</b>
-                <small>%</small>
-              </div>
             </div>
             <div className={styles.progress}>
               <span ref={meter} />
@@ -255,7 +209,6 @@ export function StoryExperience() {
         </section>
         <section id="make" className={styles.make}>
           <div className={styles.sectionIntro}>
-            <p>DESIGNED BY YOU. MADE WITH FLICKDONE.</p>
             <h2>
               파일 속 가능성을,
               <br />
@@ -276,10 +229,6 @@ export function StoryExperience() {
                 height={942}
                 unoptimized
               />
-              <figcaption>
-                <span>01 / FORM STUDY</span>
-                <span>CURVES. SPACE. POSSIBILITIES.</span>
-              </figcaption>
             </figure>
             <div className={styles.detailList}>
               <article>
@@ -313,7 +262,6 @@ export function StoryExperience() {
         </section>
         <section id="process" className={styles.process}>
           <div>
-            <p className={styles.sectionTag}>A SIMPLE WAY TO MAKE</p>
             <h2>
               아이디어 다음의 단계,
               <br />
@@ -339,7 +287,6 @@ export function StoryExperience() {
           </ol>
         </section>
         <section className={styles.cta}>
-          <p>LET&apos;S GIVE YOUR IDEA A FORM.</p>
           <h2>
             다음 출력물은,
             <br />

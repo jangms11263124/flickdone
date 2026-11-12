@@ -49,8 +49,9 @@ export function PrivacyConsent({
       <details className="group">
         <summary
           aria-label={label}
-          // 글자는 작아도 누르는 영역은 44px. 오른쪽 끝을 체크박스 줄 끝에 맞춘다
-          className="absolute top-0 right-0 flex min-h-11 min-w-14 cursor-pointer list-none items-center justify-end gap-1 text-caption text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden"
+          // 행동이라 14px(docs/ui-rules.md 6.1), 누르는 영역은 44px. 오른쪽 끝을 체크박스 줄 끝에 맞추고
+          // 포커스 선이 글자를 둘러싸게 상자 안 여백을 고르게 둔다
+          className="absolute top-0 -right-2 flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-field px-2 text-label text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden"
         >
           보기
           <ChevronDown

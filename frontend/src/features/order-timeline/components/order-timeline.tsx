@@ -29,6 +29,10 @@ type OrderTimelineProps = {
    * 이력의 마지막 단계가 이 상태면 단계 이름 대신 이 이름을 쓴다(접수 → '입금 대기' · '입금 확인')
    */
   current?: CurrentStep;
+  /** 고객 화면: 남은 단계를 이 말로 시작하는 한 문장으로 접는다 (StatusTimeline의 upcomingLead) */
+  upcomingLead?: string;
+  /** 고객 화면: 품목 번호 → 파일 이름(재제작 범위를 파일 이름으로 쓴다) */
+  itemNames?: ReadonlyMap<string, string>;
 };
 
 const CARD = 'grid gap-4 rounded-card border border-border bg-card p-4';
@@ -43,6 +47,8 @@ export function OrderTimeline({
   source,
   refreshToken,
   current,
+  upcomingLead,
+  itemNames,
 }: OrderTimelineProps) {
   const { state, reload, refresh } = useOrderStatusEvents(
     source,
@@ -70,6 +76,8 @@ export function OrderTimeline({
             events={state.events}
             audience={audience}
             current={current}
+            upcomingLead={upcomingLead}
+            itemNames={itemNames}
           />
         ))}
     </div>
@@ -80,14 +88,24 @@ function TimelineContent({
   events,
   audience,
   current,
+  upcomingLead,
+  itemNames,
 }: {
   events: readonly StatusEvent[];
   audience: StatusAudience;
   current?: CurrentStep;
+  upcomingLead?: string;
+  itemNames?: ReadonlyMap<string, string>;
 }) {
   const unapplied = unappliedCount(events);
   return audience === 'customer' ? (
-    <CustomerTimeline events={events} unapplied={unapplied} current={current} />
+    <CustomerTimeline
+      events={events}
+      unapplied={unapplied}
+      current={current}
+      upcomingLead={upcomingLead}
+      itemNames={itemNames}
+    />
   ) : (
     <OperatorTimeline events={events} unapplied={unapplied} />
   );
@@ -139,10 +157,14 @@ function CustomerTimeline({
   events,
   unapplied,
   current,
+  upcomingLead,
+  itemNames,
 }: {
   events: readonly StatusEvent[];
   unapplied: number;
   current?: CurrentStep;
+  upcomingLead?: string;
+  itemNames?: ReadonlyMap<string, string>;
 }) {
   const timelineId = useId();
   return (
@@ -150,7 +172,13 @@ function CustomerTimeline({
       <h2 id={timelineId} className="text-title font-semibold">
         진행 상황
       </h2>
-      <StatusTimeline events={events} audience="customer" current={current} />
+      <StatusTimeline
+        events={events}
+        audience="customer"
+        current={current}
+        upcomingLead={upcomingLead}
+        itemNames={itemNames}
+      />
       {unapplied > 0 && (
         <p className="text-caption text-muted-foreground">
           주문 상태에 반영되지 않은 기록 {unapplied}건은 자세한 이력에서 확인할
@@ -166,7 +194,11 @@ function CustomerTimeline({
           />
         </summary>
         <div className="grid gap-3 pt-4">
-          <StatusHistoryTable events={events} audience="customer" />
+          <StatusHistoryTable
+            events={events}
+            audience="customer"
+            itemNames={itemNames}
+          />
           <p className="text-caption text-muted-foreground">
             시각은 한국 시간이에요.
           </p>

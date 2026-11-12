@@ -85,7 +85,7 @@ const rowOf = (table: HTMLElement, quoteNo: string) => {
 };
 
 describe('QuoteHistory', () => {
-  it('견적번호 · 생성일 · 차수 · 품목 · 금액 · 상태 · 유효기간과 할 일 버튼', async () => {
+  it('견적번호 · 생성일 · 품목 · 금액 · 상태 · 유효기간과 할 일 버튼', async () => {
     backend([
       quote('Q-QUOTED', { revisionNo: 2 }),
       quote('Q-DRAFT', {
@@ -119,7 +119,6 @@ describe('QuoteHistory', () => {
       '견적번호',
       '상태',
       '생성일',
-      '차수',
       '유효기간',
       '품목',
       '금액VAT 포함',
@@ -135,7 +134,8 @@ describe('QuoteHistory', () => {
     ).toContain('after:inset-0');
     expect(quoted.textContent).toContain('2026-10-12');
     expect(quoted.textContent).not.toContain('15:10');
-    expect(quoted.textContent).toContain('2번째');
+    // 차수는 칸 없이 2번째부터 번호 아래에 (S15P31D110-351)
+    expect(quoted.textContent).toContain('2번째 견적');
     expect(quoted.textContent).toContain('57,970원');
     expect(quoted.textContent).toContain('견적 도착');
     // 유효기간은 남은 날만, 날짜는 마우스를 올리거나 화면 읽기 프로그램으로
@@ -151,7 +151,7 @@ describe('QuoteHistory', () => {
         .getAttribute('href'),
     ).toBe('/quotes/Q-QUOTED/order');
 
-    // 만들던 견적은 02 제작 조건으로 이어 한다. 차수 · 합계 · 유효기간은 없음
+    // 만들던 견적은 02 제작 조건으로 이어 한다. 합계 · 유효기간은 없음
     const draft = rowOf(table, 'Q-DRAFT');
     expect(
       within(draft).getByRole('link', { name: 'Q-DRAFT' }).getAttribute('href'),
@@ -161,9 +161,10 @@ describe('QuoteHistory', () => {
         .getByRole('link', { name: 'Q-DRAFT 이어 하기' })
         .getAttribute('href'),
     ).toBe('/quotes/Q-DRAFT/edit');
-    expect(within(draft).getAllByText('없음')).toHaveLength(3);
+    expect(within(draft).getAllByText('없음')).toHaveLength(2);
+    expect(draft.textContent).not.toContain('번째');
 
-    // 할 일이 없는 견적(검토 중 · 만료 · 주문 완료)은 버튼 없이 견적번호로만 연다
+    // 할 일이 없는 견적(검토 중 · 주문 완료)은 버튼 없이 견적번호로만 연다
     const review = rowOf(table, 'Q-REVIEW');
     expect(review.textContent).toContain('검토 후 확정');
     expect(within(review).getAllByRole('link')).toHaveLength(1);
@@ -171,13 +172,18 @@ describe('QuoteHistory', () => {
     const expired = rowOf(table, 'Q-EXPIRED');
     expect(expired.textContent).toContain('2026-10-15');
     expect(expired.textContent).not.toContain('준비 중');
-    expect(within(expired).getAllByRole('link')).toHaveLength(1);
+    // 기간이 지난 견적은 새 견적 받기로 견적 시작에 간다 (S15P31D110-351)
+    expect(
+      within(expired)
+        .getByRole('link', { name: 'Q-EXPIRED 새 견적 받기' })
+        .getAttribute('href'),
+    ).toBe('/quote/new');
     // 누르는 버튼은 작성 중 견적의 휴지통뿐이다 (docs/screens.md 5장 108번)
     expect(
       within(table)
         .queryAllByRole('button')
         .map((button) => button.getAttribute('aria-label')),
-    ).toEqual(['Q-DRAFT 버리기']);
+    ).toEqual(['Q-DRAFT 삭제']);
 
     // 끝난 견적(주문 완료 · 만료)은 줄 전체를 흐리게
     const done = rowOf(table, 'Q-DONE 주문 ORD-261020-0003');
@@ -196,7 +202,8 @@ describe('QuoteHistory', () => {
     const doneCard = within(
       screen.getByRole('list', { name: '견적 목록' }),
     ).getAllByRole('listitem')[4];
-    expect(doneCard.textContent).toContain('2026-10-12 · 품목 3건 · 1번째');
+    expect(doneCard.textContent).toContain('2026-10-12 · 품목 3건');
+    expect(doneCard.textContent).not.toContain('1번째');
     expect(doneCard.textContent).toContain('주문 ORD-261020-0003');
     expect(
       within(doneCard)
@@ -343,7 +350,7 @@ describe('QuoteHistory 견적 버리기 (S15P31D110-300)', () => {
   const openDiscard = async () => {
     const table = await screen.findByRole('table', { name: '견적 목록' });
     const trash = within(table).getByRole('button', {
-      name: 'Q-DRAFT 버리기',
+      name: 'Q-DRAFT 삭제',
     });
     trash.focus();
     fireEvent.click(trash);
@@ -364,12 +371,12 @@ describe('QuoteHistory 견적 버리기 (S15P31D110-300)', () => {
     expect(
       within(screen.getByRole('list', { name: '견적 목록' })).getAllByRole(
         'button',
-        { name: /버리기$/ },
+        { name: /삭제$/ },
       ),
     ).toHaveLength(2);
 
     const { dialog } = await openDiscard();
-    expect(within(dialog).getByText('견적을 버릴까요?')).toBeTruthy();
+    expect(within(dialog).getByText('견적을 삭제할까요?')).toBeTruthy();
     expect(
       within(dialog).getByText('고른 조건도 함께 지워지고 되돌릴 수 없어요.'),
     ).toBeTruthy();
@@ -379,7 +386,7 @@ describe('QuoteHistory 견적 버리기 (S15P31D110-300)', () => {
     // 되돌릴 수 없는 일이라 확인 버튼만 빨간 테두리 (docs/ui-rules.md 2.12)
     expect(
       within(dialog)
-        .getByRole('button', { name: '버리기' })
+        .getByRole('button', { name: '삭제하기' })
         .getAttribute('data-variant'),
     ).toBe('danger');
   });
@@ -402,7 +409,7 @@ describe('QuoteHistory 견적 버리기 (S15P31D110-300)', () => {
     expect(await screen.findByRole('link', { name: '견적 (3)' })).toBeTruthy();
     const { dialog } = await openDiscard();
 
-    fireEvent.click(within(dialog).getByRole('button', { name: '버리기' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: '삭제하기' }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(countCalls(calls, 'DELETE /api/v1/quotes/Q-DRAFT')).toBe(1);
@@ -418,7 +425,7 @@ describe('QuoteHistory 견적 버리기 (S15P31D110-300)', () => {
     render(<QuoteHistory />);
     const { dialog } = await openDiscard();
 
-    fireEvent.click(within(dialog).getByRole('button', { name: '버리기' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: '삭제하기' }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(listCalls(calls)).toHaveLength(2);
@@ -430,12 +437,12 @@ describe('QuoteHistory 견적 버리기 (S15P31D110-300)', () => {
     render(<QuoteHistory />);
     const { dialog } = await openDiscard();
 
-    fireEvent.click(within(dialog).getByRole('button', { name: '버리기' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: '삭제하기' }));
 
     const alert = await within(dialog).findByRole('alert');
     expect(alert.textContent).toContain('견적 상태가 바뀌었어요');
     expect(alert.textContent).toContain(
-      '견적 받기를 마친 견적은 버릴 수 없어요.',
+      '견적 받기를 마친 견적은 삭제할 수 없어요.',
     );
     expect(
       within(alert)
@@ -443,7 +450,7 @@ describe('QuoteHistory 견적 버리기 (S15P31D110-300)', () => {
         .getAttribute('href'),
     ).toBe('/quotes/Q-DRAFT');
     const confirm = within(dialog).getByRole<HTMLButtonElement>('button', {
-      name: '버리기',
+      name: '삭제하기',
     });
     expect(confirm.disabled).toBe(true);
     // 잠긴 버리기에서 잃은 포커스는 닫기로
@@ -461,7 +468,7 @@ describe('QuoteHistory 견적 버리기 (S15P31D110-300)', () => {
     expect(row?.textContent).toContain('검토 중');
     expect(
       within(table).queryByRole('button', {
-        name: 'Q-DRAFT 버리기',
+        name: 'Q-DRAFT 삭제',
         hidden: true,
       }),
     ).toBeNull();
@@ -480,7 +487,7 @@ describe('QuoteHistory 견적 버리기 (S15P31D110-300)', () => {
     render(<QuoteHistory />);
     const { dialog } = await openDiscard();
     const confirm = within(dialog).getByRole<HTMLButtonElement>('button', {
-      name: '버리기',
+      name: '삭제하기',
     });
     confirm.focus();
 
@@ -488,7 +495,7 @@ describe('QuoteHistory 견적 버리기 (S15P31D110-300)', () => {
 
     const alert = await within(dialog).findByRole('alert');
     expect(alert.textContent).toBe(
-      '버리지 못했어요. 잠시 후 다시 시도해주세요.',
+      '삭제하지 못했어요. 잠시 후 다시 시도해주세요.',
     );
     expect(confirm.disabled).toBe(false);
     // 처리 중에 꺼졌던 버리기로 포커스가 돌아온다 (docs/ui-rules.md 10.2)
@@ -512,8 +519,8 @@ describe('QuoteHistory 견적 버리기 (S15P31D110-300)', () => {
     render(<QuoteHistory />);
     const { dialog } = await openDiscard();
 
-    fireEvent.click(within(dialog).getByRole('button', { name: '버리기' }));
-    await within(dialog).findByText('버리는 중');
+    fireEvent.click(within(dialog).getByRole('button', { name: '삭제하기' }));
+    await within(dialog).findByText('삭제하는 중');
     fireEvent.keyDown(dialog, { key: 'Escape' });
     expect(screen.getByRole('dialog')).toBe(dialog);
     expect(
@@ -533,7 +540,7 @@ describe('QuoteHistory 견적 버리기 (S15P31D110-300)', () => {
     const before = sizeOneCalls(calls);
     const { dialog } = await openDiscard();
 
-    fireEvent.click(within(dialog).getByRole('button', { name: '버리기' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: '삭제하기' }));
 
     await screen.findByRole('link', { name: '견적 (2)' });
     expect(sizeOneCalls(calls)).toBe(before + 1);
@@ -544,7 +551,7 @@ describe('QuoteHistory 견적 버리기 (S15P31D110-300)', () => {
     render(<QuoteHistory />);
     const { dialog } = await openDiscard();
 
-    fireEvent.click(within(dialog).getByRole('button', { name: '버리기' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: '삭제하기' }));
 
     await screen.findByText('아직 받은 견적이 없어요');
     await waitFor(() =>
@@ -579,12 +586,12 @@ describe('DiscardQuoteDialog 다시 열기 (S15P31D110-300)', () => {
     render(<QuoteHistory />);
     const table = await screen.findByRole('table', { name: '견적 목록' });
     const trash = within(table).getByRole('button', {
-      name: 'Q-DRAFT 버리기',
+      name: 'Q-DRAFT 삭제',
     });
 
     fireEvent.click(trash);
     let dialog = await screen.findByRole('dialog');
-    fireEvent.click(within(dialog).getByRole('button', { name: '버리기' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: '삭제하기' }));
     await within(dialog).findByRole('alert');
     fireEvent.click(within(dialog).getByRole('button', { name: '취소' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());

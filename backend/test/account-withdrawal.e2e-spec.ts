@@ -182,6 +182,14 @@ describeIfDb('회원 탈퇴 (e2e)', () => {
       .returning();
     const pending = await notification(login, 'PENDING');
     const sent = await notification(login, 'SENT');
+    // 메일에 붙인 PDF 저장본 (받는 분 이름이 들어 있다, S15P31D110-362)
+    await harness.db.insert(s.notificationDocuments).values(
+      [sent, sending].map((notificationId) => ({
+        notificationId,
+        fileName: 'order.pdf',
+        content: Buffer.from('%PDF-'),
+      })),
+    );
 
     const res = await withdraw(login).expect(204);
     // 로그아웃과 같은 경로·속성으로 지운다
@@ -271,6 +279,14 @@ describeIfDb('회원 탈퇴 (e2e)', () => {
       [sending]: ['CANCELLED', user.email],
       [sent]: ['SENT', user.email],
     });
+    expect(
+      await harness.db
+        .select()
+        .from(s.notificationDocuments)
+        .where(
+          inArray(s.notificationDocuments.notificationId, [sent, sending]),
+        ),
+    ).toEqual([]);
     const keys = await harness.db
       .select()
       .from(s.idempotencyKeys)

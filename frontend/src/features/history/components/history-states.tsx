@@ -1,14 +1,6 @@
 import Link from 'next/link';
 import { Button, buttonVariants } from '@/components/ui/button';
-
-/** 목록을 불러오는 중 (보이는 문구). 화면 읽기 프로그램에는 HistoryStatus가 읽어 준다 */
-export function HistoryLoading({ label }: { label: string }) {
-  return (
-    <p aria-hidden="true" className="py-12 text-body text-muted-foreground">
-      {label}
-    </p>
-  );
-}
+import { cn } from '@/lib/utils';
 
 /** 처음부터 있는 상태 영역. 새로 끼워 넣은 영역은 바뀐 문구를 읽지 않을 수 있어 목록 위에 늘 둔다 */
 export function HistoryStatus({ message }: { message: string }) {
@@ -25,6 +17,64 @@ export function HistoryStatus({ message }: { message: string }) {
  * 글자 크기 · 간격은 08이 쓰던 값 그대로다(제목 위 아이콘을 둘지는 정하지 않음, 9.3)
  */
 const NOTICE = 'grid justify-items-center gap-2 px-4 py-12 text-center';
+
+/**
+ * 목록을 불러오는 중 (보이는 문구). 화면 읽기 프로그램에는 HistoryStatus가 읽어 준다.
+ * 빈 목록 · 실패 안내와 같은 자리(가운데)에 두어, 불러온 뒤 안내로 바뀌어도 글자가 옮겨 다니지 않는다 (S15P31D110-351)
+ */
+export function HistoryLoading({ label }: { label: string }) {
+  return (
+    <p
+      aria-hidden="true"
+      className={cn(NOTICE, 'text-body text-muted-foreground')}
+    >
+      {label}
+    </p>
+  );
+}
+
+/**
+ * 조건을 건 목록 바로 위 한 줄: 몇 건인지와 건 조건, 오른쪽에 조건 지우기 (S15P31D110-351).
+ * 결과가 없을 때는 결과 없음 안내가 같은 일을 하므로 줄이 있을 때만 둔다.
+ * 건수는 HistoryStatus가 읽어 주어 화면 읽기 프로그램에는 조건만 읽힌다
+ */
+export function HistoryResultBar({
+  total,
+  conditions,
+  resetHref,
+  conditionsOnPhone = true,
+}: {
+  total: number;
+  /** 건 조건 한 줄 (예: '입금 대기 · 검색어 gear') */
+  conditions: string | undefined;
+  resetHref: string;
+  /** 휴대폰에서도 조건을 보일지. 접힌 조회 조건 줄이 조건을 보이는 주문 탭은 false */
+  conditionsOnPhone?: boolean;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <p className="min-w-0 truncate text-label text-muted-foreground tabular-nums">
+        <span aria-hidden="true" className="font-semibold text-foreground">
+          {total.toLocaleString('ko-KR')}건
+        </span>
+        {conditions && (
+          // 휴대폰에서 접힌 조회 조건 줄이 이미 조건을 보이면(주문 탭) 여기서는 건수만
+          <span className={cn(conditionsOnPhone || 'max-md:hidden')}>
+            <span aria-hidden="true"> · </span>
+            <span className="sr-only">조건 </span>
+            {conditions}
+          </span>
+        )}
+      </p>
+      <Link
+        href={resetHref}
+        className="inline-flex min-h-11 shrink-0 items-center text-label font-semibold underline underline-offset-4 hover:text-primary"
+      >
+        조건 지우기
+      </Link>
+    </div>
+  );
+}
 
 /**
  * 목록을 불러오지 못함. 같은 조건으로 다시 부른다. 빈 목록 안내와 같은 모양으로 두고

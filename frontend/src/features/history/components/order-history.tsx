@@ -39,7 +39,9 @@ import {
 import {
   orderDue,
   orderItemsSummary,
+  orderPaymentDue,
   type OrderDue,
+  type PaymentDue,
 } from '../utils/order-summary';
 import { HistoryFilterForm, activeFilterSummary } from './history-filter-form';
 import { HistoryHeader } from './history-header';
@@ -47,12 +49,14 @@ import {
   HistoryLoadError,
   HistoryLoading,
   HistoryNoResults,
+  HistoryResultBar,
   HistoryStatus,
   listCountMessage,
 } from './history-states';
 import {
   CARD,
   CELL,
+  COL,
   HEAD_CELL,
   HistoryTable,
   LINK_ROW,
@@ -74,7 +78,7 @@ const STATUS_OPTIONS = [
 
 /**
  * 08 주문 탭 (F3-06, GET /orders). 조건 · 페이지는 주소(?status=&paymentStatus=&from=&to=&q=&page=)에 두어 뒤로 가기 · 새로고침에도 남는다.
- * 줄마다 품목(첫 파일 이름 · 수량 합계)과 예상 납기(발송했으면 발송일)를 보인다.
+ * 줄마다 품목(첫 파일 이름 · 수량 합계)과 예상 납기(발송했으면 발송일)를, 입금 대기 주문은 상태 아래에 입금 기한을 보인다.
  * 줄(휴대폰은 카드) 어디를 눌러도 07 주문 상세로 간다. 할 일 칸에는 입금 전 주문의 '입금하기'(주문 상세의 입금 계좌로)와
  * 끝난 주문(발송 · 취소 · 반려)의 '다시 견적 받기'(POST /orders/{orderNo}/reorder)를 둔다 (docs/screens.md 5장 26번)
  */
@@ -200,71 +204,86 @@ function OrderList({
       />
     );
   }
+  const filtered = hasFilters(filters);
   return (
     <>
-      <HistoryTable
-        caption="주문 목록"
-        minWidthClassName="min-w-6xl"
-        cards={items.map((order, index) => (
-          <ItemBoundary
-            key={order.orderNo ?? index}
-            resetKey={order}
-            fallback={<BrokenOrderCard orderNo={order.orderNo} />}
-          >
-            <OrderCard order={order} />
-          </ItemBoundary>
-        ))}
-      >
-        {/* 칸 너비를 고정해 줄마다 간격이 같게 한다. 품목은 남은 칸, 마지막은 다시 견적 받기 칸.
-            번호 · 상태 · 날짜 · 금액 순이고 품목은 금액 앞에 둔다(와이어프레임 08처럼 수량과 금액을 함께 읽는다).
-            번호 · 품목은 왼쪽, 상태 · 날짜는 가운데, 금액은 오른쪽 (docs/screens.md 5장 26 · 98번) */}
-        <colgroup>
-          <col className="w-46" />
-          <col className="w-36" />
-          <col className="w-32" />
-          <col className="w-36" />
-          <col />
-          <col className="w-36" />
-          <col className="w-44" />
-        </colgroup>
-        <thead>
-          <tr>
-            <th scope="col" className={HEAD_CELL}>
-              주문번호
-            </th>
-            <th scope="col" className={cn(HEAD_CELL, 'text-center')}>
-              상태
-            </th>
-            <th scope="col" className={cn(HEAD_CELL, 'text-center')}>
-              주문일
-            </th>
-            <th scope="col" className={cn(HEAD_CELL, 'text-center')}>
-              예상 납기
-            </th>
-            <th scope="col" className={HEAD_CELL}>
-              품목
-            </th>
-            <th scope="col" className={cn(HEAD_CELL, 'text-right')}>
-              금액
-              <span className="block text-caption font-normal">VAT 포함</span>
-            </th>
-            <th scope="col" className={HEAD_CELL}>
-              <span className="sr-only">할 일</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((order, index) => (
+      {/* 조건을 건 목록은 위에 건수 · 조건 · 조건 지우기를 붙여 둔다 */}
+      <div className="grid gap-3">
+        {filtered && (
+          <HistoryResultBar
+            total={total}
+            conditions={activeFilterSummary(
+              formValues(filters),
+              STATUS_OPTIONS,
+            )}
+            resetHref="/orders"
+            conditionsOnPhone={false}
+          />
+        )}
+        <HistoryTable
+          caption="주문 목록"
+          minWidthClassName="min-w-6xl"
+          cards={items.map((order, index) => (
             <ItemBoundary
               key={order.orderNo ?? index}
               resetKey={order}
-              fallback={<BrokenOrderRow orderNo={order.orderNo} />}
+              fallback={<BrokenOrderCard orderNo={order.orderNo} />}
             >
-              <OrderRow order={order} />
+              <OrderCard order={order} />
             </ItemBoundary>
           ))}
-        </tbody>
-      </HistoryTable>
+        >
+          {/* 칸 너비를 고정해 줄마다 간격이 같게 한다(견적 탭과 같은 너비). 품목은 남은 칸, 마지막은 할 일 칸.
+            번호 · 상태 · 날짜 · 금액 순이고 품목은 금액 앞에 둔다(와이어프레임 08처럼 수량과 금액을 함께 읽는다).
+            번호 · 품목은 왼쪽, 상태 · 날짜는 가운데, 금액은 오른쪽 (docs/screens.md 5장 26 · 98번) */}
+          <colgroup>
+            <col className={COL.number} />
+            <col className={COL.status} />
+            <col className={COL.date} />
+            <col className={COL.date2} />
+            <col />
+            <col className={COL.amount} />
+            <col className={COL.action} />
+          </colgroup>
+          <thead>
+            <tr>
+              <th scope="col" className={HEAD_CELL}>
+                주문번호
+              </th>
+              <th scope="col" className={cn(HEAD_CELL, 'text-center')}>
+                상태
+              </th>
+              <th scope="col" className={cn(HEAD_CELL, 'text-center')}>
+                주문일
+              </th>
+              <th scope="col" className={cn(HEAD_CELL, 'text-center')}>
+                예상 납기
+              </th>
+              <th scope="col" className={HEAD_CELL}>
+                품목
+              </th>
+              <th scope="col" className={cn(HEAD_CELL, 'text-right')}>
+                금액
+                <span className="block text-caption font-normal">VAT 포함</span>
+              </th>
+              <th scope="col" className={HEAD_CELL}>
+                <span className="sr-only">할 일</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((order, index) => (
+              <ItemBoundary
+                key={order.orderNo ?? index}
+                resetKey={order}
+                fallback={<BrokenOrderRow orderNo={order.orderNo} />}
+              >
+                <OrderRow order={order} />
+              </ItemBoundary>
+            ))}
+          </tbody>
+        </HistoryTable>
+      </div>
       <Pagination
         page={page}
         size={size}
@@ -325,6 +344,7 @@ function hasAction(order: OrderSummary) {
 }
 
 function OrderRow({ order }: { order: OrderSummary }) {
+  const paymentDue = orderPaymentDue(order);
   return (
     <tr
       className={cn(ROW, LINK_ROW, isEnded(order) && 'text-muted-foreground')}
@@ -338,6 +358,12 @@ function OrderRow({ order }: { order: OrderSummary }) {
           paymentStatus={order.paymentStatus}
           className={STATUS_TEXT}
         />
+        {paymentDue && (
+          <PaymentDueText
+            due={paymentDue}
+            className="mt-1 block text-caption"
+          />
+        )}
       </td>
       <td className={cn(CELL, 'text-center whitespace-nowrap tabular-nums')}>
         {formatKstDate(order.createdAt)}
@@ -346,7 +372,7 @@ function OrderRow({ order }: { order: OrderSummary }) {
         <OrderDueText order={order} />
       </td>
       <td className={CELL}>
-        <OrderItems order={order} />
+        <OrderItems order={order} stacked />
       </td>
       {/* 통화는 원화만 (정의서 9.2) */}
       <td className={cn(CELL, 'text-right')}>
@@ -370,6 +396,7 @@ function OrderRow({ order }: { order: OrderSummary }) {
  */
 function OrderCard({ order }: { order: OrderSummary }) {
   const due = orderDue(order);
+  const paymentDue = orderPaymentDue(order);
   return (
     <li
       className={cn(
@@ -385,13 +412,16 @@ function OrderCard({ order }: { order: OrderSummary }) {
           <Money amount={order.chargeAmount} />
         </p>
       </div>
-      {/* 상태는 번호 바로 아래 줄. 주문번호가 길어 옆에 두면 카드마다 줄바꿈이 달라진다 */}
-      <p>
+      {/* 상태는 번호 바로 아래 줄. 주문번호가 길어 옆에 두면 카드마다 줄바꿈이 달라진다. 입금 기한은 상태 옆 */}
+      <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <OrderProgressStatus
           status={order.status}
           paymentStatus={order.paymentStatus}
           className={STATUS_TEXT}
         />
+        {paymentDue && (
+          <PaymentDueText due={paymentDue} withVerb className="text-label" />
+        )}
       </p>
       <p className="text-label">
         <span className="sr-only">품목 </span>
@@ -443,13 +473,77 @@ function BrokenOrderCard({ orderNo }: { orderNo: unknown }) {
   );
 }
 
-/** 품목 `bracket_v3.stl 외 2건 · 17개`. 긴 파일 이름은 가운데를 줄이고 건수 · 수량은 늘 보인다 (docs/ui-rules.md 4.2) */
-function OrderItems({ order }: { order: OrderSummary }) {
-  const { fileName, rest } = orderItemsSummary(order);
+/**
+ * 품목 `bracket_v3.stl 외 2건 · 17개`. 긴 파일 이름은 가운데를 줄이고 건수 · 수량은 늘 보인다 (docs/ui-rules.md 4.2).
+ * stacked(데스크톱 표)는 파일 이름 아래 줄에 건수 · 수량을 두어 파일 이름이 칸 폭을 다 쓴다 (S15P31D110-351)
+ */
+function OrderItems({
+  order,
+  stacked = false,
+}: {
+  order: OrderSummary;
+  stacked?: boolean;
+}) {
+  const { fileName, rest, detail } = orderItemsSummary(order);
+  if (stacked && fileName) {
+    return (
+      <span className="grid min-w-0">
+        <MiddleTruncate text={fileName} className="font-mono" />
+        {detail && (
+          <span className="text-label text-muted-foreground tabular-nums">
+            {detail}
+          </span>
+        )}
+      </span>
+    );
+  }
   return (
     <span className="flex min-w-0 items-baseline">
       {fileName && <MiddleTruncate text={fileName} className="font-mono" />}
       <span className="shrink-0 whitespace-pre tabular-nums">{rest}</span>
+    </span>
+  );
+}
+
+/**
+ * 입금 대기 주문의 입금 기한. 표는 상태 칩 아래 `11월 13일까지`, 카드는 칩 옆 `11월 13일까지 입금`(withVerb).
+ * 지나면 빨간 `입금 기한 지남`과 그 날짜 (표시만, 자동 취소 없음. docs/api.md 입금 기한, S15P31D110-351)
+ */
+function PaymentDueText({
+  due,
+  withVerb = false,
+  className,
+}: {
+  due: PaymentDue;
+  withVerb?: boolean;
+  className?: string;
+}) {
+  if (due.overdue) {
+    const text = `입금 기한 지남 · ${due.date}`;
+    return (
+      <span className={cn('font-semibold text-danger tabular-nums', className)}>
+        {withVerb ? (
+          text
+        ) : (
+          // 표 칸은 좁아 한 줄에 들도록 날짜를 앞에 짧게 쓴다
+          <>
+            <span aria-hidden="true">{due.date} 기한 지남</span>
+            <span className="sr-only">{text}</span>
+          </>
+        )}
+      </span>
+    );
+  }
+  return (
+    <span className={cn('text-muted-foreground tabular-nums', className)}>
+      {withVerb ? (
+        `${due.date}까지 입금`
+      ) : (
+        <>
+          <span className="sr-only">입금 기한 </span>
+          {due.date}까지
+        </>
+      )}
     </span>
   );
 }

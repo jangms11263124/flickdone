@@ -86,6 +86,14 @@ export function PasswordResetRequest() {
   const waitSeconds =
     resendAt === null ? 0 : Math.max(0, Math.ceil((resendAt - now) / 1000));
   const limitReached = now < limitUntil;
+  const shownStatus = [
+    resent && '메일을 다시 보냈어요.',
+    limitReached && RESEND_LIMIT_MESSAGE,
+  ]
+    .filter(Boolean)
+    .join(' ');
+  const canResendAgain =
+    resendAt !== null && waitSeconds === 0 && !limitReached && !resending;
 
   const change = (event: ChangeEvent<HTMLInputElement>) => {
     setEmail(event.target.value);
@@ -242,16 +250,17 @@ export function PasswordResetRequest() {
             : '다시 받기'}
         </Button>
         {/* 다시 보낸 것 · 더 받을 수 없는 것을 화면 읽기 프로그램에도 알린다. 알림 영역은 늘 두고(숨겼다 보이면 읽지 않는 프로그램이 있다), 비었으면 높이 · 여백이 없다 */}
+        {/* 새로 붙은 문장만 읽게 한다(다시 보낸 뒤 기다림이 끝나도 '다시 보냈어요'를 또 읽지 않게) */}
         <p
           role="status"
-          className="mt-2 text-label text-muted-foreground empty:mt-0"
+          aria-atomic="false"
+          className="text-label text-muted-foreground"
         >
-          {[
-            resent && '메일을 다시 보냈어요.',
-            limitReached && RESEND_LIMIT_MESSAGE,
-          ]
-            .filter(Boolean)
-            .join(' ')}
+          {shownStatus && <span className="mt-2 block">{shownStatus}</span>}
+          {/* 버튼 글자는 1초마다 바뀌어도 읽지 않으므로, 기다림이 끝나 누를 수 있게 된 순간만 화면 읽기 프로그램에 알린다 */}
+          {canResendAgain && (
+            <span className="sr-only">메일을 다시 받을 수 있어요.</span>
+          )}
         </p>
         <div className="mt-3">{backToLogin}</div>
       </section>
@@ -269,7 +278,7 @@ export function PasswordResetRequest() {
         비밀번호 찾기
       </h1>
       <p className="text-label text-pretty text-muted-foreground">
-        가입한 이메일로 비밀번호를 바꿀 수 있는 링크를 보내드려요.
+        가입한 이메일로 비밀번호를 바꿀 수 있는 링크를 보내드려요
       </p>
       {/* 화면이 준비되기 전에 제출돼도 이메일이 주소(GET)에 붙지 않게 POST로 둔다 */}
       <form
@@ -286,7 +295,7 @@ export function PasswordResetRequest() {
             autoComplete="email"
             autoCapitalize="none"
             spellCheck={false}
-            placeholder="name@company.com"
+            placeholder="name@example.com"
             value={email}
             onChange={change}
           />
@@ -299,7 +308,7 @@ export function PasswordResetRequest() {
           loadingText="보내는 중"
           className="w-full"
         >
-          재설정 링크 받기
+          링크 받기
         </Button>
       </form>
       <p className="text-center">{backToLogin}</p>

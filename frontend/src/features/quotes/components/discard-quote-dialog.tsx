@@ -28,7 +28,7 @@ import { quoteSheetPath } from '../utils/quote-route';
 
 /** 버리지 못했고 다시 누르면 될 수 있는 실패(연결 끊김 · 서버 오류) */
 export const DISCARD_FAILED_MESSAGE =
-  '버리지 못했어요. 잠시 후 다시 시도해주세요.';
+  '삭제하지 못했어요. 잠시 후 다시 시도해주세요.';
 
 /**
  * 작성 중 견적의 휴지통 버튼 (08 견적 탭 · 02 최근 견적 이어 하기, docs/ui-rules.md 2.12).
@@ -49,7 +49,7 @@ export function DiscardQuoteButton({
     <Button
       variant="quiet"
       size={size}
-      aria-label={`${quoteNo} 버리기`}
+      aria-label={`${quoteNo} 삭제`}
       onClick={(event: MouseEvent<HTMLButtonElement>) =>
         onClick(event.currentTarget)
       }
@@ -153,7 +153,7 @@ export function DiscardQuoteDialog({
     >
       <DialogContent onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader showCloseButton={false}>
-          <DialogTitle>견적을 버릴까요?</DialogTitle>
+          <DialogTitle>견적을 삭제할까요?</DialogTitle>
           <DialogDescription>
             고른 조건도 함께 지워지고 되돌릴 수 없어요.
           </DialogDescription>
@@ -184,11 +184,11 @@ export function DiscardQuoteDialog({
           <Button
             variant="danger"
             loading={pending}
-            loadingText="버리는 중"
+            loadingText="삭제하는 중"
             disabled={blocked}
             onClick={confirm}
           >
-            버리기
+            삭제하기
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -207,7 +207,7 @@ function BlockedNotice({ quoteNo }: Readonly<{ quoteNo: string }>) {
       className="grid gap-1 rounded-field bg-danger-bg p-3 text-label text-danger"
     >
       <p className="font-semibold">견적 상태가 바뀌었어요</p>
-      <p>견적 받기를 마친 견적은 버릴 수 없어요.</p>
+      <p>견적 받기를 마친 견적은 삭제할 수 없어요.</p>
       <Link
         href={quoteSheetPath(quoteNo)}
         className="inline-flex min-h-11 items-center justify-self-start font-semibold underline underline-offset-4"

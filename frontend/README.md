@@ -10,6 +10,7 @@
     pnpm --filter frontend test   # vitest
     pnpm --filter frontend build
 
+- 모델 제작 → 견적의 방향 전환은 개발 서버의 `/dev/model-orientation`에서 로그인 없이 확인한다. 같은 비대칭 의자의 GLB·STL을 실제 뷰어로 표시하며, ‘수정 전 오류 재현’과 ‘견적으로 전환 · 수정 적용’으로 비교한다. AI 생성·파일 등록 API·견적 계산을 검증하는 화면은 아니다. 샘플 재생성: 저장소 루트에서 `node frontend/scripts/generate-orientation-samples.mjs`. 운영 빌드에서는 페이지를 열 수 없다.
 - `test`는 먼저 `next typegen`으로 Next 라우트 타입(`LayoutProps`·`PageProps`, `.next/types/`)을 만든다. 이 타입은 `next dev`·`build` 때 생겨서, `.next`가 없는 새 저장소에서는 vitest 타입 검사가 "Cannot find name 'LayoutProps'"로 실패하기 때문이다. `tsc`를 직접 돌릴 때도 먼저 `pnpm --filter frontend exec next typegen`을 실행한다.
 - 브라우저는 `/api/v1`을 항상 같은 출처로 부른다(백엔드에 CORS가 없고 refresh 쿠키가 SameSite=Strict).
 - **개발**: `next dev`가 `next.config.ts` rewrites로 백엔드(`API_ORIGIN`, 기본 `http://localhost:3000`)에 넘긴다.

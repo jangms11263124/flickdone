@@ -1,5 +1,5 @@
 {
-  "id": "095a8843-7184-4646-b9a0-1c667b3e2ea0",
+  "id": "0612f881-a45a-4b7b-a6f5-d1eb4157872d",
   "prevId": "e79324da-b974-4efc-b6e3-8e9edb67d343",
   "version": "7",
   "dialect": "postgresql",
@@ -2985,6 +2985,74 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.notification_documents": {
+      "name": "notification_documents",
+      "schema": "",
+      "columns": {
+        "notification_id": {
+          "name": "notification_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "file_name": {
+          "name": "file_name",
+          "type": "varchar(80)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "content": {
+          "name": "content",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "notification_documents_created_at_idx": {
+          "name": "notification_documents_created_at_idx",
+          "columns": [
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "notification_documents_notification_id_notifications_id_fk": {
+          "name": "notification_documents_notification_id_notifications_id_fk",
+          "tableFrom": "notification_documents",
+          "tableTo": "notifications",
+          "columnsFrom": [
+            "notification_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.notifications": {
       "name": "notifications",
       "schema": "",
@@ -4792,49 +4860,6 @@
         "audio_key": {
           "name": "audio_key",
           "type": "varchar(64)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "image_key": {
-          "name": "image_key",
-          "type": "varchar(64)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "model_key": {
-          "name": "model_key",
-          "type": "varchar(64)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "default_material_code": {
-          "name": "default_material_code",
-          "type": "varchar(32)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "default_finish_codes": {
-          "name": "default_finish_codes",
-          "type": "varchar(32)[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'"
-        },
-        "default_layer_height_mm": {
-          "name": "default_layer_height_mm",
-          "type": "numeric(4, 2)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "rights_note": {
-          "name": "rights_note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "rights_confirmed_at": {
-          "name": "rights_confirmed_at",
-          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },

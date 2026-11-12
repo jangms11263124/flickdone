@@ -3,7 +3,17 @@ import { ConfigService } from '@nestjs/config';
 import { createTransport, type Transporter } from 'nodemailer';
 import { LOOPBACK_HOSTS, type Env } from '../config/env';
 
-export type Mail = { to: string; subject: string; text: string };
+export type MailAttachment = {
+  filename: string;
+  content: Buffer;
+  contentType: string;
+};
+export type Mail = {
+  to: string;
+  subject: string;
+  text: string;
+  attachments?: MailAttachment[]; // 견적서·주문서 PDF (S15P31D110-362)
+};
 
 /**
  * 오류의 코드만 남긴다. 오류 문장에는 받는 주소가 섞일 수 있어 저장·로그하지 않는다.

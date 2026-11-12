@@ -43,7 +43,7 @@ const emailInput = () =>
 const typeEmail = (value: string) =>
   fireEvent.change(emailInput(), { target: { value } });
 const submit = () =>
-  fireEvent.click(screen.getByRole('button', { name: '재설정 링크 받기' }));
+  fireEvent.click(screen.getByRole('button', { name: '링크 받기' }));
 const sentTitle = () =>
   screen.findByRole('heading', { name: '메일함을 확인해주세요' });
 
@@ -144,7 +144,12 @@ describe('PasswordResetRequest', () => {
 
     await passSeconds(59);
     expect(resendButton('1초 뒤 다시 받기').disabled).toBe(true);
+    expect(screen.getByRole('status').textContent).toBe('');
     await passSeconds(1);
+    // 버튼 글자는 1초마다 바뀌어도 읽지 않으므로, 누를 수 있게 된 순간만 알림 영역으로 알린다
+    expect(screen.getByRole('status').textContent).toBe(
+      '메일을 다시 받을 수 있어요.',
+    );
     fireEvent.click(resendButton());
 
     await waitFor(() =>

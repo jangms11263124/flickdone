@@ -108,6 +108,8 @@ export const downloadUrlResponseSchema = z.strictObject({
   expiresAt: z.iso.datetime(),
   // 실제로 준 파일
   source: z.enum(['ORIGINAL', 'PREVIEW']),
+  // 모델 제작 결과의 STL은 Z-up이다. 생략하면 기존 업로드 표시 방향을 유지한다.
+  upAxis: z.enum(['Z']).optional(),
 });
 
 export const analysisNoticeCodes = [

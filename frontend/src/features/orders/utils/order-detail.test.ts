@@ -231,13 +231,36 @@ describe('결제 내역 문구', () => {
 describe('07 제목 아래 한 줄', () => {
   const at = (patch: Parameters<typeof orderDetail>[0]) => orderDetail(patch);
 
-  it('결제 안내가 켜지면 입금할 금액만 말한다', () => {
+  it('결제 안내가 켜지면 입금 기한과 금액만 말한다', () => {
     expect(
       orderSummaryText(
         at({ status: 'RECEIVED', paymentStatus: 'UNPAID' }),
         true,
       ),
+    ).toBe('10월 23일 (금)까지 1,821,160원을 입금해주세요');
+    // 기한이 비어 오면 금액만
+    expect(
+      orderSummaryText(
+        {
+          ...at({ status: 'RECEIVED', paymentStatus: 'UNPAID' }),
+          paymentDueDate: '',
+        },
+        true,
+      ),
     ).toBe('1,821,160원을 입금해주세요');
+  });
+
+  it('입금 기한이 있으면 기한까지, 지났으면 지났다고 말한다 (S15P31D110-348)', () => {
+    const unpaid = at({ status: 'RECEIVED', paymentStatus: 'UNPAID' });
+    expect(
+      orderSummaryText({ ...unpaid, paymentDueDate: '2026-11-16' }, true),
+    ).toBe('11월 16일 (월)까지 1,821,160원을 입금해주세요');
+    expect(
+      orderSummaryText(
+        { ...unpaid, paymentDueDate: '2026-11-06', paymentOverdue: true },
+        true,
+      ),
+    ).toBe('입금 기한이 지났어요');
   });
 
   it('결제 전 접수인데 결제 안내를 숨긴 때(최신 아님 · 결제 기록 있음)는 아무 말도 하지 않는다', () => {
@@ -262,13 +285,13 @@ describe('07 제목 아래 한 줄', () => {
     expect(ended('REJECTED', 'UNPAID')).toBe('결제 전이라 낼 돈은 없어요');
   });
 
-  it('예상 납기가 오늘(KST)보다 지났으면 지난 날짜를 말하지 않고 날짜 없이 알린다', () => {
+  it('예상 납기가 오늘(KST)보다 지났으면 지난 날짜를 말하지 않고 늦어지고 있다고 알린다', () => {
     const printing = at({
       status: 'PRINTING',
       statusOccurredAt: '2026-11-01T16:30:00Z',
     });
     expect(orderSummaryText(printing, false, '2026-11-03', '2026-11-11')).toBe(
-      '11월 2일 (월)에 출력을 시작했어요',
+      '예상보다 늦어지고 있어요',
     );
     expect(
       orderSummaryText(
@@ -277,7 +300,7 @@ describe('07 제목 아래 한 줄', () => {
         '2026-11-10',
         '2026-11-11',
       ),
-    ).toBeNull();
+    ).toBe('예상보다 늦어지고 있어요');
     // 오늘이 예상 납기면 그대로 말한다
     expect(orderSummaryText(printing, false, '2026-11-11', '2026-11-11')).toBe(
       '11월 11일 (수)쯤 보내드려요',
@@ -333,6 +356,37 @@ describe('07 제목 아래 한 줄', () => {
         false,
       ),
     ).toBe('추가 결제가 확인되면 다시 만들어요');
+  });
+
+  it('재제작 추가 금액이 남았으면 그 금액을 입금하라고 말한다 (S15P31D110-348)', () => {
+    const order = at({ status: 'QUEUED' });
+    const pending = {
+      ...order,
+      remakeCharge: {
+        totalKrw: 5000,
+        vatKrw: 500,
+        paidKrw: 0,
+        pending: true,
+        dueDate: '2026-11-18',
+      },
+    };
+    expect(orderSummaryText(pending, false)).toBe(
+      '추가 금액 5,500원을 입금해주세요',
+    );
+    // 일부를 냈으면 남은 금액만
+    expect(
+      orderSummaryText(
+        {
+          ...pending,
+          remakeCharge: { ...pending.remakeCharge, paidKrw: 2000 },
+        },
+        false,
+      ),
+    ).toBe('추가 금액 3,500원을 입금해주세요');
+    // 상세가 최신이 아니면 이미 낸 돈을 다시 내라고 하지 않는다
+    expect(orderSummaryText(pending, false, null, '2026-11-11', false)).toBe(
+      '추가 결제가 확인되면 다시 만들어요',
+    );
   });
 
   it('예상 납기가 있어도 추가 결제를 기다리는 제작 대기는 결제 뒤 다시 만든다고 알린다', () => {
