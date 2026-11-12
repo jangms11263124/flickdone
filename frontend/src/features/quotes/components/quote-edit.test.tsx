@@ -1459,13 +1459,13 @@ describe('QuoteEdit 파일 빼기', () => {
     );
   });
 
-  it('마지막 파일을 빼면 파일 올리기 칸과 "파일을 올려주세요"를 보인다', async () => {
+  it('마지막 파일을 빼면 파일 올리기 칸과 "파일을 올려주세요"를 보인다(칸 제목은 두지 않음, S15P31D110-370)', async () => {
     renderScreen(singleQuote());
     const dialog = await askRemove('bracket.stl');
     fireEvent.click(dialog.getByRole('button', { name: '빼기' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     const pick = await screen.findByRole('button', { name: '파일 선택' });
-    expect(screen.getByText('3D 파일을 올려주세요')).toBeTruthy();
+    expect(screen.queryByText('3D 파일을 올려주세요')).toBeNull();
     expect(screen.getByText('파일을 올려주세요')).toBeTruthy();
     expect(
       (screen.getByRole('button', { name: /견적 받기/ }) as HTMLButtonElement)

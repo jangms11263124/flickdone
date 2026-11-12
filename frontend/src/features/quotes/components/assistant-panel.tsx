@@ -23,7 +23,7 @@ export type AssistantTab = 'chat' | 'conditions';
 export const ASSISTANT_COMPOSER = {
   label: 'AI에게 보낼 글',
   placeholder: '만들고 싶은 모양이나 원하는 조건을 적어주세요',
-  // 키 안내('Enter 보내기 · Shift+Enter 줄바꿈')는 두지 않는다. 보내기 화살표가 같은 일을 보인다 (S15P31D110-344)
+  // 키 안내('Enter 보내기 · Shift+Enter 줄바꿈')는 두지 않는다. 채팅 서비스처럼 Enter로 보낸다 (S15P31D110-344, -370)
   keyHint: false,
 };
 
@@ -33,12 +33,8 @@ export const ASSISTANT_COMPOSER = {
  */
 export const CONDITION_PLACEHOLDER = '원하는 조건을 적어주세요';
 
-/** 눌러서 입력창을 채우는 조건 예시 (docs/screens.md 5장 39 · 46번) */
-export const CONDITION_EXAMPLES = [
-  '흰색으로 5개',
-  '다음 주 금요일까지',
-  '표면은 매끈하게',
-];
+/** 눌러서 입력창을 채우는 조건 예시 (docs/screens.md 5장 39 · 46번). 두 개만 둔다 (S15P31D110-370) */
+export const CONDITION_EXAMPLES = ['흰색으로 5개', '다음 주 금요일까지'];
 
 type AssistantPanelProps = {
   tab: AssistantTab;
@@ -57,6 +53,11 @@ type AssistantPanelProps = {
   conditionsBadge?: ReactNode;
   /** 탭 위에 둘 것 (휴대폰 시트의 손잡이) */
   top?: ReactNode;
+  /**
+   * 칸 전체를 어둡게 덮고 가운데에 둘 것 (비회원 로그인 안내, S15P31D110-370).
+   * 있으면 아래 탭 · 대화 · 입력창은 누르거나 키보드로 갈 수 없다(inert)
+   */
+  overlay?: ReactNode;
   className?: string;
 };
 
@@ -75,6 +76,7 @@ export function AssistantPanel({
   alert,
   conditionsBadge,
   top,
+  overlay,
   className,
 }: Readonly<AssistantPanelProps>) {
   const id = useId();
@@ -88,54 +90,62 @@ export function AssistantPanel({
     <section
       aria-label="AI 대화 · 제작 조건"
       className={cn(
-        'flex min-h-[30rem] flex-col overflow-hidden rounded-board border border-border bg-card lg:min-h-0',
+        'relative flex min-h-[30rem] flex-col overflow-hidden rounded-board border border-border bg-card lg:min-h-0',
         className,
       )}
     >
-      {top}
-      <TabList
-        id={id}
-        label="AI 대화 · 제작 조건"
-        value={tab}
-        onValueChange={onTabChange}
-        onTabClick={focusComposer}
-        tabs={[
-          {
-            value: 'chat',
-            label: (
-              <>
-                <Sparkles className="size-4" aria-hidden="true" />
-                AI 대화
-              </>
-            ),
-          },
-          {
-            value: 'conditions',
-            label: (
-              <>
-                제작 조건
-                {conditionsBadge}
-              </>
-            ),
-          },
-        ]}
-      />
-      <div
-        {...tabPanelProps(id, 'chat', tab === 'chat')}
-        className="flex min-h-0 flex-1 flex-col gap-3 pt-4"
-      >
-        {chat}
+      {/* 덮개가 있으면 아래 내용은 흐리게 두고 누를 수 없게 한다. display: contents라 칸 배치는 그대로다 */}
+      <div inert={Boolean(overlay)} className="contents">
+        {top}
+        <TabList
+          id={id}
+          label="AI 대화 · 제작 조건"
+          value={tab}
+          onValueChange={onTabChange}
+          onTabClick={focusComposer}
+          tabs={[
+            {
+              value: 'chat',
+              label: (
+                <>
+                  <Sparkles className="size-4" aria-hidden="true" />
+                  AI 대화
+                </>
+              ),
+            },
+            {
+              value: 'conditions',
+              label: (
+                <>
+                  제작 조건
+                  {conditionsBadge}
+                </>
+              ),
+            },
+          ]}
+        />
+        <div
+          {...tabPanelProps(id, 'chat', tab === 'chat')}
+          className="flex min-h-0 flex-1 flex-col gap-3 pt-4"
+        >
+          {chat}
+        </div>
+        <ConditionsPanel
+          id={id}
+          active={tab === 'conditions'}
+          conditions={conditions}
+        />
+        {alert && <div className="px-4 pt-3">{alert}</div>}
+        {/* 입력창 받침: 위 구분선과 한 단계 밝은 바탕. 입력창은 제 바탕(카드색)이라 받침 위에 놓인 칸으로 보인다 */}
+        <div className="mt-3 border-t border-border bg-secondary px-4 py-3">
+          {composer}
+        </div>
       </div>
-      <ConditionsPanel
-        id={id}
-        active={tab === 'conditions'}
-        conditions={conditions}
-      />
-      {alert && <div className="px-4 pt-3">{alert}</div>}
-      {/* 입력창 받침: 위 구분선과 한 단계 밝은 바탕. 입력창은 제 바탕(카드색)이라 받침 위에 놓인 칸으로 보인다 */}
-      <div className="mt-3 border-t border-border bg-secondary px-4 pt-3 pb-4">
-        {composer}
-      </div>
+      {overlay && (
+        <div className="absolute inset-0 z-10 grid place-content-center justify-items-center gap-4 bg-background/75 px-6 text-center backdrop-blur-[2px]">
+          {overlay}
+        </div>
+      )}
     </section>
   );
 }

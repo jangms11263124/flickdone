@@ -1,11 +1,9 @@
 'use client';
 
-import { useId, useState, type ReactNode } from 'react';
-import { ChatComposer } from '@/components/chat/chat-composer';
+import { useId, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Sentences } from '@/components/ui/sentences';
-import { MAX_MODEL_TEXT, type ModelInterpretation } from '../api/contract';
-import { joinTexts } from '../utils/sent-texts';
+import type { ModelInterpretation } from '../api/contract';
 
 /** 하지 않는 요청의 이유 코드별 제목 (계약 3장 UNSUPPORTED, 안전 검사 거절은 S15P31D110-227에서 이름 확정) */
 const UNSUPPORTED_TITLE: Record<string, string> = {
@@ -15,12 +13,12 @@ const UNSUPPORTED_TITLE: Record<string, string> = {
   CONTENT_REJECTED: '만들 수 없는 요청이에요',
 };
 
-const cardClassName =
-  'grid gap-4 rounded-card border border-border bg-card p-4';
+/** AI 글은 상자 없이 글만 둔다 (S15P31D110-370) */
+const frameClassName = 'grid gap-3';
 
 /**
  * 해석 결과가 만들기가 아닐 때의 AI 대화 카드 (BE 화면 흐름 문서 ② 분기, 와이어프레임에는 되물음 · 안전 거절이 없음).
- * - 되물음(NEEDS_CLARIFICATION): 질문 1~3개와 답 칸. 처음 글에 답을 덧붙여 다시 해석한다
+ * - 되물음(NEEDS_CLARIFICATION): 질문 1~3개. 아래 입력창에 쓴 답을 처음 글에 덧붙여 다시 해석한다
  * - 하지 않는 요청(UNSUPPORTED): 이유별 제목과 안내. 색 · 조건 요청이면 제작 조건으로 보낸다.
  *   안전 검사 거절도 여기로 와서 버튼 없이 안내만 둔다
  * 글을 고치려면 아래 입력창에 쓴다('글 고치기' 없음)
@@ -28,16 +26,9 @@ const cardClassName =
  */
 export function GenReply({
   interpretation,
-  text,
-  onAnswer,
-  answering = false,
   onOpenConditions,
 }: Readonly<{
   interpretation: ModelInterpretation;
-  /** 처음 보낸 글. 답을 덧붙인 길이를 본다 */
-  text: string;
-  onAnswer: (reply: string) => void;
-  answering?: boolean;
   /**
    * 색 · 조건 요청일 때 제작 조건 탭으로 보낸다 (02 탭이 붙으면 S15P31D110-236에서 잇는다).
    * 색은 그 탭의 재질 · 후가공(도색)에서 정한다
@@ -45,14 +36,7 @@ export function GenReply({
   onOpenConditions?: () => void;
 }>) {
   if (interpretation.kind === 'NEEDS_CLARIFICATION') {
-    return (
-      <ClarifyCard
-        questions={interpretation.questionsKo}
-        text={text}
-        onAnswer={onAnswer}
-        answering={answering}
-      />
-    );
+    return <ClarifyCard questions={interpretation.questionsKo} />;
   }
   const warning = interpretation.warnings[0];
   const code = warning?.code ?? '';
@@ -87,8 +71,8 @@ function ReplyFrame({
 }: Readonly<{ title: string; children: ReactNode }>) {
   const titleId = useId();
   return (
-    <section aria-labelledby={titleId} className={cardClassName}>
-      <h3 id={titleId} className="text-title font-semibold">
+    <section aria-labelledby={titleId} className={frameClassName}>
+      <h3 id={titleId} className="text-label font-semibold text-foreground">
         {title}
       </h3>
       {children}
@@ -97,32 +81,11 @@ function ReplyFrame({
 }
 
 /**
- * 되물음: 질문 목록과 답 칸. 답 칸은 아래 입력창과 같은 부품이라 키도 같다
- * (Enter · Ctrl/⌘+Enter 보내기, Shift+Enter 줄바꿈, 보낼 답이 있을 때만 보내기 버튼, docs/screens.md 5장 105번)
+ * 되물음: 질문 목록만 둔다. 답은 아래 입력창에 쓰면 처음 글에 덧붙여 다시 읽는다(카드 안에 입력창을 또 두지 않음, S15P31D110-370)
  */
-function ClarifyCard({
-  questions,
-  text,
-  onAnswer,
-  answering,
-}: Readonly<{
-  questions: string[];
-  text: string;
-  onAnswer: (reply: string) => void;
-  answering: boolean;
-}>) {
-  const [reply, setReply] = useState('');
-  const [error, setError] = useState<string | null>(null);
+function ClarifyCard({ questions }: Readonly<{ questions: string[] }>) {
   // 같은 질문이 두 번 와도 한 번만 보인다 (목록 key가 겹치지 않게)
   const unique = [...new Set(questions)];
-  const send = (answer: string) => {
-    // 처음 글에 덧붙여 보내므로 합친 길이를 본다
-    if (joinTexts([text, answer]).length > MAX_MODEL_TEXT) {
-      setError('답을 더 짧게 써주세요');
-      return;
-    }
-    onAnswer(answer);
-  };
   return (
     <ReplyFrame title="조금 더 알려주세요">
       <ul className="grid list-disc gap-1 pl-5 text-label">
@@ -132,19 +95,6 @@ function ClarifyCard({
           </li>
         ))}
       </ul>
-      <ChatComposer
-        label="답"
-        placeholder="예: 하얀 고양이, 앉아 있는 모습으로 해주세요"
-        keyHint
-        value={reply}
-        onValueChange={(next) => {
-          setReply(next);
-          setError(null);
-        }}
-        onSend={send}
-        error={error}
-        sending={answering}
-      />
     </ReplyFrame>
   );
 }

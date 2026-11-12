@@ -147,4 +147,20 @@ describe('ChatComposer', () => {
     fireEvent.keyDown(input(), { key: 'Enter' });
     expect(onSend).not.toHaveBeenCalled();
   });
+
+  it('키보드 화면은 보내기 화살표를 숨기고 Enter 표시(읽지 않는 그림)를 두며, 터치 화면만 화살표로 보낸다 (S15P31D110-370)', () => {
+    const { container } = render(
+      <ChatComposer
+        value=""
+        onValueChange={vi.fn()}
+        onSend={vi.fn()}
+        label="글"
+      />,
+    );
+
+    expect(sendButton().className).toContain('pointer-fine:hidden');
+    const mark = container.querySelector('svg.lucide-corner-down-left');
+    expect(mark?.getAttribute('aria-hidden')).toBe('true');
+    expect(mark?.getAttribute('class')).toContain('pointer-fine:block');
+  });
 });

@@ -102,8 +102,6 @@ export function GenChat({
       {state.step === 'reply' && !held && (
         <GenReply
           interpretation={state.interpretation}
-          text={state.text}
-          onAnswer={(reply) => void flow.appendText(reply)}
           onOpenConditions={onOpenConditions}
         />
       )}

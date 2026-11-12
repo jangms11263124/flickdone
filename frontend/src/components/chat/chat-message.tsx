@@ -26,13 +26,13 @@ type ChatCardProps = {
   title?: ReactNode;
   /** 제목 줄 오른쪽 (파일 이름 · 링크 등) */
   aside?: ReactNode;
-  /** quiet: 바탕 · 테두리 없이 글만 (덧붙이는 안내) */
+  /** quiet: 덧붙이는 안내 (위아래를 조금 띄운다) */
   tone?: 'default' | 'quiet';
   children?: ReactNode;
   className?: string;
 };
 
-/** AI가 보여 주는 카드 (와이어프레임 v1.1 02 인사 · 채운 조건 · 되물음). 제목 없이 본문만 써도 된다 */
+/** AI가 보여 주는 글 (와이어프레임 v1.1 02 인사 · 채운 조건 · 되물음). 상자 없이 제목 · 본문만 둔다. 제목 없이 본문만 써도 된다 */
 export function ChatCard({
   icon,
   title,
@@ -45,9 +45,9 @@ export function ChatCard({
   return (
     <div
       className={cn(
-        // 칸(카드) 안에 또 테두리 카드를 겹치지 않는다. 기본은 바탕만 있는 말풍선, quiet는 틀 없는 글 (Impeccable nested-cards)
+        // AI 글은 상자 없이 글만 둔다(고객 말풍선과 나뉘어 보이게, S15P31D110-370). quiet는 덧붙이는 안내라 조금 띄운다
         'grid gap-2.5 text-label',
-        tone === 'default' ? 'rounded-card bg-secondary p-4' : 'px-1 py-2',
+        tone === 'quiet' && 'px-1 py-2',
         className,
       )}
     >

@@ -160,7 +160,7 @@ export function FileTabs({
                 onSelect: onAdd,
                 disabled: addDisabled,
               },
-              { id: 'text', label: '말로 만들기', onSelect: onAddText },
+              { id: 'text', label: '대화로 만들기', onSelect: onAddText },
             ]}
           />
         ) : (

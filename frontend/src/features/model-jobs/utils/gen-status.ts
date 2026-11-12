@@ -5,7 +5,7 @@ import { jobPhase } from './job-progress';
 import type { ModelVersion } from './model-versions';
 
 /** 말로 만들기 모델 칩 이름이 아직 없을 때 (대상 이름을 모르면) */
-export const GEN_CHIP_NAME = '말로 만들기';
+export const GEN_CHIP_NAME = '대화로 만들기';
 
 /**
  * 02 말로 만들기 모델 칩의 상태 (와이어프레임 v1.1 모델 칩 "아기 고양이 키링 · 확인 필요" · "확정 필요",
