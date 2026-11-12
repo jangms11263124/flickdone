@@ -253,7 +253,7 @@ class PullWorker:
         except JobStopped:
             # 받은 시점에 이미 점유 기한이 지났다. 아무 일도 하지 않고 서버 감시기에 맡긴다.
             log_event(
-                claim, None, "STOPPED", self.clock() - began, reason="LEASE_EXPIRED"
+                claim, None, "STOPPED", self.clock() - began, reason=heartbeat.reason
             )
             raise
         with heartbeat as monitor:

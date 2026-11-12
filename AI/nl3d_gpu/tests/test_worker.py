@@ -484,6 +484,29 @@ class WorkerTests(unittest.TestCase):
             [("CLAIMED", None), ("STOPPED", "LEASE_EXPIRED")],
         )
 
+    def test_lease_expiring_during_job_logs_reason(self):
+        now = [0.0]
+        trellis = self.parts.host.models["trellis"]
+        original = trellis.run
+
+        def slow(*args, **kwargs):
+            now[0] += 1000  # 3D 생성 중 점유 기한(90초)이 지난다.
+            return original(*args, **kwargs)
+
+        trellis.run = slow
+        self.state.claims.append((200, claimed()))
+        worker = PullWorker(
+            self.config, self.parts, clock=lambda: now[0], sleep=lambda _: None
+        )
+        with redirect_stdout(self.output):
+            self.assertEqual(worker.run(once=True), 0)
+        stopped = [e for e in self.events() if e["result"] == "STOPPED"]
+        self.assertEqual(
+            [(e["stage"], e.get("reason")) for e in stopped],
+            [("BUILDING_3D", "LEASE_EXPIRED")],
+        )
+        self.assertEqual(self.requests("fail") + self.requests("complete"), [])
+
     def test_claim_auth_errors_are_configuration_exit(self):
         for status in (401, 403):
             self.state.claims.append((status, {}))
@@ -513,9 +536,11 @@ class WorkerTests(unittest.TestCase):
         monitor = Heartbeat(api, claimed(), 0, clock=lambda: clock[0])
         monitor.renew()
         self.assertEqual(monitor.deadline, 100)
+        self.assertIsNone(monitor.reason)
         clock[0] = 101
         with self.assertRaises(JobStopped):
             monitor.check()
+        self.assertEqual(monitor.reason, "LEASE_EXPIRED")
 
     def test_failed_heartbeats_never_extend_logical_deadline(self):
         clock = [0.0]
