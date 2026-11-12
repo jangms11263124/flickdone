@@ -9,6 +9,7 @@ import {
   publicExhibitResponseSchema,
   publicExhibitsResponseSchema,
 } from '../src/exhibits/exhibits.schema';
+import { PUBLIC_IP_LIMIT } from '../src/exhibits/exhibits.service';
 import {
   ObjectStorage,
   StorageUnavailableError,
@@ -143,7 +144,8 @@ describeIfDb('작품 음성 안내 API (e2e)', () => {
     );
 
     it('6. IP당 한도를 넘으면 429', async () => {
-      for (let i = 0; i < 60; i++) await lookup(1).expect(404);
+      for (let i = 0; i < PUBLIC_IP_LIMIT.count; i++)
+        await lookup(1).expect(404);
       const res = await lookup(1).expect(429);
       expect(code(res)).toBe('RATE_LIMITED');
     });
