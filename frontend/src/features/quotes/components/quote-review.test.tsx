@@ -527,6 +527,7 @@ describe('QuoteReview 검토 이유 (DFM, docs/ui-rules.md 5.12)', () => {
   const OVERHANG = dfmCheck({
     ruleCode: 'OVERHANG',
     verdict: 'WARN',
+    ackRequired: true,
     measured: 0.41,
     threshold: 0.3,
     explanation:
@@ -599,6 +600,27 @@ describe('QuoteReview 검토 이유 (DFM, docs/ui-rules.md 5.12)', () => {
     expect(within(row).queryByRole('list', { name: '검토 이유' })).toBeNull();
   });
 
+  it('동의가 필요 없는 경고(ackRequired=false)는 노란 경고 대신 흐린 안내 (S15P31D110-368)', () => {
+    const FEATURE = dfmCheck({ ruleCode: 'MIN_FEATURE', verdict: 'WARN' });
+    render(
+      <QuoteReview
+        quote={dfmReview([sheetItem(1), judged(2, 'FAIL', [WALL, FEATURE])])}
+        names={null}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '검토 이유 보기' }));
+
+    const issues = within(
+      screen.getByRole('list', { name: '검토 이유' }),
+    ).getAllByRole('listitem');
+    expect(issues.map((issue) => issue.firstElementChild?.textContent)).toEqual(
+      ['최소 벽 두께제작 어려움', '미세 피처안내'],
+    );
+    const label = within(issues[1]).getByText('안내');
+    expect(label.className).toContain('text-muted-foreground');
+    expect(label.className).not.toContain('text-warning');
+  });
+
   it('펼칠 규칙 없이 판정만 있으면 검토 대상 아래 한 줄로 바로 알린다', () => {
     render(
       <QuoteReview
@@ -635,6 +657,7 @@ describe('QuoteReview 검토 이유 (DFM, docs/ui-rules.md 5.12)', () => {
     const cavity = dfmCheck({
       ruleCode: 'ENCLOSED_CAVITY',
       verdict: 'WARN',
+      ackRequired: true,
       measured: 1,
       threshold: 0,
       explanation: '',

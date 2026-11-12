@@ -89,6 +89,15 @@ export function warnCount(dfm: ItemDfm) {
   return dfm.checks.filter((check) => check.verdict === 'WARN').length;
 }
 
+/**
+ * WARN 규칙이 있고 모두 주문 동의가 필요 없음(ackRequired=false). 고객 품목 배지를 '경고' 대신 '안내'로 둔다.
+ * WARN 규칙이 하나도 없으면(판정만 WARN) 근거가 없어 false, 그대로 '경고' (S15P31D110-368)
+ */
+export function dfmNoticeOnly(dfm: ItemDfm) {
+  const warns = dfm.checks.filter((check) => check.verdict === 'WARN');
+  return warns.length > 0 && warns.every((check) => !check.ackRequired);
+}
+
 const DFM_RULE_NAMES: Record<DfmCheck['ruleCode'], string> = {
   BUILD_VOLUME: '빌드 사이즈',
   MESH_ERROR: '메시 오류',
