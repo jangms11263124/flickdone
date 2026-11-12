@@ -308,7 +308,10 @@ function totalNotices(
     });
   }
   if (expected && requestedDueDate && expected > requestedDueDate) {
-    notices.push({ text: '희망 수령일보다 늦어요', className: 'text-warning' });
+    notices.push({
+      text: '예상 납기가 희망 수령일보다 늦어 일정 확인이 필요해요',
+      className: 'text-warning',
+    });
   }
   return notices;
 }

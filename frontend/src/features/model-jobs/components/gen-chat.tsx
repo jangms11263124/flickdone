@@ -20,6 +20,7 @@ type Proceed = {
   proceed: (jobId: string) => void;
   accepting: boolean;
   error: string | null;
+  inFooter?: boolean;
 };
 
 /**
@@ -82,6 +83,7 @@ export function GenChat({
             selected={selected}
             onSelect={flow.select}
             onProceed={proceed?.proceed}
+            showProceed={!proceed?.inFooter}
             proceeding={proceed?.accepting}
             proceedError={proceed?.error}
             // 다른 모양을 만드는 동안은 진행하지 않는다(다 만들면 고른 모양이 바뀐다)

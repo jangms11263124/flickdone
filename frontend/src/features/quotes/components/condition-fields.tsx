@@ -143,38 +143,43 @@ export function PrecisionField({
   const material = materials.find((m) => m.code === options.materialCode);
   if (!material?.layerHeightsMm.includes(HIGH_PRECISION_MM)) return null;
   return (
-    <label
-      className={cn(
-        choiceClassName,
-        'inline-flex min-h-11 items-center gap-2 justify-self-start px-3.5 text-label',
-        describe ? 'rounded-card py-2' : 'rounded-button',
-      )}
-    >
-      <Checkbox
-        focusRing={false}
-        aria-describedby={describe ? hintId : undefined}
-        checked={options.layerHeightMm === HIGH_PRECISION_MM}
-        onChange={(event) =>
-          onChange({
-            layerHeightMm: event.currentTarget.checked
-              ? HIGH_PRECISION_MM
-              : null,
-          })
-        }
-        disabled={disabled}
-      />
-      <span className="grid">
-        <span className="flex items-center gap-2">
-          고정밀 출력
-          {badge}
-        </span>
-        {describe && (
-          <span id={hintId} className="text-caption text-muted-foreground">
-            0.05mm로 얇게 쌓아 표면이 더 매끈해요
-          </span>
+    <fieldset className="grid gap-2 border-t border-border pt-3">
+      <legend className="float-left w-full text-caption font-semibold text-muted-foreground">
+        추가 옵션
+      </legend>
+      <label
+        className={cn(
+          choiceClassName,
+          'inline-flex min-h-11 items-center gap-2 justify-self-start px-3.5 text-label',
+          describe ? 'rounded-card py-2' : 'rounded-button',
         )}
-      </span>
-    </label>
+      >
+        <Checkbox
+          focusRing={false}
+          aria-describedby={describe ? hintId : undefined}
+          checked={options.layerHeightMm === HIGH_PRECISION_MM}
+          onChange={(event) =>
+            onChange({
+              layerHeightMm: event.currentTarget.checked
+                ? HIGH_PRECISION_MM
+                : null,
+            })
+          }
+          disabled={disabled}
+        />
+        <span className="grid">
+          <span className="flex items-center gap-2">
+            고정밀 출력
+            {badge}
+          </span>
+          {describe && (
+            <span id={hintId} className="text-caption text-muted-foreground">
+              0.05mm로 얇게 쌓아 표면이 더 매끈해요
+            </span>
+          )}
+        </span>
+      </label>
+    </fieldset>
   );
 }
 

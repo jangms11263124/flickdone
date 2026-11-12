@@ -522,6 +522,7 @@ function QuoteEditBody({
             : `${summary.text} · ${genState.todo}`,
       }
     : summary;
+  const genTarget = flow.versions[flow.selected] ?? flow.versions[0];
   // 아래 바 상태 줄이 글 한 줄이면 넓은 화면에서 요약 줄 아래로 내린다(요약 줄이 없으면 그대로)
   const statusBelow =
     selected !== undefined &&
@@ -889,6 +890,16 @@ function QuoteEditBody({
                 />
               </div>
 
+              {unit === 'INCH' && (
+                <p
+                  role="status"
+                  className="border-t border-border px-4 py-2 text-caption text-muted-foreground"
+                >
+                  다음에 추가하는 파일은 inch로 읽어요 (1inch = 25.4mm). 현재
+                  파일의 단위를 고치려면 해당 파일을 다시 올려주세요.
+                </p>
+              )}
+
               {uploads.items.length > 0 && (
                 <div className="shrink-0 border-t border-border p-4">
                   <UploadList
@@ -909,7 +920,7 @@ function QuoteEditBody({
           className={
             genView
               ? cn(
-                  'max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-30 max-md:min-h-0 max-md:rounded-t-board max-md:rounded-b-none max-md:border-x-0 max-md:border-b-0 max-md:shadow-dialog lg:h-[clamp(28rem,calc(100dvh-17.125rem),52rem)]',
+                  'max-md:fixed max-md:inset-x-0 max-md:bottom-20 max-md:z-30 max-md:max-h-[calc(100dvh-5rem)] max-md:min-h-0 max-md:rounded-t-board max-md:rounded-b-none max-md:border-x-0 max-md:border-b-0 max-md:shadow-dialog lg:h-[clamp(28rem,calc(100dvh-17.125rem),52rem)]',
                   sheetOpen ? 'max-md:h-[85dvh]' : 'max-md:h-[40dvh]',
                 )
               : 'max-md:-mx-4 max-md:min-h-0 max-md:rounded-none max-md:border-0 max-md:bg-background lg:h-[clamp(28rem,calc(100dvh-17.125rem),52rem)]'
@@ -960,6 +971,7 @@ function QuoteEditBody({
                         proceed: (jobId) => void gen.accept.proceed(jobId),
                         accepting: gen.accept.accepting,
                         error: gen.accept.error,
+                        inFooter: true,
                       }}
                       onOpenConditions={() => setChosenTab('conditions')}
                       onStartOver={() => {
@@ -1081,6 +1093,11 @@ function QuoteEditBody({
                     materials={catalog.materials}
                     finishes={catalog.finishes}
                     dueDate={quote.requestedDueDate}
+                    expectedDueDate={
+                      totalView?.kind === 'total' && !totalView.summary.partial
+                        ? totalView.summary.expectedDueDate
+                        : null
+                    }
                     onChange={(patch) => editItem(selected, patch)}
                     onDueDateChange={editDueDate}
                     onApplyToAll={items.length > 1 ? applyToAll : undefined}
@@ -1179,8 +1196,9 @@ function QuoteEditBody({
           // 첫 화면에 조건이 보이게 하려는 것이다. 자세히를 펼치거나 '다음 모델'이 있으면 전처럼 줄을 나눈다
           footerRow &&
             'max-lg:grid-cols-[minmax(0,1fr)_auto] max-lg:items-center',
-          // 휴대폰에서 말로 만드는 칩을 보는 동안은 시트가 아래를 쓴다. 그동안 견적 받기는 막혀 있다(모양을 확정해야 받는다)
-          genView && 'max-md:hidden',
+          // 휴대폰에서도 모양 확정과 견적 받기를 고정 하단 바에 둔다
+          genView &&
+            'max-md:fixed max-md:inset-x-0 max-md:z-40 max-md:min-h-20 max-md:bg-background max-md:px-4',
         )}
       >
         {/* 좁은 화면에서는 요약 줄을 읽는 사람에게만 남긴다(바로 위 조건 칸과 같은 내용) */}
@@ -1207,6 +1225,13 @@ function QuoteEditBody({
         <FinalizeStatus
           summary={finalSummary}
           review={review}
+          dueDateReview={
+            totalView?.kind === 'total' &&
+            !totalView.summary.partial &&
+            !!totalView.summary.expectedDueDate &&
+            !!quote.requestedDueDate &&
+            totalView.summary.expectedDueDate > quote.requestedDueDate
+          }
           checkFailed={estimate.checkFailed}
           specNote={
             spec.unread && !ai.limitReached
@@ -1215,12 +1240,13 @@ function QuoteEditBody({
           }
           compact={!detailOpen}
           className={cn(
+            genView && 'sr-only',
             footerRow && 'max-lg:col-span-full',
             statusBelow && 'lg:col-start-1 lg:row-start-3',
           )}
         />
         <EstimateTotal
-          view={totalView}
+          view={genView ? null : totalView}
           onRetry={estimate.retry}
           requestedDueDate={quote.requestedDueDate}
           open={detailOpen}
@@ -1234,13 +1260,27 @@ function QuoteEditBody({
           className={cn(
             'grid gap-2 lg:col-start-4 lg:flex',
             // 좁은 화면은 두 버튼을 같은 폭으로 나눈다 (docs/ui-rules.md 7.2)
-            items.length > 1 && 'grid-cols-2',
+            (items.length > 1 || (genView && genTarget)) && 'grid-cols-2',
             footerRow && 'max-lg:col-start-2',
             statusBelow && 'lg:row-span-2 lg:row-start-2',
           )}
         >
           {/* 파일이 하나면 넘어갈 모델이 없어 두지 않는다 */}
-          {items.length > 1 && <Button onClick={goNext}>다음 모델</Button>}
+          {genView && genTarget && (
+            <Button
+              variant="primary"
+              onClick={() => void gen.accept.proceed(genTarget.job.jobId)}
+              loading={gen.accept.accepting}
+              loadingText="견적에 넣는 중"
+              disabled={genMaking || flow.state.step === 'interpreting'}
+            >
+              이 모양으로 진행
+              <ArrowRight aria-hidden="true" />
+            </Button>
+          )}
+          {!genView && items.length > 1 && (
+            <Button onClick={goNext}>다음 모델</Button>
+          )}
           <Button
             variant="primary"
             onClick={gate.request}

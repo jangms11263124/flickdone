@@ -9,6 +9,16 @@ const NOTICE =
 afterEach(cleanup);
 
 describe('FinalizeStatus', () => {
+  it('예상 납기가 희망 수령일보다 늦어 검토하면 빠른 희망 수령일 태그를 표시한다', () => {
+    render(
+      <FinalizeStatus
+        summary={{ allReady: true, hasNote: false, text: '준비됨' }}
+        review={{ notice: NOTICE, itemNos: new Set() }}
+        dueDateReview
+      />,
+    );
+    expect(screen.getByText('빠른 희망 수령일 · 일정 확인')).toBeTruthy();
+  });
   it('준비되지 않은 파일이 있으면 파일 준비 상태를 보인다', () => {
     render(
       <FinalizeStatus
