@@ -21,8 +21,13 @@ const LOOKUP_12 = 'GET /api/v1/exhibits/12';
 const exhibit: PublicExhibit = {
   number: 12,
   title: '물레방아',
+  artist: null,
   description: '나무로 만든 물레방아예요. 손으로 돌려보세요.',
   audioUrl: 'https://storage.test/exhibits/a.mp3?get',
+  imageUrl: null,
+  modelUrl: null,
+  modelFormat: null,
+  orderable: false,
 };
 
 /** 크롬의 webkitSpeechRecognition 흉내. 시작한 인식기를 모아 두고 마지막 것을 밖에서 움직인다 */

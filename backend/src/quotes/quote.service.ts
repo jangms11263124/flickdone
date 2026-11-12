@@ -376,6 +376,9 @@ export class QuoteService {
           status: LISTED_STATUS,
           revisionNo: s.quotes.currentRevisionNo,
           itemsCount: sql<number>`(SELECT count(*)::int FROM ${s.quoteItems} WHERE ${s.quoteItems.quoteId} = ${s.quotes.id} AND ${s.quoteItems.removedAt} IS NULL)`,
+          fileNames: sql<
+            (string | null)[]
+          >`(SELECT coalesce(json_agg(f.original_name ORDER BY qi.item_no), '[]'::json) FROM ${s.quoteItems} qi JOIN ${s.uploadedFiles} f ON f.id = qi.file_id WHERE qi.quote_id = ${s.quotes.id} AND qi.removed_at IS NULL)`,
           total: s.quoteRevisions.totalKrw,
           vat: s.quoteRevisions.vatKrw,
           expiresAt: s.quotes.expiresAt,

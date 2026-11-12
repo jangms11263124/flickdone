@@ -117,6 +117,7 @@ describe('QuoteHistory', () => {
         .map((cell) => cell.textContent),
     ).toEqual([
       '견적번호',
+      '파일 이름',
       '상태',
       '생성일',
       '유효기간',
@@ -161,7 +162,7 @@ describe('QuoteHistory', () => {
         .getByRole('link', { name: 'Q-DRAFT 이어 하기' })
         .getAttribute('href'),
     ).toBe('/quotes/Q-DRAFT/edit');
-    expect(within(draft).getAllByText('없음')).toHaveLength(2);
+    expect(within(draft).getAllByText('없음')).toHaveLength(3);
     expect(draft.textContent).not.toContain('번째');
 
     // 할 일이 없는 견적(검토 중 · 주문 완료)은 버튼 없이 견적번호로만 연다
@@ -600,4 +601,18 @@ describe('DiscardQuoteDialog 다시 열기 (S15P31D110-300)', () => {
     dialog = await screen.findByRole('dialog');
     expect(within(dialog).queryByRole('alert')).toBeNull();
   });
+});
+
+it('견적번호 옆 열과 모바일 카드에 여러 파일 이름을 보인다', async () => {
+  backend([
+    quote('Q-FILES', { fileNames: ['bracket.stl', 'housing.obj', null] }),
+  ]);
+  render(<QuoteHistory />);
+  const header = await screen.findByRole('columnheader', { name: '파일 이름' });
+  expect(header.previousElementSibling?.textContent).toBe('견적번호');
+  await waitFor(() =>
+    expect(
+      screen.getAllByText('bracket.stl, housing.obj, 이름 없는 파일').length,
+    ).toBeGreaterThanOrEqual(2),
+  );
 });

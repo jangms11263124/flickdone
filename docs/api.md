@@ -561,7 +561,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 ```
 
 - `status`: 기한이 지난 `QUOTED`는 만료 작업 전이어도 `EXPIRED`로 보여 주고, `status` 조건도 이 기준 ([ERD 설계서](./erd.md) 4.17)
-- `revisionNo`: 현재 리비전, 확정 전(`DRAFT`)은 `null`. `itemsCount`: 뺀 품목 제외
+- `revisionNo`: 현재 리비전, 확정 전(`DRAFT`)은 `null`. `itemsCount`: 뺀 품목 제외. `fileNames`: 같은 품목의 파일 이름 배열(품목 번호순, 보관 기간 만료로 이름이 없으면 null)
 - `totalWithVat`: 가격이 확정된 `QUOTED`·`ACCEPTED`·`EXPIRED`만 현재 리비전의 공급가 + 부가세. `DRAFT`·`IN_REVIEW`·`REJECTED`는 `null`(일부 품목에 가격이 없을 수 있음)
 - `orderNo`: 이 견적으로 한 주문 번호(견적 1장은 주문 1번만). 주문하지 않았으면 `null` (S15P31D110-286)
 
