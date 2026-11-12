@@ -34,6 +34,11 @@ export type ModelViewerProps = {
    */
   holdModel?: ViewerModel | null;
   holding?: boolean;
+  /**
+   * 파일 1단위가 몇 mm인지 (mm 1, inch 25.4). 서버 치수(dimensionsMm)가 아직 없을 때 파일 좌표 크기에 곱해 바닥 눈금을 깐다.
+   * 서버에 올리는 중인 첫 화면 미리보기가 쓴다 (S15P31D110-370)
+   */
+  sourceUnitMm?: number;
   /** 뷰어 왼쪽 위 모서리에 둘 단추 (오른쪽 위는 '시점 초기화') */
   corner?: ReactNode;
   className?: string;

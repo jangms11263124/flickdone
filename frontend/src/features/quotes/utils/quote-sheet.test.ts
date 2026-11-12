@@ -8,6 +8,7 @@ import type {
 import {
   customerMeasureText,
   dfmMeasureText,
+  dfmNoticeOnly,
   dfmRuleName,
   operatorDfmRuleName,
   explanationsUpdated,
@@ -193,6 +194,18 @@ describe('견적서 표시', () => {
         ],
       }),
     ).toBe(2);
+  });
+
+  it('WARN이 있고 모두 동의가 필요 없을 때만 안내 품목 (S15P31D110-368)', () => {
+    const dfm = (checks: DfmCheck[]) => ({ verdict: 'WARN' as const, checks });
+    expect(dfmNoticeOnly(dfm([check({}), check({ verdict: 'PASS' })]))).toBe(
+      true,
+    );
+    expect(dfmNoticeOnly(dfm([check({}), check({ ackRequired: true })]))).toBe(
+      false,
+    );
+    expect(dfmNoticeOnly(dfm([]))).toBe(false);
+    expect(dfmNoticeOnly(dfm([check({ verdict: 'PASS' })]))).toBe(false);
   });
 });
 

@@ -356,10 +356,13 @@ const ISSUE_TONE: Record<DfmCheck['verdict'], string> = {
 
 /**
  * 펼친 규칙 하나: 이름 옆 판정(배지 바탕 없이 작은 색 글자) · 측정/기준 · 설명. 05 검사 칸과 같은 이름 · 값 · 설명이다.
+ * 동의가 필요 없는 경고(ackRequired=false)는 05처럼 흐린 '안내' (S15P31D110-368).
  * 설명이 비어 오면(옛 자료) 그 줄을 뺀다
  */
 function ReviewIssue({ check }: { check: DfmCheck }) {
   const measure = customerMeasureText(check);
+  const shown = dfmCheckDisplay(check.verdict, 'customer', check.ackRequired);
+  const notice = shown.tone === 'muted';
   return (
     <li className="grid gap-0.5">
       <p className="flex flex-wrap items-baseline gap-x-2 text-label">
@@ -367,10 +370,10 @@ function ReviewIssue({ check }: { check: DfmCheck }) {
         <span
           className={cn(
             'text-caption font-semibold',
-            ISSUE_TONE[check.verdict],
+            notice ? 'text-muted-foreground' : ISSUE_TONE[check.verdict],
           )}
         >
-          {dfmCheckDisplay(check.verdict).label}
+          {shown.label}
         </span>
       </p>
       {measure && (

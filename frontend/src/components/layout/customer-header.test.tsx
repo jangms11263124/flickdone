@@ -201,35 +201,33 @@ describe('CustomerHeader 계정 메뉴', () => {
   });
 
   it.each(['/login', '/signup', '/password-reset'])(
-    '비회원이 %s에 있으면 카드와 겹치는 로그인을 두지 않고, 휴대폰 메뉴의 빈 칸도 그리지 않는다',
+    '비회원이 %s에 있으면 카드와 겹치는 로그인을 두지 않는다',
     (pathname) => {
       useSessionStore.setState({ status: 'guest', user: null });
       nav.pathname = pathname;
-      const { container } = render(<CustomerHeader />);
+      render(<CustomerHeader />);
 
       expect(
         screen.queryAllByRole('link', { name: '로그인', hidden: true }),
       ).toHaveLength(0);
-      // 휴대폰 메뉴: 주 메뉴만 남는다
-      const menuId = container
-        .querySelector('button[aria-controls]')
-        ?.getAttribute('aria-controls');
-      const menu = menuId ? document.getElementById(menuId) : null;
-      expect(menu?.children).toHaveLength(1);
     },
   );
 
-  it('비회원은 주 메뉴와 로그인을 그대로 두고(넓은 화면 · 휴대폰 메뉴에 하나씩), 내 계정은 없다', () => {
+  it('비회원은 로그인 하나만 두고 주 메뉴 · 메뉴 버튼 · 내 계정은 없다 (S15P31D110-370)', () => {
     useSessionStore.setState({ status: 'guest', user: null });
     nav.pathname = '/quote/new';
     render(<CustomerHeader />);
 
     const links = screen.getAllByRole('link', { name: '로그인', hidden: true });
-    expect(links).toHaveLength(2);
+    expect(links).toHaveLength(1);
     expect(links[0].getAttribute('href')).toBe('/login');
     expect(
-      screen.getAllByRole('link', { name: '견적 받기', hidden: true }),
-    ).toHaveLength(2);
+      screen.queryAllByRole('link', { name: '견적 받기', hidden: true }),
+    ).toHaveLength(0);
+    expect(
+      screen.queryAllByRole('link', { name: '내 주문 · 견적', hidden: true }),
+    ).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: '메뉴 열기' })).toBeNull();
     expect(screen.queryByRole('button', { name: '내 계정' })).toBeNull();
   });
 

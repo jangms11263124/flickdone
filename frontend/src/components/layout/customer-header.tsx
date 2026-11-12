@@ -20,11 +20,9 @@ import {
   FilePenLine,
   FilePlus,
   LogOut,
-  Menu,
   UserRound,
-  X,
 } from 'lucide-react';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button';
 import { Sentences } from '@/components/ui/sentences';
 import { ThemeSelect } from '@/features/theme/theme-select';
 import { useSession } from '@/features/auth/hooks/use-session';
@@ -66,7 +64,7 @@ const NAV_ICONS: Record<CustomerNavItem['key'], typeof FilePlus> = {
 /**
  * 고객 헤더 (01 ~ 08, docs/screens.md 2장). 로고와 계정 메뉴만 둔다 (docs/ui-rules.md 3.20).
  * 로그인하면 '내 계정' 하나를 눌러 견적 받기 · 만들던 견적 · 내 주문 · 견적 · 내 정보 · 로그아웃을 펼친다.
- * 비회원은 주 메뉴와 '로그인'을 그대로 두고, 휴대폰(md 미만)은 메뉴 버튼으로 여닫는다.
+ * 비회원은 '로그인'만 둔다. 견적 받기는 홈 · 로그인 화면에서 들어오고, 내 주문 · 견적은 로그인해야 보여 메뉴로 두지 않는다 (S15P31D110-370).
  * 로그인 · 가입 · 비밀번호 찾기에서는 카드가 그 화면의 할 일이라 '로그인'을 두지 않는다 (docs/ui-rules.md 3.16).
  * 동적 경로(/orders/[orderNo] 등)는 주소가 요청 때 정해져 미리 렌더링할 때는 로고만 있는 헤더를 둔다 (Cache Components)
  */
@@ -183,7 +181,7 @@ function CustomerHeaderContent() {
     }
   };
 
-  // 로그인한 사람(내 계정 메뉴) · 비회원(주 메뉴 · 로그인). 세션을 확인하는 동안은 둘 다 아니다
+  // 로그인한 사람(내 계정 메뉴) · 비회원(로그인). 세션을 확인하는 동안은 둘 다 아니다
   const member = status === 'loading' ? null : user;
   const guest = status !== 'loading' && !user;
   const loginLink =
@@ -206,62 +204,22 @@ function CustomerHeaderContent() {
       <div className={BAR_CLASS}>
         <HomeLink />
 
-        {guest && (
-          <nav aria-label="주 메뉴" className="hidden self-stretch md:block">
-            <ul className="flex h-full gap-5">
-              {CUSTOMER_NAV.map((item) => {
-                const current = navAriaCurrent(item, pathname, navSection);
-                return (
-                  <li key={item.key} className="flex">
-                    <Link
-                      href={item.href}
-                      aria-current={current}
-                      className={cn(
-                        'flex items-center border-y-2 border-transparent text-label whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground',
-                        current && 'border-b-primary font-bold text-foreground',
-                      )}
-                    >
-                      {item.label}
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          </nav>
-        )}
-
         <div className="ml-auto flex min-w-0 items-center gap-2.5">
           <ThemeSelect className="hidden md:block" />
-          {loginLink && <div className="hidden md:block">{loginLink}</div>}
-          {member ? (
+          {loginLink}
+          {member && (
             <AccountButton
               buttonRef={menuButtonRef}
               open={menuOpen}
               menuId={menuId}
               onToggle={() => setMenuOpen(!menuOpen)}
             />
-          ) : guest ? (
-            <Button
-              ref={menuButtonRef}
-              size="icon"
-              className="md:hidden"
-              aria-expanded={menuOpen}
-              aria-controls={menuId}
-              aria-label={menuOpen ? '메뉴 닫기' : '메뉴 열기'}
-              onClick={() => setMenuOpen(!menuOpen)}
-            >
-              {menuOpen ? (
-                <X aria-hidden="true" />
-              ) : (
-                <Menu aria-hidden="true" />
-              )}
-            </Button>
-          ) : null}
+          )}
         </div>
       </div>
 
       <ThemeSelect className="mx-4 mb-2 ml-auto md:hidden" />
-      {member ? (
+      {member && (
         // 휴대폰은 머리글 아래로 펼쳐 본문을 밀고(겹치지 않게), 넓은 화면은 '내 계정' 아래 오른쪽에 상자로 띄운다
         <div
           id={menuId}
@@ -281,39 +239,6 @@ function CustomerHeaderContent() {
               />
             </div>
           </div>
-        </div>
-      ) : (
-        <div
-          id={menuId}
-          hidden={!menuOpen}
-          className="border-t border-border md:hidden"
-          onClick={closeMenuOnLinkClick}
-        >
-          <nav aria-label="주 메뉴">
-            <ul className="flex flex-col py-2">
-              {CUSTOMER_NAV.map((item) => {
-                const current = navAriaCurrent(item, pathname, navSection);
-                return (
-                  <li key={item.key}>
-                    <Link
-                      href={item.href}
-                      aria-current={current}
-                      className={cn(
-                        'flex min-h-12 items-center border-l-2 border-transparent px-4 text-body text-muted-foreground hover:bg-accent hover:text-foreground',
-                        current && 'border-l-primary font-bold text-foreground',
-                      )}
-                    >
-                      {item.label}
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          </nav>
-          {/* 아래 칸에 둘 것이 없으면(인증 화면의 비회원) 빈 칸을 그리지 않는다 */}
-          {loginLink && (
-            <div className="border-t border-border px-4 py-3">{loginLink}</div>
-          )}
         </div>
       )}
 

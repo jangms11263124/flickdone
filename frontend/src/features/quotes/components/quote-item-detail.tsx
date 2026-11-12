@@ -219,7 +219,11 @@ function DfmChecks({ item }: { item: QuoteSheetItem }) {
                   key={`${check.ruleCode}-${index}`}
                   className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3 py-3 first:pt-0 last:pb-0"
                 >
-                  <DfmCheckBadge verdict={check.verdict} icon={null} />
+                  <DfmCheckBadge
+                    verdict={check.verdict}
+                    ackRequired={check.ackRequired}
+                    icon={null}
+                  />
                   <div className="grid gap-1">
                     <p className="text-label font-semibold">
                       {dfmRuleName(check.ruleCode)}

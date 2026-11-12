@@ -115,28 +115,38 @@ type DfmBadgeProps = BadgeProps &
     verdict: DfmVerdict | null;
     /** WARN 규칙 수. 주면 '경고 3'처럼 붙인다 */
     warnCount?: number;
+    /** WARN 규칙이 모두 동의가 필요 없음(dfmNoticeOnly). 고객 화면은 '경고' 대신 '안내' */
+    noticeOnly?: boolean;
   };
 
 /** 품목 DFM 판정 */
-function DfmBadge({ verdict, audience, warnCount, ...props }: DfmBadgeProps) {
+function DfmBadge({
+  verdict,
+  audience,
+  warnCount,
+  noticeOnly,
+  ...props
+}: DfmBadgeProps) {
   return (
     <DisplayBadge
-      display={dfmVerdictDisplay(verdict, { audience, warnCount })}
+      display={dfmVerdictDisplay(verdict, { audience, warnCount, noticeOnly })}
       data-status={verdict ?? undefined}
       {...props}
     />
   );
 }
 
-/** DFM 규칙 하나의 판정 */
+/** DFM 규칙 하나의 판정. ackRequired가 false인 WARN은 고객 화면에서 '안내' */
 function DfmCheckBadge({
   verdict,
   audience,
+  ackRequired,
   ...props
-}: BadgeProps & AudienceProps & { verdict: DfmVerdict }) {
+}: BadgeProps &
+  AudienceProps & { verdict: DfmVerdict; ackRequired?: boolean }) {
   return (
     <DisplayBadge
-      display={dfmCheckDisplay(verdict, audience)}
+      display={dfmCheckDisplay(verdict, audience, ackRequired)}
       data-status={verdict}
       {...props}
     />

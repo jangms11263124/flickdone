@@ -271,6 +271,24 @@ describe('DFM 품목 판정', () => {
     });
   });
 
+  it('WARN이 모두 동의가 필요 없으면 고객 화면은 흐린 안내, 운영자 화면은 WARN 그대로 (S15P31D110-368)', () => {
+    const notice = { label: '안내', tone: 'muted', icon: null };
+    expect(dfmVerdictDisplay('WARN', { noticeOnly: true })).toEqual(notice);
+    expect(
+      dfmVerdictDisplay('WARN', { noticeOnly: true, warnCount: 2 }),
+    ).toEqual(notice);
+    expect(dfmVerdictDisplay('PASS', { noticeOnly: true }).label).toBe(
+      '제작 가능',
+    );
+    expect(
+      dfmVerdictDisplay('WARN', {
+        audience: 'operator',
+        noticeOnly: true,
+        warnCount: 1,
+      }),
+    ).toEqual({ label: 'WARN 1', tone: 'warning' });
+  });
+
   it('판정이 없으면(운영자에게 넘어간 품목) 고객 운영자 확인, 운영자 미판정', () => {
     expect(dfmVerdictDisplay(null)).toEqual({
       label: '운영자 확인',
@@ -302,6 +320,23 @@ describe('DFM 규칙 판정', () => {
       });
     },
   );
+
+  it('동의가 필요 없는 WARN(ackRequired=false)은 고객 화면 흐린 안내, 운영자 화면 WARN (S15P31D110-368)', () => {
+    expect(dfmCheckDisplay('WARN', 'customer', false)).toEqual({
+      label: '안내',
+      tone: 'muted',
+      icon: null,
+    });
+    expect(dfmCheckDisplay('WARN', 'customer', true).label).toBe('경고');
+    expect(dfmCheckDisplay('PASS', 'customer', false).label).toBe('통과');
+    expect(dfmCheckDisplay('FAIL', 'customer', false).label).toBe(
+      '제작 어려움',
+    );
+    expect(dfmCheckDisplay('WARN', 'operator', false)).toEqual({
+      label: 'WARN',
+      tone: 'warning',
+    });
+  });
 });
 
 describe('상태 전체 목록', () => {

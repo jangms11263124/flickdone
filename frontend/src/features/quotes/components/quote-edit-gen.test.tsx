@@ -148,7 +148,7 @@ describe('QuoteEdit 말로 만들기 (S15P31D110-236)', () => {
     await within(log).findByText('만들기 시작했어요');
 
     expect(composer().disabled).toBe(true);
-    expect(screen.getByText('다 만들면 말로 고칠 수 있어요')).toBeTruthy();
+    expect(screen.getByText('다 만들면 대화로 고칠 수 있어요')).toBeTruthy();
     expect(finalize().matches(':disabled')).toBe(true);
     expect(
       screen.getAllByText('모양을 다 만들 때까지 기다려주세요').length,
@@ -210,10 +210,10 @@ describe('QuoteEdit 말로 만들기 (S15P31D110-236)', () => {
     const add = await screen.findByRole('button', { name: '추가' });
     fireEvent.keyDown(add, { key: 'Enter' });
     fireEvent.click(
-      await screen.findByRole('menuitem', { name: '말로 만들기' }),
+      await screen.findByRole('menuitem', { name: '대화로 만들기' }),
     );
 
-    const chip = within(chips()).getByRole('button', { name: '말로 만들기' });
+    const chip = within(chips()).getByRole('button', { name: '대화로 만들기' });
     expect(chip.getAttribute('aria-current')).toBe('true');
     // 모델 칸과 AI 대화 맨 위에 할 일을 둔다
     expect(
@@ -244,7 +244,7 @@ describe('QuoteEdit 말로 만들기 (S15P31D110-236)', () => {
       within(chips()).getByRole('button', { name: /아기 고양이 피규어 빼기/ }),
     );
     const dialog = await screen.findByRole('dialog', {
-      name: '말로 만든 모양을 뺄까요?',
+      name: '대화로 만든 모양을 뺄까요?',
     });
     fireEvent.click(within(dialog).getByRole('button', { name: '빼기' }));
     await waitFor(() =>
@@ -284,7 +284,7 @@ describe('QuoteEdit 말로 만들기 (S15P31D110-236)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '새로운 모델 만들기' }));
     const dialog = await screen.findByRole('dialog', {
-      name: '말로 만든 모양을 뺄까요?',
+      name: '대화로 만든 모양을 뺄까요?',
     });
     fireEvent.click(within(dialog).getByRole('button', { name: '빼기' }));
     await waitFor(() =>
@@ -353,7 +353,7 @@ describe('QuoteEdit 말로 만들기 (S15P31D110-236)', () => {
       key: 'Enter',
     });
     fireEvent.click(
-      await screen.findByRole('menuitem', { name: '말로 만들기' }),
+      await screen.findByRole('menuitem', { name: '대화로 만들기' }),
     );
 
     expect(
@@ -361,6 +361,8 @@ describe('QuoteEdit 말로 만들기 (S15P31D110-236)', () => {
     ).toBe('/login?next=%2Fquotes%2FQ-1%2Fedit');
     expect(composer().disabled).toBe(true);
     // 대화 카드와 입력창 아래 안내
-    expect(screen.getAllByText('말로 만들려면 로그인해주세요')).toHaveLength(2);
+    expect(screen.getAllByText('대화로 만들려면 로그인해주세요')).toHaveLength(
+      2,
+    );
   });
 });

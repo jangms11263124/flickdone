@@ -203,6 +203,13 @@ const DFM_CUSTOMER_TONE: Record<DfmVerdict, CustomerTone> = {
   FAIL: 'danger',
 };
 const CUSTOMER_DFM_FAIL = '제작 어려움';
+// 고객 화면 WARN 중 주문 동의가 필요 없는 것(ackRequired=false, 핀 없는 모델의 미세 피처 등). 잰 값이 아니라
+// '제작 가능' · '통과'로 보이면 안 되고, 동의할 경고도 아니라 노랑 대신 흐린 글자로 둔다 (S15P31D110-368)
+const CUSTOMER_DFM_NOTICE: StatusDisplay = {
+  label: '안내',
+  tone: 'muted',
+  icon: null,
+};
 // 판정 null: 자동으로 계산하지 못해 운영자에게 넘어간 품목 (와이어프레임 14 '가격을 못 낸 품목')
 const DFM_UNJUDGED: Record<StatusAudience, StatusDisplay> = {
   customer: { label: '운영자 확인', tone: 'plain', icon: null },
@@ -376,6 +383,7 @@ export function orderProgressDisplay(
 /**
  * 품목 DFM 판정 배지. 고객: 제작 가능 · 경고 n개 · 제작 어려움, 운영자: PASS · WARN n · FAIL.
  * warnCount는 WARN 규칙 수(dfm.checks 중 verdict가 WARN인 것).
+ * noticeOnly는 WARN 규칙이 있고 모두 동의가 필요 없음(ackRequired=false, dfmNoticeOnly). 고객 화면은 '경고' 대신 '안내'.
  * verdict가 null이면 자동으로 판정하지 못해 운영자에게 넘어간 품목이라 고객 '운영자 확인', 운영자 '미판정'
  */
 export function dfmVerdictDisplay(
@@ -383,7 +391,12 @@ export function dfmVerdictDisplay(
   {
     audience = 'customer',
     warnCount = 0,
-  }: { audience?: StatusAudience; warnCount?: number } = {},
+    noticeOnly = false,
+  }: {
+    audience?: StatusAudience;
+    warnCount?: number;
+    noticeOnly?: boolean;
+  } = {},
 ): StatusDisplay {
   if (verdict === null) return DFM_UNJUDGED[audience];
   if (!isKnown(DFM_TONE, verdict)) {
@@ -396,6 +409,7 @@ export function dfmVerdictDisplay(
       tone: DFM_TONE[verdict],
     };
   }
+  if (verdict === 'WARN' && noticeOnly) return CUSTOMER_DFM_NOTICE;
   const label = {
     PASS: '제작 가능',
     // 05-3 '확인할 경고 1개'처럼 개수를 센다
@@ -405,10 +419,14 @@ export function dfmVerdictDisplay(
   return { label, tone: DFM_CUSTOMER_TONE[verdict], icon: null };
 }
 
-/** 규칙 하나의 판정 (dfm.checks[].verdict). 고객: 통과 · 경고 · 제작 어려움 */
+/**
+ * 규칙 하나의 판정 (dfm.checks[].verdict). 고객: 통과 · 경고 · 안내 · 제작 어려움.
+ * ackRequired가 false인 WARN은 고객 화면에서 '안내'. 모르면(기본) 동의가 필요한 경고로 본다
+ */
 export function dfmCheckDisplay(
   verdict: DfmVerdict,
   audience: StatusAudience = 'customer',
+  ackRequired = true,
 ): StatusDisplay {
   if (!isKnown(DFM_TONE, verdict)) {
     return unknownDfm(verdict, audience);
@@ -416,6 +434,7 @@ export function dfmCheckDisplay(
   if (audience === 'operator') {
     return { label: verdict, tone: DFM_TONE[verdict] };
   }
+  if (verdict === 'WARN' && !ackRequired) return CUSTOMER_DFM_NOTICE;
   const label = { PASS: '통과', WARN: '경고', FAIL: CUSTOMER_DFM_FAIL }[
     verdict
   ];

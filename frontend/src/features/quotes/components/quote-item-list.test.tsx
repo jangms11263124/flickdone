@@ -9,7 +9,7 @@ afterEach(cleanup);
 describe('QuoteItemList', () => {
   it('제작 가능 품목은 표시 없이, 경고 품목은 개수 없이 경고만 (개수는 견적 금액 상자에)', () => {
     const warned = sheetItem(2, [
-      dfmCheck({ ruleCode: 'MIN_WALL' }),
+      dfmCheck({ ruleCode: 'MIN_WALL', ackRequired: true }),
       dfmCheck({ ruleCode: 'OVERHANG' }),
     ]);
     const failed = {
@@ -33,6 +33,37 @@ describe('QuoteItemList', () => {
     expect(badgeOf('part-2.stl')?.textContent).toBe('경고');
     expect(badgeOf('part-2.stl')?.getAttribute('data-tone')).toBe('warning');
     expect(badgeOf('part-3.stl')?.textContent).toBe('제작 어려움');
+    expect(screen.queryByText('제작 가능')).toBeNull();
+  });
+
+  it('WARN이 모두 동의가 필요 없으면(ackRequired=false) 경고 대신 흐린 안내, 제작 가능은 쓰지 않는다 (S15P31D110-368)', () => {
+    const noticeOnly = sheetItem(1, [dfmCheck({ ruleCode: 'MIN_FEATURE' })]);
+    const mixed = sheetItem(2, [
+      dfmCheck({ ruleCode: 'MIN_FEATURE' }),
+      dfmCheck({ ruleCode: 'MIN_WALL', ackRequired: true }),
+    ]);
+    // 판정만 WARN이고 WARN 규칙이 없으면 근거가 없어 경고 그대로
+    const unlisted = {
+      ...sheetItem(3),
+      dfm: { verdict: 'WARN' as const, checks: [] },
+    };
+    render(
+      <QuoteItemList
+        items={[noticeOnly, mixed, unlisted]}
+        names={null}
+        selectedNo={1}
+        onSelect={() => undefined}
+      />,
+    );
+
+    const badgeOf = (name: string) =>
+      screen
+        .getByRole('button', { name: new RegExp(name) })
+        .querySelector('[data-slot=badge]');
+    expect(badgeOf('part-1.stl')?.textContent).toBe('안내');
+    expect(badgeOf('part-1.stl')?.getAttribute('data-tone')).toBe('muted');
+    expect(badgeOf('part-2.stl')?.textContent).toBe('경고');
+    expect(badgeOf('part-3.stl')?.textContent).toBe('경고');
     expect(screen.queryByText('제작 가능')).toBeNull();
   });
 
