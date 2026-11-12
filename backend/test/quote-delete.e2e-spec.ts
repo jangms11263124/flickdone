@@ -191,14 +191,62 @@ describe('견적·품목 soft delete — 실제 인증·일회용 PostgreSQL, �
     });
   });
 
-  describe.each([undefined, 1])('삭제 대상 품목=%s', (itemNo) => {
-    it.each([
-      'QUOTED',
-      'IN_REVIEW',
-      'ACCEPTED',
-      'EXPIRED',
-      'REJECTED',
-    ] as const)('%s는 409·변경 없음', async (status) => {
+  it.each(['QUOTED', 'EXPIRED', 'REJECTED'] as const)(
+    '%s 견적도 버릴 수 있고 사양서는 함께 지우며 리비전·품목은 남기고 주문은 404',
+    async (status) => {
+      const f = await quoteFixture(context);
+      const specId = randomUUID();
+      await context.db.insert(s.uploadedFiles).values({
+        id: specId,
+        publicId: `fil_${specId.slice(0, 18)}`,
+        ownerId: f.customer.user.id,
+        kind: 'SPEC_DOC',
+        format: 'PDF',
+        unit: 'MM',
+        status: 'UPLOADED',
+        uploadKey: `test/${specId}`,
+        storageKey: `files/${specId}`,
+        originalName: 'spec.pdf',
+      });
+      await context.db
+        .update(s.quotes)
+        .set({ status, specFileId: specId })
+        .where(eq(s.quotes.id, f.quote.id));
+      const revisions = () =>
+        context.db
+          .select()
+          .from(s.quoteRevisions)
+          .where(eq(s.quoteRevisions.quoteId, f.quote.id));
+      const [beforeItems, beforeRevisions] = [
+        await items(f),
+        await revisions(),
+      ];
+      await remove(f).expect(204);
+      const after = await quote(f);
+      expect(after.deletedAt).toBeInstanceOf(Date);
+      expect(after.status).toBe(status);
+      expect(await items(f)).toEqual(beforeItems);
+      expect(await revisions()).toEqual(beforeRevisions);
+      const [spec] = await context.db
+        .select({ deletedAt: s.uploadedFiles.deletedAt })
+        .from(s.uploadedFiles)
+        .where(eq(s.uploadedFiles.id, specId));
+      expect(spec?.deletedAt).toBeInstanceOf(Date);
+      const order = await request(context.app.getHttpServer())
+        .post('/api/v1/orders')
+        .set('Authorization', f.customer.authorization)
+        .set('Idempotency-Key', randomUUID())
+        .send({ quoteNo: f.quoteNo, revisionNo: 1 })
+        .expect(404);
+      expect(order.body).toMatchObject({ error: { code: 'NOT_FOUND' } });
+    },
+  );
+
+  describe.each([
+    [undefined, ['IN_REVIEW', 'ACCEPTED']],
+    [1, ['QUOTED', 'IN_REVIEW', 'ACCEPTED', 'EXPIRED', 'REJECTED']],
+  ] as const)('삭제 대상 품목=%s', (itemNo, blocked) => {
+    it.each(blocked)('%s는 409·변경 없음', async (status) => {
       const f = await quoteFixture(context);
       await context.db
         .update(s.quotes)

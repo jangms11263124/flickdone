@@ -47,12 +47,12 @@
 
 ## 대기·실패·재시도
 
-### DRAFT 품목 제거·견적 버리기 (S15P31D110-203)
+### DRAFT 품목 제거·견적 버리기 (S15P31D110-203·380)
 
 - `DELETE /quotes/{quoteNo}/items/{itemNo}` → `200`, 기존 품목 PATCH와 같은 접수용 견적 전체를 반환한다. FE는 반환된 `items`로 탭·선택 상태를 갱신한다. 제거 후 번호는 다시 쓰지 않으며, 마지막 품목을 지우면 빈 DRAFT다. 품목을 추가하기 전 확정은 `400 VALIDATION_FAILED`다.
 - `DELETE /quotes/{quoteNo}` → `204`, 본문 없음. 성공 후 견적 목록 또는 새 견적 화면으로 이동한다. 버린 견적의 사양서는 새 견적에 다시 붙일 수 없으므로(`400 VALIDATION_FAILED`) 새 견적에서는 사양서를 다시 올리게 안내한다.
 - 두 API 모두 본인 고객/비회원 세션만 허용한다. 비회원은 기존 쿠키와 `X-Requested-With: XMLHttpRequest`가 필요하다. 원본 파일·분석 결과를 삭제하지 않는다.
-- `404 NOT_FOUND`: 다른 소유자·없는/버린 견적 또는 없는/제거한 품목. 같은 삭제를 재요청해도 404이며 추가 변경은 없다. `409 QUOTE_NOT_EDITABLE`: DRAFT가 아니므로 최신 견적을 다시 조회한다.
+- `404 NOT_FOUND`: 다른 소유자·없는/버린 견적 또는 없는/제거한 품목. 같은 삭제를 재요청해도 404이며 추가 변경은 없다. `409 QUOTE_NOT_EDITABLE`: 품목 제거는 DRAFT가 아닐 때, 견적 버리기는 `IN_REVIEW`·`ACCEPTED`일 때다. 최신 견적을 다시 조회한다. 견적 버리기는 `DRAFT`·`QUOTED`·`EXPIRED`·`REJECTED`에서 된다.
 
 | 응답 | 화면 처리 |
 | --- | --- |
