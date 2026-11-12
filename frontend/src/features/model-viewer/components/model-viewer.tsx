@@ -258,6 +258,8 @@ export function ModelViewer({
       )}
     >
       <div
+        // 쓰는 화면이 휴대폰 높이를 바꿀 때 고르는 이름 (제작 조건 화면 FileModelViewer compactPhone)
+        data-slot="viewer-stage"
         className={cn(
           // 고객 화면(page)은 휴대폰에서 화면 아래 내용이 더 보이게 256px(812px 화면의 3분의 1)
           gestures === 'page' ? 'h-64 w-full md:h-96' : 'h-80 w-full md:h-96',

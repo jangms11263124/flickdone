@@ -67,6 +67,7 @@ export function EstimateTotal({
   dueChange = null,
   detailId,
   align = 'end',
+  stackPhone = false,
   className,
 }: Readonly<{
   view: TotalEstimateView;
@@ -87,6 +88,8 @@ export function EstimateTotal({
   detailId?: string;
   /** 넓은 화면에서 글을 붙일 쪽. 02 아래 바는 버튼 옆 오른쪽, 05-2는 아래 줄 왼쪽 */
   align?: 'start' | 'end';
+  /** 좁은 화면에서 이름을 금액 위에 쌓는다. 02 아래 바가 금액과 견적 받기를 한 줄에 둘 때 */
+  stackPhone?: boolean;
   /** 아래 바 안 자리 (넓은 화면의 줄 · 칸) */
   className?: string;
 }>) {
@@ -154,8 +157,8 @@ export function EstimateTotal({
     <div
       ref={root}
       className={cn(
-        // 넓은 화면의 금액 자세히 창은 이 칸이 아니라 아래 바(footer, sticky라 기준 상자다) 왼쪽에 붙인다
-        'relative flex flex-wrap items-start gap-x-1 lg:static',
+        // 넓은 화면의 금액 자세히 창은 이 칸(합계 · 자세히 버튼) 바로 위에 오른쪽을 맞춰 띄운다
+        'relative flex flex-wrap items-start gap-x-1',
         end && 'lg:justify-end',
         className,
       )}
@@ -175,6 +178,9 @@ export function EstimateTotal({
           }
           amount={summary.totalWithVat}
           updating={updating}
+          className={cn(
+            stackPhone && 'max-lg:flex-col max-lg:items-start max-lg:gap-0',
+          )}
         />
         {change !== null && (
           // 바꿔서 얼마나 달라졌는지가 05-2에서 가장 궁금한 값이라 좁은 화면에서도 접지 않는다.
@@ -309,8 +315,9 @@ function totalNotices(
 
 /**
  * 금액 자세히: 03 견적 금액과 같은 줄 (파일별 금액 → 부가세 전 금액 → 최소 주문 금액 → 부가세 → 합계).
- * 좁은 화면은 펼친 아래 바 안에 둔다. 넓은 화면은 아래 바 왼쪽 위(3D 미리보기 쪽)에 띄워
- * 오른쪽 조건 칸 · AI 입력창을 가리지 않는다. 버튼과 떨어져 있어 창에 이름을 단다 (S15P31D110-326)
+ * 좁은 화면은 펼친 아래 바 안에 둔다. 넓은 화면은 누른 '자세히' 바로 위에 오른쪽을 맞춰 띄운다.
+ * 왼쪽 끝(3D 미리보기 쪽)에 띄우면 누른 곳과 멀어 어디서 열렸는지 찾아야 했다. 잠깐 보는 창이라 바깥을 누르거나 Esc로 닫으면
+ * 아래 AI 입력창이 다시 보인다 (S15P31D110-326 → -345). 창에 이름을 단다
  */
 function EstimateDetail({
   id,
@@ -325,7 +332,7 @@ function EstimateDetail({
     <section
       id={id}
       aria-label="금액 자세히"
-      className="mt-2 grid basis-full gap-3 border-t border-border pt-3 text-label lg:absolute lg:bottom-full lg:left-0 lg:mt-0 lg:mb-4 lg:w-80 lg:rounded-card lg:border lg:bg-card lg:p-4 lg:shadow-dialog"
+      className="mt-2 grid basis-full gap-3 border-t border-border pt-3 text-label lg:absolute lg:right-0 lg:bottom-full lg:mt-0 lg:mb-4 lg:w-80 lg:rounded-card lg:border lg:bg-card lg:p-4 lg:shadow-dialog"
     >
       <h3 aria-hidden="true" className="font-semibold max-lg:hidden">
         금액 자세히

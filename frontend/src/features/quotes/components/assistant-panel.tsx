@@ -43,8 +43,13 @@ type AssistantPanelProps = {
   chat: ReactNode;
   /** 제작 조건 탭 내용 */
   conditions: ReactNode;
-  /** 탭 아래 늘 있는 입력창 */
+  /** 탭 아래 입력창 */
   composer: ReactNode;
+  /**
+   * 제작 조건 탭에서도 입력창을 둔다(기본). 제작 조건 화면은 끈다: 조건을 고르는 탭에 입력창(약 90px)이 붙어
+   * 고정 높이 칸에서 수량 · 희망 수령일이 밀렸다. 글은 AI 대화 탭에서 쓴다 (S15P31D110-345)
+   */
+  composerOnConditions?: boolean;
   /** 입력창 칸. 데스크톱에서 'AI 대화' 탭을 누르면 여기로 포커스를 옮긴다 */
   composerRef?: RefObject<HTMLTextAreaElement | null>;
   /** 어느 탭을 보든 보여야 하는 오류 (예: 저장 실패). 입력창 바로 위에 둔다 */
@@ -72,6 +77,7 @@ export function AssistantPanel({
   chat,
   conditions,
   composer,
+  composerOnConditions = true,
   composerRef,
   alert,
   conditionsBadge,
@@ -84,7 +90,10 @@ export function AssistantPanel({
   // 터치 화면은 화면 키보드가 올라와 대화를 가리므로 옮기지 않는다 (docs/screens.md 5장 107번)
   const focusComposer = (value: AssistantTab, event: MouseEvent) => {
     if (value !== 'chat' || event.detail === 0 || !isFinePointer()) return;
-    composerRef?.current?.focus();
+    const composer = composerRef?.current;
+    // 제작 조건 탭에 입력창이 없으면 탭이 바뀐 뒤에 생기므로 다음 그리기에서 옮긴다
+    if (composer) composer.focus();
+    else requestAnimationFrame(() => composerRef?.current?.focus());
   };
   return (
     <section
@@ -103,6 +112,9 @@ export function AssistantPanel({
           value={tab}
           onValueChange={onTabChange}
           onTabClick={focusComposer}
+          // 데스크톱은 탭 줄이 조건보다 먼저 눈에 들지 않게 44px(탭 36px)로 낮춘다.
+          // 누르는 영역은 ::after로 탭 줄 안쪽 여백(위아래 4px)까지 넓혀 44px를 지킨다(docs/ui-rules.md 2.4)
+          className="lg:[&_[role=tab]]:relative lg:[&_[role=tab]]:min-h-9 lg:[&_[role=tab]]:after:absolute lg:[&_[role=tab]]:after:inset-x-0 lg:[&_[role=tab]]:after:-inset-y-1"
           tabs={[
             {
               value: 'chat',
@@ -137,9 +149,11 @@ export function AssistantPanel({
         />
         {alert && <div className="px-4 pt-3">{alert}</div>}
         {/* 입력창 받침: 위 구분선과 한 단계 밝은 바탕. 입력창은 제 바탕(카드색)이라 받침 위에 놓인 칸으로 보인다 */}
-        <div className="mt-3 border-t border-border bg-secondary px-4 py-3">
-          {composer}
-        </div>
+        {(composerOnConditions || tab === 'chat') && (
+          <div className="mt-3 border-t border-border bg-secondary px-4 py-3">
+            {composer}
+          </div>
+        )}
       </div>
       {overlay && (
         <div className="absolute inset-0 z-10 grid place-content-center justify-items-center gap-4 bg-background/75 px-6 text-center backdrop-blur-[2px]">

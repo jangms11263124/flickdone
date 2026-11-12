@@ -36,6 +36,16 @@ type Props = {
   reanalyze?: ReanalyzeControl;
   enabled: boolean;
   scopeKey: string;
+  /**
+   * 휴대폰에서 미리보기를 낮게(208px) 두고 원본 파일 단위를 뷰어 왼쪽 위에 겹쳐 쓴다.
+   * 제작 조건 화면은 첫 화면에 조건이 보여야 해서 켠다. 운영자 검토 화면은 그대로 둔다 (S15P31D110-345)
+   */
+  compactPhone?: boolean;
+  /**
+   * 읽지 못한 파일(PARSE_ERROR)을 다른 파일로 바꾼다. 있으면 안내 아래에 '다른 파일로 바꾸기'를 둔다.
+   * 칩의 ✕ → 확인 → '추가' → 파일 고르기를 고객이 스스로 찾지 않게 한다 (S15P31D110-345)
+   */
+  replace?: { onReplace: () => void; disabled?: boolean };
 };
 const PROBLEMS: Record<PreviewProblem, string> = {
   waiting: '파일이 준비되면 미리보기를 보여드릴게요.',
@@ -46,6 +56,8 @@ const PROBLEMS: Record<PreviewProblem, string> = {
   unsupported: 'STL · OBJ 파일만 미리 볼 수 있어요.',
   unavailable: '미리보기를 불러오지 못했어요.',
 };
+/** 읽지 못한 파일의 까닭 (분석 실패 PARSE_ERROR: 파일이 깨졌거나 형식이 맞지 않음) */
+const PARSE_ERROR_REASON = '파일이 손상됐거나 STL · OBJ 형식이 아니에요.';
 
 /**
  * 다시 불러오면 안내가 미리보기로 바뀌어 누른 버튼이 사라진다. 그 자리에 생기는 3D 화면 · 버튼으로
@@ -62,10 +74,11 @@ function PreviewMessage({
   error = false,
   children,
 }: Readonly<{ error?: boolean; children: ReactNode }>) {
-  // 3D 뷰어와 같은 높이를 지켜 미리보기가 뜰 때 아래 내용이 밀리지 않게 한다
+  // 3D 뷰어와 같은 높이를 지켜 미리보기가 뜰 때 아래 내용이 밀리지 않게 한다 (compactPhone은 바깥 칸이 208px로 맞춘다)
   const gestures = useViewerGestures();
   return (
     <div
+      data-slot="viewer-stage"
       role={error ? 'alert' : 'status'}
       className={cn(
         'grid place-content-center gap-3 px-6 py-10 text-center text-label text-muted-foreground lg:min-h-0 lg:flex-1',
@@ -99,22 +112,37 @@ function PreviewInfo({
   unit,
   analysis,
   reanalyze,
+  unitInCorner = false,
 }: Readonly<{
   unit?: 'mm' | 'inch';
   analysis?: FileAnalysis;
   reanalyze?: ReanalyzeControl;
+  /** 휴대폰에서는 단위를 뷰어 왼쪽 위(ModelViewer corner)에 쓰고 여기서는 뺀다 */
+  unitInCorner?: boolean;
 }>) {
   const notice = analysisNoticeText(analysis);
   const error = reanalyze?.error ?? null;
   // 분석을 다시 시작했거나 결과가 생겨 안내가 없어지면 지난 실패 문구도 보이지 않는다
   const shownError = notice ? error : null;
   if (!unit && !notice) return null;
+  // 휴대폰에서 단위만 있고 안내가 없으면 빈 칸이 남지 않게 통째로 숨긴다
+  const unitOnly = unitInCorner && !notice;
   const canRetry =
     analysis?.canRetry === true && reanalyze !== undefined && !error?.final;
   return (
-    <div className="lg:pointer-events-none lg:absolute lg:top-3 lg:right-32 lg:left-3 lg:w-fit lg:rounded-field lg:bg-canvas/90">
+    <div
+      className={cn(
+        'lg:pointer-events-none lg:absolute lg:top-3 lg:right-32 lg:left-3 lg:w-fit lg:rounded-field lg:bg-canvas/90',
+        unitOnly && 'max-md:hidden',
+      )}
+    >
       {unit && (
-        <p className="px-4 py-2 text-caption text-muted-foreground lg:px-2 lg:py-1">
+        <p
+          className={cn(
+            'px-4 py-2 text-caption text-muted-foreground lg:px-2 lg:py-1',
+            unitInCorner && 'max-md:hidden',
+          )}
+        >
           원본 파일 단위: {unit}
         </p>
       )}
@@ -158,10 +186,12 @@ function FilePreviewSession({
   file,
   analysis,
   reanalyze,
+  compactPhone = false,
 }: {
   file: NonNullable<Props['file']>;
   analysis?: FileAnalysis;
   reanalyze?: ReanalyzeControl;
+  compactPhone?: boolean;
 }) {
   const preview = useFilePreview(
     file.fileId,
@@ -170,6 +200,8 @@ function FilePreviewSession({
   );
   const waiting =
     preview.problem === 'waiting' || preview.problem === 'preview-not-ready';
+  let unit: 'mm' | 'inch' | undefined;
+  if (preview.file) unit = preview.file.unit === 'INCH' ? 'inch' : 'mm';
   return (
     <>
       {preview.problem ? (
@@ -194,16 +226,19 @@ function FilePreviewSession({
           fillDesktop
           onLoadError={preview.onLoadError}
           onRetry={preview.retry}
+          corner={
+            compactPhone &&
+            unit && (
+              <p className="pointer-events-none text-caption text-muted-foreground md:hidden">
+                원본 파일 단위: {unit}
+              </p>
+            )
+          }
         />
       )}
       <PreviewInfo
-        unit={
-          preview.file
-            ? preview.file.unit === 'INCH'
-              ? 'inch'
-              : 'mm'
-            : undefined
-        }
+        unit={unit}
+        unitInCorner={compactPhone && !preview.problem}
         // 삭제된 파일은 미리보기 자리가 '삭제된 파일이에요'로 알린다. 분석 안내(다시 분석 · 하루 3번)는 맞지 않아 거둔다
         analysis={preview.problem === 'deleted' ? undefined : analysis}
         reanalyze={reanalyze}
@@ -221,6 +256,8 @@ function PreviewContent({
   reanalyze,
   enabled,
   scopeKey,
+  compactPhone,
+  replace,
 }: Readonly<Props>) {
   if (!file) return <ModelViewer model={null} fillDesktop />;
   if (!enabled)
@@ -248,18 +285,40 @@ function PreviewContent({
         )}
       </PreviewMessage>
     );
-  if (analysis?.failureReason === 'PARSE_ERROR')
+  if (analysis?.failureReason === 'PARSE_ERROR') {
+    if (!replace)
+      return (
+        <PreviewMessage error>
+          <Sentences text={analysis.notice?.message ?? PROBLEMS.invalid} />
+        </PreviewMessage>
+      );
+    // 무엇이 문제인지 · 왜인지 · 할 일을 한자리에. 서버가 안내를 주면 그 말을 까닭으로 쓴다
     return (
       <PreviewMessage error>
-        <Sentences text={analysis.notice?.message ?? PROBLEMS.invalid} />
+        <p className="text-body font-semibold text-foreground">
+          파일을 읽지 못했어요
+        </p>
+        <p>
+          <Sentences text={analysis.notice?.message ?? PARSE_ERROR_REASON} />
+        </p>
+        <Button
+          variant="primary"
+          className="justify-self-center"
+          onClick={replace.onReplace}
+          disabled={replace.disabled}
+        >
+          다른 파일로 바꾸기
+        </Button>
       </PreviewMessage>
     );
+  }
   return (
     <FilePreviewSession
       key={JSON.stringify([scopeKey, file.fileId])}
       file={file}
       analysis={analysis}
       reanalyze={reanalyze}
+      compactPhone={compactPhone}
     />
   );
 }
@@ -269,7 +328,11 @@ export function FileModelViewer(props: Readonly<Props>) {
   return (
     <div
       data-slot="model-viewer"
-      className="lg:relative lg:flex lg:min-h-48 lg:flex-1 lg:flex-col"
+      className={cn(
+        'lg:relative lg:flex lg:min-h-48 lg:flex-1 lg:flex-col',
+        props.compactPhone &&
+          'max-md:[&_[data-slot=viewer-stage]]:h-52 max-md:[&_[data-slot=viewer-stage]]:min-h-52',
+      )}
     >
       <PreviewContent {...props} />
     </div>

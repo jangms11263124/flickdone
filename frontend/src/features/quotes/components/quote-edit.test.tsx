@@ -48,12 +48,24 @@ import { QuoteEdit } from './quote-edit';
 const router = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn() }));
 // 사양서 올리기(서명 URL · 저장소 PUT · 완료 알리기)는 따로 시험한다 (upload-model-file.test). 여기서는 결과만 정한다
 const uploadSpec = vi.hoisted(() => vi.fn());
-vi.mock('@/features/files/utils/upload-model-file', async (importOriginal) => ({
-  ...(await importOriginal<
-    typeof import('@/features/files/utils/upload-model-file')
-  >()),
-  uploadFile: uploadSpec,
-}));
+// 모델 파일 올리기도 결과만 정할 때가 있다(읽지 못한 파일 바꾸기). 정하지 않으면 원래 함수를 쓴다
+const uploadModel = vi.hoisted(() => vi.fn());
+vi.mock('@/features/files/utils/upload-model-file', async (importOriginal) => {
+  const original =
+    await importOriginal<
+      typeof import('@/features/files/utils/upload-model-file')
+    >();
+  return {
+    ...original,
+    uploadFile: uploadSpec,
+    uploadModelFile: (
+      ...args: Parameters<typeof original.uploadModelFile>
+    ): ReturnType<typeof original.uploadModelFile> =>
+      uploadModel.getMockImplementation()
+        ? uploadModel(...args)
+        : original.uploadModelFile(...args),
+  };
+});
 vi.mock('next/navigation', () => ({
   useRouter: () => router,
   useParams: () => ({ quoteNo: 'Q-1' }),
@@ -230,6 +242,24 @@ function renderScreen(quote: DraftQuote, options: ScreenOptions = {}) {
       }),
     'PATCH /api/v1/quotes/Q-1/items/2': patchItem(2),
     'DELETE /api/v1/quotes/Q-1/items/1': removeItem(1),
+    // 올린 파일을 품목으로 넣는다(응답은 품목 번호뿐, 화면은 견적을 다시 읽는다)
+    'POST /api/v1/quotes/Q-1/items': (call) => {
+      const { fileId } = call.body as { fileId: string };
+      const itemNo = Math.max(0, ...server.items.map((i) => i.itemNo)) + 1;
+      saved({
+        ...server,
+        items: [
+          ...server.items,
+          {
+            ...server.items[0]!,
+            itemNo,
+            file: { fileId, name: `${fileId}.stl` },
+          },
+        ],
+      });
+      return json(201, { itemNo });
+    },
+    'GET /api/v1/files/fil_9/analysis': () => json(200, ANALYSIS),
     'DELETE /api/v1/quotes/Q-1/items/2': removeItem(2),
     'PATCH /api/v1/quotes/Q-1':
       options.patchQuote ??
@@ -264,7 +294,10 @@ const findChat = async () =>
   within(await screen.findByRole('tabpanel', { name: /AI 대화/ }));
 const showConditions = () =>
   fireEvent.click(screen.getByRole('tab', { name: /제작 조건/ }));
+/** 글은 AI 대화 탭의 입력창에서 보낸다. 제작 조건 탭에는 입력창이 없다 (S15P31D110-345) */
 const send = (text: string) => {
+  if (!screen.queryByLabelText('AI에게 보낼 글'))
+    fireEvent.click(screen.getByRole('tab', { name: /AI 대화/ }));
   fireEvent.change(screen.getByLabelText('AI에게 보낼 글'), {
     target: { value: text },
   });
@@ -530,9 +563,9 @@ describe('QuoteEdit 남은 회차 안내', () => {
       ),
     ).toBeNull();
     expect(callsTo(calls, INTERPRET)).toHaveLength(2);
-    // 제작 조건 탭에서는 그 탭을 가리키지 않는다
+    // 제작 조건 탭에는 입력창이 없다 (S15P31D110-345)
     showConditions();
-    expect(screen.getByText('조건은 위 칸에서 골라주세요')).toBeTruthy();
+    expect(screen.queryByLabelText('AI에게 보낼 글')).toBeNull();
   });
 });
 
@@ -934,21 +967,16 @@ describe('QuoteEdit 채팅으로 조건 채우기', () => {
 });
 
 describe('QuoteEdit 아직 없는 것', () => {
-  it('출력 방식은 레진이 골라져 있고 필라멘트는 고를 수 없으며, 준비 중 글 · 말로 만들기 입구는 두지 않는다', async () => {
-    const calls = renderScreen(singleQuote());
+  it('출력 방식은 고를 칸 없이 재질 제목 옆에 레진이라고 알리고, 준비 중 글 · 말로 만들기 입구는 두지 않는다', async () => {
+    renderScreen(singleQuote());
 
-    const resin = await screen.findByRole('radio', { name: '레진' });
-    expect((resin as HTMLInputElement).checked).toBe(true);
-    const filament = screen.getByRole('radio', { name: '필라멘트' });
-    expect(isDisabled(filament)).toBe(true);
-    fireEvent.click(filament);
-    expect((filament as HTMLInputElement).checked).toBe(false);
-    expect((resin as HTMLInputElement).checked).toBe(true);
+    const material = await screen.findByRole('group', { name: '재질' });
+    // 레진뿐이라 고르는 칸(라디오)을 두지 않는다 (S15P31D110-345)
+    expect(within(material).getByText('레진 · 매끈하고 정밀해요')).toBeTruthy();
+    expect(screen.queryByRole('radio', { name: '레진' })).toBeNull();
+    expect(screen.queryByRole('radio', { name: '필라멘트' })).toBeNull();
     expect(screen.queryByRole('button', { name: /말로 만들기/ })).toBeNull();
     expect(screen.queryByText('준비 중', { selector: 'label *' })).toBeNull();
-    // 출력 방식은 서버에 보내지 않는다
-    fireEvent.click(resin);
-    expect(countCalls(calls, PATCH_ITEM_1)).toBe(0);
   });
 });
 
@@ -970,12 +998,15 @@ describe('QuoteEdit 휴대폰', () => {
     expect(within(material).getAllByRole('radio')).toHaveLength(3);
     // 조건을 멈추고 1초 뒤 재질마다 그 재질일 때 견적 합계를 부른다 (합계 미리보기와 따로)
     expect(
-      await within(material).findByText('19,800원', undefined, {
+      // 고른 재질(스탠다드 그레이 11,000원)과의 차이 (S15P31D110-345)
+      await within(material).findByText('+8,800원', undefined, {
         timeout: 3000,
       }),
     ).toBeTruthy();
     expect(
-      within(material).getByText('재질마다 예상 금액 합계 · 부가세 포함'),
+      within(material).getByText(
+        '고른 재질은 예상 금액 합계, 다른 재질은 바뀌는 금액 · 부가세 포함',
+      ),
     ).toBeTruthy();
     fireEvent.click(
       within(material).getByRole('button', { name: '다른 재질 보기' }),
@@ -1019,12 +1050,15 @@ describe('QuoteEdit 휴대폰', () => {
     // 휴대폰 줄과 같이 접어 둔 세 개만 금액을 부르고, 다른 재질 보기로 펼친다
     expect(within(material).getAllByRole('radio')).toHaveLength(3);
     expect(
-      await within(material).findByText('19,800원', undefined, {
+      // 고른 재질(스탠다드 그레이 11,000원)과의 차이 (S15P31D110-345)
+      await within(material).findByText('+8,800원', undefined, {
         timeout: 3000,
       }),
     ).toBeTruthy();
     expect(
-      within(material).getByText('재질마다 예상 금액 합계 · 부가세 포함'),
+      within(material).getByText(
+        '고른 재질은 예상 금액 합계, 다른 재질은 바뀌는 금액 · 부가세 포함',
+      ),
     ).toBeTruthy();
     // 고른 재질 금액은 아래 바 합계와 같다. 화면 금액은 모두 부가세 포함이고 '이 파일 예상 금액'은 두지 않는다 (S15P31D110-330)
     const footer = document.querySelector('footer')!;
@@ -1041,8 +1075,10 @@ describe('QuoteEdit 휴대폰', () => {
       .getAttribute('aria-describedby')!
       .split(' ')
       .map((id) => document.getElementById(id)?.textContent);
-    expect(described[0]).toMatch(/^[\d,]+원$/);
-    expect(described[1]).toBe('재질마다 예상 금액 합계 · 부가세 포함');
+    expect(described[0]).toMatch(/^[+−][\d,]+원$/);
+    expect(described[1]).toBe(
+      '고른 재질은 예상 금액 합계, 다른 재질은 바뀌는 금액 · 부가세 포함',
+    );
     fireEvent.click(
       within(material).getByRole('button', { name: '다른 재질 보기' }),
     );
@@ -1380,7 +1416,10 @@ describe('QuoteEdit 3D 뷰어 연결', () => {
     render(<QuoteEdit />);
     await screen.findByTestId('connected-scene');
     expect(screen.getAllByText('42.0 × 30.0 × 18.0')).toHaveLength(1);
-    expect(screen.getByText('원본 파일 단위: inch')).toBeTruthy();
+    // 휴대폰은 뷰어 위(모서리), 넓은 화면은 안내 칸에 쓴다(CSS로 하나만 보인다)
+    expect(screen.getAllByText('원본 파일 단위: inch').length).toBeGreaterThan(
+      0,
+    );
     expect(countCalls(calls, 'GET /api/v1/files/fil_1/analysis')).toBe(1);
     expect(countCalls(calls, 'GET /api/v1/files/fil_2/analysis')).toBe(1);
     // 원본을 먼저 요청했으면 분석 완료 응답을 받은 뒤 서버 미리보기 주소를 한 번 더 확인한다.
@@ -1395,9 +1434,74 @@ describe('QuoteEdit 3D 뷰어 연결', () => {
     fireEvent.click(screen.getByRole('button', { name: /lid\.stl/ }));
     await screen.findByTestId('connected-scene');
     expect(screen.getAllByText('10.0 × 20.0 × 30.0')).toHaveLength(1);
-    expect(screen.getByText('원본 파일 단위: mm')).toBeTruthy();
+    expect(screen.getAllByText('원본 파일 단위: mm').length).toBeGreaterThan(0);
     expect(screen.queryByText('42.0 × 30.0 × 18.0')).toBeNull();
     expect(countCalls(calls, 'GET /api/v1/files/fil_2/download-url')).toBe(1);
+  });
+});
+
+describe('QuoteEdit 읽지 못한 파일 바꾸기 (S15P31D110-345)', () => {
+  afterEach(() => {
+    uploadModel.mockReset();
+    vi.restoreAllMocks();
+  });
+
+  it('조건 칸 대신 안내를 두고, 다른 파일로 바꾸면 새 파일을 넣은 뒤 옛 품목을 빼고 새 칩을 고른다', async () => {
+    uploadModel.mockResolvedValue({ fileId: 'fil_9' });
+    // 파일 고르기 창은 열지 않고, 누른 칸(this)을 기록에서 꺼낸다
+    const click = vi
+      .spyOn(HTMLInputElement.prototype, 'click')
+      .mockImplementation(() => {});
+    const calls = renderScreen(singleQuote(), {
+      analysis: { ...ANALYSIS, status: 'FAILED', failureReason: 'PARSE_ERROR' },
+    });
+
+    const replace = await screen.findByRole('button', {
+      name: '다른 파일로 바꾸기',
+    });
+    // 읽지 못한 파일은 견적을 받을 수 없어 조건 칸을 두지 않는다
+    expect(
+      screen.getByText('파일을 바꾸면 조건을 고를 수 있어요'),
+    ).toBeTruthy();
+    expect(screen.queryByRole('group', { name: '재질' })).toBeNull();
+
+    fireEvent.click(replace);
+    const picker = click.mock.contexts.at(-1) as HTMLInputElement;
+    expect(picker).toBeInstanceOf(HTMLInputElement);
+    // 바꾸기 칸은 하나만 고른다
+    expect(picker.multiple).toBe(false);
+    fireEvent.change(picker, {
+      target: { files: [new File(['solid a'], 'fixed.stl')] },
+    });
+
+    await waitFor(() =>
+      expect(countCalls(calls, 'DELETE /api/v1/quotes/Q-1/items/1')).toBe(1),
+    );
+    expect(callsTo(calls, 'POST /api/v1/quotes/Q-1/items')[0]!.body).toEqual({
+      fileId: 'fil_9',
+    });
+    // 새 파일을 넣은 뒤에 옛 품목을 뺀다
+    const order = calls.map((c) => `${c.method} ${c.path}`);
+    expect(order.indexOf('POST /api/v1/quotes/Q-1/items')).toBeLessThan(
+      order.indexOf('DELETE /api/v1/quotes/Q-1/items/1'),
+    );
+    await waitFor(() =>
+      expect(
+        document
+          .querySelector('[data-item-no="2"]')
+          ?.getAttribute('aria-current'),
+      ).toBe('true'),
+    );
+    // 고객이 정해 둔 옛 파일 조건을 새 품목에 옮긴다
+    const old = singleQuote().items[0]!.options;
+    await waitFor(() =>
+      expect(
+        callsTo(calls, 'PATCH /api/v1/quotes/Q-1/items/2')[0]?.body,
+      ).toMatchObject({
+        materialCode: old.materialCode,
+        quantity: old.quantity,
+      }),
+    );
   });
 });
 
@@ -1407,12 +1511,12 @@ describe('QuoteEdit 파일 빼기', () => {
   const tabOf = (itemNo: number) =>
     document.querySelector<HTMLButtonElement>(`[data-item-no="${itemNo}"]`);
   const askRemove = async (name: string) => {
-    const remove = await screen.findByRole('button', { name: `${name} 빼기` });
+    const remove = await screen.findByRole('button', { name: `${name} 삭제` });
     // 누른 버튼에 포커스가 있어야 닫힐 때 돌아갈 곳을 안다 (jsdom은 눌러도 포커스를 옮기지 않는다)
     remove.focus();
     fireEvent.click(remove);
     return within(
-      await screen.findByRole('dialog', { name: '파일을 뺄까요?' }),
+      await screen.findByRole('dialog', { name: '파일을 삭제할까요?' }),
     );
   };
   const dropFromServer = (itemNo: number) => {
@@ -1429,7 +1533,7 @@ describe('QuoteEdit 파일 빼기', () => {
     // 확인 창은 덜 위험한 '취소'에 먼저 포커스를 둔다
     expect(document.activeElement?.textContent).toBe('취소');
     expect(countCalls(calls, DELETE_ITEM_1)).toBe(0);
-    fireEvent.click(dialog.getByRole('button', { name: '빼기' }));
+    fireEvent.click(dialog.getByRole('button', { name: '삭제하기' }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(countCalls(calls, DELETE_ITEM_1)).toBe(1);
@@ -1438,7 +1542,7 @@ describe('QuoteEdit 파일 빼기', () => {
     expect(lid?.getAttribute('aria-current')).toBe('true');
     // 닫힌 뒤 포커스는 새로 고른 탭으로 (뺀 탭은 없어졌다)
     await waitFor(() => expect(document.activeElement).toBe(lid));
-    expect(screen.getByRole('button', { name: 'lid.stl 빼기' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'lid.stl 삭제' })).toBeTruthy();
     // 파일이 하나 남으면 '다음 모델'을 두지 않고, 예상 금액은 남은 파일로 다시 계산한다
     expect(screen.queryByRole('button', { name: '다음 모델' })).toBeNull();
     await waitFor(() => {
@@ -1455,14 +1559,14 @@ describe('QuoteEdit 파일 빼기', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(countCalls(calls, DELETE_ITEM_1)).toBe(0);
     expect(document.activeElement).toBe(
-      screen.getByRole('button', { name: 'bracket.stl 빼기' }),
+      screen.getByRole('button', { name: 'bracket.stl 삭제' }),
     );
   });
 
   it('마지막 파일을 빼면 파일 올리기 칸과 "파일을 올려주세요"를 보인다(칸 제목은 두지 않음, S15P31D110-370)', async () => {
     renderScreen(singleQuote());
     const dialog = await askRemove('bracket.stl');
-    fireEvent.click(dialog.getByRole('button', { name: '빼기' }));
+    fireEvent.click(dialog.getByRole('button', { name: '삭제하기' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     const pick = await screen.findByRole('button', { name: '파일 선택' });
     expect(screen.queryByText('3D 파일을 올려주세요')).toBeNull();
@@ -1484,13 +1588,13 @@ describe('QuoteEdit 파일 빼기', () => {
       },
     });
     const dialog = await askRemove('bracket.stl');
-    fireEvent.click(dialog.getByRole('button', { name: '빼기' }));
+    fireEvent.click(dialog.getByRole('button', { name: '삭제하기' }));
     expect((await dialog.findByRole('alert')).textContent).toContain(
       '파일을 빼지 못했어요.',
     );
     expect(tabOf(1)).toBeTruthy();
     fail = false;
-    fireEvent.click(dialog.getByRole('button', { name: '빼기' }));
+    fireEvent.click(dialog.getByRole('button', { name: '삭제하기' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(countCalls(calls, DELETE_ITEM_1)).toBe(2);
     expect(tabOf(1)).toBeNull();
@@ -1506,7 +1610,7 @@ describe('QuoteEdit 파일 빼기', () => {
     });
     const dialog = await askRemove('bracket.stl');
     const loads = countCalls(calls, 'GET /api/v1/quotes/Q-1');
-    fireEvent.click(dialog.getByRole('button', { name: '빼기' }));
+    fireEvent.click(dialog.getByRole('button', { name: '삭제하기' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(
       (await screen.findByText('이미 빠진 파일이에요.')).closest(
@@ -1528,7 +1632,7 @@ describe('QuoteEdit 파일 빼기', () => {
       },
     });
     const dialog = await askRemove('bracket.stl');
-    fireEvent.click(dialog.getByRole('button', { name: '빼기' }));
+    fireEvent.click(dialog.getByRole('button', { name: '삭제하기' }));
     expect(
       await screen.findByText('이미 견적을 받은 요청이에요.', {
         exact: false,
@@ -1549,7 +1653,7 @@ describe('QuoteEdit 파일 빼기', () => {
     showConditions();
     fireEvent.click(await screen.findByRole('button', { name: '수량 늘리기' }));
     const dialog = await askRemove('bracket.stl');
-    fireEvent.click(dialog.getByRole('button', { name: '빼기' }));
+    fireEvent.click(dialog.getByRole('button', { name: '삭제하기' }));
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(countCalls(calls, DELETE_ITEM_1)).toBe(0);
     release();
@@ -1576,7 +1680,7 @@ describe('QuoteEdit 파일 빼기', () => {
     );
     await screen.findByRole('button', { name: '되돌리기' });
     const dialog = await askRemove('bracket.stl');
-    fireEvent.click(dialog.getByRole('button', { name: '빼기' }));
+    fireEvent.click(dialog.getByRole('button', { name: '삭제하기' }));
     await screen.findByRole('button', { name: '파일 선택' });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
@@ -1602,7 +1706,7 @@ describe('QuoteEdit 파일 빼기', () => {
       ),
     );
     const remove = await screen.findByRole('button', {
-      name: 'bracket.stl 빼기',
+      name: 'bracket.stl 삭제',
     });
     expect(isDisabled(remove)).toBe(true);
   });
