@@ -10,6 +10,7 @@ import type {
   ItemOptionsPatch,
 } from '../api/quotes-api';
 import {
+  HIGH_PRECISION_LABEL,
   HIGH_PRECISION_MM,
   fitToMaterial,
   patchForMaterial,
@@ -204,7 +205,7 @@ const FIELD_LABELS: Record<Suggestion['field'], string> = {
   materialCode: '재질',
   quantity: '수량',
   finishCodes: '후처리',
-  layerHeightMm: '적층 두께',
+  layerHeightMm: HIGH_PRECISION_LABEL,
   requestedDueDate: '희망 수령일',
 };
 
@@ -241,8 +242,7 @@ export function describeSuggestion(
     case 'layerHeightMm':
       return {
         label,
-        value:
-          value === HIGH_PRECISION_MM ? `고정밀 (${value}mm)` : `${value}mm`,
+        value: value === HIGH_PRECISION_MM ? '사용' : '사용 안 함',
       };
     case 'requestedDueDate':
       return { label, value: String(value) };

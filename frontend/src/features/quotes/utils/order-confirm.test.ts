@@ -45,7 +45,7 @@ describe('orderWarnings', () => {
           },
           {
             key: '1:2',
-            rule: '과다 서포트',
+            rule: '아래로 기울어진 면',
             measure: '측정 34% · 기준 30%',
             explanation: '',
           },

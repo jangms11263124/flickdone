@@ -1,6 +1,7 @@
 import { formatMoney } from '@/lib/format';
 import { formatDate } from '@/lib/format-date';
 import type { CatalogNames, QuoteRevision } from '../api/quote-sheet-api';
+import { precisionLabel } from './item-options';
 import { quoteConditionRows } from './quote-conditions';
 
 export type QuoteChange = { label: string; before: string; after: string };
@@ -36,13 +37,13 @@ export function quoteChanges(
       old.options.materialCode,
       old.options.quantity,
       [...old.options.finishCodes].sort().join(','),
-      old.options.layerHeightMm,
+      precisionLabel(old.options.layerHeightMm),
     ];
     const newValues = [
       item.options.materialCode,
       item.options.quantity,
       [...item.options.finishCodes].sort().join(','),
-      item.options.layerHeightMm,
+      precisionLabel(item.options.layerHeightMm),
     ];
     newRows.forEach((row, index) => {
       add(

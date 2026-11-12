@@ -26,11 +26,24 @@ const names: CatalogNames = {
 };
 
 describe('품목 조건', () => {
-  it('재질 · 고른 후공정 · 레이어 두께를 이름으로 보이고 기본 후공정은 뺀다', () => {
+  it('재질 · 고른 후공정을 이름으로 보이고 기본 후공정 · 기본 적층 두께는 뺀다', () => {
     expect(itemConditionParts(orderItem(), names)).toEqual([
       'ABS 유사 레진',
       '샌딩',
-      '레이어 0.1 mm',
+    ]);
+  });
+
+  it('고객 화면은 고정밀을 골랐을 때만 고를 때 본 말로, 운영자 화면은 숫자로 (S15P31D110-389)', () => {
+    const precise = orderItem({ layerHeightMm: 0.05 });
+    expect(itemConditionParts(precise, names)).toEqual([
+      'ABS 유사 레진',
+      '샌딩',
+      '고정밀 출력',
+    ]);
+    expect(itemConditionParts(precise, names, 'operator')).toEqual([
+      'ABS 유사 레진',
+      '샌딩',
+      '레이어 0.05 mm',
     ]);
   });
 
@@ -38,7 +51,6 @@ describe('품목 조건', () => {
     expect(itemConditionParts(orderItem(), null)).toEqual([
       '선택한 재질',
       '선택한 후처리 2개',
-      '레이어 0.1 mm',
     ]);
   });
 
@@ -51,7 +63,7 @@ describe('품목 조건', () => {
         }),
         names,
       ),
-    ).toEqual(['선택한 재질', '샌딩', '선택한 후처리', '레이어 0.1 mm']);
+    ).toEqual(['선택한 재질', '샌딩', '선택한 후처리']);
   });
 
   it('운영자 화면은 이름을 못 찾으면 코드 그대로 둔다', () => {
@@ -100,6 +112,12 @@ describe('검토 표시 · DFM 경고 동의', () => {
     expect(
       acknowledgedRuleText(
         orderItem({ acknowledgedWarnRules: ['MIN_WALL', 'ENCLOSED_CAVITY'] }),
+      ),
+    ).toBe('최소 벽 두께 · 막힌 내부 공간');
+    expect(
+      acknowledgedRuleText(
+        orderItem({ acknowledgedWarnRules: ['MIN_WALL', 'ENCLOSED_CAVITY'] }),
+        'operator',
       ),
     ).toBe('최소 벽 두께 · 밀폐 공동');
   });

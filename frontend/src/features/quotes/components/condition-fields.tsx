@@ -17,6 +17,7 @@ import { cn } from '@/lib/utils';
 import type { Finish, Material } from '../api/catalog-api';
 import type { DraftQuoteItem, ItemOptionsPatch } from '../api/quotes-api';
 import {
+  HIGH_PRECISION_LABEL,
   HIGH_PRECISION_MM,
   MAX_QUANTITY,
   MIN_QUANTITY,
@@ -169,7 +170,7 @@ export function PrecisionField({
         />
         <span className="grid">
           <span className="flex items-center gap-2">
-            고정밀 출력
+            {HIGH_PRECISION_LABEL}
             {badge}
           </span>
           {describe && (

@@ -160,13 +160,15 @@ describe('QuoteOrder', () => {
         .getAttribute('href'),
     ).toBe('/quotes/Q-1');
     expect(confirmButton()).toHaveProperty('disabled', true);
-    expect(screen.queryByRole('checkbox', { name: /미세 피처/ })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: /가는 돌출부/ })).toBeNull();
     expect(blockedNote().textContent).toBe(
       '경고 2개를 더 확인하면 주문을 확정할 수 있어요.',
     );
 
     fireEvent.click(screen.getByRole('checkbox', { name: /최소 벽 두께/ }));
-    fireEvent.click(screen.getByRole('checkbox', { name: /과다 서포트/ }));
+    fireEvent.click(
+      screen.getByRole('checkbox', { name: /아래로 기울어진 면/ }),
+    );
     expect(blockedNote().textContent).toBe(
       '주문 내용을 확인했다고 체크해주세요.',
     );
@@ -203,7 +205,7 @@ describe('QuoteOrder', () => {
     render(<QuoteOrder />);
 
     await screen.findByRole('heading', { name: '주문 확정' });
-    expect(screen.queryByRole('checkbox', { name: /미세 피처/ })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: /가는 돌출부/ })).toBeNull();
     fireEvent.click(screen.getByRole('checkbox', { name: /품목 · 수량/ }));
     await fillShipping();
     expect(confirmButton()).toHaveProperty('disabled', false);

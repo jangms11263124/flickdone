@@ -209,7 +209,7 @@ describe('appliedChange · appliedMessage', () => {
 });
 
 describe('describeSuggestion', () => {
-  it('재질 · 후처리는 이름으로, 고정밀 적층은 따로 보여 준다', () => {
+  it('재질 · 후처리는 이름으로, 적층 두께는 고르는 칸과 같은 고정밀 출력 사용 여부로 보여 준다', () => {
     const row = { key: 'k', itemNo: 1, usable: true };
     expect(
       describeSuggestion(
@@ -228,9 +228,12 @@ describe('describeSuggestion', () => {
         .value,
     ).toBe('기본 후처리만');
     expect(
-      describeSuggestion({ ...row, field: 'layerHeightMm', value: 0.05 }, null)
+      describeSuggestion({ ...row, field: 'layerHeightMm', value: 0.05 }, null),
+    ).toEqual({ label: '고정밀 출력', value: '사용' });
+    expect(
+      describeSuggestion({ ...row, field: 'layerHeightMm', value: 0.1 }, null)
         .value,
-    ).toBe('고정밀 (0.05mm)');
+    ).toBe('사용 안 함');
   });
 });
 
@@ -420,11 +423,15 @@ describe('textAskPlaceholder', () => {
 
   it('글 물음이 없거나 둘 이상이면 바꾸지 않는다', () => {
     expect(
-      textAskPlaceholder(asksOf({ missing: [{ itemNo: 2, field: 'quantity' }] })),
+      textAskPlaceholder(
+        asksOf({ missing: [{ itemNo: 2, field: 'quantity' }] }),
+      ),
     ).toBeNull();
     expect(
       textAskPlaceholder(
-        asksOf({ questions: ['도색 색상을 알려 주세요.', '용도를 알려 주세요.'] }),
+        asksOf({
+          questions: ['도색 색상을 알려 주세요.', '용도를 알려 주세요.'],
+        }),
       ),
     ).toBeNull();
   });

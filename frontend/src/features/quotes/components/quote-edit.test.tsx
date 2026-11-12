@@ -348,12 +348,12 @@ it('다시 견적에서 참고 조건은 읽기 전용으로 보이고 금액은
     materialCode: 'RETIRED_RESIN',
     quantity: 2,
     finishCodes: ['RETIRED_FINISH'],
-    layerHeightMm: 0.1,
+    layerHeightMm: 0.05,
   };
   const calls = renderScreen(quote);
   await screen.findByText('참고 조건');
   expect(
-    screen.getByText(/RETIRED_RESIN.*2개.*0.1mm 적층.*RETIRED_FINISH/),
+    screen.getByText(/RETIRED_RESIN.*2개.*고정밀 출력.*RETIRED_FINISH/),
   ).toBeTruthy();
   expect(screen.getByRole('radio', { name: '스탠다드 그레이' })).toHaveProperty(
     'checked',

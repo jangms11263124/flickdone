@@ -197,13 +197,14 @@ function DfmChecks({ item }: { item: QuoteSheetItem }) {
               {DFM_FAIL_UNLISTED}
             </p>
           )}
-          <ul className="divide-y divide-border">
+          {/* 판정 칸 너비를 모든 줄에서 같게(subgrid) 두어 이름이 한 세로줄에 서고, 판정은 이름 줄 글자선에 맞춘다 (docs/ui-rules.md 4.6) */}
+          <ul className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 divide-y divide-border">
             {checks.map((check, index) => {
               const measure = customerMeasureText(check);
               return (
                 <li
                   key={`${check.ruleCode}-${index}`}
-                  className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3 py-3 first:pt-0 last:pb-0"
+                  className="col-span-2 grid grid-cols-subgrid items-baseline py-3 first:pt-0 last:pb-0"
                 >
                   <DfmCheckBadge
                     verdict={check.verdict}

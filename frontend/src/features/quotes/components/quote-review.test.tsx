@@ -509,9 +509,7 @@ describe('QuoteReview', () => {
     render(<QuoteReview quote={inReview([])} names={null} />);
 
     expect(within(rows()[0]).getByText('01 part-1.stl')).toBeTruthy();
-    expect(
-      within(rows()[0]).getByText('선택한 재질 · 레이어 0.1 mm · 10개'),
-    ).toBeTruthy();
+    expect(within(rows()[0]).getByText('선택한 재질 · 10개')).toBeTruthy();
   });
 });
 
@@ -581,9 +579,9 @@ describe('QuoteReview 검토 이유 (DFM, docs/ui-rules.md 5.12)', () => {
     const list = within(row).getByRole('list', { name: '검토 이유' });
     expect(button.getAttribute('aria-controls')).toBe(list.id);
     const issues = within(list).getAllByRole('listitem');
-    // 통과한 규칙(밀폐 공동)은 빼고 제작 어려움 → 경고. 판정은 배지 바탕 없이 이름 옆 글자
+    // 통과한 규칙(막힌 내부 공간)은 빼고 제작 어려움 → 경고. 판정은 배지 바탕 없이 이름 옆 글자
     expect(issues.map((issue) => issue.firstElementChild?.textContent)).toEqual(
-      ['최소 벽 두께제작 어려움', '과다 서포트경고'],
+      ['최소 벽 두께제작 어려움', '아래로 기울어진 면경고'],
     );
     expect(list.querySelector('[data-slot="badge"]')).toBeNull();
     expect(
@@ -614,7 +612,7 @@ describe('QuoteReview 검토 이유 (DFM, docs/ui-rules.md 5.12)', () => {
       screen.getByRole('list', { name: '검토 이유' }),
     ).getAllByRole('listitem');
     expect(issues.map((issue) => issue.firstElementChild?.textContent)).toEqual(
-      ['최소 벽 두께제작 어려움', '미세 피처안내'],
+      ['최소 벽 두께제작 어려움', '가는 돌출부안내'],
     );
     const label = within(issues[1]).getByText('안내');
     expect(label.className).toContain('text-muted-foreground');
@@ -653,7 +651,7 @@ describe('QuoteReview 검토 이유 (DFM, docs/ui-rules.md 5.12)', () => {
     ).toBeNull();
   });
 
-  it('밀폐 공동처럼 있다 · 없다로 재는 규칙은 측정 줄 없이 판정 · 설명만 펼치고, 빈 설명은 줄을 뺀다', () => {
+  it('막힌 내부 공간처럼 있다 · 없다로 재는 규칙은 측정 줄 없이 판정 · 설명만 펼치고, 빈 설명은 줄을 뺀다', () => {
     const cavity = dfmCheck({
       ruleCode: 'ENCLOSED_CAVITY',
       verdict: 'WARN',
@@ -673,7 +671,7 @@ describe('QuoteReview 검토 이유 (DFM, docs/ui-rules.md 5.12)', () => {
     const issue = within(
       screen.getByRole('list', { name: '검토 이유' }),
     ).getByRole('listitem');
-    expect(issue.textContent).toBe('밀폐 공동경고');
+    expect(issue.textContent).toBe('막힌 내부 공간경고');
     expect(issue.children).toHaveLength(1);
   });
 
@@ -725,7 +723,7 @@ describe('QuoteSheet (05 · 06 단계 표시 · 헤더 메뉴)', () => {
     expect(headerSection()).toBe('quote');
   });
 
-  it('05 검사 칸은 판정이 제작 어려움인데 규칙이 비면 문제 없음 대신 06과 같은 한 줄을, 밀폐 공동은 측정 줄 없이 보인다 (docs/ui-rules.md 5.12)', async () => {
+  it('05 검사 칸은 판정이 제작 어려움인데 규칙이 비면 문제 없음 대신 06과 같은 한 줄을, 막힌 내부 공간은 측정 줄 없이 보인다 (docs/ui-rules.md 5.12)', async () => {
     setAccessToken('token');
     fakeBackend({
       'GET /api/v1/quotes/Q-1': () =>
@@ -777,7 +775,7 @@ describe('QuoteSheet (05 · 06 단계 표시 · 헤더 메뉴)', () => {
     const cavity = await screen.findByRole('region', {
       name: '제작 가능 여부 검사',
     });
-    expect(cavity.textContent).toContain('밀폐 공동');
+    expect(cavity.textContent).toContain('막힌 내부 공간');
     expect(cavity.textContent).not.toContain('측정');
     cleanup();
 
@@ -811,7 +809,7 @@ describe('QuoteSheet (05 · 06 단계 표시 · 헤더 메뉴)', () => {
       name: '제작 가능 여부 검사',
     });
     expect(warnOnly.textContent).toContain('제작이 어려운 부분이 있어요.');
-    expect(warnOnly.textContent).toContain('과다 서포트');
+    expect(warnOnly.textContent).toContain('아래로 기울어진 면');
     expect(warnOnly.querySelectorAll('li p:empty')).toHaveLength(0);
   });
 
