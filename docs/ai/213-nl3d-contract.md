@@ -1,9 +1,9 @@
-# 213 자연어 3D 생성·편집 연동 계약 (v0.3.10 초안)
+# 213 자연어 3D 생성·편집 연동 계약 (v0.3.12 초안)
 
 이 문서는 Jira S15P31D110-213의 산출물이다. 자연어 3D 생성·편집 기능에서 NestJS, CPU 단계 Python 워커, GPU 워커가 주고받는 값과 책임을 정한다. 백엔드·프론트·인프라 담당이 검토한 뒤 v1로 확정한다.
 
 - 구현 이슈: S15P31D110-212(CPU 단계 Python 워커), S15P31D110-177(해석), S15P31D110-178(GPU 워커)
-- 범위: 자연어로 새 모델 생성, 올린 STL·OBJ의 형태 편집, 정밀 편집(크기 맞추기·구멍 뚫기·키링 고리)
+- 범위: 자연어로 새 모델 생성, 올린 STL·OBJ의 형태 편집, 정밀 편집(크기 맞추기·구멍 뚫기·키링 구멍)
 - 범위 밖: 색 바꾸기. 출력은 단색 레진이고 색은 재질(그레이 · 화이트 · 투명)이나 후가공 도색(단색, 그레이 · 화이트 재질만)으로 정한다(S15P31D110-299). 텍스처는 미리보기에만 쓴다.
 - 기준 인프라: 카카오클라우드 개발·QA 환경 요구 사양 + SSAFY GPU 서버(L40S)
 
@@ -88,16 +88,16 @@
   "interpretationId": "int_3fQ9",
   "kind": "GENERATE",
   "subjectKo": "아기 용 피규어",
-  "summaryKo": "아기 용 피규어를 새로 만들고, 가장 긴 변을 40mm로 맞춘 뒤 위쪽에 키링 고리(구멍 4mm)를 답니다.",
+  "summaryKo": "아기 용 피규어를 새로 만들고, 가장 긴 변을 40mm로 맞춘 뒤 키링 구멍을 뚫어요.",
   "plan": {
     "generative": { "mode": "GENERATE", "promptEn": "A cute baby dragon figurine sitting with folded wings.", "subject": "baby dragon figurine" },
     "operations": [
       { "op": "RESIZE", "axis": "LONGEST", "targetMm": 40.0, "keepProportions": true },
-      { "op": "KEYRING_LOOP", "holeDiameterMm": 4.0, "bandThicknessMm": 2.0 }
+      { "op": "KEYRING_HOLE" }
     ]
   },
   "questionsKo": [],
-  "warnings": [{ "code": "DIMENSIONS_APPROXIMATE", "message": "생성 모델의 세부 치수는 정확하지 않을 수 있어요. 전체 크기와 고리는 정확히 맞춥니다." }]
+  "warnings": [{ "code": "DIMENSIONS_APPROXIMATE", "message": "생성 모델의 세부 치수는 정확하지 않을 수 있어요. 전체 크기와 연산은 정확히 맞춥니다." }]
 }
 ```
 
@@ -193,15 +193,24 @@
 | --- | --- | --- |
 | `RESIZE` | `axis`(`X`·`Y`·`Z`·`LONGEST`), `targetMm`, `keepProportions`(기본 `true`) | 지정한 축 길이를 `targetMm`로 맞춘다. `false`면 그 축만 바꾼다 |
 | `HOLE` | `face`, `diameterMm`, `depthMm` 또는 `through: true`, `offsetMm: { u, v }`(기본 면 가운데) | 지정한 면에서 안쪽으로 원기둥을 빼낸다 |
-| `KEYRING_LOOP` | `holeDiameterMm`(기본 4.0), `bandThicknessMm`(기본 2.0), `face`(기본 `TOP`) | 그 면 쪽 바깥 지점에 고리를 붙여 한 덩어리로 만든다 |
+| `KEYRING_HOLE` | 없음 | 키링 구멍을 낼 자리와 종류를 CPU 단계가 고른다(아래). 해석은 키링 요청에 이것만 낸다(S15P31D110-371, 프롬프트 r5) |
+| `KEYRING_LOOP` | `holeDiameterMm`(기본 4.0), `bandThicknessMm`(기본 2.0), `face`(기본 `TOP`) | 그 면 쪽 바깥 지점에 고리를 붙여 한 덩어리로 만든다. **예전 작업용**: 해석은 r5부터 내지 않고, 계획 검증·CPU 단계만 받는다 |
 
 - 한 작업에 연산은 최대 5개이고 순서대로 적용한다. 수치는 연산 직전 형상 기준이다.
 - `RESIZE`·`HOLE`·`KEYRING_LOOP`의 지정 수치는 ±0.1mm 안으로 맞춘다.
+- `KEYRING_HOLE`(40번 서버 21건 시험 규칙 그대로, `AI/nl3d_cpu/nl3d_cpu/keyring_hole.py`)
+  - 가장 큰(부피) 덩어리에서만 찾고, 구멍은 전체에 뚫는다(떨어진 공이 아니라 몸에).
+  - 납작한 모양(가장 얇은 변 10mm 이하 또는 가장 긴 변의 25% 이하)은 판을 앞뒤로 뚫는 **관통 구멍 지름 3mm**(고리를 바로 끼움)를 먼저 찾는다. 판 두께 1.5mm·둘레 살 2mm 이상, 위쪽 40% 안, 구멍 위로 다시 몸이 없을 것. 세운 판은 +Z, 눕힌 판(얇은 축 Z)은 +Y를 위로 본다.
+  - 그 밖(또는 관통 자리가 없으면)은 위에서 아래로 **접착식 아이핀 막힌 구멍 지름 1.2·깊이 6mm**. 위쪽 40% 안에서 걸었을 때 기울기(구멍 → 가장 큰 덩어리 무게중심 선과 수직의 각)가 작은 순, 2° 칸 안에서는 높은 쪽. 둘레 반지름 2mm·깊이 5mm가 95% 이상 몸 안, 바닥 아래 살 1mm 이상, 구멍 위로 몸이 없고 아이핀 고리 자리(반지름 1mm·높이 1.5~4.5mm)가 비어 있을 것.
+  - 자리가 없으면 `OPERATION_FAILED`(고객 문구 "키링 구멍을 낼 만큼 살이 있는 자리를 찾지 못했어요."). 결과에는 종류별 안내 경고 `KEYRING_HOLE`을 붙인다(7.1).
+  - 생성 결과(`GPU_BAKED`)에 아이핀 막힌 구멍을 뚫으면 첫 판정을 건너뛰고 2차 보강 뒤 한 번만 판정한다(5.2). 관통 구멍은 지금 흐름 그대로다.
 - 생성형 단계로 만든 형상의 세부 치수는 약속하지 않고 `DIMENSIONS_APPROXIMATE` 경고를 붙인다.
 
 ### 5.2 처리 순서
 
 생성형 단계(GPU) → 출력용 정리 → 크기 맞춤(`output.maxDimensionMm` 또는 `RESIZE`) → 정밀 연산 → 2차 보강 → DFM 미리 판정
+
+생성 결과에 `KEYRING_HOLE` 아이핀 막힌 구멍을 뚫으면 정밀 연산 직후 판정을 건너뛰고 늘 2차 보강(격자 다시 만들기) 뒤 한 번만 판정한다. 구멍 직후 서비스 벽 측정이 `UNMEASURED`로 끝나 어차피 2차 보강으로 갔기 때문이다(40번 서버 15건 모두 같은 STL·판정, 평균 31초 감소, `nl3d-cpu-0.4.0`). 3mm 관통 구멍은 첫 판정을 통과하면 다시 만들지 않으므로 건너뛰지 않는다.
 
 ### 5.3 면 이름과 `offsetMm`
 
@@ -227,6 +236,7 @@
 | `depthMm` | 0.5 이상, 그 축 길이 이하 |
 | `holeDiameterMm` | 2~10 |
 | `bandThicknessMm` | 1.0~5.0 |
+| `KEYRING_HOLE` | `op` 말고 다른 필드가 있으면 거절 |
 | `promptEn` | 영어 4~80단어 |
 | `openings` | `TOP`·`BOTTOM`·`SIDE` 중 0~3개, 중복 없음, `GENERATE`만 |
 
@@ -411,6 +421,7 @@ GPU 서버는 NAT 뒤에 있어 들어오는 연결이 안 된다(1.1). 그래�
 | `OPENING_NOT_FORMED` | 계획의 `openings`로 열린 모양을 요청했는데 막힌 모양으로 만들어짐(예: 입구가 막힌 종). 고칠 수 없어 확인을 요청한다 |
 | `MULTIPLE_PARTS` | 떨어진 부분이 따로 출력됨 |
 | `DIMENSIONS_APPROXIMATE` | 생성형 단계의 세부 치수는 정확하지 않음 |
+| `KEYRING_HOLE` | 키링 구멍을 어디에 어떤 종류로 뚫었는지 알림(아이핀 1.2mm는 미리보기에서 잘 보이지 않는다). 문구는 종류별 고정(`stage.py` `KEYRING_HOLE_NOTES`) |
 
 ### 7.2 `failure`
 
@@ -525,6 +536,7 @@ GPU 서버는 NAT 뒤에 있어 들어오는 연결이 안 된다(1.1). 그래�
 
 | 버전 | 날짜 | 내용 |
 | --- | --- | --- |
+| v0.3.12 | 2026-11-12 | 키링 구멍 `KEYRING_HOLE`(40번 규칙: 아이핀 막힌 구멍·납작하면 3mm 관통) 추가, 해석 프롬프트 r5는 키링에 이것만 냄, `KEYRING_LOOP`는 예전 작업용. 생성 결과에 아이핀 구멍을 뚫으면 첫 판정 건너뜀. 경고 `KEYRING_HOLE`(S15P31D110-371, `nl3d-cpu-0.4.0`) |
 | v0.3.10 | 2026-11-05 | 178 다 만든 결과 다시 고치기(`sourceJobId`) 구현: 해석·접수·조회·GPU claim·transfer-urls·CPU 워커, 원본은 `result.stl`(mm), C12 해결 |
 | v0.3.9 | 2026-11-05 | 175 결과 등록(`accept`: 새 불변 키로 복사·단위 MM·형상 분석·재등록 규칙)과 미리보기 서명 URL 구현, C4 등록 시점 결정 |
 | v0.3.8 | 2026-11-05 | 173 GPU Pull 연결. claim source.unit(MM·INCH)과 GpuJob 전달, 요청 송신 기준 자기 기한·결과 보고 재전송, 서비스 토큰 도구·서버 실행 절차 |
