@@ -51,6 +51,19 @@ html:has(.page) {
   letter-spacing: -2px;
   line-height: 1;
 }
+/* 다른 화면 머리글과 같은 서비스 로고(흰 한 색). 누르는 영역은 44px 이상 */
+.logoLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  flex-shrink: 0;
+  color: #fff;
+}
+.logo {
+  display: block;
+  height: 52px;
+  width: auto;
+}
 .header nav {
   display: flex;
   gap: 36px;
@@ -505,6 +518,9 @@ html:has(.page) {
   }
   .wordmark {
     font-size: 27px;
+  }
+  .logo {
+    height: 40px;
   }
   .quoteButton {
     grid-row: 1;

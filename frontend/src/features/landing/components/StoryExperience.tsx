@@ -6,6 +6,8 @@ import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import Link from 'next/link';
 
+import { FlickdoneLogo } from '@/components/layout/flickdone-logo';
+
 import type { SceneResult } from './ChamberScene';
 import styles from './StoryExperience.module.css';
 
@@ -141,8 +143,8 @@ export function StoryExperience() {
         서비스 안내로 건너뛰기
       </a>
       <header className={styles.header}>
-        <a href="#top" className={styles.wordmark} aria-label="flickdone 홈">
-          flickdone
+        <a href="#top" className={styles.logoLink} aria-label="flickdone 홈">
+          <FlickdoneLogo className={styles.logo} />
         </a>
         <nav aria-label="주 메뉴">
           <a href="#journey">출력의 여정</a>
