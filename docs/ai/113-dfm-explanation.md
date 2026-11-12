@@ -102,6 +102,6 @@ node --env-file=../.env -r ts-node/register tools/dfm-explanation-check.cjs --ou
 
 ## 남은 것
 
-- BE 201: 설명 작업 등록·`dfm_results` 조건부 저장·`ai_call_logs`(`DFM_EXPLAIN`) 기록·공용 호출 예산
+- ~~BE 201~~ 연결함: [BE 연결 제안 6장](113-BE-explanation-contract.md#6-be-연결-결과-s15p31d110-201)
 - 실제 Qwen 확인(위 명령)과 결과에 따른 프롬프트 보완
 - FE: AI 설명과 기본 문구 표시(출처 `explanationSource`)

@@ -15,6 +15,8 @@ import {
   interpretErrorMessage,
   interpretNotice,
   listSuggestions,
+  needsTextAnswer,
+  textAskPlaceholder,
 } from './interpret';
 import {
   FUTURE_DATE,
@@ -400,6 +402,34 @@ describe('buildAsks', () => {
   });
 });
 
+describe('textAskPlaceholder', () => {
+  const quote = draftQuote();
+  const asksOf = (result: Parameters<typeof interpretResult>[0]) =>
+    buildAsks(interpretResult(result), quote, materials, new Map());
+
+  it('수량 물음은 칸으로 답해 글 물음으로 치지 않고, 글 물음이 하나면 마침표를 뺀 그 물음이다', () => {
+    const asks = asksOf({
+      missing: [{ itemNo: 2, field: 'quantity' }],
+      questions: ['제작할 품목의 요청 내용을 입력해 주세요.'],
+    });
+    expect(asks.map(needsTextAnswer)).toEqual([false, true]);
+    expect(textAskPlaceholder(asks)).toBe(
+      '제작할 품목의 요청 내용을 입력해 주세요',
+    );
+  });
+
+  it('글 물음이 없거나 둘 이상이면 바꾸지 않는다', () => {
+    expect(
+      textAskPlaceholder(asksOf({ missing: [{ itemNo: 2, field: 'quantity' }] })),
+    ).toBeNull();
+    expect(
+      textAskPlaceholder(
+        asksOf({ questions: ['도색 색상을 알려 주세요.', '용도를 알려 주세요.'] }),
+      ),
+    ).toBeNull();
+  });
+});
+
 describe('interpretNotice', () => {
   it('회차 한도면 직접 고르라고 하고 검토가 켜졌을 때만 운영자 확인을, 해석 실패 · 판 바뀜이면 직접 입력을 안내한다', () => {
     const limit = { roundLimitReached: true, manualInputRequired: true };
@@ -455,6 +485,45 @@ describe('interpretNotice', () => {
         shown,
       )?.title,
     ).toBe('AI 제안은 여기까지예요.');
+  });
+
+  it('사양서를 읽지 못했거나 사양서 치수가 파일 크기와 다르면, 아래 바가 운영자 확인을 보여도 따로 알린다', () => {
+    const shown = { reviewShown: true };
+    expect(
+      interpretNotice(
+        interpretResult({ specUnreviewed: true, needsReview: true }),
+        shown,
+      ),
+    ).toEqual({
+      title: '사양서를 읽지 못했어요.',
+      body: '견적을 받으면 운영자가 사양서를 확인해요.',
+    });
+    const dimensions = {
+      itemNo: 1,
+      field: 'dimensions',
+      message: '사양서 치수와 파일 크기가 달라요',
+      options: [],
+      choices: [],
+    };
+    expect(
+      interpretNotice(
+        interpretResult({ conflicts: [dimensions], needsReview: true }),
+        shown,
+      )?.title,
+    ).toBe('사양서 치수와 파일 크기가 달라요.');
+  });
+});
+
+describe('buildAsks 사양서 치수', () => {
+  it('사양서 치수 모순은 답할 물음으로 보이지 않고, 같은 글의 질문도 빼낸다', () => {
+    const message = '1번 품목: 사양서 치수 50 × 30 × 20mm와 파일 크기가 달라요';
+    const result = interpretResult({
+      conflicts: [
+        { itemNo: 1, field: 'dimensions', message, options: [], choices: [] },
+      ],
+      questions: [message],
+    });
+    expect(buildAsks(result, draftQuote(), materials, new Map())).toEqual([]);
   });
 });
 

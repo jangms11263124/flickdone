@@ -1,6 +1,6 @@
 # 형상 분석 Python Pull 워커
 
-AI112의 실제 플러그인은 `analysis_worker.mesh_analyzer:analyze`다. 전용 의존성은 `requirements-mesh.txt`로 설치한다. BE219·220이 반영됐고 BE 요청·Python 분석기·`.env.example`의 외부 버전은 `0.2.1`으로 맞췄다. 실제 배포 환경도 같은 버전으로 함께 전환해야 한다. [112 통합 안내](../../docs/ai/112-worker-integration.md)에 동일 선택 메시·출력/미리보기 분리·남은 기한·RSS 감시·실제 PostgreSQL 시험과 미검증 운영 범위를 정리했다. 아래 기본 인터페이스 설명과 대역 시험은 실제 운영 전체 검증과 구분한다.
+AI112의 실제 플러그인은 `analysis_worker.mesh_analyzer:analyze`다. 전용 의존성은 `requirements-mesh.txt`로 설치한다. 261·265 후속을 포함한 현재 BE 요청·Python 통합 분석기·`.env.example`의 외부 버전은 **`0.2.4`**다. 실제 배포 환경도 같은 버전으로 함께 전환해야 한다. [현행 운영 안내](../../docs/ai/273-runtime-guide.md)에 버전·면 상한·기한·배포 확인을, [112 통합 안내](../../docs/ai/112-worker-integration.md)에 선택 메시·출력/미리보기 분리·남은 기한·RSS 감시·과거 PostgreSQL 시험을 정리했다. 아래 기본 인터페이스 설명과 대역 시험은 실제 운영 전체 검증과 구분한다.
 
 S15P31D110-160. Python 3.12 실행 기반이며 기존 [API 12.1](../../docs/api.md#121-형상-분석--nestjs--pubsub--python-워커)·[ERD 3장](../../docs/erd.md#3-파일분석)을 따른다. NestJS가 DFM·가격을 판정하고 이 워커는 측정 함수를 실행해 공통 PostgreSQL에 결과를 저장한다. 새 DB·HTTP API·마이그레이션은 없다.
 
@@ -42,7 +42,7 @@ node --env-file=.env -e "const {spawnSync}=require('node:child_process'); const 
 | `WORKER_ANALYZER`                                                                              | 배포된 신뢰할 수 있는 Python 함수 `패키지.모듈:함수`           |
 | `WORKER_ANALYZER_VERSION`                                                                      | 모듈 상수·요청 작업의 `analyzerVersion`과 일치하는 실행 버전   |
 
-Pub/Sub·저장소는 HTTPS를 사용한다. HTTP는 로컬 시험용 loopback 주소에만 허용한다. 사설 네트워크의 접근 주소와 TLS 구성은 인프라 담당이 정한다. Python 측정 모듈은 같은 환경에 설치하거나 `PYTHONPATH`로 제공한다. 104의 `basic-0.2.1`은 기본 측정 전용이다. 실제 통합 플러그인은 BE 요청·모듈·워커 환경의 `0.2.1`을 함께 사용한다. 옛 `0.1.0` 작업을 새 버전인 것처럼 DB에서 바꾸지 않으며, 기존 버전 처리 또는 BE의 정식 재분석 경로로 정리한다.
+Pub/Sub·저장소는 HTTPS를 사용한다. HTTP는 로컬 시험용 loopback 주소에만 허용한다. 사설 네트워크의 접근 주소와 TLS 구성은 인프라 담당이 정한다. Python 측정 모듈은 같은 환경에 설치하거나 `PYTHONPATH`로 제공한다. 104의 `basic-0.2.1`은 기본 측정 전용이다. 실제 통합 플러그인은 BE 요청·모듈·워커 환경의 `0.2.4`를 함께 사용한다. 옛 버전 작업을 새 버전인 것처럼 DB에서 바꾸지 않으며, 기존 버전 처리 또는 BE의 정식 재분석 경로로 정리한다.
 
 ## 인프라 없이 로컬 실행 (163)
 
@@ -68,7 +68,7 @@ node --env-file=.env -e "const {spawnSync}=require('node:child_process'); const 
 node --env-file=.env -e "const {spawnSync}=require('node:child_process'); const r=spawnSync('.venv/Scripts/python.exe',['-m','analysis_worker','--mode','local'],{cwd:'backend/worker',env:process.env,stdio:'inherit'}); process.exit(r.status??1);"
 ```
 
-`--once`를 추가하면 조회 1회 후 종료한다. 작업 없음·미실행은 성공 분석을 의미하지 않는다. `JOB_SUCCEEDED`, 재시도 대기의 `JOB_QUEUED`, 총 3회 소진 후 `JOB_FAILED`로 결과를 구분한다. `--mode`를 빼면 Pub/Sub 설정을 요구하며 로컬로 자동 전환하지 않는다.
+`--once`를 추가하면 조회 1회 후 종료한다. 작업 없음·미실행은 성공 분석을 의미하지 않는다. `JOB_COMPLETED`(`outcome=SUCCEEDED`·`REUSED`), 재시도 대기의 `JOB_RETRY`, 총 3회 소진 후 `JOB_FAILED`로 결과를 구분한다(아래 [작업 흐름 로그](#작업-흐름-로그-두-워커-공통)). `--mode`를 빼면 Pub/Sub 설정을 요구하며 로컬로 자동 전환하지 않는다.
 
 - outbox 원본 payload를 읽되 발행 상태·발행 횟수·`published_at`은 변경하지 않는다. 같은 작업이 나중에 Pub/Sub로 와도 기존 원자 점유가 중복을 차단한다.
 - 작업 1개씩 조회한다. 잘못된 요청이 뒤의 정상 작업을 막지 않도록 조회 위치를 순환한다. 작업 점유·실행·결과 저장은 BE160 로직을 재사용한다.
@@ -109,6 +109,7 @@ def analyze(source_path, unit, settings, workdir, *, remaining_seconds):
 - 읽을 수 없는 파일이 확실한 경우에만 `analysis_worker.models.ParseFailure`를 발생시킨다. 104의 `MeasurementError`를 전부 이 오류로 바꾸지 않는다. `FILE_READ_ERROR`·일시 장애·미지원 측정은 고객 파일 결함으로 확정하지 않는다. 일반 예외는 오류 원문 없이 일시 실행 실패로 처리한다.
 - 기본 측정만 된 `BASIC_MEASURED`·`quoteReady=false`, 필수 값 null·누락은 성공 결과로 저장하지 않는다. 일시 실패로 재시도하고 총 3회 소진 시 `FAILED/WORKER_ERROR`가 된다. 완전한 결과 또는 명시적인 수리 실패 근거만 성공 저장한다(2026-10-27 BE 담당 결정).
 - 예외: 미세 피처 `minFeatureMm`과 v2 국소 벽 두께 `wallLocalMinMm`의 형식이 맞는 `NOT_RUN`·`FAILED`는 재시도해도 같은 결과라 재시도 없이 성공 저장한다. 판정은 BE가 미완료·검토로 보낸다. 형식 오류(`INVALID_MEASUREMENT_STATUS`)는 재시도한다 (결정 DFM-08).
+- 핀 분리 요약 `analysisDiagnostics.pinSplit`의 `state`·`p01State`·`minimumPinWidthMm`만 `mesh_analyses.pin_split`에 저장한다. 진단값이라 모양이 다르면 실패시키지 않고 null로 둔다. 재사용할 행의 `pin_split`이 null이면 분석을 한 번 더 돌려, 벽·미세 피처 값이 저장 값과 같을 때만 그 칸을 채운다(실패·불일치면 null 그대로 재사용) (결정 DFM-11, API 12.1).
 - `NONE_DETECTED`는 검사 완료·지원 범위·0건 근거가 있어야 저장한다. 저장 자체가 DFM PASS를 뜻하지 않는다. 실제 승인 프로파일이 없으면 BE109는 계속 보류한다.
 - `tests.fixtures`는 합성 입력용이다. 실제 STL/OBJ 분석이나 운영 분석기로 사용하지 않는다. 현재 104만으로 자동 견적이 가능하다고 보고하지 않는다.
 
@@ -173,14 +174,14 @@ cd backend/worker
 
 Linux에서는 venv의 `bin/python`과 `PYTHONPATH` 구분자 `:`를 쓴다. `backend/worker`를 작업 디렉터리로 하고 Python 경로에 `AI/nl3d_cpu`, `AI/mesh_measurement`의 **절대 경로**를 넣는다. 자식 프로세스에도 해당 경로를 전달한다. 운영 이미지·서비스 등록은 인프라 담당과 별도로 진행한다.
 
-| 설정 | 역할 |
-| --- | --- |
-| `DATABASE_URL`, `STORAGE_*` | 기존 DB·S3 연결. DB는 model_jobs·원본 파일·활성 정책 조회와 작업/outbox 갱신 권한 필요 |
-| `PUBSUB_MODEL_JOB_TOPIC_ID` | Nest CPU 발행 토픽. 없으면 CPU 발행기만 꺼짐 |
-| `PUBSUB_MODEL_JOB_SUBSCRIPTION_ID` | Python CPU Pull/ACK 구독. 기존 `PUBSUB_SUBSCRIPTION_ID`와 같은 값 거절 |
-| `PUBSUB_ENDPOINT`, `PUBSUB_ACCESS_KEY`, `PUBSUB_SECRET_KEY` | 공통 인증 키 이름. API에는 CPU 토픽 발행, 워커에는 CPU 구독 Pull/ACK 권한만 부여 |
-| `NL3D_WORKER_ATTEMPT_SECONDS` | 기본 600초, 설정 범위 120~600. 작업 마감까지 남은 시간과 이른 쪽 |
-| `NL3D_WORKER_RSS_LIMIT_MIB` | 기본 5120MiB, 설정 범위 256~5120. 자식 RSS 감시용 잠정값 |
+| 설정                                                        | 역할                                                                                   |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `DATABASE_URL`, `STORAGE_*`                                 | 기존 DB·S3 연결. DB는 model_jobs·원본 파일·활성 정책 조회와 작업/outbox 갱신 권한 필요 |
+| `PUBSUB_MODEL_JOB_TOPIC_ID`                                 | Nest CPU 발행 토픽. 없으면 CPU 발행기만 꺼짐                                           |
+| `PUBSUB_MODEL_JOB_SUBSCRIPTION_ID`                          | Python CPU Pull/ACK 구독. 기존 `PUBSUB_SUBSCRIPTION_ID`와 같은 값 거절                 |
+| `PUBSUB_ENDPOINT`, `PUBSUB_ACCESS_KEY`, `PUBSUB_SECRET_KEY` | 공통 인증 키 이름. API에는 CPU 토픽 발행, 워커에는 CPU 구독 Pull/ACK 권한만 부여       |
+| `NL3D_WORKER_ATTEMPT_SECONDS`                               | 기본 600초, 설정 범위 120~600. 작업 마감까지 남은 시간과 이른 쪽                       |
+| `NL3D_WORKER_RSS_LIMIT_MIB`                                 | 기본 5120MiB, 설정 범위 256~5120. 자식 RSS 감시용 잠정값                               |
 
 `WORKER_ANALYZER`·`WORKER_ANALYZER_VERSION`은 기존 형상 분석 워커용이다. CPU 워커는 고정 어댑터 `nl3d_worker.child:analyze`와 `nl3d_cpu.STAGE_VERSION`을 쓰므로 이 두 값을 요구하지 않는다.
 
@@ -209,3 +210,70 @@ Linux에서는 venv의 `bin/python`과 `PYTHONPATH` 구분자 `:`를 쓴다. `ba
 - 활성 가격 정책의 `snapshot.settings.DFM`와 기본 장비 크기를 사용한다. 활성 정책이 **없는 개발 DB만** DfmRules 기본값(0.4mm·0.3mm·0.3·200×125×210mm)을 쓴다. 존재하는 정책이 손상되면 임의 기본값으로 성공시키지 않는다.
 - 자식에는 DB·S3·Pub/Sub·Qwen 비밀을 주지 않는다. Windows venv 실행기 아래 생기는 실제 Python PID를 직접 실행하도록 CPU 경로만 선택 옵션을 사용한다. RSS 감시·강제 종료가 실행기만 감시하는 일을 막는다.
 - 5GiB RSS는 기존 3.3~3.8GB 관측에 여유를 둔 잠정값이다. 16GB VM에서 두 워커를 같이 돌릴 때 하드 컨테이너 한도·동시 실행·임시 디스크·CPU 스레드는 C10으로 확정해야 한다. 각 워커 동시 처리 1건이라도 두 워커 합계는 2건이다.
+
+### CPU 작업의 Pub/Sub ACK 갱신
+
+CPU 워커는 DB 결과를 확정한 뒤 ACK하므로, 처리 중 구독의 대기 시간이 끝나지 않도록
+DB heartbeat(20초)에서 확인하고 약 300초마다 ACK 제한을 연장한다. 현재 구독 제한은 600초다.
+KakaoCloud 실제 v2 응답 기준으로 `modifyAckDeadline`에 `ackAction: "extend"`를 보내고,
+`success[].ackId`·`reissuedAckId`를 검증해 새 ID로 다음 갱신 및 최종 ACK를 보낸다.
+갱신과 최종 ACK는 같은 잠금으로 직렬화한다. 통신 오류·HTTP 429·5xx는 다음 heartbeat에서 재시도한다. 수신 또는 마지막 갱신 요청 시작부터
+540초가 지나도록 회복하지 못하면 lease 상실로 처리한다. 인증 거부·잘못된 응답은 즉시 중단하며,
+DB에서 점유 상실을 확인하지 못한 작업을 임의로 ACK하지 않는다.
+
+형상 분석은 기존처럼 DB 점유 직후 ACK한다. 측정 중에는 DB lease로 복구하므로
+Pub/Sub 갱신 대상이 아니다. 로컬 모드의 메시지 갱신은 아무 동작도 하지 않는다.
+
+## 작업 흐름 로그 (두 워커 공통)
+
+`analysis_worker`·`nl3d_worker`는 작업마다 받음·단계·완료·재시도·실패를 한 줄씩 남긴다. 형식은
+`<레벨> <이벤트> key=value ...`이고 로거 이름은 `worker.job`(`analysis_worker/joblog.py`)이다. Docker 출력이
+Alloy를 거쳐 Loki로 가며(`infra/logging/README.md`), 시각은 Loki가 붙인다.
+
+```text
+INFO JOB_RECEIVED worker=nl3d job=mjb_AbC123
+INFO JOB_CLAIMED worker=nl3d job=mjb_AbC123 attempt=2 limit_s=600.00
+INFO STAGE_STARTED worker=nl3d job=mjb_AbC123 attempt=2 stage=cpu_stage source_kind=GPU_BAKED
+INFO STAGE_FINISHED worker=nl3d job=mjb_AbC123 attempt=2 stage=cpu_stage seconds=41.27
+INFO JOB_COMPLETED worker=nl3d job=mjb_AbC123 attempt=2 seconds=58.90 dfm=WARN warnings=1
+```
+
+| 이벤트                | 레벨    | 뜻                                                                    | 주요 값                                                                                |
+| --------------------- | ------- | --------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `WORKER_STARTED`      | INFO    | 워커 시작                                                             | `mode`, `analyzer` 또는 `stage_version`, `concurrency`, 제한값                         |
+| `WORKER_STOPPED`      | INFO    | 워커 종료                                                             | `exit_code`                                                                            |
+| `JOB_MESSAGE_INVALID` | WARNING | 형식이 틀린 메시지를 ACK하고 버림                                     | (내용 없음)                                                                            |
+| `JOB_RECEIVED`        | INFO    | 메시지 수신                                                           | `job`                                                                                  |
+| `JOB_SKIPPED`         | INFO    | 점유하지 않음: 이미 끝남·다른 워커가 처리 중·재시도 대기·기한 초과    | `reason=NOT_CLAIMABLE`                                                                 |
+| `JOB_CLAIMED`         | INFO    | 점유 성공                                                             | `attempt`, 분석: `format`·`size_bytes`, nl3d: `limit_s`                                |
+| `STAGE_STARTED`       | INFO    | 단계 시작                                                             | `stage`                                                                                |
+| `STAGE_FINISHED`      | INFO    | 단계 끝                                                               | `stage`, `seconds`                                                                     |
+| `STAGE_FAILED`        | WARNING | 단계 중 예외. 다음 줄의 `JOB_RETRY`·`JOB_FAILED`·`JOB_FENCED`가 결과  | `stage`, `seconds`                                                                     |
+| `JOB_COMPLETED`       | INFO    | 결과 저장 완료                                                        | `seconds`, 분석: `outcome`(SUCCEEDED·REUSED)·`target`·`repair`, nl3d: `dfm`·`warnings` |
+| `JOB_RETRY`           | WARNING | 일시 실패, 다시 대기(분석 1분 뒤, nl3d outbox 1분 뒤)                 | `code`, `seconds`, `error`, `cause`, `at`                                              |
+| `JOB_FAILED`          | ERROR   | 최종 실패(계약 실패·파싱 실패·3회 소진)                               | `code`, `seconds` (일시 실패의 소진이면 `error`·`cause`·`at`)                          |
+| `JOB_FENCED`          | WARNING | 점유를 잃어 결과를 쓰지 않음(취소·만료·다른 시도)                     | `reason`(LEASE_LOST·NOT_OWNER), `seconds`                                              |
+| `JOB_ABORTED`         | ERROR   | ACK 전에 중단. 메시지가 다시 배달된다(DB 장애, 분석기 버전 불일치 등) | `code`, `error`, `cause`, `at`                                                         |
+| `LEASE_RENEW_FAILED`  | WARNING | 하트비트·ACK 연장 실패로 계산을 멈춤                                  | `code`, `error`, `cause`, `at`                                                         |
+| `WORKER_CYCLE_FAILED` | ERROR   | 수신 루프 오류. 5초 뒤 다시 시도                                      | `code`, `error`, `cause`, `at`                                                         |
+
+- 단계 `stage`: 분석은 `download`·`analyze`·`upload`(새 분석) 또는 `download`·`reuse`(같은 키의 결과 재사용)이다.
+  nl3d는 `prepare`(DB 원본·정책 확인)·`download`·`cpu_stage`(자식 프로세스의 출력용 정리·편집·DFM)·`upload`이다.
+- `job`은 분석 작업 ID(UUID) 또는 nl3d 공개 ID(`mjb_`)이다. `attempt`는 첫 실행을 포함한 회차(최대 3)이다.
+- `code`는 DB에 저장한 내부 오류 코드이다. `error`·`cause`는 예외 종류 이름이고, `at`은 워커 코드 안의 마지막 위치(`nl3d_worker.service:138`)이다.
+  **예외 원문과 스택은 남기지 않는다.** 연결 오류 원문에는 저장소·Pub/Sub 주소나 DB 호스트가 섞인다.
+- 남기지 않는 것: 주소·서명 URL·저장소 키·DB 주소·인증값·고객 글·계획·파일 원래 이름·이메일·고객 ID, 자식 프로세스 출력.
+  값은 영문·숫자·`_.:-`만 남기고 64자로 자른다. 잘못 넣어도 주소·문장이 그대로 나가지 않게 하는 보호 장치이다.
+- 빈 수신(Pub/Sub 20초 대기, 로컬 1초 조회)은 남기지 않는다.
+- 기존 줄(`PUBSUB_ACK_RENEW_*`, `PIN_SPLIT_FILL_*`, `INVALID_LOCAL_ANALYSIS_REQUEST`)은 그대로 둔다. 작업 ID가 없으니 같은 시각의 `JOB_*` 줄과 함께 본다.
+- 한 서비스에 컨테이너가 여럿이면 줄만으로는 어느 컨테이너인지 구분하지 않는다. 지금 compose는 서비스당 1개이다.
+
+Grafana Explore(Loki)에서 찾는 예시:
+
+```logql
+{environment="dev", service="nl3d-worker"} |= "JOB_FAILED"
+{environment="dev", service=~"analysis-worker|nl3d-worker"} |~ "JOB_(RETRY|FAILED|ABORTED)|WORKER_CYCLE_FAILED"
+{environment="dev", service="nl3d-worker"} |= "job=mjb_AbC123"
+{environment="dev", service="nl3d-worker"} |= "STAGE_FINISHED" | logfmt | stage="cpu_stage" and seconds > 120
+sum by (service) (count_over_time({environment="dev", service=~"analysis-worker|nl3d-worker"} |= "JOB_FAILED" [1h]))
+```

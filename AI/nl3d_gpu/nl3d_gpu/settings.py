@@ -39,14 +39,24 @@ class GpuSettings:
     # bake setting v3 (bundle 22): 81 s -> 14 s median, shape within 0.02 mm of 1M faces
     decimation_target: int = 300_000
     texture_size: int = 2048
+    # Decoder meshes over this many faces are remeshed on a coarser grid (bake.remesh_side), which
+    # cuts the remesh's own memory before CuMesh simplifies. It is a decoder-face threshold, not a
+    # bound on the remeshed faces: bundle 44 remeshed 25.0M-37.7M faces on grids 800-896.
+    # Bundle 43 (FLUX parked): 25.7M faces baked, 29.1M and 32.3M ran out of memory in that
+    # simplify. 20M is a margin below the largest success, not a measured limit.
+    # Bundle 44 (same meshes): both baked with 11 GiB or more free, shape within about 0.1 mm.
+    bake_face_cap: int = 20_000_000
     fill: str = "nearest"
     # [azimuth, elevation] the edit source is drawn from for FLUX
     edit_view: tuple = (30, 20)
     edit_render_samples: int = 32
     # Alchemy3D scales the source so its longest side is this; mmPerUnit = source longest mm / this
     normalised_longest: float = 0.99999
-    # SHAPE_EDIT parks FLUX in RAM for its 3D and bake stages (bundle 26 run 1 ran out of memory)
-    park_flux_for: tuple = ("SHAPE_EDIT",)
+    # FLUX waits in RAM during the 3D and bake stages. SHAPE_EDIT since bundle 26 run 1 ran out
+    # of memory; GENERATE since bundle 41: with FLUX and TRELLIS.2 both on the GPU only 13.2-13.9
+    # GiB were left for the bake, and 8 of 20 jobs ran out of memory (decoder meshes over about
+    # 13M faces). It costs one move to RAM and one back per job (bundle 42 measures it).
+    park_flux_for: tuple = ("SHAPE_EDIT", "GENERATE")
     # raw decoder mesh: about 7M faces and 30 s to write; diagnosis only
     export_raw: bool = False
 

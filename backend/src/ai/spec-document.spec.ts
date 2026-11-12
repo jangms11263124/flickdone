@@ -109,36 +109,55 @@ describe('근거 쪽 번호', () => {
 });
 
 describe('문서 치수와 실제 크기', () => {
+  const TOLERANCE = 0.1; // 시드 기본값 REVIEW.dimension_tolerance
+
   it('방향을 모르므로 축 순서와 상관없이 비교한다', () => {
     expect(
-      compareDimensions({ x: 20, y: 50, z: 30 }, { x: 50, y: 30, z: 20 }),
+      compareDimensions(
+        { x: 20, y: 50, z: 30 },
+        { x: 50, y: 30, z: 20 },
+        TOLERANCE,
+      ),
     ).toBe('MATCH');
   });
 
-  it('축마다 max(0.5mm, 2%)까지는 같은 크기로 본다', () => {
+  it('축마다 max(0.5mm, 정책 허용 비율)까지는 같은 크기로 본다 (S15P31D110-282)', () => {
     const bbox = { x: 100, y: 10, z: 10 };
-    expect(compareDimensions({ x: 101.9, y: 10.4, z: 9.6 }, bbox)).toBe(
+    expect(compareDimensions({ x: 108, y: 10, z: 10 }, bbox, TOLERANCE)).toBe(
       'MATCH',
     );
-    expect(compareDimensions({ x: 102.5, y: 10, z: 10 }, bbox)).toBe(
+    expect(compareDimensions({ x: 112, y: 10, z: 10 }, bbox, TOLERANCE)).toBe(
       'MISMATCH',
     );
-    expect(compareDimensions({ x: 100, y: 10.6, z: 10 }, bbox)).toBe(
+    // 작은 부품은 0.5mm까지 문서 반올림으로 본다
+    const small = { x: 3, y: 2, z: 1 };
+    expect(compareDimensions({ x: 3.4, y: 2, z: 1 }, small, TOLERANCE)).toBe(
+      'MATCH',
+    );
+    // 정책 비율을 바꾸면 결과도 바뀐다
+    expect(compareDimensions({ x: 108, y: 10, z: 10 }, bbox, 0.02)).toBe(
       'MISMATCH',
+    );
+    expect(compareDimensions({ x: 101.9, y: 10.4, z: 9.6 }, bbox, 0.02)).toBe(
+      'MATCH',
     );
   });
 
   it('인치 숫자를 mm로 적은 경우를 따로 알린다', () => {
     expect(
-      compareDimensions({ x: 2, y: 1, z: 1 }, { x: 50.8, y: 25.4, z: 25.4 }),
+      compareDimensions(
+        { x: 2, y: 1, z: 1 },
+        { x: 50.8, y: 25.4, z: 25.4 },
+        TOLERANCE,
+      ),
     ).toBe('INCH_SCALE');
   });
 
   it('인치 파일을 mm로 올려 25.4배 작아진 경우도 알리고 측정값은 바꾸지 않는다', () => {
     const actual = { x: 2, y: 1, z: 0.5 };
-    expect(compareDimensions({ x: 50.8, y: 25.4, z: 12.7 }, actual)).toBe(
-      'INCH_SCALE',
-    );
+    expect(
+      compareDimensions({ x: 50.8, y: 25.4, z: 12.7 }, actual, TOLERANCE),
+    ).toBe('INCH_SCALE');
     expect(actual).toEqual({ x: 2, y: 1, z: 0.5 });
   });
 
@@ -152,6 +171,7 @@ describe('문서 치수와 실제 크기', () => {
     const conflicts = dimensionConflicts(
       [page('X 80mm Y 30mm Z 20mm')],
       [{ itemNo: 1, fileName: 'a.stl', bboxMm: { x: 50, y: 30, z: 20 } }],
+      TOLERANCE,
     );
     expect(conflicts).toEqual([
       {
@@ -171,17 +191,22 @@ describe('문서 치수와 실제 크기', () => {
       { itemNo: 2, fileName: 'b.stl', bboxMm: { x: 10, y: 10, z: 10 } },
     ];
     expect(
-      dimensionConflicts([page('X 50mm Y 30mm Z 20mm')], [items[0]!]),
+      dimensionConflicts(
+        [page('X 50mm Y 30mm Z 20mm')],
+        [items[0]!],
+        TOLERANCE,
+      ),
     ).toEqual([]);
     expect(
       dimensionConflicts(
         [page('X 80mm Y 30mm Z 20mm')],
         [{ itemNo: 1, fileName: 'a.stl' }],
+        TOLERANCE,
       ),
     ).toEqual([]);
-    expect(dimensionConflicts([page('X 80mm Y 30mm Z 20mm')], items)).toEqual(
-      [],
-    );
+    expect(
+      dimensionConflicts([page('X 80mm Y 30mm Z 20mm')], items, TOLERANCE),
+    ).toEqual([]);
   });
 
   it('여러 품목이면 그 쪽에 파일 이름이 적힌 품목과만 비교한다', () => {
@@ -191,6 +216,7 @@ describe('문서 치수와 실제 크기', () => {
         { itemNo: 1, fileName: 'a.stl', bboxMm: { x: 80, y: 30, z: 20 } },
         { itemNo: 2, fileName: 'b.stl', bboxMm: { x: 10, y: 10, z: 10 } },
       ],
+      TOLERANCE,
     );
     expect(conflicts.map((c) => [c.itemNo, c.field])).toEqual([
       [2, 'dimensions'],

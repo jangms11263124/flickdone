@@ -7,10 +7,9 @@ const { gunzipSync } = require('node:zlib');
 const { createHash } = require('node:crypto');
 const { createRequire } = require('node:module');
 
-const backend = createRequire(path.resolve('backend/package.json'));
-const eslint = createRequire(backend.resolve('eslint'));
-const yaml = createRequire(eslint.resolve('@eslint/eslintrc'))('js-yaml');
-const minimatch = eslint('minimatch');
+const checks = createRequire(path.resolve('packages/ci-checks/package.json'));
+const yaml = checks('js-yaml');
+const minimatch = checks('minimatch');
 const ci = yaml.load(fs.readFileSync('.gitlab-ci.yml', 'utf8'));
 const jobs = [
   'backend-build',
@@ -19,9 +18,12 @@ const jobs = [
   'cpu-worker-build',
 ];
 const mrCondition = '$CI_PIPELINE_SOURCE == "merge_request_event"';
+const mrBuildCondition = `${mrCondition} && $MR_IMAGE_BUILDS_ENABLED != "false"`;
+assert.equal(ci.variables.MR_IMAGE_BUILDS_ENABLED, 'true');
 const worker = ci['cpu-worker-build'];
 assert.equal(worker.allow_failure, false);
-assert.equal(worker.rules[0].if, mrCondition);
+assert.ok(worker.script[0].includes('--output=type=cacheonly'));
+assert.equal(worker.rules[0].if, mrBuildCondition);
 for (const file of [
   'backend/worker/analysis_worker/service.py',
   'backend/worker/nl3d_worker/service.py',
@@ -47,12 +49,80 @@ assert.ok(
     .every((rule) => rule.if.includes('$CI_COMMIT_REF_PROTECTED == "true"')),
 );
 assert.equal(ci['runner-check'].rules[0].when, 'on_success');
+const maintenance = 'python3 infra/scripts/maintain-runner-storage.py';
+const runnerMetrics = ci['runner-metrics-setup'];
+assert.equal(runnerMetrics.rules.length, 1);
+assert.equal(runnerMetrics.rules[0].when, 'manual');
+assert.equal(runnerMetrics.rules[0].allow_failure, true);
+assert.ok(runnerMetrics.rules[0].if.includes('$CI_COMMIT_BRANCH == "develop"'));
+assert.ok(runnerMetrics.rules[0].if.includes('$CI_COMMIT_REF_PROTECTED == "true"'));
+assert.ok(runnerMetrics.rules[0].if.includes('$CI_PIPELINE_SOURCE != "merge_request_event"'));
+assert.equal(runnerMetrics.resource_group, 'runner-metrics');
+assert.deepEqual(runnerMetrics.script, ['bash infra/scripts/setup-runner-metrics.sh']);
+const runnerCollector = yaml.load(fs.readFileSync('infra/logging/runner-metrics.compose.yml', 'utf8'));
+assert.equal(runnerCollector.services.metrics.user, '473:473');
+assert.equal(runnerCollector.services.metrics.hostname, 'runner');
+assert.equal(runnerCollector.services.metrics.privileged, undefined);
+assert.equal(runnerCollector.services.metrics.ports, undefined);
+assert.deepEqual(runnerCollector.services.metrics.cap_drop, ['ALL']);
+assert.equal(runnerCollector.services.prepare.network_mode, 'none');
+assert.deepEqual(runnerCollector.services.prepare.cap_add, ['CHOWN']);
+assert.ok(runnerCollector.services.prepare.volumes.includes('metrics-data:/data'));
+assert.ok(runnerCollector.services.prepare.volumes.every((v) => !v.startsWith('/')));
+assert.ok(ci['infra-check'].rules[0].changes.includes('infra/logging/runner-metrics.*'));
+assert.ok(ci['infra-check'].script.includes('bash infra/scripts/test-runner-metrics-integration.sh'));
+assert.ok(fs.readFileSync('infra/logging/runner-metrics.config', 'utf8').includes('username = "runner-metrics"'));
+assert.ok(fs.readFileSync('infra/logging/Caddyfile', 'utf8').includes('path /runner-metrics/api/v1/write'));
+assert.ok(fs.readFileSync('infra/logging/compose.yml', 'utf8').includes('./secrets/runner-metrics-auth.caddy:'));
+assert.ok(ci['runner-check'].script.includes(maintenance));
+assert.ok(
+  !ci['runner-check'].script.some((command) =>
+    command.includes('--require-free'),
+  ),
+);
+assert.ok(
+  ci['.mr-image-cleanup'].before_script.includes(
+    `${maintenance} --require-free`,
+  ),
+);
+for (const file of ['build-release.sh', 'deploy-worker-from-runner.sh']) {
+  const script = fs.readFileSync(`infra/scripts/${file}`, 'utf8');
+  assert.ok(script.includes(`${maintenance} --require-free`));
+  assert.ok(
+    script.indexOf(`${maintenance} --require-free`) <
+      script.indexOf('docker build '),
+  );
+}
+const infra = ci['infra-check'];
+assert.equal(infra.stage, 'check');
+assert.equal(infra.allow_failure, false);
+assert.equal(infra.rules[0].if, mrCondition);
+assert.equal(infra.rules[1].if, '$CI_COMMIT_REF_PROTECTED == "true"');
+for (const file of [
+  '.gitlab-ci.yml',
+  'infra/scripts/deploy-release.sh',
+  'infra/scripts/test-create-rollout.py',
+  'infra/compose.worker.yml',
+  'backend/Dockerfile',
+  'frontend/Dockerfile',
+  'packages/ci-checks/package.json',
+  'pnpm-lock.yaml',
+  'pnpm-workspace.yaml',
+  'package.json',
+]) {
+  assert.ok(infra.rules[0].changes.some((pattern) => minimatch(file, pattern)));
+}
+assert.ok(
+  infra.script.some((command) =>
+    command.includes('bash /source/infra/scripts/check-ci.sh'),
+  ),
+);
 for (const name of jobs) {
   assert.equal(ci[name].extends, '.mr-image-cleanup');
   assert.equal(ci[name].allow_failure, false);
   assert.equal(ci[name].rules.length, 1);
   assert.ok(
-    ci[name].rules.some((rule) => rule.if === mrCondition && rule.changes),
+    ci[name].rules.some((rule) => rule.if === mrBuildCondition && rule.changes),
   );
 }
 for (const [file, expected] of [
@@ -60,13 +130,14 @@ for (const [file, expected] of [
   ['backend/src/main.ts', ['backend-build', 'backend-migration-build']],
   ['backend/drizzle/0013_example.sql', ['backend-migration-build']],
   ['backend/tools/migration-plan.cjs', ['backend-migration-build']],
+  ['backend/tools/migration-plan.test.cjs', ['backend-migration-build']],
   ['pnpm-lock.yaml', jobs.filter((name) => name !== 'cpu-worker-build')],
   ['docs/example.md', []],
 ]) {
   assert.deepEqual(
     jobs.filter((name) =>
       ci[name].rules
-        .find((rule) => rule.if === mrCondition)
+        .find((rule) => rule.if === mrBuildCondition)
         .changes.some((pattern) => minimatch(file, pattern)),
     ),
     expected,
@@ -82,7 +153,9 @@ for (const name of ['dev-deploy', 'qa-deploy']) {
   assert.deepEqual(child.needs, [name]);
   assert.equal(child.trigger.include[0].job, name);
   assert.equal(child.trigger.strategy, 'depend');
-  assert.equal(ci[name].script[0], 'bash infra/scripts/build-release.sh');
+  const environment = name === 'dev-deploy' ? 'dev' : 'qa';
+  assert.equal(ci[name].script[0], `bash infra/scripts/check-deploy-from-runner.sh ${environment}`);
+  assert.equal(ci[name].script[1], 'bash infra/scripts/build-release.sh');
   assert.ok(
     ci[name].rules.every((rule) =>
       rule.if.includes('$CI_COMMIT_REF_PROTECTED == "true"'),
@@ -115,7 +188,7 @@ try {
   fs.mkdirSync(bin);
   fs.writeFileSync(
     path.join(bin, 'docker'),
-    '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> docker.log\nif [[ $1 == save ]]; then printf "%s" "$2"; exit "${MOCK_SAVE_EXIT:-0}"; fi\nif [[ $1 == build ]]; then exit "${MOCK_BUILD_EXIT:-0}"; fi\nif [[ $1 == image && $2 == inspect && ${MOCK_BUILD_EXIT:-0} != 0 ]]; then exit 1; fi\nexit 0\n',
+    '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> docker.log\nif [[ $1 == save ]]; then printf "%s" "$2"; exit "${MOCK_SAVE_EXIT:-0}"; fi\nif [[ $1 == build ]]; then exit "${MOCK_BUILD_EXIT:-0}"; fi\nif [[ $1 == run ]]; then exit "${MOCK_RUN_EXIT:-0}"; fi\nif [[ $1 == image && $2 == inspect && ${MOCK_BUILD_EXIT:-0} != 0 ]]; then exit 1; fi\nexit 0\n',
     { mode: 0o700 },
   );
   fs.writeFileSync(
@@ -123,9 +196,76 @@ try {
     '#!/usr/bin/env bash\n[[ $1 == -d ]] || exit 2\nshift 3\nmkdir -p "$@"\n',
     { mode: 0o700 },
   );
-  fs.writeFileSync(path.join(bin, 'python3'), '#!/usr/bin/env bash\nexit 0\n', {
-    mode: 0o700,
-  });
+  fs.writeFileSync(
+    path.join(bin, 'python3'),
+    '#!/usr/bin/env bash\nexit "${MOCK_MAINT_EXIT:-0}"\n',
+    {
+      mode: 0o700,
+    },
+  );
+  fs.writeFileSync(
+    path.join(bin, 'gzip'),
+    '#!/usr/bin/env bash\nif [[ $1 == -t && ${MOCK_ARCHIVE_EXIT:-0} != 0 ]]; then exit "$MOCK_ARCHIVE_EXIT"; fi\ncommand -p gzip "$@"\n',
+    { mode: 0o700 },
+  );
+  for (const [name, syntax, expected] of [
+    ['valid', 'true\n', 0],
+    ['invalid', 'if then\n', 2],
+  ]) {
+    const work = path.join(temporary, `infra-${name}`);
+    const scripts = path.join(work, 'infra/scripts');
+    fs.mkdirSync(scripts, { recursive: true });
+    fs.writeFileSync(path.join(scripts, 'fixture.sh'), syntax);
+    fs.writeFileSync(path.join(scripts, 'test-fixture.py'), 'fixture');
+    fs.writeFileSync(
+      path.join(scripts, 'test-runner-metrics-integration.sh'),
+      '#!/usr/bin/env bash\nexit "${MOCK_RUNNER_METRICS_EXIT:-0}"\n',
+    );
+    const script = path.join(work, 'run.sh');
+    fs.writeFileSync(
+      script,
+      `set -eu\nexport PATH="${posix(bin)}:$PATH"\n${infra.script.join('\n')}\n`,
+    );
+    const result = spawnSync(bash, [posix(script)], {
+      cwd: work,
+      encoding: 'utf8',
+      timeout: 15000,
+      env: { ...process.env, CI_PROJECT_DIR: work },
+    });
+    assert.equal(result.status, expected, result.stderr);
+    if (expected === 0) {
+      fs.writeFileSync(
+        path.join(bin, 'python3'),
+        '#!/usr/bin/env bash\nexit 42\n',
+        { mode: 0o700 },
+      );
+      const failed = spawnSync(bash, [posix(script)], {
+        cwd: work,
+        encoding: 'utf8',
+        timeout: 15000,
+      });
+      assert.equal(failed.status, 42, failed.stderr);
+      fs.writeFileSync(
+        path.join(bin, 'python3'),
+        '#!/usr/bin/env bash\nexit "${MOCK_MAINT_EXIT:-0}"\n',
+        { mode: 0o700 },
+      );
+      const failedRunnerMetrics = spawnSync(bash, [posix(script)], {
+        cwd: work,
+        encoding: 'utf8',
+        timeout: 15000,
+        env: { ...process.env, MOCK_RUNNER_METRICS_EXIT: '43' },
+      });
+      assert.equal(failedRunnerMetrics.status, 43, failedRunnerMetrics.stderr);
+      const failedContainer = spawnSync(bash, [posix(script)], {
+        cwd: work,
+        encoding: 'utf8',
+        timeout: 15000,
+        env: { ...process.env, CI_PROJECT_DIR: work, MOCK_RUN_EXIT: '43' },
+      });
+      assert.equal(failedContainer.status, 43, failedContainer.stderr);
+    }
+  }
   for (const name of jobs) {
     for (const exitCode of [0, 42]) {
       const work = path.join(temporary, `${name}-${exitCode}`);
@@ -146,6 +286,7 @@ try {
           CI_COMMIT_SHORT_SHA: 'aabbccdd',
           CI_JOB_ID: '123',
           CI_JOB_NAME: name,
+          CI_PROJECT_DIR: work,
           MOCK_BUILD_EXIT: String(exitCode),
         },
       });
@@ -158,7 +299,10 @@ try {
         .readFileSync(path.join(work, 'docker.log'), 'utf8')
         .trim()
         .split('\n');
-      assert.equal(log.length, 1);
+      assert.equal(
+        log.length,
+        name === 'backend-migration-build' && exitCode === 0 ? 2 : 1,
+      );
       assert.ok(log[0].startsWith('build '));
       assert.ok(
         log[0].includes(
@@ -198,8 +342,17 @@ try {
       assert.ok(!fs.readdirSync(work).some((file) => file.endsWith('.tar.gz')));
     }
   }
-  for (const saveExit of [0, 42]) {
-    const work = path.join(temporary, `release-${saveExit}`);
+  for (const [saveExit, runExit, archiveExit, maintenanceExit] of [
+    [0, 0, 0, 0],
+    [42, 0, 0, 0],
+    [0, 43, 0, 0],
+    [0, 0, 44, 0],
+    [0, 0, 0, 45],
+  ]) {
+    const work = path.join(
+      temporary,
+      `release-${saveExit}-${runExit}-${archiveExit}-${maintenanceExit}`,
+    );
     fs.mkdirSync(work);
     const storage = path.join(work, 'images');
     const script = path.join(work, 'run.sh');
@@ -221,19 +374,49 @@ try {
         CI_PIPELINE_ID: '100',
         MOCK_BUILD_EXIT: '0',
         MOCK_SAVE_EXIT: String(saveExit),
+        MOCK_RUN_EXIT: String(runExit),
+        MOCK_ARCHIVE_EXIT: String(archiveExit),
+        MOCK_MAINT_EXIT: String(maintenanceExit),
       },
     });
     assert.equal(
       result.status,
-      saveExit,
+      maintenanceExit || runExit || saveExit || archiveExit,
       result.stderr || result.error?.message,
     );
     const directory = path.join(storage, 'a'.repeat(40), '100');
-    if (saveExit) {
+    if (maintenanceExit) {
+      assert.ok(!fs.existsSync(path.join(work, 'docker.log')));
+      continue;
+    }
+    const log = fs
+      .readFileSync(path.join(work, 'docker.log'), 'utf8')
+      .trim()
+      .split('\n');
+    const removed = log.filter((line) => line.startsWith('image rm '));
+    assert.deepEqual(
+      removed,
+      (runExit
+        ? ['backend']
+        : saveExit || archiveExit
+          ? []
+          : ['backend', 'backend-migration', 'frontend']
+      ).map((image) => `image rm d110-${image}:aaaaaaaa`),
+    );
+    for (const removedImage of removed) {
+      const reference = removedImage.slice('image rm '.length);
+      assert.ok(log.indexOf(`save ${reference}`) < log.indexOf(removedImage));
+    }
+    if (saveExit || runExit || archiveExit) {
+      const failedImage = runExit ? 'backend-migration' : 'backend';
       assert.ok(
-        !fs.existsSync(path.join(directory, 'backend-image.tar.gz.sha256')),
+        !fs.existsSync(
+          path.join(directory, `${failedImage}-image.tar.gz.sha256`),
+        ),
       );
-      assert.ok(!fs.existsSync(path.join(directory, 'backend-image.txt')));
+      assert.ok(
+        !fs.existsSync(path.join(directory, `${failedImage}-image.txt`)),
+      );
       continue;
     }
     assert.equal(fs.readdirSync(directory).length, 9);

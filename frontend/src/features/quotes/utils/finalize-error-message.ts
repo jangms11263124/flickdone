@@ -11,6 +11,22 @@ export function itemName(
 }
 
 /**
+ * 품목 빼기 실패 문구 (docs/api.md DELETE /quotes/{quoteNo}/items/{itemNo}).
+ * 없거나 이미 뺀 품목(404) · 견적을 받은 요청(409)은 견적을 다시 읽어 맞추고, 그 밖에는 다시 빼볼 수 있다
+ */
+export function removeItemErrorMessage(error: unknown) {
+  if (isApiError(error, 'NOT_FOUND')) return '이미 빠진 파일이에요.';
+  if (
+    isApiError(error, 'QUOTE_NOT_EDITABLE') ||
+    isApiError(error, NETWORK_ERROR) ||
+    isApiError(error, 'RATE_LIMITED')
+  ) {
+    return quoteEditErrorMessage(error, () => undefined);
+  }
+  return '파일을 빼지 못했어요. 잠시 후 다시 시도해주세요.';
+}
+
+/**
  * 견적 받기 · 옵션 저장 실패를 고객 문구로 바꾼다
  * (docs/api.md finalize · PATCH 품목 에러, docs/quote-api-guide.md "대기·실패·재시도")
  */

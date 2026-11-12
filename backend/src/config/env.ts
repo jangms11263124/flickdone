@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MODEL_CALL_LIMIT_MODES } from '../ai/model-call-limit';
 
 // 하나만 빠지면 운영에서 조용히 503만 나므로 시작할 때 막는다
 const STORAGE_REQUIRED = [
@@ -43,6 +44,8 @@ export const envSchema = z
       .max(24)
       .default(18),
     DATABASE_URL: z.url(),
+    // 자연어 통계 조회(197) 전용 읽기 로그인. orinu_stats_reader 멤버만, 앱 계정 불가. 없으면 그 API만 503
+    STATS_DATABASE_URL: z.url().optional(),
     // 인증 비밀 키. 여기서 JWT 서명·식별자 해시·신뢰 기기 서명 키를 용도별로 나눠 만든다 (auth/auth-crypto.ts)
     JWT_SECRET: z.string().min(32),
     // 리버스 프록시 홉 수. 0이면 X-Forwarded-For를 믿지 않음(직접 접속 IP). 배포 구성에 맞춰 인프라가 정함
@@ -55,6 +58,11 @@ export const envSchema = z
       .string()
       .min(1)
       .default('flickdone <no-reply@flickdone.local>'),
+    // 견적서·주문서 PDF의 공급자 표기 (docs/api.md 7장 PDF 공통). 비우면 그 줄을 뺀다. 직인은 PNG·JPEG 파일 경로
+    SUPPLIER_NAME: z.string().min(1).max(200).optional(),
+    SUPPLIER_BUSINESS_NUMBER: z.string().min(1).max(40).optional(),
+    SUPPLIER_ADDRESS: z.string().min(1).max(200).optional(),
+    SUPPLIER_SEAL_IMAGE: z.string().min(1).max(1000).optional(),
     // S3 호환 파일 저장소 (docs/erd.md 1.4). 로컬은 compose의 MinIO, 운영은 KakaoCloud Object Storage.
     // 넷 다 비우면 앱은 뜨고 저장소를 쓰는 요청만 503 STORAGE_UNAVAILABLE
     // z.url()만으로는 http:// 없는 minio:9000도 통과해 첫 호출에서야 실패한다
@@ -102,13 +110,19 @@ export const envSchema = z
     QWEN_API_KEY: z.string().optional(),
     QWEN_MODEL: z.string().min(1).max(100).default('qwen3.8-27b'),
     AI_MVP_ENABLE_MODEL: z.enum(['0', '1']).default('0'),
+    // DFM 설명(F2-04)만 따로 켜고 끈다. 주소·키·누적 상한은 위 QWEN_*·AI_* 값을 쓴다
+    DFM_EXPLAIN_ENABLE_MODEL: z.enum(['0', '1']).default('0'),
+    AI_MODEL_CALL_LIMIT_MODE: z
+      .enum(MODEL_CALL_LIMIT_MODES)
+      .default('cumulative'),
     AI_MVP_MAX_MODEL_CALLS: z.coerce.number().int().positive().default(80),
     AI_MVP_MODEL_TIMEOUT_MS: z.coerce
       .number()
       .int()
       .min(100)
       .max(60000)
-      .default(25000),
+      // 사양서 2쪽+품목 4개 해석이 약 26초 걸려 25초에 끊겼다 (QA-001, 2026-11-12 Dev 실측)
+      .default(60000),
     // 사양서 전사 한 번의 제한 시간(ms). 쪽 이미지가 여럿이라 해석보다 길다 (F1-04)
     AI_SPEC_TIMEOUT_MS: z.coerce
       .number()

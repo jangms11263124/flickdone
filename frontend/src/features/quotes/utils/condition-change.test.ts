@@ -10,6 +10,7 @@ import {
   initialDraft,
   itemPriceView,
   revertItem,
+  revisionBody,
   totalChange,
   totalView,
   type ConditionEstimate,
@@ -83,6 +84,57 @@ describe('조건 바꾸기 대화상자 조건', () => {
       ],
     });
     expect(estimateBody(quote(), initialDraft(quote()))).toEqual({ items: [] });
+  });
+
+  it('다음 차수 견적 받기에는 바꾸지 않은 품목까지 모두 보내고, 적층 두께 null(기본 두께)도 그대로 보낸다', () => {
+    const draft = changeItem(
+      initialDraft(quote()),
+      2,
+      { materialCode: 'TOUGH' },
+      MATERIALS,
+    );
+
+    expect(revisionBody(quote(), draft)).toEqual({
+      baseRevisionNo: 2,
+      items: [
+        {
+          itemNo: 1,
+          materialCode: 'STD_GREY',
+          quantity: 10,
+          finishCodes: [],
+          layerHeightMm: 0.1,
+        },
+        {
+          itemNo: 2,
+          materialCode: 'TOUGH',
+          quantity: 10,
+          finishCodes: [],
+          layerHeightMm: 0.1,
+        },
+      ],
+    });
+    const defaultLayer = changeItem(
+      draft,
+      1,
+      { layerHeightMm: null },
+      MATERIALS,
+    );
+    expect(revisionBody(quote(), defaultLayer)?.items[0]).toMatchObject({
+      itemNo: 1,
+      layerHeightMm: null,
+    });
+  });
+
+  it('재질 · 수량이 빈 품목이 있으면 다음 차수 견적을 보낼 수 없다 (빼고 보내면 그 품목이 견적서에서 빠진다)', () => {
+    const blank = sheetItem(2);
+    const sheet = quoteSheetFixture({
+      items: [
+        sheetItem(1),
+        { ...blank, options: { ...blank.options, materialCode: null } },
+      ],
+    });
+
+    expect(revisionBody(sheet, initialDraft(sheet))).toBeNull();
   });
 
   it('후처리는 고른 순서와 상관없이 견적서와 같으면 바꾸지 않은 것으로 본다', () => {

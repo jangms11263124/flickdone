@@ -3,11 +3,13 @@ import { eq, inArray } from 'drizzle-orm';
 import type { Tx } from '../common/idempotency.service';
 import { uuidv7 } from '../common/uuid';
 import * as s from '../db/schema';
+import { waivesAck } from '../dfm/dfm-rules';
 import type { PolicySnapshot } from '../policy/policy.schema';
 import { reviewReplyAt } from './business-time';
 import type { QuoteCalculation, CalculatedItem } from './quote-calculation';
 import type { QuoteRow } from './quote.repository';
 import type { RevisedItems } from './quote-revision';
+import type { DfmExplanationJob } from './dfm-explanation.runner';
 import type { QuoteActor } from './quote-access';
 
 function itemSnapshot(
@@ -78,11 +80,25 @@ async function persistItems(
       quoteRevisionItemId: snapshot.id,
       ruleCode: check.ruleCode,
       verdict: check.verdict,
+      ackRequired: !waivesAck(check),
       measuredValue: check.rawMeasured ?? check.measured?.toString() ?? null,
       threshold: check.threshold?.toString() ?? null,
       explanation: check.explanation,
       explanationSource: 'DEFAULT' as const,
     })),
+  );
+  // 커밋 뒤 AI 설명을 만들 품목 (판정한 분석 기준, F2-04)
+  const explain = entries.flatMap(({ entry, snapshot }) =>
+    entry.dfm?.checks.length && snapshot.outputMeshAnalysisId
+      ? [
+          {
+            quoteRevisionItemId: snapshot.id,
+            meshAnalysisId: snapshot.outputMeshAnalysisId,
+            materialCode: snapshot.materialCode,
+            checks: entry.dfm.checks,
+          },
+        ]
+      : [],
   );
   const matches = entries.flatMap(({ entry, snapshot }) =>
     (entry.line?.rag.matches ?? []).map((match, rank) => ({
@@ -100,13 +116,13 @@ async function persistItems(
   if (items.length) await tx.insert(s.quoteRevisionItems).values(items);
   if (checks.length) await tx.insert(s.dfmResults).values(checks);
   const first = matches[0];
-  if (!first) return;
-  // top_k는 정책값이다. 큰 값도 PG의 바인드 매개변수 65,535개 한도를 넘기지 않는다.
-  const batchSize = Math.floor(65535 / Object.keys(first).length);
+  // top_k는 정책값이다. 큰 값도 PG의 바인드 매개변수 65,535개 한도를 넘기지 않는다. 근거가 없으면 돌지 않는다
+  const batchSize = first ? Math.floor(65535 / Object.keys(first).length) : 1;
   for (let offset = 0; offset < matches.length; offset += batchSize)
     await tx
       .insert(s.ragMatches)
       .values(matches.slice(offset, offset + batchSize));
+  return explain;
 }
 type RevisionInput = {
   policyId: string;
@@ -155,8 +171,15 @@ export async function persistRevision(
     dfmVerdict: verdict,
     createdAt: now,
   });
-  await persistItems(tx, calculation, revisionId, quote.id);
-  return { revisionId, revisionNo };
+  const items = await persistItems(tx, calculation, revisionId, quote.id);
+  const explanation: DfmExplanationJob = {
+    quoteId: quote.id,
+    quoteNo: quote.quoteNo,
+    quoteRevisionId: revisionId,
+    policyVersion: policy.version,
+    items,
+  };
+  return { revisionId, revisionNo, explanation };
 }
 
 /** 작업 중 품목을 새 리비전과 같게 맞춘다: 뺀 품목 removedAt, 새 품목 추가, 옵션이 바뀐 품목만 갱신 (ERD 4.16) */
@@ -198,7 +221,7 @@ export async function persistQuote(
   input: RevisionInput & { businessStart: number; businessEnd: number },
 ) {
   const { policy, calculation, requestedDueDate, now } = input;
-  const { revisionId, revisionNo } = await persistRevision(
+  const { revisionId, revisionNo, explanation } = await persistRevision(
     tx,
     quote,
     { type: 'CUSTOMER', id: actor.kind === 'USER' ? actor.id : null },
@@ -237,5 +260,5 @@ export async function persistQuote(
     .where(eq(s.quotes.id, quote.id))
     .returning();
   if (!updated) throw new Error('견적 저장 결과가 없습니다');
-  return updated;
+  return { quote: updated, explanation };
 }

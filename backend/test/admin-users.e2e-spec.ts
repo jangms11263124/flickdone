@@ -17,6 +17,7 @@ import {
   adminUserSchema,
 } from '../src/users/admin-users.schema';
 import { createLocalTestDatabase } from './support/local-test-database';
+import { AGREEMENTS } from './support/order-auth.fixture';
 
 /** 사용자 관리·초대 수락 (docs/api.md 2장·9장, ERD 5.3·5.9). 메일은 가짜 발송기로 받는다 */
 const hasDb = Boolean(process.env.DATABASE_URL);
@@ -85,7 +86,7 @@ describeIfDb('사용자 관리 API (e2e)', () => {
     const res = await http()
       .post('/api/v1/auth/signup')
       .set(CSRF_HEADER, 'XMLHttpRequest')
-      .send({ email, password })
+      .send({ email, password, agreements: AGREEMENTS })
       .expect(201);
     const body = res.body as {
       accessToken: string;

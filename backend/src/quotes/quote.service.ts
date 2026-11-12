@@ -1,8 +1,14 @@
-import { createHash } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { and, count, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { Request } from 'express';
+import { specInterpreted } from '../ai/intake-review';
+import {
+  clearedKeys,
+  quoteKeywords,
+  recordedKeywords,
+  withoutKeywordChecks,
+} from '../ai/keyword-context';
 import { QuoteIntakeService } from '../ai/quote-intake.service';
 import { RateLimitService } from '../auth/rate-limit.service';
 import { ApiError } from '../common/api-error';
@@ -16,13 +22,19 @@ import {
   loadMasterNames,
   quoteCodes,
   quoteDocument,
+  supplierFromEnv,
+  type ConfigReader,
 } from '../documents/business-documents';
 import { renderPdf } from '../documents/pdf-renderer';
 import type { PolicySnapshot } from '../policy/policy.schema';
+import {
+  DfmExplanationRunner,
+  type DfmExplanationJob,
+} from './dfm-explanation.runner';
 import { QuoteAccess, type QuoteActor } from './quote-access';
 import { quoteEventStream } from './quote-events';
 import {
-  selectQuoteAnalysis,
+  resolveQuoteAnalysis,
   type QuoteItem,
   type ModelFile,
 } from './quote-analysis';
@@ -49,6 +61,7 @@ import {
   type QuoteRow,
 } from './quote.repository';
 import { quotedPastExpiry } from './quote-expiry-rule';
+import { firstFileProblem, type FileProblem } from '../files/file-errors';
 import {
   estimateSchema,
   finalizeSchema,
@@ -56,6 +69,7 @@ import {
   quoteListResponseSchema,
   revisionSchema,
   type EstimateCommand,
+  type FinalizedQuote,
   type RevisionCommand,
 } from './quote.schema';
 import { persistQuote, saveRevisedItems } from './quote-persistence';
@@ -67,12 +81,19 @@ import {
 import { newFileIds, revisedItems } from './quote-revision';
 
 const PRICED = new Set<QuoteRow['status']>(['QUOTED', 'ACCEPTED', 'EXPIRED']);
+const FILE_PROBLEM_MESSAGES: Record<FileProblem, string> = {
+  FILE_DELETED: '원본 파일을 사용할 수 없습니다',
+  FILE_NOT_READY: '파일 업로드를 완료해 주세요',
+  FILE_INVALID: '파일을 다시 업로드해 주세요',
+};
 // 만료 작업(ERD 4.17)이 아직 돌지 않았어도 기한이 지난 QUOTED는 EXPIRED로 보여 준다
 const LISTED_STATUS = sql<
   QuoteRow['status']
 >`CASE WHEN ${quotedPastExpiry} THEN 'EXPIRED'::quote_status ELSE ${s.quotes.status} END`;
-const normalized = (text: string) =>
-  text.normalize('NFKC').toLocaleLowerCase().replace(/\s+/g, '');
+type Issued = {
+  response: { status: number; body: unknown };
+  explanation: DfmExplanationJob;
+};
 
 @Injectable()
 export class QuoteService {
@@ -85,6 +106,7 @@ export class QuoteService {
     private readonly rate: RateLimitService,
     private readonly config: ConfigService,
     private readonly listener: PgListener,
+    private readonly explanations: DfmExplanationRunner,
   ) {}
 
   /** 소유 확인(404) 뒤 계산할 메시의 임베딩을 잠금 밖에서 만든다 (ERD 4.12). revision이면 요청 품목(새 파일 포함) 기준 */
@@ -177,7 +199,7 @@ export class QuoteService {
   async finalize(request: Request, quoteNo: string, body: unknown) {
     const actor = await this.access.authenticate(request);
     await this.prepare(actor, quoteNo);
-    return this.idempotent(request, actor, body, async (tx) => {
+    return this.issueAfterCommit(request, actor, body, async (tx) => {
       const input = parseBody(finalizeSchema, body);
       const locked = await this.lockQuote(tx, actor, quoteNo, 'finalize');
       const context = await this.calculate(
@@ -187,9 +209,47 @@ export class QuoteService {
         input.requestedDueDate,
         false,
       );
-      this.assertGuestReview(actor, context.calculation.reasons);
+      const { reasons } = context.calculation;
+      this.assertGuestReview(actor, reasons);
+      if (reasons.length && !input.acceptReview)
+        this.reviewConfirmationRequired(reasons, 'DRAFT');
       return this.issue(tx, actor, context);
     });
+  }
+
+  /** 리비전을 저장하는 요청: 커밋된 뒤에 DFM 설명을 시작한다 (재전송 응답이면 work가 돌지 않아 시작 안 함) */
+  private async issueAfterCommit(
+    request: Request,
+    actor: QuoteActor,
+    body: unknown,
+    work: (tx: Tx) => Promise<Issued>,
+  ) {
+    let explanation: DfmExplanationJob | undefined;
+    const response = await this.idempotent(request, actor, body, async (tx) => {
+      const issued = await work(tx);
+      explanation = issued.explanation;
+      return issued.response;
+    });
+    this.explanations.start(explanation);
+    return response;
+  }
+
+  /** 검토로 넘어가는 결과를 고객이 확인하지 않았으면 저장하지 않는다 (견적 받기·옵션 변경 공통) */
+  private reviewConfirmationRequired(
+    reasons: ReviewReason[],
+    stage: keyof typeof PREVIEW_REVIEW_NOTICE,
+  ): never {
+    throw new ApiError(
+      409,
+      'REVIEW_CONFIRMATION_REQUIRED',
+      stage === 'DRAFT'
+        ? '운영자 확인이 필요한 견적입니다'
+        : '운영자 확인이 필요한 변경입니다',
+      {
+        reviewNotice: PREVIEW_REVIEW_NOTICE[stage],
+        reviewItemNos: this.reviewItems(reasons),
+      },
+    );
   }
 
   /**
@@ -200,7 +260,7 @@ export class QuoteService {
   async revise(request: Request, quoteNo: string, body: unknown) {
     const actor = await this.access.authenticate(request);
     await this.prepare(actor, quoteNo, false, body);
-    return this.idempotent(request, actor, body, async (tx) => {
+    return this.issueAfterCommit(request, actor, body, async (tx) => {
       const input = parseBody(revisionSchema, body);
       const locked = await this.lockQuote(tx, actor, quoteNo, 'revise', input);
       const { quote, clock } = locked;
@@ -222,15 +282,7 @@ export class QuoteService {
       const { reasons } = context.calculation;
       this.assertGuestReview(actor, reasons);
       if (reasons.length && !input.acceptReview)
-        throw new ApiError(
-          409,
-          'REVIEW_CONFIRMATION_REQUIRED',
-          '운영자 확인이 필요한 변경입니다',
-          {
-            reviewNotice: PREVIEW_REVIEW_NOTICE.QUOTED,
-            reviewItemNos: this.reviewItems(reasons),
-          },
-        );
+        this.reviewConfirmationRequired(reasons, 'QUOTED');
       await saveRevisedItems(tx, change, clock.now);
       return this.issue(tx, actor, context);
     });
@@ -284,13 +336,21 @@ export class QuoteService {
     tx: Tx,
     actor: QuoteActor,
     context: Awaited<ReturnType<QuoteService['calculate']>>,
-  ) {
-    const updated = await persistQuote(tx, context.quote, actor, {
-      ...context,
-      businessStart: this.config.get<number>('REVIEW_BUSINESS_START_HOUR', 9),
-      businessEnd: this.config.get<number>('REVIEW_BUSINESS_END_HOUR', 18),
-    });
-    return { status: 201, body: await readFinalizedQuote(tx, updated) };
+  ): Promise<Issued> {
+    const { quote: updated, explanation } = await persistQuote(
+      tx,
+      context.quote,
+      actor,
+      {
+        ...context,
+        businessStart: this.config.get<number>('REVIEW_BUSINESS_START_HOUR', 9),
+        businessEnd: this.config.get<number>('REVIEW_BUSINESS_END_HOUR', 18),
+      },
+    );
+    return {
+      response: { status: 201, body: await readFinalizedQuote(tx, updated) },
+      explanation,
+    };
   }
 
   /** 내 견적 목록 (docs/api.md 5장 GET /quotes). 비회원은 현재 세션의 견적, 버린 견적 제외 */
@@ -320,6 +380,7 @@ export class QuoteService {
           vat: s.quoteRevisions.vatKrw,
           expiresAt: s.quotes.expiresAt,
           createdAt: s.quotes.createdAt,
+          orderNo: s.orders.orderNo,
         })
         .from(s.quotes)
         .leftJoin(
@@ -329,6 +390,8 @@ export class QuoteService {
             eq(s.quoteRevisions.revisionNo, s.quotes.currentRevisionNo),
           ),
         )
+        // orders.quote_id는 유일하다 → 견적당 최대 한 줄
+        .leftJoin(s.orders, eq(s.orders.quoteId, s.quotes.id))
         .where(match)
         .orderBy(desc(s.quotes.createdAt), desc(s.quotes.quoteNo))
         .limit(query.size)
@@ -383,53 +446,43 @@ export class QuoteService {
       if (!stable) throw new Error('견적 조회 중 행이 사라졌습니다');
       if (stable.currentRevisionNo !== null)
         return readFinalizedQuote(tx, stable, actor.kind === 'STAFF');
-      if (actor.kind !== 'STAFF') return null;
-      const items = await quoteItems(tx, quote.id);
-      const files = await quoteFiles(
-        tx,
-        items.map((i) => i.fileId),
-      );
-      return {
-        quoteNo,
-        status: stable.status,
-        requestText: stable.requestText,
-        customerNote: stable.customerNote,
-        requestedDueDate: dateOnly(stable.requestedDueDate),
-        needsReview: stable.needsReview,
-        baseVersion: createHash('sha256')
-          .update(JSON.stringify({ quote: stable.updatedAt, items }))
-          .digest('hex'),
-        items: items.map((i) => ({
-          itemNo: i.itemNo,
-          file: {
-            fileId: files.find((f) => f.id === i.fileId)!.publicId,
-            name: files.find((f) => f.id === i.fileId)!.originalName ?? '',
-          },
-          options: {
-            materialCode: i.materialCode,
-            quantity: i.quantity,
-            finishCodes: i.finishCodes,
-            layerHeightMm:
-              i.layerHeightMm === null ? null : Number(i.layerHeightMm),
-          },
-        })),
-      };
+      // 운영자·관리자도 고객과 같은 접수용 형식 (api.md 5장 "운영자·관리자가 조회해도 같다")
+      return actor.kind === 'STAFF' ? this.intake.response(tx, stable) : null;
     });
     return result ?? this.intake.get(request, quoteNo);
   }
 
   /** 견적서 PDF (P1). 권한은 상세 조회와 같고, 직원이 받아도 고객용 값만 그린다 */
   async pdf(request: Request, quoteNo: string) {
-    const quote = issuedQuote(await this.get(request, quoteNo));
-    const codes = quoteCodes(quote);
-    const names = await loadMasterNames(
+    return QuoteService.documentPdf(
       this.db,
-      codes.materials,
-      codes.finishes,
+      this.config,
+      issuedQuote(await this.get(request, quoteNo)),
     );
+  }
+
+  /** 견적서 PDF 파일. 권한 확인은 부르는 쪽이 한다 (조회 API, 메일 첨부 S15P31D110-362) */
+  static async documentPdf(
+    db: Db,
+    config: ConfigReader | undefined,
+    quote: FinalizedQuote,
+  ) {
+    const codes = quoteCodes(quote);
+    const names = await loadMasterNames(db, codes.materials, codes.finishes);
+    // 받는 분 = 견적 소유 회원의 이름. 비회원 견적은 행이 없다
+    const [owner] = await db
+      .select({ name: s.users.name })
+      .from(s.quotes)
+      .innerJoin(s.users, eq(s.users.id, s.quotes.customerId))
+      .where(eq(s.quotes.quoteNo, quote.quoteNo));
     return {
       fileName: `quote-${quote.quoteNo}-r${quote.revisionNo}.pdf`,
-      body: await renderPdf(quoteDocument(quote, names, new Date())),
+      body: await renderPdf(
+        quoteDocument(quote, names, new Date(), {
+          supplier: supplierFromEnv(config),
+          recipient: owner?.name ?? null,
+        }),
+      ),
     };
   }
 
@@ -549,6 +602,7 @@ export class QuoteService {
     files: ModelFile[],
     preview = false,
   ) {
+    this.validateFiles(quote, items, files);
     const candidates = await analysisCandidates(
       tx,
       items.map((i) => i.fileId),
@@ -563,7 +617,7 @@ export class QuoteService {
           .where(inArray(s.analysisJobs.id, currentIds))
       : [];
     const entries = items.map((item) =>
-      this.measurement(quote, policy, item, files, jobs, candidates),
+      this.measurement(policy, item, files, jobs, candidates),
     );
     const pending = entries
       .filter((entry) => entry.analysisPending)
@@ -577,9 +631,8 @@ export class QuoteService {
     return entries;
   }
 
-  /** 품목 하나: 파일 확인 → 계산에 쓸 분석 선택 (measurements) */
+  /** 품목 하나: 계산에 쓸 분석 선택 (measurements. 파일은 validateFiles가 먼저 확인) */
   private measurement(
-    quote: QuoteRow,
     policy: PolicySnapshot,
     item: QuoteItem,
     files: ModelFile[],
@@ -587,36 +640,22 @@ export class QuoteService {
     candidates: Awaited<ReturnType<typeof analysisCandidates>>,
   ): CalculationItem {
     const file = files.find((f) => f.id === item.fileId)!;
-    this.validateFile(file, quote, item.itemNo);
-    const material = policy.materials.find(
-      (m) => m.active && m.code === item.materialCode,
-    );
-    // 재질 미확정이면 완료 여부만 검사하고 임의 재질의 DFM 결과는 공개·저장하지 않는다.
-    const supported =
-      material?.code ?? policy.materials.find((m) => m.active)?.code;
-    if (!supported)
-      throw new ApiError(503, 'POLICY_UNAVAILABLE', '활성 재질이 없습니다');
-    const selected = selectQuoteAnalysis(
+    const { selected, material, job, pending } = resolveQuoteAnalysis(
       policy,
-      { ...item, materialCode: supported },
+      item,
       file,
+      jobs.find((j) => j.id === file.currentAnalysisJobId),
       candidates,
     );
-    const job =
-      jobs.find((j) => j.id === file.currentAnalysisJobId) ??
-      candidates.find((c) => c.job.fileId === file.id)?.job;
-    const analysisPending =
-      !selected.complete &&
-      (!job || job.status === 'QUEUED' || job.status === 'RUNNING');
     return {
       item,
       file,
       analysis: selected.analysis,
       analysisComplete: selected.complete,
       // 분석 중이면 이전 시도의 DFM 판정을 보여 주지 않는다.
-      dfm: material && !analysisPending ? selected.dfm : null,
-      analysisStatus: job?.status ?? (analysisPending ? 'QUEUED' : null),
-      analysisPending,
+      dfm: material && !pending ? selected.dfm : null,
+      analysisStatus: job?.status ?? (pending ? 'QUEUED' : null),
+      analysisPending: pending,
       rag: { available: false, embeddingVersion: null, matches: [] },
     };
   }
@@ -672,38 +711,34 @@ export class QuoteService {
     });
   }
 
-  private validateFile(
-    file: typeof s.uploadedFiles.$inferSelect,
+  /** 품목 파일 전체: 남의 파일·3D가 아닌 파일 404 → 파일 상태(ERD 1.9 순서, 같은 종류면 앞 품목) */
+  private validateFiles(
     quote: QuoteRow,
-    itemNo: number,
+    items: QuoteItem[],
+    files: ModelFile[],
   ) {
-    if (
-      file.ownerId !== quote.customerId ||
-      file.guestSessionId !== quote.guestSessionId ||
-      file.kind !== 'MODEL'
-    )
+    const entries = items.map((item) => ({
+      itemNo: item.itemNo,
+      file: files.find((f) => f.id === item.fileId)!,
+    }));
+    const foreign = entries.find(
+      ({ file }) =>
+        file.ownerId !== quote.customerId ||
+        file.guestSessionId !== quote.guestSessionId ||
+        file.kind !== 'MODEL',
+    );
+    if (foreign)
       throw new ApiError(404, 'NOT_FOUND', '품목 파일을 찾을 수 없습니다', {
-        itemNo,
+        itemNo: foreign.itemNo,
       });
-    if (
-      file.deletedAt ||
-      file.purgedAt ||
-      (file.status === 'UPLOADED' && !file.storageKey)
-    )
+    const problem = firstFileProblem(entries, (entry) => entry.file);
+    if (problem)
       throw new ApiError(
-        410,
-        'FILE_DELETED',
-        '원본 파일을 사용할 수 없습니다',
-        { itemNo },
+        problem.status,
+        problem.code,
+        FILE_PROBLEM_MESSAGES[problem.code],
+        { itemNo: problem.entry.itemNo },
       );
-    if (file.status === 'UPLOADING')
-      throw new ApiError(409, 'FILE_NOT_READY', '파일 업로드를 완료해 주세요', {
-        itemNo,
-      });
-    if (file.status === 'INVALID')
-      throw new ApiError(422, 'FILE_INVALID', '파일을 다시 업로드해 주세요', {
-        itemNo,
-      });
   }
 
   private async reviewReasons(
@@ -725,31 +760,40 @@ export class QuoteService {
     const relevant = logs.filter(
       (l) => l.inputFileId === null || l.inputFileId === quote.specFileId,
     );
-    const text = normalized(
-      [
-        quote.requestText,
-        quote.customerNote,
-        ...items.flatMap((i) => [
-          i.requestedMaterialText,
-          i.requestedFinishText,
-        ]),
-        ...relevant.flatMap((l) => [
-          l.inputText,
-          l.schemaValid ? JSON.stringify(l.result) : null,
-        ]),
-      ]
-        .filter(Boolean)
-        .join('\n'),
+    // 해석 회차에서 Qwen이 "그 뜻이 아님"으로 본 곳은 빼고(B-01), 판정이 없는 글은 지금처럼 검토로 보낸다.
+    // 해석 기록은 판정 자체(주변 글·근거)를 빼고 읽고, 고객 글에서 모두 풀린 키워드는 그 안에서도 푼다.
+    // 단 대상 해석 회차가 판정을 거치고도 남긴 키워드(result.flaggedKeywords)는 풀지 않는다: 고객 글 목록에는
+    // 사양서 글이 없어서, 사양서에서 "그 뜻 맞음"이던 키워드가 풀릴 수 있다(MR !331 리뷰 P3 후속).
+    // 마지막 회차만이 아니라 모든 대상 회차를 본다. 뒤 회차가 사양서를 읽지 못하면(inputFileId null) 그 회차의
+    // 값에는 사양서 키워드가 없는데, 앞 회차의 성공으로 specInterpreted는 그대로 참이기 때문이다.
+    // 대가로 판정 실패 회차 뒤에 다른 회차가 같은 곳을 풀어도, 어느 회차든 남겼던 키워드는 검토로 간다
+    const customerTexts = [
+      quote.requestText,
+      quote.customerNote,
+      ...items.flatMap((i) => [i.requestedMaterialText, i.requestedFinishText]),
+      ...relevant.map((l) => l.inputText),
+    ];
+    const recordTexts = relevant.map((l) =>
+      l.schemaValid ? JSON.stringify(withoutKeywordChecks(l.result)) : null,
+    );
+    const lists = {
+      caution: rules.keywords,
+      prohibited: rules.prohibited_keywords,
+    };
+    const results = relevant.map((l) => l.result);
+    const flagged = quoteKeywords(
+      customerTexts,
+      recordTexts,
+      lists,
+      clearedKeys(results),
+      recordedKeywords(results, lists),
     );
     const reasons: ReviewReason[] = [];
-    if (rules.keywords.some((k) => text.includes(normalized(k))))
+    if (flagged.some((k) => rules.keywords.includes(k)))
       reasons.push({ code: 'KEYWORD' });
-    if (rules.prohibited_keywords.some((k) => text.includes(normalized(k))))
+    if (flagged.some((k) => rules.prohibited_keywords.includes(k)))
       reasons.push({ code: 'PROHIBITED_KEYWORD' });
-    if (
-      quote.specFileId &&
-      !logs.some((l) => l.inputFileId === quote.specFileId && l.schemaValid)
-    )
+    if (quote.specFileId && !specInterpreted(logs, quote.specFileId))
       reasons.push({ code: 'KEYWORD' });
     return reasons;
   }

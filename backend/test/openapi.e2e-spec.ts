@@ -70,6 +70,7 @@ describe('OpenAPI 문서 (e2e)', () => {
     expect(body('/api/v1/auth/signup')?.required).toEqual([
       'email',
       'password',
+      'agreements',
     ]);
     expect(body('/api/v1/orders/{orderNo}/status-events')?.required).toEqual([
       'toStatus',

@@ -10,11 +10,13 @@
     pnpm --filter frontend test   # vitest
     pnpm --filter frontend build
 
+- 모델 제작 → 견적의 방향 전환은 개발 서버의 `/dev/model-orientation`에서 로그인 없이 확인한다. 같은 비대칭 의자의 GLB·STL을 실제 뷰어로 표시하며, ‘수정 전 오류 재현’과 ‘견적으로 전환 · 수정 적용’으로 비교한다. AI 생성·파일 등록 API·견적 계산을 검증하는 화면은 아니다. 샘플 재생성: 저장소 루트에서 `node frontend/scripts/generate-orientation-samples.mjs`. 운영 빌드에서는 페이지를 열 수 없다.
 - `test`는 먼저 `next typegen`으로 Next 라우트 타입(`LayoutProps`·`PageProps`, `.next/types/`)을 만든다. 이 타입은 `next dev`·`build` 때 생겨서, `.next`가 없는 새 저장소에서는 vitest 타입 검사가 "Cannot find name 'LayoutProps'"로 실패하기 때문이다. `tsc`를 직접 돌릴 때도 먼저 `pnpm --filter frontend exec next typegen`을 실행한다.
 - 브라우저는 `/api/v1`을 항상 같은 출처로 부른다(백엔드에 CORS가 없고 refresh 쿠키가 SameSite=Strict).
 - **개발**: `next dev`가 `next.config.ts` rewrites로 백엔드(`API_ORIGIN`, 기본 `http://localhost:3000`)에 넘긴다.
 - **운영**: 앞단(nginx)이 `/api/v1`을 백엔드로 바로 보내고 `X-Forwarded-For`를 붙인다(백엔드 `TRUST_PROXY_HOPS`를 그에 맞춤). 운영 빌드는 기본으로 Next가 넘기지 않는다. Next 프록시는 `X-Forwarded-For`를 붙이지 않아, 거치면 백엔드가 모든 사용자를 같은 IP로 보고 IP별 가입·로그인 제한이 서비스 전체에 걸린다.
 - `API_ORIGIN`은 빌드할 때 읽힌다. 로컬에서 바꾸려면 `frontend/.env.local`에 적는다. 운영 빌드에 값을 주면 Next가 넘긴다(위 IP 문제 주의).
+- 입금 계좌(`NEXT_PUBLIC_DEPOSIT_BANK` · `NEXT_PUBLIC_DEPOSIT_ACCOUNT` · `NEXT_PUBLIC_DEPOSIT_HOLDER`)는 `features/orders/utils/deposit-account.ts`의 `depositAccount()` 하나로 읽는다. 화면 코드에 계좌를 적지 않는다. 빌드할 때 화면 코드에 박히므로 바꾸면 다시 빌드하고, 셋 중 하나라도 비면 0으로 채운 임시 계좌를 쓴다. Docker 이미지 빌드는 이 값을 넘기는 빌드 인자가 아직 없어 임시 계좌로 만들어진다([docs/screens.md](../docs/screens.md) 4장 '고객 결제 방법').
 
 ## 폴더 구조
 
@@ -48,7 +50,9 @@
   - 모서리: `rounded-badge` `rounded-field` `rounded-card` `rounded-stage` `rounded-dialog` `rounded-board` `rounded-button`
   - 글자: `text-display` `text-page` `text-section` `text-title` `text-body` `text-label` `text-caption` `text-price`
   - 그 밖: `shadow-surface` `shadow-dialog` `max-w-content`. 간격은 Tailwind 기본(`p-4` = 16px)이 디자인 시스템 간격 단위와 같다
-- **다크 화면이 기본이다**(와이어프레임 v1.0). 루트 레이아웃이 `<html data-theme="dark">`로 켜고, 색 클래스는 그대로 다크 토큰 값으로 바뀐다. 다크에서만 모양을 바꿀 때는 `dark:` 접두사를 쓴다. 인쇄는 라이트 색으로 나온다.
+- **테마 검수 중에는 기존 다크를 유지한다.** `NEXT_PUBLIC_THEME_ENABLED=true`로 실행·빌드한 검수 환경에서만 서비스 화면의 라이트·다크·시스템 설정 선택을 제공한다. 환경 변수는 `.env.example` 참고. 공개 여부는 전체 테마 QA 후 결정한다.
+- 활성화하면 저장된 선택이 없는 방문은 시스템 설정을 따르고, 선택은 브라우저의 `flickdone.theme`에 저장한다. OS 변경과 탭 간 변경을 반영하며, 저장소 차단 시 현재 탭에서만 유지한다. 랜딩(`/`)은 항상 다크이며 사용자 선택은 변경하지 않는다. 인쇄는 라이트로 유지한다.
+- `features/theme`이 첫 페인트 및 클라이언트 이동의 `data-theme`를 관리한다. 공통 색 클래스와 `dark:` 접두사는 이 속성을 따른다. 3D 뷰어 모델·격자 색도 `tokens.json`의 `viewer-*` 값을 따른다. 조명은 재질 표현을 유지하기 위해 테마 간 동일하다. 검수 항목은 [테마 QA](../docs/365-service-theme-qa.md) 참고.
 - 글꼴은 Pretendard 서브셋 3개와 JetBrains Mono 서브셋 2개(`src/assets/fonts/`)를 우리 서버에서 준다. 파일명·견적번호처럼 글자를 하나씩 읽어야 하는 값은 `font-mono`(JetBrains Mono, 한글은 Pretendard)를 쓴다. 금액·수량은 `font-mono` 대신 `tabular-nums`로 자릿수를 맞춘다.
 - 컴포넌트는 `pnpm --filter frontend exec shadcn add <이름>`으로 `src/components/ui/`에 받은 뒤, 디자인 시스템의 컴포넌트 계약(버튼은 알약형·48px 등)에 맞게 고쳐 쓴다.
   - 받은 파일의 `import { cn } from 'cn'`은 `@/lib/utils`로 바꾼다(안 바꾸면 lint 오류). 이 `cn`은 디자인 토큰 이름을 알고 있어서 `text-label`(글자 크기)과 `text-foreground`(색)를 함께 남긴다. `globals.css`에 토큰 이름을 더하면 `src/lib/utils.ts`에도 더한다(`utils.test.ts`가 확인).
@@ -84,12 +88,14 @@
   - `lavender`는 `AI 제안` 배지에만 쓴다.
   - `plain`(진행 중)·`muted`(끝난 것)는 배경 없이 글자만 보인다(글자 크기는 다른 배지와 같다). 고객 화면 상태에 쓴다(`docs/screens.md` 5장 27번).
 - **MiddleTruncate**: 폭이 정해진 칸의 파일명. 길면 끝 10글자(버전·확장자)를 남기고 가운데를 줄인다(`housing_cover_assemb…ly_v12.stl`). 끝을 자르면 `v12`·`v13`이 같아 보이기 때문. 글꼴은 감싸는 쪽에서 `font-mono`로 준다.
+- **Menu**(`src/components/ui/menu.tsx`): 누르면 펼치는 행동 목록(02 모델 칩 '추가 ▾' → 파일 · 말로 만들기). `trigger`에 버튼 하나, `items`에 `{ id, label, onSelect, disabled? }`. 목록 모양은 `Select` 목록과 같고 화살표 · Enter · Esc로 쓴다(Radix).
 - **TabList**(`src/components/ui/tabs.tsx`): 칸을 반씩 나눈 탭. 패널에는 `tabPanelProps(id, value, selected)`를 펼쳐 붙이면 탭과 이어지고 고르지 않은 패널은 숨는다. 화살표 · Home · End로 옮긴다.
 - **AI 대화 부품**(`src/components/chat/`, 02 · 말로 만들기가 같이 쓴다):
-  - `ChatComposer`: 탭 아래 입력창. 값은 부르는 쪽이 들고(`value` · `onValueChange`, 예시 칩이 채움), `onSend`는 앞뒤 공백을 뺀 글을 받는다. Enter로 보내고 Shift+Enter · 한글 조합 중 Enter는 보내지 않으며, 터치 화면은 Enter가 줄바꿈이다. `keyHint`를 주면 아래에 "Enter 보내기 · Shift+Enter 줄바꿈"을 키보드 화면에만 보이고(터치 화면은 숨김, 입력 칸 설명으로 잇지 않음), `hint`는 늘 보이는 안내로 입력 칸 설명(`aria-describedby`)에 잇는다.
+  - `ChatComposer`: 대화 입력창(탭 아래 입력창, 말로 만들기 되물음 답 칸). 값은 부르는 쪽이 들고(`value` · `onValueChange`, 예시 칩이 채움), `onSend`는 앞뒤 공백을 뺀 글을 받는다. Enter · Ctrl+Enter · ⌘+Enter로 보내고 Shift+Enter · 한글 조합 중 Enter는 보내지 않으며, 터치 화면은 Enter가 줄바꿈이다(Ctrl · ⌘를 함께 누르면 보낸다). `keyHint`를 주면 아래에 "Enter 보내기 · Shift+Enter 줄바꿈"을 키보드 화면에만 보이고(터치 화면은 숨김, 입력 칸 설명으로 잇지 않음), `hint`는 늘 보이는 안내로 입력 칸 설명(`aria-describedby`)에 잇는다. `error`를 주면 칸 아래 빨간 글(`role="alert"`)로 바로 읽고 입력 칸 설명에 잇는다. 02 오른쪽 칸에서는 `AssistantPanel`이 받침(위 구분선 · `bg-secondary`) 위에 둔다(docs/ui-rules.md 2.9 · 2.16).
   - `ChatLog`: 대화 목록. 처음부터 있는 안내(인사 · 최근 견적)는 `intro`에, 새 메시지는 `children`에 넣는다(children만 `role="log"`로 읽힘). `scrollKey`가 바뀌면 맨 아래로 내린다.
   - `ChatBubble`(고객 글) · `ChatCard`(AI 카드, `tone="quiet"`는 배경 없음. 제목 앞 아이콘은 기본으로 없고 `icon`을 줄 때만 붙는다. AI 표시 반짝이는 탭에만 둔다, `docs/screens.md` 5장 19번) · `ChatNote`(카드 안 작은 안내, 앞에 ⓘ).
-  - `ExampleChips`: 눌러서 입력창을 채우는 예시(보내지 않는다). `ChoiceChips`: 하나만 고르는 선택지(라디오). 이름 아래 작은 글은 `detail`(02 되물음은 재질 금액 · 받는 동안 '계산 중'). 고르는 칩 모양은 `choiceClassName`을 같이 쓴다.
+  - `ExampleChips`: 눌러서 입력창을 채우는 예시(보내지 않는다). 테두리 없이 옅은 바탕으로 가볍게 보인다. 글 그대로인 예시는 따옴표로 보이고, `{ label, text, note? }`를 주면 이름만 보이고 누르면 `text`를 채운다(말로 만들기 '크기 바꾸기 · 시험', `features/model-jobs/utils/model-examples.ts`). `ChoiceChips`: 하나만 고르는 선택지(라디오). 이름 아래 작은 글은 `detail`(02 되물음은 재질 금액 · 받는 동안 '계산 중'). 고르는 칩 모양은 `choiceClassName`을 같이 쓴다.
+  - 02 말로 만들기 대화는 `features/model-jobs/components/gen-chat.tsx`(`GenChat`), 모델 칸은 `gen-stage.tsx`(`GenStage`), 제작 조건 화면의 흐름 · 이 탭에 적어 두기는 `hooks/use-quote-gen.ts`다(`docs/screens.md` 5장 72 ~ 76번).
   - 02 제작 조건 화면의 대화 상태(보낼 글 대기 · 첫 화면 글 자동 해석 · AI가 채운 조건 저장)는 `features/quotes/hooks/use-conditions-chat.ts`, 화면은 `conditions-chat.tsx`다(`docs/screens.md` 5장 46번).
 - **단위 칸**(`features/files/components/unit-field.tsx`): 올릴 파일의 mm · inch. 첫 화면과 제작 조건 화면이 같이 쓰고, 고른 값은 `useUploadUnit()` · `setUploadUnit()`(탭 안에서만 기억)으로 두 화면이 나눈다(`docs/screens.md` 5장 36번).
 - **상태 배지**(`src/components/status/`): 견적·주문·결제·DFM 상태값은 문구를 직접 만들지 말고 아래 배지를 쓴다. 문구는 와이어프레임 v1.0이고, 톤은 화면마다 다르다(`docs/screens.md` 5장 27번).
@@ -200,6 +206,7 @@
       if (isApiError(error, 'QUOTE_EXPIRED')) { … }
 
 - 로그인 토큰은 자동으로 붙고, 만료되면 refresh를 한 번만 부른 뒤 다시 보낸다. 공개 API는 `auth: false`.
+- 파일(견적서 · 주문서 PDF)은 `apiDownload(path)`로 받는다. 회원은 토큰을 헤더로 보내야 해서 링크(`<a href>`)로 바로 열지 않는다. `{ blob, fileName }`(이름은 `Content-Disposition`, 없으면 `null`)을 돌려주고 실패는 `apiRequest`와 같은 `ApiError`다. 저장은 `@/lib/save-file`의 `saveFile(blob, fileName)`(예: `features/quotes/hooks/use-quote-pdf.ts`).
 - 로그인이 필요한 변경 신호(SSE)는 `openEventStream(path, { onOpen, onMessage, signal })`으로 연다. 브라우저 `EventSource`는 `Authorization` 헤더를 붙일 수 없어 fetch로 읽는다. 다시 연결 · 무신호 감시는 부르는 쪽이 정한다(예: `features/model-jobs/hooks/use-model-job.ts`).
 - 로그인 상태는 `@/features/auth/hooks/use-session`의 `useSession()`(`status`: `loading`·`authenticated`·`guest`, `user.role`)으로 읽는다. 앱을 열 때 루트 레이아웃이 refresh 쿠키로 되살린다.
 - 로그인이 필요한 화면은 `@/features/auth/components/require-auth`의 `<RequireAuth roles={['CUSTOMER']}>`처럼 감싼다. 비회원이면 `/login?next=<지금 주소>`로, 역할이 맞지 않으면 그 역할의 기본 화면(`homePathFor`)으로 보낸다.

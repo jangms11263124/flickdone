@@ -8,7 +8,7 @@
 /* 테스트 파일의 클래스 문자열(예: utils.test.ts의 text-xs)은 운영 CSS에 넣지 않는다 */
 @source not '../**/*.test.{ts,tsx}';
 
-/* 다크 화면이 기본이다: 루트 레이아웃의 <html data-theme="dark"> (tokens.css). dark: 접두사도 이 속성을 본다 */
+/* 전역 테마가 정한 data-theme를 따른다. 검수 스위치가 꺼져 있거나 랜딩이면 다크 고정이다. */
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 
 /*
@@ -66,6 +66,8 @@
   --color-lavender-text: var(--sf-color-lavender-text);
   --color-disabled: var(--sf-color-disabled);
   --color-disabled-text: var(--sf-color-disabled-text);
+  --color-disabled-primary-text: var(--sf-color-disabled-primary-text);
+  --color-placeholder: var(--sf-color-placeholder);
   --color-glass: var(--sf-color-glass);
   --color-glass-hover: var(--sf-color-glass-hover);
   --color-scrim: var(--sf-color-scrim);
@@ -137,6 +139,11 @@
   html[data-theme='dark'] {
     color-scheme: dark;
   }
+  @media print {
+    html[data-theme] {
+      color-scheme: light;
+    }
+  }
   /*
    * 한국어는 낱말(띄어쓰기) 단위로만 줄을 바꾼다("시도해 / 주세요" 막기). 화면 위에 따로 뜨는 대화상자도 body 안이라 같이 적용된다.
    * 한 줄보다 긴 영문 · 파일 이름은 넘치지 않게 중간에서 끊는다. flex 안에서 끊으려면 그 칸에 min-w-0을 준다
@@ -144,9 +151,15 @@
   body {
     @apply bg-canvas text-body text-foreground break-keep wrap-break-word;
   }
-  :focus-visible {
-    outline: 3px solid var(--sf-color-focus);
-    outline-offset: 3px;
+  :focus-visible,
+  /*
+   * 날짜 칸은 Tab이 칸 안의 연도 · 월 · 일 · 달력 단추를 차례로 돈다. 달력 단추에 가면 칸이 :focus · :focus-visible에서 빠져
+   * 칸의 포커스 선이 사라지므로, 칸 안 어디에 있든(:focus-within) 그린다 (08 기간, 02 희망 수령일)
+   */
+  input:is([type='date'], [type='datetime-local'], [type='month'], [type='time'], [type='week']):focus-within {
+    /* 2px 선을 2px 띄운다. 3px는 버튼 · 칸보다 선이 더 눈에 띄었다 (docs/ui-rules.md 10.1, 2026-11-06 민석) */
+    outline: 2px solid var(--sf-color-focus);
+    outline-offset: 2px;
   }
   @media (prefers-reduced-motion: reduce) {
     *,

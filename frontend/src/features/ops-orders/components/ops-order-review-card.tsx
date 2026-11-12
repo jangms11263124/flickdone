@@ -5,7 +5,7 @@ import { formatKstDateTime } from '@/lib/format';
 
 /**
  * 검토 정보: 견적 번호(리비전), 검토 표시, DFM 경고 동의 시각, 제작 시작 · 출력 시작 시각.
- * 검토 시작 · 제작 대기 전환 버튼은 API 연결(S15P31D110-66)에서 이 카드 위에 붙인다.
+ * 검토 시작 · 제작 대기 전환 버튼은 이 카드 위의 "주문 처리" 카드(ops-order-transition)에 있다.
  */
 export function OpsOrderReviewCard({ order }: { order: OrderDetail }) {
   const titleId = useId();
@@ -44,7 +44,7 @@ export function OpsOrderReviewCard({ order }: { order: OrderDetail }) {
           className="grid gap-1 rounded-card bg-warning-bg px-3 py-2.5 text-label text-warning"
         >
           {order.reviewFlags.map((flag) => (
-            <li key={flag}>{reviewFlagLabel(flag)}</li>
+            <li key={flag}>{reviewFlagLabel(flag, 'operator')}</li>
           ))}
         </ul>
       )}

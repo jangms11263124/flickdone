@@ -18,7 +18,8 @@ describe('상태 이벤트 표시', () => {
     });
 
     expect(eventResultDisplay(applied, 'customer').label).toBe('반영됨');
-    expect(eventResultDisplay(rollback, 'customer').label).toBe(
+    expect(eventResultDisplay(rollback, 'customer').label).toBe('다시 만들기');
+    expect(eventResultDisplay(rollback, 'operator').label).toBe(
       '재제작 되돌림',
     );
     expect(eventResultDisplay(late, 'customer').label).toBe(
@@ -78,12 +79,23 @@ describe('상태 이벤트 표시', () => {
       reason: '경고 항목이 원인이에요.',
     });
 
-    expect(eventNotes(rollback, 'customer')).toEqual([
-      '고객 귀책 · 품목 01, 03',
-      '추가 청구 84,000원 (공급가)',
-      '새 예상 납기 11월 14일',
+    expect(eventNotes(rollback, 'operator')[0]).toBe('고객 귀책 · 품목 01, 03');
+    // 고객 화면은 '귀책' 대신 돈 이야기, 품목 번호 대신 파일 이름 (S15P31D110-348)
+    const names = new Map([
+      ['ORD-261020-0003-01', 'bracket_v3.stl'],
+      ['ORD-261020-0003-03', 'cover.stl'],
+    ]);
+    expect(eventNotes(rollback, 'customer', names)).toEqual([
+      '추가 비용을 받고 다시 만들어요',
+      '다시 만들 품목: bracket_v3.stl, cover.stl',
+      '추가 청구 84,000원 (부가세 전)',
+      '새 예상 납기 11월 14일 (토)',
       '사유: 경고 항목이 원인이에요.',
     ]);
+    // 이름을 모르는 품목이 있으면 개수로
+    expect(eventNotes(rollback, 'customer')[1]).toBe(
+      '다시 만들 품목: 품목 2개',
+    );
   });
 
   it('회사 귀책 되돌림은 청구와 납기 없이 귀책과 범위만 보인다', () => {
@@ -91,6 +103,14 @@ describe('상태 이벤트 표시', () => {
 
     expect(eventNotes(rollback, 'operator')).toEqual(['회사 귀책 · 전 품목']);
     expect(rollbackScope(null)).toBe('전 품목');
+    expect(eventNotes(rollback, 'customer')).toEqual([
+      '저희 쪽 문제로 다시 만들어요 · 추가 비용은 없어요',
+      '다시 만들 품목: 모든 품목',
+    ]);
+    // 품목 목록이 비어 오면 범위 줄을 두지 않는다
+    expect(
+      eventNotes({ ...rollback, rollbackItemNos: [] }, 'customer'),
+    ).toEqual(['저희 쪽 문제로 다시 만들어요 · 추가 비용은 없어요']);
   });
 
   it('추가 청구가 0원이어도 청구 줄을 보인다', () => {
@@ -102,7 +122,7 @@ describe('상태 이벤트 표시', () => {
     });
 
     expect(eventNotes(rollback, 'customer')).toContain(
-      '추가 청구 0원 (공급가)',
+      '추가 청구 0원 (부가세 전)',
     );
   });
 

@@ -1,7 +1,8 @@
 /** 인증 기본값 (docs/erd.md 5장, docs/api.md 2장). 설계서에 수치가 없던 값은 2026-10-20 팀 결정 */
 
 export const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
-export const REFRESH_TOKEN_TTL_SECONDS = 14 * 24 * 60 * 60;
+export const REFRESH_TOKEN_TTL_SECONDS = 14 * 24 * 60 * 60; // 로그인 유지(rememberMe)
+export const SESSION_REFRESH_TTL_SECONDS = 24 * 60 * 60; // 로그인 유지 안 함: 세션 쿠키 + 서버 만료 1일 (S15P31D110-288)
 export const REFRESH_GRACE_SECONDS = 30; // 이미 쓴 토큰을 탭 동시 갱신으로 봐주는 시간 (토큰당 1번)
 export const TRUSTED_DEVICE_TTL_SECONDS = 90 * 24 * 60 * 60;
 
@@ -35,6 +36,15 @@ export const PASSWORD_RESET_LIMIT = SIGNUP_LIMIT;
 
 /** 탈퇴 계정의 익명 이메일 도메인 (`deleted+{publicId}@…`, ERD 5.11). 가입·초대에 못 쓰게 막아 탈퇴가 이메일 충돌로 실패하지 않는다 */
 export const WITHDRAWN_EMAIL_DOMAIN = 'withdrawn.invalid';
+
+/**
+ * 가입 때 기록하는 현재 약관 버전 (ERD 5.13). 약관 본문은 기업에서 아직 받지 못해 임시 버전이다.
+ * 본문을 받으면 그 시행일로 바꾸고, 약관이 바뀔 때마다 올린다. 버전은 요청으로 받지 않고 서버가 정한다
+ */
+export const CONSENT_VERSIONS = {
+  TERMS_OF_SERVICE: '2026-11-draft',
+  PRIVACY_POLICY: '2026-11-draft',
+} as const;
 
 export const PASSWORD_MIN = 8;
 export const PASSWORD_MAX = 128;

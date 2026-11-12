@@ -9,7 +9,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from .models import AnalysisRequest, Claim, LeaseLost, WorkerError, uuid7
-from .results import row_measurements, validate_measurements
+from .results import pin_split, row_measurements, validate_measurements
 
 ACTIVE = """status = 'RUNNING' AND attempt_id = %s
     AND lease_until > clock_timestamp() AND clock_timestamp() < attempt_deadline_at"""
@@ -60,7 +60,7 @@ class JobRepository:
                   AND EXISTS (SELECT 1 FROM outbox_events e WHERE e.aggregate_id = j.id
                     AND e.event_type = 'ANALYSIS_REQUESTED' AND e.payload = %s)
                 RETURNING j.attempt_id, EXTRACT(EPOCH FROM j.attempt_deadline_at - clock_timestamp()) AS remaining,
-                    f.format, f.size_bytes
+                    f.format, f.size_bytes, j.attempts
             """,
                 (
                     attempt_id,
@@ -81,6 +81,7 @@ class JobRepository:
             row["format"],
             row["size_bytes"],
             started + float(row["remaining"]),
+            row["attempts"],
         )
 
     def heartbeat(self, claim: Claim) -> None:
@@ -164,6 +165,15 @@ class JobRepository:
             self._notify(conn, claim)
         return analysis_id
 
+    def fill_pin_split(self, claim: Claim, analysis_id: UUID, value: dict):
+        # 다른 작업이 먼저 채웠으면 그대로 둔다
+        with self.connect() as conn, conn.transaction():
+            self._lock(conn, claim)
+            conn.execute(
+                "UPDATE mesh_analyses SET pin_split = %s WHERE id = %s AND pin_split IS NULL",
+                (Jsonb(value), analysis_id),
+            )
+
     @staticmethod
     def _insert_analysis(conn, claim, key, value):
         bbox = value["bboxMm"] or {}
@@ -173,8 +183,8 @@ class JobRepository:
             output_storage_key, preview_storage_key, bbox_x_mm, bbox_y_mm, bbox_z_mm, orientations,
             volume_mm3, surface_area_mm2, overhang_ratio, is_watertight, is_manifold, has_self_intersection,
             triangle_count, wall_thickness_p01_mm, wall_local_min_mm, min_feature_mm, has_enclosed_cavity,
-            measurement_status, features)
-            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+            measurement_status, features, pin_split)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
             ON CONFLICT (analysis_key) DO NOTHING RETURNING id""",
             (
                 uuid7(),
@@ -203,6 +213,7 @@ class JobRepository:
                 value["hasEnclosedCavity"],
                 jsonb(value["measurementStatus"]),
                 jsonb(value.get("features")),
+                jsonb(pin_split(value)),
             ),
         ).fetchone()
         if row:

@@ -1,5 +1,5 @@
-import { apiRequest } from '@/lib/api';
-import type { ApiResponse } from '@/shared/types/api';
+import { apiDownload, apiRequest, type DownloadedFile } from '@/lib/api';
+import type { ApiRequestBody, ApiResponse } from '@/shared/types/api';
 
 type OrderDetailResponse = ApiResponse<'/orders/{orderNo}', 'get'>;
 /** 회원(고객 · 직원) 응답. MES 응답은 금액 · 결제 칸이 없어 뺀다 (docs/order-api-guide.md 4장) */
@@ -31,6 +31,45 @@ export async function fetchOrderDetail(
     throw new Error('금액이 없는 주문 상세 응답은 이 화면에서 쓰지 않습니다.');
   }
   return order;
+}
+
+/** 고른 주문 품목으로 작성 중 견적 한 장을 만든다. */
+export function createRequoteFromOrder(
+  orderNo: string,
+  itemNos: string[],
+  signal: AbortSignal,
+) {
+  type Path = '/orders/{orderNo}/reorder';
+  const body: ApiRequestBody<Path, 'post'> = { itemNos };
+  return apiRequest<ApiResponse<Path, 'post'>>(
+    `/orders/${encodeURIComponent(orderNo)}/reorder`,
+    { method: 'POST', body, signal },
+  );
+}
+
+/**
+ * 주문서 PDF (GET /orders/{orderNo}/pdf, P1). 고객 본인 · 운영자 · 관리자가 모든 상태(취소 · 반려 포함)에서 받을 수 있고,
+ * 남의 주문은 404다. 파일 이름은 응답 헤더를 따르고, 헤더가 없으면 같은 규칙(order-{orderNo}.pdf, docs/api.md 7장)으로 짓는다
+ */
+export async function fetchOrderPdf(
+  orderNo: string,
+  signal?: AbortSignal,
+): Promise<DownloadedFile & { fileName: string }> {
+  const { blob, fileName } = await apiDownload(
+    `/orders/${encodeURIComponent(orderNo)}/pdf`,
+    { signal },
+  );
+  return { blob, fileName: fileName ?? `order-${orderNo}.pdf` };
+}
+
+/** 고객의 주문 취소는 사유 없이 CANCELLED 전이만 보낸다. */
+export function cancelOrder(orderNo: string, idempotencyKey: string) {
+  type Path = '/orders/{orderNo}/status-events';
+  const body: ApiRequestBody<Path, 'post'> = { toStatus: 'CANCELLED' };
+  return apiRequest<ApiResponse<Path, 'post'>>(
+    `/orders/${encodeURIComponent(orderNo)}/status-events`,
+    { method: 'POST', body, idempotencyKey },
+  );
 }
 
 /**

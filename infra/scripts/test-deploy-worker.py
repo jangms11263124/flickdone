@@ -31,6 +31,7 @@ class WorkerDeploymentTest(unittest.TestCase):
         docker.write_text('''#!/usr/bin/env bash
 set -eu
 printf '%s\\n' "$*" >> "$TEST_ROOT/docker.log"
+if [[ $1 == save ]]; then printf archive; exit "${MOCK_SAVE_EXIT:-0}"; fi
 if [[ " $* " == *" --check-config "* && -f "$TEST_ROOT/fail-config" ]]; then exit 1; fi
 if [[ " $* " == *" up "* && -f "$TEST_ROOT/fail-up" ]]; then rm "$TEST_ROOT/fail-up"; exit 1; fi
 if [[ " $* " == *" ps "* ]]; then printf 'analysis-worker\\nnl3d-worker\\n'; fi
@@ -88,6 +89,18 @@ exit "${MOCK_SSH_EXIT:-0}"
         scp = self.bin / 'scp'
         scp.write_text('#!/usr/bin/env bash\nexit 0\n')
         scp.chmod(0o700)
+        checksum = self.bin / 'gzip'
+        checksum.write_text('''#!/usr/bin/env bash
+if [[ $1 == -t && ${MOCK_ARCHIVE_EXIT:-0} != 0 ]]; then exit "$MOCK_ARCHIVE_EXIT"; fi
+command -p gzip "$@"
+''')
+        checksum.chmod(0o700)
+        python = self.bin / 'python3'
+        python.write_text('''#!/usr/bin/env bash
+printf '%s\\n' "$*" >> "$TEST_ROOT/maintenance.log"
+exit "${MOCK_MAINT_EXIT:-0}"
+''')
+        python.chmod(0o700)
         environment = {**os.environ, 'TEST_ROOT': str(self.root), 'PATH': f'{self.bin}:{os.environ["PATH"]}',
                        'HOME': str(self.root), 'CI_COMMIT_REF_PROTECTED': 'true', 'CI_COMMIT_SHA': 'a' * 40,
                        'CI_COMMIT_SHORT_SHA': 'aaaaaaaa', 'CI_COMMIT_BRANCH': 'develop', 'CI_COMMIT_TAG': '',
@@ -96,19 +109,31 @@ exit "${MOCK_SSH_EXIT:-0}"
                        'WORKER_DEPLOY_SSH_KEY': str(self.root / 'worker-key'),
                        'SSH_KNOWN_HOSTS': str(self.root / 'known-hosts')}
         script = pathlib.Path(__file__).with_name('deploy-worker-from-runner.sh')
-        for code in [0, 42]:
+        for code, save_code, checksum_code, maintenance_code in [
+                (0, 0, 0, 0), (42, 0, 0, 0), (0, 43, 0, 0), (0, 0, 44, 0), (0, 0, 0, 45)]:
             (self.root / 'docker.log').unlink(missing_ok=True)
             result = subprocess.run(['bash', str(script), 'dev', '100'], capture_output=True, text=True,
-                                    env={**environment, 'MOCK_SSH_EXIT': str(code)}, timeout=20)
-            self.assertEqual(result.returncode, code, result.stderr)
+                                    env={**environment, 'MOCK_SSH_EXIT': str(code),
+                                         'MOCK_SAVE_EXIT': str(save_code),
+                                         'MOCK_ARCHIVE_EXIT': str(checksum_code),
+                                         'MOCK_MAINT_EXIT': str(maintenance_code)}, timeout=20)
+            self.assertEqual(result.returncode, code or maintenance_code or save_code or checksum_code, result.stderr)
             config = (self.root / 'ssh-config').read_text()
             self.assertIn('ProxyJump jump', config)
             self.assertIn('StrictHostKeyChecking yes', config)
-            if code:
+            if code or maintenance_code:
                 self.assertFalse((self.root / 'docker.log').exists())
+            elif save_code or checksum_code:
+                self.assertNotIn('image rm ', (self.root / 'docker.log').read_text())
             else:
+                docker_log = (self.root / 'docker.log').read_text()
+                self.assertIn('maintain-runner-storage.py --require-free', (self.root / 'maintenance.log').read_text())
+                self.assertIn('image rm d110-cpu-worker:aaaaaaaa', docker_log)
+                self.assertNotIn('image rm -f', docker_log)
+                self.assertLess(docker_log.index('save d110-cpu-worker:aaaaaaaa'), docker_log.index('image rm '))
                 log = (self.root / 'ssh.log').read_text()
                 self.assertIn('cat d110-deploy/.deployed-pipeline', log)
+                self.assertIn("python3 - worker 'dev'", log)
                 self.assertIn('deploy-worker-release.sh', log)
 
 

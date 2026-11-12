@@ -135,18 +135,23 @@ export async function measured(
     .where(eq(s.uploadedFiles.id, file.id));
   return { analysis, job };
 }
+/**
+ * 미리보기·견적 받기 요청. 본문을 주지 않은 견적 받기는 화면이 확인 창을 거친 것처럼 acceptReview: true로 보낸다
+ * (검토 분기 시험이 확인 장치에 막히지 않게, S15P31D110-286). 확인 장치 자체는 본문을 직접 넘겨 시험한다
+ */
 export function quoteRequest(
   context: OrderAuthHarness,
   f: QuoteFixture,
   action: 'estimate' | 'finalize',
-  body: unknown = {},
+  body?: unknown,
   key?: string,
 ) {
+  const sent = body ?? (action === 'finalize' ? { acceptReview: true } : {});
   const pending = request(context.app.getHttpServer())
     .post(`/api/v1/quotes/${f.quoteNo}/${action}`)
     .set('Authorization', f.customer.authorization)
     .set('Content-Type', 'application/json')
-    .send(JSON.stringify(body));
+    .send(JSON.stringify(sent));
   return key ? pending.set('Idempotency-Key', key) : pending;
 }
 export const quoteResult = (body: unknown) => finalizedQuoteSchema.parse(body);

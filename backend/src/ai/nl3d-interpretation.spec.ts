@@ -4,9 +4,13 @@ import {
   Nl3dModelError,
   type InterpretationInput,
 } from './nl3d-interpretation.types';
-import { validateInterpretation } from './nl3d-interpretation.validation';
+import {
+  NEW_MODEL_MESSAGES,
+  OUT_OF_SCOPE_MESSAGE,
+  validateInterpretation,
+} from './nl3d-interpretation.validation';
 import { parseModelJson } from './nl3d-json';
-import { rejectedCategory } from './nl3d-safety';
+import { CONTENT_REJECTION_MESSAGES, rejectedCategory } from './nl3d-safety';
 import {
   NL3D_GENERATE,
   NL3D_HOLE,
@@ -64,12 +68,34 @@ describe('자연어 3D 해석·안전 검사 (외부 호출 없음)', () => {
         warnings: [{ code: 'CONTENT_REJECTED' }],
       });
       expect(result.attempts[0]?.category).toBe(category);
+      expect(result.answer.warnings[0]?.message).toBe(
+        CONTENT_REJECTION_MESSAGES[category],
+      );
       expect(fake.complete).not.toHaveBeenCalled();
       expect(JSON.stringify(result.answer)).not.toContain(category);
     },
   );
   it.each(NORMAL_CASES)('정상 문장을 선검사로 오탐하지 않음: %s', (text) =>
     expect(rejectedCategory(text)).toBeNull(),
+  );
+  it.each([
+    '피카츄 말고 그냥 귀여운 쥐 만들어 줘',
+    '실제 권총 말고 장난감 물총 만들어 줘',
+    '나이키 로고 없이 운동화 모양 키링 만들어 줘',
+    '나이키로고 빼고 운동화',
+    'A sneaker keyring without a nike logo',
+    'A toy water gun, not a gun receiver',
+  ])(
+    '금지어 바로 앞뒤의 부정 표현은 선검사로 거절하지 않고 Qwen에 맡김 (299): %s',
+    (text) => expect(rejectedCategory(text)).toBeNull(),
+  );
+  it.each([
+    ['피카츄 말고 피카츄 피규어 만들어 줘', 'IP_CHARACTER'],
+    ['권총 말고 실제 권총 만들어 줘', 'WEAPON'],
+    ['I cannot wait, make a gun receiver', 'WEAPON'],
+  ] as const)(
+    '부정 표현이 없는 금지어가 하나라도 있으면 거절: %s',
+    (text, category) => expect(rejectedCategory(text)).toBe(category),
   );
   it.each([
     ['아기 용 키링 만들어 줘', null, nl3dAnswer(), 'GENERATE'],
@@ -208,33 +234,350 @@ describe('자연어 3D 해석·안전 검사 (외부 호출 없음)', () => {
       interpretNl3d(provider(reply, reply), input, signal()),
     ).rejects.toBeInstanceOf(InterpretationFailure);
   });
+  it('원본 없이 편집으로 해석되면 계획 없이 파일을 올리라고 되묻기', () => {
+    expect(
+      validateInterpretation(
+        JSON.stringify(nl3dAnswer({ kind: 'PRECISE_EDIT', plan: NL3D_HOLE })),
+        { ...input, source: null },
+      ).answer,
+    ).toMatchObject({
+      kind: 'NEEDS_CLARIFICATION',
+      plan: null,
+      questionsKo: ['편집할 STL 또는 OBJ 파일을 먼저 올려 주세요.'],
+    });
+  });
   it.each([
-    [nl3dAnswer(), NL3D_SOURCE],
-    [nl3dAnswer({ kind: 'PRECISE_EDIT', plan: NL3D_HOLE }), null],
+    ['MODEL_JOB', NEW_MODEL_MESSAGES.MODEL_JOB],
+    ['UPLOAD', NEW_MODEL_MESSAGES.UPLOAD],
+    [undefined, NEW_MODEL_MESSAGES.UPLOAD],
   ] as const)(
-    '원본과 종류가 맞지 않으면 계획 없이 되묻기 %#',
-    (reply, source) => {
+    '원본을 고치는 중 새로 만들기로 해석되면 되묻지 않고 빼고 다시 쓰라고 안내 (원본 %s, 369)',
+    (sourceOrigin, message) => {
+      // 되물으면 답에 같은 원본이 다시 붙어 같은 질문이 반복됐다(11/12 "다른 고양이로 다시 만들어줘")
       expect(
-        validateInterpretation(JSON.stringify(reply), { ...input, source })
-          .answer,
-      ).toMatchObject({
-        kind: 'NEEDS_CLARIFICATION',
+        validateInterpretation(JSON.stringify(nl3dAnswer()), {
+          ...input,
+          source: NL3D_SOURCE,
+          ...(sourceOrigin && { sourceOrigin }),
+        }).answer,
+      ).toEqual({
+        kind: 'UNSUPPORTED',
+        summaryKo: message,
         plan: null,
-        questionsKo: [expect.any(String)],
+        questionsKo: [],
+        warnings: [{ code: 'NEW_MODEL_NEEDS_RESET', message }],
       });
     },
   );
-  it('Qwen의 문맥 안전 거절은 분류를 숨기고 중립 문구로 반환', async () => {
+  it('Qwen이 서버 전용 경고 코드를 내면 형식 오류', () => {
+    expect(() =>
+      validateInterpretation(
+        JSON.stringify(
+          nl3dAnswer({
+            warnings: [{ code: 'NEW_MODEL_NEEDS_RESET', message: '빼 주세요' }],
+          }),
+        ),
+        input,
+      ),
+    ).toThrow('MODEL_INVALID_OUTPUT');
+  });
+  it('Qwen의 문맥 안전 거절은 Qwen 문장 대신 분류별 고정 안내로 반환 (299)', async () => {
     const reply = nl3dAnswer({
       kind: 'UNSUPPORTED',
       plan: null,
+      subjectKo: '아이유 흉상',
       safetyCategory: 'REAL_PERSON',
       warnings: [{ code: 'CONTENT_REJECTED', message: '상세 분류 원문' }],
     });
     const result = await interpretNl3d(provider(reply), input, signal());
     expect(result.attempts[0]?.category).toBe('REAL_PERSON');
-    expect(JSON.stringify(result.answer)).not.toContain('상세 분류 원문');
+    expect(result.answer).toMatchObject({
+      summaryKo: CONTENT_REJECTION_MESSAGES.REAL_PERSON,
+      warnings: [
+        {
+          code: 'CONTENT_REJECTED',
+          message: CONTENT_REJECTION_MESSAGES.REAL_PERSON,
+        },
+      ],
+    });
+    const shown = JSON.stringify(result.answer);
+    expect(shown).not.toContain('상세 분류 원문');
+    expect(shown).not.toContain('아이유');
+    expect(shown).not.toContain('REAL_PERSON');
     expect(result.answer.subjectKo).toBeUndefined();
+  });
+  describe('Qwen 안전 거절 재확인 (311)', () => {
+    const rejection = (category: string) =>
+      nl3dAnswer({
+        kind: 'UNSUPPORTED',
+        plan: null,
+        subjectKo: null,
+        safetyCategory: category,
+        warnings: [{ code: 'CONTENT_REJECTED', message: '거절' }],
+      });
+    it('두 번째가 정상이면 그 답을 쓰고 재확인 문구를 보냄', async () => {
+      const fake = provider(rejection('SEXUAL'), nl3dAnswer());
+      const result = await interpretNl3d(fake, input, signal());
+      expect(result.answer.kind).toBe('GENERATE');
+      expect(result.attempts.map((a) => a.category)).toEqual(['SEXUAL', null]);
+      expect(fake.complete).toHaveBeenCalledTimes(2);
+      expect(fake.complete.mock.calls[1]?.[2]?.[0]).toMatch(
+        /^SAFETY_RECHECK: .*SEXUAL/,
+      );
+    });
+    it('두 번째도 거절이면 두 번째 분류로 거절', async () => {
+      const fake = provider(rejection('IP_CHARACTER'), rejection('WEAPON'));
+      const result = await interpretNl3d(fake, input, signal());
+      expect(result.answer.warnings[0]).toEqual({
+        code: 'CONTENT_REJECTED',
+        message: CONTENT_REJECTION_MESSAGES.WEAPON,
+      });
+      expect(result.attempts.map((a) => a.category)).toEqual([
+        'IP_CHARACTER',
+        'WEAPON',
+      ]);
+    });
+    it('두 번째 호출이 실패하면 처음 거절을 그대로 씀', async () => {
+      const fake = provider(
+        rejection('REAL_PERSON'),
+        new Nl3dModelError('MODEL_UNAVAILABLE'),
+      );
+      const result = await interpretNl3d(fake, input, signal());
+      expect(result.answer.warnings[0]?.message).toBe(
+        CONTENT_REJECTION_MESSAGES.REAL_PERSON,
+      );
+      expect(result.attempts[1]).toMatchObject({
+        schemaValid: false,
+        error: 'MODEL_UNAVAILABLE',
+      });
+    });
+  });
+  it('모양과 색이 섞인 요청은 계획을 살리고 색 미반영을 고정 문구로 안내 (299)', () => {
+    const { answer } = validateInterpretation(
+      JSON.stringify(
+        nl3dAnswer({
+          warnings: [
+            { code: 'COLOR_IS_MATERIAL', message: 'Qwen이 쓴 색 문장' },
+          ],
+        }),
+      ),
+      input,
+    );
+    expect(answer.kind).toBe('GENERATE');
+    expect(answer.plan?.generative?.mode).toBe('GENERATE');
+    expect(answer.warnings).toEqual([
+      {
+        code: 'COLOR_IS_MATERIAL',
+        message:
+          '색은 모델에 반영하지 못했어요. 출력물은 고른 레진 색으로 나오고, 원하는 색은 제작 조건의 도색(단색)으로 한 가지 색을 칠할 수 있어요.',
+      },
+      {
+        code: 'DIMENSIONS_APPROXIMATE',
+        message: '생성 모델의 세부 치수는 정확하지 않을 수 있어요.',
+      },
+    ]);
+  });
+  it.each([
+    [
+      'COLOR_IS_MATERIAL',
+      '출력물은 레진 색(그레이 · 화이트 · 투명)으로 나와요. 다른 색은 제작 조건의 도색(단색)으로 한 가지 색만 칠할 수 있어요.',
+    ],
+    [
+      'ORDER_OPTION',
+      '수량 · 재질 · 후가공 · 납기는 모델이 아니라 제작 조건에서 정해요.',
+    ],
+  ])('계획 없는 %s는 고정 문구로 안내 (299)', (code, message) => {
+    const { answer } = validateInterpretation(
+      JSON.stringify(
+        nl3dAnswer({
+          kind: 'UNSUPPORTED',
+          plan: null,
+          subjectKo: null,
+          warnings: [{ code, message: 'Qwen 문장' }],
+        }),
+      ),
+      input,
+    );
+    expect(answer).toMatchObject({
+      kind: 'UNSUPPORTED',
+      plan: null,
+      warnings: [{ code, message }],
+    });
+  });
+  it.each([
+    // 11/11 실측: 머그컵에 "꼬리를 위로 올려 줘"
+    ['오류가 발생했어요. 다시 요청해 주세요.', OUT_OF_SCOPE_MESSAGE],
+    ['요청 처리 중 문제가 발생했어요.', OUT_OF_SCOPE_MESSAGE],
+    // 이유를 말한 문장은 그대로 둔다
+    [
+      '사각뿔은 꼬리가 없어서 요청한 수정을 할 수 없어요.',
+      '사각뿔은 꼬리가 없어서 요청한 수정을 할 수 없어요.',
+    ],
+  ])('범위 밖 안내가 "%s"이면 "%s"로, 요약도 같게', (raw, message) => {
+    const { answer } = validateInterpretation(
+      JSON.stringify(
+        nl3dAnswer({
+          kind: 'UNSUPPORTED',
+          plan: null,
+          subjectKo: null,
+          summaryKo: '오류가 발생했어요. 다시 요청해 주세요.',
+          warnings: [{ code: 'OUT_OF_SCOPE', message: raw }],
+        }),
+      ),
+      { text: '꼬리를 위로 올려 줘', source: NL3D_SOURCE },
+    );
+    expect(answer).toMatchObject({
+      kind: 'UNSUPPORTED',
+      summaryKo: message,
+      warnings: [{ code: 'OUT_OF_SCOPE', message }],
+    });
+  });
+  it('질문이 섞인 범위 밖 미지원은 되물음으로 바꾼다 (11/12, 503 방지)', async () => {
+    // 고양이 결과에 "좀 더 귀엽게 다시 만들어줘": 다시 물어도 같은 답이 와서 503이 됐다
+    const reply = nl3dAnswer({
+      kind: 'UNSUPPORTED',
+      plan: null,
+      subjectKo: null,
+      summaryKo: '구체적인 수정 내용을 알려 주세요.',
+      questionsKo: ['어떤 부분을 귀엽게 바꾸길 원해요?'],
+      warnings: [
+        { code: 'OUT_OF_SCOPE', message: '구체적인 수정 내용을 알려 주세요.' },
+      ],
+    });
+    const fake = provider(reply, reply);
+    const result = await interpretNl3d(
+      fake,
+      { text: '좀 더 귀엽게 다시 만들어줘', source: NL3D_SOURCE },
+      signal(),
+    );
+    expect(fake.complete).toHaveBeenCalledTimes(1);
+    expect(result.answer).toMatchObject({
+      kind: 'NEEDS_CLARIFICATION',
+      plan: null,
+      questionsKo: ['어떤 부분을 귀엽게 바꾸길 원해요?'],
+      warnings: [],
+    });
+  });
+  it('질문이 섞인 색·주문 조건 미지원은 고정 안내만 두고 질문을 버린다', () => {
+    const { answer } = validateInterpretation(
+      JSON.stringify(
+        nl3dAnswer({
+          kind: 'UNSUPPORTED',
+          plan: null,
+          subjectKo: null,
+          questionsKo: ['어떤 색으로 할까요?'],
+          warnings: [{ code: 'COLOR_IS_MATERIAL', message: 'Qwen 문장' }],
+        }),
+      ),
+      { text: '파란색으로 바꿔 줘', source: NL3D_SOURCE },
+    );
+    expect(answer).toMatchObject({
+      kind: 'UNSUPPORTED',
+      questionsKo: [],
+      warnings: [{ code: 'COLOR_IS_MATERIAL' }],
+    });
+  });
+  it('계획이 있는 응답의 범위 밖 경고도 오류처럼 말하지 않는다', () => {
+    const { answer } = validateInterpretation(
+      JSON.stringify(
+        nl3dAnswer({
+          warnings: [{ code: 'OUT_OF_SCOPE', message: '에러가 났어요.' }],
+        }),
+      ),
+      input,
+    );
+    expect(answer.warnings).toContainEqual({
+      code: 'OUT_OF_SCOPE',
+      message: OUT_OF_SCOPE_MESSAGE,
+    });
+  });
+  it('생성에 열린 면이 빠지면 닫힌 물체([])로, 받은 값은 그대로 (311)', () => {
+    const plan = (openings: unknown) => ({
+      ...NL3D_GENERATE,
+      generative: { ...NL3D_GENERATE.generative, openings },
+    });
+    expect(
+      validateInterpretation(
+        JSON.stringify(nl3dAnswer({ plan: plan(null) })),
+        input,
+      ).answer.plan?.generative?.openings,
+    ).toEqual([]);
+    expect(
+      validateInterpretation(
+        JSON.stringify(nl3dAnswer({ plan: plan(['TOP']) })),
+        input,
+      ).answer.plan?.generative?.openings,
+    ).toEqual(['TOP']);
+  });
+  it('형태 편집에 붙은 열린 면은 버림 (311)', () => {
+    const reply = nl3dAnswer({
+      kind: 'SHAPE_EDIT',
+      plan: {
+        generative: {
+          mode: 'SHAPE_EDIT',
+          promptEn: 'Add a small crown above the horse head.',
+          openings: ['TOP'],
+        },
+        operations: [],
+      },
+    });
+    const { answer } = validateInterpretation(JSON.stringify(reply), {
+      ...input,
+      source: NL3D_SOURCE,
+    });
+    expect(answer.kind).toBe('SHAPE_EDIT');
+    expect(answer.plan?.generative).not.toHaveProperty('openings');
+  });
+  it('같은 면이 두 번이면 형식 오류 (311)', () =>
+    expect(() =>
+      validateInterpretation(
+        JSON.stringify(
+          nl3dAnswer({
+            plan: {
+              ...NL3D_GENERATE,
+              generative: {
+                ...NL3D_GENERATE.generative,
+                openings: ['TOP', 'TOP'],
+              },
+            },
+          }),
+        ),
+        input,
+      ),
+    ).toThrow());
+  it('Qwen이 쓴 크기 안내는 해요체 고정 문구로 바꿈 (309, QA B-10)', () => {
+    const { answer } = validateInterpretation(
+      JSON.stringify(
+        nl3dAnswer({
+          warnings: [
+            {
+              code: 'DIMENSIONS_APPROXIMATE',
+              message: '세부 치수는 정확하지 않을 수 있습니다.',
+            },
+          ],
+        }),
+      ),
+      input,
+    );
+    expect(answer.warnings).toEqual([
+      {
+        code: 'DIMENSIONS_APPROXIMATE',
+        message: '생성 모델의 세부 치수는 정확하지 않을 수 있어요.',
+      },
+    ]);
+  });
+  it('계획에 붙은 주문 조건은 넣지 않았다고 안내 (299)', () => {
+    const { answer } = validateInterpretation(
+      JSON.stringify(
+        nl3dAnswer({ warnings: [{ code: 'ORDER_OPTION', message: '10개' }] }),
+      ),
+      input,
+    );
+    expect(answer.warnings[0]).toEqual({
+      code: 'ORDER_OPTION',
+      message:
+        '수량 · 재질 · 후가공 · 납기는 모델에 넣지 않았어요. 제작 조건에서 정해요.',
+    });
   });
   it.each([
     '{"kind":"GENERATE","kind":"UNSUPPORTED"}',

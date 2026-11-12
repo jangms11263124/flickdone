@@ -1,4 +1,5 @@
 import { formatMoney } from '@/lib/format';
+import { finishLabels, UNKNOWN_MATERIAL_LABEL } from './catalog-label';
 import type {
   CatalogNames,
   DfmCheck,
@@ -24,10 +25,16 @@ export function itemTitle(item: Pick<QuoteSheetItem, 'itemNo' | 'file'>) {
   return `${itemNoLabel(item.itemNo)} ${item.file.name ?? '이름 없는 파일'}`;
 }
 
-/** 리비전 번호 → '2차 견적' (docs/screens.md 5장 9번) */
+/**
+ * 리비전 번호 → '2번째 견적'. 고객에게 '2차'는 운영 말이라 몇 번째로 받은 견적인지 말한다
+ * (docs/screens.md 5장 9번, docs/ui-rules.md 5.15 고객 상태 사전)
+ */
 export function revisionLabel(revisionNo: number) {
-  return `${revisionNo}차 견적`;
+  return `${revisionNo}번째 견적`;
 }
+
+/** 06-2 반려 안내 제목 · 반려 신호 알림. 고객에게 '반려'는 운영 말이라 견적 상태 이름 '견적 불가'와 같은 뜻으로 말한다 */
+export const QUOTE_REJECTED_TITLE = '견적을 드릴 수 없어요';
 
 /** IN_REVIEW · REJECTED는 같은 주소에서 06 검토 중 · 반려 안내를 보여 준다 */
 export function isReviewStatus(status: QuoteSheet['status']) {
@@ -82,6 +89,15 @@ export function warnCount(dfm: ItemDfm) {
   return dfm.checks.filter((check) => check.verdict === 'WARN').length;
 }
 
+/**
+ * WARN 규칙이 있고 모두 주문 동의가 필요 없음(ackRequired=false). 고객 품목 배지를 '경고' 대신 '안내'로 둔다.
+ * WARN 규칙이 하나도 없으면(판정만 WARN) 근거가 없어 false, 그대로 '경고' (S15P31D110-368)
+ */
+export function dfmNoticeOnly(dfm: ItemDfm) {
+  const warns = dfm.checks.filter((check) => check.verdict === 'WARN');
+  return warns.length > 0 && warns.every((check) => !check.ackRequired);
+}
+
 const DFM_RULE_NAMES: Record<DfmCheck['ruleCode'], string> = {
   BUILD_VOLUME: '빌드 사이즈',
   MESH_ERROR: '메시 오류',
@@ -94,10 +110,20 @@ const DFM_RULE_NAMES: Record<DfmCheck['ruleCode'], string> = {
 // 길이(mm) 규칙. OVERHANG은 비율(0~1), 나머지는 단위 없이 숫자만 (docs/pricing-formula.md DFM 규칙)
 const MM_RULES = new Set<string>(['MIN_WALL', 'MIN_FEATURE']);
 
-export function dfmRuleName(ruleCode: string) {
+function knownDfmRuleName(ruleCode: string) {
   return Object.hasOwn(DFM_RULE_NAMES, ruleCode)
     ? DFM_RULE_NAMES[ruleCode as DfmCheck['ruleCode']]
-    : ruleCode;
+    : null;
+}
+
+/** 고객 화면의 DFM 규칙 이름. 명세에 없는 규칙은 코드 대신 '기타 제작 검사' */
+export function dfmRuleName(ruleCode: string) {
+  return knownDfmRuleName(ruleCode) ?? '기타 제작 검사';
+}
+
+/** 운영자 화면의 DFM 규칙 이름. 명세에 없는 규칙은 코드 그대로 */
+export function operatorDfmRuleName(ruleCode: string) {
+  return knownDfmRuleName(ruleCode) ?? ruleCode;
 }
 
 function formatDfmValue(ruleCode: string, value: number) {
@@ -122,17 +148,60 @@ export function dfmMeasureText({
   return parts.length > 0 ? parts.join(' · ') : null;
 }
 
+// 있다(1) · 없다(0)로 재는 규칙. 숫자로 보이면 '측정 0 · 기준 0'이 되어 판정 · 설명으로만 알린다 (BE dfm-rules.ts checkCavity)
+const PRESENCE_RULES = new Set<string>(['ENCLOSED_CAVITY']);
+
+/**
+ * 고객 화면(05 · 05-3 · 06)의 측정값 · 기준값 문구. 있다 · 없다로 재는 규칙(밀폐 공동)은 null.
+ * 운영 검토 큐는 값을 그대로 보도록 dfmMeasureText를 쓴다
+ */
+export function customerMeasureText(
+  check: Pick<DfmCheck, 'ruleCode' | 'measured' | 'threshold'>,
+) {
+  return PRESENCE_RULES.has(check.ruleCode) ? null : dfmMeasureText(check);
+}
+
+/** 판정은 제작 어려움인데 그 규칙이 응답에 없을 때 (BE 판정상 생기지 않지만 '문제 없음'으로 보이지 않게, docs/ui-rules.md 5.12) */
+export const DFM_FAIL_UNLISTED = '제작이 어려운 부분이 있어요.';
+
+/** 품목마다 DFM 설명과 출처를 한 줄씩 이은 글 (설명이 바뀌었는지 비교용) */
+function explanationsText(quote: QuoteSheet) {
+  return quote.items
+    .flatMap((item) =>
+      item.dfm.checks.map(
+        (check) =>
+          `${item.itemNo}:${check.ruleCode}:${check.explanationSource}:${check.explanation}`,
+      ),
+    )
+    .join('\n');
+}
+
+/**
+ * 같은 상태 · 같은 차수에서 DFM 설명만 새로 왔는지 (견적 확정 뒤 기본 문구가 AI 문구로 바뀜, docs/api.md 5장 'DFM 설명 출처').
+ * 상태 · 차수가 바뀐 신호(검토 결과 · 만료 등)면 false. 05는 이때만 읽던 위치를 지키고, 05-3은 이때만 받는다
+ */
+export function explanationsUpdated(current: QuoteSheet, next: QuoteSheet) {
+  return (
+    current.status === next.status &&
+    current.revisionNo === next.revisionNo &&
+    explanationsText(current) !== explanationsText(next)
+  );
+}
+
 /** 품목 조건 문구: 재질 · 고른 후공정(기본 후공정 제외) · 레이어 두께 */
 export function itemConditions(
   options: QuoteSheetItem['options'],
   names: CatalogNames | null,
 ) {
+  // 이름을 못 찾으면 코드 대신 대체 문구 (catalog-label.ts)
   const material = options.materialCode
-    ? (names?.materials.get(options.materialCode) ?? options.materialCode)
+    ? (names?.materials.get(options.materialCode) ?? UNKNOWN_MATERIAL_LABEL)
     : null;
-  const finishes = options.finishCodes
-    .filter((code) => !names?.finishes.get(code)?.required)
-    .map((code) => names?.finishes.get(code)?.name ?? code);
+  const finishes = finishLabels(
+    options.finishCodes
+      .filter((code) => !names?.finishes.get(code)?.required)
+      .map((code) => names?.finishes.get(code)?.name),
+  );
   const layer =
     options.layerHeightMm === null
       ? null

@@ -1,3 +1,7 @@
+variables:
+  # 임시 중단은 프로젝트 CI/CD 변수 false로 제어하고, 복구 후 해당 변수를 삭제합니다.
+  MR_IMAGE_BUILDS_ENABLED: 'true'
+
 workflow:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
@@ -12,6 +16,44 @@ stages:
   - worker
   - deploy
   - rollout
+
+infra-check:
+  stage: check
+  tags: [d110]
+  allow_failure: false
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - .gitlab-ci.yml
+        - infra/scripts/**/*
+        - infra/compose*.yml
+        - infra/logging/runner-metrics.*
+        - infra/logging/Caddyfile
+        - infra/logging/compose.yml
+        - infra/logging/configure-alerts.py
+        - infra/logging/test-*.py
+        - infra/logging/mattermost.tmpl
+        - infra/logging/dashboards/*.json
+        - backend/Dockerfile
+        - frontend/Dockerfile
+        - packages/ci-checks/**/*
+        - package.json
+        - pnpm-lock.yaml
+        - pnpm-workspace.yaml
+    - if: '$CI_COMMIT_REF_PROTECTED == "true"'
+  script:
+    - for script in infra/scripts/*.sh; do bash -n "$script" || exit; done
+    - for test in infra/scripts/test-*.py; do python3 "$test" || exit; done
+    - for test in infra/logging/test-*.py; do python3 "$test" || exit; done
+    - set -o pipefail
+    - python3 infra/logging/test-alerts.py --promql | docker run --rm -i --network none --entrypoint /bin/promtool prom/prometheus:v3.16.0 test rules /dev/stdin
+    - bash infra/scripts/test-runner-metrics-integration.sh
+    - >-
+      docker run --rm --init
+      --mount "type=bind,source=$CI_PROJECT_DIR,target=/source,readonly"
+      --mount type=volume,source=d110-ci-checks-pnpm,target=/pnpm/store
+      --workdir /tmp/d110-ci-checks node:24-bookworm-slim
+      bash /source/infra/scripts/check-ci.sh
 
 .deploy-ssh-check:
   stage: check
@@ -50,6 +92,18 @@ qa-ssh-check:
     DEPLOY_HOST: $QA_DEPLOY_HOST
     DEPLOY_SSH_KEY: $QA_DEPLOY_SSH_KEY
 
+runner-metrics-setup:
+  stage: check
+  tags: [d110]
+  needs: []
+  resource_group: runner-metrics
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "develop" && $CI_COMMIT_REF_PROTECTED == "true" && $CI_PIPELINE_SOURCE != "merge_request_event"'
+      when: manual
+      allow_failure: true
+  script:
+    - bash infra/scripts/setup-runner-metrics.sh
+
 # shortcut: 한 Runner의 디스크에 수동 보관하며, Runner를 늘리면 공용 저장소로 전환한다
 runner-check:
   stage: check
@@ -68,7 +122,7 @@ runner-check:
 
 .mr-image-cleanup:
   before_script:
-    - python3 infra/scripts/maintain-runner-storage.py
+    - python3 infra/scripts/maintain-runner-storage.py --require-free
   after_script:
     - image="d110-${CI_JOB_NAME%-build}:mr-$CI_COMMIT_SHORT_SHA-$CI_JOB_ID"
     - if docker image inspect "$image" >/dev/null 2>&1; then docker image rm "$image"; fi
@@ -81,7 +135,7 @@ backend-build:
     - d110
   allow_failure: false
   rules:
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $MR_IMAGE_BUILDS_ENABLED != "false"'
       changes:
         - .gitlab-ci.yml
         - package.json
@@ -108,7 +162,7 @@ backend-migration-build:
     - d110
   allow_failure: false
   rules:
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $MR_IMAGE_BUILDS_ENABLED != "false"'
       changes:
         - .gitlab-ci.yml
         - package.json
@@ -128,9 +182,15 @@ backend-migration-build:
         - backend/drizzle/*.sql
         - backend/drizzle/meta/_journal.json
         - backend/tools/migration-plan.cjs
+        - backend/tools/migration-plan.test.cjs
   script:
     - IMAGE_TAG="mr-$CI_COMMIT_SHORT_SHA-$CI_JOB_ID"
     - docker build --progress=plain --build-arg PNPM_CACHE_SCOPE=mr --target migration -f backend/Dockerfile -t "d110-backend-migration:$IMAGE_TAG" .
+    - >-
+      docker run --rm --network none
+      --mount "type=bind,source=$CI_PROJECT_DIR/backend/tools/migration-plan.test.cjs,target=/app/backend/tools/migration-plan.test.cjs,readonly"
+      --entrypoint node "d110-backend-migration:$IMAGE_TAG"
+      --test tools/migration-plan.test.cjs
 
 frontend-build:
   extends: .mr-image-cleanup
@@ -139,7 +199,7 @@ frontend-build:
     - d110
   allow_failure: false
   rules:
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $MR_IMAGE_BUILDS_ENABLED != "false"'
       changes:
         - .gitlab-ci.yml
         - package.json
@@ -162,7 +222,7 @@ cpu-worker-build:
   tags: [d110]
   allow_failure: false
   rules:
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $MR_IMAGE_BUILDS_ENABLED != "false"'
       changes:
         - .gitlab-ci.yml
         - backend/worker/Dockerfile
@@ -175,7 +235,7 @@ cpu-worker-build:
         - AI/nl3d_cpu/requirements.txt
         - AI/nl3d_cpu/nl3d_cpu/**/*.py
   script:
-    - docker build --progress=plain --build-arg PIP_CACHE_SCOPE=mr -f backend/worker/Dockerfile -t "d110-cpu-worker:mr-$CI_COMMIT_SHORT_SHA-$CI_JOB_ID" .
+    - docker build --progress=plain --output=type=cacheonly --build-arg PIP_CACHE_SCOPE=mr -f backend/worker/Dockerfile -t "d110-cpu-worker:mr-$CI_COMMIT_SHORT_SHA-$CI_JOB_ID" .
 
 dev-deploy:
   stage: deploy
@@ -192,6 +252,7 @@ dev-deploy:
       when: manual
       allow_failure: true
   script:
+    - bash infra/scripts/check-deploy-from-runner.sh dev
     - bash infra/scripts/build-release.sh
     - bash infra/scripts/deploy-from-runner.sh dev
   artifacts:
@@ -223,6 +284,7 @@ qa-deploy:
   rules:
     - if: '$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/ && $CI_COMMIT_REF_PROTECTED == "true"'
   script:
+    - bash infra/scripts/check-deploy-from-runner.sh qa
     - bash infra/scripts/build-release.sh
     - bash infra/scripts/deploy-from-runner.sh qa
   artifacts:

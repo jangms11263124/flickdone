@@ -1,12 +1,12 @@
-import { useId } from 'react';
+import { useId, type ReactNode } from 'react';
 import type { StatusAudience } from '@/components/status/status-display';
-import { Money } from '@/components/ui/amount';
 import { Button } from '@/components/ui/button';
 import { RefreshFailedNotice } from '@/components/ui/refresh-failed-notice';
 import { formatKstDateTime } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { AsyncResource } from '@/shared/hooks/use-async-resource';
 import type { OrderDetail, OrderPayment } from '../api/order-detail-api';
+import { DepositAccountBox } from './deposit-account';
 import {
   paymentAmountText,
   paymentLabel,
@@ -15,7 +15,8 @@ import {
 
 /**
  * 결제와 환불 내역 (GET /orders/{orderNo}/payments, 최신순). 상세와 따로 받아 이것만 실패해도 주문은 보인다.
- * 결제 전이면 결제할 금액과 제작 시작 시점을 알린다(docs/screens.md 5장 11번). 입금 계좌 같은 결제 방법은 기업 확인 뒤 붙인다.
+ * 결제 전이면 05-3과 같은 입금 계좌 상자(은행 · 예금주 · 계좌번호 · 복사 · 청구 금액)와 제작 시작 시점을 알린다(docs/screens.md 5장 11번).
+ * 계좌는 depositAccount() 한 곳에서 읽는다(기업 계좌 전까지 0으로 채운 임시 계좌). 입금 기한은 API에 없어 보이지 않는다.
  * 주문 상세를 최신으로 받지 못했거나 이미 결제 기록이 있으면 결제 안내를 숨겨, 결제한 고객이 다시 결제해야 한다고 오해하지 않게 한다.
  */
 export function OrderPaymentCard({
@@ -25,10 +26,16 @@ export function OrderPaymentCard({
   onRetry,
   onRefresh,
   audience = 'customer',
+  actions,
+  showPaymentGuide = true,
 }: {
   order: OrderDetail;
-  /** 운영자 화면(10)은 고객용 결제 안내를 보이지 않는다. 입금 확인은 71번에서 붙인다 */
+  /** 운영자 화면(10)은 고객용 결제 안내를 보이지 않는다 */
   audience?: StatusAudience;
+  /** 제목 아래에 놓는 처리 영역. 운영자 화면의 입금 확인(S15P31D110-71)이 들어온다 */
+  actions?: ReactNode;
+  /** 결제 전 입금 안내를 이 카드에 보일지. 07은 제목 아래에 따로 두어 false로 넘긴다 */
+  showPaymentGuide?: boolean;
   payments: AsyncResource<OrderPayment[]>;
   /** 주문 상세를 다시 받다 실패해 order가 최신이 아닐 수 있다 */
   detailStale: boolean;
@@ -46,14 +53,15 @@ export function OrderPaymentCard({
       <h2 id={titleId} className="text-title font-semibold">
         결제
       </h2>
+      {actions}
       {audience === 'customer' &&
+        showPaymentGuide &&
         shouldAskPayment(order, payments, detailStale) && (
-          <div className="grid gap-1 rounded-card bg-secondary px-3 py-2.5 text-label">
-            <p>
-              결제할 금액 <Money amount={order.chargeAmount} />
-            </p>
+          <div className="grid gap-2 rounded-card bg-secondary p-3 text-label">
+            <p>아래 계좌로 입금해주세요</p>
+            <DepositAccountBox amount={order.chargeAmount} />
             <p className="text-muted-foreground">
-              결제가 확인되면 제작을 시작해요
+              입금이 확인되면 제작을 시작해요
             </p>
           </div>
         )}
@@ -63,7 +71,7 @@ export function OrderPaymentCard({
           onRefresh={onRefresh}
         />
       )}
-      <PaymentList payments={payments} onRetry={onRetry} />
+      <PaymentList payments={payments} onRetry={onRetry} audience={audience} />
     </section>
   );
 }
@@ -71,9 +79,11 @@ export function OrderPaymentCard({
 function PaymentList({
   payments,
   onRetry,
+  audience,
 }: {
   payments: AsyncResource<OrderPayment[]>;
   onRetry: () => void;
+  audience: StatusAudience;
 }) {
   if (payments.status === 'loading') {
     return (
@@ -113,7 +123,7 @@ function PaymentList({
           )}
         >
           <div className="grid min-w-0 gap-0.5">
-            <p className="text-label">{paymentLabel(payment)}</p>
+            <p className="text-label">{paymentLabel(payment, audience)}</p>
             <p className="text-caption text-muted-foreground tabular-nums">
               {[payment.method, formatKstDateTime(payment.occurredAt)]
                 .filter(Boolean)

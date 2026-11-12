@@ -78,10 +78,10 @@ describe('관리자 사용자 목록', () => {
     expect(rows).toHaveLength(3);
     // 역할·상태는 코드가 아니라 한글로 보이고, 이름이 없으면 "이름 없음"이다
     expect(rows[0].textContent).toBe(
-      'admin@example.com김관리관리자사용 중2026-11-02',
+      'admin@example.com김관리관리자사용 중2026-11-02관리',
     );
     expect(rows[1].textContent).toBe(
-      'new-op@example.com이름 없음운영자초대 대기2026-11-03',
+      'new-op@example.com이름 없음운영자초대 대기2026-11-03다시 보내기관리',
     );
     expect(rows[2].textContent).toBe(
       'old@example.com박고객고객비활성2026-10-20',

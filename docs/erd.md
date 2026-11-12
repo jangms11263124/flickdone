@@ -16,6 +16,7 @@
 8. [마스터·정책](#8-마스터정책)
 9. [DB 제약 모음](#9-db-제약-모음)
 10. [자연어 3D 작업](#10-자연어-3d-작업)
+11. [작품 안내·주문](#11-작품-안내주문)
 
 ---
 
@@ -68,7 +69,7 @@
 - 잠금 순서 (교착 방지): 사용자 → 비회원 세션 → 파일 → 견적(여러 개면 id 순) → 검토 건 → 주문 → 품목
 - 검토 처리(승인·조정·반려)도 견적 행을 먼저 잠근 뒤 검토 건을 조건부 갱신한다
 - 일괄 작업(만료 등)은 `FOR UPDATE SKIP LOCKED`로 잠긴 행을 건너뛴다
-- 그래도 교착(40P01)이 나면 트랜잭션을 한 번 자동 재시도한다
+- 교착(40P01) 한 번 자동 재시도(`retryOnceOnDeadlock`)는 탈퇴·주문 생성 트랜잭션에만 건다. 그 밖의 트랜잭션은 교착이면 500. 재시도가 필요한 새 트랜잭션은 직접 감싼다
 
 ### 1.6 정리 작업
 
@@ -101,6 +102,11 @@
 2. 업로드 중 — `409 FILE_NOT_READY`
 3. 해석 불가 — `422 FILE_INVALID`
 
+- 파일이 여럿이면 모든 파일을 이 순서로 본다. 같은 오류가 여러 파일에 있으면 앞 항목(품목 번호·요청 배열 순서)을 알린다. 예: 1번 품목 해석 불가 + 2번 품목 삭제 → 2번의 `410`
+- 이보다 먼저: 없거나 남의 파일 `404`, 파일 종류가 다름(품목에 사양서 등) `400`
+- 삭제됨 = 삭제·영구 삭제됨. 크기·형식으로 거절된 파일은 삭제 처리돼 여기에 든다. 업로드 중 = `UPLOADING`이거나 `complete`가 아직 복사하는 중(`UPLOADED`인데 `storage_key` 없음, 3.2)
+- 판정은 `backend/src/files/file-errors.ts`(`fileProblem`·`firstFileProblem`) 한 곳에서 하고, 메시지와 위치 정보(`itemNo`·`itemIndex`)는 요청마다 정한다 (S15P31D110-274)
+
 그 밖의 요청은 각자 규칙을 따른다.
 
 - 상태를 돌려주는 요청(`GET /files`·`/analysis`, `complete` 재호출)은 오류 대신 상태를 반환한다
@@ -119,6 +125,7 @@
 ```mermaid
 erDiagram
     users ||--o{ refresh_families : "로그인"
+    users ||--o{ user_consents : "약관 동의"
     refresh_families ||--o{ refresh_tokens : "교체"
     users ||--o{ user_tokens : "초대·비밀번호 재설정"
     users |o--o{ uploaded_files : "업로드 (회원)"
@@ -156,6 +163,7 @@ erDiagram
     users ||--o{ notifications : "알림"
     orders |o--o{ notifications : "주문 알림"
     quotes |o--o{ notifications : "견적 알림"
+    notifications ||--o| notification_documents : "붙인 PDF"
 
     service_clients |o--o{ order_status_events : "외부 호출"
 ```
@@ -290,6 +298,7 @@ erDiagram
 | `has_enclosed_cavity` | bool | |
 | `measurement_status` | jsonb nullable | DFM-02: 측정 상태·근거 보관. 기존 행은 NULL 유지하며 부재 확인으로 추정하지 않음 |
 | `features` | jsonb | RAG용 특징값 원본 |
+| `pin_split` | jsonb nullable | 핀 분리 요약 `{ state, p01State, minimumPinWidthMm }` (AI [318](ai/318-pinsplit-contract.md)). 워커가 그대로 저장, 모양이 다르면 null. 저장 전 분석은 null (`0026`, 결정 DFM-11) |
 | `embedding` | vector | 특징 벡터 (활성 버전으로 생성). **미정**: 차원·구성 (AI 담당 확인) |
 | `embedding_version` | varchar | `embedding`을 만든 버전. 활성 버전과 다르면 다시 생성 |
 | `preview_storage_key` | varchar | 원본이 10MiB를 넘으면 간략화한 미리보기 메시. 아니면 null |
@@ -351,34 +360,35 @@ RAG 보정의 비교 대상.
 
 1. **파일 행 선점**
    - 주체 행(사용자·비회원 세션)을 공유 잠금으로 잡는다 (1장 잠금 순서)
-   - `UPDATE uploaded_files SET status = 'UPLOADED' WHERE id = :id AND status = 'UPLOADING' AND deleted_at IS NULL AND <소유 조건>`으로 파일 행을 잠그고, 이긴 요청만 진행한다
-   - 진 요청·재호출은 파일 상태로 판단한다 (아래 표)
-2. **불변 키로 복사** (이긴 요청)
+   - `UPDATE uploaded_files SET status = 'UPLOADED' WHERE id = :id AND status = 'UPLOADING' AND deleted_at IS NULL AND <소유 조건>`으로 선점하고 바로 커밋한다. 이긴 요청만 진행한다
+   - 저장소 작업(수십 초) 동안 잠금과 DB 연결을 쥐지 않는다 — 쥐면 저장소 지연 한 번에 연결 풀이 묶여 다른 요청까지 실패한다
+   - 진 요청·재호출은 파일 상태로 판단한다 (아래 표). 복사 중(`UPLOADED`인데 `storage_key` 없음)에 파일을 쓰는 요청은 업로드 중과 같이 `409 FILE_NOT_READY` (1.9)
+2. **불변 키로 복사** (이긴 요청, DB 밖)
    - 임시 키를 매번 새로 만든 불변 키(`files/{임의 값}`, 경로에 내부 id를 넣지 않음)로 서버 측 복사한다
-   - 복사 전에 임시 객체 크기를 HEAD로 확인해 100MB 초과면 복사하지 않는다
-   - 복사본의 크기·확장자도 다시 확인한다
-   - 시간 제한: HEAD 5초, 복사 30초. 잠금을 쥔 채 무한정 기다리지 않는다
-   - 복사 중에는 같은 주체의 배타 잠금 요청(비회원 업로드 URL 발급·견적 생성)이 기다린다 (서버 측 복사라 수 초)
-3. **기록** — 같은 트랜잭션에서 `storage_key`·`size_bytes`를 기록하고 분석 작업을 만든다. 커밋 후 임시 키를 삭제한다
-4. **실패** — 커밋 전에 실패하면 전부 롤백된다. 파일은 `UPLOADING`으로 남아 `complete`를 다시 부를 수 있다. 남은 복사본은 DB에 키가 없으므로 고아 객체 정리(3.14)로 지운다
+   - 복사 전에 임시 객체 크기·형식을 HEAD로 확인해 100MB 초과·형식 불일치면 복사하지 않는다
+   - 복사본은 크기만 임시 객체와 비교한다. 다르거나 없으면 `503`으로 되돌린다
+   - 시간 제한: HEAD 5초, 복사 30초
+3. **기록** — 두 번째 트랜잭션에서 선점 상태(`UPLOADED`·`storage_key` 없음·삭제 안 됨) 그대로일 때만 `storage_key`·`size_bytes`를 기록하고 분석 작업을 만든다. 커밋 후 임시 키를 삭제한다
+4. **실패** — 기록 전에 실패하면 파일을 `UPLOADING`으로 되돌려 `complete`를 다시 부를 수 있다. 남은 복사본은 DB에 키가 없으므로 고아 객체 정리(3.14)로 지운다
 5. **재호출** — 저장소를 건드리지 않고 기존 작업을 돌려준다 → 같은 서명 URL로 다시 올려도 불변 원본은 바뀌지 않는다
 6. 이후 분석·3D 뷰어·출력 파일은 모두 불변 키만 읽는다
 
 | 코드 | 언제 |
 |---|---|
-| `503 STORAGE_UNAVAILABLE` (+`Retry-After`) | HEAD·복사가 시간 제한을 넘거나 저장소 오류(5xx·연결 실패). 롤백하고 파일은 `UPLOADING`으로 남는다 (남은 복사본은 고아 정리). 같은 `complete`를 다시 호출 |
-| `409 UPLOAD_NOT_FOUND` | HEAD가 임시 객체를 찾지 못함 (PUT이 아직 안 끝남). 롤백. 서명 URL이 아직 유효하면 같은 URL로 다시 PUT, 지났으면 새로 업로드 |
+| `503 STORAGE_UNAVAILABLE` (+`Retry-After`) | HEAD·복사가 시간 제한을 넘거나 저장소 오류(5xx·연결 실패, HEAD 응답에 크기 없음). 파일을 `UPLOADING`으로 되돌린다 (남은 복사본은 고아 정리). 같은 `complete`를 다시 호출 |
+| `409 UPLOAD_NOT_FOUND` | HEAD가 임시 객체를 찾지 못함 (PUT이 아직 안 끝남). `UPLOADING`으로 되돌림. 서명 URL이 아직 유효하면 같은 URL로 다시 PUT, 지났으면 새로 업로드 |
 | `413` / `400` | 크기·형식이 어긋남 (아래). 거절된 파일(`INVALID` + `reject_reason`)의 진 요청·재호출도 처음과 같은 응답 |
 | `410 FILE_DELETED` | 진 요청·재호출인데 그 밖의 이유로 삭제된 파일 (1시간 정리, 업로드 뒤 사양서 정리·교체·탈퇴·비회원 정리) |
+| `409 FILE_NOT_READY` | 진 요청·재호출인데 다른 요청이 아직 복사 중(`UPLOADED`·`storage_key` 없음)이거나 되돌려 `UPLOADING`인 파일 → 잠시 뒤 다시 호출 |
 | 성공 | 진 요청·재호출인데 업로드가 끝난 파일 → 파일 상태와, 있으면 분석 작업 |
 
 **크기·형식이 어긋날 때**
 - 롤백하지 않는다. 같은 트랜잭션에서 파일을 `INVALID` + `reject_reason` + `deleted_at`으로 커밋한다 (`storage_key`는 기록하지 않음)
-- 그 뒤 임시 키·복사본을 즉시 삭제한다
+- 그 뒤 임시 키를 즉시 삭제한다 (복사 전에 거절하므로 복사본은 없다)
 - → 다른 `complete`가 끼어들 틈이 없고, 상한·가져오기·세션 판정에서 자동으로 빠진다
 
 **끝나지 않은 업로드**
-- 업로드 URL을 받고 1시간 안에 `complete`되지 않은 `UPLOADING` 파일은 정리 작업이 `deleted_at`을 기록한다 (URL 유효 5분, 100MB 업로드에 충분한 여유)
+- 업로드 URL을 받고 1시간 안에 `complete`되지 않은 `UPLOADING` 파일은 정리 작업이 `deleted_at`을 기록한다 (URL 유효 5분, 100MB 업로드에 충분한 여유). `complete`가 선점한 뒤 복사 중에 끊겨 키 없이 `UPLOADED`로 남은 파일은 1시간 5분 뒤에 지운다: 1시간이 지나면 `UPLOADING` 행이 먼저 지워져 그 뒤엔 선점이 없고, 선점은 정리 실행(5분 간격) 사이에만 생기며 복사는 최대 40초라 다음 실행 때는 끝나 있다 → 1시간 직전에 선점한 `complete`를 복사 중에 지우지 않는다
 - 1번의 `deleted_at IS NULL` 조건 때문에 늦게 온 `complete`는 이기지 못한다
 - `uploads/`에 남은 객체는 1일 뒤 자동 삭제된다
 
@@ -449,22 +459,31 @@ RAG 보정의 비교 대상.
 원자적으로 점유한다.
 
 ```sql
-UPDATE analysis_jobs
+UPDATE analysis_jobs AS j
    SET status = 'RUNNING', attempt_id = :newAttemptId, attempts = attempts + 1,
        attempt_started_at = clock_timestamp(),
        attempt_deadline_at = LEAST(clock_timestamp() + interval '15 minutes', job_deadline_at),
-       lease_until = LEAST(clock_timestamp() + interval '3 minutes', job_deadline_at)
- WHERE id = :jobId
-   AND attempts < max_attempts
-   AND clock_timestamp() < job_deadline_at
+       lease_until = LEAST(clock_timestamp() + interval '3 minutes', job_deadline_at),
+       next_attempt_at = NULL, failure_reason = NULL, finished_at = NULL
+  FROM uploaded_files AS f
+ WHERE j.id = :jobId AND j.file_id = f.id AND f.id = :fileId AND f.kind = 'MODEL'
+   AND f.deleted_at IS NULL AND f.status IN ('UPLOADED', 'INVALID')
+   AND f.storage_key = :storageKey AND f.unit = :unit AND j.analyzer_version = :analyzerVersion
+   AND j.attempts < j.max_attempts
+   AND clock_timestamp() < j.job_deadline_at
    AND (
-         (status = 'QUEUED' AND (next_attempt_at IS NULL OR next_attempt_at <= clock_timestamp()))
-      OR (status = 'RUNNING' AND lease_until < clock_timestamp())
+         (j.status = 'QUEUED' AND (j.next_attempt_at IS NULL OR j.next_attempt_at <= clock_timestamp())
+          AND (j.attempts > 0 OR clock_timestamp() < j.queue_deadline_at))
+      OR (j.status = 'RUNNING' AND j.lease_until < clock_timestamp())
    )
-RETURNING id, attempt_id, attempt_deadline_at, lease_until,
-          attempt_deadline_at - clock_timestamp() AS remaining;
+   AND EXISTS (SELECT 1 FROM outbox_events e WHERE e.aggregate_id = j.id
+               AND e.event_type = 'ANALYSIS_REQUESTED' AND e.payload = :payload)
+RETURNING j.attempt_id, j.attempt_deadline_at - clock_timestamp() AS remaining,
+          f.format, f.size_bytes;
 ```
 
+- 첫 시도(`attempts = 0`)는 첫 대기 기한(`queue_deadline_at`) 안일 때만 점유한다
+- 요청 메시지의 파일·저장 키·단위·분석기 버전이 지금 행과 같고, 같은 내용의 outbox 행이 있을 때만 점유한다
 - 점유 문장이 커밋된 뒤 ACK한다
 - 분석은 DB 트랜잭션 밖에서 별도 프로세스로 실행한다
 - 점유 연장: 분석 중 1분마다 `SET lease_until = LEAST(clock_timestamp() + interval '3 minutes', attempt_deadline_at) WHERE id = :jobId AND status = 'RUNNING' AND attempt_id = :mine AND lease_until > clock_timestamp() AND clock_timestamp() < attempt_deadline_at`
@@ -473,7 +492,7 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
   - 점유 결과로 받은 남은 시간 `remaining`을 워커의 단조 시계로 잰다 → 워커 VM 시계 차이와 무관
   - 점유도 그 시각에 만료되므로 감시기가 재시도 또는 실패 처리한다
 - 측정 마감 시각 = 시도 기한 − 업로드·저장 여유 60초. 자식이 측정 함수를 부르기 직전에 잰 남은 초를 넘긴다 (`remaining_seconds`, 선언한 함수만, 자식 시작 시간이 빠짐). 자식을 띄우기 전과 호출 직전에 60초 미만이면 측정하지 않고 일시 오류 `ANALYSIS_TIME_EXHAUSTED` → 짧은 예산의 미측정이 성공 저장·재사용되지 않게
-- 점유 실패(이미 끝났거나, 다른 실행이 유효하게 점유 중이거나, 재시도 대기 전이거나, 한도·전체 기한 초과) → 처리하지 않고 ACK
+- 점유 실패(이미 끝났거나, 다른 실행이 유효하게 점유 중이거나, 재시도 대기 전이거나, 한도·전체 기한·첫 대기 기한 초과, 파일 삭제) → 처리하지 않고 ACK
 - Pub/Sub의 ACK 기한 연장 기능에 의존하지 않는다
 
 ### 3.9 워커의 결과 저장
@@ -502,7 +521,7 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 - 1~4의 쓰기는 조건부 한 문장
 - 5는 조건부 한 문장으로 후처리를 다시 맡은 뒤 완료 후처리 순서(3.13: 잠금 밖 AI 호출 → 짧은 트랜잭션)를 따른다
 - 재발행은 그 작업의 outbox 행을 `PENDING`(발행 가능 시각 = 지금)으로 되돌리고, 같은 문장에서 `last_published_at = now()`. 새 행을 만들지 않는다 → 워커는 내용이 같은 outbox 행이 있는지만 확인하므로 결과가 같고 행이 쌓이지 않는다
-- 1~3에서 `FAILED`로 끝낼 작업(전체 기한·첫 대기 기한 초과, 시도 소진)은 재발행하지 않는다. 실패 처리가 잠김·한 회차 100건 제한으로 남겼어도 다음 회차에 끝낸다 (워커 점유는 첫 대기 기한을 보지 않으므로)
+- 1~3에서 `FAILED`로 끝낼 작업(전체 기한·첫 대기 기한 초과, 시도 소진)은 재발행하지 않는다. 실패 처리가 잠김·한 회차 100건 제한으로 남겼어도 다음 회차에 끝낸다 (워커 점유도 같은 조건으로 거절하므로 재발행해도 쓸모가 없다)
 
 1. **전체 기한 초과**
    - 조건: `status = 'QUEUED'` 또는 (`status = 'RUNNING' AND lease_until < now()`)이고 `job_deadline_at < now()`
@@ -541,10 +560,10 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 ### 3.12 재분석
 
 **고객** — `POST /files/{fileId}/reanalyze`
-- 계산 가능한 결과가 없는 자기 파일만 다시 요청할 수 있다. 현재 작업이 아래 중 하나여야 한다
+- 계산 가능한 결과(화면 기준 `computable`: 현재 분석기 버전으로 성공하고 수리 실패가 아닌 결과)가 없는 자기 파일만 다시 요청할 수 있다. 현재 작업이 아래 중 하나여야 한다
   - `WORKER_ERROR`·`QUEUE_TIMEOUT`으로 실패
   - 옛 분석기 버전으로 성공 (버전이 바뀌어 그 결과를 쓰지 않음, 3.6). 화면 안내는 `ANALYSIS_FAILED`
-- 파일당 하루 3번
+- 파일당 최근 24시간에 3번
 - 그 외 상태면 `409 ANALYSIS_NOT_RETRYABLE`
 
 **운영자** — `POST /admin/files/{fileId}/reanalyze`
@@ -614,11 +633,10 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 **생성**
 - 분석 성공 후처리에서 `embedding`이 없거나 버전이 다르면 만든다 (3.13)
 - 미리보기·견적 받기·옵션 변경·운영자 조정 때 대상 메시의 활성 버전 임베딩이 없으면, 잠금 밖에서 시간 제한(5초)을 두고 한 번 만든다
-- 그래도 없으면 그 품목은 보정계수 1.0 + 검토 사유 `RAG_UNAVAILABLE` (미리보기는 `reviewRequired: true`)
+- 그래도 없으면 그 품목은 보정계수 1.0 + 검토 사유 `RAG_UNAVAILABLE` (미리보기는 `reviewRequired: true`). 같은 재질 이력이 있을 때만이다. 이력이 0건이면 임베딩이 없어도 계수 1.0이고 사유는 없다
 - 미리보기와 견적 받기는 같은 판정 함수를 쓴다. 같은 입력·정책·임베딩 버전·이력 상태면 결과가 같다
 - 그 사이 임베딩이 새로 생기거나, 이력·날짜가 바뀌거나, 롤링 배포로 버전이 섞이면 결과가 달라질 수 있다 → "미리보기 = 확정"을 단위 테스트 기준으로 쓰지 않는다
-- 미리보기·견적 경로에서만(후처리·감시기 5는 해당 없음): 같은 (메시, 버전)에 최근 5분 안의 생성 실패(`ai_call_logs`의 EMBED 실패)가 있으면 호출하지 않고 바로 같은 결과를 낸다
-- 인스턴스 안에서 같은 메시의 동시 호출은 하나로 합친다
+- 미리보기·견적 경로(후처리도)의 생성은 `ai_call_logs`에 남기지 않는다. 최근 실패면 호출 건너뛰기·같은 메시 동시 호출 합치기는 아직 없다 (지금 제공자는 로컬 계산이라 불필요. 모델 호출 제공자로 바꿀 때 추가)
 
 **RAG 검색**
 - 대상 메시와 이력 모두 활성 버전으로 만든 `embedding`끼리만 비교한다 (`WHERE embedding_version = :active AND material_code = :m`)
@@ -657,10 +675,10 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 | `spec_file_id` | uuid FK → uploaded_files | 사양서 (PDF·이미지, P1) |
 | `customer_note` | text | 자유 요청사항 |
 | `requested_due_date` | date | |
-| `needs_review` | bool | AI 해석 2회 후 미확정, 또는 스키마·호출 실패 회차 2회 |
+| `needs_review` | bool | AI 해석이 주의 키워드·사양서 못 읽음·사양서 치수 다름을 만남, 또는 회차 상한의 마지막 회차가 미해결 (4.4) |
 | `source_order_id` | uuid FK → orders | 재주문으로 만든 경우 원래 주문 |
 | `current_revision_no` | int | `DRAFT`는 null |
-| `expires_at` | timestamptz | `QUOTED`가 될 때마다 + 14일 |
+| `expires_at` | timestamptz | `QUOTED`가 될 때마다 + `PRICING.quote_validity_days`(기본 14)일 (4.17) |
 | `created_at` `updated_at` | timestamptz | |
 | `deleted_at` | timestamptz | `DRAFT` 버리기 (soft delete) |
 
@@ -690,15 +708,15 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 
 #### `ai_call_logs` — AI 호출 로그
 
-사양서 해석·DFM 설명·임베딩 호출을 모두 기록한다.
+사양서 해석(`INTERPRET`)·사양서 전사(`SPEC_READ`)·자연어 3D 해석(`NL3D_INTERPRET`)·통계 질문(`STATS_ASK`)·임베딩 호출을 기록한다. 임베딩은 백필·매일 복구 호출만 남긴다(분석 후처리·미리보기·견적 경로는 남기지 않음). DFM 설명(`DFM_EXPLAIN`)은 모델에 보낸 품목마다 1행: 견적 FK, attempt_no=1, input_text = 가린 입력, result = `{ quoteRevisionItemId, requestId, snapshotHash, outcome, applied, explanations }`, 실패면 error = 실패 코드(4.12).
 
 | 컬럼 | 타입 | 설명 |
 |---|---|---|
 | `id` | uuid PK | |
-| `kind` | ai_call_kind | `INTERPRET` `SPEC_READ` `DFM_EXPLAIN` `EMBED` `NL3D_INTERPRET`. `SPEC_READ`는 사양서 쪽 이미지 전사(F1-04): `input_file_id` = 사양서, `result` = `{ pages: [{ page, text, dimensions }] }`(가린 글). 성공 행을 같은 사양서의 다음 해석에서 재사용. `NL3D_INTERPRET`는 177·227 자연어 3D 해석·안전 검사로 견적 FK는 null, result에는 interpretationId·category·outcome, 원출력은 null. 선검사는 attempt_no=0, Qwen 호출은 1·2 |
-| `quote_id` | uuid FK → quotes | 견적 관련 호출이면. `EMBED`·`NL3D_INTERPRET`는 null |
+| `kind` | ai_call_kind | `INTERPRET` `SPEC_READ` `DFM_EXPLAIN` `EMBED` `NL3D_INTERPRET` `STATS_ASK`. `STATS_ASK`는 197 자연어 통계 조회로 견적 FK는 null, input_text = 가린 질문, result = `{ sql, rowCount, truncated }` 또는 `{ sql: null, unsupportedReason }`. `SPEC_READ`는 사양서 쪽 이미지 전사(F1-04): `input_file_id` = 사양서, `result` = `{ pages: [{ page, text, dimensions }] }`(가린 글). 성공 행을 같은 사양서의 다음 해석에서 재사용. `NL3D_INTERPRET`는 177·227 자연어 3D 해석·안전 검사로 견적 FK는 null, result에는 interpretationId·category·outcome, 원출력은 null. 선검사는 attempt_no=0, Qwen 호출은 1·2 |
+| `quote_id` | uuid FK → quotes | 견적 관련 호출이면. `EMBED`·`NL3D_INTERPRET`·`STATS_ASK`는 null |
 | `mesh_analysis_id` | uuid FK → mesh_analyses | `EMBED` 대상 (분석 결과) |
-| `print_history_id` | uuid FK → print_history | `EMBED` 대상 (이력 백필·가져오기) |
+| `print_history_id` | uuid FK → print_history | `EMBED` 대상 (이력 백필·매일 복구) |
 | `embedding_version` | varchar | `EMBED`일 때 요청한(활성) 버전. 실패 행에도 기록 |
 | `round` | int | `INTERPRET` 되물음 회차 |
 | `attempt_no` | int | 같은 회차 안의 호출 순번 (스키마 실패 재시도) |
@@ -746,13 +764,13 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 |---|---|---|
 | `id` | uuid PK | |
 | `quote_revision_id` | uuid FK → quote_revisions | |
-| `quote_id` | uuid FK → quotes | `quote_items`와 복합 FK용 |
+| `quote_id` | uuid | `quotes`로 가는 직접 FK는 없다. (`quote_id`, `quote_item_id`) → `quote_items` 복합 FK용 |
 | `quote_item_id` | uuid FK → quote_items | 작업 중 품목 |
 | `item_no` | int | 품목 번호 (`quote_items.item_no` 복사) |
 | `file_id` | uuid FK → uploaded_files | |
 | `calc_status` | calc_status | `COMPUTED` `NOT_COMPUTED` (형상·엔진 계산 여부) |
 | `pricing_source` | pricing_source | `ENGINE` `MANUAL` 또는 null (가격 출처) |
-| `mesh_analysis_id` | uuid FK → mesh_analyses | 그 파일의 가장 최근 계산 가능한 결과. 없으면 null |
+| `mesh_analysis_id` | uuid FK → mesh_analyses | 그 파일의 가장 최근 계산 가능한 결과. 없거나, 엔진 계산을 하지 않은 품목이면 결과가 있어도 null |
 | `output_mesh_analysis_id` | uuid FK → mesh_analyses | 출력 파일을 정하는 결과 = 견적에 쓴 결과. 계산 가능한 결과가 있으면 그것(계산한 품목이면 `mesh_analysis_id`와 같음), 없으면 현재 버전 최근 `SUCCEEDED`(수리 실패·측정 미완료) |
 | `material_code` | varchar | 옵션 미확정 시 null |
 | `requested_material_text` | text | 마스터에 없는 재질 요청 원문 |
@@ -790,6 +808,7 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 | `quote_revision_item_id` | uuid FK → quote_revision_items | |
 | `rule_code` | dfm_rule_code | `BUILD_VOLUME` `MESH_ERROR` `MIN_WALL` `MIN_FEATURE` `OVERHANG` `ENCLOSED_CAVITY` |
 | `verdict` | dfm_verdict | `PASS` `WARN` `FAIL` |
+| `ack_required` | bool NOT NULL default true | WARN일 때 주문 동의 대상인지. 뺀 핀이 없는 미측정 MIN_FEATURE 안내만 false. 기존 행은 true (`0026`, 결정 DFM-11) |
 | `measured_value` | numeric | |
 | `threshold` | numeric | |
 | `explanation` | text | 고객용 설명 |
@@ -821,7 +840,7 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 | `quote_id` | uuid FK → quotes | |
 | `quote_revision_id` | uuid FK → quote_revisions | 검토 대상 리비전 |
 | `status` | review_task_status | `OPEN` `APPROVED` `ADJUSTED` `REJECTED` |
-| `reasons` | jsonb | `[{code, detail, itemNo?}]`. 코드는 4.13. 품목 사유는 `itemNo` 포함 |
+| `reasons` | jsonb | `[{code, itemNo?}]`. 코드는 4.13. 품목 사유는 `itemNo` 포함. `detail`은 저장하지 않는다 |
 | `assignee_id` | uuid FK → users | 미사용 (담당자 지정 없음, 운영자가 목록에서 바로 처리) |
 | `resolution_note` | text | 운영자 메모 (승인·조정·반려 시) |
 | `rejection_reason` | text | 반려 시 필수 |
@@ -856,6 +875,7 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 **품목의 파일 검증** (`POST /quotes`의 `items[]`, `POST /quotes/{quoteNo}/items`)
 - 본인 소유·`kind = MODEL`·`status = UPLOADED`인 파일만 받는다
 - 파일 행 공유 잠금(id 순) → 견적 행 배타 잠금 순서로 잡고 소유를 확인한다. 가져오기·`complete`와 같은 순서라 교착이 없다
+- 단 `POST /quotes`는 품목·사양서 파일 행을 모두 배타 잠금(id 순)으로 잡는다
 - 같은 견적에 같은 파일을 여러 품목으로 담는 것은 허용
 
 | 코드 | 언제 |
@@ -871,7 +891,7 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
   - 파일 행을 배타 잠금으로 잡는다
   - 본인 소유·`kind = SPEC_DOC`·`status = UPLOADED`·삭제되지 않은 파일만
 - 사양서 파일은 견적 1건 전용. 다른 견적에 쓰려면 다시 올린다
-- 같은 사양서를 두 견적에 동시에 붙이면 하나만 성공하고 다른 쪽은 `400`. unique 위반도 `400`으로 바꿔 응답한다
+- 같은 사양서를 두 견적에 동시에 붙이면 하나만 성공하고 다른 쪽은 `400`. 배타 잠금 때문에 unique 위반은 실제로 일어나지 않아 `400`으로 바꾸는 변환은 두지 않았다
 - `PATCH`로 바꾸거나 뺀 이전 사양서는 다시 쓸 수 없으므로 같은 트랜잭션에서 `deleted_at`을 기록한다
 - 견적에 한 번도 붙지 않은 사양서는 업로드 후 24시간이 지나면 정리 작업이 삭제한다 (5분마다, `deleted_at`)
   - 버린 견적에 붙은 사양서도 "붙은 적 있음"이다
@@ -883,20 +903,20 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 - AI 해석은 제안만 하고, 옵션 확정은 고객이 한다
 - 제안은 품목별(수량·재질·후공정 — 파일 이름·치수로 어느 품목인지 가리킴)과 견적 공통(납기)으로 나뉘고, 고객이 품목에 반영한다
 - 되물음 횟수는 `INTERPRET` 로그의 `round`로 센다
-- `needs_review = true`가 되는 경우
-  - 2회 후에도 필수 필드(재질·수량)가 미확정인 품목이 있음
-  - 실패한 회차가 2회에 이름
-- 실패한 회차: 스키마 검증 실패나 AI 호출 오류(시간 초과·서버 장애)가 1회 재시도까지 실패한 회차. 회차로 세고, 그 회차는 수동 입력을 유도한다
+- `needs_review = true`가 되는 경우 (`shouldReviewIntake`, 한 번 켜지면 유지)
+  - 회차와 상관없이: AI가 주의 키워드를 찾음, 붙은 사양서를 읽지 못함, 사양서 치수가 올린 파일 크기와 다름
+  - 회차 상한(`ai_clarification_max_rounds`, 기본 2회)에 이른 마지막 회차가 미해결 (`missing`·`conflicts`·`questions`·`unboundCandidates`·`manualInputRequired`·`stale` 중 하나라도 있음)
+- 실패한 회차: 스키마 검증 실패나 AI 호출 오류(시간 초과·서버 장애)가 1회 재시도까지 실패한 회차. 회차로 세고, 그 회차는 수동 입력을 유도한다. 실패한 회차 수는 따로 세지 않는다
 
 **저장 순서**
-1. AI 호출은 잠금 밖에서 한다
-2. 로그·`needs_review` 저장은 짧은 트랜잭션에서 한다: 계정(또는 세션)·소유를 재확인하고, 견적 행을 잠근 뒤 회차를 다시 센다
-3. 동시 요청으로 상한을 넘은 결과는 버린다
+1. 호출 전 짧은 트랜잭션: 견적 행을 잠그고 `IN_PROGRESS` 로그(다음 `round`)로 회차를 미리 잡는다. 20분 안의 `IN_PROGRESS`가 있으면 `409 INTERPRET_IN_PROGRESS`, 그보다 오래된 것은 포기로 닫는다
+2. AI 호출은 잠금 밖에서 한다
+3. 로그·`needs_review` 저장은 짧은 트랜잭션에서 한다: 계정(또는 세션)·소유를 재확인하고, 견적 행을 잠근 뒤 자기 예약이 아직 `IN_PROGRESS`인지만 확인한다. 아니면(포기로 닫힘) 결과를 버린다
 
 - → 탈퇴·가져오기를 오래 막지 않고, 탈퇴 뒤 원문 로그가 새로 저장되지 않는다
 
 **AI 호출 로그**
-- `ai_call_logs` 하나에 사양서 해석(`INTERPRET`), DFM 설명(`DFM_EXPLAIN`), 임베딩(`EMBED`)을 모두 기록한다
+- `ai_call_logs` 하나에 사양서 해석(`INTERPRET`)·사양서 전사(`SPEC_READ`)와 임베딩(`EMBED`, 백필·매일 복구만)을 기록한다(자연어 3D·통계 질문도 같은 표). DFM 설명(`DFM_EXPLAIN`)도 같은 표 (4.12)
 - 같은 회차의 재시도는 `attempt_no`로 구분한다
 - 입력·원출력은 저장 전에 개인정보를 마스킹한다 (1장 공통 규칙)
 
@@ -914,7 +934,7 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 | 비회원 세션당 파일 | 20개 |
 | 진행 중 `DRAFT` (버리지 않은 것) | 회원 계정당 50개, 비회원 세션당 20개 |
 | 견적당 품목 | 99개 |
-| 견적 생성 (하루, 버린 견적 포함) | 회원 계정당 100건, 비회원 세션·IP당 50건 |
+| 견적 생성 (하루, 만들어진 견적만·버린 견적 포함) | 회원 계정당 100건, 비회원 세션·IP당 50건 (IP는 해시, 견적을 만드는 트랜잭션 안에서 센다) |
 | AI 해석·가입·로그인 | IP·계정 기준 호출 제한 |
 
 **비회원 파일 수 세기**
@@ -924,7 +944,7 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 - 넘으면 `429` (`details.reason: GUEST_FILE_LIMIT`)와 함께 로그인을 안내한다 → 로그인 후 가져오면 회원 기준으로 계속 업로드
 
 **상한 검사** (동시 요청으로 상한을 넘지 못하게)
-- 상한을 검사하는 생성 요청(비회원 업로드 URL 발급·견적 생성·재주문)은 주체 행(사용자·비회원 세션)을 공유 대신 배타 잠금으로 잡고 센 뒤 만든다
+- 상한을 검사하는 생성 요청(비회원 업로드 URL 발급·견적 생성·재주문)은 주체 행(사용자·비회원 세션)을 공유 대신 배타 잠금(`FOR UPDATE`)으로 잡고 센 뒤 만든다. 3D 작업 접수도 진행 중 1건을 세려고 `users` 행을 `FOR UPDATE`로 잡는다
 - 회원 업로드 URL 발급은 파일 상한이 없어 공유 잠금
 - 품목 추가는 견적 행을 배타 잠금으로 잡고, 다음 번호(= 발급된 최대 `item_no` + 1)가 99 이하인지 확인한다
 - 가져오기는 회원의 진행 중 `DRAFT` 상한을 검사하지 않는다. 옮긴 뒤 상한을 넘으면 새 견적 생성만 막힌다
@@ -935,7 +955,7 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 - 리비전은 [견적 받기], 고객 옵션 변경, 운영자 조정 때 생긴다
 - `DRAFT` 견적은 리비전 0개
 - 한 번 저장하면 수정하지 않는다. 예외 (판정·측정값·가격은 그대로)
-  - 커밋 후 비동기로 채우는 `dfm_results`의 AI 설명 필드
+  - 커밋 후 비동기로 채울 `dfm_results`의 AI 설명 필드 (4.12)
   - 탈퇴·비회원 정리 때 비우는 고객 원문 필드
 - 가격 출처: `calc_status`는 형상·엔진 계산을 했는지, `pricing_source`는 가격이 어디서 왔는지(`ENGINE` / `MANUAL`)를 나타낸다. 둘 다 품목 단위
 - 가격 규칙: 견적 받기 전(`DRAFT`)에는 항상 최신 단가. 확정(`QUOTED`) 후에는 14일간 가격 보장 (정책 스냅샷은 리비전 생성 시)
@@ -943,7 +963,8 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 ### 4.8 분석 상태에 따른 처리
 
 **분석이 대기·처리 중이고 계산 가능한 결과가 아직 없는 품목이 하나라도 있음**
-- 미리보기·견적 받기·옵션 변경·검토 조정 모두 `409 QUOTE_NOT_READY` (`details.itemNos`)
+- 견적 받기·옵션 변경·검토 조정은 `409 QUOTE_NOT_READY` (`details.itemNos`)
+- 미리보기는 409를 내지 않고 그 품목을 빼고 나머지를 계산한다. 그 품목은 `ANALYSIS_FAILED`로도 세지 않는다
 - 수동 단가로 확정된 견적을 재분석하는 중이어도 같다
 - 화면은 그 품목의 분석 진행을 표시한다
 
@@ -1013,6 +1034,7 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 - 선택한 실제 측정 코드의 오버행 비율을 `OVERHANG` 판정과 서포트 제거비에 같이 사용한다. `mesh_analyses.overhang_ratio`는 원본 값으로 유지한다. 기존 계산 엔진의 방향 측정 없는 호출에만 원본 비율을 사용하는 호환 동작을 둔다.
 - bbox는 원본 3축의 순열로 전달하며 회전 재측정 오차를 넣지 않는다. 불일치는 DFM 미완료·`ANALYSIS_FAILED` 검토 근거로 처리한다. 상세 입력 계약은 [API 12.1](./api.md)을 따른다.
 - `mesh_analyses`의 bbox 3축·오버행·벽 두께 P01·미세 피처와 `dfm_results`의 측정값·기준값은 precision·scale 제한 없는 `numeric`으로 저장한다(`0009`). JSON과 numeric 저장 간 반올림 차이를 만들지 않는다.
+  - `0009`는 타입만 넓힌다. 그 전에 이미 반올림돼 저장된 값은 복원되지 않는다 (새 분석 결과로만 정확한 값이 생긴다)
 - 6방향은 후보 방향일 뿐 모든 회전을 검사한 것이 아니다
 - 6방향 모두 안 들어가면 "출력 불가"로 단정하지 않고 `BUILD_VOLUME = FAIL`로 검토 큐에 보내 운영자가 최종 판단한다
 
@@ -1027,8 +1049,12 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 
 **DFM 설명**
 - 견적 받기 트랜잭션 안에서는 AI를 부르지 않는다
-- 규칙 기반 기본 문구(`DEFAULT`)로 저장해 확정을 끝내고, 커밋 후 비동기로 AI 설명을 채운다 (시간 제한, 실패하면 기본 문구 유지)
-- 같은 설명을 재사용하는 기준: (규칙, 판정, 재질, 측정값, 기준값, 프롬프트 버전, 모델)
+- 규칙 기반 기본 문구(`DEFAULT`)로 저장해 확정을 끝낸다
+- 커밋된 뒤 품목마다 WARN·FAIL 판정만 AI에 보내 고객 언어 설명을 받는다(`DFM_EXPLAIN_ENABLE_MODEL=1`일 때, 견적 받기·옵션 변경·운영자 조정 리비전). 모두 PASS면 부르지 않는다
+- 받은 설명은 그 행이 아직 `DEFAULT`이고 문구가 보낸 기본 문구 그대로일 때만 `explanation`·`explanation_source = AI`·모델·프롬프트 버전으로 바꾼다. 리비전 행은 새로 만들지 않으므로 고객이 옵션을 바꾸면 새 리비전이 따로 설명을 받는다
+- 하나라도 바꾸면 같은 트랜잭션에서 `pg_notify('quote_events', quoteNo)` → 보고 있는 견적 화면이 다시 읽는다(7.5). 응답에는 `explanationSource`로 나간다
+- 서버마다 한 번에 1개씩 차례로 부른다 → 공용 AI 대기열(동시 4) 중 최대 1자리만 써서 주문 해석·자연어 3D를 밀어내지 않는다. 밀린 설명이 50개를 넘으면 새 품목은 부르지 않는다(기본 문구)
+- 실패·시간 초과(자기 차례부터 15초)·꺼짐이면 기본 문구 그대로, 재시도 없음. 서버가 꺼질 때는 기다리지 않고, 진행 중이던 설명과 차례가 안 온 설명은 버린다(기본 문구로 남음). 같은 설명 재사용 키는 없다
 
 ### 4.13 검토 사유
 
@@ -1042,12 +1068,12 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 | `QUANTITY_LIMIT` | 품목 | 수량 100개 이상 또는 레진 5L 초과 |
 | `DUE_DATE_TOO_SHORT` | 견적서 | 희망 납기 < 예상 납기 (품목 중 최대) |
 | `UNKNOWN_MATERIAL_OR_FINISH` | 품목 | 마스터에 없는 재질·후공정 요청 |
-| `AI_UNRESOLVED` | 견적서 | AI 해석 2회 후 필수 필드 미확정, 또는 스키마 검증 반복 실패 |
+| `AI_UNRESOLVED` | 견적서 | `needs_review` 켜짐 (4.4: 주의 키워드·사양서 못 읽음·사양서 치수 다름, 또는 회차 상한의 마지막 회차 미해결) |
 | `RAG_BOUNDARY` | 품목 | 자르기·반올림 전 RAG 보정계수(시간·재료 중 하나라도)가 0.8 이하 또는 1.5 이상 ([계산 공식](./pricing-formula.md) 5번) |
-| `RAG_UNAVAILABLE` | 품목 | 대상 메시의 임베딩 생성 실패, 또는 같은 재질 이력이 있는데 활성 버전 이력 임베딩이 없어 보정 불가 |
-| `KEYWORD` | 견적서 | 주의 키워드(의료·식품·인증 등). 견적 받기 때 요청 글·사양서 해석 결과를 검사. 사양서가 붙었는데 해석 결과가 없으면 사양서 미확인으로 포함 |
+| `RAG_UNAVAILABLE` | 품목 | 같은 재질 이력이 있는데 대상 메시의 임베딩 생성 실패, 또는 활성 버전 이력 임베딩이 없어 보정 불가 (이력 0건이면 사유 없이 계수 1.0) |
+| `KEYWORD` | 견적서 | 주의 키워드(의료·식품·인증 등). 견적 받기 때 요청 글·사양서 해석 결과를 검사. 사양서가 붙었는데 해석 결과가 없어도 같은 `KEYWORD` (따로 상세는 없음) |
 | `PROHIBITED_KEYWORD` | 견적서 | 금지 키워드(총기·무기 등) → 운영자가 반려 (승인·조정은 `409 PROHIBITED_KEYWORD_REJECT_ONLY`) |
-| `ANALYSIS_FAILED` | 품목 | 계산 가능한 형상 분석 결과 없음 (작업 실패·기한 초과·수리 실패·국소 벽 두께·미세 피처 미측정) |
+| `ANALYSIS_FAILED` | 품목 | 계산 가능한 형상 분석 결과 없음 (작업 실패·기한 초과·수리 실패·국소 벽 두께 미측정·미세 피처 측정 `FAILED`. 미세 피처 `NOT_RUN`은 사유 없이 WARN) |
 | `MIN_WALL_UNCERTAIN` | 품목 | 벽 두께 제외 관측 때문에 `MIN_WALL` 판정이 좋아짐 (4.12 벽 두께). 가격은 계산한다 |
 | `MANUAL_PRICE_CHANGE` | 견적서 | 운영자 수동 단가 견적의 옵션 변경 |
 
@@ -1057,11 +1083,11 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
   - 고객이 쓴 글: `request_text`·`customer_note`·되물음 답변·품목의 마스터에 없는 재질·후공정 요청 원문
   - 사양서 해석 결과
 - AI는 같은 키워드 목록을 입력으로 받아, 글·답변·사양서에서 찾은 것을 `flaggedKeywords`로 돌려준다 (JSON Schema에서 목록 값만 허용)
-- 서버는 현재 `spec_file_id`와 `input_file_id`가 같은 성공한 `INTERPRET` 결과 전부의 `flaggedKeywords`를 합쳐 사유로 쓴다
+- 서버는 요청 글·답변과, `input_file_id`가 null이거나 현재 `spec_file_id`와 같은 `INTERPRET` 로그의 입력 글·성공한 결과 JSON 전체를 문자열로 이어 키워드를 부분 일치로 찾는다 (`flaggedKeywords`만 따로 보지 않음)
   - `input_file_id`는 모델에 실제로 넘긴 파일만 기록하므로, 백업 AI로 글만 해석한 회차는 사양서를 확인한 것으로 치지 않는다
   - 회차마다 결과가 달라도 한 번 걸린 키워드는 남는다
 - 사양서를 바꾸거나 빼면 이전 사양서에 대한 결과는 판정에서 제외한다
-- 사양서 파일이 붙어 있는데 현재 사양서에 대한 성공한 해석 결과가 없으면(해석하지 않았거나, 실패했거나, 해석 뒤 사양서를 바꿈) 내용을 확인할 수 없으므로 `KEYWORD`(상세: 사양서 미확인)로 검토한다
+- 사양서 파일이 붙어 있는데 현재 사양서에 대한 성공한 해석 결과가 없으면(해석하지 않았거나, 실패했거나, 해석하는 사이 조건이 바뀌어 결과를 버렸거나(`stale`), 해석 뒤 사양서를 바꿈) 내용을 확인할 수 없으므로 `KEYWORD`로 검토한다 (`{code}`만 저장. "사양서 미확인" 상세는 남지 않는다)
 - 회차 상한에 걸려 더 해석할 수 없어도 같다 (안전한 쪽)
 - 금지 키워드는 `PROHIBITED_KEYWORD` → 운영자가 반려
 
@@ -1127,7 +1153,8 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 
 ### 4.17 유효기간
 
-- 견적이 `QUOTED`가 될 때마다(최초 확정·검토 승인·옵션 변경) `expires_at` = 그 시각 + 14 × 24시간
+- 견적이 `QUOTED`가 될 때마다(최초 확정·검토 승인·검토 조정·옵션 변경) `expires_at` = 그 시각 + `PRICING.quote_validity_days`(기본 14) × 24시간
+  - 일수는 그 시각의 활성 정책 값이다. 검토 승인도 검토 대상 리비전의 정책이 아니라 승인 시각의 활성 정책을 읽는다
 - 날짜 단위로 올리거나 자정에 맞추지 않는다 (예: 2026-10-20 14:30 KST 확정 → 2026-11-03 14:30 KST)
 - 만료 작업: 기한이 지났거나(`expires_at <= now()`) 기한이 없는 `QUOTED`를 `EXPIRED`로 바꾸는 한 문장, 1시간마다 (서버가 켜지고 1분 뒤 첫 실행). 아래 요청의 만료 판단과 같은 조건
   - 다른 요청이 잠근 견적은 `FOR UPDATE SKIP LOCKED`로 건너뛰고 다음 실행에서 처리한다
@@ -1161,6 +1188,18 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 
 **이메일 검색 인덱스**: `users_email_prefix_idx`는 `email varchar_pattern_ops`의 비고유 B-tree 인덱스다. 직원용 주문 목록의 이메일 접두어 검색에 사용하며 `0006_email_prefix_index` 마이그레이션으로 추가한다. 기존 `email` UNIQUE 제약은 유지하고 고객 이름으로 검색하거나 주문에 이메일을 복제하지 않는다.
 
+#### `user_consents` — 약관 동의 기록
+
+가입 때 동의한 필수 약관(5.13). 회원 1명당 종류별 1행으로 시작하고, 약관이 바뀌어 다시 동의받으면 행을 더한다(이력).
+
+| 컬럼 | 타입 | 설명 |
+|---|---|---|
+| `id` | uuid PK | |
+| `user_id` | uuid FK → users | 인덱스 `user_consents_user_idx` |
+| `kind` | consent_kind | `TERMS_OF_SERVICE` `PRIVACY_POLICY` |
+| `version` | varchar(40) | 동의 당시 서버의 약관 버전 (`CONSENT_VERSIONS`) |
+| `agreed_at` | timestamptz | 동의 시각 = 가입 시각 |
+
 #### `refresh_families` — 로그인 묶음
 
 로그인 1번 = 묶음 1개. 같은 로그인에서 이어진 refresh 토큰을 묶는다.
@@ -1169,6 +1208,7 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 |---|---|---|
 | `id` | uuid PK | |
 | `user_id` | uuid FK → users | |
+| `remember_me` | boolean | 로그인 유지. true면 refresh 쿠키 14일 영속·서버 만료 갱신 + 14일, false(기본)면 세션 쿠키·서버 만료 `created_at` + 1일 고정. 교체 때 같은 종류 유지. 가입 직후는 true, 칸이 생기기 전 묶음은 마이그레이션 0024에서 true |
 | `created_at` | timestamptz | |
 | `revoked_at` | timestamptz | 묶음 폐기 시각 (로그아웃·탈취 감지·버전 불일치·사용자 전체 폐기) |
 
@@ -1181,7 +1221,7 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 | `family_id` | uuid FK → refresh_families | 같은 로그인에서 이어진 토큰 묶음 |
 | `token_version` | int | 발급 시점의 사용자 `token_version` |
 | `token_hash` | char UK | |
-| `expires_at` | timestamptz | 발급 + 14일 |
+| `expires_at` | timestamptz | 발급 + 14일 (`remember_me`) 또는 묶음 `created_at` + 1일 |
 | `used_at` | timestamptz | 교체에 쓰인 시각 |
 | `grace_used_at` | timestamptz | 30초 유예 재사용을 쓴 시각 (토큰당 1번) |
 | `revoked_at` | timestamptz | |
@@ -1306,7 +1346,7 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 
 - 역할·상태·비밀번호가 바뀌거나 탈퇴하면 `token_version` +1
 - access token에 `token_version`을 담는다. JWT `sub`는 내부 `id`가 아니라 `public_id`
-- 인증 가드가 요청마다 사용자의 `status`·`deleted_at`·`token_version`을 확인한다 (짧은 캐시)
+- 인증 가드가 요청마다 사용자의 `status`·`deleted_at`·`token_version`을 확인한다 (캐시 없이 요청마다 `public_id`로 조회)
 - 그래서 비활성·강등·탈퇴가 15분을 기다리지 않고 바로 반영된다
 
 ### 5.8 refresh 토큰
@@ -1314,7 +1354,7 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 - 유효기간 14일, 교체형. 교체할 때 이전 토큰에 `used_at`을 기록한다
 
 **묶음 행으로 순서 보장**
-- 로그인할 때 `refresh_families` 행을 만든다
+- 로그인할 때 `refresh_families` 행을 만든다 (`remember_me` = 로그인 유지 선택)
 - 교체·유예 판단은 묶음 행을 `FOR UPDATE`로 잠그고 `revoked_at`이 없을 때만 진행한다. 폐기됐으면 `401 UNAUTHORIZED`
 - 묶음 폐기(로그아웃·탈취 감지·`token_version` 불일치): 그 묶음 행에 `revoked_at`을 기록한 뒤 그 묶음의 토큰을 폐기한다
 - 사용자 전체 폐기(비밀번호 재설정·탈퇴·비활성화·역할 변경): 그 사용자의 묶음 행 전체에 기록한다
@@ -1359,38 +1399,40 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 - 비활성화는 모든 역할에 가능
 
 **마지막 관리자 보호**
-- 관리자는 자기 자신을 비활성화·강등할 수 없다
-- 활성 관리자가 1명뿐이면 그 계정을 바꿀 수 없다 (`409 LAST_ADMIN`)
+- 관리자는 자기 자신의 역할·상태를 바꿀 수 없다 (`409 LAST_ADMIN`)
+- 활성 관리자 수는 따로 세지 않는다. 요청자가 활성 관리자이고 자신은 바꿀 수 없으므로 활성 관리자는 항상 1명 이상 남는다
 - 확인 전에 활성 관리자 행 전체를 `FOR NO KEY UPDATE`로 잠근다. FK 검사의 `KEY SHARE`와 부딪히지 않는다
 - 그래서 두 관리자가 동시에 서로를 바꿔 0명이 되는 경우도 막는다
 
 ### 5.10 쓰기 요청의 계정 재확인
 
 **회원**
-- 모든 쓰기 요청(내 정보 수정·업로드·견적 생성·수정·확정·옵션 변경·가져오기·구매·재주문 등)은 업무 트랜잭션 안에서 `users` 행을 공유 잠금으로 잡는다
+- 모든 쓰기 요청(업로드·견적 수정·확정·옵션 변경·가져오기·구매 등)은 업무 트랜잭션 안에서 `users` 행을 공유 잠금으로 잡는다
+- 견적 생성·다시 견적(재주문)·3D 작업 접수는 상한·진행 중 1건을 세므로 `users` 행을 처음부터 `FOR UPDATE`로 잡는다
 - 그 안에서 `ACTIVE`·탈퇴 여부·`token_version`을 다시 확인한다. 어긋나면 `401 UNAUTHORIZED`
-- 사용자 행 자체를 고치는 요청(내 정보 수정)은 처음부터 배타 잠금을 잡는다 → 공유 → 배타 승격으로 인한 교착 방지
+- 내 정보 수정은 먼저 잠그지 않고, 계정 상태·역할·`token_version`을 조건으로 건 `UPDATE` 한 문장으로 한다 (0행이면 `401`) → 공유 → 배타 승격 교착이 없다
 - 탈퇴·비활성화·역할 변경은 같은 행을 배타 잠금으로 잡는다 → 쓰기 요청과 동시에 진행되지 않음
 - 탈퇴가 먼저 커밋되면 뒤 요청은 재확인에서 거부된다 → 익명화된 행·비운 자유 입력에 다시 쓰지 못함
 
 **운영자·관리자**
 - 검토 처리·주문 상태 변경·결제 확인·정책 저장·재분석 등 모든 쓰기 요청도 업무 트랜잭션 안에서 요청자의 `users` 행을 공유 잠금으로 잡는다
 - 그 안에서 `ACTIVE`·역할·`token_version`이 토큰과 같은지 다시 확인한다
-- 인증 가드의 짧은 캐시 사이에 강등·비활성화된 요청은 `401 UNAUTHORIZED`
+- 인증 가드 확인 뒤 업무 트랜잭션 전에 강등·비활성화된 요청은 `401 UNAUTHORIZED`
 - 사용자 관리 요청은 활성 관리자 행 전체를 id 순서로 `FOR NO KEY UPDATE`로 잡는 것으로 이 확인을 대신한다. 공유 잠금을 먼저 잡지 않으므로 교착이 없다
 
 ### 5.11 탈퇴
 
-1. `users` 행을 배타 잠금으로 잡고 확인한다 (5.10 사용자 행 자체를 고치는 요청)
+1. `users` 행을 배타 잠금(`FOR UPDATE`)으로 잡고 확인한다
 2. 잠근 행의 비밀번호 해시로 현재 비밀번호를 다시 확인한다. 틀리면 `401 INVALID_CREDENTIALS`(아래 409보다 먼저). 로그인 실패 제한과 같은 단위로 센다. 잠근 뒤 확인하므로 확인과 잠금 사이에 비밀번호가 바뀌는 틈이 없다
 3. 아래 중 하나라도 있으면 거부한다 (`409 ACCOUNT_HAS_ACTIVE_ITEMS`, `details.reason`으로 구분)
    - 끝나지 않은 주문 (출고·취소·반려 전)
    - 환불 대기(`REFUND_REQUESTED`) 주문
    - 검토 중(`IN_REVIEW`) 견적
 4. 개인정보를 익명화한다 (`notifications.recipient_email` 포함): 이메일 → `deleted+{public_id}@withdrawn.invalid`(고유·형식 유지, 같은 이메일 재가입 가능. 이 도메인은 가입·초대 이메일 검증에서 거부한다. 거부 전에 같은 주소로 가입한 계정이 있으면 `deleted+{public_id}.{무작위 hex 12자}@withdrawn.invalid`), 이름·전화·비밀번호 해시 → null, `deleted_at`, `token_version` +1. `status`는 그대로 두고 탈퇴 여부는 `deleted_at`으로 본다
-5. 보내지 않은 `PENDING`·`SENDING` 알림은 `CANCELLED`
+5. 보내지 않은 `PENDING`·`SENDING` 알림은 `CANCELLED`. 그 회원 알림의 PDF 저장본(`notification_documents`, 받는 분 이름이 들어 있음)은 모두 지운다
    - 보장 범위: 발송기의 보내기 직전 점유 연장(7.4 보내기 2)보다 먼저 취소된 알림만 보내지 않는다. 이미 그 확인을 지나 보내는 중이던 메일은 탈퇴 뒤에 도착할 수 있고, 메일 서버가 받은 메일은 회수하지 않는다
-6. 아래 표대로 고객이 쓴 글과 파일을 정리한다
+6. 그 회원 주문의 받는 분·배송지(`recipient_name`·`recipient_phone`·`shipping_postal_code`·`shipping_address1`·`shipping_address2`·`shipping_note`)를 null로 지운다. 동의 기록인 `shipping_privacy_agreed_at`은 남긴다. 탈퇴는 끝난 주문만 있을 때 되므로 이 쓰기는 다른 주문 쓰기와 겹치지 않는다 (S15P31D110-287)
+7. 아래 표대로 고객이 쓴 글과 파일을 정리한다
 
 | 대상 | 처리 |
 |---|---|
@@ -1399,6 +1441,7 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 | 주문에 쓰인 견적 | 사양서·글까지 모두 유지 (주문 기록) |
 
 - 그 주체의 멱등성 키도 삭제한다 (7.3)
+- 약관 동의 기록(`user_consents`)은 지우지 않는다 (5.13)
 - **미정**: 주문 기록 보관 기간
 
 ### 5.12 비회원 세션
@@ -1497,6 +1540,13 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 - 마친 세션은 `purged_at`을 기록한다. 30일 정리는 세션 한 번만 한다
 - 원본이 삭제된 파일이 품목에 있는 견적은 확정·구매 불가
 
+### 5.13 약관 동의
+
+- 가입(`POST /auth/signup`)은 서비스 이용약관·개인정보 수집·이용 동의가 둘 다 `true`여야 한다. 아니면 `400 VALIDATION_FAILED`(회원 행도 만들지 않는다)
+- 회원 행과 `user_consents` 행(종류별 1행)을 한 트랜잭션으로 만든다. 버전은 요청으로 받지 않고 서버 상수 `CONSENT_VERSIONS`(`backend/src/auth/auth.constants.ts`)를 기록한다. 약관 본문은 기업에서 받기 전이라 임시 버전 `2026-11-draft`. 본문을 받으면 시행일로 바꾸고 약관이 바뀔 때마다 올린다
+- 운영자 초대 수락은 직원 계정이라 동의를 받지 않는다. 이 기능 전에 가입한 회원은 기록이 없고, 재동의 흐름은 범위 밖
+- 탈퇴해도 지우지 않는다(5.11). 기록에는 개인정보가 없고(회원 `id`·종류·버전·시각) 익명화된 회원 행에 매달려 동의 근거로 남는다. **미정**: 보관 기간(개인정보 보유 기간과 함께 기업 확인)
+
 ## 6. 주문
 
 주문 1건 = 견적서 1장. 품목은 구매한 리비전의 품목을 그대로 복사한다(최대 99개). 상태는 주문 단위로만 있고 품목에는 없다.
@@ -1524,13 +1574,24 @@ RETURNING id, attempt_id, attempt_deadline_at, lease_until,
 | `currency` | varchar | `KRW` |
 | `review_flags` | jsonb | 운영자 주의 표시 (`DUE_DATE_AT_RISK`) |
 | `lead_time_business_days` | int | 예상 납기 (영업일) |
+| `payment_due_date` | date | 무통장 입금 기한(KST, 그날 23:59:59까지). 주문일 다음 영업일부터 3영업일째(주말·`CALENDAR` 휴일 제외). 주문 때 저장해 달력이 바뀌어도 그대로. 이 칸이 생기기 전 주문은 null이고 조회 때 같은 규칙으로 계산 ([API 입금 기한](./api.md#입금-기한)). 지나도 표시만 |
 | `remake_count` | int | 재제작 횟수 |
 | `remake_charge_krw` | bigint | 고객 귀책 재제작 청구 누계 (공급가) |
 | `remake_charge_vat_krw` | bigint | 위 청구의 부가세 누계. 청구 건마다 원(청구액 × `vat_rate`)을 구해 더함 |
 | `dfm_warn_acknowledged_at` | timestamptz | 고객이 DFM 경고를 확인하고 주문한 시각. 경고가 없으면 null |
+| `recipient_name` | varchar(50) | 05-3 받는 분 (S15P31D110-287). 지금은 선택이라 null일 수 있다 |
+| `recipient_phone` | varchar(20) | 받는 분 연락처 (숫자만) |
+| `shipping_postal_code` | varchar(5) | 우편번호 |
+| `shipping_address1` | varchar(200) | 기본 주소 |
+| `shipping_address2` | varchar(200) | 상세 주소 (선택) |
+| `shipping_note` | varchar(200) | 배송 요청 (선택) |
+| `shipping_privacy_agreed_at` | timestamptz | 배송 개인정보 수집·이용 동의 시각. 탈퇴로 배송 칸을 지워도 남긴다 |
+| `status_notifications` | bool | 진행 알림(출력 시작·제작 완료·출고) 메일 수신 동의. 기본 true. false여도 주문 접수·결제·환불·재제작 청구·취소·반려 메일은 보낸다 (6.9) |
 | `created_at` `updated_at` | timestamptz | |
 
 > 금액 컬럼은 모두 구매한 리비전에서 복사한다 (주문에서 다시 계산하지 않음).
+>
+> CHECK `orders_shipping_complete`: 받는 분·연락처·우편번호·기본 주소는 함께 있거나 함께 없다. 없으면 상세 주소·배송 요청도 없다. 있으면 `shipping_privacy_agreed_at`이 있어야 한다 (마이그레이션 0022)
 
 조회 인덱스: `orders_customer_id_idx`는 `customer_id`의 비고유 B-tree 인덱스다. 고객별 주문 조회와 회원·주문 JOIN에 사용하며, 같은 고객의 여러 주문을 허용한다.
 
@@ -1602,7 +1663,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 
 | 전이 | 누가 | 조건 |
 |---|---|---|
-| → `RECEIVED` | 시스템 | 구매할 때 |
+| → `RECEIVED` | 고객 | 구매할 때. 첫 이벤트는 `actor_type = CUSTOMER`(고객 id)로 기록 |
 | `RECEIVED` → `REVIEWING` | 운영자 | 결제 확인·파일 최종 점검 단계. 모든 주문이 거침 |
 | `REVIEWING` → `QUEUED` | 운영자 | `PAID`일 때만 |
 | `QUEUED` → `PRINTING` | 운영자, MES | 재제작 청구가 미납이면 불가 |
@@ -1620,7 +1681,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
    - `QUOTED`이고 만료 전
    - 요청한 `revisionNo`가 현재 리비전
    - 모든 품목의 파일이 유효하고 원본이 있음, INCH 파일이면 mm 출력용 파일이 있음
-2. 공급가 합계가 2만 원 미만이면 거부 (`shortfallKrw` = 모자란 금액)
+2. 공급가 합계가 그 리비전 정책(`pricing_policy_id`)의 `PRICING.minimum_order_krw`(기본 2만 원) 미만이면 거부 (`shortfallKrw` = 모자란 금액)
 3. DFM 경고(WARN) 품목이 있으면 `acknowledgeDfmWarnings: true`가 있어야 한다. 품목마다 경고 규칙 코드를 `acknowledged_warn_rules`에, 시각을 `dfm_warn_acknowledged_at`에 저장
 4. 리비전의 금액·품목을 그대로 복사하고 견적을 `ACCEPTED`로 바꾼다
 5. 예상 납기가 희망 납기보다 늦으면 `review_flags`에 `DUE_DATE_AT_RISK`
@@ -1633,9 +1694,10 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 | `409 QUOTE_NOT_PURCHASABLE` | `QUOTED`가 아니거나 이미 주문됨 |
 | `410 QUOTE_EXPIRED` | 만료 |
 | `409 QUOTE_REVISION_CHANGED` | 요청한 리비전이 최신이 아님 |
-| `422 FILE_INVALID` · `410 FILE_DELETED` | 품목 파일 문제 (`details.itemNo`) |
+| `404 NOT_FOUND` | 남의 파일이거나 3D 파일이 아닌 품목 |
+| `422 FILE_INVALID` · `410 FILE_DELETED` · `409 FILE_NOT_READY` | 품목 파일 문제 (`details.itemNo`, 1.9 순서) |
 | `409 UNIT_CONVERSION_REQUIRED` | INCH 파일인데 mm 출력 파일 없음 |
-| `409 MINIMUM_ORDER_NOT_MET` | 공급가 2만 원 미만 |
+| `409 MINIMUM_ORDER_NOT_MET` | 공급가가 리비전 정책의 최소 주문 금액 미만 |
 | `422 DFM_WARN_NOT_ACKNOWLEDGED` | 경고 확인 없음 (`details.items: [{ itemNo, ruleCodes }]`) |
 
 ### 6.4 제작 지시와 출력 파일
@@ -1673,7 +1735,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 
 고객·운영자·MES의 상태 변경 요청은 모두 `POST /orders/{orderNo}/status-events` 하나로 보내고, 이 순서로 판단한다.
 
-공통 처리 순서: 인증·허용 범위(`403 FORBIDDEN`) → 소유·관계(남의 것·MES 조회 범위 밖은 `404`) → 멱등성 → 요청 검증(`400 VALIDATION_FAILED`) → 상태 검사. 아래는 상태 검사부터의 순서다.
+공통 처리 순서: 인증·허용 범위(`403 FORBIDDEN`) → 소유·관계(남의 것·MES 조회 범위 밖은 `404`) → 멱등성 → 요청 검증(`400 VALIDATION_FAILED`) → 상태 검사. 단 이 주문의 품목이 아닌 번호(`itemNos`)는 멱등성 확인 전에 `400`이다. 아래는 상태 검사부터의 순서다.
 
 1. **요청 가능한 상태인지** — 고객은 `CANCELLED`만, MES는 `PRINTING`·`COMPLETED`·`SHIPPED`만. 아니면 `403 FORBIDDEN`, 기록 없음 (인증·허용 범위 단계). 단 MES의 `RECEIVED`·`REVIEWING`·`QUEUED`(되돌림)는 2단계에서 `409`
 2. **상태 검사** — 아래면 `409`, 기록 없음
@@ -1694,7 +1756,9 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 
 - 앞 이벤트가 성공 응답을 받은 뒤 다음 이벤트를 보낸다
 - `PRINTING`이 `201` 또는 `200 DUPLICATE`를 받은 뒤에만 실제 출력을 시작한다. `LATE`면 출력하지 않는다
-- 시계를 서버와 맞춘다(NTP). `occurredAt`이 주문의 마지막 적용 시각보다 이르면 `LATE`라서, MES 시계가 늦으면 운영자가 방금 바꾼 상태 바로 뒤의 보고(예: `QUEUED` 직후 `PRINTING`)도 `LATE`가 되어 출력하지 못한다
+- 시계를 서버와 맞춘다(NTP). 늦어도 앞서도 안 된다. 서버 시각 + 5분까지 받는 것은 `400` 기준일 뿐, 그 안의 오차에서 `LATE` 판정이 맞는다는 뜻이 아니다
+  - 늦으면: `occurredAt`이 주문의 마지막 적용 시각보다 이르면 `LATE`라서, 운영자가 방금 바꾼 상태 바로 뒤의 보고(예: `QUEUED` 직후 `PRINTING`)도 `LATE`가 되어 출력하지 못한다
+  - 앞서면: 운영자 전이·되돌림은 마지막 적용 시각을 서버 시각으로 다시 정한다. 앞선 시각으로 보고한 뒤 운영자가 되돌리면 마지막 적용 시각이 그 보고들보다 이르게 되어, 1차 출력의 늦은 `PRINTING`이 `LATE`가 아니라 `201`로 적용되고 늦은 `COMPLETED`는 `409`를 받는다
 - 재전송 응답(`Idempotent-Replayed: true`)을 받았으면 출력 전에 `GET /orders/{orderNo}`로 현재 상태·`remakeCount`를 확인한다
 - 재제작은 주문이 `GET /orders?status=QUEUED`에 다시 나타나는 것으로 안다
 
@@ -1702,6 +1766,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 
 보내는 때: 주문 접수, 결제 확인, 첫 `PRINTING`, 첫 `COMPLETED`, 출고, 취소·반려, 환불 완료, 고객 귀책 재제작 안내와 그 추가 청구 입금 확인, 견적 검토 결과(승인·조정·반려, 4.14. 조정 메일은 새 리비전 금액과 조정 사유).
 되돌림 자체, 중복·늦은 이벤트로는 보내지 않는다.
+주문의 진행 알림 동의(`orders.status_notifications`)가 false면 첫 `PRINTING`·첫 `COMPLETED`·출고 메일은 만들지 않는다. 나머지(접수·결제·취소·반려·환불·재제작 안내)는 거래 안내라 동의와 상관없이 보낸다 (S15P31D110-287).
 
 ### 6.10 재주문 (P1)
 
@@ -1785,6 +1850,15 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 | `created_at` | timestamptz | |
 | `sent_at` | timestamptz | |
 
+#### `notification_documents` — 메일에 붙인 PDF 저장본 (S15P31D110-362)
+
+| 컬럼 | 타입 | 설명 |
+|---|---|---|
+| `notification_id` | uuid PK, FK → notifications (`ON DELETE CASCADE`) | 알림 1건에 파일 1개 |
+| `file_name` | varchar(80) | `quote-{quoteNo}-r{revisionNo}.pdf`·`order-{orderNo}.pdf` (조회 API와 같은 이름) |
+| `content` | bytea | 보낸 PDF 그대로 |
+| `created_at` | timestamptz | 30일 뒤 정리 기준 (인덱스) |
+
 #### `daily_sequences` — 업무일자별 번호 카운터
 
 | 컬럼 | 타입 | 설명 |
@@ -1801,7 +1875,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 - `scopes`로 허용 행위를 나눈다
 - 외부 시스템이 볼 수 있는 주문은 `production_started_at`이 있는 주문만이다 (한 번이라도 제작 대기가 된 주문, 취소 포함)
 - 서버가 쿼리와 상관없이 이 범위를 고정한다
-- 응답에는 제작 지시 필드만 담는다. 고객 개인정보(이름·연락처·회사·이메일)는 뺀다
+- 응답에는 제작 지시 필드만 담는다. 고객 개인정보(이름·연락처·이메일)는 뺀다
 - 상태 이력은 제작 단계 이후 이벤트만 준다. `reason`은 마스킹하고 `actor_user_id`는 뺀다
 - 검색어(`q`)는 주문·품목 번호로만 찾는다
 - 상태 변경 경로는 `POST /orders/{orderNo}/status-events` 하나뿐. 본문은 `{toStatus, reason, occurredAt, source}`
@@ -1820,10 +1894,11 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 
 **정합성과 시간 제한**
 - 정합성은 3번(`owner_token` 조건부 갱신이 0행이면 업무 트랜잭션 전체 롤백)이 보장한다
-- 보조 장치: 멱등성 키를 쓰는 요청은 키를 넣은 시점부터 요청 전체에 처리 시간 제한을 `locked_until`보다 짧게 둔다 → 키를 넘겨받는 일 자체를 줄임
-  - 애플리케이션 타임아웃
-  - PostgreSQL 17이면 업무 트랜잭션에 `SET LOCAL transaction_timeout`도
-- `statement_timeout`은 문장 하나만 제한하므로 정합성 근거가 아니다
+- 보조 장치: 멱등성 키를 쓰는 요청은 업무 트랜잭션에 처리 시간 제한을 `locked_until`보다 짧게 둔다 → 키를 넘겨받는 일 자체를 줄임
+  - 업무 트랜잭션에 조건 없이 `statement_timeout`·`idle_in_transaction_session_timeout`을 각 30초로 건다(`set_config(..., true)`, 그 트랜잭션에만) < 점유 `locked_until` 60초. 키가 선택인 요청에 키가 없어도 같은 제한을 건다 (잠금을 쥔 채 무한정 기다리지 않게)
+  - 운영 DB가 PostgreSQL 15라 트랜잭션 전체 제한(`transaction_timeout`, 17부터)은 쓰지 않는다. 문장 하나와 문장 사이 대기만 제한하므로 짧은 문장이 이어지면 전체가 60초를 넘을 수 있다
+  - 애플리케이션 타임아웃은 없다
+- 시간 제한은 정합성 근거가 아니다. 전체가 점유 기한을 넘어 다른 요청이 키를 넘겨받아도 3번에서 롤백된다
 
 | 코드 | 언제 |
 |---|---|
@@ -1885,6 +1960,14 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 - 재제작 추가 청구액이 0원이면 입금 안내 없이 새 예상 납기만 보낸다
 - 제목은 `[flickdone] …`, 본문 끝에 주문·견적 화면 링크(`APP_ORIGIN` + `/orders/{orderNo}`·`/quotes/{quoteNo}`). 운영자 메모(`resolution_note`)는 넣지 않는다
 
+**PDF 첨부 (기업 추가 요구, S15P31D110-362)**
+- 견적 검토 승인·조정(`QUOTE_APPROVED`·`QUOTE_ADJUSTED`)에는 견적서, 주문 접수(`ORDER_RECEIVED`)에는 주문서를 붙인다. 반려·결제 확인·진행 알림·비밀번호 재설정·초대 메일은 붙이지 않는다
+- 파일은 조회 API(`GET /quotes/{quoteNo}/pdf`·`GET /orders/{orderNo}/pdf`)와 같은 내용·이름이다. 견적서는 알린 리비전이 지금도 현재 리비전이고 가격이 확정됐을 때만 붙이고, 그사이 견적이 바뀌었으면 첨부 없이 보낸다
+- 처음 보낼 때 만들어 `notification_documents`에 저장한 뒤 보낸다. 재시도는 저장본을 그대로 보낸다 → 고객이 받는 파일(출력일 포함)이 바뀌지 않음
+- 저장은 내 점유(`status = 'SENDING' AND send_token = :mine`)인 알림 행을 `FOR SHARE`로 잠근 채 한다. 탈퇴가 먼저 취소했으면 저장하지 않는다
+- 저장본은 만든 지 30일 뒤 매일 정리 작업이 지운다(첫 회차는 서버 시작 1분 뒤). 탈퇴하면 바로 지운다(5.11)
+- PDF를 만들거나 저장하다 난 오류는 그 알림의 실패(`last_error = ATTACHMENT_FAILED <코드>`)로 기록하고 1분 뒤 다시 보낸다. 2번째 시도에서도 실패하면 첨부 없이 보낸다 → 입금 안내가 든 주문 접수 메일이 PDF 때문에 막히지 않음 (MR !358 리뷰)
+
 **중복 발송**
 - 동시 발송은 막고 중복은 최소화한다
 - 메일을 보낸 직후 결과를 기록하기 전에 발송기가 죽거나 그 기록이 DB 오류로 실패하면, 점유 만료 뒤 다시 보낼 수 있다
@@ -1903,7 +1986,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 
 ### 7.5 화면 알림 (SSE)
 
-- 분석 완료뿐 아니라 검토 결과·만료·주문 변경 등 모든 `QUOTE_UPDATED` 신호를 `pg_notify('quote_events', quoteNo)` 한 채널로 보낸다
+- 분석 완료뿐 아니라 검토 결과·만료·주문 변경·AI DFM 설명 저장(4.12) 등 모든 `QUOTE_UPDATED` 신호를 `pg_notify('quote_events', quoteNo)` 한 채널로 보낸다
 - 모든 API 인스턴스가 받아 자기에게 연결된 SSE에만 전달한다
 - 신호는 쓰는 트랜잭션 안에서 보내 커밋될 때만 전달된다(롤백된 요청은 신호 없음). 한 트랜잭션의 같은 신호는 하나로 합쳐진다
 - SSE는 30초마다 주석 줄로 연결을 유지하고(nginx 읽기 제한 130초), 서버가 꺼질 때는 HTTP 서버를 닫기 전에 스트림을 끝낸다
@@ -2020,10 +2103,12 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 - 활성 재질과 활성 장비가 각각 1개 이상이다
 - `PRICING.default_machine_code`가 활성 장비이다
 - 그 장비의 `default_layer_height_mm`이 `layer_heights_mm`에 있다
+- 모든 활성 재질에 그 장비와 겹치는 레이어 두께가 1개 이상 있다 (8.5)
+- `RAG.default_when_no_match`가 `clamp_min` 이상 `clamp_max` 이하다 (일치 이력이 없을 때 이 값을 그대로 쓰므로)
 
 ### 8.3 정책 설정 키 (`policy_settings`)
 
-값은 모두 더미 `pricing_policy.json`의 기본값으로 시작하고 백오피스에서 수정한다.
+값은 더미 `pricing_policy.json`의 기본값으로 시작하고 백오피스에서 수정한다. 더미에 없는 `nesting_gap_mm`·`resin_tank_mm3`·`reply_target_business_hours`·`dimension_tolerance`·휴일·`auto_queue_on_paid`는 설계값(`DESIGN_DEFAULTS`)으로 시작한다.
 
 - `PRICING`
   - 마진율 0.35
@@ -2041,7 +2126,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
   - `min_wall_fail_mm` 0.4 (전역 FAIL 기준. WARN은 재질별 `min_wall_mm`)
   - `min_feature_warn_mm` 0.3
   - `overhang_warn_ratio` 0.3
-  - 빌드 크기 초과·메시 오류·밀폐 공동 판정값
+  - 이 셋뿐이다. 빌드 크기 초과·메시 오류·밀폐 공동은 정책 값 없이 장비 빌드 크기·분석 결과로 판정한다
 - `REVIEW`
   - 검토 조건 임계값
     - `quote_total_krw_gte` 3,000,000. 견적서 합계 기준. 더미의 `order_amount_krw_gte`에서 가져옴
@@ -2051,7 +2136,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
   - 레진 탱크 용량 `resin_tank_mm3` 5,000,000
   - 주의·금지 키워드 `keywords`·`prohibited_keywords`
   - 검토 회신 목표 시간 `reply_target_business_hours`
-  - 사양서 치수 비교 허용 비율 `dimension_tolerance` (±10%)
+  - 사양서 치수 비교 허용 비율 `dimension_tolerance` (±10%). 축마다 max(0.5mm, 비율 × 파일 치수)까지 같은 크기로 본다
 - `CALENDAR`
   - 영업일 계산에 쓰는 휴일 목록
 - `ORDER`
@@ -2072,6 +2157,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 - 운영자 조정(`adjust`)의 옵션도 같은 검증을 한다
 - 고객 화면의 "고정밀(0.05mm)" 옵션은 그 재질이 0.05를 지원할 때만 보여 준다
 - 지원하지 않는 값을 보내면 `400 VALIDATION_FAILED`
+- 활성 재질은 선택 가능한 값이 1개 이상이어야 한다. 없으면 그 재질의 견적이 전부 실패하므로 정책 저장 때 `400`(`materials.<code>.secPerLayer`, 8.2)
 - 계산 순서는 [계산 공식](./pricing-formula.md)
 
 ## 9. DB 제약 모음
@@ -2085,10 +2171,12 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 | `analysis_jobs (file_id)` 부분 unique (`status IN ('QUEUED','RUNNING')`인 행만) | 파일당 진행 중 작업 1개 |
 | `quote_items (quote_id, item_no)` unique, `quote_revision_items (quote_revision_id, item_no)` unique. 주문 품목은 `order_items.item_no`가 전체 번호라 전역 unique | 견적·리비전·주문 안 품목 번호 중복 방지 |
 | `review_tasks (quote_id)` 부분 unique (`status = OPEN`인 행만) | 한 견적에 열린 검토는 1건만 |
+| `exhibits (number)` unique | 작품 번호 중복 방지(숨긴 작품 포함) |
 | `pricing_policies (status)` 부분 unique (`status = ACTIVE`인 행만) | 활성 정책은 최대 1개. 정확히 1개는 초기 데이터 입력과 정책 교체(이전 행 `RETIRED` + 새 행 `ACTIVE`)를 한 트랜잭션에서 처리해 보장 |
 | `refresh_tokens`, `user_tokens`, `guest_sessions`, `service_clients`의 `token_hash` unique | 토큰 조회·충돌 방지 |
 | `notifications (dedupe_key)` unique | 같은 알림 행 중복 생성 방지 (발송 중복은 7.4) |
 | `notifications (created_at, id)` 부분 인덱스 (`status IN ('PENDING','SENDING')`인 행만) | 발송기가 보낼 알림만 빠르게 찾음 (7.4 집기). 보낸 알림이 쌓여도 커지지 않음 |
+| `notification_documents (created_at)` | 30일 지난 PDF 저장본 정리 (7.4 PDF 첨부) |
 | `outbox_events (available_at)` 부분 인덱스 (`status = 'PENDING'`인 행만) | 발행기가 1초마다 보낼 행만 빠르게 찾음 (3.11 발행기). 보낸 행이 쌓여도 커지지 않음 |
 | `uploaded_files (deleted_at)` 부분 인덱스 (`deleted_at IS NOT NULL AND purged_at IS NULL`인 행만) | 원본 삭제 작업이 지울 파일만 빠르게 찾음 (1.3). 지운 파일이 쌓여도 커지지 않음 |
 | `quote_revisions (quote_id, id)` unique + `review_tasks`, `orders`의 `(quote_id, quote_revision_id)` → `quote_revisions (quote_id, id)` 복합 FK | 리비전이 실제로 그 견적에 속하는지 DB에서 보장 |
@@ -2101,7 +2189,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 | `quotes (spec_file_id)` unique (null 제외) | 사양서 파일은 견적 1건 전용 |
 | 견적 생성·품목 추가·가져오기 시 견적·품목 파일·사양서 소유자 일치 검증 | 소유가 갈리지 않음 |
 | `order_status_events` UPDATE·DELETE 차단 트리거 | append-only |
-| `model_jobs`: `kind = GENERATE`이면 `source_file_id` NULL, 아니면 NOT NULL (CHECK) | 생성은 원본 없이, 편집은 원본 파일과 함께 |
+| `model_jobs`: `kind = GENERATE`이면 `source_file_id`·`source_job_id` 둘 다 NULL, 아니면 둘 중 정확히 하나만 NOT NULL (CHECK 2개) | 생성은 원본 없이, 편집은 올린 파일 또는 다 만든 작업 하나를 원본으로 |
 | `model_jobs (customer_id)` 부분 unique (`status`가 `SUCCEEDED`·`FAILED`·`CANCELED`가 아닌 행만) | 고객당 진행 중 작업 1개 (GPU 1장을 나눠 씀) |
 
 ## 10. 자연어 3D 작업
@@ -2117,6 +2205,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 | `customer_id` | uuid FK `users` | 회원 고객만 |
 | `kind` | enum `model_job_kind` | `GENERATE`·`SHAPE_EDIT`·`PRECISE_EDIT` |
 | `source_file_id` | uuid FK `uploaded_files` | 편집 원본 `MODEL` 파일. 생성이면 NULL (CHECK) |
+| `source_job_id` | uuid FK `model_jobs` | 다 만든 내 작업의 결과(`result.stl`, mm)를 다시 고칠 때 그 원본 작업(178, 계약 8.2). 편집은 `source_file_id`와 이것 중 정확히 하나, 생성이면 둘 다 NULL (CHECK) |
 | `interpretation_id` | varchar(64) | AI 해석 추적용 |
 | `plan` | jsonb | 고객이 확정한 계획 (계약 3장 형식) |
 | `output` | jsonb | `maxDimensionMm`(생성), `minWallMm`(기본 0.6) |
@@ -2137,6 +2226,35 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 - Python CPU 워커는 별도 구독 `PUBSUB_MODEL_JOB_SUBSCRIPTION_ID`를 Pull한다. `attempts < 3`·마감 전 `WAITING_CPU`를 원자 점유하고 새 attempt/90초 점유/최초 started_at을 저장한다. 하트비트는 20초, 결과 저장은 같은 attempt·CPU_RUNNING·살아 있는 점유·마감 전 조건이다. 점유·단계·종료/재대기 커밋에서 `model_job_events`를 알리고 **DB 확정 후 ACK**한다.
 - 일시 오류는 같은 SQL 문장에서 작업을 재대기시키고 outbox `PENDING`·1분 뒤 발행을 기록한다. 재예약 표시는 이미 배달된 중복 메시지도 즉시 재점유하지 못하게 한다. 로컬 개발 모드는 outbox의 발행 상태/횟수/발행 시각을 유지하고 예약 시각·오류만 갱신한다. 마이그레이션은 추가하지 않았다.
 - 감시기(15초): 접수 후 30분 넘김 → `TIMEOUT`, 점유 기한 + 15초 지남 + 3회 실행 → `WORKER_LOST`, 점유 기한 + 15초 지남 + 시도 남음 → 대기로 되돌림(CPU였으면 같은 문장에서 outbox를 다시 `PENDING`). [API 14.2](./api.md)
-- 접수 때 GPU 대기열(`WAITING_GPU`+`GPU_RUNNING`)이 10건이면 생성·형태 편집을 거절한다(`429`, `QUEUE_FULL`).
+- 접수 때 GPU 대기열(`WAITING_GPU`+`GPU_RUNNING`)이 10건이면 생성·형태 편집을 거절한다(`429 RATE_LIMITED`, `details.reason: QUEUE_FULL`·`details.queued`).
 - 상태·진행 단계가 바뀌면 `pg_notify('model_job_events', public_id)`. 고객 SSE(`GET /model-jobs/{jobId}/events`)가 받는다.
 - 결과 파일은 Object Storage `model-jobs/{publicId}/{attemptId}/…`에 두고 DB에는 키만 둔다(시도별로 섞이지 않게). 고객이 확정하면 `result.stl`을 새 `MODEL` 파일로 등록한다(원본을 덮어쓰지 않음, 175).
+
+## 11. 작품 안내·주문
+
+구현: S15P31D110-304·359. 정의서 밖 추가 기능. 번호로 작품 설명과 녹음을 듣고, 사진·3D 모델을 보고, 회원 고객은 기본 조건으로 견적을 만든다([API 15장](./api.md#15-작품-안내주문)). 견적·주문 테이블과 외래 키로 잇지 않는다: 주문하기는 모델을 고객 `uploaded_files` 행으로 복사해 보통 견적을 만든다.
+
+### 11.1 `exhibits`
+
+| 컬럼 | 타입 | 설명 |
+|---|---|---|
+| `id` | uuid PK | UUIDv7 |
+| `public_id` | varchar(24) unique | `exh_…` 운영 API용 |
+| `number` | int unique | 작품 번호 1~9999(앱 검증). 숨긴 작품 번호도 다시 쓰지 않는다 |
+| `title` | varchar(200) | |
+| `artist` | varchar(100) | 작가(앱 검증 1~100자). 작자 미상이면 NULL (S15P31D110-374) |
+| `description` | text | 설명 글(앱 검증 5000자) |
+| `audio_key` | varchar(64) | Object Storage `exhibits/<32자리 16진수>.mp3`. 아직 안 올렸으면 NULL |
+| `image_key` | varchar(64) | 사진 1장 `exhibits/<32자리 16진수>.jpg\|png\|webp`. NULL이면 없음 |
+| `model_key` | varchar(64) | 3D 모델 `exhibits/<32자리 16진수>.stl\|obj`(mm, 출력 크기 그대로). NULL이면 주문 불가 |
+| `default_material_code` | varchar(32) | 주문하기 기본 재질. NULL이면 기본 조건 없음(주문 불가). 저장 때 활성 정책으로 검사, 외래 키 없음 |
+| `default_finish_codes` | varchar(32)[] | 기본 선택 후공정(필수 후공정 제외), 기본 `{}` |
+| `default_layer_height_mm` | numeric(4,2) | NULL이면 장비 기본값 |
+| `rights_note` | text | 저작권 확인 근거 |
+| `rights_confirmed_at` | timestamptz | 저작권 확인 시각. NULL이면 주문 불가 |
+| `hidden_at` | timestamptz | 숨긴 시각. NULL이면 공개. 물리 삭제 대신 쓴다 |
+| `created_at`·`updated_at` | timestamptz | |
+
+- 음성·사진·모델은 서명 PUT으로 최종 키에 바로 올린다(복사 없음). `complete`가 형식·크기를 확인한 뒤에만 `*_key`를 바꾼다.
+- `exhibits/`는 고아 객체 정리(3.14) 접두어가 아니다. 연결하지 않은 업로드와 교체된 옛 파일은 남는다.
+- 주문하기는 `model_key`를 `files/…`로 복사해 고객 `uploaded_files` 행(`upload_key` = 원본 `model_key`)을 만든다. 같은 고객·같은 `model_key`의 지우지 않은 행이 있으면 다시 쓴다(고객·모델별 advisory lock으로 직렬화). 지워질 수 있는 것은 고객 복사본뿐이고 작품 원본은 그대로다.

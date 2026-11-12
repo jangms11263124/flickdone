@@ -114,6 +114,108 @@ describe('Jira 99 수동 결제 확인 — 실제 JWT·PostgreSQL·HTTP', () => 
     },
   );
 
+  describe('결제 확인 뒤 자동 제작 대기 (ORDER.auto_queue_on_paid, S15P31D110-282)', () => {
+    const setAutoQueue = (on: boolean) =>
+      context.db
+        .insert(s.policySettings)
+        .values({ key: 'ORDER', value: { auto_queue_on_paid: on } })
+        .onConflictDoUpdate({
+          target: s.policySettings.key,
+          set: { value: { auto_queue_on_paid: on } },
+        });
+    afterEach(() => setAutoQueue(false));
+
+    it('켜져 있으면 RECEIVED 주문을 시스템이 REVIEWING을 거쳐 QUEUED로 넘긴다', async () => {
+      await setAutoQueue(true);
+      const f = await fixture();
+      const before = await state(f);
+      const response = await send(f, body()).expect(201);
+      expect(orderPaymentResponseSchema.parse(response.body).status).toBe(
+        'QUEUED',
+      );
+      const after = await state(f);
+      expect(after.order).toMatchObject({
+        status: 'QUEUED',
+        paymentStatus: 'PAID',
+      });
+      expect(after.order?.productionStartedAt).not.toBeNull();
+      expect(after.events.slice(before.events.length)).toMatchObject([
+        {
+          fromStatus: 'RECEIVED',
+          toStatus: 'REVIEWING',
+          applied: true,
+          actorType: 'SYSTEM',
+          actorUserId: null,
+        },
+        {
+          fromStatus: 'REVIEWING',
+          toStatus: 'QUEUED',
+          applied: true,
+          actorType: 'SYSTEM',
+          actorUserId: null,
+        },
+      ]);
+    });
+
+    it('이미 REVIEWING이면 QUEUED 이벤트 하나만 남긴다', async () => {
+      await setAutoQueue(true);
+      const f = await fixture();
+      await transition(context, f, f.staff.authorization).expect(201);
+      const before = await state(f);
+      await send(f, body()).expect(201);
+      const after = await state(f);
+      expect(after.order?.status).toBe('QUEUED');
+      expect(after.events.slice(before.events.length)).toMatchObject([
+        { fromStatus: 'REVIEWING', toStatus: 'QUEUED', actorType: 'SYSTEM' },
+      ]);
+    });
+
+    it.each([
+      ['설정이 꺼져 있으면', false, () => Promise.resolve()],
+      [
+        '주문에 검토 표시가 있으면',
+        true,
+        async (f: Awaited<ReturnType<typeof fixture>>) => {
+          await context.db
+            .update(s.orders)
+            .set({ reviewFlags: ['DUE_DATE_AT_RISK'] })
+            .where(eq(s.orders.id, f.orderId));
+        },
+      ],
+      [
+        '견적이 검토를 거쳤으면',
+        true,
+        async (f: Awaited<ReturnType<typeof fixture>>) => {
+          const [order] = await context.db
+            .select()
+            .from(s.orders)
+            .where(eq(s.orders.id, f.orderId));
+          await context.db.insert(s.reviewTasks).values({
+            id: randomUUID(),
+            publicId: `rvw_${randomUUID().slice(0, 8)}`,
+            quoteId: order!.quoteId,
+            quoteRevisionId: order!.quoteRevisionId,
+            status: 'APPROVED',
+            reasons: [{ code: 'HIGH_AMOUNT' }],
+          });
+        },
+      ],
+    ])('%s 그대로 둔다', async (_label, on, prepare) => {
+      await setAutoQueue(on);
+      const f = await fixture();
+      await prepare(f);
+      const before = await state(f);
+      const response = await send(f, body()).expect(201);
+      expect(orderPaymentResponseSchema.parse(response.body).status).toBe(
+        'RECEIVED',
+      );
+      const after = await state(f);
+      expect(after.order?.status).toBe('RECEIVED');
+      expect(after.order?.productionStartedAt).toBeNull();
+      expect(after.events).toEqual(before.events);
+    });
+  });
+
   it('명시적 ORDER·공백 제거와 검토 상태 유지', async () => {
     const f = await fixture();
     await transition(context, f, f.staff.authorization).expect(201);

@@ -18,7 +18,7 @@ import {
   varchar,
   type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
-import { createdAt, id, ts } from './common';
+import { bytea, createdAt, id, ts } from './common';
 import {
   actorType,
   eventSource,
@@ -71,12 +71,34 @@ export const orders = pgTable(
     currency: varchar({ length: 3 }).notNull().default('KRW'),
     reviewFlags: jsonb().$type<string[]>().notNull().default([]), // DUE_DATE_AT_RISK
     leadTimeBusinessDays: integer(),
+    // 무통장 입금 기한(KST 날짜, 그날 23:59:59까지). 주문 때 달력으로 정해 저장한다 → 달력이 바뀌어도 그대로.
+    // 이 칸이 생기기 전 주문은 null이고 조회 때 같은 규칙으로 계산한다
+    paymentDueDate: date({ mode: 'date' }),
     dfmWarnAcknowledgedAt: ts(), // 고객이 DFM WARN을 확인하고 주문한 시각. WARN이 없으면 null (정의서 8.3)
+    // 05-3 주문 정보 (S15P31D110-287). 지금은 선택 — 보내면 받는 분·연락처·우편번호·주소는 함께, 배송 개인정보 동의 시각 필수.
+    // 탈퇴하면 배송 칸만 지우고 동의 시각은 남긴다 (ERD 5.11)
+    recipientName: varchar({ length: 50 }),
+    recipientPhone: varchar({ length: 20 }),
+    shippingPostalCode: varchar({ length: 5 }),
+    shippingAddress1: varchar({ length: 200 }),
+    shippingAddress2: varchar({ length: 200 }),
+    shippingNote: varchar({ length: 200 }), // 배송 요청
+    shippingPrivacyAgreedAt: ts(),
+    // 진행 알림(출력 시작·제작 완료·출고) 수신 동의. 주문 접수·결제·환불·재제작 청구·취소·반려 메일은 거래 안내라 동의와 상관없이 보낸다
+    statusNotifications: boolean().notNull().default(true),
     createdAt: createdAt(),
     updatedAt: ts().notNull().defaultNow(),
   },
   (t) => [
     index('orders_customer_id_idx').on(t.customerId),
+    check(
+      'orders_shipping_complete',
+      sql`(${t.recipientName} IS NULL) = (${t.recipientPhone} IS NULL)
+        AND (${t.recipientName} IS NULL) = (${t.shippingPostalCode} IS NULL)
+        AND (${t.recipientName} IS NULL) = (${t.shippingAddress1} IS NULL)
+        AND (${t.recipientName} IS NOT NULL OR (${t.shippingAddress2} IS NULL AND ${t.shippingNote} IS NULL))
+        AND (${t.recipientName} IS NULL OR ${t.shippingPrivacyAgreedAt} IS NOT NULL)`,
+    ),
     foreignKey({
       name: 'orders_quote_revision_fk',
       columns: [t.quoteId, t.quoteRevisionId],
@@ -232,6 +254,23 @@ export const notifications = pgTable(
       .on(t.createdAt, t.id)
       .where(sql`${t.status} IN ('PENDING', 'SENDING')`),
   ],
+);
+
+/**
+ * 메일에 붙인 PDF 저장본 (ERD 7.4 첨부, S15P31D110-362). 처음 보낼 때 만들고, 재시도·재발송은 이 파일을 그대로 보낸다.
+ * 30일 뒤 매일 정리, 회원 탈퇴 때 바로 지운다(받는 분 이름이 들어 있음)
+ */
+export const notificationDocuments = pgTable(
+  'notification_documents',
+  {
+    notificationId: uuid()
+      .primaryKey()
+      .references(() => notifications.id, { onDelete: 'cascade' }),
+    fileName: varchar({ length: 80 }).notNull(),
+    content: bytea().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('notification_documents_created_at_idx').on(t.createdAt)],
 );
 
 /** ERD 7장 발번: KST 업무일자별 카운터 (upsert … RETURNING) */

@@ -16,9 +16,10 @@ const FIXED_CODES = new Set([
   'THICKENED',
   'SCALED_TO_FIT',
   'LOOSE_PARTS_REMOVED',
+  'HOLLOW_FILLED',
 ]);
 /** 출력물에 남는 조심할 점 */
-const CAUTION_CODES = new Set(['MULTIPLE_PARTS']);
+const CAUTION_CODES = new Set(['MULTIPLE_PARTS', 'OPENING_NOT_FORMED']);
 /** 확인 카드에서 이미 알린 안내라 결과에서는 되풀이하지 않는다 */
 const HIDDEN_CODES = new Set(['DIMENSIONS_APPROXIMATE']);
 
@@ -126,7 +127,8 @@ export function verdictLine(result: ModelJobResult): string {
     : '출력할 수 있는 모양이에요';
 }
 
-const oneDecimal = (value: number) => value.toFixed(1);
+/** 치수는 소수 한 자리 ("26.1", "5.0") */
+export const oneDecimal = (value: number) => value.toFixed(1);
 
 /**
  * 모델 칸 아래 치수 (와이어프레임 GenResult "크기 (mm) 26.1 × 22.4 × 40.0 · 부피 9.1 cm³ · 받침 필요 면 36%").

@@ -3,7 +3,11 @@ import { Check, Info, Sparkles, TriangleAlert } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { ModelJobResult } from '../api/model-jobs-api';
 import { formatElapsed } from '../utils/job-progress';
-import { resultChecks, type CheckTone } from '../utils/result-checks';
+import {
+  resultChecks,
+  type CheckTone,
+  type ResultCheck,
+} from '../utils/result-checks';
 
 /**
  * AI 대화에 남는 결과 카드 틀 (와이어프레임 GenResult "수정 1을 만들었어요 · 2분 31초", EditUploaded
@@ -61,6 +65,11 @@ const TONE_TEXT: Record<CheckTone, string> = {
   info: '안내: ',
 };
 
+/** 고객이 바란 것 말고 달라진 점: 자동으로 고친 것 · 조심할 점 · 그 밖의 안내 (출력 가능 판정과 확인하지 못함은 아니다) */
+const isChange = (check: ResultCheck) =>
+  check.key !== 'unmeasured' &&
+  !(check.key === 'verdict' && check.tone === 'ok');
+
 const TONE_CLASS: Record<CheckTone, string> = {
   ok: 'text-foreground',
   warn: 'text-warning',
@@ -69,15 +78,26 @@ const TONE_CLASS: Record<CheckTone, string> = {
 
 /**
  * 출력 가능 판정 · 자동으로 고친 것 · 조심할 점 · 확인하지 못한 항목 (계약 7.1 dfmPreview · warnings).
- * 색 말고도 아이콘 모양(체크 · 세모 · i)으로 나누고, 화면 읽기에는 "주의" · "안내"를 붙인다
+ * 색 말고도 아이콘 모양(체크 · 세모 · i)으로 나누고, 화면 읽기에는 "주의" · "안내"를 붙인다.
+ * changesOnly면 자동으로 고친 것 · 조심할 점만 보인다(올린 파일 고치기: 쓰면 다시 분석하므로 판정 · 확인하지 못함은 뺀다).
+ * 보일 줄이 없으면 그리지 않는다
  */
 export function ResultChecks({
   result,
+  changesOnly = false,
   className,
-}: Readonly<{ result: ModelJobResult; className?: string }>) {
+}: Readonly<{
+  result: ModelJobResult;
+  changesOnly?: boolean;
+  className?: string;
+}>) {
+  const checks = changesOnly
+    ? resultChecks(result).filter(isChange)
+    : resultChecks(result);
+  if (checks.length === 0) return null;
   return (
     <ul className={cn('grid gap-2 text-label', className)}>
-      {resultChecks(result).map((check) => (
+      {checks.map((check) => (
         <li
           key={check.key}
           className={cn('flex items-start gap-2', TONE_CLASS[check.tone])}

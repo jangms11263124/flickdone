@@ -4,6 +4,37 @@ const DB_URL = 'postgres://user:pass@localhost:5432/orinu';
 const JWT_SECRET = 'x'.repeat(32);
 
 describe('validateEnv', () => {
+  it('누적 제한은 기본 적용하며 해제는 명시적인 모드로만 허용한다', () => {
+    const base = { DATABASE_URL: DB_URL, JWT_SECRET };
+    expect(validateEnv(base).AI_MODEL_CALL_LIMIT_MODE).toBe('cumulative');
+    expect(
+      validateEnv({ ...base, NODE_ENV: 'production' }).AI_MODEL_CALL_LIMIT_MODE,
+    ).toBe('cumulative');
+    expect(
+      validateEnv({ ...base, AI_MODEL_CALL_LIMIT_MODE: 'unlimited' })
+        .AI_MODEL_CALL_LIMIT_MODE,
+    ).toBe('unlimited');
+    expect(
+      validateEnv({ ...base, AI_MODEL_CALL_LIMIT_MODE: '' })
+        .AI_MODEL_CALL_LIMIT_MODE,
+    ).toBe('cumulative');
+    expect(() =>
+      validateEnv({ ...base, AI_MODEL_CALL_LIMIT_MODE: 'unlimted' }),
+    ).toThrow(/AI_MODEL_CALL_LIMIT_MODE/);
+  });
+  it.each(['0', '-1', '1.5', 'Infinity', 'NaN'])(
+    '제한 해제 모드여도 유효하지 않은 상한 %s는 허용하지 않는다',
+    (value) => {
+      expect(() =>
+        validateEnv({
+          DATABASE_URL: DB_URL,
+          JWT_SECRET,
+          AI_MODEL_CALL_LIMIT_MODE: 'unlimited',
+          AI_MVP_MAX_MODEL_CALLS: value,
+        }),
+      ).toThrow(/AI_MVP_MAX_MODEL_CALLS/);
+    },
+  );
   it('CPU 토픽은 공통 인증을 요구하며 형상 분석 토픽과 분리한다', () => {
     const base = {
       DATABASE_URL: DB_URL,

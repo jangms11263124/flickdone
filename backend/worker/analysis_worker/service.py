@@ -3,16 +3,26 @@
 import logging
 from pathlib import Path
 import tempfile
+import time
 
+from .joblog import JobLog, error_fields, since
 from .lease import Lease
 from .models import LeaseLost, ParseFailure, WorkerError, analysis_key
 from .process import ANALYZER_RESERVE_SECONDS, MIN_ANALYZER_SECONDS, run_analyzer
-from .results import artifact_path, row_measurements, validate_measurements
+from .results import (
+    PIN_DEPENDENT_FIELDS,
+    artifact_path,
+    pin_split,
+    row_measurements,
+    validate_measurements,
+)
 
 logger = logging.getLogger(__name__)
 
 
 class AnalysisWorker:
+    name = "analysis"
+
     def __init__(
         self,
         repository,
@@ -33,12 +43,23 @@ class AnalysisWorker:
         self.execute, self.lease_factory = execute, lease_factory
 
     def handle(self, message):
+        log = JobLog(worker=self.name)
         try:
             request = message.request()
         except WorkerError:
             self.subscription.ack(message)
-            logger.warning("INVALID_MESSAGE")
+            log.warning("JOB_MESSAGE_INVALID")
             return "INVALID_MESSAGE"
+        log = log.bind(job=request.job_id)
+        log.info("JOB_RECEIVED")
+        try:
+            return self._handle(message, request, log)
+        except Exception as exc:
+            # ACK 전 중단: 메시지가 다시 배달된다. 루프의 WORKER_CYCLE_FAILED와 짝을 이룬다.
+            log.error("JOB_ABORTED", **error_fields(exc))
+            raise
+
+    def _handle(self, message, request, log):
         # Do not claim/ACK work for a different deployed analyzer. The BE watchdog owns expiry.
         if request.analyzer_version != self.analyzer_version:
             raise WorkerError("ANALYZER_VERSION_MISMATCH")
@@ -47,45 +68,97 @@ class AnalysisWorker:
             message
         )  # claim() commits before returning, including no-op delivery.
         if claim is None:
+            log.info("JOB_SKIPPED", reason="NOT_CLAIMABLE")
             return "SKIPPED"
+        log = log.bind(attempt=claim.attempt)
+        log.info("JOB_CLAIMED", format=claim.file_format, size_bytes=claim.size_bytes)
+        started = time.monotonic()
         try:
             with self.lease_factory(self.repository, claim) as lease:
-                return self._execute(claim, lease)
+                outcome, measurements = self._execute(claim, lease, log)
         except LeaseLost:
+            log.warning("JOB_FENCED", reason="LEASE_LOST", seconds=since(started))
             return "LEASE_LOST"
-        except ParseFailure:
-            return self._fail(claim, "ANALYZER_PARSE_ERROR", parse_error=True)
+        except ParseFailure as exc:
+            return self._fail(
+                claim, "ANALYZER_PARSE_ERROR", log, started, exc, parse_error=True
+            )
         except WorkerError as exc:
             # Only internal constant codes are persisted; adapters must not expose arbitrary exception text.
-            return self._fail(
-                claim,
-                exc.code if exc.code in SAFE_ERRORS else "WORKER_EXECUTION_FAILED",
-            )
-        except Exception:
-            return self._fail(claim, "WORKER_EXECUTION_FAILED")
+            code = exc.code if exc.code in SAFE_ERRORS else "WORKER_EXECUTION_FAILED"
+            return self._fail(claim, code, log, started, exc)
+        except Exception as exc:
+            return self._fail(claim, "WORKER_EXECUTION_FAILED", log, started, exc)
+        log.info(
+            "JOB_COMPLETED",
+            outcome=outcome,
+            seconds=since(started),
+            target=measurements["measuredTarget"],
+            repair=measurements["repairStatus"],
+        )
+        return outcome
 
-    def _fail(self, claim, code, *, parse_error=False):
+    def _fail(self, claim, code, log, started, exc, *, parse_error=False):
         try:
-            return self.repository.fail(claim, code, parse_error=parse_error)
+            status = self.repository.fail(claim, code, parse_error=parse_error)
         except LeaseLost:
+            log.warning("JOB_FENCED", reason="LEASE_LOST", seconds=since(started))
             return "LEASE_LOST"
+        cause = error_fields(exc)
+        del cause["code"]  # 저장한 코드만 남긴다(분석기 예외 문자열은 코드가 아니다)
+        if status == "FAILED":
+            log.error("JOB_FAILED", code=code, seconds=since(started), **cause)
+        else:
+            log.warning("JOB_RETRY", code=code, seconds=since(started), **cause)
+        return status
 
-    def _execute(self, claim, lease):
+    def _execute(self, claim, lease, log):
         with tempfile.TemporaryDirectory(prefix="mesh-worker-") as temporary:
             directory = Path(temporary)
             source = directory / f"source.{claim.file_format.lower()}"
-            digest = self.storage.download(
-                claim.request.storage_key, source, claim.size_bytes, lease.check
-            )
+            with log.stage("download"):
+                digest = self.storage.download(
+                    claim.request.storage_key, source, claim.size_bytes, lease.check
+                )
             key = analysis_key(digest, claim.request)
             self.repository.bind_source(claim, digest, key)
             previous = self.repository.reusable(key)
             if previous is not None:
-                self._reuse(claim, key, previous, lease)
-                return "REUSED"
+                with log.stage("reuse"):
+                    if previous["pin_split"] is None:
+                        self._fill_pin_split(claim, previous, source, directory, lease)
+                    measurements = self._reuse(claim, key, previous, lease)
+                return "REUSED", measurements
             # 자식을 띄우기 전에 한 번, 자식이 측정 함수를 부르기 직전에 다시 확인한다 (child.py)
             if lease.remaining() - ANALYZER_RESERVE_SECONDS < MIN_ANALYZER_SECONDS:
                 raise WorkerError("ANALYSIS_TIME_EXHAUSTED")
+            with log.stage("analyze"):
+                result = self.execute(
+                    self.analyzer,
+                    source,
+                    claim,
+                    directory,
+                    lease,
+                    lease.deadline - ANALYZER_RESERVE_SECONDS,
+                )
+            if result.get("analyzerVersion") != self.analyzer_version:
+                raise WorkerError("ANALYZER_VERSION_MISMATCH")
+            measurements = dict(validate_measurements(result))
+            with log.stage("upload"):
+                self._artifacts(claim, key, directory, measurements, lease)
+            lease.check()
+            self.repository.succeed(claim, key, measurements)
+            return "SUCCEEDED", measurements
+
+    def _fill_pin_split(self, claim, previous, source, directory, lease):
+        """저장 전 분석의 빈 pin_split만 다시 분석해 채운다 (S15P31D110-331).
+
+        같은 분석기·설정이라도 핀 분리는 기한 때문에 결과가 달라질 수 있다. 저장된 벽·미세 피처 값과
+        같을 때만 채운다(다르면 null로 두어 BE가 지금처럼 동의받음). 실패해도 재사용은 그대로 한다.
+        """
+        if lease.remaining() - ANALYZER_RESERVE_SECONDS < MIN_ANALYZER_SECONDS:
+            return
+        try:
             result = self.execute(
                 self.analyzer,
                 source,
@@ -95,12 +168,21 @@ class AnalysisWorker:
                 lease.deadline - ANALYZER_RESERVE_SECONDS,
             )
             if result.get("analyzerVersion") != self.analyzer_version:
-                raise WorkerError("ANALYZER_VERSION_MISMATCH")
-            measurements = dict(validate_measurements(result))
-            self._artifacts(claim, key, directory, measurements, lease)
-            lease.check()
-            self.repository.succeed(claim, key, measurements)
-            return "SUCCEEDED"
+                return
+            measurements = validate_measurements(result)
+        except LeaseLost:
+            raise
+        except Exception:
+            logger.warning("PIN_SPLIT_FILL_SKIPPED")
+            return
+        value = pin_split(measurements)
+        if value is None:
+            return
+        stored = row_measurements(previous)
+        if any(measurements.get(k) != stored[k] for k in PIN_DEPENDENT_FIELDS):
+            logger.warning("PIN_SPLIT_FILL_MISMATCH")
+            return
+        self.repository.fill_pin_split(claim, previous["id"], value)
 
     def _reuse(self, claim, key, previous, lease):
         request = claim.request
@@ -124,6 +206,7 @@ class AnalysisWorker:
                 self.storage.exists(measurements[field])
         lease.check()
         self.repository.succeed(claim, key, measurements, reused_id=previous["id"])
+        return measurements
 
     @staticmethod
     def _require_artifacts(claim, measurements, output, preview):

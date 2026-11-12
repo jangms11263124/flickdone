@@ -137,6 +137,7 @@ describe('검토 상세: 운영자용 정보', () => {
       measured,
       threshold,
       explanation: null,
+      explanationSource: 'DEFAULT' as const,
     });
     renderSelection(
       ready(
@@ -200,7 +201,7 @@ describe('검토 상세: 운영자용 정보', () => {
     expect(within(item(2)).getByText('가격 없음')).toBeTruthy();
     const price = part(2, '단가·원가');
     expect(price.textContent).toContain('자동으로 가격을 계산하지 못한 품목');
-    expect(price.textContent).toContain('조정에서 단가를 정해야 해요');
+    expect(price.textContent).toContain('품목 조정에서 가격을 확정해야 해요');
     expect(price.textContent).toContain('검토 후 확정');
     expect(price.textContent).not.toContain('0원');
     const analysis = part(2, '형상 분석');
@@ -337,6 +338,7 @@ describe('검토 상세: 처리 영역까지의 거리', () => {
     measured: 1,
     threshold: 2,
     explanation: null,
+    explanationSource: 'DEFAULT' as const,
   });
   const dfmOf = (no: number) =>
     part(no, 'DFM 규칙별 결과').querySelector('details');
@@ -548,7 +550,7 @@ describe('검토 처리 진입 영역', () => {
     expect(button('반려').disabled).toBe(false);
     expect(
       screen.getByText(
-        '품목 2에 가격이 없어 승인할 수 없어요. 조정에서 단가를 정해주세요.',
+        '품목 2에 가격이 없어 승인할 수 없어요. 품목 조정에서 가격을 확정해주세요.',
       ),
     ).toBeTruthy();
   });

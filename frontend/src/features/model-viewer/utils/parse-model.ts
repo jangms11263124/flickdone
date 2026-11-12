@@ -1,4 +1,4 @@
-import { BufferGeometry, Material, Mesh, Vector3 } from 'three';
+import { BufferGeometry, Material, Mesh, Texture, Vector3 } from 'three';
 import type { Object3D } from 'three';
 import {
   mergeGeometries,
@@ -6,11 +6,15 @@ import {
 } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { ViewerModel } from '../types';
 
-export type PreviewGeometry = { geometry: BufferGeometry };
+export type PreviewGeometry = {
+  geometry: BufferGeometry;
+  /** 정규화 전 파일 좌표의 크기(파일 단위). 서버 치수가 없을 때 고른 단위로 바닥 눈금을 깐다 (S15P31D110-370) */
+  sourceSize: { x: number; y: number; z: number };
+};
 const MAX_VERTICES = 6_000_000;
 
-/** OBJ의 여러 mesh를 하나로 합칩니다. MTL·텍스처 등 외부 파일은 요청하지 않습니다. */
-function objGeometry(root: Object3D): BufferGeometry {
+/** OBJ · GLB의 여러 mesh를 하나로 합칩니다. MTL·텍스처 등 외부 파일은 요청하지 않습니다. */
+function meshGeometry(root: Object3D): BufferGeometry {
   const parts: BufferGeometry[] = [];
   root.updateMatrixWorld(true);
   try {
@@ -40,7 +44,12 @@ function objGeometry(root: Object3D): BufferGeometry {
           ? child.material
           : [child.material];
         for (const material of materials) {
-          if (material instanceof Material) material.dispose();
+          if (!(material instanceof Material)) continue;
+          // GLB에 텍스처가 들어 있어도 쓰지 않으므로 함께 회수한다
+          for (const value of Object.values(material)) {
+            if (value instanceof Texture) value.dispose();
+          }
+          material.dispose();
         }
       }
     });
@@ -51,18 +60,26 @@ function objGeometry(root: Object3D): BufferGeometry {
 export async function parseModel(
   buffer: ArrayBuffer,
   format: ViewerModel['format'],
+  upAxis?: ViewerModel['upAxis'],
 ): Promise<PreviewGeometry> {
   let geometry: BufferGeometry;
   if (format === 'stl') {
     const { STLLoader } = await import('three/addons/loaders/STLLoader.js');
     geometry = new STLLoader().parse(buffer);
+  } else if (format === 'glb') {
+    // 말로 만든 결과의 출력될 모습(preview.glb, 회색). 한 파일 안에 모두 들어 있어 외부 주소를 부르지 않는다
+    const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+    const gltf = await new GLTFLoader().parseAsync(buffer, '');
+    geometry = meshGeometry(gltf.scene);
   } else {
     const { OBJLoader } = await import('three/addons/loaders/OBJLoader.js');
-    geometry = objGeometry(
+    geometry = meshGeometry(
       new OBJLoader().parse(new TextDecoder().decode(buffer)),
     );
   }
   try {
+    // CPU 결과 STL(Z-up)을 preview.glb와 같은 Y-up으로 표시한다. 출력 파일·측정값은 바꾸지 않는다.
+    if (upAxis === 'Z') geometry.rotateX(-Math.PI / 2);
     const position = geometry.getAttribute('position');
     if (!position || position.count < 3 || position.count % 3 !== 0) {
       throw new Error('INVALID_MODEL');
@@ -98,7 +115,7 @@ export async function parseModel(
     }
     geometry.computeVertexNormals();
     geometry.computeBoundingSphere();
-    return { geometry };
+    return { geometry, sourceSize: { x: size.x, y: size.y, z: size.z } };
   } catch (error) {
     geometry.dispose();
     throw error;

@@ -182,6 +182,20 @@ export async function startSession(
  */
 export async function signOut(leave?: () => void): Promise<void> {
   await requestLogout();
+  leaveSession(leave);
+}
+
+/**
+ * 탈퇴(DELETE /me)를 마친 뒤 이 탭과 다른 탭의 로그인을 끝내고 leave로 떠난다.
+ * 서버가 이미 토큰을 모두 폐기하고 refresh 쿠키를 지웠으므로 로그아웃 요청은 보내지 않는다.
+ * 화면 상태는 signOut(leave)처럼 그대로 둔다(비회원으로 먼저 바꾸면 내 정보 화면이 /login?next=로 보낸다)
+ */
+export function endWithdrawnSession(leave: () => void): void {
+  leaveSession(leave);
+}
+
+/** 서버에서 로그인이 끝난 뒤. 다른 탭도 함께 끝내고, leave가 있으면 토큰만 지운 채 떠난다 */
+function leaveSession(leave?: () => void): void {
   authChannel?.postMessage(SIGNED_OUT);
   if (!leave) {
     endLocalSession();
@@ -189,6 +203,51 @@ export async function signOut(leave?: () => void): Promise<void> {
   }
   setAccessToken(null);
   leave();
+}
+
+/**
+ * 내 정보를 고친 응답(PATCH /me)이나 다시 받은 GET /me로 화면의 사용자 정보를 바꾼다.
+ * 그사이 로그아웃했거나 다른 계정으로 로그인했으면 두지 않는다
+ */
+export function updateSessionUser(user: SessionUser): void {
+  const current = useSessionStore.getState();
+  if (
+    current.status !== 'authenticated' ||
+    current.user?.publicId !== user.publicId
+  ) {
+    return;
+  }
+  useSessionStore.setState({ user });
+}
+
+/**
+ * 내 정보 화면을 열 때 GET /me로 다시 받는다(다른 탭 · 기기에서 고쳤을 수 있다).
+ * 실패하면 보이던 정보를 둔다. 로그인이 끝났으면(refresh 401) onSessionExpired가 비회원으로 바꾼다
+ */
+export async function refreshSessionUser(signal?: AbortSignal): Promise<void> {
+  const before = useSessionStore.getState().user;
+  try {
+    const user = await fetchMe(signal);
+    // 기다리는 동안 내 정보를 고쳐 저장했으면 그 응답이 더 새롭다
+    if (useSessionStore.getState().user === before) updateSessionUser(user);
+  } catch {
+    // 위 설명대로 보이던 정보를 둔다
+  }
+}
+
+/**
+ * 지금 로그인이 아직 살아 있는지 서버에 다시 확인한다. 폐기됐으면(GET /me 401, refresh도 401) 비회원으로 바꾼다.
+ * 비밀번호 재설정을 마치면 서버가 그 계정의 로그인을 모두 폐기한다(docs/api.md 2장). 로그인한 채 그 계정을 재설정했으면
+ * 로그인 화면이 옛 상태를 보고 바로 다른 화면으로 보내지 않게 먼저 부른다. 다른 계정의 링크였으면 로그인은 그대로다.
+ * 연결 · 서버 오류면 상태를 그대로 둔다(다음 요청에서 다시 확인된다)
+ */
+export async function recheckSession(): Promise<void> {
+  if (useSessionStore.getState().status !== 'authenticated') return;
+  try {
+    await loadUser();
+  } catch {
+    // 위 설명대로 그대로 둔다
+  }
 }
 
 async function loadUser(): Promise<void> {

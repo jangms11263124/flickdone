@@ -178,7 +178,11 @@ export class QuotesController {
   }
 
   @Post(':quoteNo/finalize')
-  @ApiOperation({ summary: '견적 확정·리비전 저장 또는 운영자 검토 분기' })
+  @ApiOperation({
+    summary: '견적 확정·리비전 저장 또는 운영자 검토 분기',
+    description:
+      '결과가 운영자 검토면 acceptReview: true가 필요하다(없으면 409 REVIEW_CONFIRMATION_REQUIRED, 저장 안 함)',
+  })
   @ApiHeader({ name: 'Idempotency-Key', required: false })
   @ApiBody({ schema: openApiSchema(finalizeSchema) })
   @ApiResponse({
@@ -196,7 +200,7 @@ export class QuotesController {
     401: 'GUEST_SESSION_REQUIRED · UNAUTHORIZED · LOGIN_REQUIRED',
     403: 'FORBIDDEN',
     404: 'NOT_FOUND',
-    409: 'QUOTE_NOT_READY · QUOTE_NOT_EDITABLE · IDEMPOTENCY_KEY_REUSED · IDEMPOTENCY_KEY_IN_PROGRESS',
+    409: 'QUOTE_NOT_READY · QUOTE_NOT_EDITABLE · REVIEW_CONFIRMATION_REQUIRED (details.reviewNotice·reviewItemNos) · IDEMPOTENCY_KEY_REUSED · IDEMPOTENCY_KEY_IN_PROGRESS',
     410: 'FILE_DELETED',
     422: 'FILE_INVALID',
     503: 'POLICY_UNAVAILABLE',

@@ -42,15 +42,19 @@ Host *
 EOF
 # The app job verified/applied the matching schema before this optional worker job.
 ssh -F "$ssh_config" jump "test \"\$(cat d110-deploy/.deployed-pipeline)\" = '$release_pipeline'"
-ssh -F "$ssh_config" worker 'test -r d110-worker-deploy/analysis.env && test -r d110-worker-deploy/nl3d.env && docker info >/dev/null'
+ssh -F "$ssh_config" worker "python3 - worker '$environment'" \
+  < "$(dirname -- "${BASH_SOURCE[0]}")/check-deploy-target.py"
 image_dir="$HOME/d110-images/$CI_COMMIT_SHA/$release_pipeline/worker"
 mkdir -p "$image_dir"
+python3 infra/scripts/maintain-runner-storage.py --require-free
 docker build --progress=plain --build-arg PIP_CACHE_SCOPE=protected \
   -f backend/worker/Dockerfile -t "d110-cpu-worker:$image_tag" .
 docker save "d110-cpu-worker:$image_tag" | gzip > "$image_dir/cpu-worker-image.tar.gz.partial"
 mv "$image_dir/cpu-worker-image.tar.gz.partial" "$image_dir/cpu-worker-image.tar.gz"
+gzip -t "$image_dir/cpu-worker-image.tar.gz"
 (cd -- "$image_dir" && sha256sum cpu-worker-image.tar.gz > cpu-worker-image.tar.gz.sha256)
 printf 'd110-cpu-worker:%s\n' "$image_tag" > "$image_dir/cpu-worker-image.txt"
+docker image rm "d110-cpu-worker:$image_tag"
 remote_dir="d110-worker-deploy/releases/$CI_COMMIT_SHA/$release_pipeline"
 ssh -F "$ssh_config" worker "mkdir -p '$remote_dir'"
 scp -F "$ssh_config" "$image_dir/cpu-worker-image.tar.gz" \

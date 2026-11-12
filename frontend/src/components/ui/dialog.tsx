@@ -188,7 +188,11 @@ type DialogFooterProps = React.ComponentProps<'div'> & {
   divider?: boolean;
 };
 
-/** 하단 버튼. 오른쪽에 모이고 좁으면 줄을 바꾼다 */
+/**
+ * 하단 버튼. 넓은 화면에서는 오른쪽에 모이고, 휴대폰(md 미만)에서는 바로 놓인 버튼 · 링크가 줄을 같은 폭으로 나눈다
+ * (엄지가 닿는 넓은 누를 곳, -327). 글이 길어 한 줄에 안 들어가면 줄을 바꾼다.
+ * 금액 · 안내처럼 버튼이 아닌 것을 함께 두면 그것은 제 폭을 지킨다(05-2 조건 바꾸기)
+ */
 function DialogFooter({
   className,
   divider = false,
@@ -199,7 +203,7 @@ function DialogFooter({
     <div
       data-slot="dialog-footer"
       className={cn(
-        'mx-8 mb-8 flex shrink-0 flex-wrap items-center justify-end gap-3 pt-4 max-md:mx-6 max-md:mb-6',
+        'mx-8 mb-8 flex shrink-0 flex-wrap items-center justify-end gap-3 pt-4 max-md:mx-6 max-md:mb-6 max-md:[&>:is(a,button)]:flex-1',
         divider && 'mt-2 border-t',
         className,
       )}

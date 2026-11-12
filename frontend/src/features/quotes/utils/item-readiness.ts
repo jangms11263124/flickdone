@@ -106,9 +106,13 @@ export function readinessSummary(
     /** 예상 금액을 미리 계산할 수 있음: 준비된 파일이 있고 바꿔야 할 파일이 없다(있으면 미리보기 전체가 422 FILE_INVALID) */
     estimable: readyCount > 0 && toReplace.length === 0,
     /** 개수 말고 알릴 말이 있음. 모두 준비돼도 확인 실패 안내는 보여야 한다 */
-    hasNote: todo.length > 0,
-    text: [`준비된 파일 ${readyCount} / ${entries.length}`, ...todo].join(
-      ' · ',
-    ),
+    hasNote: todo.length > 0 || entries.length === 0,
+    // 파일이 없으면(마지막 파일을 뺌) 개수 대신 할 일만 (docs/screens.md 5장 56번)
+    text:
+      entries.length === 0
+        ? '파일을 올려주세요'
+        : [`준비된 파일 ${readyCount} / ${entries.length}`, ...todo].join(
+            ' · ',
+          ),
   };
 }

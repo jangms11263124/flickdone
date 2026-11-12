@@ -42,6 +42,8 @@ export function orderDetail(patch: Partial<OrderDetail> = {}): OrderDetail {
     updatedAt: '2026-10-21T01:00:00Z',
     unit: 'MM',
     paymentStatus: 'PAID',
+    paymentDueDate: '2026-10-23',
+    paymentOverdue: false,
     chargeAmount: 1_821_160,
     currency: 'KRW',
     quote: { quoteNo: 'Q-261020-0007', revisionNo: 1 },
@@ -52,6 +54,8 @@ export function orderDetail(patch: Partial<OrderDetail> = {}): OrderDetail {
     leadTimeBusinessDays: 6,
     reviewFlags: [],
     dfmWarnAcknowledgedAt: null,
+    shipping: null,
+    consents: { shippingPrivacyAgreedAt: null, statusNotifications: true },
     remakeCharge: {
       totalKrw: 0,
       vatKrw: 0,

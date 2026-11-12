@@ -1,0 +1,565 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import dynamic from 'next/dynamic';
+import Image from 'next/image';
+import Link from 'next/link';
+
+import { FlickdoneLogo } from '@/components/layout/flickdone-logo';
+import { useSession } from '@/features/auth/hooks/use-session';
+import { LOGIN_PATH } from '@/features/auth/utils/login-redirect';
+
+import type { SceneResult } from './ChamberScene';
+import styles from './StoryExperience.module.css';
+
+const QUOTE_START = '/quote/new';
+// 푸터 링크는 오리누 회사 사이트 푸터와 같다(그 사이트 메뉴 열은 이 서비스와 무관해 뺐다)
+const COMPANY_LINKS = [
+  { label: 'orinu.ai', href: 'https://orinu.ai' },
+  { label: 'LinkedIn', href: 'https://www.linkedin.com/company/orinu-ai/' },
+  { label: 'Instagram', href: 'https://www.instagram.com/orinu.ai/' },
+];
+const POLICY_LINKS = [
+  { label: '개인정보처리방침', href: 'https://orinu.org/ko/privacy' },
+  { label: '이용약관', href: 'https://orinu.org/ko/terms' },
+  { label: '접근성 선언', href: 'https://orinu.org/ko/accessibility' },
+];
+
+const SHOTS = [
+  {
+    title: '상상에서,\n실물까지.',
+    copy: '한 방울의 레진에서 시작되는 새로운 가능성.\n오리누와 아이디어가 완성되는 순간을 만나보세요.',
+    label: '시작',
+    p: 0,
+  },
+  {
+    title: '더 가까이,\n가능성의 안으로.',
+    copy: '차분하게 준비된 레진과 정밀한 움직임.\n새로운 형태를 만들기 위한 여정이 시작됩니다.',
+    label: '준비',
+    p: 0.25,
+  },
+  {
+    title: '한 층씩,\n더 선명하게.',
+    copy: '플랫폼이 내려가면 제작의 여정이 시작됩니다.\n작은 디테일이 하나의 형태를 이룹니다.',
+    label: '출력',
+    p: 0.45,
+  },
+  {
+    title: '설계가\n현실이 되는 순간.',
+    copy: '곡면의 흐름부터 안쪽의 빈 공간까지.\n화면 속 형태를 실물로 만나보세요.',
+    label: '완성',
+    p: 0.66,
+  },
+  {
+    title: '오롯이 남은,\n당신의 아이디어.',
+    copy: '장비 너머에 있는 것은, 만들고 싶었던 형태.\n이제 결과물에 집중해 보세요.',
+    label: '발견',
+    p: 0.83,
+  },
+  {
+    title: '다음 형태는,\n당신의 차례.',
+    copy: '시제품, 제품 목업, 그리고 새로운 조형물.\n만들고 싶은 아이디어를 파일로 들려주세요.',
+    label: '가능성',
+    p: 1,
+  },
+];
+const ChamberScene = dynamic(() => import('./ChamberScene'), { ssr: false });
+const clamp = (n: number) => Math.max(0, Math.min(1, n));
+const smooth = (n: number) => {
+  n = clamp(n);
+  return n * n * (3 - 2 * n);
+};
+const between = (p: number, a: number, b: number) => smooth((p - a) / (b - a));
+const chapterAt = (p: number) =>
+  p < 0.18 ? 0 : p < 0.36 ? 1 : p < 0.55 ? 2 : p < 0.74 ? 3 : p < 0.94 ? 4 : 5;
+// 각 장면이 화면에 오는 문서 스크롤 위치
+const stopsY = (section: HTMLElement | null, stage: HTMLElement | null) => {
+  if (!section) return null;
+  const top = section.getBoundingClientRect().top + window.scrollY,
+    run = section.offsetHeight - (stage?.offsetHeight ?? window.innerHeight);
+  return SHOTS.map((s) => Math.round(top + run * s.p));
+};
+const scrollMotion = (): ScrollBehavior =>
+  matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
+
+export function StoryExperience() {
+  const section = useRef<HTMLElement>(null),
+    stage = useRef<HTMLDivElement>(null),
+    progress = useRef(0),
+    meter = useRef<HTMLSpanElement>(null),
+    shown = useRef({ chapter: 0, moving: false });
+  const { status, user } = useSession();
+  // 로그인을 확인하는 동안과 로그인한 뒤에는 '로그인'을 두지 않는다(고객 머리글과 같다)
+  const guest = status !== 'loading' && !user;
+  const [chapter, setChapter] = useState(0),
+    [moving, setMoving] = useState(false),
+    [sceneStatus, setSceneStatus] = useState<SceneResult | 'loading'>(
+      'loading',
+    );
+  useEffect(() => {
+    // sync: 스크롤·크기 바꿈 이벤트에서만 true. 처음 한 번은 effect 안이라 flushSync를 쓸 수 없다
+    const update = (sync: boolean) => {
+      const el = section.current;
+      if (!el) return;
+      const p = clamp(
+        -el.getBoundingClientRect().top /
+          Math.max(
+            1,
+            el.offsetHeight -
+              (stage.current?.offsetHeight ?? window.innerHeight),
+          ),
+      );
+      progress.current = p;
+      const copyOpacity =
+        p < 0.82
+          ? 1
+          : p < 0.94
+            ? 1 - between(p, 0.82, 0.86)
+            : between(p, 0.94, 0.97);
+      const nextChapter = chapterAt(p),
+        nextMoving = copyOpacity < 0.05;
+      // 문구는 스크롤한 그 프레임에 바로 바꾼다. 미루면 링크로 맨 위에 올라왔을 때
+      // 한 프레임 동안 끝 장면 문구가 비친다.
+      if (
+        nextChapter !== shown.current.chapter ||
+        nextMoving !== shown.current.moving
+      ) {
+        shown.current = { chapter: nextChapter, moving: nextMoving };
+        const apply = () => {
+          setChapter(nextChapter);
+          setMoving(nextMoving);
+        };
+        if (sync) flushSync(apply);
+        else apply();
+      }
+      stage.current?.style.setProperty('--copy-opacity', String(copyOpacity));
+      stage.current?.style.setProperty(
+        '--device-opacity',
+        String(1 - between(p, 0.73, 0.81)),
+      );
+      if (meter.current) meter.current.style.transform = `scaleX(${p})`;
+    };
+    const onScroll = () => update(true);
+    update(false);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+    };
+  }, []);
+  // 여정 구간에서는 휠·스와이프·키 한 번에 장면 하나씩 넘긴다.
+  // 첫 장면 위, 마지막 장면 아래는 평소처럼 스크롤된다.
+  useEffect(() => {
+    const stops = () => stopsY(section.current, stage.current);
+    let lockUntil = 0,
+      lastWheel = 0,
+      prevWheel = 0,
+      pushed = 0,
+      stepped = false,
+      touchY: number | null = null,
+      touchFree = false,
+      fromBelow = false,
+      settleTimer = 0;
+    // dir 쪽으로 넘어갈 장면 위치. 여정 밖이면 null(평소 스크롤).
+    // reach는 이번 입력이 그냥 스크롤했을 때 움직일 거리.
+    const targetFor = (dir: 1 | -1, reach: number) => {
+      const ys = stops();
+      if (!ys) return null;
+      const y = window.scrollY,
+        first = ys[0],
+        last = ys[ys.length - 1];
+      if (dir > 0)
+        return y < first - 2 || y >= last - 2
+          ? null
+          : (ys.find((v) => v > y + 2) ?? null);
+      if (y <= first + 2) return null;
+      // 아래 안내에서 올라오다 여정에 닿으면 마지막 장면에 먼저 멈춘다.
+      if (y > last + 2) return y - reach <= last + 2 ? last : null;
+      return [...ys].reverse().find((v) => v < y - 2) ?? null;
+    };
+    const jump = (top: number) => {
+      stepped = true;
+      if (performance.now() < lockUntil) return;
+      lockUntil = performance.now() + 700;
+      window.scrollTo({ top, behavior: scrollMotion() });
+    };
+    const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || Math.abs(e.deltaY) < Math.abs(e.deltaX)) return;
+      const now = performance.now(),
+        unit =
+          e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1,
+        amount = Math.abs(e.deltaY * unit);
+      // 160ms 넘게 쉬면 새 손짓으로 본다.
+      if (now - lastWheel > 160) {
+        stepped = false;
+        prevWheel = 0;
+        pushed = 0;
+      }
+      // 트랙패드 관성은 값이 점점 작아진다. 손을 뗀 뒤 남은 움직임으로 장면을 더 넘기지 않는다.
+      const coasting =
+        amount < prevWheel || (amount === prevWheel && amount < 40);
+      lastWheel = now;
+      prevWheel = amount;
+      const busy = now < lockUntil,
+        top = targetFor(e.deltaY > 0 ? 1 : -1, amount);
+      if (top === null) {
+        // 06으로 넘긴 손짓의 남은 움직임은 삼켜 06에 머문다. 계속 굴리면 아래로 내려간다.
+        if (stepped && (busy || coasting)) e.preventDefault();
+        return;
+      }
+      e.preventDefault();
+      if (busy) {
+        pushed = 0;
+        return;
+      }
+      // 계속 굴리는 중이면 앞 장면으로 다 옮겨 간 뒤 다음 장면으로 이어 넘긴다.
+      if (stepped) {
+        if (coasting) return;
+        pushed += amount;
+        if (pushed < 100) return;
+      }
+      pushed = 0;
+      jump(top);
+    };
+    const onTouchStart = (e: TouchEvent) => {
+      touchY = e.touches[0].clientY;
+      stepped = false;
+      const ys = stops();
+      // 여정 아래에서 시작한 손짓은 브라우저 스크롤에 맡기되, 여정에 들어오면 06에서 멈춘다(holdAtLast).
+      touchFree = !ys || window.scrollY > ys[ys.length - 1] + 2;
+      fromBelow = !!ys && touchFree;
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      if (touchY === null || touchFree || e.touches.length > 1) return;
+      if (stepped) return e.preventDefault();
+      const dy = touchY - e.touches[0].clientY;
+      // 10px 전에는 탭일 수 있어 아무것도 하지 않는다(브라우저도 아직 스크롤 전).
+      if (Math.abs(dy) < 10) return;
+      const top = targetFor(dy > 0 ? 1 : -1, 0);
+      if (top === null) return;
+      e.preventDefault();
+      if (Math.abs(dy) >= 40) jump(top);
+    };
+    const onTouchEnd = () => {
+      touchY = null;
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+      const el = e.target instanceof Element ? e.target : null;
+      if (el?.closest('input, textarea, select, [contenteditable="true"]'))
+        return;
+      if (e.key === ' ' && el?.closest('button, a')) return;
+      const down =
+        e.key === 'ArrowDown' ||
+        e.key === 'PageDown' ||
+        (e.key === ' ' && !e.shiftKey);
+      const up = e.key === 'ArrowUp' || e.key === 'PageUp' || e.key === ' ';
+      if (!down && !up) return;
+      const top = targetFor(down ? 1 : -1, window.innerHeight);
+      if (top === null) return;
+      e.preventDefault();
+      stepped = false;
+      jump(top);
+    };
+    // 아래 안내에서 시작한 스와이프(손을 뗀 뒤 관성 포함)가 여정에 들어오면 06에 붙잡아 둔다.
+    // 스크롤 중인 touchmove는 막을 수 없어(cancelable=false) 스크롤 위치를 06으로 되돌린다.
+    // 문구가 06으로 그려지도록 진행도 계산(bubble 단계 scroll)보다 먼저 돈다(capture).
+    const holdAtLast = () => {
+      if (!fromBelow) return;
+      const ys = stops();
+      if (!ys) return;
+      const last = ys[ys.length - 1];
+      if (window.scrollY >= last - 2) return;
+      stepped = true;
+      window.scrollTo({ top: last, behavior: 'instant' });
+    };
+    // 스크롤바를 끌거나 관성으로 장면 사이에 멈추면 가장 가까운 장면에 맞춘다.
+    const settle = () => {
+      // 손을 뗀 뒤 스크롤이 끝나면 아래에서 올라온 손짓도 끝난 것이다.
+      if (touchY === null) fromBelow = false;
+      const ys = stops();
+      if (!ys || touchY !== null) return;
+      const y = window.scrollY;
+      if (y <= ys[0] + 2 || y >= ys[ys.length - 1] - 2) return;
+      const near = ys.reduce((a, b) =>
+        Math.abs(b - y) < Math.abs(a - y) ? b : a,
+      );
+      if (Math.abs(near - y) > 2)
+        window.scrollTo({ top: near, behavior: scrollMotion() });
+    };
+    const onScroll = () => {
+      window.clearTimeout(settleTimer);
+      settleTimer = window.setTimeout(settle, 180);
+    };
+    const hasScrollEnd = 'onscrollend' in window;
+    window.addEventListener('wheel', onWheel, { passive: false });
+    window.addEventListener('touchstart', onTouchStart, { passive: true });
+    window.addEventListener('touchmove', onTouchMove, { passive: false });
+    window.addEventListener('touchend', onTouchEnd);
+    window.addEventListener('touchcancel', onTouchEnd);
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('scroll', holdAtLast, {
+      capture: true,
+      passive: true,
+    });
+    if (hasScrollEnd) window.addEventListener('scrollend', settle);
+    else window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.clearTimeout(settleTimer);
+      window.removeEventListener('wheel', onWheel);
+      window.removeEventListener('touchstart', onTouchStart);
+      window.removeEventListener('touchmove', onTouchMove);
+      window.removeEventListener('touchend', onTouchEnd);
+      window.removeEventListener('touchcancel', onTouchEnd);
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('scroll', holdAtLast, { capture: true });
+      window.removeEventListener('scrollend', settle);
+      window.removeEventListener('scroll', onScroll);
+    };
+  }, []);
+  const go = (index: number) => {
+    const ys = stopsY(section.current, stage.current);
+    if (ys) window.scrollTo({ top: ys[index], behavior: scrollMotion() });
+  };
+  const shot = SHOTS[chapter],
+    finish = chapter === 5;
+  return (
+    <div className={styles.page}>
+      <a className={styles.skip} href="#make">
+        서비스 안내로 건너뛰기
+      </a>
+      <header className={styles.header}>
+        <a href="#top" className={styles.logoLink} aria-label="flickdone 홈">
+          <FlickdoneLogo className={styles.logo} />
+        </a>
+        <nav aria-label="주 메뉴">
+          <a href="#journey">출력의 여정</a>
+          <a href="#make">제작 안내</a>
+          <a href="#process">이용 방법</a>
+          <Link href="/orders">내 주문·견적</Link>
+          {guest && <Link href={LOGIN_PATH}>로그인</Link>}
+        </nav>
+        <Link className={styles.quoteButton} href={QUOTE_START}>
+          견적 시작하기 <span aria-hidden="true">↗</span>
+        </Link>
+      </header>
+      <main id="top">
+        <section
+          ref={section}
+          className={styles.journey}
+          id="journey"
+          aria-label="스크롤로 만나는 레진 출력의 여정"
+        >
+          <div ref={stage} className={styles.stage}>
+            <ChamberScene progress={progress} onReady={setSceneStatus} />
+            <div className={styles.cinemaShade} aria-hidden="true" />
+            <div
+              className={`${styles.story} ${finish ? styles.finish : ''}`}
+              key={chapter}
+              inert={moving}
+              aria-hidden={moving || undefined}
+            >
+              {chapter === 0 ? <h1>{shot.title}</h1> : <h2>{shot.title}</h2>}
+              <p className={styles.description}>{shot.copy}</p>
+              {chapter >= 4 && (
+                <Link className={styles.primary} href={QUOTE_START}>
+                  내 아이디어로 시작하기 <span aria-hidden="true">↗</span>
+                </Link>
+              )}
+            </div>
+            {sceneStatus === 'loading' && (
+              <div className={styles.loading}>
+                <i /> 장면을 준비하고 있습니다
+              </div>
+            )}
+            {sceneStatus === 'unsupported' && (
+              <div className={styles.error} role="status">
+                이 브라우저에서는 3D 장면을 표시할 수 없습니다.
+              </div>
+            )}
+            {sceneStatus === 'failed' && (
+              <div className={styles.error}>
+                장면을 불러오지 못했습니다.
+                <button onClick={() => location.reload()}>다시 불러오기</button>
+              </div>
+            )}
+            <div className={styles.stageBottom}>
+              <nav aria-label="장면 선택" className={styles.sceneNav}>
+                {SHOTS.map((s, i) => (
+                  <button
+                    key={s.label}
+                    aria-pressed={chapter === i}
+                    className={chapter === i ? styles.current : ''}
+                    onClick={() => go(i)}
+                  >
+                    <span>0{i + 1}</span>
+                    <span>{s.label}</span>
+                  </button>
+                ))}
+              </nav>
+            </div>
+            <div className={styles.progress}>
+              <span ref={meter} />
+            </div>
+          </div>
+        </section>
+        <section id="make" className={styles.make}>
+          <div className={styles.sectionIntro}>
+            <h2>
+              파일 속 가능성을,
+              <br />
+              <span>실물로 확인하세요.</span>
+            </h2>
+            <div>
+              아이디어를 검증하는 시제품부터
+              <br />
+              새로운 형태를 탐색하는 조형물까지.
+            </div>
+          </div>
+          <div className={styles.materialGrid}>
+            <figure className={styles.objectCard}>
+              <Image
+                src="/landing/05-object.png"
+                alt="곡면과 중앙의 빈 공간이 이어지는 무광 회색 조형물"
+                width={1670}
+                height={942}
+                unoptimized
+              />
+            </figure>
+            <div className={styles.detailList}>
+              <article>
+                <span>01</span>
+                <div>
+                  <h3>형태를 검증하는 시제품</h3>
+                  <p>
+                    화면에서 확인하기 어려운 곡면과 비율을 실물로 살펴보세요.
+                  </p>
+                </div>
+              </article>
+              <article>
+                <span>02</span>
+                <div>
+                  <h3>용도에 맞춘 제작 조건</h3>
+                  <p>원하는 재질과 수량, 후처리 요청을 함께 정리합니다.</p>
+                </div>
+              </article>
+              <article>
+                <span>03</span>
+                <div>
+                  <h3>파일 하나로 시작하는 과정</h3>
+                  <p>
+                    STL·OBJ 파일과 아이디어를 준비하면 제작 상담을 시작할 수
+                    있습니다.
+                  </p>
+                </div>
+              </article>
+            </div>
+          </div>
+        </section>
+        <section id="process" className={styles.process}>
+          <div>
+            <h2>
+              아이디어 다음의 단계,
+              <br />
+              <span>어렵지 않도록.</span>
+            </h2>
+          </div>
+          <ol>
+            <li>
+              <span>01</span>
+              <h3>파일 올리기</h3>
+              <p>모델 파일과 사용 목적을 알려주세요.</p>
+            </li>
+            <li>
+              <span>02</span>
+              <h3>조건 확인하기</h3>
+              <p>재질·수량·후처리 조건을 정리합니다.</p>
+            </li>
+            <li>
+              <span>03</span>
+              <h3>주문부터 완성까지</h3>
+              <p>견적과 경고를 확인하고 주문 진행을 확인합니다.</p>
+            </li>
+          </ol>
+        </section>
+        <section className={styles.cta}>
+          <h2>
+            다음 출력물은,
+            <br />
+            당신의 아이디어.
+          </h2>
+          <Link className={styles.primary} href={QUOTE_START}>
+            견적 시작하기 <span aria-hidden="true">↗</span>
+          </Link>
+        </section>
+      </main>
+      <footer className={styles.footer}>
+        <div className={styles.footerTop}>
+          <div className={styles.footerBrand}>
+            <a
+              href="#top"
+              className={styles.logoLink}
+              aria-label="flickdone 맨 위로"
+            >
+              <FlickdoneLogo className={styles.footerLogo} />
+            </a>
+            <p>아이디어에서 실물까지.</p>
+            <ul className={styles.footerLinks} aria-label="오리누 채널">
+              {COMPANY_LINKS.map((link) => (
+                <li key={link.href}>
+                  <a href={link.href}>
+                    {link.label} <span aria-hidden="true">↗</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <section
+            className={styles.footerVisit}
+            aria-labelledby="footer-visit"
+          >
+            <h2 id="footer-visit">찾아오는 길</h2>
+            <address>
+              경기도 화성시 동탄첨단산업1로 57, 511호
+              <br />
+              (영천동, 화성시 창업지원 플랫폼 플러스)
+            </address>
+            <p className={styles.footerNote}>
+              입차 시 인터폰을 누르고 오리누 방문을 말씀해 주세요. 주차비는
+              무료입니다.
+            </p>
+            <a href="https://naver.me/GypcRgYX">
+              주차 안내 지도 보기 <span aria-hidden="true">↗</span>
+            </a>
+          </section>
+          <section
+            className={styles.footerCompany}
+            aria-labelledby="footer-company"
+          >
+            <h2 id="footer-company">사업자 정보</h2>
+            <dl>
+              <dt>상호명</dt>
+              <dd>오리누 주식회사</dd>
+              <dt>대표자</dt>
+              <dd>구본경</dd>
+              <dt>사업자등록번호</dt>
+              <dd>441-87-03378</dd>
+            </dl>
+          </section>
+        </div>
+        <div className={styles.footerBottom}>
+          <small>© 2026 orinu Inc. All rights reserved.</small>
+          <ul aria-label="정책">
+            {POLICY_LINKS.map((link) => (
+              <li key={link.href}>
+                <a href={link.href}>{link.label}</a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </footer>
+    </div>
+  );
+}

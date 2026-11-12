@@ -236,8 +236,16 @@ def prepare_uv_mesh(
     mesh_cluster_global_iterations=1,
     mesh_cluster_smooth_strength=1,
     timings=None,
+    face_cap=None,
+    info=None,
 ):
-    """Cleanup, remesh/simplify and UV unwrap, unchanged from TRELLIS.2. Returns what baking needs."""
+    """Cleanup, remesh/simplify and UV unwrap, unchanged from TRELLIS.2. Returns what baking needs.
+
+    A decoder mesh over `face_cap` faces is remeshed on a coarser grid (bake.remesh_side);
+    `info` (dict) receives the decoder grid side, the remesh grid side, the remeshed faces and
+    any bake.remesh_warnings codes, which are also printed before the simplify."""
+    from .bake import remesh_side, remesh_warnings
+
     import cumesh
 
     clock = _lap(None, "", time.perf_counter())
@@ -271,19 +279,47 @@ def prepare_uv_mesh(
     else:
         center = aabb.mean(dim=0)
         scale = (aabb[1] - aabb[0]).max().item()
-        resolution = grid_size.max().item()
-        mesh.init(
-            *cumesh.remeshing.remesh_narrow_band_dc(
-                vertices,
-                faces,
-                center=center,
-                scale=(resolution + 3 * remesh_band) / resolution * scale,
-                resolution=resolution,
-                band=remesh_band,
-                project_back=remesh_project,
-                bvh=bvh,
-            )
+        grid = int(grid_size.max().item())
+        resolution = remesh_side(grid, int(faces.shape[0]), face_cap)
+        remeshed = cumesh.remeshing.remesh_narrow_band_dc(
+            vertices,
+            faces,
+            center=center,
+            scale=(resolution + 3 * remesh_band) / resolution * scale,
+            resolution=resolution,
+            band=remesh_band,
+            project_back=remesh_project,
+            bvh=bvh,
         )
+        remeshed_faces = int(remeshed[1].shape[0])
+        warnings = remesh_warnings(grid, int(resolution), remeshed_faces)
+        if info is not None:
+            info.update(
+                grid=grid,
+                remesh_resolution=int(resolution),
+                remeshed_faces=remeshed_faces,
+            )
+            if warnings:
+                info["warnings"] = warnings
+        if warnings:
+            # Printed now so the numbers reach the worker log even if the simplify runs out of memory.
+            from .worker_files import log_event
+
+            log_event(
+                {},
+                "BAKING",
+                "BAKE_REMESH_WARNING",
+                warnings=warnings,
+                inputFaces=int(faces.shape[0]),
+                grid=grid,
+                remeshResolution=int(resolution),
+                remeshedFaces=remeshed_faces,
+            )
+        mesh.init(*remeshed)
+        del remeshed
+        # The remesh works in PyTorch tensors that stay in its cache after they are freed;
+        # simplify allocates in CuMesh, outside that cache (bundle 43: both OOMs were here).
+        torch.cuda.empty_cache()
         mesh.simplify(decimation_target)
     clock = _lap(timings, "remesh_simplify", clock)
 
@@ -457,12 +493,15 @@ def to_glb(
     timings=None,
     raster_stats=None,
     fill="inpaint",
+    face_cap=None,
+    info=None,
     **cluster_kwargs,
 ):
     """Same arguments and output as o_voxel.postprocess.to_glb for the remesh/simplify paths.
 
     `timings` (dict) receives seconds per step; `raster_stats` (dict) receives candidate counts;
-    `fill` chooses how texels outside the UV charts are filled (see sample_maps).
+    `fill` chooses how texels outside the UV charts are filled (see sample_maps);
+    `face_cap` and `info` are passed to prepare_uv_mesh.
     """
     prepared = prepare_uv_mesh(
         vertices,
@@ -474,6 +513,8 @@ def to_glb(
         remesh_band,
         remesh_project,
         timings=timings,
+        face_cap=face_cap,
+        info=info,
         **cluster_kwargs,
     )
     clock = _lap(None, "", time.perf_counter())

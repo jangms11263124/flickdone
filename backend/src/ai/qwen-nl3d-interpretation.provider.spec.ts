@@ -26,6 +26,29 @@ const reply = () =>
   );
 describe('3D 해석 Qwen 공급자 (fetch 대체)', () => {
   afterEach(() => jest.restoreAllMocks());
+  it('누적 제한 해제 모드에서는 81번째 호출도 전송하고 횟수는 기록한다', async () => {
+    const fetch = jest
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(() => Promise.resolve(reply()));
+    const provider = new QwenNl3dInterpretationProvider({
+      ...config,
+      maxCalls: 80,
+      callLimitMode: 'unlimited',
+    });
+    for (let i = 0; i < 81; i++)
+      await provider.complete(input, new AbortController().signal, []);
+    expect(fetch).toHaveBeenCalledTimes(81);
+    expect(provider.attemptedModelCalls).toBe(81);
+  });
+  it('직접 공급자를 만들 때도 알 수 없는 모드는 거절한다', () => {
+    expect(
+      () =>
+        new QwenNl3dInterpretationProvider({
+          ...config,
+          callLimitMode: 'unlimted' as 'unlimited',
+        }),
+    ).toThrow('3D 해석 호출 제한 모드');
+  });
   it('80번째까지 전송하고 81번째부터는 추가 전송 없이 내부 상한 코드로 차단', async () => {
     const warn = jest
       .spyOn(Logger.prototype, 'warn')
@@ -185,6 +208,31 @@ describe('3D 해석 Qwen 공급자 (fetch 대체)', () => {
     expect(body.messages[0]?.content).not.toContain(text);
     expect(JSON.parse(body.messages[1]!.content) as unknown).toMatchObject({
       text,
+    });
+  });
+  it('서버 판단용 원본 종류(sourceOrigin)는 Qwen에 보내지 않음 (369)', async () => {
+    const fetch = jest.spyOn(globalThis, 'fetch').mockResolvedValue(reply());
+    const source = {
+      format: 'STL' as const,
+      unit: 'MM' as const,
+      bboxMm: { x: 1, y: 2, z: 3 },
+      subject: 'baby cat',
+    };
+    await new QwenNl3dInterpretationProvider(config).complete(
+      { text: '귀를 크게', source, sourceOrigin: 'MODEL_JOB' },
+      new AbortController().signal,
+      ['재질문'],
+    );
+    const options = fetch.mock.calls[0]?.[1];
+    if (typeof options?.body !== 'string')
+      throw new Error('시험 요청 본문 누락');
+    const body = JSON.parse(options.body) as {
+      messages: { role: string; content: string }[];
+    };
+    expect(JSON.parse(body.messages[1]!.content) as unknown).toEqual({
+      text: '귀를 크게',
+      source,
+      validationErrors: ['재질문'],
     });
   });
   it('대기 중 기한이 지나면 나중에도 fetch하지 않음', async () => {

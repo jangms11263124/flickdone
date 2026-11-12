@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   dfmRuleCode,
   dfmVerdict,
+  explanationSource,
   orientation,
   quoteStatus,
   revisionCreatedByType,
@@ -33,6 +34,10 @@ export const estimateSchema = z.strictObject({
 });
 export const finalizeSchema = z.strictObject({
   requestedDueDate: z.iso.date().nullable().optional(),
+  acceptReview: z
+    .boolean()
+    .optional()
+    .describe('true면 결과가 운영자 검토(IN_REVIEW)여도 진행 (S15P31D110-286)'),
 });
 const revisionOptions = itemOptions.omit({ itemNo: true });
 export const revisionSchema = z.strictObject({
@@ -68,6 +73,16 @@ const checkSchema = z.strictObject({
   measured: z.number().nullable(),
   threshold: z.number().nullable(),
   explanation: z.string(),
+  explanationSource: z
+    .enum(explanationSource.enumValues)
+    .describe(
+      'AI = 견적 확정 뒤 AI가 고객 언어로 바꾼 설명, DEFAULT = 규칙 기본 문구 (미리보기는 늘 DEFAULT)',
+    ),
+  ackRequired: z
+    .boolean()
+    .describe(
+      '주문할 때 고객 동의가 필요한 경고면 true. WARN이어도 핀 없는 미세 피처 안내는 false, PASS·FAIL은 false',
+    ),
 });
 export const priceSchema = z.strictObject({
   unitPrice: z.number(),
@@ -142,6 +157,37 @@ export const finalizedQuoteSchema = z.strictObject({
       reviewItemNos: z.array(z.int()),
     })
     .nullable(),
+  rejection: z
+    .strictObject({
+      reason: z
+        .string()
+        .describe('운영자가 적은 고객용 반려 사유 (반려 메일과 같음)'),
+      rejectedAt: z.iso.datetime().describe('회신(반려) 시각'),
+    })
+    .nullable()
+    .describe('REJECTED일 때만 (S15P31D110-286)'),
+  timeline: z
+    .strictObject({
+      receivedAt: z.iso.datetime().describe('파일 접수 (견적을 만든 때)'),
+      interpretedAt: z.iso
+        .datetime()
+        .nullable()
+        .describe('이 차수 전 마지막 AI 해석. 해석을 쓰지 않았으면 null'),
+      dfmCheckedAt: z.iso
+        .datetime()
+        .describe('이 차수의 DFM 검토·가격 계산 (리비전 저장 시각)'),
+      reviewRequestedAt: z.iso
+        .datetime()
+        .nullable()
+        .describe('운영자 검토 접수. 검토를 거치지 않았으면 null'),
+      repliedAt: z.iso
+        .datetime()
+        .nullable()
+        .describe(
+          '운영자 회신(승인·조정·반려). 검토 중이거나 검토가 없으면 null',
+        ),
+    })
+    .describe('06 진행 타임라인의 단계별 시각 (S15P31D110-286)'),
 });
 export const quoteDetailSchema = z.union([
   quoteResponseSchema,
@@ -208,6 +254,10 @@ export const quoteListResponseSchema = z.strictObject({
       currency: z.literal('KRW'),
       expiresAt: z.iso.datetime().nullable(),
       createdAt: z.iso.datetime(),
+      orderNo: z
+        .string()
+        .nullable()
+        .describe('이 견적으로 한 주문 (견적 1장은 주문 1번만). 없으면 null'),
     }),
   ),
   ...pageResponse,

@@ -18,8 +18,12 @@ export function json(status: number, body?: unknown): Response {
   });
 }
 
-export function apiError(status: number, code: string): Response {
-  return json(status, { error: { code, message: code, details: {} } });
+export function apiError(
+  status: number,
+  code: string,
+  details: Record<string, unknown> = {},
+): Response {
+  return json(status, { error: { code, message: code, details } });
 }
 
 export function fakeBackend(routes: Record<string, Handler>): BackendCall[] {

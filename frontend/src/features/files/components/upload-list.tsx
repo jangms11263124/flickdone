@@ -2,6 +2,7 @@
 
 import { X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { refocusWithin } from '@/lib/focus';
 import { MiddleTruncate } from '@/components/ui/middle-truncate';
 import { cn } from '@/lib/utils';
 import { formatFileSize } from '../utils/model-file';
@@ -87,7 +88,18 @@ function UploadRow({
           variant="quiet"
           size="icon-sm"
           aria-label={`${item.name} 빼기`}
-          onClick={() => onRemove(item.key)}
+          onClick={(event) => {
+            // 줄이 사라지므로 다음 줄(없으면 목록 뒤)의 누를 곳으로 포커스를 옮긴다 (docs/ui-rules.md 10.2)
+            const row = event.currentTarget.closest('li');
+            const list = row?.parentElement;
+            onRemove(item.key);
+            if (!row || !list) return;
+            // 다음 줄이 있으면 목록 안에서, 마지막 줄이면 목록 뒤에서 찾는다
+            if (row.nextElementSibling)
+              refocusWithin(list, row.previousElementSibling);
+            else if (list.parentElement)
+              refocusWithin(list.parentElement, list);
+          }}
           disabled={disabled}
           className="-mt-1.5 mr-0.5 focus-visible:bg-accent"
         >
@@ -125,7 +137,9 @@ function UploadRow({
       >
         {/* 02는 장식 아이콘을 쓰지 않는다. 문제는 색과 함께 문구로 알린다 (docs/screens.md 5장 19번).
             두 문장이어도 한 줄로 이어 쓴다 (S15P31D110-238 민석 결정) */}
+        {/* 바로 거절된 파일은 줄이 문구와 함께 생겨 live 영역으로는 읽히지 않아 alert로 둔다 (docs/ui-rules.md 10.4) */}
         <p
+          role={problem ? 'alert' : undefined}
           aria-live="polite"
           className={cn(
             'min-w-0 grow basis-40 text-label text-muted-foreground',
@@ -140,7 +154,12 @@ function UploadRow({
             variant="soft"
             size="sm"
             className="ml-auto"
-            onClick={() => onRetry(item.key)}
+            onClick={(event) => {
+              // 다시 보내는 동안 버튼이 사라지므로 같은 줄(빼기)로 포커스를 옮긴다 (docs/ui-rules.md 10.2)
+              const row = event.currentTarget.closest('li');
+              onRetry(item.key);
+              if (row) refocusWithin(row);
+            }}
             disabled={disabled}
           >
             다시 시도

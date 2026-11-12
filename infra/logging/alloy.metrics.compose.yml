@@ -1,0 +1,32 @@
+services:
+  metrics:
+    image: grafana/alloy:v1.21.3
+    command: [run, --server.http.listen-addr=127.0.0.1:12346, --storage.path=/var/lib/alloy/data, /etc/alloy/metrics.alloy]
+    depends_on:
+      alloy:
+        condition: service_started
+        restart: true
+    network_mode: service:alloy
+    pid: host
+    privileged: true
+    environment:
+      METRICS_WRITE_URL: ${METRICS_WRITE_URL:?METRICS_WRITE_URL is required}
+      LOG_ENVIRONMENT: ${LOG_ENVIRONMENT:?LOG_ENVIRONMENT is required}
+      LOG_SERVER: ${LOG_SERVER:?LOG_SERVER is required}
+    secrets: [loki_password]
+    volumes:
+      - ./alloy.metrics.config:/etc/alloy/metrics.alloy:ro
+      - /proc:/host/proc:ro
+      - /sys:/sys:ro
+      - /:/rootfs:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /var/lib/docker:/var/lib/docker:ro
+      - /run/containerd/containerd.sock:/run/containerd/containerd.sock:ro
+      - metrics-data:/var/lib/alloy/data
+    restart: unless-stopped
+    mem_limit: 512m
+    logging:
+      driver: json-file
+      options: {max-size: 10m, max-file: '3'}
+volumes:
+  metrics-data:

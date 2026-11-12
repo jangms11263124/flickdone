@@ -85,11 +85,11 @@ export function reviewResolveFailure(
           `${itemsText(nos)}의 재질 또는 후공정이 더 이상 쓸 수 없어 승인할 수 없어요. 품목 조정으로 옵션을 바꿔주세요.`,
           { outdated: true },
         );
-      // 조정의 400은 입력 검사를 지났는데도 서버가 거절한 경우라, 그 사이 정책이 바뀌었을 가능성이 크다
+      // 조정 폼을 연 뒤 분석 결과나 정책이 달라졌을 수 있다.
       if (action === 'adjust' && nos.length > 0)
         return failure(
-          `${itemsText(nos)}의 입력을 서버가 받아들이지 않았어요. 재질·후공정이 비활성화됐거나 지원하지 않는 두께일 수 있어 최신 정책을 다시 불러왔어요. 선택을 확인해주세요.`,
-          { policyStale: true, ...items },
+          `${itemsText(nos)}의 입력을 서버가 받아들이지 않았어요. 최신 분석 상태와 정책을 다시 불러올게요. 입력을 확인해주세요.`,
+          { outdated: true, policyStale: true, ...items },
         );
       return failure('입력한 내용을 다시 확인해주세요.');
     case 'MATERIAL_FINISH_INCOMPATIBLE':

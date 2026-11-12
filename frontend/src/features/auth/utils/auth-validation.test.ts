@@ -1,21 +1,25 @@
+import { INVALID_EMAIL_MESSAGE } from '@/shared/utils/email';
 import { describe, expect, it } from 'vitest';
 import {
+  AGREEMENTS_MESSAGE,
   EMPTY_SIGNUP,
-  INVALID_EMAIL_MESSAGE,
   LOGIN_FIELDS,
   PASSWORD_LENGTH_MESSAGE,
   PASSWORD_TOO_LONG_MESSAGE,
   SIGNUP_FIELDS,
+  agreedToAll,
   firstErrorField,
   passwordLongEnough,
   passwordsMatch,
   toSignupBody,
   validateLogin,
+  validateNewPassword,
+  validateResetEmail,
   validateSignup,
-  type SignupValues,
+  type AgreedSignupValues,
 } from './auth-validation';
 
-const VALID_SIGNUP: SignupValues = {
+const VALID_SIGNUP: AgreedSignupValues = {
   email: ' Kim@Example.com ',
   password: 'a'.repeat(8),
   passwordConfirm: 'a'.repeat(8),
@@ -81,6 +85,9 @@ describe('validateSignup', () => {
   it('필수 약관 둘 다 동의해야 한다', () => {
     expect(
       validateSignup({ ...VALID_SIGNUP, agreePrivacy: false }).agreements,
+    ).toBe(AGREEMENTS_MESSAGE);
+    expect(
+      validateSignup({ ...VALID_SIGNUP, agreeTerms: false }).agreements,
     ).toBe('필수 약관에 모두 동의해주세요.');
   });
 
@@ -121,18 +128,73 @@ describe('passwordLongEnough', () => {
   });
 });
 
+describe('agreedToAll', () => {
+  it('필수 약관 둘 다 체크했을 때만', () => {
+    expect(agreedToAll(VALID_SIGNUP)).toBe(true);
+    expect(agreedToAll({ ...VALID_SIGNUP, agreeTerms: false })).toBe(false);
+    expect(agreedToAll({ ...VALID_SIGNUP, agreePrivacy: false })).toBe(false);
+  });
+});
+
 describe('toSignupBody', () => {
-  it('이메일 앞뒤 공백을 빼고, 약관 동의는 보내지 않는다', () => {
+  it('이메일 앞뒤 공백을 빼고, 필수 약관 동의를 함께 보낸다 (S15P31D110-206)', () => {
     expect(toSignupBody(VALID_SIGNUP)).toEqual({
       email: 'Kim@Example.com',
       password: 'a'.repeat(8),
+      agreements: { termsOfService: true, privacyPolicy: true },
     });
   });
 
-  it('비밀번호는 앞뒤 공백도 그대로 보낸다. 이메일 · 비밀번호만 보낸다 (정의서 F3-01)', () => {
+  it('비밀번호는 앞뒤 공백도 그대로 보낸다. 이름 · 회사명 · 연락처는 보내지 않는다 (정의서 F3-01)', () => {
     expect(toSignupBody({ ...VALID_SIGNUP, password: ' pass word ' })).toEqual({
       email: 'Kim@Example.com',
       password: ' pass word ',
+      agreements: { termsOfService: true, privacyPolicy: true },
     });
+  });
+});
+
+describe('validateNewPassword', () => {
+  it('비었으면 두 칸 모두 입력 안내', () => {
+    expect(validateNewPassword({ password: '', passwordConfirm: '' })).toEqual({
+      password: '비밀번호를 입력해주세요.',
+      passwordConfirm: '비밀번호를 한 번 더 입력해주세요.',
+    });
+  });
+
+  it('서버와 같은 8 ~ 128자, 확인 칸이 다르면 같게 입력 안내', () => {
+    expect(
+      validateNewPassword({
+        password: 'a'.repeat(7),
+        passwordConfirm: 'a'.repeat(7),
+      }),
+    ).toEqual({ password: PASSWORD_LENGTH_MESSAGE });
+    expect(
+      validateNewPassword({
+        password: 'a'.repeat(129),
+        passwordConfirm: 'a'.repeat(129),
+      }),
+    ).toEqual({ password: PASSWORD_TOO_LONG_MESSAGE });
+    expect(
+      validateNewPassword({ password: 'a'.repeat(8), passwordConfirm: 'b' }),
+    ).toEqual({ passwordConfirm: '위 비밀번호와 똑같이 입력해주세요.' });
+    expect(
+      validateNewPassword({
+        password: 'a'.repeat(128),
+        passwordConfirm: 'a'.repeat(128),
+      }),
+    ).toEqual({});
+  });
+});
+
+describe('validateResetEmail', () => {
+  it('로그인 · 가입과 같은 이메일 규칙', () => {
+    expect(validateResetEmail(' ')).toEqual({
+      email: '이메일을 입력해주세요.',
+    });
+    expect(validateResetEmail('kim@example')).toEqual({
+      email: INVALID_EMAIL_MESSAGE,
+    });
+    expect(validateResetEmail(' kim@example.com ')).toEqual({});
   });
 });

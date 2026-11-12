@@ -6,8 +6,12 @@ import type {
   QuoteSheetItem,
 } from '../api/quote-sheet-api';
 import {
+  customerMeasureText,
   dfmMeasureText,
+  dfmNoticeOnly,
   dfmRuleName,
+  operatorDfmRuleName,
+  explanationsUpdated,
   isExpired,
   isReviewStatus,
   itemConditions,
@@ -19,6 +23,7 @@ import {
   revisionLabel,
   warnCount,
 } from './quote-sheet';
+import { sheetItem } from './test-quote-sheet';
 
 // docs/api.md 5장 GET /quotes/{quoteNo} 샘플 (계산 공식 P02 · P03 · P04, Q02)
 const P02 = {
@@ -32,9 +37,11 @@ function check(overrides: Partial<DfmCheck>): DfmCheck {
   return {
     ruleCode: 'OVERHANG',
     verdict: 'WARN',
+    ackRequired: false,
     measured: null,
     threshold: null,
     explanation: '',
+    explanationSource: 'DEFAULT',
     ...overrides,
   };
 }
@@ -64,6 +71,14 @@ function quote(overrides: Partial<QuoteSheet>): QuoteSheet {
     items: [],
     summary,
     review: null,
+    rejection: null,
+    timeline: {
+      receivedAt: '2026-10-20T01:00:00Z',
+      interpretedAt: null,
+      dfmCheckedAt: '2026-10-20T01:05:00Z',
+      reviewRequestedAt: null,
+      repliedAt: null,
+    },
     ...overrides,
   };
 }
@@ -149,7 +164,7 @@ describe('견적서 표시', () => {
   it('품목 번호와 차수', () => {
     expect(itemNoLabel(1)).toBe('01');
     expect(itemNoLabel(12)).toBe('12');
-    expect(revisionLabel(2)).toBe('2차 견적');
+    expect(revisionLabel(2)).toBe('2번째 견적');
   });
 
   it('품목 제목. 파일 이름이 없으면 이름 없는 파일', () => {
@@ -180,13 +195,27 @@ describe('견적서 표시', () => {
       }),
     ).toBe(2);
   });
+
+  it('WARN이 있고 모두 동의가 필요 없을 때만 안내 품목 (S15P31D110-368)', () => {
+    const dfm = (checks: DfmCheck[]) => ({ verdict: 'WARN' as const, checks });
+    expect(dfmNoticeOnly(dfm([check({}), check({ verdict: 'PASS' })]))).toBe(
+      true,
+    );
+    expect(dfmNoticeOnly(dfm([check({}), check({ ackRequired: true })]))).toBe(
+      false,
+    );
+    expect(dfmNoticeOnly(dfm([]))).toBe(false);
+    expect(dfmNoticeOnly(dfm([check({ verdict: 'PASS' })]))).toBe(false);
+  });
 });
 
 describe('DFM 규칙', () => {
-  it('규칙 이름은 와이어프레임 문구, 모르는 규칙은 code 그대로', () => {
+  it('규칙 이름은 와이어프레임 문구, 모르는 규칙은 고객에게 대체 문구 · 운영자에게 code 그대로', () => {
     expect(dfmRuleName('MIN_WALL')).toBe('최소 벽 두께');
-    expect(dfmRuleName('NEW_RULE')).toBe('NEW_RULE');
-    expect(dfmRuleName('constructor')).toBe('constructor');
+    expect(dfmRuleName('NEW_RULE')).toBe('기타 제작 검사');
+    expect(dfmRuleName('constructor')).toBe('기타 제작 검사');
+    expect(operatorDfmRuleName('MIN_WALL')).toBe('최소 벽 두께');
+    expect(operatorDfmRuleName('NEW_RULE')).toBe('NEW_RULE');
   });
 
   it('오버행은 비율, 벽 두께 · 디테일은 mm로 보인다', () => {
@@ -209,6 +238,49 @@ describe('DFM 규칙', () => {
 
   it('측정값 · 기준값이 모두 없으면 null', () => {
     expect(dfmMeasureText(check({ ruleCode: 'ENCLOSED_CAVITY' }))).toBeNull();
+  });
+
+  it('고객 화면은 있다 · 없다로 재는 밀폐 공동에 측정 0 · 기준 0을 보이지 않고, 운영 문구는 그대로 둔다', () => {
+    const cavity = check({
+      ruleCode: 'ENCLOSED_CAVITY',
+      measured: 0,
+      threshold: 0,
+    });
+    expect(customerMeasureText(cavity)).toBeNull();
+    expect(dfmMeasureText(cavity)).toBe('측정 0 · 기준 0');
+    expect(
+      customerMeasureText(
+        check({ ruleCode: 'MIN_WALL', measured: 0.35, threshold: 0.4 }),
+      ),
+    ).toBe('측정 0.35 mm · 기준 0.4 mm');
+  });
+
+  it('같은 상태 · 같은 차수에서 DFM 설명이 바뀌었을 때만 설명이 새로 왔다고 본다', () => {
+    const withCheck = (
+      source: 'DEFAULT' | 'AI',
+      patch: Partial<QuoteSheet> = {},
+    ) =>
+      quote({
+        items: [
+          sheetItem(1, [
+            check({
+              explanation: source === 'AI' ? 'AI 문구' : '기본 문구',
+              explanationSource: source,
+            }),
+          ]),
+        ],
+        ...patch,
+      });
+    const before = withCheck('DEFAULT');
+
+    expect(explanationsUpdated(before, withCheck('AI'))).toBe(true);
+    expect(explanationsUpdated(before, withCheck('DEFAULT'))).toBe(false);
+    expect(
+      explanationsUpdated(before, withCheck('AI', { status: 'EXPIRED' })),
+    ).toBe(false);
+    expect(
+      explanationsUpdated(before, withCheck('AI', { revisionNo: 3 })),
+    ).toBe(false);
   });
 });
 
@@ -236,11 +308,10 @@ describe('itemConditions', () => {
     ]);
   });
 
-  it('이름을 못 불러오면 code 그대로', () => {
+  it('이름을 못 불러오면 코드 대신 대체 문구', () => {
     expect(itemConditions(options, null)).toEqual([
-      'STD_GREY',
-      'BASIC',
-      'SANDING',
+      '선택한 재질',
+      '선택한 후처리 2개',
       '레이어 0.1 mm',
     ]);
   });

@@ -8,12 +8,52 @@ export type Finish = Policy['finishes'][number];
 export type PricingType = Finish['pricingType'];
 
 export type MachineProfile = Policy['machineProfiles'][number];
+export type MachinePatch = Omit<
+  ApiRequestBody<'/admin/machine-profiles/{code}', 'patch'>,
+  'baseVersion' | 'changeNote'
+>;
+
+export function addMachine(
+  meta: SaveMeta,
+  machineProfile: MachineProfile,
+): Promise<Policy> {
+  const body: ApiRequestBody<'/admin/machine-profiles', 'post'> = {
+    ...meta,
+    machineProfile,
+  };
+  return apiRequest<Policy>('/admin/machine-profiles', {
+    method: 'POST',
+    body,
+  });
+}
+
+export function patchMachine(
+  meta: SaveMeta,
+  code: string,
+  patch: MachinePatch,
+): Promise<Policy> {
+  const body: ApiRequestBody<'/admin/machine-profiles/{code}', 'patch'> = {
+    ...meta,
+    ...patch,
+  };
+  return apiRequest<Policy>(
+    `/admin/machine-profiles/${encodeURIComponent(code)}`,
+    { method: 'PATCH', body },
+  );
+}
 export type Settings = Policy['settings'];
-/** 이 화면(단가 정책)에서 고치는 설정 키. DFM·REVIEW는 검토 조건 화면, ORDER는 자동 제작 대기 설정 화면의 몫이다 */
-export type EditableSettingKey = 'PRICING' | 'RAG' | 'CALENDAR';
+/**
+ * 화면에서 고치는 설정 키. PRICING·RAG·CALENDAR는 단가 정책 화면(79), REVIEW·DFM은 검토 조건 화면(84·85)이다.
+ * ORDER(결제 확인 후 자동 제작 대기)는 단가 정책 화면의 한 카드(89)다. 서버의 설정 키 여섯 개를 모두 화면에서 고칠 수 있다.
+ */
+export type EditableSettingKey =
+  'PRICING' | 'RAG' | 'CALENDAR' | 'REVIEW' | 'DFM' | 'ORDER';
 export type PricingSetting = Settings['PRICING'];
 export type RagSetting = Settings['RAG'];
 export type CalendarSetting = Settings['CALENDAR'];
+export type ReviewSetting = Settings['REVIEW'];
+export type DfmSetting = Settings['DFM'];
+export type OrderSetting = Settings['ORDER'];
 
 export type MaterialPatch = ApiRequestBody<
   '/admin/materials',

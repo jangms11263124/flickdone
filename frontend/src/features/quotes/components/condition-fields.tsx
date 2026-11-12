@@ -7,10 +7,10 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { Minus, Plus } from 'lucide-react';
+import { Check, Minus, Plus } from 'lucide-react';
 import { choiceClassName } from '@/components/chat/choice-chips';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
@@ -18,15 +18,16 @@ import type { Finish, Material } from '../api/catalog-api';
 import type { DraftQuoteItem, ItemOptionsPatch } from '../api/quotes-api';
 import {
   HIGH_PRECISION_MM,
+  MAX_QUANTITY,
+  MIN_QUANTITY,
+  QUANTITY_RANGE_ERROR,
   materialLabel,
+  parseQuantity,
   patchForMaterial,
 } from '../utils/item-options';
 
 // 02 제작 조건(ItemConditions)과 05-2 조건 바꾸기(ConditionChangeDialog)가 함께 쓰는 재질 · 수량 · 후처리 칸
 
-/** 수량 범위 (docs/quote-api-guide.md "수량 1~10,000") */
-const MIN_QUANTITY = 1;
-const MAX_QUANTITY = 10_000;
 /** 입력을 멈추고 이만큼 지나면 저장한다 */
 const QUANTITY_SAVE_DELAY_MS = 500;
 
@@ -120,13 +121,14 @@ export function MaterialField({
   );
 }
 
-/** 고정밀 출력(0.05mm 적층). 고른 재질이 지원할 때만 보인다 */
+/** 고정밀 출력(0.05mm 적층). 고른 재질이 지원할 때만 보인다. 이름에 수치 대신 결과를 말하는 글을 붙인다 (docs/ui-rules.md 2.18) */
 export function PrecisionField({
   materials,
   options,
   onChange,
   disabled = false,
   badge,
+  describe = true,
 }: Readonly<{
   materials: Material[];
   options: Options;
@@ -134,18 +136,23 @@ export function PrecisionField({
   disabled?: boolean;
   /** 글 옆 표시 (02 '추천') */
   badge?: ReactNode;
+  /** 이름 아래 결과 설명. 05-2처럼 수량 칸 옆 한 줄에 둘 때는 끈다 */
+  describe?: boolean;
 }>) {
+  const hintId = useId();
   const material = materials.find((m) => m.code === options.materialCode);
   if (!material?.layerHeightsMm.includes(HIGH_PRECISION_MM)) return null;
   return (
     <label
       className={cn(
         choiceClassName,
-        'inline-flex min-h-11 items-center gap-2 justify-self-start rounded-button px-3.5 text-label',
+        'inline-flex min-h-11 items-center gap-2 justify-self-start px-3.5 text-label',
+        describe ? 'rounded-card py-2' : 'rounded-button',
       )}
     >
-      <input
-        type="checkbox"
+      <Checkbox
+        focusRing={false}
+        aria-describedby={describe ? hintId : undefined}
         checked={options.layerHeightMm === HIGH_PRECISION_MM}
         onChange={(event) =>
           onChange({
@@ -155,10 +162,18 @@ export function PrecisionField({
           })
         }
         disabled={disabled}
-        className="size-4 accent-primary"
       />
-      고정밀 출력 (0.05mm 적층)
-      {badge}
+      <span className="grid">
+        <span className="flex items-center gap-2">
+          고정밀 출력
+          {badge}
+        </span>
+        {describe && (
+          <span id={hintId} className="text-caption text-muted-foreground">
+            0.05mm로 얇게 쌓아 표면이 더 매끈해요
+          </span>
+        )}
+      </span>
     </label>
   );
 }
@@ -173,7 +188,18 @@ type FinishFieldProps = {
   badge?: ReactNode;
 };
 
-/** 후처리 칩. 고른 재질에서 못 쓰는 후처리는 '불가'로 두어 고를 수 없다 */
+/** 받침이 있으면 '은', 없으면 '는' (한글이 아니면 '는') */
+function topicParticle(word: string) {
+  const code = word.charCodeAt(word.length - 1) - 0xac00;
+  return code >= 0 && code <= 11171 && code % 28 !== 0 ? '은' : '는';
+}
+
+/**
+ * 후처리 칩. 체크박스 없이 칩 자체를 눌러 켜고 끈다(재질 칩과 같은 모양 · 고르면 파란 테두리와 ✓, 2.18).
+ * 보이는 높이는 36px, 누르는 영역은 위아래로 넓혀 44px를 지킨다.
+ * 고른 재질에서 못 쓰는 후처리는 칩을 빼고, 아래에 다른 재질에서 고를 수 있다고 한 줄로 알린다.
+ * 고를 수 없는 칩을 두면 눌러도 되는 것처럼 보이고 '불가'는 부정형이다 (docs/ui-rules.md 2.8)
+ */
 export function FinishField({
   materials,
   finishes,
@@ -185,6 +211,11 @@ export function FinishField({
   const material = materials.find((m) => m.code === options.materialCode);
   const required = finishes.filter((f) => f.required);
   const optional = finishes.filter((f) => !f.required);
+  const usable = (finish: Finish) =>
+    !material || material.finishes.includes(finish.code);
+  const elsewhere = optional
+    .filter((finish) => !usable(finish))
+    .map((finish) => finish.name);
 
   const toggleFinish = (code: string, checked: boolean) =>
     onChange({
@@ -206,37 +237,47 @@ export function FinishField({
       </legend>
       {/* 늘 들어가는 후처리는 제목 옆 안내로만 알린다 (고를 수 없는 칩을 두면 같은 말을 두 번 한다) */}
       <div className="flex flex-wrap gap-2">
-        {optional.map((finish) =>
-          !material || material.finishes.includes(finish.code) ? (
-            <label
-              key={finish.code}
-              className={cn(
-                choiceClassName,
-                'inline-flex min-h-11 items-center gap-2 rounded-button px-3.5 text-label',
-              )}
-            >
-              <input
-                type="checkbox"
-                checked={options.finishCodes.includes(finish.code)}
-                onChange={(event) =>
-                  toggleFinish(finish.code, event.currentTarget.checked)
-                }
-                className="size-4 accent-primary"
-              />
-              {finish.name}
-              {finish.leadTimeAddDays > 0 && ` +${finish.leadTimeAddDays}일`}
-            </label>
-          ) : (
-            // 고른 재질에는 쓸 수 없는 후처리 (와이어프레임 휴대폰 "투명 코팅 불가")
-            <span
-              key={finish.code}
-              className="inline-flex min-h-11 items-center rounded-button border border-dashed border-input px-3.5 text-label text-muted-foreground"
-            >
-              {finish.name} 불가
-            </span>
-          ),
-        )}
+        {optional.filter(usable).map((finish) => (
+          <label
+            key={finish.code}
+            className={cn(
+              choiceClassName,
+              'relative inline-flex min-h-9 items-center gap-1.5 rounded-card px-3.5 text-label font-semibold after:absolute after:inset-x-0 after:-inset-y-1.25',
+            )}
+          >
+            <input
+              type="checkbox"
+              checked={options.finishCodes.includes(finish.code)}
+              onChange={(event) =>
+                toggleFinish(finish.code, event.currentTarget.checked)
+              }
+              // 칩 안 글이 여러 조각이라 이름을 한 줄로 준다 (예: '도색 +2일')
+              aria-label={
+                finish.leadTimeAddDays > 0
+                  ? `${finish.name} +${finish.leadTimeAddDays}일`
+                  : finish.name
+              }
+              className="peer sr-only"
+            />
+            <Check
+              aria-hidden="true"
+              className="hidden size-4 text-primary peer-checked:block"
+            />
+            {finish.name}
+            {finish.leadTimeAddDays > 0 && (
+              <span className="font-normal text-muted-foreground">
+                +{finish.leadTimeAddDays}일
+              </span>
+            )}
+          </label>
+        ))}
       </div>
+      {elsewhere.length > 0 && (
+        <p className="text-caption text-muted-foreground">
+          {elsewhere.join(' · ')}
+          {topicParticle(elsewhere.at(-1)!)} 다른 재질에서 고를 수 있어요
+        </p>
+      )}
     </fieldset>
   );
 }
@@ -250,7 +291,8 @@ type QuantityFieldProps = {
 };
 
 /**
- * 수량: − · 입력 · + (와이어프레임 02). 범위를 벗어나면 저장하지 않고 알린다.
+ * 수량: − · 입력 · +를 테두리 하나로 묶은 칸(와이어프레임 02). 숫자 칸의 브라우저 위아래 화살표는 숨긴다(− · +와 같은 일을 두 번 둔다).
+ * 범위를 벗어나면 저장하지 않고 알린다.
  * 입력은 멈추면(debounce) 또는 입력란을 떠나면 저장하고, −/+는 바로 저장한다.
  * 그래서 견적 받기 · 같은 조건 적용을 누르기 전에 고친 수량이 저장 중으로 잡힌다
  */
@@ -268,12 +310,9 @@ export function QuantityField({
     setText(value === null ? '' : String(value));
   }
   const commit = useEffectEvent((quantity: number) => onCommit(quantity));
-  const parsed = Number(text);
-  const valid =
-    text !== '' &&
-    Number.isInteger(parsed) &&
-    parsed >= MIN_QUANTITY &&
-    parsed <= MAX_QUANTITY;
+  const quantity = parseQuantity(text);
+  const valid = quantity !== null;
+  const parsed = quantity ?? Number.NaN;
   const dirty = valid && parsed !== value;
 
   // 입력을 멈추고 잠시 뒤 저장한다 (docs/quote-api-guide.md "옵션 변경 요청에 debounce").
@@ -288,8 +327,12 @@ export function QuantityField({
     if (dirty) onCommit(parsed);
   };
   const step = (delta: number) => {
-    const base = valid ? parsed : (value ?? MIN_QUANTITY);
-    const next = Math.min(MAX_QUANTITY, Math.max(MIN_QUANTITY, base + delta));
+    const base = valid ? parsed : value;
+    // 수량이 아직 없으면 − · + 모두 1에서 시작한다 (빈 칸에서 +가 2로 건너뛰지 않게, 2026-11-10 QA)
+    const next =
+      base === null
+        ? MIN_QUANTITY
+        : Math.min(MAX_QUANTITY, Math.max(MIN_QUANTITY, base + delta));
     setText(String(next));
     if (next !== value) onCommit(next);
   };
@@ -297,11 +340,9 @@ export function QuantityField({
   return (
     <Field
       label={<>수량{badge}</>}
-      error={
-        text !== '' && !valid
-          ? `${MIN_QUANTITY} ~ ${MAX_QUANTITY.toLocaleString('ko-KR')}개로 적어주세요`
-          : undefined
-      }
+      // 치는 동안 바로 저장하는 칸이라 오류를 바로 읽는다 (docs/ui-rules.md 10.4)
+      announceError
+      error={text !== '' && !valid ? QUANTITY_RANGE_ERROR : undefined}
     >
       <QuantityInput
         text={text}
@@ -313,6 +354,10 @@ export function QuantityField({
     </Field>
   );
 }
+
+/** 수량 칸 − · + 단추: 묶음 칸 안 36px 정사각형(누르는 영역은 위아래로 넓혀 44px), 포커스 선은 제 칸 안쪽에 */
+const STEP_BUTTON =
+  'relative grid w-9 shrink-0 after:absolute after:inset-x-0 after:-inset-y-1 place-items-center rounded-field text-foreground transition-colors hover:bg-secondary focus-visible:-outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent';
 
 /** Field 안의 Input이 Field의 id · 설명 연결을 받는다 (field.tsx) */
 function QuantityInput({
@@ -329,34 +374,39 @@ function QuantityInput({
   disabled: boolean;
 }>) {
   return (
-    <div className="flex items-center gap-1.5">
-      <Button
-        size="icon"
-        aria-label="수량 줄이기"
-        onClick={() => onStep(-1)}
-        disabled={disabled}
-      >
-        <Minus aria-hidden="true" />
-      </Button>
-      <Input
-        type="number"
-        inputMode="numeric"
-        min={MIN_QUANTITY}
-        max={MAX_QUANTITY}
-        value={text}
-        onChange={(event) => onText(event.currentTarget.value)}
-        onBlur={onBlur}
-        disabled={disabled}
-        className="w-24 text-center tabular-nums"
-      />
-      <Button
-        size="icon"
-        aria-label="수량 늘리기"
-        onClick={() => onStep(1)}
-        disabled={disabled}
-      >
-        <Plus aria-hidden="true" />
-      </Button>
+    <div className="flex items-center gap-2">
+      {/* 숫자 칸에 포커스가 오면 묶음 테두리 위에 포커스 선을 겹쳐 그린다. − · +는 제 칸 안쪽에 그린다 */}
+      <div className="flex h-9 items-stretch rounded-field border border-input bg-background has-[input:focus-visible]:outline-2 has-[input:focus-visible]:-outline-offset-1 has-[input:focus-visible]:outline-(--sf-color-focus)">
+        <button
+          type="button"
+          aria-label="수량 줄이기"
+          onClick={() => onStep(-1)}
+          disabled={disabled}
+          className={STEP_BUTTON}
+        >
+          <Minus aria-hidden="true" className="size-3.5" />
+        </button>
+        <Input
+          type="number"
+          inputMode="numeric"
+          min={MIN_QUANTITY}
+          max={MAX_QUANTITY}
+          value={text}
+          onChange={(event) => onText(event.currentTarget.value)}
+          onBlur={onBlur}
+          disabled={disabled}
+          className="min-h-0 w-11 [appearance:textfield] rounded-none border-0 border-x border-input px-1 py-0 text-center tabular-nums focus-visible:outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+        />
+        <button
+          type="button"
+          aria-label="수량 늘리기"
+          onClick={() => onStep(1)}
+          disabled={disabled}
+          className={STEP_BUTTON}
+        >
+          <Plus aria-hidden="true" className="size-3.5" />
+        </button>
+      </div>
       <span className="text-label text-muted-foreground">개</span>
     </div>
   );

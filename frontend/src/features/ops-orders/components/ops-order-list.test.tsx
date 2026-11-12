@@ -27,12 +27,18 @@ const sample: OrderSummary = {
   orderNo: 'ORD-261022-0003',
   status: 'REVIEWING',
   paymentStatus: 'UNPAID',
+  paymentDueDate: '2026-10-27',
+  paymentOverdue: false,
   chargeAmount: 29700,
   currency: 'KRW',
   itemsCount: 2,
   requestedDueDate: '2026-10-30',
   remakeCount: 0,
   createdAt: '2026-10-22T01:00:00.000Z',
+  firstFileName: 'fixture-0.stl',
+  totalQuantity: 20,
+  expectedDueDate: '2026-10-29',
+  shippedAt: null,
 };
 const page = (items = [sample], total = items.length) => ({
   items,
@@ -58,6 +64,74 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
+});
+
+describe('운영자 주문 목록 · 좁은 화면', () => {
+  const refundPending: OrderSummary = {
+    ...sample,
+    orderNo: 'ORD-261022-0009',
+    status: 'CANCELLED',
+    paymentStatus: 'REFUND_REQUESTED',
+    requestedDueDate: null,
+    remakeCount: 2,
+  };
+
+  async function renderList() {
+    fakeBackend({
+      'GET /api/v1/orders': () => json(200, page([sample, refundPending])),
+    });
+    render(<OpsOrderList />);
+    await advance();
+  }
+
+  it('같은 주문을 표와 카드로 모두 그리고, 폭에 따라 하나만 보이게 한다', async () => {
+    await renderList();
+    const cards = screen.getByRole('list', { name: '운영자 주문 목록' });
+    const table = screen.getByRole('table', { name: '운영자 주문 목록' });
+    expect(within(cards).getAllByRole('listitem')).toHaveLength(2);
+    expect(within(table).getAllByRole('row')).toHaveLength(3);
+    // 표는 휴대폰에서 숨기고(max-md:hidden), 카드는 md 이상에서 숨긴다(md:hidden)
+    expect(cards.className).toContain('md:hidden');
+    expect(table.closest('[class*="max-md:hidden"]')).not.toBeNull();
+  });
+
+  it('카드는 표와 같은 주문 상세 주소로 가고 핵심 값을 한 장에 담는다', async () => {
+    await renderList();
+    const [card, refundCard] = within(
+      screen.getByRole('list', { name: '운영자 주문 목록' }),
+    ).getAllByRole('listitem');
+    const link = within(card!).getByRole('link', { name: sample.orderNo });
+    expect(link.getAttribute('href')).toBe(
+      within(screen.getByRole('table', { name: '운영자 주문 목록' }))
+        .getByRole('link', { name: sample.orderNo })
+        .getAttribute('href'),
+    );
+    expect(card!.textContent).toContain('29,700원');
+    expect(card!.textContent).toContain('REVIEWING');
+    expect(card!.textContent).toContain('UNPAID');
+    expect(card!.textContent).toContain('품목 2건 · 재제작 0회');
+    expect(card!.textContent).toContain('희망 납기 2026-10-30');
+    expect(card!.textContent).toContain('접수 2026-10-22 10:00');
+    // 금액은 칸 이름이 없어 화면 읽기 프로그램에 무엇인지 함께 읽힌다
+    expect(within(card!).getByText('청구 금액')).toBeTruthy();
+    // 카드 어디를 눌러도 가도록 링크가 카드를 덮는다
+    expect(link.className).toContain('after:absolute');
+    expect(card!.className).toContain('relative');
+
+    expect(refundCard!.textContent).toContain('환불 대기');
+    expect(refundCard!.textContent).toContain('희망 납기 미입력');
+    expect(refundCard!.textContent).toContain('재제작 2회');
+  });
+
+  it('옆으로 미는 표 상자는 이름이 있고 키보드로 포커스를 받아 밀 수 있다', async () => {
+    await renderList();
+    const box = screen.getByRole('region', { name: '운영자 주문 목록 표' });
+    expect(box.getAttribute('tabindex')).toBe('0');
+    expect(box.className).toContain('overflow-x-auto');
+    expect(within(box).getByRole('table')).toBeTruthy();
+    box.focus();
+    expect(document.activeElement).toBe(box);
+  });
 });
 
 describe('운영자 주문 목록', () => {

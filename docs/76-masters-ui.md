@@ -1,5 +1,7 @@
 # S15P31D110-76 재질·후공정 관리 UI 및 API 연결
 
+> 후속 77번에서 같은 화면에 장비 탭을 추가했습니다. 장비의 현재 구현·검증 범위는 [77-machine-profiles-ui.md](./77-machine-profiles-ui.md)를 봅니다.
+
 검증일: 2026-11-04. 작업 범위는 이슈 76(`/admin/masters`, F4-02)이며 단가 정책 이력(`/admin/pricing-policies`), 검토 조건 설정, 장비·설정값 수정은 포함하지 않습니다.
 
 ## 연결 내용

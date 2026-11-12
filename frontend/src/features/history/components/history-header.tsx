@@ -17,6 +17,8 @@ type HistoryHeaderProps = {
   filtered: boolean;
   /** 조건 없는 지금 탭 목록을 받았으면 그 total. 탭 건수로 그대로 쓴다 */
   listTotal: number | undefined;
+  /** 지금 탭의 건수가 바뀌면(견적 버리기) 늘린다 */
+  countsKey?: number;
 };
 
 /**
@@ -27,8 +29,14 @@ export function HistoryHeader({
   current,
   filtered,
   listTotal,
+  countsKey,
 }: HistoryHeaderProps) {
-  const counts = useHistoryCounts({ current, filtered, listTotal });
+  const counts = useHistoryCounts({
+    current,
+    filtered,
+    listTotal,
+    refreshKey: countsKey,
+  });
 
   return (
     <div className="grid gap-4">
@@ -48,9 +56,15 @@ export function HistoryHeader({
                     active && 'border-b-primary font-bold text-foreground',
                   )}
                 >
-                  {count === undefined
-                    ? tab.label
-                    : `${tab.label} (${count.toLocaleString('ko-KR')})`}
+                  {tab.label}
+                  {/* 건수를 모를 때(불러오는 중 · 실패)도 자리를 비워 두어 탭 폭 · 밑줄이 흔들리지 않게 한다 (S15P31D110-351) */}
+                  {count === undefined ? (
+                    <span aria-hidden="true" className="invisible">
+                      {' (0)'}
+                    </span>
+                  ) : (
+                    ` (${count.toLocaleString('ko-KR')})`
+                  )}
                 </Link>
               </li>
             );

@@ -1,16 +1,18 @@
 import type { ReactNode, Ref } from 'react';
 import { DfmCheckBadge } from '@/components/status/status-badge';
 import { Money, Quantity } from '@/components/ui/amount';
+import { BreakableName } from '@/components/ui/breakable-name';
 import { Sentences } from '@/components/ui/sentences';
 import type { CatalogNames, QuoteSheetItem } from '../api/quote-sheet-api';
 import {
-  dfmMeasureText,
+  customerMeasureText,
+  DFM_FAIL_UNLISTED,
   dfmRuleName,
   itemConditions,
-  itemTitle,
+  itemNoLabel,
   lineBreakdown,
 } from '../utils/quote-sheet';
-import { AMOUNT_ROW } from './quote-summary';
+import { AMOUNT_ROW } from './amount-rows';
 
 type QuoteItemDetailProps = {
   item: QuoteSheetItem;
@@ -38,9 +40,13 @@ export function QuoteItemDetail({
           id="quote-item-title"
           ref={headingRef}
           tabIndex={-1}
-          className="scroll-mt-4 font-mono text-section [overflow-wrap:anywhere]"
+          className="scroll-mt-4 text-title font-semibold [overflow-wrap:anywhere]"
         >
-          {itemTitle(item)}
+          {/* 품목 번호는 목록과 맞춰 보는 값이라 이름 앞에 옅게. 이름은 본문 글꼴로 줄여 제목(h1)과 겨루지 않게 한다 */}
+          <span className="font-mono font-normal text-muted-foreground tabular-nums">
+            {itemNoLabel(item.itemNo)}
+          </span>{' '}
+          <BreakableName name={item.file.name ?? '이름 없는 파일'} />
         </h2>
         <p className="text-body text-muted-foreground">
           {conditions.join(' · ')}
@@ -129,15 +135,12 @@ function PriceRows({
             <Quantity value={line.quantity} />
           </PriceRow>
         )}
-        {line.discount !== null && (
+        {/* 할인이 없으면 줄을 두지 않는다. 수량마다 단가가 바뀌는데 '할인 없음'이 보여 헷갈렸다 (QA) */}
+        {line.discount !== null && line.discountPercent > 0 && (
           <PriceRow
             label="수량 할인"
             sign="−"
-            caption={
-              line.discountPercent > 0
-                ? `${line.discountPercent}% 할인`
-                : '할인 없음'
-            }
+            caption={`${line.discountPercent}% 할인`}
           >
             <Money amount={line.discount} />
           </PriceRow>
@@ -146,7 +149,13 @@ function PriceRows({
           <Money amount={line.finishing} />
         </PriceRow>
         <div className={`${AMOUNT_ROW} mt-1 border-t border-border pt-3`}>
-          <dt className="font-semibold">품목 금액</dt>
+          {/* 고객 화면에서 부가세 전 금액은 여기 · 견적 금액 · 금액 자세히에만 있어 기준을 붙인다 (S15P31D110-330) */}
+          <dt className="font-semibold">
+            품목 금액
+            <span className="block text-caption font-normal text-muted-foreground">
+              부가세 전
+            </span>
+          </dt>
           <dd className="font-semibold">
             <Money amount={line.total} />
           </dd>
@@ -161,9 +170,16 @@ function PriceRows({
   );
 }
 
-/** 규칙별 판정 · 측정값 · 기준값 · 설명 (docs/screens.md 5장 4번 · 9번) */
+/**
+ * 규칙별 판정 · 측정값 · 기준값 · 설명 (docs/screens.md 5장 4번 · 9번). 밀폐 공동처럼 있다 · 없다로 재는 규칙은 측정 줄이 없다.
+ * 규칙이 비었는데 판정이 제작 어려움이면 '문제 없음'이 아니라 06과 같은 한 줄을 보인다 (docs/ui-rules.md 5.12).
+ * 견적을 받은 뒤 몇 초 안에 설명이 AI 문구로 바뀌면(변경 신호로 다시 읽기) 같은 줄의 글만 바꾼다. 출처는 따로 표시하지 않는다 (docs/ui-rules.md 5.10)
+ */
 function DfmChecks({ item }: { item: QuoteSheetItem }) {
   const { verdict, checks } = item.dfm;
+  // 06과 같게, 판정은 제작 어려움인데 그 규칙이 없으면 목록 위에 한 줄로 알린다 (docs/ui-rules.md 5.12)
+  const failUnlisted =
+    verdict === 'FAIL' && !checks.some((check) => check.verdict === 'FAIL');
   return (
     <section
       aria-labelledby="dfm-title"
@@ -179,37 +195,52 @@ function DfmChecks({ item }: { item: QuoteSheetItem }) {
             text={
               verdict === null
                 ? '자동으로 검사하지 못했어요. 운영자가 확인해요.'
-                : '확인할 문제가 없어요.'
+                : failUnlisted
+                  ? DFM_FAIL_UNLISTED
+                  : '확인할 문제가 없어요.'
             }
           />
         </p>
       ) : (
-        <ul className="divide-y divide-border">
-          {checks.map((check, index) => {
-            const measure = dfmMeasureText(check);
-            return (
-              <li
-                key={`${check.ruleCode}-${index}`}
-                className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3 py-3 first:pt-0 last:pb-0"
-              >
-                <DfmCheckBadge verdict={check.verdict} icon={null} />
-                <div className="grid gap-1">
-                  <p className="text-label font-semibold">
-                    {dfmRuleName(check.ruleCode)}
-                  </p>
-                  {measure && (
-                    <p className="text-caption text-muted-foreground tabular-nums">
-                      {measure}
+        <>
+          {failUnlisted && (
+            <p className="text-body text-muted-foreground">
+              {DFM_FAIL_UNLISTED}
+            </p>
+          )}
+          <ul className="divide-y divide-border">
+            {checks.map((check, index) => {
+              const measure = customerMeasureText(check);
+              return (
+                <li
+                  key={`${check.ruleCode}-${index}`}
+                  className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3 py-3 first:pt-0 last:pb-0"
+                >
+                  <DfmCheckBadge
+                    verdict={check.verdict}
+                    ackRequired={check.ackRequired}
+                    icon={null}
+                  />
+                  <div className="grid gap-1">
+                    <p className="text-label font-semibold">
+                      {dfmRuleName(check.ruleCode)}
                     </p>
-                  )}
-                  <p className="text-caption text-muted-foreground">
-                    <Sentences text={check.explanation} />
-                  </p>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+                    {measure && (
+                      <p className="text-caption text-muted-foreground tabular-nums">
+                        {measure}
+                      </p>
+                    )}
+                    {check.explanation && (
+                      <p className="text-caption text-muted-foreground">
+                        <Sentences text={check.explanation} />
+                      </p>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </>
       )}
     </section>
   );

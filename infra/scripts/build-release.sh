@@ -14,6 +14,7 @@ fi
 image_tag=${CI_COMMIT_TAG:-$CI_COMMIT_SHORT_SHA}
 image_tag=${image_tag#v}
 [[ $image_tag =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$ ]] || exit 2
+python3 infra/scripts/maintain-runner-storage.py --require-free
 image_dir="$HOME/d110-images/$CI_COMMIT_SHA/$CI_PIPELINE_ID"
 install -d -m 2750 "$image_dir"
 for image in backend backend-migration frontend; do
@@ -23,9 +24,16 @@ for image in backend backend-migration frontend; do
   if [[ $image == backend-migration ]]; then target=(--target migration); fi
   docker build --progress=plain --build-arg PNPM_CACHE_SCOPE=protected \
     "${target[@]}" -f "$dockerfile" -t "d110-$image:$image_tag" .
+  if [[ $image == backend-migration ]]; then
+    docker run --rm --network none \
+      --mount "type=bind,source=$PWD/backend/tools/migration-plan.test.cjs,target=/app/backend/tools/migration-plan.test.cjs,readonly" \
+      --entrypoint node "d110-$image:$image_tag" --test tools/migration-plan.test.cjs
+  fi
   docker save "d110-$image:$image_tag" | gzip > "$image_dir/$image-image.tar.gz.partial"
   mv -- "$image_dir/$image-image.tar.gz.partial" "$image_dir/$image-image.tar.gz"
+  gzip -t "$image_dir/$image-image.tar.gz"
   (cd -- "$image_dir" && sha256sum "$image-image.tar.gz" > "$image-image.tar.gz.sha256")
   printf '%s\n' "d110-$image:$image_tag" > "$image_dir/$image-image.txt"
+  docker image rm "d110-$image:$image_tag"
 done
 echo "Saved image files to $image_dir"

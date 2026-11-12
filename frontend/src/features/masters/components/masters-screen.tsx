@@ -1,16 +1,19 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { Info, Plus } from 'lucide-react';
 import { Tabs } from 'radix-ui';
 import { PageHeader } from '@/components/layout/page-header';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { useSession } from '@/features/auth/hooks/use-session';
 import { isApiError } from '@/lib/api';
 import { formatKstDateTime } from '@/lib/format';
 import {
   patchFinishes,
   patchMaterials,
+  patchMachine,
+  type MachineProfile,
   type Finish,
   type Material,
   type Policy,
@@ -21,8 +24,12 @@ import { FinishList } from './finish-list';
 import { MaterialDialog } from './material-dialog';
 import { MaterialList } from './material-list';
 import { StatusDialog } from './status-dialog';
+import { MachineDialog } from './machine-dialog';
+import { MachineList } from './machine-list';
 
 type OpenDialog =
+  | { kind: 'machine'; machine?: MachineProfile }
+  | { kind: 'machine-status'; machine: MachineProfile }
   | { kind: 'material'; material?: Material }
   | { kind: 'finish'; finish?: Finish }
   | { kind: 'material-status'; material: Material }
@@ -45,6 +52,7 @@ export function MastersScreen() {
   const { state, reload, replace } = usePolicy();
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [tab, setTab] = useState('materials');
 
   // 401·403은 백오피스 오류 화면(error.tsx)이 안내한다. 이벤트 밖(렌더)에서 던져야 오류 경계가 받는다
   if (
@@ -78,14 +86,23 @@ export function MastersScreen() {
   return (
     <>
       <PageHeader
-        title="재질 · 후공정"
+        title="재질 · 후공정 · 장비"
         meta={policy && `정책 버전 ${formatKstDateTime(policy.version)}`}
       />
       <div className="grid gap-6 p-4 md:p-8">
+        <div className="flex justify-end">
+          <Link
+            href="/admin/pricing-policies"
+            className={buttonVariants({ size: 'sm' })}
+          >
+            단가 정책 · 버전 이력
+          </Link>
+        </div>
         {!canEdit && (
           <p className="flex items-start gap-2 rounded-field bg-secondary px-4 py-3 text-label text-muted-foreground">
             <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            조회만 할 수 있어요. 재질과 후공정은 관리자만 수정할 수 있어요.
+            조회만 할 수 있어요. 재질과 후공정, 장비는 관리자만 수정할 수
+            있어요.
           </p>
         )}
         {notice && (
@@ -98,23 +115,23 @@ export function MastersScreen() {
         )}
 
         {state.status === 'loading' && (
-          <p role="status">재질과 후공정을 불러오는 중이에요.</p>
+          <p role="status">재질과 후공정, 장비를 불러오는 중이에요.</p>
         )}
         {state.status === 'error' && (
           <div role="alert" className="grid justify-items-start gap-4">
             <p>
               {isApiError(state.error) && state.error.status === 404
                 ? '아직 등록된 정책이 없어요.'
-                : '재질과 후공정을 불러오지 못했어요.'}
+                : '재질과 후공정, 장비를 불러오지 못했어요.'}
             </p>
             <Button onClick={reload}>다시 시도</Button>
           </div>
         )}
 
         {policy && (
-          <Tabs.Root defaultValue="materials" className="grid gap-5">
+          <Tabs.Root value={tab} onValueChange={setTab} className="grid gap-5">
             <Tabs.List
-              aria-label="재질 · 후공정"
+              aria-label="재질 · 후공정 · 장비"
               className="flex border-b border-border"
             >
               <Tabs.Trigger value="materials" className={TAB_CLASS}>
@@ -122,6 +139,9 @@ export function MastersScreen() {
               </Tabs.Trigger>
               <Tabs.Trigger value="finishes" className={TAB_CLASS}>
                 후공정 {policy.finishes.length}개
+              </Tabs.Trigger>
+              <Tabs.Trigger value="machines" className={TAB_CLASS}>
+                장비 {policy.machineProfiles.length}개
               </Tabs.Trigger>
             </Tabs.List>
 
@@ -169,10 +189,60 @@ export function MastersScreen() {
                 }
               />
             </Tabs.Content>
+            <Tabs.Content value="machines" className="grid gap-4">
+              {canEdit && (
+                <div className="flex justify-end">
+                  <Button
+                    variant="primary"
+                    onClick={() => open({ kind: 'machine' })}
+                  >
+                    <Plus aria-hidden="true" />
+                    장비 추가
+                  </Button>
+                </div>
+              )}
+              <MachineList
+                policy={policy}
+                canEdit={canEdit}
+                onEdit={(machine) => open({ kind: 'machine', machine })}
+                onToggleActive={(machine) =>
+                  open({ kind: 'machine-status', machine })
+                }
+              />
+            </Tabs.Content>
           </Tabs.Root>
         )}
       </div>
 
+      {policy && canEdit && dialog?.kind === 'machine' && (
+        <MachineDialog
+          key={dialog.machine?.code ?? 'new'}
+          policy={policy}
+          machine={dialog.machine}
+          onClose={() => setDialog(null)}
+          onSaved={saved}
+          onConflict={conflict}
+        />
+      )}
+      {policy && canEdit && dialog?.kind === 'machine-status' && (
+        <StatusDialog
+          title={`‘${dialog.machine.name}’ 장비를 ${dialog.machine.active ? '비활성화' : '다시 활성화'}할까요?`}
+          description="기본 장비는 단가 정책에서 다른 장비로 바꾼 뒤 비활성화할 수 있어요. 이미 확정된 견적은 유지돼요."
+          confirmLabel={dialog.machine.active ? '비활성화' : '활성화'}
+          danger={dialog.machine.active}
+          successMessage="장비 상태를 변경했어요."
+          save={(changeNote) =>
+            patchMachine(
+              { baseVersion: policy.version, ...note(changeNote) },
+              dialog.machine.code,
+              { active: !dialog.machine.active },
+            )
+          }
+          onClose={() => setDialog(null)}
+          onSaved={saved}
+          onConflict={conflict}
+        />
+      )}
       {policy && canEdit && dialog?.kind === 'material' && (
         <MaterialDialog
           key={dialog.material?.code ?? 'new'}

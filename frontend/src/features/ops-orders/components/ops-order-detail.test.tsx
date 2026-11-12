@@ -5,6 +5,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -24,6 +25,12 @@ import {
   fakeBackend,
   json,
 } from '@/lib/api/test-backend';
+
+const { saveFile, startDownload } = vi.hoisted(() => ({
+  saveFile: vi.fn(),
+  startDownload: vi.fn(),
+}));
+vi.mock('@/lib/save-file', () => ({ saveFile, startDownload }));
 
 const navigation = vi.hoisted(() => ({
   search: '',
@@ -109,6 +116,82 @@ describe('10 운영자 주문 상세 (조회)', () => {
     expect(countCalls(calls, 'GET /api/v1/finishes')).toBe(1);
   });
 
+  it('운영자도 고객 화면과 같은 주문서 PDF 받기로 이 주문의 PDF를 받는다', async () => {
+    const calls = backend({
+      [`${BASE}/pdf`]: () =>
+        new Response('%PDF-1.4', {
+          status: 200,
+          headers: {
+            'Content-Type': 'application/pdf',
+            'Content-Disposition': `attachment; filename="order-${ORDER_NO}.pdf"`,
+          },
+        }),
+    });
+    render(<OpsOrderDetailPage />);
+    await loaded();
+
+    fireEvent.click(
+      within(card('주문 금액')).getByRole('button', {
+        name: '주문서 PDF 받기',
+      }),
+    );
+    await waitFor(() => expect(saveFile).toHaveBeenCalledTimes(1));
+    expect(saveFile.mock.calls[0]?.[1]).toBe(`order-${ORDER_NO}.pdf`);
+    expect(countCalls(calls, `${BASE}/pdf`)).toBe(1);
+  });
+
+  it('제작 중인 주문은 품목마다 출력용 파일 받기가 있고, 누른 품목의 전체 번호로 받는다', async () => {
+    const calls = backend({
+      [`${BASE}/items/${ORDER_NO}-02/production-file`]: () =>
+        json(200, {
+          url: 'https://storage.example.com/output-02.stl?X-Amz=1',
+          expiresAt: new Date(Date.now() + 300_000).toISOString(),
+          unit: 'MM',
+        }),
+    });
+    render(<OpsOrderDetailPage />);
+    await loaded();
+
+    const items = card(/^품목/);
+    expect(
+      within(items).getByRole('button', {
+        name: `${ORDER_NO}-01 출력용 파일 받기`,
+      }),
+    ).toBeTruthy();
+    fireEvent.click(
+      within(items).getByRole('button', {
+        name: `${ORDER_NO}-02 출력용 파일 받기`,
+      }),
+    );
+
+    await waitFor(() =>
+      expect(startDownload).toHaveBeenCalledWith(
+        'https://storage.example.com/output-02.stl?X-Amz=1',
+      ),
+    );
+    expect(
+      countCalls(calls, `${BASE}/items/${ORDER_NO}-02/production-file`),
+    ).toBe(1);
+    expect(
+      countCalls(calls, `${BASE}/items/${ORDER_NO}-01/production-file`),
+    ).toBe(0);
+  });
+
+  it('출고된 주문은 출력용 파일 받기 대신 받을 수 있는 상태를 안내한다', async () => {
+    backend({}, orderDetail({ customer, status: 'SHIPPED' }));
+    render(<OpsOrderDetailPage />);
+    await loaded();
+
+    expect(
+      within(card(/^품목/)).queryByRole('button', { name: /출력용 파일 받기/ }),
+    ).toBeNull();
+    expect(
+      screen.getAllByText(
+        '출력용 파일은 제작 대기 · 제작 중 · 제작 완료 주문에서만 받을 수 있어요.',
+      ),
+    ).toHaveLength(2);
+  });
+
   it('기존 필터 · 페이지로 목록에 돌아간다', async () => {
     navigation.search = new URLSearchParams({
       returnTo: '/ops/orders?status=ALL&due=ALL&email=ap&page=2',
@@ -132,6 +215,46 @@ describe('10 운영자 주문 상세 (조회)', () => {
     expect(summary.textContent).toContain('접수 2026-10-20 10:00');
     expect(summary.textContent).toContain('상태 변경 2026-10-21 10:00');
   });
+
+  it.each([
+    ['01098765432', '010-9876-5432'],
+    ['0111234567', '011-123-4567'],
+    ['021234567', '02-123-4567'],
+    ['0212345678', '02-1234-5678'],
+    ['0311234567', '031-123-4567'],
+    ['06412345678', '064-1234-5678'],
+    ['0701234567', '070-123-4567'],
+    ['07012345678', '070-1234-5678'],
+  ])(
+    '받는 분 연락처 %s를 %s로 표시하고 주문 고객과 구분한다',
+    async (phone, formattedPhone) => {
+      backend(
+        {},
+        orderDetail({
+          customer,
+          shipping: {
+            recipientName: '이수령',
+            phone,
+            postalCode: '12345',
+            address1: '테스트 배송지',
+            address2: null,
+            note: null,
+          },
+        }),
+      );
+      render(<OpsOrderDetailPage />);
+      await loaded();
+
+      const info = card('고객');
+      expect(info.textContent).toContain('받는 분이수령');
+      expect(info.textContent).toContain(`받는 분 연락처${formattedPhone}`);
+      expect(info.textContent).not.toContain(customer.name);
+      expect(info.textContent).not.toContain(customer.phone);
+      expect(
+        within(info).getByRole('link', { name: customer.email }),
+      ).toBeTruthy();
+    },
+  );
 
   it('고객: 이름 · 이메일 · 전화번호. 미입력은 미입력으로 보이고 고객 키가 없으면 카드를 두지 않는다', async () => {
     backend();

@@ -1,0 +1,83 @@
+name: d110-logging
+services:
+  loki:
+    image: grafana/loki:3.7.9
+    command: [-config.file=/etc/loki/config.yml]
+    volumes:
+      - ./loki.yml:/etc/loki/config.yml:ro
+      - loki-data:/loki
+    ports: ['127.0.0.1:3100:3100']
+    restart: unless-stopped
+    mem_limit: 2g
+    logging: &logging
+      driver: json-file
+      options: {max-size: 10m, max-file: '3'}
+  grafana:
+    image: grafana/grafana:13.3.0
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_admin_password
+      GF_USERS_ALLOW_SIGN_UP: 'false'
+      GF_AUTH_ANONYMOUS_ENABLED: 'false'
+      GF_SERVER_ROOT_URL: https://${LOGS_DOMAIN:?LOGS_DOMAIN is required}
+    secrets: [grafana_admin_password]
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./datasource.yml:/etc/grafana/provisioning/datasources/loki.yml:ro
+      - ./dashboards.yml:/etc/grafana/provisioning/dashboards/flickdone.yml:ro
+      - ./dashboards:/var/lib/grafana/dashboards:ro
+    ports: ['127.0.0.1:3000:3000']
+    restart: unless-stopped
+    mem_limit: 1g
+    logging: *logging
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --web.enable-remote-write-receiver
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+      - --storage.tsdb.retention.size=5GB
+      - --query.max-concurrency=4
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./sites.yml:/etc/prometheus/sites.yml:ro
+      - prometheus-data:/prometheus
+    ports: ['127.0.0.1:9090:9090']
+    restart: unless-stopped
+    mem_limit: 1g
+    logging: *logging
+  blackbox:
+    image: prom/blackbox-exporter:v0.29.1
+    command: [--config.file=/etc/blackbox/config.yml]
+    volumes:
+      - ./blackbox.yml:/etc/blackbox/config.yml:ro
+    restart: unless-stopped
+    mem_limit: 128m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    logging: *logging
+  gateway:
+    image: caddy:2.11.9
+    environment:
+      LOGS_DOMAIN: ${LOGS_DOMAIN:?LOGS_DOMAIN is required}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./secrets/ingest-auth.caddy:/etc/caddy/ingest-auth.caddy:ro
+      - ./secrets/runner-metrics-auth.caddy:/etc/caddy/runner-metrics-auth.caddy:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    ports:
+      - '${INGRESS_BIND_IP:-127.0.0.1}:443:443'
+    restart: unless-stopped
+    mem_limit: 256m
+    logging: *logging
+volumes:
+  prometheus-data:
+  loki-data:
+  grafana-data:
+  caddy-data:
+  caddy-config:
+secrets:
+  grafana_admin_password:
+    file: ./secrets/grafana-admin-password

@@ -10,6 +10,7 @@ export type UploadUrlRequest = ApiRequestBody<'/files/upload-url', 'post'>;
 export type UploadUrl = ApiResponse<'/files/upload-url', 'post'>;
 export type UploadedFile = ApiResponse<'/files/{fileId}/complete', 'post'>;
 export type FileAnalysis = ApiResponse<'/files/{fileId}/analysis', 'get'>;
+export type ReanalyzedFile = ApiResponse<'/files/{fileId}/reanalyze', 'post'>;
 export type FileDetails = ApiResponse<'/files/{fileId}', 'get'>;
 export type FileDownloadUrl = ApiResponse<
   '/files/{fileId}/download-url',
@@ -40,6 +41,17 @@ export function fetchFilePreviewUrl(
   );
 }
 
+/** 원본 다운로드용 서명 URL. 사양서에는 미리보기 목적을 보내지 않습니다. */
+export function fetchFileDownloadUrl(
+  fileId: string,
+  signal?: AbortSignal,
+): Promise<FileDownloadUrl> {
+  return apiRequest<FileDownloadUrl>(
+    `/files/${encodeURIComponent(fileId)}/download-url`,
+    { signal },
+  );
+}
+
 /** 분석 상태 · 측정값 (GET /files/{fileId}/analysis). 측정값은 mm, 아직 없으면 null */
 export function fetchFileAnalysis(
   fileId: string,
@@ -48,6 +60,20 @@ export function fetchFileAnalysis(
   return apiRequest<FileAnalysis>(
     `/files/${encodeURIComponent(fileId)}/analysis`,
     { signal },
+  );
+}
+
+/**
+ * 분석하지 못한 파일을 다시 분석한다 (POST /files/{fileId}/reanalyze, 파일당 하루 3번).
+ * 202로 새 작업(QUEUED)이 반영된 분석 상태를 돌려준다(GET analysis와 같은 형식)
+ */
+export function reanalyzeFile(
+  fileId: string,
+  signal?: AbortSignal,
+): Promise<ReanalyzedFile> {
+  return apiRequest<ReanalyzedFile>(
+    `/files/${encodeURIComponent(fileId)}/reanalyze`,
+    { method: 'POST', signal },
   );
 }
 

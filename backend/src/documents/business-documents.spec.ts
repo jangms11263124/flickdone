@@ -10,6 +10,7 @@ import PDFDocument from 'pdfkit';
 import { renderPdf } from './pdf-renderer';
 
 const NOW = new Date('2026-11-05T01:00:00Z');
+const PARTIES = { supplier: {}, recipient: null };
 const names: MasterNames = new Map([
   ['M:STD_GREY', '일반 회색 레진'],
   ['F:SANDING', '샌딩'],
@@ -68,6 +69,14 @@ function quote(patch: Partial<FinalizedQuote> = {}): FinalizedQuote {
       partial: false,
     },
     review: null,
+    rejection: null,
+    timeline: {
+      receivedAt: '2026-11-05T05:00:00Z',
+      interpretedAt: null,
+      dfmCheckedAt: '2026-11-05T05:30:00Z',
+      reviewRequestedAt: null,
+      repliedAt: null,
+    },
     ...patch,
   };
 }
@@ -88,6 +97,8 @@ function order(patch: Partial<MemberOrderDetail> = {}): MemberOrderDetail {
     paymentStatus: 'UNPAID',
     chargeAmount: 27500,
     currency: 'KRW',
+    paymentDueDate: '2026-11-10',
+    paymentOverdue: false,
     quote: { quoteNo: 'Q-261105-0001', revisionNo: 2 },
     itemsTotal: 25012,
     total: 25000,
@@ -96,6 +107,8 @@ function order(patch: Partial<MemberOrderDetail> = {}): MemberOrderDetail {
     leadTimeBusinessDays: 5,
     reviewFlags: [],
     dfmWarnAcknowledgedAt: null,
+    shipping: null,
+    consents: { shippingPrivacyAgreedAt: null, statusNotifications: true },
     remakeCharge: {
       totalKrw: 0,
       vatKrw: 0,
@@ -157,7 +170,7 @@ describe('194 견적서·주문서 PDF 내용', () => {
   });
 
   it('견적서: 품목은 이름·조건·고객 금액만, 합계 4줄 (원가·마진 없음)', () => {
-    const doc = quoteDocument(quote(), names, NOW);
+    const doc = quoteDocument(quote(), names, NOW, PARTIES);
     expect(doc.number).toBe('Q-261105-0001 (r2)');
     expect(doc.rows[0]).toEqual([
       '1',
@@ -190,6 +203,7 @@ describe('194 견적서·주문서 PDF 내용', () => {
       }),
       new Map(),
       NOW,
+      PARTIES,
     );
     expect(doc.meta).toContainEqual(['상태', '만료']);
     expect(doc.notes).toEqual([
@@ -201,8 +215,32 @@ describe('194 견적서·주문서 PDF 내용', () => {
     expect(doc.rows[0]![1]).toContain('후공정: SANDING, PAINT');
   });
 
+  it('공급자(.env)·받는 분은 표 위 첫 줄, 빈 공급자는 줄을 빼고 이름 없으면 -, 직인 경로는 그대로', () => {
+    const doc = quoteDocument(quote(), names, NOW, {
+      supplier: {
+        name: 'flickdone 주식회사 (더미)',
+        businessNumber: '000-00-00000',
+        address: '서울특별시 강남구 테헤란로 0 (더미)',
+        sealImage: 'seal.png',
+      },
+      recipient: '김오리',
+    });
+    expect(doc.meta.slice(0, 2)).toEqual([
+      [
+        '공급자',
+        'flickdone 주식회사 (더미) · 사업자번호 000-00-00000 · 서울특별시 강남구 테헤란로 0 (더미)',
+      ],
+      ['받는 분', '김오리'],
+    ]);
+    expect(doc.seal).toBe('seal.png');
+    const bare = orderDocument(order(), names, NOW, PARTIES);
+    expect(bare.meta[0]).toEqual(['받는 분', '-']);
+    expect(bare.meta.map(([label]) => label)).not.toContain('공급자');
+    expect(bare.seal).toBeUndefined();
+  });
+
   it('주문서: 품목 번호는 끝자리, 후공정 없음, 할인 없으면 -, 합계 = 청구 금액', () => {
-    const doc = orderDocument(order(), names, NOW);
+    const doc = orderDocument(order(), names, NOW, PARTIES);
     expect(doc.number).toBe('ORD-261105-0003');
     expect(doc.rows).toEqual([
       [
@@ -228,7 +266,7 @@ describe('194 견적서·주문서 PDF 내용', () => {
 
   it('주문서: 결제 전 취소는 결제 없음, 재제작 추가 청구는 합계와 따로 표시', () => {
     expect(
-      orderDocument(order({ status: 'CANCELLED' }), names, NOW).meta,
+      orderDocument(order({ status: 'CANCELLED' }), names, NOW, PARTIES).meta,
     ).toContainEqual(['결제', '결제 없음']);
     const remade = orderDocument(
       order({
@@ -244,6 +282,7 @@ describe('194 견적서·주문서 PDF 내용', () => {
       }),
       names,
       NOW,
+      PARTIES,
     );
     expect(remade.meta).toContainEqual([
       '재제작 추가 청구',
@@ -264,7 +303,7 @@ describe('194 견적서·주문서 PDF 내용', () => {
         },
       })),
     });
-    const pdf = await renderPdf(quoteDocument(many, names, NOW));
+    const pdf = await renderPdf(quoteDocument(many, names, NOW, PARTIES));
     const text = pdf.toString('latin1');
     expect(text.startsWith('%PDF-')).toBe(true);
     expect(text).toMatch(/\/BaseFont \/[A-Z]{6}\+NanumGothic\b/);
@@ -281,6 +320,7 @@ describe('194 견적서·주문서 PDF 내용', () => {
       }),
       new Map(),
       NOW,
+      PARTIES,
     );
     expect(doc.rows[0]![1]).toEqual([
       'bracket-1.stl',
@@ -311,6 +351,7 @@ describe('194 견적서·주문서 PDF 내용', () => {
       quote({ items: [item, long, { ...item, itemNo: 3 }] }),
       longNames,
       NOW,
+      PARTIES,
     );
     // 글자를 그린 쪽 번호 = 그 전에 넘긴 쪽 수 + 1
     const text = jest.spyOn(PDFDocument.prototype, 'text');

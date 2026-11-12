@@ -5,9 +5,11 @@ import {
   expectedDueText,
   hasRemake,
   itemConditionParts,
+  orderSummaryText,
   orientationLabel,
   paymentAmountText,
   paymentLabel,
+  phoneText,
   remakeChargeTotal,
   reviewFlagLabel,
   shouldAskPayment,
@@ -32,40 +34,65 @@ describe('품목 조건', () => {
     ]);
   });
 
-  it('이름을 못 받았으면 code 그대로 보이고 기본 후공정도 구분하지 못해 보인다', () => {
+  it('이름을 못 받았으면 코드 대신 대체 문구로 보이고, 기본 후공정도 구분하지 못해 개수로 센다', () => {
     expect(itemConditionParts(orderItem(), null)).toEqual([
-      'ABS_LIKE',
-      'SANDING',
-      'SUPPORT_REMOVAL',
+      '선택한 재질',
+      '선택한 후처리 2개',
       '레이어 0.1 mm',
     ]);
   });
 
-  it('카탈로그에 없는 code는 그대로 둔다', () => {
+  it('카탈로그에 없는 code는 코드 대신 대체 문구로, 아는 이름은 그대로 둔다', () => {
+    expect(
+      itemConditionParts(
+        orderItem({
+          materialCode: 'OLD_RESIN',
+          finishCodes: ['POLISH', 'SANDING'],
+        }),
+        names,
+      ),
+    ).toEqual(['선택한 재질', '샌딩', '선택한 후처리', '레이어 0.1 mm']);
+  });
+
+  it('운영자 화면은 이름을 못 찾으면 코드 그대로 둔다', () => {
     expect(
       itemConditionParts(
         orderItem({ materialCode: 'OLD_RESIN', finishCodes: ['POLISH'] }),
         names,
+        'operator',
       ),
     ).toEqual(['OLD_RESIN', 'POLISH', '레이어 0.1 mm']);
+    expect(orientationLabel('Z_UP', 'operator')).toBe('Z_UP');
+    expect(
+      acknowledgedRuleText(
+        orderItem({ acknowledgedWarnRules: ['NEW_RULE' as never] }),
+        'operator',
+      ),
+    ).toBe('NEW_RULE');
+    expect(
+      paymentLabel(orderPayment({ kind: 'CREDIT' as never }), 'operator'),
+    ).toBe('CREDIT ORDER');
   });
 
-  it('출력 방향: 한글로 보이고 모르는 값은 그대로', () => {
+  it('출력 방향: 한글로 보이고 모르는 값은 대체 문구', () => {
     expect(orientationLabel('ORIGINAL')).toBe('원래 방향');
     expect(orientationLabel('X_UP')).toBe('X축 세움');
     expect(orientationLabel('Y_UP')).toBe('Y축 세움');
-    expect(orientationLabel('Z_UP')).toBe('Z_UP');
-    expect(orientationLabel('constructor')).toBe('constructor');
+    expect(orientationLabel('Z_UP')).toBe('지정한 방향');
+    expect(orientationLabel('constructor')).toBe('지정한 방향');
   });
 });
 
 describe('검토 표시 · DFM 경고 동의', () => {
-  it('검토 표시: 알려진 값은 문구로, 명세에 없는 값은 코드 그대로 보인다', () => {
+  it('검토 표시: 알려진 값은 문구로, 명세에 없는 값은 고객에게 대체 문구 · 운영자에게 코드 그대로 보인다', () => {
     expect(reviewFlagLabel('DUE_DATE_AT_RISK')).toBe(
       '예상 납기가 희망 납기보다 늦어요',
     );
-    expect(reviewFlagLabel('NEW_FLAG')).toBe('NEW_FLAG');
-    expect(reviewFlagLabel('constructor')).toBe('constructor');
+    expect(reviewFlagLabel('NEW_FLAG')).toBe('운영자가 확인할 내용이 있어요');
+    expect(reviewFlagLabel('constructor')).toBe(
+      '운영자가 확인할 내용이 있어요',
+    );
+    expect(reviewFlagLabel('NEW_FLAG', 'operator')).toBe('NEW_FLAG');
   });
 
   it('동의한 DFM 경고 규칙: 이름을 · 로 잇고 없으면 null', () => {
@@ -178,13 +205,19 @@ describe('결제 내역 문구', () => {
     ).toBe('재제작 추가 환불');
   });
 
-  it('실패한 기록은 실패를 붙이고, 모르는 값은 코드로 보인다', () => {
+  it('실패한 기록은 실패를 붙이고, 모르는 값은 코드 대신 대체 문구로 보인다', () => {
     expect(paymentLabel(orderPayment({ status: 'FAILED' }))).toBe(
       '주문 대금 결제 실패',
     );
     expect(paymentLabel(orderPayment({ kind: 'CREDIT' as never }))).toBe(
-      'CREDIT ORDER',
+      '결제 기록',
     );
+    expect(paymentLabel(orderPayment({ purpose: 'TIP' as never }))).toBe(
+      '결제',
+    );
+    expect(
+      paymentLabel(orderPayment({ kind: 'REFUND', purpose: 'TIP' as never })),
+    ).toBe('환불');
   });
 
   it('환불 금액 앞에는 빼기를 붙인다', () => {
@@ -192,5 +225,194 @@ describe('결제 내역 문구', () => {
     expect(paymentAmountText(orderPayment({ kind: 'REFUND' }))).toBe(
       '−1,821,160원',
     );
+  });
+});
+
+describe('07 제목 아래 한 줄', () => {
+  const at = (patch: Parameters<typeof orderDetail>[0]) => orderDetail(patch);
+
+  it('결제 안내가 켜지면 입금 기한과 금액만 말한다', () => {
+    expect(
+      orderSummaryText(
+        at({ status: 'RECEIVED', paymentStatus: 'UNPAID' }),
+        true,
+      ),
+    ).toBe('10월 23일 (금)까지 1,821,160원을 입금해주세요');
+    // 기한이 비어 오면 금액만
+    expect(
+      orderSummaryText(
+        {
+          ...at({ status: 'RECEIVED', paymentStatus: 'UNPAID' }),
+          paymentDueDate: '',
+        },
+        true,
+      ),
+    ).toBe('1,821,160원을 입금해주세요');
+  });
+
+  it('입금 기한이 있으면 기한까지, 지났으면 지났다고 말한다 (S15P31D110-348)', () => {
+    const unpaid = at({ status: 'RECEIVED', paymentStatus: 'UNPAID' });
+    expect(
+      orderSummaryText({ ...unpaid, paymentDueDate: '2026-11-16' }, true),
+    ).toBe('11월 16일 (월)까지 1,821,160원을 입금해주세요');
+    expect(
+      orderSummaryText(
+        { ...unpaid, paymentDueDate: '2026-11-06', paymentOverdue: true },
+        true,
+      ),
+    ).toBe('입금 기한이 지났어요');
+  });
+
+  it('결제 전 접수인데 결제 안내를 숨긴 때(최신 아님 · 결제 기록 있음)는 아무 말도 하지 않는다', () => {
+    expect(
+      orderSummaryText(
+        at({ status: 'RECEIVED', paymentStatus: 'UNPAID' }),
+        false,
+      ),
+    ).toBeNull();
+  });
+
+  it('취소 · 반려는 제목이 상태를 말해 한 줄은 환불이 어디까지 왔는지만 알린다', () => {
+    const ended = (
+      status: 'CANCELLED' | 'REJECTED',
+      paymentStatus: 'UNPAID' | 'PAID' | 'REFUND_REQUESTED' | 'REFUNDED',
+    ) => orderSummaryText(at({ status, paymentStatus }), false);
+    expect(ended('CANCELLED', 'REFUNDED')).toBe('1,821,160원을 환불했어요');
+    expect(ended('CANCELLED', 'REFUND_REQUESTED')).toBe(
+      '1,821,160원을 환불하고 있어요',
+    );
+    expect(ended('CANCELLED', 'PAID')).toBe('환불을 준비하고 있어요');
+    expect(ended('REJECTED', 'UNPAID')).toBe('결제 전이라 낼 돈은 없어요');
+  });
+
+  it('예상 납기가 오늘(KST)보다 지났으면 지난 날짜를 말하지 않고 늦어지고 있다고 알린다', () => {
+    const printing = at({
+      status: 'PRINTING',
+      statusOccurredAt: '2026-11-01T16:30:00Z',
+    });
+    expect(orderSummaryText(printing, false, '2026-11-03', '2026-11-11')).toBe(
+      '예상보다 늦어지고 있어요',
+    );
+    expect(
+      orderSummaryText(
+        at({ status: 'REVIEWING' }),
+        false,
+        '2026-11-10',
+        '2026-11-11',
+      ),
+    ).toBe('예상보다 늦어지고 있어요');
+    // 오늘이 예상 납기면 그대로 말한다
+    expect(orderSummaryText(printing, false, '2026-11-11', '2026-11-11')).toBe(
+      '11월 11일 (수)쯤 보내드려요',
+    );
+  });
+
+  it('결제한 진행 중 주문은 예상 납기가 있으면 언제 보내는지 알린다', () => {
+    for (const status of [
+      'RECEIVED',
+      'REVIEWING',
+      'QUEUED',
+      'PRINTING',
+    ] as const)
+      expect(
+        orderSummaryText(at({ status }), false, '2026-11-10', '2026-11-09'),
+      ).toBe('11월 10일 (화)쯤 보내드려요');
+  });
+
+  it('예상 납기가 없으면 날짜 없이: 제작 중은 지금 출력에 들어간 날(재제작 뒤에도 맞게, 한국 날짜), 발송은 발송일', () => {
+    expect(
+      orderSummaryText(
+        at({
+          status: 'PRINTING',
+          printingStartedAt: '2026-10-20T01:00:00Z',
+          statusOccurredAt: '2026-11-01T16:30:00Z',
+        }),
+        false,
+      ),
+    ).toBe('11월 2일 (월)에 출력을 시작했어요');
+    expect(
+      orderSummaryText(
+        at({ status: 'SHIPPED', statusOccurredAt: '2026-11-04T02:00:00Z' }),
+        false,
+        '2026-11-10',
+      ),
+    ).toBe('11월 4일 (수)에 발송했어요');
+    expect(orderSummaryText(at({ status: 'RECEIVED' }), false)).toBe(
+      '곧 파일을 확인해요',
+    );
+    // 제목('파일을 확인하고 있어요' · '출력 순서를 기다려요')과 같은 말을 되풀이하지 않는다
+    expect(orderSummaryText(at({ status: 'REVIEWING' }), false)).toBeNull();
+    expect(orderSummaryText(at({ status: 'QUEUED' }), false)).toBeNull();
+    expect(
+      orderSummaryText(at({ status: 'COMPLETED' }), false, '2026-11-10'),
+    ).toBe('곧 보내드려요');
+  });
+
+  it('재제작 추가 결제를 기다리는 제작 대기는 결제 뒤 다시 만든다고 알린다', () => {
+    const order = at({ status: 'QUEUED' });
+    expect(
+      orderSummaryText(
+        { ...order, remakeCharge: { ...order.remakeCharge, pending: true } },
+        false,
+      ),
+    ).toBe('추가 결제가 확인되면 다시 만들어요');
+  });
+
+  it('재제작 추가 금액이 남았으면 그 금액을 입금하라고 말한다 (S15P31D110-348)', () => {
+    const order = at({ status: 'QUEUED' });
+    const pending = {
+      ...order,
+      remakeCharge: {
+        totalKrw: 5000,
+        vatKrw: 500,
+        paidKrw: 0,
+        pending: true,
+        dueDate: '2026-11-18',
+      },
+    };
+    expect(orderSummaryText(pending, false)).toBe(
+      '추가 금액 5,500원을 입금해주세요',
+    );
+    // 일부를 냈으면 남은 금액만
+    expect(
+      orderSummaryText(
+        {
+          ...pending,
+          remakeCharge: { ...pending.remakeCharge, paidKrw: 2000 },
+        },
+        false,
+      ),
+    ).toBe('추가 금액 3,500원을 입금해주세요');
+    // 상세가 최신이 아니면 이미 낸 돈을 다시 내라고 하지 않는다
+    expect(orderSummaryText(pending, false, null, '2026-11-11', false)).toBe(
+      '추가 결제가 확인되면 다시 만들어요',
+    );
+  });
+
+  it('예상 납기가 있어도 추가 결제를 기다리는 제작 대기는 결제 뒤 다시 만든다고 알린다', () => {
+    const order = at({ status: 'QUEUED' });
+    expect(
+      orderSummaryText(
+        { ...order, remakeCharge: { ...order.remakeCharge, pending: true } },
+        false,
+        '2026-11-10',
+      ),
+    ).toBe('추가 결제가 확인되면 다시 만들어요');
+  });
+
+  it('명세에 없는 상태면 아무 말도 하지 않는다', () => {
+    expect(
+      orderSummaryText({ ...at({}), status: 'UNKNOWN' as 'RECEIVED' }, false),
+    ).toBeNull();
+  });
+});
+
+describe('연락처 꼴', () => {
+  it('휴대폰 · 서울 · 지역 번호를 끊어 보이고 모르는 꼴은 그대로 둔다', () => {
+    expect(phoneText('01012345678')).toBe('010-1234-5678');
+    expect(phoneText('0101234567')).toBe('010-123-4567');
+    expect(phoneText('0212345678')).toBe('02-1234-5678');
+    expect(phoneText('0311234567')).toBe('031-123-4567');
+    expect(phoneText('1588')).toBe('1588');
   });
 });

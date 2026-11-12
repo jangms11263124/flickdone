@@ -1,10 +1,11 @@
 'use client';
 
 import { useId } from 'react';
+import { ChevronDown } from 'lucide-react';
 import type { StatusAudience } from '@/components/status/status-display';
 import { RefreshFailedNotice } from '@/components/ui/refresh-failed-notice';
 import { useOrderStatusEvents } from '../hooks/use-order-status-events';
-import type { OrderTimelineSource, StatusEvent } from '../types';
+import type { CurrentStep, OrderTimelineSource, StatusEvent } from '../types';
 import { unappliedCount } from '../utils/order-timeline';
 import {
   TIMELINE_LOADING_MESSAGE,
@@ -23,6 +24,15 @@ type OrderTimelineProps = {
   source: OrderTimelineSource;
   /** 바뀌면 보이던 이력을 둔 채 조용히 다시 받는다 (useRevalidateOnFocus) */
   refreshToken?: number;
+  /**
+   * 고객 화면: 주문 상세가 아는 지금 상태와 그 이름(목록 칩 · 제목과 같은 말, customerOrderWords).
+   * 이력의 마지막 단계가 이 상태면 단계 이름 대신 이 이름을 쓴다(접수 → '입금 대기' · '입금 확인')
+   */
+  current?: CurrentStep;
+  /** 고객 화면: 남은 단계를 이 말로 시작하는 한 문장으로 접는다 (StatusTimeline의 upcomingLead) */
+  upcomingLead?: string;
+  /** 고객 화면: 품목 번호 → 파일 이름(재제작 범위를 파일 이름으로 쓴다) */
+  itemNames?: ReadonlyMap<string, string>;
 };
 
 const CARD = 'grid gap-4 rounded-card border border-border bg-card p-4';
@@ -36,6 +46,9 @@ export function OrderTimeline({
   audience,
   source,
   refreshToken,
+  current,
+  upcomingLead,
+  itemNames,
 }: OrderTimelineProps) {
   const { state, reload, refresh } = useOrderStatusEvents(
     source,
@@ -59,7 +72,13 @@ export function OrderTimeline({
         (state.events.length === 0 ? (
           <TimelineEmpty />
         ) : (
-          <TimelineContent events={state.events} audience={audience} />
+          <TimelineContent
+            events={state.events}
+            audience={audience}
+            current={current}
+            upcomingLead={upcomingLead}
+            itemNames={itemNames}
+          />
         ))}
     </div>
   );
@@ -68,20 +87,47 @@ export function OrderTimeline({
 function TimelineContent({
   events,
   audience,
+  current,
+  upcomingLead,
+  itemNames,
 }: {
   events: readonly StatusEvent[];
   audience: StatusAudience;
+  current?: CurrentStep;
+  upcomingLead?: string;
+  itemNames?: ReadonlyMap<string, string>;
+}) {
+  const unapplied = unappliedCount(events);
+  return audience === 'customer' ? (
+    <CustomerTimeline
+      events={events}
+      unapplied={unapplied}
+      current={current}
+      upcomingLead={upcomingLead}
+      itemNames={itemNames}
+    />
+  ) : (
+    <OperatorTimeline events={events} unapplied={unapplied} />
+  );
+}
+
+/** 운영자 화면(10): 진행 상황과 상태 이력 표(순번 · 기록 시각 포함)를 따로 카드로 보인다 */
+function OperatorTimeline({
+  events,
+  unapplied,
+}: {
+  events: readonly StatusEvent[];
+  unapplied: number;
 }) {
   const timelineId = useId();
   const tableId = useId();
-  const unapplied = unappliedCount(events);
   return (
     <>
       <section aria-labelledby={timelineId} className={CARD}>
         <h2 id={timelineId} className="text-title font-semibold">
           진행 상황
         </h2>
-        <StatusTimeline events={events} audience={audience} />
+        <StatusTimeline events={events} audience="operator" />
         {unapplied > 0 && (
           <p className="text-caption text-muted-foreground">
             주문 상태에 반영되지 않은 기록 {unapplied}건은 아래 상태 이력에서
@@ -93,13 +139,71 @@ function TimelineContent({
         <h2 id={tableId} className="text-title font-semibold">
           상태 이력
         </h2>
-        <StatusHistoryTable events={events} audience={audience} />
+        <StatusHistoryTable events={events} audience="operator" />
         <p className="text-caption text-muted-foreground">
-          {audience === 'operator'
-            ? '발생 시각은 실제로 일어난 때, 기록 시각은 서버에 저장된 때예요. 시각은 한국 시간이에요.'
-            : '시각은 한국 시간이에요.'}
+          발생 시각은 실제로 일어난 때, 기록 시각은 서버에 저장된 때예요. 시각은
+          한국 시간이에요.
         </p>
       </section>
     </>
+  );
+}
+
+/**
+ * 고객 화면(07): 타임라인과 상태 이력이 같은 일을 두 번 보여 줘서, 이력 표는 진행 상황 카드 안 '자세한 이력'으로 접어 둔다.
+ * 반영되지 않은 기록이 있으면 그 안내가 접힌 이력을 가리킨다
+ */
+function CustomerTimeline({
+  events,
+  unapplied,
+  current,
+  upcomingLead,
+  itemNames,
+}: {
+  events: readonly StatusEvent[];
+  unapplied: number;
+  current?: CurrentStep;
+  upcomingLead?: string;
+  itemNames?: ReadonlyMap<string, string>;
+}) {
+  const timelineId = useId();
+  return (
+    <section aria-labelledby={timelineId} className={CARD}>
+      <h2 id={timelineId} className="text-title font-semibold">
+        진행 상황
+      </h2>
+      <StatusTimeline
+        events={events}
+        audience="customer"
+        current={current}
+        upcomingLead={upcomingLead}
+        itemNames={itemNames}
+      />
+      {unapplied > 0 && (
+        <p className="text-caption text-muted-foreground">
+          주문 상태에 반영되지 않은 기록 {unapplied}건은 자세한 이력에서 확인할
+          수 있어요.
+        </p>
+      )}
+      <details className="group border-t border-border">
+        <summary className="-mb-2 flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 pt-2 text-label font-semibold text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
+          자세한 이력
+          <ChevronDown
+            aria-hidden="true"
+            className="size-4 transition-transform group-open:rotate-180"
+          />
+        </summary>
+        <div className="grid gap-3 pt-4">
+          <StatusHistoryTable
+            events={events}
+            audience="customer"
+            itemNames={itemNames}
+          />
+          <p className="text-caption text-muted-foreground">
+            시각은 한국 시간이에요.
+          </p>
+        </div>
+      </details>
+    </section>
   );
 }

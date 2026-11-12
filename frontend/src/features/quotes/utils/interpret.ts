@@ -2,6 +2,7 @@ import { NETWORK_ERROR, isApiError } from '@/lib/api';
 import { formatQuantity } from '@/lib/format';
 import { RATE_LIMITED_MESSAGE } from '@/features/files/utils/upload-error-message';
 import type { Finish, Material } from '../api/catalog-api';
+import { finishLabels } from './catalog-label';
 import type {
   DraftQuote,
   DraftQuoteItem,
@@ -219,15 +220,18 @@ export function describeSuggestion(
       return {
         label,
         value:
-          catalog?.materials.find((m) => m.code === value)?.name ??
-          String(value),
+          catalog?.materials.find((m) => m.code === value)?.name ?? '추천 재질',
       };
     case 'quantity':
       return { label, value: formatQuantity(Number(value)) };
     case 'finishCodes': {
       const codes = value as string[];
-      const names = codes.map(
-        (code) => catalog?.finishes.find((f) => f.code === code)?.name ?? code,
+      // 이름을 못 찾으면 코드 대신 대체 문구 (catalog-label.ts)
+      const names = finishLabels(
+        codes.map(
+          (code) => catalog?.finishes.find((f) => f.code === code)?.name,
+        ),
+        '추천 후처리',
       );
       return {
         label,
@@ -329,15 +333,35 @@ export type Ask = {
   itemNo: number | null;
   message: string;
   choices: AskChoice[];
+  /** 선택지 대신 물음 바로 아래에 두는 칸. 'quantity'면 수량 칸 (docs/screens.md 5장 103번) */
+  input?: 'quantity';
   /** 다시 해석할 때 보낼 답. 고른 선택지나 채운 칸으로 만들고, 아직 답하지 않았으면 null */
   answer: string | null;
 };
+
+/** 입력창에 글로만 답할 물음: 선택지도 칸도 없다 */
+export function needsTextAnswer(ask: Ask) {
+  return ask.choices.length === 0 && ask.input === undefined;
+}
+
+/**
+ * 글로 답할 물음이 하나뿐이면 입력창 안 글을 그 물음으로 바꾼다 (docs/screens.md 5장 104번).
+ * 서버 물음 끝의 마침표는 입력창 안 글 모양에 맞춰 뺀다. 둘 이상이거나 없으면 null
+ */
+export function textAskPlaceholder(asks: readonly Ask[]): string | null {
+  const texts = asks.filter(needsTextAnswer);
+  if (texts.length !== 1) return null;
+  return texts[0].message.trim().replace(/\.$/, '');
+}
 
 // 서버가 누락(missing)마다 만드는 질문 (backend intake-diagnostics)
 const MISSING_QUESTION = /^(\d+)번 품목의 (재질|수량)을 알려 ?주세요\.?$/;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 // 서버가 재질 조건을 다시 확인하라고 할 때의 모순 칸 (backend intake-diagnostics addIssueConflict)
 const MATERIAL_ISSUE = 'material';
+// 사양서에 적힌 치수가 파일 크기와 다를 때의 모순 칸. 고객이 답할 물음이 아니라 운영자가 확인한다
+// (docs/api.md 5장 interpret 문서 치수, docs/screens.md 5장 65번)
+const DIMENSIONS_ISSUE = 'dimensions';
 
 /**
  * 누락 물음으로 따로 보이는 질문인지. 파일 이름을 붙인 물음과 겹치지 않게 뺀다.
@@ -394,12 +418,15 @@ export function buildAsks(
         itemNo: item.itemNo,
         message: '수량을 적어주세요',
         choices: [],
+        input: 'quantity',
         answer: quantity ? `${name} 수량: ${formatQuantity(quantity)}` : null,
       });
     }
   }
 
   result.conflicts.forEach((conflict, index) => {
+    // 치수 모순은 물음이 아니라 안내로 보인다 (interpretNotice)
+    if (conflict.field === DIMENSIONS_ISSUE) return;
     const item =
       conflict.itemNo === undefined
         ? undefined
@@ -530,6 +557,20 @@ export function interpretNotice(
     return {
       title: 'AI가 요청을 해석하지 못했어요.',
       body: retryBody,
+    };
+  }
+  // 붙인 사양서를 읽지 못하면 글만 해석하고 운영자가 사양서를 확인한다 (docs/api.md 5장 interpret specUnreviewed)
+  if (result.specUnreviewed) {
+    return {
+      title: '사양서를 읽지 못했어요.',
+      body: '견적을 받으면 운영자가 사양서를 확인해요.',
+    };
+  }
+  // 사양서 치수가 파일 크기와 다르면 회차와 상관없이 운영자가 확인한다 (측정값 · 견적은 바뀌지 않는다)
+  if (result.conflicts.some((c) => c.field === DIMENSIONS_ISSUE)) {
+    return {
+      title: '사양서 치수와 파일 크기가 달라요.',
+      body: '견적을 받으면 운영자가 확인해요.',
     };
   }
   // 아래 바의 견적 받기 전 안내(FinalizeStatus)와 같은 말 · 같은 경고색

@@ -56,12 +56,20 @@ const defaultDeps: UploadDeps = {
   waitBeforeRetry,
 };
 
-/** 서버가 롤백해 파일이 UPLOADING으로 남는 실패. 같은 complete를 다시 부르면 된다 (docs/api.md 3장) */
+/**
+ * 같은 complete를 다시 부르면 되는 실패 (docs/api.md 3장): 서버가 롤백해 파일이 UPLOADING으로 남음(503·연결 끊김),
+ * 또는 먼저 간 같은 요청이 아직 복사 중(409 FILE_NOT_READY. 끝나면 같은 응답을 준다)
+ */
 function isRetryableComplete(error: unknown) {
   return (
-    isApiError(error, 'STORAGE_UNAVAILABLE') || isApiError(error, NETWORK_ERROR)
+    isApiError(error, 'STORAGE_UNAVAILABLE') ||
+    isApiError(error, 'FILE_NOT_READY') ||
+    isApiError(error, NETWORK_ERROR)
   );
 }
+
+/** 올릴 파일 종류: 3D 모델(STL · OBJ) 또는 사양서(PDF · PNG · JPG) */
+export type UploadKind = 'MODEL' | 'SPEC_DOC';
 
 /**
  * 3D 모델 하나를 올린다: 서명 URL 받기 → 저장소 PUT → 완료 알리기 (docs/api.md 3장).
@@ -69,16 +77,29 @@ function isRetryableComplete(error: unknown) {
  * 서명 URL이 아직 유효할 때 같은 URL로 한 번 다시 보낸다. 그 밖의 실패는 그대로 던지고,
  * 고객이 다시 올리면 처음부터 새 파일로 시작한다 (남은 UPLOADING 파일은 서버가 1시간 뒤 정리)
  */
-export async function uploadModelFile(
+export function uploadModelFile(
   file: File,
   unit: LengthUnit,
+  events: UploadEvents,
+  deps: UploadDeps = defaultDeps,
+): Promise<UploadedFile> {
+  return uploadFile(file, { kind: 'MODEL', unit }, events, deps);
+}
+
+/**
+ * 파일 하나를 올린다. 사양서(SPEC_DOC)도 같은 순서다(분석은 하지 않는다).
+ * 단위는 업로드 요청에 꼭 들어가야 해 사양서는 MM으로 보낸다 (docs/api.md 3장 upload-url)
+ */
+export async function uploadFile(
+  file: File,
+  { kind, unit }: { kind: UploadKind; unit: LengthUnit },
   events: UploadEvents,
   deps: UploadDeps = defaultDeps,
 ): Promise<UploadedFile> {
   const { signal } = events;
   events.onStage?.('sending');
   const target = await deps.requestUploadUrl(
-    { fileName: file.name, sizeBytes: file.size, kind: 'MODEL', unit },
+    { fileName: file.name, sizeBytes: file.size, kind, unit },
     signal,
   );
   const send = () =>

@@ -119,11 +119,15 @@ export function useModelUploads({
       });
   }, []);
 
-  /** 고른 파일을 목록에 넣고 올리기 시작한다. 단위는 올린 뒤 바꿀 수 없다 */
+  /**
+   * 고른 파일을 목록에 넣고 올리기 시작한다. 단위는 올린 뒤 바꿀 수 없다. 올리기 시작한 파일의 key를 돌려준다.
+   * extraRoom: 올린 뒤 다른 품목을 빼는 바꾸기처럼 개수가 늘지 않는 파일에 더 내줄 자리
+   */
   const add = useCallback(
-    (picked: Iterable<File>, unit: LengthUnit) => {
+    (picked: Iterable<File>, unit: LengthUnit, extraRoom = 0) => {
       const added: UploadItem[] = [];
-      let room = maxFiles - items.filter((item) => !isProblem(item)).length;
+      let room =
+        maxFiles + extraRoom - items.filter((item) => !isProblem(item)).length;
       for (const file of picked) {
         lastKey.current += 1;
         const key = `upload-${lastKey.current}`;
@@ -144,9 +148,13 @@ export function useModelUploads({
         });
       }
       dispatch({ type: 'add', items: added });
+      const started: string[] = [];
       for (const item of added) {
-        if (item.status === 'waiting') start(item.key);
+        if (item.status !== 'waiting') continue;
+        start(item.key);
+        started.push(item.key);
       }
+      return started;
     },
     [items, limitMessage, maxFiles, start],
   );
@@ -176,6 +184,17 @@ export function useModelUploads({
 
   const summary = useMemo(() => summarizeUploads(items), [items]);
 
+  /** 고른 원본 파일(올리기 전에 걸러진 파일은 없음). 올리는 동안에도 화면에서 바로 3D로 보이는 데 쓴다 (S15P31D110-344) */
+  const fileOf = useCallback(
+    (key: string): File | undefined => files.current.get(key)?.file,
+    [],
+  );
+  /** 올릴 때 고른 단위. 미리보기 바닥 눈금을 실제 크기로 깔 때 쓴다 (S15P31D110-370) */
+  const unitOf = useCallback(
+    (key: string): LengthUnit | undefined => files.current.get(key)?.unit,
+    [],
+  );
+
   return {
     items,
     ...summary,
@@ -184,5 +203,7 @@ export function useModelUploads({
     remove,
     removeProblems,
     fail,
+    fileOf,
+    unitOf,
   };
 }

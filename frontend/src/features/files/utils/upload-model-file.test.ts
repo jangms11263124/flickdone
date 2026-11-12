@@ -3,6 +3,7 @@ import { ApiError, NETWORK_ERROR } from '@/lib/api';
 import type { UploadedFile } from '../api/files-api';
 import {
   COMPLETE_RETRY_LIMIT,
+  uploadFile,
   uploadModelFile,
   waitBeforeRetry,
   type UploadDeps,
@@ -95,6 +96,21 @@ describe('uploadModelFile', () => {
       'retrying',
       'finishing',
     ]);
+  });
+
+  it('먼저 간 완료 알리기가 아직 복사 중(409 FILE_NOT_READY)이면 기다렸다가 다시 부른다', async () => {
+    let calls = 0;
+    const deps = fakeDeps(async () => {
+      calls += 1;
+      if (calls === 1) throw new ApiError(409, 'FILE_NOT_READY', '');
+      return uploaded;
+    });
+    const { result, stages } = run(deps);
+
+    await expect(result).resolves.toBe(uploaded);
+    expect(deps.putToStorage).toHaveBeenCalledTimes(1);
+    expect(deps.waitBeforeRetry).toHaveBeenCalledTimes(1);
+    expect(stages).toEqual(['sending', 'finishing', 'retrying', 'finishing']);
   });
 
   it('연결이 끊겨도 완료 알리기는 다시 부른다', async () => {
@@ -232,5 +248,21 @@ describe('waitBeforeRetry', () => {
       name: 'AbortError',
     });
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('uploadFile', () => {
+  it('사양서는 SPEC_DOC으로 같은 순서를 밟는다 (단위는 MM)', async () => {
+    const deps = fakeDeps(async () => uploaded);
+    const file = new File(['%PDF'], 'spec.pdf');
+
+    await expect(
+      uploadFile(file, { kind: 'SPEC_DOC', unit: 'MM' }, {}, deps),
+    ).resolves.toBe(uploaded);
+    expect(deps.requestUploadUrl).toHaveBeenCalledWith(
+      { fileName: 'spec.pdf', sizeBytes: 4, kind: 'SPEC_DOC', unit: 'MM' },
+      undefined,
+    );
+    expect(deps.completeUpload).toHaveBeenCalledWith('fil_1', undefined);
   });
 });

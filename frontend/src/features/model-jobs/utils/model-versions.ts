@@ -11,6 +11,8 @@ export type ModelVersion = {
   job: ModelJob & { result: ModelJobResult };
   /** 이 모양을 만든 글. 처음 모양이면 처음 글, 수정이면 고친 글. 되찾은 작업이면 없다 */
   text?: string;
+  /** text를 보낸 차례대로 나눈 글 (말풍선, sentTexts) */
+  parts?: readonly string[];
   interpretation?: ModelInterpretation;
   /** 고친 바탕 모양의 순서. 처음 모양이면 null */
   base: number | null;
@@ -56,6 +58,11 @@ export function withObject(word: string): string {
 
 export function versionName(index: number): string {
   return index === 0 ? '처음 모양' : `수정 ${index}`;
+}
+
+/** 올린 파일 고치기의 모양 이름: 0번은 원본, 그 뒤는 수정 1 · 수정 2 (와이어프레임 EditUploaded '원본 · 수정 1') */
+export function uploadedVersionName(index: number): string {
+  return index === 0 ? '원본' : `수정 ${index}`;
 }
 
 /** "처음 모양을" · "수정 1을" · "수정 2를" */

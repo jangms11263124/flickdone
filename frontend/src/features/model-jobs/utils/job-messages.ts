@@ -1,5 +1,6 @@
 import { NETWORK_ERROR, isApiError } from '@/lib/api';
 import { RATE_LIMITED_MESSAGE } from '@/features/files/utils/upload-error-message';
+import type { ModelInterpretation } from '../api/contract';
 import type { ModelJob, ModelJobFailure } from '../api/model-jobs-api';
 
 export type FailureCopy = { title: string; action: string };
@@ -48,15 +49,29 @@ const FAILURE_COPY: Record<string, FailureCopy> = {
   },
 };
 
+/** 정밀 편집에서 수치로 풀리는 실패: 치수 범위 · 구멍 · 고리를 넣지 못함 · 장비보다 큼 (계약 7.2) */
+const PRECISE_VALUE_FAILURES = new Set([
+  'PLAN_INVALID',
+  'OPERATION_FAILED',
+  'OUT_OF_BUILD_VOLUME',
+]);
+
 /**
- * 수치만 고치면 되는 실패인지: 확인 카드로 돌아가 크기 · 고리 값을 고친다 (BE 화면 흐름 문서 ⑥ "문장 · 수치 고치기").
- * 확인 카드는 새로 만들기의 크기와 키링 고리만 고치므로, 그 값이 없는 작업(형태 · 정밀 편집의 크기 · 구멍)은 돌려보내지 않는다.
- * 정밀 편집 값 고치기는 S15P31D110-235에서 더한다
+ * 수치만 고치면 되는 실패인지 (BE 화면 흐름 문서 ⑥ "문장 · 수치 고치기").
+ * - 새로 만들기 · 형태 편집: 확인 카드로 돌아가 크기 · 키링 고리 값을 고친다. 그 값이 없는 작업은 돌려보내지 않는다
+ * - 정밀 편집: 수치 고치기 카드(PreciseValues)로 크기 · 구멍 · 고리 치수를 고친다 (S15P31D110-235).
+ *   위치를 바꿔야 하면 입력창에 새로 적는다
  */
 export function canEditValues(
   failure: ModelJobFailure,
   job: Pick<ModelJob, 'kind' | 'plan'>,
 ): boolean {
+  if (job.kind === 'PRECISE_EDIT') {
+    return (
+      PRECISE_VALUE_FAILURES.has(failure.code) &&
+      (job.plan.operations ?? []).length > 0
+    );
+  }
   const size = job.kind === 'GENERATE';
   const keyring = (job.plan.operations ?? []).some(
     (op) => op.op === 'KEYRING_LOOP',
@@ -124,8 +139,10 @@ export function isInterpretationMismatch(error: unknown): boolean {
   );
 }
 
-/** 작업 접수 실패 (docs/api.md 14장 POST /model-jobs 에러) */
-export function createJobErrorMessage(error: unknown): string {
+/**
+ * 작업 접수 실패 (docs/api.md 14장 POST /model-jobs 에러). precise: 정밀 편집(크기 · 구멍 · 고리 치수)을 접수했는지
+ */
+export function createJobErrorMessage(error: unknown, precise = false): string {
   if (isApiError(error, 'MODEL_JOB_IN_PROGRESS')) {
     return '만들고 있는 모양이 있어요. 다 만든 뒤 다시 만들어주세요.';
   }
@@ -142,7 +159,9 @@ export function createJobErrorMessage(error: unknown): string {
   }
   if (isInterpretationMismatch(error)) return '글을 다시 보내주세요.';
   if (isApiError(error, 'VALIDATION_FAILED')) {
-    return '크기와 고리 치수를 다시 확인해주세요.';
+    return precise
+      ? '치수를 다시 확인해주세요.'
+      : '크기와 고리 치수를 다시 확인해주세요.';
   }
   if (
     isApiError(error, 'NOT_FOUND') ||
@@ -169,12 +188,13 @@ export function cancelJobErrorMessage(error: unknown): string {
 }
 
 /**
- * '이 모양으로 진행' 실패: 결과 등록(accept, 계약 8장 제안) · 품목 추가(docs/api.md POST /quotes/{quoteNo}/items).
+ * '이 모양으로 진행' · '견적에 수정 N 쓰기' 실패: 결과 등록(accept, S15P31D110-175) · 품목 추가(docs/api.md POST /quotes/{quoteNo}/items) ·
+ * 품목 파일 바꾸기(replace, BE 요청 제안).
  * 같은 코드라도 어느 단계에서 났는지(step)에 따라 할 일이 달라 나눈다
  */
 export function acceptErrorMessage(
   error: unknown,
-  step: 'accept' | 'add',
+  step: 'accept' | 'add' | 'replace',
 ): string {
   if (isApiError(error, 'NOT_FOUND')) {
     return step === 'accept'
@@ -183,6 +203,13 @@ export function acceptErrorMessage(
   }
   if (isApiError(error, 'QUOTE_NOT_EDITABLE')) {
     return '이미 견적을 받은 요청이에요.';
+  }
+  // 결과 파일이 저장소에 없으면 다시 눌러도 같다 (docs/api.md 14장 accept 410)
+  if (isApiError(error, 'MODEL_JOB_RESULT_GONE')) {
+    return '만든 모양 파일이 없어요. 같은 글로 다시 만들어주세요.';
+  }
+  if (isApiError(error, 'MODEL_JOB_NOT_SUCCEEDED')) {
+    return '다 만든 뒤 다시 눌러주세요.';
   }
   // 품목 번호 99 초과 (docs/api.md POST /quotes/{quoteNo}/items)
   if (step === 'add' && isApiError(error, 'VALIDATION_FAILED')) {
@@ -196,12 +223,17 @@ export function acceptErrorMessage(
     return '다시 로그인해주세요.';
   }
   if (isApiError(error, NETWORK_ERROR)) return NETWORK_MESSAGE;
-  return '견적에 넣지 못했어요. 다시 시도해주세요.';
+  return step === 'replace'
+    ? '견적에 쓰지 못했어요. 다시 시도해주세요.'
+    : '견적에 넣지 못했어요. 다시 시도해주세요.';
 }
 
-/** 미리보기 주소를 받지 못함 (계약 8장 제안 preview-url) */
+/** 미리보기 주소를 받지 못함 (preview-url, S15P31D110-175) */
 export function previewErrorMessage(error: unknown): string {
   if (isApiError(error, NETWORK_ERROR)) return NETWORK_MESSAGE;
+  if (isApiError(error, 'MODEL_JOB_RESULT_GONE')) {
+    return '미리보기 파일이 없어요. 같은 글로 다시 만들어주세요.';
+  }
   return '미리보기를 불러오지 못했어요. 다시 시도해주세요.';
 }
 
@@ -214,4 +246,18 @@ export function loadJobErrorMessage(error: unknown): string {
   }
   if (isApiError(error, NETWORK_ERROR)) return NETWORK_MESSAGE;
   return '진행 상황을 불러오지 못했어요. 다시 시도해주세요.';
+}
+
+/**
+ * 모양이 아니라 제작 조건을 적은 글인지 (해석 UNSUPPORTED의 COLOR_IS_MATERIAL · ORDER_OPTION).
+ * 모델이 없는 첫 화면은 이 글을 조건 글로 들고 있다가 견적의 요청 글로 넘긴다 (docs/screens.md 5장 37번, S15P31D110-236)
+ */
+export function isConditionText(
+  interpretation: Pick<ModelInterpretation, 'kind' | 'warnings'>,
+): boolean {
+  const code = interpretation.warnings[0]?.code;
+  return (
+    interpretation.kind === 'UNSUPPORTED' &&
+    (code === 'COLOR_IS_MATERIAL' || code === 'ORDER_OPTION')
+  );
 }

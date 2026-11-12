@@ -1,4 +1,14 @@
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  inArray,
+  isNull,
+  lte,
+  max,
+  sql,
+} from 'drizzle-orm';
 import type { z } from 'zod';
 import type { Tx } from '../common/idempotency.service';
 import * as s from '../db/schema';
@@ -115,6 +125,8 @@ async function readRevision(
           measured: num(c.measuredValue),
           threshold: num(c.threshold),
           explanation: c.explanation ?? '',
+          explanationSource: c.explanationSource,
+          ackRequired: c.verdict === 'WARN' && c.ackRequired,
         })),
     },
   }));
@@ -164,18 +176,19 @@ export async function readFinalizedQuote(
   );
   if (!found) throw new Error('확정 견적의 리비전이 없습니다');
   const { revision, items, summary } = found;
-  const [task] =
-    quote.status === 'IN_REVIEW'
-      ? await tx
-          .select()
-          .from(s.reviewTasks)
-          .where(
-            and(
-              eq(s.reviewTasks.quoteRevisionId, revision.id),
-              eq(s.reviewTasks.status, 'OPEN'),
-            ),
-          )
-      : [];
+  const task = await currentReviewTask(tx, quote.id, revision);
+  const open = task?.status === 'OPEN' ? task : undefined;
+  const [interpreted] = await tx
+    .select({ at: max(s.aiCallLogs.createdAt) })
+    .from(s.aiCallLogs)
+    .where(
+      and(
+        eq(s.aiCallLogs.quoteId, quote.id),
+        eq(s.aiCallLogs.kind, 'INTERPRET'),
+        isNull(s.aiCallLogs.error),
+        lte(s.aiCallLogs.createdAt, revision.createdAt),
+      ),
+    );
   // 목록(GET /quotes)과 같은 기준으로 기한이 지난 QUOTED는 EXPIRED로 보여 준다
   const { now } = await quoteClock(tx);
   return {
@@ -193,17 +206,54 @@ export async function readFinalizedQuote(
       quote.status === 'IN_REVIEW'
         ? {
             message: REVIEW_NOTICE,
-            expectedReplyAt: task?.expectedReplyAt?.toISOString() ?? null,
+            expectedReplyAt: open?.expectedReplyAt?.toISOString() ?? null,
             reviewItemNos: [
               ...new Set(
-                task?.reasons.flatMap((r) =>
+                open?.reasons.flatMap((r) =>
                   r.itemNo === undefined ? [] : [r.itemNo],
                 ) ?? [],
               ),
             ].sort((a, b) => a - b),
           }
         : null,
+    rejection:
+      quote.status === 'REJECTED' &&
+      task?.status === 'REJECTED' &&
+      task.rejectionReason !== null &&
+      task.resolvedAt !== null
+        ? {
+            reason: task.rejectionReason,
+            rejectedAt: task.resolvedAt.toISOString(),
+          }
+        : null,
+    timeline: {
+      receivedAt: quote.createdAt.toISOString(),
+      interpretedAt: interpreted?.at?.toISOString() ?? null,
+      dfmCheckedAt: revision.createdAt.toISOString(),
+      reviewRequestedAt: task?.createdAt.toISOString() ?? null,
+      repliedAt: task?.resolvedAt?.toISOString() ?? null,
+    },
   };
+}
+
+/**
+ * 지금 차수에 해당하는 검토 건. 고객이 저장한 차수면 그 차수를 검토한 건,
+ * 운영자가 조정해 만든 차수면 그 조정을 낳은(가장 최근) 검토 건이다. 검토를 거치지 않았으면 undefined
+ */
+async function currentReviewTask(
+  tx: Tx,
+  quoteId: string,
+  revision: typeof s.quoteRevisions.$inferSelect,
+) {
+  const tasks = await tx
+    .select()
+    .from(s.reviewTasks)
+    .where(eq(s.reviewTasks.quoteId, quoteId))
+    .orderBy(desc(s.reviewTasks.createdAt));
+  return (
+    tasks.find((task) => task.quoteRevisionId === revision.id) ??
+    (revision.createdByType === 'OPERATOR' ? tasks[0] : undefined)
+  );
 }
 
 type RagMatch = z.infer<typeof ragMatchSchema>;

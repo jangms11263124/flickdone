@@ -27,12 +27,18 @@ export function FinalizeStatus({
   summary,
   review,
   checkFailed = false,
+  specNote,
   compact = false,
   className,
 }: Readonly<{
   summary: ReadinessNote;
   review: ReviewPreview | null;
   checkFailed?: boolean;
+  /**
+   * 운영자 확인 안내에 덧붙일 할 일. 붙인 사양서를 AI에게 보내지 않았으면 운영자가 사양서를 확인한다
+   * (docs/screens.md 5장 64번, docs/api.md 5장 finalize)
+   */
+  specNote?: string;
   /** 좁은 화면에서 아래 바를 접었을 때: 운영자 확인 제목만 보이고 설명은 읽는 사람에게만 남긴다 */
   compact?: boolean;
   className?: string;
@@ -63,16 +69,22 @@ export function FinalizeStatus({
               <Sentences text={review.notice} />
             </p>
           )}
+          {specNote && (
+            <p className="text-caption font-semibold text-foreground">
+              {specNote}
+            </p>
+          )}
         </div>
       ) : checkFailed ? (
         <p className="text-label text-warning">
           <Sentences text="확인하지 못했어요. 한 번 더 누르면 바로 받아요." />
         </p>
       ) : (
+        // 요약 줄 아래 덧붙이는 상태라 작은 글에 옅은 색으로 둔다
         <p
           className={cn(
-            'text-label',
-            summary.allReady ? 'text-success' : 'text-warning',
+            'text-caption',
+            summary.allReady ? 'text-success/80' : 'text-warning/80',
           )}
         >
           {summary.text}

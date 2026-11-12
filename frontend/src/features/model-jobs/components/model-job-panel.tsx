@@ -1,14 +1,21 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
-import { Button } from '@/components/ui/button';
-import { Sentences } from '@/components/ui/sentences';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import { refocusWithin } from '@/lib/focus';
+import { RetryAlert } from '@/features/quotes/components/retry-alert';
 import type { ModelJob, ModelJobFailure } from '../api/model-jobs-api';
 import { canEditValues } from '../utils/job-messages';
 import { jobAnnouncement, jobPhase } from '../utils/job-progress';
 import { GenFailure } from './gen-failure';
 import { GenProgress } from './gen-progress';
 import { GenQueue } from './gen-queue';
+import { StopJobDialog } from './stop-job-dialog';
 
 /** 실패했는데 까닭이 없을 때. 다시 할 수 있는지 모르므로 버튼 없이 안내만 둔다 */
 const UNKNOWN_FAILURE: ModelJobFailure = {
@@ -72,6 +79,23 @@ export function ModelJobPanel({
 }>) {
   const phase = job ? jobPhase(job) : null;
   const now = useNow(phase === 'running');
+  const rootRef = useRef<HTMLDivElement>(null);
+  // '그만 만들기' 확인 창. 차례 기다리기 → 만드는 중으로 바뀌어도 닫히지 않게 카드 밖에 둔다
+  const [confirming, setConfirming] = useState(false);
+  const stopPhase = phase === 'queued' || phase === 'running' ? phase : null;
+  // 닫히는 동안에도 본문이 바뀌지 않게 마지막으로 그만둘 수 있던 단계를 둔다
+  const [shownPhase, setShownPhase] = useState(stopPhase ?? 'running');
+  if (stopPhase !== null && stopPhase !== shownPhase) setShownPhase(stopPhase);
+  // 그만두기가 끝나면 닫는다: 실패면 카드 버튼 위에 문구, 이미 끝난 작업(409)이면 지금 상태로 바뀐다.
+  // 그만두면 확인 카드로 돌아가 이 칸이 사라진다
+  const [wasCanceling, setWasCanceling] = useState(canceling);
+  if (wasCanceling !== canceling) {
+    setWasCanceling(canceling);
+    if (!canceling) setConfirming(false);
+  }
+  // 그만두기 전에 다 만들었거나 실패하면 그만둘 것이 없다
+  if (confirming && stopPhase === null && !canceling) setConfirming(false);
+  const askStop = () => setConfirming(true);
 
   let body: ReactNode = null;
   if (!job) {
@@ -81,22 +105,14 @@ export function ModelJobPanel({
       </p>
     );
   } else if (phase === 'queued') {
-    body = (
-      <GenQueue
-        job={job}
-        onCancel={onCancel}
-        canceling={canceling}
-        cancelError={cancelError}
-      />
-    );
+    body = <GenQueue job={job} onCancel={askStop} cancelError={cancelError} />;
   } else if (phase === 'running') {
     body = (
       <GenProgress
         job={job}
         now={now}
         conceptImageUrl={conceptImageUrl}
-        onCancel={onCancel}
-        canceling={canceling}
+        onCancel={askStop}
         cancelError={cancelError}
       />
     );
@@ -116,28 +132,56 @@ export function ModelJobPanel({
   }
 
   return (
-    <div className="grid gap-4">
+    <div ref={rootRef} className="grid gap-4">
       <p role="status" className="sr-only">
         {job ? jobAnnouncement(job) : ''}
       </p>
+      {/* 다시 할 수 있는 오류: 빨간 상자 없이 빨간 문구와 옆 옅은 파란 작은 버튼 (docs/ui-rules.md 2.3) */}
       {loadError && (
-        <div
-          role="alert"
-          className="mx-auto flex w-full max-w-md flex-wrap items-center justify-between gap-3 rounded-card bg-danger-bg p-3"
-        >
-          <p className="text-label text-danger">
-            <Sentences text={loadError} />
-          </p>
-          <Button onClick={onReload}>다시 불러오기</Button>
+        <div className="mx-auto w-full max-w-md">
+          <RetryAlert
+            message={loadError}
+            actionLabel="다시 불러오기"
+            onRetry={onReload}
+          />
         </div>
       )}
       {/* 대기 → 만드는 중 → 실패로 바뀔 때 툭 바뀌지 않게 짧게 나타낸다 (움직임 줄이기면 globals.css가 끈다) */}
-      <div
-        key={phase ?? 'loading'}
-        className="animate-in duration-200 fade-in-0"
-      >
-        {body}
-      </div>
+      <PhaseCard key={phase ?? 'loading'}>{body}</PhaseCard>
+      <StopJobDialog
+        open={confirming && stopPhase !== null}
+        phase={shownPhase}
+        canceling={canceling}
+        onOpenChange={setConfirming}
+        onConfirm={onCancel}
+        // 연 카드가 단계가 바뀌어 사라졌으면 지금 카드의 첫 누를 곳으로 (docs/ui-rules.md 10.2)
+        onCloseAutoFocus={() => {
+          if (rootRef.current) refocusWithin(rootRef.current);
+        }}
+      />
+    </div>
+  );
+}
+
+/**
+ * 단계마다 새로 그리는 카드. 바뀌는 순간 포커스가 카드 안(그만 만들기 등)에 있었으면
+ * 새 카드의 첫 누를 곳으로 옮긴다. 그대로 두면 포커스가 문서 밖으로 빠진다 (docs/ui-rules.md 10.2)
+ */
+function PhaseCard({ children }: Readonly<{ children: ReactNode }>) {
+  const ref = useRef<HTMLDivElement>(null);
+  // 정리 함수는 DOM에서 빼기 전에 돌아 그때는 아직 포커스가 카드 안에 있다
+  useLayoutEffect(() => {
+    const root = ref.current;
+    if (!root) return;
+    return () => {
+      const anchor = root.parentElement;
+      if (anchor && root.contains(root.ownerDocument.activeElement))
+        refocusWithin(anchor, root.previousElementSibling);
+    };
+  }, []);
+  return (
+    <div ref={ref} className="animate-in duration-200 fade-in-0">
+      {children}
     </div>
   );
 }

@@ -6,6 +6,7 @@ import signal
 import threading
 
 from .config import Settings
+from .joblog import JobLog, error_fields
 from .local import LocalSubscription
 from .models import WorkerError
 from .pubsub import KakaoSubscription
@@ -18,16 +19,16 @@ def process_messages(worker, queue, stop):
     for message in queue.pull():
         if stop.is_set():
             break
-        outcome = worker.handle(message)
-        logging.info("JOB_%s", outcome)
+        worker.handle(message)  # 받음·완료·재시도·실패는 handle이 남긴다 (joblog)
 
 
 def run_loop(worker, queue, stop, *, local, once):
     while not stop.is_set():
         try:
             process_messages(worker, queue, stop)
-        except Exception:
-            logging.error("WORKER_CYCLE_FAILED")
+        except Exception as exc:
+            # 예외 원문·스택은 남기지 않는다: 연결 오류 원문에 주소가 섞인다. 코드·종류·위치만.
+            JobLog(worker=worker.name).error("WORKER_CYCLE_FAILED", **error_fields(exc))
             if once:
                 return 1
             stop.wait(5)
@@ -77,11 +78,21 @@ def main():
         settings.analyzer,
         settings.analyzer_version,
     )
+    log = JobLog(worker=worker.name)
+    log.info(
+        "WORKER_STARTED",
+        mode=args.mode,
+        analyzer=settings.analyzer_version,
+        concurrency=1,
+    )
+    code = 1
     try:
-        return run_loop(worker, queue, stop, local=args.mode == "local", once=args.once)
+        code = run_loop(worker, queue, stop, local=args.mode == "local", once=args.once)
+        return code
     finally:
         queue.close()
         storage.close()
+        log.info("WORKER_STOPPED", exit_code=code)
 
 
 if __name__ == "__main__":

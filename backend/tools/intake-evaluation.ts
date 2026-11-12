@@ -195,6 +195,7 @@ function envConfig(maxCalls: number) {
     QWEN_API_KEY: process.env.QWEN_API_KEY,
     QWEN_MODEL: process.env.QWEN_MODEL || 'qwen3.8-27b',
     AI_MVP_MAX_MODEL_CALLS: maxCalls,
+    AI_MODEL_CALL_LIMIT_MODE: 'cumulative',
     AI_MVP_MODEL_TIMEOUT_MS: Number(
       process.env.AI_MVP_MODEL_TIMEOUT_MS || 25000,
     ),

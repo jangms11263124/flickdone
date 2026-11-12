@@ -15,6 +15,7 @@ import {
   ReviewLoading,
   ReviewStaleNotice,
 } from './review-queue-states';
+import { ReviewSpecFile } from './review-spec-file';
 import { ReviewTaskStatusBadge } from './review-task-status';
 
 export function ReviewTaskSelection({
@@ -32,8 +33,11 @@ export function ReviewTaskSelection({
   refresh: () => void;
   /** 선택을 해제하는 주소. 없는 검토 건(404)에서 목록으로 돌아가는 데 쓴다 */
   clearHref: string;
-  /** 승인·반려·조정을 처리하는 경계. 없으면 처리 버튼은 누를 수 없다 */
-  source?: Pick<ReviewQueueSource, 'approve' | 'reject' | 'adjust'>;
+  /** 승인·반려·조정과 파일 재분석을 처리하는 경계 */
+  source?: Pick<
+    ReviewQueueSource,
+    'approve' | 'reject' | 'adjust' | 'reanalyze'
+  >;
   /** 처리 결과가 서버와 맞춰져 목록·상세를 다시 조회해야 할 때 */
   onResolved?: () => void;
 }) {
@@ -56,6 +60,7 @@ export function ReviewTaskSelection({
       />
     );
   const task = state.data;
+  const specFile = task.quote.specFile;
   return (
     <div>
       <div className="grid gap-6 p-4 md:p-6">
@@ -146,6 +151,10 @@ export function ReviewTaskSelection({
               {task.quote.customerNote}
             </p>
           )}
+          <ReviewSpecFile
+            key={`${task.taskId}:${specFile?.fileId ?? ''}:${specFile?.deleted ?? false}`}
+            file={specFile}
+          />
         </section>
         <section
           aria-label="선택한 견적 품목"
@@ -161,7 +170,14 @@ export function ReviewTaskSelection({
           )}
           <ul className="grid gap-3">
             {task.items.map((item) => (
-              <ReviewItemCard key={item.itemNo} item={item} />
+              <ReviewItemCard
+                key={`${task.taskId}:${item.itemNo}:${item.file.fileId}`}
+                item={item}
+                reanalyze={
+                  task.status === 'OPEN' ? source?.reanalyze : undefined
+                }
+                refresh={refresh}
+              />
             ))}
           </ul>
         </section>
@@ -219,6 +235,7 @@ export function ReviewTaskSelection({
       <ReviewProcessing
         key={task.taskId}
         task={task}
+        detailRefreshing={state.refreshing}
         source={source}
         onResolved={onResolved}
         className="sticky bottom-0 z-10"

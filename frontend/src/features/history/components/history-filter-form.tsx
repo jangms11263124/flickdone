@@ -38,25 +38,44 @@ type HistoryFilterFormProps = {
    * 상태는 폼 안에서 주소와 맞추어, 상태를 고르는 동안 폼이 다시 만들어지지 않는다(포커스 · 펼침 유지)
    */
   values: Partial<HistoryFilterValues>;
-  /** 주문 탭만: 기간 · 주문번호 검색 (GET /orders의 from · to · q. 견적 목록은 상태만 고른다) */
+  /** 주문 탭만: 기간 · 주문번호 · 파일 이름 검색 (GET /orders의 from · to · q. 견적 목록은 상태만 고른다) */
   withPeriodAndSearch?: boolean;
   onSearch: (values: HistoryFilterValues) => void;
 };
 
-/** 접힌 조회 조건에 보일 지금 조건 한 줄 (예: '결제 대기 · 2026-10-01 ~') */
-function filterSummary(
+/** 기간 한 마디: 둘 다면 '2026-10-01 ~ 2026-10-31', 한쪽만이면 '2026-10-01부터' · '2026-10-31까지' */
+function periodText(from: string | undefined, to: string | undefined) {
+  if (from && to) return `${from} ~ ${to}`;
+  if (from) return `${from}부터`;
+  if (to) return `${to}까지`;
+  return undefined;
+}
+
+/**
+ * 건 조건 한 줄 (예: '결제 대기 · 2026-10-01부터 · 검색어 gear'). 결과 없음 안내가 쓴다.
+ * 보일 조건이 없으면(모르는 상태 값만 있음 등) undefined
+ */
+export function activeFilterSummary(
   values: Partial<HistoryFilterValues>,
   statusOptions: readonly StatusOption[],
 ) {
   const status = statusOptions.find(
     (option) => option.value === values.status,
   )?.label;
-  const period =
-    values.from || values.to
-      ? `${values.from ?? ''} ~ ${values.to ?? ''}`.trim()
-      : undefined;
-  const parts = [status, period, values.q].filter(Boolean);
-  return parts.length > 0 ? parts.join(' · ') : '전체';
+  const parts = [
+    status,
+    periodText(values.from, values.to),
+    values.q && `검색어 ${values.q}`,
+  ].filter(Boolean);
+  return parts.length > 0 ? parts.join(' · ') : undefined;
+}
+
+/** 휴대폰의 접힌 조회 조건에 보일 지금 조건 한 줄. 조건이 없으면 '전체' */
+function filterSummary(
+  values: Partial<HistoryFilterValues>,
+  statusOptions: readonly StatusOption[],
+) {
+  return activeFilterSummary(values, statusOptions) ?? '전체';
 }
 
 /**
@@ -190,7 +209,7 @@ export function HistoryFilterForm({
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen((now) => !now)}
-        className="flex min-h-12 items-center justify-between gap-3 rounded-card border border-border bg-card px-4 text-left text-body transition-colors hover:bg-secondary md:hidden"
+        className="flex min-h-11 items-center justify-between gap-3 rounded-card border border-border bg-card px-4 text-left text-body transition-colors hover:bg-secondary md:hidden"
       >
         <span className="flex min-w-0 gap-2">
           <span className="shrink-0 font-semibold">조회 조건</span>
@@ -227,7 +246,7 @@ export function HistoryFilterForm({
           <Input
             type="search"
             name="q"
-            placeholder="주문번호"
+            placeholder="주문번호 · 파일명"
             enterKeyHint="search"
             maxLength={ORDER_SEARCH_MAX_LENGTH}
             defaultValue={values.q}

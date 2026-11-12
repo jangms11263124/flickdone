@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { setAccessToken } from '@/lib/api';
+import { RECONNECT_MS, SILENCE_MS, setAccessToken } from '@/lib/api';
 import { apiError, countCalls, json } from '@/lib/api/test-backend';
 import type { ModelJob } from '../api/model-jobs-api';
 import { modelJob } from '../utils/test-model-job';
-import { sseBackend } from '../utils/test-sse';
-import { RECONNECT_MS, SILENCE_MS, useModelJob } from './use-model-job';
+import { sseBackend } from '@/lib/api/test-sse';
+import { useModelJob } from './use-model-job';
 
 const EVENTS = 'GET /api/v1/model-jobs/mjb_1/events';
 const GET = 'GET /api/v1/model-jobs/mjb_1';

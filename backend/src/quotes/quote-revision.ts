@@ -59,6 +59,21 @@ export function revisedItems(
     keptNos.some((no) => !current.some((c) => c.itemNo === no))
   )
     throw invalid('이 견적의 품목을 중복 없이 지정해 주세요');
+  // 새 파일 모두의 소유(404)를 먼저, 그다음 종류(400) (ERD 1.9의 앞 단계) → 남의 파일이 있는지·무슨 종류인지 알리지 않는다
+  const owned = new Map(
+    files
+      .filter(
+        (f) =>
+          f.ownerId === quote.customerId &&
+          f.guestSessionId === quote.guestSessionId,
+      )
+      .map((f) => [f.publicId, f]),
+  );
+  const fileIds = newFileIds({ items: requested });
+  if (fileIds.some((id) => !owned.has(id)))
+    throw new ApiError(404, 'NOT_FOUND', '파일을 찾을 수 없습니다');
+  if (fileIds.some((id) => owned.get(id)?.kind !== 'MODEL'))
+    throw invalid('파일 종류가 맞지 않습니다');
   let next = lastItemNo;
   const added: QuoteItem[] = [];
   const items = requested.map((r) => {
@@ -67,15 +82,7 @@ export function revisedItems(
         current.find((c) => c.itemNo === r.itemNo)!,
         r,
       );
-    // 소유를 종류보다 먼저 본다 → 남의 파일이 있는지·무슨 종류인지 알리지 않는다
-    const file = files.find(
-      (f) =>
-        f.publicId === r.fileId &&
-        f.ownerId === quote.customerId &&
-        f.guestSessionId === quote.guestSessionId,
-    );
-    if (!file) throw new ApiError(404, 'NOT_FOUND', '파일을 찾을 수 없습니다');
-    if (file.kind !== 'MODEL') throw invalid('파일 종류가 맞지 않습니다');
+    const file = owned.get(r.fileId)!;
     next += 1;
     if (next > 99) throw invalid('품목 번호는 99까지입니다');
     const item = withOptions(

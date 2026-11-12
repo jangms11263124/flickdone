@@ -9,14 +9,14 @@ import type {
 export const DEFAULT_MAX_DIMENSION_MM = 40;
 export const SIZE_PRESETS_MM = [30, 40, 60] as const;
 
-type Range = { min: number; max: number };
+export type Range = { min: number; max: number };
 /** 새로 만들 때 가장 긴 변 (docs/api.md 14장 output.maxDimensionMm) */
 export const SIZE_RANGE: Range = { min: 5, max: 200 };
 /** 키링 고리 구멍 · 두께 (계약 5.4) */
 export const HOLE_RANGE: Range = { min: 2, max: 10 };
 export const BAND_RANGE: Range = { min: 1, max: 5 };
-const DEFAULT_HOLE_MM = 4;
-const DEFAULT_BAND_MM = 2;
+export const DEFAULT_HOLE_MM = 4;
+export const DEFAULT_BAND_MM = 2;
 
 type ResizeOp = Extract<ModelJobOperation, { op: 'RESIZE' }>;
 type KeyringOp = Extract<ModelJobOperation, { op: 'KEYRING_LOOP' }>;
@@ -93,7 +93,10 @@ export function isDraftEdited(
 
 export type DraftErrors = { size?: string; hole?: string; band?: string };
 
-function rangeError(text: string, { min, max }: Range): string | undefined {
+export function rangeError(
+  text: string,
+  { min, max }: Range,
+): string | undefined {
   const value = Number(text.trim());
   // 빈칸 · 숫자가 아닌 값(NaN)은 비교가 모두 거짓이라 범위 밖과 같이 걸린다
   const valid = text.trim() !== '' && value >= min && value <= max;

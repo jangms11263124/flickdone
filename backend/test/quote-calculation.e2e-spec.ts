@@ -26,6 +26,7 @@ import {
 } from './support/dfm-measurement-status.fixture';
 import { accountChangePatch } from './support/order-account-change';
 import { unresolvedMaterialCases } from './support/quote-review-cases';
+import { reviewResolutionResponseSchema } from '../src/review/review-task.schema';
 
 let context: Awaited<ReturnType<typeof createOrderAuthHarness>>;
 const provider = {
@@ -134,6 +135,130 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
       );
     },
   );
+
+  it('검토로 가는 견적 받기는 확인(acceptReview) 없이 409이고 아무것도 저장하지 않는다 (S15P31D110-286)', async () => {
+    const f = await quoteFixture(context, 1, { quantity: 100 });
+    await measured(context, f.files[0]!);
+    const refused = await quoteRequest(context, f, 'finalize', {}).expect(409);
+    expect(refused.body).toMatchObject({
+      error: {
+        code: 'REVIEW_CONFIRMATION_REQUIRED',
+        details: {
+          reviewNotice:
+            '이대로 견적을 받으면 운영자 확인으로 넘어가며, 확인하는 동안에는 견적을 수정하거나 구매할 수 없어요.',
+          reviewItemNos: [1],
+        },
+      },
+    });
+    const [draft] = await context.db
+      .select()
+      .from(s.quotes)
+      .where(eq(s.quotes.id, f.quote.id));
+    expect(draft).toMatchObject({ status: 'DRAFT', currentRevisionNo: null });
+    expect(await reviewTask(f.quote.id)).toBeUndefined();
+
+    // 409는 멱등성 키에 남지 않아 같은 키로 확인을 붙여 다시 보낼 수 있다
+    const key = randomUUID();
+    await quoteRequest(context, f, 'finalize', {}, key).expect(409);
+    const accepted = quoteResult(
+      (
+        await quoteRequest(
+          context,
+          f,
+          'finalize',
+          { acceptReview: true },
+          key,
+        ).expect(201)
+      ).body,
+    );
+    expect(accepted.status).toBe('IN_REVIEW');
+    expect(accepted).toMatchObject({
+      rejection: null,
+      timeline: { repliedAt: null, interpretedAt: null },
+    });
+    const task = await reviewTask(f.quote.id);
+    expect(accepted.timeline?.reviewRequestedAt).toBe(
+      task?.createdAt.toISOString(),
+    );
+
+    // 검토가 필요 없는 견적은 확인 없이 그대로 받는다
+    const plain = await quoteFixture(context, 1, { quantity: 1 });
+    await measured(context, plain.files[0]!);
+    expect(
+      quoteResult(
+        (await quoteRequest(context, plain, 'finalize').expect(201)).body,
+      ),
+    ).toMatchObject({
+      status: 'QUOTED',
+      timeline: { reviewRequestedAt: null, repliedAt: null },
+    });
+  });
+
+  it('반려된 견적 조회에 고객용 반려 사유·회신 시각과 단계별 시각을 준다 (S15P31D110-286)', async () => {
+    const f = await quoteFixture(context, 1, { quantity: 100 });
+    await measured(context, f.files[0]!);
+    const before = new Date(Date.now() - 60_000);
+    const later = new Date(Date.now() + 3_600_000);
+    // 이 차수 전 성공한 해석만 센다 (진행 중·실패·이후 기록은 빼고)
+    await context.db.insert(s.aiCallLogs).values([
+      {
+        id: randomUUID(),
+        kind: 'INTERPRET',
+        quoteId: f.quote.id,
+        createdAt: before,
+      },
+      {
+        id: randomUUID(),
+        kind: 'INTERPRET',
+        quoteId: f.quote.id,
+        error: 'TIMEOUT',
+      },
+      {
+        id: randomUUID(),
+        kind: 'INTERPRET',
+        quoteId: f.quote.id,
+        createdAt: later,
+      },
+    ]);
+    await quoteRequest(context, f, 'finalize', { acceptReview: true }).expect(
+      201,
+    );
+    const task = await reviewTask(f.quote.id);
+    const rejectedAt = new Date();
+    await context.db
+      .update(s.reviewTasks)
+      .set({
+        status: 'REJECTED',
+        rejectionReason: '두께 0.3mm 벽은 출력 중 부러집니다',
+        resolutionNote: '내부 메모: 고객 연락 이력 있음',
+        resolvedAt: rejectedAt,
+      })
+      .where(eq(s.reviewTasks.id, task!.id));
+    await context.db
+      .update(s.quotes)
+      .set({ status: 'REJECTED' })
+      .where(eq(s.quotes.id, f.quote.id));
+    const read = await request(context.app.getHttpServer())
+      .get(`/api/v1/quotes/${f.quoteNo}`)
+      .set('Authorization', f.customer.authorization)
+      .expect(200);
+    const detail = quoteResult(read.body);
+    expect(detail).toMatchObject({
+      status: 'REJECTED',
+      review: null,
+      rejection: {
+        reason: '두께 0.3mm 벽은 출력 중 부러집니다',
+        rejectedAt: rejectedAt.toISOString(),
+      },
+      timeline: {
+        receivedAt: f.quote.createdAt.toISOString(),
+        interpretedAt: before.toISOString(),
+        reviewRequestedAt: task!.createdAt.toISOString(),
+        repliedAt: rejectedAt.toISOString(),
+      },
+    });
+    expect(JSON.stringify(read.body)).not.toContain('내부 메모');
+  });
 
   it('받은 견적(QUOTED)의 미리보기는 조건 바꾸기 기준 안내를 준다', async () => {
     const f = await quoteFixture(context, 1, { quantity: 1 });
@@ -722,6 +847,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
         (
           await quoteRequest(context, f, 'finalize', {
             requestedDueDate: date.toISOString().slice(0, 10),
+            acceptReview: true,
           }).expect(201)
         ).body,
       );
@@ -800,7 +926,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
     });
     await measured(context, f.files[2]!, { hasEnclosedCavity: true });
     const key = randomUUID();
-    const body = { requestedDueDate: '2000-01-01' };
+    const body = { requestedDueDate: '2000-01-01', acceptReview: true };
     const response = await quoteRequest(
       context,
       f,
@@ -1095,7 +1221,13 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
         `CREATE TRIGGER quote_matrix_fail BEFORE ${table === 'quotes' ? 'UPDATE' : 'INSERT'} ON ${table} FOR EACH ROW EXECUTE FUNCTION quote_matrix_fail()`,
       );
       try {
-        await quoteRequest(context, f, 'finalize', {}, key).expect(500);
+        await quoteRequest(
+          context,
+          f,
+          'finalize',
+          { acceptReview: true },
+          key,
+        ).expect(500);
         const [quote] = await context.db
           .select()
           .from(s.quotes)
@@ -1123,8 +1255,15 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
       }
       expect(
         quoteResult(
-          (await quoteRequest(context, f, 'finalize', {}, key).expect(201))
-            .body,
+          (
+            await quoteRequest(
+              context,
+              f,
+              'finalize',
+              { acceptReview: true },
+              key,
+            ).expect(201)
+          ).body,
         ).status,
       ).toBe('IN_REVIEW');
     },
@@ -1430,6 +1569,88 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
         itemNo: 1,
       });
     });
+  });
+
+  it('시나리오 11: 3개 품목 중 하나만 수량 100이면 견적 전체 검토·그 품목만 검토 대상, 승인 뒤 QUOTED·유효기간 새로 시작', async () => {
+    const f = await quoteFixture(context, 3);
+    for (const file of f.files) await measured(context, file);
+    await request(context.app.getHttpServer())
+      .patch(`/api/v1/quotes/${f.quoteNo}/items/2`)
+      .set('Authorization', f.customer.authorization)
+      .send({ quantity: 100 })
+      .expect(200);
+    const result = quoteResult(
+      (await quoteRequest(context, f, 'finalize').expect(201)).body,
+    );
+    expect(result.status).toBe('IN_REVIEW');
+    expect(result.review?.reviewItemNos).toEqual([2]);
+    const task = await reviewTask(f.quote.id);
+    expect(task?.reasons).toContainEqual({ code: 'QUANTITY_LIMIT', itemNo: 2 });
+    const staff = await registerAndLogin(context, 'OPERATOR');
+    const approved = reviewResolutionResponseSchema.parse(
+      (
+        await request(context.app.getHttpServer())
+          .post(`/api/v1/admin/review-tasks/${task!.publicId}/approve`)
+          .set('Authorization', staff.authorization)
+          .send({})
+          .expect(200)
+      ).body,
+    );
+    expect(approved.quote.status).toBe('QUOTED');
+    const [quote] = await context.db
+      .select({ expiresAt: s.quotes.expiresAt })
+      .from(s.quotes)
+      .where(eq(s.quotes.id, f.quote.id));
+    const resolved = await reviewTask(f.quote.id);
+    expect(quote!.expiresAt!.getTime() - resolved!.resolvedAt!.getTime()).toBe(
+      14 * 24 * 3600 * 1000,
+    );
+  });
+
+  it('시나리오 14: BUILD_VOLUME 회전 권고(WARN) 품목은 동의 없이 주문하면 422·견적 QUOTED 그대로, 새 키로 동의하면 그 품목만 경고 기록', async () => {
+    const f = await quoteFixture(context, 2);
+    await measured(
+      context,
+      f.files[0]!,
+      geometryMeasurement({ x: 150, y: 150, z: 100 }),
+    );
+    await measured(context, f.files[1]!);
+    const quote = quoteResult(
+      (await quoteRequest(context, f, 'finalize').expect(201)).body,
+    );
+    expect(quote.status).toBe('QUOTED');
+    const order = (key: string, acknowledgeDfmWarnings?: boolean) =>
+      request(context.app.getHttpServer())
+        .post('/api/v1/orders')
+        .set('Authorization', f.customer.authorization)
+        .set('Idempotency-Key', key)
+        .send({
+          quoteNo: f.quoteNo,
+          revisionNo: quote.revisionNo,
+          acknowledgeDfmWarnings,
+        });
+    const denied = await order(randomUUID()).expect(422);
+    expect(denied.body).toMatchObject({
+      error: {
+        code: 'DFM_WARN_NOT_ACKNOWLEDGED',
+        details: { items: [{ itemNo: 1, ruleCodes: ['BUILD_VOLUME'] }] },
+      },
+    });
+    const [kept] = await context.db
+      .select({ status: s.quotes.status })
+      .from(s.quotes)
+      .where(eq(s.quotes.id, f.quote.id));
+    expect(kept?.status).toBe('QUOTED');
+    const created = await order(randomUUID(), true).expect(201);
+    const items = await context.db
+      .select({ rules: s.orderItems.acknowledgedWarnRules })
+      .from(s.orderItems)
+      .innerJoin(s.orders, eq(s.orders.id, s.orderItems.orderId))
+      .where(
+        eq(s.orders.orderNo, (created.body as { orderNo: string }).orderNo),
+      )
+      .orderBy(s.orderItems.itemNo);
+    expect(items.map((item) => item.rules)).toEqual([['BUILD_VOLUME'], []]);
   });
 
   it('2개 품목 중 1개 실패면 전체 검토, 정상 품목 가격은 보존한다', async () => {
@@ -1868,6 +2089,73 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
       .where(eq(s.orderItems.orderId, created!.id));
     expect(items).toEqual([{ rules: ['MIN_FEATURE'] }]);
   });
+
+  it.each([
+    [
+      '뺀 핀 없음 → 안내·동의 제외',
+      { state: 'NOT_NEEDED', p01State: 'NOT_APPLIED', minimumPinWidthMm: null },
+      false,
+      '가는 부분은 벽 두께 검사에서 함께 확인했어요',
+    ],
+    [
+      '0.145mm 핀 → 경고·동의',
+      { state: 'APPLIED', p01State: 'APPLIED', minimumPinWidthMm: 0.145 },
+      true,
+      '약 0.2mm 이하로 가는 부분이 있어요',
+    ],
+  ])(
+    '미세 피처 NOT_RUN + 핀 분리 %s (S15P31D110-331)',
+    async (_name, pinSplit, ack, text) => {
+      const f = await quoteFixture(context);
+      await measured(context, f.files[0]!, {
+        minFeatureMm: null,
+        measurementStatus: featureStatus('NOT_RUN'),
+        pinSplit,
+      });
+      const estimate = estimateResult(
+        (await quoteRequest(context, f, 'estimate').expect(200)).body,
+      );
+      const result = quoteResult(
+        (await quoteRequest(context, f, 'finalize').expect(201)).body,
+      );
+      for (const quote of [estimate, result]) {
+        const checks = quote.items[0]!.dfm.checks;
+        expect(checks.find((c) => c.ruleCode === 'MIN_FEATURE')).toMatchObject({
+          verdict: 'WARN',
+          measured: null,
+          ackRequired: ack,
+        });
+        expect(
+          checks.find((c) => c.ruleCode === 'MIN_FEATURE')?.explanation,
+        ).toContain(text);
+        // 다른 항목은 PASS라 동의 대상이 아니다
+        expect(
+          checks.filter((c) => c.ruleCode !== 'MIN_FEATURE' && c.ackRequired),
+        ).toEqual([]);
+      }
+      expect(result.items[0]?.dfm.verdict).toBe('WARN');
+      const order = request(context.app.getHttpServer())
+        .post('/api/v1/orders')
+        .set('Authorization', f.customer.authorization)
+        .set('Idempotency-Key', randomUUID())
+        .send({ quoteNo: f.quoteNo, revisionNo: result.revisionNo });
+      if (ack) {
+        error((await order.expect(422)).body, 'DFM_WARN_NOT_ACKNOWLEDGED');
+        return;
+      }
+      await order.expect(201);
+      const [created] = await context.db
+        .select({ id: s.orders.id, at: s.orders.dfmWarnAcknowledgedAt })
+        .from(s.orders)
+        .where(eq(s.orders.quoteId, f.quote.id));
+      expect(created?.at).toBeNull();
+      const items = await context.db
+        .select({ rules: s.orderItems.acknowledgedWarnRules })
+        .from(s.orderItems)
+        .where(eq(s.orderItems.orderId, created!.id));
+      expect(items).toEqual([{ rules: [] }]);
+    },
+  );
 
   it.each(['FAILED', 'NONE_DETECTED'] as const)(
     '검증되지 않은 %s는 자동 견적으로 통과시키지 않는다',

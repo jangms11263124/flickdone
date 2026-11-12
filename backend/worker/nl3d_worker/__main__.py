@@ -6,6 +6,7 @@ import signal
 import threading
 
 from analysis_worker.__main__ import run_loop
+from analysis_worker.joblog import JobLog
 from analysis_worker.models import WorkerError
 from analysis_worker.pubsub import KakaoSubscription
 from analysis_worker.storage import ObjectStorage
@@ -51,11 +52,23 @@ def main():
     worker = CpuWorker(
         repository, queue, storage, memory_limit_bytes=settings.rss_limit_bytes
     )
+    log = JobLog(worker=worker.name)
+    log.info(
+        "WORKER_STARTED",
+        mode=args.mode,
+        stage_version=settings.connection.analyzer_version,
+        concurrency=1,
+        attempt_limit_s=settings.attempt_seconds,
+        rss_limit_mib=settings.rss_limit_bytes // 1024**2,
+    )
+    code = 1
     try:
-        return run_loop(worker, queue, stop, local=args.mode == "local", once=args.once)
+        code = run_loop(worker, queue, stop, local=args.mode == "local", once=args.once)
+        return code
     finally:
         queue.close()
         storage.close()
+        log.info("WORKER_STOPPED", exit_code=code)
 
 
 if __name__ == "__main__":

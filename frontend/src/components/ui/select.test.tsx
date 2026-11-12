@@ -72,7 +72,7 @@ describe('Select', () => {
     expect(trigger.getAttribute('aria-invalid')).toBe('true');
     // 브라우저 기본 select가 아닌 button이라 마우스로 누를 때는 포커스 링이 생기지 않는다
     expect(trigger.tagName).toBe('BUTTON');
-    expect(trigger.className).toContain('min-h-12');
+    expect(trigger.className).toContain('min-h-11');
     expect(trigger.className).toContain('rounded-field');
     expect(trigger.textContent).toBe('전체');
     expect(trigger.getAttribute('aria-expanded')).toBe('false');

@@ -1,0 +1,399 @@
+import { and, eq, sql } from 'drizzle-orm';
+import request from 'supertest';
+import { quoteResponseSchema } from '../src/ai/quote-intake.schema';
+import type { ErrorBody } from '../src/common/api-error';
+import * as s from '../src/db/schema';
+import { writePolicySnapshot } from '../src/db/seed/import-policy';
+import {
+  adminExhibitResponseSchema,
+  adminExhibitsResponseSchema,
+  audioUrlResponseSchema,
+  EXHIBIT_ASSETS,
+  publicExhibitResponseSchema,
+  publicExhibitsResponseSchema,
+} from '../src/exhibits/exhibits.schema';
+import { ObjectStorage } from '../src/storage/object-storage';
+import { FakeObjectStorage } from './support/fake-object-storage';
+import {
+  createOrderAuthHarness,
+  registerAndLogin,
+  type OrderAuthHarness,
+} from './support/order-auth.fixture';
+import { samplePricingPolicy } from './support/pricing-policy.sample';
+
+/** docs/api.md 15장 작품 사진·3D 모델·주문하기 (-359 동작표 1~15) */
+const describeIfDb = process.env.DATABASE_URL ? describe : describe.skip;
+
+const code = (res: { body: unknown }) => (res.body as ErrorBody).error.code;
+
+type Asset = 'image' | 'model';
+
+describeIfDb('작품 사진·모델·주문하기 API (e2e)', () => {
+  const storage = new FakeObjectStorage();
+  let harness: OrderAuthHarness;
+  let operator: string;
+  let customer: string;
+  let customerId: string;
+
+  beforeAll(async () => {
+    harness = await createOrderAuthHarness((builder) =>
+      builder.overrideProvider(ObjectStorage).useValue(storage),
+    );
+    await harness.db.transaction((tx) =>
+      writePolicySnapshot(tx, samplePricingPolicy, {}),
+    );
+    operator = (await registerAndLogin(harness, 'OPERATOR')).authorization;
+    const buyer = await registerAndLogin(harness);
+    customer = buyer.authorization;
+    customerId = buyer.user.id;
+  }, 60_000);
+  afterAll(() => harness?.close());
+  beforeEach(async () => {
+    storage.reset();
+    await harness.db.execute(sql`DELETE FROM rate_limit_counters`);
+    await harness.db.execute(sql`DELETE FROM exhibits`);
+  });
+
+  const http = () => request(harness.app.getHttpServer());
+  const lookup = (number: number) => http().get(`/api/v1/exhibits/${number}`);
+  const patch = (id: string, body: Record<string, unknown>) =>
+    http()
+      .patch(`/api/v1/admin/exhibits/${id}`)
+      .set('Authorization', operator)
+      .send(body);
+  const uploadUrl = (id: string, asset: Asset, body: Record<string, unknown>) =>
+    http()
+      .post(`/api/v1/admin/exhibits/${id}/${asset}-url`)
+      .set('Authorization', operator)
+      .send({ sizeBytes: 1000, ...body });
+  const complete = (id: string, asset: Asset, uploadKey: string) =>
+    http()
+      .post(`/api/v1/admin/exhibits/${id}/${asset}/complete`)
+      .set('Authorization', operator)
+      .send({ uploadKey });
+  const order = (number: number, auth: string | null = customer) => {
+    const req = http().post(`/api/v1/exhibits/${number}/quote`);
+    return auth ? req.set('Authorization', auth) : req;
+  };
+  const customerFiles = () =>
+    harness.db
+      .select()
+      .from(s.uploadedFiles)
+      .where(eq(s.uploadedFiles.ownerId, customerId));
+
+  async function exhibit(number: number) {
+    const res = await http()
+      .post('/api/v1/admin/exhibits')
+      .set('Authorization', operator)
+      .send({ number, title: '청자 매병', description: '고려 청자' })
+      .expect(201);
+    return adminExhibitResponseSchema.parse(res.body);
+  }
+
+  /** upload-url → 브라우저 PUT 흉내 → complete. 올린 키를 돌려준다 */
+  async function upload(id: string, asset: Asset, contentType: string) {
+    const { uploadKey } = audioUrlResponseSchema.parse(
+      (await uploadUrl(id, asset, { contentType }).expect(201)).body,
+    );
+    storage.put(uploadKey, 1000, contentType);
+    await complete(id, asset, uploadKey).expect(200);
+    return uploadKey;
+  }
+
+  const defaults = {
+    materialCode: 'STD_GREY',
+    finishCodes: ['SANDING'],
+    layerHeightMm: 0.05,
+  };
+
+  /** 모델·기본 조건·저작권 확인까지 마친 주문 가능한 작품 */
+  async function orderableExhibit(number: number) {
+    const item = await exhibit(number);
+    const modelKey = await upload(item.exhibitId, 'model', 'model/stl');
+    const res = await patch(item.exhibitId, {
+      quoteDefaults: defaults,
+      rightsNote: '작가 1900년 사망, 모델은 직접 제작(CC0)',
+    }).expect(200);
+    expect(adminExhibitResponseSchema.parse(res.body).orderable).toBe(true);
+    return { ...item, modelKey };
+  }
+
+  describe('사진·모델 올리기', () => {
+    it('1. 사진 → 공개 상세에 5분짜리 사진 주소', async () => {
+      const item = await exhibit(1);
+      const key = await upload(item.exhibitId, 'image', 'image/png');
+      expect(key).toMatch(/^exhibits\/[0-9a-f]{32}\.png$/);
+      const res = await lookup(1).expect(200);
+      expect(publicExhibitResponseSchema.parse(res.body).imageUrl).toBe(
+        `https://storage.test/${key}?get`,
+      );
+      expect(storage.calls).toContainEqual({
+        op: 'presignGet',
+        key,
+        options: { contentType: 'image/png', fileName: '1.png' },
+      });
+    });
+
+    it('2. 사진 형식·크기·키 검사', async () => {
+      const item = await exhibit(1);
+      const gif = await uploadUrl(item.exhibitId, 'image', {
+        contentType: 'image/gif',
+      }).expect(400);
+      expect(code(gif)).toBe('VALIDATION_FAILED');
+      const large = await uploadUrl(item.exhibitId, 'image', {
+        contentType: 'image/jpeg',
+        sizeBytes: EXHIBIT_ASSETS.image.maxBytes + 1,
+      }).expect(413);
+      expect(code(large)).toBe('FILE_TOO_LARGE');
+      // 음성 키를 사진으로 연결할 수 없다
+      const audioKey = `exhibits/${'a'.repeat(32)}.mp3`;
+      const wrongKey = await complete(item.exhibitId, 'image', audioKey).expect(
+        400,
+      );
+      expect(code(wrongKey)).toBe('VALIDATION_FAILED');
+      const { uploadKey } = audioUrlResponseSchema.parse(
+        (
+          await uploadUrl(item.exhibitId, 'image', {
+            contentType: 'image/png',
+          }).expect(201)
+        ).body,
+      );
+      storage.put(uploadKey, 1000, 'image/jpeg');
+      const mismatch = await complete(
+        item.exhibitId,
+        'image',
+        uploadKey,
+      ).expect(400);
+      expect(code(mismatch)).toBe('UNSUPPORTED_FILE_FORMAT');
+    });
+
+    it('3. 모델(OBJ) → 저작권 확인 뒤에만 공개 상세에 모델 주소·형식, 100MB 초과 413', async () => {
+      const item = await exhibit(1);
+      const key = await upload(item.exhibitId, 'model', 'model/obj');
+      const detail = async () =>
+        publicExhibitResponseSchema.parse((await lookup(1).expect(200)).body);
+      const hidden = { modelUrl: null, modelFormat: null, orderable: false };
+      expect(await detail()).toMatchObject(hidden);
+      await patch(item.exhibitId, { rightsNote: '퍼블릭 도메인' }).expect(200);
+      expect(await detail()).toMatchObject({
+        modelUrl: `https://storage.test/${key}?get`,
+        modelFormat: 'OBJ',
+        orderable: false, // 기본 조건이 없다
+      });
+      await patch(item.exhibitId, { rightsNote: null }).expect(200);
+      expect(await detail()).toMatchObject(hidden);
+      const large = await uploadUrl(item.exhibitId, 'model', {
+        contentType: 'model/stl',
+        sizeBytes: EXHIBIT_ASSETS.model.maxBytes + 1,
+      }).expect(413);
+      expect(code(large)).toBe('FILE_TOO_LARGE');
+    });
+  });
+
+  describe('기본 조건·저작권 확인', () => {
+    it('4. 기본 조건 저장(필수 후공정은 빼고), null이면 지움', async () => {
+      const item = await exhibit(1);
+      const res = await patch(item.exhibitId, {
+        quoteDefaults: { ...defaults, finishCodes: ['BASIC', 'SANDING'] },
+      }).expect(200);
+      expect(adminExhibitResponseSchema.parse(res.body).quoteDefaults).toEqual(
+        defaults,
+      );
+      const cleared = await patch(item.exhibitId, {
+        quoteDefaults: null,
+      }).expect(200);
+      expect(
+        adminExhibitResponseSchema.parse(cleared.body).quoteDefaults,
+      ).toBeNull();
+    });
+
+    it.each([
+      [{ materialCode: 'NO_SUCH' }, 'VALIDATION_FAILED'],
+      [{ layerHeightMm: 0.3 }, 'VALIDATION_FAILED'],
+      [{ finishCodes: ['CLEAR_COAT'] }, 'MATERIAL_FINISH_INCOMPATIBLE'],
+    ])(
+      '5. 지금 정책에 맞지 않는 기본 조건 %o → 400, 저장 안 함',
+      async (change, error) => {
+        const item = await exhibit(1);
+        const res = await patch(item.exhibitId, {
+          quoteDefaults: { ...defaults, ...change },
+        }).expect(400);
+        expect(code(res)).toBe(error);
+        const listed = await http()
+          .get('/api/v1/admin/exhibits')
+          .set('Authorization', operator)
+          .expect(200);
+        expect(
+          adminExhibitsResponseSchema.parse(listed.body).items[0]
+            ?.quoteDefaults,
+        ).toBeNull();
+      },
+    );
+
+    it('6. 저작권 근거를 적으면 확인 시각 기록, null이면 취소', async () => {
+      const item = await exhibit(1);
+      const confirmed = adminExhibitResponseSchema.parse(
+        (
+          await patch(item.exhibitId, { rightsNote: ' 퍼블릭 도메인 ' }).expect(
+            200,
+          )
+        ).body,
+      );
+      expect(confirmed.rightsNote).toBe('퍼블릭 도메인');
+      expect(confirmed.rightsConfirmedAt).not.toBeNull();
+      const cancelled = adminExhibitResponseSchema.parse(
+        (await patch(item.exhibitId, { rightsNote: null }).expect(200)).body,
+      );
+      expect(cancelled).toMatchObject({
+        rightsNote: null,
+        rightsConfirmedAt: null,
+      });
+    });
+
+    it('7. 기본 조건·저작권 확인 중 하나라도 없거나 숨기면 주문 불가', async () => {
+      const item = await orderableExhibit(1);
+      for (const change of [{ quoteDefaults: null }, { rightsNote: null }]) {
+        const res = await patch(item.exhibitId, change).expect(200);
+        expect(adminExhibitResponseSchema.parse(res.body).orderable).toBe(
+          false,
+        );
+        await patch(item.exhibitId, {
+          quoteDefaults: defaults,
+          rightsNote: '확인',
+        }).expect(200);
+      }
+      const hidden = await patch(item.exhibitId, { hidden: true }).expect(200);
+      expect(adminExhibitResponseSchema.parse(hidden.body).orderable).toBe(
+        false,
+      );
+    });
+  });
+
+  describe('공개 목록', () => {
+    it('8. 숨긴 작품 빼고 번호순, 사진 주소·주문 가능 여부', async () => {
+      const b = await exhibit(20);
+      const key = await upload(b.exhibitId, 'image', 'image/webp');
+      await orderableExhibit(3);
+      const hidden = await exhibit(9);
+      await patch(hidden.exhibitId, { hidden: true }).expect(200);
+      const res = await http().get('/api/v1/exhibits').expect(200);
+      expect(publicExhibitsResponseSchema.parse(res.body).items).toEqual([
+        {
+          number: 3,
+          title: '청자 매병',
+          artist: null,
+          imageUrl: null,
+          orderable: true,
+        },
+        {
+          number: 20,
+          title: '청자 매병',
+          artist: null,
+          imageUrl: `https://storage.test/${key}?get`,
+          orderable: false,
+        },
+      ]);
+    });
+  });
+
+  describe('주문하기', () => {
+    it('9. 로그인 안 함 401, 운영자 403', async () => {
+      await orderableExhibit(1);
+      expect(code(await order(1, null).expect(401))).toBe('LOGIN_REQUIRED');
+      expect(code(await order(1, operator).expect(403))).toBe('FORBIDDEN');
+    });
+
+    it('10. 없거나 숨긴 번호 404, 조건이 빠진 작품 409', async () => {
+      const item = await orderableExhibit(1);
+      expect(code(await order(2).expect(404))).toBe('NOT_FOUND');
+      await patch(item.exhibitId, { rightsNote: null }).expect(200);
+      expect(code(await order(1).expect(409))).toBe('EXHIBIT_NOT_ORDERABLE');
+      await patch(item.exhibitId, { hidden: true }).expect(200);
+      expect(code(await order(1).expect(404))).toBe('NOT_FOUND');
+    });
+
+    it('11. 모델을 본인 파일(mm)로 복사·분석 요청하고 기본 조건 DRAFT 견적', async () => {
+      const item = await orderableExhibit(1);
+      const before = (await customerFiles()).length;
+      const quote = quoteResponseSchema.parse(
+        (await order(1).expect(201)).body,
+      );
+      expect(quote.status).toBe('DRAFT');
+      expect(quote.items).toHaveLength(1);
+      expect(quote.items[0]?.options).toEqual({ ...defaults, quantity: 1 });
+      expect(quote.items[0]?.file.name).toBe('exhibit-1.stl');
+      const files = await customerFiles();
+      expect(files).toHaveLength(before + 1);
+      const file = files.find((f) => f.uploadKey === item.modelKey)!;
+      expect(file).toMatchObject({
+        kind: 'MODEL',
+        format: 'STL',
+        unit: 'MM',
+        status: 'UPLOADED',
+        originalName: 'exhibit-1.stl',
+        sizeBytes: 1000,
+      });
+      expect(file.storageKey).toMatch(/^files\//);
+      const jobs = await harness.db
+        .select()
+        .from(s.analysisJobs)
+        .where(
+          and(
+            eq(s.analysisJobs.fileId, file.id),
+            eq(s.analysisJobs.status, 'QUEUED'),
+          ),
+        );
+      expect(jobs).toHaveLength(1);
+    });
+
+    it('12. 다시 주문하면 새 견적, 파일은 다시 씀 (동시에 눌러도 하나)', async () => {
+      await orderableExhibit(1);
+      const before = (await customerFiles()).length;
+      const results = await Promise.all([order(1), order(1), order(1)]);
+      expect(results.map((r) => r.status)).toEqual([201, 201, 201]);
+      const quoteNos = results.map(
+        (r) => quoteResponseSchema.parse(r.body).quoteNo,
+      );
+      expect(new Set(quoteNos).size).toBe(3);
+      expect(await customerFiles()).toHaveLength(before + 1);
+    });
+
+    it('13. 단가 정책이 바뀌어 기본 조건이 안 맞으면 400, 파일은 남아 다음에 다시 씀', async () => {
+      await orderableExhibit(1);
+      const before = (await customerFiles()).length;
+      await harness.db
+        .update(s.materials)
+        .set({ active: false })
+        .where(eq(s.materials.code, 'STD_GREY'));
+      try {
+        expect(code(await order(1).expect(400))).toBe('VALIDATION_FAILED');
+      } finally {
+        await harness.db
+          .update(s.materials)
+          .set({ active: true })
+          .where(eq(s.materials.code, 'STD_GREY'));
+      }
+      await order(1).expect(201);
+      expect(await customerFiles()).toHaveLength(before + 1);
+    });
+
+    it('14. 저장소에 모델이 없으면 409, 파일을 만들지 않음', async () => {
+      await orderableExhibit(1);
+      const before = (await customerFiles()).length;
+      storage.vanishBeforeCopy = true;
+      expect(code(await order(1).expect(409))).toBe('EXHIBIT_NOT_ORDERABLE');
+      expect(await customerFiles()).toHaveLength(before);
+    });
+
+    it('15. 모델을 바꾸면 새 모델을 복사한다', async () => {
+      const item = await orderableExhibit(1);
+      await order(1).expect(201);
+      const before = (await customerFiles()).length;
+      const next = await upload(item.exhibitId, 'model', 'model/obj');
+      await order(1).expect(201);
+      const files = await customerFiles();
+      expect(files).toHaveLength(before + 1);
+      expect(files.find((f) => f.uploadKey === next)?.format).toBe('OBJ');
+    });
+  });
+});

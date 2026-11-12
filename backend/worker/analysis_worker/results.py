@@ -233,6 +233,39 @@ def _validate_features(features):
         raise WorkerError("INVALID_MEASUREMENTS")
 
 
+PIN_STATE_MAX = 64
+# 핀 분리 결과에 따라 값이 바뀌는 측정. 다시 분석해 채울 때 저장 값과 같아야 한다
+PIN_DEPENDENT_FIELDS = (
+    "wallThicknessP01Mm",
+    "wallLocalMinMm",
+    "minFeatureMm",
+    "measurementStatus",
+)
+
+
+def pin_split(value: dict) -> dict | None:
+    """BE가 MIN_FEATURE 동의에 쓰는 핀 분리 요약 세 값 (docs/ai/318, S15P31D110-331).
+
+    진단값이라 모양이 다르면 분석을 실패시키지 않고 null로 둔다(BE는 지금처럼 동의를 받는다).
+    처음 보는 상태 이름은 그대로 저장하고 해석은 BE가 한다.
+    """
+    diagnostics = value.get("analysisDiagnostics")
+    split = diagnostics.get("pinSplit") if isinstance(diagnostics, dict) else None
+    if not isinstance(split, dict):
+        return None
+    state, p01, width = (
+        split.get(k) for k in ("state", "p01State", "minimumPinWidthMm")
+    )
+    if any(
+        s is not None and (not isinstance(s, str) or not 0 < len(s) <= PIN_STATE_MAX)
+        for s in (state, p01)
+    ):
+        return None
+    if width is not None and not (finite_number(width) and width > 0):
+        return None
+    return {"state": state, "p01State": p01, "minimumPinWidthMm": width}
+
+
 def validate_measurements(value: object) -> dict:
     if not isinstance(value, dict) or not REQUIRED.issubset(value):
         raise WorkerError("INCOMPLETE_MEASUREMENTS")

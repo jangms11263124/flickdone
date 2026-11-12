@@ -12,11 +12,14 @@ const API_ORIGIN =
 
 const nextConfig: NextConfig = {
   output: 'standalone',
+  // 개발 서버의 왼쪽 아래 Next 표시를 끈다(작품 안내 등 화면을 가린다). 오류 화면은 그대로 뜬다
+  devIndicators: false,
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {
     rules: {
-      '*.css': {
+      // Tailwind 변환은 전역 스타일에만 적용하고 CSS 모듈은 Turbopack이 직접 처리한다.
+      'globals.css': {
         loaders: ['@tailwindcss/turbopack'],
         as: '*.css',
       },

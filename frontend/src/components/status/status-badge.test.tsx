@@ -4,6 +4,7 @@ import { attrsOf } from '@/components/ui/test-markup';
 import {
   DfmBadge,
   DfmCheckBadge,
+  OrderProgressStatus,
   OrderStatusBadge,
   PaymentStatusBadge,
   QuoteStatusBadge,
@@ -39,6 +40,43 @@ describe('상태 배지', () => {
     }
   });
 
+  it('고객 화면 상태는 바탕 없이 글자로만, 할 일 · 문제만 색 글자 (S15P31D110-351)', () => {
+    const quoted = renderToStaticMarkup(<QuoteStatusBadge status="QUOTED" />);
+    const expired = renderToStaticMarkup(<QuoteStatusBadge status="EXPIRED" />);
+    const rejected = renderToStaticMarkup(
+      <OrderStatusBadge status="REJECTED" />,
+    );
+    const unpaid = renderToStaticMarkup(
+      <OrderProgressStatus status="RECEIVED" paymentStatus="UNPAID" />,
+    );
+
+    // 진행 중은 진한 글자, 끝남은 흐린 글자. 톤(뜻)은 그대로 남는다
+    expect(attrsOf(quoted, 'span')('data-tone')).toBe('plain');
+    expect(attrsOf(quoted, 'span')('class')).toContain('text-foreground');
+    expect(attrsOf(expired, 'span')('data-tone')).toBe('muted');
+    expect(attrsOf(expired, 'span')('class')).toContain(
+      'text-muted-foreground',
+    );
+    for (const html of [quoted, expired, rejected, unpaid]) {
+      const cls = attrsOf(html, 'span')('class') ?? '';
+      expect(cls).toContain('bg-transparent');
+      expect(cls).toContain('px-0');
+      expect(cls).not.toMatch(
+        /bg-(secondary|info-bg|success-bg|warning-bg|danger-bg)/,
+      );
+    }
+    expect(attrsOf(rejected, 'span')('class')).toContain('text-danger');
+    expect(attrsOf(unpaid, 'span')('class')).toContain('text-warning');
+  });
+
+  it('운영자 화면 배지는 바탕 있는 색 배지 그대로', () => {
+    const html = renderToStaticMarkup(
+      <OrderStatusBadge status="PRINTING" audience="operator" />,
+    );
+    expect(attrsOf(html, 'span')('data-tone')).toBe('info');
+    expect(attrsOf(html, 'span')('class')).toContain('bg-info-bg');
+  });
+
   it('운영자 화면의 검토 · 대기는 시계, 완료는 체크 아이콘', () => {
     const reviewing = renderToStaticMarkup(
       <OrderStatusBadge status="REVIEWING" audience="operator" />,
@@ -64,7 +102,7 @@ describe('상태 배지', () => {
     for (const html of [quote, dfm, check]) {
       expect(html).not.toContain('<svg');
     }
-    expect(quote).toContain('주문됨');
+    expect(quote).toContain('주문 완료');
     expect(dfm).toContain('제작 가능');
     expect(check).toContain('통과');
   });

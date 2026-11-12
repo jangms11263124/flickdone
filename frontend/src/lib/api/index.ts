@@ -9,7 +9,21 @@ export {
   createIdempotencyKey,
   type ApiRequestOptions,
 } from './client';
-export { openEventStream, type EventStreamHandlers } from './event-stream';
+export {
+  apiDownload,
+  fileNameFromDisposition,
+  type DownloadedFile,
+} from './download';
+export {
+  RECONNECT_MS,
+  SILENCE_MS,
+  backoffMs,
+  isFatalStreamError,
+  openEventStream,
+  watchEventStream,
+  type EventStreamHandlers,
+  type EventStreamWatch,
+} from './event-stream';
 export {
   getAccessToken,
   onSessionExpired,

@@ -124,6 +124,18 @@ export const quoteResponseSchema = z.strictObject({
       draftOptions: itemOptionsSchema.nullable(),
     }),
   ),
+  // 붙은 사양서 (S15P31D110-276). 없거나 삭제됐으면 null
+  specFile: z
+    .strictObject({
+      fileId: z.string(),
+      name: z.string().describe('파일 이름. 없으면 공개 id'),
+      interpreted: z
+        .boolean()
+        .describe(
+          '이 사양서로 성공한 해석이 있음. false면 견적 받기가 운영자 검토(KEYWORD)로 간다',
+        ),
+    })
+    .nullable(),
   // 마지막 AI 해석 회차 상태 (S15P31D110-161). 해석 전이면 null. 질문은 개인정보를 가린 값
   interpretation: z
     .strictObject({
