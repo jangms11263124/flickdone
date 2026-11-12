@@ -63,7 +63,7 @@ describe('알림 메일 문구', () => {
     expect(m?.text).toContain('새 예상 납기: 2026-11-02');
   });
 
-  it('견적 승인: 청구 금액·유효기간(KST)·견적 화면 링크', () => {
+  it('견적 승인: 청구 금액·주문 기한(KST)·견적 화면 링크', () => {
     const m = mail('QUOTE_APPROVED', {
       ...quote,
       expiresAt: new Date('2026-11-06T03:00:00Z'),
@@ -72,12 +72,12 @@ describe('알림 메일 문구', () => {
       '[flickdone] 견적 검토가 끝났습니다 (Q-261023-0001)',
     );
     expect(m?.text).toContain('29,700원 (부가세 포함)');
-    expect(m?.text).toContain('2026년 11월 6일');
+    expect(m?.text).toContain('주문 기한: 2026년 11월 6일');
     expect(m?.text).toContain('오후 12:00');
     expect(m?.text.split('\n').at(-1)).toBe(`${ORIGIN}/quotes/Q-261023-0001`);
   });
 
-  it('견적 조정: 조정 사유·조정된 청구 금액·유효기간', () => {
+  it('견적 조정: 조정 사유·조정된 청구 금액·주문 기한', () => {
     const m = mail('QUOTE_ADJUSTED', {
       ...quote,
       reason: '수리 실패 품목 수동 단가',
