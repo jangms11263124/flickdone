@@ -13,7 +13,7 @@ import {
 import { AMOUNT_ROW, AmountBreakdown, TotalAmountRow } from './amount-rows';
 
 /**
- * 오른쪽: 합계(낼 돈, 맨 위에 크게) · 금액 구성 접기 · 예상 납기 · 최소 주문 금액, 확인할 경고.
+ * 오른쪽: 합계(낼 돈, 맨 위에 크게) · 금액 구성 접기 · 예상 납기 · 최소 주문 금액, 주문할 때 동의할 경고(없고 안내만 있으면 흐린 한 줄).
  * 금액이 정해지지 않은 품목이 있으면(partial) 납기 · 최소 주문 금액을 확정해 안내하지 않는다 (docs/quote-api-guide.md)
  */
 export function QuoteSummary({
@@ -35,13 +35,14 @@ export function QuoteSummary({
 }) {
   const { summary, items } = quote;
   const pricedCount = items.filter((item) => item.price !== null).length;
-  const warned = items.filter((item) => warnCount(item.dfm) > 0);
-  const warnTotal = warned.reduce((sum, item) => sum + warnCount(item.dfm), 0);
-  const ackTotal = items.reduce(
-    (sum, item) =>
-      sum + item.dfm.checks.filter((check) => check.ackRequired).length,
-    0,
-  );
+  // 경고 수는 주문할 때 동의가 필요한 것(ackRequired)만 센다. 품목 배지 · 주문 동의 체크와 같은 기준 (S15P31D110-368)
+  const ackCount = (item: (typeof items)[number]) =>
+    item.dfm.checks.filter((check) => check.ackRequired).length;
+  const warned = items.filter((item) => ackCount(item) > 0);
+  const ackTotal = warned.reduce((sum, item) => sum + ackCount(item), 0);
+  // 동의가 필요 없는 WARN(핀 없는 모델의 미세 피처 등)만 있으면 노란 상자 대신 흐린 한 줄
+  const noticeOnly =
+    ackTotal === 0 && items.some((item) => warnCount(item.dfm) > 0);
 
   return (
     <aside
@@ -76,12 +77,16 @@ export function QuoteSummary({
         <DeliveryNote quote={quote} />
       )}
 
-      {showOrderWarnings && warnTotal > 0 && (
+      {showOrderWarnings && noticeOnly && (
+        <p className="text-caption text-muted-foreground">
+          검사 안내가 있어요. 주문할 때 따로 동의하지 않아도 돼요.
+        </p>
+      )}
+      {showOrderWarnings && ackTotal > 0 && (
         // 카드 안 상태 안내는 테두리 없이 상태 색 바탕으로 (docs/ui-rules.md 3.2)
         <div className="grid gap-1 rounded-card bg-warning-bg px-3 py-2.5">
-          {/* 전체 경고 수와 주문할 때 동의가 필요한 수를 구분한다 */}
           <p className="text-label font-semibold text-warning">
-            경고 {warnTotal}개, 주문은 할 수 있어요
+            경고 {ackTotal}개, 주문은 할 수 있어요
           </p>
           {/* 파일 이름은 왼쪽 품목 목록에 있어 번호로 가리키고, 누르면 그 품목의 검사 결과로 간다(긴 이름이 카드를 늘이지 않게) */}
           <p className="text-caption text-muted-foreground">
@@ -109,9 +114,7 @@ export function QuoteSummary({
             ))}
             에 있어요.
             <br />
-            {ackTotal > 0
-              ? `주문할 때 동의가 필요한 경고 ${ackTotal}개를 하나씩 확인해요.`
-              : '안내용 경고로, 주문할 때 별도 동의는 필요하지 않아요.'}
+            주문할 때 하나씩 확인하고 동의해요.
           </p>
         </div>
       )}

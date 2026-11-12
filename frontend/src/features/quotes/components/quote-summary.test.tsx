@@ -71,7 +71,10 @@ describe('견적 금액 카드 (S15P31D110-333)', () => {
     render(
       <QuoteSummary
         quote={quoteSheetFixture({
-          items: [sheetItem(1, [dfmCheck({})]), sheetItem(2)],
+          items: [
+            sheetItem(1, [dfmCheck({ ackRequired: true })]),
+            sheetItem(2),
+          ],
         })}
         showOrderWarnings
         onSelectItem={onSelectItem}
@@ -88,7 +91,7 @@ describe('견적 금액 카드 (S15P31D110-333)', () => {
     expect(onSelectItem).toHaveBeenCalledWith(1);
   });
 
-  it('안내용 WARN만 있으면 전체 경고 수는 보이고 별도 동의가 없다고 안내한다', () => {
+  it('동의가 필요 없는 WARN만 있으면 노란 경고 상자 대신 흐린 안내 한 줄 (S15P31D110-368)', () => {
     render(
       <QuoteSummary
         quote={quoteSheetFixture({
@@ -102,15 +105,17 @@ describe('견적 금액 카드 (S15P31D110-333)', () => {
       />,
     );
 
-    expect(screen.getByText('경고 1개, 주문은 할 수 있어요')).toBeTruthy();
-    expect(card().textContent).toContain(
-      '안내용 경고로, 주문할 때 별도 동의는 필요하지 않아요.',
+    const notice = screen.getByText(
+      '검사 안내가 있어요. 주문할 때 따로 동의하지 않아도 돼요.',
     );
-    expect(card().textContent).not.toContain('하나씩 확인');
+    expect(notice.className).toContain('text-muted-foreground');
+    expect(card().textContent).not.toContain('경고');
+    expect(card().querySelector('.bg-warning-bg')).toBeNull();
+    expect(screen.queryByRole('button', { name: /경고 보기/ })).toBeNull();
   });
 
   it.each([false, true])(
-    '안내용 WARN 포함 여부(%s)와 관계없이 동의가 필요한 경고 수만 확인하도록 안내한다',
+    '안내용 WARN 포함 여부(%s)와 관계없이 동의가 필요한 경고만 센다',
     (includeNotice) => {
       render(
         <QuoteSummary
@@ -129,15 +134,11 @@ describe('견적 금액 카드 (S15P31D110-333)', () => {
         />,
       );
 
-      expect(
-        screen.getByText(
-          `경고 ${includeNotice ? 3 : 2}개, 주문은 할 수 있어요`,
-        ),
-      ).toBeTruthy();
+      expect(screen.getByText('경고 2개, 주문은 할 수 있어요')).toBeTruthy();
       expect(card().textContent).toContain(
-        '주문할 때 동의가 필요한 경고 2개를 하나씩 확인해요.',
+        '주문할 때 하나씩 확인하고 동의해요.',
       );
-      expect(card().textContent).not.toContain('별도 동의는 필요하지 않아요');
+      expect(card().textContent).not.toContain('따로 동의하지 않아도');
     },
   );
 });

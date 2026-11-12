@@ -850,7 +850,11 @@ describe('QuoteSheet (05 · 06 단계 표시 · 헤더 메뉴)', () => {
         json(
           200,
           quoteSheetFixture({
-            items: [sheetItem(1, [dfmCheck({ ruleCode: 'OVERHANG' })])],
+            items: [
+              sheetItem(1, [
+                dfmCheck({ ruleCode: 'OVERHANG', ackRequired: true }),
+              ]),
+            ],
           }),
         ),
     });
