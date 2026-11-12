@@ -7,11 +7,10 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { Minus, Plus } from 'lucide-react';
+import { Check, Minus, Plus } from 'lucide-react';
 import { choiceClassName } from '@/components/chat/choice-chips';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
@@ -196,7 +195,9 @@ function topicParticle(word: string) {
 }
 
 /**
- * 후처리 칩. 고른 재질에서 못 쓰는 후처리는 칩을 빼고, 아래에 다른 재질에서 고를 수 있다고 한 줄로 알린다.
+ * 후처리 칩. 체크박스 없이 칩 자체를 눌러 켜고 끈다(재질 칩과 같은 모양 · 고르면 파란 테두리와 ✓, 2.18).
+ * 보이는 높이는 36px, 누르는 영역은 위아래로 넓혀 44px를 지킨다.
+ * 고른 재질에서 못 쓰는 후처리는 칩을 빼고, 아래에 다른 재질에서 고를 수 있다고 한 줄로 알린다.
  * 고를 수 없는 칩을 두면 눌러도 되는 것처럼 보이고 '불가'는 부정형이다 (docs/ui-rules.md 2.8)
  */
 export function FinishField({
@@ -241,18 +242,33 @@ export function FinishField({
             key={finish.code}
             className={cn(
               choiceClassName,
-              'inline-flex min-h-11 items-center gap-2 rounded-button px-3.5 text-label',
+              'relative inline-flex min-h-9 items-center gap-1.5 rounded-card px-3.5 text-label font-semibold after:absolute after:inset-x-0 after:-inset-y-1.25',
             )}
           >
-            <Checkbox
-              focusRing={false}
+            <input
+              type="checkbox"
               checked={options.finishCodes.includes(finish.code)}
               onChange={(event) =>
                 toggleFinish(finish.code, event.currentTarget.checked)
               }
+              // 칩 안 글이 여러 조각이라 이름을 한 줄로 준다 (예: '도색 +2일')
+              aria-label={
+                finish.leadTimeAddDays > 0
+                  ? `${finish.name} +${finish.leadTimeAddDays}일`
+                  : finish.name
+              }
+              className="peer sr-only"
+            />
+            <Check
+              aria-hidden="true"
+              className="hidden size-4 text-primary peer-checked:block"
             />
             {finish.name}
-            {finish.leadTimeAddDays > 0 && ` +${finish.leadTimeAddDays}일`}
+            {finish.leadTimeAddDays > 0 && (
+              <span className="font-normal text-muted-foreground">
+                +{finish.leadTimeAddDays}일
+              </span>
+            )}
           </label>
         ))}
       </div>
@@ -275,7 +291,8 @@ type QuantityFieldProps = {
 };
 
 /**
- * 수량: − · 입력 · + (와이어프레임 02). 범위를 벗어나면 저장하지 않고 알린다.
+ * 수량: − · 입력 · +를 테두리 하나로 묶은 칸(와이어프레임 02). 숫자 칸의 브라우저 위아래 화살표는 숨긴다(− · +와 같은 일을 두 번 둔다).
+ * 범위를 벗어나면 저장하지 않고 알린다.
  * 입력은 멈추면(debounce) 또는 입력란을 떠나면 저장하고, −/+는 바로 저장한다.
  * 그래서 견적 받기 · 같은 조건 적용을 누르기 전에 고친 수량이 저장 중으로 잡힌다
  */
@@ -338,6 +355,10 @@ export function QuantityField({
   );
 }
 
+/** 수량 칸 − · + 단추: 묶음 칸 안 44px 정사각형, 포커스 선은 제 칸 안쪽에 */
+const STEP_BUTTON =
+  'grid w-11 shrink-0 place-items-center rounded-field text-foreground transition-colors hover:bg-secondary focus-visible:-outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent';
+
 /** Field 안의 Input이 Field의 id · 설명 연결을 받는다 (field.tsx) */
 function QuantityInput({
   text,
@@ -353,34 +374,39 @@ function QuantityInput({
   disabled: boolean;
 }>) {
   return (
-    <div className="flex items-center gap-1.5">
-      <Button
-        size="icon"
-        aria-label="수량 줄이기"
-        onClick={() => onStep(-1)}
-        disabled={disabled}
-      >
-        <Minus aria-hidden="true" />
-      </Button>
-      <Input
-        type="number"
-        inputMode="numeric"
-        min={MIN_QUANTITY}
-        max={MAX_QUANTITY}
-        value={text}
-        onChange={(event) => onText(event.currentTarget.value)}
-        onBlur={onBlur}
-        disabled={disabled}
-        className="w-24 text-center tabular-nums"
-      />
-      <Button
-        size="icon"
-        aria-label="수량 늘리기"
-        onClick={() => onStep(1)}
-        disabled={disabled}
-      >
-        <Plus aria-hidden="true" />
-      </Button>
+    <div className="flex items-center gap-2">
+      {/* 숫자 칸에 포커스가 오면 묶음 테두리 위에 포커스 선을 겹쳐 그린다. − · +는 제 칸 안쪽에 그린다 */}
+      <div className="flex h-11 items-stretch rounded-field border border-input bg-background has-[input:focus-visible]:outline-2 has-[input:focus-visible]:-outline-offset-1 has-[input:focus-visible]:outline-(--sf-color-focus)">
+        <button
+          type="button"
+          aria-label="수량 줄이기"
+          onClick={() => onStep(-1)}
+          disabled={disabled}
+          className={STEP_BUTTON}
+        >
+          <Minus aria-hidden="true" className="size-4" />
+        </button>
+        <Input
+          type="number"
+          inputMode="numeric"
+          min={MIN_QUANTITY}
+          max={MAX_QUANTITY}
+          value={text}
+          onChange={(event) => onText(event.currentTarget.value)}
+          onBlur={onBlur}
+          disabled={disabled}
+          className="min-h-0 w-16 [appearance:textfield] rounded-none border-0 border-x border-input px-1 text-center tabular-nums focus-visible:outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+        />
+        <button
+          type="button"
+          aria-label="수량 늘리기"
+          onClick={() => onStep(1)}
+          disabled={disabled}
+          className={STEP_BUTTON}
+        >
+          <Plus aria-hidden="true" className="size-4" />
+        </button>
+      </div>
       <span className="text-label text-muted-foreground">개</span>
     </div>
   );

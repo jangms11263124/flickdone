@@ -64,6 +64,8 @@ type MaterialRowsProps = {
    * 데스크톱 조건 칸은 높이가 고정이라 줄로 쌓으면 후처리 · 수량이 스크롤 아래로 밀려 칩으로 둔다 (docs/ui-rules.md 3.12 · 2.19)
    */
   layout?: 'rows' | 'chips';
+  /** 제목 옆 작은 글. 02는 출력 방식(레진)을 여기에 알린다 */
+  note?: string;
 };
 
 /**
@@ -86,6 +88,7 @@ export function MaterialRows({
   badge,
   precisionBadge,
   layout = 'rows',
+  note,
 }: Readonly<MaterialRowsProps>) {
   const name = useId();
   const listId = useId();
@@ -122,6 +125,13 @@ export function MaterialRows({
       const price = priceOf(m.code);
       return price !== undefined && price.kind !== 'none';
     });
+  // 고른 재질의 합계. 다른 재질은 이 금액과의 차이로 보인다. 파일이 여럿이면 재질 금액이 견적 전체 합계라
+  // 이 파일 금액으로 읽히기 쉬워서, 고른 재질만 합계(아래 바와 같은 값)로 두고 나머지는 바뀌는 금액을 쓴다
+  const selectedEntry = material ? priceOf(material.code) : undefined;
+  const base =
+    priceable && !waiting && selectedEntry?.kind === 'price'
+      ? selectedEntry.amount
+      : null;
   // 금액 아래 기준 한 줄. 금액만으로는 무슨 금액인지 몰라 화면 읽기에서도 재질마다 설명으로 함께 읽는다
   const basisShown = priced && !!options.quantity;
   // 금액을 정하지 못한 다른 파일이 빠진 합계가 하나라도 있으면 '지금까지' 합계다 (아래 바와 같은 말)
@@ -140,6 +150,11 @@ export function MaterialRows({
     >
       <legend className="mb-3 flex w-full items-center gap-2 text-title font-semibold">
         <span id={titleId}>재질</span>
+        {note && (
+          <span className="text-label font-normal text-muted-foreground">
+            {note}
+          </span>
+        )}
         <span id={badgesId} className="contents">
           {!material && (
             <Badge tone="warning" icon={null}>
@@ -171,7 +186,9 @@ export function MaterialRows({
           const priceId = `${name}-${m.code}-price`;
           const shownPrice =
             price?.kind === 'price' || price?.kind === 'loading';
-          const amount = price?.kind === 'price' && (
+          // 고른 재질 합계를 다시 계산하는 동안은 차이를 낼 수 없어 다른 재질도 '계산 중'으로 둔다(합계 ↔ 차이로 깜빡이지 않게)
+          const baseLoading = !selected && selectedEntry?.kind === 'loading';
+          const amount = price?.kind === 'price' && !baseLoading && (
             <span
               id={priceId}
               className={cn(
@@ -180,10 +197,13 @@ export function MaterialRows({
                 selected ? 'text-primary' : 'text-muted-foreground',
               )}
             >
-              {formatMoney(price.amount)}
+              {selected || base === null
+                ? formatMoney(price.amount)
+                : priceDiffText(price.amount - base)}
             </span>
           );
-          const loading = price?.kind === 'loading' && (
+          const loading = (price?.kind === 'loading' ||
+            (baseLoading && price?.kind === 'price')) && (
             <span
               id={priceId}
               className="shrink-0 text-label font-normal text-muted-foreground"
@@ -219,8 +239,19 @@ export function MaterialRows({
           if (layout === 'chips') {
             // 긴 이름은 두 줄로 나눠 보이고(재질 카드와 같다), 이름 · 금액은 한 덩어리로 읽힌다
             const { main, sub } = materialLabel(m.name);
+            // 금액 줄이 없으면(다른 파일 분석을 기다림 · 금액을 못 받음) 빈 자리를 남기지 않고 칩을 낮춘다.
+            // '계산 중'은 곧 금액으로 바뀌어 높이가 출렁이지 않게 자리를 그대로 둔다
+            const oneLine = !amount && !loading && !sub;
             return (
-              <label key={m.code} className={choiceCardClassName}>
+              <label
+                key={m.code}
+                // 이름 · 금액 두 줄에 맞춘 52px. 금액 줄이 없으면 48px
+                className={cn(
+                  choiceCardClassName,
+                  'min-h-13 py-1.5',
+                  oneLine && 'min-h-12',
+                )}
+              >
                 {radio}
                 <span aria-hidden="true">{main}</span>
                 {sub && (
@@ -241,7 +272,7 @@ export function MaterialRows({
               key={m.code}
               className={cn(
                 choiceClassName,
-                'flex min-h-14 items-center gap-3 rounded-card px-4 text-body',
+                'flex min-h-12 items-center gap-3 rounded-card px-4 text-body',
               )}
             >
               {radio}
@@ -257,9 +288,13 @@ export function MaterialRows({
           {PRICE_WAITING_TEXT}
         </p>
       )}
+      {/* 금액 기준은 화면에 쓰지 않는다: 고른 재질 금액은 아래 바 합계와 같고, 다른 재질은 + · −로 차이임이 보이며,
+          부가세 포함은 아래 바에 있다. 화면 읽기에서는 재질마다 설명으로 함께 읽는다 */}
       {basisShown && (
-        <p id={basisId} className="text-caption text-muted-foreground">
-          {choicePriceBasis(partial)}
+        <p id={basisId} className="sr-only">
+          {base === null
+            ? choicePriceBasis(partial)
+            : materialPriceBasis(partial)}
         </p>
       )}
       <PrecisionField
@@ -270,4 +305,15 @@ export function MaterialRows({
       />
     </fieldset>
   );
+}
+
+/** 다른 재질 금액: 고른 재질 합계와의 차이 */
+function priceDiffText(diff: number) {
+  if (diff === 0) return '같은 금액';
+  return `${diff > 0 ? '+' : '−'}${formatMoney(Math.abs(diff))}`;
+}
+
+/** 고른 재질은 합계, 다른 재질은 차이일 때 기준 한 줄 */
+function materialPriceBasis(partial: boolean) {
+  return `고른 재질은 ${partial ? '지금까지 예상 금액' : '예상 금액 합계'}, 다른 재질은 바뀌는 금액 · 부가세 포함`;
 }
