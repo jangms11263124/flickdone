@@ -400,6 +400,51 @@ describe('자연어 3D 해석·안전 검사 (외부 호출 없음)', () => {
       warnings: [{ code: 'OUT_OF_SCOPE', message }],
     });
   });
+  it('질문이 섞인 범위 밖 미지원은 되물음으로 바꾼다 (11/12, 503 방지)', async () => {
+    // 고양이 결과에 "좀 더 귀엽게 다시 만들어줘": 다시 물어도 같은 답이 와서 503이 됐다
+    const reply = nl3dAnswer({
+      kind: 'UNSUPPORTED',
+      plan: null,
+      subjectKo: null,
+      summaryKo: '구체적인 수정 내용을 알려 주세요.',
+      questionsKo: ['어떤 부분을 귀엽게 바꾸길 원해요?'],
+      warnings: [
+        { code: 'OUT_OF_SCOPE', message: '구체적인 수정 내용을 알려 주세요.' },
+      ],
+    });
+    const fake = provider(reply, reply);
+    const result = await interpretNl3d(
+      fake,
+      { text: '좀 더 귀엽게 다시 만들어줘', source: NL3D_SOURCE },
+      signal(),
+    );
+    expect(fake.complete).toHaveBeenCalledTimes(1);
+    expect(result.answer).toMatchObject({
+      kind: 'NEEDS_CLARIFICATION',
+      plan: null,
+      questionsKo: ['어떤 부분을 귀엽게 바꾸길 원해요?'],
+      warnings: [],
+    });
+  });
+  it('질문이 섞인 색·주문 조건 미지원은 고정 안내만 두고 질문을 버린다', () => {
+    const { answer } = validateInterpretation(
+      JSON.stringify(
+        nl3dAnswer({
+          kind: 'UNSUPPORTED',
+          plan: null,
+          subjectKo: null,
+          questionsKo: ['어떤 색으로 할까요?'],
+          warnings: [{ code: 'COLOR_IS_MATERIAL', message: 'Qwen 문장' }],
+        }),
+      ),
+      { text: '파란색으로 바꿔 줘', source: NL3D_SOURCE },
+    );
+    expect(answer).toMatchObject({
+      kind: 'UNSUPPORTED',
+      questionsKo: [],
+      warnings: [{ code: 'COLOR_IS_MATERIAL' }],
+    });
+  });
   it('계획이 있는 응답의 범위 밖 경고도 오류처럼 말하지 않는다', () => {
     const { answer } = validateInterpretation(
       JSON.stringify(

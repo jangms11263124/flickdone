@@ -140,8 +140,17 @@ export function validateInterpretation(
       )
     )
       throw new Error('MODEL_INVALID_OUTPUT');
-    if (answer.kind === 'UNSUPPORTED' && answer.questionsKo.length)
-      throw new Error('MODEL_INVALID_OUTPUT');
+    // 미지원에 질문이 섞여 오면 버리지 않는다. 다시 물어도 같은 답이라 503이 됐다
+    // (11/12 실측: 고양이 결과에 "좀 더 귀엽게 다시 만들어줘" 2/2).
+    // 범위 밖이면 고객에게 묻고 싶은 것이라 되물음으로 바꾸고, 색·주문 조건이면 서버 고정 안내만 두고 질문을 버린다
+    if (answer.kind === 'UNSUPPORTED' && answer.questionsKo.length) {
+      if (answer.warnings[0]?.code === 'OUT_OF_SCOPE') {
+        answer.kind = 'NEEDS_CLARIFICATION';
+        answer.warnings = answer.warnings.filter(
+          (warning) => warning.code !== 'OUT_OF_SCOPE',
+        );
+      } else answer.questionsKo = [];
+    }
     delete answer.subjectKo;
     answer.warnings = withOutOfScopeMessage(
       withUnappliedMessages(answer.warnings, false),
