@@ -182,8 +182,11 @@ html:has(.page) {
   gap: 20px;
   z-index: 5;
 }
+/* 장면 버튼은 아래 줄 전체에 고르게 펼친다(첫 버튼은 왼쪽 끝, 마지막은 오른쪽 끝) */
 .sceneNav {
   display: flex;
+  flex: 1;
+  justify-content: space-between;
   gap: 8px;
 }
 .sceneNav button {
