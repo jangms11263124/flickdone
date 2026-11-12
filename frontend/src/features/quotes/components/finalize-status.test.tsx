@@ -9,6 +9,16 @@ const NOTICE =
 afterEach(cleanup);
 
 describe('FinalizeStatus', () => {
+  it('예상 납기가 희망 수령일보다 늦어 검토하면 빠른 희망 수령일 태그를 표시한다', () => {
+    render(
+      <FinalizeStatus
+        summary={{ allReady: true, hasNote: false, text: '준비됨' }}
+        review={{ notice: NOTICE, itemNos: new Set() }}
+        dueDateReview
+      />,
+    );
+    expect(screen.getByText('빠른 희망 수령일')).toBeTruthy();
+  });
   it('준비되지 않은 파일이 있으면 파일 준비 상태를 보인다', () => {
     render(
       <FinalizeStatus
@@ -48,7 +58,7 @@ describe('FinalizeStatus', () => {
     );
     const status = screen.getByRole('status');
     expect(status.textContent).toBe(
-      `이대로 받으면 운영자 확인이 필요해요${NOTICE}`,
+      `이대로 받으면 운영자 확인이 필요해요제작 조건 확인${NOTICE}`,
     );
   });
 
@@ -61,7 +71,7 @@ describe('FinalizeStatus', () => {
       />,
     );
     expect(screen.getByRole('status').textContent).toBe(
-      `이대로 받으면 운영자 확인이 필요해요${NOTICE}AI 대화로 사양서를 먼저 보내주세요.`,
+      `이대로 받으면 운영자 확인이 필요해요사양서 확인제작 조건 확인${NOTICE}AI 대화로 사양서를 먼저 보내주세요.`,
     );
   });
 
@@ -101,10 +111,12 @@ describe('FinalizeStatus', () => {
       />,
     );
     expect(screen.getByRole('status').textContent).toBe(
-      `이대로 받으면 운영자 확인이 필요해요${NOTICE}`,
+      `이대로 받으면 운영자 확인이 필요해요제작 조건 확인${NOTICE}`,
     );
     const title = screen.getByText('이대로 받으면 운영자 확인이 필요해요');
-    expect(title.nextElementSibling?.className).toContain('max-lg:sr-only');
+    expect(title.nextElementSibling?.nextElementSibling?.className).toContain(
+      'max-lg:sr-only',
+    );
   });
 
   it('서버 문구가 없으면 제목만 보인다', () => {
@@ -115,7 +127,7 @@ describe('FinalizeStatus', () => {
       />,
     );
     expect(screen.getByRole('status').textContent).toBe(
-      '이대로 받으면 운영자 확인이 필요해요',
+      '이대로 받으면 운영자 확인이 필요해요추가 확인',
     );
   });
 
@@ -144,4 +156,18 @@ describe('finalizeStatusKind', () => {
     expect(finalizeStatusKind({ ...ready, hasNote: true }, null)).toBe('text');
     expect(finalizeStatusKind(ready, null)).toBe('quiet');
   });
+});
+
+it('여러 확인 사유를 각각의 태그로 보인다', () => {
+  render(
+    <FinalizeStatus
+      summary={{ allReady: true, hasNote: false, text: '' }}
+      review={{ notice: null, itemNos: new Set([1]) }}
+      dueDateReview
+      specNote="사양서를 확인해요"
+    />,
+  );
+  expect(
+    screen.getByRole('list', { name: '운영자 확인 사유' }).children,
+  ).toHaveLength(3);
 });

@@ -30,8 +30,11 @@ describe('QuoteChanges', () => {
       await screen.findByRole('region', { name: '운영자가 바꾼 내용' }),
     ).toBeTruthy();
     expect(screen.getByText('조정 사유 · 수량 조정')).toBeTruthy();
-    expect(screen.getByText('변경 전').textContent).toContain('1개');
-    expect(screen.getByText('변경 후 10개')).toBeTruthy();
+    expect(screen.getByRole('columnheader', { name: '변경 전' })).toBeTruthy();
+    expect(screen.getByRole('cell', { name: '1개' })).toBeTruthy();
+    expect(screen.getByRole('columnheader', { name: '변경 후' })).toBeTruthy();
+    expect(screen.getByRole('cell', { name: '10개' })).toBeTruthy();
+    expect(screen.getAllByText('품목 01')).toHaveLength(1);
     await expectNoAxeViolations();
   });
   it('이전 차수 조회 실패를 알리고 다시 불러오면 복구한다', async () => {

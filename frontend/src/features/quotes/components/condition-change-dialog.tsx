@@ -1,4 +1,5 @@
 'use client';
+import { ReviewReasonTags } from './review-reason-tags';
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
@@ -537,13 +538,14 @@ function ReviewNotice({
       <h3 id={headingId} className="text-label font-semibold text-warning">
         이대로 바꾸면 운영자 확인이 필요해요
       </h3>
-      {review.summary.expectedDueDate &&
-        requestedDueDate &&
-        review.summary.expectedDueDate > requestedDueDate && (
-          <p className="text-label font-semibold text-warning">
-            빠른 희망 수령일 · 일정 확인
-          </p>
-        )}
+      <ReviewReasonTags
+        dueDateReview={
+          !!review.summary.expectedDueDate &&
+          !!requestedDueDate &&
+          review.summary.expectedDueDate > requestedDueDate
+        }
+        itemReview={review.reviewItemNos.length > 0}
+      />
       {review.reviewNotice && (
         <p className="text-caption text-foreground">
           <Sentences text={review.reviewNotice} />

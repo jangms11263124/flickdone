@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -80,23 +80,58 @@ export function QuoteChanges({
           {state.changes.length === 0 ? (
             <p className="text-label">제작 조건과 금액을 확인했어요.</p>
           ) : (
-            <dl className="grid gap-3">
-              {state.changes.map((change) => (
-                <div
-                  key={change.label}
-                  className="grid gap-1 text-label sm:grid-cols-[14rem_minmax(0,1fr)] sm:gap-3"
-                >
-                  <dt className="font-semibold">{change.label}</dt>
-                  <dd className="flex flex-wrap items-center gap-x-2">
-                    <span className="text-muted-foreground">
-                      변경 전 <s>{change.before}</s>
-                    </span>
-                    <span aria-hidden="true">→</span>
-                    <strong>변경 후 {change.after}</strong>
-                  </dd>
-                </div>
-              ))}
-            </dl>
+            <table className="w-full table-fixed border-collapse text-left text-label">
+              <caption className="sr-only">운영자 수정 전후 비교</caption>
+              <thead>
+                <tr>
+                  {['항목', '변경 전', '변경 후'].map((label) => (
+                    <th
+                      key={label}
+                      scope="col"
+                      className="border-b border-primary/40 px-2 py-2 font-semibold"
+                    >
+                      {label}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {state.changes.map((change, index) => {
+                  const group = change.label.match(/^품목 \d+/)?.[0];
+                  const previousGroup =
+                    state.changes[index - 1]?.label.match(/^품목 \d+/)?.[0];
+                  return (
+                    <Fragment key={change.label}>
+                      {group && group !== previousGroup && (
+                        <tr>
+                          <td
+                            colSpan={3}
+                            className="border-b border-border px-2 pt-4 pb-2 font-semibold"
+                          >
+                            {group}
+                          </td>
+                        </tr>
+                      )}
+                      <tr>
+                        <th
+                          scope="row"
+                          className="border-b border-border px-2 py-2 font-normal break-words"
+                        >
+                          {change.label.replace(/^품목 \d+(?: · )?/, '') ||
+                            '품목'}
+                        </th>
+                        <td className="border-b border-border px-2 py-2 break-words text-muted-foreground">
+                          <s>{change.before}</s>
+                        </td>
+                        <td className="border-b border-border px-2 py-2 font-semibold break-words">
+                          {change.after}
+                        </td>
+                      </tr>
+                    </Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
           )}
         </>
       )}
