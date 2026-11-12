@@ -7,6 +7,8 @@ import Image from 'next/image';
 import Link from 'next/link';
 
 import { FlickdoneLogo } from '@/components/layout/flickdone-logo';
+import { useSession } from '@/features/auth/hooks/use-session';
+import { LOGIN_PATH } from '@/features/auth/utils/login-redirect';
 
 import type { SceneResult } from './ChamberScene';
 import styles from './StoryExperience.module.css';
@@ -76,6 +78,9 @@ export function StoryExperience() {
     progress = useRef(0),
     meter = useRef<HTMLSpanElement>(null),
     shown = useRef({ chapter: 0, moving: false });
+  const { status, user } = useSession();
+  // 로그인을 확인하는 동안과 로그인한 뒤에는 '로그인'을 두지 않는다(고객 머리글과 같다)
+  const guest = status !== 'loading' && !user;
   const [chapter, setChapter] = useState(0),
     [moving, setMoving] = useState(false),
     [sceneStatus, setSceneStatus] = useState<SceneResult | 'loading'>(
@@ -275,7 +280,7 @@ export function StoryExperience() {
           <a href="#make">제작 안내</a>
           <a href="#process">이용 방법</a>
           <Link href="/orders">내 주문·견적</Link>
-          <Link href="/login">로그인</Link>
+          {guest && <Link href={LOGIN_PATH}>로그인</Link>}
         </nav>
         <Link className={styles.quoteButton} href={QUOTE_START}>
           견적 시작하기 <span aria-hidden="true">↗</span>
