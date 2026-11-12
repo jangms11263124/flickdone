@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
 import PDFDocument from 'pdfkit';
 
 /** 표 한 칸. width가 없으면 남은 폭을 쓴다 */
@@ -21,6 +22,7 @@ export type PdfModel = {
   notes: string[];
   /** 직인 이미지 파일 경로. 오른쪽 위에 그린다 */
   seal?: string | undefined;
+  logo?: boolean;
 };
 
 // 나눔고딕(SIL OFL 1.1, assets/OFL.txt). 서버 이미지에 한글 글꼴이 없어 파일을 함께 둔다
@@ -30,6 +32,10 @@ const MARGIN = 40;
 const FOOTER = 24;
 const PAD = 4;
 const LINE = '#999999';
+const LOGO_PATH = readFileSync(
+  join(__dirname, 'assets', 'flickdone-logo.path'),
+  'utf8',
+);
 
 export function renderPdf(model: PdfModel): Promise<Buffer> {
   const doc = new PDFDocument({
@@ -54,22 +60,35 @@ export function renderPdf(model: PdfModel): Promise<Buffer> {
   const bottom = () => doc.page.height - MARGIN - FOOTER;
 
   doc.font('bold').fontSize(20).text(model.title, left, MARGIN);
+  if (model.logo) {
+    doc
+      .save()
+      .translate(left + width - 66, MARGIN - 4)
+      .scale(66 / 458.125)
+      .path(LOGO_PATH)
+      .fill('#111111', 'even-odd')
+      .restore();
+  } else
+    doc
+      .font('regular')
+      .fontSize(9)
+      .text('flickdone', left, MARGIN + 6, {
+        width,
+        align: 'right',
+      });
   doc
     .font('regular')
-    .fontSize(9)
-    .text('flickdone', left, MARGIN + 6, {
-      width,
-      align: 'right',
-    });
-  doc.fontSize(11).text(model.number, left, MARGIN + 32);
+    .fontSize(11)
+    .text(model.number, left, MARGIN + (model.logo ? 48 : 32));
   doc.moveDown(0.8).fontSize(9);
   if (model.seal) {
     const size = 56;
+    const sealTop = MARGIN + (model.logo ? 56 : 18);
     try {
-      doc.image(model.seal, left + width - size, MARGIN + 18, {
+      doc.image(model.seal, left + width - size, sealTop, {
         fit: [size, size],
       });
-      doc.y = Math.max(doc.y, MARGIN + 18 + size + 6); // 메타 줄이 직인 밑에서 시작
+      doc.y = Math.max(doc.y, sealTop + size + 6); // 메타 줄이 직인 밑에서 시작
     } catch {
       // 이미지가 아닌 파일(경로 실수 등)이면 직인만 빼고 문서는 만든다
     }

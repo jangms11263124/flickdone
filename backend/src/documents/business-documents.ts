@@ -39,9 +39,9 @@ export async function loadMasterNames(
 
 // 화면 표기와 같게 (frontend/src/components/status/status-display.ts)
 const QUOTE_STATUS: Record<string, string> = {
-  QUOTED: '견적 도착',
-  ACCEPTED: '주문됨',
-  EXPIRED: '만료',
+  QUOTED: '견적 발행',
+  ACCEPTED: '주문 확정',
+  EXPIRED: '유효기간 만료',
 };
 const ORDER_STATUS: Record<MemberOrderDetail['status'], string> = {
   RECEIVED: '접수',
@@ -208,6 +208,7 @@ export function quoteDocument(
   const { summary } = quote;
   return {
     title: '견적서',
+    logo: true,
     number: `${quote.quoteNo} (r${quote.revisionNo})`,
     seal: parties.supplier.sealImage,
     meta: [
@@ -250,14 +251,16 @@ export function quoteDocument(
       ['합계', `${won(summary.totalWithVat)}원`],
     ],
     notes: [
-      AMOUNT_NOTE,
+      '품목 금액은 부가세 별도 공급가액이며, 합계는 공급가액에 부가세를 포함한 청구 금액입니다.',
       ...(summary.minimumOrderMet
         ? []
         : [
-            `최소 주문 금액에 ${won(summary.shortfallKrw)}원 모자라 이대로는 주문할 수 없어요.`,
+            `최소 주문 금액까지 ${won(summary.shortfallKrw)}원이 부족하여 주문이 제한됩니다.`,
           ]),
       ...(quote.status === 'EXPIRED'
-        ? ['유효기한이 지난 견적서예요. 주문하려면 견적을 다시 받아 주세요.']
+        ? [
+            '본 견적서는 유효기간이 만료되었습니다. 주문 시 견적을 재발급받으시기 바랍니다.',
+          ]
         : []),
     ],
   };
