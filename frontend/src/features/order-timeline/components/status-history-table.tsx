@@ -91,9 +91,12 @@ function Notes({ notes }: { notes: string[] }) {
 export function StatusHistoryTable({
   events,
   audience,
+  itemNames,
 }: {
   events: readonly StatusEvent[];
   audience: StatusAudience;
+  /** 품목 번호 → 파일 이름(고객 화면 재제작 범위, eventNotes) */
+  itemNames?: ReadonlyMap<string, string>;
 }) {
   const operator = audience === 'operator';
   const headers = operator
@@ -109,7 +112,13 @@ export function StatusHistoryTable({
     : ['시각', '상태', '처리한 곳', '내용'];
   return (
     <>
-      {!operator && <StatusHistoryList events={events} audience={audience} />}
+      {!operator && (
+        <StatusHistoryList
+          events={events}
+          audience={audience}
+          itemNames={itemNames}
+        />
+      )}
       <div
         role="region"
         aria-label="주문 상태 이력 표"
@@ -134,7 +143,7 @@ export function StatusHistoryTable({
           </thead>
           <tbody className="divide-y divide-border">
             {events.map((event) => {
-              const notes = eventNotes(event, audience);
+              const notes = eventNotes(event, audience, itemNames);
               const occurred = (
                 <time dateTime={event.occurredAt}>
                   {occurredText(event, audience)}
@@ -211,9 +220,11 @@ export function StatusHistoryTable({
 function StatusHistoryList({
   events,
   audience,
+  itemNames,
 }: {
   events: readonly StatusEvent[];
   audience: StatusAudience;
+  itemNames?: ReadonlyMap<string, string>;
 }) {
   return (
     <ul
@@ -221,7 +232,7 @@ function StatusHistoryList({
       className="grid divide-y divide-border lg:hidden"
     >
       {events.map((event) => {
-        const notes = eventNotes(event, audience);
+        const notes = eventNotes(event, audience, itemNames);
         return (
           <li
             key={event.seq}

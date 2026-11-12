@@ -40,7 +40,16 @@ function requoteError(error: unknown, items: OrderItem[]): ReactNode {
 export function OrderRequoteAction({
   orderNo,
   items,
-}: Readonly<{ orderNo: string; items: OrderItem[] }>) {
+  quiet = false,
+}: Readonly<{
+  orderNo: string;
+  items: OrderItem[];
+  /**
+   * 결제 전 주문: 입금이 할 일이라 꽉 찬 버튼 대신 글자 버튼으로 낮춘다
+   * ('다시 견적을 받아야 결제되나'로 읽히지 않게, S15P31D110-348)
+   */
+  quiet?: boolean;
+}>) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
@@ -97,7 +106,11 @@ export function OrderRequoteAction({
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger asChild>
-        <Button variant="secondary" className="w-full">
+        <Button
+          variant={quiet ? 'quiet' : 'secondary'}
+          // 글자 버튼은 누를 자리(48px)는 두고 글자를 위 품목 이름과 같은 선에 맞춘다(버튼 안쪽 여백만큼 당김)
+          className={quiet ? 'justify-self-start -ms-4.5 md:-ms-5.5' : 'w-full'}
+        >
           다시 견적 받기
         </Button>
       </DialogTrigger>
