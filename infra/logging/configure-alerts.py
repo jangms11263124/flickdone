@@ -85,7 +85,7 @@ def rules():
             "컨테이너별 메모리 사용량과 OOM 발생 여부를 확인해 주세요.",
             "메모리 사용률 90% 초과 상태가 5분 지속",
         ))
-        result[-1]["annotations"]["current_value"] = '{{ printf "%.1f%%" $values.A.Value }}'
+        result[-1]["annotations"]["current_value"] = '{{ with $values.A }}{{ printf "%.1f%%" .Value }}{{ else }}수집 없음{{ end }}'
     runner = {"environment": "monitoring", "server": "runner"}
     series = 'up{job="node",environment="monitoring",server="runner"}'
     result.append(alert(
@@ -106,10 +106,10 @@ def rules():
             f"루트 디스크 여유 {limit}GiB 미만 상태가 {duration} 지속",
         )
         rule["data"][1]["model"]["conditions"][0]["evaluator"]["type"] = "lt"
-        rule["annotations"]["current_value"] = '{{ printf "%.2f GiB" $values.A.Value }}'
+        rule["annotations"]["current_value"] = '{{ with $values.A }}{{ printf "%.2f GiB" .Value }}{{ else }}수집 없음{{ end }}'
+        rule["annotations"].update({"__dashboardUid__": "flickdone-runner", "__panelId__": "9"})
         result.append(rule)
-    for rule in result[-3:]:
-        rule["annotations"].update({"__dashboardUid__": "flickdone-runner", "__panelId__": "1"})
+    result[-3]["annotations"].update({"__dashboardUid__": "flickdone-runner", "__panelId__": "1"})
     return result
 
 

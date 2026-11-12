@@ -89,7 +89,17 @@ class AlertTests(unittest.TestCase):
             self.assertEqual(rule["data"][1]["model"]["conditions"][0]["evaluator"],
                              {"type": "lt", "params": [limit]})
             self.assertEqual(rule["annotations"]["__dashboardUid__"], "flickdone-runner")
+            self.assertEqual(rule["annotations"]["__panelId__"], "9")
             self.assertIn("GiB", rule["annotations"]["current_value"])
+
+    def test_numeric_annotations_guard_missing_query_values(self):
+        numeric = [rule for rule in self.rules if "current_value" in rule["annotations"]]
+        self.assertEqual(len(numeric), 4)
+        for rule in numeric:
+            value = rule["annotations"]["current_value"]
+            self.assertTrue(value.startswith("{{ with $values.A }}"))
+            self.assertTrue(value.endswith("{{ else }}수집 없음{{ end }}"))
+            self.assertNotIn("$values.A.Value", value)
 
 
 def promql_fixture():

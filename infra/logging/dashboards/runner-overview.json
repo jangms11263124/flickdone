@@ -471,7 +471,7 @@
               }
             ]
           },
-          "decimals": 1,
+          "decimals": 0,
           "min": 0
         },
         "overrides": []

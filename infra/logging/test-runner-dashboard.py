@@ -8,6 +8,8 @@ class RunnerDashboardTests(unittest.TestCase):
         dashboard = json.loads((Path(__file__).parent / "dashboards/runner-overview.json").read_text(encoding="utf-8"))
         panels = dashboard["panels"]
         self.assertEqual(len({p["id"] for p in panels}), len(panels))
+        cores = next(p for p in panels if p["id"] == 6)
+        self.assertEqual(cores["fieldConfig"]["defaults"]["decimals"], 0)
         for index, panel in enumerate(panels):
             for target in panel.get("targets", []):
                 self.assertIn('environment="monitoring"', target["expr"])
