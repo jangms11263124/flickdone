@@ -24,17 +24,18 @@ export function JobCard({
     <section
       aria-labelledby={titleId}
       className={cn(
-        'mx-auto grid w-full gap-6 sm:rounded-board sm:border sm:border-border sm:bg-card sm:p-6',
+        // 모델 칸 가운데 작은 카드. 글이 작은 단계 목록에 맞춰 여백 · 폭을 줄인다
+        'mx-auto grid w-full gap-5 sm:rounded-card sm:border sm:border-border sm:bg-card sm:p-5',
         media
-          ? 'max-w-2xl sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)] sm:items-start'
-          : 'max-w-md',
+          ? 'max-w-xl sm:grid-cols-[minmax(0,10rem)_minmax(0,1fr)] sm:items-start'
+          : 'max-w-xs',
       )}
     >
       {media}
       <div
-        className={cn('grid content-start gap-4', centered && 'text-center')}
+        className={cn('grid content-start gap-3.5', centered && 'text-center')}
       >
-        <h3 id={titleId} className="text-title font-semibold">
+        <h3 id={titleId} className="text-body font-semibold">
           {title}
         </h3>
         {children}
@@ -43,24 +44,41 @@ export function JobCard({
   );
 }
 
-/** 카드 아래 버튼 줄. 실패 문구는 버튼 위에 둔다. centered면 카드처럼 가운데에 모은다 */
+/**
+ * 카드 아래 버튼 줄. 실패 문구는 버튼 위에 둔다. centered면 카드처럼 가운데에 모은다.
+ * align end: 진행 중 카드의 '그만 만들기'처럼 끝내는 행동은 오른쪽 끝에 둔다
+ */
 export function JobCardActions({
   error,
   centered = false,
+  align = 'start',
   children,
 }: Readonly<{
   error?: string | null;
   centered?: boolean;
+  align?: 'start' | 'end';
   children: ReactNode;
 }>) {
   return (
-    <div className={cn('grid gap-2', centered && 'text-center')}>
+    <div
+      className={cn(
+        'grid gap-2',
+        centered && 'text-center',
+        align === 'end' && 'text-right',
+      )}
+    >
       {error && (
         <p role="alert" className="text-label text-danger">
           <Sentences text={error} />
         </p>
       )}
-      <div className={cn('flex flex-wrap gap-2', centered && 'justify-center')}>
+      <div
+        className={cn(
+          'flex flex-wrap gap-2',
+          centered && 'justify-center',
+          align === 'end' && 'justify-end',
+        )}
+      >
         {children}
       </div>
     </div>

@@ -3,8 +3,12 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { Canvas, useThree } from '@react-three/fiber';
 import {
+  BufferAttribute,
+  BufferGeometry as ThreeBufferGeometry,
+  Color,
   DoubleSide,
-  GridHelper,
+  LineBasicMaterial,
+  LineSegments,
   PerspectiveCamera,
   Spherical,
   TOUCH,
@@ -55,29 +59,16 @@ function StageFloor({
 }>) {
   const helper = useMemo(() => {
     const unit = 3 / grid.longestMm;
-    const cells = Math.round(grid.extentMm / grid.cellMm);
-    const floor = new GridHelper(
-      grid.extentMm * unit,
-      cells,
+    const floor = fadingGrid(
+      floorExtentMm(grid) * unit,
+      grid.cellMm * unit,
       majorColor,
       minorColor,
     );
-    for (const material of [floor.material].flat()) {
-      material.transparent = true;
-      material.opacity = 0.7;
-      material.depthWrite = false;
-    }
     geometry.computeBoundingBox();
     floor.position.y = geometry.boundingBox?.min.y ?? 0;
     return floor;
-  }, [
-    geometry,
-    grid.cellMm,
-    grid.extentMm,
-    grid.longestMm,
-    majorColor,
-    minorColor,
-  ]);
+  }, [geometry, grid, majorColor, minorColor]);
   useEffect(
     () => () => {
       helper.geometry.dispose();
@@ -86,6 +77,75 @@ function StageFloor({
     [helper],
   );
   return <primitive object={helper} />;
+}
+
+/** 바닥을 모델의 가장 긴 변의 이만큼까지 깔아 화면 끝까지 눈금이 보이게 한다(끝은 흐려져 끝없는 바닥처럼 보인다) */
+const FLOOR_SCALE = 16;
+/** 한 변의 칸 수 상한 (선이 너무 많아 느려지지 않게) */
+const MAX_FLOOR_CELLS = 400;
+
+/** 바닥 한 변 길이(mm). 칸 크기의 배수이고, 눈금 기준(stageGrid)보다 좁아지지 않는다 */
+function floorExtentMm(grid: StageGrid) {
+  const wide = Math.ceil((grid.longestMm * FLOOR_SCALE) / grid.cellMm);
+  const cells = Math.min(
+    MAX_FLOOR_CELLS,
+    Math.max(wide, grid.extentMm / grid.cellMm),
+  );
+  return cells * grid.cellMm;
+}
+
+/**
+ * 가운데에서 멀어질수록 흐려지는 바닥 눈금. 선마다 끝 → 가운데 → 끝 세 점으로 그어 끝을 투명하게 하므로
+ * 바닥 가장자리가 보이지 않고 화면 끝까지 이어진 것처럼 보인다. 가운데 두 선은 진한 색(major)이다
+ */
+function fadingGrid(
+  size: number,
+  step: number,
+  majorColor: string,
+  minorColor: string,
+) {
+  const half = size / 2;
+  const count = Math.round(half / step);
+  const positions: number[] = [];
+  const colors: number[] = [];
+  const major = new Color(majorColor);
+  const minor = new Color(minorColor);
+  // 가운데에서 가장자리로 갈수록 0에 가까워진다. 가운데 근처는 진하게 남긴다
+  const fade = (distance: number) =>
+    Math.max(0, 1 - distance / half) ** 1.5 * 0.85;
+  const push = (
+    from: [number, number],
+    to: [number, number],
+    color: Color,
+    alphaFrom: number,
+    alphaTo: number,
+  ) => {
+    positions.push(from[0], 0, from[1], to[0], 0, to[1]);
+    colors.push(color.r, color.g, color.b, alphaFrom);
+    colors.push(color.r, color.g, color.b, alphaTo);
+  };
+  for (let i = -count; i <= count; i += 1) {
+    const offset = i * step;
+    const color = i === 0 ? major : minor;
+    const middle = fade(Math.abs(offset));
+    // x 방향 선과 z 방향 선을 각각 끝 → 가운데, 가운데 → 끝 두 토막으로
+    push([-half, offset], [0, offset], color, 0, middle);
+    push([0, offset], [half, offset], color, middle, 0);
+    push([offset, -half], [offset, 0], color, 0, middle);
+    push([offset, 0], [offset, half], color, middle, 0);
+  }
+  const lines = new ThreeBufferGeometry();
+  lines.setAttribute(
+    'position',
+    new BufferAttribute(new Float32Array(positions), 3),
+  );
+  lines.setAttribute('color', new BufferAttribute(new Float32Array(colors), 4));
+  const material = new LineBasicMaterial({
+    vertexColors: true,
+    transparent: true,
+    depthWrite: false,
+  });
+  return new LineSegments(lines, material);
 }
 
 /** 처음 보는 방향 (참조 테스트 페이지와 같은 비스듬한 위 앞쪽) */

@@ -798,9 +798,7 @@ describe('QuoteEdit 채팅으로 조건 채우기', () => {
 
     await screen.findByRole('radio', { name: '스탠다드 그레이' });
     send('튼튼하게');
-    fireEvent.click(
-      await screen.findByRole('radio', { name: /^고강도\(Tough\)/ }),
-    );
+    fireEvent.click(await screen.findByRole('radio', { name: /^고강도/ }));
     await waitFor(() =>
       expect(callsTo(calls, PATCH_ITEM_1).at(-1)?.body).toMatchObject({
         materialCode: 'TOUGH',
@@ -810,7 +808,7 @@ describe('QuoteEdit 채팅으로 조건 채우기', () => {
 
     await within(chatPanel()).findByText('제작 조건을 채웠어요');
     expect(callsTo(calls, INTERPRET).at(-1)?.body).toEqual({
-      text: 'bracket.stl 재질: 고강도(Tough)\n3개로 바꿔줘',
+      text: 'bracket.stl 재질: 고강도\n3개로 바꿔줘',
     });
     // 지난 답은 물음만 글로 남고 고를 수 없다
     const log = within(chatPanel());
@@ -852,12 +850,16 @@ describe('QuoteEdit 채팅으로 조건 채우기', () => {
     expect((await log.findByRole('alert')).textContent).toBe(
       '1 ~ 10,000개로 적어주세요',
     );
-    expect(callsTo(calls, PATCH_ITEM_1)).toHaveLength(0);
+    // 빈 수량은 화면을 열 때 1개로 채워 둔 것 하나뿐이다
+    expect(callsTo(calls, PATCH_ITEM_1).map((c) => c.body)).toEqual([
+      { quantity: 1 },
+    ]);
 
     fireEvent.change(quantity, { target: { value: '12' } });
     fireEvent.keyDown(quantity, { key: 'Enter' });
     await waitFor(() =>
       expect(callsTo(calls, PATCH_ITEM_1).map((c) => c.body)).toEqual([
+        { quantity: 1 },
         { quantity: 12 },
       ]),
     );
@@ -883,7 +885,7 @@ describe('QuoteEdit 채팅으로 조건 채우기', () => {
     expect(countCalls(calls, INTERPRET)).toBe(2);
   });
 
-  it('제작 조건 수량이 비어 있으면 + · −는 1부터 시작한다 (빈 칸에서 +가 2로 건너뛰지 않음)', async () => {
+  it('제작 조건 수량이 비어 있으면 1개로 채워 저장하고, +는 2로 올린다', async () => {
     const quote = singleQuote();
     quote.items[0].options.quantity = null;
     const calls = renderScreen(quote);
@@ -892,9 +894,12 @@ describe('QuoteEdit 채팅으로 조건 채우기', () => {
     const quantity = screen.getByRole('spinbutton', {
       name: /^수량/,
     }) as HTMLInputElement;
-    expect(quantity.value).toBe('');
-    fireEvent.click(screen.getByRole('button', { name: '수량 늘리기' }));
-    expect(quantity.value).toBe('1');
+    await waitFor(() => expect(quantity.value).toBe('1'));
+    await waitFor(() =>
+      expect(callsTo(calls, PATCH_ITEM_1).map((c) => c.body)).toEqual([
+        { quantity: 1 },
+      ]),
+    );
     fireEvent.click(screen.getByRole('button', { name: '수량 늘리기' }));
     expect(quantity.value).toBe('2');
     await waitFor(() =>
@@ -922,11 +927,12 @@ describe('QuoteEdit 채팅으로 조건 채우기', () => {
       screen.getByLabelText('AI에게 보낼 글').getAttribute('placeholder'),
     ).toBe('원하는 조건을 적어주세요');
 
+    // 첫 저장은 빈 수량을 1개로 채운 것이다
     fireEvent.change(quantity, { target: { value: '3' } });
     fireEvent.click(log.getByRole('button', { name: '적용' }));
-    await waitFor(() => expect(callsTo(calls, PATCH_ITEM_1)).toHaveLength(1));
+    await waitFor(() => expect(callsTo(calls, PATCH_ITEM_1)).toHaveLength(2));
     fireEvent.click(log.getByRole('button', { name: '적용' }));
-    expect(callsTo(calls, PATCH_ITEM_1)).toHaveLength(1);
+    expect(callsTo(calls, PATCH_ITEM_1)).toHaveLength(2);
   });
 
   it('채울 조건을 찾지 못하면 적을 조건을 알리고, 준비 중이라고 하지 않는다', async () => {
@@ -1068,7 +1074,7 @@ describe('QuoteEdit 휴대폰', () => {
     expect(screen.queryByText('이 파일 예상 금액')).toBeNull();
     // 이름은 재질 이름 그대로, 금액은 설명으로 읽는다
     const tough = within(material).getByRole('radio', {
-      name: '고강도(Tough)',
+      name: '고강도',
     });
     // 금액 · 기준을 설명으로 읽는다 (금액만으로는 무슨 금액인지 몰라서, S15P31D110-330)
     const described = tough

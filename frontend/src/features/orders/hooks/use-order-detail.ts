@@ -26,10 +26,14 @@ export function useOrderPayments(orderNo: string, refreshToken: number) {
   );
 }
 
-/** 재질 · 후공정 이름. 실패하면 null이라 화면은 code 그대로 보인다(상세는 막지 않는다) */
-export function useCatalogNames() {
-  const { state } = useAsyncResource<CatalogNames | null>('catalog', (signal) =>
-    fetchCatalogNames(signal).catch(() => null),
+/**
+ * 재질 · 후공정 이름. 실패하면 null이라 화면은 code 그대로 보인다(상세는 막지 않는다).
+ * 운영 화면(ops)은 재질 관리에 적은 이름 그대로, 고객 화면은 영어 괄호를 뺀 이름
+ */
+export function useCatalogNames(audience: 'customer' | 'ops' = 'customer') {
+  const { state } = useAsyncResource<CatalogNames | null>(
+    `catalog-${audience}`,
+    (signal) => fetchCatalogNames(signal, audience).catch(() => null),
   );
   return state.status === 'ready' ? state.data : null;
 }

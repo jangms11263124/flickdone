@@ -24,7 +24,7 @@ import {
 } from 'lucide-react';
 import { buttonVariants } from '@/components/ui/button';
 import { Sentences } from '@/components/ui/sentences';
-import { ThemeSelect } from '@/features/theme/theme-select';
+import { ThemeToggle } from '@/features/theme/theme-toggle';
 import { useSession } from '@/features/auth/hooks/use-session';
 import { signOut } from '@/features/auth/stores/session-store';
 import type { SessionUser } from '@/features/auth/types/session';
@@ -205,7 +205,8 @@ function CustomerHeaderContent() {
         <HomeLink />
 
         <div className="ml-auto flex min-w-0 items-center gap-2.5">
-          <ThemeSelect className="hidden md:block" />
+          {/* 라이트 · 다크 바꾸기는 로그인 · 내 계정 바로 왼쪽 (휴대폰도 같은 줄) */}
+          <ThemeToggle />
           {loginLink}
           {member && (
             <AccountButton
@@ -218,7 +219,6 @@ function CustomerHeaderContent() {
         </div>
       </div>
 
-      <ThemeSelect className="mx-4 mb-2 ml-auto md:hidden" />
       {member && (
         // 휴대폰은 머리글 아래로 펼쳐 본문을 밀고(겹치지 않게), 넓은 화면은 '내 계정' 아래 오른쪽에 상자로 띄운다
         <div

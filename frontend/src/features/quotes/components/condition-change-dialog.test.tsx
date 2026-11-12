@@ -235,9 +235,7 @@ describe('조건 바꾸기 대화상자 (05-2)', () => {
       }),
     ).toBeTruthy();
 
-    fireEvent.click(
-      within(dialog).getByRole('radio', { name: '고강도(Tough)' }),
-    );
+    fireEvent.click(within(dialog).getByRole('radio', { name: '고강도' }));
 
     // 고강도는 연마만 되고 고정밀(0.05mm)이 없다 (test-interpret.ts 재질 목록)
     // 못 쓰는 후처리는 칩을 빼고 다른 재질에서 고를 수 있다고 알린다
@@ -290,7 +288,7 @@ describe('조건 바꾸기 대화상자 (05-2)', () => {
     expect(
       (
         within(dialog).getByRole('radio', {
-          name: '고강도(Tough)',
+          name: '고강도',
         }) as HTMLInputElement
       ).checked,
     ).toBe(true);
@@ -578,7 +576,7 @@ describe('조건 바꾸기 대화상자 (05-2)', () => {
     expect(
       (
         within(dialog).getByRole('radio', {
-          name: '고강도(Tough)',
+          name: '고강도',
         }) as HTMLInputElement
       ).checked,
     ).toBe(true);

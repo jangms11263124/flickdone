@@ -15,7 +15,8 @@ export const GEN_CHIP_NAME = '대화로 만들기';
  * 아무것도 하지 않은 빈 칩(추가 메뉴로 막 연 칩)은 막지 않는다
  */
 export type GenStatus = {
-  badge: { text: string; tone: BadgeTone };
+  /** busy: 글 배지 대신 진행 중 표시(ProgressMark)를 둔다. 글은 화면 읽기 프로그램에만 읽힌다 */
+  badge: { text: string; tone: BadgeTone; busy?: boolean };
   todo: string;
 };
 
@@ -39,7 +40,7 @@ export function genStatus(
   const phase = state.step === 'job' && job ? jobPhase(job) : null;
   if (phase === 'queued' || phase === 'running') {
     return {
-      badge: { text: '만드는 중', tone: 'plain' },
+      badge: { text: '만드는 중', tone: 'plain', busy: true },
       todo: '모양을 다 만들 때까지 기다려주세요',
     };
   }
