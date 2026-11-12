@@ -7,6 +7,8 @@ Linux x86_64의 워커 실행 계정으로 Alloy v1.21.3을 실행한다.
 
 ## 설치
 
+Alloy가 이미 설치돼 있으면 아래 다운로드 단계는 건너뛰고 기존 실행 파일의 절대 경로를 `ALLOY_BIN`에 지정한다.
+
 전달받은 `gpu.alloy`, `run-gpu-collector.sh`를 `~/d110-gpu-collector`에 둔다.
 인프라 담당자가 별도로 전달한 비밀번호 파일은 `secrets/loki-password`에 저장한다.
 디렉터리는 700, 비밀번호 파일은 600으로 설정한다.
@@ -29,6 +31,7 @@ tmux 안에서 전달받은 HTTPS 전송 주소를 설정하고 실행한다.
 
 ```bash
 export LOKI_PUSH_URL='https://<전달받은 호스트>/gpu-logs/loki/api/v1/push'
+export ALLOY_BIN="$HOME/d110-gpu-collector/alloy-linux-amd64"
 bash run-gpu-collector.sh
 ```
 
