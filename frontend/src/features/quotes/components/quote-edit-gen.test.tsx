@@ -252,7 +252,7 @@ describe('QuoteEdit 말로 만들기 (S15P31D110-236)', () => {
     );
   });
 
-  it("다 만든 뒤 새로 만들기를 적으면 '지금 모양 빼기'로 모양만 빼고 칩은 열어 둔 채 새 글을 원본 없이 보낸다 (369)", async () => {
+  it("다 만든 뒤 새로 만들기를 적으면 '새로운 모델 만들기'로 모양만 빼고 칩은 열어 둔 채 새 글을 원본 없이 보낸다 (369)", async () => {
     rememberJob();
     job = succeededJob();
     const message = '새로 만들려면 지금 모양을 뺀 뒤 다시 적어 주세요.';
@@ -282,7 +282,7 @@ describe('QuoteEdit 말로 만들기 (S15P31D110-236)', () => {
       sourceJobId: 'mjb_1',
     });
 
-    fireEvent.click(screen.getByRole('button', { name: '지금 모양 빼기' }));
+    fireEvent.click(screen.getByRole('button', { name: '새로운 모델 만들기' }));
     const dialog = await screen.findByRole('dialog', {
       name: '말로 만든 모양을 뺄까요?',
     });

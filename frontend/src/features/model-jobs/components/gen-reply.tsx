@@ -24,7 +24,7 @@ const cardClassName =
  * 해석 결과가 만들기가 아닐 때의 AI 대화 카드 (BE 화면 흐름 문서 ② 분기, 와이어프레임에는 되물음 · 안전 거절이 없음).
  * - 되물음(NEEDS_CLARIFICATION): 질문 1~3개와 답 칸. 처음 글에 답을 덧붙여 다시 해석한다
  * - 하지 않는 요청(UNSUPPORTED): 이유별 제목과 안내. 색 · 조건 요청이면 제작 조건으로 보낸다.
- *   고치는 중에 새로 만들기를 적었으면 '지금 모양 빼기'(빼기 확인 창)를 둔다(S15P31D110-369).
+ *   고치는 중에 새로 만들기를 적었으면 '새로운 모델 만들기'(빼기 확인 창)를 둔다(S15P31D110-369).
  *   안전 검사 거절도 여기로 와서 버튼 없이 안내만 둔다
  * 글을 고치려면 아래 입력창에 쓴다('글 고치기' 없음)
  * 카드 틀은 02 공통 부품이 오면 그것으로 바꾼다 (S15P31D110-236)
@@ -89,7 +89,7 @@ export function GenReply({
       )}
       {startOver && (
         <div className="flex flex-wrap gap-2">
-          <Button onClick={() => onStartOver()}>지금 모양 빼기</Button>
+          <Button onClick={() => onStartOver()}>새로운 모델 만들기</Button>
         </div>
       )}
     </ReplyFrame>

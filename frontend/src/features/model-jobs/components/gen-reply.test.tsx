@@ -145,7 +145,7 @@ describe('GenReply', () => {
     expect(onOpenConditions).toHaveBeenCalledTimes(1);
   });
 
-  it("고치는 중에 새로 만들기를 적으면 서버 안내와 '지금 모양 빼기' (369)", () => {
+  it("고치는 중에 새로 만들기를 적으면 서버 안내와 '새로운 모델 만들기' (369)", () => {
     const message = '새로 만들려면 지금 모양을 뺀 뒤 다시 적어 주세요.';
     const onStartOver = vi.fn();
     renderReply(unsupported('NEW_MODEL_NEEDS_RESET', message), {
@@ -156,7 +156,7 @@ describe('GenReply', () => {
       screen.getByRole('heading', { name: '지금 모양을 고치는 중이에요' }),
     ).toBeTruthy();
     expect(screen.getByText(message)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: '지금 모양 빼기' }));
+    fireEvent.click(screen.getByRole('button', { name: '새로운 모델 만들기' }));
     expect(onStartOver).toHaveBeenCalledTimes(1);
     cleanup();
 

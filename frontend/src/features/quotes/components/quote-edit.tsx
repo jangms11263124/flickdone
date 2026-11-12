@@ -257,7 +257,7 @@ function QuoteEditBody({
   const [genOpen, setGenOpen] = useState(false);
   const [genPicked, setGenPicked] = useState(restore !== undefined);
   const [genRemoving, setGenRemoving] = useState(false);
-  // 빼기 확인 창을 AI 대화의 '지금 모양 빼기'로 열었는지. 그러면 빼고 나서 칩을 닫지 않고 새 글을 받는다 (S15P31D110-369)
+  // 빼기 확인 창을 AI 대화의 '새로운 모델 만들기'로 열었는지. 그러면 빼고 나서 칩을 닫지 않고 새 글을 받는다 (S15P31D110-369)
   const [genStartingOver, setGenStartingOver] = useState(false);
   // 휴대폰 AI 대화 시트를 펼쳤는지 (말로 만드는 칩을 볼 때만 시트다)
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -534,7 +534,7 @@ function QuoteEditBody({
     setGenPicked(false);
     setGenRemoving(false);
   };
-  // '지금 모양 빼기'(고치는 중에 새로 만들기를 적음): 모양만 빼고 칩은 빈 채로 열어 둔다.
+  // '새로운 모델 만들기'(고치는 중에 새로 만들기를 적음): 모양만 빼고 칩은 빈 채로 열어 둔다.
   // 칩까지 닫으면 '추가 ▾ → 말로 만들기'로 다시 열어야 새로 쓸 수 있다
   const startOverGen = () => {
     removeGen();
