@@ -39,6 +39,13 @@ class GpuSettings:
     # bake setting v3 (bundle 22): 81 s -> 14 s median, shape within 0.02 mm of 1M faces
     decimation_target: int = 300_000
     texture_size: int = 2048
+    # Decoder meshes over this many faces are remeshed on a coarser grid (bake.remesh_side), which
+    # cuts the remesh's own memory before CuMesh simplifies. It is a decoder-face threshold, not a
+    # bound on the remeshed faces: bundle 44 remeshed 25.0M-37.7M faces on grids 800-896.
+    # Bundle 43 (FLUX parked): 25.7M faces baked, 29.1M and 32.3M ran out of memory in that
+    # simplify. 20M is a margin below the largest success, not a measured limit.
+    # Bundle 44 (same meshes): both baked with 11 GiB or more free, shape within about 0.1 mm.
+    bake_face_cap: int = 20_000_000
     fill: str = "nearest"
     # [azimuth, elevation] the edit source is drawn from for FLUX
     edit_view: tuple = (30, 20)

@@ -17,7 +17,7 @@ SHAPE_EDIT  원본 STL·OBJ → +Y 위 GLB·Blender 그림 → FLUX 그림 편�
 | `nl3d_gpu/cutout.py`·`cutout_sidecar.py` | BiRefNet_HR를 다른 Python에서 한 번 띄워 두고 한 줄 JSON으로 요청 |
 | `nl3d_gpu/source.py` | 형태 편집 원본 → GLB, `mmPerUnit` 계산. 못 읽으면 `SOURCE_UNREADABLE` |
 | `nl3d_gpu/render.py`·`blender_render.py` | 형태 편집 원본을 FLUX가 볼 그림으로(Blender Cycles) |
-| `nl3d_gpu/bake.py`·`glb_bake.py` | 텍스처 굽기(nvdiffrast 없이, 30만 면·2048·nearest) |
+| `nl3d_gpu/bake.py`·`glb_bake.py` | 텍스처 굽기(nvdiffrast 없이, 30만 면·2048·nearest). 2,000만 면이 넘는 메시는 재메시 격자를 낮추고, 재메시 뒤 캐시를 비운다 |
 | `nl3d_gpu/failures.py` | 계약 실패 코드와 재시도·재시작 여부 |
 | `nl3d_gpu/settings.py` | 26번 묶음 설정값, 서버 경로(`NL3D_GPU_*`), torch 전 환경 변수 |
 | `models.json` | 모델·소스의 revision, 라이선스, 파일 크기·sha256 |
