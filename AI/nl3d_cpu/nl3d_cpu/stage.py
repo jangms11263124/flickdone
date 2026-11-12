@@ -213,9 +213,7 @@ def improved(before, after):
 def judge(result, workdir, request, report, timing):
     files = write_outputs(result, workdir)
     clock = time.perf_counter()
-    dfm = preview(
-        workdir / "result.stl", workdir / "checker", request.min_wall_mm, request.rules
-    )
+    dfm = preview(workdir / "result.stl", request.min_wall_mm, request.rules)
     timing["dfm"] = round(timing.get("dfm", 0) + time.perf_counter() - clock, 2)
     return files, mark_auto_fixed(dfm, report)
 
@@ -226,7 +224,7 @@ def baseline(mesh, workdir, request, report, timing):
     before.mkdir(exist_ok=True)
     mesh.export(before / "before.stl", file_type="stl")
     clock = time.perf_counter()
-    dfm = preview(before / "before.stl", before, request.min_wall_mm, request.rules)
+    dfm = preview(before / "before.stl", request.min_wall_mm, request.rules)
     timing["dfm"] = round(timing.get("dfm", 0) + time.perf_counter() - clock, 2)
     return mark_auto_fixed(dfm, report)
 
