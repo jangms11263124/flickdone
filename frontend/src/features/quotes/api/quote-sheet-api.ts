@@ -11,6 +11,21 @@ export type QuoteSheetItem = QuoteSheet['items'][number];
 export type ItemPrice = NonNullable<QuoteSheetItem['price']>;
 export type ItemDfm = QuoteSheetItem['dfm'];
 export type DfmCheck = ItemDfm['checks'][number];
+export type QuoteRevision = ApiResponse<
+  '/quotes/{quoteNo}/revisions/{revisionNo}',
+  'get'
+>;
+
+export function fetchQuoteRevision(
+  quoteNo: string,
+  revisionNo: number,
+  signal?: AbortSignal,
+): Promise<QuoteRevision> {
+  return apiRequest<QuoteRevision>(
+    `/quotes/${encodeURIComponent(quoteNo)}/revisions/${revisionNo}`,
+    { signal },
+  );
+}
 
 /** 재질 · 후공정 code → 이름. required 후공정(기본 후처리 · 서포트 제거)은 모든 품목에 들어간다 */
 export type CatalogNames = {

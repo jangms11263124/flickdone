@@ -278,8 +278,8 @@ export function EstimateBreakdown({
 
 /** 05-2 조건 바꾸기: 지금 견적서와 비교한 합계 */
 function changeText(change: number) {
-  if (change === 0) return '지금과 금액이 같아요';
-  return `지금보다 ${formatMoney(Math.abs(change))} ${change > 0 ? '올라요' : '내려요'}`;
+  if (change === 0) return '기존 견적과 같은 금액이에요';
+  return `기존 견적보다 ${formatMoney(Math.abs(change))} ${change > 0 ? '비싸져요' : '저렴해져요'}`;
 }
 
 /** 05-2 조건 바꾸기: 지금 견적서와 비교한 예상 납기 */
@@ -308,7 +308,10 @@ function totalNotices(
     });
   }
   if (expected && requestedDueDate && expected > requestedDueDate) {
-    notices.push({ text: '희망 수령일보다 늦어요', className: 'text-warning' });
+    notices.push({
+      text: '예상 납기가 희망 수령일보다 늦어 일정 확인이 필요해요',
+      className: 'text-warning',
+    });
   }
   return notices;
 }

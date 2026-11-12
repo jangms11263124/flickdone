@@ -111,16 +111,22 @@ describe('EstimateTotal', () => {
       { requestedDueDate: '2026-11-05' },
     );
     expect(container.textContent).toContain(
-      '최소 주문까지 4,300원 남았어요희망 수령일보다 늦어요',
+      '최소 주문까지 4,300원 남았어요예상 납기가 희망 수령일보다 늦어 일정 확인이 필요해요',
     );
   });
 
   it('예상 납기가 희망 수령일보다 늦으면 알린다', () => {
     renderTotal(total(), { requestedDueDate: '2026-11-05' });
-    expect(screen.getByText('희망 수령일보다 늦어요')).toBeTruthy();
+    expect(
+      screen.getByText('예상 납기가 희망 수령일보다 늦어 일정 확인이 필요해요'),
+    ).toBeTruthy();
     cleanup();
     renderTotal(total(), { requestedDueDate: '2026-11-06' });
-    expect(screen.queryByText('희망 수령일보다 늦어요')).toBeNull();
+    expect(
+      screen.queryByText(
+        '예상 납기가 희망 수령일보다 늦어 일정 확인이 필요해요',
+      ),
+    ).toBeNull();
   });
 
   it('다시 계산하는 동안은 앞 합계와 안내 줄을 그대로 두어 높이가 바뀌지 않는다', () => {

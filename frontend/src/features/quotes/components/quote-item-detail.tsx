@@ -8,11 +8,11 @@ import {
   customerMeasureText,
   DFM_FAIL_UNLISTED,
   dfmRuleName,
-  itemConditions,
   itemNoLabel,
   lineBreakdown,
 } from '../utils/quote-sheet';
 import { AMOUNT_ROW } from './amount-rows';
+import { ItemOptionSummary } from './item-option-summary';
 
 type QuoteItemDetailProps = {
   item: QuoteSheetItem;
@@ -27,9 +27,6 @@ export function QuoteItemDetail({
   names,
   headingRef,
 }: QuoteItemDetailProps) {
-  const conditions = itemConditions(item.options, names);
-  const { quantity } = item.options;
-
   return (
     <section
       aria-labelledby="quote-item-title"
@@ -48,15 +45,7 @@ export function QuoteItemDetail({
           </span>{' '}
           <BreakableName name={item.file.name ?? '이름 없는 파일'} />
         </h2>
-        <p className="text-body text-muted-foreground">
-          {conditions.join(' · ')}
-          {quantity !== null && (
-            <>
-              {conditions.length > 0 && ' · '}
-              <Quantity value={quantity} />
-            </>
-          )}
-        </p>
+        <ItemOptionSummary options={item.options} names={names} />
       </div>
       <PriceBreakdown item={item} />
       <DfmChecks item={item} />
