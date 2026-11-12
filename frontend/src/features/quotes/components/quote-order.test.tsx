@@ -417,14 +417,14 @@ describe('QuoteOrder', () => {
     expect(document.activeElement).toBe(name);
     expect(name.getAttribute('aria-invalid')).toBe('true');
     expect(screen.getByText('받는 분 이름을 입력해주세요.')).toBeTruthy();
-    expect(screen.getByText('연락처를 정확히 입력해주세요.')).toBeTruthy();
+    expect(screen.getByText('연락처를 정확히 입력해주세요. 예: 010-1234-5678')).toBeTruthy();
     expect(screen.getByText('주소 찾기로 주소를 골라주세요.')).toBeTruthy();
     expect(calls.some((call) => call.method === 'POST')).toBe(false);
 
     // 고친 칸의 오류만 지운다
     fireEvent.change(name, { target: { value: '김오리' } });
     expect(screen.queryByText('받는 분 이름을 입력해주세요.')).toBeNull();
-    expect(screen.getByText('연락처를 정확히 입력해주세요.')).toBeTruthy();
+    expect(screen.getByText('연락처를 정확히 입력해주세요. 예: 010-1234-5678')).toBeTruthy();
   });
 
   it('서버가 칸을 거절(400 fields)하면 그 칸 오류로 보이고 포커스를 옮긴다', async () => {
@@ -438,7 +438,7 @@ describe('QuoteOrder', () => {
 
     const phone = screen.getByRole('textbox', { name: '연락처' });
     await waitFor(() => expect(document.activeElement).toBe(phone));
-    expect(screen.getByText('연락처를 정확히 입력해주세요.')).toBeTruthy();
+    expect(screen.getByText('연락처를 정확히 입력해주세요. 예: 010-1234-5678')).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 

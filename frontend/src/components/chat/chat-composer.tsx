@@ -60,11 +60,22 @@ export function ChatComposer({
 }: Readonly<ChatComposerProps>) {
   const hintId = useId();
   const errorId = useId();
+  const countId = useId();
   const text = value.trim();
   const canSend = !disabled && !sending && text.length > 0;
+  // 글을 쓰기 시작하면 남은 양을 보인다. 한도가 아주 크면(해석 2만 자) 거의 찼을 때만
+  const countLimit =
+    maxLength !== undefined &&
+    value.length > 0 &&
+    (maxLength <= COUNT_ALWAYS_MAX || value.length >= maxLength * 0.8)
+      ? maxLength
+      : null;
+  const showCount = countLimit !== null;
+  const atLimit = countLimit !== null && value.length >= countLimit;
   const describedBy =
-    [error ? errorId : null, hint ? hintId : null].filter(Boolean).join(' ') ||
-    undefined;
+    [error ? errorId : null, hint ? hintId : null, showCount ? countId : null]
+      .filter(Boolean)
+      .join(' ') || undefined;
 
   const send = () => {
     if (canSend) onSend(text);
@@ -144,11 +155,28 @@ export function ChatComposer({
           <span>{error}</span>
         </p>
       )}
-      {keyHint && (
-        // 터치 화면은 Enter가 줄바꿈이라 숨긴다. 숨긴 글을 화면 읽기 프로그램이 입력 칸 설명으로 읽지 않게 aria-describedby로 잇지 않는다
-        <p className="text-caption text-muted-foreground pointer-coarse:hidden">
-          Enter 보내기 · Shift+Enter 줄바꿈
-        </p>
+      {(keyHint || showCount) && (
+        <div className="flex items-start gap-2">
+          {keyHint && (
+            // 터치 화면은 Enter가 줄바꿈이라 숨긴다. 숨긴 글을 화면 읽기 프로그램이 입력 칸 설명으로 읽지 않게 aria-describedby로 잇지 않는다
+            <p className="text-caption text-muted-foreground pointer-coarse:hidden">
+              Enter 보내기 · Shift+Enter 줄바꿈
+            </p>
+          )}
+          {countLimit !== null && (
+            // 쓸 수 있는 글자 수 (QA: 글자 수 제한 표시가 없음). 다 차면 더 쓰지 못하므로 빨간 글로 알린다
+            <p
+              id={countId}
+              className={cn(
+                'ml-auto shrink-0 text-caption tabular-nums',
+                atLimit ? 'text-danger' : 'text-muted-foreground',
+              )}
+            >
+              {value.length.toLocaleString('ko-KR')} /{' '}
+              {countLimit.toLocaleString('ko-KR')}자
+            </p>
+          )}
+        </div>
       )}
       {hint && (
         <p id={hintId} className="text-caption text-muted-foreground">
@@ -158,6 +186,9 @@ export function ChatComposer({
     </div>
   );
 }
+
+/** 이 한도 이하면(말로 만들기 500자) 쓰기 시작할 때부터 글자 수를 보인다 */
+const COUNT_ALWAYS_MAX = 1000;
 
 /** 터치가 주 입력인 화면(휴대폰 · 태블릿). matchMedia가 없으면(테스트) 키보드 화면으로 본다 */
 function isTouchScreen() {

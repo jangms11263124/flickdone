@@ -6,11 +6,28 @@
 /** 주문 검증과 같은 한도 (docs/api.md 7장 POST /orders shipping.phone. 앞뒤 공백을 뺀 길이) */
 export const PHONE_MAX = 13;
 
-/** 문구는 토스 UX 라이팅을 따른다: 할 일만 짧게 */
-export const PHONE_FORMAT_MESSAGE = '연락처를 정확히 입력해주세요.';
+/** 문구는 토스 UX 라이팅을 따른다: 할 일만 짧게. 어떻게 쓰는지 몰라 막히지 않게 예시를 붙인다 (QA) */
+export const PHONE_FORMAT_MESSAGE =
+  '연락처를 정확히 입력해주세요. 예: 010-1234-5678';
 
 // 서버와 같은 규칙: 휴대폰(010 · 011 · 016 ~ 019) · 서울 02 · 지역 0[3-6][1-5] · 인터넷 전화 070, 하이픈 허용
 const PHONE_PATTERN = /^(01[016789]|02|0[3-6][1-5]|070)-?\d{3,4}-?\d{4}$/;
+
+/**
+ * 입력하는 동안 하이픈을 넣는다 (QA: 하이픈이 자동으로 들어가지 않음).
+ * 숫자만 남겨 지역 번호(02는 2자리, 나머지 3자리) · 가운데(3~4자리) · 끝 4자리로 나눈다.
+ * 연락처 모양이 아닌 숫자(0으로 시작하지 않음 등)도 같은 자리에서 끊을 뿐 막지 않는다. 막는 것은 isPhoneFormat이다
+ */
+export function formatPhoneInput(value: string): string {
+  const area = value.replace(/\D/g, '').startsWith('02') ? 2 : 3;
+  const digits = value.replace(/\D/g, '').slice(0, area + 8);
+  const head = digits.slice(0, area);
+  const rest = digits.slice(area);
+  if (!rest) return head;
+  if (rest.length <= 3) return `${head}-${rest}`;
+  if (rest.length <= 7) return `${head}-${rest.slice(0, 3)}-${rest.slice(3)}`;
+  return `${head}-${rest.slice(0, 4)}-${rest.slice(4)}`;
+}
 
 /** 앞뒤 공백을 뺀 값이 연락처 모양인가. 빈 값은 false라 '입력해주세요'는 부르는 쪽이 따로 본다 */
 export function isPhoneFormat(value: string): boolean {

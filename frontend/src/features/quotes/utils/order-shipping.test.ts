@@ -70,7 +70,7 @@ describe('validateShipping', () => {
     ['050-1234-5678', false],
   ])('연락처 %s → 통과 %s (서버와 같은 규칙)', (phone, ok) => {
     expect(validateShipping({ ...filled, phone }).phone).toBe(
-      ok ? undefined : '연락처를 정확히 입력해주세요.',
+      ok ? undefined : '연락처를 정확히 입력해주세요. 예: 010-1234-5678',
     );
   });
 
@@ -171,7 +171,7 @@ describe('shippingServerErrors', () => {
       ]),
     ).toEqual({
       recipientName: '받는 분 이름을 다시 확인해주세요.',
-      phone: '연락처를 정확히 입력해주세요.',
+      phone: '연락처를 정확히 입력해주세요. 예: 010-1234-5678',
       address1: '주소를 다시 찾아주세요.',
       note: '200자까지 입력할 수 있어요.',
       shippingPrivacy: '배송 정보 수집 · 이용에 동의해주세요.',

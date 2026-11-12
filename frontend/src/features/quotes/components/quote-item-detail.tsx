@@ -135,15 +135,12 @@ function PriceRows({
             <Quantity value={line.quantity} />
           </PriceRow>
         )}
-        {line.discount !== null && (
+        {/* 할인이 없으면 줄을 두지 않는다. 수량마다 단가가 바뀌는데 '할인 없음'이 보여 헷갈렸다 (QA) */}
+        {line.discount !== null && line.discountPercent > 0 && (
           <PriceRow
             label="수량 할인"
             sign="−"
-            caption={
-              line.discountPercent > 0
-                ? `${line.discountPercent}% 할인`
-                : '할인 없음'
-            }
+            caption={`${line.discountPercent}% 할인`}
           >
             <Money amount={line.discount} />
           </PriceRow>
