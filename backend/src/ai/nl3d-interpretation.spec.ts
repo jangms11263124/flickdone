@@ -4,7 +4,10 @@ import {
   Nl3dModelError,
   type InterpretationInput,
 } from './nl3d-interpretation.types';
-import { validateInterpretation } from './nl3d-interpretation.validation';
+import {
+  OUT_OF_SCOPE_MESSAGE,
+  validateInterpretation,
+} from './nl3d-interpretation.validation';
 import { parseModelJson } from './nl3d-json';
 import { CONTENT_REJECTION_MESSAGES, rejectedCategory } from './nl3d-safety';
 import {
@@ -367,6 +370,48 @@ describe('자연어 3D 해석·안전 검사 (외부 호출 없음)', () => {
       kind: 'UNSUPPORTED',
       plan: null,
       warnings: [{ code, message }],
+    });
+  });
+  it.each([
+    // 11/11 실측: 머그컵에 "꼬리를 위로 올려 줘"
+    ['오류가 발생했어요. 다시 요청해 주세요.', OUT_OF_SCOPE_MESSAGE],
+    ['요청 처리 중 문제가 발생했어요.', OUT_OF_SCOPE_MESSAGE],
+    // 이유를 말한 문장은 그대로 둔다
+    [
+      '사각뿔은 꼬리가 없어서 요청한 수정을 할 수 없어요.',
+      '사각뿔은 꼬리가 없어서 요청한 수정을 할 수 없어요.',
+    ],
+  ])('범위 밖 안내가 "%s"이면 "%s"로, 요약도 같게', (raw, message) => {
+    const { answer } = validateInterpretation(
+      JSON.stringify(
+        nl3dAnswer({
+          kind: 'UNSUPPORTED',
+          plan: null,
+          subjectKo: null,
+          summaryKo: '오류가 발생했어요. 다시 요청해 주세요.',
+          warnings: [{ code: 'OUT_OF_SCOPE', message: raw }],
+        }),
+      ),
+      { text: '꼬리를 위로 올려 줘', source: NL3D_SOURCE },
+    );
+    expect(answer).toMatchObject({
+      kind: 'UNSUPPORTED',
+      summaryKo: message,
+      warnings: [{ code: 'OUT_OF_SCOPE', message }],
+    });
+  });
+  it('계획이 있는 응답의 범위 밖 경고도 오류처럼 말하지 않는다', () => {
+    const { answer } = validateInterpretation(
+      JSON.stringify(
+        nl3dAnswer({
+          warnings: [{ code: 'OUT_OF_SCOPE', message: '에러가 났어요.' }],
+        }),
+      ),
+      input,
+    );
+    expect(answer.warnings).toContainEqual({
+      code: 'OUT_OF_SCOPE',
+      message: OUT_OF_SCOPE_MESSAGE,
     });
   });
   it('생성에 열린 면이 빠지면 닫힌 물체([])로, 받은 값은 그대로 (311)', () => {
