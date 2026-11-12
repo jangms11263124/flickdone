@@ -29,8 +29,11 @@ import {
   type UploadUrlRequest,
 } from './exhibits.schema';
 
-/** 공개 조회 IP당 한도 (목록·상세 같은 버킷) */
-const PUBLIC_IP_LIMIT = { count: 60, windowSeconds: 60 };
+/**
+ * 공개 조회 IP당 한도 (목록·상세 같은 버킷). 전시장 관람객은 같은 와이파이(같은 공인 IP)를 나눠 쓰므로
+ * 사람당이 아니라 전시장 하나 기준: 관람객 100명이 1분에 몇 번씩 불러도 넘지 않게 (S15P31D110-386)
+ */
+export const PUBLIC_IP_LIMIT = { count: 600, windowSeconds: 60 };
 
 type Exhibit = typeof exhibits.$inferSelect;
 
