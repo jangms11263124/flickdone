@@ -4,6 +4,7 @@ import { useId, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { QuoteStatusBadge } from '@/components/status/status-badge';
+import { quoteStatusDisplay } from '@/components/status/status-display';
 import { Money } from '@/components/ui/amount';
 import { refocusWithin } from '@/lib/focus';
 import { cn } from '@/lib/utils';
@@ -157,7 +158,7 @@ export function RecentQuotes({
 }
 
 /**
- * 접은 줄 제목 옆: 곧 끝나는(3일 이하) 견적 도착이 있으면 가장 급한 것 하나('견적 도착 · 2일 후 만료'), 없으면 그리지 않는다.
+ * 접은 줄 제목 옆: 곧 끝나는(3일 이하) 주문 가능 견적이 있으면 가장 급한 것 하나('주문 가능 · 2일 후 만료'), 없으면 그리지 않는다.
  * 펼치지 않고 바로 할 일(주문하기)로 가게 링크로 둔다. 이름은 보이는 글자로 시작하고 어느 견적의 무엇인지 덧붙인다 (S15P31D110-344)
  */
 function UrgentNote({ quotes, now }: { quotes: QuoteListItem[]; now: number }) {
@@ -179,7 +180,7 @@ function UrgentNote({ quotes, now }: { quotes: QuoteListItem[]; now: number }) {
     )[0];
   const expiry = urgent?.validity && recentExpiryText(urgent.validity);
   if (!urgent?.validity || !urgent.action || !expiry) return null;
-  const label = `견적 도착 · ${expiry}`;
+  const label = `${quoteStatusDisplay('QUOTED').label} · ${expiry}`;
   return (
     <Link
       href={urgent.action.href}

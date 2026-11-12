@@ -75,11 +75,11 @@ describe('RecentQuotes', () => {
     expect(screen.queryByRole('list')).toBeNull();
     expect(screen.queryByRole('link', { name: '전체 보기' })).toBeNull();
     const line = summaryLine('이어 할 견적 3개');
-    expect(line.textContent).toContain('견적 도착 · 1일 후 만료');
+    expect(line.textContent).toContain('주문 가능 · 1일 후 만료');
     expect(line.textContent).not.toContain('8일 후 만료');
     // 펼치지 않고 바로 할 일(주문하기)로 간다. 이름은 보이는 글자로 시작한다
     const urgent = within(line).getByRole('link', {
-      name: '견적 도착 · 1일 후 만료, Q-SOON 주문하기',
+      name: '주문 가능 · 1일 후 만료, Q-SOON 주문하기',
     });
     expect(urgent.getAttribute('href')).toBe('/quotes/Q-SOON/order');
 
@@ -91,7 +91,7 @@ describe('RecentQuotes', () => {
     expect(screen.getAllByRole('listitem')).toHaveLength(3);
     expect(screen.getByRole('link', { name: '전체 보기' })).toBeTruthy();
     // 펼치면 줄마다 유효기간이 보여 위의 알림은 거둔다
-    expect(line.textContent).not.toContain('견적 도착 · 1일 후 만료');
+    expect(line.textContent).not.toContain('주문 가능 · 1일 후 만료');
   });
 
   it('곧 끝나는 견적 도착이 없으면 접은 줄에는 견적 수만 둔다', () => {

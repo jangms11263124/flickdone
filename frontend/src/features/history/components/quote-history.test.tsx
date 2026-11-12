@@ -119,7 +119,7 @@ describe('QuoteHistory', () => {
       '견적번호',
       '상태',
       '생성일',
-      '유효기간',
+      '주문 기한',
       '품목',
       '금액VAT 포함',
       '할 일',
@@ -137,7 +137,7 @@ describe('QuoteHistory', () => {
     // 차수는 칸 없이 2번째부터 번호 아래에 (S15P31D110-351)
     expect(quoted.textContent).toContain('2번째 견적');
     expect(quoted.textContent).toContain('57,970원');
-    expect(quoted.textContent).toContain('견적 도착');
+    expect(quoted.textContent).toContain('주문 가능');
     // 유효기간은 남은 날만, 날짜는 마우스를 올리거나 화면 읽기 프로그램으로
     expect(quoted.textContent).toMatch(/\d+일 남음 \(2099-10-26까지\)/);
     expect(
@@ -244,7 +244,7 @@ describe('QuoteHistory', () => {
     // 상태 하나만 고르니 조회 버튼 없이 고르면 바로 반영한다
     expect(screen.queryByRole('button', { name: '조회' })).toBeNull();
     const select = screen.getByRole('combobox', { name: '상태' });
-    expect(select.textContent).toBe('견적 도착');
+    expect(select.textContent).toBe('주문 가능');
     expect(optionNames(select)).toEqual([
       '전체',
       ...QUOTE_STATUSES.map((status) => quoteStatusDisplay(status).label),

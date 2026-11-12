@@ -329,7 +329,7 @@ function QuoteList({
                 생성일
               </th>
               <th scope="col" className={cn(HEAD_CELL, 'text-center')}>
-                유효기간
+                주문 기한
               </th>
               <th scope="col" className={HEAD_CELL}>
                 품목
@@ -517,7 +517,7 @@ function QuoteCard({
         {view.validity && !view.validity.ended && (
           <>
             {' · '}
-            <span className="sr-only">유효기간 </span>
+            <span className="sr-only">주문 기한 </span>
             <QuoteValidity validity={view.validity} className={STATUS_TEXT} />
           </>
         )}

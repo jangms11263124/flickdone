@@ -266,13 +266,14 @@ function OrderForm({
               </span>
               {/* 첫 견적의 '1번째 견적'은 알려 주는 것이 없어 2번째부터 쓴다(05 · 06 제목줄과 같게) */}
               {quote.revisionNo > 1 && ` · ${revisionLabel(quote.revisionNo)}`}
-              {quote.expiresAt && (
+              {/* 끝난 기한은 아래 만료 안내와 겹쳐 빼고, 주문할 수 있을 때만 마감을 쓴다 */}
+              {quote.expiresAt && !expired && (
                 <>
                   {' · '}
-                  <span className="tabular-nums">
-                    {formatKstDeadline(quote.expiresAt)}
+                  {/* 휴대폰에서 날짜 중간이 끊기지 않게 마감은 한 덩어리로 줄을 바꾼다 */}
+                  <span className="whitespace-nowrap tabular-nums">
+                    {formatKstDeadline(quote.expiresAt)}까지 주문 가능
                   </span>
-                  까지 유효
                 </>
               )}
             </p>
