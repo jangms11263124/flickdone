@@ -17,7 +17,7 @@ describe('상태 배지', () => {
 
     expect(attr('data-status')).toBe('QUOTED');
     expect(attr('data-tone')).toBe('plain');
-    expect(html).toContain('견적 도착');
+    expect(html).toContain('주문 가능');
   });
 
   it('고객 화면은 아이콘 없이 글자만, 할 일 · 문제만 색 (docs/screens.md 5장 27번)', () => {

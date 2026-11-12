@@ -221,7 +221,7 @@ export function isExpired(quote: QuoteSheet, expired = false) {
 
 /** 만료 안내. 같은 파일로 새 견적을 만드는 기능은 아직 없어 새로 올리게 한다 */
 export const EXPIRED_NOTICE =
-  '유효기간이 지난 견적이에요. 새 견적을 받아주세요.';
+  '주문 기한이 지난 견적이에요. 새 견적을 받아주세요.';
 
 /** 주문하기를 누를 수 없는 이유. 누를 수 있으면 null */
 export function orderBlockedReason(

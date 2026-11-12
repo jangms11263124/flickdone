@@ -333,7 +333,7 @@ describe('주문하기', () => {
     [
       '만료',
       { status: 'EXPIRED' },
-      '유효기간이 지난 견적이에요. 새 견적을 받아주세요.',
+      '주문 기한이 지난 견적이에요. 새 견적을 받아주세요.',
     ],
     [
       '금액 미정 품목',
@@ -353,7 +353,7 @@ describe('주문하기', () => {
     expect(isExpired(quote({}), true)).toBe(true);
     expect(isExpired(quote({ status: 'ACCEPTED' }), true)).toBe(false);
     expect(orderBlockedReason(quote({}), true)).toBe(
-      '유효기간이 지난 견적이에요. 새 견적을 받아주세요.',
+      '주문 기한이 지난 견적이에요. 새 견적을 받아주세요.',
     );
   });
 });

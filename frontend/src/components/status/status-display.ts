@@ -63,7 +63,13 @@ const QUOTE_STATUS: Record<QuoteStatus, StatusEntry> = {
     icon: Clock,
     customer: 'plain',
   },
-  QUOTED: { label: '견적 도착', tone: 'info', customer: 'plain' },
+  // 고객에게는 무엇이 왔는지보다 할 수 있는 일(주문)을 말한다 (S15P31D110-379)
+  QUOTED: {
+    label: '견적 도착',
+    customerLabel: '주문 가능',
+    tone: 'info',
+    customer: 'plain',
+  },
   ACCEPTED: {
     label: '주문됨',
     customerLabel: '주문 완료',

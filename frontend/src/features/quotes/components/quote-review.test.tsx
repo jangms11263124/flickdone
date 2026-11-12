@@ -944,7 +944,9 @@ describe('QuoteSheet (05 · 06 단계 표시 · 헤더 메뉴)', () => {
     // 경고 확인 · 로그인은 주문 확정에서 이어지니 미리 말하지 않는다
     expect(footer?.textContent).not.toContain('주문하기를 누르면');
     expect(screen.queryByText(/1차 견적/)).toBeNull();
-    expect(screen.getByText(/유효기간/)).toBeTruthy();
+    expect(
+      screen.getByRole('heading', { level: 1 }).closest('header')?.textContent,
+    ).toMatch(/\d{2}:\d{2}까지$/);
   });
 
   it('금액이 빠진 품목이 있으면 견적서 PDF 버튼을 두지 않는다(서버 409)', async () => {

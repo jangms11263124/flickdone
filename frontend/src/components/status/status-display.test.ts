@@ -23,7 +23,7 @@ describe('견적 상태 (고객 화면: 진행 중 · 끝남 회색 바탕, 문�
   it.each<[QuoteStatus, string, string]>([
     ['DRAFT', '작성 중', 'plain'],
     ['IN_REVIEW', '검토 중', 'plain'],
-    ['QUOTED', '견적 도착', 'plain'],
+    ['QUOTED', '주문 가능', 'plain'],
     ['ACCEPTED', '주문 완료', 'muted'],
     ['REJECTED', '견적 불가', 'danger'],
     ['EXPIRED', '만료', 'muted'],

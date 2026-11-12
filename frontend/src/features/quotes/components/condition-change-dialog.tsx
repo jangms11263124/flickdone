@@ -557,7 +557,7 @@ function ReviewNotice({
 
 const LOCKED = {
   expired: {
-    title: '유효기간이 지났어요',
+    title: '주문 기한이 지났어요',
     description: '바꾼 조건은 저장되지 않았어요. 새 견적을 받아주세요.',
   },
   notEditable: {

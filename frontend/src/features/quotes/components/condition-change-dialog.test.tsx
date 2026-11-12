@@ -452,7 +452,7 @@ describe('조건 바꾸기 대화상자 (05-2)', () => {
 
     const locked = await screen.findByRole(
       'alertdialog',
-      { name: '유효기간이 지났어요' },
+      { name: '주문 기한이 지났어요' },
       AFTER_ESTIMATE,
     );
     expect(locked.textContent).toContain('바꾼 조건은 저장되지 않았어요.');
@@ -683,7 +683,7 @@ describe('다음 차수 견적 받기 (POST /revisions)', () => {
     // 받은 견적서로 바로 그린다. 다시 불러오지 않는다
     expect(
       screen.getByRole('heading', { level: 1 }).closest('header')?.textContent,
-    ).toContain('3번째 견적 · 유효기간');
+    ).toMatch(/3번째 견적 · .+\d{2}:\d{2}까지/);
     // 화면에는 바뀐 차수 · 금액만 두고, 받았다는 말은 화면 읽기 프로그램에만 알린다
     const status = screen.getByRole('status');
     expect(status.textContent).toBe('3번째 견적을 받았어요');
@@ -881,7 +881,7 @@ describe('다음 차수 견적 받기 (POST /revisions)', () => {
     fireEvent.click(save(dialog));
 
     const locked = await screen.findByRole('alertdialog', {
-      name: '유효기간이 지났어요',
+      name: '주문 기한이 지났어요',
     });
     expect(
       within(locked).getByRole('link', { name: '새 견적 받기' }),
@@ -926,7 +926,7 @@ describe('다음 차수 견적 받기 (POST /revisions)', () => {
     // 받는 중에 지난 차수가 만료된다
     await screen.findByRole(
       'alertdialog',
-      { name: '유효기간이 지났어요' },
+      { name: '주문 기한이 지났어요' },
       { timeout: 3000 },
     );
 
@@ -935,7 +935,7 @@ describe('다음 차수 견적 받기 (POST /revisions)', () => {
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     expect(
       screen.getByRole('heading', { level: 1 }).closest('header')?.textContent,
-    ).toContain('3번째 견적 · 유효기간');
+    ).toMatch(/3번째 견적 · .+\d{2}:\d{2}까지/);
     expect(screen.queryByText('만료')).toBeNull();
     expect(screen.getByRole('button', { name: '조건 바꾸기' })).toBeTruthy();
     expect(screen.getByRole('link', { name: /주문하기/ })).toBeTruthy();
