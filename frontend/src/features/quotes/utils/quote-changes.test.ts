@@ -30,6 +30,21 @@ describe('운영자 견적 변경 비교', () => {
       after: '3개',
     });
   });
+  it('출력 정밀도는 고르는 칸과 같은 말로, 기본 두께 숫자만 바뀌면 표시하지 않는다 (S15P31D110-389)', () => {
+    const previous = revision(1);
+    const current = structuredClone(previous);
+    previous.items[0].options.layerHeightMm = 0.1;
+    current.items[0].options.layerHeightMm = 0.05;
+    expect(quoteChanges(previous, current, null)).toEqual([
+      {
+        label: '품목 01 · 출력 정밀도',
+        before: '기본 출력',
+        after: '고정밀 출력',
+      },
+    ]);
+    current.items[0].options.layerHeightMm = 0.2;
+    expect(quoteChanges(previous, current, null)).toEqual([]);
+  });
   it('같은 후처리의 순서만 바뀌면 변경으로 표시하지 않는다', () => {
     const previous = revision(1);
     const current = structuredClone(previous);
