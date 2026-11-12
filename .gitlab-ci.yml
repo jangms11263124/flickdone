@@ -28,6 +28,8 @@ infra-check:
         - infra/scripts/**/*
         - infra/compose*.yml
         - infra/logging/runner-metrics.*
+        - infra/logging/gpu.alloy
+        - infra/logging/run-gpu-collector.sh
         - infra/logging/Caddyfile
         - infra/logging/compose.yml
         - infra/logging/configure-alerts.py
@@ -43,6 +45,7 @@ infra-check:
     - if: '$CI_COMMIT_REF_PROTECTED == "true"'
   script:
     - for script in infra/scripts/*.sh; do bash -n "$script" || exit; done
+    - bash -n infra/logging/run-gpu-collector.sh
     - for test in infra/scripts/test-*.py; do python3 "$test" || exit; done
     - for test in infra/logging/test-*.py; do python3 "$test" || exit; done
     - set -o pipefail

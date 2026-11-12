@@ -1,0 +1,50 @@
+loki.source.file "gpu" {
+  targets = [{
+    __path__ = sys.env("GPU_LOG_FILE"),
+    environment = "dev",
+    server = "ssafy-gpu",
+    service = "nl3d-gpu-worker",
+  }]
+  forward_to = [loki.process.redact.receiver]
+}
+
+loki.process "redact" {
+  stage.decolorize {}
+  stage.label_drop { values = ["filename"] }
+  // Do not export URLs: query strings can contain signed Storage credentials.
+  stage.replace {
+    expression = "(https?://[^\\s\\\"<>]+)"
+    replace = "[URL REDACTED]"
+  }
+  stage.replace {
+    expression = "(?i)((?:bearer|basic)\\s+[A-Za-z0-9._~+/=-]+)"
+    replace = "[AUTH REDACTED]"
+  }
+  stage.replace {
+    expression = "(?i)((?:password|secret|token|api[_-]?key|authorization|credential[-_](?:id|secret))[\\\"']?\\s*[=:]\\s*[\\\"']?[^\\s,;]+)"
+    replace = "[CREDENTIAL REDACTED]"
+  }
+  stage.replace {
+    expression = "(eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+|svc_[A-Za-z0-9_-]{20,}|postgres(?:ql)?://[^\\s]+|-----BEGIN[^\\r\\n]*PRIVATE KEY-----)"
+    replace = "[SECRET REDACTED]"
+  }
+  stage.drop {
+    expression = "^[-A-Za-z0-9+/=]{48,}$"
+    drop_counter_reason = "encoded_secret_line"
+  }
+  stage.replace {
+    expression = "([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,})"
+    replace = "[EMAIL REDACTED]"
+  }
+  forward_to = [loki.write.central.receiver]
+}
+
+loki.write "central" {
+  endpoint {
+    url = sys.env("LOKI_PUSH_URL")
+    basic_auth {
+      username = "ssafy-gpu"
+      password_file = sys.env("LOKI_PASSWORD_FILE")
+    }
+  }
+}
