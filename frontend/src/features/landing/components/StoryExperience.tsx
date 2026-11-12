@@ -87,7 +87,8 @@ export function StoryExperience() {
       'loading',
     );
   useEffect(() => {
-    const update = () => {
+    // sync: 스크롤·크기 바꿈 이벤트에서만 true. 처음 한 번은 effect 안이라 flushSync를 쓸 수 없다
+    const update = (sync: boolean) => {
       const el = section.current;
       if (!el) return;
       const p = clamp(
@@ -114,10 +115,12 @@ export function StoryExperience() {
         nextMoving !== shown.current.moving
       ) {
         shown.current = { chapter: nextChapter, moving: nextMoving };
-        flushSync(() => {
+        const apply = () => {
           setChapter(nextChapter);
           setMoving(nextMoving);
-        });
+        };
+        if (sync) flushSync(apply);
+        else apply();
       }
       stage.current?.style.setProperty('--copy-opacity', String(copyOpacity));
       stage.current?.style.setProperty(
@@ -126,12 +129,13 @@ export function StoryExperience() {
       );
       if (meter.current) meter.current.style.transform = `scaleX(${p})`;
     };
-    update();
-    window.addEventListener('scroll', update, { passive: true });
-    window.addEventListener('resize', update);
+    const onScroll = () => update(true);
+    update(false);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
     return () => {
-      window.removeEventListener('scroll', update);
-      window.removeEventListener('resize', update);
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
     };
   }, []);
   // 여정 구간에서는 휠·스와이프·키 한 번에 장면 하나씩 넘긴다.
