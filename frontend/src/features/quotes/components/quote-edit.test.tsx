@@ -182,6 +182,7 @@ function estimateReply(call: BackendCall) {
 }
 
 type ScreenOptions = {
+  estimate?: (call: BackendCall) => Response | Promise<Response>;
   /** 분석 상태 응답. 함수면 부를 때마다 정한다(늦게 답하기 등) */
   analysis?: FileAnalysis | (() => Promise<Response>);
   interpret?: (call: BackendCall) => Response | Promise<Response>;
@@ -281,7 +282,7 @@ function renderScreen(quote: DraftQuote, options: ScreenOptions = {}) {
         }
         return saved(next);
       }),
-    [ESTIMATE]: estimateReply,
+    [ESTIMATE]: options.estimate ?? estimateReply,
     [INTERPRET]: options.interpret ?? (() => json(200, interpretResult())),
     ...(options.reanalyze && { [REANALYZE]: options.reanalyze }),
   });
@@ -372,6 +373,36 @@ it('다시 견적에서 참고 조건은 읽기 전용으로 보이고 금액은
   );
   expect(countCalls(calls, PATCH_ITEM_1)).toBe(0);
 });
+
+it.each([
+  ['2099-11-12', false, false],
+  ['2099-11-10', false, true],
+  ['2099-11-10', true, false],
+])(
+  '희망 수령일 %s·부분 합계 %s일 때 빠른 수령일 사유 표시가 %s다',
+  async (requestedDueDate, partial, shown) => {
+    renderScreen(
+      {
+        ...readyQuote(null),
+        requestedDueDate,
+      },
+      {
+        estimate: async (call) => {
+          const response = await estimateReply(call).json();
+          return json(200, {
+            ...response,
+            summary: { ...response.summary, partial },
+            reviewRequired: true,
+          });
+        },
+      },
+    );
+    await screen.findByText('이대로 받으면 운영자 확인이 필요해요');
+    await waitFor(() =>
+      expect(!!screen.queryByText('빠른 희망 수령일')).toBe(shown),
+    );
+  },
+);
 
 describe('QuoteEdit 새로고침 뒤 AI 해석', () => {
   it('해석이 진행 중이면 해석할 때처럼 조건 · 파일 추가 · 견적 받기를 잠그고 interpret를 부르지 않는다', async () => {

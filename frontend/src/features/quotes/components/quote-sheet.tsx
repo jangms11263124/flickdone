@@ -39,6 +39,7 @@ import { canDownloadQuotePdf } from '../utils/quote-pdf';
 import { ConditionChangeDialog } from './condition-change-dialog';
 import { QuoteItemDetail } from './quote-item-detail';
 import { QuoteItemList } from './quote-item-list';
+import { QuoteChanges } from './quote-changes';
 import { QuoteLoadError } from './quote-load-error';
 import { QuotePdfDownload } from './quote-pdf-download';
 import { QuoteReview } from './quote-review';
@@ -306,6 +307,11 @@ function QuoteSheetContent({
   return (
     <div className="grid gap-6 pt-6 md:pt-8">
       <QuoteHeading quote={quote} expired={expired} />
+      <QuoteChanges
+        key={`${quote.quoteNo}:${quote.revisionNo}`}
+        quote={quote}
+        names={names}
+      />
       {expired && (
         <p className="rounded-card bg-warning-bg p-4 text-body text-warning">
           <Sentences text={EXPIRED_NOTICE} />
