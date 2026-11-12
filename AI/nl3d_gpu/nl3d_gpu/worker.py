@@ -14,7 +14,15 @@ from .failures import GpuFailure, JobStopped, classify, failure_record
 from .heartbeat import Heartbeat
 from .pipeline import GpuJob, OUTPUT_FILES, run_job
 from .worker_config import ConfigurationError, WorkerConfig
-from .worker_files import WorkFolders, log_event, safe_failure
+from .worker_files import (
+    WorkFolders,
+    close_log_file,
+    failure_fields,
+    log_event,
+    open_log_file,
+    safe_failure,
+    stage_timing,
+)
 
 MIME = {"baked.glb": "model/gltf-binary", "concept.png": "image/png"}
 
@@ -82,6 +90,12 @@ class PullWorker:
         self.clock, self.sleep, self.jitter = clock, sleep, jitter
         self.heartbeat_factory = heartbeat_factory
         self.folders = WorkFolders(config.directory)
+        self.began = 0.0
+
+    def enter(self, claim, monitor, name):
+        """단계 시작: 하트비트로 서버에 알리고 같은 이름으로 로그 한 줄을 남긴다."""
+        monitor.on_stage(name)
+        log_event(claim, name, "RUNNING", self.clock() - self.began)
 
     def call(self, claim, operation, body, monitor=None):
         for attempt in range(3):
@@ -131,7 +145,7 @@ class PullWorker:
                 )
 
     def download(self, claim, folder, monitor):
-        monitor.on_stage("DOWNLOADING_SOURCE")
+        self.enter(claim, monitor, "DOWNLOADING_SOURCE")
         source = folder / ("source." + claim["source"]["format"].lower())
         for attempt in range(3):
             try:
@@ -156,7 +170,7 @@ class PullWorker:
                 self.sleep(2**attempt)
 
     def upload(self, claim, folder, monitor):
-        monitor.on_stage("UPLOADING_RESULT")
+        self.enter(claim, monitor, "UPLOADING_RESULT")
         entries = []
         for name in OUTPUT_FILES:
             path = folder / name
@@ -231,8 +245,18 @@ class PullWorker:
             log_event(claim if identity(claim) else {}, None, "INVALID_CLAIM")
             return 0
         folder, record, restart = None, None, False
-        began = self.clock()
-        with self.heartbeat_factory(self.api, claim, sent, clock=self.clock) as monitor:
+        began = self.began = self.clock()
+        log_event(claim, None, "CLAIMED", kind=claim["kind"])
+        heartbeat = self.heartbeat_factory(self.api, claim, sent, clock=self.clock)
+        try:
+            heartbeat.check()
+        except JobStopped:
+            # 받은 시점에 이미 점유 기한이 지났다. 아무 일도 하지 않고 서버 감시기에 맡긴다.
+            log_event(
+                claim, None, "STOPPED", self.clock() - began, reason="LEASE_EXPIRED"
+            )
+            raise
+        with heartbeat as monitor:
             try:
                 folder = self.folders.create(claim)
                 source = (
@@ -249,11 +273,12 @@ class PullWorker:
                     source_unit=claim["source"]["unit"] if source else "MM",
                 )
 
-                def stage(name):
-                    monitor.on_stage(name)
-                    log_event(claim, name, "RUNNING", self.clock() - began)
-
-                record = run_job(job, folder, self.parts, stage)
+                record = run_job(
+                    job,
+                    folder,
+                    self.parts,
+                    lambda name: self.enter(claim, monitor, name),
+                )
                 restart = record["restartWorker"]
                 self.write_record(claim, folder, record)
                 monitor.check()
@@ -263,13 +288,16 @@ class PullWorker:
                         or record.get("cleanupFailure")
                         or {"code": "CUDA_ERROR", "transient": True}
                     )
-                    self.report_failure(claim, failure, monitor)
+                    # 보고 전에 남긴다: 보고가 실패해도 모델 단계의 실제 코드가 로그에 있다.
                     log_event(
                         claim,
                         monitor.stage,
                         "RESTART" if restart else "FAILED",
                         self.clock() - began,
+                        **failure_fields(failure),
+                        timing=stage_timing(record.get("stages")),
                     )
+                    self.report_failure(claim, failure, monitor)
                     return 75 if restart else 0
                 self.upload(claim, folder, monitor)
                 monitor.renew()
@@ -315,11 +343,25 @@ class PullWorker:
                     self.folders.remove(folder)
                 except (OSError, ValueError):
                     log_event(claim, None, "CLEANUP_FAILED")
-                log_event(claim, "UPLOADING_RESULT", "SUCCEEDED", self.clock() - began)
+                log_event(
+                    claim,
+                    "UPLOADING_RESULT",
+                    "SUCCEEDED",
+                    self.clock() - began,
+                    kind=claim["kind"],
+                    timing=stage_timing(record["stages"]),
+                )
             except JobStopped:
-                log_event(claim, monitor.stage, "STOPPED", self.clock() - began)
+                log_event(
+                    claim,
+                    monitor.stage,
+                    "STOPPED",
+                    self.clock() - began,
+                    reason=monitor.reason,
+                )
                 return 75 if restart else (2 if monitor.fatal else 0)
             except ConfigurationError:
+                log_event(claim, monitor.stage, "AUTH_REJECTED", self.clock() - began)
                 return 75 if restart else 2
             except Exception as error:
                 failure = (
@@ -341,11 +383,25 @@ class PullWorker:
                 if folder:
                     record["workerFailure"] = safe_failure(failure_record(failure))
                     self.write_record(claim, folder, record)
+                # 전송·보고 오류는 종류 이름과 HTTP 상태 숫자만 남긴다(응답 본문·주소 없음).
+                log_event(
+                    claim,
+                    monitor.stage,
+                    "RESTART" if restart else "FAILED",
+                    self.clock() - began,
+                    **failure_fields(failure_record(failure)),
+                    error=type(error).__name__,
+                    httpStatus=error.status if isinstance(error, ApiError) else None,
+                    timing=stage_timing(record.get("stages")),
+                )
                 try:
                     self.report_failure(claim, failure_record(failure), monitor)
                 except JobStopped:
                     pass
                 except ConfigurationError:
+                    log_event(
+                        claim, monitor.stage, "AUTH_REJECTED", self.clock() - began
+                    )
                     return 75 if restart else 2
                 except ApiError:
                     log_event(claim, monitor.stage, "REPORT_UNCERTAIN")
@@ -386,17 +442,22 @@ class PullWorker:
                 if code or once:
                     return code
             except ConfigurationError:
+                log_event({}, None, "AUTH_REJECTED")
                 return 2
             except JobStopped:
                 if once:
                     return 0
             except ApiError as error:
                 if error.status in {401, 403}:
+                    log_event({}, None, "AUTH_REJECTED", httpStatus=error.status)
                     return 2
                 if not error.retryable:
-                    log_event({}, None, "CLAIM_REJECTED")
+                    log_event({}, None, "CLAIM_REJECTED", httpStatus=error.status)
                     return 2
                 errors += 1
+                log_event(
+                    {}, None, "CLAIM_RETRY", httpStatus=error.status, retry=errors
+                )
                 if once and errors >= 3:
                     return 1
                 self.stop.wait(min(60, delay * (1 + 0.1 * self.jitter())))
@@ -433,20 +494,26 @@ def main(argv=None):
 
     for signum in (signal.SIGINT, signal.SIGTERM):
         previous[signum] = signal.signal(signum, shutdown)
+    code = 2
     try:
+        if config.log_file:
+            open_log_file(config.log_file)
         from .__main__ import start_parts
 
-        parts, _startup = start_parts(config.directory)
-        return PullWorker(config, parts, stop=stop).run(once=args.once)
-    except Exception:
-        print("GPU_WORKER_START_OR_RUN_FAILED", flush=True)
+        parts, startup = start_parts(config.directory)
+        log_event({}, None, "WORKER_STARTED", loadSeconds=startup.get("seconds"))
+        code = PullWorker(config, parts, stop=stop).run(once=args.once)
+        return code
+    except Exception as error:
+        # 예외 원문에는 경로·주소가 섞일 수 있어 종류 이름만 남긴다.
+        log_event({}, None, "WORKER_FAILED", error=type(error).__name__)
         return 2
     finally:
         if parts:
             try:
                 parts.cutout.close()
             except Exception:
-                print("GPU_WORKER_CUTOUT_CLOSE_FAILED", flush=True)
+                log_event({}, None, "CUTOUT_CLOSE_FAILED")
                 try:
                     if getattr(parts.cutout, "process", None):
                         parts.cutout.process.kill()
@@ -454,6 +521,9 @@ def main(argv=None):
                     pass
         for signum, handler in previous.items():
             signal.signal(signum, handler)
+        # 두 번째 신호는 SystemExit(0)으로 바로 끝난다.
+        log_event({}, None, "WORKER_STOPPED", exitCode=0 if signals[0] > 1 else code)
+        close_log_file()
 
 
 if __name__ == "__main__":

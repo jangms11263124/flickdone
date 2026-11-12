@@ -45,6 +45,7 @@ class WorkerConfig:
     token: str = field(repr=False)
     worker_id: str
     directory: Path
+    log_file: Path | None = None
 
     @classmethod
     def from_env(cls, env=None):
@@ -67,6 +68,17 @@ class WorkerConfig:
             directory = env.get("NL3D_GPU_WORK_DIR", "").strip()
             if not directory:
                 raise ValueError()
-            return cls(base, token, worker_id, Path(directory).expanduser().resolve())
+            # 수집기가 읽을 구조화 로그 파일. 비우면 표준 출력에만 쓴다.
+            log_file = env.get("NL3D_GPU_LOG_FILE", "").strip()
+            log_path = Path(log_file).expanduser() if log_file else None
+            if log_path and not log_path.is_absolute():
+                raise ValueError()
+            return cls(
+                base,
+                token,
+                worker_id,
+                Path(directory).expanduser().resolve(),
+                log_path.resolve() if log_path else None,
+            )
         except Exception:
             raise ConfigurationError() from None

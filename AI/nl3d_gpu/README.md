@@ -37,7 +37,7 @@ python -m venv .venv
 
 ## 서버 실행
 
-서비스 작업을 가져올 때는 `python -m nl3d_gpu.worker` 또는 `bash run_worker.sh`를 사용한다. [173 실행 절차](../../docs/ai/173-nl3d-gpu-worker.md)의 토큰·설정·점검을 먼저 준비한다. 아래 `python -m nl3d_gpu --job ...`는 기존 작업 파일 일괄 실행이며 동작을 유지했다.
+서비스 작업을 가져올 때는 `python -m nl3d_gpu.worker` 또는 `bash run_worker.sh`를 사용한다. [173 실행 절차](../../docs/ai/173-nl3d-gpu-worker.md)의 토큰·설정·점검을 먼저 준비한다. 아래 `python -m nl3d_gpu --job ...`는 기존 작업 파일 일괄 실행이며 동작을 유지했다. Pull 워커의 로그 항목과 수집용 파일(`NL3D_GPU_LOG_FILE`)은 173 문서의 "작업 로그"를 따른다.
 
 환경은 실험 묶음 19~26에서 만든 `orinu_alchemy_c`(Python 3.12.6, CUDA 12.4)다. 고정 버전은 `requirements-gpu.txt`, 모델은 `models.json`에 있다. 가중치·캐시·결과물은 Git에 넣지 않는다.
 
