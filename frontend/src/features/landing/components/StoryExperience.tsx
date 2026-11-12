@@ -160,6 +160,7 @@ export function StoryExperience() {
       stepped = false,
       touchY: number | null = null,
       touchFree = false,
+      fromBelow = false,
       settleTimer = 0;
     // dir 쪽으로 넘어갈 장면 위치. 여정 밖이면 null(평소 스크롤).
     // reach는 이번 입력이 그냥 스크롤했을 때 움직일 거리.
@@ -226,8 +227,9 @@ export function StoryExperience() {
       touchY = e.touches[0].clientY;
       stepped = false;
       const ys = stops();
-      // 여정 아래에서 시작한 손짓은 그대로 두고, 멈춘 뒤 가까운 장면에 맞춘다.
+      // 여정 아래에서 시작한 손짓은 브라우저 스크롤에 맡기되, 여정에 들어오면 06에서 멈춘다(holdAtLast).
       touchFree = !ys || window.scrollY > ys[ys.length - 1] + 2;
+      fromBelow = !!ys && touchFree;
     };
     const onTouchMove = (e: TouchEvent) => {
       if (touchY === null || touchFree || e.touches.length > 1) return;
@@ -261,8 +263,22 @@ export function StoryExperience() {
       stepped = false;
       jump(top);
     };
+    // 아래 안내에서 시작한 스와이프(손을 뗀 뒤 관성 포함)가 여정에 들어오면 06에 붙잡아 둔다.
+    // 스크롤 중인 touchmove는 막을 수 없어(cancelable=false) 스크롤 위치를 06으로 되돌린다.
+    // 문구가 06으로 그려지도록 진행도 계산(bubble 단계 scroll)보다 먼저 돈다(capture).
+    const holdAtLast = () => {
+      if (!fromBelow) return;
+      const ys = stops();
+      if (!ys) return;
+      const last = ys[ys.length - 1];
+      if (window.scrollY >= last - 2) return;
+      stepped = true;
+      window.scrollTo({ top: last, behavior: 'instant' });
+    };
     // 스크롤바를 끌거나 관성으로 장면 사이에 멈추면 가장 가까운 장면에 맞춘다.
     const settle = () => {
+      // 손을 뗀 뒤 스크롤이 끝나면 아래에서 올라온 손짓도 끝난 것이다.
+      if (touchY === null) fromBelow = false;
       const ys = stops();
       if (!ys || touchY !== null) return;
       const y = window.scrollY;
@@ -284,6 +300,10 @@ export function StoryExperience() {
     window.addEventListener('touchend', onTouchEnd);
     window.addEventListener('touchcancel', onTouchEnd);
     window.addEventListener('keydown', onKey);
+    window.addEventListener('scroll', holdAtLast, {
+      capture: true,
+      passive: true,
+    });
     if (hasScrollEnd) window.addEventListener('scrollend', settle);
     else window.addEventListener('scroll', onScroll, { passive: true });
     return () => {
@@ -294,6 +314,7 @@ export function StoryExperience() {
       window.removeEventListener('touchend', onTouchEnd);
       window.removeEventListener('touchcancel', onTouchEnd);
       window.removeEventListener('keydown', onKey);
+      window.removeEventListener('scroll', holdAtLast, { capture: true });
       window.removeEventListener('scrollend', settle);
       window.removeEventListener('scroll', onScroll);
     };
