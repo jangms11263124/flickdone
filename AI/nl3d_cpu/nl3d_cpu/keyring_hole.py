@@ -46,7 +46,11 @@ SKY_RING_MM = (
     1.0  # the eye pin loop: radius 1 mm, 1.5-4.5 mm above the hole, 90 % empty
 )
 
+KEEP_DEPTH_MM = (
+    4.5  # an eye pin hole must still be this deep after the second grid pass
+)
 NO_SPOT = "키링 구멍을 낼 만큼 살이 있는 자리를 찾지 못했어요."
+CLOSED = "다시 정리한 뒤 막힌 키링 구멍을 다시 뚫지 못했어요."
 
 
 def _largest_part(mesh):
@@ -96,30 +100,64 @@ def _filled(vox, points, offsets):
     return vox.is_filled(pts.reshape(-1, 3)).reshape(len(points), len(offsets))
 
 
+def _drill(kind, point, axis, length=0.0):
+    """The cutter: BLIND from the mouth `point` straight down, THROUGH centred on the plate
+    along `axis` (`length` covers the shape)."""
+    import manifold3d as m3d
+
+    if kind == "BLIND":
+        r, depth = BLIND_DIAMETER_MM / 2, BLIND_DEPTH_MM
+        cutter = m3d.Manifold.cylinder(depth + 1.0, r, r, segments_for(r), center=False)
+        return cutter.translate(
+            [float(point[0]), float(point[1]), float(point[2]) - depth]
+        )
+    r = THROUGH_DIAMETER_MM / 2
+    cutter = m3d.Manifold.cylinder(float(length), r, r, segments_for(r), center=True)
+    transform = trimesh.geometry.align_vectors([0, 0, 1], axis)
+    transform[:3, 3] = point
+    return cutter.transform(transform[:3, :4])
+
+
 def _drill_ok(before, after):
     return abs(after.volume() - before.volume()) > 1e-6 and len(
         after.decompose()
     ) <= len(before.decompose())
 
 
-def _blind_hole(ctx):
-    import manifold3d as m3d
+def _blind_candidates(part, low):
+    """Upward points in the band above `low`: the surface vertices, plus points on upward faces
+    longer than a candidate cell (a CAD upload's box top is two triangles; MR !369 review). A
+    remeshed model has no such faces, so its candidates stay its vertices (bundle 40)."""
+    v, n = part.vertices, part.vertex_normals
+    points = v[(n[:, 2] > 0.6) & (v[:, 2] >= low)]
+    tri = part.triangles
+    edges = np.linalg.norm(tri - np.roll(tri, 1, axis=1), axis=2).max(axis=1)
+    big = (
+        (part.face_normals[:, 2] > 0.6)
+        & (tri[:, :, 2].max(axis=1) >= low)
+        & (edges > CANDIDATE_CELL_MM)
+    )
+    if big.any():
+        extra, _ = trimesh.remesh.subdivide_to_size(
+            part.vertices, part.faces[big], max_edge=CANDIDATE_CELL_MM, max_iter=20
+        )
+        points = np.unique(np.vstack([points, extra[extra[:, 2] >= low]]), axis=0)
+    return points
 
+
+def _blind_hole(ctx):
     mesh, part, notes = ctx["mesh"], ctx["part"], ctx["notes"]
     dia, depth = BLIND_DIAMETER_MM, BLIND_DEPTH_MM
-    v, n = part.vertices, part.vertex_normals
-    z = v[:, 2]
-    zmin, zmax = float(z.min()), float(z.max())
-    pool = np.where((n[:, 2] > 0.6) & (z >= zmax - TOP_BAND * (zmax - zmin)))[0]
-    if not len(pool):
+    zmin, zmax = (float(x) for x in part.bounds[:, 2])
+    points = _blind_candidates(part, zmax - TOP_BAND * (zmax - zmin))
+    if not len(points):
         return None
-    pool = pool[_thin_cells(v[pool], -z[pool], CANDIDATE_CELL_MM)]
-    to_c = part.center_mass - v[pool]
+    points = points[_thin_cells(points, -points[:, 2], CANDIDATE_CELL_MM)]
+    to_c = part.center_mass - points
     tilt = np.degrees(
         np.arccos(np.clip(-to_c[:, 2] / np.linalg.norm(to_c, axis=1), -1, 1))
     )
-    order = pool[_rank(tilt, z[pool])]
-    tilt_of = dict(zip(pool.tolist(), tilt.tolist()))
+    order = _rank(tilt, points[:, 2])
     notes["blindCandidates"] = int(len(order))
     pin_off, bottom_off, loop_off = _blind_offsets(depth)
     top_full = float(mesh.bounds[1][2])
@@ -130,7 +168,7 @@ def _blind_hole(ctx):
     verified = 0
     for start in range(0, len(order), CHUNK):
         ids = order[start : start + CHUNK]
-        pts = v[ids]
+        pts = points[ids]
         pin = _filled(ctx["part_vox"], pts, pin_off).mean(axis=1)
         bottom = _filled(ctx["part_vox"], pts, bottom_off).mean(axis=1)
         # The ring and chain go straight up: nothing of the body above the hole (a frog's
@@ -148,12 +186,7 @@ def _blind_hole(ctx):
             )
             if under is None or under < BOTTOM_FLESH_MM:
                 continue
-            drill = m3d.Manifold.cylinder(
-                depth + 1.0, dia / 2, dia / 2, segments_for(dia / 2), center=False
-            )
-            after = before - drill.translate(
-                [float(p[0]), float(p[1]), float(p[2]) - depth]
-            )
+            after = before - _drill("BLIND", p, None)
             if not _drill_ok(before, after):
                 continue
             return after, {
@@ -163,7 +196,7 @@ def _blind_hole(ctx):
                 "diameterMm": dia,
                 "depthMm": depth,
                 "bottomFleshMm": round(float(under), 3),
-                "hangTiltDeg": round(float(tilt_of[int(ids[j])]), 2),
+                "hangTiltDeg": round(float(tilt[ids[j]]), 2),
             }
     return None
 
@@ -198,8 +231,6 @@ def _plate_candidates(ctx, k, up, side, r_hole):
 
 
 def _through_hole(ctx):
-    import manifold3d as m3d
-
     mesh, part, notes = ctx["mesh"], ctx["part"], ctx["notes"]
     lo, hi = part.bounds
     ext = hi - lo
@@ -266,12 +297,7 @@ def _through_hole(ctx):
             plate = None if t1 is None or t2 is None else float(ext[k]) + 2.0 - t1 - t2
             if plate is None or plate < PLATE_MIN_MM:
                 continue
-            drill = m3d.Manifold.cylinder(
-                float(ext[k] + 4.0), r_hole, r_hole, segments_for(r_hole), center=True
-            )
-            transform = trimesh.geometry.align_vectors([0, 0, 1], axis)
-            transform[:3, 3] = c
-            after = before - drill.transform(transform[:3, :4])
+            after = before - _drill("THROUGH", c, axis, float(ext[k] + 4.0))
             if not _drill_ok(before, after):
                 continue
             return after, {
@@ -310,3 +336,51 @@ def keyring_hole(mesh, op, index):
         raise OperationError(index, NO_SPOT)
     after, details = found
     return from_manifold(after), {**details, **ctx["notes"]}
+
+
+def _side_offsets(axis, radius):
+    """The axis line and four lines `radius` mm off it, as offsets."""
+    axis = np.asarray(axis, float)
+    side = np.cross(axis, [1.0, 0.0, 0.0] if abs(axis[0]) < 0.9 else [0.0, 1.0, 0.0])
+    side /= np.linalg.norm(side)
+    other = np.cross(axis, side)
+    return [np.zeros(3)] + [radius * d for d in (side, -side, other, -other)]
+
+
+def hole_open(mesh, detail):
+    """Is the keyring hole still open: an eye pin hole at least KEEP_DEPTH_MM deep, a through
+    hole with nothing of the body along its line."""
+    point = np.asarray(detail["point"], float)
+    axis = np.asarray(detail["axis"], float)
+    lines = _side_offsets(axis, detail["diameterMm"] / 4)
+    if detail["kind"] == "BLIND":
+        down = np.array([0.0, 0.0, -1.0])
+        for offset in lines:
+            hit = first_hit(mesh, point + offset + [0.0, 0.0, 1.0], down)
+            if hit is not None and hit - 1.0 < KEEP_DEPTH_MM:
+                return False
+        return True
+    k = int(np.argmax(np.abs(axis)))
+    for offset in lines:
+        origin = point + offset
+        origin[k] = mesh.bounds[0][k] - 1.0
+        if first_hit(mesh, origin, np.abs(axis)) is not None:
+            return False
+    return True
+
+
+def keep_holes_open(mesh, details):
+    """After the second grid pass (a remesh) a keyring hole can be partly filled in (bundle 40:
+    the bridge 25 % blocked). Drill a closed one again at the same place; OperationError if it
+    still is not open (MR !369 review). Marks `redrilled` on the detail it drilled again."""
+    for detail in details:
+        if detail["op"] != "KEYRING_HOLE" or hole_open(mesh, detail):
+            continue
+        length = float(mesh.extents.max() + 4.0)
+        before = to_manifold(mesh)
+        after = before - _drill(detail["kind"], detail["point"], detail["axis"], length)
+        mesh = from_manifold(after)
+        detail["redrilled"] = True
+        if not hole_open(mesh, detail):
+            raise OperationError(detail["index"], CLOSED)
+    return mesh

@@ -7,6 +7,7 @@ import trimesh
 
 import _paths  # noqa: F401
 from fixtures import box
+from nl3d_cpu.keyring_hole import hole_open, keep_holes_open
 from nl3d_cpu.precise_ops import OperationError, apply_operations
 
 KEYRING = {"op": "KEYRING_HOLE"}
@@ -49,6 +50,40 @@ class KeyringHoleTests(unittest.TestCase):
         self.assertTrue(out.is_watertight)
         hole = np.pi * 0.6**2 * 6.0
         self.assertAlmostEqual(mesh.volume - out.volume, hole, delta=hole * 0.05)
+
+    def test_a_cad_box_with_two_triangles_on_top_still_gets_a_hole(self):
+        # MR !369 review: candidates were surface vertices only, so a 12-face upload had the
+        # four top corners to try and no spot
+        _, details = apply_operations(box(20, 20, 30), [KEYRING])
+        self.assertEqual(details[0]["kind"], "BLIND")
+        self.assertAlmostEqual(details[0]["point"][2], 15.0, places=3)
+        self.assertLess(np.linalg.norm(details[0]["point"][:2]), 2.0)
+
+    def test_a_hole_the_second_pass_filled_is_drilled_again(self):
+        # MR !369 review: the remesh after the boolean can fill a hole partly back in
+        for mesh in (dense(box(20, 20, 30)), box(40, 3, 20)):
+            out, details = apply_operations(mesh, [KEYRING])
+            self.assertTrue(hole_open(out, details[0]))
+            info = details[0]
+            plug = trimesh.creation.cylinder(
+                radius=info["diameterMm"] / 2 + 0.05, height=40.0
+            )
+            if info["kind"] == "BLIND":
+                plug = trimesh.creation.cylinder(
+                    radius=info["diameterMm"] / 2 + 0.05, height=3.0
+                )
+                plug.apply_translation(np.array(info["point"]) - [0, 0, 1.5])
+            else:
+                plug.apply_transform(
+                    trimesh.geometry.align_vectors([0, 0, 1], info["axis"])
+                )
+                plug.apply_translation(info["point"])
+            closed = joined(out, plug)
+            self.assertFalse(hole_open(closed, info))
+            reopened = keep_holes_open(closed, details)
+            self.assertTrue(hole_open(reopened, info))
+            self.assertTrue(info["redrilled"])
+            self.assertTrue(reopened.is_watertight)
 
     def test_only_the_largest_part_is_searched(self):
         # a loose ball above the body (juggling clown): the ring goes on the body

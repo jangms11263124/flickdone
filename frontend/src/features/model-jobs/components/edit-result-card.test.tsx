@@ -192,7 +192,7 @@ describe('EditResultCard', () => {
             {
               code: 'KEYRING_HOLE',
               message:
-                '윗부분에 키링 아이핀 구멍(지름 1.2mm)을 뚫었어요. 출력한 뒤 아이핀을 붙여 드려요.',
+                '윗부분에 키링 아이핀을 붙일 수 있는 구멍(지름 1.2mm)을 뚫었어요.',
             },
           ],
         }),
@@ -208,7 +208,7 @@ describe('EditResultCard', () => {
     expect(badges()).toEqual(['모양에 맞춘 자리']);
     expect(
       screen.getByText(
-        '윗부분에 키링 아이핀 구멍(지름 1.2mm)을 뚫었어요. 출력한 뒤 아이핀을 붙여 드려요.',
+        '윗부분에 키링 아이핀을 붙일 수 있는 구멍(지름 1.2mm)을 뚫었어요.',
       ),
     ).toBeTruthy();
     cleanup();

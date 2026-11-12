@@ -8,7 +8,7 @@ import {
 import { jobResult } from './test-model-job';
 
 const KEYRING_WARNING =
-  '납작한 모양이라 윗부분에 앞뒤로 지름 3mm 키링 구멍을 뚫었어요. 고리를 바로 끼울 수 있어요.';
+  '납작한 모양이라 윗부분에 키링 고리를 끼울 수 있는 지름 3mm 구멍을 앞뒤로 뚫었어요.';
 
 describe('resultChecks', () => {
   it('판정 → 자동으로 고친 것 → 조심할 점 → 확인하지 못한 항목 순서 (와이어프레임 GenResult)', () => {
