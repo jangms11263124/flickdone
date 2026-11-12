@@ -94,9 +94,15 @@ export function FileUnitField({
         disabled={disabled || !file || pending}
         className="gap-3"
       />
+      {(file?.sizeBytes ?? 0) >= 20 * 1024 * 1024 && (
+        <p className="text-caption text-muted-foreground">
+          원본 파일을 다시 내려받아 올리므로 단위를 바꾸는 데 시간이 걸릴 수
+          있어요.
+        </p>
+      )}
       {pending && (
         <p role="status" className="text-caption text-muted-foreground">
-          단위를 바꾸고 치수를 다시 분석하고 있어요
+          원본 파일을 내려받아 다시 올리고 있어요
         </p>
       )}
       {error && (

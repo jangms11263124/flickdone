@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { replaceQuoteItemFile } from '@/features/model-jobs/api/model-jobs-api';
 import { loginHref } from '@/features/auth/utils/login-redirect';
 import { createIdempotencyKey, isApiError } from '@/lib/api';
 import {
@@ -13,6 +12,7 @@ import {
   patchQuote,
   patchQuoteItem,
   removeQuoteItem,
+  replaceQuoteItemFile,
   type DraftQuote,
   type ItemOptionsPatch,
   type QuoteDetail,

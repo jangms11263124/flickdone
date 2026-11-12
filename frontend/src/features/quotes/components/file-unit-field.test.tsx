@@ -31,8 +31,15 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function setup(onReplace = vi.fn().mockResolvedValue(undefined)) {
-  vi.mocked(fetchFile).mockResolvedValue({ ...previewFile, unit: 'MM' });
+async function setup(
+  onReplace = vi.fn().mockResolvedValue(undefined),
+  sizeBytes = previewFile.sizeBytes,
+) {
+  vi.mocked(fetchFile).mockResolvedValue({
+    ...previewFile,
+    sizeBytes,
+    unit: 'MM',
+  });
   vi.mocked(fetchFileDownloadUrl).mockResolvedValue(
     previewDownload('ORIGINAL'),
   );
@@ -77,6 +84,18 @@ it('선택한 원본을 지정한 단위로 다시 올린 뒤 품목 파일을 �
     expect.objectContaining({ signal: expect.any(AbortSignal) }),
   );
   await waitFor(() => expect(onPendingChange).toHaveBeenLastCalledWith(false));
+});
+
+it('20MB 이상이면 변경 전에 전송 시간 안내를 보이고 처리 중 상태를 알린다', async () => {
+  const { download } = await setup(undefined, 20 * 1024 * 1024);
+  expect(
+    screen.getByText(/단위를 바꾸는 데 시간이 걸릴 수 있어요/),
+  ).toBeTruthy();
+  download.mockImplementation(() => new Promise<Response>(() => {}));
+  fireEvent.click(screen.getByRole('radio', { name: 'inch' }));
+  expect(screen.getByRole('status').textContent).toContain(
+    '원본 파일을 내려받아 다시 올리고 있어요',
+  );
 });
 
 it('교체 실패 시 원래 단위를 유지하고 다시 시도할 수 있다', async () => {
