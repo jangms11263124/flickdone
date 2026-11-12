@@ -242,8 +242,9 @@ def prepare_uv_mesh(
     """Cleanup, remesh/simplify and UV unwrap, unchanged from TRELLIS.2. Returns what baking needs.
 
     A decoder mesh over `face_cap` faces is remeshed on a coarser grid (bake.remesh_side);
-    `info` (dict) receives the decoder grid side, the remesh grid side and the remeshed faces."""
-    from .bake import remesh_side
+    `info` (dict) receives the decoder grid side, the remesh grid side, the remeshed faces and
+    any bake.remesh_warnings codes, which are also printed before the simplify."""
+    from .bake import remesh_side, remesh_warnings
 
     import cumesh
 
@@ -290,11 +291,24 @@ def prepare_uv_mesh(
             project_back=remesh_project,
             bvh=bvh,
         )
+        remeshed_faces = int(remeshed[1].shape[0])
+        warnings = remesh_warnings(grid, int(resolution), remeshed_faces)
         if info is not None:
             info.update(
                 grid=grid,
                 remesh_resolution=int(resolution),
-                remeshed_faces=int(remeshed[1].shape[0]),
+                remeshed_faces=remeshed_faces,
+            )
+            if warnings:
+                info["warnings"] = warnings
+        if warnings:
+            # Printed now so the numbers reach the worker log even if the simplify runs out of memory.
+            print(
+                "BAKE_REMESH_WARNING",
+                ",".join(warnings),
+                f"input_faces={int(faces.shape[0])} grid={grid}",
+                f"remesh_resolution={int(resolution)} remeshed_faces={remeshed_faces}",
+                flush=True,
             )
         mesh.init(*remeshed)
         del remeshed
