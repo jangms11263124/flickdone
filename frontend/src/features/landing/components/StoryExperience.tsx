@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -62,7 +63,8 @@ export function StoryExperience() {
   const section = useRef<HTMLElement>(null),
     stage = useRef<HTMLDivElement>(null),
     progress = useRef(0),
-    meter = useRef<HTMLSpanElement>(null);
+    meter = useRef<HTMLSpanElement>(null),
+    shown = useRef({ chapter: 0, moving: false });
   const [chapter, setChapter] = useState(0),
     [moving, setMoving] = useState(false),
     [sceneStatus, setSceneStatus] = useState<SceneResult | 'loading'>(
@@ -81,20 +83,26 @@ export function StoryExperience() {
           ),
       );
       progress.current = p;
-      setChapter((old) => {
-        const next = chapterAt(p);
-        return old === next ? old : next;
-      });
       const copyOpacity =
         p < 0.82
           ? 1
           : p < 0.94
             ? 1 - between(p, 0.82, 0.86)
             : between(p, 0.94, 0.97);
-      setMoving((old) => {
-        const next = copyOpacity < 0.05;
-        return old === next ? old : next;
-      });
+      const nextChapter = chapterAt(p),
+        nextMoving = copyOpacity < 0.05;
+      // 문구는 스크롤한 그 프레임에 바로 바꾼다. 미루면 링크로 맨 위에 올라왔을 때
+      // 한 프레임 동안 끝 장면 문구가 비친다.
+      if (
+        nextChapter !== shown.current.chapter ||
+        nextMoving !== shown.current.moving
+      ) {
+        shown.current = { chapter: nextChapter, moving: nextMoving };
+        flushSync(() => {
+          setChapter(nextChapter);
+          setMoving(nextMoving);
+        });
+      }
       stage.current?.style.setProperty('--copy-opacity', String(copyOpacity));
       stage.current?.style.setProperty(
         '--device-opacity',
