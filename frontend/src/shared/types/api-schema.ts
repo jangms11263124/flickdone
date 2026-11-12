@@ -3397,6 +3397,7 @@ export interface operations {
                 | 'EXPIRED';
               revisionNo: number | null;
               itemsCount: number;
+              fileNames?: (string | null)[];
               totalWithVat: number | null;
               /** @enum {string} */
               currency: 'KRW';

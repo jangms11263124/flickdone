@@ -252,6 +252,7 @@ describeIfDb('견적 목록 API (e2e)', () => {
       status: 'DRAFT',
       revisionNo: null,
       itemsCount: 2,
+      fileNames: ['list.stl', 'list.stl'],
       totalWithVat: null,
       expiresAt: null,
     });

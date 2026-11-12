@@ -9,6 +9,7 @@ import {
   quoteStatusDisplay,
 } from '@/components/status/status-display';
 import { Money } from '@/components/ui/amount';
+import { MiddleTruncate } from '@/components/ui/middle-truncate';
 import { ItemBoundary } from '@/components/ui/item-boundary';
 import { buttonVariants } from '@/components/ui/button';
 import { Pagination } from '@/components/ui/pagination';
@@ -294,7 +295,7 @@ function QuoteList({
         <HistoryTable
           caption="견적 목록"
           // 고정 칸(번호 · 상태 · 날짜 · 유효기간 · 금액 · 할 일)이 936px라 품목 칸이 남게 넓힌다
-          minWidthClassName="min-w-5xl"
+          minWidthClassName="min-w-6xl"
           cards={items.map((quote, index) => (
             <ItemBoundary
               key={quote.quoteNo ?? index}
@@ -310,10 +311,11 @@ function QuoteList({
             차수는 대부분 첫 견적이라 칸을 두지 않고 2번째부터 번호 아래에 쓴다 (docs/screens.md 5장 26 · 108번, S15P31D110-351) */}
           <colgroup>
             <col className={COL.number} />
+            <col />
             <col className={COL.status} />
             <col className={COL.date} />
             <col className={COL.date2} />
-            <col />
+            <col className="w-16" />
             <col className={COL.amount} />
             <col className={COL.action} />
           </colgroup>
@@ -321,6 +323,9 @@ function QuoteList({
             <tr>
               <th scope="col" className={HEAD_CELL}>
                 견적번호
+              </th>
+              <th scope="col" className={HEAD_CELL}>
+                파일 이름
               </th>
               <th scope="col" className={cn(HEAD_CELL, 'text-center')}>
                 상태
@@ -399,7 +404,7 @@ function quoteRowView(quote: QuoteListItem, now: number) {
       quote.revisionNo !== null && quote.revisionNo > 1
         ? `${revisionShortLabel(quote.revisionNo)} 견적`
         : null,
-    // 견적은 파일 이름이 목록 API에 없어 품목 수로 알아보게 한다 (GET /quotes의 itemsCount, 뺀 품목 제외)
+    // 품목 수는 파일 이름과 함께 보인다(뺀 품목 제외)
     items: quote.itemsCount > 0 ? `${quote.itemsCount}건` : null,
     validity: quoteValidity(status, quote.expiresAt, now),
     missingTotal: missingTotalLabel(status),
@@ -434,6 +439,9 @@ function QuoteRow({
           <OrderNoNote orderNo={view.orderNo} className="mt-1" />
         )}
       </th>
+      <td className={cn(CELL, 'min-w-0')}>
+        <QuoteFileNames quote={quote} />
+      </td>
       <td className={cn(CELL, 'text-center')}>
         <QuoteStatusBadge status={view.status} className={STATUS_TEXT} />
       </td>
@@ -505,6 +513,7 @@ function QuoteCard({
           </p>
         )}
       </div>
+      <QuoteFileNames quote={quote} />
       {/* 상태는 번호 바로 아래 줄. 주문 카드와 같은 자리라 카드마다 줄바꿈이 달라지지 않는다 */}
       <p>
         <QuoteStatusBadge status={view.status} className={STATUS_TEXT} />
@@ -546,6 +555,15 @@ function QuoteCard({
 // 줄 하나를 그리지 못했을 때(응답 칸이 빠짐 등). 견적번호가 있으면 견적서로 갈 수 있게 남긴다
 const BROKEN_TEXT = '일부 정보를 불러오지 못했어요';
 
+function QuoteFileNames({ quote }: { quote: QuoteListItem }) {
+  const names = quote.fileNames?.map((name) => name || '이름 없는 파일');
+  return names?.length ? (
+    <MiddleTruncate text={names.join(', ')} className="min-w-0 text-label" />
+  ) : (
+    <NoValue />
+  );
+}
+
 function BrokenQuoteNo({ quoteNo }: { quoteNo: unknown }) {
   return typeof quoteNo === 'string' && quoteNo ? (
     <QuoteNoLink
@@ -564,7 +582,7 @@ function BrokenQuoteRow({ quoteNo }: { quoteNo: unknown }) {
       <th scope="row" className={cn(CELL, 'text-left font-normal')}>
         <BrokenQuoteNo quoteNo={quoteNo} />
       </th>
-      <td colSpan={6} className={cn(CELL, 'text-muted-foreground')}>
+      <td colSpan={7} className={cn(CELL, 'text-muted-foreground')}>
         {BROKEN_TEXT}
       </td>
     </tr>
