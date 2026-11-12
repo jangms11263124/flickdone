@@ -453,6 +453,43 @@ describe('팀 AI 계약 어댑터', () => {
     expect(result.attempts).toHaveLength(2);
     expect(JSON.stringify(result)).not.toContain('PRIVATE_SECRET');
   });
+  it('시간 초과·대기열 초과는 다시 부르지 않고 코드를 남긴다 (QA-001)', async () => {
+    for (const code of ['MODEL_TIMEOUT', 'MODEL_QUEUE_TIMEOUT']) {
+      const complete = jest.fn().mockRejectedValue(new Error(code));
+      const result = await new AiIntakeService({
+        complete,
+      }).parseOrderRequest(intakeInput());
+      expect(complete).toHaveBeenCalledTimes(1);
+      expect(result.manualInputRequired).toBe(true);
+      expect(result.attempts).toEqual([
+        expect.objectContaining({
+          attemptNo: 1,
+          model: 'unavailable',
+          schemaValid: false,
+          error: code,
+        }),
+      ]);
+    }
+  });
+  it('서버 오류는 코드를 남기고 한 번 더 부른다', async () => {
+    const complete = jest
+      .fn()
+      .mockRejectedValueOnce(new Error('MODEL_HTTP_FAILED'))
+      .mockResolvedValueOnce({
+        rawOutput: JSON.stringify(intakeExtraction()),
+        model: 'fake',
+        latencyMs: 2,
+      });
+    const result = await new AiIntakeService({
+      complete,
+    }).parseOrderRequest(intakeInput());
+    expect(complete).toHaveBeenCalledTimes(2);
+    expect(result.manualInputRequired).toBe(false);
+    expect(result.attempts.map((attempt) => attempt.error)).toEqual([
+      'MODEL_HTTP_FAILED',
+      null,
+    ]);
+  });
   it('동시 호출 상한 초과 요청을 버리지 않고 기다린다', async () => {
     const queue = new ModelQueue(1, 1000);
     let release: () => void = () => {};
