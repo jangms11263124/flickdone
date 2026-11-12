@@ -6,6 +6,7 @@ import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import type { FieldErrors } from '@/features/auth/utils/auth-validation';
+import { formatPhoneInput } from '@/shared/utils/phone';
 import {
   SHIPPING_MAX,
   address1Input,
@@ -56,6 +57,16 @@ export function OrderShippingFields({
     onChange: (event: React.ChangeEvent<HTMLInputElement>) =>
       onChange(field, event.target.value),
   });
+  // 연락처는 끝에 쓰는 동안 하이픈을 넣는다. 가운데를 고칠 때 바꾸면 글자 자리(커서)가 끝으로 튀어 그대로 둔다
+  const phoneChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const { value, selectionStart } = event.target;
+    onChange(
+      'phone',
+      selectionStart === null || selectionStart === value.length
+        ? formatPhoneInput(value)
+        : value,
+    );
+  };
 
   return (
     <fieldset
@@ -76,6 +87,7 @@ export function OrderShippingFields({
         <Field label="연락처" error={errors.phone}>
           <Input
             {...text('phone')}
+            onChange={phoneChange}
             type="tel"
             inputMode="tel"
             autoComplete="shipping tel"

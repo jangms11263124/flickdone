@@ -843,6 +843,33 @@ describe('QuoteSheet (05 · 06 단계 표시 · 헤더 메뉴)', () => {
     ]);
   });
 
+  it('05 단가 내역: 수량 할인이 없으면 "할인 없음" 줄을 두지 않는다 (QA)', async () => {
+    setAccessToken('token');
+    const sheet = quoteSheetFixture();
+    const [first] = sheet.items;
+    fakeBackend({
+      'GET /api/v1/quotes/Q-1': () =>
+        json(200, {
+          ...sheet,
+          items: [
+            {
+              ...first!,
+              price: {
+                ...first!.price!,
+                quantityDiscountRate: 1,
+                lineTotal: first!.price!.lineTotal + 557,
+              },
+            },
+          ],
+        }),
+    });
+    render(<QuoteSheet />);
+
+    const breakdown = await screen.findByRole('region', { name: '단가 내역' });
+    expect(breakdown.textContent).not.toContain('수량 할인');
+    expect(breakdown.textContent).not.toContain('할인 없음');
+  });
+
   it('05 경고 개수는 견적 금액 상자에만: 검사 제목 옆 판정 배지는 없고, 견적서 PDF 받기는 견적 금액 카드 아래 (docs/screens.md 5장 4 · 78번)', async () => {
     setAccessToken('token');
     fakeBackend({

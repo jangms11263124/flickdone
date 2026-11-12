@@ -35,6 +35,37 @@ const input = () => screen.getByRole('textbox', { name: 'AI에게 보낼 글' })
 const sendButton = () => screen.getByRole('button', { name: '보내기' });
 
 describe('ChatComposer', () => {
+  it('쓰기 시작하면 쓴 글자 수와 한도를 보이고, 다 차면 빨간 글로 바꾼다 (QA 글자 수 표시)', () => {
+    const Limited = ({ max }: { max: number }) => {
+      const [value, setValue] = useState('');
+      return (
+        <ChatComposer
+          label="AI에게 보낼 글"
+          value={value}
+          onValueChange={setValue}
+          onSend={vi.fn()}
+          maxLength={max}
+        />
+      );
+    };
+    render(<Limited max={5} />);
+    expect(screen.queryByText(/자$/)).toBeNull();
+    fireEvent.change(input(), { target: { value: '고양이' } });
+    const count = screen.getByText('3 / 5자');
+    expect(count.className).not.toContain('text-danger');
+    expect(input().getAttribute('aria-describedby')).toContain(count.id);
+    fireEvent.change(input(), { target: { value: '고양이 키' } });
+    expect(screen.getByText('5 / 5자').className).toContain('text-danger');
+    cleanup();
+
+    // 한도가 아주 크면(해석 2만 자) 거의 찼을 때만 보인다
+    render(<Limited max={20_000} />);
+    fireEvent.change(input(), { target: { value: '고양이' } });
+    expect(screen.queryByText(/20,000자/)).toBeNull();
+    fireEvent.change(input(), { target: { value: 'a'.repeat(16_000) } });
+    expect(screen.getByText('16,000 / 20,000자')).toBeTruthy();
+  });
+
   it('보낼 글이 있을 때만 보내기 버튼이 켜지고, 앞뒤 공백을 뺀 글을 보낸다', () => {
     const onSend = vi.fn();
     render(<Composer onSend={onSend} />);

@@ -183,7 +183,7 @@ describe('내 정보 고치기', () => {
     const phone = screen.getByLabelText('연락처');
     expect(phone.getAttribute('aria-invalid')).toBe('true');
     expect(document.activeElement).toBe(phone);
-    expect(screen.getByText('연락처를 정확히 입력해주세요.')).toBeTruthy();
+    expect(screen.getByText('연락처를 정확히 입력해주세요. 예: 010-1234-5678')).toBeTruthy();
     expect(countCalls(calls, 'PATCH /api/v1/me')).toBe(0);
   });
 
