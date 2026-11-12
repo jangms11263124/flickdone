@@ -14,6 +14,17 @@ import type { SceneResult } from './ChamberScene';
 import styles from './StoryExperience.module.css';
 
 const QUOTE_START = '/quote/new';
+// 푸터 링크는 오리누 회사 사이트 푸터와 같다(그 사이트 메뉴 열은 이 서비스와 무관해 뺐다)
+const COMPANY_LINKS = [
+  { label: 'orinu.ai', href: 'https://orinu.ai' },
+  { label: 'LinkedIn', href: 'https://www.linkedin.com/company/orinu-ai/' },
+  { label: 'Instagram', href: 'https://www.instagram.com/orinu.ai/' },
+];
+const POLICY_LINKS = [
+  { label: '개인정보처리방침', href: 'https://orinu.org/ko/privacy' },
+  { label: '이용약관', href: 'https://orinu.org/ko/terms' },
+  { label: '접근성 선언', href: 'https://orinu.org/ko/accessibility' },
+];
 
 const SHOTS = [
   {
@@ -441,11 +452,69 @@ export function StoryExperience() {
         </section>
       </main>
       <footer className={styles.footer}>
-        <a href="#top" className={styles.wordmark}>
-          flickdone
-        </a>
-        <p>아이디어에서 실물까지.</p>
-        <small>© 2026 ORINU</small>
+        <div className={styles.footerTop}>
+          <div className={styles.footerBrand}>
+            <a
+              href="#top"
+              className={styles.logoLink}
+              aria-label="flickdone 맨 위로"
+            >
+              <FlickdoneLogo className={styles.footerLogo} />
+            </a>
+            <p>아이디어에서 실물까지.</p>
+            <ul className={styles.footerLinks} aria-label="오리누 채널">
+              {COMPANY_LINKS.map((link) => (
+                <li key={link.href}>
+                  <a href={link.href}>
+                    {link.label} <span aria-hidden="true">↗</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <section
+            className={styles.footerVisit}
+            aria-labelledby="footer-visit"
+          >
+            <h2 id="footer-visit">찾아오는 길</h2>
+            <address>
+              경기도 화성시 동탄첨단산업1로 57, 511호
+              <br />
+              (영천동, 화성시 창업지원 플랫폼 플러스)
+            </address>
+            <p className={styles.footerNote}>
+              입차 시 인터폰을 누르고 오리누 방문을 말씀해 주세요. 주차비는
+              무료입니다.
+            </p>
+            <a href="https://naver.me/GypcRgYX">
+              주차 안내 지도 보기 <span aria-hidden="true">↗</span>
+            </a>
+          </section>
+          <section
+            className={styles.footerCompany}
+            aria-labelledby="footer-company"
+          >
+            <h2 id="footer-company">사업자 정보</h2>
+            <dl>
+              <dt>상호명</dt>
+              <dd>오리누 주식회사</dd>
+              <dt>대표자</dt>
+              <dd>구본경</dd>
+              <dt>사업자등록번호</dt>
+              <dd>441-87-03378</dd>
+            </dl>
+          </section>
+        </div>
+        <div className={styles.footerBottom}>
+          <small>© 2026 orinu Inc. All rights reserved.</small>
+          <ul aria-label="정책">
+            {POLICY_LINKS.map((link) => (
+              <li key={link.href}>
+                <a href={link.href}>{link.label}</a>
+              </li>
+            ))}
+          </ul>
+        </div>
       </footer>
     </div>
   );
