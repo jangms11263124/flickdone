@@ -42,6 +42,7 @@ import {
   commonPatchSchema,
   interpretSchema,
   itemCreateSchema,
+  itemFileSchema,
   optionPatchSchema,
   quoteCreateSchema,
   reorderSchema,
@@ -805,6 +806,43 @@ export class QuoteIntakeService {
         .set({ updatedAt: new Date() })
         .where(eq(s.quotes.id, quote.id));
       return { itemNo };
+    });
+  }
+  async replaceItemFile(
+    request: Request,
+    quoteNo: string,
+    itemNo: number,
+    body: unknown,
+  ) {
+    const actor = await this.auth.authenticate(request);
+    await this.db.transaction((tx) => this.ownedQuote(tx, actor, quoteNo));
+    const input = parseBody(itemFileSchema, body);
+    return this.db.transaction(async (tx) => {
+      await this.lockActor(tx, actor);
+      const files = await this.files(tx, actor, [
+        { id: input.fileId, kind: 'MODEL' },
+      ]);
+      const quote = await this.ownedQuote(tx, actor, quoteNo, true);
+      this.editable(quote);
+      const [item] = await tx
+        .update(s.quoteItems)
+        .set({ fileId: files.get(input.fileId)!.id })
+        .where(
+          and(
+            eq(s.quoteItems.quoteId, quote.id),
+            eq(s.quoteItems.itemNo, itemNo),
+            isNull(s.quoteItems.removedAt),
+          ),
+        )
+        .returning({ id: s.quoteItems.id });
+      if (!item) throw notFound();
+      const [updated] = await tx
+        .update(s.quotes)
+        .set({ updatedAt: new Date() })
+        .where(eq(s.quotes.id, quote.id))
+        .returning();
+      if (!updated) throw notFound();
+      return this.response(tx, updated);
     });
   }
   async removeItem(request: Request, quoteNo: string, itemNo: number) {

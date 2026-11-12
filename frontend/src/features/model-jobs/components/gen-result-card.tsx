@@ -28,6 +28,7 @@ export function GenResultCard({
   selected,
   onSelect,
   onProceed,
+  showProceed = true,
   proceeding = false,
   proceedError = null,
   locked = false,
@@ -41,6 +42,7 @@ export function GenResultCard({
   onSelect: (index: number) => void;
   /** 고른 모양으로 견적에 넣고 제작 조건으로 (useAcceptModelJob.proceed). 없으면 준비 중 */
   onProceed?: (jobId: string) => void;
+  showProceed?: boolean;
   proceeding?: boolean;
   proceedError?: string | null;
   /** 다른 모양을 만드는 중이면 버튼을 잠근다 */
@@ -96,24 +98,25 @@ export function GenResultCard({
                 {picked === 0 ? versionDirection(index) : '처음 모양으로'}
               </Button>
             )}
-            {onProceed ? (
-              <Button
-                variant="primary"
-                onClick={() => onProceed(target.job.jobId)}
-                loading={proceeding}
-                loadingText="견적에 넣는 중"
-                disabled={locked}
-              >
-                {picked === index
-                  ? '이 모양으로 진행'
-                  : `${versionDirection(picked)} 진행`}
-                <ArrowRight aria-hidden="true" />
-              </Button>
-            ) : (
-              <Button variant="primary" disabled>
-                이 모양으로 진행 · 준비 중
-              </Button>
-            )}
+            {showProceed &&
+              (onProceed ? (
+                <Button
+                  variant="primary"
+                  onClick={() => onProceed(target.job.jobId)}
+                  loading={proceeding}
+                  loadingText="견적에 넣는 중"
+                  disabled={locked}
+                >
+                  {picked === index
+                    ? '이 모양으로 진행'
+                    : `${versionDirection(picked)} 진행`}
+                  <ArrowRight aria-hidden="true" />
+                </Button>
+              ) : (
+                <Button variant="primary" disabled>
+                  이 모양으로 진행 · 준비 중
+                </Button>
+              ))}
           </div>
         </>
       )}

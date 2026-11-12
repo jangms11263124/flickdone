@@ -35,6 +35,9 @@ export function ChatLog({
   return (
     <div
       ref={ref}
+      role="region"
+      aria-label={`${label} 스크롤`}
+      tabIndex={0}
       className={cn('flex min-h-0 flex-col overflow-y-auto', className)}
     >
       <div className="grid gap-3">

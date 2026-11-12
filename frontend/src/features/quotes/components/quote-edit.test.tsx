@@ -231,6 +231,9 @@ function renderScreen(quote: DraftQuote, options: ScreenOptions = {}) {
     'GET /api/v1/quotes/Q-1': () => json(200, server),
     'GET /api/v1/materials': () => json(200, { items: materials }),
     'GET /api/v1/finishes': () => json(200, { items: finishes }),
+    'GET /api/v1/files/fil_1': () => json(200, previewFile),
+    'GET /api/v1/files/fil_2': () =>
+      json(200, { ...previewFile, fileId: 'fil_2' }),
     'GET /api/v1/files/fil_1/analysis': analysis,
     'GET /api/v1/files/fil_2/analysis': analysis,
     [PATCH_ITEM_1]:
@@ -477,16 +480,16 @@ describe('QuoteEdit 저장 실패 · 단위', () => {
     ).toBe('true');
   });
 
-  it('첫 화면에서 고른 단위를 추가할 파일 단위로 이어 쓰고, 여기서 바꾸면 함께 바뀐다', async () => {
-    setUploadUnit('INCH');
+  it('선택한 파일은 다음 업로드 설정 대신 실제 원본 단위를 보인다', async () => {
+    setUploadUnit('MM');
     renderScreen(singleQuote());
-
-    const group = await screen.findByRole('radiogroup', {
-      name: '추가할 파일 단위',
-    });
-    const inch = within(group).getByRole('radio', { name: 'inch' });
-    expect((inch as HTMLInputElement).checked).toBe(true);
-    fireEvent.click(within(group).getByRole('radio', { name: 'mm' }));
+    const group = await screen.findByRole('radiogroup', { name: '길이 단위' });
+    await waitFor(() =>
+      expect(
+        (within(group).getByRole('radio', { name: 'inch' }) as HTMLInputElement)
+          .checked,
+      ).toBe(true),
+    );
     expect(useUploadUnitStore.getState().unit).toBe('MM');
   });
 });

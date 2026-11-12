@@ -155,7 +155,7 @@ describe('QuoteEdit 말로 만들기 (S15P31D110-236)', () => {
     ).toBeGreaterThan(0);
   });
 
-  it('다 만들면 결과 카드에서 이 모양으로 진행: 결과를 등록해 품목으로 넣고 그 파일 칩 · 제작 조건 탭으로 가며 적어 둔 작업을 지운다', async () => {
+  it('다 만든 모양은 하단에서 확정하고 품목으로 넣은 뒤 제작 조건 탭으로 간다', async () => {
     rememberJob();
     job = succeededJob();
     const added = draftQuote().items[0];
@@ -171,6 +171,17 @@ describe('QuoteEdit 말로 만들기 (S15P31D110-236)', () => {
     const proceed = await screen.findByRole('button', {
       name: /이 모양으로 진행/,
     });
+    expect(proceed.closest('footer')).toBeTruthy();
+    expect(proceed.parentElement?.className).toContain('grid-cols-2');
+    expect(
+      screen.getByRole('region', { name: 'AI 대화 스크롤' }).tabIndex,
+    ).toBe(0);
+    expect(
+      within(screen.getByRole('log', { name: 'AI 대화' })).queryByRole(
+        'button',
+        { name: /이 모양으로 진행/ },
+      ),
+    ).toBeNull();
     expect(chips().textContent).toContain('확정 필요');
     expect(
       screen.getAllByText('아기 고양이 피규어 모양을 확정해주세요').length,

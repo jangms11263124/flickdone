@@ -436,6 +436,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/quotes/{quoteNo}/items/{itemNo}/file': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** DRAFT 품목의 파일 교체, 품목 번호와 제작 조건 유지 */
+    put: operations['QuoteIntakeController_replaceFile'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/quotes/{quoteNo}/items/{itemNo}': {
     parameters: {
       query?: never;
@@ -1250,6 +1267,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/exhibits': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['PublicExhibitsController_list'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/exhibits/{number}': {
     parameters: {
       query?: never;
@@ -1260,6 +1293,22 @@ export interface paths {
     get: operations['PublicExhibitsController_find'];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/exhibits/{number}/quote': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['PublicExhibitsController_quote'];
     delete?: never;
     options?: never;
     head?: never;
@@ -1324,6 +1373,70 @@ export interface paths {
     get?: never;
     put?: never;
     post: operations['AdminExhibitsController_completeAudio'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/exhibits/{exhibitId}/image-url': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['AdminExhibitsController_imageUrl'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/exhibits/{exhibitId}/image/complete': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['AdminExhibitsController_completeImage'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/exhibits/{exhibitId}/model-url': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['AdminExhibitsController_modelUrl'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/exhibits/{exhibitId}/model/complete': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['AdminExhibitsController_completeModel'];
     delete?: never;
     options?: never;
     head?: never;
@@ -2418,7 +2531,10 @@ export interface operations {
               status: 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED';
               /** @enum {string|null} */
               failureReason:
-                'PARSE_ERROR' | 'WORKER_ERROR' | 'QUEUE_TIMEOUT' | null;
+                | 'PARSE_ERROR'
+                | 'WORKER_ERROR'
+                | 'QUEUE_TIMEOUT'
+                | null;
             } | null;
           };
         };
@@ -2603,7 +2719,10 @@ export interface operations {
               status: 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED';
               /** @enum {string|null} */
               failureReason:
-                'PARSE_ERROR' | 'WORKER_ERROR' | 'QUEUE_TIMEOUT' | null;
+                | 'PARSE_ERROR'
+                | 'WORKER_ERROR'
+                | 'QUEUE_TIMEOUT'
+                | null;
             } | null;
           };
         };
@@ -2687,7 +2806,10 @@ export interface operations {
             attempts: number | null;
             /** @enum {string|null} */
             failureReason:
-              'PARSE_ERROR' | 'WORKER_ERROR' | 'QUEUE_TIMEOUT' | null;
+              | 'PARSE_ERROR'
+              | 'WORKER_ERROR'
+              | 'QUEUE_TIMEOUT'
+              | null;
             /** @enum {string|null} */
             measuredTarget: 'ORIGINAL' | 'REPAIRED' | null;
             /** @enum {string|null} */
@@ -2707,7 +2829,10 @@ export interface operations {
             notice: {
               /** @enum {string} */
               code:
-                'SLOW' | 'ANALYSIS_FAILED' | 'PARSE_ERROR' | 'REPAIR_FAILED';
+                | 'SLOW'
+                | 'ANALYSIS_FAILED'
+                | 'PARSE_ERROR'
+                | 'REPAIR_FAILED';
               message: string;
             } | null;
             canRetry: boolean;
@@ -2949,7 +3074,10 @@ export interface operations {
             attempts: number | null;
             /** @enum {string|null} */
             failureReason:
-              'PARSE_ERROR' | 'WORKER_ERROR' | 'QUEUE_TIMEOUT' | null;
+              | 'PARSE_ERROR'
+              | 'WORKER_ERROR'
+              | 'QUEUE_TIMEOUT'
+              | null;
             /** @enum {string|null} */
             measuredTarget: 'ORIGINAL' | 'REPAIRED' | null;
             /** @enum {string|null} */
@@ -2969,7 +3097,10 @@ export interface operations {
             notice: {
               /** @enum {string} */
               code:
-                'SLOW' | 'ANALYSIS_FAILED' | 'PARSE_ERROR' | 'REPAIR_FAILED';
+                | 'SLOW'
+                | 'ANALYSIS_FAILED'
+                | 'PARSE_ERROR'
+                | 'REPAIR_FAILED';
               message: string;
             } | null;
             canRetry: boolean;
@@ -3104,7 +3235,10 @@ export interface operations {
             attempts: number | null;
             /** @enum {string|null} */
             failureReason:
-              'PARSE_ERROR' | 'WORKER_ERROR' | 'QUEUE_TIMEOUT' | null;
+              | 'PARSE_ERROR'
+              | 'WORKER_ERROR'
+              | 'QUEUE_TIMEOUT'
+              | null;
             /** @enum {string|null} */
             measuredTarget: 'ORIGINAL' | 'REPAIRED' | null;
             /** @enum {string|null} */
@@ -3124,7 +3258,10 @@ export interface operations {
             notice: {
               /** @enum {string} */
               code:
-                'SLOW' | 'ANALYSIS_FAILED' | 'PARSE_ERROR' | 'REPAIR_FAILED';
+                | 'SLOW'
+                | 'ANALYSIS_FAILED'
+                | 'PARSE_ERROR'
+                | 'REPAIR_FAILED';
               message: string;
             } | null;
             canRetry: boolean;
@@ -3510,7 +3647,11 @@ export interface operations {
                   analysis: {
                     /** @enum {string|null} */
                     status:
-                      'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED' | null;
+                      | 'QUEUED'
+                      | 'RUNNING'
+                      | 'SUCCEEDED'
+                      | 'FAILED'
+                      | null;
                   };
                   /** @enum {string} */
                   calcStatus: 'COMPUTED' | 'NOT_COMPUTED';
@@ -5195,6 +5336,96 @@ export interface operations {
       };
     };
   };
+  QuoteIntakeController_replaceFile: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description 비회원 세션 사용 시 XMLHttpRequest 필수 */
+        'X-Requested-With'?: string;
+      };
+      path: {
+        quoteNo: string;
+        itemNo: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          fileId: string;
+        };
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            quoteNo: string;
+            status: string;
+            requestText: string | null;
+            customerNote: string | null;
+            /** Format: date */
+            requestedDueDate: string | null;
+            needsReview: boolean;
+            baseVersion: string;
+            items: {
+              itemNo: number;
+              file: {
+                fileId: string;
+                name: string;
+              };
+              options: {
+                materialCode: string | null;
+                quantity: number | null;
+                finishCodes: string[];
+                layerHeightMm: number | null;
+              };
+              draftOptions: {
+                materialCode: string | null;
+                quantity: number | null;
+                finishCodes: string[];
+                layerHeightMm: number | null;
+              } | null;
+            }[];
+            specFile: {
+              fileId: string;
+              /** @description 파일 이름. 없으면 공개 id */
+              name: string;
+              /** @description 이 사양서로 성공한 해석이 있음. false면 견적 받기가 운영자 검토(KEYWORD)로 간다 */
+              interpreted: boolean;
+            } | null;
+            interpretation: {
+              round: number;
+              maxRounds: number | null;
+              questions: string[];
+              manualInputRequired: boolean;
+              stale: boolean;
+              baseVersion: string | null;
+              inProgress: boolean;
+              roundLimitReached: boolean;
+            } | null;
+          };
+        };
+      };
+      /** @description 소유한 견적·파일 또는 활성 품목 없음 */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description QUOTE_NOT_EDITABLE · FILE_NOT_READY */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
   QuoteIntakeController_removeItem: {
     parameters: {
       query?: never;
@@ -5779,7 +6010,10 @@ export interface operations {
                   createdAt: string;
                   /** @enum {string} */
                   paymentStatus:
-                    'UNPAID' | 'PAID' | 'REFUND_REQUESTED' | 'REFUNDED';
+                    | 'UNPAID'
+                    | 'PAID'
+                    | 'REFUND_REQUESTED'
+                    | 'REFUNDED';
                   chargeAmount: number;
                   currency: string;
                   /**
@@ -6920,7 +7154,10 @@ export interface operations {
                 unit: 'MM';
                 /** @enum {string} */
                 paymentStatus:
-                  'UNPAID' | 'PAID' | 'REFUND_REQUESTED' | 'REFUNDED';
+                  | 'UNPAID'
+                  | 'PAID'
+                  | 'REFUND_REQUESTED'
+                  | 'REFUNDED';
                 chargeAmount: number;
                 currency: string;
                 /**
@@ -9548,7 +9785,10 @@ export interface operations {
                 status: 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED';
                 /** @enum {string|null} */
                 failureReason:
-                  'PARSE_ERROR' | 'WORKER_ERROR' | 'QUEUE_TIMEOUT' | null;
+                  | 'PARSE_ERROR'
+                  | 'WORKER_ERROR'
+                  | 'QUEUE_TIMEOUT'
+                  | null;
                 error: string | null;
               } | null;
               /**
@@ -11288,7 +11528,12 @@ export interface operations {
                     op: 'HOLE';
                     /** @enum {string} */
                     face?:
-                      'TOP' | 'BOTTOM' | 'FRONT' | 'BACK' | 'LEFT' | 'RIGHT';
+                      | 'TOP'
+                      | 'BOTTOM'
+                      | 'FRONT'
+                      | 'BACK'
+                      | 'LEFT'
+                      | 'RIGHT';
                     diameterMm: number;
                     depthMm?: number;
                     through?: boolean;
@@ -11302,7 +11547,12 @@ export interface operations {
                     op: 'KEYRING_LOOP';
                     /** @enum {string} */
                     face?:
-                      'TOP' | 'BOTTOM' | 'FRONT' | 'BACK' | 'LEFT' | 'RIGHT';
+                      | 'TOP'
+                      | 'BOTTOM'
+                      | 'FRONT'
+                      | 'BACK'
+                      | 'LEFT'
+                      | 'RIGHT';
                     holeDiameterMm?: number;
                     bandThicknessMm?: number;
                   }
@@ -11589,7 +11839,12 @@ export interface operations {
                     op: 'HOLE';
                     /** @enum {string} */
                     face?:
-                      'TOP' | 'BOTTOM' | 'FRONT' | 'BACK' | 'LEFT' | 'RIGHT';
+                      | 'TOP'
+                      | 'BOTTOM'
+                      | 'FRONT'
+                      | 'BACK'
+                      | 'LEFT'
+                      | 'RIGHT';
                     diameterMm: number;
                     depthMm?: number;
                     through?: boolean;
@@ -11603,7 +11858,12 @@ export interface operations {
                     op: 'KEYRING_LOOP';
                     /** @enum {string} */
                     face?:
-                      'TOP' | 'BOTTOM' | 'FRONT' | 'BACK' | 'LEFT' | 'RIGHT';
+                      | 'TOP'
+                      | 'BOTTOM'
+                      | 'FRONT'
+                      | 'BACK'
+                      | 'LEFT'
+                      | 'RIGHT';
                     holeDiameterMm?: number;
                     bandThicknessMm?: number;
                   }
@@ -11871,7 +12131,12 @@ export interface operations {
                     op: 'HOLE';
                     /** @enum {string} */
                     face?:
-                      'TOP' | 'BOTTOM' | 'FRONT' | 'BACK' | 'LEFT' | 'RIGHT';
+                      | 'TOP'
+                      | 'BOTTOM'
+                      | 'FRONT'
+                      | 'BACK'
+                      | 'LEFT'
+                      | 'RIGHT';
                     diameterMm: number;
                     depthMm?: number;
                     through?: boolean;
@@ -11885,7 +12150,12 @@ export interface operations {
                     op: 'KEYRING_LOOP';
                     /** @enum {string} */
                     face?:
-                      'TOP' | 'BOTTOM' | 'FRONT' | 'BACK' | 'LEFT' | 'RIGHT';
+                      | 'TOP'
+                      | 'BOTTOM'
+                      | 'FRONT'
+                      | 'BACK'
+                      | 'LEFT'
+                      | 'RIGHT';
                     holeDiameterMm?: number;
                     bandThicknessMm?: number;
                   }
@@ -12077,7 +12347,12 @@ export interface operations {
                     op: 'HOLE';
                     /** @enum {string} */
                     face?:
-                      'TOP' | 'BOTTOM' | 'FRONT' | 'BACK' | 'LEFT' | 'RIGHT';
+                      | 'TOP'
+                      | 'BOTTOM'
+                      | 'FRONT'
+                      | 'BACK'
+                      | 'LEFT'
+                      | 'RIGHT';
                     diameterMm: number;
                     depthMm?: number;
                     through?: boolean;
@@ -12091,7 +12366,12 @@ export interface operations {
                     op: 'KEYRING_LOOP';
                     /** @enum {string} */
                     face?:
-                      'TOP' | 'BOTTOM' | 'FRONT' | 'BACK' | 'LEFT' | 'RIGHT';
+                      | 'TOP'
+                      | 'BOTTOM'
+                      | 'FRONT'
+                      | 'BACK'
+                      | 'LEFT'
+                      | 'RIGHT';
                     holeDiameterMm?: number;
                     bandThicknessMm?: number;
                   }
@@ -12348,7 +12628,12 @@ export interface operations {
                     op: 'HOLE';
                     /** @enum {string} */
                     face?:
-                      'TOP' | 'BOTTOM' | 'FRONT' | 'BACK' | 'LEFT' | 'RIGHT';
+                      | 'TOP'
+                      | 'BOTTOM'
+                      | 'FRONT'
+                      | 'BACK'
+                      | 'LEFT'
+                      | 'RIGHT';
                     diameterMm: number;
                     depthMm?: number;
                     through?: boolean;
@@ -12362,7 +12647,12 @@ export interface operations {
                     op: 'KEYRING_LOOP';
                     /** @enum {string} */
                     face?:
-                      'TOP' | 'BOTTOM' | 'FRONT' | 'BACK' | 'LEFT' | 'RIGHT';
+                      | 'TOP'
+                      | 'BOTTOM'
+                      | 'FRONT'
+                      | 'BACK'
+                      | 'LEFT'
+                      | 'RIGHT';
                     holeDiameterMm?: number;
                     bandThicknessMm?: number;
                   }
@@ -13379,6 +13669,71 @@ export interface operations {
       };
     };
   };
+  PublicExhibitsController_list: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description 작품 목록: 번호·제목·사진 주소·주문 가능 여부 (로그인 없음) */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @description 숨긴 작품 빼고 번호순 */
+            items: {
+              number: number;
+              title: string;
+              artist: string | null;
+              /** @description 5분짜리 사진 주소. 사진을 아직 안 올렸으면 null */
+              imageUrl: string | null;
+              /** @description 숨기지 않음·모델·기본 조건·저작권 확인이 다 있으면 true */
+              orderable: boolean;
+            }[];
+          };
+        };
+      };
+      /** @description RATE_LIMITED */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description STORAGE_UNAVAILABLE */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
   PublicExhibitsController_find: {
     parameters: {
       query?: never;
@@ -13388,7 +13743,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description 번호로 작품 설명·음성 재생 주소 (로그인 없음) */
+      /** @description 번호로 작품 설명·음성·사진·3D 모델(mm) 주소와 주문 가능 여부 (로그인 없음) */
       200: {
         headers: {
           [name: string]: unknown;
@@ -13397,9 +13752,18 @@ export interface operations {
           'application/json': {
             number: number;
             title: string;
+            artist: string | null;
             description: string;
             /** @description 5분짜리 재생 주소. 음성을 아직 안 올렸으면 null */
             audioUrl: string | null;
+            /** @description 5분짜리 사진 주소. 사진을 아직 안 올렸으면 null */
+            imageUrl: string | null;
+            /** @description 5분짜리 3D 모델 주소(mm). 모델이 없거나 저작권 확인(rightsConfirmedAt) 전이면 null */
+            modelUrl: string | null;
+            /** @enum {string|null} */
+            modelFormat: 'STL' | 'OBJ' | null;
+            /** @description 숨기지 않음·모델·기본 조건·저작권 확인이 다 있으면 true */
+            orderable: boolean;
           };
         };
       };
@@ -13473,6 +13837,190 @@ export interface operations {
       };
     };
   };
+  PublicExhibitsController_quote: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description 운영자 기본 조건(수량 1)으로 DRAFT 견적 생성. 모델은 본인 파일로 복사돼 분석된다. 응답은 POST /quotes와 같음 */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            quoteNo: string;
+            status: string;
+            requestText: string | null;
+            customerNote: string | null;
+            /** Format: date */
+            requestedDueDate: string | null;
+            needsReview: boolean;
+            baseVersion: string;
+            items: {
+              itemNo: number;
+              file: {
+                fileId: string;
+                name: string;
+              };
+              options: {
+                materialCode: string | null;
+                quantity: number | null;
+                finishCodes: string[];
+                layerHeightMm: number | null;
+              };
+              draftOptions: {
+                materialCode: string | null;
+                quantity: number | null;
+                finishCodes: string[];
+                layerHeightMm: number | null;
+              } | null;
+            }[];
+            specFile: {
+              fileId: string;
+              /** @description 파일 이름. 없으면 공개 id */
+              name: string;
+              /** @description 이 사양서로 성공한 해석이 있음. false면 견적 받기가 운영자 검토(KEYWORD)로 간다 */
+              interpreted: boolean;
+            } | null;
+            interpretation: {
+              round: number;
+              maxRounds: number | null;
+              questions: string[];
+              manualInputRequired: boolean;
+              stale: boolean;
+              baseVersion: string | null;
+              inProgress: boolean;
+              roundLimitReached: boolean;
+            } | null;
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED · MATERIAL_FINISH_INCOMPATIBLE (단가 정책이 바뀌어 기본 조건이 맞지 않음) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED (비회원 불가) */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN (고객만) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND (없거나 숨긴 번호) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description EXHIBIT_NOT_ORDERABLE (모델·기본 조건·저작권 확인이 없음) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description RATE_LIMITED (견적 한도) */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description STORAGE_UNAVAILABLE */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
   AdminExhibitsController_list: {
     parameters: {
       query?: never;
@@ -13494,8 +14042,21 @@ export interface operations {
               exhibitId: string;
               number: number;
               title: string;
+              artist: string | null;
               description: string;
               hasAudio: boolean;
+              hasImage: boolean;
+              hasModel: boolean;
+              quoteDefaults: {
+                materialCode: string;
+                finishCodes: string[];
+                layerHeightMm: number | null;
+              } | null;
+              rightsNote: string | null;
+              /** Format: date-time */
+              rightsConfirmedAt: string | null;
+              /** @description 숨기지 않음·모델·기본 조건·저작권 확인이 다 있으면 true */
+              orderable: boolean;
               hidden: boolean;
               /** Format: date-time */
               updatedAt: string;
@@ -13551,6 +14112,8 @@ export interface operations {
         'application/json': {
           number: number;
           title: string;
+          /** @description 작가. 작자 미상이면 null */
+          artist?: string | null;
           description: string;
         };
       };
@@ -13566,8 +14129,21 @@ export interface operations {
             exhibitId: string;
             number: number;
             title: string;
+            artist: string | null;
             description: string;
             hasAudio: boolean;
+            hasImage: boolean;
+            hasModel: boolean;
+            quoteDefaults: {
+              materialCode: string;
+              finishCodes: string[];
+              layerHeightMm: number | null;
+            } | null;
+            rightsNote: string | null;
+            /** Format: date-time */
+            rightsConfirmedAt: string | null;
+            /** @description 숨기지 않음·모델·기본 조건·저작권 확인이 다 있으면 true */
+            orderable: boolean;
             hidden: boolean;
             /** Format: date-time */
             updatedAt: string;
@@ -13658,14 +14234,29 @@ export interface operations {
         'application/json': {
           number?: number;
           title?: string;
+          /** @description 작가. 작자 미상이면 null */
+          artist?: string | null;
           description?: string;
           /** @description true면 숨김, false면 다시 보임 */
           hidden?: boolean;
+          /** @description 주문하기의 기본 견적 조건(수량 1). 지금 단가 정책으로 검사. null이면 주문을 막는다 */
+          quoteDefaults?: {
+            materialCode: string;
+            /** @default [] */
+            finishCodes?: string[];
+            /**
+             * @description null이면 장비 기본값
+             * @default null
+             */
+            layerHeightMm?: number | null;
+          } | null;
+          /** @description 저작권 확인 근거. 적으면 확인 시각을 기록하고, null이면 확인을 취소해 주문을 막는다 */
+          rightsNote?: string | null;
         };
       };
     };
     responses: {
-      /** @description 번호·제목·설명 수정, 숨기기·다시 보이기 (보낸 값만) */
+      /** @description 번호·제목·설명·기본 견적 조건·저작권 확인 수정, 숨기기·다시 보이기 (보낸 값만) */
       200: {
         headers: {
           [name: string]: unknown;
@@ -13675,15 +14266,28 @@ export interface operations {
             exhibitId: string;
             number: number;
             title: string;
+            artist: string | null;
             description: string;
             hasAudio: boolean;
+            hasImage: boolean;
+            hasModel: boolean;
+            quoteDefaults: {
+              materialCode: string;
+              finishCodes: string[];
+              layerHeightMm: number | null;
+            } | null;
+            rightsNote: string | null;
+            /** Format: date-time */
+            rightsConfirmedAt: string | null;
+            /** @description 숨기지 않음·모델·기본 조건·저작권 확인이 다 있으면 true */
+            orderable: boolean;
             hidden: boolean;
             /** Format: date-time */
             updatedAt: string;
           };
         };
       };
-      /** @description VALIDATION_FAILED */
+      /** @description VALIDATION_FAILED · MATERIAL_FINISH_INCOMPATIBLE (기본 조건이 지금 정책에 맞지 않음) */
       400: {
         headers: {
           [name: string]: unknown;
@@ -13783,7 +14387,7 @@ export interface operations {
       content: {
         'application/json': {
           /**
-           * @description MP3만
+           * @description 20MB 이하 MP3
            * @enum {string}
            */
           contentType: 'audio/mpeg';
@@ -13802,14 +14406,14 @@ export interface operations {
             /** @description PUT 뒤 complete에 그대로 보낸다 */
             uploadKey: string;
             uploadUrl: string;
-            /** @enum {string} */
-            contentType: 'audio/mpeg';
+            /** @description PUT에 그대로 쓸 Content-Type */
+            contentType: string;
             /** Format: date-time */
             expiresAt: string;
           };
         };
       };
-      /** @description VALIDATION_FAILED (MP3가 아님) */
+      /** @description VALIDATION_FAILED (허용 형식이 아님) */
       400: {
         headers: {
           [name: string]: unknown;
@@ -13930,7 +14534,7 @@ export interface operations {
       };
     };
     responses: {
-      /** @description 올린 음성을 확인하고 작품에 연결 (이전 음성은 교체) */
+      /** @description 올린 음성을(를) 확인하고 작품에 연결 (이전 파일은 교체) */
       200: {
         headers: {
           [name: string]: unknown;
@@ -13940,8 +14544,645 @@ export interface operations {
             exhibitId: string;
             number: number;
             title: string;
+            artist: string | null;
             description: string;
             hasAudio: boolean;
+            hasImage: boolean;
+            hasModel: boolean;
+            quoteDefaults: {
+              materialCode: string;
+              finishCodes: string[];
+              layerHeightMm: number | null;
+            } | null;
+            rightsNote: string | null;
+            /** Format: date-time */
+            rightsConfirmedAt: string | null;
+            /** @description 숨기지 않음·모델·기본 조건·저작권 확인이 다 있으면 true */
+            orderable: boolean;
+            hidden: boolean;
+            /** Format: date-time */
+            updatedAt: string;
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED · UNSUPPORTED_FILE_FORMAT */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description UPLOAD_NOT_FOUND (PUT이 끝나지 않음) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FILE_TOO_LARGE */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description STORAGE_UNAVAILABLE */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  AdminExhibitsController_imageUrl: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        exhibitId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /**
+           * @description 10MB 이하 JPEG·PNG·WebP
+           * @enum {string}
+           */
+          contentType: 'image/jpeg' | 'image/png' | 'image/webp';
+          sizeBytes: number;
+        };
+      };
+    };
+    responses: {
+      /** @description 서명 PUT URL(5분). PUT의 Content-Type은 image/jpeg·image/png·image/webp */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @description PUT 뒤 complete에 그대로 보낸다 */
+            uploadKey: string;
+            uploadUrl: string;
+            /** @description PUT에 그대로 쓸 Content-Type */
+            contentType: string;
+            /** Format: date-time */
+            expiresAt: string;
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED (허용 형식이 아님) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FILE_TOO_LARGE (10MB 초과) */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description STORAGE_UNAVAILABLE */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  AdminExhibitsController_completeImage: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        exhibitId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          uploadKey: string;
+        };
+      };
+    };
+    responses: {
+      /** @description 올린 사진을(를) 확인하고 작품에 연결 (이전 파일은 교체) */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            exhibitId: string;
+            number: number;
+            title: string;
+            artist: string | null;
+            description: string;
+            hasAudio: boolean;
+            hasImage: boolean;
+            hasModel: boolean;
+            quoteDefaults: {
+              materialCode: string;
+              finishCodes: string[];
+              layerHeightMm: number | null;
+            } | null;
+            rightsNote: string | null;
+            /** Format: date-time */
+            rightsConfirmedAt: string | null;
+            /** @description 숨기지 않음·모델·기본 조건·저작권 확인이 다 있으면 true */
+            orderable: boolean;
+            hidden: boolean;
+            /** Format: date-time */
+            updatedAt: string;
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED · UNSUPPORTED_FILE_FORMAT */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description UPLOAD_NOT_FOUND (PUT이 끝나지 않음) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FILE_TOO_LARGE */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description STORAGE_UNAVAILABLE */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  AdminExhibitsController_modelUrl: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        exhibitId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /**
+           * @description 100MB 이하 STL·OBJ
+           * @enum {string}
+           */
+          contentType: 'model/stl' | 'model/obj';
+          sizeBytes: number;
+        };
+      };
+    };
+    responses: {
+      /** @description 서명 PUT URL(5분). PUT의 Content-Type은 model/stl·model/obj (mm, 출력 크기 그대로) */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @description PUT 뒤 complete에 그대로 보낸다 */
+            uploadKey: string;
+            uploadUrl: string;
+            /** @description PUT에 그대로 쓸 Content-Type */
+            contentType: string;
+            /** Format: date-time */
+            expiresAt: string;
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED (허용 형식이 아님) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FILE_TOO_LARGE (100MB 초과) */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description STORAGE_UNAVAILABLE */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  AdminExhibitsController_completeModel: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        exhibitId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          uploadKey: string;
+        };
+      };
+    };
+    responses: {
+      /** @description 올린 3D 모델을(를) 확인하고 작품에 연결 (이전 파일은 교체) */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            exhibitId: string;
+            number: number;
+            title: string;
+            artist: string | null;
+            description: string;
+            hasAudio: boolean;
+            hasImage: boolean;
+            hasModel: boolean;
+            quoteDefaults: {
+              materialCode: string;
+              finishCodes: string[];
+              layerHeightMm: number | null;
+            } | null;
+            rightsNote: string | null;
+            /** Format: date-time */
+            rightsConfirmedAt: string | null;
+            /** @description 숨기지 않음·모델·기본 조건·저작권 확인이 다 있으면 true */
+            orderable: boolean;
             hidden: boolean;
             /** Format: date-time */
             updatedAt: string;
