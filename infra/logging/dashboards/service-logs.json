@@ -98,7 +98,7 @@
         "sort": 1,
         "multi": true,
         "includeAll": true,
-        "allValue": "backend|frontend|analysis-worker|nl3d-worker",
+        "allValue": "backend|frontend|analysis-worker|nl3d-worker|nl3d-gpu-worker",
         "current": {
           "text": "All",
           "value": "$__all"
@@ -106,7 +106,7 @@
         "options": [],
         "hide": 0,
         "skipUrlSync": false,
-        "regex": "/^(backend|frontend|analysis-worker|nl3d-worker)$/"
+        "regex": "/^(backend|frontend|analysis-worker|nl3d-worker|nl3d-gpu-worker)$/"
       },
       {
         "name": "level",

@@ -217,6 +217,8 @@ try {
     fs.mkdirSync(scripts, { recursive: true });
     fs.writeFileSync(path.join(scripts, 'fixture.sh'), syntax);
     fs.writeFileSync(path.join(scripts, 'test-fixture.py'), 'fixture');
+    fs.mkdirSync(path.join(work, 'infra/logging'), { recursive: true });
+    fs.writeFileSync(path.join(work, 'infra/logging/run-gpu-collector.sh'), 'true\n');
     fs.writeFileSync(
       path.join(scripts, 'test-runner-metrics-integration.sh'),
       '#!/usr/bin/env bash\nexit "${MOCK_RUNNER_METRICS_EXIT:-0}"\n',

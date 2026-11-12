@@ -2,11 +2,27 @@
     auto_https disable_redirects
 }
 
-{$LOGS_DOMAIN} {
+{$LOGS_DOMAIN} {$GRAFANA_DOMAIN} {
     tls {
         issuer acme {
             disable_http_challenge
         }
+    }
+    @gpu_logs_ingest {
+        method POST
+        path /gpu-logs/loki/api/v1/push
+    }
+    handle @gpu_logs_ingest {
+        basic_auth {
+            import /etc/caddy/gpu-logs-auth.caddy
+        }
+        rewrite * /loki/api/v1/push
+        reverse_proxy loki:3100 {
+            header_up -Authorization
+        }
+    }
+    handle /gpu-logs/* {
+        respond 404
     }
     @runner_metrics_ingest {
         method POST
