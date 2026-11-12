@@ -161,15 +161,6 @@
     outline-offset: 2px;
   }
   /*
-   * 마우스 · 터치로 누른 뒤 스크립트가 옮긴 포커스(확인 창 '취소', 처리 중 뒤 '삭제하기', 409 뒤 '닫기' 등)에는 버튼 · 링크의 선을 숨긴다.
-   * 키를 누르면 data-input이 keyboard로 바뀌어 선이 다시 보인다(InputModalitySync, docs/ui-rules.md 10.1).
-   * 투명 선이라 고대비(강제 색) 모드에서는 그대로 보인다. 입력 칸은 누른 곳에 쓰므로 그대로 둔다
-   */
-  :root[data-input='pointer']
-    :is(button, a, [role='button'], [role='tab'], summary):focus-visible {
-    outline-color: transparent;
-  }
-  /*
    * 날짜 칸은 Tab이 칸 안의 연도 · 월 · 일 · 달력 단추를 차례로 돈다. 달력 단추에 가면 칸이 :focus · :focus-visible에서 빠져
    * 칸의 포커스 선이 사라지므로, 칸 안 어디에 있든(:focus-within) 그린다 (08 기간, 02 희망 수령일).
    * 입력 칸처럼 바깥에 띄우지 않고 테두리 자리를 2px로 바꾼다(테두리 + 안쪽 1px, docs/ui-rules.md 2.21, S15P31D110-380)
@@ -195,4 +186,17 @@
       scroll-behavior: auto !important;
     }
   }
+}
+
+/*
+ * 마우스 · 터치로 누른 뒤 스크립트가 옮긴 포커스(확인 창 '취소', 처리 중 뒤 '삭제하기', 409 뒤 '닫기', 08 버린 뒤 다음 견적번호 등)에는
+ * 버튼 · 링크의 선을 숨긴다. 키를 누르면 data-input이 keyboard로 바뀌어 선이 다시 보인다(InputModalitySync, docs/ui-rules.md 10.1).
+ * 층(@layer) 밖에 두어 선 색을 유틸리티(focus-visible:outline-ring 등)로 정한 곳도 덮고, 줄 전체를 덮는 링크처럼 ::after에 그린 선도 덮는다.
+ * 투명 선이라 고대비(강제 색) 모드에서는 그대로 보인다. 입력 칸은 누른 곳에 쓰므로 그대로 둔다
+ */
+:root[data-input='pointer']
+  :is(button, a, [role='button'], [role='tab'], summary):focus-visible,
+:root[data-input='pointer']
+  :is(button, a, [role='button'], [role='tab'], summary):focus-visible::after {
+  outline-color: transparent;
 }
