@@ -135,6 +135,7 @@
   html {
     @apply font-sans;
     color-scheme: light;
+    scrollbar-gutter: stable;
   }
   html[data-theme='dark'] {
     color-scheme: dark;
