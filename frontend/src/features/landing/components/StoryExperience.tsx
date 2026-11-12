@@ -155,6 +155,8 @@ export function StoryExperience() {
     const stops = () => stopsY(section.current, stage.current);
     let lockUntil = 0,
       lastWheel = 0,
+      prevWheel = 0,
+      pushed = 0,
       stepped = false,
       touchY: number | null = null,
       touchFree = false,
@@ -184,19 +186,40 @@ export function StoryExperience() {
     };
     const onWheel = (e: WheelEvent) => {
       if (e.ctrlKey || Math.abs(e.deltaY) < Math.abs(e.deltaX)) return;
-      const now = performance.now();
-      // 160ms 넘게 쉬면 새 손짓으로 본다. 한 손짓(관성 포함)은 장면 하나만 넘긴다.
-      if (now - lastWheel > 160) stepped = false;
+      const now = performance.now(),
+        unit =
+          e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1,
+        amount = Math.abs(e.deltaY * unit);
+      // 160ms 넘게 쉬면 새 손짓으로 본다.
+      if (now - lastWheel > 160) {
+        stepped = false;
+        prevWheel = 0;
+        pushed = 0;
+      }
+      // 트랙패드 관성은 값이 점점 작아진다. 손을 뗀 뒤 남은 움직임으로 장면을 더 넘기지 않는다.
+      const coasting =
+        amount < prevWheel || (amount === prevWheel && amount < 40);
       lastWheel = now;
-      if (stepped) return e.preventDefault();
-      const unit =
-        e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1;
-      const top = targetFor(
-        e.deltaY > 0 ? 1 : -1,
-        Math.abs(e.deltaY * unit),
-      );
-      if (top === null) return;
+      prevWheel = amount;
+      const busy = now < lockUntil,
+        top = targetFor(e.deltaY > 0 ? 1 : -1, amount);
+      if (top === null) {
+        // 06으로 넘긴 손짓의 남은 움직임은 삼켜 06에 머문다. 계속 굴리면 아래로 내려간다.
+        if (stepped && (busy || coasting)) e.preventDefault();
+        return;
+      }
       e.preventDefault();
+      if (busy) {
+        pushed = 0;
+        return;
+      }
+      // 계속 굴리는 중이면 앞 장면으로 다 옮겨 간 뒤 다음 장면으로 이어 넘긴다.
+      if (stepped) {
+        if (coasting) return;
+        pushed += amount;
+        if (pushed < 100) return;
+      }
+      pushed = 0;
       jump(top);
     };
     const onTouchStart = (e: TouchEvent) => {
