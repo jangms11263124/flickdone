@@ -120,8 +120,8 @@ export function acceptModelJob(jobId: string, fileName?: string) {
 }
 
 /**
- * 견적 품목의 파일을 다 만든 결과 파일로 바꾼다 (BE 요청 제안, S15P31D110-235 '견적에 수정 N 쓰기').
- * 품목 번호 · 조건은 그대로 두고 다시 분석 · 계산한다. 아직 BE에 없어 화면은 '견적에 수정 N 쓰기 · 준비 중'으로 두고 부르지 않는다
+ * DRAFT 견적 품목의 파일을 바꾼다. 단위 변경은 원본을 새 단위로 올린 뒤 연결한다.
+ * 품목 번호 · 조건은 그대로 두고 새 파일의 분석 결과로 다시 계산한다.
  */
 export function replaceQuoteItemFile(
   quoteNo: string,

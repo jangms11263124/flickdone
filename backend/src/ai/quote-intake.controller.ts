@@ -7,6 +7,7 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  Put,
   Req,
 } from '@nestjs/common';
 import {
@@ -23,6 +24,7 @@ import {
   commonPatchSchema,
   interpretSchema,
   itemCreateSchema,
+  itemFileSchema,
   optionPatchSchema,
   quoteCreateSchema,
   interpretResponseSchema,
@@ -68,6 +70,32 @@ export class QuoteIntakeController {
     @Body() body: unknown,
   ) {
     return this.intake.addItem(request, quoteNo, body);
+  }
+
+  @Put(':quoteNo/items/:itemNo/file')
+  @ApiOperation({
+    summary: 'DRAFT 품목의 파일 교체, 품목 번호와 제작 조건 유지',
+  })
+  @ApiBody({ schema: openApiSchema(itemFileSchema) })
+  @ApiResponse({
+    status: 200,
+    schema: openApiSchema(quoteResponseSchema, 'output'),
+  })
+  @ApiResponse({
+    status: 404,
+    description: '소유한 견적·파일 또는 활성 품목 없음',
+  })
+  @ApiResponse({
+    status: 409,
+    description: 'QUOTE_NOT_EDITABLE · FILE_NOT_READY',
+  })
+  replaceFile(
+    @Req() request: Request,
+    @Param('quoteNo') quoteNo: string,
+    @Param('itemNo', ParseIntPipe) itemNo: number,
+    @Body() body: unknown,
+  ) {
+    return this.intake.replaceItemFile(request, quoteNo, itemNo, body);
   }
 
   @Delete(':quoteNo/items/:itemNo')

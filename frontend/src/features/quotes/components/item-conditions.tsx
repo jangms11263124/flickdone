@@ -7,7 +7,6 @@ import { DatePicker } from '@/components/ui/date-picker';
 import { Field } from '@/components/ui/field';
 import { MiddleTruncate } from '@/components/ui/middle-truncate';
 import { formatQuantity } from '@/lib/format';
-import { formatDate } from '@/lib/format-date';
 import { PHONE_QUERY, useMediaQuery } from '@/shared/hooks/use-media-query';
 import type { Finish, Material } from '../api/catalog-api';
 import type { DraftQuoteItem, ItemOptionsPatch } from '../api/quotes-api';
@@ -29,7 +28,6 @@ type ItemConditionsProps = {
   materials: Material[];
   finishes: Finish[];
   dueDate: string | null;
-  expectedDueDate?: string | null;
   onChange: (patch: ItemOptionsPatch) => void;
   onDueDateChange: (date: string | null) => void;
   /** 파일이 둘 이상일 때만: 지금 조건을 모든 파일에 (docs/screens.md 5장 6번) */
@@ -64,7 +62,6 @@ export function ItemConditions({
   materials,
   finishes,
   dueDate,
-  expectedDueDate,
   onChange,
   onDueDateChange,
   onApplyToAll,
@@ -110,26 +107,6 @@ export function ItemConditions({
           materials={materials}
           finishes={finishes}
         />
-      )}
-
-      {expectedDueDate && (
-        <section
-          aria-label="예상 납기"
-          role="status"
-          className="grid gap-1 rounded-card bg-secondary p-3"
-        >
-          <p className="text-label text-muted-foreground">
-            현재 제작 조건 기준 예상 납기
-          </p>
-          <p className="text-title font-semibold tabular-nums">
-            {formatDate(expectedDueDate)}
-          </p>
-          {dueDate && expectedDueDate > dueDate && (
-            <p className="text-caption text-warning">
-              희망 수령일에 맞추려면 운영자의 일정 확인이 필요해요
-            </p>
-          )}
-        </section>
       )}
 
       <MaterialRows

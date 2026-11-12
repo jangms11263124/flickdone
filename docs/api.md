@@ -657,6 +657,12 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 
 **에러**: `400 VALIDATION_FAILED` (품목 번호 99 초과, 사양서 파일) · `400 MATERIAL_FINISH_INCOMPATIBLE` (`details.itemNo`) · `409 QUOTE_NOT_EDITABLE` · `409 FILE_NOT_READY` · `422 FILE_INVALID` · `410 FILE_DELETED` · `503 AI_POLICY_NOT_CONFIGURED` (재질·검토 설정·기본 장비 없음)
 
+### `PUT /quotes/{quoteNo}/items/{itemNo}/file` — 품목 파일 교체
+
+`DRAFT`의 소유자만 사용한다. 요청 `{ "fileId": "fil_..." }`는 본인이 업로드 완료한 MODEL 파일이어야 한다. 품목 번호와 제작 조건을 유지하고 파일 연결만 원자적으로 바꾼다. 성공 `200`은 접수용 견적 전체다. 기존 파일과 확정 리비전은 보존하며 새 파일의 분석 결과로 미리보기·금액을 다시 계산한다. 다른 소유자의 견적·파일 또는 제거된 품목은 `404`, 확정된 견적은 `409 QUOTE_NOT_EDITABLE`이다.
+
+제작 조건 화면의 파일 단위 변경은 원본 바이트를 선택한 단위로 새로 업로드한 뒤 이 API로 연결한다. 업로드나 연결에 실패하면 기존 품목을 유지한다. 파일 자체의 단위는 등록 후 불변이다.
+
 ### `PATCH /quotes/{quoteNo}/items/{itemNo}` — 품목 옵션 수정
 
 재질·수량·후공정·레이어 두께를 바꾼다. 마스터에 없는 재질·후공정은 `requestedMaterialText`·`requestedFinishText`로 보낸다. `DRAFT`에서만.

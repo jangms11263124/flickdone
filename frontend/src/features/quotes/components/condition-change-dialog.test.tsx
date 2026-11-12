@@ -358,7 +358,7 @@ describe('조건 바꾸기 대화상자 (05-2)', () => {
     expect(
       (
         await within(dialog).findByText(
-          '지금보다 2,280원 올라요',
+          '기존 견적보다 2,280원 비싸져요',
           {},
           AFTER_ESTIMATE,
         )

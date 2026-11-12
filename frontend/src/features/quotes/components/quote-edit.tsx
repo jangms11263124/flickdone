@@ -22,6 +22,7 @@ import { useSessionStore } from '@/features/auth/stores/session-store';
 import { loginHref } from '@/features/auth/utils/login-redirect';
 import { ModelDropZone } from '@/features/files/components/model-drop-zone';
 import { UnitField } from '@/features/files/components/unit-field';
+import { FileUnitField } from './file-unit-field';
 import { UploadChips } from '@/features/files/components/upload-chips';
 import { UploadList } from '@/features/files/components/upload-list';
 import { UploadStage } from '@/features/files/components/upload-stage';
@@ -250,6 +251,7 @@ function QuoteEditBody({
   const [materialPrices] = useState<MaterialPriceCache>(() => new Map());
   // 첫 화면에서 고른 단위를 이어 쓴다 (docs/screens.md 5장 36번)
   const unit = useUploadUnit();
+  const [unitChanging, setUnitChanging] = useState(false);
   // 아래 바 금액 자세히 (좁은 화면에서는 아래 바를 펼친다)
   const [detailOpen, setDetailOpen] = useState(false);
   // 고객이 고른 탭. 고르기 전에는 나눌 대화가 있으면 AI 대화, 없으면 제작 조건
@@ -473,7 +475,8 @@ function QuoteEditBody({
   const gate = useFinalizeGate(estimate, draft.finalize);
   // AI가 글을 읽는 동안에도 조건 · 파일을 잠근다. 그사이 견적이 바뀌면 서버가 결과를 버리고(stale) 회차만 쓰며,
   // 마지막 회차면 운영자 확인으로 고정된다 (docs/screens.md 5장 22번)
-  const locked = draft.finalizing || gate.checking || ai.interpreting;
+  const locked =
+    draft.finalizing || gate.checking || ai.interpreting || unitChanging;
   // 해석 중에 판이 바뀌지 않게, 판을 바꾸는 일(저장 · 파일 올리기 · 파일 분석)이 끝난 뒤에 보낸다.
   // 분석이 끝나면 서버가 품목에 크기(bboxMm)를 넣어 판이 바뀐다 (docs/screens.md 5장 22번). 그동안 보낸 글은 들고 있다가 보낸다
   const analyzing = hasAnalyzingFile(
@@ -490,6 +493,8 @@ function QuoteEditBody({
   useQuoteEvents(quoteNo, sessionReady && analysisRunning, refreshAnalyses);
   let waitText: string | undefined;
   if (uploads.busy) waitText = '파일을 다 올리면 이 글로 조건을 채워드려요';
+  else if (unitChanging)
+    waitText = '파일 단위 변경이 끝나면 이 글로 조건을 채워드려요';
   else if (spec.busy) waitText = '사양서를 다 붙이면 이 글로 조건을 채워드려요';
   else if (analyzing) waitText = '파일 분석이 끝나면 이 글로 조건을 채워드려요';
   const chat = useConditionsChat({
@@ -984,16 +989,28 @@ function QuoteEditBody({
                 />
               )}
 
-              {/* 파일을 더 올릴 때 쓰는 단위는 왼쪽, 사양서 첨부는 오른쪽에 둔다.
+              {/* 선택한 파일의 단위는 왼쪽, 사양서 첨부는 오른쪽에 둔다.
               화면 어디에 끌어다 놓아도 올라가지만 안내 문구는 두지 않는다(끌면 "놓으면 파일이 추가돼요"가 뜬다) */}
               <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t border-border px-4 py-2 sm:gap-x-4">
-                <UnitField
-                  label="추가할 파일 단위"
-                  value={unit}
-                  onValueChange={setUploadUnit}
-                  disabled={locked}
-                  className="gap-3"
-                />
+                {selected && !genView ? (
+                  <FileUnitField
+                    key={selected.file.fileId}
+                    fileId={selected.file.fileId}
+                    disabled={locked || draft.saving || uploads.busy}
+                    onPendingChange={setUnitChanging}
+                    onReplace={(fileId) =>
+                      draft.replaceFile(selected.itemNo, fileId)
+                    }
+                  />
+                ) : (
+                  <UnitField
+                    label="추가할 파일 단위"
+                    value={unit}
+                    onValueChange={setUploadUnit}
+                    disabled={locked}
+                    className="gap-3"
+                  />
+                )}
                 {/* 붙이면 AI 대화 탭에서 사양서를 읽히는 법을 보인다 (docs/screens.md 5장 63 · 64번).
                     AI가 읽는 동안 바꾸면 판이 바뀌어 결과가 버려져 잠근다 */}
                 <SpecAttachment
@@ -1002,16 +1019,6 @@ function QuoteEditBody({
                   disabled={locked}
                 />
               </div>
-
-              {unit === 'INCH' && (
-                <p
-                  role="status"
-                  className="border-t border-border px-4 py-2 text-caption text-muted-foreground"
-                >
-                  다음에 추가하는 파일은 inch로 읽어요 (1inch = 25.4mm). 현재
-                  파일의 단위를 고치려면 해당 파일을 다시 올려주세요.
-                </p>
-              )}
 
               {uploads.items.length > 0 && (
                 <div className="shrink-0 border-t border-border p-4">
@@ -1206,11 +1213,6 @@ function QuoteEditBody({
                     materials={catalog.materials}
                     finishes={catalog.finishes}
                     dueDate={quote.requestedDueDate}
-                    expectedDueDate={
-                      totalView?.kind === 'total' && !totalView.summary.partial
-                        ? totalView.summary.expectedDueDate
-                        : null
-                    }
                     onChange={(patch) => editItem(selected, patch)}
                     onDueDateChange={editDueDate}
                     onApplyToAll={items.length > 1 ? applyToAll : undefined}
@@ -1403,6 +1405,7 @@ function QuoteEditBody({
             disabled={
               !finalSummary.allReady ||
               draft.saving ||
+              unitChanging ||
               uploads.busy ||
               spec.busy ||
               ai.interpreting ||

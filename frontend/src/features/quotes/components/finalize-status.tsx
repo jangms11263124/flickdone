@@ -1,5 +1,5 @@
 import { Sentences } from '@/components/ui/sentences';
-import { Badge } from '@/components/ui/badge';
+import { ReviewReasonTags } from './review-reason-tags';
 import { cn } from '@/lib/utils';
 import type { ReviewPreview } from '../hooks/use-estimate-preview';
 
@@ -62,11 +62,11 @@ export function FinalizeStatus({
           <p className="text-label font-semibold text-warning">
             이대로 받으면 운영자 확인이 필요해요
           </p>
-          {dueDateReview && (
-            <Badge tone="warning" icon={null}>
-              빠른 희망 수령일 · 일정 확인
-            </Badge>
-          )}
+          <ReviewReasonTags
+            dueDateReview={dueDateReview}
+            specReview={!!specNote}
+            itemReview={review.itemNos.size > 0}
+          />
           {review.notice && (
             <p
               className={cn(

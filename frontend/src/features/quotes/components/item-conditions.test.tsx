@@ -44,28 +44,6 @@ describe('ItemConditions 긴 파일 이름', () => {
 describe('ItemConditions 안내', () => {
   afterEach(cleanup);
 
-  it('제작 조건에 예상 납기를 강조하고 빠른 희망 수령일은 일정 확인 대상으로 설명한다', () => {
-    render(
-      <ItemConditions
-        quoteNo="Q-1"
-        item={draftQuote().items[0]}
-        materials={catalog.materials}
-        finishes={catalog.finishes}
-        dueDate="2026-11-18"
-        expectedDueDate="2026-11-19"
-        onChange={vi.fn()}
-        onDueDateChange={vi.fn()}
-      />,
-    );
-    expect(
-      screen.getByRole('status', { name: '예상 납기' }).textContent,
-    ).toContain('11월 19일');
-    expect(
-      screen.getByText('희망 수령일에 맞추려면 운영자의 일정 확인이 필요해요'),
-    ).toBeTruthy();
-    expect(screen.getByRole('group', { name: '추가 옵션' })).toBeTruthy();
-  });
-
   it('고른 재질에서 못 쓰는 후처리는 칩을 빼고 다른 재질에서 고를 수 있다고 알린다', () => {
     renderLongName();
 

@@ -194,6 +194,50 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
     });
   });
 
+  it('파일 교체는 품목 번호·조건·원본 파일을 보존하고 소유권과 DRAFT를 검사한다', async () => {
+    const f = await fixture({
+      current: { materialCode: 'STD_GREY', quantity: 3, finishCodes: [] },
+      files: 2,
+    });
+    const other = await fixture();
+    await context.db
+      .update(s.uploadedFiles)
+      .set({ unit: 'INCH' })
+      .where(eq(s.uploadedFiles.id, f.files[1]!.id));
+    const path = `/api/v1/quotes/${f.quote.quoteNo}/items/1/file`;
+    const replace = (token: string, fileId: string) =>
+      request(app.getHttpServer())
+        .put(path)
+        .auth(token, { type: 'bearer' })
+        .send({ fileId });
+    await replace(other.token, other.files[0]!.publicId).expect(404);
+    await replace(f.token, other.files[0]!.publicId).expect(404);
+    expect(
+      (await detailOf(f.token, f.quote.quoteNo)).items[0]!.file.fileId,
+    ).toBe(f.files[0]!.publicId);
+    const response = await replace(f.token, f.files[1]!.publicId).expect(200);
+    const changed = quoteResponseSchema.parse(response.body);
+    expect(changed.items.map((item) => item.itemNo)).toEqual(
+      f.quote.items.map((item) => item.itemNo),
+    );
+    expect(changed.items[0]!.file.fileId).toBe(f.files[1]!.publicId);
+    expect(changed.items[0]!.options).toEqual(f.quote.items[0]!.options);
+    const [original] = await context.db
+      .select()
+      .from(s.uploadedFiles)
+      .where(eq(s.uploadedFiles.id, f.files[0]!.id));
+    expect(original!.unit).toBe('MM');
+    expect(original!.deletedAt).toBeNull();
+    await context.db
+      .update(s.quotes)
+      .set({ status: 'QUOTED' })
+      .where(eq(s.quotes.quoteNo, f.quote.quoteNo));
+    await replace(f.token, f.files[0]!.publicId).expect(409);
+    expect(
+      (await detailOf(f.token, f.quote.quoteNo)).items[0]!.file.fileId,
+    ).toBe(f.files[1]!.publicId);
+  });
+
   it('제안만 반환하고 고객 PATCH 후에만 저장·재조회되며 로그에는 보류 제안을 구조화해 저장하지 않는다', async () => {
     const f = await fixture();
     const path = `/api/v1/quotes/${f.quote.quoteNo}`;
