@@ -1,6 +1,9 @@
 """시도별 로컬 폴더와 민감 원문을 제외한 진단 기록."""
 
 import json
+import logging
+from logging.handlers import RotatingFileHandler
+import math
 import os
 from pathlib import Path
 import re
@@ -126,19 +129,114 @@ class WorkFolders:
         )
 
 
-def log_event(claim, stage, result, seconds=0):
-    # 식별자는 검증한 값만 쓴다. 프롬프트·응답 본문·접속 정보·예외 문자열을 출력하지 않는다.
-    print(
-        json.dumps(
-            {
-                "time": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
-                "jobId": claim.get("jobId", ""),
-                "attempt": claim.get("attemptId", "")[:8],
-                "stage": stage if stage in STAGES else None,
-                "result": result,
-                "seconds": round(seconds, 3),
-            },
-            ensure_ascii=False,
-        ),
-        flush=True,
+LEVELS = {
+    "INFO": {"WORKER_STARTED", "WORKER_STOPPED", "CLAIMED", "RUNNING", "SUCCEEDED"},
+    "WARN": {
+        "STOPPED",
+        "RESTART",
+        "CLAIM_RETRY",
+        "REPORT_UNCERTAIN",
+        "RECORD_WRITE_FAILED",
+        "CLEANUP_FAILED",
+        "CUTOUT_CLOSE_FAILED",
+        "BAKE_REMESH_WARNING",
+    },
+    "ERROR": {
+        "FAILED",
+        "INVALID_CLAIM",
+        "CLAIM_REJECTED",
+        "AUTH_REJECTED",
+        "WORKER_FAILED",
+    },
+}
+LEVEL_OF = {result: level for level, results in LEVELS.items() for result in results}
+LOG_FILE_BYTES, LOG_FILE_BACKUPS = 10 * 1024**2, 5
+SAFE_TEXT = re.compile(r"[A-Za-z0-9_.:-]{1,64}")
+_log_file = logging.getLogger("nl3d_gpu.events")
+_log_file.propagate = False
+_log_file.setLevel(logging.INFO)
+
+
+def open_log_file(path):
+    """`NL3D_GPU_LOG_FILE`: 구조화된 줄만 크기 교체 파일에 쓴다. 라이브러리 출력은 섞이지 않는다."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handler = RotatingFileHandler(
+        path, maxBytes=LOG_FILE_BYTES, backupCount=LOG_FILE_BACKUPS, encoding="utf-8"
     )
+    handler.setFormatter(logging.Formatter("%(message)s"))
+    close_log_file()
+    _log_file.addHandler(handler)
+
+
+def close_log_file():
+    for handler in list(_log_file.handlers):
+        _log_file.removeHandler(handler)
+        handler.close()
+
+
+def _safe(value):
+    """추가 필드는 숫자·참거짓·짧은 영문 기호 값만 남긴다. 주소·공백·글은 버린다."""
+    if value is None or isinstance(value, bool):
+        return value
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float):
+        return round(value, 3) if math.isfinite(value) else None
+    if isinstance(value, str):
+        return value if SAFE_TEXT.fullmatch(value) else None
+    if isinstance(value, (list, tuple)):
+        return [item for item in map(_safe, value) if item is not None][:16]
+    if isinstance(value, dict):
+        return {
+            key: _safe(item)
+            for key, item in value.items()
+            if isinstance(key, str)
+            and SAFE_TEXT.fullmatch(key)
+            and isinstance(item, (int, float))
+            and not isinstance(item, bool)
+        }
+    return None
+
+
+def failure_fields(value):
+    """실패 줄의 코드는 허용 목록(safe_failure)만 쓴다. 서버 응답의 코드는 넣지 않는다."""
+    failure = safe_failure(value if isinstance(value, dict) else {})
+    return {"code": failure["code"], "transient": failure["transient"]}
+
+
+def stage_timing(stages):
+    return {
+        row["stage"]: row["seconds"]
+        for row in stages or []
+        if isinstance(row, dict)
+        and row.get("stage") in STAGES
+        and type(row.get("seconds")) in {int, float}
+        and math.isfinite(row["seconds"])
+        and row["seconds"] >= 0
+    }
+
+
+def log_event(claim, stage, result, seconds=0, **fields):
+    # 식별자는 검증한 값만 쓴다. 프롬프트·응답 본문·접속 정보·예외 문자열을 출력하지 않는다.
+    # `seconds`는 작업 시작 뒤 누적 시간이다. 단계별 시간은 `timing`에 따로 둔다.
+    line = {
+        "time": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+        "level": LEVEL_OF.get(result, "WARN"),
+        "jobId": claim.get("jobId", ""),
+        "attempt": claim.get("attemptId", "")[:8],
+        "stage": stage if stage in STAGES else None,
+        "result": result if result in LEVEL_OF else "UNKNOWN",
+        "seconds": round(seconds, 3),
+    }
+    for key, value in fields.items():
+        if key not in line and SAFE_TEXT.fullmatch(key):
+            value = _safe(value)
+            if value is not None:
+                line[key] = value
+    text = json.dumps(line, ensure_ascii=False, allow_nan=False)
+    try:
+        print(text, flush=True)
+    except (OSError, ValueError):
+        pass  # 출력이 막혀도(디스크 가득·닫힌 출력) 실패 보고·종료 절차를 막지 않는다.
+    _log_file.info(text)  # 파일 쓰기 오류는 logging이 삼킨다.

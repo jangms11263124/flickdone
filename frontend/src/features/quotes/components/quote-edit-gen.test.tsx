@@ -148,7 +148,7 @@ describe('QuoteEdit 말로 만들기 (S15P31D110-236)', () => {
     await within(log).findByText('만들기 시작했어요');
 
     expect(composer().disabled).toBe(true);
-    expect(screen.getByText('다 만들면 대화로 고칠 수 있어요')).toBeTruthy();
+    expect(screen.queryByText('다 만들면 대화로 고칠 수 있어요')).toBeNull();
     expect(finalize().matches(':disabled')).toBe(true);
     expect(
       screen.getAllByText('모양을 다 만들 때까지 기다려주세요').length,

@@ -121,7 +121,8 @@ export const envSchema = z
       .int()
       .min(100)
       .max(60000)
-      .default(25000),
+      // 사양서 2쪽+품목 4개 해석이 약 26초 걸려 25초에 끊겼다 (QA-001, 2026-11-12 Dev 실측)
+      .default(60000),
     // 사양서 전사 한 번의 제한 시간(ms). 쪽 이미지가 여럿이라 해석보다 길다 (F1-04)
     AI_SPEC_TIMEOUT_MS: z.coerce
       .number()

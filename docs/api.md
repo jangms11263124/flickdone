@@ -1840,7 +1840,7 @@ interface AiService {
 }
 ```
 
-**호출 규칙**: 스키마 검증에 실패하면 1번 재시도하고, 그래도 실패하면 수동 입력으로 유도한다. 내부 Qwen API는 JSON Schema structured output을 지원한다. 동시 요청은 4~8 이내로, AI 모듈 안에서 세마포어로 제한하고 넘치면 기다린다.
+**호출 규칙**: 스키마 검증에 실패하면 1번 재시도하고, 그래도 실패하면 수동 입력으로 유도한다. 모델이 답하지 못한 실패(`MODEL_TIMEOUT` 제한 시간 초과·`MODEL_QUEUE_TIMEOUT`·`MODEL_CALL_LIMIT`·`MODEL_NOT_CONFIGURED`·`MODEL_DISABLED`)는 같은 입력으로 다시 불러도 같으므로 재시도하지 않고 그 코드를 `ai_call_logs.error`에 남긴다. 제한 시간은 `AI_MVP_MODEL_TIMEOUT_MS`(기본 60초, QA-001에서 사양서 2쪽+품목 4개 해석이 약 26초 걸려 25초에서 올림). 내부 Qwen API는 JSON Schema structured output을 지원한다. 동시 요청은 4~8 이내로, AI 모듈 안에서 세마포어로 제한하고 넘치면 기다린다.
 
 **호출 로그 (`ai_call_logs`)**: AI 호출을 기록한다(임베딩은 백필·매일 복구만, 통계 질문은 호출 제한을 통과한 것만. [ERD 4.1](./erd.md#41-테이블)). 종류(`INTERPRET`·`DFM_EXPLAIN`·`EMBED`·`SPEC_READ`·`NL3D_INTERPRET`·`STATS_ASK`), 대상(견적 또는 분석 결과), 회차·시도 순번, 모델·프롬프트 버전, 지연시간, 입력·원출력. 입력과 원출력은 **둘 다 개인정보를 마스킹한 뒤 저장**한다. 14장 자연어 3D 해석은 별도 `NL3D_INTERPRET`로 기록하며 모델 원출력은 저장하지 않고 result에 추적 ID·결과 분류만 둔다.
 

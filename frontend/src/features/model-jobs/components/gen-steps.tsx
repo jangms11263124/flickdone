@@ -1,6 +1,7 @@
-import { Check, LoaderCircle } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { JobStep, StepState } from '../utils/job-progress';
+import { ProgressMark } from './progress-mark';
 
 const STATE_TEXT: Record<StepState, string> = {
   done: '완료',
@@ -8,9 +9,8 @@ const STATE_TEXT: Record<StepState, string> = {
   pending: '',
 };
 
-const MARK_CLASS: Record<StepState, string> = {
+const MARK_CLASS: Record<Exclude<StepState, 'current'>, string> = {
   done: 'border-accent-foreground text-accent-foreground',
-  current: 'border-primary bg-primary text-primary-foreground',
   pending: 'border-border',
 };
 
@@ -30,29 +30,30 @@ export function GenSteps({
   className,
 }: Readonly<{ steps: readonly JobStep[]; className?: string }>) {
   return (
-    <ol className={cn('grid gap-2.5', className)}>
+    <ol className={cn('grid gap-2', className)}>
       {steps.map((step) => (
         <li
           key={step.key}
           aria-current={step.state === 'current' ? 'step' : undefined}
           data-state={step.state}
           className={cn(
-            'flex items-center gap-3 text-label',
+            'flex items-center gap-2.5 text-caption',
             LABEL_CLASS[step.state],
           )}
         >
-          <span
-            aria-hidden="true"
-            className={cn(
-              'grid size-6 shrink-0 place-items-center rounded-full border',
-              MARK_CLASS[step.state],
-            )}
-          >
-            {step.state === 'done' && <Check className="size-3.5" />}
-            {step.state === 'current' && (
-              <LoaderCircle className="size-3.5 animate-spin" />
-            )}
-          </span>
+          {step.state === 'current' ? (
+            <ProgressMark size="sm" />
+          ) : (
+            <span
+              aria-hidden="true"
+              className={cn(
+                'grid size-5 shrink-0 place-items-center rounded-full border',
+                MARK_CLASS[step.state],
+              )}
+            >
+              {step.state === 'done' && <Check className="size-3" />}
+            </span>
+          )}
           {step.label}
           {STATE_TEXT[step.state] && (
             <span className="sr-only"> {STATE_TEXT[step.state]}</span>

@@ -69,7 +69,7 @@ type AssistantPanelProps = {
 /**
  * 02 오른쪽 칸 (와이어프레임 v1.1): 'AI 대화(베타) / 제작 조건' 탭과 탭 아래 입력창 하나.
  * 첫 화면(QuoteStart)과 제작 조건 화면이 같이 쓰고, 탭마다 내용만 바꿔 끼운다.
- * 입력창은 위 구분선과 한 단계 밝은 받침 위에 두어 대화 카드와 다른 층으로 보인다(파랑은 쓰지 않는다, docs/ui-rules.md 2.16)
+ * 입력창은 받침 상자 없이 대화 칸 안 아래에 둔다(칠한 칸 자체가 대화와 다른 층으로 보인다, 파랑은 쓰지 않는다, docs/ui-rules.md 2.16)
  */
 export function AssistantPanel({
   tab,
@@ -148,11 +148,10 @@ export function AssistantPanel({
           conditions={conditions}
         />
         {alert && <div className="px-4 pt-3">{alert}</div>}
-        {/* 입력창 받침: 위 구분선과 한 단계 밝은 바탕. 입력창은 제 바탕(카드색)이라 받침 위에 놓인 칸으로 보인다 */}
+        {/* 입력창은 받침 상자 없이 대화 칸 안 아래에 둔다. 칸 위 선이 왼쪽 미리보기 아래 줄(56px)의 위 선과 맞게
+            아래 여백을 18px로 둔다(입력창 38px + 18px) */}
         {(composerOnConditions || tab === 'chat') && (
-          <div className="mt-3 border-t border-border bg-secondary px-4 py-3">
-            {composer}
-          </div>
+          <div className="px-4 pt-3 pb-4.5">{composer}</div>
         )}
       </div>
       {overlay && (

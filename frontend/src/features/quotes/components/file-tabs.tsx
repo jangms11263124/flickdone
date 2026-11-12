@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react';
 import { Plus, X } from 'lucide-react';
 import { Badge, type BadgeTone } from '@/components/ui/badge';
+import { ProgressMark } from '@/features/model-jobs/components/progress-mark';
 import { Button } from '@/components/ui/button';
 import { Menu } from '@/components/ui/menu';
 import { MiddleTruncate } from '@/components/ui/middle-truncate';
@@ -45,7 +46,7 @@ type FileTabsProps = {
 
 type GenChip = {
   name: string;
-  badge: { text: string; tone: BadgeTone } | null;
+  badge: { text: string; tone: BadgeTone; busy?: boolean } | null;
   /** 다 만들었는데 아직 안 본 결과가 있으면 점 (useDoneNotice.unseen) */
   dot: boolean;
   selected: boolean;
@@ -222,10 +223,18 @@ function GenTab({
           </>
         )}
         <span className="min-w-0 truncate">{name}</span>
-        {badge && (
-          <Badge tone={badge.tone} icon={null}>
-            {badge.text}
-          </Badge>
+        {/* 만드는 중은 글 배지 대신 만드는 단계 목록과 같은 진행 표시를 둔다 */}
+        {badge?.busy ? (
+          <>
+            <ProgressMark size="sm" />
+            <span className="sr-only">{badge.text}</span>
+          </>
+        ) : (
+          badge && (
+            <Badge tone={badge.tone} icon={null}>
+              {badge.text}
+            </Badge>
+          )
         )}
       </button>
       {removable && (
