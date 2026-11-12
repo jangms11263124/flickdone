@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { CircleAlert, LoaderCircle, X } from 'lucide-react';
 import { MiddleTruncate } from '@/components/ui/middle-truncate';
+import { revealChip, useChipStrip } from '@/shared/hooks/use-chip-strip';
 import { cn } from '@/lib/utils';
 import { isProblem, isUploading, type UploadItem } from '../utils/upload-items';
 
@@ -52,66 +53,14 @@ export function UploadChips({
   const focusKey = firstProblem ?? selectedKey;
   useEffect(() => {
     const list = listRef.current;
-    if (!focusKey || !list || list.scrollWidth <= list.clientWidth) return;
-    const chip = chipRefs.current.get(focusKey)?.parentElement;
-    if (!chip) return;
-    // 페이지는 움직이지 않고 칩 줄 안에서만 민다. 이미 다 보이면 그대로 둔다
-    const box = list.getBoundingClientRect();
-    const rect = chip.getBoundingClientRect();
-    // 앞뒤 끝 흐린 자리(2.5rem)에 걸리면 덜 보인 것으로 친다. 맨 앞 · 맨 끝 칩은 그 끝이 흐리지 않아 칩 줄 끝까지 밀면 된다
-    const fade = 40;
-    const leftLimit = list.scrollLeft > 1 ? box.left + fade : box.left;
-    if (rect.left >= leftLimit && rect.right <= box.right - fade) return;
-    const left =
-      rect.left < leftLimit
-        ? list.scrollLeft + rect.left - box.left - fade
-        : list.scrollLeft + rect.right - box.right + fade;
-    list.scrollTo?.({ left, behavior: 'smooth' });
+    const chip = focusKey
+      ? chipRefs.current.get(focusKey)?.parentElement
+      : null;
+    if (list && chip) revealChip(list, chip, { smooth: true });
   }, [focusKey, items.length]);
 
-  // 앞뒤로 더 있는 쪽 끝만 흐린다. 맨 앞이면 왼쪽은 흐리지 않는다
-  const [edges, setEdges] = useState({ before: false, after: false });
-  useEffect(() => {
-    const list = listRef.current;
-    if (!list) return;
-    const measure = () => {
-      const before = list.scrollLeft > 1;
-      const after = list.scrollLeft + list.clientWidth < list.scrollWidth - 1;
-      setEdges((prev) =>
-        prev.before === before && prev.after === after
-          ? prev
-          : { before, after },
-      );
-    };
-    measure();
-    list.addEventListener('scroll', measure, { passive: true });
-    const observer =
-      typeof ResizeObserver === 'undefined'
-        ? null
-        : new ResizeObserver(measure);
-    observer?.observe(list);
-    return () => {
-      list.removeEventListener('scroll', measure);
-      observer?.disconnect();
-    };
-  }, [items.length]);
-
-  // 세로 휠을 칩 줄 가로 밀기로 바꾼다. 넘치지 않거나 그쪽 끝에 닿았으면 페이지 스크롤에 맡긴다
-  useEffect(() => {
-    const list = listRef.current;
-    if (!list) return;
-    const onWheel = (event: WheelEvent) => {
-      if (list.scrollWidth <= list.clientWidth) return;
-      if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
-      const atStart = list.scrollLeft <= 0;
-      const atEnd = list.scrollLeft + list.clientWidth >= list.scrollWidth - 1;
-      if ((event.deltaY < 0 && atStart) || (event.deltaY > 0 && atEnd)) return;
-      event.preventDefault();
-      list.scrollLeft += event.deltaY;
-    };
-    list.addEventListener('wheel', onWheel, { passive: false });
-    return () => list.removeEventListener('wheel', onWheel);
-  }, []);
+  // 앞뒤로 더 있는 쪽 끝만 흐리고, 세로 휠을 옆으로 밀기로 바꾼다 (제작 조건 화면 파일 칩과 같은 훅)
+  const maskImage = useChipStrip(listRef, items.length);
 
   const remove = (index: number) => {
     const key = items[index].key;
@@ -129,7 +78,7 @@ export function UploadChips({
         '-mx-1 flex gap-2 overflow-x-auto px-1 py-1 [scrollbar-width:none]',
         className,
       )}
-      style={{ maskImage: edgeMask(edges.before, edges.after) }}
+      style={{ maskImage }}
     >
       {items.map((item, index) => {
         const selected = item.key === selectedKey;
@@ -212,12 +161,4 @@ export function UploadChips({
       })}
     </ul>
   );
-}
-
-/** 칩 줄 앞뒤 흐림. 더 있는 쪽만 2.5rem 흐린다 */
-function edgeMask(before: boolean, after: boolean) {
-  if (!before && !after) return undefined;
-  const start = before ? 'transparent, black 2.5rem' : 'black';
-  const end = after ? 'black calc(100% - 2.5rem), transparent' : 'black';
-  return `linear-gradient(to right, ${start}, ${end})`;
 }

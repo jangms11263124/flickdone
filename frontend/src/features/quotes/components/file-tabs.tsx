@@ -1,21 +1,18 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { Plus, X } from 'lucide-react';
 import { Badge, type BadgeTone } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Menu } from '@/components/ui/menu';
 import { MiddleTruncate } from '@/components/ui/middle-truncate';
 import { cn } from '@/lib/utils';
+import { revealChip, useChipStrip } from '@/shared/hooks/use-chip-strip';
 import type { DraftQuoteItem } from '../api/quotes-api';
 import { READINESS_LABEL, type ItemReadiness } from '../utils/item-readiness';
 
-/** 칩 줄 오른쪽 끝 흐림 폭 (mask 2.5rem) */
-const FADE_PX = 40;
 /** 칩 줄 왼쪽에 남길 여백 (휴대폰 pl-4) */
 const GUTTER_PX = 16;
-/** 끝까지 남은 거리가 이보다 작으면 다 민 것으로 친다 (소수점 스크롤 값 오차) */
-const END_SLACK_PX = 4;
 /** '추가' 버튼: 견적 시작 화면 '파일 추가'처럼 점선 테두리 · 흐린 글. 머리 줄 오른쪽 끝에 붙인다 */
 const ADD_BUTTON =
   'ml-auto shrink-0 border-dashed border-border px-3 text-muted-foreground hover:border-muted-foreground hover:bg-transparent hover:text-foreground';
@@ -81,63 +78,14 @@ export function FileTabs({
   onAddText,
 }: Readonly<FileTabsProps>) {
   const listRef = useRef<HTMLUListElement>(null);
-  // 앞뒤로 칩이 더 있는 쪽 끝만 흐린다(견적 시작 화면 칩 줄과 같음, S15P31D110-370)
-  const [edges, setEdges] = useState({ before: false, after: false });
+  // 앞뒤로 더 있는 쪽 끝만 흐리고, 세로 휠을 옆으로 밀기로 바꾼다 (견적 시작 화면 칩 줄과 같은 훅).
   // 칩 수가 바뀌면(파일 · 말로 만드는 칩) 다시 잰다
-  const chipCount = items.length + (gen ? 1 : 0);
-  useEffect(() => {
-    const list = listRef.current;
-    if (!list) return;
-    const measure = () => {
-      const before = list.scrollLeft > END_SLACK_PX;
-      const after =
-        list.scrollWidth - list.scrollLeft - list.clientWidth > END_SLACK_PX;
-      setEdges((prev) =>
-        prev.before === before && prev.after === after
-          ? prev
-          : { before, after },
-      );
-    };
-    // 마우스 휠(세로)도 줄을 옆으로 민다. 밀 것이 없거나 그쪽 끝에 닿았으면 페이지 스크롤에 그대로 둔다
-    const onWheel = (event: WheelEvent) => {
-      if (list.scrollWidth <= list.clientWidth) return;
-      if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
-      const atStart = list.scrollLeft <= 0;
-      const atEnd = list.scrollLeft + list.clientWidth >= list.scrollWidth - 1;
-      if ((event.deltaY < 0 && atStart) || (event.deltaY > 0 && atEnd)) return;
-      event.preventDefault();
-      list.scrollLeft += event.deltaY;
-    };
-    measure();
-    list.addEventListener('scroll', measure, { passive: true });
-    list.addEventListener('wheel', onWheel, { passive: false });
-    const observer =
-      typeof ResizeObserver === 'undefined'
-        ? null
-        : new ResizeObserver(measure);
-    observer?.observe(list);
-    // 줄 폭은 그대로여도 칩 폭(배지가 빠짐 등)이 바뀌면 끝 흐림이 달라진다. 칩마다 잰다
-    for (const chip of list.children) observer?.observe(chip);
-    return () => {
-      list.removeEventListener('scroll', measure);
-      list.removeEventListener('wheel', onWheel);
-      observer?.disconnect();
-    };
-  }, [chipCount]);
-  // 고른 칩이 줄 밖(또는 흐린 끝)에 있으면 줄만 옆으로 민다. scrollIntoView는 화면 전체를 끌어올려 쓰지 않는다
+  const maskImage = useChipStrip(listRef, items.length + (gen ? 1 : 0));
+  // 다른 곳('다음 모델' · 대화의 파일 이름)에서 고르면 고른 칩이 보이게 줄만 옆으로 민다
   useEffect(() => {
     const list = listRef.current;
     const chip = list?.querySelector('[aria-current]');
-    if (!list || !chip || list.scrollWidth <= list.clientWidth) return;
-    const box = list.getBoundingClientRect();
-    const rect = chip.getBoundingClientRect();
-    // 앞 끝이 흐려져 있으면 흐린 자리도 덜 보인 것으로 친다
-    const leftLimit = box.left + (list.scrollLeft > 1 ? FADE_PX : GUTTER_PX);
-    if (rect.left < leftLimit) {
-      list.scrollLeft -= leftLimit - rect.left;
-    } else if (rect.right > box.right - FADE_PX) {
-      list.scrollLeft += rect.right - (box.right - FADE_PX);
-    }
+    if (list && chip) revealChip(list, chip, { gutter: GUTTER_PX });
   }, [selectedNo, gen?.selected]);
 
   return (
@@ -147,7 +95,7 @@ export function FileTabs({
         aria-label="올린 파일"
         // 포커스 선(2px + 2px 띄움)이 잘리지 않게 위아래 · 양끝 여백을 둔다. 스크롤 막대는 숨긴다
         className="flex min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto px-1 py-1.5 [scrollbar-width:none] max-md:pl-4"
-        style={{ maskImage: edgeMask(edges.before, edges.after) }}
+        style={{ maskImage }}
       >
         {items.map(({ item, readiness }) => {
           const selected = item.itemNo === selectedNo;
@@ -233,14 +181,6 @@ export function FileTabs({
       )}
     </div>
   );
-}
-
-/** 칩 줄 앞뒤 흐림. 더 있는 쪽만 2.5rem 흐린다 (견적 시작 화면 UploadChips와 같음) */
-function edgeMask(before: boolean, after: boolean) {
-  if (!before && !after) return undefined;
-  const start = before ? 'transparent, black 2.5rem' : 'black';
-  const end = after ? 'black calc(100% - 2.5rem), transparent' : 'black';
-  return `linear-gradient(to right, ${start}, ${end})`;
 }
 
 /** 말로 만드는 모델 칩. 파일 칩과 같은 모양이고, 이름은 파일 이름이 아니라 고정폭 글꼴을 쓰지 않는다 */

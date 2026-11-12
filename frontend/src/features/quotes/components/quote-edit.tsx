@@ -793,7 +793,7 @@ function QuoteEditBody({
                     const target = replaceTarget.current;
                     replaceTarget.current = null;
                     if (!file || target === null) return;
-                    // 바꾸기는 개수가 늘지 않아 파일 상한(10개)에서도 자리를 하나 더 내준다
+                    // 바꾸기는 개수가 늘지 않아 파일 상한(MAX_QUOTE_ITEMS)에서도 자리를 하나 더 내준다
                     for (const key of uploads.add([file], unit, 1))
                       replacing.current.set(key, target);
                   }}
