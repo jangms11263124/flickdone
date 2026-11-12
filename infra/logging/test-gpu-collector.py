@@ -15,6 +15,7 @@ class GpuCollectorTest(unittest.TestCase):
         pipeline += 'loki.echo "test" {}\n'
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
+            owner = root.stat()
             (root / 'gpu.alloy').write_text(pipeline, encoding='utf-8')
             log = root / 'worker.jsonl'
             log.write_text('{"result":"FIRST", "token":"fake-secret-378"}\n')
@@ -22,6 +23,7 @@ class GpuCollectorTest(unittest.TestCase):
 
             def run():
                 subprocess.run(['docker', 'run', '-d', '--name', name, '--network', 'none',
+                                '--user', f'{owner.st_uid}:{owner.st_gid}',
                                 '-e', 'GPU_LOG_FILE=/test/worker.jsonl', '-v', directory + ':/test',
                                 'grafana/alloy:v1.21.3', 'run', '--storage.path=/test/data',
                                 '/test/gpu.alloy'], check=True, capture_output=True)
@@ -48,6 +50,7 @@ class GpuCollectorTest(unittest.TestCase):
                 log.write_text('{"result":"ROTATED"}\n')
                 wait_for('ROTATED')
                 stop()
+                self.assertEqual((root / 'data').stat().st_uid, owner.st_uid)
                 run()
                 with log.open('a') as f:
                     f.write('{"result":"AFTER_RESTART"}\n')
