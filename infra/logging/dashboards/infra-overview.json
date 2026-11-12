@@ -2104,6 +2104,12 @@
       "url": "/d/flickdone-service-logs",
       "includeVars": true,
       "keepTime": true
+    },
+    {
+      "title": "Runner 현황",
+      "type": "link",
+      "url": "/d/flickdone-runner",
+      "keepTime": true
     }
   ],
   "description": "환경별 사이트 응답과 서버 자원 요약을 먼저 확인하고 서버·컨테이너·수집 상태를 순서대로 살펴봅니다. 데이터 없음은 정상으로 간주하지 않습니다."

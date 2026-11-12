@@ -29,8 +29,8 @@ class AlertTests(unittest.TestCase):
         return {"rules": self.rules}
 
     def test_rules_preserve_environment_and_missing_telemetry(self):
-        self.assertEqual(len(self.rules), 14)
-        self.assertEqual(len({r["uid"] for r in self.rules}), 14)
+        self.assertEqual(len(self.rules), 17)
+        self.assertEqual(len({r["uid"] for r in self.rules}), 17)
         for rule in self.rules:
             expr = rule["data"][0]["model"]["expr"]
             self.assertIn('environment="' + rule["labels"]["environment"] + '"', expr)
@@ -80,6 +80,17 @@ class AlertTests(unittest.TestCase):
         self.assertEqual(memory["annotations"]["summary"], "메모리 사용량 높음")
         self.assertIn("%.1f%%", memory["annotations"]["current_value"])
 
+    def test_runner_thresholds_and_dashboard_link(self):
+        runner = {r["uid"]: r for r in self.rules if r["labels"].get("server") == "runner"}
+        self.assertEqual(len(runner), 3)
+        for severity, limit, duration in (("warning", 10, "10m"), ("critical", 7, "2m")):
+            rule = runner["fd-runner-disk-" + severity]
+            self.assertEqual(rule["for"], duration)
+            self.assertEqual(rule["data"][1]["model"]["conditions"][0]["evaluator"],
+                             {"type": "lt", "params": [limit]})
+            self.assertEqual(rule["annotations"]["__dashboardUid__"], "flickdone-runner")
+            self.assertIn("GiB", rule["annotations"]["current_value"])
+
 
 def promql_fixture():
     rules = {r["uid"]: r for r in alerts.rules()}
@@ -95,6 +106,7 @@ def promql_fixture():
         }
 
     node = 'up{job="node",environment="dev",server="dev-web"}'
+    runner = 'up{job="node",environment="monitoring",server="runner"}'
     site = 'probe_success{job="blackbox",environment="dev"}'
     return {"rule_files": [], "evaluation_interval": "1m", "tests": [
         case("fd-dev-web-node", node, "1+0x6", 0),
@@ -105,6 +117,23 @@ def promql_fixture():
         case("fd-dev-site", site, "1+0x6", 0),
         case("fd-dev-site", site, "0+0x6", 1),
         case("fd-dev-site", None, "", 1),
+        case("fd-runner-node", runner, "1+0x6", 0),
+        case("fd-runner-node", runner, "0+0x6", 1),
+        case("fd-runner-node", runner, "1", 1),
+        case("fd-runner-node", runner, "1 stale", 1),
+        case("fd-runner-node", None, "", 1),
+    ] + [
+        {"interval": "30s", "input_series": [{
+            "series": 'node_filesystem_avail_bytes{job="node",environment="monitoring",server="runner",mountpoint="/",fstype="ext4"}',
+            "values": f"{gib * 1024**3}+0x6",
+        }], "promql_expr_test": [{
+            "expr": f'({rules["fd-runner-disk-" + severity]["data"][0]["model"]["expr"]}) < bool {limit}',
+            "eval_time": "3m", "exp_samples": [{"labels": "{}", "value": expected}],
+        }]}
+        for severity, limit, gib, expected in [
+            ("warning", 10, 10, 0), ("warning", 10, 9, 1),
+            ("critical", 7, 7, 0), ("critical", 7, 6, 1),
+        ]
     ]}
 
 

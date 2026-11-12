@@ -86,6 +86,30 @@ def rules():
             "메모리 사용률 90% 초과 상태가 5분 지속",
         ))
         result[-1]["annotations"]["current_value"] = '{{ printf "%.1f%%" $values.A.Value }}'
+    runner = {"environment": "monitoring", "server": "runner"}
+    series = 'up{job="node",environment="monitoring",server="runner"}'
+    result.append(alert(
+        "runner-node", "Runner 수집 중단",
+        f'((1 - min({series})) + (time() - max(timestamp({series})) > bool 120))'
+        f' or max(absent({series}))', 0, "2m",
+        {**runner, "severity": "critical"},
+        "Runner Alloy 상태·전송 오류·외부 HTTPS 연결을 확인해 주세요.",
+        "수집 실패·표본 120초 이상 지연·시계열 없음이 2분 지속",
+    ))
+    for severity, limit, duration in (("warning", 10, "10m"), ("critical", 7, "2m")):
+        rule = alert(
+            "runner-disk-" + severity, "Runner 디스크 여유 " + ("경고" if severity == "warning" else "위험"),
+            'min(node_filesystem_avail_bytes{job="node",environment="monitoring",server="runner",'
+            'mountpoint="/",fstype!~"tmpfs|overlay|squashfs"}) / 1024^3',
+            limit, duration, {**runner, "severity": severity},
+            "Runner의 df·docker system df를 확인해 주세요. 실행 이미지·볼륨은 보존하세요. 빌드 최소 여유는 7GiB입니다.",
+            f"루트 디스크 여유 {limit}GiB 미만 상태가 {duration} 지속",
+        )
+        rule["data"][1]["model"]["conditions"][0]["evaluator"]["type"] = "lt"
+        rule["annotations"]["current_value"] = '{{ printf "%.2f GiB" $values.A.Value }}'
+        result.append(rule)
+    for rule in result[-3:]:
+        rule["annotations"].update({"__dashboardUid__": "flickdone-runner", "__panelId__": "1"})
     return result
 
 
