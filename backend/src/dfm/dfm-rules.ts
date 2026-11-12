@@ -82,7 +82,7 @@ export function checkUnmeasuredFeature(
     return checkResult(
       'MIN_FEATURE',
       'WARN',
-      '돌출부 두께는 자동 검사 범위 밖이라 확인하지 못했어요. 가는 핀이나 리브가 있으면 출력 중 손상될 수 있어요.',
+      '돌출부 두께는 자동 검사 범위 밖이라 확인하지 못했어요. 가는 핀이나 얇은 지지대가 있으면 출력 중 손상될 수 있어요.',
       null,
       limit,
       'MM',
@@ -141,7 +141,7 @@ export function checkOverhang(value: Decimal, limit: Decimal) {
     value.gt(limit) ? 'WARN' : 'PASS',
     value.gt(limit)
       ? '아래로 기울어진 면이 많아 서포트 자국과 후처리 비용이 늘 수 있어요.'
-      : '오버행 면적 비율이 기준 이내예요.',
+      : '아래로 기울어진 면의 비율이 기준 이내예요.',
     value,
     limit,
     'RATIO',
