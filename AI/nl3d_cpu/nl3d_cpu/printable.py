@@ -13,7 +13,9 @@ and reinforces what it would call thin. Experiment bundles 22-25 (L40S, 16 cases
 settings; see docs/ai/212-nl3d-cpu-stage.md.
 """
 
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
+import os
 import time
 
 import numpy as np
@@ -307,6 +309,32 @@ def fill_open_shell(solid, pitch, hull_mm3, openings, min_share, formed_share):
     return solid | void, int(void.sum()), not_formed
 
 
+def usable_cpus():
+    """CPUs this process may run on (its affinity where the OS has one)."""
+    try:
+        return len(os.sched_getaffinity(0))
+    except AttributeError:
+        return os.cpu_count() or 1
+
+
+def inside_outside(solid):
+    """Distance in voxels to the surface from inside the solid and from outside it.
+
+    The two transforms do not depend on each other, and scipy releases the GIL while it
+    computes one, so with a second CPU the other runs at the same time. The values are the
+    same either way. Bundle 2026-11-12 (cat 130 mm, 384 grid): printable 14.8 -> 11.7 s on
+    two cores; on a single CPU the pair only competed (+2.4 s) and holds more memory at once,
+    so it stays one after the other there.
+    """
+    if usable_cpus() < 2:
+        inside = ndimage.distance_transform_edt(solid)
+        return inside, ndimage.distance_transform_edt(~solid)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        outside = pool.submit(ndimage.distance_transform_edt, ~solid)
+        inside = ndimage.distance_transform_edt(solid)
+        return inside, outside.result()
+
+
 def thicken(solid, pitch, min_mm):
     """Grow parts thinner than `min_mm` to about that thickness; thicker parts stay.
 
@@ -315,7 +343,7 @@ def thicken(solid, pitch, min_mm):
     (ridge) of each thin part is grown by that half-thickness.
     """
     radius = (min_mm / pitch + 2 * SURFACE_OFFSET_VOXELS) / 2
-    inside = ndimage.distance_transform_edt(solid)
+    inside, outside = inside_outside(solid)
     # look a little farther than `radius`: depth grows slowly in the first voxels under the
     # surface, so a window of exactly `radius` called the top of a 5 mm block thin
     reach = int(np.ceil(radius + 2 * SURFACE_OFFSET_VOXELS))
@@ -323,7 +351,6 @@ def thicken(solid, pitch, min_mm):
     thin = solid & (deepest_nearby < radius)
     # Only thin parts the final surface keeps: voxel noise that the contour smoothing would
     # erase must not be grown into blocks.
-    outside = ndimage.distance_transform_edt(~solid)
     sdf = ndimage.gaussian_filter((outside - inside).astype(np.float32), 0.6)
     kept = thin & (sdf <= -SURFACE_OFFSET_VOXELS)
     ridge = kept & (inside >= ndimage.maximum_filter(inside, size=3) - 0.5)
@@ -455,8 +482,8 @@ def contour_solid(
     """
     from skimage import measure
 
-    inside = ndimage.distance_transform_edt(solid)
-    signed = (ndimage.distance_transform_edt(~solid) - inside).astype(np.float32)
+    inside, outside = inside_outside(solid)
+    signed = (outside - inside).astype(np.float32)
     limit = min(target_faces, MAX_STL_FACES)
     for step in (1, 2, 3, 4):
         # Coarser steps alias features into slivers the wall probe fails, so low-pass first.
