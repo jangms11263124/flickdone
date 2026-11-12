@@ -2,7 +2,10 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ModelInterpretation } from '../api/contract';
-import { interpretation } from '../utils/test-model-job';
+import {
+  interpretation,
+  keyringHoleInterpretation,
+} from '../utils/test-model-job';
 import { GenConfirm, GenConfirmStage } from './gen-confirm';
 
 afterEach(cleanup);
@@ -26,7 +29,7 @@ function renderConfirm(
 
 const sizeInput = () =>
   screen.getByRole<HTMLInputElement>('spinbutton', { name: '가장 긴 변' });
-/** 크기는 라디오(30 · 40 · 60 · 직접 입력), 키링 고리 '달기'는 누름 버튼 */
+/** 크기는 라디오(30 · 40 · 60 · 직접 입력), 키링 고리 '달기' · 키링 구멍 '뚫기'는 누름 버튼 */
 const pressed = (name: string) => {
   const radio = screen.queryByRole<HTMLInputElement>('radio', { name });
   if (radio) return String(radio.checked);
@@ -306,7 +309,7 @@ describe('GenConfirm', () => {
     renderConfirm(undefined, {
       startDraft: {
         size: '120',
-        keyring: { enabled: false, hole: '4', band: '2' },
+        keyring: { kind: 'LOOP', enabled: false, hole: '4', band: '2' },
       },
     });
 
@@ -315,6 +318,86 @@ describe('GenConfirm', () => {
     expect(pressed('달기')).toBe('false');
   });
 });
+describe('GenConfirm 키링 구멍 (KEYRING_HOLE, S15P31D110-371)', () => {
+  it('키링 구멍 줄은 뚫기만 두고 치수 칸이 없으며, 자리는 모양을 보고 정한다고 알린다', () => {
+    const { onConfirm } = renderConfirm(keyringHoleInterpretation());
+
+    expect(screen.getByText('키링 구멍')).toBeTruthy();
+    expect(pressed('뚫기')).toBe('true');
+    expect(screen.queryByRole('button', { name: '달기' })).toBeNull();
+    expect(screen.queryAllByRole('spinbutton')).toHaveLength(0);
+    expect(screen.getByText(/전체 크기는 정확히 맞춰요\./)).toBeTruthy();
+    expect(
+      screen.getByText('키링 구멍 자리는 모양을 보고 정해요.'),
+    ).toBeTruthy();
+    expect(screen.queryByText(/고리 구멍은 정확히/)).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /이대로 만들기/ }));
+    expect(onConfirm).toHaveBeenCalledWith({
+      plan: {
+        generative: keyringHoleInterpretation().plan!.generative,
+        operations: [{ op: 'KEYRING_HOLE' }],
+      },
+      output: { maxDimensionMm: 40 },
+      interpretationId: 'int_keyring_hole',
+    });
+  });
+
+  it('뚫기를 끄면 키링 구멍 없이 보내고 자리 안내를 숨긴다', () => {
+    const { onConfirm } = renderConfirm(keyringHoleInterpretation());
+
+    fireEvent.click(screen.getByRole('button', { name: '뚫기' }));
+
+    expect(pressed('뚫기')).toBe('false');
+    expect(
+      screen.queryByText('키링 구멍 자리는 모양을 보고 정해요.'),
+    ).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /이대로 만들기/ }));
+    expect(onConfirm.mock.calls[0]?.[0].plan.operations).toEqual([]);
+  });
+
+  it('크기를 고치면 다시 쓴 문장에 키링 구멍으로를 굵게 쓴다', () => {
+    renderConfirm(keyringHoleInterpretation());
+
+    fireEvent.click(screen.getByRole('radio', { name: '60mm' }));
+
+    const line = summary(
+      '아기 고양이 피규어 · 가장 긴 변 60mm · 키링 구멍으로 만들어요.',
+    );
+    expect(
+      [...line.querySelectorAll('strong')].map((el) => el.textContent),
+    ).toEqual(['아기 고양이 피규어', '60mm', '키링 구멍']);
+  });
+
+  it('키링 구멍만 뚫는 정밀 편집에서 뚫기를 끄면 보내지 않고 할 일을 보인다', () => {
+    const { onConfirm } = renderConfirm(
+      keyringHoleInterpretation({
+        kind: 'PRECISE_EDIT',
+        plan: { generative: null, operations: [{ op: 'KEYRING_HOLE' }] },
+        warnings: [],
+      }),
+    );
+    const make = () => screen.getByRole('button', { name: /이대로 만들기/ });
+
+    fireEvent.click(screen.getByRole('button', { name: '뚫기' }));
+
+    expect(make().hasAttribute('disabled')).toBe(true);
+    const describedBy = make().getAttribute('aria-describedby') ?? '';
+    expect(document.getElementById(describedBy)?.textContent).toBe(
+      '키링 구멍을 뚫거나 바꿀 점을 입력창에 적어주세요.',
+    );
+    fireEvent.click(make());
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  it('다시 열 때 끈 상태(startDraft)를 지킨다', () => {
+    renderConfirm(keyringHoleInterpretation(), {
+      startDraft: { size: '40', keyring: { kind: 'HOLE', enabled: false } },
+    });
+    expect(pressed('뚫기')).toBe('false');
+  });
+});
+
 describe('GenConfirmStage', () => {
   it('확인하는 동안 모델 자리에 걸리는 시간을 보인다', () => {
     render(<GenConfirmStage kind="GENERATE" />);

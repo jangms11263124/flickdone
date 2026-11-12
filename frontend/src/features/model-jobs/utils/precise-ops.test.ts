@@ -75,6 +75,16 @@ describe('precise-ops', () => {
     expect(opLabel({ ...loop, face: 'BACK' })).toBe('키링 고리 · 뒷면');
   });
 
+  it('키링 구멍: 자리 · 크기를 서버가 정해 치수 배지 없이 자리만 (S15P31D110-371)', () => {
+    const keyringHole: ModelJobOperation = { op: 'KEYRING_HOLE' };
+    expect(opsTitle([keyringHole])).toBe('키링 구멍을 뚫었어요');
+    expect(opBadges(keyringHole)).toEqual(['모양에 맞춘 자리']);
+    expect(opLabel(keyringHole)).toBe('키링 구멍');
+    expect(
+      opsTitle([{ op: 'RESIZE', axis: 'Z', targetMm: 40 }, keyringHole]),
+    ).toBe('크기를 맞추고 키링 구멍을 뚫었어요');
+  });
+
   it('연산이 여럿이면 한 일을 처음 나온 순서대로 잇는다', () => {
     expect(
       opsTitle([

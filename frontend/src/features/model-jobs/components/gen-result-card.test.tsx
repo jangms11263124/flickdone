@@ -2,7 +2,11 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ModelVersion } from '../utils/model-versions';
-import { jobResult, succeededJob } from '../utils/test-model-job';
+import {
+  jobResult,
+  keyringHoleJob,
+  succeededJob,
+} from '../utils/test-model-job';
 import { GenResultCard } from './gen-result-card';
 import { ExampleChips } from '@/components/chat/example-chips';
 import { MODEL_EXAMPLES_LABEL, modelExamples } from '../utils/model-examples';
@@ -69,6 +73,31 @@ describe('GenResultCard', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '이 모양으로 진행' }));
     expect(onProceed).toHaveBeenCalledWith('mjb_1');
+  });
+
+  it('키링 구멍: 만든 내용은 "키링 구멍", 자리는 서버 안내 줄로 알린다 (S15P31D110-371)', () => {
+    const job = succeededJob(
+      { plan: keyringHoleJob().plan },
+      jobResult({
+        warnings: [
+          {
+            code: 'KEYRING_HOLE',
+            message:
+              '윗부분에 키링 아이핀 구멍(지름 1.2mm)을 뚫었어요. 출력한 뒤 아이핀을 붙여 드려요.',
+          },
+        ],
+      }),
+    );
+    renderCard({ versions: [{ job, base: null }] });
+
+    expect(
+      screen.getByText('아기 고양이 피규어 · 가장 긴 변 40mm · 키링 구멍'),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        '윗부분에 키링 아이핀 구멍(지름 1.2mm)을 뚫었어요. 출력한 뒤 아이핀을 붙여 드려요.',
+      ),
+    ).toBeTruthy();
   });
 
   it('앞 카드는 제목 · 시간 · 만든 내용만, 확인 줄과 버튼은 마지막 카드에', () => {
@@ -152,23 +181,33 @@ describe('GenResultCard', () => {
 });
 
 describe('modelExamples', () => {
-  it('누르면 예시 글을 넘기고, 고리가 없으면 고리 달기를 권한다', () => {
+  it('누르면 예시 글을 넘기고, 키링이 없으면 키링 구멍 뚫기를 권한다', () => {
     const onPick = vi.fn();
     render(
       <ExampleChips
         label={MODEL_EXAMPLES_LABEL}
-        examples={modelExamples(true)}
+        examples={modelExamples(null)}
         onPick={onPick}
       />,
     );
     expect(screen.getByRole('group', { name: '이런 것도' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: '고리 크기' }));
-    expect(onPick).toHaveBeenCalledWith('고리 구멍을 5mm로 키워줘');
-
-    expect(modelExamples(false).map((e) => e.label)).toEqual([
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual([
       '크기 바꾸기',
       '구멍 뚫기',
-      '키링 고리 달기',
+      '키링 구멍 뚫기',
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: '키링 구멍 뚫기' }));
+    expect(onPick).toHaveBeenCalledWith('키링 구멍을 뚫어줘');
+  });
+
+  it('키링이 있는 모양은 키링 칩을 두지 않는다: 구멍은 바꿀 치수가 없고 고리 크기는 r5가 구멍으로 읽는다', () => {
+    expect(modelExamples('LOOP').map((e) => e.label)).toEqual([
+      '크기 바꾸기',
+      '구멍 뚫기',
+    ]);
+    expect(modelExamples('HOLE').map((e) => e.label)).toEqual([
+      '크기 바꾸기',
+      '구멍 뚫기',
     ]);
   });
 });

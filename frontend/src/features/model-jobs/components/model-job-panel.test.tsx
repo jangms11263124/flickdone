@@ -10,7 +10,7 @@ import {
 } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ModelJob } from '../api/model-jobs-api';
-import { modelJob } from '../utils/test-model-job';
+import { holeJob, keyringHoleJob, modelJob } from '../utils/test-model-job';
 import { ModelJobPanel } from './model-job-panel';
 
 afterEach(() => {
@@ -369,6 +369,47 @@ describe('ModelJobPanel', () => {
     );
 
     expect(screen.getByText('크기를 줄여주세요.')).toBeTruthy();
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
+  });
+
+  it('키링 구멍을 낼 자리가 없으면 그 까닭을 알리고, 확인 카드로 돌아가 키링을 끌 수 있다 (S15P31D110-371)', () => {
+    const failure = {
+      code: 'OPERATION_FAILED',
+      message: '키링 구멍을 낼 만큼 살이 있는 자리를 찾지 못했어요.',
+      retryable: false,
+      details: { operationIndex: 0 },
+    };
+    const onEditValues = vi.fn();
+    renderPanel(keyringHoleJob({ status: 'FAILED', failure }), {
+      onEditValues,
+    });
+
+    expect(
+      screen.getByRole('heading', {
+        name: '키링 구멍을 낼 자리를 찾지 못했어요',
+      }),
+    ).toBeTruthy();
+    expect(
+      screen.getByText('키링 없이 만들거나 문장을 바꿔주세요.'),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '수치 고치기' }));
+    expect(onEditValues).toHaveBeenCalledTimes(1);
+    cleanup();
+
+    // 정밀 편집은 수치 고치기 카드에 키링을 끄는 칸이 없어 안내만 둔다
+    renderPanel(
+      holeJob({
+        status: 'FAILED',
+        plan: { generative: null, operations: [{ op: 'KEYRING_HOLE' }] },
+        failure,
+      }),
+      { onEditValues: vi.fn() },
+    );
+    expect(
+      screen.getByRole('heading', {
+        name: '키링 구멍을 낼 자리를 찾지 못했어요',
+      }),
+    ).toBeTruthy();
     expect(screen.queryAllByRole('button')).toHaveLength(0);
   });
 

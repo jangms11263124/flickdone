@@ -44,7 +44,7 @@ import {
   MODEL_EXAMPLES_LABEL,
   modelExamples,
 } from '@/features/model-jobs/utils/model-examples';
-import { hasKeyring } from '@/features/model-jobs/utils/model-versions';
+import { keyringKind } from '@/features/model-jobs/utils/model-versions';
 import { FileModelViewer } from '@/features/model-viewer/components/file-model-viewer';
 import { cn } from '@/lib/utils';
 import { PHONE_QUERY, useMediaQuery } from '@/shared/hooks/use-media-query';
@@ -880,7 +880,7 @@ function QuoteEditBody({
                   <ExampleChips
                     label={MODEL_EXAMPLES_LABEL}
                     examples={modelExamples(
-                      hasKeyring(flow.versions, flow.selected),
+                      keyringKind(flow.versions, flow.selected),
                     )}
                     onPick={pickExample}
                     disabled={genMaking}

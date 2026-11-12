@@ -9,13 +9,18 @@ import {
   isEmptyEdit,
   jobSpecLine,
 } from './plan-draft';
-import { interpretation, modelJob } from './test-model-job';
+import {
+  interpretation,
+  keyringHoleInterpretation,
+  keyringHoleJob,
+  modelJob,
+} from './test-model-job';
 
 describe('initialDraft', () => {
   it('해석의 가장 긴 변 · 키링 고리 값을 그대로 쓴다', () => {
     expect(initialDraft(interpretation())).toEqual({
       size: '40',
-      keyring: { enabled: true, hole: '4', band: '2' },
+      keyring: { kind: 'LOOP', enabled: true, hole: '4', band: '2' },
     });
   });
 
@@ -28,7 +33,7 @@ describe('initialDraft', () => {
     });
     expect(initialDraft(noResize)).toEqual({
       size: '40',
-      keyring: { enabled: true, hole: '4', band: '2' },
+      keyring: { kind: 'LOOP', enabled: true, hole: '4', band: '2' },
     });
     const bare = interpretation({
       plan: { generative: interpretation().plan!.generative, operations: [] },
@@ -52,7 +57,7 @@ describe('initialDraft', () => {
       ),
     ).toEqual({
       size: '120',
-      keyring: { enabled: true, hole: '6', band: '3' },
+      keyring: { kind: 'LOOP', enabled: true, hole: '6', band: '3' },
     });
     expect(
       draftFromJob(
@@ -64,7 +69,7 @@ describe('initialDraft', () => {
         }),
         interpretation(),
       ).keyring,
-    ).toEqual({ enabled: false, hole: '4', band: '2' });
+    ).toEqual({ kind: 'LOOP', enabled: false, hole: '4', band: '2' });
   });
 });
 describe('draftErrors', () => {
@@ -72,7 +77,10 @@ describe('draftErrors', () => {
     const interp = interpretation();
     expect(
       draftErrors(
-        { size: '201', keyring: { enabled: true, hole: '1', band: '' } },
+        {
+          size: '201',
+          keyring: { kind: 'LOOP', enabled: true, hole: '1', band: '' },
+        },
         interp,
       ),
     ).toEqual({
@@ -82,7 +90,10 @@ describe('draftErrors', () => {
     });
     expect(
       draftErrors(
-        { size: '5', keyring: { enabled: true, hole: '10', band: '1' } },
+        {
+          size: '5',
+          keyring: { kind: 'LOOP', enabled: true, hole: '10', band: '1' },
+        },
         interp,
       ),
     ).toEqual({});
@@ -91,7 +102,10 @@ describe('draftErrors', () => {
   it('고리를 끄면 고리 칸은 보지 않고, 새로 만들기가 아니면 크기 칸을 보지 않는다', () => {
     expect(
       draftErrors(
-        { size: '40', keyring: { enabled: false, hole: '', band: '' } },
+        {
+          size: '40',
+          keyring: { kind: 'LOOP', enabled: false, hole: '', band: '' },
+        },
         interpretation(),
       ),
     ).toEqual({});
@@ -113,7 +127,7 @@ describe('createBody', () => {
   it('새로 만들면 가장 긴 변 크기 맞춤 대신 output.maxDimensionMm, 고리는 고친 값으로', () => {
     const body = createBody(interpretation(), {
       size: '60',
-      keyring: { enabled: true, hole: '5', band: '2.5' },
+      keyring: { kind: 'LOOP', enabled: true, hole: '5', band: '2.5' },
     });
     expect(body).toEqual({
       plan: {
@@ -139,7 +153,7 @@ describe('createBody', () => {
     });
     const body = createBody(interp, {
       size: '40',
-      keyring: { enabled: false, hole: '4', band: '2' },
+      keyring: { kind: 'LOOP', enabled: false, hole: '4', band: '2' },
     });
     expect(body.plan.operations).toEqual([
       { op: 'HOLE', face: 'BOTTOM', diameterMm: 3, depthMm: 4 },
@@ -153,7 +167,7 @@ describe('createBody', () => {
     });
     const off = {
       size: '40',
-      keyring: { enabled: false, hole: '4', band: '2' },
+      keyring: { kind: 'LOOP' as const, enabled: false, hole: '4', band: '2' },
     };
     expect(isEmptyEdit(keyringOnly, off)).toBe(true);
     expect(isEmptyEdit(keyringOnly, initialDraft(keyringOnly))).toBe(false);
@@ -197,7 +211,7 @@ describe('한 줄 요약', () => {
     const interp = interpretation();
     const edited = {
       size: '60',
-      keyring: { enabled: true, hole: '4', band: '2' },
+      keyring: { kind: 'LOOP' as const, enabled: true, hole: '4', band: '2' },
     };
     expect(isDraftEdited(initialDraft(interp), interp)).toBe(false);
     expect(isDraftEdited(edited, interp)).toBe(true);
@@ -216,5 +230,76 @@ describe('한 줄 요약', () => {
     expect(jobSpecLine(modelJob(), '아기 고양이 피규어')).toBe(
       '아기 고양이 피규어 · 가장 긴 변 40mm · 키링 고리(구멍 4mm)',
     );
+  });
+});
+
+describe('키링 구멍 (KEYRING_HOLE, S15P31D110-371)', () => {
+  const hole = keyringHoleInterpretation();
+  const on = { size: '40', keyring: { kind: 'HOLE' as const, enabled: true } };
+  const off = {
+    size: '40',
+    keyring: { kind: 'HOLE' as const, enabled: false },
+  };
+
+  it('해석에 키링 구멍이 있으면 켠 구멍 줄로 열고, 고칠 치수 칸은 없다', () => {
+    expect(initialDraft(hole)).toEqual(on);
+    expect(draftErrors(on, hole)).toEqual({});
+  });
+
+  it('켜면 키링 구멍을 그대로, 끄면 빼고 보낸다', () => {
+    expect(createBody(hole, on).plan.operations).toEqual([
+      { op: 'KEYRING_HOLE' },
+    ]);
+    expect(createBody(hole, off).plan.operations).toEqual([]);
+  });
+
+  it('키링 구멍만 있는 정밀 편집에서 끄면 빈 편집', () => {
+    const holeOnly = keyringHoleInterpretation({
+      kind: 'PRECISE_EDIT',
+      plan: { generative: null, operations: [{ op: 'KEYRING_HOLE' }] },
+    });
+    expect(isEmptyEdit(holeOnly, off)).toBe(true);
+    expect(isEmptyEdit(holeOnly, initialDraft(holeOnly))).toBe(false);
+    expect(createBody(holeOnly, on, 'fil_1').plan).toEqual({
+      generative: null,
+      operations: [{ op: 'KEYRING_HOLE' }],
+    });
+  });
+
+  it('접수했던 작업으로 켜고 끈 상태를 되살린다', () => {
+    expect(draftFromJob(keyringHoleJob(), hole)).toEqual(on);
+    expect(
+      draftFromJob(
+        keyringHoleJob({
+          plan: { generative: hole.plan!.generative, operations: [] },
+        }),
+        hole,
+      ),
+    ).toEqual(off);
+  });
+
+  it('한 줄 요약은 "키링 구멍"이고 치수를 쓰지 않는다', () => {
+    expect(draftSpecLine({ ...on, size: '60' }, hole)).toBe(
+      '아기 고양이 피규어 · 가장 긴 변 60mm · 키링 구멍',
+    );
+    expect(draftSpecLine({ ...off, size: '60' }, hole)).toBe(
+      '아기 고양이 피규어 · 가장 긴 변 60mm',
+    );
+    expect(jobSpecLine(keyringHoleJob(), '아기 고양이 피규어')).toBe(
+      '아기 고양이 피규어 · 가장 긴 변 40mm · 키링 구멍',
+    );
+  });
+
+  it('예전 키링 고리 작업은 고리 줄 그대로 (고리 해석과 구멍 작업은 섞지 않는다)', () => {
+    expect(jobSpecLine(modelJob(), '아기 고양이 피규어')).toBe(
+      '아기 고양이 피규어 · 가장 긴 변 40mm · 키링 고리(구멍 4mm)',
+    );
+    // 고리 해석으로 돌아왔는데 작업이 구멍이면(있을 수 없는 조합) 고리를 끈 상태로 연다
+    expect(draftFromJob(keyringHoleJob(), interpretation()).keyring).toEqual({
+      kind: 'LOOP',
+      enabled: false,
+      hole: '4',
+      band: '2',
+    });
   });
 });

@@ -22,6 +22,40 @@ const ops: ModelJobOperation[] = [
   { op: 'KEYRING_LOOP' },
 ];
 
+describe('precise-draft 키링 구멍 (S15P31D110-371)', () => {
+  const withKeyringHole: ModelJobOperation[] = [
+    { op: 'RESIZE', axis: 'Z', targetMm: 40 },
+    { op: 'KEYRING_HOLE' },
+  ];
+
+  it('키링 구멍은 고칠 칸이 없고 그대로 다시 보낸다', () => {
+    expect(preciseInputs({ op: 'KEYRING_HOLE' })).toEqual([]);
+    const draft = preciseDraft(withKeyringHole);
+    expect(draft).toEqual([{ targetMm: '40' }, {}]);
+    expect(preciseErrors(draft, withKeyringHole)).toEqual({});
+    expect(
+      applyPreciseDraft(withKeyringHole, [{ targetMm: '60' }, {}]),
+    ).toEqual([
+      { op: 'RESIZE', axis: 'Z', targetMm: 60 },
+      { op: 'KEYRING_HOLE' },
+    ]);
+  });
+
+  it('키링 구멍을 가리킨 실패는 그 줄에 자리를 찾지 못했다고 쓴다', () => {
+    expect(
+      failedPlaces(
+        {
+          code: 'OPERATION_FAILED',
+          message: '',
+          retryable: false,
+          details: { operationIndex: 1 },
+        },
+        withKeyringHole,
+      ).operations,
+    ).toEqual({ 1: '키링 구멍을 낼 자리를 찾지 못했어요' });
+  });
+});
+
 describe('precise-draft', () => {
   it('연산마다 고칠 칸: 끝까지 뚫는 구멍은 깊이가 없고, 고리는 기본값으로 채운다', () => {
     expect(ops.map((op) => preciseInputs(op).map((i) => i.key))).toEqual([

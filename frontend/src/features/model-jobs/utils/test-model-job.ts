@@ -1,7 +1,10 @@
 import type { ModelInterpretation } from '../api/contract';
 import type { ModelJob, ModelJobResult } from '../api/model-jobs-api';
 
-/** 테스트용 작업: "앉아 있는 아기 고양이 키링" 새로 만들기, 가장 긴 변 40mm, 고리 구멍 4mm (docs/api.md 14장 응답 형식) */
+/**
+ * 테스트용 작업: "앉아 있는 아기 고양이 키링" 새로 만들기, 가장 긴 변 40mm, 고리 구멍 4mm (docs/api.md 14장 응답 형식).
+ * 예전 키링 고리(KEYRING_LOOP) 작업이다. 지금 해석이 보내는 키링 구멍은 keyringHoleJob
+ */
 export function modelJob(overrides: Partial<ModelJob> = {}): ModelJob {
   return {
     jobId: 'mjb_1',
@@ -112,7 +115,7 @@ export function succeededJob(
   return { ...job, result };
 }
 
-/** 테스트용 해석 (계약 3장 응답 예시와 같은 모양) */
+/** 테스트용 해석 (계약 3장 응답 예시와 같은 모양). 예전 키링 고리(KEYRING_LOOP) 해석이다. 키링 구멍은 keyringHoleInterpretation */
 export function interpretation(
   overrides: Partial<ModelInterpretation> = {},
 ): ModelInterpretation {
@@ -142,6 +145,44 @@ export function interpretation(
     subjectKo: '아기 고양이 피규어',
     ...overrides,
   };
+}
+
+/** 테스트용 키링 구멍 해석: 새로 만들기, 가장 긴 변 40mm, 키링 구멍(자리는 서버가 정함, S15P31D110-371) */
+export function keyringHoleInterpretation(
+  overrides: Partial<ModelInterpretation> = {},
+): ModelInterpretation {
+  return interpretation({
+    interpretationId: 'int_keyring_hole',
+    summaryKo:
+      '앉아 있는 아기 고양이 피규어를 새로 만들고, 가장 긴 변을 40mm로 맞춘 뒤 키링 구멍을 뚫어요.',
+    plan: {
+      generative: {
+        mode: 'GENERATE',
+        promptEn: 'A cute baby cat figurine sitting.',
+        subject: 'baby cat figurine',
+      },
+      operations: [
+        { op: 'RESIZE', axis: 'LONGEST', targetMm: 40, keepProportions: true },
+        { op: 'KEYRING_HOLE' },
+      ],
+    },
+    ...overrides,
+  });
+}
+
+/** 테스트용 키링 구멍 작업: keyringHoleInterpretation을 그대로 접수한 새로 만들기 */
+export function keyringHoleJob(overrides: Partial<ModelJob> = {}): ModelJob {
+  return modelJob({
+    plan: {
+      generative: {
+        mode: 'GENERATE',
+        promptEn: 'A cute baby cat figurine sitting.',
+        subject: 'baby cat figurine',
+      },
+      operations: [{ op: 'KEYRING_HOLE' }],
+    },
+    ...overrides,
+  });
 }
 
 /** 테스트용 정밀 편집 연산: 윗면 가운데에 지름 5mm 구멍을 끝까지 (와이어프레임 EditUploaded) */

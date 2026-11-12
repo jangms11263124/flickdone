@@ -11353,6 +11353,10 @@ export interface operations {
                     holeDiameterMm?: number;
                     bandThicknessMm?: number;
                   }
+                | {
+                    /** @enum {string} */
+                    op: 'KEYRING_HOLE';
+                  }
               )[];
             } | null;
             questionsKo: string[];
@@ -11577,6 +11581,10 @@ export interface operations {
                   holeDiameterMm?: number;
                   bandThicknessMm?: number;
                 }
+              | {
+                  /** @enum {string} */
+                  op: 'KEYRING_HOLE';
+                }
             )[];
           };
           sourceFileId?: string | null;
@@ -11662,6 +11670,10 @@ export interface operations {
                       | 'RIGHT';
                     holeDiameterMm?: number;
                     bandThicknessMm?: number;
+                  }
+                | {
+                    /** @enum {string} */
+                    op: 'KEYRING_HOLE';
                   }
               )[];
             };
@@ -11955,6 +11967,10 @@ export interface operations {
                     holeDiameterMm?: number;
                     bandThicknessMm?: number;
                   }
+                | {
+                    /** @enum {string} */
+                    op: 'KEYRING_HOLE';
+                  }
               )[];
             };
             output: {
@@ -12170,6 +12186,10 @@ export interface operations {
                       | 'RIGHT';
                     holeDiameterMm?: number;
                     bandThicknessMm?: number;
+                  }
+                | {
+                    /** @enum {string} */
+                    op: 'KEYRING_HOLE';
                   }
               )[];
             };
@@ -12451,6 +12471,10 @@ export interface operations {
                       | 'RIGHT';
                     holeDiameterMm?: number;
                     bandThicknessMm?: number;
+                  }
+                | {
+                    /** @enum {string} */
+                    op: 'KEYRING_HOLE';
                   }
               )[];
             };

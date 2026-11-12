@@ -12,7 +12,7 @@ import {
   loadJobErrorMessage,
   previewErrorMessage,
 } from './job-messages';
-import { holeJob, modelJob } from './test-model-job';
+import { holeJob, keyringHoleJob, modelJob } from './test-model-job';
 
 const error = (status: number, code: string, details = {}) =>
   new ApiError(status, code, code, details);
@@ -278,5 +278,118 @@ describe('정밀 편집 접수 실패', () => {
     expect(createJobErrorMessage(error(400, 'VALIDATION_FAILED'))).toBe(
       '크기와 고리 치수를 다시 확인해주세요.',
     );
+  });
+});
+
+describe('키링 구멍을 내지 못한 실패 (S15P31D110-371)', () => {
+  const failed = (operationIndex?: number) => ({
+    code: 'OPERATION_FAILED',
+    message: '키링 구멍을 낼 만큼 살이 있는 자리를 찾지 못했어요.',
+    retryable: false,
+    details: operationIndex === undefined ? {} : { operationIndex },
+  });
+
+  it('계획에 키링 구멍이 있으면 자리를 찾지 못했다고 알리고 키링을 끄게 한다', () => {
+    const copy = {
+      title: '키링 구멍을 낼 자리를 찾지 못했어요',
+      action: '키링 없이 만들거나 문장을 바꿔주세요.',
+    };
+    expect(failureCopy(failed(), keyringHoleJob())).toEqual(copy);
+    expect(failureCopy(failed(0), keyringHoleJob())).toEqual(copy);
+    // 작업을 모르거나 다른 실패 코드면 코드별 문구 그대로
+    expect(failureCopy(failed()).title).toBe('구멍이나 고리를 넣지 못했어요');
+    expect(
+      failureCopy({ ...failed(), code: 'NOT_REPAIRABLE' }, keyringHoleJob())
+        .title,
+    ).toBe('출력할 수 있는 모양으로 다듬지 못했어요');
+    // 예전 고리 작업은 그대로
+    expect(failureCopy(failed(), modelJob()).title).toBe(
+      '구멍이나 고리를 넣지 못했어요',
+    );
+  });
+
+  it('실패가 연산을 가리키지 않으면 넣지 못할 수 있는 다른 연산(구멍 · 고리)이 없을 때만 키링 구멍 탓', () => {
+    const both = holeJob({
+      plan: {
+        generative: null,
+        operations: [
+          { op: 'HOLE', face: 'TOP', diameterMm: 5, through: true },
+          { op: 'KEYRING_HOLE' },
+        ],
+      },
+    });
+    expect(failureCopy(failed(), both).title).toBe(
+      '구멍이나 고리를 넣지 못했어요',
+    );
+  });
+
+  it('실패가 다른 연산을 가리키면 그 연산의 문구', () => {
+    const both = holeJob({
+      plan: {
+        generative: null,
+        operations: [
+          { op: 'HOLE', face: 'TOP', diameterMm: 5, through: true },
+          { op: 'KEYRING_HOLE' },
+        ],
+      },
+    });
+    expect(failureCopy(failed(0), both).title).toBe(
+      '구멍이나 고리를 넣지 못했어요',
+    );
+    expect(failureCopy(failed(1), both).title).toBe(
+      '키링 구멍을 낼 자리를 찾지 못했어요',
+    );
+  });
+
+  it('새로 만들기 · 형태 편집은 확인 카드로 돌아가 키링을 끌 수 있다', () => {
+    expect(canEditValues(failed(), keyringHoleJob())).toBe(true);
+    expect(
+      canEditValues({ ...failed(), code: 'PLAN_INVALID' }, keyringHoleJob()),
+    ).toBe(true);
+    const shapeEdit = keyringHoleJob({
+      kind: 'SHAPE_EDIT',
+      plan: {
+        generative: { mode: 'SHAPE_EDIT', promptEn: 'Curl the tail up.' },
+        operations: [{ op: 'KEYRING_HOLE' }],
+      },
+    });
+    expect(canEditValues(failed(), shapeEdit)).toBe(true);
+    // 예전 고리도 그대로
+    expect(canEditValues(failed(), modelJob())).toBe(true);
+  });
+
+  it('정밀 편집은 수치 고치기 카드에 키링을 끄는 칸이 없어 돌려보내지 않는다', () => {
+    const holeOnly = holeJob({
+      plan: { generative: null, operations: [{ op: 'KEYRING_HOLE' }] },
+    });
+    expect(canEditValues(failed(), holeOnly)).toBe(false);
+    expect(
+      canEditValues({ ...failed(), code: 'OUT_OF_BUILD_VOLUME' }, holeOnly),
+    ).toBe(false);
+
+    const withResize = holeJob({
+      plan: {
+        generative: null,
+        operations: [
+          { op: 'RESIZE', axis: 'Z', targetMm: 40 },
+          { op: 'KEYRING_HOLE' },
+        ],
+      },
+    });
+    // 키링 구멍을 내지 못했으면 크기를 고쳐도 같다
+    expect(canEditValues(failed(1), withResize)).toBe(false);
+    // 크기 때문에 실패했으면 크기를 고친다
+    expect(
+      canEditValues({ ...failed(), code: 'OUT_OF_BUILD_VOLUME' }, withResize),
+    ).toBe(true);
+  });
+
+  it('키링 고리를 보내지 않았으면 접수 검증 실패는 크기만 가리킨다', () => {
+    expect(
+      createJobErrorMessage(error(400, 'VALIDATION_FAILED'), false, false),
+    ).toBe('크기를 다시 확인해주세요.');
+    expect(
+      createJobErrorMessage(error(400, 'VALIDATION_FAILED'), true, false),
+    ).toBe('치수를 다시 확인해주세요.');
   });
 });

@@ -179,6 +179,70 @@ describe('EditResultCard', () => {
     ).toBeTruthy();
   });
 
+  it('키링 구멍: 한 일 제목 · 자리 배지, 오차는 붙이지 않고 서버 안내 줄로 자리를 알린다 (S15P31D110-371)', () => {
+    const keyringHole: ModelVersion = {
+      job: succeededHoleJob(
+        {
+          jobId: 'mjb_3',
+          plan: { generative: null, operations: [{ op: 'KEYRING_HOLE' }] },
+        },
+        jobResult({
+          dfmPreview: { verdict: 'PASS', unmeasured: [], checks: [] },
+          warnings: [
+            {
+              code: 'KEYRING_HOLE',
+              message:
+                '윗부분에 키링 아이핀 구멍(지름 1.2mm)을 뚫었어요. 출력한 뒤 아이핀을 붙여 드려요.',
+            },
+          ],
+        }),
+      ),
+      text: '키링 구멍 뚫어 줘',
+      base: null,
+    };
+    renderCard({ versions: [keyringHole] });
+
+    expect(
+      screen.getByRole('heading', { name: '키링 구멍을 뚫었어요' }),
+    ).toBeTruthy();
+    expect(badges()).toEqual(['모양에 맞춘 자리']);
+    expect(
+      screen.getByText(
+        '윗부분에 키링 아이핀 구멍(지름 1.2mm)을 뚫었어요. 출력한 뒤 아이핀을 붙여 드려요.',
+      ),
+    ).toBeTruthy();
+    cleanup();
+
+    // 크기와 함께 고치면 오차는 크기 배지 줄에만 붙는다
+    renderCard({
+      versions: [
+        {
+          ...keyringHole,
+          job: succeededHoleJob({
+            plan: {
+              generative: null,
+              operations: [
+                { op: 'RESIZE', axis: 'Z', targetMm: 40 },
+                { op: 'KEYRING_HOLE' },
+              ],
+            },
+          }),
+        },
+      ],
+    });
+    expect(
+      screen.getByRole('heading', {
+        name: '크기를 맞추고 키링 구멍을 뚫었어요',
+      }),
+    ).toBeTruthy();
+    expect(badges()).toEqual([
+      '높이 40.0mm',
+      '비율 유지',
+      '오차 ±0.1mm',
+      '모양에 맞춘 자리',
+    ]);
+  });
+
   it('형태 편집 결과는 수정 N을 만들었어요', () => {
     renderCard({
       versions: [
@@ -197,23 +261,32 @@ describe('EditResultCard', () => {
 });
 
 describe('uploadedExamples', () => {
-  it('크기 바꾸기 · 키링 고리 달기 · 모양 바꾸기 · 시험, 고리가 있으면 고리 크기', () => {
+  it('크기 바꾸기 · 키링 구멍 뚫기 · 모양 바꾸기 · 시험, 키링(예전 고리 · 구멍)이 있으면 키링 칩 없음', () => {
     const onPick = vi.fn();
     render(
       <ExampleChips
         label={MODEL_EXAMPLES_LABEL}
-        examples={uploadedExamples(false)}
+        examples={uploadedExamples(null)}
         onPick={onPick}
       />,
     );
 
     expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual([
       '크기 바꾸기',
-      '키링 고리 달기',
+      '키링 구멍 뚫기',
       '모양 바꾸기 · 시험',
     ]);
+    fireEvent.click(screen.getByRole('button', { name: '키링 구멍 뚫기' }));
+    expect(onPick).toHaveBeenCalledWith('키링 구멍을 뚫어줘');
     fireEvent.click(screen.getByRole('button', { name: /모양 바꾸기/ }));
     expect(onPick).toHaveBeenCalledWith('모서리를 둥글게 다듬어줘');
-    expect(uploadedExamples(true)[1]?.label).toBe('고리 크기');
+    expect(uploadedExamples('LOOP').map((e) => e.label)).toEqual([
+      '크기 바꾸기',
+      '모양 바꾸기',
+    ]);
+    expect(uploadedExamples('HOLE').map((e) => e.label)).toEqual([
+      '크기 바꾸기',
+      '모양 바꾸기',
+    ]);
   });
 });

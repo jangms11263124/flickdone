@@ -1,6 +1,6 @@
 import { Button } from '@/components/ui/button';
 import { Sentences } from '@/components/ui/sentences';
-import type { ModelJobFailure } from '../api/model-jobs-api';
+import type { ModelJob, ModelJobFailure } from '../api/model-jobs-api';
 import { failureCopy } from '../utils/job-messages';
 import { JobCard, JobCardActions } from './job-card';
 
@@ -14,19 +14,22 @@ import { JobCard, JobCardActions } from './job-card';
  */
 export function GenFailure({
   failure,
+  job,
   onRetry,
   retrying,
   retryError,
   onEditValues,
 }: Readonly<{
   failure: ModelJobFailure;
+  /** 실패한 작업. 키링 구멍을 내지 못한 실패를 따로 알린다 */
+  job?: Pick<ModelJob, 'plan'>;
   onRetry: () => void;
   retrying: boolean;
   retryError: string | null;
   /** 확인 카드로 돌아가기. 수치만 고치면 되는 실패(canEditValues)일 때만 넘긴다. 해석이 없는 작업(되찾은 작업)이면 없다 */
   onEditValues?: () => void;
 }>) {
-  const copy = failureCopy(failure);
+  const copy = failureCopy(failure, job);
   const hasActions = failure.retryable || onEditValues || retryError;
   return (
     <JobCard title={copy.title} centered>
