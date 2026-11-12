@@ -3,7 +3,11 @@ import { DfmBadge } from '@/components/status/status-badge';
 import { formatQuantity } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { CatalogNames, QuoteSheetItem } from '../api/quote-sheet-api';
-import { itemConditions, lineBreakdown } from '../utils/quote-sheet';
+import {
+  dfmNoticeOnly,
+  itemConditions,
+  lineBreakdown,
+} from '../utils/quote-sheet';
 import { ItemTitle } from './item-title';
 
 type QuoteItemListProps = {
@@ -84,7 +88,11 @@ export function QuoteItemList({
                     )}
                     {/* 제작 가능(PASS)은 표시하지 않고, 경고 개수는 견적 금액 상자에만 둔다 (docs/screens.md 5장 4번) */}
                     {item.dfm.verdict !== 'PASS' && (
-                      <DfmBadge verdict={item.dfm.verdict} icon={null} />
+                      <DfmBadge
+                        verdict={item.dfm.verdict}
+                        noticeOnly={dfmNoticeOnly(item.dfm)}
+                        icon={null}
+                      />
                     )}
                   </span>
                 )}
