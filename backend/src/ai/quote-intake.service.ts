@@ -52,6 +52,13 @@ import { dimensionConflicts } from './spec-document';
 import { SpecReaderService, type SpecReading } from './spec-reader.service';
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 type Quote = typeof s.quotes.$inferSelect;
+// 고객이 버릴 수 있는 상태 (S15P31D110-380). 검토 중·주문한 견적은 운영·주문이 물려 있어 뺀다
+const DISCARDABLE = new Set<Quote['status']>([
+  'DRAFT',
+  'QUOTED',
+  'EXPIRED',
+  'REJECTED',
+]);
 type File = typeof s.uploadedFiles.$inferSelect;
 const FILE_PROBLEM_MESSAGES: Record<FileProblem, string> = {
   FILE_DELETED: '삭제된 파일입니다',
@@ -147,16 +154,26 @@ export class QuoteIntakeService {
         '작성 중인 견적만 수정할 수 있습니다',
       );
   }
+  /** 버리기는 고치기(editable, DRAFT만)와 따로 본다 */
+  private discardable(quote: Quote) {
+    if (!DISCARDABLE.has(quote.status))
+      throw new ApiError(
+        409,
+        'QUOTE_NOT_EDITABLE',
+        '검토 중이거나 주문한 견적은 버릴 수 없습니다',
+      );
+  }
   private async mutateDraft<T>(
     request: Request,
     quoteNo: string,
     work: (tx: Tx, quote: Quote) => Promise<T>,
+    check = (quote: Quote) => this.editable(quote),
   ): Promise<T> {
     const actor = await this.auth.authenticate(request);
     return this.db.transaction(async (tx) => {
       await this.lockActor(tx, actor);
       const quote = await this.ownedQuote(tx, actor, quoteNo, true);
-      this.editable(quote);
+      check(quote);
       return work(tx, quote);
     });
   }
@@ -874,26 +891,31 @@ export class QuoteIntakeService {
     });
   }
   async discard(request: Request, quoteNo: string) {
-    await this.mutateDraft(request, quoteNo, async (tx, quote) => {
-      const now = new Date();
-      await tx
-        .update(s.quotes)
-        .set({ deletedAt: now, updatedAt: now })
-        .where(eq(s.quotes.id, quote.id));
-      // 사양서는 그 견적 전용이라 함께 삭제 처리한다 (ERD 4.5). 품목 파일은 다른 견적에 다시 담을 수 있어 둔다
-      if (quote.specFileId)
+    await this.mutateDraft(
+      request,
+      quoteNo,
+      async (tx, quote) => {
+        const now = new Date();
         await tx
-          .update(s.uploadedFiles)
-          .set({ deletedAt: now })
-          .where(
-            and(
-              eq(s.uploadedFiles.id, quote.specFileId),
-              isNull(s.uploadedFiles.deletedAt),
-            ),
-          );
-      // 모델을 기다리던 해석은 저장할 때 404로 롤백돼 IN_PROGRESS로 남는다. 버린 견적은 다시 해석하지 않으므로 지금 닫는다
-      await abandonPendingInterprets(tx, [quote.id]);
-    });
+          .update(s.quotes)
+          .set({ deletedAt: now, updatedAt: now })
+          .where(eq(s.quotes.id, quote.id));
+        // 사양서는 그 견적 전용이라 함께 삭제 처리한다 (ERD 4.5). 품목 파일은 다른 견적에 다시 담을 수 있어 둔다
+        if (quote.specFileId)
+          await tx
+            .update(s.uploadedFiles)
+            .set({ deletedAt: now })
+            .where(
+              and(
+                eq(s.uploadedFiles.id, quote.specFileId),
+                isNull(s.uploadedFiles.deletedAt),
+              ),
+            );
+        // 모델을 기다리던 해석은 저장할 때 404로 롤백돼 IN_PROGRESS로 남는다. 버린 견적은 다시 해석하지 않으므로 지금 닫는다
+        await abandonPendingInterprets(tx, [quote.id]);
+      },
+      (quote) => this.discardable(quote),
+    );
   }
   async patchItem(
     request: Request,

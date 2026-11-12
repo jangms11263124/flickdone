@@ -680,7 +680,7 @@ RETURNING j.attempt_id, j.attempt_deadline_at - clock_timestamp() AS remaining,
 | `current_revision_no` | int | `DRAFT`는 null |
 | `expires_at` | timestamptz | `QUOTED`가 될 때마다 + `PRICING.quote_validity_days`(기본 14)일 (4.17) |
 | `created_at` `updated_at` | timestamptz | |
-| `deleted_at` | timestamptz | `DRAFT` 버리기 (soft delete) |
+| `deleted_at` | timestamptz | 고객 버리기 (soft delete, 4.5) |
 
 **제약**
 - CHECK: `customer_id`와 `guest_session_id` 중 정확히 하나만 있다
@@ -922,10 +922,10 @@ RETURNING j.attempt_id, j.attempt_deadline_at - clock_timestamp() AS remaining,
 
 ### 4.5 견적 버리기
 
-- 고객은 `DRAFT` 견적만 버릴 수 있다 → `deleted_at` 기록 (soft delete, 상태를 추가하지 않음)
+- 고객은 `DRAFT`·`QUOTED`·`EXPIRED`·`REJECTED` 견적을 버릴 수 있다 → `deleted_at` 기록 (soft delete, 상태를 추가하지 않음, S15P31D110-380). 리비전·품목·검토 기록은 남긴다
 - 버린 견적은 목록·상한 계산에서 빠지고, 번호는 재사용하지 않는다
 - 그 견적 전용 사양서는 같은 트랜잭션에서 삭제 처리한다
-- `IN_REVIEW` 견적은 철회할 수 없고 결과를 기다린다 (검토 큐로 갈 때 이미 로그인한 회원)
+- `IN_REVIEW` 견적은 철회할 수 없고 결과를 기다린다 (검토 큐로 갈 때 이미 로그인한 회원). `ACCEPTED`(주문함)도 버릴 수 없다
 
 ### 4.6 개수 상한·호출 제한
 

@@ -502,7 +502,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 | GET | `/quotes` | 내 견적 목록 | G C |
 | GET | `/quotes/{quoteNo}` | 견적 상세 | G C O A |
 | PATCH | `/quotes/{quoteNo}` | 사양서·메모·희망 납기 수정 | G C |
-| DELETE | `/quotes/{quoteNo}` | `DRAFT` 견적 버리기 | G C |
+| DELETE | `/quotes/{quoteNo}` | 견적 버리기 (`DRAFT`·`QUOTED`·`EXPIRED`·`REJECTED`) | G C |
 | POST | `/quotes/{quoteNo}/items` | 품목 추가 | G C |
 | PATCH | `/quotes/{quoteNo}/items/{itemNo}` | 품목 옵션 수정 | G C |
 | DELETE | `/quotes/{quoteNo}/items/{itemNo}` | 품목 빼기 | G C |
@@ -635,12 +635,13 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 
 ### `DELETE /quotes/{quoteNo}` — 견적 버리기
 
-`DRAFT` 견적을 soft delete(`deletedAt`). `DRAFT`가 아니면 `409 QUOTE_NOT_EDITABLE`.
+`DRAFT`·`QUOTED`(주문 가능)·`EXPIRED`·`REJECTED` 견적을 soft delete(`deletedAt`). `IN_REVIEW`(운영자 검토 중)·`ACCEPTED`(주문함)는 `409 QUOTE_NOT_EDITABLE`. 기한이 지난 `QUOTED`는 `EXPIRED`로 보므로 버릴 수 있다. 버리기 검사는 고치기 검사(`DRAFT`만)와 따로 둔다(S15P31D110-380).
 
-구현: S15P31D110-203. 성공은 `204`(본문 없음). 파일·품목·AI 해석 기록은 물리 삭제하지 않는다. 조회·목록에서 제외되며, 없는 견적·다른 소유자의 견적·이미 버린 견적은 `404 NOT_FOUND`다.
+구현: S15P31D110-203·380. 성공은 `204`(본문 없음). 상태는 바꾸지 않는다. 파일·품목·리비전·검토 기록·AI 해석 기록은 물리 삭제하지 않는다(정의서 9장 물리 삭제 금지). 조회·목록에서 제외되며, 없는 견적·다른 소유자의 견적·이미 버린 견적은 `404 NOT_FOUND`다.
 
 - 진행 중이던 AI 해석 기록(`IN_PROGRESS`)은 버릴 때 `ABANDONED`로 닫는다. 모델 응답이 늦게 와도 저장 단계에서 404로 끝난다.
-- 버린 견적에 붙어 있던 사양서는 같은 트랜잭션에서 삭제 처리한다(`deleted_at`, S15P31D110-282). 사양서는 견적 1건 전용(`quotes_spec_file_uq`)이라 다시 쓸 곳이 없다. 새 견적에는 사양서를 새로 올린다. 품목 파일은 그대로 두어 새 견적에 다시 담을 수 있다.
+- 버린 견적으로 주문하면 `404 NOT_FOUND`(주문 생성이 견적 행을 잠그고 `deletedAt`을 본다. 버리기와 주문이 겹치면 먼저 잠근 쪽이 이기고 다른 쪽은 404 또는 409). 통계(`stats.quotes`)는 버린 견적을 빼고, 운영 검토 작업 목록은 처리 기록이라 그대로 둔다.
+- 버린 견적에 붙어 있던 사양서는 상태와 관계없이 같은 트랜잭션에서 삭제 처리한다(`deleted_at`, S15P31D110-282). 운영 검토 기록에는 사양서가 삭제됨으로 보인다. 사양서는 견적 1건 전용(`quotes_spec_file_uq`)이라 다시 쓸 곳이 없다. 새 견적에는 사양서를 새로 올린다. 품목 파일은 그대로 두어 새 견적에 다시 담을 수 있다.
 
 ### `POST /quotes/{quoteNo}/items` — 품목 추가
 
@@ -1537,7 +1538,7 @@ POST /svc_8Kd2xQaP1z/revoke → 200
 | `410 MODEL_JOB_RESULT_GONE` | 자연어 3D 작업(또는 원본 작업)의 결과 파일이 저장소에 없거나 저장된 결과에 그 파일이 없음 | 같은 문장으로 다시 만들기 |
 | `409 ATTEMPT_STALE` | GPU 워커 내부 API: 보낸 `attemptId`가 현재 점유가 아님(점유 만료로 다른 실행이 가져감, 취소, 대기열로 되돌린 뒤 `fail` 재전송 등) | `status`. 워커는 그 작업을 버림 |
 | `409 GPU_OUTPUT_MISSING` | GPU 워커 `complete` 때 NestJS가 정한 결과 키(`baked.glb`·`concept.png`)가 저장소에 없거나 비어 있음 | 업로드 후 같은 `attemptId`로 다시 |
-| `409 QUOTE_NOT_EDITABLE` | `IN_REVIEW`·`ACCEPTED` 등 수정 불가 상태에서 품목 추가·수정·빼기·버리기·확정, 또는 다른 요청이 먼저 확정함 | |
+| `409 QUOTE_NOT_EDITABLE` | `DRAFT`가 아닌 견적에 품목 추가·수정·빼기·확정, `IN_REVIEW`·`ACCEPTED` 견적 버리기, 또는 다른 요청이 먼저 확정함 | |
 | `409 QUOTE_NOT_READY` | 계산 가능한 분석 결과가 없고 분석 대기·처리 중인 품목이 있는데 견적 받기·옵션 변경·검토 조정(미리보기는 그 품목만 `price: null`), 또는 계산하는 동안 품목이 바뀜 | `itemNos` |
 | `409 QUOTE_REVISION_CHANGED` | 구매·옵션 변경의 기준 리비전이 최신이 아님 | 화면 새로고침 |
 | `409 REVIEW_CONFIRMATION_REQUIRED` | 견적 받기·옵션 변경 결과가 검토 대상인데 `acceptReview` 없음 | `reviewNotice`·`reviewItemNos` |
