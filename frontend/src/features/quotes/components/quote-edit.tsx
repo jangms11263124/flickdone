@@ -1513,6 +1513,7 @@ function Measurements({
   return (
     <dl
       className={cn(
+        // 이름 · 값을 한 줄에 두어 칸을 낮게(약 36px) 둔다. 미리보기가 그만큼 크다
         'flex shrink-0 flex-wrap gap-x-4 gap-y-1 border-t border-border px-4 py-2 sm:grid sm:gap-0 sm:p-0',
         MEASUREMENT_COLUMNS[rows.length],
       )}
@@ -1520,10 +1521,12 @@ function Measurements({
       {rows.map((row) => (
         <div
           key={row.term}
-          className="flex items-baseline gap-1.5 border-border sm:grid sm:gap-0.5 sm:px-4 sm:py-2.5 sm:not-first:border-l"
+          className="flex min-w-0 items-baseline gap-1.5 border-border sm:px-4 sm:py-2 sm:not-first:border-l"
         >
-          <dt className="text-caption text-muted-foreground">{row.term}</dt>
-          <dd className="text-label font-semibold tabular-nums">
+          <dt className="shrink-0 text-caption text-muted-foreground">
+            {row.term}
+          </dt>
+          <dd className="truncate text-label font-semibold tabular-nums">
             {row.value ?? empty}
           </dd>
         </div>

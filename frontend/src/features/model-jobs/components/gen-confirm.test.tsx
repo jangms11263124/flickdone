@@ -62,7 +62,7 @@ describe('GenConfirm', () => {
     ).toBeTruthy();
 
     fireEvent.click(
-      screen.getByRole('button', { name: '이대로 만들기 · 2~3분' }),
+      screen.getByRole('button', { name: '이대로 만들기' }),
     );
 
     expect(onConfirm).toHaveBeenCalledWith({

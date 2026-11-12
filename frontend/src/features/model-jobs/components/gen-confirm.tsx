@@ -265,9 +265,9 @@ export function GenConfirm({
           >
             달기
           </button>
-          {/* 구멍 · 두께는 '달기' 아래 줄에 나란히 두어 좁은 화면에서도 한 칸만 떨어지지 않게 한다 */}
+          {/* 구멍 · 두께는 '달기' 바로 옆에 붙인다. 좁으면 둘이 함께 다음 줄로 내려간다 */}
           {keyring.enabled && (
-            <div className="flex basis-full flex-wrap gap-x-3 gap-y-1.5">
+            <div className="flex flex-wrap gap-x-3 gap-y-1.5">
               {numberInput('hole', {
                 value: keyring.hole,
                 label: '고리 구멍 지름',
@@ -334,7 +334,8 @@ export function GenConfirm({
             : '바꿀 점을 입력창에 적어주세요.'}
         </p>
       )}
-      <div className="flex flex-wrap gap-2">
+      {/* 앞으로 나아가는 버튼은 카드 오른쪽 끝에 둔다. 걸리는 시간은 모델 자리(예상 시간)에서 알린다 */}
+      <div className="flex flex-wrap justify-end gap-2">
         <Button
           variant="primary"
           onClick={submit}
@@ -343,7 +344,7 @@ export function GenConfirm({
           disabled={disabled || empty}
           aria-describedby={empty ? emptyId : undefined}
         >
-          이대로 만들기 · {typicalDuration(kind)}
+          이대로 만들기
         </Button>
       </div>
     </section>

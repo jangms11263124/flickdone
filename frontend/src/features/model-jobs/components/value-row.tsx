@@ -32,7 +32,7 @@ export function MmInput({
   disabled?: boolean;
 }>) {
   return (
-    <span className="inline-flex items-center gap-1.5 text-label text-muted-foreground">
+    <span className="inline-flex items-center gap-1 text-label text-muted-foreground">
       {prefix}
       <Input
         ref={ref}
@@ -49,7 +49,7 @@ export function MmInput({
         onBlur={onBlur}
         disabled={disabled}
         // 마우스를 올리면 생기는 위아래 화살표가 좁은 칸을 가리지 않게 숨긴다
-        className="min-h-9 w-12 [appearance:textfield] px-1 py-1 text-center tabular-nums [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+        className="min-h-9 w-10 [appearance:textfield] px-0.5 py-1 text-center tabular-nums [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
       />
       mm
     </span>
