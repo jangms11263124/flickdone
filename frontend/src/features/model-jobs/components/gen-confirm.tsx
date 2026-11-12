@@ -27,7 +27,7 @@ import { MmInput, ValueRow } from './value-row';
 
 // 선택지 칩: 고르면 파란 테두리 (02 AI 제안 칩 · 후처리 칩과 같은 모양)
 const chipClassName =
-  'inline-flex min-h-11 min-w-11 items-center justify-center rounded-button border border-input bg-background px-3.5 text-label tabular-nums transition-colors hover:bg-secondary aria-pressed:border-primary aria-pressed:bg-info-bg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60';
+  'relative inline-flex min-h-9 min-w-9 items-center justify-center rounded-button border border-input bg-background px-3 text-label after:absolute after:inset-x-0 after:-inset-y-1 tabular-nums transition-colors hover:bg-secondary aria-pressed:border-primary aria-pressed:bg-info-bg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60';
 
 /** 해석이 세부 치수 안내(DIMENSIONS_APPROXIMATE)를 붙이면 화면 문구로 대신 쓴다 */
 const APPROXIMATE = 'DIMENSIONS_APPROXIMATE';
@@ -189,9 +189,10 @@ export function GenConfirm({
   return (
     <section
       aria-labelledby={titleId}
-      className="grid gap-4 rounded-card border border-border bg-card p-4"
+      // 다른 AI 글(ChatCard)처럼 상자 없이 둔다. 상자 안에 칩 · 칸 상자가 또 들어가 겹쳐 보였다
+      className="grid gap-3 text-label"
     >
-      <h3 id={titleId} className="text-title font-semibold">
+      <h3 id={titleId} className="font-semibold text-foreground">
         이렇게 만들게요
       </h3>
       {!generate && sourceName && (
@@ -233,6 +234,7 @@ export function GenConfirm({
               } else pickSize(Number(value));
             }}
             disabled={locked}
+            size="sm"
             className="contents"
           />
           {/* 칸은 칩 아래 줄에 두어 오류 문구가 칸 바로 아래에 오게 한다 */}
@@ -263,9 +265,9 @@ export function GenConfirm({
           >
             달기
           </button>
-          {/* 구멍 · 두께는 '달기' 아래 줄에 나란히 두어 좁은 화면에서도 한 칸만 떨어지지 않게 한다 */}
+          {/* 구멍 · 두께는 '달기' 바로 옆에 붙인다. 좁으면 둘이 함께 다음 줄로 내려간다 */}
           {keyring.enabled && (
-            <div className="flex basis-full flex-wrap gap-x-4 gap-y-2">
+            <div className="flex flex-wrap gap-x-3 gap-y-1.5">
               {numberInput('hole', {
                 value: keyring.hole,
                 label: '고리 구멍 지름',
@@ -287,7 +289,7 @@ export function GenConfirm({
 
       {generate && (
         // 문장마다 한 줄씩, 좁은 화면에서 접히면 줄 길이를 고르게 해 "수 있어요."만 남지 않게 한다
-        <p className="grid rounded-card bg-secondary px-3 py-2.5 text-label text-muted-foreground">
+        <p className="grid rounded-field bg-secondary px-3 py-2 text-caption text-muted-foreground">
           <span className="text-balance">
             AI가 만든 모양은 세부 치수가 정확하지 않을 수 있어요.
           </span>{' '}
@@ -301,7 +303,7 @@ export function GenConfirm({
       {/* 형태 편집도 생성형 단계를 거쳐 세부 치수를 약속하지 않는다 (계약 5.1 DIMENSIONS_APPROXIMATE).
           색 없는 올린 파일의 형태 편집은 범위가 정해질 때까지 시험 기능으로 알린다 (계약 C6, S15P31D110-235) */}
       {kind === 'SHAPE_EDIT' && (
-        <p className="grid rounded-card bg-secondary px-3 py-2.5 text-label text-muted-foreground">
+        <p className="grid rounded-field bg-secondary px-3 py-2 text-caption text-muted-foreground">
           {trial && (
             <span className="text-balance">모양 바꾸기는 시험 기능이에요.</span>
           )}{' '}
@@ -332,7 +334,8 @@ export function GenConfirm({
             : '바꿀 점을 입력창에 적어주세요.'}
         </p>
       )}
-      <div className="flex flex-wrap gap-2">
+      {/* 앞으로 나아가는 버튼은 카드 오른쪽 끝에 둔다. 걸리는 시간은 모델 자리(예상 시간)에서 알린다 */}
+      <div className="flex flex-wrap justify-end gap-2">
         <Button
           variant="primary"
           onClick={submit}
@@ -341,7 +344,7 @@ export function GenConfirm({
           disabled={disabled || empty}
           aria-describedby={empty ? emptyId : undefined}
         >
-          이대로 만들기 · {typicalDuration(kind)}
+          이대로 만들기
         </Button>
       </div>
     </section>
@@ -416,7 +419,7 @@ export function GenConfirmStage({
         확인하면 여기서 모양을 만들어요
       </p>
       <p className="text-label text-muted-foreground">
-        보통 {typicalDuration(kind)} · 그동안 다른 모델 조건을 골라도 돼요
+        예상 시간 {typicalDuration(kind)}
       </p>
     </div>
   );

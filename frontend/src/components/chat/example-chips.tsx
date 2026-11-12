@@ -56,7 +56,8 @@ export function ExampleChips({
             type="button"
             disabled={disabled}
             onClick={() => onPick(text)}
-            className="inline-flex min-h-11 items-center rounded-button border border-transparent bg-secondary px-3.5 text-label text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-60"
+            // 보이는 높이 36px, 누르는 영역은 위아래로 넓혀 44px (docs/ui-rules.md 2.4)
+            className="relative inline-flex min-h-9 items-center rounded-button border border-transparent bg-secondary px-3.5 text-label after:absolute after:inset-x-0 after:-inset-y-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-60"
           >
             {named ? (
               <>

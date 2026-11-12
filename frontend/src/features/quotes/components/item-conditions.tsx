@@ -1,10 +1,10 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { DatePicker } from '@/components/ui/date-picker';
 import { Field } from '@/components/ui/field';
-import { Input } from '@/components/ui/input';
 import { MiddleTruncate } from '@/components/ui/middle-truncate';
 import { formatQuantity } from '@/lib/format';
 import { formatDate } from '@/lib/format-date';
@@ -228,8 +228,7 @@ type DueDateFieldProps = {
 };
 
 /**
- * 희망 수령일. 날짜를 키보드로 칠 때 생기는 중간 값(0002년 등)을 보내지 않도록 입력란을 떠날 때 저장하고,
- * 내일 이전 날짜는 저장하지 않고 알린다 (min 속성은 직접 친 날짜를 막지 못함)
+ * 희망 수령일. 달력에서 고르면 바로 저장한다. 내일 이전 날은 달력에서 고를 수 없다
  */
 function DueDateField({
   value,
@@ -237,46 +236,34 @@ function DueDateField({
   badge,
   disabled,
 }: Readonly<DueDateFieldProps>) {
-  const [text, setText] = useState(value ?? '');
-  const [shown, setShown] = useState(value);
-  const [touched, setTouched] = useState(false);
-  if (value !== shown) {
-    setShown(value);
-    setText(value ?? '');
-  }
   const min = tomorrow();
-  const valid = text === '' || text >= min;
-  const save = () => {
-    setTouched(true);
-    const next = text || null;
-    if (valid && next !== value) onCommit(next);
-  };
-
+  // 달력은 내일부터 고를 수 있어 앞날은 고를 수 없다. 예전에 저장한 날이 지났으면 알린다
+  const past = value !== null && value < min;
   return (
     <Field
       label={<>희망 수령일{badge}</>}
-      // 빈칸에는 '연도-월-일'만 보여 고를 날이 없으면 비워도 되는지 알 수 없어 그때만 알린다
+      // 빈칸이면 고를 날이 없을 때 비워도 되는지 알 수 없어 그때만 알린다
       description={
-        text === ''
+        value === null
           ? '비워 두면 가장 빠르게 만들어요'
           : '실제 일정은 조건 확인 후 안내해요'
       }
-      // 칸을 떠나면 바로 저장하는 칸이라 오류를 바로 읽는다 (docs/ui-rules.md 10.4)
+      // 고르면 바로 저장하는 칸이라 오류를 바로 읽는다 (docs/ui-rules.md 10.4)
       announceError
-      error={touched && !valid ? `${min} 이후 날짜를 골라주세요` : undefined}
+      error={past ? `${min} 이후 날짜를 골라주세요` : undefined}
     >
-      <Input
-        type="date"
+      {/* 다른 드롭다운과 같은 떠 있는 달력 (브라우저 기본 날짜 칸은 운영체제 달력이라 모양이 달랐다).
+          옆 수량 칸과 같은 36px 높이 */}
+      <DatePicker
+        value={value}
         min={min}
-        value={text}
-        // 포커스 선을 띄우지 않고 기본 테두리 위에 겹쳐 그린다(칸과 선 사이 틈이 두 겹 테두리로 보였다)
-        className="focus-visible:-outline-offset-1 focus-within:-outline-offset-1"
-        onChange={(event) => {
-          setTouched(false);
-          setText(event.currentTarget.value);
+        placeholder="날짜 고르기"
+        clearLabel="비우기"
+        onValueChange={(next) => {
+          if (next !== value) onCommit(next);
         }}
-        onBlur={save}
         disabled={disabled}
+        className="min-h-9 py-1.5 text-label"
       />
     </Field>
   );

@@ -360,9 +360,9 @@ export function QuantityField({
   );
 }
 
-/** 수량 칸 − · + 단추: 묶음 칸 안 44px 정사각형, 포커스 선은 제 칸 안쪽에 */
+/** 수량 칸 − · + 단추: 묶음 칸 안 36px 정사각형(누르는 영역은 위아래로 넓혀 44px), 포커스 선은 제 칸 안쪽에 */
 const STEP_BUTTON =
-  'grid w-11 shrink-0 place-items-center rounded-field text-foreground transition-colors hover:bg-secondary focus-visible:-outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent';
+  'relative grid w-9 shrink-0 after:absolute after:inset-x-0 after:-inset-y-1 place-items-center rounded-field text-foreground transition-colors hover:bg-secondary focus-visible:-outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent';
 
 /** Field 안의 Input이 Field의 id · 설명 연결을 받는다 (field.tsx) */
 function QuantityInput({
@@ -381,7 +381,7 @@ function QuantityInput({
   return (
     <div className="flex items-center gap-2">
       {/* 숫자 칸에 포커스가 오면 묶음 테두리 위에 포커스 선을 겹쳐 그린다. − · +는 제 칸 안쪽에 그린다 */}
-      <div className="flex h-11 items-stretch rounded-field border border-input bg-background has-[input:focus-visible]:outline-2 has-[input:focus-visible]:-outline-offset-1 has-[input:focus-visible]:outline-(--sf-color-focus)">
+      <div className="flex h-9 items-stretch rounded-field border border-input bg-background has-[input:focus-visible]:outline-2 has-[input:focus-visible]:-outline-offset-1 has-[input:focus-visible]:outline-(--sf-color-focus)">
         <button
           type="button"
           aria-label="수량 줄이기"
@@ -389,7 +389,7 @@ function QuantityInput({
           disabled={disabled}
           className={STEP_BUTTON}
         >
-          <Minus aria-hidden="true" className="size-4" />
+          <Minus aria-hidden="true" className="size-3.5" />
         </button>
         <Input
           type="number"
@@ -400,7 +400,7 @@ function QuantityInput({
           onChange={(event) => onText(event.currentTarget.value)}
           onBlur={onBlur}
           disabled={disabled}
-          className="min-h-0 w-16 [appearance:textfield] rounded-none border-0 border-x border-input px-1 text-center tabular-nums focus-visible:outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+          className="min-h-0 w-11 [appearance:textfield] rounded-none border-0 border-x border-input px-1 py-0 text-center tabular-nums focus-visible:outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
         />
         <button
           type="button"
@@ -409,7 +409,7 @@ function QuantityInput({
           disabled={disabled}
           className={STEP_BUTTON}
         >
-          <Plus aria-hidden="true" className="size-4" />
+          <Plus aria-hidden="true" className="size-3.5" />
         </button>
       </div>
       <span className="text-label text-muted-foreground">개</span>

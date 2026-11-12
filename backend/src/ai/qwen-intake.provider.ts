@@ -25,6 +25,12 @@ const responseSchema = z.object({
     .min(1),
 });
 
+const isAbort = (error: unknown) =>
+  typeof error === 'object' &&
+  error !== null &&
+  'name' in error &&
+  (error.name === 'TimeoutError' || error.name === 'AbortError');
+
 @Injectable()
 export class QwenIntakeProvider extends IntakeProvider {
   private readonly queue = sharedModelQueue;
@@ -149,42 +155,59 @@ export class QwenIntakeProvider extends IntakeProvider {
           : []),
       ];
       const started = performance.now();
-      const response = await fetch(target, {
-        method: 'POST',
-        redirect: 'error',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${key}`,
-        },
-        body: JSON.stringify({
-          model: this.config.get('QWEN_MODEL', { infer: true }),
-          messages,
-          temperature: 0,
-          top_p: 0.9,
-          max_tokens: 6000,
-          chat_template_kwargs: { enable_thinking: false },
-          response_format: {
-            type: 'json_schema',
-            json_schema: { name: 'intake', schema },
-          },
-        }),
-        signal: AbortSignal.timeout(
-          this.config.get('AI_MVP_MODEL_TIMEOUT_MS', { infer: true }),
-        ),
-      });
-      if (!response.ok) {
-        await response.body?.cancel();
-        throw new Error('MODEL_HTTP_FAILED');
+      try {
+        return await this.send(target, key, messages, schema, started);
+      } catch (error) {
+        // 제한 시간에 끊긴 호출은 형식 오류와 구분해 남긴다 (QA-001)
+        // fetch는 DOMException(TimeoutError·AbortError)으로 끊는다. 다른 realm이면 Error가 아니다
+        if (isAbort(error)) throw new Error('MODEL_TIMEOUT');
+        throw error;
       }
-      const parsed = responseSchema.parse(await response.json());
-      return {
-        rawOutput: parsed.choices[0]!.message.content,
-        model:
-          parsed.model ??
-          this.config.get('QWEN_MODEL', { infer: true }) ??
-          'qwen3.8-27b',
-        latencyMs: Math.round(performance.now() - started),
-      };
     });
+  }
+
+  private async send(
+    target: URL,
+    key: string,
+    messages: { role: string; content: string }[],
+    schema: unknown,
+    started: number,
+  ) {
+    const response = await fetch(target, {
+      method: 'POST',
+      redirect: 'error',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${key}`,
+      },
+      body: JSON.stringify({
+        model: this.config.get('QWEN_MODEL', { infer: true }),
+        messages,
+        temperature: 0,
+        top_p: 0.9,
+        max_tokens: 6000,
+        chat_template_kwargs: { enable_thinking: false },
+        response_format: {
+          type: 'json_schema',
+          json_schema: { name: 'intake', schema },
+        },
+      }),
+      signal: AbortSignal.timeout(
+        this.config.get('AI_MVP_MODEL_TIMEOUT_MS', { infer: true }),
+      ),
+    });
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new Error('MODEL_HTTP_FAILED');
+    }
+    const parsed = responseSchema.parse(await response.json());
+    return {
+      rawOutput: parsed.choices[0]!.message.content,
+      model:
+        parsed.model ??
+        this.config.get('QWEN_MODEL', { infer: true }) ??
+        'qwen3.8-27b',
+      latencyMs: Math.round(performance.now() - started),
+    };
   }
 }
