@@ -59,7 +59,7 @@ export function OpsOrderDetail() {
   const refreshToken = focusToken + changes;
   const detail = useOrderDetail(orderNo, refreshToken);
   const payments = useOrderPayments(orderNo, refreshToken);
-  const names = useCatalogNames();
+  const names = useCatalogNames('ops');
 
   return (
     <>

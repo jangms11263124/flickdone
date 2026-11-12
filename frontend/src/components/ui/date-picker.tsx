@@ -25,6 +25,12 @@ function formatDay(y: number, m: number, d: number) {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
+/** 그 달에서 고를 수 있는 첫날 (min이 그 달 안이면 min) */
+function firstSelectable(y: number, m: number, min?: string) {
+  const first = formatDay(y, m, 1);
+  return min && min > first ? min : first;
+}
+
 /** 칸에 보이는 날짜: 2026. 11. 20. (금) */
 export function displayDay(value: string) {
   const day = parseDay(value);
@@ -67,12 +73,13 @@ export function DatePicker({
   const controlProps = useFieldControl(rest);
   const [open, setOpen] = React.useState(false);
   const today = new Date();
-  const start = parseDay(value ?? '') ??
-    parseDay(min ?? '') ?? {
-      y: today.getFullYear(),
-      m: today.getMonth(),
-      d: today.getDate(),
-    };
+  // 달력을 열 때 키보드가 머무는 날: 고른 날, 없거나 고를 수 없는 날(지난 희망 수령일)이면 고를 수 있는 첫날, 그것도 없으면 오늘
+  const chosen = value && (!min || value >= min) ? value : null;
+  const start = parseDay(chosen ?? min ?? '') ?? {
+    y: today.getFullYear(),
+    m: today.getMonth(),
+    d: today.getDate(),
+  };
   const [month, setMonth] = React.useState({ y: start.y, m: start.m });
   const [focusDay, setFocusDay] = React.useState(
     formatDay(start.y, start.m, start.d),
@@ -90,11 +97,13 @@ export function DatePicker({
     onValueChange(day);
     setOpen(false);
   };
-  const shiftMonth = (delta: number) =>
-    setMonth((prev) => {
-      const date = new Date(prev.y, prev.m + delta, 1);
-      return { y: date.getFullYear(), m: date.getMonth() };
-    });
+  // 달을 넘기면 키보드가 머무는 날도 그 달에서 고를 수 있는 첫날로 옮긴다(넘긴 달에 Tab으로 들어갈 칸이 없게 되지 않게)
+  const shiftMonth = (delta: number) => {
+    const date = new Date(month.y, month.m + delta, 1);
+    const next = { y: date.getFullYear(), m: date.getMonth() };
+    setMonth(next);
+    setFocusDay(firstSelectable(next.y, next.m, min));
+  };
 
   const first = new Date(month.y, month.m, 1);
   const lead = first.getDay();

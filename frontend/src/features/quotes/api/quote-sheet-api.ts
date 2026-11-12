@@ -52,7 +52,11 @@ export async function fetchQuotePdf(
 /** 재질 · 후공정 이름 (GET /materials · /finishes, 공개). 활성 목록이라 없는 code는 화면에서 code 그대로 쓴다 */
 export async function fetchCatalogNames(
   signal?: AbortSignal,
+  /** 고객 화면은 영어 괄호를 뺀 이름(customerCatalogName), 운영 화면은 재질 관리에 적은 이름 그대로 */
+  audience: 'customer' | 'ops' = 'customer',
 ): Promise<CatalogNames> {
+  const shown = (name: string) =>
+    audience === 'customer' ? customerCatalogName(name) : name;
   const [materials, finishes] = await Promise.all([
     apiRequest<ApiResponse<'/materials', 'get'>>('/materials', {
       signal,
@@ -64,13 +68,11 @@ export async function fetchCatalogNames(
     }),
   ]);
   return {
-    materials: new Map(
-      materials.items.map((m) => [m.code, customerCatalogName(m.name)]),
-    ),
+    materials: new Map(materials.items.map((m) => [m.code, shown(m.name)])),
     finishes: new Map(
       finishes.items.map((f) => [
         f.code,
-        { name: customerCatalogName(f.name), required: f.required },
+        { name: shown(f.name), required: f.required },
       ]),
     ),
   };
