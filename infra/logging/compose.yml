@@ -19,7 +19,7 @@ services:
       GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_admin_password
       GF_USERS_ALLOW_SIGN_UP: 'false'
       GF_AUTH_ANONYMOUS_ENABLED: 'false'
-      GF_SERVER_ROOT_URL: https://${LOGS_DOMAIN:?LOGS_DOMAIN is required}
+      GF_SERVER_ROOT_URL: https://${GRAFANA_DOMAIN:-${LOGS_DOMAIN:?LOGS_DOMAIN is required}}
     secrets: [grafana_admin_password]
     volumes:
       - grafana-data:/var/lib/grafana
@@ -61,9 +61,11 @@ services:
     image: caddy:2.11.9
     environment:
       LOGS_DOMAIN: ${LOGS_DOMAIN:?LOGS_DOMAIN is required}
+      GRAFANA_DOMAIN: ${GRAFANA_DOMAIN:-}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./secrets/ingest-auth.caddy:/etc/caddy/ingest-auth.caddy:ro
+      - ./secrets/gpu-logs-auth.caddy:/etc/caddy/gpu-logs-auth.caddy:ro
       - ./secrets/runner-metrics-auth.caddy:/etc/caddy/runner-metrics-auth.caddy:ro
       - caddy-data:/data
       - caddy-config:/config
