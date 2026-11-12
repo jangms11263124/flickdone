@@ -152,23 +152,54 @@ def judge(inspection, wall, cavity, feature, min_wall_mm, rules=DfmRules()):
     }
 
 
-def preview(stl, work_dir, min_wall_mm, rules=DfmRules()):
-    """Measure one STL in mm and judge it. work_dir receives the checker's side files."""
-    from mesh_measurement.cavity_analysis import inspect_cavity_file
-    from mesh_measurement.feature_analysis import inspect_feature_file
-    from mesh_measurement.inspection import inspect_file
-    from mesh_measurement.wall_analysis import inspect_wall_file
+def preview(stl, min_wall_mm, rules=DfmRules()):
+    """Measure one STL in mm and judge it.
 
-    stl, work_dir = Path(stl), Path(work_dir)
-    work_dir.mkdir(parents=True, exist_ok=True)
+    The STL is read and diagnosed once, as the analysis worker does
+    (mesh_measurement.integrated_analysis). The wall check runs the mesh inspection inside it
+    and keeps that whole result, so the inspection is not run again; the cavity and
+    fine-feature checks get the same loaded geometry and its original diagnostics instead of
+    diagnosing it again. Every check still measures what its own file entry measured (the
+    original mesh; diagnosis does not read the repair setting), so the judgement is unchanged
+    and only the repeated work is gone: four diagnoses became one (bundle 2026-11-12, cat
+    130 mm on one core: DFM 24.7 -> 10.3 s, same checks and STL). No side files are written;
+    nothing read them.
+    """
+    from mesh_measurement.cavity_analysis import _inspect_cavity_geometry
+    from mesh_measurement.cavity_settings import CavitySettings
+    from mesh_measurement.feature_analysis import _inspect_feature_geometry
+    from mesh_measurement.feature_settings import FeatureSettings
+    from mesh_measurement.inspection_settings import (
+        INSPECTOR_VERSION,
+        InspectionSettings,
+    )
+    from mesh_measurement.measurement import Limits, load_geometry_file
+    from mesh_measurement.wall_analysis import _inspect_wall
+    from mesh_measurement.wall_settings import WallSettings
+
     clock = time.perf_counter()
-    inspection = inspect_file(stl, "MM", work_dir / "inspection.obj")
-    wall = inspect_wall_file(stl, "MM", work_dir / "wall.obj")
-    cavity = inspect_cavity_file(stl, "MM")
-    feature = inspect_feature_file(stl, "MM")
-    result = judge(inspection, wall, cavity, feature, min_wall_mm, rules)
+    limits = Limits()
+    geometry, metadata = load_geometry_file(Path(stl), "MM", limits)
+    wall, _ = _inspect_wall(
+        geometry, "MM", WallSettings(), InspectionSettings(), limits
+    )
+    diagnostics = wall["originalDiagnostics"]
+    cavity = _inspect_cavity_geometry(
+        geometry,
+        "MM",
+        CavitySettings(),
+        limits,
+        source_size_bytes=metadata["sourceSizeBytes"],
+        diagnostics=diagnostics,
+    )
+    feature = _inspect_feature_geometry(
+        geometry, "MM", FeatureSettings(), limits, diagnostics=diagnostics
+    )
+    # judge reads repairStatus, originalDiagnostics, bboxMm and overhangRatio from the
+    # inspection; the wall result carries them unchanged.
+    result = judge(wall, wall, cavity, feature, min_wall_mm, rules)
     result["analyzers"] = {
-        "inspection": inspection["analyzerVersion"],
+        "inspection": INSPECTOR_VERSION,
         "wall": wall["analyzerVersion"],
         "cavity": cavity["analyzerVersion"],
         "feature": feature["analyzerVersion"],
