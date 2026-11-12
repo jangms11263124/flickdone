@@ -44,6 +44,7 @@ import {
   orderCodes,
   orderDocument,
   supplierFromEnv,
+  type ConfigReader,
 } from '../documents/business-documents';
 import { renderPdf } from '../documents/pdf-renderer';
 import { fileDeleted } from '../files/file-errors';
@@ -524,7 +525,11 @@ export class OrderQueryService {
         const order = await this.target(tx, actor, orderNo);
         if (actor.kind === 'SERVICE')
           return this.productionDetail(tx, order.id);
-        return this.memberDetail(tx, order.id, actor.user.role !== 'CUSTOMER');
+        return OrderQueryService.memberDetail(
+          tx,
+          order.id,
+          actor.user.role !== 'CUSTOMER',
+        );
       },
       { isolationLevel: 'repeatable read', accessMode: 'read only' },
     );
@@ -533,33 +538,41 @@ export class OrderQueryService {
   /** 주문서 PDF (P1). 회원·직원 전용(외부 시스템 토큰은 다른 회원 API처럼 401), 직원도 고객용 값만 */
   async pdf(request: Request, orderNo: string) {
     const actor = await this.userActor(request);
-    const { order, recipient } = await this.db.transaction(
+    const { id } = await this.db.transaction(
+      (tx) => this.target(tx, actor, orderNo),
+      { isolationLevel: 'repeatable read', accessMode: 'read only' },
+    );
+    return OrderQueryService.documentPdf(this.db, this.config, id);
+  }
+
+  /** 주문서 PDF 파일. 권한 확인은 부르는 쪽이 한다 (조회 API, 메일 첨부 S15P31D110-362) */
+  static async documentPdf(
+    db: Db,
+    config: ConfigReader | undefined,
+    orderId: string,
+  ) {
+    const { order, recipient } = await db.transaction(
       async (tx) => {
-        const { id } = await this.target(tx, actor, orderNo);
         // 받는 분 = 주문한 회원의 이름 (직원이 받아도 고객 이름)
         const [owner] = await tx
           .select({ name: users.name })
           .from(orders)
           .innerJoin(users, eq(users.id, orders.customerId))
-          .where(eq(orders.id, id));
+          .where(eq(orders.id, orderId));
         return {
-          order: await this.memberDetail(tx, id, false),
+          order: await OrderQueryService.memberDetail(tx, orderId, false),
           recipient: owner?.name ?? null,
         };
       },
       { isolationLevel: 'repeatable read', accessMode: 'read only' },
     );
     const codes = orderCodes(order);
-    const names = await loadMasterNames(
-      this.db,
-      codes.materials,
-      codes.finishes,
-    );
+    const names = await loadMasterNames(db, codes.materials, codes.finishes);
     return {
       fileName: `order-${order.orderNo}.pdf`,
       body: await renderPdf(
         orderDocument(order, names, new Date(), {
-          supplier: supplierFromEnv(this.config),
+          supplier: supplierFromEnv(config),
           recipient,
         }),
       ),
@@ -599,7 +612,7 @@ export class OrderQueryService {
     });
   }
 
-  private async memberDetail(tx: Tx, id: string, staff: boolean) {
+  private static async memberDetail(tx: Tx, id: string, staff: boolean) {
     const [row] = await tx
       .select({
         ...memberSummary,
