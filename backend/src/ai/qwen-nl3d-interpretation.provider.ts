@@ -36,8 +36,8 @@ const envelopeSchema = z.object({
     .length(1),
 });
 const promptPath = [
-  join(__dirname, 'assets/nl3d-interpretation-r4.md'),
-  join(__dirname, '../../ai/assets/nl3d-interpretation-r4.md'),
+  join(__dirname, 'assets/nl3d-interpretation-r5.md'),
+  join(__dirname, '../../ai/assets/nl3d-interpretation-r5.md'),
 ].find(existsSync);
 if (!promptPath) throw new Error('3D 해석 프롬프트 파일이 없습니다');
 const prompt = readFileSync(promptPath, 'utf8');

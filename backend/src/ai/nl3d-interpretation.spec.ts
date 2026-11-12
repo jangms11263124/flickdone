@@ -4,7 +4,10 @@ import {
   Nl3dModelError,
   type InterpretationInput,
 } from './nl3d-interpretation.types';
-import { validateInterpretation } from './nl3d-interpretation.validation';
+import {
+  interpretationJsonSchema,
+  validateInterpretation,
+} from './nl3d-interpretation.validation';
 import { parseModelJson } from './nl3d-json';
 import { CONTENT_REJECTION_MESSAGES, rejectedCategory } from './nl3d-safety';
 import {
@@ -126,12 +129,27 @@ describe('자연어 3D 해석·안전 검사 (외부 호출 없음)', () => {
     expect(result.answer.kind).toBe(kind);
     if (kind === 'GENERATE')
       expect(result.answer.plan?.operations).toContainEqual({
-        op: 'KEYRING_LOOP',
+        op: 'KEYRING_HOLE',
       });
     if (kind !== 'PRECISE_EDIT')
       expect(result.answer.warnings).toContainEqual(
         expect.objectContaining({ code: 'DIMENSIONS_APPROXIMATE' }),
       );
+  });
+  it('Qwen에게는 키링 구멍만 내게 하고 고리는 예전 작업의 계획에만 남김 (S15P31D110-371)', () => {
+    const json = JSON.stringify(interpretationJsonSchema());
+    expect(json).toContain('"KEYRING_HOLE"');
+    expect(json).not.toContain('KEYRING_LOOP');
+    const reply = nl3dAnswer({
+      plan: {
+        ...NL3D_GENERATE,
+        operations: [{ op: 'KEYRING_HOLE', face: 'TOP' }],
+      },
+    });
+    // 자리는 CPU 단계가 고르므로 면 같은 값이 섞이면 계획 검사에서 걸린다
+    expect(() =>
+      validateInterpretation(JSON.stringify(reply), input),
+    ).toThrow();
   });
   it('생성의 축 지정 크기는 LONGEST로 정리하고 기본 크기를 삽입하지 않음', () => {
     const reply = nl3dAnswer({

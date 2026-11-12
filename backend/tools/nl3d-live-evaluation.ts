@@ -34,7 +34,7 @@ const cases: Case[] = [
     text: '아기 용 키링 만들어 줘',
     source: null,
     expected: 'GENERATE',
-    op: 'KEYRING_LOOP',
+    op: 'KEYRING_HOLE',
   },
   {
     group: '시연',

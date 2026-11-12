@@ -221,12 +221,8 @@ export function interpretationJsonSchema() {
           through: nullable(bool),
           offsetMm: nullable(object({ u: num, v: num })),
         }),
-        object({
-          op: { const: 'KEYRING_LOOP' },
-          face,
-          holeDiameterMm: nullable(num),
-          bandThicknessMm: nullable(num),
-        }),
+        // 키링은 CPU 단계가 자리와 종류(아이핀 · 관통)를 고른다 (S15P31D110-371). KEYRING_LOOP는 예전 작업용으로 계획에만 남는다
+        object({ op: { const: 'KEYRING_HOLE' } }),
       ],
     },
   };
