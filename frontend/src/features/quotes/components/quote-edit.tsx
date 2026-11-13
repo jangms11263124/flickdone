@@ -1062,14 +1062,14 @@ function QuoteEditBody({
               <>
                 <ChatLog
                   label="AI 대화"
+                  scrollable={false}
                   intro={
                     flow.state.step === 'idle' &&
                     flow.versions.length === 0 && (
                       <GenIntro member={member} quoteNo={quote.quoteNo} />
                     )
                   }
-                  scrollKey={`${flow.versions.length}:${flow.state.step}:${gen.accept.error ?? ''}`}
-                  className="flex-1 px-4"
+                  className="pt-4"
                 >
                   {member && (
                     <GenChat

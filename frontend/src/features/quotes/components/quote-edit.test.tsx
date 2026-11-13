@@ -292,10 +292,10 @@ function renderScreen(quote: DraftQuote, options: ScreenOptions = {}) {
 
 const reply = (result: Partial<InterpretResult>) => () =>
   json(200, interpretResult(result));
-const chatPanel = () => screen.getByRole('region', { name: 'AI 대화 스크롤' });
+const chatPanel = () => screen.getByRole('region', { name: 'AI 대화 기록' });
 /** 견적을 불러온 뒤 AI 대화 탭 */
 const findChat = async () =>
-  within(await screen.findByRole('region', { name: 'AI 대화 스크롤' }));
+  within(await screen.findByRole('region', { name: 'AI 대화 기록' }));
 const send = (text: string) => {
   fireEvent.change(screen.getByLabelText('AI에게 보낼 글'), {
     target: { value: text },

@@ -179,9 +179,9 @@ describe('QuoteEdit 말로 만들기 (S15P31D110-236)', () => {
     });
     expect(proceed.closest('footer')).toBeTruthy();
     expect(proceed.parentElement?.className).toContain('grid-cols-2');
-    expect(
-      screen.getByRole('region', { name: 'AI 대화 스크롤' }).tabIndex,
-    ).toBe(0);
+    expect(screen.getByRole('region', { name: 'AI 대화 기록' }).tabIndex).toBe(
+      -1,
+    );
     expect(
       within(screen.getByRole('log', { name: 'AI 대화' })).queryByRole(
         'button',
@@ -230,7 +230,7 @@ describe('QuoteEdit 말로 만들기 (S15P31D110-236)', () => {
     expect(chip.getAttribute('aria-current')).toBe('true');
     // 모델 칸과 AI 대화 맨 위에 할 일을 둔다
     expect(
-      within(screen.getByRole('region', { name: 'AI 대화 스크롤' })).getByText(
+      within(screen.getByRole('region', { name: 'AI 대화 기록' })).getByText(
         '만들고 싶은 모양을 적어주세요',
       ),
     ).toBeTruthy();

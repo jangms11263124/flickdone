@@ -176,6 +176,7 @@ export function ConditionsChat({
     <>
       <ChatLog
         label="AI 대화"
+        scrollable={false}
         intro={
           <>
             {quiet && !specShown && (
@@ -196,9 +197,7 @@ export function ConditionsChat({
             )}
           </>
         }
-        // 새 글 · 새 답이 붙거나 읽기 시작 · 끝날 때 맨 아래로 내린다
-        scrollKey={`${chat.entries.length}:${chat.pending !== null}:${ai.interpreting}:${chat.result?.round ?? ''}:${ai.error ?? ''}:${specShown ? spec.fileId : ''}`}
-        className="flex-1 px-4"
+        className="pt-4"
       >
         {chat.entries.map((entry) =>
           entry.kind === 'customer' ? (
@@ -216,7 +215,7 @@ export function ConditionsChat({
           examples={examples}
           onPick={onPickExample}
           disabled={disabled}
-          className="px-4"
+          className="pt-3 pb-4"
         />
       )}
     </>
