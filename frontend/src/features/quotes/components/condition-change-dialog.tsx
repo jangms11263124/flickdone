@@ -176,7 +176,8 @@ function changesText({ items, due }: ConditionChanges) {
 
 /**
  * 바꾼 조건이 있는데 닫으려 할 때 한 번 묻는다 (02 견적 받기 확인 창과 같은 모양).
- * 열면 첫 버튼(계속 바꾸기)에 포커스가 가서 Enter를 눌러도 바꾼 조건이 남는다
+ * 열면 첫 버튼(계속 바꾸기)에 포커스가 가서 Enter를 눌러도 바꾼 조건이 남는다.
+ * 닫으면 바꾼 조건을 되돌릴 수 없어 '닫기'는 빨간 글자다 (docs/ui-rules.md 2.11)
  */
 function CloseConfirm({
   open,
@@ -200,7 +201,7 @@ function CloseConfirm({
           <DialogClose asChild>
             <Button variant="quiet">계속 바꾸기</Button>
           </DialogClose>
-          <Button variant="quiet-primary" onClick={onConfirm}>
+          <Button variant="quiet-danger" onClick={onConfirm}>
             닫기
           </Button>
         </DialogFooter>

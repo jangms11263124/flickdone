@@ -595,7 +595,7 @@ describe('조건 바꾸기 대화상자 (05-2)', () => {
     expect(reviseCalls(calls)[0]?.body).not.toHaveProperty('requestedDueDate');
   });
 
-  it('희망 수령일만 바꾸고 닫으면 그것을 알린다', async () => {
+  it('희망 수령일만 바꾸고 닫으면 그것을 알리고, 닫기는 빨간 글자 버튼이다', async () => {
     backend(twoItems());
     const dialog = await openDialog();
     fireEvent.click(
@@ -608,6 +608,10 @@ describe('조건 바꾸기 대화상자 (05-2)', () => {
       name: '닫으면 바꾼 조건이 사라져요',
     });
     expect(confirm.textContent).toContain('희망 수령일을 바꿨어요.');
+    // 바꾼 조건을 되돌릴 수 없어 빨간 글자 (docs/ui-rules.md 2.11)
+    const close = within(confirm).getByRole('button', { name: '닫기' });
+    expect(close.className).toContain('text-danger');
+    expect(close.className).not.toContain('border-danger');
   });
 
   it('오른쪽 위 X 없이 아래 취소 버튼으로 닫는다', async () => {
