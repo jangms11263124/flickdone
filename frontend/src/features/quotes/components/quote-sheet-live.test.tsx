@@ -517,6 +517,38 @@ describe('QuoteSheet 견적 변경 신호 (docs/api.md 5장 GET /quotes/{quoteNo
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('금액 카드가 옆에 놓이는 넓은 화면은 아래 바 없이 카드 안에 버튼 · 알림을 두고, 알림을 닫으면 카드 안으로 포커스를 옮긴다', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: true,
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    const api = server(inReview());
+    render(<QuoteSheet />);
+    await screen.findByRole('heading', { name: '운영자가 확인하고 있어요' });
+    await waitFor(() => expect(api.open('quotes')).toBe(1));
+
+    api.change(approved());
+
+    const card = await screen.findByRole('complementary', {
+      name: '견적 금액',
+    });
+    expect(document.querySelector('footer')).toBeNull();
+    expect(
+      within(card).getByRole('link', { name: '주문하기' }).getAttribute('href'),
+    ).toBe('/quotes/Q-1/order');
+    const notice = within(card).getByRole('region', {
+      name: '운영자 확인이 끝났어요',
+    });
+    fireEvent.click(within(notice).getByRole('button', { name: '알림 닫기' }));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        within(card).getByRole('button', { name: '조건 바꾸기' }),
+      ),
+    );
+  });
+
   it('화면을 떠나면 연결을 닫는다', async () => {
     const api = server(inReview());
     const view = render(<QuoteSheet />);

@@ -47,7 +47,8 @@ export function QuoteSummary({
   return (
     <aside
       aria-labelledby="quote-summary-title"
-      className="grid content-start gap-4 rounded-card border border-border bg-card p-4 lg:col-start-2 xl:col-start-auto"
+      // 같은 줄의 품목 상세가 길어도 카드는 내용 높이만큼만 (늘이면 맨 아래 PDF 받기 밑이 비어 보였다)
+      className="grid content-start gap-4 self-start rounded-card border border-border bg-card p-4 lg:col-start-2 xl:col-start-auto"
     >
       <h2 id="quote-summary-title" className="text-title font-semibold">
         견적 금액
