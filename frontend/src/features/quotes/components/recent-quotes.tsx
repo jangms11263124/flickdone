@@ -3,7 +3,6 @@
 import { useId, useRef, useState, type RefObject } from 'react';
 import Link from 'next/link';
 import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
-import { QuoteStatusBadge } from '@/components/status/status-badge';
 import { quoteStatusDisplay } from '@/components/status/status-display';
 import { Money } from '@/components/ui/amount';
 import { refocusWithin } from '@/lib/focus';
@@ -275,7 +274,7 @@ function UrgentNote({ quotes, now }: { quotes: QuoteListItem[]; now: number }) {
 
 /**
  * 최근 견적 카드 한 장. 카드 어디를 눌러도 견적으로 간다.
- * 왼쪽은 견적번호 · 상태와 그 아래 설명, 주문 가능이면 그 오른쪽에 금액(카드 높이 가운데), 오른쪽 끝은 휴지통(작성 중 · 주문 가능)을 둔다.
+ * 왼쪽은 파일명과 그 아래 설명, 오른쪽에 금액(카드 높이 가운데)과 휴지통을 둔다.
  * 줄 끝 › 화살표와 '주문하기'는 두지 않는다(카드 전체가 눌리는 자리이고 그 자리를 휴지통이 쓴다, S15P31D110-380).
  * 휴지통의 누르는 영역(44px)은 위아래로 넘치게 두어 카드가 그만큼 높아지지 않게 한다
  */
@@ -303,10 +302,10 @@ function RecentQuoteCard({
       : '파일 없는 견적';
 
   return (
-    // 넓은 화면은 세 장, 휴대폰은 한 장(90%)과 다음 장 끝이 보이는 폭 (gap 8px). 안 칸 사이도 8px.
+    // 넓은 화면은 세 장, 휴대폰은 한 장(90%)과 다음 장 끝이 보이는 폭 (gap 8px).
     <li className="relative flex shrink-0 basis-[90%] snap-start items-center only:basis-full gap-2 rounded-card bg-card py-2.5 pr-2 pl-3 transition-colors hover:bg-accent/60 sm:basis-[calc((100%-0.5rem)/2)] lg:basis-[calc((100%-1rem)/3)]">
-      <div className="grid min-w-0 flex-1 gap-0.5">
-        <p className="flex min-w-0 items-center gap-x-3">
+      <div className="grid min-w-0 flex-1 gap-0.5 pr-2">
+        <p className="min-w-0">
           <Link
             href={quoteListPath(quote.quoteNo, status)}
             data-quote-link={quote.quoteNo}
@@ -322,7 +321,6 @@ function RecentQuoteCard({
               </>
             )}
           </Link>
-          <QuoteStatusBadge status={status} className="text-label" />
         </p>
         <p className="flex flex-wrap items-center gap-x-2 text-caption text-muted-foreground">
           {note}

@@ -165,6 +165,8 @@ describe('RecentQuotes', () => {
     ).toBe('/quotes');
 
     const quoted = cardOf('Q-QUOTED');
+    expect(quoted.textContent).not.toContain('주문 가능');
+    expect(quoted.querySelector('[data-status]')).toBeNull();
     expect(quoted.textContent).toContain('57,970원');
     // 머리글 없는 카드라 무엇이 남았는지 함께 쓰고, 상태 · 주문하기와 겹치는 '견적 확인 대기'는 쓰지 않는다
     expect(quoted.textContent).toContain('4일 후 만료');
