@@ -275,6 +275,16 @@ describe('팀 AI 계약 어댑터', () => {
     expect(intakePrompt).toContain("'1개 이상의 정수'");
     expect(intakePrompt).toContain('빈 NEW 라인을 만들지 않는다');
   });
+  it('r7 프롬프트는 추천·성질 요청에 재질 후보를 고르거나 나열하지 않게 한다 (QA #31, S15P31D110-399)', () => {
+    expect(intakePrompt).toContain(
+      '재질 후보를 고르거나 좁히거나 나열하지 않는다',
+    );
+    expect(intakePrompt).toContain("'재질별 설명을 보고 재질을 골라 주세요.'");
+    // r6 규칙(추천 요청 = 재질 미선택, 성질 표현으로 추측하지 않음)은 그대로다
+    expect(intakePrompt).toContain(
+      '추천/알아서 선택 요청은 재질 미선택(missing)이다',
+    );
+  });
   it('미지원 후공정 요청 코드를 확인 필요로 지우면 재시도한다 (250, NEW-D-T06b)', () => {
     const input = intakeInput();
     input.text = 'Durable로 3개, 표면 연마 추가해 주세요.';
