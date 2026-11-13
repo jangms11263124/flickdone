@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import dynamic from 'next/dynamic';
 import Image from 'next/image';
@@ -90,6 +90,9 @@ export function StoryExperience() {
     meter = useRef<HTMLSpanElement>(null),
     shown = useRef({ chapter: 0, moving: false });
   const { status, user } = useSession();
+  const updateDeviceOpacity = useCallback((opacity: number) => {
+    stage.current?.style.setProperty('--device-opacity', String(opacity));
+  }, []);
   // 로그인을 확인하는 동안과 로그인한 뒤에는 '로그인'을 두지 않는다(고객 머리글과 같다)
   const guest = status !== 'loading' && !user;
   const [chapter, setChapter] = useState(0),
@@ -134,10 +137,6 @@ export function StoryExperience() {
         else apply();
       }
       stage.current?.style.setProperty('--copy-opacity', String(copyOpacity));
-      stage.current?.style.setProperty(
-        '--device-opacity',
-        String(1 - between(p, 0.73, 0.81)),
-      );
       if (meter.current) meter.current.style.transform = `scaleX(${p})`;
     };
     const onScroll = () => update(true);
@@ -349,7 +348,11 @@ export function StoryExperience() {
           aria-label="스크롤로 만나는 레진 출력의 여정"
         >
           <div ref={stage} className={styles.stage}>
-            <ChamberScene progress={progress} onReady={setSceneStatus} />
+            <ChamberScene
+              progress={progress}
+              onReady={setSceneStatus}
+              onDeviceOpacity={updateDeviceOpacity}
+            />
             <div className={styles.cinemaShade} aria-hidden="true" />
             <div
               className={`${styles.story} ${finish ? styles.finish : ''}`}
