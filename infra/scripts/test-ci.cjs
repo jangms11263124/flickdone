@@ -74,7 +74,7 @@ assert.ok(ci['infra-check'].script.includes('bash infra/scripts/test-runner-metr
 assert.ok(fs.readFileSync('infra/logging/runner-metrics.config', 'utf8').includes('username = "runner-metrics"'));
 assert.ok(fs.readFileSync('infra/logging/Caddyfile', 'utf8').includes('path /runner-metrics/api/v1/write'));
 assert.ok(fs.readFileSync('infra/logging/compose.yml', 'utf8').includes('./secrets/runner-metrics-auth.caddy:'));
-assert.ok(ci['runner-check'].script.includes(maintenance));
+assert.ok(ci['runner-check'].script.includes(`${maintenance} --prune-archives`));
 assert.ok(
   !ci['runner-check'].script.some((command) =>
     command.includes('--require-free'),
@@ -88,6 +88,7 @@ assert.ok(
 for (const file of ['build-release.sh', 'deploy-worker-from-runner.sh']) {
   const script = fs.readFileSync(`infra/scripts/${file}`, 'utf8');
   assert.ok(script.includes(`${maintenance} --require-free`));
+  assert.ok(script.includes(`${maintenance} --prune-archives' EXIT`));
   assert.ok(
     script.indexOf(`${maintenance} --require-free`) <
       script.indexOf('docker build '),
@@ -198,7 +199,7 @@ try {
   );
   fs.writeFileSync(
     path.join(bin, 'python3'),
-    '#!/usr/bin/env bash\nexit "${MOCK_MAINT_EXIT:-0}"\n',
+    '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> maintenance.log\nexit "${MOCK_MAINT_EXIT:-0}"\n',
     {
       mode: 0o700,
     },
@@ -249,7 +250,7 @@ try {
       assert.equal(failed.status, 42, failed.stderr);
       fs.writeFileSync(
         path.join(bin, 'python3'),
-        '#!/usr/bin/env bash\nexit "${MOCK_MAINT_EXIT:-0}"\n',
+        '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> maintenance.log\nexit "${MOCK_MAINT_EXIT:-0}"\n',
         { mode: 0o700 },
       );
       const failedRunnerMetrics = spawnSync(bash, [posix(script)], {
@@ -386,6 +387,10 @@ try {
       maintenanceExit || runExit || saveExit || archiveExit,
       result.stderr || result.error?.message,
     );
+    if (!maintenanceExit) {
+      const log = fs.readFileSync(path.join(work, 'maintenance.log'), 'utf8');
+      assert.ok(log.trimEnd().endsWith('--prune-archives'));
+    }
     const directory = path.join(storage, 'a'.repeat(40), '100');
     if (maintenanceExit) {
       assert.ok(!fs.existsSync(path.join(work, 'docker.log')));

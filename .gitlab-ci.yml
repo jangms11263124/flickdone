@@ -121,7 +121,7 @@ runner-check:
     - docker info --format '{{.ServerVersion}}'
     - mkdir -p -m 750 "$HOME/d110-images"
     - test -w "$HOME/d110-images"
-    - python3 infra/scripts/maintain-runner-storage.py
+    - python3 infra/scripts/maintain-runner-storage.py --prune-archives
 
 .mr-image-cleanup:
   before_script:

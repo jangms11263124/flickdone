@@ -17,6 +17,7 @@ image_tag=${image_tag#v}
 python3 infra/scripts/maintain-runner-storage.py --require-free
 image_dir="$HOME/d110-images/$CI_COMMIT_SHA/$CI_PIPELINE_ID"
 install -d -m 2750 "$image_dir"
+trap 'python3 infra/scripts/maintain-runner-storage.py --prune-archives' EXIT
 for image in backend backend-migration frontend; do
   dockerfile=backend/Dockerfile
   target=()
