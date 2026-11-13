@@ -444,6 +444,8 @@ function QuantityInput({
         >
           <Minus aria-hidden="true" className="size-3.5" />
         </button>
+        {/* 폭은 최대 수량(10,000)의 다섯 자리가 다 보이게 숫자 폭(ch, tabular-nums라 숫자마다 같다) 5개 + 좌우 여백.
+            44px 고정이면 1,000을 넘을 때 잘렸다 (2026-11-13 치형) */}
         <Input
           type="number"
           inputMode="numeric"
@@ -453,7 +455,7 @@ function QuantityInput({
           onChange={(event) => onText(event.currentTarget.value)}
           onBlur={onBlur}
           disabled={disabled}
-          className="min-h-0 w-11 [appearance:textfield] rounded-none border-0 border-x border-input px-1 py-0 text-center tabular-nums focus-visible:border-input focus-visible:inset-ring-0 focus-visible:outline-hidden [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+          className="min-h-0 w-[calc(5ch+1rem)] [appearance:textfield] rounded-none border-0 border-x border-input px-1 py-0 text-center tabular-nums focus-visible:border-input focus-visible:inset-ring-0 focus-visible:outline-hidden [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
         />
         <button
           type="button"
