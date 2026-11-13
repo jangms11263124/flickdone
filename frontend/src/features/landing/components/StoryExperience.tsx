@@ -335,15 +335,11 @@ export function StoryExperience() {
           <FlickdoneLogo className={styles.logo} />
         </a>
         <nav aria-label="주 메뉴">
-          <a href="#journey">출력의 여정</a>
-          <a href="#make">제작 안내</a>
-          <a href="#process">이용 방법</a>
-          <Link href="/orders">내 주문·견적</Link>
           {guest && <Link href={LOGIN_PATH}>로그인</Link>}
+          <Link className={styles.quoteButton} href={QUOTE_START}>
+            견적 시작하기 <span aria-hidden="true">↗</span>
+          </Link>
         </nav>
-        <Link className={styles.quoteButton} href={QUOTE_START}>
-          견적 시작하기 <span aria-hidden="true">↗</span>
-        </Link>
       </header>
       <main id="top">
         <section
