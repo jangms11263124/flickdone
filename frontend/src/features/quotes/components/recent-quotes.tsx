@@ -35,7 +35,7 @@ import { QuoteValidity } from './quote-validity';
  * AI 대화 탭은 새로 만들기 한 가지에 집중하게 이 목록을 두지 않는다 (S15P31D110-344, docs/ui-rules.md 3.19).
  * 이어 할 견적만 오고(useRecentQuotes), 전체 보기는 08 견적 탭으로.
  * 상태는 글자만(할 일 · 문제만 색, docs/screens.md 5장 27번), 버튼은 할 일이 있는 견적에만(5장 26번).
- * 이어 할 견적은 모두 한 줄 카드로 두고 옆으로 밀어 본다(넓은 화면은 세 장, 휴대폰은 한 장과 다음 장 끝이 보인다).
+ * 이어 할 견적은 내용에 맞춘 너비의 한 줄 카드로 두고 옆으로 밀어 본다.
  * 더 있는 쪽 끝을 흐린다. 휠은 페이지를 내리게 두고(줄 위에서 페이지가 멈춘 것처럼 보였다), 마우스 화면은 머리 줄 '전체 보기' 옆
  * ‹ › 버튼으로 한 장씩 민다. 터치 화면은 손가락으로 밀어 버튼을 숨긴다 (docs/ui-rules.md 7.5 · 3.19, S15P31D110-380).
  * 작성 중 · 주문 가능 견적은 카드 오른쪽 끝 휴지통으로 버린다(08 견적 탭과 같은 확인 창, 5장 108번). 버리면 목록을 다시 불러온다
@@ -302,10 +302,9 @@ function RecentQuoteCard({
       : '파일 없는 견적';
 
   return (
-    // 넓은 화면은 세 장, 휴대폰은 한 장(90%)과 다음 장 끝이 보이는 폭 (gap 8px).
-    <li className="relative flex shrink-0 basis-[90%] snap-start items-center only:basis-full gap-2 rounded-card bg-card py-2.5 pr-2 pl-3 transition-colors hover:bg-accent/60 sm:basis-[calc((100%-0.5rem)/2)] lg:basis-[calc((100%-1rem)/3)]">
+    <li className="relative flex w-max max-w-full shrink-0 snap-start items-center gap-2 rounded-card bg-card py-2.5 pr-2 pl-3 transition-colors hover:bg-accent/60">
       <div className="grid min-w-0 flex-1 gap-0.5">
-        <p className="flex min-w-0 items-center gap-2">
+        <p className="min-w-0">
           <Link
             href={quoteListPath(quote.quoteNo, status)}
             data-quote-link={quote.quoteNo}
@@ -321,12 +320,6 @@ function RecentQuoteCard({
               </>
             )}
           </Link>
-          {total !== null && (
-            <span className="shrink-0 font-bold whitespace-nowrap">
-              <span className="sr-only">금액 </span>
-              <Money amount={total} currency={quote.currency} />
-            </span>
-          )}
         </p>
         <p className="flex flex-wrap items-center gap-x-2 text-caption text-muted-foreground">
           {note}
@@ -342,6 +335,12 @@ function RecentQuoteCard({
           )}
         </p>
       </div>
+      {total !== null && (
+        <p className="ml-1 shrink-0 font-bold whitespace-nowrap">
+          <span className="sr-only">금액 </span>
+          <Money amount={total} currency={quote.currency} />
+        </p>
+      )}
       {discardable && (
         // 글자 사이라 작게(32px) 두고, 누르는 영역(44px)과 함께 카드 높이를 넘치게 둔다
         <span className="-my-1 inline-flex shrink-0">
