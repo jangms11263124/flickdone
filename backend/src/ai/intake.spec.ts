@@ -279,7 +279,7 @@ describe('팀 AI 계약 어댑터', () => {
     expect(intakePrompt).toContain(
       '재질 후보를 고르거나 좁히거나 나열하지 않는다',
     );
-    expect(intakePrompt).toContain("'재질별 설명을 보고 재질을 골라 주세요.'");
+    expect(intakePrompt).toContain("'재질별 설명을 보고 재질을 선택해 주세요.'");
     // r6 규칙(추천 요청 = 재질 미선택, 성질 표현으로 추측하지 않음)은 그대로다
     expect(intakePrompt).toContain(
       '추천/알아서 선택 요청은 재질 미선택(missing)이다',
