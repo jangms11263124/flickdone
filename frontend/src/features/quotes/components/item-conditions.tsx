@@ -112,8 +112,8 @@ export function ItemConditions({
           badge={tag('requestedDueDate')}
           disabled={disabled}
         />
-        {/* 수량은 줄 오른쪽 끝에 붙인다 (2026-11-13 QA 85번 후속) */}
-        <div className="sm:justify-self-end">
+        {/* 수량은 오른쪽 칸 가운데에 둔다 (2026-11-13 QA 85번 후속) */}
+        <div className="sm:justify-self-center">
           <QuantityField
             key={item.itemNo}
             value={options.quantity}
