@@ -26,6 +26,7 @@ export type SceneResult = 'ready' | 'failed' | 'unsupported';
 type Props = {
   progress: MutableRefObject<number>;
   onReady: (result: SceneResult) => void;
+  onDeviceOpacity: (opacity: number) => void;
 };
 const W = 1672,
   H = 941,
@@ -163,6 +164,7 @@ function photoPatch(points: [number, number, number][]) {
 function Stage({
   progress,
   onReady,
+  onDeviceOpacity,
   redrawRef,
 }: Props & { redrawRef: MutableRefObject<(() => void) | null> }) {
   const [reference, background] = useLoader(THREE.TextureLoader, [
@@ -316,6 +318,8 @@ function Stage({
       rise = range(p, 0.49, 0.68),
       fade = range(p, 0.73, 0.81),
       move = range(p, 0.85, 0.985);
+    // 장비와 어두운 덮개가 같은 프레임의 보간 값으로 사라져야 밝게 번쩍이지 않는다.
+    onDeviceOpacity(1 - fade);
     const plateOffset = p < 0.49 ? -4.02 * down : lerp(-4.02, 0, rise);
     if (plate.current) plate.current.position.y = plateOffset;
     if (device.current) {
@@ -488,7 +492,11 @@ function supportsWebGL() {
   return Boolean(context);
 }
 
-export default function ChamberScene({ progress, onReady }: Props) {
+export default function ChamberScene({
+  progress,
+  onReady,
+  onDeviceOpacity,
+}: Props) {
   const [webGLSupported] = useState(supportsWebGL);
   const container = useRef<HTMLDivElement>(null),
     [active, setActive] = useState(true),
@@ -564,6 +572,7 @@ export default function ChamberScene({ progress, onReady }: Props) {
             <Stage
               progress={progress}
               onReady={onReady}
+              onDeviceOpacity={onDeviceOpacity}
               redrawRef={redrawRef}
             />
           </Suspense>
