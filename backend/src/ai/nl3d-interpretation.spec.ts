@@ -6,6 +6,7 @@ import {
 } from './nl3d-interpretation.types';
 import {
   interpretationJsonSchema,
+  KEYRING_HOLE_SUMMARY,
   NEW_MODEL_MESSAGES,
   OUT_OF_SCOPE_MESSAGE,
   validateInterpretation,
@@ -152,6 +153,24 @@ describe('자연어 3D 해석·안전 검사 (외부 호출 없음)', () => {
     expect(() =>
       validateInterpretation(JSON.stringify(reply), input),
     ).toThrow();
+  });
+  it('키링 구멍만 뚫는 편집의 요약은 서버 고정 문장으로 바꿈 (S15P31D110-371)', () => {
+    const edit = (operations: unknown[]) =>
+      validateInterpretation(
+        JSON.stringify(
+          nl3dAnswer({
+            kind: 'PRECISE_EDIT',
+            summaryKo: '윗면에 키링 구멍을 뚫어 주세요.',
+            plan: { generative: null, operations },
+          }),
+        ),
+        { text: '윗면에 키링 고리 달아 줘', source: NL3D_SOURCE },
+      ).answer.summaryKo;
+    expect(edit([{ op: 'KEYRING_HOLE' }])).toBe(KEYRING_HOLE_SUMMARY);
+    // 다른 연산이 섞이면 Qwen 요약을 그대로 둔다
+    expect(edit([...NL3D_HOLE.operations, { op: 'KEYRING_HOLE' }])).toBe(
+      '윗면에 키링 구멍을 뚫어 주세요.',
+    );
   });
   it('생성의 축 지정 크기는 LONGEST로 정리하고 기본 크기를 삽입하지 않음', () => {
     const reply = nl3dAnswer({
