@@ -111,7 +111,8 @@ describe('QuoteSheet 견적 변경 신호 (docs/api.md 5장 GET /quotes/{quoteNo
 
     api.change(approved(3));
 
-    expect(await screen.findByText(/3번째 견적/)).toBeTruthy();
+    const heading = await screen.findByRole('heading', { name: /견적서 Q-1/ });
+    expect(heading.closest('header')?.textContent).toBe('견적서 Q-1주문 가능');
     expect(screen.getByRole('link', { name: '주문하기' })).toBeTruthy();
     expect(announced()).toContain('운영자 확인이 끝났어요');
   });
@@ -411,13 +412,12 @@ describe('QuoteSheet 견적 변경 신호 (docs/api.md 5장 GET /quotes/{quoteNo
     await waitFor(() => expect(api.open('quotes')).toBe(1));
     const head = () =>
       screen.getByRole('heading', { level: 1 }).closest('header')?.textContent;
-    // 주문 가능일 때만 제목줄에 마감('…까지')을 쓴다
-    expect(head()).toContain('까지');
+    expect(head()).toBe('견적서 Q-1주문 가능');
 
     api.change(quoteSheetFixture({ status: 'EXPIRED' }));
 
     expect(await screen.findByText(EXPIRED_NOTICE)).toBeTruthy();
-    expect(head()).not.toContain('까지');
+    expect(head()).toBe('견적서 Q-1만료');
     expect(screen.queryByRole('link', { name: '주문하기' })).toBeNull();
     expect(screen.getByRole('link', { name: '새 견적 받기' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: '조건 바꾸기' })).toBeNull();
@@ -470,14 +470,11 @@ describe('QuoteSheet 견적 변경 신호 (docs/api.md 5장 GET /quotes/{quoteNo
     expect(countCalls(api.calls, EVENTS)).toBe(0);
   });
 
-  it('주문한 견적은 제목줄에 마감(…까지)을 쓰지 않는다', async () => {
+  it('주문한 견적은 제목줄에 견적번호와 상태(주문 완료)만 쓴다', async () => {
     server(quoteSheetFixture({ status: 'ACCEPTED', revisionNo: 2 }));
     render(<QuoteSheet />);
     const heading = await screen.findByRole('heading', { level: 1 });
-    const head = heading.closest('header')?.textContent;
-    expect(head).toContain('주문 완료');
-    expect(head).toContain('2번째 견적');
-    expect(head).not.toContain('까지');
+    expect(heading.closest('header')?.textContent).toBe('견적서 Q-1주문 완료');
   });
 
   it('신호 연결이 404면 다시 열지 않고, 보던 화면은 그대로 둔다', async () => {

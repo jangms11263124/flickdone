@@ -6,11 +6,11 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { ArrowRight } from 'lucide-react';
 import { useHeaderNavSection } from '@/components/layout/nav-section-store';
-import { QuoteStatusBadge } from '@/components/status/status-badge';
+import { quoteStatusDisplay } from '@/components/status/status-display';
+import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Sentences } from '@/components/ui/sentences';
 import { refocusWithin } from '@/lib/focus';
-import { formatKstDeadline } from '@/lib/format-date';
 import { cn } from '@/lib/utils';
 import { useInView } from '@/shared/hooks/use-in-view';
 import { useMediaQuery } from '@/shared/hooks/use-media-query';
@@ -121,8 +121,9 @@ function QuoteSheetLoader({ quoteNo }: { quoteNo: string }) {
   const navSection = outOfFlow ? 'history' : 'quote';
   // 불러오지 못해도 상태를 모르니 헤더는 직전 강조 그대로
   useHeaderNavSection(loading || state.status === 'error' ? null : navSection);
-  // 05 견적서는 03 견적 확인. DRAFT는 제작 조건(02)으로 옮기는 중이라 뺀다
-  const showSteps = !loading && state.status !== 'draft' && !outOfFlow;
+  // 05 견적서는 03 견적 확인. DRAFT는 제작 조건(02)으로 옮기는 중이라 뺀다.
+  // 견적서를 그리면 제목과 같은 줄에 두므로(QuoteHeading) 여기서는 불러오지 못했을 때만 둔다
+  const showSteps = state.status === 'error' && !outOfFlow;
   return (
     <>
       {/* 맨 위 기준점. 단계 표시는 06에서 빠져 그 자리에 둘 수 없다 */}
@@ -221,41 +222,53 @@ function QuoteSheetBody({
 function QuoteHeading({
   quote,
   expired = false,
+  steps,
 }: {
   quote: Quote;
   /** 화면을 연 채 유효기간이 지나면 배지도 만료로 바꾼다 */
   expired?: boolean;
+  /** 위 단계 표시(03 견적 확인)를 둔다. 이미 주문한 견적은 흐름 밖이라 뺀다 */
+  steps: boolean;
 }) {
-  // 마감은 '주문 가능' 배지와 이어 읽힐 때만 쓴다. 만료 · 주문 완료 견적에는 무엇의 기한인지 알 수 없는 날짜만 남는다 (S15P31D110-379)
-  const deadline =
-    quote.status === 'QUOTED' && !expired ? quote.expiresAt : null;
-  return (
-    <header className="grid gap-1">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h1 className="text-page">
-          견적서{' '}
-          <span className="font-mono whitespace-nowrap tabular-nums">
-            {quote.quoteNo}
-          </span>
-        </h1>
-        <QuoteStatusBadge
-          status={expired ? 'EXPIRED' : quote.status}
-          icon={null}
-        />
-      </div>
-      <p className="text-body text-muted-foreground">
-        {/* 첫 견적의 '1차 견적'은 알려 주는 것이 없어 조건을 바꿔 다시 받은 견적(2차부터)에만 쓴다 */}
-        {quote.revisionNo > 1 && revisionLabel(quote.revisionNo)}
-        {deadline && (
-          <>
-            {/* 바로 위 '주문 가능' 배지와 이어 읽혀 마감 날짜만 쓴다 (S15P31D110-379) */}
-            {quote.revisionNo > 1 && ' · '}
-            <span className="tabular-nums">{formatKstDeadline(deadline)}</span>
-            까지
-          </>
-        )}
-      </p>
+  const status = expired ? 'EXPIRED' : quote.status;
+  // 아래 줄('N번째 견적 · 마감')은 뺐다(2026-11-13 치형). 제목을 키우고 상태만 옆에 둔다
+  const heading = (
+    <header className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      {/* 휴대폰은 견적번호가 한 줄에 들어가게 32px 그대로. 넓은 화면은 40px(44px text-display는 컸다, 2026-11-13 치형) */}
+      <h1 className="text-page md:text-[2.5rem]">
+        견적서{' '}
+        <span className="font-mono whitespace-nowrap tabular-nums">
+          {quote.quoteNo}
+        </span>
+      </h1>
+      <SheetStatusPill status={status} />
     </header>
+  );
+  if (!steps) return heading;
+  // 단계 표시는 읽는 순서대로 제목 앞에 두고, 넓은 화면(xl)은 제목 오른쪽 같은 높이에 둔다(2026-11-13 치형).
+  // 그보다 좁으면 제목 · 단계가 한 줄에 다 들어가지 않아 지금처럼 위아래로 쌓는다
+  return (
+    <div className="grid gap-6 md:gap-8 xl:flex xl:flex-row-reverse xl:items-center xl:justify-between xl:gap-8">
+      <QuoteSteps current="review" />
+      {heading}
+    </div>
+  );
+}
+
+/**
+ * 제목 옆 상태. 고객 화면 상태는 글자만 쓰지만(docs/screens.md 5장 27번), 큰 제목 옆에서는 '주문 가능'이 묻혀 여기만
+ * 운영 화면과 같은 색 바탕 알약으로 둔다(주문 가능 파랑 · 주문 완료 초록 · 만료 회색, 2026-11-13 치형). 이름은 고객 이름 그대로
+ */
+function SheetStatusPill({ status }: { status: Quote['status'] }) {
+  return (
+    <Badge
+      tone={quoteStatusDisplay(status, 'operator').tone}
+      icon={null}
+      data-status={status}
+      className="rounded-full px-3 py-1 text-label"
+    >
+      {quoteStatusDisplay(status).label}
+    </Badge>
   );
 }
 
@@ -290,6 +303,8 @@ function QuoteSheetContent({
   // 좁은 화면은 금액 카드가 품목 아래(휴대폰은 두세 화면 아래)라 아래 바를 그대로 둔다 (docs/ui-rules.md 2.5).
   // 버튼 · 대화상자를 두 벌 두지 않게 CSS 대신 화면 폭으로 한 곳에만 그린다
   const actionsInCard = useMediaQuery(CARD_BESIDE);
+  // 이미 주문한 견적은 이어 갈 단계가 없어 견적 흐름 밖이다(단계 표시를 뺀다, docs/screens.md 5장 10번)
+  const inFlow = quote.status !== 'ACCEPTED';
   const orderProps = {
     quote,
     expired,
@@ -324,8 +339,15 @@ function QuoteSheetContent({
 
   return (
     // 아래 바가 없는 넓은 화면은 본문이 화면 끝에 붙지 않게 06 검토 중과 같은 아래 여백을 둔다
-    <div className={cn('grid gap-6 pt-6 md:pt-8', actionsInCard && 'pb-12')}>
-      <QuoteHeading quote={quote} expired={expired} />
+    <div
+      className={cn(
+        'grid gap-6',
+        // 단계 표시가 맨 위에 붙어 시작한다(감싼 py-3). 없으면(이미 주문) 전처럼 제목 위에 여백
+        !inFlow && 'pt-6 md:pt-8',
+        actionsInCard && 'pb-12',
+      )}
+    >
+      <QuoteHeading quote={quote} expired={expired} steps={inFlow} />
       <QuoteChanges
         key={`${quote.quoteNo}:${quote.revisionNo}`}
         quote={quote}

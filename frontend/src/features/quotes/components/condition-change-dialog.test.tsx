@@ -757,7 +757,7 @@ describe('다음 차수 견적 받기 (POST /revisions)', () => {
     // 받은 견적서로 바로 그린다. 다시 불러오지 않는다
     expect(
       screen.getByRole('heading', { level: 1 }).closest('header')?.textContent,
-    ).toMatch(/3번째 견적 · .+\d{2}:\d{2}까지/);
+    ).toBe('견적서 Q-1주문 가능'); // 제목줄은 견적번호와 상태만 (차수 · 마감은 2026-11-13에 뺐다)
     // 화면에는 바뀐 차수 · 금액만 두고, 받았다는 말은 화면 읽기 프로그램에만 알린다
     const status = screen.getByRole('status');
     expect(status.textContent).toBe('3번째 견적을 받았어요');
@@ -1009,7 +1009,7 @@ describe('다음 차수 견적 받기 (POST /revisions)', () => {
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     expect(
       screen.getByRole('heading', { level: 1 }).closest('header')?.textContent,
-    ).toMatch(/3번째 견적 · .+\d{2}:\d{2}까지/);
+    ).toBe('견적서 Q-1주문 가능'); // 제목줄은 견적번호와 상태만 (차수 · 마감은 2026-11-13에 뺐다)
     expect(screen.queryByText('만료')).toBeNull();
     expect(screen.getByRole('button', { name: '조건 바꾸기' })).toBeTruthy();
     expect(screen.getByRole('link', { name: /주문하기/ })).toBeTruthy();
