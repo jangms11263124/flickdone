@@ -344,11 +344,7 @@ function QuoteSheetContent({
           onSelect={selectItem}
         />
         {selected ? (
-          <QuoteItemDetail
-            item={selected}
-            names={names}
-            headingRef={detailHeadingRef}
-          />
+          <QuoteItemDetail item={selected} headingRef={detailHeadingRef} />
         ) : (
           <p className="text-body text-muted-foreground">품목이 없어요.</p>
         )}
