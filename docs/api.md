@@ -777,7 +777,8 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
   "items": [
     { "itemNo": 1, "file": { "fileId": "fil_7Hq4vR", "name": "SHP-046_housing.stl" }, "analysis": { "status": "SUCCEEDED" }, "calcStatus": "COMPUTED", "pricingSource": "ENGINE",
       "options": { "materialCode": "HIGH_TEMP", "layerHeightMm": 0.1, "quantity": 25, "finishCodes": ["BASIC", "SUPPORT_REMOVAL", "SANDING"], "orientation": "ORIGINAL" },
-      "price": { "unitPrice": 154026, "quantityDiscountRate": 0.95, "lineFixedCost": 2000, "lineTotal": 3660118 }, "leadTimeBusinessDays": 6, "dfm": { "verdict": "PASS", "checks": [] } }
+      "price": { "unitPrice": 154026, "quantityDiscountRate": 0.95, "lineFixedCost": 2000, "lineTotal": 3660118 }, "leadTimeBusinessDays": 6, "dfm": { "verdict": "PASS", "checks": [] },
+      "itemTotalWithVat": 4026110 }
   ],
   "summary": { "itemsTotal": 3660118, "total": 3660100, "vat": 366010, "totalWithVat": 4026110, "minimumOrderMet": true, "shortfallKrw": 0, "leadTimeBusinessDays": 6, "expectedDueDate": "2026-10-28", "partial": false },
   "reviewRequired": true, "reviewItemNos": [],
@@ -785,6 +786,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 }
 ```
 
+- `items[].itemTotalWithVat`: 그 품목만 견적 받을 때 합계(부가세 포함). `summary`와 같은 규칙(100원 반올림 뒤 부가세)으로 그 품목 `lineTotal` 하나만 더한 값이고, 가격이 없으면 `null`. `summary.totalWithVat`는 안 보낸 품목까지 더한 견적 전체라, 02 재질 금액처럼 모델 하나의 금액을 보일 때 이 값을 쓴다(2026-11-13 QA 87번). 이 필드는 미리보기 응답에만 있다
 - 고객에게는 내부 사유 코드 대신 안내 문구만 준다. 품목 사유(수량 상한·DFM FAIL 등)가 있으면 `reviewItemNos`에 그 품목 번호
 - `reviewNotice`는 견적 상태에 따라 다르다. 위 예시는 `DRAFT`(견적 받기 전)이고, `QUOTED`(조건 바꾸기 미리보기)는 "이대로 조건을 바꾸면 운영자 확인으로 넘어가며, 확인하는 동안에는 견적을 수정하거나 구매할 수 없어요."다. `POST /revisions`의 `409 REVIEW_CONFIRMATION_REQUIRED` `details.reviewNotice`도 구현할 때 `QUOTED` 문구를 쓴다
 - 이 응답을 보고 변경하려면 `POST /revisions`에 `acceptReview: true`를 함께 보낸다
