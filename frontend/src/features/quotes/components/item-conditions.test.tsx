@@ -53,19 +53,24 @@ describe('ItemConditions 안내', () => {
     ).toBeTruthy();
   });
 
-  it('희망 수령일이 비었으면 비워 두면 가장 빠르게 만든다고 알린다', () => {
+  it('희망 수령일 칸 아래에는 안내 문구 대신 예상 납기만 적고, 모르면 비운다 (QA 85번 후속)', () => {
     renderLongName();
+    expect(screen.queryByText('비워 두면 가장 빠르게 만들어요')).toBeNull();
+    expect(screen.queryByText(/예상 납기/)).toBeNull();
+    cleanup();
 
-    expect(screen.getByText('비워 두면 가장 빠르게 만들어요')).toBeTruthy();
-    expect(screen.queryByText('실제 일정은 조건 확인 후 안내해요')).toBeNull();
+    renderLongName('2026-11-20');
+    const due = screen.getByText(/^예상 납기 11월 20일/);
+    // 희망 수령일 칸의 설명으로 읽힌다 (aria-describedby)
+    const picker = screen.getByRole('button', { name: /희망 수령일/ });
+    const described = (picker.getAttribute('aria-describedby') ?? '')
+      .split(' ')
+      .map((id) => document.getElementById(id)?.textContent ?? '');
+    expect(described.join(' ')).toContain(due.textContent);
   });
 
-  it('예상 납기를 알면 수량 칸 아래에 보인다 (QA 85번)', () => {
-    renderLongName('2026-11-20');
-
-    const due = screen.getByText(/^예상 납기 11월 20일/);
-    // 수량 칸과 같은 묶음에 있고, 희망 수령일 칸에는 없다
-    expect(due.parentElement?.textContent).toContain('수량');
-    expect(due.parentElement?.textContent).not.toContain('희망 수령일');
+  it('희망 수령일은 수량 아래 줄에 둔다 (나란히 두지 않음, QA 85번 후속)', () => {
+    const { container } = renderLongName();
+    expect(container.querySelector('.sm\\:grid-cols-2')).toBeNull();
   });
 });
