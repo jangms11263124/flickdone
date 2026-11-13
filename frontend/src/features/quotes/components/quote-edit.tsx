@@ -1424,7 +1424,6 @@ function QuoteEditBody({
       )}
 
       <RemoveItemConfirm
-        lastItem={items.length <= 1}
         item={removing}
         pending={removePending}
         error={removeError}

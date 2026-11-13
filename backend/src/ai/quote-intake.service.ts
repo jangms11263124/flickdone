@@ -881,20 +881,6 @@ export class QuoteIntakeService {
         .update(s.quoteItems)
         .set({ removedAt: now })
         .where(eq(s.quoteItems.id, item.id));
-      const [remaining] = await tx
-        .select({ id: s.quoteItems.id })
-        .from(s.quoteItems)
-        .where(
-          and(
-            eq(s.quoteItems.quoteId, quote.id),
-            isNull(s.quoteItems.removedAt),
-          ),
-        )
-        .limit(1);
-      if (!remaining) {
-        const discarded = await this.discardQuote(tx, quote);
-        return this.response(tx, discarded);
-      }
       const [updated] = await tx
         .update(s.quotes)
         .set({ updatedAt: now })

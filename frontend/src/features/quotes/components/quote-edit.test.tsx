@@ -1620,16 +1620,20 @@ describe('QuoteEdit 파일 빼기', () => {
     );
   });
 
-  it('마지막 파일을 삭제하면 새 견적 시작 화면으로 이동한다', async () => {
+  it('마지막 파일을 빼면 같은 견적으로 모델 준비로 돌아가 파일 올리기 칸을 두고, 아래 바(견적 받기)는 두지 않는다 (S15P31D110-370, QA 72번)', async () => {
     renderScreen(singleQuote());
     const dialog = await askRemove('bracket.stl');
-    expect(
-      dialog.getByText('마지막 파일을 삭제하면 작성 중 견적도 삭제돼요.'),
-    ).toBeTruthy();
     fireEvent.click(dialog.getByRole('button', { name: '삭제하기' }));
-    await waitFor(() =>
-      expect(router.replace).toHaveBeenCalledWith('/quote/new'),
-    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const pick = await screen.findByRole('button', { name: '파일 선택' });
+    expect(screen.queryByText('3D 파일을 올려주세요')).toBeNull();
+    expect(
+      screen.getByRole('heading', { level: 1, name: '무엇을 만들까요?' }),
+    ).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'AI 대화' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /견적 받기/ })).toBeNull();
+    expect(router.replace).not.toHaveBeenCalled();
+    await waitFor(() => expect(document.activeElement).toBe(pick));
   });
 
   it('다시 할 수 있는 실패는 확인 창 안에 알리고, 다시 누르면 뺀다', async () => {
