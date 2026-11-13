@@ -88,7 +88,6 @@ assert.ok(
 for (const file of ['build-release.sh', 'deploy-worker-from-runner.sh']) {
   const script = fs.readFileSync(`infra/scripts/${file}`, 'utf8');
   assert.ok(script.includes(`${maintenance} --require-free`));
-  assert.ok(script.includes(`${maintenance} --prune-archives' EXIT`));
   assert.ok(
     script.indexOf(`${maintenance} --require-free`) <
       script.indexOf('docker build '),
@@ -157,6 +156,8 @@ for (const name of ['dev-deploy', 'qa-deploy']) {
   const environment = name === 'dev-deploy' ? 'dev' : 'qa';
   assert.equal(ci[name].script[0], `bash infra/scripts/check-deploy-from-runner.sh ${environment}`);
   assert.equal(ci[name].script[1], 'bash infra/scripts/build-release.sh');
+  assert.equal(ci[name].script[2], `bash infra/scripts/deploy-from-runner.sh ${environment}`);
+  assert.deepEqual(ci[name].after_script, [`${maintenance} --prune-archives`]);
   assert.ok(
     ci[name].rules.every((rule) =>
       rule.if.includes('$CI_COMMIT_REF_PROTECTED == "true"'),
@@ -387,10 +388,6 @@ try {
       maintenanceExit || runExit || saveExit || archiveExit,
       result.stderr || result.error?.message,
     );
-    if (!maintenanceExit) {
-      const log = fs.readFileSync(path.join(work, 'maintenance.log'), 'utf8');
-      assert.ok(log.trimEnd().endsWith('--prune-archives'));
-    }
     const directory = path.join(storage, 'a'.repeat(40), '100');
     if (maintenanceExit) {
       assert.ok(!fs.existsSync(path.join(work, 'docker.log')));
