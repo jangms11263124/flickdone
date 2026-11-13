@@ -304,8 +304,8 @@ function RecentQuoteCard({
   return (
     // 넓은 화면은 세 장, 휴대폰은 한 장(90%)과 다음 장 끝이 보이는 폭 (gap 8px).
     <li className="relative flex shrink-0 basis-[90%] snap-start items-center only:basis-full gap-2 rounded-card bg-card py-2.5 pr-2 pl-3 transition-colors hover:bg-accent/60 sm:basis-[calc((100%-0.5rem)/2)] lg:basis-[calc((100%-1rem)/3)]">
-      <div className="grid min-w-0 flex-1 gap-0.5 pr-1">
-        <p className="min-w-0">
+      <div className="grid min-w-0 flex-1 gap-0.5">
+        <p className="flex min-w-0 items-center gap-2">
           <Link
             href={quoteListPath(quote.quoteNo, status)}
             data-quote-link={quote.quoteNo}
@@ -321,6 +321,12 @@ function RecentQuoteCard({
               </>
             )}
           </Link>
+          {total !== null && (
+            <span className="shrink-0 font-bold whitespace-nowrap">
+              <span className="sr-only">금액 </span>
+              <Money amount={total} currency={quote.currency} />
+            </span>
+          )}
         </p>
         <p className="flex flex-wrap items-center gap-x-2 text-caption text-muted-foreground">
           {note}
@@ -336,18 +342,6 @@ function RecentQuoteCard({
           )}
         </p>
       </div>
-      {/* 금액은 카드 높이 가운데. 카드를 누르면 05 견적서에서 주문하므로 '주문하기'는 따로 두지 않는다 */}
-      {total !== null && (
-        <p
-          className={cn(
-            'shrink-0 font-bold whitespace-nowrap',
-            !discardable && 'pr-1',
-          )}
-        >
-          <span className="sr-only">금액 </span>
-          <Money amount={total} currency={quote.currency} />
-        </p>
-      )}
       {discardable && (
         // 글자 사이라 작게(32px) 두고, 누르는 영역(44px)과 함께 카드 높이를 넘치게 둔다
         <span className="-my-1 inline-flex shrink-0">
