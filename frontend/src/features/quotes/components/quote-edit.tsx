@@ -815,6 +815,16 @@ function QuoteEditBody({
       : 'off';
   };
   const priceable = (itemNo: number) => priceState(itemNo) === 'ready';
+  // 조건 칸 대신 둘 안내: 모델 준비 동안은 조건을 고르지 않는다(다음 할 일은 파일 칸 아래 '제작 조건 고르기').
+  // 말로 만드는 모양은 아직 견적 품목이 아니다. 읽지 못한 파일은 견적을 받을 수 없어 조건 칸을 두지 않는다
+  // (못 쓰는 칸을 잠가 두면 칸 안에 누를 것이 없어 키보드로 내려 볼 수도 없다. 바꾸는 버튼은 미리보기 자리에 있다)
+  let conditionsNote: string | null = null;
+  if (prep)
+    conditionsNote =
+      '파일을 올리고 제작 조건 고르기를 누르면 조건을 고를 수 있어요.';
+  else if (genView) conditionsNote = '모양을 확정하면 조건을 고를 수 있어요.';
+  else if (selectedEntry?.readiness === 'replace')
+    conditionsNote = '파일을 바꾸면 조건을 고를 수 있어요';
 
   return (
     // 내용이 짧아도(분석 실패 등) 아래 바가 화면 바닥에 붙게 머리글(휴대폰 57px · 넓은 화면 65px)을 뺀 높이를 채운다
@@ -1219,21 +1229,9 @@ function QuoteEditBody({
                   }}
                 />
               )}
-              {prep ? (
-                // 모델 준비 동안은 조건을 고르지 않는다. 다음 할 일은 파일 칸 아래 '제작 조건 고르기'다
+              {conditionsNote ? (
                 <p className="text-label text-muted-foreground">
-                  파일을 올리고 제작 조건 고르기를 누르면 조건을 고를 수 있어요.
-                </p>
-              ) : genView ? (
-                // 말로 만드는 모양은 아직 견적 품목이 아니라 조건을 고를 수 없다
-                <p className="text-label text-muted-foreground">
-                  모양을 확정하면 조건을 고를 수 있어요.
-                </p>
-              ) : selectedEntry?.readiness === 'replace' ? (
-                // 읽지 못한 파일은 견적을 받을 수 없어 조건 칸을 두지 않는다(못 쓰는 칸을 잠가 두면 칸 안에 누를 것이 없어
-                // 키보드로 내려 볼 수도 없다). 바꾸는 버튼은 미리보기 자리에 있다
-                <p className="text-label text-muted-foreground">
-                  파일을 바꾸면 조건을 고를 수 있어요
+                  {conditionsNote}
                 </p>
               ) : selected && catalog ? (
                 <>
