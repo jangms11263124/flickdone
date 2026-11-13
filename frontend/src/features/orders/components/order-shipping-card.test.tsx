@@ -17,32 +17,32 @@ const shipping = {
 const card = () => screen.getByRole('region', { name: '받는 곳' });
 
 describe('OrderShippingCard', () => {
-  it('받는 분 · 연락처 사이 구분자는 보이기만 하고, 화면 읽기에는 연락처라고 읽힌다', () => {
-    render(<OrderShippingCard shipping={shipping} />);
+  it('이름 · 연락처 · 주소 · 배송 요청을 한 줄씩 둔다 (QA 후속 2026-11-13)', () => {
+    render(
+      <OrderShippingCard shipping={{ ...shipping, note: '문 앞에 두세요' }} />,
+    );
 
-    const line = card().querySelector('p');
-    expect(line?.textContent).toBe('김오리 · , 연락처 010-1234-5678');
-    expect(line?.querySelector('[aria-hidden="true"]')?.textContent).toBe(
-      ' · ',
-    );
-    expect(card().textContent).toContain(
+    const lines = [...card().querySelectorAll('p')].map((p) => p.textContent);
+    expect(lines).toEqual([
+      '김오리',
+      '연락처 010-1234-5678',
       '(06236) 서울 강남구 테헤란로 212 12층',
-    );
+      '배송 요청 문 앞에 두세요',
+    ]);
   });
 
-  it('연락처가 비면 구분자 · 연락처 이름표를 함께 뺀다', () => {
+  it('연락처가 비면 그 줄을 뺀다', () => {
     render(<OrderShippingCard shipping={{ ...shipping, phone: ' ' }} />);
 
-    const line = card().querySelector('p');
-    expect(line?.textContent).toBe('김오리');
+    const lines = [...card().querySelectorAll('p')].map((p) => p.textContent);
+    expect(lines).toEqual(['김오리', '(06236) 서울 강남구 테헤란로 212 12층']);
   });
 
-  it('받는 분이 비면 연락처만 이름표와 함께 둔다', () => {
+  it('받는 분이 비면 연락처 줄부터 둔다', () => {
     render(<OrderShippingCard shipping={{ ...shipping, recipientName: '' }} />);
 
     const line = card().querySelector('p');
     expect(line?.textContent).toBe('연락처 010-1234-5678');
-    expect(line?.querySelector('[aria-hidden="true"]')).toBeNull();
   });
 
   it('우편번호 · 상세 주소가 비면 빈 괄호 · 띄어쓰기를 남기지 않는다', () => {

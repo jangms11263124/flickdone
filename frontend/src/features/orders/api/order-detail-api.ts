@@ -62,16 +62,6 @@ export async function fetchOrderPdf(
   return { blob, fileName: fileName ?? `order-${orderNo}.pdf` };
 }
 
-/** 고객의 주문 취소는 사유 없이 CANCELLED 전이만 보낸다. */
-export function cancelOrder(orderNo: string, idempotencyKey: string) {
-  type Path = '/orders/{orderNo}/status-events';
-  const body: ApiRequestBody<Path, 'post'> = { toStatus: 'CANCELLED' };
-  return apiRequest<ApiResponse<Path, 'post'>>(
-    `/orders/${encodeURIComponent(orderNo)}/status-events`,
-    { method: 'POST', body, idempotencyKey },
-  );
-}
-
 /**
  * 결제 · 환불 내역 (GET /orders/{orderNo}/payments). 발생 시각 최신순.
  * 100건(API 최대)씩 total까지 이어서 받아 쪽을 넘어가도 기록이 빠지지 않게 한다. 중간 쪽이 실패하면 일부만 내놓지 않고 오류를 던진다.

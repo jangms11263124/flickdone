@@ -85,9 +85,8 @@ export function OrderAmountCard({
             amount={order.chargeAmount}
             quiet={ended}
           />
+          {/* 07은 품목 금액 합계 줄 없이 부가세 전 금액 · 부가세만 둔다(QA 후속 2026-11-13). 품목별 금액은 품목 카드에 있다 */}
           <AmountBreakdown
-            itemsLabel={`품목 금액 합계 (${order.items.length}품목)`}
-            itemsTotal={order.itemsTotal}
             total={order.total}
             vat={order.vat}
             vatLabel={`부가세 (${vatPercent(order.vatRate)})`}

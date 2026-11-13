@@ -314,7 +314,7 @@ describe('QuoteOrder', () => {
     );
     expect(summary.querySelector('details')?.textContent).toBe(
       '금액 구성품목 금액 합계 (1품목)25,186원' +
-        '부가세 전 금액품목 금액 합계를 100원 단위로 반올림25,200원' +
+        '부가세 전 금액25,200원' +
         '부가세 (10%)2,520원',
     );
     const barTotal = within(document.querySelector('footer')!)
