@@ -212,6 +212,37 @@ describe('QuoteEdit 말로 만들기 (S15P31D110-236)', () => {
     expect(readGenRecord('Q-1')).toBeNull();
   });
 
+  it("'파일 추가'로 모델 준비에 돌아가면 AI 대화에 쓴 글은 조건 해석이 아니라 말로 만들기로 읽고, 말로 만드는 칩을 본다 (QA 72번 후속)", async () => {
+    quote = oneFileQuote();
+    const server = renderScreen({
+      'POST /api/v1/model-jobs/interpret': () => json(200, genInterpretation()),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: '파일 추가' }));
+    expect(
+      screen.getByRole('heading', { level: 1, name: '무엇을 만들까요?' }),
+    ).toBeTruthy();
+    expect(composer().placeholder).toBe('만들고 싶은 모양을 적어주세요');
+
+    fireEvent.change(composer(), { target: { value: TEXT } });
+    fireEvent.click(screen.getByRole('button', { name: '보내기' }));
+    await screen.findByRole('heading', { name: '이렇게 만들게요' });
+    expect(
+      server.calls.find((c) => c.path === '/api/v1/model-jobs/interpret')?.body,
+    ).toEqual({ text: TEXT, sourceFileId: null });
+    expect(
+      server.calls.some((c) => c.path === '/api/v1/quotes/Q-1/interpret'),
+    ).toBe(false);
+    // 모델 준비를 마치고 말로 만드는 칩을 고른 제작 조건 화면으로 간다
+    expect(genChip()?.getAttribute('aria-current')).toBe('true');
+    expect(
+      screen.getByRole('heading', {
+        level: 1,
+        name: '조건을 고르고 견적을 받아주세요',
+      }),
+    ).toBeTruthy();
+  });
+
   it("다 만든 뒤 새로 만들기를 적으면 '새로운 모델 만들기'로 모양만 빼고 칩은 열어 둔 채 새 글을 원본 없이 보낸다 (369)", async () => {
     rememberJob();
     job = succeededJob();

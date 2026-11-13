@@ -513,11 +513,11 @@ function QuoteEditBody({
   });
   const addFiles = (files: File[]) => uploads.add(files, unit);
   // 모델 준비: 파일이 없거나(마지막 파일을 뺐거나 파일 없이 만든 견적) '파일 추가'를 눌렀다. 견적 시작 화면과 같은 파일 칸을 두고
-  // 오른쪽 탭은 흐리게 잠근다. '제작 조건 고르기'를 누르면 올린 파일을 넣고 제작 조건으로 돌아온다 (2026-11-13 QA 72번).
+  // 오른쪽 AI 대화로는 첫 화면처럼 모델을 만든다. '제작 조건 고르기'를 누르면 올린 파일을 넣고 제작 조건으로 돌아온다 (2026-11-13 QA 72번).
   // 그동안은 파일 칸(ModelDropZone)이 화면 끌어다 놓기를 맡는다 (두 번 올리지 않게). 견적을 불러오는 동안은 그 칸이 없어 이 화면이 받는다.
-  // 말로 만드는 칩이 있으면 파일이 없어도 모델 칸을 보인다
+  // 말로 만드는 칩이 있으면 파일이 없어도 모델 칸을 보인다('파일 추가'를 누르면 그때도 모델 준비)
   const prep =
-    draft.quote !== null && !genChip && (items.length === 0 || preparing);
+    draft.quote !== null && (preparing || (items.length === 0 && !genChip));
   const { dragging } = useWindowFileDrop(addFiles, !locked && !prep);
   useEffect(() => {
     holdUploads.current = prep;
@@ -638,7 +638,7 @@ function QuoteEditBody({
   if (detailOpen && totalView?.kind !== 'total') setDetailOpen(false);
   const tab: AssistantTab =
     chosenTab ??
-    (genView || quote.requestText?.trim() || quote.interpretation
+    (genView || prep || quote.requestText?.trim() || quote.interpretation
       ? 'chat'
       : 'conditions');
   // AI가 이 화면에서 채운 값 (새로고침 뒤에는 무엇을 채웠는지 남지 않는다)
@@ -694,7 +694,8 @@ function QuoteEditBody({
     openGen();
   };
   // 말로 만드는 칩을 골랐거나 파일이 없으면 글을 말로 만들기로 보낸다(비회원은 로그인 안내)
-  const sendsToGen = genView || (items.length === 0 && member);
+  // 모델 준비 동안은 첫 화면처럼 글로 모델을 만든다 (2026-11-13 QA 72번 후속)
+  const sendsToGen = genView || prep;
   // 고객이 고친 칸: 저장하고, AI 제안이 이 칸을 덮지 않게 알린다
   const editItem = (item: DraftQuoteItem, patch: ItemOptionsPatch) => {
     ai.markEdited(editedKeys(item, patch));
@@ -711,6 +712,8 @@ function QuoteEditBody({
     if (sendsToGen) {
       setGenOpen(true);
       setGenPicked(true);
+      // 모델 준비에서 보냈으면 말로 만드는 칩을 보며 이어 간다(들고 있던 파일은 넣는다)
+      setPreparing(false);
       void flow.send(text);
       return;
     }
@@ -831,6 +834,9 @@ function QuoteEditBody({
               onUnitChange={setUploadUnit}
               onFiles={addFiles}
               disabled={locked || addingHeld}
+              // 첫 화면처럼 오른쪽 AI 대화로 모델을 만들 수 있다고 알린다(비회원은 쓰려 할 때 로그인 안내, docs/screens.md 5장 72번)
+              textToModel
+              onTextToModel={() => composerRef.current?.focus()}
               stage={
                 heldItem ? (
                   <FileModelViewer
@@ -902,6 +908,7 @@ function QuoteEditBody({
                     onAdd={() => {
                       setHeldPick(null);
                       setPreparing(true);
+                      setChosenTab('chat');
                     }}
                     onRemove={openRemove}
                     removeDisabled={locked}
@@ -1071,14 +1078,6 @@ function QuoteEditBody({
               />
             )
           }
-          // 모델 준비 동안은 대화 · 조건을 흐리게 잠근다 (2026-11-13 QA 72번)
-          overlay={
-            prep && (
-              <p className="text-body font-semibold">
-                <Sentences text="파일을 올리고 제작 조건 고르기를 누르면 조건을 고를 수 있어요." />
-              </p>
-            )
-          }
           tab={tab}
           onTabChange={setChosenTab}
           composerRef={composerRef}
@@ -1097,7 +1096,8 @@ function QuoteEditBody({
             )
           }
           chat={
-            genView ? (
+            // 모델 준비 동안도 말로 만들기 대화를 둔다. 첫 화면처럼 글로 모델을 만든다 (2026-11-13 QA 72번 후속)
+            genView || prep ? (
               <>
                 <ChatLog
                   label="AI 대화"
@@ -1219,7 +1219,12 @@ function QuoteEditBody({
                   }}
                 />
               )}
-              {genView ? (
+              {prep ? (
+                // 모델 준비 동안은 조건을 고르지 않는다. 다음 할 일은 파일 칸 아래 '제작 조건 고르기'다
+                <p className="text-label text-muted-foreground">
+                  파일을 올리고 제작 조건 고르기를 누르면 조건을 고를 수 있어요.
+                </p>
+              ) : genView ? (
                 // 말로 만드는 모양은 아직 견적 품목이 아니라 조건을 고를 수 없다
                 <p className="text-label text-muted-foreground">
                   모양을 확정하면 조건을 고를 수 있어요.

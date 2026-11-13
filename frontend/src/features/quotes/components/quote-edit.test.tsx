@@ -527,7 +527,7 @@ describe('QuoteEdit 저장 실패 · 단위', () => {
 });
 
 describe('QuoteEdit 모델 준비로 돌아가기 (QA 72번)', () => {
-  it("'파일 추가'를 누르면 같은 견적으로 모델 준비에 돌아가 넣은 파일을 칩으로 보이고 오른쪽은 잠그며, '제작 조건 고르기'로 돌아온다", async () => {
+  it("'파일 추가'를 누르면 같은 견적으로 모델 준비에 돌아가 넣은 파일을 칩으로 보이고 오른쪽은 대화로 만들기를 받으며, '제작 조건 고르기'로 돌아온다", async () => {
     const quote = singleQuote();
     renderScreen(quote);
     await screen.findByRole('radio', { name: '스탠다드 그레이' });
@@ -541,10 +541,20 @@ describe('QuoteEdit 모델 준비로 돌아가기 (QA 72번)', () => {
         quote.items[0].file.name,
       ),
     ).toBeTruthy();
-    // 오른쪽 대화 · 조건은 덮개 아래에서 누를 수 없고, 아래 바(견적 받기)는 두지 않는다
+    // 오른쪽은 첫 화면처럼 AI 대화로 모델을 만든다(잠그지 않는다). 아래 바(견적 받기)는 두지 않는다
+    expect(
+      screen
+        .getByRole('tab', { name: /AI 대화/ })
+        .getAttribute('aria-selected'),
+    ).toBe('true');
     expect(
       screen.getByRole('tab', { name: /AI 대화/ }).closest('[inert]'),
-    ).not.toBeNull();
+    ).toBeNull();
+    const composer = screen.getByLabelText('AI에게 보낼 글');
+    expect((composer as HTMLTextAreaElement).placeholder).toBe(
+      '만들고 싶은 모양을 적어주세요',
+    );
+    expect(isDisabled(composer)).toBe(false);
     expect(screen.queryByRole('button', { name: /견적 받기/ })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: '제작 조건 고르기' }));
@@ -1744,9 +1754,10 @@ describe('QuoteEdit 파일 빼기', () => {
     expect(tabOf(1)).toBeNull();
   });
 
-  it('AI가 채운 파일을 빼면 남은 희망 수령일만 되돌릴 수 있다 (마지막 파일이어도)', async () => {
+  // 마지막 파일을 빼면 모델 준비로 돌아가 대화 칸이 말로 만들기가 된다(되돌리기 카드는 없다, QA 72번 후속)
+  it('AI가 채운 파일을 빼면 남은 희망 수령일만 되돌릴 수 있다', async () => {
     const calls = renderScreen(
-      singleQuote({ requestText: '5개, 다음 주까지' }),
+      { ...draftQuote(), requestText: '5개, 다음 주까지' },
       {
         interpret: reply({
           items: [{ itemNo: 1, fields: { quantity: 5 }, evidence: {} }],
@@ -1757,8 +1768,8 @@ describe('QuoteEdit 파일 빼기', () => {
     await screen.findByRole('button', { name: '되돌리기' });
     const dialog = await askRemove('bracket.stl');
     fireEvent.click(dialog.getByRole('button', { name: '삭제하기' }));
-    await screen.findByRole('button', { name: '파일 선택' });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(tabOf(1)).toBeNull());
 
     fireEvent.click(
       await (await findChat()).findByRole('button', { name: '되돌리기' }),
