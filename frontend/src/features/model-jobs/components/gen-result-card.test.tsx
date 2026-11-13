@@ -197,7 +197,7 @@ describe('modelExamples', () => {
       '키링 구멍 뚫기',
     ]);
     fireEvent.click(screen.getByRole('button', { name: '키링 구멍 뚫기' }));
-    expect(onPick).toHaveBeenCalledWith('키링 구멍을 뚫어줘');
+    expect(onPick).toHaveBeenCalledWith('키링 달 수 있게 해줘');
   });
 
   it('키링이 있는 모양은 키링 칩을 두지 않는다: 구멍은 바꿀 치수가 없고 고리 크기는 r5가 구멍으로 읽는다', () => {

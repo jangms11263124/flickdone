@@ -277,7 +277,7 @@ describe('uploadedExamples', () => {
       '모양 바꾸기 · 시험',
     ]);
     fireEvent.click(screen.getByRole('button', { name: '키링 구멍 뚫기' }));
-    expect(onPick).toHaveBeenCalledWith('키링 구멍을 뚫어줘');
+    expect(onPick).toHaveBeenCalledWith('키링 달 수 있게 해줘');
     fireEvent.click(screen.getByRole('button', { name: /모양 바꾸기/ }));
     expect(onPick).toHaveBeenCalledWith('모서리를 둥글게 다듬어줘');
     expect(uploadedExamples('LOOP').map((e) => e.label)).toEqual([

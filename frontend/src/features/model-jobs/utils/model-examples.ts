@@ -15,7 +15,7 @@ const TRIAL = '시험';
 function keyringExamples(keyring: KeyringKind | null): NamedExample[] {
   switch (keyring) {
     case null:
-      return [{ label: '키링 구멍 뚫기', text: '키링 구멍을 뚫어줘' }];
+      return [{ label: '키링 구멍 뚫기', text: '키링 달 수 있게 해줘' }];
     case 'LOOP':
     case 'HOLE':
       return [];
