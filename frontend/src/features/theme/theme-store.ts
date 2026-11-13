@@ -1,7 +1,6 @@
 import {
   parseThemePreference,
   resolveTheme,
-  THEME_ENABLED,
   THEME_STORAGE_KEY,
   type ResolvedTheme,
   type ThemePreference,
@@ -18,7 +17,7 @@ export const SERVER_THEME: ThemeSnapshot = {
 };
 
 /** 창마다 하나. 저장 실패 시에도 현재 탭의 선택은 메모리에 유지한다. */
-export function createThemeController(enabled: boolean) {
+export function createThemeController() {
   const listeners = new Set<() => void>();
   let pathname = window.location.pathname;
   let media: MediaQueryList | undefined;
@@ -39,7 +38,7 @@ export function createThemeController(enabled: boolean) {
   };
   readPreference();
   const resolve = () =>
-    resolveTheme(preference, media?.matches ?? false, pathname, enabled);
+    resolveTheme(preference, media?.matches ?? false, pathname);
   let snapshot: ThemeSnapshot = { preference, resolvedTheme: resolve() };
 
   const publish = () => {
@@ -87,7 +86,6 @@ export function createThemeController(enabled: boolean) {
       };
     },
     setPreference(next: ThemePreference) {
-      if (!enabled) return;
       preference = next;
       try {
         window.localStorage.setItem(THEME_STORAGE_KEY, next);
@@ -105,6 +103,6 @@ export function createThemeController(enabled: boolean) {
 
 let controller: ReturnType<typeof createThemeController> | undefined;
 export function getThemeController() {
-  controller ??= createThemeController(THEME_ENABLED);
+  controller ??= createThemeController();
   return controller;
 }

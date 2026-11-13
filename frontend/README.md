@@ -50,7 +50,7 @@
   - 모서리: `rounded-badge` `rounded-field` `rounded-card` `rounded-stage` `rounded-dialog` `rounded-board` `rounded-button`
   - 글자: `text-display` `text-page` `text-section` `text-title` `text-body` `text-label` `text-caption` `text-price`
   - 그 밖: `shadow-surface` `shadow-dialog` `max-w-content`. 간격은 Tailwind 기본(`p-4` = 16px)이 디자인 시스템 간격 단위와 같다
-- **테마 검수 중에는 기존 다크를 유지한다.** `NEXT_PUBLIC_THEME_ENABLED=true`로 실행·빌드한 검수 환경에서만 서비스 화면의 라이트·다크·시스템 설정 선택을 제공한다. 환경 변수는 `.env.example` 참고. 공개 여부는 전체 테마 QA 후 결정한다.
+- **서비스 화면의 테마 선택은 환경 변수 없이 항상 제공한다.** 고객·인증 헤더에서 라이트·다크를 전환하고 운영 사이드바에서 시스템 설정도 선택한다. 최초 방문은 시스템 설정을 따르며 선택값은 브라우저에 저장한다. 랜딩은 다크 고정이다.
 - 활성화하면 저장된 선택이 없는 방문은 시스템 설정을 따르고, 선택은 브라우저의 `flickdone.theme`에 저장한다. OS 변경과 탭 간 변경을 반영하며, 저장소 차단 시 현재 탭에서만 유지한다. 랜딩(`/`)은 항상 다크이며 사용자 선택은 변경하지 않는다. 인쇄는 라이트로 유지한다.
 - `features/theme`이 첫 페인트 및 클라이언트 이동의 `data-theme`를 관리한다. 공통 색 클래스와 `dark:` 접두사는 이 속성을 따른다. 3D 뷰어 모델·격자 색도 `tokens.json`의 `viewer-*` 값을 따른다. 조명은 재질 표현을 유지하기 위해 테마 간 동일하다. 검수 항목은 [테마 QA](../docs/365-service-theme-qa.md) 참고.
 - 글꼴은 Pretendard 서브셋 3개와 JetBrains Mono 서브셋 2개(`src/assets/fonts/`)를 우리 서버에서 준다. 파일명·견적번호처럼 글자를 하나씩 읽어야 하는 값은 `font-mono`(JetBrains Mono, 한글은 Pretendard)를 쓴다. 금액·수량은 `font-mono` 대신 `tabular-nums`로 자릿수를 맞춘다.
