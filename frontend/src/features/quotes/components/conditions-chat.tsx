@@ -181,7 +181,7 @@ export function ConditionsChat({
             {quiet && !specShown && (
               <ChatCard title="원하는 조건을 적어주세요">
                 <p className="text-foreground">
-                  적어주시면 AI가 ‘제작 조건’ 탭을 채워드려요.
+                  적어주시면 AI가 제작 조건을 채워드려요.
                 </p>
               </ChatCard>
             )}
@@ -290,7 +290,7 @@ function SpecCard({
       <p className="text-foreground">
         {canSend
           ? '글을 보내면 사양서도 함께 읽고 조건을 채워드려요.'
-          : '조건은 ‘제작 조건’ 탭에서 골라주세요.'}
+          : '위에서 제작 조건을 골라주세요.'}
       </p>
       <ChatNote>
         {canSend

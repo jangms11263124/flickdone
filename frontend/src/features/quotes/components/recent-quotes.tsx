@@ -294,7 +294,9 @@ function RecentQuoteCard({
   const expiry = validity && recentExpiryText(validity);
   const discardable = isDiscardableQuote(status) && onDiscard;
   const total = quote.totalWithVat;
-  const firstFile = quote.fileNames?.[0];
+  const firstFile = quote.fileNames?.length
+    ? quote.fileNames[0] || '이름 없는 파일'
+    : null;
 
   return (
     // 넓은 화면은 세 장, 휴대폰은 한 장(90%)과 다음 장 끝이 보이는 폭 (gap 8px). 안 칸 사이도 8px.

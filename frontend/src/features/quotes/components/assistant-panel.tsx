@@ -107,7 +107,7 @@ export function AssistantPanel({
             : 'AI 대화 · 제작 조건'
       }
       className={cn(
-        'relative flex min-h-[30rem] flex-col overflow-hidden rounded-board border border-border bg-card lg:min-h-0',
+        'relative flex min-h-[30rem] flex-col overflow-clip rounded-board border border-border bg-card lg:min-h-0',
         className,
       )}
     >
@@ -115,8 +115,9 @@ export function AssistantPanel({
       <div inert={Boolean(overlay)} className="contents">
         {top}
         {singleTab ? (
-          <h2 className="border-b border-border px-4 py-3 text-label font-semibold">
+          <h2 className="shrink-0 border-b border-border px-4 py-3 text-label font-semibold">
             {singleTab === 'chat' ? 'AI 대화' : '제작 조건'}
+            {singleTab === 'conditions' && conditionsBadge}
           </h2>
         ) : (
           <TabList
@@ -163,8 +164,17 @@ export function AssistantPanel({
         {singleTab !== 'chat' && (
           <ConditionsPanel
             id={id}
-            active={tab === 'conditions'}
-            conditions={conditions}
+            active={singleTab === 'conditions' || tab === 'conditions'}
+            conditions={
+              singleTab === 'conditions' ? (
+                <>
+                  {conditions}
+                  {chat}
+                </>
+              ) : (
+                conditions
+              )
+            }
             standalone={singleTab === 'conditions'}
           />
         )}

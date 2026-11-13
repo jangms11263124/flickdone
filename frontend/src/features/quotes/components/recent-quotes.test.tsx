@@ -54,6 +54,19 @@ const cardOf = (quoteNo: string) => {
 };
 
 describe('RecentQuotes', () => {
+  it('첫 파일 이름이 없는 기존 견적도 나머지 파일 수를 보인다', () => {
+    render(
+      <RecentQuotes
+        loadedAt={NOW}
+        quotes={[
+          quote('Q-UNNAMED', { fileNames: [null, 'part.stl'], itemsCount: 2 }),
+        ]}
+      />,
+    );
+    expand();
+    expect(screen.getByText('이름 없는 파일')).toBeTruthy();
+    expect(screen.getByText('외 1개')).toBeTruthy();
+  });
   it('여러 파일은 첫 파일 이름과 나머지 개수를 보인다', () => {
     render(
       <RecentQuotes

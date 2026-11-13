@@ -95,30 +95,38 @@ describe('견적·품목 soft delete — 실제 인증·일회용 PostgreSQL, �
     }
   });
 
-  it('마지막 품목 삭제는 빈 DRAFT로 남고 재추가해도 번호를 재사용하지 않는다', async () => {
+  it('마지막 품목을 삭제하면 견적도 삭제되어 목록과 직접 조회에서 사라진다', async () => {
     const f = await quoteFixture(context);
     expect(
       quoteResponseSchema.parse((await remove(f, 1).expect(200)).body).items,
     ).toEqual([]);
-    await quoteRequest(context, f, 'finalize').expect(400);
+    expect((await quote(f)).deletedAt).toBeInstanceOf(Date);
     await request(context.app.getHttpServer())
-      .post(`${base(f)}/items`)
+      .get(base(f))
       .set('Authorization', f.customer.authorization)
-      .send({
-        fileId: f.files[0]!.publicId,
-        materialCode: 'STD_GREY',
-        quantity: 1,
-      })
-      .expect(201, { itemNo: 2 });
-    await remove(f, 1).expect(404);
+      .expect(404);
+    const response = await request(context.app.getHttpServer())
+      .get('/api/v1/quotes')
+      .set('Authorization', f.customer.authorization)
+      .expect(200);
+    expect(
+      quoteListResponseSchema
+        .parse(response.body)
+        .items.some((item) => item.quoteNo === f.quoteNo),
+    ).toBe(false);
+    const [file] = await context.db
+      .select()
+      .from(s.uploadedFiles)
+      .where(eq(s.uploadedFiles.id, f.files[0]!.id));
+    expect(file).toEqual(f.files[0]);
   });
 
   it('99번을 지워도 99개 번호 한도를 초기화하지 않는다', async () => {
-    const f = await quoteFixture(context);
+    const f = await quoteFixture(context, 2);
     await context.db
       .update(s.quoteItems)
       .set({ itemNo: 99 })
-      .where(eq(s.quoteItems.quoteId, f.quote.id));
+      .where(eq(s.quoteItems.id, (await items(f))[0]!.id));
     await remove(f, 99).expect(200);
     const result = await request(context.app.getHttpServer())
       .post(`${base(f)}/items`)

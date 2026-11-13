@@ -106,7 +106,8 @@ const chips = () => screen.getByRole('list', { name: '올린 파일' });
 /** 말로 만드는 모델 칩 (고르면 ✕ '… 빼기'도 생겨 이름으로 찾지 않는다) */
 const genChip = () =>
   chips().querySelector<HTMLButtonElement>('[data-gen-chip]');
-const chatTab = () => screen.getByRole('tab', { name: /AI 대화/ });
+const conditionsHeading = () =>
+  screen.getByRole('heading', { name: '제작 조건' });
 const finalize = () => screen.getByRole('button', { name: /견적 받기/ });
 
 beforeEach(() => {
@@ -141,7 +142,8 @@ describe('QuoteEdit 말로 만들기 (S15P31D110-236)', () => {
     ).findByRole('button', { name: /아기 고양이 피규어/ });
     expect(chip.getAttribute('aria-current')).toBe('true');
     expect(chip.textContent).toContain('만드는 중');
-    expect(chatTab().getAttribute('aria-selected')).toBe('true');
+    expect(conditionsHeading()).toBeTruthy();
+    expect(screen.queryByRole('tab')).toBeNull();
 
     const log = screen.getByRole('log', { name: 'AI 대화' });
     expect(within(log).getByText(TEXT)).toBeTruthy();
@@ -207,11 +209,7 @@ describe('QuoteEdit 말로 만들기 (S15P31D110-236)', () => {
           ?.getAttribute('aria-current'),
       ).toBe('true'),
     );
-    expect(
-      screen
-        .getByRole('tab', { name: /제작 조건/ })
-        .getAttribute('aria-selected'),
-    ).toBe('true');
+    expect(conditionsHeading()).toBeTruthy();
     expect(within(chips()).queryByText(/아기 고양이/)).toBeNull();
     expect(readGenRecord('Q-1')).toBeNull();
   });
@@ -232,7 +230,7 @@ describe('QuoteEdit 말로 만들기 (S15P31D110-236)', () => {
     expect(chip.getAttribute('aria-current')).toBe('true');
     // 모델 칸과 AI 대화 맨 위에 할 일을 둔다
     expect(
-      within(screen.getByRole('tabpanel', { name: /AI 대화/ })).getByText(
+      within(screen.getByRole('region', { name: 'AI 대화 스크롤' })).getByText(
         '만들고 싶은 모양을 적어주세요',
       ),
     ).toBeTruthy();
@@ -346,7 +344,8 @@ describe('QuoteEdit 말로 만들기 (S15P31D110-236)', () => {
 
     fireEvent.click(within(notice).getByRole('button', { name: '보기' }));
     expect(genChip()?.getAttribute('aria-current')).toBe('true');
-    expect(chatTab().getAttribute('aria-selected')).toBe('true');
+    expect(conditionsHeading()).toBeTruthy();
+    expect(screen.queryByRole('tab')).toBeNull();
     await waitFor(() =>
       expect(
         screen.queryByRole('region', {
