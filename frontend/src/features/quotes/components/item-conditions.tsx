@@ -112,13 +112,16 @@ export function ItemConditions({
           badge={tag('requestedDueDate')}
           disabled={disabled}
         />
-        <QuantityField
-          key={item.itemNo}
-          value={options.quantity}
-          onCommit={(quantity) => onChange({ quantity })}
-          badge={tag('quantity')}
-          disabled={disabled}
-        />
+        {/* 수량은 줄 오른쪽 끝에 붙인다 (2026-11-13 QA 85번 후속) */}
+        <div className="sm:justify-self-end">
+          <QuantityField
+            key={item.itemNo}
+            value={options.quantity}
+            onCommit={(quantity) => onChange({ quantity })}
+            badge={tag('quantity')}
+            disabled={disabled}
+          />
+        </div>
       </div>
 
       <FinishField
