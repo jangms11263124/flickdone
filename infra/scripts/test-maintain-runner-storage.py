@@ -32,48 +32,56 @@ class MaintenanceTest(unittest.TestCase):
         os.utime(path, (stamp, stamp))
         return path
 
-    def test_retains_current_latest_three_recent_and_versioned(self):
-        current = self.release(1)
-        expired = self.release(2)
-        versioned = self.release(3, tag='0.1.0')
-        recent = self.release(4, age=1)
-        latest = [self.release(n) for n in [5, 6, 7]]
-        self.assertEqual(module.expired_releases(self.root, NOW), [expired])
-        self.assertTrue(all(p.exists() for p in [current, versioned, recent, *latest]))
+    def test_retains_only_latest_three_across_commits_without_age_grace(self):
+        old = self.release(1, age=0)
+        versioned = self.release(2, age=0, tag='0.1.0')
+        pending = self.release(3, age=0)
+        (pending / '.awaiting-rollout').touch()
+        other = self.root / ('b' * 40) / '7'
+        other.mkdir(parents=True)
+        (other / 'backend-image.txt').write_text('d110-backend:other')
+        latest = [self.release(n, age=10) for n in [5, 6]] + [other]
+        self.assertEqual(set(module.obsolete_releases(self.root)), {old, versioned, pending})
+        self.assertTrue(all(p.exists() for p in latest))
 
-    def test_missing_or_invalid_marker_cannot_delete_archives(self):
-        for n in range(1, 6):
+    def test_deployment_markers_do_not_extend_three_archive_limit(self):
+        old = [self.release(n) for n in [1, 2]]
+        for n in [3, 4, 5]:
             self.release(n)
         marker = self.root / '.deployed-dev'
+        self.assertEqual(set(module.obsolete_releases(self.root)), set(old))
         marker.unlink()
-        self.assertEqual(module.expired_releases(self.root, NOW), [])
-        marker.write_text('../outside')
-        with self.assertRaises(ValueError):
-            module.expired_releases(self.root, NOW)
+        self.assertEqual(set(module.obsolete_releases(self.root)), set(old))
 
-    def test_main_deletes_only_expired_nonpending_archives(self):
-        current = self.release(1)
-        expired = self.release(2)
-        pending = self.release(3)
-        (pending / '.awaiting-rollout').touch()
-        for n in [4, 5, 6]:
-            self.release(n)
+    def test_prune_only_deletes_old_archives_even_with_low_free_space(self):
+        old = [self.release(n) for n in [1, 2]]
+        latest = [self.release(n) for n in [3, 4, 5]]
         with patch.dict(os.environ, {'CI': 'true'}), patch.object(module.pathlib.Path, 'home', return_value=self.home), \
-                patch.object(module.time, 'time', return_value=NOW), patch.object(module.shutil, 'disk_usage') as usage:
-            usage.return_value.free = 12 * 1024**3
-            module.main(require_free=True)
-        self.assertFalse(expired.exists())
-        self.assertTrue(current.exists())
-        self.assertTrue(pending.exists())
+                patch.object(module.shutil, 'disk_usage') as usage, patch.object(module.subprocess, 'run') as run:
+            usage.return_value.free = 2 * 1024**3
+            module.main(prune_archives=True)
+        self.assertTrue(all(not p.exists() for p in old))
+        self.assertTrue(all(p.exists() for p in latest))
+        run.assert_not_called()
+        self.assertEqual(module.obsolete_releases(self.root), [])
+
+    def test_fewer_than_three_archives_are_retained(self):
+        self.release(1)
+        self.release(2)
+        self.assertEqual(module.obsolete_releases(self.root), [])
 
     def test_symlink_and_unknown_metadata_are_preserved(self):
-        candidate = self.release(2)
+        candidate = self.release(1)
         (candidate / 'external').symlink_to(self.home, target_is_directory=True)
-        malformed = self.release(3, tag='invalid/tag')
-        for n in [4, 5, 6]:
+        malformed = self.release(2, tag='invalid/tag')
+        for n in [3, 4, 5]:
             self.release(n)
-        self.assertEqual(module.expired_releases(self.root, NOW), [])
+        self.assertEqual(module.obsolete_releases(self.root), [])
         self.assertTrue(malformed.exists())
+        self.root.rename(self.home / 'real-archives')
+        self.root.symlink_to(self.home / 'real-archives', target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, 'symlink'):
+            module.obsolete_releases(self.root)
 
     def test_main_only_prunes_cache_under_pressure_and_only_in_ci(self):
         with patch.dict(os.environ, {'CI': 'false'}):

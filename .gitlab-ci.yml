@@ -121,7 +121,7 @@ runner-check:
     - docker info --format '{{.ServerVersion}}'
     - mkdir -p -m 750 "$HOME/d110-images"
     - test -w "$HOME/d110-images"
-    - python3 infra/scripts/maintain-runner-storage.py
+    - python3 infra/scripts/maintain-runner-storage.py --prune-archives
 
 .mr-image-cleanup:
   before_script:
@@ -258,6 +258,8 @@ dev-deploy:
     - bash infra/scripts/check-deploy-from-runner.sh dev
     - bash infra/scripts/build-release.sh
     - bash infra/scripts/deploy-from-runner.sh dev
+  after_script:
+    - python3 infra/scripts/maintain-runner-storage.py --prune-archives
   artifacts:
     paths: [deployment-child.yml, deployment-plan.json, migration-review.md]
     expire_in: 7 days
@@ -290,6 +292,8 @@ qa-deploy:
     - bash infra/scripts/check-deploy-from-runner.sh qa
     - bash infra/scripts/build-release.sh
     - bash infra/scripts/deploy-from-runner.sh qa
+  after_script:
+    - python3 infra/scripts/maintain-runner-storage.py --prune-archives
   artifacts:
     paths: [deployment-child.yml, deployment-plan.json, migration-review.md]
     expire_in: 7 days
