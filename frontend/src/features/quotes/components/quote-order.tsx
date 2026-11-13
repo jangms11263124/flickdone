@@ -348,7 +348,8 @@ function OrderForm({
         </fieldset>
       </div>
 
-      <footer className="sticky bottom-0 z-10 -mx-4 grid gap-3 border-t border-border bg-background px-4 py-3 md:-mx-8 md:px-8 lg:flex lg:flex-wrap lg:items-center lg:gap-4">
+      {/* 내용은 본문 폭에 맞추고, 바탕 · 위 선만 화면 끝까지 칠한다(02 · 05 아래 바와 같은 border-image) (docs/ui-rules.md 2.5) */}
+      <footer className="sticky bottom-0 z-10 grid gap-3 py-3 [border-image:linear-gradient(var(--color-border)_0_1px,var(--color-background)_0)_fill_0//0_100vmax] lg:flex lg:flex-wrap lg:items-center lg:gap-4">
         {failure && (
           <div
             role="alert"

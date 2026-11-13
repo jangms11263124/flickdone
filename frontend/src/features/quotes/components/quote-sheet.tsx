@@ -401,9 +401,11 @@ function QuoteSheetActions({
   // 경고 확인 · 비회원 로그인은 주문 확정(05-3)에서 이어지니 미리 말하지 않는다
   const note = expired ? null : blocked;
   return (
+    // 내용은 본문 폭에 맞추고, 바탕 · 위 선만 화면 끝까지 칠한다(02 아래 바와 같은 border-image, 가로 스크롤을 만들지 않는다).
+    // 본문 여백만큼(-mx)만 늘이면 넓은 화면에서 본문 폭 밖이 끊겨 보였다 (docs/ui-rules.md 2.5)
     <footer
       ref={footerRef}
-      className="sticky bottom-0 z-10 -mx-4 grid gap-3 border-t border-border bg-background px-4 py-3 md:-mx-8 md:px-8 lg:flex lg:items-center lg:gap-4"
+      className="sticky bottom-0 z-10 grid gap-3 py-3 [border-image:linear-gradient(var(--color-border)_0_1px,var(--color-background)_0)_fill_0//0_100vmax] lg:flex lg:items-center lg:gap-4"
     >
       {notice && (
         <ReviewDoneNotice
