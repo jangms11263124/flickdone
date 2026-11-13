@@ -102,21 +102,24 @@ export function ItemConditions({
 
       {/* 꼭 정할 희망 수령일 · 수량을 재질 바로 아래에 둔다. 고르지 않아도 되는 후처리(세척 · 경화는 기본)는 그 아래.
           데스크톱 고정 높이 칸에서 수량이 스크롤 아래로 숨어 기본 1개로 견적을 받는 일이 없게 (docs/ui-rules.md 3.12).
-          희망 수령일(칸 아래 예상 납기)을 위, 수량을 그 아래 줄에 둔다 (2026-11-13 QA 85번 후속) */}
-      <DueDateField
-        value={dueDate}
-        expected={expectedDueDate}
-        onCommit={onDueDateChange}
-        badge={tag('requestedDueDate')}
-        disabled={disabled}
-      />
-      <QuantityField
-        key={item.itemNo}
-        value={options.quantity}
-        onCommit={(quantity) => onChange({ quantity })}
-        badge={tag('quantity')}
-        disabled={disabled}
-      />
+          희망 수령일(칸 아래 예상 납기)을 왼쪽, 수량을 그 옆에 둔다 (2026-11-13 QA 85번 후속).
+          두 칸 제목이 같은 줄에 서게 위에 맞춘다 (늘이면 예상 납기가 있는 수령일 높이에 수량 칸이 벌어진다) */}
+      <div className="grid items-start gap-4 sm:grid-cols-2">
+        <DueDateField
+          value={dueDate}
+          expected={expectedDueDate}
+          onCommit={onDueDateChange}
+          badge={tag('requestedDueDate')}
+          disabled={disabled}
+        />
+        <QuantityField
+          key={item.itemNo}
+          value={options.quantity}
+          onCommit={(quantity) => onChange({ quantity })}
+          badge={tag('quantity')}
+          disabled={disabled}
+        />
+      </div>
 
       <FinishField
         materials={materials}
@@ -203,14 +206,12 @@ function DueDateField({
           </span>
         )
       }
-      // 수량 아래 줄로 내려도 날짜 칸은 전처럼 반 폭으로 둔다(칸 끝까지 늘리지 않는다)
-      className="sm:w-[calc(50%-0.5rem)]"
       // 고르면 바로 저장하는 칸이라 오류를 바로 읽는다 (docs/ui-rules.md 10.4)
       announceError
       error={past ? `${min} 이후 날짜를 골라주세요` : undefined}
     >
       {/* 다른 드롭다운과 같은 떠 있는 달력 (브라우저 기본 날짜 칸은 운영체제 달력이라 모양이 달랐다).
-          수량 칸과 같은 36px 높이 */}
+          옆 수량 칸과 같은 36px 높이 */}
       <DatePicker
         value={value}
         min={min}
