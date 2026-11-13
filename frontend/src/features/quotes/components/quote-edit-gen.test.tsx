@@ -146,6 +146,10 @@ describe('QuoteEdit 말로 만들기 (S15P31D110-236)', () => {
     const log = screen.getByRole('log', { name: 'AI 대화' });
     expect(within(log).getByText(TEXT)).toBeTruthy();
     await within(log).findByText('만들기 시작했어요');
+    expect(within(log).getByRole('status').textContent).toContain(
+      '모양을 만들고 있어요',
+    );
+    expect(within(log).getByRole('status').querySelector('svg')).toBeTruthy();
 
     expect(composer().disabled).toBe(true);
     expect(screen.queryByText('다 만들면 대화로 고칠 수 있어요')).toBeNull();

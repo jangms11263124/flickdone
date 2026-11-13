@@ -7,6 +7,10 @@ export const MAX_MODEL_BYTES = 100 * 1024 * 1024;
 /** 파일 단위. 올릴 때 정하고 뒤에 바꿀 수 없다 (POST /files/upload-url `unit`) */
 export type LengthUnit = 'MM' | 'INCH';
 
+export function modelDisplayName(name: string) {
+  return name.replace(/\.(stl|obj|glb)$/i, '') || name;
+}
+
 /**
  * 올리기 전에 브라우저에서 거를 수 있는 문제를 고객 문구로 돌려준다. 문제가 없으면 null.
  * 서버도 같은 검사를 하므로 여기서 놓친 것은 업로드 오류로 다시 안내된다

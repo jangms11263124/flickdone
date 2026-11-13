@@ -147,6 +147,20 @@ export function GenChat({
       {/* 만드는 동안 · 실패는 모델 칸이 자세히 보인다. 대화에는 무엇을 만드는지 한 줄만 남긴다 */}
       {job && !finished && jobChatTitle(job) && (
         <ChatCard title={jobChatTitle(job)}>
+          {making && (
+            <p
+              role="status"
+              className="flex items-center gap-2 text-muted-foreground"
+            >
+              <LoaderCircle
+                className="size-4 animate-spin motion-reduce:animate-none"
+                aria-hidden="true"
+              />
+              {phase === 'queued'
+                ? '만들 차례를 기다리고 있어요'
+                : '모양을 만들고 있어요'}
+            </p>
+          )}
           <p className="text-muted-foreground">
             {jobSpecLine(job, interpretation?.subjectKo)}
           </p>

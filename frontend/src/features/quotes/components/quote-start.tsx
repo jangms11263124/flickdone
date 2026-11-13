@@ -11,7 +11,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ChatComposer } from '@/components/chat/chat-composer';
 import { ChatLog } from '@/components/chat/chat-log';
-import { ChatBubble, ChatCard, ChatNote } from '@/components/chat/chat-message';
+import { ChatBubble, ChatCard } from '@/components/chat/chat-message';
 import { ExampleChips } from '@/components/chat/example-chips';
 import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -62,14 +62,6 @@ const GUEST_PLACEHOLDER = '대화로 만들려면 로그인해주세요';
 
 /** 확인 카드 · 되물음을 본 뒤 입력창 안 글 (와이어프레임 GenConfirm) */
 const MORE_PLACEHOLDER = '더 바꾸고 싶은 점을 적어주세요';
-
-/** 모델이 생기면 AI가 채우는 조건 (와이어프레임 v1.1 QuoteNewCondPreview). 칸 번호는 빼고 제목만 쓴다 (docs/screens.md 5장 5번) */
-const CONDITIONS = [
-  { title: '재질', description: '사용 목적에 맞는 재질' },
-  { title: '수량', description: '모델별 출력 수량' },
-  { title: '후처리', description: '세척 · 경화는 기본, 연마 · 도색 선택' },
-  { title: '희망 수령일', description: '실제 일정은 확인 후 안내' },
-];
 
 type Note = { key: string; text: string };
 
@@ -222,9 +214,8 @@ export function QuoteStart() {
   // 파일을 올렸으면 회원 글도 조건 글이다. 비회원처럼 오른쪽 칸을 조건 안내(인사 · 예시 · 입력창 안 글)로 바꾸고, 파일을 다 빼면 되돌린다 (S15P31D110-344)
   const hasFiles = uploads.items.length > 0;
   const conditionMode = guest || hasFiles;
-  // 비회원은 대화로 만들기를 쓸 수 없어 파일을 올리기 전에는 입력창을 막고 입력창 안 글로 로그인을 안내한다 (S15P31D110-370).
-  // 파일을 올린 뒤에는 조건 글이라 쓸 수 있다
-  const guestLocked = guest && !hasFiles;
+  // 비회원은 파일 업로드 여부와 관계없이 로그인한 뒤 대화를 쓸 수 있다.
+  const guestLocked = guest;
   const hasProgress =
     uploads.items.length > 0 || creating || createError !== null;
   const talking = notes.length > 0 || flow.state.step !== 'idle';
@@ -327,6 +318,7 @@ export function QuoteStart() {
         </ModelDropZone>
 
         <AssistantPanel
+          singleTab="chat"
           tab={tab}
           onTabChange={setTab}
           composerRef={composerRef}
@@ -364,11 +356,7 @@ export function QuoteStart() {
                   <ChatBubble key={note.key}>{note.text}</ChatBubble>
                 ))}
                 {notes.length > 0 && <HeldNotesReply hasFiles={hasFiles} />}
-                <GenChat
-                  flow={flow}
-                  heldConditions
-                  onOpenConditions={() => setTab('conditions')}
-                />
+                <GenChat flow={flow} heldConditions />
                 {genCreateError && genJob && (
                   <RetryAlert
                     message={genCreateError}
@@ -388,7 +376,7 @@ export function QuoteStart() {
               )}
             </>
           }
-          conditions={<ConditionsPreview hasFiles={hasFiles} />}
+          conditions={null}
           composer={
             <ChatComposer
               {...ASSISTANT_COMPOSER}
@@ -464,39 +452,5 @@ function HeldNotesReply({ hasFiles }: Readonly<{ hasFiles: boolean }>) {
           : '모델이 생기면 이 글로 조건을 채워드려요'}
       </p>
     </ChatCard>
-  );
-}
-
-/**
- * 모델이 없을 때 제작 조건 탭: 무엇을 채울지 흐린 4줄로 미리 보여 준다 (와이어프레임 v1.1 QuoteNewCondPreview).
- * 'AI가 채워요'는 제목에만 두고 줄마다 되풀이하지 않는다. 넓은 화면(1280 × 800)에서 한 칸에 다 들어간다 (docs/screens.md 5장 37번)
- */
-function ConditionsPreview({ hasFiles }: Readonly<{ hasFiles: boolean }>) {
-  return (
-    <div className="grid gap-4">
-      <h2 className="text-title font-semibold">
-        {hasFiles
-          ? '제작 조건으로 넘어가면 AI가 채워드려요'
-          : '모델이 생기면 AI가 채워드려요'}
-      </h2>
-      {/* 넓은 화면은 2 × 2로 두어 다시 온 고객(두 칸이 접은 줄만큼 낮음)도 1280 × 800 한 칸에 들게 한다 (S15P31D110-344) */}
-      <ul className="grid gap-2 lg:grid-cols-2">
-        {CONDITIONS.map((condition) => (
-          <li
-            key={condition.title}
-            className="grid gap-0.5 rounded-card border border-dashed border-border px-4 py-3"
-          >
-            <p className="text-label font-semibold text-muted-foreground">
-              {condition.title}
-            </p>
-            <p className="text-caption text-muted-foreground">
-              {condition.description}
-            </p>
-          </li>
-        ))}
-      </ul>
-      {/* 대화 카드 밖(카드 바탕 위)이라 옅은 바탕 상자로 묶는다. 대화 카드 안에서는 위 구분선만 (docs/ui-rules.md 3.2) */}
-      <ChatNote boxed>조건을 미리 적어두셔도 돼요.</ChatNote>
-    </div>
   );
 }
