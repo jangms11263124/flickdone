@@ -1,5 +1,6 @@
 'use client';
 
+import { TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -31,7 +32,11 @@ export function FinalizeConfirm({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="confirm">
         <DialogHeader showCloseButton={false}>
-          <DialogTitle>운영자 확인이 필요해요</DialogTitle>
+          {/* 견적을 고칠 수 없게 되는 일이라 경고색 아이콘 · 제목으로 둔다 (2026-11-13 QA 89번) */}
+          <DialogTitle className="flex items-center gap-2 text-warning">
+            <TriangleAlert aria-hidden="true" className="size-5 shrink-0" />
+            운영자 확인이 필요해요
+          </DialogTitle>
           <DialogDescription>
             <Sentences text="확인하는 동안에는 견적을 고칠 수 없어요. 결과는 메일로 알려드릴게요." />
           </DialogDescription>

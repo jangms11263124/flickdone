@@ -163,6 +163,8 @@ function estimateReply(call: BackendCall) {
       },
       leadTimeBusinessDays: 5,
       dfm: { verdict: 'PASS', checks: [] },
+      // 이 품목만 견적 받을 때 합계 (부가세 포함)
+      itemTotalWithVat: (LINE_TOTALS[item.materialCode] ?? 0) * 1.1,
     })),
     summary: {
       itemsTotal: total,
@@ -307,15 +309,8 @@ const callsTo = (calls: BackendCall[], key: string) =>
 
 // 잠긴 fieldset 안의 칸도 잠긴 것으로 친다 (input.disabled는 제 속성만 본다)
 const isDisabled = (element: HTMLElement) => element.matches(':disabled');
-/** '추가 ▾' 메뉴를 열어 '파일' 항목을 찾는다. 막혀 있으면 aria-disabled (Radix 메뉴) */
-async function addFileItem() {
-  fireEvent.keyDown(screen.getByRole('button', { name: '추가' }), {
-    key: 'Enter',
-  });
-  return screen.findByRole('menuitem', { name: '파일' });
-}
-const isMenuDisabled = (element: HTMLElement) =>
-  element.getAttribute('aria-disabled') === 'true';
+/** 미리보기 머리 줄 '파일 추가' (누르면 모델 준비로 돌아간다, QA 72번) */
+const addFileButton = () => screen.getByRole('button', { name: '파일 추가' });
 
 beforeEach(() => {
   setAccessToken('token');
@@ -415,7 +410,7 @@ describe('QuoteEdit 새로고침 뒤 AI 해석', () => {
       name: '스탠다드 그레이',
     });
     expect(isDisabled(material)).toBe(true);
-    expect(isMenuDisabled(await addFileItem())).toBe(true);
+    expect(isDisabled(addFileButton())).toBe(true);
     expect(isDisabled(screen.getByRole('button', { name: /견적 받기/ }))).toBe(
       true,
     );
@@ -432,8 +427,7 @@ describe('QuoteEdit 새로고침 뒤 AI 해석', () => {
       name: '스탠다드 그레이',
     });
     expect(isDisabled(material)).toBe(false);
-    expect(isMenuDisabled(await addFileItem())).toBe(false);
-    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+    expect(isDisabled(addFileButton())).toBe(false);
     // 두 파일이 준비됐으니 분석 상태를 받으면 견적 받기를 누를 수 있다 (잠금 단언이 다른 까닭으로 통과하지 않게)
     await waitFor(() =>
       expect(
@@ -500,17 +494,68 @@ describe('QuoteEdit 저장 실패 · 단위', () => {
     expect(screen.queryByRole('tab')).toBeNull();
   });
 
-  it('선택한 파일은 다음 업로드 설정 대신 실제 원본 단위를 보인다', async () => {
+  it('표시 단위를 바꾸면 크기 · 부피 · 표면적만 바꿔 보이고 파일은 다시 올리지 않는다 (QA 71번)', async () => {
     setUploadUnit('MM');
-    renderScreen(singleQuote());
-    const group = await screen.findByRole('radiogroup', { name: '길이 단위' });
-    await waitFor(() =>
-      expect(
-        (within(group).getByRole('radio', { name: 'inch' }) as HTMLInputElement)
-          .checked,
-      ).toBe(true),
-    );
+    const calls = renderScreen(singleQuote());
+    const group = await screen.findByRole('radiogroup', { name: '표시 단위' });
+    await screen.findByText('크기 (mm)');
+
+    fireEvent.click(within(group).getByRole('radio', { name: 'inch' }));
+    expect(screen.getByText('크기 (inch)')).toBeTruthy();
+    expect(screen.getByText(/in³$/)).toBeTruthy();
+    // 원본을 다시 올리거나 품목 파일을 바꾸지 않고, 올릴 때 쓸 단위도 그대로다
+    expect(
+      calls.some(
+        (c) =>
+          (c.method === 'POST' && c.path === '/api/v1/files') ||
+          c.path.endsWith('/file'),
+      ),
+    ).toBe(false);
     expect(useUploadUnitStore.getState().unit).toBe('MM');
+  });
+});
+
+describe('QuoteEdit 모델 준비로 돌아가기 (QA 72번)', () => {
+  it("'파일 추가'를 누르면 같은 견적으로 모델 준비에 돌아가 넣은 파일을 칩으로 보이고 오른쪽은 대화로 만들기를 받으며, '제작 조건 고르기'로 돌아온다", async () => {
+    const quote = singleQuote();
+    renderScreen(quote);
+    await screen.findByRole('radio', { name: '스탠다드 그레이' });
+
+    fireEvent.click(addFileButton());
+    expect(
+      screen.getByRole('heading', { level: 1, name: '무엇을 만들까요?' }),
+    ).toBeTruthy();
+    expect(
+      within(screen.getByRole('list', { name: '올린 파일' })).getByText(
+        'bracket',
+      ),
+    ).toBeTruthy();
+    // 오른쪽은 첫 화면처럼 AI 대화 칸만 두고 대화로 모델을 만든다(잠그지 않는다). 아래 바(견적 받기)는 두지 않는다
+    expect(screen.getByRole('heading', { name: 'AI 대화' })).toBeTruthy();
+    expect(screen.queryByRole('tab')).toBeNull();
+    expect(
+      screen.getByRole('region', { name: 'AI 대화 내용' }).closest('[inert]'),
+    ).toBeNull();
+    const composer = screen.getByLabelText('AI에게 보낼 글');
+    expect((composer as HTMLTextAreaElement).placeholder).toBe(
+      '만들고 싶은 모양을 적어주세요',
+    );
+    expect(isDisabled(composer)).toBe(false);
+    expect(screen.queryByRole('button', { name: /견적 받기/ })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '제작 조건 고르기' }));
+    expect(
+      screen.getByRole('heading', {
+        level: 1,
+        name: '조건을 고르고 견적을 받아주세요',
+      }),
+    ).toBeTruthy();
+    expect(screen.getByRole('heading', { name: '제작 조건' })).toBeTruthy();
+    expect(
+      screen
+        .getByRole('region', { name: '제작 조건 내용' })
+        .closest('[inert]'),
+    ).toBeNull();
   });
 });
 
@@ -760,11 +805,13 @@ describe('QuoteEdit 채팅으로 조건 채우기', () => {
       name: /^스탠다드 화이트/,
     });
     const log = within(chatPanel());
-    // 재질마다 그 재질로 만들 때의 견적 합계(부가세 포함, 보낸 품목 하나씩 미리보기)
+    // 재질마다 그 재질로 이 모델을 만들 때의 금액(부가세 포함, 보낸 품목 하나씩 미리보기)
     for (const price of ['11,000원', '13,200원', '19,800원', '16,500원']) {
       expect(await log.findByText(price)).toBeTruthy();
     }
-    expect(log.getByText('재질마다 예상 금액 합계 · 부가세 포함')).toBeTruthy();
+    expect(
+      log.getByText('재질마다 이 모델 예상 금액 · 부가세 포함'),
+    ).toBeTruthy();
     // 재질 누락 질문을 서버 질문과 겹쳐 보이지 않는다
     expect(
       log.getByText('재질을 골라주세요', { selector: 'span' }),
@@ -1028,7 +1075,7 @@ describe('QuoteEdit 휴대폰', () => {
     ).toBeTruthy();
     expect(
       within(material).getByText(
-        '고른 재질은 예상 금액 합계, 다른 재질은 바뀌는 금액 · 부가세 포함',
+        '고른 재질은 이 모델 예상 금액, 다른 재질은 바뀌는 금액 · 부가세 포함',
       ),
     ).toBeTruthy();
     fireEvent.click(
@@ -1068,7 +1115,7 @@ describe('QuoteEdit 휴대폰', () => {
     ).toBeTruthy();
     expect(
       within(material).getByText(
-        '고른 재질은 예상 금액 합계, 다른 재질은 바뀌는 금액 · 부가세 포함',
+        '고른 재질은 이 모델 예상 금액, 다른 재질은 바뀌는 금액 · 부가세 포함',
       ),
     ).toBeTruthy();
     // 고른 재질 금액은 아래 바 합계와 같다. 화면 금액은 모두 부가세 포함이고 '이 파일 예상 금액'은 두지 않는다 (S15P31D110-330)
@@ -1088,7 +1135,7 @@ describe('QuoteEdit 휴대폰', () => {
       .map((id) => document.getElementById(id)?.textContent);
     expect(described[0]).toMatch(/^[+−][\d,]+원$/);
     expect(described[1]).toBe(
-      '고른 재질은 예상 금액 합계, 다른 재질은 바뀌는 금액 · 부가세 포함',
+      '고른 재질은 이 모델 예상 금액, 다른 재질은 바뀌는 금액 · 부가세 포함',
     );
     fireEvent.click(
       within(material).getByRole('button', { name: '다른 재질 보기' }),
@@ -1441,7 +1488,7 @@ describe('QuoteEdit 3D 뷰어 연결', () => {
     expect(firstFileRequests).toBeLessThanOrEqual(2);
     expect(countCalls(calls, 'GET /api/v1/files/fil_2/download-url')).toBe(0);
 
-    fireEvent.click(screen.getByRole('button', { name: /lid\.stl/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^lid/ }));
     await screen.findByTestId('connected-scene');
     expect(screen.getAllByText('10.0 × 20.0 × 30.0')).toHaveLength(1);
     expect(screen.getAllByText('원본 파일 단위: mm').length).toBeGreaterThan(0);
@@ -1573,16 +1620,20 @@ describe('QuoteEdit 파일 빼기', () => {
     );
   });
 
-  it('마지막 파일을 삭제하면 새 견적 시작 화면으로 이동한다', async () => {
+  it('마지막 파일을 빼면 같은 견적으로 모델 준비로 돌아가 파일 올리기 칸을 두고, 아래 바(견적 받기)는 두지 않는다 (S15P31D110-370, QA 72번)', async () => {
     renderScreen(singleQuote());
     const dialog = await askRemove('bracket.stl');
-    expect(
-      dialog.getByText('마지막 파일을 삭제하면 작성 중 견적도 삭제돼요.'),
-    ).toBeTruthy();
     fireEvent.click(dialog.getByRole('button', { name: '삭제하기' }));
-    await waitFor(() =>
-      expect(router.replace).toHaveBeenCalledWith('/quote/new'),
-    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const pick = await screen.findByRole('button', { name: '파일 선택' });
+    expect(screen.queryByText('3D 파일을 올려주세요')).toBeNull();
+    expect(
+      screen.getByRole('heading', { level: 1, name: '무엇을 만들까요?' }),
+    ).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'AI 대화' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /견적 받기/ })).toBeNull();
+    expect(router.replace).not.toHaveBeenCalled();
+    await waitFor(() => expect(document.activeElement).toBe(pick));
   });
 
   it('다시 할 수 있는 실패는 확인 창 안에 알리고, 다시 누르면 뺀다', async () => {
@@ -1674,9 +1725,10 @@ describe('QuoteEdit 파일 빼기', () => {
     expect(tabOf(1)).toBeNull();
   });
 
-  it('AI가 채운 파일을 빼면 남은 희망 수령일만 되돌릴 수 있다 (마지막 파일이어도)', async () => {
+  // 마지막 파일을 빼면 모델 준비로 돌아가 대화 칸이 말로 만들기가 된다(되돌리기 카드는 없다, QA 72번 후속)
+  it('AI가 채운 파일을 빼면 남은 희망 수령일만 되돌릴 수 있다', async () => {
     const calls = renderScreen(
-      singleQuote({ requestText: '5개, 다음 주까지' }),
+      { ...draftQuote(), requestText: '5개, 다음 주까지' },
       {
         interpret: reply({
           items: [{ itemNo: 1, fields: { quantity: 5 }, evidence: {} }],
@@ -1687,8 +1739,8 @@ describe('QuoteEdit 파일 빼기', () => {
     await screen.findByRole('button', { name: '되돌리기' });
     const dialog = await askRemove('bracket.stl');
     fireEvent.click(dialog.getByRole('button', { name: '삭제하기' }));
-    await screen.findByRole('button', { name: '파일 선택' });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(tabOf(1)).toBeNull());
 
     fireEvent.click(
       await (await findChat()).findByRole('button', { name: '되돌리기' }),

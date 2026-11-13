@@ -7,6 +7,9 @@ export const MAX_MODEL_BYTES = 100 * 1024 * 1024;
 /** 파일 단위. 올릴 때 정하고 뒤에 바꿀 수 없다 (POST /files/upload-url `unit`) */
 export type LengthUnit = 'MM' | 'INCH';
 
+/**
+ * 미리보기 칩 · 뷰어에 보일 이름: 모델 확장자(.stl · .obj · .glb)만 뗀다. 다른 확장자 · 확장자만인 이름('.stl')은 그대로
+ */
 export function modelDisplayName(name: string) {
   return name.replace(/\.(stl|obj|glb)$/i, '') || name;
 }

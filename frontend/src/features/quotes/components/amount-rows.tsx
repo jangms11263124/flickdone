@@ -12,7 +12,8 @@ export const AMOUNT_ROW =
 
 /**
  * 부가세를 더하기 전 금액(공급가) 한 줄. 02 금액 자세히가 쓴다.
- * '공급가'는 고객이 잘 모르는 말이라 화면에는 '부가세 전 금액'으로 쓴다 (S15P31D110-326)
+ * '공급가'는 고객이 잘 모르는 말이라 화면에는 '부가세 전 금액'으로 쓴다 (S15P31D110-326).
+ * '100원 단위 반올림' 설명은 두지 않는다 (2026-11-13 QA 후속)
  */
 export function SupplyRow({
   total,
@@ -20,12 +21,7 @@ export function SupplyRow({
 }: Readonly<{ total: number; className?: string }>) {
   return (
     <div className={cn(AMOUNT_ROW, className)}>
-      <dt>
-        부가세 전 금액
-        <span className="block text-caption text-muted-foreground">
-          100원 단위 반올림
-        </span>
-      </dt>
+      <dt>부가세 전 금액</dt>
       <dd className="font-semibold">
         <Money amount={total} />
       </dd>

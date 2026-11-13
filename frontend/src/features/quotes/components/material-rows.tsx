@@ -8,11 +8,7 @@ import { formatMoney } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { Material } from '../api/catalog-api';
 import type { DraftQuoteItem, ItemOptionsPatch } from '../api/quotes-api';
-import {
-  choicePriceBasis,
-  PRICE_WAITING_TEXT,
-  type ChoicePriceContext,
-} from '../hooks/use-choice-prices';
+import { CHOICE_PRICE_BASIS } from '../hooks/use-choice-prices';
 import {
   useMaterialPrices,
   type MaterialPrice,
@@ -20,9 +16,6 @@ import {
 } from '../hooks/use-material-prices';
 import { materialLabel, patchForMaterial } from '../utils/item-options';
 import { choiceCardClassName, PrecisionField } from './condition-fields';
-
-/** 금액을 부르지 않을 때 넘기는 빈 값 */
-const NO_CONTEXT: ChoicePriceContext = { others: [], key: '', waiting: false };
 
 /** 접어 둘 때 보이는 재질 줄 수 (와이어프레임 v1.1 QuoteNewMobile) */
 export const FOLDED_MATERIALS = 3;
@@ -48,10 +41,8 @@ type MaterialRowsProps = {
   onChange: (patch: ItemOptionsPatch) => void;
   /** 재질 금액을 부를 수 있다 (분석이 끝난 파일 · 합계 미리보기가 실패하지 않음) */
   priceable: boolean;
-  /** 고른 재질 줄 금액. 합계 미리보기의 합계를 쓰고 따로 부르지 않는다 */
+  /** 고른 재질 줄 금액을 이미 알면(파일이 하나라 합계 = 이 모델 금액) 따로 부르지 않고 이것을 쓴다 */
   selectedPrice?: MaterialPrice;
-  /** 재질 금액을 알아볼 때 함께 보낼 다른 품목. 없으면 금액을 부르지 않는다 */
-  priceContext?: ChoicePriceContext;
   /** 받은 재질 금액 (품목을 바꿔도 남게 화면이 들고 있다) */
   priceCache?: MaterialPriceCache;
   disabled?: boolean;
@@ -70,7 +61,7 @@ type MaterialRowsProps = {
 
 /**
  * 02 재질 칸 (와이어프레임 v1.1 QuoteNewMobile, docs/screens.md 5장 7번 · 58번): 재질 세 개와 그 재질로 만들 때의 금액,
- * '다른 재질 보기'로 나머지를 펼친다. 금액은 그 재질로 만들 때의 견적 합계(부가세 포함)라 고른 재질 금액이 아래 바 합계와 같다.
+ * '다른 재질 보기'로 나머지를 펼친다. 금액은 그 재질로 이 모델을 만들 때의 금액(부가세 포함)이다 (2026-11-13 QA 87번).
  * 고객 화면 금액은 부가세 포함으로 맞추고 파일별 부가세 전 금액은 '금액 자세히'에만 둔다 (docs/ui-rules.md 3.15, S15P31D110-330).
  * 받기 전에는 "계산 중", 못 받으면 비워 둔다.
  * 휴대폰은 라디오 줄, 데스크톱은 칩(layout). 금액을 부르는 방식 · 접기는 같다
@@ -82,7 +73,6 @@ export function MaterialRows({
   onChange,
   priceable,
   selectedPrice,
-  priceContext,
   priceCache,
   disabled = false,
   badge,
@@ -101,8 +91,6 @@ export function MaterialRows({
   const shown = open
     ? materials
     : foldedMaterials(materials, options.materialCode);
-  // 다른 파일이 분석 중이면 합계가 곧 바뀌어 금액을 부르지 않고 기다린다고 알린다 (고른 재질 금액도 두지 않는다)
-  const waiting = priceable && priceContext?.waiting === true;
   const fetched = useMaterialPrices({
     quoteNo,
     item,
@@ -110,8 +98,7 @@ export function MaterialRows({
     codes: shown
       .map((m) => m.code)
       .filter((code) => !selectedPrice || code !== options.materialCode),
-    enabled: priceable && priceContext !== undefined && !waiting,
-    context: priceContext ?? NO_CONTEXT,
+    enabled: priceable,
     cache: priceCache,
   });
   const priceOf = (code: string) =>
@@ -120,25 +107,16 @@ export function MaterialRows({
       : fetched.get(code);
   const priced =
     priceable &&
-    !waiting &&
     shown.some((m) => {
       const price = priceOf(m.code);
       return price !== undefined && price.kind !== 'none';
     });
-  // 고른 재질의 합계. 다른 재질은 이 금액과의 차이로 보인다. 파일이 여럿이면 재질 금액이 견적 전체 합계라
-  // 이 파일 금액으로 읽히기 쉬워서, 고른 재질만 합계(아래 바와 같은 값)로 두고 나머지는 바뀌는 금액을 쓴다
+  // 고른 재질의 모델 금액. 다른 재질은 이 금액과의 차이로 보인다
   const selectedEntry = material ? priceOf(material.code) : undefined;
   const base =
-    priceable && !waiting && selectedEntry?.kind === 'price'
-      ? selectedEntry.amount
-      : null;
+    priceable && selectedEntry?.kind === 'price' ? selectedEntry.amount : null;
   // 금액 아래 기준 한 줄. 금액만으로는 무슨 금액인지 몰라 화면 읽기에서도 재질마다 설명으로 함께 읽는다
   const basisShown = priced && !!options.quantity;
-  // 금액을 정하지 못한 다른 파일이 빠진 합계가 하나라도 있으면 '지금까지' 합계다 (아래 바와 같은 말)
-  const partial = shown.some((m) => {
-    const price = priceOf(m.code);
-    return price?.kind === 'price' && price.partial;
-  });
 
   return (
     // 제목 줄 오른쪽 '다른 재질 보기'는 legend 안에 두어 잠긴 동안에도 펼칠 수 있게 한다(첫 legend 안은 꺼지지 않는다).
@@ -283,18 +261,11 @@ export function MaterialRows({
           );
         })}
       </div>
-      {waiting && (
-        <p className="text-caption text-muted-foreground">
-          {PRICE_WAITING_TEXT}
-        </p>
-      )}
-      {/* 금액 기준은 화면에 쓰지 않는다: 고른 재질 금액은 아래 바 합계와 같고, 다른 재질은 + · −로 차이임이 보이며,
-          부가세 포함은 아래 바에 있다. 화면 읽기에서는 재질마다 설명으로 함께 읽는다 */}
+      {/* 금액 기준은 화면에 쓰지 않는다: 다른 재질은 + · −로 차이임이 보이고, 부가세 포함은 아래 바에 있다.
+          화면 읽기에서는 재질마다 설명으로 함께 읽는다 */}
       {basisShown && (
         <p id={basisId} className="sr-only">
-          {base === null
-            ? choicePriceBasis(partial)
-            : materialPriceBasis(partial)}
+          {base === null ? CHOICE_PRICE_BASIS : MATERIAL_PRICE_BASIS}
         </p>
       )}
       <PrecisionField
@@ -313,7 +284,6 @@ function priceDiffText(diff: number) {
   return `${diff > 0 ? '+' : '−'}${formatMoney(Math.abs(diff))}`;
 }
 
-/** 고른 재질은 합계, 다른 재질은 차이일 때 기준 한 줄 */
-function materialPriceBasis(partial: boolean) {
-  return `고른 재질은 ${partial ? '지금까지 예상 금액' : '예상 금액 합계'}, 다른 재질은 바뀌는 금액 · 부가세 포함`;
-}
+/** 고른 재질은 모델 금액, 다른 재질은 차이일 때 기준 한 줄 */
+const MATERIAL_PRICE_BASIS =
+  '고른 재질은 이 모델 예상 금액, 다른 재질은 바뀌는 금액 · 부가세 포함';

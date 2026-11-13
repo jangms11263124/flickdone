@@ -51,6 +51,7 @@ function line(
       orientation: 'ORIGINAL',
     },
     price,
+    itemTotalWithVat: null,
     leadTimeBusinessDays: 3,
     dfm: { verdict: 'PASS', checks: [] },
   };

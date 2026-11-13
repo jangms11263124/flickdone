@@ -14,6 +14,7 @@ import { Badge } from '@/components/ui/badge';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { formatDate } from '@/lib/format-date';
 import { cn } from '@/lib/utils';
 import type { Finish, Material } from '../api/catalog-api';
 import type { DraftQuoteItem, ItemOptionsPatch } from '../api/quotes-api';
@@ -365,6 +366,11 @@ export function QuantityField({
 
 type DueDateFieldProps = {
   value: string | null;
+  /**
+   * 02 제작 조건: 지금 조건의 예상 납기(모르면 null). 넘기면 칸 아래 안내 문구 대신 예상 납기를 적는다 (2026-11-13 QA 85번).
+   * 05-2처럼 넘기지 않으면 안내 문구 그대로
+   */
+  expected?: string | null;
   onCommit: (date: string | null) => void;
   /** 제목 옆 표시 (02 '추천') */
   badge?: ReactNode;
@@ -376,6 +382,7 @@ type DueDateFieldProps = {
  */
 export function DueDateField({
   value,
+  expected,
   onCommit,
   badge,
   disabled,
@@ -383,15 +390,21 @@ export function DueDateField({
   const min = tomorrow();
   // 달력은 내일부터 고를 수 있어 앞날은 고를 수 없다. 예전에 저장한 날이 지났으면 알린다
   const past = value !== null && value < min;
+  // 02는 예상 납기를 적는다(모르면 비움). 05-2는 빈칸이면 고를 날이 없을 때 비워도 되는지 알 수 없어 그때만 알린다
+  let description: ReactNode =
+    value === null
+      ? '비워 두면 가장 빠르게 만들어요'
+      : '실제 일정은 조건 확인 후 안내해요';
+  if (expected !== undefined)
+    description = expected && (
+      <span className="font-semibold text-foreground tabular-nums">
+        예상 납기 {formatDate(expected)}
+      </span>
+    );
   return (
     <Field
       label={<>희망 수령일{badge}</>}
-      // 빈칸이면 고를 날이 없을 때 비워도 되는지 알 수 없어 그때만 알린다
-      description={
-        value === null
-          ? '비워 두면 가장 빠르게 만들어요'
-          : '실제 일정은 조건 확인 후 안내해요'
-      }
+      description={description}
       // 고르면 바로 반영하는 칸이라 오류를 바로 읽는다 (docs/ui-rules.md 10.4)
       announceError
       error={past ? `${min} 이후 날짜를 골라주세요` : undefined}

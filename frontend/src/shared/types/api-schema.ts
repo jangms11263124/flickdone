@@ -291,7 +291,7 @@ export interface paths {
     get: operations['QuotesController_get'];
     put?: never;
     post?: never;
-    /** DRAFT 견적 버리기 (soft delete) */
+    /** 견적 버리기 (soft delete, DRAFT·QUOTED·EXPIRED·REJECTED) */
     delete: operations['QuoteIntakeController_discard'];
     options?: never;
     head?: never;
@@ -3848,7 +3848,7 @@ export interface operations {
         };
         content?: never;
       };
-      /** @description QUOTE_NOT_EDITABLE */
+      /** @description QUOTE_NOT_EDITABLE (IN_REVIEW·ACCEPTED) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -4205,6 +4205,8 @@ export interface operations {
                   ackRequired: boolean;
                 }[];
               };
+              /** @description 이 품목만 견적 받을 때 합계(부가세 포함, 견적 합계와 같이 100원 반올림 뒤 부가세). 가격 없으면 null */
+              itemTotalWithVat: number | null;
             }[];
             summary: {
               itemsTotal: number;

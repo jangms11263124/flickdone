@@ -1,8 +1,6 @@
 'use client';
 
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { MiddleTruncate } from '@/components/ui/middle-truncate';
 import { formatQuantity } from '@/lib/format';
 import { PHONE_QUERY, useMediaQuery } from '@/shared/hooks/use-media-query';
 import type { Finish, Material } from '../api/catalog-api';
@@ -11,7 +9,6 @@ import type {
   MaterialPrice,
   MaterialPriceCache,
 } from '../hooks/use-material-prices';
-import type { ChoicePriceContext } from '../hooks/use-choice-prices';
 import type { ConditionField } from '../utils/chat-reply';
 import { precisionLabel } from '../utils/item-options';
 import { DueDateField, FinishField, QuantityField } from './condition-fields';
@@ -25,20 +22,16 @@ type ItemConditionsProps = {
   materials: Material[];
   finishes: Finish[];
   dueDate: string | null;
+  /** 지금 조건의 예상 납기 (합계 미리보기). 모르면 null. 희망 수령일 칸 아래에 둔다 (2026-11-13 QA 85번) */
+  expectedDueDate?: string | null;
   onChange: (patch: ItemOptionsPatch) => void;
   onDueDateChange: (date: string | null) => void;
-  /** 파일이 둘 이상일 때만: 지금 조건을 모든 파일에 (docs/screens.md 5장 6번) */
-  onApplyToAll?: () => void;
-  /** 모든 파일이 이미 이 조건이다. 적용 버튼을 끈다 */
-  appliedToAll?: boolean;
   /** AI가 채운 값이 그대로인 칸. 제목 옆에 '추천'을 붙인다 (docs/screens.md 5장 46번) */
   recommended?: ReadonlySet<ConditionField>;
   /** 재질 금액을 부를 수 있다 (분석이 끝난 파일 · 합계 미리보기가 실패하지 않음) */
   priceable?: boolean;
-  /** 고른 재질 금액 (합계 미리보기의 합계) */
+  /** 고른 재질 금액을 이미 알면 (파일이 하나라 합계 미리보기의 합계) */
   selectedPrice?: MaterialPrice;
-  /** 재질 금액을 알아볼 때 함께 보낼 다른 품목 */
-  priceContext?: ChoicePriceContext;
   /** 재질 칸에서 받은 금액 (품목을 바꿔도 남게 화면이 들고 있다) */
   priceCache?: MaterialPriceCache;
   disabled?: boolean;
@@ -59,14 +52,12 @@ export function ItemConditions({
   materials,
   finishes,
   dueDate,
+  expectedDueDate = null,
   onChange,
   onDueDateChange,
-  onApplyToAll,
-  appliedToAll = false,
   recommended = NONE,
   priceable = false,
   selectedPrice,
-  priceContext,
   priceCache,
   disabled = false,
 }: Readonly<ItemConditionsProps>) {
@@ -80,24 +71,6 @@ export function ItemConditions({
     // 열 최소 폭을 0으로 둔다(grid-cols-1 = minmax(0, 1fr)). 열을 정하지 않으면 줄이기 전 긴 파일 이름 폭만큼 열이 늘어 탭 칸이 옆으로 넘친다
     // 데스크톱 조건 칸은 폭이 좁아(460px 안팎) 묶음 제목(재질 · 후처리)을 수량 · 희망 수령일 제목과 같은 14px로 맞추고 간격을 줄인다(S15P31D110-345)
     <div className="grid grid-cols-1 gap-5 lg:gap-4 lg:[&_legend]:mb-2 lg:[&_legend]:text-label">
-      {onApplyToAll && (
-        // 파일이 여럿이면 어느 파일의 조건인지 이름을 두고, 그 조건을 옮기는 버튼을 같은 줄 오른쪽에 둔다
-        <div className="flex items-center gap-3">
-          <MiddleTruncate
-            text={item.file.name}
-            className="min-w-0 flex-1 font-mono text-label font-semibold"
-          />
-          {/* 작은 버튼으로 줄 높이를 줄여 데스크톱 고정 높이 칸에서 수량이 덜 밀리게 한다 */}
-          <Button
-            size="sm"
-            onClick={onApplyToAll}
-            disabled={disabled || appliedToAll}
-          >
-            모든 파일에 적용
-          </Button>
-        </div>
-      )}
-
       {draftOptions && (
         <ReferenceConditions
           options={draftOptions}
@@ -113,7 +86,6 @@ export function ItemConditions({
         onChange={onChange}
         priceable={priceable}
         selectedPrice={selectedPrice}
-        priceContext={priceContext}
         priceCache={priceCache}
         disabled={disabled}
         badge={tag('materialCode')}
@@ -123,23 +95,28 @@ export function ItemConditions({
         layout={phone ? 'rows' : 'chips'}
       />
 
-      {/* 꼭 정할 수량 · 희망 수령일을 재질 바로 아래에 둔다. 고르지 않아도 되는 후처리(세척 · 경화는 기본)는 그 아래.
+      {/* 꼭 정할 희망 수령일 · 수량을 재질 바로 아래에 둔다. 고르지 않아도 되는 후처리(세척 · 경화는 기본)는 그 아래.
           데스크톱 고정 높이 칸에서 수량이 스크롤 아래로 숨어 기본 1개로 견적을 받는 일이 없게 (docs/ui-rules.md 3.12).
-          두 칸 제목이 같은 줄에 서게 위에 맞춘다 (늘이면 설명이 있는 수령일 높이에 수량 칸이 벌어진다) */}
+          희망 수령일(칸 아래 예상 납기)을 왼쪽, 수량을 그 옆에 둔다 (2026-11-13 QA 85번 후속).
+          두 칸 제목이 같은 줄에 서게 위에 맞춘다 (늘이면 예상 납기가 있는 수령일 높이에 수량 칸이 벌어진다) */}
       <div className="grid items-start gap-4 sm:grid-cols-2">
-        <QuantityField
-          key={item.itemNo}
-          value={options.quantity}
-          onCommit={(quantity) => onChange({ quantity })}
-          badge={tag('quantity')}
-          disabled={disabled}
-        />
         <DueDateField
           value={dueDate}
+          expected={expectedDueDate}
           onCommit={onDueDateChange}
           badge={tag('requestedDueDate')}
           disabled={disabled}
         />
+        {/* 수량은 오른쪽 칸 가운데에 둔다 (2026-11-13 QA 85번 후속) */}
+        <div className="sm:justify-self-center">
+          <QuantityField
+            key={item.itemNo}
+            value={options.quantity}
+            onCommit={(quantity) => onChange({ quantity })}
+            badge={tag('quantity')}
+            disabled={disabled}
+          />
+        </div>
       </div>
 
       <FinishField

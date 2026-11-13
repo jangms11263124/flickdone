@@ -27,6 +27,7 @@ import {
 } from '../documents/business-documents';
 import { renderPdf } from '../documents/pdf-renderer';
 import type { PolicySnapshot } from '../policy/policy.schema';
+import { summarizeQuote } from '../pricing/pricing-engine';
 import {
   DfmExplanationRunner,
   type DfmExplanationJob,
@@ -157,14 +158,26 @@ export class QuoteService {
         input.requestedDueDate,
         true,
       );
-      const { calculation } = context;
+      const { calculation, policy } = context;
       const notice =
         PREVIEW_REVIEW_NOTICE[
           context.quote.status === 'QUOTED' ? 'QUOTED' : 'DRAFT'
         ];
       return {
         currency: 'KRW' as const,
-        items: calculation.items.map((i) => i.response),
+        items: calculation.items.map(({ response }) => ({
+          ...response,
+          // 이 품목만 견적 받을 때 합계(견적 합계와 같은 100원 반올림 · 부가세). 재질마다 모델 금액을 보일 때 쓴다 (2026-11-13 QA 87번)
+          itemTotalWithVat:
+            response.price && response.leadTimeBusinessDays !== null
+              ? summarizeQuote(policy, locked.clock.date, [
+                  {
+                    lineTotal: response.price.lineTotal,
+                    leadTimeBusinessDays: response.leadTimeBusinessDays,
+                  },
+                ]).totalWithVat
+              : null,
+        })),
         summary: calculation.summary,
         reviewRequired: calculation.reasons.length > 0,
         reviewItemNos: this.reviewItems(calculation.reasons),

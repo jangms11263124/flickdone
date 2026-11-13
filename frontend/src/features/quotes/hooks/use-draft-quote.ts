@@ -12,7 +12,6 @@ import {
   patchQuote,
   patchQuoteItem,
   removeQuoteItem,
-  replaceQuoteItemFile,
   type DraftQuote,
   type ItemOptionsPatch,
   type QuoteDetail,
@@ -316,7 +315,6 @@ export function useDraftQuote(quoteNo: string) {
         const next = await request.done;
         removed.current.add(itemNo);
         applyLoaded(next, request.seq, busyTargets(pending.current));
-        if (next.items.length === 0) router.replace('/quote/new');
         return { status: 'removed' };
       } catch (error) {
         const message = removeItemErrorMessage(error);
@@ -342,23 +340,7 @@ export function useDraftQuote(quoteNo: string) {
         return { status: 'failed', message };
       }
     },
-    [applyLoaded, quoteNo, reload, router, save],
-  );
-
-  const replaceFile = useCallback(
-    async (itemNo: number, fileId: string) => {
-      const request = save(`item:${itemNo}`, () =>
-        replaceQuoteItemFile(quoteNo, itemNo, { fileId }),
-      );
-      try {
-        const next = await request.done;
-        applyLoaded(next, request.seq, busyTargets(pending.current));
-      } catch (error) {
-        handleSaveError(error);
-        throw error;
-      }
-    },
-    [applyLoaded, handleSaveError, quoteNo, save],
+    [applyLoaded, quoteNo, reload, save],
   );
 
   /** 올린 파일을 품목으로 넣고 목록을 다시 읽는다 (POST 응답은 품목 번호뿐) */
@@ -438,7 +420,6 @@ export function useDraftQuote(quoteNo: string) {
     markSpecInterpreted,
     setNeedsReview,
     addFile,
-    replaceFile,
     removeItem,
     finalize,
   };

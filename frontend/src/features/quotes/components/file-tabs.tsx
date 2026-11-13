@@ -5,10 +5,9 @@ import { Plus, X } from 'lucide-react';
 import { Badge, type BadgeTone } from '@/components/ui/badge';
 import { ProgressMark } from '@/features/model-jobs/components/progress-mark';
 import { Button } from '@/components/ui/button';
-import { Menu } from '@/components/ui/menu';
 import { MiddleTruncate } from '@/components/ui/middle-truncate';
-import { cn } from '@/lib/utils';
 import { modelDisplayName } from '@/features/files/utils/model-file';
+import { cn } from '@/lib/utils';
 import { revealChip, useChipStrip } from '@/shared/hooks/use-chip-strip';
 import type { DraftQuoteItem } from '../api/quotes-api';
 import { READINESS_LABEL, type ItemReadiness } from '../utils/item-readiness';
@@ -41,8 +40,6 @@ type FileTabsProps = {
   reviewItemNos?: ReadonlySet<number>;
   /** 말로 만드는 모델 칩. 아직 견적 품목이 아니라 파일 칩 뒤에 하나만 둔다 (S15P31D110-236) */
   gen?: GenChip;
-  /** '추가' 메뉴의 '말로 만들기'. 있으면 '파일 추가' 대신 '+ 추가' 메뉴(파일 · 말로 만들기)를 둔다 */
-  onAddText?: () => void;
 };
 
 type GenChip = {
@@ -65,7 +62,7 @@ type GenChip = {
  * (줄을 바꾸면 파일이 많을 때 3D 미리보기가 줄고 줄마다 칩이 들쭉날쭉했다, S15P31D110-345).
  * 다른 곳('다음 모델' · 대화의 파일 이름)에서 고르면 고른 칩이 보이게 줄만 옆으로 민다.
  * 말로 만드는 모델은 파일 칩 뒤에 칩 하나로 둔다(배지 '확인 필요' · '만드는 중' · '확정 필요', 안 본 결과면 점).
- * '+ 추가'는 줄 밖 머리 줄 오른쪽 끝에 늘 보이게 두고(점선, 견적 시작 화면 '파일 추가'와 같음), 메뉴에서 파일을 더 올리거나 말로 만들기를 시작한다 (와이어프레임 v1.1, S15P31D110-236)
+ * '파일 추가'는 줄 밖 머리 줄 오른쪽 끝에 늘 보이게 두고(점선, 견적 시작 화면 '파일 추가'와 같음), 누르면 모델 준비로 돌아간다 (2026-11-13 QA 72번)
  */
 export function FileTabs({
   items,
@@ -77,7 +74,6 @@ export function FileTabs({
   addDisabled = false,
   reviewItemNos,
   gen,
-  onAddText,
 }: Readonly<FileTabsProps>) {
   const listRef = useRef<HTMLUListElement>(null);
   // 앞뒤로 더 있는 쪽 끝만 흐리고, 세로 휠을 옆으로 밀기로 바꾼다 (견적 시작 화면 칩 줄과 같은 훅).
@@ -153,36 +149,17 @@ export function FileTabs({
         })}
         {gen && <GenTab {...gen} removeDisabled={removeDisabled} />}
       </ul>
-      {/* 칩 수와 상관없이 머리 줄 오른쪽 끝에 둔다. 견적 시작 화면 '파일 추가'와 같은 점선 · 흐린 글, 칩과 같은 36px */}
-      {onAddText ? (
-        <Menu
-          trigger={
-            <Button size="sm" className={ADD_BUTTON}>
-              <Plus aria-hidden="true" />
-              추가
-            </Button>
-          }
-          items={[
-            {
-              id: 'file',
-              label: '파일',
-              onSelect: onAdd,
-              disabled: addDisabled,
-            },
-            { id: 'text', label: '대화로 만들기', onSelect: onAddText },
-          ]}
-        />
-      ) : (
-        <Button
-          size="sm"
-          onClick={onAdd}
-          disabled={addDisabled}
-          className={ADD_BUTTON}
-        >
-          <Plus aria-hidden="true" />
-          파일 추가
-        </Button>
-      )}
+      {/* 칩 수와 상관없이 머리 줄 오른쪽 끝에 둔다. 견적 시작 화면 '파일 추가'와 같은 점선 · 흐린 글, 칩과 같은 36px.
+          누르면 모델 준비로 돌아가 파일을 더한다(대화로 만들기 메뉴는 뺐다, 2026-11-13 QA 72번) */}
+      <Button
+        size="sm"
+        onClick={onAdd}
+        disabled={addDisabled}
+        className={ADD_BUTTON}
+      >
+        <Plus aria-hidden="true" />
+        파일 추가
+      </Button>
     </div>
   );
 }

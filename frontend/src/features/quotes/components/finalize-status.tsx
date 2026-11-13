@@ -67,16 +67,7 @@ export function FinalizeStatus({
             specReview={!!specNote}
             itemReview={review.itemNos.size > 0}
           />
-          {review.notice && (
-            <p
-              className={cn(
-                'text-caption text-foreground',
-                compact && 'max-lg:sr-only',
-              )}
-            >
-              <Sentences text={review.notice} />
-            </p>
-          )}
+          {/* 서버 설명(reviewNotice)은 확인 창이 같은 말을 하므로 두지 않는다 (2026-11-13 QA 88번) */}
           {specNote && (
             <p className="text-caption font-semibold text-foreground">
               {specNote}

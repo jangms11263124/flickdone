@@ -6,6 +6,17 @@ import {
   modelDisplayName,
 } from './model-file';
 
+describe('modelDisplayName', () => {
+  it('모델 확장자만 떼고 나머지는 그대로 둔다', () => {
+    expect(modelDisplayName('bracket.stl')).toBe('bracket');
+    expect(modelDisplayName('v2.final.Stl')).toBe('v2.final');
+    expect(modelDisplayName('HOUSING.OBJ')).toBe('HOUSING');
+    expect(modelDisplayName('part.3mf')).toBe('part.3mf');
+    expect(modelDisplayName('.stl')).toBe('.stl');
+    expect(modelDisplayName('noext')).toBe('noext');
+  });
+});
+
 it('모델 표시 이름은 마지막 모델 확장자만 제거한다', () => {
   expect(modelDisplayName('v2.final.StL')).toBe('v2.final');
   expect(modelDisplayName('한글 모델.OBJ')).toBe('한글 모델');
