@@ -548,6 +548,68 @@ describe('조건 바꾸기 대화상자 (05-2)', () => {
     expect(tab(reopened, '02 part-2.stl')).toBeTruthy();
   });
 
+  it('희망 수령일만 바꿔도 금액을 다시 계산하고, 새 견적 받기에 함께 보낸다', async () => {
+    const calls = backend(twoItems());
+    const dialog = await openDialog();
+
+    // 견적서의 희망 수령일(2026-11-20)을 비운다
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: /희망 수령일/ }),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: '비우기' }));
+
+    await waitFor(
+      () => expect(countCalls(calls, ESTIMATE)).toBe(1),
+      AFTER_ESTIMATE,
+    );
+    // 품목은 그대로라 품목 없이 희망 수령일만 보낸다(null은 희망 수령일 없이 계산)
+    expect(
+      calls.find((c) => `${c.method} ${c.path}` === ESTIMATE)?.body,
+    ).toEqual({ requestedDueDate: null, items: [] });
+
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: '새 견적 받기' }),
+    );
+    await waitFor(() => expect(reviseCalls(calls)).toHaveLength(1));
+    expect(reviseCalls(calls)[0]?.body).toMatchObject({
+      baseRevisionNo: 2,
+      requestedDueDate: null,
+    });
+  });
+
+  it('희망 수령일을 바꾸지 않으면 새 견적 받기에 싣지 않는다', async () => {
+    const calls = backend(twoItems());
+    const dialog = await openDialog();
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: '모든 품목에 적용' }),
+    );
+    await waitFor(
+      () => expect(countCalls(calls, ESTIMATE)).toBe(1),
+      AFTER_ESTIMATE,
+    );
+
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: '새 견적 받기' }),
+    );
+    await waitFor(() => expect(reviseCalls(calls)).toHaveLength(1));
+    expect(reviseCalls(calls)[0]?.body).not.toHaveProperty('requestedDueDate');
+  });
+
+  it('희망 수령일만 바꾸고 닫으면 그것을 알린다', async () => {
+    backend(twoItems());
+    const dialog = await openDialog();
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: /희망 수령일/ }),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: '비우기' }));
+
+    fireEvent.click(within(dialog).getByRole('button', { name: '취소' }));
+    const confirm = await screen.findByRole('dialog', {
+      name: '닫으면 바꾼 조건이 사라져요',
+    });
+    expect(confirm.textContent).toContain('희망 수령일을 바꿨어요.');
+  });
+
   it('오른쪽 위 X 없이 아래 취소 버튼으로 닫는다', async () => {
     backend(twoItems());
     const dialog = await openDialog();

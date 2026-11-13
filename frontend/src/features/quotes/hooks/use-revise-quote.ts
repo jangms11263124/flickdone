@@ -16,6 +16,8 @@ import type { ConditionLock } from './use-condition-estimate';
 type ReviseOptions = {
   quote: QuoteSheet;
   draft: ConditionDraft;
+  /** 바꿔 본 희망 수령일. 견적서 값과 다를 때만 함께 보낸다 */
+  dueDate: string | null;
   /** 미리보기가 지금 조건을 운영자 확인 대상이라고 알렸다. 보내기 전에 확인 창을 띄운다 */
   reviewKnown: boolean;
   /** 다음 차수 견적을 받았다 (QUOTED 또는 IN_REVIEW) */
@@ -33,6 +35,7 @@ type ReviseOptions = {
 export function useReviseQuote({
   quote,
   draft,
+  dueDate,
   reviewKnown,
   onRevised,
   onFailedItem,
@@ -58,7 +61,7 @@ export function useReviseQuote({
     acceptReview: boolean;
   } | null>(null);
 
-  const body = revisionBody(quote, draft);
+  const body = revisionBody(quote, draft, dueDate);
   const signature = body ? JSON.stringify(body) : null;
 
   const nameOf = (itemNo: number) =>

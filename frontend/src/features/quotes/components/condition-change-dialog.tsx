@@ -1,7 +1,7 @@
 'use client';
 import { ReviewReasonTags } from './review-reason-tags';
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import Link from 'next/link';
 import { Badge } from '@/components/ui/badge';
@@ -46,6 +46,7 @@ import {
 } from '../utils/condition-change';
 import { itemTitle } from '../utils/quote-sheet';
 import {
+  DueDateField,
   FinishField,
   MaterialField,
   PrecisionField,
@@ -87,8 +88,18 @@ export function ConditionChangeDialog({
   const [open, setOpen] = useState(false);
   // 열 때마다 견적서 조건에서 다시 시작한다
   const [session, setSession] = useState(0);
-  // 바꾼 품목 수. 있으면 닫기 전에 한 번 묻는다(받기 전에는 바꾼 조건이 저장되지 않는다)
-  const [changedCount, setChangedCount] = useState(0);
+  // 바꾼 품목 수 · 희망 수령일. 있으면 닫기 전에 한 번 묻는다(받기 전에는 바꾼 조건이 저장되지 않는다)
+  const [changes, setChanges] = useState<ConditionChanges>(NO_CHANGES);
+  const reportChanges = useCallback(
+    (items: number, due: boolean) =>
+      setChanges((current) =>
+        current.items === items && current.due === due
+          ? current
+          : { items, due },
+      ),
+    [],
+  );
+  const changed = changes.items > 0 || changes.due;
   const [confirmingClose, setConfirmingClose] = useState(false);
   // 다음 차수 견적을 받는 중. 그사이에는 닫지 않는다(받은 결과로 05를 다시 그린다)
   const [sending, setSending] = useState(false);
@@ -108,7 +119,7 @@ export function ConditionChangeDialog({
           }
           // 취소 · X · 바깥 누름 · Esc 모두 여기로 온다
           if (sending) return;
-          if (changedCount > 0) {
+          if (changed) {
             setConfirmingClose(true);
             return;
           }
@@ -129,11 +140,11 @@ export function ConditionChangeDialog({
           {...props}
           open={open}
           catalogState={catalog}
-          onChangedCount={setChangedCount}
+          onChanges={reportChanges}
           onSendingChange={setSending}
           onLockChange={setLock}
           onRevised={(quote) => {
-            setChangedCount(0);
+            setChanges(NO_CHANGES);
             setOpen(false);
             onRevised(quote);
           }}
@@ -142,15 +153,25 @@ export function ConditionChangeDialog({
       <CloseConfirm
         open={confirmingClose}
         onOpenChange={setConfirmingClose}
-        changedCount={changedCount}
+        changes={changes}
         onConfirm={() => {
           setConfirmingClose(false);
-          setChangedCount(0);
+          setChanges(NO_CHANGES);
           setOpen(false);
         }}
       />
     </>
   );
+}
+
+/** 대화상자에서 바꾼 것: 품목 수와 희망 수령일 */
+type ConditionChanges = { items: number; due: boolean };
+const NO_CHANGES: ConditionChanges = { items: 0, due: false };
+
+function changesText({ items, due }: ConditionChanges) {
+  if (items > 0 && due) return `품목 ${items}개와 희망 수령일을 바꿨어요.`;
+  if (due) return '희망 수령일을 바꿨어요.';
+  return `품목 ${items}개를 바꿨어요.`;
 }
 
 /**
@@ -160,12 +181,12 @@ export function ConditionChangeDialog({
 function CloseConfirm({
   open,
   onOpenChange,
-  changedCount,
+  changes,
   onConfirm,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  changedCount: number;
+  changes: ConditionChanges;
   onConfirm: () => void;
 }) {
   return (
@@ -173,9 +194,7 @@ function CloseConfirm({
       <DialogContent size="confirm">
         <DialogHeader showCloseButton={false}>
           <DialogTitle>닫으면 바꾼 조건이 사라져요</DialogTitle>
-          <DialogDescription>
-            품목 {changedCount}개를 바꿨어요.
-          </DialogDescription>
+          <DialogDescription>{changesText(changes)}</DialogDescription>
         </DialogHeader>
         <DialogFooter>
           <DialogClose asChild>
@@ -197,7 +216,7 @@ function ConditionChangeContent({
   onReload,
   open,
   catalogState,
-  onChangedCount,
+  onChanges,
   onSendingChange,
   onLockChange,
   onRevised,
@@ -205,14 +224,16 @@ function ConditionChangeContent({
   /** 닫힌 뒤에도 닫히는 동안 그려지도록 남아 있다. 닫혀 있으면 미리보기를 부르지 않는다 */
   open: boolean;
   catalogState: CatalogState;
-  /** 바꾼 품목 수를 알린다. 더 바꿀 수 없으면(만료 · 상태 바뀜) 버릴 것이 없으니 0 */
-  onChangedCount: (count: number) => void;
+  /** 바꾼 품목 수와 희망 수령일을 바꿨는지 알린다. 더 바꿀 수 없으면(만료 · 상태 바뀜) 버릴 것이 없으니 0 · false */
+  onChanges: (items: number, due: boolean) => void;
   /** 다음 차수 견적을 받는 중인지 알린다 */
   onSendingChange: (sending: boolean) => void;
   /** 더는 바꿀 수 없게 됐는지 알린다 */
   onLockChange: (lock: ConditionLock | null) => void;
 }) {
   const [draft, setDraft] = useState(() => initialDraft(quote));
+  // 희망 수령일은 견적 하나에 하나라 품목 조건(draft)과 따로 둔다
+  const [dueDate, setDueDate] = useState(quote.requestedDueDate);
   const [selectedNo, setSelectedNo] = useState(initialItemNo);
   // 금액 자세히(본문 맨 아래). 아래 줄은 펼침 버튼만 두고 높이가 그대로다
   const [detailOpen, setDetailOpen] = useState(false);
@@ -221,9 +242,10 @@ function ConditionChangeContent({
   const noteId = useId();
   const itemHeadingId = useId();
   const { catalog, error: catalogError, retry: retryCatalog } = catalogState;
-  const estimate = useConditionEstimate(quote, draft, open);
+  const estimate = useConditionEstimate(quote, draft, open, dueDate);
   const changed = changedItemNos(quote, draft);
-  const anyChanged = changed.size > 0;
+  const dueChanged = dueDate !== quote.requestedDueDate;
+  const anyChanged = changed.size > 0 || dueChanged;
   // 지금 조건의 판정을 받았고 검토 대상일 때만 (바꾼 직후 · 계산하는 중에는 감춘다)
   const review =
     anyChanged && estimate.current && estimate.estimate?.reviewRequired
@@ -232,6 +254,7 @@ function ConditionChangeContent({
   const revise = useReviseQuote({
     quote,
     draft,
+    dueDate,
     reviewKnown: review !== null,
     onRevised,
     onFailedItem: setSelectedNo,
@@ -245,7 +268,11 @@ function ConditionChangeContent({
   const reviewItemNos = new Set(review?.reviewItemNos);
   const several = quote.items.length > 1;
   const changedCount = locked ? 0 : changed.size;
-  useEffect(() => onChangedCount(changedCount), [changedCount, onChangedCount]);
+  const dueToDiscard = !locked && dueChanged;
+  useEffect(
+    () => onChanges(changedCount, dueToDiscard),
+    [changedCount, dueToDiscard, onChanges],
+  );
   useEffect(
     () => onSendingChange(revise.sending),
     [revise.sending, onSendingChange],
@@ -401,6 +428,15 @@ function ConditionChangeContent({
                 className="border-t-0 pt-0"
               />
             </section>
+            {/* 희망 수령일은 견적 하나에 하나라 품목 칸(탭) 밖, 아래 줄 예상 납기 바로 위에 둔다.
+                선으로 품목 칸과 나눠 탭을 바꿔도 그대로인 값임을 보인다 */}
+            <div className="border-t border-border pt-6 sm:max-w-xs">
+              <DueDateField
+                value={dueDate}
+                onCommit={setDueDate}
+                disabled={revise.sending}
+              />
+            </div>
             {/* 위 칸과 같은 폭에 둔다. 아래 줄 안에서 펼치면 합계 · 내역 · 버튼의 기준선이 흩어지고 아래 줄이 커진다 */}
             {detailOpen && total?.kind === 'total' && (
               <div ref={detailRef}>
@@ -412,12 +448,7 @@ function ConditionChangeContent({
       </DialogBody>
       <DialogFooter divider className="items-end">
         {/* 본문을 내려야 보이면 지나치기 쉬워 합계 바로 위에 둔다 (02 아래 바와 같은 자리) */}
-        {review && (
-          <ReviewNotice
-            review={review}
-            requestedDueDate={quote.requestedDueDate}
-          />
-        )}
+        {review && <ReviewNotice review={review} requestedDueDate={dueDate} />}
         {/* 안내는 계산이 끝난 뒤 새로 생겨, 처음부터 있는 영역에서 읽어 준다 (docs/ui-rules.md 10.4) */}
         <p role="status" className="sr-only">
           {review ? '이대로 바꾸면 운영자 확인이 필요해요' : ''}
@@ -425,7 +456,7 @@ function ConditionChangeContent({
         <EstimateTotal
           view={total}
           onRetry={estimate.retry}
-          requestedDueDate={quote.requestedDueDate}
+          requestedDueDate={dueDate}
           open={detailOpen}
           onOpenChange={setDetailOpen}
           label={anyChanged ? '바꾼 견적 합계' : '지금 견적 합계'}

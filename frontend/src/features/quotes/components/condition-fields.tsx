@@ -11,11 +11,13 @@ import { Check, Minus, Plus } from 'lucide-react';
 import { choiceClassName } from '@/components/chat/choice-chips';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Badge } from '@/components/ui/badge';
+import { DatePicker } from '@/components/ui/date-picker';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import type { Finish, Material } from '../api/catalog-api';
 import type { DraftQuoteItem, ItemOptionsPatch } from '../api/quotes-api';
+import { tomorrow } from '../utils/due-date';
 import {
   HIGH_PRECISION_LABEL,
   HIGH_PRECISION_MM,
@@ -27,7 +29,7 @@ import {
   patchForMaterial,
 } from '../utils/item-options';
 
-// 02 제작 조건(ItemConditions)과 05-2 조건 바꾸기(ConditionChangeDialog)가 함께 쓰는 재질 · 수량 · 후처리 칸
+// 02 제작 조건(ItemConditions)과 05-2 조건 바꾸기(ConditionChangeDialog)가 함께 쓰는 재질 · 수량 · 후처리 · 희망 수령일 칸
 
 /** 입력을 멈추고 이만큼 지나면 저장한다 */
 const QUANTITY_SAVE_DELAY_MS = 500;
@@ -356,6 +358,56 @@ export function QuantityField({
         onStep={step}
         onBlur={flush}
         disabled={disabled}
+      />
+    </Field>
+  );
+}
+
+type DueDateFieldProps = {
+  value: string | null;
+  onCommit: (date: string | null) => void;
+  /** 제목 옆 표시 (02 '추천') */
+  badge?: ReactNode;
+  disabled: boolean;
+};
+
+/**
+ * 희망 수령일(견적 하나에 하나). 02는 고르면 바로 저장하고, 05-2는 새 견적 받기 때 함께 보낸다. 내일 이전 날은 달력에서 고를 수 없다
+ */
+export function DueDateField({
+  value,
+  onCommit,
+  badge,
+  disabled,
+}: Readonly<DueDateFieldProps>) {
+  const min = tomorrow();
+  // 달력은 내일부터 고를 수 있어 앞날은 고를 수 없다. 예전에 저장한 날이 지났으면 알린다
+  const past = value !== null && value < min;
+  return (
+    <Field
+      label={<>희망 수령일{badge}</>}
+      // 빈칸이면 고를 날이 없을 때 비워도 되는지 알 수 없어 그때만 알린다
+      description={
+        value === null
+          ? '비워 두면 가장 빠르게 만들어요'
+          : '실제 일정은 조건 확인 후 안내해요'
+      }
+      // 고르면 바로 반영하는 칸이라 오류를 바로 읽는다 (docs/ui-rules.md 10.4)
+      announceError
+      error={past ? `${min} 이후 날짜를 골라주세요` : undefined}
+    >
+      {/* 다른 드롭다운과 같은 떠 있는 달력 (브라우저 기본 날짜 칸은 운영체제 달력이라 모양이 달랐다).
+          옆 수량 칸과 같은 36px 높이 */}
+      <DatePicker
+        value={value}
+        min={min}
+        placeholder="날짜 고르기"
+        clearLabel="비우기"
+        onValueChange={(next) => {
+          if (next !== value) onCommit(next);
+        }}
+        disabled={disabled}
+        className="min-h-9 py-1.5 text-label"
       />
     </Field>
   );
