@@ -304,7 +304,7 @@ function RecentQuoteCard({
   return (
     // 넓은 화면은 세 장, 휴대폰은 한 장(90%)과 다음 장 끝이 보이는 폭 (gap 8px).
     <li className="relative flex shrink-0 basis-[90%] snap-start items-center only:basis-full gap-2 rounded-card bg-card py-2.5 pr-2 pl-3 transition-colors hover:bg-accent/60 sm:basis-[calc((100%-0.5rem)/2)] lg:basis-[calc((100%-1rem)/3)]">
-      <div className="grid min-w-0 flex-1 gap-0.5 pr-2">
+      <div className="grid min-w-0 flex-1 gap-0.5 pr-1">
         <p className="min-w-0">
           <Link
             href={quoteListPath(quote.quoteNo, status)}
