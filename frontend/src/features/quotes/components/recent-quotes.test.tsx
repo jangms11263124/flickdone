@@ -48,12 +48,51 @@ const summaryLine = (name: string) => {
 };
 
 const cardOf = (quoteNo: string) => {
-  const card = screen.getByText(quoteNo).closest('li');
+  const card = document
+    .querySelector(`[data-quote-link="${quoteNo}"]`)
+    ?.closest('li');
   if (!card) throw new Error(`${quoteNo} 카드 없음`);
   return card;
 };
 
 describe('RecentQuotes', () => {
+  it('첫 파일 이름이 없는 기존 견적도 나머지 파일 수를 보인다', () => {
+    render(
+      <RecentQuotes
+        loadedAt={NOW}
+        quotes={[
+          quote('Q-UNNAMED', { fileNames: [null, 'part.stl'], itemsCount: 2 }),
+        ]}
+      />,
+    );
+    expand();
+    expect(screen.getByText('이름 없는 파일')).toBeTruthy();
+    expect(screen.getByText('외 1개')).toBeTruthy();
+  });
+  it('여러 파일은 첫 파일 이름과 나머지 개수를 보인다', () => {
+    render(
+      <RecentQuotes
+        loadedAt={NOW}
+        quotes={[
+          quote('Q-MANY', {
+            fileNames: ['bracket.v2.STL', 'housing.obj'],
+            itemsCount: 2,
+          }),
+          quote('Q-ONE', { fileNames: ['single.stl'], itemsCount: 1 }),
+        ]}
+      />,
+    );
+    expand();
+    expect(
+      within(cardOf('Q-MANY')).getByRole('link', { name: 'bracket.v2 외 1개' }),
+    ).toBeTruthy();
+    expect(cardOf('Q-MANY').textContent).not.toContain('Q-MANY');
+    expect(cardOf('Q-MANY').textContent).not.toContain('.STL');
+    expect(within(cardOf('Q-MANY')).getByText('외 1개')).toBeTruthy();
+    expect(screen.queryByText('housing.obj')).toBeNull();
+    expect(within(cardOf('Q-ONE')).getByText('single')).toBeTruthy();
+    expect(cardOf('Q-ONE').textContent).not.toContain('외 0개');
+  });
   it('처음엔 접은 한 줄(가장 급한 유효기간), 누르면 모든 견적과 전체 보기를 펼친다', () => {
     render(
       <RecentQuotes
@@ -126,16 +165,16 @@ describe('RecentQuotes', () => {
     ).toBe('/quotes');
 
     const quoted = cardOf('Q-QUOTED');
+    expect(quoted.textContent).not.toContain('주문 가능');
+    expect(quoted.querySelector('[data-status]')).toBeNull();
     expect(quoted.textContent).toContain('57,970원');
     // 머리글 없는 카드라 무엇이 남았는지 함께 쓰고, 상태 · 주문하기와 겹치는 '견적 확인 대기'는 쓰지 않는다
     expect(quoted.textContent).toContain('4일 후 만료');
     expect(quoted.textContent).not.toContain('견적 확인 대기');
     // 카드(견적번호)는 견적서(05)로 가고, 거기서 주문한다. '주문하기'는 따로 두지 않는다(그 자리는 휴지통)
-    expect(
-      within(quoted)
-        .getByRole('link', { name: 'Q-QUOTED' })
-        .getAttribute('href'),
-    ).toBe('/quotes/Q-QUOTED');
+    expect(within(quoted).getByRole('link').getAttribute('href')).toBe(
+      '/quotes/Q-QUOTED',
+    );
     expect(within(quoted).getAllByRole('link')).toHaveLength(1);
 
     const review = cardOf('Q-REVIEW');
@@ -148,9 +187,9 @@ describe('RecentQuotes', () => {
     const draft = cardOf('Q-DRAFT');
     expect(draft.textContent).toContain('제작 조건 입력 중 · 품목 2개');
     // 줄 어디를 눌러도 이어 하므로(견적번호 링크가 줄 전체) '이어 하기' 링크는 두지 않는다 (S15P31D110-344)
-    expect(
-      within(draft).getByRole('link', { name: 'Q-DRAFT' }).getAttribute('href'),
-    ).toBe('/quotes/Q-DRAFT/edit');
+    expect(within(draft).getByRole('link').getAttribute('href')).toBe(
+      '/quotes/Q-DRAFT/edit',
+    );
     expect(within(draft).queryByRole('link', { name: /이어 하기/ })).toBeNull();
 
     // 상태는 아이콘 없이 글자만 (docs/screens.md 5장 19 · 27번).

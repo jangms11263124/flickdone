@@ -15,6 +15,10 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
+import {
+  applyRequoteDueDate,
+  RequoteDueField,
+} from '@/features/orders/components/requote-due-field';
 import { requoteErrorMessage } from '@/features/orders/utils/requote-error';
 import { quoteEditPath } from '@/features/quotes/utils/quote-route';
 import { isApiError } from '@/lib/api';
@@ -51,6 +55,7 @@ export function OrderRequoteButton({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<ReactNode>(null);
   const [unusable, setUnusable] = useState(false);
+  const [dueDate, setDueDate] = useState<string | null>(null);
   // 다시 보내면 견적이 한 장 더 생겨 화면 이동이 끝날 때까지 잠근다
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
@@ -60,6 +65,7 @@ export function OrderRequoteButton({
     if (next) {
       setError(null);
       setUnusable(false);
+      setDueDate(null);
     }
     setOpen(next);
   }
@@ -72,6 +78,9 @@ export function OrderRequoteButton({
     setError(null);
     try {
       const { quoteNo } = await requoteWholeOrder(orderNo, controller.signal);
+      if (controller.signal.aborted) return;
+      // 고른 희망 수령일을 새 견적에 넣는다 (QA 106)
+      await applyRequoteDueDate(quoteNo, dueDate);
       if (!controller.signal.aborted) router.push(quoteEditPath(quoteNo));
     } catch (failure) {
       if (controller.signal.aborted) return;
@@ -106,16 +115,21 @@ export function OrderRequoteButton({
             <span>금액은 지금 기준으로 다시 계산해요.</span>
           </DialogDescription>
         </DialogHeader>
-        {error && (
-          <DialogBody>
+        <DialogBody className="grid gap-3">
+          <RequoteDueField
+            value={dueDate}
+            onChange={setDueDate}
+            disabled={pending || unusable}
+          />
+          {error && (
             <p
               role="alert"
               className="text-label break-keep text-danger wrap-anywhere"
             >
               {error}
             </p>
-          </DialogBody>
-        )}
+          )}
+        </DialogBody>
         <DialogFooter>
           <DialogClose asChild>
             <Button variant="quiet" disabled={pending}>

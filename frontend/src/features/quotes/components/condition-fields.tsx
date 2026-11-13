@@ -11,11 +11,14 @@ import { Check, Minus, Plus } from 'lucide-react';
 import { choiceClassName } from '@/components/chat/choice-chips';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Badge } from '@/components/ui/badge';
+import { DatePicker } from '@/components/ui/date-picker';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { formatDate } from '@/lib/format-date';
 import { cn } from '@/lib/utils';
 import type { Finish, Material } from '../api/catalog-api';
 import type { DraftQuoteItem, ItemOptionsPatch } from '../api/quotes-api';
+import { tomorrow } from '../utils/due-date';
 import {
   HIGH_PRECISION_LABEL,
   HIGH_PRECISION_MM,
@@ -27,7 +30,7 @@ import {
   patchForMaterial,
 } from '../utils/item-options';
 
-// 02 제작 조건(ItemConditions)과 05-2 조건 바꾸기(ConditionChangeDialog)가 함께 쓰는 재질 · 수량 · 후처리 칸
+// 02 제작 조건(ItemConditions)과 05-2 조건 바꾸기(ConditionChangeDialog)가 함께 쓰는 재질 · 수량 · 후처리 · 희망 수령일 칸
 
 /** 입력을 멈추고 이만큼 지나면 저장한다 */
 const QUANTITY_SAVE_DELAY_MS = 500;
@@ -361,6 +364,68 @@ export function QuantityField({
   );
 }
 
+type DueDateFieldProps = {
+  value: string | null;
+  /**
+   * 02 제작 조건: 지금 조건의 예상 납기(모르면 null). 넘기면 칸 아래 안내 문구 대신 예상 납기를 적는다 (2026-11-13 QA 85번).
+   * 05-2처럼 넘기지 않으면 안내 문구 그대로
+   */
+  expected?: string | null;
+  onCommit: (date: string | null) => void;
+  /** 제목 옆 표시 (02 '추천') */
+  badge?: ReactNode;
+  disabled: boolean;
+};
+
+/**
+ * 희망 수령일(견적 하나에 하나). 02는 고르면 바로 저장하고, 05-2는 새 견적 받기 때 함께 보낸다. 내일 이전 날은 달력에서 고를 수 없다
+ */
+export function DueDateField({
+  value,
+  expected,
+  onCommit,
+  badge,
+  disabled,
+}: Readonly<DueDateFieldProps>) {
+  const min = tomorrow();
+  // 달력은 내일부터 고를 수 있어 앞날은 고를 수 없다. 예전에 저장한 날이 지났으면 알린다
+  const past = value !== null && value < min;
+  // 02는 예상 납기를 적는다(모르면 비움). 05-2는 빈칸이면 고를 날이 없을 때 비워도 되는지 알 수 없어 그때만 알린다
+  let description: ReactNode =
+    value === null
+      ? '비워 두면 가장 빠르게 만들어요'
+      : '실제 일정은 조건 확인 후 안내해요';
+  if (expected !== undefined)
+    description = expected && (
+      <span className="font-semibold text-foreground tabular-nums">
+        예상 납기 {formatDate(expected)}
+      </span>
+    );
+  return (
+    <Field
+      label={<>희망 수령일{badge}</>}
+      description={description}
+      // 고르면 바로 반영하는 칸이라 오류를 바로 읽는다 (docs/ui-rules.md 10.4)
+      announceError
+      error={past ? `${min} 이후 날짜를 골라주세요` : undefined}
+    >
+      {/* 다른 드롭다운과 같은 떠 있는 달력 (브라우저 기본 날짜 칸은 운영체제 달력이라 모양이 달랐다).
+          옆 수량 칸과 같은 36px 높이 */}
+      <DatePicker
+        value={value}
+        min={min}
+        placeholder="날짜 고르기"
+        clearLabel="비우기"
+        onValueChange={(next) => {
+          if (next !== value) onCommit(next);
+        }}
+        disabled={disabled}
+        className="min-h-9 py-1.5 text-label"
+      />
+    </Field>
+  );
+}
+
 /** 수량 칸 − · + 단추: 묶음 칸 안 36px 정사각형(누르는 영역은 위아래로 넓혀 44px), 포커스 선은 제 칸 안쪽에 */
 const STEP_BUTTON =
   'relative grid w-9 shrink-0 after:absolute after:inset-x-0 after:-inset-y-1 place-items-center rounded-field text-foreground transition-colors hover:bg-secondary focus-visible:-outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent';
@@ -392,6 +457,8 @@ function QuantityInput({
         >
           <Minus aria-hidden="true" className="size-3.5" />
         </button>
+        {/* 폭은 최대 수량(10,000)의 다섯 자리가 다 보이게 숫자 폭(ch, tabular-nums라 숫자마다 같다) 5개 + 좌우 여백.
+            44px 고정이면 1,000을 넘을 때 잘렸다 (2026-11-13 치형) */}
         <Input
           type="number"
           inputMode="numeric"
@@ -401,7 +468,7 @@ function QuantityInput({
           onChange={(event) => onText(event.currentTarget.value)}
           onBlur={onBlur}
           disabled={disabled}
-          className="min-h-0 w-11 [appearance:textfield] rounded-none border-0 border-x border-input px-1 py-0 text-center tabular-nums focus-visible:border-input focus-visible:inset-ring-0 focus-visible:outline-hidden [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+          className="min-h-0 w-[calc(5ch+1rem)] [appearance:textfield] rounded-none border-0 border-x border-input px-1 py-0 text-center tabular-nums focus-visible:border-input focus-visible:inset-ring-0 focus-visible:outline-hidden [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
         />
         <button
           type="button"

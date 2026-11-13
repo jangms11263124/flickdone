@@ -174,12 +174,13 @@ export function ConditionsChat({
     <>
       <ChatLog
         label="AI 대화"
+        scrollable={false}
         intro={
           <>
             {quiet && !specShown && (
               <ChatCard title="원하는 조건을 적어주세요">
                 <p className="text-foreground">
-                  적어주시면 AI가 ‘제작 조건’ 탭을 채워드려요.
+                  적어주시면 AI가 제작 조건을 채워드려요.
                 </p>
               </ChatCard>
             )}
@@ -194,9 +195,7 @@ export function ConditionsChat({
             )}
           </>
         }
-        // 새 글 · 새 답이 붙거나 읽기 시작 · 끝날 때 맨 아래로 내린다
-        scrollKey={`${chat.entries.length}:${chat.pending !== null}:${ai.interpreting}:${chat.result?.round ?? ''}:${ai.error ?? ''}:${specShown ? spec.fileId : ''}`}
-        className="flex-1 px-4"
+        className="pt-4"
       >
         {chat.entries.map((entry) =>
           entry.kind === 'customer' ? (
@@ -214,7 +213,7 @@ export function ConditionsChat({
           examples={examples}
           onPick={onPickExample}
           disabled={disabled}
-          className="px-4"
+          className="pt-3 pb-4"
         />
       )}
     </>
@@ -288,7 +287,7 @@ function SpecCard({
       <p className="text-foreground">
         {canSend
           ? '글을 보내면 사양서도 함께 읽고 조건을 채워드려요.'
-          : '조건은 ‘제작 조건’ 탭에서 골라주세요.'}
+          : '위에서 제작 조건을 골라주세요.'}
       </p>
       <ChatNote>
         {canSend

@@ -28,6 +28,7 @@ export const CONDITION_PLACEHOLDER = '원하는 조건을 적어주세요';
 export const CONDITION_EXAMPLES = ['흰색으로 5개', '다음 주 금요일까지'];
 
 type AssistantPanelProps = {
+  singleTab?: AssistantTab;
   tab: AssistantTab;
   onTabChange: (tab: AssistantTab) => void;
   /** AI 대화 탭 내용 (대화 목록 · 예시 칩) */
@@ -63,6 +64,7 @@ type AssistantPanelProps = {
  * 입력창은 받침 상자 없이 대화 칸 안 아래에 둔다(칠한 칸 자체가 대화와 다른 층으로 보인다, 파랑은 쓰지 않는다, docs/ui-rules.md 2.16)
  */
 export function AssistantPanel({
+  singleTab,
   tab,
   onTabChange,
   chat,
@@ -88,60 +90,89 @@ export function AssistantPanel({
   };
   return (
     <section
-      aria-label="AI 대화 · 제작 조건"
+      aria-label={
+        singleTab === 'chat'
+          ? 'AI 대화'
+          : singleTab === 'conditions'
+            ? '제작 조건'
+            : 'AI 대화 · 제작 조건'
+      }
       className={cn(
-        'relative flex min-h-[30rem] flex-col overflow-hidden rounded-board border border-border bg-card lg:min-h-0',
+        'relative flex min-h-[30rem] flex-col overflow-clip rounded-board border border-border bg-card lg:min-h-0',
         className,
       )}
     >
       {/* 덮개가 있으면 아래 내용은 흐리게 두고 누를 수 없게 한다. display: contents라 칸 배치는 그대로다 */}
       <div inert={Boolean(overlay)} className="contents">
         {top}
-        <TabList
-          id={id}
-          label="AI 대화 · 제작 조건"
-          value={tab}
-          onValueChange={onTabChange}
-          onTabClick={focusComposer}
-          // 데스크톱은 탭 줄이 조건보다 먼저 눈에 들지 않게 44px(탭 36px)로 낮춘다.
-          // 누르는 영역은 ::after로 탭 줄 안쪽 여백(위아래 4px)까지 넓혀 44px를 지킨다(docs/ui-rules.md 2.4)
-          className="lg:[&_[role=tab]]:relative lg:[&_[role=tab]]:min-h-9 lg:[&_[role=tab]]:after:absolute lg:[&_[role=tab]]:after:inset-x-0 lg:[&_[role=tab]]:after:-inset-y-1"
-          tabs={[
-            {
-              value: 'chat',
-              label: (
+        {singleTab ? (
+          <h2 className="shrink-0 border-b border-border px-4 py-3 text-label font-semibold">
+            {singleTab === 'chat' ? 'AI 대화' : '제작 조건'}
+            {singleTab === 'conditions' && conditionsBadge}
+          </h2>
+        ) : (
+          <TabList
+            id={id}
+            label="AI 대화 · 제작 조건"
+            value={tab}
+            onValueChange={onTabChange}
+            onTabClick={focusComposer}
+            // 데스크톱은 탭 줄이 조건보다 먼저 눈에 들지 않게 44px(탭 36px)로 낮춘다.
+            // 누르는 영역은 ::after로 탭 줄 안쪽 여백(위아래 4px)까지 넓혀 44px를 지킨다(docs/ui-rules.md 2.4)
+            className="lg:[&_[role=tab]]:relative lg:[&_[role=tab]]:min-h-9 lg:[&_[role=tab]]:after:absolute lg:[&_[role=tab]]:after:inset-x-0 lg:[&_[role=tab]]:after:-inset-y-1"
+            tabs={[
+              {
+                value: 'chat',
+                label: (
+                  <>
+                    <Sparkles className="size-4" aria-hidden="true" />
+                    AI 대화
+                  </>
+                ),
+              },
+              {
+                value: 'conditions',
+                label: (
+                  <>
+                    제작 조건
+                    {conditionsBadge}
+                  </>
+                ),
+              },
+            ]}
+          />
+        )}
+        {singleTab !== 'conditions' && (
+          <div
+            {...(singleTab
+              ? { role: 'region', 'aria-label': 'AI 대화 내용' }
+              : tabPanelProps(id, 'chat', tab === 'chat'))}
+            className="flex min-h-0 flex-1 flex-col gap-3 pt-4"
+          >
+            {chat}
+          </div>
+        )}
+        {singleTab !== 'chat' && (
+          <ConditionsPanel
+            id={id}
+            active={singleTab === 'conditions' || tab === 'conditions'}
+            conditions={
+              singleTab === 'conditions' ? (
                 <>
-                  <Sparkles className="size-4" aria-hidden="true" />
-                  AI 대화
+                  {conditions}
+                  {chat}
                 </>
-              ),
-            },
-            {
-              value: 'conditions',
-              label: (
-                <>
-                  제작 조건
-                  {conditionsBadge}
-                </>
-              ),
-            },
-          ]}
-        />
-        <div
-          {...tabPanelProps(id, 'chat', tab === 'chat')}
-          className="flex min-h-0 flex-1 flex-col gap-3 pt-4"
-        >
-          {chat}
-        </div>
-        <ConditionsPanel
-          id={id}
-          active={tab === 'conditions'}
-          conditions={conditions}
-        />
+              ) : (
+                conditions
+              )
+            }
+            standalone={singleTab === 'conditions'}
+          />
+        )}
         {alert && <div className="px-4 pt-3">{alert}</div>}
         {/* 입력창은 받침 상자 없이 대화 칸 안 아래에 둔다. 칸 위 선이 왼쪽 미리보기 아래 줄(56px)의 위 선과 맞게
             아래 여백을 18px로 둔다(입력창 38px + 18px) */}
-        {(composerOnConditions || tab === 'chat') && (
+        {(singleTab || composerOnConditions || tab === 'chat') && (
           <div className="px-4 pt-3 pb-4.5">{composer}</div>
         )}
       </div>
@@ -159,13 +190,21 @@ export function AssistantPanel({
  * '아래 조건 더 보기' 버튼은 두지 않는다 (2026-11-13 QA 82번)
  */
 function ConditionsPanel({
+  standalone,
   id,
   active,
   conditions,
-}: Readonly<{ id: string; active: boolean; conditions: ReactNode }>) {
+}: Readonly<{
+  id: string;
+  active: boolean;
+  conditions: ReactNode;
+  standalone?: boolean;
+}>) {
   return (
     <div
-      {...tabPanelProps(id, 'conditions', active)}
+      {...(standalone
+        ? { role: 'region', 'aria-label': '제작 조건 내용' }
+        : tabPanelProps(id, 'conditions', active))}
       className="relative flex min-h-0 flex-1 flex-col"
     >
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-4">

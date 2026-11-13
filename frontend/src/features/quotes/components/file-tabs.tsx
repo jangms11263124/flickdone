@@ -96,6 +96,7 @@ export function FileTabs({
         style={{ maskImage }}
       >
         {items.map(({ item, readiness }) => {
+          const displayName = modelDisplayName(item.file.name);
           const selected = item.itemNo === selectedNo;
           const target = reviewItemNos?.has(item.itemNo) ?? false;
           const label = target
@@ -119,15 +120,12 @@ export function FileTabs({
               <button
                 type="button"
                 aria-current={selected || undefined}
+                aria-label={`${item.file.name}${label ? ` ${label.text}` : ''}`}
                 data-item-no={item.itemNo}
                 onClick={() => onSelect(item.itemNo)}
                 className={cn(chipButtonClassName, tabPadding)}
               >
-                {/* 확장자(.stl · .obj)는 떼고 이름만 보인다 (2026-11-13 QA 후속) */}
-                <MiddleTruncate
-                  text={modelDisplayName(item.file.name)}
-                  className="font-mono"
-                />
+                <MiddleTruncate text={displayName} className="font-mono" />
                 {label && (
                   <Badge tone={label.tone} icon={null}>
                     {label.text}

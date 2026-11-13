@@ -17,6 +17,14 @@ describe('modelDisplayName', () => {
   });
 });
 
+it('모델 표시 이름은 마지막 모델 확장자만 제거한다', () => {
+  expect(modelDisplayName('v2.final.StL')).toBe('v2.final');
+  expect(modelDisplayName('한글 모델.OBJ')).toBe('한글 모델');
+  expect(modelDisplayName('shape.glb')).toBe('shape');
+  expect(modelDisplayName('shape')).toBe('shape');
+  expect(modelDisplayName('.stl')).toBe('.stl');
+});
+
 describe('checkModelFile', () => {
   it('STL · OBJ는 대소문자와 상관없이 통과', () => {
     expect(checkModelFile({ name: 'bracket.stl', size: 10 })).toBeNull();

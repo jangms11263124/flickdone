@@ -40,9 +40,12 @@ export function useConditionEstimate(
   draft: ConditionDraft,
   /** 대화상자가 열려 있음. 닫히면 기다리던 미리보기를 끊고 더 부르지 않는다(호출 한도) */
   enabled = true,
+  /** 바꿔 본 희망 수령일. 견적서 값과 다르면 품목을 바꾸지 않았어도 다시 계산한다(검토 대상 · 납기 판정이 바뀐다) */
+  dueDate: string | null = quote.requestedDueDate,
 ): ConditionEstimateState {
-  const body = estimateBody(quote, draft);
-  const key = enabled && body.items.length > 0 ? JSON.stringify(body) : null;
+  const body = estimateBody(quote, draft, dueDate);
+  const changed = body.items.length > 0 || 'requestedDueDate' in body;
+  const key = enabled && changed ? JSON.stringify(body) : null;
   const [last, setLast] = useState<{
     key: string;
     estimate: QuoteEstimate;

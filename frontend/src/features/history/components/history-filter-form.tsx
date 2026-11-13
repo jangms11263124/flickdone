@@ -3,6 +3,7 @@
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { Button } from '@/components/ui/button';
+import { DatePicker } from '@/components/ui/date-picker';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import {
@@ -100,32 +101,33 @@ export function HistoryFilterForm({
     setUrlStatus(values.status);
     setStatus(values.status ?? '');
   }
+  // 기간은 견적 화면 희망 수령일과 같은 달력(DatePicker)으로 고른다(QA 106). 폼 값이 아니라 상태로 들고,
+  // 주소에서 바뀌면(뒤로 가기 · 필터 초기화) 부모가 key로 폼을 다시 만들어 그 값으로 시작한다
+  const [from, setFrom] = useState(values.from ?? '');
+  const [to, setTo] = useState(values.to ?? '');
   const formRef = useRef<HTMLFormElement>(null);
-  const toRef = useRef<HTMLInputElement>(null);
+  const toId = useId();
+  const focusTo = () => document.getElementById(toId)?.focus();
   // 목록에서 고른 상태로 조회하다 기간이 거꾸로였는지. 열린 목록은 포커스를 안에 가두고 닫히며 상태 칸으로 돌려보내,
   // 기간 종료로 옮기는 것은 목록이 닫힐 때 한다
   const periodFocusOnCloseRef = useRef(false);
   const periodErrorId = useId();
   const panelId = useId();
 
-  // 고른 상태와 폼의 기간 · 검색 칸 값으로 조회한다. 기간이 거꾸로면 막고 기간 종료로 포커스를 옮긴다. 반영했으면 true.
+  // 고른 상태 · 기간과 폼의 검색 칸 값으로 조회한다. 기간이 거꾸로면 막고 기간 종료로 포커스를 옮긴다. 반영했으면 true.
   // 상태는 폼에서 읽지 않고 넘겨받는다. 선택 상자가 폼에 남기는 숨은 값은 고른 뒤에 늦게 바뀐다
   const search = (form: HTMLFormElement, nextStatus: string) => {
-    const data = new FormData(form);
-    const text = (name: Exclude<keyof HistoryFilterValues, 'status'>) => {
-      const value = data.get(name);
-      return typeof value === 'string' ? value.trim() : '';
-    };
+    const query = new FormData(form).get('q');
     const next = {
       status: nextStatus,
-      from: text('from'),
-      to: text('to'),
-      q: text('q'),
+      from,
+      to,
+      q: typeof query === 'string' ? query.trim() : '',
     };
     if (next.from && next.to && next.from > next.to) {
       // 오류 문구 · aria-invalid를 먼저 그려야 포커스를 옮길 때 함께 읽힌다
       flushSync(() => setPeriodError(true));
-      toRef.current?.focus();
+      focusTo();
       return false;
     }
     setPeriodError(false);
@@ -166,7 +168,7 @@ export function HistoryFilterForm({
             if (!periodFocusOnCloseRef.current) return;
             periodFocusOnCloseRef.current = false;
             event.preventDefault();
-            toRef.current?.focus();
+            focusTo();
           }}
         >
           <SelectItem value={ALL_STATUS}>전체</SelectItem>
@@ -188,7 +190,8 @@ export function HistoryFilterForm({
         aria-label={label}
         noValidate
         onSubmit={submit}
-        className="sm:w-48"
+        // 주문 탭 상태 칸(10rem)과 같은 폭이라 탭을 바꿔도 상태 칸이 그대로다 (QA 107)
+        className="sm:w-40"
       >
         {statusField}
       </form>
@@ -224,20 +227,32 @@ export function HistoryFilterForm({
       <div
         id={panelId}
         className={cn(
-          'grid grid-cols-2 gap-3 md:grid-cols-[10rem_11rem_11rem_minmax(0,1fr)_auto] md:items-end',
+          // 날짜 칸은 '2026. 11. 20. (금)'이 줄지 않게 넓힌다
+          'grid grid-cols-2 gap-3 md:grid-cols-[10rem_13rem_13rem_minmax(0,1fr)_auto] md:items-end',
           !open && 'max-md:hidden',
         )}
       >
         {statusField}
-        <Field label="기간 시작">
-          <Input type="date" name="from" defaultValue={values.from} />
+        {/* 휴대폰은 반 칸(약 165px)에 '2026. 11. 20. (금)'이 들지 않아 기간 칸을 한 줄씩 쓴다 */}
+        <Field label="기간 시작" className="col-span-2 md:col-span-1">
+          <DatePicker
+            value={from || null}
+            onValueChange={(day) => {
+              setFrom(day ?? '');
+              setPeriodError(false);
+            }}
+            clearLabel="비우기"
+          />
         </Field>
-        <Field label="기간 종료">
-          <Input
-            ref={toRef}
-            type="date"
-            name="to"
-            defaultValue={values.to}
+        <Field label="기간 종료" className="col-span-2 md:col-span-1">
+          <DatePicker
+            id={toId}
+            value={to || null}
+            onValueChange={(day) => {
+              setTo(day ?? '');
+              setPeriodError(false);
+            }}
+            clearLabel="비우기"
             aria-invalid={periodError || undefined}
             aria-describedby={periodError ? periodErrorId : undefined}
           />

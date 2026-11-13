@@ -294,16 +294,11 @@ function renderScreen(quote: DraftQuote, options: ScreenOptions = {}) {
 
 const reply = (result: Partial<InterpretResult>) => () =>
   json(200, interpretResult(result));
-const chatPanel = () => screen.getByRole('tabpanel', { name: /AI 대화/ });
+const chatPanel = () => screen.getByRole('region', { name: 'AI 대화 기록' });
 /** 견적을 불러온 뒤 AI 대화 탭 */
 const findChat = async () =>
-  within(await screen.findByRole('tabpanel', { name: /AI 대화/ }));
-const showConditions = () =>
-  fireEvent.click(screen.getByRole('tab', { name: /제작 조건/ }));
-/** 글은 AI 대화 탭의 입력창에서 보낸다. 제작 조건 탭에는 입력창이 없다 (S15P31D110-345) */
+  within(await screen.findByRole('region', { name: 'AI 대화 기록' }));
 const send = (text: string) => {
-  if (!screen.queryByLabelText('AI에게 보낼 글'))
-    fireEvent.click(screen.getByRole('tab', { name: /AI 대화/ }));
   fireEvent.change(screen.getByLabelText('AI에게 보낼 글'), {
     target: { value: text },
   });
@@ -411,7 +406,6 @@ describe('QuoteEdit 새로고침 뒤 AI 해석', () => {
       'AI가 요청 글을 읽고 있어요.',
       { exact: false },
     );
-    showConditions();
     const material = await screen.findByRole('radio', {
       name: '스탠다드 그레이',
     });
@@ -429,7 +423,6 @@ describe('QuoteEdit 새로고침 뒤 AI 해석', () => {
     );
 
     await screen.findByText('도색 색상을 알려 주세요.');
-    showConditions();
     const material = await screen.findByRole('radio', {
       name: '스탠다드 그레이',
     });
@@ -498,11 +491,7 @@ describe('QuoteEdit 저장 실패 · 단위', () => {
     const alert = message.closest('[role="alert"]');
     expect(alert).not.toBeNull();
     expect(alert?.closest('[role="tabpanel"]')).toBeNull();
-    expect(
-      screen
-        .getByRole('tab', { name: /AI 대화/ })
-        .getAttribute('aria-selected'),
-    ).toBe('true');
+    expect(screen.queryByRole('tab')).toBeNull();
   });
 
   it('표시 단위를 바꾸면 크기 · 부피 · 표면적만 바꿔 보이고 파일은 다시 올리지 않는다 (QA 71번)', async () => {
@@ -541,14 +530,11 @@ describe('QuoteEdit 모델 준비로 돌아가기 (QA 72번)', () => {
         'bracket',
       ),
     ).toBeTruthy();
-    // 오른쪽은 첫 화면처럼 AI 대화로 모델을 만든다(잠그지 않는다). 아래 바(견적 받기)는 두지 않는다
+    // 오른쪽은 첫 화면처럼 AI 대화 칸만 두고 대화로 모델을 만든다(잠그지 않는다). 아래 바(견적 받기)는 두지 않는다
+    expect(screen.getByRole('heading', { name: 'AI 대화' })).toBeTruthy();
+    expect(screen.queryByRole('tab')).toBeNull();
     expect(
-      screen
-        .getByRole('tab', { name: /AI 대화/ })
-        .getAttribute('aria-selected'),
-    ).toBe('true');
-    expect(
-      screen.getByRole('tab', { name: /AI 대화/ }).closest('[inert]'),
+      screen.getByRole('region', { name: 'AI 대화 내용' }).closest('[inert]'),
     ).toBeNull();
     const composer = screen.getByLabelText('AI에게 보낼 글');
     expect((composer as HTMLTextAreaElement).placeholder).toBe(
@@ -564,8 +550,11 @@ describe('QuoteEdit 모델 준비로 돌아가기 (QA 72번)', () => {
         name: '조건을 고르고 견적을 받아주세요',
       }),
     ).toBeTruthy();
+    expect(screen.getByRole('heading', { name: '제작 조건' })).toBeTruthy();
     expect(
-      screen.getByRole('tab', { name: /AI 대화/ }).closest('[inert]'),
+      screen
+        .getByRole('region', { name: '제작 조건 내용' })
+        .closest('[inert]'),
     ).toBeNull();
   });
 });
@@ -634,7 +623,7 @@ describe('QuoteEdit 남은 회차 안내', () => {
     expect(isDisabled(screen.getByLabelText('AI에게 보낼 글'))).toBe(false);
 
     send('10개로 바꿔줘');
-    await screen.findByText('조건은 ‘제작 조건’ 탭에서 골라주세요');
+    await screen.findByText('위에서 제작 조건을 골라주세요');
     expect(isDisabled(screen.getByLabelText('AI에게 보낼 글'))).toBe(true);
     expect(
       screen.queryByText(
@@ -643,8 +632,7 @@ describe('QuoteEdit 남은 회차 안내', () => {
     ).toBeNull();
     expect(callsTo(calls, INTERPRET)).toHaveLength(2);
     // 제작 조건 탭에는 입력창이 없다 (S15P31D110-345)
-    showConditions();
-    expect(screen.queryByLabelText('AI에게 보낼 글')).toBeNull();
+    expect(screen.getByLabelText('AI에게 보낼 글')).toBeTruthy();
   });
 });
 
@@ -676,11 +664,10 @@ describe('QuoteEdit 첫 화면 글 자동 해석', () => {
     expect(log.getByText('5개')).toBeTruthy();
 
     // 제작 조건 탭: 원문을 그대로 보이고, AI가 채운 칸에 '추천'
-    showConditions();
     const conditions = within(
-      screen.getByRole('tabpanel', { name: /제작 조건/ }),
+      screen.getByRole('region', { name: '제작 조건 내용' }),
     );
-    expect(conditions.getByText('AI가 내 글을 보고 채웠어요')).toBeTruthy();
+    expect(conditions.queryByText('내가 쓴 글')).toBeNull();
     expect(conditions.getByText('흰색으로 5개')).toBeTruthy();
     expect(conditions.getAllByText('추천').length).toBeGreaterThanOrEqual(2);
 
@@ -731,14 +718,14 @@ describe('QuoteEdit 첫 화면 글 자동 해석', () => {
       }),
     });
 
-    fireEvent.click(await screen.findByRole('tab', { name: /제작 조건/ }));
+    await screen.findByRole('region', { name: '제작 조건 내용' });
     fireEvent.click(await screen.findByRole('radio', { name: /^고강도/ }));
     await waitFor(() => expect(countCalls(calls, PATCH_ITEM_1)).toBe(1));
     expect(countCalls(calls, INTERPRET)).toBe(0);
     finishAnalysis();
 
     // 고객이 고른 제작 조건 탭에 그대로 있고, 채운 것은 원문 카드 · '추천'으로 알린다
-    await screen.findByText('AI가 내 글을 보고 채웠어요');
+    await screen.findByText('제작 조건을 채웠어요');
     await waitFor(() =>
       expect(callsTo(calls, PATCH_ITEM_1).at(-1)?.body).toEqual({
         quantity: 5,
@@ -809,11 +796,8 @@ describe('QuoteEdit 채팅으로 조건 채우기', () => {
     });
 
     // 나눈 대화가 없으면 제작 조건 탭부터 보인다
-    expect(
-      (await screen.findByRole('tab', { name: /제작 조건/ })).getAttribute(
-        'aria-selected',
-      ),
-    ).toBe('true');
+    await screen.findByRole('region', { name: '제작 조건 내용' });
+    expect(screen.queryByRole('tab')).toBeNull();
     await screen.findByRole('radio', { name: '스탠다드 그레이' });
     send('튼튼하게 만들어줘');
 
@@ -844,7 +828,7 @@ describe('QuoteEdit 채팅으로 조건 채우기', () => {
     // 제작 조건 탭에 답할 물음 수
     // 제작 조건 탭 이름 옆 노란 점 (화면 읽기 프로그램에는 글로)
     expect(
-      screen.getByRole('tab', { name: /답할 물음이 있어요/ }),
+      screen.getByRole('heading', { name: /답할 물음이 있어요/ }),
     ).toBeTruthy();
 
     fireEvent.click(white);
@@ -950,13 +934,12 @@ describe('QuoteEdit 채팅으로 조건 채우기', () => {
         ?.textContent,
     ).toContain('(답함)');
     // 제작 조건 탭 수량도 같은 값이다
-    showConditions();
     expect(
-      (screen.getByRole('spinbutton', { name: /^수량/ }) as HTMLInputElement)
-        .value,
-    ).toBe('12');
+      screen
+        .getAllByRole<HTMLInputElement>('spinbutton', { name: /^수량/ })
+        .map((input) => input.value),
+    ).toEqual(['12', '12']);
     // 넣은 수량은 다음 글에 답으로 붙는다
-    fireEvent.click(screen.getByRole('tab', { name: /AI 대화/ }));
     send('주문 글이에요');
     await waitFor(() =>
       expect(callsTo(calls, INTERPRET).at(-1)?.body).toEqual({
@@ -1107,27 +1090,15 @@ describe('QuoteEdit 휴대폰', () => {
     });
   });
 
-  it('제작 조건 탭 맨 위 원문은 접어 두고 원문 보기로 펼친다', async () => {
+  it('제작 조건에서 내가 쓴 글 카드와 원문 펼치기를 제거한다', async () => {
     phone();
     renderScreen(singleQuote({ requestText: '흰색으로 5개' }), {
       analysis: RUNNING,
     });
-    await screen.findByRole('tab', { name: /제작 조건/ });
-    showConditions();
-
-    const open = screen.getByRole('button', { name: '원문 보기' });
-    expect(open.getAttribute('aria-expanded')).toBe('false');
-    const source = document.getElementById(
-      open.getAttribute('aria-controls')!,
-    )!;
-    expect(source.className).toContain('max-md:hidden');
-    fireEvent.click(open);
-    expect(
-      screen
-        .getByRole('button', { name: '원문 접기' })
-        .getAttribute('aria-expanded'),
-    ).toBe('true');
-    expect(source.className).not.toContain('max-md:hidden');
+    await screen.findByRole('region', { name: '제작 조건 내용' });
+    expect(screen.queryByText('내가 쓴 글')).toBeNull();
+    expect(screen.queryByRole('button', { name: '원문 보기' })).toBeNull();
+    expect(screen.getByLabelText('AI에게 보낼 글')).toBeTruthy();
   });
 
   it('넓은 화면은 재질을 칩 세 개로 두고 이름 아래 금액을 붙이며, 금액은 설명으로 읽는다', async () => {
@@ -1460,7 +1431,6 @@ describe('QuoteEdit 사양서 첨부', () => {
       name: '사양서 old_spec.pdf 빼기',
     });
     // 나눈 대화가 없어 제작 조건 탭으로 열린다. AI 대화 탭에 보내라는 안내가 있다
-    fireEvent.click(screen.getByRole('tab', { name: /AI 대화/ }));
     expect(within(chatPanel()).getByText('사양서를 붙였어요')).toBeTruthy();
     fireEvent.click(removeButton);
 
@@ -1650,18 +1620,16 @@ describe('QuoteEdit 파일 빼기', () => {
     );
   });
 
-  it('마지막 파일을 빼면 모델 준비로 돌아가 파일 올리기 칸을 두고, 아래 바(견적 받기)는 두지 않는다 (S15P31D110-370, QA 72번)', async () => {
+  it('마지막 파일을 삭제하면 새 견적 시작 화면으로 이동한다', async () => {
     renderScreen(singleQuote());
     const dialog = await askRemove('bracket.stl');
-    fireEvent.click(dialog.getByRole('button', { name: '삭제하기' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    const pick = await screen.findByRole('button', { name: '파일 선택' });
-    expect(screen.queryByText('3D 파일을 올려주세요')).toBeNull();
     expect(
-      screen.getByRole('heading', { level: 1, name: '무엇을 만들까요?' }),
+      dialog.getByText('마지막 파일을 삭제하면 작성 중 견적도 삭제돼요.'),
     ).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /견적 받기/ })).toBeNull();
-    await waitFor(() => expect(document.activeElement).toBe(pick));
+    fireEvent.click(dialog.getByRole('button', { name: '삭제하기' }));
+    await waitFor(() =>
+      expect(router.replace).toHaveBeenCalledWith('/quote/new'),
+    );
   });
 
   it('다시 할 수 있는 실패는 확인 창 안에 알리고, 다시 누르면 뺀다', async () => {
@@ -1735,8 +1703,7 @@ describe('QuoteEdit 파일 빼기', () => {
       release = resolve;
     });
     const calls = renderScreen(readyQuote(null), { holdItem1: hold });
-    await screen.findByRole('tab', { name: /제작 조건/ });
-    showConditions();
+    await screen.findByRole('region', { name: '제작 조건 내용' });
     fireEvent.click(await screen.findByRole('button', { name: '수량 늘리기' }));
     const dialog = await askRemove('bracket.stl');
     fireEvent.click(dialog.getByRole('button', { name: '삭제하기' }));

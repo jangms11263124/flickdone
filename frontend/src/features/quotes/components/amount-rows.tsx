@@ -46,7 +46,8 @@ export function VatRow({
 
 /**
  * 금액 카드 맨 위의 낼 돈 한 줄(부가세 포함). 견적서 · 주문 확정은 '합계', 주문 상세는 '청구 금액'.
- * 취소 · 반려된 주문처럼 더 낼 돈이 없으면 quiet로 크게 두지 않는다.
+ * 낼 돈은 파랑(primary)으로 칠해 카드 안 다른 금액과 나눈다(QA 97 · 101).
+ * 취소 · 반려된 주문처럼 더 낼 돈이 없으면 quiet로 크게 두지 않고 칠하지도 않는다.
  * ref: 견적서 · 주문 확정 아래 바가 이 줄이 보이는지 보고 같은 금액을 숨긴다 (S15P31D110-333)
  */
 export function TotalAmountRow({
@@ -72,7 +73,7 @@ export function TotalAmountRow({
         <dd>
           <Money
             amount={amount}
-            className={quiet ? 'font-semibold' : 'text-price'}
+            className={quiet ? 'font-semibold' : 'text-price text-primary'}
           />
         </dd>
       </div>
@@ -81,9 +82,10 @@ export function TotalAmountRow({
 }
 
 /**
- * '금액 구성' 접기: 품목 금액 합계 → 부가세 전 금액(100원 단위로 반올림) → 부가세.
+ * '금액 구성' 접기: 품목 금액 합계 → 부가세 전 금액 → 부가세.
  * 견적서 · 주문 확정 · 주문 상세(고객)가 같은 순서 · 같은 이름으로 쓴다. 거의 같은 숫자가 합계 위에 줄지어
- * 계산이 틀렸나 싶지 않게 처음엔 닫아 두고, 반올림은 바로 위 줄과 이어 말한다. 값은 응답 그대로다 (S15P31D110-333)
+ * 계산이 틀렸나 싶지 않게 처음엔 닫아 둔다. 값은 응답 그대로다 (S15P31D110-333).
+ * 반올림 설명('품목 금액 합계를 100원 단위로 반올림')은 QA 96 · 108로 뺐다
  */
 export function AmountBreakdown({
   itemsLabel,
@@ -92,9 +94,12 @@ export function AmountBreakdown({
   vat,
   vatLabel,
 }: Readonly<{
-  /** '품목 금액 합계 (2품목)', 금액이 정해지지 않은 품목이 있으면 '(3품목 중 2품목)' */
-  itemsLabel: string;
-  itemsTotal: number;
+  /**
+   * '품목 금액 합계 (2품목)', 금액이 정해지지 않은 품목이 있으면 '(3품목 중 2품목)'.
+   * 빼면 그 줄 없이 부가세 전 금액 · 부가세만 둔다(07 주문 상세, QA 후속 2026-11-13)
+   */
+  itemsLabel?: string;
+  itemsTotal?: number;
   total: number;
   vat: number;
   vatLabel?: string;
@@ -109,19 +114,16 @@ export function AmountBreakdown({
         />
       </summary>
       <dl className="grid gap-2 pt-4 text-label">
+        {itemsLabel !== undefined && itemsTotal !== undefined && (
+          <div className={AMOUNT_ROW}>
+            <dt className="text-muted-foreground">{itemsLabel}</dt>
+            <dd>
+              <Money amount={itemsTotal} />
+            </dd>
+          </div>
+        )}
         <div className={AMOUNT_ROW}>
-          <dt className="text-muted-foreground">{itemsLabel}</dt>
-          <dd>
-            <Money amount={itemsTotal} />
-          </dd>
-        </div>
-        <div className={AMOUNT_ROW}>
-          <dt className="text-muted-foreground">
-            부가세 전 금액
-            <span className="block text-caption">
-              품목 금액 합계를 100원 단위로 반올림
-            </span>
-          </dt>
+          <dt className="text-muted-foreground">부가세 전 금액</dt>
           <dd>
             <Money amount={total} />
           </dd>

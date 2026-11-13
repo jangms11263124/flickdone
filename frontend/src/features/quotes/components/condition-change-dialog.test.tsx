@@ -548,6 +548,80 @@ describe('조건 바꾸기 대화상자 (05-2)', () => {
     expect(tab(reopened, '02 part-2.stl')).toBeTruthy();
   });
 
+  it('희망 수령일만 바꿔도 금액을 다시 계산하고, 새 견적 받기에 함께 보낸다', async () => {
+    const calls = backend(twoItems());
+    const dialog = await openDialog();
+
+    // 견적서의 희망 수령일(2026-11-20)을 비운다
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: /희망 수령일/ }),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: '비우기' }));
+
+    await waitFor(
+      () => expect(countCalls(calls, ESTIMATE)).toBe(1),
+      AFTER_ESTIMATE,
+    );
+    // 품목은 그대로라 품목 없이 희망 수령일만 보낸다(null은 희망 수령일 없이 계산)
+    expect(
+      calls.find((c) => `${c.method} ${c.path}` === ESTIMATE)?.body,
+    ).toEqual({ requestedDueDate: null, items: [] });
+
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: '새 견적 받기' }),
+    );
+    await waitFor(() => expect(reviseCalls(calls)).toHaveLength(1));
+    expect(reviseCalls(calls)[0]?.body).toMatchObject({
+      baseRevisionNo: 2,
+      requestedDueDate: null,
+    });
+  });
+
+  it('희망 수령일을 바꾸지 않으면 새 견적 받기에 싣지 않는다', async () => {
+    const calls = backend(twoItems());
+    const dialog = await openDialog();
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: '모든 품목에 적용' }),
+    );
+    await waitFor(
+      () => expect(countCalls(calls, ESTIMATE)).toBe(1),
+      AFTER_ESTIMATE,
+    );
+
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: '새 견적 받기' }),
+    );
+    await waitFor(() => expect(reviseCalls(calls)).toHaveLength(1));
+    expect(reviseCalls(calls)[0]?.body).not.toHaveProperty('requestedDueDate');
+  });
+
+  it('희망 수령일만 바꾸고 닫으면 그것을 알리고, 닫기는 빨간 글자 버튼이다', async () => {
+    backend(twoItems());
+    const dialog = await openDialog();
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: /희망 수령일/ }),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: '비우기' }));
+
+    fireEvent.click(within(dialog).getByRole('button', { name: '취소' }));
+    const confirm = await screen.findByRole('dialog', {
+      name: '닫으면 바꾼 조건이 사라져요',
+    });
+    expect(confirm.textContent).toContain('희망 수령일을 바꿨어요.');
+    // 바꾼 조건을 되돌릴 수 없어 빨간 글자 (docs/ui-rules.md 2.11)
+    const close = within(confirm).getByRole('button', { name: '닫기' });
+    expect(close.className).toContain('text-danger');
+    expect(close.className).not.toContain('border-danger');
+  });
+
+  it('오른쪽 위 X 없이 아래 취소 버튼으로 닫는다', async () => {
+    backend(twoItems());
+    const dialog = await openDialog();
+
+    expect(within(dialog).queryByRole('button', { name: '닫기' })).toBeNull();
+    expect(within(dialog).getByRole('button', { name: '취소' })).toBeTruthy();
+  });
+
   it('바꾼 게 없으면 묻지 않고 바로 닫는다', async () => {
     backend(twoItems());
     const dialog = await openDialog();
@@ -683,7 +757,7 @@ describe('다음 차수 견적 받기 (POST /revisions)', () => {
     // 받은 견적서로 바로 그린다. 다시 불러오지 않는다
     expect(
       screen.getByRole('heading', { level: 1 }).closest('header')?.textContent,
-    ).toMatch(/3번째 견적 · .+\d{2}:\d{2}까지/);
+    ).toBe('견적서 Q-1주문 가능'); // 제목줄은 견적번호와 상태만 (차수 · 마감은 2026-11-13에 뺐다)
     // 화면에는 바뀐 차수 · 금액만 두고, 받았다는 말은 화면 읽기 프로그램에만 알린다
     const status = screen.getByRole('status');
     expect(status.textContent).toBe('3번째 견적을 받았어요');
@@ -935,7 +1009,7 @@ describe('다음 차수 견적 받기 (POST /revisions)', () => {
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     expect(
       screen.getByRole('heading', { level: 1 }).closest('header')?.textContent,
-    ).toMatch(/3번째 견적 · .+\d{2}:\d{2}까지/);
+    ).toBe('견적서 Q-1주문 가능'); // 제목줄은 견적번호와 상태만 (차수 · 마감은 2026-11-13에 뺐다)
     expect(screen.queryByText('만료')).toBeNull();
     expect(screen.getByRole('button', { name: '조건 바꾸기' })).toBeTruthy();
     expect(screen.getByRole('link', { name: /주문하기/ })).toBeTruthy();
