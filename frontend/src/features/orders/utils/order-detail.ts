@@ -255,11 +255,11 @@ export function orderSummaryText(
   if (remakeDeposit !== null) {
     return `추가 금액 ${formatMoney(remakeDeposit)}을 입금해주세요`;
   }
-  // 둘 다 'YYYY-MM-DD'라 글자 비교가 날짜 비교와 같다
+  // 둘 다 'YYYY-MM-DD'라 글자 비교가 날짜 비교와 같다.
+  // 'OO쯤 보내드려요'는 제목 아래에서 뺐다(QA 후속 2026-11-13). 예상 발송일은 주문 금액 카드의 '예상 발송' 줄이 말하고,
+  // 여기서는 그 날이 지났을 때만 늦어진다고 알린다
   const late = expectedDueDate !== null && expectedDueDate < today;
-  const due = late
-    ? '예상보다 늦어지고 있어요'
-    : expectedDueDate && `${formatDate(expectedDueDate)}쯤 보내드려요`;
+  const due = late ? '예상보다 늦어지고 있어요' : null;
   switch (order.status) {
     case 'CANCELLED':
     case 'REJECTED':

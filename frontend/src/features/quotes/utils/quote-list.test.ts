@@ -7,7 +7,6 @@ import {
   quoteValidity,
   recentExpiryText,
   recentQuoteNote,
-  revisionShortLabel,
   shownQuoteStatus,
 } from './quote-list';
 
@@ -71,12 +70,7 @@ describe('quoteListPath · quoteListAction', () => {
   });
 });
 
-describe('revisionShortLabel · missingTotalLabel', () => {
-  it('차수는 2번째처럼, 아직 받지 않은 견적은 없음', () => {
-    expect(revisionShortLabel(2)).toBe('2번째');
-    expect(revisionShortLabel(null)).toBeNull();
-  });
-
+describe('missingTotalLabel', () => {
   it('금액이 없을 때 검토 중만 검토 후 확정', () => {
     expect(missingTotalLabel('IN_REVIEW')).toBe('검토 후 확정');
     expect(missingTotalLabel('DRAFT')).toBeNull();

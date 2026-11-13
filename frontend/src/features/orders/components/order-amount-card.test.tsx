@@ -83,14 +83,14 @@ describe('주문 금액 카드 (S15P31D110-326)', () => {
     const card = screen.getByRole('region', { name: '주문 금액' });
     const top = card.querySelector('dl')!;
     expect(top.textContent).toBe('청구 금액부가세 포함1,821,160원');
-    expect(top.querySelector('.text-price')).not.toBeNull();
+    // 낼 돈은 파랑으로 칠한다 (QA 101)
+    expect(top.querySelector('.text-price.text-primary')).not.toBeNull();
     const details = card.querySelector('details')!;
     expect(details.open).toBe(false);
     expect(details.querySelector('summary')?.textContent).toBe('금액 구성');
-    expect(details.textContent).toContain(
-      '품목 금액 합계 (2품목)1,655,621원' +
-        '부가세 전 금액품목 금액 합계를 100원 단위로 반올림1,655,600원' +
-        '부가세 (10%)165,560원',
+    // 07은 품목 금액 합계 줄 없이 부가세 전 금액 · 부가세만 (QA 후속 2026-11-13)
+    expect(details.textContent).toBe(
+      '금액 구성부가세 전 금액1,655,600원부가세 (10%)165,560원',
     );
   });
 

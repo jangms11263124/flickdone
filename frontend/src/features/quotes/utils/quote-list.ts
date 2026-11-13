@@ -67,11 +67,6 @@ export function quoteListAction(
   return null;
 }
 
-/** 차수 '2번째' (견적서의 '2번째 견적'과 같은 말, docs/screens.md 5장 9번). 아직 받지 않은 견적(DRAFT)은 차수가 없어 null */
-export function revisionShortLabel(revisionNo: number | null) {
-  return revisionNo === null ? null : `${revisionNo}번째`;
-}
-
 /** 금액이 없을 때 합계 칸에 쓸 말. 검토 중이면 운영자가 확정한 뒤에 정해진다 (와이어프레임 08) */
 export function missingTotalLabel(status: QuoteStatus) {
   return status === 'IN_REVIEW' ? '검토 후 확정' : null;

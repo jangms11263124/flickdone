@@ -139,9 +139,16 @@
   html[data-theme='dark'] {
     color-scheme: dark;
   }
-  /* 08 탭 전환만 폭을 고정하고, 대화상자에서는 Radix의 스크롤바 보정을 쓴다. */
-  html:has([data-history-page]):not(:has(body[data-scroll-locked])) {
+  /*
+   * 08은 스크롤바 자리를 늘 비워 두어 탭 전환 · 상태 칸 · 달력 · 대화상자를 열어도 화면 폭이 그대로다.
+   * 열 때만 자리를 풀면 목록이 짧아 스크롤바가 없을 때 화면이 오른쪽으로 15px 넓어졌다(QA 103).
+   * 자리를 비워 둔 동안은 Radix 스크롤 잠금(react-remove-scroll-bar)의 오른쪽 여백 보정을 끈다(두 번 밀리지 않게)
+   */
+  html:has([data-history-page]) {
     scrollbar-gutter: stable;
+  }
+  html:has([data-history-page]) body[data-scroll-locked] {
+    margin-right: 0 !important;
   }
   @media print {
     html[data-theme] {

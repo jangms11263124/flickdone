@@ -110,14 +110,14 @@ describe('QuoteHistory', () => {
 
     // 다 받으면 건수를 알린다
     expect(screen.getByRole('status').textContent).toBe('견적 5건');
-    // 파일 이름이 목록 API에 없어 품목 수로 알아보게 한다. 주문 탭처럼 금액 앞 칸
+    // 칸 순서 · 너비는 주문 탭과 같다(상태가 번호 바로 다음, 품목은 금액 앞, QA 107).
+    // 파일 이름이 없으면 품목 수로 알아보게 한다
     expect(
       within(table)
         .getAllByRole('columnheader')
         .map((cell) => cell.textContent),
     ).toEqual([
       '견적번호',
-      '파일 이름',
       '상태',
       '생성일',
       '주문 기한',
@@ -127,7 +127,7 @@ describe('QuoteHistory', () => {
     ]);
 
     const quoted = rowOf(table, 'Q-QUOTED');
-    expect(quoted.textContent).toContain('3건');
+    expect(quoted.textContent).toContain('품목 3건');
     // 견적번호 링크가 줄 전체를 덮는다. 할 일 버튼은 그 위에 둔다
     expect(quoted.className).toContain('relative');
     expect(
@@ -135,8 +135,8 @@ describe('QuoteHistory', () => {
     ).toContain('after:inset-0');
     expect(quoted.textContent).toContain('2026-10-12');
     expect(quoted.textContent).not.toContain('15:10');
-    // 차수는 칸 없이 2번째부터 번호 아래에 (S15P31D110-351)
-    expect(quoted.textContent).toContain('2번째 견적');
+    // 차수('2번째 견적')는 목록에 쓰지 않는다 (QA 109)
+    expect(quoted.textContent).not.toContain('번째');
     expect(quoted.textContent).toContain('57,970원');
     expect(quoted.textContent).toContain('주문 가능');
     // 유효기간은 남은 날만, 날짜는 마우스를 올리거나 화면 읽기 프로그램으로
@@ -155,7 +155,8 @@ describe('QuoteHistory', () => {
       within(draft).getByRole('link', { name: 'Q-DRAFT' }).getAttribute('href'),
     ).toBe('/quotes/Q-DRAFT/edit');
     expect(within(draft).getAllByRole('link')).toHaveLength(1);
-    expect(within(draft).getAllByText('없음')).toHaveLength(3);
+    // 주문 기한 · 금액 칸이 비어 있다(파일 이름 칸은 품목 칸으로 합쳤다, QA 113)
+    expect(within(draft).getAllByText('없음')).toHaveLength(2);
     expect(draft.textContent).not.toContain('번째');
 
     // 할 일이 없는 견적(검토 중 · 주문 완료)은 버튼 없이 견적번호로만 연다
@@ -166,24 +167,15 @@ describe('QuoteHistory', () => {
     const expired = rowOf(table, 'Q-EXPIRED');
     expect(expired.textContent).toContain('2026-10-15');
     expect(expired.textContent).not.toContain('준비 중');
-    // 기간이 지난 견적은 새 견적 받기로 견적 시작에 간다 (S15P31D110-351)
-    expect(
-      within(expired)
-        .getByRole('link', { name: 'Q-EXPIRED 새 견적 받기' })
-        .getAttribute('href'),
-    ).toBe('/quote/new');
+    // 기간이 지난 견적에도 '새 견적 받기' 버튼을 두지 않는다 (QA 후속 2026-11-13)
+    expect(within(expired).getAllByRole('link')).toHaveLength(1);
+    expect(document.body.textContent).not.toContain('새 견적 받기');
     // 누르는 버튼은 버릴 수 있는 견적(주문 가능 · 작성 중 · 만료)의 휴지통뿐이다. 검토 중 · 주문함은 없다 (docs/ui-rules.md 2.17)
     expect(
       within(table)
         .queryAllByRole('button')
         .map((button) => button.getAttribute('aria-label')),
     ).toEqual(['Q-QUOTED 삭제', 'Q-DRAFT 삭제', 'Q-EXPIRED 삭제']);
-    // 만료 줄의 휴지통은 할 일 칸 '새 견적 받기' 오른쪽
-    expect(
-      [
-        ...within(expired).getAllByRole('link').at(-1)!.parentElement!.children,
-      ].map((el) => el.getAttribute('aria-label') ?? el.textContent),
-    ).toEqual(['Q-EXPIRED 새 견적 받기', 'Q-EXPIRED 삭제']);
 
     // 끝난 견적(주문 완료 · 만료)은 줄 전체를 흐리게
     const done = rowOf(table, 'Q-DONE 주문 ORD-261020-0003');
@@ -198,12 +190,13 @@ describe('QuoteHistory', () => {
         .getAttribute('href'),
     ).toBe('/orders/ORD-261020-0003');
     expect(quoted.textContent).not.toContain('주문 ORD');
-    // 휴대폰 카드도 주문번호를 보이고 카드 전체가 주문으로 연다. 품목 수는 날짜 옆
+    // 휴대폰 카드도 주문번호를 보이고 카드 전체가 주문으로 연다. 품목은 번호 아래 한 줄
     const doneCard = within(
       screen.getByRole('list', { name: '견적 목록' }),
     ).getAllByRole('listitem')[4];
-    expect(doneCard.textContent).toContain('2026-10-12 · 품목 3건');
-    expect(doneCard.textContent).not.toContain('1번째');
+    expect(doneCard.textContent).toContain('품목 3건');
+    expect(doneCard.textContent).toContain('2026-10-12');
+    expect(doneCard.textContent).not.toContain('번째');
     expect(doneCard.textContent).toContain('주문 ORD-261020-0003');
     expect(
       within(doneCard)
@@ -603,12 +596,9 @@ describe('QuoteHistory 주문 가능 · 만료 · 견적 불가 견적 버리기
     expect(trashes(screen.getByRole('list', { name: '견적 목록' }))).toEqual(
       expected,
     );
-    // 견적 불가 줄도 '새 견적 받기' 오른쪽에 휴지통
+    // 견적 불가 줄도 휴지통만 둔다
     const rejected = rowOf(table, 'Q-REJECTED');
-    expect(
-      within(rejected).getByRole('link', { name: 'Q-REJECTED 새 견적 받기' })
-        .nextElementSibling,
-    ).toBe(within(rejected).getByRole('button', { name: 'Q-REJECTED 삭제' }));
+    expect(within(rejected).queryAllByRole('link')).toHaveLength(1);
   });
 
   it('주문 가능 견적을 버리면 확인 창에 금액을 함께 보이고, 지운 뒤 목록을 다시 부른다', async () => {
@@ -679,16 +669,20 @@ describe('DiscardQuoteDialog 다시 열기 (S15P31D110-300)', () => {
   });
 });
 
-it('견적번호 옆 열과 모바일 카드에 여러 파일 이름을 보인다', async () => {
+it('여러 파일이면 표 · 휴대폰 카드 모두 첫 파일 이름 외 N건 한 줄로 보인다 (QA 113)', async () => {
   backend([
     quote('Q-FILES', { fileNames: ['bracket.stl', 'housing.obj', null] }),
   ]);
   render(<QuoteHistory />);
-  const header = await screen.findByRole('columnheader', { name: '파일 이름' });
-  expect(header.previousElementSibling?.textContent).toBe('견적번호');
-  await waitFor(() =>
-    expect(
-      screen.getAllByText('bracket.stl, housing.obj, 이름 없는 파일').length,
-    ).toBeGreaterThanOrEqual(2),
-  );
+  const table = await screen.findByRole('table', { name: '견적 목록' });
+  const row = rowOf(table, 'Q-FILES');
+  // 이름을 이어 붙여 가운데를 줄이면 가운데 파일 이름이 '…'으로 사라졌다
+  expect(row.textContent).toContain('bracket.stl');
+  expect(within(row).getByText('외 2건')).toBeTruthy();
+  expect(row.textContent).not.toContain('housing.obj');
+  const card = within(
+    screen.getByRole('list', { name: '견적 목록' }),
+  ).getAllByRole('listitem')[0];
+  expect(card.textContent).toContain('bracket.stl');
+  expect(within(card).getByText('외 2건')).toBeTruthy();
 });

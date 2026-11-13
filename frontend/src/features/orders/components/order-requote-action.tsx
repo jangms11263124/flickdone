@@ -23,6 +23,7 @@ import {
   type OrderItem,
 } from '../api/order-detail-api';
 import { requoteErrorMessage } from '../utils/requote-error';
+import { applyRequoteDueDate, RequoteDueField } from './requote-due-field';
 
 function requoteError(error: unknown, items: OrderItem[]): ReactNode {
   return requoteErrorMessage(error, {
@@ -37,24 +38,23 @@ function requoteError(error: unknown, items: OrderItem[]): ReactNode {
   });
 }
 
+/**
+ * 품목 카드 맨 아래 '다시 견적 받기'. 결제 전에도 다른 상태와 같은 카드 폭 테두리 버튼이다
+ * (결제 전만 글자 버튼이라 품목 이름 줄과 어긋나 보였다, QA 100. 입금 안내는 입금 계좌 카드가 맡는다)
+ */
 export function OrderRequoteAction({
   orderNo,
   items,
-  quiet = false,
 }: Readonly<{
   orderNo: string;
   items: OrderItem[];
-  /**
-   * 결제 전 주문: 입금이 할 일이라 꽉 찬 버튼 대신 글자 버튼으로 낮춘다
-   * ('다시 견적을 받아야 결제되나'로 읽히지 않게, S15P31D110-348)
-   */
-  quiet?: boolean;
 }>) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<ReactNode>(null);
+  const [dueDate, setDueDate] = useState<string | null>(null);
   // 다시 보내면 서버에서 견적이 한 장 더 생겨 화면 이동이 끝날 때까지 잠근다.
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
@@ -68,6 +68,7 @@ export function OrderRequoteAction({
     if (next) {
       setSelected(new Set(items.map(({ itemNo }) => itemNo)));
       setError(null);
+      setDueDate(null);
     }
     setOpen(next);
   }
@@ -94,6 +95,8 @@ export function OrderRequoteAction({
         itemNos,
         controller.signal,
       );
+      if (controller.signal.aborted) return;
+      await applyRequoteDueDate(quoteNo, dueDate);
       if (!controller.signal.aborted) router.push(quoteEditPath(quoteNo));
     } catch (failure) {
       if (controller.signal.aborted) return;
@@ -106,11 +109,7 @@ export function OrderRequoteAction({
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger asChild>
-        <Button
-          variant={quiet ? 'quiet' : 'secondary'}
-          // 글자 버튼은 누를 자리(48px)는 두고 글자를 위 품목 이름과 같은 선에 맞춘다(버튼 안쪽 여백만큼 당김)
-          className={quiet ? 'justify-self-start -ms-4.5 md:-ms-5.5' : 'w-full'}
-        >
+        <Button variant="secondary" className="w-full">
           다시 견적 받기
         </Button>
       </DialogTrigger>
@@ -155,6 +154,11 @@ export function OrderRequoteAction({
           <p role="status" className="text-label text-muted-foreground">
             {itemNos.length}개 품목 선택
           </p>
+          <RequoteDueField
+            value={dueDate}
+            onChange={setDueDate}
+            disabled={pending}
+          />
           {error && (
             <p role="alert" className="text-label text-danger wrap-anywhere">
               {error}

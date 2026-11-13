@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Money } from '@/components/ui/amount';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { depositAccount, depositAccountText } from '../utils/deposit-account';
 
 // '복사했어요'를 잠깐 보인 뒤 '복사'로 되돌린다
@@ -16,7 +17,17 @@ type CopyState = 'idle' | 'copied' | 'failed';
  * 옅은 바탕(bg-secondary) 상자 안에 놓는 모양이다. 05-3 결제 안내와 07 결제 카드(결제 전)에 둔다.
  * 계좌는 depositAccount() 한 곳에서 읽는다
  */
-export function DepositAccountBox({ amount }: { amount?: number }) {
+export function DepositAccountBox({
+  amount,
+  onCard = false,
+}: {
+  amount?: number;
+  /**
+   * 카드 바로 안에 놓는다(07 입금 계좌 카드). 옅은 바탕 상자로 한 겹만 둔다.
+   * 기본은 옅은 바탕 상자 안에 놓는 모양이라 한 단계 진한 상자(bg-card)다 (QA 후속 2026-11-13: 07은 상자 세 겹 → 두 겹)
+   */
+  onCard?: boolean;
+}) {
   const account = depositAccount();
   const [copy, setCopy] = useState<CopyState>('idle');
   const numberRef = useRef<HTMLSpanElement>(null);
@@ -50,7 +61,12 @@ export function DepositAccountBox({ amount }: { amount?: number }) {
 
   return (
     <div className="grid gap-2">
-      <div className="grid gap-2 rounded-card bg-card px-3 py-2.5 text-label">
+      <div
+        className={cn(
+          'grid gap-2 rounded-card px-3 py-2.5 text-label',
+          onCard ? 'bg-secondary' : 'bg-card',
+        )}
+      >
         <div className="flex min-w-0 items-center justify-between gap-3">
           <p className="grid min-w-0 gap-0.5">
             <span className="text-muted-foreground">
