@@ -1,5 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_MODEL_BYTES, checkModelFile, formatFileSize } from './model-file';
+import {
+  MAX_MODEL_BYTES,
+  checkModelFile,
+  formatFileSize,
+  modelDisplayName,
+} from './model-file';
+
+describe('modelDisplayName', () => {
+  it('모델 확장자만 떼고 나머지는 그대로 둔다', () => {
+    expect(modelDisplayName('bracket.stl')).toBe('bracket');
+    expect(modelDisplayName('v2.final.Stl')).toBe('v2.final');
+    expect(modelDisplayName('HOUSING.OBJ')).toBe('HOUSING');
+    expect(modelDisplayName('part.3mf')).toBe('part.3mf');
+    expect(modelDisplayName('.stl')).toBe('.stl');
+    expect(modelDisplayName('noext')).toBe('noext');
+  });
+});
 
 describe('checkModelFile', () => {
   it('STL · OBJ는 대소문자와 상관없이 통과', () => {

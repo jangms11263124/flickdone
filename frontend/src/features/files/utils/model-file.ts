@@ -4,6 +4,18 @@ export const MODEL_EXTENSIONS = ['stl', 'obj'] as const;
 /** 파일당 최대 크기. 서버 `MAX_FILE_BYTES`(100 × 1024 × 1024)와 같게 둔다 */
 export const MAX_MODEL_BYTES = 100 * 1024 * 1024;
 
+/**
+ * 미리보기 칩에 보일 이름: 모델 확장자(.stl · .obj)만 뗀다. 다른 확장자 · 확장자만인 이름('.stl')은 그대로 (2026-11-13 QA 후속)
+ */
+export function modelDisplayName(name: string) {
+  const dot = name.lastIndexOf('.');
+  if (dot <= 0) return name;
+  const ext = name.slice(dot + 1).toLowerCase();
+  return (MODEL_EXTENSIONS as readonly string[]).includes(ext)
+    ? name.slice(0, dot)
+    : name;
+}
+
 /** 파일 단위. 올릴 때 정하고 뒤에 바꿀 수 없다 (POST /files/upload-url `unit`) */
 export type LengthUnit = 'MM' | 'INCH';
 

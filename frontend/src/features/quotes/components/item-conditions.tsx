@@ -27,7 +27,7 @@ type ItemConditionsProps = {
   materials: Material[];
   finishes: Finish[];
   dueDate: string | null;
-  /** 지금 조건의 예상 납기 (합계 미리보기). 모르면 null. 희망 수령일 칸 아래에 둔다 (2026-11-13 QA 85번) */
+  /** 지금 조건의 예상 납기 (합계 미리보기). 모르면 null. 수량 칸 아래에 둔다 (2026-11-13 QA 85번) */
   expectedDueDate?: string | null;
   onChange: (patch: ItemOptionsPatch) => void;
   onDueDateChange: (date: string | null) => void;
@@ -104,16 +104,23 @@ export function ItemConditions({
           데스크톱 고정 높이 칸에서 수량이 스크롤 아래로 숨어 기본 1개로 견적을 받는 일이 없게 (docs/ui-rules.md 3.12).
           두 칸 제목이 같은 줄에 서게 위에 맞춘다 (늘이면 설명이 있는 수령일 높이에 수량 칸이 벌어진다) */}
       <div className="grid items-start gap-4 sm:grid-cols-2">
-        <QuantityField
-          key={item.itemNo}
-          value={options.quantity}
-          onCommit={(quantity) => onChange({ quantity })}
-          badge={tag('quantity')}
-          disabled={disabled}
-        />
+        {/* 예상 납기는 수량 칸 바로 아래에 둔다 (2026-11-13 QA 85번 후속, 처음엔 희망 수령일 아래) */}
+        <div className="grid gap-2">
+          <QuantityField
+            key={item.itemNo}
+            value={options.quantity}
+            onCommit={(quantity) => onChange({ quantity })}
+            badge={tag('quantity')}
+            disabled={disabled}
+          />
+          {expectedDueDate && (
+            <p className="text-label font-semibold tabular-nums">
+              예상 납기 {formatDate(expectedDueDate)}
+            </p>
+          )}
+        </div>
         <DueDateField
           value={dueDate}
-          expected={expectedDueDate}
           onCommit={onDueDateChange}
           badge={tag('requestedDueDate')}
           disabled={disabled}
@@ -173,7 +180,6 @@ function RecommendedBadge() {
 
 type DueDateFieldProps = {
   value: string | null;
-  expected: string | null;
   onCommit: (date: string | null) => void;
   /** 제목 옆 표시 ('추천') */
   badge?: ReactNode;
@@ -185,7 +191,6 @@ type DueDateFieldProps = {
  */
 function DueDateField({
   value,
-  expected,
   onCommit,
   badge,
   disabled,
@@ -198,16 +203,9 @@ function DueDateField({
       label={<>희망 수령일{badge}</>}
       // 빈칸이면 고를 날이 없을 때 비워도 되는지 알 수 없어 그때만 알린다
       description={
-        <>
-          {value === null
-            ? '비워 두면 가장 빠르게 만들어요'
-            : '실제 일정은 조건 확인 후 안내해요'}
-          {expected && (
-            <span className="mt-1 block text-label font-semibold text-foreground tabular-nums">
-              예상 납기 {formatDate(expected)}
-            </span>
-          )}
-        </>
+        value === null
+          ? '비워 두면 가장 빠르게 만들어요'
+          : '실제 일정은 조건 확인 후 안내해요'
       }
       // 고르면 바로 저장하는 칸이라 오류를 바로 읽는다 (docs/ui-rules.md 10.4)
       announceError

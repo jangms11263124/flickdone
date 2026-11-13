@@ -181,7 +181,7 @@ describe('EstimateTotal', () => {
       .forEach((hidden) => hidden.remove());
     expect(spoken?.textContent).toBe(
       '파일별 금액 · 부가세 전bracket.stl202,675원housing.obj263,025원' +
-        '부가세 전 금액100원 단위 반올림465,700원' +
+        '부가세 전 금액465,700원' +
         '최소 주문 금액 (부가세 전)470,000원' +
         '부가세 (10%)46,570원합계512,270원',
     );

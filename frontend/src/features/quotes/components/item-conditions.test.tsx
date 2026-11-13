@@ -60,9 +60,12 @@ describe('ItemConditions 안내', () => {
     expect(screen.queryByText('실제 일정은 조건 확인 후 안내해요')).toBeNull();
   });
 
-  it('예상 납기를 알면 희망 수령일 칸 아래에 보인다 (QA 85번)', () => {
+  it('예상 납기를 알면 수량 칸 아래에 보인다 (QA 85번)', () => {
     renderLongName('2026-11-20');
 
-    expect(screen.getByText(/^예상 납기 11월 20일/)).toBeTruthy();
+    const due = screen.getByText(/^예상 납기 11월 20일/);
+    // 수량 칸과 같은 묶음에 있고, 희망 수령일 칸에는 없다
+    expect(due.parentElement?.textContent).toContain('수량');
+    expect(due.parentElement?.textContent).not.toContain('희망 수령일');
   });
 });

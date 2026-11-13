@@ -38,10 +38,11 @@ describe('UploadChips', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'b.stl 빼기' }));
-    expect(document.activeElement?.textContent).toContain('c.stl');
+    // 칩에는 확장자를 뗀 이름만 보인다 (2026-11-13 QA 후속)
+    expect(document.activeElement?.textContent).toMatch(/^c\b/);
 
     fireEvent.click(screen.getByRole('button', { name: 'c.stl 빼기' }));
-    expect(document.activeElement?.textContent).toContain('a.stl');
+    expect(document.activeElement?.textContent).toMatch(/^a\b/);
   });
 
   it('칩 · 빼기는 누르는 자리 44px이고, 빼기는 고르기 버튼을 덮지 않는다', () => {

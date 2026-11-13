@@ -37,17 +37,17 @@ function renderTabs(reviewItemNos?: ReadonlySet<number>) {
 describe('FileTabs', () => {
   it('준비된 파일은 표시 없이, 아닌 파일만 상태를 보인다', () => {
     renderTabs();
-    expect(screen.getByRole('button', { name: '1.stl' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '1' })).toBeTruthy();
     expect(
-      screen.getByRole('button', { name: /^2\.stl\s*운영자 확인$/ }),
+      screen.getByRole('button', { name: /^2\s*운영자 확인$/ }),
     ).toBeTruthy();
   });
 
   it('검토 대상 품목은 준비 상태 대신 검토 대상을 쓰고 연한 경고색으로 칠한다', () => {
     renderTabs(new Set([2]));
-    const target = screen.getByRole('button', { name: /^2\.stl\s*검토 대상$/ });
+    const target = screen.getByRole('button', { name: /^2\s*검토 대상$/ });
     expect(target.closest('li')?.className).toContain('bg-warning-bg');
-    const other = screen.getByRole('button', { name: '1.stl' });
+    const other = screen.getByRole('button', { name: '1' });
     expect(other.closest('li')?.className).not.toContain('bg-warning-bg');
   });
 
@@ -66,7 +66,7 @@ describe('FileTabs', () => {
     expect(screen.queryByRole('button', { name: '1.stl 삭제' })).toBeNull();
     const remove = screen.getByRole('button', { name: '2.stl 삭제' });
     // ✕는 탭 버튼 밖(같은 탭 칸 안)에 있어 누르면 탭을 고르지 않는다
-    const tab = screen.getByRole('button', { name: /^2\.stl\s*재질 필요$/ });
+    const tab = screen.getByRole('button', { name: /^2\s*재질 필요$/ });
     expect(tab.contains(remove)).toBe(false);
     expect(tab.closest('li')?.contains(remove)).toBe(true);
     fireEvent.click(remove);

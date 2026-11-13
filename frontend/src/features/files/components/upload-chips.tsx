@@ -5,6 +5,7 @@ import { CircleAlert, LoaderCircle, X } from 'lucide-react';
 import { MiddleTruncate } from '@/components/ui/middle-truncate';
 import { revealChip, useChipStrip } from '@/shared/hooks/use-chip-strip';
 import { cn } from '@/lib/utils';
+import { modelDisplayName } from '../utils/model-file';
 import { isProblem, isUploading, type UploadItem } from '../utils/upload-items';
 
 type UploadChipsProps = {
@@ -123,7 +124,8 @@ export function UploadChips({
                 />
               )}
               <span className="min-w-0 font-mono">
-                <MiddleTruncate text={item.name} />
+                {/* 확장자(.stl · .obj)는 떼고 이름만 보인다 (2026-11-13 QA 후속) */}
+                <MiddleTruncate text={modelDisplayName(item.name)} />
               </span>
               {item.status === 'sending' && (
                 // 진행률은 눈으로만(바뀔 때마다 읽으면 시끄럽다). 화면 읽기는 '올리는 중'을 읽는다

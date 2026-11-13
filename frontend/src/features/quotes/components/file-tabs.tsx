@@ -6,6 +6,7 @@ import { Badge, type BadgeTone } from '@/components/ui/badge';
 import { ProgressMark } from '@/features/model-jobs/components/progress-mark';
 import { Button } from '@/components/ui/button';
 import { MiddleTruncate } from '@/components/ui/middle-truncate';
+import { modelDisplayName } from '@/features/files/utils/model-file';
 import { cn } from '@/lib/utils';
 import { revealChip, useChipStrip } from '@/shared/hooks/use-chip-strip';
 import type { DraftQuoteItem } from '../api/quotes-api';
@@ -122,7 +123,11 @@ export function FileTabs({
                 onClick={() => onSelect(item.itemNo)}
                 className={cn(chipButtonClassName, tabPadding)}
               >
-                <MiddleTruncate text={item.file.name} className="font-mono" />
+                {/* 확장자(.stl · .obj)는 떼고 이름만 보인다 (2026-11-13 QA 후속) */}
+                <MiddleTruncate
+                  text={modelDisplayName(item.file.name)}
+                  className="font-mono"
+                />
                 {label && (
                   <Badge tone={label.tone} icon={null}>
                     {label.text}

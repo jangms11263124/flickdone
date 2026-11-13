@@ -538,7 +538,7 @@ describe('QuoteEdit 모델 준비로 돌아가기 (QA 72번)', () => {
     ).toBeTruthy();
     expect(
       within(screen.getByRole('list', { name: '올린 파일' })).getByText(
-        quote.items[0].file.name,
+        'bracket',
       ),
     ).toBeTruthy();
     // 오른쪽은 첫 화면처럼 AI 대화로 모델을 만든다(잠그지 않는다). 아래 바(견적 받기)는 두지 않는다
@@ -1518,7 +1518,7 @@ describe('QuoteEdit 3D 뷰어 연결', () => {
     expect(firstFileRequests).toBeLessThanOrEqual(2);
     expect(countCalls(calls, 'GET /api/v1/files/fil_2/download-url')).toBe(0);
 
-    fireEvent.click(screen.getByRole('button', { name: /lid\.stl/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^lid/ }));
     await screen.findByTestId('connected-scene');
     expect(screen.getAllByText('10.0 × 20.0 × 30.0')).toHaveLength(1);
     expect(screen.getAllByText('원본 파일 단위: mm').length).toBeGreaterThan(0);

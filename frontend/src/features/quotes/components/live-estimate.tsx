@@ -91,7 +91,7 @@ export function EstimateTotal({
   align?: 'start' | 'end';
   /** 좁은 화면에서 이름을 금액 위에 쌓는다. 02 아래 바가 금액과 견적 받기를 한 줄에 둘 때 */
   stackPhone?: boolean;
-  /** 합계 위 예상 납기. 02는 희망 수령일 칸 아래에 두어 끈다 (2026-11-13 QA 85번) */
+  /** 합계 위 예상 납기. 02는 수량 칸 아래에 두어 끈다 (2026-11-13 QA 85번) */
   showDue?: boolean;
   /** 아래 바 안 자리 (넓은 화면의 줄 · 칸) */
   className?: string;
