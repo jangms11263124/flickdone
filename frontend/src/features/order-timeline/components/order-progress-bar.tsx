@@ -3,7 +3,8 @@ import type { ProgressStep } from '../utils/order-progress';
 
 /**
  * 07 진행 상황 바 (QA 후속 2026-11-13): 다섯 단계를 가로 한 줄 동그라미로 두고 지금 단계에 표시한다.
- * 지난 단계는 채운 원, 지금 단계는 테두리 + 가운데 점과 '현재', 남은 단계는 빈 원이다.
+ * 지난 단계는 채운 원, 지금 단계는 테두리 + 가운데 점과 굵은 이름, 남은 단계는 빈 원이다.
+ * 지금 단계 아래 '현재' 글자는 원 모양 · 굵은 이름과 같은 말이라 뺐다(QA 후속 2026-11-13). 화면 읽기에는 '지금 단계'로 읽힌다.
  * 원 사이 선은 지나온 만큼 파랗다. 휴대폰에서도 다섯 칸이 한 줄에 들도록 이름은 두 줄까지 접힌다
  */
 export function OrderProgressBar({ steps }: { steps: ProgressStep[] }) {
@@ -47,8 +48,9 @@ export function OrderProgressBar({ steps }: { steps: ProgressStep[] }) {
           </span>
           <span
             className={cn(
-              // 좁으면 '주문서 / 확인 중'처럼 고르게 두 줄로(한 글자만 남지 않게)
-              'text-caption text-balance break-keep md:text-label',
+              // 좁으면 '주문서 / 확인 중'처럼 고르게 두 줄로(한 글자만 남지 않게).
+              // 휴대폰은 이름 칸을 늘 두 줄 높이로 둬 아래 날짜가 칸마다 같은 줄에 선다(QA 후속 2026-11-13)
+              'min-h-[2lh] text-caption text-balance break-keep md:min-h-0 md:text-label',
               step.state === 'current' && 'font-semibold text-foreground',
               step.state === 'done' && 'text-foreground',
               step.state === 'upcoming' && 'text-muted-foreground',
@@ -63,14 +65,6 @@ export function OrderProgressBar({ steps }: { steps: ProgressStep[] }) {
                   : ' 남은 단계'}
             </span>
           </span>
-          {step.state === 'current' && (
-            <span
-              aria-hidden="true"
-              className="text-caption font-semibold text-primary"
-            >
-              현재
-            </span>
-          )}
           {step.date && (
             <span className="text-caption text-muted-foreground tabular-nums">
               {step.date}

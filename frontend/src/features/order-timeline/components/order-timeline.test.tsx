@@ -185,7 +185,9 @@ describe('주문 상태 타임라인 (고객)', () => {
     const current = timelineItems().find(
       (item) => item.getAttribute('aria-current') === 'step',
     );
-    expect(current?.textContent).toContain('현재');
+    // 지금 단계는 원 모양 · 굵은 이름으로 알리고 '현재' 글자는 두지 않는다 (QA 후속 2026-11-13)
+    expect(current?.textContent).toContain('제작 중 지금 단계');
+    expect(current?.textContent).not.toContain('현재');
     // 칸 이름은 다섯 단계 이름 그대로라 목록 칩 이름을 빌리지 않는다
     expect(document.body.textContent).not.toContain('지금 이름');
     cleanup();
