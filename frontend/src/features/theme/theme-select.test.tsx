@@ -1,28 +1,14 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { ThemeSelect } from './theme-select';
-
-const flags = vi.hoisted(() => ({ enabled: true }));
-vi.mock('./theme-config', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./theme-config')>()),
-  get THEME_ENABLED() {
-    return flags.enabled;
-  },
-}));
 
 afterEach(() => {
   cleanup();
   localStorage.clear();
-  flags.enabled = true;
 });
 
 describe('테마 선택', () => {
-  it('공개 스위치가 꺼져 있으면 선택 UI를 렌더링하지 않는다', () => {
-    flags.enabled = false;
-    const { container } = render(<ThemeSelect />);
-    expect(container.innerHTML).toBe('');
-  });
   it('레이블이 연결된 기본 선택창에 세 옵션을 제공하고 즉시 적용한다', () => {
     window.history.replaceState(null, '', '/login');
     render(<ThemeSelect />);

@@ -8,10 +8,6 @@ import { ThemeSelect } from './theme-select';
 
 const nav = vi.hoisted(() => ({ pathname: '/login' }));
 vi.mock('next/navigation', () => ({ usePathname: () => nav.pathname }));
-vi.mock('./theme-config', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./theme-config')>()),
-  THEME_ENABLED: true,
-}));
 
 afterEach(() => {
   cleanup();
