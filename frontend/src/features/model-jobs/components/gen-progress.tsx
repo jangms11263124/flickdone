@@ -8,7 +8,6 @@ import {
   stepProgress,
   typicalDuration,
 } from '../utils/job-progress';
-import { GenSteps } from './gen-steps';
 import { JobCard, JobCardActions } from './job-card';
 
 /**
@@ -55,7 +54,6 @@ export function GenProgress({
         ) : undefined
       }
     >
-      <GenSteps steps={steps} />
       <div className="grid gap-1.5">
         <div
           aria-hidden="true"

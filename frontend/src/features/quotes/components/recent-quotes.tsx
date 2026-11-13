@@ -294,6 +294,7 @@ function RecentQuoteCard({
   const expiry = validity && recentExpiryText(validity);
   const discardable = isDiscardableQuote(status) && onDiscard;
   const total = quote.totalWithVat;
+  const firstFile = quote.fileNames?.[0];
 
   return (
     // 넓은 화면은 세 장, 휴대폰은 한 장(90%)과 다음 장 끝이 보이는 폭 (gap 8px). 안 칸 사이도 8px.
@@ -310,6 +311,16 @@ function RecentQuoteCard({
           </Link>
           <QuoteStatusBadge status={status} className="text-label" />
         </p>
+        {firstFile && (
+          <p className="flex min-w-0 gap-1 text-label">
+            <span className="truncate" title={firstFile}>
+              {firstFile}
+            </span>
+            {quote.itemsCount > 1 && (
+              <span className="shrink-0">외 {quote.itemsCount - 1}개</span>
+            )}
+          </p>
+        )}
         <p className="flex flex-wrap items-center gap-x-2 text-caption text-muted-foreground">
           {note}
           {validity && expiry && (

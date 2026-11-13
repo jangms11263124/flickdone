@@ -54,6 +54,26 @@ const cardOf = (quoteNo: string) => {
 };
 
 describe('RecentQuotes', () => {
+  it('여러 파일은 첫 파일 이름과 나머지 개수를 보인다', () => {
+    render(
+      <RecentQuotes
+        loadedAt={NOW}
+        quotes={[
+          quote('Q-MANY', {
+            fileNames: ['bracket.stl', 'housing.obj'],
+            itemsCount: 2,
+          }),
+          quote('Q-ONE', { fileNames: ['single.stl'], itemsCount: 1 }),
+        ]}
+      />,
+    );
+    expand();
+    expect(within(cardOf('Q-MANY')).getByText('bracket.stl')).toBeTruthy();
+    expect(within(cardOf('Q-MANY')).getByText('외 1개')).toBeTruthy();
+    expect(screen.queryByText('housing.obj')).toBeNull();
+    expect(within(cardOf('Q-ONE')).getByText('single.stl')).toBeTruthy();
+    expect(cardOf('Q-ONE').textContent).not.toContain('외 0개');
+  });
   it('처음엔 접은 한 줄(가장 급한 유효기간), 누르면 모든 견적과 전체 보기를 펼친다', () => {
     render(
       <RecentQuotes

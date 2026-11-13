@@ -90,7 +90,7 @@ const composer = () =>
   }) as HTMLTextAreaElement;
 const log = () => screen.getByRole('log', { name: 'AI 대화' });
 // 고른 탭의 패널 (AI 대화 탭이면 인사 · 최근 견적 · 대화 목록)
-const panel = () => screen.getByRole('tabpanel');
+const panel = () => screen.getByRole('region', { name: 'AI 대화 내용' });
 
 // 최근 견적이 없는 회원 고객으로 로그인 (말로 만들기를 쓸 수 있다)
 function customer() {
@@ -149,17 +149,8 @@ describe('QuoteStart', () => {
       .querySelector('[aria-current="step"]');
     expect(current?.textContent).toContain('모델 준비');
 
-    expect(
-      screen
-        .getByRole('tab', { name: /AI 대화/ })
-        .getAttribute('aria-selected'),
-    ).toBe('true');
+    expect(screen.queryByRole('tab')).toBeNull();
     const greeting = within(panel()).getByText('대화로도 만들 수 있어요');
-    // 반짝이는 AI 대화 탭에만 두고 카드 제목에는 되풀이하지 않는다 (5장 19번)
-    expect(greeting.parentElement?.querySelector('svg')).toBeNull();
-    expect(
-      screen.getByRole('tab', { name: /AI 대화/ }).querySelector('svg'),
-    ).toBeTruthy();
     // 인사는 처음부터 있는 안내라 새 메시지 알림 영역(log)에 넣지 않는다
     expect(within(log()).queryByText('대화로도 만들 수 있어요')).toBeNull();
     // 인사는 가운데 흐린 글 두 줄만, 치수 안내 문장은 두지 않는다 (S15P31D110-370)
@@ -226,32 +217,17 @@ describe('QuoteStart', () => {
     expect(screen.queryByRole('button', { name: '대화로 만들기' })).toBeNull();
   });
 
-  it('비회원도 파일을 올리면 조건 글을 쓸 수 있고, 제작 조건으로 넘어가면 이 글로 채운다고 답한다', () => {
+  it('비회원은 파일을 올린 뒤에도 대화가 잠기고 파일 견적은 계속할 수 있다', () => {
     const calls = fakeBackend({});
     uploads.items = [DONE];
     const { container } = render(<QuoteStart />);
-    // 파일을 올리면 덮개를 걷는다
-    expect(screen.queryByText('대화로 만들려면 로그인해주세요')).toBeNull();
-    expect(container.querySelector('[inert]')).toBeNull();
-    expect(composer().disabled).toBe(false);
-    expect(composer().placeholder).toBe('원하는 조건을 적어주세요');
+    expect(screen.getByText('대화로 만들려면 로그인해주세요')).toBeTruthy();
+    expect(container.querySelector('[inert]')?.contains(composer())).toBe(true);
+    expect(composer().disabled).toBe(true);
     expect(
-      within(screen.getByRole('group', { name: '눌러서 채우기' }))
-        .getAllByRole('button')
-        .map((chip) => chip.textContent),
-    ).toEqual(['“흰색으로 5개”', '“다음 주 금요일까지”']);
-    sendText('흰색으로 5개');
-
-    expect(composer().value).toBe('');
-    expect(within(log()).getByText('흰색으로 5개')).toBeTruthy();
-    expect(
-      within(log()).getByText('제작 조건으로 넘어가면 이 글로 채워드려요'),
+      screen.getByRole('button', { name: '제작 조건 고르기' }),
     ).toBeTruthy();
-    // 대화가 시작되면 가운데 인사 · 예시를 없앤다 (S15P31D110-370)
-    expect(within(panel()).queryByText(/제작 조건 화면에서 AI가/)).toBeNull();
-    // 작업 API는 회원 고객만 써서 대화로 만들기를 부르지 않는다
     expect(calls).toHaveLength(0);
-    expect(screen.queryByRole('group', { name: '눌러서 채우기' })).toBeNull();
   });
 
   it('말로 만들기 글을 읽지 못하면 보낸 글을 입력창에 되돌린다(그사이 쓴 글은 뒤에) (S15P31D110-344)', async () => {
@@ -280,14 +256,8 @@ describe('QuoteStart', () => {
   it('좁은 화면의 ‘대화로 만들기’는 AI 대화 탭으로 가 입력창에 포커스를 옮긴다', () => {
     customer();
     render(<QuoteStart />);
-    fireEvent.click(screen.getByRole('tab', { name: /제작 조건/ }));
     fireEvent.click(screen.getByRole('button', { name: '대화로 만들기' }));
 
-    expect(
-      screen
-        .getByRole('tab', { name: /AI 대화/ })
-        .getAttribute('aria-selected'),
-    ).toBe('true');
     expect(document.activeElement).toBe(composer());
   });
 
@@ -407,74 +377,16 @@ describe('QuoteStart', () => {
     );
   });
 
-  it('제작 조건 탭에서 보내도 AI 대화 탭으로 돌아와 답을 보여 준다', () => {
-    uploads.items = [DONE];
+  it('모델 준비 화면에는 제작 조건 탭 없이 대화만 보인다', () => {
+    customer();
     render(<QuoteStart />);
-    fireEvent.click(screen.getByRole('tab', { name: '제작 조건' }));
-    fireEvent.change(composer(), { target: { value: '금요일까지' } });
-    fireEvent.keyDown(composer(), { key: 'Enter' });
-
-    expect(
-      screen
-        .getByRole('tab', { name: /AI 대화/ })
-        .getAttribute('aria-selected'),
-    ).toBe('true');
-    expect(within(log()).getByText('금요일까지')).toBeTruthy();
-  });
-
-  it('데스크톱에서 AI 대화 탭을 마우스로 누르면 입력창으로 포커스를 옮긴다 (처음 열 때 · 키보드 · 터치 화면은 그대로)', () => {
-    let fine = true;
-    vi.stubGlobal('matchMedia', (query: string) => ({
-      matches: query === '(pointer: fine)' ? fine : false,
-    }));
-    try {
-      customer();
-      render(<QuoteStart />);
-      const chatTab = screen.getByRole('tab', { name: /AI 대화/ });
-      expect(document.activeElement).not.toBe(composer());
-
-      // 키보드로 고르면(Enter · Space, detail 0) 탭에 둔다
-      chatTab.focus();
-      fireEvent.click(chatTab, { detail: 0 });
-      expect(document.activeElement).toBe(chatTab);
-      // 제작 조건 탭을 눌러도 옮기지 않는다
-      const conditionsTab = screen.getByRole('tab', { name: '제작 조건' });
-      fireEvent.click(conditionsTab, { detail: 1 });
-      expect(document.activeElement).not.toBe(composer());
-
-      fireEvent.click(chatTab, { detail: 1 });
-      expect(document.activeElement).toBe(composer());
-
-      // 터치 화면은 화면 키보드가 대화를 가리므로 옮기지 않는다
-      fine = false;
-      conditionsTab.focus();
-      fireEvent.click(chatTab, { detail: 1 });
-      expect(document.activeElement).not.toBe(composer());
-    } finally {
-      vi.unstubAllGlobals();
-    }
-  });
-
-  it('모델이 없을 때 제작 조건 탭은 채울 네 가지를 미리 보여 준다', () => {
-    render(<QuoteStart />);
-    fireEvent.click(screen.getByRole('tab', { name: '제작 조건' }));
-    const conditions = panel();
-
-    expect(
-      within(conditions).getByRole('heading', {
-        name: '모델이 생기면 AI가 채워드려요',
-      }),
-    ).toBeTruthy();
-    expect(
-      within(conditions)
-        .getAllByRole('listitem')
-        .map((item) => item.querySelector('p')?.textContent),
-    ).toEqual(['재질', '수량', '후처리', '희망 수령일']);
-    // 'AI가 채워요'는 제목에만 두고 줄마다 되풀이하지 않는다 (5장 37번)
-    expect(within(conditions).queryByText('AI가 채워요')).toBeNull();
+    expect(screen.queryByRole('tab')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'AI 대화' })).toBeTruthy();
+    expect(screen.queryByText('모델이 생기면 AI가 채워드려요')).toBeNull();
   });
 
   it('파일을 올린 뒤 보낸 글을 요청 글로 넘겨 견적을 만들고 제작 조건으로 간다', async () => {
+    customer();
     const calls = fakeBackend({
       'POST /api/v1/quotes': () => json(201, { quoteNo: 'Q-261103-0001' }),
     });
@@ -499,6 +411,7 @@ describe('QuoteStart', () => {
   });
 
   it('보내지 않고 입력창에 남은 글도 요청 글로 넘긴다 (다음 화면으로 넘어가면 사라지므로)', async () => {
+    customer();
     const calls = fakeBackend({
       'POST /api/v1/quotes': () => json(201, { quoteNo: 'Q-3' }),
     });
@@ -642,13 +555,6 @@ describe('QuoteStart', () => {
     expect(
       within(log()).getByText('제작 조건으로 넘어가면 이 글로 채워드려요'),
     ).toBeTruthy();
-
-    fireEvent.click(screen.getByRole('tab', { name: '제작 조건' }));
-    expect(
-      within(panel()).getByRole('heading', {
-        name: '제작 조건으로 넘어가면 AI가 채워드려요',
-      }),
-    ).toBeTruthy();
   });
 
   it('견적을 만드는 동안 다음 버튼을 처리 중으로 두고, 실패하면 다시 시도로 포커스를 옮긴다 (S15P31D110-344)', async () => {
@@ -716,6 +622,7 @@ describe('QuoteStart', () => {
   });
 
   it('보낸 글이 없으면 대화를 내리지 않고, 글을 보내면 맨 아래로 내린다', () => {
+    customer();
     // jsdom은 스크롤하지 않아 scrollTop에 값을 넣는지만 본다
     const scrolled = vi.fn();
     Object.defineProperty(HTMLElement.prototype, 'scrollTop', {
