@@ -283,7 +283,8 @@ function ConditionChangeContent({
       // 재질 카드 4열이 이름에 맞는 폭. 화면 폭(max-w-content)까지 늘이면 카드가 비어 보이고 대화상자가 길어진다
       className="max-w-4xl"
     >
-      <DialogHeader>
+      {/* 아래 '취소'가 같은 일을 하므로 오른쪽 위 X는 두지 않는다 (Esc · 바깥 눌러 닫기는 그대로) */}
+      <DialogHeader showCloseButton={false}>
         <DialogTitle>조건 바꾸기</DialogTitle>
         <DialogDescription>바꾸면 금액을 바로 다시 계산해요</DialogDescription>
       </DialogHeader>

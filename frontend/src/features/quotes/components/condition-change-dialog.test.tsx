@@ -548,6 +548,14 @@ describe('조건 바꾸기 대화상자 (05-2)', () => {
     expect(tab(reopened, '02 part-2.stl')).toBeTruthy();
   });
 
+  it('오른쪽 위 X 없이 아래 취소 버튼으로 닫는다', async () => {
+    backend(twoItems());
+    const dialog = await openDialog();
+
+    expect(within(dialog).queryByRole('button', { name: '닫기' })).toBeNull();
+    expect(within(dialog).getByRole('button', { name: '취소' })).toBeTruthy();
+  });
+
   it('바꾼 게 없으면 묻지 않고 바로 닫는다', async () => {
     backend(twoItems());
     const dialog = await openDialog();
