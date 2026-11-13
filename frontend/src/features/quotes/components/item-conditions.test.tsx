@@ -69,8 +69,10 @@ describe('ItemConditions 안내', () => {
     expect(described.join(' ')).toContain(due.textContent);
   });
 
-  it('희망 수령일은 수량 아래 줄에 둔다 (나란히 두지 않음, QA 85번 후속)', () => {
+  it('희망 수령일을 위, 수량을 그 아래 줄에 둔다 (나란히 두지 않음, QA 85번 후속)', () => {
     const { container } = renderLongName();
     expect(container.querySelector('.sm\\:grid-cols-2')).toBeNull();
+    const text = container.textContent ?? '';
+    expect(text.indexOf('희망 수령일')).toBeLessThan(text.indexOf('수량'));
   });
 });

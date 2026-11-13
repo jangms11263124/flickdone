@@ -100,21 +100,21 @@ export function ItemConditions({
         layout={phone ? 'rows' : 'chips'}
       />
 
-      {/* 꼭 정할 수량 · 희망 수령일을 재질 바로 아래에 둔다. 고르지 않아도 되는 후처리(세척 · 경화는 기본)는 그 아래.
+      {/* 꼭 정할 희망 수령일 · 수량을 재질 바로 아래에 둔다. 고르지 않아도 되는 후처리(세척 · 경화는 기본)는 그 아래.
           데스크톱 고정 높이 칸에서 수량이 스크롤 아래로 숨어 기본 1개로 견적을 받는 일이 없게 (docs/ui-rules.md 3.12).
-          희망 수령일은 수량 아래 줄에 두고, 칸 아래에 예상 납기를 적는다 (2026-11-13 QA 85번 후속) */}
-      <QuantityField
-        key={item.itemNo}
-        value={options.quantity}
-        onCommit={(quantity) => onChange({ quantity })}
-        badge={tag('quantity')}
-        disabled={disabled}
-      />
+          희망 수령일(칸 아래 예상 납기)을 위, 수량을 그 아래 줄에 둔다 (2026-11-13 QA 85번 후속) */}
       <DueDateField
         value={dueDate}
         expected={expectedDueDate}
         onCommit={onDueDateChange}
         badge={tag('requestedDueDate')}
+        disabled={disabled}
+      />
+      <QuantityField
+        key={item.itemNo}
+        value={options.quantity}
+        onCommit={(quantity) => onChange({ quantity })}
+        badge={tag('quantity')}
         disabled={disabled}
       />
 
