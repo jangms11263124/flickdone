@@ -34,7 +34,6 @@ export function QuoteSummary({
   totalRef?: Ref<HTMLDivElement>;
 }) {
   const { summary, items } = quote;
-  const pricedCount = items.filter((item) => item.price !== null).length;
   // 경고 수는 주문할 때 동의가 필요한 것(ackRequired)만 센다. 품목 배지 · 주문 동의 체크와 같은 기준 (S15P31D110-368)
   const ackCount = (item: (typeof items)[number]) =>
     item.dfm.checks.filter((check) => check.ackRequired).length;
@@ -59,16 +58,8 @@ export function QuoteSummary({
         label={summary.partial ? '부분 합계' : '합계'}
         amount={summary.totalWithVat}
       />
-      <AmountBreakdown
-        itemsLabel={
-          summary.partial
-            ? `품목 금액 합계 (${items.length}품목 중 ${pricedCount}품목)`
-            : `품목 금액 합계 (${items.length}품목)`
-        }
-        itemsTotal={summary.itemsTotal}
-        total={summary.total}
-        vat={summary.vat}
-      />
+      {/* 견적서는 07 주문 상세처럼 품목 금액 합계 줄 없이 부가세 전 금액 · 부가세만 둔다. 품목 금액은 왼쪽 단가 내역에 있다 (2026-11-13 치형) */}
+      <AmountBreakdown total={summary.total} vat={summary.vat} />
 
       {summary.partial ? (
         <p className="text-caption text-muted-foreground">
