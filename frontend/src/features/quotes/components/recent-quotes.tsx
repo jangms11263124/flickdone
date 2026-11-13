@@ -336,7 +336,7 @@ function RecentQuoteCard({
         </p>
       </div>
       {total !== null && (
-        <p className="ml-2 shrink-0 font-bold whitespace-nowrap">
+        <p className="ml-[17px] shrink-0 font-bold whitespace-nowrap">
           <span className="sr-only">금액 </span>
           <Money amount={total} currency={quote.currency} />
         </p>
