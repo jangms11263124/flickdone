@@ -8,6 +8,7 @@ import { quoteStatusDisplay } from '@/components/status/status-display';
 import { Money } from '@/components/ui/amount';
 import { refocusWithin } from '@/lib/focus';
 import { cn } from '@/lib/utils';
+import { modelDisplayName } from '@/features/files/utils/model-file';
 import { Button } from '@/components/ui/button';
 import { chipStripMask, useStripEdges } from '@/shared/hooks/use-chip-strip';
 import type { RecentQuotes as RecentQuotesData } from '../hooks/use-recent-quotes';
@@ -294,35 +295,35 @@ function RecentQuoteCard({
   const expiry = validity && recentExpiryText(validity);
   const discardable = isDiscardableQuote(status) && onDiscard;
   const total = quote.totalWithVat;
-  const firstFile = quote.fileNames?.length
-    ? quote.fileNames[0] || '이름 없는 파일'
-    : null;
+  const firstFile = quote.fileNames?.[0];
+  const title = firstFile
+    ? modelDisplayName(firstFile)
+    : quote.itemsCount > 0
+      ? '이름 없는 파일'
+      : '파일 없는 견적';
 
   return (
     // 넓은 화면은 세 장, 휴대폰은 한 장(90%)과 다음 장 끝이 보이는 폭 (gap 8px). 안 칸 사이도 8px.
-    // 한 카드에서 견적번호가 꺾이면 줄의 모든 카드가 그 높이로 늘어난다. 휴대폰에서도 금액 6자리(128,700원) · 휴지통과 번호가 한 줄에 들어가는 폭이다
     <li className="relative flex shrink-0 basis-[90%] snap-start items-center only:basis-full gap-2 rounded-card bg-card py-2.5 pr-2 pl-3 transition-colors hover:bg-accent/60 sm:basis-[calc((100%-0.5rem)/2)] lg:basis-[calc((100%-1rem)/3)]">
       <div className="grid min-w-0 flex-1 gap-0.5">
-        <p className="flex min-w-0 flex-wrap items-center gap-x-3">
+        <p className="flex min-w-0 items-center gap-x-3">
           <Link
             href={quoteListPath(quote.quoteNo, status)}
             data-quote-link={quote.quoteNo}
-            className="font-mono font-bold tabular-nums after:absolute after:inset-0 after:rounded-card hover:text-primary"
+            className="flex min-w-0 gap-1 font-bold after:absolute after:inset-0 after:rounded-card hover:text-primary"
           >
-            {quote.quoteNo}
+            <span className="truncate" title={title}>
+              {title}
+            </span>
+            {quote.itemsCount > 1 && (
+              <>
+                {' '}
+                <span className="shrink-0">외 {quote.itemsCount - 1}개</span>
+              </>
+            )}
           </Link>
           <QuoteStatusBadge status={status} className="text-label" />
         </p>
-        {firstFile && (
-          <p className="flex min-w-0 gap-1 text-label">
-            <span className="truncate" title={firstFile}>
-              {firstFile}
-            </span>
-            {quote.itemsCount > 1 && (
-              <span className="shrink-0">외 {quote.itemsCount - 1}개</span>
-            )}
-          </p>
-        )}
         <p className="flex flex-wrap items-center gap-x-2 text-caption text-muted-foreground">
           {note}
           {validity && expiry && (
