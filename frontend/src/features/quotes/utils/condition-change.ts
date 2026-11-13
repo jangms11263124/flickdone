@@ -101,16 +101,29 @@ export function allSame(draft: ConditionDraft) {
 }
 
 /**
+ * 희망 수령일을 바꿨을 때만 요청에 싣는다. 빼면 서버가 저장된 값을, null을 보내면 희망 수령일 없이 계산한다
+ * (estimate · revisions 같은 규칙, docs/api.md 5장)
+ */
+function dueDatePatch(quote: QuoteSheet, dueDate: string | null) {
+  return dueDate === quote.requestedDueDate
+    ? {}
+    : { requestedDueDate: dueDate };
+}
+
+/**
  * 미리보기(estimate)에 보낼 값: 바꾼 품목만 보낸다. 안 보낸 품목은 서버가 견적서 조건으로 계산한다(docs/api.md 5장 estimate).
  * 적층 두께는 null(기본 두께)도 그대로 보낸다. 재질 · 수량이 빈 품목(운영자가 금액을 정한 품목 등)은 보낼 수 없어 뺀다.
- * 희망 납기는 바꾸지 않아 빼면 서버가 저장된 값으로 계산한다
+ * 희망 수령일은 바꿨을 때만 보낸다(빼면 서버가 저장된 값으로 계산한다)
  */
 export function estimateBody(
   quote: QuoteSheet,
   draft: ConditionDraft,
-): Required<Pick<EstimateRequest, 'items'>> {
+  dueDate: string | null = quote.requestedDueDate,
+): Required<Pick<EstimateRequest, 'items'>> &
+  Pick<EstimateRequest, 'requestedDueDate'> {
   const changed = changedItemNos(quote, draft);
   return {
+    ...dueDatePatch(quote, dueDate),
     items: quote.items.flatMap(({ itemNo }) => {
       const options = draft.get(itemNo);
       return changed.has(itemNo) && options?.materialCode && options.quantity
@@ -131,12 +144,13 @@ export function estimateBody(
 /**
  * 다음 차수 견적 받기(POST /revisions)에 보낼 값: 견적서의 **모든** 품목과 화면에 보이던 차수.
  * 목록에 없는 품목은 견적서에서 빠지므로 바꾸지 않은 품목도 지금 조건 그대로 넣는다. 적층 두께는 빼거나 null이면
- * 기본 두께가 되므로(저장된 두께를 이어받지 않음) 지금 값을 그대로 보낸다. 희망 납기는 빼서 저장된 값으로 둔다.
+ * 기본 두께가 되므로(저장된 두께를 이어받지 않음) 지금 값을 그대로 보낸다. 희망 수령일은 바꿨을 때만 보내고, 빼면 저장된 값으로 둔다.
  * 재질 · 수량이 빈 품목이 있으면 보낼 수 없어 null (docs/api.md 5장 revisions)
  */
 export function revisionBody(
   quote: QuoteSheet,
   draft: ConditionDraft,
+  dueDate: string | null = quote.requestedDueDate,
 ): Omit<ReviseRequest, 'acceptReview'> | null {
   const items: ReviseRequest['items'] = [];
   for (const { itemNo } of quote.items) {
@@ -150,7 +164,11 @@ export function revisionBody(
       layerHeightMm: options.layerHeightMm,
     });
   }
-  return { baseRevisionNo: quote.revisionNo, items };
+  return {
+    baseRevisionNo: quote.revisionNo,
+    ...dueDatePatch(quote, dueDate),
+    items,
+  };
 }
 
 /** 대화상자 금액 계산 상태 (useConditionEstimate) */
