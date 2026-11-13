@@ -881,6 +881,20 @@ export class QuoteIntakeService {
         .update(s.quoteItems)
         .set({ removedAt: now })
         .where(eq(s.quoteItems.id, item.id));
+      const [remaining] = await tx
+        .select({ id: s.quoteItems.id })
+        .from(s.quoteItems)
+        .where(
+          and(
+            eq(s.quoteItems.quoteId, quote.id),
+            isNull(s.quoteItems.removedAt),
+          ),
+        )
+        .limit(1);
+      if (!remaining) {
+        const discarded = await this.discardQuote(tx, quote);
+        return this.response(tx, discarded);
+      }
       const [updated] = await tx
         .update(s.quotes)
         .set({ updatedAt: now })
@@ -895,27 +909,33 @@ export class QuoteIntakeService {
       request,
       quoteNo,
       async (tx, quote) => {
-        const now = new Date();
-        await tx
-          .update(s.quotes)
-          .set({ deletedAt: now, updatedAt: now })
-          .where(eq(s.quotes.id, quote.id));
-        // 사양서는 그 견적 전용이라 함께 삭제 처리한다 (ERD 4.5). 품목 파일은 다른 견적에 다시 담을 수 있어 둔다
-        if (quote.specFileId)
-          await tx
-            .update(s.uploadedFiles)
-            .set({ deletedAt: now })
-            .where(
-              and(
-                eq(s.uploadedFiles.id, quote.specFileId),
-                isNull(s.uploadedFiles.deletedAt),
-              ),
-            );
-        // 모델을 기다리던 해석은 저장할 때 404로 롤백돼 IN_PROGRESS로 남는다. 버린 견적은 다시 해석하지 않으므로 지금 닫는다
-        await abandonPendingInterprets(tx, [quote.id]);
+        await this.discardQuote(tx, quote);
       },
       (quote) => this.discardable(quote),
     );
+  }
+  private async discardQuote(tx: Tx, quote: Quote): Promise<Quote> {
+    const now = new Date();
+    const [updated] = await tx
+      .update(s.quotes)
+      .set({ deletedAt: now, updatedAt: now })
+      .where(eq(s.quotes.id, quote.id))
+      .returning();
+    if (!updated) throw notFound();
+    // 사양서는 그 견적 전용이라 함께 삭제 처리한다 (ERD 4.5). 품목 파일은 다른 견적에 다시 담을 수 있어 둔다
+    if (quote.specFileId)
+      await tx
+        .update(s.uploadedFiles)
+        .set({ deletedAt: now })
+        .where(
+          and(
+            eq(s.uploadedFiles.id, quote.specFileId),
+            isNull(s.uploadedFiles.deletedAt),
+          ),
+        );
+    // 모델을 기다리던 해석은 저장할 때 404로 롤백돼 IN_PROGRESS로 남는다. 버린 견적은 다시 해석하지 않으므로 지금 닫는다
+    await abandonPendingInterprets(tx, [quote.id]);
+    return updated;
   }
   async patchItem(
     request: Request,

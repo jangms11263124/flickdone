@@ -1,7 +1,6 @@
 'use client';
 
 import {
-  useId,
   useEffect,
   useRef,
   useState,
@@ -11,7 +10,7 @@ import {
 } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { ChevronDown, ArrowRight } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { ChatComposer } from '@/components/chat/chat-composer';
 import { ChatLog } from '@/components/chat/chat-log';
 import { ChatCard, ChatNote } from '@/components/chat/chat-message';
@@ -58,7 +57,6 @@ import {
 import { hasKeyring } from '@/features/model-jobs/utils/model-versions';
 import { FileModelViewer } from '@/features/model-viewer/components/file-model-viewer';
 import { cn } from '@/lib/utils';
-import { PHONE_QUERY, useMediaQuery } from '@/shared/hooks/use-media-query';
 import {
   fetchFinishes,
   fetchMaterials,
@@ -92,7 +90,6 @@ import {
   DUE_KEY,
   MAX_INTERPRET_TEXT,
   editedKeys,
-  isStillApplied,
   textAskPlaceholder,
 } from '../utils/interpret';
 import { copyableOptions, sameOptions } from '../utils/item-options';
@@ -136,7 +133,7 @@ const DEFAULT_QUANTITY = 1;
 
 /**
  * 02 모델 준비 · 제작 조건 (F1-06, F2-01, F1-04는 P1, 와이어프레임 v1.1 QuoteNew · QuoteNewConditions).
- * 왼쪽은 모델 미리보기, 오른쪽은 'AI 대화 / 제작 조건' 탭과 탭 아래 입력창 하나.
+ * 왼쪽은 모델 미리보기, 오른쪽은 제작 조건과 그 아래 대화 입력창.
  * 입력창에 쓴 글은 AI가 읽어 조건을 바로 채우고(되돌릴 수 있음), 애매한 것은 대화에서 되묻는다(F1-03 · F1-05, docs/screens.md 5장 46 · 47번).
  * 첫 화면에서 쓴 글은 파일 분석이 끝나면 한 번 읽는다(5장 37번). 파일마다 조건을 고르면 바로 저장하고,
  * 모든 파일이 준비되면 조건을 바꿀 때마다 예상 금액을 다시 계산해 보이고(F2-06), 견적 받기(finalize) → 견적서(/quotes/[quoteNo])로 간다.
@@ -244,9 +241,6 @@ function QuoteEditBody({
   const [catalogError, setCatalogError] = useState(false);
   const [catalogAttempt, setCatalogAttempt] = useState(0);
   const [selectedNo, setSelectedNo] = useState<number>();
-  // 휴대폰에서 제작 조건 탭 맨 위 원문을 펼쳤다 (docs/screens.md 5장 59번)
-  const [sourceOpen, setSourceOpen] = useState(false);
-  const sourceId = useId();
   // 휴대폰 재질 줄에서 받은 금액. 품목을 바꿔 조건 칸이 다시 그려져도 같은 조건은 다시 부르지 않는다 (docs/screens.md 5장 60번)
   const [materialPrices] = useState<MaterialPriceCache>(() => new Map());
   // 첫 화면에서 고른 단위를 이어 쓴다 (docs/screens.md 5장 36번)
@@ -299,7 +293,6 @@ function QuoteEditBody({
     },
   });
   const flow = gen.flow;
-  const phone = useMediaQuery(PHONE_QUERY);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -353,10 +346,10 @@ function QuoteEditBody({
   const genState = genChip
     ? genStatus(flow.state, genJob, flow.versions, genName)
     : null;
-  // 그 모델과 결과 카드가 보이는 동안(넓은 화면은 AI 대화 탭, 휴대폰은 모델 칸이 늘 보임)은 '다 만들었어요' 알림을 띄우지 않는다
+  // 그 모델과 결과 카드가 보이는 동안은 '다 만들었어요' 알림을 띄우지 않는다
   const done = useDoneNotice({
     versions: flow.versions,
-    viewing: genView && (phone || (chosenTab ?? 'chat') === 'chat'),
+    viewing: genView,
   });
   const {
     analyses,
@@ -631,24 +624,18 @@ function QuoteEditBody({
       : 'conditions');
   // AI가 이 화면에서 채운 값 (새로고침 뒤에는 무엇을 채웠는지 남지 않는다)
   const filled = ai.restored ? null : ai.applied;
-  const filledShown = filled !== null && isStillApplied(filled, quote);
-  // 원문: 이 화면에서 마지막으로 보낸 글, 없으면 첫 화면에서 쓴 글
-  const sourceText = chat.lastText ?? (quote.requestText?.trim() || null);
   const unanswered = chat.asks.filter((ask) => ask.answer === null).length;
   // 회차 한도면 서버가 AI를 부르지 않아 더 보내도 소용없어 입력창을 막는다.
   // 한 번 남으면 글을 쓰는 자리(입력창 아래)에서 미리 알린다 (docs/screens.md 5장 49번)
   let composerHint: string | undefined;
-  // 입력창은 AI 대화 탭에만 있어(제작 조건 탭에는 두지 않는다) 조건 칸은 옆 탭이라고 알린다
+  // 대화 한도를 쓰면 위의 제작 조건을 직접 고르도록 안내한다
   if (ai.limitReached) {
-    composerHint = '조건은 ‘제작 조건’ 탭에서 골라주세요';
+    composerHint = '위에서 제작 조건을 골라주세요';
   } else if (ai.roundsLeft === 1)
     composerHint = '한 번 더 보낼 수 있어요. 남은 조건을 모두 적어주세요';
-  // AI 대화 탭에 글로만 답할 물음이 하나 남으면 입력창 안 글을 그 물음으로 바꾼다 (docs/screens.md 5장 104번)
+  // 글로 답할 물음이 하나 남으면 입력창 안 글을 그 물음으로 바꾼다
   const askPlaceholder =
-    tab === 'chat' &&
-    !ai.limitReached &&
-    !ai.interpreting &&
-    chat.pending === null
+    !ai.limitReached && !ai.interpreting && chat.pending === null
       ? textAskPlaceholder(chat.asks)
       : null;
   const goNext = () => {
@@ -699,7 +686,7 @@ function QuoteEditBody({
       if (item.itemNo !== selected.itemNo) editItem(item, patch);
     }
   };
-  // 글은 어느 탭에서 보내도 AI 대화 탭에서 답을 본다
+  // 조건 목록 아래 대화에서 답을 본다
   const send = (text: string) => {
     setMessage('');
     setChosenTab('chat');
@@ -1036,6 +1023,7 @@ function QuoteEditBody({
         </div>
 
         <AssistantPanel
+          singleTab="conditions"
           // 휴대폰은 틀 없이 화면 끝까지 채우고 내용 높이대로 둔다 (docs/ui-rules.md 7.3). 첫 화면(QuoteStart)은 그대로.
           // 말로 만드는 칩을 보는 동안은 화면 아래 낮은 시트(40%)로 올려 모델과 대화를 함께 보이고, 손잡이로 펼친다 (docs/screens.md 5장 73번)
           className={
@@ -1057,8 +1045,6 @@ function QuoteEditBody({
           tab={tab}
           onTabChange={setChosenTab}
           composerRef={composerRef}
-          // 조건을 고르는 탭에는 입력창을 두지 않는다(고정 높이 칸에서 수량 · 수령일 · 후처리를 밀었다). 글은 바로 옆 'AI 대화' 탭에서 쓴다
-          composerOnConditions={false}
           // 답할 물음이 남으면 탭 이름 옆에 노란 점. 노랑은 고객이 할 일 색이다 (docs/ui-rules.md 5.6)
           conditionsBadge={
             unanswered > 0 && (
@@ -1076,14 +1062,14 @@ function QuoteEditBody({
               <>
                 <ChatLog
                   label="AI 대화"
+                  scrollable={false}
                   intro={
                     flow.state.step === 'idle' &&
                     flow.versions.length === 0 && (
                       <GenIntro member={member} quoteNo={quote.quoteNo} />
                     )
                   }
-                  scrollKey={`${flow.versions.length}:${flow.state.step}:${gen.accept.error ?? ''}`}
-                  className="flex-1 px-4"
+                  className="pt-4"
                 >
                   {member && (
                     <GenChat
@@ -1150,40 +1136,6 @@ function QuoteEditBody({
                   <Sentences text="AI가 요청 글을 읽고 있어요. 다 읽으면 조건을 고칠 수 있어요." />
                 )}
               </p>
-              {sourceText && (
-                // 휴대폰은 제목 줄만 두고 '원문 보기'로 펼친다. 넓은 화면은 늘 세 줄까지 보인다
-                <ChatCard
-                  title={
-                    filledShown ? 'AI가 내 글을 보고 채웠어요' : '내가 쓴 글'
-                  }
-                  aside={
-                    <Button
-                      variant="quiet"
-                      size="sm"
-                      aria-expanded={sourceOpen}
-                      aria-controls={sourceId}
-                      onClick={() => setSourceOpen((open) => !open)}
-                      className="md:hidden"
-                    >
-                      {sourceOpen ? '원문 접기' : '원문 보기'}
-                      <ChevronDown
-                        aria-hidden="true"
-                        className={cn(sourceOpen && 'rotate-180')}
-                      />
-                    </Button>
-                  }
-                >
-                  <p
-                    id={sourceId}
-                    className={cn(
-                      'line-clamp-3 whitespace-pre-wrap text-muted-foreground',
-                      sourceOpen ? 'max-md:line-clamp-none' : 'max-md:hidden',
-                    )}
-                  >
-                    {sourceText}
-                  </p>
-                </ChatCard>
-              )}
               {catalogError && (
                 <RetryAlert
                   message="재질 · 후처리 목록을 불러오지 못했어요."
@@ -1440,6 +1392,7 @@ function QuoteEditBody({
       )}
 
       <RemoveItemConfirm
+        lastItem={items.length <= 1}
         item={removing}
         pending={removePending}
         error={removeError}

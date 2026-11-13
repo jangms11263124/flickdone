@@ -5,6 +5,7 @@ import { CircleAlert, LoaderCircle, X } from 'lucide-react';
 import { MiddleTruncate } from '@/components/ui/middle-truncate';
 import { revealChip, useChipStrip } from '@/shared/hooks/use-chip-strip';
 import { cn } from '@/lib/utils';
+import { modelDisplayName } from '../utils/model-file';
 import { isProblem, isUploading, type UploadItem } from '../utils/upload-items';
 
 type UploadChipsProps = {
@@ -81,9 +82,17 @@ export function UploadChips({
       style={{ maskImage }}
     >
       {items.map((item, index) => {
+        const displayName = modelDisplayName(item.name);
         const selected = item.key === selectedKey;
         const problem = isProblem(item);
         const uploading = isUploading(item);
+        const statusText = problem
+          ? '올리지 못함'
+          : uploading
+            ? '올리는 중'
+            : item.status === 'done'
+              ? '올림'
+              : '';
         const percent = Math.round(item.progress * 100);
         return (
           <li
@@ -107,6 +116,7 @@ export function UploadChips({
                 else chipRefs.current.delete(item.key);
               }}
               aria-current={selected || undefined}
+              aria-label={`${item.name} ${statusText}`.trim()}
               onClick={() => onSelect(item.key)}
               className="flex h-full min-w-0 items-center gap-1.5 rounded-l-button pl-3 text-label hover:text-foreground"
             >
@@ -123,7 +133,7 @@ export function UploadChips({
                 />
               )}
               <span className="min-w-0 font-mono">
-                <MiddleTruncate text={item.name} />
+                <MiddleTruncate text={displayName} />
               </span>
               {item.status === 'sending' && (
                 // 진행률은 눈으로만(바뀔 때마다 읽으면 시끄럽다). 화면 읽기는 '올리는 중'을 읽는다
@@ -134,15 +144,7 @@ export function UploadChips({
                   {percent}%
                 </span>
               )}
-              <span className="sr-only">
-                {problem
-                  ? ` 올리지 못함`
-                  : uploading
-                    ? ` 올리는 중`
-                    : item.status === 'done'
-                      ? ' 올림'
-                      : ''}
-              </span>
+              <span className="sr-only">{statusText}</span>
             </button>
             <button
               type="button"

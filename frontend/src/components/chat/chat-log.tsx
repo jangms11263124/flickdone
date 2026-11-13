@@ -10,6 +10,8 @@ type ChatLogProps = {
   intro?: ReactNode;
   /** 바뀌면 맨 아래로 내린다 (보통 메시지 수) */
   scrollKey?: unknown;
+  /** 옵션 목록처럼 바깥 칸이 스크롤을 맡으면 끈다. */
+  scrollable?: boolean;
   children: ReactNode;
   className?: string;
 };
@@ -22,23 +24,29 @@ export function ChatLog({
   label,
   intro,
   scrollKey,
+  scrollable = true,
   children,
   className,
 }: Readonly<ChatLogProps>) {
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (!scrollable) return;
     const node = ref.current;
     if (node) node.scrollTop = node.scrollHeight;
-  }, [scrollKey]);
+  }, [scrollKey, scrollable]);
 
   return (
     <div
       ref={ref}
       role="region"
-      aria-label={`${label} 스크롤`}
-      tabIndex={0}
-      className={cn('flex min-h-0 flex-col overflow-y-auto', className)}
+      aria-label={`${label} ${scrollable ? '스크롤' : '기록'}`}
+      tabIndex={scrollable ? 0 : undefined}
+      className={cn(
+        'flex flex-col',
+        scrollable && 'min-h-0 overflow-y-auto',
+        className,
+      )}
     >
       <div className="grid gap-3">
         {intro}

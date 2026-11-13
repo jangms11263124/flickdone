@@ -26,7 +26,7 @@ function renderConfirm(
 
 const sizeInput = () =>
   screen.getByRole<HTMLInputElement>('spinbutton', { name: '가장 긴 변' });
-/** 크기는 라디오(30 · 40 · 60 · 직접 입력), 키링 고리 '달기'는 누름 버튼 */
+/** 크기는 라디오(크기 프리셋 · 직접 입력), 키링 고리 '달기'는 누름 버튼 */
 const pressed = (name: string) => {
   const radio = screen.queryByRole<HTMLInputElement>('radio', { name });
   if (radio) return String(radio.checked);
@@ -50,7 +50,7 @@ describe('GenConfirm', () => {
     ).toBeTruthy();
     expect(pressed('직접 입력')).toBe('true');
     expect(sizeInput().value).toBe('40');
-    for (const name of ['50mm', '100mm', '200mm', '직접 입력']) {
+    for (const name of ['50mm', '70mm', '100mm', '직접 입력']) {
       expect(screen.getByRole('radio', { name })).toBeTruthy();
     }
     expect(
@@ -79,18 +79,18 @@ describe('GenConfirm', () => {
   it('크기를 고르면 문장을 고친 값으로 다시 쓰고 값을 굵게 한다', () => {
     const { onConfirm } = renderConfirm();
 
-    fireEvent.click(screen.getByRole('radio', { name: '200mm' }));
+    fireEvent.click(screen.getByRole('radio', { name: '70mm' }));
 
-    expect(pressed('200mm')).toBe('true');
+    expect(pressed('70mm')).toBe('true');
     const line = summary(
-      '아기 고양이 피규어 · 가장 긴 변 200mm · 키링 고리(구멍 4mm)로 만들어요.',
+      '아기 고양이 피규어 · 가장 긴 변 70mm · 키링 고리(구멍 4mm)로 만들어요.',
     );
     expect(
       [...line.querySelectorAll('strong')].map((el) => el.textContent),
-    ).toEqual(['아기 고양이 피규어', '200mm', '키링 고리']);
+    ).toEqual(['아기 고양이 피규어', '70mm', '키링 고리']);
     fireEvent.click(screen.getByRole('button', { name: /이대로 만들기/ }));
     expect(onConfirm.mock.calls[0]?.[0].output).toEqual({
-      maxDimensionMm: 200,
+      maxDimensionMm: 70,
     });
   });
 
@@ -241,7 +241,7 @@ describe('GenConfirm', () => {
     const { rerender } = render(
       <GenConfirm interpretation={interpretation()} {...props} />,
     );
-    fireEvent.click(screen.getByRole('radio', { name: '200mm' }));
+    fireEvent.click(screen.getByRole('radio', { name: '70mm' }));
 
     rerender(
       <GenConfirm

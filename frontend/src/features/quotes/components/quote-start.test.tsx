@@ -600,7 +600,12 @@ describe('QuoteStart', () => {
     fireEvent.click(
       within(recentLine).getByRole('button', { name: '이어 할 견적' }),
     );
-    expect(recentLine.textContent).toContain('Q-261012-0003');
+    expect(
+      within(recentLine)
+        .getByRole('link', { name: '이름 없는 파일 외 1개' })
+        .getAttribute('href'),
+    ).toBe('/quotes/Q-261012-0003');
+    expect(recentLine.textContent).not.toContain('Q-261012-0003');
 
     expect(within(panel()).getByText('대화로도 만들 수 있어요')).toBeTruthy();
     expect(panel().textContent).not.toContain('Q-261012-0003');

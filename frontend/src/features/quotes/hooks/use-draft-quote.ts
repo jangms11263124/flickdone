@@ -316,6 +316,7 @@ export function useDraftQuote(quoteNo: string) {
         const next = await request.done;
         removed.current.add(itemNo);
         applyLoaded(next, request.seq, busyTargets(pending.current));
+        if (next.items.length === 0) router.replace('/quote/new');
         return { status: 'removed' };
       } catch (error) {
         const message = removeItemErrorMessage(error);
@@ -341,7 +342,7 @@ export function useDraftQuote(quoteNo: string) {
         return { status: 'failed', message };
       }
     },
-    [applyLoaded, quoteNo, reload, save],
+    [applyLoaded, quoteNo, reload, router, save],
   );
 
   const replaceFile = useCallback(

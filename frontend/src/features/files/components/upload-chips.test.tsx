@@ -30,6 +30,11 @@ function Chips({ initial }: Readonly<{ initial: UploadItem[] }>) {
 }
 
 describe('UploadChips', () => {
+  it('미리보기 칩은 확장자를 빼고 원본 이름은 화면 읽기에 제공한다', () => {
+    render(<Chips initial={[item('a', 'part.STL')]} />);
+    expect(screen.getByTitle('part').textContent).toBe('part');
+    expect(screen.getByRole('button', { name: 'part.STL 올림' })).toBeTruthy();
+  });
   it('칩을 빼면 포커스를 뒤 칩, 없으면 앞 칩으로 옮긴다 (S15P31D110-344)', () => {
     render(
       <Chips
@@ -38,10 +43,14 @@ describe('UploadChips', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'b.stl 빼기' }));
-    expect(document.activeElement?.textContent).toContain('c.stl');
+    expect(document.activeElement?.getAttribute('aria-label')).toContain(
+      'c.stl',
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'c.stl 빼기' }));
-    expect(document.activeElement?.textContent).toContain('a.stl');
+    expect(document.activeElement?.getAttribute('aria-label')).toContain(
+      'a.stl',
+    );
   });
 
   it('칩 · 빼기는 누르는 자리 44px이고, 빼기는 고르기 버튼을 덮지 않는다', () => {

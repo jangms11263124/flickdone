@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Menu } from '@/components/ui/menu';
 import { MiddleTruncate } from '@/components/ui/middle-truncate';
 import { cn } from '@/lib/utils';
+import { modelDisplayName } from '@/features/files/utils/model-file';
 import { revealChip, useChipStrip } from '@/shared/hooks/use-chip-strip';
 import type { DraftQuoteItem } from '../api/quotes-api';
 import { READINESS_LABEL, type ItemReadiness } from '../utils/item-readiness';
@@ -99,6 +100,7 @@ export function FileTabs({
         style={{ maskImage }}
       >
         {items.map(({ item, readiness }) => {
+          const displayName = modelDisplayName(item.file.name);
           const selected = item.itemNo === selectedNo;
           const target = reviewItemNos?.has(item.itemNo) ?? false;
           const label = target
@@ -122,11 +124,12 @@ export function FileTabs({
               <button
                 type="button"
                 aria-current={selected || undefined}
+                aria-label={`${item.file.name}${label ? ` ${label.text}` : ''}`}
                 data-item-no={item.itemNo}
                 onClick={() => onSelect(item.itemNo)}
                 className={cn(chipButtonClassName, tabPadding)}
               >
-                <MiddleTruncate text={item.file.name} className="font-mono" />
+                <MiddleTruncate text={displayName} className="font-mono" />
                 {label && (
                   <Badge tone={label.tone} icon={null}>
                     {label.text}

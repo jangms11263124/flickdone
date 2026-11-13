@@ -38,6 +38,7 @@ describe('FileTabs', () => {
   it('준비된 파일은 표시 없이, 아닌 파일만 상태를 보인다', () => {
     renderTabs();
     expect(screen.getByRole('button', { name: '1.stl' })).toBeTruthy();
+    expect(screen.getByTitle('1').textContent).toBe('1');
     expect(
       screen.getByRole('button', { name: /^2\.stl\s*운영자 확인$/ }),
     ).toBeTruthy();
