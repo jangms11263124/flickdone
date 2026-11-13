@@ -1,16 +1,7 @@
 'use client';
 
-import {
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type MouseEvent,
-  type ReactNode,
-  type RefObject,
-} from 'react';
-import { ChevronDown, Sparkles } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { useId, type MouseEvent, type ReactNode, type RefObject } from 'react';
+import { Sparkles } from 'lucide-react';
 import { TabList, tabPanelProps } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
 
@@ -163,87 +154,23 @@ export function AssistantPanel({
   );
 }
 
-/** 아래 끝까지 남은 거리가 이보다 작으면 다 내려 본 것으로 친다 (소수점 스크롤 값 오차) */
-const END_SLACK_PX = 8;
-
 /**
- * 제작 조건 탭 칸. 데스크톱은 칸 높이가 화면에 맞춰 고정되고 안에서 스크롤되므로, 아래에 더 있을 때만
- * 아래 끝을 흐리게 하고 '아래 조건 더 보기'를 띄운다. 누르면 끝까지 내리고, 끝에 닿으면 사라진다 (docs/ui-rules.md 3.12).
- * 휴대폰은 칸이 내용 높이대로라 넘치지 않아 버튼이 나오지 않는다
+ * 제작 조건 탭 칸. 데스크톱은 칸 높이가 화면에 맞춰 고정되고 안에서 스크롤된다.
+ * '아래 조건 더 보기' 버튼은 두지 않는다 (2026-11-13 QA 82번)
  */
 function ConditionsPanel({
   id,
   active,
   conditions,
 }: Readonly<{ id: string; active: boolean; conditions: ReactNode }>) {
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const contentRef = useRef<HTMLDivElement>(null);
-  const [more, setMore] = useState(false);
-
-  useEffect(() => {
-    const scroller = scrollRef.current;
-    if (!scroller || !active) {
-      setMore(false);
-      return;
-    }
-    const measure = () =>
-      setMore(
-        scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight >
-          END_SLACK_PX,
-      );
-    measure();
-    scroller.addEventListener('scroll', measure, { passive: true });
-    // 칸 높이(창 크기)나 내용(재질 목록 · 추천 표시)이 바뀌어도 다시 잰다
-    const observer =
-      typeof ResizeObserver === 'undefined'
-        ? null
-        : new ResizeObserver(measure);
-    observer?.observe(scroller);
-    if (contentRef.current) observer?.observe(contentRef.current);
-    return () => {
-      scroller.removeEventListener('scroll', measure);
-      observer?.disconnect();
-    };
-  }, [active]);
-
-  const scrollToEnd = () => {
-    const scroller = scrollRef.current;
-    if (!scroller) return;
-    const reduce =
-      globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ??
-      false;
-    scroller.scrollTo({
-      top: scroller.scrollHeight,
-      behavior: reduce ? 'auto' : 'smooth',
-    });
-  };
-
   return (
     <div
       {...tabPanelProps(id, 'conditions', active)}
       className="relative flex min-h-0 flex-1 flex-col"
     >
-      {/* 아래 흐림(높이 3rem)에 키보드로 옮겨 간 칸이 가리지 않게 그만큼 스크롤 여백을 둔다 */}
-      <div
-        ref={scrollRef}
-        className="min-h-0 flex-1 scroll-pb-12 overflow-y-auto px-4 pt-4"
-      >
-        <div ref={contentRef}>{conditions}</div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-4">
+        {conditions}
       </div>
-      {/* 버튼은 조건 위에 띄우지 않고 칸 아래 자기 줄에 둔다. 띄우면 수량 · 희망 수령일 이름을 가린다.
-          스크롤 칸 끝은 흐려 아래에 더 있음을 보인다 */}
-      {more && (
-        <div className="relative flex shrink-0 justify-center pt-1">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 bottom-full h-12 bg-linear-to-t from-card to-transparent"
-          />
-          <Button size="sm" onClick={scrollToEnd}>
-            아래 조건 더 보기
-            <ChevronDown aria-hidden="true" />
-          </Button>
-        </div>
-      )}
     </div>
   );
 }

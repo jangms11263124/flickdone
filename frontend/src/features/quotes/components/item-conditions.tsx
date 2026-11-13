@@ -2,11 +2,10 @@
 
 import type { ReactNode } from 'react';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Field } from '@/components/ui/field';
-import { MiddleTruncate } from '@/components/ui/middle-truncate';
 import { formatQuantity } from '@/lib/format';
+import { formatDate } from '@/lib/format-date';
 import { PHONE_QUERY, useMediaQuery } from '@/shared/hooks/use-media-query';
 import type { Finish, Material } from '../api/catalog-api';
 import type { DraftQuoteItem, ItemOptionsPatch } from '../api/quotes-api';
@@ -14,7 +13,6 @@ import type {
   MaterialPrice,
   MaterialPriceCache,
 } from '../hooks/use-material-prices';
-import type { ChoicePriceContext } from '../hooks/use-choice-prices';
 import type { ConditionField } from '../utils/chat-reply';
 import { tomorrow } from '../utils/due-date';
 import { precisionLabel } from '../utils/item-options';
@@ -29,20 +27,16 @@ type ItemConditionsProps = {
   materials: Material[];
   finishes: Finish[];
   dueDate: string | null;
+  /** 지금 조건의 예상 납기 (합계 미리보기). 모르면 null. 희망 수령일 칸 아래에 둔다 (2026-11-13 QA 85번) */
+  expectedDueDate?: string | null;
   onChange: (patch: ItemOptionsPatch) => void;
   onDueDateChange: (date: string | null) => void;
-  /** 파일이 둘 이상일 때만: 지금 조건을 모든 파일에 (docs/screens.md 5장 6번) */
-  onApplyToAll?: () => void;
-  /** 모든 파일이 이미 이 조건이다. 적용 버튼을 끈다 */
-  appliedToAll?: boolean;
   /** AI가 채운 값이 그대로인 칸. 제목 옆에 '추천'을 붙인다 (docs/screens.md 5장 46번) */
   recommended?: ReadonlySet<ConditionField>;
   /** 재질 금액을 부를 수 있다 (분석이 끝난 파일 · 합계 미리보기가 실패하지 않음) */
   priceable?: boolean;
-  /** 고른 재질 금액 (합계 미리보기의 합계) */
+  /** 고른 재질 금액을 이미 알면 (파일이 하나라 합계 미리보기의 합계) */
   selectedPrice?: MaterialPrice;
-  /** 재질 금액을 알아볼 때 함께 보낼 다른 품목 */
-  priceContext?: ChoicePriceContext;
   /** 재질 칸에서 받은 금액 (품목을 바꿔도 남게 화면이 들고 있다) */
   priceCache?: MaterialPriceCache;
   disabled?: boolean;
@@ -63,14 +57,12 @@ export function ItemConditions({
   materials,
   finishes,
   dueDate,
+  expectedDueDate = null,
   onChange,
   onDueDateChange,
-  onApplyToAll,
-  appliedToAll = false,
   recommended = NONE,
   priceable = false,
   selectedPrice,
-  priceContext,
   priceCache,
   disabled = false,
 }: Readonly<ItemConditionsProps>) {
@@ -84,24 +76,6 @@ export function ItemConditions({
     // 열 최소 폭을 0으로 둔다(grid-cols-1 = minmax(0, 1fr)). 열을 정하지 않으면 줄이기 전 긴 파일 이름 폭만큼 열이 늘어 탭 칸이 옆으로 넘친다
     // 데스크톱 조건 칸은 폭이 좁아(460px 안팎) 묶음 제목(재질 · 후처리)을 수량 · 희망 수령일 제목과 같은 14px로 맞추고 간격을 줄인다(S15P31D110-345)
     <div className="grid grid-cols-1 gap-5 lg:gap-4 lg:[&_legend]:mb-2 lg:[&_legend]:text-label">
-      {onApplyToAll && (
-        // 파일이 여럿이면 어느 파일의 조건인지 이름을 두고, 그 조건을 옮기는 버튼을 같은 줄 오른쪽에 둔다
-        <div className="flex items-center gap-3">
-          <MiddleTruncate
-            text={item.file.name}
-            className="min-w-0 flex-1 font-mono text-label font-semibold"
-          />
-          {/* 작은 버튼으로 줄 높이를 줄여 데스크톱 고정 높이 칸에서 수량이 덜 밀리게 한다 */}
-          <Button
-            size="sm"
-            onClick={onApplyToAll}
-            disabled={disabled || appliedToAll}
-          >
-            모든 파일에 적용
-          </Button>
-        </div>
-      )}
-
       {draftOptions && (
         <ReferenceConditions
           options={draftOptions}
@@ -117,7 +91,6 @@ export function ItemConditions({
         onChange={onChange}
         priceable={priceable}
         selectedPrice={selectedPrice}
-        priceContext={priceContext}
         priceCache={priceCache}
         disabled={disabled}
         badge={tag('materialCode')}
@@ -140,6 +113,7 @@ export function ItemConditions({
         />
         <DueDateField
           value={dueDate}
+          expected={expectedDueDate}
           onCommit={onDueDateChange}
           badge={tag('requestedDueDate')}
           disabled={disabled}
@@ -199,6 +173,7 @@ function RecommendedBadge() {
 
 type DueDateFieldProps = {
   value: string | null;
+  expected: string | null;
   onCommit: (date: string | null) => void;
   /** 제목 옆 표시 ('추천') */
   badge?: ReactNode;
@@ -210,6 +185,7 @@ type DueDateFieldProps = {
  */
 function DueDateField({
   value,
+  expected,
   onCommit,
   badge,
   disabled,
@@ -222,9 +198,16 @@ function DueDateField({
       label={<>희망 수령일{badge}</>}
       // 빈칸이면 고를 날이 없을 때 비워도 되는지 알 수 없어 그때만 알린다
       description={
-        value === null
-          ? '비워 두면 가장 빠르게 만들어요'
-          : '실제 일정은 조건 확인 후 안내해요'
+        <>
+          {value === null
+            ? '비워 두면 가장 빠르게 만들어요'
+            : '실제 일정은 조건 확인 후 안내해요'}
+          {expected && (
+            <span className="mt-1 block text-label font-semibold text-foreground tabular-nums">
+              예상 납기 {formatDate(expected)}
+            </span>
+          )}
+        </>
       }
       // 고르면 바로 저장하는 칸이라 오류를 바로 읽는다 (docs/ui-rules.md 10.4)
       announceError

@@ -23,11 +23,12 @@ const quote = () => quoteSheetFixture({ items: [sheetItem(1), sheetItem(2)] });
 
 /** 미리보기 응답: 품목 1만 다른 금액 */
 function estimateOf(lineTotal: number, totalWithVat: number): QuoteEstimate {
-  const items = quote().items.map((item) =>
-    item.itemNo === 1
+  const items = quote().items.map((item) => ({
+    ...(item.itemNo === 1
       ? { ...item, price: item.price && { ...item.price, lineTotal } }
-      : item,
-  );
+      : item),
+    itemTotalWithVat: null,
+  }));
   return {
     currency: 'KRW',
     items,

@@ -12,7 +12,6 @@ import {
   patchQuote,
   patchQuoteItem,
   removeQuoteItem,
-  replaceQuoteItemFile,
   type DraftQuote,
   type ItemOptionsPatch,
   type QuoteDetail,
@@ -344,22 +343,6 @@ export function useDraftQuote(quoteNo: string) {
     [applyLoaded, quoteNo, reload, save],
   );
 
-  const replaceFile = useCallback(
-    async (itemNo: number, fileId: string) => {
-      const request = save(`item:${itemNo}`, () =>
-        replaceQuoteItemFile(quoteNo, itemNo, { fileId }),
-      );
-      try {
-        const next = await request.done;
-        applyLoaded(next, request.seq, busyTargets(pending.current));
-      } catch (error) {
-        handleSaveError(error);
-        throw error;
-      }
-    },
-    [applyLoaded, handleSaveError, quoteNo, save],
-  );
-
   /** 올린 파일을 품목으로 넣고 목록을 다시 읽는다 (POST 응답은 품목 번호뿐) */
   const addFile = useCallback(
     async (fileId: string) => {
@@ -437,7 +420,6 @@ export function useDraftQuote(quoteNo: string) {
     markSpecInterpreted,
     setNeedsReview,
     addFile,
-    replaceFile,
     removeItem,
     finalize,
   };

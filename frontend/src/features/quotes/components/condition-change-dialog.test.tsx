@@ -57,7 +57,7 @@ function estimate(
   const quote = twoItems();
   return {
     currency: 'KRW',
-    items: quote.items,
+    items: quote.items.map((item) => ({ ...item, itemTotalWithVat: null })),
     summary: { ...quote.summary, totalWithVat },
     reviewRequired: false,
     reviewItemNos: [],

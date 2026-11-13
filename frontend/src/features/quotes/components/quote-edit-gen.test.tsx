@@ -212,57 +212,6 @@ describe('QuoteEdit 말로 만들기 (S15P31D110-236)', () => {
     expect(readGenRecord('Q-1')).toBeNull();
   });
 
-  it("'추가 ▾ → 말로 만들기'로 빈 칩을 열고, 보낸 글은 조건 해석이 아니라 말로 만들기로 읽는다", async () => {
-    quote = oneFileQuote();
-    const server = renderScreen({
-      'POST /api/v1/model-jobs/interpret': () => json(200, genInterpretation()),
-    });
-
-    const add = await screen.findByRole('button', { name: '추가' });
-    fireEvent.keyDown(add, { key: 'Enter' });
-    fireEvent.click(
-      await screen.findByRole('menuitem', { name: '대화로 만들기' }),
-    );
-
-    const chip = within(chips()).getByRole('button', { name: '대화로 만들기' });
-    expect(chip.getAttribute('aria-current')).toBe('true');
-    // 모델 칸과 AI 대화 맨 위에 할 일을 둔다
-    expect(
-      within(screen.getByRole('tabpanel', { name: /AI 대화/ })).getByText(
-        '만들고 싶은 모양을 적어주세요',
-      ),
-    ).toBeTruthy();
-    expect(composer().placeholder).toBe('만들고 싶은 모양을 적어주세요');
-    // 아무것도 하지 않은 칩은 견적 받기를 막지 않는다
-    expect(screen.queryByText(/만들 내용을 확인해주세요/)).toBeNull();
-
-    fireEvent.change(composer(), { target: { value: TEXT } });
-    fireEvent.click(screen.getByRole('button', { name: '보내기' }));
-    await screen.findByRole('heading', { name: '이렇게 만들게요' });
-    expect(
-      server.calls.find((c) => c.path === '/api/v1/model-jobs/interpret')?.body,
-    ).toEqual({ text: TEXT, sourceFileId: null });
-    expect(
-      server.calls.some((c) => c.path === '/api/v1/quotes/Q-1/interpret'),
-    ).toBe(false);
-    expect(chips().textContent).toContain('확인 필요');
-    expect(
-      screen.getAllByText(/만들 내용을 확인해주세요/).length,
-    ).toBeGreaterThan(0);
-
-    // ✕로 빼면 한 번 묻고, 빼면 칩이 없어진다
-    fireEvent.click(
-      within(chips()).getByRole('button', { name: /아기 고양이 피규어 빼기/ }),
-    );
-    const dialog = await screen.findByRole('dialog', {
-      name: '대화로 만든 모양을 뺄까요?',
-    });
-    fireEvent.click(within(dialog).getByRole('button', { name: '빼기' }));
-    await waitFor(() =>
-      expect(within(chips()).queryByText(/아기 고양이/)).toBeNull(),
-    );
-  });
-
   it("다 만든 뒤 새로 만들기를 적으면 '새로운 모델 만들기'로 모양만 빼고 칩은 열어 둔 채 새 글을 원본 없이 보낸다 (369)", async () => {
     rememberJob();
     job = succeededJob();
@@ -351,29 +300,5 @@ describe('QuoteEdit 말로 만들기 (S15P31D110-236)', () => {
       ).toBeNull(),
     );
     expect(within(chips()).queryByText('새 결과')).toBeNull();
-  });
-
-  it('비회원이 말로 만들기를 열면 로그인을 안내하고 입력창을 잠근다', async () => {
-    useSessionStore.setState({ status: 'guest', user: null } as Parameters<
-      typeof useSessionStore.setState
-    >[0]);
-    quote = oneFileQuote();
-    renderScreen();
-
-    fireEvent.keyDown(await screen.findByRole('button', { name: '추가' }), {
-      key: 'Enter',
-    });
-    fireEvent.click(
-      await screen.findByRole('menuitem', { name: '대화로 만들기' }),
-    );
-
-    expect(
-      screen.getByRole('link', { name: '로그인' }).getAttribute('href'),
-    ).toBe('/login?next=%2Fquotes%2FQ-1%2Fedit');
-    expect(composer().disabled).toBe(true);
-    // 대화 카드와 입력창 아래 안내
-    expect(screen.getAllByText('대화로 만들려면 로그인해주세요')).toHaveLength(
-      2,
-    );
   });
 });

@@ -68,6 +68,7 @@ export function EstimateTotal({
   detailId,
   align = 'end',
   stackPhone = false,
+  showDue = true,
   className,
 }: Readonly<{
   view: TotalEstimateView;
@@ -90,6 +91,8 @@ export function EstimateTotal({
   align?: 'start' | 'end';
   /** 좁은 화면에서 이름을 금액 위에 쌓는다. 02 아래 바가 금액과 견적 받기를 한 줄에 둘 때 */
   stackPhone?: boolean;
+  /** 합계 위 예상 납기. 02는 희망 수령일 칸 아래에 두어 끈다 (2026-11-13 QA 85번) */
+  showDue?: boolean;
   /** 아래 바 안 자리 (넓은 화면의 줄 · 칸) */
   className?: string;
 }>) {
@@ -150,7 +153,7 @@ export function EstimateTotal({
   }
 
   const { summary, undecided, lines, updating } = view;
-  const expected = summary.partial ? null : summary.expectedDueDate;
+  const expected = summary.partial || !showDue ? null : summary.expectedDueDate;
   const notices = totalNotices(summary);
   const end = align === 'end';
   return (
@@ -236,7 +239,8 @@ export function EstimateTotal({
         // 닫혀 있으면 창이 없어 가리킬 곳이 없다
         aria-controls={open ? controlsId : undefined}
         onClick={() => onOpenChange(!open)}
-        className="-mt-1.5 inline-flex min-h-11 shrink-0 items-center gap-0.5 rounded-button px-2 text-caption text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+        // 글자('자세히' ↔ '접기')가 바뀌어도 폭이 같아 옆 금액이 움직이지 않게 한다 (2026-11-13 QA 86번)
+        className="-mt-1.5 inline-flex min-h-11 min-w-18 shrink-0 items-center justify-center gap-0.5 rounded-button px-2 text-caption text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
       >
         {open ? '접기' : '자세히'}
         <ChevronUp

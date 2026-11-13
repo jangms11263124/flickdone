@@ -21,12 +21,10 @@ import type {
 } from '../api/quotes-api';
 import type { ConditionsChat as ChatState } from '../hooks/use-conditions-chat';
 import {
-  choicePriceBasis,
-  choicePriceContext,
+  CHOICE_PRICE_BASIS,
   choicePriceKey,
-  PRICE_WAITING_TEXT,
   useChoicePrices,
-  type ChoicePriceCall,
+  type ChoicePriceRequest,
   type ItemPriceState,
 } from '../hooks/use-choice-prices';
 import type { QuoteInterpret } from '../hooks/use-quote-interpret';
@@ -730,33 +728,22 @@ function AsksCard({
   canAnswer,
   disabled,
 }: Readonly<AsksCardProps>) {
-  const calls: ChoicePriceCall[] = [];
+  const calls: ChoicePriceRequest[] = [];
   const priceKeys = new Map<string, string>();
-  // 다른 파일이 분석 중이라 재질 금액을 기다리는 물음
-  const waitingAsks = new Set<string>();
   for (const ask of asks) {
     const item = quote.items.find((i) => i.itemNo === ask.itemNo);
     if (!item || priceState(item.itemNo) !== 'ready') continue;
-    // 금액은 그 재질로 만들 때의 견적 합계(부가세 포함)라 다른 품목 조건도 함께 보낸다 (S15P31D110-330)
-    const context = choicePriceContext(quote.items, item.itemNo, priceState);
-    if (context.waiting) {
-      if (ask.choices.some((choice) => choice.patch?.materialCode))
-        waitingAsks.add(ask.key);
-      continue;
-    }
+    // 금액은 그 재질로 이 모델을 만들 때의 금액(부가세 포함)이다. 재질 칸과 같다 (2026-11-13 QA 87번)
     ask.choices.forEach((choice, index) => {
       const options = { ...item.options, ...choice.patch };
       if (!choice.patch?.materialCode || !options.materialCode) return;
       if (!options.quantity) return;
-      const call: ChoicePriceCall = {
-        request: {
-          itemNo: item.itemNo,
-          materialCode: options.materialCode,
-          quantity: options.quantity,
-          finishCodes: options.finishCodes,
-          layerHeightMm: options.layerHeightMm,
-        },
-        context,
+      const call: ChoicePriceRequest = {
+        itemNo: item.itemNo,
+        materialCode: options.materialCode,
+        quantity: options.quantity,
+        finishCodes: options.finishCodes,
+        layerHeightMm: options.layerHeightMm,
       };
       calls.push(call);
       priceKeys.set(`${ask.key}:${index}`, choicePriceKey(quote.quoteNo, call));
@@ -833,18 +820,9 @@ function AsksCard({
               {needsTextAnswer(ask) && canAnswer && (
                 <ChatNote>입력창에 답을 적어주세요.</ChatNote>
               )}
-              {waitingAsks.has(ask.key) && (
-                <p className="text-caption text-muted-foreground">
-                  {PRICE_WAITING_TEXT}
-                </p>
-              )}
               {priced && quantity && (
                 <p className="text-caption text-muted-foreground">
-                  {choicePriceBasis(
-                    ask.choices.some(
-                      (_, index) => priceOf(ask, index)?.partial === true,
-                    ),
-                  )}
+                  {CHOICE_PRICE_BASIS}
                 </p>
               )}
             </li>

@@ -9,8 +9,7 @@ import {
   choicePriceKey,
   fetchChoicePrice,
   type ChoicePrice,
-  type ChoicePriceCall,
-  type ChoicePriceContext,
+  type ChoicePriceRequest,
 } from './use-choice-prices';
 
 /** 조건을 바꾸다 멈추고 이만큼 지나야 재질 금액을 부른다 (합계 미리보기보다 늦게) */
@@ -20,7 +19,7 @@ export const MATERIAL_PRICE_COOLDOWN_MS = 60_000;
 /** 금액을 받지 못하면(서버만 아직 분석 중 등) 이만큼 뒤 한 번 더 부른다 */
 export const MATERIAL_PRICE_RETRY_MS = 3000;
 
-/** 재질 한 줄의 금액(그 재질일 때 견적 합계, 부가세 포함): 받음 · 계산 중 · 없음(못 받음 · 한도 · 부를 수 없음) */
+/** 재질 한 줄의 금액(그 재질일 때 이 모델 금액, 부가세 포함): 받음 · 계산 중 · 없음(못 받음 · 한도 · 부를 수 없음) */
 export type MaterialPrice =
   ({ kind: 'price' } & ChoicePrice) | { kind: 'loading' } | { kind: 'none' };
 
@@ -38,16 +37,14 @@ type Options = {
   codes: readonly string[];
   /** 부를 수 있을 때만 (휴대폰 · 분석이 끝난 파일 · 합계 미리보기가 실패하지 않음) */
   enabled: boolean;
-  /** 함께 보낼 다른 품목 (합계라 다른 품목 조건이 바뀌면 다시 부른다) */
-  context: ChoicePriceContext;
   cache?: MaterialPriceCache;
 };
 
 /**
- * 재질 줄 · 칩마다 그 재질로 만들 때의 견적 합계(부가세 포함)를 미리보기(`estimate`)로 알아본다 (docs/screens.md 5장 60번, S15P31D110-330).
+ * 재질 줄 · 칩마다 그 재질로 이 모델을 만들 때의 금액(부가세 포함)을 미리보기(`estimate`)로 알아본다 (docs/screens.md 5장 60번, 2026-11-13 QA 87번).
  * 미리보기는 사람당 1분 60번까지라(합계 미리보기와 같이 씀) 아래처럼 아낀다.
- * - 조건을 바꾸다 멈추고 1초 뒤에, 보이는 줄만 부른다. 같은 조건(재질 · 수량 · 후처리 · 적층 두께 · 다른 품목)은 다시 부르지 않는다(cache)
- * - 고른 재질은 합계 미리보기의 합계를 쓰므로 부르지 않는다(codes에서 뺌)
+ * - 조건을 바꾸다 멈추고 1초 뒤에, 보이는 줄만 부른다. 같은 조건(재질 · 수량 · 후처리 · 적층 두께)은 다시 부르지 않는다(cache)
+ * - 파일이 하나면 고른 재질은 합계 미리보기의 합계(= 이 모델 금액)를 쓰므로 부르지 않는다(codes에서 뺌)
  * - 한도(429)에 닿으면 1분 동안 재질 금액을 부르지 않고 비워 둔다. 합계 미리보기가 한도를 쓰게 한다
  * - 금액을 받지 못하면(price=null · 그 밖의 실패) 그 줄을 비우고 3초 뒤 한 번만 다시 부른다
  * 재질을 바꾸면 못 쓰는 후처리 · 적층 두께를 빼는 규칙(patchForMaterial)대로 보낸다
@@ -58,7 +55,6 @@ export function useMaterialPrices({
   materials,
   codes,
   enabled,
-  context,
   cache,
 }: Options): ReadonlyMap<string, MaterialPrice> {
   const [local] = useState<MaterialPriceCache>(() => new Map());
@@ -86,7 +82,7 @@ export function useMaterialPrices({
     };
   }, []);
 
-  const requests = new Map<string, ChoicePriceCall>();
+  const requests = new Map<string, ChoicePriceRequest>();
   const keyOf = new Map<string, string>();
   const quantity = item.options.quantity;
   if (enabled && quantity) {
@@ -97,18 +93,15 @@ export function useMaterialPrices({
         ...item.options,
         ...patchForMaterial(material, item.options),
       };
-      const call: ChoicePriceCall = {
-        request: {
-          itemNo: item.itemNo,
-          materialCode: code,
-          quantity,
-          finishCodes: options.finishCodes,
-          layerHeightMm: options.layerHeightMm,
-        },
-        context,
+      const request: ChoicePriceRequest = {
+        itemNo: item.itemNo,
+        materialCode: code,
+        quantity,
+        finishCodes: options.finishCodes,
+        layerHeightMm: options.layerHeightMm,
       };
-      const key = choicePriceKey(quoteNo, call);
-      requests.set(key, call);
+      const key = choicePriceKey(quoteNo, request);
+      requests.set(key, request);
       keyOf.set(code, key);
     }
   }
@@ -156,10 +149,10 @@ export function useMaterialPrices({
       }, MATERIAL_PRICE_RETRY_MS);
       retryTimers.current.add(timer);
     };
-    for (const [key, call] of latest.current) {
+    for (const [key, request] of latest.current) {
       if (known.has(key) || asked.current.has(key)) continue;
       asked.current.add(key);
-      fetchChoicePrice(quoteNo, call).then(
+      fetchChoicePrice(quoteNo, request).then(
         (price) => {
           if (price === null) {
             miss(key);
