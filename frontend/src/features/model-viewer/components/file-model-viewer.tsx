@@ -213,9 +213,7 @@ function FilePreviewSession({
     <>
       {preview.problem ? (
         <PreviewMessage error={!waiting}>
-          <Sentences
-            text={preparing ? PREPARING : PROBLEMS[preview.problem]}
-          />
+          <Sentences text={preparing ? PREPARING : PROBLEMS[preview.problem]} />
           {(preview.problem === 'unavailable' ||
             (preview.problem === 'preview-not-ready' && !preparing)) && (
             <Button
