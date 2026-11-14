@@ -102,7 +102,7 @@ import {
 } from './assistant-panel';
 import { FileTabs } from './file-tabs';
 import { FinalizeConfirm } from './finalize-confirm';
-import { FlashNotice, useFlashNotice } from './flash-notice';
+import { useFlashNotice } from './flash-notice';
 import { FinalizeStatus, finalizeStatusKind } from './finalize-status';
 import { ItemConditions } from './item-conditions';
 import { EstimateTotal } from './live-estimate';
@@ -842,6 +842,7 @@ function QuoteEditBody({
             >
               {prepChips.length > 0 && (
                 <UploadNextStep
+                  notice={flash.text}
                   creating={addingHeld}
                   createError={null}
                   busy={uploads.busy}
@@ -1270,9 +1271,6 @@ function QuoteEditBody({
           <p className="text-title font-semibold">놓으면 파일이 추가돼요</p>
         </div>
       )}
-
-      {/* 칸 밖(화면 맨 바깥)에 두어야 대화 칸에 잘리지 않는다 */}
-      <FlashNotice text={flash.text} />
 
       <RemoveItemConfirm
         lastItem={items.length <= 1 && !genChip}

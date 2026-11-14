@@ -51,7 +51,7 @@ import {
   AssistantPanel,
   type AssistantTab,
 } from './assistant-panel';
-import { FlashNotice, useFlashNotice } from './flash-notice';
+import { useFlashNotice } from './flash-notice';
 import { QuoteSteps } from './quote-steps';
 import { RecentQuotes } from './recent-quotes';
 import { RetryAlert } from './retry-alert';
@@ -343,6 +343,7 @@ export function QuoteStart() {
         >
           {hasProgress && (
             <UploadNextStep
+              notice={flash.text}
               creating={creating}
               createError={createError}
               busy={busy}
@@ -431,8 +432,6 @@ export function QuoteStart() {
           }
         />
       </div>
-      {/* 칸 밖(화면 맨 바깥)에 두어야 대화 칸에 잘리지 않는다 */}
-      <FlashNotice text={flash.text} />
     </div>
   );
 }

@@ -14,6 +14,11 @@ export type UploadNextStepProps = {
   onRetryCreate: () => void;
   /** 누른 뒤 처리 중 문구. 견적 시작은 견적을 만들고, 제작 조건 화면은 이미 있는 견적에 넣는다 */
   creatingText?: string;
+  /**
+   * 버튼 바로 왼쪽에 잠깐 띄우는 안내(박스 없이 작은 글자). 확정하지 않은 말로 만든 모델이 있을 때
+   * '말로 만든 모델을 확정해주세요' (2차 QA 묶음 ④ 7번). 상태 영역은 늘 그려 두고 글만 바꾼다(docs/ui-rules.md 10.4)
+   */
+  notice?: string | null;
 };
 
 /**
@@ -29,6 +34,7 @@ export function UploadNextStep({
   onNext,
   onRetryCreate,
   creatingText = '견적을 만드는 중이에요',
+  notice = null,
 }: Readonly<UploadNextStepProps>) {
   if (createError && !creating) {
     // 누른 버튼이 사라지므로 '다시 시도'로 포커스를 옮겨 키보드 · 화면 읽기 고객이 실패를 놓치지 않게 한다 (S15P31D110-344)
@@ -60,18 +66,27 @@ export function UploadNextStep({
       >
         {status}
       </p>
-      {/* 아래 형식 · 단위 줄보다 무겁지 않게 작은 버튼 (S15P31D110-370 · -380) */}
-      <Button
-        variant="primary"
-        size="xs"
-        disabled={busy || doneCount === 0}
-        loading={creating}
-        onClick={onNext}
-      >
-        {problemCount > 0 && doneCount > 0
-          ? '올린 파일로 계속'
-          : '제작 조건 고르기'}
-      </Button>
+      <div className="ml-auto flex items-center gap-2">
+        {/* 노랑은 고객이 할 일 색이다 (docs/ui-rules.md 5.6) */}
+        <p
+          role="status"
+          className={notice ? 'text-caption text-warning' : 'sr-only'}
+        >
+          {notice}
+        </p>
+        {/* 아래 형식 · 단위 줄보다 무겁지 않게 작은 버튼 (S15P31D110-370 · -380) */}
+        <Button
+          variant="primary"
+          size="xs"
+          disabled={busy || doneCount === 0}
+          loading={creating}
+          onClick={onNext}
+        >
+          {problemCount > 0 && doneCount > 0
+            ? '올린 파일로 계속'
+            : '제작 조건 고르기'}
+        </Button>
+      </div>
     </div>
   );
 }
