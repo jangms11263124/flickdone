@@ -57,6 +57,9 @@ import { RecentQuotes } from './recent-quotes';
 import { RetryAlert } from './retry-alert';
 import { UploadNextStep } from './upload-next-step';
 
+/** 말로 만들기를 접수했지만 올리지 못한 파일이 있어 넘어가지 않을 때 버튼 옆 안내 (!403 리뷰 P4) */
+const GEN_FILES_HELD_TEXT = '올리지 못한 파일을 빼거나 다시 올려주세요';
+
 /** 칩 줄에서 말로 만드는 칩을 고른 키 (올린 파일 칩 키와 겹치지 않는다) */
 const GEN_KEY = 'gen';
 
@@ -158,7 +161,8 @@ export function QuoteStart() {
     });
 
   // '이대로 만들기'로 접수하면 올린 파일로 견적을 만들고 작업 번호를 그 견적에 적어 둔 뒤 그 견적 화면(모델 준비)으로 간다.
-  // 올리는 중인 파일은 끝날 때까지 기다린다(아래 효과). 올리지 못한 파일은 넣지 않는다.
+  // 올리는 중인 파일은 끝날 때까지 기다린다(아래 효과). 올리지 못한 파일이 있으면 알리지 않고 빼지 않는다:
+  // 멈춰서 그 파일을 빼거나 다시 올리게 하고, '올린 파일로 계속'을 누르면 그때 빼고 넘어간다(파일 길과 같은 흐름, !403 리뷰 P4).
   // 모양 글은 말로 만들기가 쓰므로 요청 글에는 조건 글만 넘긴다(넘기면 모델이 생긴 뒤 조건 해석이 모양 글을 읽는다)
   const genJob = flow.jobEntry;
   const createForJob = (job: NonNullable<typeof genJob>) =>
@@ -180,13 +184,28 @@ export function QuoteStart() {
   });
   const genJobId = genJob?.jobId;
   useEffect(() => {
-    if (!genJobId || busy || genRequested.current === genJobId) return;
+    if (
+      !genJobId ||
+      busy ||
+      problemCount > 0 ||
+      genRequested.current === genJobId
+    )
+      return;
     genRequested.current = genJobId;
     createForEnteredJob();
-  }, [genJobId, busy]);
+  }, [genJobId, busy, problemCount]);
+  // 접수했지만 올리지 못한 파일이 있어 넘어가지 않고 기다리는 중
+  const genHeld =
+    genJob !== undefined && !busy && problemCount > 0 && !genCreating;
 
   // 파일을 다 올려도 바로 넘어가지 않는다. 더 올리거나 빼고, 미리보기로 확인한 뒤 '제작 조건 고르기'로 견적을 만든다 (S15P31D110-344)
   const next = () => {
+    // 접수한 말로 만들기가 올리지 못한 파일 때문에 기다리는 중이면 '올린 파일로 계속'으로 그 파일을 빼고 넘어간다
+    if (genJob) {
+      genRequested.current = genJob.jobId;
+      createForJob(genJob);
+      return;
+    }
     // 확정하지 않은 말로 만들기가 있으면 넘어가지 않는다 (2차 QA 묶음 ④ 7번)
     if (genChip) {
       flash.show(GEN_CONFIRM_TEXT);
@@ -200,6 +219,8 @@ export function QuoteStart() {
   // 말로 만들기를 접수했으면 그 견적으로 넘어가므로 파일 · 글을 더 받지 않는다
   const genBusy = flow.creating || genJob !== undefined || genCreating;
   const locked = creating || genBusy;
+  // 올리지 못한 파일 때문에 기다리는 동안은 그 파일을 뺄 수 있다(새 파일은 받지 않는다)
+  const chipsLocked = genHeld ? creating || genCreating : locked;
   const addFiles = (files: File[]) => {
     setCreateError(null);
     uploads.add(files, unit);
@@ -309,7 +330,7 @@ export function QuoteStart() {
                 selectedKey={genView ? null : (shown?.key ?? null)}
                 onSelect={setPickedKey}
                 onRemove={removeFile}
-                disabled={locked}
+                disabled={chipsLocked}
                 after={
                   genChip && (
                     <GenUploadChip
@@ -343,8 +364,8 @@ export function QuoteStart() {
         >
           {hasProgress && (
             <UploadNextStep
-              notice={flash.text}
-              creating={creating}
+              notice={genHeld ? GEN_FILES_HELD_TEXT : flash.text}
+              creating={creating || genCreating}
               createError={createError}
               busy={busy}
               doneCount={fileIds.length}

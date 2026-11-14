@@ -69,6 +69,15 @@ const DONE: UploadItem = {
   fileId: 'fil_1',
   message: null,
 };
+/** 올리지 못한 파일 */
+const FAILED: UploadItem = {
+  ...DONE,
+  key: 'u3',
+  name: 'bad.stl',
+  status: 'failed',
+  fileId: null,
+  message: '서버 문제로 올리지 못했어요.',
+};
 
 beforeEach(() => {
   session.status = 'guest';
@@ -399,6 +408,76 @@ describe('QuoteStart', () => {
     fireEvent.click(screen.getByRole('button', { name: /이대로 만들기/ }));
     await waitFor(() =>
       expect(router.push).toHaveBeenCalledWith('/quotes/Q-261114-0001/edit'),
+    );
+    expect(server.calls.find((c) => c.path === '/api/v1/quotes')?.body).toEqual(
+      { items: [{ fileId: 'fil_1' }] },
+    );
+  });
+
+  it('말로 만들기를 접수했는데 올리지 못한 파일이 있으면 알리고 기다렸다가, 올린 파일로 계속을 눌러야 그 파일을 빼고 넘어간다 (!403 리뷰 P4)', async () => {
+    customer();
+    const server = sseBackend({
+      [INTERPRET]: () => json(200, interpretation()),
+      'POST /api/v1/model-jobs': () => json(202, modelJob()),
+      'GET /api/v1/model-jobs/mjb_1': () => json(200, modelJob()),
+      'POST /api/v1/quotes': () => json(201, { quoteNo: 'Q-261114-0009' }),
+    });
+    uploads.items = [DONE, FAILED];
+    render(<QuoteStart />);
+    sendText('아기 고양이 키링 만들어 줘');
+    fireEvent.click(
+      await screen.findByRole('button', { name: /이대로 만들기/ }),
+    );
+
+    // 접수는 되지만 올리지 못한 파일이 있어 견적을 만들지 않고 알린다
+    expect(
+      await screen.findByText('올리지 못한 파일을 빼거나 다시 올려주세요'),
+    ).toBeTruthy();
+    expect(screen.getByText('올리지 못한 1개는 빼고 만들어요')).toBeTruthy();
+    expect(
+      server.calls.find((c) => c.path === '/api/v1/quotes'),
+    ).toBeUndefined();
+    expect(router.push).not.toHaveBeenCalled();
+    // 그 파일은 뺄 수 있다
+    expect(
+      (
+        screen.getByRole('button', {
+          name: 'bad.stl 빼기',
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: '올린 파일로 계속' }));
+    await waitFor(() =>
+      expect(router.push).toHaveBeenCalledWith('/quotes/Q-261114-0009/edit'),
+    );
+    expect(
+      server.calls
+        .filter((c) => c.path === '/api/v1/quotes')
+        .map((c) => c.body),
+    ).toEqual([{ items: [{ fileId: 'fil_1' }] }]);
+  });
+
+  it('올리지 못한 파일을 빼면 기다리던 말로 만들기가 바로 견적으로 넘어간다 (!403 리뷰 P4)', async () => {
+    customer();
+    const server = sseBackend({
+      [INTERPRET]: () => json(200, interpretation()),
+      'POST /api/v1/model-jobs': () => json(202, modelJob()),
+      'GET /api/v1/model-jobs/mjb_1': () => json(200, modelJob()),
+      'POST /api/v1/quotes': () => json(201, { quoteNo: 'Q-261114-0010' }),
+    });
+    uploads.items = [DONE, FAILED];
+    const { rerender } = render(<QuoteStart />);
+    sendText('아기 고양이 키링 만들어 줘');
+    fireEvent.click(
+      await screen.findByRole('button', { name: /이대로 만들기/ }),
+    );
+    await screen.findByText('올리지 못한 파일을 빼거나 다시 올려주세요');
+
+    uploads.items = [DONE];
+    rerender(<QuoteStart />);
+    await waitFor(() =>
+      expect(router.push).toHaveBeenCalledWith('/quotes/Q-261114-0010/edit'),
     );
     expect(server.calls.find((c) => c.path === '/api/v1/quotes')?.body).toEqual(
       { items: [{ fileId: 'fil_1' }] },
