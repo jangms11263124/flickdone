@@ -2,7 +2,6 @@ import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { and, count, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { Request } from 'express';
-import { specInterpreted } from '../ai/intake-review';
 import {
   clearedKeys,
   quoteKeywords,
@@ -809,8 +808,8 @@ export class QuoteService {
       reasons.push({ code: 'KEYWORD' });
     if (flagged.some((k) => rules.prohibited_keywords.includes(k)))
       reasons.push({ code: 'PROHIBITED_KEYWORD' });
-    if (quote.specFileId && !specInterpreted(logs, quote.specFileId))
-      reasons.push({ code: 'KEYWORD' });
+    // 붙인 사양서는 읽었든 못 읽었든 운영자 확인 사유가 아니다(2차 QA 39, 11/14 결정).
+    // 사양서는 조건을 채우는 데만 쓰고, 사양서 글의 키워드도 검사하지 않는다
     return reasons;
   }
 

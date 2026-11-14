@@ -133,8 +133,37 @@ export const quoteResponseSchema = z.strictObject({
       interpreted: z
         .boolean()
         .describe(
-          '이 사양서로 성공한 해석이 있음. false면 견적 받기가 운영자 검토(KEYWORD)로 간다',
+          '늘 true. 2차 QA 39(11/14)부터 사양서는 읽었든 못 읽었든 운영자 확인 사유가 아니다. 예전 화면 호환으로 남긴 필드',
         ),
+      // 마지막 전용 파싱 (2차 QA 39). 파싱 전이면 null. 서버는 늘 보내지만, 이 필드 전의 화면 · 시험 자료와 맞게 선택으로 둔다
+      parsed: z
+        .strictObject({
+          status: z
+            .enum(['PARSED', 'EMPTY', 'UNREADABLE'])
+            .describe(
+              'PARSED 넣을 값을 읽음 · EMPTY 글은 있으나 넣을 값 없음 · UNREADABLE 글을 얻지 못함(이미지·스캔 PDF 등)',
+            ),
+          fields: z
+            .array(
+              z.enum([
+                'materialCode',
+                'layerHeightMm',
+                'quantity',
+                'finishCodes',
+                'requestedDueDate',
+              ]),
+            )
+            .describe(
+              '사양서에서 읽은 칸(조건에 넣은 값은 items·requestedDueDate)',
+            ),
+          complete: z
+            .boolean()
+            .describe(
+              '읽은 값을 지금 품목에 다 맞춰 넣었음. false면 고객이 나머지를 제작 조건에서 고른다(운영자 확인과는 무관)',
+            ),
+        })
+        .nullable()
+        .optional(),
     })
     .nullable(),
   // 마지막 AI 해석 회차 상태 (S15P31D110-161). 해석 전이면 null. 질문은 개인정보를 가린 값
