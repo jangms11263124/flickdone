@@ -301,50 +301,107 @@ html:has(.page) {
   max-width: 360px;
 }
 .process {
-  background: #fff;
-  color: #1b2b43;
-  padding: 90px max(30px, calc((100vw - 1240px) / 2));
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 65px;
+  padding: 100px max(30px, calc((100vw - 1240px) / 2));
+}
+.processIntro {
+  margin-bottom: 36px;
+}
+.processEyebrow {
+  color: #8eaff0;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  margin-bottom: 20px;
 }
 .process h2 {
-  font-size: 36px;
+  font-size: clamp(32px, 3.4vw, 48px);
   font-weight: 600;
   letter-spacing: -1.5px;
   line-height: 1.4;
 }
-.process ol {
+.processIntro > p:last-child {
+  margin-top: 22px;
+  color: #a8bad1;
+  font-size: 16px;
+  line-height: 1.8;
+}
+.processSteps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 32px;
   list-style: none;
   padding: 0;
   margin: 0;
 }
-.process li {
-  position: relative;
-  padding: 0 0 25px 43px;
-  margin-bottom: 25px;
-  border-bottom: 1px solid #e0e6ef;
+.processStep {
+  display: flex;
+  flex-direction: column;
+  padding: 24px 0;
+  border-top: 1px solid #b2ceef1a;
 }
-.process li:last-child {
-  margin: 0;
+.processCopy {
+  min-width: 0;
+  flex: 1;
 }
-.process li > span {
-  position: absolute;
-  left: 0;
-  top: 4px;
-  color: #7391bd;
-  font-size: 10px;
+.processNumber {
+  display: block;
+  color: #8eaff0;
+  font-size: 13px;
+  margin-bottom: 12px;
+  font-variant-numeric: tabular-nums;
 }
 .process h3 {
-  font-size: 17px;
+  font-size: 21px;
   font-weight: 600;
-  margin-bottom: 10px;
-  letter-spacing: -0.4px;
+  margin-bottom: 12px;
+  letter-spacing: -0.7px;
+  line-height: 1.5;
 }
-.process li p {
-  font-size: 12px;
-  color: #8692a5;
+.processCopy p {
+  font-size: 15px;
+  color: #a8bad1;
   line-height: 1.8;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+.processScreenshot {
+  margin-top: 24px;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid #b2ceef26;
+  border-radius: 8px;
+  background: #101522;
+}
+.processScreenshot img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.processNote {
+  margin-top: 12px;
+  color: #a8bad1;
+  font-size: 13px;
+  line-height: 1.8;
+}
+@media (max-width: 759px) {
+  .processIntro {
+    margin-bottom: 24px;
+  }
+  .processSteps {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .processStep {
+    padding: 24px 0;
+  }
+  .processScreenshot {
+    width: 44%;
+    margin-top: 16px;
+  }
+  .processCopy p,
+  .processIntro > p:last-child {
+    font-size: 15px;
+  }
 }
 .cta {
   background: #165de9;
@@ -418,9 +475,6 @@ html:has(.page) {
   }
   .sectionIntro h2 {
     font-size: 36px;
-  }
-  .process {
-    gap: 35px;
   }
 }
 @media (max-width: 759px) {
@@ -544,15 +598,10 @@ html:has(.page) {
   }
   .process {
     padding: 60px 22px;
-    grid-template-columns: 1fr;
-    gap: 35px;
   }
   .process h2 {
     font-size: 29px;
     letter-spacing: -1.1px;
-  }
-  .process h3 {
-    font-size: 15px;
   }
   .cta {
     padding: 65px 24px;
@@ -782,15 +831,6 @@ html:has(.page) {
   background: #050d18;
   color: #d9e7fa;
   border-top: 1px solid #94b8e414;
-}
-.process li {
-  border-color: #b2ceef1a;
-}
-.process li p {
-  color: #839ab7;
-}
-.process li > span {
-  color: #608fcf;
 }
 .cta {
   position: relative;

@@ -441,31 +441,69 @@ export function StoryExperience() {
             </div>
           </div>
         </section>
-        <section id="process" className={styles.process}>
-          <div>
-            <h2>
+        <section
+          id="process"
+          className={styles.process}
+          aria-labelledby="process-title"
+        >
+          <div className={styles.processIntro}>
+            <p className={styles.processEyebrow}>이용 방법</p>
+            <h2 id="process-title">
               아이디어 다음의 단계,
               <br />
               <span>어렵지 않도록.</span>
             </h2>
+            <p>파일 준비부터 주문 확인까지, 실제 화면으로 살펴보세요.</p>
           </div>
-          <ol>
-            <li>
-              <span>01</span>
-              <h3>파일 올리기</h3>
-              <p>모델 파일과 사용 목적을 알려주세요.</p>
-            </li>
-            <li>
-              <span>02</span>
-              <h3>조건 확인하기</h3>
-              <p>재질·수량·후처리 조건을 정리합니다.</p>
-            </li>
-            <li>
-              <span>03</span>
-              <h3>주문부터 완성까지</h3>
-              <p>견적과 경고를 확인하고 주문 진행을 확인합니다.</p>
-            </li>
+          <ol className={styles.processSteps}>
+            {[
+              {
+                number: '01',
+                title: '파일 올리기',
+                description:
+                  '준비한 STL·OBJ 파일을 끌어다 놓으세요. 모델이 없다면 AI 대화로 만들고 싶은 모양을 설명해도 좋아요.',
+                image: '01-upload',
+                alt: '모델 준비 화면의 파일 선택 영역과 AI 대화 입력창',
+              },
+              {
+                number: '02',
+                title: '조건 확인하기',
+                description:
+                  '3D 미리보기로 모델을 살펴보고 재질, 수량, 후처리를 골라주세요. 선택한 조건에 맞는 예상 금액과 납기를 확인할 수 있어요.',
+                image: '02-conditions',
+                alt: '3D 모델 미리보기 옆에서 재질, 수량, 후처리를 고르고 예상 금액을 확인하는 제작 조건 화면',
+              },
+              {
+                number: '03',
+                title: '주문하고 진행 확인하기',
+                description:
+                  '견적과 제작 시 주의사항을 확인한 뒤 주문해주세요. 주문이 접수되면 결제 안내와 제작 진행 상황을 한곳에서 확인할 수 있어요.',
+                image: '03-order',
+                alt: '주문했어요 안내와 주문 금액, 입금 안내, 진행 상황이 표시된 주문 접수 화면',
+              },
+            ].map((step) => (
+              <li key={step.number} className={styles.processStep}>
+                <div className={styles.processCopy}>
+                  <span className={styles.processNumber}>{step.number}</span>
+                  <h3>{step.title}</h3>
+                  <p>{step.description}</p>
+                </div>
+                <div className={styles.processScreenshot}>
+                  <Image
+                    src={`/landing/process/${step.image}.png`}
+                    alt={step.alt}
+                    width={2160}
+                    height={1500}
+                    sizes="(max-width: 759px) 44vw, (max-width: 1300px) 30vw, 392px"
+                  />
+                </div>
+              </li>
+            ))}
           </ol>
+          <p className={styles.processNote}>
+            이해를 돕기 위한 예시 화면입니다. 실제 금액과 납기는 제작 조건에
+            따라 달라집니다.
+          </p>
         </section>
         <section className={styles.cta}>
           <h2>
