@@ -5431,7 +5431,10 @@ export interface operations {
   };
   QuoteIntakeController_removeItem: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description 마지막 품목을 빼도 견적을 지우지 않고 빈 DRAFT로 둔다 (확정 전 말로 만든 모델이 있는 모델 준비, 2026-11-14) */
+        keepQuote?: boolean;
+      };
       header?: {
         /** @description 비회원 세션 사용 시 XMLHttpRequest 필수 */
         'X-Requested-With'?: string;
