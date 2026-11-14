@@ -53,10 +53,6 @@ type MaterialFieldProps = {
   cardsClassName?: string;
   /** 고정밀 출력을 재질 카드 아래에 둔다. 05-2는 수량 옆에 따로 둔다(PrecisionField) */
   withPrecision?: boolean;
-  /** 제목 옆 표시 (02 'AI가 채운 칸' 추천, docs/screens.md 5장 46번) */
-  badge?: ReactNode;
-  /** 고정밀 출력 글 옆 표시 */
-  precisionBadge?: ReactNode;
 };
 
 /** 재질 카드와 고정밀 출력. 재질을 바꾸면 그 재질에서 못 쓰는 후처리 · 적층 두께를 함께 뺀다 */
@@ -69,8 +65,6 @@ export function MaterialField({
   // "스탠다드 그레이"까지 이름이 한 줄에 든다
   cardsClassName = 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-3',
   withPrecision = true,
-  badge,
-  precisionBadge,
 }: Readonly<MaterialFieldProps>) {
   const materialName = useId();
   const material = materials.find((m) => m.code === options.materialCode);
@@ -83,7 +77,6 @@ export function MaterialField({
             골라주세요
           </Badge>
         )}
-        {badge}
       </legend>
       <div className={cn('grid gap-2', cardsClassName)}>
         {materials.map((m) => {
@@ -118,7 +111,6 @@ export function MaterialField({
           materials={materials}
           options={options}
           onChange={onChange}
-          badge={precisionBadge}
         />
       )}
     </fieldset>
@@ -131,15 +123,12 @@ export function PrecisionField({
   options,
   onChange,
   disabled = false,
-  badge,
   describe = true,
 }: Readonly<{
   materials: Material[];
   options: Options;
   onChange: (patch: ItemOptionsPatch) => void;
   disabled?: boolean;
-  /** 글 옆 표시 (02 '추천') */
-  badge?: ReactNode;
   /** 이름 아래 결과 설명. 05-2처럼 수량 칸 옆 한 줄에 둘 때는 끈다 */
   describe?: boolean;
 }>) {
@@ -174,7 +163,6 @@ export function PrecisionField({
         <span className="grid">
           <span className="flex items-center gap-2">
             {HIGH_PRECISION_LABEL}
-            {badge}
           </span>
           {describe && (
             <span id={hintId} className="text-caption text-muted-foreground">
@@ -193,8 +181,6 @@ type FinishFieldProps = {
   options: Options;
   onChange: (patch: ItemOptionsPatch) => void;
   disabled?: boolean;
-  /** 제목 옆 표시 (02 '추천') */
-  badge?: ReactNode;
 };
 
 /** 받침이 있으면 '은', 없으면 '는' (한글이 아니면 '는') */
@@ -215,7 +201,6 @@ export function FinishField({
   options,
   onChange,
   disabled = false,
-  badge,
 }: Readonly<FinishFieldProps>) {
   const material = materials.find((m) => m.code === options.materialCode);
   const required = finishes.filter((f) => f.required);
@@ -237,7 +222,6 @@ export function FinishField({
     <fieldset className="grid gap-3" disabled={disabled}>
       <legend className="mb-3 flex flex-wrap items-baseline gap-x-2 text-title font-semibold">
         후처리
-        {badge}
         {required.length > 0 && (
           <span className="text-label font-normal text-muted-foreground">
             {required.map((f) => f.name).join(' · ')}는 기본
@@ -295,8 +279,6 @@ type QuantityFieldProps = {
   value: number | null;
   onCommit: (quantity: number) => void;
   disabled: boolean;
-  /** 제목 옆 표시 (02 '추천') */
-  badge?: ReactNode;
 };
 
 /**
@@ -309,7 +291,6 @@ export function QuantityField({
   value,
   onCommit,
   disabled,
-  badge,
 }: Readonly<QuantityFieldProps>) {
   const [text, setText] = useState(value === null ? '' : String(value));
   // 서버 값이 바뀌면(저장 실패로 되돌아감 등) 입력란도 그 값으로 맞춘다
@@ -348,7 +329,7 @@ export function QuantityField({
 
   return (
     <Field
-      label={<>수량{badge}</>}
+      label="수량"
       // 치는 동안 바로 저장하는 칸이라 오류를 바로 읽는다 (docs/ui-rules.md 10.4)
       announceError
       error={text !== '' && !valid ? QUANTITY_RANGE_ERROR : undefined}
@@ -372,8 +353,6 @@ type DueDateFieldProps = {
    */
   expected?: string | null;
   onCommit: (date: string | null) => void;
-  /** 제목 옆 표시 (02 '추천') */
-  badge?: ReactNode;
   disabled: boolean;
 };
 
@@ -384,7 +363,6 @@ export function DueDateField({
   value,
   expected,
   onCommit,
-  badge,
   disabled,
 }: Readonly<DueDateFieldProps>) {
   const min = tomorrow();
@@ -403,7 +381,7 @@ export function DueDateField({
     );
   return (
     <Field
-      label={<>희망 수령일{badge}</>}
+      label="희망 수령일"
       description={description}
       // 고르면 바로 반영하는 칸이라 오류를 바로 읽는다 (docs/ui-rules.md 10.4)
       announceError

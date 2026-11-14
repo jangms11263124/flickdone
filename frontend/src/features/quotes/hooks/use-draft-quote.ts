@@ -69,7 +69,7 @@ function enqueue<T>(
  * - 저장이 실패하면 서버 값으로 되돌린다. 처음 불러오기 실패만 화면 전체 오류이고, 그 뒤 다시 읽기 실패는 안내만 한다
  * - 견적 판(baseVersion)은 저장 응답의 값으로 맞춘다. AI 해석 뒤 견적이 바뀌었는지 볼 때 쓴다(되살린 되물음 숨기기).
  *   다른 곳의 저장 응답이 엇갈려 오면 가장 새 판이 아닐 수 있지만, 저장한 뒤의 판인 것은 같다.
- *   서버의 지금 판 그대로가 필요하면 저장이 끝난 뒤 다시 읽는다 (AI가 채운 판 기록, use-conditions-chat)
+ *   서버의 지금 판 그대로가 필요하면 저장이 끝난 뒤 다시 읽는다
  * 견적 받기(finalize)는 저장된 옵션으로 계산하므로 저장 중에는 누를 수 없게 saving을 준다 (docs/quote-api-guide.md)
  */
 export function useDraftQuote(quoteNo: string) {
@@ -304,17 +304,22 @@ export function useDraftQuote(quoteNo: string) {
    * 품목을 뺀다. 그 품목에 저장 중인 값이 있으면 그 저장이 끝난 뒤 보낸다.
    * 응답(빼고 난 견적 전체)으로 화면을 맞추되, 그사이 바꿨거나 저장 중인 다른 품목 · 희망일은 화면 값을 지킨다.
    * 없거나 이미 뺀 품목(404) · 견적을 받은 요청(409)은 안내를 띄우고 다시 읽는다(받은 견적이면 견적서로 간다).
-   * 그 밖의 실패는 문구만 돌려주어 확인 창에서 다시 누를 수 있게 한다
+   * 그 밖의 실패는 문구만 돌려주어 확인 창에서 다시 누를 수 있게 한다.
+   * 마지막 품목을 빼면 서버가 견적을 지워 새 견적 시작 화면으로 간다. keepQuote면 빈 견적으로 이 화면에 남는다
    */
   const removeItem = useCallback(
-    async (itemNo: number): Promise<RemoveItemResult> => {
+    async (
+      itemNo: number,
+      { keepQuote = false }: { keepQuote?: boolean } = {},
+    ): Promise<RemoveItemResult> => {
       const request = save(`item:${itemNo}`, () =>
-        removeQuoteItem(quoteNo, itemNo),
+        removeQuoteItem(quoteNo, itemNo, { keepQuote }),
       );
       try {
         const next = await request.done;
         removed.current.add(itemNo);
         applyLoaded(next, request.seq, busyTargets(pending.current));
+        if (next.items.length === 0 && !keepQuote) router.replace('/quote/new');
         return { status: 'removed' };
       } catch (error) {
         const message = removeItemErrorMessage(error);
@@ -340,7 +345,7 @@ export function useDraftQuote(quoteNo: string) {
         return { status: 'failed', message };
       }
     },
-    [applyLoaded, quoteNo, reload, save],
+    [applyLoaded, quoteNo, reload, router, save],
   );
 
   /** 올린 파일을 품목으로 넣고 목록을 다시 읽는다 (POST 응답은 품목 번호뿐) */

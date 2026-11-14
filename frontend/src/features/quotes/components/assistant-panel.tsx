@@ -31,12 +31,12 @@ type AssistantPanelProps = {
   singleTab?: AssistantTab;
   tab: AssistantTab;
   onTabChange: (tab: AssistantTab) => void;
-  /** AI 대화 탭 내용 (대화 목록 · 예시 칩) */
-  chat: ReactNode;
+  /** AI 대화 탭 내용 (대화 목록 · 예시 칩). 제작 조건 단계는 대화가 없어 비운다 (2026-11-14 2차 QA 38번) */
+  chat?: ReactNode;
   /** 제작 조건 탭 내용 */
   conditions: ReactNode;
-  /** 탭 아래 입력창 */
-  composer: ReactNode;
+  /** 탭 아래 입력창. 비우면 입력창 칸을 두지 않는다 (제작 조건 단계, 2026-11-14 2차 QA 38번) */
+  composer?: ReactNode;
   /**
    * 제작 조건 탭에서도 입력창을 둔다(기본). 제작 조건 화면은 끈다: 조건을 고르는 탭에 입력창(약 90px)이 붙어
    * 고정 높이 칸에서 수량 · 희망 수령일이 밀렸다. 글은 AI 대화 탭에서 쓴다 (S15P31D110-345)
@@ -46,8 +46,6 @@ type AssistantPanelProps = {
   composerRef?: RefObject<HTMLTextAreaElement | null>;
   /** 어느 탭을 보든 보여야 하는 오류 (예: 저장 실패). 입력창 바로 위에 둔다 */
   alert?: ReactNode;
-  /** 제작 조건 탭 이름 옆 표시 (예: 답할 질문 수) */
-  conditionsBadge?: ReactNode;
   /** 탭 위에 둘 것 (휴대폰 시트의 손잡이) */
   top?: ReactNode;
   /**
@@ -73,7 +71,6 @@ export function AssistantPanel({
   composerOnConditions = true,
   composerRef,
   alert,
-  conditionsBadge,
   top,
   overlay,
   className,
@@ -108,7 +105,6 @@ export function AssistantPanel({
         {singleTab ? (
           <h2 className="shrink-0 border-b border-border px-4 py-3 text-label font-semibold">
             {singleTab === 'chat' ? 'AI 대화' : '제작 조건'}
-            {singleTab === 'conditions' && conditionsBadge}
           </h2>
         ) : (
           <TabList
@@ -132,12 +128,7 @@ export function AssistantPanel({
               },
               {
                 value: 'conditions',
-                label: (
-                  <>
-                    제작 조건
-                    {conditionsBadge}
-                  </>
-                ),
+                label: '제작 조건',
               },
             ]}
           />
@@ -172,7 +163,7 @@ export function AssistantPanel({
         {alert && <div className="px-4 pt-3">{alert}</div>}
         {/* 입력창은 받침 상자 없이 대화 칸 안 아래에 둔다. 칸 위 선이 왼쪽 미리보기 아래 줄(56px)의 위 선과 맞게
             아래 여백을 18px로 둔다(입력창 38px + 18px) */}
-        {(singleTab || composerOnConditions || tab === 'chat') && (
+        {composer && (singleTab || composerOnConditions || tab === 'chat') && (
           <div className="px-4 pt-3 pb-4.5">{composer}</div>
         )}
       </div>

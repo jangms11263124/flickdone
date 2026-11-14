@@ -70,7 +70,6 @@ import {
   type ItemOptionsPatch,
 } from '../api/quotes-api';
 import type { ItemPriceState } from '../hooks/use-choice-prices';
-import { useConditionsChat } from '../hooks/use-conditions-chat';
 import {
   NO_PRICE,
   PRICE_LOADING,
@@ -81,19 +80,11 @@ import { useDraftQuote } from '../hooks/use-draft-quote';
 import { useEstimatePreview } from '../hooks/use-estimate-preview';
 import { useFinalizeGate } from '../hooks/use-finalize-gate';
 import { useQuoteEvents } from '../hooks/use-quote-events';
-import { useQuoteInterpret } from '../hooks/use-quote-interpret';
 import { useSpecAttachment } from '../hooks/use-spec-attachment';
-import { itemConditionsLine, recommendedFields } from '../utils/chat-reply';
-import {
-  DUE_KEY,
-  MAX_INTERPRET_TEXT,
-  editedKeys,
-  textAskPlaceholder,
-} from '../utils/interpret';
+import { itemConditionsLine } from '../utils/chat-reply';
 import { copyableOptions } from '../utils/item-options';
 import { itemEstimateView, totalEstimateView } from '../utils/live-estimate';
 import {
-  hasAnalyzingFile,
   isAnalyzing,
   itemReadiness,
   readinessSummary,
@@ -103,10 +94,8 @@ import { addExample } from '../utils/start-request';
 import {
   ASSISTANT_COMPOSER,
   AssistantPanel,
-  CONDITION_PLACEHOLDER,
   type AssistantTab,
 } from './assistant-panel';
-import { ConditionsChat } from './conditions-chat';
 import { FileTabs } from './file-tabs';
 import { FinalizeConfirm } from './finalize-confirm';
 import { FinalizeStatus, finalizeStatusKind } from './finalize-status';
@@ -131,9 +120,9 @@ const DEFAULT_QUANTITY = 1;
 
 /**
  * 02 모델 준비 · 제작 조건 (F1-06, F2-01, F1-04는 P1, 와이어프레임 v1.1 QuoteNew · QuoteNewConditions).
- * 왼쪽은 모델 미리보기, 오른쪽은 제작 조건과 그 아래 대화 입력창.
- * 입력창에 쓴 글은 AI가 읽어 조건을 바로 채우고(되돌릴 수 있음), 애매한 것은 대화에서 되묻는다(F1-03 · F1-05, docs/screens.md 5장 46 · 47번).
- * 첫 화면에서 쓴 글은 파일 분석이 끝나면 한 번 읽는다(5장 37번). 파일마다 조건을 고르면 바로 저장하고,
+ * 왼쪽은 모델 미리보기, 오른쪽은 제작 조건.
+ * 제작 조건 단계에는 AI 대화 · 입력창이 없고 고객이 조건을 직접 고른다. 첫 화면 글(requestText)도 해석하지 않는다
+ * (2026-11-14 2차 QA 38번. 조건 해석 API는 서버에 남기고 화면에서만 부르지 않는다). 파일마다 조건을 고르면 바로 저장하고,
  * 모든 파일이 준비되면 조건을 바꿀 때마다 예상 금액을 다시 계산해 보이고(F2-06), 견적 받기(finalize) → 견적서(/quotes/[quoteNo])로 간다.
  * 선택 파일의 3D 미리보기는 파일 API에 연결하고 치수는 기존 분석 조회 결과를 쓴다 (S15P31D110-56)
  */
@@ -223,16 +212,6 @@ function QuoteEditBody({
     setSpecFile: draft.setSpecFile,
     markSpecInterpreted: draft.markSpecInterpreted,
   });
-  // 새로고침해도 interpret를 다시 부르지 않고 불러온 견적의 interpretation으로 회차 · 되물음을 되살린다
-  const ai = useQuoteInterpret(quoteNo, {
-    quote: draft.quote,
-    reload: draft.reload,
-    onResult: (result) => {
-      draft.setNeedsReview(result.needsReview);
-      // 붙어 있던 사양서는 이 해석과 함께 AI에게 갔다 (해석 중에는 첨부를 잠근다)
-      spec.markRead(result);
-    },
-  });
   const [catalog, setCatalog] = useState<{
     materials: Material[];
     finishes: Finish[];
@@ -248,7 +227,7 @@ function QuoteEditBody({
   const [shownUnit, setShownUnit] = useState<LengthUnit>(unit);
   // 아래 바 금액 자세히 (좁은 화면에서는 아래 바를 펼친다)
   const [detailOpen, setDetailOpen] = useState(false);
-  // 고객이 고른 탭. 고르기 전에는 나눌 대화가 있으면 AI 대화, 없으면 제작 조건
+  // 고객이 고른 탭. 고르기 전에는 말로 만들기 · 모델 준비면 AI 대화, 아니면 제작 조건
   const [chosenTab, setChosenTab] = useState<AssistantTab | null>(null);
   const [message, setMessage] = useState('');
   // 읽지 못한 파일 바꾸기: 고른 파일 하나를 올려 품목으로 넣은 뒤 옛 품목을 뺀다. 올리는 파일 key → 바꿀 품목 번호
@@ -276,7 +255,7 @@ function QuoteEditBody({
   const [genRemoving, setGenRemoving] = useState(false);
   // 빼기 확인 창을 AI 대화의 '새로운 모델 만들기'로 열었는지. 그러면 빼고 나서 칩을 닫지 않고 새 글을 받는다 (S15P31D110-369)
   const [genStartingOver, setGenStartingOver] = useState(false);
-  // '파일 추가'를 눌러 모델 준비로 돌아왔다 (아래 prep)
+  // 모델 준비로 돌아왔다 (아래 prep). 제작 조건 머리 줄 '파일 추가'는 뺐다(2026-11-14 2차 QA 10 · 29번) — 지금은 켜는 곳이 없다
   const [preparing, setPreparing] = useState(false);
   // 휴대폰 AI 대화 시트를 펼쳤는지 (말로 만드는 칩을 볼 때만 시트다)
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -386,13 +365,11 @@ function QuoteEditBody({
 
   // 수량이 빈 품목(새로 넣은 파일)은 1개로 채워 저장한다. 고객이 따로 고르지 않아도 금액을 바로 계산한다.
   // 품목마다 한 번만 보낸다(저장이 실패해도 다시 보내며 맴돌지 않게).
-  // AI가 해석하는 동안은 보내지 않는다(그사이 견적이 바뀌면 서버가 해석 결과를 버린다). 끝나면 다시 본다
   const quantityDefaulted = useRef(new Set<number>());
   const fillQuantity = useEffectEvent((itemNo: number) => {
     void draft.updateItem(itemNo, { quantity: DEFAULT_QUANTITY });
   });
   useEffect(() => {
-    if (ai.interpreting) return;
     for (const item of draft.quote?.items ?? []) {
       if (
         item.options.quantity !== null ||
@@ -402,7 +379,7 @@ function QuoteEditBody({
       quantityDefaulted.current.add(item.itemNo);
       fillQuantity(item.itemNo);
     }
-  }, [draft.quote, ai.interpreting]);
+  }, [draft.quote]);
   // 빈 파일 칸이면 올린 파일을 바로 넣지 않고 들고 있는다 (아래 addHeld)
   const holdUploads = useRef(false);
   // 들고 있는 올린 파일의 키. 넣으면 뺀다
@@ -438,7 +415,6 @@ function QuoteEditBody({
           copyOptions.current = { fileId, patch: copyableOptions(old.options) };
         void draft.removeItem(oldNo).then((result) => {
           if (result.status !== 'removed' && result.status !== 'gone') return;
-          forgetApplied(oldNo);
           // 누른 '다른 파일로 바꾸기'가 사라져 포커스가 빠졌으면 새로 고른 칩으로 옮긴다(고객이 옮긴 포커스는 두고)
           requestAnimationFrame(() => {
             if (document.activeElement !== document.body) return;
@@ -458,25 +434,14 @@ function QuoteEditBody({
     entries.map((e) => e.readiness),
     summary.estimable,
     draft.saving,
-    // 사양서를 붙이거나 AI가 읽으면(다른 탭에서 읽은 것을 다시 읽어 알아도) 서버의 검토 판정이 바뀐다 (사양서를 읽지 않으면 운영자 확인)
-    spec.spec
-      ? `${spec.spec.fileId}:${spec.spec.interpreted}:${ai.result?.round ?? ''}`
-      : '',
+    // 사양서를 붙이거나 떼면 서버의 검토 판정이 바뀐다 (사양서를 읽지 않으면 운영자 확인)
+    spec.spec ? `${spec.spec.fileId}:${spec.spec.interpreted}` : '',
   );
   // 운영자 확인 미리 안내는 모든 파일이 준비된 뒤에만 보인다. 분석 중인 파일은 검토 사유로 세지 않아 끝나면 바뀔 수 있다(docs/api.md 5장 estimate)
   const review = summary.allReady ? estimate.preview : null;
   // 검토 대상이면 견적 받기 전에 한 번 더 묻는다. 판정을 기다리는 동안에는 조건을 고치지 못하게 잠근다
   const gate = useFinalizeGate(estimate, draft.finalize);
-  // AI가 글을 읽는 동안에도 조건 · 파일을 잠근다. 그사이 견적이 바뀌면 서버가 결과를 버리고(stale) 회차만 쓰며,
-  // 마지막 회차면 운영자 확인으로 고정된다 (docs/screens.md 5장 22번)
-  const locked = draft.finalizing || gate.checking || ai.interpreting;
-  // 해석 중에 판이 바뀌지 않게, 판을 바꾸는 일(저장 · 파일 올리기 · 파일 분석)이 끝난 뒤에 보낸다.
-  // 분석이 끝나면 서버가 품목에 크기(bboxMm)를 넣어 판이 바뀐다 (docs/screens.md 5장 22번). 그동안 보낸 글은 들고 있다가 보낸다
-  const analyzing = hasAnalyzingFile(
-    items.map((item) => item.file.fileId),
-    analyses,
-    unavailable,
-  );
+  const locked = draft.finalizing || gate.checking;
   // 분석이 대기 · 실행 중인 동안 견적 변경 신호를 열어 두고, 분석 완료 · 실패 신호를 받으면 3초를 기다리지 않고 바로 다시 읽는다.
   // 3초 다시 읽기는 신호를 놓칠 때를 대비해 그대로 둔다 (docs/api.md 5장 GET /quotes/{quoteNo}/events)
   const analysisRunning = items.some((item) => {
@@ -484,26 +449,6 @@ function QuoteEditBody({
     return analysis !== undefined && isAnalyzing(analysis);
   });
   useQuoteEvents(quoteNo, sessionReady && analysisRunning, refreshAnalyses);
-  let waitText: string | undefined;
-  if (uploads.busy) waitText = '파일을 다 올리면 이 글로 조건을 채워드려요';
-  else if (spec.busy) waitText = '사양서를 다 붙이면 이 글로 조건을 채워드려요';
-  else if (analyzing) waitText = '파일 분석이 끝나면 이 글로 조건을 채워드려요';
-  const chat = useConditionsChat({
-    ai,
-    quote: draft.quote,
-    catalog,
-    ready:
-      items.length > 0 &&
-      waitText === undefined &&
-      !draft.saving &&
-      (catalog !== null || catalogError) &&
-      !draft.finalizing &&
-      !gate.checking,
-    saving: draft.saving,
-    reviewShown: review !== null,
-    onUpdateItem: (itemNo, patch) => void draft.updateItem(itemNo, patch),
-    onDueDateChange: (date) => void draft.setDueDate(date),
-  });
   const addFiles = (files: File[]) => uploads.add(files, unit);
   // 모델 준비: 파일이 없거나(마지막 파일을 뺐거나 파일 없이 만든 견적) '파일 추가'를 눌렀다. 견적 시작 화면과 같은 파일 칸을 두고
   // 오른쪽 AI 대화로는 첫 화면처럼 모델을 만든다. '제작 조건 고르기'를 누르면 올린 파일을 넣고 제작 조건으로 돌아온다 (2026-11-13 QA 72번).
@@ -630,26 +575,7 @@ function QuoteEditBody({
   // 합계가 없어지면(실패 · 분석 중) 자세히도 닫는다. 다시 합계가 와도 저절로 펼쳐지지 않게
   if (detailOpen && totalView?.kind !== 'total') setDetailOpen(false);
   const tab: AssistantTab =
-    chosenTab ??
-    (genView || prep || quote.requestText?.trim() || quote.interpretation
-      ? 'chat'
-      : 'conditions');
-  // AI가 이 화면에서 채운 값 (새로고침 뒤에는 무엇을 채웠는지 남지 않는다)
-  const filled = ai.restored ? null : ai.applied;
-  const unanswered = chat.asks.filter((ask) => ask.answer === null).length;
-  // 회차 한도면 서버가 AI를 부르지 않아 더 보내도 소용없어 입력창을 막는다.
-  // 한 번 남으면 글을 쓰는 자리(입력창 아래)에서 미리 알린다 (docs/screens.md 5장 49번)
-  let composerHint: string | undefined;
-  // 대화 한도를 쓰면 위의 제작 조건을 직접 고르도록 안내한다
-  if (ai.limitReached) {
-    composerHint = '위에서 제작 조건을 골라주세요';
-  } else if (ai.roundsLeft === 1)
-    composerHint = '한 번 더 보낼 수 있어요. 남은 조건을 모두 적어주세요';
-  // 글로 답할 물음이 하나 남으면 입력창 안 글을 그 물음으로 바꾼다
-  const askPlaceholder =
-    !ai.limitReached && !ai.interpreting && chat.pending === null
-      ? textAskPlaceholder(chat.asks)
-      : null;
+    chosenTab ?? (genView || prep ? 'chat' : 'conditions');
   const goNext = () => {
     // 말로 만드는 칩을 보고 있으면 첫 파일로
     const next = genView ? items[0] : items[(selectedIndex + 1) % items.length];
@@ -680,31 +606,17 @@ function QuoteEditBody({
     setGenStartingOver(false);
     openGen();
   };
-  // 말로 만드는 칩을 골랐거나 파일이 없으면 글을 말로 만들기로 보낸다(비회원은 로그인 안내)
-  // 모델 준비 동안은 첫 화면처럼 글로 모델을 만든다 (2026-11-13 QA 72번 후속)
+  // 말로 만드는 칩을 골랐거나 모델 준비 동안만 입력창을 두고 글을 말로 만들기로 보낸다(비회원은 로그인 안내).
+  // 제작 조건 단계에는 입력창이 없다 (2026-11-14 2차 QA 38번)
   const sendsToGen = genView || prep;
-  // 고객이 고친 칸: 저장하고, AI 제안이 이 칸을 덮지 않게 알린다
-  const editItem = (item: DraftQuoteItem, patch: ItemOptionsPatch) => {
-    ai.markEdited(editedKeys(item, patch));
-    void draft.updateItem(item.itemNo, patch);
-  };
-  const editDueDate = (date: string | null) => {
-    ai.markEdited([DUE_KEY]);
-    void draft.setDueDate(date);
-  };
-  // 조건 목록 아래 대화에서 답을 본다
   const send = (text: string) => {
     setMessage('');
     setChosenTab('chat');
-    if (sendsToGen) {
-      setGenOpen(true);
-      setGenPicked(true);
-      // 모델 준비에서 보냈으면 말로 만드는 칩을 보며 이어 간다(들고 있던 파일은 넣는다)
-      setPreparing(false);
-      void flow.send(text);
-      return;
-    }
-    chat.send(text);
+    setGenOpen(true);
+    setGenPicked(true);
+    // 모델 준비에서 보냈으면 말로 만드는 칩을 보며 이어 간다(들고 있던 파일은 넣는다)
+    setPreparing(false);
+    void flow.send(text);
   };
   const genMore =
     flow.state.step === 'confirm' ||
@@ -720,19 +632,10 @@ function QuoteEditBody({
     setMessage((prev) => addExample(prev, text));
     composerRef.current?.focus();
   };
-  // 파일 빼기: 고른 탭이 빠지면 오른쪽 이웃(없으면 왼쪽)을 고르고, AI가 채운 값 되돌리기에서 그 파일을 뺀다
+  // 파일 빼기: 고른 탭이 빠지면 오른쪽 이웃(없으면 왼쪽)을 고른다
   const openRemove = (item: DraftQuoteItem) => {
     setRemoveError(null);
     setRemoving(item);
-  };
-  // 뺀 품목을 AI가 채운 값 되돌리기에서 뺀다
-  const forgetApplied = (itemNo: number) => {
-    const applied = ai.applied;
-    if (!applied?.items.some((change) => change.itemNo === itemNo)) return;
-    const rest = applied.items.filter((change) => change.itemNo !== itemNo);
-    ai.markApplied(
-      rest.length > 0 || applied.dueDate ? { ...applied, items: rest } : null,
-    );
   };
   // 모델 준비 칩 빼기: 이미 넣은 파일은 빼기 확인 창으로, 새로 올린 파일은 바로 뺀다
   const removePrepChip = (key: string) => {
@@ -758,7 +661,8 @@ function QuoteEditBody({
     const neighbor = items[index + 1] ?? items[index - 1];
     setRemovePending(true);
     setRemoveError(null);
-    const result = await draft.removeItem(itemNo);
+    // 확정 전 말로 만든 모델이 있으면 마지막 파일을 빼도 견적을 지우지 않는다(지우면 그 모델도 사라진다)
+    const result = await draft.removeItem(itemNo, { keepQuote: genChip });
     removeInFlight.current = false;
     setRemovePending(false);
     if (result.status === 'failed') {
@@ -769,7 +673,6 @@ function QuoteEditBody({
     if (result.status !== 'reloaded') {
       if (selected?.itemNo === itemNo) setSelectedNo(neighbor?.itemNo);
       focusAfterRemove.current = neighbor?.itemNo ?? 'empty';
-      forgetApplied(itemNo);
     }
     setRemoving(null);
   };
@@ -901,15 +804,8 @@ function QuoteEditBody({
                     items={entries}
                     selectedNo={genView ? undefined : selected?.itemNo}
                     onSelect={pickItem}
-                    // 파일은 모델 준비로 돌아가 더한다 (2026-11-13 QA 72번)
-                    onAdd={() => {
-                      setHeldPick(null);
-                      setPreparing(true);
-                      setChosenTab('chat');
-                    }}
                     onRemove={openRemove}
                     removeDisabled={locked}
-                    addDisabled={locked || items.length >= MAX_QUOTE_ITEMS}
                     reviewItemNos={review?.itemNos}
                     gen={
                       genChip
@@ -1033,13 +929,8 @@ function QuoteEditBody({
                     className="gap-3"
                   />
                 )}
-                {/* 붙이면 AI 대화 탭에서 사양서를 읽히는 법을 보인다 (docs/screens.md 5장 63 · 64번).
-                    AI가 읽는 동안 바꾸면 판이 바뀌어 결과가 버려져 잠근다 */}
-                <SpecAttachment
-                  state={spec}
-                  onAttached={() => setChosenTab('chat')}
-                  disabled={locked}
-                />
+                {/* 붙인 사양서는 운영자가 확인한다(아래 바 '사양서 확인' 사유, 2026-11-14 2차 QA 37번) */}
+                <SpecAttachment state={spec} disabled={locked} />
               </div>
 
               {uploads.items.length > 0 && (
@@ -1080,18 +971,6 @@ function QuoteEditBody({
           tab={tab}
           onTabChange={setChosenTab}
           composerRef={composerRef}
-          // 답할 물음이 남으면 탭 이름 옆에 노란 점. 노랑은 고객이 할 일 색이다 (docs/ui-rules.md 5.6)
-          conditionsBadge={
-            unanswered > 0 && (
-              <>
-                <span
-                  aria-hidden="true"
-                  className="size-2 shrink-0 rounded-full bg-warning"
-                />
-                <span className="sr-only">답할 물음이 있어요</span>
-              </>
-            )
-          }
           chat={
             // 모델 준비 동안도 말로 만들기 대화를 둔다. 첫 화면처럼 글로 모델을 만든다 (2026-11-13 QA 72번 후속)
             genView || prep ? (
@@ -1136,42 +1015,12 @@ function QuoteEditBody({
                   />
                 )}
               </>
-            ) : (
-              <ConditionsChat
-                chat={chat}
-                ai={ai}
-                quote={quote}
-                catalog={catalog}
-                priceState={priceState}
-                waitText={waitText}
-                spec={spec.unread ? spec.spec : null}
-                onUpdateItem={(itemNo, patch) =>
-                  void draft.updateItem(itemNo, patch)
-                }
-                onDueDateChange={(date) => void draft.setDueDate(date)}
-                onSelectItem={(itemNo) => setSelectedNo(itemNo)}
-                onPickExample={pickExample}
-                disabled={locked}
-              />
-            )
+            ) : // 제작 조건 단계에는 AI 대화가 없다 (2026-11-14 2차 QA 38번)
+            null
           }
           conditions={
             // 열 최소 폭 0: 안의 긴 글(파일 이름 등)이 열을 넓혀 탭 칸이 옆으로 넘치지 않게 (docs/ui-rules.md 4.2)
             <div className="grid grid-cols-1 gap-5 pb-4 lg:gap-4">
-              {/* 읽는 동안 조건 · 파일은 잠근다 (그사이 견적이 바뀌면 결과가 버려지고 회차만 쓰인다).
-                  문구와 함께 새로 그리면 읽히지 않아 상태 영역은 늘 두고 글만 바꾼다 (docs/ui-rules.md 10.4) */}
-              <p
-                role="status"
-                className={
-                  ai.interpreting
-                    ? 'text-label text-muted-foreground'
-                    : 'sr-only'
-                }
-              >
-                {ai.interpreting && (
-                  <Sentences text="AI가 요청 글을 읽고 있어요. 다 읽으면 조건을 고칠 수 있어요." />
-                )}
-              </p>
               {catalogError && (
                 <RetryAlert
                   message="재질 · 후처리 목록을 불러오지 못했어요."
@@ -1200,13 +1049,10 @@ function QuoteEditBody({
                         ? totalView.summary.expectedDueDate
                         : null
                     }
-                    onChange={(patch) => editItem(selected, patch)}
-                    onDueDateChange={editDueDate}
-                    recommended={recommendedFields(
-                      filled,
-                      quote,
-                      selected.itemNo,
-                    )}
+                    onChange={(patch) =>
+                      void draft.updateItem(selected.itemNo, patch)
+                    }
+                    onDueDateChange={(date) => void draft.setDueDate(date)}
                     // 합계 미리보기가 실패하면(한도 등) 재질 금액도 부르지 않아 합계가 한도를 쓰게 한다
                     priceable={priceable(selected.itemNo) && !estimate.failed}
                     selectedPrice={selectedPrice}
@@ -1226,7 +1072,7 @@ function QuoteEditBody({
               )}
             </div>
           }
-          // 저장 실패는 AI가 채운 값에서도 생겨 어느 탭에서든 보이게 입력창 위에 둔다
+          // 저장 실패는 어느 탭에서든 보이게 입력창 위에 둔다
           alert={
             draft.saveError && (
               <p
@@ -1238,33 +1084,27 @@ function QuoteEditBody({
             )
           }
           composer={
-            <ChatComposer
-              {...ASSISTANT_COMPOSER}
-              // 파일 칩을 고르면 조건 글, 말로 만드는 칩이면 모양 글을 받는다 (docs/screens.md 5장 46번 · 72번)
-              placeholder={
-                sendsToGen
-                  ? genPlaceholder
-                  : (askPlaceholder ?? CONDITION_PLACEHOLDER)
-              }
-              value={message}
-              onValueChange={setMessage}
-              onSend={send}
-              inputRef={composerRef}
-              hint={sendsToGen ? genHint : composerHint}
-              disabled={
-                draft.finalizing ||
-                gate.checking ||
-                (sendsToGen
-                  ? !member || genMaking || flow.creating
-                  : ai.limitReached)
-              }
-              sending={
-                sendsToGen
-                  ? flow.state.step === 'interpreting'
-                  : ai.interpreting
-              }
-              maxLength={sendsToGen ? MAX_MODEL_TEXT : MAX_INTERPRET_TEXT}
-            />
+            // 말로 만드는 칩 · 모델 준비에서만 모양 글을 받는다 (docs/screens.md 5장 72번). 제작 조건 단계에는 입력창이 없다
+            sendsToGen && (
+              <ChatComposer
+                {...ASSISTANT_COMPOSER}
+                placeholder={genPlaceholder}
+                value={message}
+                onValueChange={setMessage}
+                onSend={send}
+                inputRef={composerRef}
+                hint={genHint}
+                disabled={
+                  draft.finalizing ||
+                  gate.checking ||
+                  !member ||
+                  genMaking ||
+                  flow.creating
+                }
+                sending={flow.state.step === 'interpreting'}
+                maxLength={MAX_MODEL_TEXT}
+              />
+            )
           }
         />
       </div>
@@ -1333,12 +1173,8 @@ function QuoteEditBody({
               totalView.summary.expectedDueDate > quote.requestedDueDate
             }
             checkFailed={estimate.checkFailed}
-            specNote={
-              spec.unread && !ai.limitReached
-                ? 'AI 대화로 사양서를 먼저 보내주세요.'
-                : undefined
-            }
-            compact={!detailOpen}
+            // 붙인 사양서는 AI가 읽지 않아 운영자가 확인한다. 사유 표시만 두고 할 일 문구는 두지 않는다 (2026-11-14 2차 QA 37번)
+            specReview={spec.unread}
             className={cn(
               genView && 'sr-only',
               footerRow && 'max-lg:col-span-full',
@@ -1391,9 +1227,7 @@ function QuoteEditBody({
                 !finalSummary.allReady ||
                 draft.saving ||
                 uploads.busy ||
-                spec.busy ||
-                ai.interpreting ||
-                chat.pending !== null
+                spec.busy
               }
               loading={draft.finalizing || gate.checking}
               loadingText={gate.checking ? '확인하는 중' : '견적 받는 중'}
@@ -1424,6 +1258,7 @@ function QuoteEditBody({
       )}
 
       <RemoveItemConfirm
+        lastItem={items.length <= 1 && !genChip}
         item={removing}
         pending={removePending}
         error={removeError}

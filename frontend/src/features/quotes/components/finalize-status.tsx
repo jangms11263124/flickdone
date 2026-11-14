@@ -28,51 +28,37 @@ export function FinalizeStatus({
   summary,
   review,
   checkFailed = false,
-  specNote,
+  specReview = false,
   dueDateReview = false,
-  compact = false,
   className,
 }: Readonly<{
   summary: ReadinessNote;
   review: ReviewPreview | null;
   checkFailed?: boolean;
   /**
-   * 운영자 확인 안내에 덧붙일 할 일. 붙인 사양서를 AI에게 보내지 않았으면 운영자가 사양서를 확인한다
-   * (docs/screens.md 5장 64번, docs/api.md 5장 finalize)
+   * 붙인 사양서를 운영자가 확인한다. '사양서 확인' 사유만 보이고 할 일 문구는 두지 않는다
+   * (docs/api.md 5장 finalize, 2026-11-14 2차 QA 37번)
    */
-  specNote?: string;
+  specReview?: boolean;
   dueDateReview?: boolean;
-  /** 좁은 화면에서 아래 바를 접었을 때: 운영자 확인 제목만 보이고 설명은 읽는 사람에게만 남긴다 */
-  compact?: boolean;
   className?: string;
 }>) {
   const quiet = finalizeStatusKind(summary, review, checkFailed) === 'quiet';
   return (
-    <div
-      role="status"
-      className={cn(review && 'lg:max-w-md', quiet && 'sr-only', className)}
-    >
+    <div role="status" className={cn(quiet && 'sr-only', className)}>
       {review ? (
-        <div
-          className={cn(
-            'grid gap-0.5 rounded-card bg-warning-bg px-3 py-2',
-            compact && 'max-lg:py-1.5',
-          )}
-        >
-          <p className="text-label font-semibold text-warning">
+        // 넓은 화면은 제목 줄 · 낮춘 사유 태그 줄 두 줄을 버튼 높이(약 48px) 안에 넣어, 상자가 생겨도 아래 바 높이가 그대로다.
+        // 사유가 셋이어도 태그 줄을 바꾸지 않는다. 휴대폰은 제목 옆에 태그를 이어 둔다 (2026-11-14 2차 QA 2번)
+        <div className="flex flex-wrap items-center gap-x-2 rounded-card bg-warning-bg px-3 py-0.5 lg:grid lg:justify-items-start lg:[&_li]:flex lg:[&_li>*]:py-0.5 lg:[&_ul]:flex-nowrap lg:[&_ul]:py-0">
+          <p className="text-label font-semibold whitespace-nowrap text-warning">
             이대로 받으면 운영자 확인이 필요해요
           </p>
           <ReviewReasonTags
             dueDateReview={dueDateReview}
-            specReview={!!specNote}
+            specReview={specReview}
             itemReview={review.itemNos.size > 0}
           />
           {/* 서버 설명(reviewNotice)은 확인 창이 같은 말을 하므로 두지 않는다 (2026-11-13 QA 88번) */}
-          {specNote && (
-            <p className="text-caption font-semibold text-foreground">
-              {specNote}
-            </p>
-          )}
         </div>
       ) : checkFailed ? (
         <p className="text-label text-warning">

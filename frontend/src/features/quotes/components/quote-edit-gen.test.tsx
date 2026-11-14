@@ -214,37 +214,6 @@ describe('QuoteEdit 말로 만들기 (S15P31D110-236)', () => {
     expect(readGenRecord('Q-1')).toBeNull();
   });
 
-  it("'파일 추가'로 모델 준비에 돌아가면 AI 대화에 쓴 글은 조건 해석이 아니라 말로 만들기로 읽고, 말로 만드는 칩을 본다 (QA 72번 후속)", async () => {
-    quote = oneFileQuote();
-    const server = renderScreen({
-      'POST /api/v1/model-jobs/interpret': () => json(200, genInterpretation()),
-    });
-
-    fireEvent.click(await screen.findByRole('button', { name: '파일 추가' }));
-    expect(
-      screen.getByRole('heading', { level: 1, name: '무엇을 만들까요?' }),
-    ).toBeTruthy();
-    expect(composer().placeholder).toBe('만들고 싶은 모양을 적어주세요');
-
-    fireEvent.change(composer(), { target: { value: TEXT } });
-    fireEvent.click(screen.getByRole('button', { name: '보내기' }));
-    await screen.findByRole('heading', { name: '이렇게 만들게요' });
-    expect(
-      server.calls.find((c) => c.path === '/api/v1/model-jobs/interpret')?.body,
-    ).toEqual({ text: TEXT, sourceFileId: null });
-    expect(
-      server.calls.some((c) => c.path === '/api/v1/quotes/Q-1/interpret'),
-    ).toBe(false);
-    // 모델 준비를 마치고 말로 만드는 칩을 고른 제작 조건 화면으로 간다
-    expect(genChip()?.getAttribute('aria-current')).toBe('true');
-    expect(
-      screen.getByRole('heading', {
-        level: 1,
-        name: '조건을 고르고 견적을 받아주세요',
-      }),
-    ).toBeTruthy();
-  });
-
   it("다 만든 뒤 새로 만들기를 적으면 '새로운 모델 만들기'로 모양만 빼고 칩은 열어 둔 채 새 글을 원본 없이 보낸다 (369)", async () => {
     rememberJob();
     job = succeededJob();
@@ -334,5 +303,36 @@ describe('QuoteEdit 말로 만들기 (S15P31D110-236)', () => {
       ).toBeNull(),
     );
     expect(within(chips()).queryByText('새 결과')).toBeNull();
+  });
+  it('확정 전 말로 만든 모델이 있으면 마지막 파일을 빼도 견적을 지우지 않고(keepQuote) 이 화면에 남는다', async () => {
+    rememberJob();
+    quote = oneFileQuote();
+    const server = renderScreen({
+      'DELETE /api/v1/quotes/Q-1/items/1': () => {
+        quote = { ...quote, items: [] };
+        return json(200, quote);
+      },
+    });
+
+    // 되살린 말로 만들기 칩부터 보므로 파일 칩을 골라야 ✕가 생긴다
+    await screen.findByRole('list', { name: '올린 파일' });
+    fireEvent.click(chips().querySelector('[data-item-no="1"]')!);
+    const remove = await screen.findByRole('button', {
+      name: 'bracket.stl 삭제',
+    });
+    fireEvent.click(remove);
+    const dialog = within(
+      await screen.findByRole('dialog', { name: '파일을 삭제할까요?' }),
+    );
+    // 견적은 남으므로 견적 삭제를 알리지 않는다
+    expect(dialog.queryByText(/작성 중 견적도 삭제돼요/)).toBeNull();
+    fireEvent.click(dialog.getByRole('button', { name: '삭제하기' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(server.calls.find((c) => c.method === 'DELETE')?.path).toBe(
+      '/api/v1/quotes/Q-1/items/1?keepQuote=true',
+    );
+    expect(router.replace).not.toHaveBeenCalled();
+    expect(genChip()).toBeTruthy();
   });
 });

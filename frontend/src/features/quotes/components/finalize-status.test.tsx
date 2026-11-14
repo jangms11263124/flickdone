@@ -62,17 +62,18 @@ describe('FinalizeStatus', () => {
     );
   });
 
-  it('붙인 사양서를 AI에게 보내지 않았으면 운영자 확인 안내에 할 일을 덧붙인다', () => {
+  it('붙인 사양서를 운영자가 확인하면 사양서 사유만 보이고 할 일 문구는 두지 않는다 (2차 QA 37번)', () => {
     render(
       <FinalizeStatus
         summary={{ allReady: true, hasNote: false, text: '준비된 파일 2 / 2' }}
         review={{ notice: NOTICE, itemNos: new Set([2]) }}
-        specNote="AI 대화로 사양서를 먼저 보내주세요."
+        specReview
       />,
     );
     expect(screen.getByRole('status').textContent).toBe(
-      '이대로 받으면 운영자 확인이 필요해요사양서 확인제작 조건 확인AI 대화로 사양서를 먼저 보내주세요.',
+      '이대로 받으면 운영자 확인이 필요해요사양서 확인제작 조건 확인',
     );
+    expect(screen.queryByText(/AI 대화로 사양서/)).toBeNull();
   });
 
   it('견적 받기를 눌렀는데 판정을 못 받았으면 한 번 더 누르면 받는다고 알린다', () => {
@@ -147,7 +148,7 @@ it('여러 확인 사유를 각각의 태그로 보인다', () => {
       summary={{ allReady: true, hasNote: false, text: '' }}
       review={{ notice: null, itemNos: new Set([1]) }}
       dueDateReview
-      specNote="사양서를 확인해요"
+      specReview
     />,
   );
   expect(
