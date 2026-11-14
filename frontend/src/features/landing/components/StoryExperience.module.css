@@ -395,7 +395,7 @@ html:has(.page) {
     padding: 24px 0;
   }
   .processScreenshot {
-    width: 44%;
+    width: 100%;
     margin-top: 16px;
   }
   .processCopy p,
@@ -1030,7 +1030,7 @@ html:has(.page) {
 @media (max-width: 759px) {
   .story,
   .finish {
-    top: max(138px, 17%);
+    top: clamp(40px, 8svh, 72px);
   }
 }
 @media (max-height: 650px) and (min-width: 500px) and (max-width: 759px) {

@@ -494,7 +494,7 @@ export function StoryExperience() {
                     alt={step.alt}
                     width={2160}
                     height={1500}
-                    sizes="(max-width: 759px) 44vw, (max-width: 1300px) 30vw, 392px"
+                    sizes="(max-width: 759px) calc(100vw - 44px), (max-width: 1300px) 30vw, 392px"
                   />
                 </div>
               </li>
