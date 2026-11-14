@@ -7,12 +7,13 @@ import { Sentences } from '@/components/ui/sentences';
 import type { TextToModel } from '../hooks/use-text-to-model';
 import { isConditionText } from '../utils/job-messages';
 import { sentTexts } from '../utils/sent-texts';
-import { jobChatTitle, jobPhase } from '../utils/job-progress';
+import { jobPhase } from '../utils/job-progress';
 import { versionName } from '../utils/model-versions';
 import { jobSpecLine } from '../utils/plan-draft';
 import { GenConfirm } from './gen-confirm';
 import { GenReply } from './gen-reply';
 import { GenResultCard } from './gen-result-card';
+import { ModelJobPanel } from './model-job-panel';
 import { PreciseValues } from './precise-values';
 
 /** '이 모양으로 진행' (useAcceptModelJob). 견적이 아직 없는 첫 화면은 넘기지 않는다 */
@@ -28,7 +29,7 @@ type Proceed = {
  * 02 공통 부품(말풍선 · 카드)을 쓰고 ChatLog 안에 넣는다. 고객 글은 말풍선, AI 답은 카드다.
  * - 다 만든 모양마다 그 모양을 만든 글과 결과 카드가 쌓인다. 버튼은 마지막 카드에만 있다(5장 41번)
  * - 그 아래 지금 하는 일: 읽는 중 · 되물음 · 하지 않는 요청(GenReply) · 확인 카드(GenConfirm, 수치 고치기면 PreciseValues) ·
- *   만드는 중(모델 칸에 진행, 대화에는 한 줄)
+ *   만드는 중 · 실패(진행 카드 ModelJobPanel. 미리보기 칸은 로딩만, 2차 QA 32번)
  * 글을 고치려면 아래 입력창에 쓴다('글 고치기' 없음)
  */
 export function GenChat({
@@ -144,27 +145,29 @@ export function GenChat({
           />
         ))}
 
-      {/* 만드는 동안 · 실패는 모델 칸이 자세히 보인다. 대화에는 무엇을 만드는지 한 줄만 남긴다 */}
-      {job && !finished && jobChatTitle(job) && (
-        <ChatCard title={jobChatTitle(job)}>
-          {making && (
-            <p
-              role="status"
-              className="flex items-center gap-2 text-muted-foreground"
-            >
-              <LoaderCircle
-                className="size-4 animate-spin motion-reduce:animate-none"
-                aria-hidden="true"
-              />
-              {phase === 'queued'
-                ? '만들 차례를 기다리고 있어요'
-                : '모양을 만들고 있어요'}
+      {/* 만드는 동안 · 실패는 대화에 진행 카드(진행 막대 · 그만 만들기 · 까닭 · 다시 만들기)를 둔다.
+          미리보기 칸은 ○ → △ → □ 로딩만 보인다 (2차 QA 32번). 그만두면 확인 카드로 돌아가 이 카드가 사라진다 */}
+      {state.step === 'job' && !finished && (
+        // 대화(role="log")가 1초마다 바뀌는 경과 시간을 읽지 않게 끈다. 단계가 바뀌면 카드 안 상태 영역이 한 줄로 알린다
+        <div className="grid gap-2" aria-live="off" data-gen-job-panel="">
+          {job && (
+            <p className="text-label text-muted-foreground">
+              {jobSpecLine(job, interpretation?.subjectKo)}
             </p>
           )}
-          <p className="text-muted-foreground">
-            {jobSpecLine(job, interpretation?.subjectKo)}
-          </p>
-        </ChatCard>
+          <ModelJobPanel
+            job={job}
+            loadError={tracked.error}
+            onReload={tracked.retry}
+            onCancel={() => void flow.cancel()}
+            canceling={tracked.canceling}
+            cancelError={tracked.cancelError}
+            onRetry={() => void flow.retry()}
+            retrying={flow.creating}
+            retryError={flow.createError}
+            onEditValues={interpretation ? flow.editValues : undefined}
+          />
+        </div>
       )}
 
       {/* 글 해석 실패 · 만드는 동안 보냄 · 해석과 맞지 않아 처음으로 돌아옴. 다시 보내면 지운다 */}

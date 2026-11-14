@@ -12,7 +12,6 @@ import { useRouter } from 'next/navigation';
 import { ChatComposer } from '@/components/chat/chat-composer';
 import { ChatLog } from '@/components/chat/chat-log';
 import { ChatBubble, ChatCard } from '@/components/chat/chat-message';
-import { ExampleChips } from '@/components/chat/example-chips';
 import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useSession } from '@/features/auth/hooks/use-session';
@@ -27,11 +26,18 @@ import {
 } from '@/features/files/stores/upload-unit-store';
 import { MAX_MODEL_TEXT } from '@/features/model-jobs/api/contract';
 import { GenChat } from '@/features/model-jobs/components/gen-chat';
+import { GenStage } from '@/features/model-jobs/components/gen-stage';
+import { GenUploadChip } from '@/features/model-jobs/components/gen-upload-chip';
 import { useTextToModel } from '@/features/model-jobs/hooks/use-text-to-model';
 import {
   genRecord,
   writeGenRecord,
 } from '@/features/model-jobs/utils/gen-session';
+import {
+  GEN_CONFIRM_TEXT,
+  genPending,
+} from '@/features/model-jobs/utils/gen-limit';
+import { genChipName, genStatus } from '@/features/model-jobs/utils/gen-status';
 import { isConditionText } from '@/features/model-jobs/utils/job-messages';
 import { sentTexts } from '@/features/model-jobs/utils/sent-texts';
 import { MAX_QUOTE_ITEMS, createQuote } from '../api/quotes-api';
@@ -39,23 +45,20 @@ import { useRecentQuotes } from '../hooks/use-recent-quotes';
 import { createQuoteErrorMessage } from '../utils/create-quote-error-message';
 import { MAX_INTERPRET_TEXT } from '../utils/interpret';
 import { quoteEditPath } from '../utils/quote-route';
-import { addExample, startRequestText } from '../utils/start-request';
+import { startRequestText } from '../utils/start-request';
 import {
   ASSISTANT_COMPOSER,
   AssistantPanel,
-  CONDITION_EXAMPLES,
-  CONDITION_PLACEHOLDER,
   type AssistantTab,
 } from './assistant-panel';
+import { FlashNotice, useFlashNotice } from './flash-notice';
 import { QuoteSteps } from './quote-steps';
 import { RecentQuotes } from './recent-quotes';
 import { RetryAlert } from './retry-alert';
 import { UploadNextStep } from './upload-next-step';
 
-/**
- * 눌러서 입력창을 채우는 모양 예시 (와이어프레임 v1.1 QuoteNewEmpty). 두 개만 둔다 (S15P31D110-370)
- */
-const SHAPE_EXAMPLES = ['아기 고양이 키링, 40mm', '책상용 이어폰 거치대'];
+/** 칩 줄에서 말로 만드는 칩을 고른 키 (올린 파일 칩 키와 겹치지 않는다) */
+const GEN_KEY = 'gen';
 
 /** 비회원이 파일을 올리기 전 막힌 입력창 안 글 (S15P31D110-370) */
 const GUEST_PLACEHOLDER = '대화로 만들려면 로그인해주세요';
@@ -69,8 +72,9 @@ type Note = { key: string; text: string };
  * 02 모델 준비 · 빈 상태 (F1-01, F1-06, 와이어프레임 v1.1 QuoteNewEmpty · QuoteNewEmptyBack · QuoteNewDrag · QuoteNewCondPreview).
  * 왼쪽에서 파일을 올리고, 오른쪽 'AI 대화 / 제작 조건' 탭 아래 입력창에 모양 · 조건을 적는다.
  * 파일이 모두 올라가면 DRAFT 견적을 만들고 제작 조건으로 넘어간다. 올리지 못한 파일이 있으면 멈추고, 고객이 빼거나 다시 올린 뒤 계속한다.
- * 파일 없이 쓴 글은 말로 만들기(P2-06)로 읽는다. 확인 카드까지는 이 화면에 두고, '이대로 만들기'로 접수하면 빈 견적(품목 0개)을
- * 만들어 제작 조건 화면으로 넘어간다. 작업 번호는 이 탭에 적어 그 화면이 이어 보인다 (S15P31D110-236).
+ * 회원이 쓴 글은 파일을 올렸어도 말로 만들기(P2-06)로 읽는다(2차 QA 30번). 글을 보내면 칩 줄에 말로 만드는 칩이 생기고 미리보기에 그 모델을 보인다.
+ * 확인 카드까지는 이 화면에 두고, '이대로 만들기'로 접수하면 올리는 중인 파일이 끝나기를 기다려 올린 파일로 견적을 만들고 넘어간다.
+ * 넘어간 화면은 모델을 확정할 때까지 모델 준비로 이어 보인다. 작업 번호는 이 탭에 적어 그 화면이 이어 보인다 (S15P31D110-236).
  * 파일을 올리는 중에 쓴 글과 색 · 조건 글은 들고 있다가 견적을 만들 때 요청 글로 넘긴다 (docs/screens.md 5장 37번).
  * 말로 만들기는 회원 고객만 쓴다. 비회원은 글을 조건 글로 들고 있고 로그인을 안내한다.
  * 다시 온 고객(최근 견적이 있음)에게는 제목 아래에 이어 할 견적을 접은 한 줄로 둔다(AI 대화 탭은 새로 만들기만). 불러오는 동안은 인사를 비워 둔다
@@ -96,8 +100,10 @@ export function QuoteStart() {
   const [notes, setNotes] = useState<Note[]>([]);
   const noteKey = useRef(0);
   const composerRef = useRef<HTMLTextAreaElement>(null);
-  // 미리보기 칸에 그릴 올린 파일. 고르지 않았거나 고른 파일을 빼면 마지막에 올린 파일
+  // 미리보기 칸에 그릴 칩: 올린 파일 키 또는 말로 만드는 칩(GEN_KEY). 고르지 않았거나 고른 파일을 빼면 마지막에 올린 파일
   const [pickedKey, setPickedKey] = useState<string | null>(null);
+  // '제작 조건 고르기'를 눌렀는데 확정하지 않은 말로 만들기가 있으면 잠깐 띄우는 안내
+  const flash = useFlashNotice();
   // 말로 만들기: 접수한 작업마다 빈 견적을 한 번만 만든다
   const flow = useTextToModel();
   const [genCreating, startGenCreating] = useTransition();
@@ -120,10 +126,19 @@ export function QuoteStart() {
   }
 
   const { busy, problemCount, fileIds } = uploads;
+  // 모양 글을 보냈으면 칩 줄 끝에 말로 만드는 칩을 둔다(파일이 없으면 그 칩만). 빼면 처음으로 돌아간다.
+  // 색 · 조건 · 거절 답만 있으면 만들 모델이 없어 칩을 두지 않는다
+  const genChip = genPending(flow.state, flow.versions.length);
+  const genView =
+    genChip && (pickedKey === GEN_KEY || uploads.items.length === 0);
   const shown =
     uploads.items.find((item) => item.key === pickedKey) ??
     uploads.items.at(-1) ??
     null;
+  const genName = genChipName(flow.state, flow.versions);
+  const genState = genChip
+    ? genStatus(flow.state, flow.tracked.job, flow.versions, genName)
+    : null;
 
   const create = (ids: string[]) =>
     startCreating(async () => {
@@ -142,7 +157,8 @@ export function QuoteStart() {
       }
     });
 
-  // '이대로 만들기'로 접수하면 빈 견적을 만들고 작업 번호를 그 견적에 적어 둔 뒤 제작 조건 화면으로 간다.
+  // '이대로 만들기'로 접수하면 올린 파일로 견적을 만들고 작업 번호를 그 견적에 적어 둔 뒤 그 견적 화면(모델 준비)으로 간다.
+  // 올리는 중인 파일은 끝날 때까지 기다린다(아래 효과). 올리지 못한 파일은 넣지 않는다.
   // 모양 글은 말로 만들기가 쓰므로 요청 글에는 조건 글만 넘긴다(넘기면 모델이 생긴 뒤 조건 해석이 모양 글을 읽는다)
   const genJob = flow.jobEntry;
   const createForJob = (job: NonNullable<typeof genJob>) =>
@@ -150,7 +166,7 @@ export function QuoteStart() {
       setGenCreateError(null);
       try {
         const quote = await createQuote({
-          items: [],
+          items: fileIds.map((fileId) => ({ fileId })),
           requestText: startRequestText(notes.map((note) => note.text)),
         });
         writeGenRecord(quote.quoteNo, genRecord([], 0, job));
@@ -164,13 +180,18 @@ export function QuoteStart() {
   });
   const genJobId = genJob?.jobId;
   useEffect(() => {
-    if (!genJobId || genRequested.current === genJobId) return;
+    if (!genJobId || busy || genRequested.current === genJobId) return;
     genRequested.current = genJobId;
     createForEnteredJob();
-  }, [genJobId]);
+  }, [genJobId, busy]);
 
   // 파일을 다 올려도 바로 넘어가지 않는다. 더 올리거나 빼고, 미리보기로 확인한 뒤 '제작 조건 고르기'로 견적을 만든다 (S15P31D110-344)
   const next = () => {
+    // 확정하지 않은 말로 만들기가 있으면 넘어가지 않는다 (2차 QA 묶음 ④ 7번)
+    if (genChip) {
+      flash.show(GEN_CONFIRM_TEXT);
+      return;
+    }
     // 올린 파일(fileIds)로만 만든다. 올리지 못한 파일은 견적에 넣지 않고 그대로 두어, 만들기가 실패해도 다시 시도할 수 있다
     setCreateError(null);
     create(fileIds);
@@ -187,11 +208,12 @@ export function QuoteStart() {
     setCreateError(null);
     uploads.remove([key]);
   };
-  // 파일 없이 쓴 글은 말로 만들기로 읽는다. 파일이 있거나 회원 고객이 아니면 조건 글로 들고 있다
+  // 회원 글은 파일이 있어도 말로 만들기로 읽고 그 칩을 고른다(2차 QA 30번). 회원 고객이 아니면 조건 글로 들고 있다
   const send = (text: string) => {
     setDraft('');
     setTab('chat');
-    if (member && uploads.items.length === 0) {
+    if (member) {
+      setPickedKey(GEN_KEY);
       // 읽지 못하면(해석 실패 · 보낼 수 없음) 보낸 글을 입력창에 되돌려 고쳐 다시 보낼 수 있게 한다. 그사이 쓴 글은 뒤에 둔다 (S15P31D110-344)
       void flow.send(text).then((sent) => {
         if (!sent) {
@@ -204,16 +226,13 @@ export function QuoteStart() {
     const key = `note-${noteKey.current}`;
     setNotes((prev) => [...prev, { key, text }]);
   };
-  // 예시는 보내지 않고 입력창에 더한다(쓰던 글은 지우지 않음). 고객이 고쳐서 보낼 수 있게 입력 칸으로 옮긴다
-  const pickExample = (text: string) => {
-    setDraft((prev) => addExample(prev, text));
-    composerRef.current?.focus();
+  // 말로 만드는 칩 빼기: 접수 전이라 서버에 남는 것이 없어 묻지 않고 처음으로 돌린다
+  const removeGen = () => {
+    flow.reset();
+    if (pickedKey === GEN_KEY) setPickedKey(null);
   };
 
   const returning = recent !== null && recent.quotes.length > 0;
-  // 파일을 올렸으면 회원 글도 조건 글이다. 비회원처럼 오른쪽 칸을 조건 안내(인사 · 예시 · 입력창 안 글)로 바꾸고, 파일을 다 빼면 되돌린다 (S15P31D110-344)
-  const hasFiles = uploads.items.length > 0;
-  const conditionMode = guest || hasFiles;
   // 비회원은 파일 업로드 여부와 관계없이 로그인한 뒤 대화를 쓸 수 있다.
   const guestLocked = guest;
   const hasProgress =
@@ -269,24 +288,45 @@ export function QuoteStart() {
           disabled={locked}
           textToModel={!guest}
           stage={
-            shown && (
-              <UploadStage
-                item={shown}
-                file={uploads.fileOf(shown.key)}
-                unit={uploads.unitOf(shown.key)}
-                onRetry={uploads.retry}
-              />
+            genView ? (
+              <GenStage flow={flow} />
+            ) : (
+              shown && (
+                <UploadStage
+                  item={shown}
+                  file={uploads.fileOf(shown.key)}
+                  unit={uploads.unitOf(shown.key)}
+                  onRetry={uploads.retry}
+                />
+              )
             )
           }
           // 칩 줄 끝 '파일 추가'는 칩 수와 상관없이 머리 줄 오른쪽 끝에 고정된다(ModelDropZone, S15P31D110-370)
           tray={
-            uploads.items.length > 0 && (
+            (uploads.items.length > 0 || genChip) && (
               <UploadChips
                 items={uploads.items}
-                selectedKey={shown?.key ?? null}
+                selectedKey={genView ? null : (shown?.key ?? null)}
                 onSelect={setPickedKey}
                 onRemove={removeFile}
                 disabled={locked}
+                after={
+                  genChip && (
+                    <GenUploadChip
+                      name={genName}
+                      badge={genState?.badge ?? null}
+                      dot={false}
+                      selected={genView}
+                      onSelect={() => setPickedKey(GEN_KEY)}
+                      // 읽는 중 · 접수 뒤(견적으로 넘어감)에는 빼지 않는다
+                      onRemove={
+                        flow.state.step === 'interpreting' || genBusy
+                          ? undefined
+                          : removeGen
+                      }
+                    />
+                  )
+                }
               />
             )
           }
@@ -343,7 +383,7 @@ export function QuoteStart() {
               {/* 인사는 대화 칸 가운데에 입력창 안 글과 같은 흐린 글로 두고, 글을 보내 대화가 시작되면 없앤다 (S15P31D110-370) */}
               {recent !== null && !talking && (
                 <div className="grid flex-1 place-content-center px-6 py-4 text-center break-keep text-muted-foreground">
-                  {hasFiles ? <FilesGreeting /> : !guest && <Greeting />}
+                  {!guest && <Greeting />}
                 </div>
               )}
               {/* 알림 영역(role="log")은 처음부터 두어야 새 글을 읽는다. 대화 전에는 높이 없이 둔다 */}
@@ -355,7 +395,7 @@ export function QuoteStart() {
                 {notes.map((note) => (
                   <ChatBubble key={note.key}>{note.text}</ChatBubble>
                 ))}
-                {notes.length > 0 && <HeldNotesReply hasFiles={hasFiles} />}
+                {notes.length > 0 && <HeldNotesReply />}
                 <GenChat flow={flow} heldConditions />
                 {genCreateError && genJob && (
                   <RetryAlert
@@ -365,15 +405,7 @@ export function QuoteStart() {
                   />
                 )}
               </ChatLog>
-              {recent !== null && !talking && !guestLocked && (
-                <ExampleChips
-                  label="눌러서 채우기"
-                  examples={conditionMode ? CONDITION_EXAMPLES : SHAPE_EXAMPLES}
-                  onPick={pickExample}
-                  disabled={locked}
-                  className="px-4"
-                />
-              )}
+              {/* 예시 칩은 두지 않는다 (2차 QA 31번) */}
             </>
           }
           conditions={null}
@@ -385,9 +417,7 @@ export function QuoteStart() {
                   ? GUEST_PLACEHOLDER
                   : more
                     ? MORE_PLACEHOLDER
-                    : conditionMode
-                      ? CONDITION_PLACEHOLDER
-                      : ASSISTANT_COMPOSER.placeholder
+                    : ASSISTANT_COMPOSER.placeholder
               }
               value={draft}
               onValueChange={setDraft}
@@ -395,16 +425,14 @@ export function QuoteStart() {
               inputRef={composerRef}
               disabled={locked || guestLocked}
               sending={flow.state.step === 'interpreting'}
-              // 파일 없이 쓴 회원 고객 글은 말로 만들기(500자까지)로 간다
-              maxLength={
-                member && uploads.items.length === 0
-                  ? MAX_MODEL_TEXT
-                  : MAX_INTERPRET_TEXT
-              }
+              // 회원 고객 글은 말로 만들기(500자까지)로 간다
+              maxLength={member ? MAX_MODEL_TEXT : MAX_INTERPRET_TEXT}
             />
           }
         />
       </div>
+      {/* 칸 밖(화면 맨 바깥)에 두어야 대화 칸에 잘리지 않는다 */}
+      <FlashNotice text={flash.text} />
     </div>
   );
 }
@@ -425,32 +453,13 @@ function Greeting() {
 }
 
 /**
- * 파일을 올린 뒤 인사 (회원 · 비회원 같음). 이때 보내는 글은 조건 글이라 대화로 만들기를 권하지 않는다.
- * 읽기 쉽게 두 줄로 나눈다 (S15P31D110-370)
- */
-function FilesGreeting() {
-  return (
-    <p className="text-label">
-      재질 · 수량 · 수령일을 적어주시면
-      <br />
-      제작 조건 화면에서 AI가 채워드려요.
-    </p>
-  );
-}
-
-/**
- * 모델 없이 들고 있는 조건 글에 대한 답. 파일을 올리거나 대화로 만든 모델이 생기면 이 글로 조건을 채운다 (docs/screens.md 5장 37번).
- * 이미 파일을 올렸으면 다음 화면에서 채운다고 답한다 (S15P31D110-344). 비회원은 파일을 올려야 글을 쓸 수 있다 (S15P31D110-370).
+ * 모양이 아니라 색 · 조건을 적은 글(말로 만들기 해석이 조건 글로 읽음)에 대한 답. 그 글은 견적 요청 글로 넘긴다 (docs/screens.md 5장 37번).
  * 한 문장 답이라 제목처럼 굵게 두지 않고 글로만 둔다
  */
-function HeldNotesReply({ hasFiles }: Readonly<{ hasFiles: boolean }>) {
+function HeldNotesReply() {
   return (
     <ChatCard>
-      <p className="text-foreground">
-        {hasFiles
-          ? '제작 조건으로 넘어가면 이 글로 채워드려요'
-          : '모델이 생기면 이 글로 조건을 채워드려요'}
-      </p>
+      <p className="text-foreground">모양을 적어주시면 대화로 만들어드려요</p>
     </ChatCard>
   );
 }
