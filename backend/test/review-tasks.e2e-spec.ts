@@ -19,7 +19,7 @@ import {
 import { ObjectStorage } from '../src/storage/object-storage';
 import { FakeObjectStorage } from './support/fake-object-storage';
 import { createLocalTestDatabase } from './support/local-test-database';
-import { AGREEMENTS } from './support/order-auth.fixture';
+import { AGREEMENTS, SIGNUP_PROFILE } from './support/order-auth.fixture';
 import { createOrderFixture } from './support/order-creation.fixture';
 import { samplePolicyFile } from './support/policy-file.sample';
 
@@ -133,7 +133,7 @@ describeIfDb('견적 검토 큐 API (e2e)', () => {
       const res = await http()
         .post('/api/v1/auth/signup')
         .set(CSRF_HEADER, 'XMLHttpRequest')
-        .send({ email, password, agreements: AGREEMENTS })
+        .send({ email, password, ...SIGNUP_PROFILE, agreements: AGREEMENTS })
         .expect(201);
       tokens[role] = (res.body as { accessToken: string }).accessToken;
       await db()

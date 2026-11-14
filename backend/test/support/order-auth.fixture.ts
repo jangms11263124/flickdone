@@ -21,6 +21,8 @@ import { createOrderFixture } from './order-creation.fixture';
 
 /** 가입에 필수인 약관 동의 (docs/api.md 2장) */
 export const AGREEMENTS = { termsOfService: true, privacyPolicy: true };
+/** 가입 필수 항목 이름 · 연락처 (2차 QA 24) */
+export const SIGNUP_PROFILE = { name: '테스트 고객', phone: '010-1234-5678' };
 
 export type OrderTarget = 'REVIEWING' | 'QUEUED';
 export type OrderAuthHarness = Awaited<
@@ -94,7 +96,7 @@ export async function registerAndLogin(
   await request(harness.app.getHttpServer())
     .post('/api/v1/auth/signup')
     .set(CSRF_HEADER, 'XMLHttpRequest')
-    .send({ email, password, agreements: AGREEMENTS })
+    .send({ email, password, ...SIGNUP_PROFILE, agreements: AGREEMENTS })
     .expect(201);
   const [user] = await harness.db
     .update(s.users)

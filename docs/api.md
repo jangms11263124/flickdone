@@ -190,8 +190,8 @@ sequenceDiagram
 |---|---|---|---|
 | `email` | string | O | 255자 이하. 탈퇴 계정용 `@withdrawn.invalid` 주소는 `400` |
 | `password` | string | O | 8~128자 |
-| `name` | string | | 100자 이하 |
-| `phone` | string | | 30자 이하 |
+| `name` | string | O | 1~100자(앞뒤 공백 제거). 2026-11-14 2차 QA 24부터 필수 |
+| `phone` | string | O | 주문 받는 분 연락처(7장 `shipping.phone`)와 같은 형식: 휴대폰(010·011·016~019)·02·지역번호(0[3-6][1-5])·070, 하이픈 허용. 적은 그대로 저장. 2차 QA 24부터 필수 |
 | `agreements` | object | O | 필수 약관 동의 `{ termsOfService: true, privacyPolicy: true }`. 둘 다 `true`가 아니면 `400 VALIDATION_FAILED`(`details.fields[].path`가 `agreements` 또는 `agreements.privacyPolicy`처럼 어느 칸인지 가리킨다) |
 
 - 호출 제한: IP당 1시간 10회
@@ -264,7 +264,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 `PATCH`(P1)는 이름·연락처만 수정한다.
 
 - `GET /me` 응답: `{ publicId, email, role, name, phone }`
-- `PATCH /me` 요청 `{ name?, phone? }`: 보낸 항목만 바꾸고 `null`이면 비운다. 이름 1~100자, 연락처 1~30자(앞뒤 공백 제거). 빈 본문이나 다른 필드(이메일·역할 등)는 `400 VALIDATION_FAILED`. 응답 `200`은 `GET /me`와 같은 형식
+- `PATCH /me` 요청 `{ name?, phone? }`: 보낸 항목만 바꾼다. 이름 · 연락처는 필수라 비울 수 없다(`null`·빈 칸은 `400`, 2026-11-14 2차 QA 24). 이름 1~100자, 연락처는 가입과 같은 형식(앞뒤 공백 제거). 빈 본문이나 다른 필드(이메일·역할 등)는 `400 VALIDATION_FAILED`. 응답 `200`은 `GET /me`와 같은 형식
 - `PATCH /me`는 계정 상태를 조건으로 건 한 문장으로 바꾼다 → 탈퇴·비활성화·강등이 먼저 끝나면 `401 UNAUTHORIZED`
 - Authorization 헤더가 없으면 `401 LOGIN_REQUIRED`, 토큰이 만료·무효이거나 `tokenVersion`이 다르면 `401 UNAUTHORIZED`
 
@@ -882,9 +882,9 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 - `GET /quotes/{quoteNo}/revisions`: 리비전 목록 (구현: S15P31D110-202). `{ items: [{ revisionNo, current, createdByType, changeReason, itemsCount, totalWithVat, createdAt }] }`, 오래된 차수부터, 페이지 없음. 확정 전(`DRAFT`)은 빈 목록. `totalWithVat`은 가격 없는 품목이 있으면 `null`. `changeReason`은 운영자 조정 사유(고객 이메일에도 나가는 값)
 - `GET /quotes/{quoteNo}/revisions/{revisionNo}`: 리비전 상세(품목별). `quoteNo`·`revisionNo`·`current`·`createdByType`·`changeReason`·`createdAt`·`requestedDueDate`(평가에 쓴 값)·`currency`와 견적 상세 확정 형식의 `items`·`summary`. 운영자·관리자 응답에는 품목별 원가·마진(견적 상세와 같음)과 RAG 근거(`ragMatches`: 유사 이력·유사도·시간·재료 계수, 계수 제외 표시 — 불량·유사도 0 이하, 검토 건 상세와 같은 모양)를 넣는다. 없는 차수 `404`, 숫자가 아니면 `400`
 - 두 조회 모두 권한은 상세 조회와 같다(비회원 포함 본인, 운영자·관리자는 모든 견적, 남의 견적 `404`)
-- `GET /quotes/{quoteNo}/pdf` (P1): 견적서 PDF(7장 주문서 PDF의 "PDF 공통"). 가격이 확정된 `QUOTED`·`ACCEPTED`·`EXPIRED`(기한이 지난 `QUOTED` 포함)만. 권한은 상세 조회와 같다(비회원 포함, 남의 견적 `404`). 파일 이름 `quote-{quoteNo}-r{revisionNo}.pdf`. 표 위에 상태·출력일·유효기한·희망 납기·예상 납기
+- `GET /quotes/{quoteNo}/pdf` (P1): 견적서 PDF(7장 주문서 PDF의 "PDF 공통"). 가격이 확정된 `QUOTED`·`ACCEPTED`·`EXPIRED`(기한이 지난 `QUOTED` 포함)만. 권한은 상세 조회와 같되 비회원은 받지 못한다(받는 분 이름이 없어 `401 LOGIN_REQUIRED`, 화면은 로그인으로 보낸다. 2026-11-14 2차 QA 15). 남의 견적 `404`. 파일 이름 `quote-{quoteNo}-r{revisionNo}.pdf`. 표 위에 상태(기한이 지났으면 '주문 기한 지남')·출력일·주문 기한·희망 납기·예상 납기
 
-**에러**: `401 GUEST_SESSION_REQUIRED`·`UNAUTHORIZED` · `404 NOT_FOUND` · `409 QUOTE_PDF_UNAVAILABLE` (`DRAFT`·`IN_REVIEW`·`REJECTED` 또는 가격 없는 품목, `details.status`)
+**에러**: `401 LOGIN_REQUIRED` (비회원 세션) · `401 GUEST_SESSION_REQUIRED`·`UNAUTHORIZED` · `404 NOT_FOUND` · `409 QUOTE_PDF_UNAVAILABLE` (`DRAFT`·`IN_REVIEW`·`REJECTED` 또는 가격 없는 품목, `details.status`)
 
 ### 공통 규칙
 
@@ -1004,11 +1004,11 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 | `quoteNo` | string | O | 견적 번호 |
 | `revisionNo` | int | O | 화면에 보이던 리비전. 최신이 아니면 거부 |
 | `acknowledgeDfmWarnings` | boolean | 경고 있을 때 | 동의가 필요한 DFM 경고(`ackRequired`) 품목이 있으면 `true` |
-| `shipping` | object | - | 05-3 받는 분·배송지 `{ recipientName, phone, postalCode, address1, address2?, note? }`. **지금은 선택**이고 05-3 화면이 붙으면 필수로 바꾼다 (S15P31D110-287) |
+| `shipping` | object | - | 05-3 받는 분·배송지 `{ recipientName, phone, postalCode, address1, address2, note? }`. **지금은 선택**이고 05-3 화면이 붙으면 필수로 바꾼다 (S15P31D110-287) |
 | `consents` | object | `shipping` 있을 때 | `{ shippingPrivacy?, statusNotifications? }`. `shipping`을 보내면 `shippingPrivacy: true` 필수. `statusNotifications` 생략 시 `true` |
 
 **받는 분·배송지·동의** (05-3, S15P31D110-287)
-- `recipientName`: 1~50자(앞뒤 공백 제거). `phone`: 휴대폰(010·011·016~019)·02·지역번호(0[3-6][1-5])·070으로 시작하는 번호, 하이픈 허용, 숫자만 저장. `postalCode`: 숫자 5자리. `address1`: 1~200자. `address2`(상세 주소)·`note`(배송 요청): 0~200자, 빈 칸(`""`·공백)은 없음으로 저장
+- `recipientName`: 1~50자(앞뒤 공백 제거). `phone`: 휴대폰(010·011·016~019)·02·지역번호(0[3-6][1-5])·070으로 시작하는 번호, 하이픈 허용, 숫자만 저장. `postalCode`: 숫자 5자리. `address1`·`address2`(상세 주소): 1~200자(상세 주소는 2026-11-14 2차 QA 16부터 필수). `note`(배송 요청): 0~200자, 빈 칸(`""`·공백)은 없음으로 저장
 - `shipping`을 보냈는데 `consents.shippingPrivacy`가 `true`가 아니면 `400 VALIDATION_FAILED`(`details.fields[path: consents.shippingPrivacy]`)이고 주문을 만들지 않는다. 동의하면 주문에 동의 시각을 남긴다
 - `statusNotifications: false`면 진행 알림(출력 시작·제작 완료·출고) 메일을 보내지 않는다. 주문 접수·결제 확인·환불·재제작 청구·취소·반려 메일은 거래 안내라 이 값과 상관없이 보낸다 (8장 알림)
 - 탈퇴하면 받는 분·배송지를 지우고 동의 시각은 남긴다 ([ERD 5.11](./erd.md#511-탈퇴))
@@ -1232,7 +1232,7 @@ node -r ts-node/register tools/mes-stub.ts run <주문번호>                 # 
 
 고객 본인·운영자·관리자. 모든 상태(취소·반려 포함). 파일 이름 `order-{orderNo}.pdf`. 표 위에 상태·결제 상태·주문일·출력일·견적번호(리비전)·희망 납기·제작 기간, 재제작 추가 청구가 있으면 그 금액(부가세 포함)과 입금 여부. 재제작 추가 청구는 아래 합계(청구 금액)에 넣지 않는다.
 
-**PDF 공통**(견적서·주문서): `200 application/pdf`, `Content-Disposition: attachment`, `Cache-Control: no-store`. A4, 나눔고딕. 요청할 때마다 만들고 저장하지 않는다. 표 위 첫 줄에 공급자(`.env`의 `SUPPLIER_NAME`·`SUPPLIER_BUSINESS_NUMBER`·`SUPPLIER_ADDRESS`. 기업에서 실제 값을 받기 전까지 더미값이고 비우면 그 줄을 뺀다)와 받는 분(견적·주문 소유 회원의 이름. 비회원 견적이나 이름이 없으면 `-`. 회사명은 쓰지 않는다), 오른쪽 위에 직인(`SUPPLIER_SEAL_IMAGE` PNG·JPEG 파일 경로. 비우거나 파일이 없거나 이미지가 아니면 직인만 생략). 품목마다 파일 이름·재질 이름·레이어 두께·후공정 이름·수량·단가·수량 할인·후공정비·품목 합계, 아래에 품목 합계 / 공급가(100원 단위 반올림) / 부가세 / 합계. 직원이 받아도 고객 문서와 같다(원가·마진·RAG 계수 없음, 고객정보는 받는 분 이름만, [ERD](./erd.md) 마진 노출). 품목이 많으면 여러 쪽에 나뉘고 쪽마다 표 제목을 다시 그린다. 한 품목이 한 쪽보다 길면(긴 파일 이름·후공정이 많음) 번호·금액은 첫 쪽에 두고 품목·조건 칸을 줄 단위로 다음 쪽에 이어 그린다(번호는 다시 씀). 수량 할인은 `1 − quantityDiscountRate`(화면과 같음)
+**PDF 공통**(견적서·주문서): `200 application/pdf`, `Content-Disposition: attachment`, `Cache-Control: no-store`. A4, 나눔고딕. 요청할 때마다 만들고 저장하지 않는다. 표 위 첫 줄에 공급자(`.env`의 `SUPPLIER_NAME`·`SUPPLIER_BUSINESS_NUMBER`·`SUPPLIER_ADDRESS`. 기업에서 실제 값을 받기 전까지 더미값이고 비우면 그 줄을 뺀다)와 받는 분(견적·주문 소유 회원의 이름. 이름이 없으면 `-`. 회사명은 쓰지 않는다), 오른쪽 위에 직인(`SUPPLIER_SEAL_IMAGE` PNG·JPEG 파일 경로. 비우거나 파일이 없거나 이미지가 아니면 직인만 생략). 품목마다 파일 이름·재질 이름·레이어 두께·후공정 이름·수량·단가·수량 할인·후공정비·품목 합계, 아래에 품목 합계 / 공급가(100원 단위로 반올림한 값이지만 표에는 '공급가'로만 쓴다, 2차 QA 13) / 부가세 / 합계. 직원이 받아도 고객 문서와 같다(원가·마진·RAG 계수 없음, 고객정보는 받는 분 이름만, [ERD](./erd.md) 마진 노출). 품목이 많으면 여러 쪽에 나뉘고 쪽마다 표 제목을 다시 그린다. 한 품목이 한 쪽보다 길면(긴 파일 이름·후공정이 많음) 번호·금액은 첫 쪽에 두고 품목·조건 칸을 줄 단위로 다음 쪽에 이어 그린다(번호는 다시 씀). 수량 할인은 `1 − quantityDiscountRate`(화면과 같음)
 
 **에러**: `401 LOGIN_REQUIRED`·`UNAUTHORIZED` (외부 시스템 토큰도 `401`) · `403 FORBIDDEN` · `404 NOT_FOUND` (남의 주문)
 
@@ -1558,7 +1558,7 @@ POST /svc_8Kd2xQaP1z/revoke → 200
 | `409 IDEMPOTENCY_KEY_REUSED` | 같은 키인데 메서드·경로·본문 중 하나가 다름 | |
 | `409 IDEMPOTENCY_KEY_IN_PROGRESS` | 같은 키의 요청이 아직 처리 중 | |
 | `409 POLICY_VERSION_CONFLICT` | 정책 수정 중 다른 관리자가 먼저 저장함 | |
-| `410 QUOTE_EXPIRED` | 유효기간 지난 견적의 미리보기·옵션 변경·구매 | |
+| `410 QUOTE_EXPIRED` | 주문 기한이 지난 견적의 미리보기·옵션 변경·구매 | |
 | `410 FILE_DELETED` | 원본 파일이 정리돼 없음. 파일 오류 중 가장 먼저 판단 | |
 | `413 FILE_TOO_LARGE` | 100MB 초과 | |
 | `422 DFM_WARN_NOT_ACKNOWLEDGED` | 동의가 필요한 DFM WARN(`ackRequired`)이 있는 견적서를 `acknowledgeDfmWarnings: true` 없이 구매 | `items: [{ itemNo, ruleCodes }]` |

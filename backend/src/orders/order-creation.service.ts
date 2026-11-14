@@ -99,7 +99,7 @@ function fail(
     UNAUTHORIZED: '인증이 필요합니다',
     FORBIDDEN: '고객만 주문할 수 있습니다',
     NOT_FOUND: '견적 또는 파일을 찾을 수 없습니다',
-    QUOTE_EXPIRED: '견적 유효기간이 지났습니다',
+    QUOTE_EXPIRED: '견적의 주문 기한이 지났습니다',
     QUOTE_NOT_PURCHASABLE: '구매할 수 없는 견적입니다',
     QUOTE_REVISION_CHANGED: '최신 견적을 다시 확인해 주세요',
     FILE_DELETED: '주문에 사용할 파일이 삭제되었습니다',

@@ -259,14 +259,13 @@ describe('Jira 29 견적 기반 주문 생성 — 실제 공통 모듈·PostgreS
       expect(order.shippingPrivacyAgreedAt).not.toBeNull();
     });
 
-    it('상세 주소·배송 요청이 빈 칸("")이면 없음으로 저장한다', async () => {
+    it('배송 요청이 빈 칸(" ")이면 없음으로 저장한다', async () => {
       const f = await fixture();
       const response = await send(f, {
         ...f.command,
         shipping: {
           ...shipping,
           phone: '02-123-4567',
-          address2: '',
           note: ' ',
         },
         consents: { shippingPrivacy: true },
@@ -274,7 +273,7 @@ describe('Jira 29 견적 기반 주문 생성 — 실제 공통 모듈·PostgreS
       expect(response.status).toBe(201);
       expect((await saved(f)).order).toMatchObject({
         recipientPhone: '021234567',
-        shippingAddress2: null,
+        shippingAddress2: '12층',
         shippingNote: null,
       });
     });
@@ -317,6 +316,22 @@ describe('Jira 29 견적 기반 주문 생성 — 실제 공통 모듈·PostgreS
           consents: { shippingPrivacy: true },
         },
         'shipping.address1',
+      ],
+      [
+        '상세 주소 빠짐 (2차 QA 16)',
+        {
+          shipping: { ...shipping, address2: undefined },
+          consents: { shippingPrivacy: true },
+        },
+        'shipping.address2',
+      ],
+      [
+        '상세 주소 빈 칸 (2차 QA 16)',
+        {
+          shipping: { ...shipping, address2: ' ' },
+          consents: { shippingPrivacy: true },
+        },
+        'shipping.address2',
       ],
     ])('%s이면 400이고 주문을 만들지 않는다', async (_label, extra, path) => {
       const f = await fixture();

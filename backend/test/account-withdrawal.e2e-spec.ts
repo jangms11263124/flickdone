@@ -10,6 +10,7 @@ import * as s from '../src/db/schema';
 import { createOrderFixture } from './support/order-creation.fixture';
 import {
   AGREEMENTS,
+  SIGNUP_PROFILE,
   createOrderAuthHarness,
   registerAndLogin,
   type OrderAuthHarness,
@@ -315,6 +316,7 @@ describeIfDb('회원 탈퇴 (e2e)', () => {
       .send({
         email: login.user.email,
         password: login.password,
+        ...SIGNUP_PROFILE,
         agreements: AGREEMENTS,
       })
       .expect(201);

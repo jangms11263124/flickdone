@@ -23,6 +23,7 @@ import {
 import type { CookieOptions, Request, Response } from 'express';
 import { z } from 'zod';
 import { ApiErrors, openApiSchema } from '../common/openapi';
+import { phoneSchema } from '../common/phone';
 import { ZodBody } from '../common/validation';
 import { normalizeEmail } from './auth-crypto';
 import {
@@ -59,7 +60,8 @@ export const emailSchema = z
   .meta({ format: 'email', maxLength: 255 }); // 변환이 있어 문서(input)에 이메일 제약이 빠지지 않게
 const password = z.string().min(PASSWORD_MIN).max(PASSWORD_MAX);
 const name = z.string().trim().min(1).max(100);
-const phone = z.string().trim().min(1).max(30);
+// 주문 받는 분 연락처와 같은 형식. 적은 그대로(하이픈 포함) 저장한다 (2차 QA 24)
+const phone = phoneSchema();
 // 필수 약관 둘 다 true여야 한다. 동의 시각·버전은 서버가 기록 (S15P31D110-205)
 const agreementsSchema = z.object({
   termsOfService: z.literal(true).describe('서비스 이용약관 동의'),
@@ -68,8 +70,9 @@ const agreementsSchema = z.object({
 const signupSchema = z.object({
   email: emailSchema,
   password,
-  name: name.optional(),
-  phone: phone.optional(),
+  // 이름 · 연락처는 필수다. 주문 받는 분 · 연락처에 미리 채운다 (2차 QA 24)
+  name,
+  phone,
   agreements: agreementsSchema,
 });
 const loginSchema = z.object({
@@ -101,13 +104,15 @@ const passwordResetSchema = z.union([
 ]);
 const updateMeSchema = z
   .strictObject({
-    name: name.nullable().optional(),
-    phone: phone.nullable().optional(),
+    name: name.optional(),
+    phone: phone.optional(),
   })
   .refine((body) => Object.keys(body).length > 0, {
     message: '바꿀 항목이 없습니다',
   })
-  .describe('보낸 항목만 바꾼다. null이면 비움');
+  .describe(
+    '보낸 항목만 바꾼다. 이름 · 연락처는 필수라 비울 수 없다(null · 빈 칸은 400, 2차 QA 24)',
+  );
 
 // 응답 형식 (문서용이자 e2e에서 실제 응답을 이 스키마로 확인). strict라 문서에 없는 필드가 새면 테스트가 실패
 const roleSchema = z.enum(['CUSTOMER', 'OPERATOR', 'ADMIN']);

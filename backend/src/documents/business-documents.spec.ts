@@ -184,11 +184,14 @@ describe('194 견적서·주문서 PDF 내용', () => {
     ]);
     expect(doc.totals).toEqual([
       ['품목 합계', '2,469,134'],
-      ['공급가 (100원 단위 반올림)', '2,469,100'],
+      ['공급가', '2,469,100'],
       ['부가세', '246,910'],
       ['합계', '2,716,010원'],
     ]);
-    expect(doc.meta).toContainEqual(['유효기한', '2026년 11월 12일 오후 2:30']);
+    expect(doc.meta).toContainEqual([
+      '주문 기한',
+      '2026년 11월 12일 오후 2:30',
+    ]);
     expect(JSON.stringify(doc)).not.toMatch(/777|0\.35|35%/);
   });
 
@@ -206,11 +209,11 @@ describe('194 견적서·주문서 PDF 내용', () => {
       NOW,
       PARTIES,
     );
-    expect(doc.meta).toContainEqual(['상태', '유효기간 만료']);
+    expect(doc.meta).toContainEqual(['상태', '주문 기한 지남']);
     expect(doc.notes).toEqual([
       expect.stringContaining('공급가'),
       '최소 주문 금액까지 12,800원이 부족하여 주문이 제한됩니다.',
-      '본 견적서는 유효기간이 만료되었습니다. 주문 시 견적을 재발급받으시기 바랍니다.',
+      '본 견적서는 주문 기한이 지났습니다. 주문하시려면 견적을 다시 받으시기 바랍니다.',
     ]);
     expect(doc.rows[0]![1]).toContain('STD_GREY · 레이어 0.1mm');
     expect(doc.rows[0]![1]).toContain('후공정: SANDING, PAINT');

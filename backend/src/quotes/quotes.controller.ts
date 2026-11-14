@@ -100,7 +100,7 @@ export class QuotesController {
   @ApiOperation({
     summary: '견적서 PDF (P1). 가격이 확정된 QUOTED·ACCEPTED·EXPIRED만',
     description:
-      '품목별 단가·수량 할인·후공정비·품목 합계와 공급가·부가세·합계. 직원이 받아도 원가·마진은 넣지 않는다',
+      '품목별 단가·수량 할인·후공정비·품목 합계와 공급가·부가세·합계. 직원이 받아도 원가·마진은 넣지 않는다. 비회원은 받지 못한다(401 LOGIN_REQUIRED)',
   })
   @ApiResponse({
     status: 200,
@@ -109,7 +109,7 @@ export class QuotesController {
     },
   })
   @ApiErrors({
-    401: 'GUEST_SESSION_REQUIRED · UNAUTHORIZED',
+    401: 'LOGIN_REQUIRED · GUEST_SESSION_REQUIRED · UNAUTHORIZED',
     403: 'FORBIDDEN',
     404: 'NOT_FOUND',
     409: 'QUOTE_PDF_UNAVAILABLE',

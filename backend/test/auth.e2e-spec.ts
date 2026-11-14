@@ -47,12 +47,14 @@ describeIfDb('인증 API (e2e)', () => {
   const password = randomBytes(12).toString('base64url'); // 실행마다 새로 만듦 (고정 비밀번호를 코드에 두지 않음)
 
   const agreements = { termsOfService: true, privacyPolicy: true };
+  // 가입 필수 항목 (2차 QA 24)
+  const profile = { name: '테스트', phone: '010-1234-5678' };
   // 가입·로그인·refresh·logout은 CSRF 헤더가 필요 (docs/api.md 0장 인증)
   const signup = (address: string) =>
     request(app.getHttpServer())
       .post('/api/v1/auth/signup')
       .set(CSRF_HEADER, 'XMLHttpRequest')
-      .send({ email: address, password, name: '테스트', agreements });
+      .send({ email: address, password, ...profile, agreements });
   const login = (address: string, pw = password, cookie?: string) => {
     const req = request(app.getHttpServer())
       .post('/api/v1/auth/login')
@@ -112,7 +114,7 @@ describeIfDb('인증 API (e2e)', () => {
       request(app.getHttpServer())
         .post('/api/v1/auth/signup')
         .set(CSRF_HEADER, 'XMLHttpRequest')
-        .send({ email: email('consent'), password, ...body });
+        .send({ email: email('consent'), password, ...profile, ...body });
     const fields = (res: Response) =>
       (res.body as ErrorBody).error.details?.fields;
     const missing = await send({}).expect(400);
@@ -184,6 +186,29 @@ describeIfDb('인증 API (e2e)', () => {
     expect(code(bad)).toBe('VALIDATION_FAILED');
   });
 
+  it('이름 · 연락처가 없거나 연락처 형식이 틀리면 400이고 가입하지 않는다 (2차 QA 24)', async () => {
+    const paths = (res: Response) =>
+      (
+        (res.body as ErrorBody).error.details?.fields as
+          { path: string }[] | undefined
+      )?.map(({ path }) => path);
+    const send = (body: object) =>
+      request(app.getHttpServer())
+        .post('/api/v1/auth/signup')
+        .set(CSRF_HEADER, 'XMLHttpRequest')
+        .send({ email: email('profile'), password, agreements, ...body });
+    expect(paths(await send({}).expect(400))).toEqual(['name', 'phone']);
+    expect(
+      paths(await send({ name: ' ', phone: '010-1234-5678' }).expect(400)),
+    ).toEqual(['name']);
+    for (const phone of ['010', '01-123-4567', '010-1234-5678-9']) {
+      expect(paths(await send({ name: '테스트', phone }).expect(400))).toEqual([
+        'phone',
+      ]);
+    }
+    await send(profile).expect(201);
+  });
+
   it('예전 화면이 회사명을 보내도 가입되고, /me에는 회사명이 없다 (S15P31D110-207)', async () => {
     const res = await request(app.getHttpServer())
       .post('/api/v1/auth/signup')
@@ -191,6 +216,7 @@ describeIfDb('인증 API (e2e)', () => {
       .send({
         email: email('company'),
         password,
+        ...profile,
         agreements,
         companyName: '테스트 회사',
       })
