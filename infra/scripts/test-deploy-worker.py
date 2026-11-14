@@ -112,12 +112,15 @@ exit "${MOCK_MAINT_EXIT:-0}"
         for code, save_code, checksum_code, maintenance_code in [
                 (0, 0, 0, 0), (42, 0, 0, 0), (0, 43, 0, 0), (0, 0, 44, 0), (0, 0, 0, 45)]:
             (self.root / 'docker.log').unlink(missing_ok=True)
+            (self.root / 'maintenance.log').unlink(missing_ok=True)
             result = subprocess.run(['bash', str(script), 'dev', '100'], capture_output=True, text=True,
                                     env={**environment, 'MOCK_SSH_EXIT': str(code),
                                          'MOCK_SAVE_EXIT': str(save_code),
                                          'MOCK_ARCHIVE_EXIT': str(checksum_code),
                                          'MOCK_MAINT_EXIT': str(maintenance_code)}, timeout=20)
             self.assertEqual(result.returncode, code or maintenance_code or save_code or checksum_code, result.stderr)
+            if not code and not maintenance_code:
+                self.assertTrue((self.root / 'maintenance.log').read_text().rstrip().endswith('--prune-archives'))
             config = (self.root / 'ssh-config').read_text()
             self.assertIn('ProxyJump jump', config)
             self.assertIn('StrictHostKeyChecking yes', config)

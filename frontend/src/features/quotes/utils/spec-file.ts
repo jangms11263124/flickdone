@@ -56,9 +56,41 @@ export function specErrorMessage(
 
 /**
  * 견적에 붙은 사양서 (docs/api.md 5장 접수용 형식 specFile).
- * interpreted: 지금 붙은 사양서로 성공한 해석이 있다. 없으면 견적을 받을 때 운영자가 확인한다
+ * interpreted: 2차 QA 39(11/14)부터 늘 true. 사양서는 읽었든 못 읽었든 운영자 확인 사유가 아니다
+ * parsed: 마지막 전용 파싱의 상태 · 읽은 칸 · 지금 품목에 다 맞춰 넣었는지(complete) (2차 QA 39)
  */
 export type AttachedSpec = NonNullable<DraftQuote['specFile']>;
+
+const PARSED_FIELD_LABEL: Record<
+  NonNullable<AttachedSpec['parsed']>['fields'][number],
+  string
+> = {
+  materialCode: '재질',
+  layerHeightMm: '고정밀 출력',
+  quantity: '수량',
+  finishCodes: '후처리',
+  requestedDueDate: '희망 수령일',
+};
+
+/**
+ * 사양서를 붙인 결과를 알림 영역(화면에는 숨김, docs/ui-rules.md 5.7 · 10.4)에 읽을 말.
+ * 읽은 칸은 제작 조건에 이미 들어가 화면이 바뀌므로 보이는 줄은 더하지 않는다. 파싱 전이면 빈 글
+ */
+export function specParsedMessage(spec: AttachedSpec | null) {
+  const parsed = spec?.parsed;
+  if (!parsed) return '';
+  if (parsed.status === 'PARSED') {
+    const fields = parsed.fields
+      .map((field) => PARSED_FIELD_LABEL[field])
+      .join(' · ');
+    // 다 맞춰 넣지 못했으면(못 맞춘 칸 · 어느 품목인지 모르는 행) 나머지는 고객이 고른다.
+    // 사양서는 운영자 확인 사유가 아니다(2차 QA 39, 11/14 결정)
+    return parsed.complete
+      ? `사양서에서 읽어 제작 조건에 넣었어요: ${fields}`
+      : `사양서에서 읽어 제작 조건에 넣었어요: ${fields}. 나머지는 제작 조건에서 골라주세요.`;
+  }
+  return '사양서를 읽지 못했어요. 제작 조건을 직접 골라주세요.';
+}
 
 /** 사양서에서 찾은 근거: 쪽 번호와 사양서 글 */
 export type SpecEvidence = { page: number; quote: string };

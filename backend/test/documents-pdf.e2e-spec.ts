@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { eq, sql } from 'drizzle-orm';
 import request from 'supertest';
+import { sha256Hex } from '../src/auth/auth-crypto';
 import type { ErrorBody } from '../src/common/api-error';
 import * as s from '../src/db/schema';
 import { writePolicySnapshot } from '../src/db/seed/import-policy';
@@ -184,6 +185,34 @@ describeIfDb('견적서·주문서 PDF (e2e)', () => {
         error(detail).code,
       ]);
       expect(anonymous.status).toBeGreaterThanOrEqual(401);
+    });
+
+    it('비회원은 자기 견적이어도 401 LOGIN_REQUIRED (받는 분 이름이 없다, 2차 QA 15)', async () => {
+      const f = await finalized();
+      const guestId = randomUUID();
+      const token = randomUUID();
+      await harness.db.insert(s.guestSessions).values({
+        id: guestId,
+        tokenHash: sha256Hex(token),
+        expiresAt: new Date(Date.now() + 86400000),
+      });
+      await harness.db
+        .update(s.quotes)
+        .set({ customerId: null, guestSessionId: guestId })
+        .where(eq(s.quotes.id, f.quote.id));
+      const detail = await request(server())
+        .get(`/api/v1/quotes/${f.quoteNo}`)
+        .set('Cookie', `orinu_guest=${token}`)
+        .set('X-Requested-With', 'XMLHttpRequest');
+      expect(detail.status).toBe(200);
+      const res = await request(server())
+        .get(`/api/v1${f.path}`)
+        .set('Cookie', `orinu_guest=${token}`)
+        .set('X-Requested-With', 'XMLHttpRequest');
+      expect([res.status, (res.body as ErrorBody).error.code]).toEqual([
+        401,
+        'LOGIN_REQUIRED',
+      ]);
     });
   });
 

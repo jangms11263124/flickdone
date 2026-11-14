@@ -4,10 +4,13 @@ import {
   INVALID_EMAIL_MESSAGE,
   isEmailFormat,
 } from '@/shared/utils/email';
+import { PHONE_FORMAT_MESSAGE, isPhoneFormat } from '@/shared/utils/phone';
 
 /** 가입 요청 검증과 같은 한도 (docs/api.md 2장 POST /auth/signup) */
 export const PASSWORD_MIN = 8;
 export const PASSWORD_MAX = 128;
+/** 이름 한도. 서버 가입 · 내 정보 검증과 같다 (앞뒤 공백을 뺀 길이) */
+export const NAME_MAX = 100;
 
 export type FieldErrors<F extends string> = Partial<Record<F, string>>;
 
@@ -20,6 +23,9 @@ export type SignupValues = {
   email: string;
   password: string;
   passwordConfirm: string;
+  /** 이름 · 연락처는 필수 (2차 QA 24). 주문 받는 분 · 연락처에 미리 채운다 */
+  name: string;
+  phone: string;
   agreeTerms: boolean;
   agreePrivacy: boolean;
 };
@@ -30,11 +36,13 @@ export type AgreedSignupValues = SignupValues & {
 };
 /** agreements: 필수 약관 동의 묶음 */
 export type SignupField =
-  'email' | 'password' | 'passwordConfirm' | 'agreements';
+  'email' | 'password' | 'passwordConfirm' | 'name' | 'phone' | 'agreements';
 export const SIGNUP_FIELDS: readonly SignupField[] = [
   'email',
   'password',
   'passwordConfirm',
+  'name',
+  'phone',
   'agreements',
 ];
 
@@ -42,6 +50,8 @@ export const EMPTY_SIGNUP: SignupValues = {
   email: '',
   password: '',
   passwordConfirm: '',
+  name: '',
+  phone: '',
   agreeTerms: false,
   agreePrivacy: false,
 };
@@ -62,6 +72,9 @@ export const PASSWORD_LENGTH_MESSAGE = `비밀번호를 ${PASSWORD_MIN}자 이�
 export const PASSWORD_TOO_LONG_MESSAGE = `비밀번호는 ${PASSWORD_MAX}자까지 쓸 수 있어요.`;
 /** 필수 약관을 다 체크하지 않고 제출하면 약관 동의 칸 아래에 보인다 */
 export const AGREEMENTS_MESSAGE = '필수 약관에 모두 동의해주세요.';
+export const NAME_EMPTY_MESSAGE = '이름을 입력해주세요.';
+export const NAME_TOO_LONG_MESSAGE = `이름은 ${NAME_MAX}자까지 쓸 수 있어요.`;
+export const PHONE_EMPTY_MESSAGE = '연락처를 입력해주세요.';
 
 /**
  * 로그인 입력 검증. 비밀번호 길이 규칙은 가입에서만 안내하고(docs/screens.md 5장 13번), 여기서는 비었는지와 서버 한도만 본다
@@ -87,11 +100,15 @@ export function currentPasswordError(password: string): string | undefined {
   return undefined;
 }
 
-/** 가입 입력 검증: 이메일 형식, 비밀번호 8 ~ 128자, 비밀번호 확인 일치, 필수 약관 동의 */
+/** 가입 입력 검증: 이메일 형식, 비밀번호 8 ~ 128자, 비밀번호 확인 일치, 이름 · 연락처(필수), 필수 약관 동의 */
 export function validateSignup(values: SignupValues): FieldErrors<SignupField> {
   const errors: FieldErrors<SignupField> = validateNewPassword(values);
   const emailProblem = emailError(values.email);
   if (emailProblem) errors.email = emailProblem;
+  const nameProblem = nameError(values.name);
+  if (nameProblem) errors.name = nameProblem;
+  const phoneProblem = phoneError(values.phone);
+  if (phoneProblem) errors.phone = phoneProblem;
 
   if (!agreedToAll(values)) errors.agreements = AGREEMENTS_MESSAGE;
   return errors;
@@ -153,7 +170,7 @@ export function firstErrorField<F extends string>(
 
 /**
  * 가입 요청 본문. 체크한 필수 약관 동의를 그대로 보내면 서버가 종류별로 동의 시각과 약관 버전을 남긴다(버전은 서버가 정한다).
- * 이름 · 회사명 · 연락처는 정의서 F3-01(이메일 · 비밀번호)에 없어 가입에서 받지 않는다 (docs/screens.md 5장 16번)
+ * 이름 · 연락처는 필수로 받는다(2차 QA 24). 회사명은 정의서 F3-01에 없어 받지 않는다 (docs/screens.md 5장 16번)
  */
 export function toSignupBody(
   values: AgreedSignupValues,
@@ -161,11 +178,29 @@ export function toSignupBody(
   return {
     email: values.email.trim(),
     password: values.password,
+    name: values.name.trim(),
+    phone: values.phone.trim(),
     agreements: {
       termsOfService: values.agreeTerms,
       privacyPolicy: values.agreePrivacy,
     },
   };
+}
+
+/** 이름 칸 검증 (가입 · 내 정보). 비울 수 없다 (2차 QA 24) */
+export function nameError(name: string): string | undefined {
+  const value = name.trim();
+  if (!value) return NAME_EMPTY_MESSAGE;
+  if (value.length > NAME_MAX) return NAME_TOO_LONG_MESSAGE;
+  return undefined;
+}
+
+/** 연락처 칸 검증 (가입 · 내 정보). 비울 수 없고 05-3 받는 분 연락처와 같은 형식이어야 한다 (2차 QA 24) */
+export function phoneError(phone: string): string | undefined {
+  const value = phone.trim();
+  if (!value) return PHONE_EMPTY_MESSAGE;
+  if (!isPhoneFormat(value)) return PHONE_FORMAT_MESSAGE;
+  return undefined;
 }
 
 function emailError(email: string): string | undefined {

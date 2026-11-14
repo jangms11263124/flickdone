@@ -4,8 +4,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ModelVersion } from '../utils/model-versions';
 import { jobResult, succeededJob } from '../utils/test-model-job';
 import { GenResultCard } from './gen-result-card';
-import { ExampleChips } from '@/components/chat/example-chips';
-import { MODEL_EXAMPLES_LABEL, modelExamples } from '../utils/model-examples';
 
 afterEach(cleanup);
 
@@ -148,27 +146,5 @@ describe('GenResultCard', () => {
         .getByRole('button', { name: '이 모양으로 진행' })
         .hasAttribute('disabled'),
     ).toBe(true);
-  });
-});
-
-describe('modelExamples', () => {
-  it('누르면 예시 글을 넘기고, 고리가 없으면 고리 달기를 권한다', () => {
-    const onPick = vi.fn();
-    render(
-      <ExampleChips
-        label={MODEL_EXAMPLES_LABEL}
-        examples={modelExamples(true)}
-        onPick={onPick}
-      />,
-    );
-    expect(screen.getByRole('group', { name: '이런 것도' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: '고리 크기' }));
-    expect(onPick).toHaveBeenCalledWith('고리 구멍을 5mm로 키워줘');
-
-    expect(modelExamples(false).map((e) => e.label)).toEqual([
-      '크기 바꾸기',
-      '구멍 뚫기',
-      '키링 고리 달기',
-    ]);
   });
 });

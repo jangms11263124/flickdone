@@ -1,65 +1,48 @@
 import { describe, expect, it } from 'vitest';
-import { orderDue, orderItemsSummary, orderPaymentDue } from './order-summary';
+import {
+  itemsSummary,
+  orderDue,
+  orderItemsSummary,
+  orderPaymentDue,
+} from './order-summary';
 
 describe('orderItemsSummary', () => {
-  it('첫 파일 이름 외 N건 · 수량 합계', () => {
+  it('첫 파일 이름 외 N건만 쓰고 수량 합계는 붙이지 않는다 (QA 114)', () => {
     expect(
-      orderItemsSummary({
-        firstFileName: 'bracket_v3.stl',
-        itemsCount: 3,
-        totalQuantity: 17,
-      }),
-    ).toEqual({
-      fileName: 'bracket_v3.stl',
-      rest: ' 외 2건 · 17개',
-      detail: '외 2건 · 17개',
-    });
+      orderItemsSummary({ firstFileName: 'bracket_v3.stl', itemsCount: 3 }),
+    ).toEqual({ fileName: 'bracket_v3.stl', rest: ' 외 2건' });
   });
 
-  it('품목이 하나면 수량만, 큰 수량은 자릿수를 끊는다', () => {
+  it('품목이 하나면 파일 이름만', () => {
     expect(
-      orderItemsSummary({
-        firstFileName: 'gear.stl',
-        itemsCount: 1,
-        totalQuantity: 10000,
-      }),
-    ).toEqual({
-      fileName: 'gear.stl',
-      rest: ' · 10,000개',
-      detail: '10,000개',
-    });
+      orderItemsSummary({ firstFileName: 'gear.stl', itemsCount: 1 }),
+    ).toEqual({ fileName: 'gear.stl', rest: '' });
   });
 
   it('파일 이름이 없으면 품목 수로', () => {
-    expect(
-      orderItemsSummary({
-        firstFileName: null,
-        itemsCount: 2,
-        totalQuantity: 5,
-      }),
-    ).toEqual({
+    expect(orderItemsSummary({ firstFileName: null, itemsCount: 2 })).toEqual({
       fileName: null,
-      rest: '품목 2건 · 5개',
-      detail: '품목 2건 · 5개',
+      rest: '품목 2건',
     });
   });
 
-  it('건수 · 수량이 빠져 오면 그 부분만 빼고 깨지지 않는다', () => {
+  it('건수가 빠져 오면 그 부분만 빼고 깨지지 않는다', () => {
     const missing = undefined as unknown as number;
     expect(
-      orderItemsSummary({
-        firstFileName: 'gear.stl',
-        itemsCount: 3,
-        totalQuantity: missing,
-      }),
-    ).toEqual({ fileName: 'gear.stl', rest: ' 외 2건', detail: '외 2건' });
+      orderItemsSummary({ firstFileName: 'gear.stl', itemsCount: missing }),
+    ).toEqual({ fileName: 'gear.stl', rest: '' });
     expect(
-      orderItemsSummary({
-        firstFileName: null,
-        itemsCount: missing,
-        totalQuantity: null as unknown as number,
-      }),
-    ).toEqual({ fileName: null, rest: '품목', detail: '품목' });
+      orderItemsSummary({ firstFileName: null, itemsCount: missing }),
+    ).toEqual({ fileName: null, rest: '품목' });
+  });
+});
+
+describe('itemsSummary (견적 탭)', () => {
+  it('여러 파일이면 첫 파일 이름 외 N건 (QA 113)', () => {
+    expect(itemsSummary('phone_stand_v2.stl', 3)).toEqual({
+      fileName: 'phone_stand_v2.stl',
+      rest: ' 외 2건',
+    });
   });
 });
 

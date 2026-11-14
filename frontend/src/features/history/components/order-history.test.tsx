@@ -85,6 +85,24 @@ const countCallPaths = (calls: BackendCall[]) =>
 /** 상태 칸(선택 상자의 열기 칸) */
 const statusSelect = () => screen.getByRole('combobox', { name: '상태' });
 
+/** 기간 칸(달력, QA 106)에서 날을 고른다. 그 날이 보이는 달까지 넘긴 뒤 누른다 */
+function pickDate(label: string, day: string) {
+  fireEvent.click(screen.getByLabelText(label));
+  for (
+    let step = 0;
+    step < 36 && !document.querySelector(`[data-day="${day}"]`);
+    step += 1
+  ) {
+    const shown = document
+      .querySelector('[data-day]')!
+      .getAttribute('data-day')!;
+    fireEvent.click(
+      screen.getByRole('button', { name: day < shown ? '이전 달' : '다음 달' }),
+    );
+  }
+  fireEvent.click(document.querySelector(`[data-day="${day}"]`)!);
+}
+
 fillSelectDom();
 beforeEach(() => {
   setAccessToken('token');
@@ -144,12 +162,13 @@ describe('OrderHistory', () => {
       '금액VAT 포함',
       '할 일',
     ]);
-    // 목록의 날짜는 날짜만, 품목은 첫 파일 이름과 그 아래 줄 외 N건 · 수량 합계
+    // 목록의 날짜는 날짜만, 품목은 한 줄에 첫 파일 이름 외 N건만 (QA 114)
     expect(first.textContent).toContain('2026-10-20');
     expect(first.textContent).not.toContain('14:05');
     expect(first.textContent).toContain('2026-10-27');
     expect(first.textContent).toContain('bracket.stl');
-    expect(within(first).getByText('외 2건 · 3개')).toBeTruthy();
+    expect(within(first).getByText('외 2건')).toBeTruthy();
+    expect(first.textContent).not.toContain('3개');
     // 취소 · 반려는 예상 납기가 없다
     expect(within(cancelled).getByText('없음')).toBeTruthy();
     expect(first.textContent).toContain('668,470원');
@@ -169,20 +188,9 @@ describe('OrderHistory', () => {
     // 다시 견적 받기는 끝난 주문(취소 · 반려 · 발송)에만. 진행 중 줄에는 할 일이 없다
     expect(within(first).queryAllByRole('button')).toHaveLength(0);
     expect(within(unpaid).queryAllByRole('button')).toHaveLength(0);
-    // 입금 전 주문은 고객이 할 일이 있어 입금하기(주 버튼)로 주문 상세의 입금 계좌에 간다 (S15P31D110-334)
-    const deposit = within(unpaid).getByRole('link', { name: /입금하기$/ });
-    expect(deposit.textContent).toBe('입금하기');
-    expect(deposit.getAttribute('href')).toMatch(/^\/orders\/ORD-/);
-    expect(deposit.getAttribute('href')).toBe(
-      within(unpaid)
-        .getAllByRole('link')
-        .find((link) => link !== deposit)
-        ?.getAttribute('href'),
-    );
-    expect(deposit.className).toContain('bg-primary');
-    for (const row of [first, cancelled, rejected]) {
-      expect(within(row).queryByRole('link', { name: /입금하기$/ })).toBeNull();
-    }
+    // 입금 전 주문도 입금하기 버튼 없이 줄을 눌러 주문 상세의 입금 계좌로 간다 (QA 115)
+    expect(within(unpaid).getAllByRole('link')).toHaveLength(1);
+    expect(document.body.textContent).not.toContain('입금하기');
     expect(
       within(cancelled).getByRole('button', {
         name: 'ORD-261008-0002 다시 견적 받기',
@@ -215,10 +223,10 @@ describe('OrderHistory', () => {
     // 좁은 화면용 카드도 같은 주문을 담는다
     const cards = screen.getByRole('list', { name: '주문 목록' });
     expect(within(cards).getAllByRole('listitem')).toHaveLength(4);
-    // 휴대폰 카드에도 입금 전 주문에만 입금하기
+    // 휴대폰 카드에도 입금하기 버튼이 없다 (QA 115)
     expect(
-      within(cards).getAllByRole('link', { name: /입금하기$/ }),
-    ).toHaveLength(1);
+      within(cards).queryAllByRole('link', { name: /입금하기$/ }),
+    ).toHaveLength(0);
 
     // 고객 화면이라 배지는 장식 아이콘 없이 글자만 (docs/screens.md 5장 19번)
     expect(document.body.querySelector('[data-slot=badge] svg')).toBeNull();
@@ -236,7 +244,7 @@ describe('OrderHistory', () => {
 
     const table = await screen.findByRole('table', { name: '주문 목록' });
     const [, first, second] = within(table).getAllByRole('row');
-    expect(within(first).getByText('외 2건 · 3개')).toBeTruthy();
+    expect(within(first).getByText('외 2건')).toBeTruthy();
     expect(second.textContent).toContain('ORD-261020-0004');
     expect(within(second).getByText('외 2건')).toBeTruthy();
     expect(second.textContent).toContain('상태 확인 중');
@@ -244,7 +252,7 @@ describe('OrderHistory', () => {
     expect(second.textContent).not.toContain('undefined');
   });
 
-  it('발송한 주문은 발송일, 품목이 하나면 수량만, 긴 파일 이름은 가운데를 줄인다', async () => {
+  it('발송한 주문은 발송일, 품목이 하나면 파일 이름만, 긴 파일 이름은 뒤를 줄인다', async () => {
     const longName =
       'phone_holder_with_cable_slot_and_magnetic_mount_bracket_rev12.stl';
     backend(() =>
@@ -273,14 +281,15 @@ describe('OrderHistory', () => {
     const [, shipped, long] = within(table).getAllByRole('row');
     expect(shipped.textContent).toContain('2026-11-07 발송');
     expect(shipped.textContent).toContain('enclosure_a.stl');
-    expect(within(shipped).getByText('1,200개')).toBeTruthy();
+    expect(shipped.textContent).not.toContain('1,200개');
     expect(shipped.textContent).not.toContain('외');
 
-    // 이름 전체는 화면 읽기 프로그램과 마우스 올림으로, 보이는 이름은 끝(버전 · 확장자)을 남긴다
-    expect(within(long).getByText(longName).className).toContain('sr-only');
-    expect(long.querySelector(`[title="${longName}"]`)).not.toBeNull();
-    expect(long.textContent).toContain('_rev12.stl');
-    expect(within(long).getByText('외 1건 · 12개')).toBeTruthy();
+    // 긴 이름은 뒤를 '…'로 줄이고(가운데 줄임 대신, QA 후속 2026-11-13) 외 N건은 늘 보인다.
+    // 전체 이름은 마우스 올림(title)으로 보이고 글자는 그대로라 화면 읽기 프로그램이 다 읽는다
+    const name = within(long).getByText(longName);
+    expect(name.className).toContain('truncate');
+    expect(name.getAttribute('title')).toBe(longName);
+    expect(within(long).getByText('외 1건')).toBeTruthy();
 
     // 카드는 칸 이름이 없어 무슨 날인지 함께 쓴다
     const cards = within(
@@ -346,9 +355,8 @@ describe('OrderHistory', () => {
     );
     // 폼은 주소의 조건으로 시작한다
     expect(statusSelect().textContent).toBe('제작 중');
-    expect(screen.getByLabelText('기간 시작')).toHaveProperty(
-      'value',
-      '2026-10-01',
+    expect(screen.getByLabelText('기간 시작').textContent).toContain(
+      '2026. 10. 1. (목)',
     );
     // 페이지 이동 링크는 조건을 그대로 둔다
     expect(screen.getByRole('link', { name: '1' }).getAttribute('href')).toBe(
@@ -480,11 +488,9 @@ describe('OrderHistory', () => {
     render(<OrderHistory />);
     await screen.findByRole('table', { name: '주문 목록' });
 
-    fireEvent.change(screen.getByLabelText('기간 시작'), {
-      target: { value: '2026-10-22' },
-    });
+    pickDate('기간 시작', '2026-10-22');
+    pickDate('기간 종료', '2026-10-01');
     const to = screen.getByLabelText('기간 종료');
-    fireEvent.change(to, { target: { value: '2026-10-01' } });
     chooseOption(statusSelect(), '주문 접수');
 
     expect(navigation.router.push).not.toHaveBeenCalled();
@@ -508,11 +514,12 @@ describe('OrderHistory', () => {
     render(<OrderHistory />);
     await screen.findByRole('table', { name: '주문 목록' });
 
-    fireEvent.change(screen.getByLabelText('기간 시작'), {
-      target: { value: '2026-10-22' },
-    });
+    pickDate('기간 시작', '2026-10-22');
+    pickDate('기간 종료', '2026-10-01');
     const to = screen.getByLabelText('기간 종료');
-    fireEvent.change(to, { target: { value: '2026-10-01' } });
+    // 기간 칸은 브라우저 기본 날짜 칸이 아니라 견적 화면과 같은 달력이다 (QA 106)
+    expect(to.tagName).toBe('BUTTON');
+    expect(to.textContent).toContain('2026. 10. 1. (목)');
     // 포커스가 옮겨지는 순간에 이미 오류가 연결돼 있어야 화면 읽기 프로그램이 함께 읽는다
     let invalidAtFocus: string | null = null;
     to.addEventListener('focus', () => {
@@ -703,7 +710,7 @@ describe('OrderHistory', () => {
       return screen.findByRole('dialog', { name: '다시 견적 받을까요?' });
     }
 
-    it('확인하면 모든 품목으로(본문 없이) 새 견적을 만들고 그 제작 조건으로 간다', async () => {
+    it('받기를 누르면 모든 품목으로(본문 없이) 새 견적을 만들고 그 제작 조건으로 간다 (2차 QA 22)', async () => {
       const calls = fakeBackend({
         'GET /api/v1/orders': (call) =>
           /[?&]size=1(&|$)/.test(call.path)
@@ -717,10 +724,10 @@ describe('OrderHistory', () => {
       // 견적이 서버에 생기므로 바로 만들지 않고 묻는다
       expect(calls.some((call) => call.path.endsWith('/reorder'))).toBe(false);
       expect(dialog.textContent).toContain('ORD-261008-0002의 파일');
+      // 희망 수령일은 새 견적의 제작 조건에서 고른다 (2차 QA 21)
+      expect(within(dialog).queryByLabelText('희망 수령일')).toBeNull();
 
-      fireEvent.click(
-        within(dialog).getByRole('button', { name: '새 견적 만들기' }),
-      );
+      fireEvent.click(within(dialog).getByRole('button', { name: '받기' }));
       await waitFor(() =>
         expect(navigation.router.push).toHaveBeenCalledWith(
           '/quotes/Q-261110-0011/edit',
@@ -743,18 +750,14 @@ describe('OrderHistory', () => {
       });
       render(<OrderHistory />);
       const dialog = await openDialog();
-      fireEvent.click(
-        within(dialog).getByRole('button', { name: '새 견적 만들기' }),
-      );
+      fireEvent.click(within(dialog).getByRole('button', { name: '받기' }));
 
       const alert = await within(dialog).findByRole('alert');
       expect(alert.textContent).toContain('사용할 수 없는 파일이 있어요');
       expect(within(alert).queryByRole('link')).toBeNull();
       expect(navigation.router.push).not.toHaveBeenCalled();
       // 같은 파일로 다시 보내면 또 실패해 주 버튼은 품목을 고를 수 있는 주문 상세로 간다 (S15P31D110-351)
-      expect(
-        within(dialog).queryByRole('button', { name: '새 견적 만들기' }),
-      ).toBeNull();
+      expect(within(dialog).queryByRole('button', { name: '받기' })).toBeNull();
       const detail = within(dialog).getByRole('link', {
         name: '주문 상세에서 고르기',
       });
@@ -764,13 +767,11 @@ describe('OrderHistory', () => {
       expect(detail.className).not.toContain('bg-primary');
       // 누른 버튼이 사라져 포커스는 새 주 버튼으로
       expect(document.activeElement).toBe(detail);
-      // 창을 다시 열면 처음처럼 새 견적 만들기
+      // 창을 다시 열면 처음처럼 받기
       fireEvent.click(within(dialog).getByRole('button', { name: '닫기' }));
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
       const again = await openDialog();
-      expect(
-        within(again).getByRole('button', { name: '새 견적 만들기' }),
-      ).toBeTruthy();
+      expect(within(again).getByRole('button', { name: '받기' })).toBeTruthy();
     });
   });
 });

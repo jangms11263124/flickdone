@@ -25,7 +25,7 @@ function withQuantity(quantity: number): ConditionDraft {
 
 const estimate = (totalWithVat: number): QuoteEstimate => ({
   currency: 'KRW',
-  items: quote.items,
+  items: quote.items.map((item) => ({ ...item, itemTotalWithVat: null })),
   summary: { ...quote.summary, totalWithVat },
   reviewRequired: false,
   reviewItemNos: [],

@@ -135,20 +135,14 @@ describe('내 정보 고치기', () => {
     });
   });
 
-  it('비운 항목은 null로 지운다', async () => {
-    const calls = renderPage({
-      'PATCH /api/v1/me': () => json(200, { ...customer, name: null }),
-    });
+  it('이름 · 연락처를 비우면 칸 오류로 막고 보내지 않는다 (2차 QA 24)', async () => {
+    const calls = renderPage();
     await press(editButton());
     typeInto('이름', ' ');
     await press(button('저장'));
-    expect(calls.find((call) => call.method === 'PATCH')?.body).toEqual({
-      name: null,
-    });
-    const values = within(profileCard())
-      .getAllByRole('definition')
-      .map((value) => value.textContent);
-    expect(values).toEqual(['customer@example.com', '-없음', '-없음']);
+    expect(screen.getByText('이름을 입력해주세요.')).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByLabelText('이름'));
+    expect(countCalls(calls, 'PATCH /api/v1/me')).toBe(0);
   });
 
   it('바뀐 것 없이 저장하거나 취소하면 보내지 않고 보기로 돌아간다', async () => {

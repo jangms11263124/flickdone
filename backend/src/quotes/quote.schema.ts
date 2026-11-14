@@ -133,7 +133,16 @@ export const summarySchema = z.strictObject({
 });
 export const estimateResponseSchema = z.strictObject({
   currency: z.literal('KRW'),
-  items: z.array(resultItemSchema),
+  items: z.array(
+    resultItemSchema.extend({
+      itemTotalWithVat: z
+        .int()
+        .nullable()
+        .describe(
+          '이 품목만 견적 받을 때 합계(부가세 포함, 견적 합계와 같이 100원 반올림 뒤 부가세). 가격 없으면 null',
+        ),
+    }),
+  ),
   summary: summarySchema,
   reviewRequired: z.boolean(),
   reviewItemNos: z.array(z.int()),

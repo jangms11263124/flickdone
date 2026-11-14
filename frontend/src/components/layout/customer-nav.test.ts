@@ -4,7 +4,6 @@ import {
   customerNavSection,
   headerLoginHref,
   isAuthFormPage,
-  isQuoteEditing,
   navAriaCurrent,
   navDecidedByPage,
 } from './customer-nav';
@@ -91,25 +90,6 @@ describe('navDecidedByPage', () => {
     expect(navDecidedByPage('/quotes/Q-261020-0007/edit')).toBe(false);
     expect(navDecidedByPage('/quotes/Q-261020-0007/order')).toBe(false);
     expect(navDecidedByPage('/quote/new')).toBe(false);
-  });
-});
-
-describe('isQuoteEditing', () => {
-  it.each(['/quote/new', '/quotes/Q-261020-0007/edit'])(
-    '02 화면(%s)이면 true',
-    (pathname) => {
-      expect(isQuoteEditing(pathname)).toBe(true);
-    },
-  );
-
-  it.each([
-    '/quotes',
-    '/quotes/Q-261020-0007',
-    '/quotes/Q-261020-0007/order',
-    '/quotes/Q-261020-0007/edit/more',
-    '/orders',
-  ])('02 밖(%s)이면 false', (pathname) => {
-    expect(isQuoteEditing(pathname)).toBe(false);
   });
 });
 

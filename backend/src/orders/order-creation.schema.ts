@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { phoneSchema } from '../common/phone';
 
 // 소유 확인에 필요한 식별자만 먼저 검사한다. 나머지 본문은 멱등성 조회 뒤 검증한다.
 export const orderQuoteTargetSchema = z.object({
@@ -21,14 +22,7 @@ const optionalText = (max: number) =>
 /** 05-3 받는 분·배송지 (S15P31D110-287). 지금은 선택이고 FE 05-3이 붙으면 필수로 바꾼다 */
 export const orderShippingSchema = z.strictObject({
   recipientName: text(50).describe('받는 분'),
-  phone: z
-    .string()
-    .trim()
-    // 휴대폰(010·011·016~019), 서울 02, 지역 0[3-6][1-5], 인터넷 전화 070
-    .regex(
-      /^(01[016789]|02|0[3-6][1-5]|070)-?\d{3,4}-?\d{4}$/,
-      '전화번호 형식이 아닙니다',
-    )
+  phone: phoneSchema()
     .transform((value) => value.replaceAll('-', ''))
     .describe('받는 분 연락처. 하이픈은 지우고 숫자만 저장'),
   postalCode: z
@@ -36,7 +30,7 @@ export const orderShippingSchema = z.strictObject({
     .regex(/^\d{5}$/, '우편번호는 숫자 5자리입니다')
     .describe('우편번호(5자리)'),
   address1: text(200).describe('기본 주소'),
-  address2: optionalText(200).describe('상세 주소. 빈 칸("")은 없음'),
+  address2: text(200).describe('상세 주소. 필수(2차 QA 16)'),
   note: optionalText(200).describe('배송 요청. 빈 칸("")은 없음'),
 });
 

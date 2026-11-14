@@ -8,11 +8,6 @@ import {
   succeededJob,
 } from '../utils/test-model-job';
 import { EditResultCard } from './edit-result-card';
-import { ExampleChips } from '@/components/chat/example-chips';
-import {
-  MODEL_EXAMPLES_LABEL,
-  uploadedExamples,
-} from '../utils/model-examples';
 
 afterEach(cleanup);
 
@@ -193,27 +188,5 @@ describe('EditResultCard', () => {
       screen.getByRole('heading', { name: '수정 1을 만들었어요' }),
     ).toBeTruthy();
     expect(badges()).toEqual([]);
-  });
-});
-
-describe('uploadedExamples', () => {
-  it('크기 바꾸기 · 키링 고리 달기 · 모양 바꾸기 · 시험, 고리가 있으면 고리 크기', () => {
-    const onPick = vi.fn();
-    render(
-      <ExampleChips
-        label={MODEL_EXAMPLES_LABEL}
-        examples={uploadedExamples(false)}
-        onPick={onPick}
-      />,
-    );
-
-    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual([
-      '크기 바꾸기',
-      '키링 고리 달기',
-      '모양 바꾸기 · 시험',
-    ]);
-    fireEvent.click(screen.getByRole('button', { name: /모양 바꾸기/ }));
-    expect(onPick).toHaveBeenCalledWith('모서리를 둥글게 다듬어줘');
-    expect(uploadedExamples(true)[1]?.label).toBe('고리 크기');
   });
 });

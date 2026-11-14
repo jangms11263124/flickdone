@@ -6,7 +6,9 @@ import type { StatusAudience } from '@/components/status/status-display';
 import { RefreshFailedNotice } from '@/components/ui/refresh-failed-notice';
 import { useOrderStatusEvents } from '../hooks/use-order-status-events';
 import type { CurrentStep, OrderTimelineSource, StatusEvent } from '../types';
+import { progressIndex, progressSteps } from '../utils/order-progress';
 import { unappliedCount } from '../utils/order-timeline';
+import { OrderProgressBar } from './order-progress-bar';
 import {
   TIMELINE_LOADING_MESSAGE,
   TimelineEmpty,
@@ -101,7 +103,6 @@ function TimelineContent({
   return audience === 'customer' ? (
     <CustomerTimeline
       events={events}
-      unapplied={unapplied}
       current={current}
       upcomingLead={upcomingLead}
       itemNames={itemNames}
@@ -155,13 +156,11 @@ function OperatorTimeline({
  */
 function CustomerTimeline({
   events,
-  unapplied,
   current,
   upcomingLead,
   itemNames,
 }: {
   events: readonly StatusEvent[];
-  unapplied: number;
   current?: CurrentStep;
   upcomingLead?: string;
   itemNames?: ReadonlyMap<string, string>;
@@ -172,19 +171,19 @@ function CustomerTimeline({
       <h2 id={timelineId} className="text-title font-semibold">
         진행 상황
       </h2>
-      <StatusTimeline
-        events={events}
-        audience="customer"
-        current={current}
-        upcomingLead={upcomingLead}
-        itemNames={itemNames}
-      />
-      {unapplied > 0 && (
-        <p className="text-caption text-muted-foreground">
-          주문 상태에 반영되지 않은 기록 {unapplied}건은 자세한 이력에서 확인할
-          수 있어요.
-        </p>
+      {/* 다섯 칸 진행 바(QA 후속 2026-11-13). 취소 · 반려처럼 단계 밖으로 끝난 주문은 예전 목록으로 보인다 */}
+      {current && progressIndex(current.status) >= 0 ? (
+        <OrderProgressBar steps={progressSteps(current.status, events)} />
+      ) : (
+        <StatusTimeline
+          events={events}
+          audience="customer"
+          current={current}
+          upcomingLead={upcomingLead}
+          itemNames={itemNames}
+        />
       )}
+      {/* 고객 '자세한 이력'은 반영된 큰 단계만 보여 반영되지 않은 기록 안내를 두지 않는다 (QA 후속 2026-11-13) */}
       <details className="group border-t border-border">
         <summary className="-mb-2 flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 pt-2 text-label font-semibold text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
           자세한 이력
@@ -194,14 +193,12 @@ function CustomerTimeline({
           />
         </summary>
         <div className="grid gap-3 pt-4">
+          {/* 고객 화면은 '시각은 한국 시간이에요'를 붙이지 않는다(QA 102). 운영 화면 상태 이력은 그대로 둔다 */}
           <StatusHistoryTable
             events={events}
             audience="customer"
             itemNames={itemNames}
           />
-          <p className="text-caption text-muted-foreground">
-            시각은 한국 시간이에요.
-          </p>
         </div>
       </details>
     </section>

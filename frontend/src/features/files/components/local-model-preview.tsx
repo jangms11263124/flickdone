@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { MiddleTruncate } from '@/components/ui/middle-truncate';
+import { modelDisplayName } from '../utils/model-file';
 import { cn } from '@/lib/utils';
 import { ModelViewer } from '@/features/model-viewer/components/model-viewer';
 import type { ViewerModel } from '@/features/model-viewer/types';
@@ -79,7 +80,7 @@ export function LocalModelPreview({
         key: fileKey,
         url: url?.key === fileKey ? url.href : null,
         format,
-        label: name,
+        label: modelDisplayName(name),
       }}
       showDimensions={false}
       sourceUnitMm={unitMm(unit)}
@@ -87,7 +88,7 @@ export function LocalModelPreview({
       // 칩 줄에서 어느 파일을 보는지 미리보기 안에서도 알 수 있게 왼쪽 위에 이름을 둔다 (S15P31D110-344)
       corner={
         <p className="max-w-48 font-mono text-caption text-muted-foreground">
-          <MiddleTruncate text={name} />
+          <MiddleTruncate text={modelDisplayName(name)} />
         </p>
       }
       // 빈 칸과 같은 바탕에 칸 끝까지 그린다(안쪽에 다른 색 상자가 보이지 않게, S15P31D110-370)

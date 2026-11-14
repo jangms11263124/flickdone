@@ -54,7 +54,6 @@ import {
   itemTitle,
   lineBreakdown,
   orderBlockedReason,
-  revisionLabel,
 } from '../utils/quote-sheet';
 import { OrderShippingFields } from './order-shipping-fields';
 import { QuoteLoadError } from './quote-load-error';
@@ -254,35 +253,35 @@ function OrderForm({
       onSubmit={submit}
       className="grid gap-6 pt-6 md:pt-8"
     >
+      {/* 머리글 · 만료 안내는 두 칸 위에 두어 오른쪽 주문 요약 위끝이 '품목 · 경고 확인' 카드 위끝과 맞게 한다 (2차 QA 19) */}
+      <header className="grid gap-1">
+        <h1 className="text-page">주문 확정</h1>
+        <p className="text-body text-muted-foreground">
+          견적서{' '}
+          <span className="font-mono whitespace-nowrap tabular-nums">
+            {quote.quoteNo}
+          </span>
+          {/* 몇 번째 견적인지는 견적서 번호로 충분해 쓰지 않는다 (2차 QA 17).
+              끝난 기한은 아래 만료 안내와 겹쳐 빼고, 주문할 수 있을 때만 마감을 쓴다 */}
+          {quote.expiresAt && !expired && (
+            <>
+              {' · '}
+              {/* 휴대폰에서 날짜 중간이 끊기지 않게 마감은 한 덩어리로 줄을 바꾼다 */}
+              <span className="whitespace-nowrap tabular-nums">
+                {formatKstDeadline(quote.expiresAt)}까지 주문 가능
+              </span>
+            </>
+          )}
+        </p>
+      </header>
+      {expired && (
+        <p className="rounded-card bg-warning-bg p-4 text-body text-warning">
+          <Sentences text={EXPIRED_NOTICE} />
+        </p>
+      )}
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
         {/* 읽는 순서 = 누르는 순서: 품목 · 경고 확인 → 받는 분 · 배송 → (요약) → 동의 → 아래 바 주문 확정 */}
         <div className="grid min-w-0 content-start gap-6">
-          <header className="grid gap-1">
-            <h1 className="text-page">주문 확정</h1>
-            <p className="text-body text-muted-foreground">
-              견적서{' '}
-              <span className="font-mono whitespace-nowrap tabular-nums">
-                {quote.quoteNo}
-              </span>
-              {/* 첫 견적의 '1번째 견적'은 알려 주는 것이 없어 2번째부터 쓴다(05 · 06 제목줄과 같게) */}
-              {quote.revisionNo > 1 && ` · ${revisionLabel(quote.revisionNo)}`}
-              {/* 끝난 기한은 아래 만료 안내와 겹쳐 빼고, 주문할 수 있을 때만 마감을 쓴다 */}
-              {quote.expiresAt && !expired && (
-                <>
-                  {' · '}
-                  {/* 휴대폰에서 날짜 중간이 끊기지 않게 마감은 한 덩어리로 줄을 바꾼다 */}
-                  <span className="whitespace-nowrap tabular-nums">
-                    {formatKstDeadline(quote.expiresAt)}까지 주문 가능
-                  </span>
-                </>
-              )}
-            </p>
-          </header>
-          {expired && (
-            <p className="rounded-card bg-warning-bg p-4 text-body text-warning">
-              <Sentences text={EXPIRED_NOTICE} />
-            </p>
-          )}
           <OrderItems
             quote={quote}
             names={names}
@@ -306,9 +305,8 @@ function OrderForm({
         {/* 넓은 화면에서는 금액 · 납기가 배송 칸을 적는 동안에도 보이게 오른쪽에서 따라 내려온다.
             휴대폰에서는 동의 앞에 와서 금액을 보고 '금액을 확인했어요'를 체크한다 */}
         <div className="grid content-start gap-4 xl:sticky xl:top-6 xl:col-start-2 xl:row-span-2 xl:row-start-1 xl:self-start">
+          {/* 결제 안내 카드는 뺐다. 입금 계좌는 주문한 뒤 주문 상세(07)에서 알린다 (2차 QA 20) */}
           <OrderSummary quote={quote} totalRef={cardTotalRef} />
-          {/* 만료되면 주문할 수 없어 결제 안내를 빼고 '새 견적 받기'만 둔다 */}
-          {!expired && <PaymentNote />}
         </div>
 
         <fieldset
@@ -348,7 +346,8 @@ function OrderForm({
         </fieldset>
       </div>
 
-      <footer className="sticky bottom-0 z-10 -mx-4 grid gap-3 border-t border-border bg-background px-4 py-3 md:-mx-8 md:px-8 lg:flex lg:flex-wrap lg:items-center lg:gap-4">
+      {/* 내용은 본문 폭에 맞추고, 바탕 · 위 선만 화면 끝까지 칠한다(02 · 05 아래 바와 같은 border-image) (docs/ui-rules.md 2.5) */}
+      <footer className="sticky bottom-0 z-10 grid gap-3 py-3 [border-image:linear-gradient(var(--color-border)_0_1px,var(--color-background)_0)_fill_0//0_100vmax] lg:flex lg:flex-wrap lg:items-center lg:gap-4">
         {failure && (
           <div
             role="alert"
@@ -519,34 +518,24 @@ function OrderItems({
                   <Money amount={item.price.lineTotal} className="text-body" />
                 )}
               </div>
+              {/* 경고는 확인만 한다. 조건을 바꾸려면 아래 바 '견적서로 돌아가기'로 간다 (2차 QA 추가 2) */}
               {warnedItem && (
-                <>
-                  <fieldset disabled={disabled}>
-                    <legend className="sr-only">
-                      {warnedItem.title} 경고 확인
-                    </legend>
-                    <ul className="grid">
-                      {warnedItem.warnings.map((warning) => (
-                        <li key={warning.key}>
-                          <WarningCheck
-                            warning={warning}
-                            checked={checked.has(warning.key)}
-                            onToggle={onToggle}
-                          />
-                        </li>
-                      ))}
-                    </ul>
-                  </fieldset>
-                  {/* 주문하는 중 · 만료 뒤에는 조건을 바꾸러 나가지 않게 뺀다 */}
-                  {!disabled && (
-                    <Link
-                      href={quoteSheetPath(quote.quoteNo)}
-                      className="inline-flex min-h-11 items-center justify-self-start text-label font-semibold text-primary underline underline-offset-4"
-                    >
-                      견적서에서 조건 바꾸기
-                    </Link>
-                  )}
-                </>
+                <fieldset disabled={disabled}>
+                  <legend className="sr-only">
+                    {warnedItem.title} 경고 확인
+                  </legend>
+                  <ul className="grid">
+                    {warnedItem.warnings.map((warning) => (
+                      <li key={warning.key}>
+                        <WarningCheck
+                          warning={warning}
+                          checked={checked.has(warning.key)}
+                          onToggle={onToggle}
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                </fieldset>
               )}
             </li>
           );
@@ -627,27 +616,6 @@ function OrderSummary({
       <DueDates quote={quote} />
       <p className="text-caption text-muted-foreground">
         주문하면 이 조건과 금액 그대로 제작해요.
-      </p>
-    </section>
-  );
-}
-
-/**
- * 결제 안내. 입금 계좌는 주문한 뒤 주문 상세(07)에서 보여 준다. 주문 전에 계좌를 보이면
- * 입금만 하고 주문을 확정하지 않을 수 있어서다 (2026-11-10 민석, S15P31D110-321 · docs/ui-rules.md 3.9)
- */
-function PaymentNote() {
-  return (
-    <section
-      aria-labelledby="payment-note-title"
-      className="grid gap-1 rounded-card bg-secondary p-4"
-    >
-      <h2 id="payment-note-title" className="text-label font-semibold">
-        결제
-      </h2>
-      <p className="text-body">주문하면 입금 계좌를 알려드려요.</p>
-      <p className="text-caption text-muted-foreground">
-        <Sentences text="청구 금액은 메일로도 보내드려요. 입금이 확인되면 파일을 마지막으로 점검하고 제작을 시작해요." />
       </p>
     </section>
   );

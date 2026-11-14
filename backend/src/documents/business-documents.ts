@@ -41,7 +41,7 @@ export async function loadMasterNames(
 const QUOTE_STATUS: Record<string, string> = {
   QUOTED: '견적 발행',
   ACCEPTED: '주문 확정',
-  EXPIRED: '유효기간 만료',
+  EXPIRED: '주문 기한 지남',
 };
 const ORDER_STATUS: Record<MemberOrderDetail['status'], string> = {
   RECEIVED: '접수',
@@ -214,7 +214,7 @@ export function quoteDocument(
       ...partyMeta(parties),
       ['상태', QUOTE_STATUS[quote.status] ?? quote.status],
       ['출력일', kst(now)],
-      ['유효기한', quote.expiresAt ? kst(quote.expiresAt, true) : '-'],
+      ['주문 기한', quote.expiresAt ? kst(quote.expiresAt, true) : '-'],
       ['희망 납기', quote.requestedDueDate ?? '없음'],
       [
         '예상 납기',
@@ -245,7 +245,7 @@ export function quoteDocument(
     }),
     totals: [
       ['품목 합계', won(summary.itemsTotal)],
-      ['공급가 (100원 단위 반올림)', won(summary.total)],
+      ['공급가', won(summary.total)],
       ['부가세', won(summary.vat)],
       ['합계', `${won(summary.totalWithVat)}원`],
     ],
@@ -258,7 +258,7 @@ export function quoteDocument(
           ]),
       ...(quote.status === 'EXPIRED'
         ? [
-            '본 견적서는 유효기간이 만료되었습니다. 주문 시 견적을 재발급받으시기 바랍니다.',
+            '본 견적서는 주문 기한이 지났습니다. 주문하시려면 견적을 다시 받으시기 바랍니다.',
           ]
         : []),
     ],
@@ -327,7 +327,7 @@ export function orderDocument(
     ),
     totals: [
       ['품목 합계', won(order.itemsTotal)],
-      ['공급가 (100원 단위 반올림)', won(order.total)],
+      ['공급가', won(order.total)],
       ['부가세', won(order.vat)],
       ['합계', `${won(order.chargeAmount)}원`],
     ],

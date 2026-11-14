@@ -1,6 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { and, desc, eq } from 'drizzle-orm';
-import { z } from 'zod';
+import { and, desc, eq, like } from 'drizzle-orm';
 import { uuidv7 } from '../common/uuid';
 import { DRIZZLE, type Db } from '../db/drizzle.module';
 import * as s from '../db/schema';
@@ -11,6 +10,7 @@ import {
   SPEC_PROMPT_VERSION,
   SpecReadError,
   splitPages,
+  storedSpecPages,
   type SpecPage,
 } from './spec-document';
 import { renderSpec } from './spec-renderer';
@@ -19,25 +19,6 @@ import { SpecTranscriber } from './spec-transcriber';
 export type SpecReading =
   { status: 'READ'; pages: SpecPage[] } | { status: 'UNREAD'; reason: string };
 
-const dimensionsSchema = z
-  .strictObject({
-    x: z.number().positive(),
-    y: z.number().positive(),
-    z: z.number().positive(),
-    quote: z.string(),
-  })
-  .nullable();
-const storedPagesSchema = z.strictObject({
-  pages: z
-    .array(
-      z.strictObject({
-        page: z.number().int().min(1),
-        text: z.string(),
-        dimensions: dimensionsSchema,
-      }),
-    )
-    .min(1),
-});
 // 모델 예외 메시지에는 주소·키가 섞일 수 있어 알려진 코드만 남긴다
 const KNOWN_MODEL_ERRORS = new Set([
   'MODEL_DISABLED',
@@ -72,12 +53,13 @@ export class SpecReaderService {
           eq(s.aiCallLogs.kind, 'SPEC_READ'),
           eq(s.aiCallLogs.inputFileId, fileId),
           eq(s.aiCallLogs.schemaValid, true),
+          // 같은 SPEC_READ의 규칙 파싱 기록(spec-parse-*)은 전사 캐시가 아니다 (2차 QA 39)
+          like(s.aiCallLogs.promptVersion, 'spec-ocr%'),
         ),
       )
       .orderBy(desc(s.aiCallLogs.createdAt))
       .limit(1);
-    const parsed = storedPagesSchema.safeParse(row?.result);
-    return parsed.success ? parsed.data.pages : null;
+    return storedSpecPages(row?.result);
   }
 
   async read(

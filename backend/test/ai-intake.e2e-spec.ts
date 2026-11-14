@@ -18,6 +18,8 @@ import { GUEST_COOKIE } from '../src/ai/intake-authentication';
 import { KeywordJudge } from '../src/ai/keyword-context';
 import { INTERPRET_PENDING_MS } from '../src/ai/quote-intake.service';
 import { SpecTranscriber } from '../src/ai/spec-transcriber';
+import { SPEC_PROMPT_VERSION } from '../src/ai/spec-document';
+import { SpecTextExtractor } from '../src/ai/spec-text';
 import {
   interpretResponseSchema,
   quoteResponseSchema,
@@ -52,6 +54,11 @@ const transcribe = jest.fn<
 const judge = jest.fn<
   ReturnType<KeywordJudge['judge']>,
   Parameters<KeywordJudge['judge']>
+>();
+// 사양서 글 뽑기(2차 QA 39). 기본은 글 없음 → 파싱 못 함(지금처럼 검토)
+const extractText = jest.fn<
+  ReturnType<SpecTextExtractor['extract']>,
+  Parameters<SpecTextExtractor['extract']>
 >();
 const storage = new FakeObjectStorage();
 const PNG_SPEC = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 7, 7, 7]);
@@ -168,6 +175,8 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
       .useValue({ transcribe })
       .overrideProvider(KeywordJudge)
       .useValue({ judge })
+      .overrideProvider(SpecTextExtractor)
+      .useValue({ extract: extractText })
       .overrideProvider(ObjectStorage)
       .useValue(storage)
       .compile();
@@ -187,6 +196,12 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
     transcribe.mockRejectedValue(new Error('MODEL_DISABLED'));
     judge.mockReset();
     judge.mockRejectedValue(new Error('MODEL_DISABLED'));
+    extractText.mockReset();
+    extractText.mockResolvedValue({
+      status: 'NO_TEXT',
+      format: 'PNG',
+      reason: 'SPEC_NOT_TEXT_PDF',
+    });
     complete.mockReset();
     complete.mockImplementation((input) => {
       calls.push(structuredClone(input));
@@ -633,56 +648,53 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
     await interpret(f.token, f.quote.quoteNo).expect(200);
     expect(calls[0]?.items[0]?.bboxMm).toEqual({ x: 12.5, y: 20, z: 30.125 });
   });
-  it('사양서 치수 비교는 정책 REVIEW.dimension_tolerance 비율을 쓴다 (S15P31D110-282)', async () => {
-    const review = () =>
-      context.db
-        .select({ value: s.policySettings.value })
-        .from(s.policySettings)
-        .where(eq(s.policySettings.key, 'REVIEW'));
-    const [seeded] = await review();
-    const setTolerance = (tolerance: number) =>
-      context.db
-        .update(s.policySettings)
-        .set({ value: { ...seeded!.value, dimension_tolerance: tolerance } })
-        .where(eq(s.policySettings.key, 'REVIEW'));
-    // 파일 100×10×10mm, 사양서 115mm: 비율 0.1이면 다른 크기, 0.2면 같은 크기
-    const dimensionConflicts = async (tolerance: number) => {
-      await setTolerance(tolerance);
-      const f = await fixture();
-      const [file] = await context.db
-        .select()
-        .from(s.uploadedFiles)
-        .where(eq(s.uploadedFiles.id, fixtureValue(f.files[0]).id));
-      await measured(context, fixtureValue(file), {
-        bboxXMm: '100.000',
-        bboxYMm: '10.000',
-        bboxZMm: '10.000',
-      });
-      const spec = await specFile(f.id);
-      await request(app.getHttpServer())
-        .patch(`/api/v1/quotes/${f.quote.quoteNo}`)
-        .auth(f.token, { type: 'bearer' })
-        .send({ specFileId: spec.publicId })
-        .expect(200);
-      transcribe.mockResolvedValue({
-        rawOutput: '크기 X 115mm Y 10mm Z 10mm',
-        model: 'fake-vlm',
-        latencyMs: 4,
-      });
-      const reply = interpretResponseSchema.parse(
-        (await interpret(f.token, f.quote.quoteNo).expect(200)).body,
-      );
-      return reply.conflicts.filter((c) => c.field === 'dimensions');
-    };
-    try {
-      expect(await dimensionConflicts(0.1)).toHaveLength(1);
-      expect(await dimensionConflicts(0.2)).toHaveLength(0);
-    } finally {
-      await context.db
-        .update(s.policySettings)
-        .set({ value: seeded!.value })
-        .where(eq(s.policySettings.key, 'REVIEW'));
-    }
+  it('사양서 치수가 파일 크기와 크게 달라도 비교하지 않고 검토로 보내지 않는다 (2차 QA 41)', async () => {
+    const f = await fixture();
+    const [file] = await context.db
+      .select()
+      .from(s.uploadedFiles)
+      .where(eq(s.uploadedFiles.id, fixtureValue(f.files[0]).id));
+    await measured(context, fixtureValue(file), {
+      bboxXMm: '100.000',
+      bboxYMm: '10.000',
+      bboxZMm: '10.000',
+    });
+    const spec = await specFile(f.id);
+    await request(app.getHttpServer())
+      .patch(`/api/v1/quotes/${f.quote.quoteNo}`)
+      .auth(f.token, { type: 'bearer' })
+      .send({ specFileId: spec.publicId })
+      .expect(200);
+    // 41번 전이라면 다른 크기(축마다 ±10% 밖)로 운영자 확인에 갔을 값
+    transcribe.mockResolvedValue({
+      rawOutput: '크기 X 300mm Y 10mm Z 10mm',
+      model: 'fake-vlm',
+      latencyMs: 4,
+    });
+    const reply = interpretResponseSchema.parse(
+      (await interpret(f.token, f.quote.quoteNo).expect(200)).body,
+    );
+    expect(reply.conflicts.filter((c) => c.field === 'dimensions')).toEqual([]);
+    expect(reply.needsReview).toBe(false);
+    const [quote] = await context.db
+      .select()
+      .from(s.quotes)
+      .where(eq(s.quotes.quoteNo, f.quote.quoteNo));
+    expect(quote?.needsReview).toBe(false);
+    const logs = await context.db
+      .select()
+      .from(s.aiCallLogs)
+      .where(eq(s.aiCallLogs.quoteId, quote!.id));
+    const read = logs.find(
+      (log) =>
+        log.kind === 'SPEC_READ' && log.promptVersion === SPEC_PROMPT_VERSION,
+    );
+    expect(JSON.stringify(read?.result)).not.toContain('dimensions');
+    expect(
+      logs.some((log) =>
+        JSON.stringify(log.result).includes('specDimensionMismatch'),
+      ),
+    ).toBe(false);
   });
   it('제안 이후 정책이 바뀌어 비활성화된 재질은 고객 확정 시에도 저장하지 않는다', async () => {
     const f = await fixture();
@@ -1120,6 +1132,210 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
     },
   );
 
+  /** 사양서 전용 파싱(2차 QA 39)이 읽을 글자 PDF 쪽 글을 정한다 */
+  const specText = (...pages: string[]) =>
+    extractText.mockResolvedValue({ status: 'TEXT', format: 'PDF', pages });
+  async function modelFile(ownerId: string, originalName: string) {
+    const id = randomUUID();
+    const publicId = `fil_${id.slice(0, 18)}`;
+    await context.db.insert(s.uploadedFiles).values({
+      id,
+      publicId,
+      ownerId,
+      kind: 'MODEL',
+      format: 'STL',
+      unit: 'MM',
+      status: 'UPLOADED',
+      uploadKey: `test/${id}`,
+      storageKey: `files/${id}`,
+      originalName,
+    });
+    return { id, publicId };
+  }
+  const attachSpec = async (token: string, quoteNo: string, specId: string) =>
+    quoteResponseSchema.parse(
+      (
+        await request(app.getHttpServer())
+          .patch(`/api/v1/quotes/${quoteNo}`)
+          .auth(token, { type: 'bearer' })
+          .send({ specFileId: specId })
+          .expect(200)
+      ).body,
+    );
+
+  it('글자 PDF 사양서를 붙이면 파일 이름별로 조건 · 희망 수령일을 덮어쓰고, 뒤에 넣은 품목 · 바꾼 파일에도 그 이름의 값을 넣는다 (2차 QA 39)', async () => {
+    const f = await fixture({
+      files: 2,
+      current: { materialCode: 'STD_WHITE', quantity: 1, finishCodes: [] },
+    });
+    specText(
+      '희망 수령일: 2099-12-01\n' +
+        '파일명 재질 수량 고정밀 후처리\n' +
+        'case-0.stl 투명 12 아니요 투명 코팅\n' +
+        'case-1.stl 스탠다드 그레이 3 예 도색\n' +
+        'later.stl 터프(Tough) 40 아니요 없음\n' +
+        'swap.stl 화이트 7 아니요 연마',
+    );
+    const spec = await specFile(f.id);
+    const reply = await attachSpec(f.token, f.quote.quoteNo, spec.publicId);
+    expect(reply.requestedDueDate).toBe('2099-12-01');
+    expect(reply.items.map((item) => item.options)).toEqual([
+      {
+        materialCode: 'CLEAR',
+        quantity: 12,
+        finishCodes: ['CLEAR_COAT'],
+        layerHeightMm: null,
+      },
+      {
+        materialCode: 'STD_GREY',
+        quantity: 3,
+        finishCodes: ['PAINTING'],
+        layerHeightMm: 0.05,
+      },
+    ]);
+    expect(reply.specFile).toMatchObject({
+      // 사양서는 운영자 확인 사유가 아니다(늘 true). later.stl · swap.stl 행에 맞는 품목이 아직 없어 다 맞추지는 못했다
+      interpreted: true,
+      parsed: {
+        status: 'PARSED',
+        fields: [
+          'materialCode',
+          'layerHeightMm',
+          'quantity',
+          'finishCodes',
+          'requestedDueDate',
+        ],
+        complete: false,
+      },
+    });
+    expect(reply.needsReview).toBe(false);
+    // 고객이 바꾼 값은 그 뒤에 다시 덮지 않는다
+    await request(app.getHttpServer())
+      .patch(`/api/v1/quotes/${f.quote.quoteNo}/items/1`)
+      .auth(f.token, { type: 'bearer' })
+      .send({ quantity: 20 })
+      .expect(200);
+    // 사양서가 붙은 뒤 넣은 품목에는 그 파일 이름의 값만 넣는다
+    const later = await modelFile(f.id, 'later.stl');
+    await request(app.getHttpServer())
+      .post(`/api/v1/quotes/${f.quote.quoteNo}/items`)
+      .auth(f.token, { type: 'bearer' })
+      .send({ fileId: later.publicId })
+      .expect(201);
+    const detail = await detailOf(f.token, f.quote.quoteNo);
+    expect(
+      detail.items.map((item) => [
+        item.itemNo,
+        item.options.materialCode,
+        item.options.quantity,
+      ]),
+    ).toEqual([
+      [1, 'CLEAR', 20],
+      [2, 'STD_GREY', 3],
+      [3, 'TOUGH_2000', 40],
+    ]);
+    // 파일을 바꾸면 바꾼 파일 이름의 값을 넣는다
+    const swapped = await modelFile(f.id, 'swap.stl');
+    const replaced = quoteResponseSchema.parse(
+      (
+        await request(app.getHttpServer())
+          .put(`/api/v1/quotes/${f.quote.quoteNo}/items/1/file`)
+          .auth(f.token, { type: 'bearer' })
+          .send({ fileId: swapped.publicId })
+          .expect(200)
+      ).body,
+    );
+    expect(replaced.items[0]?.options).toEqual({
+      materialCode: 'STD_WHITE',
+      quantity: 7,
+      finishCodes: ['SANDING'],
+      layerHeightMm: null,
+    });
+    const [quote] = await context.db
+      .select()
+      .from(s.quotes)
+      .where(eq(s.quotes.quoteNo, f.quote.quoteNo));
+    const logs = await context.db
+      .select()
+      .from(s.aiCallLogs)
+      .where(eq(s.aiCallLogs.quoteId, quote!.id));
+    // LLM은 부르지 않았고, 파싱 기록은 규칙(rules)으로 하나만 남았다
+    expect(complete).not.toHaveBeenCalled();
+    expect(transcribe).not.toHaveBeenCalled();
+    expect(
+      logs.filter((log) => log.kind === 'SPEC_READ').map((log) => log.model),
+    ).toEqual(['rules']);
+  });
+
+  it('글을 얻지 못한 사양서(이미지 · 스캔 PDF)는 조건을 바꾸지 않고, 운영자 확인 사유도 아니다', async () => {
+    const f = await fixture({
+      current: { materialCode: 'STD_WHITE', quantity: 1, finishCodes: [] },
+    });
+    const spec = await specFile(f.id);
+    const reply = await attachSpec(f.token, f.quote.quoteNo, spec.publicId);
+    expect(reply.items[0]?.options).toMatchObject({
+      materialCode: 'STD_WHITE',
+      quantity: 1,
+    });
+    expect(reply.specFile).toMatchObject({
+      interpreted: true,
+      parsed: { status: 'UNREADABLE', fields: [], complete: false },
+    });
+    expect(reply.needsReview).toBe(false);
+  });
+
+  it.each([['재질: 투명\n수량: 2\n용도: 의료 기기'], ['재질: 투명\n수량: 2']])(
+    '사양서 글은 키워드 검사를 하지 않아, 사양서 때문에 운영자 확인으로 가지 않는다 (11/14 결정): %j',
+    async (text) => {
+      const f = await fixture({
+        current: { materialCode: 'STD_WHITE', quantity: 1, finishCodes: [] },
+      });
+      specText(text);
+      const spec = await specFile(f.id);
+      const attached = await attachSpec(
+        f.token,
+        f.quote.quoteNo,
+        spec.publicId,
+      );
+      expect(attached.items[0]?.options).toMatchObject({
+        materialCode: 'CLEAR',
+        quantity: 2,
+      });
+      expect(attached.specFile?.interpreted).toBe(true);
+      expect(attached.needsReview).toBe(false);
+      const [file] = await context.db
+        .select()
+        .from(s.uploadedFiles)
+        .where(eq(s.uploadedFiles.id, f.files[0]!.id));
+      if (!file) throw new Error('시험 파일 누락');
+      const modelKey = `files/${file.id}.stl`;
+      await context.db
+        .update(s.uploadedFiles)
+        .set({ storageKey: modelKey, sizeBytes: 84 })
+        .where(eq(s.uploadedFiles.id, file.id));
+      storage.put(modelKey, 84, 'model/stl', Buffer.alloc(84));
+      await measured(context, file);
+      await request(app.getHttpServer())
+        .post(`/api/v1/quotes/${f.quote.quoteNo}/finalize`)
+        .auth(f.token, { type: 'bearer' })
+        .send({ acceptReview: true })
+        .expect(201);
+      const [quote] = await context.db
+        .select()
+        .from(s.quotes)
+        .where(eq(s.quotes.quoteNo, f.quote.quoteNo));
+      const tasks = await context.db
+        .select()
+        .from(s.reviewTasks)
+        .where(eq(s.reviewTasks.quoteId, quote!.id));
+      const codes = tasks.flatMap((task) =>
+        (task.reasons as { code: string }[]).map((reason) => reason.code),
+      );
+      expect(codes).not.toContain('KEYWORD');
+      expect(codes).not.toContain('PROHIBITED_KEYWORD');
+    },
+  );
+
   it.each([
     [false, [], false],
     [true, ['식품'], true],
@@ -1366,13 +1582,17 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
       .select()
       .from(s.aiCallLogs)
       .where(eq(s.aiCallLogs.quoteId, quote!.id));
-    const reads = logs.filter((log) => log.kind === 'SPEC_READ');
+    // 붙일 때의 전용 파싱 기록(spec-parse-v1)은 빼고 VLM 전사만 센다
+    const reads = logs.filter(
+      (log) =>
+        log.kind === 'SPEC_READ' && log.promptVersion === SPEC_PROMPT_VERSION,
+    );
     expect(reads).toHaveLength(1);
     expect(reads[0]).toMatchObject({
       inputFileId: spec.id,
       schemaValid: true,
       model: 'fake-vlm',
-      promptVersion: 'spec-ocr-v1-be-r1',
+      promptVersion: SPEC_PROMPT_VERSION,
     });
     expect(JSON.stringify(reads[0]!.result)).not.toContain('010-1234');
     expect(reads[0]!.inputText).not.toContain('base64');

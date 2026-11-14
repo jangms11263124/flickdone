@@ -12,7 +12,9 @@ import {
   QuoteIntakeController,
 } from './quote-intake.controller';
 import { QuoteIntakeService } from './quote-intake.service';
+import { SpecParserService } from './spec-parser.service';
 import { SpecReaderService } from './spec-reader.service';
+import { PopplerSpecTextExtractor, SpecTextExtractor } from './spec-text';
 import { QwenSpecTranscriber, SpecTranscriber } from './spec-transcriber';
 
 @Module({
@@ -26,6 +28,8 @@ import { QwenSpecTranscriber, SpecTranscriber } from './spec-transcriber';
     { provide: KeywordJudge, useClass: QwenKeywordJudge },
     SpecReaderService,
     { provide: SpecTranscriber, useClass: QwenSpecTranscriber },
+    SpecParserService,
+    { provide: SpecTextExtractor, useClass: PopplerSpecTextExtractor },
   ],
   exports: [AiIntakeService, IntakeAuthentication, QuoteIntakeService],
 })

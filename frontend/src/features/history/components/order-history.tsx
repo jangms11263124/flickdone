@@ -5,14 +5,11 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { OrderProgressStatus } from '@/components/status/status-badge';
 import {
   ORDER_STATUSES,
-  awaitsDeposit,
   orderStatusDisplay,
   paymentStatusDisplay,
 } from '@/components/status/status-display';
 import { Money } from '@/components/ui/amount';
-import { buttonVariants } from '@/components/ui/button';
 import { ItemBoundary } from '@/components/ui/item-boundary';
-import { MiddleTruncate } from '@/components/ui/middle-truncate';
 import { Pagination } from '@/components/ui/pagination';
 import {
   fetchOrders,
@@ -38,7 +35,6 @@ import {
 } from '../utils/history-url';
 import {
   orderDue,
-  orderItemsSummary,
   orderPaymentDue,
   type OrderDue,
   type PaymentDue,
@@ -65,6 +61,7 @@ import {
   STATUS_TEXT,
   STRETCHED,
 } from './history-table';
+import { ItemsSummaryText } from './items-summary';
 import { OrderRequoteButton } from './order-requote-button';
 
 // 고객이 할 일인 입금 대기를 맨 앞에. 결제 전에 취소 · 반려된 주문도 결제 전이라 함께 나온다 (docs/screens.md 5장 26번)
@@ -78,9 +75,9 @@ const STATUS_OPTIONS = [
 
 /**
  * 08 주문 탭 (F3-06, GET /orders). 조건 · 페이지는 주소(?status=&paymentStatus=&from=&to=&q=&page=)에 두어 뒤로 가기 · 새로고침에도 남는다.
- * 줄마다 품목(첫 파일 이름 · 수량 합계)과 예상 납기(발송했으면 발송일)를, 입금 대기 주문은 상태 아래에 입금 기한을 보인다.
- * 줄(휴대폰은 카드) 어디를 눌러도 07 주문 상세로 간다. 할 일 칸에는 입금 전 주문의 '입금하기'(주문 상세의 입금 계좌로)와
- * 끝난 주문(발송 · 취소 · 반려)의 '다시 견적 받기'(POST /orders/{orderNo}/reorder)를 둔다 (docs/screens.md 5장 26번)
+ * 줄마다 품목(첫 파일 이름 외 N건)과 예상 납기(발송했으면 발송일)를, 입금 대기 주문은 상태 아래에 입금 기한을 보인다.
+ * 줄(휴대폰은 카드) 어디를 눌러도 07 주문 상세로 간다(입금 계좌도 그 화면에 있어 '입금하기' 버튼은 QA 115로 뺐다).
+ * 할 일 칸에는 끝난 주문(발송 · 취소 · 반려)의 '다시 견적 받기'(POST /orders/{orderNo}/reorder)만 둔다 (docs/screens.md 5장 26번)
  */
 export function OrderHistory() {
   const params = useSearchParams();
@@ -306,15 +303,8 @@ const REQUOTE_STATUSES = new Set<OrderSummary['status']>([
   'CANCELLED',
   'REJECTED',
 ]);
-/**
- * 고객이 할 일이 있는 주문: 진행 중인데 입금 전(상태 칩 '입금 대기'와 같은 판단, status-display.ts awaitsDeposit).
- * 입금 계좌는 주문 상세 제목 바로 아래에 있어 그리로 보낸다
- */
-function needsDeposit(order: OrderSummary) {
-  return awaitsDeposit(order.status, order.paymentStatus);
-}
 
-/** 할 일 칸: 입금 전이면 입금하기(주 버튼, 견적 탭의 주문하기와 같다), 끝난 주문이면 다시 견적 받기 */
+/** 할 일 칸: 끝난 주문이면 다시 견적 받기. 입금 대기 주문은 줄을 눌러 주문 상세의 입금 계좌로 간다(QA 115) */
 function OrderAction({
   order,
   className,
@@ -322,25 +312,12 @@ function OrderAction({
   order: OrderSummary;
   className?: string;
 }) {
-  if (needsDeposit(order)) {
-    return (
-      <Link
-        href={orderDetailPath(order.orderNo)}
-        aria-label={`${order.orderNo} 입금하기`}
-        className={buttonVariants({ variant: 'primary', className })}
-      >
-        입금하기
-      </Link>
-    );
-  }
-  if (REQUOTE_STATUSES.has(order.status)) {
-    return <OrderRequoteButton orderNo={order.orderNo} className={className} />;
-  }
-  return null;
+  if (!hasAction(order)) return null;
+  return <OrderRequoteButton orderNo={order.orderNo} className={className} />;
 }
 
 function hasAction(order: OrderSummary) {
-  return needsDeposit(order) || REQUOTE_STATUSES.has(order.status);
+  return REQUOTE_STATUSES.has(order.status);
 }
 
 function OrderRow({ order }: { order: OrderSummary }) {
@@ -372,7 +349,7 @@ function OrderRow({ order }: { order: OrderSummary }) {
         <OrderDueText order={order} />
       </td>
       <td className={CELL}>
-        <OrderItems order={order} stacked />
+        <OrderItems order={order} />
       </td>
       {/* 통화는 원화만 (정의서 9.2) */}
       <td className={cn(CELL, 'text-right')}>
@@ -473,35 +450,13 @@ function BrokenOrderCard({ orderNo }: { orderNo: unknown }) {
   );
 }
 
-/**
- * 품목 `bracket_v3.stl 외 2건 · 17개`. 긴 파일 이름은 가운데를 줄이고 건수 · 수량은 늘 보인다 (docs/ui-rules.md 4.2).
- * stacked(데스크톱 표)는 파일 이름 아래 줄에 건수 · 수량을 두어 파일 이름이 칸 폭을 다 쓴다 (S15P31D110-351)
- */
-function OrderItems({
-  order,
-  stacked = false,
-}: {
-  order: OrderSummary;
-  stacked?: boolean;
-}) {
-  const { fileName, rest, detail } = orderItemsSummary(order);
-  if (stacked && fileName) {
-    return (
-      <span className="grid min-w-0">
-        <MiddleTruncate text={fileName} className="font-mono" />
-        {detail && (
-          <span className="text-label text-muted-foreground tabular-nums">
-            {detail}
-          </span>
-        )}
-      </span>
-    );
-  }
+/** 품목 한 줄 `bracket_v3.stl 외 2건`. 표 · 카드 모두 한 줄이다 (QA 114) */
+function OrderItems({ order }: { order: OrderSummary }) {
   return (
-    <span className="flex min-w-0 items-baseline">
-      {fileName && <MiddleTruncate text={fileName} className="font-mono" />}
-      <span className="shrink-0 whitespace-pre tabular-nums">{rest}</span>
-    </span>
+    <ItemsSummaryText
+      firstFileName={order.firstFileName}
+      itemsCount={order.itemsCount}
+    />
   );
 }
 

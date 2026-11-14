@@ -1,7 +1,10 @@
 'use client';
 
+import { usePathname, useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Sentences } from '@/components/ui/sentences';
+import { useSessionStore } from '@/features/auth/stores/session-store';
+import { loginHref } from '@/features/auth/utils/login-redirect';
 import { cn } from '@/lib/utils';
 import type { QuoteSheet } from '../api/quote-sheet-api';
 import { useQuotePdf } from '../hooks/use-quote-pdf';
@@ -13,7 +16,9 @@ import { RetryAlert } from './retry-alert';
 
 /**
  * 견적서 PDF 받기 (F2-07, P1). 주 버튼(주문하기)과 다투지 않게 테두리 버튼으로 둔다 (docs/ui-rules.md 2.1 · 2.2).
- * 받는 동안은 버튼을 끄고 '받는 중'을 보인다. 실패 안내는 버튼 아래에 둔다
+ * 받는 동안은 버튼을 끄고 '받는 중'을 보인다. 실패 안내는 버튼 아래에 둔다.
+ * PDF에는 받는 분(회원 이름)이 들어가 회원만 받는다. 비회원이 누르면 안내 문구 없이 로그인으로만 보내고,
+ * 로그인하면 이 견적을 계정으로 옮겨 견적서로 돌아온다 (2차 QA 15, login-redirect quoteNoFromNext)
  */
 export function QuotePdfDownload({
   quote,
@@ -26,13 +31,16 @@ export function QuotePdfDownload({
   className?: string;
 }) {
   const { downloading, error, download } = useQuotePdf(quote);
+  const guest = useSessionStore((state) => state.status === 'guest');
+  const pathname = usePathname();
+  const router = useRouter();
+  const press = () => {
+    if (guest) router.push(loginHref(pathname));
+    else void download();
+  };
   return (
     <div className={cn('grid gap-3', className)}>
-      <Button
-        loading={downloading}
-        loadingText="받는 중"
-        onClick={() => void download()}
-      >
+      <Button loading={downloading} loadingText="받는 중" onClick={press}>
         견적서 PDF 받기
       </Button>
       {error && <QuotePdfAlert error={error} onReload={onReload} />}

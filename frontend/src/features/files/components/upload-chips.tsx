@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { CircleAlert, LoaderCircle, X } from 'lucide-react';
 import { MiddleTruncate } from '@/components/ui/middle-truncate';
 import { revealChip, useChipStrip } from '@/shared/hooks/use-chip-strip';
 import { cn } from '@/lib/utils';
+import { modelDisplayName } from '../utils/model-file';
 import { isProblem, isUploading, type UploadItem } from '../utils/upload-items';
 
 type UploadChipsProps = {
@@ -15,6 +16,8 @@ type UploadChipsProps = {
   onRemove: (key: string) => void;
   /** 견적을 만드는 중처럼 파일을 바꾸면 안 될 때 */
   disabled?: boolean;
+  /** 파일 칩 뒤에 붙일 칩(li). 모델 준비의 말로 만드는 칩 (2차 QA 30번) */
+  after?: ReactNode;
   className?: string;
 };
 
@@ -33,6 +36,7 @@ export function UploadChips({
   onSelect,
   onRemove,
   disabled = false,
+  after,
   className,
 }: Readonly<UploadChipsProps>) {
   const listRef = useRef<HTMLUListElement>(null);
@@ -60,7 +64,7 @@ export function UploadChips({
   }, [focusKey, items.length]);
 
   // 앞뒤로 더 있는 쪽 끝만 흐리고, 세로 휠을 옆으로 밀기로 바꾼다 (제작 조건 화면 파일 칩과 같은 훅)
-  const maskImage = useChipStrip(listRef, items.length);
+  const maskImage = useChipStrip(listRef, items.length + (after ? 1 : 0));
 
   const remove = (index: number) => {
     const key = items[index].key;
@@ -81,9 +85,17 @@ export function UploadChips({
       style={{ maskImage }}
     >
       {items.map((item, index) => {
+        const displayName = modelDisplayName(item.name);
         const selected = item.key === selectedKey;
         const problem = isProblem(item);
         const uploading = isUploading(item);
+        const statusText = problem
+          ? '올리지 못함'
+          : uploading
+            ? '올리는 중'
+            : item.status === 'done'
+              ? '올림'
+              : '';
         const percent = Math.round(item.progress * 100);
         return (
           <li
@@ -107,6 +119,7 @@ export function UploadChips({
                 else chipRefs.current.delete(item.key);
               }}
               aria-current={selected || undefined}
+              aria-label={`${item.name} ${statusText}`.trim()}
               onClick={() => onSelect(item.key)}
               className="flex h-full min-w-0 items-center gap-1.5 rounded-l-button pl-3 text-label hover:text-foreground"
             >
@@ -123,7 +136,7 @@ export function UploadChips({
                 />
               )}
               <span className="min-w-0 font-mono">
-                <MiddleTruncate text={item.name} />
+                <MiddleTruncate text={displayName} />
               </span>
               {item.status === 'sending' && (
                 // 진행률은 눈으로만(바뀔 때마다 읽으면 시끄럽다). 화면 읽기는 '올리는 중'을 읽는다
@@ -134,15 +147,7 @@ export function UploadChips({
                   {percent}%
                 </span>
               )}
-              <span className="sr-only">
-                {problem
-                  ? ` 올리지 못함`
-                  : uploading
-                    ? ` 올리는 중`
-                    : item.status === 'done'
-                      ? ' 올림'
-                      : ''}
-              </span>
+              <span className="sr-only">{statusText}</span>
             </button>
             <button
               type="button"
@@ -159,6 +164,7 @@ export function UploadChips({
           </li>
         );
       })}
+      {after}
     </ul>
   );
 }

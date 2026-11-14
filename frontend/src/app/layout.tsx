@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: LayoutProps<'/'>) {
-  // 스크립트에서 첫 페인트 전에 실제 테마를 적용한다. 검수 스위치가 꺼져 있으면 다크 유지.
+  // 스크립트에서 첫 페인트 전에 실제 테마를 적용한다. 랜딩은 다크로 유지한다.
   // sf-app: 디자인 시스템 루트 클래스. 인쇄는 라이트 색으로 나온다 (tokens.css의 @media print)
   return (
     <html

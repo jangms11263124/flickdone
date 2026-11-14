@@ -58,6 +58,9 @@ function fillAndSubmit() {
   fireEvent.change(input('비밀번호 확인'), {
     target: { value: TYPED_PASSWORD },
   });
+  // 이름 · 연락처는 필수 (2차 QA 24)
+  fireEvent.change(input('이름'), { target: { value: '김오리' } });
+  fireEvent.change(input('연락처'), { target: { value: '01012345678' } });
   fireEvent.click(screen.getByRole('checkbox', { name: '모두 동의' }));
   fireEvent.click(screen.getByRole('button', { name: '가입하기' }));
 }
@@ -145,9 +148,12 @@ describe('SignupForm', () => {
     fillAndSubmit();
 
     await screen.findByText(EMAIL_TAKEN_MESSAGE);
+    // 연락처는 칠 때 하이픈을 넣어 그대로 보낸다
     expect(calls[0]?.body).toEqual({
       email: 'buyer@example.com',
       password: TYPED_PASSWORD,
+      name: '김오리',
+      phone: '010-1234-5678',
       agreements: { termsOfService: true, privacyPolicy: true },
     });
   });

@@ -21,6 +21,7 @@ const SHIPPING = {
   phone: '010-1234-5678',
   postalCode: '06220',
   address1: '서울 강남구 테헤란로 212',
+  address2: '10층',
 };
 
 /** POST /orders가 차례대로 돌려줄 응답 */

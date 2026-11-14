@@ -23,6 +23,7 @@ import type { DraftQuoteItem } from '../api/quotes-api';
  */
 export function RemoveItemConfirm({
   item,
+  lastItem = false,
   pending,
   error,
   onOpenChange,
@@ -31,6 +32,7 @@ export function RemoveItemConfirm({
 }: Readonly<{
   /** 뺄 품목. null이면 닫혀 있다 */
   item: DraftQuoteItem | null;
+  lastItem?: boolean;
   pending: boolean;
   error: string | null;
   onOpenChange: (open: boolean) => void;
@@ -55,6 +57,11 @@ export function RemoveItemConfirm({
           <DialogDescription>
             {shown && (
               <MiddleTruncate text={shown.file.name} className="font-mono" />
+            )}
+            {lastItem && (
+              <span className="mt-2 block">
+                마지막 파일을 삭제하면 작성 중 견적도 삭제돼요.
+              </span>
             )}
           </DialogDescription>
         </DialogHeader>

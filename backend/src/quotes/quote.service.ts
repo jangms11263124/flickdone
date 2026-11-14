@@ -2,7 +2,6 @@ import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { and, count, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { Request } from 'express';
-import { specInterpreted } from '../ai/intake-review';
 import {
   clearedKeys,
   quoteKeywords,
@@ -27,6 +26,7 @@ import {
 } from '../documents/business-documents';
 import { renderPdf } from '../documents/pdf-renderer';
 import type { PolicySnapshot } from '../policy/policy.schema';
+import { summarizeQuote } from '../pricing/pricing-engine';
 import {
   DfmExplanationRunner,
   type DfmExplanationJob,
@@ -157,14 +157,26 @@ export class QuoteService {
         input.requestedDueDate,
         true,
       );
-      const { calculation } = context;
+      const { calculation, policy } = context;
       const notice =
         PREVIEW_REVIEW_NOTICE[
           context.quote.status === 'QUOTED' ? 'QUOTED' : 'DRAFT'
         ];
       return {
         currency: 'KRW' as const,
-        items: calculation.items.map((i) => i.response),
+        items: calculation.items.map(({ response }) => ({
+          ...response,
+          // 이 품목만 견적 받을 때 합계(견적 합계와 같은 100원 반올림 · 부가세). 재질마다 모델 금액을 보일 때 쓴다 (2026-11-13 QA 87번)
+          itemTotalWithVat:
+            response.price && response.leadTimeBusinessDays !== null
+              ? summarizeQuote(policy, locked.clock.date, [
+                  {
+                    lineTotal: response.price.lineTotal,
+                    leadTimeBusinessDays: response.leadTimeBusinessDays,
+                  },
+                ]).totalWithVat
+              : null,
+        })),
         summary: calculation.summary,
         reviewRequired: calculation.reasons.length > 0,
         reviewItemNos: this.reviewItems(calculation.reasons),
@@ -436,7 +448,14 @@ export class QuoteService {
   }
 
   async get(request: Request, quoteNo: string) {
-    const actor = await this.access.authenticate(request, true);
+    return this.read(
+      request,
+      await this.access.authenticate(request, true),
+      quoteNo,
+    );
+  }
+
+  private async read(request: Request, actor: QuoteActor, quoteNo: string) {
     const result = await this.db.transaction(async (tx) => {
       await this.access.lock(tx, actor);
       const quote = await this.access.owned(tx, actor, quoteNo);
@@ -455,12 +474,22 @@ export class QuoteService {
     return result ?? this.intake.get(request, quoteNo);
   }
 
-  /** 견적서 PDF (P1). 권한은 상세 조회와 같고, 직원이 받아도 고객용 값만 그린다 */
+  /**
+   * 견적서 PDF (P1). 권한은 상세 조회와 같되 비회원은 받지 못한다(받는 분 이름이 없어 문서가 비고, 화면은 로그인으로 보낸다. 2차 QA 15).
+   * 직원이 받아도 고객용 값만 그린다
+   */
   async pdf(request: Request, quoteNo: string) {
+    const actor = await this.access.authenticate(request, true);
+    if (actor.kind === 'GUEST')
+      throw new ApiError(
+        401,
+        'LOGIN_REQUIRED',
+        '견적서 PDF는 로그인한 뒤 받을 수 있습니다',
+      );
     return QuoteService.documentPdf(
       this.db,
       this.config,
-      issuedQuote(await this.get(request, quoteNo)),
+      issuedQuote(await this.read(request, actor, quoteNo)),
     );
   }
 
@@ -796,8 +825,8 @@ export class QuoteService {
       reasons.push({ code: 'KEYWORD' });
     if (flagged.some((k) => rules.prohibited_keywords.includes(k)))
       reasons.push({ code: 'PROHIBITED_KEYWORD' });
-    if (quote.specFileId && !specInterpreted(logs, quote.specFileId))
-      reasons.push({ code: 'KEYWORD' });
+    // 붙인 사양서는 읽었든 못 읽었든 운영자 확인 사유가 아니다(2차 QA 39, 11/14 결정).
+    // 사양서는 조건을 채우는 데만 쓰고, 사양서 글은 금지 키워드 검사도 하지 않는다(2026-11-14 결정)
     return reasons;
   }
 

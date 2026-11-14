@@ -26,7 +26,7 @@ function renderConfirm(
 
 const sizeInput = () =>
   screen.getByRole<HTMLInputElement>('spinbutton', { name: '가장 긴 변' });
-/** 크기는 라디오(30 · 40 · 60 · 직접 입력), 키링 고리 '달기'는 누름 버튼 */
+/** 크기는 라디오(크기 프리셋 · 직접 입력), 키링 고리 '달기'는 누름 버튼 */
 const pressed = (name: string) => {
   const radio = screen.queryByRole<HTMLInputElement>('radio', { name });
   if (radio) return String(radio.checked);
@@ -48,10 +48,11 @@ describe('GenConfirm', () => {
     expect(
       screen.getByText(/앉아 있는 아기 고양이 피규어를 새로 만들고/),
     ).toBeTruthy();
-    expect(pressed('40mm')).toBe('true');
-    expect(pressed('직접 입력')).toBe('false');
-    // 칩으로 고른 값은 칸에 또 보이지 않는다
-    expect(screen.queryByRole('spinbutton', { name: '가장 긴 변' })).toBeNull();
+    expect(pressed('직접 입력')).toBe('true');
+    expect(sizeInput().value).toBe('40');
+    for (const name of ['50mm', '70mm', '100mm', '직접 입력']) {
+      expect(screen.getByRole('radio', { name })).toBeTruthy();
+    }
     expect(
       screen.getByRole<HTMLInputElement>('spinbutton', {
         name: '고리 구멍 지름',
@@ -61,9 +62,7 @@ describe('GenConfirm', () => {
       screen.getByText(/전체 크기와 고리 구멍은 정확히 맞춰요\./),
     ).toBeTruthy();
 
-    fireEvent.click(
-      screen.getByRole('button', { name: '이대로 만들기' }),
-    );
+    fireEvent.click(screen.getByRole('button', { name: '이대로 만들기' }));
 
     expect(onConfirm).toHaveBeenCalledWith({
       plan: {
@@ -80,24 +79,27 @@ describe('GenConfirm', () => {
   it('크기를 고르면 문장을 고친 값으로 다시 쓰고 값을 굵게 한다', () => {
     const { onConfirm } = renderConfirm();
 
-    fireEvent.click(screen.getByRole('radio', { name: '60mm' }));
+    fireEvent.click(screen.getByRole('radio', { name: '70mm' }));
 
-    expect(pressed('60mm')).toBe('true');
+    expect(pressed('70mm')).toBe('true');
     const line = summary(
-      '아기 고양이 피규어 · 가장 긴 변 60mm · 키링 고리(구멍 4mm)로 만들어요.',
+      '아기 고양이 피규어 · 가장 긴 변 70mm · 키링 고리(구멍 4mm)로 만들어요.',
     );
     expect(
       [...line.querySelectorAll('strong')].map((el) => el.textContent),
-    ).toEqual(['아기 고양이 피규어', '60mm', '키링 고리']);
+    ).toEqual(['아기 고양이 피규어', '70mm', '키링 고리']);
     fireEvent.click(screen.getByRole('button', { name: /이대로 만들기/ }));
-    expect(onConfirm.mock.calls[0]?.[0].output).toEqual({ maxDimensionMm: 60 });
+    expect(onConfirm.mock.calls[0]?.[0].output).toEqual({
+      maxDimensionMm: 70,
+    });
   });
 
   it('직접 입력: 칸이 나타나 그리로 가고, 범위를 벗어나면 보내지 않고 오류를 보인다', () => {
     const { onConfirm } = renderConfirm();
+    fireEvent.click(screen.getByRole('radio', { name: '50mm' }));
     fireEvent.click(screen.getByRole('radio', { name: '직접 입력' }));
     expect(pressed('직접 입력')).toBe('true');
-    expect(pressed('40mm')).toBe('false');
+    expect(pressed('50mm')).toBe('false');
     expect(document.activeElement).toBe(sizeInput());
     fireEvent.change(sizeInput(), { target: { value: '300' } });
     fireEvent.blur(sizeInput());
@@ -222,11 +224,11 @@ describe('GenConfirm', () => {
     expect(pressed('직접 입력')).toBe('true');
     expect(sizeInput().value).toBe('45');
 
-    fireEvent.click(screen.getByRole('radio', { name: '30mm' }));
+    fireEvent.click(screen.getByRole('radio', { name: '50mm' }));
 
     expect(screen.queryByRole('spinbutton', { name: '가장 긴 변' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /이대로 만들기/ }));
-    expect(onConfirm.mock.calls[0]?.[0].output).toEqual({ maxDimensionMm: 30 });
+    expect(onConfirm.mock.calls[0]?.[0].output).toEqual({ maxDimensionMm: 50 });
   });
 
   it('같은 카드에 다른 해석이 오면 고친 값을 처음 값으로 되돌린다', () => {
@@ -239,7 +241,7 @@ describe('GenConfirm', () => {
     const { rerender } = render(
       <GenConfirm interpretation={interpretation()} {...props} />,
     );
-    fireEvent.click(screen.getByRole('radio', { name: '60mm' }));
+    fireEvent.click(screen.getByRole('radio', { name: '70mm' }));
 
     rerender(
       <GenConfirm
@@ -254,7 +256,7 @@ describe('GenConfirm', () => {
       />,
     );
 
-    expect(pressed('40mm')).toBe('true');
+    expect(pressed('직접 입력')).toBe('true');
     expect(screen.queryByRole('button', { name: '달기' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /이대로 만들기/ }));
     expect(onConfirm.mock.calls[0]?.[0]).toMatchObject({

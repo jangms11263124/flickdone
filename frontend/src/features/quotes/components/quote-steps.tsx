@@ -48,7 +48,8 @@ export function QuoteSteps({
     <div className={cn('py-3', className)}>
       <ol
         aria-label="견적 단계"
-        className="sr-only md:not-sr-only md:flex md:flex-wrap md:gap-x-4.5 md:gap-y-2"
+        // 오른쪽 끝에 붙인다(2026-11-13 치형). 왼쪽은 제목이 시작하는 자리라 단계가 제목과 겨루지 않게
+        className="sr-only md:not-sr-only md:flex md:flex-wrap md:justify-end md:gap-x-4.5 md:gap-y-2"
       >
         {QUOTE_STEPS.map((step, index) => {
           const state = states[index];

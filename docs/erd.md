@@ -713,7 +713,7 @@ RETURNING j.attempt_id, j.attempt_deadline_at - clock_timestamp() AS remaining,
 | 컬럼 | 타입 | 설명 |
 |---|---|---|
 | `id` | uuid PK | |
-| `kind` | ai_call_kind | `INTERPRET` `SPEC_READ` `DFM_EXPLAIN` `EMBED` `NL3D_INTERPRET` `STATS_ASK`. `STATS_ASK`는 197 자연어 통계 조회로 견적 FK는 null, input_text = 가린 질문, result = `{ sql, rowCount, truncated }` 또는 `{ sql: null, unsupportedReason }`. `SPEC_READ`는 사양서 쪽 이미지 전사(F1-04): `input_file_id` = 사양서, `result` = `{ pages: [{ page, text, dimensions }] }`(가린 글). 성공 행을 같은 사양서의 다음 해석에서 재사용. `NL3D_INTERPRET`는 177·227 자연어 3D 해석·안전 검사로 견적 FK는 null, result에는 interpretationId·category·outcome, 원출력은 null. 선검사는 attempt_no=0, Qwen 호출은 1·2 |
+| `kind` | ai_call_kind | `INTERPRET` `SPEC_READ` `DFM_EXPLAIN` `EMBED` `NL3D_INTERPRET` `STATS_ASK`. `STATS_ASK`는 197 자연어 통계 조회로 견적 FK는 null, input_text = 가린 질문, result = `{ sql, rowCount, truncated }` 또는 `{ sql: null, unsupportedReason }`. `SPEC_READ`는 사양서 쪽 이미지 전사(F1-04): `input_file_id` = 사양서, `result` = `{ pages: [{ page, text }] }`(가린 글. 2차 QA 41 전 행에는 쓰지 않는 `dimensions`가 남아 있을 수 있다). 성공 행을 같은 사양서의 다음 해석에서 재사용. 사양서 전용 파싱(2차 QA 39)도 같은 `SPEC_READ`에 `prompt_version = spec-parse-v1`, `model = rules`로 남긴다: input_text = 가린 사양서 글, result = 파싱 결과(`status`·`rows`·`requestedDueDate`·`unmatched`). 전사 재사용은 `prompt_version`이 `spec-ocr`로 시작하는 행만 읽는다. `NL3D_INTERPRET`는 177·227 자연어 3D 해석·안전 검사로 견적 FK는 null, result에는 interpretationId·category·outcome, 원출력은 null. 선검사는 attempt_no=0, Qwen 호출은 1·2 |
 | `quote_id` | uuid FK → quotes | 견적 관련 호출이면. `EMBED`·`NL3D_INTERPRET`·`STATS_ASK`는 null |
 | `mesh_analysis_id` | uuid FK → mesh_analyses | `EMBED` 대상 (분석 결과) |
 | `print_history_id` | uuid FK → print_history | `EMBED` 대상 (이력 백필·매일 복구) |
@@ -2136,7 +2136,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
   - 레진 탱크 용량 `resin_tank_mm3` 5,000,000
   - 주의·금지 키워드 `keywords`·`prohibited_keywords`
   - 검토 회신 목표 시간 `reply_target_business_hours`
-  - 사양서 치수 비교 허용 비율 `dimension_tolerance` (±10%). 축마다 max(0.5mm, 비율 × 파일 치수)까지 같은 크기로 본다
+  - 사양서 치수 비교 허용 비율 `dimension_tolerance` (±10%). 축마다 max(0.5mm, 비율 × 파일 치수)까지 같은 크기로 본다. 2차 QA 41부터 사양서 치수를 비교하지 않아 쓰지 않는다(키와 운영 화면은 남김)
 - `CALENDAR`
   - 영업일 계산에 쓰는 휴일 목록
 - `ORDER`
