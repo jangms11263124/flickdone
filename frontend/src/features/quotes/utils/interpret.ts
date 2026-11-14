@@ -359,9 +359,6 @@ const MISSING_QUESTION = /^(\d+)번 품목의 (재질|수량)을 알려 ?주세�
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 // 서버가 재질 조건을 다시 확인하라고 할 때의 모순 칸 (backend intake-diagnostics addIssueConflict)
 const MATERIAL_ISSUE = 'material';
-// 사양서에 적힌 치수가 파일 크기와 다를 때의 모순 칸. 고객이 답할 물음이 아니라 운영자가 확인한다
-// (docs/api.md 5장 interpret 문서 치수, docs/screens.md 5장 65번)
-const DIMENSIONS_ISSUE = 'dimensions';
 
 /**
  * 누락 물음으로 따로 보이는 질문인지. 파일 이름을 붙인 물음과 겹치지 않게 뺀다.
@@ -425,8 +422,6 @@ export function buildAsks(
   }
 
   result.conflicts.forEach((conflict, index) => {
-    // 치수 모순은 물음이 아니라 안내로 보인다 (interpretNotice)
-    if (conflict.field === DIMENSIONS_ISSUE) return;
     const item =
       conflict.itemNo === undefined
         ? undefined
@@ -564,13 +559,6 @@ export function interpretNotice(
     return {
       title: '사양서를 읽지 못했어요.',
       body: '견적을 받으면 운영자가 사양서를 확인해요.',
-    };
-  }
-  // 사양서 치수가 파일 크기와 다르면 회차와 상관없이 운영자가 확인한다 (측정값 · 견적은 바뀌지 않는다)
-  if (result.conflicts.some((c) => c.field === DIMENSIONS_ISSUE)) {
-    return {
-      title: '사양서 치수와 파일 크기가 달라요.',
-      body: '견적을 받으면 운영자가 확인해요.',
     };
   }
   // 아래 바의 견적 받기 전 안내(FinalizeStatus)와 같은 말 · 같은 경고색

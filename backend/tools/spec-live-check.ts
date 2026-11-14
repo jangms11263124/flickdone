@@ -28,7 +28,6 @@ type Gold = {
   materialCode: string | null;
   quantity: number | null;
   finishCodes: string[];
-  dimensionsMm: number[] | null;
   mustNotContain?: string[];
 };
 type Row = {
@@ -161,7 +160,6 @@ async function main() {
       const result = await intake.parseOrderRequest(input(read.pages));
       const interpretSeconds = (performance.now() - started) / 1000;
       const fields = result.items[0]?.fields ?? {};
-      const dims = read.pages.find((p) => p.dimensions)?.dimensions ?? null;
       const transcript = read.pages.map((p) => p.text).join('\n');
       const checks = {
         materialCode: (fields.materialCode ?? null) === expected.materialCode,
@@ -169,9 +167,6 @@ async function main() {
         finishCodes:
           JSON.stringify([...(fields.finishCodes ?? [])].sort()) ===
           JSON.stringify([...expected.finishCodes].sort()),
-        dimensions:
-          JSON.stringify(dims ? [dims.x, dims.y, dims.z] : null) ===
-          JSON.stringify(expected.dimensionsMm),
         masked: (expected.mustNotContain ?? []).every(
           (text) => !transcript.includes(text),
         ),
@@ -190,7 +185,6 @@ async function main() {
         model: read.model,
         fields,
         evidence: result.items[0]?.evidence ?? {},
-        dimensions: dims,
         questions: result.questions,
         transcript,
         attemptErrors: result.attempts.map((attempt) => attempt.error),
@@ -225,7 +219,6 @@ async function main() {
     fieldAccuracy: fieldsChecked.length
       ? fieldsChecked.filter(Boolean).length / fieldsChecked.length
       : null,
-    dimensionsCorrect: scored.filter((row) => row.checks.dimensions).length,
     maskingCorrect: scored.filter((row) => row.checks.masked).length,
   };
   const out = resolve(__dirname, '../../tmp');

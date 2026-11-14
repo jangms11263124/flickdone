@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { MiddleTruncate } from '@/components/ui/middle-truncate';
 import { cn } from '@/lib/utils';
 import type { SpecAttachment as SpecState } from '../hooks/use-spec-attachment';
-import { SPEC_ACCEPT } from '../utils/spec-file';
+import { SPEC_ACCEPT, specParsedMessage } from '../utils/spec-file';
 
 /**
  * 02 미리보기 아래 줄 오른쪽의 사양서 첨부 (docs/screens.md 5장 63번, 2026-11-05 민석 안 A).
@@ -19,7 +19,7 @@ export function SpecAttachment({
   disabled = false,
 }: Readonly<{
   state: SpecState;
-  /** 붙였을 때 (AI 대화 탭으로 넘겨 읽히는 법을 보인다) */
+  /** 붙였을 때. 서버가 사양서를 읽어 제작 조건에 넣은 뒤다 (2차 QA 39) */
   onAttached?: () => void;
   disabled?: boolean;
 }>) {
@@ -103,8 +103,8 @@ export function SpecAttachment({
         {upload
           ? upload.progress < 1
             ? '사양서 올리는 중'
-            : '사양서 붙이는 중'
-          : ''}
+            : '사양서 붙이고 읽는 중'
+          : specParsedMessage(spec)}
       </span>
       <input
         ref={input}

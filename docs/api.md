@@ -538,7 +538,9 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 
 **응답 `201`**: 접수용 형식 — `quoteNo`·`status`·`requestText`·`customerNote`·`requestedDueDate`·`needsReview`·`baseVersion`·`items[{ itemNo, file: { fileId, name }, options: { materialCode, quantity, finishCodes, layerHeightMm }, draftOptions }]`·`specFile`·`interpretation`(마지막 AI 해석 회차 상태, [`interpret`](#post-quotesquotenointerpret--사양서답변-ai-해석) 참고. 해석 전이면 `null`). `GET /quotes/{quoteNo}`의 확정 전 형식, `PATCH /quotes/{quoteNo}`·품목 옵션 수정 응답과 같다. `baseVersion`은 견적 수정 시각 + 품목 목록의 sha256 해시로, AI 해석이 어느 판을 기준으로 했는지 비교하는 데 쓴다(`interpret`의 `stale`). `draftOptions`는 [다시 견적](#post-ordersordernoreorder--다시-견적-p1)으로 만든 품목의 원래 주문 옵션(같은 모양, 참고용)이고 그 밖에는 `null`이다. `baseVersion`에는 넣지 않는다.
 
-`specFile` (S15P31D110-276): 붙은 사양서 `{ fileId, name, interpreted }`. 붙은 사양서가 없거나 삭제됐으면 `null`, 이름이 없으면 공개 id. `interpreted`는 **지금 붙은 사양서로 성공한 해석**(그 사양서를 넘긴 `interpret` 회차의 결과가 형식에 맞음)이 있는지다. 견적 받기의 판정(사양서가 붙었는데 성공한 해석이 없으면 키워드 검토)과 같은 함수로 판정하므로, `false`인 채로 견적을 받으면 운영자 검토로 간다. 사양서를 바꾸면 새 사양서 기준으로 다시 `false`가 된다. 사양서를 읽지 못해(`specUnreviewed`) 글만 해석한 회차와, 해석하는 사이 조건이 바뀌어 결과를 버린 회차(`stale`)는 사양서 해석으로 치지 않는다 (S15P31D110-281).
+`specFile` (S15P31D110-276): 붙은 사양서 `{ fileId, name, interpreted, parsed }`. 붙은 사양서가 없거나 삭제됐으면 `null`, 이름이 없으면 공개 id. `interpreted`는 2차 QA 39(11/14 결정)부터 **늘 `true`**다: 사양서는 읽었든 못 읽었든 운영자 확인 사유가 아니다. 예전 화면 호환으로 필드만 남겼다.
+
+`specFile.parsed` (2차 QA 39): 마지막 전용 파싱 `{ status, fields, complete }`(선택 필드). 파싱 기록이 없으면 `null`. `status`는 `PARSED`(넣을 값을 하나 이상 읽음) · `EMPTY`(글은 있으나 넣을 값 없음) · `UNREADABLE`(글을 얻지 못함: PNG·JPG·스캔 PDF·8쪽 초과 등), `fields`는 읽은 칸(`materialCode`·`layerHeightMm`·`quantity`·`finishCodes`·`requestedDueDate`, 화면 순서), `complete`는 읽은 값을 지금 품목에 다 맞춰 넣었는지(못 맞춘 칸이 없고, 파일 이름이 있는 행마다 같은 이름의 품목이 하나, 이름 없는 행은 하나 이하). `complete`는 고객 알림 말에만 쓴다. 조건에 넣은 값은 `items[].options`·`requestedDueDate`에 이미 들어 있다.
 
 **에러**: `400 VALIDATION_FAILED` (품목 파일이 사양서, `specFileId`가 조건에 맞지 않음. 품목이면 `details.itemIndex`) · `400 MATERIAL_FINISH_INCOMPATIBLE` (`details.itemNo`) · `409 FILE_NOT_READY`·`422 FILE_INVALID`·`410 FILE_DELETED` (`details.itemIndex`) · `429 RATE_LIMITED` (`details.reason: DRAFT_LIMIT`·`GUEST_DRAFT_LIMIT`·`DAILY_QUOTE_LIMIT`) · `503 AI_POLICY_NOT_CONFIGURED` (재질·검토 설정·기본 장비 없음)
 
@@ -628,7 +630,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 `DRAFT`일 때만(아니면 `409 QUOTE_NOT_EDITABLE`). `specFileId`는 `POST /quotes`와 같은 검증. 바꾸거나 뺀 이전 사양서는 삭제 처리한다.
 
 - `customerNote`·`requestedDueDate`: `null`이면 비운다
-- `specFileId` (S15P31D110-119, F1-04): 다른 사양서 ID면 교체, `null`이면 뺀다. 같은 ID면 그대로. 바꾸거나 뺀 이전 사양서는 같은 트랜잭션에서 `deleted_at`을 기록해 다시 붙일 수 없다(`410 FILE_DELETED`). 다른 견적에 붙은 사양서는 `400 VALIDATION_FAILED`(같은 주인이어도), 3D 파일이면 `400`, 남의 파일이면 `404`
+- `specFileId` (S15P31D110-119, F1-04): 다른 사양서 ID면 교체, `null`이면 뺀다. 새로 붙이면 같은 요청 안에서 아래 '사양서 전용 파싱'을 거쳐 조건을 덮어쓴 응답을 돌려준다. 같은 ID면 그대로. 바꾸거나 뺀 이전 사양서는 같은 트랜잭션에서 `deleted_at`을 기록해 다시 붙일 수 없다(`410 FILE_DELETED`). 다른 견적에 붙은 사양서는 `400 VALIDATION_FAILED`(같은 주인이어도), 3D 파일이면 `400`, 남의 파일이면 `404`
 - 응답은 접수용 형식(`POST /quotes`와 같음)
 
 **에러**: `400 VALIDATION_FAILED` · `404 NOT_FOUND` · `409 QUOTE_NOT_EDITABLE` · `409 FILE_NOT_READY` · `410 FILE_DELETED` · `422 FILE_INVALID`
@@ -685,6 +687,20 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 - 소유는 연결할 때 한 번 확인한다. 남의·없는·버린 견적은 `404`, 운영자·관리자는 `403`. 이때는 스트림을 열지 않고 JSON 오류로 답한다
 - 30초마다 주석 줄(`: ping`)로 연결을 유지한다(프록시 읽기 제한 대비). 서버가 꺼지면 스트림이 끝나므로 프론트는 다시 연결한다
 
+### 사양서 전용 파싱 (2차 QA 39)
+
+사양서를 붙이면 LLM 없이 규칙으로 제작 조건을 읽어 바로 넣는다. `POST /quotes`의 `specFileId`와 `PATCH /quotes/{quoteNo}`로 새로 붙일 때 한 번 읽는다.
+
+- **읽는 형식**: 글자 층이 있는 PDF만(Poppler `pdftotext -layout`, 최대 8쪽·20MiB). PNG·JPG·스캔 PDF(쪽마다 글자 10자 미만)는 `UNREADABLE`이다(OCR은 다음 단계). 글자 PDF 한 건은 수십 ms다.
+- **읽는 칸**: 재질 · 고정밀 출력(예 = `layerHeightMm: 0.05`, 아니요 = `null`) · 수량 · 후처리 · 희망 수령일. 크기는 읽지 않는다(2차 QA 41). '재질: 투명'처럼 라벨과 값이 있는 줄과, '파일명 재질 수량 고정밀 후처리' 같은 머리글 아래 표 행을 읽는다. 재질 · 후처리 이름은 정책 이름 · 코드와 `ai/assets/aliases.json` 별칭으로 맞추고, 둘 이상과 맞거나 모르면 넣지 않는다.
+- **품목 나누기**: 파일 이름별. 사양서의 파일 이름을 품목 파일 이름과 맞춘다(대소문자 · 확장자 · 점 · 밑줄 · 하이픈 · 공백 무시). 사양서에 파일 이름이 없고 값이 한 벌이면 모든 품목에 넣는다. 같은 키의 품목이 둘이면 넣지 않는다.
+- **덮어쓰기**: 읽은 칸은 지금 값을 덮어쓰고(재질이 바뀌면 새 재질에서 안 되는 후처리 · 고정밀은 뺀다), 읽지 못한 칸은 둔다. 품목마다 정책으로 다시 검사해 맞지 않는 품목은 건너뛴다. 희망 수령일은 사양서를 붙일 때만, 내일 이후 날짜만 넣는다(여럿이면 가장 이른 날).
+- **품목 단위로 한 번**: 사양서가 붙은 뒤 품목을 넣거나(`POST /quotes/{quoteNo}/items`) 품목 파일을 바꾸면(`PUT …/items/{itemNo}/file`), 저장한 파싱 결과에서 그 파일 이름의 값을 그 품목에만 넣는다. 고객이 조건을 바꾼 뒤에는 다시 덮지 않는다.
+- **기록**: `ai_call_logs`(`SPEC_READ`, `input_file_id`, `prompt_version: spec-parse-v1`, `model: rules`)에 결과 JSON을 `result`로, 연락처 등을 가린 사양서 글을 `input_text`로 남긴다. 운영자 검토 화면의 AI 기록에 '사양서 판독'으로 보인다.
+- **검토 없음**(11/14 결정): 붙인 사양서는 읽었든 못 읽었든(`EMPTY`·`UNREADABLE` 포함) 운영자 확인 사유가 아니다. 사양서 글의 키워드도 검사하지 않는다(사양서 내용은 조건을 채우는 데만 쓴다). 재질 · 수량이 비면 견적 받기가 막히고, 후처리 · 고정밀 · 희망 수령일은 비어도 된다. 사양서의 비고 · 특이사항 처리는 팀 회의에서 정한다.
+- **추측하지 않기**: 값이 그 칸의 모양으로 시작할 때만 읽는다(수량 '5개'·'12'·'2 EA'·'3pcs', 날짜 '2026-11-30'·'11/27'). 수량 단위는 개·ea·pcs만 읽고 '3세트'·'2 set'·'1대'는 넣지 않는다. 콜론 없는 '라벨 값' 줄은 값이 짧을 때만 읽는다. '±0.1mm' 같은 공차는 고정밀로 보지 않고, '불투명'을 '투명'으로 읽지 않으며, 'Tough 2000'의 수를 수량으로 읽지 않는다.
+- 파싱이나 반영이 실패해도 사양서 붙이기는 그대로 성공한다(조건은 고객이 고른다).
+
 ### `POST /quotes/{quoteNo}/interpret` — 사양서·답변 AI 해석
 
 사양서·되물음 답변을 AI가 해석해 **제안만** 돌려준다. 반영은 고객이 `PATCH /quotes/{quoteNo}/items/{itemNo}`로 한다. `DRAFT`에서만 (아니면 `409 QUOTE_NOT_EDITABLE`).
@@ -701,7 +717,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 - 쪽 구분이 맞지 않으면 한 번 다시 전사한다. 그래도 안 되거나, 8쪽·20MiB를 넘거나, 읽을 수 없는 PDF·모델 꺼짐이면 사양서 없이 글만 해석하고 `specUnreviewed: true`로 검토한다
 - 첫 해석은 전사 시간만큼 느려진다(전사 제한 `AI_SPEC_TIMEOUT_MS`, 기본 120초). 화면은 진행 표시를 유지한다
 - 근거가 고객 글·답변에 없고 사양서에만 있으면 `evidence`에 쪽 번호 `page`를 붙인다
-- **문서 치수**: 한 쪽에 `X 50mm Y 30mm Z 20mm`처럼 축마다 mm 값이 하나씩 가까이 있으면 문서 치수로 본다. 품목이 하나면 그 품목, 여럿이면 그 쪽에 파일 이름이 적힌 품목의 바운딩박스와 축 순서와 상관없이 비교한다(축마다 max(0.5mm, `REVIEW.dimension_tolerance`(기본 10%) × 파일 치수) 허용). 다르면 `conflicts`에 `{ itemNo, field: "dimensions", message, options: [], choices: [] }`를 넣고 회차와 상관없이 검토 표시한다. 인치 숫자를 mm로 적은 것처럼 25.4배로 맞으면 그 내용을 메시지로 알린다. 문서 치수는 문서의 주장일 뿐이며 측정값·견적을 바꾸지 않는다. 분석 전이라 바운딩박스가 없으면 비교하지 않는다
+- **문서 치수는 읽지 않는다**(2차 QA 41): 사양서에 적힌 크기를 따로 뽑거나 올린 파일 크기와 비교하지 않고, 그 차이로 검토 표시하지도 않는다. 크기는 올린 파일의 측정값만 쓴다
 - 레이어 두께는 "고정밀" 요청이고 그 재질이 0.05를 지원할 때만 0.05를 제안한다
 
 **회차와 검토 표시**: 2회 후에도 미확정이면 `needs_review` 표시. 스키마 검증·AI 호출이 재시도까지 실패한 회차가 2회여도 `needs_review` 표시(실패한 회차도 회차로 센다). 실패한 회차는 `200` + `manualInputRequired: true` (고객이 직접 입력).
@@ -821,7 +837,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 | `requestedMaterialText`·`requestedFinishText`가 있는 품목 (마스터에 없는 요청) | 그 품목은 계산 없이 검토 요청 → `IN_REVIEW`, 사유 `UNKNOWN_MATERIAL_OR_FINISH` + 품목 번호 |
 | 그 외 옵션 누락 | `400 VALIDATION_FAILED` + `details.itemNo` |
 | 견적서 합계(`total`, 공급가) ≥ 300만 원 | 견적은 계산하되 → `IN_REVIEW`, 사유 `HIGH_AMOUNT` (견적 단위) |
-| 키워드 검사에 걸림: 요청 글·되물음 답변·**현재 사양서에 대한** 해석 결과. 사양서가 붙었는데 현재 사양서에 대한 성공한 해석 결과가 없는 경우 포함 | 견적은 계산하되 검토 요청 → `IN_REVIEW`, 사유 `KEYWORD`. 금지 키워드면 `PROHIBITED_KEYWORD` → 운영자가 반려 |
+| 키워드 검사에 걸림: 요청 글·되물음 답변·**현재 사양서에 대한** 해석 결과. 붙인 사양서를 읽지 못한 것은 사유가 아니다(2차 QA 39, 11/14) | 견적은 계산하되 검토 요청 → `IN_REVIEW`, 사유 `KEYWORD`. 금지 키워드면 `PROHIBITED_KEYWORD` → 운영자가 반려 |
 | 비회원이고 결과가 검토 대상(`IN_REVIEW`) | 검토를 만들지 않고 `401 LOGIN_REQUIRED` (`details.reason: REVIEW_REQUIRED`). 로그인·가져오기 후 다시 요청 |
 | 회원이고 결과가 검토 대상인데 `acceptReview: true`가 없음 | 저장하지 않고 `409 REVIEW_CONFIRMATION_REQUIRED` (`details.reviewNotice`·`reviewItemNos`) |
 
@@ -1822,9 +1838,7 @@ interface AiService {
       evidence: Record<string, { page?: number; quote: string }>; // 필드별 근거
     }[];
     common: { requestedDueDate?: string; evidence: Record<string, { page?: number; quote: string }> }; // 견적 공통 (납기, today 기준으로 YYYY-MM-DD)
-    // 문서 치수: 사양서에 적힌 치수(F1-04, 안내용. 반환 필드는 없고 conflicts로만 알린다). 바운딩박스가 있으면 세 치수를 크기순으로 정렬해 비교하고,
-    // 축마다 max(0.5mm, REVIEW.dimension_tolerance(기본 ±10%) × 파일 치수)를 넘는 축이 하나라도 있으면 conflicts에 "치수·단위 확인" 안내(약 25.4배 차이면 인치 의심).
-    // 바운딩박스가 아직 없으면 건너뛰고 분석 뒤 다음 해석 때 비교. 다르면 회차와 상관없이 needs_review(견적 받기 때 AI_UNRESOLVED), 단위가 틀렸으면 올바른 단위로 다시 올려 새 견적(단위 변경 API 없음)
+    // 사양서의 치수는 읽거나 파일 크기와 비교하지 않는다(2차 QA 41). 크기는 올린 파일 측정값만 쓴다
     // evidence: 사양서 추출 근거 = 페이지 번호 + 원문 인용. 글 해석이면 page 없이 인용만
     missing: { itemNo: number; field: 'quantity' | 'materialCode' }[]; // 현재 옵션과 제안을 합쳐도 비는 필수 필드
     conflicts: { itemNo?: number; field: string; message: string; options: string[]; choices: { label: string; fields: { materialCode?: string | null; quantity?: number | null; finishCodes?: string[]; layerHeightMm?: number | null } }[] }[]; // itemNo 없음 = 견적 공통. choices는 고르면 그 fields를 품목 옵션 수정으로 보냄

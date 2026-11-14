@@ -115,7 +115,9 @@ describe('276 접수 응답의 붙은 사양서', () => {
     expect(attached.specFile).toEqual({
       fileId: first.publicId,
       name: '첫 도면.pdf',
-      interpreted: false,
+      interpreted: true,
+      // 저장소에 원본이 없어 전용 파싱(2차 QA 39)이 글을 얻지 못했다(운영자 확인 사유는 아니다)
+      parsed: { status: 'UNREADABLE', fields: [], complete: false },
     });
     expect(intake((await getQuote(f)).body).specFile).toEqual(
       attached.specFile,
@@ -150,76 +152,40 @@ describe('276 접수 응답의 붙은 사양서', () => {
     expect(intake(created.body).specFile).toEqual({
       fileId: spec.publicId,
       name: '도면.pdf',
-      interpreted: false,
+      interpreted: true,
+      parsed: { status: 'UNREADABLE', fields: [], complete: false },
     });
   });
 
-  it('interpreted는 지금 사양서로 성공한 해석만 센다 (이전 사양서·형식 틀린 결과는 아님)', async () => {
+  it('interpreted는 해석 기록과 상관없이 늘 true다 (2차 QA 39: 사양서는 운영자 확인 사유가 아니다)', async () => {
     const f = await quoteFixture(context);
-    const old = await specDoc(f, '옛 도면.pdf');
-    await patchQuote(f, { specFileId: old.publicId });
-    await interpretLog(f, old.id, true);
     const spec = await specDoc(f);
     await patchQuote(f, { specFileId: spec.publicId });
+    expect(intake((await getQuote(f)).body).specFile?.interpreted).toBe(true);
     await interpretLog(f, spec.id, false);
-    expect(intake((await getQuote(f)).body).specFile?.interpreted).toBe(false);
-    await interpretLog(f, spec.id, true);
-    expect(intake((await getQuote(f)).body).specFile?.interpreted).toBe(true);
-  });
-
-  it('해석하는 사이 조건이 바뀐 회차(stale)는 읽은 것으로 치지 않는다 (S15P31D110-281)', async () => {
-    const f = await quoteFixture(context);
-    const spec = await specDoc(f);
-    await patchQuote(f, { specFileId: spec.publicId });
     await interpretLog(f, spec.id, true, { stale: true });
-    expect(intake((await getQuote(f)).body).specFile?.interpreted).toBe(false);
-    await interpretLog(f, spec.id, true, { stale: false });
     expect(intake((await getQuote(f)).body).specFile?.interpreted).toBe(true);
   });
 
-  it('stale 회차만 있으면 견적 받기는 사양서 미확인 키워드 검토로 간다 (S15P31D110-281)', async () => {
+  it('사양서를 읽지 못해도 견적 받기는 사양서 때문에 운영자 확인으로 가지 않는다 (2차 QA 39)', async () => {
     const f = await quoteFixture(context, 1, { quantity: 1 });
     await measured(context, f.files[0]!);
     const spec = await specDoc(f);
-    await patchQuote(f, { specFileId: spec.publicId });
-    await interpretLog(f, spec.id, true, { stale: true });
+    // 저장소에 원본이 없어 전용 파싱은 UNREADABLE이다
+    const attached = intake(
+      (await patchQuote(f, { specFileId: spec.publicId })).body,
+    );
+    expect(attached.specFile?.parsed?.status).toBe('UNREADABLE');
     const result = quoteResult(
       (await quoteRequest(context, f, 'finalize').expect(201)).body,
     );
-    expect(result.status).toBe('IN_REVIEW');
+    expect(result.status).toBe('QUOTED');
     const tasks = await context.db
       .select()
       .from(s.reviewTasks)
       .where(eq(s.reviewTasks.quoteId, f.quote.id));
-    expect(tasks.some((t) => t.reasons.some((r) => r.code === 'KEYWORD'))).toBe(
-      true,
-    );
+    expect(tasks).toEqual([]);
   });
-
-  it.each([false, true])(
-    'interpreted=%s와 견적 받기의 키워드 검토 판정이 같다',
-    async (interpreted) => {
-      const f = await quoteFixture(context, 1, { quantity: 1 });
-      await measured(context, f.files[0]!);
-      const spec = await specDoc(f);
-      await patchQuote(f, { specFileId: spec.publicId });
-      if (interpreted) await interpretLog(f, spec.id, true);
-      expect(intake((await getQuote(f)).body).specFile?.interpreted).toBe(
-        interpreted,
-      );
-      const result = quoteResult(
-        (await quoteRequest(context, f, 'finalize').expect(201)).body,
-      );
-      expect(result.status).toBe(interpreted ? 'QUOTED' : 'IN_REVIEW');
-      const tasks = await context.db
-        .select()
-        .from(s.reviewTasks)
-        .where(eq(s.reviewTasks.quoteId, f.quote.id));
-      expect(
-        tasks.some((t) => t.reasons.some((r) => r.code === 'KEYWORD')),
-      ).toBe(!interpreted);
-    },
-  );
 
   it('붙은 사양서 파일이 삭제됐으면 null', async () => {
     const f = await quoteFixture(context);

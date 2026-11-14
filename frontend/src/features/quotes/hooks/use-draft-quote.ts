@@ -255,7 +255,8 @@ export function useDraftQuote(quoteNo: string) {
 
   /**
    * 사양서를 붙이거나(파일 ID) 뺀다(null). 바꾸거나 뺀 이전 사양서는 서버가 지운다 (docs/api.md 5장 PATCH `specFileId`).
-   * 붙은 사양서(이름 · AI가 읽었는지)는 응답의 specFile로 맞춘다.
+   * 서버는 붙인 사양서를 전용 파싱으로 읽어 품목 조건 · 희망 수령일을 덮어쓴다(2차 QA 39). 그래서 응답 전체로 화면을 맞추되,
+   * 붙이는 동안 고객이 바꾼 곳(그 뒤에 보낸 저장 · 저장 중)은 화면 값을 지킨다(다시 읽기와 같은 규칙).
    * 실패는 사양서 칸이 문구로 알리게 그대로 던진다(조건 저장 실패 안내와 섞지 않는다). 견적을 더 고칠 수 없으면 견적서로 간다
    */
   const setSpecFile = useCallback(
@@ -263,20 +264,13 @@ export function useDraftQuote(quoteNo: string) {
       const request = save('spec', () => patchQuote(quoteNo, { specFileId }));
       try {
         const next = await request.done;
-        setQuote(
-          (prev) =>
-            prev && {
-              ...prev,
-              specFile: next.specFile,
-              baseVersion: next.baseVersion,
-            },
-        );
+        applyLoaded(next, request.seq, busyTargets(pending.current));
       } catch (error) {
         if (isApiError(error, 'QUOTE_NOT_EDITABLE')) router.replace(quotePage);
         throw error;
       }
     },
-    [quoteNo, quotePage, router, save],
+    [applyLoaded, quoteNo, quotePage, router, save],
   );
 
   /**

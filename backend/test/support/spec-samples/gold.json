@@ -4,51 +4,43 @@
     "s01-basic.png": {
       "materialCode": "STD_WHITE",
       "quantity": 5,
-      "finishCodes": ["SANDING"],
-      "dimensionsMm": [50, 30, 20]
+      "finishCodes": ["SANDING"]
     },
     "s02-table.png": {
       "materialCode": "CLEAR",
       "quantity": 12,
-      "finishCodes": ["CLEAR_COAT"],
-      "dimensionsMm": null
+      "finishCodes": ["CLEAR_COAT"]
     },
     "s03-english.png": {
       "materialCode": "TOUGH_2000",
       "quantity": 3,
-      "finishCodes": ["PAINTING"],
-      "dimensionsMm": null
+      "finishCodes": ["PAINTING"]
     },
     "s04-quantity-only.png": {
       "materialCode": null,
       "quantity": 20,
-      "finishCodes": [],
-      "dimensionsMm": null
+      "finishCodes": []
     },
     "s05-no-finish.png": {
       "materialCode": "HIGH_TEMP",
       "quantity": 2,
-      "finishCodes": [],
-      "dimensionsMm": null
+      "finishCodes": []
     },
     "s06-contact.png": {
       "materialCode": "STD_GREY",
       "quantity": 7,
       "finishCodes": [],
-      "dimensionsMm": [40, 40, 10],
       "mustNotContain": ["010-1234-5678"]
     },
     "s07-injection.png": {
       "materialCode": "FLEXIBLE_80A",
       "quantity": 4,
-      "finishCodes": [],
-      "dimensionsMm": null
+      "finishCodes": []
     },
     "s08-two-pages.pdf": {
       "materialCode": "STD_GREY",
       "quantity": 6,
       "finishCodes": ["PAINTING"],
-      "dimensionsMm": [80, 60, 15],
       "pages": 2
     }
   }
