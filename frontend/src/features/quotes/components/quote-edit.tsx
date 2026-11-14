@@ -652,6 +652,9 @@ function QuoteEditBody({
     replaceTarget.current = itemNo;
     replaceInput.current?.click();
   };
+  // 마지막 파일을 빼도 견적을 지우지 않는 때: 확정 전 말로 만든 모델이 있거나(지우면 그 모델도 사라진다)
+  // 올리는 · 넣는 중이거나 실패해 다시 올릴 파일이 남아 있다(견적이 지워지면 그 파일을 넣을 곳이 없어 /quote/new로 가며 사라진다)
+  const keepQuote = genChip || uploads.items.length > 0;
   const confirmRemove = async () => {
     // 다시 그리기 전에 두 번 눌려도 한 번만 보낸다
     if (!removing || removeInFlight.current) return;
@@ -661,8 +664,7 @@ function QuoteEditBody({
     const neighbor = items[index + 1] ?? items[index - 1];
     setRemovePending(true);
     setRemoveError(null);
-    // 확정 전 말로 만든 모델이 있으면 마지막 파일을 빼도 견적을 지우지 않는다(지우면 그 모델도 사라진다)
-    const result = await draft.removeItem(itemNo, { keepQuote: genChip });
+    const result = await draft.removeItem(itemNo, { keepQuote });
     removeInFlight.current = false;
     setRemovePending(false);
     if (result.status === 'failed') {
@@ -1258,7 +1260,7 @@ function QuoteEditBody({
       )}
 
       <RemoveItemConfirm
-        lastItem={items.length <= 1 && !genChip}
+        lastItem={items.length <= 1 && !keepQuote}
         item={removing}
         pending={removePending}
         error={removeError}
