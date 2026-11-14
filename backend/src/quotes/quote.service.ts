@@ -449,7 +449,14 @@ export class QuoteService {
   }
 
   async get(request: Request, quoteNo: string) {
-    const actor = await this.access.authenticate(request, true);
+    return this.read(
+      request,
+      await this.access.authenticate(request, true),
+      quoteNo,
+    );
+  }
+
+  private async read(request: Request, actor: QuoteActor, quoteNo: string) {
     const result = await this.db.transaction(async (tx) => {
       await this.access.lock(tx, actor);
       const quote = await this.access.owned(tx, actor, quoteNo);
@@ -468,12 +475,22 @@ export class QuoteService {
     return result ?? this.intake.get(request, quoteNo);
   }
 
-  /** 견적서 PDF (P1). 권한은 상세 조회와 같고, 직원이 받아도 고객용 값만 그린다 */
+  /**
+   * 견적서 PDF (P1). 권한은 상세 조회와 같되 비회원은 받지 못한다(받는 분 이름이 없어 문서가 비고, 화면은 로그인으로 보낸다. 2차 QA 15).
+   * 직원이 받아도 고객용 값만 그린다
+   */
   async pdf(request: Request, quoteNo: string) {
+    const actor = await this.access.authenticate(request, true);
+    if (actor.kind === 'GUEST')
+      throw new ApiError(
+        401,
+        'LOGIN_REQUIRED',
+        '견적서 PDF는 로그인한 뒤 받을 수 있습니다',
+      );
     return QuoteService.documentPdf(
       this.db,
       this.config,
-      issuedQuote(await this.get(request, quoteNo)),
+      issuedQuote(await this.read(request, actor, quoteNo)),
     );
   }
 

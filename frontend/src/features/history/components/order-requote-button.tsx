@@ -15,10 +15,6 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
-import {
-  applyRequoteDueDate,
-  RequoteDueField,
-} from '@/features/orders/components/requote-due-field';
 import { requoteErrorMessage } from '@/features/orders/utils/requote-error';
 import { quoteEditPath } from '@/features/quotes/utils/quote-route';
 import { isApiError } from '@/lib/api';
@@ -55,7 +51,6 @@ export function OrderRequoteButton({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<ReactNode>(null);
   const [unusable, setUnusable] = useState(false);
-  const [dueDate, setDueDate] = useState<string | null>(null);
   // 다시 보내면 견적이 한 장 더 생겨 화면 이동이 끝날 때까지 잠근다
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
@@ -65,7 +60,6 @@ export function OrderRequoteButton({
     if (next) {
       setError(null);
       setUnusable(false);
-      setDueDate(null);
     }
     setOpen(next);
   }
@@ -78,9 +72,6 @@ export function OrderRequoteButton({
     setError(null);
     try {
       const { quoteNo } = await requoteWholeOrder(orderNo, controller.signal);
-      if (controller.signal.aborted) return;
-      // 고른 희망 수령일을 새 견적에 넣는다 (QA 106)
-      await applyRequoteDueDate(quoteNo, dueDate);
       if (!controller.signal.aborted) router.push(quoteEditPath(quoteNo));
     } catch (failure) {
       if (controller.signal.aborted) return;
@@ -115,21 +106,17 @@ export function OrderRequoteButton({
             <span>금액은 지금 기준으로 다시 계산해요.</span>
           </DialogDescription>
         </DialogHeader>
-        <DialogBody className="grid gap-3">
-          <RequoteDueField
-            value={dueDate}
-            onChange={setDueDate}
-            disabled={pending || unusable}
-          />
-          {error && (
+        {/* 희망 수령일은 새 견적의 제작 조건(02)에서 고른다 (2차 QA 21, 1차 QA 106 되돌림) */}
+        {error && (
+          <DialogBody>
             <p
               role="alert"
               className="text-label break-keep text-danger wrap-anywhere"
             >
               {error}
             </p>
-          )}
-        </DialogBody>
+          </DialogBody>
+        )}
         <DialogFooter>
           <DialogClose asChild>
             <Button variant="quiet" disabled={pending}>
@@ -137,7 +124,7 @@ export function OrderRequoteButton({
             </Button>
           </DialogClose>
           {unusable ? (
-            // 누른 새 견적 만들기가 사라져 포커스를 이 버튼으로 옮긴다(Enter로 바로 주문 상세)
+            // 누른 받기가 사라져 포커스를 이 버튼으로 옮긴다(Enter로 바로 주문 상세)
             <Link
               ref={focusOnMount}
               href={orderDetailPath(orderNo)}
@@ -149,10 +136,11 @@ export function OrderRequoteButton({
             <Button
               variant="quiet-primary"
               loading={pending}
-              loadingText="견적 만드는 중"
+              loadingText="받는 중"
               onClick={() => void submit()}
             >
-              새 견적 만들기
+              {/* 창을 연 버튼('다시 견적 받기')과 같은 말을 되풀이하지 않는다 (2차 QA 22) */}
+              받기
             </Button>
           )}
         </DialogFooter>

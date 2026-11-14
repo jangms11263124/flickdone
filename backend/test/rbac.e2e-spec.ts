@@ -88,6 +88,8 @@ describeIfDb('역할별 접근 제어 (e2e)', () => {
       .send({
         email: `${name}-${run}@e2e.test`,
         password,
+        name: '테스트',
+        phone: '010-1234-5678',
         agreements: { termsOfService: true, privacyPolicy: true },
       })
       .expect(201);

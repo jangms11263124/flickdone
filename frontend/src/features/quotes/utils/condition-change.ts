@@ -6,7 +6,7 @@ import type {
   ReviseRequest,
 } from '../api/quotes-api';
 import type { QuoteSheet, QuoteSheetItem } from '../api/quote-sheet-api';
-import { copyableOptions, fitToMaterial, sameOptions } from './item-options';
+import { fitToMaterial, sameOptions } from './item-options';
 import type { ItemEstimateView, TotalEstimateView } from './live-estimate';
 
 /** 대화상자에서 바꿔 보는 품목 조건. 견적서 품목 옵션과 같은 모양이다 */
@@ -52,22 +52,6 @@ export function changeItem(
   );
 }
 
-/** 고른 품목의 조건을 모든 품목에 그대로 ('모든 품목에 적용', 02의 모든 파일에 같은 조건과 같다) */
-export function applyToAll(
-  draft: ConditionDraft,
-  fromItemNo: number,
-): ConditionDraft {
-  const from = draft.get(fromItemNo);
-  if (!from) return draft;
-  const copied = copyableOptions(from);
-  return new Map(
-    Array.from(draft, ([itemNo, options]) => [
-      itemNo,
-      withPatch(options, copied),
-    ]),
-  );
-}
-
 /** 한 품목만 견적서 조건으로 되돌린다 ('이 품목 되돌리기'). 모두 되돌리려면 닫고 다시 연다 */
 export function revertItem(
   draft: ConditionDraft,
@@ -92,12 +76,6 @@ export function changedItemNos(
       })
       .map((item) => item.itemNo),
   );
-}
-
-/** 모든 품목이 이미 같은 조건인지 ('모든 품목에 적용'을 누를 필요가 없음) */
-export function allSame(draft: ConditionDraft) {
-  const [first, ...rest] = Array.from(draft.values());
-  return first !== undefined && rest.every((o) => sameOptions(first, o));
 }
 
 /**

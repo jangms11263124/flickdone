@@ -17,7 +17,7 @@ import {
   publicMaterialsResponseSchema,
 } from '../src/policy/policy.controller';
 import { createLocalTestDatabase } from './support/local-test-database';
-import { AGREEMENTS } from './support/order-auth.fixture';
+import { AGREEMENTS, SIGNUP_PROFILE } from './support/order-auth.fixture';
 import { samplePolicyFile } from './support/policy-file.sample';
 
 /**
@@ -70,7 +70,7 @@ describeIfDb('정책 관리 API (e2e)', () => {
       const res = await http()
         .post('/api/v1/auth/signup')
         .set(CSRF_HEADER, 'XMLHttpRequest')
-        .send({ email, password, agreements: AGREEMENTS })
+        .send({ email, password, ...SIGNUP_PROFILE, agreements: AGREEMENTS })
         .expect(201);
       tokens[role] = (res.body as { accessToken: string }).accessToken;
       await context.db
@@ -340,7 +340,8 @@ describeIfDb('정책 관리 API (e2e)', () => {
     expect(list.items[0]).toMatchObject({
       version: latest.version,
       status: 'ACTIVE',
-      publishedBy: { name: null },
+      // 가입할 때 이름이 필수라 저장한 관리자의 이름이 남는다 (2차 QA 24)
+      publishedBy: { name: SIGNUP_PROFILE.name },
     });
 
     const one = policyVersionResponseSchema.parse(

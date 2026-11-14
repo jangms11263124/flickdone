@@ -496,14 +496,14 @@ export class AuthService {
   }
 
   /**
-   * 이름·연락처만 바꾼다 (null이면 비움). 계정 상태를 조건으로 건 한 문장이라 탈퇴·비활성화·강등과 동시에 오면
+   * 이름·연락처만 바꾼다(필수라 비우지 않는다, 2차 QA 24). 계정 상태를 조건으로 건 한 문장이라 탈퇴·비활성화·강등과 동시에 오면
    * 그 변경이 끝나기를 기다렸다가 다시 판단해 401 (docs/api.md 0장 동시성)
    */
   async updateMe(
     actor: AuthUser,
     patch: {
-      name?: string | null | undefined;
-      phone?: string | null | undefined;
+      name?: string | undefined;
+      phone?: string | undefined;
     },
   ) {
     const [user] = await this.db

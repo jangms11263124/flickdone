@@ -411,11 +411,24 @@ describeIfDb('비밀번호 재설정·내 정보 수정 (e2e)', () => {
       expect(me.body).toEqual(res.body);
     });
 
-    it('보낸 항목만 바꾸고, null이면 비운다', async () => {
+    it('보낸 항목만 바꾸고, 이름 · 연락처는 비울 수 없다 (2차 QA 24)', async () => {
       const account = await registerAndLogin(harness);
-      await patchMe(account, { name: '이름', phone: '010' }).expect(200);
-      const res = await patchMe(account, { phone: null }).expect(200);
-      expect(res.body).toMatchObject({ name: '이름', phone: null });
+      await patchMe(account, { name: '이름', phone: '02-123-4567' }).expect(
+        200,
+      );
+      const res = await patchMe(account, { phone: '010-9876-5432' }).expect(
+        200,
+      );
+      expect(res.body).toMatchObject({ name: '이름', phone: '010-9876-5432' });
+      for (const body of [{ name: null }, { phone: null }, { phone: ' ' }]) {
+        expect(code(await patchMe(account, body).expect(400))).toBe(
+          'VALIDATION_FAILED',
+        );
+      }
+      expect(await userRow(account.user.id)).toMatchObject({
+        name: '이름',
+        phone: '010-9876-5432',
+      });
     });
 
     it('운영자·관리자도 바꿀 수 있다', async () => {
@@ -435,6 +448,9 @@ describeIfDb('비밀번호 재설정·내 정보 수정 (e2e)', () => {
         { name: '   ' },
         { name: 'a'.repeat(101) },
         { phone: '1'.repeat(31) },
+        // 주문 받는 분 연락처와 같은 형식만 받는다 (2차 QA 24)
+        { phone: '010' },
+        { phone: '01-123-4567' },
       ]) {
         expect(code(await patchMe(account, body).expect(400))).toBe(
           'VALIDATION_FAILED',

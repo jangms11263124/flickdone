@@ -25,10 +25,8 @@ describe('profilePatch', () => {
     ).toEqual({ name: '박오리' });
   });
 
-  it('비운 항목은 null로 지운다', () => {
-    expect(profilePatch(user, { name: user.name, phone: '   ' })).toEqual({
-      phone: null,
-    });
+  it('비운 항목은 보내지 않는다(이름 · 연락처는 비울 수 없다, 2차 QA 24)', () => {
+    expect(profilePatch(user, { name: user.name, phone: '   ' })).toBe(null);
   });
 
   it('없던 항목을 채우면 보낸다', () => {
@@ -51,8 +49,20 @@ describe('profilePatch', () => {
 });
 
 describe('validateProfile', () => {
-  it('둘 다 비워도 된다', () => {
-    expect(validateProfile({ name: '', phone: '' })).toEqual({});
+  it('이름 · 연락처를 비우면 칸마다 입력 안내 (2차 QA 24)', () => {
+    expect(validateProfile({ name: ' ', phone: '' }, user)).toEqual({
+      name: '이름을 입력해주세요.',
+      phone: '연락처를 입력해주세요.',
+    });
+  });
+
+  it('원래 비어 있던 칸(운영자 이름 등)은 고치지 않았으면 막지 않는다', () => {
+    expect(
+      validateProfile(
+        { name: '', phone: '010-1234-5678' },
+        { name: null, phone: '010-1234-5678' },
+      ),
+    ).toEqual({});
   });
 
   it('연락처는 주문의 받는 분 연락처와 같은 국내 번호만 받는다(하이픈 허용)', () => {
@@ -64,7 +74,7 @@ describe('validateProfile', () => {
       '070-1234-5678',
       ' 010-1234-5678 ',
     ]) {
-      expect(validateProfile({ name: '', phone })).toEqual({});
+      expect(validateProfile({ name: '김오리', phone })).toEqual({});
     }
     for (const phone of [
       '010-abcd',
@@ -73,14 +83,14 @@ describe('validateProfile', () => {
       '010 1234 5678',
       '012-1234-5678',
     ]) {
-      expect(validateProfile({ name: '', phone })).toEqual({
+      expect(validateProfile({ name: '김오리', phone })).toEqual({
         phone: PHONE_FORMAT_MESSAGE,
       });
     }
   });
 
   it('예전 규칙으로 저장한 연락처는 고치지 않았으면 막지 않고, 고치면 본다', () => {
-    const original = { phone: '+82 10 1234 5678' };
+    const original = { name: '박오리', phone: '+82 10 1234 5678' };
     expect(
       validateProfile(
         { name: '박오리', phone: ' +82 10 1234 5678 ' },

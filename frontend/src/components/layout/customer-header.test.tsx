@@ -19,13 +19,6 @@ vi.mock('@/features/auth/stores/session-store', async (importOriginal) => ({
   >()),
   signOut: vi.fn(),
 }));
-// 만들던 견적은 서버에 묻지 않고 시험마다 정한다
-const draft = vi.hoisted(() => ({
-  value: null as { quoteNo: string; itemsCount: number } | null,
-}));
-vi.mock('@/features/quotes/hooks/use-latest-draft-quote', () => ({
-  useLatestDraftQuote: () => draft.value,
-}));
 
 // 샘플 사용자 (GET /me 응답 모양)
 const customer: SessionUser = {
@@ -40,7 +33,6 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   nav.pathname = '/orders';
-  draft.value = null;
 });
 
 const accountButton = () => screen.getByRole('button', { name: '내 계정' });
@@ -93,7 +85,6 @@ describe('CustomerHeader 로그아웃 실패', () => {
 describe('CustomerHeader 계정 메뉴', () => {
   it('머리글에는 이메일 · 주 메뉴 대신 내 계정 하나만 두고, 누르면 펼친다', () => {
     useSessionStore.setState({ status: 'authenticated', user: customer });
-    draft.value = { quoteNo: 'Q-261103-0001', itemsCount: 2 };
     render(<CustomerHeader />);
 
     expect(expanded()).toBe('false');
@@ -110,21 +101,12 @@ describe('CustomerHeader 계정 메뉴', () => {
     );
     expect(menu?.hidden).toBe(false);
     expect(screen.getByText('customer@example.com')).toBeTruthy();
-    // 메뉴 안: 새로 시작 → 이어 하기 → 지난 것, 선 아래 내 정보 · 로그아웃
+    // 메뉴 안: 새로 시작 → 지난 것, 선 아래 내 정보 · 로그아웃. 만들던 견적은 두지 않는다 (2차 QA 23)
     expect(
       [...(menu?.querySelectorAll('a, button') ?? [])].map(
         (el) => el.textContent,
       ),
-    ).toEqual([
-      '견적 받기',
-      '만들던 견적2',
-      '내 주문 · 견적',
-      '내 정보',
-      '로그아웃',
-    ]);
-    expect(
-      screen.getByRole('link', { name: '만들던 견적2' }).getAttribute('href'),
-    ).toBe('/quotes/Q-261103-0001/edit');
+    ).toEqual(['견적 받기', '내 주문 · 견적', '내 정보', '로그아웃']);
     expect(
       screen
         .getByRole('link', { name: '내 주문 · 견적' })

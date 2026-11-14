@@ -23,7 +23,6 @@ import {
   type OrderItem,
 } from '../api/order-detail-api';
 import { requoteErrorMessage } from '../utils/requote-error';
-import { applyRequoteDueDate, RequoteDueField } from './requote-due-field';
 
 function requoteError(error: unknown, items: OrderItem[]): ReactNode {
   return requoteErrorMessage(error, {
@@ -54,7 +53,6 @@ export function OrderRequoteAction({
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<ReactNode>(null);
-  const [dueDate, setDueDate] = useState<string | null>(null);
   // 다시 보내면 서버에서 견적이 한 장 더 생겨 화면 이동이 끝날 때까지 잠근다.
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
@@ -68,7 +66,6 @@ export function OrderRequoteAction({
     if (next) {
       setSelected(new Set(items.map(({ itemNo }) => itemNo)));
       setError(null);
-      setDueDate(null);
     }
     setOpen(next);
   }
@@ -95,8 +92,6 @@ export function OrderRequoteAction({
         itemNos,
         controller.signal,
       );
-      if (controller.signal.aborted) return;
-      await applyRequoteDueDate(quoteNo, dueDate);
       if (!controller.signal.aborted) router.push(quoteEditPath(quoteNo));
     } catch (failure) {
       if (controller.signal.aborted) return;
@@ -154,11 +149,6 @@ export function OrderRequoteAction({
           <p role="status" className="text-label text-muted-foreground">
             {itemNos.length}개 품목 선택
           </p>
-          <RequoteDueField
-            value={dueDate}
-            onChange={setDueDate}
-            disabled={pending}
-          />
           {error && (
             <p role="alert" className="text-label text-danger wrap-anywhere">
               {error}
@@ -174,10 +164,11 @@ export function OrderRequoteAction({
           <Button
             disabled={itemNos.length === 0}
             loading={pending}
-            loadingText="견적 만드는 중"
+            loadingText="받는 중"
             onClick={() => void submit()}
           >
-            새 견적 만들기
+            {/* 창을 연 버튼('다시 견적 받기')과 같은 말을 되풀이하지 않는다. 희망 수령일은 새 견적의 제작 조건에서 고른다 (2차 QA 21 · 22) */}
+            받기
           </Button>
         </DialogFooter>
       </DialogContent>

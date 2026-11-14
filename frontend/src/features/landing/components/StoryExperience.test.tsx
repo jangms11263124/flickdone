@@ -60,31 +60,13 @@ function renderLanding() {
   );
 }
 
-it('비회원이면 머리글에 로그인을 보인다', () => {
+it('비회원이어도 머리글에 로그인을 두지 않고 견적 시작하기만 둔다 (2차 QA 7)', () => {
   useSessionStore.setState({ status: 'guest', user: null });
   renderLanding();
-  expect(
-    screen.getByRole('link', { name: '로그인' }).getAttribute('href'),
-  ).toBe('/login');
-});
-
-it('로그인했거나 확인 중이면 머리글에 로그인을 두지 않는다', () => {
-  useSessionStore.setState({
-    status: 'authenticated',
-    user: {
-      publicId: 'usr_1',
-      email: 'customer@example.com',
-      role: 'CUSTOMER',
-      name: null,
-      phone: null,
-    },
-  });
-  const { unmount } = renderLanding();
+  const nav = screen.getByRole('navigation', { name: '주 메뉴' });
   expect(screen.queryByRole('link', { name: '로그인' })).toBeNull();
-  unmount();
-  useSessionStore.setState({ status: 'loading', user: null });
-  renderLanding();
-  expect(screen.queryByRole('link', { name: '로그인' })).toBeNull();
+  expect(nav.querySelectorAll('a')).toHaveLength(1);
+  expect(nav.querySelector('a')?.textContent).toContain('견적 시작하기');
 });
 
 // 여정 높이 6500px · 무대 1000px로 두면 장면 위치는 0 · 1375 · 2475 · 3630 · 4565 · 5500(06)이다

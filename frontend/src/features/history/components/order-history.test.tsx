@@ -710,37 +710,7 @@ describe('OrderHistory', () => {
       return screen.findByRole('dialog', { name: '다시 견적 받을까요?' });
     }
 
-    it('창에서 희망 수령일을 다시 고르면 새 견적에 그 날을 넣는다 (QA 106)', async () => {
-      const calls = fakeBackend({
-        'GET /api/v1/orders': (call) =>
-          /[?&]size=1(&|$)/.test(call.path)
-            ? json(200, page([], 1))
-            : json(200, page([cancelled])),
-        'GET /api/v1/quotes': () => json(200, page([], 0)),
-        [REORDER]: () => json(201, { quoteNo: 'Q-261110-0011' }),
-        'PATCH /api/v1/quotes/Q-261110-0011': () => json(200, {}),
-      });
-      render(<OrderHistory />);
-      const dialog = within(await openDialog());
-      fireEvent.click(dialog.getByLabelText('희망 수령일'));
-      fireEvent.click(screen.getByRole('button', { name: '다음 달' }));
-      const day =
-        document.querySelectorAll<HTMLButtonElement>('[data-day]')[14];
-      const picked = day.getAttribute('data-day');
-      fireEvent.click(day);
-      fireEvent.click(dialog.getByRole('button', { name: '새 견적 만들기' }));
-
-      await waitFor(() =>
-        expect(navigation.router.push).toHaveBeenCalledWith(
-          '/quotes/Q-261110-0011/edit',
-        ),
-      );
-      expect(calls.find((call) => call.method === 'PATCH')?.body).toEqual({
-        requestedDueDate: picked,
-      });
-    });
-
-    it('확인하면 모든 품목으로(본문 없이) 새 견적을 만들고 그 제작 조건으로 간다', async () => {
+    it('받기를 누르면 모든 품목으로(본문 없이) 새 견적을 만들고 그 제작 조건으로 간다 (2차 QA 22)', async () => {
       const calls = fakeBackend({
         'GET /api/v1/orders': (call) =>
           /[?&]size=1(&|$)/.test(call.path)
@@ -754,10 +724,10 @@ describe('OrderHistory', () => {
       // 견적이 서버에 생기므로 바로 만들지 않고 묻는다
       expect(calls.some((call) => call.path.endsWith('/reorder'))).toBe(false);
       expect(dialog.textContent).toContain('ORD-261008-0002의 파일');
+      // 희망 수령일은 새 견적의 제작 조건에서 고른다 (2차 QA 21)
+      expect(within(dialog).queryByLabelText('희망 수령일')).toBeNull();
 
-      fireEvent.click(
-        within(dialog).getByRole('button', { name: '새 견적 만들기' }),
-      );
+      fireEvent.click(within(dialog).getByRole('button', { name: '받기' }));
       await waitFor(() =>
         expect(navigation.router.push).toHaveBeenCalledWith(
           '/quotes/Q-261110-0011/edit',
@@ -780,18 +750,14 @@ describe('OrderHistory', () => {
       });
       render(<OrderHistory />);
       const dialog = await openDialog();
-      fireEvent.click(
-        within(dialog).getByRole('button', { name: '새 견적 만들기' }),
-      );
+      fireEvent.click(within(dialog).getByRole('button', { name: '받기' }));
 
       const alert = await within(dialog).findByRole('alert');
       expect(alert.textContent).toContain('사용할 수 없는 파일이 있어요');
       expect(within(alert).queryByRole('link')).toBeNull();
       expect(navigation.router.push).not.toHaveBeenCalled();
       // 같은 파일로 다시 보내면 또 실패해 주 버튼은 품목을 고를 수 있는 주문 상세로 간다 (S15P31D110-351)
-      expect(
-        within(dialog).queryByRole('button', { name: '새 견적 만들기' }),
-      ).toBeNull();
+      expect(within(dialog).queryByRole('button', { name: '받기' })).toBeNull();
       const detail = within(dialog).getByRole('link', {
         name: '주문 상세에서 고르기',
       });
@@ -801,13 +767,11 @@ describe('OrderHistory', () => {
       expect(detail.className).not.toContain('bg-primary');
       // 누른 버튼이 사라져 포커스는 새 주 버튼으로
       expect(document.activeElement).toBe(detail);
-      // 창을 다시 열면 처음처럼 새 견적 만들기
+      // 창을 다시 열면 처음처럼 받기
       fireEvent.click(within(dialog).getByRole('button', { name: '닫기' }));
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
       const again = await openDialog();
-      expect(
-        within(again).getByRole('button', { name: '새 견적 만들기' }),
-      ).toBeTruthy();
+      expect(within(again).getByRole('button', { name: '받기' })).toBeTruthy();
     });
   });
 });

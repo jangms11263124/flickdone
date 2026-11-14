@@ -308,7 +308,7 @@ export interface paths {
     };
     /**
      * 견적서 PDF (P1). 가격이 확정된 QUOTED·ACCEPTED·EXPIRED만
-     * @description 품목별 단가·수량 할인·후공정비·품목 합계와 공급가·부가세·합계. 직원이 받아도 원가·마진은 넣지 않는다
+     * @description 품목별 단가·수량 할인·후공정비·품목 합계와 공급가·부가세·합계. 직원이 받아도 원가·마진은 넣지 않는다. 비회원은 받지 못한다(401 LOGIN_REQUIRED)
      */
     get: operations['QuotesController_pdf'];
     put?: never;
@@ -1471,8 +1471,8 @@ export interface operations {
           /** Format: email */
           email: string;
           password: string;
-          name?: string;
-          phone?: string;
+          name: string;
+          phone: string;
           agreements: {
             /**
              * @description 서비스 이용약관 동의
@@ -2105,8 +2105,8 @@ export interface operations {
     requestBody: {
       content: {
         'application/json': {
-          name?: string | null;
-          phone?: string | null;
+          name?: string;
+          phone?: string;
         };
       };
     };
@@ -3957,7 +3957,7 @@ export interface operations {
           'application/pdf': string;
         };
       };
-      /** @description GUEST_SESSION_REQUIRED · UNAUTHORIZED */
+      /** @description LOGIN_REQUIRED · GUEST_SESSION_REQUIRED · UNAUTHORIZED */
       401: {
         headers: {
           [name: string]: unknown;
@@ -6151,8 +6151,8 @@ export interface operations {
             postalCode: string;
             /** @description 기본 주소 */
             address1: string;
-            /** @description 상세 주소. 빈 칸("")은 없음 */
-            address2?: string;
+            /** @description 상세 주소. 필수(2차 QA 16) */
+            address2: string;
             /** @description 배송 요청. 빈 칸("")은 없음 */
             note?: string;
           };

@@ -83,17 +83,21 @@ const SHIPPING_SENT = {
     phone: '010-1234-5678',
     postalCode: '06220',
     address1: '서울 강남구 테헤란로 212 (역삼동)',
+    address2: '10층',
   },
   consents: { shippingPrivacy: true, statusNotifications: false },
 };
 
-/** 주소 찾기로 주소를 고르고 배송 정보 수집 · 이용에 동의한다 (받는 분 · 연락처는 회원 정보로 채워져 있다) */
+/** 주소 찾기로 주소를 고르고 상세 주소(필수, 2차 QA 16)를 적은 뒤 배송 정보 수집 · 이용에 동의한다 (받는 분 · 연락처는 회원 정보로 채워져 있다) */
 async function fillShipping() {
   fireEvent.click(screen.getByRole('button', { name: '주소 찾기' }));
   fireEvent.click(
     await screen.findByRole('button', { name: '06220 테헤란로 212' }),
   );
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  fireEvent.change(screen.getByRole('textbox', { name: '상세 주소 (필수)' }), {
+    target: { value: '10층' },
+  });
   fireEvent.click(screen.getByRole('checkbox', { name: /배송 정보 수집/ }));
 }
 
@@ -147,7 +151,7 @@ describe('QuoteOrder', () => {
     render(<QuoteOrder />);
 
     await screen.findByRole('heading', { name: '주문 확정' });
-    // 품목 줄 아래 그 품목의 경고를 두고, 경고를 고칠 길(견적서 조건 바꾸기)을 함께 둔다
+    // 품목 줄 아래 그 품목의 경고를 둔다. 조건을 바꾸러 가는 링크는 두지 않는다 (2차 QA 추가 2)
     expect(
       screen.getByRole('heading', { name: '품목 · 경고 확인 0 / 2' }),
     ).toBeTruthy();
@@ -155,10 +159,8 @@ describe('QuoteOrder', () => {
       screen.getByRole('group', { name: '01 part-1.stl 경고 확인' }),
     ).toBeTruthy();
     expect(
-      screen
-        .getByRole('link', { name: '견적서에서 조건 바꾸기' })
-        .getAttribute('href'),
-    ).toBe('/quotes/Q-1');
+      screen.queryByRole('link', { name: '견적서에서 조건 바꾸기' }),
+    ).toBeNull();
     expect(confirmButton()).toHaveProperty('disabled', true);
     expect(screen.queryByRole('checkbox', { name: /가는 돌출부/ })).toBeNull();
     expect(blockedNote().textContent).toBe(
@@ -242,13 +244,13 @@ describe('QuoteOrder', () => {
     expect(confirmButton()).toHaveProperty('disabled', false);
   });
 
-  it('머리에는 주문할 수 있을 때만 마감을 쓴다', async () => {
-    backend(quoteSheetFixture());
+  it('머리에는 견적서 번호와 주문할 수 있을 때만 마감을 쓰고, 몇 번째 견적인지는 쓰지 않는다 (2차 QA 17)', async () => {
+    backend(quoteSheetFixture({ revisionNo: 2 }));
     render(<QuoteOrder />);
     const heading = await screen.findByRole('heading', { name: '주문 확정' });
-    expect(heading.closest('header')?.textContent).toMatch(
-      /\d{2}:\d{2}까지 주문 가능$/,
-    );
+    const head = heading.closest('header')?.textContent;
+    expect(head).toMatch(/^주문 확정견적서 Q-1 · .*\d{2}:\d{2}까지 주문 가능$/);
+    expect(head).not.toContain('번째');
   });
 
   it('화면을 연 채 기한이 지나면 머리의 마감을 빼고 만료 안내만 둔다', async () => {
@@ -270,17 +272,12 @@ describe('QuoteOrder', () => {
     expect(head()).not.toContain('까지');
   });
 
-  it('입금 계좌는 주문한 뒤에 알리고, 아래 바에 합계(부가세 포함)를 보인다', async () => {
+  it('결제 안내 카드 · 입금 계좌 없이 아래 바에 합계(부가세 포함)를 보인다 (2차 QA 20)', async () => {
     backend(quoteSheetFixture());
     render(<QuoteOrder />);
 
-    const payment = (
-      await screen.findByRole('heading', { name: '결제' })
-    ).closest('section');
-    if (!payment) throw new Error('결제 안내가 없어요');
-    expect(
-      within(payment).getByText('주문하면 입금 계좌를 알려드려요.'),
-    ).toBeTruthy();
+    await screen.findByRole('heading', { name: '주문 확정' });
+    expect(screen.queryByRole('heading', { name: '결제' })).toBeNull();
     // 주문 전에는 계좌를 보이지 않는다(입금만 하고 주문하지 않는 일을 막는다)
     expect(screen.queryByText('000-0000-0000-00')).toBeNull();
     expect(screen.queryByRole('button', { name: '계좌번호 복사' })).toBeNull();
@@ -351,7 +348,7 @@ describe('QuoteOrder', () => {
       'value',
       '서울 강남구 테헤란로 212 (역삼동)',
     );
-    const detail = screen.getByRole('textbox', { name: '상세 주소 (선택)' });
+    const detail = screen.getByRole('textbox', { name: '상세 주소 (필수)' });
     await waitFor(() => expect(document.activeElement).toBe(detail));
 
     fireEvent.change(detail, { target: { value: '12층' } });
@@ -420,6 +417,14 @@ describe('QuoteOrder', () => {
     });
     expect(address).toHaveProperty('value', '서울 강남구 테헤란로 212');
     expect(screen.queryByText('주소를 입력해주세요.')).toBeNull();
+    // 상세 주소는 필수다 (2차 QA 16)
+    expect(screen.getByText('상세 주소를 입력해주세요.')).toBeTruthy();
+    fireEvent.change(
+      screen.getByRole('textbox', { name: '상세 주소 (필수)' }),
+      {
+        target: { value: '10층' },
+      },
+    );
     fireEvent.click(confirmButton());
 
     await waitFor(() => expect(router.push).toHaveBeenCalled());

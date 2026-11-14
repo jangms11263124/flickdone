@@ -33,8 +33,6 @@ import {
 } from '../hooks/use-condition-estimate';
 import { useReviseQuote } from '../hooks/use-revise-quote';
 import {
-  allSame,
-  applyToAll,
   changedItemNos,
   changeItem,
   dueChange,
@@ -52,11 +50,7 @@ import {
   PrecisionField,
   QuantityField,
 } from './condition-fields';
-import {
-  EstimateBreakdown,
-  EstimateTotal,
-  ItemEstimate,
-} from './live-estimate';
+import { EstimateTotal, ItemEstimate } from './live-estimate';
 import { FinalizeConfirm } from './finalize-confirm';
 import { RetryAlert } from './retry-alert';
 
@@ -78,7 +72,8 @@ type ConditionChangeDialogProps = {
  * 05 '조건 바꾸기' 버튼과 05-2 대화상자 (F1-06 · F2-06). 품목 탭으로 여러 품목의 조건을 바꾸고,
  * 바꿀 때마다 미리보기(estimate)로 금액을 다시 계산한다. '다음 차수 견적 받기'로 바꾼 조건을 저장해 새 차수 견적을 받는다(POST /revisions).
  * 와이어프레임 v1.1(고른 품목 하나 · ① 재질 → ② 후공정 단계 · 적용 범위)과 다른 점은 2026-11-03 민석 결정
- * (품목 탭 · 한 번에 적용, 02와 같은 재질 카드 · 수량, 합계는 아래 줄 + 자세히, docs/screens.md 5장 45번)
+ * (품목 탭, 02와 같은 재질 카드 · 수량, 합계는 아래 줄, docs/screens.md 5장 45번).
+ * 2차 QA 11 · 12(2026-11-14)로 '모든 품목에 적용'과 아래 줄 '자세히'를 뺐다
  */
 export function ConditionChangeDialog({
   onRevised,
@@ -236,10 +231,6 @@ function ConditionChangeContent({
   // 희망 수령일은 견적 하나에 하나라 품목 조건(draft)과 따로 둔다
   const [dueDate, setDueDate] = useState(quote.requestedDueDate);
   const [selectedNo, setSelectedNo] = useState(initialItemNo);
-  // 금액 자세히(본문 맨 아래). 아래 줄은 펼침 버튼만 두고 높이가 그대로다
-  const [detailOpen, setDetailOpen] = useState(false);
-  const detailId = useId();
-  const detailRef = useRef<HTMLDivElement>(null);
   const noteId = useId();
   const itemHeadingId = useId();
   const { catalog, error: catalogError, retry: retryCatalog } = catalogState;
@@ -286,10 +277,6 @@ function ConditionChangeContent({
       ? null
       : '조건을 바꾸면 받을 수 있어요';
   const total = totalView(estimate, quote, anyChanged);
-  // 펼치면 본문 맨 아래 내역이 보이게 내린다
-  useEffect(() => {
-    if (detailOpen) detailRef.current?.scrollIntoView?.({ block: 'nearest' });
-  }, [detailOpen]);
   const revertSelected = () => {
     if (!selected) return;
     setDraft((current) => revertItem(current, quote, selected.itemNo));
@@ -322,7 +309,7 @@ function ConditionChangeContent({
           // 받는 동안에는 칸을 잠근다. 보낸 조건과 화면의 조건이 달라지지 않게
           <fieldset disabled={revise.sending} className="contents">
             {several && (
-              // 탭은 한 줄로 두고 넘쳐도 옆으로 넘긴다. 좁은 화면은 적용 버튼이 아래 줄 오른쪽으로 간다
+              // 탭은 한 줄로 두고 넘쳐도 옆으로 넘긴다. 좁은 화면은 되돌리기 버튼이 아래 줄 오른쪽으로 간다
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                 <ItemTabs
                   quote={quote}
@@ -336,10 +323,6 @@ function ConditionChangeContent({
                   itemChanged={changed.has(selected.itemNo)}
                   onRevert={revertSelected}
                   fallbackId={itemHeadingId}
-                  onApplyToAll={() =>
-                    setDraft((current) => applyToAll(current, selected.itemNo))
-                  }
-                  allSame={allSame(draft)}
                 />
               </div>
             )}
@@ -438,12 +421,6 @@ function ConditionChangeContent({
                 disabled={revise.sending}
               />
             </div>
-            {/* 위 칸과 같은 폭에 둔다. 아래 줄 안에서 펼치면 합계 · 내역 · 버튼의 기준선이 흩어지고 아래 줄이 커진다 */}
-            {detailOpen && total?.kind === 'total' && (
-              <div ref={detailRef}>
-                <EstimateBreakdown id={detailId} view={total} />
-              </div>
-            )}
           </fieldset>
         )}
       </DialogBody>
@@ -458,12 +435,11 @@ function ConditionChangeContent({
           view={total}
           onRetry={estimate.retry}
           requestedDueDate={dueDate}
-          open={detailOpen}
-          onOpenChange={setDetailOpen}
           label={anyChanged ? '바꾼 견적 합계' : '지금 견적 합계'}
           change={totalChange(estimate, quote, anyChanged)}
           dueChange={dueChange(estimate, quote, anyChanged)}
-          detailId={detailId}
+          // 합계와 바뀐 금액만 보인다. 금액 구성은 견적서(05)에서 본다 (2차 QA 11)
+          detail={false}
           align="start"
           className="max-lg:basis-full lg:mr-auto"
         />
@@ -510,46 +486,29 @@ function ConditionChangeContent({
 
 /**
  * 고른 품목의 조건을 다루는 버튼. '이 품목 되돌리기'는 그 품목을 바꿨을 때만 보인다(모두 되돌리려면 닫고 다시 연다).
- * '모든 품목에 적용'은 품목이 여럿일 때만
+ * 품목마다 조건을 따로 고르므로 '모든 품목에 적용'은 두지 않는다 (2차 QA 12)
  */
 function ItemActions({
   itemChanged,
   onRevert,
   fallbackId,
-  onApplyToAll,
-  allSame = false,
 }: {
   itemChanged: boolean;
   onRevert: () => void;
-  /** 되돌리면 버튼이 사라져, 옆에 누를 버튼이 없을 때 포커스를 옮길 곳(품목 제목) */
+  /** 되돌리면 버튼이 사라지므로 포커스를 옮길 곳(품목 제목) */
   fallbackId: string;
-  /** 품목이 여럿일 때만 */
-  onApplyToAll?: () => void;
-  /** 모든 품목이 이미 같은 조건이라 적용할 것이 없다 */
-  allSame?: boolean;
 }) {
-  const rootRef = useRef<HTMLDivElement>(null);
-  // 누른 버튼이 사라지므로 옆 '모든 품목에 적용'이나 품목 제목으로 포커스를 옮긴다 (docs/ui-rules.md 10.2)
+  // 누른 버튼이 사라지므로 품목 제목으로 포커스를 옮긴다 (docs/ui-rules.md 10.2)
   const revert = () => {
     flushSync(onRevert);
-    const next = rootRef.current?.querySelector<HTMLButtonElement>(
-      'button:not(:disabled)',
-    );
-    (next ?? document.getElementById(fallbackId))?.focus();
+    document.getElementById(fallbackId)?.focus();
   };
-  if (!onApplyToAll && !itemChanged) return null;
+  if (!itemChanged) return null;
   return (
-    <div ref={rootRef} className="flex shrink-0 gap-2 max-sm:ml-auto">
-      {itemChanged && (
-        <Button variant="quiet" onClick={revert}>
-          이 품목 되돌리기
-        </Button>
-      )}
-      {onApplyToAll && (
-        <Button onClick={onApplyToAll} disabled={allSame}>
-          모든 품목에 적용
-        </Button>
-      )}
+    <div className="flex shrink-0 gap-2 max-sm:ml-auto">
+      <Button variant="quiet" onClick={revert}>
+        이 품목 되돌리기
+      </Button>
     </div>
   );
 }
